@@ -8,6 +8,7 @@ import { archKey, archivePlan, nowISO, printA4, uid, dtLocal, posSplitBranch, po
 import { clrCompare, clrLoad, clrOn, clrSeed, clrState, logAudit, clrRead, clrViewStats } from '../../App.jsx';   // v41.9 + v42.2
 import { posrOn, posrCompare, posrLoad, posrSeed, posrState, posrRepair } from '../../App.jsx';   // v56.4 (POS 2a) سجلات فواتير نقطة البيع
 import { MKT_BR_CV, mktBrOn } from '../../App.jsx';
+import { fdVoidSplit, fdVoidEntry } from '../../App.jsx';   // v56.71 إلغاء السجل الزائد التجريبي بقرار المالك
 import { loyPiiOn, loyPiiPlan, loyPiiCopy, loyPiiStrip, lypReleaseOk } from '../../App.jsx';
 import { eclOn, eclAccs, eclAllowOk } from '../../App.jsx';
 import { budVOn, ppOn } from '../../App.jsx';   // v56.41 الدفعة 6
@@ -1213,8 +1214,10 @@ export function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
     const lk = await fpLoad(); setMig(await fmLoad());
     // v49.0 الخطوة 6: الفواتير والسندات في المطابقة نفسها
     const drecs = await fdLoad(); const docs = {}, diag = {};
-    if (drecs && !drecs.err) Object.keys(FD_KINDS).forEach(k => { docs[k] = fdCompare(k, ops[FD_KINDS[k].col] || [], drecs);
-      if (docs[k].differ.length || docs[k].extra.length) diag[k] = fdDiffFields(k, ops[FD_KINDS[k].col] || [], drecs); });   // v56.66 تشخيص للقراءة فقط
+    if (drecs && !drecs.err) Object.keys(FD_KINDS).forEach(k => { const c = fdCompare(k, ops[FD_KINDS[k].col] || [], drecs);
+      const vs = fdVoidSplit(k, c.extra, org);   // v56.71: الملغى بقرار المالك يُفصل عن الزائد ويبقى ظاهرًا
+      docs[k] = { ...c, extra: vs.extra, voided: vs.voided, ok: !c.missing.length && !c.differ.length && !vs.extra.length };
+      if (c.differ.length || c.extra.length) { const g = fdDiffFields(k, ops[FD_KINDS[k].col] || [], drecs); const gv = fdVoidSplit(k, g.extra, org, true); diag[k] = { ...g, extra: gv.extra, voided: gv.voided }; } });   // v56.66 تشخيص للقراءة فقط
     const j = fjCompare(ops.journalManual || [], recs);
     setRep({ ...j, jeOk: j.ok, ok: j.ok && Object.values(docs).every(x => x.ok) && !(drecs && drecs.err), docs, diag, docsErr: drecs && drecs.err, lockApp: fpLockedTo(org), lockSrv: lk && !lk.err ? lk.lockedTo : '?' });
   };
@@ -1241,11 +1244,19 @@ export function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
         </div>
         <div style={{ fontSize: 12, marginTop: 4, lineHeight: 1.9 }} data-fjkinds>
           {[['القيود اليدوية', { ok: rep.jeOk, total: rep.total, recs: rep.recs, missing: rep.missing, differ: rep.differ, extra: rep.extra }], ...Object.keys(rep.docs || {}).map(k => [FD_KINDS[k].ar, rep.docs[k]])].map(([n, x]) =>
-            <div key={n} style={{ color: x.ok ? 'var(--mint)' : 'var(--rose)' }}>{n}: {x.ok ? '✓ ' + x.total + ' = ' + x.recs : 'ناقص ' + x.missing.length + ' · مختلف ' + x.differ.length + ' · زائد ' + x.extra.length}</div>)}
+            <div key={n} style={{ color: x.ok ? 'var(--mint)' : 'var(--rose)' }}>{n}: {x.ok ? '✓ ' + x.total + ' = ' + x.recs : 'ناقص ' + x.missing.length + ' · مختلف ' + x.differ.length + ' · زائد ' + x.extra.length}{(x.voided || []).length ? ' · ملغى بقرار المالك ' + x.voided.length : ''}</div>)}
           {Object.keys(rep.docs || {}).filter(k => rep.docs[k].refOnly > 0).map(k => <div key={'ref' + k} style={{ color: 'var(--dim)' }} data-fdref={k}>{FD_KINDS[k].ar}: {rep.docs[k].refOnly} أُضيف لها رقم القيد أو رقم الاستيراد بعد حفظها — أرقام مرجعية لا تُعد اختلافًا (المبالغ والحسابات مطابقة)</div>)}
           {rep.docsErr && <div style={{ color: 'var(--rose)' }}>تعذّرت قراءة سجلات الفواتير والسندات ({rep.docsErr})</div>}
         </div>
-        <FdDiagView diag={rep.diag} />
+        <FdDiagView diag={rep.diag} isAdm={isAdm} onVoid={async (k, r) => {   // v56.71 (قرار المالك): إلغاء سجل زائد تجريبي — تعليم لا حذف
+          const why = window.prompt('إلغاء السجل الزائد «' + (r.no || r.id) + '» (' + money(r.amount) + ')\n\nالسجل المحمي لا يُحذف؛ يُعلَّم «ملغى بقرار المالك» ويبقى ظاهرًا للمراجع.\nاكتب سبب الإلغاء:', 'فاتورة تجريبية');
+          if (why == null) return;
+          const live = new Set((ops[FD_KINDS[k].col] || []).map(x => String(x.id)));
+          const R = fdVoidEntry(k, r, why, org, live, nowISO()); if (R.err) return say(R.err, 'no');
+          const ok = await commitOrg(o => ({ ...o, fdVoided: [...(o.fdVoided || []), R.entry] }),
+            { actionType: 'void', targetType: 'fin_docs', targetId: R.entry.key, title: 'ألغى سجلًا محميًا زائدًا (' + FD_KINDS[k].ar + ' ' + R.entry.no + ' — ' + money(R.entry.amount) + ')', details: 'السبب: ' + R.entry.reason + ' · السجل باقٍ بلا حذف' });
+          if (ok) { say('عُلِّم «ملغى بقرار المالك» ✓ — أُعيدت المطابقة'); check(); }
+        }} />
         {mig && mig.open && <div style={{ fontSize: 12, marginTop: 4, color: 'var(--amber)' }} data-fjmig>نافذة الترحيل مفتوحة حتى {new Date(mig.until).toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</div>}
         <div style={{ fontSize: 12, marginTop: 4, color: rep.lockApp === rep.lockSrv ? 'var(--dim)' : 'var(--rose)' }} data-fjlock>
           إقفال الفترات: التطبيق حتى {rep.lockApp === '0000-00-00' ? 'لا قفل' : rep.lockApp} · الخادم حتى {rep.lockSrv === '0000-00-00' ? 'لا قفل' : rep.lockSrv}{rep.lockApp === rep.lockSrv ? ' ✓' : ' — غير متطابق (يُصحَّح بإعادة حفظ القفل من المدير)'}
@@ -1261,7 +1272,7 @@ export function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
 }
 
 /* v56.66 — تشخيص المختلف والزائد في الفواتير والسندات: أي الحقول تختلف بين السجل المحمي والمستند الحالي، مجمّعة. قراءة فقط — لا يكتب شيئًا */
-function FdDiagView({ diag }) {
+function FdDiagView({ diag, isAdm, onVoid }) {
   const ks = Object.keys(diag || {}); if (!ks.length) return null;
   const rows = fdDiagRows(diag);
   const xls = () => exportExcel('تشخيص-السجلات-المحمية-' + new Date().toISOString().slice(0, 10), 'تشخيص الفواتير والسندات المختلفة عن سجلاتها المحمية',
@@ -1276,7 +1287,10 @@ function FdDiagView({ diag }) {
       {g.groups.map(x => <div key={x.fields.join('|')} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>
         • {x.n} — [{x.fields.map(fdFieldAr).join('، ')}] — أمثلة: {x.samples.join('، ')}</div>)}
       {g.extra.length > 0 && <div style={{ marginTop: 2 }}><b>{FD_KINDS[k].ar} — زائد {g.extra.length}</b> (سجل محمي بلا مستند حالي):
-        {g.extra.slice(0, 15).map(r => <div key={r.id} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>• {r.no || r.id} · {r.date || '—'} · {money(r.amount)}{r.paid ? ' · مسدَّد ' + money(r.paid) : ''}</div>)}</div>}
+        {g.extra.slice(0, 15).map(r => <div key={r.id} className="row" style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>• {r.no || r.id} · {r.date || '—'} · {money(r.amount)}{r.paid ? ' · مسدَّد ' + money(r.paid) : ''}
+          {isAdm && onVoid && <button className="btn sm gh" onClick={() => onVoid(k, r)} data-fdvoid={r.id}>إلغاء (تجريبية)</button>}</div>)}</div>}
+      {(g.voided || []).length > 0 && <div style={{ marginTop: 2 }} data-fdvoided={k}><b>{FD_KINDS[k].ar} — ملغاة بقرار المالك {g.voided.length}</b> (السجل باقٍ للمراجع، لا يُعد زائدًا):
+        {g.voided.slice(0, 15).map(r => <div key={r.id} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>• {r.no || r.id} · {r.date || '—'} · {money(r.amount)}</div>)}</div>}
     </div>); })}
   </div>);
 }
