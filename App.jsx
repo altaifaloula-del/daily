@@ -1345,12 +1345,14 @@ function invLegacyHitOf(i) {
 }
 const invLegacyHit = (i) => !!invLegacyHitOf(i);
 const LEGACY_HIT_MSG = 'فاتورة متأثرة بخلل السداد القديم — تحتاج تصحيحًا معتمدًا قبل سداد جديد';
+/** v56.67: رسالة المنع لفاتورة واحدة — '' إن كانت سليمة (سند الصرف، «سدّد» في شاشة الموردين، وربط سداد الوردية) */
+const invLegacyBlockMsg = (i) => invLegacyHit(i) ? LEGACY_HIT_MSG + ' (' + (i.invoiceNo || i.id) + ')' : '';
 /** v56.67 (قرار المجلس ب): يمنع توزيع سند صرف على فاتورة متأثرة (فلا يكبر التقلّص) — '' إن جاز. على أحدث نسخة من البيانات */
 function cvLegacyBlock(d, v) {
   if (!v || v.kind !== 'pv' || !v.party || v.party.t !== 'sup') return '';
   const I = (d && d.invoices) || [];
   for (const x of (v.alloc || [])) { if (!((Number(x && x.amount) || 0) > 0)) continue; const i = I.find(y => y && y.id === x.id);
-    if (i && invLegacyHit(i)) return LEGACY_HIT_MSG + ' (' + (i.invoiceNo || x.no || x.id) + ')'; }
+    const m = i ? invLegacyBlockMsg({ ...i, invoiceNo: i.invoiceNo || x.no }) : ''; if (m) return m; }
   return '';
 }
 function legacyPayScan(org, ops) {
@@ -17535,7 +17537,7 @@ async function fdSeed(kind, missing, onProgress) {
   }
   return { ok, fail, lastErr, total: list.length };
 }
-export { invLegacyHit, LEGACY_HIT_MSG, cvLegacyBlock };   // v56.67 (ب)
+export { invLegacyHit, LEGACY_HIT_MSG, invLegacyBlockMsg, cvLegacyBlock };   // v56.67 (ب)
 export { invIsCvPay, invPaysWithLegacy, legacyPayScan, LEGACY_SCAN_HEAD, legacyScanRows, invCnIdx, invRemCtx, invOpenRem, buildNotifEvents };   // v56.67
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };

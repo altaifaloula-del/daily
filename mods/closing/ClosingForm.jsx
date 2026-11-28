@@ -5,7 +5,7 @@ import { Check, ChevronDown, ClipboardCheck, FileText, Send, Banknote, CreditCar
 import { APPS, CameraModal, DENOMS, EXP_CATS, Field, LOCK_MSG, Modal, MoneyField, Num, OutputDialog, PT_TYPE, PhotoField, ROLES, SignaturePad, arDate, buildPartners, businessDay, countDenoms, countedClosing, deficitCfg, deficitPatterns, emptyDenoms, isoD, money, nextPartnerCode, normalizeSupPays, nowISO, payCashPart, paySplits, payTotal, periodLocked, posR2, salesDaySource, sum, uid, signoff, sigFailMsg } from '../../App.jsx';
 
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7)
-import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (قرار المجلس 3) المتبقي بعد الإشعارات الدائنة المطبّقة
+import { invRemCtx, invOpenRem, invLegacyBlockMsg } from '../../App.jsx';   // v56.67 (قرار المجلس 3) المتبقي بعد الإشعارات الدائنة المطبّقة
 import { posChainGapsDay, posConflictBlock, pcrLoad, pcfLoad, posOffOn, pcfGate, pcfNeedRes, PCF_READ_MSG } from '../../App.jsx';   // v56.56 قرارا المالك: فحص فجوات السلسلة دائمًا (تنبيه)، وتعارضات دون اتصال تمنع الإغلاق حتى يحسمها مدير الفرع
 export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], invPays = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [] }) {
   // v56.56 (قرار المجلس E): حسم التعارضات من السجل المحمي pos_conflict_res وحده — لا يُحمَّل إلا إن وُجدت تعارضات؛ تعذّر القراءة ⇒ تبقى غير محسومة (فشل مغلق)
@@ -200,6 +200,9 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
       const wE = f.expenses.find(e => e.paymentMethod !== 'deferred' && (Number(e.amount) || 0) > 0 && supOf(e) && whtPayBlock(org, supOf(e)));
       const wP = (f.supplierPayments || []).find(pm => payTotal(pm) > 0 && supOf(pm) && whtPayBlock(org, supOf(pm)));
       if (wE || wP) { say(whtPayBlock(org, supOf(wE || wP)) + (wE ? ' — سجّل مشترياته في الوردية «آجل»' : ' — احذف السداد من الوردية'), 'no'); return null; } }
+    // v56.67 (قرار المجلس): سداد وردية مربوط بفاتورة متأثرة بخلل السداد القديم لا يُحفظ (ولا مسودة) حتى تصحيح معتمد
+    { const lp = (f.supplierPayments || []).find(pm => pm.invoiceId && payTotal(pm) > 0 && invLegacyBlockMsg(invoices.find(i => i.id === pm.invoiceId)));
+      if (lp) { say(invLegacyBlockMsg(invoices.find(i => i.id === lp.invoiceId)) + ' — ألغِ ربط السداد بها', 'no'); return null; } }
     // المرفوض لا يمنع إعادة إغلاق اليوم — حتى لا يُقفل اليوم نهائيًا بعد الرفض
     const dup = existing.find(c => c.branchId === f.branchId && c.date === f.date && c.id !== initial?.id && c.status !== 'rejected');
     if (dup) { say('يوجد إغلاق مسجّل لهذا الفرع بنفس التاريخ — عدّل الإغلاق القائم بدل إنشاء نسخة ثانية', 'no'); return null; }
@@ -773,6 +776,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
                 <select className="sel" style={{ marginBottom: 8 }} value={pm.invoiceId || ''}
                   onChange={ev => {
                     const inv = invoices.find(i => i.id === ev.target.value);
+                    { const lb = inv ? invLegacyBlockMsg(inv) : ''; if (lb) return say(lb, 'no'); }   // v56.67 (قرار المجلس): لا ربط سداد بفاتورة متأثرة بخلل السداد القديم
                     set('supplierPayments', (f.supplierPayments || []).map(x => x.id === pm.id
                       ? { ...x, invoiceId: ev.target.value || undefined, reference: inv ? (inv.invoiceNo || x.reference) : x.reference } : x));
                   }}>

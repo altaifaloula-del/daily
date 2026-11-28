@@ -5314,6 +5314,38 @@ test('v56.67 (ب): سند صرف على فاتورة متأثرة بخلل ال�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.67: «سدّد» في شاشة الموردين وربط سداد الوردية يُمنعان على فاتورة متأثرة بخلل السداد القديم — والسليمة كما هي', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const hit = { id: 'hx', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'HX-1', amount: 1150, date: '2026-01-05', dueDate: '2026-01-05', paidAmount: 300, paidDate: '2026-01-10', branchId: 'b1', lines: [{ itemId: 'i1', qty: 1, price: 1150, net: 1150 }], payments: [{ id: 'cvold', cv: 'PV-000000', amount: 200, date: '2026-02-01' }] };
+  const okI = { ...hit, id: 'okx', invoiceNo: 'OK-1', payments: undefined };
+  await p.evaluate(([a, b]) => { window.setOrg(g => ({ ...g, taxCfg: { enabled: false } })); window.setOps(o => ({ ...o, cashVouchers: [], invoices: [a, b] })); }, [hit, okI]);
+  await p.waitForTimeout(400);
+  const before = await p.evaluate(() => JSON.stringify(window.cur.invoices.find(i => i.id === 'hx')));
+  await p.locator('tr', { hasText: 'HX-1' }).first().locator('button', { hasText: 'سداد' }).click(); await p.waitForTimeout(200);
+  await p.locator('.modal button', { hasText: 'تسجيل السداد' }).click(); await p.waitForTimeout(400);
+  assert.match(await say(p), /فاتورة متأثرة بخلل السداد القديم — تحتاج تصحيحًا معتمدًا قبل سداد جديد \(HX-1\)/);
+  assert.equal(await p.evaluate(() => JSON.stringify(window.cur.invoices.find(i => i.id === 'hx'))), before, 'لم يُحفظ شيء');
+  await p.keyboard.press('Escape').catch(() => {}); await p.locator('.modal button', { hasText: 'إلغاء' }).click().catch(() => {}); await p.waitForTimeout(200);
+  await p.locator('tr', { hasText: 'OK-1' }).first().locator('button', { hasText: 'سداد' }).click(); await p.waitForTimeout(200);
+  await p.locator('.modal button', { hasText: 'تسجيل السداد' }).click(); await p.waitForTimeout(400);
+  const g = await p.evaluate(() => window.cur.invoices.find(i => i.id === 'okx').payments.map(x => [x.id === 'legacy' ? 'legacy' : 'ipay', x.amount]));
+  assert.deepEqual(g, [['legacy', 300], ['ipay', 850]], 'السليمة: القديم ثم الدفعة بالمتبقي');
+  assert.deepEqual(errs, []); await ctx.close();
+  // ربط سداد الوردية
+  const o2 = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/closehub:closing'); const q = o2.p;
+  await q.evaluate(([a]) => window.setOps(o => ({ ...o, invoices: [{ ...a, date: new Date().toISOString().slice(0, 10) }] })), [hit]);
+  await q.waitForTimeout(300);
+  await q.locator('.newclosing-btn').first().click(); await q.waitForTimeout(400); await settle(q);
+  await q.locator('text=سداد الموردين').first().click(); await q.waitForTimeout(150);
+  await q.locator('button', { hasText: 'إضافة دفعة سداد مورد' }).click(); await q.waitForTimeout(150);
+  await q.locator('select:has(option[value="sup:s1"])').first().selectOption('sup:s1'); await q.waitForTimeout(200);
+  const link = q.locator('select:has(option:has-text("اربط السداد بفاتورة"))').first();
+  await link.selectOption('hx'); await q.waitForTimeout(300);
+  assert.match(await say(q), /فاتورة متأثرة بخلل السداد القديم.*\(HX-1\)/);
+  assert.equal(await link.inputValue(), '', 'لم يُربط');
+  assert.deepEqual(o2.errs, []); await o2.ctx.close();
+});
+
 test('v56.67: نموذج الإغلاق يخصم الإشعار الدائن من المتبقي، وفحص السداد القديم في صيانة النظام للقراءة فقط مع تصدير', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/closehub:closing');
   await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);

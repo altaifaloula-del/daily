@@ -198,3 +198,18 @@ test('(9) معادلة موحّدة: invOpenRem = invRem شاشة الموردي
   const cl = fs.readFileSync(new URL('../mods/closing/Closing.jsx', import.meta.url), 'utf8');
   assert.match(cl, /invPays=\{ops\.closingInvPays \|\| \[\]\}/);
 });
+
+test('(ب) المنع نفسه في «سدّد» بشاشة الموردين وربط سداد الوردية بفاتورة (لا يُحفظ شيء)', () => {
+  const hit = { ...legacyInv, payments: [{ id: 'cvold', cv: 'PV-OLD', amount: 200, date: '2026-02-01' }] };
+  assert.equal(E.invLegacyBlockMsg(hit), E.LEGACY_HIT_MSG + ' (OLD-1)');
+  assert.equal(E.invLegacyBlockMsg(legacyInv), ''); assert.equal(E.invLegacyBlockMsg(null), '');
+  const sup = fs.readFileSync(new URL('../mods/inv/Suppliers.jsx', import.meta.url), 'utf8');
+  const st = sup.slice(sup.indexOf('const settle = async () => {'), sup.indexOf('const togglePaid = async'));
+  assert.match(st, /if \(inv\.source !== 'closing'\) \{ const lb = invLegacyBlockMsg\(inv\); if \(lb\) return say\(lb, 'no'\); \}/, 'قبل الحفظ');
+  assert.match(st, /await commit\(d => \{ const li = \(d\.invoices \|\| \[\]\)\.find\(x => x\.id === inv\.id\); const lb = li \? invLegacyBlockMsg\(li\) : ''; if \(lb\) \{ lbErr = lb; return d; \}/, 'على أحدث نسخة');
+  assert.match(st, /if \(lbErr\) return say\(lbErr, 'no'\);/);
+  const cf = fs.readFileSync(new URL('../mods/closing/ClosingForm.jsx', import.meta.url), 'utf8');
+  assert.match(cf, /\{ const lb = inv \? invLegacyBlockMsg\(inv\) : ''; if \(lb\) return say\(lb, 'no'\); \}/, 'اختيار الفاتورة');
+  const br = cf.slice(cf.indexOf('const buildRecord = (status) => {'), cf.indexOf('const save = (status) => {'));
+  assert.match(br, /const lp = \(f\.supplierPayments \|\| \[\]\)\.find\(pm => pm\.invoiceId && payTotal\(pm\) > 0 && invLegacyBlockMsg\(/, 'عند الحفظ (ولو مسودة)');
+});

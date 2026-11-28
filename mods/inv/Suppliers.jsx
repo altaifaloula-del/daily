@@ -7,7 +7,7 @@ import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7) المورد غي�
 import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
 import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
-import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (قرار المجلس 9) المتبقي الموحّد
+import { invRemCtx, invOpenRem, invLegacyBlockMsg } from '../../App.jsx';   // v56.67 (قرار المجلس 9) المتبقي الموحّد
 import { invPaidSum } from '../../App.jsx';   // v56.66 كل الدفعات (ومنها سند الصرف) لا paidAmount وحده   // v56.57 قراءة فاتورة الخدمات والمصروفات كمقترح
 
 /** رابط قراءة الفاتورة على خادم المنصة — يُشتق من VITE_AI_ENDPOINT أو VITE_ZATCA_ENDPOINT كبقية مسارات الذكاء الاصطناعي */
@@ -886,6 +886,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const settle = async () => {
     const inv = pay;
     const wb = whtPayBlock(org, inv.supplierId); if (wb) return say(wb, 'no');   // v56.47 (E7): لا سداد مركزي ولا لمشتريات الوردية لمورد غير مقيم — لا توجيه صامت
+    if (inv.source !== 'closing') { const lb = invLegacyBlockMsg(inv); if (lb) return say(lb, 'no'); }   // v56.67 (قرار المجلس): فاتورة متأثرة بخلل السداد القديم لا تُسدَّد قبل تصحيح معتمد
     // v8.1: فاتورة مشتقة من وردية → السداد يُسجل في سجل مستقل وقيده (ذمم/بنك) يتولد تلقائياً
     if (inv.source === 'closing') {
       const v = Math.min(amt, cRem(inv));
@@ -913,16 +914,18 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const dRec = dsc > 0 ? (() => { const tx = taxOf(inv); const net = tx ? Math.round(dsc / (1 + vRate() / 100) * 100) / 100 : dsc;
       return pdnMk(inv, { dir: 'red', date: today(), no: '', reason: 'خصم تعجيل سداد مكتسب', net, taxable: tx, acc: '4202', disc: true }, me); })() : null;
     if (dRec) dRec.amount = -dsc, dRec.vatAmt = -Math.round((dsc - Math.round((dsc / (1 + (taxOf(inv) ? vRate() : 0) / 100)) * 100) / 100) * 100) / 100;   // الإجمالي كما اتُّفق تمامًا
-    await commit(d => ({
+    let lbErr = '';
+    await commit(d => { const li = (d.invoices || []).find(x => x.id === inv.id); const lb = li ? invLegacyBlockMsg(li) : ''; if (lb) { lbErr = lb; return d; } return ({   // v56.67 وعلى أحدث نسخة
       ...d,
       // v29.4: الدفعة تُحفظ بتاريخها ومصدرها؛ paidAmount يبقى مجموع المسدَّد (تعتمد عليه شاشات المتبقي)
       invoices: (dRec ? [dRec, ...(d.invoices || [])] : (d.invoices || [])).map(i => i.id === inv.id && v > 0 ? { ...i, paidAmount: Math.round(((i.paidAmount || 0) + v) * 100) / 100,
         payments: [...(Array.isArray(i.payments) ? i.payments : (i.paidAmount > 0 ? [{ id: 'legacy', amount: i.paidAmount, date: (i.paidDate || i.date || '').slice(0, 10), fund: i.payFund || '' }] : [])),
           { id: uid('ipay'), amount: v, date: today(), fund: payFund, by: me.name, at: nowISO(), ...(fxp ? { fc: fxp.fc, rate: fxp.rate, paid: fxp.paid } : {}) }] } : i)
-    }), {
+    }); }, {
       actionType: 'update', targetType: 'expense', targetId: inv.id, branchName: inv.branchName,
       title: 'سدّد دفعة لمورد', details: `${inv.supplierName} · فاتورة ${inv.invoiceNo} · ${money(v)} ر.س` + (fxp ? ` (${fxp.fc} ${inv.cur} @ ${fxp.rate} = ${money(fxp.paid)} ر.س)` : '') + (payFund === '1101' ? ' · نقداً من الخزينة' : ' · من البنك')
     });
+    if (lbErr) return say(lbErr, 'no');
     say(fxp ? `تم تسجيل سداد ${fxp.fc} ${inv.cur} = ${money(fxp.paid)} ر.س` + (Math.abs(fxp.paid - v) > 0.004 ? ` · فرق صرف ${fxp.paid > v ? 'خسارة' : 'ربح'} ${money(Math.abs(fxp.paid - v))} ر.س` : '') : `تم تسجيل سداد ${money(v)} ر.س لـ${inv.supplierName}`);
     if (dRec) say('سُجّل السداد' + (v > 0 ? ' ' + money(v) : '') + ' وخصم مكتسب ' + money(dsc) + ' بإشعار مدين ' + dRec.invoiceNo + ' (يخفض ضريبة المدخلات ' + money(-dRec.vatAmt) + ') ✓');
     setPay(null); setAmt(0); setDisc('');
