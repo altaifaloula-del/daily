@@ -31,11 +31,13 @@ export function tenantForToken(T, idToken) {
 
 export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {}, ttlMs = 120000, now = Date.now }) {
   const cache = new Map();
-  return async function verifyMember(idToken) {
+  // v56.68 — info (اختياري): يُملأ info.why بسبب الرفض (رمز قصير بلا أسرار) كي تعرض رسالة الخادم السبب الحقيقي
+  return async function verifyMember(idToken, info) {
+    const no = (why) => { if (info && typeof info === 'object') info.why = why; return null; };
     const hit = cache.get(idToken);
     if (hit && hit.exp > now()) return hit.user;
     const t = tenantForToken(T, idToken);
-    if (!t || !t.apiKey) return null;
+    if (!t || !t.apiKey) return no('tenant');
 
     const r = await fetchImpl('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(t.apiKey), {
       method: 'POST', headers: headers({ 'content-type': 'application/json' }), body: JSON.stringify({ idToken })
@@ -43,21 +45,21 @@ export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {},
     if (!r.ok) {
       const why = ((await r.json().catch(() => ({}))).error || {}).message || r.status;
       if (why !== 'INVALID_ID_TOKEN') console.error('firebase lookup failed:', t.id, why);
-      return null;
+      return no(why === 'INVALID_ID_TOKEN' || why === 'TOKEN_EXPIRED' ? 'session' : 'lookup');
     }
     const u = ((await r.json()).users || [])[0];
     const email = String((u && u.email) || '').toLowerCase();
-    if (!email || u.disabled) return null;
+    if (!email || u.disabled) return no('disabled');
 
     const project = tokenProject(idToken);
-    if (!project || (t.projectId && project !== t.projectId)) return null;
+    if (!project || (t.projectId && project !== t.projectId)) return no('project');
 
     const docUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(project)
       + '/databases/(default)/documents/members/' + encodeURIComponent(email);
     const m = await fetchImpl(docUrl, { headers: { authorization: 'Bearer ' + idToken } });
-    if (!m.ok) return null;
+    if (!m.ok) return no(m.status === 404 ? 'no-member' : 'member-read-' + m.status);
     const fields = ((await m.json()) || {}).fields || {};
-    if (!(fields.active && fields.active.booleanValue === true)) return null;
+    if (!(fields.active && fields.active.booleanValue === true)) return no('inactive');
 
     const role = (fields.role && fields.role.stringValue) || '';
 
@@ -70,13 +72,13 @@ export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {},
     if (!second) {
       const sp = await fetchImpl(base + 'security', auth);
       if (sp.status !== 404) {
-        if (!sp.ok) return null;   // تعذّرت قراءة السياسة ⇒ رفض (لا نفتح بابًا عند الشك)
+        if (!sp.ok) return no('policy-read-' + sp.status);   // تعذّرت قراءة السياسة ⇒ رفض (لا نفتح بابًا عند الشك)
         const pf = ((await sp.json()) || {}).fields || {};
         const roles = ((pf.roles && pf.roles.arrayValue && pf.roles.arrayValue.values) || []).map(v => v.stringValue);
         let need = roles.includes(role);
         if (!need && pf.admins && pf.admins.booleanValue === true) {
           const ad = await fetchImpl(base + 'admins', auth);
-          if (!ad.ok) return null;
+          if (!ad.ok) return no('admins-read-' + ad.status);
           const emails = ((((await ad.json()) || {}).fields || {}).emails || {}).arrayValue || {};
           need = (emails.values || []).some(v => String(v.stringValue || '').toLowerCase() === email);
         }
@@ -93,4 +95,16 @@ export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {},
     if (cache.size > 1000) cache.delete(cache.keys().next().value);
     return user;
   };
+}
+
+/** v56.68 — نص عربي لسبب الرفض (للمستخدم نفسه فقط — لا أسرار ولا بيانات منشأة) */
+export const DENY_AR = {
+  tenant: 'المنشأة غير مسجّلة على الخادم', session: 'الجلسة منتهية — سجّل الخروج ثم ادخل', lookup: 'تعذّر تحقق Google من الحساب',
+  disabled: 'الحساب موقوف', project: 'الحساب من مشروع مختلف', 'no-member': 'لا عضوية لهذا البريد', inactive: 'العضوية غير نشطة'
+};
+export function denyText(why) {
+  const w = String(why || '');
+  const m = /^(member|policy|admins)-read-(\d{3})$/.exec(w);
+  const base = DENY_AR[w] || (m ? ({ member: 'تعذّرت قراءة العضوية', policy: 'تعذّرت قراءة سياسة الدخول بخطوتين', admins: 'تعذّرت قراءة قائمة المدراء' })[m[1]] : 'العضوية غير نشطة أو الجلسة منتهية');
+  return 'لا صلاحية — ' + base + (w ? ' (رمز: ' + w + ')' : '');
 }

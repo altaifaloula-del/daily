@@ -1218,6 +1218,7 @@ function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
         <div style={{ fontSize: 12, marginTop: 4, lineHeight: 1.9 }} data-fjkinds>
           {[['القيود اليدوية', { ok: rep.jeOk, total: rep.total, recs: rep.recs, missing: rep.missing, differ: rep.differ, extra: rep.extra }], ...Object.keys(rep.docs || {}).map(k => [FD_KINDS[k].ar, rep.docs[k]])].map(([n, x]) =>
             <div key={n} style={{ color: x.ok ? 'var(--mint)' : 'var(--rose)' }}>{n}: {x.ok ? '✓ ' + x.total + ' = ' + x.recs : 'ناقص ' + x.missing.length + ' · مختلف ' + x.differ.length + ' · زائد ' + x.extra.length}</div>)}
+          {Object.keys(rep.docs || {}).filter(k => rep.docs[k].refOnly > 0).map(k => <div key={'ref' + k} style={{ color: 'var(--dim)' }} data-fdref={k}>{FD_KINDS[k].ar}: {rep.docs[k].refOnly} أُضيف لها رقم القيد أو رقم الاستيراد بعد حفظها — أرقام مرجعية لا تُعد اختلافًا (المبالغ والحسابات مطابقة)</div>)}
           {rep.docsErr && <div style={{ color: 'var(--rose)' }}>تعذّرت قراءة سجلات الفواتير والسندات ({rep.docsErr})</div>}
         </div>
         <FdDiagView diag={rep.diag} />

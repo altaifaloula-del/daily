@@ -18,7 +18,7 @@ test('fdDiffFields: يجمّع المختلف حسب الحقول المختلف
   const base = ['a', 'b', 'c', 'd', 'e'].map(id => inv(id));
   const recs = [...base.map(x => rec('pi', x)), rec('pi', inv('gone', { invoiceNo: 'T-gone', amount: 230 }), { paid: 50 }), rec('si', { id: 'x', date: '2026-11-10' })];
   const now = [
-    { ...base[0], jeNo: 'PJ-1', importNo: 'IMP-1' }, { ...base[1], jeNo: 'PJ-2', importNo: 'IMP-2' },   // ترقيم بعد الختم
+    { ...base[0], jeNo: 'PJ-1', importNo: 'IMP-1' }, { ...base[1], jeNo: 'PJ-2', importNo: 'IMP-2' },   // ترقيم بعد الختم — v56.68: مرجعي لا يُعد اختلافًا
     { ...base[2], expLines: [{ accCode: '5101', net: 100 }], reclass: { at: '2026-11-20' } },             // إعادة تصنيف
     { ...base[3], paidAmount: 50, payments: [{ amount: 50, date: '2026-11-12' }] },                        // سداد غير منسوخ
     base[4],                                                                                               // مطابق
@@ -26,17 +26,17 @@ test('fdDiffFields: يجمّع المختلف حسب الحقول المختلف
   const snap = JSON.stringify([now, recs]);
   const g = E.fdDiffFields('pi', now, recs);
   assert.equal(JSON.stringify([now, recs]), snap, 'قراءة فقط');
-  assert.deepEqual([g.differ, g.missing, g.extra.length], [4, 0, 1]);
-  assert.deepEqual(g.groups.map(x => [x.n, x.fields]), [[2, ['importNo', 'jeNo']], [1, ['expLines', 'reclass']], [1, ['prog.paidAmount', 'prog.payments']]]);
-  assert.deepEqual(g.groups[0].samples, ['T-a', 'T-b']);
+  assert.deepEqual([g.differ, g.missing, g.extra.length], [2, 0, 1]);
+  assert.deepEqual(g.groups.map(x => [x.n, x.fields]), [[1, ['expLines', 'reclass']], [1, ['prog.paidAmount', 'prog.payments']]]);
+  assert.deepEqual(g.groups[0].samples, ['T-c']);
   assert.deepEqual(g.extra[0], { id: 'gone', no: 'T-gone', date: '2026-11-10', amount: 230, paid: 50 });
-  assert.equal(E.fdDiagSummary(g), '4 مختلفة: 2 بسبب [importNo، jeNo] فقط · 1 بسبب [expLines، reclass] فقط · 1 بسبب [السداد: paidAmount، السداد: payments] فقط');
+  assert.equal(E.fdDiagSummary(g), '2 مختلفة: 1 بسبب [expLines، reclass] فقط · 1 بسبب [السداد: paidAmount، السداد: payments] فقط');
   const rows = E.fdDiagRows({ pi: g });
-  assert.equal(rows.length, 5); assert.deepEqual(rows[0], ['فواتير الموردين', 'مختلف', 'a', 'T-a', '2026-11-10', 115, 'importNo، jeNo']);
-  assert.equal(rows[4][1], 'زائد (سجل بلا مستند)');
+  assert.equal(rows.length, 3); assert.deepEqual(rows[0], ['فواتير الموردين', 'مختلف', 'c', 'T-c', '2026-11-10', 115, 'expLines، reclass']);
+  assert.equal(rows[2][1], 'زائد (سجل بلا مستند)');
   // العيّنات حتى 10 فقط
   const many = Array.from({ length: 13 }, (_, k) => inv('m' + k));
-  const gm = E.fdDiffFields('pi', many.map(x => ({ ...x, jeNo: 'J' })), many.map(x => rec('pi', x)));
+  const gm = E.fdDiffFields('pi', many.map(x => ({ ...x, note: 'J' })), many.map(x => rec('pi', x)));
   assert.deepEqual([gm.groups.length, gm.groups[0].n, gm.groups[0].samples.length], [1, 13, 10]);
 });
 
