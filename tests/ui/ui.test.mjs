@@ -5249,3 +5249,23 @@ test('v56.58 إلغاء فاتورة جزء من تقسيم بالأصناف: ا
   assert.deepEqual(r, ['paid', [false, false]]);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.66 ضابط: فاتورة المورد المسدَّدة بسند صرف تظهر مسددة، ولا تُعدَّل ولا تُحذف — وغير المسددة كما كانت', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
+    const L = [{ itemId: 'i1', qty: 2, price: 50, net: 100 }];
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: false } }));
+    window.setOps(o => ({ ...o, cashVouchers: [], invoices: [
+      { id: 'vpaid', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'VP-1', amount: 100, date: d, dueDate: d, paidAmount: 0, lines: L, payments: [{ id: 'cvx', amount: 100, date: d, fund: '1101', cv: 'PV-000009' }] },
+      { id: 'open1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'OP-1', amount: 100, date: d, dueDate: d, paidAmount: 0, lines: L }] })); });
+  await p.waitForTimeout(400);
+  const rowP = p.locator('tr', { hasText: 'VP-1' }).first(), rowO = p.locator('tr', { hasText: 'OP-1' }).first();
+  assert.match(await rowP.innerText(), /مسددة/, 'المسدَّد بالسند يظهر مسددًا');
+  assert.equal(await rowP.locator('button', { hasText: 'سداد' }).count(), 0, 'لا سداد ثانٍ لفاتورة سُددت بسند');
+  assert.equal(await rowP.locator('[data-editinv]').count(), 0, 'لا تعديل');
+  assert.equal(await rowO.locator('[data-editinv]').count(), 1, 'غير المسددة تبقى قابلة للتعديل');
+  await rowP.locator('button[title="حذف فاتورة مكررة أو مستوردة خطأً"]').click(); await p.waitForTimeout(300);
+  assert.match(await say(p), /سداد مسجّل من المنصة — لا تُحذف/);
+  assert.deepEqual(await p.evaluate(() => window.cur.invoices.map(i => i.id).sort()), ['open1', 'vpaid'], 'لم يُحذف شيء');
+  assert.deepEqual(errs, []); await ctx.close();
+});

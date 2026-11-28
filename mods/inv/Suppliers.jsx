@@ -6,7 +6,8 @@ import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';   // v56.27 E4
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7) المورد غير المقيم يُسدَّد بسند الصرف فقط
 import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
-import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';   // v56.57 قراءة فاتورة الخدمات والمصروفات كمقترح
+import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
+import { invPaidSum } from '../../App.jsx';   // v56.66 كل الدفعات (ومنها سند الصرف) لا paidAmount وحده   // v56.57 قراءة فاتورة الخدمات والمصروفات كمقترح
 
 /** رابط قراءة الفاتورة على خادم المنصة — يُشتق من VITE_AI_ENDPOINT أو VITE_ZATCA_ENDPOINT كبقية مسارات الذكاء الاصطناعي */
 const aiInvUrl = () => { const E = import.meta.env || {};
@@ -47,7 +48,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       .flatMap(c => (c.supplierPayments || []).filter(pm => pm.invoiceId === invId)), payTotal);
   // v28.2: سدادات مركزية مخصّصة على الفاتورة (alloc) — من دمج ميزان
   const allocPaid = useMemo(() => { const m = {}; (ops.closingInvPays || []).forEach(x => (x.alloc || []).forEach(([id, v]) => { m[id] = (m[id] || 0) + (Number(v) || 0); })); return m; }, [ops.closingInvPays]);
-  const invPaid = (i) => (i.paidAmount || 0) + branchPaid(i.id) + (allocPaid[i.id] || 0);
+  // v56.66: invPaidSum = paidAmount القديم + دفعات payments (سند الصرف يضيف دفعة فقط) — كان المسدَّد بسند يظهر غير مسدد هنا
+  const invPaid = (i) => invPaidSum(i) + branchPaid(i.id) + (allocPaid[i.id] || 0);
   const cnOf = (i) => sum((ops.invoices || []).filter(x => x.creditNote && x.appliesTo === i.id), x => -(x.amount || 0));   // v30.9 مرتجعات مطبّقة على الفاتورة
   const invRem = (i) => (i.amount < 0 ? 0 : Math.max(0, Math.round((i.amount - invPaid(i) - cnOf(i)) * 100) / 100));   // v28.2: الإشعار الدائن لا يُعد فاتورة مفتوحة
 
@@ -90,7 +92,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const canDelInv = (inv) => canEditRec(me, 'inv', inv);
   const delInv = async (inv) => {
     if (!canDelInv(inv)) return say('لا تملك صلاحية حذف هذه الفاتورة — يحددها مسؤول النظام لكل مستخدم', 'no');
-    if ((inv.paidAmount || 0) > 0 || branchPaid(inv.id) > 0) return say('على الفاتورة سداد مسجّل من المنصة — لا تُحذف. صحّحها بإشعار دائن أو قيد يدوي', 'no');
+    if (invPaidSum(inv) > 0 || branchPaid(inv.id) > 0) return say(   // v56.66: والمسدَّدة بسند صرف (payments) لا تُحذف
+      'على الفاتورة سداد مسجّل من المنصة — لا تُحذف. صحّحها بإشعار دائن أو قيد يدوي', 'no');
     const d0 = (inv.date || inv.createdAt || inv.dueDate || '').slice(0, 10);
     if (periodLocked(org, d0)) return say(LOCK_MSG(d0), 'no');
     const twin = invoices.find(x => x.id !== inv.id && x.supplierId === inv.supplierId && (x.date || '').slice(0, 10) === d0 && Math.abs((x.amount || 0) - (inv.amount || 0)) < 0.005);
@@ -192,7 +195,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     lines: (i.expLines || []).map(l => ({ desc: l.desc, accCode: l.accCode, net: String(l.fcNet != null ? l.fcNet : l.net), taxable: Math.abs(l.vat || 0) > 0.004 })) });
   // v51.9 — تعديل فاتورة مورد غير مسددة في فترة مفتوحة: تُستبدل بفاتورة مصحّحة (بنودها وحركاتها المخزنية)، ويبقى أصلها في سجل التدقيق
   const invEditable = (i) => i && i.source === 'stored' && i.kind !== 'svc' && !i.creditNote && !i.supDebit && !i.cur && i.amount > 0
-    && !((i.paidAmount || 0) > 0) && !(branchPaid(i.id) > 0) && !periodLocked(org, String(i.date || '').slice(0, 10)) && canEditRec(me, 'inv', i);
+    && !(invPaidSum(i) > 0) && !(branchPaid(i.id) > 0)   // v56.66: والمسدَّدة بسند صرف لا تُعدَّل
+    && !periodLocked(org, String(i.date || '').slice(0, 10)) && canEditRec(me, 'inv', i);
   const editInv = (i) => { if (!invEditable(i)) return say('لا يمكن تعديل هذه الفاتورة (مسددة، أو فترة مقفلة، أو بلا صلاحية)', 'no');
     const f = invToForm(i); if (!f || !f.lines.length) return say('لا بنود أصناف في هذه الفاتورة لتعديلها', 'no');
     setNewInv({ ...f, copyOf: undefined, replaces: i.id, invoiceNo: i.invoiceNo || '', date: String(i.date || today()).slice(0, 10), dueDate: String(i.dueDate || i.date || today()).slice(0, 10) }); };
