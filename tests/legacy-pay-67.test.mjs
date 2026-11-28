@@ -132,3 +132,34 @@ test('(3) المتبقي يخصم الإشعارات الدائنة المطبّ
   assert.equal((cf.match(/invOpenRem\(i, invCnIx\)/g) || []).length, 3, 'القائمة والشرط والمبلغ');
   assert.doesNotMatch(cf, /i\.amount - invPaidSum\(i\)/);
 });
+
+test('(ب) منع سند صرف جديد أو اعتماد معلّق على فاتورة متأثرة — والسليمة كما هي', () => {
+  const hit = { ...legacyInv, payments: [{ id: 'cvold', cv: 'PV-OLD', amount: 200, date: '2026-02-01' }] };
+  const ok = { ...legacyInv, id: 'K1', invoiceNo: 'OK-1' };
+  assert.equal(E.LEGACY_HIT_MSG, 'فاتورة متأثرة بخلل السداد القديم — تحتاج تصحيحًا معتمدًا قبل سداد جديد');
+  assert.deepEqual([E.invLegacyHit(hit), E.invLegacyHit(ok), E.invLegacyHit(null)], [true, false, false]);
+  const d = { invoices: [hit, ok], cashVouchers: [] };
+  assert.equal(E.cvLegacyBlock(d, pv('n1', 100)), E.LEGACY_HIT_MSG + ' (OLD-1)');
+  assert.equal(E.cvLegacyBlock(d, pv('n2', 100, { alloc: [{ id: 'K1', no: 'OK-1', amount: 100 }] })), '', 'السليمة');
+  assert.equal(E.cvLegacyBlock(d, pv('n3', 100, { alloc: [] })), '', 'على الحساب بلا توزيع');
+  assert.equal(E.cvLegacyBlock(d, { ...pv('n4', 100), kind: 'rv' }), '', 'غير سند الصرف');
+  // الاعتماد: المعلّق على فاتورة متأثرة يُرفض، وعلى السليمة يُقبل
+  const p1 = E.applyCashVoucher(d, pv('p1', 100, { status: 'pending' }), me);
+  assert.equal(E.cvApprove(p1, 'p1', me).err, E.LEGACY_HIT_MSG + ' (OLD-1)');
+  const p2 = E.applyCashVoucher(d, pv('p2', 100, { status: 'pending', alloc: [{ id: 'K1', no: 'OK-1', amount: 100 }] }), me);
+  const r = E.cvApprove(p2, 'p2', me); assert.ok(r.next, r.err);
+  assert.deepEqual(r.next.invoices.find(i => i.id === 'K1').payments.map(p => [p.id, p.amount]), [['legacy', 300], ['cvp2', 100]]);
+  // شاشة السندات تفحص قبل الحفظ وعلى أحدث نسخة داخل الحفظ
+  const src = fs.readFileSync(new URL('../mods/acct/CashVouchers.jsx', import.meta.url), 'utf8');
+  assert.match(src, /\{ const lb = cvLegacyBlock\(ops, v\); if \(lb\) return say\(lb, 'no'\); \}/);
+  assert.match(src, /commit\(d => \{ const lb = cvLegacyBlock\(d, v\); if \(lb\) \{ lbErr = lb; return d; \}/);
+  assert.match(src, /if \(lbErr\) return say\(lbErr, 'no'\);/);
+});
+
+test('(ج) التدفق النقدي المتوقع (Accounting.jsx) والالتزامات المتأخرة (AiCenter.jsx) تخصم الإشعارات الدائنة', () => {
+  const acc = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
+  assert.match(acc, /const cnIx = invCnIdx\(ops\.invoices\);[^\n]*\n\s*const outstanding = [^\n]*rem: Math\.max\(0, invOpenRem\(i, cnIx\) - paidInCl\(i\.id\)\)/);
+  const ai = fs.readFileSync(new URL('../mods/acct/AiCenter.jsx', import.meta.url), 'utf8');
+  assert.match(ai, /الالتزامات_المتأخرة: \(\(\) => \{ const cnIx = invCnIdx\(ops\.invoices\); return \(ops\.invoices \|\| \[\]\)\.filter\(i => invOpenRem\(i, cnIx\) > 0\.004 && i\.dueDate < today\(\)\)\.length; \}\)\(\)/);
+  for (const s of [acc, ai]) assert.doesNotMatch(s, /i\.amount \|\| 0\) - invPaidSum|i\.amount - invPaidSum/);
+});

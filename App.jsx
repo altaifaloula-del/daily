@@ -1329,20 +1329,36 @@ function invPaysWithLegacy(i) {
 }
 /* v56.67 (قرار المجلس 2 — قراءة فقط): الفواتير التي تأثرت فعلًا قبل الإصلاح — سداد قديم (paidAmount) ودفعات سند صرف بلا دفعة legacy صريحة.
    القديم الحقيقي = paidAmount − الدفعات غير السندية (سند الصرف لا يرفع paidAmount)، فإن زاد على ما يقرؤه invPayments فقد تقلّص. لا تصحيح آلي. */
+/** v56.67 (قرار المجلس ب): تفاصيل الخلل لفاتورة واحدة — null إن لم تكن متأثرة */
+function invLegacyHitOf(i) {
+  const R = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  if (!i || i.creditNote || !Array.isArray(i.payments)) return null;
+  const pa = R(i.paidAmount); if (!(pa > 0.004)) return null;
+  const P = i.payments.filter(p => p && (Number(p.amount) || 0) > 0);
+  if (P.some(p => p.id === 'legacy')) return null;
+  const cv = P.filter(invIsCvPay); if (!cv.length) return null;
+  const nonCv = R(P.filter(p => !invIsCvPay(p)).reduce((s, p) => s + (Number(p.amount) || 0), 0));
+  const legacy = R(pa - nonCv); const listed = R(P.reduce((s, p) => s + (Number(p.amount) || 0), 0));
+  const shown = R(Math.max(0, pa - listed));   // ما يقرؤه invPayments اليوم للسداد القديم
+  if (!(legacy - shown > 0.004)) return null;
+  return { legacy, listed, shown, cv };
+}
+const invLegacyHit = (i) => !!invLegacyHitOf(i);
+const LEGACY_HIT_MSG = 'فاتورة متأثرة بخلل السداد القديم — تحتاج تصحيحًا معتمدًا قبل سداد جديد';
+/** v56.67 (قرار المجلس ب): يمنع توزيع سند صرف على فاتورة متأثرة (فلا يكبر التقلّص) — '' إن جاز. على أحدث نسخة من البيانات */
+function cvLegacyBlock(d, v) {
+  if (!v || v.kind !== 'pv' || !v.party || v.party.t !== 'sup') return '';
+  const I = (d && d.invoices) || [];
+  for (const x of (v.alloc || [])) { if (!((Number(x && x.amount) || 0) > 0)) continue; const i = I.find(y => y && y.id === x.id);
+    if (i && invLegacyHit(i)) return LEGACY_HIT_MSG + ' (' + (i.invoiceNo || x.no || x.id) + ')'; }
+  return '';
+}
 function legacyPayScan(org, ops) {
   const R = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const sup = Object.fromEntries(((org && org.suppliers) || []).filter(Boolean).map(s => [s.id, s.name || '']));
   const out = [];
   ((ops && ops.invoices) || []).forEach(i => {
-    if (!i || i.creditNote || !Array.isArray(i.payments)) return;
-    const pa = R(i.paidAmount); if (!(pa > 0.004)) return;
-    const P = i.payments.filter(p => p && (Number(p.amount) || 0) > 0);
-    if (P.some(p => p.id === 'legacy')) return;
-    const cv = P.filter(invIsCvPay); if (!cv.length) return;
-    const nonCv = R(P.filter(p => !invIsCvPay(p)).reduce((s, p) => s + (Number(p.amount) || 0), 0));
-    const legacy = R(pa - nonCv); const listed = R(P.reduce((s, p) => s + (Number(p.amount) || 0), 0));
-    const shown = R(Math.max(0, pa - listed));   // ما يقرؤه invPayments اليوم للسداد القديم
-    if (!(legacy - shown > 0.004)) return;
+    const h = invLegacyHitOf(i); if (!h) return; const { legacy, listed, shown, cv } = h;
     const ld = String(i.paidDate || i.date || i.createdAt || '').slice(0, 10);
     const displayed = invPaidSum(i), probable = R(listed + legacy);
     out.push({ id: i.id, no: i.invoiceNo || i.id, supplier: i.supplierName || sup[i.supplierId] || '', date: String(i.date || '').slice(0, 10), amount: R(i.amount),
@@ -13421,6 +13437,7 @@ function cvApprove(d, id, me) {
   if (v.party && v.party.t === 'sup') for (const x of (v.alloc || [])) { const i = (d.invoices || []).find(y => y.id === x.id);
     if (!i || i.creditNote || !((Number(i.amount) || 0) > 0)) return { err: 'الفاتورة ' + (x.no || x.id) + ' لم تعد قائمة — ارفض السند وأعد إصداره' };   // (التحقق المستقل) وإلا خرج النقد بلا قيد
     if (Number(x.amount) > rem(i) + 0.004) return { err: 'تغيّر متبقي الفاتورة ' + (x.no || x.id) + ' — أعد إصدار السند' }; }
+  { const lb = cvLegacyBlock(d, v); if (lb) return { err: lb }; }   // v56.67 (قرار المجلس ب)
   const posted = { ...v, status: 'posted', approvedBy: me.name, approvedAt: nowISO() };
   const base = { ...d, cashVouchers: (d.cashVouchers || []).filter(x => x.id !== id) };
   return { next: applyCashVoucher(base, posted, me) };
@@ -17512,6 +17529,7 @@ async function fdSeed(kind, missing, onProgress) {
   }
   return { ok, fail, lastErr, total: list.length };
 }
+export { invLegacyHit, LEGACY_HIT_MSG, cvLegacyBlock };   // v56.67 (ب)
 export { invIsCvPay, invPaysWithLegacy, legacyPayScan, LEGACY_SCAN_HEAD, legacyScanRows, invCnIdx, invOpenRem, buildNotifEvents };   // v56.67
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };

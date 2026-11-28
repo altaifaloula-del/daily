@@ -5290,6 +5290,30 @@ test('v56.66 ضابط: نموذج الإغلاق لا يعرض للربط فات
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.67 (ب): سند صرف على فاتورة متأثرة بخلل السداد القديم يُمنع برسالة واضحة، والسليمة تُسدَّد بتحويل القديم', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/finhub:treasury');
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { enabled: false } }));
+    window.setOps(o => ({ ...o, cashVouchers: [], invoices: [{ id: 'hx', supplierId: 's1', supplierName: 'مورد', amount: 1150, date: '2026-01-05', invoiceNo: 'HX-1', paidAmount: 300, paidDate: '2026-01-10', payments: [{ id: 'cvold', cv: 'PV-000000', amount: 200, date: '2026-02-01' }] }] })); });
+  await p.waitForTimeout(300);
+  await p.locator('[data-tabcv]').click(); await p.waitForTimeout(200);
+  const mk = async (n) => { await p.locator('[data-newcv="pv"]').click(); await p.waitForTimeout(150);
+    await p.locator('[data-cvpt="sup"]').click(); await p.selectOption('select[aria-label="جهة السند"]', 'sup:s1');
+    await p.locator('[data-cvpm="bank"]').click(); await p.fill('input[aria-label="مبلغ السند"]', n); await p.fill('input[aria-label="بيان السند"]', 'دفعة');
+    await p.locator('[data-cvauto]').click(); await p.waitForTimeout(100); await p.locator('[data-cvsave]').click(); await p.waitForTimeout(500); };
+  await mk('100');
+  assert.match(await say(p), /فاتورة متأثرة بخلل السداد القديم — تحتاج تصحيحًا معتمدًا قبل سداد جديد \(HX-1\)/);
+  assert.deepEqual(await p.evaluate(() => [window.cur.cashVouchers.length, window.cur.invoices[0].payments.length]), [0, 1], 'لا سند ولا دفعة');
+  await p.keyboard.press('Escape').catch(() => {}); await p.waitForTimeout(150);
+  // فاتورة سليمة بسداد قديم: يُسدَّد ويُحوَّل القديم
+  await p.reload(); await p.waitForTimeout(400); await settle(p);
+  await p.evaluate(() => window.setOps(o => ({ ...o, cashVouchers: [], invoices: [{ id: 'okx', supplierId: 's1', supplierName: 'مورد', amount: 1150, date: '2026-01-05', invoiceNo: 'OK-1', paidAmount: 300, paidDate: '2026-01-10' }] })));
+  await p.waitForTimeout(300); await p.locator('[data-tabcv]').click(); await p.waitForTimeout(200);
+  await mk('200');
+  const g = await p.evaluate(() => ({ pay: window.cur.invoices[0].payments.map(x => [x.id, x.amount]), cv: 'cv' + window.cur.cashVouchers[0].id }));
+  assert.deepEqual(g.pay, [['legacy', 300], [g.cv, 200]], 'القديم يُحوَّل ثم دفعة السند');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v56.67: نموذج الإغلاق يخصم الإشعار الدائن من المتبقي، وفحص السداد القديم في صيانة النظام للقراءة فقط مع تصدير', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/closehub:closing');
   await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
