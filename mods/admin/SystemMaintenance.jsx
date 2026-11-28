@@ -23,6 +23,7 @@ import { cvApprRanges } from '../../App.jsx';
 import { mktCtlOn } from '../../App.jsx';   // v56.35 ضوابط التسويق   // v56.32 اعتماد سندات الصرف   // v56.29 أوامر الصرف   // v56.23 (G2) شريط التحكم   // v56.18 (POS 6a) أثر فواتير نقطة البيع في قيد الإغلاق   // v56.17 (GROWTH 2) سجلات الموافقة والولاء المحمية   // v56.12 (GROWTH G1) سجلات التسويق في الفروع
 import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الدفعة 11
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
+import { apsOn } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
 import { FL_START, flOn, flScope, flCompare, flLoad, flPost, FL_GROUPS, flLvl, flUnclassified, flCorrect, flReadOn } from '../../App.jsx';   // v56.9 D1 دفتر القيود المخزّن
 import { fjCompare, fjLoad, fjOn, fjState, fpLockedTo, fpLoad, fmLoad, fmSet, fjSeed, FD_KINDS, fdCompare, fdLoad, fdSeed } from '../../App.jsx';   // v49.0 المرحلة 01
@@ -327,6 +328,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
         </div>
       </div>
       {showDocs && <CloudHealth org={org} say={say} commit={commit} me={me} auto />}
+      <AppSettingsUiCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <ClosingRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <PosRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <MktBranchCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
@@ -386,11 +388,29 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
     </div>);
 }
 
+/* v56.70 — «إعدادات التطبيق»: زر ترس داخل نقطة البيع والإغلاق اليومي والمالية والمحاسبة يجمع إعدادات التطبيق في مكان واحد.
+   معطّل افتراضيًا؛ واجهة فقط — كل بند يقرأ ويكتب المفتاح نفسه الذي تستعمله الشاشة القائمة، وهذه الشاشات تبقى في مكانها. */
+function AppSettingsUiCard({ org, commitOrg, say, isAdm }) {
+  const on = apsOn(org);
+  const toggle = async () => { if (!isAdm) return;
+    const ok = await commitOrg(o => ({ ...o, appSettingsUi: { ...(o.appSettingsUi || {}), on: !on, at: nowISO() } }),
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'appSettingsUi', title: on ? 'أخفى زر «إعدادات التطبيق»: مُفعّل ← مُطفأ' : 'أظهر زر «إعدادات التطبيق»: مُطفأ ← مُفعّل' });
+    if (ok) say(on ? 'أُخفي زر «إعدادات التطبيق»' : 'ظهر زر «إعدادات التطبيق» داخل التطبيقات ✓'); };
+  return (<div className="card" data-aps-flag-card>
+    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />إظهار زر «إعدادات التطبيق» داخل كل تطبيق</div>
+      <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
+    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
+      يظهر زر ترس صغير في رأس نقطة البيع والإغلاق اليومي والمالية والمحاسبة، يجمع إعدادات التطبيق في لوحة جانبية واحدة. البطاقات في هذه الصفحة تبقى كما هي، والتعديل من اللوحة لمسؤول النظام وحده ويُسجَّل في سجل التدقيق.
+      تغيير في الشكل فقط — لا ينقل ولا يغيّر أي إعداد.</div>
+    {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} onClick={toggle} data-aps-flag>{on ? 'إخفاء الزر' : 'إظهار الزر'}</button>}
+  </div>);
+}
+
 /* v56.4 — MUKTASAB POS الدفعة 2a: فواتير نقطة البيع سجلات مستقلة محمية (نسخ موازٍ — docs/pos/POS_DATABASE_DESIGN.md)
    المستند يبقى المصدر؛ التفعيل ينسخ كل فاتورة جديدة/إلغاء بالخلفية، و«نسخ الفواتير القائمة» للتاريخ، و«مطابقة» تكشف أي فرق. */
 /* v56.9 (D1) + v56.10 (D2) — دفتر القيود المخزّن: القيد الافتتاحي وقيود الإغلاقات المعتمدة من 2026-01-01 تُحفظ مرة برقم ثابت JV-<السنة>-<تسلسل>.
    معطّل افتراضيًا. الترحيل يدوي هنا (الناقص فقط، بترتيب التاريخ)، والمطابقة تكشف الناقص والمختلف والزائد. القراءة تبقى من المحرك. */
-function LedgerCard({ org, ops, commitOrg, say, isAdm }) {
+export function LedgerCard({ org, ops, commitOrg, say, isAdm }) {
   const on = flOn(org); const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null);
   const lvl = flLvl(org);
   const { scope, uncl } = useMemo(() => { try { const A = buildAccounting(org, ops); return { scope: flScope(ops, A, lvl), uncl: flUnclassified(A) }; } catch { return { scope: [], uncl: [] }; } }, [org, ops, lvl]);
@@ -481,7 +501,7 @@ function LedgerCard({ org, ops, commitOrg, say, isAdm }) {
 
 /* v56.7 (C4 — A2) — التطابق التام بالهللات: القيد متوازن فقط إذا تساوى المدين والدائن بالهللة الصحيحة.
    معطّل افتراضيًا؛ البطاقة تعرض أثر التفعيل قبله، والإيقاف يعيد السماح السابق (0.01) فورًا. */
-function FinStrictCard({ org, ops, commitOrg, say, isAdm }) {
+export function FinStrictCard({ org, ops, commitOrg, say, isAdm }) {
   const on = finStrictOn(org); const [busy, setBusy] = useState(false);
   const R = useMemo(() => { try { const A = buildAccounting({ ...org, finStrict: { on: true } }, ops);
     return { n: A.entries.length, bad: A.entries.filter(e => e.halDiff !== 0 || e.subHal > 0) }; } catch (e) { return { err: String(e.message || e).slice(0, 120) }; } }, [org, ops]);
@@ -538,7 +558,7 @@ function MktBranchCard({ org, commitOrg, say, isAdm }) {
    المصدر لا يتغير؛ التفعيل ينسخ الجديد، و«نسخ التاريخ» ينسخ القائم، و«مطابقة» تكشف الناقص والمختلف والزائد. */
 /* v56.18 (POS 6a — قرارات المالك): قيد إيراد الوردية من فواتير نقطة البيع: الضريبة من الفواتير، المبيعات بالإجمالي والخصومات في 4104،
    والولاء التزام 2106. معطّل افتراضيًا، ويسري من تاريخ يختاره المالك فقط (لا يغيّر قيودًا سابقة). الإغلاق غير المطابق لفواتيره يبقى كما كان. */
-function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
+export function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
   const on = posGlOpen(org); const R = posGlRanges(org); const [from, setFrom] = useState(today()); const [rows, setRows] = useState(null);
   const pv = Number((org.loyaltyCfg || {}).ptValue) || 0; const lk = fpLockedTo(org) || '';
   const lastTo = R.reduce((a, r) => (r.to && r.to > a ? r.to : a), '');
@@ -685,7 +705,7 @@ function LateRetCard({ org, commitOrg, say, isAdm }) {
 }
 
 /* v56.43 — الدفعة 10 (E8): هبوط قيمة الأصول — التفعيل وحسابا الخسارة (5xxx) ومجمع الهبوط (17xx غير 1701 و1791) من الدليل */
-function ImpairCfgCard({ org, commitOrg, say, isAdm }) {
+export function ImpairCfgCard({ org, commitOrg, say, isAdm }) {
   const on = impOn(org); const c = (org && org.impair) || {}; const [f, setF] = useState({ loss: c.lossAcc || '', acc: c.accAcc || '' });
   const accs = useMemo(() => buildAccounting(org, {}).accounts.map(a => ({ code: String(a.code), name: a.name })), [org]);
   const save = async (turn) => { if (!isAdm) return; const nx = turn === undefined ? on : turn;
@@ -705,7 +725,7 @@ function ImpairCfgCard({ org, commitOrg, say, isAdm }) {
 }
 
 /* v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس): سجل نطاقات بالأشهر لا يُمحى، يسري من الشهر الجاري غير المقفل */
-function DepBrCard({ org, commitOrg, say, isAdm }) {
+export function DepBrCard({ org, commitOrg, say, isAdm }) {
   const from = depBrFrom(org), rs = depBrRanges(org);
   const funded = (org.assets || []).filter(a => !a.disposedDate && Number(a.cost) > 0 && a.fund && a.fund !== 'none');
   const withBr = funded.filter(a => a.branchId).length;
@@ -730,11 +750,15 @@ function DepBrCard({ org, commitOrg, say, isAdm }) {
 }
 
 /* v56.41 — الدفعة 6 (E5 وT4): الموازنات بالإصدارات، والمصروفات المدفوعة مقدمًا — مفتاحان مستقلان معطّلان افتراضيًا */
-function Batch6Card({ org, commitOrg, say, isAdm }) {
+/** v56.70: مفتاح الدفعة 6 (budgetV / prepaid) — دالة واحدة تستعملها هذه البطاقة و«إعدادات التطبيق» (المفتاح نفسه، والحارس نفسه) */
+export async function batch6Flip({ commitOrg, say, isAdm }, key, on, title, audit) {
+  if (!isAdm || !['budgetV', 'prepaid'].includes(key)) return false;
+  const ok = await commitOrg(o => ({ ...o, [key]: { ...(o[key] || {}), on: !on, at: nowISO() } }), { actionType: 'settings', targetType: 'system_settings', targetId: key, title: (on ? 'أوقف ' : 'فعّل ') + title, ...(audit || {}) });
+  if (ok) say(on ? 'أُوقف — ما اعتُمد يبقى كما هو' : 'فُعّل ✓'); return ok;
+}
+export function Batch6Card({ org, commitOrg, say, isAdm }) {
   const bOn = budVOn(org), pOn = ppOn(org);
-  const flip = async (key, on, title) => { if (!isAdm) return;
-    const ok = await commitOrg(o => ({ ...o, [key]: { ...(o[key] || {}), on: !on, at: nowISO() } }), { actionType: 'settings', targetType: 'system_settings', targetId: key, title: (on ? 'أوقف ' : 'فعّل ') + title });
-    if (ok) say(on ? 'أُوقف — ما اعتُمد يبقى كما هو' : 'فُعّل ✓'); };
+  const flip = (key, on, title) => batch6Flip({ commitOrg, say, isAdm }, key, on, title);
   return (<div className="card" data-batch6>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />الموازنات بالإصدارات · المصروفات المدفوعة مقدمًا</div></div>
     <div className="me-row"><span className="me-a"><b>الموازنات بالإصدارات</b><small>لكل سنة إصدارات بالحساب والشهر والفرع؛ يعدّها المحاسب ويعتمدها المالك أو الإدارة المالية غير المُعدّ؛ التعديل إصدار جديد؛ التجاوز ينبّه. الموازنة الحالية تبقى «إصدارًا صفريًا» بلا نقل. (المحاسبة ← الموازنة)</small></span>
@@ -745,7 +769,7 @@ function Batch6Card({ org, commitOrg, say, isAdm }) {
 }
 
 /* v56.40 — الدفعة 7 (E6): مخصص الخسائر الائتمانية — التفعيل وحسابا المصروف والمخصص من الدليل (لا أرقام ثابتة في الكود) */
-function EclCfgCard({ org, commitOrg, say, isAdm }) {
+export function EclCfgCard({ org, commitOrg, say, isAdm }) {
   const on = eclOn(org); const ac = eclAccs(org); const [f, setF] = useState({ exp: ac.exp, allow: ac.allow });
   const A0 = useMemo(() => buildAccounting(org, {}), [org]); const accs = A0.accounts.map(a => ({ code: String(a.code), name: a.name }));
   const exps = accs.filter(a => /^5\d+$/.test(a.code)), allows = accs.filter(a => eclAllowOk(a.code, A0));   // فرعي من 13xx غير 1380 وغير النقد
@@ -789,7 +813,7 @@ function CtlBarCard({ org, commitOrg, say, isAdm }) {
 
 /* v56.29 (توجيه المجلس بتفويض المالك): أوامر الصرف من الخزينة — منع سداد الموردين والضريبة والرواتب منها، واعتماد بغير المنشئ.
    معطّل افتراضيًا، ويسري من تاريخ لا يسبق اليوم ولا يقع في فترة مقفلة (فلا يتغير قيد سابق ولا الدفتر المخزّن). مع مراجعة قراءة فقط للأوامر الماضية. */
-function DsRouteCard({ org, ops, commitOrg, say, isAdm }) {
+export function DsRouteCard({ org, ops, commitOrg, say, isAdm }) {
   const on = dsRouteOpen(org); const R = dsRanges(org); const [from, setFrom] = useState(today()); const lk = fpLockedTo(org) || '';
   const lastTo = R.reduce((a, r) => (r.to && r.to > a ? r.to : a), '');
   const start0 = (R.find(r => !r.to) || R[0] || {}).from || '9999-12-31';
@@ -850,7 +874,7 @@ function DsMapEditor({ org, commitOrg, say, isAdm }) {
 }
 
 /* v56.32 (الدفعة 1ب — قرار المجلس T9): اعتماد سندات الصرف بغير منشئها. معطّل افتراضيًا، ويسري من تاريخ لا يسبق اليوم ولا يقع في فترة مقفلة. */
-function CvApprCard({ org, commitOrg, say, isAdm }) {
+export function CvApprCard({ org, commitOrg, say, isAdm }) {
   const R = cvApprRanges(org); const open0 = R.find(r => !r.to); const on = !!open0; const [from, setFrom] = useState(today()); const lk = fpLockedTo(org) || '';
   const lastTo = R.reduce((a, r) => (r.to && r.to > a ? r.to : a), '');
   const toggle = async () => {
@@ -1009,7 +1033,7 @@ function GrowthRecordsCard({ org, ops, commitOrg, say, isAdm }) {
     </div>
   </div>);
 }
-function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
+export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
   const on = posrOn(org);
   const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null);
   const orders = ops.posOrders || [];
@@ -1072,7 +1096,7 @@ function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
 }
 
 /* v41.9 — الإغلاقات سجلات مستقلة (المرحلة الأولى: نسخ مطابق) — تفعيل، ترحيل أول، ومطابقة */
-function ClosingRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
+export function ClosingRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
   const on = clrOn(org), reading = clrRead(org);
   const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null);
   // v42.2: القراءة من السجلات — لا تُفعَّل إلا بعد مطابقة نظيفة في هذه الجلسة، والإيقاف متاح دائمًا للتراجع
@@ -1149,7 +1173,7 @@ function ClosingRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
 
 /* v49.0 — المرحلة 01 (قرار G1-ب): القيود اليدوية سجلات مستقلة يحرسها الخادم — تفعيل النسخ ومطابقة (ناقص · مختلف · زائد)
    ترحيل القيود القديمة وتحويل القراءة خطوتان لاحقتان تتطلبان موافقة المالك (G4). */
-function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
+export function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
   const on = fjOn(org);
   const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null); const [mig, setMig] = useState(null);
   // G4: نافذة الترحيل — تُفتح لساعات محدودة، والترحيل يكتب الناقص فقط ثم تُعاد المطابقة

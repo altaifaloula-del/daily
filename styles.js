@@ -2171,4 +2171,30 @@ table.tb.tb-fp{min-width:520px}
 /* v56.0 (DESIGN-V56-009): ملخص المحاسبة يتكرر أعلى كل أقسامها الـ31 — على الجوال صار شبكة 2×2 مضغوطة بلا أسطر فرعية فيظهر محتوى القسم مبكرًا */
 @media (max-width:640px){.rms .acct-sum{grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:6px !important}.rms .acct-sum .kpi{padding:8px 10px !important;min-height:0 !important}.rms .acct-sum .kpi-s,.rms .acct-sum .kpi::before,.rms .acct-sum .kpi::after,.rms .acct-sum .kpi-l svg{display:none !important}.rms .acct-sum .kpi-l{font-size:11.5px !important;margin:0 0 2px !important}.rms .acct-sum .kpi-v{font-size:17px !important;line-height:1.3 !important}}
 .rms.mode-light{--brass-t:var(--brass-d)}
+/* v56.70 — «إعدادات التطبيق»: زر الترس (هدف لمس 44px) ولوحة جانبية من جهة النهاية، ملء الشاشة على الجوال ≤ 640px — من الرموز فقط */
+.aps-btn,.rms .btn.sm.aps-btn,.rms.thm-mizan .btn.sm.aps-btn,.rms.thm-restpro .btn.sm.aps-btn{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.aps-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:90;animation:fadein var(--t-fast)}
+.aps-dr{position:fixed;top:0;bottom:0;inset-inline-end:0;width:min(480px,100vw);box-sizing:border-box;display:flex;flex-direction:column;background:var(--ink2);border-inline-start:1px solid var(--line-g);z-index:91;box-shadow:var(--sh-4);animation:fadein var(--t)}
+.aps-hd{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.aps-hd h2{margin:0;font-size:16px;font-weight:700;flex:1;min-width:0;color:var(--txt)}
+.aps-bd{flex:1;overflow-y:auto;padding:12px 16px 24px}
+.aps-sec{margin:0 0 16px}
+.aps-sec h3{margin:0 0 8px;font-size:12px;font-weight:700;color:var(--dim);letter-spacing:.2px}
+.aps-it{padding:12px;margin-bottom:8px;border-radius:12px;background:var(--ink);border:1px solid var(--line)}
+.aps-row{display:flex;align-items:flex-start;gap:12px}
+.aps-tx{flex:1;min-width:0}
+.aps-tx b{display:block;font-size:13.5px;line-height:1.6;color:var(--txt)}
+.aps-tx small{display:block;font-size:12px;color:var(--dim);line-height:1.7;margin-top:2px}
+.aps-def{display:block;font-size:11.5px;color:var(--faint);margin-top:4px}
+.aps-sw{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.aps-sw input{width:20px;height:20px;accent-color:var(--brass);cursor:inherit}
+.aps-sw input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.aps-sw input:disabled{opacity:.5;cursor:not-allowed}
+.aps-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.aps-act .btn,.rms.thm-mizan .aps-act .btn.sm,.rms.thm-restpro .aps-act .btn.sm{min-height:44px}
+.aps-fs{border:0;margin:8px 0 0;padding:0;min-width:0}
+.aps-fs[disabled]{opacity:.85}
+.aps-fs .card{margin:0}
+.aps-empty{padding:32px 12px;text-align:center;color:var(--dim);font-size:13px}
+@media(max-width:640px){.aps-dr{width:100vw;border-inline-start:0}}
 `;
