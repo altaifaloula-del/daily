@@ -198,4 +198,33 @@ export function mountPosCredit(app, { express, requireMember, rateLimit, T, fetc
       return res.json({ checked: orders.length, exceptions: list });
     } catch (e) { log.error('pos/credit-exceptions', t.id, e.message); return res.status(502).json({ error: 'تعذّرت قراءة البيانات' }); }
   });
+
+  /** v56.65 (قرار المالك 2026-11-28): ذمم الكاشير لفرع مدير الفرع — للاطلاع فقط. المتبقي يحتاج سندات القبض والشطب (مركزية لا يقرؤها الفرع)
+   *  فيُحسب هنا بحساب الخدمة وبالمحرك نفسه (posArBranchRows)، ويُعاد للفرع المطلوب وحده وبالحقول اللازمة للعرض فقط. لا كتابة. */
+  app.post('/api/pos/branch-ar', json, requireMember, limX, async (req, res) => {
+    const u = req.user || {}; const email = String(u.email || '').toLowerCase(); const b = req.body || {};
+    if (Object.keys(b).some(k => k !== 'branchId') || !KEY.test(String(b.branchId || ''))) return res.status(400).json({ error: 'الفرع غير صالح' });
+    const t = tenantOf(req);
+    if (!t || !t.sa) return res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' });
+    let M; try { M = await member(t, email); } catch (e) { log.error('pos/branch-ar member', t.id, e.message); return res.status(502).json({ error: 'تعذّر التحقق من العضوية' }); }
+    if (!brArMemberOk(M.m, b.branchId)) return res.status(403).json({ error: 'ذمم الكاشير هنا لمدير الفرع على فرعه فقط' });
+    try { const org = await loadOrg(t); if (!brArCfgOn(org)) return res.status(409).json({ error: 'اطلاع مدير الفرع على ذمم الكاشير غير مفعّل للمنشأة' }); }
+    catch (e) { log.error('pos/branch-ar org', t.id, e.message); return res.status(502).json({ error: 'تعذّرت قراءة إعداد المنشأة' }); }
+    try {
+      const data = await loadData(t); const En = await loadEngine();
+      if (!brArCfgOn(data.org)) return res.status(409).json({ error: 'اطلاع مدير الفرع على ذمم الكاشير غير مفعّل للمنشأة' });
+      const asOf = new Date(now() + 3 * 3600e3).toISOString().slice(0, 10);   // تاريخ الرياض (UTC+3)
+      const rows = En.posArBranchRows(data.ops, data.org, b.branchId, asOf).slice(0, 500);
+      log.log('pos/branch-ar', t.id, rows.length);
+      return res.json({ asOf, branchId: b.branchId, rows });
+    } catch (e) { log.error('pos/branch-ar', t.id, e.message); return res.status(502).json({ error: 'تعذّرت قراءة البيانات' }); }
+  });
+}
+
+/** v56.65 — المفتاح على المنشأة: البيع الآجل + اطلاع مدير الفرع (كلاهما) */
+export const brArCfgOn = (org) => !!(org && org.posCfg && org.posCfg.credit && org.posCfg.brArView);
+/** v56.65 — مدير فرع نشط على هذا الفرع فقط (لا المركز ولا الإقليمي ولا مدير المنصة — لهم شاشة «فواتير المبيعات») */
+export function brArMemberOk(m, branchId) {
+  if (!m || m.active !== true || m.role !== 'branch_manager' || m.scope === 'all') return false;
+  return m.branchId === branchId || (Array.isArray(m.branchIds) && m.branchIds.includes(branchId));
 }
