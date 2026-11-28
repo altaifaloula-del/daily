@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
 import { cvLive, cvNeedsAppr, cvApprOpenFrom, cvApprove, jeOwner, canApproveJe } from '../../App.jsx';   // v56.32 اعتماد سندات الصرف (T9)   // v56.28 E4: قسم سند الصرف على حساب مصروف (توصية المجلس)
+import { cvLegacyBlock } from '../../App.jsx';   // v56.67 (قرار المجلس ب) منع السداد الجديد لفاتورة متأثرة بخلل السداد القديم
 import { whtNonRes, whtOkTypes, whtApply, whtAmtOf } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { rcmSupOf, rcmApply, rcmRate, whtSettleWarn } from '../../App.jsx';   // v56.51 الاحتساب العكسي وتحذير التسوية
 import { Receipt, Plus, Printer, Download, Check, Scale, X } from 'lucide-react';
@@ -76,9 +77,11 @@ export function CashVouchers({ org, ops, me, commit, say }) {
     if (rcmSup) { const rk = rcmApply(org, v, { goods: rcmGoods, on: rcmUse, nr: !!f.rcmNr, owed: rcmOwed }); if (rk.err) return say(rk.err, 'no'); v = rk.doc; }   // v56.51 (1)
     if (f.kind === 'ov') { const ww = whtSettleWarn(org, v); if (ww && !window.confirm(ww + '\n\nمتابعة المقاصّة؟')) return; }   // v56.51 (2-ج) تحذير لا منع
     if (cvNeedsAppr(org, v)) v = jeOwner(me) ? { ...v, status: 'posted', approvedBy: me.name, approvedAt: nowISO(), selfPosted: true } : { ...v, status: 'pending', byId: me.id || '' };   // v56.32 T9
-    let no = '';
-    const ok = await commit(d => { no = cvNextNo(d, f.kind); return applyCashVoucher(d, { ...v, no }, me); },
+    { const lb = cvLegacyBlock(ops, v); if (lb) return say(lb, 'no'); }   // v56.67 (ب)
+    let no = '', lbErr = '';
+    const ok = await commit(d => { const lb = cvLegacyBlock(d, v); if (lb) { lbErr = lb; return d; } no = cvNextNo(d, f.kind); return applyCashVoucher(d, { ...v, no }, me); },
       { actionType: 'create', targetType: 'cash_voucher', targetId: v.id, need: 'post', title: 'أصدر ' + CV_KIND[f.kind].ar, details: money(a) + (v.deptId ? ' · القسم: ' + ((deptList(org, true).find(d => d.id === v.deptId) || {}).name || (v.deptId === DEPT_SHARED ? 'مشترك' : v.deptId)) : '') + ' · ' + (f.kind === 'ov' ? v.supName + ' / ' + v.custName : f.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : party.name) });
+    if (lbErr) return say(lbErr, 'no');
     if (ok === false) return;
     setF(null);
     if (v.status === 'pending') return say('أُرسل ' + CV_KIND[f.kind].ar + ' ' + no + ' للاعتماد — لا أثر له قبل اعتماده');

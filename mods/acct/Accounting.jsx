@@ -16,7 +16,7 @@ import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستق�
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
-import { invPaidSum } from '../../App.jsx';   // v56.66 المسدَّد = كل الدفعات (ومنها سند الصرف)
+import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
 import { budVOn, ppOn } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
@@ -1375,8 +1375,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       const grr = gosiRatesFor(e, gcfg); const gEr = (gcfg.enabled && e.gosiSubject) ? Math.round(grr.base * grr.er) / 100 : 0;
       return gross + gEr;
     }));
-    const paidInCl = (id) => sum(cc.flatMap(c => (c.supplierPayments || []).filter(pm => pm.invoiceId === id)), pm => payTotal(pm));
-    const outstanding = (ops.invoices || []).map(i => ({ due: ((i.dueDate || i.date || today()) + '').slice(0, 7), rem: Math.max(0, (i.amount || 0) - invPaidSum(i) - paidInCl(i.id)) })).filter(x => x.rem > 0.004);
+    const cnIx = invRemCtx(ops);   // v56.67 (قرار المجلس ج و9) المعادلة الموحّدة: الدفعات وسداد الفروع والمخصّص والإشعارات الدائنة
+    const outstanding = (ops.invoices || []).map(i => ({ due: ((i.dueDate || i.date || today()) + '').slice(0, 7), rem: invOpenRem(i, cnIx) })).filter(x => x.rem > 0.004);
     const monthlySales = fcD.monthlySales !== '' ? (Number(fcD.monthlySales) || 0) : avgSales;
     const monthlyOpex = fcD.monthlyOpex !== '' ? (Number(fcD.monthlyOpex) || 0) : avgOpex;
     const buffer = fcD.buffer !== '' ? (Number(fcD.buffer) || 0) : 0;

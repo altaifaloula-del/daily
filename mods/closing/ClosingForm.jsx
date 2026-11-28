@@ -1,16 +1,19 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { authApi, cloud, bfKey } from '../../storage';
 import { Check, ChevronDown, ClipboardCheck, FileText, Send, Banknote, CreditCard, Truck, Plus, Trash2, Receipt, Coins, Minus, Stamp, Landmark, ArrowLeftRight, Wallet, Lock, X, ScanFace, Users, CheckCircle2 } from 'lucide-react';
 import { APPS, CameraModal, DENOMS, EXP_CATS, Field, LOCK_MSG, Modal, MoneyField, Num, OutputDialog, PT_TYPE, PhotoField, ROLES, SignaturePad, arDate, buildPartners, businessDay, countDenoms, countedClosing, deficitCfg, deficitPatterns, emptyDenoms, isoD, money, nextPartnerCode, normalizeSupPays, nowISO, payCashPart, paySplits, payTotal, periodLocked, posR2, salesDaySource, sum, uid, signoff, sigFailMsg } from '../../App.jsx';
 
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7)
-import { invPaidSum } from '../../App.jsx';   // v56.66 المسدَّد = كل الدفعات (ومنها سند الصرف)
+import { invRemCtx, invOpenRem, invLegacyBlockMsg } from '../../App.jsx';   // v56.67 (قرار المجلس 3) المتبقي بعد الإشعارات الدائنة المطبّقة
 import { posChainGapsDay, posConflictBlock, pcrLoad, pcfLoad, posOffOn, pcfGate, pcfNeedRes, PCF_READ_MSG } from '../../App.jsx';   // v56.56 قرارا المالك: فحص فجوات السلسلة دائمًا (تنبيه)، وتعارضات دون اتصال تمنع الإغلاق حتى يحسمها مدير الفرع
-export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [] }) {
+export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], invPays = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [] }) {
   // v56.56 (قرار المجلس E): حسم التعارضات من السجل المحمي pos_conflict_res وحده — لا يُحمَّل إلا إن وُجدت تعارضات؛ تعذّر القراءة ⇒ تبقى غير محسومة (فشل مغلق)
   // m1: والتعارضات نفسها من السجل المحمي pos_conflicts (مع العمل دون اتصال أو بوجود تعارضات) — لم يُحمَّل أو تعذّر ⇒ فشل مغلق
   // v56.58 (المراجعة الأمنية «منخفضة أ»): السجل المحمي pos_conflicts يُحمَّل دائمًا للفرع واليوم (استعلام رخيص) — تعارض محمي غير محسوم يمنع الترحيل ولو أُطفئ المفتاح وحُذفت tab.conflicts
+  // v56.67 (قرار المجلس 3 و9) — المعادلة الموحّدة invOpenRem: القيمة − كل الدفعات (ومنها سند الصرف) − سداد الفروع في الإغلاقات الأخرى المحتسبة − المخصّص − الإشعارات الدائنة.
+  // الإغلاق المفتوح للتعديل يُستثنى فلا تختفي فاتورته المربوطة من قائمته
+  const invCnIx = useMemo(() => invRemCtx({ invoices, closings: existing.filter(c => !(initial && initial.id) || c.id !== initial.id), closingInvPays: invPays }), [invoices, existing, invPays, initial]);
   const [pcr, setPcr] = useState(null); const [pcf, setPcf] = useState(undefined); const hasConf = posOffOn(org) || posTabs.some(t => (t.conflicts || []).length);
   const [f, setF] = useState(() => {
     const blank = {
@@ -197,6 +200,9 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
       const wE = f.expenses.find(e => e.paymentMethod !== 'deferred' && (Number(e.amount) || 0) > 0 && supOf(e) && whtPayBlock(org, supOf(e)));
       const wP = (f.supplierPayments || []).find(pm => payTotal(pm) > 0 && supOf(pm) && whtPayBlock(org, supOf(pm)));
       if (wE || wP) { say(whtPayBlock(org, supOf(wE || wP)) + (wE ? ' — سجّل مشترياته في الوردية «آجل»' : ' — احذف السداد من الوردية'), 'no'); return null; } }
+    // v56.67 (قرار المجلس): سداد وردية مربوط بفاتورة متأثرة بخلل السداد القديم لا يُحفظ (ولا مسودة) حتى تصحيح معتمد
+    { const lp = (f.supplierPayments || []).find(pm => pm.invoiceId && payTotal(pm) > 0 && invLegacyBlockMsg(invoices.find(i => i.id === pm.invoiceId)));
+      if (lp) { say(invLegacyBlockMsg(invoices.find(i => i.id === lp.invoiceId)) + ' — ألغِ ربط السداد بها', 'no'); return null; } }
     // المرفوض لا يمنع إعادة إغلاق اليوم — حتى لا يُقفل اليوم نهائيًا بعد الرفض
     const dup = existing.find(c => c.branchId === f.branchId && c.date === f.date && c.id !== initial?.id && c.status !== 'rejected');
     if (dup) { say('يوجد إغلاق مسجّل لهذا الفرع بنفس التاريخ — عدّل الإغلاق القائم بدل إنشاء نسخة ثانية', 'no'); return null; }
@@ -766,16 +772,17 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
               </div>
               <input className="inp" style={{ marginBottom: 8 }} value={pm.supplierName || ''} placeholder="اسم المورد"
                 onChange={ev => upSupPay(pm.id, 'supplierName', ev.target.value)} />
-              {pm.supplierId && invoices.some(i => i.supplierId === pm.supplierId && (i.amount - invPaidSum(i)) > 0) && (
+              {pm.supplierId && invoices.some(i => i.supplierId === pm.supplierId && invOpenRem(i, invCnIx) > 0.004) && (
                 <select className="sel" style={{ marginBottom: 8 }} value={pm.invoiceId || ''}
                   onChange={ev => {
                     const inv = invoices.find(i => i.id === ev.target.value);
+                    { const lb = inv ? invLegacyBlockMsg(inv) : ''; if (lb) return say(lb, 'no'); }   // v56.67 (قرار المجلس): لا ربط سداد بفاتورة متأثرة بخلل السداد القديم
                     set('supplierPayments', (f.supplierPayments || []).map(x => x.id === pm.id
                       ? { ...x, invoiceId: ev.target.value || undefined, reference: inv ? (inv.invoiceNo || x.reference) : x.reference } : x));
                   }}>
                   <option value="">— اربط السداد بفاتورة مفتوحة (اختياري — يمنع الازدواج مع سداد الرئيسي) —</option>
-                  {invoices.filter(i => i.supplierId === pm.supplierId && (i.amount - invPaidSum(i)) > 0)
-                    .map(i => <option key={i.id} value={i.id}>{i.invoiceNo} · متبقٍ {money(i.amount - invPaidSum(i))}</option>)}
+                  {invoices.filter(i => i.supplierId === pm.supplierId && invOpenRem(i, invCnIx) > 0.004)
+                    .map(i => <option key={i.id} value={i.id}>{i.invoiceNo} · متبقٍ {money(invOpenRem(i, invCnIx))}</option>)}
                 </select>
               )}
               <div className="lbl" style={{ marginBottom: 4 }}>وزّع السداد على طرق الدفع (يمكن الجمع بينها لنفس الفاتورة)</div>

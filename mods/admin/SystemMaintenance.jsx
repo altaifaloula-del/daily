@@ -27,6 +27,7 @@ import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
 import { FL_START, flOn, flScope, flCompare, flLoad, flPost, FL_GROUPS, flLvl, flUnclassified, flCorrect, flReadOn } from '../../App.jsx';   // v56.9 D1 دفتر القيود المخزّن
 import { fjCompare, fjLoad, fjOn, fjState, fpLockedTo, fpLoad, fmLoad, fmSet, fjSeed, FD_KINDS, fdCompare, fdLoad, fdSeed } from '../../App.jsx';   // v49.0 المرحلة 01
 import { fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, exportExcel } from '../../App.jsx';   // v56.66 تشخيص المختلف (قراءة فقط)
+import { legacyPayScan, LEGACY_SCAN_HEAD, legacyScanRows } from '../../App.jsx';   // v56.67 فحص السداد القديم المتقلّص (قراءة فقط)
 import { dataFootprint, recipeRaw, APP_CV, APP_VER, CloudHealth, ERRLOG_KEY, MAIN_WH, ROLES, SIG_BADGE, SIG_NAME, buildAccounting, finStrictOn, loadRelease, loadSignoffs, sigVerify, branchBanks, cashForecast, complianceItems, entityList, vatStatus, countedClosing, isoD, money, purKey, q3, qrFs, snapAll, stockByWh, today, whName, whOf } from '../../App.jsx';
 
 const ST = { ok: ['b-mint', 'سليم'], warn: ['b-amber', 'تنبيه'], bad: ['b-rose', 'خلل'] };
@@ -342,6 +343,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
       <DsPreCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <DsDupCard org={org} ops={ops} me={me} commit={commit} say={say} canPost={jeOwner(me) || ['accountant', 'finance_department'].includes(me && me.role)} />
       <CvApprCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <LegacyPayCard org={org} ops={ops} />
       <WhtCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />
       <MktCtlCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <FinStrictCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
@@ -874,6 +876,31 @@ function CvApprCard({ org, commitOrg, say, isAdm }) {
       {R.filter(r => r.to).map((r, i) => <div key={i}>نطاق سابق: {r.from} ← {r.to}</div>)}</div>
     {isAdm && !on && <div className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}><label style={{ fontSize: 12 }}>يسري من <input className="inp" type="date" aria-label="تاريخ بدء اعتماد سندات الصرف" value={from} min={today()} onChange={e => setFrom(e.target.value)} /></label></div>}
     {isAdm && <div className="row" style={{ marginTop: 8 }}><button className={'btn sm ' + (on ? 'gh' : 'pri')} onClick={toggle} data-cvappr-toggle>{on ? 'إيقاف' : 'تفعيل'}</button></div>}
+  </div>);
+}
+
+/* v56.67 (قرار المجلس 2): فحص الفواتير التي تقلّص فيها السداد القديم بسبب سند صرف سابق للإصلاح — قراءة فقط، لا يكتب ولا يصحّح شيئًا */
+function LegacyPayCard({ org, ops }) {
+  const [rows, setRows] = useState(null);
+  const run = () => setRows(legacyPayScan(org, ops));
+  const xls = () => exportExcel('فحص-السداد-القديم-' + new Date().toISOString().slice(0, 10), 'فواتير موردين تقلّص فيها السداد القديم بسند صرف',
+    LEGACY_SCAN_HEAD, legacyScanRows(rows), { meta: ['للقراءة فقط — لم يُكتب أو يُصحَّح شيء', 'التصحيح يحتاج موافقة المالك'] });
+  return (<div className="card" data-legacypay>
+    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />فحص السداد القديم مع سندات الصرف</div>
+      <button className="btn sm" onClick={run} data-legacypay-run><RefreshCw size={13} />فحص</button></div>
+    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 6 }}>
+      فواتير موردين عليها سداد قديم مجمّع (قبل تسجيل الدفعات منفصلة) ثم سُدِّدت بسند صرف قبل هذا الإصدار، فظهر المسدَّد أقل من حقيقته. الفحص للقراءة فقط. <b>التصحيح يحتاج موافقة المالك.</b></div>
+    {rows && !rows.length && <div style={{ fontSize: 13, color: 'var(--mint)' }} data-legacypay-ok>✓ لا فواتير متأثرة</div>}
+    {rows && rows.length > 0 && <div data-legacypay-list>
+      <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
+        <b style={{ color: 'var(--rose)' }}>{rows.length} فاتورة متأثرة</b>
+        <button className="btn sm gh" onClick={xls} data-legacypay-xls>تصدير Excel ({rows.length})</button></div>
+      <div className="me-list">{rows.slice(0, 30).map(r => <div key={r.id} className="me-row">
+        <span className="me-a" style={{ overflowWrap: 'anywhere' }}><b>{r.no} · {r.supplier || '—'}</b>
+          <small>القديم <span className="num">{money(r.legacy)}</span> (يظهر <span className="num">{money(r.legacyShown)}</span>) · سندات <span className="num">{money(r.cvSum)}</span> · المعروض <span className="num">{money(r.displayed)}</span> ← المرجّح <span className="num">{money(r.probable)}</span>{r.over ? ' · سداد زائد محتمل' : ''}{r.locked ? ' · فترة مقفلة' : ''}</small></span>
+      </div>)}</div>
+      {rows.length > 30 && <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 4 }}>يظهر أول 30 — الكل في ملف Excel</div>}
+    </div>}
   </div>);
 }
 
