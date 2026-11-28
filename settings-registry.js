@@ -28,8 +28,8 @@ export const APS_TYPES = ['toggle', 'card', 'link'];
 /** مفتاح التفعيل — مطفأ افتراضيًا (غياب المفتاح = لا زر) */
 export const apsOn = (org) => !!(org && org.appSettingsUi && org.appSettingsUi.on === true);
 
-/** صلاحية التعديل: مسؤول النظام وحده (نمط AppsCenter.jsx) */
-export const apsCanEdit = (me, roles) => !!(me && roles && (roles[me.role] || {}).admin);
+/** صلاحية التعديل: مسؤول النظام وحده (قرار المالك v56.70: الدور system_admin حرفيًا — لا «الإدارة العليا»؛ التفويض لاحقًا) */
+export const apsCanEdit = (me, roles) => !!(me && roles && me.role === 'system_admin' && roles.system_admin);
 
 const REG = {};
 /** خطأ البند أو '' — مفتاح ونوع وقسم معروف ونص عربي وإنجليزي وجملة شرح، والتعديل لمسؤول النظام (editAdminOnly لا يُطفأ) */

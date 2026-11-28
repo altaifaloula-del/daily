@@ -31,10 +31,10 @@ test('المفتاح مطفأ افتراضيًا: منشأة جديدة أو ق�
   assert.equal(E.apsOn({ appSettingsUi: { on: true, at: '2026-11-28T10:00:00Z' } }), true);
 });
 
-test('صلاحية التعديل: مسؤول النظام (ROLES.admin) وحده؛ البقية للاطلاع فقط — بلا تغيير في ROLES', () => {
+test('صلاحية التعديل: مسؤول النظام (system_admin) وحده — قرار المالك؛ الإدارة العليا وغيرها للاطلاع فقط — بلا تغيير في ROLES', () => {
   const adm = Object.keys(E.ROLES).filter(r => E.apsCanEdit({ role: r }, E.ROLES)).sort();
-  assert.deepEqual(adm, Object.keys(E.ROLES).filter(r => E.ROLES[r].admin).sort());
-  assert.ok(adm.includes('system_admin'));
+  assert.deepEqual(adm, ['system_admin']);
+  assert.equal(E.apsCanEdit({ role: 'general_management' }, E.ROLES), false, 'الإدارة العليا للاطلاع فقط');
   for (const r of ['accountant', 'finance_department', 'branch_manager', 'cashier', 'cost_controller']) assert.equal(E.apsCanEdit({ role: r }, E.ROLES), false, r);
   assert.equal(E.apsCanEdit(null, E.ROLES), false); assert.equal(E.apsCanEdit({ role: 'غير موجود' }, E.ROLES), false);
 });
