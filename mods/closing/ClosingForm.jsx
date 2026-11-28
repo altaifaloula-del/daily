@@ -5,13 +5,15 @@ import { Check, ChevronDown, ClipboardCheck, FileText, Send, Banknote, CreditCar
 import { APPS, CameraModal, DENOMS, EXP_CATS, Field, LOCK_MSG, Modal, MoneyField, Num, OutputDialog, PT_TYPE, PhotoField, ROLES, SignaturePad, arDate, buildPartners, businessDay, countDenoms, countedClosing, deficitCfg, deficitPatterns, emptyDenoms, isoD, money, nextPartnerCode, normalizeSupPays, nowISO, payCashPart, paySplits, payTotal, periodLocked, posR2, salesDaySource, sum, uid, signoff, sigFailMsg } from '../../App.jsx';
 
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7)
-import { invCnIdx, invOpenRem } from '../../App.jsx';   // v56.67 (قرار المجلس 3) المتبقي بعد الإشعارات الدائنة المطبّقة
+import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (قرار المجلس 3) المتبقي بعد الإشعارات الدائنة المطبّقة
 import { posChainGapsDay, posConflictBlock, pcrLoad, pcfLoad, posOffOn, pcfGate, pcfNeedRes, PCF_READ_MSG } from '../../App.jsx';   // v56.56 قرارا المالك: فحص فجوات السلسلة دائمًا (تنبيه)، وتعارضات دون اتصال تمنع الإغلاق حتى يحسمها مدير الفرع
-export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [] }) {
+export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], invPays = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [] }) {
   // v56.56 (قرار المجلس E): حسم التعارضات من السجل المحمي pos_conflict_res وحده — لا يُحمَّل إلا إن وُجدت تعارضات؛ تعذّر القراءة ⇒ تبقى غير محسومة (فشل مغلق)
   // m1: والتعارضات نفسها من السجل المحمي pos_conflicts (مع العمل دون اتصال أو بوجود تعارضات) — لم يُحمَّل أو تعذّر ⇒ فشل مغلق
   // v56.58 (المراجعة الأمنية «منخفضة أ»): السجل المحمي pos_conflicts يُحمَّل دائمًا للفرع واليوم (استعلام رخيص) — تعارض محمي غير محسوم يمنع الترحيل ولو أُطفئ المفتاح وحُذفت tab.conflicts
-  const invCnIx = useMemo(() => invCnIdx(invoices), [invoices]);   // v56.67 (قرار المجلس 3) — invOpenRem = القيمة − كل الدفعات (ومنها سند الصرف) − الإشعارات الدائنة
+  // v56.67 (قرار المجلس 3 و9) — المعادلة الموحّدة invOpenRem: القيمة − كل الدفعات (ومنها سند الصرف) − سداد الفروع في الإغلاقات الأخرى المحتسبة − المخصّص − الإشعارات الدائنة.
+  // الإغلاق المفتوح للتعديل يُستثنى فلا تختفي فاتورته المربوطة من قائمته
+  const invCnIx = useMemo(() => invRemCtx({ invoices, closings: existing.filter(c => !(initial && initial.id) || c.id !== initial.id), closingInvPays: invPays }), [invoices, existing, invPays, initial]);
   const [pcr, setPcr] = useState(null); const [pcf, setPcf] = useState(undefined); const hasConf = posOffOn(org) || posTabs.some(t => (t.conflicts || []).length);
   const [f, setF] = useState(() => {
     const blank = {

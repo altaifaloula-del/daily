@@ -114,7 +114,7 @@ test('(3) المتبقي يخصم الإشعارات الدائنة المطبّ
     { id: 'cn2', creditNote: true, appliesTo: 'part', supplierId: 's1', amount: -20, date: '2026-01-06', branchId: 'b1', paidAmount: 0 }] };
   const ix = E.invCnIdx(ops.invoices);
   assert.deepEqual(ix, { full: 100, part: 20 });
-  assert.deepEqual(ops.invoices.map(i => E.invOpenRem(i, ix)), [0, 50, 100, 0, 0]);
+  assert.deepEqual(ops.invoices.map(i => E.invOpenRem(i, E.invRemCtx(ops))), [0, 50, 100, 0, 0]);
   assert.equal(E.invOpenRem({ ...base, id: 'z', amount: 100 }, null), 100, 'بلا فهرس = بلا إشعارات');
   const td = '2026-01-20';
   const D = E.roleDash(org, ops, 'purchasing', { td, allowed: ['purchasing'] }); const k = Object.fromEntries(D.kpis.map(x => [x.id, x]));
@@ -128,12 +128,12 @@ test('(3) المتبقي يخصم الإشعارات الدائنة المطبّ
   assert.ok(N); assert.match(N.title, /^2 فاتورة/); assert.match(N.body, /150\.00/);
   const cf = fs.readFileSync(new URL('../mods/closing/ClosingForm.jsx', import.meta.url), 'utf8');
   assert.match(cf, /^import React, \{[^}]*\buseMemo\b[^}]*\} from 'react';/m, 'useMemo مستورد');
-  assert.match(cf, /const invCnIx = useMemo\(\(\) => invCnIdx\(invoices\), \[invoices\]\)/);
+  assert.match(cf, /const invCnIx = useMemo\(\(\) => invRemCtx\(\{ invoices, closings: existing\.filter\(c => !\(initial && initial\.id\) \|\| c\.id !== initial\.id\), closingInvPays: invPays \}\)/);
   assert.equal((cf.match(/invOpenRem\(i, invCnIx\)/g) || []).length, 3, 'القائمة والشرط والمبلغ');
   assert.doesNotMatch(cf, /i\.amount - invPaidSum\(i\)/);
 });
 
-test('(ب) منع سند صرف جديد أو اعتماد معلّق على فاتورة متأثرة — والسليمة كما هي', () => {
+test('(ب، سيناريو AF) منع سند صرف جديد أو اعتماد معلّق على فاتورة متأثرة — والسليمة كما هي', () => {
   const hit = { ...legacyInv, payments: [{ id: 'cvold', cv: 'PV-OLD', amount: 200, date: '2026-02-01' }] };
   const ok = { ...legacyInv, id: 'K1', invoiceNo: 'OK-1' };
   assert.equal(E.LEGACY_HIT_MSG, 'فاتورة متأثرة بخلل السداد القديم — تحتاج تصحيحًا معتمدًا قبل سداد جديد');
@@ -158,8 +158,43 @@ test('(ب) منع سند صرف جديد أو اعتماد معلّق على ف�
 
 test('(ج) التدفق النقدي المتوقع (Accounting.jsx) والالتزامات المتأخرة (AiCenter.jsx) تخصم الإشعارات الدائنة', () => {
   const acc = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
-  assert.match(acc, /const cnIx = invCnIdx\(ops\.invoices\);[^\n]*\n\s*const outstanding = [^\n]*rem: Math\.max\(0, invOpenRem\(i, cnIx\) - paidInCl\(i\.id\)\)/);
+  assert.match(acc, /const cnIx = invRemCtx\(ops\);[^\n]*\n\s*const outstanding = [^\n]*rem: invOpenRem\(i, cnIx\) \}\)/);
   const ai = fs.readFileSync(new URL('../mods/acct/AiCenter.jsx', import.meta.url), 'utf8');
-  assert.match(ai, /الالتزامات_المتأخرة: \(\(\) => \{ const cnIx = invCnIdx\(ops\.invoices\); return \(ops\.invoices \|\| \[\]\)\.filter\(i => invOpenRem\(i, cnIx\) > 0\.004 && i\.dueDate < today\(\)\)\.length; \}\)\(\)/);
+  assert.match(ai, /الالتزامات_المتأخرة: \(\(\) => \{ const cnIx = invRemCtx\(ops\); return \(ops\.invoices \|\| \[\]\)\.filter\(i => invOpenRem\(i, cnIx\) > 0\.004 && i\.dueDate < today\(\)\)\.length; \}\)\(\)/);
   for (const s of [acc, ai]) assert.doesNotMatch(s, /i\.amount \|\| 0\) - invPaidSum|i\.amount - invPaidSum/);
+});
+
+test('(8) partyOpenDocs وcvApprove يخصمان الإشعار الدائن: فاتورة 1,000 مسدَّد 200 وإشعار 300 ⇒ متبقٍ 500، وسند فوقه يُرفض', () => {
+  const inv = { id: 'Q1', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'Q-1', date: '2026-02-01', amount: 1000, paidAmount: 0, payments: [{ id: 'ip1', amount: 200, date: '2026-02-05' }] };
+  const cn = { id: 'QC', creditNote: true, appliesTo: 'Q1', supplierId: 's1', invoiceNo: 'QC-1', date: '2026-02-06', amount: -300, paidAmount: 0 };
+  const d = { invoices: [inv, cn], cashVouchers: [] };
+  const docs = E.partyOpenDocs(org, d, { t: 'sup', key: 'sup:s1' });
+  assert.deepEqual(docs.map(x => [x.id, x.rem]), [['Q1', 500]], 'الإشعار نفسه ليس مستندًا مفتوحًا');
+  const v = (id, amt) => pv(id, amt, { status: 'pending', alloc: [{ id: 'Q1', no: 'Q-1', amount: amt }] });
+  assert.match(E.cvApprove(E.applyCashVoucher(d, v('a', 501), me), 'a', me).err, /تغيّر متبقي الفاتورة Q-1/);
+  const r = E.cvApprove(E.applyCashVoucher(d, v('b', 500), me), 'b', me); assert.ok(r.next, r.err);
+  assert.equal(E.invOpenRem(r.next.invoices.find(i => i.id === 'Q1'), E.invRemCtx(r.next)), 0);
+});
+
+test('(9) معادلة موحّدة: invOpenRem = invRem شاشة الموردين (الدفعات + سداد الفروع المحتسب + المخصّص + الإشعارات)، وكل الشاشات تستدعيها', () => {
+  const inv = { id: 'U1', supplierId: 's1', invoiceNo: 'U-1', date: '2026-02-01', amount: 1000, paidAmount: 100 };
+  const ops = { invoices: [inv, { id: 'UC', creditNote: true, appliesTo: 'U1', amount: -50 }],
+    closings: [{ id: 'c1', status: 'approved', supplierPayments: [{ invoiceId: 'U1', cash: 120 }] }, { id: 'c2', status: 'submitted', supplierPayments: [{ invoiceId: 'U1', card: 30 }] },
+      { id: 'c3', status: 'draft', supplierPayments: [{ invoiceId: 'U1', cash: 999 }] }, { id: 'c4', status: 'rejected', supplierPayments: [{ invoiceId: 'U1', cash: 999 }] }],
+    closingInvPays: [{ id: 'x', alloc: [['U1', 200], ['other', 5]] }] };
+  const c = E.invRemCtx(ops);
+  assert.deepEqual([c.cn.U1, c.br.U1, c.al.U1], [50, 150, 200], 'المسودة والمرفوض لا يُحتسبان');
+  assert.equal(E.invOpenRem(inv, c), 500, '1000 − 100 − 150 − 200 − 50');
+  assert.equal(E.invOpenRem(inv, null), 900, 'بلا سياق: الدفعات فقط');
+  assert.equal(E.invOpenRem({ ...inv, amount: -10 }, c), 0); assert.equal(E.invOpenRem({ ...inv, paidAmount: 2000 }, c), 0, 'لا سالب');
+  assert.equal(E.partyOpenDocs(org, ops, { t: 'sup', key: 'sup:s1' })[0].rem, 500, 'سند الصرف يرى المتبقي نفسه');
+  const sup = fs.readFileSync(new URL('../mods/inv/Suppliers.jsx', import.meta.url), 'utf8');
+  assert.match(sup, /const remCtx = useMemo\(\(\) => invRemCtx\(ops\)/); assert.match(sup, /const invRem = \(i\) => invOpenRem\(i, remCtx\);/);
+  const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(app, /const invBranchPaid = /, 'computeSmartAlerts بلا معادلة خاصة');
+  assert.equal((app.match(/x\.creditNote && x\.appliesTo === i\.id/g) || []).length, 0, 'لا cnOf محلي في المحرك');
+  for (const f of ['mods/closing/ClosingForm.jsx', 'mods/acct/Accounting.jsx', 'mods/acct/AiCenter.jsx', 'mods/inv/Suppliers.jsx'])
+    assert.match(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), /invRemCtx\(/, f);
+  const cl = fs.readFileSync(new URL('../mods/closing/Closing.jsx', import.meta.url), 'utf8');
+  assert.match(cl, /invPays=\{ops\.closingInvPays \|\| \[\]\}/);
 });

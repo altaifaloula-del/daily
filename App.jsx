@@ -346,7 +346,7 @@ function buildNotifEvents(org, ops, me, myBranches) {
     if (can) push('fin:je:' + j.id + ':' + ((j.approvals || []).length), 'fin', 'قيد بانتظار اعتمادك — ' + (j.title || ''), money(amt) + ' ر.س · ' + (j.date || ''), 'acct', 'jr'); });
   // —— المالية والموردون ——
   if (central && (roleHasTab(me, 'suppliers') || roleHasTab(me, 'purchasing') || roleHasTab(me, 'acct'))) {
-    const cnIx = invCnIdx(ops.invoices);   // v56.67 (قرار المجلس 3) المتبقي بعد الإشعارات الدائنة المطبّقة — كما شاشة الموردين
+    const cnIx = invRemCtx(ops);   // v56.67 (قرار المجلس 3 و9) المتبقي بالمعادلة الموحّدة — كما شاشة الموردين
     const due = (ops.invoices || []).filter(i => invOpenRem(i, cnIx) > 0.004 && i.dueDate && i.dueDate <= td);
     if (due.length) push('fin:due:' + td, 'fin', due.length + ' فاتورة مورد مستحقة اليوم أو متأخرة', 'المتبقي ' + money(due.reduce((s, i) => s + invOpenRem(i, cnIx), 0)) + ' ر.س', roleHasTab(me, 'suppliers') ? 'suppliers' : roleHasTab(me, 'purchasing') ? 'purchasing' : 'acct');
   }
@@ -1371,7 +1371,17 @@ const LEGACY_SCAN_HEAD = ['رقم الفاتورة', 'المورد', 'تاريخ
 const legacyScanRows = (rows) => (rows || []).map(r => [r.no, r.supplier, r.date, r.amount, r.legacy, r.legacyDate, r.legacyShown, r.cvSum, r.cvNos, r.displayed, r.probable, r.diff, r.over ? 'نعم' : 'لا', r.locked ? 'نعم' : 'لا']);
 /* v56.67 (قرار المجلس 3): المتبقي = القيمة − كل الدفعات − الإشعارات الدائنة المطبّقة على الفاتورة (appliesTo) — كما cnOf في شاشة الموردين وmorningData */
 function invCnIdx(invoices) { const m = {}; (invoices || []).forEach(x => { if (x && x.creditNote && x.appliesTo) m[x.appliesTo] = (m[x.appliesTo] || 0) + -(Number(x.amount) || 0); }); return m; }
-const invOpenRem = (i, cnIx) => (!i || !((Number(i.amount) || 0) > 0)) ? 0 : Math.max(0, Math.round(((Number(i.amount) || 0) - invPaidSum(i) - ((cnIx && cnIx[i.id]) || 0)) * 100) / 100);
+/* v56.67 (قرار المجلس 9): معادلة المتبقي الموحّدة لكل الشاشات = invRem في شاشة الموردين:
+   القيمة − كل الدفعات (invPaidSum) − سداد الفروع المرتبط في الإغلاقات المحتسبة − السداد المركزي المخصّص (closingInvPays.alloc) − الإشعارات الدائنة المطبّقة.
+   invRemCtx(ops) يُبنى مرة واحدة ثم invOpenRem(i, ctx) لكل فاتورة. بلا سياق ⇒ القيمة − الدفعات فقط. */
+function invRemCtx(ops) {
+  const O = ops || {}; const br = {}, al = {};
+  (O.closings || []).filter(countedClosing).forEach(c => (c.supplierPayments || []).forEach(pm => { if (pm && pm.invoiceId) br[pm.invoiceId] = (br[pm.invoiceId] || 0) + payTotal(pm); }));
+  (O.closingInvPays || []).forEach(x => (x.alloc || []).forEach(([id, v]) => { al[id] = (al[id] || 0) + (Number(v) || 0); }));
+  return { cn: invCnIdx(O.invoices), br, al };
+}
+const invOpenRem = (i, ctx) => { if (!i || !((Number(i.amount) || 0) > 0)) return 0; const c = ctx || {}, k = i.id;
+  return Math.max(0, Math.round(((Number(i.amount) || 0) - invPaidSum(i) - ((c.br && c.br[k]) || 0) - ((c.al && c.al[k]) || 0) - ((c.cn && c.cn[k]) || 0)) * 100) / 100); };
 // تاريخ محلي من طابع زمني كامل (nowISO بتوقيت UTC) — أو التاريخ كما هو إن كان YYYY-MM-DD
 const dayOf = (v) => { const t = String(v || ''); if (t.length > 10 && t.includes('T')) { const x = new Date(t); if (!isNaN(x)) return isoD(x); } return t.slice(0, 10); };
 
@@ -7384,12 +7394,10 @@ function computeSmartAlerts(org, ops, myBranches, deficitThreshold = deficitCfg(
   // 3) فواتير موردين تستحق اليوم أو غداً أو متأخرة
   const tomorrow = isoD(new Date(Date.now() + 864e5));
   // المتبقي = القيمة − سداد الرئيسي − سداد الفروع المرتبط (نفس معادلة شاشة الموردين)
-  const invBranchPaid = (invId) => sum((ops.closings || []).filter(countedClosing)
-    .flatMap(c => (c.supplierPayments || []).filter(pm => pm.invoiceId === invId)), payTotal);
-  const cnIx = invCnIdx(ops.invoices);   // v56.67 (قرار المجلس 3) والإشعارات الدائنة المطبّقة على الفاتورة
-  (ops.invoices || []).filter(i => ids.includes(i.branchId) && (invOpenRem(i, cnIx) - invBranchPaid(i.id)) > 0.004)
+  const cnIx = invRemCtx(ops);   // v56.67 (قرار المجلس 3 و9) المعادلة الموحّدة: الدفعات وسداد الفروع والمخصّص والإشعارات الدائنة
+  (ops.invoices || []).filter(i => ids.includes(i.branchId) && invOpenRem(i, cnIx) > 0.004)
     .forEach(i => {
-      const rem = invOpenRem(i, cnIx) - invBranchPaid(i.id);
+      const rem = invOpenRem(i, cnIx);
       if (i.dueDate < td) alerts.push({ id: 'ovd-' + i.id, sev: 'high', icon: 'truck',
         title: 'فاتورة مورد متأخرة', msg: `${i.supplierName} · فاتورة ${i.invoiceNo || ''} · متبقٍّ ${money(rem)} ر.س — تجاوزت ${i.dueDate}.` });
       else if (i.dueDate === td) alerts.push({ id: 'due-' + i.id, sev: 'medium', icon: 'truck',
@@ -13417,7 +13425,8 @@ const cvNextNo = (ops, kind) => { const p = CV_KIND[kind].p; let mx = 0; (ops.ca
 function partyOpenDocs(org, ops, party) {
   if (!party) return [];
   if (party.t === 'sup') { const sid = String(party.key || '').replace(/^sup:/, '');
-    return (ops.invoices || []).filter(i => i.supplierId === sid && (i.amount || 0) > 0 && !i.creditNote).map(i => ({ id: i.id, no: i.invoiceNo || i.id, date: (i.date || '').slice(0, 10), total: i.amount, rem: Math.round(((i.amount || 0) - invPayments(i).reduce((a, p) => a + p.amount, 0)) * 100) / 100 })).filter(x => x.rem > 0.004).sort((a, b) => a.date.localeCompare(b.date)); }
+    const rc = invRemCtx(ops);   // v56.67 (قرار المجلس 8 و9) المتبقي الموحّد — بعد الإشعارات الدائنة وسداد الفروع والمخصّص
+    return (ops.invoices || []).filter(i => i.supplierId === sid && (i.amount || 0) > 0 && !i.creditNote).map(i => ({ id: i.id, no: i.invoiceNo || i.id, date: (i.date || '').slice(0, 10), total: i.amount, rem: invOpenRem(i, rc) })).filter(x => x.rem > 0.004).sort((a, b) => a.date.localeCompare(b.date)); }
   if (party.t === 'cust') return arDocs(ops, org).filter(x => x.customerKey === party.key && x.kind !== 'credit' && x.terms === 'credit' && !x.inClosing).map(x => ({ id: x.id, no: x.no, date: x.date, total: x.total, rem: siRem(ops, x), ...(x.kind === 'posar' ? { pos: true } : {}) })).filter(x => x.rem > 0.004).sort((a, b) => a.date.localeCompare(b.date));   // v56.46: ومستندات ذمم الكاشير المرحّلة
   return [];
 }
@@ -13433,7 +13442,7 @@ const cvNeedsAppr = (org, v) => v && v.kind === 'pv' && cvApprAt(org, v.date);
 function cvApprove(d, id, me) {
   const v = (d.cashVouchers || []).find(x => x.id === id); if (!v || v.status !== 'pending') return { err: 'تغيّرت حالة السند قبل الحفظ — حدّث الشاشة' };
   if (!canApproveJe(me, v)) return { err: 'لا يعتمد السند من أنشأه — يعتمده المحاسب أو الإدارة المالية أو المالك' };   // (التحقق المستقل) الصلاحية داخل الدالة أيضًا
-  const rem = (i) => Math.round(((Number(i.amount) || 0) - invPayments(i).reduce((t, p) => t + (Number(p.amount) || 0), 0)) * 100) / 100;   // كما في partyOpenDocs
+  const rc = invRemCtx(d); const rem = (i) => invOpenRem(i, rc);   // كما في partyOpenDocs — v56.67 (قرار المجلس 8 و9) المعادلة الموحّدة
   if (v.party && v.party.t === 'sup') for (const x of (v.alloc || [])) { const i = (d.invoices || []).find(y => y.id === x.id);
     if (!i || i.creditNote || !((Number(i.amount) || 0) > 0)) return { err: 'الفاتورة ' + (x.no || x.id) + ' لم تعد قائمة — ارفض السند وأعد إصداره' };   // (التحقق المستقل) وإلا خرج النقد بلا قيد
     if (Number(x.amount) > rem(i) + 0.004) return { err: 'تغيّر متبقي الفاتورة ' + (x.no || x.id) + ' — أعد إصدار السند' }; }
@@ -15059,10 +15068,7 @@ function morningData(org, ops, me, myBranches, scoped, day) {
   let pay = null;
   if (can('purchasing')) {
     const central = R.scope !== 'own';
-    const branchPaid = (invId) => sum(counted.flatMap(c => (c.supplierPayments || []).filter(pm => pm.invoiceId === invId)), payTotal);
-    const alloc = {}; (ops.closingInvPays || []).forEach(x => (x.alloc || []).forEach(([id, v]) => { alloc[id] = (alloc[id] || 0) + (Number(v) || 0); }));
-    const cnOf = (i) => sum((ops.invoices || []).filter(x => x.creditNote && x.appliesTo === i.id), x => -(x.amount || 0));
-    const invRem = (i) => i.amount < 0 ? 0 : Math.max(0, r2(i.amount - (invPaidSum(i) + branchPaid(i.id) + (alloc[i.id] || 0)) - cnOf(i)));
+    const rc = invRemCtx(ops); const invRem = (i) => invOpenRem(i, rc);   // v56.67 (قرار المجلس 9) المعادلة الموحّدة
     const cPaid = (refId) => sum((ops.closingInvPays || []).filter(x => x.refId === refId), x => x.amount);
     const all = [
       ...(ops.invoices || []).filter(i => ids.has(i.branchId) || (!i.branchId && central)).map(i => ({ no: i.invoiceNo || '', sup: i.supplierName || '', due: i.dueDate || '', rem: invRem(i) })),
@@ -15328,7 +15334,7 @@ function homeKpis(org, ops, scoped, myBranches, me, td = today()) {
     out.push({ id: 'sales', ar: 'مبيعات اليوم', v: money(v), tone: 'var(--mint)', tab: can('sales') ? 'sales' : can('closing') ? 'closing' : 'analytics' });
   }
   if (R.approver && (can('approve') || can('closing'))) out.push({ id: 'pend', ar: 'إغلاقات بانتظار الاعتماد', v: String(cls.filter(c => c.status === 'submitted').length), tone: 'var(--brass)', tab: can('approve') ? 'approve' : 'closing' });
-  if (can('purchasing')) { const cnIx = invCnIdx(ops.invoices || (scoped && scoped.invoices));   // v56.67 بعد الإشعارات الدائنة المطبّقة
+  if (can('purchasing')) { const cnIx = invRemCtx(ops);   // v56.67 المعادلة الموحّدة
     const inv = ((scoped && scoped.invoices) || ops.invoices || []).filter(i => invOpenRem(i, cnIx) > 0.004 && i.dueDate && i.dueDate <= td);
     out.push({ id: 'due', ar: 'فواتير موردين مستحقة', v: String(inv.length), tone: 'var(--amber)', tab: 'suppliers' }); }
   if (can('analytics')) { let n = 0; try { n = computeSmartAlerts(org, ops, myBranches || []).filter(a => a.sev === 'high').length; } catch (e) { n = 0; }
@@ -15444,7 +15450,7 @@ function roleDash(org, ops, kind, opt = {}) {
     trend = months.map(mm => ({ m: mm, v: v(mm) })); trendAr = 'المبيعات — آخر 6 أشهر';
   } else if (kind === 'purchasing') {
     push('pur', 'المشتريات — الشهر', purch(m), purch(pm), 'money', '', 'purchasing');
-    const cnIx = invCnIdx(O.invoices);   // v56.67 (قرار المجلس 3) بعد الإشعارات الدائنة المطبّقة
+    const cnIx = invRemCtx(O);   // v56.67 (قرار المجلس 3 و9) المعادلة الموحّدة
     const due = (O.invoices || []).filter(i => invOpenRem(i, cnIx) > 0.004 && i.dueDate && i.dueDate <= td);
     push('due', 'فواتير مستحقة غير مسددة', due.length, null, 'int', 'down', 'purchasing'); push('dueAmt', 'قيمة المستحق', sum(due, i => invOpenRem(i, cnIx)), null, 'money', 'down', 'purchasing');
     push('po', 'أوامر شراء بانتظار الاستلام', (O.purchaseOrders || []).filter(p => ['open', 'partial'].includes(p.status)).length, null, 'int', '', 'purchasing');
@@ -17530,7 +17536,7 @@ async function fdSeed(kind, missing, onProgress) {
   return { ok, fail, lastErr, total: list.length };
 }
 export { invLegacyHit, LEGACY_HIT_MSG, cvLegacyBlock };   // v56.67 (ب)
-export { invIsCvPay, invPaysWithLegacy, legacyPayScan, LEGACY_SCAN_HEAD, legacyScanRows, invCnIdx, invOpenRem, buildNotifEvents };   // v56.67
+export { invIsCvPay, invPaysWithLegacy, legacyPayScan, LEGACY_SCAN_HEAD, legacyScanRows, invCnIdx, invRemCtx, invOpenRem, buildNotifEvents };   // v56.67
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };
 /** توقيع موثّق: { ok, id } — خارج Firestore { ok:true, id:null, local:true }. القواعد ترفض غير المؤهل أو المقدّم نفسه */

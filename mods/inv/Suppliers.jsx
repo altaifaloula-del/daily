@@ -7,6 +7,7 @@ import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7) المورد غي�
 import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
 import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
+import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (قرار المجلس 9) المتبقي الموحّد
 import { invPaidSum } from '../../App.jsx';   // v56.66 كل الدفعات (ومنها سند الصرف) لا paidAmount وحده   // v56.57 قراءة فاتورة الخدمات والمصروفات كمقترح
 
 /** رابط قراءة الفاتورة على خادم المنصة — يُشتق من VITE_AI_ENDPOINT أو VITE_ZATCA_ENDPOINT كبقية مسارات الذكاء الاصطناعي */
@@ -50,8 +51,10 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const allocPaid = useMemo(() => { const m = {}; (ops.closingInvPays || []).forEach(x => (x.alloc || []).forEach(([id, v]) => { m[id] = (m[id] || 0) + (Number(v) || 0); })); return m; }, [ops.closingInvPays]);
   // v56.66: invPaidSum = paidAmount القديم + دفعات payments (سند الصرف يضيف دفعة فقط) — كان المسدَّد بسند يظهر غير مسدد هنا
   const invPaid = (i) => invPaidSum(i) + branchPaid(i.id) + (allocPaid[i.id] || 0);
-  const cnOf = (i) => sum((ops.invoices || []).filter(x => x.creditNote && x.appliesTo === i.id), x => -(x.amount || 0));   // v30.9 مرتجعات مطبّقة على الفاتورة
-  const invRem = (i) => (i.amount < 0 ? 0 : Math.max(0, Math.round((i.amount - invPaid(i) - cnOf(i)) * 100) / 100));   // v28.2: الإشعار الدائن لا يُعد فاتورة مفتوحة
+  // v56.67 (قرار المجلس 9): المتبقي من دالة المحرك الموحّدة invOpenRem (نفس المعادلة في التنبيهات واللوحات والإغلاق وسند الصرف) فلا تختلف الشاشات
+  const remCtx = useMemo(() => invRemCtx(ops), [ops.invoices, ops.closings, ops.closingInvPays]);
+  const cnOf = (i) => (remCtx.cn[i.id] || 0);   // v30.9 مرتجعات مطبّقة على الفاتورة
+  const invRem = (i) => invOpenRem(i, remCtx);   // v28.2: الإشعار الدائن لا يُعد فاتورة مفتوحة
 
   // v8.1: الفواتير المشتقة من الورديات (الآجلة المربوطة بموردين) + سداداتها المركزية
   const clInvs = closingInvoices(org, ops).filter(v => ids.includes(v.branchId));
