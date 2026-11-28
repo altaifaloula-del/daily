@@ -4347,7 +4347,10 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.68';
+const APP_VER = 'v56.69';
+// v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
+//   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
+const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
 // سياق المستخدم الحالي لسجل الأخطاء (يُضبط عند الدخول) — بلا بيانات تشغيل
 const ERR_CTX = { role: '', branchId: '' };
 const errSig = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
@@ -4944,9 +4947,12 @@ function PlatformApp() {
     if (boot !== 'ready') return;
     // v15.28: مع الاستماع اللحظي (الذي يوصل كل تغيير فور وقوعه) يكفي استطلاع احتياطي كل
     // 5 دقائق بدل 45 ثانية — خفض قراءات الاستطلاع نحو 7 أضعاف دون أي تأثير على الفورية.
-    const t = setInterval(() => refresh(true), live ? 300000 : 8000);
+    // v56.69 (خفض القراءات): مع الاستماع اللحظي الاستطلاع الاحتياطي كل 15 دقيقة بدل 5؛ وبلا استماع كما كان
+    let lastVis = 0;
+    const t = setInterval(() => refresh(true), live ? POLL_LIVE_MS : 8000);
     // v27.1: العودة إلى التبويب = مزامنة فورية (الاستطلاع الدوري يتوقف والتبويب مخفي، فقد يتأخر ما سجّلته الفروع)
-    const onVis = () => { if (typeof document !== 'undefined' && !document.hidden) refresh(true); };
+    // v56.69: مرة في الدقيقة على الأكثر مع الاستماع اللحظي (التنقل المتكرر بين التطبيقات على الجوال كان يعيد قراءة كل المستندات)
+    const onVis = () => { if (typeof document === 'undefined' || document.hidden) return; if (live && Date.now() - lastVis < 60000) return; lastVis = Date.now(); refresh(true); };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis);
     return () => { clearInterval(t); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis); };
   }, [boot, live, refresh]);
@@ -5065,11 +5071,16 @@ function PlatformApp() {
     // القائمة أصلاً، والاكتشاف اللحظي عبر اشتراك النبض القائم أصلاً.
     claimRef.current = { done: false, at: Date.now() };
     const single = !(ROLES[me.role] || {}).admin;
+    let lastBeat = 0;
     const beat = async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (Date.now() - lastBeat < PULSE_MIN_GAP) return;   // v56.69: عودة التبويب المتكررة لا تكرر النبضة خلال دقيقة
+      lastBeat = Date.now();
       // v29.5: النبضة تُكتب مشروطة — إن أضاف أحدٌ قيد تدقيق بعد قراءتنا نعيد على الأحدث بدل محوه
+      // v56.69 (خفض القراءات): المحاولة الأولى على آخر نسخة أوصلها الاستماع اللحظي (peek) بلا قراءة؛ التعارض ⇒ قراءة من الخادم
       for (let tryN = 0; tryN < 3; tryN++) {
-      const pu = await cloud.get(KEYS.pulse, { presence: {}, audit: [] });
+      const pk = tryN === 0 && cloud.peek ? cloud.peek(KEYS.pulse) : null;
+      const pu = pk || await cloud.get(KEYS.pulse, { presence: {}, audit: [] });
       if (single && claimRef.current.done) {
         const lg = (pu.logins || {})[me.id];
         if (lg && lg.sid !== bsid.current && (lg.at || 0) > claimRef.current.at) { kickOut(); return; }
@@ -5077,7 +5088,7 @@ function PlatformApp() {
       }
       const pres = { ...(pu.presence || {}) };
       pres[sid.current] = { name: me.name, role: me.role, at: Date.now() };
-      Object.keys(pres).forEach(k => { if (Date.now() - (pres[k].at || 0) > 150000) delete pres[k]; });
+      Object.keys(pres).forEach(k => { if (Date.now() - (pres[k].at || 0) > PULSE_ONLINE_MS) delete pres[k]; });
       const next = { ...pu, presence: pres };
       if (single) {
         next.logins = { ...(pu.logins || {}) };
@@ -5091,7 +5102,7 @@ function PlatformApp() {
       }
     };
     beat();
-    const t = setInterval(beat, 60000);
+    const t = setInterval(beat, PULSE_EVERY);   // v56.69: كل دقيقتين بدل دقيقة (نصف الكتابات ونصف ما يُقرأ على كل جهاز)
     const onVis = () => { if (!document.hidden) beat(); };   // عودة التبويب = نبضة فورية
     document.addEventListener('visibilitychange', onVis);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
@@ -5432,7 +5443,7 @@ function PlatformApp() {
   if (!me) {
     return <Gate css={CSS} theme={theme} org={org} notice={kickMsg}
       onLogin={(u) => { setMe(u); setTab('home'); }}
-      online={Object.values(pulse.presence || {}).filter(p => Date.now() - p.at < 150000)} />;
+      online={Object.values(pulse.presence || {}).filter(p => Date.now() - p.at < PULSE_ONLINE_MS)} />;
   }
 
   // v15.25: الشاشة مقفلة — عودة سريعة برقم سري/بصمة (الجلسة السحابية باقية تحتها)
@@ -5456,7 +5467,7 @@ function PlatformApp() {
   const smartAlertCount = computeSmartAlerts(org, ops, myBranches).length;
   const unread = (ops.notifications || []).filter(n => !n.isRead).length + smartAlertCount;
   const pending = scoped.closings.filter(c => c.status === 'submitted').length;
-  const online = Object.values(pulse.presence || {}).filter(p => Date.now() - p.at < 150000);
+  const online = Object.values(pulse.presence || {}).filter(p => Date.now() - p.at < PULSE_ONLINE_MS);
 
   // النشاط الجديد منذ آخر مشاهدة للسجل (تنبيه مستمر)
   const auditLog = pulseA.audit || [];
@@ -17261,10 +17272,40 @@ function flCompare(entries, recs) {
   const extra = [...live.values()].filter(r => !seen.has(r.src));
   return { ok: !missing.length && !differ.length && !extra.length && !bad.length, missing, differ, pairs, extra, bad, total: (entries || []).length, recs: live.size };
 }
+/* v56.69 (خفض القراءات): الدفتر المخزّن يُقرأ كاملًا مرة (ثم كل 7 أيام)، وبعدها من نسخة الجهاز المحلية + الجديد فقط
+   (where at >= آخر لحظة معروفة − دقيقتان). الدفتر لا يُعدَّل ولا يُحذف إلا «عكس» يكتب قيدًا جديدًا ويعلّم الأصل ⇒
+   أصل كل عكس جديد يُعاد من الخادم. نسخة محلية أقل من آخر عدد معروف (مُسحت) ⇒ قراءة كاملة. دالة الدمج نقية للاختبار. */
+const FL_INC_KEY = 'mq_fl_inc_v1', FL_FULL_MS = 7 * 864e5, FL_OVERLAP_MS = 120000;
+const flAtMs = (r) => { const t = r && r.at; return t && typeof t.toMillis === 'function' ? t.toMillis() : (typeof t === 'number' ? t : (t && t.seconds ? t.seconds * 1000 : 0)); };
+/** هل تكفي النسخة المحلية؟ mk = {n, maxAt, full} من آخر قراءة كاملة/تزايدية */
+function flIncPlan(mk, cachedN, now) {
+  if (!mk || !(mk.full > 0) || !(mk.maxAt > 0)) return { full: true, why: 'first' };
+  if (now - mk.full > FL_FULL_MS) return { full: true, why: 'weekly' };
+  if (cachedN < (Number(mk.n) || 0)) return { full: true, why: 'cache' };
+  return { full: false, since: Math.max(0, mk.maxAt - FL_OVERLAP_MS) };
+}
+/** الدمج: المحلي ثم الجديد فوقه؛ ويعيد معرّفات أصول العكس التي يجب تحديثها من الخادم */
+function flIncMerge(cached, fresh) {
+  const M = new Map((cached || []).map(r => [r.id, r])); (fresh || []).forEach(r => M.set(r.id, r));
+  const refetch = [...new Set((fresh || []).map(r => r.reversalOf).filter(id => id && M.has(id) && (M.get(id).status !== 'reversed')))];
+  return { list: [...M.values()], refetch };
+}
 async function flLoad() {
   const c = await ctlIdentity(); if (!c) return null;
-  try { const s = await ctlTimeout(c.f.getDocs(c.f.collection(c.f.db, 'fin_ledger')), 30000); return s.docs.map(d => ({ id: d.id, ...(d.data() || {}) })); }
-  catch (e) { return { err: (e && e.code) || 'error' }; }
+  const col = c.f.collection(c.f.db, 'fin_ledger'), rows = (s) => s.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
+  const mkKey = FL_INC_KEY + ':' + (tenantFirebase().projectId || '') + ':' + c.email;
+  let mk = null; try { mk = JSON.parse(localStorage.getItem(mkKey) || 'null'); } catch { mk = null; }
+  const save = (L, full) => { try { localStorage.setItem(mkKey, JSON.stringify({ n: L.length, maxAt: Math.max(0, ...L.map(flAtMs)), full })); } catch { } };
+  try {
+    let cached = null; if (typeof c.f.getDocsFromCache === 'function') { try { cached = rows(await c.f.getDocsFromCache(col)); } catch { cached = null; } }
+    const plan = cached ? flIncPlan(mk, cached.length, Date.now()) : { full: true };
+    if (plan.full) { const L = rows(await ctlTimeout(c.f.getDocs(col), 30000)); save(L, Date.now()); return L; }
+    const fresh = rows(await ctlTimeout(c.f.getDocs(c.f.query(col, c.f.where('at', '>=', c.f.Timestamp.fromMillis(plan.since)))), 30000));
+    const m = flIncMerge(cached, fresh); let L = m.list;
+    if (m.refetch.length) { const got = await ctlTimeout(Promise.all(m.refetch.map(id => c.f.getDoc(c.f.doc(c.f.db, 'fin_ledger', id)))), 30000);
+      const G = new Map(got.filter(d => d.exists()).map(d => [d.id, { id: d.id, ...(d.data() || {}) }])); L = L.map(r => G.get(r.id) || r); }
+    save(L, mk.full); return L;
+  } catch (e) { return { err: (e && e.code) || 'error' }; }
 }
 /** v56.15 (D5): الترحيل من الخادم وحده — يجمع السطور بالهللات ويتحقق من الدور والفترة ويرقّم في معاملة (server-ledger.js).
  *  الطلب حتى 50 قيدًا بالترتيب؛ «after» يمنع ترحيل إصدار جديد إن لم يُرحَّل عكس أصله. */
@@ -17549,7 +17590,7 @@ async function fdSeed(kind, missing, onProgress) {
 }
 export { invLegacyHit, LEGACY_HIT_MSG, invLegacyBlockMsg, cvLegacyBlock };   // v56.67 (ب)
 export { invIsCvPay, invPaysWithLegacy, legacyPayScan, LEGACY_SCAN_HEAD, legacyScanRows, invCnIdx, invRemCtx, invOpenRem, buildNotifEvents };   // v56.67
-export { fdSame, fdCore, FD_REF };
+export { fdSame, fdCore, FD_REF, flIncPlan, flIncMerge, FL_FULL_MS };
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };
 /** توقيع موثّق: { ok, id } — خارج Firestore { ok:true, id:null, local:true }. القواعد ترفض غير المؤهل أو المقدّم نفسه */

@@ -80,6 +80,9 @@ async function fsReadRetry(f, key) {
 // v29.0: بصمة رأس آخر نسخة قُرئت كاملة لكل مستند (updatedAt|parts). أول لقطة يرسلها الاستماع اللحظي
 // بعد الإقلاع تحمل نفس البصمة غالبًا — كانت تُعيد تنزيل المستند كاملًا (بكل أجزائه) بلا أي تغيير.
 const loadedStamp = new Map();
+// v56.69 (خفض القراءات): آخر قيمة لمستند صغير (جزء واحد) مع بصمتها — تعيدها peek بلا قراءة متى طابقت البصمة المعروفة
+const lastVal = new Map();
+const keepVal = (key, st, parts, v) => { if (st && (parts || 1) === 1 && v !== undefined) lastVal.set(key, { st, v: JSON.stringify(v) }); else lastVal.delete(key); };
 const stampOf = (d) => (d && d.updatedAt != null) ? (d.updatedAt + '|' + (d.parts || 1) + (d.ver ? '|' + d.ver : '')) : null;
 // v34.6: معرّف الجزء — الأجزاء المُصدَّرة (ver) تُكتب باسم جديد ثم يُحوَّل الرأس إليها ذريًا؛ القديمة بلا ver تبقى مقروءة
 const chunkRef = (f, key, ver, i) => f.doc(f.db, COL, docId(key) + '__' + (ver ? ver + '_' : '') + i);
@@ -437,6 +440,7 @@ async function fsRead(f, key) {
   if (st0 && (d.parts || 1) > 1 && v !== undefined) memDocs.set(key, { st: st0, v: JSON.parse(JSON.stringify(v)) });
   // v29.5: البصمة تُحفظ لكل مستند موجود (حتى الفارغ) — عليها تعتمد الكتابة المشروطة
   const st = stampOf(d); if (st) loadedStamp.set(key, st); else loadedStamp.delete(key);
+  keepVal(key, st, d.parts, v);
   return v;
 }
 
@@ -537,6 +541,7 @@ async function fsWriteIf(f, key, val, expected) {
     });
   } catch (e) { if (parts > 1) fsBlankLater(f, key, ver, parts); throw e; }   // أجزاء لم تُعتمد — تُفرَّغ
   loadedStamp.set(key, stampOf(head)); if (parts > 1) memDocs.set(key, { st: stampOf(head), v: JSON.parse(s) }); else memDocs.delete(key);
+  keepVal(key, stampOf(head), parts, val);
   if (prev && (prev.parts || 1) > 1 && (prev.ver || '') !== ver) fsBlankLater(f, key, prev.ver || '', prev.parts);
   return true;
 }
@@ -662,6 +667,7 @@ export const cloud = {
         try {
           const v = await fsAssemble(f, key, d);
           if (st && v !== undefined) loadedStamp.set(key, st);
+          keepVal(key, st, d.parts, v);
           failedReads.delete(key);
           if (v !== undefined) { local.set(key, v); cb(v); }
         } catch (e) { failedReads.add(key); console.warn('استماع Firestore:', e); }
@@ -687,6 +693,13 @@ export const cloud = {
     }
   },
 
+  /** v56.69: آخر قيمة معروفة لمستند صغير بلا أي قراءة — فقط متى طابقت بصمتُها البصمةَ المعروفة (من الاستماع أو آخر قراءة/كتابة).
+   *  وإلا null فيقرأ المستدعي من الخادم. الكتابة المشروطة بعدها تحمي من القيمة القديمة (تعارض ⇒ إعادة قراءة). */
+  peek(key) {
+    const m = lastVal.get(key), st = loadedStamp.get(key);
+    if (!m || !st || m.st !== st || failedReads.has(key)) return null;
+    try { return JSON.parse(m.v); } catch { return null; }
+  },
   /** v28.1: هل فشلت آخر قراءة سحابية لهذا المفتاح؟ (الكتابة عليه مرفوضة حتى تنجح قراءة) */
   readFailed(key) { return failedReads.has(key); },
   /** v34.1: سبب آخر قراءة فاشلة {code, msg} */
