@@ -4347,7 +4347,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.67';
+const APP_VER = 'v56.68';
 // سياق المستخدم الحالي لسجل الأخطاء (يُضبط عند الدخول) — بلا بيانات تشغيل
 const ERR_CTX = { role: '', branchId: '' };
 const errSig = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
@@ -17414,6 +17414,13 @@ const fdPaid = (kind, x) => kind === 'pi' ? invPaidSum(x)
   : kind === 'si' ? Math.max(0, Math.round((x.receipts || []).reduce((a, r) => a + (Number(r.amount) || 0), 0) * 100) / 100) : 0;
 const fdKey = (kind, id) => kind + '_' + String(id || '');
 const fdOk = (x) => /^[A-Za-z0-9_-]{1,110}$/.test(String((x && x.id) || '')) && fjOkDate(fdDate(x));
+/* v56.68 — أرقام مرجعية لا تُعد «محتوى»: رقم القيد ورقم دفعة الاستيراد لفاتورة المورد يُضافان بعد إنشاء السجل (الترقيم اللاحق)
+   فلا يُعدّ إضافتهما أو تغييرهما اختلافًا ولا يمنع وصول السداد إلى السجل. المبلغ والمورد والحساب والتاريخ وكل حقل آخر تبقى محروسة كما هي.
+   السجل نفسه لا يُعدَّل: المقارنة تحذف الحقلين من الطرفين فقط، وبصمة السجل تُفحص على نصه المحفوظ كما هو. */
+const FD_REF = { pi: ['jeNo', 'importNo'] };
+const fdCore = (kind, t) => { const R = FD_REF[kind]; if (!R) return t; let o; try { o = JSON.parse(t); } catch { return t; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return t; R.forEach(k => { delete o[k]; }); return JSON.stringify(o); };
+const fdSame = (kind, a, b) => a === b || (typeof a === 'string' && typeof b === 'string' && fdCore(kind, a) === fdCore(kind, b));
 function fdRecord(kind, x) { const data = fdData(kind, x); return { kind, date: fdDate(x), digest: sha256Hex(data), data, prog: fdProg(kind, x), paid: fdPaid(kind, x) }; }
 // v56.32 (التحقق المستقل): سند الصرف يُنسخ إلى السجلات المحمية عند ترحيله فقط (المعلّق والمرفوض والمسحوب لا يُنسخ) — بقرار المجلس
 const fdLive = (kind, L) => kind === 'cv' ? (L || []).filter(cvLive) : (L || []);
@@ -17426,7 +17433,7 @@ function fdDiff(kind, before, after) {
     if (!fdOk(x)) { if (!p || JSON.stringify(p) !== JSON.stringify(x)) skip.push({ x, why: 'id/date' }); return; }
     if (!p) { create.push(x); return; }
     if (JSON.stringify(p) === JSON.stringify(x)) return;
-    if (fdData(kind, p) !== fdData(kind, x)) { skip.push({ x, why: 'content' }); return; }
+    if (!fdSame(kind, fdData(kind, p), fdData(kind, x))) { skip.push({ x, why: 'content' }); return; }   // v56.68: الأرقام المرجعية ليست محتوى
     if (kind !== 'cv' && fdProg(kind, p) !== fdProg(kind, x)) upd.push(x);
   });
   B.forEach((p, id) => { if (!A.has(id) && fdOk(p)) del.push(p); });
@@ -17434,11 +17441,14 @@ function fdDiff(kind, before, after) {
 }
 function fdCompare(kind, list, recs) {
   list = fdLive(kind, list);
-  const R = new Map((recs || []).filter(r => r.kind === kind).map(r => [r.id, r])), missing = [], differ = [], seen = new Set();
+  const R = new Map((recs || []).filter(r => r.kind === kind).map(r => [r.id, r])), missing = [], differ = [], seen = new Set(); let refOnly = 0;
   (list || []).forEach(x => { if (!fdOk(x)) return; const k = fdKey(kind, x.id), r = R.get(k); seen.add(k);
-    if (!r) missing.push(x); else { const d = fdData(kind, x); if (r.data !== d || r.digest !== sha256Hex(d) || r.date !== fdDate(x) || (kind !== 'cv' && r.prog !== fdProg(kind, x))) differ.push(x); } });
+    if (!r) missing.push(x); else { const d = fdData(kind, x);
+      // v56.68: البصمة تُفحص على نص السجل المحفوظ نفسه، والمحتوى يُقارن دون الأرقام المرجعية (FD_REF)
+      if (!fdSame(kind, r.data, d) || r.digest !== sha256Hex(String(r.data == null ? '' : r.data)) || r.date !== fdDate(x) || (kind !== 'cv' && r.prog !== fdProg(kind, x))) differ.push(x);
+      else if (r.data !== d) refOnly++; } });
   const extra = [...R.values()].filter(r => !seen.has(r.id));
-  return { ok: !missing.length && !differ.length && !extra.length, missing, differ, extra, total: (list || []).length, recs: R.size };
+  return { ok: !missing.length && !differ.length && !extra.length, missing, differ, extra, refOnly, total: (list || []).length, recs: R.size };
 }
 /* v56.66 — تشخيص للقراءة فقط: لماذا يختلف المستند عن سجله المحمي؟ لكل مختلف: الحقول العليا المختلفة بين JSON.parse(record.data)
    ومحتواه الحالي fdData، مع اختلاف التاريخ (date) والتقدم (prog.*) والبصمة (digest) وترتيب الحقول وحده (order).
@@ -17453,7 +17463,7 @@ function fdDiffFields(kind, list, recs) {
   const rows = c.differ.map(x => {
     const r = R.get(fdKey(kind, x.id)) || {}, d = fdData(kind, x), f = [];
     const a = fdJson(r.data), b = fdJson(d);
-    if (!a) f.push('(data)'); else if (r.data !== d) { const k = fdKeysDiff(a, b || {}); if (k.length) f.push(...k); else f.push('(order)'); }
+    if (!a) f.push('(data)'); else if (!fdSame(kind, r.data, d)) { const k = fdKeysDiff(a, b || {}).filter(z => !(FD_REF[kind] || []).includes(z)); if (k.length) f.push(...k); else f.push('(order)'); }
     if (r.digest !== sha256Hex(String(r.data == null ? '' : r.data))) f.push('(digest)');
     if (r.date !== fdDate(x)) f.push('(date)');
     if (kind !== 'cv' && r.prog !== fdProg(kind, x)) { const pa = fdJson(r.prog), pb = fdJson(fdProg(kind, x)); const k = pa && pb ? fdKeysDiff(pa, pb) : [];
@@ -17539,6 +17549,7 @@ async function fdSeed(kind, missing, onProgress) {
 }
 export { invLegacyHit, LEGACY_HIT_MSG, invLegacyBlockMsg, cvLegacyBlock };   // v56.67 (ب)
 export { invIsCvPay, invPaysWithLegacy, legacyPayScan, LEGACY_SCAN_HEAD, legacyScanRows, invCnIdx, invRemCtx, invOpenRem, buildNotifEvents };   // v56.67
+export { fdSame, fdCore, FD_REF };
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };
 /** توقيع موثّق: { ok, id } — خارج Firestore { ok:true, id:null, local:true }. القواعد ترفض غير المؤهل أو المقدّم نفسه */

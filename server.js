@@ -18,7 +18,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { onboardEgs } from './zatca/onboard.js';
 import { vaultReady, keyId, vaultCheck } from './zatca/vault.js';
-import { createVerifier } from './server-auth.js';
+import { createVerifier, denyText } from './server-auth.js';
 import { planAllows, PLAN_AR } from './plans.js';
 import { billingConfig, mountBilling, moyasarGateway, firestoreStore, saTokenSource, memoryStore } from './server-billing.js';
 import { providerConfig, mountProvider, writeTenantStatus } from './server-provider.js';
@@ -191,8 +191,9 @@ async function requireMember(req, res, next) {
   const m = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''));
   if (!m) return res.status(401).json({ error: 'يلزم تسجيل الدخول' });
   try {
-    const user = await verifyMember(m[1].trim());
-    if (!user) return res.status(403).json({ error: 'لا صلاحية — العضوية غير نشطة أو الجلسة منتهية' });
+    const info = {};
+    const user = await verifyMember(m[1].trim(), info);
+    if (!user) return res.status(403).json({ error: denyText(info.why), code: 'deny-' + (info.why || 'unknown') });
     if (user.blocked === 'mfa') return res.status(403).json({ error: 'يلزم الدخول بخطوتين لهذا الحساب — سجّل الخروج ثم ادخل برمز تطبيق المصادقة', code: 'mfa-required' });
     req.user = user;
     next();
