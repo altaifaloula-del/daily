@@ -346,8 +346,8 @@ function buildNotifEvents(org, ops, me, myBranches) {
     if (can) push('fin:je:' + j.id + ':' + ((j.approvals || []).length), 'fin', 'قيد بانتظار اعتمادك — ' + (j.title || ''), money(amt) + ' ر.س · ' + (j.date || ''), 'acct', 'jr'); });
   // —— المالية والموردون ——
   if (central && (roleHasTab(me, 'suppliers') || roleHasTab(me, 'purchasing') || roleHasTab(me, 'acct'))) {
-    const due = (ops.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - (i.paidAmount || 0)) > 0.004 && i.dueDate && i.dueDate <= td);
-    if (due.length) push('fin:due:' + td, 'fin', due.length + ' فاتورة مورد مستحقة اليوم أو متأخرة', 'المتبقي ' + money(due.reduce((s, i) => s + (i.amount - (i.paidAmount || 0)), 0)) + ' ر.س', roleHasTab(me, 'suppliers') ? 'suppliers' : roleHasTab(me, 'purchasing') ? 'purchasing' : 'acct');
+    const due = (ops.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - invPaidSum(i)) > 0.004 && i.dueDate && i.dueDate <= td);
+    if (due.length) push('fin:due:' + td, 'fin', due.length + ' فاتورة مورد مستحقة اليوم أو متأخرة', 'المتبقي ' + money(due.reduce((s, i) => s + (i.amount - invPaidSum(i)), 0)) + ' ر.س', roleHasTab(me, 'suppliers') ? 'suppliers' : roleHasTab(me, 'purchasing') ? 'purchasing' : 'acct');
   }
   if (central && (roleHasTab(me, 'treasury') || roleHasTab(me, 'acct'))) (ops.transfers || []).forEach(t => { if (t.status === 'pending') push('fin:tr:' + t.id, 'fin', 'توريد نقدي بانتظار الاستلام — ' + (t.branchName || ''), money(t.amount || 0) + ' ر.س · ' + (t.date || ''), roleHasTab(me, 'treasury') ? 'treasury' : 'acct'); });
   // —— الموارد البشرية ——
@@ -7327,9 +7327,9 @@ function computeSmartAlerts(org, ops, myBranches, deficitThreshold = deficitCfg(
   // المتبقي = القيمة − سداد الرئيسي − سداد الفروع المرتبط (نفس معادلة شاشة الموردين)
   const invBranchPaid = (invId) => sum((ops.closings || []).filter(countedClosing)
     .flatMap(c => (c.supplierPayments || []).filter(pm => pm.invoiceId === invId)), payTotal);
-  (ops.invoices || []).filter(i => ids.includes(i.branchId) && (i.amount - (i.paidAmount || 0) - invBranchPaid(i.id)) > 0)
+  (ops.invoices || []).filter(i => ids.includes(i.branchId) && (i.amount - invPaidSum(i) - invBranchPaid(i.id)) > 0)
     .forEach(i => {
-      const rem = i.amount - (i.paidAmount || 0) - invBranchPaid(i.id);
+      const rem = i.amount - invPaidSum(i) - invBranchPaid(i.id);
       if (i.dueDate < td) alerts.push({ id: 'ovd-' + i.id, sev: 'high', icon: 'truck',
         title: 'فاتورة مورد متأخرة', msg: `${i.supplierName} · فاتورة ${i.invoiceNo || ''} · متبقٍّ ${money(rem)} ر.س — تجاوزت ${i.dueDate}.` });
       else if (i.dueDate === td) alerts.push({ id: 'due-' + i.id, sev: 'medium', icon: 'truck',
@@ -15001,7 +15001,7 @@ function morningData(org, ops, me, myBranches, scoped, day) {
     const branchPaid = (invId) => sum(counted.flatMap(c => (c.supplierPayments || []).filter(pm => pm.invoiceId === invId)), payTotal);
     const alloc = {}; (ops.closingInvPays || []).forEach(x => (x.alloc || []).forEach(([id, v]) => { alloc[id] = (alloc[id] || 0) + (Number(v) || 0); }));
     const cnOf = (i) => sum((ops.invoices || []).filter(x => x.creditNote && x.appliesTo === i.id), x => -(x.amount || 0));
-    const invRem = (i) => i.amount < 0 ? 0 : Math.max(0, r2(i.amount - ((i.paidAmount || 0) + branchPaid(i.id) + (alloc[i.id] || 0)) - cnOf(i)));
+    const invRem = (i) => i.amount < 0 ? 0 : Math.max(0, r2(i.amount - (invPaidSum(i) + branchPaid(i.id) + (alloc[i.id] || 0)) - cnOf(i)));
     const cPaid = (refId) => sum((ops.closingInvPays || []).filter(x => x.refId === refId), x => x.amount);
     const all = [
       ...(ops.invoices || []).filter(i => ids.has(i.branchId) || (!i.branchId && central)).map(i => ({ no: i.invoiceNo || '', sup: i.supplierName || '', due: i.dueDate || '', rem: invRem(i) })),
@@ -15267,7 +15267,7 @@ function homeKpis(org, ops, scoped, myBranches, me, td = today()) {
     out.push({ id: 'sales', ar: 'مبيعات اليوم', v: money(v), tone: 'var(--mint)', tab: can('sales') ? 'sales' : can('closing') ? 'closing' : 'analytics' });
   }
   if (R.approver && (can('approve') || can('closing'))) out.push({ id: 'pend', ar: 'إغلاقات بانتظار الاعتماد', v: String(cls.filter(c => c.status === 'submitted').length), tone: 'var(--brass)', tab: can('approve') ? 'approve' : 'closing' });
-  if (can('purchasing')) { const inv = ((scoped && scoped.invoices) || ops.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - (i.paidAmount || 0)) > 0.004 && i.dueDate && i.dueDate <= td);
+  if (can('purchasing')) { const inv = ((scoped && scoped.invoices) || ops.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - invPaidSum(i)) > 0.004 && i.dueDate && i.dueDate <= td);
     out.push({ id: 'due', ar: 'فواتير موردين مستحقة', v: String(inv.length), tone: 'var(--amber)', tab: 'suppliers' }); }
   if (can('analytics')) { let n = 0; try { n = computeSmartAlerts(org, ops, myBranches || []).filter(a => a.sev === 'high').length; } catch (e) { n = 0; }
     out.push({ id: 'crit', ar: 'تنبيهات حرجة', v: String(n), tone: 'var(--rose)', tab: 'alerts' }); }
@@ -15382,8 +15382,8 @@ function roleDash(org, ops, kind, opt = {}) {
     trend = months.map(mm => ({ m: mm, v: v(mm) })); trendAr = 'المبيعات — آخر 6 أشهر';
   } else if (kind === 'purchasing') {
     push('pur', 'المشتريات — الشهر', purch(m), purch(pm), 'money', '', 'purchasing');
-    const due = (O.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - (i.paidAmount || 0)) > 0.004 && i.dueDate && i.dueDate <= td);
-    push('due', 'فواتير مستحقة غير مسددة', due.length, null, 'int', 'down', 'purchasing'); push('dueAmt', 'قيمة المستحق', sum(due, i => i.amount - (i.paidAmount || 0)), null, 'money', 'down', 'purchasing');
+    const due = (O.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - invPaidSum(i)) > 0.004 && i.dueDate && i.dueDate <= td);
+    push('due', 'فواتير مستحقة غير مسددة', due.length, null, 'int', 'down', 'purchasing'); push('dueAmt', 'قيمة المستحق', sum(due, i => i.amount - invPaidSum(i)), null, 'money', 'down', 'purchasing');
     push('po', 'أوامر شراء بانتظار الاستلام', (O.purchaseOrders || []).filter(p => ['open', 'partial'].includes(p.status)).length, null, 'int', '', 'purchasing');
     trend = months.map(mm => ({ m: mm, v: purch(mm) })); trendAr = 'المشتريات — آخر 6 أشهر';
   } else if (kind === 'inventory') {
