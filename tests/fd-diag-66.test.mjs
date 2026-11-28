@@ -112,3 +112,29 @@ test('fdMirror يستدعي السجل الكشفي، والطابور يسجّ�
   const q = src.slice(src.indexOf('const fdQueue = '), src.indexOf('async function fdLoad('));
   assert.match(q, /catch\(\(e\) => \{ fdMirrorLog\(/);
 });
+
+test('المتبقي في التنبيهات ولوحة المشتريات يحتسب دفعات سند الصرف (لا paidAmount وحده)', () => {
+  const org = { company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'فرع', isActive: true }], taxCfg: { enabled: false } };
+  const td = '2026-11-20';
+  const base = { supplierId: 's1', supplierName: 'مورد', amount: 100, date: '2026-11-01', dueDate: '2026-11-10', paidAmount: 0, branchId: 'b1' };
+  const ops = { invoices: [
+    { ...base, id: 'vp', invoiceNo: 'VP-1', payments: [{ id: 'cv1', amount: 100, date: '2026-11-12' }] },
+    { ...base, id: 'pt', invoiceNo: 'PT-1', payments: [{ id: 'cv2', amount: 40, date: '2026-11-12' }] },
+    { ...base, id: 'op', invoiceNo: 'OP-1' }] };
+  const D = E.roleDash(org, ops, 'purchasing', { td, allowed: ['purchasing'] }); const k = Object.fromEntries(D.kpis.map(x => [x.id, x]));
+  assert.deepEqual([k.due.v, k.dueAmt.v], [2, 160], 'المسدَّدة بسند ليست مستحقة، والجزئية متبقيها 60');
+  const A = E.computeSmartAlerts(org, ops, org.branches).filter(a => /^(ovd|due|dtm)-/.test(a.id)).map(a => a.id).sort();
+  assert.deepEqual(A, ['ovd-op', 'ovd-pt']);
+  assert.match(E.computeSmartAlerts(org, ops, org.branches).find(a => a.id === 'ovd-pt').msg, /متبقٍّ 60\.00/);
+});
+
+test('لا قراءة لـ paidAmount وحده كـ«مسدَّد» في الشاشات المعالجة', () => {
+  for (const f of ['mods/closing/ClosingForm.jsx', 'mods/acct/Accounting.jsx', 'mods/acct/AiCenter.jsx']) {
+    const src = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /\(i\.paidAmount \|\| 0\)/, f);
+  }
+  // Suppliers.jsx: الموضع الباقي يكتب الحقل paidAmount نفسه عند السداد اليدوي (معناه الحقل لا «المسدَّد») — مقصود
+  assert.equal((fs.readFileSync(new URL('../mods/inv/Suppliers.jsx', import.meta.url), 'utf8').match(/\(i\.paidAmount \|\| 0\)/g) || []).length, 1);
+  const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  assert.equal((app.match(/\(i\.paidAmount \|\| 0\)/g) || []).length, 1, 'الموضع الوحيد الباقي داخل invPayments (دفعة legacy)');
+});

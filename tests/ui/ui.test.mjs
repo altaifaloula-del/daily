@@ -5269,3 +5269,23 @@ test('v56.66 ضابط: فاتورة المورد المسدَّدة بسند ص�
   assert.deepEqual(await p.evaluate(() => window.cur.invoices.map(i => i.id).sort()), ['open1', 'vpaid'], 'لم يُحذف شيء');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.66 ضابط: نموذج الإغلاق لا يعرض للربط فاتورة مورد سُدِّدت بسند صرف، ويعرض المتبقي بعد كل الدفعات', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/closehub:closing');
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
+    window.setOps(o => ({ ...o, invoices: [
+      { id: 'vpaid', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'VP-1', amount: 100, date: d, dueDate: d, paidAmount: 0, branchId: 'b1', payments: [{ id: 'cvx', amount: 100, date: d, fund: '1101', cv: 'PV-000009' }] },
+      { id: 'part1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'PT-1', amount: 100, date: d, dueDate: d, paidAmount: 0, branchId: 'b1', payments: [{ id: 'cvy', amount: 40, date: d, fund: '1101', cv: 'PV-000010' }] },
+      { id: 'open1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'OP-1', amount: 100, date: d, dueDate: d, paidAmount: 0, branchId: 'b1' }] })); });
+  await p.waitForTimeout(300);
+  await p.locator('.newclosing-btn').first().click(); await p.waitForTimeout(400); await settle(p);
+  await p.locator('text=سداد الموردين').first().click(); await p.waitForTimeout(150);
+  await p.locator('button', { hasText: 'إضافة دفعة سداد مورد' }).click(); await p.waitForTimeout(150);
+  const party = p.locator('select:has(option[value="sup:s1"])').first();
+  await party.selectOption('sup:s1'); await p.waitForTimeout(200);
+  const opts = await p.locator('select:has(option:has-text("اربط السداد بفاتورة")) option').allInnerTexts();
+  assert.ok(opts.some(t => /OP-1 · متبقٍ 100\.00/.test(t)), 'غير المسددة: ' + opts.join(' | '));
+  assert.ok(opts.some(t => /PT-1 · متبقٍ 60\.00/.test(t)), 'المسدَّدة جزئيًا بسند: المتبقي بعد السند');
+  assert.equal(opts.some(t => /VP-1/.test(t)), false, 'المسدَّدة بسند لا تُعرض للسداد ثانية');
+  assert.deepEqual(errs, []); await ctx.close();
+});
