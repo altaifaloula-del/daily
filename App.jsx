@@ -4349,7 +4349,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.70';
+const APP_VER = 'v56.71';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -17603,7 +17603,27 @@ async function fdSeed(kind, missing, onProgress) {
 }
 export { invLegacyHit, LEGACY_HIT_MSG, invLegacyBlockMsg, cvLegacyBlock };   // v56.67 (ب)
 export { invIsCvPay, invPaysWithLegacy, legacyPayScan, LEGACY_SCAN_HEAD, legacyScanRows, invCnIdx, invRemCtx, invOpenRem, buildNotifEvents };   // v56.67
-export { fdSame, fdCore, FD_REF, flIncPlan, flIncMerge, FL_FULL_MS };
+/* v56.71 (قرار المالك) — «سجل زائد» لفاتورة تجريبية حُذفت بعد سدادها: السجل المحمي لا يُحذف (القواعد تمنع حذف المسدَّد — fdDelete paid==0)
+   ولا يُعدَّل؛ يُعلَّم «ملغى بقرار المالك» في org.fdVoided = [{ key:'pi_<id>', kind, no, date, amount, paid, reason, at }] بسبب مكتوب (5 أحرف على الأقل).
+   المطابقة تفصله عن «الزائد» وتعرضه في «ملغاة بقرار المالك» — يبقى ظاهرًا للمراجع. لا يُعلَّم إلا سجل زائد فعلًا (بلا مستند حالي). */
+const fdVoidKeys = (org) => new Set(((org && org.fdVoided) || []).filter(v => v && typeof v.key === 'string').map(v => v.key));
+/** يفصل الزائد إلى { extra, voided } — r.id للسجل = 'pi_<id>' في fdCompare، أو المعرّف المجرد مع kind في التشخيص */
+function fdVoidSplit(kind, extra, org, bare) {
+  const V = fdVoidKeys(org), out = { extra: [], voided: [] };
+  (extra || []).forEach(r => { const k = bare ? fdKey(kind, r.id) : String(r.id); (V.has(k) ? out.voided : out.extra).push(r); });
+  return out;
+}
+/** قيد الإلغاء أو { err } — السجل يجب أن يكون زائدًا (بلا مستند حالي)، والسبب مكتوب، وغير معلَّم سلفًا */
+function fdVoidEntry(kind, r, reason, org, liveIds, at) {
+  const why = String(reason || '').trim();
+  if (!r || !FD_KINDS[kind]) return { err: 'سجل غير صالح' };
+  if (why.length < 5) return { err: 'اكتب سبب الإلغاء (5 أحرف على الأقل)' };
+  const key = fdKey(kind, r.id);
+  if (liveIds && liveIds.has(String(r.id))) return { err: 'للمستند نسخة حالية — لا يُلغى إلا السجل الزائد' };
+  if (fdVoidKeys(org).has(key)) return { err: 'مُلغى سلفًا' };
+  return { entry: { key, kind, no: String(r.no || r.id).slice(0, 80), date: String(r.date || '').slice(0, 10), amount: Number(r.amount) || 0, paid: Number(r.paid) || 0, reason: why.slice(0, 300), at } };
+}
+export { fdSame, fdCore, FD_REF, flIncPlan, flIncMerge, FL_FULL_MS, fdVoidKeys, fdVoidSplit, fdVoidEntry };
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };
 /** توقيع موثّق: { ok, id } — خارج Firestore { ok:true, id:null, local:true }. القواعد ترفض غير المؤهل أو المقدّم نفسه */
