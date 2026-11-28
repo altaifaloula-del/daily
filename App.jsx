@@ -1575,6 +1575,19 @@ function posCreditSnap(org, ops, key) {
   return { key, name: p.name || '', limit: pcR2(p.creditLimit), terms: Math.max(0, Math.floor(Number(p.terms) || 0)), posted: Math.max(0, pcR2(-((part && part.balance) || 0))), unposted: pcR2(unposted), orderIds };
 }
 export { posCreditOn, posCreditOk, posCreditList, posCreditAmt, posCreditDue, posArCust, posArDayKeys, arDocs, posArRem, posArRefundMax, posCreditSnap };   // v56.46
+/* v56.65 — قرار المالك (2026-11-28): «اجعلها تظهر لمدير الفرع، اجعله خيار». اطلاع مدير الفرع على ذمم الكاشير لفرعه وحده (للقراءة فقط).
+   المفتاح posCfg.brArView (معطّل افتراضيًا) ولا أثر له إلا مع البيع الآجل (posCfg.credit). الإقليمي والكاشير وغيرهما خارجه.
+   المتبقي يحتاج سندات القبض والشطب (في المستند المركزي الذي لا يقرؤه الفرع) ⇒ يُحسب في الخادم بالمحرك نفسه (/api/pos/branch-ar). */
+const posArBrViewOn = (org, role) => role === 'branch_manager' && posCreditOn(org) && !!(org.posCfg || {}).brArView;
+/** ذمم الكاشير المفتوحة لفرع واحد كما في تاريخ: رقم الفاتورة، العميل، التاريخ، الاستحقاق، الآجل، المتبقي، وعمر الفاتورة وأيام التأخر (من الاستحقاق) */
+function posArBranchRows(ops, org, branchId, asOf) {
+  if (!branchId) return [];
+  const dd = (a, b) => { const x = Date.parse(String(a || '') + 'T12:00:00Z'), y = Date.parse(String(b || '') + 'T12:00:00Z'); return (isNaN(x) || isNaN(y)) ? 0 : Math.max(0, Math.round((y - x) / 86400000)); };
+  return arDocs(ops, org).filter(x => x && x.kind === 'posar' && x.branchId === branchId && (!asOf || String(x.date || '') <= asOf))
+    .map(x => ({ no: x.no, date: x.date, dueDate: x.dueDate, customer: (x.buyer || {}).name || '', total: pcR2(x.total), rem: posArRem(ops, x), age: asOf ? dd(x.date, asOf) : 0, late: asOf ? dd(x.dueDate, asOf) : 0 }))
+    .filter(r => r.rem > 0.004).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.no).localeCompare(String(a.no)));
+}
+export { posArBrViewOn, posArBranchRows };   // v56.65
 
 /* v31.4 — الجرد الدوري المجدول: لكل مستودع موعد جرد حسب التكرار، وآخر جرد من سجل الجلسات أو تسويات الجرد */
 const COUNT_FREQ = { weekly: { ar: 'أسبوعي', d: 7 }, biweekly: { ar: 'كل أسبوعين', d: 14 }, monthly: { ar: 'شهري', d: 30 } };
@@ -4260,7 +4273,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.64';
+const APP_VER = 'v56.65';
 // سياق المستخدم الحالي لسجل الأخطاء (يُضبط عند الدخول) — بلا بيانات تشغيل
 const ERR_CTX = { role: '', branchId: '' };
 const errSig = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
@@ -17203,7 +17216,15 @@ async function posCreditExceptionsApi(from, to) {
     const j = await r.json().catch(() => ({})); return r.ok ? j : { err: j.error || ('HTTP ' + r.status) }; }
   catch (e) { return { err: 'تعذّر الوصول للخادم' }; } finally { if (tm) clearTimeout(tm); }
 }
-export { posCreditAuthApi, posCreditExceptionsApi };
+/** v56.65 — ذمم الكاشير لفرع مدير الفرع (للاطلاع فقط): يحسبها الخادم بالمحرك لأن التحصيل والشطب في المستند المركزي */
+async function posBranchArApi(branchId) {
+  const b = srvBase(); if (!b) return { err: 'الخادم غير مهيأ لهذه النسخة' };
+  const ac = typeof AbortController === 'function' ? new AbortController() : null; const tm = ac ? setTimeout(() => ac.abort(), 60000) : null;
+  try { const r = await fetch(b + '/api/pos/branch-ar', { method: 'POST', headers: await aiHeaders(), body: JSON.stringify({ branchId }), ...(ac ? { signal: ac.signal } : {}) });
+    const j = await r.json().catch(() => ({})); return r.ok ? j : { err: j.error || ('HTTP ' + r.status) }; }
+  catch (e) { return { err: 'تعذّر الوصول للخادم' }; } finally { if (tm) clearTimeout(tm); }
+}
+export { posCreditAuthApi, posCreditExceptionsApi, posBranchArApi };
 /** يرسل العناصر على دفعات ويجمع النتائج: رُحّل · موجود مسبقًا · تعذّر */
 async function flSend(items, onProgress) {
   let ok = 0, fail = 0, skip = 0, lastErr = ''; const nos = [], res = [];

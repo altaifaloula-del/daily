@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { ClipboardCheck, Printer, Lock } from 'lucide-react';
 import { posDocView, Field, Modal, Num, _xe, businessDay, money, nowISO, posOrdersStats, posPrint, posR2, posShiftHtml, posZHtml, printA4, dtLocal, posOffOn, posChainGaps, posConflicts, posConflictResolve, posConflictBulkKeep, tabConflictMark, POS_CONFLICT_ROLES, posConflictOn, pcrWrite, pcrLoad, pcfLoad, pcfMissing, pcfWrite } from '../../App.jsx';
+import { BrArView } from './BrArView.jsx';   // v56.65
 
 export function PosShifts({ org, ops, me, brs, commit, say }) {
   const [bid, setBid] = useState('all'); const [d, setD] = useState(businessDay()); const [rc, setRc] = useState(null);
@@ -112,6 +113,7 @@ export function PosShifts({ org, ops, me, brs, commit, say }) {
         {!shifts.length && <tr><td colSpan={9}><div className="empty">لا ورديات في هذا اليوم.</div></td></tr>}
       </tbody></table></div>
         <div className="note" style={{ marginTop: 8 }}>«إنهاء» يغلق وردية جهاز آخر من هنا (نسي الكاشير الإغلاق أو تعطل الجهاز) بعد عدّ النقد، ويطبع تقرير Z. فواتير لم يرسلها ذلك الجهاز بعد تُضاف عند اتصاله وتظهر في تقرير اليوم.</div></div>
+      <BrArView org={org} me={me} brs={brs} />   {/* v56.65 قرار المالك: ذمم الكاشير لمدير الفرع (اطلاع فقط، مفتاح معطّل افتراضيًا) */}
       {rc && <Modal title={'إنهاء وردية — ' + bOf(rc.sh.branchId).name + ' · ' + (rc.sh.devName || '')} icon={Lock} onClose={() => setRc(null)} foot={<><button className="btn gh" onClick={() => setRc(null)}>إلغاء</button><button className="btn pri" onClick={remoteClose}><Lock size={14} />إنهاء وطباعة Z</button></>}>
         <div className="mono-b" style={{ marginBottom: 8 }}><span>النقد المتوقع في الدرج</span><span className="num">{money(expOf(rc.sh))}</span></div>
         <div className="grid g2"><Num label="النقد المعدود فعلًا" value={rc.counted} onChange={v => setRc(x => ({ ...x, counted: v }))} />
