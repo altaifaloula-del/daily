@@ -5,6 +5,7 @@ import { Check, ChevronDown, ClipboardCheck, FileText, Send, Banknote, CreditCar
 import { APPS, CameraModal, DENOMS, EXP_CATS, Field, LOCK_MSG, Modal, MoneyField, Num, OutputDialog, PT_TYPE, PhotoField, ROLES, SignaturePad, arDate, buildPartners, businessDay, countDenoms, countedClosing, deficitCfg, deficitPatterns, emptyDenoms, isoD, money, nextPartnerCode, normalizeSupPays, nowISO, payCashPart, paySplits, payTotal, periodLocked, posR2, salesDaySource, sum, uid, signoff, sigFailMsg } from '../../App.jsx';
 
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7)
+import { invPaidSum } from '../../App.jsx';   // v56.66 المسدَّد = كل الدفعات (ومنها سند الصرف)
 import { posChainGapsDay, posConflictBlock, pcrLoad, pcfLoad, posOffOn, pcfGate, pcfNeedRes, PCF_READ_MSG } from '../../App.jsx';   // v56.56 قرارا المالك: فحص فجوات السلسلة دائمًا (تنبيه)، وتعارضات دون اتصال تمنع الإغلاق حتى يحسمها مدير الفرع
 export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [] }) {
   // v56.56 (قرار المجلس E): حسم التعارضات من السجل المحمي pos_conflict_res وحده — لا يُحمَّل إلا إن وُجدت تعارضات؛ تعذّر القراءة ⇒ تبقى غير محسومة (فشل مغلق)
@@ -765,7 +766,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
               </div>
               <input className="inp" style={{ marginBottom: 8 }} value={pm.supplierName || ''} placeholder="اسم المورد"
                 onChange={ev => upSupPay(pm.id, 'supplierName', ev.target.value)} />
-              {pm.supplierId && invoices.some(i => i.supplierId === pm.supplierId && (i.amount - (i.paidAmount || 0)) > 0) && (
+              {pm.supplierId && invoices.some(i => i.supplierId === pm.supplierId && (i.amount - invPaidSum(i)) > 0) && (
                 <select className="sel" style={{ marginBottom: 8 }} value={pm.invoiceId || ''}
                   onChange={ev => {
                     const inv = invoices.find(i => i.id === ev.target.value);
@@ -773,8 +774,8 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
                       ? { ...x, invoiceId: ev.target.value || undefined, reference: inv ? (inv.invoiceNo || x.reference) : x.reference } : x));
                   }}>
                   <option value="">— اربط السداد بفاتورة مفتوحة (اختياري — يمنع الازدواج مع سداد الرئيسي) —</option>
-                  {invoices.filter(i => i.supplierId === pm.supplierId && (i.amount - (i.paidAmount || 0)) > 0)
-                    .map(i => <option key={i.id} value={i.id}>{i.invoiceNo} · متبقٍ {money(i.amount - (i.paidAmount || 0))}</option>)}
+                  {invoices.filter(i => i.supplierId === pm.supplierId && (i.amount - invPaidSum(i)) > 0)
+                    .map(i => <option key={i.id} value={i.id}>{i.invoiceNo} · متبقٍ {money(i.amount - invPaidSum(i))}</option>)}
                 </select>
               )}
               <div className="lbl" style={{ marginBottom: 4 }}>وزّع السداد على طرق الدفع (يمكن الجمع بينها لنفس الفاتورة)</div>

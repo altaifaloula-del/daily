@@ -26,6 +26,7 @@ import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة ال�
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
 import { FL_START, flOn, flScope, flCompare, flLoad, flPost, FL_GROUPS, flLvl, flUnclassified, flCorrect, flReadOn } from '../../App.jsx';   // v56.9 D1 دفتر القيود المخزّن
 import { fjCompare, fjLoad, fjOn, fjState, fpLockedTo, fpLoad, fmLoad, fmSet, fjSeed, FD_KINDS, fdCompare, fdLoad, fdSeed } from '../../App.jsx';   // v49.0 المرحلة 01
+import { fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, exportExcel } from '../../App.jsx';   // v56.66 تشخيص المختلف (قراءة فقط)
 import { dataFootprint, recipeRaw, APP_CV, APP_VER, CloudHealth, ERRLOG_KEY, MAIN_WH, ROLES, SIG_BADGE, SIG_NAME, buildAccounting, finStrictOn, loadRelease, loadSignoffs, sigVerify, branchBanks, cashForecast, complianceItems, entityList, vatStatus, countedClosing, isoD, money, purKey, q3, qrFs, snapAll, stockByWh, today, whName, whOf } from '../../App.jsx';
 
 const ST = { ok: ['b-mint', 'سليم'], warn: ['b-amber', 'تنبيه'], bad: ['b-rose', 'خلل'] };
@@ -1160,10 +1161,11 @@ function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
     if (recs.err) return say('تعذّرت قراءة السجلات (' + recs.err + ') — قد تكون القواعد لم تُنشر بعد', 'no');
     const lk = await fpLoad(); setMig(await fmLoad());
     // v49.0 الخطوة 6: الفواتير والسندات في المطابقة نفسها
-    const drecs = await fdLoad(); const docs = {};
-    if (drecs && !drecs.err) Object.keys(FD_KINDS).forEach(k => { docs[k] = fdCompare(k, ops[FD_KINDS[k].col] || [], drecs); });
+    const drecs = await fdLoad(); const docs = {}, diag = {};
+    if (drecs && !drecs.err) Object.keys(FD_KINDS).forEach(k => { docs[k] = fdCompare(k, ops[FD_KINDS[k].col] || [], drecs);
+      if (docs[k].differ.length || docs[k].extra.length) diag[k] = fdDiffFields(k, ops[FD_KINDS[k].col] || [], drecs); });   // v56.66 تشخيص للقراءة فقط
     const j = fjCompare(ops.journalManual || [], recs);
-    setRep({ ...j, jeOk: j.ok, ok: j.ok && Object.values(docs).every(x => x.ok) && !(drecs && drecs.err), docs, docsErr: drecs && drecs.err, lockApp: fpLockedTo(org), lockSrv: lk && !lk.err ? lk.lockedTo : '?' });
+    setRep({ ...j, jeOk: j.ok, ok: j.ok && Object.values(docs).every(x => x.ok) && !(drecs && drecs.err), docs, diag, docsErr: drecs && drecs.err, lockApp: fpLockedTo(org), lockSrv: lk && !lk.err ? lk.lockedTo : '?' });
   };
   const st = fjState();
   const row = (j, why) => <div key={j.id} className="me-row"><span className="me-a"><b>{(j.title || j.id) + ' — ' + (j.date || '')}</b><small>{why}</small></span></div>;
@@ -1191,6 +1193,7 @@ function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
             <div key={n} style={{ color: x.ok ? 'var(--mint)' : 'var(--rose)' }}>{n}: {x.ok ? '✓ ' + x.total + ' = ' + x.recs : 'ناقص ' + x.missing.length + ' · مختلف ' + x.differ.length + ' · زائد ' + x.extra.length}</div>)}
           {rep.docsErr && <div style={{ color: 'var(--rose)' }}>تعذّرت قراءة سجلات الفواتير والسندات ({rep.docsErr})</div>}
         </div>
+        <FdDiagView diag={rep.diag} />
         {mig && mig.open && <div style={{ fontSize: 12, marginTop: 4, color: 'var(--amber)' }} data-fjmig>نافذة الترحيل مفتوحة حتى {new Date(mig.until).toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</div>}
         <div style={{ fontSize: 12, marginTop: 4, color: rep.lockApp === rep.lockSrv ? 'var(--dim)' : 'var(--rose)' }} data-fjlock>
           إقفال الفترات: التطبيق حتى {rep.lockApp === '0000-00-00' ? 'لا قفل' : rep.lockApp} · الخادم حتى {rep.lockSrv === '0000-00-00' ? 'لا قفل' : rep.lockSrv}{rep.lockApp === rep.lockSrv ? ' ✓' : ' — غير متطابق (يُصحَّح بإعادة حفظ القفل من المدير)'}
@@ -1203,6 +1206,27 @@ function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
       </div>}
     </div>
   );
+}
+
+/* v56.66 — تشخيص المختلف والزائد في الفواتير والسندات: أي الحقول تختلف بين السجل المحمي والمستند الحالي، مجمّعة. قراءة فقط — لا يكتب شيئًا */
+function FdDiagView({ diag }) {
+  const ks = Object.keys(diag || {}); if (!ks.length) return null;
+  const rows = fdDiagRows(diag);
+  const xls = () => exportExcel('تشخيص-السجلات-المحمية-' + new Date().toISOString().slice(0, 10), 'تشخيص الفواتير والسندات المختلفة عن سجلاتها المحمية',
+    ['النوع', 'الحالة', 'المعرّف', 'الرقم', 'التاريخ', 'المبلغ', 'الحقول المختلفة'], rows, { meta: ['للقراءة فقط — لم يُكتب أو يُصحَّح شيء'] });
+  return (<div style={{ marginTop: 8, fontSize: 12, lineHeight: 1.9 }} data-fddiag>
+    <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <b>تشخيص الاختلاف (قراءة فقط)</b>
+      {rows.length > 0 && <button className="btn sm gh" onClick={xls} data-fddiagxls>تصدير Excel ({rows.length})</button>}
+    </div>
+    {ks.map(k => { const g = diag[k]; return (<div key={k} data-fddiagk={k} style={{ marginTop: 4 }}>
+      {g.differ > 0 && <div><b>{FD_KINDS[k].ar}:</b> {fdDiagSummary(g)}</div>}
+      {g.groups.map(x => <div key={x.fields.join('|')} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>
+        • {x.n} — [{x.fields.map(fdFieldAr).join('، ')}] — أمثلة: {x.samples.join('، ')}</div>)}
+      {g.extra.length > 0 && <div style={{ marginTop: 2 }}><b>{FD_KINDS[k].ar} — زائد {g.extra.length}</b> (سجل محمي بلا مستند حالي):
+        {g.extra.slice(0, 15).map(r => <div key={r.id} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>• {r.no || r.id} · {r.date || '—'} · {money(r.amount)}{r.paid ? ' · مسدَّد ' + money(r.paid) : ''}</div>)}</div>}
+    </div>); })}
+  </div>);
 }
 
 /* v52.7 — G3 الخيار A (قرار المالك): فصل فواتير نقطة البيع إلى مستند شهري لكل فرع — بفرع واحد في كل مرة، مع تحقق وتراجع */

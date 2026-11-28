@@ -346,8 +346,8 @@ function buildNotifEvents(org, ops, me, myBranches) {
     if (can) push('fin:je:' + j.id + ':' + ((j.approvals || []).length), 'fin', 'قيد بانتظار اعتمادك — ' + (j.title || ''), money(amt) + ' ر.س · ' + (j.date || ''), 'acct', 'jr'); });
   // —— المالية والموردون ——
   if (central && (roleHasTab(me, 'suppliers') || roleHasTab(me, 'purchasing') || roleHasTab(me, 'acct'))) {
-    const due = (ops.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - (i.paidAmount || 0)) > 0.004 && i.dueDate && i.dueDate <= td);
-    if (due.length) push('fin:due:' + td, 'fin', due.length + ' فاتورة مورد مستحقة اليوم أو متأخرة', 'المتبقي ' + money(due.reduce((s, i) => s + (i.amount - (i.paidAmount || 0)), 0)) + ' ر.س', roleHasTab(me, 'suppliers') ? 'suppliers' : roleHasTab(me, 'purchasing') ? 'purchasing' : 'acct');
+    const due = (ops.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - invPaidSum(i)) > 0.004 && i.dueDate && i.dueDate <= td);
+    if (due.length) push('fin:due:' + td, 'fin', due.length + ' فاتورة مورد مستحقة اليوم أو متأخرة', 'المتبقي ' + money(due.reduce((s, i) => s + (i.amount - invPaidSum(i)), 0)) + ' ر.س', roleHasTab(me, 'suppliers') ? 'suppliers' : roleHasTab(me, 'purchasing') ? 'purchasing' : 'acct');
   }
   if (central && (roleHasTab(me, 'treasury') || roleHasTab(me, 'acct'))) (ops.transfers || []).forEach(t => { if (t.status === 'pending') push('fin:tr:' + t.id, 'fin', 'توريد نقدي بانتظار الاستلام — ' + (t.branchName || ''), money(t.amount || 0) + ' ر.س · ' + (t.date || ''), roleHasTab(me, 'treasury') ? 'treasury' : 'acct'); });
   // —— الموارد البشرية ——
@@ -1310,6 +1310,9 @@ function invPayments(i) {
   if (legacy > 0.004) out.unshift({ id: 'legacy', amount: legacy, paid: legacy, date: (i.paidDate || d || '').slice(0, 10), fund: i.payFund || '' });
   return out;
 }
+/* v56.66 (ضابط رقابي): مجموع ما سُدِّد من الفاتورة من كل المصادر المسجّلة عليها — paidAmount القديم + دفعات payments (ومنها سند الصرف).
+   سند الصرف يضيف دفعة إلى payments فقط ولا يغيّر paidAmount، فكانت حراسة الحذف والتعديل تقرأ paidAmount وحده فترى الفاتورة غير مسددة. */
+const invPaidSum = (i) => Math.max(0, Math.round(invPayments(i || {}).reduce((t, p) => t + (Number(p.amount) || 0), 0) * 100) / 100);
 // تاريخ محلي من طابع زمني كامل (nowISO بتوقيت UTC) — أو التاريخ كما هو إن كان YYYY-MM-DD
 const dayOf = (v) => { const t = String(v || ''); if (t.length > 10 && t.includes('T')) { const x = new Date(t); if (!isNaN(x)) return isoD(x); } return t.slice(0, 10); };
 
@@ -4273,7 +4276,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.65';
+const APP_VER = 'v56.66';
 // سياق المستخدم الحالي لسجل الأخطاء (يُضبط عند الدخول) — بلا بيانات تشغيل
 const ERR_CTX = { role: '', branchId: '' };
 const errSig = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
@@ -7324,9 +7327,9 @@ function computeSmartAlerts(org, ops, myBranches, deficitThreshold = deficitCfg(
   // المتبقي = القيمة − سداد الرئيسي − سداد الفروع المرتبط (نفس معادلة شاشة الموردين)
   const invBranchPaid = (invId) => sum((ops.closings || []).filter(countedClosing)
     .flatMap(c => (c.supplierPayments || []).filter(pm => pm.invoiceId === invId)), payTotal);
-  (ops.invoices || []).filter(i => ids.includes(i.branchId) && (i.amount - (i.paidAmount || 0) - invBranchPaid(i.id)) > 0)
+  (ops.invoices || []).filter(i => ids.includes(i.branchId) && (i.amount - invPaidSum(i) - invBranchPaid(i.id)) > 0)
     .forEach(i => {
-      const rem = i.amount - (i.paidAmount || 0) - invBranchPaid(i.id);
+      const rem = i.amount - invPaidSum(i) - invBranchPaid(i.id);
       if (i.dueDate < td) alerts.push({ id: 'ovd-' + i.id, sev: 'high', icon: 'truck',
         title: 'فاتورة مورد متأخرة', msg: `${i.supplierName} · فاتورة ${i.invoiceNo || ''} · متبقٍّ ${money(rem)} ر.س — تجاوزت ${i.dueDate}.` });
       else if (i.dueDate === td) alerts.push({ id: 'due-' + i.id, sev: 'medium', icon: 'truck',
@@ -14998,7 +15001,7 @@ function morningData(org, ops, me, myBranches, scoped, day) {
     const branchPaid = (invId) => sum(counted.flatMap(c => (c.supplierPayments || []).filter(pm => pm.invoiceId === invId)), payTotal);
     const alloc = {}; (ops.closingInvPays || []).forEach(x => (x.alloc || []).forEach(([id, v]) => { alloc[id] = (alloc[id] || 0) + (Number(v) || 0); }));
     const cnOf = (i) => sum((ops.invoices || []).filter(x => x.creditNote && x.appliesTo === i.id), x => -(x.amount || 0));
-    const invRem = (i) => i.amount < 0 ? 0 : Math.max(0, r2(i.amount - ((i.paidAmount || 0) + branchPaid(i.id) + (alloc[i.id] || 0)) - cnOf(i)));
+    const invRem = (i) => i.amount < 0 ? 0 : Math.max(0, r2(i.amount - (invPaidSum(i) + branchPaid(i.id) + (alloc[i.id] || 0)) - cnOf(i)));
     const cPaid = (refId) => sum((ops.closingInvPays || []).filter(x => x.refId === refId), x => x.amount);
     const all = [
       ...(ops.invoices || []).filter(i => ids.has(i.branchId) || (!i.branchId && central)).map(i => ({ no: i.invoiceNo || '', sup: i.supplierName || '', due: i.dueDate || '', rem: invRem(i) })),
@@ -15264,7 +15267,7 @@ function homeKpis(org, ops, scoped, myBranches, me, td = today()) {
     out.push({ id: 'sales', ar: 'مبيعات اليوم', v: money(v), tone: 'var(--mint)', tab: can('sales') ? 'sales' : can('closing') ? 'closing' : 'analytics' });
   }
   if (R.approver && (can('approve') || can('closing'))) out.push({ id: 'pend', ar: 'إغلاقات بانتظار الاعتماد', v: String(cls.filter(c => c.status === 'submitted').length), tone: 'var(--brass)', tab: can('approve') ? 'approve' : 'closing' });
-  if (can('purchasing')) { const inv = ((scoped && scoped.invoices) || ops.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - (i.paidAmount || 0)) > 0.004 && i.dueDate && i.dueDate <= td);
+  if (can('purchasing')) { const inv = ((scoped && scoped.invoices) || ops.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - invPaidSum(i)) > 0.004 && i.dueDate && i.dueDate <= td);
     out.push({ id: 'due', ar: 'فواتير موردين مستحقة', v: String(inv.length), tone: 'var(--amber)', tab: 'suppliers' }); }
   if (can('analytics')) { let n = 0; try { n = computeSmartAlerts(org, ops, myBranches || []).filter(a => a.sev === 'high').length; } catch (e) { n = 0; }
     out.push({ id: 'crit', ar: 'تنبيهات حرجة', v: String(n), tone: 'var(--rose)', tab: 'alerts' }); }
@@ -15379,8 +15382,8 @@ function roleDash(org, ops, kind, opt = {}) {
     trend = months.map(mm => ({ m: mm, v: v(mm) })); trendAr = 'المبيعات — آخر 6 أشهر';
   } else if (kind === 'purchasing') {
     push('pur', 'المشتريات — الشهر', purch(m), purch(pm), 'money', '', 'purchasing');
-    const due = (O.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - (i.paidAmount || 0)) > 0.004 && i.dueDate && i.dueDate <= td);
-    push('due', 'فواتير مستحقة غير مسددة', due.length, null, 'int', 'down', 'purchasing'); push('dueAmt', 'قيمة المستحق', sum(due, i => i.amount - (i.paidAmount || 0)), null, 'money', 'down', 'purchasing');
+    const due = (O.invoices || []).filter(i => (i.amount || 0) > 0 && (i.amount - invPaidSum(i)) > 0.004 && i.dueDate && i.dueDate <= td);
+    push('due', 'فواتير مستحقة غير مسددة', due.length, null, 'int', 'down', 'purchasing'); push('dueAmt', 'قيمة المستحق', sum(due, i => i.amount - invPaidSum(i)), null, 'money', 'down', 'purchasing');
     push('po', 'أوامر شراء بانتظار الاستلام', (O.purchaseOrders || []).filter(p => ['open', 'partial'].includes(p.status)).length, null, 'int', '', 'purchasing');
     trend = months.map(mm => ({ m: mm, v: purch(mm) })); trendAr = 'المشتريات — آخر 6 أشهر';
   } else if (kind === 'inventory') {
@@ -17334,7 +17337,9 @@ const fdDate = (x) => String((x && (x.date || x.createdAt || x.dueDate)) || '').
 const fdPick = (kind, x, inProg) => { const P = FD_KINDS[kind].prog, o = {}; Object.keys(x || {}).forEach(k => { if (k.startsWith('_')) return; if (P.includes(k) === inProg) o[k] = x[k]; }); return o; };
 const fdData = (kind, x) => clrData(fdPick(kind, x, false));
 const fdProg = (kind, x) => clrData(fdPick(kind, x, true));
-const fdPaid = (kind, x) => kind === 'pi' ? Math.max(0, Math.round((Number(x.paidAmount) || 0) * 100) / 100)
+// v56.66: paid لفاتورة المورد = كل الدفعات (ومنها سند الصرف) لا paidAmount وحده — يؤثر في السجلات الجديدة أو المحدّثة فقط،
+//   والمطابقة لا تقارن paid (تقارن prog وفيه payments أصلًا) فلا تُوسَم السجلات القائمة «مختلفة» بسببه
+const fdPaid = (kind, x) => kind === 'pi' ? invPaidSum(x)
   : kind === 'si' ? Math.max(0, Math.round((x.receipts || []).reduce((a, r) => a + (Number(r.amount) || 0), 0) * 100) / 100) : 0;
 const fdKey = (kind, id) => kind + '_' + String(id || '');
 const fdOk = (x) => /^[A-Za-z0-9_-]{1,110}$/.test(String((x && x.id) || '')) && fjOkDate(fdDate(x));
@@ -17364,22 +17369,88 @@ function fdCompare(kind, list, recs) {
   const extra = [...R.values()].filter(r => !seen.has(r.id));
   return { ok: !missing.length && !differ.length && !extra.length, missing, differ, extra, total: (list || []).length, recs: R.size };
 }
+/* v56.66 — تشخيص للقراءة فقط: لماذا يختلف المستند عن سجله المحمي؟ لكل مختلف: الحقول العليا المختلفة بين JSON.parse(record.data)
+   ومحتواه الحالي fdData، مع اختلاف التاريخ (date) والتقدم (prog.*) والبصمة (digest) وترتيب الحقول وحده (order).
+   يجمّع المختلفات حسب مجموعة الحقول (العدد + حتى 10 أرقام عينة)، ويقرأ الزائد (سجل بلا مستند) من بياناته المحفوظة. لا يكتب شيئًا. */
+const fdNoOf = (kind, x) => String((x && (kind === 'pi' ? (x.invoiceNo || x.jeNo) : x.no)) || (x && x.id) || '');
+const fdAmtOf = (kind, x) => Math.round((Number(x && (kind === 'si' ? (x.total != null ? x.total : x.amount) : x.amount)) || 0) * 100) / 100;
+const fdJson = (t) => { try { const v = JSON.parse(t); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
+const fdKeysDiff = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).sort();
+function fdDiffFields(kind, list, recs) {
+  const c = fdCompare(kind, list, recs);
+  const R = new Map((recs || []).filter(r => r.kind === kind).map(r => [r.id, r]));
+  const rows = c.differ.map(x => {
+    const r = R.get(fdKey(kind, x.id)) || {}, d = fdData(kind, x), f = [];
+    const a = fdJson(r.data), b = fdJson(d);
+    if (!a) f.push('(data)'); else if (r.data !== d) { const k = fdKeysDiff(a, b || {}); if (k.length) f.push(...k); else f.push('(order)'); }
+    if (r.digest !== sha256Hex(String(r.data == null ? '' : r.data))) f.push('(digest)');
+    if (r.date !== fdDate(x)) f.push('(date)');
+    if (kind !== 'cv' && r.prog !== fdProg(kind, x)) { const pa = fdJson(r.prog), pb = fdJson(fdProg(kind, x)); const k = pa && pb ? fdKeysDiff(pa, pb) : [];
+      if (k.length) f.push(...k.map(z => 'prog.' + z)); else f.push('(prog)'); }
+    return { id: x.id, no: fdNoOf(kind, x), date: fdDate(x), amount: fdAmtOf(kind, x), recDate: String(r.date || ''), fields: f };
+  });
+  const G = new Map();
+  rows.forEach(r => { const k = r.fields.join('|'); const g = G.get(k) || { fields: r.fields, n: 0, samples: [] }; g.n++; if (g.samples.length < 10) g.samples.push(r.no); G.set(k, g); });
+  const groups = [...G.values()].sort((a, b) => b.n - a.n || a.fields.join('|').localeCompare(b.fields.join('|')));
+  const extra = c.extra.map(r => { const x = fdJson(r.data) || {}; return { id: String(r.id || '').slice(kind.length + 1), no: fdNoOf(kind, { ...x, id: x.id || String(r.id || '').slice(kind.length + 1) }), date: String(r.date || fdDate(x)), amount: fdAmtOf(kind, x), paid: Number(r.paid) || 0 }; });
+  return { kind, differ: rows.length, missing: c.missing.length, rows, groups, extra };
+}
+const FD_FIELD_AR = { '(date)': 'التاريخ', '(prog)': 'التقدم (السداد)', '(digest)': 'البصمة', '(order)': 'ترتيب الحقول فقط', '(data)': 'بيانات السجل غير مقروءة' };
+const fdFieldAr = (f) => FD_FIELD_AR[f] || (String(f).startsWith('prog.') ? 'السداد: ' + String(f).slice(5) : String(f));
+/** سطر الملخص: «868 مختلفة: 860 بسبب [jeNo، importNo] فقط · 8 بسبب [expLines، reclass] فقط» */
+const fdDiagSummary = (g) => !g || !g.differ ? '' : g.differ + ' مختلفة: ' + g.groups.map(x => x.n + ' بسبب [' + x.fields.map(fdFieldAr).join('، ') + '] فقط').join(' · ');
+/** صفوف Excel للتشخيص: [النوع، الحالة، المعرّف، الرقم، التاريخ، المبلغ، الحقول المختلفة] */
+function fdDiagRows(diag) {
+  const out = [];
+  Object.values(diag || {}).forEach(g => { if (!g) return; const n = (FD_KINDS[g.kind] || {}).ar || g.kind;
+    g.rows.forEach(r => out.push([n, 'مختلف', r.id, r.no, r.date, r.amount, r.fields.map(fdFieldAr).join('، ')]));
+    g.extra.forEach(r => out.push([n, 'زائد (سجل بلا مستند)', r.id, r.no, r.date, r.amount, ''])); });
+  return out;
+}
 async function fdMirror(before, after) {
   const c = await ctlIdentity(); if (!c) return null;
-  let ok = 0, fail = 0, skipN = 0, lastErr = '';
-  const run = async (p) => { try { await ctlTimeout(p); ok++; } catch (e) { fail++; lastErr = (e && e.code) || 'error'; } };
+  let ok = 0, fail = 0, skipN = 0, lastErr = ''; const failIds = [], skipIds = [], why = {};
+  const run = async (p, key) => { try { await ctlTimeout(p); ok++; } catch (e) { fail++; lastErr = (e && e.code) || 'error'; failIds.push(key); } };
   for (const kind of Object.keys(FD_KINDS)) {
     const b = before[kind], a = after[kind]; if (!a || a === b) continue;
     const { create, upd, del, skip } = fdDiff(kind, b, a); skipN += skip.length;
+    skip.forEach(s => { skipIds.push(fdKey(kind, s.x && s.x.id)); why[s.why] = (why[s.why] || 0) + 1; });
     const ref = (id) => c.f.doc(c.f.db, 'fin_docs', fdKey(kind, id));
-    for (const x of create) await run(c.f.setDoc(ref(x.id), { ...fdRecord(kind, x), by: c.email, at: c.f.serverTimestamp(), cv: APP_CV }));
-    for (const x of upd) await run(c.f.updateDoc(ref(x.id), { prog: fdProg(kind, x), paid: fdPaid(kind, x), updBy: c.email, updAt: c.f.serverTimestamp(), cv: APP_CV }));
-    for (const p of del) await run(c.f.deleteDoc(ref(p.id)));
+    for (const x of create) await run(c.f.setDoc(ref(x.id), { ...fdRecord(kind, x), by: c.email, at: c.f.serverTimestamp(), cv: APP_CV }), fdKey(kind, x.id));
+    for (const x of upd) await run(c.f.updateDoc(ref(x.id), { prog: fdProg(kind, x), paid: fdPaid(kind, x), updBy: c.email, updAt: c.f.serverTimestamp(), cv: APP_CV }), fdKey(kind, x.id));
+    for (const p of del) await run(c.f.deleteDoc(ref(p.id)), fdKey(kind, p.id));
   }
   _fjState = { at: Date.now(), ok: _fjState.ok + ok, fail: _fjState.fail + fail, skip: _fjState.skip + skipN, lastErr: lastErr || _fjState.lastErr };
+  fdMirrorLog({ fail, skip: skipN, lastErr, failIds, skipIds, why });
   return { ok, fail, skip: skipN, lastErr };
 }
-const fdQueue = (before, after) => { _fjChain = _fjChain.then(() => fdMirror(before, after)).catch(() => null); return _fjChain; };
+/* v56.66 (ضابط كشفي): إخفاق نسخ الفواتير والسندات أو تخطّيه («content» = تغيّر محتوى مستند بعد إنشاء سجله) كان يُحفظ في ذاكرة الجهاز فقط.
+   الآن يُكتب سطر موجز في سجل التدقيق المحصّن (actionType 'mirror'): الأعداد والسبب وحتى 5 معرّفات — بلا مبالغ ولا أسماء.
+   الحد: سطر واحد في الدقيقة لكل جهاز؛ ما يقع داخل الدقيقة يتراكم ويُضاف عدده إلى السطر التالي فلا يضيع. دالة نقية للاختبار. */
+const FD_LOG_MS = 60000;
+function fdMirrorAudit(st, r, now) {
+  st = st || { at: 0, fail: 0, skip: 0, ids: [], why: {}, err: '' };
+  const n = { at: st.at, fail: st.fail + ((r && r.fail) || 0), skip: st.skip + ((r && r.skip) || 0), err: (r && r.lastErr) || st.err || '',
+    ids: [...new Set([...(st.ids || []), ...((r && r.failIds) || []), ...((r && r.skipIds) || [])].map(x => String(x || '').slice(0, 60)).filter(Boolean))].slice(0, 5), why: { ...(st.why || {}) } };
+  Object.entries((r && r.why) || {}).forEach(([k, v]) => { n.why[k] = (n.why[k] || 0) + (Number(v) || 0); });
+  if (!n.fail && !n.skip) return { st: n, entry: null };
+  if (now - (st.at || 0) < FD_LOG_MS) return { st: n, entry: null };
+  const WHY = { content: 'تغيّر محتوى مستند بعد إنشاء سجله', 'id/date': 'معرّف أو تاريخ غير صالح' };
+  const parts = [n.fail ? 'تعذّر ' + n.fail + (n.err ? ' (' + String(n.err).slice(0, 40) + ')' : '') : '', n.skip ? 'لم يُنسخ ' + n.skip + ': ' + Object.entries(n.why).map(([k, v]) => (WHY[k] || k) + ' ' + v).join('، ') : ''].filter(Boolean);
+  const entry = { actionType: 'mirror', targetType: 'system_settings', targetId: 'fin_docs', title: 'نسخ الفواتير والسندات إلى السجلات المحمية: ' + (n.fail ? 'إخفاق' : 'تخطٍّ'),
+    details: (parts.join(' · ') + (n.ids.length ? ' · المعرّفات: ' + n.ids.join('، ') : '')).slice(0, 1000) };
+  return { st: { at: now, fail: 0, skip: 0, ids: [], why: {}, err: '' }, entry };
+}
+let _fdLogSt = null;
+const fdLogAt = () => { try { return Number(localStorage.getItem('mq_fdlog_at')) || 0; } catch { return 0; } };
+function fdMirrorLog(r) {
+  if (!_fdLogSt) _fdLogSt = { at: fdLogAt(), fail: 0, skip: 0, ids: [], why: {}, err: '' };
+  const { st, entry } = fdMirrorAudit(_fdLogSt, r, Date.now()); _fdLogSt = st;
+  if (!entry) return;
+  try { localStorage.setItem('mq_fdlog_at', String(st.at)); } catch { }
+  auditWrite(entry).catch(() => null);
+}
+const fdQueue = (before, after) => { _fjChain = _fjChain.then(() => fdMirror(before, after)).catch((e) => { fdMirrorLog({ fail: 1, lastErr: 'throw:' + ((e && e.code) || 'error'), failIds: [] }); return null; }); return _fjChain; };
 async function fdLoad() {
   const c = await ctlIdentity(); if (!c) return null;
   try { const s = await ctlTimeout(c.f.getDocs(c.f.collection(c.f.db, 'fin_docs')), 60000); return s.docs.map(d => ({ id: d.id, ...(d.data() || {}) })); }
@@ -17395,6 +17466,7 @@ async function fdSeed(kind, missing, onProgress) {
   }
   return { ok, fail, lastErr, total: list.length };
 }
+export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };
 /** توقيع موثّق: { ok, id } — خارج Firestore { ok:true, id:null, local:true }. القواعد ترفض غير المؤهل أو المقدّم نفسه */
 async function signoff(kind, stage, x, opts = {}) {

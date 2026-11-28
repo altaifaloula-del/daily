@@ -1,6 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo } from 'react';
 import { Sparkles, ChevronLeft, RefreshCw, FileText, TrendingDown, AlertTriangle, Store } from 'lucide-react';
+import { invPaidSum } from '../../App.jsx';   // v56.66 المسدَّد = كل الدفعات (ومنها سند الصرف)
 import { newAction, aiHeaders, buildAccounting, buildPartners, countedClosing, customerAging, isoD, money, stockByWh, sum, supplierAging, today } from '../../App.jsx';
 
 export function AiCenter({ org, ops, me, myBranches, scoped, say, setTab, commit }) {
@@ -35,7 +36,7 @@ export function AiCenter({ org, ops, me, myBranches, scoped, say, setTab, commit
     });
     return {
       الفترة: `آخر ${days} يوماً`, العملة: 'ريال سعودي',
-      الالتزامات_المتأخرة: (ops.invoices || []).filter(i => (i.amount - (i.paidAmount || 0)) > 0 && i.dueDate < today()).length,
+      الالتزامات_المتأخرة: (ops.invoices || []).filter(i => (i.amount - invPaidSum(i)) > 0 && i.dueDate < today()).length,
       السلف_غير_المبررة: (ops.advances || []).filter(a => a.isUnjustified).length,
       الفروع: perBranch
     };
