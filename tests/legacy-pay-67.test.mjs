@@ -1,0 +1,134 @@
+/**
+ * v56.67 — قرارات المجلس: (1) سند الصرف على فاتورة سدادها قديم مجمّع (paidAmount بلا payments — قبل v29.4) يحوّل القديم إلى دفعة legacy أولًا؛
+ * (2) فحص قراءة فقط للفواتير المتأثرة قبل الإصلاح؛ (3) المتبقي في التنبيهات واللوحات وقائمة الإغلاق يخصم الإشعارات الدائنة المطبّقة. كل الأرقام وهمية.
+ */
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { buildEngine } from './build-engine.mjs';
+
+let E;
+before(async () => { E = await buildEngine(); });
+const org = { company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'فرع', isActive: true }], taxCfg: { enabled: false }, suppliers: [{ id: 's1', name: 'مورد أ' }] };
+const me = { name: 'ب', id: 'b', role: 'accountant' };
+const legacyInv = { id: 'L1', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'OLD-1', date: '2026-01-05', dueDate: '2026-01-20', amount: 1150, paidAmount: 300, paidDate: '2026-01-10', payFund: '1201', branchId: 'b1' };
+const pv = (id, amt, extra) => ({ id, no: 'PV-' + id, kind: 'pv', date: '2026-03-02', amount: amt, fund: '1101', pm: 'cash', party: { t: 'sup', key: 'sup:s1', name: 'مورد أ' }, alloc: [{ id: 'L1', no: 'OLD-1', amount: amt }], by: 'أ', byId: 'a', at: '2026-03-02T10:00:00Z', ...(extra || {}) });
+const ent = (A, id) => A.entries.find(e => e.id === id);
+const dr = (e, c) => Math.round(e.lines.filter(l => l.code === c).reduce((t, l) => t + (l.debit || 0), 0) * 100) / 100;
+const cr = (e, c) => Math.round(e.lines.filter(l => l.code === c).reduce((t, l) => t + (l.credit || 0), 0) * 100) / 100;
+
+test('(1) سيناريو المراجع: فاتورة 1,150 مسدَّد منها قديمًا 300 ثم سند 200 ⇐ المسدَّد 500، قيد invp: القديم 300 كما هو، وقيد جديد 200', () => {
+  const A0 = E.buildAccounting(org, { invoices: [legacyInv] });
+  const old0 = ent(A0, 'invp:L1'); assert.ok(old0); assert.equal(dr(old0, '2101'), 300); assert.equal(old0.date, '2026-01-10');
+  const d = E.applyCashVoucher({ invoices: [legacyInv], cashVouchers: [] }, pv('v1', 200), me);
+  const i = d.invoices[0];
+  assert.deepEqual(i.payments[0], { id: 'legacy', amount: 300, date: '2026-01-10', fund: '1201' }, 'القديم دفعة legacy بشكل شاشة المشتريات');
+  assert.equal(i.payments[1].id, 'cvv1'); assert.equal(i.payments[1].amount, 200);
+  assert.equal(i.paidAmount, 300, 'paidAmount لا يتغيّر (السند لا يرفعه — كما كان)');
+  assert.equal(E.invPaidSum(i), 500);
+  const A = E.buildAccounting(org, d);
+  const old = ent(A, 'invp:L1'); assert.deepEqual([old.date, dr(old, '2101'), cr(old, '1201')], ['2026-01-10', 300, 300], 'القيد القديم لم يتغيّر');
+  const nw = ent(A, 'invp:L1:cvv1'); assert.deepEqual([nw.date, dr(nw, '2101'), cr(nw, '1101')], ['2026-03-02', 200, 200]);
+  const all2101 = A.entries.filter(e => /^invp:L1/.test(e.id)).reduce((t, e) => t + dr(e, '2101'), 0);
+  assert.equal(all2101, 500, '2101 مدين 500');
+  for (const e of A.entries) assert.equal(Math.round(e.lines.reduce((t, l) => t + l.debit - l.credit, 0) * 100), 0, e.id);
+  // المتبقي في partyOpenDocs = 650 لا 850
+  const docs = E.partyOpenDocs(org, d, { t: 'sup', key: 'sup:s1' }); assert.equal(docs[0].rem, 650);
+  assert.equal(E.partyOpenDocs(org, { invoices: [legacyInv] }, { t: 'sup', key: 'sup:s1' })[0].rem, 850);
+  assert.equal(E.legacyPayScan(org, d).length, 0, 'المعالجة الجديدة ليست «متأثرة»');
+});
+
+test('(1) سند ثانٍ لا يكرّر legacy، وسند يتجاوز المتبقي الحقيقي يُرفض عند الاعتماد', () => {
+  const d1 = E.applyCashVoucher({ invoices: [legacyInv], cashVouchers: [] }, pv('v1', 200), me);
+  const d2 = E.applyCashVoucher(d1, pv('v2', 100), me);
+  assert.deepEqual(d2.invoices[0].payments.map(p => [p.id, p.amount]), [['legacy', 300], ['cvv1', 200], ['cvv2', 100]]);
+  assert.equal(E.invPaidSum(d2.invoices[0]), 600);
+  // اعتماد سند معلّق على فاتورة قديمة: المتبقي الحقيقي 850 ⇒ سند 900 يُرفض، و850 يُقبل ويحوّل القديم
+  const p900 = E.applyCashVoucher({ invoices: [legacyInv], cashVouchers: [] }, pv('p', 900, { status: 'pending' }), me);
+  assert.equal(p900.invoices[0].payments, undefined, 'المعلّق بلا أثر');
+  assert.match(E.cvApprove(p900, 'p', me).err, /متبقي الفاتورة/);
+  const p850 = E.applyCashVoucher({ invoices: [legacyInv], cashVouchers: [] }, pv('p', 850, { status: 'pending' }), me);
+  const r = E.cvApprove(p850, 'p', me); assert.ok(r.next, r.err);
+  assert.deepEqual(r.next.invoices[0].payments.map(p => [p.id, p.amount]), [['legacy', 300], ['cvp', 850]]);
+  assert.equal(E.invPaidSum(r.next.invoices[0]), 1150);
+});
+
+test('(1) توافق رجعي: فاتورة بلا سداد قديم، أو بدفعات مسجّلة، أو legacy قائم — كما كانت حرفيًا', () => {
+  const fresh = { ...legacyInv, id: 'L1', paidAmount: 0, paidDate: undefined };
+  assert.deepEqual(E.applyCashVoucher({ invoices: [fresh], cashVouchers: [] }, pv('v1', 200), me).invoices[0].payments.map(p => p.id), ['cvv1']);
+  const listed = { ...legacyInv, paidAmount: 300, payments: [{ id: 'legacy', amount: 300, date: '2026-01-10', fund: '1201' }] };
+  assert.deepEqual(E.applyCashVoucher({ invoices: [listed], cashVouchers: [] }, pv('v1', 200), me).invoices[0].payments.map(p => p.id), ['legacy', 'cvv1']);
+  const ipay = { ...legacyInv, paidAmount: 300, payments: [{ id: 'ipay1', amount: 300, date: '2026-01-10' }] };
+  assert.deepEqual(E.applyCashVoucher({ invoices: [ipay], cashVouchers: [] }, pv('v1', 200), me).invoices[0].payments.map(p => p.id), ['ipay1', 'cvv1']);
+  // فاتورة متأثرة فعلًا (سند سابق للإصلاح) لا تُصحَّح آليًا — التصحيح يحتاج موافقة المالك
+  const hit = { ...legacyInv, payments: [{ id: 'cvold', cv: 'PV-OLD', amount: 200, date: '2026-02-01' }] };
+  assert.deepEqual(E.invPaysWithLegacy(hit), hit.payments, 'لا تحويل على المتأثرة');
+  // سجل غير مخصص لفاتورة المورد لا يتغيّر
+  const other = { ...legacyInv, id: 'X' };
+  assert.equal(E.applyCashVoucher({ invoices: [legacyInv, other], cashVouchers: [] }, pv('v1', 200), me).invoices[1], other);
+  // كتّاب payments الآخرون: شاشة المشتريات تحوّل القديم بنفس الشكل (Suppliers.jsx)
+  const src = fs.readFileSync(new URL('../mods/inv/Suppliers.jsx', import.meta.url), 'utf8');
+  assert.match(src, /i\.paidAmount > 0 \? \[\{ id: 'legacy', amount: i\.paidAmount, date: \(i\.paidDate \|\| i\.date \|\| ''\)\.slice\(0, 10\), fund: i\.payFund \|\| '' \}\]/);
+  const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  const fn = app.slice(app.indexOf('function applyCashVoucher('), app.indexOf('function cashVoucherHtml('));
+  assert.match(fn, /payments: \[\.\.\.invPaysWithLegacy\(i\), \{ id: 'cv' \+ v\.id/);
+});
+
+test('(2) فحص قراءة فقط: الفواتير المتأثرة قبل الإصلاح — القديم المتقلّص، المعروض والمرجّح، والسداد الزائد والفترة المقفلة', () => {
+  const lockedOrg = { ...org, periodLocks: { lockedThrough: '2026-01' } };
+  const ops = { invoices: [
+    { ...legacyInv, id: 'A', invoiceNo: 'A-1', payments: [{ id: 'cvv1', cv: 'PV-1', amount: 200, date: '2026-03-02' }] },                        // متقلّص: يظهر 100 بدل 300
+    { ...legacyInv, id: 'B', invoiceNo: 'B-1', amount: 400, paidAmount: 300, paidDate: '2026-02-10', payments: [{ id: 'cvv2', cv: 'PV-2', amount: 350, date: '2026-03-02' }] },   // اختفى القديم كله + زائد محتمل
+    { ...legacyInv, id: 'C', invoiceNo: 'C-1', payments: [{ id: 'legacy', amount: 300, date: '2026-01-10' }, { id: 'cvv3', cv: 'PV-3', amount: 200 }] },   // سليمة (بعد الإصلاح)
+    { ...legacyInv, id: 'D', invoiceNo: 'D-1', paidAmount: 500, payments: [{ id: 'ipay', amount: 300 }, { id: 'cvv4', cv: 'PV-4', amount: 200 }] },   // متأثرة: قديم 200 (500 − دفعة الشاشة 300) لا يظهر
+    { ...legacyInv, id: 'E', invoiceNo: 'E-1' },                                                                                                        // قديم بلا سند — سليم
+    { id: 'CN', creditNote: true, appliesTo: 'A', amount: -50, paidAmount: 0, payments: [] }] };
+  const snap = JSON.stringify(ops);
+  const R = E.legacyPayScan(lockedOrg, ops);
+  assert.equal(JSON.stringify(ops), snap, 'قراءة فقط');
+  const by = Object.fromEntries(R.map(r => [r.id, r]));
+  assert.deepEqual(Object.keys(by).sort(), ['A', 'B', 'D']);
+  assert.deepEqual([by.A.legacy, by.A.legacyShown, by.A.cvSum, by.A.displayed, by.A.probable, by.A.diff, by.A.over, by.A.locked, by.A.supplier],
+    [300, 100, 200, 300, 500, 200, false, true, 'مورد أ']);
+  assert.deepEqual([by.B.legacy, by.B.legacyShown, by.B.displayed, by.B.probable, by.B.over, by.B.locked], [300, 0, 350, 650, true, false]);
+  // D: paidAmount 500 − غير السندي 300 = 200 قديم حقيقي، يظهر 0 (500 − 500)
+  assert.deepEqual([by.D.legacy, by.D.legacyShown, by.D.displayed, by.D.probable], [200, 0, 500, 700]);
+  const rows = E.legacyScanRows(R); assert.equal(rows.length, 3); assert.equal(rows[0].length, E.LEGACY_SCAN_HEAD.length);
+  assert.deepEqual(rows.find(x => x[0] === 'A-1').slice(-2), ['لا', 'نعم']);
+  assert.deepEqual(E.legacyPayScan(org, {}), []);
+  // الواجهة: بطاقة صيانة النظام قراءة فقط مع ملاحظة موافقة المالك ولا تكتب
+  const ui = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
+  const card = ui.slice(ui.indexOf('function LegacyPayCard('), ui.indexOf('/* v56.35 (الدفعة 4'));
+  assert.match(card, /التصحيح يحتاج موافقة المالك/); assert.match(card, /exportExcel\(/);
+  assert.doesNotMatch(card, /commit|setDoc|updateDoc/, 'لا كتابة');
+  assert.match(ui, /<LegacyPayCard org=\{org\} ops=\{ops\} \/>/);
+});
+
+test('(3) المتبقي يخصم الإشعارات الدائنة المطبّقة: التنبيهات، homeKpis، roleDash، والتنبيهات الذكية، وقائمة الإغلاق', () => {
+  const base = { supplierId: 's1', supplierName: 'مورد أ', amount: 100, date: '2026-01-01', dueDate: '2026-01-10', paidAmount: 0, branchId: 'b1' };
+  const ops = { invoices: [
+    { ...base, id: 'full', invoiceNo: 'F-1' },                                                                   // مرتجع كامل ⇒ لا متبقٍ
+    { ...base, id: 'part', invoiceNo: 'P-1', payments: [{ id: 'cv1', amount: 30, date: '2026-01-05' }] },         // 100 − 30 − 20 = 50
+    { ...base, id: 'open', invoiceNo: 'O-1' },                                                                   // 100
+    { id: 'cn1', creditNote: true, appliesTo: 'full', supplierId: 's1', amount: -100, date: '2026-01-06', branchId: 'b1', paidAmount: 0 },
+    { id: 'cn2', creditNote: true, appliesTo: 'part', supplierId: 's1', amount: -20, date: '2026-01-06', branchId: 'b1', paidAmount: 0 }] };
+  const ix = E.invCnIdx(ops.invoices);
+  assert.deepEqual(ix, { full: 100, part: 20 });
+  assert.deepEqual(ops.invoices.map(i => E.invOpenRem(i, ix)), [0, 50, 100, 0, 0]);
+  assert.equal(E.invOpenRem({ ...base, id: 'z', amount: 100 }, null), 100, 'بلا فهرس = بلا إشعارات');
+  const td = '2026-01-20';
+  const D = E.roleDash(org, ops, 'purchasing', { td, allowed: ['purchasing'] }); const k = Object.fromEntries(D.kpis.map(x => [x.id, x]));
+  assert.deepEqual([k.due.v, k.dueAmt.v], [2, 150]);
+  const H = E.homeKpis(org, ops, ops, org.branches, { role: 'system_admin' }, td).find(x => x.id === 'due');
+  assert.ok(H); assert.equal(H.v, '2');
+  const A = E.computeSmartAlerts(org, ops, org.branches).filter(a => /^(ovd|due|dtm)-/.test(a.id)).map(a => a.id).sort();
+  assert.deepEqual(A, ['ovd-open', 'ovd-part']);
+  assert.match(E.computeSmartAlerts(org, ops, org.branches).find(a => a.id === 'ovd-part').msg, /متبقٍّ 50\.00/);
+  const N = E.buildNotifEvents(org, ops, { role: 'system_admin', name: 'م' }, org.branches).find(e => /^fin:due:/.test(e.id));
+  assert.ok(N); assert.match(N.title, /^2 فاتورة/); assert.match(N.body, /150\.00/);
+  const cf = fs.readFileSync(new URL('../mods/closing/ClosingForm.jsx', import.meta.url), 'utf8');
+  assert.match(cf, /^import React, \{[^}]*\buseMemo\b[^}]*\} from 'react';/m, 'useMemo مستورد');
+  assert.match(cf, /const invCnIx = useMemo\(\(\) => invCnIdx\(invoices\), \[invoices\]\)/);
+  assert.equal((cf.match(/invOpenRem\(i, invCnIx\)/g) || []).length, 3, 'القائمة والشرط والمبلغ');
+  assert.doesNotMatch(cf, /i\.amount - invPaidSum\(i\)/);
+});

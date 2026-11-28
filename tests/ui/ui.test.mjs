@@ -5289,3 +5289,39 @@ test('v56.66 ضابط: نموذج الإغلاق لا يعرض للربط فات
   assert.equal(opts.some(t => /VP-1/.test(t)), false, 'المسدَّدة بسند لا تُعرض للسداد ثانية');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.67: نموذج الإغلاق يخصم الإشعار الدائن من المتبقي، وفحص السداد القديم في صيانة النظام للقراءة فقط مع تصدير', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/closehub:closing');
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
+    window.setOps(o => ({ ...o, invoices: [
+      { id: 'cnfull', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'CF-1', amount: 100, date: d, dueDate: d, paidAmount: 0, branchId: 'b1' },
+      { id: 'cnpart', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'CP-1', amount: 100, date: d, dueDate: d, paidAmount: 0, branchId: 'b1' },
+      { id: 'cn1', creditNote: true, appliesTo: 'cnfull', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'CN-1', amount: -100, date: d, paidAmount: 0, branchId: 'b1' },
+      { id: 'cn2', creditNote: true, appliesTo: 'cnpart', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'CN-2', amount: -30, date: d, paidAmount: 0, branchId: 'b1' }] })); });
+  await p.waitForTimeout(300);
+  await p.locator('.newclosing-btn').first().click(); await p.waitForTimeout(400); await settle(p);
+  await p.locator('text=سداد الموردين').first().click(); await p.waitForTimeout(150);
+  await p.locator('button', { hasText: 'إضافة دفعة سداد مورد' }).click(); await p.waitForTimeout(150);
+  await p.locator('select:has(option[value="sup:s1"])').first().selectOption('sup:s1'); await p.waitForTimeout(200);
+  const opts = await p.locator('select:has(option:has-text("اربط السداد بفاتورة")) option').allInnerTexts();
+  assert.ok(opts.some(t => /CP-1 · متبقٍ 70\.00/.test(t)), 'المتبقي بعد الإشعار: ' + opts.join(' | '));
+  assert.equal(opts.some(t => /CF-1/.test(t)), false, 'المرتجعة كاملًا لا تُعرض');
+  assert.deepEqual(errs, []); await ctx.close();
+  // صيانة النظام: فاتورة سدادها قديم 300 ثم سند 200 قبل الإصلاح
+  const c2 = await browser.newContext({ viewport: { width: 1300, height: 1000 } }); const q = await c2.newPage(); const e2 = []; q.on('pageerror', e => e2.push(e.message));
+  await q.goto(base + 'live/Admin/admin'); await q.waitForTimeout(400); await settle(q);
+  await q.evaluate(() => window.setOps(o => ({ ...o, invoices: [...(o.invoices || []),
+    { id: 'lgx', supplierId: 's1', supplierName: 'مورد قديم', invoiceNo: 'LG-1', amount: 1150, date: '2026-01-05', paidAmount: 300, paidDate: '2026-01-10', payments: [{ id: 'cvold', cv: 'PV-000001', amount: 200, date: '2026-02-01' }] }] })));
+  await q.click('button:has-text("صيانة النظام")'); await q.waitForTimeout(300); await settle(q);
+  const card = q.locator('[data-legacypay]'); await card.scrollIntoViewIfNeeded();
+  assert.match(await card.innerText(), /التصحيح يحتاج موافقة المالك/);
+  const before = await q.evaluate(() => JSON.stringify(window.cur.invoices));
+  await card.locator('[data-legacypay-run]').click(); await q.waitForTimeout(200);
+  const t = await card.locator('[data-legacypay-list]').innerText();
+  assert.match(t, /1 فاتورة متأثرة/); assert.match(t, /LG-1/); assert.match(t, /300\.00/); assert.match(t, /500\.00/);
+  await card.screenshot({ path: path.join(cache, 'v5667-legacy-scan.png') });
+  const [dl] = await Promise.all([q.waitForEvent('download', { timeout: 10000 }), card.locator('[data-legacypay-xls]').click()]);
+  assert.ok(fs.statSync(await dl.path()).size > 0, 'ملف Excel نزل');
+  assert.equal(await q.evaluate(() => JSON.stringify(window.cur.invoices)), before, 'لم يُكتب شيء');
+  assert.deepEqual(e2, []); await c2.close();
+});
