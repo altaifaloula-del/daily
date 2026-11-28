@@ -5381,3 +5381,122 @@ test('v56.67: نموذج الإغلاق يخصم الإشعار الدائن م�
   assert.equal(await q.evaluate(() => JSON.stringify(window.cur.invoices)), before, 'لم يُكتب شيء');
   assert.deepEqual(e2, []); await c2.close();
 });
+
+/* v56.70 — «إعدادات التطبيق»: ترس داخل نقطة البيع والإغلاق اليومي والمالية والمحاسبة (معطّل افتراضيًا) */
+const apsOnOrg = (p) => p.evaluate(() => window.setOrg(g => ({ ...g, appSettingsUi: { on: true, at: '2026-11-28T10:00:00Z' }, posCfg: { ...(g.posCfg || {}), branches: ['b1'], autoPrint: false } })));
+const apsShot = async (p, n) => { const d = process.env.APS_SHOTS ? path.resolve(root, process.env.APS_SHOTS) : path.join(cache, 'aps'); fs.mkdirSync(d, { recursive: true }); await p.screenshot({ path: path.join(d, n + '.png') }); };
+test('v56.70 إعدادات التطبيق: المفتاح مطفأ ⇒ لا ترس في نقطة البيع ولا الإغلاق ولا المحاسبة', async () => {
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/PosApp/admin');
+    await p.evaluate(() => window.setOrg(g => ({ ...g, posCfg: { branches: ['b1'], autoPrint: false } }))); await p.waitForTimeout(300); await settle(p);
+    assert.equal(await p.locator('.pos-head').count(), 1, 'رأس نقطة البيع ظاهر');
+    assert.equal(await p.locator('[data-aps-btn]').count(), 0, 'نقطة البيع: لا ترس');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  for (const hv of ['finhub:acct', 'closehub:closing']) { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/' + hv);
+    assert.equal(await p.locator('[data-aps-btn]').count(), 0, hv + ': لا ترس'); assert.equal(await p.locator('[data-aps-panel]').count(), 0);
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.70 إعدادات التطبيق: مسؤول النظام — الترس يفتح اللوحة بأقسامها، والمفتاح يُحفظ في مفتاح المنشأة نفسه بوسم التدقيق', async () => {
+  // المالية والمحاسبة
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
+    await apsOnOrg(p); await p.waitForTimeout(300);
+    const btn = p.locator('[data-aps-btn="acct"]'); assert.equal(await btn.count(), 1);
+    assert.equal(await btn.getAttribute('aria-label'), 'إعدادات التطبيق');
+    const bb = await btn.boundingBox(); assert.ok(bb.width >= 44 && bb.height >= 44, 'هدف لمس 44px: ' + bb.width + '×' + bb.height);
+    await btn.click(); await p.waitForSelector('[data-aps-panel="acct"]');
+    const pn = p.locator('[data-aps-panel="acct"]');
+    assert.equal(await pn.getAttribute('role'), 'dialog'); assert.match(await pn.locator('h2').innerText(), /المالية والمحاسبة/);
+    assert.deepEqual(await pn.locator('[data-aps-sec] h3').allInnerTexts(), ['عام', 'الحسابات الافتراضية', 'الاعتمادات', 'متقدم'], 'ترتيب ثابت وما له بنود فقط');
+    assert.equal(await pn.locator('[data-aps-ro]').count(), 0, 'مسؤول النظام: لا شارة قراءة فقط');
+    assert.match(await pn.locator('[data-aps-item="budgetV"]').innerText(), /الموازنات بالإصدارات[\s\S]*الافتراضي: مُطفأ/);
+    const db = await pn.boundingBox(); assert.ok(db.x < 10 && db.width <= 481, 'لوحة جانبية من جهة النهاية (يسار في RTL): x=' + db.x + ' w=' + db.width);
+    await p.waitForTimeout(400); await apsShot(p, 'acct-desktop-1440-ar');
+    const tg = pn.locator('[data-aps-toggle="budgetV"]'); assert.equal(await tg.isChecked(), false); assert.equal(await tg.isDisabled(), false);
+    await tg.click(); await p.waitForTimeout(250);
+    assert.equal(await p.evaluate(() => window.curOrg.budgetV.on), true, 'المفتاح نفسه org.budgetV.on (بطاقة صيانة النظام)');
+    assert.equal(await tg.isChecked(), true);
+    const lg = await p.evaluate(() => window.__orgLog.at(-1));
+    assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'budgetV'); assert.equal(lg.title, 'الموازنات بالإصدارات: مُطفأ ← مُفعّل'); assert.equal(lg.actionType, 'settings');
+    await pn.locator('[data-aps-open="ecl"]').click(); await p.waitForTimeout(200);
+    assert.equal(await pn.locator('[data-aps-card="ecl"] [data-eclcfg]').count(), 1, 'بطاقة صيانة النظام نفسها');
+    await pn.locator('[data-aps-link="taxCfg"]').click(); await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(() => window.__nav), 'acct:vat', 'الرابط يفتح شاشة المحاسبة القائمة'); assert.equal(await p.locator('[data-aps-panel]').count(), 0);
+    await btn.click(); await p.waitForSelector('[data-aps-panel]'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+    assert.equal(await p.locator('[data-aps-panel]').count(), 0, 'Escape يغلق');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // نقطة البيع
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/PosApp/admin');
+    await apsOnOrg(p); await p.waitForTimeout(300); await settle(p);
+    await p.locator('.pos-head [data-aps-btn="pos"]').click(); await p.waitForSelector('[data-aps-panel="pos"]');
+    const pn = p.locator('[data-aps-panel="pos"]');
+    assert.match(await pn.locator('h2').innerText(), /نقطة البيع/);
+    assert.deepEqual(await pn.locator('[data-aps-sec] h3').allInnerTexts(), ['عام', 'الحسابات الافتراضية', 'متقدم']);
+    await pn.locator('[data-aps-open="posCfg"]').click(); await p.waitForTimeout(400); await settle(p);
+    assert.ok(await pn.locator('[data-aps-card="posCfg"] .card').count() >= 1, 'إعدادات نقطة البيع القائمة');
+    assert.equal(await pn.locator('[data-aps-card="posCfg"]').evaluate(el => el.disabled), false);
+    await apsShot(p, 'pos-desktop-1440-ar');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // الإغلاق اليومي
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/closehub:closing');
+    await apsOnOrg(p); await p.waitForTimeout(300); await settle(p);
+    await p.locator('[data-aps-btn="closing"]').click(); await p.waitForSelector('[data-aps-panel="closing"]');
+    const pn = p.locator('[data-aps-panel="closing"]');
+    assert.deepEqual(await pn.locator('[data-aps-sec] h3').allInnerTexts(), ['التنبيهات', 'متقدم']);
+    await pn.locator('[data-aps-open="closeAlerts"]').click(); await p.waitForTimeout(200);
+    assert.equal(await pn.locator('[data-closealerts]').count(), 1, 'بطاقة ملخصات الإغلاق القائمة');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.70 إعدادات التطبيق: غير مسؤول النظام — اللوحة للاطلاع فقط بشارة، والحقول معطّلة، ولا كتابة', async () => {
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/acc/finhub:acct');
+    await apsOnOrg(p); await p.waitForTimeout(300); await settle(p);
+    await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+    const pn = p.locator('[data-aps-panel="acct"]');
+    assert.match(await pn.locator('[data-aps-ro]').innerText(), /لا تملك صلاحية التعديل/);
+    for (const k of ['budgetV', 'prepaid']) assert.equal(await pn.locator('[data-aps-toggle="' + k + '"]').isDisabled(), true, k);
+    assert.equal(await pn.locator('[data-aps-hidden="ecl"]').count(), 1, 'بطاقات صيانة النظام لا تُعرض لمن لا يراها اليوم');
+    const n0 = await p.evaluate(() => (window.__orgLog || []).length);
+    await pn.locator('[data-aps-toggle="budgetV"]').click({ force: true, timeout: 1500 }).catch(() => {}); await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(() => !!(window.curOrg.budgetV && window.curOrg.budgetV.on)), false, 'لا كتابة');
+    assert.equal(await p.evaluate(() => (window.__orgLog || []).length), n0);
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // المالية (نطاق كامل) ترى إعدادات نقطة البيع اليوم ⇒ تُعرض داخل حاوية معطّلة
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/PosApp/fin');
+    await apsOnOrg(p); await p.waitForTimeout(300); await settle(p);
+    await p.locator('[data-aps-btn="pos"]').click(); await p.waitForSelector('[data-aps-panel="pos"]');
+    const pn = p.locator('[data-aps-panel="pos"]');
+    assert.equal(await pn.locator('[data-aps-ro]').count(), 1);
+    await pn.locator('[data-aps-open="posCfg"]').click(); await p.waitForTimeout(400); await settle(p);
+    const fs0 = pn.locator('[data-aps-card="posCfg"]'); assert.equal(await fs0.evaluate(el => el.disabled), true);
+    const ctl = await fs0.evaluate(el => [...el.querySelectorAll('input,select,textarea,button')].map(x => x.matches(':disabled')));
+    assert.ok(ctl.length > 0 && ctl.every(Boolean), 'كل الحقول والأزرار معطّلة (' + ctl.length + ')');
+    assert.equal(await pn.locator('[data-aps-hidden="posGl"]').count(), 1);
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.70 إعدادات التطبيق: الجوال 390 (ملء الشاشة) والإنجليزية — لقطات حقيقية بلا تجاوز ولا نص غير مترجم', async () => {
+  for (const [route, app] of [['live/PosApp/admin', 'pos'], ['live/Hub/admin/finhub:acct', 'acct']]) {
+    const { p, errs, ctx } = await open({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, route);
+    await apsOnOrg(p); await p.waitForTimeout(300); await settle(p);
+    await p.locator('[data-aps-btn="' + app + '"]').click(); await p.waitForSelector('[data-aps-panel="' + app + '"]');
+    const db = await p.locator('[data-aps-panel]').boundingBox(); assert.ok(db.width >= 389 && db.x <= 1, app + ': ملء الشاشة على الجوال (' + db.x + ', ' + db.width + ')');
+    const over = await p.locator('[data-aps-panel] .aps-bd').evaluate(el => el.scrollWidth - el.clientWidth); assert.ok(over <= 1, app + ': لا تجاوز أفقي ' + over);
+    await p.waitForTimeout(400); await apsShot(p, app + '-mobile-390-ar');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+  for (const [route, app] of [['live/Hub/admin/finhub:acct', 'acct'], ['live/PosApp/admin', 'pos']]) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+    await p.goto(base + route); await p.waitForTimeout(400); await settle(p);
+    await apsOnOrg(p); await p.waitForTimeout(300);
+    const btn = p.locator('[data-aps-btn="' + app + '"]'); assert.equal(await btn.getAttribute('aria-label'), 'App settings');
+    await btn.click(); await p.waitForSelector('[data-aps-panel]'); await p.waitForTimeout(600);
+    const txt = await p.locator('[data-aps-panel]').innerText();
+    assert.match(txt, app === 'acct' ? /Finance & Accounting[\s\S]*General[\s\S]*Versioned budgets[\s\S]*Default: Off/ : /Point of Sale[\s\S]*General[\s\S]*Point of Sale settings/);
+    assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('[data-aps-panel]')).direction), 'ltr');
+    const ar = await p.locator('[data-aps-panel]').evaluate(el => (el.innerText.match(/[؀-ۿ][^\n]{0,30}/g) || []));
+    assert.deepEqual(ar, [], 'لا نص عربي غير مترجم في اللوحة');
+    if (app === 'acct') await apsShot(p, 'acct-desktop-1440-en');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});

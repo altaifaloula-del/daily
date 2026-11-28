@@ -23,6 +23,7 @@ import {
 import { CSS } from './styles';
 import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/LoginFx.jsx';   // v56.5 تجربة الدخول
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
+import { apsOn, APS_APPS, APS_HUB_APP } from './settings-registry.js';   // v56.70 إعدادات التطبيق
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 
@@ -143,6 +144,7 @@ const Partners = lazyComp(() => import('./mods/inv/Partners.jsx'), 'Partners');
 const AiCenter = lazyComp(() => import('./mods/acct/AiCenter.jsx'), 'AiCenter');
 const CloudHealth = lazyComp(() => import('./mods/admin/CloudHealth.jsx'), 'CloudHealth');
 const SystemPanel = lazyComp(() => import('./mods/admin/SystemPanel.jsx'), 'SystemPanel');
+const AppSettingsPanel = lazyComp(() => import('./mods/admin/AppSettings.jsx'), 'AppSettingsPanel');   // v56.70 إعدادات التطبيق (معطّل افتراضيًا)
 const CategoriesPanel = lazyComp(() => import('./mods/admin/CategoriesPanel.jsx'), 'CategoriesPanel');
 const Workforce = lazyComp(() => import('./mods/hr/Workforce.jsx'), 'Workforce');
 const Shifts = lazyComp(() => import('./mods/hr/Shifts.jsx'), 'Shifts');
@@ -4347,7 +4349,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.69';
+const APP_VER = 'v56.70';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -9760,6 +9762,16 @@ function SectionNavCore({ items, cur, onPick, extra, label, force, ctlMenu, app 
     </div>);
 }
 
+/* v56.70 — زر «إعدادات التطبيق» (ترس صغير في رأس التطبيق): لا يظهر إلا بتفعيل org.appSettingsUi.on؛ اللوحة تُحمَّل عند الفتح فقط */
+function AppSettingsButton({ appId, ...ctx }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  if (!apsOn(ctx.org) || !APS_APPS[appId]) return null;
+  return (<>
+    <button type="button" className="btn sm gh aps-btn" aria-label={TX('إعدادات التطبيق')} title={TX('إعدادات التطبيق')} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} data-aps-btn={appId}><Settings size={16} /></button>
+    {open && <AppSettingsPanel appId={appId} {...ctx} onClose={close} />}
+  </>);
+}
 function Hub({ hubId, view, ...rest }) {
   const me = rest.me;
   const cfg = HUBS[hubId] || { ar: '', desc: '', icon: Compass, views: [] };
@@ -9781,6 +9793,7 @@ function Hub({ hubId, view, ...rest }) {
             <b style={{ fontSize: 13 }}>{TX(cfg.ar)}</b>
             <span style={{ fontSize: 11, color: 'var(--dim)' }} className="hub-desc">· {TX(cfg.desc)}</span>
           </div>
+          {APS_HUB_APP[hubId] && <AppSettingsButton appId={APS_HUB_APP[hubId]} {...rest} />}
         </div>
         {views.length > 1 && <div style={{ marginTop: 8 }}><SectionNav items={views.map(v => ({ id: v.id, ar: v.ar, icon: v.icon, group: v.group || (MENU_GROUPS[hubId] || {})[v.id] }))} cur={cur} onPick={go} label={'أقسام ' + cfg.ar} app={cfg.ar} ctl={ctlBarOn(rest.org) && !(views.find(v => v.id === cur) || {}).ownBar} /></div>}
       </div>
@@ -17946,6 +17959,7 @@ export { ClosingForm };
 export { stockCosting, eosEntitledAmt, eosFullAmt, findDupInvoices, invNoNorm, promoLineDisc, tafqeet, MktGrowth, Hub, Launcher, PosApp, Inventory, Partners, SalesHub, QrFeedback, AppsCenter, BranchWarehouse, Admin, AuditView, Accounting, emptyOrg, emptyOps, HUBS };
 // v38.5 — لصيانة النظام (mods/admin/SystemMaintenance.jsx)
 export { APP_VER, ERRLOG_KEY };
+export { AppSettingsButton };   // v56.70 إعدادات التطبيق
 // v38.6 — كشف الأنماط الشاذة (الشاشة والاختبارات)
 export { detectAnomalies };
 // v38.7 — سجل الإجراءات

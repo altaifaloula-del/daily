@@ -9,7 +9,8 @@ import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D } from '../.
 import { posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, posReturnLoyDed, WASTE_REASONS } from '../../App.jsx';   // v46.8 المرتجع
 import { posDocView, APPS, CloudHealth, Field, Modal, Num, POS_SH_KEY, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, QUOTA_MSG, ROLES, businessDay, isoD, logClientError, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, makeXlsx, money, normPhone, nowISO, pendShiftsGet, pendShiftsSet, posCashNet, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posTotals, posZHtml, promoActive, promoHits, sha256Hex, uid, recCfgOf, recIndex, recFor } from '../../App.jsx';
 
-import { posAppPricesOn, posAppHasPrices, posPriceListErr } from '../../App.jsx';   // v56.47 (P4) قوائم أسعار التطبيقات
+import { posAppPricesOn, posAppHasPrices, posPriceListErr } from '../../App.jsx';
+import { AppSettingsButton } from '../../App.jsx';   // v56.70 إعدادات التطبيق (معطّل افتراضيًا)   // v56.47 (P4) قوائم أسعار التطبيقات
 import { posHolds, posHoldsSet, posHoldPut, posHoldRecall } from '../../App.jsx';   // v56.0 (GAP-007) تعليق الطلب واستدعاؤه
 import { posVoidBlock, posNextNo, posTabCuts, escH, POS_VOID_ROLES } from '../../App.jsx';   // v56.2 (POS دفعة 1) حراس الإلغاء والترقيم وحساب الطاولة
 import { posCreditList, posCreditAuthApi, posArRefundMax } from '../../App.jsx';   // v56.46 البيع الآجل
@@ -72,7 +73,7 @@ function usePosOutbox(on, onRestored) {
   return { on, ver, info, list, add, run, logs, count: () => items.current.length };
 }
 
-export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say }) {
+export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTab, openAcctView }) {
   const R = ROLES[me.role] || {};
   const isMgr = !!(R.admin || R.scope === 'all' || me.role === 'branch_manager' || me.role === 'regional_manager');
   // v56.6 (قرار المالك 2026-11-26): الإلغاء والمرتجع للإدارة التشغيلية فقط — يطابق قواعد سجلات pos_orders (posMgrRoles) وفصل المهام: من يدقق لا يلغي
@@ -735,6 +736,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say }) {
           <span style={{ marginInlineStart: 'auto' }} />
           {pendingBadge}
           {pendLeft() > 0 && <button className="btn sm pri" disabled={sending} onClick={sendNow}><RefreshCw size={13} />{sending ? 'جارٍ الإرسال…' : 'إرسال الآن'}</button>}
+          <AppSettingsButton appId="pos" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} />
         </div>
         <div className="pos-tabs" role="tablist" aria-label="أقسام نقطة البيع">
           {[['sell', 'البيع', Store], ...(useTabs ? [['tables', 'الطاولات', LayoutGrid]] : []), ...(kds ? [['kds', 'المطبخ', ChefHat]] : []), ...(dlvOn ? [['dlv', 'التوصيل', Truck]] : []), ['orders', 'الفواتير', FileText], ['shift', 'الوردية', Clock]].map(([id, t, Ic]) => <button key={id} role="tab" aria-selected={view === id} className={view === id ? 'on' : ''} onClick={() => setView(id)}><Ic size={15} />{t}{id === 'orders' && todayOrders.length ? <span className="num pos-cnt">{todayOrders.length}</span> : null}</button>)}
