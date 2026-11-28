@@ -100,8 +100,8 @@ const FETCH_MS = 10000;
 export function mountPosCredit(app, { express, requireMember, rateLimit, T, fetchImpl = fetch, log = console, engine = null, loader = null, orgLoader = null, now = Date.now, timeoutMs = FETCH_MS }) {
   const json = express.json({ limit: '8kb' });
   // حد الطلبات بالمستخدم (بعد التحقق من الهوية) لا بعنوان IP
-  const lim = rateLimit({ windowMs: 60 * 1000, max: 30, keyFn: (r) => 'pc:' + String((r.user && r.user.email) || '').toLowerCase() });
-  const limX = rateLimit({ windowMs: 60 * 1000, max: 6, keyFn: (r) => 'pcx:' + String((r.user && r.user.email) || '').toLowerCase() });
+  const lim = rateLimit({ windowMs: 60 * 1000, max: 30, keyFn: (r) => 'pc:' + String((r.user && r.user.tenant) || 'default') + ':' + String((r.user && r.user.email) || '').toLowerCase() });   // v56.65: المفتاح يشمل المنشأة
+  const limX = rateLimit({ windowMs: 60 * 1000, max: 6, keyFn: (r) => 'pcx:' + String((r.user && r.user.tenant) || 'default') + ':' + String((r.user && r.user.email) || '').toLowerCase() });
   const tokens = new Map();
   const tenantOf = (req) => T.byId((req.user && req.user.tenant) || 'default') || T.def;
   const tok = (t) => { if (!tokens.has(t.id)) tokens.set(t.id, saTokenSource(t.sa, { fetchImpl })); return tokens.get(t.id)(); };
@@ -133,7 +133,7 @@ export function mountPosCredit(app, { express, requireMember, rateLimit, T, fetc
   const member = async (t, email) => { const [md, ad] = await Promise.all([getDoc(t, 'members/' + encodeURIComponent(email)), getDoc(t, 'platform/admins')]);
     const m = fieldsOf(md); return { m, admin: (fieldsOf(ad).emails || []).some(e => String(e || '').toLowerCase() === email) && (!md || m.active === true) }; };
 
-  app.post('/api/pos/credit-auth', json, requireMember, lim, async (req, res) => {
+  app.post('/api/pos/credit-auth', requireMember, lim, json, async (req, res) => {
     const u = req.user || {}; const email = String(u.email || '').toLowerCase();
     const inp = creditAuthInput(req.body); if (inp.err) return res.status(400).json({ error: inp.err });
     const q = inp.v; const t = tenantOf(req);
@@ -178,7 +178,7 @@ export function mountPosCredit(app, { express, requireMember, rateLimit, T, fetc
   });
 
   /** فحص تفويض الآجل: فواتير الكاشير الآجلة في الفترة مقابل السجل الدائم — للأدوار المركزية فقط */
-  app.post('/api/pos/credit-exceptions', json, requireMember, limX, async (req, res) => {
+  app.post('/api/pos/credit-exceptions', requireMember, limX, json, async (req, res) => {
     const u = req.user || {}; const email = String(u.email || '').toLowerCase(); const b = req.body || {};
     if (Object.keys(b).some(k => !['from', 'to'].includes(k)) || !DATE.test(String(b.from || '')) || !DATE.test(String(b.to || '')) || b.from > b.to) return res.status(400).json({ error: 'الفترة غير صالحة' });
     if ((Date.parse(b.to) - Date.parse(b.from)) / 86400000 > 366) return res.status(400).json({ error: 'الفترة أطول من سنة' });
@@ -201,7 +201,12 @@ export function mountPosCredit(app, { express, requireMember, rateLimit, T, fetc
 
   /** v56.65 (قرار المالك 2026-11-28): ذمم الكاشير لفرع مدير الفرع — للاطلاع فقط. المتبقي يحتاج سندات القبض والشطب (مركزية لا يقرؤها الفرع)
    *  فيُحسب هنا بحساب الخدمة وبالمحرك نفسه (posArBranchRows)، ويُعاد للفرع المطلوب وحده وبالحقول اللازمة للعرض فقط. لا كتابة. */
-  app.post('/api/pos/branch-ar', json, requireMember, limX, async (req, res) => {
+  // v56.65 (المجلس): ذاكرة مؤقتة لكل منشأة 60 ثانية لبيانات ذمم الفرع، وتحميل واحد مشترك للطلبات المتزامنة.
+  // البيانات في ذاكرة الخادم فقط ولا تُسجَّل؛ التحميل الفاشل لا يُحفظ. (التفويض وفحص الاستثناءات يقرآن دائمًا من جديد.)
+  const brArCache = new Map();
+  const loadBrAr = (t) => { const c = brArCache.get(t.id); if (c && now() - c.at < BR_AR_TTL) return c.p;
+    const p = loadData(t); brArCache.set(t.id, { at: now(), p }); p.catch(() => { if ((brArCache.get(t.id) || {}).p === p) brArCache.delete(t.id); }); return p; };
+  app.post('/api/pos/branch-ar', requireMember, limX, json, async (req, res) => {
     const u = req.user || {}; const email = String(u.email || '').toLowerCase(); const b = req.body || {};
     if (Object.keys(b).some(k => k !== 'branchId') || !KEY.test(String(b.branchId || ''))) return res.status(400).json({ error: 'الفرع غير صالح' });
     const t = tenantOf(req);
@@ -211,14 +216,23 @@ export function mountPosCredit(app, { express, requireMember, rateLimit, T, fetc
     try { const org = await loadOrg(t); if (!brArCfgOn(org)) return res.status(409).json({ error: 'اطلاع مدير الفرع على ذمم الكاشير غير مفعّل للمنشأة' }); }
     catch (e) { log.error('pos/branch-ar org', t.id, e.message); return res.status(502).json({ error: 'تعذّرت قراءة إعداد المنشأة' }); }
     try {
-      const data = await loadData(t); const En = await loadEngine();
+      const data = await loadBrAr(t); const En = await loadEngine();
       if (!brArCfgOn(data.org)) return res.status(409).json({ error: 'اطلاع مدير الفرع على ذمم الكاشير غير مفعّل للمنشأة' });
       const asOf = new Date(now() + 3 * 3600e3).toISOString().slice(0, 10);   // تاريخ الرياض (UTC+3)
-      const rows = En.posArBranchRows(data.ops, data.org, b.branchId, asOf).slice(0, 500);
-      log.log('pos/branch-ar', t.id, rows.length);
-      return res.json({ asOf, branchId: b.branchId, rows });
+      const P = brArPack(En.posArBranchRows(data.ops, data.org, b.branchId, asOf));
+      log.log('pos/branch-ar', t.id, P.total);
+      return res.json({ asOf, branchId: b.branchId, ...P });
     } catch (e) { log.error('pos/branch-ar', t.id, e.message); return res.status(502).json({ error: 'تعذّرت قراءة البيانات' }); }
   });
+}
+
+export const BR_AR_TTL = 60 * 1000, BR_AR_CAP = 500;
+/** v56.65 (المجلس): الإجماليات على كل الصفوف قبل القطع، والترتيب الأشد تأخرًا أولًا (التأخر ثم العمر) فيسقط القطعُ الأقلَّ إلحاحًا */
+export function brArPack(rows, cap = BR_AR_CAP) {
+  const all = [...(rows || [])].sort((a, b) => (Number(b.late) || 0) - (Number(a.late) || 0) || (Number(b.age) || 0) - (Number(a.age) || 0) || String(b.no || '').localeCompare(String(a.no || '')));
+  const late = all.filter(r => (Number(r.late) || 0) > 0);
+  const sums = { count: all.length, totalRem: r2(all.reduce((a, r) => a + (Number(r.rem) || 0), 0)), lateCount: late.length, lateRem: r2(late.reduce((a, r) => a + (Number(r.rem) || 0), 0)) };
+  return { rows: all.slice(0, cap), sums, total: all.length, ...(all.length > cap ? { truncated: true } : {}) };
 }
 
 /** v56.65 — المفتاح على المنشأة: البيع الآجل + اطلاع مدير الفرع (كلاهما) */

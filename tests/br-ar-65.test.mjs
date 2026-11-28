@@ -9,7 +9,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { buildEngine } from './build-engine.mjs';
-import { mountPosCredit, brArCfgOn, brArMemberOk } from '../server-poscredit.js';
+import { mountPosCredit, brArCfgOn, brArMemberOk, brArPack, BR_AR_TTL } from '../server-poscredit.js';
 import { loadTenants } from '../tenants.js';
 
 let E;
@@ -56,10 +56,13 @@ test('المفتاح: معطّل افتراضيًا، ولمدير الفرع و
 const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 });
 const SA = JSON.stringify({ client_email: 'ops@test-prod.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), project_id: 'test-prod' });
 const ENV = { FIREBASE_API_KEY: 'AIzaSy' + 'a'.repeat(33), FIREBASE_PROJECT_ID: 'test-prod', FIREBASE_SERVICE_ACCOUNT: SA };
-function harness(D) {
-  let loads = 0; const routes = {}; const app = { post: (p, ...h) => (routes[p] = h) };
+function harness(D, { slow = 0 } = {}) {
+  let loads = 0, parsed = 0, T0 = Date.parse('2026-02-20T10:00:00Z'); const keys = []; const routes = {}; const app = { post: (p, ...h) => (routes[p] = h) };
   const users = { bm: 'bm@test.sa', bm2: 'bm2@test.sa', rm: 'rm@test.sa', cs: 'cs@test.sa', fin: 'fin@test.sa' };
   const requireMember = (req, res, next) => { const e = users[req.who]; if (!e) return res.status(401).json({ error: 'يلزم تسجيل الدخول' }); req.user = { email: e, tenant: 'default' }; next(); };
+  // محلل JSON بديل: يرفض الجسم الكبير بـ 413 ويعدّ مرات التشغيل — كي نثبت أنه بعد التحقق من الهوية
+  const json = () => (q, r, n) => { parsed++; if (String(q.raw || '').length > 8192) return r.status(413).json({ error: 'كبير' }); n(); };
+  const rateLimit = ({ keyFn }) => (q, r, n) => { keys.push(keyFn(q)); n(); };
   const F = (o) => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(x => ({ stringValue: x })) } } : { stringValue: String(v) }])) });
   const db = { 'members/bm@test.sa': F({ active: true, role: 'branch_manager', branchId: 'b1' }), 'members/bm2@test.sa': F({ active: true, role: 'branch_manager', branchId: 'b2' }),
     'members/rm@test.sa': F({ active: true, role: 'regional_manager', branchId: 'b1' }), 'members/cs@test.sa': F({ active: true, role: 'cashier', branchId: 'b1' }),
@@ -67,11 +70,11 @@ function harness(D) {
   const fetchImpl = async (u) => { const ok = (j) => ({ ok: true, status: 200, json: async () => j });
     if (u.includes('oauth2')) return ok({ access_token: 'AT', expires_in: 3600 });
     const k = decodeURIComponent((u.split('/documents/')[1] || '').split('?')[0]); return db[k] ? ok(db[k]) : { ok: false, status: 404, json: async () => ({}) }; };
-  mountPosCredit(app, { express: { json: () => (q, r, n) => n() }, requireMember, rateLimit: () => (q, r, n) => n(), T: loadTenants(ENV), fetchImpl, log: { log() {}, error() {} }, engine: E,
-    loader: async () => { loads++; return D; }, orgLoader: async () => D.org, now: () => Date.parse('2026-02-20T10:00:00Z') });
-  const call = async (who, body) => { const req = { who, body }; const out = { status: 200 }; const res = { status(c) { out.status = c; return this; }, json(j) { out.json = j; return this; } };
-    for (const h of routes['/api/pos/branch-ar']) { let go = false; await h(req, res, () => { go = true; }); if (!go) break; } return out; };
-  return { call, loads: () => loads };
+  mountPosCredit(app, { express: { json }, requireMember, rateLimit, T: loadTenants(ENV), fetchImpl, log: { log() {}, error() {} }, engine: E,
+    loader: async () => { loads++; if (slow) await new Promise(r => setTimeout(r, slow)); return D; }, orgLoader: async () => D.org, now: () => T0 });
+  const call = async (who, body, route = '/api/pos/branch-ar', raw = '') => { const req = { who, body, raw }; const out = { status: 200 }; const res = { status(c) { out.status = c; return this; }, json(j) { out.json = j; return this; } };
+    for (const h of routes[route]) { let go = false; await h(req, res, () => { go = true; }); if (!go) break; } return out; };
+  return { call, loads: () => loads, parsed: () => parsed, keys, tick: (ms) => { T0 += ms; } };
 }
 
 test('المسار /api/pos/branch-ar: 401 بلا هوية، 400 لمدخل خاطئ، 403 لغير مدير الفرع أو لفرع آخر، 409 والمفتاح مطفأ (قبل التحميل)، 200 لفرعه وحده', async () => {
@@ -82,8 +85,38 @@ test('المسار /api/pos/branch-ar: 401 بلا هوية، 400 لمدخل خا
   for (const w of ['rm', 'cs', 'fin']) assert.equal((await H.call(w, { branchId: 'b1' })).status, 403, w);
   assert.equal((await H.call('bm', { branchId: 'b2' })).status, 403, 'فرع غير فرعه');
   const r = await H.call('bm', { branchId: 'b1' }); assert.equal(r.status, 200);
-  assert.deepEqual(r.json, { asOf: '2026-02-20', branchId: 'b1', rows: [{ no: 'N-o1', date: '2026-01-10', dueDate: '2026-02-09', customer: 'عميل أ', total: 460, rem: 360, age: 41, late: 11 }] });
+  assert.deepEqual(r.json, { asOf: '2026-02-20', branchId: 'b1', rows: [{ no: 'N-o1', date: '2026-01-10', dueDate: '2026-02-09', customer: 'عميل أ', total: 460, rem: 360, age: 41, late: 11 }],
+    sums: { count: 1, totalRem: 360, lateCount: 1, lateRem: 360 }, total: 1 });
   assert.deepEqual((await H.call('bm2', { branchId: 'b2' })).json.rows.map(x => x.no), ['N-o2']);
   const Hoff = harness({ org: org({ credit: true }), ops: ops() });
   assert.equal((await Hoff.call('bm', { branchId: 'b1' })).status, 409, 'المفتاح مطفأ'); assert.equal(Hoff.loads(), 0, 'الرفض قبل التحميل الثقيل');
+});
+
+test('المجلس (1): ذاكرة مؤقتة لكل منشأة 60 ثانية وتحميل واحد للطلبات المتزامنة، ثم إعادة التحميل بعد انقضائها', async () => {
+  const H = harness({ org: org(), ops: ops() }, { slow: 20 });
+  const [a, b] = await Promise.all([H.call('bm', { branchId: 'b1' }), H.call('bm2', { branchId: 'b2' })]);
+  assert.deepEqual([a.status, b.status], [200, 200]); assert.equal(H.loads(), 1, 'المتزامنان يتشاركان تحميلًا واحدًا');
+  H.tick(BR_AR_TTL - 1000); assert.equal((await H.call('bm', { branchId: 'b1' })).status, 200); assert.equal(H.loads(), 1, 'داخل النافذة');
+  H.tick(2000); assert.equal((await H.call('bm', { branchId: 'b1' })).status, 200); assert.equal(H.loads(), 2, 'بعد انقضاء النافذة يُعاد التحميل');
+});
+
+test('المجلس (2): الإجماليات على كل الصفوف قبل القطع، والأشد تأخرًا أولًا، ووسم القطع', () => {
+  const rows = Array.from({ length: 503 }, (_, i) => ({ no: 'N' + String(i).padStart(3, '0'), rem: 10, total: 10, age: i, late: i >= 500 ? 5 + i - 500 : 0 }));
+  const P = brArPack(rows);
+  assert.equal(P.rows.length, 500); assert.equal(P.total, 503); assert.equal(P.truncated, true);
+  assert.deepEqual(P.sums, { count: 503, totalRem: 5030, lateCount: 3, lateRem: 30 });
+  assert.deepEqual(P.rows.slice(0, 4).map(r => r.no), ['N502', 'N501', 'N500', 'N499'], 'المتأخر أولًا ثم الأقدم عمرًا');
+  assert.ok(!P.rows.some(r => ['N000', 'N001', 'N002'].includes(r.no)), 'يسقط الأحدث غير المتأخر');
+  const Q = brArPack(rows.slice(0, 3)); assert.equal('truncated' in Q, false); assert.equal(Q.total, 3);
+});
+
+test('المجلس (3، 4): محلل الجسم بعد الهوية وحد الطلبات في المسارات الثلاثة (جسم كبير بلا هوية ⇒ 401)، ومفتاح الحد يشمل المنشأة', async () => {
+  const H = harness({ org: org(), ops: ops() }); const big = 'x'.repeat(100000);
+  for (const rt of ['/api/pos/branch-ar', '/api/pos/credit-auth', '/api/pos/credit-exceptions']) assert.equal((await H.call('nobody', {}, rt, big)).status, 401, rt);
+  assert.equal(H.parsed(), 0, 'لم يُحلَّل أي جسم قبل التحقق من الهوية'); assert.deepEqual(H.keys, [], 'ولا حد قبل الهوية');
+  assert.equal((await H.call('bm', {}, '/api/pos/branch-ar', big)).status, 413, 'بعد الهوية يُرفض الكبير');
+  assert.equal((await H.call('bm', { branchId: 'b1' })).status, 200);
+  assert.ok(H.keys.length >= 2 && H.keys.every(k => k === 'pcx:default:bm@test.sa'), H.keys.join(','));
+  await H.call('bm', { orderId: 'po1', branchId: 'b1', customerKey: CK, amount: 1, date: '2026-02-20' }, '/api/pos/credit-auth');
+  assert.equal(H.keys.at(-1), 'pc:default:bm@test.sa');
 });

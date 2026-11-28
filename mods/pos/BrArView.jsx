@@ -15,8 +15,9 @@ export function BrArView({ org, me, brs }) {
   useEffect(() => { if (on && bid) load(bid); }, [on, bid]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!on || !bid) return null;
   const res = st.res; const rows = (res && !res.err && Array.isArray(res.rows)) ? res.rows : [];
-  const tot = Math.round(rows.reduce((a, r) => a + (Number(r.rem) || 0), 0) * 100) / 100;
-  const late = rows.filter(r => (Number(r.late) || 0) > 0);
+  // الإجماليات من الخادم على كل الصفوف (قبل قطع العرض إلى 500 — الأشد تأخرًا أولًا)
+  const r2 = (n) => Math.round(n * 100) / 100; const lateRows = rows.filter(r => (Number(r.late) || 0) > 0);
+  const S = (res && res.sums) || { count: rows.length, totalRem: r2(rows.reduce((a, r) => a + (Number(r.rem) || 0), 0)), lateCount: lateRows.length, lateRem: r2(lateRows.reduce((a, r) => a + (Number(r.rem) || 0), 0)) };
   const nm = (id) => ((list.find(b => b.id === id)) || {}).name || id;
   return (
     <div className="card" data-brar>
@@ -29,9 +30,10 @@ export function BrArView({ org, me, brs }) {
       {res && res.err && <div className="note" data-brar-err style={{ borderColor: 'var(--rose)' }}>تعذّر عرض ذمم الكاشير: {res.err}</div>}
       {res && !res.err && <>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-          <span className="badge b-brass" data-brar-total>{rows.length} فاتورة مفتوحة · المتبقي {money(tot)}</span>
-          {late.length > 0 && <span className="badge b-rose">متأخرة {late.length} · {money(Math.round(late.reduce((a, r) => a + (Number(r.rem) || 0), 0) * 100) / 100)}</span>}
+          <span className="badge b-brass" data-brar-total>{S.count} فاتورة مفتوحة · المتبقي {money(S.totalRem)}</span>
+          {S.lateCount > 0 && <span className="badge b-rose" data-brar-late>متأخرة {S.lateCount} · {money(S.lateRem)}</span>}
         </div>
+        {res.truncated && <div className="note" data-brar-trunc style={{ marginBottom: 6 }}>يُعرض {rows.length} من {res.total} — الإجماليات تشمل الكل (المعروض الأشد تأخرًا أولًا).</div>}
         <div className="tw"><table className="tb"><thead><tr><th>فاتورة الكاشير</th><th>العميل</th><th>التاريخ</th><th>الاستحقاق</th><th>الآجل</th><th>المتبقي</th><th>عمر الفاتورة (يوم)</th><th>التأخر (يوم)</th></tr></thead><tbody>
           {rows.map(r => <tr key={r.no + r.date} data-brar-row={r.no}><td className="num">{r.no}</td><td>{r.customer}</td><td className="num">{r.date}</td><td className="num">{r.dueDate}</td><td className="num">{money(r.total)}</td><td className="num">{money(r.rem)}</td><td className="num">{r.age}</td><td className="num">{r.late > 0 ? <span className="badge b-rose">{r.late}</span> : '—'}</td></tr>)}
           {!rows.length && <tr><td colSpan={8}><div className="empty">لا ذمم كاشير مفتوحة لهذا الفرع.</div></td></tr>}

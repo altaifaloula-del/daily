@@ -4509,9 +4509,9 @@ test('v56.63 قرار المالك: «فواتير المبيعات» مخفية
 
 test('v56.65 قرار المالك: ذمم الكاشير لمدير الفرع — خيار معطّل افتراضيًا، للاطلاع فقط ولفرعه وحده، والمركز كما هو', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/PosApp/bm');
-  const reqs = [];
+  const reqs = []; let trunc = false;
   await p.route('http://zatca.test/api/pos/branch-ar', r => { const b = JSON.parse(r.request().postData()); reqs.push(b);
-    r.fulfill({ json: { asOf: '2026-02-20', branchId: b.branchId, rows: [{ no: 'ف1-260110-A-0001', date: '2026-01-10', dueDate: '2026-02-09', customer: 'عميل تجريبي', total: 460, rem: 360, age: 41, late: 11 }, { no: 'ف1-260215-A-0007', date: '2026-02-15', dueDate: '2026-03-17', customer: 'عميل آخر', total: 120, rem: 120, age: 5, late: 0 }] } }); });
+    r.fulfill({ json: { asOf: '2026-02-20', branchId: b.branchId, ...(trunc ? { truncated: true, total: 812, sums: { count: 812, totalRem: 98765.5, lateCount: 40, lateRem: 4321 } } : {}), rows: [{ no: 'ف1-260110-A-0001', date: '2026-01-10', dueDate: '2026-02-09', customer: 'عميل تجريبي', total: 460, rem: 360, age: 41, late: 11 }, { no: 'ف1-260215-A-0007', date: '2026-02-15', dueDate: '2026-03-17', customer: 'عميل آخر', total: 120, rem: 120, age: 5, late: 0 }] } }); });
   await p.evaluate(() => window.setOrg(g => ({ ...g, posCfg: { branches: ['b1'], autoPrint: false, credit: true } }))); await p.waitForTimeout(300);
   await p.selectOption('select[aria-label="المزيد"]', 'shifts'); await p.waitForTimeout(300); await settle(p);
   assert.ok(await p.locator('.card-t:has-text("الورديات والتقارير")').count() >= 1);
@@ -4523,12 +4523,17 @@ test('v56.65 قرار المالك: ذمم الكاشير لمدير الفرع 
   assert.match(await p.locator('[data-brar-row="ف1-260110-A-0001"]').innerText(), /عميل تجريبي[\s\S]*2026-02-09[\s\S]*460[\s\S]*360[\s\S]*41[\s\S]*11/);
   assert.deepEqual(await p.locator('[data-brar] button').allInnerTexts(), ['تحديث'], 'لا إجراء غير التحديث (لا تحصيل ولا شطب ولا فحص تفويض)');
   assert.equal(await p.locator('[data-brar] input').count(), 0, 'لا حقول إدخال');
+  assert.equal(await p.locator('[data-brar-trunc]').count(), 0, 'بلا قطع لا تنبيه');
   await p.screenshot({ path: process.env.BRAR_SHOT || path.join(cache, 'brar.png'), fullPage: true });
+  // المجلس (2): القطع إلى 500 — الإجماليات من الخادم على الكل وتنبيه «يُعرض … من …»
+  trunc = true; await p.click('[data-brar-refresh]'); await p.waitForSelector('[data-brar-trunc]');
+  assert.match(await p.locator('[data-brar-trunc]').innerText(), /يُعرض 2 من 812 — الإجماليات تشمل الكل/);
+  assert.match(await p.locator('[data-brar-total]').innerText(), /812 فاتورة مفتوحة · المتبقي 98,765\.50/); assert.match(await p.locator('[data-brar-late]').innerText(), /متأخرة 40 · 4,321/);
   // الإقليمي والكاشير ومسؤول النظام لا يرونه هنا حتى مع التفعيل
   for (const who of ['rm', 'admin']) { await p.evaluate((w) => window.as(w), who); await p.waitForTimeout(300); await settle(p);
     const m = p.locator('select[aria-label="المزيد"]'); if (await m.count()) { await m.selectOption('shifts').catch(() => {}); await p.waitForTimeout(300); }
     assert.equal(await p.locator('[data-brar]').count(), 0, who + ': لا عرض'); }
-  assert.equal(reqs.length, 1, 'لا طلبات لغير مدير الفرع');
+  assert.equal(reqs.length, 2, 'لا طلبات لغير مدير الفرع (طلبان لمدير الفرع: الفتح والتحديث)');
   assert.deepEqual(errs, []); await ctx.close();
   // المركز كما هو: «فواتير المبيعات ← ذمم الكاشير» مع فحص التفويض للمالية؛ ومفتاح الخيار لمسؤول النظام في الإعدادات مع البيع الآجل فقط
   { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/SalesHub/fin');
