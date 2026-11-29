@@ -27,7 +27,7 @@ import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الد
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
-import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState, opsrLockDay } from '../../App.jsx';   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
+import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState, opsrLockDay, trFlippedRows } from '../../App.jsx';   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
 import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
@@ -344,6 +344,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
       <PosRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <InvRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <TrsRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <TrFlippedCard ops={ops} isAdm={isAdm} />
       <MktBranchCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <GrowthRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <LoyPiiCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
@@ -1468,6 +1469,23 @@ export function TrsRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
         <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 6 }} data-opst-lock>{lt > '0000-00-00' ? 'الفترة المفتوحة = بعد تاريخ الإقفال ' + lt + '. ما في فترة مقفلة لا يُنسخ (الخادم يرفضه للأنواع المالية) ويبقى في الملف كما هو.' : 'لا توجد فترة مقفلة بعد — كل التواريخ ضمن الفترة المفتوحة.'}</div>
       </div>}
     </div>);
+}
+
+/* v56.78 (قرار المجلس): تشخيص قراءة فقط لبيانات قديمة — توريدات «مرفوضة» تحمل receivedAt/receivedBy (قلبها خلل رفض الإغلاق القديم بعد استلامها).
+   لا تغيير آلي: المالك يقرر كل حالة. قائمة + Excel لمسؤول النظام. */
+export function TrFlippedCard({ ops, isAdm }) {
+  const rows = useMemo(() => trFlippedRows(ops), [ops]);
+  if (!isAdm) return null;
+  const xls = () => exportExcel('توريدات-مرفوضة-بعد-استلامها-' + new Date().toISOString().slice(0, 10), 'توريدات «مرفوضة» تحمل بيانات استلام (خلل قديم — قراءة فقط)',
+    ['المعرّف', 'الإغلاق', 'التاريخ', 'الفرع', 'المبلغ', 'وقت الاستلام', 'المستلم', 'المرجع'], rows.map(r => [r.id, r.closingId, r.date, r.branchName, r.amount, r.receivedAt, r.receivedBy, r.ref]));
+  return (<div className="card" data-trflip-card>
+    <div className="card-h"><div className="card-t"><AlertTriangle size={15} color="var(--amber)" />توريدات مرفوضة بعد استلامها (تشخيص قراءة فقط)</div>
+      <span className={'badge ' + (rows.length ? 'b-amber' : 'b-mint')} data-trflip-n>{rows.length ? rows.length + ' حالة' : 'لا شيء'}</span></div>
+    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>توريد حالته «مرفوض» ويحمل وقت استلام ومستلِمًا: قلبه خلل رفض الإغلاق القديم بعد استلام الخزينة له، فخرج قيد استلام النقد من الدفاتر. لا يُغيَّر شيء آليًا — يقرر المالك كل حالة.</div>
+    {rows.length > 0 && <>
+      {rows.slice(0, 20).map(r => <div key={r.id} style={{ fontSize: 12 }} data-trflip-row>• {r.date} · {r.branchName} · <span className="num">{money(r.amount)}</span> ر.س · استُلم {String(r.receivedAt).slice(0, 10)}{r.receivedBy ? ' (' + r.receivedBy + ')' : ''} · {r.ref || r.id}</div>)}
+      <button className="btn sm gh" style={{ marginTop: 8 }} onClick={xls} data-trflip-xls>تصدير Excel</button></>}
+  </div>);
 }
 
 /* v41.9 — الإغلاقات سجلات مستقلة (المرحلة الأولى: نسخ مطابق) — تفعيل، ترحيل أول، ومطابقة */

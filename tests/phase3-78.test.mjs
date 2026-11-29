@@ -79,12 +79,12 @@ test('جدول السياسات: OPST_POLICY = opsPolT(t) في القواعد و
   assert.deepEqual(E.OPST_KINDS.filter(k => E.OPST_POLICY[k].fz.length), ['transfers', 'disbursements', 'posShifts'], 'الثابت حيث يعرف التطبيق «مستلم/مرحّل/مغلق» فقط');
   // اعتماد أمر الصرف = canApproveJe بالأدوار (المنشئ لا يعتمد يبقى في التطبيق)
   const appr = Object.keys(E.ROLES).filter(r => E.canApproveJe({ role: r, id: 'x' }, null));
-  assert.deepEqual([...E.OPST_DS_APPROVERS].sort(), appr.sort()); assert.deepEqual(E.OPST_POLICY.disbursements.ar, E.OPST_DS_APPROVERS);
+  assert.deepEqual([...E.OPST_DS_APPROVERS].sort(), appr.sort()); assert.deepEqual(JSON.parse(fs.readFileSync('firestore.rules', 'utf8').match(/function dsApprovers\(\) \{ return (\[[^\]]*\]); \}/)[1].replace(/'/g, '"')), E.OPST_DS_APPROVERS, 'dsApprovers() في القواعد');
   assert.equal(E.OPST_POLICY.disbursements.apr, 'roles'); assert.equal(E.OPST_POLICY.transfers.apr, 'central');
   // قرار المالك (O2): الإلغاء بعد الثبات للمالك والمالية والإدارة العليا — لا المكتب الرئيسي؛ والمخزون على أدواره الأربعة
   assert.deepEqual(E.OPST_VOID_ROLES, ['system_admin', 'finance_department', 'general_management']); assert.ok(!E.OPST_VOID_ROLES.includes('head_office'));
   assert.deepEqual(E.OPSR_VOID_ROLES, ['system_admin', 'head_office', 'finance_department', 'general_management']);
-  assert.deepEqual(E.OPST_KINDS.filter(k => E.OPST_POLICY[k].am), ['disbursements'], '(O4 ب) المبلغ بالهللات لأمر الصرف');
+  assert.deepEqual(E.OPST_KINDS.filter(k => E.opsrAmtH(k, { amount: 1 }) != null), ['disbursements'], '(O4 ب) المبلغ بالهللات لأمر الصرف');
   // (O3) أدوار القراءة الحساسة = trsReaders() في القواعد حرفيًا، وكلها نطاق «all» عدا مراقب التكاليف
   const tr = fs.readFileSync('firestore.rules', 'utf8').match(/function trsReaders\(\) \{ return (\[[^\]]*\]); \}/);
   assert.deepEqual(JSON.parse(tr[1].replace(/'/g, '"')), E.OPST_READ_ROLES);
@@ -456,5 +456,54 @@ test('(مجلس ٤ — أمان) أمر الصرف يرفع يومي حدثيه 
   const g = E.opsrDiffFields('disbursements', [d0], [forged]); assert.deepEqual(g.rows.map(r => r.fields), [['(amtH)']]);
   assert.equal(E.opsrFieldAr('(amtH)'), 'المبلغ المرفوع يخالف محتوى السجل');
   const rules = fs.readFileSync('firestore.rules', 'utf8');
-  assert.match(rules, /\|\| finOpen\(o\.date\)\)\n/); assert.match(rules, /d\.eff == d\.hd/); assert.match(rules, /d\.eff == d\.rd/); assert.match(rules, /\(d\.status != 'void' \|\| !p\.get\('am', false\) \|\| finOpen\(o\.date\)\)/);
+  assert.match(rules, /d\.get\('amtH', -1\) == o\.amtH \|\| o\.date > lt\)/); assert.match(rules, /d\.eff == d\.hd/); assert.match(rules, /d\.eff == d\.rd/);
+  assert.match(rules, /\(o\.date > lt \|\| \(\(d\.status != 'void'\) && \(d\.get\('cH', ''\) == o\.cH \|\| \(o\.status == 'pending' && d\.status == 'posted'\)\)\)\)/, 'S1 + لا إلغاء ويوم الإنشاء مقفل');
+});
+
+// ═══ ١٣) قرار المجلس المحاسبي: قيد الاسترداد تحويل داخلي، والاسترداد الزائد، وتشخيص البيانات القديمة ═══
+const balOf = (A) => { const t = {}; A.entries.forEach(e => e.lines.forEach(l => { t[l.code] = Math.round(((t[l.code] || 0) + l.debit - l.credit) * 100) / 100; })); return t; };
+const rfOrg = (x = {}) => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'فرع', isActive: true }], taxCfg: { enabled: false, rate: 15 }, ...x });
+const rfOps = (d = {}) => ({ closings: [{ id: 'c1', branchId: 'b1', branchName: 'فرع', date: '2026-03-05', status: 'approved', totalRevenue: 1150, cashSales: 1150, cardSales: 0, deliverySales: [], expenses: [], actualCashCount: 1150, expectedCashInSafe: 1150, variance: 0, transferredToMainTreasury: 800 }],
+  transfers: [{ id: 't1', closingId: 'c1', date: '2026-03-05', branchId: 'b1', branchName: 'فرع', amount: 1000, status: 'received', receivedAt: '2026-03-05T20:00:00Z' }],
+  disbursements: [{ id: 'd1', date: '2026-03-06', category: E.TR_REFUND_CAT, amount: 200, beneficiary: 'فرع', method: 'cash', closingRef: 'c1', ...d }] });
+test('(قيد الاسترداد) مدين صندوق فرع الإغلاق / دائن الخزينة — 1101 = 800، الصندوق 350، لا 5901 ولو خُرّط البند؛ وبالتحويل البنكي بنك الفرع؛ وإغلاق مفقود ⇒ 9999', () => {
+  let b = balOf(E.buildAccounting(rfOrg(), rfOps()));
+  assert.deepEqual([b['1101'], b['1111'], b['5901'] || 0], [800, 350, 0]);
+  b = balOf(E.buildAccounting(rfOrg({ dsRoute: { ranges: [{ from: '2026-01-01', at: 'x' }], map: { [E.TR_REFUND_CAT]: '5301' } } }), rfOps({ acc: '5301', status: 'posted', postDate: '2026-03-06' })));
+  assert.deepEqual([b['1101'], b['1111'], b['5301'] || 0, b['5901'] || 0], [800, 350, 0, 0], 'لا حساب مصروف أبدًا');
+  const org2 = rfOrg({ branches: [{ id: 'b1', name: 'فرع', isActive: true, bankName: 'بنك تجريبي' }] });
+  b = balOf(E.buildAccounting(org2, rfOps({ method: 'bank_transfer' }))); assert.equal(b['1211'], 200, 'دُفع لبنك الفرع ⇒ مدين بنك الفرع'); assert.equal(b['5901'] || 0, 0);
+  b = balOf(E.buildAccounting(rfOrg(), rfOps({ closingRef: 'cX' }))); assert.equal(b['9999'], 200, 'إغلاق مفقود ⇒ المعلّق (يمنع الإقفال)'); assert.equal(b['5901'] || 0, 0);
+  b = balOf(E.buildAccounting(rfOrg(), rfOps({ status: 'pending' }))); assert.equal(b['1101'], 1000, 'المعلّق بلا قيد');
+  const src = fs.readFileSync('App.jsx', 'utf8');
+  assert.match(src, /if \(f\.category === TR_REFUND_CAT && !f\.closingRef\) return say\(/, 'لا بند استرداد بلا إغلاق'); assert.match(src, /disabled=\{f\.category === TR_REFUND_CAT\}/, 'لا يُختار حساب/بند آخر له');
+});
+test('(الاسترداد الزائد) مسترد أكثر من الفرق ⇒ «استرداد يتجاوز الفرق» بالزيادة، يمنع القفل بالمعاملة نفسها', () => {
+  let ops = rfOps({ amount: 260 }); let r = E.trShortRows(ops);
+  assert.deepEqual(r.map(x => [x.why, x.amount]), [['over', 60]]); assert.match(E.trCloseBlock(ops, '2026-03'), /استرداد يتجاوز الفرق: 2026-03-05 · فرع · 60/);
+  ops = rfOps(); ops.closings[0].transferredToMainTreasury = 1000; r = E.trShortRows(ops); assert.deepEqual(r.map(x => [x.why, x.amount]), [['over', 200]], 'استرداد بلا فرق');
+  assert.deepEqual(E.trShortRows(rfOps()), [], 'المسترد = الفرق ⇒ لا شيء'); assert.equal(E.trWhyLbl('over'), 'استرداد يتجاوز الفرق');
+});
+test('(تشخيص قديم) توريد «مرفوض» يحمل receivedAt/receivedBy يُسرد للقراءة فقط مع Excel — بلا تغيير آلي', () => {
+  const T = [{ id: 'a', status: 'rejected', receivedAt: '2026-01-02T10:00:00Z', receivedBy: 'ر', amount: 100, date: '2026-01-01', branchName: 'ف', closingId: 'c' }, { id: 'b', status: 'rejected', amount: 5 }, { id: 'c', status: 'received', receivedAt: 'x' }];
+  assert.deepEqual(E.trFlippedRows({ transfers: T }).map(r => r.id), ['a']);
+  const sm = fs.readFileSync('mods/admin/SystemMaintenance.jsx', 'utf8'); assert.match(sm, /<TrFlippedCard ops=\{ops\} isAdm=\{isAdm\} \/>/); assert.match(sm, /data-trflip-xls/);
+  assert.doesNotMatch(sm.slice(sm.indexOf('export function TrFlippedCard'), sm.indexOf('export function TrFlippedCard') + 3000), /commit\(/, 'قراءة فقط');
+});
+
+// ═══ ١٤) مجلس — أمان S1/S2: بصمة المحتوى المثبَّت cH، وhd/rd لأمر الصرف وحده، و«نسخ القائم» لا يرفع يوم حدث مقفلًا ═══
+test('(S1/S2) cH يتغير بالبند/الحساب/المستفيد لا بأحداث الاعتماد والتسليم؛ hd/rd لأمر الصرف وحده؛ البذر يحذف يوم الحدث المقفل؛ والتشخيص يكشف (hd)/(rd)/(cH)', async () => {
+  const d0 = { id: 'dq', date: '2026-11-10', status: 'pending', amount: 50, category: 'مصاريف إدارية', beneficiary: 'م', method: 'cash' };
+  const h0 = R('disbursements', d0).cH; assert.match(h0, /^[0-9a-f]{64}$/);
+  assert.equal(R('disbursements', { ...d0, status: 'posted', approvedAt: '2026-11-12T08:00:00', postDate: '2026-11-12', cashAt: '2026-11-11', recAt: '2026-11-13' }).cH, h0, 'أحداث الاعتماد والتسليم والاسترداد لا تغيّر cH');
+  for (const k of ['category', 'acc', 'fundAcc', 'beneficiary', 'method', 'reference', 'closingRef']) assert.notEqual(R('disbursements', { ...d0, [k]: 'X' }).cH, h0, k);
+  for (const k of E.OPST_KINDS.filter(k => k !== 'disbursements')) { const r = R(k, ops0()[k][0]); assert.equal('cH' in r || 'hd' in r || 'rd' in r || 'amtH' in r, false, k); }
+  // البذر: يوم تسليم في فترة مقفلة لا يُرفع (السجل بلا hd ولا يتقدم eff به) — والمحتوى بلا _lt
+  const old = { ...d0, id: 'dold', date: '2026-10-20', cashAt: '2026-10-25', status: 'posted', approvedAt: '2026-11-03T09:00:00', postDate: '2026-11-03' };
+  const { c, st } = fakeC(); const s1 = await E.opsrSeed('disbursements', [old], '2026-10-31', null, c); assert.equal(s1.ok, 1);
+  const rec = st.docs.get(E.opsrKeyOf('disbursements', old)); assert.equal('hd' in rec, false, 'لا hd مقفل'); assert.equal(rec.eff, '2026-11-03'); assert.doesNotMatch(rec.data, /_lt/);
+  assert.deepEqual(E.opsrDiffFields('disbursements', [old], [{ id: E.opsrKeyOf('disbursements', old), ...rec }]).rows.map(r => r.fields), [['(hd)']], 'موثّق: يظهر مختلفًا بـ(hd) في المطابقة (مقبول بقرار المجلس)');
+  const fresh = { ...d0, cashAt: '2026-11-11' }, fr = { id: E.opsrKeyOf('disbursements', fresh), ...R('disbursements', fresh) };
+  assert.deepEqual(E.opsrDiffFields('disbursements', [fresh], [{ ...fr, cH: 'a'.repeat(64) }]).rows.map(r => r.fields), [['(cH)']]);
+  assert.equal(E.opsrFieldAr('(cH)'), 'المحتوى المثبَّت (البند/الحساب/المستفيد) يخالف الملف');
 });

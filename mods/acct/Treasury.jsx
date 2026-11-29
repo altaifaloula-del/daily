@@ -5,14 +5,14 @@ import { CashVouchers } from './CashVouchers.jsx';
 import { dsLive, dsCashOut, dsPostDate, canApproveJe, jeOwner } from '../../App.jsx';
 import { dsHanded, dsPreOpen, dsPreOpenItem, dsCashMoves, dsHandCheck } from '../../App.jsx';   // v56.45 T1 النقد المسلَّم قبل الاعتماد   // v56.29 اعتماد أوامر الصرف
 import { Badge, DisbursementForm, Kpi, LOCK_MSG, ROLES, arDate, money, nowISO, periodLocked, printA4, sum, today } from '../../App.jsx';
-import { TR_HELD_LBL, TR_SHORT_LBL, TR_REFUND_CAT, trHeldRows, trShortRows } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد
+import { TR_HELD_LBL, TR_SHORT_LBL, TR_REFUND_CAT, trHeldRows, trShortRows, trWhyLbl } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد
 
 export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
   const [tab, setTab] = useState('in');
   const [add, setAdd] = useState(false);
   const [preset, setPreset] = useState(null);   // v56.78: أمر صرف لاسترداد فرق توريد إغلاق (closingRef)
   const trHeld = useMemo(() => trHeldRows(ops), [ops]), trShort = useMemo(() => trShortRows(ops), [ops]);
-  const trFlag = useMemo(() => { const m = {}; trHeld.forEach(r => { m[r.id] = TR_HELD_LBL; }); trShort.forEach(r => { m[r.id] = TR_SHORT_LBL + ' ' + money(r.amount); }); return m; }, [trHeld, trShort]);
+  const trFlag = useMemo(() => { const m = {}; trHeld.forEach(r => { m[r.id] = TR_HELD_LBL; }); trShort.forEach(r => { m[r.id] = trWhyLbl(r.why) + ' ' + money(r.amount); }); return m; }, [trHeld, trShort]);
   const [repOpen, setRepOpen] = useState(false);    // v9.5 قائمة تقارير التطبيق
   const [from, setFrom] = useState(''); const [to, setTo] = useState(''); // v15.5: فلتر التاريخ لكشف الخزينة
   const canReceive = ROLES[me.role]?.scope !== 'own';
@@ -136,7 +136,7 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
       {isCentral && (trHeld.length + trShort.length) > 0 && <div className="note warn" data-trheld>
         <b>يمنع قفل الشهر حتى المعالجة:</b>
         {[...trHeld, ...trShort].map(r => <div key={r.id + r.why} className="row" style={{ gap: 8, alignItems: 'center', fontSize: 12, marginTop: 4 }} data-trheld-row={r.why}>
-          <span>{r.why === 'held' ? TR_HELD_LBL : TR_SHORT_LBL} — {arDate(r.date)} · {r.branchName} · <span className="num">{money(r.amount)}</span> ر.س · إغلاق {r.no}</span>
+          <span>{trWhyLbl(r.why)} — {arDate(r.date)} · {r.branchName} · <span className="num">{money(r.amount)}</span> ر.س · إغلاق {r.no}</span>
           {r.why === 'short' && <button className="btn sm" data-trrefund onClick={() => { setPreset({ category: TR_REFUND_CAT, amount: r.amount, beneficiary: r.branchName, method: 'cash', closingRef: r.id, reference: r.no }); setTab('out'); setAdd(true); }}>تسجيل الاسترداد (أمر صرف)</button>}
         </div>)}
       </div>}

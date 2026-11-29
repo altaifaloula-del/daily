@@ -29,4 +29,11 @@ export default {
 "استرداد فرق توريد إغلاق": "Refund of a closing transfer difference",
 "المبلغ المرفوع يخالف محتوى السجل": "Lifted amount differs from the record content",
 "فتح الخزينة": "Open treasury",
+"استرداد يتجاوز الفرق": "Refund exceeds the difference",
+"توريدات مرفوضة بعد استلامها (تشخيص قراءة فقط)": "Transfers rejected after receipt (read-only diagnosis)",
+"تصدير Excel": "Export Excel",
+"يوم تسليم النقد يخالف الملف": "Cash handover day differs from the document",
+"يوم الاسترداد يخالف الملف": "Refund day differs from the document",
+"المحتوى المثبَّت (البند/الحساب/المستفيد) يخالف الملف": "Pinned content (item/account/payee) differs from the document",
+"تحويل نقد داخلي: مدين صندوق فرع الإغلاق (أو بنكه بالتحويل البنكي) / دائن الخزينة — لا مصروف": "Internal cash transfer: debit the closing branch's cash (or its bank for bank transfers) / credit treasury — not an expense",
 };

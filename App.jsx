@@ -3278,6 +3278,12 @@ function buildAccounting(org, ops) {
     }
   });
   // 5) أوامر الصرف من الخزينة الرئيسية
+  // v56.78 (قرار المجلس المحاسبي بتفويض المالك): استرداد فرق توريد إغلاق = تحويل نقد داخلي لا مصروف أبدًا —
+  //   مدين صندوق فرع الإغلاق (أو بنكه إن دُفع تحويلًا بنكيًا وللفرع بنك) / دائن الخزينة؛ لا dsAccOf ولا 5901؛ إغلاق غير موجود ⇒ المعلّق 9999 (يمنع الإقفال)
+  const clBr = new Map((ops.closings || []).map(c => [c && c.id, c && c.branchId]));
+  const trRefundDr = (x) => { if (!x || x.category !== TR_REFUND_CAT || !x.closingRef) return '';
+    const b = clBr.get(x.closingRef); if (!b) return '9999';
+    return (x.method && x.method !== 'cash' && bankCode[b]) ? bankCode[b] : (cashCode[b] || '9999'); };
   (ops.disbursements || []).forEach(x => {
     if (!(x.amount > 0)) return;
     const hd = dsHanded(org, x), fnd = dsFundOf(org, x, accIx);   // v56.45 T1: نقد سُلِّم قبل الاعتماد
@@ -3292,7 +3298,7 @@ function buildAccounting(org, ops) {
       id: 'dis:' + x.id, date: dsPostDate(org, x), ...(dsRouteAt(org, x.date) && DS_BLOCKED[x.category] ? { dsRoute: 'blocked' } : {}),
       title: 'أمر صرف — ' + (x.category || 'منصرف') + (x.beneficiary ? ' · ' + x.beneficiary : ''),
       src: 'الخزينة الرئيسية', ref: x.reference || x.id,
-      lines: [L(dsAccOf(org, x, accIx), x.amount, 0), L(hd ? DS_PRE_ACC : fnd, 0, x.amount)]   // v56.45: سُلِّم نقده قبل الاعتماد ⇒ يُقفل 1402 · v56.30: حساب البند المثبَّت على الأمر (قرار المالك) وإلا 5901
+      lines: [L(trRefundDr(x) || dsAccOf(org, x, accIx), x.amount, 0), L(hd ? DS_PRE_ACC : fnd, 0, x.amount)]   // v56.45: سُلِّم نقده قبل الاعتماد ⇒ يُقفل 1402 · v56.30: حساب البند المثبَّت على الأمر (قرار المالك) وإلا 5901
     });
   });
   // 6) فواتير التوريد الآجلة وسداداتها المركزية (سدادات الفروع تدخل من قيود الورديات)
@@ -4633,6 +4639,8 @@ const trDeleteBlock = (transfers, closingId) => trReceivedOf(transfers, closingI
 const TR_HELD_LBL = 'توريد مستلم لإغلاق مرفوض بانتظار إعادة التقديم';
 const TR_SHORT_LBL = 'فرق بانتظار استرداد';
 const TR_REFUND_CAT = 'استرداد فرق توريد إغلاق';
+const TR_OVER_LBL = 'استرداد يتجاوز الفرق';
+const trWhyLbl = (w) => w === 'held' ? TR_HELD_LBL : w === 'over' ? TR_OVER_LBL : TR_SHORT_LBL;
 const trR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const trClNo = (c) => String(c.closingNo || c.transferReferenceNo || c.id || '');
 /** (1) الإغلاقات غير المقدَّمة (مرفوض/مسودة) وتوريدها مستلم — حتى end (اختياري) */
@@ -4643,22 +4651,28 @@ function trHeldRows(ops, end) {
 }
 /** المسترد المرتبط بالإغلاق: أوامر صرف مرحّلة تحمل closingRef */
 const trRefunded = (ops, closingId) => trR2(((ops && ops.disbursements) || []).filter(x => x && x.closingRef === closingId && dsLive(x)).reduce((a, x) => a + (Number(x.amount) || 0), 0));
-/** (2) الإغلاقات المقدَّمة/المعتمدة: المستلم − المورَّد في الإغلاق − المسترد > 0 */
+/** (2) الإغلاقات المقدَّمة/المعتمدة: المستلم − المورَّد في الإغلاق − المسترد > 0 ⇒ «فرق بانتظار استرداد»؛
+    والمسترد أكثر من الفرق (أو بلا فرق) ⇒ «استرداد يتجاوز الفرق» بالزيادة (قرار المجلس) — كلاهما يمنع القفل */
 function trShortRows(ops, end) {
   const T = (ops && ops.transfers) || [];
   return ((ops && ops.closings) || []).filter(c => c && ['submitted', 'approved'].includes(c.status) && (!end || String(c.date || '') <= end)).map(c => {
-    const k = trReceivedOf(T, c.id); if (!k.length) return null;
-    const got = trR2(k.reduce((a, t) => a + (Number(t.amount) || 0), 0)), want = trR2(c.transferredToMainTreasury), ref = trRefunded(ops, c.id), amount = trR2(got - want - ref);
-    return amount > 0.004 ? { id: c.id, date: c.date, branchId: c.branchId, branchName: c.branchName || '', no: trClNo(c), amount, got, want, refunded: ref, why: 'short' } : null;
+    const k = trReceivedOf(T, c.id), ref = trRefunded(ops, c.id); if (!k.length && !(ref > 0)) return null;
+    const got = trR2(k.reduce((a, t) => a + (Number(t.amount) || 0), 0)), want = trR2(c.transferredToMainTreasury), gap = trR2(got - want), amount = trR2(gap - ref);
+    const base = { id: c.id, date: c.date, branchId: c.branchId, branchName: c.branchName || '', no: trClNo(c), got, want, refunded: ref };
+    if (amount > 0.004) return { ...base, amount, why: 'short' };
+    const over = trR2(ref - Math.max(0, gap)); return ref > 0 && over > 0.004 ? { ...base, amount: over, why: 'over' } : null;
   }).filter(Boolean);
 }
+/** (قرار المجلس) تشخيص قراءة فقط لبيانات قديمة: توريد «مرفوض» يحمل receivedAt/receivedBy — قلبه الخلل القديم بعد استلامه؛ لا تغيير آلي */
+const trFlippedRows = (ops) => ((ops && ops.transfers) || []).filter(t => t && t.status === 'rejected' && (t.receivedAt || t.receivedBy))
+  .map(t => ({ id: t.id, closingId: t.closingId || '', date: t.date || '', branchName: t.branchName || '', amount: trR2(t.amount), receivedAt: t.receivedAt || '', receivedBy: t.receivedBy || '', ref: t.referenceNo || '' }));
 /** منع قفل الشهر حتى m (YYYY-MM) — يسري دائمًا (لا يتبع مفتاح قائمة الإقفال): نص المنع أو '' */
 function trCloseBlock(ops, m) {
   const end = m + '-31', L = [...trHeldRows(ops, end), ...trShortRows(ops, end)];
   if (!L.length) return '';
-  return L.map(r => (r.why === 'held' ? TR_HELD_LBL : TR_SHORT_LBL) + ': ' + r.date + ' · ' + r.branchName + ' · ' + money(r.amount) + ' ر.س · إغلاق ' + r.no).join('؛ ');
+  return L.map(r => trWhyLbl(r.why) + ': ' + r.date + ' · ' + r.branchName + ' · ' + money(r.amount) + ' ر.س · إغلاق ' + r.no).join('؛ ');
 }
-export { TR_KEPT_MSG, TR_SHORT_MSG, TR_DEL_MSG, trReceivedOf, trRejectPlan, trResubmitPlan, trDeleteBlock, TR_HELD_LBL, TR_SHORT_LBL, TR_REFUND_CAT, trHeldRows, trShortRows, trRefunded, trCloseBlock };
+export { TR_KEPT_MSG, TR_SHORT_MSG, TR_DEL_MSG, trReceivedOf, trRejectPlan, trResubmitPlan, trDeleteBlock, TR_HELD_LBL, TR_SHORT_LBL, TR_REFUND_CAT, trHeldRows, trShortRows, trRefunded, trCloseBlock, TR_OVER_LBL, trWhyLbl, trFlippedRows };
 export { DS_PRE_ACC, dsPreRanges, dsPreAt, dsPreOpen, dsPreFrom, dsHanded, dsPreOpenItem, dsCashMoves, dsHandCheck, dsDupScan };   // v56.45 T1/T7
 export { DS_BLOCKED, dsRanges, dsRouteAt, dsRouteOpen, dsLive, dsBlockReason, dsOpenFrom, dsMapOf, dsAccOk, dsAccOf, dsPostDate, dsFundOf, dsCashOut, dsBankOk, lockedLedgerSig };   // v56.29
 export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braHistCodes, flRecsMem, BRA_FL_MSG, braLedgerGate, braWillAlloc, braSyncWith, braLedgerLoad, braHoldCode, braIsHold, branchAcctHolding, BRA_MIN_CV, braReleasePlan, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
@@ -11024,7 +11038,9 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
     const st0 = dsOpenFrom(org); if (st0 && String(f.date || today()) < st0) return say('تاريخ الأمر يسبق بداية ضوابط أوامر الصرف (' + st0 + ') — استخدم تاريخًا من ' + st0, 'no');
     const why = dsBlockReason(org, { ...f, date: f.date || today() }); if (why) return say(why, 'no');
     const route = dsRouteAt(org, f.date || today()); const direct = !route || jeOwner(me);
-    const mAcc = route ? String(dsMapOf(org)[f.category] || '') : '';   // v56.30: يُثبَّت حساب البند وقت الإنشاء
+    const isRef = f.category === TR_REFUND_CAT && !!f.closingRef;   // v56.78: استرداد فرق توريد — لا حساب مصروف أبدًا (قيده صندوق/بنك فرع الإغلاق)
+    if (f.category === TR_REFUND_CAT && !f.closingRef) return say('استرداد فرق التوريد يُسجَّل من الخزينة على إغلاقه فقط', 'no');
+    const mAcc = route && !isRef ? String(dsMapOf(org)[f.category] || '') : '';   // v56.30: يُثبَّت حساب البند وقت الإنشاء
     const bank = route && f.method !== 'cash' ? String(f.fundAcc || '1201') : '';   // v56.31 T3
     if (bank && !dsBankOk(org, bank)) return say('البنك المختار غير معرّف — اختر البنك التجميعي أو بنك فرع', 'no');
     const hand = !!f.handed && route && !direct && dsPreOpen(org);   // v56.45 T1
@@ -11052,11 +11068,13 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
       </div>
       <div className="grid g2">
         <Field label="بند الصرف">
-          <select className="sel" value={f.category} onChange={e => set('category', e.target.value)}>
+          <select className="sel" value={f.category} disabled={f.category === TR_REFUND_CAT} onChange={e => set('category', e.target.value)}>
+            {f.category === TR_REFUND_CAT && <option value={TR_REFUND_CAT}>{TR_REFUND_CAT}</option>}
             {['توريد مواد خام مركزي', 'إيجارات الفروع', 'صرف رواتب', 'سداد موردين', 'صيانة وتشغيل',
               'ضريبة القيمة المضافة', 'مصاريف إدارية'].filter(c => !(dsRouteAt(org, f.date || today()) && DS_BLOCKED[c])).map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          {dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-acc style={{ marginTop: 4 }}>يُسجَّل على الحساب: <b className="num">{dsMapOf(org)[f.category] || '5901'}</b></div>}
+          {f.category === TR_REFUND_CAT ? <div className="hint" data-ds-refund style={{ marginTop: 4 }}>تحويل نقد داخلي: مدين صندوق فرع الإغلاق (أو بنكه بالتحويل البنكي) / دائن الخزينة — لا مصروف</div>
+            : dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-acc style={{ marginTop: 4 }}>يُسجَّل على الحساب: <b className="num">{dsMapOf(org)[f.category] || '5901'}</b></div>}
           {dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-hint style={{ marginTop: 4 }}>سداد الموردين والضريبة والرواتب لا تُصرف من هنا: {Object.values(DS_BLOCKED).join(' · ')}</div>}
         </Field>
         <Field label="تاريخ الصرف">
@@ -18396,7 +18414,7 @@ const OPST_POLICY = {
   transfers: { sc: 'any', fin: true, ev: false, st: ['pending', 'received', 'rejected', 'void'], fz: ['received'],
     tr: { pending: ['pending', 'received', 'rejected'], received: [], rejected: [] }, sh: [], apr: 'central', sod: false, vo: OPST_VOID_ROLES },
   disbursements: { sc: 'central', fin: true, ev: true, st: ['pending', 'posted', 'rejected', 'withdrawn', 'void'], fz: ['posted'],
-    tr: { pending: ['pending', 'posted', 'rejected', 'withdrawn'], posted: [], rejected: ['rejected'], withdrawn: ['withdrawn'] }, sh: [], apr: 'roles', sod: false, vo: OPST_VOID_ROLES, ar: OPST_DS_APPROVERS, am: true },
+    tr: { pending: ['pending', 'posted', 'rejected', 'withdrawn'], posted: [], rejected: ['rejected'], withdrawn: ['withdrawn'] }, sh: [], apr: 'roles', sod: false, vo: OPST_VOID_ROLES },   // ar = OPST_DS_APPROVERS (dsApprovers() في القواعد) وamtH/cH/hd/rd لأمر الصرف بالنوع — خارج الجدول (حد 1000 عملية)
   advances: OPST_ACT(true),
   fixedExpenses: OPST_ACT(false),
   ledgerEntries: OPST_ACT(true),
@@ -18464,9 +18482,16 @@ const opsrSrcOf = (kind, x) => { if (!OPST_KINDS.includes(kind)) return opsrSrc(
   return s0.length <= 110 ? s0 : 'h_' + sha256Hex(String(x.id) + '|' + d).slice(0, 48); };
 const opsrKeyOf = (kind, x) => kind + '_' + opsrSrcOf(kind, x);
 /** v56.78 (O4 ب): المبلغ بالهللات لأمر الصرف (am) — ثابت إن كان يوم الأثر السابق مقفلًا */
-const opsrAmtH = (kind, x) => opsPolOf(kind).am ? Math.round((Number(x && x.amount) || 0) * 100) : null;
+const OPST_AM = (kind) => kind === 'disbursements';   // أمر الصرف: amtH وcH وhd/rd
+const opsrAmtH = (kind, x) => OPST_AM(kind) ? Math.round((Number(x && x.amount) || 0) * 100) : null;
 /** v56.78 (مجلس — أمان): يوما حدثي أمر الصرف المرفوعان — تسليم النقد (hd = cashAt) والاسترداد (rd = recAt)؛ القواعد تسمح بتقدّم eff بهما مرة واحدة */
-const opsrEvDays = (kind, x) => { if (!opsPolOf(kind).am) return {}; const h = opsrDayOf(x && x.cashAt), r = opsrDayOf(x && x.recAt); return { ...(h ? { hd: h } : {}), ...(r ? { rd: r } : {}) }; };
+// (مجلس — أمان S2): يوم حدث في فترة مقفلة لا يُرفع عند «نسخ القائم» (x._lt = تاريخ الإقفال من opsrSeed) — يبقى السجل بلا hd/rd ولا يتقدم eff بهما
+const opsrEvDays = (kind, x) => { if (!OPST_AM(kind)) return {}; const lt = (x && x._lt) || '', ok = (d) => d && (!lt || d > lt);
+  const h = opsrDayOf(x && x.cashAt), r = opsrDayOf(x && x.recAt); return { ...(ok(h) ? { hd: h } : {}), ...(ok(r) ? { rd: r } : {}) }; };
+/** v56.78 (مجلس — أمان S1): بصمة المحتوى المثبَّت لأمر الصرف (البند، الحساب، مصدر الصرف، المستفيد، الطريقة، المرجع، الإغلاق المرتبط) —
+    ثابتة ما دام يوم إنشائه مقفلًا إلا مع انتقال الاعتماد (معلّق ← مرحّل) */
+const OPST_DS_PIN = ['category', 'acc', 'fundAcc', 'beneficiary', 'method', 'reference', 'closingRef'];
+const opsrCH = (kind, x) => OPST_AM(kind) ? sha256Hex(JSON.stringify(OPST_DS_PIN.map(k => x && x[k] != null ? String(x[k]) : ''))) : null;
 /** حركة خصم المبيعات التلقائية تخص أنواع المخزون وحدها (v56.78: لا استثناء في الخزينة) */
 const opsrAutoOf = (kind, x) => OPSR_KINDS.includes(kind) && opsrSaleAuto(x);
 function opsrOk(kind, x) {
@@ -18478,9 +18503,9 @@ const opsrSpec = (kind) => ({ kind, col: 'ops_rec', src: kind, live: (L) => (L |
   ok: (x) => opsrOk(kind, x), delOk: (p) => opsrOk(kind, p), key: (x) => opsrKeyOf(kind, x),
   data: opsrData, digest: (x, d) => sha256Hex(d), state: (x) => opsrStatus(kind, x),
   editable: (p) => !opsPolOf(kind).fz.includes(opsrStatus(kind, p)),
-  lift: (x) => { const date = opsrDate(kind, x), eff = opsrEff(kind, x), sh = opsrSentH(kind, x), am = opsrAmtH(kind, x), ev = opsrEvDays(kind, x);
-    return { kind, src: opsrSrcOf(kind, x), branchId: opsrBranch(kind, x), date, ym: date.slice(0, 7), ...(eff != null ? { eff } : {}), status: opsrStatus(kind, x), ...(sh ? { sentH: sh } : {}), ...(am != null ? { amtH: am } : {}), ...ev }; },
-  cmpKeys: ['status', 'branchId', 'date', 'eff', 'sentH', 'amtH', 'hd', 'rd'], recOf: (r) => !!r && r.kind === kind, uniq: true });
+  lift: (x) => { const date = opsrDate(kind, x), eff = opsrEff(kind, x), sh = opsrSentH(kind, x), am = opsrAmtH(kind, x), ev = opsrEvDays(kind, x), ch = opsrCH(kind, x);
+    return { kind, src: opsrSrcOf(kind, x), branchId: opsrBranch(kind, x), date, ym: date.slice(0, 7), ...(eff != null ? { eff } : {}), status: opsrStatus(kind, x), ...(sh ? { sentH: sh } : {}), ...(am != null ? { amtH: am } : {}), ...(ch ? { cH: ch } : {}), ...ev }; },
+  cmpKeys: ['status', 'branchId', 'date', 'eff', 'sentH', 'amtH', 'cH', 'hd', 'rd'], recOf: (r) => !!r && r.kind === kind, uniq: true });
 const OPSR_SPECS = Object.fromEntries(OPSR_KINDS.map(k => [k, opsrSpec(k)]));
 const OPST_SPECS = Object.fromEntries(OPST_KINDS.map(k => [k, opsrSpec(k)]));   // v56.78
 const opsSpecOf = (k) => OPSR_SPECS[k] || OPST_SPECS[k] || null;
@@ -18615,13 +18640,14 @@ function opsrDiffFields(kind, list, recs) {
     if (r.digest !== sha256Hex(String(r.data == null ? '' : r.data))) f.push('(digest)');
     ['status', 'date', 'branchId'].forEach(k => { if (r[k] !== L[k]) f.push('(' + k + ')'); });
     if (r.amtH != null && a && Math.round((Number(a.amount) || 0) * 100) !== r.amtH) f.push('(amtH)');   // v56.78: المبلغ المرفوع ≠ مبلغ محتوى السجل نفسه
+    if (OPST_AM(kind)) { if ((r.hd || '') !== (L.hd || '')) f.push('(hd)'); if ((r.rd || '') !== (L.rd || '')) f.push('(rd)'); if (r.cH && L.cH && r.cH !== L.cH) f.push('(cH)'); }   // (S2/S1) مقابل الملف
     return { id: String(x.id), date: L.date, branchId: L.branchId, status: L.status, recStatus: String(r.status || ''), fields: f };
   });
   const G = new Map();
   rows.forEach(r => { const k = r.fields.join('|'); const g = G.get(k) || { fields: r.fields, n: 0, samples: [] }; g.n++; if (g.samples.length < 10) g.samples.push(r.id); G.set(k, g); });
   return { kind, differ: rows.length, missing: c.missing.length, extra: c.extra.length, voided: c.voided, rows, groups: [...G.values()].sort((p, q) => q.n - p.n) };
 }
-const OPSR_FIELD_AR = { '(amtH)': 'المبلغ المرفوع يخالف محتوى السجل', '(status)': 'الحالة', '(branchId)': 'الفرع', '(date)': 'التاريخ', '(digest)': 'البصمة', '(order)': 'ترتيب الحقول فقط', '(data)': 'بيانات السجل غير مقروءة' };
+const OPSR_FIELD_AR = { '(hd)': 'يوم تسليم النقد يخالف الملف', '(rd)': 'يوم الاسترداد يخالف الملف', '(cH)': 'المحتوى المثبَّت (البند/الحساب/المستفيد) يخالف الملف', '(amtH)': 'المبلغ المرفوع يخالف محتوى السجل', '(status)': 'الحالة', '(branchId)': 'الفرع', '(date)': 'التاريخ', '(digest)': 'البصمة', '(order)': 'ترتيب الحقول فقط', '(data)': 'بيانات السجل غير مقروءة' };
 const opsrFieldAr = (f) => OPSR_FIELD_AR[f] || String(f);
 /** صفوف Excel: [النوع، الحالة، المعرّف، التاريخ، الفرع، الحالة في الملف، الحالة في السجل، الحقول المختلفة] */
 function opsrDiagRows(diag) {
@@ -18647,7 +18673,7 @@ async function opsrSeed(kind, todo, lockedTo, onProgress, cIn) {
   const S = opsSpecOf(kind); if (!S) return { err: 'نوع غير معروف' };
   const c = cIn || await ctlIdentity(); if (!c) return { err: 'خارج Firestore' };
   const L = S.live(todo).filter(S.ok), lt = lockedTo || '0000-00-00';
-  const open = L.filter(x => opsrLockDay(kind, x) > lt), W = open.filter(x => opsrData(x).length <= OPSR_MAX).map(x => ({ kind, op: 'create', x }));   // v56.78 (A5): يوم الأثر لذوات الأثر
+  const open = L.filter(x => opsrLockDay(kind, x) > lt), W = open.filter(x => opsrData(x).length <= OPSR_MAX).map(x => ({ kind, op: 'create', x: OPST_AM(kind) ? { ...x, _lt: lt } : x }));   // (S2) _lt لا يدخل المحتوى (opsrData تستثني _*)   // v56.78 (A5): يوم الأثر لذوات الأثر
   const r = await opsrExec(c, W, onProgress);
   return { ok: r.ok, fail: r.fail, lastErr: r.lastErr, locked: L.length - open.length, big: open.length - W.length, total: L.length, commits: r.commits };
 }
