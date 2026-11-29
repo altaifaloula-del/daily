@@ -21,8 +21,10 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const rulesPolicyT = (file) => { const s = fs.readFileSync(file, 'utf8'), out = {};
   for (const m of s.matchAll(/^\s*t == '(\w+)' \? (\{.*\}) :$/gm)) out[m[1]] = JSON.parse(m[2].replace(/'/g, '"'));
   assert.ok(Object.keys(out).length, 'opsPolT(t) في ' + file); return out; };
-const rulesShape = () => { const s = fs.readFileSync('firestore.rules', 'utf8'), b = s.slice(s.indexOf('function orShape('));
-  const only = JSON.parse(b.match(/hasOnly\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')), all = JSON.parse(b.match(/hasAll\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')); return { only, all }; };
+// v56.78: الإلزامي في orBase المشترك، والمسموح = orShape (العامة) ∪ orShapeDs (أمر الصرف)
+const L = (s, fn, w) => JSON.parse(s.slice(s.indexOf('function ' + fn + '(')).match(w === 'hasOnly' ? /hasOnly\((\[[^\]]*\])\)/ : /hasAll\((\[[^\]]*\])\)/)[1].replace(/'/g, '"'));
+const rulesShape = () => { const s = fs.readFileSync('firestore.rules', 'utf8'), g = L(s, 'orShape', 'hasOnly'), ds = L(s, 'orShapeDs', 'hasOnly');
+  return { only: [...new Set([...g, ...ds])], all: L(s, 'orBase', 'hasAll'), gen: g, ds }; };
 
 const org0 = () => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'الأول', isActive: true }, { id: 'b2', name: 'الثاني', isActive: true }], taxCfg: { enabled: true, rate: 15 },
   employees: [{ id: 'e1', name: 'موظف', branchId: 'b1', baseSalary: 4000, isActive: true }], deliveryApps: [{ id: 'ap1', n: 'تطبيق' }] });
@@ -92,7 +94,7 @@ test('جدول السياسات: OPST_POLICY = opsPolT(t) في القواعد و
   assert.deepEqual(E.OPST_SENS, E.OPST_KINDS.filter(k => E.OPST_POLICY[k].sc === 'central'));
   const sensR = fs.readFileSync('firestore.rules', 'utf8').match(/&& \(!\(d\.kind in (\[[^\]]*\])\)/); assert.deepEqual(JSON.parse(sensR[1].replace(/'/g, '"')), E.OPST_SENS);
   const r = fs.readFileSync('firestore.rules', 'utf8');
-  assert.match(r, /function orApr\(m, adm, p, d, o\) \{\n\s*return !\(d\.status in p\.fz\)/, 'الثابت = p.fz (للهدر والجرد [approved, rejected] كما كان)');
+  assert.match(r, /function orApr\(m, adm, p, d, o\) \{\n(\s*\/\/[^\n]*\n)?\s*return !\(d\.status in p\.fz\)/, 'الثابت = p.fz (للهدر والجرد [approved, rejected] كما كان)');
   assert.deepEqual(E.OPSR_POLICY.wasteRequests.fz, ['approved', 'rejected']); assert.deepEqual(E.OPSR_POLICY.countSessions.fz, ['approved', 'rejected']);
   assert.match(r, /      opsPolT\(k\); \}\n/, 'opsPol يحيل لجدول الخزينة بعد أنواع المخزون (فرع النوع وحده يُقيَّم)');
 });
@@ -418,8 +420,8 @@ test('(قرار المالك ١) إغلاق مرفوض وتوريده مستلم
   const AC = E.closeAutoChecks(E.buildAccounting(org0(), ops), ops, '2026-11', org0()).find(c => c.k === 'trheld');
   assert.equal(AC.ok, false); assert.equal(AC.rows.length, 1);
   const acc = fs.readFileSync('mods/acct/Accounting.jsx', 'utf8');
-  assert.match(acc, /const tb = trCloseBlock\(ops, m\); if \(tb\) return say\(/, 'في مسار القفل نفسه — بلا شرط مفتاح قائمة الإقفال');
-  assert.ok(acc.indexOf('const tb = trCloseBlock(ops, m)') < acc.indexOf('const blk = closeLockBlock('), 'قبل فحص القائمة المشروط');
+  assert.match(acc, /const tb = trCloseBlock\(ops, m, org\); if \(tb\) return say\(/, 'في مسار القفل نفسه — بلا شرط مفتاح قائمة الإقفال');
+  assert.ok(acc.indexOf('const tb = trCloseBlock(ops, m, org)') < acc.indexOf('const blk = closeLockBlock('), 'قبل فحص القائمة المشروط');
   const tr = fs.readFileSync('mods/acct/Treasury.jsx', 'utf8'); assert.match(tr, /data-trheld/); assert.match(tr, /label: 'توريد من ' \+ t\.branchName \+ \(trFlag\[t\.closingId\]/, 'سطر صريح في كشف الخزينة');
   assert.match(fs.readFileSync('mods/acct/Dashboard.jsx', 'utf8'), /data-trheld-dash/, 'تنبيه بالعدد في لوحة المكتب الرئيسي');
   assert.match(fs.readFileSync('App.jsx', 'utf8'), /push\('fin:trheld:'/, 'وفي مهامي للمركز');
@@ -456,7 +458,7 @@ test('(مجلس ٤ — أمان) أمر الصرف يرفع يومي حدثيه 
   const g = E.opsrDiffFields('disbursements', [d0], [forged]); assert.deepEqual(g.rows.map(r => r.fields), [['(amtH)']]);
   assert.equal(E.opsrFieldAr('(amtH)'), 'المبلغ المرفوع يخالف محتوى السجل');
   const rules = fs.readFileSync('firestore.rules', 'utf8');
-  assert.match(rules, /d\.get\('amtH', -1\) == o\.amtH \|\| o\.date > lt\)/); assert.match(rules, /d\.eff == d\.hd/); assert.match(rules, /d\.eff == d\.rd/);
+  assert.match(rules, /\(d\.amtH == o\.amtH \|\| o\.date > lt\)/); assert.match(rules, /d\.eff == d\.hd/); assert.match(rules, /d\.eff == d\.rd/);
   assert.match(rules, /\(o\.date > lt \|\| \(\(d\.status != 'void'\) && \(d\.get\('cH', ''\) == o\.cH \|\| \(o\.status == 'pending' && d\.status == 'posted'\)\)\)\)/, 'S1 + لا إلغاء ويوم الإنشاء مقفل');
 });
 
@@ -506,4 +508,43 @@ test('(S1/S2) cH يتغير بالبند/الحساب/المستفيد لا بأ
   const fresh = { ...d0, cashAt: '2026-11-11' }, fr = { id: E.opsrKeyOf('disbursements', fresh), ...R('disbursements', fresh) };
   assert.deepEqual(E.opsrDiffFields('disbursements', [fresh], [{ ...fr, cH: 'a'.repeat(64) }]).rows.map(r => r.fields), [['(cH)']]);
   assert.equal(E.opsrFieldAr('(cH)'), 'المحتوى المثبَّت (البند/الحساب/المستفيد) يخالف الملف');
+});
+
+// ═══ ١٥) قرارا المجلس بعد التحقق المحاسبي: فرع الإغلاق مثبَّت على أمر الاسترداد، والاسترداد اليتيم (9999) يمنع القفل دائمًا ═══
+test('(closingBr) فرع الإغلاق المثبَّت على الأمر يُقيَّد عليه ولو لم يُحمَّل الإغلاق — لا 9999؛ والقديم بلا closingBr من الإغلاق المحمَّل', () => {
+  const ops = rfOps({ closingBr: 'b1' }), noCl = { ...ops, closings: [] };
+  let b = balOf(E.buildAccounting(rfOrg(), noCl)); assert.equal(b['1111'] - (balOf(E.buildAccounting(rfOrg(), { ...noCl, disbursements: [] }))['1111'] || 0), 200, 'مدين صندوق الفرع');
+  assert.equal(b['9999'] || 0, 0, 'لا معلّق');
+  b = balOf(E.buildAccounting(rfOrg(), rfOps())); assert.equal(b['1111'], 350, 'قديم بلا closingBr: من الإغلاق المحمَّل');
+  assert.ok(fs.readFileSync('mods/acct/Treasury.jsx', 'utf8').includes('closingRef: r.id, closingBr: r.branchId'), 'يُثبَّت عند الإنشاء من الخزينة');
+  const h = R('disbursements', { id: 'x', date: '2026-11-10', amount: 1, category: E.TR_REFUND_CAT, closingRef: 'c1', closingBr: 'b1' }).cH;
+  assert.notEqual(h, R('disbursements', { id: 'x', date: '2026-11-10', amount: 1, category: E.TR_REFUND_CAT, closingRef: 'c1', closingBr: 'b2' }).cH, 'closingBr من المحتوى المثبَّت (cH)');
+});
+test('(اليتيم) استرداد مرحّل مرتبط بإغلاق غير موجود بلا فرع مثبَّت (أو بفرع غير معرّف) ⇒ يمنع قفل الشهر دائمًا — هذه الصفوف وحدها لا كل رصيد 9999', () => {
+  const D = (d) => ({ disbursements: rfOps(d).disbursements }), orphan = D({ closingRef: 'cX' }), org = rfOrg();
+  assert.equal(balOf(E.buildAccounting(org, rfOps({ closingRef: 'cX' })))['9999'], 200);
+  assert.deepEqual(E.trOrphanRows(orphan, null, org).map(r => [r.why, r.amount, r.no]), [['orphan', 200, 'cX']]);
+  assert.match(E.trCloseBlock(orphan, '2026-03', org), /استرداد مرتبط بإغلاق غير موجود \(قُيّد على المعلّق 9999\): 2026-03-06 · فرع · 200/);
+  assert.equal(E.trCloseBlock(orphan, '2026-02', org), '', 'قبل تاريخه لا يمنع');
+  assert.equal(E.trCloseBlock(D({ closingRef: 'cX', closingBr: 'b1' }), '2026-03', org), '', 'بفرع مثبَّت معرّف ⇒ ليس يتيمًا');
+  assert.match(E.trCloseBlock(D({ closingRef: 'cX', closingBr: 'bZ' }), '2026-03', org), /قُيّد على المعلّق 9999/, 'فرع غير معرّف ⇒ 9999 ⇒ يمنع');
+  assert.equal(E.trCloseBlock(D({ closingRef: 'cX', status: 'pending' }), '2026-03', org), '', 'المعلّق بلا قيد');
+  // رصيد 9999 من مصدر آخر لا يُمنع به عبر هذا المسار
+  assert.equal(E.trCloseBlock({ journalManual: [{ id: 'j', date: '2026-03-01', status: 'posted', lines: [{ code: '9999', debit: 5, credit: 0 }, { code: '1101', debit: 0, credit: 5 }] }] }, '2026-03', org), '');
+  const AC = E.closeAutoChecks(E.buildAccounting(org, orphan), orphan, '2026-03', org).find(c => c.k === 'trheld'); assert.equal(AC.ok, false);
+  assert.match(fs.readFileSync('mods/acct/Accounting.jsx', 'utf8'), /const tb = trCloseBlock\(ops, m, org\); if \(tb\)/, 'في مسار القفل بلا شرط مفتاح');
+});
+
+// ═══ ١٦) المسار المستقل لأمر الصرف في القواعد (حد 1000 عملية): ثوابته = جدوله حرفيًا ═══
+test('(حد التقييم) orCreDs/orUpdDs: التوزيع بالنوع قبل الجدول، والثوابت المضمّنة = OPST_POLICY.disbursements وOPST_VOID_ROLES وdsApprovers', () => {
+  const r = fs.readFileSync('firestore.rules', 'utf8'), P = E.OPST_POLICY.disbursements, J2 = (s) => JSON.parse(s.replace(/'/g, '"'));
+  assert.match(r, /allow create: if request\.resource\.data\.get\('kind', ''\) == 'disbursements' \? orCreDs\(id, request\.resource\.data\) : orCreate\(id, request\.resource\.data\);/);
+  assert.match(r, /allow update: if resource\.data\.kind == 'disbursements' \? orUpdDs\(id, request\.resource\.data, resource\.data\) : orUpdate\(id, request\.resource\.data, resource\.data\);/);
+  const sd = r.slice(r.indexOf('function orShapeDs('), r.indexOf('function orCreDs('));
+  assert.deepEqual(J2(sd.match(/d\.status in (\[[^\]]*\])/)[1]), P.st);
+  const ud = r.slice(r.indexOf('function orUpdDs('), r.indexOf('\n    }\n', r.indexOf('function orUpdDs(')));
+  assert.deepEqual(J2(ud.match(/o\.status != 'posted' \|\| roleIn\((\[[^\]]*\])/)[1]), E.OPST_VOID_ROLES); assert.deepEqual(P.fz, ['posted']);
+  assert.deepEqual(J2(ud.match(/o\.status == 'pending' && d\.status in (\[[^\]]*\])/)[1]), P.tr.pending);
+  assert.match(ud, /o\.status in \['rejected', 'withdrawn'\] && d\.status == o\.status/); assert.deepEqual([P.tr.rejected, P.tr.withdrawn, P.tr.posted], [['rejected'], ['withdrawn'], []]);
+  assert.match(ud, /roleIn\(dsApprovers\(\), roleOf\(m\), adm\)/); assert.equal(P.sc, 'central'); assert.match(sd, /d\.branchId == ''/);
 });

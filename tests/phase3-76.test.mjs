@@ -22,8 +22,9 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const rulesPolicy = (file) => { const s = fs.readFileSync(file, 'utf8'), out = {};
   for (const m of s.matchAll(/^\s*k == '(\w+)' \? (\{.*\}) :$/gm)) out[m[1]] = JSON.parse(m[2].replace(/'/g, '"'));
   assert.ok(Object.keys(out).length, 'opsPol(k) في ' + file); return out; };
-const rulesShape = () => { const s = fs.readFileSync('firestore.rules', 'utf8'), b = s.slice(s.indexOf('function orShape('));
-  const only = JSON.parse(b.match(/hasOnly\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')), all = JSON.parse(b.match(/hasAll\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')); return { only, all }; };
+// v56.78: الإلزامي في orBase المشترك، والمسموح في orShape (الأنواع العامة)
+const L = (s, fn, w) => JSON.parse(s.slice(s.indexOf('function ' + fn + '(')).match(w === 'hasOnly' ? /hasOnly\((\[[^\]]*\])\)/ : /hasAll\((\[[^\]]*\])\)/)[1].replace(/'/g, '"'));
+const rulesShape = () => { const s = fs.readFileSync('firestore.rules', 'utf8'); return { only: L(s, 'orShape', 'hasOnly'), all: L(s, 'orBase', 'hasAll') }; };
 
 // ── بيانات وهمية ──
 const org0 = () => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'الأول', isActive: true }, { id: 'b2', name: 'الثاني', isActive: true }], taxCfg: { enabled: true, rate: 15 },

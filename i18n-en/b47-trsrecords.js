@@ -36,4 +36,5 @@ export default {
 "يوم الاسترداد يخالف الملف": "Refund day differs from the document",
 "المحتوى المثبَّت (البند/الحساب/المستفيد) يخالف الملف": "Pinned content (item/account/payee) differs from the document",
 "تحويل نقد داخلي: مدين صندوق فرع الإغلاق (أو بنكه بالتحويل البنكي) / دائن الخزينة — لا مصروف": "Internal cash transfer: debit the closing branch's cash (or its bank for bank transfers) / credit treasury — not an expense",
+"استرداد مرتبط بإغلاق غير موجود (قُيّد على المعلّق 9999)": "Refund linked to a missing closing (posted to suspense 9999)",
 };

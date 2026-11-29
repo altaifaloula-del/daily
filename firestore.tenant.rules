@@ -1005,28 +1005,69 @@ service cloud.firestore {
       return (o.status == 'pending' && !('hd' in o) && ('hd' in d) && d.eff == d.hd)
         || (o.status in ['rejected', 'withdrawn'] && !('rd' in o) && ('rd' in d) && d.eff == d.rd);
     }
-    function orShape(d, id, p) {
-      return d.keys().hasOnly(['kind', 'src', 'branchId', 'date', 'ym', 'eff', 'status', 'amtH', 'sentH', 'hd', 'rd', 'cH', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'voidData', 'cv'])
-        && d.keys().hasAll(['kind', 'src', 'branchId', 'date', 'ym', 'status', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'cv'])
+    // الشكل المشترك (كل الأنواع) — rel = وثيقة الإصدار تُقرأ مرة للطلب وتُمرَّر (حد 1000 عملية تقييم)
+    function orBase(d, id, rel) {
+      return d.keys().hasAll(['kind', 'src', 'branchId', 'date', 'ym', 'status', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'cv'])
         && d.src is string && d.src.matches('^[A-Za-z0-9_-]{1,110}$') && id == d.kind + '_' + d.src
         && d.branchId is string && (d.branchId == '' || d.branchId.matches('^[A-Za-z0-9_-]{1,80}$'))
         && orDay(d.date)
         && d.ym is string && d.ym.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') && d.date.matches('^' + d.ym + '-[0-9]{2}$')
-        && (p.ev ? (('eff' in d) && orDay(d.eff) && d.eff >= d.date) : !('eff' in d))
-        && d.status in p.st
-        && (d.status == 'void' || ('sentH' in d) == (d.status in p.sh))
-        && (!('sentH' in d) || (d.sentH is string && d.sentH.matches('^[0-9a-f]{64}$')))
-        && (!('amtH' in d) || d.amtH is int)
-        // v56.78 (O4 ب، ومجلس — أمان S1/S2): أمر الصرف (am في جدوله) وحده يحمل amtH إلزاميًا وبصمة المحتوى المثبَّت cH، ويوم التسليم hd والاسترداد rd (لا مستقبليين)
-        //   (فحص بالنوع لا بالجدول — حد 1000 عملية تقييم للطلب)
-        && (d.kind == 'disbursements' ? (('amtH' in d) && ('cH' in d)) : (!('hd' in d) && !('rd' in d) && !('cH' in d)))
         && d.digest is string && d.digest.matches('^[0-9a-f]{64}$')
         && d.data is string && d.data.size() <= 200000
         && hashing.sha256(d.data).toHexString().lower() == d.digest
         && d.rev is int && d.rev >= 1
         && (!('voidData' in d) || shortStr(d.voidData, 4000))
         && d.by is string && d.updBy is string
-        && d.cv is int && cvOk(d);
+        && d.cv is int && cvOkRel(d, rel);
+    }
+    // شكل الأنواع العامة (جدول opsPol) — بلا حقول أمر الصرف
+    function orShape(d, id, p, rel) {
+      return orBase(d, id, rel)
+        && (p.ev ? (('eff' in d) && orDay(d.eff) && d.eff >= d.date) : !('eff' in d))
+        && d.status in p.st
+        && (d.status == 'void' || ('sentH' in d) == (d.status in p.sh))
+        && (!('sentH' in d) || (d.sentH is string && d.sentH.matches('^[0-9a-f]{64}$')))
+        && (!('amtH' in d) || d.amtH is int)
+        && d.keys().hasOnly(['kind', 'src', 'branchId', 'date', 'ym', 'eff', 'status', 'amtH', 'sentH', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'voidData', 'cv']);   // بلا hd/rd/cH (لأمر الصرف وحده)
+    }
+    /* v56.78 (مراجعة أمنية — حد 1000 عملية تقييم مع وثيقتي الإصدار والسياسة): أمر الصرف مسار مستقل بالنوع قبل أي جدول سياسات —
+       الثوابت = opsPolT('disbursements') حرفيًا (اختبار انجراف في phase3-78): مركزي، مالي، ev، الحالات، الثابت posted، الانتقالات، vo = OPST_VOID_ROLES، المعتمدون dsApprovers() */
+    function orShapeDs(d, id, rel) {
+      return d.keys().hasOnly(['kind', 'src', 'branchId', 'date', 'ym', 'eff', 'status', 'amtH', 'hd', 'rd', 'cH', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'voidData', 'cv'])
+        && orBase(d, id, rel) && d.branchId == ''
+        && ('eff' in d) && orDay(d.eff) && d.eff >= d.date
+        && d.status in ['pending', 'posted', 'rejected', 'withdrawn', 'void']
+        && ('amtH' in d) && d.amtH is int && ('cH' in d);
+    }
+    function orCreDs(id, d) {
+      let m = memOf();
+      let adm = admOf(m);
+      let lt = finLockedTo();
+      return orWriter(m, adm) && orShapeDs(d, id, relOf()) && (adm || centralOf(m))
+        && d.by == userEmail() && d.at == request.time && d.updBy == userEmail() && d.upd == request.time && d.rev == 1
+        && d.status != 'void' && !('voidData' in d)
+        && d.eff > lt && orDsNew(d, lt)
+        && (d.status != 'posted' || roleIn(dsApprovers(), roleOf(m), adm));
+    }
+    function orUpdDs(id, d, o) {
+      let m = memOf();
+      let adm = admOf(m);
+      let lt = finLockedTo();
+      return orWriter(m, adm) && orShapeDs(d, id, relOf()) && (adm || centralOf(m))
+        && d.kind == o.kind && d.src == o.src && d.branchId == o.branchId && d.date == o.date
+        && d.by == o.by && d.at == o.at && d.rev == o.rev + 1
+        && d.updBy == userEmail() && d.upd == request.time
+        && o.status != 'void'
+        && d.eff > lt && d.eff >= o.eff
+        && (d.amtH == o.amtH || o.date > lt)
+        && (d.eff == o.eff || d.status != o.status || orDsEv(d, o))
+        && orDsUpd(d, o, lt)
+        && (d.status == 'void'
+              ? (d.diff(o).affectedKeys().hasOnly(['status', 'voidData', 'rev', 'updBy', 'upd', 'cv']) && ('voidData' in d)
+                 && (o.status != 'posted' || roleIn(['system_admin', 'finance_department', 'general_management'], roleOf(m), adm)))
+              : (!('voidData' in d)
+                 && ((o.status == 'pending' && d.status in ['pending', 'posted', 'rejected', 'withdrawn']) || (o.status in ['rejected', 'withdrawn'] && d.status == o.status))))
+        && (d.status != 'posted' || o.status == 'posted' || roleIn(dsApprovers(), roleOf(m), adm));
     }
     // سجل مركزي (فرعه '') للمدير والمركز وحدهما — كصلاحية كتابة rms8_core؛ وسجل الفرع لمن يكتب مستند فرعه، إلا النوع المركزي
     function orScope(m, adm, p, b) { return b == '' ? (adm || centralOf(m)) : (p.sc != 'central' && branchOf(m, adm, b)); }
@@ -1035,21 +1076,20 @@ service cloud.firestore {
     // [ROLES:DS_APPR] — v56.78: معتمدو أمر الصرف = OPST_DS_APPROVERS (canApproveJe)
     function dsApprovers() { return ['system_admin', 'general_management', 'finance_department', 'accountant']; }
     function orApr(m, adm, p, d, o) {
-      return !(d.status in p.fz) || (o != null && o.status == d.status)
-        || (p.apr == 'roles' ? roleIn(dsApprovers(), roleOf(m), adm)   // v56.78 (O4 أ): والإنشاء «مرحّلًا» مباشرة لمعتمدي أمر الصرف وحدهم
-          : ((p.apr == 'waste' ? roleIn(wasteApprovers(), roleOf(m), adm) : p.apr == 'count' ? roleIn(countApprovers(), roleOf(m), adm) : p.apr == 'central' ? (adm || centralOf(m)) : true)
-            && (!p.sod || (o != null && o.by != userEmail()))));
+      // (أمر الصرف 'roles' في مساره orCreDs/orUpdDs) — وبلا معتمدين ولا فصل مهام (apr '' وsod false) اختصار مبكر (حد 1000 عملية)
+      return !(d.status in p.fz) || (o != null && o.status == d.status) || (p.apr == '' && !p.sod)
+        || ((p.apr == 'waste' ? roleIn(wasteApprovers(), roleOf(m), adm) : p.apr == 'count' ? roleIn(countApprovers(), roleOf(m), adm) : p.apr == 'central' ? (adm || centralOf(m)) : false)
+            && (!p.sod || (o != null && o.by != userEmail())));
     }
     function orCreate(id, d) {
       let m = memOf();
       let adm = admOf(m);
       let p = opsPol(d.get('kind', ''));
       let lt = finLockedTo();   // v56.78: يُقرأ مرة للطلب (حد 1000 عملية تقييم)
-      return p != null && orWriter(m, adm) && orShape(d, id, p) && orScope(m, adm, p, d.branchId)
+      return p != null && orWriter(m, adm) && orShape(d, id, p, relOf()) && orScope(m, adm, p, d.branchId)
         && d.by == userEmail() && d.at == request.time && d.updBy == userEmail() && d.upd == request.time && d.rev == 1
         && d.status != 'void' && !('voidData' in d)
         && (!p.fin || (p.ev ? d.eff : d.date) > lt)
-        && (d.kind != 'disbursements' || orDsNew(d, lt))   // (S2) عند الإنشاء أيضًا — «نسخ القائم» لا يرفعهما إن كانا مقفلين   // v56.78 (A5): ذوات الأثر (التحويل، أمر الصرف) تُنشأ متى كان يوم أثرها مفتوحًا
         && orApr(m, adm, p, d, null);
     }
     function orUpdate(id, d, o) {
@@ -1057,19 +1097,15 @@ service cloud.firestore {
       let adm = admOf(m);
       let p = opsPol(o.kind);
       let lt = finLockedTo();   // v56.78: يُقرأ مرة للطلب (حد 1000 عملية تقييم)
-      return orWriter(m, adm) && orShape(d, id, p) && orScope(m, adm, p, o.branchId)
+      return orWriter(m, adm) && orShape(d, id, p, relOf()) && orScope(m, adm, p, o.branchId)
         && d.kind == o.kind && d.src == o.src && d.branchId == o.branchId && d.date == o.date
         && d.by == o.by && d.at == o.at && d.rev == o.rev + 1
         && d.updBy == userEmail() && d.upd == request.time
         && o.status != 'void'
         && (!p.fin || (p.ev ? (d.eff > lt && d.eff >= o.eff) : o.date > lt))
-        // v56.78 (O4 ب): المبلغ ثابت إن كان يوم الأثر السابق مقفلًا (الاعتماد/التسليم/الاسترداد في المفتوح مسموح بالمبلغ نفسه)
-        // v56.78 (مجلس — أمان، تعديل O4 ب): المبلغ ثابت ما دام يوم إنشاء السجل مقفلًا (لا تعديل على مرحلتين بتقديم eff ثم المبلغ)
-        && (!p.fin || !('amtH' in o) || d.get('amtH', -1) == o.amtH || o.date > lt)
+        // v56.78: amtH ثابت لأمر الصرف في orUpdDs؛ الأنواع العامة لا تحمل amtH متغيرًا (والمالي غير ذي الأثر يتطلب أصلًا o.date > lt)
         // ولذوات الأثر: eff لا يتقدم إلا مع تغيّر الحالة، أو حدث تسليم نقد (hd يُثبَّت أول مرة = eff) لمعلّق، أو استرداد (rd أول مرة = eff) لمرفوض/مسحوب
-        && (!p.ev || d.eff == o.eff || d.status != o.status || (o.kind == 'disbursements' && orDsEv(d, o)))
-        // (S1/S2) أمر الصرف: hd/rd والمحتوى المثبَّت والإلغاء (orDsUpd)
-        && (o.kind != 'disbursements' || orDsUpd(d, o, lt))
+        && (!p.ev || d.eff == o.eff || d.status != o.status)
         && (d.status == 'void'
               ? (d.diff(o).affectedKeys().hasOnly(['status', 'voidData', 'rev', 'updBy', 'upd', 'cv']) && ('voidData' in d)
                  && (!(o.status in p.fz) || p.vo.size() == 0 || roleIn(p.vo, roleOf(m), adm)))
@@ -1088,8 +1124,9 @@ service cloud.firestore {
     }
     match /ops_rec/{id} {
       allow read: if orRead(resource.data);
-      allow create: if subOk() && (orCreate(id, request.resource.data));
-      allow update: if subOk() && (orUpdate(id, request.resource.data, resource.data));
+      // v56.78: أمر الصرف بمساره المستقل (التوزيع بالنوع قبل جدول السياسات)
+      allow create: if subOk() && (request.resource.data.get('kind', '') == 'disbursements' ? orCreDs(id, request.resource.data) : orCreate(id, request.resource.data));
+      allow update: if subOk() && (resource.data.kind == 'disbursements' ? orUpdDs(id, request.resource.data, resource.data) : orUpdate(id, request.resource.data, resource.data));
       allow delete: if false;
     }
 

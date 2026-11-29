@@ -3,7 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Building2, Users, UserCog, ClipboardCheck, Check, FileText, CircleDollarSign, Receipt, TrendingUp, AlertTriangle, Landmark, ArrowLeftRight, Store, Banknote, Radio } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, CartesianGrid, XAxis, YAxis, Tooltip, Area, BarChart, Bar } from 'recharts';
 import { AppsStrip, DailyBranchReport, Kpi, arTime, businessDay, chartTone, countedClosing, isoD, money, short, sum } from '../../App.jsx';
-import { TR_HELD_LBL, TR_SHORT_LBL, trHeldRows, trShortRows } from '../../App.jsx';   // v56.78 (قرار المالك): تنبيه بعدد ما يمنع الإقفال
+import { TR_HELD_LBL, TR_SHORT_LBL, trHeldRows, trShortRows, trOrphanRows } from '../../App.jsx';   // v56.78 (قرار المالك): تنبيه بعدد ما يمنع الإقفال
 
 export function Dashboard({ org, ops, pulse, me, myBranches, scoped, online, setTab, theme, openAcctView, openInvView }) {
   const [days, setDays] = useState(14);
@@ -119,7 +119,7 @@ export function Dashboard({ org, ops, pulse, me, myBranches, scoped, online, set
         <Kpi label="فروقات الصندوق" value={money(varSum)} sub={`${deficits.length} حالة عجز`} icon={AlertTriangle} color={varSum < 0 ? '#D9544D' : '#5B93C4'} />
       </div>
 
-      {(() => { const S2 = { ...scoped, disbursements: ops.disbursements || [] }, H = [...trHeldRows(S2), ...trShortRows(S2)]; if (!H.length) return null;   // v56.78: عدّ للمكتب الرئيسي
+      {(() => { const S2 = { ...scoped, disbursements: ops.disbursements || [] }, H = [...trHeldRows(S2), ...trShortRows(S2), ...trOrphanRows({ ...S2, closings: ops.closings || [] }, null, org)]; if (!H.length) return null;   // v56.78: عدّ للمكتب الرئيسي
         return <div className="note warn" data-trheld-dash><b className="num">{H.length}</b> إغلاق: {TR_HELD_LBL} أو {TR_SHORT_LBL} — <span className="num">{money(sum(H, r => r.amount))}</span> ر.س · يمنع قفل الشهر
           <button className="btn sm" style={{ marginInlineStart: 8 }} onClick={() => setTab('treasury')}>فتح الخزينة</button></div>; })()}
       {(missing.length > 0 || pendingT.length > 0) && (

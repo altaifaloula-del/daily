@@ -353,7 +353,7 @@ function buildNotifEvents(org, ops, me, myBranches) {
     const due = (ops.invoices || []).filter(i => invOpenRem(i, cnIx) > 0.004 && i.dueDate && i.dueDate <= td);
     if (due.length) push('fin:due:' + td, 'fin', due.length + ' فاتورة مورد مستحقة اليوم أو متأخرة', 'المتبقي ' + money(due.reduce((s, i) => s + invOpenRem(i, cnIx), 0)) + ' ر.س', roleHasTab(me, 'suppliers') ? 'suppliers' : roleHasTab(me, 'purchasing') ? 'purchasing' : 'acct');
   }
-  if (central && (roleHasTab(me, 'treasury') || roleHasTab(me, 'acct'))) { const H = [...trHeldRows(ops), ...trShortRows(ops)];   // v56.78 (قرار المالك): عدّ يمنع الإقفال
+  if (central && (roleHasTab(me, 'treasury') || roleHasTab(me, 'acct'))) { const H = [...trHeldRows(ops), ...trShortRows(ops), ...trOrphanRows(ops, null, org)];   // v56.78 (قرار المالك): عدّ يمنع الإقفال
     if (H.length) push('fin:trheld:' + H.map(r => r.id + r.why).join(','), 'fin', H.length + ' إغلاق: ' + TR_HELD_LBL + ' أو ' + TR_SHORT_LBL, money(H.reduce((a, r) => a + r.amount, 0)) + ' ر.س — يمنع قفل الشهر', roleHasTab(me, 'treasury') ? 'treasury' : 'acct'); }
   if (central && (roleHasTab(me, 'treasury') || roleHasTab(me, 'acct'))) (ops.transfers || []).forEach(t => { if (t.status === 'pending') push('fin:tr:' + t.id, 'fin', 'توريد نقدي بانتظار الاستلام — ' + (t.branchName || ''), money(t.amount || 0) + ' ر.س · ' + (t.date || ''), roleHasTab(me, 'treasury') ? 'treasury' : 'acct'); });
   // —— الموارد البشرية ——
@@ -3282,7 +3282,7 @@ function buildAccounting(org, ops) {
   //   مدين صندوق فرع الإغلاق (أو بنكه إن دُفع تحويلًا بنكيًا وللفرع بنك) / دائن الخزينة؛ لا dsAccOf ولا 5901؛ إغلاق غير موجود ⇒ المعلّق 9999 (يمنع الإقفال)
   const clBr = new Map((ops.closings || []).map(c => [c && c.id, c && c.branchId]));
   const trRefundDr = (x) => { if (!x || x.category !== TR_REFUND_CAT || !x.closingRef) return '';
-    const b = clBr.get(x.closingRef); if (!b) return '9999';
+    const b = x.closingBr || clBr.get(x.closingRef); if (!b) return '9999';   // (المجلس) فرع الإغلاق المثبَّت على الأمر أولًا؛ القديم بلا closingBr من الإغلاق المحمَّل
     return (x.method && x.method !== 'cash' && bankCode[b]) ? bankCode[b] : (cashCode[b] || '9999'); };
   (ops.disbursements || []).forEach(x => {
     if (!(x.amount > 0)) return;
@@ -4304,7 +4304,7 @@ function closeAutoChecks(A, ops, month, org) {
     { k: 'unb', ar: 'كل قيود الشهر متوازنة', n: unb.length },
     { k: 'susp', ar: 'الحساب المعلّق 9999 رصيده صفر', n: Math.abs(susp) > 0.004 ? 1 : 0, amt: susp },
     // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد — يمنعان القفل دائمًا أيضًا (trCloseBlock في doLock)
-    (() => { const rows = [...trHeldRows(ops, end), ...trShortRows(ops, end)]; return { k: 'trheld', ar: 'لا ' + TR_HELD_LBL + ' ولا ' + TR_SHORT_LBL, n: rows.length, rows }; })(),
+    (() => { const rows = [...trHeldRows(ops, end), ...trShortRows(ops, end), ...trOrphanRows(ops, end, org)]; return { k: 'trheld', ar: 'لا ' + TR_HELD_LBL + ' ولا ' + TR_SHORT_LBL, n: rows.length, rows }; })(),
   ].map(x => ({ ...x, ok: !x.n }));
 }
 /* v56.46 (المراجعة الأمنية، قرار المجلس): مع البيع الآجل من الكاشير، مراجعة «فحص تفويض الآجل» مهمة إقفال يعتمدها غير منفذها — فيصير الضابط الكاشف شرطًا للإقفال */
@@ -4640,7 +4640,7 @@ const TR_HELD_LBL = 'توريد مستلم لإغلاق مرفوض بانتظا�
 const TR_SHORT_LBL = 'فرق بانتظار استرداد';
 const TR_REFUND_CAT = 'استرداد فرق توريد إغلاق';
 const TR_OVER_LBL = 'استرداد يتجاوز الفرق';
-const trWhyLbl = (w) => w === 'held' ? TR_HELD_LBL : w === 'over' ? TR_OVER_LBL : TR_SHORT_LBL;
+const trWhyLbl = (w) => w === 'held' ? TR_HELD_LBL : w === 'over' ? TR_OVER_LBL : w === 'orphan' ? 'استرداد مرتبط بإغلاق غير موجود (قُيّد على المعلّق 9999)' : TR_SHORT_LBL;
 const trR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const trClNo = (c) => String(c.closingNo || c.transferReferenceNo || c.id || '');
 /** (1) الإغلاقات غير المقدَّمة (مرفوض/مسودة) وتوريدها مستلم — حتى end (اختياري) */
@@ -4667,12 +4667,22 @@ function trShortRows(ops, end) {
 const trFlippedRows = (ops) => ((ops && ops.transfers) || []).filter(t => t && t.status === 'rejected' && (t.receivedAt || t.receivedBy))
   .map(t => ({ id: t.id, closingId: t.closingId || '', date: t.date || '', branchName: t.branchName || '', amount: trR2(t.amount), receivedAt: t.receivedAt || '', receivedBy: t.receivedBy || '', ref: t.referenceNo || '' }));
 /** منع قفل الشهر حتى m (YYYY-MM) — يسري دائمًا (لا يتبع مفتاح قائمة الإقفال): نص المنع أو '' */
-function trCloseBlock(ops, m) {
-  const end = m + '-31', L = [...trHeldRows(ops, end), ...trShortRows(ops, end)];
+const TR_ORPHAN_LBL = 'استرداد مرتبط بإغلاق غير موجود (قُيّد على المعلّق 9999)';
+/** (قرار المجلس) أوامر استرداد مرحّلة لا يُعرف فرع إغلاقها — يُقيَّد مدينها على 9999 كما المحرك: بلا closingBr والإغلاق غير موجود،
+    أو فرعها غير معرّف في المنشأة (org اختياري). يمنع القفل دائمًا (هذه الصفوف وحدها — لا كل رصيد 9999) */
+function trOrphanRows(ops, end, org) {
+  const C = new Map(((ops && ops.closings) || []).map(c => [c && c.id, c])), B = org ? new Set((org.branches || []).map(b => b && b.id)) : null;
+  return ((ops && ops.disbursements) || []).filter(x => x && x.category === TR_REFUND_CAT && x.closingRef && dsLive(x) && (!end || String(x.postDate || x.date || '') <= end)).map(x => {
+    const b = x.closingBr || (C.get(x.closingRef) || {}).branchId;
+    return !b || (B && !B.has(b)) ? { id: x.id, date: String(x.postDate || x.date || ''), branchId: b || '', branchName: x.beneficiary || '', no: x.closingRef, amount: trR2(x.amount), why: 'orphan' } : null;
+  }).filter(Boolean);
+}
+function trCloseBlock(ops, m, org) {
+  const end = m + '-31', L = [...trHeldRows(ops, end), ...trShortRows(ops, end), ...trOrphanRows(ops, end, org)];
   if (!L.length) return '';
   return L.map(r => trWhyLbl(r.why) + ': ' + r.date + ' · ' + r.branchName + ' · ' + money(r.amount) + ' ر.س · إغلاق ' + r.no).join('؛ ');
 }
-export { TR_KEPT_MSG, TR_SHORT_MSG, TR_DEL_MSG, trReceivedOf, trRejectPlan, trResubmitPlan, trDeleteBlock, TR_HELD_LBL, TR_SHORT_LBL, TR_REFUND_CAT, trHeldRows, trShortRows, trRefunded, trCloseBlock, TR_OVER_LBL, trWhyLbl, trFlippedRows };
+export { TR_KEPT_MSG, TR_SHORT_MSG, TR_DEL_MSG, trReceivedOf, trRejectPlan, trResubmitPlan, trDeleteBlock, TR_HELD_LBL, TR_SHORT_LBL, TR_REFUND_CAT, trHeldRows, trShortRows, trRefunded, trCloseBlock, TR_OVER_LBL, trWhyLbl, trFlippedRows, TR_ORPHAN_LBL, trOrphanRows };
 export { DS_PRE_ACC, dsPreRanges, dsPreAt, dsPreOpen, dsPreFrom, dsHanded, dsPreOpenItem, dsCashMoves, dsHandCheck, dsDupScan };   // v56.45 T1/T7
 export { DS_BLOCKED, dsRanges, dsRouteAt, dsRouteOpen, dsLive, dsBlockReason, dsOpenFrom, dsMapOf, dsAccOk, dsAccOf, dsPostDate, dsFundOf, dsCashOut, dsBankOk, lockedLedgerSig };   // v56.29
 export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braHistCodes, flRecsMem, BRA_FL_MSG, braLedgerGate, braWillAlloc, braSyncWith, braLedgerLoad, braHoldCode, braIsHold, branchAcctHolding, BRA_MIN_CV, braReleasePlan, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
@@ -18490,7 +18500,7 @@ const opsrEvDays = (kind, x) => { if (!OPST_AM(kind)) return {}; const lt = (x &
   const h = opsrDayOf(x && x.cashAt), r = opsrDayOf(x && x.recAt); return { ...(ok(h) ? { hd: h } : {}), ...(ok(r) ? { rd: r } : {}) }; };
 /** v56.78 (مجلس — أمان S1): بصمة المحتوى المثبَّت لأمر الصرف (البند، الحساب، مصدر الصرف، المستفيد، الطريقة، المرجع، الإغلاق المرتبط) —
     ثابتة ما دام يوم إنشائه مقفلًا إلا مع انتقال الاعتماد (معلّق ← مرحّل) */
-const OPST_DS_PIN = ['category', 'acc', 'fundAcc', 'beneficiary', 'method', 'reference', 'closingRef'];
+const OPST_DS_PIN = ['category', 'acc', 'fundAcc', 'beneficiary', 'method', 'reference', 'closingRef', 'closingBr'];
 const opsrCH = (kind, x) => OPST_AM(kind) ? sha256Hex(JSON.stringify(OPST_DS_PIN.map(k => x && x[k] != null ? String(x[k]) : ''))) : null;
 /** حركة خصم المبيعات التلقائية تخص أنواع المخزون وحدها (v56.78: لا استثناء في الخزينة) */
 const opsrAutoOf = (kind, x) => OPSR_KINDS.includes(kind) && opsrSaleAuto(x);
