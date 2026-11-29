@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { PenLine, Coins, ShieldCheck, TrendingUp, Send, Trash2, Check, X, Plus, Sparkles } from 'lucide-react';
 import { Field, LOCK_MSG, ROLES, defaultRewardTiers, hrScoreFor, lockedThru, money, nowISO, rewardSignDoc, today, uid } from '../../App.jsx';
+import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 
 export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -89,8 +90,9 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
     const accrued = (ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === r.month);
     if (accrued) return say('لا يمكن التراجع: استحقاق رواتب شهر ' + r.month + ' مُرحَّل للدفتر — عالجه بقيد يدوي أو طلب معاكس', 'no');
     if (lockedThru(org) && r.month <= lockedThru(org)) return say(LOCK_MSG(r.month + '-01'), 'no');
+    if ((ops.advances || []).some(a => a.rewardId === r.id && fiHeld(org, ops, 'advances', a))) return say(FI_MONTH_MSG, 'no');   // v56.79 (O1)
     if (!window.confirm('التراجع عن اعتماد ' + kindAr(r.kind) + ' «' + r.employeeName + '» (' + money(r.amount) + ')؟ ستُحذف حركة الراتب ويعود الطلب قيد الاعتماد.')) return;
-    const ok = await commit(d => ({ ...d, advances: (d.advances || []).filter(a => a.rewardId !== r.id), rewardRequests: (d.rewardRequests || []).map(x => x.id === r.id ? { ...x, status: 'pending', decidedBy: '', decidedByName: '', decidedAt: '', decisionNote: '', advanceId: '', revertedAt: nowISO(), revertedByName: me.name } : x),
+    const ok = await commit(d => ({ ...d, advances: (d.advances || []).filter(a => a.rewardId !== r.id || fiVoided(a)), rewardRequests: (d.rewardRequests || []).map(x => x.id === r.id ? { ...x, status: 'pending', decidedBy: '', decidedByName: '', decidedAt: '', decisionNote: '', advanceId: '', revertedAt: nowISO(), revertedByName: me.name } : x),
       // م10: إشعار التوقيع المعلّق يُحذف، والموقَّع يُعلَّم «مُلغى» (يبقى أثرًا)
       hrSignDocs: (d.hrSignDocs || []).filter(x => !(x.refId === r.id && x.status === 'pending')).map(x => (x.refId === r.id && x.status === 'signed') ? { ...x, status: 'voided', voidedAt: nowISO(), voidedByName: me.name } : x) }),
       { actionType: 'update', targetType: 'reward_request', targetId: r.id, branchName: r.branchName, title: 'التراجع عن اعتماد ' + kindAr(r.kind), details: r.employeeName + ' · ' + money(r.amount) + ' · شهر ' + r.month });

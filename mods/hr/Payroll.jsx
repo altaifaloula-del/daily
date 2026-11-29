@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Wallet, FileBarChart, ChevronDown, Printer, Check, Landmark, Banknote, Signature, Plus, TrendingDown, ShieldCheck, AlertTriangle, Users, PenLine, Receipt, Download } from 'lucide-react';
 import { ibanNorm, ibanStatus, loadIbanSigs, requestIban } from '../../App.jsx';
 import { lvUnpaidFor } from '../../App.jsx';   // v56.44 H1
+import { finImmutOn, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, fiAdvPaid, fiAdjItem, fiAdjMonth, fiRecMsg, fiPayMonthBlock, fiPayMonthVoid, FI_ADJ_HINT, FI_CASH_HINT, fiRepostDate } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء السلفة/الخصم الثابت
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة   // v40.9
 import { gosiNewSched, gosiNewAuto } from '../../App.jsx';   // v47.2
@@ -245,8 +246,12 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
     if (!accrualPosted) return say('رحّل استحقاق الشهر أولاً', 'no');
     if (payoutPosted) return say('صرف هذا الشهر مسجّل مسبقاً', 'no');
+    // v56.79 (مجلس): إعادة الصرف بعد إلغاء الشهر بتاريخ الصرف الأصلي ما دام مفتوحًا، وإلا تاريخ مفتوح يختاره المستخدم مع السبب
+    const RP = fiRepostDate(org, ops, month); let payD = today();
+    if (RP.orig) { const v = (window.prompt('إعادة صرف رواتب ' + month + ' بعد إلغائها' + (RP.why ? '\n' + RP.why : ' — التاريخ المقترح = تاريخ الصرف الأصلي') + ':', RP.date || today()) || '').trim();
+      if (!v) return; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return say('تاريخ غير صالح (YYYY-MM-DD)', 'no'); if (periodLocked(org, v)) return say(LOCK_MSG(v), 'no'); payD = v; }
     const entries = rows.filter(r => r.net > 0).map(r => ({
-      id: uid('le'), partnerKey: 'emp:' + r.e.id, date: today(), month, kind: 'salary_payout',
+      id: uid('le'), partnerKey: 'emp:' + r.e.id, date: payD, month, kind: 'salary_payout',
       desc: 'صرف راتب شهر ' + month + ' (صافي بعد السلف والخصوم' + (r.gEmp > 0.004 ? ' والتأمينات' : '') + ')', src: 'salary', debit: r.net, credit: 0,
       gosi: r.gEmp || 0, gosiEr: r.gEr || 0,
       fund: payFund   // v15.19: مصدر صرف الرواتب المختار (بنك 1201 أو خزينة رئيسية 1101)
@@ -259,6 +264,39 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     });
     if (!ok) return;
     say('سُجّل صرف رواتب ' + month + (payFund === '1101' ? ' نقداً من الخزينة الرئيسية' : ' من البنك') + ' — أُقفل استحقاق الشهر وصدرت قسائم الإقرار للتوقيع الإلكتروني ✓');
+  };
+  // v56.79 (O1): إلغاء سلفة نقدية أو خصم ثبت بصرف رواتب شهره — يبقى أثره ولا يدخل الدفاتر ولا المسير (للمالك/المالية/الإدارة العليا، وفترة مفتوحة)
+  const fiOn = finImmutOn(org);
+  const voidAdv = async (a) => {
+    if (fiAdvPaid(ops, a)) return say(FI_ADJ_HINT, 'no');   // قرار المالك 1: لا إلغاء بأثر رجعي بعد صرف الشهر
+    if (!fiCanVoid(me.role)) return say(FI_ROLE_MSG, 'no');
+    { const rm = fiRecMsg(ops, 'advances', a); if (rm) return say(rm, 'no'); }
+    const D = (a.date || '').slice(0, 10) || (a.month + '-15'); if (periodLocked(org, D)) return say(LOCK_MSG(D) + ' — التصحيح بقيد يدوي من المحاسبة', 'no');
+    const why = fiAskReason('الحركة'); if (!why) return say(FI_REASON_MSG, 'no');
+    const ok = await commit(d => fiVoidApply(d, 'advances', [a.id], me.name, why),
+      { actionType: 'update', targetType: 'payroll', targetId: a.id, branchName: a.branchName, title: 'ألغى سلفة/خصمًا ثابتًا', details: (a.employeeName || '') + ' · ' + money(a.amount) + ' · ' + why });
+    if (ok) say('أُلغيت الحركة — يبقى أثرها ولا تدخل الدفاتر ولا المسير ✓');
+  };
+  // v56.79 (قرار المالك 1): تسوية بند شهر مصروف في مسير أول شهر تالٍ غير مصروف — إضافة (مكافأة) أو خصم، بمرجع البند الأصلي adjOf
+  const [adj, setAdj] = useState(null);
+  const saveAdj = async () => {
+    const f = adj; const amt = Math.round((Number(String(f.amount || '').replace(/,/g, '')) || 0) * 100) / 100;
+    if (!(amt > 0)) return say('أدخل مبلغ التسوية', 'no');
+    if (String(f.reason || '').trim().length < 5) return say('اكتب سبب التسوية (5 أحرف على الأقل)', 'no');
+    const m = fiAdjMonth(ops, f.a.month); if (periodLocked(org, m + '-28')) return say(LOCK_MSG(m + '-28'), 'no');
+    const rec = fiAdjItem(ops, f.a, f.dir, amt, f.reason, me.name, uid('ad'));
+    const ok = await commit(d => ({ ...d, advances: [rec, ...(d.advances || [])] }),
+      { actionType: 'payroll_record', targetType: 'payroll', targetId: rec.id, branchName: rec.branchName, title: 'سجّل تسوية لبند شهر مصروف', details: (rec.employeeName || '') + ' · ' + (f.dir === 'add' ? 'إضافة ' : 'خصم ') + money(amt) + ' في مسير ' + rec.month + ' · عن ' + f.a.id });
+    if (ok) { setAdj(null); say('سُجّلت التسوية في مسير ' + rec.month + ' ✓'); }
+  };
+  // v56.79 (قرار المالك 3): «إلغاء رواتب الشهر» — كل الاستحقاق والصرف للشهر معًا ثم يُعاد الترحيل
+  const voidPayMonth = async () => {
+    const why0 = fiPayMonthBlock(org, ops, month, me.role); if (why0) return say(why0, 'no');
+    if (!window.confirm('إلغاء رواتب شهر ' + month + ' بالكامل (كل قيود الاستحقاق والصرف لكل الموظفين معًا)؟\nتبقى القيود في الملف ملغاة بأثرها ولا تدخل الدفاتر، ثم يُعاد الترحيل والصرف من جديد.')) return;
+    const why = fiAskReason('رواتب الشهر'); if (!why) return say(FI_REASON_MSG, 'no');
+    const ok = await commit(d => fiPayMonthVoid(d, month, me.name, why),
+      { actionType: 'update', targetType: 'payroll', targetId: 'payroll-' + month, title: 'ألغى رواتب الشهر (الاستحقاق والصرف معًا)', details: month + ' · ' + why });
+    if (ok) say('أُلغيت رواتب ' + month + ' — أعد الترحيل والصرف ✓');
   };
   // v11.0 — حفظ راتب وبدلات موظف
   const saveComp = async () => {
@@ -314,6 +352,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           {canPost && (payoutPosted
             ? <span className="badge b-mint"><Check size={11} />صرف {month} مسجّل</span>
             : <button className="btn" disabled={!accrualPosted} onClick={postPayout}><Banknote size={14} />تسجيل صرف الرواتب</button>)}
+          {fiOn && fiCanVoid(me.role) && (accrualPosted || payoutPosted) && <button className="btn gh" onClick={voidPayMonth} data-fi-paymonth title="الشهر كاملًا معًا — لا إلغاء لموظف واحد">إلغاء رواتب الشهر</button>}
           {canPost && payoutPosted && missingSlips > 0 && <button className="btn" onClick={issueSlips} title="لأشهر صُرفت قبل تفعيل التوقيع الإلكتروني"><Signature size={14} />إصدار قسائم الشهر للتوقيع ({missingSlips})</button>}
           {slipDocs.length > 0 && <span className={'badge ' + (slipSigned === slipDocs.length ? 'b-mint' : 'b-amber')} title="إقرارات استلام الراتب الموقَّعة إلكترونيًا"><Signature size={11} />التوقيعات {slipSigned}/{slipDocs.length}</span>}
           <button className="btn pri" onClick={() => setAdd(true)}><Plus size={15} />تسجيل سلفة أو خصم</button>
@@ -408,7 +447,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
         <div className="card-t" style={{ marginBottom: 12 }}><Receipt size={15} color="var(--brass)" />حركة السلف والخصومات</div>
         <div className="tw">
           <table className="tb">
-            <thead><tr><th>التاريخ</th><th>الموظف</th><th>النوع</th><th>المبلغ</th><th>السبب</th><th>سجّله</th></tr></thead>
+            <thead><tr><th>التاريخ</th><th>الموظف</th><th>النوع</th><th>المبلغ</th><th>السبب</th><th>سجّله</th>{fiOn && <th />}</tr></thead>
             <tbody>
               {scoped.advances.filter(a => a.month === month).sort((a, b) => b.date.localeCompare(a.date)).map(a => (
                 <tr key={a.id}>
@@ -420,10 +459,12 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                   <td className="num">{money(a.amount)}</td>
                   <td style={{ fontSize: 11.5, color: 'var(--dim)' }}>{a.reason}</td>
                   <td style={{ fontSize: 11.5, color: 'var(--faint)' }}>{a.createdByName}</td>
+                  {fiOn && <td>{fiAdvPaid(ops, a) ? <span style={{ whiteSpace: 'nowrap' }}><span style={{ fontSize: 10.5, color: 'var(--faint)' }} data-fi-adj-hint>{FI_ADJ_HINT}{['advance', 'salary_draw'].includes(a.type) ? ' — ' + FI_CASH_HINT : ''}</span>{canPay && <button className="btn sm gh" style={{ marginInlineStart: 6 }} onClick={() => setAdj({ a, dir: PAY_ADD_TYPES.includes(a.type) ? 'cut' : 'add', amount: '', reason: '' })} data-fi-adj>تسوية</button>}</span>
+                    : fiHeld(org, ops, 'advances', a) ? <button className="btn sm gh" onClick={() => voidAdv(a)} data-fi-void-adv title="ثابتة بعد إنشائها — التصحيح بالإلغاء">إلغاء</button> : null}</td>}
                 </tr>
               ))}
               {scoped.advances.filter(a => a.month === month).length === 0 &&
-                <tr><td colSpan={6}><div className="empty">لا حركات مسجلة لهذا الشهر.</div></td></tr>}
+                <tr><td colSpan={fiOn ? 7 : 6}><div className="empty">لا حركات مسجلة لهذا الشهر.</div></td></tr>}
             </tbody>
           </table>
         </div>
@@ -471,7 +512,15 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
         <div className="note" style={{ marginTop: 10 }}>ملف حماية الأجور (WPS) يُصدَّر CSV من مسير الشهر — أكمِل الآيبان ورقم الهوية لكل موظف من «تعديل الراتب». مكافأة نهاية الخدمة وفق نظام العمل السعودي (نصف شهر لكل سنة في الخمس الأولى، وشهر كامل لما بعدها). أضِف تاريخ التعيين ليظهر حسابها. اضغط «تسوية» لمخالصة مفصّلة بسبب الانتهاء وبدل الإجازة.</div>
       </div>
 
-      {add && <AdvanceForm emps={emps} org={org} me={me} commit={commit} say={say} onClose={() => setAdd(false)} />}
+      {adj && <Modal title={'تسوية بند شهر ' + adj.a.month + ' في مسير ' + fiAdjMonth(ops, adj.a.month)} onClose={() => setAdj(null)}>
+        <div className="note" style={{ marginBottom: 8 }}>البند الأصلي يبقى كما هو (صُرفت رواتب شهره). التسوية بند جديد في مسير أول شهر غير مصروف يحمل مرجع الأصل.</div>
+        <Field label="نوع التسوية"><select className="sel" value={adj.dir} onChange={e => setAdj(f => ({ ...f, dir: e.target.value }))} data-fi-adj-dir>
+          <option value="add">إضافة للموظف (مكافأة)</option><option value="cut">خصم من الموظف</option></select></Field>
+        <Field label="المبلغ"><input className="inp" inputMode="decimal" value={adj.amount} onChange={e => setAdj(f => ({ ...f, amount: e.target.value }))} data-fi-adj-amt /></Field>
+        <Field label="السبب"><input className="inp" value={adj.reason} onChange={e => setAdj(f => ({ ...f, reason: e.target.value }))} data-fi-adj-why /></Field>
+        <button className="btn pri" onClick={saveAdj} data-fi-adj-save>حفظ التسوية</button>
+      </Modal>}
+      {add && <AdvanceForm emps={emps} org={org} ops={ops} me={me} commit={commit} say={say} onClose={() => setAdd(false)} />}
       {signRow && <SignDocsModal org={org} ops={ops} me={me} emp={signRow.emp} docs={[signRow.doc]} onClose={() => setSignRow(null)} commit={commit} say={say} via="central" />}
 
       {eosStart && (() => { const m = eosStart.month || ''; const prevD = /^\d{4}-\d{2}$/.test(m) ? isoD(new Date(Date.parse(m + '-01T12:00:00') - 86400000)) : '';

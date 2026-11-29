@@ -966,7 +966,10 @@ service cloud.firestore {
     /* v56.78 — المرحلة 3 الأولوية 4: أنواع الخزينة والرواتب في ops_rec — جدول منسوخ حرفيًا من OPST_POLICY في App.jsx (اختبار انجراف tests/phase3-78.test.mjs).
        • sc 'central': ما في الملف المركزي اليوم (rms8_core) سجل مركزي (فرعه '') — يكتبه المدير والمركز كما rms8_core، ويقرؤه أدوار trsReaders() وحدها (قرار المالك O3).
        • vo = المالك والمالية والإدارة العليا (قرار المالك O2 — لا المكتب الرئيسي؛ المخزون على أدواره الأربعة). am: أمر الصرف يحمل amtH (هللات) ثابتًا إن كان أثره السابق مقفلًا (O4 ب).
-       • st ['active','void'] بلا fz: ما لا حالة له في التطبيق ويُعدَّل ويُحذف اليوم بقفل الفترة وحده — الحماية: النطاق والقفل والبصمة وrev ولا حذف.
+       • st ['active','void'] بلا fz: ما لا حالة له في التطبيق ويُعدَّل ويُحذف اليوم بقفل الفترة وحده — الحماية: النطاق والقفل والبصمة وrev ولا حذف (الالتزامات الثابتة ومبيعات المنتجات).
+       • v56.79 قرار المالك O1 «ثابتة بعد الإنشاء» (بلا شرط على مفتاح المنشأة — وتفعيل النسخ يتطلب org.finImmut.on): دفتر الشركاء والرواتب والسداد المركزي وتسويات التطبيقات
+         fz ['active'] بلا انتقال ⇒ بعد الإنشاء الإلغاء وحده ولأدوار vo؛ والسلف: النقدية «fixed» ثابتة (الإلغاء لأدوار vo) والخصم/الإضافي/المكافأة «active» يُعدَّل ويُلغى كما كان
+         (ثباتها بصرف رواتب شهرها يفرضه حارس الحفظ fiBlock في التطبيق — لا يُعرف صرف الشهر في القواعد دون قراءة إضافية).
        • apr 'central': الدخول إلى الثابت (استلام التوريد) للمدير والمركز — كشاشة الخزينة. apr 'roles': الانتقال إلى «مرحّل» لأدوار ar (اعتماد أمر الصرف
          = canApproveJe) — إنشاءً وتعديلًا (قرار المالك O4 أ).
        • ذوات الأثر (ev) تُنشأ متى كان يوم أثرها eff مفتوحًا (قرار المجلس A5).
@@ -974,11 +977,11 @@ service cloud.firestore {
     function opsPolT(t) { return
       t == 'transfers' ? { 'sc': 'any', 'fin': true, 'ev': false, 'st': ['pending', 'received', 'rejected', 'void'], 'fz': ['received'], 'tr': { 'pending': ['pending', 'received', 'rejected'], 'received': [], 'rejected': [] }, 'sh': [], 'apr': 'central', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
       t == 'disbursements' ? { 'sc': 'central', 'fin': true, 'ev': true, 'st': ['pending', 'posted', 'rejected', 'withdrawn', 'void'], 'fz': ['posted'], 'tr': { 'pending': ['pending', 'posted', 'rejected', 'withdrawn'], 'posted': [], 'rejected': ['rejected'], 'withdrawn': ['withdrawn'] }, 'sh': [], 'apr': 'roles', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
-      t == 'advances' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'advances' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'fixed', 'void'], 'fz': ['fixed'], 'tr': { 'active': ['active', 'fixed'], 'fixed': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
       t == 'fixedExpenses' ? { 'sc': 'central', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
-      t == 'ledgerEntries' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
-      t == 'closingInvPays' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
-      t == 'appSettlements' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'ledgerEntries' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': ['active'], 'tr': { 'active': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'closingInvPays' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': ['active'], 'tr': { 'active': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'appSettlements' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': ['active'], 'tr': { 'active': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
       t == 'posShifts' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['open', 'closed', 'void'], 'fz': ['closed'], 'tr': { 'open': ['open', 'closed'], 'closed': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
       t == 'productSales' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
       null; }
@@ -1027,8 +1030,7 @@ service cloud.firestore {
         && d.status in p.st
         && (d.status == 'void' || ('sentH' in d) == (d.status in p.sh))
         && (!('sentH' in d) || (d.sentH is string && d.sentH.matches('^[0-9a-f]{64}$')))
-        && (!('amtH' in d) || d.amtH is int)
-        && d.keys().hasOnly(['kind', 'src', 'branchId', 'date', 'ym', 'eff', 'status', 'amtH', 'sentH', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'voidData', 'cv']);   // بلا hd/rd/cH (لأمر الصرف وحده)
+        && d.keys().hasOnly(['kind', 'src', 'branchId', 'date', 'ym', 'eff', 'status', 'sentH', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'voidData', 'cv']);   // بلا amtH/hd/rd/cH (لأمر الصرف وحده — v56.79)
     }
     /* v56.78 (مراجعة أمنية — حد 1000 عملية تقييم مع وثيقتي الإصدار والسياسة): أمر الصرف مسار مستقل بالنوع قبل أي جدول سياسات —
        الثوابت = opsPolT('disbursements') حرفيًا (اختبار انجراف في phase3-78): مركزي، مالي، ev، الحالات، الثابت posted، الانتقالات، vo = OPST_VOID_ROLES، المعتمدون dsApprovers() */

@@ -92,7 +92,7 @@ test('ث46 الهوية والشكل عند الإنشاء: by/at/upd/rev، لا
     'نص أكبر من 200 KB': { data: 'x'.repeat(200001) }, 'فرع غير صالح': { branchId: 'A/B' }, 'إصدار بلا cv': { cv: 'x' }, 'amtH كسري': { amtH: 1.5 } };
   for (const [why, x] of Object.entries(bad)) await assertFails(put('cash', 'whMoves', sid('h'), x)).catch(e => { throw new Error(why + ': ' + e.message); });
   await assertFails(put('cash', 'whMoves', sid('h'), { data: '{"qty":2}', digest: sha(DATA) })).catch(e => { throw new Error('البصمة لا تطابق النص: ' + e.message); });
-  await assertSucceeds(put('cash', 'whMoves', sid('h'), { amtH: 1250 }), 'amtH عدد صحيح اختياري');
+  await assertFails(put('cash', 'whMoves', sid('h'), { amtH: 1250 }), 'v56.79 (ملاحظة مراجعة): amtH لأمر الصرف وحده — لا يقبله شكل المخزون');
   const AR = '{"note":"هدر طماطم — تالف 😀","qty":-2.5}';
   await assertSucceeds(put('cash', 'whMoves', sid('h'), { data: AR, digest: sha(AR) }), 'البصمة = sha256 لنص UTF-8 (عربي ورموز) يتحقق منها الخادم');
   const s = sid('h');
@@ -285,9 +285,9 @@ test('ث55 جدول الانتقالات قبل الاعتماد: لا رجوع 
   await assertSucceeds(upd('cash', 'wasteRequests', w, { data: '{"n":2}', digest: sha('{"n":2}') }), 'معلّق ← معلّق (تعديل قبل الاعتماد)');
 });
 test('ث56 الإلغاء لا يغيّر إلا الحالة وvoidData وrev وupdBy/upd/cv — amtH وeff وsentH والمحتوى ثابتة', async () => {
-  const a = await seedRec('whMoves', { amtH: 1000 });
-  await assertFails(upd('fin', 'whMoves', a, { status: 'void', voidData: VOID, amtH: 0 }), 'amtH يتغير مع الإلغاء');
-  await assertSucceeds(upd('fin', 'whMoves', a, { status: 'void', voidData: VOID }), 'الإلغاء الصحيح يُبقي amtH');
+  const a = await seedRec('whMoves');   // v56.79: amtH لأمر الصرف وحده (ث83) — هنا: لا يُضاف مع الإلغاء
+  await assertFails(upd('fin', 'whMoves', a, { status: 'void', voidData: VOID, amtH: 0 }), 'amtH يُضاف مع الإلغاء');
+  await assertSucceeds(upd('fin', 'whMoves', a, { status: 'void', voidData: VOID }), 'الإلغاء الصحيح');
   const t = await seedRec('whTransfers', { status: 'sent' });
   await assertFails(upd('bm', 'whTransfers', t, { status: 'void', voidData: VOID, eff: '2026-11-20' }), 'eff يتغير مع الإلغاء');
   await assertFails(upd('bm', 'whTransfers', t, { status: 'void', voidData: VOID, sentH: sha('x') }), 'sentH يتغير مع الإلغاء');
