@@ -88,7 +88,7 @@ test('جدول السياسات: OPST_POLICY = opsPolT(t) في القواعد و
   // (O3) أدوار القراءة الحساسة = trsReaders() في القواعد حرفيًا، وكلها نطاق «all» عدا مراقب التكاليف
   const tr = fs.readFileSync('firestore.rules', 'utf8').match(/function trsReaders\(\) \{ return (\[[^\]]*\]); \}/);
   assert.deepEqual(JSON.parse(tr[1].replace(/'/g, '"')), E.OPST_READ_ROLES);
-  assert.deepEqual(Object.keys(E.ROLES).filter(r => E.ROLES[r].scope === 'all' && !E.OPST_READ_ROLES.includes(r)), ['cost_controller']);
+  assert.deepEqual(Object.keys(E.ROLES).filter(r => E.ROLES[r].scope === 'all' && !E.OPST_READ_ROLES.includes(r)), ['head_office', 'cost_controller'], 'تأكيد المالك: لا المكتب الرئيسي ولا مراقب التكاليف');
   assert.deepEqual(E.OPST_SENS, E.OPST_KINDS.filter(k => E.OPST_POLICY[k].sc === 'central'));
   const sensR = fs.readFileSync('firestore.rules', 'utf8').match(/&& \(!\(d\.kind in (\[[^\]]*\])\)/); assert.deepEqual(JSON.parse(sensR[1].replace(/'/g, '"')), E.OPST_SENS);
   const r = fs.readFileSync('firestore.rules', 'utf8');
@@ -322,7 +322,7 @@ test('(O2) حارس الحفظ: حذف/تغيير توريد مستلم أو أ�
   assert.match(E.OPST_VOID_MSG, /للمالك أو المالية أو الإدارة العليا/);
 });
 test('(O3) قراءة الأنواع الحساسة: التحميل والمطابقة بأنواع الدور — مراقب التكاليف يرى الفرعية فقط', () => {
-  assert.deepEqual(E.opstReadKinds('cost_controller', false), ['transfers', 'posShifts', 'productSales']);
+  for (const r of ['cost_controller', 'head_office']) assert.deepEqual(E.opstReadKinds(r, false), ['transfers', 'posShifts', 'productSales'], r);
   for (const r of E.OPST_READ_ROLES) assert.deepEqual(E.opstReadKinds(r, false), E.OPST_KINDS, r);
   assert.deepEqual(E.opstReadKinds('', true), E.OPST_KINDS, 'مدير المنصة');
   const sm = fs.readFileSync('mods/admin/SystemMaintenance.jsx', 'utf8'); assert.match(sm, /let R = await opstLoad\(me && me\.role, isAdm\);/);
@@ -358,3 +358,48 @@ test('(A6) تغيّر تاريخ العمل (السلفة، شهر الالتز�
   assert.deepEqual(E.opstPlan(B, { ...B, advances: B.advances.map(a => a.id === 'ad1' ? { ...a, amount: 600 } : a) }).W.map(w => w.op), ['upd'], 'بلا تغيّر تاريخ ⇒ تعديل عادي');
 });
 
+
+// ═══ ١١) إصلاح سلوك قائم (قرار المالك 2026-11-29): التوريد المستلم يبقى «مستلمًا» — مطفأً ومفعّلًا ═══
+const trEnt = (org, ops) => E.buildAccounting(org, ops).entries.filter(e => /^(tr|trs|trr):/.test(e.id)).map(e => e.id + '=' + e.lines.map(l => l.code + ':' + l.debit + '/' + l.credit).join(','));
+test('(إصلاح) إرسال ← استلام الخزينة ← رفض المكتب الرئيسي ⇒ التوريد يبقى مستلمًا وقيد استلامه باقٍ والدفتر لم يتغير؛ وغير المستلم يُرفض كما كان', () => {
+  const org = org0(), cl = { id: 'c1', branchId: 'b1', branchName: 'الأول', date: '2026-11-02', status: 'submitted', totalRevenue: 2000, transferredToMainTreasury: 1500 };
+  const recv = { ...ops0().transfers[0], status: 'received', receivedBy: 'ر', receivedAt: '2026-11-03T09:00:00Z' };
+  const ops = { closings: [cl], transfers: [recv, { id: 'tr9', closingId: 'c9', date: '2026-11-02', branchId: 'b1', amount: 100, status: 'pending' }] };
+  const before = trEnt(org, ops);
+  assert.ok(before.some(x => x.startsWith('tr:tr1=')), 'قيد استلام النقد قائم');
+  const T = E.trRejectPlan(ops.transfers, 'c1');
+  assert.equal(T.find(t => t.id === 'tr1'), recv, 'المستلم كما هو (المرجع نفسه — لا حالة ولا حذف)');
+  assert.deepEqual(trEnt(org, { ...ops, transfers: T }), before, 'قيد الاستلام tr: باقٍ — والدفتر للتوريدات لم يتغير');
+  const p = { id: 'trp', closingId: 'c1', date: '2026-11-02', branchId: 'b1', amount: 50, status: 'pending' };
+  assert.equal(E.trRejectPlan([p], 'c1')[0].status, 'rejected', 'غير المستلم يُرفض كما كان (v15.12)');
+  assert.equal(E.trRejectPlan([p], 'cX')[0], p, 'إغلاق آخر لا يُمس');
+  // مسار الحفظ الفعلي في Approvals.jsx يستعمل الدالة نفسها، ويعرض الملاحظة
+  const ap = fs.readFileSync('mods/closing/Approvals.jsx', 'utf8');
+  assert.match(ap, /transfers: kind === 'reject' \? trRejectPlan\(d\.transfers, c\.id\) : d\.transfers,/); assert.match(ap, /data-trkept/);
+  assert.match(E.TR_KEPT_MSG, /يبقى «مستلمًا»/);
+});
+test('(إصلاح) إعادة الترحيل: المستلم يبقى، والفرق الزائد وحده توريد معلّق جديد، والأقل بلا توريد سالب مع تنبيه «الفرق يُعالج باسترداد مستقل»', () => {
+  const recv = { ...ops0().transfers[0], status: 'received' }, rej = { id: 'trx', closingId: 'c1', date: '2026-11-02', branchId: 'b1', amount: 1500, status: 'rejected' };
+  const other = { id: 'tro', closingId: 'c2', date: '2026-11-02', branchId: 'b1', amount: 70, status: 'pending' };
+  const mk = (a) => ({ id: 'new', closingId: 'c1', amount: a, status: 'pending' });
+  let r = E.trResubmitPlan([recv, rej, other], 'c1', true, 1800, mk);
+  assert.deepEqual(r.transfers.map(t => t.id + ':' + t.status + ':' + t.amount), ['new:pending:300', 'tr1:received:1500', 'tro:pending:70'], 'الفرق 300 وحده، والمرفوض القديم يُستبدل');
+  assert.equal(r.transfers[1], recv); assert.equal(r.short, false);
+  r = E.trResubmitPlan([recv], 'c1', true, 1500, mk); assert.deepEqual(r.transfers, [recv], 'مساوٍ ⇒ لا توريد جديد'); assert.equal(r.short, false);
+  r = E.trResubmitPlan([recv], 'c1', true, 1200, mk); assert.deepEqual(r.transfers, [recv], 'أقل ⇒ لا توريد سالب'); assert.equal(r.short, true); assert.equal(r.diff, -300);
+  assert.match(E.TR_SHORT_MSG, /الفرق يُعالج باسترداد مستقل/);
+  r = E.trResubmitPlan([recv, rej], 'c1', false, 1800, mk); assert.deepEqual(r.transfers, [recv], 'حفظ مسودة: المستلم يبقى ولا توريد');
+  // بلا مستلم: السلوك القائم حرفيًا (حذف توريدات الإغلاق وإنشاء معلّق بالمبلغ كاملًا)
+  r = E.trResubmitPlan([rej, other], 'c1', true, 1500, mk); assert.deepEqual(r.transfers.map(t => t.id + ':' + t.amount), ['new:1500', 'tro:70']);
+  r = E.trResubmitPlan([rej], 'c1', true, 0, mk); assert.deepEqual(r.transfers, []);
+  const cf = fs.readFileSync('mods/closing/ClosingForm.jsx', 'utf8');
+  assert.match(cf, /const TP = trResubmitPlan\(d\.transfers, id, status === 'submitted', rec\.transferredToMainTreasury,/); assert.match(cf, /if \(trShort\) say\(TR_SHORT_MSG, 'no'\);/); assert.match(cf, /data-trkept/);
+  assert.doesNotMatch(cf, /d\.transfers\.filter\(t => t\.closingId !== id\)/, 'لا حذف لكل توريدات الإغلاق بعد اليوم');
+});
+test('(إصلاح) حذف إغلاق استُلم توريده ممنوع على الجميع (الحذف العادي والنهائي للإدارة) — مطفأً ومفعّلًا', () => {
+  const recv = { ...ops0().transfers[0], status: 'received' };
+  assert.equal(E.trDeleteBlock([recv], 'c1'), E.TR_DEL_MSG); assert.equal(E.trDeleteBlock([{ ...recv, status: 'pending' }], 'c1'), ''); assert.equal(E.trDeleteBlock([recv], 'c2'), '');
+  const src = fs.readFileSync('mods/closing/Closing.jsx', 'utf8');
+  assert.equal((src.match(/const blk = trDeleteBlock\(ops\.transfers, c\.id\); if \(blk\) return say\(blk, 'no'\);/g) || []).length, 2, 'remove وremoveFinal');
+  assert.equal((src.match(/d => trDeleteBlock\(d\.transfers, c\.id\) \? d :/g) || []).length, 2, 'وعلى أحدث نسخة داخل الحفظ');
+});

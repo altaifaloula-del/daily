@@ -64,16 +64,17 @@ after(async () => { if (env) await env.cleanup(); });
 test('ث62 القراءة الحساسة (قرار المالك O3): الرواتب والسلف والصرف وبقية المركزي لأدوار القراءة [ROLES:TRS_READ] وحدها — لا مراقب التكاليف ولا الفروع', async () => {
   for (const kind of CENTRAL) {
     const s = await seedRec(kind);
-    for (const k of ['owner', 'fin', 'ho', 'gm', 'acc', 'view']) await assertSucceeds(getDoc(ref(as(k), kind, s)), kind + ' — ' + k);
-    await assertFails(getDoc(ref(as('ctl'), kind, s)), kind + ' — مراقب التكاليف (نطاق all خارج أدوار القراءة)');
+    for (const k of ['owner', 'fin', 'gm', 'acc', 'view']) await assertSucceeds(getDoc(ref(as(k), kind, s)), kind + ' — ' + k);
+    for (const k of ['ctl', 'ho']) await assertFails(getDoc(ref(as(k), kind, s)), kind + ' — ' + k + ' (نطاق all خارج أدوار القراءة — تأكيد المالك)');
     for (const k of ['cash', 'bm', 'reg', 'cashB']) await assertFails(getDoc(ref(as(k), kind, s)), kind + ' — ' + k + ' لا يقرأ المركزي');
     await assertFails(getDoc(ref(as('nobody'), kind, s)), kind + ' غير عضو');
   }
   await assertSucceeds(getDocs(query(collection(as('fin'), 'ops_rec'), where('kind', 'in', ALL))), 'المركز يستعلم بأنواع الخزينة (opstLoad)');
-  await assertFails(getDocs(query(collection(as('ctl'), 'ops_rec'), where('kind', 'in', ALL))), 'مراقب التكاليف لا يستعلم بالحساسة');
-  await assertSucceeds(getDocs(query(collection(as('ctl'), 'ops_rec'), where('kind', 'in', BRANCH))), 'مراقب التكاليف يقرأ الفرعية (opstReadKinds)');
+  for (const k of ['ctl', 'ho']) {
+    await assertFails(getDocs(query(collection(as(k), 'ops_rec'), where('kind', 'in', ALL))), k + ' لا يستعلم بالحساسة');
+    await assertSucceeds(getDocs(query(collection(as(k), 'ops_rec'), where('kind', 'in', BRANCH))), k + ' يقرأ الفرعية (opstReadKinds)'); }
   await assertSucceeds(getDocs(query(collection(as('ctl'), 'ops_rec'), where('kind', 'in', ['stockMoves', 'whMoves']))), 'والمخزون كما كان');
-  for (const kind of BRANCH) { const s = await seedRec(kind); await assertSucceeds(getDoc(ref(as('ctl'), kind, s)), kind + ' — مراقب التكاليف'); }
+  for (const kind of BRANCH) { const s = await seedRec(kind); for (const k of ['ctl', 'ho']) await assertSucceeds(getDoc(ref(as(k), kind, s)), kind + ' — ' + k); }
   await assertSucceeds(getDocs(query(collection(as('owner'), 'ops_rec'), where('kind', 'in', ALL), where('upd', '>=', Timestamp.fromMillis(Date.now() - 864e5)))), 'التزايدي للمدير');
   for (const k of ['cash', 'bm', 'reg']) {
     await assertFails(getDocs(query(collection(as(k), 'ops_rec'), where('kind', 'in', ALL))), k + ' لا يستعلم بأنواع الخزينة كلها');

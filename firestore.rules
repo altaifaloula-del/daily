@@ -1035,8 +1035,8 @@ service cloud.firestore {
         && orApr(m, adm, p, d, o);
     }
     // v56.78 قرار المالك (O3): سجلات الخزينة والرواتب المركزية الحساسة (فرعها '') لأدوار القراءة وحدها — لا لكل نطاق «all».
-    // [ROLES:TRS_READ] — = OPST_READ_ROLES في App.jsx (المالك والإدارة العليا والمالية والمحاسب والمراجع المالي؛ لا مراقب التكاليف)
-    function trsReaders() { return ['system_admin', 'general_management', 'head_office', 'finance_department', 'accountant', 'accountant_view']; }
+    // [ROLES:TRS_READ] — = OPST_READ_ROLES في App.jsx (تأكيد المالك 2026-11-29: المالك والإدارة العليا والمالية والمحاسب والمراجع المالي؛ لا المكتب الرئيسي ولا مراقب التكاليف)
+    function trsReaders() { return ['system_admin', 'general_management', 'finance_department', 'accountant', 'accountant_view']; }
     function orRead(d) {
       let m = memOf();
       let adm = admOf(m);

@@ -19,4 +19,7 @@ export default {
 "مفتوحة": "Open",
 "مغلقة": "Closed",
 "إلغاء التوريد المستلم أو أمر الصرف المرحّل أو الوردية المغلقة للمالك أو المالية أو الإدارة العليا — اطلب الإلغاء": "Cancelling a received transfer, a posted disbursement order or a closed shift is for the owner, finance or top management — request a cancellation",
+"توريد هذا الإغلاق استُلم في الخزينة ويبقى «مستلمًا» — لا يُرفض ولا يُحذف؛ أي فرق يُعالج بتوريد إضافي أو استرداد مستقل": "This closing's transfer was received by the treasury and stays “received” — it is never rejected or deleted; any difference is handled by a separate additional transfer or refund",
+"المبلغ المورَّد في الإغلاق أقل من المستلم فعلًا في الخزينة — الفرق يُعالج باسترداد مستقل": "The closing's transfer amount is less than what the treasury actually received — the difference is handled by a separate refund",
+"لا يُحذف إغلاق استُلم توريده في الخزينة — التوريد المستلم يبقى؛ صحّح الفرق بتوريد أو استرداد مستقل": "A closing whose transfer was received cannot be deleted — the received transfer stays; correct any difference with a separate transfer or refund",
 };

@@ -4600,6 +4600,28 @@ export { cvLive, cvApprRanges, cvApprAt, cvApprOpenFrom, cvNeedsAppr, cvApprove 
 export { posAppPricesOn, posAppPrice, posListPrice, posAppHasPrices, posPriceListErr };   // v56.47 (P4)
 export { WHT_ACC, whtOn, whtTypes, whtRateOk, whtTypeOk, whtOkTypes, whtSupOf, whtNonRes, whtPayBlock, whtAmtOf, whtApply, whtShares, whtRows };   // v56.47 (E7) ضريبة الاستقطاع
 export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
+/* v56.78 — إصلاح سلوك قائم (قرار المالك الصريح 2026-11-29، بعد المراجعة المحاسبية): التوريد «المستلم» في الخزينة يبقى «مستلمًا» دائمًا.
+   كان رفض الإغلاق (Approvals) يقلب كل توريداته «مرفوضة» ولو استُلمت، وإعادة ترحيله (ClosingForm) تحذف المستلم وتنشئ معلّقًا جديدًا —
+   فيختفي قيد استلام النقد الفعلي (tr:/trr:) رغم أن النقد دخل الخزينة. الآن: الرفض وإعادة الترحيل لا يمسّان المستلم (لا حالة ولا حذف)،
+   وأي فرق يُعالج بتوريد إضافي مستقل أو استرداد مستقل. حذف إغلاق استُلم توريده ممنوع على الجميع. يسري مطفأً ومفعّلًا (تصحيح لا ميزة). */
+const TR_KEPT_MSG = 'توريد هذا الإغلاق استُلم في الخزينة ويبقى «مستلمًا» — لا يُرفض ولا يُحذف؛ أي فرق يُعالج بتوريد إضافي أو استرداد مستقل';
+const TR_SHORT_MSG = 'المبلغ المورَّد في الإغلاق أقل من المستلم فعلًا في الخزينة — الفرق يُعالج باسترداد مستقل';
+const TR_DEL_MSG = 'لا يُحذف إغلاق استُلم توريده في الخزينة — التوريد المستلم يبقى؛ صحّح الفرق بتوريد أو استرداد مستقل';
+const trReceivedOf = (transfers, closingId) => (transfers || []).filter(t => t && t.closingId === closingId && t.status === 'received');
+/** رفض الإغلاق: توريداته غير المستلمة ⇒ «مرفوض»، والمستلمة كما هي */
+const trRejectPlan = (transfers, closingId) => (transfers || []).map(t => t && t.closingId === closingId && t.status !== 'received' ? { ...t, status: 'rejected' } : t);
+/** حفظ/إعادة ترحيل الإغلاق: يُحذف غير المستلم من توريداته فقط، ويبقى المستلم؛ والمرحَّل بمبلغ توريد أكبر من المستلم ⇒ توريد معلّق بالفرق وحده،
+    وأقل منه ⇒ لا توريد سالب آليًا بل تنبيه (short). mk(amount) ينشئ التوريد الجديد (معرّفه وحقوله من الشاشة) */
+function trResubmitPlan(transfers, closingId, submitted, amount, mk) {
+  const kept = trReceivedOf(transfers, closingId), got = Math.round(kept.reduce((a, t) => a + (Number(t.amount) || 0), 0) * 100) / 100;
+  const want = submitted ? Math.round((Number(amount) || 0) * 100) / 100 : 0, diff = Math.round((want - got) * 100) / 100;
+  let out = (transfers || []).filter(t => !(t && t.closingId === closingId && t.status !== 'received'));
+  if (submitted && diff > 0.004) out = [mk(diff), ...out];
+  return { transfers: out, kept: kept.length, got, diff, short: submitted && kept.length > 0 && diff < -0.004 };
+}
+/** حذف الإغلاق: ممنوع إن استُلم أي توريد له — رسالة المنع أو '' */
+const trDeleteBlock = (transfers, closingId) => trReceivedOf(transfers, closingId).length ? TR_DEL_MSG : '';
+export { TR_KEPT_MSG, TR_SHORT_MSG, TR_DEL_MSG, trReceivedOf, trRejectPlan, trResubmitPlan, trDeleteBlock };
 export { DS_PRE_ACC, dsPreRanges, dsPreAt, dsPreOpen, dsPreFrom, dsHanded, dsPreOpenItem, dsCashMoves, dsHandCheck, dsDupScan };   // v56.45 T1/T7
 export { DS_BLOCKED, dsRanges, dsRouteAt, dsRouteOpen, dsLive, dsBlockReason, dsOpenFrom, dsMapOf, dsAccOk, dsAccOf, dsPostDate, dsFundOf, dsCashOut, dsBankOk, lockedLedgerSig };   // v56.29
 export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braHistCodes, flRecsMem, BRA_FL_MSG, braLedgerGate, braWillAlloc, braSyncWith, braLedgerLoad, braHoldCode, braIsHold, branchAcctHolding, BRA_MIN_CV, braReleasePlan, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
@@ -18325,9 +18347,9 @@ const OPST_DS_APPROVERS = ['system_admin', 'general_management', 'finance_depart
 const OPST_VOID_ROLES = ['system_admin', 'finance_department', 'general_management'];
 const OPST_VOID_MSG = 'إلغاء التوريد المستلم أو أمر الصرف المرحّل أو الوردية المغلقة للمالك أو المالية أو الإدارة العليا — اطلب الإلغاء';
 /** قرار المالك (O3): قراءة سجلات الخزينة والرواتب المركزية الحساسة (أوامر الصرف، السلف، دفتر الرواتب والشركاء، السداد، التسويات، الالتزامات)
-    لمسؤول النظام والإدارة العليا وأدوار المالية (المكتب الرئيسي — المالية والإدارة، الإدارة المالية، المحاسب) والمراجعة (المراجع المالي للعرض) —
-    لا لكل نطاق «all» (مراقب التكاليف خارجها). لا أدوار موارد بشرية أو تدقيق داخلي مستقلة في ROLES اليوم. = trsReaders() في القواعد */
-const OPST_READ_ROLES = ['system_admin', 'general_management', 'head_office', 'finance_department', 'accountant', 'accountant_view'];
+    لمسؤول النظام والإدارة العليا وأدوار المالية (الإدارة المالية، المحاسب) والمراجعة (المراجع المالي للعرض بديلًا عن التدقيق الداخلي) —
+    لا لكل نطاق «all» (المكتب الرئيسي ومراقب التكاليف خارجها — تأكيد المالك 2026-11-29). لا أدوار موارد بشرية أو تدقيق داخلي مستقلة في ROLES اليوم. = trsReaders() في القواعد */
+const OPST_READ_ROLES = ['system_admin', 'general_management', 'finance_department', 'accountant', 'accountant_view'];   // تأكيد المالك 2026-11-29: بلا head_office
 const OPST_SENS = ['disbursements', 'advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements'];
 /** الأنواع التي يقرؤها الدور من سجلات الخزينة (الفرعية للجميع بنطاقهم، والحساسة لأدوار OPST_READ_ROLES) */
 const opstReadKinds = (role, adm) => OPST_KINDS.filter(k => !OPST_SENS.includes(k) || adm || OPST_READ_ROLES.includes(role));

@@ -2,7 +2,8 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, X, Eye, Trash2 } from 'lucide-react';
 import { Badge, ClosingForm, ClosingView, Field, LOCK_MSG, ROLES, arDate, businessDay, money, periodLocked, today } from '../../App.jsx';
-import { posConflictLate, pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F) تعارض وصل بعد ترحيل الإغلاق
+import { posConflictLate, pcrLoad, pcfLoad } from '../../App.jsx';
+import { trDeleteBlock } from '../../App.jsx';   // v56.78 (إصلاح — قرار المالك): لا حذف لإغلاق استُلم توريده   // v56.56 (F) تعارض وصل بعد ترحيل الإغلاق
 
 export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
   const [open, setOpen] = useState(false);
@@ -38,8 +39,9 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
 
   const remove = (c) => {
     if (periodLocked(org, c.date)) return say(LOCK_MSG(c.date), 'no');
+    const blk = trDeleteBlock(ops.transfers, c.id); if (blk) return say(blk, 'no');   // v56.78: للجميع، مطفأً ومفعّلًا
     return commit(
-    d => ({ ...d, closings: d.closings.filter(x => x.id !== c.id), transfers: d.transfers.filter(t => t.closingId !== c.id) }),
+    d => trDeleteBlock(d.transfers, c.id) ? d : ({ ...d, closings: d.closings.filter(x => x.id !== c.id), transfers: d.transfers.filter(t => t.closingId !== c.id) }),
     { actionType: 'delete', targetType: 'daily_closing', targetId: c.id, branchName: c.branchName, title: 'حذف إغلاق يومي', details: `${c.branchName} — ${arDate(c.date)}` }
   ).then(() => say('تم حذف الإغلاق'));
   };
@@ -49,9 +51,10 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   // يُصفّر أثره من كل الحسابات والتقارير فورًا وبأثر رجعي، دون أي مساس بغيره من البيانات.
   const removeFinal = (c) => {
     if (periodLocked(org, c.date)) return say(LOCK_MSG(c.date), 'no');
+    const blk = trDeleteBlock(ops.transfers, c.id); if (blk) return say(blk, 'no');   // v56.78: ولو للإدارة
     if (!window.confirm('حذف نهائي لإغلاق «' + c.branchName + ' — ' + arDate(c.date) + '» (إيراد ' + money(c.totalRevenue) + ' ر.س)؟\n\nسيختفي من كل السجلات والتقارير والحسابات فورًا وبأثر رجعي، وتُحذف تحويلاته المرتبطة بالخزينة، ولا يمكن التراجع.\nبقية الإغلاقات وكل البيانات الأخرى لا تتأثر إطلاقًا، ويصبح هذا اليوم قابلًا لإغلاق جديد.')) return;
     return commit(
-      d => ({ ...d, closings: d.closings.filter(x => x.id !== c.id), transfers: (d.transfers || []).filter(t => t.closingId !== c.id) }),
+      d => trDeleteBlock(d.transfers, c.id) ? d : ({ ...d, closings: d.closings.filter(x => x.id !== c.id), transfers: (d.transfers || []).filter(t => t.closingId !== c.id) }),
       { actionType: 'delete', targetType: 'daily_closing', targetId: c.id, branchName: c.branchName, need: 'edit', title: 'حذف نهائي لإغلاق مُرحّل (تصفير)', details: `${c.branchName} — ${arDate(c.date)} · إيراد ${money(c.totalRevenue)} · كان بحالة ${c.status}` }
     ).then(ok => { if (ok) say('حُذف الإغلاق نهائيًا — وأثره أُزيل من كل الحسابات والتقارير ✓'); });
   };
@@ -192,7 +195,7 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
 
       {open && (
         <ClosingForm key={formKey} org={org} me={me} branches={myBranches} initial={edit} commit={commit} commitOrg={commitOrg} say={say}
-          existing={ops.closings || []} invoices={ops.invoices || []} invPays={ops.closingInvPays || []} branchPartners={ops.branchPartners || []} posOrders={ops.posOrders || []} posImports={ops.posImports || []} posTabs={ops.posTabs || []}
+          existing={ops.closings || []} invoices={ops.invoices || []} invPays={ops.closingInvPays || []} branchPartners={ops.branchPartners || []} posOrders={ops.posOrders || []} posImports={ops.posImports || []} posTabs={ops.posTabs || []} transfers={ops.transfers || []}
           onStartNew={() => { setEdit(null); setFormKey(k => k + 1); }}
           onClose={() => { setOpen(false); setEdit(null); }} />
       )}
