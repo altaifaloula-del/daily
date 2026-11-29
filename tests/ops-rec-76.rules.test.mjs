@@ -247,6 +247,9 @@ test('ث53 تاريخ الأثر eff للتحويل: القفل على الان�
     await assertFails(upd('bm', 'whTransfers', b, { status: 'received', eff: '2026-11-29' }), 'eff يرجع للخلف');
     await assertFails(upd('owner', 'whTransfers', b, { status: 'void', voidData: VOID }), 'إلغاء تحويل أثره في فترة مقفلة (المدير أيضًا)');
     await assertSucceeds(upd('bm', 'whTransfers', c, { status: 'sent', eff: '2026-12-01', sentH: SH }), 'طلب أُنشئ قبل الإقفال يُصرف بعده');
+    // v56.78 (مجلس — أمان): eff لا يتقدم إلا مع تغيّر الحالة (الصرف ثم الاستلام) — لا تقديم مجرد
+    await assertFails(upd('bm', 'whTransfers', c, { eff: '2026-12-02' }), 'تقديم eff بلا تغيّر حالة');
+    await assertSucceeds(upd('bm', 'whTransfers', c, { status: 'received', eff: '2026-12-03' }), 'الاستلام في المفتوح بعد صرف بعد الإقفال');
     // v56.78 (A5 قرار المجلس): الإنشاء على يوم الأثر eff — تحويل أُنشئ 30/11 وصُرف 1/12 بعد إقفال نوفمبر يُنسخ؛ وأثره المقفل مرفوض
     await assertSucceeds(put('bm', 'whTransfers', sid('t'), { ...t, status: 'sent', eff: '2026-12-01', sentH: SH }), 'الإنشاء بيوم أثر مفتوح (v56.78 A5)');
     await assertFails(put('bm', 'whTransfers', sid('t'), { ...t, status: 'requested', eff: '2026-11-30' }), 'الإنشاء بيوم أثر مقفل مرفوض');

@@ -985,7 +985,7 @@ service cloud.firestore {
     // تاريخ صالح: شهر 01–12 ويوم 01–31
     function orDay(s) { return s is string && s.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
     function orShape(d, id, p) {
-      return d.keys().hasOnly(['kind', 'src', 'branchId', 'date', 'ym', 'eff', 'status', 'amtH', 'sentH', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'voidData', 'cv'])
+      return d.keys().hasOnly(['kind', 'src', 'branchId', 'date', 'ym', 'eff', 'status', 'amtH', 'sentH', 'hd', 'rd', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'voidData', 'cv'])
         && d.keys().hasAll(['kind', 'src', 'branchId', 'date', 'ym', 'status', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'cv'])
         && d.src is string && d.src.matches('^[A-Za-z0-9_-]{1,110}$') && id == d.kind + '_' + d.src
         && d.branchId is string && (d.branchId == '' || d.branchId.matches('^[A-Za-z0-9_-]{1,80}$'))
@@ -997,6 +997,7 @@ service cloud.firestore {
         && (!('sentH' in d) || (d.sentH is string && d.sentH.matches('^[0-9a-f]{64}$')))
         && (!('amtH' in d) || d.amtH is int)
         && (!p.get('am', false) || ('amtH' in d))   // v56.78 (O4 ب): أمر الصرف يحمل مبلغه بالهللات
+        && (!('hd' in d) || orDay(d.hd)) && (!('rd' in d) || orDay(d.rd))   // v56.78 (مجلس — أمان): يوم تسليم النقد ويوم الاسترداد (أمر الصرف)
         && d.digest is string && d.digest.matches('^[0-9a-f]{64}$')
         && d.data is string && d.data.size() <= 200000
         && hashing.sha256(d.data).toHexString().lower() == d.digest
@@ -1036,7 +1037,15 @@ service cloud.firestore {
         && o.status != 'void'
         && (!p.fin || (p.ev ? (finOpen(d.eff) && d.eff >= o.eff) : finOpen(o.date)))
         // v56.78 (O4 ب): المبلغ ثابت إن كان يوم الأثر السابق مقفلًا (الاعتماد/التسليم/الاسترداد في المفتوح مسموح بالمبلغ نفسه)
-        && (!p.fin || !('amtH' in o) || d.get('amtH', -1) == o.amtH || (p.ev ? finOpen(o.eff) : finOpen(o.date)))
+        // v56.78 (مجلس — أمان، تعديل O4 ب): المبلغ ثابت ما دام يوم إنشاء السجل مقفلًا (لا تعديل على مرحلتين بتقديم eff ثم المبلغ)
+        && (!p.fin || !('amtH' in o) || d.get('amtH', -1) == o.amtH || finOpen(o.date))
+        // ولذوات الأثر: eff لا يتقدم إلا مع تغيّر الحالة، أو حدث تسليم نقد (hd يُثبَّت أول مرة = eff) لمعلّق، أو استرداد (rd أول مرة = eff) لمرفوض/مسحوب
+        && (!p.ev || d.eff == o.eff || d.status != o.status
+            || (o.status == 'pending' && !('hd' in o) && ('hd' in d) && d.eff == d.hd)
+            || (o.status in ['rejected', 'withdrawn'] && !('rd' in o) && ('rd' in d) && d.eff == d.rd))
+        && (!('hd' in o) || d.get('hd', '') == o.hd) && (!('rd' in o) || d.get('rd', '') == o.rd)
+        // وأمر الصرف (am) لا يُلغى ما دام يوم إنشائه مقفلًا (لا إلغاء بتقديم eff)
+        && (d.status != 'void' || !p.get('am', false) || finOpen(o.date))
         && (d.status == 'void'
               ? (d.diff(o).affectedKeys().hasOnly(['status', 'voidData', 'rev', 'updBy', 'upd', 'cv']) && ('voidData' in d)
                  && (!(o.status in p.fz) || p.vo.size() == 0 || roleIn(p.vo, roleOf(m), adm)))

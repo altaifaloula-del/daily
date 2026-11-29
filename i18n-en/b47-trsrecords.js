@@ -22,4 +22,11 @@ export default {
 "توريد هذا الإغلاق استُلم في الخزينة ويبقى «مستلمًا» — لا يُرفض ولا يُحذف؛ أي فرق يُعالج بتوريد إضافي أو استرداد مستقل": "This closing's transfer was received by the treasury and stays “received” — it is never rejected or deleted; any difference is handled by a separate additional transfer or refund",
 "المبلغ المورَّد في الإغلاق أقل من المستلم فعلًا في الخزينة — الفرق يُعالج باسترداد مستقل": "The closing's transfer amount is less than what the treasury actually received — the difference is handled by a separate refund",
 "لا يُحذف إغلاق استُلم توريده في الخزينة — التوريد المستلم يبقى؛ صحّح الفرق بتوريد أو استرداد مستقل": "A closing whose transfer was received cannot be deleted — the received transfer stays; correct any difference with a separate transfer or refund",
+"توريد مستلم لإغلاق مرفوض بانتظار إعادة التقديم": "Received transfer of a rejected closing awaiting resubmission",
+"فرق بانتظار استرداد": "Difference awaiting refund",
+"يمنع قفل الشهر حتى المعالجة:": "Blocks month close until resolved:",
+"تسجيل الاسترداد (أمر صرف)": "Record the refund (disbursement order)",
+"استرداد فرق توريد إغلاق": "Refund of a closing transfer difference",
+"المبلغ المرفوع يخالف محتوى السجل": "Lifted amount differs from the record content",
+"فتح الخزينة": "Open treasury",
 };

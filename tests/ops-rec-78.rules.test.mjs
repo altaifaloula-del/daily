@@ -149,10 +149,10 @@ test('ث67 أمر الصرف: القفل على يوم الأثر eff (لا ير
   await assertFails(upd('owner', 'disbursements', p, { status: 'rejected' }), 'لا رجوع من المرحّل');
   for (const k of ['fin', 'gm', 'owner']) { const s = await seedRec('disbursements', { status: 'pending' }); await assertSucceeds(upd(k, 'disbursements', s, { status: 'posted' }), k + ' يعتمد'); }
   const h = await seedRec('disbursements', { status: 'pending' });
-  await assertSucceeds(upd('ho', 'disbursements', h, { eff: '2026-11-11', data: D2, digest: sha(D2) }), 'تسجيل التسليم قبل الاعتماد (معلّق ← معلّق)');
+  await assertSucceeds(upd('ho', 'disbursements', h, { eff: '2026-11-11', hd: '2026-11-11', data: D2, digest: sha(D2) }), 'تسجيل التسليم قبل الاعتماد (معلّق ← معلّق، hd = eff)');
   await assertFails(upd('ho', 'disbursements', h, { eff: '2026-11-10' }), 'eff يرجع للخلف');
   await assertSucceeds(upd('ho', 'disbursements', h, { status: 'rejected' }), 'الرفض ليس «ثابتًا»');
-  await assertSucceeds(upd('ho', 'disbursements', h, { eff: '2026-11-13', data: DATA, digest: sha(DATA) }), 'استرداد نقد المرفوض (مرفوض ← مرفوض)');
+  await assertSucceeds(upd('ho', 'disbursements', h, { eff: '2026-11-13', rd: '2026-11-13', data: DATA, digest: sha(DATA) }), 'استرداد نقد المرفوض (مرفوض ← مرفوض، rd = eff)');
   await assertFails(upd('ho', 'disbursements', h, { status: 'posted' }), 'مرفوض ← مرحّل');
   const w = await seedRec('disbursements', { status: 'pending' });
   await assertSucceeds(upd('fin', 'disbursements', w, { status: 'withdrawn' }));
@@ -167,8 +167,19 @@ test('ث67 أمر الصرف: القفل على يوم الأثر eff (لا ير
     // (O4 ب) المبلغ ثابت إن كان يوم الأثر السابق مقفلًا — والاعتماد/التسليم في المفتوح بالمبلغ نفسه مسموح
     const l3 = await seedRec('disbursements', { status: 'pending', date: '2026-11-28', ym: '2026-11', eff: '2026-11-28', amtH: 5000 });
     await assertFails(upd('acc', 'disbursements', l3, { status: 'posted', eff: '2026-12-02', amtH: 6000 }), 'تغيير المبلغ وأثره السابق مقفل');
-    await assertSucceeds(upd('ho', 'disbursements', l3, { eff: '2026-12-01', data: D2, digest: sha(D2) }), 'تسليم النقد في المفتوح بالمبلغ نفسه');
-    await assertSucceeds(upd('ho', 'disbursements', l3, { amtH: 6500 }), 'وبعد أن صار أثره مفتوحًا يتغير المبلغ قبل الترحيل');
+    await assertSucceeds(upd('ho', 'disbursements', l3, { eff: '2026-12-01', hd: '2026-12-01', data: D2, digest: sha(D2) }), 'تسليم النقد في المفتوح بالمبلغ نفسه');
+    await assertFails(upd('ho', 'disbursements', l3, { amtH: 6500 }), 'P2y: بعد تقديم eff بحدث يبقى المبلغ ثابتًا (يوم إنشائه مقفل)');
+    // (مجلس — أمان) التجاوز على مرحلتين مرفوض
+    const p2 = await seedRec('disbursements', { status: 'pending', date: '2026-11-28', ym: '2026-11', eff: '2026-11-28', amtH: 5000 });
+    await assertFails(upd('ho', 'disbursements', p2, { eff: '2026-12-01' }), 'P2x: تقديم eff بلا حدث (لا تغيّر حالة ولا تسليم أول)');
+    await assertFails(upd('ho', 'disbursements', p2, { eff: '2026-12-01', hd: '2026-12-02' }), 'P2x: hd ≠ eff');
+    await assertFails(upd('ho', 'disbursements', l3, { eff: '2026-12-03', hd: '2026-12-03' }), 'P2c: تسليم ثانٍ (hd ثابت بعد أول تسليم)');
+    await assertFails(upd('ho', 'disbursements', l3, { hd: '2026-12-04' }), 'P2c: تغيير hd');
+    const rj = await seedRec('disbursements', { status: 'rejected', date: '2026-11-20', ym: '2026-11', eff: '2026-11-20', amtH: 5000 });
+    await assertSucceeds(upd('fin', 'disbursements', rj, { eff: '2026-12-05', rd: '2026-12-05' }), 'استرداد مرفوض في المفتوح مقبول');
+    await assertFails(upd('owner', 'disbursements', rj, { status: 'void', voidData: VOID }), 'P2d: مرفوض من فترة مقفلة لا يُلغى بتقديم eff (المدير أيضًا)');
+    await assertFails(upd('fin', 'disbursements', rj, { eff: '2026-12-06', rd: '2026-12-06' }), 'P2d: استرداد ثانٍ');
+    await assertFails(upd('fin', 'disbursements', rj, { amtH: 1 }), 'P2d: المبلغ ثابت');
     // (A5) أمر صرف بتاريخ 29/10 (مقفل) معلّق ثم يُعتمد 5/11 ⇒ يُنشأ سجله (البذر/الاسترداد) بيوم أثره المفتوح
     await assertSucceeds(put('acc', 'disbursements', sid('a5'), { date: '2026-10-29', ym: '2026-10', eff: '2026-12-05', status: 'posted' }), 'الإنشاء بيوم أثر مفتوح');
     await assertFails(put('acc', 'disbursements', sid('a5'), { date: '2026-10-29', ym: '2026-10', eff: '2026-11-29', status: 'pending' }), 'أثره مقفل');

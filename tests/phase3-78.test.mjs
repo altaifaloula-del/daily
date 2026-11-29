@@ -403,3 +403,58 @@ test('(إصلاح) حذف إغلاق استُلم توريده ممنوع على
   assert.equal((src.match(/const blk = trDeleteBlock\(ops\.transfers, c\.id\); if \(blk\) return say\(blk, 'no'\);/g) || []).length, 2, 'remove وremoveFinal');
   assert.equal((src.match(/d => trDeleteBlock\(d\.transfers, c\.id\) \? d :/g) || []).length, 2, 'وعلى أحدث نسخة داخل الحفظ');
 });
+
+// ═══ ١٢) قرارا المالك بعد المراجعة الثانية + المجلس (بلا مفتاح) ═══
+test('(قرار المالك ١) إغلاق مرفوض وتوريده مستلم ⇒ «توريد مستلم لإغلاق مرفوض بانتظار إعادة التقديم» يمنع قفل الشهر دائمًا، ويزول بإعادة التقديم', () => {
+  const cl = { id: 'c1', closingNo: 'CL-7', branchId: 'b1', branchName: 'الأول', date: '2026-11-02', status: 'rejected', transferredToMainTreasury: 1500 };
+  const recv = { ...ops0().transfers[0], status: 'received' };
+  const ops = { closings: [cl], transfers: [recv] };
+  assert.deepEqual(E.trHeldRows(ops), [{ id: 'c1', date: '2026-11-02', branchId: 'b1', branchName: 'الأول', no: 'CL-7', amount: 1500, why: 'held' }]);
+  assert.match(E.trCloseBlock(ops, '2026-11'), /توريد مستلم لإغلاق مرفوض بانتظار إعادة التقديم: 2026-11-02 · الأول · 1,500(\.00)? ر\.س · إغلاق CL-7/);
+  assert.equal(E.trCloseBlock(ops, '2026-10'), '', 'شهر سابق للإغلاق لا يُمنع');
+  assert.equal(E.trCloseBlock({ ...ops, closings: [{ ...cl, status: 'draft' }] }, '2026-11') !== '', true, 'أُعيد مسودة ⇒ محجوز أيضًا');
+  assert.equal(E.trCloseBlock({ ...ops, closings: [{ ...cl, status: 'submitted' }] }, '2026-11'), '', 'أُعيد تقديمه بالمبلغ نفسه ⇒ يزول');
+  assert.equal(E.trCloseBlock({ ...ops, transfers: [{ ...recv, status: 'pending' }] }, '2026-11'), '', 'غير مستلم ⇒ لا منع');
+  const AC = E.closeAutoChecks(E.buildAccounting(org0(), ops), ops, '2026-11', org0()).find(c => c.k === 'trheld');
+  assert.equal(AC.ok, false); assert.equal(AC.rows.length, 1);
+  const acc = fs.readFileSync('mods/acct/Accounting.jsx', 'utf8');
+  assert.match(acc, /const tb = trCloseBlock\(ops, m\); if \(tb\) return say\(/, 'في مسار القفل نفسه — بلا شرط مفتاح قائمة الإقفال');
+  assert.ok(acc.indexOf('const tb = trCloseBlock(ops, m)') < acc.indexOf('const blk = closeLockBlock('), 'قبل فحص القائمة المشروط');
+  const tr = fs.readFileSync('mods/acct/Treasury.jsx', 'utf8'); assert.match(tr, /data-trheld/); assert.match(tr, /label: 'توريد من ' \+ t\.branchName \+ \(trFlag\[t\.closingId\]/, 'سطر صريح في كشف الخزينة');
+  assert.match(fs.readFileSync('mods/acct/Dashboard.jsx', 'utf8'), /data-trheld-dash/, 'تنبيه بالعدد في لوحة المكتب الرئيسي');
+  assert.match(fs.readFileSync('App.jsx', 'utf8'), /push\('fin:trheld:'/, 'وفي مهامي للمركز');
+});
+test('(قرار المالك ٢) إعادة التقديم بنقد أقل من المستلم ⇒ «فرق بانتظار استرداد» يمنع القفل حتى أمر صرف مرحّل بـ closingRef يغطيه', () => {
+  const cl = { id: 'c1', closingNo: 'CL-7', branchId: 'b1', branchName: 'الأول', date: '2026-11-02', status: 'submitted', transferredToMainTreasury: 1200 };
+  const recv = { ...ops0().transfers[0], status: 'received' };
+  let ops = { closings: [cl], transfers: [recv], disbursements: [] };
+  assert.deepEqual(E.trShortRows(ops).map(r => [r.amount, r.got, r.want, r.refunded]), [[300, 1500, 1200, 0]]);
+  assert.match(E.trCloseBlock(ops, '2026-11'), /فرق بانتظار استرداد: 2026-11-02 · الأول · 300/);
+  const ref = { id: 'dsr', date: '2026-11-05', category: E.TR_REFUND_CAT, amount: 300, beneficiary: 'الأول', method: 'cash', closingRef: 'c1' };
+  ops = { ...ops, disbursements: [{ ...ref, status: 'pending' }] }; assert.equal(E.trShortRows(ops).length, 1, 'المعلّق لا يغطي');
+  ops = { ...ops, disbursements: [{ ...ref, amount: 200, status: 'posted' }] }; assert.equal(E.trShortRows(ops)[0].amount, 100, 'جزئي');
+  ops = { ...ops, disbursements: [{ ...ref, status: 'posted' }] }; assert.deepEqual(E.trShortRows(ops), []); assert.equal(E.trCloseBlock(ops, '2026-11'), '');
+  assert.equal(E.trRefunded({ disbursements: [ref] }, 'c1'), 300, 'بلا حالة = مرحّل (dsLive)');
+  assert.deepEqual(E.trShortRows({ closings: [{ ...cl, transferredToMainTreasury: 1800 }], transfers: [recv] }), [], 'الزائد يُورَّد بتوريد معلّق جديد لا فرق استرداد');
+  const tr = fs.readFileSync('mods/acct/Treasury.jsx', 'utf8'); assert.match(tr, /setPreset\(\{ category: TR_REFUND_CAT, amount: r\.amount, beneficiary: r\.branchName, method: 'cash', closingRef: r\.id/);
+  assert.match(fs.readFileSync('App.jsx', 'utf8'), /\.\.\.\(preset \|\| \{\}\)/, 'نموذج أمر الصرف يحمل closingRef');
+});
+test('(مجلس ٣) الحذف الجماعي لبيانات الإغلاق (SystemPanel) يستثني ما استُلم توريده ويبلّغ به، ومسار الأرشفة الموقوف محروس', () => {
+  const sp = fs.readFileSync('mods/admin/SystemPanel.jsx', 'utf8');
+  assert.match(sp, /const wHeld = wAll\.filter\(c => trReceivedOf\(ops\.transfers, c\.id\)\.length > 0\);/);
+  assert.match(sp, /closings: \(d\.closings \|\| \[\]\)\.filter\(c => !wIds\.has\(c\.id\) \|\| trReceivedOf\(d\.transfers, c\.id\)\.length > 0\)/, 'وعلى أحدث نسخة');
+  assert.match(sp, /data-wipe-held/); assert.match(sp, /const oldOnes = \(ops\.closings \|\| \[\]\)\.filter\(x => x\.date < cutoff && !trDeleteBlock\(ops\.transfers, x\.id\)\);/);
+});
+test('(مجلس ٤ — أمان) أمر الصرف يرفع يومي حدثيه hd/rd، والتشخيص يكشف amtH المخالف لمحتوى السجل', () => {
+  const d0 = { id: 'd', date: '2026-11-10', status: 'pending', amount: 50 };
+  assert.deepEqual([R('disbursements', d0).hd, R('disbursements', d0).rd], [undefined, undefined]);
+  const d1 = { ...d0, cashAt: '2026-11-12' }; assert.deepEqual([R('disbursements', d1).hd, R('disbursements', d1).eff], ['2026-11-12', '2026-11-12'], 'التسليم: hd = eff');
+  const d2 = { ...d1, status: 'rejected', rejectedAt: '2026-11-13T09:00:00', recAt: '2026-11-14' }; assert.deepEqual([R('disbursements', d2).rd, R('disbursements', d2).eff], ['2026-11-14', '2026-11-14'], 'الاسترداد: rd = eff');
+  assert.equal('hd' in E.recRecord(E.OPSR_SPECS.whTransfers, { id: 't', status: 'sent', at: '2026-11-01T08:00:00', sentDate: '2026-11-02', branchId: 'b1', lines: [] }), false, 'المخزون بلا حقول جديدة');
+  const rec = { id: E.opsrKeyOf('disbursements', d0), ...R('disbursements', d0) };
+  const forged = { ...rec, amtH: 1 };
+  const g = E.opsrDiffFields('disbursements', [d0], [forged]); assert.deepEqual(g.rows.map(r => r.fields), [['(amtH)']]);
+  assert.equal(E.opsrFieldAr('(amtH)'), 'المبلغ المرفوع يخالف محتوى السجل');
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+  assert.match(rules, /\|\| finOpen\(o\.date\)\)\n/); assert.match(rules, /d\.eff == d\.hd/); assert.match(rules, /d\.eff == d\.rd/); assert.match(rules, /\(d\.status != 'void' \|\| !p\.get\('am', false\) \|\| finOpen\(o\.date\)\)/);
+});
