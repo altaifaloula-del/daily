@@ -6119,7 +6119,9 @@ test('v56.80 الرئيسية: تفاعل الأيقونات بالمرور وا
     const sc = await p.evaluate((id) => new DOMMatrix(getComputedStyle(document.querySelector('.lh-grid [data-appid="' + id + '"]')).transform).a, def[1]);
     assert.ok(sc > 1 && sc <= 1.04, 'التكبير ≤ 1.04: ' + sc);
     assert.equal(await p.locator('.lh-arr, .lh-mv').count(), 0, 'وضع الترتيب مطفأ افتراضيًا');
-    assert.equal(await p.getAttribute('[data-apparrange]', 'aria-pressed'), 'false');
+    assert.equal(await p.getAttribute('[data-apparrange]', 'data-on'), '0'); assert.equal(await p.getAttribute('[data-apparrange]', 'aria-pressed'), null, 'تسمية متغيرة بلا aria-pressed');
+    { const t1 = p.locator('.lh-grid [data-appid="' + def[1] + '"]');
+      assert.equal(await t1.getAttribute('role'), 'button'); assert.ok((await t1.getAttribute('aria-label')).length > 2, 'اسم التطبيق'); }
     // ١ب) قرار المالك: خارج وضع الترتيب السحب لا يفعل شيئًا (لا مؤشر ولا تغيير ولا حفظ)
     { const a0 = await p.locator('.lh-grid [data-appid="' + def[0] + '"] .lh-box').boundingBox(), a2 = await p.locator('.lh-grid [data-appid="' + def[2] + '"] .lh-box').boundingBox();
       await p.mouse.move(a0.x + a0.width / 2, a0.y + a0.height / 2); await p.mouse.down();
@@ -6131,8 +6133,18 @@ test('v56.80 الرئيسية: تفاعل الأيقونات بالمرور وا
       await p.evaluate(() => { window.__nav = undefined; }); await p.mouse.move(5, 5); }
     // ٢) تشغيل وضع الترتيب: لا يفتح التطبيق عند النقر، والنجمة مخفية
     await p.mouse.move(5, 5); await p.click('[data-apparrange]'); await p.waitForTimeout(200);
-    assert.equal(await p.getAttribute('[data-apparrange]', 'aria-pressed'), 'true');
+    assert.equal(await p.getAttribute('[data-apparrange]', 'data-on'), '1');
+    assert.match(await p.locator('[data-apparrange]').innerText(), lang === 'ar' ? /تم/ : /Done/);
+    assert.match(await p.locator('[data-applive]').innerText(), lang === 'ar' ? /وضع ترتيب التطبيقات مفعّل/ : /Arrange mode on/, 'إعلان الدخول');
     assert.equal(await p.locator('.lh-grid.lh-arr [data-appid] .lh-mv').count(), def.length);
+    { const t1 = p.locator('.lh-grid [data-appid="' + def[1] + '"]');
+      assert.equal(await t1.getAttribute('role'), 'group'); assert.match(await t1.getAttribute('aria-label'), lang === 'ar' ? /استعمل الأسهم للنقل/ : /use the arrow keys to move/);
+      assert.match(await t1.getAttribute('title'), lang === 'ar' ? /اسحبه لتغيير ترتيبه/ : /drag to reorder/);
+      // أهداف لمس ≥ 44px وفاصل ≥ 8px
+      const m = await t1.locator('.lh-mv button').evaluateAll(bs => bs.map(b => b.getBoundingClientRect()).map(r => [r.width, r.height, r.left, r.right]));
+      assert.ok(m.every(r => r[0] >= 44 && r[1] >= 44), 'أزرار النقل 44px: ' + JSON.stringify(m));
+      const gap = Math.max(m[0][2], m[1][2]) - Math.min(m[0][3], m[1][3]); assert.ok(gap >= 8, 'الفاصل ' + gap);
+      const hb = await p.locator('.lh-arrctl .btn').evaluateAll(bs => bs.map(b => b.getBoundingClientRect().height)); assert.ok(hb.every(h => h >= 44), 'أزرار الوضع 44px: ' + hb); }
     assert.match(await p.locator('.lh-arrctl').innerText(), lang === 'ar' ? /إعادة الترتيب الافتراضي/ : /Reset to default order/);
     await p.evaluate(() => { window.__nav = undefined; }); await p.locator('.lh-grid [data-appid="' + def[2] + '"] .lh-nm').click(); await p.waitForTimeout(150);
     assert.equal(await p.evaluate(() => window.__nav), undefined, 'النقر في وضع الترتيب لا يفتح التطبيق');
@@ -6164,6 +6176,14 @@ test('v56.80 الرئيسية: تفاعل الأيقونات بالمرور وا
     // ٧) إعادة الترتيب الافتراضي — وتبقى بعد إعادة التحميل
     await p.click('[data-appreset]'); await p.waitForTimeout(300);
     assert.deepEqual(await ids(p), def, 'عاد الترتيب الافتراضي');
+    // ٧ب) Esc من أي عنصر (هنا زر الإعادة المركَّز) ينهي الوضع ويعلنه ويعيد التركيز إلى زر الوضع
+    await p.locator('[data-appreset]').focus(); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    assert.equal(await p.locator('.lh-arr').count(), 0, 'Esc أنهى الوضع');
+    assert.match(await p.locator('[data-applive]').innerText(), lang === 'ar' ? /انتهى ترتيب التطبيقات/ : /Arranging apps finished/);
+    assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-apparrange')), true, 'التركيز على زر الوضع');
+    await p.click('[data-apparrange]'); await p.waitForTimeout(150);
+    await p.locator('.lh-grid [data-appid="' + def[0] + '"] .lh-mv button').first().focus(); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    assert.equal(await p.locator('.lh-arr').count(), 0, 'Esc من زر النقل');
     await p.reload(); await p.waitForTimeout(700); await settle(p);
     assert.deepEqual(await ids(p), def, 'الافتراضي بعد إعادة التحميل');
     assert.deepEqual(errs, [], lang); await ctx.close();
@@ -6179,6 +6199,10 @@ test('v56.80 الرئيسية: تفاعل الأيقونات بالمرور وا
     assert.equal(await p.evaluate(() => matchMedia('(hover:hover) and (pointer:fine)').matches), false, 'اللمس بلا تفاعل مرور');
     await p.click('[data-apparrange]'); await p.waitForTimeout(200);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 2, 'وضع الترتيب بلا تجاوز أفقي على الجوال');
+    const mm = await p.evaluate(() => { const bs = [...document.querySelectorAll('.lh-grid.lh-arr .lh-mv button')]; const r = bs.map(b => b.getBoundingClientRect());
+      const t = document.querySelector('.lh-grid.lh-arr [data-appid]').getBoundingClientRect();
+      return { minW: Math.min(...r.map(x => x.width)), minH: Math.min(...r.map(x => x.height)), gap: Math.max(r[0].left, r[1].left) - Math.min(r[0].right, r[1].right), inside: r[0].left >= t.left - 0.5 && r[1].right <= t.right + 0.5 && r[1].left >= t.left - 0.5 && r[0].right <= t.right + 0.5 }; });
+    assert.ok(mm.minW >= 44 && mm.minH >= 44 && mm.gap >= 8 && mm.inside, 'الجوال: أزرار النقل 44px وفاصل 8px داخل البلاطة ' + JSON.stringify(mm));
     await ctx.close(); }
   // ٩) تخزين معطّل ⇒ الترتيب الافتراضي بلا أخطاء
   { const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });

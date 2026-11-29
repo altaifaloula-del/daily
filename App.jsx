@@ -15964,6 +15964,13 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
   const [dragId, setDragId] = useState(null);
   const [arrange, setArrange] = useState(false);   // v56.80 وضع «ترتيب التطبيقات» — مطفأ افتراضيًا
   const [arrLive, setArrLive] = useState('');
+  const arrBtnRef = useRef(null);
+  // v56.80 (مراجعة التصميم): الدخول والخروج يُعلنان لقارئ الشاشة، والخروج يعيد التركيز إلى زر الوضع
+  const setArr = (on) => {
+    setArrange(on);
+    setArrLive(on ? TX('وضع ترتيب التطبيقات مفعّل — اسحب التطبيق أو استخدم الأسهم لنقله') : TX('انتهى ترتيب التطبيقات'));
+    if (!on) setTimeout(() => { try { arrBtnRef.current && arrBtnRef.current.focus(); } catch { } }, 0);
+  };
   const focusId = useRef(null);
   const gridRef = useRef(null);
   const flipRef = useRef(null);          // لقطات مواقع البلاطات قبل تغيير الترتيب (FLIP)
@@ -16130,18 +16137,20 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
         if (draggable && arrange) {
           const d = arrowDelta(e.key, !isEn(), gridCols());
           if (d) { e.preventDefault(); moveBy(a.id, d, true); return; }
-          if (e.key === 'Escape') { e.preventDefault(); setArrange(false); }
-          return;
+          return;   // Esc يعالجه غلاف الرئيسية (من أي عنصر داخلها)
         }
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); appOpenNow(a, me, setTab, openAcctView, openInvView); }
       }}
-      {...(draggable && arrange ? { 'aria-keyshortcuts': 'ArrowLeft ArrowRight ArrowUp ArrowDown' } : {})}
-      title={(a.sections?.length ? a.sections.join(' · ') : a.ar) + (draggable && arrange ? ' — اسحبه لتغيير ترتيبه' : '')}>
+      {...(draggable && arrange
+        // وضع الترتيب: مجموعة مسمّاة (أزرار النقل داخلها بأسمائها) — لا زر داخل زر
+        ? { role: 'group', 'aria-label': aNm(a) + ' — ' + TX('استعمل الأسهم للنقل'), 'aria-keyshortcuts': 'ArrowLeft ArrowRight ArrowUp ArrowDown' }
+        : { role: 'button', 'aria-label': aNm(a) + (badges[a.id] ? ' — ' + badges[a.id].n + ' ' + TX('مهمة بانتظارك') : '') })}
+      title={(a.sections?.length ? a.sections.join(' · ') : a.ar) + (draggable && arrange ? ' — ' + TX('اسحبه لتغيير ترتيبه') : '')}>
       {draggable && arrange && <div className="lh-mv" data-appmove={a.id}>
         <button type="button" aria-label={TX('تقديم التطبيق') + ': ' + aNm(a)} title={TX('تقديم التطبيق')} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); moveBy(a.id, -1); }}>{isEn() ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}</button>
         <button type="button" aria-label={TX('تأخير التطبيق') + ': ' + aNm(a)} title={TX('تأخير التطبيق')} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); moveBy(a.id, 1); }}>{isEn() ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}</button>
       </div>}
-      <button className={'lh-star' + (isFav(a.id) ? ' on' : '')} title={isFav(a.id) ? 'إزالة من المفضلة' : 'تثبيت في المفضلة'}
+      <button className={'lh-star' + (isFav(a.id) ? ' on' : '')} title={isFav(a.id) ? 'إزالة من المفضلة' : 'تثبيت في المفضلة'} aria-label={TX(isFav(a.id) ? 'إزالة من المفضلة' : 'تثبيت في المفضلة') + ': ' + aNm(a)}
         onClick={(e) => toggleFav(a.id, e)}><Star size={12} fill={isFav(a.id) ? 'currentColor' : 'none'} /></button>
       {!badges[a.id] && (a.id === 'approve' || (a.id === 'closing' && canApr)) && pend > 0 && <span className="lh-bdg">{pend}</span>}
       {(() => { const lv = liveOf(a.id); return (
@@ -16168,7 +16177,7 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
         ? <img className="lh-wm" src={org.company.logoUrl} alt="" />
         : <div className="lh-wm mark"><MizanMark size={420} /></div>}
     </div>
-    <div className="lh">
+    <div className="lh" onKeyDown={(e) => { if (arrange && e.key === 'Escape') { e.preventDefault(); setArr(false); } }}>   {/* v56.80: Esc ينهي وضع الترتيب من أي عنصر */}
       <div className="lh-top">
         <div className="lh-greet">
     <p className="lh-hi">{TX(greet + ' يا')} <b>{(me.name || '').split(' ')[0]}</b> · <span>{new Date().toLocaleDateString(isEn() ? 'en-GB' : 'ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></p>
@@ -16204,7 +16213,7 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
         {!qq && <div className="lh-arrctl">
           {arrange && <span className="lh-arrhint">{TX('اسحب التطبيق أو استخدم الأسهم لنقله')}</span>}
           {arrange && <button type="button" className="btn sm" data-appreset onClick={resetOrder}><RotateCcw size={14} />{TX('إعادة الترتيب الافتراضي')}</button>}
-          <button type="button" className={'btn sm' + (arrange ? ' pri' : ' gh')} data-apparrange aria-pressed={arrange} onClick={() => setArrange(v => !v)}>{arrange ? <><Check size={14} />{TX('تم')}</> : <><GripVertical size={14} />{TX('ترتيب التطبيقات')}</>}</button>
+          <button type="button" ref={arrBtnRef} className={'btn sm' + (arrange ? ' pri' : ' gh')} data-apparrange data-on={arrange ? '1' : '0'} onClick={() => setArr(!arrange)}>{arrange ? <><Check size={14} />{TX('تم')}</> : <><GripVertical size={14} />{TX('ترتيب التطبيقات')}</>}</button>
         </div>}
         </div>
         <span className="sr-only" aria-live="polite" data-applive>{arrLive}</span>

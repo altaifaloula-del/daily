@@ -2042,17 +2042,18 @@ table.tb.tb-fp{min-width:520px}
 .lh-secth{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .lh-secth .lh-sect{flex:1 1 160px;margin-bottom:0}
 .lh-arrctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.lh-arrctl .btn{display:inline-flex;align-items:center;gap:6px;min-height:36px}
+.lh-arrctl .btn,.rms[class] .lh-arrctl .btn.sm{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding-inline:14px}   /* أهداف لمس ≥ 44px (مراجعة التصميم) */
 .lh-arrhint{font-size:12px;color:var(--dim)}
 .lh-arr .lh-tile[data-appid]{border:1px dashed var(--line-g);cursor:grab;background:color-mix(in srgb,var(--brass) 4%,transparent)}
 .lh-arr .lh-star{display:none}
-.lh-mv{display:flex;gap:6px;justify-content:center;order:9;margin-top:auto}
-.lh-mv button{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;border:1px solid var(--line-g);background:var(--ink2);color:var(--txt);cursor:pointer;font:inherit}
+.lh-mv{display:flex;gap:8px;justify-content:center;order:9;margin-top:auto}
+.lh-mv button{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;border:1px solid var(--line-g);background:var(--ink2);color:var(--txt);cursor:pointer;font:inherit;padding:0}
 .lh-mv button:hover{border-color:var(--brass)}
 .lh-mv button:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
 .lh-drag-src{opacity:1;outline:2px dashed var(--brass);outline-offset:-2px;border-radius:18px;background:var(--acc-soft)}
 .lh-drag-src>*{opacity:.3}
-@media(max-width:560px){.lh-arrhint{flex-basis:100%}.lh-mv{gap:2px}.lh-mv button{width:32px;height:32px}}
+/* الجوال: أربعة أعمدة لا تتسع لزرّي 44px بفاصل 8px ⇒ ثلاثة أعمدة في وضع الترتيب وحده */
+@media(max-width:560px){.lh-arrhint{flex-basis:100%}.rms .lh-grid.lh-arr{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px}.rms .lh-arr .lh-tile{padding:10px 4px 8px}}
 
 /* v42.5 — الشريط العلوي: أزرار مربعة موحّدة بحد خفيف، وشارة الإصدار هادئة */
 .rms.thm-restpro .topstatus{gap:8px}
