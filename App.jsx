@@ -27,6 +27,7 @@ import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';   // v56.70
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
+import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
    الحزمة الأولى تحمل الدخول والرئيسية والهيكل فقط؛ كل تطبيق في ملف مستقل يُنزَّل عند فتحه (ثم يُجلب الباقي بهدوء في الخلفية).
@@ -4539,7 +4540,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.78';
+const APP_VER = 'v56.78.1';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -4790,18 +4791,28 @@ function PlatformApp() {
   const [subLive, setSubLive] = useState('');
   const [subDue, setSubDue] = useState(null);   // v51.8: تذكير التجديد لمسؤول المنشأة المشتركة (من خادم مُكتسَب)   // v51.7: حالة الاشتراك الفعلية من قاعدة المنشأة (platform/release.sub) — تظهر فور تغييرها من لوحة مُكتسَب
   const auditReader = !!me && (!!(ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'));
-  useEffect(() => { if (!me) return; let dead = false;
-    const chk = async () => { const rel = (ROLES[me.role] || {}).admin ? ((await raiseRelease(me)) || (await loadRelease())) : await loadRelease();
+  useEffect(() => { if (!me) return; let dead = false, lastChk = 0;
+    // v56.78.1: لا فحص والتبويب مخفي؛ عند العودة يُفحص إن مضت 10 دقائق على آخر فحص
+    const chk = async () => { if (typeof document !== 'undefined' && document.hidden) return; lastChk = Date.now(); const rel = (ROLES[me.role] || {}).admin ? ((await raiseRelease(me)) || (await loadRelease())) : await loadRelease();
       if (!dead && rel && (rel.minCv || 0) > APP_CV) setNeedUpdate(rel);
       if (!dead && rel) setSubLive(typeof rel.sub === 'string' ? rel.sub : '');
       // v51.8: تذكير التجديد — للمنشآت المشتركة فقط، ويرد الخادم 403 لغير مسؤوليها فلا يظهر لهم
       if (!dead && TENANT.id !== 'default') { try { const E = import.meta.env || {}; const base = E.VITE_ZATCA_ENDPOINT ? String(E.VITE_ZATCA_ENDPOINT).replace(/\/+$/, '') : (E.VITE_AI_ENDPOINT ? new URL(E.VITE_AI_ENDPOINT).origin : '');
         if (base) { const r = await fetch(base + '/api/billing/summary', { headers: await aiHeaders() }); const j = r.ok ? await r.json() : null;
           if (!dead) setSubDue(j && j.enabled && j.sub && ['due', 'grace', 'overdue', 'lapsed'].includes(j.sub.state) ? { state: j.sub.state, days: j.sub.daysLeft, through: j.sub.paidThrough, open: (j.invoices || []).find(v => v.status === 'open' || v.status === 'pending_transfer') } : null); } } catch { } } };
-    chk(); const h = setInterval(chk, 10 * 60000); return () => { dead = true; clearInterval(h); }; }, [me]);
-  useEffect(() => { if (!me || !auditReader) { setAuditFeed(null); return; } let dead = false;
-    const go = async () => { const r = await auditFetch(300); if (!dead && Array.isArray(r)) setAuditFeed(r); };
-    go(); const h = setInterval(go, 60000); return () => { dead = true; clearInterval(h); }; }, [me, auditReader, auditTick]);
+    const onVis = () => { if (!document.hidden && Date.now() - lastChk >= 10 * 60000) chk(); };
+    chk(); const h = setInterval(chk, 10 * 60000); document.addEventListener('visibilitychange', onVis);
+    return () => { dead = true; clearInterval(h); document.removeEventListener('visibilitychange', onVis); }; }, [me]);
+  /* v56.78.1 (خفض القراءات): كان يُعاد جلب آخر 300 إدخال كل دقيقة على كل جهاز قارئ للسجل، ومع كل عملية حفظ (auditTick) ⇒ حتى 18,000 قراءة/ساعة للجهاز.
+     الآن: جلب كامل مرة عند الدخول، ثم الجديد فقط (بعد آخر وقت خادم معروف بتداخل دقيقة، حتى 50) كل دقيقة والتبويب ظاهر،
+     وكل 15 دقيقة والتبويب مخفي إن كانت تنبيهات النشاط مفعّلة على الجهاز، وإلا يتوقف حتى عودته. الرفض بالقواعد يوقف التحديث. */
+  const auditGo = useRef(null);
+  useEffect(() => { if (!me || !auditReader) { setAuditFeed(null); auditGo.current = null; return; }
+    const P = auditPoller({ fetch: auditFetch, onFeed: setAuditFeed, quotaUntil: () => cloud.quotaUntil(), hidden: () => typeof document !== 'undefined' && document.hidden,
+      notify: () => { if (!(ROLES[me.role] || {}).admin) return false; const c = notifyCfg(); return !!c.on && c.cats.act !== false; } });
+    auditGo.current = P.go; P.start(); document.addEventListener('visibilitychange', P.onVis);
+    return () => { P.stop(); auditGo.current = null; document.removeEventListener('visibilitychange', P.onVis); }; }, [me, auditReader]);
+  useEffect(() => { if (!auditTick) return; const h = setTimeout(() => { if (auditGo.current) auditGo.current(); }, 1500); return () => clearTimeout(h); }, [auditTick]);   // حفظ من هذا الجهاز ⇒ الجديد فقط
   // السجل كما يُعرض: المحصّن (لقرّائه) + ما بقي في النبض قبل الترحيل؛ وفي وضع Firestore لا يُعرض لغير قرّائه
   const pulseA = useMemo(() => {
     if (auditFeed) return { ...pulse, audit: [...auditFeed, ...(pulse.audit || []).map(x => ({ ...x, legacy: true }))].sort((a, b) => (b.at || Date.parse(b.timestamp) || 0) - (a.at || Date.parse(a.timestamp) || 0)) };
@@ -5185,8 +5196,17 @@ function PlatformApp() {
     setTimeout(() => setSyncing(false), 350);
   }, []);
 
+  /* v56.78.1: التبويب المخفي أكثر من 3 دقائق يوقف الاستماع اللحظي (كان كل تغيير — نبضة كل جهاز كل دقيقتين، وكل حفظ فرع بكل أجزائه —
+     يُقرأ على الأجهزة المخفية أيضًا)، ويعود فور ظهوره: اللقطة الأولى بالبصمة نفسها لا تُنزّل الأجزاء */
+  const [bgPause, setBgPause] = useState(false);
+  useEffect(() => { if (typeof document === 'undefined') return undefined; let h = 0;
+    const on = () => { clearTimeout(h); if (document.hidden) h = setTimeout(() => setBgPause(true), LISTEN_PAUSE_MS); else setBgPause(false); };
+    document.addEventListener('visibilitychange', on); return () => { clearTimeout(h); document.removeEventListener('visibilitychange', on); }; }, []);
+  // v56.78.1: نفاد حصة قاعدة البيانات اليومية — شريط واضح (القراءة من ذاكرة طبقة التخزين، بلا أي قراءة سحابية)
+  const [quotaAt, setQuotaAt] = useState(0);
+  useEffect(() => { const t = setInterval(() => setQuotaAt(cloud.quotaUntil()), 30000); return () => clearInterval(t); }, []);
   useEffect(() => {
-    if (boot !== 'ready' || needAuth) return;
+    if (boot !== 'ready' || needAuth || bgPause) return;
     const subs = [];
     const wire = (slot, key, setter) => {
       const un = cloud.subscribe?.(key, (v) => {
@@ -5214,7 +5234,7 @@ function PlatformApp() {
     ctx.myBrIds.forEach(b => { const un = cloud.subscribe?.(brKey(b), (v) => { brCompose(b, v || {}).then(cv => { docsCache.current.br[b] = cv || {}; cacheRecompose(); }).catch(() => {}); }); if (un) subs.push(un); });   // v52.7: المفصول تُضم أشهره
     if (subs.length) setLive(true);
     return () => subs.forEach(u => u());
-  }, [boot, needAuth, refresh, brSetVer]);   // v27.3: brSetVer يُعيد بناء الاشتراكات عند تغيّر مجموعة الفروع (فرع جديد يظهر حيًّا بلا إعادة تحميل)
+  }, [boot, needAuth, refresh, brSetVer, bgPause]);   // v27.3: brSetVer يُعيد بناء الاشتراكات عند تغيّر مجموعة الفروع (فرع جديد يظهر حيًّا بلا إعادة تحميل)
   // v42.2: الاستماع للسجلات المستقلة متى فُعّلت القراءة منها (وإلا يبقى مستند الفرع وحده كما كان)
   useEffect(() => {
     if (boot !== 'ready' || needAuth || !clrOnRead) { setClRecs(null); return; }
@@ -5285,13 +5305,17 @@ function PlatformApp() {
     // v15.28: مع الاستماع اللحظي (الذي يوصل كل تغيير فور وقوعه) يكفي استطلاع احتياطي كل
     // 5 دقائق بدل 45 ثانية — خفض قراءات الاستطلاع نحو 7 أضعاف دون أي تأثير على الفورية.
     // v56.69 (خفض القراءات): مع الاستماع اللحظي الاستطلاع الاحتياطي كل 15 دقيقة بدل 5؛ وبلا استماع كما كان
+    // v56.78.1: سلسلة مواعيد بدل فاصل ثابت — في Firestore بلا استماع تباعد متزايد 30 ث ← 15 د (كان كل 8 ثوانٍ)، وبعد نفاد الحصة
+    //   لا استطلاع قبل موعد الاستئناف (10 دقائق على الأقل). خارج Firestore ومع الاستماع: الفاصل كما كان. المخفي لا يقرأ (refresh يتجاهله).
     let lastVis = 0;
-    const t = setInterval(() => refresh(true), live ? POLL_LIVE_MS : 8000);
+    const L = pollLoop({ base: live ? POLL_LIVE_MS : 8000, fs: cloud.mode === 'firestore', live, quotaUntil: () => cloud.quotaUntil(),
+      tick: async () => { await refresh(true); setQuotaAt(cloud.quotaUntil()); } });
     // v27.1: العودة إلى التبويب = مزامنة فورية (الاستطلاع الدوري يتوقف والتبويب مخفي، فقد يتأخر ما سجّلته الفروع)
     // v56.69: مرة في الدقيقة على الأكثر مع الاستماع اللحظي (التنقل المتكرر بين التطبيقات على الجوال كان يعيد قراءة كل المستندات)
-    const onVis = () => { if (typeof document === 'undefined' || document.hidden) return; if (live && Date.now() - lastVis < 60000) return; lastVis = Date.now(); refresh(true); };
+    // v56.78.1: مرة كل 5 دقائق مع الاستماع (عودته بعد الإيقاف تجلب الجديد أصلًا)، ولا شيء أثناء نفاد الحصة
+    const onVis = () => { if (typeof document === 'undefined' || document.hidden || cloud.quotaUntil()) return; if (live && Date.now() - lastVis < VIS_REFRESH_GAP_MS) return; lastVis = Date.now(); refresh(true); };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis);
-    return () => { clearInterval(t); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis); };
+    return () => { L.stop(); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis); };
   }, [boot, live, refresh]);
 
   // v9: نضبط نطاق فروع الجلسة بعد الإقلاع.
@@ -6119,6 +6143,14 @@ function PlatformApp() {
             );
           })()}
 
+          {/* v56.78.1: نفاد حصة القراءة/الكتابة اليومية — لا محاولات متكررة حتى موعد الاستئناف */}
+          {quotaAt > 0 && (
+            <div className="mq-quota" role="status" style={{ background: 'rgba(217,84,77,.12)', borderBottom: '1px solid rgba(217,84,77,.42)', color: 'var(--rose)', padding: '9px 20px', fontSize: 12, display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
+              <AlertTriangle size={15} />
+              {TX('نفدت حصة قاعدة البيانات اليومية — تتجدد قرابة 11:00 صباحًا')}
+              <span style={{ color: 'var(--dim)' }}>{TX('البيانات المعروضة من هذا الجهاز، والمحاولة التالية تلقائيًا بعد')} {Math.max(1, Math.round((quotaAt - Date.now()) / 60000))} {TX('دقيقة')}</span>
+            </div>
+          )}
           {/* v51.3 (S4): اشتراك «للقراءة فقط» — القواعد على الخادم ترفض أي حفظ؛ هذا تنبيه فقط */}
           {subDue && !(TENANT.status === 'readonly' || subLive === 'readonly' || subLive === 'suspended') && (
             <div className="mq-sub-due" style={{ background: 'rgba(217,168,62,.14)', borderBottom: '1px solid rgba(217,168,62,.45)', color: 'var(--amber)', padding: '9px 20px', fontSize: 12, display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -17091,7 +17123,7 @@ async function ctlIdentity() {
     const u = a.currentUser; email = u && u.email ? u.email.toLowerCase() : ''; } catch { email = ''; }
   if (!email) return null;
   if (!_ctlId || _ctlId.email !== email) {
-    let role = ''; try { const m = await f.getDoc(f.doc(f.db, 'members', email)); role = (m.exists() && (m.data() || {}).role) || ''; } catch { role = ''; }
+    let role = ''; try { const m = await f.getDoc(f.doc(f.db, 'members', email)); meterAdd('members'); role = (m.exists() && (m.data() || {}).role) || ''; } catch { role = ''; }
     _ctlId = { email, role };
   }
   return { f, ..._ctlId };
@@ -17113,14 +17145,17 @@ async function logAudit(entry) {
   try { const pu = (await cloud.get(KEYS.pulse, { presence: {}, audit: [] })) || { presence: {}, audit: [] }; await cloud.set(KEYS.pulse, { ...pu, audit: [entry, ...(pu.audit || [])].slice(0, 150) }); return true; } catch { return false; }
 }
 /** آخر إدخالات السجل المحصّن بشكل السجل القديم (لقرّائه فقط — القواعد تمنع غيرهم) */
-async function auditFetch(max = 300) {
+// v56.78.1: sinceMs ⇒ الجديد فقط (وقت الخادم أحدث منه) — قراءة واحدة إن لم يوجد جديد؛ srvAt = وقت الخادم (مؤشر الجلب التالي)
+async function auditFetch(max = 300, sinceMs = 0) {
   const c = await ctlIdentity(); if (!c) return null;
   try {
-    const s = await ctlTimeout(c.f.getDocs(c.f.query(c.f.collection(c.f.db, 'audit_log'), c.f.orderBy('at', 'desc'), c.f.limit(max))));
+    const q = sinceMs > 0 ? c.f.query(c.f.collection(c.f.db, 'audit_log'), c.f.where('at', '>', c.f.Timestamp.fromMillis(sinceMs)), c.f.orderBy('at', 'desc'), c.f.limit(max))
+      : c.f.query(c.f.collection(c.f.db, 'audit_log'), c.f.orderBy('at', 'desc'), c.f.limit(max));
+    const s = await ctlTimeout(c.f.getDocs(q)); meterAdd('audit', Math.max(1, s.docs.length));
     return s.docs.map(x => { const d = x.data() || {}; const ms = d.at && d.at.toMillis ? d.at.toMillis() : 0; const t = d.legacy && d.origAt ? d.origAt : new Date(ms || Date.now()).toISOString();
-      return { id: x.id, at: d.legacy && d.origAt ? Date.parse(d.origAt) || ms : ms, timestamp: t, userName: d.userName || d.email, userRole: d.role, email: d.email, branchId: d.branchId || '',
+      return { id: x.id, srvAt: ms, at: d.legacy && d.origAt ? Date.parse(d.origAt) || ms : ms, timestamp: t, userName: d.userName || d.email, userRole: d.role, email: d.email, branchId: d.branchId || '',
         actionType: d.actionType || '', targetType: d.targetType || '', targetId: d.targetId || '', title: d.title, details: d.details || '', legacy: !!d.legacy, verified: !d.legacy }; });
-  } catch (e) { return { denied: true }; }
+  } catch (e) { cloud.noteQuota(e); return e && (e.code === 'permission-denied' || e.code === 'PERMISSION_DENIED') ? { denied: true } : null; }   // v56.78.1: الرفض وحده يوقف التحديث؛ المهلة/الشبكة/الحصة ⇒ إعادة في الموعد
 }
 /** بصمة أرقام السجل لحظة التوقيع — أي تعديل لاحق على الأرقام يغيّرها */
 function sigDigest(kind, x) {
@@ -18995,14 +19030,14 @@ async function loadSignoffs(me, branchIds, force) {
   try {
     const qs = central ? [c.f.query(c.f.collection(c.f.db, 'signoffs'), c.f.where('at', '>=', since))]
       : (branchIds || []).filter(Boolean).slice(0, 30).map(b => c.f.query(c.f.collection(c.f.db, 'signoffs'), c.f.where('branchId', '==', b)));
-    const snaps = await ctlTimeout(Promise.all(qs.map(q => c.f.getDocs(q))));
+    const snaps = await ctlTimeout(Promise.all(qs.map(q => c.f.getDocs(q)))); snaps.forEach(sn => meterAdd('signoffs', Math.max(1, sn.docs.length)));
     const list = snaps.flatMap(s => s.docs.map(x => ({ id: x.id, ...(x.data() || {}), atMs: (x.data() || {}).at && (x.data() || {}).at.toMillis ? x.data().at.toMillis() : 0 })));
     _sigCache = { t: Date.now(), key, list }; return list;
   } catch { return null; }
 }
 let _release = null;
 async function loadRelease() { const c = await ctlIdentity(); if (!c) return null;
-  try { const s = await c.f.getDoc(c.f.doc(c.f.db, 'platform', 'release')); _release = s.exists() ? s.data() : { minCv: 0, cutover: '' }; return _release; } catch { return null; } }
+  try { const s = await c.f.getDoc(c.f.doc(c.f.db, 'platform', 'release')); meterAdd('release'); _release = s.exists() ? s.data() : { minCv: 0, cutover: '' }; return _release; } catch { return null; } }
 /** المدير بإصدار أحدث يرفع الحد الأدنى تلقائيًا (التحديث الإجباري)، ويُثبَّت تاريخ بدء التوقيع أول مرة */
 async function raiseRelease(me) {
   const c = await ctlIdentity(); if (!c || !(ROLES[me && me.role] || {}).admin) return null;
