@@ -177,19 +177,15 @@ const bal = (A) => Object.fromEntries(A.accounts.map(a => [a.code, Math.round(((
 const cashOf = (A, name) => (A.accounts.find(a => a.name === 'صندوق ' + name) || {}).code;
 const balByName = (A) => Object.fromEntries(A.accounts.map(a => [a.name, Math.round(((a.debit || 0) - (a.credit || 0)) * 100)]));
 
-test('seedBranchAccounts: الرموز نفسها التي يحسبها buildAccounting اليوم (الصندوق والبنك والوسيط) — والمفتاح مطفأ افتراضيًا', () => {
+test('seedBranchAccounts: الرموز التي يستعملها buildAccounting اليوم فقط (قرار المجلس: الربط الصريح وبلا بنك ⇒ null) — والمفتاح مطفأ افتراضيًا', () => {
   const org = bigOrg(), T = E.seedBranchAccounts(org);
-  assert.deepEqual(T.b1, { cash: '1111', bank: '1211', clr: '1911' });
-  assert.deepEqual(T.b5, { cash: '1115', bank: '1215', clr: '1915' });
+  assert.deepEqual(T, { b1: { cash: '1111', bank: '1211', clr: '1911' }, b2: { cash: '1112', bank: null, clr: null }, b3: { cash: '1113', bank: '1213', clr: '1913' },
+    b4: { cash: '1114', bank: '1214', clr: '1914' }, b5: { cash: '1115', bank: null, clr: '1915' } });
   const A = E.buildAccounting(org, bigOps()), codes = new Set(A.accounts.map(a => a.code));
-  org.branches.forEach((b, i) => {
-    assert.equal(cashOf(A, b.name), T[b.id].cash, 'صندوق ' + b.name);
-    const hasBank = !!(b.bankName || b.bankIban || b.bankAcc);
-    if (hasBank && !b.bankAcc) { assert.ok(codes.has(T[b.id].bank), 'بنك ' + b.name); }
-    if (hasBank) assert.ok(codes.has(T[b.id].clr), 'وسيط ' + b.name);
-    else { assert.ok(!codes.has(T[b.id].bank) && !codes.has(T[b.id].clr), 'لا بنك ولا وسيط لفرع بلا بنك (محجوزان فقط)'); }
-  });
-  assert.ok(!codes.has('1215'), 'الربط الصريح b.bankAcc يبقى أولًا: لا بنك تلقائي للخامس');
+  const branchCodes = new Set(A.accounts.filter(a => /^1[129]\d\d$/.test(a.code) && !['1101', '1201'].includes(a.code)).map(a => a.code));
+  assert.deepEqual([...branchCodes].sort(), Object.values(T).flatMap(e => [e.cash, e.bank, e.clr]).filter(Boolean).sort(), 'كل رمز في البذر مستعمل اليوم وكل رمز فرع مستعمل في البذر');
+  org.branches.forEach(b => assert.equal(cashOf(A, b.name), T[b.id].cash, 'صندوق ' + b.name));
+  assert.ok(!codes.has('1215') && !codes.has('1212') && !codes.has('1912'));
   assert.equal(E.bankOfBranch(org, 'b5'), '1201');
   assert.equal(E.acctMapOn(org), false); assert.equal(E.acctMapOn({ acctMap: {} }), false); assert.equal(E.acctMapOn({ acctMap: { on: true } }), true);
   assert.deepEqual(E.branchAcctErrors(org, T), [], 'البذر صالح للحفظ');
@@ -204,7 +200,7 @@ test('التفعيل بعد البذر على بيانات متعددة الفر
   const A1 = E.buildAccounting(on, ops);
   assert.deepEqual(lines(A1), lines(A0)); assert.deepEqual(bal(A1), bal(A0));
   assert.deepEqual(A1.accounts.map(a => [a.code, a.name]), A0.accounts.map(a => [a.code, a.name]));
-  assert.deepEqual(E.buildAccounting({ ...org, acctMap: { on: true } }, ops).entries, A0.entries, 'مفعّل بلا جدول محفوظ ⇒ البذر نفسه');
+  assert.deepEqual(E.buildAccounting({ ...org, acctMap: { on: true } }, ops).entries, A0.entries, 'مفعّل بلا صف محفوظ ⇒ رمز الموضع كما اليوم (والتفعيل نفسه مشروط بصف لكل فرع)');
   assert.deepEqual(E.branchBanks(on), E.branchBanks(org)); org.branches.forEach(b => assert.equal(E.bankOfBranch(on, b.id), E.bankOfBranch(org, b.id)));
   const lt = { ...org, periodLocks: { lockedThrough: '2026-10' } };
   assert.equal(E.lockedLedgerChanged(lt, ops, { ...lt, branchAccounts: E.seedBranchAccounts(org), acctMap: { on: true } }, ops), false, 'lockedLedgerChanged: لا تغيير');
@@ -229,20 +225,61 @@ test('إعادة ترتيب الفروع أو إزالة فرع من الوسط 
 
 test('فرع جديد بعد فرع معطّل أو محذوف ⇒ أول رمز لم يُستعمل أبدًا (لا يُعاد رمز قديم)، ولا حذف ولا تعديل لرمز محفوظ', () => {
   const org = mkOrg({ branches: brs(3) }), T = E.seedBranchAccounts(org);
+  assert.deepEqual(T.b3, { cash: '1113', bank: null, clr: null });
   const saved = { ...org, branches: [org.branches[0], { ...org.branches[1], isActive: false }], branchAccounts: T };   // الثالث أُزيل من القائمة ورمزه في الجدول
   const withNew = { ...saved, branches: [...saved.branches, { id: 'bN', name: 'جديد', isActive: true }] };
   const F = E.branchAcctFill(withNew);
-  assert.deepEqual(F.bN, { cash: '1114', bank: '1214', clr: '1914' }, 'ليس 1113 (رمز الفرع الثالث المحفوظ)');
+  assert.deepEqual(F.bN, { cash: '1114', bank: null, clr: null }, 'ليس 1113 (رمز الفرع الثالث المحفوظ)');
   assert.deepEqual(E.branchAcctUnsaved(withNew), ['bN']);
   assert.deepEqual(E.branchAcctErrors(withNew, F), []);
-  const A = E.buildAccounting({ ...withNew, acctMap: { on: true } }, {});
-  assert.equal(cashOf(A, 'جديد'), '1114');
+  assert.ok(E.branchAcctErrors(withNew, withNew.branchAccounts).some(e => /«جديد» بلا ربط/.test(e)), 'التفعيل يُرفض ما لم يُحفظ صف لكل فرع');
+  assert.equal(E.branchAcctSync(withNew), withNew, 'مطفأ ⇒ لا مزامنة');
+  const S = E.branchAcctSync({ ...withNew, acctMap: { on: true } });   // مفعّل: الحفظ نفسه يكتب الصف
+  assert.deepEqual(S.branchAccounts.bN, { cash: '1114', bank: null, clr: null }); assert.deepEqual(S.branchAccounts.b3, T.b3, 'المحفوظ لا يُمس');
+  assert.equal(cashOf(E.buildAccounting(S, {}), 'جديد'), '1114');
+  assert.equal(E.branchAcctSync(S), S, 'لا تغيير ⇒ المنشأة نفسها');
   assert.equal(E.branchAcctNext('cash', new Set(['1111', '1112', '1114'])), '1113');
   // مخصص يشغل الرمز التالي ⇒ يتخطاه
   assert.equal(E.branchAcctFill({ ...withNew, customAccounts: [{ code: '1114', name: 'صندوق مستورد', kind: 'asset' }] }).bN.cash, '1115');
   const del = { ...F }; delete del.b3;
   assert.ok(E.branchAcctErrors(withNew, del).some(e => /لا يُحذف/.test(e)), 'لا حذف');
   assert.ok(E.branchAcctErrors(withNew, { ...F, b1: { ...F.b1, cash: '1150' } }).some(e => /لا يُعدَّل رمز محفوظ/.test(e)), 'لا تعديل');
+});
+
+test('مراجعة المجلس: حساب مخصّص 1212 مربوط صراحةً كبنك الفرع الثاني، و1213 مخصّص والفرع الثالث بلا بنك ⇒ البذر صالح، والتفعيل لا يغيّر شيئًا', () => {
+  const org = mkOrg({ branches: [{ id: 'b1', name: 'أ', isActive: true, bankName: 'بنك' }, { id: 'b2', name: 'ب', isActive: true, bankName: 'بنك', bankAcc: '1212' }, { id: 'b3', name: 'ج', isActive: true }],
+    customAccounts: [{ code: '1212', name: 'بنك ب المستورد', kind: 'asset' }, { code: '1213', name: 'حساب مستورد', kind: 'asset' }] });
+  const T = E.seedBranchAccounts(org);
+  assert.deepEqual(T, { b1: { cash: '1111', bank: '1211', clr: '1911' }, b2: { cash: '1112', bank: null, clr: '1912' }, b3: { cash: '1113', bank: null, clr: null } });
+  assert.deepEqual(E.branchAcctErrors(org, T), [], 'لا تصادم مع رمز غير مخصّص فعلًا');
+  const ops = { closings: [{ id: 'k1', branchId: 'b2', date: '2026-05-01', status: 'approved', totalRevenue: 100, cashSales: 40, cardSales: 60, expenses: [], totalExpenses: 0, actualCashCount: 40, variance: 0 }] };
+  const A0 = E.buildAccounting(org, ops), A1 = E.buildAccounting({ ...org, branchAccounts: T, acctMap: { on: true } }, ops);
+  assert.deepEqual(lines(A1), lines(A0)); assert.deepEqual(bal(A1), bal(A0)); assert.equal(bal(A1)['1212'], 6000, 'بطاقات الفرع الثاني في بنكه المربوط صراحةً');
+});
+
+test('مراجعة المجلس: حذف فرع غير محفوظ قبل الحفظ لا ينقل رمزًا، والحساب المخصّص برمز مخصّص لفرع يُرفض، وبنك يُضاف لفرع والربط مفعّل ⇒ رمز جديد وأرصدة منفصلة', () => {
+  const org = mkOrg({ branches: [{ id: 'b1', name: 'أ', isActive: true, bankName: 'بنك' }, { id: 'b2', name: 'ب', isActive: true }, { id: 'b3', name: 'ج', isActive: true }] });
+  const on = { ...org, branchAccounts: E.seedBranchAccounts(org), acctMap: { on: true } };
+  // فرع رابع أُنشئ والربط مفعّل ⇒ صفه كُتب في الحفظ نفسه؛ ثم حُذف الثاني ⇒ لا ينتقل أي رمز
+  const c4 = E.branchAcctSync({ ...on, branches: [...on.branches, { id: 'b4', name: 'د', isActive: true }] });
+  assert.equal(c4.branchAccounts.b4.cash, '1114');
+  const del = { ...c4, branches: c4.branches.filter(b => b.id !== 'b2') }, Ad = E.buildAccounting(del, {});
+  assert.deepEqual(['ج', 'د'].map(n => cashOf(Ad, n)), ['1113', '1114']);
+  assert.deepEqual(E.branchAcctErrors(del, del.branchAccounts), [], 'المحذوف يحتفظ بصفه');
+  // الحساب المخصّص: الرمز المخصّص لفرع محجوز (صندوق/بنك/وسيط)، وغير المخصّص حر
+  const M = E.braAssignedCodes(on);
+  assert.match(M.get('1211'), /البنك «أ»/); assert.match(M.get('1112'), /الصندوق «ب»/); assert.equal(M.has('1212'), false, 'لا بنك للثاني ⇒ 1212 حر');
+  assert.equal(E.braAssignedCodes(org).size, 0, 'بلا جدول محفوظ ⇒ لا حجز');
+  const acc = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
+  assert.match(acc, /braAssignedCodes\(org\)\.get\(code\)/); assert.match(acc, /braAssignedCodes\(d\)\.get\(code\)[\s\S]{0,80}throw new Error\('الرمز ' \+ code \+ ' مخصّص لـ '/);
+  // بنك يُضاف للفرع الثالث والربط مفعّل ⇒ أول رمز لم يُستعمل (1212 لا 1213) ووسيط جديد، وأرصدة البنكين منفصلة
+  const bk = E.branchAcctSync({ ...on, branches: on.branches.map(b => b.id === 'b3' ? { ...b, bankName: 'بنك ج' } : b) });
+  assert.deepEqual(bk.branchAccounts.b3, { cash: '1113', bank: '1212', clr: '1912' }); assert.deepEqual(bk.branchAccounts.b1, on.branchAccounts.b1);
+  const cl = (id, b, v) => ({ id, branchId: b, date: '2026-05-02', status: 'approved', totalRevenue: v, cashSales: 0, cardSales: v, expenses: [], totalExpenses: 0, actualCashCount: 0, variance: 0 });
+  const B = bal(E.buildAccounting(bk, { closings: [cl('k1', 'b1', 100), cl('k3', 'b3', 250)] }));
+  assert.equal(B['1211'], 10000); assert.equal(B['1212'], 25000);
+  for (const src of ['../mods/admin/Admin.jsx', '../mods/pos/QrBranchesView.jsx']) assert.match(fs.readFileSync(new URL(src, import.meta.url), 'utf8'), /commitOrg\(d => branchAcctSync\(\{ \.\.\.d, branches:/, src);
+  assert.match(fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), /next = mutator\([^\n]*\n[^\n]*\n\s*next = branchAcctSync\(next\);/, 'commitOrg يزامن كل حفظ');
 });
 
 test('التصادم يُرفض برسالة عربية: مكرر داخل الجدول، حساب مخصّص، حساب ثابت، وعائلة خاطئة', () => {
@@ -262,9 +299,13 @@ test('التصادم يُرفض برسالة عربية: مكرر داخل ال�
 test('branchAcctRows: جدول المراجعة (الاسم ← الصندوق/البنك/الوسيط) مع الربط الصريح وحالة الحفظ', () => {
   const org = bigOrg(), R = E.branchAcctRows(org);
   assert.deepEqual(R.map(r => [r.name, r.cash, r.bank, r.clr, r.bankLink, r.hasBank, r.saved, r.samePos]), [
-    ['الأول', '1111', '1211', '1911', '', true, false, true], ['الثاني', '1112', '1212', '1912', '', false, false, true], ['الثالث', '1113', '1213', '1913', '', true, false, true],
-    ['الرابع', '1114', '1214', '1914', '', true, false, true], ['الخامس', '1115', '1215', '1915', '1201', true, false, true]]);
-  assert.equal(E.branchAcctRows({ ...org, branchAccounts: E.seedBranchAccounts(org) }).every(r => r.saved), true);
+    ['الأول', '1111', '1211', '1911', '', true, false, true], ['الثاني', '1112', '', '', '', false, false, true], ['الثالث', '1113', '1213', '1913', '', true, false, true],
+    ['الرابع', '1114', '1214', '1914', '', true, false, true], ['الخامس', '1115', '', '1915', '1201', true, false, true]]);
+  const sv = { ...org, branchAccounts: E.seedBranchAccounts(org) };
+  assert.equal(E.branchAcctRows(sv).every(r => r.saved), true);
+  const nb = { ...sv, branches: sv.branches.map(b => b.id === 'b2' ? { ...b, bankName: 'بنك' } : b) };
+  assert.deepEqual(E.branchAcctUnsaved(nb), ['b2'], 'بنك أُضيف بعد الحفظ ⇒ الصف ناقص');
+  assert.deepEqual(E.branchAcctFill(nb).b2, { cash: '1112', bank: '1212', clr: '1912' }, 'مطفأ: يُقترح رمز الموضع الذي يستعمله المحرك اليوم إن كان حرًّا');
 });
 
 // ═══ ٣) بطاقة سجلات العمليات (عرض فقط) ═══

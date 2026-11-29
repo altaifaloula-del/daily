@@ -944,11 +944,10 @@ const payLabel = (pm) => {
 const branchBanks = (org) => {
   const out = []; const seen = new Set();
   const validAcc = (code) => !!code && (String(code) === '1201' || ((org && org.customAccounts) || []).some(ca => String(ca.code) === String(code)));
-  const bra = acctMapOn(org) ? branchAcctFill(org) : null;   // v56.73: الجدول الثابت حين يُفعَّل (كما buildAccounting)
   (org?.branches || []).forEach((b, i) => {
     if (!(b && ((b.bankName && String(b.bankName).trim()) || (b.bankIban && String(b.bankIban).trim()) || (b.bankAcc && String(b.bankAcc).trim())))) return;
     // v15.21: الربط الصريح بحساب من الدليل يتقدّم على الكود التلقائي؛ 1201 لا يُكرَّر (مُدرج كخيار ثابت في القوائم)
-    const code = validAcc(b.bankAcc) ? String(b.bankAcc) : ((bra && bra[b.id] && bra[b.id].bank) ? String(bra[b.id].bank) : '12' + String(11 + i));
+    const code = validAcc(b.bankAcc) ? String(b.bankAcc) : braCodeOf(org, b, i, 'bank');   // v56.73: الجدول المحفوظ حين يُفعَّل (كما buildAccounting)
     if (code === '1201' || seen.has(code)) return;
     seen.add(code);
     const ca = ((org && org.customAccounts) || []).find(x => String(x.code) === code);
@@ -970,8 +969,7 @@ const bankOfBranch = (org, branchId) => {
   const has = !!(b && ((b.bankName && String(b.bankName).trim()) || (b.bankIban && String(b.bankIban).trim()) || (b.bankAcc && String(b.bankAcc).trim())));
   if (!has) return '1201';
   const validAcc = (code) => !!code && (String(code) === '1201' || ((org && org.customAccounts) || []).some(ca => String(ca.code) === String(code)));
-  const bra = acctMapOn(org) ? branchAcctFill(org) : null;   // v56.73
-  return validAcc(b.bankAcc) ? String(b.bankAcc) : ((bra && bra[b.id] && bra[b.id].bank) ? String(bra[b.id].bank) : '12' + String(11 + i));
+  return validAcc(b.bankAcc) ? String(b.bankAcc) : braCodeOf(org, b, i, 'bank');   // v56.73: الجدول المحفوظ حين يُفعَّل (كما buildAccounting)
 };
 const stAddDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 // أرقام الكشوف: فواصل آلاف، أرقام عربية-هندية، أقواس سالبة، رموز عملة
@@ -2812,20 +2810,25 @@ const acctSafeOps = (ops) => { const C = ops && ops.closings; if (!Array.isArray
   return { ...ops, closings: C.map(c => (c && c.date != null && typeof c.date !== 'string') ? { ...c, date: acctCloseDate(c.date) } : c) }; };
 /* ══════ v56.73 — المرحلة 3 (§4): ربط ثابت لحسابات الفروع (org.branchAccounts + org.acctMap) — مطفأ افتراضيًا ══════
    اليوم: صندوق الفرع '11'+(11+i)، بنكه '12'+(11+i) (ما لم يُربط صراحةً بحساب من الدليل b.bankAcc)، ووسيطه '19'+(11+i) — i = ترتيب الفرع في القائمة.
-   org.branchAccounts = { <branchId>: { cash, bank, clr } } يُبذر بالرموز نفسها حرفيًا (seedBranchAccounts) ويراجعه المالك قبل الحفظ.
-   حين org.acctMap.on: المحرك يأخذ رموز الفرع من الجدول (لا من ترتيبه)؛ وحين مطفأ (الافتراضي): السلوك القائم حرفيًا.
-   • رمزا البنك والوسيط يُحجزان لكل فرع حتى لو لم يكن له بنك اليوم (يُستعملان فقط متى صار له بنك — كما يحسبهما المحرك اليوم)،
-     والربط الصريح b.bankAcc يبقى أولًا كما هو منذ v15.21.
-   • فرع جديد: أول رمز لم يُستعمل أبدًا في عائلته (لا يُعاد رمز فرع معطّل أو محذوف)، ولا حذف ولا تعديل لرمز محفوظ، ورفض التكرار والتصادم
-     مع الحسابات المخصّصة والثابتة (branchAcctErrors). التفعيل يمر على lockedLedgerChanged (صيانة النظام + commitOrg). */
+   org.branchAccounts = { <branchId>: { cash, bank|null, clr|null } } يُبذر بالرموز التي يستعملها المحرك فعلًا اليوم (seedBranchAccounts) ويراجعه المالك قبل الحفظ.
+   قرار المجلس (مراجعة v56.73): البنك والوسيط يُبذران فقط لفرع يستعملهما اليوم — الربط الصريح b.bankAcc ⇒ bank:null (لا حجز)، وبلا بنك ⇒ bank:null, clr:null.
+   حين org.acctMap.on: المحرك يأخذ الرموز من الجدول المحفوظ وحده (لا تخصيص ديناميكي)، والتفعيل يُرفض ما لم يكن لكل فرع صف محفوظ مكتمل؛
+   وكل حفظ للمنشأة والمفتاح مفعّل يكتب صف الفرع الجديد/البنك الجديد في الحفظ نفسه (branchAcctSync — commitOrg وحفظ الفروع): أول رمز لم يُستعمل أبدًا في عائلته.
+   وحين مطفأ (الافتراضي): السلوك القائم حرفيًا. لا حذف ولا تعديل لرمز محفوظ، والتصادم يُرفض للرموز المخصّصة فعلًا فقط (branchAcctErrors).
+   التفعيل يمر على lockedLedgerChanged (صيانة النظام + commitOrg). */
 const BRA_FAM = { cash: '11', bank: '12', clr: '19' };
 const BRA_FAM_AR = { cash: 'الصندوق', bank: 'البنك', clr: 'الوسيط' };
 const acctMapOn = (org) => !!(org && org.acctMap && org.acctMap.on);
 const braPos = (fam, i) => BRA_FAM[fam] + String(11 + i);
-/** البذر: الرموز التي يحسبها buildAccounting اليوم من موضع كل فرع — حرفيًا */
+const braHasBank = (b) => !!(b && ((b.bankName && String(b.bankName).trim()) || (b.bankIban && String(b.bankIban).trim()) || (b.bankAcc && String(b.bankAcc).trim())));
+const braValidBankAcc = (org, code) => !!code && (String(code) === '1201' || ((org && org.customAccounts) || []).some(ca => String(ca.code) === String(code)));
+/** ما يحتاجه الفرع من رموز كما يحسبه المحرك: الصندوق دائمًا، والبنك إن كان له بنك بلا ربط صريح صالح، والوسيط إن كان له بنك */
+const braNeeds = (org, b) => ({ cash: true, bank: braHasBank(b) && !braValidBankAcc(org, b.bankAcc), clr: braHasBank(b) });
+/** البذر: الرموز التي يستعملها buildAccounting اليوم من موضع كل فرع — حرفيًا، وما لا يستعمله null */
 function seedBranchAccounts(org) {
   const out = {};
-  ((org && org.branches) || []).forEach((b, i) => { if (!b || !b.id || out[b.id]) return; out[b.id] = { cash: braPos('cash', i), bank: braPos('bank', i), clr: braPos('clr', i) }; });
+  ((org && org.branches) || []).forEach((b, i) => { if (!b || !b.id || out[b.id]) return; const n = braNeeds(org, b);
+    out[b.id] = { cash: braPos('cash', i), bank: n.bank ? braPos('bank', i) : null, clr: n.clr ? braPos('clr', i) : null }; });
   return out;
 }
 /** رموز الحسابات التي يُنشئها المحرك لغير الفروع (الثابتة والمصروفات والتطبيقات والمستودعات…) — للتصادم */
@@ -2834,35 +2837,58 @@ function braFixedCodes(org) {
   try { return new Set(buildAccounting(o, {}).accounts.map(a => String(a.code))); } catch { return new Set(); }
 }
 const braCustomCodes = (org) => new Set(((org && org.customAccounts) || []).filter(c => c && c.code != null).map(c => String(c.code)));
-const braTableCodes = (T) => { const s = new Set(); Object.values(T || {}).forEach(e => Object.keys(BRA_FAM).forEach(f => { if (e && e[f] != null && e[f] !== '') s.add(String(e[f])); })); return s; };
+const braVal = (v) => v != null && v !== '';
+const braTableCodes = (T) => { const s = new Set(); Object.values(T || {}).forEach(e => Object.keys(BRA_FAM).forEach(f => { if (e && braVal(e[f])) s.add(String(e[f])); })); return s; };
+/** الرموز المخصّصة فعلًا في الجدول المحفوظ ← وصفها (لرفض حساب مخصّص يصطدم بها في دليل الحسابات) */
+function braAssignedCodes(org) {
+  const T = braSaved(org) || {}, M = new Map(), nameOf = (id) => (((org && org.branches) || []).find(b => b && b.id === id) || {}).name || id;
+  Object.keys(T).forEach(id => Object.keys(BRA_FAM).forEach(f => { const c = T[id] && T[id][f]; if (braVal(c)) M.set(String(c), BRA_FAM_AR[f] + ' «' + nameOf(id) + '»'); }));
+  return M;
+}
 /** أول رمز لم يُستعمل أبدًا في العائلة (يبدأ من موضع الفرع الأول كما اليوم: 1111، 1211، 1911) */
 function branchAcctNext(fam, used) {
   for (let k = 11; k < 100000; k++) { const c = BRA_FAM[fam] + String(k); if (!used.has(c)) return c; }
   return '';
 }
 const braSaved = (org) => { const T = org && org.branchAccounts; return T && typeof T === 'object' && !Array.isArray(T) ? T : null; };
-/** الجدول الكامل: المحفوظ كما هو، وما لا رمز له يأخذ أول رمز غير مستعمل — وبلا جدول محفوظ: البذر */
+/** يكمل الجدول: صف لكل فرع بلا صف، ورمز لكل حاجة بلا رمز (بنك أُضيف لاحقًا). المحفوظ لا يُمس.
+    preferPos: يُفضَّل رمز الموضع الذي يستعمله المحرك اليوم إن كان حرًّا (حين الربط مطفأ — فلا يتغير قيد عند التفعيل)؛ وإلا أول رمز لم يُستعمل. */
+function braComplete(org, prev, preferPos) {
+  const out = {}; Object.keys(prev || {}).forEach(id => { out[id] = { ...(prev[id] || {}) }; });
+  const bs = ((org && org.branches) || []).map((b, i) => [b, i]).filter(([b]) => b && b.id);
+  const todo = bs.filter(([b]) => { const e = out[b.id], n = braNeeds(org, b); return !e || Object.keys(BRA_FAM).some(f => n[f] && !braVal(e[f])); });
+  if (!todo.length) return out;
+  const used = new Set([...braFixedCodes(org), ...braCustomCodes(org), ...braTableCodes(out)]);
+  todo.forEach(([b, i]) => { const e = out[b.id] || (out[b.id] = { cash: null, bank: null, clr: null }), n = braNeeds(org, b);
+    Object.keys(BRA_FAM).forEach(f => { if (!(f in e)) e[f] = null; if (!n[f] || braVal(e[f])) return;
+      const p = braPos(f, i), c = preferPos && !used.has(p) ? p : branchAcctNext(f, used); used.add(c); e[f] = c; }); });
+  return out;
+}
+/** الجدول المقترح للمراجعة في صيانة النظام: بلا جدول محفوظ = البذر؛ ومعه = المحفوظ كما هو + إكمال الناقص */
 function branchAcctFill(org) {
   const prev = braSaved(org);
   if (!prev || !Object.keys(prev).length) return seedBranchAccounts(org);
-  const out = {}; Object.keys(prev).forEach(id => { out[id] = { ...(prev[id] || {}) }; });
-  const need = ((org && org.branches) || []).filter(b => b && b.id && Object.keys(BRA_FAM).some(f => !out[b.id] || out[b.id][f] == null || out[b.id][f] === ''));
-  if (!need.length) return out;
-  const used = new Set([...braFixedCodes(org), ...braCustomCodes(org), ...braTableCodes(out)]);
-  need.forEach(b => { const e = out[b.id] || (out[b.id] = {});
-    Object.keys(BRA_FAM).forEach(f => { if (e[f] != null && e[f] !== '') return; const c = branchAcctNext(f, used); used.add(c); e[f] = c; }); });
-  return out;
+  return braComplete(org, prev, !acctMapOn(org));
 }
-/** فروع بلا ربط محفوظ (تأخذ رمزها من branchAcctFill حتى يُحفظ الجدول) */
-const branchAcctUnsaved = (org) => { const T = braSaved(org) || {}; return ((org && org.branches) || []).filter(b => b && b.id && !T[b.id]).map(b => b.id); };
-/** أخطاء جدول الربط (رسائل عربية) — [] = صالح للحفظ */
+/** حين الربط مفعّل: يكتب صف الفرع الجديد/رمز البنك الجديد في الحفظ نفسه (أول رمز لم يُستعمل) — بلا تغيير ⇒ المنشأة نفسها */
+function branchAcctSync(org) {
+  if (!acctMapOn(org)) return org;
+  const prev = braSaved(org) || {}, T = braComplete(org, prev, false);
+  return JSON.stringify(T) === JSON.stringify(prev) ? org : { ...org, branchAccounts: T };
+}
+/** فروع بلا صف محفوظ أو ينقصها رمز تحتاجه (البنك أُضيف بعد الحفظ) */
+const branchAcctUnsaved = (org) => { const T = braSaved(org) || {};
+  return ((org && org.branches) || []).filter(b => b && b.id && (!T[b.id] || Object.keys(BRA_FAM).some(f => braNeeds(org, b)[f] && !braVal(T[b.id][f])))).map(b => b.id); };
+/** رمز الفرع في المحرك: من الجدول المحفوظ حين الربط مفعّل، وإلا (أو إن غاب صفه — لا يحدث بعد حارس التفعيل والمزامنة) موضعه */
+const braCodeOf = (org, b, i, fam) => { const T = acctMapOn(org) ? braSaved(org) : null; const e = T && b && T[b.id]; return e && braVal(e[fam]) ? String(e[fam]) : braPos(fam, i); };
+/** أخطاء جدول الربط (رسائل عربية) — [] = صالح للحفظ والتفعيل */
 function branchAcctErrors(org, table, prev) {
   const errs = [], T = table || {}, P = prev !== undefined ? (prev || {}) : (braSaved(org) || {});
   const nameOf = (id) => (((org && org.branches) || []).find(b => b && b.id === id) || {}).name || id;
   const fixed = braFixedCodes(org), custom = braCustomCodes(org), seen = new Map();
   Object.keys(T).forEach(id => { const e = T[id] || {};
     Object.keys(BRA_FAM).forEach(f => { const lb = BRA_FAM_AR[f] + ' «' + nameOf(id) + '»', c = e[f];
-      if (c == null || c === '') { errs.push('رمز ' + lb + ' فارغ'); return; }
+      if (!braVal(c)) return;   // غير مخصّص (لا بنك أو ربط صريح) — لا حجز ولا تصادم
       const s = String(c);
       if (!/^\d{4,6}$/.test(s) || !s.startsWith(BRA_FAM[f])) errs.push('رمز ' + lb + ' (' + s + ') يجب أن يكون أرقامًا تبدأ بـ ' + BRA_FAM[f]);
       if (seen.has(s)) errs.push('الرمز ' + s + ' مكرر: ' + seen.get(s) + ' و' + lb); else seen.set(s, lb);
@@ -2870,20 +2896,20 @@ function branchAcctErrors(org, table, prev) {
       else if (fixed.has(s)) errs.push('الرمز ' + s + ' (' + lb + ') يصطدم بحساب ثابت في الدليل'); }); });
   Object.keys(P).forEach(id => { const a = P[id] || {}, b = T[id];
     if (!b) { errs.push('لا يُحذف ربط «' + nameOf(id) + '» — الفرع المعطّل يحتفظ برمزه'); return; }
-    Object.keys(BRA_FAM).forEach(f => { if (a[f] != null && a[f] !== '' && String(a[f]) !== String(b[f])) errs.push('لا يُعدَّل رمز محفوظ: ' + BRA_FAM_AR[f] + ' «' + nameOf(id) + '» ' + a[f] + ' ← ' + b[f]); }); });
-  ((org && org.branches) || []).forEach(b => { if (b && b.id && !T[b.id]) errs.push('فرع «' + (b.name || b.id) + '» بلا ربط'); });
+    Object.keys(BRA_FAM).forEach(f => { if (braVal(a[f]) && String(a[f]) !== String(b[f])) errs.push('لا يُعدَّل رمز محفوظ: ' + BRA_FAM_AR[f] + ' «' + nameOf(id) + '» ' + a[f] + ' ← ' + (braVal(b[f]) ? b[f] : 'فارغ')); }); });
+  ((org && org.branches) || []).forEach(b => { if (!b || !b.id) return; const e = T[b.id];
+    if (!e) { errs.push('فرع «' + (b.name || b.id) + '» بلا ربط'); return; }
+    const n = braNeeds(org, b); Object.keys(BRA_FAM).forEach(f => { if (n[f] && !braVal(e[f])) errs.push(BRA_FAM_AR[f] + ' «' + (b.name || b.id) + '» بلا رمز'); }); });
   return errs;
 }
-/** صفوف المراجعة: الفرع ← الرموز في الجدول، والفعلية اليوم (البنك المربوط صراحةً أو لا بنك) */
+/** صفوف المراجعة: الفرع ← الرموز في الجدول، والربط الصريح للبنك */
 function branchAcctRows(org, table) {
   const T = table || branchAcctFill(org), S = braSaved(org) || {};
-  const custom = (org && org.customAccounts) || [];
-  const validBank = (code) => !!code && (String(code) === '1201' || custom.some(ca => String(ca.code) === String(code)));
-  const hasBank = (b) => !!(b && ((b.bankName && String(b.bankName).trim()) || (b.bankIban && String(b.bankIban).trim()) || (b.bankAcc && String(b.bankAcc).trim())));
-  return ((org && org.branches) || []).filter(b => b && b.id).map((b, i) => { const e = T[b.id] || {};
+  return ((org && org.branches) || []).filter(b => b && b.id).map((b, i) => { const e = T[b.id] || {}, s = S[b.id], n = braNeeds(org, b);
     return { id: b.id, name: b.name || b.id, active: b.isActive !== false, pos: i, cash: e.cash || '', bank: e.bank || '', clr: e.clr || '',
-      bankLink: hasBank(b) && validBank(b.bankAcc) ? String(b.bankAcc) : '', hasBank: hasBank(b), saved: !!S[b.id],
-      samePos: e.cash === braPos('cash', i) && e.bank === braPos('bank', i) && e.clr === braPos('clr', i) }; });
+      bankLink: braHasBank(b) && braValidBankAcc(org, b.bankAcc) ? String(b.bankAcc) : '', hasBank: braHasBank(b),
+      saved: !!s && Object.keys(BRA_FAM).every(f => !n[f] || braVal(s[f])),
+      samePos: e.cash === braPos('cash', i) && (!e.bank || e.bank === braPos('bank', i)) && (!e.clr || e.clr === braPos('clr', i)) }; });
 }
 function buildAccounting(org, ops) {
   ops = acctSafeOps(ops);
@@ -2904,8 +2930,9 @@ function buildAccounting(org, ops) {
   // — الأصول —  (النقد وما في حكمه مُعلَّم بـ cash:true لقائمة التدفقات النقدية)
   addAcc('1101', 'الخزينة الرئيسية', 'asset', { link: 'شاشة الخزينة والترحيل', cash: true });
   // v56.73 (المرحلة 3 §4): حين org.acctMap.on تُؤخذ رموز الفرع من الجدول الثابت org.branchAccounts؛ وحين مطفأ (الافتراضي) السلوك القائم حرفيًا
-  const braMap = acctMapOn(org) ? branchAcctFill(org) : null;
-  const braOf = (b, fam) => braMap && b && braMap[b.id] && braMap[b.id][fam] ? String(braMap[b.id][fam]) : null;
+  //   (الجدول المحفوظ وحده — لا تخصيص ديناميكي؛ صف غائب ⇒ رمز الموضع كما اليوم، والتفعيل مشروط بصف محفوظ لكل فرع)
+  const braMap = acctMapOn(org) ? braSaved(org) : null;
+  const braOf = (b, fam) => braMap && b && braMap[b.id] && braVal(braMap[b.id][fam]) ? String(braMap[b.id][fam]) : null;
   const cashCode = {};
   (org.branches || []).forEach((b, i) => {
     const code = braOf(b, 'cash') || '11' + String(11 + i);
@@ -4503,7 +4530,7 @@ export { WHT_ACC, whtOn, whtTypes, whtRateOk, whtTypeOk, whtOkTypes, whtSupOf, w
 export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
 export { DS_PRE_ACC, dsPreRanges, dsPreAt, dsPreOpen, dsPreFrom, dsHanded, dsPreOpenItem, dsCashMoves, dsHandCheck, dsDupScan };   // v56.45 T1/T7
 export { DS_BLOCKED, dsRanges, dsRouteAt, dsRouteOpen, dsLive, dsBlockReason, dsOpenFrom, dsMapOf, dsAccOk, dsAccOf, dsPostDate, dsFundOf, dsCashOut, dsBankOk, lockedLedgerSig };   // v56.29
-export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, branchAcctNext, branchAcctFill, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
+export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
 export { DEPT_SHARED, deptOn, deptList, deptPL };   // v56.27 E4   // v56.23 G2
 export { ledgerApi };   // v56.15 D5
 export { ErrorBoundary, logClientError, lockedLedgerChanged };
@@ -5392,6 +5419,8 @@ function PlatformApp() {
     for (let attempt = 0; attempt < 5 && !saved; attempt++) {
       const latest = (await cloud.get(KEYS.org, null)) || org;
       next = mutator(JSON.parse(JSON.stringify(latest)));
+      // v56.73 (قرار المجلس): ربط حسابات الفروع مفعّل ⇒ صف الفرع الجديد/رمز البنك الجديد يُكتب في الحفظ نفسه (لا شيء حين مطفأ)
+      next = branchAcctSync(next);
       // الحارس المركزي للإقفال: إعداد يغيّر قيود شهر مقفل (ربط بنك، تصنيف، تطبيق…) يُرفض
       if (lockedLedgerChanged(latest, opsNow.current, next, opsNow.current)) { say('لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
       const r = await cloud.setIfUnchanged(KEYS.org, next);
@@ -16514,8 +16543,7 @@ function supplierPurchReport(org, ops, opts = {}) {
     x.lines.push({ date: e.date, kind: 'buy', pm: pk, doc: r.doc + (r.no ? ' ' + r.no : '') + (r.cat ? ' · ' + r.cat : ''), branchId: e.branchId || '', amount: anR(r.gross), vat: anR(r.vat) });
   });
   // السداد: دفعات فواتير الموردين، وسدادات الإغلاق (موزعة على طرقها)، والسدادات المركزية لمشتريات الورديات
-  const braF = acctMapOn(org) ? branchAcctFill(org) : null;   // v56.73: الجدول الثابت حين يُفعَّل (كما buildAccounting)
-  const cashFunds = new Set(['1101', ...(org.branches || []).map((b, i) => (braF && b && braF[b.id] && braF[b.id].cash) ? String(braF[b.id].cash) : '11' + String(11 + i))]);
+  const cashFunds = new Set(['1101', ...(org.branches || []).map((b, i) => braCodeOf(org, b, i, 'cash'))]);   // v56.73: الجدول المحفوظ حين يُفعَّل
   (ops.invoices || []).filter(i => (i.amount || 0) > 0).forEach(i => invPayments(i).forEach(p => { if (!inP(p.date, i.branchId)) return;
     const x = g(keyOf(i.supplierId, i.supplierName), i.supplierName, i.supplierId); const pk = cashFunds.has(String(p.fund)) ? 'cash' : 'transfer';
     x.pay[pk] += p.amount; x.lines.push({ date: p.date, kind: 'pay', pm: pk, doc: 'سداد فاتورة ' + (i.invoiceNo || ''), branchId: i.branchId || '', amount: anR(p.amount) }); }));

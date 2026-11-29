@@ -463,14 +463,15 @@ function BranchAcctCard({ org, ops, commitOrg, say, isAdm }) {
     try {
       const ok = await commitOrg(o => { const T = branchAcctFill(o), er = branchAcctErrors(o, T); if (er.length) throw new Error(er[0]); return { ...o, branchAccounts: T, branchAccountsAt: nowISO() }; },
         { actionType: 'settings', targetType: 'system_settings', targetId: 'branchAccounts', title: 'حفظ جدول ربط حسابات الفروع',
-          details: rows.map(r => r.name + ': ' + r.cash + ' / ' + r.bank + ' / ' + r.clr).join(' · ').slice(0, 900) });
+          details: rows.map(r => r.name + ': ' + r.cash + ' / ' + (r.bank || '—') + ' / ' + (r.clr || '—')).join(' · ').slice(0, 900) });
       if (ok) say('حُفظ جدول ربط حسابات الفروع ✓ — الربط ما زال مطفأً حتى تفعّله');
     } catch (e) { say('لم يُحفظ: ' + ((e && e.message) || 'خطأ'), 'no'); }
     setBusy(false);
   };
   const toggle = async () => {
     if (!on && !saved) return say('احفظ جدول الربط أولًا ثم فعّله', 'no');
-    if (!on && errs.length) return say('لم يُفعَّل: ' + errs[0], 'no');
+    const sErr = branchAcctErrors(org, org.branchAccounts || {});   // قرار المجلس: التفعيل بصف محفوظ مكتمل لكل فرع — لا تخصيص ديناميكي
+    if (!on && sErr.length) return say('لم يُفعَّل: ' + sErr[0], 'no');
     const next = { ...org, acctMap: { ...(org.acctMap || {}), on: !on } };
     if (lockedLedgerChanged(org, ops, next, ops)) return say('لم يُ' + (on ? 'طفأ' : 'فعَّل') + ': هذا يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — راجع الجدول', 'no');
     const same = lockedLedgerSig(org, ops, '9999-12') === lockedLedgerSig(next, ops, '9999-12');
@@ -491,14 +492,14 @@ function BranchAcctCard({ org, ops, commitOrg, say, isAdm }) {
       <tbody>{rows.map(r => <tr key={r.id} data-bra-row={r.id}>
         <td>{r.name}{!r.active && <small style={{ color: 'var(--dim)' }}> (معطّل)</small>}</td>
         <td><span className="num">{r.cash}</span></td>
-        <td>{r.bankLink ? <><span className="num">{r.bankLink}</span> <small style={{ color: 'var(--dim)' }}>(مربوط صراحةً — {r.bank} محجوز)</small></> : r.hasBank ? <span className="num">{r.bank}</span> : <><span className="num">{r.bank}</span> <small style={{ color: 'var(--dim)' }}>(محجوز — لا بنك)</small></>}</td>
-        <td>{r.hasBank ? <span className="num">{r.clr}</span> : <><span className="num">{r.clr}</span> <small style={{ color: 'var(--dim)' }}>(محجوز)</small></>}</td>
+        <td>{r.bankLink ? <><span className="num">{r.bankLink}</span> <small style={{ color: 'var(--dim)' }}>(مربوط صراحةً من الدليل)</small></> : r.bank ? <span className="num">{r.bank}</span> : <small style={{ color: 'var(--dim)' }}>— لا بنك</small>}</td>
+        <td>{r.clr ? <span className="num">{r.clr}</span> : <small style={{ color: 'var(--dim)' }}>—</small>}</td>
         <td>{r.saved ? <span className="badge b-mint">محفوظ</span> : <span className="badge b-amber">غير محفوظ</span>}{!r.samePos && <span className="badge b-dim" style={{ marginInlineStart: 4 }}>يختلف عن الترتيب</span>}</td></tr>)}</tbody></table></div>
     {errs.length > 0 && <div className="note" style={{ marginTop: 8 }} data-bra-errs>لا يُحفظ قبل العلاج: {errs.slice(0, 5).join(' · ')}</div>}
     <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
       <button className="btn sm pri" disabled={busy || saved || errs.length > 0} onClick={save} data-bra-save>{saved ? 'الجدول محفوظ' : 'حفظ الجدول'}</button>
       <button className={'btn sm ' + (on ? 'gh' : '')} disabled={busy || (!on && !saved)} onClick={toggle} data-bra-toggle>{on ? 'إطفاء الربط' : 'تفعيل الربط'}</button></div>
-    <div className="note" style={{ marginTop: 8 }}>لا حذف ولا تعديل لرمز محفوظ؛ الفرع المعطّل يحتفظ برمزه، والفرع الجديد يأخذ أول رمز لم يُستعمل. الربط الصريح لبنك الفرع من الدليل يبقى أولًا. التفعيل يُرفض إن غيّر أي قيد في شهر مقفل.</div>
+    <div className="note" style={{ marginTop: 8 }}>لا حذف ولا تعديل لرمز محفوظ؛ الفرع المعطّل يحتفظ برمزه، والفرع الجديد يأخذ أول رمز لم يُستعمل. الربط الصريح لبنك الفرع من الدليل يبقى أولًا. التفعيل يحتاج صفًا محفوظًا لكل فرع، ويُرفض إن غيّر أي قيد في شهر مقفل. والربط مفعّل: الفرع الجديد أو البنك المضاف لفرع يُكتب رمزه في الجدول مع حفظه.</div>
   </div>);
 }
 /* v56.4 — MUKTASAB POS الدفعة 2a: فواتير نقطة البيع سجلات مستقلة محمية (نسخ موازٍ — docs/pos/POS_DATABASE_DESIGN.md)

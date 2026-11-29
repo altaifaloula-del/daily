@@ -5519,14 +5519,15 @@ test('v56.73 المرحلة 3: مسؤول النظام — سجلات العمل
   const bc = p.locator('[data-bra-card]'); assert.equal(await bc.count(), 1);
   assert.equal(await bc.locator('[data-bra-state]').innerText(), 'غير مفعّل');
   assert.match(await bc.locator('[data-bra-row="b1"]').innerText(), /1211\s+1911/);
-  assert.match(await bc.locator('[data-bra-row="b3"]').innerText(), /1201 \(مربوط صراحةً — 1213 محجوز\)/);
+  assert.match(await bc.locator('[data-bra-row="b3"]').innerText(), /1201 \(مربوط صراحةً من الدليل\)[\s\S]*1913/);
   assert.deepEqual(await bc.locator('[data-bra-row] td:nth-child(2)').allInnerTexts(), ['1111', '1112', '1113'], 'الصندوق حسب الترتيب اليوم');
-  assert.match(await bc.locator('[data-bra-row="b2"]').innerText(), /1212[\s\S]*محجوز — لا بنك[\s\S]*غير محفوظ/);
+  assert.match(await bc.locator('[data-bra-row="b2"]').innerText(), /1112[\s\S]*— لا بنك[\s\S]*—[\s\S]*غير محفوظ/);
+  assert.doesNotMatch(await bc.innerText(), /1212|1215|محجوز/, 'قرار المجلس: لا حجز لرمز لا يستعمله المحرك');
   assert.equal(await bc.locator('[data-bra-toggle]').isDisabled(), true, 'التفعيل قبل الحفظ معطّل');
   await bc.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p3Shot(bc, 'branch-accounts-desktop-1440-ar');
   assert.equal(await p.evaluate(() => window.curOrg.branchAccounts === undefined && window.curOrg.acctMap === undefined), true, 'لا شيء محفوظ افتراضيًا');
   await bc.locator('[data-bra-save]').click(); await p.waitForTimeout(300);
-  assert.deepEqual(await p.evaluate(() => window.curOrg.branchAccounts), { b1: { cash: '1111', bank: '1211', clr: '1911' }, b2: { cash: '1112', bank: '1212', clr: '1912' }, b3: { cash: '1113', bank: '1213', clr: '1913' } });
+  assert.deepEqual(await p.evaluate(() => window.curOrg.branchAccounts), { b1: { cash: '1111', bank: '1211', clr: '1911' }, b2: { cash: '1112', bank: null, clr: null }, b3: { cash: '1113', bank: null, clr: '1913' } });
   let lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'system_settings'); assert.equal(lg.targetId, 'branchAccounts');
   assert.equal(await p.evaluate(() => !!(window.curOrg.acctMap && window.curOrg.acctMap.on)), false, 'الحفظ وحده لا يفعّل');
   assert.equal(await bc.locator('[data-bra-save]').isDisabled(), true); assert.equal(await bc.locator('[data-bra-toggle]').isDisabled(), false);
@@ -5555,5 +5556,18 @@ test('v56.73 المرحلة 3: التفعيل يُرفض إن غيّر قيدً�
   assert.match(await say(p), /شهر مقفل/);
   assert.equal(await p.evaluate(() => !!(window.curOrg.acctMap && window.curOrg.acctMap.on)), false, 'لم يُفعَّل');
   assert.equal(await p.evaluate(() => (window.__orgLog || []).length), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.73 قرار المجلس: والربط مفعّل — فرع جديد من «الفروع والمستخدمون» يُكتب صفه في الحفظ نفسه (أول رمز لم يُستعمل)، والبنك المضاف لفرع يأخذ رمزًا جديدًا', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, acctMap: { on: true }, branchAccounts: { b1: { cash: '1111', bank: null, clr: null }, b2: { cash: '1112', bank: null, clr: null }, b3: { cash: '1113', bank: null, clr: null }, old: { cash: '1114', bank: '1214', clr: '1914' } } })));
+  await p.waitForTimeout(300);
+  await p.locator('button:has-text("فرع جديد")').first().click(); await p.waitForTimeout(400); await settle(p);
+  await p.locator('input[placeholder="فرع ..."]').fill('فرع الاختبار'); await p.locator('input[placeholder="مثال: مصرف الراجحي"]').fill('بنك تجريبي');
+  await p.locator('button:has-text("حفظ الفرع")').click(); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => { const g = window.curOrg, b = g.branches.find(x => x.name === 'فرع الاختبار'); return b && g.branchAccounts[b.id]; });
+  assert.deepEqual(r, { cash: '1115', bank: '1211', clr: '1911' }, 'لا يُعاد 1114/1214/1914 (فرع قديم محفوظ)، والبنك أول رمز حر');
+  assert.deepEqual(await p.evaluate(() => window.curOrg.branchAccounts.old), { cash: '1114', bank: '1214', clr: '1914' });
   assert.deepEqual(errs, []); await ctx.close();
 });

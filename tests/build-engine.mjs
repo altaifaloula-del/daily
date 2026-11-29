@@ -62,7 +62,7 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   'siTabOk', 'CORE_SCOPE_MSG', 'accessMfaNeeded', 'ACCESS_MFA_MSG', 'CORE_COLS', 'BR_COLS',
   // v56.73 — المرحلة 3 الخطوة 1: مكتبة السجلات العامة + ربط حسابات الفروع
   'REC_SPECS', 'recLegacyDiff', 'recRecord', 'recDiff', 'recPlan', 'recCompare', 'recDiffers', 'OPS_TIER', 'opsTierOf', 'opsRecMirrorOf', 'opsRecInventory',
-  'BRA_FAM', 'acctMapOn', 'seedBranchAccounts', 'braFixedCodes', 'branchAcctNext', 'branchAcctFill', 'branchAcctUnsaved', 'branchAcctErrors', 'branchAcctRows', 'branchBanks',
+  'BRA_FAM', 'acctMapOn', 'seedBranchAccounts', 'braFixedCodes', 'branchAcctNext', 'branchAcctFill', 'branchAcctSync', 'braAssignedCodes', 'braCodeOf', 'branchAcctUnsaved', 'branchAcctErrors', 'branchAcctRows', 'branchBanks',
   'posArCustMap', 'cvPosSplit', 'cvPosAllocOk', 'payTotal', 'payLabel', 'eclLive', 'eclR2', 'PAY_ADD_TYPES', 'contactOf', 'PT_TYPE', 'partnerCode', 'invPayments', 'today', 'bankOfBranch', 'monthEnd', 'sum', 'acctCloseDate', 'acctSafeOps', 'CRS_ST'];
 
 export async function buildEngine() {

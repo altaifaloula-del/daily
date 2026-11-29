@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { QrCode, Plus, Check, X, RefreshCw, Printer, Download } from 'lucide-react';
 import { BranchForm, Modal, escH, newBranchDraft, openDocWin, qrAvg, qrF1, qrFs, qrOverall, qrRateUrl, qrSvg } from '../../App.jsx';
-import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
+import { tbCss, tenantBrand, branchAcctSync } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 
 export function QrBranchesView({ org, brs, fb, pub, canPublish, canAddBranch, commitOrg, say }) {
   const [busyId, setBusyId] = useState('');
@@ -58,7 +58,7 @@ export function QrBranchesView({ org, brs, fb, pub, canPublish, canAddBranch, co
   // إضافة فرع للمنصة (نفس حفظ شاشة «الفروع والمستخدمون» وسجل تدقيقها) ثم تفعيل استقبال تقييماته مباشرة
   const addBranch = async (b) => {
     if (!String(b.name || '').trim()) return say('أدخل اسم الفرع', 'no');
-    const ok = await commitOrg(d => ({ ...d, branches: [...(d.branches || []), b] }), {
+    const ok = await commitOrg(d => branchAcctSync({ ...d, branches: [...(d.branches || []), b] }), {   // v56.73: صف ربط حسابات الفرع في الحفظ نفسه حين يُفعَّل
       actionType: 'create', targetType: 'branch', targetId: b.id, branchName: b.name,
       title: 'أضاف فرعاً جديداً', details: `${b.name} — ${b.city || ''} (من وحدة تقييم العملاء)`
     });
