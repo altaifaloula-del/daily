@@ -66,7 +66,10 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   'posArCustMap', 'cvPosSplit', 'cvPosAllocOk', 'payTotal', 'payLabel', 'eclLive', 'eclR2', 'PAY_ADD_TYPES', 'contactOf', 'PT_TYPE', 'partnerCode', 'invPayments', 'today', 'bankOfBranch', 'monthEnd', 'sum', 'acctCloseDate', 'acctSafeOps', 'CRS_ST',
   // v56.75 — المرحلة 3 الخطوة 2: تحويل القراءة (finRecords.read و posRecords.read) والتحميل التزايدي
   'finReadOn', 'posrReadOn', 'fdReadItem', 'fdReadMerge', 'fjReadItem', 'fjReadMerge', 'posrReadItem', 'posrReadMerge', 'p3ReadOps', 'p3Unflag', 'P3_COLS', 'finReadGate', 'posrReadGate',
-  'p3AtMs', 'p3IncPlan', 'p3IncMerge', 'p3Marker', 'p3VerifyPick', 'finReadAnomalies', 'posrReadAnomalies', 'p3Sig', 'P3_VERIFY_MAX', 'p3IncLoad', 'businessDay', 'FD_KINDS', 'posrState'];
+  'p3AtMs', 'p3IncPlan', 'p3IncMerge', 'p3Marker', 'p3VerifyPick', 'finReadAnomalies', 'posrReadAnomalies', 'p3Sig', 'P3_VERIFY_MAX', 'p3IncLoad', 'businessDay', 'FD_KINDS', 'posrState',
+  // v56.76 — المرحلة 3 الخطوة 3: سجلات المخزون المحمية ops_rec (نسخ موازٍ)
+  'OPSR_KINDS', 'OPSR_POLICY', 'OPSR_AR', 'OPSR_SPECS', 'OPSR_BATCH', 'opsrOn', 'opsrSrc', 'opsrKey', 'opsrStatus', 'opsrDate', 'opsrData', 'opsrOk', 'opsrHook', 'opsrPlan', 'opsrPayload', 'opsrExec', 'opsrMirror', 'opsrState',
+  'opsrCompare', 'opsrCompareAll', 'opsrDiffFields', 'opsrFieldAr', 'opsrDiagRows', 'opsrSeed'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

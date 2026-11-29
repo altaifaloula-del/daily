@@ -1,0 +1,30 @@
+/* v56.76 دفعة الترجمة b45 — المرحلة 3 الخطوة 3: «سجلات المخزون المحمية» (ops_rec — نسخ موازٍ) في صيانة النظام */
+export default {
+"سجلات المخزون المحمية (حماية على مستوى الخادم)": "Protected inventory records (server-side protection)",
+"مطابقة": "Reconcile",
+"نسخ القائم (الفترة المفتوحة)": "Copy existing (open period)",
+"تصدير التشخيص Excel": "Export diagnosis (Excel)",
+"كل حركة مخزون وتحويل وطلب هدر وجلسة جرد تُنسخ بعد الحفظ إلى سجل مستقل يحرسه الخادم:": "Every stock move, transfer, waste request and count session is copied after saving to a separate record guarded by the server:",
+"قبل الاعتماد يُعدَّل، وبعده لا يُعدَّل ولا يُحذف": "editable before approval; after it, never edited or deleted",
+"— يُلغى بالحالة فقط، ولا كتابة في فترة مقفلة للحركات والتحويلات (المالية). الملف يبقى مصدر الشاشات والتقارير والقيود؛ والمطابقة تكشف أي فرق. حركات خصم المبيعات التلقائية لا تُنسخ (تُشتق من فواتير نقطة البيع).": "— it is only cancelled by status, and nothing is written in a locked period for moves and transfers (financial). The document stays the source for screens, reports and entries; reconciliation reveals any difference. Automatic sales-deduction moves are not copied (they derive from POS invoices).",
+"✓ كل سجلات المخزون متطابقة": "✓ All inventory records match",
+"فروق قائمة — التفاصيل لكل نوع أدناه (قراءة فقط، لا يُصحَّح شيء آليًا)": "Differences found — details per type below (read-only, nothing is corrected automatically)",
+"في الملف": "In document",
+"الفترة المفتوحة": "Open period",
+"مالي": "Financial",
+"حركات المستودع الرئيسي": "Main warehouse moves",
+"التحويلات المخزنية": "Stock transfers",
+"طلبات اعتماد الهدر": "Waste approval requests",
+"جلسات الجرد الأعمى": "Blind count sessions",
+"سجل الجرد": "Count log",
+"أُوقف النسخ — السجلات الموجودة تبقى": "Copying stopped — existing records remain",
+"فُعّل النسخ — اضغط «مطابقة» ثم «نسخ القائم (الفترة المفتوحة)»": "Copying on — press “Reconcile” then “Copy existing (open period)”",
+"لا شيء للنسخ في الفترة المفتوحة": "Nothing to copy in the open period",
+"أمثلة:": "Examples:",
+"لا توجد فترة مقفلة بعد — كل التواريخ ضمن الفترة المفتوحة.": "No locked period yet — all dates are in the open period.",
+};
+export const RX = [
+  [/^الفترة المفتوحة = بعد تاريخ الإقفال (\S+)\. ما في فترة مقفلة لا يُنسخ \(الخادم يرفضه للأنواع المالية\) ويبقى في الملف كما هو\.$/, 'Open period = after the lock date $1. Anything in a locked period is not copied (the server rejects it for financial types) and stays in the document as is.'],
+  [/^في هذه الجلسة: نُسخ (\d+)(.*)$/, 'This session: copied $1$2'],
+  [/^ناقص (\d+) · مختلف (\d+) · زائد (\d+)$/, 'Missing $1 · Different $2 · Extra $3'],
+];

@@ -938,6 +938,81 @@ service cloud.firestore {
       allow delete: if subOk() && (fjDelete(resource.data));
     }
 
+    /* ===== v56.76 — المرحلة 3: السجل العام ops_rec/{kind}_{src} (docs/architecture/PHASE3_DATA_FOUNDATION_DESIGN.md §2.3–§2.4 والملحق B) =====
+       الخطوة 1 «نسخ موازٍ» لأنواع المخزون فقط. جدول السياسات opsPolicy() منسوخ حرفيًا من OPSR_POLICY في App.jsx (اختبار انجراف):
+         sc  نطاق الكاتب: 'central' = سجل مركزي فقط (فرعه '') · 'any' = سجل الفرع لعضو الفرع، والمركزي ('') للمركز والمدير
+         fin نوع مالي ⇒ قفل الفترة على الخادم (fin_periods/locks) إنشاءً وتعديلًا وإلغاءً — قرار المالك 6: غير المالي لا يُقفل
+         st  الحالات المسموحة · fz الحالات «بعد الاعتماد/الترحيل»: المحتوى والحالة ثابتان ولا انتقال إلا إلى void (قرار المالك 4)
+         apr الدخول إلى «معتمد/مرفوض» لمعتمدي النوع فقط ([ROLES:WASTE] / [ROLES:COUNT])
+       • القراءة: المدير والمركز كل شيء، والفرع سجلات فرعه (sigRead كما closings/pos_orders).
+       • الإنشاء: by = الحساب، at = upd = وقت الخادم، rev = 1، لا void، والشكل والحجم (data ≤ 200 KB) والمعرّف = kind_src.
+       • التعديل: النوع والمصدر والفرع والتاريخ والمنشئ ووقته ثابتة، rev يزيد 1 بالضبط، updBy/upd للكاتب ووقت الخادم؛
+         قبل الاعتماد يتغير المحتوى (التعديل قبل الاعتماد)، وبعده الإلغاء وحده (void) بلا تغيير المحتوى ولا البصمة ومع voidData.
+       • الحذف: ممنوع دائمًا — الإلغاء بالحالة. */
+    function opsPolicy() { return {
+      'stockMoves':    { 'sc': 'central', 'fin': true,  'st': ['active', 'posted', 'void'], 'fz': ['posted'], 'apr': '' },
+      'whMoves':       { 'sc': 'any',     'fin': true,  'st': ['active', 'posted', 'void'], 'fz': ['posted'], 'apr': '' },
+      'whTransfers':   { 'sc': 'any',     'fin': true,  'st': ['requested', 'proposed', 'sent', 'received', 'cancelled', 'rejected', 'void'], 'fz': ['received', 'cancelled', 'rejected'], 'apr': '' },
+      'wasteRequests': { 'sc': 'any',     'fin': false, 'st': ['pending', 'approved', 'rejected', 'void'], 'fz': ['approved', 'rejected'], 'apr': 'waste' },
+      'countSessions': { 'sc': 'any',     'fin': false, 'st': ['recount', 'submitted', 'approved', 'rejected', 'void'], 'fz': ['approved', 'rejected'], 'apr': 'count' },
+      'stockCounts':   { 'sc': 'any',     'fin': false, 'st': ['posted', 'void'], 'fz': ['posted'], 'apr': '' }
+    }; }
+    function orShape(d, id, p) {
+      return d.keys().hasOnly(['kind', 'src', 'branchId', 'date', 'ym', 'status', 'amtH', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'voidData', 'cv'])
+        && d.keys().hasAll(['kind', 'src', 'branchId', 'date', 'ym', 'status', 'digest', 'data', 'rev', 'by', 'at', 'updBy', 'upd', 'cv'])
+        && d.src is string && d.src.matches('^[A-Za-z0-9_-]{1,110}$') && id == d.kind + '_' + d.src
+        && d.branchId is string && (d.branchId == '' || d.branchId.matches('^[A-Za-z0-9_-]{1,80}$'))
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.ym is string && d.ym.matches('^[0-9]{4}-[0-9]{2}$') && d.date.matches('^' + d.ym + '-[0-9]{2}$')
+        && d.status in p.st
+        && (!('amtH' in d) || d.amtH is int)
+        && d.digest is string && d.digest.matches('^[0-9a-f]{64}$')
+        && d.data is string && d.data.size() <= 200000
+        && hashing.sha256(d.data).toHexString().lower() == d.digest
+        && d.rev is int && d.rev >= 1
+        && (!('voidData' in d) || shortStr(d.voidData, 4000))
+        && d.by is string && d.updBy is string
+        && d.cv is int && cvOk(d);
+    }
+    // سجل مركزي (فرعه '') للمدير والمركز وحدهما — كصلاحية كتابة rms8_core؛ وسجل الفرع لمن يكتب مستند فرعه، إلا النوع المركزي
+    function orScope(m, adm, p, b) { return b == '' ? (adm || centralOf(m)) : (p.sc != 'central' && branchOf(m, adm, b)); }
+    function orWriter(m, adm) { return okUser(m, adm) && (adm || roleOf(m) != 'accountant_view'); }
+    function orApr(m, adm, p, d, o) {
+      return !(d.status in ['approved', 'rejected']) || (o != null && o.status == d.status)
+        || (p.apr == 'waste' ? roleIn(wasteApprovers(), roleOf(m), adm) : p.apr == 'count' ? roleIn(countApprovers(), roleOf(m), adm) : true);
+    }
+    function orCreate(id, d) {
+      let m = memOf();
+      let adm = admOf(m);
+      let p = (d.get('kind', '') is string && d.get('kind', '') in opsPolicy()) ? opsPolicy()[d.kind] : null;
+      return p != null && orWriter(m, adm) && orShape(d, id, p) && orScope(m, adm, p, d.branchId)
+        && d.by == userEmail() && d.at == request.time && d.updBy == userEmail() && d.upd == request.time && d.rev == 1
+        && d.status != 'void' && !('voidData' in d)
+        && (!p.fin || finOpen(d.date))
+        && orApr(m, adm, p, d, null);
+    }
+    function orUpdate(id, d, o) {
+      let m = memOf();
+      let adm = admOf(m);
+      let p = opsPolicy()[o.kind];
+      return orWriter(m, adm) && orShape(d, id, p) && orScope(m, adm, p, o.branchId)
+        && d.kind == o.kind && d.src == o.src && d.branchId == o.branchId && d.date == o.date
+        && d.by == o.by && d.at == o.at && d.rev == o.rev + 1
+        && d.updBy == userEmail() && d.upd == request.time
+        && o.status != 'void'
+        && (!p.fin || finOpen(o.date))
+        && (d.status == 'void'
+              ? (d.data == o.data && d.digest == o.digest && ('voidData' in d))
+              : (!(o.status in p.fz) && !('voidData' in d)))
+        && orApr(m, adm, p, d, o);
+    }
+    match /ops_rec/{id} {
+      allow read: if sigRead(resource.data.branchId);
+      allow create: if subOk() && (orCreate(id, request.resource.data));
+      allow update: if subOk() && (orUpdate(id, request.resource.data, resource.data));
+      allow delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

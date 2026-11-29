@@ -319,9 +319,10 @@ test('opsRecInventory: كل مجموعات الملفات مرة واحدة بع
   assert.deepEqual([row(I0, 'closings').n, row(I0, 'closings').tier, row(I0, 'closings').where], [2, 'A0', 'br']);
   assert.deepEqual(row(I0, 'closings').mirror, { to: 'closings', on: true, read: 'off', flag: 'closingRecords' }, 'الإغلاقات منسوخة افتراضيًا منذ v46.9');
   assert.deepEqual(row(I0, 'posOrders').mirror, { to: 'pos_orders', on: false, read: 'off', flag: 'posRecords' });   // v56.75: مفتاح القراءة (POS 2b) مبني — مطفأ افتراضيًا
-  assert.deepEqual([row(I0, 'whMoves').n, row(I0, 'whMoves').tier, row(I0, 'whMoves').mirror], [3, 'A1', null]);
+  assert.deepEqual([row(I0, 'whMoves').n, row(I0, 'whMoves').tier, row(I0, 'whMoves').mirror], [3, 'A1', { to: 'ops_rec', on: false, read: 'none', flag: 'opsRecords.inv' }]);   // v56.76: سجلات المخزون (نسخ موازٍ) — مطفأ افتراضيًا
+  assert.equal(row(I0, 'transfers').mirror, null, 'الخزينة لم تُبنَ بعد');
   assert.equal(row(I0, 'attendanceEvents').tier, 'B'); assert.equal(row(I0, 'rfqs').tier, 'C'); assert.equal(row(I0, 'invoices').where, 'core');
-  assert.deepEqual(I0.tot, { cols: I0.rows.length, n: 7, mirrored: 8, mirrorOn: 1, readOn: 0 });
+  assert.deepEqual(I0.tot, { cols: I0.rows.length, n: 7, mirrored: 14, mirrorOn: 1, readOn: 0 });   // v56.76: + 6 أنواع مخزون (ops_rec)
   const I1 = E.opsRecInventory({ closingRecords: { on: true, read: true }, posRecords: { on: true }, finRecords: { on: true }, growthRecords: { on: true } }, ops);
   assert.equal(row(I1, 'closings').mirror.read, 'on'); assert.equal(row(I1, 'invoices').mirror.on, true); assert.equal(row(I1, 'journalManual').mirror.to, 'fin_journal');
   assert.equal(I1.tot.readOn, 1);

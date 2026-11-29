@@ -25,6 +25,7 @@
      cmp(r, x)            مقارنة مخصّصة (تحل محل الافتراضية)
      refOnly:true         يُعدّ ما اختلف نصه دون محتواه (أرقام مرجعية)
      extraOk:true         الزائد لا يُفشل المطابقة
+     editable(prev)       (v56.76) السجل يقبل تغيير المحتوى/الحالة ما دامت حالته السابقة «قبل الاعتماد» — وإلا تخطٍّ 'frozen'
      uniq:true + recOf(r) تصفية السجلات وإزالة تكرار معرّفاتها قبل المطابقة */
 
 const J = (v) => JSON.stringify(v);
@@ -69,7 +70,8 @@ export function recPlan(spec, diff) {
   (diff.ops || []).forEach(o => {
     if (o.op === 'create') return create.push(o.x);
     if (o.op === 'skip') return skip.push({ x: o.x, why: 'id/date' });
-    if (o.content && !spec.mutable) return skip.push({ x: o.x, why: 'content' });
+    // v56.76: editable(prev) — المحتوى والحالة يتغيران «قبل الاعتماد» فقط (قرار المالك 4)؛ بلا الحقل: mutable كما كان حرفيًا
+    if (spec.editable ? ((o.content || o.state) && !spec.editable(o.prev)) : (o.content && !spec.mutable)) return skip.push({ x: o.x, why: spec.editable ? 'frozen' : 'content' });
     if (o.state && spec.state && spec.state(o.x) === 'void') return voids.push(o.x);
     if (o.content || o.state || o.prog) upd.push(o.x);
   });
