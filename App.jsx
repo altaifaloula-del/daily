@@ -18231,54 +18231,91 @@ export { REC_SPECS, recLegacyDiff, recRecord, recDiff, recPlan, recCompare, recD
      قبل الاعتماد يتغير المحتوى، وبعده (fz) الإلغاء وحده (قرار المالك 4)؛ القفل على الخادم للأنواع المالية فقط (fin، قرار المالك 6).
    • الحالة من المصدر نفسه: حركة المخزون «مرحّلة» إلا حركة شراء بلا تكلفة بعد (تُكمل تكلفتها عند ترحيل الاستلام — Suppliers.jsx) فـ«نشطة».
    • ما حُذف من الملف يُلغى سجله بالحالة (void + voidData) — لا حذف أبدًا.
-   • حركات خصم المبيعات التلقائية (auto — syncSaleMoves) لا تُنسخ: مشتقة من فواتير نقطة البيع والوصفات ويُعاد حسابها مع كل بيع،
-     فنسخها عشرات الكتابات لكل فاتورة على Spark — قرار معلن للمالك (ملاحظات الإصدار). */
+   • حركات خصم المبيعات التلقائية (auto + معرّف sl_ — syncSaleMoves) لا تُنسخ: مشتقة من فواتير نقطة البيع والوصفات ويُعاد حسابها مع كل بيع،
+     فنسخها عشرات الكتابات لكل فاتورة على Spark — قرار معلن للمالك. أي حركة auto أخرى (مثل هدر مرتجع نقطة البيع) تُنسخ «نشطة».
+   • (مراجعة مستقلة) التحويل: date = يوم إنشائه المحلي، وeff = تاريخ أثره (الصرف ثم الاستلام) لا يرجع للخلف — القفل على eff في الانتقالات؛
+     وsentH بصمة الكميات المصروفة تُثبَّت عند الصرف (الاستلام يغيّر المستلَم فقط)؛ وجدول انتقالات tr قبل الاعتماد.
+   • sod/vo: مفتاحان لقرار مالك مفتوح (فصل المهام في الاعتماد، ومن يلغي المعتمد) — القيمة الحالية = السلوك القائم. */
 const OPSR_KINDS = ['stockMoves', 'whMoves', 'whTransfers', 'wasteRequests', 'countSessions', 'stockCounts'];
 const OPSR_POLICY = {
-  stockMoves: { sc: 'central', fin: true, st: ['active', 'posted', 'void'], fz: ['posted'], apr: '' },
-  whMoves: { sc: 'any', fin: true, st: ['active', 'posted', 'void'], fz: ['posted'], apr: '' },
-  whTransfers: { sc: 'any', fin: true, st: ['requested', 'proposed', 'sent', 'received', 'cancelled', 'rejected', 'void'], fz: ['received', 'cancelled', 'rejected'], apr: '' },
-  wasteRequests: { sc: 'any', fin: false, st: ['pending', 'approved', 'rejected', 'void'], fz: ['approved', 'rejected'], apr: 'waste' },
-  countSessions: { sc: 'any', fin: false, st: ['recount', 'submitted', 'approved', 'rejected', 'void'], fz: ['approved', 'rejected'], apr: 'count' },
-  stockCounts: { sc: 'any', fin: false, st: ['posted', 'void'], fz: ['posted'], apr: '' } };
+  stockMoves: { sc: 'central', fin: true, ev: false, st: ['active', 'posted', 'void'], fz: ['posted'],
+    tr: { active: ['active', 'posted'], posted: [] }, sh: [], apr: '', sod: false, vo: [] },
+  whMoves: { sc: 'any', fin: true, ev: false, st: ['active', 'posted', 'void'], fz: ['posted'],
+    tr: { active: ['active', 'posted'], posted: [] }, sh: [], apr: '', sod: false, vo: [] },
+  whTransfers: { sc: 'any', fin: true, ev: true, st: ['requested', 'proposed', 'sent', 'received', 'cancelled', 'rejected', 'void'], fz: ['received', 'cancelled', 'rejected'],
+    tr: { requested: ['requested', 'sent', 'cancelled'], proposed: ['proposed', 'sent', 'cancelled', 'rejected'], sent: ['sent', 'received'], received: [], cancelled: [], rejected: [] },
+    sh: ['sent', 'received'], apr: '', sod: false, vo: [] },
+  wasteRequests: { sc: 'any', fin: false, ev: false, st: ['pending', 'approved', 'rejected', 'void'], fz: ['approved', 'rejected'],
+    tr: { pending: ['pending', 'approved', 'rejected'], approved: [], rejected: [] }, sh: [], apr: 'waste', sod: false, vo: [] },
+  countSessions: { sc: 'any', fin: false, ev: false, st: ['recount', 'submitted', 'approved', 'rejected', 'void'], fz: ['approved', 'rejected'],
+    tr: { recount: ['recount', 'submitted'], submitted: ['submitted', 'approved', 'rejected'], approved: [], rejected: [] }, sh: [], apr: 'count', sod: false, vo: [] },
+  stockCounts: { sc: 'any', fin: false, ev: false, st: ['posted', 'void'], fz: ['posted'],
+    tr: { posted: [] }, sh: [], apr: '', sod: false, vo: [] } };
 const OPSR_AR = { stockMoves: 'حركات المستودع الرئيسي', whMoves: 'حركات مستودعات الفروع', whTransfers: 'التحويلات المخزنية', wasteRequests: 'طلبات اعتماد الهدر', countSessions: 'جلسات الجرد الأعمى', stockCounts: 'سجل الجرد' };
 const OPSR_BATCH = 50, OPSR_MAX = 200000;
+const OPSR_DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;   // = orDay في القواعد
 const opsrOn = (org) => !!(org && org.opsRecords && org.opsRecords.inv && org.opsRecords.inv.on);
 /** معرّف المصدر في المفتاح: كما هو إن صلح، وإلا h_<أول 48 من sha256> (نمط lytDocId) */
 const opsrSrc = (id) => { const s = String(id == null ? '' : id); return /^[A-Za-z0-9_-]{1,110}$/.test(s) ? s : 'h_' + sha256Hex(s).slice(0, 48); };
 const opsrKey = (kind, id) => kind + '_' + opsrSrc(id);
+/** حركة خصم المبيعات التلقائية (syncSaleMoves) — وحدها لا تُنسخ */
+const opsrSaleAuto = (x) => !!(x && x.auto && String(x.id || '').startsWith('sl_'));
 function opsrStatus(kind, x) {
   if (!x || typeof x !== 'object' || !OPSR_POLICY[kind]) return null;
   if (kind === 'stockMoves' || kind === 'whMoves') return (x.auto || (x.kind === 'purchase' && x.unitCost == null)) ? 'active' : 'posted';
   if (kind === 'stockCounts') return 'posted';
   const s = String(x.status || ''); return s !== 'void' && OPSR_POLICY[kind].st.includes(s) ? s : null;
 }
-/** تاريخ العمل الثابت للسجل: تاريخ الحركة، وللتحويل يوم إنشائه (at) لأنه يبقى ثابتًا من الطلب حتى الاستلام */
-const opsrDate = (kind, x) => String((kind === 'whTransfers' ? x.at : x.date) || '').slice(0, 10);
+/** يوم العمل المحلي لنص وقت (today()/isoD) — النص بلا وقت يؤخذ كما هو */
+const opsrLocalDay = (t) => { const s = String(t || ''); if (!/T\d/.test(s)) return s.slice(0, 10); const d = new Date(s); return isNaN(d) ? s.slice(0, 10) : isoD(d); };
+/** تاريخ العمل الثابت للسجل: تاريخ الحركة، وللتحويل يوم إنشائه المحلي (ثابت من الطلب حتى الاستلام) */
+const opsrDate = (kind, x) => kind === 'whTransfers' ? opsrLocalDay(x.at) : String(x.date || '').slice(0, 10);
+/** تاريخ الأثر (ev): الاستلام، وإلا الصرف، وإلا يوم الإنشاء — لا يرجع للخلف */
+function opsrEff(kind, x) {
+  if (!OPSR_POLICY[kind].ev) return null;
+  const s = opsrStatus(kind, x);
+  if (s === 'received' && x.receivedDate) return String(x.receivedDate).slice(0, 10);
+  if ((s === 'sent' || s === 'received') && x.sentDate) return String(x.sentDate).slice(0, 10);
+  return opsrDate(kind, x);
+}
+/** بصمة الكميات المصروفة (sh): sha256 للأزواج [الصنف، المصروف] بالترتيب */
+const opsrSentH = (kind, x) => OPSR_POLICY[kind].sh.includes(opsrStatus(kind, x)) ? sha256Hex(JSON.stringify((x.lines || []).map(l => [String(l && l.itemId || ''), Number(l && l.qtySent) || 0]))) : null;
 const opsrBranch = (kind, x) => OPSR_POLICY[kind].sc === 'central' ? '' : String(x.branchId || '');
 /** المحتوى: السجل كما في الملف بلا علامات العرض (_*) — والنصوص الكبيرة (صور base64) «[ملف]» كما clrData */
 const opsrData = (x) => { const o = {}; Object.keys(x || {}).forEach(k => { if (!k.startsWith('_')) o[k] = x[k]; }); return clrData(o); };
 function opsrOk(kind, x) {
-  if (!x || x.id == null || x.id === '' || x.auto) return false;
-  const b = opsrBranch(kind, x);
-  return /^\d{4}-\d{2}-\d{2}$/.test(opsrDate(kind, x)) && (b === '' || /^[A-Za-z0-9_-]{1,80}$/.test(b)) && opsrStatus(kind, x) != null;
+  if (!x || x.id == null || x.id === '' || opsrSaleAuto(x)) return false;
+  const b = opsrBranch(kind, x), d = opsrDate(kind, x), e = opsrEff(kind, x);
+  return OPSR_DAY.test(d) && (e == null || (OPSR_DAY.test(e) && e >= d)) && (b === '' || /^[A-Za-z0-9_-]{1,80}$/.test(b)) && opsrStatus(kind, x) != null;
 }
-const opsrSpec = (kind) => ({ kind, col: 'ops_rec', src: kind, live: (L) => (L || []).filter(x => x && !x.auto),
+const opsrSpec = (kind) => ({ kind, col: 'ops_rec', src: kind, live: (L) => (L || []).filter(x => x && !opsrSaleAuto(x)),
   ok: (x) => opsrOk(kind, x), delOk: (p) => opsrOk(kind, p), key: (x) => opsrKey(kind, x.id),
   data: opsrData, digest: (x, d) => sha256Hex(d), state: (x) => opsrStatus(kind, x),
   editable: (p) => !OPSR_POLICY[kind].fz.includes(opsrStatus(kind, p)),
-  lift: (x) => { const date = opsrDate(kind, x); return { kind, src: opsrSrc(x.id), branchId: opsrBranch(kind, x), date, ym: date.slice(0, 7), status: opsrStatus(kind, x) }; },
-  cmpKeys: ['status', 'branchId', 'date'], recOf: (r) => !!r && r.kind === kind, uniq: true });
+  lift: (x) => { const date = opsrDate(kind, x), eff = opsrEff(kind, x), sh = opsrSentH(kind, x);
+    return { kind, src: opsrSrc(x.id), branchId: opsrBranch(kind, x), date, ym: date.slice(0, 7), ...(eff != null ? { eff } : {}), status: opsrStatus(kind, x), ...(sh ? { sentH: sh } : {}) }; },
+  cmpKeys: ['status', 'branchId', 'date', 'eff', 'sentH'], recOf: (r) => !!r && r.kind === kind, uniq: true });
 const OPSR_SPECS = Object.fromEntries(OPSR_KINDS.map(k => [k, opsrSpec(k)]));
 /** هل يُنسخ هذا الحفظ؟ المطفأ ⇒ false دائمًا (لا قراءة ولا كتابة) */
 const opsrHook = (org, B, A) => opsrOn(org) && OPSR_KINDS.some(k => A && Array.isArray(A[k]) && A[k] !== (B && B[k]));
+/** هل التعديل مسموح كما تفحصه القواعد؟ الانتقال ضمن tr، وsentH لا يتغير بعد الصرف، وeff لا يرجع — وإلا سبب التخطي */
+function opsrUpdWhy(kind, prev, x) {
+  if (!prev) return '';
+  const P = OPSR_POLICY[kind], ps = opsrStatus(kind, prev), ns = opsrStatus(kind, x);
+  if (!(P.tr[ps] || []).includes(ns)) return 'transition';
+  const ph = opsrSentH(kind, prev); if (ph && opsrSentH(kind, x) !== ph) return 'sentH';
+  const pe = opsrEff(kind, prev), ne = opsrEff(kind, x); if (pe != null && ne < pe) return 'eff';
+  return '';
+}
 /** خطة الكتابة لحفظ واحد: create · upd (قبل الاعتماد) · void (حُذف من الملف) — وما يُتخطى بسببه */
 function opsrPlan(before, after) {
   const W = [], skip = [];
   OPSR_KINDS.forEach(kind => {
     const b = before && before[kind], a = after && after[kind]; if (!Array.isArray(a) || a === b) return;
-    const S = OPSR_SPECS[kind], P = recPlan(S, recDiff(S, b, a));
-    P.create.forEach(x => W.push({ kind, op: 'create', x })); P.upd.forEach(x => W.push({ kind, op: 'upd', x })); P.del.forEach(x => W.push({ kind, op: 'void', x }));
+    const S = OPSR_SPECS[kind], P = recPlan(S, recDiff(S, b, a)), BM = new Map(S.live(b).map(x => [x.id, x]));
+    P.create.forEach(x => W.push({ kind, op: 'create', x }));
+    P.upd.forEach(x => { const why = opsrUpdWhy(kind, BM.get(x.id), x); if (why) skip.push({ kind, id: opsrKey(kind, x.id), why }); else W.push({ kind, op: 'upd', x }); });
+    P.del.forEach(x => W.push({ kind, op: 'void', x }));
     P.skip.forEach(s => skip.push({ kind, id: opsrKey(kind, s.x && s.x.id), why: s.why === 'id/date' ? 'id' : s.why }));
   });
   const big = W.filter(w => w.op !== 'void' && opsrData(w.x).length > OPSR_MAX);
@@ -18323,7 +18360,7 @@ async function opsrExec(c, W, onProgress) {
 }
 let _opsrState = { at: 0, ok: 0, fail: 0, skip: 0, lastErr: '' };
 const opsrState = () => _opsrState;
-const OPSR_WHY = { frozen: 'تغيّر سجل بعد اعتماده/ترحيله', id: 'معرّف أو تاريخ أو حالة غير صالحة', size: 'أكبر من 200 كيلوبايت' };
+const OPSR_WHY = { frozen: 'تغيّر سجل بعد اعتماده/ترحيله', id: 'معرّف أو تاريخ أو حالة غير صالحة', size: 'أكبر من 200 كيلوبايت', transition: 'انتقال حالة غير مسموح', sentH: 'تغيّرت الكميات المصروفة بعد الصرف', eff: 'تاريخ الأثر رجع للخلف' };
 let _opsrLogSt = null;
 function opsrMirrorLog(r) {
   if (!_opsrLogSt) { let at = 0; try { at = Number(localStorage.getItem('mq_opsrlog_at')) || 0; } catch { } _opsrLogSt = { at, fail: 0, skip: 0, ids: [], why: {}, err: '' }; }
@@ -18402,7 +18439,7 @@ async function opsrSeed(kind, todo, lockedTo, onProgress, cIn) {
   const r = await opsrExec(c, W, onProgress);
   return { ok: r.ok, fail: r.fail, lastErr: r.lastErr, locked: L.length - open.length, big: open.length - W.length, total: L.length, commits: r.commits };
 }
-export { OPSR_KINDS, OPSR_POLICY, OPSR_AR, OPSR_SPECS, OPSR_BATCH, opsrOn, opsrSrc, opsrKey, opsrStatus, opsrDate, opsrData, opsrOk, opsrHook, opsrPlan, opsrPayload, opsrExec, opsrMirror, opsrQueue, opsrState,
+export { OPSR_KINDS, OPSR_POLICY, OPSR_AR, OPSR_SPECS, OPSR_BATCH, opsrOn, opsrEff, opsrSentH, opsrSaleAuto, opsrUpdWhy, opsrSrc, opsrKey, opsrStatus, opsrDate, opsrData, opsrOk, opsrHook, opsrPlan, opsrPayload, opsrExec, opsrMirror, opsrQueue, opsrState,
   opsrCompare, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrLoad, opsrSeed };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };
 /** توقيع موثّق: { ok, id } — خارج Firestore { ok:true, id:null, local:true }. القواعد ترفض غير المؤهل أو المقدّم نفسه */

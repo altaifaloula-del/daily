@@ -24,8 +24,12 @@ const unseed = (col, id) => env.withSecurityRulesDisabled(async (ctx) => deleteD
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 let n = 0; const sid = (p) => p + (++n);
 const DATA = '{"id":"x","qty":1}';
-const rec = (kind, src, k, x = {}) => ({ kind, src, branchId: 'A', date: '2026-11-10', ym: '2026-11', status: 'posted', digest: sha(x.data || DATA), data: DATA,
-  rev: 1, by: U[k], at: serverTimestamp(), updBy: U[k], upd: serverTimestamp(), cv: 560000, ...x });
+const SH = sha('[["i1",3]]');
+// التحويل (ev) يحمل eff = date افتراضيًا، وsentH متى كانت حالته «في الطريق/مستلم» — ما لم يُمرَّر صراحةً (null = بلا الحقل)
+const rec = (kind, src, k, x = {}) => { const r = { kind, src, branchId: 'A', date: '2026-11-10', ym: '2026-11', status: 'posted', digest: sha(x.data || DATA), data: DATA,
+  rev: 1, by: U[k], at: serverTimestamp(), updBy: U[k], upd: serverTimestamp(), cv: 560000, ...x };
+  if (kind === 'whTransfers') { if (!('eff' in x)) r.eff = r.date; if (!('sentH' in x) && ['sent', 'received'].includes(r.status)) r.sentH = SH; }
+  Object.keys(r).forEach(f => { if (r[f] === null) delete r[f]; }); return r; };
 const ref = (d, kind, src) => doc(d, 'ops_rec', kind + '_' + src);
 const put = (k, kind, src, x) => setDoc(ref(as(k), kind, src), rec(kind, src, k, x));
 const seedRec = async (kind, x = {}) => { const s = sid('s'); await seed('ops_rec', kind + '_' + s, { ...rec(kind, s, 'owner', x), at: Timestamp.now(), upd: Timestamp.now() }); return s; };
@@ -223,4 +227,86 @@ test('تكامل: ما يكتبه opsrMirror/opsrSeed في App.jsx حرفيًا 
   const s1 = await E.opsrSeed('whMoves', L, '2026-10-31', null, cOf('owner')); assert.deepEqual([s1.ok, s1.fail, s1.locked], [1, 0, 1], s1.lastErr);
   const s2 = await E.opsrSeed('whMoves', L, '2026-10-31', null, cOf('owner')); assert.deepEqual([s2.ok, s2.fail], [1, 0], 'إعادة البذر');
   const s3 = await E.opsrSeed('whMoves', L, '0000-00-00', null, cOf('owner')); assert.equal(s3.fail, 1, 'لو مُرّر تاريخ قفل خاطئ: الخادم يرفض المقفل');
+});
+
+/* ===== مراجعة مستقلة (المحاسبية والأمنية) — ث53–ث58 ===== */
+const setLock = (d) => seed('fin_periods', 'locks', { lockedTo: d, by: U.owner, at: Timestamp.now() });
+test('ث53 تاريخ الأثر eff للتحويل: القفل على الانتقال لا على يوم الإنشاء، ولا يرجع للخلف — بضاعة في الطريق تُستلم بعد إقفال شهرها', async () => {
+  const D = '2026-11-30', t = { date: D, ym: '2026-11' };
+  const a = sid('t'); await assertSucceeds(put('bm', 'whTransfers', a, { ...t, status: 'sent', eff: D }), 'صرف 30/11 والفترة مفتوحة');
+  const b = sid('t'); await assertSucceeds(put('bm', 'whTransfers', b, { ...t, status: 'sent', eff: D }));
+  const c = sid('t'); await assertSucceeds(put('bm', 'whTransfers', c, { ...t, status: 'requested', eff: D }));
+  await setLock('2026-11-30');
+  try {
+    await assertSucceeds(upd('bm', 'whTransfers', a, { status: 'received', eff: '2026-12-02' }), 'الاستلام 2/12 بعد إقفال نوفمبر مقبول');
+    await assertFails(upd('bm', 'whTransfers', b, { status: 'received', eff: '2026-11-30' }), 'انتقال بتاريخ في فترة مقفلة');
+    await assertFails(upd('bm', 'whTransfers', b, { status: 'received', eff: '2026-11-29' }), 'eff يرجع للخلف');
+    await assertFails(upd('owner', 'whTransfers', b, { status: 'void', voidData: VOID }), 'إلغاء تحويل أثره في فترة مقفلة (المدير أيضًا)');
+    await assertSucceeds(upd('bm', 'whTransfers', c, { status: 'sent', eff: '2026-12-01', sentH: SH }), 'طلب أُنشئ قبل الإقفال يُصرف بعده');
+    await assertFails(put('bm', 'whTransfers', sid('t'), { ...t, status: 'requested', eff: '2026-12-01' }), 'الإنشاء على date: يوم مقفل مرفوض');
+    await assertFails(put('bm', 'whTransfers', sid('t'), { date: '2026-12-03', ym: '2026-12', status: 'requested', eff: '2026-12-02' }), 'eff قبل date');
+    await assertFails(put('bm', 'whTransfers', sid('t'), { date: '2026-12-03', ym: '2026-12', status: 'requested', eff: null }), 'التحويل بلا eff');
+    await assertFails(put('cash', 'whMoves', sid('t'), { date: '2026-12-03', ym: '2026-12', eff: '2026-12-03' }), 'eff لغير التحويل');
+  } finally { await setLock('2026-10-31'); }
+});
+test('ث54 بصمة الكميات المصروفة sentH: تُثبَّت عند الصرف ولا تتغير بالاستلام، ولا توجد قبله', async () => {
+  const s = await seedRec('whTransfers', { status: 'sent' });
+  await assertFails(upd('bm', 'whTransfers', s, { status: 'received', sentH: sha('[["i1",4]]') }), 'تغيير المصروف عند الاستلام');
+  await assertFails(upd('bm', 'whTransfers', s, { sentH: sha('[["i1",4]]') }), 'تغيير المصروف بعد الصرف');
+  await assertSucceeds(upd('bm', 'whTransfers', s, { status: 'received', data: '{"r":1}', digest: sha('{"r":1}') }), 'الاستلام يغيّر المحتوى (المستلَم) لا البصمة');
+  await assertFails(put('bm', 'whTransfers', sid('h'), { status: 'sent', sentH: null }), 'في الطريق بلا sentH');
+  await assertFails(put('bm', 'whTransfers', sid('h'), { status: 'requested', sentH: SH }), 'sentH قبل الصرف');
+  const r = await seedRec('whTransfers', { status: 'requested' });
+  await assertFails(upd('bm', 'whTransfers', r, { status: 'sent' }), 'الصرف بلا sentH');
+  await assertSucceeds(upd('bm', 'whTransfers', r, { status: 'sent', sentH: SH }), 'الصرف يثبّت sentH');
+});
+test('ث55 جدول الانتقالات قبل الاعتماد: لا رجوع عشوائي، والتدفقات الفعلية مقبولة', async () => {
+  const s = await seedRec('whTransfers', { status: 'sent' });
+  await assertFails(upd('bm', 'whTransfers', s, { status: 'requested', sentH: null }), 'sent ← requested');
+  await assertFails(upd('bm', 'whTransfers', s, { status: 'cancelled' }), 'sent ← cancelled');
+  const q = await seedRec('whTransfers', { status: 'requested' });
+  await assertFails(upd('bm', 'whTransfers', q, { status: 'received', sentH: SH }), 'requested ← received (قفز)');
+  await assertFails(upd('bm', 'whTransfers', q, { status: 'proposed' }), 'requested ← proposed');
+  await assertSucceeds(upd('bm', 'whTransfers', q, { status: 'cancelled' }), 'requested ← cancelled');
+  const p = await seedRec('whTransfers', { status: 'proposed' });
+  await assertSucceeds(upd('fin', 'whTransfers', p, { status: 'rejected' }), 'proposed ← rejected');
+  const cs = await seedRec('countSessions', { status: 'submitted' });
+  await assertFails(upd('bm', 'countSessions', cs, { status: 'recount' }), 'submitted ← recount');
+  const w = await seedRec('wasteRequests', { status: 'pending' });
+  await assertSucceeds(upd('cash', 'wasteRequests', w, { data: '{"n":2}', digest: sha('{"n":2}') }), 'معلّق ← معلّق (تعديل قبل الاعتماد)');
+});
+test('ث56 الإلغاء لا يغيّر إلا الحالة وvoidData وrev وupdBy/upd/cv — amtH وeff وsentH والمحتوى ثابتة', async () => {
+  const a = await seedRec('whMoves', { amtH: 1000 });
+  await assertFails(upd('cash', 'whMoves', a, { status: 'void', voidData: VOID, amtH: 0 }), 'amtH يتغير مع الإلغاء');
+  await assertSucceeds(upd('cash', 'whMoves', a, { status: 'void', voidData: VOID }), 'الإلغاء الصحيح يُبقي amtH');
+  const t = await seedRec('whTransfers', { status: 'sent' });
+  await assertFails(upd('bm', 'whTransfers', t, { status: 'void', voidData: VOID, eff: '2026-11-20' }), 'eff يتغير مع الإلغاء');
+  await assertFails(upd('bm', 'whTransfers', t, { status: 'void', voidData: VOID, sentH: sha('x') }), 'sentH يتغير مع الإلغاء');
+  await assertSucceeds(upd('bm', 'whTransfers', t, { status: 'void', voidData: VOID }));
+});
+test('ث57 الهوية: دور تُلزمه السياسة بالخطوتين بلا خطوة ثانية مرفوض قراءةً وكتابةً، والعضو الموقوف مرفوض، والمنشأة غير النشطة لا تكتب (قواعد المنشآت)', async () => {
+  const a = await seedRec('whMoves');
+  await seed('platform', 'security', { roles: ['branch_manager'], admins: false, at: 1 });
+  try {
+    await assertFails(getDoc(ref(as('bm'), 'whMoves', a)), 'قراءة بلا خطوة ثانية');
+    await assertFails(put('bm', 'whMoves', sid('m')), 'كتابة بلا خطوة ثانية');
+    const bm2 = env.authenticatedContext('u-bm', { email: U.bm, firebase: { sign_in_provider: 'password', sign_in_second_factor: 'totp' } }).firestore();
+    await assertSucceeds(getDoc(ref(bm2, 'whMoves', a)), 'بالخطوتين');
+    const s = sid('m'); await assertSucceeds(setDoc(ref(bm2, 'whMoves', s), rec('whMoves', s, 'bm')), 'كتابة بالخطوتين');
+    await assertSucceeds(put('cash', 'whMoves', sid('m')), 'دور غير مشمول بالسياسة');
+  } finally { await unseed('platform', 'security'); }
+  await seed('members', U.nobody, { email: U.nobody, active: false, scope: 'branch', branchId: 'A', branchIds: [], role: 'branch_manager' });
+  try { await assertFails(put('nobody', 'whMoves', sid('m')), 'عضو موقوف — كتابة'); await assertFails(getDoc(ref(as('nobody'), 'whMoves', a)), 'عضو موقوف — قراءة'); }
+  finally { await unseed('members', U.nobody); }
+  await seed('platform', 'release', { minCv: 0, cutover: '2026-01-01', at: 1, by: U.owner, sub: 'suspended' });
+  try {
+    if (process.env.RULES_FILE) await assertFails(put('cash', 'whMoves', sid('m')), 'اشتراك موقوف ⇒ لا كتابة (subOk)');
+    else await assertSucceeds(put('cash', 'whMoves', sid('m')), 'قواعد الطيف لا تعرف الاشتراك');
+    await assertSucceeds(getDoc(ref(as('cash'), 'whMoves', a)), 'القراءة تبقى');
+  } finally { await unseed('platform', 'release'); }
+});
+test('ث58 التواريخ المستحيلة مرفوضة (شهر 01–12، يوم 01–31)', async () => {
+  for (const [d, ym] of [['2026-13-01', '2026-13'], ['2026-00-10', '2026-00'], ['2026-11-32', '2026-11'], ['2026-11-00', '2026-11']])
+    await assertFails(put('cash', 'whMoves', sid('d'), { date: d, ym }), d);
+  await assertSucceeds(put('cash', 'whMoves', sid('d'), { date: '2026-12-31', ym: '2026-12' }));
 });

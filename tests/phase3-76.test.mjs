@@ -18,8 +18,10 @@ let E;
 before(async () => { E = await buildEngine(); });
 const J = (x) => JSON.stringify(x);
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const rulesPolicy = (file) => { const s = fs.readFileSync(file, 'utf8'); const m = s.match(/function opsPolicy\(\) \{ return (\{[\s\S]*?\}); \}/);
-  assert.ok(m, 'opsPolicy() في ' + file); return JSON.parse(m[1].replace(/'/g, '"')); };
+// opsPol(k) في القواعد: سطر لكل نوع «k == '<النوع>' ? { … } :» (فرع النوع وحده يُقيَّم — حد 1000 عملية)
+const rulesPolicy = (file) => { const s = fs.readFileSync(file, 'utf8'), out = {};
+  for (const m of s.matchAll(/^\s*k == '(\w+)' \? (\{.*\}) :$/gm)) out[m[1]] = JSON.parse(m[2].replace(/'/g, '"'));
+  assert.ok(Object.keys(out).length, 'opsPol(k) في ' + file); return out; };
 const rulesShape = () => { const s = fs.readFileSync('firestore.rules', 'utf8'), b = s.slice(s.indexOf('function orShape('));
   const only = JSON.parse(b.match(/hasOnly\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')), all = JSON.parse(b.match(/hasAll\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')); return { only, all }; };
 
@@ -205,4 +207,38 @@ test('نسخ القائم (البذر): الفترة المفتوحة فقط، �
   assert.deepEqual([...st.docs.keys()].sort(), ['whMoves_wm1', 'whMoves_wm2']);
   const w0 = st.writes; const r2 = await E.opsrSeed('whMoves', L, '2026-10-31', null, c); assert.equal(r2.ok, 2); assert.equal(st.writes, w0, 'الموجود بالمحتوى نفسه لا يُكتب');
   assert.equal(E.p3AtMs({ at: { toMillis: () => 5 }, upd: { toMillis: () => 9 } }), 9, 'المزامنة التزايدية على upd');
+});
+
+// ═══ ٦) المراجعة المستقلة (المحاسبية والأمنية) ═══
+test('مراجعة: التحويل — date يوم إنشائه المحلي، eff الصرف ثم الاستلام ولا يرجع، sentH يُثبَّت عند الصرف، والانتقالات خارج الجدول تُتخطى', () => {
+  const t0 = { id: 'wt1', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', status: 'requested', at: '2026-11-30T08:00:00Z', lines: [{ itemId: 'i1', qtyReq: 3, qtySent: 0, qtyRecv: 0 }] };
+  const R = (x) => E.recRecord(E.OPSR_SPECS.whTransfers, x);
+  const loc = (s) => { const d = new Date(s); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  assert.equal(R(t0).date, loc(t0.at), 'يوم العمل المحلي (isoD) لا قص UTC'); assert.equal(R(t0).eff, R(t0).date); assert.equal('sentH' in R(t0), false);
+  const t1 = { ...t0, status: 'sent', sentDate: '2026-11-30', lines: [{ ...t0.lines[0], qtySent: 3 }] };
+  const t2 = { ...t1, status: 'received', receivedDate: '2026-12-02', lines: [{ ...t1.lines[0], qtyRecv: 2.5 }] };
+  assert.equal(R(t1).eff, '2026-11-30'); assert.equal(R(t2).eff, '2026-12-02', 'eff = الاستلام');
+  assert.equal(R(t1).sentH, sha(J([['i1', 3]]))); assert.equal(R(t2).sentH, R(t1).sentH, 'الاستلام لا يغيّر بصمة المصروف');
+  assert.deepEqual(E.opsrPlan({ whTransfers: [t1] }, { whTransfers: [t2] }).W.map(w => w.op), ['upd']);
+  const t1b = { ...t1, lines: [{ ...t1.lines[0], qtySent: 4 }] };
+  assert.deepEqual(E.opsrPlan({ whTransfers: [t1] }, { whTransfers: [t1b] }).skip.map(s => s.why), ['sentH'], 'تعديل المصروف بعد الصرف');
+  assert.deepEqual(E.opsrPlan({ whTransfers: [t1] }, { whTransfers: [{ ...t1, status: 'requested' }] }).skip.map(s => s.why), ['transition'], 'sent ← requested ممنوع');
+  assert.deepEqual(E.opsrPlan({ whTransfers: [t2] }, { whTransfers: [{ ...t2, status: 'sent' }] }).skip.map(s => s.why), ['frozen']);
+  assert.equal(E.opsrUpdWhy('whTransfers', t1, { ...t1, sentDate: '2026-11-29' }), 'eff', 'eff لا يرجع');
+  // التدفقات الفعلية في التطبيق كلها مسموحة
+  const P = E.OPSR_POLICY;
+  [['whTransfers', 'requested', 'sent'], ['whTransfers', 'requested', 'cancelled'], ['whTransfers', 'proposed', 'sent'], ['whTransfers', 'proposed', 'rejected'], ['whTransfers', 'proposed', 'cancelled'], ['whTransfers', 'sent', 'received'],
+    ['wasteRequests', 'pending', 'approved'], ['wasteRequests', 'pending', 'rejected'], ['countSessions', 'recount', 'submitted'], ['countSessions', 'submitted', 'approved'], ['countSessions', 'submitted', 'rejected'], ['whMoves', 'active', 'posted']]
+    .forEach(([k, a, b]) => assert.ok(P[k].tr[a].includes(b), k + ' ' + a + '→' + b));
+  E.OPSR_KINDS.forEach(k => { P[k].fz.forEach(s => assert.deepEqual(P[k].tr[s], [], k + ' ' + s + ' ثابت')); assert.deepEqual(Object.keys(P[k].tr).sort(), P[k].st.filter(s => s !== 'void').sort()); });
+});
+test('مراجعة: الاستثناء التلقائي لحركات خصم المبيعات (sl_) وحدها، وأي حركة auto أخرى تُنسخ «نشطة»، والتواريخ المستحيلة تُرفض', () => {
+  const sale = { id: 'sl_b1_2026-11-05_i1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'sale', qty: -1, date: '2026-11-05', auto: true };
+  const ret = { id: 'sl_b1_2026-11-05_w_r1_i1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'waste', qty: -1, date: '2026-11-05', auto: true };
+  const other = { id: 'wm-auto1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'adjust', qty: 1, unitCost: 4, date: '2026-11-05', auto: true };
+  const p = E.opsrPlan({}, { whMoves: [sale, ret, other] });
+  assert.deepEqual(p.W.map(w => w.x.id), ['wm-auto1']); assert.equal(E.recRecord(E.OPSR_SPECS.whMoves, other).status, 'active');
+  assert.equal(E.opsrSaleAuto(sale), true); assert.equal(E.opsrSaleAuto({ ...sale, auto: false }), false, 'sl_ بلا auto تُنسخ');
+  for (const d of ['2026-13-01', '2026-00-10', '2026-11-32', '2026-11-00']) assert.equal(E.opsrOk('whMoves', { ...other, date: d }), false, d);
+  assert.equal(E.opsrOk('whMoves', { ...other, date: '2026-12-31' }), true);
 });
