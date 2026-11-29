@@ -200,7 +200,8 @@ test('التفعيل بعد البذر على بيانات متعددة الفر
   const A1 = E.buildAccounting(on, ops);
   assert.deepEqual(lines(A1), lines(A0)); assert.deepEqual(bal(A1), bal(A0));
   assert.deepEqual(A1.accounts.map(a => [a.code, a.name]), A0.accounts.map(a => [a.code, a.name]));
-  assert.deepEqual(E.buildAccounting({ ...org, acctMap: { on: true } }, ops).entries, A0.entries, 'مفعّل بلا صف محفوظ ⇒ رمز الموضع كما اليوم (والتفعيل نفسه مشروط بصف لكل فرع)');
+  { const Ah = E.buildAccounting({ ...org, acctMap: { on: true } }, ops);   // مفعّل بلا جدول (كتابة مباشرة) ⇒ رموز تعليق لكل فرع لا رموز موضع
+    assert.deepEqual(bal(Ah)['11~b1'], bal(A0)['1111']); assert.equal(Ah.balanced, true); assert.equal(Ah.accounts.some(a => a.code === '1111'), false); }
   assert.deepEqual(E.branchBanks(on), E.branchBanks(org)); org.branches.forEach(b => assert.equal(E.bankOfBranch(on, b.id), E.bankOfBranch(org, b.id)));
   const lt = { ...org, periodLocks: { lockedThrough: '2026-10' } };
   assert.equal(E.lockedLedgerChanged(lt, ops, { ...lt, branchAccounts: E.seedBranchAccounts(org), acctMap: { on: true } }, ops), false, 'lockedLedgerChanged: لا تغيير');
@@ -389,4 +390,39 @@ test('قرار المجلس (ضمان كامل): الدفتر المخزّن م�
   // بطاقة صيانة النظام: الحفظ يحمّل الدفتر أولًا ويرفض عند الخطأ
   const sm = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
   assert.match(sm, /const g = braLedgerGate\(org, await braLedgerLoad\(org\)\);\s*if \(!g\.ok\) return say\('لم يُحفظ: ' \+ g\.msg, 'no'\);/);
+});
+
+test('قرار المجلس (N5): الربط مفعّل، حُذف الفرع B، وأُضيف D بلا صف في الموضع 3 ⇒ لا اندماج: D على رمز تعليق، ورصيد C على رمزه، وتحذير', () => {
+  const org = mkOrg({ branches: [{ id: 'A', name: 'أ', isActive: true }, { id: 'B', name: 'ب', isActive: true }, { id: 'C', name: 'ج', isActive: true }] });
+  const T = E.seedBranchAccounts(org);   // A 1111، B 1112، C 1113
+  const n5 = { ...org, branchAccounts: T, acctMap: { on: true }, branches: [org.branches[0], org.branches[2], { id: 'D', name: 'د', isActive: true }] };   // جهاز أقدم: حذف B وأضاف D بلا صف — D في الموضع 3 ⇒ رمز موضعه 1113 = رمز C
+  const cl = (id, b, v) => ({ id, branchId: b, date: '2026-06-01', status: 'approved', totalRevenue: v, cashSales: v, cardSales: 0, expenses: [], totalExpenses: 0, actualCashCount: v, variance: 0 });
+  const A = E.buildAccounting(n5, { closings: [cl('k1', 'C', 300), cl('k2', 'D', 70)] }), B = bal(A);
+  assert.equal(cashOf(A, 'ج'), '1113'); assert.equal(B['1113'], 30000, 'رصيد C وحده');
+  assert.equal(B['11~D'], 7000, 'D على رمز تعليق'); assert.match(A.accounts.find(a => a.code === '11~D').name, /معلّق — الصندوق فرع د بلا ربط محفوظ/);
+  assert.equal(A.accounts.filter(a => a.code === '1113').length, 1, 'لا حسابان بالرمز نفسه'); assert.equal(A.balanced, true);
+  assert.deepEqual(E.branchAcctHolding(n5), [{ id: 'D', name: 'د', fams: ['cash'] }]);
+  assert.deepEqual(E.branchAcctHolding({ ...n5, acctMap: { on: false } }), [], 'مطفأ ⇒ لا تعليق');
+  // بنك D كذلك: لا يأخذ بنك فرع محفوظ
+  const n5b = { ...n5, branches: n5.branches.map(b => b.id === 'D' ? { ...b, bankName: 'بنك' } : b) };
+  assert.equal(E.bankOfBranch(n5b, 'D'), '12~D'); assert.deepEqual(E.branchAcctHolding(n5b)[0].fams, ['cash', 'bank', 'clr']);
+  // التحذير: فحوص سلامة البيانات + البطاقة
+  const chk = E.integrityChecks(n5, {}).find(c => c.id === 'braHold');
+  assert.equal(chk.st, 'bad'); assert.match(chk.detail, /1 فرع بلا رمز محفوظ/); assert.deepEqual(chk.items, ['د (الصندوق)']); assert.match(chk.fix, /حفظ الجدول/);
+  assert.equal(E.integrityChecks({ ...n5, branchAccounts: E.branchAcctFill(n5) }, {}).find(c => c.id === 'braHold').st, 'ok', 'بعد حفظ الجدول');
+  assert.equal(E.branchAcctFill(n5).D.cash, '1114', 'الحفظ يعطي D أول رمز لم يُستعمل');
+  assert.match(fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8'), /data-bra-hold>[\s\S]{0,80}تحذير: الربط مفعّل/);
+});
+
+test('قرار المجلس: تفعيل الربط يتطلب كل الأجهزة على v56.73 فأحدث — يُرفع الإصدار الإلزامي القائم ضمن التفعيل أو يُرفض', () => {
+  assert.equal(E.BRA_MIN_CV, 567300); assert.ok(E.APP_CV >= E.BRA_MIN_CV, 'هذا الإصدار يحقق الشرط فيرفعه raiseRelease إليه');
+  assert.equal(E.braReleasePlan(null), 'local'); assert.equal(E.braReleasePlan({ minCv: 0 }), 'raise'); assert.equal(E.braReleasePlan({ minCv: 567200 }), 'raise');
+  assert.equal(E.braReleasePlan({ minCv: 567300 }), 'ok'); assert.equal(E.braReleasePlan({ minCv: 570000 }), 'ok');
+  const sm = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
+  const t = sm.slice(sm.indexOf('function BranchAcctCard'), sm.indexOf('function BranchAcctCard') + 6000);
+  assert.match(t, /if \(!on && \(await qrFs\(\)\)\) \{\s*const plan = braReleasePlan\(await loadRelease\(\)\);/);
+  assert.match(t, /plan === 'local'\) return say\('لم يُفعَّل: تعذّر قراءة الإصدار الإلزامي/);
+  assert.match(t, /plan === 'raise'\) \{\s*if \(!window\.confirm\('الأجهزة التي تعمل بإصدار أقدم من v56\.73[\s\S]*const r = await raiseRelease\(me\);\s*if \(braReleasePlan\(r\) !== 'ok'\) return say\('لم يُفعَّل: تعذّر رفع الإصدار الإلزامي/);
+  assert.ok(t.indexOf('raiseRelease(me)') < t.indexOf("on: true, at: nowISO()"), 'الرفع قبل كتابة المفتاح');
+  assert.match(sm, /<BranchAcctCard org=\{org\} ops=\{ops\} me=\{me\}/);
 });

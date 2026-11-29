@@ -5585,3 +5585,15 @@ test('v56.73 قرار المجلس (ضمان كامل): الدفتر المخز�
   assert.equal(await p.evaluate(() => window.curOrg.branches.some(b => b.name === 'فرع مرفوض')), false);
   assert.deepEqual(errs, []); await ctx.close();
 });
+test('v56.73 قرار المجلس (N5): الربط مفعّل وفرع بلا صف محفوظ ⇒ تحذير أحمر في البطاقة وخلل في فحوص سلامة البيانات', async () => {
+  const { p, errs, ctx } = await p3Open('admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, acctMap: { on: true }, branchAccounts: { b1: { cash: '1111', bank: null, clr: null }, b2: { cash: '1112', bank: null, clr: null } } })));
+  await p.waitForTimeout(400);
+  const w = p.locator('[data-bra-card] [data-bra-hold]'); assert.equal(await w.count(), 1);
+  assert.match(await w.innerText(), /تحذير: الربط مفعّل و1 فرع بلا رمز محفوظ \(العليا\)[\s\S]*حفظ الجدول/);
+  assert.match(await p.locator('.mt-check:has-text("ربط حسابات الفروع")').innerText(), /خلل[\s\S]*1 فرع بلا رمز محفوظ/);
+  await p.locator('[data-bra-card] [data-bra-save]').click(); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.branchAccounts.b3), { cash: '1113', bank: null, clr: null });
+  assert.equal(await p.locator('[data-bra-card] [data-bra-hold]').count(), 0, 'التحذير يزول بعد الحفظ');
+  assert.deepEqual(errs, []); await ctx.close();
+});

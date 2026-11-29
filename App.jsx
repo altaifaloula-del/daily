@@ -2912,7 +2912,25 @@ async function braLedgerLoad(org) { if (!flOn(org)) return null; try { return aw
 const branchAcctUnsaved = (org) => { const T = braSaved(org) || {};
   return ((org && org.branches) || []).filter(b => b && b.id && (!T[b.id] || Object.keys(BRA_FAM).some(f => braNeeds(org, b)[f] && !braVal(T[b.id][f])))).map(b => b.id); };
 /** رمز الفرع في المحرك: من الجدول المحفوظ حين الربط مفعّل، وإلا (أو إن غاب صفه — لا يحدث بعد حارس التفعيل والمزامنة) موضعه */
-const braCodeOf = (org, b, i, fam) => { const T = acctMapOn(org) ? braSaved(org) : null; const e = T && b && T[b.id]; return e && braVal(e[fam]) ? String(e[fam]) : braPos(fam, i); };
+/* v56.73 (قرار المجلس — N5): الربط مفعّل وصف الفرع غائب (جهاز بإصدار أقدم أو كتابة مباشرة للمنشأة) ⇒ لا رمز موضع أبدًا (قد يكون رمز فرع محفوظ
+   فتندمج الأرصدة)، بل رمز تعليق حتمي لكل فرع '11~<id>' / '12~<id>' / '19~<id>' باسم «معلّق — … بلا ربط محفوظ»، ويظهر تحذيرًا أحمر في بطاقة الربط
+   وفحوص سلامة البيانات حتى يضغط المدير «حفظ الجدول». الشرط الحاسم (التاريخ في fin_ledger غير متاح للمحرك النقي) يجعل التعليق هو الاختيار دائمًا. */
+const braHoldCode = (fam, b) => BRA_FAM[fam] + '~' + String((b && b.id) || '');
+const braIsHold = (code) => /^1[129]~/.test(String(code || ''));
+const braHoldName = (fam, b) => 'معلّق — ' + BRA_FAM_AR[fam] + ' فرع ' + ((b && b.name) || (b && b.id) || '') + ' بلا ربط محفوظ';
+/** رمز الفرع في المحرك: مطفأ ⇒ موضعه (كما اليوم)؛ مفعّل ⇒ الجدول المحفوظ، وإن غاب ⇒ رمز التعليق */
+const braCodeOf = (org, b, i, fam) => { if (!acctMapOn(org)) return braPos(fam, i); const T = braSaved(org) || {}, e = b && T[b.id]; return e && braVal(e[fam]) ? String(e[fam]) : braHoldCode(fam, b); };
+/** v56.73 (قرار المجلس): تفعيل الربط يتطلب أن تكون كل الأجهزة على v56.73 فأحدث — الجهاز الأقدم لا يعرف الجدول فيضيف فرعًا بلا صف.
+    rel = platform/release (loadRelease): null خارج Firestore ⇒ 'local'؛ minCv أقل ⇒ 'raise' (يرفعه مسؤول النظام بـ raiseRelease ضمن التفعيل)؛ وإلا 'ok' */
+const BRA_MIN_CV = 567300;
+const braReleasePlan = (rel) => !rel ? 'local' : ((Number(rel.minCv) || 0) >= BRA_MIN_CV ? 'ok' : 'raise');
+/** فروع على رمز تعليق الآن (الربط مفعّل وصفها أو رمز تحتاجه غائب) — [{ id, name, fams }] */
+function branchAcctHolding(org) {
+  if (!acctMapOn(org)) return [];
+  const T = braSaved(org) || {};
+  return ((org && org.branches) || []).filter(b => b && b.id).map(b => { const n = braNeeds(org, b), e = T[b.id] || {};
+    return { id: b.id, name: b.name || b.id, fams: Object.keys(BRA_FAM).filter(f => n[f] && !braVal(e[f])) }; }).filter(x => x.fams.length);
+}
 /** أخطاء جدول الربط (رسائل عربية) — [] = صالح للحفظ والتفعيل */
 function branchAcctErrors(org, table, prev) {
   const errs = [], T = table || {}, P = prev !== undefined ? (prev || {}) : (braSaved(org) || {});
@@ -2962,14 +2980,14 @@ function buildAccounting(org, ops) {
   // — الأصول —  (النقد وما في حكمه مُعلَّم بـ cash:true لقائمة التدفقات النقدية)
   addAcc('1101', 'الخزينة الرئيسية', 'asset', { link: 'شاشة الخزينة والترحيل', cash: true });
   // v56.73 (المرحلة 3 §4): حين org.acctMap.on تُؤخذ رموز الفرع من الجدول الثابت org.branchAccounts؛ وحين مطفأ (الافتراضي) السلوك القائم حرفيًا
-  //   (الجدول المحفوظ وحده — لا تخصيص ديناميكي؛ صف غائب ⇒ رمز الموضع كما اليوم، والتفعيل مشروط بصف محفوظ لكل فرع)
-  const braMap = acctMapOn(org) ? braSaved(org) : null;
+  //   (الجدول المحفوظ وحده — لا تخصيص ديناميكي؛ صف غائب ⇒ رمز تعليق لا رمز موضع (N5)، والتفعيل مشروط بصف محفوظ لكل فرع)
+  const braMap = acctMapOn(org) ? (braSaved(org) || {}) : null;
   const braOf = (b, fam) => braMap && b && braMap[b.id] && braVal(braMap[b.id][fam]) ? String(braMap[b.id][fam]) : null;
   const cashCode = {};
   (org.branches || []).forEach((b, i) => {
-    const code = braOf(b, 'cash') || '11' + String(11 + i);
+    const code = braOf(b, 'cash') || (braMap ? braHoldCode('cash', b) : '11' + String(11 + i));   // v56.73 N5: مفعّل بلا صف ⇒ رمز تعليق لا رمز موضع
     cashCode[b.id] = code;
-    addAcc(code, 'صندوق ' + (b.name || 'فرع'), 'asset', { link: 'خزينة الفرع', cash: true });
+    addAcc(code, braIsHold(code) ? braHoldName('cash', b) : 'صندوق ' + (b.name || 'فرع'), 'asset', { link: 'خزينة الفرع', cash: true });
   });
   addAcc('1201', 'البنك — الشبكة والمدفوعات البنكية (تجميعي)', 'asset', { link: 'يُطابَق من شاشة التسوية البنكية', cash: true });
   // v15.4: لكل فرع له حساب بنكي مُدخَل — بنك مستقل + حساب وسيط «تحصيلات تحت التحويل» (اختياري، لا يمسّ الفروع القديمة)
@@ -2984,13 +3002,13 @@ function buildAccounting(org, ops) {
     if (validBankAcc(b.bankAcc)) {
       bankCode[b.id] = String(b.bankAcc);   // حساب من الدليل — يُسجَّل لاحقاً ضمن الحسابات المخصّصة (أو هو 1201 القائم)
     } else {
-      const bk = braOf(b, 'bank') || '12' + String(11 + i);
+      const bk = braOf(b, 'bank') || (braMap ? braHoldCode('bank', b) : '12' + String(11 + i));
       bankCode[b.id] = bk;
-      addAcc(bk, 'بنك الفرع — ' + (b.name || 'فرع') + (b.bankName ? ' (' + b.bankName + ')' : ''), 'asset', { link: 'تحصيلات الشبكة والتحويل بالفرع', cash: true });
+      if (braIsHold(bk)) addAcc(bk, braHoldName('bank', b), 'asset', { link: 'تحصيلات الشبكة والتحويل بالفرع', cash: true }); else addAcc(bk, 'بنك الفرع — ' + (b.name || 'فرع') + (b.bankName ? ' (' + b.bankName + ')' : ''), 'asset', { link: 'تحصيلات الشبكة والتحويل بالفرع', cash: true });
     }
-    const cl = braOf(b, 'clr') || '19' + String(11 + i);
+    const cl = braOf(b, 'clr') || (braMap ? braHoldCode('clr', b) : '19' + String(11 + i));
     clrCode[b.id] = cl;
-    addAcc(cl, 'حساب وسيط — تحصيلات تحت التحويل — ' + (b.name || 'فرع'), 'asset', { link: 'نقدٌ غادر الفرع للرئيسي ولم يُستلَم بعد', cash: true });
+    if (braIsHold(cl)) addAcc(cl, braHoldName('clr', b), 'asset', { link: 'نقدٌ غادر الفرع للرئيسي ولم يُستلَم بعد', cash: true }); else addAcc(cl, 'حساب وسيط — تحصيلات تحت التحويل — ' + (b.name || 'فرع'), 'asset', { link: 'نقدٌ غادر الفرع للرئيسي ولم يُستلَم بعد', cash: true });
   });
   // v16.7 — وسيط الشبكة تحت التسوية (اختياري، يسري من شهر يحدده المالك): مبيعات الشبكة
   // تُقيَّد في وسيط البنك بدل البنك مباشرة (البنك يسوّيها لاحقاً بعد خصم رسومه)، ثم
@@ -4562,7 +4580,7 @@ export { WHT_ACC, whtOn, whtTypes, whtRateOk, whtTypeOk, whtOkTypes, whtSupOf, w
 export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
 export { DS_PRE_ACC, dsPreRanges, dsPreAt, dsPreOpen, dsPreFrom, dsHanded, dsPreOpenItem, dsCashMoves, dsHandCheck, dsDupScan };   // v56.45 T1/T7
 export { DS_BLOCKED, dsRanges, dsRouteAt, dsRouteOpen, dsLive, dsBlockReason, dsOpenFrom, dsMapOf, dsAccOk, dsAccOf, dsPostDate, dsFundOf, dsCashOut, dsBankOk, lockedLedgerSig };   // v56.29
-export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braHistCodes, flRecsMem, BRA_FL_MSG, braLedgerGate, braWillAlloc, braSyncWith, braLedgerLoad, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
+export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braHistCodes, flRecsMem, BRA_FL_MSG, braLedgerGate, braWillAlloc, braSyncWith, braLedgerLoad, braHoldCode, braIsHold, branchAcctHolding, BRA_MIN_CV, braReleasePlan, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
 export { DEPT_SHARED, deptOn, deptList, deptPL };   // v56.27 E4   // v56.23 G2
 export { ledgerApi };   // v56.15 D5
 export { ErrorBoundary, logClientError, lockedLedgerChanged };

@@ -25,7 +25,7 @@ import { mktCtlOn } from '../../App.jsx';   // v56.35 ضوابط التسويق 
 import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الدفعة 11
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { apsOn } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
-import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
+import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
 import { FL_START, flOn, flScope, flCompare, flLoad, flPost, FL_GROUPS, flLvl, flUnclassified, flCorrect, flReadOn } from '../../App.jsx';   // v56.9 D1 دفتر القيود المخزّن
 import { fjCompare, fjLoad, fjOn, fjState, fpLockedTo, fpLoad, fmLoad, fmSet, fjSeed, FD_KINDS, fdCompare, fdLoad, fdSeed } from '../../App.jsx';   // v49.0 المرحلة 01
@@ -56,6 +56,9 @@ export function integrityChecks(org, ops, ctl) {
       'راجعها قبل تفعيل «التطابق التام بالهللات» من بطاقته في هذه الصفحة');
     if ((A.unknownCodes || []).length) add('codes', 'warn', 'حسابات غير معرّفة في الدليل', A.unknownCodes.length + ' رمز', A.unknownCodes.slice(0, 8), 'أضِفها إلى دليل الحسابات أو صحّح القيود التي تستخدمها');
   } catch (e) { add('tb', 'bad', 'توازن القيود وميزان المراجعة', 'تعذّر بناء القيود: ' + String(e.message || e).slice(0, 120), [], 'أبلغ الدعم الفني بهذه الرسالة'); }
+  // v56.73 (قرار المجلس — N5): الربط مفعّل وفرع بلا رمز محفوظ ⇒ أرصدته على حساب «معلّق» مؤقت
+  { const H = branchAcctHolding(org); if (acctMapOn(org)) add('braHold', H.length ? 'bad' : 'ok', 'ربط حسابات الفروع', H.length ? H.length + ' فرع بلا رمز محفوظ — أرصدته على حساب معلّق' : 'لكل فرع رموز محفوظة',
+    H.map(h => h.name + ' (' + h.fams.map(f => ({ cash: 'الصندوق', bank: 'البنك', clr: 'الوسيط' })[f]).join('، ') + ')'), 'افتح «صيانة النظام ← ربط حسابات الفروع» واضغط «حفظ الجدول»'); }
   // 2) إغلاقات عالقة
   const stuck = (ops.closings || []).filter(c => c.status === 'submitted' && (c.date || '') < daysAgo(2));
   add('closings', stuck.length ? 'warn' : 'ok', 'إغلاقات بانتظار التدقيق أكثر من يومين', stuck.length ? stuck.length + ' إغلاق' : 'لا شيء', stuck.slice(0, 5).map(c => (c.branchName || brName(c.branchId)) + ' · ' + c.date), 'اعتمدها أو أعدها للتصحيح من «التدقيق والاعتماد»');
@@ -332,7 +335,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
       {showDocs && <CloudHealth org={org} say={say} commit={commit} me={me} auto />}
       <AppSettingsUiCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <OpsRecordsCard org={org} ops={ops} />
-      <BranchAcctCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <BranchAcctCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <ClosingRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <PosRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <MktBranchCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
@@ -447,13 +450,14 @@ function OpsRecordsCard({ org, ops }) {
 /* v56.73 — المرحلة 3 (§4): «ربط حسابات الفروع» — لمسؤول النظام. الجدول المقترح = رموز المحرك اليوم حرفيًا (seedBranchAccounts) للمراجعة،
    ثم «حفظ الجدول» في org.branchAccounts و«تفعيل الربط» org.acctMap.on — منفصلان، مطفآن افتراضيًا، بتأكيد وسجل تدقيق عبر commitOrg.
    التفعيل (والإطفاء) يُرفض إن غيّر قيدًا في شهر مقفل (lockedLedgerChanged) — وcommitOrg يفحص الحارس نفسه. */
-function BranchAcctCard({ org, ops, commitOrg, say, isAdm }) {
+function BranchAcctCard({ org, ops, me, commitOrg, say, isAdm }) {
   const on = acctMapOn(org);
   const [flR, setFlR] = useState(null);   // سطور fin_ledger المحمّلة عند الحفظ (قرار المجلس: ضمان كامل)
   const table = useMemo(() => branchAcctFill(org, () => braHistCodes(org, ops, flR || flRecsMem())), [org, ops, flR]);   // «مستعمل أبدًا» يشمل قيود التاريخ
   const rows = useMemo(() => branchAcctRows(org, table), [org, table]);
   const errs = useMemo(() => branchAcctErrors(org, table), [org, table]);
   const unsaved = branchAcctUnsaved(org);
+  const hold = branchAcctHolding(org);   // v56.73 N5
   const saved = !!(org.branchAccounts && Object.keys(org.branchAccounts).length) && !unsaved.length;
   const [busy, setBusy] = useState(false);
   if (!isAdm) return null;
@@ -482,6 +486,17 @@ function BranchAcctCard({ org, ops, commitOrg, say, isAdm }) {
     const same = lockedLedgerSig(org, ops, '9999-12') === lockedLedgerSig(next, ops, '9999-12');
     if (!window.confirm((on ? 'إطفاء ربط حسابات الفروع والعودة إلى الرموز حسب ترتيب الفروع؟' : 'تفعيل ربط حسابات الفروع؟ يأخذ المحرك رمز صندوق كل فرع وبنكه ووسيطه من الجدول المحفوظ لا من ترتيبه في القائمة.')
       + '\n\n' + (same ? 'فُحص: لا يتغير أي قيد ولا رصيد.' : 'تنبيه: يتغير قيد واحد على الأقل في أشهر مفتوحة — راجع الجدول قبل المتابعة.'))) return;
+    // قرار المجلس: التفعيل يتطلب كل الأجهزة على v56.73 فأحدث (الأقدم لا يعرف الجدول) — يُرفع الإصدار الإلزامي القائم platform/release.minCv
+    if (!on && (await qrFs())) {
+      const plan = braReleasePlan(await loadRelease());
+      if (plan === 'local') return say('لم يُفعَّل: تعذّر قراءة الإصدار الإلزامي للأجهزة — تحقق من الاتصال وأعد المحاولة', 'no');
+      if (plan === 'raise') {
+        if (!window.confirm('الأجهزة التي تعمل بإصدار أقدم من v56.73 لا تعرف جدول ربط الحسابات، فقد تضيف فرعًا بلا رمز محفوظ.\n\nسيُرفع الإصدار الإلزامي إلى ' + APP_VER + ': كل جهاز أقدم يُطلب منه التحديث قبل أن يحفظ أي شيء. متابعة؟')) return;
+        const r = await raiseRelease(me);
+        if (braReleasePlan(r) !== 'ok') return say('لم يُفعَّل: تعذّر رفع الإصدار الإلزامي — افتح المنصة بحساب مسؤول النظام على هذا الإصدار وأعد المحاولة', 'no');
+        await logAudit({ actionType: 'settings', targetType: 'system_settings', targetId: 'release', title: 'رفع الإصدار الإلزامي للأجهزة قبل تفعيل ربط حسابات الفروع', details: 'minCv ' + r.minCv });
+      }
+    }
     setBusy(true);
     const ok = await commitOrg(o => ({ ...o, acctMap: on ? { ...(o.acctMap || {}), on: false, offAt: nowISO() } : { ...(o.acctMap || {}), on: true, at: nowISO() } }),
       { actionType: 'settings', targetType: 'system_settings', targetId: 'acctMap', title: on ? 'أطفأ ربط حسابات الفروع: مُفعّل ← مُطفأ' : 'فعّل ربط حسابات الفروع: مُطفأ ← مُفعّل', details: same ? 'لا تغيير في القيود' : 'تغيّر قيد في أشهر مفتوحة' });
@@ -500,6 +515,8 @@ function BranchAcctCard({ org, ops, commitOrg, say, isAdm }) {
         <td>{r.bankLink ? <><span className="num">{r.bankLink}</span> <small style={{ color: 'var(--dim)' }}>(مربوط صراحةً من الدليل)</small></> : r.bank ? <span className="num">{r.bank}</span> : <small style={{ color: 'var(--dim)' }}>— لا بنك</small>}</td>
         <td>{r.clr ? <span className="num">{r.clr}</span> : <small style={{ color: 'var(--dim)' }}>—</small>}</td>
         <td>{r.saved ? <span className="badge b-mint">محفوظ</span> : <span className="badge b-amber">غير محفوظ</span>}{!r.samePos && <span className="badge b-dim" style={{ marginInlineStart: 4 }}>يختلف عن الترتيب</span>}</td></tr>)}</tbody></table></div>
+    {hold.length > 0 && <div className="note" style={{ marginTop: 8, color: 'var(--rose)', borderColor: 'var(--rose)' }} data-bra-hold>
+      تحذير: الربط مفعّل و{hold.length} فرع بلا رمز محفوظ ({hold.map(h => h.name).join('، ')}) — أرصدتها على حساب «معلّق» مؤقت كي لا تندمج مع فرع آخر. اضغط «حفظ الجدول».</div>}
     {errs.length > 0 && <div className="note" style={{ marginTop: 8 }} data-bra-errs>لا يُحفظ قبل العلاج: {errs.slice(0, 5).join(' · ')}</div>}
     <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
       <button className="btn sm pri" disabled={busy || saved || errs.length > 0} onClick={save} data-bra-save>{saved ? 'الجدول محفوظ' : 'حفظ الجدول'}</button>
