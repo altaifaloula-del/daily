@@ -424,7 +424,7 @@ test('(قرار المالك) لا بند خصم/مكافأة/إضافي جدي�
   assert.match(fs.readFileSync('mods/hr/Payroll.jsx', 'utf8'), /<AdvanceForm emps=\{emps\} org=\{org\} ops=\{ops\}/);
 });
 
-test('الإصدار v56.79 في App.jsx وpackage.json معًا', () => {
-  assert.equal(E.APP_VER, 'v56.79');
-  assert.equal(JSON.parse(fs.readFileSync('package.json', 'utf8')).version, '56.79.0');
+test('الإصدار v56.79 أو أحدث في App.jsx وpackage.json معًا (متطابقان)', () => {
+  const pv = JSON.parse(fs.readFileSync('package.json', 'utf8')).version; assert.match(E.APP_VER, /^v56\.(79|[89]\d)/);
+  assert.equal(pv, E.APP_VER.slice(1) + '.0');   // v56.80: الإصدار التالي لا يكسر هذا الاختبار، والتطابق بين الملفين باقٍ
 });

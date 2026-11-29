@@ -210,7 +210,7 @@ test('ما يُكتب = حقول orShape حرفيًا لكل نوع، والبص
     assert.equal(cr.data, JSON.stringify(x), k + ' المحتوى كما في الملف');
     assert.ok(!('by' in up) && !('at' in up)); assert.deepEqual(up.rev, { __inc: 1 });
     assert.deepEqual(Object.keys(vo).sort(), ['cv', 'rev', 'status', 'upd', 'updBy', 'voidData']); });
-  assert.ok(E.APP_CV >= 567800, 'cv ≥ v56.78'); assert.match(E.APP_VER, /^v56\.(78(\.\d+)?|79|[89]\d)/);   // v56.78.1 إصلاح عاجل · v56.79: الإصدار الدقيق في phase3-79
+  assert.ok(E.APP_CV >= 567800, 'cv ≥ v56.78'); assert.match(E.APP_VER, /^v56\.\d+/);   // v56.80: لا يُقيَّد برقم الإصدار التالي
   const ar = { ...O.advances[0], reason: 'سلفة طارئة — 😀' }; assert.equal(R('advances', ar).digest, sha(JSON.stringify(ar)));
   assert.equal(E.opsrKeyOf('ledgerEntries', { id: 'a b', date: '2026-11-02' }), 'ledgerEntries_h_' + sha('a b').slice(0, 48) + '_20261102');
   assert.equal(E.opsrKeyOf('ledgerEntries', { id: 'x'.repeat(105), date: '2026-11-02' }), 'ledgerEntries_h_' + sha('x'.repeat(105) + '|20261102').slice(0, 48), 'الأطول من 110 ⇒ بصمة المعرّف والتاريخ');

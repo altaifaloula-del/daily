@@ -26,6 +26,8 @@ import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
 import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
+import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
+import { GripVertical } from 'lucide-react';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 
@@ -4543,7 +4545,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.79';
+const APP_VER = 'v56.80';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -15964,18 +15966,30 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
     : (id === 'closing' || id === 'approve') ? (canApr && pend > 0 ? { t: pend + ' بانتظار الاعتماد' } : null)
       : id === 'purchasing' ? (poOpen > 0 ? { t: poOpen + ' أمر شراء بانتظار الاستلام' } : null) : null;
 
-  /* ===== v15.16 — إعادة ترتيب التطبيقات بالسحب والإفلات =====
+  /* ===== v15.16 — إعادة ترتيب التطبيقات بالسحب والإفلات (v56.80 بقرار المالك: داخل وضع «ترتيب التطبيقات» وحده) =====
      الترتيب المخصّص يُحفَظ لكل مستخدم على جهازه (rms8:appuse — نفس مخزن المفضلة).
      تطبيق جديد لم يدخل الترتيب المحفوظ بعد يظهر في موضعه المنطقي الافتراضي. */
-  const [tileOrder, setTileOrder] = useState(() => (appUseGet(me.id).order || []));
+  // v56.80: الترتيب في مفتاح خاص بالمنشأة وبصمة بريد المستخدم (محلي فقط، لا Firestore)؛ يقرأ ترتيب v15.16 القديم إن لم يوجد جديد
+  const ordKey = homeOrderKey(TENANT.id || (TENANT.firebase || {}).projectId, me);
+  const lsSafe = () => { try { return window.localStorage; } catch { return null; } };
+  const [tileOrder, setTileOrder] = useState(() => readOrder(lsSafe(), ordKey, appUseGet(me.id).order));
   const [dragId, setDragId] = useState(null);
+  const [arrange, setArrange] = useState(false);   // v56.80 وضع «ترتيب التطبيقات» — مطفأ افتراضيًا
+  const [arrLive, setArrLive] = useState('');
+  const arrBtnRef = useRef(null);
+  // v56.80 (مراجعة التصميم): الدخول والخروج يُعلنان لقارئ الشاشة، والخروج يعيد التركيز إلى زر الوضع
+  const setArr = (on) => {
+    setArrange(on);
+    setArrLive(on ? TX('وضع ترتيب التطبيقات مفعّل — اسحب التطبيق أو استخدم الأسهم لنقله') : TX('انتهى ترتيب التطبيقات'));
+    if (!on) setTimeout(() => { try { arrBtnRef.current && arrBtnRef.current.focus(); } catch { } }, 0);
+  };
+  const focusId = useRef(null);
   const gridRef = useRef(null);
   const flipRef = useRef(null);          // لقطات مواقع البلاطات قبل تغيير الترتيب (FLIP)
   const mineIdsRef = useRef([]);
   const suppressClick = useRef(false);   // منع «نقرة» فتح التطبيق بعد إفلات سحب
   const dragSt = useRef({ id: null, active: false, ghost: null, offX: 0, offY: 0, px: 0, py: 0, pendingId: null, pendingNode: null, lpTimer: null, moved: false });
 
-  const orderRank = (id) => { const i = tileOrder.indexOf(id); return i < 0 ? 1000 + launchRank(id) : i; };
 
   // انزلاق سلس (FLIP) لبقية البلاطات عند تغيّر الترتيب أثناء السحب
   const snapRects = () => {
@@ -15998,6 +16012,26 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tileOrder]);
+  // v56.80: بعد النقل بلوحة المفاتيح يبقى التركيز على التطبيق نفسه
+  useLayoutEffect(() => {
+    const id = focusId.current; focusId.current = null;
+    const el = id && gridRef.current && [...gridRef.current.querySelectorAll('[data-appid]')].find(x => x.dataset.appid === id);
+    if (el && document.activeElement !== el) el.focus();
+  }, [tileOrder]);
+  const saveOrder = (ids) => { flipRef.current = snapRects(); setTileOrder(ids); writeOrder(lsSafe(), ordKey, ids); };
+  const moveBy = (id, d, keepFocus) => {
+    const cur = mineIdsRef.current, ids = moveId(cur, id, d);
+    if (ids.join('|') === cur.join('|')) return;
+    if (keepFocus) focusId.current = id;
+    saveOrder(ids);
+    setArrLive(TX('موضع التطبيق') + ' ' + (ids.indexOf(id) + 1) + ' / ' + ids.length);
+  };
+  const resetOrder = () => {
+    saveOrder([]);
+    const v = appUseGet(me.id); if (v.order) { delete v.order; appUseSet(me.id, v); }
+    setArrLive(TX('أُعيد الترتيب الافتراضي'));
+  };
+  const gridCols = () => { try { return getComputedStyle(gridRef.current).gridTemplateColumns.split(' ').filter(Boolean).length || 1; } catch { return 1; } };
 
   const blockTouchScroll = (e) => { if (dragSt.current.active) e.preventDefault(); };
   const endDrag = useCallback(() => {
@@ -16010,13 +16044,13 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
     document.body.classList.remove('lh-dragging');
     if (st.ghost) { st.ghost.remove(); st.ghost = null; }
     if (st.active && st.moved) {
-      const v = appUseGet(me.id); v.order = mineIdsRef.current.slice(); appUseSet(me.id, v);
+      writeOrder(lsSafe(), ordKey, mineIdsRef.current.slice());
       suppressClick.current = true; setTimeout(() => { suppressClick.current = false; }, 300);
     }
     st.active = false; st.id = null; st.pendingId = null; st.pendingNode = null; st.moved = false;
     setDragId(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [me.id]);
+  }, [me.id, ordKey]);
 
   const beginDrag = (id, node, x, y) => {
     const st = dragSt.current;
@@ -16069,8 +16103,8 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
   winUpRef.current = () => endDrag();
 
   const tilePointerDown = (a) => (e) => {
-    if (qq) return;                                   // لا ترتيب داخل نتائج البحث
-    if (e.target.closest && e.target.closest('.lh-star')) return;
+    if (qq || !arrange) return;                       // لا ترتيب داخل نتائج البحث؛ وقرار المالك v56.80: السحب داخل وضع «ترتيب التطبيقات» وحده
+    if (e.target.closest && e.target.closest('.lh-star,.lh-mv')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const st = dragSt.current;
     st.px = e.clientX; st.py = e.clientY; st.pendingId = a.id; st.pendingNode = e.currentTarget;
@@ -16083,7 +16117,10 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
 
   // التطبيقات المُجمّعة (LAUNCH_APPS): كل تطبيق يضمّ أقسامه المتشابهة — بترتيب المستخدم المخصّص إن وُجد
   // v31.5: التطبيقات المدمجة في غيرها لا تظهر مستقلة (إلا إن لم يُتح للمستخدم تطبيقها الأم)
-  const mine = LAUNCH_APPS.filter(a => appCanSee(me, a) && !(a.hideOnHome && LAUNCH_IX[a.hideOnHome] && appCanSee(me, LAUNCH_IX[a.hideOnHome]))).sort((a, b) => orderRank(a.id) - orderRank(b.id));
+  // v56.80: الترتيب يُطبَّق على المرئي فقط (لا يغيّر الصلاحيات)؛ الجديد في موضعه الافتراضي والمحذوف يُتجاهل
+  const mine0 = LAUNCH_APPS.filter(a => appCanSee(me, a) && !(a.hideOnHome && LAUNCH_IX[a.hideOnHome] && appCanSee(me, LAUNCH_IX[a.hideOnHome]))).sort((a, b) => launchRank(a.id) - launchRank(b.id));
+  const mine0Ix = Object.fromEntries(mine0.map(a => [a.id, a]));
+  const mine = mergeOrder(tileOrder, mine0.map(a => a.id)).map(id => mine0Ix[id]);
   mineIdsRef.current = mine.map(a => a.id);
   const norm = (s) => (s || '').replace(/[أإآ]/g, 'ا');
   const qq = norm(q.trim());
@@ -16103,11 +16140,29 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
   const Tile = (a, draggable) => (
     <div key={a.id} className={'lh-tile' + (dragId === a.id ? ' lh-drag-src' : '')}
       style={{ '--c': CAT_CLR[a.cat] || 'var(--brass)' }}
-      {...(draggable ? { 'data-appid': a.id, onPointerDown: (e) => { glyphGo(e.currentTarget); tilePointerDown(a)(e); } } : { onPointerDown: (e) => glyphGo(e.currentTarget) })}
+      {...(draggable ? { 'data-appid': a.id, onPointerDown: (e) => { glyphGo(e.currentTarget); if (arrange) tilePointerDown(a)(e); } } : { onPointerDown: (e) => glyphGo(e.currentTarget) })}
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') glyphGo(e.currentTarget); }}
-      onClick={() => { if (suppressClick.current) return; appOpenNow(a, me, setTab, openAcctView, openInvView); }}
-      title={(a.sections?.length ? a.sections.join(' · ') : a.ar) + (draggable ? ' — اسحبه لتغيير ترتيبه' : '')}>
-      <button className={'lh-star' + (isFav(a.id) ? ' on' : '')} title={isFav(a.id) ? 'إزالة من المفضلة' : 'تثبيت في المفضلة'}
+      onClick={() => { if (suppressClick.current || (draggable && arrange)) return; appOpenNow(a, me, setTab, openAcctView, openInvView); }}
+      tabIndex={0}
+      onKeyDown={(e) => {   // v56.80 لوحة المفاتيح: Enter يفتح؛ وفي وضع الترتيب الأسهم (أو Alt+الأسهم) تنقل التطبيق، وEsc ينهي الوضع
+        if (e.target !== e.currentTarget) return;
+        if (draggable && arrange) {
+          const d = arrowDelta(e.key, !isEn(), gridCols());
+          if (d) { e.preventDefault(); moveBy(a.id, d, true); return; }
+          return;   // Esc يعالجه غلاف الرئيسية (من أي عنصر داخلها)
+        }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); appOpenNow(a, me, setTab, openAcctView, openInvView); }
+      }}
+      {...(draggable && arrange
+        // وضع الترتيب: مجموعة مسمّاة (أزرار النقل داخلها بأسمائها) — لا زر داخل زر
+        ? { role: 'group', 'aria-label': aNm(a) + ' — ' + TX('استعمل الأسهم للنقل'), 'aria-keyshortcuts': 'ArrowLeft ArrowRight ArrowUp ArrowDown' }
+        : { role: 'button', 'aria-label': aNm(a) + (badges[a.id] ? ' — ' + badges[a.id].n + ' ' + TX('مهمة بانتظارك') : '') })}
+      title={(a.sections?.length ? a.sections.join(' · ') : a.ar) + (draggable && arrange ? ' — ' + TX('اسحبه لتغيير ترتيبه') : '')}>
+      {draggable && arrange && <div className="lh-mv" data-appmove={a.id}>
+        <button type="button" aria-label={TX('تقديم التطبيق') + ': ' + aNm(a)} title={TX('تقديم التطبيق')} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); moveBy(a.id, -1); }}>{isEn() ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}</button>
+        <button type="button" aria-label={TX('تأخير التطبيق') + ': ' + aNm(a)} title={TX('تأخير التطبيق')} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); moveBy(a.id, 1); }}>{isEn() ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}</button>
+      </div>}
+      <button className={'lh-star' + (isFav(a.id) ? ' on' : '')} title={isFav(a.id) ? 'إزالة من المفضلة' : 'تثبيت في المفضلة'} aria-label={TX(isFav(a.id) ? 'إزالة من المفضلة' : 'تثبيت في المفضلة') + ': ' + aNm(a)}
         onClick={(e) => toggleFav(a.id, e)}><Star size={12} fill={isFav(a.id) ? 'currentColor' : 'none'} /></button>
       {!badges[a.id] && (a.id === 'approve' || (a.id === 'closing' && canApr)) && pend > 0 && <span className="lh-bdg">{pend}</span>}
       {(() => { const lv = liveOf(a.id); return (
@@ -16134,7 +16189,7 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
         ? <img className="lh-wm" src={org.company.logoUrl} alt="" />
         : <div className="lh-wm mark"><MizanMark size={420} /></div>}
     </div>
-    <div className="lh">
+    <div className="lh" onKeyDown={(e) => { if (arrange && e.key === 'Escape') { e.preventDefault(); setArr(false); } }}>   {/* v56.80: Esc ينهي وضع الترتيب من أي عنصر */}
       <div className="lh-top">
         <div className="lh-greet">
     <p className="lh-hi">{TX(greet + ' يا')} <b>{(me.name || '').split(' ')[0]}</b> · <span>{new Date().toLocaleDateString(isEn() ? 'en-GB' : 'ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></p>
@@ -16165,8 +16220,16 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
 
       {/* شبكة موحّدة مرتّبة بتدفّق منطقي — نمط أودو (بلا صفوف مبعثرة) */}
       <div className="lh-sec">
+        <div className="lh-secth">
         <div className="lh-sect">{qq ? (isEn() ? `Results for “${q.trim()}”` : `نتائج «${q.trim()}»`) : TX('كل التطبيقات')}</div>
-        <div className="lh-grid" ref={gridRef}>{shown.map(a => Tile(a, !qq))}</div>
+        {!qq && <div className="lh-arrctl">
+          {arrange && <span className="lh-arrhint">{TX('اسحب التطبيق أو استخدم الأسهم لنقله')}</span>}
+          {arrange && <button type="button" className="btn sm" data-appreset onClick={resetOrder}><RotateCcw size={14} />{TX('إعادة الترتيب الافتراضي')}</button>}
+          <button type="button" ref={arrBtnRef} className={'btn sm' + (arrange ? ' pri' : ' gh')} data-apparrange data-on={arrange ? '1' : '0'} onClick={() => setArr(!arrange)}>{arrange ? <><Check size={14} />{TX('تم')}</> : <><GripVertical size={14} />{TX('ترتيب التطبيقات')}</>}</button>
+        </div>}
+        </div>
+        <span className="sr-only" aria-live="polite" data-applive>{arrLive}</span>
+        <div className={'lh-grid' + (arrange && !qq ? ' lh-arr' : '')} ref={gridRef}>{shown.map(a => Tile(a, !qq))}</div>
       </div>
       {shown.length === 0 && <div className="lh-empty">لا يوجد تطبيق بهذا الاسم — جرّب كلمة أخرى</div>}
       {!qq && <RoleDashboard org={org} ops={scoped || ops} me={me} myBranches={myBranches} allowed={[...((ROLES[me.role] || {}).tabs || []), ...(me.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean)]} setTab={setTab} />}   {/* v56.0 لوحات الأدوار — بعد التطبيقات (قرار المالك v55: «التطبيقات أولًا») */}
