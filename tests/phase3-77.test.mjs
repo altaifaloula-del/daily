@@ -1,0 +1,297 @@
+/**
+ * v56.77 — المرحلة 3: تحويل قراءة سجلات المخزون (ops_rec) للفترة المفتوحة فقط
+ *   (docs/architecture/PHASE3_DATA_FOUNDATION_DESIGN.md §2.5 «فخ التكلفة»، §3.1 الخطوة 3، §3.4، §8.2):
+ *   ١) المفتاح opsRecords.inv.read مطفأ (الافتراضي) ⇒ ops المعروضة = الملف نفسه (المرجع نفسه) والمحرك نفسه.
+ *   ٢) مفعّل والسجلات = الملف ⇒ المحرك (buildAccounting والمخزون والتكلفة) نفسه بالهللة.
+ *   ٣) قواعد المجلس (نمط v56.75): المحتوى والحالة من الملف وتُعلَّم الفروق للمراجعة؛ البصمة التالفة ⇒ الملف؛ الزائد خارج المحرك؛ بلا سجل ⇒ علامة.
+ *   ٤) حركات خصم المبيعات التلقائية لا تُمس، والفترة المقفلة لا تأتي من السجلات أبدًا، والعلامات تُنزع قبل الحفظ.
+ *   ٥) التحميل التزايدي على SDK وهمي يعدّ القراءات: النافذة المفتوحة فقط، ثم المتغير فقط؛ ونطاق الفرع؛ والخطأ ⇒ الملف وحده.
+ * كل البيانات وهمية.
+ */
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { buildEngine } from './build-engine.mjs';
+
+let E;
+before(async () => { E = await buildEngine(); });
+const J = (x) => JSON.stringify(x);
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+// ── بيانات وهمية: أكتوبر مقفل (lt = 2026-10-31) ونوفمبر مفتوح ──
+const org0 = () => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'الأول', isActive: true }, { id: 'b2', name: 'الثاني', isActive: true }], taxCfg: { enabled: true, rate: 15 },
+  warehouses: [{ id: 'wh-main', name: 'الرئيسي', kind: 'main', active: true }, { id: 'wh-b1', name: 'مستودع الأول', kind: 'branch', branchId: 'b1', parentId: 'wh-main', active: true },
+    { id: 'wh-b2', name: 'مستودع الثاني', kind: 'branch', branchId: 'b2', parentId: 'wh-main', active: true }],
+  items: [{ id: 'i1', name: 'لحم', unit: 'كجم', cost: 40, isActive: true }, { id: 'i2', name: 'طماطم', unit: 'كجم', cost: 4, isActive: true }],
+  purchaseCfg: { perpetualFrom: '2020-01' }, periodLocks: { lockedThrough: '2026-10' } });
+const LT = '2026-10-31';
+const ON = (o) => ({ ...o, opsRecords: { inv: { on: true, read: true } } });
+const raw0 = () => ({
+  stockMoves: [{ id: 'sm0', date: '2026-10-12', itemId: 'i1', kind: 'in', qty: 50, unitCost: 38, whId: 'wh-main', by: 'م', at: '2026-10-12T08:00:00Z' },
+    { id: 'sm1', date: '2026-11-02', itemId: 'i1', kind: 'in', qty: 10, unitCost: 40, whId: 'wh-main', by: 'م', at: '2026-11-02T08:00:00Z' }],
+  whMoves: [{ id: 'wm0', whId: 'wh-b1', branchId: 'b1', itemId: 'i2', kind: 'in', qty: 30, unitCost: 4, date: '2026-10-20', at: '2026-10-20T09:00:00Z' },
+    { id: 'wm1', whId: 'wh-b1', branchId: 'b1', itemId: 'i2', kind: 'in', qty: 20, unitCost: 4, date: '2026-11-03', at: '2026-11-03T09:00:00Z' },
+    { id: 'wm2', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'purchase', qty: 5, date: '2026-11-04', grnRef: 'g1', at: '2026-11-04T09:00:00Z' },
+    { id: 'wm3', whId: 'wh-b2', branchId: 'b2', itemId: 'i2', kind: 'in', qty: 7, unitCost: 4.5, date: '2026-11-05', at: '2026-11-05T09:00:00Z' },
+    { id: 'sl_b1_2026-11-05_i1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'sale', qty: -0.8, date: '2026-11-05', at: '2026-11-05T23:59:00', by: 'تلقائي', auto: true }],
+  whTransfers: [{ id: 'wtr1', no: 'REQ-1', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', lines: [{ itemId: 'i1', qtyReq: 3, qtySent: 0, qtyRecv: 0 }], status: 'requested', requestedBy: 'خالد', at: '2026-11-06T07:00:00Z' }],
+  wasteRequests: [{ id: 'wr1', col: 'whMoves', whId: 'wh-b1', branchId: 'b1', reason: 'expired', note: 'تالف', by: 'خالد', at: '2026-11-07T10:00:00Z', date: '2026-11-07', lines: [{ itemId: 'i2', qty: 2, val: 8 }], value: 8, photo: 'data:image/jpeg;base64,' + 'A'.repeat(6000), status: 'pending' }],
+  countSessions: [{ id: 'cs1', whId: 'wh-b1', branchId: 'b1', col: 'whMoves', scope: 'all', date: '2026-11-08', countedBy: 'نورة', at: '2026-11-08T10:00:00Z', lines: [{ itemId: 'i2', c1: 17, final: 17, book: 18, cost: 4 }], status: 'submitted' }],
+  stockCounts: [],
+  invoices: [{ id: 'pi1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'A-1', amount: 460, vatAmt: 60, taxable: true, date: '2026-11-02', paidAmount: 0 }] });
+/** السجلات كما يكتبها النسخ الموازي (recRecord) — للأنواع الستة كلها، بما فيها المقفل (موجود على الخادم لكنه خارج النافذة) */
+const recsOf = (raw) => E.OPSR_KINDS.flatMap(k => E.OPSR_SPECS[k].live(raw[k] || []).filter(E.OPSR_SPECS[k].ok).map(x => ({ id: E.opsrKey(k, x.id), ...E.recRecord(E.OPSR_SPECS[k], x), upd: 1 })));
+const winOf = (raw, o = {}) => ({ lt: LT, central: true, brs: [], list: recsOf(raw).filter(r => r.date > LT), reads: 0, ...o });
+const acc = (org, ops) => { const A = E.buildAccounting(org, ops); return J({ e: A.entries, a: A.accounts, b: A.balanced }); };
+const stock = (org, ops) => J({ wh: E.stockByWh(org, ops), cost: E.stockCosting(org, ops) });
+const flagsOf = (L) => (L || []).flatMap(x => Object.keys(x || {}).filter(k => k.startsWith('_opsr')).map(k => x.id + ':' + k));
+
+// ═══ ١) المطفأ = اليوم حرفيًا ═══
+test('المفتاح مطفأ (الافتراضي) أو بلا نسخ: ops المعروضة = الملف نفسه (المرجع نفسه) ونتيجة المحرك والمخزون نفسها — ولو وُجدت نافذة محمّلة', () => {
+  const org = org0(), raw = raw0(), W = winOf(raw);
+  assert.equal(E.fpLockedTo(org), LT);
+  for (const g of [org, { ...org, opsRecords: { inv: { on: true } } }, { ...org, opsRecords: { inv: { read: true } } }, { ...org, opsRecords: { inv: { on: false, read: true } } }, { ...org, opsRecords: {} }]) {
+    assert.equal(E.opsrReadOn(g), false);
+    const out = E.opsrReadOps(g, raw, W);
+    assert.equal(out.ops, raw, 'المرجع نفسه'); assert.equal(out.view, null);
+    assert.equal(acc(g, out.ops), acc(org, raw)); assert.equal(stock(g, out.ops), stock(org, raw));
+  }
+  assert.equal(E.opsrReadOn(ON(org)), true);
+  assert.equal(E.opsRecMirrorOf(org, 'whMoves').read, 'off'); assert.equal(E.opsRecMirrorOf(ON(org), 'whMoves').read, 'on');
+  assert.equal(E.opsRecMirrorOf({ opsRecords: { inv: { read: true } } }, 'stockCounts').read, 'off', 'القراءة بلا نسخ لا تعمل');
+  const A = E.buildAccounting(org, raw); assert.equal(A.balanced, true);
+});
+
+// ═══ ٢) التكافؤ ═══
+test('مفعّل والسجلات = الملف: المعروض = الملف حرفيًا (بلا علامة) والمحرك والمخزون والتكلفة نفسها بالهللة', () => {
+  const org = ON(org0()), raw = raw0(), W = winOf(raw);
+  const out = E.opsrReadOps(org, raw, W);
+  for (const k of E.OPSR_KINDS) assert.equal(out.ops[k], raw[k], k + ': المصفوفة نفسها (لا علامة)');
+  assert.equal(out.ops, raw, 'لا شيء تغيّر ⇒ المرجع نفسه');
+  assert.equal(acc(org, out.ops), acc(org0(), raw)); assert.equal(stock(org, out.ops), stock(org0(), raw));
+  assert.deepEqual({ ...out.view, kinds: undefined, review: undefined }, { fromRec: 7, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0, metaDiff: 0, kinds: undefined, review: undefined },
+    'sm1 + wm1..wm3 + wtr1 + wr1 + cs1 — والمقفل والتلقائي خارج المقابلة');
+  assert.deepEqual(out.view.review, []);
+  // بالأرقام: رصيد مستودع الفرع الأول من الطماطم = 30 + 20 (الهدر المعلّق لا يُرحَّل)
+  const SB = E.stockByWh(org, out.ops); assert.equal(Math.round(((SB.byWh['wh-b1'] || {}).i2 || 0) * 1000), 50000);
+});
+
+test('قرار المجلس: المحتوى من الملف — اختلافه يُعلَّم ويُدرج للمراجعة، والمحرك على الملف (بالهللة) لا على السجل', () => {
+  const org = ON(org0()), raw = raw0(), W = winOf(raw);
+  const bl = clone(raw); bl.whMoves[1].qty = 25;   // عُدّل في الملف بعد النسخ (نسخه تخطّى أو لم يصل بعد)
+  const out = E.opsrReadOps(org, bl, W);
+  const m = out.ops.whMoves.find(x => x.id === 'wm1');
+  assert.equal(m.qty, 25, 'المحتوى من الملف'); assert.equal(m._opsrContentDiff, true);
+  assert.equal(out.view.contentDiff, 1); assert.deepEqual(out.view.review.map(r => r.kind + '/' + r.id + '/' + r.why), ['whMoves/wm1/content']);
+  assert.equal(acc(org, out.ops), acc(org0(), bl), 'المحرك = الملف (العلامات لا تغيّر رقمًا)');
+  assert.equal(stock(org, out.ops), stock(org0(), bl));
+  assert.equal(Math.round(E.stockByWh(org, out.ops).byWh['wh-b1'].i2 * 1000), 55000, '30 + 25 من الملف');
+  assert.deepEqual(flagsOf(out.ops.whMoves), ['wm1:_opsrContentDiff']);
+});
+
+test('الحالة (اجتهاد موثّق): حالة الملف لكل الأنواع، واختلاف حالة السجل يُعلَّم بالحالتين ويُدرج للمراجعة — والسجل الملغى وعنصره قائم يُعلَّم', () => {
+  const org = ON(org0()), raw = raw0(), W = winOf(raw);
+  const bl = clone(raw); bl.wasteRequests[0].status = 'approved';   // الملف «معتمد» والسجل «معلّق» (مثلًا رُفض نسخ الاعتماد بفصل المهام)
+  bl.whMoves.push({ id: 'ww1', whId: 'wh-b1', branchId: 'b1', itemId: 'i2', kind: 'waste', qty: -2, date: '2026-11-07', at: '2026-11-07T11:00:00Z', ref: 'wr1' });
+  const W2 = { ...W, list: [...W.list.map(r => r.id === 'whTransfers_wtr1' ? { ...r, status: 'void' } : r), { id: 'whMoves_ww1', ...E.recRecord(E.OPSR_SPECS.whMoves, bl.whMoves.at(-1)) }] };
+  const out = E.opsrReadOps(org, bl, W2);
+  const wr = out.ops.wasteRequests[0], tr = out.ops.whTransfers[0];
+  assert.equal(wr.status, 'approved', 'حالة الملف معروضة'); assert.equal(wr._opsrStatusDiff, 'pending');
+  assert.equal(tr.status, 'requested'); assert.equal(tr._opsrStatusDiff, 'void');
+  assert.equal(out.view.statusDiff, 2);
+  const rv = out.view.review.filter(r => r.why === 'status').map(r => [r.kind, r.id, r.doc, r.rec]);
+  assert.deepEqual(rv.sort(), [['wasteRequests', 'wr1', 'approved', 'pending'], ['whTransfers', 'wtr1', 'requested', 'void']].sort());
+  assert.equal(acc(org, out.ops), acc(org0(), bl), 'حركة الهدر المعتمدة تبقى في المحرك من الملف');
+});
+
+test('البصمة التالفة ⇒ الملف كما هو + مراجعة؛ ونص السجل غير المقروء ⇒ «بلا سجل»', () => {
+  const org = ON(org0()), raw = raw0(), W = winOf(raw);
+  const W2 = { ...W, list: W.list.map(r => r.id === 'countSessions_cs1' ? { ...r, digest: '0'.repeat(64) } : r.id === 'whMoves_wm3' ? { ...r, data: null } : r) };
+  const out = E.opsrReadOps(org, raw, W2);
+  const cs = out.ops.countSessions[0];
+  assert.equal(cs._opsrDigestBad, true); assert.equal(J(E.p3Unflag([cs])[0]), J(raw.countSessions[0]), 'الملف حرفيًا');
+  assert.equal(out.ops.whMoves.find(x => x.id === 'wm3')._opsrUnrec, true);
+  assert.equal(out.view.badDigest, 1); assert.equal(out.view.bad, 1);
+  assert.deepEqual(out.view.review.map(r => r.why), ['digest']);
+  assert.equal(acc(org, out.ops), acc(org0(), raw));
+});
+
+test('الزائد (سجل بلا عنصر في الملف) خارج المحرك والقوائم — قائمة مراجعة فقط؛ والملغى (حُذف من الملف) يُحصى ولا يُعرض؛ وبلا سجل يُعرض بعلامة', () => {
+  const org = ON(org0()), raw = raw0(), W = winOf(raw);
+  const ghost = { id: 'wm9', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'in', qty: 1000, unitCost: 40, date: '2026-11-09', at: '2026-11-09T09:00:00Z' };
+  const gone = { id: 'wm8', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'in', qty: 9, unitCost: 40, date: '2026-11-09', at: '2026-11-09T09:00:00Z' };
+  const W2 = { ...W, list: [...W.list.filter(r => r.id !== 'whMoves_wm2'), { id: 'whMoves_wm9', ...E.recRecord(E.OPSR_SPECS.whMoves, ghost) }, { id: 'whMoves_wm8', ...E.recRecord(E.OPSR_SPECS.whMoves, gone), status: 'void' }] };
+  const out = E.opsrReadOps(org, raw, W2);
+  assert.equal(out.ops.whMoves.length, raw.whMoves.length, 'لا يُضاف شيء إلى القائمة');
+  assert.equal(out.ops.whMoves.some(x => x.id === 'wm9' || x.id === 'wm8'), false);
+  assert.equal(out.ops.whMoves.find(x => x.id === 'wm2')._opsrUnrec, true, 'بلا سجل ⇒ علامة');
+  assert.deepEqual([out.view.extra, out.view.voided, out.view.unrec], [1, 1, 1]);
+  const ex = out.view.review.find(r => r.why === 'extra'); assert.deepEqual([ex.kind, ex.id, ex.date, ex.branchId, ex.rec], ['whMoves', 'wm9', '2026-11-09', 'b1', 'posted']);
+  assert.equal(acc(org, out.ops), acc(org0(), raw), 'الزائد (1000 كجم) لا يدخل المحرك');
+  assert.equal(stock(org, out.ops), stock(org0(), raw));
+  // صفوف Excel للمراجعة
+  const rows = E.opsrRevRows(out.view.review); assert.deepEqual(rows[0], ['حركات مستودعات الفروع', 'wm9', 'i1', '2026-11-09', 'b1', '', 'posted', E.OPSR_REV_AR.extra]);
+});
+
+// ═══ ٣) حدود النافذة ═══
+test('حركات خصم المبيعات التلقائية لا تُمس: الكائن نفسه بلا علامة — ولو وُجد سجل ينتحل مفتاحها (يُدرج زائدًا للمراجعة فقط)', () => {
+  const org = ON(org0()), raw = raw0(), W = winOf(raw);
+  const sale = raw.whMoves.find(x => x.auto);
+  assert.equal(E.opsrReadable('whMoves', sale, W), false);
+  const fake = { id: E.opsrKey('whMoves', sale.id), kind: 'whMoves', src: sale.id, branchId: 'b1', date: '2026-11-05', status: 'active', data: '{}', digest: sha('{}') };
+  const out = E.opsrReadOps(org, raw, { ...W, list: [...W.list, fake] });
+  assert.equal(out.ops.whMoves.find(x => x.auto), sale, 'الكائن نفسه');
+  assert.deepEqual(flagsOf(out.ops.whMoves), []);
+  // syncSaleMoves يعيد اشتقاقها من فواتير نقطة البيع كما اليوم — المعروض لا يغيّر مدخله
+  assert.equal(acc(org, out.ops), acc(org0(), raw));
+});
+
+test('الفترة المقفلة لا تأتي من السجلات أبدًا: عناصرها الكائنات نفسها بلا علامة ولو اختلف سجلها أو غاب، وسجلاتها لا تُعد زائدة', () => {
+  const org = ON(org0()), raw = raw0();
+  const all = recsOf(raw).map(r => r.id === 'stockMoves_sm0' ? { ...r, data: '{"qty":1}', digest: sha('{"qty":1}') } : r);   // سجل مقفل مختلف
+  const W = { lt: LT, central: true, brs: [], list: [...all, { id: 'whMoves_old', kind: 'whMoves', src: 'old', branchId: 'b1', date: '2026-10-02', status: 'posted', data: '{}', digest: sha('{}') }] };
+  const bl = clone(raw); bl.whMoves[0].qty = 31;   // عنصر مقفل عُدّل في الملف — لا مقابلة له
+  const out = E.opsrReadOps(org, bl, W);
+  assert.equal(out.ops.stockMoves[0], bl.stockMoves[0]); assert.equal(out.ops.whMoves[0], bl.whMoves[0]);
+  assert.deepEqual(flagsOf(out.ops.stockMoves).concat(flagsOf(out.ops.whMoves)), []);
+  assert.deepEqual([out.view.extra, out.view.contentDiff], [0, 0], 'سجلات ما قبل الإقفال خارج النافذة');
+  assert.equal(E.opsrReadable('stockMoves', bl.stockMoves[0], W), false);
+  // تغيّر تاريخ الإقفال بعد التحميل ⇒ الملف وحده حتى إعادة التحميل
+  const org2 = { ...org, periodLocks: { lockedThrough: '2026-11' } };
+  assert.equal(E.opsrReadOps(org2, bl, W).ops, bl);
+  assert.equal(E.opsrReadOps(org, bl, W, '2026-11-30').ops, bl);
+});
+
+test('نطاق الفرع: سجلات فرعه فقط — حركات المستودع الرئيسي (سجلات المركز) والفرع الآخر من الملف بلا علامة', () => {
+  const org = ON(org0()), raw = raw0();
+  const W = { lt: LT, central: false, brs: ['b1'], list: recsOf(raw).filter(r => r.date > LT && r.branchId === 'b1') };
+  const out = E.opsrReadOps(org, raw, W);
+  assert.equal(out.ops.stockMoves, raw.stockMoves, 'المستودع الرئيسي لا يُقابَل للفرع');
+  assert.equal(out.ops.whMoves, raw.whMoves, 'wm3 للفرع الثاني بلا علامة «بلا سجل»');
+  assert.equal(out.view.kinds.stockMoves, undefined); assert.equal(out.view.unrec, 0); assert.equal(out.view.fromRec, 5);
+});
+
+test('علامات العرض لا تُحفظ: p3Unflag ينزع _opsr* (والمصفوفة نفسها إن خلت منها)، وcommit ينزعها من الأنواع الستة قبل الحفظ والنسخ', () => {
+  const L = [{ id: 'a', _opsrUnrec: true, qty: 1 }, { id: 'b', _opsrStatusDiff: 'void' }, { id: 'c', _opsrContentDiff: true, _opsrMetaDiff: true, _opsrDigestBad: true, _pending: 1 }, { id: 'd' }];
+  const U = E.p3Unflag(L);
+  assert.deepEqual(U, [{ id: 'a', qty: 1 }, { id: 'b' }, { id: 'c', _pending: 1 }, { id: 'd' }]); assert.equal(U[3], L[3]);
+  const K = [{ id: 'x', _opsrx: 1 }]; assert.equal(E.p3Unflag(K), K, 'البادئة وحدها بلا حرف كبير ليست علامة');
+  // دورة كاملة: المعروض بعلامات ⇒ نزعها ⇒ = الملف حرفيًا، وخطة النسخ لا ترى فرقًا
+  const org = ON(org0()), raw = raw0(), bl = clone(raw); bl.whMoves[1].qty = 25;
+  const out = E.opsrReadOps(org, bl, { ...winOf(raw), list: winOf(raw).list.filter(r => r.id !== 'whMoves_wm2') });
+  const saved = Object.fromEntries(E.OPSR_KINDS.map(k => [k, E.p3Unflag(out.ops[k])]));
+  for (const k of E.OPSR_KINDS) assert.equal(J(saved[k]), J(bl[k]), k);
+  assert.deepEqual(E.opsrPlan(bl, saved), { W: [], skip: [] });
+  const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /if \(r\) OPSR_KINDS\.forEach\(k => \{ const u = p3Unflag\(r\[k\]\); if \(u !== r\[k\]\) r = \{ \.\.\.r, \[k\]: u \}; \}\);/, 'commit ينزع علامات المخزون');
+  const cm = app.slice(app.indexOf('const commit = useCallback'), app.indexOf('const commit = useCallback') + 4000);
+  assert.ok(cm.indexOf('OPSR_KINDS.forEach(k => { const u = p3Unflag') < cm.indexOf('opB = {}; opA = {};'), 'النزع قبل التقاط ما يُنسخ إلى ops_rec');
+});
+
+test('بوابة التفعيل: مطابقة نظيفة للفترة المفتوحة لكل الأنواع (ناقص 0 · مختلف 0) — والزائد يذهب للمراجعة', () => {
+  const raw = raw0(), recs = recsOf(raw);
+  assert.equal(E.opsrReadGate(null).ok, false); assert.match(E.opsrReadGate(null).why, /مطابقة/);
+  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT) }).ok, true);
+  const ex = { id: 'whMoves_wz', kind: 'whMoves', src: 'wz', branchId: 'b1', date: '2026-11-20', status: 'posted', data: '{}', digest: sha('{}') };
+  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, [...recs, ex], LT) }).ok, true, 'الزائد لا يمنع (قائمة المراجعة)');
+  assert.match(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs.filter(r => r.id !== 'wasteRequests_wr1'), LT) }).why, /طلبات اعتماد الهدر \(ناقص 1 · مختلف 0\)/);
+  const d = clone(raw); d.countSessions[0].lines[0].final = 16;
+  assert.match(E.opsrReadGate({ all: E.opsrCompareAll(d, recs, LT) }).why, /جلسات الجرد الأعمى \(ناقص 0 · مختلف 1\)/);
+  const c = clone(raw); c.stockMoves[0].qty = 49;   // فرق في الفترة المقفلة وحدها لا يمنع
+  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(c, recs, LT) }).ok, true);
+  const partial = { all: E.opsrCompareAll(raw, recs, LT) }; delete partial.all.stockCounts;
+  assert.equal(E.opsrReadGate(partial).ok, false);
+});
+
+test('التحقق الفردي من الشذوذ: ناقص/مختلف/زائد في النافذة فقط (لا المقفل ولا التلقائي ولا الملغى)', () => {
+  const raw = raw0(), W = winOf(raw);
+  assert.deepEqual(E.opsrReadAnomalies(raw, W), []);
+  const bl = clone(raw); bl.whMoves[1].qty = 26; bl.stockMoves[0].qty = 1;
+  const W2 = { ...W, list: [...W.list.filter(r => r.id !== 'whTransfers_wtr1'), { id: 'whMoves_wz', kind: 'whMoves', src: 'wz', branchId: 'b1', date: '2026-11-20', status: 'posted', data: '{}', digest: sha('{}') },
+    { id: 'whMoves_wv', kind: 'whMoves', src: 'wv', branchId: 'b1', date: '2026-11-20', status: 'void', data: '{}', digest: sha('{}') }] };
+  assert.deepEqual(E.opsrReadAnomalies(bl, W2).map(x => x.col + '/' + x.id).sort(), ['ops_rec/whMoves_wm1', 'ops_rec/whMoves_wz', 'ops_rec/whTransfers_wtr1']);
+});
+
+// ═══ ٤) التحميل التزايدي وتكلفة القراءة ═══
+/** SDK وهمي يعدّ القراءات كما تُحتسب في Firestore: وثيقة لكل نتيجة، وقراءة واحدة على الأقل لكل استعلام. err ⇒ كل استعلام يُرفض */
+function fakeSdk(store, o = {}) {
+  const meter = { reads: 0, queries: 0, log: [] }, cache = new Map();
+  const ms = (t) => t && t.ms != null ? t.ms : t;
+  const pass = (d, [f, op, v]) => op === '==' ? d.data[f] === v : op === 'in' ? v.includes(d.data[f]) : op === '>' ? ms(d.data[f]) > ms(v) : ms(d.data[f]) >= ms(v);
+  const run = (q, src) => [...src.values()].filter(d => d.col === q.col && q.w.every(w => pass(d, w)));
+  const snap = (L) => ({ docs: L.map(d => ({ id: d.id, data: () => d.data })) });
+  const f = { db: {}, Timestamp: { fromMillis: (m) => ({ ms: m, toMillis: () => m }) },
+    collection: (db, col) => ({ col, w: [] }), where: (f2, op, v) => ({ w: [f2, op, v] }), orderBy: (f2, dir) => ({ o: [f2, dir] }),
+    query: (q, ...c) => ({ col: q.col, w: [...q.w, ...c.filter(x => x.w).map(x => x.w)], o: c.filter(x => x.o).map(x => x.o) }),
+    getDocs: async (q) => { if (o.err) throw Object.assign(new Error('x'), { code: o.err }); const L = run(q, store); meter.queries++; meter.reads += Math.max(1, L.length); meter.log.push(q); L.forEach(d => cache.set(d.id, d)); return snap(L); },
+    getDocsFromCache: async (q) => snap(run(q, cache)) };
+  return { c: { f, email: 'a@x.test' }, meter };
+}
+test('تكلفة القراءة (SDK وهمي): النافذة المفتوحة فقط (لا التاريخ المقفل) مرة، ثم المتغير فقط — والعدّاد يقيس كل مزامنة', async () => {
+  const mem = {}; globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
+  const T = (m) => ({ ms: m, toMillis: () => m }), now = Date.now(), store = new Map();
+  const put = (id, d) => store.set(id, { col: 'ops_rec', id, data: d });
+  for (let i = 0; i < 400; i++) put('whMoves_c' + i, { kind: 'whMoves', branchId: i % 2 ? 'b1' : 'b2', date: '2026-10-' + String(1 + (i % 28)).padStart(2, '0'), status: 'posted', upd: T(now - 40 * 864e5) });   // مقفل
+  for (let i = 0; i < 60; i++) put('whMoves_o' + i, { kind: 'whMoves', branchId: i % 2 ? 'b1' : 'b2', date: '2026-11-' + String(1 + (i % 28)).padStart(2, '0'), status: 'posted', upd: T(now - 864e5 + i * 60000) });
+  for (let i = 0; i < 10; i++) put('stockMoves_s' + i, { kind: 'stockMoves', branchId: '', date: '2026-11-1' + i, status: 'posted', upd: T(now - 864e5 + i * 60000) });
+  const { c, meter } = fakeSdk(store);
+  const m0 = E.opsrReadMeter().total;
+  const w1 = await E.opsrWinLoad([], true, LT, c);
+  assert.deepEqual([w1.full, w1.list.length, meter.reads], [true, 70, 70], 'أول تحميل: النافذة المفتوحة (70) لا المجموعة (470)');
+  assert.ok(w1.list.every(r => r.date > LT));
+  assert.deepEqual(meter.log[0].w, [['kind', 'in', E.OPSR_KINDS], ['date', '>', LT]]); assert.deepEqual(meter.log[0].o, [['date', 'desc']], 'فهرس kind+date↓ القائم');
+  const b2 = meter.reads, w2 = await E.opsrWinLoad([], true, LT, c);
+  assert.equal(w2.full, false); assert.equal(w2.list.length, 70); assert.ok(meter.reads - b2 <= 4, 'بلا تغيير: استعلام upd واحد + نافذة التداخل — الفعلي ' + (meter.reads - b2));
+  assert.deepEqual(meter.log.at(-1).w.map(x => x[0] + x[1]), ['upd>=']);
+  put('whMoves_o5', { ...store.get('whMoves_o5').data, status: 'void', upd: T(now + 1000) });
+  put('whMoves_n1', { kind: 'whMoves', branchId: 'b1', date: '2026-11-29', status: 'posted', upd: T(now + 2000) });
+  put('whMoves_c7', { ...store.get('whMoves_c7').data, upd: T(now + 3000) });   // تغيّر سجل مقفل (غير مالي نظريًا) — لا يدخل النافذة
+  const b3 = meter.reads, w3 = await E.opsrWinLoad([], true, LT, c);
+  assert.equal(w3.list.length, 71); assert.equal(w3.list.find(r => r.id === 'whMoves_o5').status, 'void'); assert.equal(w3.list.some(r => r.id === 'whMoves_c7'), false);
+  assert.ok(meter.reads - b3 <= 7, 'ثلاثة متغيرة (منها سجل مقفل يُقرأ ثم يُستبعد) + نافذة التداخل (دقيقتان ≈ 3) — الفعلي ' + (meter.reads - b3));
+  assert.equal(w3.reads, meter.reads - b3, 'العدّاد = القراءات الفعلية');
+  assert.equal(E.opsrReadMeter().total - m0, meter.reads, 'مجموع الجلسة في البطاقة = كل ما قُرئ'); assert.equal(E.opsrReadMeter().last, w3.reads);
+  // تقدّم تاريخ الإقفال ⇒ نافذة جديدة كاملة (أصغر) مرة
+  const b4 = meter.reads, w4 = await E.opsrWinLoad([], true, '2026-11-15', c);
+  assert.equal(w4.full, true); assert.ok(w4.list.every(r => r.date > '2026-11-15')); assert.equal(meter.reads - b4, w4.list.length);
+  // الفرع: استعلام لكل فرع بفهرس kind+branchId+date↓ — لا سجلات المركز (فرع '') ولا الفرع الآخر
+  const { c: cb, meter: mb } = fakeSdk(store);
+  const wb = await E.opsrWinLoad(['b1'], false, LT, cb);
+  assert.ok(wb.list.length > 0 && wb.list.every(r => r.branchId === 'b1' && r.kind === 'whMoves'));
+  assert.deepEqual(mb.log[0].w, [['kind', 'in', E.OPSR_KINDS], ['branchId', '==', 'b1'], ['date', '>', LT]]);
+  assert.equal(mb.reads, wb.list.length);
+  assert.deepEqual(await E.opsrWinLoad([], false, LT, cb), { lt: LT, central: false, brs: [], list: [], reads: 0, full: false, why: 'none' }, 'بلا فروع ⇒ لا قراءة');
+  delete globalThis.localStorage;
+});
+
+test('الخطأ أو رفض الصلاحية ⇒ الملف وحده: التحميل يعيد err، والدمج يعيد الملف نفسه، ولا شيء يمنع الحفظ', async () => {
+  const mem = {}; globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: () => { } };
+  const { c } = fakeSdk(new Map(), { err: 'permission-denied' });
+  const w = await E.opsrWinLoad([], true, LT, c);
+  assert.deepEqual(w, { err: 'permission-denied' });
+  const org = ON(org0()), raw = raw0();
+  for (const W of [w, null, undefined, { lt: LT }, { ...winOf(raw), lt: '2026-09-30' }]) assert.equal(E.opsrReadOps(org, raw, W).ops, raw);
+  assert.equal(E.opsrReadOps(org, null, winOf(raw)).ops, null);
+  delete globalThis.localStorage;
+});
+
+test('التكامل: البطاقة (مسؤول النظام) — البوابة تُعاد لحظة التفعيل، تأكيد وتدقيق وتراجع، قائمة المراجعة وExcel، وعدّاد القراءة؛ والتحميل بلا استماع', () => {
+  const src = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('export function InvRecordsCard'), src.indexOf('\n}\n', src.indexOf('export function InvRecordsCard')));
+  assert.match(body, /disabled=\{!!busy \|\| \(!reading && !gate\.ok\)\}/);
+  assert.match(body, /if \(!reading\) \{ const g = opsrReadGate\(await check\(\)\); if \(!g\.ok\) return say\('أُعيدت المطابقة قبل التفعيل/);
+  assert.match(body, /window\.confirm\('تحويل قراءة سجلات المخزون/); assert.match(body, /targetId: 'opsRecords', title: reading \? 'أعاد قراءة سجلات المخزون إلى الملف'/);
+  assert.match(body, /readSince: nowISO\(\)/); assert.ok(body.includes('إعادة القراءة إلى الملف'));
+  assert.match(body, /opsrRawOps\(\)/, 'المطابقة على الملف الخام'); assert.match(body, /data-opsr-revxls/); assert.match(body, /data-opsr-meter/);
+  assert.match(body, /if \(!isAdm \|\| !on\) return;/, 'التفعيل لمسؤول النظام والنسخ مفعّل');
+  assert.match(body, /\{isAdm && <div className="row"[\s\S]*data-opsr-read/, 'الزر داخل كتلة مسؤول النظام');
+  assert.match(body, /read: false, readOffAt: nowISO\(\)/, 'إيقاف النسخ يُطفئ القراءة');
+  const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  const ld = app.slice(app.indexOf('async function opsrWinLoad'), app.indexOf('async function opsrWinVerify'));
+  assert.doesNotMatch(ld, /onSnapshot/); assert.match(ld, /p3IncLoad\(/);
+  assert.match(app, /const ow = opsOnRead && netOn \? opsW : null;/, 'دون اتصال ⇒ الملف وحده');
+  const ix = JSON.parse(fs.readFileSync(new URL('../firestore.indexes.json', import.meta.url), 'utf8')).indexes.filter(i => i.collectionGroup === 'ops_rec').map(i => i.fields.map(f => f.fieldPath + ':' + f.order).join(','));
+  for (const want of ['kind:ASCENDING,date:DESCENDING', 'kind:ASCENDING,branchId:ASCENDING,date:DESCENDING', 'branchId:ASCENDING,upd:ASCENDING']) assert.ok(ix.includes(want), 'فهرس قائم: ' + want);
+});

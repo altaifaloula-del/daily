@@ -1,0 +1,33 @@
+/* v56.77 دفعة الترجمة b46 — المرحلة 3: «القراءة من السجلات المحمية» لسجلات المخزون (الفترة المفتوحة) في صيانة النظام */
+export default {
+"المصدر: السجلات المحمية (الفترة المفتوحة)": "Source: protected records (open period)",
+"إعادة القراءة إلى الملف": "Switch reading back to the document",
+"يُقابَل الآن": "Now checking",
+"سجل مخزون من الفترة المفتوحة بسجلاته المحمية (المعروض والقيود من الملف)": "open-period inventory records against their protected records (display and entries from the document)",
+"محتوى يختلف (للمراجعة)": "content differs (for review)",
+"حالة تختلف (المعروض حالة الملف — للمراجعة)": "status differs (document status shown — for review)",
+"بصمة لا تطابق (للمراجعة)": "digest mismatch (for review)",
+"تاريخ/فرع يختلف (للمراجعة)": "date/branch differs (for review)",
+"بلا سجل (يُعرض من الملف)": "without a record (shown from the document)",
+"سجل بلا عنصر في الملف (للمراجعة فقط)": "records without an item in the document (review only)",
+"لم تُحمَّل السجلات بعد على هذا الجهاز — يُعرض الملف.": "Records not loaded on this device yet — the document is shown.",
+"قياس القراءة: آخر مزامنة ≈": "Read metering: last sync ≈",
+"قراءة · مجموع الجلسة": "reads · session total",
+"مزامنة": "syncs",
+"دون اتصال — تُعرض سجلات المخزون من الملف كما هي، والحفظ يعمل كالمعتاد.": "Offline — inventory records are shown from the document as is, and saving works as usual.",
+"تعذّرت قراءة السجلات المحمية على هذا الجهاز (صلاحية) — يُعرض الملف كما هو، والحفظ لا يتأثر.": "Could not read protected records on this device (permission) — the document is shown as is, and saving is not affected.",
+"السجل الزائد لا يدخل الدفاتر ولا التقارير، والمختلف يُعرض من الملف — حتى يقرر المالك": "Extra records do not enter the books or reports, and differing ones are shown from the document — until the owner decides",
+"تصدير المراجعة Excel": "Export review (Excel)",
+"أعاد قراءة سجلات المخزون إلى الملف": "Switched inventory records reading back to the document",
+"حوّل قراءة سجلات المخزون (الفترة المفتوحة) إلى السجلات المحمية": "Switched inventory records reading (open period) to protected records",
+"عادت القراءة إلى الملف": "Reading switched back to the document",
+"أصبحت السجلات المحمية مصدر المقابلة لسجلات المخزون في الفترة المفتوحة ✓": "Protected records are now the reconciliation source for open-period inventory records ✓",
+"اضغط «مطابقة» أولًا — القراءة من السجلات لا تُفعَّل إلا بعد مطابقة نظيفة للفترة المفتوحة": "Press «Reconcile» first — reading from records is only enabled after a clean open-period reconciliation",
+"المطابقة لم تشمل كل أنواع المخزون — أعد المطابقة": "The reconciliation did not cover all inventory kinds — reconcile again",
+"القراءة من السجلات (الفترة المفتوحة):": "Reading from records (open period):",
+"✓ المطابقة نظيفة — يمكن التحويل": "✓ Reconciliation is clean — reading can be switched",
+};
+export const RX = [
+  [/^فروق في الفترة المفتوحة: (.+)$/, 'Differences in the open period: $1'],
+  [/^تعذّرت قراءة السجلات المحمية \((.+)\) — يُعرض الملف كما هو، والحفظ لا يتأثر\.$/, 'Could not read protected records ($1) — the document is shown as is, and saving is not affected.'],
+];

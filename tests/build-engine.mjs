@@ -69,7 +69,9 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   'p3AtMs', 'p3IncPlan', 'p3IncMerge', 'p3Marker', 'p3VerifyPick', 'finReadAnomalies', 'posrReadAnomalies', 'p3Sig', 'P3_VERIFY_MAX', 'p3IncLoad', 'businessDay', 'FD_KINDS', 'posrState',
   // v56.76 — المرحلة 3 الخطوة 3: سجلات المخزون المحمية ops_rec (نسخ موازٍ)
   'OPSR_KINDS', 'OPSR_POLICY', 'OPSR_AR', 'OPSR_SPECS', 'OPSR_BATCH', 'OPSR_VOID_ROLES', 'OPSR_VOID_MSG', 'OPSR_SOD_MSG', 'opsrVoidBlock', 'opsrOn', 'opsrEff', 'opsrSentH', 'opsrSaleAuto', 'opsrUpdWhy', 'opsrSrc', 'opsrKey', 'opsrStatus', 'opsrDate', 'opsrData', 'opsrOk', 'opsrHook', 'opsrPlan', 'opsrPayload', 'opsrExec', 'opsrMirror', 'opsrState',
-  'opsrCompare', 'opsrCompareAll', 'opsrDiffFields', 'opsrFieldAr', 'opsrDiagRows', 'opsrSeed'];
+  'opsrCompare', 'opsrCompareAll', 'opsrDiffFields', 'opsrFieldAr', 'opsrDiagRows', 'opsrSeed',
+  // v56.77 — المرحلة 3: تحويل قراءة سجلات المخزون (الفترة المفتوحة)
+  'opsrReadOn', 'opsrReadMerge', 'opsrReadOps', 'opsrReadGate', 'opsrReadAnomalies', 'opsrReadable', 'opsrWinLoad', 'opsrReadMeter', 'opsrSig', 'opsrRevRows', 'OPSR_REV_AR'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });
