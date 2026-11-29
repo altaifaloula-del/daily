@@ -2008,6 +2008,53 @@ table.tb.tb-fp{min-width:520px}
 .rms.thm-restpro .lh-bdg{background:var(--rose);color:#fff}
 .rms.thm-restpro .lh-hi{color:var(--dim)}
 
+/* ══════════════ v56.80 — تفاعل أيقونات الرئيسية + وضع «ترتيب التطبيقات» (طلب المالك 2026-11-29) ══════════════
+   قرار المالك 2026-11-29: تفاعل مرور موحّد لكل السمات (يحل محل حركات المرور الخاصة بكل سمة على أيقونات الرئيسية).
+   المرور بالفأرة فقط (hover:hover): ارتفاع وتكبير خفيف 1.03، ظل، حد وتوهّج ذهبي (--gold في السمة الافتراضية وإلا --brass)، وحركة صغيرة للأيقونة؛
+   التركيز بلوحة المفاتيح يأخذ المعاملة نفسها مع حلقة ذهبية 2px. «تقليل الحركة» ⇒ لا حركة، ويبقى اللون والظل. أجهزة اللمس بلا تغيير.
+   المحدِّد .rms[class] .lh-grid يتقدّم على قواعد السمات (.rms.thm-x .lh-tile:hover) دون !important. الرموز فقط — لا ألوان مكتوبة. */
+/* حركة الدخول (riseIn) كانت تُبقي transform بعد انتهائها (fill both) فتُلغي أي حركة مرور — صارت backwards: الحالة النهائية = الطبيعية */
+.rms[class] .lh-grid .lh-tile{animation-fill-mode:backwards;--hv:var(--gold,var(--brass));transition:transform var(--t) var(--ease-out),box-shadow var(--t) var(--ease-out),border-color var(--t),background var(--t)}
+.rms[class] .lh-grid .lh-box svg{transition:transform var(--t) var(--ease-out)}
+.lh-tile:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.rms[class] .lh-grid .lh-tile:focus-visible{outline:2px solid var(--hv);outline-offset:2px;border-color:color-mix(in srgb,var(--hv) 55%,var(--line));background:color-mix(in srgb,var(--hv) 6%,var(--ink2));
+  box-shadow:var(--sh-3),0 0 0 4px color-mix(in srgb,var(--hv) 16%,transparent)}
+.rms[class] .lh-grid .lh-tile:focus-visible .lh-box{border-color:color-mix(in srgb,var(--hv) 60%,var(--line))}
+@media (hover:hover) and (pointer:fine){
+  .rms[class] .lh-grid .lh-tile:hover{border-color:color-mix(in srgb,var(--hv) 45%,var(--line));background:color-mix(in srgb,var(--hv) 6%,var(--ink2));
+    box-shadow:var(--sh-3),0 0 0 4px color-mix(in srgb,var(--hv) 12%,transparent)}
+  .rms[class] .lh-grid .lh-tile:hover .lh-box{border-color:color-mix(in srgb,var(--hv) 60%,var(--line));transform:none}
+  .rms[class] .lh-grid .lh-tile:hover .lh-box svg,.rms[class] .lh-grid .lh-tile:hover .lh-box svg *{animation:none;filter:none}
+  .rms[class] .lh-grid .lh-tile:hover .lh-star{opacity:1}
+}
+.rms[class] .lh-grid .lh-tile:focus-visible .lh-box{transform:none}
+.rms[class] .lh-grid .lh-tile:focus-visible .lh-box svg,.rms[class] .lh-grid .lh-tile:focus-visible .lh-box svg *{animation:none;filter:none}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .rms[class] .lh-grid .lh-tile:hover{transform:translateY(-3px) scale(1.03)}
+  .rms[class] .lh-grid .lh-tile:hover .lh-box svg{transform:translateY(-1px) scale(1.08) rotate(-3deg)}
+}
+@media (prefers-reduced-motion:no-preference){
+  .rms[class] .lh-grid .lh-tile:focus-visible{transform:translateY(-3px) scale(1.03)}
+  .rms[class] .lh-grid .lh-tile:focus-visible .lh-box svg{transform:translateY(-1px) scale(1.08) rotate(-3deg)}
+}
+@media (prefers-reduced-motion:reduce){.rms[class] .lh-grid .lh-tile:hover,.rms[class] .lh-grid .lh-tile:focus-visible,.rms[class] .lh-grid .lh-tile:hover .lh-box,.rms[class] .lh-grid .lh-tile:hover .lh-box svg,.rms[class] .lh-grid .lh-tile:focus-visible .lh-box svg{transform:none}}
+/* وضع الترتيب: حد متقطع، مقبض، أزرار نقل (لمس ≥ 36px)، والنجمة مخفية حتى لا تُضغط بالخطأ */
+.lh-secth{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.lh-secth .lh-sect{flex:1 1 160px;margin-bottom:0}
+.lh-arrctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lh-arrctl .btn,.rms[class] .lh-arrctl .btn.sm{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding-inline:14px}   /* أهداف لمس ≥ 44px (مراجعة التصميم) */
+.lh-arrhint{font-size:12px;color:var(--dim)}
+.lh-arr .lh-tile[data-appid]{border:1px dashed var(--line-g);cursor:grab;background:color-mix(in srgb,var(--brass) 4%,transparent)}
+.lh-arr .lh-star{display:none}
+.lh-mv{display:flex;gap:8px;justify-content:center;order:9;margin-top:auto}
+.lh-mv button{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;border:1px solid var(--line-g);background:var(--ink2);color:var(--txt);cursor:pointer;font:inherit;padding:0}
+.lh-mv button:hover{border-color:var(--brass)}
+.lh-mv button:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+.lh-drag-src{opacity:1;outline:2px dashed var(--brass);outline-offset:-2px;border-radius:18px;background:var(--acc-soft)}
+.lh-drag-src>*{opacity:.3}
+/* الجوال: أربعة أعمدة لا تتسع لزرّي 44px بفاصل 8px ⇒ ثلاثة أعمدة في وضع الترتيب وحده */
+@media(max-width:560px){.lh-arrhint{flex-basis:100%}.rms .lh-grid.lh-arr{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px}.rms .lh-arr .lh-tile{padding:10px 4px 8px}}
+
 /* v42.5 — الشريط العلوي: أزرار مربعة موحّدة بحد خفيف، وشارة الإصدار هادئة */
 .rms.thm-restpro .topstatus{gap:8px}
 .rms.thm-restpro .topstatus .btn.sm.gh{width:38px;height:38px;border:1px solid var(--line);background:var(--ink2);border-radius:10px}
