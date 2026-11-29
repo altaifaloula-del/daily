@@ -27,7 +27,7 @@ import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الد
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
-import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
+import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
 import { FL_START, flOn, flScope, flCompare, flLoad, flPost, FL_GROUPS, flLvl, flUnclassified, flCorrect, flReadOn } from '../../App.jsx';   // v56.9 D1 دفتر القيود المخزّن
@@ -1360,6 +1360,9 @@ export function InvRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }) {
           : <span style={{ color: 'var(--dim)' }}>لم تُحمَّل السجلات بعد على هذا الجهاز — يُعرض الملف.{vs.lastAt ? ' آخر مقابلة: ' + new Date(vs.lastAt).toLocaleString('en-GB') + ' (ليست حالية)' : ''}</span>}
         <div style={{ color: 'var(--dim)' }} data-opsr-meter>قياس القراءة: آخر مزامنة ≈ <span className="num">{meter.last}</span> قراءة · مجموع الجلسة <span className="num">{meter.total}</span> في <span className="num">{meter.loads}</span> مزامنة{meter.full ? ' (منها ' + meter.full + ' كاملة للنافذة)' : ''}{meter.verified ? ' · تحقق فردي ' + meter.verified : ''}</div>
       </div>}
+      {on && reading && opsrHalted(lt) && <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 6, fontSize: 12, color: 'var(--rose)' }} data-opsr-halt>
+        <b>متوقف — تجاوز الحد</b><span style={{ color: 'var(--dim)' }}>لا تحميل تلقائي لبقية الجلسة (حماية حد القراءة اليومي) حتى يتغير تاريخ الإقفال أو تُعاد المحاولة</span>
+        {isAdm && <button className="btn sm gh" onClick={() => { opsrRetry(); say('أُرسلت محاولة واحدة لتحميل النافذة كاملة'); }} data-opsr-retry>إعادة المحاولة</button>}</div>}
       {on && reading && (offline || loadErr) && <div style={{ fontSize: 11.5, marginTop: 6, color: 'var(--rose)' }} data-opsr-note>
         {loadErr === 'capped' ? OPSR_CAP_MSG + ' — لا علامات حتى تُقفل الفترات المنتهية فتصغر النافذة.' : offline ? 'دون اتصال — تُعرض سجلات المخزون من الملف كما هي، والحفظ يعمل كالمعتاد.' : /permission/i.test(loadErr) ? 'تعذّرت قراءة السجلات المحمية على هذا الجهاز (صلاحية) — يُعرض الملف كما هو، والحفظ لا يتأثر.' : 'تعذّرت قراءة السجلات المحمية (' + loadErr + ') — يُعرض الملف كما هو، والحفظ لا يتأثر.'}</div>}
       {on && reading && vs.review && vs.review.length > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-opsr-review>

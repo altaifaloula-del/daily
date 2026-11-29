@@ -5178,6 +5178,8 @@ function PlatformApp() {
   /* v56.77: نافذة سجلات المخزون للفترة المفتوحة — النمط نفسه (تزايدي، بلا استماع، بعد انتهاء النسخ بالخلفية، بحد أدنى بين مزامنتين).
      البصمة تستثني حركات خصم المبيعات التلقائية كي لا تُطلق كل فاتورة نقطة بيع مزامنة. أي خطأ ⇒ الملف وحده (ملاحظة في البطاقة). */
   const opsLive = useRef(false); opsLive.current = opsOnRead; const opsLast = useRef(0);
+  const [opsKick, setOpsKick] = useState(0);   // v56.77 (مراجعة أمنية ثالثة): «إعادة المحاولة» من البطاقة بعد التوقف لتجاوز الحد
+  useEffect(() => { opsrOnKick(() => setOpsKick(t => t + 1)); return () => opsrOnKick(null); }, []);
   const opsSig = useMemo(() => opsOnRead ? opsrSig(opsRaw, opsLt) : '', [opsOnRead, opsLt, opsRaw.stockMoves, opsRaw.whMoves, opsRaw.whTransfers, opsRaw.wasteRequests, opsRaw.countSessions, opsRaw.stockCounts]);
   useEffect(() => {
     if (boot !== 'ready' || needAuth || !opsOnRead) { setOpsW(null); return; }
@@ -5186,14 +5188,14 @@ function PlatformApp() {
     const h = setTimeout(async () => {
       try { await opsrIdle(); if (!opsLive.current) return;
         const ctx = dataCtx.current;
-        const W = await opsrWinLoad(ctx.myBrIds, ctx.central, opsLt); if (!opsLive.current) return;
-        if (!W || W.err) { setOpsW(null); return; }
-        const V = await opsrWinVerify(opsRawNow.current || {}, W).catch(() => W);
-        opsLast.current = Date.now(); if (opsLive.current) setOpsW(V);
+        // (مراجعة أمنية ثالثة) opsrAutoLoad: بعد تجاوز الحد يتوقف التحميل التلقائي للجلسة حتى يتغير تاريخ الإقفال أو «إعادة المحاولة»
+        const V = await opsrAutoLoad(opsRawNow.current || {}, ctx.myBrIds, ctx.central, opsLt); if (!opsLive.current) return;
+        setOpsW(!V || V.err || V.halted ? null : V);
       } catch { if (opsLive.current) setOpsW(null); }
+      finally { opsLast.current = Date.now(); }   // كل محاولة (نجحت أو فشلت أو تجاوزت الحد) تُحتسب في الحد الأدنى بين مزامنتين
     }, gap);
     return () => clearTimeout(h);
-  }, [boot, needAuth, opsOnRead, opsSig, netOn, brSetVer]);
+  }, [boot, needAuth, opsOnRead, opsSig, netOn, brSetVer, opsKick]);
 
   useEffect(() => {
     if (boot !== 'ready') return;
@@ -18105,7 +18107,7 @@ const p3MkGet = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'nul
 const p3MkSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
 /** v56.77 (قياس القراءة): كما تحتسبها Firestore — وثيقة لكل نتيجة وقراءة واحدة لكل استعلام فارغ (قبل الدمج وإزالة التكرار) */
 const p3ReadsOf = (snaps) => (snaps || []).reduce((a, s) => a + Math.max(1, ((s && s.docs) || []).length), 0);
-/** قراءة مجموعة تزايديًا: o = { key, full:[queries], since:(ts)=>[queries], scope?, keep?, forceFull?, fallback?, onNoIdx?, cap? } */
+/** قراءة مجموعة تزايديًا: o = { key, full:[queries], since:(ts)=>[queries], scope?, keep?, forceFull?, fallback?, onNoIdx?, cap?, side? } */
 async function p3IncLoad(c, o) {
   const mk = p3MkGet(o.key), keep = o.keep || (() => true);
   let cached = null;
@@ -18116,8 +18118,9 @@ async function p3IncLoad(c, o) {
       const qs = o.since(c.f.Timestamp.fromMillis(plan.since));
       const snaps = await ctlTimeout(Promise.all(qs.map(q => c.f.getDocs(q))), 30000), fresh = p3Uniq(snaps.flatMap(p3Rows)).filter(keep);
       const L = p3IncMerge(cached, fresh), capI = !!(o.cap && snaps.some(x => ((x && x.docs) || []).length >= o.cap));
+      const side = o.side ? p3Uniq(snaps.flatMap(p3Rows)).filter(r => r && !keep(r) && o.side(r)) : [];   // v56.77: سجلات خارج النطاق يطلبها المستدعي (لا تُدمج ولا تُعدّ في العلامة)
       p3MkSet(o.key, capI ? null : p3Marker(L, mk.full, o.scope));   // v56.77 (مراجعة ثانية): بلوغ الحد ⇒ لا علامة ⇒ قراءة كاملة في المرة التالية
-      return { list: L, full: false, reads: p3ReadsOf(snaps), why: 'inc', ...(capI ? { capped: true } : {}) };
+      return { list: L, full: false, reads: p3ReadsOf(snaps), why: 'inc', ...(capI ? { capped: true } : {}), ...(side.length ? { side } : {}) };
     } catch (e) { if (!(o.fallback && /failed-precondition/i.test(String((e && e.code) || '')))) throw e; if (o.onNoIdx) o.onNoIdx(); }
   }
   const snaps = await ctlTimeout(Promise.all(o.full.map(q => c.f.getDocs(q))), 60000), L = p3Uniq(snaps.flatMap(p3Rows)).filter(keep);
@@ -18631,16 +18634,19 @@ async function opsrWinLoad(branchIds, central, lt, cIn, opt) {
   const since = (ts) => central ? [c.f.query(col, W('upd', '>=', ts), ...lim)] : brs.map(b => c.f.query(col, W('branchId', '==', b), W('upd', '>=', ts), ...lim));
   const keep = (r) => !!r && OPSR_KINDS.includes(r.kind) && opsrRecWinDay(r) > L && (central || brs.includes(r.branchId));
   try {
-    const R = await p3IncLoad(c, { key: OPSR_WIN_KEY + pid + ':' + c.email, full, since, scope: L + '|' + (central ? '*' : brs.join(',')), keep, fallback: true, cap: OPSR_WIN_CAP, forceFull: !!(opt && opt.forceFull) });
+    const R = await p3IncLoad(c, { key: OPSR_WIN_KEY + pid + ':' + c.email, full, since, scope: L + '|' + (central ? '*' : brs.join(',')), keep, fallback: true, cap: OPSR_WIN_CAP, forceFull: !!(opt && opt.forceFull), side: (r) => _opsrPinned.has(r.id) });
     opsrMeterAdd(R.reads, R.full, R.why);
     if (R.capped) { _opsrErr = 'capped'; return { err: 'capped', capped: true, reads: R.reads }; }
     _opsrErr = '';
-    return { lt: L, central: !!central, brs, list: R.list, reads: R.reads, full: R.full, why: R.why };
+    return { lt: L, central: !!central, brs, list: R.list, reads: R.reads, full: R.full, why: R.why, pinKey: L + '|' + pid + '|' + c.email, ...(R.side ? { side: R.side } : {}) };
   } catch (e) { _opsrErr = (e && e.code) || 'error'; return { err: _opsrErr }; }
 }
 /** سجلات خارج النافذة بتاريخها/أثرها جُلبت بالمفتاح لأن عنصرها في الملف داخل النافذة (t3) — تُبقى في الذاكرة وتُضاف للمقابلة (لا تُحفظ في علامة التحميل) */
-let _opsrPinned = new Map();
+let _opsrPinned = new Map(), _opsrPinKey = '';
 async function opsrWinVerify(raw, W, cIn) {
+  // (مراجعة أمنية ثالثة) تُمسح عند تغيّر تاريخ الإقفال أو الحساب أو المشروع؛ وتُحدَّث من نتيجة التزايدي إن حملت upd أحدث (بلا قراءة إضافية، بحد الدفعة)
+  if (W.pinKey !== _opsrPinKey) { _opsrPinned.forEach((r, id) => _p3Memo.delete('ops_rec/' + id)); _opsrPinned = new Map(); _opsrPinKey = W.pinKey || ''; }   // ومعها ذاكرة التحقق كي تُجلب من جديد
+  (W.side || []).filter(r => _opsrPinned.has(r.id) && p3AtMs(r) > p3AtMs(_opsrPinned.get(r.id))).slice(0, P3_VERIFY_MAX).forEach(r => _opsrPinned.set(r.id, r));
   const want = new Set(); OPSR_KINDS.forEach(k => ((raw && raw[k]) || []).forEach(x => { if (opsrReadable(k, x, W)) want.add(opsrKey(k, x.id)); }));
   const inList = new Set((W.list || []).map(r => r.id)), pinned = [..._opsrPinned.values()].filter(r => want.has(r.id) && !inList.has(r.id));
   const W1 = pinned.length ? { ...W, list: [...W.list, ...pinned] } : W;
@@ -18652,6 +18658,21 @@ async function opsrWinVerify(raw, W, cIn) {
   const list = V.lists.ops_rec.filter(r => r && OPSR_KINDS.includes(r.kind) && (opsrRecWinDay(r) > W.lt || (want.has(r.id) && (_opsrPinned.set(r.id, r), true))));
   if (V.n) opsrMeterAdd(V.n, false, 'verify', V.n);
   return { ...W1, list, verified: V.n, reads: (W.reads || 0) + V.n };
+}
+/* v56.77 (مراجعة أمنية ثالثة — الخطة Spark): بعد تحميل نافذة تجاوز الحد يتوقف التحميل التلقائي لبقية الجلسة (لا إعادة مع كل حفظ مخزون)
+   حتى يتغير تاريخ الإقفال أو يضغط مسؤول النظام «إعادة المحاولة» في البطاقة (تحميل كامل واحد). */
+let _opsrHalt = null, _opsrForce = false, _opsrKick = null;
+const opsrHalted = (lt) => !!(_opsrHalt && _opsrHalt.lt === lt);
+const opsrOnKick = (fn) => { _opsrKick = fn; };
+const opsrRetry = () => { _opsrForce = true; if (_opsrKick) _opsrKick(); return true; };
+async function opsrAutoLoad(raw, brIds, central, lt, cIn) {
+  if (opsrHalted(lt) && !_opsrForce) return { halted: true, err: 'capped' };
+  const force = _opsrForce; _opsrForce = false;
+  const W = await opsrWinLoad(brIds, central, lt, cIn, { forceFull: force || opsrHalted(lt) });
+  if (W && W.capped) { _opsrHalt = { lt, at: Date.now() }; return W; }
+  if (!W || W.err) return W;
+  _opsrHalt = null;
+  return await opsrWinVerify(raw, W, cIn).catch(() => W);
 }
 /** ينتظر انتهاء نسخ المخزون بالخلفية من هذا الجهاز (كي لا يُقرأ سجل قبل تحديثه) — بحد 15 ثانية */
 const opsrIdle = () => Promise.race([_opsrChain.catch(() => null), new Promise(r => setTimeout(r, 15000))]);
@@ -18678,7 +18699,7 @@ const OPSR_STALE_MSG = 'لم تُتحقق المقابلة مع السجلات �
 /** صفوف Excel لقائمة المراجعة */
 const OPSR_REV_AR = { unrecLocked: 'بلا سجل — أُنشئ في فترة مقفلة', content: 'المحتوى يختلف عن السجل — المعروض الملف', status: 'الحالة تختلف — المعروض حالة الملف', digest: 'بصمة السجل لا تطابق نصه — المعروض الملف', meta: 'التاريخ/الفرع/الأثر يختلف — المعروض الملف', extra: 'سجل بلا عنصر في الملف — لا يدخل الدفاتر ولا التقارير' };
 const opsrRevRows = (rows) => (rows || []).map(r => [OPSR_AR[r.kind] || r.kind, r.id, r.no, r.date, r.branchId, r.doc, r.rec, OPSR_REV_AR[r.why] || r.why]);
-export { OPSR_STALE_MSG };
+export { OPSR_STALE_MSG, opsrHalted, opsrOnKick, opsrRetry, opsrAutoLoad };
 export { opsrCloseWarn, opsrWinDay, opsrRecWinDay, OPSR_WIN_CAP, OPSR_NOLOCK_MSG, OPSR_CAP_MSG };
 export { opsrReadOn, opsrReadMerge, opsrReadOps, opsrReadGate, opsrReadAnomalies, opsrReadable, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrSetView, opsrSetErr,
   opsrWinLoad, opsrWinVerify, opsrIdle, opsrSig, OPSR_REV_AR, opsrRevRows };

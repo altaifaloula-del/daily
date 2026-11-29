@@ -483,3 +483,63 @@ test('(مراجعة ثانية ٥) البوابة ترفض غياب تاريخ �
   for (const lt of [undefined, null, '', '0000-00-00']) assert.equal(E.opsrReadGate({ all, lt }).why, E.OPSR_NOLOCK_MSG, String(lt));
   assert.equal(E.opsrReadGate({ all, lt: LT }).ok, true);
 });
+
+// ═══ ٧) المراجعة الأمنية الثالثة — قرار المجلس (2026-11-29، الخطة Spark) ═══
+test('(مراجعة أمنية ثالثة ١) بعد تجاوز الحد يتوقف التحميل التلقائي: 5 حفظات متتالية ⇒ تحميل كامل واحد؛ تغيّر تاريخ الإقفال ⇒ تحميل جديد واحد؛ «إعادة المحاولة» ⇒ تحميل واحد', async () => {
+  const mem = {}; globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
+  const store = new Map(), N = E.OPSR_WIN_CAP + 5;
+  for (let i = 0; i < N; i++) store.set('whMoves_z' + i, { col: 'ops_rec', id: 'whMoves_z' + i, data: { kind: 'whMoves', branchId: 'b1', date: '2026-11-14', status: 'posted', upd: { ms: i, toMillis: () => i } } });
+  const { c, meter } = fakeSdk(store), raw = raw0(), loads = () => meter.log.filter(q => q.w.some(w => w[0] === 'date' || w[0] === 'eff')).length / 2;
+  const first = await E.opsrAutoLoad(raw, [], true, LT, c);
+  assert.equal(first.capped, true); assert.equal(E.opsrHalted(LT), true); assert.equal(loads(), 1);
+  for (let i = 0; i < 5; i++) { const r = await E.opsrAutoLoad(raw, [], true, LT, c); assert.equal(r.halted, true, 'حفظ مخزون ' + (i + 1) + ': لا تحميل'); }
+  assert.equal(loads(), 1, 'تحميل كامل واحد فقط');
+  // تغيّر تاريخ الإقفال ⇒ نافذة جديدة: محاولة واحدة مسموحة (ما زالت تتجاوز الحد هنا ⇒ تتوقف من جديد)
+  const r2 = await E.opsrAutoLoad(raw, [], true, '2026-11-01', c); assert.equal(r2.capped, true); assert.equal(loads(), 2);
+  assert.equal((await E.opsrAutoLoad(raw, [], true, '2026-11-01', c)).halted, true); assert.equal(loads(), 2);
+  // «إعادة المحاولة» من البطاقة ⇒ تحميل كامل واحد (forceFull)
+  let kicked = 0; E.opsrOnKick(() => { kicked++; }); E.opsrRetry(); assert.equal(kicked, 1); E.opsrOnKick(null);
+  const r3 = await E.opsrAutoLoad(raw, [], true, '2026-11-01', c); assert.equal(r3.capped, true); assert.equal(loads(), 3);
+  assert.equal((await E.opsrAutoLoad(raw, [], true, '2026-11-01', c)).halted, true); assert.equal(loads(), 3, 'محاولة واحدة لكل ضغطة');
+  // النافذة تصغر (أُقفل الشهر) ⇒ تعمل وتُلغى حالة التوقف
+  const r4 = await E.opsrAutoLoad(raw, [], true, '2026-11-30', c); assert.equal(!!r4.capped, false); assert.equal(E.opsrHalted('2026-11-30'), false);
+  const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /finally \{ opsLast\.current = Date\.now\(\); \}/, 'كل محاولة تُحتسب في الحد الأدنى بين مزامنتين');
+  assert.match(app, /const V = await opsrAutoLoad\(opsRawNow\.current \|\| \{\}, ctx\.myBrIds, ctx\.central, opsLt\);/);
+  const sm = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
+  assert.match(sm, /data-opsr-halt>[\s\S]*متوقف — تجاوز الحد[\s\S]*opsrRetry\(\)[\s\S]*data-opsr-retry>إعادة المحاولة/);
+  delete globalThis.localStorage;
+});
+
+test('(مراجعة أمنية ثالثة ٢) السجلات المجلوبة بالمفتاح: تُمسح عند تغيّر تاريخ الإقفال أو الحساب، وتُحدَّث من التزايدي إن حمل upd أحدث', async () => {
+  const mem = {}; globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: () => { } };
+  const org = ON(org0()), raw = raw0(), now = Date.now(), T = (m) => ({ ms: m, toMillis: () => m });
+  const sent = { id: 'wtr6', no: 'REQ-6', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', lines: [{ itemId: 'i1', qtyReq: 2, qtySent: 2, qtyRecv: 0 }], status: 'sent', at: '2026-10-27T07:00:00', sentDate: '2026-10-28' };
+  const recv = { ...sent, status: 'received', lines: [{ itemId: 'i1', qtyReq: 2, qtySent: 2, qtyRecv: 2 }], receivedDate: '2026-11-03' };
+  const r0 = { id: 'whTransfers_wtr6', ...E.recRecord(E.OPSR_SPECS.whTransfers, sent), upd: T(now - 3 * 864e5) };
+  const store = new Map([...recsOf(raw).filter(x => x.date > LT).map(x => ({ ...x, upd: T(now - 864e5) })), r0].map(x => [x.id, { col: 'ops_rec', id: x.id, data: x }]));
+  const bl = { ...raw, whTransfers: [...raw.whTransfers, recv] };
+  const { c, meter } = fakeSdk(store);
+  let V = await E.opsrAutoLoad(bl, [], true, LT, c);
+  assert.equal(E.opsrReadOps(org, bl, V).ops.whTransfers.find(x => x.id === 'wtr6')._opsrStatusDiff, 'sent', 'جُلب بالمفتاح');
+  // تحديث السجل نفسه على الخادم (upd أحدث) وهو ما زال خارج النافذة بأثره — يصل في نتيجة التزايدي فيُحدَّث المجلوب
+  const r1 = { ...r0, rev: 2, upd: T(now + 5000), status: 'sent', data: r0.data, note: 'x' };
+  store.set(r0.id, { col: 'ops_rec', id: r0.id, data: r1 });
+  const g0 = meter.gets || 0;
+  V = await E.opsrAutoLoad(bl, [], true, LT, c);
+  assert.equal(V.list.find(x => x.id === 'whTransfers_wtr6').note, 'x', 'حُدِّث من نتيجة التزايدي (upd أحدث)');
+  assert.ok((meter.gets || 0) - g0 <= 1);
+  // تغيّر تاريخ الإقفال ⇒ تُمسح، ثم عند العودة تُجلب من جديد بالمفتاح (لا تبقى «بلا سجل» بسبب ذاكرة التحقق)
+  V = await E.opsrAutoLoad(bl, [], true, '2026-10-15', c);
+  assert.ok(V.list.some(x => x.id === 'whTransfers_wtr6'), 'أثره 28-10 > 15-10: داخل النافذة الجديدة أصلًا');
+  const g1 = meter.gets || 0;
+  V = await E.opsrAutoLoad(bl, [], true, LT, c);
+  assert.equal((meter.gets || 0) - g1, 1, 'المجلوب مُسح مع تغيّر الإقفال فجُلب من جديد مرة واحدة');
+  assert.equal(E.opsrReadOps(org, bl, V).ops.whTransfers.find(x => x.id === 'wtr6')._opsrUnrec, undefined);
+  // تغيّر الحساب ⇒ تُمسح
+  const { c: c2, meter: m2 } = fakeSdk(store); c2.email = 'other@x.test';
+  V = await E.opsrAutoLoad(bl, [], true, LT, c2);
+  assert.equal(m2.gets, 1, 'حساب آخر: لا يرث السجلات المجلوبة — يجلبها بالمفتاح بنفسه');
+  assert.ok(V.list.some(x => x.id === 'whTransfers_wtr6'));
+  delete globalThis.localStorage;
+});

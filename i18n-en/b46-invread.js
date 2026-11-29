@@ -32,6 +32,9 @@ export default {
 "أقرّ قفل الفترات رغم فروق مقابلة سجلات المخزون": "Confirmed period lock despite inventory record check differences",
 "أقرّ قفل الفترات دون تحقق المقابلة مع سجلات المخزون المحمية": "Confirmed period lock without a current check against protected inventory records",
 "بلا سجل — أُنشئ في فترة مقفلة": "No record — created in a locked period",
+"متوقف — تجاوز الحد": "Stopped — limit exceeded",
+"لا تحميل تلقائي لبقية الجلسة (حماية حد القراءة اليومي) حتى يتغير تاريخ الإقفال أو تُعاد المحاولة": "No automatic loading for the rest of the session (protecting the daily read quota) until the lock date changes or a retry is requested",
+"أُرسلت محاولة واحدة لتحميل النافذة كاملة": "One full window load has been requested",
 "لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق — تحقق من الاتصال وأعد المحاولة": "Not locked: your acknowledgement could not be recorded in the audit log — check the connection and try again",
 };
 export const RX = [
