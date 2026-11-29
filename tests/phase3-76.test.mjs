@@ -236,8 +236,12 @@ test('مراجعة: الاستثناء التلقائي لحركات خصم ال
   const sale = { id: 'sl_b1_2026-11-05_i1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'sale', qty: -1, date: '2026-11-05', auto: true };
   const ret = { id: 'sl_b1_2026-11-05_w_r1_i1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'waste', qty: -1, date: '2026-11-05', auto: true };
   const other = { id: 'wm-auto1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'adjust', qty: 1, unitCost: 4, date: '2026-11-05', auto: true };
-  const p = E.opsrPlan({}, { whMoves: [sale, ret, other] });
-  assert.deepEqual(p.W.map(w => w.x.id), ['wm-auto1']); assert.equal(E.recRecord(E.OPSR_SPECS.whMoves, other).status, 'active');
+  const forged = { id: 'sl_b1_2026-11-05_x9', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'sale', qty: -5, date: '2026-11-05', auto: true };
+  const forgedKind = { ...sale, id: 'sl_b1_2026-11-05_i2', itemId: 'i2', kind: 'adjust' };
+  const p = E.opsrPlan({}, { whMoves: [sale, ret, other, forged, forgedKind] });
+  assert.deepEqual(p.W.map(w => w.x.id).sort(), ['sl_b1_2026-11-05_i2', 'sl_b1_2026-11-05_w_r1_i1', 'sl_b1_2026-11-05_x9', 'wm-auto1'], 'هدر المرتجع والمنتحل يُنسخان');
+  assert.equal(E.opsrSaleAuto(ret), false, 'هدر مرتجع نقطة البيع يُنسخ'); assert.equal(E.opsrSaleAuto(forged), false); assert.equal(E.opsrSaleAuto(forgedKind), false);
+  assert.equal(E.opsrSaleAuto({ ...sale, auto: 'yes' }), false); assert.equal(E.recRecord(E.OPSR_SPECS.whMoves, other).status, 'active');
   assert.equal(E.opsrSaleAuto(sale), true); assert.equal(E.opsrSaleAuto({ ...sale, auto: false }), false, 'sl_ بلا auto تُنسخ');
   for (const d of ['2026-13-01', '2026-00-10', '2026-11-32', '2026-11-00']) assert.equal(E.opsrOk('whMoves', { ...other, date: d }), false, d);
   assert.equal(E.opsrOk('whMoves', { ...other, date: '2026-12-31' }), true);

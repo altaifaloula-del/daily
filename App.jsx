@@ -18267,8 +18267,10 @@ const opsrOn = (org) => !!(org && org.opsRecords && org.opsRecords.inv && org.op
 /** معرّف المصدر في المفتاح: كما هو إن صلح، وإلا h_<أول 48 من sha256> (نمط lytDocId) */
 const opsrSrc = (id) => { const s = String(id == null ? '' : id); return /^[A-Za-z0-9_-]{1,110}$/.test(s) ? s : 'h_' + sha256Hex(s).slice(0, 48); };
 const opsrKey = (kind, id) => kind + '_' + opsrSrc(id);
-/** حركة خصم المبيعات التلقائية (syncSaleMoves) — وحدها لا تُنسخ */
-const opsrSaleAuto = (x) => !!(x && x.auto && String(x.id || '').startsWith('sl_'));
+/** حركة خصم المبيعات التلقائية (syncSaleMoves) — وحدها لا تُنسخ: auto ونوع sale ومعرّف sl_<الفرع>_<اليوم>_<الصنف> حرفيًا.
+ *  هدر مرتجع نقطة البيع (sl_…_w_…) وأي حركة تنتحل البادئة تُنسخ. */
+const opsrSaleAuto = (x) => !!(x && x.auto === true && x.kind === 'sale' && x.id != null
+  && String(x.id) === 'sl_' + x.branchId + '_' + x.date + '_' + x.itemId);
 function opsrStatus(kind, x) {
   if (!x || typeof x !== 'object' || !OPSR_POLICY[kind]) return null;
   if (kind === 'stockMoves' || kind === 'whMoves') return (x.auto || (x.kind === 'purchase' && x.unitCost == null)) ? 'active' : 'posted';
