@@ -1937,7 +1937,8 @@ function eosProvOffBlock(org, ops) {
  *  من المالية أو الإدارة العليا أو مسؤول النظام، غير من أدخله، قبل تسجيل الصرف. الطلب والاعتماد سجلان مُلحقان في ledgerEntries
  *  (kind: eos_agree / eos_agree_ok) بلا أثر محاسبي، ويُسجَّلان في سجل التدقيق. */
 const EOS_AGREE_APPROVERS = ['finance_department', 'general_management', 'system_admin'];
-const eosAgreeNeeds = (c) => !!(c && c.ok && c.agreed && c.agreed.amt < c.computed - 0.004);
+// v56.81 (قرار المالك 2026-11-29): أي اختلاف عن المكافأة النظامية — أقل (حماية حق العامل، م8) أو أعلى (صرف إضافي لا يقرره شخص واحد) — يحتاج اعتمادًا ثانيًا
+const eosAgreeNeeds = (c) => !!(c && c.ok && c.agreed && Math.abs(c.agreed.amt - c.computed) > 0.004);
 /** v56.81 (المراجعة الأمنية): المعتمد يُتحقق منه بدوره **الحالي** في مستخدمي المنشأة (لا بالدور المكتوب في السجل)،
  *  نشطًا، ومن الأدوار المخوّلة، وغير من طلب — وإلا فلا اعتماد. بلا org ⇒ لا اعتماد. */
 const eosAgreeValidAppr = (org, req, x) => { const u = ((org && org.users) || []).find(v => v && v.id === x.by);

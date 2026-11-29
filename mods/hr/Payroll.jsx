@@ -111,7 +111,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (EOS.paid[emp.id]) return say('صُرفت مخالصة هذا الموظف مسبقًا', 'no');
     const D = (f.payDate || today());
     const empEnded = { ...emp, isActive: false, endDate: calc.endDate };
-    { const AG = eosAgreeState(ops, emp.id, calc.c, org); if (AG.need && !AG.ok) return say('المبلغ المتفق عليه أقل من المكافأة النظامية — يحتاج اعتمادًا ثانيًا من المالية أو الإدارة العليا أو مسؤول النظام (غير من أدخله) قبل تسجيل الصرف', 'no'); }
+    { const AG = eosAgreeState(ops, emp.id, calc.c, org); if (AG.need && !AG.ok) return say('المبلغ المتفق عليه يختلف عن المكافأة النظامية — يحتاج اعتمادًا ثانيًا من المالية أو الإدارة العليا أو مسؤول النظام (غير من أدخله) قبل تسجيل الصرف', 'no'); }
     if (calc.dedTot > 0) return say('الخصومات تُعرض وتُطبع فقط في هذا الإصدار — تسجيل الصرف مع خصم يحتاج اعتماد المعالجة المحاسبية؛ احذف الخصم لتسجيل الصرف وسجّله بسند مستقل', 'no');
     const cumEnd = eosCumAt(empEnded, calc.endDate, eosCtx(org, ops));
     const topUp = r2(cumEnd - (EOS.bal[emp.id] || 0));
@@ -537,7 +537,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                   if (ok) say('اعتُمد المبلغ المتفق عليه ✓'); };
                 return <div className="note" data-eosb-agree style={{ marginTop: 8, color: AG.ok ? undefined : 'var(--amber)' }}>
                   {AG.ok ? <span data-eosb-agree-ok>اعتُمد المبلغ المتفق عليه اعتمادًا ثانيًا — {AG.appr.byName}</span>
-                    : !AG.req ? <><span>المبلغ المتفق عليه أقل من المكافأة النظامية — يحتاج اعتمادًا ثانيًا (المالية أو الإدارة العليا أو مسؤول النظام، غير من أدخله) قبل تسجيل الصرف.</span> <button className="btn sm" onClick={reqA} data-eosb-agree-req>طلب الاعتماد</button></>
+                    : !AG.req ? <><span>المبلغ المتفق عليه يختلف عن المكافأة النظامية — يحتاج اعتمادًا ثانيًا (المالية أو الإدارة العليا أو مسؤول النظام، غير من أدخله) قبل تسجيل الصرف.</span> <button className="btn sm" onClick={reqA} data-eosb-agree-req>طلب الاعتماد</button></>
                     : eosAgreeCanApprove(me, AG.req) ? <><span>طلب اعتماد مبلغ الاتفاق من {AG.req.byName}</span> <button className="btn sm pri" onClick={apA} data-eosb-agree-ap>اعتماد المبلغ المتفق عليه</button></>
                     : <span data-eosb-agree-wait>بانتظار اعتماد شخص آخر من المالية أو الإدارة العليا أو مسؤول النظام</span>}
                 </div>; })()}

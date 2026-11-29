@@ -287,7 +287,7 @@ test('المجلس (ب): الافتتاحي والاستكمال بالمحرك 
 
 test('المجلس (د): مبلغ اتفاق أقل من النظامي يحتاج اعتمادًا ثانيًا من المالية أو الإدارة العليا أو مسؤول النظام غير المُدخِل، بلا أثر محاسبي', () => {
   const c = calc('2022-03-15', '2025-03-14', 'mutual', W2, { agreed: { amt: 6000, ref: 'اتفاق 13' } });
-  assert.equal(E.eosAgreeNeeds(c), true); assert.equal(E.eosAgreeNeeds(calc('2022-03-15', '2025-03-14', 'mutual', W2, { agreed: { amt: 9000, ref: 'x' } })), false, 'الأعلى لا يحتاج');
+  assert.equal(E.eosAgreeNeeds(c), true); assert.equal(E.eosAgreeNeeds(calc('2022-03-15', '2025-03-14', 'mutual', W2, { agreed: { amt: 9000, ref: 'x' } })), true, 'الأعلى يحتاج أيضًا (قرار المالك)');
   const req = { id: 'r1', kind: 'eos_agree', empId: 'e1', endDate: '2025-03-14', amt: 6000, ref: 'اتفاق 13', computed: 8250, by: 'u1', byName: 'أ', at: '2026-11-29T10:00:00' };
   assert.deepEqual([E.eosAgreeState({}, 'e1', c).req, E.eosAgreeState({}, 'e1', c).ok], [null, false]);
   assert.equal(E.eosAgreeState({ ledgerEntries: [req] }, 'e1', c).ok, false, 'طلب بلا اعتماد');
