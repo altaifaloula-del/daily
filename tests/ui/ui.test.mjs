@@ -6224,3 +6224,21 @@ test('v56.81 قرار المالك: اتفاق الطرفين — حقل الم�
   assert.match(await p.locator('[data-eosb-row="computed"]').innerText(), /45,000\.00/); assert.match(await p.locator('[data-eosb-row="agreed"]').innerText(), /اتفاق إنهاء 7[\s\S]*50,000\.00/);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.81 المجلس: مبلغ اتفاق أقل من النظامي — الصرف موقوف حتى يعتمده شخص آخر من المالية', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1800 } }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => { window.setOrg(g => ({ ...g, employees: [x] }));
+    window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'eo', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e9', branchId: 'b1', amt: 44991.79 }], total: 44991.79, noPost: true }] })); }, eosbEmp);
+  const fillIn = async () => { await p.click('[data-eosb-open="e9"]'); await p.waitForSelector('[data-eosb-breakdown]'); await p.fill('[data-eosb-end]', '2024-12-31');
+    await p.selectOption('[data-eosb-reason]', 'mutual'); await p.fill('[data-eosb-agreed]', '30000'); await p.fill('[data-eosb-agreed-ref]', 'اتفاق إنهاء 9'); await p.waitForTimeout(150); };
+  await p.waitForTimeout(300); await fillIn();
+  await p.click('.modal-f button:has-text("تسجيل الصرف")'); await p.waitForTimeout(300);
+  assert.match(String(await say(p)), /يحتاج اعتمادًا ثانيًا/); assert.equal(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'eos_pay').length), 0);
+  await p.click('[data-eosb-agree-req]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-eosb-agree-wait]').count(), 1, 'المُدخِل لا يعتمد');
+  await p.evaluate(() => window.as('fin')); await p.waitForTimeout(400); await fillIn();
+  await p.click('[data-eosb-agree-ap]'); await p.waitForTimeout(300);
+  assert.match(await p.locator('[data-eosb-agree-ok]').innerText(), /ليلى/);
+  assert.deepEqual(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'eos_agree_ok').map(x => [x.by, x.role])), [['u10', 'finance_department']]);
+  assert.deepEqual(errs, []); await ctx.close();
+});

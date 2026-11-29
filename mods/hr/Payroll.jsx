@@ -6,7 +6,7 @@ import { lvUnpaidFor } from '../../App.jsx';   // v56.44 H1
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة   // v40.9
 import { gosiNewSched, gosiNewAuto } from '../../App.jsx';   // v47.2
-import { lvState, eosLeaveDaysAt, eosProvOffBlock } from '../../App.jsx';   // v56.81 ملاحظات المجلس
+import { lvState, eosLeaveDaysAt, eosProvOffBlock, eosAgreeState, eosAgreeCanApprove } from '../../App.jsx';   // v56.81 ملاحظات المجلس
 import { eosSettle, eosLegacySettle, eosAccrualCompare, eosTrueUpPlan, eosCtx, eosbCfg, eosbYmdTxt, EOSB_REASONS, EOSB_WAGE_PARTS, EOSB_METHODS } from '../../App.jsx';   // v56.81 محرك نهاية الخدمة
 import { EosBreakdown, eosbSlipHtml } from './EosBreakdown.jsx';
 import { AdvanceForm, Field, Kpi, LOCK_MSG, MZ_LOGO_HTML, Modal, NUM_FACE, PAY_ADD_TYPES, ROLES, SignDocsModal, arDT, arDate, branchBanks, buildPayslipSignDocs, eosAccrualLines, eosCumAt, eosState, isoD, leaveBalance, lockedThru, makeXlsx, money, monthEnd, nowISO, openDocWin, payrollRowsOf, periodLocked, printA4, rolePost, sigBlockHtml, sigSvg, sum, today, uid } from '../../App.jsx';
@@ -88,7 +88,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     const prevD = isoD(new Date(Date.parse(m + '-01T12:00:00') - 86400000));
     const X = eosCtx(org, ops);
     const lines = (org.employees || []).filter(e => e.hireDate && e.hireDate <= prevD).map(e => { const v = eosCumAt(e, prevD, X); return { empId: e.id, name: e.name, branchId: e.branchId || '', cum: v, amt: v }; }).filter(l => l.amt > 0);
-    const rec = { id: uid('eos'), kind: 'eos_open', month: m, date: m + '-01', asOf: prevD, lines, total: r2(sum(lines, l => l.amt)), ...(f.post ? {} : { noPost: true }), by: me.name, at: nowISO() };
+    const rec = { id: uid('eos'), kind: 'eos_open', month: m, date: m + '-01', asOf: prevD, lines, total: r2(sum(lines, l => l.amt)), ...(f.post ? {} : { noPost: true }), ...(eosCfgV.prov81 ? { eng: 'v81' } : {}), by: me.name, at: nowISO() };
     const ok = await commit(d => ({ ...d, ledgerEntries: [rec, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-open', need: 'post', title: 'بدء مخصص نهاية الخدمة', details: 'من ' + m + ' · المتراكم ' + money(rec.total) + (f.post ? ' (قيد على الأرباح المبقاة)' : ' (مسجّل مسبقًا في الأرصدة الافتتاحية — بلا قيد)') });
     if (ok) { setEosStart(null); say('فُعّل مخصص نهاية الخدمة من ' + m + ' ✓'); }
   };
@@ -111,11 +111,12 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (EOS.paid[emp.id]) return say('صُرفت مخالصة هذا الموظف مسبقًا', 'no');
     const D = (f.payDate || today());
     const empEnded = { ...emp, isActive: false, endDate: calc.endDate };
+    { const AG = eosAgreeState(ops, emp.id, calc.c); if (AG.need && !AG.ok) return say('المبلغ المتفق عليه أقل من المكافأة النظامية — يحتاج اعتمادًا ثانيًا من المالية أو الإدارة العليا أو مسؤول النظام (غير من أدخله) قبل تسجيل الصرف', 'no'); }
     if (calc.dedTot > 0) return say('الخصومات تُعرض وتُطبع فقط في هذا الإصدار — تسجيل الصرف مع خصم يحتاج اعتماد المعالجة المحاسبية؛ احذف الخصم لتسجيل الصرف وسجّله بسند مستقل', 'no');
     const cumEnd = eosCumAt(empEnded, calc.endDate, eosCtx(org, ops));
     const topUp = r2(cumEnd - (EOS.bal[emp.id] || 0));
     const recs = [];
-    if (Math.abs(topUp) > 0.004) recs.push({ id: uid('eos'), kind: 'eos_accrual', month: calc.endDate.slice(0, 7) + '~' + emp.id, date: calc.endDate, lines: [{ empId: emp.id, name: emp.name, branchId: emp.branchId || '', cum: cumEnd, amt: topUp }], total: topUp, final: true, by: me.name, at: nowISO() });
+    if (Math.abs(topUp) > 0.004) recs.push({ id: uid('eos'), kind: 'eos_accrual', month: calc.endDate.slice(0, 7) + '~' + emp.id, date: calc.endDate, lines: [{ empId: emp.id, name: emp.name, branchId: emp.branchId || '', cum: cumEnd, amt: topUp }], total: topUp, final: true, ...(eosCfgV.prov81 ? { eng: 'v81' } : {}), by: me.name, at: nowISO() });
     recs.push({ id: uid('eos'), kind: 'eos_pay', empId: emp.id, name: emp.name, branchId: emp.branchId || '', date: D, endDate: calc.endDate, reason: calc.reason, years: r2(calc.years), entitled: calc.entitled, leavePay: calc.leavePay, fund: f.fund || '1201',
       ...(lvState(ops).open ? { lvProv: true, lvUse: r2(lvState(ops).bal[emp.id] || 0) } : {}),   // v56.81: بدل الإجازة من مخصص الإجازات 2204 والفرق 5204
       eosb: { ver: calc.c.ver, rule: calc.c.rule.id, method: calc.c.method, art: calc.c.reason.art, days: calc.c.service.days, excl: calc.c.service.excludedDays, wage: calc.c.wage, full: calc.c.full, frac: Math.round(calc.c.frac * 1e6) / 1e6, ...(calc.c.eventDate ? { ev: calc.c.eventDate } : {}), ...(calc.c.agreed ? { agreed: calc.c.agreed, computed: calc.c.computed } : {}) }, by: me.name, at: nowISO() });
@@ -123,7 +124,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (!window.confirm('صرف مخالصة ' + emp.name + ' بـ ' + money(calc.total) + ' وإيقاف الموظف بتاريخ ' + calc.endDate + '؟')) return;
     const ok1 = await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === emp.id ? { ...x, isActive: false, endDate: calc.endDate } : x) }), { actionType: 'update', targetType: 'user_account', targetId: emp.id, title: 'إنهاء خدمة موظف', details: emp.name + ' · ' + calc.endDate });
     if (!ok1) return;
-    const ok = await commit(d => ({ ...d, ledgerEntries: [...recs, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-pay-' + emp.id, need: 'post', title: 'صرف مخالصة نهاية الخدمة', details: emp.name + ' · ' + money(calc.total) + (calc.c.agreed ? ' · مبلغ متفق عليه ' + money(calc.c.agreed.amt) + ' بدل المحسوب ' + money(calc.c.computed) + ' (مرجع: ' + calc.c.agreed.ref + ')' : '') });
+    const ok = await commit(d => ({ ...d, ledgerEntries: [...recs, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-pay-' + emp.id, need: 'post', title: 'صرف مخالصة نهاية الخدمة', details: emp.name + ' · ' + money(calc.total) + (eosAgreeState(ops, emp.id, calc.c).appr ? ' · اعتماد ثانٍ: ' + eosAgreeState(ops, emp.id, calc.c).appr.byName : '') + (calc.c.agreed ? ' · مبلغ متفق عليه ' + money(calc.c.agreed.amt) + ' بدل المحسوب ' + money(calc.c.computed) + ' (مرجع: ' + calc.c.agreed.ref + ')' : '') });
     if (ok) { setEosF(null); say('سُجّل صرف المخالصة واستُخدم المخصص ✓'); }
   };
   const exportWPS = async () => {
@@ -527,6 +528,19 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                 {num(eosF.dedAmt) > 0 && <Field label="بيان الخصم"><input className="inp" value={eosF.dedNote || ''} onChange={e => setEosF(f => ({ ...f, dedNote: e.target.value.slice(0, 80) }))} /></Field>}
               </div>
               <EosBreakdown c={c} legacy={legacy} />
+              {(() => { const AG = eosAgreeState(ops, emp.id, c); if (!AG.need) return null;
+                const reqA = async () => { const rec = { id: uid('eag'), kind: 'eos_agree', empId: emp.id, name: emp.name, branchId: emp.branchId || '', reason: 'mutual', endDate: c.endDate, amt: c.agreed.amt, ref: c.agreed.ref, computed: c.computed, by: me.id, byName: me.name, at: nowISO() };
+                  const ok = await commit(d => ({ ...d, ledgerEntries: [rec, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-agree-' + emp.id, title: 'طلب اعتماد مبلغ اتفاق إنهاء أقل من المكافأة النظامية', details: emp.name + ' · ' + money(c.agreed.amt) + ' بدل ' + money(c.computed) + ' (مرجع: ' + c.agreed.ref + ')' });
+                  if (ok) say('أُرسل الطلب — يعتمده شخص آخر من المالية أو الإدارة العليا أو مسؤول النظام ✓'); };
+                const apA = async () => { if (!eosAgreeCanApprove(me, AG.req)) return; const rec = { id: uid('eag'), kind: 'eos_agree_ok', reqId: AG.req.id, empId: emp.id, by: me.id, byName: me.name, role: me.role, at: nowISO() };
+                  const ok = await commit(d => ({ ...d, ledgerEntries: [rec, ...(d.ledgerEntries || [])] }), { actionType: 'approve', targetType: 'daily_closing', targetId: 'eos-agree-' + emp.id, title: 'اعتماد مبلغ اتفاق إنهاء أقل من المكافأة النظامية', details: emp.name + ' · ' + money(AG.req.amt) + ' بدل ' + money(AG.req.computed) + ' (مرجع: ' + AG.req.ref + ') · طلبه ' + (AG.req.byName || '') });
+                  if (ok) say('اعتُمد المبلغ المتفق عليه ✓'); };
+                return <div className="note" data-eosb-agree style={{ marginTop: 8, color: AG.ok ? undefined : 'var(--amber)' }}>
+                  {AG.ok ? <span data-eosb-agree-ok>اعتُمد المبلغ المتفق عليه اعتمادًا ثانيًا — {AG.appr.byName}</span>
+                    : !AG.req ? <><span>المبلغ المتفق عليه أقل من المكافأة النظامية — يحتاج اعتمادًا ثانيًا (المالية أو الإدارة العليا أو مسؤول النظام، غير من أدخله) قبل تسجيل الصرف.</span> <button className="btn sm" onClick={reqA} data-eosb-agree-req>طلب الاعتماد</button></>
+                    : eosAgreeCanApprove(me, AG.req) ? <><span>طلب اعتماد مبلغ الاتفاق من {AG.req.byName}</span> <button className="btn sm pri" onClick={apA} data-eosb-agree-ap>اعتماد المبلغ المتفق عليه</button></>
+                    : <span data-eosb-agree-wait>بانتظار اعتماد شخص آخر من المالية أو الإدارة العليا أو مسؤول النظام</span>}
+                </div>; })()}
               {calc && <div className="row" style={{ justifyContent: 'space-between', fontWeight: 900, fontSize: 14, marginTop: 6 }} data-eosb-total><span>إجمالي المخالصة</span><b className="num" style={{ color: 'var(--brass-t)' }}>{money(calc.total)}</b></div>}
               {eosCentral && EOS.open && !EOS.paid[emp.id] && <div className="grid g2" style={{ marginTop: 10 }}>
                 <Field label="تاريخ الصرف"><input className="inp" type="date" value={eosF.payDate || today()} onChange={e => setEosF(f => ({ ...f, payDate: e.target.value }))} /></Field>
@@ -564,10 +578,10 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                   {P.lines.length > 0 && <tr style={{ fontWeight: 800 }}><td colSpan={4}>إجمالي التسوية المقترحة</td><td className="num" style={{ textAlign: 'end' }} data-eosb-tu-total>{money(P.total)}</td></tr>}</tbody></table></div>
               {P.lines.length > 0 && <div className="grid g2" style={{ marginTop: 8 }}>
                 <Field label="الطرف المدين للتسوية"><select className="sel" value={tuDc} onChange={e => setEosTu(x => ({ ...x, dc: e.target.value }))} data-eosb-tu-dc>
-                  <option value="5203">5203 مصروف نهاية الخدمة (تغيّر تقدير — الافتراضي)</option><option value="3201">3201 الأرباح المبقاة (تصحيح خطأ جوهري لفترات سابقة)</option></select></Field>
+                  <option value="5203">5203 مصروف نهاية الخدمة (تصحيح خطأ غير جوهري في الفترة الحالية — الافتراضي)</option><option value="3201">3201 الأرباح المبقاة (تصحيح خطأ جوهري لفترات سابقة)</option></select></Field>
                 {tuDc === '3201' && <Field label="سبب اعتباره خطأً جوهريًا لفترات سابقة (إلزامي)"><input className="inp" value={eosTu.why || ''} onChange={e => setEosTu(x => ({ ...x, why: e.target.value.slice(0, 200) }))} data-eosb-tu-why /></Field>}
               </div>}
-              <div className="note" data-eosb-tu-disc>إفصاح: التسوية ناتجة عن تصحيح طريقة احتساب المكافأة (v56.81: المدة الشاملة بالتقويم بدل القسمة على 365.25). الافتراضي مصروف الفترة الحالية؛ وتحميلها على الأرباح المبقاة يُختار صراحةً مع سبب إن كان الخطأ جوهريًا لفترات سابقة (معيار المحاسبة الدولي 8) ويُفصح عنه في القوائم.</div>
+              <div className="note" data-eosb-tu-disc>إفصاح: التسوية ناتجة عن تصحيح طريقة احتساب المكافأة (v56.81: المدة الشاملة بالتقويم بدل القسمة على 365.25). الافتراضي مصروف الفترة الحالية (تصحيح خطأ غير جوهري)؛ وتحميلها على الأرباح المبقاة يُختار صراحةً مع سبب إن كان الخطأ جوهريًا لفترات سابقة (المعيار الدولي للمنشآت الصغيرة والمتوسطة، القسم 10، الفقرات 10.19–10.21) ويُفصح عنه في القوائم.</div>
               {!eosCfgV.prov81 && <div className="note" style={{ color: 'var(--amber)' }}>المخصص يُحسب بالطريقة القديمة — التسجيل متاح بعد تفعيل «المخصص بالمحرك المصحَّح» من إعدادات نهاية الخدمة (يحتاج موافقة المالك).</div>}
               <div className="note">معالجة التسوية (مصروف الفترة أو الأرباح المبقاة إن كان التصحيح جوهريًا لفترات سابقة) قرار محاسبي يعتمده المالك.</div>
             </div>

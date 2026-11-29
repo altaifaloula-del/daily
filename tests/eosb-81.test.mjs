@@ -262,3 +262,42 @@ test('قرار المالك 3: اتفاق الطرفين — المبلغ الم
   assert.equal(calc('2022-03-15', '2025-03-14', 'termination', W2, { agreed: { amt: 1, ref: 'x' } }).statutory, 8250, 'المبلغ المتفق عليه لاتفاق الطرفين وحده');
   const z = m({ amt: 0, ref: 'تنازل 14' }); assert.equal(z.statutory, 0); assert.ok(z.flags.some(f => /م8/.test(f)));
 });
+
+/* ===== إعادة تحقق المجلس على 7efee7b ===== */
+test('المجلس (أ): ترحيل مخصص إجازات شهر سابق بعد صرف المخالصة من المخصص لا ينشئ سطرًا وهميًا — 2204 صفر و5204 الفرق فقط', () => {
+  const e = { ...emp, hireDate: '2020-01-01' }, org = baseOrg({ employees: [e] });
+  const base = [{ id: 'lo', kind: 'lv_open', month: '2026-09', date: '2026-09-01', lines: [{ empId: 'e1', branchId: 'b1', amt: 3000 }] },
+    { id: 'eo', kind: 'eos_open', month: '2026-09', date: '2026-09-01', lines: [{ empId: 'e1', branchId: 'b1', amt: 30000 }] },
+    { id: 'p', kind: 'eos_pay', empId: 'e1', name: 'موظف', branchId: 'b1', date: '2026-11-05', endDate: '2026-10-31', entitled: 30000, leavePay: 3200, lvProv: true, lvUse: 3000, fund: '1201' }];
+  assert.ok(E.leaveBalance(org, { ledgerEntries: base }, e, '2026-10-31').balance > 0, 'للموظف رصيد إجازة في 31 أكتوبر');
+  assert.equal(E.lvRequired(org, { ledgerEntries: base }, e, '2026-10-31'), 0, 'لا مخصص مطلوب ولو قبل تاريخ الصرف');
+  assert.deepEqual(E.lvAccrualLines(org, { ledgerEntries: base }, '2026-10-31').filter(l => l.empId === 'e1'), [], 'ترحيل أكتوبر بعد الصرف بلا سطر للموظف');
+  const t = tb(E.buildAccounting(org, { ledgerEntries: [{ id: 'la', kind: 'lv_accrual', month: '2026-10', date: '2026-10-31', lines: E.lvAccrualLines(org, { ledgerEntries: base }, '2026-10-31') }, ...base] }));
+  near(t['2204'] || 0, 0, '2204'); near(t['5204'], 200, '5204 = 3,200 − 3,000'); near(t['1201'], -33200);
+  // القيد القديم بلا lvProv: كما كان (المطلوب قبل تاريخ الصرف يبقى)
+  const old = base.map(x => x.kind === 'eos_pay' ? { ...x, lvProv: undefined, lvUse: undefined } : x);
+  assert.ok(E.lvRequired(org, { ledgerEntries: old }, e, '2026-10-31') > 0);
+});
+
+test('المجلس (ب): الافتتاحي والاستكمال بالمحرك المصحَّح يُعدّان في منع الإيقاف', () => {
+  const org = baseOrg({ employees: [emp], eosCfg: { prov81: true } });
+  assert.equal(E.eosProvOffBlock(org, { ledgerEntries: [{ id: 'o', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', eng: 'v81', lines: [{ empId: 'e1', branchId: 'b1', amt: 5000 }] }] }).n, 1);
+  assert.equal(E.eosProvOffBlock(org, { ledgerEntries: [{ id: 'o', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e1', branchId: 'b1', amt: 4996.58 }] }] }).blocked, false);
+});
+
+test('المجلس (د): مبلغ اتفاق أقل من النظامي يحتاج اعتمادًا ثانيًا من المالية أو الإدارة العليا أو مسؤول النظام غير المُدخِل، بلا أثر محاسبي', () => {
+  const c = calc('2022-03-15', '2025-03-14', 'mutual', W2, { agreed: { amt: 6000, ref: 'اتفاق 13' } });
+  assert.equal(E.eosAgreeNeeds(c), true); assert.equal(E.eosAgreeNeeds(calc('2022-03-15', '2025-03-14', 'mutual', W2, { agreed: { amt: 9000, ref: 'x' } })), false, 'الأعلى لا يحتاج');
+  const req = { id: 'r1', kind: 'eos_agree', empId: 'e1', endDate: '2025-03-14', amt: 6000, ref: 'اتفاق 13', computed: 8250, by: 'u1', byName: 'أ', at: '2026-11-29T10:00:00' };
+  assert.deepEqual([E.eosAgreeState({}, 'e1', c).req, E.eosAgreeState({}, 'e1', c).ok], [null, false]);
+  assert.equal(E.eosAgreeState({ ledgerEntries: [req] }, 'e1', c).ok, false, 'طلب بلا اعتماد');
+  assert.equal(E.eosAgreeState({ ledgerEntries: [req, { id: 'a0', kind: 'eos_agree_ok', reqId: 'r1', by: 'u1' }] }, 'e1', c).ok, false, 'المُدخِل لا يعتمد');
+  assert.equal(E.eosAgreeState({ ledgerEntries: [req, { id: 'a1', kind: 'eos_agree_ok', reqId: 'r1', by: 'u2' }] }, 'e1', c).ok, true);
+  const c2 = calc('2022-03-15', '2025-03-14', 'mutual', W2, { agreed: { amt: 5000, ref: 'اتفاق 13' } });
+  assert.equal(E.eosAgreeState({ ledgerEntries: [req, { id: 'a1', kind: 'eos_agree_ok', reqId: 'r1', by: 'u2' }] }, 'e1', c2).ok, false, 'تغيير المبلغ يُسقط الاعتماد');
+  assert.equal(E.eosAgreeCanApprove({ id: 'u2', role: 'finance_department' }, req), true);
+  assert.equal(E.eosAgreeCanApprove({ id: 'u1', role: 'system_admin' }, req), false, 'غير من أدخله');
+  assert.equal(E.eosAgreeCanApprove({ id: 'u3', role: 'accountant' }, req), false, 'دور غير مخوّل');
+  const org = baseOrg({ employees: [emp] }); const A = E.buildAccounting(org, { ledgerEntries: [req, { id: 'a1', kind: 'eos_agree_ok', reqId: 'r1', by: 'u2' }] });
+  assert.equal(A.balanced, true); assert.equal((A.entries || []).length, 0, 'بلا قيد');
+});

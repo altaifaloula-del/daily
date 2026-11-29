@@ -1848,7 +1848,10 @@ function lvState(ops) {
 }
 function lvRequired(org, ops, e, D) {
   if (!e.hireDate && !e.leaveOpening) return 0;
-  if (eosState(ops).paid[e.id] && (eosState(ops).paid[e.id].date || '') <= D) return 0;
+  const pd = eosState(ops).paid[e.id];
+  // v56.81 (المجلس): مخالصة صُرف بدل إجازتها من المخصص (lvProv) — الفرق قُيّد على 5204 في قيد الصرف نفسه، فلا مخصص مطلوب لأي تاريخ
+  //   (ولو رُحّل شهر سابق بعد الصرف لما نشأ سطر وهمي دائن 2204 لا يُعكس أبدًا)
+  if (pd && (pd.lvProv || (pd.date || '') <= D)) return 0;
   const b = leaveBalance(org, ops, e, D); return Math.max(0, Math.round(b.balance * lvDaily(e) * 100) / 100);
 }
 function lvAccrualLines(org, ops, D) {
@@ -1924,12 +1927,26 @@ function eosLeaveDaysAt(org, ops, e, D) {
 /** v56.81 (المجلس) — إيقاف المحرك المصحَّح بعد ترحيل به ممنوع: الترحيل التالي بالحساب القديم سيعكس الفرق صامتًا.
  *  يعيد عدد الترحيلات بالمحرك المصحَّح ومبلغ العكس المتوقع (القديم − المسجّل حتى آخر شهر مُرحَّل) للشرح. */
 function eosProvOffBlock(org, ops) {
-  const n = (ops.ledgerEntries || []).filter(x => x.kind === 'eos_accrual' && (x.eng === 'v81' || x.trueUp)).length;
+  const n = (ops.ledgerEntries || []).filter(x => (x.kind === 'eos_accrual' || x.kind === 'eos_open') && (x.eng === 'v81' || x.trueUp)).length;   // الافتتاحي والاستكمال عند الصرف أيضًا
   if (!n) return { blocked: false, n: 0, reversal: 0 };
   const ST = eosState(ops), D = eosLastAsOf(ops), X = eosCtx(org, ops);
   const rev = (org.employees || []).filter(e => !ST.paid[e.id] && e.hireDate && D && e.hireDate <= D).reduce((a, e) => a + eosCumAt(e, D, X, 'legacy') - (ST.bal[e.id] || 0), 0);
   return { blocked: true, n, reversal: Math.round(rev * 100) / 100, asOf: D };
 }
+/** v56.81 (توصية المجلس، بانتظار تأكيد المالك) — مبلغ اتفاق الطرفين الأقل من المكافأة النظامية يحتاج اعتمادًا ثانيًا
+ *  من المالية أو الإدارة العليا أو مسؤول النظام، غير من أدخله، قبل تسجيل الصرف. الطلب والاعتماد سجلان مُلحقان في ledgerEntries
+ *  (kind: eos_agree / eos_agree_ok) بلا أثر محاسبي، ويُسجَّلان في سجل التدقيق. */
+const EOS_AGREE_APPROVERS = ['finance_department', 'general_management', 'system_admin'];
+const eosAgreeNeeds = (c) => !!(c && c.ok && c.agreed && c.agreed.amt < c.computed - 0.004);
+function eosAgreeState(ops, empId, c) {
+  if (!eosAgreeNeeds(c)) return { need: false, req: null, ok: true, appr: null };
+  const L = (ops && ops.ledgerEntries) || [];
+  const req = L.filter(x => x.kind === 'eos_agree' && x.empId === empId && Math.abs((Number(x.amt) || 0) - c.agreed.amt) < 0.005 && x.ref === c.agreed.ref && x.endDate === c.endDate && Math.abs((Number(x.computed) || 0) - c.computed) < 0.005)
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
+  const appr = req ? L.find(x => x.kind === 'eos_agree_ok' && x.reqId === req.id && x.by !== req.by) || null : null;
+  return { need: true, req, ok: !!appr, appr };
+}
+const eosAgreeCanApprove = (me, req) => !!(me && req && EOS_AGREE_APPROVERS.includes(me.role) && me.id && me.id !== req.by);
 /** v56.81 — التسوية بالمحرك (للواجهة): تجمع الإعداد والإجازات بلا أجر من البيانات */
 const eosSettle = (org, ops, a) => eosbCalc({ ...a, ops, cfg: eosbCfg(org) });
 /** الحساب القديم (قبل v56.81) للمقارنة الشفافة فقط: 365.25 يومًا ونهاية غير شاملة وسببان */
@@ -1937,7 +1954,7 @@ function eosLegacySettle(e, endDate, reason) {
   const w = eosWageOf(e), y = eosYears(e.hireDate, endDate), lr = reason === 'resignation' ? 'resignation' : 'termination';
   return { years: y, wage: w, full: Math.round(eosFullAmt(w, y) * 100) / 100, entitled: Math.round(eosEntitledAmt(w, y, lr) * 100) / 100 };
 }
-export { eosLeaveDaysAt, eosProvOffBlock, eosAccrualCompare, eosLastAsOf, eosTrueUpPlan, eosSettle, eosLegacySettle, eosCtx, eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER };   // v56.81
+export { EOS_AGREE_APPROVERS, eosAgreeNeeds, eosAgreeState, eosAgreeCanApprove, eosLeaveDaysAt, eosProvOffBlock, eosAccrualCompare, eosLastAsOf, eosTrueUpPlan, eosSettle, eosLegacySettle, eosCtx, eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER };   // v56.81
 
 // v30.7 — العنوان الوطني السعودي (سبل): رقم المبنى، الشارع، الحي، المدينة، الرمز البريدي، الرقم الإضافي، الوحدة، العنوان المختصر
 const NA_F = [['bldg', 'رقم المبنى', '4 أرقام', 4], ['street', 'اسم الشارع', '', 0], ['district', 'الحي', '', 0], ['city', 'المدينة', '', 0], ['zip', 'الرمز البريدي', '5 أرقام', 5], ['addl', 'الرقم الإضافي', '4 أرقام', 4], ['unit', 'رقم الوحدة (اختياري)', '', 0], ['short', 'العنوان المختصر (اختياري)', 'مثل RRRD2929', 0]];

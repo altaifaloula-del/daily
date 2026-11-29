@@ -1,5 +1,6 @@
 /* v56.81 دفعة الترجمة b48e — محرك مكافأة نهاية الخدمة: التفصيل والأسباب والإعدادات وإعادة احتساب المخصص */
 export const RX = [
+  [/^اعتُمد المبلغ المتفق عليه اعتمادًا ثانيًا — (.+)$/, 'Agreed amount approved by a second person — $1'], [/^طلب اعتماد مبلغ الاتفاق من (.+)$/, 'Approval request for the agreed amount from $1'],
   [/^المبلغ المتفق عليه في اتفاق الإنهاء — مرجع: (.+)$/, 'Amount agreed in the termination agreement — ref: $1'],
   [/^لا يُوقف المحرك المصحَّح بعد الترحيل به \((\d+) ترحيل\): الترحيل التالي بالحساب القديم سيعكس (.+) من المخصص حتى (\S+) دون قرار\. العودة للحساب القديم تحتاج قرار المالك وقيد عكس مستقل\.$/, 'The corrected engine cannot be turned off after posting with it ($1 postings): the next posting on the old calculation would silently reverse $2 of the provision up to $3. Returning to the old calculation needs an owner decision and a separate reversal entry.'],
   [/^استُبعد (\d+) يومًا من الخدمة \(إجازة بلا أجر فيما زاد على (\d+) يومًا — م116\) — يحتاج تأكيدًا ما لم يُتفق على غيره$/, '$1 days excluded from service (unpaid leave beyond $2 days — Art. 116) — needs confirmation unless otherwise agreed'],
@@ -104,10 +105,8 @@ export default {
 "رصيد الإجازة في تاريخ انتهاء الخدمة (يُحدَّث مع التاريخ)": "Leave balance at the end-of-service date (updates with the date)",
 "أيام إجازة متبقية (معدّلة يدويًا)": "Remaining leave days (edited manually)",
 "الطرف المدين للتسوية": "Debit side of the true-up",
-"5203 مصروف نهاية الخدمة (تغيّر تقدير — الافتراضي)": "5203 End-of-service expense (change in estimate — default)",
 "3201 الأرباح المبقاة (تصحيح خطأ جوهري لفترات سابقة)": "3201 Retained earnings (material prior-period error correction)",
 "سبب اعتباره خطأً جوهريًا لفترات سابقة (إلزامي)": "Why it is a material prior-period error (required)",
-"إفصاح: التسوية ناتجة عن تصحيح طريقة احتساب المكافأة (v56.81: المدة الشاملة بالتقويم بدل القسمة على 365.25). الافتراضي مصروف الفترة الحالية؛ وتحميلها على الأرباح المبقاة يُختار صراحةً مع سبب إن كان الخطأ جوهريًا لفترات سابقة (معيار المحاسبة الدولي 8) ويُفصح عنه في القوائم.": "Disclosure: the true-up results from correcting the award calculation method (v56.81: inclusive calendar service instead of dividing by 365.25). The default is current-period expense; charging retained earnings is chosen explicitly with a reason if the error is material to prior periods (IAS 8) and is disclosed in the statements.",
 "تنبيه: «الأيام ÷ 365» تحتسب السنوات الكبيسة أكثر من سنة (عشر سنوات تقويمية = 10.007 تقريبًا)، فتُغيّر النتيجة عند حدود المادة 85 (سنتان، خمس، عشر) بيوم أو يومين عن التقويم. الافتراضي التقويمي الدقيق؛ لا تختر هذه الطريقة إلا بتأكيد نظامي.": "Warning: “days ÷ 365” counts leap years as more than a year (ten calendar years ≈ 10.007), shifting the Art. 85 thresholds (two, five, ten years) by a day or two versus the calendar. The exact calendar method is the default; choose this only with legal confirmation.",
 "قرار المالك (2026-11-29): كاملة ما لم ينص اتفاق الإنهاء على مبلغ آخر — يُدخل المبلغ المتفق عليه مع مرجع المستند فيحل محل المحسوب": "Owner decision (2026-11-29): full award unless the termination agreement sets another amount — enter the agreed amount with the document reference and it replaces the calculated one",
 "المبلغ المتفق عليه لا يُعتمد بلا مرجع مستند الاتفاق — حُسبت المكافأة النظامية": "The agreed amount is not applied without the agreement document reference — the statutory award was used",
@@ -115,4 +114,13 @@ export default {
 "المكافأة المحسوبة نظامًا (للمقارنة)": "Statutory award as calculated (comparison)",
 "المبلغ المتفق عليه في اتفاق الإنهاء (اختياري — يحل محل المحسوب)": "Amount agreed in the termination agreement (optional — replaces the calculated)",
 "مرجع مستند الاتفاق (إلزامي)": "Agreement document reference (required)",
+"5203 مصروف نهاية الخدمة (تصحيح خطأ غير جوهري في الفترة الحالية — الافتراضي)": "5203 End-of-service expense (immaterial error corrected in the current period — default)",
+"إفصاح: التسوية ناتجة عن تصحيح طريقة احتساب المكافأة (v56.81: المدة الشاملة بالتقويم بدل القسمة على 365.25). الافتراضي مصروف الفترة الحالية (تصحيح خطأ غير جوهري)؛ وتحميلها على الأرباح المبقاة يُختار صراحةً مع سبب إن كان الخطأ جوهريًا لفترات سابقة (المعيار الدولي للمنشآت الصغيرة والمتوسطة، القسم 10، الفقرات 10.19–10.21) ويُفصح عنه في القوائم.": "Disclosure: the true-up results from correcting the award calculation method (v56.81: inclusive calendar service instead of dividing by 365.25). The default is current-period expense (immaterial error); charging retained earnings is chosen explicitly with a reason if the error is material to prior periods (IFRS for SMEs Section 10, paras 10.19–10.21) and is disclosed in the statements.",
+"المبلغ المتفق عليه أقل من المكافأة النظامية — يحتاج اعتمادًا ثانيًا من المالية أو الإدارة العليا أو مسؤول النظام (غير من أدخله) قبل تسجيل الصرف": "The agreed amount is below the statutory award — it needs a second approval by finance, top management or the system admin (not the person who entered it) before the payment is recorded",
+"المبلغ المتفق عليه أقل من المكافأة النظامية — يحتاج اعتمادًا ثانيًا (المالية أو الإدارة العليا أو مسؤول النظام، غير من أدخله) قبل تسجيل الصرف.": "The agreed amount is below the statutory award — it needs a second approval (finance, top management or system admin, not the person who entered it) before recording the payment.",
+"طلب الاعتماد": "Request approval",
+"اعتماد المبلغ المتفق عليه": "Approve the agreed amount",
+"بانتظار اعتماد شخص آخر من المالية أو الإدارة العليا أو مسؤول النظام": "Awaiting approval by someone else from finance, top management or the system admin",
+"أُرسل الطلب — يعتمده شخص آخر من المالية أو الإدارة العليا أو مسؤول النظام ✓": "Request sent — someone else from finance, top management or the system admin approves it ✓",
+"اعتُمد المبلغ المتفق عليه ✓": "Agreed amount approved ✓",
 };
