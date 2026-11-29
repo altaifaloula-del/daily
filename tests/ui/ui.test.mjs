@@ -5571,3 +5571,17 @@ test('v56.73 قرار المجلس: والربط مفعّل — فرع جديد 
   assert.deepEqual(await p.evaluate(() => window.curOrg.branchAccounts.old), { cash: '1114', bank: '1214', clr: '1914' });
   assert.deepEqual(errs, []); await ctx.close();
 });
+test('v56.73 قرار المجلس (ضمان كامل): الدفتر المخزّن مفعّل وتعذّر تحميل fin_ledger ⇒ حفظ جدول الربط وإضافة فرع والربط مفعّل يُرفضان', async () => {
+  const { p, errs, ctx } = await p3Open('admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, ledger: { on: true } }))); await p.waitForTimeout(300);
+  await p.locator('[data-bra-card] [data-bra-save]').click(); await p.waitForTimeout(400);
+  assert.match(await say(p), /تعذّر التحقق من رموز الدفتر المخزّن — أعد المحاولة/);
+  assert.equal(await p.evaluate(() => window.curOrg.branchAccounts === undefined && (window.__orgLog || []).length === 0), true, 'لا حفظ');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, acctMap: { on: true }, branchAccounts: { b1: { cash: '1111', bank: null, clr: null }, b2: { cash: '1112', bank: null, clr: null }, b3: { cash: '1113', bank: null, clr: null } } })));
+  await p.locator('button:has-text("الفروع")').first().click(); await p.waitForTimeout(300);
+  await p.locator('button:has-text("فرع جديد")').first().click(); await p.waitForTimeout(400); await settle(p);
+  await p.locator('input[placeholder="فرع ..."]').fill('فرع مرفوض'); await p.locator('button:has-text("حفظ الفرع")').click(); await p.waitForTimeout(400);
+  assert.match(await say(p), /لم يُحفظ الفرع: تعذّر التحقق من رموز الدفتر المخزّن/);
+  assert.equal(await p.evaluate(() => window.curOrg.branches.some(b => b.name === 'فرع مرفوض')), false);
+  assert.deepEqual(errs, []); await ctx.close();
+});

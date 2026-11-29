@@ -2890,6 +2890,24 @@ function branchAcctSync(org, hist) {
   const prev = braSaved(org) || {}, T = braComplete(org, prev, false, hist);
   return JSON.stringify(T) === JSON.stringify(prev) ? org : { ...org, branchAccounts: T };
 }
+/* v56.73 (قرار المجلس — ضمان كامل): حين الدفتر المخزّن مفعّل (org.ledger.on) لا يُخصَّص رمز ولا يُحفظ جدول الربط إلا بعد تحميل fin_ledger
+   (flLoad التزايدي) وإدخال رموزه في «المستعمل»؛ إن تعذّر التحميل أو أعاد خطأ ⇒ رفض برسالة عربية، ولا تخصيص بدونه أبدًا. والدفتر مطفأ: رموز المحرك تكفي. */
+const BRA_FL_MSG = 'تعذّر التحقق من رموز الدفتر المخزّن — أعد المحاولة';
+/** سطور الدفتر المحمّلة صالحة للتخصيص؟ — { ok, recs } أو { ok:false, msg } (نقية) */
+function braLedgerGate(org, ledgerRes) {
+  if (!flOn(org)) return { ok: true, recs: null };
+  return Array.isArray(ledgerRes) ? { ok: true, recs: ledgerRes } : { ok: false, msg: BRA_FL_MSG };
+}
+/** هل سيخصّص branchAcctSync رمزًا في هذا الحفظ؟ (الربط مفعّل وفرع بلا صف أو بنك بلا رمز) */
+const braWillAlloc = (org) => acctMapOn(org) && branchAcctUnsaved(org).length > 0;
+/** مزامنة الحفظ بنتيجة تحميل الدفتر: { org } أو { err } — نقية (تحميل الدفتر خطوة سابقة غير متزامنة في commitOrg وحفظ الفرع) */
+function braSyncWith(org, ops, ledgerRes) {
+  if (!braWillAlloc(org)) return { org };
+  const g = braLedgerGate(org, ledgerRes); if (!g.ok) return { err: g.msg };
+  return { org: branchAcctSync(org, () => braHistCodes(org, ops, g.recs)) };
+}
+/** الخطوة غير المتزامنة: تحميل fin_ledger متى كان الدفتر مفعّلًا (وإلا null) */
+async function braLedgerLoad(org) { if (!flOn(org)) return null; try { return await flLoad(); } catch { return { err: 'load' }; } }
 /** فروع بلا صف محفوظ أو ينقصها رمز تحتاجه (البنك أُضيف بعد الحفظ) */
 const branchAcctUnsaved = (org) => { const T = braSaved(org) || {};
   return ((org && org.branches) || []).filter(b => b && b.id && (!T[b.id] || Object.keys(BRA_FAM).some(f => braNeeds(org, b)[f] && !braVal(T[b.id][f])))).map(b => b.id); };
@@ -4544,7 +4562,7 @@ export { WHT_ACC, whtOn, whtTypes, whtRateOk, whtTypeOk, whtOkTypes, whtSupOf, w
 export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
 export { DS_PRE_ACC, dsPreRanges, dsPreAt, dsPreOpen, dsPreFrom, dsHanded, dsPreOpenItem, dsCashMoves, dsHandCheck, dsDupScan };   // v56.45 T1/T7
 export { DS_BLOCKED, dsRanges, dsRouteAt, dsRouteOpen, dsLive, dsBlockReason, dsOpenFrom, dsMapOf, dsAccOk, dsAccOf, dsPostDate, dsFundOf, dsCashOut, dsBankOk, lockedLedgerSig };   // v56.29
-export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braHistCodes, flRecsMem, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
+export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braHistCodes, flRecsMem, BRA_FL_MSG, braLedgerGate, braWillAlloc, braSyncWith, braLedgerLoad, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
 export { DEPT_SHARED, deptOn, deptList, deptPL };   // v56.27 E4   // v56.23 G2
 export { ledgerApi };   // v56.15 D5
 export { ErrorBoundary, logClientError, lockedLedgerChanged };
@@ -5434,7 +5452,8 @@ function PlatformApp() {
       const latest = (await cloud.get(KEYS.org, null)) || org;
       next = mutator(JSON.parse(JSON.stringify(latest)));
       // v56.73 (قرار المجلس): ربط حسابات الفروع مفعّل ⇒ صف الفرع الجديد/رمز البنك الجديد يُكتب في الحفظ نفسه (لا شيء حين مطفأ)
-      { const nx = next; next = branchAcctSync(nx, () => braHistCodes(nx, opsNow.current, flRecsMem())); }   // «مستعمل أبدًا» يشمل قيود التاريخ
+      //   «مستعمل أبدًا» يشمل قيود التاريخ، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger قبل التخصيص وإلا يُرفض الحفظ (ضمان كامل)
+      if (braWillAlloc(next)) { const r = braSyncWith(next, opsNow.current, await braLedgerLoad(next)); if (r.err) { say('لم يُحفظ: ' + r.err, 'no'); return false; } next = r.org; }
       // الحارس المركزي للإقفال: إعداد يغيّر قيود شهر مقفل (ربط بنك، تصنيف، تطبيق…) يُرفض
       if (lockedLedgerChanged(latest, opsNow.current, next, opsNow.current)) { say('لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
       const r = await cloud.setIfUnchanged(KEYS.org, next);

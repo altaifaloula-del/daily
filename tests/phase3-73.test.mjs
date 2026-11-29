@@ -278,8 +278,9 @@ test('مراجعة المجلس: حذف فرع غير محفوظ قبل الحف
   const cl = (id, b, v) => ({ id, branchId: b, date: '2026-05-02', status: 'approved', totalRevenue: v, cashSales: 0, cardSales: v, expenses: [], totalExpenses: 0, actualCashCount: 0, variance: 0 });
   const B = bal(E.buildAccounting(bk, { closings: [cl('k1', 'b1', 100), cl('k3', 'b3', 250)] }));
   assert.equal(B['1211'], 10000); assert.equal(B['1212'], 25000);
-  assert.match(fs.readFileSync(new URL('../mods/admin/Admin.jsx', import.meta.url), 'utf8'), /branches: isNew \? [^\n]*return branchAcctSync\(nx, \(\) => braHistCodes\(nx, ops, flRecsMem\(\)\)\)/, 'حفظ الفرع');
-  assert.match(fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), /next = mutator\([^\n]*\n[^\n]*\n\s*\{ const nx = next; next = branchAcctSync\(nx, \(\) => braHistCodes\(nx, opsNow\.current, flRecsMem\(\)\)\); \}/, 'commitOrg يزامن كل حفظ (ومنه إضافة فرع من وحدة تقييم العملاء) برموز قيود التاريخ');
+  const adm = fs.readFileSync(new URL('../mods/admin/Admin.jsx', import.meta.url), 'utf8');
+  assert.match(adm, /if \(braWillAlloc\(put\(org\)\)\) \{ lr = await braLedgerLoad\(org\);/, 'حفظ الفرع: تحميل الدفتر قبل الحفظ'); assert.match(adm, /commitOrg\(d => \{ const r = braSyncWith\(put\(d\), ops, lr\); if \(r\.err\) throw/, 'حفظ الفرع: المزامنة في الحفظ نفسه');
+  assert.match(fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), /next = mutator\([^\n]*\n(?:[^\n]*\n){2}\s*if \(braWillAlloc\(next\)\) \{ const r = braSyncWith\(next, opsNow\.current, await braLedgerLoad\(next\)\); if \(r\.err\) \{ say\('لم يُحفظ: ' \+ r\.err, 'no'\); return false; \} next = r\.org; \}/, 'commitOrg يزامن كل حفظ (ومنه إضافة فرع من وحدة تقييم العملاء) بعد تحميل الدفتر');
 });
 
 test('التصادم يُرفض برسالة عربية: مكرر داخل الجدول، حساب مخصّص، حساب ثابت، وعائلة خاطئة', () => {
@@ -361,4 +362,31 @@ test('قرار المجلس: «لم يُستعمل أبدًا» يشمل رمو�
   // والمطفأ: رمز الموضع لفرعه نفسه يبقى مقترحًا وإن ورد في قيوده (المحرك يقيّد عليه اليوم) — لا تغيير عند التفعيل
   const off = { ...org, branchAccounts: T, branches: org.branches.map(b => b.id === 'b3' ? { ...b, bankName: 'بنك' } : b) };
   assert.equal(E.branchAcctFill(off, new Set(['1213'])).b3.bank, '1213');
+});
+
+test('قرار المجلس (ضمان كامل): الدفتر المخزّن مفعّل ⇒ لا تخصيص ولا حفظ دون تحميل fin_ledger؛ خطأ التحميل ⇒ رفض؛ النجاح ⇒ رموزه مستبعدة؛ والدفتر مطفأ ⇒ رموز المحرك تكفي', () => {
+  const org = mkOrg({ branches: [{ id: 'b1', name: 'أ', isActive: true, bankName: 'بنك' }, { id: 'b2', name: 'ب', isActive: true, bankName: 'بنك' }, { id: 'b3', name: 'ج', isActive: true }] });
+  const on = { ...org, branchAccounts: E.seedBranchAccounts(org), acctMap: { on: true } };
+  const nb = (o) => ({ ...o, branches: [...o.branches, { id: 'b4', name: 'د', isActive: true, bankName: 'بنك د' }] });
+  const led = (o) => ({ ...o, ledger: { on: true } });
+  assert.equal(E.braWillAlloc(nb(on)), true); assert.equal(E.braWillAlloc(on), false, 'لا شيء يُخصَّص ⇒ لا تحميل');
+  // الدفتر مفعّل + خطأ تحميل (أو خارج Firestore = null) ⇒ رفض برسالة عربية
+  for (const bad of [{ err: 'unavailable' }, null, undefined]) {
+    const r = E.braSyncWith(led(nb(on)), {}, bad);
+    assert.equal(r.err, 'تعذّر التحقق من رموز الدفتر المخزّن — أعد المحاولة'); assert.equal(r.org, undefined, 'لا تخصيص بدونه');
+    assert.deepEqual(E.braLedgerGate(led(on), bad), { ok: false, msg: E.BRA_FL_MSG });
+  }
+  // الدفتر مفعّل + تحميل ناجح ⇒ رموز الدفتر مستبعدة (1213 و1913 قيود قديمة)
+  const fl = [{ id: 'JV-1', date: '2026-02-01', lines: JSON.stringify([['1213', 100, 0, 'b3'], ['1913', 0, 100, 'b3']]) }];
+  const ok = E.braSyncWith(led(nb(on)), {}, fl);
+  assert.deepEqual(ok.org.branchAccounts.b4, { cash: '1114', bank: '1214', clr: '1914' });
+  assert.deepEqual(E.braLedgerGate(led(on), fl), { ok: true, recs: fl });
+  // الدفتر مطفأ ⇒ لا تحميل مطلوب، ورموز المحرك وحدها تكفي (هنا 1213 حر)
+  assert.deepEqual(E.braLedgerGate(on, null), { ok: true, recs: null });
+  assert.deepEqual(E.braSyncWith(nb(on), {}, null).org.branchAccounts.b4, { cash: '1114', bank: '1213', clr: '1913' });
+  // لا شيء يُخصَّص ⇒ المنشأة كما هي ولو تعذّر التحميل
+  const same = led(on); assert.equal(E.braSyncWith(same, {}, { err: 'x' }).org, same);
+  // بطاقة صيانة النظام: الحفظ يحمّل الدفتر أولًا ويرفض عند الخطأ
+  const sm = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
+  assert.match(sm, /const g = braLedgerGate\(org, await braLedgerLoad\(org\)\);\s*if \(!g\.ok\) return say\('لم يُحفظ: ' \+ g\.msg, 'no'\);/);
 });
