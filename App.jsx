@@ -4523,7 +4523,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.75';
+const APP_VER = 'v56.76';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -4660,6 +4660,7 @@ function PlatformApp() {
   const opsNow = useRef(null); opsNow.current = ops;   // v29.5: للحارس المركزي للإقفال داخل commitOrg
   const [pulse, setPulse] = useState({ presence: {}, audit: [] });
   const [me, setMe] = useState(null);
+  const meNow = useRef(null); meNow.current = me;   // v56.76: دور المستخدم لحارس الحفظ المركزي (opsrVoidBlock)
   useEffect(() => { lynReset(); mkmSrvSet(null); }, [me ? (me.id || me.email || me.name || '') : '']);   // v56.37: لا تنتقل أسماء الولاء المحمّلة إلى مستخدم آخر على الجهاز نفسه
   const [, setMkmTick] = useState(0);   // v56.39: مصدر الدمج على الخادم — يُحمَّل للمركز ثم يُعاد الرسم
   const mkmSrcFlag = !!(org && mkmSrcOn(org)); const meCentral = !!(me && ((ROLES[me.role] || {}).scope === 'all' || (ROLES[me.role] || {}).admin));
@@ -5370,6 +5371,8 @@ function PlatformApp() {
       // v49.1 (MQ-021): الحارس المركزي للرصيد السالب
       const negs = orgNow.current ? negStockChanges(orgNow.current, latest, next) : [];
       if (negs.length) { lastWriteErr.current = 'neg'; lastNegMsg.current = negStockMsg(orgNow.current, negs); return false; }
+      // v56.76 قرار المالك (ب): إلغاء/حذف عنصر مخزون معتمد أو مرحّل للمدير والمركز فقط (كما قواعد ops_rec)
+      if (opsrVoidBlock(meNow.current && meNow.current.role, latest, next).length) { lastWriteErr.current = 'opsrvoid'; return false; }
       // v33.2: الحارس المركزي لتكرار الفواتير — يُفحص على أحدث نسخة سحابية (يمنع النقرتين والتصادم بين جهازين)
       const dups = findDupInvoices(latest, next);
       if (dups.length) { lastWriteErr.current = 'dup'; lastDupMsg.current = dups[0].msg + (dups.length > 1 ? ' (+' + (dups.length - 1) + ' أخرى)' : ''); return false; }
@@ -5450,23 +5453,26 @@ function PlatformApp() {
     // v51.9: صلاحية التعديل الشخصية (log.perm) تحل محل فحص الدور لهذا السجل بعينه
     if (log?.perm ? !(Array.isArray(log.perm.rec) ? log.perm.rec : [log.perm.rec]).every(r => canEditRec(me, log.perm.kind, r)) : (log?.need && !capOK(me?.role, log.need))) { say(log?.perm ? 'لا تملك صلاحية تعديل هذا السجل — يحددها مسؤول النظام لكل مستخدم' : 'لا تملك صلاحية هذا الإجراء — تواصل مع مدير النظام', 'no'); return false; }
     // v41.9: نلتقط قائمة الإغلاقات قبل/بعد آخر تطبيق للتعديل لنسخ الفرق إلى السجلات المستقلة (إن فُعّلت)
-    let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null;
+    let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null, opB = {}, opA = {};
     // v42.2: علامات العرض (_clr*) لا تُحفظ أبدًا — تُنزع من أي إغلاق قبل الكتابة
     const unflag = (c) => { if (!c || typeof c !== 'object' || !Object.keys(c).some(k => k.startsWith('_clr'))) return c; const o = {}; Object.keys(c).forEach(k => { if (!k.startsWith('_clr')) o[k] = c[k]; }); return o; };
     const ok = await writeOps(d => { let r = mutator(d); if (r && Array.isArray(r.invoices) && r.invoices !== d.invoices) { const st = pjStamp(d.invoices, r.invoices); if (st !== r.invoices) r = { ...r, invoices: st }; } if (r && Array.isArray(r.closings)) r.closings = r.closings.map(unflag); if (r) P3_COLS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.75: علامات العرض لا تُحفظ */ clBefore = d.closings; clAfter = r && r.closings; poBefore = d.posOrders; poAfter = r && r.posOrders; mcBefore = d.mktConsents; mcAfter = r && r.mktConsents; mmBefore = d.mktMerges; mmAfter = r && r.mktMerges; jmBefore = d.journalManual; jmAfter = r && r.journalManual;
-      fdB = { pi: d.invoices, si: d.salesInvoices, cv: d.cashVouchers }; fdA = r ? { pi: r.invoices, si: r.salesInvoices, cv: r.cashVouchers } : {}; return r; });
+      fdB = { pi: d.invoices, si: d.salesInvoices, cv: d.cashVouchers }; fdA = r ? { pi: r.invoices, si: r.salesInvoices, cv: r.cashVouchers } : {};
+      opB = {}; opA = {}; OPSR_KINDS.forEach(k => { opB[k] = d[k]; opA[k] = r ? r[k] : undefined; }); return r; });   // v56.76 المخزون → ops_rec
     if (ok && clAfter && clAfter !== clBefore && clrOn(orgNow.current)) clrQueue(clBefore, clAfter);   // بالخلفية وبالترتيب — لا يؤخر الحفظ
     if (ok && poAfter && poAfter !== poBefore && posrOn(orgNow.current)) posrQueue(poBefore, poAfter);
     if (ok && mcAfter && mcAfter !== mcBefore && grrOn(orgNow.current)) { const nw = mkcDiff(mcBefore, mcAfter); if (nw.length) grrQueue('mkc', nw); }   // v56.17 الموافقات → mkt_consents   // v56.4 (POS 2a) نسخ الفواتير لسجلاتها المحمية — بالخلفية
     if (ok && mmAfter && mmAfter !== mmBefore && mkmOn(orgNow.current)) { const nw = mkmDiff(mmBefore, mmAfter); if (nw.length) mkmQueue(nw); }   // v56.36 الدمج → mkt_merges
     if (ok && jmAfter && jmAfter !== jmBefore && fjOn(orgNow.current)) fjQueue(jmBefore, jmAfter);   // v49.0 القيود اليدوية → fin_journal
     if (ok && fjOn(orgNow.current) && ['pi', 'si', 'cv'].some(k => fdA[k] && fdA[k] !== fdB[k])) fdQueue(fdB, fdA);   // v49.0 الفواتير والسندات → fin_docs
+    if (ok && opsrHook(orgNow.current, opB, opA)) opsrQueue(opB, opA);   // v56.76 المرحلة 3: سجلات المخزون → ops_rec (مطفأ افتراضيًا — بالخلفية)
     if (!ok) {
       // v27.1: رسالة تُسمّي السبب — رفض صلاحيات الخادم (عضوية الحساب لا تحمل فرعه) يختلف تمامًا عن انقطاع الشبكة
       const k = lastWriteErr.current;
       if (k === 'dup') say('لم يُحفظ — ' + (/^(سند|قيد|سلفة|صرف) مطابق/.test(lastDupMsg.current) ? '' : 'فاتورة مكررة: ') + lastDupMsg.current, 'no');
       else if (k === 'dupclose') say('لم يُحفظ — ' + lastDupMsg.current, 'no');
       else if (k === 'neg') say('لم يُحفظ — ' + lastNegMsg.current, 'no');
+      else if (k === 'opsrvoid') say('لم يُحفظ — ' + OPSR_VOID_MSG, 'no');
       else if (k === 'quota') say(QUOTA_MSG(), 'no');
       else if (k === 'locked') say('لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no');
       else if (k === 'denied') say('رفض الخادم حفظ بيانات فرعك (صلاحيات، لا اتصال): عضوية حسابك على الخادم لا تحمل هذا الفرع — اطلب من مسؤول النظام «مزامنة صلاحيات الأعضاء» من الفروع والمستخدمين ثم أعد الدخول', 'no');
@@ -18016,7 +18022,7 @@ function posrReadGate(rep) {
 /* ── التحميل التزايدي (نمط flLoad v56.69) ── */
 const P3_INC_KEY = 'mq_p3_inc_v1', P3_VERIFY_MAX = 25, P3_DEBOUNCE_MS = 3000, P3_MIN_GAP_MS = 15000, POSR_NOIDX_MS = 10 * 60000;
 /** آخر لحظة كتابة للسجل: الإنشاء at، وتحديث السداد updAt (fin_docs)، والقرار decidedAt (fin_journal) */
-const p3AtMs = (r) => Math.max(flAtMs({ at: r && r.at }), flAtMs({ at: r && r.updAt }), flAtMs({ at: r && r.decidedAt }));
+const p3AtMs = (r) => Math.max(flAtMs({ at: r && r.at }), flAtMs({ at: r && r.updAt }), flAtMs({ at: r && r.decidedAt }), flAtMs({ at: r && r.upd }));   // v56.76: upd (ops_rec)
 /** خطة القراءة: كما flIncPlan، ونطاق مختلف (يوم عمل آخر أو فروع أخرى لنقطة البيع) ⇒ قراءة كاملة للنافذة */
 function p3IncPlan(mk, cachedN, now, scope) {
   if (scope != null && mk && mk.scope !== scope) return { full: true, why: 'scope' };
@@ -18207,6 +18213,7 @@ function opsRecMirrorOf(org, col) {
   if (col === 'journalManual') return { to: 'fin_journal', on: fjOn(org), read: finReadOn(org) ? 'on' : 'off', flag: 'finRecords' };   // v56.75
   if (col === 'mktConsents') return { to: 'mkt_consents', on: grrOn(org), read: 'none', flag: 'growthRecords' };
   if (col === 'mktMerges') return { to: 'mkt_merges', on: mkmOn(org), read: mkmSrcOn(org) ? 'verify' : 'off', flag: 'growthRecords' };
+  if (OPSR_KINDS.includes(col)) return { to: 'ops_rec', on: opsrOn(org), read: 'none', flag: 'opsRecords.inv' };   // v56.76 A1-مخزون: نسخ موازٍ فقط
   return null;
 }
 function opsRecInventory(org, ops) {
@@ -18219,6 +18226,245 @@ function opsRecInventory(org, ops) {
   return { rows, tot };
 }
 export { REC_SPECS, recLegacyDiff, recRecord, recDiff, recPlan, recCompare, recDiffers, OPS_TIER, opsTierOf, opsRecMirrorOf, opsRecInventory };
+/* ══════ v56.76 — المرحلة 3 الخطوة 3: سجلات المخزون المحمية ops_rec/{kind}_{src} — «نسخ موازٍ» (§3.1 الخطوة 1، صف A1-مخزون في §8.1) ══════
+   التصميم: docs/architecture/PHASE3_DATA_FOUNDATION_DESIGN.md §2.3 (شكل السجل) و§2.4 والملحق B (القواعد) و§2.7 (الفهارس).
+   • المفتاح org.opsRecords.inv.on — مطفأ افتراضيًا. مطفأ ⇒ لا قراءة ولا كتابة إطلاقًا، والمحرك والشاشات كما هي حرفيًا (opsrHook).
+   • الملف يبقى مصدر الحقيقة: بعد نجاح الحفظ يُنسخ الفرق بالخلفية وبالترتيب (opsrQueue) — الإخفاق لا يُفشل الحفظ، يُعدّ ويُكتب في audit_log.
+   • المكتبة العامة rec-core (recDiff/recPlan/recRecord/recCompare) بوصف لكل نوع (OPSR_SPECS) — بلا كود منسوخ لكل نوع.
+   • جدول السياسات OPSR_POLICY = opsPolicy() في firestore.rules حرفيًا (اختبار انجراف tests/phase3-76.test.mjs):
+     قبل الاعتماد يتغير المحتوى، وبعده (fz) الإلغاء وحده (قرار المالك 4)؛ القفل على الخادم للأنواع المالية فقط (fin، قرار المالك 6).
+   • الحالة من المصدر نفسه: حركة المخزون «مرحّلة» إلا حركة شراء بلا تكلفة بعد (تُكمل تكلفتها عند ترحيل الاستلام — Suppliers.jsx) فـ«نشطة».
+   • ما حُذف من الملف يُلغى سجله بالحالة (void + voidData) — لا حذف أبدًا.
+   • حركات خصم المبيعات التلقائية (auto + معرّف sl_ — syncSaleMoves) لا تُنسخ: مشتقة من فواتير نقطة البيع والوصفات ويُعاد حسابها مع كل بيع،
+     فنسخها عشرات الكتابات لكل فاتورة على Spark — قرار معلن للمالك. أي حركة auto أخرى (مثل هدر مرتجع نقطة البيع) تُنسخ «نشطة».
+   • (مراجعة مستقلة) التحويل: date = يوم إنشائه المحلي، وeff = تاريخ أثره (الصرف ثم الاستلام) لا يرجع للخلف — القفل على eff في الانتقالات؛
+     وsentH بصمة الكميات المصروفة تُثبَّت عند الصرف (الاستلام يغيّر المستلَم فقط)؛ وجدول انتقالات tr قبل الاعتماد.
+   • sod/vo — قرارا المالك 2026-11-29: (أ) فصل المهام في اعتماد الهدر والجرد، (ب) إلغاء المعتمد/المرحّل للمدير والمركز فقط (opsrVoidBlock في مسار الحفظ أيضًا). */
+const OPSR_KINDS = ['stockMoves', 'whMoves', 'whTransfers', 'wasteRequests', 'countSessions', 'stockCounts'];
+/** قرار المالك 2026-11-29 (ب): إلغاء سجل مخزون بعد اعتماده/ترحيله للمدير والمركز فقط — = vo في opsPol (القواعد) */
+const OPSR_VOID_ROLES = ['system_admin', 'head_office', 'finance_department', 'general_management'];
+const OPSR_VOID_MSG = 'الإلغاء بعد الاعتماد للمركز — اطلب الإلغاء';
+/** قرار المالك 2026-11-29 (أ): فصل المهام — منشئ طلب الهدر أو جلسة الجرد لا يعتمدها ولا يرفضها */
+const OPSR_SOD_MSG = 'لا يعتمد مُنشئ الطلب طلبه — يعتمده شخص آخر بالصلاحية';
+const OPSR_POLICY = {
+  stockMoves: { sc: 'central', fin: true, ev: false, st: ['active', 'posted', 'void'], fz: ['posted'],
+    tr: { active: ['active', 'posted'], posted: [] }, sh: [], apr: '', sod: false, vo: OPSR_VOID_ROLES },
+  whMoves: { sc: 'any', fin: true, ev: false, st: ['active', 'posted', 'void'], fz: ['posted'],
+    tr: { active: ['active', 'posted'], posted: [] }, sh: [], apr: '', sod: false, vo: OPSR_VOID_ROLES },
+  whTransfers: { sc: 'any', fin: true, ev: true, st: ['requested', 'proposed', 'sent', 'received', 'cancelled', 'rejected', 'void'], fz: ['received', 'cancelled', 'rejected'],
+    tr: { requested: ['requested', 'sent', 'cancelled'], proposed: ['proposed', 'sent', 'cancelled', 'rejected'], sent: ['sent', 'received'], received: [], cancelled: [], rejected: [] },
+    sh: ['sent', 'received'], apr: '', sod: false, vo: OPSR_VOID_ROLES },
+  wasteRequests: { sc: 'any', fin: false, ev: false, st: ['pending', 'approved', 'rejected', 'void'], fz: ['approved', 'rejected'],
+    tr: { pending: ['pending', 'approved', 'rejected'], approved: [], rejected: [] }, sh: [], apr: 'waste', sod: true, vo: OPSR_VOID_ROLES },
+  countSessions: { sc: 'any', fin: false, ev: false, st: ['recount', 'submitted', 'approved', 'rejected', 'void'], fz: ['approved', 'rejected'],
+    tr: { recount: ['recount', 'submitted'], submitted: ['submitted', 'approved', 'rejected'], approved: [], rejected: [] }, sh: [], apr: 'count', sod: true, vo: OPSR_VOID_ROLES },
+  stockCounts: { sc: 'any', fin: false, ev: false, st: ['posted', 'void'], fz: ['posted'],
+    tr: { posted: [] }, sh: [], apr: '', sod: false, vo: OPSR_VOID_ROLES } };
+const OPSR_AR = { stockMoves: 'حركات المستودع الرئيسي', whMoves: 'حركات مستودعات الفروع', whTransfers: 'التحويلات المخزنية', wasteRequests: 'طلبات اعتماد الهدر', countSessions: 'جلسات الجرد الأعمى', stockCounts: 'سجل الجرد' };
+const OPSR_BATCH = 50, OPSR_MAX = 200000;
+const OPSR_DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;   // = orDay في القواعد
+const opsrOn = (org) => !!(org && org.opsRecords && org.opsRecords.inv && org.opsRecords.inv.on);
+/** معرّف المصدر في المفتاح: كما هو إن صلح، وإلا h_<أول 48 من sha256> (نمط lytDocId) */
+const opsrSrc = (id) => { const s = String(id == null ? '' : id); return /^[A-Za-z0-9_-]{1,110}$/.test(s) ? s : 'h_' + sha256Hex(s).slice(0, 48); };
+const opsrKey = (kind, id) => kind + '_' + opsrSrc(id);
+/** حركة خصم المبيعات التلقائية (syncSaleMoves) — وحدها لا تُنسخ: auto ونوع sale ومعرّف sl_<الفرع>_<اليوم>_<الصنف> حرفيًا.
+ *  هدر مرتجع نقطة البيع (sl_…_w_…) وأي حركة تنتحل البادئة تُنسخ. */
+const opsrSaleAuto = (x) => !!(x && x.auto === true && x.kind === 'sale' && x.id != null
+  && String(x.id) === 'sl_' + x.branchId + '_' + x.date + '_' + x.itemId);
+function opsrStatus(kind, x) {
+  if (!x || typeof x !== 'object' || !OPSR_POLICY[kind]) return null;
+  if (kind === 'stockMoves' || kind === 'whMoves') return (x.auto || (x.kind === 'purchase' && x.unitCost == null)) ? 'active' : 'posted';
+  if (kind === 'stockCounts') return 'posted';
+  const s = String(x.status || ''); return s !== 'void' && OPSR_POLICY[kind].st.includes(s) ? s : null;
+}
+/** يوم العمل المحلي لنص وقت (today()/isoD) — النص بلا وقت يؤخذ كما هو */
+const opsrLocalDay = (t) => { const s = String(t || ''); if (!/T\d/.test(s)) return s.slice(0, 10); const d = new Date(s); return isNaN(d) ? s.slice(0, 10) : isoD(d); };
+/** تاريخ العمل الثابت للسجل: تاريخ الحركة، وللتحويل يوم إنشائه المحلي (ثابت من الطلب حتى الاستلام) */
+const opsrDate = (kind, x) => kind === 'whTransfers' ? opsrLocalDay(x.at) : String(x.date || '').slice(0, 10);
+/** تاريخ الأثر (ev): الاستلام، وإلا الصرف، وإلا يوم الإنشاء — لا يرجع للخلف */
+function opsrEff(kind, x) {
+  if (!OPSR_POLICY[kind].ev) return null;
+  const s = opsrStatus(kind, x);
+  if (s === 'received' && x.receivedDate) return String(x.receivedDate).slice(0, 10);
+  if ((s === 'sent' || s === 'received') && x.sentDate) return String(x.sentDate).slice(0, 10);
+  return opsrDate(kind, x);
+}
+/** بصمة الكميات المصروفة (sh): sha256 للأزواج [الصنف، المصروف] بالترتيب */
+const opsrSentH = (kind, x) => OPSR_POLICY[kind].sh.includes(opsrStatus(kind, x)) ? sha256Hex(JSON.stringify((x.lines || []).map(l => [String(l && l.itemId || ''), Number(l && l.qtySent) || 0]))) : null;
+const opsrBranch = (kind, x) => OPSR_POLICY[kind].sc === 'central' ? '' : String(x.branchId || '');
+/** المحتوى: السجل كما في الملف بلا علامات العرض (_*) — والنصوص الكبيرة (صور base64) «[ملف]» كما clrData */
+const opsrData = (x) => { const o = {}; Object.keys(x || {}).forEach(k => { if (!k.startsWith('_')) o[k] = x[k]; }); return clrData(o); };
+function opsrOk(kind, x) {
+  if (!x || x.id == null || x.id === '' || opsrSaleAuto(x)) return false;
+  const b = opsrBranch(kind, x), d = opsrDate(kind, x), e = opsrEff(kind, x);
+  return OPSR_DAY.test(d) && (e == null || (OPSR_DAY.test(e) && e >= d)) && (b === '' || /^[A-Za-z0-9_-]{1,80}$/.test(b)) && opsrStatus(kind, x) != null;
+}
+const opsrSpec = (kind) => ({ kind, col: 'ops_rec', src: kind, live: (L) => (L || []).filter(x => x && !opsrSaleAuto(x)),
+  ok: (x) => opsrOk(kind, x), delOk: (p) => opsrOk(kind, p), key: (x) => opsrKey(kind, x.id),
+  data: opsrData, digest: (x, d) => sha256Hex(d), state: (x) => opsrStatus(kind, x),
+  editable: (p) => !OPSR_POLICY[kind].fz.includes(opsrStatus(kind, p)),
+  lift: (x) => { const date = opsrDate(kind, x), eff = opsrEff(kind, x), sh = opsrSentH(kind, x);
+    return { kind, src: opsrSrc(x.id), branchId: opsrBranch(kind, x), date, ym: date.slice(0, 7), ...(eff != null ? { eff } : {}), status: opsrStatus(kind, x), ...(sh ? { sentH: sh } : {}) }; },
+  cmpKeys: ['status', 'branchId', 'date', 'eff', 'sentH'], recOf: (r) => !!r && r.kind === kind, uniq: true });
+const OPSR_SPECS = Object.fromEntries(OPSR_KINDS.map(k => [k, opsrSpec(k)]));
+/** هل يُنسخ هذا الحفظ؟ المطفأ ⇒ false دائمًا (لا قراءة ولا كتابة) */
+const opsrHook = (org, B, A) => opsrOn(org) && OPSR_KINDS.some(k => A && Array.isArray(A[k]) && A[k] !== (B && B[k]));
+/** هل التعديل مسموح كما تفحصه القواعد؟ الانتقال ضمن tr، وsentH لا يتغير بعد الصرف، وeff لا يرجع — وإلا سبب التخطي */
+function opsrUpdWhy(kind, prev, x) {
+  if (!prev) return '';
+  const P = OPSR_POLICY[kind], ps = opsrStatus(kind, prev), ns = opsrStatus(kind, x);
+  if (!(P.tr[ps] || []).includes(ns)) return 'transition';
+  const ph = opsrSentH(kind, prev); if (ph && opsrSentH(kind, x) !== ph) return 'sentH';
+  const pe = opsrEff(kind, prev), ne = opsrEff(kind, x); if (pe != null && ne < pe) return 'eff';
+  return '';
+}
+/** قرار المالك (ب) في مسار الحفظ نفسه: حذف عنصر مخزون معتمد/مرحّل (fz) من الملف أو تغيير حالته — لغير أدوار الإلغاء ⇒ قائمة المخالفات.
+    ما قبل الاعتماد (طلب، مقترح، معلّق، نشط) كما هو، وحركات خصم المبيعات التلقائية خارج النطاق. */
+function opsrVoidBlock(role, before, after) {
+  if (OPSR_VOID_ROLES.includes(role)) return [];
+  const out = [];
+  OPSR_KINDS.forEach(kind => {
+    const b = before && before[kind], a = after && after[kind]; if (!Array.isArray(b) || !Array.isArray(a) || a === b) return;
+    const S = OPSR_SPECS[kind], A = new Map(S.live(a).map(x => [x.id, x])), fz = OPSR_POLICY[kind].fz;
+    S.live(b).forEach(p => { const ps = opsrStatus(kind, p); if (!fz.includes(ps)) return; const x = A.get(p.id);
+      if (!x || opsrStatus(kind, x) !== ps) out.push({ kind, id: p.id, status: ps, gone: !x }); });
+  });
+  return out;
+}
+/** خطة الكتابة لحفظ واحد: create · upd (قبل الاعتماد) · void (حُذف من الملف) — وما يُتخطى بسببه */
+function opsrPlan(before, after) {
+  const W = [], skip = [];
+  OPSR_KINDS.forEach(kind => {
+    const b = before && before[kind], a = after && after[kind]; if (!Array.isArray(a) || a === b) return;
+    const S = OPSR_SPECS[kind], P = recPlan(S, recDiff(S, b, a)), BM = new Map(S.live(b).map(x => [x.id, x]));
+    P.create.forEach(x => W.push({ kind, op: 'create', x }));
+    P.upd.forEach(x => { const why = opsrUpdWhy(kind, BM.get(x.id), x); if (why) skip.push({ kind, id: opsrKey(kind, x.id), why }); else W.push({ kind, op: 'upd', x }); });
+    P.del.forEach(x => W.push({ kind, op: 'void', x }));
+    P.skip.forEach(s => skip.push({ kind, id: opsrKey(kind, s.x && s.x.id), why: s.why === 'id/date' ? 'id' : s.why }));
+  });
+  const big = W.filter(w => w.op !== 'void' && opsrData(w.x).length > OPSR_MAX);
+  big.forEach(w => skip.push({ kind: w.kind, id: opsrKey(w.kind, w.x.id), why: 'size' }));
+  return { W: big.length ? W.filter(w => !big.includes(w)) : W, skip };
+}
+const opsrVoidData = () => JSON.stringify({ why: 'src-del', at: nowISO() });
+/** ما يُرسل للخادم — نفس الشكل الذي تفحصه القواعد (orShape) حرفيًا */
+function opsrPayload(c, kind, op, x) {
+  const ts = c.f.serverTimestamp(), base = { updBy: c.email, upd: ts, cv: APP_CV };
+  if (op === 'create') return { ...recRecord(OPSR_SPECS[kind], x), rev: 1, by: c.email, at: ts, ...base };
+  if (op === 'upd') return { ...recRecord(OPSR_SPECS[kind], x), rev: c.f.increment(1), ...base };
+  return { status: 'void', voidData: opsrVoidData(), rev: c.f.increment(1), ...base };
+}
+/** التنفيذ: دفعات ≤ 50 (ذرية، وقراءات القواعد مرة للدفعة)؛ إن رُفضت دفعة ⇒ سجلًا سجلًا مع الاسترداد:
+    موجود بالمحتوى نفسه (رد ضائع) = نجاح · تعديل لسجل غير موجود ⇒ إنشاء · إنشاء لموجود مختلف ⇒ تعديل · إلغاء لغير موجود ⇒ لا شيء (gone) */
+async function opsrExec(c, W, onProgress) {
+  let ok = 0, fail = 0, gone = 0, lastErr = '', commits = 0; const failIds = [];
+  const ref = (w) => c.f.doc(c.f.db, 'ops_rec', opsrKey(w.kind, w.x.id));
+  const put = (r, kind, op, x) => ctlTimeout(op === 'create' ? c.f.setDoc(r, opsrPayload(c, kind, op, x)) : c.f.updateDoc(r, opsrPayload(c, kind, op, x)));
+  const one = async (w) => {
+    const r = ref(w);
+    try { await put(r, w.kind, w.op, w.x); return 'ok'; }
+    catch (e) {
+      const snap = await ctlTimeout(c.f.getDoc(r)).catch(() => null);
+      if (!snap) throw e;
+      if (!snap.exists()) { if (w.op === 'void') return 'gone'; if (w.op === 'upd') { await put(r, w.kind, 'create', w.x); return 'ok'; } throw e; }
+      const cur = snap.data() || {}, want = recRecord(OPSR_SPECS[w.kind], w.x);
+      if (w.op === 'void' ? cur.status === 'void' : (cur.digest === want.digest && cur.status === want.status)) return 'ok';
+      if (w.op === 'create' && cur.status !== 'void') { await put(r, w.kind, 'upd', w.x); return 'ok'; }
+      throw e;
+    }
+  };
+  for (let i = 0; i < W.length; i += OPSR_BATCH) {
+    const part = W.slice(i, i + OPSR_BATCH);
+    try { const b = c.f.writeBatch(c.f.db); part.forEach(w => { const P = opsrPayload(c, w.kind, w.op, w.x); if (w.op === 'create') b.set(ref(w), P); else b.update(ref(w), P); });
+      commits++; await ctlTimeout(b.commit(), 30000); ok += part.length; }
+    catch { for (const w of part) { try { const r = await one(w); if (r === 'gone') gone++; else ok++; } catch (e) { fail++; lastErr = (e && e.code) || 'error'; failIds.push(opsrKey(w.kind, w.x.id)); } } }
+    if (onProgress) onProgress(Math.min(i + OPSR_BATCH, W.length), W.length);
+  }
+  return { ok, fail, gone, lastErr, failIds, commits };
+}
+let _opsrState = { at: 0, ok: 0, fail: 0, skip: 0, lastErr: '' };
+const opsrState = () => _opsrState;
+const OPSR_WHY = { frozen: 'تغيّر سجل بعد اعتماده/ترحيله', id: 'معرّف أو تاريخ أو حالة غير صالحة', size: 'أكبر من 200 كيلوبايت', transition: 'انتقال حالة غير مسموح', sentH: 'تغيّرت الكميات المصروفة بعد الصرف', eff: 'تاريخ الأثر رجع للخلف' };
+let _opsrLogSt = null;
+function opsrMirrorLog(r) {
+  if (!_opsrLogSt) { let at = 0; try { at = Number(localStorage.getItem('mq_opsrlog_at')) || 0; } catch { } _opsrLogSt = { at, fail: 0, skip: 0, ids: [], why: {}, err: '' }; }
+  const why = {}; Object.entries((r && r.why) || {}).forEach(([k, v]) => { why[OPSR_WHY[k] || k] = v; });
+  const { st, entry } = fdMirrorAudit(_opsrLogSt, { ...r, why }, Date.now()); _opsrLogSt = st;
+  if (!entry) return;
+  try { localStorage.setItem('mq_opsrlog_at', String(st.at)); } catch { }
+  auditWrite({ ...entry, targetId: 'ops_rec', title: entry.title.replace('نسخ الفواتير والسندات', 'نسخ سجلات المخزون') }).catch(() => null);
+}
+async function opsrMirror(before, after, cIn) {
+  const { W, skip } = opsrPlan(before, after);
+  if (!W.length && !skip.length) return { ok: 0, fail: 0, skip: 0, writes: 0 };
+  const c = cIn || await ctlIdentity();
+  const why = {}; skip.forEach(s => { why[s.why] = (why[s.why] || 0) + 1; });
+  if (!c) { if (!tenantFbReady()) return null; _opsrState = { ..._opsrState, at: Date.now(), fail: _opsrState.fail + W.length, lastErr: 'no-identity' };
+    opsrMirrorLog({ fail: W.length, skip: skip.length, lastErr: 'no-identity', failIds: [], skipIds: skip.map(s => s.id), why }); return { ok: 0, fail: W.length, skip: skip.length, lastErr: 'no-identity' }; }
+  const r = W.length ? await opsrExec(c, W) : { ok: 0, fail: 0, gone: 0, lastErr: '', failIds: [], commits: 0 };
+  _opsrState = { at: Date.now(), ok: _opsrState.ok + r.ok, fail: _opsrState.fail + r.fail, skip: _opsrState.skip + skip.length, lastErr: r.lastErr || _opsrState.lastErr };
+  if (!cIn) opsrMirrorLog({ fail: r.fail, skip: skip.length, lastErr: r.lastErr, failIds: r.failIds, skipIds: skip.map(s => s.id), why });
+  return { ok: r.ok, fail: r.fail, gone: r.gone, skip: skip.length, why, lastErr: r.lastErr, writes: W.length, commits: r.commits };
+}
+let _opsrChain = Promise.resolve();
+const opsrQueue = (before, after) => { _opsrChain = _opsrChain.then(() => opsrMirror(before, after)).catch((e) => { opsrMirrorLog({ fail: 1, lastErr: 'throw:' + ((e && e.code) || 'error'), failIds: [] }); return null; }); return _opsrChain; };
+/** المطابقة: ناقص · مختلف · زائد — والملغى (حُذف من الملف) لا يُعد زائدًا بل يُحصى وحده */
+function opsrCompare(kind, list, recs) {
+  const c = recCompare(OPSR_SPECS[kind], list, recs);
+  const extra = c.extra.filter(r => r.status !== 'void');
+  return { ...c, extra, voided: c.extra.length - extra.length, ok: !c.missing.length && !c.differ.length && !extra.length };
+}
+/** المطابقة لكل الأنواع — والفترة المفتوحة وحدها (بعد تاريخ الإقفال): ما يمكن نسخه */
+function opsrCompareAll(ops, recs, lockedTo) {
+  const lt = lockedTo || '0000-00-00', out = {};
+  OPSR_KINDS.forEach(kind => { const L = (ops && ops[kind]) || [];
+    out[kind] = { ...opsrCompare(kind, L, recs), open: opsrCompare(kind, L.filter(x => x && opsrDate(kind, x) > lt), (recs || []).filter(r => r && String(r.date || '') > lt)) }; });
+  return out;
+}
+/** تشخيص المختلف (قراءة فقط، نمط fdDiffFields): الحقول المختلفة بين محتوى السجل والملف، والحالة والتاريخ والفرع والبصمة */
+function opsrDiffFields(kind, list, recs) {
+  const S = OPSR_SPECS[kind], c = opsrCompare(kind, list, recs), R = new Map((recs || []).filter(r => r && r.kind === kind).map(r => [r.id, r]));
+  const rows = c.differ.map(x => {
+    const r = R.get(opsrKey(kind, x.id)) || {}, L = S.lift(x), d = opsrData(x), f = [], a = fdJson(r.data), b = fdJson(d);
+    if (!a) f.push('(data)'); else if (r.data !== d) { const k = fdKeysDiff(a, b || {}); if (k.length) f.push(...k); else f.push('(order)'); }
+    if (r.digest !== sha256Hex(String(r.data == null ? '' : r.data))) f.push('(digest)');
+    ['status', 'date', 'branchId'].forEach(k => { if (r[k] !== L[k]) f.push('(' + k + ')'); });
+    return { id: String(x.id), date: L.date, branchId: L.branchId, status: L.status, recStatus: String(r.status || ''), fields: f };
+  });
+  const G = new Map();
+  rows.forEach(r => { const k = r.fields.join('|'); const g = G.get(k) || { fields: r.fields, n: 0, samples: [] }; g.n++; if (g.samples.length < 10) g.samples.push(r.id); G.set(k, g); });
+  return { kind, differ: rows.length, missing: c.missing.length, extra: c.extra.length, voided: c.voided, rows, groups: [...G.values()].sort((p, q) => q.n - p.n) };
+}
+const OPSR_FIELD_AR = { '(status)': 'الحالة', '(branchId)': 'الفرع', '(date)': 'التاريخ', '(digest)': 'البصمة', '(order)': 'ترتيب الحقول فقط', '(data)': 'بيانات السجل غير مقروءة' };
+const opsrFieldAr = (f) => OPSR_FIELD_AR[f] || String(f);
+/** صفوف Excel: [النوع، الحالة، المعرّف، التاريخ، الفرع، الحالة في الملف، الحالة في السجل، الحقول المختلفة] */
+function opsrDiagRows(diag) {
+  const out = [];
+  Object.values(diag || {}).forEach(g => { if (!g) return; g.rows.forEach(r => out.push([OPSR_AR[g.kind] || g.kind, 'مختلف', r.id, r.date, r.branchId, r.status, r.recStatus, r.fields.map(opsrFieldAr).join('، ')])); });
+  return out;
+}
+/** قراءة السجلات للمطابقة — تزايديًا (نسخة الجهاز + ما تغيّر منذ آخر لحظة upd، كامل أسبوعيًا) لا المجموعة كلها كل مرة */
+async function opsrLoad(branchIds, central) {
+  const c = await ctlIdentity(); if (!c) return null;
+  const brs = [...new Set((branchIds || []).filter(Boolean))].sort().slice(0, 30); if (!central && !brs.length) return { list: [], reads: 0, full: false, why: 'none' };
+  const pid = tenantFirebase().projectId || '', col = c.f.collection(c.f.db, 'ops_rec'), W = c.f.where;
+  const full = central ? [c.f.query(col, W('kind', 'in', OPSR_KINDS))] : brs.map(b => c.f.query(col, W('branchId', '==', b)));
+  const since = (ts) => central ? [c.f.query(col, W('upd', '>=', ts))] : brs.map(b => c.f.query(col, W('branchId', '==', b), W('upd', '>=', ts)));
+  try { const R = await p3IncLoad(c, { key: P3_INC_KEY + ':ops:' + pid + ':' + c.email, full, since, scope: central ? '*' : brs.join(','), keep: (r) => !!r && OPSR_KINDS.includes(r.kind), fallback: !central });
+    return { list: R.list, reads: R.reads, full: R.full, why: R.why }; }
+  catch (e) { return { err: (e && e.code) || 'error' }; }
+}
+/** نسخ القائم (مسؤول النظام، بقرار المالك): الفترة المفتوحة فقط — ما بعد تاريخ الإقفال؛ لا ترحيل للمقفل ولا حذف */
+async function opsrSeed(kind, todo, lockedTo, onProgress, cIn) {
+  const S = OPSR_SPECS[kind]; if (!S) return { err: 'نوع غير معروف' };
+  const c = cIn || await ctlIdentity(); if (!c) return { err: 'خارج Firestore' };
+  const L = S.live(todo).filter(S.ok), lt = lockedTo || '0000-00-00';
+  const open = L.filter(x => opsrDate(kind, x) > lt), W = open.filter(x => opsrData(x).length <= OPSR_MAX).map(x => ({ kind, op: 'create', x }));
+  const r = await opsrExec(c, W, onProgress);
+  return { ok: r.ok, fail: r.fail, lastErr: r.lastErr, locked: L.length - open.length, big: open.length - W.length, total: L.length, commits: r.commits };
+}
+export { OPSR_KINDS, OPSR_POLICY, OPSR_AR, OPSR_SPECS, OPSR_BATCH, OPSR_VOID_ROLES, OPSR_VOID_MSG, OPSR_SOD_MSG, opsrVoidBlock, opsrOn, opsrEff, opsrSentH, opsrSaleAuto, opsrUpdWhy, opsrSrc, opsrKey, opsrStatus, opsrDate, opsrData, opsrOk, opsrHook, opsrPlan, opsrPayload, opsrExec, opsrMirror, opsrQueue, opsrState,
+  opsrCompare, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrLoad, opsrSeed };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };
 /** توقيع موثّق: { ok, id } — خارج Firestore { ok:true, id:null, local:true }. القواعد ترفض غير المؤهل أو المقدّم نفسه */
 async function signoff(kind, stage, x, opts = {}) {

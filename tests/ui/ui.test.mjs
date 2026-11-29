@@ -5869,3 +5869,95 @@ test('v56.75 غير مسؤول النظام: لا زر قراءة ولا كتا�
   assert.equal(await p.evaluate(() => (window.__orgLog || []).length), 0);
   assert.deepEqual(errs, []); await ctx.close();
 });
+/* v56.76 — المرحلة 3 الخطوة 3: «سجلات المخزون المحمية» (ops_rec — نسخ موازٍ) في صيانة النظام — مطفأ افتراضيًا */
+const p376Shot = async (loc, n) => { const d = process.env.P376_SHOTS ? path.resolve(root, process.env.P376_SHOTS) : path.join(cache, 'p376'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
+const p376Recs = (p, drop) => p.evaluate((drop) => { const M = window.__M, o = window.cur;
+  const recs = M.OPSR_KINDS.flatMap(k => M.OPSR_SPECS[k].live(o[k] || []).filter(M.OPSR_SPECS[k].ok).map(x => ({ id: M.opsrKey(k, x.id), ...M.recRecord(M.OPSR_SPECS[k], x) })));
+  window.__p3Test = { ...(window.__p3Test || {}), ops: drop ? recs.slice(1) : recs }; return recs.length; }, !!drop);
+test('v56.76 سجلات المخزون المحمية: مسؤول النظام — مطفأ افتراضيًا، التفعيل بتأكيد وتدقيق، المطابقة تكشف الناقص ثم نظيفة، ونسخ القائم للفترة المفتوحة', async () => {
+  const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  const td = new Date().toISOString().slice(0, 10);
+  await p.evaluate((td) => window.setOps(o => ({ ...o,
+    whMoves: [...(o.whMoves || []), { id: 'sl_b1_' + td + '_i1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'sale', qty: -0.4, date: td, at: td + 'T23:59:00', by: 'تلقائي', auto: true }],
+    wasteRequests: [{ id: 'wr1', col: 'whMoves', whId: 'wh-b1', branchId: 'b1', reason: 'expired', by: 'خالد', at: td + 'T09:00:00Z', date: td, lines: [{ itemId: 'i2', qty: 2, val: 8 }], value: 8, status: 'pending' }] })), td);
+  await p.waitForTimeout(200);
+  const card = p.locator('[data-opsr-card]'); assert.equal(await card.count(), 1);
+  assert.equal(await card.locator('[data-opsr-state]').innerText(), 'غير مفعّل');
+  assert.match(await card.innerText(), /قبل الاعتماد يُعدَّل، وبعده لا يُعدَّل ولا يُحذف[\s\S]*حركات خصم المبيعات التلقائية لا تُنسخ/);
+  assert.equal(await card.locator('[data-opsr-seed]').count(), 0, 'لا نسخ والمفتاح مطفأ');
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords === undefined), true, 'لا شيء محفوظ افتراضيًا');
+  // المطابقة (قراءة فقط) قبل التفعيل: ناقص 1 ⇒ فروق، بلا أي كتابة
+  const n = await p376Recs(p, true); assert.equal(n, 3, 'حركتان + طلب هدر — والتلقائي لا يُنسخ');
+  const nLog0 = await p.evaluate(() => (window.__orgLog || []).length);
+  await card.locator('[data-opsr-check]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-opsr-rep]').innerText(), /فروق قائمة/);
+  assert.match(await card.locator('[data-opsr-row="whMoves"]').innerText(), /حركات مستودعات الفروع\s*مالي\s*2\s*1\s*1\s*0\s*0\s*0/);
+  assert.match(await card.locator('[data-opsr-row="wasteRequests"]').innerText(), /طلبات اعتماد الهدر\s*1\s*1\s*0\s*0\s*0\s*0\s*✓ 1/);
+  assert.equal(await p.evaluate(() => (window.__orgLog || []).length), nLog0, 'المطابقة لا تكتب');
+  // التفعيل: تأكيد ثم تدقيق
+  await card.locator('[data-opsr-toggle]').click(); await p.waitForTimeout(400);
+  assert.match(dlg.at(-1), /تفعيل نسخ سجلات المخزون[\s\S]*الملف يبقى المصدر[\s\S]*يُلغى بالحالة فقط[\s\S]*الإيقاف متاح/);
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords.inv.on), true);
+  let lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'system_settings'); assert.equal(lg.targetId, 'opsRecords'); assert.equal(lg.details, 'مُطفأ ← مُفعّل');
+  assert.equal(await card.locator('[data-opsr-state]').innerText(), 'النسخ مفعّل');
+  // نسخ القائم: الفترة المفتوحة فقط، بتأكيد — خارج Firestore يُرفض برسالة ولا يُكتب شيء
+  await card.locator('[data-opsr-seed]').click(); await p.waitForTimeout(400);
+  assert.match(dlg.at(-1), /نسخ 1 سجلًا من الفترة المفتوحة[\s\S]*ما في فترة مقفلة لا يُنسخ/);
+  assert.match(await say(p), /خارج Firestore/);
+  await p376Recs(p, false); await card.locator('[data-opsr-check]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-opsr-rep]').innerText(), /✓ كل سجلات المخزون متطابقة/);
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p376Shot(card, 'inventory-records-desktop-1440-ar');
+  // الإيقاف
+  await card.locator('[data-opsr-toggle]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords.inv.on), false); lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.match(lg.title, /أوقف نسخ سجلات المخزون/);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, true);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.76 سجلات المخزون المحمية: تشخيص المختلف بحقوله وتصدير Excel، وغير مسؤول النظام يرى البطاقة بلا أزرار ولا كتابة', async () => {
+  const { p, errs, ctx } = await p3Open('admin');
+  await p376Recs(p, false);
+  await p.evaluate(() => window.setOps(o => ({ ...o, whMoves: o.whMoves.map(m => m.id === 'o1' ? { ...m, qty: 55 } : m) }))); await p.waitForTimeout(200);
+  const card = p.locator('[data-opsr-card]');
+  await card.locator('[data-opsr-check]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-opsr-diag="whMoves"]').innerText(), /حركات مستودعات الفروع: 1 بسبب \[qty\][\s\S]*o1/);
+  assert.equal(await card.locator('[data-opsr-xls]').count(), 1);
+  const [dl] = await Promise.all([p.waitForEvent('download'), card.locator('[data-opsr-xls]').click()]);
+  // Chromium بلا واجهة يستبدل الاسم العربي بـ«download» (كما في اختبار السعرات) — نتحقق أنه ملف xlsx فعلي
+  const xt = fs.readFileSync(await dl.path(), 'utf8'); assert.match(xt, /الحقول المختلفة[\s\S]*حركات مستودعات الفروع[\s\S]*o1[\s\S]*qty/, 'جدول Excel (نمط exportExcel) بصف المختلف وحقله');
+  await ctx.close();
+  const r = await p3Open('acc');
+  assert.equal(await r.p.locator('[data-opsr-card]').count(), 1);
+  assert.equal(await r.p.locator('[data-opsr-toggle], [data-opsr-check], [data-opsr-seed]').count(), 0);
+  assert.equal(await r.p.evaluate(() => (window.__orgLog || []).length), 0);
+  assert.deepEqual([...errs, ...r.errs], []); await r.ctx.close();
+});
+test('v56.76 قرار المالك (أ): منشئ طلب الهدر لا يعتمده ولا يرفضه — الزران معطّلان برسالة، وشخص آخر بالصلاحية يعتمد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/BranchWarehouse/rm');
+  const td = new Date().toISOString().slice(0, 10), w = (id, by) => ({ id, col: 'whMoves', whId: 'wh-b1', branchId: 'b1', reason: 'expired', note: '', by, at: td + 'T09:00:00Z', date: td, lines: [{ itemId: 'i2', qty: 1, val: 4 }], value: 4, status: 'pending' });
+  await p.evaluate((x) => window.setOps(o => ({ ...o, wasteRequests: x })), [w('wmine', 'ماجد'), w('wother', 'خالد')]); await p.waitForTimeout(200);
+  await p.getByRole('button', { name: 'صرف وهدر' }).first().click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-wst-sod]').count(), 1, 'رسالة واحدة لطلب المنشئ نفسه');
+  assert.equal(await p.locator('[data-wst-sod]').innerText(), 'لا يعتمد مُنشئ الطلب طلبه — يعتمده شخص آخر بالصلاحية');
+  const btns = p.locator('.wst-pend button:has-text("اعتماد")');
+  assert.deepEqual(await btns.evaluateAll(b => b.map(x => x.disabled)).then(a => a.sort()), [false, true], 'زر المنشئ معطّل وزر الآخر متاح');
+  assert.deepEqual(await p.locator('.wst-pend button:has-text("رفض")').evaluateAll(b => b.map(x => x.disabled)).then(a => a.sort()), [false, true], 'الرفض كذلك');
+  await p.locator('.wst-pend button:has-text("اعتماد"):not([disabled])').click(); await p.waitForTimeout(300);
+  assert.equal(await say(p), 'اعتُمد الهدر ورُحّل ✓');
+  assert.deepEqual(await p.evaluate(() => window.cur.wasteRequests.map(r => r.id + ':' + r.status).sort()), ['wmine:pending', 'wother:approved']);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.76 قرار المالك (ب): الإلغاء بعد الاعتماد للمركز — الفرع يرى الرسالة على التحويل المستلَم ويلغي المقترح فقط، وحارس الحفظ يرفض حذف المعتمد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/BranchWarehouse/bm');
+  const td = new Date().toISOString().slice(0, 10);
+  const t = (id, st, x = {}) => ({ id, kind: 'b2b', no: 'B2B-' + id, fromWh: 'wh-b1', toWh: 'wh-main', branchId: 'b1', lines: [{ itemId: 'i2', qtyReq: 1, qtySent: 1, qtyRecv: st === 'received' ? 1 : 0 }], requestedBy: 'خالد', at: td + 'T08:00:00Z', status: st, ...x });
+  await p.evaluate((x) => window.setOps(o => ({ ...o, whTransfers: x })), [t('r1', 'received', { sentDate: td, receivedDate: td }), t('p1', 'proposed')]); await p.waitForTimeout(200);
+  await p.getByRole('button', { name: 'صادر (فرع / إرجاع)' }).first().click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-opsr-voidhint]').count(), 1); assert.equal(await p.locator('[data-opsr-voidhint]').innerText(), 'الإلغاء بعد الاعتماد للمركز — اطلب الإلغاء');
+  assert.equal(await p.locator('tr:has-text("B2B-r1") button:has-text("إلغاء")').count(), 0, 'لا إلغاء للمستلم');
+  await p.locator('tr:has-text("B2B-p1") button:has-text("إلغاء")').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.cur.whTransfers.find(x => x.id === 'p1').status), 'cancelled', 'إلغاء المقترح (قبل الاعتماد) كما كان');
+  // حارس الحفظ (كما writeOpsRaw): حذف المعتمد/المرحّل من مسار الفرع مرفوض برسالة القرار
+  const r = await p.evaluate(() => { const M = window.__M, o = window.cur; return [M.opsrVoidBlock('branch_manager', o, { ...o, whTransfers: o.whTransfers.filter(x => x.id !== 'r1') }).length, M.opsrVoidBlock('head_office', o, { ...o, whTransfers: o.whTransfers.filter(x => x.id !== 'r1') }).length]; });
+  assert.deepEqual(r, [1, 0]);
+  assert.deepEqual(errs, []); await ctx.close();
+});

@@ -112,7 +112,7 @@ test('ث9 الاعتماد النهائي للإغلاق للإدارة العل
   await assertSucceeds(setDoc(doc(as('owner'), 'signoffs', id('g')), sig('owner', { kind: 'closing', stage: 'gm', entityId: 'c3' })));
   await assertFails(setDoc(doc(as('fin'), 'signoffs', id('g')), sig('fin', { kind: 'closing', stage: 'gm', entityId: 'c3' })), 'المالية ليست اعتمادًا نهائيًا');
 });
-test('ث10 الهدر: معتمد مؤهل غير مقدّم الطلب — والمدير مستثنى كما في المنصة', async () => {
+test('ث10 الهدر: معتمد مؤهل غير مقدّم الطلب — والمدير أيضًا (v56.76 قرار المالك أ: بلا استثناء)', async () => {
   const sub = id('waste_w1_submit');
   await assertSucceeds(setDoc(doc(as('ctl'), 'signoffs', sub), sig('ctl', { kind: 'waste', stage: 'submit', entityId: 'w1' })));
   await assertFails(setDoc(doc(as('ctl'), 'signoffs', id('x')), sig('ctl', { kind: 'waste', stage: 'approve', entityId: 'w1', subRef: sub })), 'يعتمد هدره');
@@ -120,7 +120,8 @@ test('ث10 الهدر: معتمد مؤهل غير مقدّم الطلب — وا
   await assertSucceeds(setDoc(doc(as('reg'), 'signoffs', id('a')), sig('reg', { kind: 'waste', stage: 'approve', entityId: 'w1', subRef: sub })));
   const sub2 = id('waste_w2_submit');
   await assertSucceeds(setDoc(doc(as('owner'), 'signoffs', sub2), sig('owner', { kind: 'waste', stage: 'submit', entityId: 'w2' })));
-  await assertSucceeds(setDoc(doc(as('owner'), 'signoffs', id('a')), sig('owner', { kind: 'waste', stage: 'approve', entityId: 'w2', subRef: sub2 })), 'المدير مستثنى');
+  await assertFails(setDoc(doc(as('owner'), 'signoffs', id('a')), sig('owner', { kind: 'waste', stage: 'approve', entityId: 'w2', subRef: sub2 })), 'قرار المالك (أ): المدير لا يعتمد هدره');
+  await assertSucceeds(setDoc(doc(as('reg'), 'signoffs', id('b')), sig('reg', { kind: 'waste', stage: 'approve', entityId: 'w2', subRef: sub2 })), 'يعتمده غيره');
 });
 test('ث11 الجرد: لا يعتمده العادّ ولا مُعيد العدّ', async () => {
   const sub = id('count_k1_submit'), rc = id('count_k1_recount');
