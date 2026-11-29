@@ -4808,7 +4808,7 @@ function PlatformApp() {
      وكل 15 دقيقة والتبويب مخفي إن كانت تنبيهات النشاط مفعّلة على الجهاز، وإلا يتوقف حتى عودته. الرفض بالقواعد يوقف التحديث. */
   const auditGo = useRef(null);
   useEffect(() => { if (!me || !auditReader) { setAuditFeed(null); auditGo.current = null; return; }
-    const P = auditPoller({ fetch: auditFetch, onFeed: setAuditFeed, hidden: () => typeof document !== 'undefined' && document.hidden,
+    const P = auditPoller({ fetch: auditFetch, onFeed: setAuditFeed, quotaUntil: () => cloud.quotaUntil(), hidden: () => typeof document !== 'undefined' && document.hidden,
       notify: () => { if (!(ROLES[me.role] || {}).admin) return false; const c = notifyCfg(); return !!c.on && c.cats.act !== false; } });
     auditGo.current = P.go; P.start(); document.addEventListener('visibilitychange', P.onVis);
     return () => { P.stop(); auditGo.current = null; document.removeEventListener('visibilitychange', P.onVis); }; }, [me, auditReader]);
@@ -17155,7 +17155,7 @@ async function auditFetch(max = 300, sinceMs = 0) {
     return s.docs.map(x => { const d = x.data() || {}; const ms = d.at && d.at.toMillis ? d.at.toMillis() : 0; const t = d.legacy && d.origAt ? d.origAt : new Date(ms || Date.now()).toISOString();
       return { id: x.id, srvAt: ms, at: d.legacy && d.origAt ? Date.parse(d.origAt) || ms : ms, timestamp: t, userName: d.userName || d.email, userRole: d.role, email: d.email, branchId: d.branchId || '',
         actionType: d.actionType || '', targetType: d.targetType || '', targetId: d.targetId || '', title: d.title, details: d.details || '', legacy: !!d.legacy, verified: !d.legacy }; });
-  } catch (e) { return { denied: true }; }
+  } catch (e) { cloud.noteQuota(e); return e && (e.code === 'permission-denied' || e.code === 'PERMISSION_DENIED') ? { denied: true } : null; }   // v56.78.1: الرفض وحده يوقف التحديث؛ المهلة/الشبكة/الحصة ⇒ إعادة في الموعد
 }
 /** بصمة أرقام السجل لحظة التوقيع — أي تعديل لاحق على الأرقام يغيّرها */
 function sigDigest(kind, x) {

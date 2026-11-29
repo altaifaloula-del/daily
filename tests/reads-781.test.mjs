@@ -188,3 +188,31 @@ test('push: المستند التالف ⇒ خطأ صريح (لا إرسال)', 
   const db = { rms8_org: { parts: 2, updatedAt: 1, ver: 'zz', value: '' } };
   await assert.rejects(runPushAlerts({ ...fakeIo(db), E, state: null, now: NOWP }), e => e.code === 'corrupt');
 });
+
+/* ===== المراجعة الأمنية (527a657): الرفض وحده يوقف السجل، وملف الحالة بلا بريد ===== */
+test('auditPoller: المهلة/الشبكة ⇒ يستمر ويحدّث السجل لاحقًا، والحصة تؤجل الجلب حتى موعد الاستئناف', async () => {
+  const C = clock(); let n = 0, feed = null;
+  const fetch = async () => { n++; if (n === 1) throw Object.assign(new Error('timeout'), { code: 'timeout' }); if (n === 2) return null; return [row(1, C.now() - 1000)]; };
+  const P = auditPoller({ fetch, onFeed: f => { feed = f; }, now: C.now, setT: C.setT, clearT: C.clearT });
+  await P.start(); assert.equal(feed, null); assert.equal(P.state.stopped, false, 'المهلة لا توقف');
+  await C.advance(MIN); assert.equal(P.state.stopped, false, 'null لا يوقف'); await C.advance(MIN);
+  assert.equal(feed.length, 1, 'وصل السجل بعد المحاولة التالية'); assert.equal(P.state.timer, true); P.stop();
+  const C2 = clock(); let m = 0; const qu = C2.now() + 20 * MIN;
+  const P2 = auditPoller({ fetch: async () => { m++; return []; }, onFeed: () => { }, quotaUntil: () => (C2.now() < qu ? qu : 0), now: C2.now, setT: C2.setT, clearT: C2.clearT });
+  await P2.start(); assert.equal(m, 0, 'لا جلب أثناء الحصة');
+  await C2.advance(19 * MIN); assert.equal(m, 0); await C2.advance(1.5 * MIN); assert.equal(m, 1, 'يستأنف عند موعدها'); P2.stop();
+  const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /catch \(e\) \{ cloud\.noteQuota\(e\); return e && \(e\.code === 'permission-denied' \|\| e\.code === 'PERMISSION_DENIED'\) \? \{ denied: true \} : null; \}/);
+});
+
+test('push: ملف الحالة يحفظ بصمة المستلم لا بريده، والحالة القديمة بالبريد ما زالت تمنع التكرار', async () => {
+  const { plan, recipients, recipFp, sentKey } = await import('../scripts/push-lib.mjs');
+  const org = ORG(true); const R = recipients(org, { 'o@x.sa': { role: 'system_admin' } }, [{ id: 't1', email: 'o@x.sa', token: 'x' }], E);
+  const ops = { posShifts: [{ id: 's9', branchId: 'b1', status: 'closed', closedAt: new Date().toISOString(), closedBy: 'أ', expected: 1, counted: 1, diff: 0, n: 1, total: 1 }] };
+  const p1 = plan(org, ops, R, [], E, true);
+  assert.ok(p1.sent.length && p1.sent.every(k => !k.includes('@')), 'لا بريد في الحالة'); assert.ok(p1.sent.includes(recipFp('o@x.sa') + '|z:sh:s9'));
+  assert.equal(recipFp('O@X.sa'), recipFp('o@x.sa')); assert.equal(sentKey('o@x.sa|z:sh:s9'), recipFp('o@x.sa') + '|z:sh:s9'); assert.equal(sentKey('rabc|x'), 'rabc|x');
+  const old = plan(org, ops, R, ['o@x.sa|z:sh:s9'], E, false);
+  assert.equal(old.msgs.length, 0, 'المُرسل سابقًا بصيغة البريد لا يُعاد إرساله'); assert.ok(old.sent.every(k => !k.includes('@')), 'تُحوَّل عند الحفظ');
+  assert.equal(plan(org, ops, R, [], E, false).msgs.length, 1);
+});

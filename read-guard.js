@@ -68,12 +68,12 @@ export function auditMerge(prev, fresh, limit = AUDIT_INC, cap = AUDIT_FULL) {
 export function auditDelay({ hidden, notify }) { return hidden ? (notify ? AUDIT_HIDDEN_MS : 0) : AUDIT_VIS_MS; }
 
 /** حلقة تحديث السجل (قابلة للاختبار بمؤقتات وهمية):
- *  fetch(max, sinceMs) ⇒ مصفوفة | {denied} | null ؛ onFeed(list) ؛ hidden() ؛ notify() ؛ now() ؛ setT/clearT.
+ *  fetch(max, sinceMs) ⇒ مصفوفة | {denied} (رفض القواعد وحده) | null (مهلة/شبكة/حصة ⇒ إعادة في الموعد) ؛ quotaUntil() ⇒ لا جلب قبله ؛ onFeed(list) ؛ hidden() ؛ notify() ؛ now() ؛ setT/clearT.
  *  الأول كامل (300)، ثم الجديد فقط (50) بعد آخر وقت خادم بتداخل دقيقة؛ بلوغ الحد ⇒ كامل مرة؛ الرفض ⇒ توقف نهائي. */
-export function auditPoller({ fetch, onFeed, hidden = () => false, notify = () => false, now = () => Date.now(), setT = setTimeout, clearT = clearTimeout }) {
+export function auditPoller({ fetch, onFeed, quotaUntil = () => 0, hidden = () => false, notify = () => false, now = () => Date.now(), setT = setTimeout, clearT = clearTimeout }) {
   let feed = null, h = 0, busy = false, needFull = true, stop = false, dead = false, lastGo = 0;
   const go = async () => {
-    if (busy || dead || stop) return; busy = true; lastGo = now();
+    if (busy || dead || stop || quotaUntil() > now()) return; busy = true; lastGo = now();
     try {
       const since = needFull || !Array.isArray(feed) ? 0 : auditSince(feed);
       const r = await fetch(since ? AUDIT_INC : AUDIT_FULL, since);
@@ -86,7 +86,7 @@ export function auditPoller({ fetch, onFeed, hidden = () => false, notify = () =
       if (!same) { feed = m.list; onFeed(feed); }   // لا جديد ⇒ لا إعادة رسم
     } catch { /* شبكة — المحاولة في الموعد التالي */ } finally { busy = false; }
   };
-  const plan = () => { clearT(h); h = 0; if (dead || stop) return; const ms = auditDelay({ hidden: hidden(), notify: notify() }); if (ms) h = setT(async () => { h = 0; await go(); plan(); }, ms); };
+  const plan = () => { clearT(h); h = 0; if (dead || stop) return; let ms = auditDelay({ hidden: hidden(), notify: notify() }); const qu = quotaUntil(); if (ms && qu > now()) ms = Math.max(ms, qu - now()); if (ms) h = setT(async () => { h = 0; await go(); plan(); }, ms); };
   return {
     start: () => go().then(plan),
     go,

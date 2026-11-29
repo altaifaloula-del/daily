@@ -23,12 +23,16 @@ export function recipients(org, members, tokens, E) {
   }
   return out;
 }
+// v56.78.1 (مراجعة أمنية): ملف الحالة (ذاكرة Actions في مستودع عام) يحفظ بصمة قصيرة للمستلم لا بريده؛
+//   الإدخالات القديمة «بريد|حدث» تُحوَّل عند القراءة فيبقى منع التكرار كما هو
+export const recipFp = (email) => 'r' + createHash('sha256').update(String(email || '').toLowerCase()).digest('hex').slice(0, 16);
+export const sentKey = (k) => { const s = String(k || ''); const i = s.indexOf('|'); if (i < 0) return s; const who = s.slice(0, i); return who.includes('@') ? recipFp(who) + s.slice(i) : s; };
 export function plan(org, ops, recips, sent, E, first) {
-  const msgs = [], mark = new Set(sent);
+  const msgs = [], mark = new Set((sent || []).map(sentKey));
   for (const r of recips) {
     const evs = E.closeAlertEvents(org, ops, r.me, r.branches);
     for (const e of evs) {
-      const key = r.email + '|' + e.id;
+      const key = recipFp(r.email) + '|' + e.id;
       if (mark.has(key)) continue; mark.add(key);
       if (first) continue;
       msgs.push({ tokenId: r.id, token: r.token, key, title: e.title, body: e.body, tag: e.id });

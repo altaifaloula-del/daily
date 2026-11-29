@@ -712,6 +712,8 @@ export const cloud = {
   readErr(key) { return readErrs.get(key) || null; },
   /** v34.16: موعد استئناف الكتابة بعد نفاد الحصة (0 إن لم تكن موقوفة) */
   quotaUntil() { return Date.now() < quotaUntil ? quotaUntil : 0; },
+  /** v56.78.1: خطأ نفاد حصة من قراءة خارج هذه الطبقة (سجل التدقيق) ⇒ الإيقاف نفسه لكل القراءات */
+  noteQuota(e) { if (isQuota(e)) quotaUntil = Date.now() + 15 * 60000; },
 
   /** v34.1: فحص سلامة مستند سحابي دون تعديله: وجود الرأس، عدد الأجزاء، الأجزاء المفقودة، صلاحية JSON، الحجم */
   async inspect(key) {
