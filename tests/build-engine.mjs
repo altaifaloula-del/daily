@@ -74,7 +74,7 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   'opsrReadOn', 'opsrReadMerge', 'opsrReadOps', 'opsrReadGate', 'opsrReadAnomalies', 'opsrReadable', 'opsrWinLoad', 'opsrReadMeter', 'opsrSig', 'opsrRevRows', 'OPSR_REV_AR',
   'opsrCloseWarn', 'OPSR_STALE_MSG', 'opsrHalted', 'opsrRetry', 'opsrAutoLoad', 'opsrOnKick', 'opsrWinVerify', 'opsrWinDay', 'opsrRecWinDay', 'OPSR_WIN_CAP', 'OPSR_NOLOCK_MSG', 'OPSR_CAP_MSG', 'opsrSetView', 'opsrViewStats',
   // v56.78 — المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية ops_rec (نسخ موازٍ)
-  'OPST_KINDS', 'OPST_POLICY', 'OPST_AR', 'OPST_SPECS', 'OPST_DS_APPROVERS', 'opsPolOf', 'opsSpecOf', 'opstOn', 'opstHook', 'opstPlan', 'opstMirror', 'opstQueue', 'opstState', 'opstCompareAll', 'APP_VER'];
+  'OPST_KINDS', 'OPST_POLICY', 'OPST_AR', 'OPST_SPECS', 'OPST_DS_APPROVERS', 'opsPolOf', 'opsSpecOf', 'opstOn', 'opstHook', 'opstPlan', 'opstMirror', 'opstQueue', 'opstState', 'opstCompareAll', 'APP_VER', 'OPST_VOID_ROLES', 'OPST_VOID_MSG', 'OPST_READ_ROLES', 'OPST_SENS', 'opstReadKinds', 'opstVoidBlock', 'opsrLockDay', 'opsrSrcOf', 'opsrKeyOf', 'opsrAmtH'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

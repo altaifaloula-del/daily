@@ -6041,7 +6041,7 @@ test('v56.77 سجلات المخزون: إيقاف النسخ يُطفئ الق�
 /* v56.78 — المرحلة 3 الأولوية 4: «سجلات الخزينة والرواتب المحمية» (ops_rec — نسخ موازٍ) في صيانة النظام — مطفأ افتراضيًا، والبطاقة لمسؤول النظام وحده */
 const p378Shot = async (loc, n) => { const d = process.env.P378_SHOTS ? path.resolve(root, process.env.P378_SHOTS) : path.join(cache, 'p378'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
 const p378Recs = (p, drop) => p.evaluate((drop) => { const M = window.__M, o = window.cur;
-  const recs = M.OPST_KINDS.flatMap(k => M.OPST_SPECS[k].live(o[k] || []).filter(M.OPST_SPECS[k].ok).map(x => ({ id: M.opsrKey(k, x.id), ...M.recRecord(M.OPST_SPECS[k], x) })));
+  const recs = M.OPST_KINDS.flatMap(k => M.OPST_SPECS[k].live(o[k] || []).filter(M.OPST_SPECS[k].ok).map(x => ({ id: M.OPST_SPECS[k].key(x), ...M.recRecord(M.OPST_SPECS[k], x) })));
   window.__p3Test = { ...(window.__p3Test || {}), opst: drop ? recs.slice(1) : recs }; return recs.length; }, !!drop);
 test('v56.78 سجلات الخزينة والرواتب المحمية: مسؤول النظام — مطفأ افتراضيًا، التفعيل بتأكيد وتدقيق، المطابقة تكشف الناقص ثم نظيفة، ونسخ القائم للفترة المفتوحة', async () => {
   const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));

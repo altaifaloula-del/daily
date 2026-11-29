@@ -18,4 +18,5 @@ export default {
 "مسحوب": "Withdrawn",
 "مفتوحة": "Open",
 "مغلقة": "Closed",
+"إلغاء التوريد المستلم أو أمر الصرف المرحّل أو الوردية المغلقة للمالك أو المالية أو الإدارة العليا — اطلب الإلغاء": "Cancelling a received transfer, a posted disbursement order or a closed shift is for the owner, finance or top management — request a cancellation",
 };

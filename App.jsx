@@ -5405,6 +5405,8 @@ function PlatformApp() {
       if (negs.length) { lastWriteErr.current = 'neg'; lastNegMsg.current = negStockMsg(orgNow.current, negs); return false; }
       // v56.76 قرار المالك (ب): إلغاء/حذف عنصر مخزون معتمد أو مرحّل للمدير والمركز فقط (كما قواعد ops_rec)
       if (opsrVoidBlock(meNow.current && meNow.current.role, latest, next).length) { lastWriteErr.current = 'opsrvoid'; return false; }
+      // v56.78 قرار المالك (O2): إلغاء توريد مستلم/أمر صرف مرحّل/وردية مغلقة للمالك والمالية والإدارة العليا — والنسخ مفعّل فقط
+      if (opstVoidBlock(orgNow.current, meNow.current && meNow.current.role, latest, next).length) { lastWriteErr.current = 'opstvoid'; return false; }
       // v33.2: الحارس المركزي لتكرار الفواتير — يُفحص على أحدث نسخة سحابية (يمنع النقرتين والتصادم بين جهازين)
       const dups = findDupInvoices(latest, next);
       if (dups.length) { lastWriteErr.current = 'dup'; lastDupMsg.current = dups[0].msg + (dups.length > 1 ? ' (+' + (dups.length - 1) + ' أخرى)' : ''); return false; }
@@ -5507,6 +5509,7 @@ function PlatformApp() {
       else if (k === 'dupclose') say('لم يُحفظ — ' + lastDupMsg.current, 'no');
       else if (k === 'neg') say('لم يُحفظ — ' + lastNegMsg.current, 'no');
       else if (k === 'opsrvoid') say('لم يُحفظ — ' + OPSR_VOID_MSG, 'no');
+      else if (k === 'opstvoid') say('لم يُحفظ — ' + OPST_VOID_MSG, 'no');
       else if (k === 'quota') say(QUOTA_MSG(), 'no');
       else if (k === 'locked') say('لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no');
       else if (k === 'denied') say('رفض الخادم حفظ بيانات فرعك (صلاحيات، لا اتصال): عضوية حسابك على الخادم لا تحمل هذا الفرع — اطلب من مسؤول النظام «مزامنة صلاحيات الأعضاء» من الفروع والمستخدمين ثم أعد الدخول', 'no');
@@ -18305,7 +18308,10 @@ const OPSR_AR = { stockMoves: 'حركات المستودع الرئيسي', whMo
    • المفتاح org.opsRecords.trs.on — منفصل عن المخزون (inv) ومطفأ افتراضيًا. مطفأ ⇒ لا قراءة ولا كتابة إطلاقًا (opstHook).
    • جدول السياسات OPST_POLICY = opsPolT(t) في firestore.rules حرفيًا (اختبار انجراف tests/phase3-78.test.mjs) — بالحقول نفسها لـ v56.76،
      وapr جديدان: 'central' (الدخول إلى الثابت للمركز والمدير — استلام التوريد كما شاشة الخزينة) و'roles' (الانتقال إلى المرحّل لأدوار ar —
-     اعتماد أمر الصرف كما canApproveJe؛ الإنشاء «مرحّلًا» مباشرة مسموح كما في التطبيق اليوم خارج نطاق الضوابط أو للمالك).
+     اعتماد أمر الصرف كما canApproveJe، والإنشاء «مرحّلًا» مباشرة لهم وحدهم — قرار المالك O4 أ).
+   • قرارات المالك بعد المراجعتين (2026-11-29): O2 الإلغاء بعد الثبات للمالك والمالية والإدارة العليا (OPST_VOID_ROLES + opstVoidBlock والنسخ مفعّل)،
+     O3 قراءة الحساسة لأدوار OPST_READ_ROLES، O4 ب المبلغ ثابت بأثر سابق مقفل (amtH)، A5 الإنشاء/البذر/المطابقة على يوم الأثر، A6 مفتاح بتاريخ العمل.
+     O1 (ثبات السلف والدفتر والسداد والتسويات بعد الإنشاء) مؤجَّل إلى v56.79 مع تعديل مسارات التطبيق — لا تغيير في سياستها هنا.
    • النطاق كما الملف اليوم: ما في الملف المركزي (السلف والخصوم، أوامر الصرف، الالتزامات الثابتة، دفتر الشركاء والرواتب، السداد المركزي،
      تسويات التطبيقات) سجل مركزي (فرعه '') يقرؤه ويكتبه المركز والمدير وحدهما — كما rms8_core — لا الفروع أبدًا (بيانات رواتب حساسة).
      التوريدات وورديات نقطة البيع ومبيعات المنتجات سجلات فرعها كما ملف الفرع.
@@ -18314,19 +18320,30 @@ const OPSR_AR = { stockMoves: 'حركات المستودع الرئيسي', whMo
 const OPST_KINDS = ['transfers', 'disbursements', 'advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements', 'posShifts', 'productSales'];
 /** معتمدو أمر الصرف = canApproveJe (المالك: system_admin/general_management، والمحاسب والإدارة المالية) */
 const OPST_DS_APPROVERS = ['system_admin', 'general_management', 'finance_department', 'accountant'];
-const OPST_ACT = (fin) => ({ sc: 'central', fin, ev: false, st: ['active', 'void'], fz: [], tr: { active: ['active'] }, sh: [], apr: '', sod: false, vo: OPSR_VOID_ROLES });
+/** قرار المالك 2026-11-29 (O2): إلغاء توريد مستلم أو أمر صرف مرحّل أو وردية مغلقة للمالك والمالية والإدارة العليا فقط — لا المكتب الرئيسي
+    (قائمة مستقلة عن المخزون الذي يبقى على أدواره الأربعة OPSR_VOID_ROLES) — = vo في opsPolT وحارس الحفظ opstVoidBlock */
+const OPST_VOID_ROLES = ['system_admin', 'finance_department', 'general_management'];
+const OPST_VOID_MSG = 'إلغاء التوريد المستلم أو أمر الصرف المرحّل أو الوردية المغلقة للمالك أو المالية أو الإدارة العليا — اطلب الإلغاء';
+/** قرار المالك (O3): قراءة سجلات الخزينة والرواتب المركزية الحساسة (أوامر الصرف، السلف، دفتر الرواتب والشركاء، السداد، التسويات، الالتزامات)
+    لمسؤول النظام والإدارة العليا وأدوار المالية (المكتب الرئيسي — المالية والإدارة، الإدارة المالية، المحاسب) والمراجعة (المراجع المالي للعرض) —
+    لا لكل نطاق «all» (مراقب التكاليف خارجها). لا أدوار موارد بشرية أو تدقيق داخلي مستقلة في ROLES اليوم. = trsReaders() في القواعد */
+const OPST_READ_ROLES = ['system_admin', 'general_management', 'head_office', 'finance_department', 'accountant', 'accountant_view'];
+const OPST_SENS = ['disbursements', 'advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements'];
+/** الأنواع التي يقرؤها الدور من سجلات الخزينة (الفرعية للجميع بنطاقهم، والحساسة لأدوار OPST_READ_ROLES) */
+const opstReadKinds = (role, adm) => OPST_KINDS.filter(k => !OPST_SENS.includes(k) || adm || OPST_READ_ROLES.includes(role));
+const OPST_ACT = (fin) => ({ sc: 'central', fin, ev: false, st: ['active', 'void'], fz: [], tr: { active: ['active'] }, sh: [], apr: '', sod: false, vo: OPST_VOID_ROLES });
 const OPST_POLICY = {
   transfers: { sc: 'any', fin: true, ev: false, st: ['pending', 'received', 'rejected', 'void'], fz: ['received'],
-    tr: { pending: ['pending', 'received', 'rejected'], received: [], rejected: [] }, sh: [], apr: 'central', sod: false, vo: OPSR_VOID_ROLES },
+    tr: { pending: ['pending', 'received', 'rejected'], received: [], rejected: [] }, sh: [], apr: 'central', sod: false, vo: OPST_VOID_ROLES },
   disbursements: { sc: 'central', fin: true, ev: true, st: ['pending', 'posted', 'rejected', 'withdrawn', 'void'], fz: ['posted'],
-    tr: { pending: ['pending', 'posted', 'rejected', 'withdrawn'], posted: [], rejected: ['rejected'], withdrawn: ['withdrawn'] }, sh: [], apr: 'roles', sod: false, vo: OPSR_VOID_ROLES, ar: OPST_DS_APPROVERS },
+    tr: { pending: ['pending', 'posted', 'rejected', 'withdrawn'], posted: [], rejected: ['rejected'], withdrawn: ['withdrawn'] }, sh: [], apr: 'roles', sod: false, vo: OPST_VOID_ROLES, ar: OPST_DS_APPROVERS, am: true },
   advances: OPST_ACT(true),
   fixedExpenses: OPST_ACT(false),
   ledgerEntries: OPST_ACT(true),
   closingInvPays: OPST_ACT(true),
   appSettlements: OPST_ACT(true),
   posShifts: { sc: 'any', fin: false, ev: false, st: ['open', 'closed', 'void'], fz: ['closed'],
-    tr: { open: ['open', 'closed'], closed: [] }, sh: [], apr: '', sod: false, vo: OPSR_VOID_ROLES },
+    tr: { open: ['open', 'closed'], closed: [] }, sh: [], apr: '', sod: false, vo: OPST_VOID_ROLES },
   productSales: { ...OPST_ACT(false), sc: 'any' } };
 const OPST_AR = { transfers: 'توريدات الإغلاق للخزينة', disbursements: 'أوامر الصرف', advances: 'السلف والخصوم والإضافي', fixedExpenses: 'الالتزامات الثابتة للفروع', ledgerEntries: 'دفتر الشركاء والرواتب',
   closingInvPays: 'السداد المركزي لمشتريات الورديات', appSettlements: 'تسويات تطبيقات التوصيل', posShifts: 'ورديات نقطة البيع', productSales: 'مبيعات المنتجات المستوردة' };
@@ -18377,6 +18394,17 @@ const opsrSentH = (kind, x) => opsPolOf(kind).sh.includes(opsrStatus(kind, x)) ?
 const opsrBranch = (kind, x) => opsPolOf(kind).sc === 'central' ? '' : String(x.branchId || '');
 /** المحتوى: السجل كما في الملف بلا علامات العرض (_*) — والنصوص الكبيرة (صور base64) «[ملف]» كما clrData */
 const opsrData = (x) => { const o = {}; Object.keys(x || {}).forEach(k => { if (!k.startsWith('_')) o[k] = x[k]; }); return clrData(o); };
+/** v56.78 (A5 قرار المجلس): يوم القفل للإنشاء والبذر والمطابقة — تاريخ الأثر للأنواع ذات الأثر (التحويل، أمر الصرف)، وإلا التاريخ */
+const opsrLockDay = (kind, x) => { const e = opsrEff(kind, x); return e != null ? e : opsrDate(kind, x); };
+/** v56.78 (A6 قرار المجلس): مفتاح سجل الخزينة يحمل تاريخ عمله — <kind>_<src>_<YYYYMMDD> (حتمي). تغيّر التاريخ (سلفة، شهر الالتزام، فترة المبيعات)
+    ⇒ مفتاح جديد ⇒ إلغاء القديم وإنشاء الجديد (القواعد تُثبّت date في التعديل). المخزون بمفتاحه القائم <kind>_<src> بلا تغيير.
+    المفتاح الأطول من 110 ⇒ h_<أول 48 من sha256(المعرّف|التاريخ)> */
+const opsrSrcOf = (kind, x) => { if (!OPST_KINDS.includes(kind)) return opsrSrc(x.id);
+  const b = opsrSrc(x.id), d = String(opsrDate(kind, x) || '').replace(/-/g, ''), s0 = b + '_' + d;
+  return s0.length <= 110 ? s0 : 'h_' + sha256Hex(String(x.id) + '|' + d).slice(0, 48); };
+const opsrKeyOf = (kind, x) => kind + '_' + opsrSrcOf(kind, x);
+/** v56.78 (O4 ب): المبلغ بالهللات لأمر الصرف (am) — ثابت إن كان يوم الأثر السابق مقفلًا */
+const opsrAmtH = (kind, x) => opsPolOf(kind).am ? Math.round((Number(x && x.amount) || 0) * 100) : null;
 /** حركة خصم المبيعات التلقائية تخص أنواع المخزون وحدها (v56.78: لا استثناء في الخزينة) */
 const opsrAutoOf = (kind, x) => OPSR_KINDS.includes(kind) && opsrSaleAuto(x);
 function opsrOk(kind, x) {
@@ -18385,12 +18413,12 @@ function opsrOk(kind, x) {
   return OPSR_DAY.test(d) && (e == null || (OPSR_DAY.test(e) && e >= d)) && (b === '' || /^[A-Za-z0-9_-]{1,80}$/.test(b)) && opsrStatus(kind, x) != null;
 }
 const opsrSpec = (kind) => ({ kind, col: 'ops_rec', src: kind, live: (L) => (L || []).filter(x => x && !opsrAutoOf(kind, x)),
-  ok: (x) => opsrOk(kind, x), delOk: (p) => opsrOk(kind, p), key: (x) => opsrKey(kind, x.id),
+  ok: (x) => opsrOk(kind, x), delOk: (p) => opsrOk(kind, p), key: (x) => opsrKeyOf(kind, x),
   data: opsrData, digest: (x, d) => sha256Hex(d), state: (x) => opsrStatus(kind, x),
   editable: (p) => !opsPolOf(kind).fz.includes(opsrStatus(kind, p)),
-  lift: (x) => { const date = opsrDate(kind, x), eff = opsrEff(kind, x), sh = opsrSentH(kind, x);
-    return { kind, src: opsrSrc(x.id), branchId: opsrBranch(kind, x), date, ym: date.slice(0, 7), ...(eff != null ? { eff } : {}), status: opsrStatus(kind, x), ...(sh ? { sentH: sh } : {}) }; },
-  cmpKeys: ['status', 'branchId', 'date', 'eff', 'sentH'], recOf: (r) => !!r && r.kind === kind, uniq: true });
+  lift: (x) => { const date = opsrDate(kind, x), eff = opsrEff(kind, x), sh = opsrSentH(kind, x), am = opsrAmtH(kind, x);
+    return { kind, src: opsrSrcOf(kind, x), branchId: opsrBranch(kind, x), date, ym: date.slice(0, 7), ...(eff != null ? { eff } : {}), status: opsrStatus(kind, x), ...(sh ? { sentH: sh } : {}), ...(am != null ? { amtH: am } : {}) }; },
+  cmpKeys: ['status', 'branchId', 'date', 'eff', 'sentH', 'amtH'], recOf: (r) => !!r && r.kind === kind, uniq: true });
 const OPSR_SPECS = Object.fromEntries(OPSR_KINDS.map(k => [k, opsrSpec(k)]));
 const OPST_SPECS = Object.fromEntries(OPST_KINDS.map(k => [k, opsrSpec(k)]));   // v56.78
 const opsSpecOf = (k) => OPSR_SPECS[k] || OPST_SPECS[k] || null;
@@ -18425,12 +18453,15 @@ function opsrPlan(before, after, kinds) {
     const b = before && before[kind], a = after && after[kind]; if (!Array.isArray(a) || a === b) return;
     const S = opsSpecOf(kind), P = recPlan(S, recDiff(S, b, a)), BM = new Map(S.live(b).map(x => [x.id, x]));
     P.create.forEach(x => W.push({ kind, op: 'create', x }));
-    P.upd.forEach(x => { const why = opsrUpdWhy(kind, BM.get(x.id), x); if (why) skip.push({ kind, id: opsrKey(kind, x.id), why }); else W.push({ kind, op: 'upd', x }); });
+    P.upd.forEach(x => { const pv = BM.get(x.id);
+      // v56.78 (A6): تغيّر مفتاح السجل (تاريخ عمل الخزينة) ⇒ إلغاء القديم وإنشاء الجديد — لا تعديل يرفضه الخادم بلا نهاية
+      if (pv && S.key(pv) !== S.key(x)) { W.push({ kind, op: 'void', x: pv }); W.push({ kind, op: 'create', x }); return; }
+      const why = opsrUpdWhy(kind, pv, x); if (why) skip.push({ kind, id: S.key(x), why }); else W.push({ kind, op: 'upd', x }); });
     P.del.forEach(x => W.push({ kind, op: 'void', x }));
-    P.skip.forEach(s => skip.push({ kind, id: opsrKey(kind, s.x && s.x.id), why: s.why === 'id/date' ? 'id' : s.why }));
+    P.skip.forEach(s => skip.push({ kind, id: s.x && S.ok(s.x) ? S.key(s.x) : opsrKey(kind, s.x && s.x.id), why: s.why === 'id/date' ? 'id' : s.why }));
   });
   const big = W.filter(w => w.op !== 'void' && opsrData(w.x).length > OPSR_MAX);
-  big.forEach(w => skip.push({ kind: w.kind, id: opsrKey(w.kind, w.x.id), why: 'size' }));
+  big.forEach(w => skip.push({ kind: w.kind, id: opsSpecOf(w.kind).key(w.x), why: 'size' }));
   return { W: big.length ? W.filter(w => !big.includes(w)) : W, skip };
 }
 const opsrVoidData = () => JSON.stringify({ why: 'src-del', at: nowISO() });
@@ -18445,7 +18476,7 @@ function opsrPayload(c, kind, op, x) {
     موجود بالمحتوى نفسه (رد ضائع) = نجاح · تعديل لسجل غير موجود ⇒ إنشاء · إنشاء لموجود مختلف ⇒ تعديل · إلغاء لغير موجود ⇒ لا شيء (gone) */
 async function opsrExec(c, W, onProgress) {
   let ok = 0, fail = 0, gone = 0, lastErr = '', commits = 0; const failIds = [];
-  const ref = (w) => c.f.doc(c.f.db, 'ops_rec', opsrKey(w.kind, w.x.id));
+  const ref = (w) => c.f.doc(c.f.db, 'ops_rec', opsSpecOf(w.kind).key(w.x));
   const put = (r, kind, op, x) => ctlTimeout(op === 'create' ? c.f.setDoc(r, opsrPayload(c, kind, op, x)) : c.f.updateDoc(r, opsrPayload(c, kind, op, x)));
   const one = async (w) => {
     const r = ref(w);
@@ -18464,7 +18495,7 @@ async function opsrExec(c, W, onProgress) {
     const part = W.slice(i, i + OPSR_BATCH);
     try { const b = c.f.writeBatch(c.f.db); part.forEach(w => { const P = opsrPayload(c, w.kind, w.op, w.x); if (w.op === 'create') b.set(ref(w), P); else b.update(ref(w), P); });
       commits++; await ctlTimeout(b.commit(), 30000); ok += part.length; }
-    catch { for (const w of part) { try { const r = await one(w); if (r === 'gone') gone++; else ok++; } catch (e) { fail++; lastErr = (e && e.code) || 'error'; failIds.push(opsrKey(w.kind, w.x.id)); } } }
+    catch { for (const w of part) { try { const r = await one(w); if (r === 'gone') gone++; else ok++; } catch (e) { fail++; lastErr = (e && e.code) || 'error'; failIds.push(opsSpecOf(w.kind).key(w.x)); } } }
     if (onProgress) onProgress(Math.min(i + OPSR_BATCH, W.length), W.length);
   }
   return { ok, fail, gone, lastErr, failIds, commits };
@@ -18517,7 +18548,7 @@ function opsrCompareAll(ops, recs, lockedTo) {
 function opsrDiffFields(kind, list, recs) {
   const S = opsSpecOf(kind), c = opsrCompare(kind, list, recs), R = new Map((recs || []).filter(r => r && r.kind === kind).map(r => [r.id, r]));
   const rows = c.differ.map(x => {
-    const r = R.get(opsrKey(kind, x.id)) || {}, L = S.lift(x), d = opsrData(x), f = [], a = fdJson(r.data), b = fdJson(d);
+    const r = R.get(S.key(x)) || {}, L = S.lift(x), d = opsrData(x), f = [], a = fdJson(r.data), b = fdJson(d);
     if (!a) f.push('(data)'); else if (r.data !== d) { const k = fdKeysDiff(a, b || {}); if (k.length) f.push(...k); else f.push('(order)'); }
     if (r.digest !== sha256Hex(String(r.data == null ? '' : r.data))) f.push('(digest)');
     ['status', 'date', 'branchId'].forEach(k => { if (r[k] !== L[k]) f.push('(' + k + ')'); });
@@ -18553,7 +18584,7 @@ async function opsrSeed(kind, todo, lockedTo, onProgress, cIn) {
   const S = opsSpecOf(kind); if (!S) return { err: 'نوع غير معروف' };
   const c = cIn || await ctlIdentity(); if (!c) return { err: 'خارج Firestore' };
   const L = S.live(todo).filter(S.ok), lt = lockedTo || '0000-00-00';
-  const open = L.filter(x => opsrDate(kind, x) > lt), W = open.filter(x => opsrData(x).length <= OPSR_MAX).map(x => ({ kind, op: 'create', x }));
+  const open = L.filter(x => opsrLockDay(kind, x) > lt), W = open.filter(x => opsrData(x).length <= OPSR_MAX).map(x => ({ kind, op: 'create', x }));   // v56.78 (A5): يوم الأثر لذوات الأثر
   const r = await opsrExec(c, W, onProgress);
   return { ok: r.ok, fail: r.fail, lastErr: r.lastErr, locked: L.length - open.length, big: open.length - W.length, total: L.length, commits: r.commits };
 }
@@ -18587,24 +18618,39 @@ async function opstMirror(before, after, cIn) {
   if (!cIn) opstMirrorLog({ fail: r.fail, skip: skip.length, lastErr: r.lastErr, failIds: r.failIds, skipIds: skip.map(s => s.id), why });
   return { ok: r.ok, fail: r.fail, gone: r.gone, skip: skip.length, why, lastErr: r.lastErr, writes: W.length, commits: r.commits };
 }
+/** قرار المالك (O2) في مسار الحفظ — والنسخ مفعّل فقط (المطفأ = السلوك القائم حرفيًا): حذف توريد مستلم أو أمر صرف مرحّل أو وردية مغلقة
+    من الملف أو تغيير حالته لغير OPST_VOID_ROLES ⇒ قائمة المخالفات (نمط opsrVoidBlock) */
+function opstVoidBlock(org, role, before, after) {
+  if (!opstOn(org) || OPST_VOID_ROLES.includes(role)) return [];
+  const out = [];
+  OPST_KINDS.forEach(kind => {
+    const b = before && before[kind], a = after && after[kind], fz = OPST_POLICY[kind].fz; if (!fz.length || !Array.isArray(b) || !Array.isArray(a) || a === b) return;
+    const A = new Map(a.filter(Boolean).map(x => [x.id, x]));
+    b.forEach(p => { if (!p) return; const ps = opsrStatus(kind, p); if (!fz.includes(ps)) return; const x = A.get(p.id);
+      if (!x || opsrStatus(kind, x) !== ps) out.push({ kind, id: p.id, status: ps, gone: !x }); });
+  });
+  return out;
+}
 let _opstChain = Promise.resolve();
 const opstQueue = (before, after) => { _opstChain = _opstChain.then(() => opstMirror(before, after)).catch((e) => { opstMirrorLog({ fail: 1, lastErr: 'throw:' + ((e && e.code) || 'error'), failIds: [] }); return null; }); return _opstChain; };
 /** المطابقة لكل أنواع الخزينة — والفترة المفتوحة وحدها (تاريخ العمل بعد تاريخ الإقفال): ما يمكن نسخه */
 function opstCompareAll(ops, recs, lockedTo) {
   const lt = lockedTo || '0000-00-00', out = {};
   OPST_KINDS.forEach(kind => { const L = (ops && ops[kind]) || [];
-    out[kind] = { ...opsrCompare(kind, L, recs), open: opsrCompare(kind, L.filter(x => x && opsrDate(kind, x) > lt), (recs || []).filter(r => r && String(r.date || '') > lt)) }; });
+    out[kind] = { ...opsrCompare(kind, L, recs), open: opsrCompare(kind, L.filter(x => x && opsrLockDay(kind, x) > lt), (recs || []).filter(r => r && String(r.eff || r.date || '') > lt)) }; });   // v56.78 (A5): يوم الأثر
   return out;
 }
 /** قراءة سجلات الخزينة للمطابقة (المركز والمدير — البطاقة لمسؤول النظام): تزايديًا بالنوع (فهرس kind + upd القائم) */
-async function opstLoad() {
+async function opstLoad(role, adm) {
   const c = await ctlIdentity(); if (!c) return null;
+  const K = opstReadKinds(role, adm);   // (O3) الحساسة لأدوار القراءة وحدها — كما القواعد؛ وإلا الأنواع الفرعية فقط
   const pid = tenantFirebase().projectId || '', col = c.f.collection(c.f.db, 'ops_rec'), W = c.f.where;
-  try { const R = await p3IncLoad(c, { key: P3_INC_KEY + ':opst:' + pid + ':' + c.email, full: [c.f.query(col, W('kind', 'in', OPST_KINDS))],
-      since: (ts) => [c.f.query(col, W('kind', 'in', OPST_KINDS), W('upd', '>=', ts))], scope: '*', keep: (r) => !!r && OPST_KINDS.includes(r.kind) });
+  try { const R = await p3IncLoad(c, { key: P3_INC_KEY + ':opst:' + pid + ':' + c.email + ':' + K.length, full: [c.f.query(col, W('kind', 'in', K))],
+      since: (ts) => [c.f.query(col, W('kind', 'in', K), W('upd', '>=', ts))], scope: '*', keep: (r) => !!r && K.includes(r.kind) });
     return { list: R.list, reads: R.reads, full: R.full, why: R.why }; }
   catch (e) { return { err: (e && e.code) || 'error' }; }
 }
+export { OPST_VOID_ROLES, OPST_VOID_MSG, OPST_READ_ROLES, OPST_SENS, opstReadKinds, opstVoidBlock, opsrLockDay, opsrSrcOf, opsrKeyOf, opsrAmtH };
 export { OPST_KINDS, OPST_POLICY, OPST_AR, OPST_SPECS, OPST_DS_APPROVERS, opsPolOf, opsSpecOf, opstOn, opstHook, opstPlan, opstMirror, opstQueue, opstState, opstCompareAll, opstLoad };
 /* ══════ v56.77 — المرحلة 3: تحويل قراءة سجلات المخزون (ops_rec) — الفترة المفتوحة فقط (§2.5، §3.1 الخطوة 3، §3.4، §8.2) ══════
    • المفتاح org.opsRecords.inv.read — مطفأ افتراضيًا ويتطلب inv.on. مطفأ ⇒ ops المعروضة = الملف نفسه (المرجع نفسه، بايتًا ببايت).

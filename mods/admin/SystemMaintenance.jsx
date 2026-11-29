@@ -27,7 +27,7 @@ import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الد
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
-import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState } from '../../App.jsx';   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
+import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState, opsrLockDay } from '../../App.jsx';   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
 import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
@@ -343,7 +343,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
       <ClosingRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <PosRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <InvRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <TrsRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <TrsRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <MktBranchCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <GrowthRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <LoyPiiCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
@@ -1397,13 +1397,13 @@ export function InvRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }) {
    التفعيل لمسؤول النظام بتأكيد وتدقيق، والمطابقة قراءة فقط (تزايدية — opstLoad) مع تشخيص الحقول وتصدير Excel، ونسخ القائم للفترة المفتوحة فقط.
    البطاقة كلها لمسؤول النظام وحده (isAdm) — فيها أعداد سجلات الرواتب والسلف (بيانات حساسة). الملف يبقى مصدر الحقيقة؛ لا تحويل قراءة. */
 const OPST_ST_AR = { active: 'نشط', posted: 'مرحّل', void: 'ملغى', pending: 'معلّق', received: 'مُستلم', rejected: 'مرفوض', withdrawn: 'مسحوب', open: 'مفتوحة', closed: 'مغلقة' };
-export function TrsRecordsCard({ org, ops, commitOrg, say, isAdm }) {
+export function TrsRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
   const on = opstOn(org);
   const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null); const [reads, setReads] = useState(null);
   const lt = fpLockedTo(org);
   if (!isAdm) return null;
   const check = async () => {
-    setBusy('check'); let R = await opstLoad(); if (R === null) { const t = p3T('opst'); R = t ? { list: t, reads: t.length } : null; } setBusy('');
+    setBusy('check'); let R = await opstLoad(me && me.role, isAdm); if (R === null) { const t = p3T('opst'); R = t ? { list: t, reads: t.length } : null; } setBusy('');
     if (!R) return say('السجلات المستقلة تعمل على قاعدة Firestore فقط', 'no');
     if (R.err) return say('تعذّرت قراءة السجلات (' + R.err + ') — قد تكون القواعد لم تُنشر بعد', 'no');
     const all = opstCompareAll(ops, R.list, lt), diag = {};
@@ -1420,7 +1420,7 @@ export function TrsRecordsCard({ org, ops, commitOrg, say, isAdm }) {
   };
   const seed = async () => {
     if (!on) return;
-    const todo = OPST_KINDS.map(k => [k, rep ? [...rep.all[k].open.missing, ...rep.all[k].open.differ] : ((ops && ops[k]) || []).filter(x => x && opsrDate(k, x) > lt)]).filter(([, L]) => L.length);
+    const todo = OPST_KINDS.map(k => [k, rep ? [...rep.all[k].open.missing, ...rep.all[k].open.differ] : ((ops && ops[k]) || []).filter(x => x && opsrLockDay(k, x) > lt)]).filter(([, L]) => L.length);
     const n = todo.reduce((a, [, L]) => a + L.length, 0);
     if (!n) return say('لا شيء للنسخ في الفترة المفتوحة', 'ok');
     if (!window.confirm('نسخ ' + n + ' سجلًا من الفترة المفتوحة (بعد ' + lt + ') إلى السجلات المحمية للخزينة والرواتب؟\nما في فترة مقفلة لا يُنسخ، ولا يُحذف ولا يتغير شيء في الملف.')) return;

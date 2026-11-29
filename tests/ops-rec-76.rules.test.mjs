@@ -247,7 +247,9 @@ test('ث53 تاريخ الأثر eff للتحويل: القفل على الان�
     await assertFails(upd('bm', 'whTransfers', b, { status: 'received', eff: '2026-11-29' }), 'eff يرجع للخلف');
     await assertFails(upd('owner', 'whTransfers', b, { status: 'void', voidData: VOID }), 'إلغاء تحويل أثره في فترة مقفلة (المدير أيضًا)');
     await assertSucceeds(upd('bm', 'whTransfers', c, { status: 'sent', eff: '2026-12-01', sentH: SH }), 'طلب أُنشئ قبل الإقفال يُصرف بعده');
-    await assertFails(put('bm', 'whTransfers', sid('t'), { ...t, status: 'requested', eff: '2026-12-01' }), 'الإنشاء على date: يوم مقفل مرفوض');
+    // v56.78 (A5 قرار المجلس): الإنشاء على يوم الأثر eff — تحويل أُنشئ 30/11 وصُرف 1/12 بعد إقفال نوفمبر يُنسخ؛ وأثره المقفل مرفوض
+    await assertSucceeds(put('bm', 'whTransfers', sid('t'), { ...t, status: 'sent', eff: '2026-12-01', sentH: SH }), 'الإنشاء بيوم أثر مفتوح (v56.78 A5)');
+    await assertFails(put('bm', 'whTransfers', sid('t'), { ...t, status: 'requested', eff: '2026-11-30' }), 'الإنشاء بيوم أثر مقفل مرفوض');
     await assertFails(put('bm', 'whTransfers', sid('t'), { date: '2026-12-03', ym: '2026-12', status: 'requested', eff: '2026-12-02' }), 'eff قبل date');
     await assertFails(put('bm', 'whTransfers', sid('t'), { date: '2026-12-03', ym: '2026-12', status: 'requested', eff: null }), 'التحويل بلا eff');
     await assertFails(put('cash', 'whMoves', sid('t'), { date: '2026-12-03', ym: '2026-12', eff: '2026-12-03' }), 'eff لغير التحويل');
@@ -359,7 +361,7 @@ test('ث61 (v56.77) نافذة القراءة: استعلامات المركز �
   // v56.78: استعلامات مطابقة المخزون (opsrLoad) كما تُرسل الآن — مقيّدة بالنوع
   const lFull = (k, b) => getDocs(query(col(k), where('kind', 'in', KINDS), where('branchId', '==', b)));
   const lInc = (k, b) => getDocs(query(col(k), where('kind', 'in', KINDS), where('branchId', '==', b), where('upd', '>=', ts)));
-  for (const k of ['owner', 'fin', 'ho', 'view']) { await assertSucceeds(cFull(k), k + ' نافذة كاملة'); await assertSucceeds(cEff(k), k + ' تحويلات بتاريخ الأثر'); await assertSucceeds(cInc(k), k + ' تزايدي'); }
+  for (const k of ['owner', 'fin', 'ho', 'view', 'ctl']) { await assertSucceeds(cFull(k), k + ' نافذة كاملة'); await assertSucceeds(cEff(k), k + ' تحويلات بتاريخ الأثر'); await assertSucceeds(cInc(k), k + ' تزايدي'); }
   const got = await cEff('fin'); assert.ok(got.docs.some(d => d.data().date === '2026-10-30'), 'تحويل أُنشئ في شهر مقفل وأثره مفتوح يُجلب بـ eff');
   for (const k of ['cash', 'bm', 'reg', 'cashB']) { await assertFails(cFull(k), k + ' لا يقرأ نافذة المركز'); await assertFails(cEff(k), k); await assertFails(cInc(k), k + ' لا تزايدي للمجموعة'); }
   for (const k of ['cash', 'bm', 'reg']) { await assertSucceeds(bFull(k, 'A'), k + ' نافذة فرعه'); await assertSucceeds(bEff(k, 'A'), k); await assertSucceeds(bInc(k, 'A'), k + ' تزايدي فرعه'); }

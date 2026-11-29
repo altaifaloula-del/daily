@@ -954,21 +954,23 @@ service cloud.firestore {
       k == 'stockCounts' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['posted', 'void'], 'fz': ['posted'], 'tr': { 'posted': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
       opsPolT(k); }
     /* v56.78 — المرحلة 3 الأولوية 4: أنواع الخزينة والرواتب في ops_rec — جدول منسوخ حرفيًا من OPST_POLICY في App.jsx (اختبار انجراف tests/phase3-78.test.mjs).
-       • sc 'central': ما في الملف المركزي اليوم (rms8_core) سجل مركزي (فرعه '') — يقرؤه ويكتبه المدير والمركز وحدهما كما rms8_core (بيانات رواتب حساسة).
+       • sc 'central': ما في الملف المركزي اليوم (rms8_core) سجل مركزي (فرعه '') — يكتبه المدير والمركز كما rms8_core، ويقرؤه أدوار trsReaders() وحدها (قرار المالك O3).
+       • vo = المالك والمالية والإدارة العليا (قرار المالك O2 — لا المكتب الرئيسي؛ المخزون على أدواره الأربعة). am: أمر الصرف يحمل amtH (هللات) ثابتًا إن كان أثره السابق مقفلًا (O4 ب).
        • st ['active','void'] بلا fz: ما لا حالة له في التطبيق ويُعدَّل ويُحذف اليوم بقفل الفترة وحده — الحماية: النطاق والقفل والبصمة وrev ولا حذف.
        • apr 'central': الدخول إلى الثابت (استلام التوريد) للمدير والمركز — كشاشة الخزينة. apr 'roles': الانتقال إلى «مرحّل» لأدوار ar (اعتماد أمر الصرف
-         = canApproveJe)، والإنشاء «مرحّلًا» مباشرة مسموح كما في التطبيق (خارج نطاق ضوابط أوامر الصرف أو للمالك).
+         = canApproveJe) — إنشاءً وتعديلًا (قرار المالك O4 أ).
+       • ذوات الأثر (ev) تُنشأ متى كان يوم أثرها eff مفتوحًا (قرار المجلس A5).
        • أمر الصرف ev: eff = آخر يوم أثر (التسليم، الاعتماد/الرفض/السحب، الاسترداد) — القفل على الانتقال لا على يوم إنشائه. */
     function opsPolT(t) { return
-      t == 'transfers' ? { 'sc': 'any', 'fin': true, 'ev': false, 'st': ['pending', 'received', 'rejected', 'void'], 'fz': ['received'], 'tr': { 'pending': ['pending', 'received', 'rejected'], 'received': [], 'rejected': [] }, 'sh': [], 'apr': 'central', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
-      t == 'disbursements' ? { 'sc': 'central', 'fin': true, 'ev': true, 'st': ['pending', 'posted', 'rejected', 'withdrawn', 'void'], 'fz': ['posted'], 'tr': { 'pending': ['pending', 'posted', 'rejected', 'withdrawn'], 'posted': [], 'rejected': ['rejected'], 'withdrawn': ['withdrawn'] }, 'sh': [], 'apr': 'roles', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'], 'ar': ['system_admin', 'general_management', 'finance_department', 'accountant'] } :
-      t == 'advances' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
-      t == 'fixedExpenses' ? { 'sc': 'central', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
-      t == 'ledgerEntries' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
-      t == 'closingInvPays' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
-      t == 'appSettlements' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
-      t == 'posShifts' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['open', 'closed', 'void'], 'fz': ['closed'], 'tr': { 'open': ['open', 'closed'], 'closed': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
-      t == 'productSales' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      t == 'transfers' ? { 'sc': 'any', 'fin': true, 'ev': false, 'st': ['pending', 'received', 'rejected', 'void'], 'fz': ['received'], 'tr': { 'pending': ['pending', 'received', 'rejected'], 'received': [], 'rejected': [] }, 'sh': [], 'apr': 'central', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'disbursements' ? { 'sc': 'central', 'fin': true, 'ev': true, 'st': ['pending', 'posted', 'rejected', 'withdrawn', 'void'], 'fz': ['posted'], 'tr': { 'pending': ['pending', 'posted', 'rejected', 'withdrawn'], 'posted': [], 'rejected': ['rejected'], 'withdrawn': ['withdrawn'] }, 'sh': [], 'apr': 'roles', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'], 'ar': ['system_admin', 'general_management', 'finance_department', 'accountant'], 'am': true } :
+      t == 'advances' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'fixedExpenses' ? { 'sc': 'central', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'ledgerEntries' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'closingInvPays' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'appSettlements' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'posShifts' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['open', 'closed', 'void'], 'fz': ['closed'], 'tr': { 'open': ['open', 'closed'], 'closed': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      t == 'productSales' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
       null; }
     // تاريخ صالح: شهر 01–12 ويوم 01–31
     function orDay(s) { return s is string && s.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
@@ -984,6 +986,7 @@ service cloud.firestore {
         && (d.status == 'void' || ('sentH' in d) == (d.status in p.sh))
         && (!('sentH' in d) || (d.sentH is string && d.sentH.matches('^[0-9a-f]{64}$')))
         && (!('amtH' in d) || d.amtH is int)
+        && (!p.get('am', false) || ('amtH' in d))   // v56.78 (O4 ب): أمر الصرف يحمل مبلغه بالهللات
         && d.digest is string && d.digest.matches('^[0-9a-f]{64}$')
         && d.data is string && d.data.size() <= 200000
         && hashing.sha256(d.data).toHexString().lower() == d.digest
@@ -998,7 +1001,7 @@ service cloud.firestore {
     // v56.78: «الثابت» = p.fz (للهدر والجرد = ['approved','rejected'] كما كان حرفيًا، ولبقية أنواع المخزون apr '' وsod false ⇒ النتيجة نفسها)
     function orApr(m, adm, p, d, o) {
       return !(d.status in p.fz) || (o != null && o.status == d.status)
-        || (p.apr == 'roles' ? (o == null || roleIn(p.get('ar', []), roleOf(m), adm))
+        || (p.apr == 'roles' ? roleIn(p.get('ar', []), roleOf(m), adm)   // v56.78 (O4 أ): والإنشاء «مرحّلًا» مباشرة لمعتمدي ar وحدهم
           : ((p.apr == 'waste' ? roleIn(wasteApprovers(), roleOf(m), adm) : p.apr == 'count' ? roleIn(countApprovers(), roleOf(m), adm) : p.apr == 'central' ? (adm || centralOf(m)) : true)
             && (!p.sod || (o != null && o.by != userEmail()))));
     }
@@ -1009,7 +1012,7 @@ service cloud.firestore {
       return p != null && orWriter(m, adm) && orShape(d, id, p) && orScope(m, adm, p, d.branchId)
         && d.by == userEmail() && d.at == request.time && d.updBy == userEmail() && d.upd == request.time && d.rev == 1
         && d.status != 'void' && !('voidData' in d)
-        && (!p.fin || finOpen(d.date))
+        && (!p.fin || finOpen(p.ev ? d.eff : d.date))   // v56.78 (A5): ذوات الأثر (التحويل، أمر الصرف) تُنشأ متى كان يوم أثرها مفتوحًا
         && orApr(m, adm, p, d, null);
     }
     function orUpdate(id, d, o) {
@@ -1022,6 +1025,8 @@ service cloud.firestore {
         && d.updBy == userEmail() && d.upd == request.time
         && o.status != 'void'
         && (!p.fin || (p.ev ? (finOpen(d.eff) && d.eff >= o.eff) : finOpen(o.date)))
+        // v56.78 (O4 ب): المبلغ ثابت إن كان يوم الأثر السابق مقفلًا (الاعتماد/التسليم/الاسترداد في المفتوح مسموح بالمبلغ نفسه)
+        && (!p.fin || !('amtH' in o) || d.get('amtH', -1) == o.amtH || (p.ev ? finOpen(o.eff) : finOpen(o.date)))
         && (d.status == 'void'
               ? (d.diff(o).affectedKeys().hasOnly(['status', 'voidData', 'rev', 'updBy', 'upd', 'cv']) && ('voidData' in d)
                  && (!(o.status in p.fz) || p.vo.size() == 0 || roleIn(p.vo, roleOf(m), adm)))
@@ -1029,8 +1034,17 @@ service cloud.firestore {
                  && (!('sentH' in o) || d.get('sentH', '') == o.sentH)))
         && orApr(m, adm, p, d, o);
     }
+    // v56.78 قرار المالك (O3): سجلات الخزينة والرواتب المركزية الحساسة (فرعها '') لأدوار القراءة وحدها — لا لكل نطاق «all».
+    // [ROLES:TRS_READ] — = OPST_READ_ROLES في App.jsx (المالك والإدارة العليا والمالية والمحاسب والمراجع المالي؛ لا مراقب التكاليف)
+    function trsReaders() { return ['system_admin', 'general_management', 'head_office', 'finance_department', 'accountant', 'accountant_view']; }
+    function orRead(d) {
+      let m = memOf();
+      let adm = admOf(m);
+      return okUser(m, adm) && (adm || centralOf(m) || (d.branchId != '' && branchOf(m, adm, d.branchId)))
+        && (!(d.kind in ['disbursements', 'advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements']) || d.branchId != '' || roleIn(trsReaders(), roleOf(m), adm));
+    }
     match /ops_rec/{id} {
-      allow read: if sigRead(resource.data.branchId);
+      allow read: if orRead(resource.data);
       allow create: if orCreate(id, request.resource.data);
       allow update: if orUpdate(id, request.resource.data, resource.data);
       allow delete: if false;

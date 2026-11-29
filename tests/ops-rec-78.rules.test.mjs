@@ -30,6 +30,7 @@ const ST0 = { transfers: 'pending', disbursements: 'pending', posShifts: 'open' 
 const rec = (kind, src, k, x = {}) => { const r = { kind, src, branchId: CENTRAL.includes(kind) ? '' : 'A', date: '2026-11-10', ym: '2026-11', status: ST0[kind] || 'active',
   digest: sha(x.data || DATA), data: DATA, rev: 1, by: U[k], at: serverTimestamp(), updBy: U[k], upd: serverTimestamp(), cv: 560000, ...x };
   if (kind === 'disbursements' && !('eff' in x)) r.eff = r.date;
+  if (kind === 'disbursements' && !('amtH' in x)) r.amtH = 5000;   // (O4 ب) أمر الصرف يحمل مبلغه بالهللات
   Object.keys(r).forEach(f => { if (r[f] === null) delete r[f]; }); return r; };
 const ref = (d, kind, src) => doc(d, 'ops_rec', kind + '_' + src);
 const put = (k, kind, src, x) => setDoc(ref(as(k), kind, src), rec(kind, src, k, x));
@@ -60,14 +61,19 @@ before(async () => {
 });
 after(async () => { if (env) await env.cleanup(); });
 
-test('ث62 القراءة الحساسة: الرواتب والسلف والصرف وبقية المركزي للمدير والمركز وحدهما (كما rms8_core) — والفروع لا تقرؤها ولو مسندة', async () => {
+test('ث62 القراءة الحساسة (قرار المالك O3): الرواتب والسلف والصرف وبقية المركزي لأدوار القراءة [ROLES:TRS_READ] وحدها — لا مراقب التكاليف ولا الفروع', async () => {
   for (const kind of CENTRAL) {
     const s = await seedRec(kind);
-    for (const k of ['owner', 'fin', 'ho', 'acc', 'ctl', 'view']) await assertSucceeds(getDoc(ref(as(k), kind, s)), kind + ' — ' + k);
+    for (const k of ['owner', 'fin', 'ho', 'gm', 'acc', 'view']) await assertSucceeds(getDoc(ref(as(k), kind, s)), kind + ' — ' + k);
+    await assertFails(getDoc(ref(as('ctl'), kind, s)), kind + ' — مراقب التكاليف (نطاق all خارج أدوار القراءة)');
     for (const k of ['cash', 'bm', 'reg', 'cashB']) await assertFails(getDoc(ref(as(k), kind, s)), kind + ' — ' + k + ' لا يقرأ المركزي');
     await assertFails(getDoc(ref(as('nobody'), kind, s)), kind + ' غير عضو');
   }
   await assertSucceeds(getDocs(query(collection(as('fin'), 'ops_rec'), where('kind', 'in', ALL))), 'المركز يستعلم بأنواع الخزينة (opstLoad)');
+  await assertFails(getDocs(query(collection(as('ctl'), 'ops_rec'), where('kind', 'in', ALL))), 'مراقب التكاليف لا يستعلم بالحساسة');
+  await assertSucceeds(getDocs(query(collection(as('ctl'), 'ops_rec'), where('kind', 'in', BRANCH))), 'مراقب التكاليف يقرأ الفرعية (opstReadKinds)');
+  await assertSucceeds(getDocs(query(collection(as('ctl'), 'ops_rec'), where('kind', 'in', ['stockMoves', 'whMoves']))), 'والمخزون كما كان');
+  for (const kind of BRANCH) { const s = await seedRec(kind); await assertSucceeds(getDoc(ref(as('ctl'), kind, s)), kind + ' — مراقب التكاليف'); }
   await assertSucceeds(getDocs(query(collection(as('owner'), 'ops_rec'), where('kind', 'in', ALL), where('upd', '>=', Timestamp.fromMillis(Date.now() - 864e5)))), 'التزايدي للمدير');
   for (const k of ['cash', 'bm', 'reg']) {
     await assertFails(getDocs(query(collection(as(k), 'ops_rec'), where('kind', 'in', ALL))), k + ' لا يستعلم بأنواع الخزينة كلها');
@@ -113,7 +119,11 @@ test('ث65 الشكل والحالة عند الإنشاء: الحالات من 
   await assertFails(put('fin', 'transfers', sid('h'), { eff: '2026-11-10' }), 'eff للتوريد');
   const AR = '{"reason":"سلفة طارئة — 😀","amount":500}';
   await assertSucceeds(put('fin', 'advances', sid('h'), { data: AR, digest: sha(AR) }), 'UTF-8');
-  await assertSucceeds(put('acc', 'disbursements', sid('h'), { status: 'posted' }), 'الإنشاء «مرحّلًا» مباشرة (خارج نطاق الضوابط — كما التطبيق)');
+  // (O4 أ) الإنشاء «مرحّلًا» مباشرة لمعتمدي canApproveJe وحدهم
+  for (const k of ['acc', 'fin', 'gm', 'owner']) await assertSucceeds(put(k, 'disbursements', sid('h'), { status: 'posted' }), 'إنشاء مرحّل — ' + k);
+  for (const k of ['ho', 'ctl']) await assertFails(put(k, 'disbursements', sid('h'), { status: 'posted' }), 'إنشاء مرحّل — ' + k);
+  await assertFails(put('fin', 'disbursements', sid('h'), { amtH: null }), 'أمر الصرف بلا amtH');
+  await assertFails(put('fin', 'disbursements', sid('h'), { amtH: 1.5 }), 'amtH كسري');
 });
 
 test('ث66 قفل الفترة للأنواع المالية: إنشاء وتعديل وإلغاء مرفوضة في المقفل (المدير أيضًا)، وغير المالي (الالتزامات، الورديات، مبيعات المنتجات) لا يُقفل', async () => {
@@ -153,6 +163,14 @@ test('ث67 أمر الصرف: القفل على يوم الأثر eff (لا ير
     await assertSucceeds(upd('acc', 'disbursements', late, { status: 'posted', eff: '2026-12-02' }), 'الاعتماد 2/12 بعد إقفال نوفمبر');
     const l2 = await seedRec('disbursements', { status: 'pending', date: '2026-11-28', ym: '2026-11', eff: '2026-11-28' });
     await assertFails(upd('acc', 'disbursements', l2, { status: 'rejected' }), 'انتقال بيوم أثر مقفل');
+    // (O4 ب) المبلغ ثابت إن كان يوم الأثر السابق مقفلًا — والاعتماد/التسليم في المفتوح بالمبلغ نفسه مسموح
+    const l3 = await seedRec('disbursements', { status: 'pending', date: '2026-11-28', ym: '2026-11', eff: '2026-11-28', amtH: 5000 });
+    await assertFails(upd('acc', 'disbursements', l3, { status: 'posted', eff: '2026-12-02', amtH: 6000 }), 'تغيير المبلغ وأثره السابق مقفل');
+    await assertSucceeds(upd('ho', 'disbursements', l3, { eff: '2026-12-01', data: D2, digest: sha(D2) }), 'تسليم النقد في المفتوح بالمبلغ نفسه');
+    await assertSucceeds(upd('ho', 'disbursements', l3, { amtH: 6500 }), 'وبعد أن صار أثره مفتوحًا يتغير المبلغ قبل الترحيل');
+    // (A5) أمر صرف بتاريخ 29/10 (مقفل) معلّق ثم يُعتمد 5/11 ⇒ يُنشأ سجله (البذر/الاسترداد) بيوم أثره المفتوح
+    await assertSucceeds(put('acc', 'disbursements', sid('a5'), { date: '2026-10-29', ym: '2026-10', eff: '2026-12-05', status: 'posted' }), 'الإنشاء بيوم أثر مفتوح');
+    await assertFails(put('acc', 'disbursements', sid('a5'), { date: '2026-10-29', ym: '2026-10', eff: '2026-11-29', status: 'pending' }), 'أثره مقفل');
   } finally { await seed('fin_periods', 'locks', { lockedTo: '2026-10-31', by: U.owner, at: Timestamp.now() }); }
 });
 
@@ -176,10 +194,10 @@ test('ث68 التوريد والوردية: الاستلام للمركز وال
   await assertFails(upd('fin', 'advances', a, { status: 'posted' }), 'لا حالة غير «نشط/ملغى»');
 });
 
-test('ث69 الإلغاء بعد الاعتماد (المستلم، المرحّل، المغلقة) للأدوار الأربعة وحدها، وما قبله ولما لا حالة له لكل كاتب في نطاقه — ولا حذف أبدًا', async () => {
+test('ث69 الإلغاء بعد الثبات (المستلم، المرحّل، المغلقة) للمالك والمالية والإدارة العليا وحدها (قرار المالك O2 — لا المكتب الرئيسي)، وما قبله ولما لا حالة له لكل كاتب في نطاقه — ولا حذف أبدًا', async () => {
   for (const [kind, st] of [['transfers', 'received'], ['disbursements', 'posted'], ['posShifts', 'closed']]) {
-    for (const k of (CENTRAL.includes(kind) ? ['acc', 'ctl'] : ['cash', 'bm', 'reg', 'acc', 'ctl'])) { const s = await seedRec(kind, { status: st }); await assertFails(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' — ' + k); }
-    for (const k of ['owner', 'fin', 'ho', 'gm']) { const s = await seedRec(kind, { status: st }); await assertSucceeds(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' — ' + k); }
+    for (const k of (CENTRAL.includes(kind) ? ['ho', 'acc', 'ctl'] : ['cash', 'bm', 'reg', 'ho', 'acc', 'ctl'])) { const s = await seedRec(kind, { status: st }); await assertFails(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' — ' + k); }
+    for (const k of ['owner', 'fin', 'gm']) { const s = await seedRec(kind, { status: st }); await assertSucceeds(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' — ' + k); }
   }
   for (const kind of ['advances', 'ledgerEntries', 'closingInvPays', 'appSettlements', 'fixedExpenses']) { const s = await seedRec(kind); await assertSucceeds(upd('acc', kind, s, { status: 'void', voidData: VOID }), kind + ' المحاسب يلغي ما حُذف'); }
   for (const kind of ['transfers', 'posShifts', 'productSales']) { const s = await seedRec(kind); await assertSucceeds(upd('cash', kind, s, { status: 'void', voidData: VOID }), kind + ' الفرع يلغي ما قبل الاعتماد'); }
@@ -238,7 +256,7 @@ test('تكامل: ما يكتبه opstMirror/opsrSeed في App.jsx حرفيًا 
   let recs = []; await env.withSecurityRulesDisabled(async (ctx) => { recs = (await getDocs(collection(ctx.firestore(), 'ops_rec'))).docs.map(d => ({ id: d.id, ...d.data() })); });
   const mine = recs.filter(x => /^(transfers_et|posShifts_es|disbursements_ed)/.test(x.id));
   assert.equal(E.opsrCompare('transfers', A1.transfers, mine).ok, true); assert.equal(E.opsrCompare('posShifts', A1.posShifts, mine).ok, true);
-  assert.equal(E.opsrCompare('disbursements', [ds2], mine).ok, true); assert.equal(mine.find(x => x.id === 'disbursements_ed1').eff, '2026-11-13');
+  assert.equal(E.opsrCompare('disbursements', [ds2], mine).ok, true); assert.equal(mine.find(x => x.id === 'disbursements_ed1_20261112').eff, '2026-11-13');
   // البذر: المقفل يُتخطى والمفتوح يُكتب ولا تكرار
   const L = [{ id: 'esa1', employeeId: 'e', type: 'advance', amount: 1, date: day, month: '2026-11' }, { id: 'esa2', employeeId: 'e', type: 'advance', amount: 1, date: '2026-10-05', month: '2026-10' }];
   const s1 = await E.opsrSeed('advances', L, '2026-10-31', null, cOf('owner')); assert.deepEqual([s1.ok, s1.fail, s1.locked], [1, 0, 1], s1.lastErr);
