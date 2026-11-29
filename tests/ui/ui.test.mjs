@@ -6227,7 +6227,7 @@ test('v56.81 قرار المالك: اتفاق الطرفين — حقل الم�
 
 test('v56.81 المجلس: مبلغ اتفاق أقل من النظامي — الصرف موقوف حتى يعتمده شخص آخر من المالية', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1800 } }, 'live/Hub/admin/hr:payroll');
-  await p.evaluate((x) => { window.setOrg(g => ({ ...g, employees: [x] }));
+  await p.evaluate((x) => { window.setOrg(g => ({ ...g, employees: [x], users: [...g.users, { id: 'u10', name: 'ليلى', email: 'f@x.sa', role: 'finance_department' }] }));
     window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'eo', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e9', branchId: 'b1', amt: 44991.79 }], total: 44991.79, noPost: true }] })); }, eosbEmp);
   const fillIn = async () => { await p.click('[data-eosb-open="e9"]'); await p.waitForSelector('[data-eosb-breakdown]'); await p.fill('[data-eosb-end]', '2024-12-31');
     await p.selectOption('[data-eosb-reason]', 'mutual'); await p.fill('[data-eosb-agreed]', '30000'); await p.fill('[data-eosb-agreed-ref]', 'اتفاق إنهاء 9'); await p.waitForTimeout(150); };
@@ -6240,5 +6240,12 @@ test('v56.81 المجلس: مبلغ اتفاق أقل من النظامي — ا
   await p.click('[data-eosb-agree-ap]'); await p.waitForTimeout(300);
   assert.match(await p.locator('[data-eosb-agree-ok]').innerText(), /ليلى/);
   assert.deepEqual(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'eos_agree_ok').map(x => [x.by, x.role])), [['u10', 'finance_department']]);
+  // الدور الحالي: لو تغيّر دور المعتمد يسقط الاعتماد
+  await p.evaluate(() => window.setOrg(g => ({ ...g, users: g.users.map(u => u.id === 'u10' ? { ...u, role: 'accountant' } : u) }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-eosb-agree-ok]').count(), 0, 'تغيّر الدور ⇒ لا اعتماد');
+  await p.click('.modal-f button:has-text("إغلاق")'); await p.waitForTimeout(150);
+  // إعدادات نهاية الخدمة: للاطلاع فقط لغير مسؤول النظام
+  await p.click('[data-eosb-cfg-open]'); await p.waitForSelector('[data-eosb-cfg]');
+  assert.equal(await p.locator('[data-eosb-cfg-ro]').count(), 1); assert.equal(await p.locator('[data-eosb-cfg-save]').count(), 0); assert.equal(await p.locator('[data-eosb-cfg-prov]').isDisabled(), true);
   assert.deepEqual(errs, []); await ctx.close();
 });

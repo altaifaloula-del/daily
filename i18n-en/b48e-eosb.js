@@ -123,4 +123,5 @@ export default {
 "بانتظار اعتماد شخص آخر من المالية أو الإدارة العليا أو مسؤول النظام": "Awaiting approval by someone else from finance, top management or the system admin",
 "أُرسل الطلب — يعتمده شخص آخر من المالية أو الإدارة العليا أو مسؤول النظام ✓": "Request sent — someone else from finance, top management or the system admin approves it ✓",
 "اعتُمد المبلغ المتفق عليه ✓": "Agreed amount approved ✓",
+"للاطلاع فقط — تعديل إعدادات نهاية الخدمة لمسؤول النظام وحده.": "View only — editing end-of-service settings is for the system admin only.",
 };

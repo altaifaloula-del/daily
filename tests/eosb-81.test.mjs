@@ -291,10 +291,22 @@ test('المجلس (د): مبلغ اتفاق أقل من النظامي يحتا
   const req = { id: 'r1', kind: 'eos_agree', empId: 'e1', endDate: '2025-03-14', amt: 6000, ref: 'اتفاق 13', computed: 8250, by: 'u1', byName: 'أ', at: '2026-11-29T10:00:00' };
   assert.deepEqual([E.eosAgreeState({}, 'e1', c).req, E.eosAgreeState({}, 'e1', c).ok], [null, false]);
   assert.equal(E.eosAgreeState({ ledgerEntries: [req] }, 'e1', c).ok, false, 'طلب بلا اعتماد');
-  assert.equal(E.eosAgreeState({ ledgerEntries: [req, { id: 'a0', kind: 'eos_agree_ok', reqId: 'r1', by: 'u1' }] }, 'e1', c).ok, false, 'المُدخِل لا يعتمد');
-  assert.equal(E.eosAgreeState({ ledgerEntries: [req, { id: 'a1', kind: 'eos_agree_ok', reqId: 'r1', by: 'u2' }] }, 'e1', c).ok, true);
+  assert.equal(E.eosAgreeState({ ledgerEntries: [req, { id: 'a0', kind: 'eos_agree_ok', reqId: 'r1', by: 'u1' }] }, 'e1', c, { users: [{ id: 'u1', role: 'finance_department' }] }).ok, false, 'المُدخِل لا يعتمد');
+  // المراجعة الأمنية: الدور الحالي للمعتمد من مستخدمي المنشأة لا المكتوب في السجل
+  const U = (role, x = {}) => ({ users: [{ id: 'u1', role: 'accountant' }, { id: 'u2', role, ...x }] });
+  const okRec = { ledgerEntries: [req, { id: 'a1', kind: 'eos_agree_ok', reqId: 'r1', by: 'u2', role: 'finance_department' }] };
+  assert.equal(E.eosAgreeState(okRec, 'e1', c, U('finance_department')).ok, true, 'المالية');
+  assert.equal(E.eosAgreeState(okRec, 'e1', c, U('general_management')).ok, true);
+  assert.equal(E.eosAgreeState(okRec, 'e1', c).ok, false, 'بلا مستخدمي المنشأة لا اعتماد');
+  assert.equal(E.eosAgreeState(okRec, 'e1', c, U(undefined)).ok, false, 'بلا دور');
+  assert.equal(E.eosAgreeState(okRec, 'e1', c, U('cost_controller')).ok, false, 'دور غير مخوّل رغم المكتوب في السجل');
+  assert.equal(E.eosAgreeState(okRec, 'e1', c, U('finance_department', { isActive: false })).ok, false, 'مستخدم موقوف');
+  assert.equal(E.eosAgreeState(okRec, 'e1', c, { users: [{ id: 'u1', role: 'accountant' }] }).ok, false, 'مستخدم محذوف');
+  assert.equal(E.eosAgreeState(okRec, 'e1', c, U('accountant')).ok, false, 'تغيّر دوره بعد الاعتماد ⇒ لا اعتماد');
+  const self = { ledgerEntries: [req, { id: 'a2', kind: 'eos_agree_ok', reqId: 'r1', by: 'u1' }] };
+  assert.equal(E.eosAgreeState(self, 'e1', c, { users: [{ id: 'u1', role: 'system_admin' }] }).ok, false, 'الطالب لا يعتمد ولو صار مخوّلًا');
   const c2 = calc('2022-03-15', '2025-03-14', 'mutual', W2, { agreed: { amt: 5000, ref: 'اتفاق 13' } });
-  assert.equal(E.eosAgreeState({ ledgerEntries: [req, { id: 'a1', kind: 'eos_agree_ok', reqId: 'r1', by: 'u2' }] }, 'e1', c2).ok, false, 'تغيير المبلغ يُسقط الاعتماد');
+  assert.equal(E.eosAgreeState(okRec, 'e1', c2, U('finance_department')).ok, false, 'تغيير المبلغ يُسقط الاعتماد');
   assert.equal(E.eosAgreeCanApprove({ id: 'u2', role: 'finance_department' }, req), true);
   assert.equal(E.eosAgreeCanApprove({ id: 'u1', role: 'system_admin' }, req), false, 'غير من أدخله');
   assert.equal(E.eosAgreeCanApprove({ id: 'u3', role: 'accountant' }, req), false, 'دور غير مخوّل');

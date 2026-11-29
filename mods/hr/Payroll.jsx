@@ -111,7 +111,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (EOS.paid[emp.id]) return say('صُرفت مخالصة هذا الموظف مسبقًا', 'no');
     const D = (f.payDate || today());
     const empEnded = { ...emp, isActive: false, endDate: calc.endDate };
-    { const AG = eosAgreeState(ops, emp.id, calc.c); if (AG.need && !AG.ok) return say('المبلغ المتفق عليه أقل من المكافأة النظامية — يحتاج اعتمادًا ثانيًا من المالية أو الإدارة العليا أو مسؤول النظام (غير من أدخله) قبل تسجيل الصرف', 'no'); }
+    { const AG = eosAgreeState(ops, emp.id, calc.c, org); if (AG.need && !AG.ok) return say('المبلغ المتفق عليه أقل من المكافأة النظامية — يحتاج اعتمادًا ثانيًا من المالية أو الإدارة العليا أو مسؤول النظام (غير من أدخله) قبل تسجيل الصرف', 'no'); }
     if (calc.dedTot > 0) return say('الخصومات تُعرض وتُطبع فقط في هذا الإصدار — تسجيل الصرف مع خصم يحتاج اعتماد المعالجة المحاسبية؛ احذف الخصم لتسجيل الصرف وسجّله بسند مستقل', 'no');
     const cumEnd = eosCumAt(empEnded, calc.endDate, eosCtx(org, ops));
     const topUp = r2(cumEnd - (EOS.bal[emp.id] || 0));
@@ -124,7 +124,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (!window.confirm('صرف مخالصة ' + emp.name + ' بـ ' + money(calc.total) + ' وإيقاف الموظف بتاريخ ' + calc.endDate + '؟')) return;
     const ok1 = await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === emp.id ? { ...x, isActive: false, endDate: calc.endDate } : x) }), { actionType: 'update', targetType: 'user_account', targetId: emp.id, title: 'إنهاء خدمة موظف', details: emp.name + ' · ' + calc.endDate });
     if (!ok1) return;
-    const ok = await commit(d => ({ ...d, ledgerEntries: [...recs, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-pay-' + emp.id, need: 'post', title: 'صرف مخالصة نهاية الخدمة', details: emp.name + ' · ' + money(calc.total) + (eosAgreeState(ops, emp.id, calc.c).appr ? ' · اعتماد ثانٍ: ' + eosAgreeState(ops, emp.id, calc.c).appr.byName : '') + (calc.c.agreed ? ' · مبلغ متفق عليه ' + money(calc.c.agreed.amt) + ' بدل المحسوب ' + money(calc.c.computed) + ' (مرجع: ' + calc.c.agreed.ref + ')' : '') });
+    const ok = await commit(d => ({ ...d, ledgerEntries: [...recs, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-pay-' + emp.id, need: 'post', title: 'صرف مخالصة نهاية الخدمة', details: emp.name + ' · ' + money(calc.total) + (eosAgreeState(ops, emp.id, calc.c, org).appr ? ' · اعتماد ثانٍ: ' + eosAgreeState(ops, emp.id, calc.c, org).appr.byName : '') + (calc.c.agreed ? ' · مبلغ متفق عليه ' + money(calc.c.agreed.amt) + ' بدل المحسوب ' + money(calc.c.computed) + ' (مرجع: ' + calc.c.agreed.ref + ')' : '') });
     if (ok) { setEosF(null); say('سُجّل صرف المخالصة واستُخدم المخصص ✓'); }
   };
   const exportWPS = async () => {
@@ -528,7 +528,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                 {num(eosF.dedAmt) > 0 && <Field label="بيان الخصم"><input className="inp" value={eosF.dedNote || ''} onChange={e => setEosF(f => ({ ...f, dedNote: e.target.value.slice(0, 80) }))} /></Field>}
               </div>
               <EosBreakdown c={c} legacy={legacy} />
-              {(() => { const AG = eosAgreeState(ops, emp.id, c); if (!AG.need) return null;
+              {(() => { const AG = eosAgreeState(ops, emp.id, c, org); if (!AG.need) return null;
                 const reqA = async () => { const rec = { id: uid('eag'), kind: 'eos_agree', empId: emp.id, name: emp.name, branchId: emp.branchId || '', reason: 'mutual', endDate: c.endDate, amt: c.agreed.amt, ref: c.agreed.ref, computed: c.computed, by: me.id, byName: me.name, at: nowISO() };
                   const ok = await commit(d => ({ ...d, ledgerEntries: [rec, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-agree-' + emp.id, title: 'طلب اعتماد مبلغ اتفاق إنهاء أقل من المكافأة النظامية', details: emp.name + ' · ' + money(c.agreed.amt) + ' بدل ' + money(c.computed) + ' (مرجع: ' + c.agreed.ref + ')' });
                   if (ok) say('أُرسل الطلب — يعتمده شخص آخر من المالية أو الإدارة العليا أو مسؤول النظام ✓'); };
@@ -589,7 +589,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
       })()}
 
       {eosCfgF && (() => {
-        const f = eosCfgF; const isAdm = !!(ROLES[me.role] || {}).admin;
+        const f = eosCfgF; const isAdm = me.role === 'system_admin';   // v56.81 (المراجعة الأمنية): التعديل لمسؤول النظام وحده (كقاعدة كتابة مستند المنشأة)
         const save = async () => {
           if (!isAdm) return;
           const g = String(f.unpaidGrace).trim(); if (g !== '' && !(/^\d{1,3}$/.test(g))) return say('أيام الإجازة بلا أجر المحتسبة رقم صحيح', 'no');
@@ -604,6 +604,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           <Modal title="إعدادات مكافأة نهاية الخدمة" icon={ShieldCheck} onClose={() => setEosCfgF(null)}
             foot={<><button className="btn gh" onClick={() => setEosCfgF(null)}>إغلاق</button>{isAdm && <button className="btn pri" onClick={save} data-eosb-cfg-save><Check size={14} />حفظ</button>}</>}>
             <div data-eosb-cfg style={{ fontSize: 12.5 }}>
+              {!isAdm && <div className="note" data-eosb-cfg-ro>للاطلاع فقط — تعديل إعدادات نهاية الخدمة لمسؤول النظام وحده.</div>}
               <label className="row" style={{ gap: 7, cursor: 'pointer', margin: '6px 0' }}><input type="checkbox" disabled={!isAdm} checked={!!f.prov81} onChange={e => setEosCfgF(x => ({ ...x, prov81: e.target.checked }))} data-eosb-cfg-prov />المخصص الشهري بالمحرك المصحَّح (مطفأ افتراضيًا — يحتاج موافقة المالك)</label>
               <Field label="احتساب أجزاء السنة"><select className="sel" disabled={!isAdm} value={f.method} onChange={e => setEosCfgF(x => ({ ...x, method: e.target.value }))}>{EOSB_METHODS.map(m => <option key={m.k} value={m.k}>{m.ar}</option>)}</select></Field>
               {f.method === 'days365' && <div className="note" style={{ color: 'var(--amber)' }} data-eosb-cfg-warn>تنبيه: «الأيام ÷ 365» تحتسب السنوات الكبيسة أكثر من سنة (عشر سنوات تقويمية = 10.007 تقريبًا)، فتُغيّر النتيجة عند حدود المادة 85 (سنتان، خمس، عشر) بيوم أو يومين عن التقويم. الافتراضي التقويمي الدقيق؛ لا تختر هذه الطريقة إلا بتأكيد نظامي.</div>}

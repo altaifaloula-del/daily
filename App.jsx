@@ -1938,12 +1938,16 @@ function eosProvOffBlock(org, ops) {
  *  (kind: eos_agree / eos_agree_ok) بلا أثر محاسبي، ويُسجَّلان في سجل التدقيق. */
 const EOS_AGREE_APPROVERS = ['finance_department', 'general_management', 'system_admin'];
 const eosAgreeNeeds = (c) => !!(c && c.ok && c.agreed && c.agreed.amt < c.computed - 0.004);
-function eosAgreeState(ops, empId, c) {
+/** v56.81 (المراجعة الأمنية): المعتمد يُتحقق منه بدوره **الحالي** في مستخدمي المنشأة (لا بالدور المكتوب في السجل)،
+ *  نشطًا، ومن الأدوار المخوّلة، وغير من طلب — وإلا فلا اعتماد. بلا org ⇒ لا اعتماد. */
+const eosAgreeValidAppr = (org, req, x) => { const u = ((org && org.users) || []).find(v => v && v.id === x.by);
+  return !!(u && u.isActive !== false && EOS_AGREE_APPROVERS.includes(u.role) && x.by && x.by !== req.by); };
+function eosAgreeState(ops, empId, c, org) {
   if (!eosAgreeNeeds(c)) return { need: false, req: null, ok: true, appr: null };
   const L = (ops && ops.ledgerEntries) || [];
   const req = L.filter(x => x.kind === 'eos_agree' && x.empId === empId && Math.abs((Number(x.amt) || 0) - c.agreed.amt) < 0.005 && x.ref === c.agreed.ref && x.endDate === c.endDate && Math.abs((Number(x.computed) || 0) - c.computed) < 0.005)
     .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
-  const appr = req ? L.find(x => x.kind === 'eos_agree_ok' && x.reqId === req.id && x.by !== req.by) || null : null;
+  const appr = req ? L.find(x => x.kind === 'eos_agree_ok' && x.reqId === req.id && eosAgreeValidAppr(org, req, x)) || null : null;
   return { need: true, req, ok: !!appr, appr };
 }
 const eosAgreeCanApprove = (me, req) => !!(me && req && EOS_AGREE_APPROVERS.includes(me.role) && me.id && me.id !== req.by);
