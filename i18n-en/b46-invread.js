@@ -1,6 +1,6 @@
 /* v56.77 دفعة الترجمة b46 — المرحلة 3: «القراءة من السجلات المحمية» لسجلات المخزون (الفترة المفتوحة) في صيانة النظام */
 export default {
-"المصدر: السجلات المحمية (الفترة المفتوحة)": "Source: protected records (open period)",
+"المقابلة مع السجلات المحمية مفعّلة (الفترة المفتوحة) — الأرقام من الملف": "Checking against protected records is on (open period) — figures come from the document",
 "إعادة القراءة إلى الملف": "Switch reading back to the document",
 "يُقابَل الآن": "Now checking",
 "سجل مخزون من الفترة المفتوحة بسجلاته المحمية (المعروض والقيود من الملف)": "open-period inventory records against their protected records (display and entries from the document)",
@@ -26,8 +26,17 @@ export default {
 "المطابقة لم تشمل كل أنواع المخزون — أعد المطابقة": "The reconciliation did not cover all inventory kinds — reconcile again",
 "القراءة من السجلات (الفترة المفتوحة):": "Reading from records (open period):",
 "✓ المطابقة نظيفة — يمكن التحويل": "✓ Reconciliation is clean — reading can be switched",
+"لا يوجد تاريخ إقفال بعد — القراءة من السجلات كانت ستقرأ تاريخ المخزون كله سجلًا سجلًا (تكلفة قراءة عالية). أقفل الفترات المنتهية أولًا من المحاسبة ← الإقفال": "There is no lock date yet — reading from records would read the whole inventory history record by record (high read cost). Lock the finished periods first from Accounting → Closing",
+"ناقص — تجاوز الحد: نافذة الفترة المفتوحة أكبر من 3000 سجل لكل استعلام — يُعرض الملف وحده": "Incomplete — limit exceeded: the open-period window is larger than 3000 records per query — the document alone is shown",
+"ناقص — تجاوز الحد: نافذة الفترة المفتوحة أكبر من 3000 سجل لكل استعلام — يُعرض الملف وحده — لا علامات حتى تُقفل الفترات المنتهية فتصغر النافذة.": "Incomplete — limit exceeded: the open-period window is larger than 3000 records per query — the document alone is shown — no flags until finished periods are locked and the window shrinks.",
+"أقرّ قفل الفترات رغم فروق مقابلة سجلات المخزون": "Confirmed period lock despite inventory record check differences",
 };
 export const RX = [
+  [/^⚠ سجلات المخزون: (.+)$/, '⚠ Inventory records: $1'],
+  [/^ سجل معتمد\/مستلم في الأشهر التي ستُقفل فيه فرق مفتوح مع سجله المحمي \(الحالة أو المحتوى أو البصمة\) — القائمة في صيانة النظام\. القفل يتطلب تأكيدًا صريحًا يُسجَّل في سجل التدقيق\.$/, ' approved/received records in the months being locked have an open difference with their protected record (status, content or digest) — the list is in System Maintenance. Locking requires an explicit confirmation recorded in the audit log.'],
+  [/^لم تُفعَّل القراءة — (.+)$/, 'Reading was not enabled — $1'],
+  [/^لم تُحمَّل السجلات بعد على هذا الجهاز — يُعرض الملف\. آخر مقابلة: (.+) \(ليست حالية\)$/, 'Records not loaded on this device yet — the document is shown. Last check: $1 (not current)'],
+  [/^(.+) — منها (\d+) أُنشئ قبل الإقفال وأثره بعده: لا يُنسخ الآن \(قرار المالك\)$/, '$1 — of which $2 created before the lock with effect after it: cannot be copied now (owner decision)'],
   [/^فروق في الفترة المفتوحة: (.+)$/, 'Differences in the open period: $1'],
   [/^تعذّرت قراءة السجلات المحمية \((.+)\) — يُعرض الملف كما هو، والحفظ لا يتأثر\.$/, 'Could not read protected records ($1) — the document is shown as is, and saving is not affected.'],
 ];

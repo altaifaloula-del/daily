@@ -48,6 +48,23 @@
         { "fieldPath": "kind", "order": "ASCENDING" },
         { "fieldPath": "date", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "ops_rec",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "kind", "order": "ASCENDING" },
+        { "fieldPath": "eff", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ops_rec",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "kind", "order": "ASCENDING" },
+        { "fieldPath": "branchId", "order": "ASCENDING" },
+        { "fieldPath": "eff", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

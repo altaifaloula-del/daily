@@ -59,3 +59,6 @@
 - لا كتابة جديدة في أي مجموعة، ولا تغيير في شكل `ops_rec`، ولا قاعدة ولا فهرس جديد: الاستعلامات تستعمل فهارس v56.76 (`kind, date DESC` للمركز؛ `kind, branchId, date DESC` للفرع؛ `branchId, upd` للتزايدي، و`upd` المفرد التلقائي للمركز).
 - علامات عرض جديدة `_opsrUnrec` / `_opsrContentDiff` / `_opsrStatusDiff` / `_opsrDigestBad` / `_opsrMetaDiff` على عناصر الأنواع الستة في الذاكرة فقط — تُنزع في `commit` قبل أي حفظ ونسخ (`p3Unflag`).
 - ذاكرة الجهاز: `mq_p3_inc_v1:opsw:<المشروع>:<البريد>` = `{ n, maxAt, full, scope }` (عدد وآخر لحظة ونطاق «تاريخ الإقفال|الفروع» — بلا بيانات).
+- **فهرسان جديدان (إضافيان)** في `firestore.indexes.json` (قرار المالك D4 — التحويل بتاريخ أثره): `ops_rec (kind ASC, eff DESC)` و`ops_rec (kind ASC, branchId ASC, eff DESC)`. يُنشران مع الدمج إلى `main`.
+- **الدليل `dir` (أجهزة الفروع):** ثلاثة حقول جديدة منطقية فقط `posRecords: {on, read}`، `finRecords: {on, read}`، `opsRecords: {inv: {on, read}}` (إصلاح خلل منذ v56.4). بعد النشر تبدأ أجهزة الفروع ذات المفاتيح المفعّلة كتابة `pos_orders` و`ops_rec` لفرعها.
+- سجل التدقيق: إدخال جديد عند قفل الفترات رغم فروق مقابلة سجلات المخزون (`targetType: period_lock`، `targetId: opsRecords`).

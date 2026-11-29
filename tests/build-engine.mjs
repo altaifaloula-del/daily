@@ -71,7 +71,8 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   'OPSR_KINDS', 'OPSR_POLICY', 'OPSR_AR', 'OPSR_SPECS', 'OPSR_BATCH', 'OPSR_VOID_ROLES', 'OPSR_VOID_MSG', 'OPSR_SOD_MSG', 'opsrVoidBlock', 'opsrOn', 'opsrEff', 'opsrSentH', 'opsrSaleAuto', 'opsrUpdWhy', 'opsrSrc', 'opsrKey', 'opsrStatus', 'opsrDate', 'opsrData', 'opsrOk', 'opsrHook', 'opsrPlan', 'opsrPayload', 'opsrExec', 'opsrMirror', 'opsrState',
   'opsrCompare', 'opsrCompareAll', 'opsrDiffFields', 'opsrFieldAr', 'opsrDiagRows', 'opsrSeed',
   // v56.77 — المرحلة 3: تحويل قراءة سجلات المخزون (الفترة المفتوحة)
-  'opsrReadOn', 'opsrReadMerge', 'opsrReadOps', 'opsrReadGate', 'opsrReadAnomalies', 'opsrReadable', 'opsrWinLoad', 'opsrReadMeter', 'opsrSig', 'opsrRevRows', 'OPSR_REV_AR'];
+  'opsrReadOn', 'opsrReadMerge', 'opsrReadOps', 'opsrReadGate', 'opsrReadAnomalies', 'opsrReadable', 'opsrWinLoad', 'opsrReadMeter', 'opsrSig', 'opsrRevRows', 'OPSR_REV_AR',
+  'opsrCloseWarn', 'opsrWinDay', 'opsrRecWinDay', 'OPSR_WIN_CAP', 'OPSR_NOLOCK_MSG', 'OPSR_CAP_MSG', 'opsrSetView', 'opsrViewStats'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

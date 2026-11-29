@@ -195,7 +195,18 @@ test('بوابة التفعيل: مطابقة نظيفة للفترة المفت
   assert.equal(E.opsrReadGate(null).ok, false); assert.match(E.opsrReadGate(null).why, /مطابقة/);
   assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT) }).ok, true);
   const ex = { id: 'whMoves_wz', kind: 'whMoves', src: 'wz', branchId: 'b1', date: '2026-11-20', status: 'posted', data: '{}', digest: sha('{}') };
-  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, [...recs, ex], LT) }).ok, true, 'الزائد لا يمنع (قائمة المراجعة)');
+  // (D2 قرار المالك) الأنواع المالية: الزائد يمنع التفعيل؛ وغيرها يذهب زائدها لقائمة المراجعة
+  assert.match(E.opsrReadGate({ all: E.opsrCompareAll(raw, [...recs, ex], LT) }).why, /حركات مستودعات الفروع \(ناقص 0 · مختلف 0 · زائد 1\)/, 'زائد مالي يمنع');
+  const exW = { id: 'wasteRequests_wz', kind: 'wasteRequests', src: 'wz', branchId: 'b1', date: '2026-11-20', status: 'pending', data: '{}', digest: sha('{}') };
+  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, [...recs, exW], LT) }).ok, true, 'زائد غير مالي لا يمنع (قائمة المراجعة)');
+  const exV = { ...ex, id: 'whMoves_wv', src: 'wv', status: 'void' };
+  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, [...recs, exV], LT) }).ok, true, 'الملغى ليس زائدًا');
+  // (S1) بلا تاريخ إقفال ⇒ لا تفعيل (كانت النافذة ستقرأ التاريخ كله)؛ (S2) نافذة تجاوزت الحد أو تعذّرت ⇒ لا تفعيل
+  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT), lt: '0000-00-00' }).why, E.OPSR_NOLOCK_MSG);
+  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT), lt: LT }).ok, true);
+  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT), lt: LT, win: { err: 'capped', capped: true } }).why, E.OPSR_CAP_MSG);
+  assert.match(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT), lt: LT, win: { err: 'permission-denied' } }).why, /permission-denied/);
+  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT), lt: LT, win: null }).ok, true, 'خارج Firestore (null) لا يمنع');
   assert.match(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs.filter(r => r.id !== 'wasteRequests_wr1'), LT) }).why, /طلبات اعتماد الهدر \(ناقص 1 · مختلف 0\)/);
   const d = clone(raw); d.countSessions[0].lines[0].final = 16;
   assert.match(E.opsrReadGate({ all: E.opsrCompareAll(d, recs, LT) }).why, /جلسات الجرد الأعمى \(ناقص 0 · مختلف 1\)/);
@@ -220,11 +231,11 @@ function fakeSdk(store, o = {}) {
   const meter = { reads: 0, queries: 0, log: [] }, cache = new Map();
   const ms = (t) => t && t.ms != null ? t.ms : t;
   const pass = (d, [f, op, v]) => op === '==' ? d.data[f] === v : op === 'in' ? v.includes(d.data[f]) : op === '>' ? ms(d.data[f]) > ms(v) : ms(d.data[f]) >= ms(v);
-  const run = (q, src) => [...src.values()].filter(d => d.col === q.col && q.w.every(w => pass(d, w)));
+  const run = (q, src) => [...src.values()].filter(d => d.col === q.col && q.w.every(w => pass(d, w))).slice(0, q.l || Infinity);
   const snap = (L) => ({ docs: L.map(d => ({ id: d.id, data: () => d.data })) });
   const f = { db: {}, Timestamp: { fromMillis: (m) => ({ ms: m, toMillis: () => m }) },
-    collection: (db, col) => ({ col, w: [] }), where: (f2, op, v) => ({ w: [f2, op, v] }), orderBy: (f2, dir) => ({ o: [f2, dir] }),
-    query: (q, ...c) => ({ col: q.col, w: [...q.w, ...c.filter(x => x.w).map(x => x.w)], o: c.filter(x => x.o).map(x => x.o) }),
+    collection: (db, col) => ({ col, w: [] }), where: (f2, op, v) => ({ w: [f2, op, v] }), orderBy: (f2, dir) => ({ o: [f2, dir] }), limit: (n) => ({ l: n }),
+    query: (q, ...c) => ({ col: q.col, w: [...q.w, ...c.filter(x => x.w).map(x => x.w)], o: c.filter(x => x.o).map(x => x.o), l: (c.find(x => x.l) || {}).l }),
     getDocs: async (q) => { if (o.err) throw Object.assign(new Error('x'), { code: o.err }); const L = run(q, store); meter.queries++; meter.reads += Math.max(1, L.length); meter.log.push(q); L.forEach(d => cache.set(d.id, d)); return snap(L); },
     getDocsFromCache: async (q) => snap(run(q, cache)) };
   return { c: { f, email: 'a@x.test' }, meter };
@@ -239,9 +250,11 @@ test('تكلفة القراءة (SDK وهمي): النافذة المفتوحة 
   const { c, meter } = fakeSdk(store);
   const m0 = E.opsrReadMeter().total;
   const w1 = await E.opsrWinLoad([], true, LT, c);
-  assert.deepEqual([w1.full, w1.list.length, meter.reads], [true, 70, 70], 'أول تحميل: النافذة المفتوحة (70) لا المجموعة (470)');
+  assert.deepEqual([w1.full, w1.list.length, meter.reads], [true, 70, 71], 'أول تحميل: النافذة المفتوحة (70 + استعلام التحويلات بتاريخ الأثر فارغ = 1) لا المجموعة (470)');
   assert.ok(w1.list.every(r => r.date > LT));
   assert.deepEqual(meter.log[0].w, [['kind', 'in', E.OPSR_KINDS], ['date', '>', LT]]); assert.deepEqual(meter.log[0].o, [['date', 'desc']], 'فهرس kind+date↓ القائم');
+  assert.deepEqual(meter.log[1].w, [['kind', '==', 'whTransfers'], ['eff', '>', LT]]); assert.deepEqual(meter.log[1].o, [['eff', 'desc']], '(D4) فهرس kind+eff↓ — v56.77');
+  assert.ok(meter.log.slice(0, 2).every(q => q.l === E.OPSR_WIN_CAP), '(S2) حد لكل استعلام');
   const b2 = meter.reads, w2 = await E.opsrWinLoad([], true, LT, c);
   assert.equal(w2.full, false); assert.equal(w2.list.length, 70); assert.ok(meter.reads - b2 <= 4, 'بلا تغيير: استعلام upd واحد + نافذة التداخل — الفعلي ' + (meter.reads - b2));
   assert.deepEqual(meter.log.at(-1).w.map(x => x[0] + x[1]), ['upd>=']);
@@ -255,13 +268,14 @@ test('تكلفة القراءة (SDK وهمي): النافذة المفتوحة 
   assert.equal(E.opsrReadMeter().total - m0, meter.reads, 'مجموع الجلسة في البطاقة = كل ما قُرئ'); assert.equal(E.opsrReadMeter().last, w3.reads);
   // تقدّم تاريخ الإقفال ⇒ نافذة جديدة كاملة (أصغر) مرة
   const b4 = meter.reads, w4 = await E.opsrWinLoad([], true, '2026-11-15', c);
-  assert.equal(w4.full, true); assert.ok(w4.list.every(r => r.date > '2026-11-15')); assert.equal(meter.reads - b4, w4.list.length);
+  assert.equal(w4.full, true); assert.ok(w4.list.every(r => r.date > '2026-11-15')); assert.equal(meter.reads - b4, w4.list.length + 1);
   // الفرع: استعلام لكل فرع بفهرس kind+branchId+date↓ — لا سجلات المركز (فرع '') ولا الفرع الآخر
   const { c: cb, meter: mb } = fakeSdk(store);
   const wb = await E.opsrWinLoad(['b1'], false, LT, cb);
   assert.ok(wb.list.length > 0 && wb.list.every(r => r.branchId === 'b1' && r.kind === 'whMoves'));
   assert.deepEqual(mb.log[0].w, [['kind', 'in', E.OPSR_KINDS], ['branchId', '==', 'b1'], ['date', '>', LT]]);
-  assert.equal(mb.reads, wb.list.length);
+  assert.deepEqual(mb.log[1].w, [['kind', '==', 'whTransfers'], ['branchId', '==', 'b1'], ['eff', '>', LT]], '(D4) فهرس kind+branchId+eff↓');
+  assert.equal(mb.reads, wb.list.length + 1);
   assert.deepEqual(await E.opsrWinLoad([], false, LT, cb), { lt: LT, central: false, brs: [], list: [], reads: 0, full: false, why: 'none' }, 'بلا فروع ⇒ لا قراءة');
   delete globalThis.localStorage;
 });
@@ -281,7 +295,8 @@ test('التكامل: البطاقة (مسؤول النظام) — البواب�
   const src = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
   const body = src.slice(src.indexOf('export function InvRecordsCard'), src.indexOf('\n}\n', src.indexOf('export function InvRecordsCard')));
   assert.match(body, /disabled=\{!!busy \|\| \(!reading && !gate\.ok\)\}/);
-  assert.match(body, /if \(!reading\) \{ const g = opsrReadGate\(await check\(\)\); if \(!g\.ok\) return say\('أُعيدت المطابقة قبل التفعيل/);
+  assert.match(body, /if \(!reading\) \{ const r2 = await check\(\); let g = opsrReadGate\(r2\); if \(!g\.ok\) return say\('أُعيدت المطابقة قبل التفعيل/);
+  assert.match(body, /g = opsrReadGate\(\{ \.\.\.r2, win \}\)/, '(S2) فحص النافذة لحظة التفعيل');
   assert.match(body, /window\.confirm\('تحويل قراءة سجلات المخزون/); assert.match(body, /targetId: 'opsRecords', title: reading \? 'أعاد قراءة سجلات المخزون إلى الملف'/);
   assert.match(body, /readSince: nowISO\(\)/); assert.ok(body.includes('إعادة القراءة إلى الملف'));
   assert.match(body, /opsrRawOps\(\)/, 'المطابقة على الملف الخام'); assert.match(body, /data-opsr-revxls/); assert.match(body, /data-opsr-meter/);
@@ -294,4 +309,94 @@ test('التكامل: البطاقة (مسؤول النظام) — البواب�
   assert.match(app, /const ow = opsOnRead && netOn \? opsW : null;/, 'دون اتصال ⇒ الملف وحده');
   const ix = JSON.parse(fs.readFileSync(new URL('../firestore.indexes.json', import.meta.url), 'utf8')).indexes.filter(i => i.collectionGroup === 'ops_rec').map(i => i.fields.map(f => f.fieldPath + ':' + f.order).join(','));
   for (const want of ['kind:ASCENDING,date:DESCENDING', 'kind:ASCENDING,branchId:ASCENDING,date:DESCENDING', 'branchId:ASCENDING,upd:ASCENDING']) assert.ok(ix.includes(want), 'فهرس قائم: ' + want);
+});
+
+// ═══ ٥) بعد المراجعتين المستقلتين وقرارات المالك (2026-11-29) ═══
+test('(D4 قرار المالك) التحويل بتاريخ أثره: أُنشئ 30-10 (مقفل) وصُرف واستُلم 10-11 (مفتوح) ⇒ يُقابَل ويُعلَّم عند الاختلاف، ويُحمَّل باستعلام eff', async () => {
+  const org = ON(org0()), raw = raw0();
+  const tr = { id: 'wtr9', no: 'REQ-9', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', lines: [{ itemId: 'i1', qtyReq: 3, qtySent: 3, qtyRecv: 3 }], status: 'received',
+    requestedBy: 'خالد', at: '2026-10-30T07:00:00', sentDate: '2026-11-10', receivedDate: '2026-11-10' };
+  assert.equal(E.opsrDate('whTransfers', tr), '2026-10-30'); assert.equal(E.opsrWinDay('whTransfers', tr), '2026-11-10');
+  const r = { id: 'whTransfers_wtr9', ...E.recRecord(E.OPSR_SPECS.whTransfers, tr) }; assert.equal(r.eff, '2026-11-10'); assert.equal(E.opsrRecWinDay(r), '2026-11-10');
+  const W = { lt: LT, central: true, brs: [], list: [...winOf(raw).list, r] };
+  const bl = { ...raw, whTransfers: [...raw.whTransfers, tr] };
+  let out = E.opsrReadOps(org, bl, W);
+  assert.equal(out.ops.whTransfers, bl.whTransfers, 'مطابق ⇒ بلا علامة'); assert.equal(out.view.kinds.whTransfers.fromRec, 2);
+  const bl2 = { ...raw, whTransfers: [...raw.whTransfers, { ...tr, lines: [{ itemId: 'i1', qtyReq: 3, qtySent: 3, qtyRecv: 2 }] }] };
+  out = E.opsrReadOps(org, bl2, W);
+  assert.equal(out.ops.whTransfers[1]._opsrContentDiff, true, 'الاختلاف يُعلَّم'); assert.deepEqual(out.view.review.map(x => x.id + '/' + x.why + '/' + x.eff), ['wtr9/content/2026-11-10']);
+  out = E.opsrReadOps(org, bl, winOf(raw));
+  assert.equal(out.ops.whTransfers[1]._opsrUnrec, true, 'في النافذة بلا سجل ⇒ علامة');
+  // المطابقة والبوابة بتاريخ الأثر: ناقص في الفترة المفتوحة رغم أن إنشاءه مقفل — والبوابة تذكر أنه لا يُنسخ الآن
+  const all = E.opsrCompareAll(bl, recsOf(raw), LT);
+  assert.equal(all.whTransfers.open.missing.length, 1);
+  assert.match(E.opsrReadGate({ all, lt: LT }).why, /التحويلات المخزنية \(ناقص 1 · مختلف 0 · زائد 0\) — منها 1 أُنشئ قبل الإقفال وأثره بعده/);
+  // التحميل: استعلام eff يجلبه رغم أن date مقفل
+  const mem = {}; globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: () => { } };
+  const store = new Map([[r.id, { col: 'ops_rec', id: r.id, data: { ...r, upd: { ms: 1, toMillis: () => 1 } } }]]);
+  const { c } = fakeSdk(store); const w = await E.opsrWinLoad([], true, LT, c);
+  assert.deepEqual(w.list.map(x => x.id), ['whTransfers_wtr9']);
+  const { c: cb } = fakeSdk(store); assert.deepEqual((await E.opsrWinLoad(['b1'], false, LT, cb)).list.map(x => x.id), ['whTransfers_wtr9'], 'والفرع كذلك');
+  delete globalThis.localStorage;
+});
+
+test('(S2) حد النافذة: استعلام يبلغ الحد ⇒ «ناقص — تجاوز الحد»، لا دمج (الملف وحده)، والبوابة ترفض', async () => {
+  const mem = {}; globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: () => { } };
+  const store = new Map();
+  for (let i = 0; i < E.OPSR_WIN_CAP + 5; i++) store.set('whMoves_x' + i, { col: 'ops_rec', id: 'whMoves_x' + i, data: { kind: 'whMoves', branchId: 'b1', date: '2026-11-12', status: 'posted', upd: { ms: i, toMillis: () => i } } });
+  const { c, meter } = fakeSdk(store);
+  const w = await E.opsrWinLoad([], true, LT, c);
+  assert.equal(w.capped, true); assert.equal(w.err, 'capped'); assert.equal(meter.reads, E.OPSR_WIN_CAP + 1, 'لا يُقرأ أكثر من الحد');
+  const org = ON(org0()), raw = raw0();
+  assert.equal(E.opsrReadOps(org, raw, w).ops, raw, 'الملف وحده بلا علامات');
+  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recsOf(raw), LT), lt: LT, win: w }).ok, false);
+  delete globalThis.localStorage;
+});
+
+test('(S3) دون اتصال أو خطأ: تُمسح أرقام المقابلة (لا أرقام قديمة كأنها حالية) ويبقى وقت «آخر مقابلة» فقط', () => {
+  const org = ON(org0()), raw = raw0(), W = winOf(raw);
+  const R = E.opsrReadOps(org, raw, W); E.opsrSetView(raw, R.view, W);
+  const at = E.opsrViewStats().at; assert.ok(at > 0); assert.equal(E.opsrViewStats().fromRec, 7);
+  E.opsrSetView(null, null, null);
+  assert.deepEqual(E.opsrViewStats(), { at: 0, lastAt: at });
+  const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /else if \(opsOnRead\) opsrSetView\(null, null, null\);/, 'كل مسار بلا نافذة (دون اتصال/خطأ/تجاوز الحد) يمسح الأرقام');
+});
+
+test('(D3 قرار المالك) تنبيه الإقفال: فروق مفتوحة على هدر/جرد معتمد أو تحويل مستلم في الأشهر التي ستُقفل — مطفأ ⇒ لا شيء', () => {
+  const org = ON(org0()), raw = raw0();
+  const bl = JSON.parse(JSON.stringify(raw)); bl.wasteRequests[0].status = 'approved'; bl.countSessions[0].lines[0].final = 16;
+  const tr = { id: 'wtr9', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', lines: [{ itemId: 'i1', qtyReq: 3, qtySent: 3, qtyRecv: 3 }], status: 'received', at: '2026-11-20T07:00:00', sentDate: '2026-12-02', receivedDate: '2026-12-03' };
+  const rTr = { id: 'whTransfers_wtr9', ...E.recRecord(E.OPSR_SPECS.whTransfers, { ...tr, lines: [{ itemId: 'i1', qtyReq: 3, qtySent: 3, qtyRecv: 2 }] }) };
+  bl.whTransfers.push(tr);
+  const W = { ...winOf(raw), list: [...winOf(raw).list, rTr] };
+  const R = E.opsrReadOps(org, bl, W), view = { at: 1, ...R.view };
+  // هدر معتمد بحالة مختلفة (نوفمبر) ✓، جلسة جرد «مسلَّمة» مختلفة المحتوى ✗ (ليست معتمدة)، تحويل مستلم مختلف أثره في ديسمبر ✗ لقفل نوفمبر
+  const w = E.opsrCloseWarn(org, view, '2026-11');
+  assert.deepEqual(w.rows.map(r => r.kind + '/' + r.id + '/' + r.why).sort(), ['wasteRequests/wr1/content', 'wasteRequests/wr1/status']); assert.equal(w.n, 1, 'العدّ بالسجل'); assert.deepEqual(w.keys, ['wasteRequests/wr1']);
+  assert.equal(E.opsrCloseWarn(org, view, '2026-12').n, 2, 'قفل ديسمبر يشمل التحويل المستلم بتاريخ أثره');
+  assert.equal(E.opsrCloseWarn(org0(), view, '2026-11').n, 0, 'القراءة مطفأة ⇒ مسار الإقفال كما كان');
+  assert.equal(E.opsrCloseWarn(org, { at: 0, lastAt: 5 }, '2026-11').n, 0, 'بلا مقابلة حالية ⇒ لا تنبيه');
+  const src = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8'), lk = src.slice(src.indexOf('const doLock = async'), src.indexOf('const doUnlock = async'));
+  assert.match(lk, /const ow = opsrCloseWarn\(org, opsrViewStats\(\), m\);/); assert.match(lk, /if \(!window\.confirm\('تنبيه قبل القفل: /);
+  assert.match(lk, /await logAudit\(\{ actionType: 'update', targetType: 'period_lock', targetId: 'opsRecords'/, 'الإقرار في سجل التدقيق');
+  assert.ok(lk.indexOf('closeLockBlock') < lk.indexOf('opsrCloseWarn') && lk.indexOf('opsrCloseWarn') < lk.indexOf('await savePl'), 'بعد قائمة الإقفال وقبل القفل — ولا يمنع');
+  assert.match(src, /data-opsr-closewarn/);
+});
+
+test('(خلل قائم منذ v56.4) الدليل لأجهزة الفروع يحمل مفاتيح السجلات المحمية — منطقية فقط، ولا حقل آخر جديد', () => {
+  const base = { company: { name: 'م' } };
+  const d0 = E.dirOf(base);
+  assert.deepEqual([d0.posRecords, d0.finRecords, d0.opsRecords], [{ on: false, read: false }, { on: false, read: false }, { inv: { on: false, read: false } }]);
+  const full = { ...base, posRecords: { on: true, read: true, since: 'x', readSince: 'y', secret: 1 }, finRecords: { on: true, since: 'z' }, opsRecords: { inv: { on: 1, read: 'yes', since: 's', offAt: 'o' }, other: { on: true } },
+    fdVoided: [{ key: 'pi_x' }] };
+  const d = E.dirOf(full);
+  assert.deepEqual([d.posRecords, d.finRecords, d.opsRecords], [{ on: true, read: true }, { on: true, read: false }, { inv: { on: true, read: true } }]);
+  assert.equal(d.fdVoided, undefined, 'لا قوائم');
+  assert.equal(E.posrOn(d), true); assert.equal(E.fjOn(d), true); assert.equal(E.opsrOn(d), true); assert.equal(E.opsrReadOn(d), true); assert.equal(E.posrReadOn(d), true);
+  // الحقول الجديدة في الدليل ثلاثة فقط — والمفاتيح الأخرى لا تمر (since/readSince/offAt/other/fdVoided)
+  const src0 = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), dirBody = src0.slice(src0.indexOf('function dirOf(org) {'), src0.indexOf('\n}\n', src0.indexOf('function dirOf(org) {')));
+  assert.equal((dirBody.match(/dirRecSwitches/g) || []).length, 1); assert.doesNotMatch(dirBody, /org\.(posRecords|finRecords|opsRecords|fdVoided)/);
+  const src = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), dir = src.slice(src.indexOf('const dirRecSwitches'), src.indexOf('function dirOf'));
+  assert.match(dir, /posRecords: \{ on: b\(P\.on\), read: b\(P\.read\) \}, finRecords: \{ on: b\(F\.on\), read: b\(F\.read\) \}, opsRecords: \{ inv: \{ on: b\(I\.on\), read: b\(I\.read\) \} \}/);
 });
