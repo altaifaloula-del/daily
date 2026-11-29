@@ -2273,7 +2273,7 @@ function tbCss(B, opt = {}) {
 function tbHeadHtml(B, L) {
   const logo = B.print.showLogo && B.logoDoc ? `<img class="lg" src="${_xe(B.logoDoc)}" alt="">` : '';
   const contact = B.print.showContact ? [B.vat ? L.vat + ': ' + _xe(B.vat) : '', B.cr ? (L.cr || 'CR') + ': ' + _xe(B.cr) : '', _xe(B.address || ''), _xe(B.phone || ''), _xe(B.email || ''), _xe(B.website || '')].filter(Boolean).join(' · ') : (B.vat ? L.vat + ': ' + _xe(B.vat) : '');
-  return `<div class="l">${logo}<div><div class="co">${_xe(B.name || '')}</div>${B.altName ? `<div class="co2">${_xe(B.altName)}</div>` : ''}${B.branchName ? `<div class="s">${_xe(B.branchName)}</div>` : ''}<div class="s">${contact}</div>${B.header ? `<div class="s">${_xe(B.header)}</div>` : ''}</div></div>`;
+  return `<div class="l">${logo}<div><div class="co"><bdi dir="auto">${_xe(B.name || '')}</bdi></div>${B.altName ? `<div class="co2"><bdi dir="auto">${_xe(B.altName)}</bdi></div>` : ''}${B.branchName ? `<div class="s">${_xe(B.branchName)}</div>` : ''}<div class="s">${contact}</div>${B.header ? `<div class="s">${_xe(B.header)}</div>` : ''}</div></div>`;
 }
 /* v56.0 — القوالب الستة على المحرك نفسه (لا محرك موازٍ) وبمعرّفاتها القائمة: التصميم منفصل عن البيانات — كل قالب يعرض صفوف المواصفة كما هي.
    list قائمة · statement (Financial) مالي بمستويات وخط إجمالي مزدوج · ledger (Statement) كشف بافتتاحي/ختامي · summary ملخص بمؤشرات بارزة
@@ -2310,10 +2310,10 @@ function rptHtml(org, spec0) {
   const filt = !(spec.filters || []).length ? '' : tpl === 'document' ? `<div class="fl">${spec.filters.map(([k, v]) => '<b>' + _xe(k) + ':</b> ' + _xe(v)).join(' &nbsp;·&nbsp; ')}</div>` : `<div class="fl"><b>${L.filt}:</b> ${spec.filters.map(([k, v]) => _xe(k) + ': ' + _xe(v)).join(' · ')}</div>`;
   const sigs = (spec.signatures || []).length ? spec.signatures : tpl === 'document' ? [L.prep, L.appr] : [];
   const sig = sigs.length ? `<div class="sign">${sigs.map(x => `<div>${_xe(x)}</div>`).join('')}${tpl === 'document' ? `<div class="stamp">${L.stamp}</div>` : ''}</div>` : '';
-  const foot = `${L.by}: ${_xe(meta.user || '—')} · ${L.at} ${_xe(dtLocal(at))} · ${L.src}: ${_xe(meta.source || 'مُكتسَب')}`;
+  const foot = `${L.by}: ${_xe(meta.user || '—')} · ${L.at} ${_xe(dtLocal(at))} · ${L.src}: ${_xe(meta.source || (en ? 'Muktasab' : 'مُكتسَب'))}`;
   const tfoot = B.footer ? `<div class="tf">${_xe(B.footer)}</div>` : '';
   const left = en ? 'right' : 'left';
-  return `<!doctype html><html dir="${dir}" lang="${en ? 'en' : 'ar'}"><head><meta charset="utf-8"><title>${_xe(spec.title)}</title><style>${typeof NUM_FACE === 'string' ? NUM_FACE : ''}${tbCss(B, { mono })}
+  return `<!doctype html><html dir="${dir}" lang="${en ? 'en' : 'ar'}"><head><meta charset="utf-8"><title>${_xe(spec.title)}</title><style>${typeof AR_FACE === 'string' ? AR_FACE : ''}${typeof NUM_FACE === 'string' ? NUM_FACE : ''}${tbCss(B, { mono })}
   @page{size:${paper} ${orient};margin:10mm 10mm 12mm;@bottom-center{content:"${L.page} " counter(page) " ${L.of} " counter(pages);font-size:9px;color:#777;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}@bottom-${en ? 'left' : 'right'}{content:"${foot.replace(/"/g, "'")}";font-size:8px;color:#888;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}}
   *{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic',Manrope,'Segoe UI',Tahoma,sans-serif;box-sizing:border-box}body{margin:0;color:var(--tb-t);font-size:11.5px}
   .h{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid var(--tb-p);padding-bottom:8px;margin-bottom:10px}
@@ -10995,60 +10995,94 @@ function printPageBox(pagesCss, dflt = { paper: 'A4', margin: 10 }) {
   return { w, h, mt, mr, mb, ml, availW: Math.round((w - ml - mr) * 10) / 10, paper: named ? { a3: 'A3', a4: 'A4', a5: 'A5', letter: 'Letter', legal: 'Legal' }[named] : '', landscape: w > h };
 }
 /** قواعد الطباعة النهائية: هامش افتراضي ← قواعد المستند ← اختيار المستخدم (الاتجاه/الهامش) — opt = { orient: 'portrait'|'landscape', margin: 'narrow' } */
-const PRINT_NARROW = '5mm 5mm 9mm';   // الهامش الضيق: يبقى للسفلي متسع لـ«صفحة س من ص»
+const PRINT_NARROW = '5mm 5mm 10mm';   // الهامش الضيق: 10 مم أسفل حتى لا يقع «صفحة س من ص» في حافة الطابعة غير القابلة للطباعة
+const PRINT_FIT_MIN = 0.75, PRINT_LAND_AT = 0.8;   // أدنى تصغير، وحد التحويل التلقائي إلى أفقي
+const _pgHasSize = (css) => cssTakeAt(css, 'page').blocks.some(b => /(?:^|[;{\s])size\s*:/i.test(b.slice(b.indexOf('{') + 1, -1).replace(/@[\w-]+\s*{[^{}]*}/g, '')));
 function printPagesCss(docPages, opt = {}) {
-  const base = '@page{margin:10mm}\n' + (docPages || []).join('\n'), box = printPageBox(base);
+  const dp = (docPages || []).join('\n');
+  // القوالب القديمة بلا مقاس تُطبع A4 (فيطابق حساب الملاءمة الورقة الفعلية)؛ ما يحدد مقاسه (والإيصال الحراري) يبقى على مقاسه
+  const base = (_pgHasSize(dp) ? '@page{margin:10mm}' : '@page{size:A4;margin:10mm}') + '\n' + dp, box = printPageBox(base);
   const sheet = !!box && box.w >= 140;   // الإيصال الحراري (58/80mm) لا يُغيَّر اتجاهه ولا هامشه
   let o = '';
   if (sheet && (opt.orient === 'portrait' || opt.orient === 'landscape')) o += `\n@page{size:${box.paper || 'A4'} ${opt.orient}}`;
   if (sheet && opt.margin === 'narrow') o += `\n@page{margin:${PRINT_NARROW}}`;
   return base + o;
 }
-function preparePrint(html, opt = {}) {
+/** قرار الملاءمة (نقي): sw عرض المحتوى الأدنى، cw مساحة الطباعة، cwLand مساحتها أفقيًا (بالبكسل نفسه).
+ *  يتسع ⇒ بلا تصغير · يحتاج أقل من 80% والاتجاه «حسب المستند» والصفحة عمودية ⇒ أفقي تلقائيًا · بعدها تصغير حتى 75% · أضيق من ذلك ⇒ 75% مع التفاف نص الخلايا */
+function printFitDecide({ sw, cw, cwLand }, { orient = '', portrait = true } = {}) {
+  if (!(cw > 0) || !(sw > cw + 2)) return { zoom: 1, wrap: false, autoLand: false };
+  let z = cw / sw, autoLand = false;
+  if (z < PRINT_LAND_AT && !orient && portrait && cwLand > cw) { autoLand = true; if (sw <= cwLand + 2) return { zoom: 1, wrap: false, autoLand }; z = cwLand / sw; }
+  return z >= PRINT_FIT_MIN ? { zoom: Math.floor(z * 100) / 100, wrap: false, autoLand } : { zoom: PRINT_FIT_MIN, wrap: true, autoLand };
+}
+/** يبني المستند للطباعة داخل الصفحة ويقيس الملاءمة — لا يضيف شيئًا للصفحة إلا عند mount() */
+function printBuild(html, opt = {}) {
   html = mzBrandDoc(html);
   const doc = new DOMParser().parseFromString(String(html), 'text/html');
   let css = [...doc.querySelectorAll('style')].map(x => x.textContent).join('\n');
   const imports = (css.match(/@import\s+url\([^)]*\)[^;]*;/g) || []).join('\n'); css = css.replace(/@import\s+url\([^)]*\)[^;]*;/g, '');
   const F = cssTakeAt(css, 'font-face'); css = F.rest; const faces = F.blocks.join('\n');
-  const P = cssTakeAt(css, 'page'); css = P.rest; const pages = printPagesCss(P.blocks, opt);
+  const P = cssTakeAt(css, 'page'); css = P.rest; let pages = printPagesCss(P.blocks, opt);
   css = css.replace(/(^|[{}\s,;])(html|body)(?=\s*[{,.:#\[>~+\s])/g, '$1.mzp-root');
-  document.getElementById('mz-print')?.remove(); document.getElementById('mz-print-css')?.remove();
-  const st = document.createElement('style'); st.id = 'mz-print-css';
-  st.textContent = imports + '\n' + faces + '\n@media screen{#mz-print{display:none !important}}\n@media print{' + pages + '\nhtml,body{background:#fff !important;height:auto !important;min-height:0 !important;overflow:visible !important;margin:0 !important;padding:0 !important}body>*:not(#mz-print){display:none !important}#mz-print{display:block !important}}';
-  const host = document.createElement('div'); host.id = 'mz-print';
   const dir = doc.documentElement.getAttribute('dir') || 'rtl';
   const mk = (h) => { let r = h; try { r = h.attachShadow({ mode: 'open' }); } catch { /* متصفح قديم: داخل الصفحة كما كان */ }
     const inn = document.createElement('div'); inn.className = 'mzp-root'; inn.setAttribute('dir', dir); inn.innerHTML = doc.body ? doc.body.innerHTML : String(html);
     const s = document.createElement('style'); s.textContent = (r === h ? '' : ':host{all:initial;display:block;color:#000;background:#fff}') + '.mzp-root{display:block}.mzp-root *{animation:none !important;transition:none !important}\n' + css;
     r.appendChild(s); r.appendChild(inn); return { s, inn }; };
-  const { s: ist } = mk(host);
-  // حشوة body في القوالب القديمة كانت تُضاف فوق هامش الصفحة — الهامش يحدده @page وحده
-  ist.textContent += '\n@media print{.mzp-root{padding:0 !important}}';
-  // ملاءمة العرض: محتوى أعرض من مساحة الطباعة يُصغَّر (حتى 55%) بدل أن يُقص
-  const box = printPageBox(pages);
+  // ملاءمة العرض: يُقاس المحتوى بعرض مساحة الطباعة خارج الشاشة
+  let box = printPageBox(pages), plan = { zoom: 1, wrap: false, autoLand: false };
   if (box && box.w >= 140) {
     const probe = document.createElement('div'); probe.setAttribute('aria-hidden', 'true');
     probe.style.cssText = 'position:absolute;left:-200000px;top:0;visibility:hidden;pointer-events:none;width:' + box.availW + 'mm';
     try { const { s, inn } = mk(probe); s.textContent += '\n.mzp-root{padding:0 !important;width:100% !important}'; document.body.appendChild(probe);
+      const land = printPageBox(pages + `\n@page{size:${box.paper || 'A4'} landscape}`);
       const sw = inn.scrollWidth, cw = inn.clientWidth;
-      if (cw > 0 && sw > cw + 2) { const z = Math.max(0.55, Math.floor(cw / sw * 100) / 100); ist.textContent += '\n@media print{.mzp-root{zoom:' + z + '}}'; host.setAttribute('data-fit', String(z)); }
+      plan = printFitDecide({ sw, cw, cwLand: land && box.availW > 0 ? cw * land.availW / box.availW : 0 }, { orient: opt.orient || '', portrait: !box.landscape });
     } catch { /* */ } finally { probe.remove(); }
+    if (plan.autoLand) { pages += `\n@page{size:${box.paper || 'A4'} landscape}`; box = printPageBox(pages); }
   }
-  host.setAttribute('data-page', box ? Math.round(box.w) + 'x' + Math.round(box.h) : 'auto');
-  document.head.appendChild(st); document.body.appendChild(host);
-  let done = false;
-  const clean = () => { if (done) return; done = true; try { host.remove(); st.remove(); } catch { } window.removeEventListener('afterprint', clean); };
-  window.addEventListener('afterprint', clean);
-  return clean;
+  const mount = () => {
+    document.getElementById('mz-print')?.remove(); document.getElementById('mz-print-css')?.remove();
+    const st = document.createElement('style'); st.id = 'mz-print-css';
+    st.textContent = imports + '\n' + faces + '\n@media screen{#mz-print{display:none !important}}\n@media print{' + pages + '\nhtml,body{background:#fff !important;height:auto !important;min-height:0 !important;overflow:visible !important;margin:0 !important;padding:0 !important}body>*:not(#mz-print){display:none !important}#mz-print{display:block !important}}';
+    const host = document.createElement('div'); host.id = 'mz-print';
+    const { s: ist } = mk(host);
+    // حشوة body في القوالب القديمة كانت تُضاف فوق هامش الصفحة — الهامش يحدده @page وحده
+    ist.textContent += '\n@media print{.mzp-root{padding:0 !important}}';
+    if (plan.zoom < 1) { ist.textContent += '\n@media print{.mzp-root{zoom:' + plan.zoom + '}}'; host.setAttribute('data-fit', String(plan.zoom)); }
+    if (plan.wrap) { ist.textContent += '\n@media print{.mzp-root th,.mzp-root td{white-space:normal !important;overflow-wrap:break-word}}'; host.setAttribute('data-wrap', '1'); }
+    if (plan.autoLand) host.setAttribute('data-auto-orient', 'landscape');
+    host.setAttribute('data-page', box ? Math.round(box.w) + 'x' + Math.round(box.h) : 'auto');
+    document.head.appendChild(st); document.body.appendChild(host);
+    let done = false;
+    const clean = () => { if (done) return; done = true; try { host.remove(); st.remove(); } catch { } window.removeEventListener('afterprint', clean); };
+    window.addEventListener('afterprint', clean);
+    return clean;
+  };
+  return { plan, box, mount };
 }
+function preparePrint(html, opt = {}) { return printBuild(html, opt).mount(); }
+/** تلميح العارض قبل الطباعة: أفقي تلقائي / تصغير / التفاف */
+function printFitHint(plan) {
+  if (!plan) return '';
+  const t = [];
+  if (plan.autoLand) t.push('سيُطبع أفقيًا لتتسع الأعمدة');
+  if (plan.zoom < 1) t.push('تصغير ' + Math.round(plan.zoom * 100) + '%');
+  if (plan.wrap) t.push('مع التفاف نص الخلايا');
+  return t.join(' · ');
+}
+// الخطوط المحلية تُحمَّل قبل فتح الطباعة (بحد أقصى 1.5 ثانية) — وإلا قد تخرج الحروف العربية بالخط البديل
+const printFontsReady = () => { try { const f = document.fonts; if (!f || !f.load) return Promise.resolve();
+  return Promise.race([Promise.all(["400 16px 'IBM Plex Sans Arabic'", "700 16px 'IBM Plex Sans Arabic'", "16px MizanNum"].map(x => f.load(x).catch(() => null))), new Promise(r => setTimeout(r, 1500))]); } catch { return Promise.resolve(); } };
 function printHtmlInPage(html, opt) {
   try {
     const clean = preparePrint(html, opt);
-    setTimeout(() => { try { window.print(); } catch { } setTimeout(clean, 60000); }, 250);
+    Promise.all([printFontsReady(), new Promise(r => setTimeout(r, 250))]).then(() => { try { window.print(); } catch { } setTimeout(clean, 60000); });
     return true;
   } catch { return false; }
 }
-export { cssTakeAt, printPageBox, printPagesCss, PRINT_NARROW };   // v56.82
+export { cssTakeAt, printPageBox, printPagesCss, PRINT_NARROW, printFitDecide, printFitHint, PRINT_FIT_MIN, PRINT_LAND_AT };   // v56.82
 function posPrint(html) { return printHtmlInPage(html); }
 // v45.7 — تقرير الوردية (X/Z) يُعرض في عارض المستندات داخل المنصة بأزرار «طباعة / PDF» و«مشاركة»: الطباعة التلقائية بعد الحفظ
 //   (بعد عملية غير متزامنة) تحجبها أجهزة كثيرة (آيفون/آيباد والتطبيق المثبّت) لأنها لم تعد بضغطة المستخدم — هنا يضغط الكاشير الطباعة بنفسه
@@ -12092,7 +12126,7 @@ function buildClosingA4(c, org) {
         </div>
       </div>
       <div class="doc-title">تقرير الإغلاق اليومي الرسمي</div>
-      <div class="doc-sub">فرع ${c.branchName} · ${arDate(c.date)}</div>
+      <div class="doc-sub">فرع ${_xe(c.branchName || '—')} · ${c.date ? arDate(c.date) : '—'}</div>
       <div class="doc-sub dim">تاريخ التصدير: ${arDT(new Date())}</div>
     </div>
 
@@ -12113,7 +12147,7 @@ function buildClosingA4(c, org) {
         <div class="banner-sub">التاريخ: ${arDate(c.date)}${c.transferReferenceNo ? ' · سند: ' + c.transferReferenceNo : ''}</div>
       </div>
       <div class="banner-l">
-        <div>الفرع: <b>${c.branchName}</b> · المسؤول: <b>${_xe(c.managerName || c.createdBy || '—')}</b></div>
+        <div>الفرع: <b>${_xe(c.branchName || '—')}</b> · المسؤول: <b>${_xe(c.managerName || c.createdBy || '—')}</b></div>
         <span class="banner-badge">${statusAr}</span>
       </div>
     </div>
@@ -12175,7 +12209,7 @@ function buildClosingA4(c, org) {
     <div class="sigs">
       <div class="sig">
         <div class="sig-t">إعداد وتوقيع مسؤول الفرع</div>
-        <div class="sig-r dim">${c.managerName}</div>
+        <div class="sig-r dim">${_xe(c.managerName || c.createdBy || '—')}</div>
         ${c.managerSignature ? `<img class="sig-img" src="${c.managerSignature}">` : '<div class="sig-line"></div>'}
         <div class="sig-ok">${c.managerSignature ? '✔ توقيع رقمي موثّق' : ''}</div>
       </div>
@@ -12249,6 +12283,11 @@ function openDocWin(features) {
   const sOri = sel('اتجاه الصفحة', 'data-docv-orient', [['', 'الاتجاه: حسب المستند'], ['portrait', 'عمودي'], ['landscape', 'أفقي']]);
   const sMar = sel('هوامش الصفحة', 'data-docv-margin', [['', 'الهوامش: عادية'], ['narrow', 'هوامش ضيقة']]);
   const popt = () => ({ orient: sOri.value, margin: sMar.value });
+  // تلميح الملاءمة قبل الطباعة (أفقي تلقائي/تصغير/التفاف) — يُحسب بالقياس نفسه الذي تستعمله الطباعة
+  const hint = document.createElement('span'); hint.setAttribute('data-docv-hint', ''); hint.style.cssText = 'font-size:12px;background:#D9A83E33;border-radius:8px;padding:4px 8px;display:none';
+  bar.appendChild(hint);
+  const upHint = () => { try { const t = buf ? printFitHint(printBuild(buf, popt()).plan) : ''; hint.textContent = t; hint.style.display = t ? '' : 'none'; } catch { /* */ } };
+  sOri.onchange = upHint; sMar.onchange = upHint;
   const bXls = mk('Excel', '#2f6b45'), bCsv = mk('CSV', '#3b4a5a');   // v41.2: تصدير جداول التقرير نفسه
   const bShare = (navigator.share && typeof File !== 'undefined') ? mk('مشاركة', '#3b4a5a') : null;
   const ttl = document.createElement('div'); ttl.style.cssText = 'flex:1;text-align:start;font-size:12.5px;opacity:.85;overflow:hidden;white-space:nowrap;text-overflow:ellipsis'; bar.appendChild(ttl);
@@ -12257,7 +12296,7 @@ function openDocWin(features) {
   const fit = () => { try { const d = ifr.contentDocument; if (!d) return; const de = d.documentElement; de.style.zoom = ''; const dw = de.scrollWidth, cw = ifr.clientWidth;
     if (dw > cw + 4) de.style.zoom = String(Math.max(0.35, cw / dw)); } catch { /* */ } };
   const render = () => { t = null; buf = mzBrandDoc(buf); ifr.srcdoc = buf; const m = /<title>([^<]*)<\/title>/i.exec(buf); ttl.textContent = m ? m[1] : ''; };
-  ifr.addEventListener('load', fit);
+  ifr.addEventListener('load', () => { fit(); upHint(); });
   const close = () => { if (closed) return; closed = true; try { box.remove(); } catch { /* */ } window.removeEventListener('popstate', onPop); window.removeEventListener('beforeprint', onBefore); if (history.state && history.state.mzDoc) { try { history.back(); } catch { /* */ } } };
   const onPop = () => { if (!closed) { closed = true; try { box.remove(); } catch { /* */ } window.removeEventListener('popstate', onPop); window.removeEventListener('beforeprint', onBefore); } };
   try { history.pushState({ ...(history.state || {}), mzDoc: 1 }, ''); } catch { /* */ }
@@ -12309,10 +12348,13 @@ const docCsv = (T) => T.map(t => [...(t.name ? [[t.name]] : []), ...t.rows].map(
 
 const NUM_FACE = (() => { try { const u = new URL('fonts/inter-latin.woff2', document.baseURI).href;
   return "@font-face{font-family:'MizanNum';src:url('" + u + "') format('woff2');font-weight:100 900;unicode-range:U+0030-0039,U+0025,U+0024,U+002B-002E,U+002F,U+003A,U+00D7,U+2212,U+2013}"; } catch { return ''; } })();
+/* v56.82 (توصية مراجعة التصميم، اعتمدها المالك): خط IBM Plex Sans Arabic محلي في المطبوعات (public/fonts، رخصة OFL) بدل Google Fonts — يعمل بلا شبكة */
+const AR_FACE = (() => { try { const u = (f) => new URL('fonts/' + f, document.baseURI).href;
+  return ['Regular', 400, 'Bold', 700].reduce((a, x, i, A) => i % 2 ? a : a + "@font-face{font-family:'IBM Plex Sans Arabic';src:url('" + u('IBMPlexSansArabic-' + x + '.woff2') + "') format('woff2');font-weight:" + A[i + 1] + ";font-display:block}", ''); } catch { return ''; } })();
 const A4_CSS = `
-  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');
-  ${NUM_FACE}
-  @page { size: A4; margin: 12mm }
+  ${AR_FACE}${NUM_FACE}
+  @page { size: A4; margin: 12mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font-size: 9px; color: #777; font-family: 'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif } }
+  thead { display: table-header-group } tfoot { display: table-row-group } tr, .sigs, .sig, .summary-card, .kpi, .banner { break-inside: avoid }
   * { box-sizing: border-box }
   body { font-family: 'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Readex Pro',Tahoma,sans-serif; font-variant-numeric: tabular-nums; color: #1a1a1a; margin: 0; font-size: 11px; background: #fff }
   .page { max-width: 186mm; margin: 0 auto }
@@ -12468,7 +12510,8 @@ function printPartnerStatement(p, org) {
   const bal = scr - sdr;
   const balT = Math.abs(bal) < 0.005 ? 'مسدّد' : (bal > 0 ? money(bal) + ' دائن (مستحق للطرف علينا)' : money(-bal) + ' مدين (مستحق لنا على الطرف)');
   w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>كشف حساب ${p.name}</title>
-  <style>${tbCss(tenantBrand(org))}${NUM_FACE}*{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif;box-sizing:border-box}body{margin:0;padding:28px;color:#1a1a1a}
+  <style>${tbCss(tenantBrand(org))}${AR_FACE}${NUM_FACE}*{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif;box-sizing:border-box}body{margin:0;color:#1a1a1a}@media screen{body{padding:28px}}
+  @page{size:A4;margin:10mm 10mm 12mm;@bottom-center{content:"صفحة " counter(page) " من " counter(pages);font-size:9px;color:#777;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}}thead{display:table-header-group}tfoot{display:table-row-group}tr{break-inside:avoid}
   .h{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid var(--tb-p,#1F2A37);padding-bottom:12px;margin-bottom:16px}
   .co{font-size:20px;font-weight:800;color:var(--tb-p,#1F2A37)}.sub{font-size:12px;color:#666;margin-top:3px}
   .t{font-size:22px;font-weight:800}.who{background:#F3F5F8;border:1px solid #DDE2EA;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;line-height:1.9}
@@ -12500,7 +12543,7 @@ function rptShell(org, title, sub, bodyHtml, opt = {}) {
   const co = (org && org.company) || {}, en = opt.lang === 'en', B = tenantBrand(org, { lang: opt.lang, branchId: opt.branchId }), paper = ['A4', 'A3', 'Letter'].includes(opt.paper) ? opt.paper : B.print.paper, orient = opt.orientation === 'landscape' ? 'landscape' : 'portrait';
   const foot = (en ? 'Issued from Muktasab ' : 'صادر من مُكتسَب ') + APP_VER + ' · ' + (en ? 'Printed by ' : 'طبعه: ') + (_rptCtx.user || '—') + ' · ' + dtLocal(new Date());
   return `<!doctype html><html dir="${en ? 'ltr' : 'rtl'}" lang="${en ? 'en' : 'ar'}"><head><meta charset="utf-8"><title>${_xe(title)}</title>
-  <style>@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');${NUM_FACE}${tbCss(B, { mono: opt.mono })}@page{size:${paper} ${orient};margin:10mm 10mm 12mm;@bottom-center{content:"${en ? 'Page ' : 'صفحة '}" counter(page) "${en ? ' of ' : ' من '}" counter(pages);font-size:9px;color:#777;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}@bottom-${en ? 'left' : 'right'}{content:"${foot.replace(/"/g, "'")}";font-size:8px;color:#888;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}}
+  <style>${AR_FACE}${NUM_FACE}${tbCss(B, { mono: opt.mono })}@page{size:${paper} ${orient};margin:10mm 10mm 12mm;@bottom-center{content:"${en ? 'Page ' : 'صفحة '}" counter(page) "${en ? ' of ' : ' من '}" counter(pages);font-size:9px;color:#777;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}@bottom-${en ? 'left' : 'right'}{content:"${foot.replace(/"/g, "'")}";font-size:8px;color:#888;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}}
   *{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif;box-sizing:border-box}body{margin:0;color:var(--tb-t);font-size:12px}
   .h{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid var(--tb-p);padding-bottom:10px;margin-bottom:14px}.h .l{display:flex;gap:10px;align-items:center}.lg{height:46px;max-width:120px;object-fit:contain}
   .co{font-size:18px;font-weight:800;color:var(--tb-h)}.co2{font-size:12px;font-weight:700;color:var(--tb-a)}.s{font-size:11px;color:#666;margin-top:2px}.tf{margin-top:12px;padding-top:6px;border-top:1px solid var(--tb-line);font-size:10px;color:#666;text-align:center}.sub{font-size:11px;color:#666;margin-top:2px}

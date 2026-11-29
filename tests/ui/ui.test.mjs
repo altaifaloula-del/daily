@@ -2826,16 +2826,23 @@ test('v56.82 هوامش الطباعة/PDF: @page كاملة بصناديق ال
   assert.ok(n1 >= 3, 'متعدد الصفحات: ' + n1);
   assert.match(pdf1.toString('latin1'), /\/MediaBox \[0 0 59[45]\.\d+ 84[12]\.\d+\]/, 'A4 عمودي');
   await p.emulateMedia({ media: 'screen' }); await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
-  // ٢) جدول عريض: يُصغَّر ليتسع (لا قص)، واختيار «أفقي» و«هوامش ضيقة» من العارض
-  await openDoc('wide'); await p.waitForSelector('.mz-docv');
+  // ٢) جدول عريض: لا يتسع عموديًا بـ80% ⇒ أفقي تلقائي مع تلميح في العارض، ولا تصغير تحت 75% (لا قص)
+  await openDoc('wide'); await p.waitForSelector('.mz-docv'); await p.waitForTimeout(500);
+  assert.match(await p.locator('[data-docv-hint]').innerText(), /أفقيًا/, 'تلميح التحويل إلى أفقي قبل الطباعة');
   await p.click('.mz-docv button:has-text("طباعة")'); await p.waitForTimeout(400); await p.emulateMedia({ media: 'print' }); s = await state();
-  assert.ok(Number(s.fit) > 0.5 && Number(s.fit) < 1, 'تصغير ملاءمة العرض: ' + s.fit); assert.equal(s.zoom, Number(s.fit));
+  assert.equal(s.page, '297x210', 'أفقي تلقائيًا'); assert.equal(await p.evaluate(() => document.getElementById('mz-print').getAttribute('data-auto-orient')), 'landscape');
+  assert.ok(s.fit == null || Number(s.fit) >= 0.75, 'لا تصغير تحت 75%: ' + s.fit); assert.equal(s.zoom, s.fit == null ? 1 : Number(s.fit));
   const pdf2 = await p.pdf({ preferCSSPageSize: true }); assert.equal((pdf2.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length, 1, 'لا صفحة فارغة زائدة');
+  await p.emulateMedia({ media: 'screen' }); await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  // «عمودي» صراحةً: يُحترم، والتصغير يقف عند 75% ثم التفاف نص الخلايا
+  await openDoc('wide'); await p.waitForSelector('.mz-docv'); await p.selectOption('[data-docv-orient]', 'portrait');
+  await p.click('.mz-docv button:has-text("طباعة")'); await p.waitForTimeout(400); await p.emulateMedia({ media: 'print' }); s = await state();
+  assert.equal(s.page, '210x297'); assert.equal(Number(s.fit), 0.75); assert.equal(await p.evaluate(() => document.getElementById('mz-print').getAttribute('data-wrap')), '1');
   await p.emulateMedia({ media: 'screen' }); await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   await openDoc('wide'); await p.waitForSelector('.mz-docv');
   await p.selectOption('[data-docv-orient]', 'landscape'); await p.selectOption('[data-docv-margin]', 'narrow');
   await p.click('.mz-docv button:has-text("طباعة")'); await p.waitForTimeout(400); await p.emulateMedia({ media: 'print' }); s = await state();
-  assert.equal(s.page, '297x210', 'أفقي'); assert.ok(s.pg.some(t => /size: a4 landscape/i.test(t))); assert.ok(s.pg.some(t => /margin: 5mm 5mm 9mm/.test(t)), 'هوامش ضيقة');
+  assert.equal(s.page, '297x210', 'أفقي'); assert.ok(s.pg.some(t => /size: a4 landscape/i.test(t))); assert.ok(s.pg.some(t => /margin: 5mm 5mm 10mm/.test(t)), 'هوامش ضيقة');
   const pdf3 = await p.pdf({ preferCSSPageSize: true }); assert.match(pdf3.toString('latin1'), /\/MediaBox \[0 0 84[12]\.\d+ 59[45]\.\d+\]/, 'A4 أفقي');
   await p.emulateMedia({ media: 'screen' });
   assert.deepEqual(errs, []); await ctx.close();

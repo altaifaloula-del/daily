@@ -42,14 +42,16 @@ test('printPageBox: A4 عمودي/عرضي، Letter، الأخيرة تغلب، 
 test('printPagesCss: هامش افتراضي 10 مم يسبق المستند، والاتجاه/الهامش الضيق بطلب المستخدم فقط، والإيصال لا يتأثر', () => {
   const doc = ['@page{size:A4 portrait;margin:10mm 10mm 12mm}'];
   const d0 = E.printPagesCss(doc, {});
-  assert.ok(d0.startsWith('@page{margin:10mm}'));
+  assert.ok(d0.startsWith('@page{margin:10mm}'), 'المستند يحدد مقاسه: لا يُفرض A4');
   assert.deepEqual(E.printPageBox(d0), E.printPageBox(doc[0]), 'الافتراضي لا يغيّر إعداد المستند');
   const l = E.printPageBox(E.printPagesCss(doc, { orient: 'landscape' })); assert.equal(l.w, 297); assert.equal(l.paper, 'A4');
-  const n = E.printPageBox(E.printPagesCss(doc, { margin: 'narrow' })); assert.deepEqual([n.mt, n.mr, n.mb, n.ml], [5, 5, 9, 5]);
-  assert.equal(E.PRINT_NARROW, '5mm 5mm 9mm');
+  const n = E.printPageBox(E.printPagesCss(doc, { margin: 'narrow' })); assert.deepEqual([n.mt, n.mr, n.mb, n.ml], [5, 5, 10, 5]);
+  assert.equal(E.PRINT_NARROW, '5mm 5mm 10mm', 'السفلي 10 مم: رقم الصفحة بعيد عن حافة الطابعة');
   const legacy = E.printPageBox(E.printPagesCss([], {})); assert.deepEqual([legacy.w, legacy.ml, legacy.mr], [210, 10, 10], 'القوالب القديمة بلا @page: 10 مم');
   const rc = ['@page{size:80mm auto;margin:3mm}'];
-  assert.equal(E.printPagesCss(rc, { orient: 'landscape', margin: 'narrow' }), '@page{margin:10mm}\n' + rc[0], 'الإيصال الحراري كما هو');
+  assert.equal(E.printPagesCss(rc, { orient: 'landscape', margin: 'narrow' }), '@page{margin:10mm}\n' + rc[0], 'الإيصال الحراري كما هو (لا A4 مفروض)');
+  assert.ok(E.printPagesCss([], {}).startsWith('@page{size:A4;margin:10mm}'), 'القوالب القديمة بلا مقاس ⇒ A4');
+  assert.ok(E.printPagesCss(['@page{margin:12mm}'], {}).startsWith('@page{size:A4;margin:10mm}'), '@page بلا size ⇒ A4');
 });
 
 test('rptShell وrptHtml: @page بهامش 10/10/12 مم، رأس الجدول يتكرر، ولا تذييل علامة إضافي يصنع صفحة فارغة', () => {
@@ -63,4 +65,26 @@ test('rptShell وrptHtml: @page بهامش 10/10/12 مم، رأس الجدول �
   assert.match(h, /tr\{page-break-inside:avoid;break-inside:avoid\}/);
   const blocks = E.cssTakeAt(h, 'page').blocks; assert.equal(blocks.length, 1);
   assert.equal((blocks[0].match(/{/g) || []).length, (blocks[0].match(/}/g) || []).length);
+});
+
+test('printFitDecide: يتسع ⇒ بلا تصغير، أقل من 80% ⇒ أفقي تلقائي، الحد الأدنى 75% ثم التفاف', () => {
+  const D = E.printFitDecide;
+  assert.equal(E.PRINT_FIT_MIN, 0.75); assert.equal(E.PRINT_LAND_AT, 0.8);
+  assert.deepEqual(D({ sw: 700, cw: 718, cwLand: 1047 }), { zoom: 1, wrap: false, autoLand: false });
+  assert.deepEqual(D({ sw: 800, cw: 718, cwLand: 1047 }), { zoom: 0.89, wrap: false, autoLand: false }, '≥80% يبقى عموديًا مصغّرًا');
+  assert.deepEqual(D({ sw: 1000, cw: 718, cwLand: 1047 }), { zoom: 1, wrap: false, autoLand: true }, 'يتسع أفقيًا بلا تصغير');
+  assert.deepEqual(D({ sw: 1300, cw: 718, cwLand: 1047 }), { zoom: 0.8, wrap: false, autoLand: true });
+  assert.deepEqual(D({ sw: 2000, cw: 718, cwLand: 1047 }), { zoom: 0.75, wrap: true, autoLand: true }, 'لا تصغير تحت 75% — التفاف بدلًا منه');
+  assert.deepEqual(D({ sw: 1300, cw: 718, cwLand: 1047 }, { orient: 'portrait' }), { zoom: 0.75, wrap: true, autoLand: false }, 'اختيار المستخدم «عمودي» يُحترم');
+  assert.deepEqual(D({ sw: 1300, cw: 1047, cwLand: 1047 }, { portrait: false }), { zoom: 0.8, wrap: false, autoLand: false });
+  assert.equal(E.printFitHint({ zoom: 0.8, wrap: false, autoLand: true }), 'سيُطبع أفقيًا لتتسع الأعمدة · تصغير 80%');
+  assert.equal(E.printFitHint({ zoom: 1, wrap: false, autoLand: false }), '');
+});
+
+test('rptHtml الإنجليزي: المصدر الافتراضي Muktasab، واسم المنشأة الثاني داخل bdi', () => {
+  const org = { company: { name: 'منشأة تجريبية' }, branding: { nameEn: 'Demo Co.' } };
+  const h = E.rptHtml(org, { lang: 'en', title: 'x', columns: [{ key: 'a', label: 'a' }], rows: [{ a: 1 }] });
+  assert.match(h, /Source: Muktasab/); assert.doesNotMatch(h, /Source: مُكتسَب/);
+  const ar = E.rptHtml(org, { title: 'x', columns: [{ key: 'a', label: 'a' }], rows: [{ a: 1 }] });
+  assert.match(ar, /<div class="co2"><bdi dir="auto">Demo Co\.<\/bdi><\/div>/);
 });
