@@ -187,7 +187,7 @@ function harness({ org = BASE_ORG(), env = ENV, multi = 0, onCommit = null, head
     const ch = U.splitUtf8(text, multi); ch.forEach((c, i) => { db['platform/rms8_org__' + ver + '_' + i] = { fields: { chunk: S(c) }, updateTime: tick() }; });
     db['platform/rms8_org'] = { fields: { parts: I(ch.length), updatedAt: I(1000), value: S(''), ver: S(ver), cv: I(567100) }, updateTime: tick() }; };
   putOrg(org, 'old1');
-  const commits = []; let fails = 0; let gets = 0; let getFail = false;
+  const commits = []; let fails = 0; let gets = 0; let getFail = false; let late = null; let lateDone = false;
   const fetchImpl = async (u, i = {}) => {
     const ok = (j) => ({ ok: true, status: 200, json: async () => j });
     if (u.includes('oauth2')) return ok({ access_token: 'AT', expires_in: 3600 });
@@ -195,6 +195,8 @@ function harness({ org = BASE_ORG(), env = ENV, multi = 0, onCommit = null, head
       const isHead = b.writes.some(w => w.currentDocument && w.currentDocument.updateTime);
       // headFail: 'before' = لم يُطبَّق ثم انقطاع؛ 'after' = طُبّق ثم انقطع الرد؛ 'after-noverify' = طُبّق وتعذّرت إعادة القراءة أيضًا
       if (isHead && headFail === 'before') throw Object.assign(new Error('network reset'), { name: 'TypeError' });
+      // late: لم يُطبَّق بعد ثم انقطع الرد؛ يطبّقه «Firestore» بعد قراءة التحقق الأولى (الشرط المسبق ما زال صالحًا)
+      if (isHead && headFail === 'late' && !late) { late = b; throw Object.assign(new Error('aborted'), { name: 'AbortError' }); }
       for (const w of b.writes) { const k = w.update.name.split('/documents/')[1]; const cd = w.currentDocument || {};
         if (cd.updateTime && (!db[k] || db[k].updateTime !== cd.updateTime)) { fails++; return { ok: false, status: 400, json: async () => ({ error: { status: 'FAILED_PRECONDITION', message: 'precondition' } }) }; }
         if (cd.exists === false && db[k]) return { ok: false, status: 409, json: async () => ({ error: { status: 'ALREADY_EXISTS' } }) }; }
@@ -205,6 +207,9 @@ function harness({ org = BASE_ORG(), env = ENV, multi = 0, onCommit = null, head
       return ok({ commitTime: 'NOW' }); }
     gets++; if (getFail) return { ok: false, status: 503, json: async () => ({}) };
     const k = decodeURIComponent((u.split('/documents/')[1] || '').split('?')[0]);
+    if (late && !lateDone && k === 'platform/rms8_org') { const snap = { name: k, ...db[k] }; lateDone = true; const b = late;
+      setTimeout(() => { for (const w of b.writes) { const kk = w.update.name.split('/documents/')[1]; db[kk] = { fields: { ...w.update.fields, ...(w.updateTransforms ? { at: { timestampValue: 'REQUEST_TIME' } } : {}) }, updateTime: tick() }; } commits.push(b); }, 0);
+      return ok(snap); }
     return db[k] ? ok({ name: k, ...db[k] }) : { ok: false, status: 404, json: async () => ({}) };
   };
   const rateLimit = rl || ((o) => { const f = (q, r, n) => n(); f.keyFn = o.keyFn; f.opt = o; limits.push(f); return f; });
@@ -223,9 +228,9 @@ const body = (x = {}) => ({ appId: 'acct', key: 'budgetV', on: true, ...x });
 
 test('(3) ترتيب الحراس: حد بالعنوان ← الهوية ← حد بالمستخدم ← JSON صغير (2kb)', () => {
   const H = harness(); const hs = H.routes['/api/app-settings/flip'];
-  assert.equal(hs.length, 7); assert.equal(hs[0], H.limits[0]); assert.match(H.limits[0].keyFn({ ip: '1.2.3.4' }), /^apsip:1\.2\.3\.4$/);
+  assert.equal(hs.length, 8); assert.equal(hs[0], H.limits[0]); assert.match(H.limits[0].keyFn({ ip: '1.2.3.4' }), /^apsip:1\.2\.3\.4$/);
   const ux = { user: { tenant: 't1', email: 'A@B.c' } };
-  assert.deepEqual([hs[2], hs[3], hs[4]], [H.limits[1], H.limits[2], H.limits[3]]);
+  assert.deepEqual([hs[3], hs[4], hs[5]], [H.limits[1], H.limits[2], H.limits[3]], 'بوابة الدور (hs[2]) قبل كل حدود المستخدم والمنشأة');
   assert.deepEqual(H.limits.slice(1).map(f => [f.keyFn(ux), f.opt.max, f.opt.windowMs]), [['aps:t1:a@b.c', 5, 60000], ['apsd:t1:a@b.c', 60, 86400000], ['apst:t1', 300, 86400000]]);
   assert.equal(new Set(H.limits.map(f => f.opt.name)).size, 4, 'أسماء مميّزة لكل محدِّد');
   assert.deepEqual(H.jsonOpt(), { limit: '2kb' });
@@ -339,7 +344,7 @@ test('(3) حماية الحصة: 5/دقيقة و60/يوم لكل مستخدم و
   assert.deepEqual(st, [200, 200, 200, 200, 200, 429], 'السادس في الدقيقة نفسها');
   let n = 5; for (let m = 1; m < 30 && n < 61; m++) { t += 61000; for (let k = 0; k < 5 && n < 61; k++, n++) { const s = (await H.call('dlg', body({ on: n % 2 === 0 }))).status; if (n < 60) assert.notEqual(s, 429, 'الطلب ' + (n + 1)); else assert.equal(s, 429, 'الحادي والستون في اليوم'); } }
   // حد المنشأة على المحدِّد المركَّب فعلًا (hs[4]): مستخدمون مختلفون من المنشأة نفسها
-  const tenLim = H.routes['/api/app-settings/flip'][4];
+  const tenLim = H.routes['/api/app-settings/flip'][5];
   const codes = []; for (let i = 0; i < 301; i++) { let c = 200; tenLim({ user: { tenant: 'x', email: 'u' + i + '@t.sa' } }, { setHeader() {}, status(x) { c = x; return { json() {} }; } }, () => {}); codes.push(c); }
   const other = []; tenLim({ user: { tenant: 'y', email: 'u0@t.sa' } }, { setHeader() {}, status(x) { other.push(x); return { json() {} }; } }, () => other.push(200)); assert.deepEqual(other, [200], 'منشأة أخرى مستقلة');
   assert.equal(codes.filter(c => c === 200).length, 300); assert.equal(codes[300], 429);
@@ -360,10 +365,29 @@ test('(3) المراجعة الأمنية: الالتزام طُبّق ثم ان
     const r = await H.call('dlg', body()); assert.equal(r.status, 502);
     const o = H.readOrg(); assert.equal(o.budgetV, undefined); assert.equal(o.blob.length, 1000000);
     assert.equal(H.db['platform/rms8_org'].fields.ver.stringValue, 'old1', 'الرأس لم يتغير');
+    await new Promise(res => setTimeout(res, 30));   // التفريغ مؤجَّل ومحروس بإعادة قراءة الرأس
     const fresh = Object.entries(H.db).filter(([k]) => /rms8_org__/.test(k) && !k.includes('old1_'));
     assert.ok(fresh.length > 0 && fresh.every(([, v]) => v.fields.chunk.stringValue === ''), 'أجزاء غير معتمدة فُرّغت'); }
   // (ج) طُبّق وتعذّرت إعادة القراءة ⇒ 502 «تعذّر التأكد» ولا تفريغ — المستند يبقى سليمًا بالقيمة الجديدة
   { const H = harness({ org, multi: 900000, headFail: 'after-noverify' });
     const r = await H.call('dlg', body()); assert.equal(r.status, 502); assert.match(r.json.error, /تعذّر التأكد/);
     const o = H.readOrg(); assert.equal(o.budgetV.on, true, 'لم تُفرَّغ أجزاء يشير إليها الرأس'); assert.equal(o.blob.length, 1000000); }
+});
+
+test('(3) المراجعة الأمنية 2: التزام متأخر يصل بعد قراءة التحقق ⇒ لا تفريغ لأجزاء صار الرأس يشير إليها، والمستند سليم بالقيمة الجديدة', async () => {
+  const org = { ...BASE_ORG(), blob: 'x'.repeat(1000000) };
+  const H = harness({ org, multi: 900000, headFail: 'late' });
+  const r = await H.call('dlg', body()); assert.equal(r.status, 502, 'لم يُرَ مطبّقًا وقت التحقق');
+  await new Promise(res => setTimeout(res, 40));
+  const h = H.db['platform/rms8_org'].fields; assert.notEqual(h.ver.stringValue, 'old1', 'الالتزام المتأخر حوّل الرأس');
+  const o = H.readOrg(); assert.equal(o.budgetV.on, true, 'يُجمَّع JSON صالحًا بالقيمة الجديدة'); assert.equal(o.blob.length, 1000000);
+  assert.ok(Object.entries(H.db).filter(([k]) => k.startsWith('platform/rms8_org__' + h.ver.stringValue + '_')).every(([, v]) => v.fields.chunk.stringValue.length > 0), 'أجزاء النسخة المعتمدة لم تُفرَّغ');
+});
+
+test('(3) المراجعة الأمنية 2: غير المؤهلين بالدور لا يستهلكون حصة المنشأة اليومية — المفوَّض يبقى قادرًا', async () => {
+  let t = Date.parse('2026-11-28T00:00:00Z'); const L = createRateLimiter({ now: () => t });
+  const H = harness({ rl: L.rateLimit, clock: () => t });
+  for (let i = 0; i < 320; i++) { if (i % 50 === 49) t += 61000; const s = (await H.call(i % 2 ? 'bm' : 'adm', body())).status; assert.equal(s, 403, 'رفض بالدور ' + i); }
+  assert.equal(H.gets(), 0, 'بلا قراءة');
+  assert.equal((await H.call('dlg', body())).status, 200, 'حصة المنشأة لم تُستهلك');
 });

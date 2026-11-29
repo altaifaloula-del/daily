@@ -102,7 +102,7 @@ export function apsEditorsOf(org, appId) {
   const L = own(ed, appId) && Array.isArray(ed[appId]) ? ed[appId] : [];
   return [...new Set(L.map(apsEmail).filter(Boolean))].slice(0, APS_MAX_EDITORS);
 }
-/** الأدوار التي يجوز تفويضها (المراجعة الأمنية v56.72 — بانتظار قرار المالك، الخيار المتحفظ): الأدوار المركزية (scope 'all' في ROLES)
+/** الأدوار التي يجوز تفويضها (المراجعة الأمنية v56.72 — أكّده المالك 2026-11-29): الأدوار المركزية (scope 'all' في ROLES)
  *  عدا العرض فقط (readOnly) وعدا مسؤول النظام (يعدّل كل شيء أصلًا). أدوار الفروع لا تقرأ مستند المنشأة في القواعد أصلًا.
  *  قائمة ثابتة لأن الخادم لا يستورد App.jsx — واختبار انجراف يطابقها مع ROLES (tests/aps-delegate-72.test.mjs). */
 export const APS_DELEGATE_ROLES = Object.freeze(['head_office', 'cost_controller', 'general_management', 'finance_department', 'accountant']);

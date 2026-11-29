@@ -121,6 +121,14 @@ export function mountAppSettings(app, { express, requireMember, rateLimit, T, cv
   const blank = async (t, ver, parts) => { try { for (let s = 0; s < parts; s += CHUNK_BATCH) {
     const w = []; for (let i = s; i < Math.min(parts, s + CHUNK_BATCH); i++) w.push({ update: { name: root(t) + '/documents/' + chunkPath(ver, i), fields: { chunk: S('') } } });
     await commit(t, w); } } catch (e) { log.error('app-settings/flip blank', t.id, e.message); } };
+  /** تفريغ مؤجَّل محروس (المراجعة الأمنية 2): بعد blankMs يُعاد قراءة الرأس، ولا تُفرَّغ النسخة إلا إن كان الرأس لا يشير إليها.
+   *  يُستعمل بعد خطأ غير مؤكد: التزام متأخر (أُلغي بالمهلة أو 5xx وما زال Firestore يعالجه) قد يحوّل الرأس إليها بعد التحقق الأول.
+   *  تعذّرت القراءة ⇒ لا تفريغ (الأجزاء اليتيمة لا تضر). */
+  const blankIfUnused = (t, ver, parts) => { if (!ver || parts < 2) return;
+    const tm = setTimeout(async () => { try { const hd = await getDoc(t, ORG); const h = fieldsOf(hd);
+      if (hd && String(h.ver || '') === ver) { log.log('app-settings/flip late-applied', t.id); return; }
+      await blank(t, ver, parts); } catch (e) { log.error('app-settings/flip deferred blank', t.id, e.message); } }, blankMs);
+    if (tm && tm.unref) tm.unref(); };
   const blankLater = (t, ver, parts) => { if (!ver || parts < 2) return; const tm = setTimeout(() => { blank(t, ver, parts); }, blankMs); if (tm && tm.unref) tm.unref(); };
   // تعارض مؤكد = رفض الشرط المسبق أو إلغاء المعاملة: الالتزام لم يُطبَّق قطعًا. لا يشمل المهلة ولا انقطاع الشبكة ولا 5xx
   const conflict = (e) => !!e && (e.code === 'FAILED_PRECONDITION' || e.code === 'ABORTED' || e.status === 409 || e.status === 412);
@@ -133,7 +141,11 @@ export function mountAppSettings(app, { express, requireMember, rateLimit, T, cv
   const NOT_DEL = 'لست مفوَّضًا بتعديل إعدادات هذا التطبيق — يحدد ذلك مسؤول النظام';
   const denyOf = (org, appId, email, role) => !apsOn(org) ? 'إعدادات التطبيق غير مفعّلة للمنشأة' : apsDelegateOk(org, appId, email, role) ? '' : NOT_DEL;
 
-  app.post('/api/app-settings/flip', ipLim, requireMember, lim, limDay, limTen, json, async (req, res) => {
+  // (المراجعة الأمنية 2) الدور قبل أي حد بالمستخدم أو المنشأة: غير المؤهل لا يستهلك حصة المنشأة اليومية فيحجب المفوَّضين الحقيقيين
+  const roleGate = (req, res, next) => { const u = req.user || {};
+    if (!apsEmail(u.email) || !APS_DELEGATE_ROLES.includes(String(u.role || ''))) return res.status(403).json({ error: NOT_DEL });
+    next(); };
+  app.post('/api/app-settings/flip', ipLim, requireMember, roleGate, lim, limDay, limTen, json, async (req, res) => {
     const inp = apsFlipInput(req.body); if (inp.err) return res.status(400).json({ error: inp.err });
     const q = inp.v; const label = apsServerKey(q.appId, q.key);
     if (!label) return res.status(403).json({ error: 'هذا البند لا يُعدَّل بالتفويض — يعدّله مسؤول النظام' });
@@ -177,7 +189,7 @@ export function mountAppSettings(app, { express, requireMember, rateLimit, T, cv
         // نتيجة غير مؤكدة (مهلة/انقطاع/5xx): ربما طُبّق الالتزام — لا تفريغ قبل التحقق من الرأس
         const ap = await applied(t, W, ts, text);
         if (ap !== true) {
-          if (ap === false && W.parts > 1) await blank(t, W.ver, W.parts);   // الرأس لا يشير إليها قطعًا
+          if (ap === false && W.parts > 1) blankIfUnused(t, W.ver, W.parts);   // لا يشير إليها الآن — لكن قد يصل التزام متأخر: تفريغ مؤجَّل محروس
           log.error('app-settings/flip write', t.id, e.message, ap === null ? 'unverified' : 'not-applied');
           return res.status(502).json({ error: ap === null ? 'تعذّر التأكد من الحفظ — أعد فتح الإعدادات للتحقق' : 'تعذّر حفظ الإعداد' });
         }
