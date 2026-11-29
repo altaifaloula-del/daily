@@ -219,8 +219,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
     const e = (ops.ledgerEntries || []).find(x => x.id === entryId); if (!e || !fiRevOk(ops, e)) return say('عُكست هذه الحركة مسبقًا', 'no');
     const td = fiToday(); if (periodLocked(org, td)) return say(LOCK_MSG(td), 'no');
     const why = fiAskReason('الحركة بقيد عكسي'); if (!why) return say(FI_REASON_MSG, 'no');
-    const rv = fiReversal(e, td, me.name, why);
-    const ok = await commit(d => ({ ...d, ledgerEntries: [rv, ...(d.ledgerEntries || [])] }),
+    const ok = await commit(d => ({ ...d, ledgerEntries: [fiReversal(e, td, me.name, why, undefined, d), ...(d.ledgerEntries || [])] }),   // v56.79 (مجلس 6): معرّف حر rev_<id>_<n>
       { actionType: 'create', targetType: 'daily_closing', targetId: cur.key, title: 'قيد عكسي لحركة في كشف حساب', details: cur.name + ' · ' + why });
     if (ok) say('سُجّل القيد العكسي بتاريخ ' + td + ' ✓');
   };
@@ -249,7 +248,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
           <td className="num" style={{ textAlign: 'end' }}>{t.credit ? money(t.credit) : '—'}</td>
           <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: rbCol }}>{Math.abs(run) < 0.005 ? '0.00' : money(Math.abs(run))}</td>
           <td style={{ textAlign: 'center' }}>{(t.src === 'manual' || t.src === 'open') && canEdit && fiOn && t.entryId
-            ? (periodLocked(org, t.date) ? (fiRevOk(ops, (ops.ledgerEntries || []).find(x => x.id === t.entryId)) ? <button className="btn sm gh" onClick={() => reverseEntry(t.entryId)} data-fi-rev>قيد عكسي</button> : <span style={{ fontSize: 9, color: 'var(--faint)' }}>معكوسة</span>)
+            ? (periodLocked(org, t.date) ? (() => { const le = (ops.ledgerEntries || []).find(x => x.id === t.entryId); return le && le.revOf ? null : fiRevOk(ops, le) ? <button className="btn sm gh" onClick={() => reverseEntry(t.entryId)} data-fi-rev>قيد عكسي</button> : <span style={{ fontSize: 9, color: 'var(--faint)' }} data-fi-reversed>معكوسة</span>; })()
               : <button className="btn sm gh" onClick={() => voidEntry(t.entryId)} data-fi-void>إلغاء</button>)
             : (t.src === 'manual' || t.src === 'open') && canEdit
             ? <button className="btn sm gh" onClick={() => delEntry(t.entryId)} title="حذف"><Trash2 size={12} color="#D9544D" /></button>

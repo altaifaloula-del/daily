@@ -258,11 +258,24 @@ test('ث81 قرار المالك O1 «ثابتة بعد الإنشاء»: دفت
   // السلف: الخصم/الإضافي/المكافأة «نشط» يُعدَّل كما كان، ويثبت إلى fixed ولا يرجع، والسلفة النقدية لا تصير «نشطة»
   const a = await seedRec('advances'); await okS(upd('ho', 'advances', a, { data: D2, digest: sha(D2) }), 'تعديل الخصم');
   await okS(upd('acc', 'advances', a, { status: 'fixed' }), 'نشط ← ثابت');
+  // (أمان 8) أداة مسؤول النظام: سلفة نقدية نُسخت قبل v56.79 «نشطة» ⇒ الحالة وحدها إلى «ثابت» (opstFixExec)
+  const pre = await seedRec('advances'); await okS(upd('owner', 'advances', pre, { status: 'fixed' }), 'ترقية الحالة وحدها — المدير');
   await assertFails(upd('owner', 'advances', a, { status: 'active' }), 'ثابت ← نشط مرفوض');
   await assertFails(upd('owner', 'advances', (await seedRec('advances', { status: 'fixed' })), { status: 'active', data: D2, digest: sha(D2) }), 'السلفة النقدية لا تصير نشطة');
   await assertFails(put('fin', 'advances', sid('f'), { status: 'closed' }), 'حالة خارج الجدول');
   // (ملاحظة مراجعة) amtH لأمر الصرف وحده — لا يقبله الشكل العام
   for (const kind of ['advances', 'ledgerEntries', 'transfers']) await assertFails(put('fin', kind, sid('f'), { amtH: 5000, ...(kind === 'transfers' ? { status: 'pending' } : {}) }), kind + ' بلا amtH');
+});
+
+/* v56.79 (مجلس — أمان 9): توثيق الحالة القائمة صراحةً — الثبات في الملف المصدر (rms8_core) رقابة على مستوى التطبيق (fiBlock) حتى مفتاح قراءة المرحلة 3:
+   الكاتب المركزي ما زال يكتب rms8_core كاملًا (ومنه حذف قيد رواتب)، والخادم يفرض الثبات في ops_rec وحده والنسخ مفعّل. إن تغيّر هذا (حماية الملف على الخادم) يُحدَّث الاختبار والوثائق معًا. */
+test('ث87 (توثيق الحالة القائمة) الكاتب المركزي يكتب rms8_core اليوم ولو حذف قيدًا ثابتًا — الثبات في الملف رقابة تطبيق، وعلى الخادم في ops_rec وحده', async () => {
+  const blob = (L) => ({ value: JSON.stringify({ ledgerEntries: L }), parts: 1, cv: 560000 });
+  await seed('platform', 'rms8_core', blob([{ id: 'le1', kind: 'salary_accrual', month: '2026-11', credit: 1 }]));
+  for (const k of ['ho', 'acc', 'fin']) await okS(setDoc(doc(as(k), 'platform', 'rms8_core'), blob([])), k + ' يكتب الملف المركزي (حذف قيد) — رقابة تطبيق لا خادم');
+  for (const k of ['cash', 'bm', 'view']) await assertFails(setDoc(doc(as(k), 'platform', 'rms8_core'), blob([])), k + ' لا يكتب الملف المركزي');
+  const s = await seedRec('ledgerEntries'); await assertFails(upd('acc', 'ledgerEntries', s, { data: D2, digest: sha(D2) }), 'أما ops_rec فثابت على الخادم');
+  await unseed('platform', 'rms8_core');
 });
 
 test('ث70 دفعة 50 سجلًا من أنواع الخزينة (إنشاء وتعديل وإلغاء) بكل السياسات مفعّلة تمر ضمن حدود القواعد، وتُرفض كلها إن خالف سجل واحد', async () => {

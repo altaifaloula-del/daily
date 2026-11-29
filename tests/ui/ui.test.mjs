@@ -6139,7 +6139,7 @@ test('v56.79 كشف حساب المورد: مطفأً زر الحذف كما ك�
   assert.equal(await rowA().count(), 0, 'الملغى خارج الكشف');
   // القيد العكسي للمقفل: حركة معاكسة بتاريخ اليوم، والأصل كما هو
   await rowB().locator('[data-fi-rev]').click(); await p.waitForTimeout(300);
-  const rv = await p.evaluate(() => window.cur.ledgerEntries.find(x => x.id === 'rev_m79b'));
+  const rv = await p.evaluate(() => window.cur.ledgerEntries.find(x => x.id === 'rev_m79b_1'));
   assert.deepEqual([rv.debit, rv.credit, rv.date, rv.revOf], [45, 0, td, 'm79b']);
   assert.equal(await p.evaluate(() => window.cur.ledgerEntries.find(x => x.id === 'm79b').status), undefined);
   assert.equal(await rowB().locator('[data-fi-rev]').count(), 0, 'لا عكس مرتين');
@@ -6172,4 +6172,56 @@ test('v56.79 مسير الرواتب والصيانة: «إلغاء» السلف
   for (const who of ['acc', 'fin', 'ho']) { const q = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/' + who);
     const b = q.p.locator('button:has-text("صيانة")'); if (await b.count()) { await b.first().click(); await q.p.waitForTimeout(400); await settle(q.p); }
     assert.equal(await q.p.locator('[data-fi-card]').count(), 0, who + ' لا يرى بطاقة الثبات'); assert.deepEqual(q.errs, [], who); await q.ctx.close(); }
+});
+
+/* v56.79 بعد المراجعتين — قرارات المالك 1 و3 و4: تسوية بند شهر مصروف، «إلغاء رواتب الشهر» كاملًا، و«إعادة تخصيص» السداد المركزي */
+test('v56.79 مسير الرواتب بعد الصرف: لا «إلغاء» لبند الشهر المصروف بل «تسوية» في الشهر التالي، و«إلغاء رواتب الشهر» كاملًا يعيد البنود قابلة للتصحيح', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll');
+  const m = await p.evaluate(() => window.cur.advances.find(x => x.id === 'a1').month);
+  await p.evaluate((m) => { window.setOrg(g => ({ ...g, finImmut: { on: true } }));
+    window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'acc79', partnerKey: 'emp:e1', kind: 'salary_accrual', month: m, date: m + '-28', credit: 4050, debit: 0, src: 'salary' },
+      { id: 'pay79', partnerKey: 'emp:e1', kind: 'salary_payout', month: m, date: m + '-28', debit: 3550, credit: 0, fund: '1201', src: 'salary' }, ...(o.ledgerEntries || [])] })); }, m);
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-fi-void-adv]').count(), 0, 'شهر مصروف ⇒ لا إلغاء');
+  assert.equal(await p.locator('[data-fi-adj-hint]').first().innerText(), 'يُصحَّح بتسوية في مسير الشهر التالي');
+  await p.locator('[data-fi-adj]').first().click(); await p.waitForTimeout(300);
+  await p.locator('[data-fi-adj-amt]').fill('120'); await p.locator('[data-fi-adj-why]').fill('سلفة سُجلت بزيادة'); await p.locator('[data-fi-adj-save]').click(); await p.waitForTimeout(300);
+  const adj = await p.evaluate(() => window.cur.advances.find(x => x.adjOf === 'a1'));
+  assert.deepEqual([adj.type, adj.amount, adj.month > m, adj.employeeId], ['bonus', 120, true, 'e1']);
+  assert.equal(await p.evaluate(() => window.cur.advances.find(x => x.id === 'a1').status), undefined, 'الأصل كما هو');
+  // إلغاء رواتب الشهر كاملًا (مسؤول النظام): الاستحقاق والصرف معًا ثم «إلغاء» البند متاح من جديد
+  await p.evaluate(() => { window.prompt = () => 'مسير الشهر سُجل بخطأ'; });
+  await p.locator('[data-fi-paymonth]').click(); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.ledgerEntries.filter(x => ['acc79', 'pay79'].includes(x.id)).map(x => x.status)), ['void', 'void']);
+  assert.equal(await p.locator('[data-fi-paymonth]').count(), 0, 'لا قيود رواتب حية للشهر');
+  assert.equal(await p.locator('[data-fi-void-adv]').count(), 1, 'الشهر لم يعد مصروفًا');
+  assert.deepEqual(errs, []); await ctx.close();
+  // تسوية بنكية بعد تاريخ الصرف ⇒ لا إلغاء للشهر (رسالة) — والمحاسب لا يرى الزر
+  const q = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll');
+  await q.p.evaluate((m) => { window.setOrg(g => ({ ...g, finImmut: { on: true } }));
+    window.setOps(o => ({ ...o, bankRecs: [{ id: 'br79', acc: '1201', date: m + '-28' }], ledgerEntries: [{ id: 'acc79', partnerKey: 'emp:e1', kind: 'salary_accrual', month: m, date: m + '-28', credit: 4050, debit: 0 },
+      { id: 'pay79', partnerKey: 'emp:e1', kind: 'salary_payout', month: m, date: m + '-28', debit: 3550, credit: 0, fund: '1201' }, ...(o.ledgerEntries || [])] })); }, m);
+  await q.p.waitForTimeout(400); await q.p.evaluate(() => { window.prompt = () => 'مسير الشهر سُجل بخطأ'; });
+  await q.p.locator('[data-fi-paymonth]').click(); await q.p.waitForTimeout(300);
+  assert.match(await say(q.p), /داخل تسوية بنكية معتمدة للحساب 1201/);
+  assert.equal(await q.p.evaluate(() => window.cur.ledgerEntries.find(x => x.id === 'pay79').status), undefined);
+  await q.p.evaluate(() => window.as('acc')); await q.p.waitForTimeout(300); await settle(q.p);
+  assert.equal(await q.p.locator('[data-fi-paymonth]').count(), 0, 'المحاسب لا يلغي رواتب الشهر');
+  assert.deepEqual(q.errs, []); await q.ctx.close();
+});
+test('v56.79 فواتير الموردين: سداد مركزي موزَّع ⇒ لا حذف و«إعادة تخصيص» إلى فاتورة أخرى للمورد نفسه (إلغاء + مثله في حفظ واحد)، ومطفأً لا زر', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate(() => window.setOps(o => ({ ...o, invoices: [...o.invoices, { id: 'v79', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', amount: 500, date: o.invoices[0].date, dueDate: o.invoices[0].dueDate, invoiceNo: 'INV-7979', branchId: 'b1' }],
+    closingInvPays: [{ id: 'mzp-79', refId: 'mizan:79', supplierId: 's1', amount: 300, date: o.invoices[0].date, fund: '1201', alloc: [['v1', 300]], by: 'استيراد', at: '2026-01-01T00:00:00Z' }] })));
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-fi-realloc]').count(), 0, 'مطفأ ⇒ لا زر');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, finImmut: { on: true } }))); await p.waitForTimeout(300);
+  const row = p.locator('tr', { hasText: 'INV-1021' }).first();
+  assert.equal(await row.locator('[data-fi-realloc]').innerText(), 'إعادة تخصيص');
+  await p.evaluate(() => { window.prompt = () => 'INV-7979'; });
+  await row.locator('[data-fi-realloc]').click(); await p.waitForTimeout(400);
+  const L = await p.evaluate(() => window.cur.closingInvPays);
+  assert.deepEqual(L.map(x => [x.id, x.status || '', JSON.stringify(x.alloc), x.amount]), [['mzp-79_r_1', '', '[["v79",300]]', 300], ['mzp-79', 'void', '[["v1",300]]', 300]]);
+  assert.match(await say(p), /أُعيد تخصيص 1 سداد إلى الفاتورة INV-7979/);
+  assert.deepEqual(errs, []); await ctx.close();
 });

@@ -27,7 +27,7 @@ import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الد
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
-import { finImmutOn, fiToggleOrg, fiTrsToggleOrg, FI_TRS_NEED_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: ثبات السجلات المالية
+import { finImmutOn, fiToggleOrg, fiTrsToggleOrg, FI_TRS_NEED_MSG, opstFixPlan, opstFixExec } from '../../App.jsx';   // v56.79 قرار المالك O1: ثبات السجلات المالية
 import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState, opsrLockDay, trFlippedRows } from '../../App.jsx';   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
 import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry, opsrBusy } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
@@ -1443,7 +1443,17 @@ export function TrsRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
     if (R.err) return say('تعذّرت قراءة السجلات (' + R.err + ') — قد تكون القواعد لم تُنشر بعد', 'no');
     const all = opstCompareAll(ops, R.list, lt), diag = {};
     OPST_KINDS.forEach(k => { diag[k] = opsrDiffFields(k, (ops && ops[k]) || [], R.list); });
-    setReads(R.reads); const out = { all, diag, at: Date.now() }; setRep(out); return out;
+    setReads(R.reads); const out = { all, diag, at: Date.now(), recs: R.list }; setRep(out); return out;
+  };
+  // v56.79 (مجلس — أمان 8): سلف نقدية نُسخت قبل v56.79 بحالة «نشط» ⇒ انتقال الحالة وحدها إلى «ثابت» (الفترة المفتوحة)، ثم مطابقة بلا فرق حالة
+  const fixP = on && rep ? opstFixPlan(ops, rep.recs, lt) : null;
+  const fixRun = async () => {
+    if (!on || !fixP || !fixP.todo.length) return;
+    if (!window.confirm('ترقية حالة ' + fixP.todo.length + ' سلفة نقدية في السجلات المحمية من «نشط» إلى «ثابت» (قرار المالك O1)؟\nتتغير الحالة وحدها — المحتوى والملف لا يتغيران.' + (fixP.locked.length ? '\n' + fixP.locked.length + ' في فترة مقفلة لا تُكتب.' : ''))) return;
+    setBusy('fix'); const r = await opstFixExec(fixP.todo); setBusy('');
+    if (!r) return say('السجلات المستقلة تعمل على قاعدة Firestore فقط', 'no');
+    await logAudit({ actionType: 'migrate', targetType: 'system_settings', targetId: 'opsRecords.trs', title: 'رقّى حالة السلف النقدية المنسوخة قبل v56.79 إلى «ثابت»', details: r.ok + ' من ' + fixP.todo.length + (r.fail ? ' · تعذّر ' + r.fail + ' (' + r.lastErr + ')' : '') });
+    say(r.fail ? 'رُقّي ' + r.ok + ' وتعذّر ' + r.fail + ' (' + r.lastErr + ')' : 'رُقّيت ' + r.ok + ' سلفة ✓', r.fail ? 'no' : 'ok'); check();
   };
   const toggle = async () => {
     if (!on && !finImmutOn(org)) return say(FI_TRS_NEED_MSG, 'no');   // v56.79: النسخ يتطلب الثبات (قواعد ops_rec تفرضه)
@@ -1484,6 +1494,7 @@ export function TrsRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
         <button className="btn sm" disabled={!!busy} onClick={check} data-opst-check><RefreshCw size={13} />{busy === 'check' ? 'جارٍ المطابقة…' : 'مطابقة'}</button>
         {on && <button className="btn sm" disabled={!!busy} onClick={seed} data-opst-seed>{busy.startsWith('seed') ? 'جارٍ النسخ… ' + busy.slice(5) : 'نسخ القائم (الفترة المفتوحة)'}</button>}
         {rep && nDiff > 0 && <button className="btn sm gh" onClick={xls} data-opst-xls>تصدير التشخيص Excel</button>}
+        {fixP && fixP.todo.length > 0 && <button className="btn sm" disabled={!!busy} onClick={fixRun} data-opst-fix>{busy === 'fix' ? 'جارٍ الترقية…' : 'ترقية السلف النقدية إلى «ثابت» (' + fixP.todo.length + ')'}</button>}
       </div>
       {(st.ok > 0 || st.fail > 0 || st.skip > 0) && <div style={{ fontSize: 12, marginTop: 8 }} data-opst-session>في هذه الجلسة: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}{st.skip ? ' · تُخطّي ' + st.skip + ' (تغيّر بعد الاعتماد أو بيانات غير صالحة — في سجل التدقيق)' : ''}</div>}
       {rep && <div style={{ marginTop: 10 }} data-opst-rep>

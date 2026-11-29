@@ -71,7 +71,9 @@ test('المفعّل: حذف/تعديل الثابت مرفوض لكل الأد�
     for (const [k, id] of fixed) {
       assert.deepEqual(why(E.fiBlock(org, role, B, del(B, k, id))), [k + ':' + id + ':delete'], role + ' ' + id + ' حذف');
       assert.deepEqual(why(E.fiBlock(org, role, B, edit(B, k, id, { note: 'تعديل' }))), [k + ':' + id + ':edit'], role + ' ' + id + ' تعديل'); }
-  for (const [k, id] of fixed) { const V = edit(B, k, id, voidOf(B[k].find(x => x.id === id)));
+  // قيد الرواتب لا يُلغى منفردًا (قرار المالك 3: الشهر كاملًا معًا)
+  assert.deepEqual(why(E.fiBlock(org, 'system_admin', B, edit(B, 'ledgerEntries', 'le1', voidOf(B.ledgerEntries[0])))), ['ledgerEntries:le2:partial']);
+  for (const [k, id] of fixed.filter(([, i]) => i !== 'le1')) { const V = edit(B, k, id, voidOf(B[k].find(x => x.id === id)));
     for (const role of E.OPST_VOID_ROLES) assert.deepEqual(E.fiBlock(org, role, B, V), [], role + ' يلغي ' + id);
     for (const role of ['head_office', 'accountant', 'cost_controller', 'branch_manager']) assert.deepEqual(why(E.fiBlock(org, role, B, V)), [k + ':' + id + ':role'], role + ' لا يلغي');
     // إلغاء ناقص: بلا سبب كافٍ أو مع تغيير مبلغ ⇒ تعديل
@@ -96,21 +98,32 @@ test('المفعّل: حذف/تعديل الثابت مرفوض لكل الأد�
 });
 
 // ═══ ٣) قاعدة شهر الرواتب ═══
-test('الخصم/الإضافي/المكافأة: يُعدَّل ويُحذف حتى صرف رواتب شهر الموظف ثم يثبت — لكل موظف على حدة، والصرف الملغى يعيد التعديل', () => {
+test('الخصم/الإضافي/المكافأة: يُعدَّل ويُحذف حتى صرف رواتب الشهر ثم يثبت لكل الموظفين (قرار المالك 2)، ولا يُلغى بأثر رجعي — تسوية في الشهر التالي (قرار المالك 1)', () => {
   const org = FI(org0()), B = ops0();
   assert.equal(E.fiClass('advances', B.advances[1]), 'month'); assert.equal(E.fiClass('advances', B.advances[0]), 'fixed'); assert.equal(E.fiClass('advances', B.advances[3]), 'fixed');
   assert.deepEqual(E.fiBlock(org, 'head_office', B, del(B, 'advances', 'ad2')), [], 'قبل الصرف: الحذف كما كان');
   assert.deepEqual(E.fiBlock(org, 'head_office', B, edit(B, 'advances', 'ad3', { amount: 150 })), []);
   const P = { ...B, ledgerEntries: [payout('e1', 3250), ...B.ledgerEntries] };
-  assert.equal(E.fiPaidMonth(P, 'e1', '2026-11'), true); assert.equal(E.fiPaidMonth(P, 'e2', '2026-11'), false); assert.equal(E.fiPaidMonth(P, 'e1', '2026-12'), false);
-  assert.deepEqual(why(E.fiBlock(org, 'head_office', P, del(P, 'advances', 'ad2'))), ['advances:ad2:delete'], 'بعد صرف الموظف e1');
+  assert.equal(E.fiPaidMonth(P, '2026-11'), true); assert.equal(E.fiPaidMonth(P, '2026-12'), false);
+  assert.deepEqual(why(E.fiBlock(org, 'head_office', P, del(P, 'advances', 'ad2'))), ['advances:ad2:delete'], 'بعد صرف الشهر');
   assert.deepEqual(why(E.fiBlock(org, 'head_office', P, edit(P, 'advances', 'ad2', { amount: 10 }))), ['advances:ad2:edit']);
-  assert.match(E.fiBlockMsg(E.fiBlock(org, 'head_office', P, del(P, 'advances', 'ad2'))), /صُرفت رواتب شهره للموظف/);
-  assert.deepEqual(E.fiBlock(org, 'head_office', P, edit(P, 'advances', 'ad3', { amount: 150 })), [], 'e2 لم يُصرف له ⇒ يُعدَّل');
-  assert.equal(E.fiHeld(org, P, 'advances', P.advances[1]), true); assert.equal(E.fiHeld(org, P, 'advances', P.advances[2]), false);
-  assert.deepEqual(E.fiBlock(org, 'finance_department', P, edit(P, 'advances', 'ad2', voidOf(P.advances[1]))), [], 'الإلغاء بعد الثبات للأدوار الثلاثة');
+  assert.match(E.fiBlockMsg(E.fiBlock(org, 'head_office', P, del(P, 'advances', 'ad2'))), /صُرفت رواتب شهره — .*يُصحَّح بتسوية في مسير الشهر التالي/);
+  assert.deepEqual(why(E.fiBlock(org, 'head_office', P, edit(P, 'advances', 'ad3', { amount: 150 }))), ['advances:ad3:edit'], 'e2 بلا قيد صرف (صافيه صفر مثلًا) ⇒ ثابت أيضًا (مستوى الشهر)');
+  assert.equal(E.fiHeld(org, P, 'advances', P.advances[1]), true); assert.equal(E.fiHeld(org, P, 'advances', P.advances[2]), true);
+  // لا إلغاء بأثر رجعي لبند شهر مصروف — ولا للسلفة النقدية فيه (للأدوار الثلاثة أيضًا)
+  for (const [i, id] of [[1, 'ad2'], [0, 'ad1']]) assert.deepEqual(why(E.fiBlock(org, 'finance_department', P, edit(P, 'advances', id, voidOf(P.advances[i])))), ['advances:' + id + ':paid']);
+  assert.match(E.fiBlockMsg(E.fiBlock(org, 'system_admin', P, edit(P, 'advances', 'ad2', voidOf(P.advances[1])))), /لا يُلغى بأثر رجعي؛ يُصحَّح بتسوية في مسير الشهر التالي/);
+  // التسوية: بند جديد في أول شهر غير مصروف بمرجع الأصل — إضافة = مكافأة، خصم = discount، والأصل كما هو
+  const adj = E.fiAdjItem(P, P.advances[1], 'add', 50, 'جزاء بالخطأ', 'مالية', 'adj1', '2026-12-02T08:00:00Z');
+  assert.deepEqual([adj.type, adj.amount, adj.month, adj.date, adj.adjOf, adj.employeeId], ['bonus', 50, '2026-12', '2026-12-01', 'ad2', 'e1']);
+  assert.equal(E.fiAdjItem(P, P.advances[2], 'cut', 20, 'x', 'م', 'adj2').type, 'discount');
+  const P2 = { ...P, ledgerEntries: [{ ...payout('e1', 1), id: 'po_dec', month: '2026-12' }, ...P.ledgerEntries] };
+  assert.equal(E.fiAdjMonth(P2, '2026-11'), '2027-01', 'الشهر التالي مصروف أيضًا ⇒ أول شهر غير مصروف');
+  assert.deepEqual(E.fiBlock(org, 'head_office', P, { ...P, advances: [adj, ...P.advances] }), [], 'التسوية إنشاء');
+  const r2 = E.payrollRowsOf(org0(), [adj, ...P.advances], org0().employees, '2026-12')[0];
+  assert.equal(r2.bonus, 50, 'تدخل مسير الشهر التالي إضافةً');
   const PV = { ...P, ledgerEntries: P.ledgerEntries.map(x => x.id === 'po_e1' ? voidOf(x) : x) };
-  assert.equal(E.fiPaidMonth(PV, 'e1', '2026-11'), false, 'الصرف الملغى لا يُثبّت الشهر');
+  assert.equal(E.fiPaidMonth(PV, '2026-11'), false, 'الصرف الملغى لا يُثبّت الشهر');
   assert.deepEqual(E.fiBlock(org, 'head_office', PV, del(PV, 'advances', 'ad2')), []);
 });
 
@@ -145,12 +158,19 @@ test('الملغى خارج المحرك بالهللة: الدفاتر وكشو
 
 test('القيد العكسي لحركة الشريك: حركة معاكسة بمرجع الأصل، مرة واحدة، وللحركات بلا نوع فقط', () => {
   const B = ops0(), e = B.ledgerEntries[2];
-  const rv = E.fiReversal(e, '2026-12-02', 'مالية', 'تصحيح', '2026-12-02T08:00:00Z');
-  assert.deepEqual(rv, { id: 'rev_pm1', partnerKey: 'sup:s1', date: '2026-12-02', desc: 'قيد عكسي: حركة يدوية — تصحيح', src: 'manual', revOf: 'pm1', debit: 250, credit: 0, by: 'مالية', at: '2026-12-02T08:00:00Z' });
+  const rv = E.fiReversal(e, '2026-12-02', 'مالية', 'تصحيح', '2026-12-02T08:00:00Z', B);
+  assert.deepEqual(rv, { id: 'rev_pm1_1', partnerKey: 'sup:s1', date: '2026-12-02', desc: 'قيد عكسي: حركة يدوية — تصحيح', src: 'manual', revOf: 'pm1', debit: 250, credit: 0, by: 'مالية', at: '2026-12-02T08:00:00Z' });
   assert.equal(E.fiRevOk(B, e), true); assert.equal(E.fiRevOk({ ledgerEntries: [rv, ...B.ledgerEntries] }, e), false, 'مرة واحدة');
   assert.equal(E.fiRevOk(B, B.ledgerEntries[0]), false, 'قيد الرواتب لا يُعكس بحركة شريك — إلغاء/قيد يدوي');
   assert.equal(E.fiRevOk(B, rv), false, 'العكس لا يُعكس');
   assert.deepEqual(E.fiBlock(FI(org0()), 'accountant', B, { ...B, ledgerEntries: [rv, ...B.ledgerEntries] }), [], 'العكس إنشاء — لا يمسه الحارس');
+  // (مجلس 6) إلغاء العكس ثم عكس جديد: معرّف حر rev_<id>_2 بلا اصطدام، والحارس يقبل
+  const B1 = { ...B, ledgerEntries: [voidOf(rv), ...B.ledgerEntries] };
+  assert.equal(E.fiRevOk(B1, e), true, 'العكس الملغى ⇒ يُعكس من جديد');
+  const rv2 = E.fiReversal(e, '2026-12-03', 'مالية', 'تصحيح ثانٍ', '2026-12-03T08:00:00Z', B1);
+  assert.equal(rv2.id, 'rev_pm1_2');
+  assert.deepEqual(E.fiBlock(FI(org0()), 'system_admin', B1, { ...B1, ledgerEntries: [rv2, ...B1.ledgerEntries] }), []);
+  assert.match(fs.readFileSync('mods/inv/Partners.jsx', 'utf8'), /return le && le\.revOf \? null : fiRevOk\(ops, le\)/, 'لا «معكوسة» على صف العكس نفسه');
 });
 
 // ═══ ٥) مسارات الواجهة + تجاوزها ═══
@@ -160,10 +180,10 @@ test('كل مسار في الواجهة: الإلغاء بدل الحذف مفع
   assert.match(pt, /canEdit && fiOn && t\.entryId[\s\S]*?reverseEntry\(t\.entryId\)\} data-fi-rev>قيد عكسي[\s\S]*?voidEntry\(t\.entryId\)\} data-fi-void>إلغاء[\s\S]*?: \(t\.src === 'manual' \|\| t\.src === 'open'\) && canEdit\n\s*\? <button className="btn sm gh" onClick=\{\(\) => delEntry\(t\.entryId\)\} title="حذف">/, 'Partners: إلغاء/قيد عكسي مفعّلًا، والحذف مطفأً');
   assert.match(pt, /fiVoidApply\(d, 'ledgerEntries', \[entryId\], me\.name, why\)/);
   const py = rd('mods/hr/Payroll.jsx');
-  assert.match(py, /fiOn && <td>\{fiHeld\(org, ops, 'advances', a\) \? <button[^>]*onClick=\{\(\) => voidAdv\(a\)\} data-fi-void-adv/);
+  assert.match(py, /fiOn && <td>\{fiAdvPaid\(ops, a\) \? <span[\s\S]*?\{FI_ADJ_HINT\}[\s\S]*?data-fi-adj>تسوية<\/button>\}<\/span>\n\s*: fiHeld\(org, ops, 'advances', a\) \? <button[^>]*onClick=\{\(\) => voidAdv\(a\)\} data-fi-void-adv/);
   for (const [f, re] of [['mods/hr/Leaves.jsx', /fiHeld\(org, ops, 'advances', a\)\)\) return say\(FI_MONTH_MSG/], ['mods/hr/Rewards.jsx', /a\.rewardId === r\.id && fiHeld\(org, ops, 'advances', a\)/],
     ['mods/hr/Corrective.jsx', /a\.correctiveId === r\.id && fiHeld\(org, ops, 'advances', a\)/], ['mods/hr/OvertimeSheet.jsx', /fiHeld\(org, ops, 'advances', a\)\)\) return say\(FI_MONTH_MSG/],
-    ['mods/inv/Suppliers.jsx', /finImmutOn\(org\) && \(ops\.closingInvPays \|\| \[\]\)\.some/], ['mods/acct/MizanMerge.jsx', /closingInvPays: fiOn \? fiVoidApply\(d, 'closingInvPays'/], ['mods/admin/SystemPanel.jsx', /if \(finImmutOn\(org\)\) return say\('إعادة التهيئة المحاسبية/]])
+    ['mods/inv/Suppliers.jsx', /if \(finImmutOn\(org\) && invAllocPaid\(inv\)\) return say/], ['mods/acct/MizanMerge.jsx', /closingInvPays: fiOn \? fiVoidApply\(d, 'closingInvPays'/], ['mods/admin/SystemPanel.jsx', /if \(finImmutOn\(org\)\) return say\('إعادة التهيئة المحاسبية/]])
     assert.match(rd(f), re, f);
   // المرشّحات تُبقي الملغى (لا تحذفه بصمت ثم يرفضها الحارس)
   assert.match(rd('mods/hr/Leaves.jsx'), /filter\(a => a\.leaveId !== r\.id \|\| fiVoided\(a\)\) \}\),/);
@@ -245,6 +265,111 @@ test('ملاحظات المراجعة: amtH خارج orShape العام، و«إ
   assert.match(app, /const opsrRetry = \(\) => \{ if \(_opsrBusy\) return false;/);
   assert.match(app, /if \(_opsrBusy\) return \{ busy: true, err: 'busy' \};/); assert.match(app, /\} finally \{ _opsrBusy = false; \}/);
   assert.match(app, /if \(V && V\.busy\) return;/, 'التحميل المتداخل لا يمسح العرض');
+});
+
+// ═══ ١٠) بعد المراجعتين: قرارات المالك 3 و4 والمجلس 5 و7 والأمان 8 ═══
+const bal = (A) => { const t = {}; A.entries.forEach(e => e.lines.forEach(l => { t[l.code] = (t[l.code] || 0) + Math.round((l.debit - l.credit) * 100); })); Object.keys(t).forEach(k => { if (!t[k]) delete t[k]; }); return t; };
+test('(قرار المالك 3) إلغاء رواتب الشهر كاملًا: الأدوار الثلاثة، فترة مفتوحة، بلا تسوية بنكية بعد الصرف؛ لا إلغاء لموظف واحد؛ والإلغاء ثم إعادة الترحيل = الأصل بالهللة', () => {
+  const org = FI(org0()), B = { ...ops0(), ledgerEntries: [payout('e1', 3950), ...ops0().ledgerEntries] };
+  assert.deepEqual(E.fiPayMonthIds(B, '2026-11'), ['po_e1', 'le1', 'le2']);
+  assert.equal(E.fiPayMonthBlock(org, B, '2026-11', 'accountant'), E.FI_ROLE_MSG);
+  assert.equal(E.fiPayMonthBlock(org, B, '2026-11', 'head_office'), E.FI_ROLE_MSG);
+  for (const r of E.OPST_VOID_ROLES) assert.equal(E.fiPayMonthBlock(org, B, '2026-11', r), '', r);
+  assert.match(E.fiPayMonthBlock(org, B, '2026-10', 'system_admin'), /لا قيود رواتب/);
+  assert.match(E.fiPayMonthBlock({ ...org, periodLocks: { lockedThrough: '2026-11' } }, B, '2026-11', 'system_admin'), /مقفل محاسبيًا/);
+  const V = E.fiPayMonthVoid(B, '2026-11', 'مالية', 'خطأ في المسير', '2026-12-03T08:00:00Z');
+  assert.deepEqual(V.ledgerEntries.filter(E.fiVoided).map(x => x.id), ['po_e1', 'le1', 'le2']); assert.equal(V.ledgerEntries.find(x => x.id === 'pm1').status, undefined, 'حركة الشريك لا تُمس');
+  assert.deepEqual(E.fiBlock(org, 'system_admin', B, V), []);
+  assert.deepEqual(why(E.fiBlock(org, 'accountant', B, V)).map(x => x.split(':')[2]), ['role', 'role', 'role']);
+  // لا إلغاء لموظف واحد (ولا للصرف وحده)
+  assert.deepEqual(why(E.fiBlock(org, 'system_admin', B, edit(B, 'ledgerEntries', 'po_e1', voidOf(B.ledgerEntries[0])))).sort(), ['ledgerEntries:le1:partial', 'ledgerEntries:le2:partial']);
+  // بعد الإلغاء: الشهر غير مصروف (البنود تُعدَّل)، والمحرك كأن لا رواتب
+  assert.equal(E.fiPaidMonth(V, '2026-11'), false);
+  const noPay = { ...B, ledgerEntries: B.ledgerEntries.filter(x => x.id === 'pm1') };
+  assert.deepEqual(bal(E.buildAccounting(org0(), V)), bal(E.buildAccounting(org0(), noPay)));
+  // إعادة الترحيل بمعرّفات جديدة = الأصل حرفيًا بالهللة (قيود المحرك مجمّعة بالشهر)
+  const RE = { ...V, ledgerEntries: [{ ...B.ledgerEntries[0], id: 'po_e1b' }, { ...B.ledgerEntries[1], id: 'le1b' }, { ...B.ledgerEntries[2], id: 'le2b' }, ...V.ledgerEntries] };
+  assert.deepEqual(E.buildAccounting(org0(), RE).entries, E.buildAccounting(org0(), B).entries, 'إعادة الترحيل = الأصل');
+  assert.deepEqual(E.fiBlock(org, 'head_office', V, RE), [], 'إعادة الترحيل إنشاء');
+  // حارس التسوية البنكية: تسوية لحساب الصرف بتاريخ الصرف أو بعده ⇒ لا إلغاء (في الشاشة والحارس)
+  const BR = { ...B, bankRecs: [{ id: 'br1', acc: '1201', date: '2026-12-05' }] };
+  assert.match(E.fiPayMonthBlock(org, BR, '2026-11', 'system_admin'), /داخل تسوية بنكية معتمدة للحساب 1201 حتى 2026-12-05/);
+  assert.deepEqual(why(E.fiBlock(org, 'system_admin', BR, { ...E.fiPayMonthVoid(BR, '2026-11', 'م', 'خطأ في المسير'), bankRecs: BR.bankRecs })), ['ledgerEntries:po_e1:rec']);
+  for (const br of [[{ acc: '1201', date: '2026-11-30' }], [{ acc: '1101', date: '2026-12-31' }]]) assert.equal(E.fiPayMonthBlock(org, { ...B, bankRecs: br }, '2026-11', 'system_admin'), '', J(br));
+  assert.equal(E.fiPayMonthBlock(org, { ...B, bankRecs: [{ date: '2026-12-01' }] }, '2026-11', 'system_admin') !== '', true, 'تسوية بلا حساب = البنك التجميعي 1201');
+  const src = fs.readFileSync('mods/hr/Payroll.jsx', 'utf8');
+  assert.match(src, /fiOn && fiCanVoid\(me\.role\) && \(accrualPosted \|\| payoutPosted\) && <button[^>]*onClick=\{voidPayMonth\} data-fi-paymonth/);
+  assert.match(src, /const why0 = fiPayMonthBlock\(org, ops, month, me\.role\); if \(why0\) return say\(why0, 'no'\);[\s\S]*?commit\(d => fiPayMonthVoid\(d, month, me\.name, why\)/);
+});
+
+test('(مجلس 7) حارس التسوية البنكية: لا إلغاء لحركة نقدية مؤرخة في/قبل آخر تسوية لحسابها — السداد المركزي والتسويات والسلفة البنكية', () => {
+  const org = FI(org0()), B = { ...ops0(), bankRecs: [{ id: 'r1', acc: '1201', date: '2026-11-30' }] };
+  for (const [k, id] of [['closingInvPays', 'cip1'], ['appSettlements', 'as1'], ['advances', 'ad1']])
+    assert.deepEqual(why(E.fiBlock(org, 'system_admin', B, edit(B, k, id, voidOf(B[k].find(x => x.id === id))))), [k + ':' + id + ':rec'], k);
+  assert.match(E.fiBlockMsg(E.fiBlock(org, 'system_admin', B, edit(B, 'closingInvPays', 'cip1', voidOf(B.closingInvPays[0])))), /داخل تسوية بنكية معتمدة/);
+  assert.match(E.fiRecMsg(B, 'closingInvPays', B.closingInvPays[0]), /^الحركة بتاريخ 2026-11-06 داخل تسوية بنكية معتمدة للحساب 1201 حتى 2026-11-30/);
+  const O = { ...B, bankRecs: [{ acc: '1201', date: '2026-11-05' }, { acc: '1202', date: '2026-12-31' }] };
+  for (const [k, id] of [['closingInvPays', 'cip1'], ['appSettlements', 'as1']]) assert.deepEqual(E.fiBlock(org, 'system_admin', O, edit(O, k, id, voidOf(O[k].find(x => x.id === id)))), [], k + ' بعد التسوية/حساب آخر');
+  assert.equal(E.fiCashAcc('advances', { type: 'advance', paymentMethod: 'cash' }), '', 'صندوق الفرع بلا تسوية بنكية');
+  assert.equal(E.fiCashAcc('advances', { type: 'discount' }), ''); assert.equal(E.fiCashAcc('ledgerEntries', { kind: 'salary_accrual' }), '');
+  assert.equal(E.fiCashAcc('closingInvPays', { fund: '1101' }), '1101');
+});
+
+test('(قرار المالك 4) «إعادة تخصيص» السداد المركزي: إلغاء + مثله على الفاتورة المختارة في حفظ واحد — الدفاتر نفسها بالهللة، ولأدوار السداد', () => {
+  const org = FI(org0()), at = '2026-12-02T08:00:00Z';
+  const B = { invoices: [{ id: 'i1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'A1', amount: 300, date: '2026-11-02' }, { id: 'i2', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'A2', amount: 300, date: '2026-11-03' }],
+    closingInvPays: [{ id: 'mzp-1', refId: 'mizan:1', supplierId: 's1', amount: 120, date: '2026-11-06', fund: '1201', alloc: [['i1', 100], ['iX', 20]], by: 'م', at: '2026-11-06T09:00:00Z' }] };
+  const R = E.fiReallocApply(B, 'i1', 'i2', 'محاسب', at, 'A2');
+  assert.equal(R.n, 1); const nw = R.next.closingInvPays[0], old = R.next.closingInvPays[1];
+  assert.deepEqual([nw.id, nw.amount, nw.date, nw.fund, nw.reOf, nw.supplierId], ['mzp-1_r_1', 120, '2026-11-06', '1201', 'mzp-1', 's1']);
+  assert.deepEqual(nw.alloc, [['i2', 100], ['iX', 20]]); assert.deepEqual([old.status, old.voidReason], ['void', 'إعادة تخصيص إلى A2']);
+  for (const role of ['head_office', 'accountant', 'system_admin']) assert.deepEqual(E.fiBlock(org, role, B, R.next), [], role + ': صافي نقدي صفر');
+  assert.deepEqual(E.fiBlock(org, 'head_office', { ...B, bankRecs: [{ acc: '1201', date: '2026-12-31' }] }, { ...R.next, bankRecs: [{ acc: '1201', date: '2026-12-31' }] }), [], 'ولو داخل تسوية بنكية');
+  // الدفاتر بالهللة نفسها، والمتبقي ينتقل
+  assert.deepEqual(bal(E.buildAccounting(org0(), R.next)), bal(E.buildAccounting(org0(), B)));
+  const c0 = E.invRemCtx(B), c1 = E.invRemCtx(R.next); assert.deepEqual([c0.al.i1, c0.al.i2, c1.al.i1, c1.al.i2, c1.al.iX], [100, undefined, undefined, 100, 20]);
+  // بديل يختلف مبلغه/تاريخه ليس إعادة تخصيص ⇒ إلغاء عادي بقيوده
+  const bad = { ...R.next, closingInvPays: [{ ...nw, amount: 119 }, old] };
+  assert.deepEqual(why(E.fiBlock(org, 'head_office', B, bad)), ['closingInvPays:mzp-1:role']);
+  assert.equal(E.fiReallocApply(B, 'iNone', 'i2', 'م', at).n, 0);
+  const sp = fs.readFileSync('mods/inv/Suppliers.jsx', 'utf8');
+  assert.match(sp, /canPay && finImmutOn\(org\) && invAllocPaid\(i\) && <button[^>]*onClick=\{\(\) => reallocInv\(i\)\}>إعادة تخصيص/);
+  assert.match(sp, /commit\(d => \{ const r = fiReallocApply\(d, inv\.id, tgt\.id, me\.name, undefined, tgt\.invoiceNo\);/);
+});
+
+test('(مجلس 5) دمج ميزان بعد إلغائه: إعادة الاستيراد تعيد السدادات بمعرّف حر، والتكرار مقابل غير الملغى، والعدد = ما حُفظ فعلًا', () => {
+  const org = FI(org0()), p0 = { id: 'mzp-1', mizanId: '1', mizanBatch: 'b1', supplierId: 's1', amount: 50, date: '2026-11-06', fund: '1201', alloc: [] };
+  const voided = [voidOf(p0)];
+  const r = E.fiAddNew(voided, [{ ...p0, mizanBatch: 'b2' }]);
+  assert.equal(r.n, 1); assert.equal(r.list[0].id, 'mzp-1_1'); assert.equal(r.list[1].status, 'void');
+  assert.deepEqual(E.fiBlock(org, 'system_admin', { closingInvPays: voided }, { closingInvPays: r.list }), [], 'الملغى كما هو');
+  assert.equal(E.fiAddNew([p0], [p0]).n, 0, 'غير الملغى بالمعرّف نفسه يُتخطى');
+  assert.equal(E.fiAddNew([], [p0, p0]).n, 1, 'لا تكرار داخل الدفعة');
+  assert.deepEqual(bal(E.buildAccounting(org0(), { closingInvPays: r.list })), bal(E.buildAccounting(org0(), { closingInvPays: [p0] })), 'الدفاتر = سداد واحد');
+  const app = fs.readFileSync('App.jsx', 'utf8'), mz = fs.readFileSync('mods/acct/MizanMerge.jsx', 'utf8');
+  assert.match(app, /const has = \(arr\) => new Set\(\(arr \|\| \[\]\)\.filter\(x => x && x\.mizanId && !fiVoided\(x\)\)/, 'mizanPlan: الملغى لا يمنع إعادة الاستيراد');
+  assert.match(mz, /const I = fiAddNew\(d\.invoices, plan\.invoices\), P = fiAddNew\(d\.closingInvPays, plan\.payments\), Jr = fiAddNew\(d\.journalManual, plan\.journals\);/);
+  assert.match(mz, /say\('تم الدمج ✓ — ' \+ cnt\.i \+ ' فاتورة و' \+ cnt\.p \+ ' سدادًا و' \+ cnt\.j \+ ' قيدًا'/);
+});
+
+test('(أمان 8) ترقية السلف النقدية المنسوخة قبل v56.79 من «نشط» إلى «ثابت»: الحالة وحدها، الفترة المفتوحة، والمطابقة بلا فرق حالة بعدها', async () => {
+  const B = ops0(), S = E.OPST_SPECS.advances, k = S.key(B.advances[0]), k4 = S.key(B.advances[3]);
+  const rec = (x, st) => ({ id: S.key(x), ...E.recRecord(S, x), status: st });
+  const recs = [rec(B.advances[0], 'active'), rec(B.advances[3], 'fixed'), rec(B.advances[1], 'active'), rec(B.advances[2], 'active')];
+  assert.equal(E.opsrCompare('advances', B.advances, recs).ok, false, 'قبل: فرق حالة');
+  const P = E.opstFixPlan(B, recs, '2026-10-31'); assert.deepEqual(P, { todo: [k], locked: [] });
+  assert.deepEqual(E.opstFixPlan(B, recs, '2026-11-30'), { todo: [], locked: [k] }, 'المقفل لا يُكتب');
+  const ops = []; const c = { email: 'a@test.com', f: { db: {}, doc: (db, col, id) => ({ col, id }), increment: (n) => ({ inc: n }), serverTimestamp: () => 'T',
+    updateDoc: async (r, d) => { ops.push([r.id, d]); } } };
+  const r = await E.opstFixExec(P.todo, c); assert.deepEqual([r.ok, r.fail], [1, 0]);
+  assert.deepEqual(ops.map(([id, d]) => [id, Object.keys(d).sort().join(','), d.status]), [[k, 'cv,rev,status,upd,updBy', 'fixed']]);
+  const after = recs.map(x => x.id === k ? { ...x, status: 'fixed' } : x);
+  assert.equal(E.opsrCompare('advances', B.advances, after).ok, true, 'بعد: بلا فرق');
+  assert.deepEqual(E.opsrDiffFields('advances', B.advances, after).groups, []);
+  assert.ok(k4 !== k);
+  const sm = fs.readFileSync('mods/admin/SystemMaintenance.jsx', 'utf8');
+  assert.match(sm, /const fixP = on && rep \? opstFixPlan\(ops, rep\.recs, lt\) : null;/);
+  assert.match(sm, /\{fixP && fixP\.todo\.length > 0 && <button[^>]*onClick=\{fixRun\} data-opst-fix>/);
 });
 
 test('الإصدار v56.79 في App.jsx وpackage.json معًا', () => {

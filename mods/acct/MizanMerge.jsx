@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Upload, Check, BarChart3, AlertTriangle, Trash2, ClipboardCheck, FileText, TrendingUp, Landmark, Scale, Lock } from 'lucide-react';
 import { MZ_FIXED, MZ_KIND_AR, MZ_SUGGEST, ROLES, lockedThru, mizanPlan, money, mzNewCode, mzR2, nowISO, periodLocked, rolePost, sum, uid } from '../../App.jsx';
-import { finImmutOn, fiCanVoid, fiVoidApply, FI_ROLE_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي يُلغى ولا يُحذف
+import { finImmutOn, fiCanVoid, fiVoidApply, FI_ROLE_MSG, fiAddNew, fiRecMsg } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي يُلغى ولا يُحذف
 
 export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
   const cfg = org.mizanCfg || {};
@@ -59,14 +59,13 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
       }, { actionType: 'create', targetType: 'tax_settings', targetId: pkg.batch, need: 'post', title: 'دمج ميزان — الموردون والحسابات', details: plan.newSups.length + ' مورد · ' + plan.newAccs.length + ' حساب' });
       if (okOrg === false) { setBusy(false); return; }
       // v28.4: الحافظ يعيد تطبيق الدالة عند تعارض الكتابة (حتى 3 مرات) — لا نضيف سجلًا موجودًا بمعرّفه أبدًا
-      const addNew = (arr, add) => { const have = new Set((arr || []).map(x => x.id)); return [...add.filter(x => !have.has(x.id)), ...(arr || [])]; };
-      const ok = await commit(d => ({ ...d,
-        invoices: addNew(d.invoices, plan.invoices),
-        closingInvPays: addNew(d.closingInvPays, plan.payments),
-        journalManual: addNew(d.journalManual, plan.journals) }),
+      // v56.79 (مجلس 5): التكرار مقابل غير الملغى ومعرّف حر إن اصطدم بملغى (إعادة الاستيراد بعد الإلغاء تعيد السدادات)، والعدد = ما حُفظ فعلًا
+      const cnt = { i: 0, p: 0, j: 0 };
+      const ok = await commit(d => { const I = fiAddNew(d.invoices, plan.invoices), P = fiAddNew(d.closingInvPays, plan.payments), Jr = fiAddNew(d.journalManual, plan.journals);
+        cnt.i = I.n; cnt.p = P.n; cnt.j = Jr.n; return { ...d, invoices: I.list, closingInvPays: P.list, journalManual: Jr.list }; },
         { actionType: 'create', targetType: 'journal_entry', targetId: pkg.batch, need: 'post', title: 'دمج ميزان — الفواتير والسدادات وقيود البنوك',
           details: plan.invoices.length + ' فاتورة · ' + plan.payments.length + ' سداد · ' + plan.journals.length + ' قيد' });
-      if (ok) { say('تم الدمج ✓ — ' + plan.invoices.length + ' فاتورة و' + plan.payments.length + ' سدادًا و' + plan.journals.length + ' قيدًا' + (tmpUnlock ? ' — وأُعيد القفل حتى ' + prevLock : '')); setPkg(null); setUnlockWhy(''); }
+      if (ok) { say('تم الدمج ✓ — ' + cnt.i + ' فاتورة و' + cnt.p + ' سدادًا و' + cnt.j + ' قيدًا' + (tmpUnlock ? ' — وأُعيد القفل حتى ' + prevLock : '')); setPkg(null); setUnlockWhy(''); }
     } finally {
       // v28.3: إعادة القفل كما كان دائمًا — نجح الدمج أو فشل
       if (tmpUnlock && prevLock) {
@@ -83,6 +82,7 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
     if (lk.length) return say('لا يُلغى: الدفعة تشمل أشهرًا مقفلة (' + lk.join('، ') + ') — افتحها من المحاسبة ← الإقفال أولًا', 'no');
     const fiOn = finImmutOn(org), fiPays = (ops.closingInvPays || []).some(x => x.mizanBatch === batch);
     if (fiOn && fiPays && !fiCanVoid(me && me.role)) return say(FI_ROLE_MSG, 'no');   // v56.79 (O1)
+    if (fiOn) { const rm = (ops.closingInvPays || []).filter(x => x.mizanBatch === batch).map(x => fiRecMsg(ops, 'closingInvPays', x)).find(Boolean); if (rm) return say(rm, 'no'); }   // v56.79 (مجلس 7)
     if (confirmUndo !== batch) { setConfirmUndo(batch); return; }
     setConfirmUndo('');
     const ok = await commit(d => ({ ...d,

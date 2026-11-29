@@ -16186,7 +16186,7 @@ function mizanPlan(org, ops, pkg, map, withSales) {
   });
   const missing = (pkg.accounts || []).filter(a => { const t = target(a.code); return !MZ_FIXED[a.code] && t !== mzNewCode(a.code) && !accSet.has(t); }).map(a => a.code);
   // التكرار: نفس الدفعة أو نفس المعرّف المستورد
-  const has = (arr) => new Set((arr || []).filter(x => x && x.mizanId).map(x => x.mizanId));
+  const has = (arr) => new Set((arr || []).filter(x => x && x.mizanId && !fiVoided(x)).map(x => x.mizanId));   // v56.79 (مجلس 5): الملغى لا يمنع إعادة الاستيراد
   const invHas = has(ops.invoices), payHas = has(ops.closingInvPays), jrHas = has(ops.journalManual);
   const invId = (mid) => 'mz-' + mid;
   const invoices = (pkg.invoices || []).filter(i => !invHas.has(i.mid)).map(i => {
@@ -18787,8 +18787,8 @@ function fiLive(ops) {
   const o = { ...ops }; FI_KINDS.forEach(k => { if (Array.isArray(ops[k]) && ops[k].some(fiVoided)) o[k] = ops[k].filter(x => !fiVoided(x)); }); return o;
 }
 const fiMonthOf = (a) => String((a && (a.month || a.date)) || '').slice(0, 7);
-/** هل سُجّل صرف رواتب الموظف لهذا الشهر؟ (قيد صرف غير ملغى بمفتاحه وشهره) */
-const fiPaidMonth = (ops, empId, month) => !!empId && !!month && ((ops && ops.ledgerEntries) || []).some(x => x && !fiVoided(x) && x.kind === 'salary_payout' && x.month === month && x.partnerKey === 'emp:' + empId);
+/** v56.79 (قرار المالك 2): هل صُرفت رواتب الشهر؟ — أي قيد صرف غير ملغى للشهر يثبّت كل بنوده لكل الموظفين (يسد ثغرة الموظف صافيه صفر) */
+const fiPaidMonth = (ops, month) => !!month && ((ops && ops.ledgerEntries) || []).some(x => x && !fiVoided(x) && x.kind === 'salary_payout' && x.month === month);
 /** فئة العنصر: 'fixed' ثابت بعد إنشائه · 'month' يثبت بصرف رواتب شهره · '' خارج النطاق */
 function fiClass(kind, x) {
   if (!FI_KINDS.includes(kind) || !x) return '';
@@ -18796,7 +18796,35 @@ function fiClass(kind, x) {
   return FI_CASH_ADV.includes(x.type) ? 'fixed' : 'month';
 }
 /** هل العنصر ثابت الآن؟ (ops = النسخة قبل الحفظ — مصدر حالة صرف الشهر) */
-const fiLocked = (ops, kind, x) => { const c = fiClass(kind, x); return c === 'fixed' || (c === 'month' && fiPaidMonth(ops, x.employeeId, fiMonthOf(x))); };
+const fiLocked = (ops, kind, x) => { const c = fiClass(kind, x); return c === 'fixed' || (c === 'month' && fiPaidMonth(ops, fiMonthOf(x))); };
+/** v56.79 (قرار المالك 1): بند سلف/خصوم في شهر صُرفت رواتبه لا يُلغى بأثر رجعي — يُصحَّح بتسوية في مسير شهر تالٍ غير مصروف */
+const fiAdvPaid = (ops, x) => !!x && fiPaidMonth(ops, fiMonthOf(x));
+const FI_ADJ_HINT = 'يُصحَّح بتسوية في مسير الشهر التالي';
+const fiYmAdd = (ym, k) => { const [y, m] = String(ym).split('-').map(Number); const t = y * 12 + (m - 1) + k; return String(Math.floor(t / 12)).padStart(4, '0') + '-' + String((t % 12) + 1).padStart(2, '0'); };
+/** أول شهر بعد شهر البند لم تُصرف رواتبه — شهر التسوية */
+const fiAdjMonth = (ops, ym) => { let m = fiYmAdd(ym, 1); for (let i = 0; i < 24 && fiPaidMonth(ops, m); i++) m = fiYmAdd(m, 1); return m; };
+/** بند التسوية (قرار المالك 1 — محافظ بالأنواع القائمة): إضافة = مكافأة bonus، خصم = discount؛ في أول شهر غير مصروف، ويحمل adjOf */
+const fiAdjItem = (ops, a, dir, amount, reason, who, id, at) => { const m = fiAdjMonth(ops, fiMonthOf(a));
+  return { id, employeeId: a.employeeId, employeeName: a.employeeName || '', branchId: a.branchId || '', branchName: a.branchName || '', type: dir === 'add' ? 'bonus' : 'discount',
+    amount: Math.round((Number(amount) || 0) * 100) / 100, month: m, date: m + '-01', reason: 'تسوية بند شهر ' + fiMonthOf(a) + (reason ? ' — ' + String(reason).trim() : ''), adjOf: a.id,
+    paymentMethod: 'salary', createdByName: String(who || ''), createdAt: at || nowISO() }; };
+/** معرّف حر: base إن لم يُستعمل (first=false)، وإلا base_<n> */
+const fiFreeId = (taken, base, first) => { if (!first && !taken.has(base)) return base; let i = first ? 1 : 2; while (taken.has(base + '_' + i)) i++; return base + '_' + i; };
+/** v56.79 (مجلس 7): الحساب النقدي للعنصر (لحارس التسوية البنكية) — '' إن لم يكن حركة نقدية بحساب معروف */
+function fiCashAcc(kind, x) {
+  if (!x) return '';
+  if (kind === 'closingInvPays') return x.fund || '1201';
+  if (kind === 'appSettlements') return (Number(x.deposit) || 0) ? '1201' : '';
+  if (kind === 'ledgerEntries') return x.kind === 'salary_payout' || x.kind === 'eos_pay' ? (x.fund || '1201') : '';
+  if (kind === 'advances' && FI_CASH_ADV.includes(x.type)) return x.cvFund || (x.paymentMethod === 'cash' ? '' : x.paymentMethod === 'petty_cash' ? '1101' : '1201');
+  return '';
+}
+/** آخر تسوية بنكية للحساب (bankRecs: acc افتراضيًا 1201) */
+const fiRecDate = (ops, acc) => { let d = ''; if (acc) ((ops && ops.bankRecs) || []).forEach(r => { if (r && (r.acc || '1201') === acc && String(r.date || '') > d) d = String(r.date || ''); }); return d; };
+const fiDay = (kind, x) => String((x && (x.date || (x.month ? x.month + '-15' : ''))) || '').slice(0, 10);
+/** حركة نقدية مؤرخة في/قبل آخر تسوية بنكية لحسابها ⇒ رسالة (لا إلغاء) */
+const fiRecMsg = (ops, kind, x) => { const acc = fiCashAcc(kind, x), rd = fiRecDate(ops, acc), d = fiDay(kind, x);
+  return acc && rd && d && d <= rd ? 'الحركة بتاريخ ' + d + ' داخل تسوية بنكية معتمدة للحساب ' + acc + ' حتى ' + rd + ' — لا تُلغى؛ صحّحها بحركة جديدة بعد التسوية' : ''; };
 /** هل يمنع الثبات تعديل/حذف هذا العنصر الآن؟ (مطفأ ⇒ لا) — للشاشات قبل الحفظ */
 const fiHeld = (org, ops, kind, x) => finImmutOn(org) && (fiVoided(x) || fiLocked(ops, kind, x));
 const FI_VOID_KEYS = ['status', 'voidBy', 'voidAt', 'voidReason'];
@@ -18812,37 +18840,53 @@ const fiVoidOf = (x, who, reason, at) => ({ ...x, status: 'void', voidBy: String
 const fiVoidApply = (d, kind, ids, who, reason, at) => { const S = new Set(ids), t = at || nowISO();
   return { ...d, [kind]: ((d && d[kind]) || []).map(x => x && S.has(x.id) && !fiVoided(x) ? fiVoidOf(x, who, reason, t) : x) }; };
 /** القيد العكسي لحركة شريك (يدوية/افتتاحية — بلا نوع، كشف الحساب وحده): حركة معاكسة بتاريخ مفتوح تحمل مرجع الأصل revOf */
-const fiReversal = (e, date, who, reason, at) => ({ id: 'rev_' + e.id, partnerKey: e.partnerKey, date, desc: 'قيد عكسي: ' + (e.desc || 'حركة') + (reason ? ' — ' + String(reason).trim() : ''), src: 'manual', revOf: e.id,
+const fiReversal = (e, date, who, reason, at, ops) => ({ id: fiFreeId(new Set(((ops && ops.ledgerEntries) || []).map(x => x && x.id)), 'rev_' + e.id, true), partnerKey: e.partnerKey, date, desc: 'قيد عكسي: ' + (e.desc || 'حركة') + (reason ? ' — ' + String(reason).trim() : ''), src: 'manual', revOf: e.id,
   debit: Number(e.credit) || 0, credit: Number(e.debit) || 0, by: String(who || ''), at: at || nowISO() });
 /** حركة شريك يدعم المحرك عكسها (بلا نوع، غير ملغاة، ليست عكسًا) ولم تُعكس بعد */
 const fiRevOk = (ops, e) => !!e && !e.kind && !fiVoided(e) && !e.revOf && !((ops && ops.ledgerEntries) || []).some(x => x && x.revOf === e.id && !fiVoided(x));
-/** الحارس المركزي: ما يحذفه أو يعدّله الحفظ من عنصر ثابت أو ملغى — والمطفأ ⇒ [] دائمًا (نمط opsrVoidBlock) */
+/** إعادة التخصيص (قرار المالك 4): بديل غير ملغى بالمبلغ والتاريخ والمصدر والمورد نفسه، ومجموع تخصيصه نفسه */
+const fiIsRealloc = (p, A) => { if (!p) return false; const sm = (x) => Math.round(((x && x.alloc) || []).reduce((t, r) => t + (Number(r && r[1]) || 0), 0) * 100);
+  return (A || []).some(y => y && !fiVoided(y) && y.reOf === p.id && Number(y.amount) === Number(p.amount) && String(y.date || '') === String(p.date || '') && (y.fund || '') === (p.fund || '') && (y.supplierId || '') === (p.supplierId || '') && sm(y) === sm(p)); };
+const FI_PAY_KINDS = ['salary_accrual', 'salary_payout'];
+/** الحارس المركزي: ما يحذفه أو يعدّله الحفظ من عنصر ثابت أو ملغى — والمطفأ ⇒ [] دائمًا (نمط opsrVoidBlock).
+    v56.79 بعد المراجعة: بند شهر مصروف لا يُلغى (تسوية في الشهر التالي)، وقيود الرواتب تُلغى للشهر كاملًا معًا، ولا إلغاء لحركة نقدية داخل تسوية بنكية */
 function fiBlock(org, role, before, after) {
   if (!finImmutOn(org)) return [];
   const out = [];
   FI_KINDS.forEach(kind => {
     const b = before && before[kind], a = after && after[kind]; if (!Array.isArray(b) || a === b) return;
-    const A = new Map(); (Array.isArray(a) ? a : []).forEach(x => { if (x && x.id != null && !A.has(x.id)) A.set(x.id, x); });
-    const seen = new Set();
+    const AL = Array.isArray(a) ? a : [];
+    const A = new Map(); AL.forEach(x => { if (x && x.id != null && !A.has(x.id)) A.set(x.id, x); });
+    const seen = new Set(), payMonths = new Set();
     b.forEach(p => { if (!p || p.id == null || seen.has(p.id)) return; seen.add(p.id);
       const x = A.get(p.id), cls = fiClass(kind, p);
       if (fiVoided(p)) { if (!x || !fiSame(p, x)) out.push({ kind, id: p.id, cls, why: 'voided' }); return; }
       if (!fiLocked(before, kind, p) || (x && fiSame(p, x))) return;
-      if (!x) out.push({ kind, id: p.id, cls, why: 'delete' });
-      else if (fiIsVoidOf(p, x)) { if (!fiCanVoid(role)) out.push({ kind, id: p.id, cls, why: 'role' }); }
-      else out.push({ kind, id: p.id, cls, why: 'edit' });
+      if (!x) { out.push({ kind, id: p.id, cls, why: 'delete' }); return; }
+      if (!fiIsVoidOf(p, x)) { out.push({ kind, id: p.id, cls, why: 'edit' }); return; }
+      if (kind === 'advances' && fiAdvPaid(before, p)) { out.push({ kind, id: p.id, cls, why: 'paid' }); return; }
+      const re = kind === 'closingInvPays' && fiIsRealloc(p, AL);   // إعادة التخصيص: صافي نقدي صفر
+      if (!re && !fiCanVoid(role)) { out.push({ kind, id: p.id, cls, why: 'role' }); return; }
+      if (!re && fiRecMsg(before, kind, p)) { out.push({ kind, id: p.id, cls, why: 'rec' }); return; }
+      if (kind === 'ledgerEntries' && FI_PAY_KINDS.includes(p.kind)) payMonths.add(p.month);
     });
+    // قيود الرواتب: إلغاء الشهر كاملًا (كل الاستحقاق والصرف معًا) — لا إلغاء لموظف واحد
+    if (kind === 'ledgerEntries') payMonths.forEach(m => { b.filter(p => p && !fiVoided(p) && FI_PAY_KINDS.includes(p.kind) && p.month === m).forEach(p => { const x = A.get(p.id);
+      if (!x || !fiVoided(x)) out.push({ kind, id: p.id, cls: 'fixed', why: 'partial' }); }); });
   });
   return out;
 }
 const FI_AR = { ledgerEntries: 'قيد في دفتر الشركاء والرواتب', closingInvPays: 'سداد مركزي', appSettlements: 'تسوية تطبيق توصيل', advances: 'سلفة أو خصم على الراتب' };
 const FI_MSG = 'السجل ثابت بعد إنشائه (قرار المالك) — التصحيح بالإلغاء أو القيد العكسي، لا تعديل ولا حذف';
-const FI_MONTH_MSG = 'صُرفت رواتب شهره للموظف — الخصم/الإضافي/المكافأة ثابت الآن، والتصحيح بالإلغاء';
+const FI_MONTH_MSG = 'صُرفت رواتب شهره — الخصم/الإضافي/المكافأة ثابت الآن، يُصحَّح بتسوية في مسير الشهر التالي';
 const FI_ROLE_MSG = 'إلغاء السجل الثابت للمالك أو المالية أو الإدارة العليا — اطلب الإلغاء';
 const FI_VOIDED_MSG = 'السجل ملغى — لا يُعدَّل ولا يُحذف';
+const FI_PAID_MSG = 'بند في شهر صُرفت رواتبه — لا يُلغى بأثر رجعي؛ ' + FI_ADJ_HINT;
+const FI_PARTIAL_MSG = 'قيود الرواتب تُلغى للشهر كاملًا (الاستحقاق والصرف معًا) — «إلغاء رواتب الشهر» من مسير الرواتب';
+const FI_REC_MSG = 'حركة نقدية داخل تسوية بنكية معتمدة لحسابها — لا تُلغى؛ صحّحها بحركة جديدة بعد التسوية';
 function fiBlockMsg(list) {
   const L = list || []; if (!L.length) return '';
-  const f = L[0], why = f.why === 'role' ? FI_ROLE_MSG : f.why === 'voided' ? FI_VOIDED_MSG : f.cls === 'month' ? FI_MONTH_MSG : FI_MSG;
+  const f = L[0], why = f.why === 'role' ? FI_ROLE_MSG : f.why === 'voided' ? FI_VOIDED_MSG : f.why === 'paid' ? FI_PAID_MSG : f.why === 'partial' ? FI_PARTIAL_MSG : f.why === 'rec' ? FI_REC_MSG : f.cls === 'month' ? FI_MONTH_MSG : FI_MSG;
   return (FI_AR[f.kind] || f.kind) + ': ' + why + (L.length > 1 ? ' (+' + (L.length - 1) + ' أخرى)' : '');
 }
 /** v56.79 تبعية المفتاحين: نسخ الخزينة والرواتب (opsRecords.trs) يتطلب الثبات — قواعد ops_rec تفرض الثبات دون قراءة مفتاح المنشأة.
@@ -18866,6 +18910,39 @@ const fiAskReason = (what) => { if (typeof window === 'undefined') return null; 
   return r != null && String(r).trim().length >= FI_VOID_MIN ? String(r).trim() : null; };
 const FI_REASON_MSG = 'لم يُلغَ — اكتب سببًا واضحًا (' + 5 + ' أحرف على الأقل)';
 export { fiAskReason, FI_REASON_MSG };
+/* v56.79 (قرار المالك 3): «إلغاء رواتب الشهر» — كل قيود الاستحقاق والصرف للشهر تُلغى معًا ثم يُعاد الترحيل. للأدوار الثلاثة، وفترة مفتوحة،
+   وبلا تسوية بنكية لحساب الصرف بتاريخ الصرف أو بعده. لا إلغاء لموظف واحد (fiBlock 'partial'). */
+const fiPayMonthIds = (ops, month) => ((ops && ops.ledgerEntries) || []).filter(x => x && !fiVoided(x) && FI_PAY_KINDS.includes(x.kind) && x.month === month).map(x => x.id);
+function fiPayMonthBlock(org, ops, month, role) {
+  const L = ((ops && ops.ledgerEntries) || []).filter(x => x && !fiVoided(x) && FI_PAY_KINDS.includes(x.kind) && x.month === month);
+  if (!finImmutOn(org)) return 'المفتاح مطفأ';
+  if (!fiCanVoid(role)) return FI_ROLE_MSG;
+  if (!L.length) return 'لا قيود رواتب للشهر ' + month;
+  const lk = L.find(x => periodLocked(org, String(x.date || month + '-28').slice(0, 10))); if (lk) return LOCK_MSG(String(lk.date || month + '-28'));
+  const pr = L.filter(x => x.kind === 'salary_payout').find(x => fiRecMsg(ops, 'ledgerEntries', x));
+  if (pr) { const acc = fiCashAcc('ledgerEntries', pr); return 'صرف رواتب ' + month + ' داخل تسوية بنكية معتمدة للحساب ' + acc + ' حتى ' + fiRecDate(ops, acc) + ' — لا يُلغى؛ ' + FI_ADJ_HINT; }
+  return '';
+}
+const fiPayMonthVoid = (d, month, who, reason, at) => fiVoidApply(d, 'ledgerEntries', fiPayMonthIds(d, month), who, reason, at);
+/* v56.79 (قرار المالك 4): «إعادة تخصيص» سداد مركزي موزَّع على فاتورة — إلغاء السداد وإنشاء مثله (المبلغ والتاريخ والمصدر) بتخصيص على الفاتورة المختارة، في حفظ واحد */
+function fiReallocApply(d, fromId, toId, who, at, toNo) {
+  const t = at || nowISO(), L = (d && d.closingInvPays) || [], taken = new Set(L.map(x => x && x.id)), add = [], hit = new Set();
+  L.forEach(p => { if (!p || fiVoided(p) || !Array.isArray(p.alloc) || !p.alloc.some(r => r && r[0] === fromId)) return; hit.add(p.id);
+    const m = new Map(); p.alloc.forEach(([id, v]) => { const k = id === fromId ? toId : id; m.set(k, Math.round(((m.get(k) || 0) + (Number(v) || 0)) * 100) / 100); });
+    const base = {}; Object.keys(p).forEach(k => { if (!FI_VOID_KEYS.includes(k)) base[k] = p[k]; });
+    const nid = fiFreeId(taken, p.id + '_r', true); taken.add(nid);
+    add.push({ ...base, id: nid, alloc: [...m.entries()], reOf: p.id, by: String(who || ''), at: t }); });
+  if (!hit.size) return { next: d, n: 0 };
+  const why = 'إعادة تخصيص إلى ' + (toNo || toId);
+  return { next: { ...d, closingInvPays: [...add, ...L.map(p => p && hit.has(p.id) ? fiVoidOf(p, who, why, t) : p)] }, n: hit.size };
+}
+/* v56.79 (مجلس 5): إضافة دفعة ميزان بعد إلغائها — التكرار مقابل غير الملغى، ومعرّف حر إن اصطدم بملغى؛ والعدد = ما أُضيف فعلًا */
+function fiAddNew(arr, add) {
+  const L = arr || [], live = new Set(L.filter(x => x && !fiVoided(x)).map(x => x.id)), taken = new Set(L.map(x => x && x.id)), out = [];
+  (add || []).forEach(x => { if (!x || live.has(x.id)) return; const id = taken.has(x.id) ? fiFreeId(taken, x.id, true) : x.id; taken.add(id); live.add(x.id); out.push(id === x.id ? x : { ...x, id }); });
+  return { list: [...out, ...L], n: out.length };
+}
+export { FI_ADJ_HINT, FI_PAID_MSG, FI_PARTIAL_MSG, FI_REC_MSG, fiAdvPaid, fiAdjMonth, fiAdjItem, fiFreeId, fiCashAcc, fiRecDate, fiRecMsg, fiIsRealloc, fiPayMonthIds, fiPayMonthBlock, fiPayMonthVoid, fiReallocApply, fiAddNew };
 export { FI_KINDS, FI_CASH_ADV, FI_VOID_MIN, FI_AR, FI_MSG, FI_MONTH_MSG, FI_ROLE_MSG, FI_VOIDED_MSG, FI_TRS_NEED_MSG, finImmutOn, fiVoided, fiLive, fiPaidMonth, fiClass, fiLocked, fiHeld, fiSame, fiIsVoidOf, fiCanVoid, fiVoidOf, fiVoidApply, fiReversal, fiRevOk, fiBlock, fiBlockMsg, fiToggleOrg, fiTrsToggleOrg };
 let _opstChain = Promise.resolve();
 const opstQueue = (before, after) => { _opstChain = _opstChain.then(() => opstMirror(before, after)).catch((e) => { opstMirrorLog({ fail: 1, lastErr: 'throw:' + ((e && e.code) || 'error'), failIds: [] }); return null; }); return _opstChain; };
@@ -18876,6 +18953,22 @@ function opstCompareAll(ops, recs, lockedTo) {
     out[kind] = { ...opsrCompare(kind, L, recs), open: opsrCompare(kind, L.filter(x => x && opsrLockDay(kind, x) > lt), (recs || []).filter(r => r && String(r.eff || r.date || '') > lt)) }; });   // v56.78 (A5): يوم الأثر
   return out;
 }
+/** v56.79 (مجلس — أمان 8): سلف نقدية نُسخت قبل v56.79 بحالة active — خطة انتقال الحالة وحدها إلى fixed (الفترة المفتوحة؛ المقفل يُبلَّغ ولا يُكتب) */
+function opstFixPlan(ops, recs, lockedTo) {
+  const lt = lockedTo || '0000-00-00', S = OPST_SPECS.advances, R = new Map((recs || []).filter(r => r && r.kind === 'advances').map(r => [r.id, r])), out = { todo: [], locked: [] };
+  S.live((ops && ops.advances) || []).filter(x => S.ok(x) && opsrStatus('advances', x) === 'fixed').forEach(x => { const k = S.key(x), r = R.get(k);
+    if (!r || r.status !== 'active') return; (String(r.date || '') > lt ? out.todo : out.locked).push(k); });
+  return out;
+}
+/** التنفيذ: تعديل الحالة وحدها (rev+1، updBy/upd/cv) — القواعد تسمح active ← fixed ولا ترجع */
+async function opstFixExec(keys, cIn) {
+  const c = cIn || await ctlIdentity(); if (!c) return null;
+  let ok = 0, fail = 0, lastErr = '';
+  for (const k of keys || []) { try { await ctlTimeout(c.f.updateDoc(c.f.doc(c.f.db, 'ops_rec', k), { status: 'fixed', rev: c.f.increment(1), updBy: c.email, upd: c.f.serverTimestamp(), cv: APP_CV })); ok++; }
+    catch (e) { fail++; lastErr = (e && e.code) || 'error'; } }
+  return { ok, fail, lastErr };
+}
+export { opstFixPlan, opstFixExec };
 /** قراءة سجلات الخزينة للمطابقة (المركز والمدير — البطاقة لمسؤول النظام): تزايديًا بالنوع (فهرس kind + upd القائم) */
 async function opstLoad(role, adm) {
   const c = await ctlIdentity(); if (!c) return null;

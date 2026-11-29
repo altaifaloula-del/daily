@@ -138,3 +138,26 @@ test('المحرك الحقيقي: القيد العكسي لحركة شريك �
   const net = P.txns.reduce((a, t) => a + Math.round((t.credit || 0) * 100) - Math.round((t.debit || 0) * 100), 0);
   assert.equal(P.txns.length, 2); assert.equal(net, 0, 'الصافي بالهللة');
 });
+
+/* v56.79 (قرار المالك 3): «إلغاء رواتب الشهر» كاملًا ثم إعادة الترحيل ⇒ الدفاتر = الأصل بالهللة؛ وتسوية بنكية بعد تاريخ الصرف تمنع الإلغاء.
+   السيناريو: استحقاق 4,000 + 3,333.33، صرف صافٍ 4,000 + 3,283.33 من 1201 (خصم 50) ⇒ 5201 = 7,283.33، 1201 = −7,283.33، 2201 = 0 */
+test('المحرك الحقيقي: إلغاء رواتب الشهر ثم إعادة ترحيلها = الأصل بالهللة، والتسوية البنكية تمنع الإلغاء (تحقق مستقل)', { skip: E ? false : why }, () => {
+  const org = baseOrg({ taxCfg: { enabled: false, rate: 15 }, finImmut: { on: true } });
+  const L = (id, emp, kind, amt, x = {}) => ({ id, partnerKey: 'emp:' + emp, kind, month: '2026-03', date: kind === 'salary_accrual' ? '2026-03-28' : '2026-04-01', ...(kind === 'salary_accrual' ? { credit: amt, debit: 0 } : { debit: amt, credit: 0, fund: '1201' }), ...x });
+  const ops = { advances: [{ id: 'd1', employeeId: 'e2', type: 'discount', amount: 50, month: '2026-03', date: '2026-03-20' }],
+    ledgerEntries: [L('a1', 'e1', 'salary_accrual', 4000), L('a2', 'e2', 'salary_accrual', 3333.33), L('p1', 'e1', 'salary_payout', 4000), L('p2', 'e2', 'salary_payout', 3283.33)] };
+  const A0 = E.buildAccounting(org, ops), b0 = computeBalances(normalizeFromEngine(A0)).bal;
+  const r0 = validateLedger(normalizeFromEngine(A0), { reported: { balances: { 5201: 7283.33, 1201: -7283.33 } } });
+  assert.deepEqual(r0.findings.filter(f => f.check !== 'posting.account-missing'), []);
+  assert.equal(E.fiPayMonthBlock(org, ops, '2026-03', 'finance_department'), '');
+  const V = E.fiPayMonthVoid(ops, '2026-03', 'مالية', 'خطأ في المسير', '2026-04-03T08:00:00Z');
+  assert.deepEqual(E.fiBlock(org, 'finance_department', ops, V), []);
+  const bV = computeBalances(normalizeFromEngine(E.buildAccounting(org, V))).bal;
+  assert.ok(!bV['5201'] && !bV['1201'] && !bV['2201'], 'بعد الإلغاء: لا رواتب في الدفاتر');
+  const RE = { ...V, ledgerEntries: [L('a1b', 'e1', 'salary_accrual', 4000), L('a2b', 'e2', 'salary_accrual', 3333.33), L('p1b', 'e1', 'salary_payout', 4000), L('p2b', 'e2', 'salary_payout', 3283.33), ...V.ledgerEntries] };
+  assert.deepEqual(computeBalances(normalizeFromEngine(E.buildAccounting(org, RE))).bal, b0, 'إعادة الترحيل = الأصل بالهللة');
+  assert.equal(validateLedger(normalizeFromEngine(E.buildAccounting(org, RE))).tb.balanced, true);
+  const BR = { ...ops, bankRecs: [{ acc: '1201', date: '2026-04-01' }] };
+  assert.match(E.fiPayMonthBlock(org, BR, '2026-03', 'finance_department'), /تسوية بنكية/);
+  assert.equal(E.fiBlock(org, 'finance_department', BR, { ...E.fiPayMonthVoid(BR, '2026-03', 'م', 'خطأ في المسير'), bankRecs: BR.bankRecs }).some(x => x.why === 'rec'), true);
+});
