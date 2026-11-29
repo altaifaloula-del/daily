@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, Wallet, AlertTriangle, Fingerprint, Scale, Printer, Download, Check } from 'lucide-react';
 import { Kpi, LOCK_MSG, ROLES, defaultHrPolicies, makeXlsx, money, nowISO, otFromAttendance, otRateOf, periodLocked, printA4, rolePost, sum, today, uid } from '../../App.jsx';
+import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 
 export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -40,13 +41,14 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
     if (accrualPosted) return say('استحقاق رواتب ' + month + ' مُرحّل — لا يُعدّل الإضافي بعده', 'no');
     if (periodLocked(org, month + '-28')) return say(LOCK_MSG(month + '-28'), 'no');
     const ids = new Set(emps.map(e => e.id));
+    if ((ops.advances || []).some(a => a.type === 'overtime' && a.month === month && ids.has(a.employeeId) && fiHeld(org, ops, 'advances', a))) return say(FI_MONTH_MSG, 'no');   // v56.79 (O1)
     const recs = rows.filter(r => r.hours > 0 && r.amount > 0).map(r => ({
       id: uid('ot'), employeeId: r.e.id, employeeName: r.e.name, branchId: r.e.branchId, branchName: brName(r.e.branchId),
       month, date: month + '-28', type: 'overtime', amount: r.amount, hours: r.hours, rate: r.R.rate, hourlyBasic: r.R.hBasic, hourlyActual: r.R.hActual,
       basis, hoursPerDay: H, source: r.src, note: r.note || '', reason: 'عمل إضافي ' + r.hours + ' ساعة × ' + r.R.rate.toFixed(2),
       createdByName: me.name, createdAt: nowISO()
     }));
-    const ok = await commit(d => ({ ...d, advances: [...recs, ...(d.advances || []).filter(a => !(a.type === 'overtime' && a.month === month && ids.has(a.employeeId)))] }), {
+    const ok = await commit(d => ({ ...d, advances: [...recs, ...(d.advances || []).filter(a => fiVoided(a) || !(a.type === 'overtime' && a.month === month && ids.has(a.employeeId)))] }), {
       actionType: 'payroll_record', targetType: 'payroll', targetId: 'overtime-' + month, title: 'اعتمد مسير الأجور الإضافية',
       details: month + ' · ' + recs.length + ' موظف · ' + totH + ' ساعة · ' + money(totA) + ' ر.س'
     });

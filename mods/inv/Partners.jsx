@@ -5,6 +5,7 @@ import { Trash2, ChevronRight, Plus, Printer, Settings, ArrowUp, Check, Bell, X,
 import { DocLink, ibanNorm, requestIban } from '../../App.jsx';   // v40.9
 import { whtOn, whtTypes } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { rcmOn } from '../../App.jsx';   // v56.51 (1) الوسم نفسه للاحتساب العكسي
+import { finImmutOn, fiCanVoid, fiVoidApply, fiReversal, fiRevOk, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, today as fiToday } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء/قيد عكسي بدل الحذف
 // v56.47 (E7): وسم «غير مقيم» والدولة ونوع الاستقطاع الافتراضي على بطاقة المورد — يُحفظ فقط إن وُسم (البطاقة بلا وسم كما كانت)
 const whtOfSup = (s) => (s && s.nonResident ? { nonResident: true, country: s.country || '', whtType: s.whtType || '' } : {});
 const whtPatch = (c) => (c.nonResident ? { nonResident: true, ...(String(c.country || '').trim() ? { country: String(c.country).trim().slice(0, 60) } : {}), ...(c.whtType ? { whtType: c.whtType } : {}) } : {});
@@ -203,6 +204,26 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
     say('تم تسجيل الحركة ✓'); setTx(null);
   };
 
+  // v56.79 (O1): الثبات مفعّل ⇒ لا حذف — «إلغاء» في فترة مفتوحة (للمالك/المالية/الإدارة العليا)، و«قيد عكسي» بتاريخ اليوم إن كان شهرها مقفلًا
+  const fiOn = finImmutOn(org);
+  const voidEntry = async (entryId) => {
+    const e = (ops.ledgerEntries || []).find(x => x.id === entryId); if (!e) return;
+    if (!fiCanVoid(me.role)) return say(FI_ROLE_MSG, 'no');
+    if (periodLocked(org, e.date)) return say(LOCK_MSG(e.date) + ' — استعمل «قيد عكسي»', 'no');
+    const why = fiAskReason('الحركة'); if (!why) return say(FI_REASON_MSG, 'no');
+    const ok = await commit(d => fiVoidApply(d, 'ledgerEntries', [entryId], me.name, why),
+      { actionType: 'update', targetType: 'daily_closing', targetId: cur.key, title: 'ألغى حركة في كشف حساب (ثابتة بعد الإنشاء)', details: cur.name + ' · ' + why });
+    if (ok) say('أُلغيت الحركة — يبقى أثرها ولا تدخل الرصيد ✓');
+  };
+  const reverseEntry = async (entryId) => {
+    const e = (ops.ledgerEntries || []).find(x => x.id === entryId); if (!e || !fiRevOk(ops, e)) return say('عُكست هذه الحركة مسبقًا', 'no');
+    const td = fiToday(); if (periodLocked(org, td)) return say(LOCK_MSG(td), 'no');
+    const why = fiAskReason('الحركة بقيد عكسي'); if (!why) return say(FI_REASON_MSG, 'no');
+    const rv = fiReversal(e, td, me.name, why);
+    const ok = await commit(d => ({ ...d, ledgerEntries: [rv, ...(d.ledgerEntries || [])] }),
+      { actionType: 'create', targetType: 'daily_closing', targetId: cur.key, title: 'قيد عكسي لحركة في كشف حساب', details: cur.name + ' · ' + why });
+    if (ok) say('سُجّل القيد العكسي بتاريخ ' + td + ' ✓');
+  };
   const delEntry = async (entryId) => {
     await commit(d => ({ ...d, ledgerEntries: (d.ledgerEntries || []).filter(e => e.id !== entryId) }),
       { actionType: 'delete', targetType: 'daily_closing', targetId: cur.key, title: 'حذف حركة يدوية', details: cur.name });
@@ -227,7 +248,10 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
           <td className="num" style={{ textAlign: 'end' }}>{t.debit ? money(t.debit) : '—'}</td>
           <td className="num" style={{ textAlign: 'end' }}>{t.credit ? money(t.credit) : '—'}</td>
           <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: rbCol }}>{Math.abs(run) < 0.005 ? '0.00' : money(Math.abs(run))}</td>
-          <td style={{ textAlign: 'center' }}>{(t.src === 'manual' || t.src === 'open') && canEdit
+          <td style={{ textAlign: 'center' }}>{(t.src === 'manual' || t.src === 'open') && canEdit && fiOn && t.entryId
+            ? (periodLocked(org, t.date) ? (fiRevOk(ops, (ops.ledgerEntries || []).find(x => x.id === t.entryId)) ? <button className="btn sm gh" onClick={() => reverseEntry(t.entryId)} data-fi-rev>قيد عكسي</button> : <span style={{ fontSize: 9, color: 'var(--faint)' }}>معكوسة</span>)
+              : <button className="btn sm gh" onClick={() => voidEntry(t.entryId)} data-fi-void>إلغاء</button>)
+            : (t.src === 'manual' || t.src === 'open') && canEdit
             ? <button className="btn sm gh" onClick={() => delEntry(t.entryId)} title="حذف"><Trash2 size={12} color="#D9544D" /></button>
             : <span style={{ fontSize: 9, color: 'var(--faint)' }} title="حركة تلقائية — تُصحَّح من مصدرها">🔒</span>}</td>
         </tr>

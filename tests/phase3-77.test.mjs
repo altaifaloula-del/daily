@@ -520,7 +520,9 @@ test('(مراجعة أمنية ثالثة ١) بعد تجاوز الحد يتو�
   assert.match(app, /finally \{ opsLast\.current = Date\.now\(\); \}/, 'كل محاولة تُحتسب في الحد الأدنى بين مزامنتين');
   assert.match(app, /const V = await opsrAutoLoad\(opsRawNow\.current \|\| \{\}, ctx\.myBrIds, ctx\.central, opsLt\);/);
   const sm = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
-  assert.match(sm, /data-opsr-halt>[\s\S]*متوقف — تجاوز الحد[\s\S]*opsrRetry\(\)[\s\S]*data-opsr-retry>إعادة المحاولة/);
+  assert.match(sm, /data-opsr-halt>[\s\S]*متوقف — تجاوز الحد[\s\S]*<OpsrRetryBtn say=\{say\} \/>/);
+  // v56.79: الزر معطّل ما دام تحميل جاريًا (opsrBusy) — والنقر يرسل opsrRetry() مرة واحدة
+  assert.match(sm, /function OpsrRetryBtn\(\{ say \}\) \{[\s\S]*opsrBusy\(\)[\s\S]*disabled=\{busy\}[\s\S]*opsrRetry\(\)[\s\S]*data-opsr-retry>\{busy \? 'جارٍ التحميل…' : 'إعادة المحاولة'\}/);
   delete globalThis.localStorage;
 });
 

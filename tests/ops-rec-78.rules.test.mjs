@@ -235,12 +235,34 @@ test('ث69 الإلغاء بعد الثبات (المستلم، المرحّل،
     for (const k of (CENTRAL.includes(kind) ? ['ho', 'acc', 'ctl'] : ['cash', 'bm', 'reg', 'ho', 'acc', 'ctl'])) { const s = await seedRec(kind, { status: st }); await assertFails(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' — ' + k); }
     for (const k of ['owner', 'fin', 'gm']) { const s = await seedRec(kind, { status: st }); await okS(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' — ' + k); }
   }
-  for (const kind of ['advances', 'ledgerEntries', 'closingInvPays', 'appSettlements', 'fixedExpenses']) { const s = await seedRec(kind); await okS(upd('acc', kind, s, { status: 'void', voidData: VOID }), kind + ' المحاسب يلغي ما حُذف'); }
+  for (const kind of ['advances', 'fixedExpenses']) { const s = await seedRec(kind); await okS(upd('acc', kind, s, { status: 'void', voidData: VOID }), kind + ' المحاسب يلغي ما حُذف (الخصم «نشط»)'); }
+  // v56.79 (O1): الثابت بعد الإنشاء — الإلغاء للمالك والمالية والإدارة العليا وحدهم
+  for (const kind of ['ledgerEntries', 'closingInvPays', 'appSettlements']) { const s = await seedRec(kind); await assertFails(upd('acc', kind, s, { status: 'void', voidData: VOID }), kind + ' المحاسب لا يلغي الثابت'); }
   for (const kind of ['transfers', 'posShifts', 'productSales']) { const s = await seedRec(kind); await okS(upd('cash', kind, s, { status: 'void', voidData: VOID }), kind + ' الفرع يلغي ما قبل الاعتماد'); }
   const v = await seedRec('advances'); await okS(upd('fin', 'advances', v, { status: 'void', voidData: VOID }));
   await assertFails(upd('owner', 'advances', v, { status: 'active' }), 'الملغى نهائي');
   await assertFails(upd('fin', 'advances', (await seedRec('advances')), { status: 'void', voidData: VOID, data: D2, digest: sha(D2) }), 'الإلغاء لا يغيّر المحتوى');
   for (const kind of ALL) { const s = await seedRec(kind); await assertFails(deleteDoc(ref(as('owner'), kind, s)), kind + ' حذف المدير'); await assertFails(deleteDoc(ref(as('fin'), kind, s)), kind + ' حذف المركز'); }
+});
+
+test('ث81 قرار المالك O1 «ثابتة بعد الإنشاء»: دفتر الشركاء والرواتب والسداد المركزي والتسويات والسلفة النقدية — لا تعديل لأي دور، والإلغاء للمالك والمالية والإدارة العليا وحدهم؛ والخصم «نشط» يُعدَّل', async () => {
+  const FX = [['ledgerEntries', {}], ['closingInvPays', {}], ['appSettlements', {}], ['advances', { status: 'fixed' }]];
+  for (const [kind, x] of FX) {
+    await okS(put('fin', kind, sid('f'), x), kind + ' الإنشاء مسموح');
+    for (const k of ['owner', 'fin', 'gm', 'ho', 'acc']) { const s = await seedRec(kind, x); await assertFails(upd(k, kind, s, { data: D2, digest: sha(D2) }), kind + ' تعديل — ' + k); }
+    for (const k of ['ho', 'acc', 'ctl', 'view']) { const s = await seedRec(kind, x); await assertFails(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' إلغاء — ' + k); }
+    for (const k of ['owner', 'fin', 'gm']) { const s = await seedRec(kind, x); await okS(upd(k, kind, s, { status: 'void', voidData: JSON.stringify({ why: 'void', at: '2026-11-11T10:00:00Z', by: 'م', reason: 'إدخال خاطئ' }) }), kind + ' إلغاء — ' + k); }
+    const s = await seedRec(kind, x); await assertFails(upd('owner', kind, s, { status: 'void', voidData: VOID, data: D2, digest: sha(D2) }), kind + ' الإلغاء لا يغيّر المحتوى');
+    for (const k of ['owner', 'fin']) await assertFails(deleteDoc(ref(as(k), kind, s)), kind + ' لا حذف');
+  }
+  // السلف: الخصم/الإضافي/المكافأة «نشط» يُعدَّل كما كان، ويثبت إلى fixed ولا يرجع، والسلفة النقدية لا تصير «نشطة»
+  const a = await seedRec('advances'); await okS(upd('ho', 'advances', a, { data: D2, digest: sha(D2) }), 'تعديل الخصم');
+  await okS(upd('acc', 'advances', a, { status: 'fixed' }), 'نشط ← ثابت');
+  await assertFails(upd('owner', 'advances', a, { status: 'active' }), 'ثابت ← نشط مرفوض');
+  await assertFails(upd('owner', 'advances', (await seedRec('advances', { status: 'fixed' })), { status: 'active', data: D2, digest: sha(D2) }), 'السلفة النقدية لا تصير نشطة');
+  await assertFails(put('fin', 'advances', sid('f'), { status: 'closed' }), 'حالة خارج الجدول');
+  // (ملاحظة مراجعة) amtH لأمر الصرف وحده — لا يقبله الشكل العام
+  for (const kind of ['advances', 'ledgerEntries', 'transfers']) await assertFails(put('fin', kind, sid('f'), { amtH: 5000, ...(kind === 'transfers' ? { status: 'pending' } : {}) }), kind + ' بلا amtH');
 });
 
 test('ث70 دفعة 50 سجلًا من أنواع الخزينة (إنشاء وتعديل وإلغاء) بكل السياسات مفعّلة تمر ضمن حدود القواعد، وتُرفض كلها إن خالف سجل واحد', async () => {

@@ -687,7 +687,7 @@ export const cloud = {
     catch (e) {
       if (e && e.code === 'conflict') return 'conflict';
       if (isQuota(e)) quotaUntil = Date.now() + 15 * 60000;
-      cloud.lastError = { key, op: 'set', code: isQuota(e) ? 'resource-exhausted' : String((e && e.code) || ''), at: Date.now(), ...(isQuota(e) ? { until: quotaUntil } : {}) };
+      cloud.lastError = { key, op: 'set', code: isQuota(e) ? 'resource-exhausted' : String((e && e.code) || ''), at: Date.now(), ...(isQuota(e) ? { until: quotaUntil } : {}), msg: String((e && e.message) || '').slice(0, 200) };   // v56.79: نص قصير لتمييز «المستند أكبر من الحد»
       console.warn('كتابة Firestore المشروطة فشلت:', e);
       return 'fail';
     }

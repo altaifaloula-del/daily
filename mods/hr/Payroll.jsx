@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Wallet, FileBarChart, ChevronDown, Printer, Check, Landmark, Banknote, Signature, Plus, TrendingDown, ShieldCheck, AlertTriangle, Users, PenLine, Receipt, Download } from 'lucide-react';
 import { ibanNorm, ibanStatus, loadIbanSigs, requestIban } from '../../App.jsx';
 import { lvUnpaidFor } from '../../App.jsx';   // v56.44 H1
+import { finImmutOn, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء السلفة/الخصم الثابت
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة   // v40.9
 import { gosiNewSched, gosiNewAuto } from '../../App.jsx';   // v47.2
@@ -260,6 +261,16 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (!ok) return;
     say('سُجّل صرف رواتب ' + month + (payFund === '1101' ? ' نقداً من الخزينة الرئيسية' : ' من البنك') + ' — أُقفل استحقاق الشهر وصدرت قسائم الإقرار للتوقيع الإلكتروني ✓');
   };
+  // v56.79 (O1): إلغاء سلفة نقدية أو خصم ثبت بصرف رواتب شهره — يبقى أثره ولا يدخل الدفاتر ولا المسير (للمالك/المالية/الإدارة العليا، وفترة مفتوحة)
+  const fiOn = finImmutOn(org);
+  const voidAdv = async (a) => {
+    if (!fiCanVoid(me.role)) return say(FI_ROLE_MSG, 'no');
+    const D = (a.date || '').slice(0, 10) || (a.month + '-15'); if (periodLocked(org, D)) return say(LOCK_MSG(D) + ' — التصحيح بقيد يدوي من المحاسبة', 'no');
+    const why = fiAskReason('الحركة'); if (!why) return say(FI_REASON_MSG, 'no');
+    const ok = await commit(d => fiVoidApply(d, 'advances', [a.id], me.name, why),
+      { actionType: 'update', targetType: 'payroll', targetId: a.id, branchName: a.branchName, title: 'ألغى سلفة/خصمًا ثابتًا', details: (a.employeeName || '') + ' · ' + money(a.amount) + ' · ' + why });
+    if (ok) say('أُلغيت الحركة — يبقى أثرها ولا تدخل الدفاتر ولا المسير ✓');
+  };
   // v11.0 — حفظ راتب وبدلات موظف
   const saveComp = async () => {
     const f = compF;
@@ -408,7 +419,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
         <div className="card-t" style={{ marginBottom: 12 }}><Receipt size={15} color="var(--brass)" />حركة السلف والخصومات</div>
         <div className="tw">
           <table className="tb">
-            <thead><tr><th>التاريخ</th><th>الموظف</th><th>النوع</th><th>المبلغ</th><th>السبب</th><th>سجّله</th></tr></thead>
+            <thead><tr><th>التاريخ</th><th>الموظف</th><th>النوع</th><th>المبلغ</th><th>السبب</th><th>سجّله</th>{fiOn && <th />}</tr></thead>
             <tbody>
               {scoped.advances.filter(a => a.month === month).sort((a, b) => b.date.localeCompare(a.date)).map(a => (
                 <tr key={a.id}>
@@ -420,10 +431,11 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                   <td className="num">{money(a.amount)}</td>
                   <td style={{ fontSize: 11.5, color: 'var(--dim)' }}>{a.reason}</td>
                   <td style={{ fontSize: 11.5, color: 'var(--faint)' }}>{a.createdByName}</td>
+                  {fiOn && <td>{fiHeld(org, ops, 'advances', a) ? <button className="btn sm gh" onClick={() => voidAdv(a)} data-fi-void-adv title="ثابتة بعد إنشائها — التصحيح بالإلغاء">إلغاء</button> : null}</td>}
                 </tr>
               ))}
               {scoped.advances.filter(a => a.month === month).length === 0 &&
-                <tr><td colSpan={6}><div className="empty">لا حركات مسجلة لهذا الشهر.</div></td></tr>}
+                <tr><td colSpan={fiOn ? 7 : 6}><div className="empty">لا حركات مسجلة لهذا الشهر.</div></td></tr>}
             </tbody>
           </table>
         </div>

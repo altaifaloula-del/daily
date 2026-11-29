@@ -103,3 +103,38 @@ test('المحرك الحقيقي: استرداد فرق توريد إغلاق �
   assert.ok(!b['5901'] && !b['5301'], 'لا مصروف — ولو خُرّط البند لحساب مصروف في ضوابط الصرف');
   assert.equal(r.tb.balanced, true);
 });
+
+/* v56.79 (قرار المالك O1 «ثابتة بعد الإنشاء»): الإلغاء يُبقي العنصر في الملف بالحالة void ويستبعده المحرك كأنه لم يُسجَّل.
+   السيناريو: سلفتان بنكيتان 500 و333.33 أُلغيت الثانية، استحقاق رواتب 4,000 واستحقاق ملغى 1,234.56، تسوية تطبيق 900+100 ملغاة
+   ⇒ 1401 = 500 · 1201 = −500 · 5201 = 4,000 · 2201 = −4,000 · لا قيد للتسوية ولا للملغى (بالهللة، تحقق مستقل). */
+test('المحرك الحقيقي: الملغى (O1) لا يدخل الدفاتر — 1401 = 500، 5201 = 4,000، ولا تسوية تطبيق (تحقق مستقل بالهللة)', { skip: E ? false : why }, () => {
+  const org = baseOrg({ taxCfg: { enabled: false, rate: 15 }, employees: [{ id: 'e1', name: 'م', branchId: 'b1', baseSalary: 4000, isActive: true }], deliveryApps: [{ id: 'ap1', n: 'تطبيق' }] });
+  const V = { status: 'void', voidBy: 'مالية', voidAt: '2026-03-20T08:00:00Z', voidReason: 'إدخال مكرر بالخطأ' };
+  const ops = {
+    advances: [{ id: 'a1', employeeId: 'e1', type: 'advance', amount: 500, date: '2026-03-05', month: '2026-03', paymentMethod: 'bank' },
+      { id: 'a2', employeeId: 'e1', type: 'advance', amount: 333.33, date: '2026-03-06', month: '2026-03', paymentMethod: 'bank', ...V }],
+    ledgerEntries: [{ id: 'l1', partnerKey: 'emp:e1', kind: 'salary_accrual', month: '2026-03', date: '2026-03-28', credit: 4000, debit: 0 },
+      { id: 'l2', partnerKey: 'emp:e1', kind: 'salary_accrual', month: '2026-03', date: '2026-03-28', credit: 1234.56, debit: 0, ...V }],
+    appSettlements: [{ id: 's1', appId: 'ap1', date: '2026-03-07', deposit: 900, deductions: 100, ...V }] };
+  const A = E.buildAccounting(org, ops), lg = normalizeFromEngine(A);
+  const r = validateLedger(lg, { reported: { balances: { 1401: 500, 1201: -500, 5201: 4000, 2201: -4000 } } });
+  const blocking = r.findings.filter(f => f.check !== 'posting.account-missing');
+  assert.deepEqual(blocking, [], 'FINDINGS ' + JSON.stringify(blocking));
+  const b = computeBalances(lg).bal; assert.deepEqual([b['1401'], b['1201'], b['5201'], b['2201']], [50000, -50000, 400000, -400000], 'بالهللات');
+  assert.ok(!b['5302'], 'التسوية الملغاة بلا قيد');
+  // الملغى = كأنه لم يُسجَّل حرفيًا (الأرصدة نفسها بالهللة)
+  const live = { advances: [ops.advances[0]], ledgerEntries: [ops.ledgerEntries[0]], appSettlements: [] };
+  assert.deepEqual(computeBalances(normalizeFromEngine(E.buildAccounting(org, live))).bal, b);
+  assert.equal(r.tb.balanced, true);
+});
+
+/* v56.79 (O1): القيد العكسي لحركة الشريك اليدوية في شهر مقفل — حركة معاكسة بتاريخ مفتوح ⇒ صافي كشف الحساب صفر بالهللة */
+test('المحرك الحقيقي: القيد العكسي لحركة شريك يدوية ⇒ صافي كشف الحساب صفر بالهللة', { skip: E ? false : why }, () => {
+  const org = baseOrg({ employees: [{ id: 'e1', name: 'م', branchId: 'b1', baseSalary: 0, isActive: true }] });
+  const e = { id: 'm1', partnerKey: 'emp:e1', date: '2026-02-10', desc: 'حركة يدوية', src: 'manual', debit: 0, credit: 777.77 };
+  const rv = E.fiReversal(e, '2026-04-02', 'مالية', 'تصحيح خطأ', '2026-04-02T08:00:00Z');
+  assert.deepEqual([rv.debit, rv.credit, rv.revOf, rv.src, rv.partnerKey], [777.77, 0, 'm1', 'manual', 'emp:e1']);
+  const P = E.buildPartners(org, { ledgerEntries: [rv, e] }).find(p => p.key === 'emp:e1');
+  const net = P.txns.reduce((a, t) => a + Math.round((t.credit || 0) * 100) - Math.round((t.debit || 0) * 100), 0);
+  assert.equal(P.txns.length, 2); assert.equal(net, 0, 'الصافي بالهللة');
+});

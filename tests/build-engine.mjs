@@ -74,7 +74,11 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   'opsrReadOn', 'opsrReadMerge', 'opsrReadOps', 'opsrReadGate', 'opsrReadAnomalies', 'opsrReadable', 'opsrWinLoad', 'opsrReadMeter', 'opsrSig', 'opsrRevRows', 'OPSR_REV_AR',
   'opsrCloseWarn', 'OPSR_STALE_MSG', 'opsrHalted', 'opsrRetry', 'opsrAutoLoad', 'opsrOnKick', 'opsrWinVerify', 'opsrWinDay', 'opsrRecWinDay', 'OPSR_WIN_CAP', 'OPSR_NOLOCK_MSG', 'OPSR_CAP_MSG', 'opsrSetView', 'opsrViewStats',
   // v56.78 — المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية ops_rec (نسخ موازٍ)
-  'OPST_KINDS', 'OPST_POLICY', 'OPST_AR', 'OPST_SPECS', 'OPST_DS_APPROVERS', 'opsPolOf', 'opsSpecOf', 'opstOn', 'opstHook', 'opstPlan', 'opstMirror', 'opstQueue', 'opstState', 'opstCompareAll', 'APP_VER', 'OPST_VOID_ROLES', 'OPST_VOID_MSG', 'OPST_READ_ROLES', 'OPST_SENS', 'opstReadKinds', 'opstVoidBlock', 'opsrLockDay', 'opsrSrcOf', 'opsrKeyOf', 'opsrAmtH', 'TR_KEPT_MSG', 'TR_SHORT_MSG', 'TR_DEL_MSG', 'trReceivedOf', 'trRejectPlan', 'trResubmitPlan', 'trDeleteBlock', 'TR_HELD_LBL', 'TR_SHORT_LBL', 'TR_REFUND_CAT', 'trHeldRows', 'trShortRows', 'trRefunded', 'trCloseBlock', 'TR_OVER_LBL', 'trWhyLbl', 'trFlippedRows', 'TR_ORPHAN_LBL', 'trOrphanRows'];
+  'OPST_KINDS', 'OPST_POLICY', 'OPST_AR', 'OPST_SPECS', 'OPST_DS_APPROVERS', 'opsPolOf', 'opsSpecOf', 'opstOn', 'opstHook', 'opstPlan', 'opstMirror', 'opstQueue', 'opstState', 'opstCompareAll', 'APP_VER', 'OPST_VOID_ROLES', 'OPST_VOID_MSG', 'OPST_READ_ROLES', 'OPST_SENS', 'opstReadKinds', 'opstVoidBlock', 'opsrLockDay', 'opsrSrcOf', 'opsrKeyOf', 'opsrAmtH', 'TR_KEPT_MSG', 'TR_SHORT_MSG', 'TR_DEL_MSG', 'trReceivedOf', 'trRejectPlan', 'trResubmitPlan', 'trDeleteBlock', 'TR_HELD_LBL', 'TR_SHORT_LBL', 'TR_REFUND_CAT', 'trHeldRows', 'trShortRows', 'trRefunded', 'trCloseBlock', 'TR_OVER_LBL', 'trWhyLbl', 'trFlippedRows', 'TR_ORPHAN_LBL', 'trOrphanRows',
+  // v56.79 — قرار المالك O1: ثبات السجلات المالية بعد إنشائها (إلغاء/قيد عكسي) + سبب فشل حفظ الإعدادات + ملاحظات المراجعة
+  'FI_KINDS', 'FI_CASH_ADV', 'FI_VOID_MIN', 'FI_AR', 'FI_MSG', 'FI_MONTH_MSG', 'FI_ROLE_MSG', 'FI_VOIDED_MSG', 'FI_TRS_NEED_MSG', 'finImmutOn', 'fiVoided', 'fiLive', 'fiPaidMonth', 'fiClass', 'fiLocked', 'fiHeld',
+  'fiSame', 'fiIsVoidOf', 'fiCanVoid', 'fiVoidOf', 'fiVoidApply', 'fiReversal', 'fiRevOk', 'fiBlock', 'fiBlockMsg', 'fiToggleOrg', 'fiTrsToggleOrg', 'fiAskReason', 'FI_REASON_MSG',
+  'CLOUD_ERR_AR', 'cloudErrCode', 'cloudSaveErrMsg', 'opsrBusy', 'eosState'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

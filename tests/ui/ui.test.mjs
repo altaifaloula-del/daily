@@ -6058,6 +6058,10 @@ test('v56.78 سجلات الخزينة والرواتب المحمية: مسؤو
   assert.match(await card.locator('[data-opst-row="transfers"]').innerText(), /توريدات الإغلاق للخزينة\s*مالي\s*1\s*0\s*1\s*0\s*0\s*0/);
   assert.match(await card.locator('[data-opst-row="advances"]').innerText(), /السلف والخصوم والإضافي\s*مالي\s*مركزي\s*1\s*1\s*0\s*0\s*0\s*0\s*✓ 1/);
   assert.equal(await p.evaluate(() => (window.__orgLog || []).length), nLog0, 'المطابقة لا تكتب');
+  // v56.79: النسخ يتطلب «ثبات السجلات المالية» — الزر معطّل حتى يُفعَّل
+  assert.equal(await card.locator('[data-opst-toggle]').isDisabled(), true, 'النسخ يتطلب الثبات');
+  await p.locator('[data-fi-card] [data-fi-toggle]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.finImmut.on), true);
   // التفعيل: تأكيد ثم تدقيق — ومفتاح المخزون لا يتغير
   await card.locator('[data-opst-toggle]').click(); await p.waitForTimeout(400);
   assert.match(dlg.at(-1), /تفعيل نسخ سجلات الخزينة والرواتب[\s\S]*الملف يبقى المصدر[\s\S]*لا تقرؤها الفروع[\s\S]*تُلغى بالحالة فقط[\s\S]*الإيقاف متاح/);
@@ -6098,4 +6102,74 @@ test('v56.78 سجلات الخزينة والرواتب: تشخيص المختل
     assert.equal(await r.p.evaluate(() => (window.__orgLog || []).length), 0);
     assert.deepEqual(r.errs, [], who); await r.ctx.close();
   }
+});
+
+/* v56.79 — قرار المالك O1 «ثابتة بعد الإنشاء» (org.finImmut.on — مطفأ افتراضيًا): الإلغاء/القيد العكسي بدل الحذف مفعّلًا، والحذف كما كان مطفأً */
+const p379Shot = async (loc, n) => { const d = process.env.P379_SHOTS ? path.resolve(root, process.env.P379_SHOTS) : path.join(cache, 'p379'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
+test('v56.79 كشف حساب المورد: مطفأً زر الحذف كما كان؛ مفعّلًا «إلغاء» للمفتوح و«قيد عكسي» للمقفل — والإلغاء يبقي أثره ويخرج من الكشف، وغير المالية لا يلغي', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Partners/admin');
+  const lm = await p.evaluate(() => { const d = new Date(); d.setDate(1); d.setDate(0); return d.toISOString().slice(0, 7); });
+  const td = await p.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+  await p.evaluate(([lm, td]) => { window.setOrg(g => ({ ...g, periodLocks: { lockedThrough: lm } }));
+    window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'm79a', partnerKey: 'sup:s1', date: td, desc: 'حركة يدوية مفتوحة', src: 'manual', debit: 0, credit: 123 },
+      { id: 'm79b', partnerKey: 'sup:s1', date: lm + '-10', desc: 'حركة يدوية مقفلة', src: 'manual', debit: 0, credit: 45 }, ...(o.ledgerEntries || [])] })); }, [lm, td]);
+  await p.waitForTimeout(300);
+  await p.locator('tr', { hasText: 'مؤسسة اللحوم الطازجة للتجارة' }).first().locator('td').first().click(); await p.waitForTimeout(400);
+  const rowA = () => p.locator('tr', { hasText: 'حركة يدوية مفتوحة' }), rowB = () => p.locator('tr', { hasText: 'حركة يدوية مقفلة' });
+  // مطفأ (الافتراضي): الحذف كما كان، ولا زر إلغاء
+  assert.equal(await p.evaluate(() => window.curOrg.finImmut), undefined, 'لا شيء محفوظ افتراضيًا');
+  assert.equal(await rowA().locator('button[title="حذف"]').count(), 1); assert.equal(await p.locator('[data-fi-void], [data-fi-rev]').count(), 0);
+  // مفعّل: «إلغاء» للمفتوح و«قيد عكسي» للمقفل، بلا زر حذف
+  await p.evaluate(() => window.setOrg(g => ({ ...g, finImmut: { on: true } }))); await p.waitForTimeout(300);
+  assert.equal(await rowA().locator('button[title="حذف"]').count(), 0); assert.equal(await rowA().locator('[data-fi-void]').innerText(), 'إلغاء');
+  assert.equal(await rowB().locator('[data-fi-rev]').innerText(), 'قيد عكسي'); assert.equal(await rowB().locator('button[title="حذف"], [data-fi-void]').count(), 0);
+  const stmt = p.locator('.card', { has: rowA() }).first(); await stmt.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p379Shot(stmt, 'fin-immut-void-desktop-1440-ar');
+  // غير المالية: لا إلغاء (رسالة) ولا تغيير
+  await p.evaluate(() => window.as('acc')); await p.waitForTimeout(300);
+  await p.locator('tr', { hasText: 'مؤسسة اللحوم الطازجة للتجارة' }).first().locator('td').first().click().catch(() => {}); await p.waitForTimeout(300);
+  if (await rowA().locator('[data-fi-void]').count()) { await rowA().locator('[data-fi-void]').click(); await p.waitForTimeout(200); assert.match(await say(p), /للمالك أو المالية أو الإدارة العليا/); }
+  assert.equal(await p.evaluate(() => window.cur.ledgerEntries.find(x => x.id === 'm79a').status), undefined);
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300);
+  await p.locator('tr', { hasText: 'مؤسسة اللحوم الطازجة للتجارة' }).first().locator('td').first().click().catch(() => {}); await p.waitForTimeout(300);
+  // الإلغاء بسبب: يبقى في الملف بالحالة ومن/متى/السبب، ويخرج من الكشف
+  await p.evaluate(() => { window.prompt = () => 'إدخال مكرر بالخطأ'; });
+  await rowA().locator('[data-fi-void]').click(); await p.waitForTimeout(300);
+  const v = await p.evaluate(() => window.cur.ledgerEntries.find(x => x.id === 'm79a'));
+  assert.deepEqual([v.status, v.voidBy, v.voidReason, v.credit], ['void', 'مجاهد', 'إدخال مكرر بالخطأ', 123]); assert.ok(v.voidAt);
+  assert.equal(await rowA().count(), 0, 'الملغى خارج الكشف');
+  // القيد العكسي للمقفل: حركة معاكسة بتاريخ اليوم، والأصل كما هو
+  await rowB().locator('[data-fi-rev]').click(); await p.waitForTimeout(300);
+  const rv = await p.evaluate(() => window.cur.ledgerEntries.find(x => x.id === 'rev_m79b'));
+  assert.deepEqual([rv.debit, rv.credit, rv.date, rv.revOf], [45, 0, td, 'm79b']);
+  assert.equal(await p.evaluate(() => window.cur.ledgerEntries.find(x => x.id === 'm79b').status), undefined);
+  assert.equal(await rowB().locator('[data-fi-rev]').count(), 0, 'لا عكس مرتين');
+  // تجاوز الواجهة: حفظ يحذف الأصل الملغى أو المقفل مرفوض في الحارس (كما writeOps)
+  assert.deepEqual(await p.evaluate(() => window.__M.fiBlock(window.curOrg, 'system_admin', window.cur, { ...window.cur, ledgerEntries: window.cur.ledgerEntries.filter(x => x.id !== 'm79b') }).map(x => x.why)), ['delete']);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, true);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.79 مسير الرواتب والصيانة: «إلغاء» السلفة النقدية مفعّلًا وحده، وبطاقة الثبات لمسؤول النظام بتأكيد وتدقيق، وإطفاؤها يطفئ نسخ الخزينة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll');
+  assert.equal(await p.locator('[data-fi-void-adv]').count(), 0, 'مطفأ ⇒ لا زر إلغاء');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, finImmut: { on: true } }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-fi-void-adv]').count(), 1, 'السلفة النقدية ثابتة ⇒ إلغاء');
+  await p.evaluate(() => { window.prompt = () => 'سلفة مسجلة مرتين'; });
+  await p.locator('[data-fi-void-adv]').click(); await p.waitForTimeout(300);
+  const a = await p.evaluate(() => window.cur.advances.find(x => x.id === 'a1'));
+  assert.deepEqual([a.status, a.voidReason, a.amount], ['void', 'سلفة مسجلة مرتين', 500]); assert.equal(await p.locator('[data-fi-void-adv]').count(), 0, 'الملغى خارج القائمة');
+  assert.deepEqual(errs, []); await ctx.close();
+  const r = await p3Open('admin'); const dlg = []; r.p.on('dialog', d => dlg.push(d.message()));
+  const card = r.p.locator('[data-fi-card]'); assert.equal(await card.locator('[data-fi-state]').innerText(), 'غير مفعّل');
+  await card.locator('[data-fi-toggle]').click(); await r.p.waitForTimeout(300);
+  assert.match(dlg.at(-1), /تفعيل ثبات السجلات المالية بعد إنشائها[\s\S]*لا تعديل ولا حذف[\s\S]*صرف رواتب شهرها[\s\S]*للمالك والمالية والإدارة العليا/);
+  let lg = await r.p.evaluate(() => window.__orgLog.at(-1)); assert.deepEqual([lg.targetType, lg.targetId, lg.details], ['system_settings', 'finImmut', 'مُطفأ ← مُفعّل']);
+  await r.p.locator('[data-opst-toggle]').click(); await r.p.waitForTimeout(300); assert.equal(await r.p.evaluate(() => window.curOrg.opsRecords.trs.on), true);
+  await card.locator('[data-fi-toggle]').click(); await r.p.waitForTimeout(300);
+  assert.match(dlg.at(-1), /سيُطفأ معه نسخ سجلات الخزينة والرواتب/);
+  assert.deepEqual(await r.p.evaluate(() => [window.curOrg.finImmut.on, window.curOrg.opsRecords.trs.on]), [false, false]);
+  lg = await r.p.evaluate(() => window.__orgLog.at(-1)); assert.match(lg.details, /وأُطفئ نسخ الخزينة والرواتب معه/);
+  assert.deepEqual(r.errs, []); await r.ctx.close();
+  for (const who of ['acc', 'fin', 'ho']) { const q = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/' + who);
+    const b = q.p.locator('button:has-text("صيانة")'); if (await b.count()) { await b.first().click(); await q.p.waitForTimeout(400); await settle(q.p); }
+    assert.equal(await q.p.locator('[data-fi-card]').count(), 0, who + ' لا يرى بطاقة الثبات'); assert.deepEqual(q.errs, [], who); await q.ctx.close(); }
 });

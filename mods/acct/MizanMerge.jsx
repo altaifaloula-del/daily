@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Upload, Check, BarChart3, AlertTriangle, Trash2, ClipboardCheck, FileText, TrendingUp, Landmark, Scale, Lock } from 'lucide-react';
 import { MZ_FIXED, MZ_KIND_AR, MZ_SUGGEST, ROLES, lockedThru, mizanPlan, money, mzNewCode, mzR2, nowISO, periodLocked, rolePost, sum, uid } from '../../App.jsx';
+import { finImmutOn, fiCanVoid, fiVoidApply, FI_ROLE_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي يُلغى ولا يُحذف
 
 export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
   const cfg = org.mizanCfg || {};
@@ -80,11 +81,14 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
     const bDates = [...(ops.invoices || []), ...(ops.closingInvPays || []), ...(ops.journalManual || [])].filter(x => x.mizanBatch === batch).map(x => x.date);
     const lk = [...new Set(bDates.filter(d => periodLocked(org, d)).map(d => d.slice(0, 7)))].sort();
     if (lk.length) return say('لا يُلغى: الدفعة تشمل أشهرًا مقفلة (' + lk.join('، ') + ') — افتحها من المحاسبة ← الإقفال أولًا', 'no');
+    const fiOn = finImmutOn(org), fiPays = (ops.closingInvPays || []).some(x => x.mizanBatch === batch);
+    if (fiOn && fiPays && !fiCanVoid(me && me.role)) return say(FI_ROLE_MSG, 'no');   // v56.79 (O1)
     if (confirmUndo !== batch) { setConfirmUndo(batch); return; }
     setConfirmUndo('');
     const ok = await commit(d => ({ ...d,
       invoices: (d.invoices || []).filter(x => x.mizanBatch !== batch),
-      closingInvPays: (d.closingInvPays || []).filter(x => x.mizanBatch !== batch),
+      // v56.79 (O1): مفعّلًا يُلغى السداد المركزي للدفعة (يبقى أثره ولا يدخل الدفاتر) بدل حذفه
+      closingInvPays: fiOn ? fiVoidApply(d, 'closingInvPays', (d.closingInvPays || []).filter(x => x.mizanBatch === batch).map(x => x.id), (me && me.name) || '', 'إلغاء دفعة دمج ميزان ' + batch).closingInvPays : (d.closingInvPays || []).filter(x => x.mizanBatch !== batch),
       journalManual: (d.journalManual || []).filter(x => x.mizanBatch !== batch) }),
       { actionType: 'delete', targetType: 'journal_entry', targetId: batch, need: 'edit', title: 'إلغاء دفعة دمج ميزان', details: batch });
     if (ok) {
