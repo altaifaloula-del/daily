@@ -68,7 +68,7 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   'finReadOn', 'posrReadOn', 'fdReadItem', 'fdReadMerge', 'fjReadItem', 'fjReadMerge', 'posrReadItem', 'posrReadMerge', 'p3ReadOps', 'p3Unflag', 'P3_COLS', 'finReadGate', 'posrReadGate',
   'p3AtMs', 'p3IncPlan', 'p3IncMerge', 'p3Marker', 'p3VerifyPick', 'finReadAnomalies', 'posrReadAnomalies', 'p3Sig', 'P3_VERIFY_MAX', 'p3IncLoad', 'businessDay', 'FD_KINDS', 'posrState',
   // v56.76 — المرحلة 3 الخطوة 3: سجلات المخزون المحمية ops_rec (نسخ موازٍ)
-  'OPSR_KINDS', 'OPSR_POLICY', 'OPSR_AR', 'OPSR_SPECS', 'OPSR_BATCH', 'opsrOn', 'opsrEff', 'opsrSentH', 'opsrSaleAuto', 'opsrUpdWhy', 'opsrSrc', 'opsrKey', 'opsrStatus', 'opsrDate', 'opsrData', 'opsrOk', 'opsrHook', 'opsrPlan', 'opsrPayload', 'opsrExec', 'opsrMirror', 'opsrState',
+  'OPSR_KINDS', 'OPSR_POLICY', 'OPSR_AR', 'OPSR_SPECS', 'OPSR_BATCH', 'OPSR_VOID_ROLES', 'OPSR_VOID_MSG', 'OPSR_SOD_MSG', 'opsrVoidBlock', 'opsrOn', 'opsrEff', 'opsrSentH', 'opsrSaleAuto', 'opsrUpdWhy', 'opsrSrc', 'opsrKey', 'opsrStatus', 'opsrDate', 'opsrData', 'opsrOk', 'opsrHook', 'opsrPlan', 'opsrPayload', 'opsrExec', 'opsrMirror', 'opsrState',
   'opsrCompare', 'opsrCompareAll', 'opsrDiffFields', 'opsrFieldAr', 'opsrDiagRows', 'opsrSeed'];
 
 export async function buildEngine() {

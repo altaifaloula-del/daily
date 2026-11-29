@@ -21,6 +21,8 @@ export default {
 "فُعّل النسخ — اضغط «مطابقة» ثم «نسخ القائم (الفترة المفتوحة)»": "Copying on — press “Reconcile” then “Copy existing (open period)”",
 "لا شيء للنسخ في الفترة المفتوحة": "Nothing to copy in the open period",
 "أمثلة:": "Examples:",
+"لا يعتمد مُنشئ الطلب طلبه — يعتمده شخص آخر بالصلاحية": "The requester cannot approve their own request — another authorized person approves it",
+"الإلغاء بعد الاعتماد للمركز — اطلب الإلغاء": "Cancelling after approval is for head office — request a cancellation",
 "لا توجد فترة مقفلة بعد — كل التواريخ ضمن الفترة المفتوحة.": "No locked period yet — all dates are in the open period.",
 };
 export const RX = [

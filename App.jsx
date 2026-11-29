@@ -4660,6 +4660,7 @@ function PlatformApp() {
   const opsNow = useRef(null); opsNow.current = ops;   // v29.5: للحارس المركزي للإقفال داخل commitOrg
   const [pulse, setPulse] = useState({ presence: {}, audit: [] });
   const [me, setMe] = useState(null);
+  const meNow = useRef(null); meNow.current = me;   // v56.76: دور المستخدم لحارس الحفظ المركزي (opsrVoidBlock)
   useEffect(() => { lynReset(); mkmSrvSet(null); }, [me ? (me.id || me.email || me.name || '') : '']);   // v56.37: لا تنتقل أسماء الولاء المحمّلة إلى مستخدم آخر على الجهاز نفسه
   const [, setMkmTick] = useState(0);   // v56.39: مصدر الدمج على الخادم — يُحمَّل للمركز ثم يُعاد الرسم
   const mkmSrcFlag = !!(org && mkmSrcOn(org)); const meCentral = !!(me && ((ROLES[me.role] || {}).scope === 'all' || (ROLES[me.role] || {}).admin));
@@ -5370,6 +5371,8 @@ function PlatformApp() {
       // v49.1 (MQ-021): الحارس المركزي للرصيد السالب
       const negs = orgNow.current ? negStockChanges(orgNow.current, latest, next) : [];
       if (negs.length) { lastWriteErr.current = 'neg'; lastNegMsg.current = negStockMsg(orgNow.current, negs); return false; }
+      // v56.76 قرار المالك (ب): إلغاء/حذف عنصر مخزون معتمد أو مرحّل للمدير والمركز فقط (كما قواعد ops_rec)
+      if (opsrVoidBlock(meNow.current && meNow.current.role, latest, next).length) { lastWriteErr.current = 'opsrvoid'; return false; }
       // v33.2: الحارس المركزي لتكرار الفواتير — يُفحص على أحدث نسخة سحابية (يمنع النقرتين والتصادم بين جهازين)
       const dups = findDupInvoices(latest, next);
       if (dups.length) { lastWriteErr.current = 'dup'; lastDupMsg.current = dups[0].msg + (dups.length > 1 ? ' (+' + (dups.length - 1) + ' أخرى)' : ''); return false; }
@@ -5469,6 +5472,7 @@ function PlatformApp() {
       if (k === 'dup') say('لم يُحفظ — ' + (/^(سند|قيد|سلفة|صرف) مطابق/.test(lastDupMsg.current) ? '' : 'فاتورة مكررة: ') + lastDupMsg.current, 'no');
       else if (k === 'dupclose') say('لم يُحفظ — ' + lastDupMsg.current, 'no');
       else if (k === 'neg') say('لم يُحفظ — ' + lastNegMsg.current, 'no');
+      else if (k === 'opsrvoid') say('لم يُحفظ — ' + OPSR_VOID_MSG, 'no');
       else if (k === 'quota') say(QUOTA_MSG(), 'no');
       else if (k === 'locked') say('لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no');
       else if (k === 'denied') say('رفض الخادم حفظ بيانات فرعك (صلاحيات، لا اتصال): عضوية حسابك على الخادم لا تحمل هذا الفرع — اطلب من مسؤول النظام «مزامنة صلاحيات الأعضاء» من الفروع والمستخدمين ثم أعد الدخول', 'no');
@@ -18235,22 +18239,27 @@ export { REC_SPECS, recLegacyDiff, recRecord, recDiff, recPlan, recCompare, recD
      فنسخها عشرات الكتابات لكل فاتورة على Spark — قرار معلن للمالك. أي حركة auto أخرى (مثل هدر مرتجع نقطة البيع) تُنسخ «نشطة».
    • (مراجعة مستقلة) التحويل: date = يوم إنشائه المحلي، وeff = تاريخ أثره (الصرف ثم الاستلام) لا يرجع للخلف — القفل على eff في الانتقالات؛
      وsentH بصمة الكميات المصروفة تُثبَّت عند الصرف (الاستلام يغيّر المستلَم فقط)؛ وجدول انتقالات tr قبل الاعتماد.
-   • sod/vo: مفتاحان لقرار مالك مفتوح (فصل المهام في الاعتماد، ومن يلغي المعتمد) — القيمة الحالية = السلوك القائم. */
+   • sod/vo — قرارا المالك 2026-11-29: (أ) فصل المهام في اعتماد الهدر والجرد، (ب) إلغاء المعتمد/المرحّل للمدير والمركز فقط (opsrVoidBlock في مسار الحفظ أيضًا). */
 const OPSR_KINDS = ['stockMoves', 'whMoves', 'whTransfers', 'wasteRequests', 'countSessions', 'stockCounts'];
+/** قرار المالك 2026-11-29 (ب): إلغاء سجل مخزون بعد اعتماده/ترحيله للمدير والمركز فقط — = vo في opsPol (القواعد) */
+const OPSR_VOID_ROLES = ['system_admin', 'head_office', 'finance_department', 'general_management'];
+const OPSR_VOID_MSG = 'الإلغاء بعد الاعتماد للمركز — اطلب الإلغاء';
+/** قرار المالك 2026-11-29 (أ): فصل المهام — منشئ طلب الهدر أو جلسة الجرد لا يعتمدها ولا يرفضها */
+const OPSR_SOD_MSG = 'لا يعتمد مُنشئ الطلب طلبه — يعتمده شخص آخر بالصلاحية';
 const OPSR_POLICY = {
   stockMoves: { sc: 'central', fin: true, ev: false, st: ['active', 'posted', 'void'], fz: ['posted'],
-    tr: { active: ['active', 'posted'], posted: [] }, sh: [], apr: '', sod: false, vo: [] },
+    tr: { active: ['active', 'posted'], posted: [] }, sh: [], apr: '', sod: false, vo: OPSR_VOID_ROLES },
   whMoves: { sc: 'any', fin: true, ev: false, st: ['active', 'posted', 'void'], fz: ['posted'],
-    tr: { active: ['active', 'posted'], posted: [] }, sh: [], apr: '', sod: false, vo: [] },
+    tr: { active: ['active', 'posted'], posted: [] }, sh: [], apr: '', sod: false, vo: OPSR_VOID_ROLES },
   whTransfers: { sc: 'any', fin: true, ev: true, st: ['requested', 'proposed', 'sent', 'received', 'cancelled', 'rejected', 'void'], fz: ['received', 'cancelled', 'rejected'],
     tr: { requested: ['requested', 'sent', 'cancelled'], proposed: ['proposed', 'sent', 'cancelled', 'rejected'], sent: ['sent', 'received'], received: [], cancelled: [], rejected: [] },
-    sh: ['sent', 'received'], apr: '', sod: false, vo: [] },
+    sh: ['sent', 'received'], apr: '', sod: false, vo: OPSR_VOID_ROLES },
   wasteRequests: { sc: 'any', fin: false, ev: false, st: ['pending', 'approved', 'rejected', 'void'], fz: ['approved', 'rejected'],
-    tr: { pending: ['pending', 'approved', 'rejected'], approved: [], rejected: [] }, sh: [], apr: 'waste', sod: false, vo: [] },
+    tr: { pending: ['pending', 'approved', 'rejected'], approved: [], rejected: [] }, sh: [], apr: 'waste', sod: true, vo: OPSR_VOID_ROLES },
   countSessions: { sc: 'any', fin: false, ev: false, st: ['recount', 'submitted', 'approved', 'rejected', 'void'], fz: ['approved', 'rejected'],
-    tr: { recount: ['recount', 'submitted'], submitted: ['submitted', 'approved', 'rejected'], approved: [], rejected: [] }, sh: [], apr: 'count', sod: false, vo: [] },
+    tr: { recount: ['recount', 'submitted'], submitted: ['submitted', 'approved', 'rejected'], approved: [], rejected: [] }, sh: [], apr: 'count', sod: true, vo: OPSR_VOID_ROLES },
   stockCounts: { sc: 'any', fin: false, ev: false, st: ['posted', 'void'], fz: ['posted'],
-    tr: { posted: [] }, sh: [], apr: '', sod: false, vo: [] } };
+    tr: { posted: [] }, sh: [], apr: '', sod: false, vo: OPSR_VOID_ROLES } };
 const OPSR_AR = { stockMoves: 'حركات المستودع الرئيسي', whMoves: 'حركات مستودعات الفروع', whTransfers: 'التحويلات المخزنية', wasteRequests: 'طلبات اعتماد الهدر', countSessions: 'جلسات الجرد الأعمى', stockCounts: 'سجل الجرد' };
 const OPSR_BATCH = 50, OPSR_MAX = 200000;
 const OPSR_DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;   // = orDay في القواعد
@@ -18306,6 +18315,19 @@ function opsrUpdWhy(kind, prev, x) {
   const ph = opsrSentH(kind, prev); if (ph && opsrSentH(kind, x) !== ph) return 'sentH';
   const pe = opsrEff(kind, prev), ne = opsrEff(kind, x); if (pe != null && ne < pe) return 'eff';
   return '';
+}
+/** قرار المالك (ب) في مسار الحفظ نفسه: حذف عنصر مخزون معتمد/مرحّل (fz) من الملف أو تغيير حالته — لغير أدوار الإلغاء ⇒ قائمة المخالفات.
+    ما قبل الاعتماد (طلب، مقترح، معلّق، نشط) كما هو، وحركات خصم المبيعات التلقائية خارج النطاق. */
+function opsrVoidBlock(role, before, after) {
+  if (OPSR_VOID_ROLES.includes(role)) return [];
+  const out = [];
+  OPSR_KINDS.forEach(kind => {
+    const b = before && before[kind], a = after && after[kind]; if (!Array.isArray(b) || !Array.isArray(a) || a === b) return;
+    const S = OPSR_SPECS[kind], A = new Map(S.live(a).map(x => [x.id, x])), fz = OPSR_POLICY[kind].fz;
+    S.live(b).forEach(p => { const ps = opsrStatus(kind, p); if (!fz.includes(ps)) return; const x = A.get(p.id);
+      if (!x || opsrStatus(kind, x) !== ps) out.push({ kind, id: p.id, status: ps, gone: !x }); });
+  });
+  return out;
 }
 /** خطة الكتابة لحفظ واحد: create · upd (قبل الاعتماد) · void (حُذف من الملف) — وما يُتخطى بسببه */
 function opsrPlan(before, after) {
@@ -18439,7 +18461,7 @@ async function opsrSeed(kind, todo, lockedTo, onProgress, cIn) {
   const r = await opsrExec(c, W, onProgress);
   return { ok: r.ok, fail: r.fail, lastErr: r.lastErr, locked: L.length - open.length, big: open.length - W.length, total: L.length, commits: r.commits };
 }
-export { OPSR_KINDS, OPSR_POLICY, OPSR_AR, OPSR_SPECS, OPSR_BATCH, opsrOn, opsrEff, opsrSentH, opsrSaleAuto, opsrUpdWhy, opsrSrc, opsrKey, opsrStatus, opsrDate, opsrData, opsrOk, opsrHook, opsrPlan, opsrPayload, opsrExec, opsrMirror, opsrQueue, opsrState,
+export { OPSR_KINDS, OPSR_POLICY, OPSR_AR, OPSR_SPECS, OPSR_BATCH, OPSR_VOID_ROLES, OPSR_VOID_MSG, OPSR_SOD_MSG, opsrVoidBlock, opsrOn, opsrEff, opsrSentH, opsrSaleAuto, opsrUpdWhy, opsrSrc, opsrKey, opsrStatus, opsrDate, opsrData, opsrOk, opsrHook, opsrPlan, opsrPayload, opsrExec, opsrMirror, opsrQueue, opsrState,
   opsrCompare, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrLoad, opsrSeed };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };
 /** توقيع موثّق: { ok, id } — خارج Firestore { ok:true, id:null, local:true }. القواعد ترفض غير المؤهل أو المقدّم نفسه */

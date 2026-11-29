@@ -5931,3 +5931,33 @@ test('v56.76 سجلات المخزون المحمية: تشخيص المختلف
   assert.equal(await r.p.evaluate(() => (window.__orgLog || []).length), 0);
   assert.deepEqual([...errs, ...r.errs], []); await r.ctx.close();
 });
+test('v56.76 قرار المالك (أ): منشئ طلب الهدر لا يعتمده ولا يرفضه — الزران معطّلان برسالة، وشخص آخر بالصلاحية يعتمد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/BranchWarehouse/rm');
+  const td = new Date().toISOString().slice(0, 10), w = (id, by) => ({ id, col: 'whMoves', whId: 'wh-b1', branchId: 'b1', reason: 'expired', note: '', by, at: td + 'T09:00:00Z', date: td, lines: [{ itemId: 'i2', qty: 1, val: 4 }], value: 4, status: 'pending' });
+  await p.evaluate((x) => window.setOps(o => ({ ...o, wasteRequests: x })), [w('wmine', 'ماجد'), w('wother', 'خالد')]); await p.waitForTimeout(200);
+  await p.getByRole('button', { name: 'صرف وهدر' }).first().click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-wst-sod]').count(), 1, 'رسالة واحدة لطلب المنشئ نفسه');
+  assert.equal(await p.locator('[data-wst-sod]').innerText(), 'لا يعتمد مُنشئ الطلب طلبه — يعتمده شخص آخر بالصلاحية');
+  const btns = p.locator('.wst-pend button:has-text("اعتماد")');
+  assert.deepEqual(await btns.evaluateAll(b => b.map(x => x.disabled)).then(a => a.sort()), [false, true], 'زر المنشئ معطّل وزر الآخر متاح');
+  assert.deepEqual(await p.locator('.wst-pend button:has-text("رفض")').evaluateAll(b => b.map(x => x.disabled)).then(a => a.sort()), [false, true], 'الرفض كذلك');
+  await p.locator('.wst-pend button:has-text("اعتماد"):not([disabled])').click(); await p.waitForTimeout(300);
+  assert.equal(await say(p), 'اعتُمد الهدر ورُحّل ✓');
+  assert.deepEqual(await p.evaluate(() => window.cur.wasteRequests.map(r => r.id + ':' + r.status).sort()), ['wmine:pending', 'wother:approved']);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.76 قرار المالك (ب): الإلغاء بعد الاعتماد للمركز — الفرع يرى الرسالة على التحويل المستلَم ويلغي المقترح فقط، وحارس الحفظ يرفض حذف المعتمد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/BranchWarehouse/bm');
+  const td = new Date().toISOString().slice(0, 10);
+  const t = (id, st, x = {}) => ({ id, kind: 'b2b', no: 'B2B-' + id, fromWh: 'wh-b1', toWh: 'wh-main', branchId: 'b1', lines: [{ itemId: 'i2', qtyReq: 1, qtySent: 1, qtyRecv: st === 'received' ? 1 : 0 }], requestedBy: 'خالد', at: td + 'T08:00:00Z', status: st, ...x });
+  await p.evaluate((x) => window.setOps(o => ({ ...o, whTransfers: x })), [t('r1', 'received', { sentDate: td, receivedDate: td }), t('p1', 'proposed')]); await p.waitForTimeout(200);
+  await p.getByRole('button', { name: 'صادر (فرع / إرجاع)' }).first().click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-opsr-voidhint]').count(), 1); assert.equal(await p.locator('[data-opsr-voidhint]').innerText(), 'الإلغاء بعد الاعتماد للمركز — اطلب الإلغاء');
+  assert.equal(await p.locator('tr:has-text("B2B-r1") button:has-text("إلغاء")').count(), 0, 'لا إلغاء للمستلم');
+  await p.locator('tr:has-text("B2B-p1") button:has-text("إلغاء")').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.cur.whTransfers.find(x => x.id === 'p1').status), 'cancelled', 'إلغاء المقترح (قبل الاعتماد) كما كان');
+  // حارس الحفظ (كما writeOpsRaw): حذف المعتمد/المرحّل من مسار الفرع مرفوض برسالة القرار
+  const r = await p.evaluate(() => { const M = window.__M, o = window.cur; return [M.opsrVoidBlock('branch_manager', o, { ...o, whTransfers: o.whTransfers.filter(x => x.id !== 'r1') }).length, M.opsrVoidBlock('head_office', o, { ...o, whTransfers: o.whTransfers.filter(x => x.id !== 'r1') }).length]; });
+  assert.deepEqual(r, [1, 0]);
+  assert.deepEqual(errs, []); await ctx.close();
+});

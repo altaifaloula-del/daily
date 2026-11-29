@@ -947,8 +947,8 @@ service cloud.firestore {
          tr  الانتقالات المسموحة قبل الاعتماد (من ← إلى) — لا رجوع عشوائي
          sh  الحالات التي تحمل بصمة الكميات المصروفة sentH — تُثبَّت عند الصرف ولا تتغير بعده (الاستلام يغيّر المستلَم فقط)
          apr الدخول إلى «معتمد/مرفوض» لمعتمدي النوع فقط ([ROLES:WASTE] / [ROLES:COUNT])
-         sod (قرار مالك مفتوح — مطفأ) فصل المهام: المعتمد غير منشئ السجل، ولا إنشاء «معتمد» مباشرة إلا للمدير
-         vo  (قرار مالك مفتوح — فارغ = كل كاتب في النطاق) الأدوار التي تلغي سجلًا بعد اعتماده
+         sod (قرار المالك 2026-11-29 أ) فصل المهام للهدر والجرد: لا يعتمد/يرفض منشئُ السجل سجلَه، ولا إنشاء «معتمد/مرفوض» مباشرة (المدير أيضًا)
+         vo  (قرار المالك 2026-11-29 ب) إلغاء سجل بعد اعتماده/ترحيله للمدير والمركز فقط: system_admin، head_office، finance_department، general_management
        • القراءة: المدير والمركز كل شيء، والفرع سجلات فرعه (sigRead كما closings/pos_orders).
        • الإنشاء: by = الحساب، at = upd = وقت الخادم، rev = 1، لا void، الشكل والحجم (data ≤ 200 KB)، المعرّف = kind_src، digest = sha256(data).
        • التعديل: النوع والمصدر والفرع والتاريخ والمنشئ ووقته ثابتة، rev يزيد 1 بالضبط، updBy/upd للكاتب ووقت الخادم؛
@@ -956,12 +956,12 @@ service cloud.firestore {
        • الحذف: ممنوع دائمًا — الإلغاء بالحالة. */
     // جدول السياسات: يُقيَّم فرع النوع المطلوب وحده (حد 1000 عملية تقييم للطلب) — null لنوع خارج الجدول
     function opsPol(k) { return
-      k == 'stockMoves' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'posted', 'void'], 'fz': ['posted'], 'tr': { 'active': ['active', 'posted'], 'posted': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': [] } :
-      k == 'whMoves' ? { 'sc': 'any', 'fin': true, 'ev': false, 'st': ['active', 'posted', 'void'], 'fz': ['posted'], 'tr': { 'active': ['active', 'posted'], 'posted': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': [] } :
-      k == 'whTransfers' ? { 'sc': 'any', 'fin': true, 'ev': true, 'st': ['requested', 'proposed', 'sent', 'received', 'cancelled', 'rejected', 'void'], 'fz': ['received', 'cancelled', 'rejected'], 'tr': { 'requested': ['requested', 'sent', 'cancelled'], 'proposed': ['proposed', 'sent', 'cancelled', 'rejected'], 'sent': ['sent', 'received'], 'received': [], 'cancelled': [], 'rejected': [] }, 'sh': ['sent', 'received'], 'apr': '', 'sod': false, 'vo': [] } :
-      k == 'wasteRequests' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['pending', 'approved', 'rejected', 'void'], 'fz': ['approved', 'rejected'], 'tr': { 'pending': ['pending', 'approved', 'rejected'], 'approved': [], 'rejected': [] }, 'sh': [], 'apr': 'waste', 'sod': false, 'vo': [] } :
-      k == 'countSessions' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['recount', 'submitted', 'approved', 'rejected', 'void'], 'fz': ['approved', 'rejected'], 'tr': { 'recount': ['recount', 'submitted'], 'submitted': ['submitted', 'approved', 'rejected'], 'approved': [], 'rejected': [] }, 'sh': [], 'apr': 'count', 'sod': false, 'vo': [] } :
-      k == 'stockCounts' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['posted', 'void'], 'fz': ['posted'], 'tr': { 'posted': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': [] } :
+      k == 'stockMoves' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'posted', 'void'], 'fz': ['posted'], 'tr': { 'active': ['active', 'posted'], 'posted': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      k == 'whMoves' ? { 'sc': 'any', 'fin': true, 'ev': false, 'st': ['active', 'posted', 'void'], 'fz': ['posted'], 'tr': { 'active': ['active', 'posted'], 'posted': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      k == 'whTransfers' ? { 'sc': 'any', 'fin': true, 'ev': true, 'st': ['requested', 'proposed', 'sent', 'received', 'cancelled', 'rejected', 'void'], 'fz': ['received', 'cancelled', 'rejected'], 'tr': { 'requested': ['requested', 'sent', 'cancelled'], 'proposed': ['proposed', 'sent', 'cancelled', 'rejected'], 'sent': ['sent', 'received'], 'received': [], 'cancelled': [], 'rejected': [] }, 'sh': ['sent', 'received'], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      k == 'wasteRequests' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['pending', 'approved', 'rejected', 'void'], 'fz': ['approved', 'rejected'], 'tr': { 'pending': ['pending', 'approved', 'rejected'], 'approved': [], 'rejected': [] }, 'sh': [], 'apr': 'waste', 'sod': true, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      k == 'countSessions' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['recount', 'submitted', 'approved', 'rejected', 'void'], 'fz': ['approved', 'rejected'], 'tr': { 'recount': ['recount', 'submitted'], 'submitted': ['submitted', 'approved', 'rejected'], 'approved': [], 'rejected': [] }, 'sh': [], 'apr': 'count', 'sod': true, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      k == 'stockCounts' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['posted', 'void'], 'fz': ['posted'], 'tr': { 'posted': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
       null; }
     // تاريخ صالح: شهر 01–12 ويوم 01–31
     function orDay(s) { return s is string && s.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
@@ -991,7 +991,7 @@ service cloud.firestore {
     function orApr(m, adm, p, d, o) {
       return !(d.status in ['approved', 'rejected']) || (o != null && o.status == d.status)
         || ((p.apr == 'waste' ? roleIn(wasteApprovers(), roleOf(m), adm) : p.apr == 'count' ? roleIn(countApprovers(), roleOf(m), adm) : true)
-            && (!p.sod || (o == null ? adm : o.by != userEmail())));
+            && (!p.sod || (o != null && o.by != userEmail())));
     }
     function orCreate(id, d) {
       let m = memOf();

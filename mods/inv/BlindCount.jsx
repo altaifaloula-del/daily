@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useMemo, useState } from 'react';
 import { EyeOff, RotateCcw, Check, ClipboardCheck, X, Printer } from 'lucide-react';
-import { itemBin, binSort, binOrder } from '../../App.jsx';
+import { itemBin, binSort, binOrder, OPSR_SOD_MSG } from '../../App.jsx';   // v56.76 قرار المالك (أ) فصل المهام
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013
 import { COUNT_ST, Field, MAIN_WH, Modal, aCountDone, aItemsOf, arDate, canApproveCount, countCfgOf, countFocus, fmtBalP, itemAvgCosts, money, nowISO, periodLocked, printA4, q3, stockByWh, sum, today, uid, whOn, signoff, signDecision, sigFailMsg } from '../../App.jsx';
 
@@ -55,7 +55,7 @@ export function BlindCount({ org, ops, me, commit, say, whId, branchId, col, ite
   const decide = async (approve, note) => {
     const s = act; if (!s || s.status !== 'submitted') return;
     if (!canAppr) return say('لا تملك صلاحية اعتماد الجرد', 'no');
-    if (s.countedBy === me.name || s.recountBy === me.name) return say('لا يعتمد العادّ جرده — يعتمده شخص آخر', 'no');
+    if (s.countedBy === me.name || s.recountBy === me.name) return say(OPSR_SOD_MSG, 'no');   // v56.76 قرار المالك (أ): منشئ الجلسة لا يعتمدها ولا يرفضها
     const sg = await signDecision('count', approve ? 'approve' : 'reject', s);   // v40.0 توقيع موثّق
     if (!sg.ok) return say(sigFailMsg(sg, approve ? 'اعتماد الجرد' : 'رفض الجرد'), 'no');
     const diffs = s.lines.map(l => ({ ...l, d: q3(l.final - l.book) })).filter(l => Math.abs(l.d) > 0.0005);

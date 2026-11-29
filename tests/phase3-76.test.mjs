@@ -242,3 +242,26 @@ test('مراجعة: الاستثناء التلقائي لحركات خصم ال
   for (const d of ['2026-13-01', '2026-00-10', '2026-11-32', '2026-11-00']) assert.equal(E.opsrOk('whMoves', { ...other, date: d }), false, d);
   assert.equal(E.opsrOk('whMoves', { ...other, date: '2026-12-31' }), true);
 });
+
+// ═══ ٧) قرارا المالك 2026-11-29 ═══
+test('قرار المالك (أ) و(ب) في الجدول: فصل المهام للهدر والجرد، والإلغاء بعد الاعتماد لأربعة أدوار مركزية فقط', () => {
+  const P = E.OPSR_POLICY;
+  assert.deepEqual(E.OPSR_KINDS.filter(k => P[k].sod), ['wasteRequests', 'countSessions']);
+  assert.deepEqual(E.OPSR_VOID_ROLES, ['system_admin', 'head_office', 'finance_department', 'general_management']);
+  E.OPSR_KINDS.forEach(k => assert.deepEqual(P[k].vo, E.OPSR_VOID_ROLES, k));
+  E.OPSR_VOID_ROLES.forEach(r => { assert.equal(E.ROLES[r].scope, 'all', r); assert.ok(r !== 'accountant_view'); });
+  assert.equal(E.OPSR_SOD_MSG, 'لا يعتمد مُنشئ الطلب طلبه — يعتمده شخص آخر بالصلاحية'); assert.equal(E.OPSR_VOID_MSG, 'الإلغاء بعد الاعتماد للمركز — اطلب الإلغاء');
+});
+test('قرار المالك (ب) في مسار الحفظ (opsrVoidBlock): حذف أو تغيير حالة المعتمد/المرحّل لغير الأدوار الأربعة ⇒ مرفوض، وما قبل الاعتماد كما كان', () => {
+  const B = ops0(), mv = B.whMoves[0], t = { id: 'wt9', branchId: 'b1', status: 'received', at: '2026-11-06T07:00:00Z', sentDate: '2026-11-06', receivedDate: '2026-11-07', lines: [{ itemId: 'i1', qtySent: 1, qtyRecv: 1 }] };
+  const before = { ...B, whTransfers: [...B.whTransfers, t], wasteRequests: [{ ...B.wasteRequests[0], status: 'approved' }] };
+  const del = { ...before, whMoves: before.whMoves.filter(m => m.id !== mv.id), whTransfers: before.whTransfers.filter(x => x.id !== 'wt9'), wasteRequests: [] };
+  for (const role of ['cashier', 'branch_manager', 'regional_manager', 'cost_controller', 'accountant', 'accountant_view', undefined])
+    assert.deepEqual(E.opsrVoidBlock(role, before, del).map(x => x.kind + ':' + x.id).sort(), ['wasteRequests:wr1', 'whMoves:wm1', 'whTransfers:wt9'], String(role));
+  for (const role of E.OPSR_VOID_ROLES) assert.deepEqual(E.opsrVoidBlock(role, before, del), [], role);
+  // ما قبل الاعتماد: حذف حركة نشطة أو إلغاء طلب تحويل وحذف حركات البيع التلقائية — مسموح للفرع
+  const pre = { ...before, whMoves: before.whMoves.filter(m => m.id !== 'wm2' && !m.auto), whTransfers: before.whTransfers.map(x => x.id === 'wtr1' ? { ...x, status: 'cancelled' } : x) };
+  assert.deepEqual(E.opsrVoidBlock('cashier', before, pre), []);
+  assert.deepEqual(E.opsrVoidBlock('cashier', before, { ...before, whTransfers: before.whTransfers.map(x => x.id === 'wt9' ? { ...x, status: 'sent' } : x) }).map(x => x.id), ['wt9'], 'تغيير حالة المستلم');
+  assert.deepEqual(E.opsrVoidBlock('cashier', before, before), []);
+});

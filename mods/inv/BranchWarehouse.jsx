@@ -4,6 +4,7 @@ import { FileText, HardDrive, ClipboardCheck, Truck, Send, ArrowLeftRight, Trash
 import { cloud, bfKey } from '../../storage';
 import { StockVouchers } from './StockVouchers.jsx';
 import { domFilter } from '../../App.jsx';   // v53.0
+import { OPSR_VOID_ROLES, OPSR_VOID_MSG } from '../../App.jsx';   // v56.76 قرار المالك (ب): الإلغاء بعد الاعتماد للمركز
 import { saleDeductOn, saleRecipeItems, canBrPurchase, ItemPick, signoff, sigFailMsg, BlindCount, COUNT_FREQ, Field, MAIN_WH, Modal, SectionNav, WH_MOVE, WH_ST, WasteFields, WastePending, WhLines, fefoPick, lotsFor, expiryLots, bookHidden, countFocus, countSchedule, isCostCtl, isStocked, itemAvgCosts, nowISO, q3, stockByWh, submitWaste, sum, today, uid, wasteCfg, wasteReasonAr, whForBranch, whName, whOf, whOn } from '../../App.jsx';
 
 export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
@@ -273,7 +274,8 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
                 <td style={{ fontSize: 12 }}>{whName(org, t.toWh)}</td>
                 <td style={{ fontSize: 11.5 }}>{(t.lines || []).map(l => itemOf(l.itemId).name + ' ' + l.qtySent).join('، ')}</td>
                 <td><span className={'badge ' + c}>{t.kind === 'b2b' && t.status === 'sent' ? 'معتمد — في الطريق' : tx}</span>{t.rejectNote ? <div style={{ fontSize: 10.5, color: 'var(--rose)' }}>{t.rejectNote}</div> : null}</td>
-                <td>{t.status === 'proposed' && <button className="btn sm gh" onClick={() => cancelOut(t)}><X size={12} />إلغاء</button>}</td></tr>); })}
+                <td>{t.status === 'proposed' && <button className="btn sm gh" onClick={() => cancelOut(t)}><X size={12} />إلغاء</button>}
+                  {['received'].includes(t.status) && !OPSR_VOID_ROLES.includes(me && me.role) && <small style={{ color: 'var(--dim)', fontSize: 10.5 }} data-opsr-voidhint>{OPSR_VOID_MSG}</small>}</td></tr>); })}
               {!myOut.length && <tr><td colSpan={5}><div className="empty">لا صادر بعد</div></td></tr>}
             </tbody></table></div>
         </div>

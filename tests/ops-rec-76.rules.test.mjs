@@ -132,7 +132,8 @@ test('ث48 الثبات بعد الاعتماد/الترحيل (قرار الم�
   await assertFails(upd('cash', 'whMoves', a, {}), 'لا تحديث فارغ للمرحّل');
   await assertFails(upd('cash', 'whMoves', a, { status: 'void' }), 'الإلغاء بلا voidData');
   await assertFails(upd('cash', 'whMoves', a, { status: 'void', voidData: VOID, data: D2, digest: sha(D2) }), 'الإلغاء لا يغيّر المحتوى');
-  await assertSucceeds(upd('cash', 'whMoves', a, { status: 'void', voidData: VOID }), 'مرحّل ← ملغى');
+  await assertFails(upd('cash', 'whMoves', a, { status: 'void', voidData: VOID }), 'قرار المالك (ب): الفرع لا يلغي المرحّل');
+  await assertSucceeds(upd('fin', 'whMoves', a, { status: 'void', voidData: VOID }), 'مرحّل ← ملغى (المركز)');
   await assertFails(upd('owner', 'whMoves', a, { status: 'posted' }), 'الملغى نهائي');
   await assertFails(upd('owner', 'whMoves', a, { voidData: VOID + ' ' }), 'الملغى لا يُعدَّل');
   const t = await seedRec('whTransfers', { status: 'sent' });
@@ -166,8 +167,10 @@ test('ث50 الدخول إلى «معتمد/مرفوض» لمعتمدي النو
   await assertFails(upd('cash', 'countSessions', cs, { status: 'approved' }), 'الكاشير لا يعتمد الجرد');
   await assertSucceeds(upd('bm', 'countSessions', cs, { status: 'approved' }), 'مدير الفرع من معتمدي الجرد');
   await assertFails(put('cash', 'wasteRequests', sid('a'), { status: 'approved' }), 'إنشاء «معتمد» من غير المعتمد');
-  await assertSucceeds(put('owner', 'wasteRequests', sid('a'), { status: 'approved' }), 'المدير (نسخ القائم)');
-  await assertSucceeds(put('ctl', 'countSessions', sid('a'), { status: 'rejected' }), 'مراقب التكاليف يعتمد/يرفض الجرد');
+  await assertFails(put('owner', 'wasteRequests', sid('a'), { status: 'approved' }), 'قرار المالك (أ): لا إنشاء «معتمد» مباشرة — المدير أيضًا');
+  await assertFails(put('ctl', 'countSessions', sid('a'), { status: 'rejected' }), 'قرار المالك (أ): لا إنشاء «مرفوض» مباشرة');
+  const cs2 = await seedRec('countSessions', { status: 'submitted' });
+  await assertSucceeds(upd('ctl', 'countSessions', cs2, { status: 'rejected' }), 'مراقب التكاليف يرفض الجرد (من معتمديه)');
   await assertSucceeds(put('cash', 'whTransfers', sid('a'), { status: 'rejected' }), 'التحويل بلا قائمة معتمدين (الاعتماد في التطبيق)');
 });
 
@@ -212,7 +215,8 @@ test('تكامل: ما يكتبه opsrMirror/opsrSeed في App.jsx حرفيًا 
   let r = await E.opsrMirror(B, A1, cOf('cash'));
   assert.deepEqual([r.ok, r.fail, r.commits], [3, 0, 1], 'دفعة واحدة من الكاشير (التلقائي لا يُنسخ): ' + r.lastErr);
   const A2 = { ...A1, whMoves: A1.whMoves.filter(m => m.id !== 'e1').map(m => m.id === 'e2' ? { ...m, unitCost: 4.25 } : m) };
-  r = await E.opsrMirror(A1, A2, cOf('cash')); assert.deepEqual([r.ok, r.fail], [2, 0], 'تعديل التكلفة + إلغاء المحذوف: ' + r.lastErr);
+  r = await E.opsrMirror(A1, A2, cOf('cash')); assert.deepEqual([r.ok, r.fail], [1, 1], 'قرار المالك (ب): الفرع لا يلغي حركة مرحّلة — يُعدّ إخفاقًا');
+  r = await E.opsrMirror(A1, A2, cOf('fin')); assert.deepEqual([r.fail], [0], 'المركز يلغي المحذوف: ' + r.lastErr);
   const A3 = { ...A2, wasteRequests: A2.wasteRequests.map(w => ({ ...w, status: 'approved', decidedBy: 'ماجد' })) };
   r = await E.opsrMirror(A2, A3, cOf('cash')); assert.equal(r.fail, 1, 'الكاشير لا يعتمد الهدر — يُرفض ويُعدّ إخفاقًا (لا يُفشل الحفظ)');
   r = await E.opsrMirror(A2, A3, cOf('reg')); assert.deepEqual([r.ok, r.fail], [1, 0], 'المعتمد: ' + r.lastErr);
@@ -221,7 +225,7 @@ test('تكامل: ما يكتبه opsrMirror/opsrSeed في App.jsx حرفيًا 
   const mine = recs.filter(x => /^(whMoves_e|wasteRequests_ew)/.test(x.id));
   assert.equal(E.opsrCompare('whMoves', A3.whMoves, mine).ok, true); assert.equal(E.opsrCompare('whMoves', A3.whMoves, mine).voided, 1);
   assert.equal(E.opsrCompare('wasteRequests', A3.wasteRequests, mine).ok, true);
-  assert.equal(mine.find(x => x.id === 'whMoves_e2').rev, 2); assert.equal(mine.find(x => x.id === 'whMoves_e1').status, 'void');
+  assert.equal(mine.find(x => x.id === 'whMoves_e2').rev, 2, 'إعادة المركز للتعديل نفسه على سجل صار مرحّلًا: القواعد ترفضه والاسترداد يجده مطابقًا (نجاح بلا كتابة)'); assert.equal(mine.find(x => x.id === 'whMoves_e1').status, 'void');
   // البذر: المقفل يُتخطى، والمفتوح يُكتب، ولا تكرار
   const L = [mv('es1'), mv('es2', { date: '2026-10-05', at: '2026-10-05T08:00:00Z' })];
   const s1 = await E.opsrSeed('whMoves', L, '2026-10-31', null, cOf('owner')); assert.deepEqual([s1.ok, s1.fail, s1.locked], [1, 0, 1], s1.lastErr);
@@ -277,8 +281,8 @@ test('ث55 جدول الانتقالات قبل الاعتماد: لا رجوع 
 });
 test('ث56 الإلغاء لا يغيّر إلا الحالة وvoidData وrev وupdBy/upd/cv — amtH وeff وsentH والمحتوى ثابتة', async () => {
   const a = await seedRec('whMoves', { amtH: 1000 });
-  await assertFails(upd('cash', 'whMoves', a, { status: 'void', voidData: VOID, amtH: 0 }), 'amtH يتغير مع الإلغاء');
-  await assertSucceeds(upd('cash', 'whMoves', a, { status: 'void', voidData: VOID }), 'الإلغاء الصحيح يُبقي amtH');
+  await assertFails(upd('fin', 'whMoves', a, { status: 'void', voidData: VOID, amtH: 0 }), 'amtH يتغير مع الإلغاء');
+  await assertSucceeds(upd('fin', 'whMoves', a, { status: 'void', voidData: VOID }), 'الإلغاء الصحيح يُبقي amtH');
   const t = await seedRec('whTransfers', { status: 'sent' });
   await assertFails(upd('bm', 'whTransfers', t, { status: 'void', voidData: VOID, eff: '2026-11-20' }), 'eff يتغير مع الإلغاء');
   await assertFails(upd('bm', 'whTransfers', t, { status: 'void', voidData: VOID, sentH: sha('x') }), 'sentH يتغير مع الإلغاء');
@@ -309,4 +313,32 @@ test('ث58 التواريخ المستحيلة مرفوضة (شهر 01–12، ي
   for (const [d, ym] of [['2026-13-01', '2026-13'], ['2026-00-10', '2026-00'], ['2026-11-32', '2026-11'], ['2026-11-00', '2026-11']])
     await assertFails(put('cash', 'whMoves', sid('d'), { date: d, ym }), d);
   await assertSucceeds(put('cash', 'whMoves', sid('d'), { date: '2026-12-31', ym: '2026-12' }));
+});
+
+/* ===== قرارا المالك 2026-11-29 — ث59 فصل المهام، ث60 الإلغاء بعد الاعتماد للمركز ===== */
+test('ث59 قرار المالك (أ) فصل المهام: منشئ سجل الهدر أو الجرد لا يعتمده ولا يرفضه، ولا إنشاء «معتمد/مرفوض» مباشرة', async () => {
+  const w = sid('w'); await assertSucceeds(put('reg', 'wasteRequests', w, { status: 'pending' }), 'الإقليمي ينشئ طلبًا');
+  await assertFails(upd('reg', 'wasteRequests', w, { status: 'approved' }), 'منشئه (وهو من معتمدي الهدر) لا يعتمده');
+  await assertFails(upd('reg', 'wasteRequests', w, { status: 'rejected' }), 'ولا يرفضه');
+  await assertSucceeds(upd('ho', 'wasteRequests', w, { status: 'approved' }), 'شخص آخر بالصلاحية');
+  const w2 = sid('w'); await assertSucceeds(put('owner', 'wasteRequests', w2, { status: 'pending' }));
+  await assertFails(upd('owner', 'wasteRequests', w2, { status: 'approved' }), 'بلا استثناء للمدير');
+  const c = sid('c'); await assertSucceeds(put('bm', 'countSessions', c, { status: 'submitted' }));
+  await assertFails(upd('bm', 'countSessions', c, { status: 'approved' }), 'مدير الفرع منشئ الجلسة');
+  await assertSucceeds(upd('ctl', 'countSessions', c, { status: 'approved' }), 'معتمد آخر');
+  for (const st of ['approved', 'rejected']) { await assertFails(put('owner', 'countSessions', sid('c'), { status: st }), 'إنشاء ' + st); await assertFails(put('ho', 'wasteRequests', sid('w'), { status: st }), 'إنشاء ' + st); }
+  const t = sid('t'); await assertSucceeds(put('bm', 'whTransfers', t, { status: 'proposed' }));
+  await assertSucceeds(upd('bm', 'whTransfers', t, { status: 'rejected' }), 'التحويل خارج فصل المهام (sod مطفأ له)');
+});
+test('ث60 قرار المالك (ب) إلغاء سجل بعد اعتماده/ترحيله: المدير والمكتب الرئيسي والمالية والإدارة العامة فقط — وما قبل الاعتماد كما كان', async () => {
+  const cases = [['whMoves', { status: 'posted' }], ['whTransfers', { status: 'received' }], ['wasteRequests', { status: 'approved' }], ['countSessions', { status: 'approved' }], ['stockCounts', { status: 'posted' }]];
+  for (const [kind, x] of cases) {
+    for (const k of ['cash', 'bm', 'reg', 'ctl']) { const s = await seedRec(kind, x); await assertFails(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' — ' + k); }
+    for (const k of ['owner', 'fin', 'ho']) { const s = await seedRec(kind, x); await assertSucceeds(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' — ' + k); }
+  }
+  const m = await seedRec('stockMoves', { branchId: '', status: 'posted' });
+  await assertFails(upd('ctl', 'stockMoves', m, { status: 'void', voidData: VOID }), 'مراقب التكاليف (مركزي غير مخوّل بالإلغاء)');
+  // ما قبل الاعتماد: الفرع يلغي كما كان
+  for (const [kind, x, k] of [['whMoves', { status: 'active' }, 'cash'], ['whTransfers', { status: 'requested' }, 'bm'], ['wasteRequests', { status: 'pending' }, 'cash'], ['countSessions', { status: 'recount' }, 'bm']]) {
+    const s = await seedRec(kind, x); await assertSucceeds(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' قبل الاعتماد — ' + k); }
 });

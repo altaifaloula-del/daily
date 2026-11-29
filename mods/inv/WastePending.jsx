@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { AlertTriangle, Camera, Check, X } from 'lucide-react';
-import { Field, MAIN_WH, Modal, ROLES, arDate, canApproveWaste, money, nowISO, periodLocked, q3, stockByWh, today, uid, wasteReasonAr, whName, whOn, signDecision, sigFailMsg } from '../../App.jsx';
+import { Field, MAIN_WH, Modal, ROLES, arDate, canApproveWaste, money, nowISO, periodLocked, q3, stockByWh, today, uid, wasteReasonAr, whName, whOn, signDecision, sigFailMsg, OPSR_SOD_MSG } from '../../App.jsx';
 
 export function WastePending({ org, ops, me, commit, say, whIds }) {
   const [rej, setRej] = useState(null);
@@ -12,7 +12,8 @@ export function WastePending({ org, ops, me, commit, say, whIds }) {
   const can = canApproveWaste(me);
   const decide = async (r, approve, note) => {
     if (!can) return say('الاعتماد لصلاحية المركز أو المدير الإقليمي', 'no');
-    if (r.by === me.name && !R.admin) return say('لا يعتمد مقدّم الطلب هدره — يعتمده شخص آخر', 'no');
+    // v56.76 قرار المالك 2026-11-29 (أ): منشئ الطلب لا يعتمده ولا يرفضه — بلا استثناء للمدير (كان مسموحًا للمدير «اعتمادًا ذاتيًا»)
+    if (r.by === me.name || (r.byEmail && me.email && r.byEmail === me.email)) return say(OPSR_SOD_MSG, 'no');
     if (approve) {
       const SB = stockByWh(org, ops);
       const bal = whOn(org) ? (SB.byWh[r.whId || MAIN_WH] || {}) : SB.total;
@@ -52,10 +53,12 @@ export function WastePending({ org, ops, me, commit, say, whIds }) {
               <small>طلبه {r.by} · <span className="dt">{arDate(r.date)}</span></small>
             </div>
             <b className="num wst-val">{money(r.value)}</b>
-            {can && <div className="row" style={{ gap: 6 }}>
-              <button className="btn sm pri" disabled={r.by === me.name && !R.admin} title={r.by === me.name && !R.admin ? 'يعتمده شخص آخر' : ''} onClick={() => decide(r, true)}><Check size={13} />اعتماد</button>
-              <button className="btn sm gh" onClick={() => setRej({ r, note: '' })}><X size={13} />رفض</button>
-            </div>}
+            {can && (() => { const mine = r.by === me.name || !!(r.byEmail && me.email && r.byEmail === me.email);   // v56.76 قرار المالك (أ)
+              return <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button className="btn sm pri" disabled={mine} title={mine ? OPSR_SOD_MSG : ''} onClick={() => decide(r, true)}><Check size={13} />اعتماد</button>
+                <button className="btn sm gh" disabled={mine} title={mine ? OPSR_SOD_MSG : ''} onClick={() => setRej({ r, note: '' })}><X size={13} />رفض</button>
+                {mine && <small style={{ color: 'var(--dim)' }} data-wst-sod>{OPSR_SOD_MSG}</small>}
+              </div>; })()}
           </div>))}
       </div>
       {!can && <div className="note" style={{ marginTop: 8 }}>يعتمد هذه الطلبات المركز أو المدير الإقليمي — لا تُخصم من الرصيد قبل الاعتماد.</div>}
