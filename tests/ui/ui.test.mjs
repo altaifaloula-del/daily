@@ -6183,7 +6183,7 @@ test('v56.79 مسير الرواتب بعد الصرف: لا «إلغاء» لب
       { id: 'pay79', partnerKey: 'emp:e1', kind: 'salary_payout', month: m, date: m + '-28', debit: 3550, credit: 0, fund: '1201', src: 'salary' }, ...(o.ledgerEntries || [])] })); }, m);
   await p.waitForTimeout(400);
   assert.equal(await p.locator('[data-fi-void-adv]').count(), 0, 'شهر مصروف ⇒ لا إلغاء');
-  assert.equal(await p.locator('[data-fi-adj-hint]').first().innerText(), 'يُصحَّح بتسوية في مسير الشهر التالي');
+  assert.equal(await p.locator('[data-fi-adj-hint]').first().innerText(), 'يُصحَّح بتسوية في مسير الشهر التالي — وإن كان مبلغ النقد نفسه خطأً: سند قبض/صرف مستقل', 'سلفة نقدية: تلميح السند المستقل (قرار المجلس أ)');
   await p.locator('[data-fi-adj]').first().click(); await p.waitForTimeout(300);
   await p.locator('[data-fi-adj-amt]').fill('120'); await p.locator('[data-fi-adj-why]').fill('سلفة سُجلت بزيادة'); await p.locator('[data-fi-adj-save]').click(); await p.waitForTimeout(300);
   const adj = await p.evaluate(() => window.cur.advances.find(x => x.adjOf === 'a1'));

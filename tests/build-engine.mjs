@@ -79,7 +79,7 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   'FI_KINDS', 'FI_CASH_ADV', 'FI_VOID_MIN', 'FI_AR', 'FI_MSG', 'FI_MONTH_MSG', 'FI_ROLE_MSG', 'FI_VOIDED_MSG', 'FI_TRS_NEED_MSG', 'finImmutOn', 'fiVoided', 'fiLive', 'fiPaidMonth', 'fiClass', 'fiLocked', 'fiHeld',
   'fiSame', 'fiIsVoidOf', 'fiCanVoid', 'fiVoidOf', 'fiVoidApply', 'fiReversal', 'fiRevOk', 'fiBlock', 'fiBlockMsg', 'fiToggleOrg', 'fiTrsToggleOrg', 'fiAskReason', 'FI_REASON_MSG',
   'CLOUD_ERR_AR', 'cloudErrCode', 'cloudSaveErrMsg', 'opsrBusy', 'eosState',
-  'FI_ADJ_HINT', 'FI_PAID_MSG', 'FI_PARTIAL_MSG', 'FI_REC_MSG', 'fiAdvPaid', 'fiAdjMonth', 'fiAdjItem', 'fiFreeId', 'fiCashAcc', 'fiRecDate', 'fiRecMsg', 'fiIsRealloc', 'fiPayMonthIds', 'fiPayMonthBlock', 'fiPayMonthVoid', 'fiReallocApply', 'fiAddNew', 'opstFixPlan', 'opstFixExec', 'mizanPlan'];
+  'FI_CASH_HINT', 'FI_ADJ_HINT', 'FI_PAID_MSG', 'FI_PARTIAL_MSG', 'FI_REC_MSG', 'fiAdvPaid', 'fiAdjMonth', 'fiAdjItem', 'fiFreeId', 'fiCashAcc', 'fiRecDate', 'fiRecMsg', 'fiIsRealloc', 'fiPayMonthIds', 'fiPayMonthBlock', 'fiPayMonthVoid', 'fiReallocApply', 'fiAddNew', 'opstFixPlan', 'opstFixExec', 'mizanPlan'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

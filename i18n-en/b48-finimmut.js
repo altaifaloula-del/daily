@@ -36,6 +36,7 @@ export default {
 "تحقق من الاتصال بالإنترنت ثم أعد المحاولة": "Check your internet connection and retry",
 "يُصحَّح بتسوية في مسير الشهر التالي": "Corrected by an adjustment in the next month's payroll",
 "تسوية": "Adjust",
+"وإن كان مبلغ النقد نفسه خطأً: سند قبض/صرف مستقل": "and if the cash amount itself was wrong: a separate receipt/payment voucher",
 "إلغاء رواتب الشهر": "Void the month's payroll",
 "إعادة تخصيص": "Reallocate",
 "نوع التسوية": "Adjustment type",

@@ -18835,6 +18835,8 @@ const fiLocked = (ops, kind, x) => { const c = fiClass(kind, x); return c === 'f
 /** v56.79 (قرار المالك 1): بند سلف/خصوم في شهر صُرفت رواتبه لا يُلغى بأثر رجعي — يُصحَّح بتسوية في مسير شهر تالٍ غير مصروف */
 const fiAdvPaid = (ops, x) => !!x && fiPaidMonth(ops, fiMonthOf(x));
 const FI_ADJ_HINT = 'يُصحَّح بتسوية في مسير الشهر التالي';
+/** قرار المجلس (أ): خطأ مبلغ السلفة النقدية نفسه (النقد الخارج فعلًا) لا تصححه تسوية المسير */
+const FI_CASH_HINT = 'وإن كان مبلغ النقد نفسه خطأً: سند قبض/صرف مستقل';
 const fiYmAdd = (ym, k) => { const [y, m] = String(ym).split('-').map(Number); const t = y * 12 + (m - 1) + k; return String(Math.floor(t / 12)).padStart(4, '0') + '-' + String((t % 12) + 1).padStart(2, '0'); };
 /** أول شهر بعد شهر البند لم تُصرف رواتبه — شهر التسوية */
 const fiAdjMonth = (ops, ym) => { let m = fiYmAdd(ym, 1); for (let i = 0; i < 24 && fiPaidMonth(ops, m); i++) m = fiYmAdd(m, 1); return m; };
@@ -18900,8 +18902,8 @@ function fiBlock(org, role, before, after) {
       if (!x) { out.push({ kind, id: p.id, cls, why: 'delete' }); return; }
       if (!fiIsVoidOf(p, x)) { out.push({ kind, id: p.id, cls, why: 'edit' }); return; }
       if (kind === 'advances' && fiAdvPaid(before, p)) { out.push({ kind, id: p.id, cls, why: 'paid' }); return; }
-      const re = kind === 'closingInvPays' && fiIsRealloc(p, AL);   // إعادة التخصيص: صافي نقدي صفر
-      if (!re && !fiCanVoid(role)) { out.push({ kind, id: p.id, cls, why: 'role' }); return; }
+      const re = kind === 'closingInvPays' && fiIsRealloc(p, AL);   // إعادة التخصيص: صافي نقدي صفر — معفاة من حارس التسوية البنكية وحده
+      if (!fiCanVoid(role)) { out.push({ kind, id: p.id, cls, why: 'role' }); return; }   // قرار المجلس (ج): إعادة التخصيص أيضًا للأدوار الثلاثة (O2) — كقواعد ops_rec
       if (!re && fiRecMsg(before, kind, p)) { out.push({ kind, id: p.id, cls, why: 'rec' }); return; }
       if (kind === 'ledgerEntries' && FI_PAY_KINDS.includes(p.kind)) payMonths.add(p.month);
     });
@@ -18977,7 +18979,7 @@ function fiAddNew(arr, add) {
   (add || []).forEach(x => { if (!x || live.has(x.id)) return; const id = taken.has(x.id) ? fiFreeId(taken, x.id, true) : x.id; taken.add(id); live.add(x.id); out.push(id === x.id ? x : { ...x, id }); });
   return { list: [...out, ...L], n: out.length };
 }
-export { FI_ADJ_HINT, FI_PAID_MSG, FI_PARTIAL_MSG, FI_REC_MSG, fiAdvPaid, fiAdjMonth, fiAdjItem, fiFreeId, fiCashAcc, fiRecDate, fiRecMsg, fiIsRealloc, fiPayMonthIds, fiPayMonthBlock, fiPayMonthVoid, fiReallocApply, fiAddNew };
+export { FI_CASH_HINT, FI_ADJ_HINT, FI_PAID_MSG, FI_PARTIAL_MSG, FI_REC_MSG, fiAdvPaid, fiAdjMonth, fiAdjItem, fiFreeId, fiCashAcc, fiRecDate, fiRecMsg, fiIsRealloc, fiPayMonthIds, fiPayMonthBlock, fiPayMonthVoid, fiReallocApply, fiAddNew };
 export { FI_KINDS, FI_CASH_ADV, FI_VOID_MIN, FI_AR, FI_MSG, FI_MONTH_MSG, FI_ROLE_MSG, FI_VOIDED_MSG, FI_TRS_NEED_MSG, finImmutOn, fiVoided, fiLive, fiPaidMonth, fiClass, fiLocked, fiHeld, fiSame, fiIsVoidOf, fiCanVoid, fiVoidOf, fiVoidApply, fiReversal, fiRevOk, fiBlock, fiBlockMsg, fiToggleOrg, fiTrsToggleOrg };
 let _opstChain = Promise.resolve();
 const opstQueue = (before, after) => { _opstChain = _opstChain.then(() => opstMirror(before, after)).catch((e) => { opstMirrorLog({ fail: 1, lastErr: 'throw:' + ((e && e.code) || 'error'), failIds: [] }); return null; }); return _opstChain; };

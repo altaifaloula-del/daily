@@ -323,8 +323,9 @@ test('(قرار المالك 4) «إعادة تخصيص» السداد المر�
   assert.equal(R.n, 1); const nw = R.next.closingInvPays[0], old = R.next.closingInvPays[1];
   assert.deepEqual([nw.id, nw.amount, nw.date, nw.fund, nw.reOf, nw.supplierId], ['mzp-1_r_1', 120, '2026-11-06', '1201', 'mzp-1', 's1']);
   assert.deepEqual(nw.alloc, [['i2', 100], ['iX', 20]]); assert.deepEqual([old.status, old.voidReason], ['void', 'إعادة تخصيص إلى A2']);
-  for (const role of ['head_office', 'accountant', 'system_admin']) assert.deepEqual(E.fiBlock(org, role, B, R.next), [], role + ': صافي نقدي صفر');
-  assert.deepEqual(E.fiBlock(org, 'head_office', { ...B, bankRecs: [{ acc: '1201', date: '2026-12-31' }] }, { ...R.next, bankRecs: [{ acc: '1201', date: '2026-12-31' }] }), [], 'ولو داخل تسوية بنكية');
+  for (const role of E.OPST_VOID_ROLES) assert.deepEqual(E.fiBlock(org, role, B, R.next), [], role + ': صافي نقدي صفر');
+  for (const role of ['head_office', 'accountant']) assert.deepEqual(why(E.fiBlock(org, role, B, R.next)), ['closingInvPays:mzp-1:role'], role + ' — قرار المجلس (ج): الأدوار الثلاثة وحدها');
+  assert.deepEqual(E.fiBlock(org, 'finance_department', { ...B, bankRecs: [{ acc: '1201', date: '2026-12-31' }] }, { ...R.next, bankRecs: [{ acc: '1201', date: '2026-12-31' }] }), [], 'ولو داخل تسوية بنكية');
   // الدفاتر بالهللة نفسها، والمتبقي ينتقل
   assert.deepEqual(bal(E.buildAccounting(org0(), R.next)), bal(E.buildAccounting(org0(), B)));
   const c0 = E.invRemCtx(B), c1 = E.invRemCtx(R.next); assert.deepEqual([c0.al.i1, c0.al.i2, c1.al.i1, c1.al.i2, c1.al.iX], [100, undefined, undefined, 100, 20]);
@@ -333,7 +334,9 @@ test('(قرار المالك 4) «إعادة تخصيص» السداد المر�
   assert.deepEqual(why(E.fiBlock(org, 'head_office', B, bad)), ['closingInvPays:mzp-1:role']);
   assert.equal(E.fiReallocApply(B, 'iNone', 'i2', 'م', at).n, 0);
   const sp = fs.readFileSync('mods/inv/Suppliers.jsx', 'utf8');
-  assert.match(sp, /canPay && finImmutOn\(org\) && invAllocPaid\(i\) && <button[^>]*onClick=\{\(\) => reallocInv\(i\)\}>إعادة تخصيص/);
+  assert.match(fs.readFileSync('mods/hr/Payroll.jsx', 'utf8'), /\{FI_ADJ_HINT\}\{\['advance', 'salary_draw'\]\.includes\(a\.type\) \? ' — ' \+ FI_CASH_HINT : ''\}/);
+  assert.equal(E.FI_CASH_HINT, 'وإن كان مبلغ النقد نفسه خطأً: سند قبض/صرف مستقل');
+  assert.match(sp, /fiCanVoid\(me\.role\) && finImmutOn\(org\) && invAllocPaid\(i\) && <button[^>]*onClick=\{\(\) => reallocInv\(i\)\}>إعادة تخصيص/);
   assert.match(sp, /commit\(d => \{ const r = fiReallocApply\(d, inv\.id, tgt\.id, me\.name, undefined, tgt\.invoiceNo\);/);
 });
 
