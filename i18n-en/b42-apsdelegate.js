@@ -8,7 +8,7 @@ export default {
 "إضافة مفوَّض": "Add delegate",
 "اختر المستخدم": "Choose user",
 "— اختر المستخدم —": "— Choose user —",
-"لا مستخدم آخر نشط ببريد يمكن تفويضه — أضف المستخدمين من «الفروع والمستخدمون».": "No other active user with an email to delegate — add users from \"Branches & users\".",
+"لا مستخدم نشط بدور مركزي يمكن تفويضه (أدوار الفروع والعرض فقط لا تُفوَّض) — أضف المستخدمين من «الفروع والمستخدمون».": "No active central-role user to delegate (branch and view-only roles cannot be delegated) — add users from \"Branches & users\".",
 "اختر مستخدمًا": "Choose a user",
 "بلغت الحد الأعلى للمفوَّضين": "Delegate limit reached",
 "أُضيف المفوَّض ✓": "Delegate added ✓",

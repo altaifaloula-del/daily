@@ -102,12 +102,26 @@ export function apsEditorsOf(org, appId) {
   const L = own(ed, appId) && Array.isArray(ed[appId]) ? ed[appId] : [];
   return [...new Set(L.map(apsEmail).filter(Boolean))].slice(0, APS_MAX_EDITORS);
 }
-/** هل المستخدم مفوَّض لهذا التطبيق؟ يتطلب تفعيل الزر (on === true) ومطابقة البريد بلا اعتبار لحالة الأحرف */
-export function apsIsDelegate(me, org, appId) {
+/** الأدوار التي يجوز تفويضها (المراجعة الأمنية v56.72 — بانتظار قرار المالك، الخيار المتحفظ): الأدوار المركزية (scope 'all' في ROLES)
+ *  عدا العرض فقط (readOnly) وعدا مسؤول النظام (يعدّل كل شيء أصلًا). أدوار الفروع لا تقرأ مستند المنشأة في القواعد أصلًا.
+ *  قائمة ثابتة لأن الخادم لا يستورد App.jsx — واختبار انجراف يطابقها مع ROLES (tests/aps-delegate-72.test.mjs). */
+export const APS_DELEGATE_ROLES = Object.freeze(['head_office', 'cost_controller', 'general_management', 'finance_department', 'accountant']);
+/** مستخدم المنشأة بالبريد (org.users) أو null */
+export const apsUserOf = (org, email) => { const e = apsEmail(email); if (!e) return null; const L = Array.isArray(org && org.users) ? org.users : [];
+  return L.find(u => u && typeof u === 'object' && apsEmail(u.email) === e) || null; };
+/** شرط التفويض كاملًا (الواجهة والخادم): الزر مفعّل، والبريد ضمن مفوَّضي التطبيق، والمستخدم موجود ونشط في org.users، ودوره مركزي غير «عرض فقط» */
+export function apsDelegateOk(org, appId, email, role) {
   if (!apsOn(org)) return false;
-  const e = apsEmail(me && me.email); if (!e) return false;
-  return apsEditorsOf(org, appId).includes(e);
+  const e = apsEmail(email); if (!e || !apsEditorsOf(org, appId).includes(e)) return false;
+  if (!APS_DELEGATE_ROLES.includes(String(role || ''))) return false;
+  const u = apsUserOf(org, e); return !!u && u.isActive !== false;
 }
+/** هل المستخدم مفوَّض لهذا التطبيق؟ (مطابقة البريد بلا اعتبار لحالة الأحرف — انظر apsDelegateOk) */
+export function apsIsDelegate(me, org, appId) {
+  return apsDelegateOk(org, appId, me && me.email, me && me.role);
+}
+/** مرشحو التفويض في الواجهة: مستخدمون نشطون ببريد صالح وبدور يجوز تفويضه */
+export const apsCandidates = (org) => (Array.isArray(org && org.users) ? org.users : []).filter(u => u && typeof u === 'object' && u.isActive !== false && apsEmail(u.email) && APS_DELEGATE_ROLES.includes(u.role));
 /** تعديل بند بعينه: مسؤول النظام ⇒ كل البنود (كما في v56.70)؛ المفوَّض ⇒ مفتاح toggle مسموح على الخادم فقط؛ غيرهما ⇒ لا */
 export function apsCanEditItem(me, roles, org, appId, item) {
   if (apsCanEdit(me, roles)) return true;
@@ -125,16 +139,20 @@ export function apsSetEditors(org, appId, emails) {
   ui.editors = ed;
   return { ...(org || {}), appSettingsUi: ui };
 }
-/** سجل تدقيق تعيين المفوَّضين: العنوان بالأعداد فقط (قبل ← بعد) بلا بريد، والتفاصيل تذكر من أُضيف ومن أُزيل (السجل خاص) بحد القواعد 1000 حرف */
-export function apsEditorsAudit(appId, before, after) {
+/** سجل تدقيق تعيين المفوَّضين: العنوان بالأعداد فقط (قبل ← بعد)، والتفاصيل بأسماء العرض من org.users (لا بريد خام إطلاقًا) بحد القواعد 1000 حرف */
+export function apsEditorsAudit(appId, before, after, org) {
   const b = [...new Set((before || []).map(apsEmail).filter(Boolean))], a = [...new Set((after || []).map(apsEmail).filter(Boolean))];
   const add = a.filter(x => !b.includes(x)), rem = b.filter(x => !a.includes(x));
   const nm = (APS_APPS[appId] || {}).ar || appId;
-  const det = [add.length ? 'أُضيف: ' + add.join('، ') : '', rem.length ? 'أُزيل: ' + rem.join('، ') : ''].filter(Boolean).join(' · ');
+  const names = (L) => { const ns = L.map(e => { const u = apsUserOf(org, e); return String((u && u.name) || '').replace(/@/g, '').trim(); }); const known = ns.filter(Boolean);
+    const unk = ns.length - known.length; return [...known, ...(unk ? [unk + ' بلا اسم'] : [])].join('، '); };
+  const det = [add.length ? 'أُضيف: ' + names(add) : '', rem.length ? 'أُزيل: ' + names(rem) : ''].filter(Boolean).join(' · ');
   return { actionType: 'settings', targetType: 'app_settings:' + appId, targetId: 'editors',
     title: ('مفوَّضو تعديل إعدادات «' + nm + '»: ' + b.length + ' ← ' + a.length).slice(0, 200),
     details: ((det ? det + ' · ' : '') + 'من إعدادات التطبيق').slice(0, 1000) };
 }
+/** القيمة السابقة للمفتاح إن كانت كائنًا عاديًا، وإلا {} (نص أو مصفوفة أو رقم لا يُنشر في المفتاح) — تستعملها batch6Flip أيضًا */
+export const apsPlain = (x) => (x && typeof x === 'object' && !Array.isArray(x)) ? x : {};
 /** الكتابة على الخادم (نقية — تُختبر مقابل batch6Flip): on = الحالة المطلوبة. يعيد { org, was, changed } أو { err }.
  *  الشكل مطابق لما تكتبه الواجهة: org[key] = { ...(org[key] || {}), on, at } وبقية المنشأة كما هي حرفًا. */
 export function apsServerFlip(org, appId, key, on, at) {
@@ -143,5 +161,5 @@ export function apsServerFlip(org, appId, key, on, at) {
   const o = org && typeof org === 'object' && !Array.isArray(org) ? org : {};
   const was = !!(o[key] && o[key].on);
   if (was === on) return { org: o, was, changed: false };
-  return { org: { ...o, [key]: { ...(o[key] || {}), on, at: String(at) } }, was, changed: true };
+  return { org: { ...o, [key]: { ...apsPlain(o[key]), on, at: String(at) } }, was, changed: true };
 }

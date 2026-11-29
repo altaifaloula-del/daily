@@ -4,8 +4,12 @@
  * • قواعد Firestore لا تسمح بكتابة مستند المنشأة (platform/rms8_org) إلا للمدير — وفيه الأدوار والفروع والمستخدمون، فلا يُفتح للمفوَّض.
  *   لذلك يكتب الخادم بحساب خدمة المنشأة، ولمفاتيح بعينها فقط (APS_SERVER_KEYS في settings-registry.js — القائمة نفسها في الواجهة).
  * • الترتيب: حد بالعنوان ← التحقق من الهوية ← حد بالمستخدم ← محلل JSON صغير (2kb).
- * • يُقرأ مستند المنشأة طازجًا ويُشترط: appSettingsUi.on === true، وبريد الطالب ضمن editors[appId]، والمفتاح في القائمة المسموحة.
- *   الهوية من الرمز (requireMember)، لا من جسم الطلب.
+ * • يُقرأ مستند المنشأة طازجًا ويُشترط (apsDelegateOk): appSettingsUi.on === true، وبريد الطالب ضمن editors[appId]، والطالب مستخدم نشط
+ *   في org.users بدور مركزي غير «عرض فقط» (APS_DELEGATE_ROLES)، والمفتاح في القائمة المسموحة. الهوية والدور من الرمز (requireMember).
+ * • (المراجعة الأمنية v56.72) حماية الحصة: 5/دقيقة و60/يوم لكل مستخدم و300/يوم لكل منشأة، وفحص أولي رخيص من نسخة منشأة مخزّنة 60 ثانية
+ *   يرفض غير المفوَّض قبل القراءة الطازجة (قد يتأخر قبول مفوَّض أُضيف للتو حتى 60 ثانية — الرفض وحده يُخزَّن).
+ * • (المراجعة الأمنية v56.72) لا تفريغ لأجزاء نسخة جديدة إلا عند تعارض مؤكد (لم يُطبَّق الالتزام)؛ أي خطأ آخر ⇒ إعادة قراءة الرأس:
+ *   يشير إلى نسختنا ⇒ نجاح؛ لا يشير ⇒ تُفرَّغ؛ تعذّرت القراءة ⇒ لا تفريغ (الأجزاء اليتيمة لا تضر).
  * • الكتابة بشرط مسبق (currentDocument.updateTime لرأس المستند المقروء) — كتابة متزامنة من الواجهة لا تُمحى أبدًا؛ التعارض ⇒ قراءة جديدة
  *   وإعادة (حتى 3 مرات). شكل التخزين كما يكتبه storage.js (fsWriteIf) حرفيًا: الرأس { parts, updatedAt, value, [ver], [cv] }،
  *   والمستند الكبير أجزاء rms8_org__<ver>_<i> = { chunk } تُكتب أولًا بنسخة جديدة ثم يُحوَّل الرأس إليها ذريًا.
@@ -14,7 +18,7 @@
  */
 import crypto from 'crypto';
 import { saTokenSource } from './server-billing.js';
-import { APS_APPS, apsOn, apsEditorsOf, apsEmail, apsServerKey, apsServerFlip, apsToggleTitle } from './settings-registry.js';
+import { APS_APPS, APS_DELEGATE_ROLES, apsOn, apsDelegateOk, apsUserOf, apsEmail, apsServerKey, apsServerFlip, apsToggleTitle } from './settings-registry.js';
 
 const ORG = 'platform/rms8_org';
 const CHUNK_BYTES = 900000;     // مطابق لـ storage.js
@@ -73,10 +77,16 @@ export function apsOrgWrites({ docRoot, text, now, cv = 0, ver = '' }) {
   return { parts: n, ver: v, head, chunks };
 }
 
-export function mountAppSettings(app, { express, requireMember, rateLimit, T, cv = 0, fetchImpl = fetch, log = console, now = Date.now, timeoutMs = FETCH_MS, blankMs = 60000 }) {
+export const APS_LIMITS = Object.freeze({ ipMin: 60, userMin: 5, userDay: 60, tenantDay: 300, cacheMs: 60000 });
+export function mountAppSettings(app, { express, requireMember, rateLimit, T, cv = 0, fetchImpl = fetch, log = console, now = Date.now, timeoutMs = FETCH_MS, blankMs = 60000, cacheMs = APS_LIMITS.cacheMs }) {
   const json = express.json({ limit: '2kb' });
-  const ipLim = rateLimit({ windowMs: 60 * 1000, max: 60, keyFn: (r) => 'apsip:' + (r.ip || 'anon') });   // قبل الهوية: لا استنزاف للتحقق من الرموز
-  const lim = rateLimit({ windowMs: 60 * 1000, max: 20, keyFn: (r) => 'aps:' + String((r.user && r.user.tenant) || 'default') + ':' + String((r.user && r.user.email) || '').toLowerCase() });
+  const DAY = 24 * 3600 * 1000;
+  const ten = (r) => String((r.user && r.user.tenant) || 'default'), who = (r) => ten(r) + ':' + String((r.user && r.user.email) || '').toLowerCase();
+  const ipLim = rateLimit({ windowMs: 60 * 1000, max: APS_LIMITS.ipMin, keyFn: (r) => 'apsip:' + (r.ip || 'anon'), name: 'aps-ip' });   // قبل الهوية: لا استنزاف للتحقق من الرموز
+  const lim = rateLimit({ windowMs: 60 * 1000, max: APS_LIMITS.userMin, keyFn: (r) => 'aps:' + who(r), name: 'aps-user-min' });
+  const limDay = rateLimit({ windowMs: DAY, max: APS_LIMITS.userDay, keyFn: (r) => 'apsd:' + who(r), name: 'aps-user-day' });
+  const limTen = rateLimit({ windowMs: DAY, max: APS_LIMITS.tenantDay, keyFn: (r) => 'apst:' + ten(r), name: 'aps-tenant-day' });
+  const orgCache = new Map();   // tenant → { org, at } — للفحص الأولي فقط، والكتابة دائمًا على قراءة طازجة
   const tokens = new Map();
   const tenantOf = (req) => T.byId((req.user && req.user.tenant) || 'default') || T.def;
   const tok = (t) => { if (!tokens.has(t.id)) tokens.set(t.id, saTokenSource(t.sa, { fetchImpl })); return tokens.get(t.id)(); };
@@ -112,47 +122,68 @@ export function mountAppSettings(app, { express, requireMember, rateLimit, T, cv
     const w = []; for (let i = s; i < Math.min(parts, s + CHUNK_BATCH); i++) w.push({ update: { name: root(t) + '/documents/' + chunkPath(ver, i), fields: { chunk: S('') } } });
     await commit(t, w); } } catch (e) { log.error('app-settings/flip blank', t.id, e.message); } };
   const blankLater = (t, ver, parts) => { if (!ver || parts < 2) return; const tm = setTimeout(() => { blank(t, ver, parts); }, blankMs); if (tm && tm.unref) tm.unref(); };
-  const conflict = (e) => !!e && (e.code === 'FAILED_PRECONDITION' || e.code === 'ABORTED' || e.code === 'NOT_FOUND' || e.status === 409 || e.status === 412);
+  // تعارض مؤكد = رفض الشرط المسبق أو إلغاء المعاملة: الالتزام لم يُطبَّق قطعًا. لا يشمل المهلة ولا انقطاع الشبكة ولا 5xx
+  const conflict = (e) => !!e && (e.code === 'FAILED_PRECONDITION' || e.code === 'ABORTED' || e.status === 409 || e.status === 412);
+  /** بعد خطأ غير مؤكد: هل طُبّق التزامنا؟ true/false، أو null إن تعذّرت القراءة */
+  const applied = async (t, W, ts, text) => {
+    try { const hd = await getDoc(t, ORG); if (!hd) return false; const h = fieldsOf(hd);
+      return Number(h.updatedAt) === ts && Number(h.parts || 1) === W.parts && String(h.ver || '') === W.ver && (W.parts > 1 || h.value === text); }
+    catch (e) { log.error('app-settings/flip verify', t.id, e.message); return null; }
+  };
+  const NOT_DEL = 'لست مفوَّضًا بتعديل إعدادات هذا التطبيق — يحدد ذلك مسؤول النظام';
+  const denyOf = (org, appId, email, role) => !apsOn(org) ? 'إعدادات التطبيق غير مفعّلة للمنشأة' : apsDelegateOk(org, appId, email, role) ? '' : NOT_DEL;
 
-  app.post('/api/app-settings/flip', ipLim, requireMember, lim, json, async (req, res) => {
+  app.post('/api/app-settings/flip', ipLim, requireMember, lim, limDay, limTen, json, async (req, res) => {
     const inp = apsFlipInput(req.body); if (inp.err) return res.status(400).json({ error: inp.err });
     const q = inp.v; const label = apsServerKey(q.appId, q.key);
     if (!label) return res.status(403).json({ error: 'هذا البند لا يُعدَّل بالتفويض — يعدّله مسؤول النظام' });
     const u = req.user || {}; const email = apsEmail(u.email);
-    if (!email) return res.status(403).json({ error: 'لست مفوَّضًا بتعديل إعدادات هذا التطبيق — يحدد ذلك مسؤول النظام' });
+    if (!email || !APS_DELEGATE_ROLES.includes(String(u.role || ''))) return res.status(403).json({ error: NOT_DEL });   // بلا أي قراءة
     const t = tenantOf(req);
     if (!t || !t.sa) return res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' });
     const docRoot = root(t) + '/documents';
+    const cached = orgCache.get(t.id);
+    if (cached && now() - cached.at < cacheMs) { const d = denyOf(cached.org, q.appId, email, u.role); if (d) return res.status(403).json({ error: d }); }
     for (let attempt = 0; attempt < TRIES; attempt++) {
       let cur;
       try { cur = await readOrg(t); }
       catch (e) { log.error('app-settings/flip read', t.id, e.message); return res.status(502).json({ error: e.corrupt ? 'مستند المنشأة غير مقروء — راجع مسؤول النظام' : 'تعذّرت قراءة إعداد المنشأة' }); }
       if (!cur) return res.status(409).json({ error: 'لا يوجد مستند منشأة بعد' });
-      if (!apsOn(cur.org)) return res.status(403).json({ error: 'إعدادات التطبيق غير مفعّلة للمنشأة' });
-      if (!apsEditorsOf(cur.org, q.appId).includes(email)) return res.status(403).json({ error: 'لست مفوَّضًا بتعديل إعدادات هذا التطبيق — يحدد ذلك مسؤول النظام' });
+      orgCache.set(t.id, { org: cur.org, at: now() });
+      { const d = denyOf(cur.org, q.appId, email, u.role); if (d) return res.status(403).json({ error: d }); }
       const at = new Date(now()).toISOString();
       const r = apsServerFlip(cur.org, q.appId, q.key, q.on, at);
       if (r.err) return res.status(403).json({ error: r.err });
       if (!r.changed) return res.json({ ok: true, on: q.on, again: true });
-      let W;
-      try { const ts = now(); W = apsOrgWrites({ docRoot, text: JSON.stringify(r.org), now: ts, cv, ver: newVer(ts) }); }
+      let W; const ts = now(); const text = JSON.stringify(r.org);
+      try { W = apsOrgWrites({ docRoot, text, now: ts, cv, ver: newVer(ts) }); }
       catch (e) { log.error('app-settings/flip size', t.id, e.message); return res.status(409).json({ error: 'مستند المنشأة أكبر من الحد — لم يُحفظ شيء' }); }
-      const me = ((Array.isArray(cur.org.users) ? cur.org.users : []).find(x => x && apsEmail(x.email) === email) || {});
+      const me = apsUserOf(cur.org, email) || {};
       const audit = { email: S(email), role: S(String(u.role || '').slice(0, 40)), title: S(apsToggleTitle(label, r.was).slice(0, 200)), cv: I(cv),
         actionType: S('settings'), targetType: S('app_settings:' + q.appId), targetId: S(q.key),
         details: S('بتفويض من مسؤول النظام · من إعدادات التطبيق · عبر الخادم'), ...(me.name ? { userName: S(String(me.name).slice(0, 120)) } : {}) };
       const auditId = crypto.randomBytes(15).toString('base64url');
+      // (أ) أجزاء نسخة جديدة لا يقرؤها أحد بعد (الرأس ما زال على القديمة) — فشلها قبل التزام الرأس ⇒ تفريغها آمن
+      try { for (const batch of W.chunks) await commit(t, batch); }
+      catch (e) { if (W.parts > 1) await blank(t, W.ver, W.parts); log.error('app-settings/flip chunks', t.id, e.message); return res.status(502).json({ error: 'تعذّر حفظ الإعداد' }); }
+      // (ب) الرأس + التدقيق في التزام واحد بشرط مسبق
       try {
-        for (const batch of W.chunks) await commit(t, batch);   // أجزاء نسخة جديدة لا يقرؤها أحد بعد (الرأس ما زال على القديمة)
         await commit(t, [
           { update: { name: docRoot + '/' + ORG, fields: W.head }, currentDocument: { updateTime: cur.updateTime } },
           { update: { name: docRoot + '/audit_log/' + auditId, fields: audit }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] },
         ]);
       } catch (e) {
-        if (W.parts > 1) await blank(t, W.ver, W.parts);   // أجزاء لم يُحوَّل إليها الرأس — تُفرَّغ
-        if (conflict(e)) { log.log('app-settings/flip conflict', t.id, attempt + 1); continue; }
-        log.error('app-settings/flip write', t.id, e.message); return res.status(502).json({ error: 'تعذّر حفظ الإعداد' });
+        if (conflict(e)) { if (W.parts > 1) await blank(t, W.ver, W.parts); log.log('app-settings/flip conflict', t.id, attempt + 1); continue; }
+        // نتيجة غير مؤكدة (مهلة/انقطاع/5xx): ربما طُبّق الالتزام — لا تفريغ قبل التحقق من الرأس
+        const ap = await applied(t, W, ts, text);
+        if (ap !== true) {
+          if (ap === false && W.parts > 1) await blank(t, W.ver, W.parts);   // الرأس لا يشير إليها قطعًا
+          log.error('app-settings/flip write', t.id, e.message, ap === null ? 'unverified' : 'not-applied');
+          return res.status(502).json({ error: ap === null ? 'تعذّر التأكد من الحفظ — أعد فتح الإعدادات للتحقق' : 'تعذّر حفظ الإعداد' });
+        }
+        log.log('app-settings/flip applied-after-error', t.id);
       }
+      orgCache.set(t.id, { org: r.org, at: now() });
       if (cur.parts > 1 && cur.ver !== W.ver) blankLater(t, cur.ver, cur.parts);
       log.log('app-settings/flip', t.id, q.appId, q.key, q.on ? 'on' : 'off');
       return res.json({ ok: true, on: q.on });

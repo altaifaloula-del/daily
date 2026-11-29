@@ -10,7 +10,7 @@ import { Settings, X, ExternalLink, UserPlus, Trash2 } from 'lucide-react';
 import { isEn, TX } from '../../i18n';
 import { ROLES, apsFlipApi, PosSettings, budVOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
-  apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS } from '../../settings-registry.js';
+  apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
 
@@ -123,9 +123,9 @@ function ApsEditors({ appId, org, commitOrg, say }) {
   const eds = apsEditorsOf(org, appId);
   const users = (org && org.users) || [];
   const byEmail = (e) => users.find(u => u && apsEmail(u.email) === e);
-  const cands = users.filter(u => u && u.isActive !== false && apsEmail(u.email) && !apsCanEdit(u, ROLES) && !eds.includes(apsEmail(u.email)));
+  const cands = apsCandidates(org).filter(u => !eds.includes(apsEmail(u.email)));   // أدوار مركزية غير «عرض فقط» وبلا مسؤول النظام
   const save = async (next) => { if (busy) return false; setBusy(true);
-    try { return await commitOrg(o => apsSetEditors(o, appId, next(apsEditorsOf(o, appId))), apsEditorsAudit(appId, eds, next(eds))); }
+    try { return await commitOrg(o => apsSetEditors(o, appId, next(apsEditorsOf(o, appId))), apsEditorsAudit(appId, eds, next(eds), org)); }
     catch (e) { say(String((e && e.message) || 'تعذّر الحفظ'), 'no'); return false; } finally { setBusy(false); } };
   const add = async () => { const e = apsEmail(pick); if (!e) return say('اختر مستخدمًا', 'no');
     if (eds.length >= APS_MAX_EDITORS) return say('بلغت الحد الأعلى للمفوَّضين', 'no');
@@ -152,7 +152,7 @@ function ApsEditors({ appId, org, commitOrg, say }) {
             <button type="button" className="btn sm gh" disabled={busy} onClick={() => { setAdding(false); setPick(''); }}>إلغاء</button>
           </>}
       </div>
-      {!cands.length && !adding && <div className="aps-def">لا مستخدم آخر نشط ببريد يمكن تفويضه — أضف المستخدمين من «الفروع والمستخدمون».</div>}
+      {!cands.length && !adding && <div className="aps-def">لا مستخدم نشط بدور مركزي يمكن تفويضه (أدوار الفروع والعرض فقط لا تُفوَّض) — أضف المستخدمين من «الفروع والمستخدمون».</div>}
     </div>
   </section>);
 }

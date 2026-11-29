@@ -12,7 +12,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import * as R from '../settings-registry.js';
-import { mountAppSettings, apsFlipInput, apsOrgWrites, splitUtf8 as srvSplit } from '../server-appsettings.js';
+import { mountAppSettings, apsFlipInput, apsOrgWrites, splitUtf8 as srvSplit, APS_LIMITS } from '../server-appsettings.js';
+import { createRateLimiter } from '../server-ratelimit.js';
 import { loadTenants } from '../tenants.js';
 import { buildEngine } from './build-engine.mjs';
 
@@ -33,27 +34,50 @@ before(async () => {
 });
 
 const ROLES = { system_admin: { admin: true }, accountant: {}, general_management: {} };
-const ON = (editors, on = true) => ({ appSettingsUi: { on, at: '2026-11-28T10:00:00Z', editors } });
+const USERS = [{ id: 'u7', name: 'منى', email: 'Dlg@Test.sa', role: 'accountant' }, { id: 'u8', name: 'سارة', email: 'other@test.sa', role: 'finance_department', isActive: true },
+  { id: 'u9', name: 'موقوف', email: 'off@test.sa', role: 'accountant', isActive: false }, { id: 'u10', name: 'مدير فرع', email: 'bm@test.sa', role: 'branch_manager' },
+  { id: 'u11', name: 'اطلاع', email: 'view@test.sa', role: 'accountant_view' }, { id: 'u1', name: 'المسؤول', email: 'own@test.sa', role: 'system_admin' }];
+const ON = (editors, on = true) => ({ users: USERS, appSettingsUi: { on, at: '2026-11-28T10:00:00Z', editors } });
+const D = (email, role = 'accountant') => ({ email, role });
 
 /* ---------------- (1) الدوال النقية ---------------- */
 test('(1) المفوَّض: مطابقة البريد بلا اعتبار لحالة الأحرف، والمفتاح مطفأ ⇒ لا مفوَّض، وتطبيق غير معروف ⇒ لا شيء', () => {
   const org = ON({ acct: [' Dlg@Test.SA ', 'other@test.sa', 'dlg@test.sa', 'ليس بريدًا', 5] });
   assert.deepEqual(R.apsEditorsOf(org, 'acct'), ['dlg@test.sa', 'other@test.sa'], 'تطبيع وإزالة تكرار وغير الصالح');
-  assert.equal(R.apsIsDelegate({ email: 'DLG@test.sa' }, org, 'acct'), true);
-  assert.equal(R.apsIsDelegate({ email: 'dlg@test.sa' }, org, 'pos'), false, 'تفويض لكل تطبيق');
-  assert.equal(R.apsIsDelegate({ email: 'x@test.sa' }, org, 'acct'), false);
+  assert.equal(R.apsIsDelegate(D('DLG@test.sa'), org, 'acct'), true);
+  assert.equal(R.apsIsDelegate(D('dlg@test.sa'), org, 'pos'), false, 'تفويض لكل تطبيق');
+  assert.equal(R.apsIsDelegate(D('x@test.sa'), org, 'acct'), false);
   assert.equal(R.apsIsDelegate({}, org, 'acct'), false); assert.equal(R.apsIsDelegate(null, org, 'acct'), false);
-  assert.equal(R.apsIsDelegate({ email: 'dlg@test.sa' }, ON({ acct: ['dlg@test.sa'] }, false), 'acct'), false, 'الزر مطفأ ⇒ لا تفويض');
-  assert.equal(R.apsIsDelegate({ email: 'dlg@test.sa' }, { appSettingsUi: { on: 'true', editors: { acct: ['dlg@test.sa'] } } }, 'acct'), false, 'on === true فقط');
+  assert.equal(R.apsIsDelegate(D('dlg@test.sa'), ON({ acct: ['dlg@test.sa'] }, false), 'acct'), false, 'الزر مطفأ ⇒ لا تفويض');
+  assert.equal(R.apsIsDelegate(D('dlg@test.sa'), { users: USERS, appSettingsUi: { on: 'true', editors: { acct: ['dlg@test.sa'] } } }, 'acct'), false, 'on === true فقط');
   assert.deepEqual(R.apsEditorsOf(ON({ acct: 'dlg@test.sa' }), 'acct'), [], 'قيمة غير قائمة');
   assert.deepEqual(R.apsEditorsOf(ON({ constructor: ['a@b.c'] }), 'constructor'), [], 'تطبيق غير معروف');
   assert.deepEqual(R.apsEditorsOf({}, 'acct'), []); assert.deepEqual(R.apsEditorsOf(null, 'acct'), []);
+});
+
+test('(1) المراجعة الأمنية: المفوَّض مستخدم نشط في org.users وبدور مركزي غير «عرض فقط» — وإلا لا تفويض حتى لو كان في القائمة', () => {
+  const org = ON({ acct: ['dlg@test.sa', 'off@test.sa', 'bm@test.sa', 'view@test.sa', 'ghost@test.sa', 'own@test.sa', 'other@test.sa'] });
+  assert.equal(R.apsDelegateOk(org, 'acct', 'dlg@test.sa', 'accountant'), true);
+  assert.equal(R.apsDelegateOk(org, 'acct', 'other@test.sa', 'finance_department'), true);
+  assert.equal(R.apsDelegateOk(org, 'acct', 'off@test.sa', 'accountant'), false, 'موقوف (isActive false)');
+  assert.equal(R.apsDelegateOk(org, 'acct', 'ghost@test.sa', 'accountant'), false, 'غير موجود في org.users');
+  assert.equal(R.apsDelegateOk(org, 'acct', 'bm@test.sa', 'branch_manager'), false, 'دور فرع');
+  assert.equal(R.apsDelegateOk(org, 'acct', 'view@test.sa', 'accountant_view'), false, 'عرض فقط');
+  assert.equal(R.apsDelegateOk(org, 'acct', 'own@test.sa', 'system_admin'), false, 'مسؤول النظام لا يُفوَّض (يعدّل أصلًا)');
+  assert.equal(R.apsDelegateOk(org, 'acct', 'dlg@test.sa', 'cashier'), false, 'الدور من الرمز لا من القائمة');
+  assert.deepEqual(R.apsCandidates(org).map(u => u.email).sort(), ['Dlg@Test.sa', 'other@test.sa'], 'مرشحو الواجهة: مركزيون نشطون فقط');
+});
+
+test('(1) انجراف: APS_DELEGATE_ROLES = أدوار ROLES بنطاق all عدا readOnly وعدا system_admin', () => {
+  const exp = Object.keys(U.ROLES).filter(k => U.ROLES[k].scope === 'all' && !U.ROLES[k].readOnly && k !== 'system_admin').sort();
+  assert.deepEqual([...R.APS_DELEGATE_ROLES].sort(), exp); assert.ok(Object.isFrozen(R.APS_DELEGATE_ROLES));
 });
 
 test('(1) apsCanEditItem: مسؤول النظام كل البنود؛ المفوَّض مفاتيح toggle المسموحة فقط؛ البطاقة والرابط لا', () => {
   const org = ON({ acct: ['dlg@test.sa'], pos: ['dlg@test.sa'] }); const dlg = { email: 'dlg@test.sa', role: 'accountant' }, adm = { email: 'own@test.sa', role: 'system_admin' };
   const tg = (key) => ({ key, type: 'toggle' });
   for (const it of [tg('budgetV'), tg('prepaid'), { key: 'ecl', type: 'card' }, { key: 'taxCfg', type: 'link' }]) assert.equal(R.apsCanEditItem(adm, ROLES, {}, 'acct', it), true, 'المسؤول ' + it.key);
+  assert.equal(R.apsCanEditItem({ email: 'off@test.sa', role: 'accountant' }, ROLES, ON({ acct: ['off@test.sa'] }), 'acct', tg('budgetV')), false, 'موقوف');
   assert.equal(R.apsCanEditItem(dlg, ROLES, org, 'acct', tg('budgetV')), true);
   assert.equal(R.apsCanEditItem(dlg, ROLES, org, 'acct', tg('prepaid')), true);
   assert.equal(R.apsCanEditItem(dlg, ROLES, org, 'acct', { key: 'budgetV', type: 'card' }), false, 'النوع toggle شرط');
@@ -87,18 +111,20 @@ test('(1) تعيين المفوَّضين: يحفظ بقية appSettingsUi، و�
   assert.deepEqual(R.apsSetEditors(o1, 'acct', []).appSettingsUi.editors, { pos: ['p@test.sa'] });
   assert.throws(() => R.apsSetEditors(o0, 'xx', []), /تطبيق غير معروف/);
   assert.throws(() => R.apsSetEditors(o0, 'acct', Array.from({ length: R.APS_MAX_EDITORS + 1 }, (_, i) => 'u' + i + '@test.sa')), /الحد الأعلى/);
-  const lg = R.apsEditorsAudit('acct', ['a@test.sa'], ['a@test.sa', 'b@test.sa']);
-  assert.equal(lg.title, 'مفوَّضو تعديل إعدادات «المالية والمحاسبة»: 1 ← 2'); assert.doesNotMatch(lg.title, /@/, 'لا بريد في العنوان');
+  const uo = { users: [{ id: 'a', name: 'أحمد', email: 'A@test.sa' }, { id: 'b', name: 'بدر', email: 'b@test.sa' }] };
+  const lg = R.apsEditorsAudit('acct', ['a@test.sa'], ['a@test.sa', 'b@test.sa', 'nobody@test.sa'], uo);
+  assert.equal(lg.title, 'مفوَّضو تعديل إعدادات «المالية والمحاسبة»: 1 ← 3'); assert.doesNotMatch(lg.title, /@/, 'لا بريد في العنوان');
   assert.deepEqual([lg.actionType, lg.targetType, lg.targetId], ['settings', 'app_settings:acct', 'editors']);
-  assert.match(lg.details, /أُضيف: b@test\.sa/);
-  assert.match(R.apsEditorsAudit('acct', ['a@test.sa'], []).details, /أُزيل: a@test\.sa/);
-  const big = R.apsEditorsAudit('acct', [], Array.from({ length: 50 }, (_, i) => 'long.user.name.' + i + '@example-company.test'));
+  assert.match(lg.details, /أُضيف: بدر، 1 بلا اسم/); assert.doesNotMatch(lg.details, /@/, 'لا بريد خام في التفاصيل');
+  assert.match(R.apsEditorsAudit('acct', ['a@test.sa'], [], uo).details, /أُزيل: أحمد/);
+  assert.doesNotMatch(R.apsEditorsAudit('acct', ['x@test.sa'], [], { users: [{ name: 'x@test.sa', email: 'x@test.sa' }] }).details, /@/, 'اسم عرض فيه بريد يُنزع منه @');
+  const big = R.apsEditorsAudit('acct', [], Array.from({ length: 50 }, (_, i) => 'long.user.name.' + i + '@example-company.test'), { users: Array.from({ length: 50 }, (_, i) => ({ name: 'اسم عرض طويل جدًا للمستخدم رقم ' + i, email: 'long.user.name.' + i + '@example-company.test' })) });
   assert.ok(big.details.length <= 1000 && big.title.length <= 200 && big.targetType.length <= 40, 'حدود القواعد');
 });
 
 /* ---------------- (2) شكل الكتابة: الخادم = الواجهة ---------------- */
 test('(2) apsServerFlip ينتج شكل batch6Flip نفسه لكل مفتاح مسموح (on وat وبقية الحقول)، ولا شيء آخر يتغير', async () => {
-  for (const key of Object.keys(R.APS_SERVER_KEYS.acct)) for (const start of [undefined, { on: false }, { on: true, at: 'T0', note: 'يبقى' }, { at: 'T0' }]) {
+  for (const key of Object.keys(R.APS_SERVER_KEYS.acct)) for (const start of [undefined, { on: false }, { on: true, at: 'T0', note: 'يبقى' }, { at: 'T0' }, 'نص', ['x', 'y'], 5, true]) {
     const org = { company: { name: 'منشأة' }, users: [{ id: 'u1' }], ...(start ? { [key]: start } : {}) };
     const wasOn = key === 'budgetV' ? U.budVOn(org) : U.ppOn(org);
     let mut = null; const ok = await U.batch6Flip({ commitOrg: async (fn) => { mut = fn; return true; }, say: () => {}, isAdm: true }, key, wasOn, 'عنوان');
@@ -107,6 +133,7 @@ test('(2) apsServerFlip ينتج شكل batch6Flip نفسه لكل مفتاح م
     assert.equal(srv.changed, true); assert.equal(srv.was, wasOn);
     assert.deepEqual(srv.org, client, key + ' ' + JSON.stringify(start) + ': الشكل نفسه');
     assert.equal(typeof client[key].at, 'string');
+    if (typeof start !== 'object' || Array.isArray(start)) assert.deepEqual(Object.keys(client[key]).sort(), ['at', 'on'], 'قيمة غير كائن ⇒ تبدأ من {}');
     assert.deepEqual(R.apsServerFlip(org, 'acct', key, wasOn, 'T9'), { org, was: wasOn, changed: false }, 'الحالة نفسها ⇒ بلا كتابة');
   }
   assert.ok(R.apsServerFlip({}, 'acct', 'ecl', true, 'T').err); assert.ok(R.apsServerFlip({}, 'pos', 'budgetV', true, 'T').err); assert.ok(R.apsServerFlip({}, 'acct', 'budgetV', 'true', 'T').err);
@@ -145,12 +172,14 @@ test('(2) مدخل المسار: الحقول الثلاثة فقط وبأنوا
 const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 });
 const SA = JSON.stringify({ client_email: 'ops@test-prod.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), project_id: 'test-prod' });
 const ENV = { FIREBASE_API_KEY: 'AIzaSy' + 'a'.repeat(33), FIREBASE_PROJECT_ID: 'test-prod', FIREBASE_SERVICE_ACCOUNT: SA };
-const BASE_ORG = () => ({ company: { name: 'منشأة تجريبية' }, users: [{ id: 'u1', name: 'المسؤول', email: 'own@test.sa', role: 'system_admin' }, { id: 'u7', name: 'منى', email: 'Dlg@Test.sa', role: 'accountant' }],
-  roles: { x: 1 }, appSettingsUi: { on: true, at: 'T0', editors: { acct: ['dlg@test.sa'] } } });
+const BASE_ORG = () => ({ company: { name: 'منشأة تجريبية' }, users: [{ id: 'u1', name: 'المسؤول', email: 'own@test.sa', role: 'system_admin' }, { id: 'u7', name: 'منى', email: 'Dlg@Test.sa', role: 'accountant' },
+  { id: 'u9', name: 'موقوف', email: 'off@test.sa', role: 'accountant', isActive: false }, { id: 'u10', name: 'مدير فرع', email: 'bm@test.sa', role: 'branch_manager' }],
+  roles: { x: 1 }, appSettingsUi: { on: true, at: 'T0', editors: { acct: ['dlg@test.sa', 'off@test.sa', 'bm@test.sa'] } } });
 const I = (n) => ({ integerValue: String(n) }), S = (v) => ({ stringValue: String(v) });
-function harness({ org = BASE_ORG(), env = ENV, multi = 0, onCommit = null } = {}) {
+function harness({ org = BASE_ORG(), env = ENV, multi = 0, onCommit = null, headFail = null, rl = null, clock = null } = {}) {
   const routes = {}; const app = { post: (p, ...h) => (routes[p] = h) }; const limits = []; let jsonOpt = null;
-  const users = { dlg: { email: 'DLG@test.sa', role: 'accountant', tenant: 'default' }, other: { email: 'o@test.sa', role: 'general_management', tenant: 'default' }, adm: { email: 'own@test.sa', role: 'system_admin', tenant: 'default' } };
+  const users = { dlg: { email: 'DLG@test.sa', role: 'accountant', tenant: 'default' }, other: { email: 'o@test.sa', role: 'general_management', tenant: 'default' }, adm: { email: 'own@test.sa', role: 'system_admin', tenant: 'default' },
+    off: { email: 'off@test.sa', role: 'accountant', tenant: 'default' }, bm: { email: 'bm@test.sa', role: 'branch_manager', tenant: 'default' } };
   const requireMember = (req, res, next) => { const u = users[req.who]; if (!u) return res.status(401).json({ error: 'يلزم تسجيل الدخول' }); req.user = u; next(); };
   const db = {}; let ut = 0; const tick = () => 'UT' + (++ut);
   const putOrg = (o, ver = '') => { const text = JSON.stringify(o);
@@ -158,36 +187,47 @@ function harness({ org = BASE_ORG(), env = ENV, multi = 0, onCommit = null } = {
     const ch = U.splitUtf8(text, multi); ch.forEach((c, i) => { db['platform/rms8_org__' + ver + '_' + i] = { fields: { chunk: S(c) }, updateTime: tick() }; });
     db['platform/rms8_org'] = { fields: { parts: I(ch.length), updatedAt: I(1000), value: S(''), ver: S(ver), cv: I(567100) }, updateTime: tick() }; };
   putOrg(org, 'old1');
-  const commits = []; let fails = 0;
+  const commits = []; let fails = 0; let gets = 0; let getFail = false;
   const fetchImpl = async (u, i = {}) => {
     const ok = (j) => ({ ok: true, status: 200, json: async () => j });
     if (u.includes('oauth2')) return ok({ access_token: 'AT', expires_in: 3600 });
     if (u.endsWith(':commit')) { const b = JSON.parse(i.body); if (onCommit) await onCommit(b, { db, putOrg, tick });
+      const isHead = b.writes.some(w => w.currentDocument && w.currentDocument.updateTime);
+      // headFail: 'before' = لم يُطبَّق ثم انقطاع؛ 'after' = طُبّق ثم انقطع الرد؛ 'after-noverify' = طُبّق وتعذّرت إعادة القراءة أيضًا
+      if (isHead && headFail === 'before') throw Object.assign(new Error('network reset'), { name: 'TypeError' });
       for (const w of b.writes) { const k = w.update.name.split('/documents/')[1]; const cd = w.currentDocument || {};
         if (cd.updateTime && (!db[k] || db[k].updateTime !== cd.updateTime)) { fails++; return { ok: false, status: 400, json: async () => ({ error: { status: 'FAILED_PRECONDITION', message: 'precondition' } }) }; }
         if (cd.exists === false && db[k]) return { ok: false, status: 409, json: async () => ({ error: { status: 'ALREADY_EXISTS' } }) }; }
       for (const w of b.writes) { const k = w.update.name.split('/documents/')[1]; db[k] = { fields: { ...w.update.fields, ...(w.updateTransforms ? { at: { timestampValue: 'REQUEST_TIME' } } : {}) }, updateTime: tick() }; }
-      commits.push(b); return ok({ commitTime: 'NOW' }); }
+      commits.push(b);
+      if (isHead && headFail === 'after') return { ok: false, status: 503, json: async () => ({ error: { status: 'UNAVAILABLE' } }) };
+      if (isHead && headFail === 'after-noverify') { getFail = true; const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      return ok({ commitTime: 'NOW' }); }
+    gets++; if (getFail) return { ok: false, status: 503, json: async () => ({}) };
     const k = decodeURIComponent((u.split('/documents/')[1] || '').split('?')[0]);
     return db[k] ? ok({ name: k, ...db[k] }) : { ok: false, status: 404, json: async () => ({}) };
   };
-  const rateLimit = (o) => { const f = (q, r, n) => n(); f.keyFn = o.keyFn; limits.push(f); return f; };
-  mountAppSettings(app, { express: { json: (o) => { jsonOpt = o; return (q, r, n) => n(); } }, requireMember, rateLimit, T: loadTenants(env), cv: 567200, fetchImpl, log: { log() {}, error() {} }, now: () => Date.parse('2026-11-28T10:00:00Z'), blankMs: 0 });
+  const rateLimit = rl || ((o) => { const f = (q, r, n) => n(); f.keyFn = o.keyFn; f.opt = o; limits.push(f); return f; });
+  const now = clock || (() => Date.parse('2026-11-28T10:00:00Z'));
+  mountAppSettings(app, { express: { json: (o) => { jsonOpt = o; return (q, r, n) => n(); } }, requireMember, rateLimit, T: loadTenants(env), cv: 567200, fetchImpl, log: { log() {}, error() {} }, now, blankMs: 0 });
   const call = async (who, body) => { const req = { who, body, ip: '10.0.0.1' }; const out = { status: 200 };
     const res = { status(c) { out.status = c; return this; }, json(j) { out.json = j; return this; } };
     for (const h of routes['/api/app-settings/flip']) { let go = false; await h(req, res, () => { go = true; }); if (!go) break; } return out; };
   const readOrg = () => { const h = db['platform/rms8_org'].fields; const parts = Number(h.parts.integerValue);
     if (parts === 1) return JSON.parse(h.value.stringValue);
     return JSON.parse(Array.from({ length: parts }, (_, i) => db['platform/rms8_org__' + h.ver.stringValue + '_' + i].fields.chunk.stringValue).join('')); };
-  return { call, db, commits, readOrg, routes, limits, jsonOpt: () => jsonOpt, fails: () => fails };
+  return { call, db, commits, readOrg, routes, limits, jsonOpt: () => jsonOpt, fails: () => fails, gets: () => gets };
 }
 const audits = (db) => Object.entries(db).filter(([k]) => k.startsWith('audit_log/')).map(([, v]) => v.fields);
 const body = (x = {}) => ({ appId: 'acct', key: 'budgetV', on: true, ...x });
 
 test('(3) ترتيب الحراس: حد بالعنوان ← الهوية ← حد بالمستخدم ← JSON صغير (2kb)', () => {
   const H = harness(); const hs = H.routes['/api/app-settings/flip'];
-  assert.equal(hs.length, 5); assert.equal(hs[0], H.limits[0]); assert.match(H.limits[0].keyFn({ ip: '1.2.3.4' }), /^apsip:1\.2\.3\.4$/);
-  assert.equal(hs[2], H.limits[1]); assert.equal(H.limits[1].keyFn({ user: { tenant: 't1', email: 'A@B.c' } }), 'aps:t1:a@b.c');
+  assert.equal(hs.length, 7); assert.equal(hs[0], H.limits[0]); assert.match(H.limits[0].keyFn({ ip: '1.2.3.4' }), /^apsip:1\.2\.3\.4$/);
+  const ux = { user: { tenant: 't1', email: 'A@B.c' } };
+  assert.deepEqual([hs[2], hs[3], hs[4]], [H.limits[1], H.limits[2], H.limits[3]]);
+  assert.deepEqual(H.limits.slice(1).map(f => [f.keyFn(ux), f.opt.max, f.opt.windowMs]), [['aps:t1:a@b.c', 5, 60000], ['apsd:t1:a@b.c', 60, 86400000], ['apst:t1', 300, 86400000]]);
+  assert.equal(new Set(H.limits.map(f => f.opt.name)).size, 4, 'أسماء مميّزة لكل محدِّد');
   assert.deepEqual(H.jsonOpt(), { limit: '2kb' });
 });
 
@@ -273,4 +313,57 @@ test('(3) المستند متعدد الأجزاء: أجزاء بنسخة جدي
   const vers = new Set(Object.keys(C.db).filter(k => /rms8_org__/.test(k)).map(k => k.split('__')[1].replace(/_\d+$/, '')));
   assert.equal(vers.size, 3, 'القديمة + المرفوضة (مفرّغة) + المعتمدة');
   assert.equal(C.readOrg().budgetV.on, true);
+});
+
+test('(3) المراجعة الأمنية: الموقوف ودور الفرع ومسؤول النظام 403، ودور الفرع ومسؤول النظام بلا أي قراءة', async () => {
+  const H = harness();
+  let r = await H.call('off', body()); assert.equal(r.status, 403, 'موقوف في org.users رغم أنه في القائمة'); assert.match(r.json.error, /لست مفوَّضًا/);
+  const g0 = H.gets(); r = await H.call('bm', body()); assert.equal(r.status, 403, 'دور فرع'); r = await H.call('adm', body()); assert.equal(r.status, 403);
+  assert.equal(H.gets(), g0, 'رفض بالدور قبل أي قراءة'); assert.equal(H.commits.length, 0);
+});
+
+test('(3) حماية الحصة: الفحص الأولي من نسخة مخزّنة 60 ثانية يرفض غير المفوَّض بلا قراءة، والكتابة دائمًا على قراءة طازجة', async () => {
+  let t = Date.parse('2026-11-28T10:00:00Z'); const H = harness({ clock: () => t });
+  assert.equal((await H.call('other', body())).status, 403); const g1 = H.gets(); assert.ok(g1 > 0, 'أول طلب يقرأ');
+  for (let i = 0; i < 4; i++) assert.equal((await H.call('other', body())).status, 403);
+  assert.equal(H.gets(), g1, 'الرفض من النسخة المخزّنة بلا قراءة');
+  t += 61000; assert.equal((await H.call('other', body())).status, 403); assert.ok(H.gets() > g1, 'بعد 60 ثانية قراءة جديدة');
+  const g2 = H.gets(); assert.equal((await H.call('dlg', body())).status, 200); assert.ok(H.gets() > g2, 'المفوَّض: قراءة طازجة قبل الكتابة');
+});
+
+test('(3) حماية الحصة: 5/دقيقة و60/يوم لكل مستخدم و300/يوم لكل منشأة (المحدِّد الحقيقي)', async () => {
+  assert.deepEqual({ ...APS_LIMITS }, { ipMin: 60, userMin: 5, userDay: 60, tenantDay: 300, cacheMs: 60000 });
+  let t = Date.parse('2026-11-28T00:00:00Z'); const L = createRateLimiter({ now: () => t });
+  const H = harness({ rl: L.rateLimit, clock: () => t });
+  const st = []; for (let i = 0; i < 6; i++) st.push((await H.call('dlg', body({ on: i % 2 === 0 }))).status);
+  assert.deepEqual(st, [200, 200, 200, 200, 200, 429], 'السادس في الدقيقة نفسها');
+  let n = 5; for (let m = 1; m < 30 && n < 61; m++) { t += 61000; for (let k = 0; k < 5 && n < 61; k++, n++) { const s = (await H.call('dlg', body({ on: n % 2 === 0 }))).status; if (n < 60) assert.notEqual(s, 429, 'الطلب ' + (n + 1)); else assert.equal(s, 429, 'الحادي والستون في اليوم'); } }
+  // حد المنشأة على المحدِّد المركَّب فعلًا (hs[4]): مستخدمون مختلفون من المنشأة نفسها
+  const tenLim = H.routes['/api/app-settings/flip'][4];
+  const codes = []; for (let i = 0; i < 301; i++) { let c = 200; tenLim({ user: { tenant: 'x', email: 'u' + i + '@t.sa' } }, { setHeader() {}, status(x) { c = x; return { json() {} }; } }, () => {}); codes.push(c); }
+  const other = []; tenLim({ user: { tenant: 'y', email: 'u0@t.sa' } }, { setHeader() {}, status(x) { other.push(x); return { json() {} }; } }, () => other.push(200)); assert.deepEqual(other, [200], 'منشأة أخرى مستقلة');
+  assert.equal(codes.filter(c => c === 200).length, 300); assert.equal(codes[300], 429);
+});
+
+test('(3) المراجعة الأمنية: الالتزام طُبّق ثم انقطع الرد ⇒ نجاح بلا تفريغ والمستند سليم؛ لم يُطبَّق ⇒ 502 وتُفرَّغ الجديدة؛ تعذّر التحقق ⇒ 502 بلا تفريغ', async () => {
+  const org = { ...BASE_ORG(), blob: 'x'.repeat(1000000) };
+  // (أ) طُبّق ثم 503 في الرد — جزء واحد ومتعدد
+  for (const multi of [0, 900000]) {
+    const H = harness({ org: multi ? org : BASE_ORG(), multi, headFail: 'after' });
+    const r = await H.call('dlg', body()); assert.equal(r.status, 200, 'multi=' + multi); assert.deepEqual(r.json, { ok: true, on: true });
+    await new Promise(res => setTimeout(res, 20));
+    const o = H.readOrg(); assert.equal(o.budgetV.on, true, 'المستند يُجمَّع JSON صالحًا بالقيمة الجديدة'); if (multi) assert.equal(o.blob.length, 1000000);
+    assert.equal(audits(H.db).length, 1);
+  }
+  // (ب) لم يُطبَّق (انقطاع قبل الوصول) ⇒ 502، والرأس على القديمة سليمة، والجديدة مفرّغة
+  { const H = harness({ org, multi: 900000, headFail: 'before' });
+    const r = await H.call('dlg', body()); assert.equal(r.status, 502);
+    const o = H.readOrg(); assert.equal(o.budgetV, undefined); assert.equal(o.blob.length, 1000000);
+    assert.equal(H.db['platform/rms8_org'].fields.ver.stringValue, 'old1', 'الرأس لم يتغير');
+    const fresh = Object.entries(H.db).filter(([k]) => /rms8_org__/.test(k) && !k.includes('old1_'));
+    assert.ok(fresh.length > 0 && fresh.every(([, v]) => v.fields.chunk.stringValue === ''), 'أجزاء غير معتمدة فُرّغت'); }
+  // (ج) طُبّق وتعذّرت إعادة القراءة ⇒ 502 «تعذّر التأكد» ولا تفريغ — المستند يبقى سليمًا بالقيمة الجديدة
+  { const H = harness({ org, multi: 900000, headFail: 'after-noverify' });
+    const r = await H.call('dlg', body()); assert.equal(r.status, 502); assert.match(r.json.error, /تعذّر التأكد/);
+    const o = H.readOrg(); assert.equal(o.budgetV.on, true, 'لم تُفرَّغ أجزاء يشير إليها الرأس'); assert.equal(o.blob.length, 1000000); }
 });

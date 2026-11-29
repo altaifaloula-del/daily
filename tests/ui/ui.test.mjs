@@ -5514,14 +5514,14 @@ test('v56.72 تفويض إعدادات التطبيق: مسؤول النظام �
   assert.deepEqual(await pn.locator('[data-aps-sec] h3').allInnerTexts(), ['عام', 'الحسابات الافتراضية', 'الاعتمادات', 'متقدم'], 'أقسام v56.70 كما هي');
   await sec.locator('[data-aps-editor-add]').click();
   const opts = await sec.locator('[data-aps-editor-pick] option').evaluateAll(os => os.map(o => o.value).filter(Boolean));
-  assert.deepEqual(opts.sort(), ['c@x.sa', 'dlg@x.sa'], 'من مستخدمي المنشأة النشطين ببريد، بلا مسؤول النظام');
+  assert.deepEqual(opts.sort(), ['dlg@x.sa'], 'أدوار مركزية نشطة فقط: لا الكاشير (فرع) ولا مسؤول النظام');
   await sec.locator('[data-aps-editor-pick]').selectOption('dlg@x.sa'); await sec.locator('[data-aps-editor-save]').click(); await p.waitForTimeout(250);
   assert.deepEqual(await p.evaluate(() => window.curOrg.appSettingsUi.editors), { acct: ['dlg@x.sa'] });
   assert.equal(await p.evaluate(() => window.curOrg.appSettingsUi.on), true, 'بقية appSettingsUi كما هي');
   assert.equal(await sec.locator('[data-aps-editor="dlg@x.sa"]').count(), 1); assert.match(await sec.locator('[data-aps-editor="dlg@x.sa"]').innerText(), /هالة[\s\S]*dlg@x\.sa/);
   const lg = await p.evaluate(() => window.__orgLog.at(-1));
   assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'editors'); assert.equal(lg.title, 'مفوَّضو تعديل إعدادات «المالية والمحاسبة»: 0 ← 1');
-  assert.doesNotMatch(lg.title, /@/); assert.match(lg.details, /dlg@x\.sa/);
+  assert.doesNotMatch(lg.title, /@/); assert.match(lg.details, /أُضيف: هالة/); assert.doesNotMatch(lg.details, /@/, 'لا بريد خام في التدقيق');
   const rm = sec.locator('[data-aps-editor-rm="dlg@x.sa"]'); const bb = await rm.boundingBox(); assert.ok(bb.width >= 44 && bb.height >= 44, 'هدف لمس 44px');
   await sec.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await apsShot(p, 'acct-delegates-desktop-1440-ar');
   await rm.click(); await p.waitForTimeout(250);
