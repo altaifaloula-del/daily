@@ -318,7 +318,7 @@ test('opsRecInventory: كل مجموعات الملفات مرة واحدة بع
   const row = (I, c) => I.rows.find(r => r.col === c);
   assert.deepEqual([row(I0, 'closings').n, row(I0, 'closings').tier, row(I0, 'closings').where], [2, 'A0', 'br']);
   assert.deepEqual(row(I0, 'closings').mirror, { to: 'closings', on: true, read: 'off', flag: 'closingRecords' }, 'الإغلاقات منسوخة افتراضيًا منذ v46.9');
-  assert.deepEqual(row(I0, 'posOrders').mirror, { to: 'pos_orders', on: false, read: 'none', flag: 'posRecords' });
+  assert.deepEqual(row(I0, 'posOrders').mirror, { to: 'pos_orders', on: false, read: 'off', flag: 'posRecords' });   // v56.75: مفتاح القراءة (POS 2b) مبني — مطفأ افتراضيًا
   assert.deepEqual([row(I0, 'whMoves').n, row(I0, 'whMoves').tier, row(I0, 'whMoves').mirror], [3, 'A1', null]);
   assert.equal(row(I0, 'attendanceEvents').tier, 'B'); assert.equal(row(I0, 'rfqs').tier, 'C'); assert.equal(row(I0, 'invoices').where, 'core');
   assert.deepEqual(I0.tot, { cols: I0.rows.length, n: 7, mirrored: 8, mirrorOn: 1, readOn: 0 });

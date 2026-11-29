@@ -8,7 +8,8 @@ import { archKey, archivePlan, nowISO, printA4, uid, dtLocal, posSplitBranch, po
 import { clrCompare, clrLoad, clrOn, clrSeed, clrState, logAudit, clrRead, clrViewStats } from '../../App.jsx';   // v41.9 + v42.2
 import { posrOn, posrCompare, posrLoad, posrSeed, posrState, posrRepair } from '../../App.jsx';   // v56.4 (POS 2a) سجلات فواتير نقطة البيع
 import { MKT_BR_CV, mktBrOn } from '../../App.jsx';
-import { fdVoidSplit, fdVoidEntry } from '../../App.jsx';   // v56.71 إلغاء السجل الزائد التجريبي بقرار المالك
+import { fdVoidSplit, fdVoidEntry } from '../../App.jsx';
+import { finReadOn, posrReadOn, finReadGate, posrReadGate, finViewStats, posrViewStats, p3RawOps } from '../../App.jsx';   // v56.75 المرحلة 3 الخطوة 2: تحويل القراءة   // v56.71 إلغاء السجل الزائد التجريبي بقرار المالك
 import { loyPiiOn, loyPiiPlan, loyPiiCopy, loyPiiStrip, lypReleaseOk } from '../../App.jsx';
 import { eclOn, eclAccs, eclAllowOk } from '../../App.jsx';
 import { budVOn, ppOn } from '../../App.jsx';   // v56.41 الدفعة 6
@@ -1152,17 +1153,31 @@ export function GrowthRecordsCard({ org, ops, commitOrg, say, isAdm }) {
     </div>
   </div>);
 }
+/* v56.75 — خطّاف اختبار آلي فقط: سجلات وهمية حين لا توجد قاعدة Firestore (المحمّل يعيد null) — لا أثر له على قاعدة حقيقية */
+const p3T = (k) => (typeof window !== 'undefined' && window.__p3Test && window.__p3Test[k]) || null;
 export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
-  const on = posrOn(org);
+  const on = posrOn(org), reading = posrReadOn(org);
   const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null);
-  const orders = ops.posOrders || [];
+  const orders = (((reading && p3RawOps()) || ops).posOrders) || [];   // v56.75: المطابقة على المستند الخام لا المعروض
   const brName = (id) => ((org.branches || []).find(b => b.id === id) || { name: id }).name;
   const check = async () => {
-    setBusy('check'); const recs = await posrLoad([], true); setBusy('');
+    setBusy('check'); let recs = await posrLoad([], true); if (recs === null) recs = p3T('pos'); setBusy('');
     if (!recs) return say('السجلات المستقلة تعمل على قاعدة Firestore فقط', 'no');
     if (recs.err) return say('تعذّرت قراءة السجلات (' + recs.err + ') — قد تكون القواعد لم تُنشر بعد', 'no');
-    setRep(posrCompare(orders, recs));
+    const lt = fpLockedTo(org);   // v56.75: بوابة القراءة على الفترة المفتوحة (ما في فترة مقفلة لا يُنسخ أصلًا — posrSeed)
+    setRep({ ...posrCompare(orders, recs), open: posrCompare(orders.filter(o => o && String(o.date || '') > lt), recs) });
   };
+  // v56.75 (POS 2b): فواتير يوم العمل من السجلات — لا تُفعَّل إلا بعد مطابقة نظيفة للفترة المفتوحة، والإيقاف متاح دائمًا
+  const gate = posrReadGate(rep);
+  const toggleRead = async () => {
+    if (!isAdm || !on) return;
+    if (!reading && !gate.ok) return say(gate.why, 'no');
+    if (!reading && !window.confirm('تحويل قراءة فواتير يوم العمل الحالي في نقطة البيع إلى السجلات المحمية؟\nالسجل يصبح المصدر لأرقام فواتير اليوم وحالة إلغائها، والأيام الأقدم تبقى من مستندات الفروع. البيع والحفظ لا يتغيران، ودون اتصال يُعرض مستند الفرع وحده. الإيقاف متاح في أي وقت.')) return;
+    const ok = await commitOrg(o => ({ ...o, posRecords: { ...(o.posRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } }),
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'posRecords', title: reading ? 'أعاد قراءة فواتير نقطة البيع إلى مستندات الفروع' : 'حوّل قراءة فواتير يوم العمل في نقطة البيع إلى السجلات المحمية' });
+    if (ok) say(reading ? 'عادت القراءة إلى مستندات الفروع' : 'أصبحت السجلات المحمية مصدر فواتير يوم العمل ✓');
+  };
+  const vs = posrViewStats();
   const toggle = async () => {
     if (!isAdm) return;
     if (!on && !window.confirm('تفعيل نسخ كل فاتورة نقطة بيع إلى سجل مستقل يحرسه الخادم؟\nمستندات الفروع تبقى المصدر، ولا يتغير شيء في البيع اليومي. السجل لا تُعدَّل أرقامه ولا يُحذف.')) return;
@@ -1195,19 +1210,29 @@ export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
   return (
     <div className="card" data-posr>
       <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />فواتير نقطة البيع سجلات مستقلة (حماية على مستوى الخادم)</div>
-        <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
+        <span className={'badge ' + (on && reading ? 'b-mint' : on ? 'b-sky' : 'b-dim')} data-posr-state>{on && reading ? 'المصدر: السجلات المحمية (يوم العمل)' : on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
       <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
         كل فاتورة تُنسخ إلى سجل مستقل يحرسه الخادم: <b>أرقامها لا تُعدَّل ولا تُحذف</b>، والإلغاء والمرتجع لمدير الفرع فقط، ولا كتابة في فترة مقفلة.
-        في هذه المرحلة يبقى مستند الفرع هو المصدر، والمطابقة تكشف أي فرق.
+        مستند الفرع يبقى مصدر الكتابة، والمطابقة تكشف أي فرق؛ وبعد مطابقة نظيفة للفترة المفتوحة يمكن عرض فواتير يوم العمل من السجلات (الأيام الأقدم من المستند).
       </div>
       {isAdm && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button className={'btn sm' + (on ? ' gh' : ' pri')} disabled={!!busy} onClick={toggle}>{on ? 'إيقاف النسخ' : 'تفعيل النسخ'}</button>
         {on && <button className="btn sm" disabled={!!busy} onClick={seed}>{busy.startsWith('seed') ? 'جارٍ النسخ… ' + busy.slice(5) : (rep ? 'نسخ الناقص' : 'نسخ الفواتير القائمة')}</button>}
         <button className="btn sm" disabled={!!busy} onClick={check}><RefreshCw size={13} />{busy === 'check' ? 'جارٍ المطابقة…' : 'مطابقة'}</button>
+        {on && <button className={'btn sm' + (reading ? ' gh' : ' pri')} disabled={!!busy || (!reading && !gate.ok)} onClick={toggleRead} data-posr-read
+          title={!reading && !gate.ok ? gate.why : ''}>{reading ? 'إعادة القراءة إلى مستندات الفروع' : 'القراءة من السجلات المحمية'}</button>}
+      </div>}
+      {on && reading && vs.at > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-posr-view>
+        يُعرض الآن <b>{vs.fromRec}</b> فاتورة من يوم العمل من السجلات المحمية
+        {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> مختلف في مستند الفرع (المعروض قيمة السجل)</span></>}
+        {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (تُعرض من المستند)</span></>}
+        {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا فاتورة في المستند</span></>}
+        {vs.reads != null && <span style={{ color: 'var(--dim)' }}> · آخر مزامنة ≈ <span className="num">{vs.reads}</span> قراءة</span>}
       </div>}
       {(st.ok > 0 || st.fail > 0) && <div style={{ fontSize: 12, marginTop: 8 }}>في هذه الجلسة: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}</div>}
       {rep && <div style={{ marginTop: 10 }}>
         <div className={'note ' + (rep.ok ? 'ok' : 'warn')}>{rep.ok ? '✓ مطابقة كاملة: ' + rep.total + ' فاتورة و' + rep.recs + ' سجلًا' : 'فروق: ناقص ' + rep.missing.length + ' · مختلف ' + rep.differ.length}{rep.extra.length ? ' · سجلات بلا فاتورة في المستند (مؤرشفة) ' + rep.extra.length : ''}</div>
+        {rep.open && <div style={{ fontSize: 12, marginTop: 4, color: gate.ok ? 'var(--mint)' : 'var(--rose)' }} data-posr-open>الفترة المفتوحة: {gate.ok ? '✓ ' + rep.open.total + ' فاتورة مطابقة — يمكن تحويل القراءة' : gate.why}</div>}
         {rep.differ.slice(0, 8).map(o => row(o, 'مختلف عن السجل (الأرقام أو حالة الإلغاء)', true))}
         {rep.missing.slice(0, 8).map(o => row(o, 'لا سجل له بعد'))}
       </div>}
@@ -1292,8 +1317,9 @@ export function ClosingRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
 
 /* v49.0 — المرحلة 01 (قرار G1-ب): القيود اليدوية سجلات مستقلة يحرسها الخادم — تفعيل النسخ ومطابقة (ناقص · مختلف · زائد)
    ترحيل القيود القديمة وتحويل القراءة خطوتان لاحقتان تتطلبان موافقة المالك (G4). */
-export function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
-  const on = fjOn(org);
+export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }) {
+  const on = fjOn(org), reading = finReadOn(org);
+  const ops = (reading && p3RawOps()) || opsShown;   // v56.75: المطابقة والتشخيص على المستند الخام لا المعروض من السجلات
   const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null); const [mig, setMig] = useState(null);
   // G4: نافذة الترحيل — تُفتح لساعات محدودة، والترحيل يكتب الناقص فقط ثم تُعاد المطابقة
   const winSet = async (open) => {
@@ -1326,12 +1352,12 @@ export function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
     if (ok) say(on ? 'أُوقف النسخ' : 'فُعّل النسخ — القيود الجديدة تُنسخ من الآن، واضغط «مطابقة» للمتابعة');
   };
   const check = async () => {
-    setBusy('check'); const recs = await fjLoad(); setBusy('');
+    setBusy('check'); let recs = await fjLoad(); if (recs === null) recs = p3T('fj'); setBusy('');
     if (!recs) return say('السجلات المستقلة تعمل على قاعدة Firestore فقط', 'no');
     if (recs.err) return say('تعذّرت قراءة السجلات (' + recs.err + ') — قد تكون القواعد لم تُنشر بعد', 'no');
     const lk = await fpLoad(); setMig(await fmLoad());
     // v49.0 الخطوة 6: الفواتير والسندات في المطابقة نفسها
-    const drecs = await fdLoad(); const docs = {}, diag = {};
+    let drecs = await fdLoad(); if (drecs === null) drecs = p3T('fd'); const docs = {}, diag = {};
     if (drecs && !drecs.err) Object.keys(FD_KINDS).forEach(k => { const c = fdCompare(k, ops[FD_KINDS[k].col] || [], drecs);
       const vs = fdVoidSplit(k, c.extra, org);   // v56.71: الملغى بقرار المالك يُفصل عن الزائد ويبقى ظاهرًا
       docs[k] = { ...c, extra: vs.extra, voided: vs.voided, ok: !c.missing.length && !c.differ.length && !vs.extra.length };
@@ -1339,22 +1365,45 @@ export function JournalRecordsCard({ org, ops, commitOrg, say, isAdm }) {
     const j = fjCompare(ops.journalManual || [], recs);
     setRep({ ...j, jeOk: j.ok, ok: j.ok && Object.values(docs).every(x => x.ok) && !(drecs && drecs.err), docs, diag, docsErr: drecs && drecs.err, lockApp: fpLockedTo(org), lockSrv: lk && !lk.err ? lk.lockedTo : '?' });
   };
+  // v56.75 (المرحلة 3 الخطوة 2): القراءة من السجلات — بعد مطابقة نظيفة فقط (ناقص 0 · مختلف 0 · زائد 0؛ الأرقام المرجعية والملغى بقرار المالك مسموحان)
+  const gate = finReadGate(rep);
+  const toggleRead = async () => {
+    if (!isAdm || !on) return;
+    if (!reading && !gate.ok) return say(gate.why, 'no');
+    if (!reading && !window.confirm('تحويل قراءة القيود اليدوية والفواتير والسندات إلى السجلات المحمية؟\nالسجل يصبح المصدر للمحتوى والحالة والسداد في كل الشاشات والتقارير؛ ما بلا سجل يبقى ظاهرًا بعلامة، والملغى بقرار المالك لا يُعرض. الحفظ لا يتغير (المستندات ثم النسخ)، والإيقاف متاح في أي وقت.')) return;
+    const ok = await commitOrg(o => ({ ...o, finRecords: { ...(o.finRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } }),
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'finRecords', title: reading ? 'أعاد قراءة القيود والفواتير والسندات إلى المستندات' : 'حوّل قراءة القيود والفواتير والسندات إلى السجلات المحمية' });
+    if (ok) say(reading ? 'عادت القراءة إلى المستندات' : 'أصبحت السجلات المحمية مصدر القيود والفواتير والسندات ✓');
+  };
+  const vs = finViewStats();
   const st = fjState();
   const row = (j, why) => <div key={j.id} className="me-row"><span className="me-a"><b>{(j.title || j.id) + ' — ' + (j.date || '')}</b><small>{why}</small></span></div>;
   return (
     <div className="card" data-fjrec>
       <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />القيود والفواتير والسندات سجلات مستقلة (حماية على مستوى الخادم)</div>
-        <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
+        <span className={'badge ' + (on && reading ? 'b-mint' : on ? 'b-sky' : 'b-dim')} data-fj-state>{on && reading ? 'المصدر: السجلات المحمية' : on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
       <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
         كل قيد يدوي وفاتورة وسند يُنسخ إلى سجل مستقل يفرض الخادم قواعده: <b>لا مستند جديد في فترة مقفلة، ولا يعتمد المحاسب قيده، ولا يتغير محتوى مستند بعد إنشائه (السداد وحده يتغير)، ولا يُحذف قيد معتمد ولا فاتورة مبيعات ولا سند</b>.
-        في هذه المرحلة تبقى القيود الحالية هي المصدر، والمطابقة تكشف الناقص والمختلف والزائد. القيود القديمة تُرحَّل عبر «نافذة الترحيل» المؤقتة (6 ساعات، للمدير فقط)، وتحويل القراءة إلى السجلات خطوة لاحقة بموافقة المالك.
+        تبقى القيود الحالية مصدر الحفظ، والمطابقة تكشف الناقص والمختلف والزائد. القيود القديمة تُرحَّل عبر «نافذة الترحيل» المؤقتة (6 ساعات، للمدير فقط)، وبعد مطابقة نظيفة يمكن تحويل القراءة إلى السجلات (الحفظ لا يتغير).
       </div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         {isAdm && <button className={'btn sm' + (on ? ' gh' : ' pri')} disabled={!!busy} onClick={toggle} data-fjtoggle>{on ? 'إيقاف النسخ' : 'تفعيل النسخ'}</button>}
         {isAdm && on && mig && !mig.err && <button className={'btn sm' + (mig.open ? ' gh' : '')} disabled={!!busy} onClick={() => winSet(!mig.open)} data-fjwin>{mig.open ? 'إغلاق نافذة الترحيل' : 'فتح نافذة الترحيل (6 ساعات)'}</button>}
         {isAdm && on && mig && mig.open && missN > 0 && <button className="btn sm pri" disabled={!!busy} onClick={seed} data-fjseed>{busy.startsWith('seed') ? 'جارٍ الترحيل… ' + busy.slice(5) : 'ترحيل الناقص (' + missN + ')'}</button>}
         <button className="btn sm" disabled={!!busy} onClick={check} data-fjcheck><RefreshCw size={13} />{busy === 'check' ? 'جارٍ المطابقة…' : 'مطابقة'}</button>
+        {isAdm && on && <button className={'btn sm' + (reading ? ' gh' : ' pri')} disabled={!!busy || (!reading && !gate.ok)} onClick={toggleRead} data-fjread
+          title={!reading && !gate.ok ? gate.why : ''}>{reading ? 'إعادة القراءة إلى المستندات' : 'القراءة من السجلات المحمية'}</button>}
       </div>
+      {isAdm && on && !reading && rep && !gate.ok && <div style={{ fontSize: 12, marginTop: 6, color: 'var(--dim)' }} data-fjgate>القراءة من السجلات المحمية متاحة بعد مطابقة نظيفة — {gate.why}</div>}
+      {on && reading && vs.at > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-fjview>
+        يُعرض الآن <b>{vs.fromRec}</b> مستندًا من السجلات المحمية
+        {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> مختلف في المستند (المعروض قيمة السجل)</span></>}
+        {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (يُعرض من المستند)</span></>}
+        {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا مستند</span></>}
+        {vs.voided > 0 && <> · <span style={{ color: 'var(--dim)' }}><b>{vs.voided}</b> ملغى بقرار المالك (لا يُعرض)</span></>}
+        {vs.badDigest > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.badDigest}</b> نصه لا يطابق بصمته</span></>}
+        {vs.reads != null && <span style={{ color: 'var(--dim)' }}> · آخر مزامنة ≈ <span className="num">{vs.reads}</span> قراءة</span>}
+      </div>}
       {st.at > 0 && <div style={{ fontSize: 11.5, color: st.fail ? 'var(--rose)' : 'var(--dim)', marginTop: 8 }}>هذا الجهاز: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}{st.skip ? ' · لم يُنسخ ' + st.skip + ' تعديلًا على قيد قائم' : ''}</div>}
       {rep && <div style={{ marginTop: 10 }} data-fjrep>
         <div style={{ fontSize: 13, fontWeight: 700, color: rep.ok ? 'var(--mint)' : 'var(--rose)' }}>

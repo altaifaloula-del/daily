@@ -5571,7 +5571,7 @@ test('v56.73 المرحلة 3: مسؤول النظام — سجلات العمل
   assert.deepEqual(await oc.locator('button').evaluateAll(b => b.map(x => x.hasAttribute('data-opsrec-all'))), [true], 'لا زر غير «عرض كل المجموعات»');
   const n = await p.evaluate(() => window.cur.closings.length);
   assert.match(await oc.locator('[data-opsrec-row="closings"]').innerText(), new RegExp('الإغلاقات اليومية[\\s\\S]*الفرع[\\s\\S]*A0[\\s\\S]*' + n + '[\\s\\S]*closings\\s*· يُنسخ[\\s\\S]*القراءة من الملف'));
-  assert.match(await oc.locator('[data-opsrec-row="posOrders"]').innerText(), /النسخ مطفأ[\s\S]*غير مبني/);
+  assert.match(await oc.locator('[data-opsrec-row="posOrders"]').innerText(), /النسخ مطفأ[\s\S]*القراءة من الملف/);   // v56.75: مفتاح القراءة (POS 2b) مبني — مطفأ افتراضيًا
   // بنك للفرع الأول، وربط صريح للثالث بالبنك التجميعي (كما في كرت الفرع)
   await p.evaluate(() => window.setOrg(g => ({ ...g, branches: g.branches.map(b => b.id === 'b1' ? { ...b, bankName: 'بنك تجريبي' } : b.id === 'b3' ? { ...b, bankName: 'بنك تجريبي', bankAcc: '1201' } : b) })));
   await p.waitForTimeout(300);
@@ -5783,4 +5783,78 @@ test('v56.74 إعدادات التطبيق (الدفعة 2): الجوال 390 و
     if (app === 'hr') await aps74Shot(p, 'hr-desktop-1440-en');
     assert.deepEqual(errs, []); await ctx.close();
   }
+});
+
+/* v56.75 — المرحلة 3 الخطوة 2: «القراءة من السجلات المحمية» للقيود والفواتير والسندات ولفواتير يوم العمل في نقطة البيع — بعد مطابقة نظيفة فقط
+   (خارج Firestore تُحقن السجلات بخطّاف الاختبار window.__p3Test — لا أثر له حين تعمل القاعدة الحقيقية) */
+const p375Shot = async (loc, n) => { const d = process.env.P375_SHOTS ? path.resolve(root, process.env.P375_SHOTS) : path.join(cache, 'p375'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
+const p375Recs = (p, drop) => p.evaluate((drop) => { const M = window.__M, o = window.cur, K = { pi: 'invoices', si: 'salesInvoices', cv: 'cashVouchers' };
+  const fd = Object.keys(K).flatMap(k => (o[K[k]] || []).filter(x => k !== 'cv' || M.cvLive(x)).filter(x => /^[A-Za-z0-9_-]{1,110}$/.test(String(x.id || '')) && /^\d{4}-\d{2}-\d{2}$/.test(M.fdDate(x))).map(x => ({ id: k + '_' + x.id, ...M.fdRecord(k, x) })));
+  const fj = (o.journalManual || []).filter(x => /^[A-Za-z0-9_-]{1,120}$/.test(String(x.id || ''))).map(x => ({ id: x.id, ...M.fjRecord(x) }));
+  const pos = (o.posOrders || []).filter(x => x && x.branchId).map(x => ({ id: x.id, ...M.posrRecord(x, x.status === 'void') }));
+  window.__p3Test = { fj, fd: drop ? fd.slice(1) : fd, pos: drop ? pos.slice(1) : pos };
+  return { fd: fd.length, fj: fj.length, pos: pos.length }; }, !!drop);
+test('v56.75 القيود والفواتير والسندات: زر القراءة من السجلات معطّل حتى مطابقة نظيفة، ثم التفعيل بتأكيد وتدقيق، والتراجع متاح', async () => {
+  const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'jx1', date: new Date().toISOString().slice(0, 10), title: 'قيد تجريبي', status: 'posted', lines: [{ code: '5901', debit: 10, credit: 0 }, { code: '1101', debit: 0, credit: 10 }] }] })));
+  const card = p.locator('[data-fjrec]');
+  assert.equal(await card.locator('[data-fjread]').count(), 0, 'لا زر قراءة والنسخ مطفأ (الافتراضي)');
+  await card.locator('[data-fjtoggle]').click(); await p.waitForTimeout(300);
+  const btn = card.locator('[data-fjread]'); assert.equal(await btn.innerText(), 'القراءة من السجلات المحمية');
+  assert.equal(await btn.isDisabled(), true, 'معطّل قبل المطابقة');
+  const n = await p375Recs(p, true); assert.ok(n.fd > 0 && n.fj > 0, 'سجلات وهمية للفواتير والقيود');
+  await card.locator('[data-fjcheck]').click(); await p.waitForTimeout(400);
+  assert.equal(await btn.isDisabled(), true, 'ناقص 1 ⇒ معطّل');
+  assert.match(await card.locator('[data-fjgate]').innerText(), /متاحة بعد مطابقة نظيفة[\s\S]*ناقص 1/);
+  await btn.click({ force: true, timeout: 1500 }).catch(() => {}); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => !!(window.curOrg.finRecords || {}).read), false, 'لا تفعيل');
+  await p375Recs(p, false);
+  await card.locator('[data-fjcheck]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-fjrep]').innerText(), /كل السجلات متطابقة/);
+  assert.equal(await btn.isDisabled(), false, 'مطابقة نظيفة ⇒ متاح'); assert.equal(await card.locator('[data-fjgate]').count(), 0);
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p375Shot(card, 'journal-records-read-desktop-1440-ar');
+  const nLog = await p.evaluate(() => (window.__orgLog || []).length);
+  await btn.click(); await p.waitForTimeout(400);
+  assert.match(dlg.at(-1), /تحويل قراءة القيود اليدوية والفواتير والسندات إلى السجلات المحمية[\s\S]*الإيقاف متاح/);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.read), true); assert.equal(await p.evaluate(() => window.curOrg.finRecords.on), true);
+  let lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'system_settings'); assert.equal(lg.targetId, 'finRecords'); assert.match(lg.title, /حوّل قراءة/);
+  assert.equal(await p.evaluate(() => window.__orgLog.length), nLog + 1);
+  assert.equal(await card.locator('[data-fj-state]').innerText(), 'المصدر: السجلات المحمية');
+  assert.equal(await btn.innerText(), 'إعادة القراءة إلى المستندات');
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p375Shot(card, 'journal-records-reading-desktop-1440-ar');
+  await btn.click(); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.read), false, 'التراجع'); lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.match(lg.title, /أعاد قراءة/);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, true);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.75 POS 2b: زر القراءة من السجلات لفواتير يوم العمل معطّل حتى مطابقة نظيفة للفترة المفتوحة، ثم التفعيل والتراجع بتدقيق', async () => {
+  const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10), o = (id, t) => ({ id, branchId: 'b1', date: d, at: d + 'T12:00:00', no: 'F1-' + id, dev: 'd1', total: t, vat: 0, net: t, status: 'paid', lines: [{ productId: 'p1', qty: 1, price: t }] });
+    window.setOps(x => ({ ...x, posOrders: [o('t1', 23), o('t2', 46)] })); });
+  const card = p.locator('[data-posr]');
+  assert.equal(await card.locator('[data-posr-read]').count(), 0, 'لا زر والنسخ مطفأ');
+  await card.locator('button:has-text("تفعيل النسخ")').click(); await p.waitForTimeout(300);
+  const btn = card.locator('[data-posr-read]'); assert.equal(await btn.isDisabled(), true);
+  const n = await p375Recs(p, true); assert.ok(n.pos > 0, 'فواتير نقطة بيع في البيانات الوهمية');
+  await card.locator('button:has-text("مطابقة")').click(); await p.waitForTimeout(400);
+  assert.equal(await btn.isDisabled(), true); assert.match(await card.locator('[data-posr-open]').innerText(), /ناقص 1/);
+  await p375Recs(p, false);
+  await card.locator('button:has-text("مطابقة")').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-posr-open]').innerText(), /مطابقة — يمكن تحويل القراءة/); assert.equal(await btn.isDisabled(), false);
+  await btn.click(); await p.waitForTimeout(400);
+  assert.match(dlg.at(-1), /فواتير يوم العمل الحالي[\s\S]*الأيام الأقدم تبقى من مستندات الفروع[\s\S]*دون اتصال/);
+  assert.equal(await p.evaluate(() => window.curOrg.posRecords.read), true);
+  let lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetId, 'posRecords'); assert.match(lg.title, /حوّل قراءة فواتير يوم العمل/);
+  assert.equal(await card.locator('[data-posr-state]').innerText(), 'المصدر: السجلات المحمية (يوم العمل)');
+  assert.equal(await btn.innerText(), 'إعادة القراءة إلى مستندات الفروع');
+  await btn.click(); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.curOrg.posRecords.read), false); lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.match(lg.title, /أعاد قراءة فواتير نقطة البيع/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.75 غير مسؤول النظام: لا زر قراءة ولا كتابة في بطاقتي السجلات', async () => {
+  const { p, errs, ctx } = await p3Open('acc');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, finRecords: { on: true }, posRecords: { on: true } }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-fjread], [data-posr-read]').count(), 0);
+  assert.equal(await p.evaluate(() => (window.__orgLog || []).length), 0);
+  assert.deepEqual(errs, []); await ctx.close();
 });
