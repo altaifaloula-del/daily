@@ -39,3 +39,8 @@
 
 ## v49.5
 - حقل اختياري `org.wf = { po: { tiers }, je: { tiers } }` — مسارات الاعتماد. `purchaseOrders[].approvals` و`journalManual[].approvals` لسجل الاعتمادات المرحلية (مستبعد من بصمة السجل المحمي fin_journal).
+
+## v56.75 — المرحلة 3 الخطوة 2 (تحويل القراءة — كود فقط، مطفأ افتراضيًا)
+- حقول اختيارية في المنشأة: `org.finRecords.read` / `readSince` / `readOffAt` و`org.posRecords.read` / `readSince` / `readOffAt`. بلا الحقول = القراءة من المستندات كما كانت. لا كتابة جديدة في أي مجموعة، ولا تغيير في شكل `fin_docs` / `fin_journal` / `pos_orders`.
+- فهرس مركّب جديد (إضافي): `pos_orders (branchId ASC, at ASC)` — للمزامنة التزايدية على جهاز الفرع (التصميم §2.7). يُنشر مع القواعد عند الدمج إلى `main`؛ قبل نشره يعمل رجوع آمن (نافذة اليوم كاملة مرة كل 10 دقائق على الأكثر).
+- ذاكرة الجهاز: علامات `localStorage` `mq_p3_inc_v1:{fd|fj|pos}:<المشروع>:<البريد>` = `{ n, maxAt, full, scope? }` (عدد وآخر لحظة فقط — بلا بيانات).

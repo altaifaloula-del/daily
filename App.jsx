@@ -4523,7 +4523,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.74';
+const APP_VER = 'v56.75';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -4643,11 +4643,20 @@ function PlatformApp() {
   // v42.2: القراءة من السجلات المستقلة — ops المعروضة = مستند الفرع مدموجًا بالسجلات (السجل يغلب) متى فُعّلت
   const [clRecs, setClRecs] = useState(null);
   const clrOnRead = clrRead(org);
+  // v56.75 (المرحلة 3 الخطوة 2): القيود والفواتير والسندات (finRecords.read) وفواتير يوم العمل لنقطة البيع (posRecords.read) من السجلات المحمية
+  const [finRecs, setFinRecs] = useState(null), [posRecs, setPosRecs] = useState(null);
+  const [netOn, setNetOn] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
+  useEffect(() => { if (typeof window === 'undefined') return; const up = () => setNetOn(true), dn = () => setNetOn(false);
+    window.addEventListener('online', up); window.addEventListener('offline', dn); return () => { window.removeEventListener('online', up); window.removeEventListener('offline', dn); }; }, []);
+  const finOnRead = finReadOn(org), posOnRead = posrReadOn(org), fdVoidedRef = org && org.fdVoided;
   const ops = useMemo(() => {
-    if (!clrOnRead || !Array.isArray(clRecs)) return opsRaw;
-    const M = clrMerge(opsRaw.closings || [], clRecs); _clrView = { at: Date.now(), ...M.stats };
-    return { ...opsRaw, closings: M.list };
-  }, [opsRaw, clRecs, clrOnRead]);
+    let o = opsRaw;
+    if (clrOnRead && Array.isArray(clRecs)) { const M = clrMerge(opsRaw.closings || [], clRecs); _clrView = { at: Date.now(), ...M.stats }; o = { ...opsRaw, closings: M.list }; }
+    const fin = finOnRead ? finRecs : null, pos = posOnRead && netOn ? posRecs : null;   // دون اتصال: المستند وحده
+    if (fin || pos) { const R = p3ReadOps({ finRecords: { on: true, read: !!fin }, posRecords: { on: true, read: !!pos }, fdVoided: fdVoidedRef }, o, fin, pos, businessDay());
+      p3SetView(o, R.view, { fin: fin && fin.reads, pos: pos && pos.reads }); o = R.ops; }
+    return o;
+  }, [opsRaw, clRecs, clrOnRead, finOnRead, finRecs, posOnRead, posRecs, netOn, fdVoidedRef]);
   const opsNow = useRef(null); opsNow.current = ops;   // v29.5: للحارس المركزي للإقفال داخل commitOrg
   const [pulse, setPulse] = useState({ presence: {}, audit: [] });
   const [me, setMe] = useState(null);
@@ -5119,6 +5128,41 @@ function PlatformApp() {
       .then(u => { if (dead && u) u(); else un = u; });
     return () => { dead = true; if (un) un(); };
   }, [boot, needAuth, clrOnRead, brSetVer]);
+  /* v56.75: مزامنة تزايدية للسجلات المحمية — لا استماع على المجموعة كلها: عند الإقلاع ثم فقط حين تتغير المصفوفات المعنية في المستند
+     (حفظ من هذا الجهاز أو غيره)، بعد مهلة قصيرة وبحد أدنى بين مزامنتين، وبعد انتهاء النسخ بالخلفية من هذا الجهاز. أي خطأ ⇒ المستند وحده. */
+  const opsRawNow = useRef(null); opsRawNow.current = opsRaw;
+  const finLive = useRef(false); finLive.current = finOnRead; const posLive = useRef(false); posLive.current = posOnRead;
+  const finLast = useRef(0), posLast = useRef(0);
+  const finSig = useMemo(() => finOnRead ? p3Sig([opsRaw.invoices, opsRaw.salesInvoices, opsRaw.cashVouchers, opsRaw.journalManual]) : '', [finOnRead, opsRaw.invoices, opsRaw.salesInvoices, opsRaw.cashVouchers, opsRaw.journalManual]);
+  const posSig = useMemo(() => { if (!posOnRead) return ''; const d = businessDay(); return d + ':' + p3Sig((opsRaw.posOrders || []).filter(o => o && o.date === d).map(o => [o.id, o.status || ''])); }, [posOnRead, opsRaw.posOrders]);
+  useEffect(() => {
+    if (boot !== 'ready' || needAuth || !finOnRead || !dataCtx.current.central) { setFinRecs(null); return; }   // القواعد: المركز والمدير فقط
+    const gap = finLast.current ? Math.max(P3_DEBOUNCE_MS, P3_MIN_GAP_MS - (Date.now() - finLast.current)) : 0;
+    const h = setTimeout(async () => {
+      try { await p3Idle('fin'); if (!finLive.current) return;
+        const R = await finRecLoad(); if (!finLive.current) return;
+        if (!R || R.err) { setFinRecs(null); return; }
+        const V = await finRecVerify(opsRawNow.current || {}, R, orgNow.current).catch(() => R);
+        finLast.current = Date.now(); if (finLive.current) setFinRecs(V);
+      } catch { if (finLive.current) setFinRecs(null); }
+    }, gap);
+    return () => clearTimeout(h);
+  }, [boot, needAuth, finOnRead, finSig]);
+  useEffect(() => {
+    if (boot !== 'ready' || needAuth || !posOnRead) { setPosRecs(null); return; }
+    if (!netOn) return;   // دون اتصال: لا قراءة، والعرض من المستند (ops)
+    const gap = posLast.current ? Math.max(P3_DEBOUNCE_MS, P3_MIN_GAP_MS - (Date.now() - posLast.current)) : 0;
+    const h = setTimeout(async () => {
+      try { await p3Idle('pos'); if (!posLive.current) return;
+        const ctx = dataCtx.current, day = businessDay();
+        const W = await posrWinLoad(ctx.myBrIds, ctx.central, day); if (!posLive.current) return;
+        if (!W || W.err) { setPosRecs(null); return; }
+        const V = await posrWinVerify((opsRawNow.current || {}).posOrders || [], W).catch(() => W);
+        posLast.current = Date.now(); if (posLive.current) setPosRecs(V);
+      } catch { if (posLive.current) setPosRecs(null); }
+    }, gap);
+    return () => clearTimeout(h);
+  }, [boot, needAuth, posOnRead, posSig, netOn, brSetVer]);
 
   useEffect(() => {
     if (boot !== 'ready') return;
@@ -5409,7 +5453,7 @@ function PlatformApp() {
     let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null;
     // v42.2: علامات العرض (_clr*) لا تُحفظ أبدًا — تُنزع من أي إغلاق قبل الكتابة
     const unflag = (c) => { if (!c || typeof c !== 'object' || !Object.keys(c).some(k => k.startsWith('_clr'))) return c; const o = {}; Object.keys(c).forEach(k => { if (!k.startsWith('_clr')) o[k] = c[k]; }); return o; };
-    const ok = await writeOps(d => { let r = mutator(d); if (r && Array.isArray(r.invoices) && r.invoices !== d.invoices) { const st = pjStamp(d.invoices, r.invoices); if (st !== r.invoices) r = { ...r, invoices: st }; } if (r && Array.isArray(r.closings)) r.closings = r.closings.map(unflag); clBefore = d.closings; clAfter = r && r.closings; poBefore = d.posOrders; poAfter = r && r.posOrders; mcBefore = d.mktConsents; mcAfter = r && r.mktConsents; mmBefore = d.mktMerges; mmAfter = r && r.mktMerges; jmBefore = d.journalManual; jmAfter = r && r.journalManual;
+    const ok = await writeOps(d => { let r = mutator(d); if (r && Array.isArray(r.invoices) && r.invoices !== d.invoices) { const st = pjStamp(d.invoices, r.invoices); if (st !== r.invoices) r = { ...r, invoices: st }; } if (r && Array.isArray(r.closings)) r.closings = r.closings.map(unflag); if (r) P3_COLS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.75: علامات العرض لا تُحفظ */ clBefore = d.closings; clAfter = r && r.closings; poBefore = d.posOrders; poAfter = r && r.posOrders; mcBefore = d.mktConsents; mcAfter = r && r.mktConsents; mmBefore = d.mktMerges; mmAfter = r && r.mktMerges; jmBefore = d.journalManual; jmAfter = r && r.journalManual;
       fdB = { pi: d.invoices, si: d.salesInvoices, cv: d.cashVouchers }; fdA = r ? { pi: r.invoices, si: r.salesInvoices, cv: r.cashVouchers } : {}; return r; });
     if (ok && clAfter && clAfter !== clBefore && clrOn(orgNow.current)) clrQueue(clBefore, clAfter);   // بالخلفية وبالترتيب — لا يؤخر الحفظ
     if (ok && poAfter && poAfter !== poBefore && posrOn(orgNow.current)) posrQueue(poBefore, poAfter);
@@ -17814,6 +17858,298 @@ function fdVoidEntry(kind, r, reason, org, liveIds, at) {
 export { posOpenYms, posMcUse, POS_MC_TTL };
 export { fdSame, fdCore, FD_REF, flIncPlan, flIncMerge, FL_FULL_MS, fdVoidKeys, fdVoidSplit, fdVoidEntry };
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
+/* ══════ v56.75 — المرحلة 3 الخطوة 2: تحويل القراءة (التصميم §3.1 الخطوة 3 و§8.1) ══════
+   (1) finRecords.read [قرار المجلس بعد المراجعة المحاسبية: المحتوى والسداد (prog) من المستند ويُعلَّم اختلافهما للمراجعة؛ السجل يغلب في حالة القيد فقط؛ البصمة التالفة ⇒ المستند]:
+       فواتير الموردين والمبيعات والسندات والقيود اليدوية تُعرض من السجلات المحمية (fin_docs / fin_journal) مدموجة فوق
+       المستند كما يفعل clrMerge للإغلاقات: السجل يغلب في المحتوى والحالة والسداد (prog)؛ ما في المستند بلا سجل يبقى ظاهرًا بعلامة «بلا سجل»؛
+       السجل بلا مستند («زائد») لا يدخل المحرك ولا القوائم — قائمة مراجعة فقط (قرار المجلس)، والملغى بقرار المالك لا يُعرض أصلًا؛ الأرقام المرجعية (FD_REF) من المستند دائمًا.
+   (2) posRecords.read (POS 2b): فواتير يوم العمل الحالي (businessDay) من pos_orders فوق المستند؛ الأيام الأقدم كما هي (المستند/الأشهر).
+       المحتوى من المستند واختلافه عن السجل يُعلَّم للمراجعة، واختلاف حالة الإلغاء لا يُرجَّح فيه أحدهما: حالة المستند معروضة بعلامة وتُدرج للمراجعة (قرار المجلس).
+       دون اتصال أو عند أي خطأ ⇒ المستند وحده بصمت.
+   الكتابة لا تتغير (المستند أولًا ثم النسخ بالخلفية). التحميل تزايدي بنمط flLoad: نسخة الجهاز + where(at|updAt|decidedAt >= آخر لحظة − دقيقتان)،
+   قراءة كاملة أسبوعيًا أو إن نقصت النسخة المحلية عن آخر عدد؛ والشذوذ (ناقص/مختلف/زائد) يُتحقق منه سجلًا سجلًا من الخادم مرة لكل حالة.
+   المفتاحان مطفآن افتراضيًا، والتفعيل من «صيانة النظام» بعد مطابقة نظيفة فقط. */
+const finReadOn = (org) => fjOn(org) && !!(org.finRecords && org.finRecords.read);
+const posrReadOn = (org) => posrOn(org) && !!(org.posRecords && org.posRecords.read);
+const p3Obj = (t) => { if (typeof t !== 'string') return null; try { const v = JSON.parse(t); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
+/** يبني الناتج بترتيب حقول المستند (فلا يتغير شيء حين يتطابق الطرفان)، ثم أي حقل لا يعرفه المستند */
+function p3Order(b, m) { if (!b) return m; const o = {}; Object.keys(b).forEach(k => { if (k in m) o[k] = m[k]; }); Object.keys(m).forEach(k => { if (!(k in o)) o[k] = m[k]; }); return o; }
+const p3KeepUnder = (m, b) => { if (b) Object.keys(b).forEach(k => { if (k.startsWith('_')) m[k] = b[k]; }); return m; };
+/** فاتورة/سند من سجله: المحتوى من data والسداد من prog (السجل يغلب)، الصور المختصرة تُستعاد من المستند، والأرقام المرجعية من المستند */
+function fdReadItem(kind, r, b) {
+  const d = p3Obj(r && r.data); if (!d) return null;
+  const m = clrRestore(d, b);
+  if (kind !== 'cv') { const p = clrRestore(p3Obj(r.prog) || {}, b); FD_KINDS[kind].prog.forEach(k => { delete m[k]; }); Object.assign(m, p); }
+  (FD_REF[kind] || []).forEach(k => { delete m[k]; if (b && (k in b)) m[k] = b[k]; });
+  p3KeepUnder(m, b); m.id = b ? b.id : String((r && r.id) || '').slice(kind.length + 1);
+  return p3Order(b, m);
+}
+const P3_ST0 = () => ({ fromRec: 0, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0, progDiff: 0 });
+/** صف مراجعة لسجل زائد (بلا مستند) — لا يدخل القوائم ولا المحرك */
+const p3RevRow = (kind, y, r) => ({ kind, id: String((y && y.id) || (r && r.id) || ''), no: String((y && (y.no || y.invoiceNo || y.title)) || ''), date: String((y && y.date) || (r && r.date) || '').slice(0, 10),
+  amount: Math.round((Number(y && (y.total != null ? y.total : y.amount)) || 0) * 100) / 100 });
+const p3Same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function fdReadMerge(kind, list, recs, org) {
+  const st = P3_ST0(), out = [], seen = new Set(), V = fdVoidKeys(org), review = [];   // الزائد ومختلف المحتوى والبصمة: للمراجعة فقط
+  const R = new Map((recs || []).filter(r => r && r.kind === kind).map(r => [String(r.id), r]));
+  (list || []).forEach(x => {
+    if (!x || typeof x !== 'object') { out.push(x); return; }
+    const k = fdKey(kind, x.id), r = fdOk(x) ? R.get(k) : null;
+    if (!r) { if (kind === 'cv' && !cvLive(x)) { out.push(x); return; }   // السند المعلّق/المرفوض لا يُنسخ أصلًا (fdLive) — ليس «بلا سجل»
+      st.unrec++; out.push({ ...x, _fdUnrec: true }); return; }
+    seen.add(k);
+    if (!p3Obj(r.data)) { st.bad++; st.unrec++; out.push({ ...x, _fdUnrec: true }); return; }
+    // قرار المجلس (المراجعة المحاسبية): بصمة السجل لا تطابق نصه ⇒ المستند يُعرض كما هو والسجل للمراجعة
+    if (r.digest !== sha256Hex(String(r.data))) { st.badDigest++; out.push({ ...x, _fdDigestBad: true }); review.push({ ...p3RevRow(kind, x, r), why: 'digest' }); return; }
+    // قرار المجلس: المحتوى والسداد (prog) من المستند دائمًا — اختلاف المحتوى (كإعادة تصنيف تخطّاها النسخ) واختلاف السداد (دفعة لم تُنسخ بعد؛
+    //   والقواعد fdUpdate لا تحرس محتوى prog) يُعلَّمان ويُدرجان للمراجعة، ولا يُطبَّق شيء من السجل على المعروض
+    const y = { ...x };
+    if (kind !== 'cv' && r.prog !== fdProg(kind, x)) { st.progDiff++; y._fdProgDiff = true; review.push({ ...p3RevRow(kind, x, r), why: 'prog' }); }
+    if (!fdSame(kind, r.data, fdData(kind, x))) { st.contentDiff++; y._fdContentDiff = true; review.push({ ...p3RevRow(kind, x, r), why: 'content' }); }
+    st.fromRec++; out.push(y);
+  });
+  R.forEach((r, k) => { if (seen.has(k)) return; if (V.has(k)) { st.voided++; return; }
+    const y = fdReadItem(kind, r, null); st.extra++; if (!y) st.bad++; review.push(p3RevRow(kind, y, r)); });
+  return { list: out, stats: st, review };
+}
+/** قيد يدوي من سجله: المحتوى والحالة من السجل؛ تفاصيل القرار (من اعتمد ومتى) من المستند */
+function fjReadItem(r, b) {
+  const d = p3Obj(r && r.data); if (!d) return null;
+  const m = clrRestore(d, b);
+  if (b) Object.keys(b).forEach(k => { if (FJ_STATE_KEYS.includes(k)) m[k] = b[k]; });
+  p3KeepUnder(m, b);
+  const s = ['pending', 'posted', 'rejected'].includes(r.status) ? r.status : null;
+  if (s && fjStatus(m) !== s) { m.status = s; if (!b && s === 'rejected' && r.reason) m.rejectReason = String(r.reason); }
+  m.id = b ? b.id : String(r.id || '');
+  return p3Order(b, m);
+}
+function fjReadMerge(list, recs) {
+  const st = P3_ST0(), out = [], seen = new Set(), review = [], R = new Map((recs || []).filter(Boolean).map(r => [String(r.id), r]));
+  (list || []).forEach(x => {
+    if (!x || typeof x !== 'object') { out.push(x); return; }
+    const r = fjOkId(x.id) ? R.get(String(x.id)) : null;
+    if (!r) { st.unrec++; out.push({ ...x, _fjUnrec: true }); return; }
+    seen.add(String(x.id));
+    if (!p3Obj(r.data)) { st.bad++; st.unrec++; out.push({ ...x, _fjUnrec: true }); return; }
+    if (r.digest !== sha256Hex(String(r.data))) { st.badDigest++; out.push({ ...x, _fjDigestBad: true }); review.push({ ...p3RevRow('je', x, r), why: 'digest' }); return; }
+    // قرار المجلس: سطور القيد ومحتواه من المستند (الاختلاف للمراجعة)؛ الحالة من السجل لأن القواعد تحرس انتقالها، واختلافها يُعلَّم للمراجعة
+    const y = { ...x }, s = ['pending', 'posted', 'rejected'].includes(r.status) ? r.status : null;
+    if (s && fjStatus(x) !== s) { y.status = s; st.statusDiff++; y._fjStatusDiff = true;
+      review.push({ ...p3RevRow('je', x, r), why: 'status', doc: fjStatus(x), rec: s, docBy: String(x.approvedBy || x.rejectedBy || x.decidedBy || ''), recBy: String(r.decidedBy || '—') }); }
+    if (!p3Same(y, x)) st.fixed++;
+    if (r.data !== fjData(x)) { st.contentDiff++; y._fjContentDiff = true; review.push({ ...p3RevRow('je', x, r), why: 'content' }); }
+    st.fromRec++; out.push(p3Order(x, y));
+  });
+  R.forEach((r, k) => { if (seen.has(k)) return; const y = fjReadItem(r, null); st.extra++; if (!y) st.bad++; review.push(p3RevRow('je', y, r)); });
+  return { list: out, stats: st, review };
+}
+/** فاتورة نقطة بيع من سجلها — للسجل الزائد وحده (قائمة المراجعة): المحتوى من data والإلغاء من status/voidData */
+function posrReadItem(r, b) {
+  const d = p3Obj(r && r.data); if (!d) return null;
+  const m = clrRestore(d, b);
+  if (b) Object.keys(b).forEach(k => { if (k === 'pending') m[k] = b[k]; });
+  p3KeepUnder(m, b);
+  // قرار المجلس: حالة الإلغاء لا يُرجَّح فيها السجل على المستند — حالة المستند وتفاصيل إلغائه كما هي (posrReadMerge يعلّم الاختلاف للمراجعة)
+  if (b) POSR_VOID_KEYS.forEach(k => { if (k in b) m[k] = b[k]; });
+  else if (r.status === 'void') { const v = p3Obj(r.voidData) || {}; m.status = 'void'; if (v.by) m.voidBy = v.by; if (v.at) m.voidAt = v.at; if (v.reason) m.voidReason = v.reason; if (v.note) m.voidNote = v.note; }
+  else m.status = 'paid';
+  m.id = b ? b.id : String(r.id || '');
+  return p3Order(b, m);
+}
+function posrReadMerge(orders, recs, day) {
+  const st = P3_ST0(), out = [], seen = new Set(), review = [], R = new Map((recs || []).filter(r => r && r.date === day).map(r => [String(r.id), r]));
+  (orders || []).forEach(o => {
+    if (!o || typeof o !== 'object' || o.date !== day) { out.push(o); return; }
+    const r = posrOkId(o.id) ? R.get(String(o.id)) : null;
+    if (!r) { st.unrec++; out.push({ ...o, _posrUnrec: true }); return; }
+    seen.add(String(o.id));
+    if (p3Obj(r.data) && r.digest !== sha256Hex(String(r.data))) { st.badDigest++; out.push({ ...o, _posrDigestBad: true }); review.push({ ...p3RevRow('pos', o, r), why: 'digest' }); return; }   // المستند يُعرض
+    if (!p3Obj(r.data)) { st.bad++; st.unrec++; out.push({ ...o, _posrUnrec: true }); return; }
+    // قرار المجلس: محتوى الفاتورة من المستند (كالفواتير والقيود)، واختلافه عن السجل يُعلَّم للمراجعة؛ حالة الإلغاء كما قُرّر (حالة المستند + علامة)
+    const y = { ...o };
+    if (r.digest !== sha256Hex(posrData(o))) { st.contentDiff++; y._posrContentDiff = true; review.push({ ...p3RevRow('pos', o, r), why: 'content' }); }
+    if ((r.status === 'void') !== (o.status === 'void')) { st.statusDiff++; y._posrStatusDiff = r.status === 'void' ? 'void' : 'paid'; review.push({ ...p3RevRow('pos', o, r), why: 'status', doc: o.status === 'void' ? 'void' : 'paid', rec: r.status === 'void' ? 'void' : 'paid' }); }
+    st.fromRec++; out.push(y);   // المعروض المستند نفسه (بعلامات فقط) — لا «تصحيح» من السجل
+  });
+  R.forEach((r, k) => { if (seen.has(k)) return; const y = posrReadItem(r, null); st.extra++; if (!y) st.bad++; review.push({ ...p3RevRow('pos', y, r), why: 'extra' }); });
+  return { list: out, stats: st, review };
+}
+/** ops المعروضة: المفتاح مطفأ أو لا سجلات محمّلة ⇒ المستند نفسه حرفيًا (المرجع نفسه) */
+function p3ReadOps(org, raw, fin, pos, day) {
+  let o = raw; const view = {};
+  if (finReadOn(org) && fin && Array.isArray(fin.docs) && Array.isArray(fin.journal)) {
+    o = { ...o }; const s = {};
+    const rv = [];
+    Object.keys(FD_KINDS).forEach(k => { const col = FD_KINDS[k].col; if (!Array.isArray(raw[col])) return; const M = fdReadMerge(k, raw[col], fin.docs, org); o[col] = M.list; s[k] = M.stats; rv.push(...M.review); });
+    if (Array.isArray(raw.journalManual)) { const M = fjReadMerge(raw.journalManual, fin.journal); o.journalManual = M.list; s.je = M.stats; rv.push(...M.review); }
+    view.fin = s; view.finReview = rv;
+  }
+  if (posrReadOn(org) && pos && Array.isArray(pos.list) && pos.day === day && Array.isArray(raw.posOrders)) {
+    if (o === raw) o = { ...o };
+    const M = posrReadMerge(raw.posOrders, pos.list, day); o.posOrders = M.list; view.pos = M.stats; view.posReview = M.review;
+  }
+  return { ops: o, view };
+}
+/** علامات العرض (_fd* / _fj* / _posr*) لا تُحفظ أبدًا — المصفوفة نفسها إن خلت منها */
+const P3_FLAG = /^_(fd|fj|posr)[A-Z]/;
+const P3_COLS = ['invoices', 'salesInvoices', 'cashVouchers', 'journalManual', 'posOrders'];
+function p3Unflag(list) {
+  if (!Array.isArray(list) || !list.some(x => x && typeof x === 'object' && Object.keys(x).some(k => P3_FLAG.test(k)))) return list;
+  return list.map(x => { if (!x || typeof x !== 'object' || !Object.keys(x).some(k => P3_FLAG.test(k))) return x; const o = {}; Object.keys(x).forEach(k => { if (!P3_FLAG.test(k)) o[k] = x[k]; }); return o; });
+}
+/** التفعيل بعد مطابقة نظيفة فقط: القيود والأنواع الثلاثة — ناقص 0 · مختلف 0 · زائد 0 (الأرقام المرجعية والملغى بقرار المالك مسموحان) */
+function finReadGate(rep) {
+  if (!rep) return { ok: false, why: 'اضغط «مطابقة» أولًا — القراءة من السجلات لا تُفعَّل إلا بعد مطابقة كاملة بلا فروق' };
+  if (rep.docsErr) return { ok: false, why: 'تعذّرت قراءة سجلات الفواتير والسندات — أعد المطابقة' };
+  const D = rep.docs || {}; if (!Object.keys(FD_KINDS).every(k => D[k])) return { ok: false, why: 'المطابقة لم تشمل الفواتير والسندات — أعد المطابقة' };
+  const parts = [['القيود اليدوية', rep], ...Object.keys(FD_KINDS).map(k => [FD_KINDS[k].ar, D[k]])];
+  const n = (a) => (Array.isArray(a) ? a.length : 0);
+  const bad = parts.filter(([, x]) => n(x.missing) || n(x.differ) || n(x.extra));
+  return bad.length ? { ok: false, why: 'فروق قائمة في: ' + bad.map(([t, x]) => t + ' (ناقص ' + n(x.missing) + ' · مختلف ' + n(x.differ) + ' · زائد ' + n(x.extra) + ')').join('، ') } : { ok: true, why: '' };
+}
+/** نقطة البيع: فواتير الفترة المفتوحة (بعد تاريخ الإقفال) — ناقص 0 · مختلف 0. الزائد طبيعي (مؤرشف) كما في posrCompare */
+function posrReadGate(rep) {
+  if (!rep || !rep.open) return { ok: false, why: 'اضغط «مطابقة» أولًا — القراءة من السجلات لا تُفعَّل إلا بعد مطابقة كاملة للفترة المفتوحة' };
+  const o = rep.open; if (o.missing.length || o.differ.length) return { ok: false, why: 'فروق في الفترة المفتوحة: ناقص ' + o.missing.length + ' · مختلف ' + o.differ.length };
+  return { ok: true, why: '' };
+}
+/* ── التحميل التزايدي (نمط flLoad v56.69) ── */
+const P3_INC_KEY = 'mq_p3_inc_v1', P3_VERIFY_MAX = 25, P3_DEBOUNCE_MS = 3000, P3_MIN_GAP_MS = 15000, POSR_NOIDX_MS = 10 * 60000;
+/** آخر لحظة كتابة للسجل: الإنشاء at، وتحديث السداد updAt (fin_docs)، والقرار decidedAt (fin_journal) */
+const p3AtMs = (r) => Math.max(flAtMs({ at: r && r.at }), flAtMs({ at: r && r.updAt }), flAtMs({ at: r && r.decidedAt }));
+/** خطة القراءة: كما flIncPlan، ونطاق مختلف (يوم عمل آخر أو فروع أخرى لنقطة البيع) ⇒ قراءة كاملة للنافذة */
+function p3IncPlan(mk, cachedN, now, scope) {
+  if (scope != null && mk && mk.scope !== scope) return { full: true, why: 'scope' };
+  return flIncPlan(mk, cachedN, now);
+}
+/** الدمج: المحلي ثم الجديد فوقه، وما ثبت حذفه على الخادم (gone) يُزال */
+function p3IncMerge(cached, fresh, gone) {
+  const M = new Map((cached || []).map(r => [r.id, r])); (fresh || []).forEach(r => M.set(r.id, r)); (gone || []).forEach(id => M.delete(id));
+  return [...M.values()];
+}
+const p3Marker = (L, full, scope) => ({ n: L.length, maxAt: L.reduce((a, r) => Math.max(a, p3AtMs(r)), 0), full, ...(scope != null ? { scope } : {}) });
+/** ما يُتحقق منه سجلًا سجلًا: لكل حالة شذوذ بصمتها — لا يُعاد التحقق من الحالة نفسها، وبحد أقصى للدفعة */
+function p3VerifyPick(cands, memo, cap) {
+  const out = [], seen = new Set();
+  (cands || []).forEach(x => { const k = x.col + '/' + x.id; if (seen.has(k) || (memo && memo.get(k) === x.sig)) return; seen.add(k); out.push(x); });
+  return out.slice(0, cap == null ? P3_VERIFY_MAX : cap);
+}
+const p3SigOf = (r, b) => (r ? String(r.digest || '') + '|' + String(r.prog || '') + '|' + String(r.status || '') + '|' + p3AtMs(r) : '-') + '|' + (b ? sha256Hex(JSON.stringify(b)).slice(0, 16) : '-');
+/** حالات الشذوذ بين المستند والسجلات المحمّلة: ناقص · مختلف · زائد (غير الملغى بقرار المالك) */
+function finReadAnomalies(raw, R, org) {
+  const out = [], D = (R && R.docs) || [], J = (R && R.journal) || [], RD = new Map(D.map(r => [r.id, r])), RJ = new Map(J.map(r => [r.id, r]));
+  Object.keys(FD_KINDS).forEach(k => { const L = (raw && raw[FD_KINDS[k].col]) || []; const c = fdCompare(k, L, D);
+    [...c.missing, ...c.differ].forEach(x => { const id = fdKey(k, x.id); out.push({ col: 'fin_docs', id, sig: p3SigOf(RD.get(id), x) }); });
+    fdVoidSplit(k, c.extra, org).extra.forEach(r => out.push({ col: 'fin_docs', id: r.id, sig: p3SigOf(r, null) })); });
+  const j = fjCompare((raw && raw.journalManual) || [], J);
+  [...j.missing, ...j.differ].forEach(x => out.push({ col: 'fin_journal', id: String(x.id), sig: p3SigOf(RJ.get(String(x.id)), x) }));
+  j.extra.forEach(r => out.push({ col: 'fin_journal', id: r.id, sig: p3SigOf(r, null) }));
+  return out;
+}
+function posrReadAnomalies(orders, recs, day) {
+  const L = (orders || []).filter(o => o && o.date === day), D = (recs || []).filter(r => r && r.date === day), RM = new Map(D.map(r => [r.id, r]));
+  const c = posrCompare(L, D);
+  return [...c.missing, ...c.differ].map(o => ({ col: 'pos_orders', id: String(o.id), sig: p3SigOf(RM.get(String(o.id)), o) }))
+    .concat(c.extra.map(r => ({ col: 'pos_orders', id: r.id, sig: p3SigOf(r, null) })));
+}
+let _p3Memo = new Map(), _finView = { at: 0 }, _posrView = { at: 0 }, _p3Raw = null, _posrNoIdx = 0, _posrWin = null;
+const finViewStats = () => _finView, posrViewStats = () => _posrView;
+/** المستند الخام قبل الدمج (للمطابقة من «صيانة النظام» والقراءة مفعّلة) — null إن لم يُدمج شيء */
+const p3RawOps = () => _p3Raw;
+const p3SetView = (raw, view, reads) => { _p3Raw = raw;
+  const sum = (s) => Object.values(s || {}).reduce((a, x) => { Object.keys(x).forEach(k => { a[k] = (a[k] || 0) + x[k]; }); return a; }, P3_ST0());
+  if (view.fin) _finView = { at: Date.now(), ...sum(view.fin), kinds: view.fin, review: view.finReview || [], reads: (reads && reads.fin) || _finView.reads || null, err: _finErr };
+  if (view.pos) _posrView = { at: Date.now(), ...view.pos, review: view.posReview || [], reads: (reads && reads.pos) || _posrView.reads || null, err: _posrErr }; };
+/** آخر خطأ تحميل (مثل permission-denied لمستخدم مركزي بلا تحقق ثنائي) — يظهر في البطاقة */
+let _finErr = '', _posrErr = '';
+const p3LoadErr = () => ({ fin: _finErr, pos: _posrErr });
+const p3Rows = (s) => s.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
+const p3Uniq = (L) => [...new Map(L.map(r => [r.id, r])).values()];
+const p3MkGet = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+const p3MkSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
+/** قراءة مجموعة تزايديًا: o = { key, full:[queries], since:(ts)=>[queries], scope?, keep?, forceFull?, fallback?, onNoIdx? } */
+async function p3IncLoad(c, o) {
+  const mk = p3MkGet(o.key), keep = o.keep || (() => true);
+  let cached = null;
+  if (!o.forceFull && typeof c.f.getDocsFromCache === 'function') { try { cached = p3Uniq((await Promise.all(o.full.map(q => c.f.getDocsFromCache(q)))).flatMap(p3Rows)).filter(keep); } catch { cached = null; } }
+  const plan = cached ? p3IncPlan(mk, cached.length, Date.now(), o.scope) : { full: true, why: o.forceFull ? 'forced' : 'nocache' };
+  if (!plan.full) {
+    try {
+      const qs = o.since(c.f.Timestamp.fromMillis(plan.since));
+      const fresh = p3Uniq((await ctlTimeout(Promise.all(qs.map(q => c.f.getDocs(q))), 30000)).flatMap(p3Rows)).filter(keep);
+      const L = p3IncMerge(cached, fresh); p3MkSet(o.key, p3Marker(L, mk.full, o.scope));
+      return { list: L, full: false, reads: qs.length + fresh.length, why: 'inc' };
+    } catch (e) { if (!(o.fallback && /failed-precondition/i.test(String((e && e.code) || '')))) throw e; if (o.onNoIdx) o.onNoIdx(); }
+  }
+  const L = p3Uniq((await ctlTimeout(Promise.all(o.full.map(q => c.f.getDocs(q))), 60000)).flatMap(p3Rows)).filter(keep);
+  p3MkSet(o.key, p3Marker(L, Date.now(), o.scope));
+  return { list: L, full: true, reads: Math.max(o.full.length, L.length), why: plan.why || 'full' };
+}
+/** القيود والفواتير والسندات المحمية (المركز والمدير فقط — كما تسمح القواعد) */
+async function finRecLoad() {
+  const c = await ctlIdentity(); if (!c) return null;
+  const pid = tenantFirebase().projectId || '', col = (n) => c.f.collection(c.f.db, n), w = (n, f, ts) => c.f.query(col(n), c.f.where(f, '>=', ts));
+  try {
+    const D = await p3IncLoad(c, { key: P3_INC_KEY + ':fd:' + pid + ':' + c.email, full: [col('fin_docs')], since: (ts) => [w('fin_docs', 'at', ts), w('fin_docs', 'updAt', ts)] });
+    const J = await p3IncLoad(c, { key: P3_INC_KEY + ':fj:' + pid + ':' + c.email, full: [col('fin_journal')], since: (ts) => [w('fin_journal', 'at', ts), w('fin_journal', 'decidedAt', ts)] });
+    _finErr = '';
+    return { docs: D.list, journal: J.list, reads: D.reads + J.reads, full: D.full || J.full, why: D.why + '/' + J.why };
+  } catch (e) { _finErr = (e && e.code) || 'error'; return { err: _finErr }; }
+}
+/** التحقق الفردي: يُقرأ كل سجل شاذ من الخادم (getDoc) — المحذوف يُزال من النسخة المحلية ويُصحَّح عدد العلامة */
+async function p3Verify(cands, lists, keys) {
+  const pick = p3VerifyPick(cands, _p3Memo, P3_VERIFY_MAX); if (!pick.length) return { lists, n: 0 };
+  const c = await ctlIdentity(); if (!c) return { lists, n: 0 };
+  const got = await ctlTimeout(Promise.all(pick.map(x => c.f.getDoc(c.f.doc(c.f.db, x.col, x.id)))), 30000);
+  const out = { ...lists };
+  Object.keys(lists).forEach(col => {
+    const mine = pick.map((x, i) => [x, got[i]]).filter(([x]) => x.col === col); if (!mine.length) return;
+    const fresh = mine.filter(([, d]) => d && d.exists()).map(([, d]) => ({ id: d.id, ...(d.data() || {}) }));
+    const gone = mine.filter(([, d]) => d && !d.exists()).map(([x]) => x.id);
+    out[col] = p3IncMerge(lists[col], fresh, gone);
+    if (keys && keys[col]) { const mk = p3MkGet(keys[col]); if (mk) p3MkSet(keys[col], { ...mk, n: out[col].length }); }
+  });
+  pick.forEach(x => _p3Memo.set(x.col + '/' + x.id, x.sig));
+  return { lists: out, n: pick.length };
+}
+async function finRecVerify(raw, R, org) {
+  const cands = finReadAnomalies(raw, R, org); if (!cands.length) return { ...R, verified: 0 };
+  const c = await ctlIdentity(); const pid = tenantFirebase().projectId || '', em = (c && c.email) || '';
+  const V = await p3Verify(cands, { fin_docs: R.docs, fin_journal: R.journal }, { fin_docs: P3_INC_KEY + ':fd:' + pid + ':' + em, fin_journal: P3_INC_KEY + ':fj:' + pid + ':' + em });
+  return { ...R, docs: V.lists.fin_docs, journal: V.lists.fin_journal, verified: V.n, reads: (R.reads || 0) + V.n };
+}
+/** نافذة يوم العمل لنقطة البيع: المركز استعلام واحد لكل الفروع، والفرع لكل فرع (كما تسمح القواعد sigRead).
+ *  التزايدي للفرع يحتاج الفهرس (branchId, at) — إن لم يُنشر بعد (failed-precondition) تُقرأ النافذة كاملة مرة كل 10 دقائق على الأكثر. */
+async function posrWinLoad(branchIds, central, day) {
+  const c = await ctlIdentity(); if (!c) return null;
+  const brs = [...new Set((branchIds || []).filter(Boolean))].sort().slice(0, 30), scope = day + '|' + (central ? '*' : brs.join(','));
+  if (!central && !brs.length) return null;
+  if (!central && _posrNoIdx && Date.now() - _posrNoIdx < POSR_NOIDX_MS && _posrWin && _posrWin.scope === scope) return { ..._posrWin, reads: 0, why: 'noidx-wait' };
+  const pid = tenantFirebase().projectId || '', col = c.f.collection(c.f.db, 'pos_orders'), W = c.f.where;
+  const full = central ? [c.f.query(col, W('date', '==', day))] : brs.map(b => c.f.query(col, W('branchId', '==', b), W('date', '==', day)));
+  const since = (ts) => central ? [c.f.query(col, W('at', '>=', ts))] : brs.map(b => c.f.query(col, W('branchId', '==', b), W('at', '>=', ts)));
+  const keep = (r) => !!r && r.date === day && (central || brs.includes(r.branchId));
+  try {
+    const R = await p3IncLoad(c, { key: P3_INC_KEY + ':pos:' + pid + ':' + c.email, full, since, scope, keep, fallback: !central, forceFull: !central && !!_posrNoIdx, onNoIdx: () => { _posrNoIdx = Date.now(); } });
+    if (!central && _posrNoIdx && R.full) _posrNoIdx = Date.now();
+    _posrWin = { day, scope, list: R.list, reads: R.reads, full: R.full, why: R.why }; _posrErr = '';
+    return _posrWin;
+  } catch (e) { _posrErr = (e && e.code) || 'error'; return { err: _posrErr }; }
+}
+async function posrWinVerify(orders, W) {
+  const cands = posrReadAnomalies(orders, W.list, W.day); if (!cands.length) return { ...W, verified: 0 };
+  const V = await p3Verify(cands, { pos_orders: W.list }, null);
+  const list = V.lists.pos_orders.filter(r => r && r.date === W.day);
+  if (_posrWin && _posrWin.scope === W.scope) _posrWin = { ..._posrWin, list };
+  return { ...W, list, verified: V.n, reads: (W.reads || 0) + V.n };
+}
+/** ينتظر انتهاء النسخ بالخلفية من هذا الجهاز (كي لا يُقرأ سجل قبل تحديثه) — بحد 15 ثانية */
+const p3Idle = (which) => Promise.race([(which === 'pos' ? _posrChain : _fjChain).catch(() => null), new Promise(r => setTimeout(r, 15000))]);
+/** بصمة رخيصة لتغيّر المصفوفات المعنية (لإطلاق المزامنة التزايدية فقط عند تغيّرها فعلًا) */
+const p3Sig = (arrs) => { let h = 2166136261; const s = JSON.stringify(arrs || []); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return s.length + ':' + (h >>> 0).toString(36); };
+export { finReadOn, posrReadOn, fdReadItem, fdReadMerge, fjReadItem, fjReadMerge, posrReadItem, posrReadMerge, p3ReadOps, p3Unflag, P3_COLS, finReadGate, posrReadGate,
+  p3AtMs, p3IncPlan, p3IncMerge, p3Marker, p3VerifyPick, finReadAnomalies, posrReadAnomalies, finViewStats, posrViewStats, p3RawOps, p3SetView, p3Sig, p3Idle, p3LoadErr,
+  p3IncLoad, finRecLoad, finRecVerify, posrWinLoad, posrWinVerify, P3_DEBOUNCE_MS, P3_MIN_GAP_MS, P3_VERIFY_MAX };
 /* ══════ v56.73 — المرحلة 3 الخطوة 1: أوصاف الأنواع القائمة لمكتبة السجلات العامة (rec-core.js) ══════
    التصميم: docs/architecture/PHASE3_DATA_FOUNDATION_DESIGN.md §3.2 و§3.4. الدوال القائمة (clr، posr، fj، fd، mkc، lyt) لا تتغير
    ولا تستدعي هذه الأوصاف في هذا الإصدار — اختبار التكافؤ (tests/phase3-73.test.mjs) يثبت أن المكتبة بهذه الأوصاف تعطي النتائج نفسها حرفيًا،
@@ -17866,9 +18202,9 @@ const opsTierOf = (col) => OPS_TIER.A0.includes(col) ? 'A0' : OPS_TIER.A1.includ
 /** مفتاح القراءة: 'on' مفعّل · 'off' قائم مطفأ · 'none' غير مبني بعد · 'verify' يُقرأ للتحقق فقط */
 function opsRecMirrorOf(org, col) {
   if (col === 'closings') return { to: 'closings', on: clrOn(org), read: clrRead(org) ? 'on' : 'off', flag: 'closingRecords' };
-  if (col === 'posOrders') return { to: 'pos_orders', on: posrOn(org), read: 'none', flag: 'posRecords' };
-  if (['invoices', 'salesInvoices', 'cashVouchers'].includes(col)) return { to: 'fin_docs', on: fjOn(org), read: 'none', flag: 'finRecords' };
-  if (col === 'journalManual') return { to: 'fin_journal', on: fjOn(org), read: 'none', flag: 'finRecords' };
+  if (col === 'posOrders') return { to: 'pos_orders', on: posrOn(org), read: posrReadOn(org) ? 'on' : 'off', flag: 'posRecords' };   // v56.75: مفتاح القراءة (2b) مبني
+  if (['invoices', 'salesInvoices', 'cashVouchers'].includes(col)) return { to: 'fin_docs', on: fjOn(org), read: finReadOn(org) ? 'on' : 'off', flag: 'finRecords' };
+  if (col === 'journalManual') return { to: 'fin_journal', on: fjOn(org), read: finReadOn(org) ? 'on' : 'off', flag: 'finRecords' };   // v56.75
   if (col === 'mktConsents') return { to: 'mkt_consents', on: grrOn(org), read: 'none', flag: 'growthRecords' };
   if (col === 'mktMerges') return { to: 'mkt_merges', on: mkmOn(org), read: mkmSrcOn(org) ? 'verify' : 'off', flag: 'growthRecords' };
   return null;
