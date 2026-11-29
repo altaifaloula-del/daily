@@ -1,0 +1,277 @@
+/**
+ * v56.78 — المرحلة 3 الأولوية 4 (docs/architecture/PHASE3_DATA_FOUNDATION_DESIGN.md §2.3، §2.4، §3.1 الخطوة 1، §3.3 الأولوية 4، §3.4):
+ *   نسخ موازٍ لسجلات الخزينة والرواتب إلى ops_rec بمكتبة v56.76 نفسها (opsrPlan/opsrExec/opsrCompare/opsrSeed)، بمفتاح منفصل org.opsRecords.trs.on مطفأ افتراضيًا.
+ *   ١) جدول السياسات: OPST_POLICY في App.jsx = opsPolT(t) في firestore.rules وقواعد المنشآت حرفيًا، والنطاق من CORE_COLS/BR_COLS.
+ *   ٢) المطفأ ⇒ لا كتابة إطلاقًا والمحرك نفسه بالهللة، ونسخ المخزون لا يتأثر.
+ *   ٣) خطة النسخ لكل نوع: إنشاء، تعديل قبل الاعتماد، تخطٍّ بعده (frozen)، وإلغاء ما حُذف.
+ *   ٤) الشكل والبصمة، ٥) الدفعات والاسترداد والبذر، ٦) المطابقة والتشخيص وExcel، ٧) لا استثناء تلقائي في الخزينة، ٨) مفاتيح الدليل لأجهزة الفروع.
+ * كل البيانات وهمية.
+ */
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { buildEngine } from './build-engine.mjs';
+
+let E;
+before(async () => { E = await buildEngine(); });
+const J = (x) => JSON.stringify(x);
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+// opsPolT(t) في القواعد: سطر لكل نوع «t == '<النوع>' ? { … } :»
+const rulesPolicyT = (file) => { const s = fs.readFileSync(file, 'utf8'), out = {};
+  for (const m of s.matchAll(/^\s*t == '(\w+)' \? (\{.*\}) :$/gm)) out[m[1]] = JSON.parse(m[2].replace(/'/g, '"'));
+  assert.ok(Object.keys(out).length, 'opsPolT(t) في ' + file); return out; };
+const rulesShape = () => { const s = fs.readFileSync('firestore.rules', 'utf8'), b = s.slice(s.indexOf('function orShape('));
+  const only = JSON.parse(b.match(/hasOnly\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')), all = JSON.parse(b.match(/hasAll\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')); return { only, all }; };
+
+const org0 = () => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'الأول', isActive: true }, { id: 'b2', name: 'الثاني', isActive: true }], taxCfg: { enabled: true, rate: 15 },
+  employees: [{ id: 'e1', name: 'موظف', branchId: 'b1', baseSalary: 4000, isActive: true }], deliveryApps: [{ id: 'ap1', n: 'تطبيق' }] });
+const ON = (o) => ({ ...o, opsRecords: { trs: { on: true, since: '2026-11-29T00:00:00Z' } } });
+const ops0 = () => ({
+  transfers: [{ id: 'tr1', closingId: 'c1', date: '2026-11-02', branchId: 'b1', branchName: 'الأول', amount: 1500, referenceNo: 'R1', status: 'pending' }],
+  disbursements: [{ id: 'ds1', date: '2026-11-03', category: 'مصروفات إدارية', amount: 300, beneficiary: 'مورد', method: 'cash', by: 'م', byId: 'u1', createdAt: '2026-11-03T08:00:00Z' },
+    { id: 'ds2', date: '2026-11-04', category: 'مصروفات إدارية', amount: 200, beneficiary: 'مورد', method: 'cash', by: 'م', byId: 'u1', createdAt: '2026-11-04T08:00:00Z', status: 'pending' }],
+  advances: [{ id: 'ad1', employeeId: 'e1', employeeName: 'موظف', branchId: 'b1', branchName: 'الأول', type: 'advance', amount: 500, date: '2026-11-05', month: '2026-11', reason: 'سلفة', paymentMethod: 'cash' },
+    { id: 'ad2', employeeId: 'e1', employeeName: 'موظف', branchId: 'b1', type: 'discipline_penalty', amount: 50, month: '2026-11', reason: 'جزاء' }],
+  fixedExpenses: [{ id: 'fx1', branchId: 'b1', branchName: 'الأول', month: '2026-11', rentAmount: 3000, electricityBill: 400, waterBill: 50, internetBill: 100, otherBills: 0, isPaid: false }],
+  ledgerEntries: [{ id: 'le1', partnerKey: 'emp:e1', date: '2026-11-28', month: '2026-11', kind: 'salary_accrual', desc: 'استحقاق راتب', src: 'salary', debit: 0, credit: 4000 }],
+  closingInvPays: [{ id: 'cip1', refId: 'inv1', supplierId: 's1', amount: 120, date: '2026-11-06', by: 'م', at: '2026-11-06T09:00:00Z', fund: '1101' }],
+  appSettlements: [{ id: 'as1', appId: 'ap1', date: '2026-11-07', deposit: 900, deductions: 100, note: '', by: 'م', createdAt: '2026-11-07T09:00:00Z' }],
+  posShifts: [{ id: 'ps1', branchId: 'b1', dev: 'd1', devName: 'جهاز', openedAt: '2026-11-08T08:00:00Z', openedBy: 'ك', openingCash: 200, status: 'open', date: '2026-11-08' }],
+  productSales: [{ id: 'psl1', branchId: 'b1', from: '2026-11-01', to: '2026-11-07', lines: [{ productId: 'p1', qty: 12 }], by: 'م', at: '2026-11-08T10:00:00Z' }] });
+
+/** SDK وهمي (نمط phase3-76): الإنشاء على موجود مرفوض، والتعديل لغير موجود not-found */
+function fakeC(o = {}) {
+  const st = { docs: new Map(o.docs || []), writes: 0, commits: 0, reads: 0, ops: [] };
+  const val = (cur, d) => { const x = { ...(cur || {}) }; Object.entries(d).forEach(([k, v]) => { x[k] = v && v.__inc ? (Number(x[k]) || 0) + v.__inc : v && v.__ts ? 'T' : v; }); return x; };
+  const apply = (op, r, d) => { if (op === 'set') { if (st.docs.has(r.id)) throw Object.assign(new Error('denied'), { code: 'permission-denied' }); st.docs.set(r.id, val(null, d)); }
+    else { if (!st.docs.has(r.id)) throw Object.assign(new Error('nf'), { code: 'not-found' }); st.docs.set(r.id, val(st.docs.get(r.id), d)); } st.writes++; st.ops.push([op, r.id, d]); };
+  const f = { db: {}, doc: (db, col, id) => ({ col, id }), serverTimestamp: () => ({ __ts: 1 }), increment: (n) => ({ __inc: n }),
+    writeBatch: () => { const L = []; return { set: (r, d) => L.push(['set', r, d]), update: (r, d) => L.push(['update', r, d]),
+      commit: async () => { st.commits++; if (o.batchFail || L.some(([op, r]) => (op === 'set') === st.docs.has(r.id))) throw Object.assign(new Error('denied'), { code: 'permission-denied' }); L.forEach(([op, r, d]) => apply(op, r, d)); } }; },
+    setDoc: async (r, d) => apply('set', r, d), updateDoc: async (r, d) => apply('update', r, d),
+    getDoc: async (r) => { st.reads++; const v = st.docs.get(r.id); return { id: r.id, exists: () => !!v, data: () => v }; } };
+  return { c: { f, email: 'u@test.com', role: 'head_office' }, st };
+}
+const recsOf = (st) => [...st.docs.entries()].map(([id, v]) => ({ id, ...v }));
+const R = (k, x) => E.recRecord(E.OPST_SPECS[k], x);
+
+// ═══ ١) جدول السياسات ═══
+test('جدول السياسات: OPST_POLICY = opsPolT(t) في القواعد وقواعد المنشآت حرفيًا، والنطاق من الملف الذي يحمل المجموعة اليوم', () => {
+  assert.deepEqual(rulesPolicyT('firestore.rules'), E.OPST_POLICY);
+  assert.deepEqual(rulesPolicyT('firestore.tenant.rules'), E.OPST_POLICY);
+  assert.deepEqual(Object.keys(E.OPST_POLICY), E.OPST_KINDS);
+  assert.deepEqual(E.OPST_KINDS, ['transfers', 'disbursements', 'advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements', 'posShifts', 'productSales'], 'الأولوية 4 في §3.3 كاملة');
+  assert.deepEqual(E.OPST_KINDS.filter(k => E.OPSR_KINDS.includes(k)), [], 'لا تداخل مع المخزون');
+  E.OPST_KINDS.forEach(k => { const p = E.OPST_POLICY[k];
+    assert.ok(E.OPS_TIER.A1.includes(k), k + ' في A1');
+    // النطاق كما الملف: الملف المركزي ⇒ سجل مركزي (المركز والمدير وحدهما)، وملف الفرع ⇒ سجل الفرع
+    assert.equal(p.sc, E.CORE_COLS.includes(k) ? 'central' : 'any', k); assert.ok(E.CORE_COLS.includes(k) !== E.BR_COLS.includes(k), k + ' في ملف واحد');
+    assert.ok(p.st.includes('void') && p.fz.every(s => p.st.includes(s)), k);
+    p.fz.forEach(s => assert.deepEqual(p.tr[s], [], k + ' ' + s + ' ثابت'));
+    assert.deepEqual(Object.keys(p.tr).sort(), p.st.filter(s => s !== 'void').sort(), k);
+    assert.deepEqual(p.vo, E.OPSR_VOID_ROLES, k); assert.deepEqual(p.sh, [], k); assert.equal(p.sod, false, k);
+    assert.equal(E.opsPolOf(k), p); });
+  assert.deepEqual(E.OPST_KINDS.filter(k => E.OPST_POLICY[k].sc === 'central'), ['disbursements', 'advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements'], 'الرواتب والسلف والصرف مركزية');
+  // المالي = ما يدخل buildAccounting اليوم (قرار المالك 6: القفل على المالي فقط)
+  assert.deepEqual(E.OPST_KINDS.filter(k => E.OPST_POLICY[k].fin), ['transfers', 'disbursements', 'advances', 'ledgerEntries', 'closingInvPays', 'appSettlements']);
+  assert.deepEqual(E.OPST_KINDS.filter(k => E.OPST_POLICY[k].ev), ['disbursements']);
+  assert.deepEqual(E.OPST_KINDS.filter(k => E.OPST_POLICY[k].fz.length), ['transfers', 'disbursements', 'posShifts'], 'الثابت حيث يعرف التطبيق «مستلم/مرحّل/مغلق» فقط');
+  // اعتماد أمر الصرف = canApproveJe بالأدوار (المنشئ لا يعتمد يبقى في التطبيق)
+  const appr = Object.keys(E.ROLES).filter(r => E.canApproveJe({ role: r, id: 'x' }, null));
+  assert.deepEqual([...E.OPST_DS_APPROVERS].sort(), appr.sort()); assert.deepEqual(E.OPST_POLICY.disbursements.ar, E.OPST_DS_APPROVERS);
+  assert.equal(E.OPST_POLICY.disbursements.apr, 'roles'); assert.equal(E.OPST_POLICY.transfers.apr, 'central');
+  const r = fs.readFileSync('firestore.rules', 'utf8');
+  assert.match(r, /function orApr\(m, adm, p, d, o\) \{\n\s*return !\(d\.status in p\.fz\)/, 'الثابت = p.fz (للهدر والجرد [approved, rejected] كما كان)');
+  assert.deepEqual(E.OPSR_POLICY.wasteRequests.fz, ['approved', 'rejected']); assert.deepEqual(E.OPSR_POLICY.countSessions.fz, ['approved', 'rejected']);
+  assert.match(r, /      opsPolT\(k\); \}\n/, 'opsPol يحيل لجدول الخزينة بعد أنواع المخزون (فرع النوع وحده يُقيَّم)');
+});
+
+// ═══ ٢) المطفأ ═══
+test('المطفأ (الافتراضي) ⇒ لا كتابة إطلاقًا، ومفتاح المخزون لا يشغّل الخزينة، والمحرك نفسه بالهللة', () => {
+  const org = org0(), B = ops0(), A = { ...B, advances: [{ id: 'ad9', employeeId: 'e1', type: 'advance', amount: 10, date: '2026-11-09', month: '2026-11' }, ...B.advances] };
+  for (const g of [org, { ...org, opsRecords: { on: true } }, { ...org, opsRecords: { trs: {} } }, { ...org, opsRecords: { trs: { on: false } } }, { ...org, opsRecords: { inv: { on: true, read: true } } }]) {
+    assert.equal(E.opstOn(g), false); assert.equal(E.opstHook(g, B, A), false); }
+  assert.equal(E.opstHook(ON(org), B, A), true);
+  assert.equal(E.opstHook(ON(org), B, { ...B }), false, 'المصفوفات نفسها ⇒ لا شيء');
+  assert.equal(E.opstHook(ON(org), B, { ...B, whMoves: [] }), false, 'المخزون خارج مفتاح الخزينة');
+  assert.equal(E.opsrHook({ opsRecords: { inv: { on: true } } }, B, A), false, 'ومفتاح المخزون لا ينسخ الخزينة');
+  assert.deepEqual(E.opsrPlan(B, A), { W: [], skip: [] }, 'خطة المخزون الافتراضية لا تمس أنواع الخزينة');
+  const acc = (g) => { const R = E.buildAccounting(g, A); return J({ e: R.entries, a: R.accounts, b: R.balanced }); };
+  assert.equal(acc(ON(org)), acc(org), 'المحرك لا يقرأ المفتاح');
+  const RA = E.buildAccounting(org, A); assert.equal(RA.balanced, true);
+  const t = {}; RA.entries.forEach(e => e.lines.forEach(l => { t[l.code] = (t[l.code] || 0) + Math.round((l.debit - l.credit) * 100); }));
+  assert.equal(Object.values(t).reduce((a, b) => a + b, 0), 0, 'الميزان متوازن بالهللة');
+  // مسار الحفظ: النسخ بالخلفية بعد نجاح الحفظ وتحت المفتاح وحده
+  const src = fs.readFileSync('App.jsx', 'utf8');
+  assert.match(src, /if \(ok && opstHook\(orgNow\.current, otB, otA\)\) opstQueue\(otB, otA\);/);
+  assert.equal((src.match(/opstQueue\(/g) || []).length, 1, 'استدعاء واحد فقط — بعد نجاح الحفظ');
+});
+
+// ═══ ٣) خطة النسخ لكل نوع ═══
+test('خطة النسخ: إنشاء كل الأنواع بالحالة من المصدر، والمركزي فرعه "" ولو حمل المصدر فرعًا، والتواريخ كما يقيّدها المحرك', () => {
+  const { W, skip } = E.opstPlan({}, ops0());
+  assert.deepEqual(W.map(w => w.kind + ':' + w.op + ':' + w.x.id), ['transfers:create:tr1', 'disbursements:create:ds1', 'disbursements:create:ds2', 'advances:create:ad1', 'advances:create:ad2',
+    'fixedExpenses:create:fx1', 'ledgerEntries:create:le1', 'closingInvPays:create:cip1', 'appSettlements:create:as1', 'posShifts:create:ps1', 'productSales:create:psl1']);
+  assert.deepEqual(skip, []);
+  const O = ops0();
+  assert.deepEqual({ ...R('transfers', O.transfers[0]), data: 0, digest: 0 }, { kind: 'transfers', src: 'tr1', branchId: 'b1', date: '2026-11-02', ym: '2026-11', status: 'pending', data: 0, digest: 0 });
+  assert.equal(R('disbursements', O.disbursements[0]).status, 'posted', 'أمر صرف قديم بلا حالة = مرحّل (dsLive)');
+  assert.equal(R('disbursements', O.disbursements[0]).branchId, '');
+  assert.equal(R('advances', O.advances[0]).branchId, '', 'السلفة مركزية ولو حملت فرع الموظف — لا تقرؤها الفروع');
+  assert.equal(R('advances', O.advances[0]).status, 'active');
+  assert.equal(R('advances', O.advances[1]).date, '2026-11-15', 'سلفة بلا تاريخ ⇒ منتصف شهرها كالمحرك');
+  assert.equal(R('fixedExpenses', O.fixedExpenses[0]).date, '2026-11-01');
+  assert.equal(R('productSales', O.productSales[0]).date, '2026-11-07', 'نهاية الفترة (to)');
+  assert.equal(R('productSales', O.productSales[0]).branchId, 'b1');
+  assert.equal(R('posShifts', { ...O.posShifts[0], date: undefined }).date, R('posShifts', O.posShifts[0]).date, 'الوردية بلا date ⇒ يوم فتحها');
+  E.OPST_KINDS.forEach(k => { const r = R(k, O[k][0]); assert.equal('eff' in r, k === 'disbursements', k); assert.equal('sentH' in r, false); });
+  // بيانات تالفة تُتخطى بسبب
+  const bad = E.opstPlan({}, { transfers: [{ id: 't9', date: '2026-11', branchId: 'b1', status: 'pending' }, { id: 't8', date: '2026-11-02', branchId: 'b1', status: 'weird' }], posShifts: [{ id: 's9', branchId: 'b/1', date: '2026-11-02', status: 'open' }], ledgerEntries: [{ date: '2026-11-02' }] });
+  assert.equal(bad.W.length, 0); assert.deepEqual(bad.skip.map(s => s.why), ['id', 'id', 'id', 'id']);
+});
+
+test('لكل نوع: تعديل قبل الاعتماد، تخطٍّ «frozen» بعده، والإلغاء بالحالة لما حُذف من الملف', () => {
+  const B = ops0(), P = (b, a) => E.opstPlan(b, a);
+  const ops = (p) => p.W.map(w => w.op + ':' + w.x.id), why = (p) => p.skip.map(s => s.id + ':' + s.why);
+  // التوريد: معلّق ← مستلم تعديل، والمستلم ثابت، والمعلّق المحذوف (إعادة ترحيل الإغلاق) يُلغى
+  const t0 = B.transfers[0], t1 = { ...t0, status: 'received', receivedBy: 'ر', receivedAt: '2026-11-03T10:00:00Z' };
+  assert.deepEqual(ops(P({ transfers: [t0] }, { transfers: [t1] })), ['upd:tr1']);
+  assert.deepEqual(why(P({ transfers: [t1] }, { transfers: [{ ...t1, status: 'rejected' }] })), ['transfers_tr1:frozen'], 'رفض الإغلاق بعد استلام توريده');
+  assert.deepEqual(ops(P({ transfers: [t0] }, { transfers: [{ ...t0, status: 'rejected' }] })), ['upd:tr1']);
+  assert.deepEqual(ops(P({ transfers: [t0] }, { transfers: [{ ...t0, id: 'tr2' }] })), ['create:tr2', 'void:tr1'], 'إعادة ترحيل الإغلاق: توريد جديد وإلغاء القديم');
+  // أمر الصرف: معلّق (تسليم النقد) ← مرحّل؛ المرحّل ثابت؛ المرفوض يُكمَّل بالاسترداد
+  const d0 = B.disbursements[1], d1 = { ...d0, cashAt: '2026-11-04', cashBy: 'م' }, d2 = { ...d1, status: 'posted', approvedBy: 'ع', approvedAt: '2026-11-05T09:00:00Z', postDate: '2026-11-05' };
+  assert.deepEqual(ops(P({ disbursements: [d0] }, { disbursements: [d1] })), ['upd:ds2']);
+  assert.deepEqual(ops(P({ disbursements: [d1] }, { disbursements: [d2] })), ['upd:ds2']);
+  assert.deepEqual(why(P({ disbursements: [d2] }, { disbursements: [{ ...d2, amount: 1 }] })), ['disbursements_ds2:frozen']);
+  const rj = { ...d1, status: 'rejected', rejectedBy: 'ع', rejectedAt: '2026-11-05T09:00:00Z' };
+  assert.deepEqual(ops(P({ disbursements: [d1] }, { disbursements: [rj] })), ['upd:ds2']);
+  assert.deepEqual(ops(P({ disbursements: [rj] }, { disbursements: [{ ...rj, recAt: '2026-11-06', recBy: 'م' }] })), ['upd:ds2'], 'استرداد نقد المرفوض');
+  assert.deepEqual(why(P({ disbursements: [rj] }, { disbursements: [{ ...rj, status: 'posted' }] })), ['disbursements_ds2:transition']);
+  // النشط (ما لا حالة له): يتعدّل ويُلغى كما في التطبيق اليوم (Corrective، Suppliers، Partners، Leaves)
+  for (const k of ['advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements', 'productSales']) {
+    const x = B[k][0], y = { ...x, note2: 'تعديل' };
+    assert.deepEqual(ops(P({ [k]: [x] }, { [k]: [y] })), ['upd:' + x.id], k + ' تعديل');
+    assert.deepEqual(ops(P({ [k]: [x] }, { [k]: [] })), ['void:' + x.id], k + ' حذف ⇒ إلغاء');
+  }
+  // الوردية: مفتوحة ← مغلقة، والمغلقة ثابتة
+  const s0 = B.posShifts[0], s1 = { ...s0, status: 'closed', closedAt: '2026-11-08T22:00:00Z', expected: 900, counted: 900, diff: 0 };
+  assert.deepEqual(ops(P({ posShifts: [s0] }, { posShifts: [s1] })), ['upd:ps1']);
+  assert.deepEqual(why(P({ posShifts: [s1] }, { posShifts: [{ ...s1, counted: 1 }] })), ['posShifts_ps1:frozen']);
+  assert.deepEqual(why(P({ posShifts: [s1] }, { posShifts: [{ ...s1, status: 'open' }] })), ['posShifts_ps1:frozen']);
+  assert.deepEqual(ops(P({ posShifts: [s1] }, { posShifts: [] })), ['void:ps1'], 'الحذف إلغاء (القواعد: لأدوار الإلغاء الأربعة)');
+  // التدفقات الفعلية كلها ضمن الجدول
+  const T = E.OPST_POLICY;
+  [['transfers', 'pending', 'received'], ['transfers', 'pending', 'rejected'], ['disbursements', 'pending', 'posted'], ['disbursements', 'pending', 'rejected'], ['disbursements', 'pending', 'withdrawn'],
+    ['disbursements', 'pending', 'pending'], ['disbursements', 'rejected', 'rejected'], ['disbursements', 'withdrawn', 'withdrawn'], ['posShifts', 'open', 'closed'], ['advances', 'active', 'active']]
+    .forEach(([k, a, b]) => assert.ok(T[k].tr[a].includes(b), k + ' ' + a + '→' + b));
+});
+
+test('أمر الصرف eff: آخر يوم أثر (التسليم، الاعتماد/الرفض/السحب، الاسترداد) — لا يرجع للخلف ولا يسبق تاريخه', () => {
+  const d0 = { id: 'd', date: '2026-11-10', status: 'pending', amount: 1 };
+  assert.equal(E.opsrEff('disbursements', d0), '2026-11-10');
+  assert.equal(E.opsrEff('disbursements', { ...d0, cashAt: '2026-11-12' }), '2026-11-12');
+  assert.equal(E.opsrEff('disbursements', { ...d0, cashAt: '2026-11-09' }), '2026-11-10', 'لا يسبق تاريخ الأمر');
+  assert.equal(E.opsrEff('disbursements', { ...d0, status: 'posted', postDate: '2026-12-02', approvedAt: '2026-12-02T08:00:00' }), '2026-12-02', 'الاعتماد بعد إقفال شهر الأمر');
+  assert.equal(E.opsrEff('disbursements', { ...d0, status: 'rejected', rejectedAt: '2026-12-01T08:00:00', recAt: '2026-12-03' }), '2026-12-03');
+  assert.equal(E.opsrEff('disbursements', { ...d0, postDate: 'x' }), '2026-11-10', 'قيمة غير صالحة تُهمل');
+  assert.equal(E.opsrUpdWhy('disbursements', { ...d0, cashAt: '2026-11-12' }, { ...d0 }), 'eff', 'حذف حقل أثر ⇒ eff يرجع ⇒ تخطٍّ');
+  assert.equal(E.opsrEff('transfers', { id: 't', date: '2026-11-10', status: 'received' }), null, 'التوريد بلا eff');
+});
+
+// ═══ ٤) الشكل والبصمة ═══
+test('ما يُكتب = حقول orShape حرفيًا لكل نوع، والبصمة = sha256 لنص المحتوى (UTF-8)', () => {
+  const { only, all } = rulesShape(), { c } = fakeC(), O = ops0();
+  E.OPST_KINDS.forEach(k => { const x = O[k][0];
+    const cr = E.opsrPayload(c, k, 'create', x), up = E.opsrPayload(c, k, 'upd', x), vo = E.opsrPayload(c, k, 'void', x);
+    assert.deepEqual(Object.keys(cr).filter(f => !only.includes(f)), [], k); assert.deepEqual(all.filter(f => !(f in cr)), [], k + ' كل الإلزامي');
+    assert.equal(cr.rev, 1); assert.equal(cr.by, 'u@test.com'); assert.equal(cr.cv, E.APP_CV); assert.equal(cr.digest, sha(cr.data), k + ' البصمة');
+    assert.equal(cr.data, JSON.stringify(x), k + ' المحتوى كما في الملف');
+    assert.ok(!('by' in up) && !('at' in up)); assert.deepEqual(up.rev, { __inc: 1 });
+    assert.deepEqual(Object.keys(vo).sort(), ['cv', 'rev', 'status', 'upd', 'updBy', 'voidData']); });
+  assert.ok(E.APP_CV >= 567800, 'cv ≥ v56.78'); assert.equal(E.APP_VER, 'v56.78');
+  const ar = { ...O.advances[0], reason: 'سلفة طارئة — 😀' }; assert.equal(R('advances', ar).digest, sha(JSON.stringify(ar)));
+  assert.equal(E.opsrKey('ledgerEntries', 'a b'), 'ledgerEntries_h_' + sha('a b').slice(0, 48));
+});
+
+// ═══ ٥) النسخ والاسترداد والبذر على SDK وهمي ═══
+test('النسخ: حفظ واحد = كتابة واحدة بلا قراءة، والدفعات ≤ 50 (120 ⇒ 3)، والتعديل rev+1، والإلغاء بالحالة، والمطابقة نظيفة', async () => {
+  const { c, st } = fakeC(), B = ops0();
+  let r = await E.opstMirror({}, B, c);
+  assert.equal(r.writes, 11); assert.equal(r.commits, 1); assert.equal(st.reads, 0);
+  const all = E.opstCompareAll(B, recsOf(st), '2026-10-31');
+  E.OPST_KINDS.forEach(k => { assert.equal(all[k].ok, true, k); assert.equal(all[k].open.ok, true, k); });
+  const A = { ...B, advances: [{ id: 'ad9', employeeId: 'e1', type: 'advance', amount: 10, date: '2026-11-09', month: '2026-11' }, ...B.advances] };
+  const w0 = st.writes, c0 = st.commits; await E.opstMirror(B, A, c); assert.equal(st.writes - w0, 1); assert.equal(st.commits - c0, 1); assert.equal(st.reads, 0);
+  // 120 قيد رواتب (مسير شهر) ⇒ 3 دفعات
+  const many = Array.from({ length: 120 }, (_, i) => ({ id: 'lm' + i, partnerKey: 'emp:e' + i, date: '2026-11-28', month: '2026-11', kind: 'salary_accrual', src: 'salary', debit: 0, credit: 1000 }));
+  const k0 = st.commits; r = await E.opstMirror(A, { ...A, ledgerEntries: [...many, ...A.ledgerEntries] }, c); assert.equal(r.ok, 120); assert.equal(st.commits - k0, 3);
+  const B2 = { ...A, ledgerEntries: [...many, ...A.ledgerEntries] }, A2 = { ...B2, ledgerEntries: B2.ledgerEntries.filter(x => x.id !== 'lm0'), transfers: B2.transfers.map(t => ({ ...t, status: 'received' })) };
+  r = await E.opstMirror(B2, A2, c); assert.equal(r.ok, 2);
+  assert.equal(st.docs.get('transfers_tr1').rev, 2); assert.equal(st.docs.get('transfers_tr1').status, 'received');
+  assert.equal(st.docs.get('ledgerEntries_lm0').status, 'void'); assert.match(JSON.parse(st.docs.get('ledgerEntries_lm0').voidData).why, /src-del/);
+  const cmp = E.opsrCompare('ledgerEntries', A2.ledgerEntries, recsOf(st)); assert.equal(cmp.ok, true); assert.equal(cmp.voided, 1);
+  assert.equal(E.opstState().ok, 134, 'عدّاد الجلسة للخزينة منفصل'); assert.equal(E.opsrState().ok, 0, 'ولا يمس عدّاد المخزون');
+});
+
+test('الاسترداد عند رفض الدفعة: الموجود بالمحتوى نفسه نجاح بلا كتابة، والتعديل لغير موجود إنشاء، والإلغاء لغير موجود لا شيء', async () => {
+  const B = ops0(), { c, st } = fakeC({ batchFail: true });
+  const x = B.advances[0], have = { ...R('advances', x), rev: 1, by: 'a', at: 'T', updBy: 'a', upd: 'T', cv: 1 };
+  st.docs.set('advances_ad1', have);
+  const W = [{ kind: 'advances', op: 'create', x }, { kind: 'disbursements', op: 'upd', x: B.disbursements[1] }, { kind: 'posShifts', op: 'void', x: { ...B.posShifts[0], id: 'gone1' } }];
+  const r = await E.opsrExec(c, W);
+  assert.deepEqual({ ok: r.ok, fail: r.fail, gone: r.gone }, { ok: 2, fail: 0, gone: 1 });
+  assert.equal(st.docs.get('advances_ad1').rev, 1, 'لم يُكتب من جديد'); assert.equal(st.docs.get('disbursements_ds2').rev, 1, 'أُنشئ');
+  assert.equal(st.docs.get('disbursements_ds2').eff, '2026-11-04');
+  assert.equal(st.reads, 3);
+});
+
+test('نسخ القائم (البذر): الفترة المفتوحة فقط لكل نوع، والتالف لا يُكتب، وإعادة البذر لا تكرر', async () => {
+  const { c, st } = fakeC();
+  const L = [...ops0().advances, { id: 'old1', employeeId: 'e1', type: 'advance', amount: 1, date: '2026-09-30', month: '2026-09' }, { id: 'bad', month: 'x' }];
+  const r = await E.opsrSeed('advances', L, '2026-10-31', null, c);
+  assert.deepEqual({ ok: r.ok, fail: r.fail, locked: r.locked, total: r.total }, { ok: 2, fail: 0, locked: 1, total: 3 });
+  assert.deepEqual([...st.docs.keys()].sort(), ['advances_ad1', 'advances_ad2']);
+  const w0 = st.writes; const r2 = await E.opsrSeed('advances', L, '2026-10-31', null, c); assert.equal(r2.ok, 2); assert.equal(st.writes, w0, 'الموجود بالمحتوى نفسه لا يُكتب');
+  const fx = await E.opsrSeed('fixedExpenses', [{ id: 'f1', branchId: 'b1', month: '2026-10' }, { id: 'f2', branchId: 'b1', month: '2026-11' }], '2026-10-31', null, c);
+  assert.deepEqual([fx.ok, fx.locked], [1, 1], 'الالتزام الثابت بأول شهره');
+  for (const k of E.OPST_KINDS) { const s = await E.opsrSeed(k, [], '2026-10-31', null, c); assert.equal(s.err, undefined, k); }
+});
+
+// ═══ ٦) المطابقة والتشخيص وExcel ═══
+test('المطابقة والتشخيص (قراءة فقط): ناقص · مختلف بحقوله · زائد · الفترة المفتوحة وحدها، وصفوف Excel بأسماء الخزينة', async () => {
+  const B = ops0(), { c, st } = fakeC(); await E.opstMirror({}, B, c);
+  const recs = recsOf(st);
+  const L = [...B.disbursements.map(d => d.id === 'ds1' ? { ...d, amount: 301 } : d), { id: 'ds7', date: '2026-10-15', amount: 5, status: 'pending' }];
+  const extra = { id: 'disbursements_zz', kind: 'disbursements', src: 'zz', branchId: '', date: '2026-11-11', ym: '2026-11', eff: '2026-11-11', status: 'posted', data: '{}', digest: sha('{}') };
+  const cmp = E.opsrCompare('disbursements', L, [...recs, extra]);
+  assert.deepEqual([cmp.missing.map(x => x.id), cmp.differ.map(x => x.id), cmp.extra.map(r => r.id), cmp.ok], [['ds7'], ['ds1'], ['disbursements_zz'], false]);
+  const all = E.opstCompareAll({ ...B, disbursements: L }, [...recs, extra], '2026-10-31');
+  assert.deepEqual(all.disbursements.open.missing.map(x => x.id), [], 'المقفل خارج الفترة المفتوحة');
+  assert.equal(all.advances.ok, true); assert.deepEqual(Object.keys(all), E.OPST_KINDS);
+  const d = E.opsrDiffFields('disbursements', L, recs);
+  assert.deepEqual(d.groups.map(g => [g.fields, g.n]), [[['amount'], 1]]); assert.equal(d.missing, 1);
+  assert.deepEqual(E.opsrDiagRows({ disbursements: d }), [['أوامر الصرف', 'مختلف', 'ds1', '2026-11-03', '', 'posted', 'posted', 'amount']]);
+  const t = E.opsrDiffFields('transfers', B.transfers.map(x => ({ ...x, status: 'received' })), recs);
+  assert.deepEqual(t.rows.map(r => r.fields), [['status', '(status)']]);
+});
+
+// ═══ ٧) الاستثناءات التلقائية ═══
+test('لا استثناء تلقائي في الخزينة (أفعال مستخدم منفصلة)، واستثناء حركات خصم المبيعات يبقى للمخزون وحده', () => {
+  const look = { id: 'sl_b1_2026-11-05_i1', auto: true, kind: 'sale', branchId: 'b1', date: '2026-11-05', itemId: 'i1', partnerKey: 'x', debit: 1, credit: 0 };
+  assert.equal(E.opsrSaleAuto(look), true, 'يبدو حركة خصم مبيعات');
+  assert.deepEqual(E.opstPlan({}, { ledgerEntries: [look] }).W.map(w => w.x.id), [look.id], 'في الخزينة يُنسخ');
+  assert.deepEqual(E.opsrPlan({}, { whMoves: [{ ...look, whId: 'w' }] }).W, [], 'وفي المخزون لا يُنسخ كما v56.76');
+  assert.equal(E.OPST_SPECS.ledgerEntries.live([look]).length, 1); assert.equal(E.OPSR_SPECS.whMoves.live([look]).length, 0);
+});
+
+// ═══ ٨) مفاتيح الدليل لأجهزة الفروع ═══
+test('dirRecSwitches: الدليل يحمل opsRecords.trs.on وحده (منطقيًا) — بلا تاريخ ولا مفتاح قراءة، وجهاز الفرع ينسخ أنواع فرعه', () => {
+  const d0 = E.dirOf({ company: { name: 'م' } });
+  assert.deepEqual(d0.opsRecords, { inv: { on: false }, trs: { on: false } });
+  const d = E.dirOf({ company: { name: 'م' }, opsRecords: { inv: { on: true, read: true }, trs: { on: 'yes', since: 's', offAt: 'o', read: true, x: 1 } } });
+  assert.deepEqual(d.opsRecords, { inv: { on: true }, trs: { on: true } });
+  assert.equal(E.opstOn(d), true); assert.equal(E.opstHook(d, { posShifts: [] }, { posShifts: [{ id: 'x' }] }), true, 'النسخ يعمل على جهاز الفرع');
+  assert.deepEqual(E.dirOf({ opsRecords: { trs: { on: true } } }).opsRecords, { inv: { on: false }, trs: { on: true } });
+});

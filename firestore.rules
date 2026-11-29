@@ -952,6 +952,23 @@ service cloud.firestore {
       k == 'wasteRequests' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['pending', 'approved', 'rejected', 'void'], 'fz': ['approved', 'rejected'], 'tr': { 'pending': ['pending', 'approved', 'rejected'], 'approved': [], 'rejected': [] }, 'sh': [], 'apr': 'waste', 'sod': true, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
       k == 'countSessions' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['recount', 'submitted', 'approved', 'rejected', 'void'], 'fz': ['approved', 'rejected'], 'tr': { 'recount': ['recount', 'submitted'], 'submitted': ['submitted', 'approved', 'rejected'], 'approved': [], 'rejected': [] }, 'sh': [], 'apr': 'count', 'sod': true, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
       k == 'stockCounts' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['posted', 'void'], 'fz': ['posted'], 'tr': { 'posted': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      opsPolT(k); }
+    /* v56.78 — المرحلة 3 الأولوية 4: أنواع الخزينة والرواتب في ops_rec — جدول منسوخ حرفيًا من OPST_POLICY في App.jsx (اختبار انجراف tests/phase3-78.test.mjs).
+       • sc 'central': ما في الملف المركزي اليوم (rms8_core) سجل مركزي (فرعه '') — يقرؤه ويكتبه المدير والمركز وحدهما كما rms8_core (بيانات رواتب حساسة).
+       • st ['active','void'] بلا fz: ما لا حالة له في التطبيق ويُعدَّل ويُحذف اليوم بقفل الفترة وحده — الحماية: النطاق والقفل والبصمة وrev ولا حذف.
+       • apr 'central': الدخول إلى الثابت (استلام التوريد) للمدير والمركز — كشاشة الخزينة. apr 'roles': الانتقال إلى «مرحّل» لأدوار ar (اعتماد أمر الصرف
+         = canApproveJe)، والإنشاء «مرحّلًا» مباشرة مسموح كما في التطبيق (خارج نطاق ضوابط أوامر الصرف أو للمالك).
+       • أمر الصرف ev: eff = آخر يوم أثر (التسليم، الاعتماد/الرفض/السحب، الاسترداد) — القفل على الانتقال لا على يوم إنشائه. */
+    function opsPolT(t) { return
+      t == 'transfers' ? { 'sc': 'any', 'fin': true, 'ev': false, 'st': ['pending', 'received', 'rejected', 'void'], 'fz': ['received'], 'tr': { 'pending': ['pending', 'received', 'rejected'], 'received': [], 'rejected': [] }, 'sh': [], 'apr': 'central', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      t == 'disbursements' ? { 'sc': 'central', 'fin': true, 'ev': true, 'st': ['pending', 'posted', 'rejected', 'withdrawn', 'void'], 'fz': ['posted'], 'tr': { 'pending': ['pending', 'posted', 'rejected', 'withdrawn'], 'posted': [], 'rejected': ['rejected'], 'withdrawn': ['withdrawn'] }, 'sh': [], 'apr': 'roles', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'], 'ar': ['system_admin', 'general_management', 'finance_department', 'accountant'] } :
+      t == 'advances' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      t == 'fixedExpenses' ? { 'sc': 'central', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      t == 'ledgerEntries' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      t == 'closingInvPays' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      t == 'appSettlements' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      t == 'posShifts' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['open', 'closed', 'void'], 'fz': ['closed'], 'tr': { 'open': ['open', 'closed'], 'closed': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      t == 'productSales' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
       null; }
     // تاريخ صالح: شهر 01–12 ويوم 01–31
     function orDay(s) { return s is string && s.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
@@ -978,10 +995,12 @@ service cloud.firestore {
     // سجل مركزي (فرعه '') للمدير والمركز وحدهما — كصلاحية كتابة rms8_core؛ وسجل الفرع لمن يكتب مستند فرعه، إلا النوع المركزي
     function orScope(m, adm, p, b) { return b == '' ? (adm || centralOf(m)) : (p.sc != 'central' && branchOf(m, adm, b)); }
     function orWriter(m, adm) { return okUser(m, adm) && (adm || roleOf(m) != 'accountant_view'); }
+    // v56.78: «الثابت» = p.fz (للهدر والجرد = ['approved','rejected'] كما كان حرفيًا، ولبقية أنواع المخزون apr '' وsod false ⇒ النتيجة نفسها)
     function orApr(m, adm, p, d, o) {
-      return !(d.status in ['approved', 'rejected']) || (o != null && o.status == d.status)
-        || ((p.apr == 'waste' ? roleIn(wasteApprovers(), roleOf(m), adm) : p.apr == 'count' ? roleIn(countApprovers(), roleOf(m), adm) : true)
-            && (!p.sod || (o != null && o.by != userEmail())));
+      return !(d.status in p.fz) || (o != null && o.status == d.status)
+        || (p.apr == 'roles' ? (o == null || roleIn(p.get('ar', []), roleOf(m), adm))
+          : ((p.apr == 'waste' ? roleIn(wasteApprovers(), roleOf(m), adm) : p.apr == 'count' ? roleIn(countApprovers(), roleOf(m), adm) : p.apr == 'central' ? (adm || centralOf(m)) : true)
+            && (!p.sod || (o != null && o.by != userEmail()))));
     }
     function orCreate(id, d) {
       let m = memOf();

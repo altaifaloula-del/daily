@@ -1,0 +1,21 @@
+/* v56.78 دفعة الترجمة b47 — المرحلة 3 الأولوية 4: «سجلات الخزينة والرواتب المحمية» (ops_rec — نسخ موازٍ) في صيانة النظام */
+export default {
+"سجلات الخزينة والرواتب المحمية": "Protected treasury & payroll records",
+"كل توريد وأمر صرف وسلفة وقيد رواتب وسداد وتسوية ووردية تُنسخ بعد الحفظ إلى سجل مستقل يحرسه الخادم:": "Every cash transfer, disbursement order, advance, payroll entry, payment, settlement and shift is copied after saving to a separate record guarded by the server:",
+"سجلات الرواتب والسلف والصرف مركزية لا تقرؤها الفروع": "payroll, advance and disbursement records are central — branches cannot read them",
+"والتوريد المستلم وأمر الصرف المرحّل والوردية المغلقة لا تُعدَّل — تُلغى بالحالة فقط، ولا كتابة في فترة مقفلة للأنواع المالية. الملف يبقى مصدر الشاشات والتقارير والقيود؛ والمطابقة تكشف أي فرق.": "and a received transfer, a posted disbursement order and a closed shift are never edited — only cancelled by status, and nothing is written in a locked period for financial types. The document stays the source for screens, reports and entries; reconciliation reveals any difference.",
+"✓ كل سجلات الخزينة والرواتب متطابقة": "✓ All treasury & payroll records match",
+"مركزي": "Central",
+"توريدات الإغلاق للخزينة": "Closing cash transfers to treasury",
+"أوامر الصرف": "Disbursement orders",
+"السلف والخصوم والإضافي": "Advances, deductions & overtime",
+"الالتزامات الثابتة للفروع": "Branch fixed obligations",
+"دفتر الشركاء والرواتب": "Partners & payroll ledger",
+"السداد المركزي لمشتريات الورديات": "Central payments of shift purchases",
+"تسويات تطبيقات التوصيل": "Delivery-app settlements",
+"ورديات نقطة البيع": "POS shifts",
+"مبيعات المنتجات المستوردة": "Imported product sales",
+"مسحوب": "Withdrawn",
+"مفتوحة": "Open",
+"مغلقة": "Closed",
+};

@@ -68,7 +68,7 @@ test('جدول السياسات: OPSR_POLICY = opsPolicy() في القواعد �
   assert.deepEqual(E.OPSR_KINDS.filter(k => E.OPSR_POLICY[k].fin), ['stockMoves', 'whMoves', 'whTransfers']);
   const r = rulesShape(); assert.ok(r.all.every(k => r.only.includes(k)));
   assert.equal(E.opsRecMirrorOf({}, 'whMoves').to, 'ops_rec'); assert.equal(E.opsRecMirrorOf({}, 'whMoves').on, false);
-  assert.equal(E.opsRecMirrorOf(ON({}), 'countSessions').on, true); assert.equal(E.opsRecMirrorOf(ON({}), 'transfers'), null, 'الخزينة ليست في هذا الإصدار');
+  assert.equal(E.opsRecMirrorOf(ON({}), 'countSessions').on, true); assert.equal(E.opsRecMirrorOf(ON({}), 'transfers').on, false, 'v56.78: الخزينة بمفتاحها المنفصل (trs) — مفتاح المخزون لا يشغّلها');
 });
 
 // ═══ ٢) المطفأ ═══

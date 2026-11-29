@@ -27,6 +27,7 @@ import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الد
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
+import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState } from '../../App.jsx';   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
 import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
@@ -342,6 +343,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
       <ClosingRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <PosRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <InvRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <TrsRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <MktBranchCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <GrowthRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <LoyPiiCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
@@ -1387,6 +1389,83 @@ export function InvRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }) {
           <b>{OPSR_AR[k]}</b>: {rep.diag[k].groups.map(g => g.n + ' بسبب [' + g.fields.map(opsrFieldAr).join('، ') + ']').join(' · ')}
           <div style={{ color: 'var(--dim)', overflowWrap: 'anywhere' }}>أمثلة: {rep.diag[k].rows.slice(0, 5).map(r => r.id + ' · ' + r.date + ' · ' + (OPSR_ST_AR[r.status] || r.status) + (r.recStatus && r.recStatus !== r.status ? ' (السجل: ' + (OPSR_ST_AR[r.recStatus] || r.recStatus) + ')' : '')).join(' — ')}</div></div>)}
         <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 6 }} data-opsr-lock>{lt > '0000-00-00' ? 'الفترة المفتوحة = بعد تاريخ الإقفال ' + lt + '. ما في فترة مقفلة لا يُنسخ (الخادم يرفضه للأنواع المالية) ويبقى في الملف كما هو.' : 'لا توجد فترة مقفلة بعد — كل التواريخ ضمن الفترة المفتوحة.'}</div>
+      </div>}
+    </div>);
+}
+
+/* v56.78 — المرحلة 3 الأولوية 4: «سجلات الخزينة والرواتب المحمية» (ops_rec — نسخ موازٍ فقط، §3.1 الخطوة 1). نمط InvRecordsCard (v56.76) حرفيًا:
+   التفعيل لمسؤول النظام بتأكيد وتدقيق، والمطابقة قراءة فقط (تزايدية — opstLoad) مع تشخيص الحقول وتصدير Excel، ونسخ القائم للفترة المفتوحة فقط.
+   البطاقة كلها لمسؤول النظام وحده (isAdm) — فيها أعداد سجلات الرواتب والسلف (بيانات حساسة). الملف يبقى مصدر الحقيقة؛ لا تحويل قراءة. */
+const OPST_ST_AR = { active: 'نشط', posted: 'مرحّل', void: 'ملغى', pending: 'معلّق', received: 'مُستلم', rejected: 'مرفوض', withdrawn: 'مسحوب', open: 'مفتوحة', closed: 'مغلقة' };
+export function TrsRecordsCard({ org, ops, commitOrg, say, isAdm }) {
+  const on = opstOn(org);
+  const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null); const [reads, setReads] = useState(null);
+  const lt = fpLockedTo(org);
+  if (!isAdm) return null;
+  const check = async () => {
+    setBusy('check'); let R = await opstLoad(); if (R === null) { const t = p3T('opst'); R = t ? { list: t, reads: t.length } : null; } setBusy('');
+    if (!R) return say('السجلات المستقلة تعمل على قاعدة Firestore فقط', 'no');
+    if (R.err) return say('تعذّرت قراءة السجلات (' + R.err + ') — قد تكون القواعد لم تُنشر بعد', 'no');
+    const all = opstCompareAll(ops, R.list, lt), diag = {};
+    OPST_KINDS.forEach(k => { diag[k] = opsrDiffFields(k, (ops && ops[k]) || [], R.list); });
+    setReads(R.reads); const out = { all, diag, at: Date.now() }; setRep(out); return out;
+  };
+  const toggle = async () => {
+    if (!window.confirm(on ? 'إيقاف نسخ سجلات الخزينة والرواتب إلى السجلات المحمية؟\nالسجلات الموجودة تبقى ولا تُقرأ، والملف لا يتغير.'
+      : 'تفعيل نسخ سجلات الخزينة والرواتب (التوريدات، أوامر الصرف، السلف والخصوم، الالتزامات، دفتر الشركاء والرواتب، السداد المركزي، تسويات التطبيقات، ورديات نقطة البيع، مبيعات المنتجات) إلى سجلات مستقلة يحرسها الخادم؟\nالملف يبقى المصدر ولا يتغير شيء في الشاشات أو التقارير أو القيود. سجلات الرواتب والسلف والصرف مركزية: لا تقرؤها الفروع. التوريد المستلم وأمر الصرف المرحّل والوردية المغلقة لا تُعدَّل — تُلغى بالحالة فقط، ولا كتابة في فترة مقفلة للأنواع المالية. الإيقاف متاح في أي وقت.')) return;
+    const ok = await commitOrg(o => { const cur = (o.opsRecords || {}).trs || {};
+      return { ...o, opsRecords: { ...(o.opsRecords || {}), trs: on ? { ...cur, on: false, offAt: nowISO() } : { ...cur, on: true, since: cur.since || nowISO() } } }; },
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'opsRecords.trs', title: on ? 'أوقف نسخ سجلات الخزينة والرواتب إلى السجلات المحمية' : 'فعّل نسخ سجلات الخزينة والرواتب إلى السجلات المحمية', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
+    if (ok) say(on ? 'أُوقف النسخ — السجلات الموجودة تبقى' : 'فُعّل النسخ — اضغط «مطابقة» ثم «نسخ القائم (الفترة المفتوحة)»');
+  };
+  const seed = async () => {
+    if (!on) return;
+    const todo = OPST_KINDS.map(k => [k, rep ? [...rep.all[k].open.missing, ...rep.all[k].open.differ] : ((ops && ops[k]) || []).filter(x => x && opsrDate(k, x) > lt)]).filter(([, L]) => L.length);
+    const n = todo.reduce((a, [, L]) => a + L.length, 0);
+    if (!n) return say('لا شيء للنسخ في الفترة المفتوحة', 'ok');
+    if (!window.confirm('نسخ ' + n + ' سجلًا من الفترة المفتوحة (بعد ' + lt + ') إلى السجلات المحمية للخزينة والرواتب؟\nما في فترة مقفلة لا يُنسخ، ولا يُحذف ولا يتغير شيء في الملف.')) return;
+    setBusy('seed'); let ok = 0, fail = 0, locked = 0, lastErr = '';
+    for (const [k, L] of todo) { const r = await opsrSeed(k, L, lt, (i, t) => setBusy('seed ' + (OPST_AR[k] || k) + ' ' + i + '/' + t));
+      if (r.err) { setBusy(''); return say(r.err, 'no'); } ok += r.ok; fail += r.fail; locked += r.locked; lastErr = r.lastErr || lastErr; }
+    setBusy('');
+    await logAudit({ actionType: 'migrate', targetType: 'system_settings', targetId: 'opsRecords.trs', title: 'نسخ سجلات الخزينة والرواتب القائمة (الفترة المفتوحة) إلى السجلات المحمية', details: ok + ' من ' + n + (locked ? ' · فترة مقفلة ' + locked : '') + (fail ? ' · تعذّر ' + fail + ' (' + lastErr + ')' : '') });
+    say(fail ? 'نُسخ ' + ok + ' وتعذّر ' + fail + ' (' + lastErr + ')' : 'نُسخ ' + ok + ' سجلًا ✓', fail ? 'no' : 'ok');
+    check();
+  };
+  const xls = () => exportExcel('تشخيص-سجلات-الخزينة-' + new Date().toISOString().slice(0, 10), 'تشخيص سجلات الخزينة والرواتب المختلفة عن سجلاتها المحمية',
+    ['النوع', 'الحالة', 'المعرّف', 'التاريخ', 'الفرع', 'الحالة في الملف', 'الحالة في السجل', 'الحقول المختلفة'], opsrDiagRows(rep && rep.diag));
+  const st = opstState(), nDiff = rep ? OPST_KINDS.reduce((a, k) => a + rep.all[k].differ.length, 0) : 0;
+  const allOk = rep && OPST_KINDS.every(k => rep.all[k].ok);
+  return (
+    <div className="card" data-opst-card>
+      <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />سجلات الخزينة والرواتب المحمية</div>
+        <span className={'badge ' + (on ? 'b-sky' : 'b-dim')} data-opst-state>{on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
+      <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
+        كل توريد وأمر صرف وسلفة وقيد رواتب وسداد وتسوية ووردية تُنسخ بعد الحفظ إلى سجل مستقل يحرسه الخادم: <b>سجلات الرواتب والسلف والصرف مركزية لا تقرؤها الفروع</b>،
+        والتوريد المستلم وأمر الصرف المرحّل والوردية المغلقة لا تُعدَّل — تُلغى بالحالة فقط، ولا كتابة في فترة مقفلة للأنواع المالية. الملف يبقى مصدر الشاشات والتقارير والقيود؛ والمطابقة تكشف أي فرق.
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button className={'btn sm' + (on ? ' gh' : ' pri')} disabled={!!busy} onClick={toggle} data-opst-toggle>{on ? 'إيقاف النسخ' : 'تفعيل النسخ'}</button>
+        <button className="btn sm" disabled={!!busy} onClick={check} data-opst-check><RefreshCw size={13} />{busy === 'check' ? 'جارٍ المطابقة…' : 'مطابقة'}</button>
+        {on && <button className="btn sm" disabled={!!busy} onClick={seed} data-opst-seed>{busy.startsWith('seed') ? 'جارٍ النسخ… ' + busy.slice(5) : 'نسخ القائم (الفترة المفتوحة)'}</button>}
+        {rep && nDiff > 0 && <button className="btn sm gh" onClick={xls} data-opst-xls>تصدير التشخيص Excel</button>}
+      </div>
+      {(st.ok > 0 || st.fail > 0 || st.skip > 0) && <div style={{ fontSize: 12, marginTop: 8 }} data-opst-session>في هذه الجلسة: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}{st.skip ? ' · تُخطّي ' + st.skip + ' (تغيّر بعد الاعتماد أو بيانات غير صالحة — في سجل التدقيق)' : ''}</div>}
+      {rep && <div style={{ marginTop: 10 }} data-opst-rep>
+        <div className={'note ' + (allOk ? 'ok' : 'warn')}>{allOk ? '✓ كل سجلات الخزينة والرواتب متطابقة' : 'فروق قائمة — التفاصيل لكل نوع أدناه (قراءة فقط، لا يُصحَّح شيء آليًا)'}{reads != null && <span style={{ color: 'var(--dim)' }}> · ≈ <span className="num">{reads}</span> قراءة</span>}</div>
+        <div className="tbl-wrap" style={{ marginTop: 6 }}><table className="tb tb-fp"><thead><tr><th>النوع</th><th>في الملف</th><th>السجلات</th><th>ناقص</th><th>مختلف</th><th>زائد</th><th>ملغى</th><th>الفترة المفتوحة</th></tr></thead>
+          <tbody>{OPST_KINDS.map(k => { const c = rep.all[k], o = c.open, P = OPST_POLICY[k]; return <tr key={k} data-opst-row={k}>
+            <td>{OPST_AR[k]}{P.fin ? <span className="badge b-dim" style={{ marginInlineStart: 6 }}>مالي</span> : null}{P.sc === 'central' ? <span className="badge b-dim" style={{ marginInlineStart: 6 }}>مركزي</span> : null}</td>
+            <td className="num">{c.total}</td><td className="num">{c.recs}</td>
+            <td className="num" style={{ color: c.missing.length ? 'var(--amber)' : undefined }}>{c.missing.length}</td>
+            <td className="num" style={{ color: c.differ.length ? 'var(--rose)' : undefined }}>{c.differ.length}</td>
+            <td className="num" style={{ color: c.extra.length ? 'var(--amber)' : undefined }}>{c.extra.length}</td>
+            <td className="num">{c.voided}</td>
+            <td>{o.ok ? '✓ ' + o.total : 'ناقص ' + o.missing.length + ' · مختلف ' + o.differ.length + ' · زائد ' + o.extra.length}</td></tr>; })}</tbody></table></div>
+        {OPST_KINDS.filter(k => rep.diag[k] && rep.diag[k].groups.length).map(k => <div key={k} style={{ fontSize: 12, marginTop: 6, lineHeight: 1.9 }} data-opst-diag={k}>
+          <b>{OPST_AR[k]}</b>: {rep.diag[k].groups.map(g => g.n + ' بسبب [' + g.fields.map(opsrFieldAr).join('، ') + ']').join(' · ')}
+          <div style={{ color: 'var(--dim)', overflowWrap: 'anywhere' }}>أمثلة: {rep.diag[k].rows.slice(0, 5).map(r => r.id + ' · ' + r.date + ' · ' + (OPST_ST_AR[r.status] || r.status) + (r.recStatus && r.recStatus !== r.status ? ' (السجل: ' + (OPST_ST_AR[r.recStatus] || r.recStatus) + ')' : '')).join(' — ')}</div></div>)}
+        <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 6 }} data-opst-lock>{lt > '0000-00-00' ? 'الفترة المفتوحة = بعد تاريخ الإقفال ' + lt + '. ما في فترة مقفلة لا يُنسخ (الخادم يرفضه للأنواع المالية) ويبقى في الملف كما هو.' : 'لا توجد فترة مقفلة بعد — كل التواريخ ضمن الفترة المفتوحة.'}</div>
       </div>}
     </div>);
 }
