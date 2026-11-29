@@ -1,13 +1,16 @@
 /* v56.70 — «إعدادات التطبيق»: اللوحة الجانبية الموحّدة لكل تطبيق + بنود الدفعة الأولى (نقطة البيع، الإغلاق اليومي، المالية والمحاسبة)
    • لا نقل بيانات ولا منطق جديد: البطاقة تعرض المكوّن القائم نفسه بحراسه (التأكيدات والشروط)، والمفتاح يستدعي دالة الشاشة القائمة نفسها،
      والرابط يفتح الشاشة القائمة داخل التطبيق. كل حفظ يمر بـ commitOrg نفسه ويُوسم في التدقيق بـ app_settings:<التطبيق>.
-   • التعديل لمسؤول النظام وحده؛ غيره يرى اللوحة للاطلاع فقط (الحقول معطّلة) — والبطاقة لا تُعرض إلا لمن يراها في شاشتها اليوم. */
+   • التعديل لمسؤول النظام وحده؛ غيره يرى اللوحة للاطلاع فقط (الحقول معطّلة) — والبطاقة لا تُعرض إلا لمن يراها في شاشتها اليوم.
+   • v56.72: مسؤول النظام يفوّض من يختار لكل تطبيق؛ المفوَّض يعدّل مفاتيح التشغيل المسموحة على الخادم فقط (APS_SERVER_KEYS) عبر
+     /api/app-settings/flip، والبطاقات والروابط تبقى لمسؤول النظام. بلا مفوَّضين لا يتغير شيء عن v56.70. */
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Settings, X, ExternalLink } from 'lucide-react';
+import { Settings, X, ExternalLink, UserPlus, Trash2 } from 'lucide-react';
 import { isEn, TX } from '../../i18n';
-import { ROLES, PosSettings, budVOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
-import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings } from '../../settings-registry.js';
+import { ROLES, apsFlipApi, PosSettings, budVOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
+import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
+  apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
 
@@ -84,18 +87,27 @@ function ApsItem({ it, ctx, R }) {
   const see = it.viewFor ? !!it.viewFor(R, ctx.me) : true;
   const cur = typeof it.get === 'function' ? !!it.get(ctx.org) : null;
   const title = T(it.ar, it.en);
+  // v56.72: مسؤول النظام كل البنود؛ المفوَّض مفاتيح التشغيل المسموحة على الخادم فقط
+  const canItem = apsCanEditItem(ctx.me, ROLES, ctx.org, ctx.appId, it);
   // كل حفظ من البند: commitOrg نفسه (بوسم التدقيق) — ولا كتابة لغير مسؤول النظام
   const c = useMemo(() => ({ ...ctx,
     commitOrg: async (fn, log) => { if (!ctx.canEdit) { ctx.say(TX('لا تملك صلاحية التعديل'), 'no'); return false; } return ctx.commitOrg(fn, apsAudit(ctx.appId, it.key, log)); },
     commit: async (fn) => { if (!ctx.canEdit) { ctx.say(TX('لا تملك صلاحية التعديل'), 'no'); return false; } return ctx.commit(fn); } }), [ctx, it.key]);
-  const flip = async () => { if (!ctx.canEdit || busy) return; setBusy(true); try { await it.flip(c, cur); } finally { setBusy(false); } };
+  const flip = async () => { if (!canItem || busy) return; setBusy(true);
+    try {
+      if (ctx.canEdit) await it.flip(c, cur);
+      else { await apsFlipApi(ctx.appId, it.key, !cur); ctx.say(cur ? 'أُوقف — ما اعتُمد يبقى كما هو' : 'فُعّل ✓'); }   // المفوَّض: الخادم يكتب، والتحديث يصل بالاستماع اللحظي
+    } catch (e) { ctx.say(String((e && e.message) || 'تعذّر الحفظ'), 'no'); }
+    finally { setBusy(false); } };
+  const adminOnly = ctx.isDel && !canItem;
   return (<div className="aps-it" data-aps-item={it.key}>
     <div className="aps-row">
       <div className="aps-tx"><b id={'aps-t-' + it.key}>{title}</b><small>{it.help}</small>
         <span className="aps-def">{TX('الافتراضي:')} {apsDefaultAr(it)}</span></div>
-      {it.type === 'toggle' ? <label className="aps-sw" title={title}><input type="checkbox" role="switch" aria-labelledby={'aps-t-' + it.key} checked={!!cur} disabled={!ctx.canEdit || busy} onChange={flip} data-aps-toggle={it.key} /></label>
+      {it.type === 'toggle' ? <label className="aps-sw" title={title}><input type="checkbox" role="switch" aria-labelledby={'aps-t-' + it.key} checked={!!cur} disabled={!canItem || busy} onChange={flip} data-aps-toggle={it.key} /></label>
         : cur !== null ? <span className={'badge ' + (cur ? 'b-sky' : 'b-dim')} data-aps-state={it.key}>{cur ? 'مُفعّل' : 'مُطفأ'}</span> : null}
     </div>
+    {adminOnly && <div className="aps-def" data-aps-adminonly={it.key}>هذا البند يعدّله مسؤول النظام</div>}
     {it.type === 'link' && <div className="aps-act"><button type="button" className="btn sm" onClick={() => { it.go(ctx); ctx.onClose(); }} data-aps-link={it.key}><ExternalLink size={13} />فتح الشاشة</button></div>}
     {it.type === 'card' && (see ? <>
       <div className="aps-act"><button type="button" className="btn sm gh" aria-expanded={open} onClick={() => setOpen(v => !v)} data-aps-open={it.key}>{open ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}</button></div>
@@ -104,16 +116,58 @@ function ApsItem({ it, ctx, R }) {
   </div>);
 }
 
+/* v56.72 — «من يعدّل إعدادات هذا التطبيق»: لمسؤول النظام وحده. الاختيار من مستخدمي المنشأة أنفسهم (org.users — مصدر شاشة المستخدمين)،
+   والحفظ بـ commitOrg (كتابة المدير العادية) بسجل تدقيق عنوانه بالأعداد وحدها. */
+function ApsEditors({ appId, org, commitOrg, say }) {
+  const [adding, setAdding] = useState(false); const [pick, setPick] = useState(''); const [busy, setBusy] = useState(false);
+  const eds = apsEditorsOf(org, appId);
+  const users = (org && org.users) || [];
+  const byEmail = (e) => users.find(u => u && apsEmail(u.email) === e);
+  const cands = users.filter(u => u && u.isActive !== false && apsEmail(u.email) && !apsCanEdit(u, ROLES) && !eds.includes(apsEmail(u.email)));
+  const save = async (next) => { if (busy) return false; setBusy(true);
+    try { return await commitOrg(o => apsSetEditors(o, appId, next(apsEditorsOf(o, appId))), apsEditorsAudit(appId, eds, next(eds))); }
+    catch (e) { say(String((e && e.message) || 'تعذّر الحفظ'), 'no'); return false; } finally { setBusy(false); } };
+  const add = async () => { const e = apsEmail(pick); if (!e) return say('اختر مستخدمًا', 'no');
+    if (eds.length >= APS_MAX_EDITORS) return say('بلغت الحد الأعلى للمفوَّضين', 'no');
+    if (await save(L => [...L.filter(x => x !== e), e])) { say('أُضيف المفوَّض ✓'); setPick(''); setAdding(false); } };
+  const rem = async (e) => { if (await save(L => L.filter(x => x !== e))) say('أُزيل المفوَّض ✓'); };
+  return (<section className="aps-sec" data-aps-editors={appId}>
+    <h3>من يعدّل إعدادات هذا التطبيق</h3>
+    <div className="aps-it">
+      <small className="aps-def" style={{ marginTop: 0 }}>مسؤول النظام يعدّل كل البنود. المفوَّض يعدّل مفاتيح التشغيل المسموحة فقط ويُسجَّل باسمه في سجل التدقيق، والبطاقات والروابط تبقى لمسؤول النظام.</small>
+      {!eds.length ? <div className="aps-def" data-aps-noeditors>لا مفوَّضين — التعديل لمسؤول النظام وحده.</div>
+        : <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>{eds.map(e => { const u = byEmail(e); return (
+          <div key={e} className="aps-row" style={{ alignItems: 'center' }} data-aps-editor={e}>
+            <div className="aps-tx"><b>{(u && u.name) || e}</b>{u && u.name ? <small><bdi>{e}</bdi></small> : <small>غير موجود في قائمة المستخدمين</small>}</div>
+            <button type="button" className="btn sm gh aps-btn" disabled={busy} aria-label={TX('إزالة المفوَّض') + ' ' + ((u && u.name) || e)} title={TX('إزالة المفوَّض')} onClick={() => rem(e)} data-aps-editor-rm={e}><Trash2 size={15} /></button>
+          </div>); })}</div>}
+      <div className="aps-act">
+        {!adding ? <button type="button" className="btn sm" disabled={busy || !cands.length} onClick={() => setAdding(true)} data-aps-editor-add><UserPlus size={14} />إضافة مفوَّض</button>
+          : <>
+            <select className="sel" aria-label={TX('اختر المستخدم')} value={pick} onChange={ev => setPick(ev.target.value)} data-aps-editor-pick style={{ minHeight: 44, maxWidth: '100%' }}>
+              <option value="">— اختر المستخدم —</option>
+              {cands.map(u => <option key={u.id || u.email} value={apsEmail(u.email)}>{(u.name || apsEmail(u.email)) + ' · ' + apsEmail(u.email)}</option>)}
+            </select>
+            <button type="button" className="btn sm pri" disabled={busy || !pick} onClick={add} data-aps-editor-save>إضافة</button>
+            <button type="button" className="btn sm gh" disabled={busy} onClick={() => { setAdding(false); setPick(''); }}>إلغاء</button>
+          </>}
+      </div>
+      {!cands.length && !adding && <div className="aps-def">لا مستخدم آخر نشط ببريد يمكن تفويضه — أضف المستخدمين من «الفروع والمستخدمون».</div>}
+    </div>
+  </section>);
+}
+
 export function AppSettingsPanel({ appId, onClose, org, ops, me, commit, commitOrg, say, setTab, openAcctView }) {
   const app = APS_APPS[appId] || { ar: appId, en: appId };
   const R = ROLES[me && me.role] || {};
   const canEdit = apsCanEdit(me, ROLES);
+  const isDel = !canEdit && apsIsDelegate(me, org, appId);   // v56.72
   const groups = apsGroup(appSettingsOf(appId));
   const closeRef = useRef(null);
   useEffect(() => { const prev = document.activeElement; try { closeRef.current && closeRef.current.focus(); } catch { }
     const k = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k);
     return () => { window.removeEventListener('keydown', k); try { prev && prev.focus && prev.focus(); } catch { } }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const ctx = useMemo(() => ({ appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, canEdit, onClose }), [appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, canEdit, onClose]);
+  const ctx = useMemo(() => ({ appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, canEdit, isDel, onClose }), [appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, canEdit, isDel, onClose]);
   // تُصيَّر داخل جذر المنصة (.rms) لا داخل رأس التطبيق — فلا يحصرها عنصر أب فيه transform، وتبقى رموز الوضع (فاتح/داكن) سارية
   const host = (typeof document !== 'undefined' && (document.querySelector('.rms') || document.body)) || null;
   const ui = (<>
@@ -122,7 +176,8 @@ export function AppSettingsPanel({ appId, onClose, org, ops, me, commit, commitO
       <div className="aps-hd">
         <Settings size={17} color="var(--brass)" />
         <h2 id="aps-title">{T(app.ar, app.en)}</h2>
-        {!canEdit && <span className="badge b-amber" data-aps-ro>لا تملك صلاحية التعديل</span>}
+        {isDel ? <span className="badge b-sky" data-aps-del>مفوَّض بتعديل بعض البنود</span>
+          : !canEdit && <span className="badge b-amber" data-aps-ro>لا تملك صلاحية التعديل</span>}
         <button ref={closeRef} type="button" className="btn sm gh aps-btn" aria-label={TX('إغلاق')} onClick={onClose} data-aps-close><X size={16} /></button>
       </div>
       <div className="aps-bd">
@@ -130,6 +185,7 @@ export function AppSettingsPanel({ appId, onClose, org, ops, me, commit, commitO
         {!groups.length ? <div className="aps-empty" data-aps-empty>لا إعدادات لهذا التطبيق بعد</div>
           : groups.map(g => <section key={g.id} className="aps-sec" data-aps-sec={g.id}><h3>{T(g.ar, g.en)}</h3>
             {g.items.map(it => <ApsItem key={it.key} it={it} ctx={ctx} R={R} />)}</section>)}
+        {canEdit && <ApsEditors appId={appId} org={org} commitOrg={commitOrg} say={say} />}
       </div>
     </div>
   </>);

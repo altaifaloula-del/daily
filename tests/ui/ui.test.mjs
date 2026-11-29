@@ -5500,3 +5500,63 @@ test('v56.70 إعدادات التطبيق: الجوال 390 (ملء الشاش�
     assert.deepEqual(errs, []); await ctx.close();
   }
 });
+
+/* v56.72 — تفويض تعديل «إعدادات التطبيق»: مسؤول النظام يضع صلاحية لمن أراد؛ المفوَّض يعدّل المفاتيح المسموحة عبر الخادم فقط */
+const apsDlgOrg = (p, editors) => p.evaluate((ed) => window.setOrg(g => ({ ...g, appSettingsUi: { on: true, at: '2026-11-28T10:00:00Z', ...(ed ? { editors: ed } : {}) },
+  users: [...(g.users || []).filter(u => u.id !== 'u12'), { id: 'u12', name: 'هالة', email: 'Dlg@x.sa', role: 'accountant', isActive: true }] })), editors);
+test('v56.72 تفويض إعدادات التطبيق: مسؤول النظام يضيف مفوَّضًا من مستخدمي المنشأة فيظهر في القائمة، والتدقيق بالأعداد بلا بريد، والإزالة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
+  await apsDlgOrg(p, null); await p.waitForTimeout(300); await settle(p);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+  const pn = p.locator('[data-aps-panel="acct"]'); const sec = pn.locator('[data-aps-editors="acct"]');
+  assert.equal(await sec.count(), 1); assert.match(await sec.locator('h3').innerText(), /من يعدّل إعدادات هذا التطبيق/);
+  assert.equal(await sec.locator('[data-aps-noeditors]').count(), 1, 'بلا مفوَّضين');
+  assert.deepEqual(await pn.locator('[data-aps-sec] h3').allInnerTexts(), ['عام', 'الحسابات الافتراضية', 'الاعتمادات', 'متقدم'], 'أقسام v56.70 كما هي');
+  await sec.locator('[data-aps-editor-add]').click();
+  const opts = await sec.locator('[data-aps-editor-pick] option').evaluateAll(os => os.map(o => o.value).filter(Boolean));
+  assert.deepEqual(opts.sort(), ['c@x.sa', 'dlg@x.sa'], 'من مستخدمي المنشأة النشطين ببريد، بلا مسؤول النظام');
+  await sec.locator('[data-aps-editor-pick]').selectOption('dlg@x.sa'); await sec.locator('[data-aps-editor-save]').click(); await p.waitForTimeout(250);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.appSettingsUi.editors), { acct: ['dlg@x.sa'] });
+  assert.equal(await p.evaluate(() => window.curOrg.appSettingsUi.on), true, 'بقية appSettingsUi كما هي');
+  assert.equal(await sec.locator('[data-aps-editor="dlg@x.sa"]').count(), 1); assert.match(await sec.locator('[data-aps-editor="dlg@x.sa"]').innerText(), /هالة[\s\S]*dlg@x\.sa/);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1));
+  assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'editors'); assert.equal(lg.title, 'مفوَّضو تعديل إعدادات «المالية والمحاسبة»: 0 ← 1');
+  assert.doesNotMatch(lg.title, /@/); assert.match(lg.details, /dlg@x\.sa/);
+  const rm = sec.locator('[data-aps-editor-rm="dlg@x.sa"]'); const bb = await rm.boundingBox(); assert.ok(bb.width >= 44 && bb.height >= 44, 'هدف لمس 44px');
+  await sec.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await apsShot(p, 'acct-delegates-desktop-1440-ar');
+  await rm.click(); await p.waitForTimeout(250);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.appSettingsUi.editors), {}, 'القائمة الفارغة تحذف التطبيق');
+  assert.equal(await p.evaluate(() => window.__orgLog.at(-1).title), 'مفوَّضو تعديل إعدادات «المالية والمحاسبة»: 1 ← 0');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.72 تفويض إعدادات التطبيق: المفوَّض — المفاتيح المسموحة مفعّلة وتُرسل للخادم، والبطاقات والروابط للاطلاع بملاحظة، ولا كتابة مباشرة', async () => {
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/dlg/finhub:acct');
+    const sent = []; let reply = { status: 200, json: { ok: true, on: true } };
+    await p.route('http://zatca.test/api/app-settings/flip', r => { sent.push(JSON.parse(r.request().postData())); r.fulfill({ status: reply.status, contentType: 'application/json', body: JSON.stringify(reply.json) }); });
+    await apsDlgOrg(p, { acct: ['DLG@x.sa'] }); await p.waitForTimeout(300); await settle(p);
+    await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+    const pn = p.locator('[data-aps-panel="acct"]');
+    assert.equal(await pn.locator('[data-aps-del]').count(), 1, 'شارة المفوَّض'); assert.equal(await pn.locator('[data-aps-ro]').count(), 0);
+    assert.equal(await pn.locator('[data-aps-editors]').count(), 0, 'تعيين المفوَّضين لمسؤول النظام وحده');
+    for (const k of ['budgetV', 'prepaid']) { assert.equal(await pn.locator('[data-aps-toggle="' + k + '"]').isDisabled(), false, k); assert.equal(await pn.locator('[data-aps-adminonly="' + k + '"]').count(), 0); }
+    for (const k of ['ecl', 'finStrict', 'ledger', 'taxCfg']) assert.equal(await pn.locator('[data-aps-adminonly="' + k + '"]').count(), 1, 'ملاحظة مسؤول النظام: ' + k);
+    assert.match(await pn.locator('[data-aps-adminonly="ecl"]').innerText(), /هذا البند يعدّله مسؤول النظام/);
+    const n0 = await p.evaluate(() => (window.__orgLog || []).length);
+    await pn.locator('[data-aps-toggle="budgetV"]').click(); await p.waitForTimeout(400);
+    assert.deepEqual(sent, [{ appId: 'acct', key: 'budgetV', on: true }], 'الطلب إلى الخادم بالحالة المطلوبة');
+    assert.equal(await p.evaluate(() => window.lastSay), 'فُعّل ✓');
+    assert.equal(await p.evaluate(() => (window.__orgLog || []).length), n0, 'لا كتابة مباشرة لمستند المنشأة من المفوَّض');
+    assert.equal(await p.evaluate(() => window.curOrg.budgetV), undefined, 'التحديث يصل بالاستماع اللحظي لا بالكتابة المحلية');
+    reply = { status: 403, json: { error: 'لست مفوَّضًا بتعديل إعدادات هذا التطبيق — يحدد ذلك مسؤول النظام' } };
+    await pn.locator('[data-aps-toggle="prepaid"]').click(); await p.waitForTimeout(400);
+    assert.equal(sent.length, 2); assert.match(await p.evaluate(() => window.lastSay), /لست مفوَّضًا/, 'رسالة الخادم تظهر');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // غير المفوَّض (الدور نفسه) يبقى للاطلاع فقط كما في v56.70
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/acc/finhub:acct');
+    await apsDlgOrg(p, { acct: ['dlg@x.sa'] }); await p.waitForTimeout(300); await settle(p);
+    await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+    const q = p.locator('[data-aps-panel="acct"]'); assert.equal(await q.locator('[data-aps-ro]').count(), 1); assert.equal(await q.locator('[data-aps-toggle="budgetV"]').isDisabled(), true);
+    assert.equal(await q.locator('[data-aps-adminonly]').count(), 0);
+    assert.deepEqual(errs, []); await ctx.close(); }
+});

@@ -1,0 +1,162 @@
+/**
+ * v56.72 — تفويض تعديل «إعدادات التطبيق» (قرار المالك: «مسؤول النظام مع إمكانية أن يضع مسؤول النظام صلاحية لمن أراد»).
+ * POST /api/app-settings/flip  { appId, key, on }  ⇒  { ok, on, again? }
+ * • قواعد Firestore لا تسمح بكتابة مستند المنشأة (platform/rms8_org) إلا للمدير — وفيه الأدوار والفروع والمستخدمون، فلا يُفتح للمفوَّض.
+ *   لذلك يكتب الخادم بحساب خدمة المنشأة، ولمفاتيح بعينها فقط (APS_SERVER_KEYS في settings-registry.js — القائمة نفسها في الواجهة).
+ * • الترتيب: حد بالعنوان ← التحقق من الهوية ← حد بالمستخدم ← محلل JSON صغير (2kb).
+ * • يُقرأ مستند المنشأة طازجًا ويُشترط: appSettingsUi.on === true، وبريد الطالب ضمن editors[appId]، والمفتاح في القائمة المسموحة.
+ *   الهوية من الرمز (requireMember)، لا من جسم الطلب.
+ * • الكتابة بشرط مسبق (currentDocument.updateTime لرأس المستند المقروء) — كتابة متزامنة من الواجهة لا تُمحى أبدًا؛ التعارض ⇒ قراءة جديدة
+ *   وإعادة (حتى 3 مرات). شكل التخزين كما يكتبه storage.js (fsWriteIf) حرفيًا: الرأس { parts, updatedAt, value, [ver], [cv] }،
+ *   والمستند الكبير أجزاء rms8_org__<ver>_<i> = { chunk } تُكتب أولًا بنسخة جديدة ثم يُحوَّل الرأس إليها ذريًا.
+ * • سجل التدقيق (audit_log) في الالتزام نفسه مع الرأس — يُكتبان معًا أو لا يُكتب أيهما — بالحقول وحدود القواعد نفسها.
+ * • لا يعيد بريد أي مستخدم آخر في الردود، ولا يسجّل البريد في سجل الخادم.
+ */
+import crypto from 'crypto';
+import { saTokenSource } from './server-billing.js';
+import { APS_APPS, apsOn, apsEditorsOf, apsEmail, apsServerKey, apsServerFlip, apsToggleTitle } from './settings-registry.js';
+
+const ORG = 'platform/rms8_org';
+const CHUNK_BYTES = 900000;     // مطابق لـ storage.js
+const MAX_PARTS = 500;          // مطابق لـ storage.js والقواعد
+const CHUNK_BATCH = 2;          // جزآن (≈1.8MB قبل الترميز) لكل طلب — هامش واسع تحت حد الطلب الواحد (10MiB) مع ترميز JSON
+const FETCH_MS = 10000;
+const TRIES = 3;
+
+/** نسخة الخادم من splitUtf8 في storage.js (حرفيًا — اختبار تطابق في tests/aps-delegate-72.test.mjs) */
+export function splitUtf8(s, maxBytes = CHUNK_BYTES) {
+  const out = [];
+  let start = 0, bytes = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    const pair = c >= 0xD800 && c <= 0xDBFF && i + 1 < s.length;
+    const n = c < 0x80 ? 1 : c < 0x800 ? 2 : pair ? 4 : 3;
+    if (bytes + n > maxBytes && i > start) { out.push(s.slice(start, i)); start = i; bytes = 0; }
+    bytes += n;
+    if (pair) i++;
+  }
+  out.push(s.slice(start));
+  return out;
+}
+
+/** تحقق نقي من جسم الطلب */
+export function apsFlipInput(b) {
+  const x = b;
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return { err: 'طلب غير صالح' };
+  if (Object.keys(x).some(k => !['appId', 'key', 'on'].includes(k))) return { err: 'حقول غير متوقعة' };
+  if (typeof x.appId !== 'string' || !Object.prototype.hasOwnProperty.call(APS_APPS, x.appId)) return { err: 'التطبيق غير صالح' };
+  if (typeof x.key !== 'string' || !/^[A-Za-z][\w]{0,60}$/.test(x.key)) return { err: 'البند غير صالح' };
+  if (typeof x.on !== 'boolean') return { err: 'القيمة غير صالحة' };
+  return { v: { appId: x.appId, key: x.key, on: x.on } };
+}
+
+const S = (v) => ({ stringValue: String(v) });
+const I = (n) => ({ integerValue: String(Math.trunc(Number(n) || 0)) });
+const val = (f) => !f ? undefined : 'stringValue' in f ? f.stringValue : 'integerValue' in f ? Number(f.integerValue) : 'doubleValue' in f ? Number(f.doubleValue) : 'booleanValue' in f ? f.booleanValue
+  : 'arrayValue' in f ? (f.arrayValue.values || []).map(val) : 'timestampValue' in f ? f.timestampValue : 'nullValue' in f ? null : undefined;
+const fieldsOf = (d) => { const o = {}; Object.entries((d && d.fields) || {}).forEach(([k, f]) => { o[k] = val(f); }); return o; };
+const chunkPath = (ver, i) => ORG + '__' + (ver ? ver + '_' : '') + i;
+const newVer = (now) => Number(now).toString(36) + crypto.randomBytes(4).toString('hex').slice(0, 5);
+
+/**
+ * كتابات النسخة الجديدة (نقية): { chunks: [[{update}…]…] دفعات الأجزاء، head: حقول الرأس }.
+ * الرأس مطابق لـ fsWriteIf: جزء واحد ⇒ { parts:1, updatedAt, value, cv }؛ أجزاء ⇒ { parts, updatedAt, value:'', ver, cv }.
+ */
+export function apsOrgWrites({ docRoot, text, now, cv = 0, ver = '' }) {
+  const parts = splitUtf8(text);
+  if (parts.length > MAX_PARTS) { const e = new Error('doc-too-large'); e.code = 'too-large'; throw e; }
+  const n = parts.length; const v = n > 1 ? ver : '';
+  if (n > 1 && !v) throw new Error('ver required');
+  const head = { parts: I(n), updatedAt: I(now), value: S(n > 1 ? '' : text), ...(v ? { ver: S(v) } : {}), ...(cv ? { cv: I(cv) } : {}) };
+  const chunks = [];
+  if (n > 1) for (let s = 0; s < n; s += CHUNK_BATCH) chunks.push(parts.slice(s, s + CHUNK_BATCH).map((chunk, k) => ({ update: { name: docRoot + '/' + chunkPath(v, s + k), fields: { chunk: S(chunk) } } })));
+  return { parts: n, ver: v, head, chunks };
+}
+
+export function mountAppSettings(app, { express, requireMember, rateLimit, T, cv = 0, fetchImpl = fetch, log = console, now = Date.now, timeoutMs = FETCH_MS, blankMs = 60000 }) {
+  const json = express.json({ limit: '2kb' });
+  const ipLim = rateLimit({ windowMs: 60 * 1000, max: 60, keyFn: (r) => 'apsip:' + (r.ip || 'anon') });   // قبل الهوية: لا استنزاف للتحقق من الرموز
+  const lim = rateLimit({ windowMs: 60 * 1000, max: 20, keyFn: (r) => 'aps:' + String((r.user && r.user.tenant) || 'default') + ':' + String((r.user && r.user.email) || '').toLowerCase() });
+  const tokens = new Map();
+  const tenantOf = (req) => T.byId((req.user && req.user.tenant) || 'default') || T.def;
+  const tok = (t) => { if (!tokens.has(t.id)) tokens.set(t.id, saTokenSource(t.sa, { fetchImpl })); return tokens.get(t.id)(); };
+  const root = (t) => 'projects/' + (t.dataProject || t.projectId) + '/databases/(default)';
+  const api = (t) => 'https://firestore.googleapis.com/v1/' + root(t);
+  const tfetch = async (u, init = {}) => { const ac = typeof AbortController === 'function' ? new AbortController() : null; const tm = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
+    try { return await fetchImpl(u, { ...init, ...(ac ? { signal: ac.signal } : {}) }); } finally { if (tm) clearTimeout(tm); } };
+  const call = async (t, path, body, method = 'POST') => {
+    const r = await tfetch(api(t) + path, { method, headers: { authorization: 'Bearer ' + await tok(t), 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404 && method === 'GET') return null;
+    if (!r.ok) { const e = new Error((j.error && j.error.message) || ('HTTP ' + r.status)); e.status = r.status; e.code = j.error && j.error.status; throw e; }
+    return j;
+  };
+  const getDoc = (t, path) => call(t, '/documents/' + path, null, 'GET');
+  const commit = (t, writes) => call(t, '/documents:commit', { writes });
+  /** قراءة الرأس وتجميع المنشأة — كما يفعل fsAssemble: أجزاء صالحة العدد، وكل جزء نص */
+  const readOrg = async (t) => {
+    const hd = await getDoc(t, ORG); if (!hd) return null;
+    const h = fieldsOf(hd); const parts = h.parts == null ? 1 : Number(h.parts);
+    if (!Number.isInteger(parts) || parts < 1 || parts > MAX_PARTS) throw Object.assign(new Error('org parts'), { corrupt: true });
+    let text = h.value;
+    if (parts > 1) { const ch = [];
+      for (let i = 0; i < parts; i++) { const c = fieldsOf(await getDoc(t, chunkPath(h.ver || '', i))).chunk; if (typeof c !== 'string') throw Object.assign(new Error('org chunk ' + i), { corrupt: true }); ch.push(c); }
+      text = ch.join(''); }
+    if (typeof text !== 'string' || !text) throw Object.assign(new Error('org empty'), { corrupt: true });
+    let org; try { org = JSON.parse(text); } catch { throw Object.assign(new Error('org json'), { corrupt: true }); }
+    if (!org || typeof org !== 'object' || Array.isArray(org)) throw Object.assign(new Error('org shape'), { corrupt: true });
+    return { org, updateTime: hd.updateTime, parts, ver: h.ver || '' };
+  };
+  // تفريغ أجزاء لم تعد مستخدمة (الحذف ممنوع بالقواعد على العملاء فتُفرَّغ كما يفعل storage.js) — بأفضل جهد ولا يؤثر في الرد
+  const blank = async (t, ver, parts) => { try { for (let s = 0; s < parts; s += CHUNK_BATCH) {
+    const w = []; for (let i = s; i < Math.min(parts, s + CHUNK_BATCH); i++) w.push({ update: { name: root(t) + '/documents/' + chunkPath(ver, i), fields: { chunk: S('') } } });
+    await commit(t, w); } } catch (e) { log.error('app-settings/flip blank', t.id, e.message); } };
+  const blankLater = (t, ver, parts) => { if (!ver || parts < 2) return; const tm = setTimeout(() => { blank(t, ver, parts); }, blankMs); if (tm && tm.unref) tm.unref(); };
+  const conflict = (e) => !!e && (e.code === 'FAILED_PRECONDITION' || e.code === 'ABORTED' || e.code === 'NOT_FOUND' || e.status === 409 || e.status === 412);
+
+  app.post('/api/app-settings/flip', ipLim, requireMember, lim, json, async (req, res) => {
+    const inp = apsFlipInput(req.body); if (inp.err) return res.status(400).json({ error: inp.err });
+    const q = inp.v; const label = apsServerKey(q.appId, q.key);
+    if (!label) return res.status(403).json({ error: 'هذا البند لا يُعدَّل بالتفويض — يعدّله مسؤول النظام' });
+    const u = req.user || {}; const email = apsEmail(u.email);
+    if (!email) return res.status(403).json({ error: 'لست مفوَّضًا بتعديل إعدادات هذا التطبيق — يحدد ذلك مسؤول النظام' });
+    const t = tenantOf(req);
+    if (!t || !t.sa) return res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' });
+    const docRoot = root(t) + '/documents';
+    for (let attempt = 0; attempt < TRIES; attempt++) {
+      let cur;
+      try { cur = await readOrg(t); }
+      catch (e) { log.error('app-settings/flip read', t.id, e.message); return res.status(502).json({ error: e.corrupt ? 'مستند المنشأة غير مقروء — راجع مسؤول النظام' : 'تعذّرت قراءة إعداد المنشأة' }); }
+      if (!cur) return res.status(409).json({ error: 'لا يوجد مستند منشأة بعد' });
+      if (!apsOn(cur.org)) return res.status(403).json({ error: 'إعدادات التطبيق غير مفعّلة للمنشأة' });
+      if (!apsEditorsOf(cur.org, q.appId).includes(email)) return res.status(403).json({ error: 'لست مفوَّضًا بتعديل إعدادات هذا التطبيق — يحدد ذلك مسؤول النظام' });
+      const at = new Date(now()).toISOString();
+      const r = apsServerFlip(cur.org, q.appId, q.key, q.on, at);
+      if (r.err) return res.status(403).json({ error: r.err });
+      if (!r.changed) return res.json({ ok: true, on: q.on, again: true });
+      let W;
+      try { const ts = now(); W = apsOrgWrites({ docRoot, text: JSON.stringify(r.org), now: ts, cv, ver: newVer(ts) }); }
+      catch (e) { log.error('app-settings/flip size', t.id, e.message); return res.status(409).json({ error: 'مستند المنشأة أكبر من الحد — لم يُحفظ شيء' }); }
+      const me = ((Array.isArray(cur.org.users) ? cur.org.users : []).find(x => x && apsEmail(x.email) === email) || {});
+      const audit = { email: S(email), role: S(String(u.role || '').slice(0, 40)), title: S(apsToggleTitle(label, r.was).slice(0, 200)), cv: I(cv),
+        actionType: S('settings'), targetType: S('app_settings:' + q.appId), targetId: S(q.key),
+        details: S('بتفويض من مسؤول النظام · من إعدادات التطبيق · عبر الخادم'), ...(me.name ? { userName: S(String(me.name).slice(0, 120)) } : {}) };
+      const auditId = crypto.randomBytes(15).toString('base64url');
+      try {
+        for (const batch of W.chunks) await commit(t, batch);   // أجزاء نسخة جديدة لا يقرؤها أحد بعد (الرأس ما زال على القديمة)
+        await commit(t, [
+          { update: { name: docRoot + '/' + ORG, fields: W.head }, currentDocument: { updateTime: cur.updateTime } },
+          { update: { name: docRoot + '/audit_log/' + auditId, fields: audit }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] },
+        ]);
+      } catch (e) {
+        if (W.parts > 1) await blank(t, W.ver, W.parts);   // أجزاء لم يُحوَّل إليها الرأس — تُفرَّغ
+        if (conflict(e)) { log.log('app-settings/flip conflict', t.id, attempt + 1); continue; }
+        log.error('app-settings/flip write', t.id, e.message); return res.status(502).json({ error: 'تعذّر حفظ الإعداد' });
+      }
+      if (cur.parts > 1 && cur.ver !== W.ver) blankLater(t, cur.ver, cur.parts);
+      log.log('app-settings/flip', t.id, q.appId, q.key, q.on ? 'on' : 'off');
+      return res.json({ ok: true, on: q.on });
+    }
+    return res.status(409).json({ error: 'عدّل غيرك إعدادات المنشأة في اللحظة نفسها — أعد المحاولة' });
+  });
+}

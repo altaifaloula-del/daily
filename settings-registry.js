@@ -1,7 +1,8 @@
 /* v56.70 — «إعدادات التطبيق»: سجلّ موحّد لإعدادات كل تطبيق (دوال نقية بلا React — تُختبر في tests/app-settings-70.test.mjs)
    • لا نقل بيانات: كل بند يقرأ ويكتب مفتاح المنشأة نفسه الذي تستعمله شاشته القائمة اليوم، والشاشات القائمة تبقى في مكانها.
    • معطّل افتراضيًا: الزر لا يظهر إلا بتفعيل org.appSettingsUi.on من «صيانة النظام».
-   • التعديل لمسؤول النظام وحده (ROLES[role].admin)، والبقية يرون اللوحة للاطلاع فقط. */
+   • التعديل لمسؤول النظام وحده (ROLES[role].admin)، والبقية يرون اللوحة للاطلاع فقط.
+   • v56.72: ومن يفوّضه مسؤول النظام لتطبيق بعينه يعدّل مفاتيح التشغيل المسموحة عبر الخادم (انظر آخر الملف). */
 
 /** التطبيقات المشمولة (الدفعة الأولى) — الاسم يطابق ما يظهر في رأس التطبيق */
 export const APS_APPS = {
@@ -74,3 +75,73 @@ export function apsAudit(appId, key, log) {
 
 /** عنوان التدقيق لمفتاح: «البند: قبل ← بعد» */
 export const apsToggleTitle = (ar, wasOn) => ar + ': ' + (wasOn ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل');
+
+/* ===== v56.72 — تفويض تعديل إعدادات التطبيق (قرار المالك: «مسؤول النظام مع إمكانية أن يضع مسؤول النظام صلاحية لمن أراد») =====
+   • مسؤول النظام يختار لكل تطبيق من يعدّل إعداداته: org.appSettingsUi.editors = { <التطبيق>: ['<بريد بأحرف صغيرة>', …] }.
+   • مستند المنشأة لا يكتبه إلا المدير في القواعد (وفيه الأدوار والمستخدمون) — فحفظ المفوَّض يمر بالخادم وحده (server-appsettings.js)
+     ولمفاتيح بعينها فقط (APS_SERVER_KEYS أدناه — القائمة نفسها في الواجهة والخادم).
+   • معطّل افتراضيًا: بلا appSettingsUi.on === true أو بلا مفوَّضين لا يتغير شيء عن v56.70. */
+
+const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+/** المفاتيح التي يعدّلها المفوَّض عبر الخادم: مفاتيح تشغيل/إيقاف بسيطة من نوع toggle فقط ← عنوانها العربي (للتدقيق).
+ *  الشكل الناتج مطابق لـ batch6Flip في صيانة النظام: org[key] = { ...القديم, on, at }. البطاقات والروابط لمسؤول النظام وحده. */
+export const APS_SERVER_KEYS = Object.freeze({
+  acct: Object.freeze({ budgetV: 'الموازنات بالإصدارات', prepaid: 'المصروفات المدفوعة مقدمًا' }),
+});
+/** العنوان العربي لمفتاح مسموح للمفوَّض، أو '' (فحص بخصائص الكائن نفسه — لا constructor ولا __proto__) */
+export const apsServerKey = (appId, key) => (own(APS_APPS, appId) && own(APS_SERVER_KEYS, appId) && own(APS_SERVER_KEYS[appId], key)) ? APS_SERVER_KEYS[appId][key] : '';
+
+export const APS_MAX_EDITORS = 50;
+const EMAIL_RX = /^[^\s@<>"',;]{1,64}@[^\s@<>"',;]{1,120}$/;
+/** تطبيع بريد: أحرف صغيرة بلا فراغات، و'' إن لم يكن بريدًا صالحًا */
+export const apsEmail = (e) => { const s = String(e == null ? '' : e).trim().toLowerCase(); return s.length <= 160 && EMAIL_RX.test(s) ? s : ''; };
+/** مفوَّضو تطبيق (بريد بأحرف صغيرة، بلا تكرار، بحد أعلى) — تطبيق غير معروف أو قيمة غير قائمة ⇒ [] */
+export function apsEditorsOf(org, appId) {
+  if (!own(APS_APPS, appId)) return [];
+  const ed = org && org.appSettingsUi && org.appSettingsUi.editors;
+  const L = own(ed, appId) && Array.isArray(ed[appId]) ? ed[appId] : [];
+  return [...new Set(L.map(apsEmail).filter(Boolean))].slice(0, APS_MAX_EDITORS);
+}
+/** هل المستخدم مفوَّض لهذا التطبيق؟ يتطلب تفعيل الزر (on === true) ومطابقة البريد بلا اعتبار لحالة الأحرف */
+export function apsIsDelegate(me, org, appId) {
+  if (!apsOn(org)) return false;
+  const e = apsEmail(me && me.email); if (!e) return false;
+  return apsEditorsOf(org, appId).includes(e);
+}
+/** تعديل بند بعينه: مسؤول النظام ⇒ كل البنود (كما في v56.70)؛ المفوَّض ⇒ مفتاح toggle مسموح على الخادم فقط؛ غيرهما ⇒ لا */
+export function apsCanEditItem(me, roles, org, appId, item) {
+  if (apsCanEdit(me, roles)) return true;
+  if (!item || item.type !== 'toggle' || !apsServerKey(appId, item.key)) return false;
+  return apsIsDelegate(me, org, appId);
+}
+/** المنشأة بعد تعيين مفوَّضي تطبيق (لمسؤول النظام عبر commitOrg) — القائمة الفارغة تحذف مفتاح التطبيق؛ بقية appSettingsUi كما هي */
+export function apsSetEditors(org, appId, emails) {
+  if (!own(APS_APPS, appId)) throw new Error('تطبيق غير معروف');
+  const L = [...new Set((emails || []).map(apsEmail).filter(Boolean))];
+  if (L.length > APS_MAX_EDITORS) throw new Error('الحد الأعلى ' + APS_MAX_EDITORS + ' مفوَّضًا لكل تطبيق');
+  const ui = { ...((org && org.appSettingsUi) || {}) };
+  const ed = { ...(ui.editors && typeof ui.editors === 'object' && !Array.isArray(ui.editors) ? ui.editors : {}) };
+  if (L.length) ed[appId] = L; else delete ed[appId];
+  ui.editors = ed;
+  return { ...(org || {}), appSettingsUi: ui };
+}
+/** سجل تدقيق تعيين المفوَّضين: العنوان بالأعداد فقط (قبل ← بعد) بلا بريد، والتفاصيل تذكر من أُضيف ومن أُزيل (السجل خاص) بحد القواعد 1000 حرف */
+export function apsEditorsAudit(appId, before, after) {
+  const b = [...new Set((before || []).map(apsEmail).filter(Boolean))], a = [...new Set((after || []).map(apsEmail).filter(Boolean))];
+  const add = a.filter(x => !b.includes(x)), rem = b.filter(x => !a.includes(x));
+  const nm = (APS_APPS[appId] || {}).ar || appId;
+  const det = [add.length ? 'أُضيف: ' + add.join('، ') : '', rem.length ? 'أُزيل: ' + rem.join('، ') : ''].filter(Boolean).join(' · ');
+  return { actionType: 'settings', targetType: 'app_settings:' + appId, targetId: 'editors',
+    title: ('مفوَّضو تعديل إعدادات «' + nm + '»: ' + b.length + ' ← ' + a.length).slice(0, 200),
+    details: ((det ? det + ' · ' : '') + 'من إعدادات التطبيق').slice(0, 1000) };
+}
+/** الكتابة على الخادم (نقية — تُختبر مقابل batch6Flip): on = الحالة المطلوبة. يعيد { org, was, changed } أو { err }.
+ *  الشكل مطابق لما تكتبه الواجهة: org[key] = { ...(org[key] || {}), on, at } وبقية المنشأة كما هي حرفًا. */
+export function apsServerFlip(org, appId, key, on, at) {
+  if (!apsServerKey(appId, key)) return { err: 'هذا البند لا يُعدَّل بالتفويض' };
+  if (typeof on !== 'boolean') return { err: 'قيمة غير صالحة' };
+  const o = org && typeof org === 'object' && !Array.isArray(org) ? org : {};
+  const was = !!(o[key] && o[key].on);
+  if (was === on) return { org: o, was, changed: false };
+  return { org: { ...o, [key]: { ...(o[key] || {}), on, at: String(at) } }, was, changed: true };
+}

@@ -26,7 +26,8 @@ import { mountUserAdmin } from './server-users.js';
 import { mountLedger } from './server-ledger.js';
 import { mountComms } from './server-comms.js';   // v56.50 إرسال الرسائل للعملاء (المحوّل التجريبي وحده)
 import { mountPosCredit } from './server-poscredit.js';   // v56.46 تفويض البيع الآجل من نقطة البيع   // v56.15 D5 الترحيل إلى الدفتر المخزّن من الخادم
-import { mountPosDevices } from './server-posdev.js';   // v56.54 سجل أجهزة نقطة البيع بأرقام فريدة
+import { mountPosDevices } from './server-posdev.js';
+import { mountAppSettings } from './server-appsettings.js';   // v56.72 تفويض تعديل إعدادات التطبيق (مفاتيح بعينها عبر الخادم)   // v56.54 سجل أجهزة نقطة البيع بأرقام فريدة
 import { mountAiInvoice } from './server-aiinv.js';   // v56.55 قراءة فاتورة المورد بالذكاء الاصطناعي كمقترح
 import { mountAiRoutes } from './server-ai.js';   // v56.59 مسارات التحليل والتعليقات والنمو
 import { healthAdmin, healthRedact } from './server-health.js';   // v56.59 deep لمدير المنصة وحده، وبلا معرّف المشروع للعامة
@@ -277,9 +278,11 @@ mountProvider(app, { express, requireMember, rateLimit, T: TENANTS, cfg: provide
 // v52.9: إدارة حسابات الدخول (الحالة وتعيين كلمة السر) لمسؤول النظام — بحساب خدمة المنشأة
 mountUserAdmin(app, { express, requireMember, rateLimit, T: TENANTS });
 // v56.15 (D5): الترحيل إلى دفتر القيود المخزّن من الخادم وحده — يجمع السطور بالهللات ويتحقق من الدور والفترة قبل الكتابة
-mountLedger(app, { express, requireMember, rateLimit, T: TENANTS, cv: (() => { try { const v = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'package.json'), 'utf8')).version.split('.').map(Number); return v[0] * 10000 + v[1] * 100 + (v[2] || 0); } catch { return 0; } })() });
+const SERVER_CV = (() => { try { const v = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'package.json'), 'utf8')).version.split('.').map(Number); return v[0] * 10000 + v[1] * 100 + (v[2] || 0); } catch { return 0; } })();
+mountLedger(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });
 mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
-mountPosDevices(app, { express, requireMember, rateLimit, T: TENANTS });   // v56.54 — يعمل فقط حين يفعّل مسؤول النظام org.posCfg.devReg
+mountPosDevices(app, { express, requireMember, rateLimit, T: TENANTS });
+mountAppSettings(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });   // v56.72 — يعمل فقط حين يفعّل مسؤول النظام org.appSettingsUi.on ويضع مفوَّضين   // v56.54 — يعمل فقط حين يفعّل مسؤول النظام org.posCfg.devReg
 mountComms(app, { express, requireMember, rateLimit, T: TENANTS });   // v56.50 — يعمل فقط حين يفعّل مسؤول النظام org.mkt.comms.sendOn، والمحوّل dryrun لا يرسل شيئًا   // v56.46 — يعمل فقط حين يفعّل المالك org.posCfg.credit
 const AILOG = mountAiLog(app, { requireMember, rateLimit, T: TENANTS });   // v54.6 — قبل مسارات /api/ai و/api/refs و/api/mcp
 const REFS = mountRefs(app, { express, requireMember, rateLimit, T: TENANTS, aiClient: ANTHROPIC_KEY ? aiClient : null, refModel: process.env.REF_MODEL || 'claude-haiku-5-5' });

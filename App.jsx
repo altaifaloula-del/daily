@@ -4349,7 +4349,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.71';
+const APP_VER = 'v56.72';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -8654,6 +8654,16 @@ async function usersApi(path, body) {
   const b = srvBase(); if (!b) throw new Error('الخادم غير مهيأ لهذه النسخة');
   const r = await fetch(b + '/api/users/' + path, { method: 'POST', headers: await aiHeaders(), body: JSON.stringify(body || {}) });
   const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || ('HTTP ' + r.status)); e.code = j.code || ''; throw e; } return j;
+}
+/** v56.72 — مفتاح «إعدادات التطبيق» للمفوَّض (غير مسؤول النظام): الخادم يكتب مفاتيح بعينها بحساب الخدمة (server-appsettings.js).
+ *  on = الحالة المطلوبة. يعيد { ok, on } أو يرمي خطأً برسالة الخادم العربية. التحديث يصل بالاستماع اللحظي لمستند المنشأة. */
+async function apsFlipApi(appId, key, on) {
+  const b = srvBase(); if (!b) throw new Error('الخادم غير مهيأ لهذه النسخة');
+  const ac = typeof AbortController === 'function' ? new AbortController() : null; const tm = ac ? setTimeout(() => ac.abort(), 20000) : null;
+  try { const r = await fetch(b + '/api/app-settings/flip', { method: 'POST', headers: await aiHeaders(), body: JSON.stringify({ appId, key, on }), ...(ac ? { signal: ac.signal } : {}) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || ('تعذّر الحفظ (' + r.status + ')')), { status: r.status }); return j; }
+  catch (e) { if (e && e.name === 'AbortError') throw new Error('انتهت المهلة — أعد المحاولة'); if (e && e.status) throw e; throw new Error((e && e.message && /[\u0600-\u06FF]/.test(e.message)) ? e.message : 'تعذّر الوصول للخادم — أعد المحاولة'); }
+  finally { if (tm) clearTimeout(tm); }
 }
 /** v53.5 — روابط موصل Claude (MCP): GET للقائمة، POST للإنشاء والإلغاء — لمسؤول النظام (الخادم يتحقق) */
 async function mcpApi(method, path, body) {
@@ -17980,6 +17990,7 @@ export { stockCosting, eosEntitledAmt, eosFullAmt, findDupInvoices, invNoNorm, p
 // v38.5 — لصيانة النظام (mods/admin/SystemMaintenance.jsx)
 export { APP_VER, ERRLOG_KEY };
 export { AppSettingsButton };   // v56.70 إعدادات التطبيق
+export { apsFlipApi };   // v56.72 تفويض مفاتيح إعدادات التطبيق عبر الخادم
 // v38.6 — كشف الأنماط الشاذة (الشاشة والاختبارات)
 export { detectAnomalies };
 // v38.7 — سجل الإجراءات
