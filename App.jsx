@@ -24,6 +24,7 @@ import { CSS } from './styles';
 import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/LoginFx.jsx';   // v56.5 تجربة الدخول
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
 import { apsOn, APS_APPS, APS_HUB_APP } from './settings-registry.js';   // v56.70 إعدادات التطبيق
+import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 
@@ -943,10 +944,11 @@ const payLabel = (pm) => {
 const branchBanks = (org) => {
   const out = []; const seen = new Set();
   const validAcc = (code) => !!code && (String(code) === '1201' || ((org && org.customAccounts) || []).some(ca => String(ca.code) === String(code)));
+  const bra = acctMapOn(org) ? branchAcctFill(org) : null;   // v56.73: الجدول الثابت حين يُفعَّل (كما buildAccounting)
   (org?.branches || []).forEach((b, i) => {
     if (!(b && ((b.bankName && String(b.bankName).trim()) || (b.bankIban && String(b.bankIban).trim()) || (b.bankAcc && String(b.bankAcc).trim())))) return;
     // v15.21: الربط الصريح بحساب من الدليل يتقدّم على الكود التلقائي؛ 1201 لا يُكرَّر (مُدرج كخيار ثابت في القوائم)
-    const code = validAcc(b.bankAcc) ? String(b.bankAcc) : '12' + String(11 + i);
+    const code = validAcc(b.bankAcc) ? String(b.bankAcc) : ((bra && bra[b.id] && bra[b.id].bank) ? String(bra[b.id].bank) : '12' + String(11 + i));
     if (code === '1201' || seen.has(code)) return;
     seen.add(code);
     const ca = ((org && org.customAccounts) || []).find(x => String(x.code) === code);
@@ -968,7 +970,8 @@ const bankOfBranch = (org, branchId) => {
   const has = !!(b && ((b.bankName && String(b.bankName).trim()) || (b.bankIban && String(b.bankIban).trim()) || (b.bankAcc && String(b.bankAcc).trim())));
   if (!has) return '1201';
   const validAcc = (code) => !!code && (String(code) === '1201' || ((org && org.customAccounts) || []).some(ca => String(ca.code) === String(code)));
-  return validAcc(b.bankAcc) ? String(b.bankAcc) : '12' + String(11 + i);
+  const bra = acctMapOn(org) ? branchAcctFill(org) : null;   // v56.73
+  return validAcc(b.bankAcc) ? String(b.bankAcc) : ((bra && bra[b.id] && bra[b.id].bank) ? String(bra[b.id].bank) : '12' + String(11 + i));
 };
 const stAddDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 // أرقام الكشوف: فواصل آلاف، أرقام عربية-هندية، أقواس سالبة، رموز عملة
@@ -2807,6 +2810,81 @@ const fxNextDay = (month) => { let [y, m] = month.split('-').map(Number); m++; i
 const acctCloseDate = (d) => (d == null || typeof d === 'string') ? d : (d instanceof Date && !isNaN(d) ? isoD(d) : '');
 const acctSafeOps = (ops) => { const C = ops && ops.closings; if (!Array.isArray(C) || !C.some(c => c && c.date != null && typeof c.date !== 'string')) return ops;
   return { ...ops, closings: C.map(c => (c && c.date != null && typeof c.date !== 'string') ? { ...c, date: acctCloseDate(c.date) } : c) }; };
+/* ══════ v56.73 — المرحلة 3 (§4): ربط ثابت لحسابات الفروع (org.branchAccounts + org.acctMap) — مطفأ افتراضيًا ══════
+   اليوم: صندوق الفرع '11'+(11+i)، بنكه '12'+(11+i) (ما لم يُربط صراحةً بحساب من الدليل b.bankAcc)، ووسيطه '19'+(11+i) — i = ترتيب الفرع في القائمة.
+   org.branchAccounts = { <branchId>: { cash, bank, clr } } يُبذر بالرموز نفسها حرفيًا (seedBranchAccounts) ويراجعه المالك قبل الحفظ.
+   حين org.acctMap.on: المحرك يأخذ رموز الفرع من الجدول (لا من ترتيبه)؛ وحين مطفأ (الافتراضي): السلوك القائم حرفيًا.
+   • رمزا البنك والوسيط يُحجزان لكل فرع حتى لو لم يكن له بنك اليوم (يُستعملان فقط متى صار له بنك — كما يحسبهما المحرك اليوم)،
+     والربط الصريح b.bankAcc يبقى أولًا كما هو منذ v15.21.
+   • فرع جديد: أول رمز لم يُستعمل أبدًا في عائلته (لا يُعاد رمز فرع معطّل أو محذوف)، ولا حذف ولا تعديل لرمز محفوظ، ورفض التكرار والتصادم
+     مع الحسابات المخصّصة والثابتة (branchAcctErrors). التفعيل يمر على lockedLedgerChanged (صيانة النظام + commitOrg). */
+const BRA_FAM = { cash: '11', bank: '12', clr: '19' };
+const BRA_FAM_AR = { cash: 'الصندوق', bank: 'البنك', clr: 'الوسيط' };
+const acctMapOn = (org) => !!(org && org.acctMap && org.acctMap.on);
+const braPos = (fam, i) => BRA_FAM[fam] + String(11 + i);
+/** البذر: الرموز التي يحسبها buildAccounting اليوم من موضع كل فرع — حرفيًا */
+function seedBranchAccounts(org) {
+  const out = {};
+  ((org && org.branches) || []).forEach((b, i) => { if (!b || !b.id || out[b.id]) return; out[b.id] = { cash: braPos('cash', i), bank: braPos('bank', i), clr: braPos('clr', i) }; });
+  return out;
+}
+/** رموز الحسابات التي يُنشئها المحرك لغير الفروع (الثابتة والمصروفات والتطبيقات والمستودعات…) — للتصادم */
+function braFixedCodes(org) {
+  const o = { ...(org || {}), branches: [], customAccounts: [] }; delete o.acctMap; delete o.branchAccounts;
+  try { return new Set(buildAccounting(o, {}).accounts.map(a => String(a.code))); } catch { return new Set(); }
+}
+const braCustomCodes = (org) => new Set(((org && org.customAccounts) || []).filter(c => c && c.code != null).map(c => String(c.code)));
+const braTableCodes = (T) => { const s = new Set(); Object.values(T || {}).forEach(e => Object.keys(BRA_FAM).forEach(f => { if (e && e[f] != null && e[f] !== '') s.add(String(e[f])); })); return s; };
+/** أول رمز لم يُستعمل أبدًا في العائلة (يبدأ من موضع الفرع الأول كما اليوم: 1111، 1211، 1911) */
+function branchAcctNext(fam, used) {
+  for (let k = 11; k < 100000; k++) { const c = BRA_FAM[fam] + String(k); if (!used.has(c)) return c; }
+  return '';
+}
+const braSaved = (org) => { const T = org && org.branchAccounts; return T && typeof T === 'object' && !Array.isArray(T) ? T : null; };
+/** الجدول الكامل: المحفوظ كما هو، وما لا رمز له يأخذ أول رمز غير مستعمل — وبلا جدول محفوظ: البذر */
+function branchAcctFill(org) {
+  const prev = braSaved(org);
+  if (!prev || !Object.keys(prev).length) return seedBranchAccounts(org);
+  const out = {}; Object.keys(prev).forEach(id => { out[id] = { ...(prev[id] || {}) }; });
+  const need = ((org && org.branches) || []).filter(b => b && b.id && Object.keys(BRA_FAM).some(f => !out[b.id] || out[b.id][f] == null || out[b.id][f] === ''));
+  if (!need.length) return out;
+  const used = new Set([...braFixedCodes(org), ...braCustomCodes(org), ...braTableCodes(out)]);
+  need.forEach(b => { const e = out[b.id] || (out[b.id] = {});
+    Object.keys(BRA_FAM).forEach(f => { if (e[f] != null && e[f] !== '') return; const c = branchAcctNext(f, used); used.add(c); e[f] = c; }); });
+  return out;
+}
+/** فروع بلا ربط محفوظ (تأخذ رمزها من branchAcctFill حتى يُحفظ الجدول) */
+const branchAcctUnsaved = (org) => { const T = braSaved(org) || {}; return ((org && org.branches) || []).filter(b => b && b.id && !T[b.id]).map(b => b.id); };
+/** أخطاء جدول الربط (رسائل عربية) — [] = صالح للحفظ */
+function branchAcctErrors(org, table, prev) {
+  const errs = [], T = table || {}, P = prev !== undefined ? (prev || {}) : (braSaved(org) || {});
+  const nameOf = (id) => (((org && org.branches) || []).find(b => b && b.id === id) || {}).name || id;
+  const fixed = braFixedCodes(org), custom = braCustomCodes(org), seen = new Map();
+  Object.keys(T).forEach(id => { const e = T[id] || {};
+    Object.keys(BRA_FAM).forEach(f => { const lb = BRA_FAM_AR[f] + ' «' + nameOf(id) + '»', c = e[f];
+      if (c == null || c === '') { errs.push('رمز ' + lb + ' فارغ'); return; }
+      const s = String(c);
+      if (!/^\d{4,6}$/.test(s) || !s.startsWith(BRA_FAM[f])) errs.push('رمز ' + lb + ' (' + s + ') يجب أن يكون أرقامًا تبدأ بـ ' + BRA_FAM[f]);
+      if (seen.has(s)) errs.push('الرمز ' + s + ' مكرر: ' + seen.get(s) + ' و' + lb); else seen.set(s, lb);
+      if (custom.has(s)) errs.push('الرمز ' + s + ' (' + lb + ') يصطدم بحساب مخصّص في دليل الحسابات');
+      else if (fixed.has(s)) errs.push('الرمز ' + s + ' (' + lb + ') يصطدم بحساب ثابت في الدليل'); }); });
+  Object.keys(P).forEach(id => { const a = P[id] || {}, b = T[id];
+    if (!b) { errs.push('لا يُحذف ربط «' + nameOf(id) + '» — الفرع المعطّل يحتفظ برمزه'); return; }
+    Object.keys(BRA_FAM).forEach(f => { if (a[f] != null && a[f] !== '' && String(a[f]) !== String(b[f])) errs.push('لا يُعدَّل رمز محفوظ: ' + BRA_FAM_AR[f] + ' «' + nameOf(id) + '» ' + a[f] + ' ← ' + b[f]); }); });
+  ((org && org.branches) || []).forEach(b => { if (b && b.id && !T[b.id]) errs.push('فرع «' + (b.name || b.id) + '» بلا ربط'); });
+  return errs;
+}
+/** صفوف المراجعة: الفرع ← الرموز في الجدول، والفعلية اليوم (البنك المربوط صراحةً أو لا بنك) */
+function branchAcctRows(org, table) {
+  const T = table || branchAcctFill(org), S = braSaved(org) || {};
+  const custom = (org && org.customAccounts) || [];
+  const validBank = (code) => !!code && (String(code) === '1201' || custom.some(ca => String(ca.code) === String(code)));
+  const hasBank = (b) => !!(b && ((b.bankName && String(b.bankName).trim()) || (b.bankIban && String(b.bankIban).trim()) || (b.bankAcc && String(b.bankAcc).trim())));
+  return ((org && org.branches) || []).filter(b => b && b.id).map((b, i) => { const e = T[b.id] || {};
+    return { id: b.id, name: b.name || b.id, active: b.isActive !== false, pos: i, cash: e.cash || '', bank: e.bank || '', clr: e.clr || '',
+      bankLink: hasBank(b) && validBank(b.bankAcc) ? String(b.bankAcc) : '', hasBank: hasBank(b), saved: !!S[b.id],
+      samePos: e.cash === braPos('cash', i) && e.bank === braPos('bank', i) && e.clr === braPos('clr', i) }; });
+}
 function buildAccounting(org, ops) {
   ops = acctSafeOps(ops);
   // م3: الضريبة — تُفعّل صراحةً من شاشة الضريبة (org.taxCfg)، والمبالغ المسجلة تُعامل شاملةً للضريبة
@@ -2825,9 +2903,12 @@ function buildAccounting(org, ops) {
   };
   // — الأصول —  (النقد وما في حكمه مُعلَّم بـ cash:true لقائمة التدفقات النقدية)
   addAcc('1101', 'الخزينة الرئيسية', 'asset', { link: 'شاشة الخزينة والترحيل', cash: true });
+  // v56.73 (المرحلة 3 §4): حين org.acctMap.on تُؤخذ رموز الفرع من الجدول الثابت org.branchAccounts؛ وحين مطفأ (الافتراضي) السلوك القائم حرفيًا
+  const braMap = acctMapOn(org) ? branchAcctFill(org) : null;
+  const braOf = (b, fam) => braMap && b && braMap[b.id] && braMap[b.id][fam] ? String(braMap[b.id][fam]) : null;
   const cashCode = {};
   (org.branches || []).forEach((b, i) => {
-    const code = '11' + String(11 + i);
+    const code = braOf(b, 'cash') || '11' + String(11 + i);
     cashCode[b.id] = code;
     addAcc(code, 'صندوق ' + (b.name || 'فرع'), 'asset', { link: 'خزينة الفرع', cash: true });
   });
@@ -2844,11 +2925,11 @@ function buildAccounting(org, ops) {
     if (validBankAcc(b.bankAcc)) {
       bankCode[b.id] = String(b.bankAcc);   // حساب من الدليل — يُسجَّل لاحقاً ضمن الحسابات المخصّصة (أو هو 1201 القائم)
     } else {
-      const bk = '12' + String(11 + i);
+      const bk = braOf(b, 'bank') || '12' + String(11 + i);
       bankCode[b.id] = bk;
       addAcc(bk, 'بنك الفرع — ' + (b.name || 'فرع') + (b.bankName ? ' (' + b.bankName + ')' : ''), 'asset', { link: 'تحصيلات الشبكة والتحويل بالفرع', cash: true });
     }
-    const cl = '19' + String(11 + i);
+    const cl = braOf(b, 'clr') || '19' + String(11 + i);
     clrCode[b.id] = cl;
     addAcc(cl, 'حساب وسيط — تحصيلات تحت التحويل — ' + (b.name || 'فرع'), 'asset', { link: 'نقدٌ غادر الفرع للرئيسي ولم يُستلَم بعد', cash: true });
   });
@@ -4349,7 +4430,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.71';
+const APP_VER = 'v56.73';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -4422,6 +4503,7 @@ export { WHT_ACC, whtOn, whtTypes, whtRateOk, whtTypeOk, whtOkTypes, whtSupOf, w
 export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
 export { DS_PRE_ACC, dsPreRanges, dsPreAt, dsPreOpen, dsPreFrom, dsHanded, dsPreOpenItem, dsCashMoves, dsHandCheck, dsDupScan };   // v56.45 T1/T7
 export { DS_BLOCKED, dsRanges, dsRouteAt, dsRouteOpen, dsLive, dsBlockReason, dsOpenFrom, dsMapOf, dsAccOk, dsAccOf, dsPostDate, dsFundOf, dsCashOut, dsBankOk, lockedLedgerSig };   // v56.29
+export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, branchAcctNext, branchAcctFill, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
 export { DEPT_SHARED, deptOn, deptList, deptPL };   // v56.27 E4   // v56.23 G2
 export { ledgerApi };   // v56.15 D5
 export { ErrorBoundary, logClientError, lockedLedgerChanged };
@@ -16432,7 +16514,8 @@ function supplierPurchReport(org, ops, opts = {}) {
     x.lines.push({ date: e.date, kind: 'buy', pm: pk, doc: r.doc + (r.no ? ' ' + r.no : '') + (r.cat ? ' · ' + r.cat : ''), branchId: e.branchId || '', amount: anR(r.gross), vat: anR(r.vat) });
   });
   // السداد: دفعات فواتير الموردين، وسدادات الإغلاق (موزعة على طرقها)، والسدادات المركزية لمشتريات الورديات
-  const cashFunds = new Set(['1101', ...(org.branches || []).map((b, i) => '11' + String(11 + i))]);
+  const braF = acctMapOn(org) ? branchAcctFill(org) : null;   // v56.73: الجدول الثابت حين يُفعَّل (كما buildAccounting)
+  const cashFunds = new Set(['1101', ...(org.branches || []).map((b, i) => (braF && b && braF[b.id] && braF[b.id].cash) ? String(braF[b.id].cash) : '11' + String(11 + i))]);
   (ops.invoices || []).filter(i => (i.amount || 0) > 0).forEach(i => invPayments(i).forEach(p => { if (!inP(p.date, i.branchId)) return;
     const x = g(keyOf(i.supplierId, i.supplierName), i.supplierName, i.supplierId); const pk = cashFunds.has(String(p.fund)) ? 'cash' : 'transfer';
     x.pay[pk] += p.amount; x.lines.push({ date: p.date, kind: 'pay', pm: pk, doc: 'سداد فاتورة ' + (i.invoiceNo || ''), branchId: i.branchId || '', amount: anR(p.amount) }); }));
@@ -17625,6 +17708,75 @@ function fdVoidEntry(kind, r, reason, org, liveIds, at) {
 }
 export { fdSame, fdCore, FD_REF, flIncPlan, flIncMerge, FL_FULL_MS, fdVoidKeys, fdVoidSplit, fdVoidEntry };
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
+/* ══════ v56.73 — المرحلة 3 الخطوة 1: أوصاف الأنواع القائمة لمكتبة السجلات العامة (rec-core.js) ══════
+   التصميم: docs/architecture/PHASE3_DATA_FOUNDATION_DESIGN.md §3.2 و§3.4. الدوال القائمة (clr، posr، fj، fd، mkc، lyt) لا تتغير
+   ولا تستدعي هذه الأوصاف في هذا الإصدار — اختبار التكافؤ (tests/phase3-73.test.mjs) يثبت أن المكتبة بهذه الأوصاف تعطي النتائج نفسها حرفيًا،
+   ثم يُنقل كل نوع إليها في إصدار لاحق. recLegacyDiff يحوّل «حقائق» recDiff إلى شكل الدالة القائمة لكل نوع (السياسة القائمة كما هي). */
+const fdSpec = (k) => ({ kind: k, col: 'fin_docs', src: FD_KINDS[k].col, live: (L) => fdLive(k, L), ok: fdOk, delOk: (p) => fdOk(p), key: (x) => fdKey(k, x.id),
+  data: (x) => fdData(k, x), digest: (x, d) => sha256Hex(d), hash: sha256Hex, digestStored: true, same: (a, b) => fdSame(k, a, b),
+  prog: (x) => fdProg(k, x), progCmp: k !== 'cv', lift: (x) => ({ kind: k, date: fdDate(x), paid: fdPaid(k, x) }), cmpKeys: ['date'], refOnly: true, recOf: (r) => r.kind === k, uniq: true });
+const REC_SPECS = {
+  closing: { kind: 'closing', col: 'closings', src: 'closings', ok: (x) => !!(x && clrOkId(x.id) && x.branchId), delOk: (p, id) => clrOkId(id),
+    data: clrData, digest: (x) => sigDigest('closing', x), cmpKeys: ['status', 'gm'],
+    lift: (x, prev) => { const ref = clrSigRef(prev, x); return { branchId: String(x.branchId || ''), date: String(x.date || '').slice(0, 10),
+      status: ['draft', 'submitted', 'approved', 'rejected'].includes(x.status) ? x.status : 'draft', gm: clrGm(x.gmApprovalStatus), ...(ref ? { sigRef: String(ref) } : {}) }; } },
+  pos: { kind: 'pos', col: 'pos_orders', src: 'posOrders', each: 'list', ok: (o) => !!(o && posrOkId(o.id) && o.branchId), data: posrData, digest: (x, d) => sha256Hex(d), cmpData: false,
+    state: (o) => o.status, cmpKeys: ['status'], extraOk: true,
+    lift: (o) => { const v = o.status === 'void'; return { branchId: String(o.branchId || ''), date: String(o.date || '').slice(0, 10), kind: o.kind === 'return' ? 'return' : 'sale',
+      status: v ? 'void' : 'paid', no: String(o.no || '').slice(0, 60), dev: String(o.dev || '').slice(0, 12), total: Number(o.total) || 0, vat: Number(o.vat) || 0, ...(v ? { voidData: posrVoidData(o) } : {}) }; } },
+  je: { kind: 'je', col: 'fin_journal', src: 'journalManual', ok: (x) => !!x && fjOkId(x.id) && fjOkDate(x.date), okCmp: (x) => fjOkId(x.id), delOk: (p, id) => fjOkId(id),
+    data: fjData, digest: (x, d) => sha256Hex(d), state: fjStatus, cmpKeys: ['status', 'date'], cmpLift: (x) => ({ status: fjStatus(x), date: String(x.date || '').slice(0, 10) }),
+    lift: (x) => ({ date: String(x.date).slice(0, 10), status: fjStatus(x), ...(x.reverses ? { reverses: String(x.reverses).slice(0, 120) } : {}) }) },
+  pi: fdSpec('pi'), si: fdSpec('si'), cv: fdSpec('cv'),
+  mkc: { kind: 'mkc', col: 'mkt_consents', src: 'mktConsents', each: 'list', ok: (x) => !!(x && grrOkId(x.id) && grrPhone(x.phone)),
+    lift: (x) => ({ phone: grrPhone(x.phone), status: x.status === 'out' ? 'out' : 'in', ch: GRR_CH.includes(x.ch) ? x.ch : 'all', src: String(x.src || '—').slice(0, 200),
+      ...(x.note ? { note: String(x.note).slice(0, 500) } : {}), branchId: String(x.branchId || ''), ...(x.by ? { byName: String(x.by).slice(0, 120) } : {}) }),
+    cmp: (r, x) => { const e = REC_SPECS.mkc.lift(x); return r.phone !== e.phone || r.status !== e.status || r.ch !== e.ch || String(r.branchId || '') !== e.branchId; } },
+  lyt: { kind: 'lyt', col: 'loy_tx', src: 'loy.tx', ok: (t) => !!(t && t.id && grrPhone(t.phone)), key: (t) => lytDocId(t.id),
+    lift: (t) => ({ phone: grrPhone(t.phone), pts: Math.round((Number(t.pts) || 0) * 100) / 100, ...(t.ord ? { ord: String(t.ord).slice(0, 300) } : {}), br: String(t.br || ''),
+      ...(t.name ? { name: String(t.name).slice(0, 120) } : {}), ...(t.byName ? { byName: String(t.byName).slice(0, 120) } : {}) }),
+    cmp: (r, t) => { const e = REC_SPECS.lyt.lift(t); return r.phone !== e.phone || Math.abs((Number(r.pts) || 0) - e.pts) > 0.001; } },
+};
+/** حقائق recDiff ← شكل الدالة القائمة لكل نوع (clrDiff/posrDiff/fjDiff/fdDiff/mkcDiff) — السياسة القائمة حرفيًا */
+function recLegacyDiff(kind, f) {
+  const O = f.ops || [], S = REC_SPECS[kind];
+  if (kind === 'closing') return { put: O.filter(o => o.op !== 'skip').map(o => ({ x: o.x, prev: o.prev })), del: f.del.map(p => ({ id: p.id, prev: p })), skip: O.filter(o => o.op === 'skip').map(o => ({ x: o.x, prev: o.prev })) };
+  if (kind === 'pos') return O.filter(o => o.op === 'create' || (o.op === 'change' && o.prev.status !== 'void' && o.x.status === 'void'))
+    .map(o => ({ o: o.x, mode: o.op === 'change' ? 'void' : (o.x.status === 'void' ? 'both' : 'create') }));
+  if (kind === 'mkc') return O.filter(o => o.op === 'create').map(o => o.x);
+  const create = [], mid = [], skip = [];
+  O.forEach(o => { if (o.op === 'create') return create.push(o.x);
+    if (o.op === 'skip') return skip.push({ x: o.x, why: 'id/date' });
+    if (o.content) return skip.push({ x: o.x, why: 'content' });
+    if (kind === 'je' ? (S.state(o.prev) === 'pending' && S.state(o.x) !== 'pending') : (kind !== 'cv' && o.prog)) mid.push(o.x); });
+  return kind === 'je' ? { create, decide: mid, del: f.del, skip } : { create, upd: mid, del: f.del, skip };
+}
+/* v56.73 — بطاقة «سجلات العمليات — المرحلة 3» (عرض فقط): لكل مجموعة في الملفات الكبيرة عددها وحجمها ومكانها وطبقتها في التصميم (§2.2)
+   وهل تُنسخ إلى سجل مستقل ومفتاح قراءتها — من المفاتيح القائمة نفسها، بلا أي قراءة من الخادم ولا كتابة. */
+const OPS_TIER = { A0: ['closings', 'posOrders', 'invoices', 'salesInvoices', 'cashVouchers', 'journalManual', 'mktConsents', 'mktMerges'],
+  A1: ['stockMoves', 'whMoves', 'whTransfers', 'transfers', 'disbursements', 'advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements', 'posShifts', 'productSales', 'posImports', 'wasteRequests', 'countSessions', 'stockCounts', 'poReceipts', 'prepaids', 'eclDocs', 'impairDocs', 'bankRecs', 'cardRecons'],
+  B: ['attendanceEvents', 'shiftAssignments', 'taskCompletions', 'pointsEntries', 'qualityReviews', 'hrSignDocs', 'fsLogs', 'cashCounts', 'notifications', 'actions'] };
+const opsTierOf = (col) => OPS_TIER.A0.includes(col) ? 'A0' : OPS_TIER.A1.includes(col) ? 'A1' : OPS_TIER.B.includes(col) ? 'B' : 'C';
+/** مفتاح القراءة: 'on' مفعّل · 'off' قائم مطفأ · 'none' غير مبني بعد · 'verify' يُقرأ للتحقق فقط */
+function opsRecMirrorOf(org, col) {
+  if (col === 'closings') return { to: 'closings', on: clrOn(org), read: clrRead(org) ? 'on' : 'off', flag: 'closingRecords' };
+  if (col === 'posOrders') return { to: 'pos_orders', on: posrOn(org), read: 'none', flag: 'posRecords' };
+  if (['invoices', 'salesInvoices', 'cashVouchers'].includes(col)) return { to: 'fin_docs', on: fjOn(org), read: 'none', flag: 'finRecords' };
+  if (col === 'journalManual') return { to: 'fin_journal', on: fjOn(org), read: 'none', flag: 'finRecords' };
+  if (col === 'mktConsents') return { to: 'mkt_consents', on: grrOn(org), read: 'none', flag: 'growthRecords' };
+  if (col === 'mktMerges') return { to: 'mkt_merges', on: mkmOn(org), read: mkmSrcOn(org) ? 'verify' : 'off', flag: 'growthRecords' };
+  return null;
+}
+function opsRecInventory(org, ops) {
+  const O = ops || {}, seen = new Set(), rows = [];
+  const add = (col, where) => { if (seen.has(col)) return; seen.add(col); const L = Array.isArray(O[col]) ? O[col] : [];
+    let kb = 0; try { kb = Math.round(JSON.stringify(L).length / 102.4) / 10; } catch { }
+    rows.push({ col, where, n: L.length, kb, tier: opsTierOf(col), mirror: opsRecMirrorOf(org || {}, col) }); };
+  CORE_COLS.forEach(c => add(c, 'core')); BR_COLS.forEach(c => add(c, 'br'));
+  const tot = { cols: rows.length, n: rows.reduce((a, r) => a + r.n, 0), mirrored: rows.filter(r => r.mirror).length, mirrorOn: rows.filter(r => r.mirror && r.mirror.on).length, readOn: rows.filter(r => r.mirror && r.mirror.read === 'on').length };
+  return { rows, tot };
+}
+export { REC_SPECS, recLegacyDiff, recRecord, recDiff, recPlan, recCompare, recDiffers, OPS_TIER, opsTierOf, opsRecMirrorOf, opsRecInventory };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };
 /** توقيع موثّق: { ok, id } — خارج Firestore { ok:true, id:null, local:true }. القواعد ترفض غير المؤهل أو المقدّم نفسه */
 async function signoff(kind, stage, x, opts = {}) {
