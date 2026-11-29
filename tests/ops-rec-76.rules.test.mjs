@@ -348,13 +348,17 @@ test('ث60 قرار المالك (ب) إلغاء سجل بعد اعتماده/ت
 test('ث61 (v56.77) نافذة القراءة: استعلامات المركز الكاملة والتزايدية للمركز والمدير فقط، واستعلامات الفرع لفرعه فقط — لا فرعًا آخر ولا المركزي', async () => {
   const KINDS = ['stockMoves', 'whMoves', 'whTransfers', 'wasteRequests', 'countSessions', 'stockCounts'], LT = '2026-10-31', ts = Timestamp.fromMillis(Date.now() - 864e5);
   await seedRec('whMoves'); await seedRec('whTransfers', { status: 'received', date: '2026-10-30', eff: '2026-11-10' }); await seedRec('stockMoves', { branchId: '' });
+  await seedRec('advances', { branchId: '', status: 'active' }); await seedRec('posShifts', { status: 'open' });   // v56.78: سجلات خزينة حديثة لا تعيدها استعلامات المخزون
   const col = (k) => collection(as(k), 'ops_rec');
   const cFull = (k) => getDocs(query(col(k), where('kind', 'in', KINDS), where('date', '>', LT), orderBy('date', 'desc'), limit(3000)));
   const cEff = (k) => getDocs(query(col(k), where('kind', '==', 'whTransfers'), where('eff', '>', LT), orderBy('eff', 'desc'), limit(3000)));
-  const cInc = (k) => getDocs(query(col(k), where('upd', '>=', ts), limit(3000)));
+  const cInc = (k) => getDocs(query(col(k), where('kind', 'in', KINDS), where('upd', '>=', ts), limit(3000)));   // v56.78: مقيّد بأنواع المخزون
   const bFull = (k, b) => getDocs(query(col(k), where('kind', 'in', KINDS), where('branchId', '==', b), where('date', '>', LT), orderBy('date', 'desc'), limit(3000)));
   const bEff = (k, b) => getDocs(query(col(k), where('kind', '==', 'whTransfers'), where('branchId', '==', b), where('eff', '>', LT), orderBy('eff', 'desc'), limit(3000)));
-  const bInc = (k, b) => getDocs(query(col(k), where('branchId', '==', b), where('upd', '>=', ts), limit(3000)));
+  const bInc = (k, b) => getDocs(query(col(k), where('kind', 'in', KINDS), where('branchId', '==', b), where('upd', '>=', ts), limit(3000)));   // v56.78
+  // v56.78: استعلامات مطابقة المخزون (opsrLoad) كما تُرسل الآن — مقيّدة بالنوع
+  const lFull = (k, b) => getDocs(query(col(k), where('kind', 'in', KINDS), where('branchId', '==', b)));
+  const lInc = (k, b) => getDocs(query(col(k), where('kind', 'in', KINDS), where('branchId', '==', b), where('upd', '>=', ts)));
   for (const k of ['owner', 'fin', 'ho', 'view']) { await assertSucceeds(cFull(k), k + ' نافذة كاملة'); await assertSucceeds(cEff(k), k + ' تحويلات بتاريخ الأثر'); await assertSucceeds(cInc(k), k + ' تزايدي'); }
   const got = await cEff('fin'); assert.ok(got.docs.some(d => d.data().date === '2026-10-30'), 'تحويل أُنشئ في شهر مقفل وأثره مفتوح يُجلب بـ eff');
   for (const k of ['cash', 'bm', 'reg', 'cashB']) { await assertFails(cFull(k), k + ' لا يقرأ نافذة المركز'); await assertFails(cEff(k), k); await assertFails(cInc(k), k + ' لا تزايدي للمجموعة'); }
@@ -362,4 +366,7 @@ test('ث61 (v56.77) نافذة القراءة: استعلامات المركز �
   for (const [k, b] of [['cashB', 'A'], ['cash', 'B'], ['bm', 'B'], ['cash', ''], ['reg', ''], ['bm', '']]) {
     await assertFails(bFull(k, b), k + ' ⇐ فرع ' + (b || 'المركز')); await assertFails(bEff(k, b), k + ' eff ⇐ ' + (b || 'المركز')); await assertFails(bInc(k, b), k + ' تزايدي ⇐ ' + (b || 'المركز')); }
   await assertFails(bFull('nobody', 'A'), 'غير عضو');
+  for (const k of ['cash', 'bm', 'reg']) { await assertSucceeds(lFull(k, 'A'), k + ' مطابقة فرعه'); await assertSucceeds(lInc(k, 'A'), k + ' مطابقة تزايدية'); }
+  for (const [k, b] of [['cashB', 'A'], ['cash', '']]) { await assertFails(lFull(k, b), k + ' مطابقة ⇐ ' + (b || 'المركز')); await assertFails(lInc(k, b), k); }
+  const inc = await cInc('fin'); assert.ok(inc.docs.every(d => KINDS.includes(d.data().kind)), 'التزايدي المركزي لا يعيد سجلات خارج المخزون');
 });

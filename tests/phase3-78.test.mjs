@@ -275,3 +275,19 @@ test('dirRecSwitches: الدليل يحمل opsRecords.trs.on وحده (منطق
   assert.equal(E.opstOn(d), true); assert.equal(E.opstHook(d, { posShifts: [] }, { posShifts: [{ id: 'x' }] }), true, 'النسخ يعمل على جهاز الفرع');
   assert.deepEqual(E.dirOf({ opsRecords: { trs: { on: true } } }).opsRecords, { inv: { on: false }, trs: { on: true } });
 });
+
+// ═══ ٩) قرار المجلس: لا تقرأ ميزة سجلات الأخرى ═══
+test('قرار المجلس: كل استعلام ops_rec للمخزون مقيّد بأنواع المخزون، ولكل استعلام للخزينة بأنواع الخزينة — بلا قراءة متقاطعة', () => {
+  const src = fs.readFileSync('App.jsx', 'utf8');
+  const body = (name) => { const i = src.indexOf('async function ' + name + '('); assert.ok(i > 0, name); return src.slice(i, src.indexOf('\n}\n', i)); };
+  for (const [fn, K] of [['opsrLoad', 'OPSR_KINDS'], ['opsrWinLoad', 'OPSR_KINDS'], ['opstLoad', 'OPST_KINDS']]) {
+    const b = body(fn), Q = b.match(/c\.f\.query\(col,[^\n]*/g) || []; assert.ok(Q.length, fn);
+    const calls = b.split('c.f.query(col, ').slice(1);
+    calls.forEach(x => assert.match(x, fn === 'opsrLoad' ? /^(K\b|W\('kind', 'in', OPSR_KINDS\))/ : new RegExp("^W\\('kind', ('in', " + K + "|'==', 'whTransfers')\\)"), fn + ': ' + x.slice(0, 60)));
+    if (fn === 'opsrLoad') assert.match(b, /const K = W\('kind', 'in', OPSR_KINDS\);/);
+  }
+  assert.deepEqual(E.OPST_KINDS.filter(k => E.OPSR_KINDS.includes(k)), []);
+  const ix = JSON.parse(fs.readFileSync('firestore.indexes.json', 'utf8')).indexes.filter(i => i.collectionGroup === 'ops_rec').map(i => i.fields.map(f => f.fieldPath + (f.order === 'DESCENDING' ? '↓' : '')).join(','));
+  for (const want of ['kind,upd', 'kind,branchId,upd', 'kind,date↓', 'kind,branchId,date↓', 'kind,eff↓', 'kind,branchId,eff↓']) assert.ok(ix.includes(want), 'فهرس ' + want);
+});
+

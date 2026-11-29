@@ -18540,8 +18540,10 @@ async function opsrLoad(branchIds, central) {
   const c = await ctlIdentity(); if (!c) return null;
   const brs = [...new Set((branchIds || []).filter(Boolean))].sort().slice(0, 30); if (!central && !brs.length) return { list: [], reads: 0, full: false, why: 'none' };
   const pid = tenantFirebase().projectId || '', col = c.f.collection(c.f.db, 'ops_rec'), W = c.f.where;
-  const full = central ? [c.f.query(col, W('kind', 'in', OPSR_KINDS))] : brs.map(b => c.f.query(col, W('branchId', '==', b)));
-  const since = (ts) => central ? [c.f.query(col, W('upd', '>=', ts))] : brs.map(b => c.f.query(col, W('branchId', '==', b), W('upd', '>=', ts)));
+  // v56.78 (قرار المجلس): كل استعلام مقيّد بأنواع المخزون — لا يقرأ سجلات الخزينة أبدًا (والعكس في opstLoad)
+  const K = W('kind', 'in', OPSR_KINDS);
+  const full = central ? [c.f.query(col, K)] : brs.map(b => c.f.query(col, K, W('branchId', '==', b)));
+  const since = (ts) => central ? [c.f.query(col, K, W('upd', '>=', ts))] : brs.map(b => c.f.query(col, K, W('branchId', '==', b), W('upd', '>=', ts)));
   try { const R = await p3IncLoad(c, { key: P3_INC_KEY + ':ops:' + pid + ':' + c.email, full, since, scope: central ? '*' : brs.join(','), keep: (r) => !!r && OPSR_KINDS.includes(r.kind), fallback: !central });
     return { list: R.list, reads: R.reads, full: R.full, why: R.why }; }
   catch (e) { return { err: (e && e.code) || 'error' }; }
@@ -18728,7 +18730,8 @@ async function opsrWinLoad(branchIds, central, lt, cIn, opt) {
   const full = central ? [c.f.query(col, W('kind', 'in', OPSR_KINDS), W('date', '>', L), O('date', 'desc'), ...lim), c.f.query(col, W('kind', '==', 'whTransfers'), W('eff', '>', L), O('eff', 'desc'), ...lim)]
     : brs.flatMap(b => [c.f.query(col, W('kind', 'in', OPSR_KINDS), W('branchId', '==', b), W('date', '>', L), O('date', 'desc'), ...lim),
       c.f.query(col, W('kind', '==', 'whTransfers'), W('branchId', '==', b), W('eff', '>', L), O('eff', 'desc'), ...lim)]);
-  const since = (ts) => central ? [c.f.query(col, W('upd', '>=', ts), ...lim)] : brs.map(b => c.f.query(col, W('branchId', '==', b), W('upd', '>=', ts), ...lim));
+  // v56.78 (قرار المجلس): التزايدي مقيّد بأنواع المخزون أيضًا — لا قراءة لسجلات الخزينة (فهرسا kind+upd و kind+branchId+upd)
+  const since = (ts) => central ? [c.f.query(col, W('kind', 'in', OPSR_KINDS), W('upd', '>=', ts), ...lim)] : brs.map(b => c.f.query(col, W('kind', 'in', OPSR_KINDS), W('branchId', '==', b), W('upd', '>=', ts), ...lim));
   const keep = (r) => !!r && OPSR_KINDS.includes(r.kind) && opsrRecWinDay(r) > L && (central || brs.includes(r.branchId));
   try {
     const R = await p3IncLoad(c, { key: OPSR_WIN_KEY + pid + ':' + c.email, full, since, scope: L + '|' + (central ? '*' : brs.join(',')), keep, fallback: true, cap: OPSR_WIN_CAP, forceFull: !!(opt && opt.forceFull), side: (r) => _opsrPinned.has(r.id) });
