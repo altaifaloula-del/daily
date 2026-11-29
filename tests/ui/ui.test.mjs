@@ -6225,3 +6225,20 @@ test('v56.79 فواتير الموردين: سداد مركزي موزَّع ⇒
   assert.match(await say(p), /أُعيد تخصيص 1 سداد إلى الفاتورة INV-7979/);
   assert.deepEqual(errs, []); await ctx.close();
 });
+/* v56.78.1 (إصلاح عاجل) */
+test('v56.78.1 عدّاد قراءات قاعدة البيانات: لمسؤول النظام وحده في صيانة النظام، أعداد فقط بلا كتابة، وغيره لا يراه', async () => {
+  const { p, errs, ctx } = await p3Open('admin');
+  const card = p.locator('[data-read-meter]'); assert.equal(await card.count(), 1);
+  assert.match(await card.innerText(), /قراءات قاعدة البيانات من هذا الجهاز[\s\S]*قراءة · نحو \d+ \/ ساعة[\s\S]*أعداد فقط/);
+  await card.locator('[data-read-meter-refresh]').click(); await p.waitForTimeout(150);
+  assert.equal(await p.evaluate(() => (window.__orgLog || []).length), 0, 'العرض لا يكتب');
+  const d = process.env.P781_SHOTS ? path.resolve(root, process.env.P781_SHOTS) : path.join(cache, 'p781'); fs.mkdirSync(d, { recursive: true });
+  await card.screenshot({ path: path.join(d, 'read-meter-desktop-1440-ar.png') });
+  assert.deepEqual(errs, []); await ctx.close();
+  for (const who of ['acc', 'fin', 'ho']) {
+    const r = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/' + who);
+    const b = r.p.locator('button:has-text("صيانة")'); if (await b.count()) { await b.first().click(); await r.p.waitForTimeout(400); await settle(r.p); }
+    assert.equal(await r.p.locator('[data-read-meter]').count(), 0, who + ' لا يرى العدّاد');
+    assert.deepEqual(r.errs, [], who); await r.ctx.close();
+  }
+});
