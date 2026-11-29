@@ -7,8 +7,9 @@ import { mountAiLog, aiLogKind } from '../server-ailog.js';
 import { loadTenants } from '../tenants.js';
 
 test('رقم إصدار package.json مطابق لإصدار التطبيق', () => {
-  const pk = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url))).version; const app = /const APP_VER = 'v(\d+)\.(\d+)'/.exec(fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'));
-  assert.ok(app); assert.equal(pk.split('.').slice(0, 2).join('.'), app[1] + '.' + app[2]);
+  const pk = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url))).version; const app = /const APP_VER = 'v(\d+)\.(\d+)(?:\.(\d+))?'/.exec(fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'));
+  // v56.71.1: إصدار تصحيحي (ثلاثة أرقام) مسموح — ويجب أن يطابق package.json كاملًا (56.71.1)، وبلا رقم ثالث = .0
+  assert.ok(app); assert.equal(pk, app[1] + '.' + app[2] + '.' + (app[3] || '0'));
 });
 test('تصنيف الطلبات: القراءة لا تُسجَّل، والذكاء الاصطناعي والمراجع والمراجعة والمقترحات تُسجَّل', () => {
   assert.equal(aiLogKind('GET', '/api/refs'), null); assert.deepEqual(aiLogKind('POST', '/api/ai/analyze'), { kind: 'ai', name: 'analyze' });
