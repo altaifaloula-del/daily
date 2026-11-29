@@ -18,7 +18,7 @@ export function eosbRows(c, legacy) {
   r('gross', 'أيام الخدمة الإجمالية', 'Total service days', String(S.grossDays));
   if (S.excludedDays > 0) r('excl', 'أيام مستبعدة — إجازة بلا أجر فيما زاد على المسموح (م116)', 'Excluded days — unpaid leave beyond the allowed (Art. 116)', '− ' + S.excludedDays);
   r('days', 'صافي أيام الخدمة', 'Net service days', String(S.days));
-  r('ymd', 'المدة', 'Duration', S.y + ' / ' + S.m + ' / ' + S.d, 'Y / M / D');
+  r('ymd', 'المدة', 'Duration', (S.yDisp != null ? S.yDisp : S.y) + ' / ' + S.m + ' / ' + S.d, 'Y / M / D');
   r('years', 'السنوات المحتسبة', 'Years counted', n4(S.years), c.method === 'days365' ? S.days + ' ÷ 365' : S.y + ' + ' + S.remDays + ' ÷ ' + S.yearLen);
   h('wage', 'الأجر الأخير (م84 — الأجر الفعلي م2)', 'Last wage (Art. 84 — actual wage, Art. 2)');
   c.wageParts.forEach(p => r('w-' + p.k, p.ar, p.en, money(p.amt)));
@@ -30,7 +30,9 @@ export function eosbRows(c, legacy) {
   h('reason', 'سبب انتهاء الخدمة', 'Reason for end of service');
   r('reason', c.reason.ar, c.reason.en, 'م' + c.reason.art);
   r('frac', 'نسبة الاستحقاق', 'Entitlement fraction', c.fracTxt, fr(c.frac));
-  r('statutory', 'المكافأة النظامية المستحقة', 'Statutory award due', money(c.statutory), money(c.full) + ' × ' + fr(c.frac), 'tot');
+  if (c.agreed) { r('computed', 'المكافأة المحسوبة نظامًا (للمقارنة)', 'Statutory award as calculated (comparison)', money(c.computed), money(c.full) + ' × ' + fr(c.frac));
+    r('agreed', 'المبلغ المتفق عليه في اتفاق الإنهاء — مرجع: ' + c.agreed.ref, 'Amount agreed in the termination agreement — ref: ' + c.agreed.ref, money(c.agreed.amt), '', 'tot'); }
+  else r('statutory', 'المكافأة النظامية المستحقة', 'Statutory award due', money(c.statutory), money(c.full) + ' × ' + fr(c.frac), 'tot');
   h('dues', 'المستحقات والخصومات', 'Other dues and deductions');
   c.otherDues.forEach(d => r('due-' + d.k, d.ar, d.en, money(d.amt), d.days + ' × ' + money(d.daily)));
   c.deductions.forEach((d, i) => r('ded-' + i, d.ar, d.ar, '− ' + money(d.amt)));

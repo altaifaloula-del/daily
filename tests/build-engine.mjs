@@ -76,7 +76,7 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   // v56.78 — المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية ops_rec (نسخ موازٍ)
   'OPST_KINDS', 'OPST_POLICY', 'OPST_AR', 'OPST_SPECS', 'OPST_DS_APPROVERS', 'opsPolOf', 'opsSpecOf', 'opstOn', 'opstHook', 'opstPlan', 'opstMirror', 'opstQueue', 'opstState', 'opstCompareAll', 'APP_VER', 'OPST_VOID_ROLES', 'OPST_VOID_MSG', 'OPST_READ_ROLES', 'OPST_SENS', 'opstReadKinds', 'opstVoidBlock', 'opsrLockDay', 'opsrSrcOf', 'opsrKeyOf', 'opsrAmtH', 'TR_KEPT_MSG', 'TR_SHORT_MSG', 'TR_DEL_MSG', 'trReceivedOf', 'trRejectPlan', 'trResubmitPlan', 'trDeleteBlock', 'TR_HELD_LBL', 'TR_SHORT_LBL', 'TR_REFUND_CAT', 'trHeldRows', 'trShortRows', 'trRefunded', 'trCloseBlock', 'TR_OVER_LBL', 'trWhyLbl', 'trFlippedRows', 'TR_ORPHAN_LBL', 'trOrphanRows',
   // v56.81 — محرك مكافأة نهاية الخدمة (eosb-core.js) وربطه بالمخصص والتسوية
-  'eosAccrualLines', 'eosState', 'eosAccrualCompare', 'eosLastAsOf', 'eosTrueUpPlan', 'eosSettle', 'eosLegacySettle', 'eosCtx', 'eosbCfg', 'eosbCalc', 'eosbProvisionAt', 'eosbService', 'eosbWage', 'eosbFull', 'eosbUnpaidExcluded', 'eosbReason', 'eosbRuleset', 'eosbYmdTxt', 'EOSB_REASONS', 'EOSB_RULESETS', 'EOSB_WAGE_PARTS', 'EOSB_METHODS', 'EOSB_VER'];
+  'eosAccrualLines', 'eosState', 'eosLeaveDaysAt', 'eosProvOffBlock', 'lvState', 'lvAccrualLines', 'eosAccrualCompare', 'eosLastAsOf', 'eosTrueUpPlan', 'eosSettle', 'eosLegacySettle', 'eosCtx', 'eosbCfg', 'eosbCalc', 'eosbProvisionAt', 'eosbService', 'eosbWage', 'eosbFull', 'eosbUnpaidExcluded', 'eosbReason', 'eosbRuleset', 'eosbYmdTxt', 'EOSB_REASONS', 'EOSB_RULESETS', 'EOSB_WAGE_PARTS', 'EOSB_METHODS', 'EOSB_VER'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

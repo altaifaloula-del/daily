@@ -197,3 +197,68 @@ test('الحساب القديم للمقارنة فقط يطابق الدوال 
   const l = E.eosLegacySettle({ hireDate: '2015-01-01', ...W1 }, '2024-12-31', 'resignation');
   assert.equal(l.entitled, 24995.44); assert.equal(l.full, 37493.16);
 });
+
+/* ===== ملاحظات مجلس المراجعة المحاسبية على v56.81 ===== */
+test('المجلس 1: رصيد الإجازة في التسوية بتاريخ انتهاء الخدمة لا اليوم (قبل 3 أشهر وفي المستقبل)', () => {
+  const org = baseOrg({ employees: [emp] }), e = { ...emp, hireDate: '2021-01-01' };
+  const at = (D) => { const b = E.leaveBalance(org, {}, e, D); return Math.round(b.balance * 100) / 100; };
+  const past = '2026-08-31', fut = '2027-02-28', now = '2026-11-29';
+  assert.equal(E.eosLeaveDaysAt(org, {}, e, past), at(past)); assert.equal(E.eosLeaveDaysAt(org, {}, e, fut), at(fut));
+  assert.ok(E.eosLeaveDaysAt(org, {}, e, past) < E.eosLeaveDaysAt(org, {}, e, now) && E.eosLeaveDaysAt(org, {}, e, now) < E.eosLeaveDaysAt(org, {}, e, fut), 'يتغير مع التاريخ');
+  assert.equal(E.eosLeaveDaysAt(org, {}, e, ''), 0);
+});
+
+test('المجلس 2: الإجازات بلا أجر المتصلة تُدمج قبل حد العشرين (15 + 16 متصلة ⇒ 11)، والمنفصلة بيوم عمل لا تُدمج', () => {
+  const R = (id, from, to) => ({ id, employeeId: 'e1', type: 'unpaid', status: 'approved', from, to });
+  assert.equal(K.eosbUnpaidExcluded({ leaveRequests: [R('b', '2024-03-16', '2024-03-31'), R('a', '2024-03-01', '2024-03-15')] }, 'e1', '2020-01-01', '2025-12-31', 20).days, 11);
+  assert.equal(K.eosbUnpaidExcluded({ leaveRequests: [R('a', '2024-03-01', '2024-03-15'), R('b', '2024-03-17', '2024-04-01')] }, 'e1', '2020-01-01', '2025-12-31', 20).days, 0, 'فاصل يوم 16 مارس');
+  assert.equal(K.eosbUnpaidExcluded({ leaveRequests: [R('a', '2024-03-01', '2024-03-20'), R('b', '2024-03-10', '2024-04-05')] }, 'e1', '2020-01-01', '2025-12-31', 20).days, 16, 'متداخلتان: 36 يومًا ⇒ 16');
+});
+
+test('المجلس 3: إيقاف المحرك المصحَّح ممنوع بعد الترحيل به، مع مبلغ العكس المتوقع', () => {
+  const org = baseOrg({ employees: [emp], eosCfg: { prov81: true } });
+  const ops0 = { ledgerEntries: [{ id: 'o', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e1', branchId: 'b1', amt: 4996.58 }] }] };
+  assert.equal(E.eosProvOffBlock(org, ops0).blocked, false, 'بلا ترحيل بالمصحَّح يُسمح');
+  const ops = { ledgerEntries: [{ id: 'a', kind: 'eos_accrual', month: '2025-01', date: '2025-01-31', eng: 'v81', lines: [{ empId: 'e1', branchId: 'b1', amt: 215.75 }] }, ...ops0.ledgerEntries] };
+  const B = E.eosProvOffBlock(org, ops);   // المسجّل 5,212.33 والقديم في 31 يناير 2025: 761 ÷ 365.25 × 2,500 = 5,208.76 ⇒ العكس −3.57
+  assert.deepEqual([B.blocked, B.n, B.asOf, B.reversal], [true, 1, '2025-01-31', Math.round((Math.round(761 / 365.25 * 2500 * 100) / 100 - 5212.33) * 100) / 100]);
+});
+
+test('المجلس 5: تسوية إعادة الاحتساب على الأرباح المبقاة 3201 باختيار صريح، والافتراضي 5203', () => {
+  const org = baseOrg({ employees: [emp], eosCfg: { prov81: true } });
+  const base = [{ id: 'o', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e1', branchId: 'b1', amt: 4996.58 }], noPost: true }];
+  const tu = (x) => ({ id: 'tu', kind: 'eos_accrual', month: '2025-02~trueup', date: '2025-02-03', asOf: '2024-12-31', lines: [{ empId: 'e1', branchId: 'b1', amt: 3.42 }], total: 3.42, trueUp: true, ...x });
+  const t1 = tb(E.buildAccounting(org, { ledgerEntries: [tu({ dc: '3201', dcWhy: 'خطأ جوهري' }), ...base] }));
+  near(t1['3201'], 3.42); assert.equal(t1['5203'] || 0, 0); near(t1['2203'], -3.42);
+  const t2 = tb(E.buildAccounting(org, { ledgerEntries: [tu({}), ...base] })); near(t2['5203'], 3.42); assert.equal(t2['3201'] || 0, 0);
+});
+
+test('المجلس 6: عرض المدة بقاعدة نهاية الشهر — 31 يناير ← 2 مارس = شهر ويومان، و1 فبراير ← 28 فبراير = شهر', () => {
+  assert.equal(K.eosbYmdTxt(K.eosbService('2025-01-31', '2025-03-02', 0, 'calendar')), '0 سنة و1 شهر و2 يوم');
+  assert.equal(K.eosbYmdTxt(K.eosbService('2025-02-01', '2025-02-28', 0, 'calendar')), '0 سنة و1 شهر');
+  assert.equal(K.eosbYmdTxt(K.eosbService('2024-02-29', '2025-02-28', 0, 'calendar')), '1 سنة');
+  assert.equal(K.eosbYmdTxt(K.eosbService('2021-01-01', '2025-12-31', 0, 'calendar')), '5 سنة');
+});
+
+test('المجلس 7: بدل الإجازة في المخالصة من مخصص الإجازات 2204 والفرق 5204، ورصيد مخصص الإجازة للموظف يُصفَّر', () => {
+  const org = baseOrg({ employees: [emp] });
+  const led = (lvUse, lv) => [{ id: 'lo', kind: 'lv_open', month: '2025-01', date: '2025-01-01', lines: [{ empId: 'e1', branchId: 'b1', amt: 3000 }] },
+    { id: 'eo', kind: 'eos_open', month: '2025-01', date: '2025-01-01', lines: [{ empId: 'e1', branchId: 'b1', amt: 5000 }] },
+    { id: 'p', kind: 'eos_pay', empId: 'e1', name: 'موظف', branchId: 'b1', date: '2025-02-10', entitled: 5000, leavePay: lv, lvProv: true, lvUse, fund: '1201' }];
+  let A = E.buildAccounting(org, { ledgerEntries: led(3000, 3500) }); let t = tb(A);
+  assert.equal(A.balanced, true); near(t['2204'] || 0, 0, 'مخصص الإجازات صفر'); near(t['5204'], 500, 'الفرق مصروف إجازات'); assert.equal(t['5201'] || 0, 0); near(t['1201'], -8500);
+  A = E.buildAccounting(org, { ledgerEntries: led(3000, 2400) }); t = tb(A);
+  assert.equal(A.balanced, true); near(t['2204'] || 0, 0); near(t['5204'], -600, 'الفائض يُرد'); near(t['1201'], -7400);
+  assert.equal(E.lvState({ ledgerEntries: led(3000, 3500) }).bal.e1, 0, 'لا يُرد مرة أخرى في ترحيل لاحق');
+  // القيد القديم بلا lvProv كما كان: 5201
+  const old = tb(E.buildAccounting(org, { ledgerEntries: [led(0, 3500)[1], { ...led(0, 3500)[2], lvProv: undefined, lvUse: undefined }] })); near(old['5201'], 3500);
+});
+
+test('قرار المالك 3: اتفاق الطرفين — المبلغ المتفق عليه مع مرجع المستند يحل محل المحسوب، وبلا مرجع لا يُعتمد، والأقل من النظامي موسوم (م8)', () => {
+  const m = (agreed) => calc('2022-03-15', '2025-03-14', 'mutual', W2, { agreed });
+  const a = m({ amt: 9000, ref: 'اتفاق رقم 12' }); assert.equal(a.computed, 8250); assert.equal(a.statutory, 9000); assert.deepEqual(a.agreed, { amt: 9000, ref: 'اتفاق رقم 12' });
+  const b = m({ amt: 9000, ref: ' ' }); assert.equal(b.statutory, 8250); assert.equal(b.agreed, null); assert.ok(b.flags.some(f => /بلا مرجع/.test(f)));
+  const c = m({ amt: 6000, ref: 'اتفاق 13' }); assert.equal(c.statutory, 6000); assert.ok(c.flags.some(f => /م8/.test(f)));
+  assert.equal(calc('2022-03-15', '2025-03-14', 'termination', W2, { agreed: { amt: 1, ref: 'x' } }).statutory, 8250, 'المبلغ المتفق عليه لاتفاق الطرفين وحده');
+  const z = m({ amt: 0, ref: 'تنازل 14' }); assert.equal(z.statutory, 0); assert.ok(z.flags.some(f => /م8/.test(f)));
+});

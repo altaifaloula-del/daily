@@ -6180,3 +6180,47 @@ test('v56.81 إعادة احتساب المخصص: مقترح للمراجعة،
   assert.match(await p.locator('[data-eosb-tu]').innerText(), /لا فرق/, 'لا تكرار بعد التسوية');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.81 ملاحظات المجلس: رصيد الإجازة يتبع تاريخ الانتهاء، وإيقاف المحرك بعد الترحيل ممنوع، و3201 يتطلب سببًا، وتحذير الأيام ÷ 365', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1800 } }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => window.setOrg(g => ({ ...g, employees: [x] })), eosbEmp); await p.waitForTimeout(300);
+  await p.click('[data-eosb-open="e9"]'); await p.waitForSelector('[data-eosb-breakdown]');
+  const exp = (d) => p.evaluate((d) => String(window.__M.eosLeaveDaysAt(window.curOrg, window.cur, window.curOrg.employees[0], d)), d);
+  const shift = (k) => { const x = new Date(); x.setMonth(x.getMonth() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  for (const d of [shift(-3), shift(4)]) { await p.fill('[data-eosb-end]', d); await p.waitForTimeout(150); assert.equal(await p.inputValue('[data-eosb-leave]'), await exp(d), 'رصيد الإجازة في ' + d); }
+  assert.notEqual(await exp(shift(-3)), await exp(shift(4)));
+  await p.fill('[data-eosb-leave]', '7'); await p.fill('[data-eosb-end]', shift(-1)); await p.waitForTimeout(150);
+  assert.equal(await p.inputValue('[data-eosb-leave]'), '7', 'التعديل اليدوي لا يُستبدل');
+  await p.click('.modal-f button:has-text("إغلاق")'); await p.waitForTimeout(150);
+  // تحذير الأيام ÷ 365
+  await p.click('[data-eosb-cfg-open]'); await p.waitForSelector('[data-eosb-cfg]');
+  assert.equal(await p.locator('[data-eosb-cfg-warn]').count(), 0);
+  await p.selectOption('[data-eosb-cfg] select', 'days365'); assert.equal(await p.locator('[data-eosb-cfg-warn]').count(), 1);
+  await p.selectOption('[data-eosb-cfg] select', 'calendar'); await p.check('[data-eosb-cfg-prov]'); await p.click('[data-eosb-cfg-save]'); await p.waitForTimeout(300);
+  // مخصص مفتوح بالحساب القديم ⇒ تسوية على 3201 تتطلب سببًا
+  await p.evaluate(() => window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'eo', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e9', branchId: 'b1', amt: 44991.79 }], total: 44991.79, noPost: true }] }))); await p.waitForTimeout(300);
+  await p.click('[data-eosb-recalc]'); await p.waitForSelector('[data-eosb-tu]');
+  assert.match(await p.locator('[data-eosb-tu-disc]').innerText(), /إفصاح/);
+  await p.selectOption('[data-eosb-tu-dc]', '3201'); await p.waitForTimeout(100);
+  assert.equal(await p.locator('[data-eosb-tu-rec]').isDisabled(), true, 'بلا سبب');
+  await p.fill('[data-eosb-tu-why]', 'خطأ جوهري في فترات سابقة'); await p.waitForTimeout(100);
+  await p.click('[data-eosb-tu-rec]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.trueUp).map(x => [x.dc, x.dcWhy, x.total])), [['3201', 'خطأ جوهري في فترات سابقة', 8.21]]);
+  // إيقاف المحرك بعد الترحيل به ممنوع
+  await p.click('[data-eosb-cfg-open]'); await p.waitForSelector('[data-eosb-cfg]'); await p.uncheck('[data-eosb-cfg-prov]'); await p.click('[data-eosb-cfg-save]'); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.eosCfg.prov81), true, 'بقي مفعّلًا');
+  assert.match(String(await say(p)), /لا يُوقف المحرك المصحَّح بعد الترحيل به/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.81 قرار المالك: اتفاق الطرفين — حقل المبلغ المتفق عليه يظهر للسبب وحده ويحل محل المحسوب مع مرجع المستند', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1800 } }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => window.setOrg(g => ({ ...g, employees: [x] })), eosbEmp); await p.waitForTimeout(300);
+  await p.click('[data-eosb-open="e9"]'); await p.waitForSelector('[data-eosb-breakdown]'); await p.fill('[data-eosb-end]', '2024-12-31');
+  assert.equal(await p.locator('[data-eosb-agreed]').count(), 0);
+  await p.selectOption('[data-eosb-reason]', 'mutual'); await p.fill('[data-eosb-agreed]', '50000'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-eosb-row="agreed"]').count(), 0, 'بلا مرجع لا يُعتمد'); assert.match(await p.locator('[data-eosb-flags]').innerText(), /بلا مرجع/);
+  await p.fill('[data-eosb-agreed-ref]', 'اتفاق إنهاء 7'); await p.waitForTimeout(150);
+  assert.match(await p.locator('[data-eosb-row="computed"]').innerText(), /45,000\.00/); assert.match(await p.locator('[data-eosb-row="agreed"]').innerText(), /اتفاق إنهاء 7[\s\S]*50,000\.00/);
+  assert.deepEqual(errs, []); await ctx.close();
+});

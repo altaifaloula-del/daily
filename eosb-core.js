@@ -28,6 +28,7 @@ export const eosbDiffDays = (a, b) => Math.round((ms(b) - ms(a)) / DAY);
 const addYears = (s, n) => { const [y, m, d] = s.split('-').map(Number); return iso(Date.UTC(y + n, m - 1, d)); };
 /** إضافة أشهر بالقاعدة نفسها: اليوم غير الموجود يُرحَّل للشهر التالي (31 يناير + شهر = 3 مارس) فلا يُعد 28 يومًا شهرًا كاملًا.
  *  الأشهر للعرض ولمهلة م87 فقط — نسبة جزء السنة تُحسب بالأيام */
+const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 const addMonths = (s, n) => { const [y, m, d] = s.split('-').map(Number); return iso(Date.UTC(y, m - 1 + n, d)); };
 
 /** مجموعات القواعد المؤرَّخة — الأحدث أولًا عند الإضافة؛ تُختار بتاريخ انتهاء الخدمة */
@@ -50,7 +51,7 @@ export const EOSB_REASONS = [
     legal: 'التعويض عن الإنهاء لسبب غير مشروع (م77) حق مستقل لا يدخل في المكافأة — يُحسب خارج هذا النموذج' },
   { key: 'expiry', ar: 'انتهاء مدة العقد المحدد المدة', en: 'Fixed-term contract expiry', art: '84 · 74', basis: 'full', legal: '' },
   { key: 'mutual', ar: 'اتفاق الطرفين على الإنهاء', en: 'Mutual agreement', art: '84 · 74', basis: 'full',
-    legal: 'المعاملة الافتراضية كاملة لأن تخفيض م85 يخص الاستقالة وحدها؛ يتبع نص اتفاق الإنهاء إن نص على غير ذلك — يحتاج تأكيد نظامي' },
+    legal: 'قرار المالك (2026-11-29): كاملة ما لم ينص اتفاق الإنهاء على مبلغ آخر — يُدخل المبلغ المتفق عليه مع مرجع المستند فيحل محل المحسوب', agreed: true },
   { key: 'retirement', ar: 'بلوغ سن التقاعد', en: 'Retirement age', art: '84 · 74', basis: 'full', legal: '' },
   { key: 'death', ar: 'وفاة العامل أو عجزه الكلي', en: 'Death or total disability', art: '84 · 79', basis: 'full', legal: 'يحتاج تأكيد نظامي' },
   { key: 'resignation', ar: 'استقالة العامل', en: 'Resignation', art: '85', basis: 'resign', legal: '' },
@@ -93,17 +94,18 @@ export function eosbWage(e, cfg, variable) {
   return { parts, total: r2(parts.reduce((a, p) => a + p.amt, 0)) };
 }
 
-/** أيام الإجازة بلا أجر المستبعدة من الخدمة (م116): ما زاد على أول grace يومًا من كل إجازة، داخل [hire, end] */
+/** أيام الإجازة بلا أجر المستبعدة من الخدمة (م116): ما زاد على أول grace يومًا من كل إجازة، داخل [hire, end].
+ *  v56.81 (المجلس): الإجازات المتصلة أو المتلاصقة (تبدأ التالية في اليوم التالي لنهاية السابقة أو قبله) تُدمج إجازةً واحدة قبل تطبيق الحد،
+ *  فلا يُتجاوز الحد بتقسيم الإجازة إلى طلبات (15 + 16 متصلة ⇒ 31 يومًا ⇒ يُستبعد 11). */
 export function eosbUnpaidExcluded(ops, empId, hire, end, grace) {
+  const L = ((ops && ops.leaveRequests) || []).filter(r => r && r.employeeId === empId && r.status === 'approved' && r.type === 'unpaid' && okD(r.from) && okD(r.to) && r.to >= r.from)
+    .map(r => ({ ids: [r.id || ''], from: r.from, to: r.to })).sort((a, b) => a.from.localeCompare(b.from));
+  const M = []; L.forEach(r => { const p = M[M.length - 1]; if (p && r.from <= eosbAddDays(p.to, 1)) { if (r.to > p.to) p.to = r.to; p.ids.push(...r.ids); } else M.push({ ...r, ids: [...r.ids] }); });
   let n = 0; const out = [];
-  ((ops && ops.leaveRequests) || []).forEach(r => {
-    if (!r || r.employeeId !== empId || r.status !== 'approved' || r.type !== 'unpaid' || !okD(r.from) || !okD(r.to) || r.to < r.from) return;
-    const s0 = eosbAddDays(r.from, grace); const a = s0 > hire ? s0 : hire, b = r.to < end ? r.to : end;
-    if (b < a) return; const d = eosbDiffDays(a, b) + 1; n += d; out.push({ id: r.id || '', from: r.from, to: r.to, excluded: d });
-  });
+  M.forEach(r => { const s0 = eosbAddDays(r.from, grace); const a = s0 > hire ? s0 : hire, b = r.to < end ? r.to : end;
+    if (b < a) return; const d = eosbDiffDays(a, b) + 1; n += d; out.push({ id: r.ids.join('+'), from: r.from, to: r.to, excluded: d }); });
   return { days: n, list: out };
 }
-
 /** مدة الخدمة من تاريخ التعيين حتى آخر يوم خدمة (شاملًا) بعد استبعاد excluded يومًا */
 export function eosbService(hire, end, excluded, method) {
   if (!okD(hire) || !okD(end)) return { err: 'تاريخ التعيين أو انتهاء الخدمة غير صحيح' };
@@ -114,10 +116,14 @@ export function eosbService(hire, end, excluded, method) {
   let y = 0; while (addYears(start, y + 1) <= endX) y++;
   const anniv = addYears(start, y), next = addYears(start, y + 1);
   const remDays = eosbDiffDays(anniv, endX), yearLen = eosbDiffDays(anniv, next);
-  let m = 0; while (addMonths(anniv, m + 1) <= endX) m++;
-  const d = eosbDiffDays(addMonths(anniv, m), endX);
+  // العرض (س/ش/ي): المرساة اليوم السابق لبداية الاحتساب؛ الشهر يكتمل في اليوم نفسه من الشهر التالي، وإن لم يوجد ففي آخر الشهر،
+  // وإن كانت المرساة آخر شهرها فالاكتمال آخر كل شهر (1 فبراير ← 28 فبراير شهر؛ 31 يناير ← 2 مارس = شهر ويومان). السنوات والنسبة بالأيام لا تتأثر.
+  const A = eosbAddDays(start, -1), Am = A.split('-').map(Number), eomA = Am[2] === lastDay(Am[0], Am[1]);
+  const addM = (k) => { const y0 = Am[0], m0 = Am[1] - 1 + k; const yy = y0 + Math.floor(m0 / 12), mm = (m0 % 12 + 12) % 12 + 1; const ld = lastDay(yy, mm); return iso(Date.UTC(yy, mm - 1, eomA ? ld : Math.min(Am[2], ld))); };
+  let M = 0; while (addM(M + 1) <= end) M++;
+  const m = M % 12, d = eosbDiffDays(addM(M), end), yDisp = Math.floor(M / 12);
   const years = method === 'days365' ? days / 365 : y + remDays / yearLen;
-  return { grossDays: gross, excludedDays: ex, days, y, m, d, remDays, yearLen, years };
+  return { grossDays: gross, excludedDays: ex, days, y, m, d, yDisp, remDays, yearLen, years };
 }
 const fracOf = (rs, years) => { for (const t of rs.resign) { if (t.lt != null ? years < t.lt - 1e-9 : t.lte != null ? years <= t.lte + 1e-9 : true) return t.f; } return 1; };
 /** المكافأة الكاملة (م84) لعدد سنوات بأجر شهري — كل جزء مقرَّب للهللة */
@@ -147,7 +153,13 @@ export function eosbCalc(a) {
     const mo = rs.art87[R.ev]; const ok = okD(a.eventDate) && a.eventDate <= a.endDate && a.endDate <= addMonths(a.eventDate, mo);
     if (ok) frac = 1; else { frac = fracOf(rs, S.years); basisNote = 'لم يثبت الإنهاء خلال ' + mo + ' أشهر من التاريخ المذكور — حُسبت كاستقالة (م85)'; flags.push(basisNote); }
   }
-  const statutory = r2(F.full * frac);
+  const computed = r2(F.full * frac);
+  // v56.81 (قرار المالك): اتفاق الطرفين — المبلغ المتفق عليه مع مرجع مستند الاتفاق يحل محل المحسوب (والمحسوب يبقى ظاهرًا للمقارنة)
+  const ag = a.agreed || {}; const agAmt = r2(Math.max(0, Number(ag.amt) || 0)), agRef = String(ag.ref || '').trim().slice(0, 80);
+  const agreedOn = !!R.agreed && ag.amt != null && ag.amt !== '' && isFinite(Number(ag.amt)) && agRef.length > 0;
+  if (R.agreed && ag.amt != null && ag.amt !== '' && !agRef) flags.push('المبلغ المتفق عليه لا يُعتمد بلا مرجع مستند الاتفاق — حُسبت المكافأة النظامية');
+  if (agreedOn && agAmt < computed) flags.push('المبلغ المتفق عليه أقل من المكافأة النظامية المحسوبة — قد يخالف م8 (بطلان الشرط الأقل نفعًا للعامل)؛ يحتاج مراجعة نظامية');
+  const statutory = agreedOn ? agAmt : computed;
   const leaveDays = Math.max(0, Number(a.leaveDays) || 0);
   const grossWage = r2(['baseSalary', 'housingAllowance', 'transportAllowance', 'otherAllowance'].reduce((s, k) => s + (Number(e[k]) || 0), 0));
   const leaveDaily = r2(grossWage / rs.leaveDayDiv), leavePay = r2(leaveDays * grossWage / rs.leaveDayDiv);
@@ -166,7 +178,7 @@ export function eosbCalc(a) {
   return { ...base, ok: true, hireDate: e.hireDate, endDate: a.endDate, eventDate: a.eventDate || '', service: S, unpaid: ux,
     wage: W.total, wageParts: W.parts, tiers: F.tiers, first5: F.tiers[0] ? F.tiers[0].amt : 0, after5: r2(F.tiers.slice(1).reduce((s, t) => s + t.amt, 0)),
     full: F.full, frac, fracTxt: frac === 1 ? 'كاملة' : frac === 0 ? 'لا شيء' : Math.abs(frac - 1 / 3) < 1e-9 ? 'الثلث' : Math.abs(frac - 2 / 3) < 1e-9 ? 'الثلثان' : String(frac),
-    basisNote, statutory, otherDues, leaveDays, leavePay, deductions, dedTot, dues, net, flags };
+    basisNote, computed, agreed: agreedOn ? { amt: agAmt, ref: agRef } : null, statutory, otherDues, leaveDays, leavePay, deductions, dedTot, dues, net, flags };
 }
 
 /** المخصص المطلوب (أساس الاستحقاق الكامل — م84) لموظف في تاريخ D بالمحرك نفسه، والخدمة تتوقف عند تاريخ انتهائها */
@@ -178,4 +190,4 @@ export function eosbProvisionAt(e, D, cfg, ops) {
 }
 
 /** نص المدة للعرض: «س سنة و ش شهر و ي يوم» */
-export const eosbYmdTxt = (S) => !S ? '—' : [S.y + ' سنة', S.m ? S.m + ' شهر' : '', S.d ? S.d + ' يوم' : ''].filter(Boolean).join(' و');
+export const eosbYmdTxt = (S) => !S ? '—' : [(S.yDisp != null ? S.yDisp : S.y) + ' سنة', S.m ? S.m + ' شهر' : '', S.d ? S.d + ' يوم' : ''].filter(Boolean).join(' و');

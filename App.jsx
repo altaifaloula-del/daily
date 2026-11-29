@@ -1842,6 +1842,8 @@ function lvState(ops) {
   const L = (ops.ledgerEntries || []).filter(x => x.kind === 'lv_open' || x.kind === 'lv_accrual');
   const open = L.find(x => x.kind === 'lv_open') || null; const months = new Set(L.filter(x => x.kind === 'lv_accrual').map(x => x.month)); const bal = {};
   L.forEach(x => (x.lines || []).forEach(l => { bal[l.empId] = Math.round(((bal[l.empId] || 0) + (Number(l.amt) || 0)) * 100) / 100; }));
+  // v56.81 (المجلس): مخالصة صُرف بدل إجازتها من المخصص (lvProv) تستهلك رصيد الموظف كله — لا يُرد مرة أخرى في ترحيل لاحق
+  (ops.ledgerEntries || []).forEach(x => { if (x.kind === 'eos_pay' && x.lvProv) bal[x.empId] = 0; });
   return { open, months, bal, from: open ? open.month : '' };
 }
 function lvRequired(org, ops, e, D) {
@@ -1914,6 +1916,20 @@ function eosTrueUpPlan(org, ops, asOf) {
   const s = (k) => Math.round(lines.reduce((a, l) => a + l[k], 0) * 100) / 100;
   return { asOf: D, lines, total: s('amt'), legacyTotal: Math.round(lines.reduce((a, l) => a + (l.legacy - l.bal), 0) * 100) / 100 };
 }
+/** v56.81 (المجلس) — رصيد الإجازة في تاريخ انتهاء الخدمة (لا اليوم): يُحسب لتاريخ النهاية ويُعاد عند تغييره */
+function eosLeaveDaysAt(org, ops, e, D) {
+  if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(String(D || ''))) return 0;
+  const b = leaveBalance(org, ops, e, D); return b && b.ok && b.balance > 0 ? Math.round(b.balance * 100) / 100 : 0;
+}
+/** v56.81 (المجلس) — إيقاف المحرك المصحَّح بعد ترحيل به ممنوع: الترحيل التالي بالحساب القديم سيعكس الفرق صامتًا.
+ *  يعيد عدد الترحيلات بالمحرك المصحَّح ومبلغ العكس المتوقع (القديم − المسجّل حتى آخر شهر مُرحَّل) للشرح. */
+function eosProvOffBlock(org, ops) {
+  const n = (ops.ledgerEntries || []).filter(x => x.kind === 'eos_accrual' && (x.eng === 'v81' || x.trueUp)).length;
+  if (!n) return { blocked: false, n: 0, reversal: 0 };
+  const ST = eosState(ops), D = eosLastAsOf(ops), X = eosCtx(org, ops);
+  const rev = (org.employees || []).filter(e => !ST.paid[e.id] && e.hireDate && D && e.hireDate <= D).reduce((a, e) => a + eosCumAt(e, D, X, 'legacy') - (ST.bal[e.id] || 0), 0);
+  return { blocked: true, n, reversal: Math.round(rev * 100) / 100, asOf: D };
+}
 /** v56.81 — التسوية بالمحرك (للواجهة): تجمع الإعداد والإجازات بلا أجر من البيانات */
 const eosSettle = (org, ops, a) => eosbCalc({ ...a, ops, cfg: eosbCfg(org) });
 /** الحساب القديم (قبل v56.81) للمقارنة الشفافة فقط: 365.25 يومًا ونهاية غير شاملة وسببان */
@@ -1921,7 +1937,7 @@ function eosLegacySettle(e, endDate, reason) {
   const w = eosWageOf(e), y = eosYears(e.hireDate, endDate), lr = reason === 'resignation' ? 'resignation' : 'termination';
   return { years: y, wage: w, full: Math.round(eosFullAmt(w, y) * 100) / 100, entitled: Math.round(eosEntitledAmt(w, y, lr) * 100) / 100 };
 }
-export { eosAccrualCompare, eosLastAsOf, eosTrueUpPlan, eosSettle, eosLegacySettle, eosCtx, eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER };   // v56.81
+export { eosLeaveDaysAt, eosProvOffBlock, eosAccrualCompare, eosLastAsOf, eosTrueUpPlan, eosSettle, eosLegacySettle, eosCtx, eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER };   // v56.81
 
 // v30.7 — العنوان الوطني السعودي (سبل): رقم المبنى، الشارع، الحي، المدينة، الرمز البريدي، الرقم الإضافي، الوحدة، العنوان المختصر
 const NA_F = [['bldg', 'رقم المبنى', '4 أرقام', 4], ['street', 'اسم الشارع', '', 0], ['district', 'الحي', '', 0], ['city', 'المدينة', '', 0], ['zip', 'الرمز البريدي', '5 أرقام', 5], ['addl', 'الرقم الإضافي', '4 أرقام', 4], ['unit', 'رقم الوحدة (اختياري)', '', 0], ['short', 'العنوان المختصر (اختياري)', 'مثل RRRD2929', 0]];
@@ -3499,7 +3515,7 @@ function buildAccounting(org, ops) {
     (x.lines || []).forEach(l => { const v = Number(l.amt) || 0; eosBal[l.empId] = (eosBal[l.empId] || 0) + v; byBr[l.branchId || ''] = (byBr[l.branchId || ''] || 0) + v; });
     if (x.kind === 'eos_open' && x.noPost) return;
     Object.entries(byBr).forEach(([br, v]) => { v = Math.round(v * 100) / 100; if (Math.abs(v) < 0.005) return;
-      const dc = x.kind === 'eos_open' ? '3201' : '5203';
+      const dc = x.kind === 'eos_open' ? '3201' : (x.trueUp && x.dc === '3201') ? '3201' : '5203';   // v56.81: تسوية إعادة الاحتساب على الأرباح المبقاة باختيار صريح وسبب
       push({ id: 'eos:' + x.id + ':' + (br || 'hq'), date: x.date, ...(br ? { branchId: br } : {}), title: (x.kind === 'eos_open' ? 'مخصص نهاية الخدمة المتراكم حتى ' + (x.asOf || x.date) : x.final ? 'تسوية مخصص نهاية الخدمة حتى تاريخ انتهاء خدمة ' + (((x.lines || [])[0] || {}).name || '') : x.trueUp ? 'إعادة احتساب مخصص نهاية الخدمة (تصحيح v56.81) حتى ' + (x.asOf || x.date) : 'مخصص نهاية الخدمة — شهر ' + x.month),
         src: 'نهاية الخدمة', ref: 'eos-' + (x.month || ''), lines: v > 0 ? [L(dc, v, 0), L('2203', 0, v)] : [L('2203', -v, 0), L(dc, 0, -v)] }); });
   });
@@ -3518,7 +3534,10 @@ function buildAccounting(org, ops) {
     if (rel > 0) lines.push(L('2203', rel, 0));
     if (paid > rel + 0.004) lines.push(L('5203', Math.round((paid - rel) * 100) / 100, 0));
     if (rel > paid + 0.004) lines.push(L('5203', 0, Math.round((rel - paid) * 100) / 100));
-    if (lv > 0) lines.push(L('5201', lv, 0));
+    // v56.81 (المجلس): بدل الإجازة يُصرف من مخصص الإجازات (2204) بقدر رصيد الموظف المسجّل وقت الصرف، والفرق على مصروف الإجازات 5204؛ القيود القديمة بلا lvProv كما كانت (5201)
+    if (x.lvProv) { const use = Math.round((Number(x.lvUse) || 0) * 100) / 100, df = Math.round((lv - use) * 100) / 100;
+      if (use > 0) lines.push(L('2204', use, 0)); if (df > 0.004) lines.push(L('5204', df, 0)); if (df < -0.004) lines.push(L('5204', 0, -df)); }
+    else if (lv > 0) lines.push(L('5201', lv, 0));
     if (paid + lv > 0) lines.push(L(fund, 0, Math.round((paid + lv) * 100) / 100));
     if (lines.length >= 2) push({ id: 'eos-pay:' + x.id, date: x.date, ...(x.branchId ? { branchId: x.branchId } : {}), title: 'صرف مخالصة نهاية الخدمة — ' + (x.name || '') + (rel > paid + 0.004 ? ' (رد الفائض من المخصص)' : ''), src: 'نهاية الخدمة', ref: 'eos-pay', lines });
   });

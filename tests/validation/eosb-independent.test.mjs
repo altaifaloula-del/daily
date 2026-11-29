@@ -66,3 +66,14 @@ test('مستقل: 200 مدة عشوائية ثابتة البذرة — المح
   }
   assert.deepEqual(bad, []);
 });
+
+test('مستقل: عرض السنوات (قاعدة نهاية الشهر) يطابق السنوات الكاملة المحتسبة في 300 مدة عشوائية', () => {
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648; const bad = [];
+  for (let i = 0; i < 300; i++) {
+    const h = new Date(Date.UTC(2010 + Math.floor(rnd() * 12), Math.floor(rnd() * 12), 1 + Math.floor(rnd() * 31)));
+    const hire = h.toISOString().slice(0, 10), last = new Date(h.getTime() + Math.floor(rnd() * 5000) * 86400000).toISOString().slice(0, 10);
+    const c = eosbCalc({ emp: { id: 'x', hireDate: hire, baseSalary: 1000 }, endDate: last, reason: 'termination' });
+    if (c.service.yDisp !== c.service.y || c.service.d < 0 || c.service.m > 11) bad.push(hire + '→' + last + ' ' + JSON.stringify([c.service.y, c.service.yDisp, c.service.m, c.service.d]));
+  }
+  assert.deepEqual(bad, []);
+});
