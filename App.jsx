@@ -2853,27 +2853,41 @@ function branchAcctNext(fam, used) {
 const braSaved = (org) => { const T = org && org.branchAccounts; return T && typeof T === 'object' && !Array.isArray(T) ? T : null; };
 /** يكمل الجدول: صف لكل فرع بلا صف، ورمز لكل حاجة بلا رمز (بنك أُضيف لاحقًا). المحفوظ لا يُمس.
     preferPos: يُفضَّل رمز الموضع الذي يستعمله المحرك اليوم إن كان حرًّا (حين الربط مطفأ — فلا يتغير قيد عند التفعيل)؛ وإلا أول رمز لم يُستعمل. */
-function braComplete(org, prev, preferPos) {
+/** v56.73 (قرار المجلس): «مستعمل أبدًا» يشمل كل رمز ورد في قيود التاريخ كله — سطور قيود المحرك (buildAccounting، كل الفترات)
+    وسطور الدفتر المخزّن fin_ledger المحمّلة إن وُجدت — فلا يُعطى رمز بنك/صندوق قديم له قيود لفرع آخر. دالة نقية: المجموعة تُمرَّر إلى التخصيص. */
+function braHistCodes(org, ops, ledgerRecs) {
+  const s = new Set();
+  try { (buildAccounting(org || {}, ops || {}).entries || []).forEach(e => (e.lines || []).forEach(l => { if (l && l.code != null && l.code !== '') s.add(String(l.code)); })); } catch { }
+  (ledgerRecs || []).forEach(r => { let L = []; try { L = typeof (r && r.lines) === 'string' ? JSON.parse(r.lines) : ((r && r.lines) || []); } catch { L = []; }
+    (Array.isArray(L) ? L : []).forEach(l => { const c = Array.isArray(l) ? l[0] : (l && l.code); if (c != null && c !== '') s.add(String(c)); }); });
+  return s;
+}
+/** آخر سطور fin_ledger حمّلها هذا الجهاز (flLoad) — null إن لم تُحمَّل */
+let _flRecsMem = null; const flRecsMem = () => _flRecsMem;
+function braComplete(org, prev, preferPos, hist) {
   const out = {}; Object.keys(prev || {}).forEach(id => { out[id] = { ...(prev[id] || {}) }; });
   const bs = ((org && org.branches) || []).map((b, i) => [b, i]).filter(([b]) => b && b.id);
   const todo = bs.filter(([b]) => { const e = out[b.id], n = braNeeds(org, b); return !e || Object.keys(BRA_FAM).some(f => n[f] && !braVal(e[f])); });
   if (!todo.length) return out;
-  const used = new Set([...braFixedCodes(org), ...braCustomCodes(org), ...braTableCodes(out)]);
+  const strict = new Set([...braFixedCodes(org), ...braCustomCodes(org), ...braTableCodes(out)]);
+  const H = typeof hist === 'function' ? hist() : hist;
+  const used = new Set([...strict, ...(H || [])]);   // + رموز قيود التاريخ (إن مُرِّرت)
   todo.forEach(([b, i]) => { const e = out[b.id] || (out[b.id] = { cash: null, bank: null, clr: null }), n = braNeeds(org, b);
     Object.keys(BRA_FAM).forEach(f => { if (!(f in e)) e[f] = null; if (!n[f] || braVal(e[f])) return;
-      const p = braPos(f, i), c = preferPos && !used.has(p) ? p : branchAcctNext(f, used); used.add(c); e[f] = c; }); });
+      // مطفأ: رمز الموضع الذي يستعمله المحرك اليوم لهذا الفرع نفسه (قيوده عليه أصلًا) ما لم يكن مخصّصًا/ثابتًا/مخصّصًا لفرع — فلا يتغير قيد عند التفعيل
+      const p = braPos(f, i), c = preferPos && !strict.has(p) ? p : branchAcctNext(f, used); used.add(c); strict.add(c); e[f] = c; }); });
   return out;
 }
 /** الجدول المقترح للمراجعة في صيانة النظام: بلا جدول محفوظ = البذر؛ ومعه = المحفوظ كما هو + إكمال الناقص */
-function branchAcctFill(org) {
+function branchAcctFill(org, hist) {
   const prev = braSaved(org);
   if (!prev || !Object.keys(prev).length) return seedBranchAccounts(org);
-  return braComplete(org, prev, !acctMapOn(org));
+  return braComplete(org, prev, !acctMapOn(org), hist);
 }
 /** حين الربط مفعّل: يكتب صف الفرع الجديد/رمز البنك الجديد في الحفظ نفسه (أول رمز لم يُستعمل) — بلا تغيير ⇒ المنشأة نفسها */
-function branchAcctSync(org) {
+function branchAcctSync(org, hist) {
   if (!acctMapOn(org)) return org;
-  const prev = braSaved(org) || {}, T = braComplete(org, prev, false);
+  const prev = braSaved(org) || {}, T = braComplete(org, prev, false, hist);
   return JSON.stringify(T) === JSON.stringify(prev) ? org : { ...org, branchAccounts: T };
 }
 /** فروع بلا صف محفوظ أو ينقصها رمز تحتاجه (البنك أُضيف بعد الحفظ) */
@@ -4530,7 +4544,7 @@ export { WHT_ACC, whtOn, whtTypes, whtRateOk, whtTypeOk, whtOkTypes, whtSupOf, w
 export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
 export { DS_PRE_ACC, dsPreRanges, dsPreAt, dsPreOpen, dsPreFrom, dsHanded, dsPreOpenItem, dsCashMoves, dsHandCheck, dsDupScan };   // v56.45 T1/T7
 export { DS_BLOCKED, dsRanges, dsRouteAt, dsRouteOpen, dsLive, dsBlockReason, dsOpenFrom, dsMapOf, dsAccOk, dsAccOf, dsPostDate, dsFundOf, dsCashOut, dsBankOk, lockedLedgerSig };   // v56.29
-export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
+export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braHistCodes, flRecsMem, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
 export { DEPT_SHARED, deptOn, deptList, deptPL };   // v56.27 E4   // v56.23 G2
 export { ledgerApi };   // v56.15 D5
 export { ErrorBoundary, logClientError, lockedLedgerChanged };
@@ -5420,7 +5434,7 @@ function PlatformApp() {
       const latest = (await cloud.get(KEYS.org, null)) || org;
       next = mutator(JSON.parse(JSON.stringify(latest)));
       // v56.73 (قرار المجلس): ربط حسابات الفروع مفعّل ⇒ صف الفرع الجديد/رمز البنك الجديد يُكتب في الحفظ نفسه (لا شيء حين مطفأ)
-      next = branchAcctSync(next);
+      { const nx = next; next = branchAcctSync(nx, () => braHistCodes(nx, opsNow.current, flRecsMem())); }   // «مستعمل أبدًا» يشمل قيود التاريخ
       // الحارس المركزي للإقفال: إعداد يغيّر قيود شهر مقفل (ربط بنك، تصنيف، تطبيق…) يُرفض
       if (lockedLedgerChanged(latest, opsNow.current, next, opsNow.current)) { say('لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
       const r = await cloud.setIfUnchanged(KEYS.org, next);
@@ -17423,12 +17437,12 @@ async function flLoad() {
   try {
     let cached = null; if (typeof c.f.getDocsFromCache === 'function') { try { cached = rows(await c.f.getDocsFromCache(col)); } catch { cached = null; } }
     const plan = cached ? flIncPlan(mk, cached.length, Date.now()) : { full: true };
-    if (plan.full) { const L = rows(await ctlTimeout(c.f.getDocs(col), 30000)); save(L, Date.now()); return L; }
+    if (plan.full) { const L = rows(await ctlTimeout(c.f.getDocs(col), 30000)); save(L, Date.now()); _flRecsMem = L; return L; }
     const fresh = rows(await ctlTimeout(c.f.getDocs(c.f.query(col, c.f.where('at', '>=', c.f.Timestamp.fromMillis(plan.since)))), 30000));
     const m = flIncMerge(cached, fresh); let L = m.list;
     if (m.refetch.length) { const got = await ctlTimeout(Promise.all(m.refetch.map(id => c.f.getDoc(c.f.doc(c.f.db, 'fin_ledger', id)))), 30000);
       const G = new Map(got.filter(d => d.exists()).map(d => [d.id, { id: d.id, ...(d.data() || {}) }])); L = L.map(r => G.get(r.id) || r); }
-    save(L, mk.full); return L;
+    save(L, mk.full); _flRecsMem = L; return L;
   } catch (e) { return { err: (e && e.code) || 'error' }; }
 }
 /** v56.15 (D5): الترحيل من الخادم وحده — يجمع السطور بالهللات ويتحقق من الدور والفترة ويرقّم في معاملة (server-ledger.js).

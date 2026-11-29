@@ -278,8 +278,8 @@ test('مراجعة المجلس: حذف فرع غير محفوظ قبل الحف
   const cl = (id, b, v) => ({ id, branchId: b, date: '2026-05-02', status: 'approved', totalRevenue: v, cashSales: 0, cardSales: v, expenses: [], totalExpenses: 0, actualCashCount: 0, variance: 0 });
   const B = bal(E.buildAccounting(bk, { closings: [cl('k1', 'b1', 100), cl('k3', 'b3', 250)] }));
   assert.equal(B['1211'], 10000); assert.equal(B['1212'], 25000);
-  for (const src of ['../mods/admin/Admin.jsx', '../mods/pos/QrBranchesView.jsx']) assert.match(fs.readFileSync(new URL(src, import.meta.url), 'utf8'), /commitOrg\(d => branchAcctSync\(\{ \.\.\.d, branches:/, src);
-  assert.match(fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), /next = mutator\([^\n]*\n[^\n]*\n\s*next = branchAcctSync\(next\);/, 'commitOrg يزامن كل حفظ');
+  assert.match(fs.readFileSync(new URL('../mods/admin/Admin.jsx', import.meta.url), 'utf8'), /branches: isNew \? [^\n]*return branchAcctSync\(nx, \(\) => braHistCodes\(nx, ops, flRecsMem\(\)\)\)/, 'حفظ الفرع');
+  assert.match(fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), /next = mutator\([^\n]*\n[^\n]*\n\s*\{ const nx = next; next = branchAcctSync\(nx, \(\) => braHistCodes\(nx, opsNow\.current, flRecsMem\(\)\)\); \}/, 'commitOrg يزامن كل حفظ (ومنه إضافة فرع من وحدة تقييم العملاء) برموز قيود التاريخ');
 });
 
 test('التصادم يُرفض برسالة عربية: مكرر داخل الجدول، حساب مخصّص، حساب ثابت، وعائلة خاطئة', () => {
@@ -334,4 +334,31 @@ test('صيانة النظام: البطاقتان موجودتان — الأو�
   assert.match(b, /lockedLedgerChanged\(/); assert.match(b, /window\.confirm/); assert.match(b, /targetType: 'system_settings'/);
   assert.match(b, /isAdm && /, 'الأزرار للمدير فقط');
   assert.match(src, /<OpsRecordsCard /); assert.match(src, /<BranchAcctCard /);
+});
+
+test('قرار المجلس: «لم يُستعمل أبدًا» يشمل رموز قيود التاريخ كله — بنك قديم 1213 له قيود ثم أُزيل قبل البذر ⇒ لا يُعاد تخصيصه أبدًا', () => {
+  const org = mkOrg({ branches: [{ id: 'b1', name: 'أ', isActive: true, bankName: 'بنك' }, { id: 'b2', name: 'ب', isActive: true, bankName: 'بنك' }, { id: 'b3', name: 'ج', isActive: true }] });   // ج: كان له بنك (1213) وأُزيل
+  const T = E.seedBranchAccounts(org);
+  assert.deepEqual(T.b3, { cash: '1113', bank: null, clr: null }, 'البذر لا يعرف 1213 (لا يستعمله المحرك اليوم)');
+  const on = { ...org, branchAccounts: T, acctMap: { on: true } };
+  const withBank = (o) => ({ ...o, branches: [...o.branches, { id: 'b4', name: 'د', isActive: true, bankName: 'بنك د' }] });
+  assert.equal(E.branchAcctSync(withBank(on)).branchAccounts.b4.bank, '1213', 'بلا تاريخ: 1213 أول رمز حر (الخطر)');
+  // ١) سطور الدفتر المخزّن fin_ledger تحمل 1213 (قيود الفرع الثالث قبل إزالة بنكه)
+  const fl = [{ id: 'JV-1', date: '2026-02-01', lines: JSON.stringify([['1213', 25000, 0, 'b3'], ['4101', 0, 25000, 'b3']]) }];
+  const H1 = E.braHistCodes(on, {}, fl);
+  assert.ok(H1.has('1213') && H1.has('4101'));
+  const s1 = E.branchAcctSync(withBank(on), () => E.braHistCodes(withBank(on), {}, fl));
+  assert.deepEqual(s1.branchAccounts.b4, { cash: '1114', bank: '1214', clr: '1913' }, 'لا يُعاد 1213 (و1913 لا قيود عليه فهو حر)');
+  assert.equal(E.branchAcctFill({ ...withBank(on), acctMap: { on: false } }, H1).b4.bank, '1214', 'والاقتراح في البطاقة كذلك');
+  // ٢) قيود المحرك نفسها (التاريخ كله لا الفترة): قيد يدوي قديم على 1213
+  const ops = { journalManual: [{ id: 'j1', date: '2024-01-15', status: 'posted', memo: 'تحويل قديم', lines: [{ code: '1213', debit: 50, credit: 0 }, { code: '1101', debit: 0, credit: 50 }] }] };
+  const H2 = E.braHistCodes(on, ops, null);
+  assert.ok(H2.has('1213'), 'رمز ورد في قيد قديم من المحرك');
+  assert.equal(E.branchAcctSync(withBank(on), H2).branchAccounts.b4.bank, '1214');
+  // الصندوق كذلك: رمز صندوق قديم في الدفتر لا يُعطى لفرع جديد
+  const fl2 = [{ lines: JSON.stringify([['1114', 100, 0, 'bX'], ['1101', 0, 100, '']]) }];
+  assert.equal(E.branchAcctSync(withBank(on), E.braHistCodes(on, {}, fl2)).branchAccounts.b4.cash, '1115');
+  // والمطفأ: رمز الموضع لفرعه نفسه يبقى مقترحًا وإن ورد في قيوده (المحرك يقيّد عليه اليوم) — لا تغيير عند التفعيل
+  const off = { ...org, branchAccounts: T, branches: org.branches.map(b => b.id === 'b3' ? { ...b, bankName: 'بنك' } : b) };
+  assert.equal(E.branchAcctFill(off, new Set(['1213'])).b3.bank, '1213');
 });

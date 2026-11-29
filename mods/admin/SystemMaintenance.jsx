@@ -25,7 +25,7 @@ import { mktCtlOn } from '../../App.jsx';   // v56.35 ضوابط التسويق 
 import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الدفعة 11
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { apsOn } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
-import { opsRecInventory, acctMapOn, branchAcctFill, branchAcctRows, branchAcctErrors, branchAcctUnsaved, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
+import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, branchAcctRows, branchAcctErrors, branchAcctUnsaved, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
 import { FL_START, flOn, flScope, flCompare, flLoad, flPost, FL_GROUPS, flLvl, flUnclassified, flCorrect, flReadOn } from '../../App.jsx';   // v56.9 D1 دفتر القيود المخزّن
 import { fjCompare, fjLoad, fjOn, fjState, fpLockedTo, fpLoad, fmLoad, fmSet, fjSeed, FD_KINDS, fdCompare, fdLoad, fdSeed } from '../../App.jsx';   // v49.0 المرحلة 01
@@ -449,7 +449,7 @@ function OpsRecordsCard({ org, ops }) {
    التفعيل (والإطفاء) يُرفض إن غيّر قيدًا في شهر مقفل (lockedLedgerChanged) — وcommitOrg يفحص الحارس نفسه. */
 function BranchAcctCard({ org, ops, commitOrg, say, isAdm }) {
   const on = acctMapOn(org);
-  const table = useMemo(() => branchAcctFill(org), [org]);
+  const table = useMemo(() => branchAcctFill(org, () => braHistCodes(org, ops, flRecsMem())), [org, ops]);   // «مستعمل أبدًا» يشمل قيود التاريخ
   const rows = useMemo(() => branchAcctRows(org, table), [org, table]);
   const errs = useMemo(() => branchAcctErrors(org, table), [org, table]);
   const unsaved = branchAcctUnsaved(org);
@@ -461,7 +461,7 @@ function BranchAcctCard({ org, ops, commitOrg, say, isAdm }) {
     if (!window.confirm('حفظ جدول ربط حسابات الفروع (' + rows.length + ' فرع)؟\n\nالرموز هي نفسها التي يستعملها المحرك اليوم — لا يتغير أي قيد ولا رصيد. بعد الحفظ لا يُحذف ربط ولا يُعدَّل رمز محفوظ، والفرع الجديد يأخذ رمزًا لم يُستعمل.\nالحفظ وحده لا يفعّل الربط.')) return;
     setBusy(true);
     try {
-      const ok = await commitOrg(o => { const T = branchAcctFill(o), er = branchAcctErrors(o, T); if (er.length) throw new Error(er[0]); return { ...o, branchAccounts: T, branchAccountsAt: nowISO() }; },
+      const ok = await commitOrg(o => { const T = branchAcctFill(o, () => braHistCodes(o, ops, flRecsMem())), er = branchAcctErrors(o, T); if (er.length) throw new Error(er[0]); return { ...o, branchAccounts: T, branchAccountsAt: nowISO() }; },
         { actionType: 'settings', targetType: 'system_settings', targetId: 'branchAccounts', title: 'حفظ جدول ربط حسابات الفروع',
           details: rows.map(r => r.name + ': ' + r.cash + ' / ' + (r.bank || '—') + ' / ' + (r.clr || '—')).join(' · ').slice(0, 900) });
       if (ok) say('حُفظ جدول ربط حسابات الفروع ✓ — الربط ما زال مطفأً حتى تفعّله');
