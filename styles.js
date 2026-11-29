@@ -2008,6 +2008,45 @@ table.tb.tb-fp{min-width:520px}
 .rms.thm-restpro .lh-bdg{background:var(--rose);color:#fff}
 .rms.thm-restpro .lh-hi{color:var(--dim)}
 
+/* ══════════════ v56.80 — تفاعل أيقونات الرئيسية + وضع «ترتيب التطبيقات» (طلب المالك 2026-11-29) ══════════════
+   المرور بالفأرة فقط (hover:hover): ارتفاع وتكبير خفيف ≤1.03، ظل، حد ذهبي، وحركة صغيرة للأيقونة؛ التركيز بلوحة المفاتيح يأخذ المعاملة نفسها.
+   «تقليل الحركة» ⇒ لا حركة، ويبقى اللون والظل. أجهزة اللمس بلا تغيير. الرموز فقط — لا ألوان مكتوبة. */
+.lh-tile:focus-visible{outline:2px solid var(--brass);outline-offset:2px;background:var(--acc-soft);border-color:var(--line-g)}
+.rms.thm-restpro .lh-grid .lh-tile{transition:transform var(--t) var(--ease-out),box-shadow var(--t) var(--ease-out),border-color var(--t),background var(--t)}
+.rms.thm-restpro .lh-box svg{transition:transform var(--t) var(--ease-out)}
+.rms.thm-restpro .lh-tile:focus-visible{outline-color:var(--gold)}
+.rms.thm-restpro .lh-tile:focus-visible,.rms.thm-restpro .lh-tile:focus-visible .lh-box{border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}
+.rms.thm-restpro .lh-tile:focus-visible{box-shadow:var(--sh-3),0 0 0 4px color-mix(in srgb,var(--gold) 16%,transparent)}
+@media (hover:hover) and (pointer:fine){
+  .rms.thm-restpro .lh-tile:hover{border-color:color-mix(in srgb,var(--gold) 45%,var(--line));background:color-mix(in srgb,var(--gold) 6%,var(--ink2));
+    box-shadow:var(--sh-3),0 0 0 4px color-mix(in srgb,var(--gold) 12%,transparent)}
+  .rms.thm-restpro .lh-tile:hover .lh-box{border-color:color-mix(in srgb,var(--gold) 60%,var(--line))}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .rms.thm-restpro .lh-tile:hover{transform:translateY(-3px) scale(1.03)}
+  .rms.thm-restpro .lh-tile:hover .lh-box svg{transform:translateY(-1px) scale(1.08) rotate(-3deg)}
+}
+@media (prefers-reduced-motion:no-preference){
+  .rms.thm-restpro .lh-tile:focus-visible{transform:translateY(-3px) scale(1.03)}
+  .rms.thm-restpro .lh-tile:focus-visible .lh-box svg{transform:translateY(-1px) scale(1.08) rotate(-3deg)}
+}
+@media (prefers-reduced-motion:reduce){.rms .lh-tile:hover,.rms .lh-tile:focus-visible,.rms .lh-tile:hover .lh-box,.rms .lh-tile:hover .lh-box svg,.rms .lh-tile:focus-visible .lh-box svg{transform:none}}
+/* وضع الترتيب: حد متقطع، مقبض، أزرار نقل (لمس ≥ 36px)، والنجمة مخفية حتى لا تُضغط بالخطأ */
+.lh-secth{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.lh-secth .lh-sect{flex:1 1 160px;margin-bottom:0}
+.lh-arrctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lh-arrctl .btn{display:inline-flex;align-items:center;gap:6px;min-height:36px}
+.lh-arrhint{font-size:12px;color:var(--dim)}
+.lh-arr .lh-tile[data-appid]{border:1px dashed var(--line-g);cursor:grab;background:color-mix(in srgb,var(--brass) 4%,transparent)}
+.lh-arr .lh-star{display:none}
+.lh-mv{display:flex;gap:6px;justify-content:center;order:9;margin-top:auto}
+.lh-mv button{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;border:1px solid var(--line-g);background:var(--ink2);color:var(--txt);cursor:pointer;font:inherit}
+.lh-mv button:hover{border-color:var(--brass)}
+.lh-mv button:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+.lh-drag-src{opacity:1;outline:2px dashed var(--brass);outline-offset:-2px;border-radius:18px;background:var(--acc-soft)}
+.lh-drag-src>*{opacity:.3}
+@media(max-width:560px){.lh-arrhint{flex-basis:100%}.lh-mv{gap:2px}.lh-mv button{width:32px;height:32px}}
+
 /* v42.5 — الشريط العلوي: أزرار مربعة موحّدة بحد خفيف، وشارة الإصدار هادئة */
 .rms.thm-restpro .topstatus{gap:8px}
 .rms.thm-restpro .topstatus .btn.sm.gh{width:38px;height:38px;border:1px solid var(--line);background:var(--ink2);border-radius:10px}

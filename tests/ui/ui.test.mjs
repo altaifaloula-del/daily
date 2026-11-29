@@ -6099,3 +6099,82 @@ test('v56.78 سجلات الخزينة والرواتب: تشخيص المختل
     assert.deepEqual(r.errs, [], who); await r.ctx.close();
   }
 });
+
+/* v56.80 — تفاعل أيقونات الرئيسية (المرور بالفأرة/التركيز) ووضع «ترتيب التطبيقات»: سحب، أزرار نقل، لوحة مفاتيح، حفظ محلي، إعادة الافتراضي، RTL وLTR */
+test('v56.80 الرئيسية: تفاعل الأيقونات بالمرور والتركيز، ووضع الترتيب (سحب ولوحة مفاتيح وأزرار) محفوظ محليًا وإعادة الافتراضي', async () => {
+  const ids = (p) => p.evaluate(() => [...document.querySelectorAll('.lh-grid [data-appid]')].map(e => e.dataset.appid));
+  const tileSt = (p, id) => p.evaluate((id) => { const t = document.querySelector('.lh-grid [data-appid="' + id + '"]'); const s = getComputedStyle(t); return { tr: s.transform, sh: s.boxShadow, bc: s.borderTopColor }; }, id);
+  for (const lang of ['ar', 'en']) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(base + 'comp/Launcher&rp'); await p.waitForTimeout(700); await settle(p);
+    assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.rms')).direction), lang === 'ar' ? 'rtl' : 'ltr');
+    const def = await ids(p); assert.ok(def.length >= 6, 'عدد التطبيقات ' + def.length);
+    // ١) المرور بالفأرة: ارتفاع/تكبير وظل وحد ذهبي — والوضع الافتراضي بلا أزرار نقل
+    const rest = await tileSt(p, def[1]);
+    await p.locator('.lh-grid [data-appid="' + def[1] + '"]').hover(); await p.waitForTimeout(350);
+    const hov = await tileSt(p, def[1]);
+    assert.notEqual(hov.tr, 'none', 'تحريك عند المرور'); assert.notEqual(hov.sh, rest.sh, 'ظل عند المرور'); assert.notEqual(hov.bc, rest.bc, 'حد ذهبي');
+    const sc = await p.evaluate((id) => new DOMMatrix(getComputedStyle(document.querySelector('.lh-grid [data-appid="' + id + '"]')).transform).a, def[1]);
+    assert.ok(sc > 1 && sc <= 1.04, 'التكبير ≤ 1.04: ' + sc);
+    assert.equal(await p.locator('.lh-arr, .lh-mv').count(), 0, 'وضع الترتيب مطفأ افتراضيًا');
+    assert.equal(await p.getAttribute('[data-apparrange]', 'aria-pressed'), 'false');
+    // ٢) تشغيل وضع الترتيب: لا يفتح التطبيق عند النقر، والنجمة مخفية
+    await p.mouse.move(5, 5); await p.click('[data-apparrange]'); await p.waitForTimeout(200);
+    assert.equal(await p.getAttribute('[data-apparrange]', 'aria-pressed'), 'true');
+    assert.equal(await p.locator('.lh-grid.lh-arr [data-appid] .lh-mv').count(), def.length);
+    assert.match(await p.locator('.lh-arrctl').innerText(), lang === 'ar' ? /إعادة الترتيب الافتراضي/ : /Reset to default order/);
+    await p.evaluate(() => { window.__nav = undefined; }); await p.locator('.lh-grid [data-appid="' + def[2] + '"] .lh-nm').click(); await p.waitForTimeout(150);
+    assert.equal(await p.evaluate(() => window.__nav), undefined, 'النقر في وضع الترتيب لا يفتح التطبيق');
+    // ٣) السحب بالفأرة: الأول إلى موضع الثالث
+    const b0 = await p.locator('.lh-grid [data-appid="' + def[0] + '"] .lh-box').boundingBox(), b2 = await p.locator('.lh-grid [data-appid="' + def[2] + '"] .lh-box').boundingBox();
+    await p.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2); await p.mouse.down();
+    await p.mouse.move(b0.x + b0.width / 2 + 10, b0.y + b0.height / 2, { steps: 3 });
+    assert.equal(await p.locator('.lh-drag-src').count(), 1, 'مؤشر موضع الإفلات');
+    await p.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2, { steps: 10 }); await p.mouse.up(); await p.waitForTimeout(400);
+    let o = await ids(p);
+    assert.deepEqual(o.slice(0, 3), [def[1], def[2], def[0]], 'السحب نقل التطبيق');
+    const keys = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('mq:apporder:v1:')));
+    assert.equal(keys.length, 1, 'مفتاح محلي واحد'); assert.doesNotMatch(keys[0], /@/);
+    // ٤) يبقى بعد إعادة التحميل
+    await p.reload(); await p.waitForTimeout(700); await settle(p);
+    assert.deepEqual((await ids(p)).slice(0, 3), [def[1], def[2], def[0]], 'الترتيب محفوظ بعد إعادة التحميل');
+    // ٥) لوحة المفاتيح: التالي = الأيسر بالعربية والأيمن بالإنجليزية، والتركيز يبقى على التطبيق
+    await p.click('[data-apparrange]'); await p.waitForTimeout(150);
+    await p.locator('.lh-grid [data-appid="' + def[1] + '"]').focus();
+    await p.keyboard.press(lang === 'ar' ? 'Alt+ArrowLeft' : 'Alt+ArrowRight'); await p.waitForTimeout(250);
+    o = await ids(p); assert.deepEqual(o.slice(0, 2), [def[2], def[1]], 'السهم نقل التطبيق للتالي');
+    assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.dataset.appid), def[1], 'التركيز باقٍ');
+    assert.match(await p.locator('[data-applive]').innerText(), lang === 'ar' ? /موضع التطبيق 2 \/ \d+/ : /App position 2 \/ \d+/);
+    await p.keyboard.press(lang === 'ar' ? 'ArrowRight' : 'ArrowLeft'); await p.waitForTimeout(250);
+    assert.deepEqual((await ids(p)).slice(0, 2), [def[1], def[2]], 'السهم المعاكس يعيده');
+    // ٦) زر «تأخير التطبيق»
+    await p.locator('.lh-grid [data-appid="' + def[1] + '"] .lh-mv button').nth(1).click(); await p.waitForTimeout(250);
+    assert.deepEqual((await ids(p)).slice(0, 2), [def[2], def[1]]);
+    // ٧) إعادة الترتيب الافتراضي — وتبقى بعد إعادة التحميل
+    await p.click('[data-appreset]'); await p.waitForTimeout(300);
+    assert.deepEqual(await ids(p), def, 'عاد الترتيب الافتراضي');
+    await p.reload(); await p.waitForTimeout(700); await settle(p);
+    assert.deepEqual(await ids(p), def, 'الافتراضي بعد إعادة التحميل');
+    assert.deepEqual(errs, [], lang); await ctx.close();
+  }
+  // ٨) تقليل الحركة: لا تحريك عند المرور ويبقى الظل؛ وأجهزة اللمس خارج قاعدة المرور
+  { const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' }); const p = await ctx.newPage();
+    await p.goto(base + 'comp/Launcher&rp'); await p.waitForTimeout(700); await settle(p);
+    const id = (await ids(p))[1]; const rest = await tileSt(p, id);
+    await p.locator('.lh-grid [data-appid="' + id + '"]').hover(); await p.waitForTimeout(250);
+    const h = await tileSt(p, id); assert.equal(h.tr, 'none', 'بلا حركة'); assert.notEqual(h.sh, rest.sh, 'الظل باقٍ'); await ctx.close(); }
+  { const ctx = await browser.newContext(devices['iPhone 13']); const p = await ctx.newPage();
+    await p.goto(base + 'comp/Launcher&rp'); await p.waitForTimeout(500); await settle(p);
+    assert.equal(await p.evaluate(() => matchMedia('(hover:hover) and (pointer:fine)').matches), false, 'اللمس بلا تفاعل مرور');
+    await p.click('[data-apparrange]'); await p.waitForTimeout(200);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 2, 'وضع الترتيب بلا تجاوز أفقي على الجوال');
+    await ctx.close(); }
+  // ٩) تخزين معطّل ⇒ الترتيب الافتراضي بلا أخطاء
+  { const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.addInitScript(() => { try { const s = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { if (String(k).startsWith('mq:apporder')) throw new Error('denied'); return s.call(this, k); }; } catch { } });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(base + 'comp/Launcher&rp'); await p.waitForTimeout(500); await settle(p);
+    assert.ok((await ids(p)).length >= 6); assert.deepEqual(errs, []); await ctx.close(); }
+});
