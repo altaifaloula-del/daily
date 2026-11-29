@@ -27,8 +27,9 @@ import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الد
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
+import { finImmutOn, fiToggleOrg, fiTrsToggleOrg, FI_TRS_NEED_MSG, opstFixPlan, opstFixExec } from '../../App.jsx';   // v56.79 قرار المالك O1: ثبات السجلات المالية
 import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState, opsrLockDay, trFlippedRows } from '../../App.jsx';   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
-import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
+import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry, opsrBusy } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
 import { ReadMeterCard } from './ReadMeter.jsx';   // v56.78.1 عدّاد القراءات
@@ -345,6 +346,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
       <ClosingRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <PosRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <InvRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <FinImmutCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <TrsRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <TrFlippedCard ops={ops} isAdm={isAdm} />
       <MktBranchCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
@@ -1281,6 +1283,13 @@ export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
    v56.77 — «القراءة من السجلات المحمية» للفترة المفتوحة (opsRecords.inv.read): لمسؤول النظام، بعد مطابقة نظيفة تُعاد لحظة التفعيل
    (ناقص 0 · مختلف 0 لكل الأنواع في الفترة المفتوحة)، بتأكيد وتدقيق وزر تراجع؛ قائمة المراجعة (مختلف/زائد) وتصديرها Excel، وعدّاد القراءات (قياس قبل/بعد). */
 const OPSR_ST_AR = { active: 'نشط', posted: 'مرحّل', void: 'ملغى', requested: 'مطلوب', proposed: 'بانتظار الاعتماد', sent: 'في الطريق', received: 'مُستلم', cancelled: 'ملغى بالمصدر', rejected: 'مرفوض', pending: 'معلّق', approved: 'معتمد', recount: 'إعادة عدّ', submitted: 'مسلَّم' };
+/* v56.79 (ملاحظة مراجعة): «إعادة المحاولة» معطّلة ما دام تحميل جاريًا — لا تحميلان كاملان للنافذة بنقرتين أو مع تحميل تلقائي جارٍ */
+function OpsrRetryBtn({ say }) {
+  const [wait, setWait] = useState(false);
+  useEffect(() => { if (!wait) return; const t = setInterval(() => { if (!opsrBusy()) setWait(false); }, 800); return () => clearInterval(t); }, [wait]);
+  const busy = wait || opsrBusy();
+  return <button className="btn sm gh" disabled={busy} onClick={() => { if (!opsrRetry()) return say('تحميل جارٍ — انتظر انتهاءه', 'no'); setWait(true); say('أُرسلت محاولة واحدة لتحميل النافذة كاملة'); }} data-opsr-retry>{busy ? 'جارٍ التحميل…' : 'إعادة المحاولة'}</button>;
+}
 export function InvRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }) {
   const on = opsrOn(org), reading = opsrReadOn(org);
   const ops = (reading && opsrRawOps()) || opsShown;   // v56.77: المطابقة والتشخيص على الملف الخام لا المعروض
@@ -1367,7 +1376,7 @@ export function InvRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }) {
       </div>}
       {on && reading && opsrHalted(lt) && <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 6, fontSize: 12, color: 'var(--rose)' }} data-opsr-halt>
         <b>متوقف — تجاوز الحد</b><span style={{ color: 'var(--dim)' }}>لا تحميل تلقائي لبقية الجلسة (حماية حد القراءة اليومي) حتى يتغير تاريخ الإقفال أو تُعاد المحاولة</span>
-        {isAdm && <button className="btn sm gh" onClick={() => { opsrRetry(); say('أُرسلت محاولة واحدة لتحميل النافذة كاملة'); }} data-opsr-retry>إعادة المحاولة</button>}</div>}
+        {isAdm && <OpsrRetryBtn say={say} />}</div>}
       {on && reading && (offline || loadErr) && <div style={{ fontSize: 11.5, marginTop: 6, color: 'var(--rose)' }} data-opsr-note>
         {loadErr === 'capped' ? OPSR_CAP_MSG + ' — لا علامات حتى تُقفل الفترات المنتهية فتصغر النافذة.' : offline ? 'دون اتصال — تُعرض سجلات المخزون من الملف كما هي، والحفظ يعمل كالمعتاد.' : /permission/i.test(loadErr) ? 'تعذّرت قراءة السجلات المحمية على هذا الجهاز (صلاحية) — يُعرض الملف كما هو، والحفظ لا يتأثر.' : 'تعذّرت قراءة السجلات المحمية (' + loadErr + ') — يُعرض الملف كما هو، والحفظ لا يتأثر.'}</div>}
       {on && reading && vs.review && vs.review.length > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-opsr-review>
@@ -1396,6 +1405,31 @@ export function InvRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }) {
     </div>);
 }
 
+/* v56.79 — قرار المالك O1: «ثبات السجلات المالية بعد إنشائها» (org.finImmut.on — مطفأ افتراضيًا). لمسؤول النظام وحده بتأكيد وتدقيق.
+   مفعّل ⇒ دفتر الشركاء والرواتب والسداد المركزي وتسويات التطبيقات والسلف النقدية لا تُعدَّل ولا تُحذف (إلغاء/قيد عكسي)، والخصوم والإضافي والمكافآت
+   تثبت بصرف رواتب شهرها. إطفاؤه يطفئ نسخ الخزينة والرواتب معه (القواعد تفرض الثبات دون قراءة المفتاح). */
+export function FinImmutCard({ org, commitOrg, say, isAdm }) {
+  const on = finImmutOn(org), trs = opstOn(org);
+  if (!isAdm) return null;
+  const toggle = async () => {
+    if (!window.confirm(on ? 'إطفاء ثبات السجلات المالية بعد إنشائها؟\nتعود شاشات الرواتب والشركاء والسداد إلى الحذف والتعديل كما كانت. الملغى يبقى ملغى ولا يدخل الدفاتر.' + (trs ? '\n\nسيُطفأ معه نسخ سجلات الخزينة والرواتب المحمية (يتطلب الثبات).' : '')
+      : 'تفعيل ثبات السجلات المالية بعد إنشائها (قرار المالك)؟\n• دفتر الشركاء والرواتب (الاستحقاق والصرف والمخصصات والحركات) والسداد المركزي وتسويات التطبيقات والسلف النقدية: لا تعديل ولا حذف — «إلغاء» بسبب مكتوب أو «قيد عكسي».\n• الخصوم والإضافي والمكافآت والجزاءات: تُعدَّل حتى يُسجَّل صرف رواتب شهرها للموظف ثم تثبت.\n• الإلغاء بعد الثبات للمالك والمالية والإدارة العليا.\n• الالتزامات الثابتة ومبيعات المنتجات تبقى قابلة للتعديل.')) return;
+    const ok = await commitOrg(o => fiToggleOrg(o, !on),
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'finImmut', title: on ? 'أطفأ ثبات السجلات المالية بعد إنشائها' : 'فعّل ثبات السجلات المالية بعد إنشائها', details: (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') + (on && trs ? ' · وأُطفئ نسخ الخزينة والرواتب معه' : '') });
+    if (ok) say(on ? 'أُطفئ الثبات' + (trs ? ' ونسخ الخزينة والرواتب معه' : '') : 'فُعّل ثبات السجلات المالية ✓');
+  };
+  return (
+    <div className="card" data-fi-card>
+      <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />ثبات السجلات المالية بعد إنشائها</div>
+        <span className={'badge ' + (on ? 'b-sky' : 'b-dim')} data-fi-state>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
+      <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
+        قرار المالك: <b>دفتر الشركاء والرواتب والسداد المركزي وتسويات التطبيقات والسلف النقدية</b> لا تُعدَّل ولا تُحذف بعد إنشائها — التصحيح بـ«إلغاء» يبقى أثره (من ومتى والسبب) ولا يدخل الدفاتر،
+        أو بـ«قيد عكسي» في شهر مقفل. الخصوم والإضافي والمكافآت تثبت بصرف رواتب شهرها. نسخ سجلات الخزينة والرواتب المحمية يتطلب هذا المفتاح.
+      </div>
+      <button className={'btn sm' + (on ? ' gh' : ' pri')} onClick={toggle} data-fi-toggle>{on ? 'إطفاء الثبات' : 'تفعيل الثبات'}</button>
+    </div>);
+}
+
 /* v56.78 — المرحلة 3 الأولوية 4: «سجلات الخزينة والرواتب المحمية» (ops_rec — نسخ موازٍ فقط، §3.1 الخطوة 1). نمط InvRecordsCard (v56.76) حرفيًا:
    التفعيل لمسؤول النظام بتأكيد وتدقيق، والمطابقة قراءة فقط (تزايدية — opstLoad) مع تشخيص الحقول وتصدير Excel، ونسخ القائم للفترة المفتوحة فقط.
    البطاقة كلها لمسؤول النظام وحده (isAdm) — فيها أعداد سجلات الرواتب والسلف (بيانات حساسة). الملف يبقى مصدر الحقيقة؛ لا تحويل قراءة. */
@@ -1411,13 +1445,23 @@ export function TrsRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
     if (R.err) return say('تعذّرت قراءة السجلات (' + R.err + ') — قد تكون القواعد لم تُنشر بعد', 'no');
     const all = opstCompareAll(ops, R.list, lt), diag = {};
     OPST_KINDS.forEach(k => { diag[k] = opsrDiffFields(k, (ops && ops[k]) || [], R.list); });
-    setReads(R.reads); const out = { all, diag, at: Date.now() }; setRep(out); return out;
+    setReads(R.reads); const out = { all, diag, at: Date.now(), recs: R.list }; setRep(out); return out;
+  };
+  // v56.79 (مجلس — أمان 8): سلف نقدية نُسخت قبل v56.79 بحالة «نشط» ⇒ انتقال الحالة وحدها إلى «ثابت» (الفترة المفتوحة)، ثم مطابقة بلا فرق حالة
+  const fixP = on && rep ? opstFixPlan(ops, rep.recs, lt) : null;
+  const fixRun = async () => {
+    if (!on || !fixP || !fixP.todo.length) return;
+    if (!window.confirm('ترقية حالة ' + fixP.todo.length + ' سلفة نقدية في السجلات المحمية من «نشط» إلى «ثابت» (قرار المالك O1)؟\nتتغير الحالة وحدها — المحتوى والملف لا يتغيران.' + (fixP.locked.length ? '\n' + fixP.locked.length + ' في فترة مقفلة لا تُكتب.' : ''))) return;
+    setBusy('fix'); const r = await opstFixExec(fixP.todo); setBusy('');
+    if (!r) return say('السجلات المستقلة تعمل على قاعدة Firestore فقط', 'no');
+    await logAudit({ actionType: 'migrate', targetType: 'system_settings', targetId: 'opsRecords.trs', title: 'رقّى حالة السلف النقدية المنسوخة قبل v56.79 إلى «ثابت»', details: r.ok + ' من ' + fixP.todo.length + (r.fail ? ' · تعذّر ' + r.fail + ' (' + r.lastErr + ')' : '') });
+    say(r.fail ? 'رُقّي ' + r.ok + ' وتعذّر ' + r.fail + ' (' + r.lastErr + ')' : 'رُقّيت ' + r.ok + ' سلفة ✓', r.fail ? 'no' : 'ok'); check();
   };
   const toggle = async () => {
+    if (!on && !finImmutOn(org)) return say(FI_TRS_NEED_MSG, 'no');   // v56.79: النسخ يتطلب الثبات (قواعد ops_rec تفرضه)
     if (!window.confirm(on ? 'إيقاف نسخ سجلات الخزينة والرواتب إلى السجلات المحمية؟\nالسجلات الموجودة تبقى ولا تُقرأ، والملف لا يتغير.'
       : 'تفعيل نسخ سجلات الخزينة والرواتب (التوريدات، أوامر الصرف، السلف والخصوم، الالتزامات، دفتر الشركاء والرواتب، السداد المركزي، تسويات التطبيقات، ورديات نقطة البيع، مبيعات المنتجات) إلى سجلات مستقلة يحرسها الخادم؟\nالملف يبقى المصدر ولا يتغير شيء في الشاشات أو التقارير أو القيود. سجلات الرواتب والسلف والصرف مركزية: لا تقرؤها الفروع. التوريد المستلم وأمر الصرف المرحّل والوردية المغلقة لا تُعدَّل — تُلغى بالحالة فقط، ولا كتابة في فترة مقفلة للأنواع المالية. الإيقاف متاح في أي وقت.')) return;
-    const ok = await commitOrg(o => { const cur = (o.opsRecords || {}).trs || {};
-      return { ...o, opsRecords: { ...(o.opsRecords || {}), trs: on ? { ...cur, on: false, offAt: nowISO() } : { ...cur, on: true, since: cur.since || nowISO() } } }; },
+    const ok = await commitOrg(o => fiTrsToggleOrg(o, !on) || o,   // v56.79: البوابة على أحدث نسخة أيضًا (الثبات أُطفئ من جهاز آخر ⇒ لا تفعيل)
       { actionType: 'settings', targetType: 'system_settings', targetId: 'opsRecords.trs', title: on ? 'أوقف نسخ سجلات الخزينة والرواتب إلى السجلات المحمية' : 'فعّل نسخ سجلات الخزينة والرواتب إلى السجلات المحمية', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
     if (ok) say(on ? 'أُوقف النسخ — السجلات الموجودة تبقى' : 'فُعّل النسخ — اضغط «مطابقة» ثم «نسخ القائم (الفترة المفتوحة)»');
   };
@@ -1448,10 +1492,11 @@ export function TrsRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
         والتوريد المستلم وأمر الصرف المرحّل والوردية المغلقة لا تُعدَّل — تُلغى بالحالة فقط، ولا كتابة في فترة مقفلة للأنواع المالية. الملف يبقى مصدر الشاشات والتقارير والقيود؛ والمطابقة تكشف أي فرق.
       </div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <button className={'btn sm' + (on ? ' gh' : ' pri')} disabled={!!busy} onClick={toggle} data-opst-toggle>{on ? 'إيقاف النسخ' : 'تفعيل النسخ'}</button>
+        <button className={'btn sm' + (on ? ' gh' : ' pri')} disabled={!!busy || (!on && !finImmutOn(org))} title={!on && !finImmutOn(org) ? FI_TRS_NEED_MSG : ''} onClick={toggle} data-opst-toggle>{on ? 'إيقاف النسخ' : 'تفعيل النسخ'}</button>
         <button className="btn sm" disabled={!!busy} onClick={check} data-opst-check><RefreshCw size={13} />{busy === 'check' ? 'جارٍ المطابقة…' : 'مطابقة'}</button>
         {on && <button className="btn sm" disabled={!!busy} onClick={seed} data-opst-seed>{busy.startsWith('seed') ? 'جارٍ النسخ… ' + busy.slice(5) : 'نسخ القائم (الفترة المفتوحة)'}</button>}
         {rep && nDiff > 0 && <button className="btn sm gh" onClick={xls} data-opst-xls>تصدير التشخيص Excel</button>}
+        {fixP && fixP.todo.length > 0 && <button className="btn sm" disabled={!!busy} onClick={fixRun} data-opst-fix>{busy === 'fix' ? 'جارٍ الترقية…' : 'ترقية السلف النقدية إلى «ثابت» (' + fixP.todo.length + ')'}</button>}
       </div>
       {(st.ok > 0 || st.fail > 0 || st.skip > 0) && <div style={{ fontSize: 12, marginTop: 8 }} data-opst-session>في هذه الجلسة: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}{st.skip ? ' · تُخطّي ' + st.skip + ' (تغيّر بعد الاعتماد أو بيانات غير صالحة — في سجل التدقيق)' : ''}</div>}
       {rep && <div style={{ marginTop: 10 }} data-opst-rep>

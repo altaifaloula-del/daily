@@ -7,6 +7,7 @@ import { SubscriptionCard } from './SubscriptionCard.jsx';
 import { AutomationCard } from './AutomationCard.jsx';
 import { TenantBranding } from './TenantBranding.jsx';   // v56.0 الهوية التجارية للمنشأة
 import { CloudHealth, Field, MfaPolicyCard, Modal, NationalAddressFields, PhotoField, ROLES, fmtNA, isoD, lockedThru, money, naClean, naErr, naHas, nowISO, periodLocked, snapAll, snapPut, today, uid, verifyBackup, logAudit, isMzbk, mzbkDecrypt, dtLocal } from '../../App.jsx';
+import { finImmutOn } from '../../App.jsx';   // v56.79 قرار المالك O1
 import { trReceivedOf, trDeleteBlock, TR_DEL_MSG } from '../../App.jsx';   // v56.78 (قرار المالك «ممنوع على الجميع»): لا حذف ولا أرشفة لإغلاق استُلم توريده
 
 export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
@@ -139,6 +140,8 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
   const wipeAccounting = async () => {
     if (!isSysAdmin) return say('هذا الإجراء لمسؤول النظام فقط', 'no');
     if (acWipe.text.trim() !== AC_WORD) return say('اكتب «' + AC_WORD + '» للتأكيد', 'no');
+    // v56.79 (O1): الأداة تحذف سجلات ثابتة بعد إنشائها (السداد المركزي، التسويات، دفتر الرواتب، السلف) — مفعّلًا يرفضها الحارس المركزي؛ نُبلغ قبل البدء
+    if (finImmutOn(org)) return say('إعادة التهيئة المحاسبية تحذف سجلات ثابتة بعد إنشائها (قرار المالك) — أطفئ «ثبات السجلات المالية» من صيانة النظام أولًا بقرار موثّق', 'no');
     if (acLockedNow) return say('الفترات مقفلة حتى ' + acLockedNow + ' — افتح الإقفال أولًا من المحاسبة ← الإقفال (فتح موثّق)، ثم أعد المحاولة', 'no');
     setAcWipe(w => ({ ...w, busy: true }));
     try {

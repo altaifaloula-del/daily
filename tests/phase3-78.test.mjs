@@ -78,7 +78,7 @@ test('جدول السياسات: OPST_POLICY = opsPolT(t) في القواعد و
   // المالي = ما يدخل buildAccounting اليوم (قرار المالك 6: القفل على المالي فقط)
   assert.deepEqual(E.OPST_KINDS.filter(k => E.OPST_POLICY[k].fin), ['transfers', 'disbursements', 'advances', 'ledgerEntries', 'closingInvPays', 'appSettlements']);
   assert.deepEqual(E.OPST_KINDS.filter(k => E.OPST_POLICY[k].ev), ['disbursements']);
-  assert.deepEqual(E.OPST_KINDS.filter(k => E.OPST_POLICY[k].fz.length), ['transfers', 'disbursements', 'posShifts'], 'الثابت حيث يعرف التطبيق «مستلم/مرحّل/مغلق» فقط');
+  assert.deepEqual(E.OPST_KINDS.filter(k => E.OPST_POLICY[k].fz.length), ['transfers', 'disbursements', 'advances', 'ledgerEntries', 'closingInvPays', 'appSettlements', 'posShifts'], 'الثابت: «مستلم/مرحّل/مغلق» + v56.79 (O1) ثابتة بعد الإنشاء');
   // اعتماد أمر الصرف = canApproveJe بالأدوار (المنشئ لا يعتمد يبقى في التطبيق)
   const appr = Object.keys(E.ROLES).filter(r => E.canApproveJe({ role: r, id: 'x' }, null));
   assert.deepEqual([...E.OPST_DS_APPROVERS].sort(), appr.sort()); assert.deepEqual(JSON.parse(fs.readFileSync('firestore.rules', 'utf8').match(/function dsApprovers\(\) \{ return (\[[^\]]*\]); \}/)[1].replace(/'/g, '"')), E.OPST_DS_APPROVERS, 'dsApprovers() في القواعد');
@@ -131,7 +131,7 @@ test('خطة النسخ: إنشاء كل الأنواع بالحالة من ال
   assert.equal(R('disbursements', O.disbursements[0]).status, 'posted', 'أمر صرف قديم بلا حالة = مرحّل (dsLive)');
   assert.equal(R('disbursements', O.disbursements[0]).branchId, '');
   assert.equal(R('advances', O.advances[0]).branchId, '', 'السلفة مركزية ولو حملت فرع الموظف — لا تقرؤها الفروع');
-  assert.equal(R('advances', O.advances[0]).status, 'active');
+  assert.equal(R('advances', O.advances[0]).status, 'fixed', 'v56.79 (O1): السلفة النقدية ثابتة'); assert.equal(R('advances', O.advances[1]).status, 'active', 'والجزاء نشط');
   assert.equal(R('advances', O.advances[1]).date, '2026-11-15', 'سلفة بلا تاريخ ⇒ منتصف شهرها كالمحرك');
   assert.equal(R('fixedExpenses', O.fixedExpenses[0]).date, '2026-11-01');
   assert.equal(R('productSales', O.productSales[0]).date, '2026-11-07', 'نهاية الفترة (to)');
@@ -161,11 +161,19 @@ test('لكل نوع: تعديل قبل الاعتماد، تخطٍّ «frozen» 
   assert.deepEqual(ops(P({ disbursements: [d1] }, { disbursements: [rj] })), ['upd:ds2']);
   assert.deepEqual(ops(P({ disbursements: [rj] }, { disbursements: [{ ...rj, recAt: '2026-11-06', recBy: 'م' }] })), ['upd:ds2'], 'استرداد نقد المرفوض');
   assert.deepEqual(why(P({ disbursements: [rj] }, { disbursements: [{ ...rj, status: 'posted' }] })), ['disbursements_ds2_20261104:transition']);
-  // النشط (ما لا حالة له): يتعدّل ويُلغى كما في التطبيق اليوم (Corrective، Suppliers، Partners، Leaves)
-  for (const k of ['advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements', 'productSales']) {
-    const x = B[k][0], y = { ...x, note2: 'تعديل' };
+  // النشط (ما لا حالة له): يتعدّل ويُلغى (الالتزامات، مبيعات المنتجات، والخصم/الجزاء قبل صرف شهره)
+  for (const k of ['advances', 'fixedExpenses', 'productSales']) {
+    const x = k === 'advances' ? B[k][1] : B[k][0], y = { ...x, note2: 'تعديل' };
     assert.deepEqual(ops(P({ [k]: [x] }, { [k]: [y] })), ['upd:' + x.id], k + ' تعديل');
     assert.deepEqual(ops(P({ [k]: [x] }, { [k]: [] })), ['void:' + x.id], k + ' حذف ⇒ إلغاء');
+  }
+  // v56.79 (O1): الثابت بعد الإنشاء — التعديل يُتخطى (القواعد ترفضه)، والحذف/الإلغاء إلغاء
+  for (const k of ['advances', 'ledgerEntries', 'closingInvPays', 'appSettlements']) {
+    const x = B[k][0], y = { ...x, note2: 'تعديل' };
+    assert.deepEqual(ops(P({ [k]: [x] }, { [k]: [y] })), [], k + ' لا تعديل');
+    assert.equal(P({ [k]: [x] }, { [k]: [y] }).skip.length, 1, k + ' تخطٍّ');
+    assert.deepEqual(ops(P({ [k]: [x] }, { [k]: [] })), ['void:' + x.id], k + ' حذف ⇒ إلغاء');
+    assert.deepEqual(ops(P({ [k]: [x] }, { [k]: [{ ...x, status: 'void', voidBy: 'م', voidAt: '2026-11-20T08:00:00Z', voidReason: 'خطأ في الإدخال' }] })), ['void:' + x.id], k + ' إلغاء O1 ⇒ إلغاء السجل');
   }
   // الوردية: مفتوحة ← مغلقة، والمغلقة ثابتة
   const s0 = B.posShifts[0], s1 = { ...s0, status: 'closed', closedAt: '2026-11-08T22:00:00Z', expected: 900, counted: 900, diff: 0 };
@@ -317,7 +325,8 @@ test('(O2) حارس الحفظ: حذف/تغيير توريد مستلم أو أ�
   assert.deepEqual(E.opstVoidBlock(org0(), 'cashier', before, del), [], 'المطفأ ⇒ لا حارس (السلوك القائم حرفيًا)');
   assert.deepEqual(E.opstVoidBlock(on, 'head_office', before, { ...before, transfers: [{ ...before.transfers[0], status: 'rejected' }] }).map(x => x.id), ['tr1'], 'رفض إغلاق توريده مستلم');
   assert.deepEqual(E.opstVoidBlock(on, 'cashier', B, { ...B, transfers: [], disbursements: B.disbursements.filter(d => d.id !== 'ds2') }), [], 'المعلّق يُحذف كما كان');
-  assert.deepEqual(E.opstVoidBlock(on, 'accountant', before, { ...before, advances: [] }), [], 'النشط خارج الحارس (O1 مؤجَّل لـ v56.79)');
+  assert.deepEqual(E.opstVoidBlock(on, 'accountant', before, { ...before, advances: before.advances.filter(a => a.type === 'advance') }), [], 'النشط (الخصم) خارج الحارس');
+  assert.deepEqual(E.opstVoidBlock(on, 'accountant', before, { ...before, advances: [] }).map(x => x.kind + ':' + x.status), ['advances:fixed'], 'v56.79 (O1): السلفة النقدية ثابتة');
   const src = fs.readFileSync('App.jsx', 'utf8');
   assert.match(src, /if \(opstVoidBlock\(orgNow\.current, meNow\.current && meNow\.current\.role, latest, next\)\.length\) \{ lastWriteErr\.current = 'opstvoid'; return false; \}/);
   assert.match(src, /else if \(k === 'opstvoid'\) say\('لم يُحفظ — ' \+ OPST_VOID_MSG, 'no'\);/);
@@ -348,16 +357,17 @@ test('(A5) ذو الأثر: أمر صرف بتاريخ 29-10 (شهر مقفل) �
 });
 test('(A6) تغيّر تاريخ العمل (السلفة، شهر الالتزام، فترة المبيعات) ⇒ إلغاء السجل القديم وإنشاء جديد بمفتاح تاريخه — والمطابقة نظيفة', async () => {
   const B = ops0(), { c, st } = fakeC(); await E.opstMirror({}, B, c);
-  const A = { ...B, advances: B.advances.map(a => a.id === 'ad1' ? { ...a, date: '2026-11-09' } : a), fixedExpenses: B.fixedExpenses.map(f => ({ ...f, month: '2026-12' })),
+  const A = { ...B, advances: B.advances.map(a => a.id === 'ad2' ? { ...a, month: '2026-12' } : a), fixedExpenses: B.fixedExpenses.map(f => ({ ...f, month: '2026-12' })),
     productSales: B.productSales.map(r => ({ ...r, to: '2026-11-08' })) };
   const P = E.opstPlan(B, A);
-  assert.deepEqual(P.W.map(w => w.op + ':' + E.opsrKeyOf(w.kind, w.x)), ['void:advances_ad1_20261105', 'create:advances_ad1_20261109', 'void:fixedExpenses_fx1_20261101', 'create:fixedExpenses_fx1_20261201',
+  assert.deepEqual(P.W.map(w => w.op + ':' + E.opsrKeyOf(w.kind, w.x)), ['void:advances_ad2_20261115', 'create:advances_ad2_20261215', 'void:fixedExpenses_fx1_20261101', 'create:fixedExpenses_fx1_20261201',
     'void:productSales_psl1_20261107', 'create:productSales_psl1_20261108']);
   const r = await E.opstMirror(B, A, c); assert.deepEqual([r.ok, r.fail], [6, 0]);
-  assert.equal(st.docs.get('advances_ad1_20261105').status, 'void'); assert.equal(st.docs.get('advances_ad1_20261109').rev, 1);
+  assert.equal(st.docs.get('advances_ad2_20261115').status, 'void'); assert.equal(st.docs.get('advances_ad2_20261215').rev, 1);   // v56.79 (O1): الخصم (نشط) — السلفة النقدية ثابتة
   const all = E.opstCompareAll(A, recsOf(st), '2026-10-31');
   for (const k of ['advances', 'fixedExpenses', 'productSales']) { assert.equal(all[k].ok, true, k); assert.equal(all[k].voided, 1, k); }
-  assert.deepEqual(E.opstPlan(B, { ...B, advances: B.advances.map(a => a.id === 'ad1' ? { ...a, amount: 600 } : a) }).W.map(w => w.op), ['upd'], 'بلا تغيّر تاريخ ⇒ تعديل عادي');
+  assert.deepEqual(E.opstPlan(B, { ...B, advances: B.advances.map(a => a.id === 'ad2' ? { ...a, amount: 60 } : a) }).W.map(w => w.op), ['upd'], 'بلا تغيّر تاريخ ⇒ تعديل عادي');
+  assert.deepEqual(E.opstPlan(B, { ...B, advances: B.advances.map(a => a.id === 'ad1' ? { ...a, date: '2026-11-09' } : a) }).W, [], 'v56.79 (O1): السلفة النقدية لا يتغير تاريخها');
 });
 
 

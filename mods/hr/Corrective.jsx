@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { PenLine, ShieldAlert, ShieldCheck, ClipboardCheck, Scale, Send, Trash2, Check, X, Plus } from 'lucide-react';
 import { Field, LOCK_MSG, PEN_TYPES, ROLES, activePriorCorrectives, correctiveExpiry, correctiveSignDoc, daysBetween, defaultHrPolicies, defaultPenaltySchedule, fineSuggest, hrScoreFor, isoD, lockedThru, money, nowISO, penTypeAr, pipTriggered, suggestNextLevel, today, uid } from '../../App.jsx';
+import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 
 export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -97,12 +98,13 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
           reason: 'غرامة تأديبية معتمدة: ' + (r.title || '') + ' — مستوى ' + r.level, paymentMethod: 'salary', isUnjustified: false, createdByName: me.name, createdAt: nowISO()
         };
         if (existing) adv = { ...existing, amount: fineAmt };
+        if (existing && existing.amount !== fineAmt && fiHeld(org, ops, 'advances', existing)) return say(FI_MONTH_MSG, 'no');   // v56.79 (O1)
       }
       const ok = await commit(d => {
         const hasAdv = adv ? (d.advances || []).some(a => a.correctiveId === r.id) : false;
         return {
           ...d,
-          advances: !adv ? (d.advances || []) : (hasAdv ? (d.advances || []).map(a => a.correctiveId === r.id ? { ...a, amount: fineAmt } : a) : [adv, ...(d.advances || [])]),
+          advances: !adv ? (d.advances || []) : (hasAdv ? (d.advances || []).map(a => a.correctiveId === r.id && !fiVoided(a) ? { ...a, amount: fineAmt } : a) : [adv, ...(d.advances || [])]),
           hrCorrective: (d.hrCorrective || []).map(x => x.id === r.id ? { ...x, status: 'approved', fineAmount: fineAmt, decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO(), decisionNote: note, expiresAt: correctiveExpiry(r.date, eraseDays), advanceId: adv ? adv.id : '', signRefId: r.id } : x),
           hrSignDocs: (d.hrSignDocs || []).some(x => x.refId === r.id) ? (d.hrSignDocs || []) : [correctiveSignDoc({ ...r, fineAmount: fineAmt }, me), ...(d.hrSignDocs || [])]
         };
@@ -123,10 +125,11 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
       if (accrued) return say('لا يمكن التراجع: استحقاق رواتب شهر ' + month + ' مُرحَّل للدفتر — عالجه بقيد يدوي', 'no');
       if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
     }
+    if ((ops.advances || []).some(a => a.correctiveId === r.id && fiHeld(org, ops, 'advances', a))) return say(FI_MONTH_MSG, 'no');   // v56.79 (O1)
     if (!window.confirm('التراجع عن اعتماد إجراء «' + r.employeeName + '»؟ ستُحذف الغرامة إن وُجدت ويعود الإجراء قيد الاعتماد.')) return;
     const ok = await commit(d => ({
       ...d,
-      advances: (d.advances || []).filter(a => a.correctiveId !== r.id),
+      advances: (d.advances || []).filter(a => a.correctiveId !== r.id || fiVoided(a)),
       hrCorrective: (d.hrCorrective || []).map(x => x.id === r.id ? { ...x, status: 'pending', decidedBy: '', decidedByName: '', decidedAt: '', decisionNote: '', expiresAt: '', advanceId: '' } : x),
       hrSignDocs: (d.hrSignDocs || []).filter(x => !(x.refId === r.id && x.status === 'pending')).map(x => (x.refId === r.id && x.status === 'signed') ? { ...x, status: 'voided', voidedAt: nowISO(), voidedByName: me.name } : x)
     }), { actionType: 'update', targetType: 'corrective_action', targetId: r.id, branchName: r.branchName, title: 'التراجع عن اعتماد إجراء تأديبي', details: r.employeeName + ' · ' + (r.title || '') });
