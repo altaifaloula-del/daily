@@ -652,7 +652,7 @@ export function FinStrictCard({ org, ops, commitOrg, say, isAdm }) {
 
 /* v56.12 (GROWTH G1): مدير الفرع يرى ويسجّل موافقات وبيانات عملاء فرعه — معطّل افتراضيًا، ولا يُفعَّل قبل أن يمنع الحد الأدنى للإصدار
    الأجهزة الأقدم (تمحو هذه السجلات من مستند الفرع لأنها لا تعرفها). الإيقاف آمن: السجلات تبقى وتُقرأ، والجديد يعود للمركز. */
-function MktBranchCard({ org, commitOrg, say, isAdm }) {
+export function MktBranchCard({ org, commitOrg, say, isAdm }) {
   const on = mktBrOn(org); const [rel, setRel] = useState(null);
   useEffect(() => { loadRelease().then(r => setRel(r || { minCv: 0 })).catch(() => setRel({ minCv: 0 })); }, []);
   const ready = !!rel && (rel.minCv || 0) >= MKT_BR_CV;
@@ -810,7 +810,7 @@ export function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
 }
 
 /* v56.44 — الدفعة 9 (H1): التأخر عن المباشرة بعد استنفاد الرصيد غياب بلا أجر بدل الرصيد السالب — بقرار المجلس وفق نظام العمل ولائحة تنظيم العمل */
-function LateRetCard({ org, commitOrg, say, isAdm }) {
+export function LateRetCard({ org, commitOrg, say, isAdm }) {
   const on = lrUnpaidOn(org);
   const flip = async () => { if (!isAdm) return; const ok = await commitOrg(o => ({ ...o, lateRet: { ...(o.lateRet || {}), unpaid: !on, at: nowISO() } }), { actionType: 'settings', targetType: 'system_settings', targetId: 'lateRet', title: on ? 'أوقف الغياب بلا أجر للتأخر عن المباشرة' : 'فعّل الغياب بلا أجر للتأخر عن المباشرة' });
     if (ok) say(on ? 'أُوقف — للمباشرات الجديدة: الخصم من الرصيد ولو صار سالبًا؛ وما اعتُمد يبقى كما هو ويبقى ظاهرًا للرواتب' : 'فُعّل — للمباشرات الجديدة ✓'); };
@@ -1048,7 +1048,7 @@ function LegacyPayCard({ org, ops }) {
 }
 
 /* v56.35 (الدفعة 4 — قرارا المجلس M3/M4): ضوابط التسويق — معطّلة افتراضيًا. لا أثر على أي قيد أو بيانات. */
-function MktCtlCard({ org, commitOrg, say, isAdm }) {
+export function MktCtlCard({ org, commitOrg, say, isAdm }) {
   const on = mktCtlOn(org);
   const toggle = async () => { if (!isAdm) return;
     const ok = await commitOrg(o => ({ ...o, mktCtl: { ...(o.mktCtl || {}), on: !on, at: nowISO() } }), { actionType: 'settings', targetType: 'system_settings', targetId: 'mktCtl', title: on ? 'أوقف ضوابط التسويق' : 'فعّل ضوابط التسويق', details: on ? '' : 'تصدير المركز والموافقين؛ اعتماد ثانٍ للتراجع الذي يمس النقاط' });
@@ -1064,7 +1064,7 @@ function MktCtlCard({ org, commitOrg, say, isAdm }) {
 }
 
 /* v56.37 — فصل أسماء عملاء الولاء عن الدفتر المشترك (مراجعة الأمن، توصية مقبولة من المالك) */
-function LoyPiiCard({ org, commitOrg, say, isAdm }) {
+export function LoyPiiCard({ org, commitOrg, say, isAdm }) {
   const on = loyPiiOn(org); const st = (org && org.loyPii) || {}; const [busy, setBusy] = useState(''); const [plan, setPlan] = useState(null); const [cp, setCp] = useState(null);
   const toggle = async () => { if (!isAdm) return;
     if (on && st.strippedAt) return say('حُذفت الأسماء من الدفتر المشترك — لا يُوقف الفصل وإلا اختفت الأسماء من الشاشات', 'no');
@@ -1099,7 +1099,7 @@ function LoyPiiCard({ org, commitOrg, say, isAdm }) {
   </div>);
 }
 
-function GrowthRecordsCard({ org, ops, commitOrg, say, isAdm }) {
+export function GrowthRecordsCard({ org, ops, commitOrg, say, isAdm }) {
   const on = grrOn(org); const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null);
   const check = async () => {
     const mmOn = mkmOn(org);   // v56.36: سجلات الدمج حين تُفعَّل ضوابط التسويق أيضًا

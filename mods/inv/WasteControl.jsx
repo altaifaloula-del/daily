@@ -5,8 +5,6 @@ import { Field, Kpi, Modal, WastePending, arDate, countedClosing, isoD, itemAvgC
 
 export function WasteControl({ org, ops, me, commit, commitOrg, say }) {
   const cfg = wasteCfg(org);
-  const canSet = roleEdit(me?.role);   // v37.8: حدود الهدر للمكتب الرئيسي/الإدارة — لا لمن يعتمد عليها
-  const [f, setF] = useState(null);
   const [days, setDays] = useState(30);
   const [by, setBy] = useState('emp');
   const [img, setImg] = useState(null);
@@ -26,13 +24,6 @@ export function WasteControl({ org, ops, me, commit, commitOrg, say }) {
   const grp = (keyOf, nameOf) => { const G = {}; rows.forEach(m => { const k = keyOf(m); const g = G[k] = G[k] || { k, name: nameOf(m), n: 0, val: 0, reasons: {} }; g.n++; g.val += m.val; const rk = m.reason || '—'; g.reasons[rk] = (g.reasons[rk] || 0) + m.val; });
     return Object.values(G).map(g => ({ ...g, val: Math.round(g.val * 100) / 100, share: total ? Math.round(g.val / total * 1000) / 10 : 0, top: Object.entries(g.reasons).sort((a, b) => b[1] - a[1])[0] })).sort((a, b) => b.val - a.val); };
   const T = by === 'emp' ? grp(m => m.by || '—', m => m.by || '—') : by === 'reason' ? grp(m => m.reason || '—', m => m.reason ? wasteReasonAr(m.reason) : 'بلا سبب (قبل v37.4)') : by === 'item' ? grp(m => m.itemId, m => itN(m.itemId)) : grp(m => m.branchId || '', m => brName(m.branchId));
-  const save = async () => {
-    const n = (v) => Math.max(0, Number(String(v).replace(/[^\d.]/g, '')) || 0);
-    const next = { photoOver: n(f.photoOver), approveOver: n(f.approveOver), capPct: n(f.capPct) };
-    if (next.approveOver && next.photoOver && next.approveOver < next.photoOver) return say('حد الاعتماد يجب أن يكون ≥ حد الصورة', 'no');
-    const ok = await commitOrg(d => ({ ...d, wasteCfg: next }), { actionType: 'update', targetType: 'settings', targetId: 'wasteCfg', need: 'edit', title: 'ضوابط الهدر', details: 'صورة فوق ' + money(next.photoOver) + ' · اعتماد فوق ' + money(next.approveOver) + ' · سقف يومي ' + next.capPct + '%' });
-    if (ok) { setF(null); say('حُفظت ضوابط الهدر ✓'); }
-  };
   const printRep = () => {
     const tr = T.map(g => `<tr><td>${g.name}</td><td class="n">${g.n}</td><td class="n">${money(g.val)}</td><td class="n">${g.share}%</td><td>${by === 'reason' ? '' : (g.top ? (g.top[0] === '—' ? 'بلا سبب' : wasteReasonAr(g.top[0])) : '')}</td></tr>`).join('');
     printA4(org, 'تقرير الهدر', 'آخر ' + days + ' يومًا · الإجمالي ' + money(total),
@@ -41,21 +32,7 @@ export function WasteControl({ org, ops, me, commit, commitOrg, say }) {
   };
   return (
     <div className="grid" style={{ gap: 12 }}>
-      <div className="card">
-        <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />ضوابط الهدر</div>
-          {canSet && !f && <button className="btn sm" onClick={() => setF({ photoOver: String(cfg.photoOver), approveOver: String(cfg.approveOver), capPct: String(cfg.capPct) })}>تعديل</button>}</div>
-        {f ? <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
-          <Field label="صورة إلزامية فوق (ر.س)" style={{ width: 170, marginBottom: 0 }}><input className="inp n" inputMode="decimal" value={f.photoOver} onChange={e => setF(x => ({ ...x, photoOver: e.target.value }))} /></Field>
-          <Field label="اعتماد مدير فوق (ر.س)" style={{ width: 170, marginBottom: 0 }}><input className="inp n" inputMode="decimal" value={f.approveOver} onChange={e => setF(x => ({ ...x, approveOver: e.target.value }))} /></Field>
-          <Field label="سقف يومي % من المبيعات" style={{ width: 170, marginBottom: 0 }}><input className="inp n" inputMode="decimal" value={f.capPct} onChange={e => setF(x => ({ ...x, capPct: e.target.value }))} /></Field>
-          <button className="btn pri" onClick={save}><Check size={14} />حفظ</button><button className="btn gh" onClick={() => setF(null)}>إلغاء</button>
-        </div> : <div className="wst-rules">
-          <span><Camera size={13} />صورة التالف إلزامية من <b className="num">{money(cfg.photoOver)}</b></span>
-          <span><Lock size={13} />اعتماد شخص آخر من <b className="num">{money(cfg.approveOver)}</b></span>
-          <span><AlertTriangle size={13} />سقف الهدر اليومي <b className="num">{cfg.capPct}%</b> من مبيعات الفرع</span>
-        </div>}
-        <div className="note" style={{ marginTop: 8 }}>{!canSet ? 'تعديل الحدود للمكتب الرئيسي. ' : ''}وضع 0 يعطّل الضابط. الهدر المعلّق لا يُخصم من الرصيد ولا يُقيَّد حتى يُعتمد، ومقدّم الطلب لا يعتمد طلبه.</div>
-      </div>
+      <WasteRulesCard org={org} me={me} commitOrg={commitOrg} say={say} />
       <WastePending org={org} ops={ops} me={me} commit={commit} say={say} />
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         {[[7, 'أسبوع'], [30, '30 يومًا'], [90, '90 يومًا']].map(([d, l]) => <button key={d} className={'btn sm' + (days === d ? ' pri' : ' gh')} onClick={() => setDays(d)}>{l}</button>)}
@@ -102,4 +79,35 @@ export function WasteControl({ org, ops, me, commit, commitOrg, say }) {
       </div>
       {img && <Modal title="صورة التالف" icon={Camera} onClose={() => setImg(null)}><img src={img} alt="" style={{ width: '100%', borderRadius: 10 }} /></Modal>}
     </div>);
+}
+
+/** v56.74 — بطاقة «ضوابط الهدر» (org.wasteCfg) مستخرجة كما هي لتُستعمل هنا وفي «إعدادات التطبيق ← المخزون والمنتجات» — المفتاح والتحقق والتدقيق أنفسهم */
+export function WasteRulesCard({ org, me, commitOrg, say }) {
+  const cfg = wasteCfg(org);
+  const canSet = roleEdit(me?.role);   // v37.8: حدود الهدر للمكتب الرئيسي/الإدارة — لا لمن يعتمد عليها
+  const [f, setF] = useState(null);
+  const save = async () => {
+    const n = (v) => Math.max(0, Number(String(v).replace(/[^\d.]/g, '')) || 0);
+    const next = { photoOver: n(f.photoOver), approveOver: n(f.approveOver), capPct: n(f.capPct) };
+    if (next.approveOver && next.photoOver && next.approveOver < next.photoOver) return say('حد الاعتماد يجب أن يكون ≥ حد الصورة', 'no');
+    const ok = await commitOrg(d => ({ ...d, wasteCfg: next }), { actionType: 'update', targetType: 'settings', targetId: 'wasteCfg', need: 'edit', title: 'ضوابط الهدر', details: 'صورة فوق ' + money(next.photoOver) + ' · اعتماد فوق ' + money(next.approveOver) + ' · سقف يومي ' + next.capPct + '%' });
+    if (ok) { setF(null); say('حُفظت ضوابط الهدر ✓'); }
+  };
+  return (
+    <div className="card" data-wasterules>
+      <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />ضوابط الهدر</div>
+        {canSet && !f && <button className="btn sm" onClick={() => setF({ photoOver: String(cfg.photoOver), approveOver: String(cfg.approveOver), capPct: String(cfg.capPct) })}>تعديل</button>}</div>
+      {f ? <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+        <Field label="صورة إلزامية فوق (ر.س)" style={{ width: 170, marginBottom: 0 }}><input className="inp n" inputMode="decimal" value={f.photoOver} onChange={e => setF(x => ({ ...x, photoOver: e.target.value }))} /></Field>
+        <Field label="اعتماد مدير فوق (ر.س)" style={{ width: 170, marginBottom: 0 }}><input className="inp n" inputMode="decimal" value={f.approveOver} onChange={e => setF(x => ({ ...x, approveOver: e.target.value }))} /></Field>
+        <Field label="سقف يومي % من المبيعات" style={{ width: 170, marginBottom: 0 }}><input className="inp n" inputMode="decimal" value={f.capPct} onChange={e => setF(x => ({ ...x, capPct: e.target.value }))} /></Field>
+        <button className="btn pri" onClick={save}><Check size={14} />حفظ</button><button className="btn gh" onClick={() => setF(null)}>إلغاء</button>
+      </div> : <div className="wst-rules">
+        <span><Camera size={13} />صورة التالف إلزامية من <b className="num">{money(cfg.photoOver)}</b></span>
+        <span><Lock size={13} />اعتماد شخص آخر من <b className="num">{money(cfg.approveOver)}</b></span>
+        <span><AlertTriangle size={13} />سقف الهدر اليومي <b className="num">{cfg.capPct}%</b> من مبيعات الفرع</span>
+      </div>}
+      <div className="note" style={{ marginTop: 8 }}>{!canSet ? 'تعديل الحدود للمكتب الرئيسي. ' : ''}وضع 0 يعطّل الضابط. الهدر المعلّق لا يُخصم من الرصيد ولا يُقيَّد حتى يُعتمد، ومقدّم الطلب لا يعتمد طلبه.</div>
+    </div>
+  );
 }

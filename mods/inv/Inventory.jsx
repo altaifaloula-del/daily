@@ -10,9 +10,10 @@ import { APPS, posAppPricesOn } from '../../App.jsx';   // v56.47 (P4) قوائ�
 import { itemBin, binOrder, costMethod } from '../../App.jsx';
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, catsFor, catOf } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013 · v49.3
 import { CostPolicy } from './CostPolicy.jsx';   // v49.3 سياسة التكلفة
+import { AppSettingsButton } from '../../App.jsx';   // v56.74 إعدادات التطبيق (معطّل افتراضيًا)
 import { stockShortages, whOf, saleDeductOn, saleRecipeItems, uomOf, UomSelect, productThumb, normDigits, BlindCount, Field, ITEM_TYPES, ITEM_NEW_TYPES, itemsSeq, nextItemCode, Kpi, LOCK_MSG, MAIN_WH, MOVE_KINDS, Modal, PriceAlerts, ROLES, SectionNav, ctlBarOn, UsageVariance, WarehousesPanel, WasteControl, WasteFields, arDate, isCostCtl, isStocked, itemAvgCosts, itemType, makeXlsx, money, nowISO, pFactor, parseCsvGrid, parseXlsxGrid, partGross, partYield, periodLocked, prepUnitCost, kcalUnitFactor, productKcal, printA4, q3, recipeCost, stockByWh, submitWaste, sum, today, uid, wasteCfg, wasteReasonAr, whName, whOn, prepItemId } from '../../App.jsx';
 
-export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent }) {
+export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView }) {
   const [view, setView] = useState('items');        // items | moves | count | recipes
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [itemF, setItemF] = useState(null);         // نموذج صنف
@@ -347,6 +348,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent }) {
       <div className="abar">
         <div className="abar-id"><span className="abar-ic"><HardDrive size={17} /></span>المخزون والمنتجات<small>الأصناف · الحركات · الجرد · المنتجات والوصفات</small></div>
         <div className="abar-sp" />
+        <AppSettingsButton appId="inventory" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} openView={setView} />
         <div className="abar-dd">
           <button className="btn sm" onClick={() => setRepOpen(o => !o)}><FileBarChart size={14} />التقارير<ChevronDown size={13} /></button>
           {repOpen && (<>

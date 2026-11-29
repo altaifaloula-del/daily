@@ -4,14 +4,28 @@
    • التعديل لمسؤول النظام وحده (ROLES[role].admin)، والبقية يرون اللوحة للاطلاع فقط.
    • v56.72: ومن يفوّضه مسؤول النظام لتطبيق بعينه يعدّل مفاتيح التشغيل المسموحة عبر الخادم (انظر آخر الملف). */
 
-/** التطبيقات المشمولة (الدفعة الأولى) — الاسم يطابق ما يظهر في رأس التطبيق */
+/** التطبيقات المشمولة (الدفعة الأولى v56.70 والثانية v56.74) — الاسم يطابق ما يظهر في رأس التطبيق */
 export const APS_APPS = {
   pos: { ar: 'نقطة البيع', en: 'Point of Sale' },
   closing: { ar: 'الإغلاق اليومي', en: 'Daily Closing' },
   acct: { ar: 'المالية والمحاسبة', en: 'Finance & Accounting' },
+  // v56.74 — الدفعة الثانية (المفاتيح نفسها والمكوّنات القائمة نفسها — لا نقل بيانات ولا قاعدة جديدة)
+  purchases: { ar: 'المشتريات', en: 'Purchasing' },
+  inventory: { ar: 'المخزون والمنتجات', en: 'Inventory & Products' },
+  treasury: { ar: 'الخزينة والترحيل', en: 'Treasury' },
+  hr: { ar: 'الموارد البشرية', en: 'Human Resources' },
+  mkt: { ar: 'التسويق والنمو الذكي', en: 'Smart Marketing & Growth' },
 };
 /** المراكز التي تحمل الزر في رأسها ← التطبيق */
-export const APS_HUB_APP = { closehub: 'closing', finhub: 'acct' };
+export const APS_HUB_APP = { closehub: 'closing', finhub: 'acct', purchasing: 'purchases', hr: 'hr' };
+/** v56.74 — قسم داخل مركز له تطبيق إعدادات خاص (الخزينة داخل «المالية والمحاسبة»): الزر في رأس المركز يتبع القسم المفتوح */
+export const APS_VIEW_APP = { finhub: { treasury: 'treasury' } };
+/** تطبيق الإعدادات لرأس المركز: القسم المفتوح أولًا ثم المركز، أو '' (فحص بخصائص الكائن نفسه) */
+export const apsHubApp = (hubId, view) => {
+  const own0 = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+  if (own0(APS_VIEW_APP, hubId) && own0(APS_VIEW_APP[hubId], view)) return APS_VIEW_APP[hubId][view];
+  return own0(APS_HUB_APP, hubId) ? APS_HUB_APP[hubId] : '';
+};
 
 /** ترتيب الأقسام الثابت (قرار مجلس التصميم) */
 export const APS_SECTIONS = [
