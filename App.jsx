@@ -17859,7 +17859,8 @@ export { posOpenYms, posMcUse, POS_MC_TTL };
 export { fdSame, fdCore, FD_REF, flIncPlan, flIncMerge, FL_FULL_MS, fdVoidKeys, fdVoidSplit, fdVoidEntry };
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
 /* ══════ v56.75 — المرحلة 3 الخطوة 2: تحويل القراءة (التصميم §3.1 الخطوة 3 و§8.1) ══════
-   (1) finRecords.read: فواتير الموردين والمبيعات والسندات والقيود اليدوية تُعرض من السجلات المحمية (fin_docs / fin_journal) مدموجة فوق
+   (1) finRecords.read [قرار المجلس بعد المراجعة المحاسبية: المحتوى من المستند ويُعلَّم اختلافه للمراجعة؛ السجل يغلب في السداد (prog) وحالة القيد فقط؛ البصمة التالفة ⇒ المستند]:
+       فواتير الموردين والمبيعات والسندات والقيود اليدوية تُعرض من السجلات المحمية (fin_docs / fin_journal) مدموجة فوق
        المستند كما يفعل clrMerge للإغلاقات: السجل يغلب في المحتوى والحالة والسداد (prog)؛ ما في المستند بلا سجل يبقى ظاهرًا بعلامة «بلا سجل»؛
        السجل بلا مستند («زائد») لا يدخل المحرك ولا القوائم — قائمة مراجعة فقط (قرار المجلس)، والملغى بقرار المالك لا يُعرض أصلًا؛ الأرقام المرجعية (FD_REF) من المستند دائمًا.
    (2) posRecords.read (POS 2b): فواتير يوم العمل الحالي (businessDay) من pos_orders فوق المستند؛ الأيام الأقدم كما هي (المستند/الأشهر).
@@ -17883,13 +17884,13 @@ function fdReadItem(kind, r, b) {
   p3KeepUnder(m, b); m.id = b ? b.id : String((r && r.id) || '').slice(kind.length + 1);
   return p3Order(b, m);
 }
-const P3_ST0 = () => ({ fromRec: 0, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0 });
+const P3_ST0 = () => ({ fromRec: 0, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0 });
 /** صف مراجعة لسجل زائد (بلا مستند) — لا يدخل القوائم ولا المحرك */
 const p3RevRow = (kind, y, r) => ({ kind, id: String((y && y.id) || (r && r.id) || ''), no: String((y && (y.no || y.invoiceNo || y.title)) || ''), date: String((y && y.date) || (r && r.date) || '').slice(0, 10),
   amount: Math.round((Number(y && (y.total != null ? y.total : y.amount)) || 0) * 100) / 100 });
 const p3Same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function fdReadMerge(kind, list, recs, org) {
-  const st = P3_ST0(), out = [], seen = new Set(), V = fdVoidKeys(org);
+  const st = P3_ST0(), out = [], seen = new Set(), V = fdVoidKeys(org), review = [];   // الزائد ومختلف المحتوى والبصمة: للمراجعة فقط
   const R = new Map((recs || []).filter(r => r && r.kind === kind).map(r => [String(r.id), r]));
   (list || []).forEach(x => {
     if (!x || typeof x !== 'object') { out.push(x); return; }
@@ -17897,13 +17898,16 @@ function fdReadMerge(kind, list, recs, org) {
     if (!r) { if (kind === 'cv' && !cvLive(x)) { out.push(x); return; }   // السند المعلّق/المرفوض لا يُنسخ أصلًا (fdLive) — ليس «بلا سجل»
       st.unrec++; out.push({ ...x, _fdUnrec: true }); return; }
     seen.add(k);
-    const y = fdReadItem(kind, r, x);
-    if (!y) { st.bad++; st.unrec++; out.push({ ...x, _fdUnrec: true }); return; }
+    if (!p3Obj(r.data)) { st.bad++; st.unrec++; out.push({ ...x, _fdUnrec: true }); return; }
+    // قرار المجلس (المراجعة المحاسبية): بصمة السجل لا تطابق نصه ⇒ المستند يُعرض كما هو والسجل للمراجعة
+    if (r.digest !== sha256Hex(String(r.data))) { st.badDigest++; out.push({ ...x, _fdDigestBad: true }); review.push({ ...p3RevRow(kind, x, r), why: 'digest' }); return; }
+    // المحتوى من المستند دائمًا (اختلافه — كإعادة تصنيف معتمدة تخطّاها النسخ — يُعلَّم للمراجعة)، والسداد (prog) من السجل لأن القواعد تحرسه
+    let y = { ...x };
+    if (kind !== 'cv') { const p = clrRestore(p3Obj(r.prog) || {}, x); FD_KINDS[kind].prog.forEach(q => { delete y[q]; }); Object.assign(y, p); y = p3Order(x, y); }
     if (!p3Same(y, x)) st.fixed++;
-    if (r.digest !== sha256Hex(String(r.data))) { st.badDigest++; y._fdDigestBad = true; }
+    if (!fdSame(kind, r.data, fdData(kind, x))) { st.contentDiff++; y._fdContentDiff = true; review.push({ ...p3RevRow(kind, x, r), why: 'content' }); }
     st.fromRec++; out.push(y);
   });
-  const review = [];   // قرار المجلس: الزائد (سجل بلا مستند حالي) لا يدخل المحرك ولا القوائم — للمراجعة فقط
   R.forEach((r, k) => { if (seen.has(k)) return; if (V.has(k)) { st.voided++; return; }
     const y = fdReadItem(kind, r, null); st.extra++; if (!y) st.bad++; review.push(p3RevRow(kind, y, r)); });
   return { list: out, stats: st, review };
@@ -17920,19 +17924,22 @@ function fjReadItem(r, b) {
   return p3Order(b, m);
 }
 function fjReadMerge(list, recs) {
-  const st = P3_ST0(), out = [], seen = new Set(), R = new Map((recs || []).filter(Boolean).map(r => [String(r.id), r]));
+  const st = P3_ST0(), out = [], seen = new Set(), review = [], R = new Map((recs || []).filter(Boolean).map(r => [String(r.id), r]));
   (list || []).forEach(x => {
     if (!x || typeof x !== 'object') { out.push(x); return; }
     const r = fjOkId(x.id) ? R.get(String(x.id)) : null;
     if (!r) { st.unrec++; out.push({ ...x, _fjUnrec: true }); return; }
     seen.add(String(x.id));
-    const y = fjReadItem(r, x);
-    if (!y) { st.bad++; st.unrec++; out.push({ ...x, _fjUnrec: true }); return; }
+    if (!p3Obj(r.data)) { st.bad++; st.unrec++; out.push({ ...x, _fjUnrec: true }); return; }
+    if (r.digest !== sha256Hex(String(r.data))) { st.badDigest++; out.push({ ...x, _fjDigestBad: true }); review.push({ ...p3RevRow('je', x, r), why: 'digest' }); return; }
+    // قرار المجلس: سطور القيد ومحتواه من المستند (الاختلاف للمراجعة)؛ الحالة من السجل لأن القواعد تحرس انتقالها، واختلافها يُعلَّم للمراجعة
+    const y = { ...x }, s = ['pending', 'posted', 'rejected'].includes(r.status) ? r.status : null;
+    if (s && fjStatus(x) !== s) { y.status = s; st.statusDiff++; y._fjStatusDiff = true;
+      review.push({ ...p3RevRow('je', x, r), why: 'status', doc: fjStatus(x), rec: s, docBy: String(x.approvedBy || x.rejectedBy || x.decidedBy || ''), recBy: String(r.decidedBy || '') }); }
     if (!p3Same(y, x)) st.fixed++;
-    if (r.digest !== sha256Hex(String(r.data))) { st.badDigest++; y._fjDigestBad = true; }
-    st.fromRec++; out.push(y);
+    if (r.data !== fjData(x)) { st.contentDiff++; y._fjContentDiff = true; review.push({ ...p3RevRow('je', x, r), why: 'content' }); }
+    st.fromRec++; out.push(p3Order(x, y));
   });
-  const review = [];
   R.forEach((r, k) => { if (seen.has(k)) return; const y = fjReadItem(r, null); st.extra++; if (!y) st.bad++; review.push(p3RevRow('je', y, r)); });
   return { list: out, stats: st, review };
 }
@@ -17956,11 +17963,11 @@ function posrReadMerge(orders, recs, day) {
     const r = posrOkId(o.id) ? R.get(String(o.id)) : null;
     if (!r) { st.unrec++; out.push({ ...o, _posrUnrec: true }); return; }
     seen.add(String(o.id));
+    if (p3Obj(r.data) && r.digest !== sha256Hex(String(r.data))) { st.badDigest++; out.push({ ...o, _posrDigestBad: true }); review.push({ ...p3RevRow('pos', o, r), why: 'digest' }); return; }   // المستند يُعرض
     const y = posrReadItem(r, o);
     if (!y) { st.bad++; st.unrec++; out.push({ ...o, _posrUnrec: true }); return; }
     if ((r.status === 'void') !== (o.status === 'void')) { st.statusDiff++; y._posrStatusDiff = r.status === 'void' ? 'void' : 'paid'; review.push({ ...p3RevRow('pos', o, r), why: 'status', doc: o.status === 'void' ? 'void' : 'paid', rec: r.status === 'void' ? 'void' : 'paid' }); }
     if (!p3Same(y, o)) st.fixed++;
-    if (r.digest !== sha256Hex(String(r.data))) { st.badDigest++; y._posrDigestBad = true; }
     st.fromRec++; out.push(y);
   });
   R.forEach((r, k) => { if (seen.has(k)) return; const y = posrReadItem(r, null); st.extra++; if (!y) st.bad++; review.push({ ...p3RevRow('pos', y, r), why: 'extra' }); });

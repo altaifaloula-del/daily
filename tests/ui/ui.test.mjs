@@ -5814,6 +5814,12 @@ test('v56.75 القيود والفواتير والسندات: زر القراء
   assert.match(await card.locator('[data-fjrep]').innerText(), /كل السجلات متطابقة/);
   assert.equal(await btn.isDisabled(), false, 'مطابقة نظيفة ⇒ متاح'); assert.equal(await card.locator('[data-fjgate]').count(), 0);
   await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p375Shot(card, 'journal-records-read-desktop-1440-ar');
+  // قرار المجلس: التفعيل يعيد المطابقة لحظتها — سجل نقص بعد آخر مطابقة ⇒ رفض بلا تأكيد ولا كتابة
+  await p375Recs(p, true); const nDlg = dlg.length;
+  await btn.click(); await p.waitForTimeout(500);
+  assert.match(await say(p), /أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة[\s\S]*ناقص 1/); assert.equal(dlg.length, nDlg, 'لا تأكيد');
+  assert.equal(await p.evaluate(() => !!(window.curOrg.finRecords || {}).read), false);
+  await p375Recs(p, false); await card.locator('[data-fjcheck]').click(); await p.waitForTimeout(400);
   const nLog = await p.evaluate(() => (window.__orgLog || []).length);
   await btn.click(); await p.waitForTimeout(400);
   assert.match(dlg.at(-1), /تحويل قراءة القيود اليدوية والفواتير والسندات إلى السجلات المحمية[\s\S]*الإيقاف متاح/);
@@ -5843,6 +5849,9 @@ test('v56.75 POS 2b: زر القراءة من السجلات لفواتير يو
   await p375Recs(p, false);
   await card.locator('button:has-text("مطابقة")').click(); await p.waitForTimeout(400);
   assert.match(await card.locator('[data-posr-open]').innerText(), /مطابقة — يمكن تحويل القراءة/); assert.equal(await btn.isDisabled(), false);
+  await p375Recs(p, true); await btn.click(); await p.waitForTimeout(500);
+  assert.match(await say(p), /أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة/); assert.equal(await p.evaluate(() => !!(window.curOrg.posRecords || {}).read), false, 'مطابقة حديثة لحظة التفعيل');
+  await p375Recs(p, false); await card.locator('button:has-text("مطابقة")').click(); await p.waitForTimeout(400);
   await btn.click(); await p.waitForTimeout(400);
   assert.match(dlg.at(-1), /فواتير يوم العمل الحالي[\s\S]*الأيام الأقدم تبقى من مستندات الفروع[\s\S]*دون اتصال/);
   assert.equal(await p.evaluate(() => window.curOrg.posRecords.read), true);

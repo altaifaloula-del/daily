@@ -1162,12 +1162,20 @@ function P3MfaNote({ err }) {
   return <div style={{ fontSize: 11.5, marginTop: 6, color: den ? 'var(--rose)' : 'var(--dim)' }} data-p3-mfa>
     {den ? 'تعذّرت قراءة السجلات المحمية على هذا الجهاز (صلاحية) — تُعرض المستندات كما هي. ' : ''}القراءة من السجلات المحمية تتطلب التحقق الثنائي (MFA) للمستخدمين المركزيين؛ بدونه تُعرض المستندات كما هي.</div>;
 }
+const P3_ST_AR = { void: 'ملغاة', paid: 'مدفوعة', pending: 'معلّق', posted: 'مرحّل', rejected: 'مرفوض' };
+function p3RevWhy(r) {
+  if (r.why === 'content') return ' — المحتوى يختلف عن السجل المحمي — المعروض المستند';
+  if (r.why === 'digest') return ' — بصمة السجل المحمي لا تطابق نصه — المعروض المستند';
+  if (r.why === 'status' && r.kind === 'je') return ' — الحالة تختلف: المستند «' + (P3_ST_AR[r.doc] || r.doc) + '»' + (r.docBy ? ' (' + r.docBy + ')' : '') + ' والسجل «' + (P3_ST_AR[r.rec] || r.rec) + '»' + (r.recBy ? ' (' + r.recBy + ')' : '') + ' — المعروض حالة السجل';
+  if (r.why === 'status') return ' — حالة الإلغاء تختلف: المستند «' + (P3_ST_AR[r.doc] || r.doc) + '» والسجل «' + (P3_ST_AR[r.rec] || r.rec) + '» (المعروض حالة المستند)';
+  return ' — سجل محمي بلا مستند حالي';
+}
 function P3Review({ rows }) {
   if (!rows || !rows.length) return null;
   return <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-p3-review>
-    <b style={{ color: 'var(--amber)' }}>زائد — للمراجعة ({rows.length})</b> <span style={{ color: 'var(--dim)' }}>لا يدخل الدفاتر ولا القوائم حتى يقرر المالك</span>
+    <b style={{ color: 'var(--amber)' }}>للمراجعة ({rows.length})</b> <span style={{ color: 'var(--dim)' }}>السجل الزائد لا يدخل الدفاتر ولا القوائم، ومختلف المحتوى أو البصمة يُعرض من المستند — حتى يقرر المالك</span>
     {rows.slice(0, 20).map((r, i) => <div key={r.kind + r.id + i} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>
-      • {P3_KIND_AR[r.kind] || r.kind} {r.no || r.id} · {r.date || '—'} · {money(r.amount)}{r.why === 'status' ? ' — حالة الإلغاء تختلف: المستند «' + (r.doc === 'void' ? 'ملغاة' : 'مدفوعة') + '» والسجل «' + (r.rec === 'void' ? 'ملغاة' : 'مدفوعة') + '» (المعروض حالة المستند)' : ' — سجل محمي بلا مستند حالي'}</div>)}
+      • {P3_KIND_AR[r.kind] || r.kind} {r.no || r.id} · {r.date || '—'} · {money(r.amount)}{p3RevWhy(r)}</div>)}
   </div>;
 }
 export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
@@ -1180,13 +1188,14 @@ export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
     if (!recs) return say('السجلات المستقلة تعمل على قاعدة Firestore فقط', 'no');
     if (recs.err) return say('تعذّرت قراءة السجلات (' + recs.err + ') — قد تكون القواعد لم تُنشر بعد', 'no');
     const lt = fpLockedTo(org);   // v56.75: بوابة القراءة على الفترة المفتوحة (ما في فترة مقفلة لا يُنسخ أصلًا — posrSeed)
-    setRep({ ...posrCompare(orders, recs), open: posrCompare(orders.filter(o => o && String(o.date || '') > lt), recs) });
+    const R = { ...posrCompare(orders, recs), open: posrCompare(orders.filter(o => o && String(o.date || '') > lt), recs) }; setRep(R); return R;
   };
   // v56.75 (POS 2b): فواتير يوم العمل من السجلات — لا تُفعَّل إلا بعد مطابقة نظيفة للفترة المفتوحة، والإيقاف متاح دائمًا
   const gate = posrReadGate(rep);
   const toggleRead = async () => {
     if (!isAdm || !on) return;
     if (!reading && !gate.ok) return say(gate.why, 'no');
+    if (!reading) { const g = posrReadGate(await check()); if (!g.ok) return say('أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة — ' + g.why, 'no'); }   // قرار المجلس: مطابقة حديثة لحظة التفعيل
     if (!reading && !window.confirm('تحويل قراءة فواتير يوم العمل الحالي في نقطة البيع إلى السجلات المحمية؟\nالسجل يصبح المصدر لمحتوى فواتير اليوم (اختلاف حالة الإلغاء يُعرض للمراجعة ولا يُرجَّح)، والأيام الأقدم تبقى من مستندات الفروع. البيع والحفظ لا يتغيران، ودون اتصال يُعرض مستند الفرع وحده. الإيقاف متاح في أي وقت.')) return;
     const ok = await commitOrg(o => ({ ...o, posRecords: { ...(o.posRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } }),
       { actionType: 'settings', targetType: 'system_settings', targetId: 'posRecords', title: reading ? 'أعاد قراءة فواتير نقطة البيع إلى مستندات الفروع' : 'حوّل قراءة فواتير يوم العمل في نقطة البيع إلى السجلات المحمية' });
@@ -1381,13 +1390,15 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
       docs[k] = { ...c, extra: vs.extra, voided: vs.voided, ok: !c.missing.length && !c.differ.length && !vs.extra.length };
       if (c.differ.length || c.extra.length) { const g = fdDiffFields(k, ops[FD_KINDS[k].col] || [], drecs); const gv = fdVoidSplit(k, g.extra, org, true); diag[k] = { ...g, extra: gv.extra, voided: gv.voided }; } });   // v56.66 تشخيص للقراءة فقط
     const j = fjCompare(ops.journalManual || [], recs);
-    setRep({ ...j, jeOk: j.ok, ok: j.ok && Object.values(docs).every(x => x.ok) && !(drecs && drecs.err), docs, diag, docsErr: drecs && drecs.err, lockApp: fpLockedTo(org), lockSrv: lk && !lk.err ? lk.lockedTo : '?' });
+    const R = { ...j, jeOk: j.ok, ok: j.ok && Object.values(docs).every(x => x.ok) && !(drecs && drecs.err), docs, diag, docsErr: drecs && drecs.err, lockApp: fpLockedTo(org), lockSrv: lk && !lk.err ? lk.lockedTo : '?' };
+    setRep(R); return R;
   };
   // v56.75 (المرحلة 3 الخطوة 2): القراءة من السجلات — بعد مطابقة نظيفة فقط (ناقص 0 · مختلف 0 · زائد 0؛ الأرقام المرجعية والملغى بقرار المالك مسموحان)
   const gate = finReadGate(rep);
   const toggleRead = async () => {
     if (!isAdm || !on) return;
     if (!reading && !gate.ok) return say(gate.why, 'no');
+    if (!reading) { const g = finReadGate(await check()); if (!g.ok) return say('أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة — ' + g.why, 'no'); }   // قرار المجلس: مطابقة حديثة لحظة التفعيل
     if (!reading && !window.confirm('تحويل قراءة القيود اليدوية والفواتير والسندات إلى السجلات المحمية؟\nالسجل يصبح المصدر للمحتوى والحالة والسداد في كل الشاشات والتقارير؛ ما بلا سجل يبقى ظاهرًا بعلامة، والسجل بلا مستند لا يدخل الدفاتر (قائمة مراجعة)، والملغى بقرار المالك لا يُعرض. تتطلب التحقق الثنائي (MFA). الحفظ لا يتغير (المستندات ثم النسخ)، والإيقاف متاح في أي وقت.')) return;
     const ok = await commitOrg(o => ({ ...o, finRecords: { ...(o.finRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } }),
       { actionType: 'settings', targetType: 'system_settings', targetId: 'finRecords', title: reading ? 'أعاد قراءة القيود والفواتير والسندات إلى المستندات' : 'حوّل قراءة القيود والفواتير والسندات إلى السجلات المحمية' });
@@ -1415,11 +1426,13 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
       {isAdm && on && !reading && rep && !gate.ok && <div style={{ fontSize: 12, marginTop: 6, color: 'var(--dim)' }} data-fjgate>القراءة من السجلات المحمية متاحة بعد مطابقة نظيفة — {gate.why}</div>}
       {on && reading && vs.at > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-fjview>
         يُعرض الآن <b>{vs.fromRec}</b> مستندًا من السجلات المحمية
-        {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> مختلف في المستند (المعروض قيمة السجل)</span></>}
+        {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> سداد أو حالة من السجل يختلف عن المستند</span></>}
+        {vs.contentDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.contentDiff}</b> محتوى يختلف عن السجل (المعروض المستند — للمراجعة)</span></>}
+        {vs.statusDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.statusDiff}</b> حالة قيد تختلف (المعروض حالة السجل — للمراجعة)</span></>}
         {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (يُعرض من المستند)</span></>}
         {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا مستند (للمراجعة — خارج الدفاتر)</span></>}
         {vs.voided > 0 && <> · <span style={{ color: 'var(--dim)' }}><b>{vs.voided}</b> ملغى بقرار المالك (لا يُعرض)</span></>}
-        {vs.badDigest > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.badDigest}</b> نصه لا يطابق بصمته</span></>}
+        {vs.badDigest > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.badDigest}</b> نصه لا يطابق بصمته (المعروض المستند — للمراجعة)</span></>}
         {vs.reads != null && <span style={{ color: 'var(--dim)' }}> · آخر مزامنة ≈ <span className="num">{vs.reads}</span> قراءة</span>}
       </div>}
       {on && reading && <P3Review rows={vs.review} />}
