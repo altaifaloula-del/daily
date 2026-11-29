@@ -1196,7 +1196,7 @@ export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
     if (!isAdm || !on) return;
     if (!reading && !gate.ok) return say(gate.why, 'no');
     if (!reading) { const g = posrReadGate(await check()); if (!g.ok) return say('أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة — ' + g.why, 'no'); }   // قرار المجلس: مطابقة حديثة لحظة التفعيل
-    if (!reading && !window.confirm('تحويل قراءة فواتير يوم العمل الحالي في نقطة البيع إلى السجلات المحمية؟\nالسجل يصبح المصدر لمحتوى فواتير اليوم (اختلاف حالة الإلغاء يُعرض للمراجعة ولا يُرجَّح)، والأيام الأقدم تبقى من مستندات الفروع. البيع والحفظ لا يتغيران، ودون اتصال يُعرض مستند الفرع وحده. الإيقاف متاح في أي وقت.')) return;
+    if (!reading && !window.confirm('تحويل قراءة فواتير يوم العمل الحالي في نقطة البيع إلى السجلات المحمية؟\nتُقابَل فواتير اليوم بسجلاتها: المعروض المستند، وأي اختلاف في المحتوى أو حالة الإلغاء يُعلَّم ويُعرض للمراجعة، والأيام الأقدم تبقى من مستندات الفروع. البيع والحفظ لا يتغيران، ودون اتصال يُعرض مستند الفرع وحده. الإيقاف متاح في أي وقت.')) return;
     const ok = await commitOrg(o => ({ ...o, posRecords: { ...(o.posRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } }),
       { actionType: 'settings', targetType: 'system_settings', targetId: 'posRecords', title: reading ? 'أعاد قراءة فواتير نقطة البيع إلى مستندات الفروع' : 'حوّل قراءة فواتير يوم العمل في نقطة البيع إلى السجلات المحمية' });
     if (ok) say(reading ? 'عادت القراءة إلى مستندات الفروع' : 'أصبحت السجلات المحمية مصدر فواتير يوم العمل ✓');
@@ -1247,8 +1247,8 @@ export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
           title={!reading && !gate.ok ? gate.why : ''}>{reading ? 'إعادة القراءة إلى مستندات الفروع' : 'القراءة من السجلات المحمية'}</button>}
       </div>}
       {on && reading && vs.at > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-posr-view>
-        يُعرض الآن <b>{vs.fromRec}</b> فاتورة من يوم العمل من السجلات المحمية
-        {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> مختلف في مستند الفرع (المعروض قيمة السجل)</span></>}
+        يُعرض الآن <b>{vs.fromRec}</b> فاتورة من يوم العمل مقابلة بسجلاتها المحمية
+        {vs.contentDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.contentDiff}</b> محتوى يختلف عن السجل (المعروض المستند — للمراجعة)</span></>}
         {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (تُعرض من المستند)</span></>}
         {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا فاتورة في المستند (للمراجعة)</span></>}
         {vs.statusDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.statusDiff}</b> حالة إلغاء مختلفة (للمراجعة)</span></>}

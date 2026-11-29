@@ -164,7 +164,7 @@ test('POS 2b: نافذة يوم العمل فقط — اختلاف حالة ال
   assert.equal(M.list[1].status, 'paid', 'سجل ملغى ومستند مدفوع ⇒ حالة المستند معروضة'); assert.equal(M.list[1].voidReason, undefined); assert.equal(M.list[1]._posrStatusDiff, 'void');
   assert.equal(M.list[2], orders[2], 'يوم أقدم: المرجع نفسه (السجل لا يُقرأ خارج النافذة)'); assert.equal(M.list[2].total, 11.5);
   assert.equal(M.list[3]._posrUnrec, true);
-  assert.deepEqual([M.stats.fromRec, M.stats.fixed, M.stats.unrec, M.stats.extra, M.stats.statusDiff], [2, 1, 1, 1, 1]);
+  assert.deepEqual([M.stats.fromRec, M.stats.fixed, M.stats.unrec, M.stats.extra, M.stats.statusDiff, M.stats.contentDiff], [2, 0, 1, 1, 1, 0]);
   assert.deepEqual(M.review.map(r => [r.id, r.why, r.doc || '', r.rec || '']), [['o2', 'status', 'paid', 'void'], ['o7', 'extra', '', '']]);
   // قرار المجلس (أ): سجل «مدفوع» ومستند «ملغى» ⇒ لا يُرجَّح السجل — المستند الملغى يبقى ملغى بتفاصيله، ويُعلَّم للمراجعة
   const docVoid = [{ ...void2 }], P = E.posrReadMerge(docVoid, [{ id: 'o2', ...E.posrRecord(raw.posOrders[1], false) }], DAY);
@@ -175,6 +175,17 @@ test('POS 2b: نافذة يوم العمل فقط — اختلاف حالة ال
   const O = E.p3ReadOps(og, raw2, null, { day: DAY, list: [{ id: 'o1', ...E.posrRecord(raw.posOrders[0], false) }, { id: 'o2', ...E.posrRecord(raw.posOrders[1], false) }, { id: 'o7', ...E.posrRecord({ ...raw.posOrders[0], id: 'o7' }, false) }] }, DAY);
   assert.equal(acc(og, O.ops), acc(og, raw2)); assert.equal(O.view.posReview.length, 2);
   assert.equal(E.p3Unflag(O.ops.posOrders).some(o => '_posrStatusDiff' in o), false, 'العلامة لا تُحفظ');
+  // قرار المجلس: محتوى فاتورة نقطة البيع من المستند (كالفواتير والقيود) — الاختلاف يُعلَّم للمراجعة ولا يُطبَّق
+  const docEd = [{ ...raw.posOrders[0], total: 30, lines: [{ productId: 'p1', qty: 1, price: 30 }] }, raw.posOrders[1]];
+  const C = E.posrReadMerge(docEd, [{ id: 'o1', ...E.posrRecord(raw.posOrders[0], false) }, { id: 'o2', ...E.posrRecord(raw.posOrders[1], false) }], DAY);
+  assert.equal(C.list[0].total, 30, 'المحتوى من المستند'); assert.equal(C.list[0]._posrContentDiff, true); assert.equal(C.list[1]._posrContentDiff, undefined);
+  assert.deepEqual([C.stats.contentDiff, C.review.map(r => [r.id, r.why])], [1, [['o1', 'content']]]);
+  const OC = E.p3ReadOps(og, { posOrders: docEd }, null, { day: DAY, list: [{ id: 'o1', ...E.posrRecord(raw.posOrders[0], false) }] }, DAY);
+  assert.equal(acc(og, OC.ops), acc(og, { posOrders: docEd }), 'المحرك على المعروض = على المستند');
+  assert.equal(J(E.p3Unflag(C.list)), J(docEd), 'العلامة تُنزع (_posrContentDiff) والمستند حرفيًا');
+  // البصمة التالفة ⇒ المستند يُعرض والسجل للمراجعة
+  const D = E.posrReadMerge([raw.posOrders[0]], [{ id: 'o1', ...E.posrRecord(raw.posOrders[0], false), digest: '0'.repeat(64) }], DAY);
+  assert.equal(D.list[0]._posrDigestBad, true); assert.equal(D.review[0].why, 'digest'); assert.equal(J(E.p3Unflag(D.list)[0]), J(raw.posOrders[0]));
   const W = E.p3ReadOps(ON(org0()), raw, null, { day: '2026-11-19', list: recs }, DAY);
   assert.equal(W.ops, raw, 'نافذة يوم آخر (بعد تغيّر يوم العمل) ⇒ المستند وحده');
 });

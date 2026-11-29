@@ -17864,7 +17864,7 @@ export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirro
        المستند كما يفعل clrMerge للإغلاقات: السجل يغلب في المحتوى والحالة والسداد (prog)؛ ما في المستند بلا سجل يبقى ظاهرًا بعلامة «بلا سجل»؛
        السجل بلا مستند («زائد») لا يدخل المحرك ولا القوائم — قائمة مراجعة فقط (قرار المجلس)، والملغى بقرار المالك لا يُعرض أصلًا؛ الأرقام المرجعية (FD_REF) من المستند دائمًا.
    (2) posRecords.read (POS 2b): فواتير يوم العمل الحالي (businessDay) من pos_orders فوق المستند؛ الأيام الأقدم كما هي (المستند/الأشهر).
-       اختلاف حالة الإلغاء بين السجل والمستند لا يُرجَّح فيه أحدهما: تبقى حالة المستند معروضة بعلامة وتُدرج للمراجعة (قرار المجلس).
+       المحتوى من المستند واختلافه عن السجل يُعلَّم للمراجعة، واختلاف حالة الإلغاء لا يُرجَّح فيه أحدهما: حالة المستند معروضة بعلامة وتُدرج للمراجعة (قرار المجلس).
        دون اتصال أو عند أي خطأ ⇒ المستند وحده بصمت.
    الكتابة لا تتغير (المستند أولًا ثم النسخ بالخلفية). التحميل تزايدي بنمط flLoad: نسخة الجهاز + where(at|updAt|decidedAt >= آخر لحظة − دقيقتان)،
    قراءة كاملة أسبوعيًا أو إن نقصت النسخة المحلية عن آخر عدد؛ والشذوذ (ناقص/مختلف/زائد) يُتحقق منه سجلًا سجلًا من الخادم مرة لكل حالة.
@@ -17943,7 +17943,7 @@ function fjReadMerge(list, recs) {
   R.forEach((r, k) => { if (seen.has(k)) return; const y = fjReadItem(r, null); st.extra++; if (!y) st.bad++; review.push(p3RevRow('je', y, r)); });
   return { list: out, stats: st, review };
 }
-/** فاتورة نقطة بيع من سجلها: المحتوى من data، والإلغاء من status/voidData (السجل يغلب) */
+/** فاتورة نقطة بيع من سجلها — للسجل الزائد وحده (قائمة المراجعة): المحتوى من data والإلغاء من status/voidData */
 function posrReadItem(r, b) {
   const d = p3Obj(r && r.data); if (!d) return null;
   const m = clrRestore(d, b);
@@ -17964,11 +17964,12 @@ function posrReadMerge(orders, recs, day) {
     if (!r) { st.unrec++; out.push({ ...o, _posrUnrec: true }); return; }
     seen.add(String(o.id));
     if (p3Obj(r.data) && r.digest !== sha256Hex(String(r.data))) { st.badDigest++; out.push({ ...o, _posrDigestBad: true }); review.push({ ...p3RevRow('pos', o, r), why: 'digest' }); return; }   // المستند يُعرض
-    const y = posrReadItem(r, o);
-    if (!y) { st.bad++; st.unrec++; out.push({ ...o, _posrUnrec: true }); return; }
+    if (!p3Obj(r.data)) { st.bad++; st.unrec++; out.push({ ...o, _posrUnrec: true }); return; }
+    // قرار المجلس: محتوى الفاتورة من المستند (كالفواتير والقيود)، واختلافه عن السجل يُعلَّم للمراجعة؛ حالة الإلغاء كما قُرّر (حالة المستند + علامة)
+    const y = { ...o };
+    if (r.digest !== sha256Hex(posrData(o))) { st.contentDiff++; y._posrContentDiff = true; review.push({ ...p3RevRow('pos', o, r), why: 'content' }); }
     if ((r.status === 'void') !== (o.status === 'void')) { st.statusDiff++; y._posrStatusDiff = r.status === 'void' ? 'void' : 'paid'; review.push({ ...p3RevRow('pos', o, r), why: 'status', doc: o.status === 'void' ? 'void' : 'paid', rec: r.status === 'void' ? 'void' : 'paid' }); }
-    if (!p3Same(y, o)) st.fixed++;
-    st.fromRec++; out.push(y);
+    st.fromRec++; out.push(y);   // المعروض المستند نفسه (بعلامات فقط) — لا «تصحيح» من السجل
   });
   R.forEach((r, k) => { if (seen.has(k)) return; const y = posrReadItem(r, null); st.extra++; if (!y) st.bad++; review.push({ ...p3RevRow('pos', y, r), why: 'extra' }); });
   return { list: out, stats: st, review };

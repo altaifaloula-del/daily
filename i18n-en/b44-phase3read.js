@@ -7,7 +7,7 @@ export default {
 "إعادة القراءة إلى مستندات الفروع": "Switch reading back to branch documents",
 "يُعرض الآن": "Now showing",
 "مستندًا من السجلات المحمية": "documents from protected records",
-"فاتورة من يوم العمل من السجلات المحمية": "business-day invoices from protected records",
+"فاتورة من يوم العمل مقابلة بسجلاتها المحمية": "business-day invoices checked against their protected records",
 "مختلف في المستند (المعروض قيمة السجل)": "differ in the document (record value shown)",
 "مختلف في مستند الفرع (المعروض قيمة السجل)": "differ in the branch document (record value shown)",
 "بلا سجل (يُعرض من المستند)": "without a record (shown from the document)",
