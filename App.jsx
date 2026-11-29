@@ -781,20 +781,35 @@ function posJoin(base, monthVals) {
   // _posLegacy: فواتير ما زالت في المستند القديم (من جهاز بإصدار سابق) — لتُعدّ «جديدة» على شهرها في الكتابة التالية
   return { ...(base || {}), posOrders: out, ...(legacy.length ? { _posLegacy: legacy } : {}) };
 }
-async function posMonthsRead(b, doc) {
+/* v56.71.1 (خفض القراءات — عاجل): كل حفظ في الفرع يغيّر مستنده فيعيد كل جهاز يستمع له قراءة **كل** أشهر نقطة البيع.
+   الأشهر المقفلة (قبل الشهر السابق) لا تتغير عادةً ⇒ تُقرأ مرة ثم تُحفظ في ذاكرة الجلسة 30 دقيقة للعرض فقط (الاستماع والاستطلاع).
+   مسار الكتابة (tryMode) يقرأ دائمًا من الخادم، والكتابة المشروطة تحمي من أي نسخة قديمة. دوال القرار نقية للاختبار. */
+const POS_MC = new Map(), POS_MC_TTL = 1800000;
+/** الشهر الحالي والسابق بصيغة YYYYMM — يُقرآن دائمًا */
+function posOpenYms(todayStr) {
+  const t = String(todayStr || today()); const y = +t.slice(0, 4), m = +t.slice(5, 7);
+  const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+  return new Set([String(y) + String(m).padStart(2, '0'), String(py) + String(pm).padStart(2, '0')]);
+}
+/** هل يُؤخذ الشهر من الذاكرة؟ فقط للعرض، ولشهر مقفل، ونسخة عمرها أقل من 30 دقيقة */
+const posMcUse = (useCache, ym, open, c, now) => !!(useCache && !open.has(ym) && c && now - c.t < POS_MC_TTL);
+async function posMonthsRead(b, doc, useCache) {
   const ms = doc.posMonths || []; const vals = {}; let failed = false, denied = false;
-  const got = await Promise.all(ms.map(ym => cloud.tryGet(posKey(b, ym))));
-  got.forEach((g, i) => { if (g.denied) denied = true; if (g.failed) failed = true; vals[ms[i]] = g.value || { orders: [] }; });
+  const open = posOpenYms(), now = Date.now();
+  const got = await Promise.all(ms.map(ym => { const c = POS_MC.get(b + '|' + ym);
+    return posMcUse(useCache, ym, open, c, now) ? Promise.resolve({ ok: true, value: c.v, cached: true }) : cloud.tryGet(posKey(b, ym)); }));
+  got.forEach((g, i) => { if (g.denied) denied = true; if (g.failed) failed = true; vals[ms[i]] = g.value || { orders: [] };
+    if (!g.cached && !g.failed && !g.denied) POS_MC.set(b + '|' + ms[i], { v: vals[ms[i]], t: now }); });
   return { vals, failed, denied };
 }
 /** قراءة مستند الفرع «مجمّعًا» — tryMode كـ cloud.tryGet (يميّز الرفض)، وإلا كـ cloud.get */
 async function brRead(b, tryMode) {
   const r = tryMode ? await cloud.tryGet(brKey(b)) : { ok: true, value: await cloud.get(brKey(b), null) };
   if (r.denied || !posSplitOn(r.value)) return r;
-  const M = await posMonthsRead(b, r.value);
+  const M = await posMonthsRead(b, r.value, !tryMode);   // v56.71.1: الذاكرة للعرض فقط؛ مسار الكتابة من الخادم
   return { ...r, value: posJoin(r.value, M.vals), ...(M.failed ? { failed: true } : {}), ...(M.denied ? { denied: true } : {}) };
 }
-async function brCompose(b, v) { if (!posSplitOn(v)) return v; const M = await posMonthsRead(b, v); return posJoin(v, M.vals); }
+async function brCompose(b, v) { if (!posSplitOn(v)) return v; const M = await posMonthsRead(b, v, true); return posJoin(v, M.vals); }   // v56.71.1: الاستماع يقرأ الأشهر المفتوحة فقط
 /** كتابة مستند الفرع (مجمّعًا) — المفصول: الأشهر المتغيرة فقط ثم المستند الصغير؛ تعيد 'ok' | 'conflict' | 'fail' */
 async function brWrite(b, doc, prev) {
   if (!posSplitOn(prev) && !posSplitOn(doc)) return cloud.setIfUnchanged(brKey(b), doc);
@@ -805,7 +820,8 @@ async function brWrite(b, doc, prev) {
     const a = S.months[ym] || [], p = P.months[ym] || [];
     if (JSON.stringify(a) === JSON.stringify(p)) continue;
     const r = await cloud.setIfUnchanged(posKey(b, ym), { b, ym, orders: a });
-    if (r !== 'ok') return r;
+    if (r !== 'ok') { POS_MC.delete(b + '|' + ym); return r; }   // v56.71.1: التعارض يُسقط النسخة المحفوظة
+    POS_MC.set(b + '|' + ym, { v: { b, ym, orders: a }, t: Date.now() });
   }
   return cloud.setIfUnchanged(brKey(b), S.base);
 }
@@ -17633,6 +17649,7 @@ function fdVoidEntry(kind, r, reason, org, liveIds, at) {
   if (fdVoidKeys(org).has(key)) return { err: 'مُلغى سلفًا' };
   return { entry: { key, kind, no: String(r.no || r.id).slice(0, 80), date: String(r.date || '').slice(0, 10), amount: Number(r.amount) || 0, paid: Number(r.paid) || 0, reason: why.slice(0, 300), at } };
 }
+export { posOpenYms, posMcUse, POS_MC_TTL };
 export { fdSame, fdCore, FD_REF, flIncPlan, flIncMerge, FL_FULL_MS, fdVoidKeys, fdVoidSplit, fdVoidEntry };
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
 const SIG_NAME = { submit: 'تقديم', recount: 'إعادة عدّ', audit: 'تدقيق', gm: 'اعتماد نهائي', approve: 'اعتماد', reject: 'رفض' };
