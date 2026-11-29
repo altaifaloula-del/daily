@@ -3,7 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Wallet, FileBarChart, ChevronDown, Printer, Check, Landmark, Banknote, Signature, Plus, TrendingDown, ShieldCheck, AlertTriangle, Users, PenLine, Receipt, Download } from 'lucide-react';
 import { ibanNorm, ibanStatus, loadIbanSigs, requestIban } from '../../App.jsx';
 import { lvUnpaidFor } from '../../App.jsx';   // v56.44 H1
-import { finImmutOn, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, fiAdvPaid, fiAdjItem, fiAdjMonth, fiRecMsg, fiPayMonthBlock, fiPayMonthVoid, FI_ADJ_HINT, FI_CASH_HINT } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء السلفة/الخصم الثابت
+import { finImmutOn, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, fiAdvPaid, fiAdjItem, fiAdjMonth, fiRecMsg, fiPayMonthBlock, fiPayMonthVoid, FI_ADJ_HINT, FI_CASH_HINT, fiRepostDate } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء السلفة/الخصم الثابت
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة   // v40.9
 import { gosiNewSched, gosiNewAuto } from '../../App.jsx';   // v47.2
@@ -246,8 +246,12 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
     if (!accrualPosted) return say('رحّل استحقاق الشهر أولاً', 'no');
     if (payoutPosted) return say('صرف هذا الشهر مسجّل مسبقاً', 'no');
+    // v56.79 (مجلس): إعادة الصرف بعد إلغاء الشهر بتاريخ الصرف الأصلي ما دام مفتوحًا، وإلا تاريخ مفتوح يختاره المستخدم مع السبب
+    const RP = fiRepostDate(org, ops, month); let payD = today();
+    if (RP.orig) { const v = (window.prompt('إعادة صرف رواتب ' + month + ' بعد إلغائها' + (RP.why ? '\n' + RP.why : ' — التاريخ المقترح = تاريخ الصرف الأصلي') + ':', RP.date || today()) || '').trim();
+      if (!v) return; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return say('تاريخ غير صالح (YYYY-MM-DD)', 'no'); if (periodLocked(org, v)) return say(LOCK_MSG(v), 'no'); payD = v; }
     const entries = rows.filter(r => r.net > 0).map(r => ({
-      id: uid('le'), partnerKey: 'emp:' + r.e.id, date: today(), month, kind: 'salary_payout',
+      id: uid('le'), partnerKey: 'emp:' + r.e.id, date: payD, month, kind: 'salary_payout',
       desc: 'صرف راتب شهر ' + month + ' (صافي بعد السلف والخصوم' + (r.gEmp > 0.004 ? ' والتأمينات' : '') + ')', src: 'salary', debit: r.net, credit: 0,
       gosi: r.gEmp || 0, gosiEr: r.gEr || 0,
       fund: payFund   // v15.19: مصدر صرف الرواتب المختار (بنك 1201 أو خزينة رئيسية 1101)
@@ -516,7 +520,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
         <Field label="السبب"><input className="inp" value={adj.reason} onChange={e => setAdj(f => ({ ...f, reason: e.target.value }))} data-fi-adj-why /></Field>
         <button className="btn pri" onClick={saveAdj} data-fi-adj-save>حفظ التسوية</button>
       </Modal>}
-      {add && <AdvanceForm emps={emps} org={org} me={me} commit={commit} say={say} onClose={() => setAdd(false)} />}
+      {add && <AdvanceForm emps={emps} org={org} ops={ops} me={me} commit={commit} say={say} onClose={() => setAdd(false)} />}
       {signRow && <SignDocsModal org={org} ops={ops} me={me} emp={signRow.emp} docs={[signRow.doc]} onClose={() => setSignRow(null)} commit={commit} say={say} via="central" />}
 
       {eosStart && (() => { const m = eosStart.month || ''; const prevD = /^\d{4}-\d{2}$/.test(m) ? isoD(new Date(Date.parse(m + '-01T12:00:00') - 86400000)) : '';

@@ -360,8 +360,11 @@ test('(أمان 8) ترقية السلف النقدية المنسوخة قبل 
   const rec = (x, st) => ({ id: S.key(x), ...E.recRecord(S, x), status: st });
   const recs = [rec(B.advances[0], 'active'), rec(B.advances[3], 'fixed'), rec(B.advances[1], 'active'), rec(B.advances[2], 'active')];
   assert.equal(E.opsrCompare('advances', B.advances, recs).ok, false, 'قبل: فرق حالة');
-  const P = E.opstFixPlan(B, recs, '2026-10-31'); assert.deepEqual(P, { todo: [k], locked: [] });
-  assert.deepEqual(E.opstFixPlan(B, recs, '2026-11-30'), { todo: [], locked: [k] }, 'المقفل لا يُكتب');
+  const P = E.opstFixPlan(B, recs, '2026-10-31'); assert.deepEqual(P, { todo: [k], locked: [], differ: [] });
+  assert.deepEqual(E.opstFixPlan(B, recs, '2026-11-30'), { todo: [], locked: [k], differ: [] }, 'المقفل لا يُكتب');
+  // (أمان — اختياري) سجل يختلف بغير الحالة (المحتوى) في آخر مطابقة لا يُرقّى — يُراجع أولًا
+  const recsX = recs.map(x => x.id === k ? { ...x, data: x.data.replace('500', '501'), digest: '0'.repeat(64) } : x);
+  assert.deepEqual(E.opstFixPlan(B, recsX, '2026-10-31'), { todo: [], locked: [], differ: [k] });
   const ops = []; const c = { email: 'a@test.com', f: { db: {}, doc: (db, col, id) => ({ col, id }), increment: (n) => ({ inc: n }), serverTimestamp: () => 'T',
     updateDoc: async (r, d) => { ops.push([r.id, d]); } } };
   const r = await E.opstFixExec(P.todo, c); assert.deepEqual([r.ok, r.fail], [1, 0]);
@@ -373,6 +376,52 @@ test('(أمان 8) ترقية السلف النقدية المنسوخة قبل 
   const sm = fs.readFileSync('mods/admin/SystemMaintenance.jsx', 'utf8');
   assert.match(sm, /const fixP = on && rep \? opstFixPlan\(ops, rep\.recs, lt\) : null;/);
   assert.match(sm, /\{fixP && fixP\.todo\.length > 0 && <button[^>]*onClick=\{fixRun\} data-opst-fix>/);
+});
+
+test('(مجلس بعد إعادة التحقق) إعادة الصرف بعد إلغاء الشهر بتاريخ الصرف الأصلي، والشهر الملغى غير المعاد يمنع القفل', () => {
+  const org = FI(org0()), B = { ...ops0(), ledgerEntries: [payout('e1', 3950), ...ops0().ledgerEntries] };
+  const V = E.fiPayMonthVoid(B, '2026-11', 'مالية', 'خطأ في المسير', '2026-12-03T08:00:00Z');
+  assert.deepEqual(E.fiRepostDate(org, V, '2026-11', '2026-12-09'), { date: '2026-12-01', orig: '2026-12-01', why: '' });
+  assert.deepEqual(E.fiRepostDate(org, E.fiLive(V), '2026-11', '2026-12-09').date, '2026-12-01', 'من عرض fiLive أيضًا (_fiAll)');
+  assert.equal(Object.keys(E.fiLive(V)).includes('_fiAll'), false, 'غير قابل للعدّ — لا يُحفظ');
+  const lk = E.fiRepostDate({ ...org, periodLocks: { lockedThrough: '2026-12' } }, V, '2026-11', '2027-01-05');
+  assert.deepEqual([lk.date, lk.orig], ['', '2026-12-01']); assert.match(lk.why, /تاريخ الصرف الأصلي 2026-12-01 في فترة مقفلة — اختر تاريخ صرف في فترة مفتوحة/);
+  assert.deepEqual(E.fiRepostDate(org, B, '2026-11', '2026-12-09'), { date: '2026-12-09', orig: '', why: '' }, 'بلا إلغاء ⇒ اليوم كما كان');
+  // إعادة الترحيل بالتاريخ المقترح ⇒ sal-pay وsal-set بتاريخهما الأصلي، والدفاتر = الأصل
+  const d = E.fiRepostDate(org, V, '2026-11').date;
+  const RE = { ...V, ledgerEntries: [{ ...B.ledgerEntries[0], id: 'po2', date: d }, { ...B.ledgerEntries[1], id: 'a1b' }, { ...B.ledgerEntries[2], id: 'a2b' }, ...V.ledgerEntries] };
+  const dt = (A) => A.entries.filter(e => /^sal-(pay|set):/.test(e.id)).map(e => e.id + '@' + e.date);
+  assert.deepEqual(dt(E.buildAccounting(org0(), RE)), dt(E.buildAccounting(org0(), B))); assert.deepEqual(dt(E.buildAccounting(org0(), B)).sort(), ['sal-pay:2026-11@2026-12-01', 'sal-set:2026-11@2026-12-01']);
+  assert.deepEqual(E.buildAccounting(org0(), RE).entries, E.buildAccounting(org0(), B).entries);
+  // الشهر الملغى غير المعاد يمنع القفل — بالشهر والمبلغ
+  assert.deepEqual(E.fiPayVoidRows(V, '2026-11'), [{ month: '2026-11', acc: true, pay: true, amount: 7120 }]);
+  assert.match(E.fiPayVoidBlock(V, '2026-11'), /^رواتب شهر ملغاة لم يُعَد ترحيلها: 2026-11 · الاستحقاق 7,120(\.00)? ر\.س — أعد الترحيل والصرف من مسير الرواتب$/);
+  assert.equal(E.fiPayVoidBlock(V, '2026-10'), '', 'شهر سابق لا يتأثر'); assert.equal(E.fiPayVoidBlock(B, '2026-11'), '');
+  const accOnly = { ...V, ledgerEntries: [{ ...B.ledgerEntries[1], id: 'a1b' }, { ...B.ledgerEntries[2], id: 'a2b' }, ...V.ledgerEntries] };
+  assert.deepEqual(E.fiPayVoidRows(accOnly, '2026-11'), [{ month: '2026-11', acc: false, pay: true, amount: 3950 }], 'الصرف وحده لم يُعَد');
+  assert.deepEqual(E.fiPayVoidRows(RE, '2026-12'), []);
+  const ck = E.closeAutoChecks(E.buildAccounting(org0(), V), V, '2026-11', org).find(c => c.k === 'payvoid');
+  assert.deepEqual([ck.ok, ck.n, ck.amt], [false, 1, 7120]);
+  assert.equal(E.closeAutoChecks(E.buildAccounting(org0(), RE), RE, '2026-11', org).find(c => c.k === 'payvoid').ok, true);
+  const ac = fs.readFileSync('mods/acct/Accounting.jsx', 'utf8'), py = fs.readFileSync('mods/hr/Payroll.jsx', 'utf8');
+  assert.match(ac, /const pv = fiPayVoidBlock\(ops, m\); if \(pv\) return say\('لا قفل — ' \+ pv, 'no'\);/);
+  assert.match(ac, /closeAutoChecks\(A, \{ \.\.\.ops, _fiAll: fiRaw\(ops\),/);
+  assert.match(py, /const RP = fiRepostDate\(org, ops, month\);[\s\S]*?if \(periodLocked\(org, v\)\) return say\(LOCK_MSG\(v\), 'no'\); payD = v;[\s\S]*?date: payD, month, kind: 'salary_payout'/);
+});
+
+test('(قرار المالك) لا بند خصم/مكافأة/إضافي جديد في شهر صُرفت رواتبه — أول شهر غير مصروف؛ والسلفة النقدية والتسوية كما هما', () => {
+  const org = FI(org0()), B = { ...ops0(), ledgerEntries: [payout('e1', 3950), ...ops0().ledgerEntries] };
+  const nw = (type, month) => ({ id: 'n_' + type + month, employeeId: 'e2', type, amount: 10, month, date: month + '-10', reason: 'جديد' });
+  for (const t of ['discount', 'bonus', 'overtime', 'discipline_penalty', 'unpaid_leave'])
+    assert.deepEqual(E.fiBlock(org, 'system_admin', B, { ...B, advances: [nw(t, '2026-11'), ...B.advances] }).map(x => x.why + ':' + x.to), ['newpaid:2026-12'], t);
+  assert.match(E.fiBlockMsg(E.fiBlock(org, 'head_office', B, { ...B, advances: [nw('discount', '2026-11'), ...B.advances] })), /صُرفت رواتب شهر 2026-11 — لا يُضاف إليه خصم أو مكافأة أو إضافي؛ سجّله في أول شهر غير مصروف \(2026-12\)/);
+  assert.deepEqual(E.fiBlock(org, 'head_office', B, { ...B, advances: [nw('discount', '2026-12'), ...B.advances] }), [], 'الشهر غير المصروف');
+  assert.deepEqual(E.fiBlock(org, 'head_office', B, { ...B, advances: [nw('advance', '2026-11'), ...B.advances] }), [], 'السلفة النقدية بتاريخها كما كانت');
+  assert.deepEqual(E.fiBlock(org, 'head_office', B, { ...B, advances: [E.fiAdjItem(B, B.advances[1], 'add', 5, 'تسوية', 'م', 'aj'), ...B.advances] }), [], 'التسوية في أول شهر غير مصروف');
+  assert.deepEqual(E.fiBlock(org0(), 'head_office', B, { ...B, advances: [nw('discount', '2026-11'), ...B.advances] }), [], 'مطفأ ⇒ كما كان');
+  const app = fs.readFileSync('App.jsx', 'utf8');
+  assert.match(app, /function AdvanceForm\(\{ emps, org, ops, me, commit, say, onClose \}\)[\s\S]*?if \(finImmutOn\(org\) && ops && fiClass\('advances', f\) === 'month' && fiPaidMonth\(ops, mo\)\) \{ const to = fiAdjMonth\(ops, mo\);[\s\S]*?mo = to; dt = to \+ '-01'; \}/);
+  assert.match(fs.readFileSync('mods/hr/Payroll.jsx', 'utf8'), /<AdvanceForm emps=\{emps\} org=\{org\} ops=\{ops\}/);
 });
 
 test('الإصدار v56.79 في App.jsx وpackage.json معًا', () => {
