@@ -2009,28 +2009,35 @@ table.tb.tb-fp{min-width:520px}
 .rms.thm-restpro .lh-hi{color:var(--dim)}
 
 /* ══════════════ v56.80 — تفاعل أيقونات الرئيسية + وضع «ترتيب التطبيقات» (طلب المالك 2026-11-29) ══════════════
-   المرور بالفأرة فقط (hover:hover): ارتفاع وتكبير خفيف ≤1.03، ظل، حد ذهبي، وحركة صغيرة للأيقونة؛ التركيز بلوحة المفاتيح يأخذ المعاملة نفسها.
-   «تقليل الحركة» ⇒ لا حركة، ويبقى اللون والظل. أجهزة اللمس بلا تغيير. الرموز فقط — لا ألوان مكتوبة. */
-.lh-tile:focus-visible{outline:2px solid var(--brass);outline-offset:2px;background:var(--acc-soft);border-color:var(--line-g)}
-.rms.thm-restpro .lh-grid .lh-tile{transition:transform var(--t) var(--ease-out),box-shadow var(--t) var(--ease-out),border-color var(--t),background var(--t)}
-.rms.thm-restpro .lh-box svg{transition:transform var(--t) var(--ease-out)}
-.rms.thm-restpro .lh-tile:focus-visible{outline-color:var(--gold)}
-.rms.thm-restpro .lh-tile:focus-visible,.rms.thm-restpro .lh-tile:focus-visible .lh-box{border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}
-.rms.thm-restpro .lh-tile:focus-visible{box-shadow:var(--sh-3),0 0 0 4px color-mix(in srgb,var(--gold) 16%,transparent)}
+   قرار المالك 2026-11-29: تفاعل مرور موحّد لكل السمات (يحل محل حركات المرور الخاصة بكل سمة على أيقونات الرئيسية).
+   المرور بالفأرة فقط (hover:hover): ارتفاع وتكبير خفيف 1.03، ظل، حد وتوهّج ذهبي (--gold في السمة الافتراضية وإلا --brass)، وحركة صغيرة للأيقونة؛
+   التركيز بلوحة المفاتيح يأخذ المعاملة نفسها مع حلقة ذهبية 2px. «تقليل الحركة» ⇒ لا حركة، ويبقى اللون والظل. أجهزة اللمس بلا تغيير.
+   المحدِّد .rms[class] .lh-grid يتقدّم على قواعد السمات (.rms.thm-x .lh-tile:hover) دون !important. الرموز فقط — لا ألوان مكتوبة. */
+/* حركة الدخول (riseIn) كانت تُبقي transform بعد انتهائها (fill both) فتُلغي أي حركة مرور — صارت backwards: الحالة النهائية = الطبيعية */
+.rms[class] .lh-grid .lh-tile{animation-fill-mode:backwards;--hv:var(--gold,var(--brass));transition:transform var(--t) var(--ease-out),box-shadow var(--t) var(--ease-out),border-color var(--t),background var(--t)}
+.rms[class] .lh-grid .lh-box svg{transition:transform var(--t) var(--ease-out)}
+.lh-tile:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.rms[class] .lh-grid .lh-tile:focus-visible{outline:2px solid var(--hv);outline-offset:2px;border-color:color-mix(in srgb,var(--hv) 55%,var(--line));background:color-mix(in srgb,var(--hv) 6%,var(--ink2));
+  box-shadow:var(--sh-3),0 0 0 4px color-mix(in srgb,var(--hv) 16%,transparent)}
+.rms[class] .lh-grid .lh-tile:focus-visible .lh-box{border-color:color-mix(in srgb,var(--hv) 60%,var(--line))}
 @media (hover:hover) and (pointer:fine){
-  .rms.thm-restpro .lh-tile:hover{border-color:color-mix(in srgb,var(--gold) 45%,var(--line));background:color-mix(in srgb,var(--gold) 6%,var(--ink2));
-    box-shadow:var(--sh-3),0 0 0 4px color-mix(in srgb,var(--gold) 12%,transparent)}
-  .rms.thm-restpro .lh-tile:hover .lh-box{border-color:color-mix(in srgb,var(--gold) 60%,var(--line))}
+  .rms[class] .lh-grid .lh-tile:hover{border-color:color-mix(in srgb,var(--hv) 45%,var(--line));background:color-mix(in srgb,var(--hv) 6%,var(--ink2));
+    box-shadow:var(--sh-3),0 0 0 4px color-mix(in srgb,var(--hv) 12%,transparent)}
+  .rms[class] .lh-grid .lh-tile:hover .lh-box{border-color:color-mix(in srgb,var(--hv) 60%,var(--line));transform:none}
+  .rms[class] .lh-grid .lh-tile:hover .lh-box svg,.rms[class] .lh-grid .lh-tile:hover .lh-box svg *{animation:none;filter:none}
+  .rms[class] .lh-grid .lh-tile:hover .lh-star{opacity:1}
 }
+.rms[class] .lh-grid .lh-tile:focus-visible .lh-box{transform:none}
+.rms[class] .lh-grid .lh-tile:focus-visible .lh-box svg,.rms[class] .lh-grid .lh-tile:focus-visible .lh-box svg *{animation:none;filter:none}
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
-  .rms.thm-restpro .lh-tile:hover{transform:translateY(-3px) scale(1.03)}
-  .rms.thm-restpro .lh-tile:hover .lh-box svg{transform:translateY(-1px) scale(1.08) rotate(-3deg)}
+  .rms[class] .lh-grid .lh-tile:hover{transform:translateY(-3px) scale(1.03)}
+  .rms[class] .lh-grid .lh-tile:hover .lh-box svg{transform:translateY(-1px) scale(1.08) rotate(-3deg)}
 }
 @media (prefers-reduced-motion:no-preference){
-  .rms.thm-restpro .lh-tile:focus-visible{transform:translateY(-3px) scale(1.03)}
-  .rms.thm-restpro .lh-tile:focus-visible .lh-box svg{transform:translateY(-1px) scale(1.08) rotate(-3deg)}
+  .rms[class] .lh-grid .lh-tile:focus-visible{transform:translateY(-3px) scale(1.03)}
+  .rms[class] .lh-grid .lh-tile:focus-visible .lh-box svg{transform:translateY(-1px) scale(1.08) rotate(-3deg)}
 }
-@media (prefers-reduced-motion:reduce){.rms .lh-tile:hover,.rms .lh-tile:focus-visible,.rms .lh-tile:hover .lh-box,.rms .lh-tile:hover .lh-box svg,.rms .lh-tile:focus-visible .lh-box svg{transform:none}}
+@media (prefers-reduced-motion:reduce){.rms[class] .lh-grid .lh-tile:hover,.rms[class] .lh-grid .lh-tile:focus-visible,.rms[class] .lh-grid .lh-tile:hover .lh-box,.rms[class] .lh-grid .lh-tile:hover .lh-box svg,.rms[class] .lh-grid .lh-tile:focus-visible .lh-box svg{transform:none}}
 /* وضع الترتيب: حد متقطع، مقبض، أزرار نقل (لمس ≥ 36px)، والنجمة مخفية حتى لا تُضغط بالخطأ */
 .lh-secth{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .lh-secth .lh-sect{flex:1 1 160px;margin-bottom:0}

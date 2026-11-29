@@ -6120,6 +6120,15 @@ test('v56.80 الرئيسية: تفاعل الأيقونات بالمرور وا
     assert.ok(sc > 1 && sc <= 1.04, 'التكبير ≤ 1.04: ' + sc);
     assert.equal(await p.locator('.lh-arr, .lh-mv').count(), 0, 'وضع الترتيب مطفأ افتراضيًا');
     assert.equal(await p.getAttribute('[data-apparrange]', 'aria-pressed'), 'false');
+    // ١ب) قرار المالك: خارج وضع الترتيب السحب لا يفعل شيئًا (لا مؤشر ولا تغيير ولا حفظ)
+    { const a0 = await p.locator('.lh-grid [data-appid="' + def[0] + '"] .lh-box').boundingBox(), a2 = await p.locator('.lh-grid [data-appid="' + def[2] + '"] .lh-box').boundingBox();
+      await p.mouse.move(a0.x + a0.width / 2, a0.y + a0.height / 2); await p.mouse.down();
+      await p.mouse.move(a0.x + a0.width / 2 + 12, a0.y + a0.height / 2, { steps: 3 });
+      assert.equal(await p.locator('.lh-drag-src').count() + await p.evaluate(() => document.querySelectorAll('.lh-drag-ghost').length), 0, 'لا سحب خارج الوضع');
+      await p.mouse.move(a2.x + a2.width / 2, a2.y + a2.height / 2, { steps: 10 }); await p.mouse.up(); await p.waitForTimeout(300);
+      assert.deepEqual(await ids(p), def, 'الترتيب لم يتغير');
+      assert.equal(await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('mq:apporder')).length), 0, 'لا حفظ');
+      await p.evaluate(() => { window.__nav = undefined; }); await p.mouse.move(5, 5); }
     // ٢) تشغيل وضع الترتيب: لا يفتح التطبيق عند النقر، والنجمة مخفية
     await p.mouse.move(5, 5); await p.click('[data-apparrange]'); await p.waitForTimeout(200);
     assert.equal(await p.getAttribute('[data-apparrange]', 'aria-pressed'), 'true');
@@ -6194,4 +6203,38 @@ test('v56.78.1 عدّاد قراءات قاعدة البيانات: لمسؤول
     assert.equal(await r.p.locator('[data-read-meter]').count(), 0, who + ' لا يرى العدّاد');
     assert.deepEqual(r.errs, [], who); await r.ctx.close();
   }
+});
+
+/* v56.80 (قرار المالك 2026-11-29) — تفاعل المرور موحّد لكل السمات: تكبير ≤1.04 وظل وحد، بلا تكبير إضافي للأيقونة، وتباين اسم التطبيق ≥ 4.5:1 فاتحًا وداكنًا */
+test('v56.80 تفاعل المرور موحّد لكل السمات (فاتح وداكن) مع تباين الاسم', async () => {
+  const THEMES = ['restpro', 'mizan', 'royal', 'glass', 'minimal', 'elevated', 'corporate', 'saudi', 'neon', 'desert', 'pastel', 'paper', 'carbon'];
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(base + 'comp/Launcher'); await p.waitForTimeout(700); await settle(p);
+  const id = await p.evaluate(() => document.querySelectorAll('.lh-grid [data-appid]')[1].dataset.appid);
+  const sel = '.lh-grid [data-appid="' + id + '"]';
+  const st = () => p.evaluate((sel) => {
+    const t = document.querySelector(sel), s = getComputedStyle(t), b = getComputedStyle(t.querySelector('.lh-box'));
+    // تحويل أي لون CSS إلى RGBA عبر canvas، ثم تركيب الشفاف فوق خلفيات الأسلاف
+    const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cx = cv.getContext('2d', { willReadFrequently: true });
+    const rgba = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+    const layers = []; for (let e = t; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 0) layers.push(c); if (c[3] >= 1) break; }
+    let bg = [255, 255, 255]; for (const c of layers.reverse()) bg = bg.map((v, i) => v * (1 - c[3]) + c[i] * c[3]);
+    const fg = rgba(getComputedStyle(t.querySelector('.lh-nm')).color);
+    const L = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+    const l1 = L(fg.slice(0, 3)), l2 = L(bg); const cr = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    return { a: s.transform === 'none' ? 1 : new DOMMatrix(s.transform).a, sh: s.boxShadow, bc: s.borderTopColor, box: b.transform, cr: Math.round(cr * 100) / 100 };
+  }, sel);
+  const bad = [];
+  for (const mode of ['light', 'dark']) for (const th of THEMES) {
+    await p.evaluate(([th, mode]) => { document.querySelector('.rms').className = 'rms mode-' + mode + (th === 'restpro' ? ' thm-mizan thm-restpro' : ' thm-' + th); }, [th, mode]);
+    await p.mouse.move(5, 5); await p.waitForTimeout(300); const r0 = await st();
+    await p.locator(sel).hover(); await p.waitForTimeout(350); const r1 = await st();
+    const tag = th + '/' + mode;
+    if (!(r1.a > 1.01 && r1.a <= 1.04)) bad.push(tag + ' تكبير ' + r1.a);
+    if (r1.sh === r0.sh) bad.push(tag + ' بلا ظل');
+    if (r1.bc === r0.bc) bad.push(tag + ' بلا حد');
+    if (r1.box !== 'none') bad.push(tag + ' تكبير إضافي للأيقونة ' + r1.box);
+    if (r1.cr < 4.5) bad.push(tag + ' تباين الاسم ' + r1.cr);
+  }
+  assert.deepEqual(bad, [], bad.join('\n')); assert.deepEqual(errs, []); await ctx.close();
 });

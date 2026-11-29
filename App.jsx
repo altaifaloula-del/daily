@@ -15954,7 +15954,7 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
     : (id === 'closing' || id === 'approve') ? (canApr && pend > 0 ? { t: pend + ' بانتظار الاعتماد' } : null)
       : id === 'purchasing' ? (poOpen > 0 ? { t: poOpen + ' أمر شراء بانتظار الاستلام' } : null) : null;
 
-  /* ===== v15.16 — إعادة ترتيب التطبيقات بالسحب والإفلات =====
+  /* ===== v15.16 — إعادة ترتيب التطبيقات بالسحب والإفلات (v56.80 بقرار المالك: داخل وضع «ترتيب التطبيقات» وحده) =====
      الترتيب المخصّص يُحفَظ لكل مستخدم على جهازه (rms8:appuse — نفس مخزن المفضلة).
      تطبيق جديد لم يدخل الترتيب المحفوظ بعد يظهر في موضعه المنطقي الافتراضي. */
   // v56.80: الترتيب في مفتاح خاص بالمنشأة وبصمة بريد المستخدم (محلي فقط، لا Firestore)؛ يقرأ ترتيب v15.16 القديم إن لم يوجد جديد
@@ -16084,7 +16084,7 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
   winUpRef.current = () => endDrag();
 
   const tilePointerDown = (a) => (e) => {
-    if (qq) return;                                   // لا ترتيب داخل نتائج البحث
+    if (qq || !arrange) return;                       // لا ترتيب داخل نتائج البحث؛ وقرار المالك v56.80: السحب داخل وضع «ترتيب التطبيقات» وحده
     if (e.target.closest && e.target.closest('.lh-star,.lh-mv')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const st = dragSt.current;
@@ -16121,7 +16121,7 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
   const Tile = (a, draggable) => (
     <div key={a.id} className={'lh-tile' + (dragId === a.id ? ' lh-drag-src' : '')}
       style={{ '--c': CAT_CLR[a.cat] || 'var(--brass)' }}
-      {...(draggable ? { 'data-appid': a.id, onPointerDown: (e) => { glyphGo(e.currentTarget); tilePointerDown(a)(e); } } : { onPointerDown: (e) => glyphGo(e.currentTarget) })}
+      {...(draggable ? { 'data-appid': a.id, onPointerDown: (e) => { glyphGo(e.currentTarget); if (arrange) tilePointerDown(a)(e); } } : { onPointerDown: (e) => glyphGo(e.currentTarget) })}
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') glyphGo(e.currentTarget); }}
       onClick={() => { if (suppressClick.current || (draggable && arrange)) return; appOpenNow(a, me, setTab, openAcctView, openInvView); }}
       tabIndex={0}
@@ -16136,7 +16136,7 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); appOpenNow(a, me, setTab, openAcctView, openInvView); }
       }}
       {...(draggable && arrange ? { 'aria-keyshortcuts': 'ArrowLeft ArrowRight ArrowUp ArrowDown' } : {})}
-      title={(a.sections?.length ? a.sections.join(' · ') : a.ar) + (draggable ? ' — اسحبه لتغيير ترتيبه' : '')}>
+      title={(a.sections?.length ? a.sections.join(' · ') : a.ar) + (draggable && arrange ? ' — اسحبه لتغيير ترتيبه' : '')}>
       {draggable && arrange && <div className="lh-mv" data-appmove={a.id}>
         <button type="button" aria-label={TX('تقديم التطبيق') + ': ' + aNm(a)} title={TX('تقديم التطبيق')} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); moveBy(a.id, -1); }}>{isEn() ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}</button>
         <button type="button" aria-label={TX('تأخير التطبيق') + ': ' + aNm(a)} title={TX('تأخير التطبيق')} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); moveBy(a.id, 1); }}>{isEn() ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}</button>
