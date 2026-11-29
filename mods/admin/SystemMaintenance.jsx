@@ -9,7 +9,7 @@ import { clrCompare, clrLoad, clrOn, clrSeed, clrState, logAudit, clrRead, clrVi
 import { posrOn, posrCompare, posrLoad, posrSeed, posrState, posrRepair } from '../../App.jsx';   // v56.4 (POS 2a) سجلات فواتير نقطة البيع
 import { MKT_BR_CV, mktBrOn } from '../../App.jsx';
 import { fdVoidSplit, fdVoidEntry } from '../../App.jsx';
-import { finReadOn, posrReadOn, finReadGate, posrReadGate, finViewStats, posrViewStats, p3RawOps } from '../../App.jsx';   // v56.75 المرحلة 3 الخطوة 2: تحويل القراءة   // v56.71 إلغاء السجل الزائد التجريبي بقرار المالك
+import { finReadOn, posrReadOn, finReadGate, posrReadGate, finViewStats, posrViewStats, p3RawOps, p3LoadErr } from '../../App.jsx';   // v56.75 المرحلة 3 الخطوة 2: تحويل القراءة   // v56.71 إلغاء السجل الزائد التجريبي بقرار المالك
 import { loyPiiOn, loyPiiPlan, loyPiiCopy, loyPiiStrip, lypReleaseOk } from '../../App.jsx';
 import { eclOn, eclAccs, eclAllowOk } from '../../App.jsx';
 import { budVOn, ppOn } from '../../App.jsx';   // v56.41 الدفعة 6
@@ -1155,6 +1155,21 @@ export function GrowthRecordsCard({ org, ops, commitOrg, say, isAdm }) {
 }
 /* v56.75 — خطّاف اختبار آلي فقط: سجلات وهمية حين لا توجد قاعدة Firestore (المحمّل يعيد null) — لا أثر له على قاعدة حقيقية */
 const p3T = (k) => (typeof window !== 'undefined' && window.__p3Test && window.__p3Test[k]) || null;
+/* v56.75 (قرار المجلس): ملاحظة التحقق الثنائي، وقائمة «زائد — للمراجعة» (سجل محمي بلا مستند حالي لا يدخل الدفاتر ولا القوائم) */
+const P3_KIND_AR = { pi: 'فاتورة مورد', si: 'فاتورة مبيعات', cv: 'سند', je: 'قيد يدوي', pos: 'فاتورة نقطة بيع' };
+function P3MfaNote({ err }) {
+  const den = /permission/i.test(String(err || ''));
+  return <div style={{ fontSize: 11.5, marginTop: 6, color: den ? 'var(--rose)' : 'var(--dim)' }} data-p3-mfa>
+    {den ? 'تعذّرت قراءة السجلات المحمية على هذا الجهاز (صلاحية) — تُعرض المستندات كما هي. ' : ''}القراءة من السجلات المحمية تتطلب التحقق الثنائي (MFA) للمستخدمين المركزيين؛ بدونه تُعرض المستندات كما هي.</div>;
+}
+function P3Review({ rows }) {
+  if (!rows || !rows.length) return null;
+  return <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-p3-review>
+    <b style={{ color: 'var(--amber)' }}>زائد — للمراجعة ({rows.length})</b> <span style={{ color: 'var(--dim)' }}>لا يدخل الدفاتر ولا القوائم حتى يقرر المالك</span>
+    {rows.slice(0, 20).map((r, i) => <div key={r.kind + r.id + i} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>
+      • {P3_KIND_AR[r.kind] || r.kind} {r.no || r.id} · {r.date || '—'} · {money(r.amount)}{r.why === 'status' ? ' — حالة الإلغاء تختلف: المستند «' + (r.doc === 'void' ? 'ملغاة' : 'مدفوعة') + '» والسجل «' + (r.rec === 'void' ? 'ملغاة' : 'مدفوعة') + '» (المعروض حالة المستند)' : ' — سجل محمي بلا مستند حالي'}</div>)}
+  </div>;
+}
 export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
   const on = posrOn(org), reading = posrReadOn(org);
   const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null);
@@ -1172,7 +1187,7 @@ export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
   const toggleRead = async () => {
     if (!isAdm || !on) return;
     if (!reading && !gate.ok) return say(gate.why, 'no');
-    if (!reading && !window.confirm('تحويل قراءة فواتير يوم العمل الحالي في نقطة البيع إلى السجلات المحمية؟\nالسجل يصبح المصدر لأرقام فواتير اليوم وحالة إلغائها، والأيام الأقدم تبقى من مستندات الفروع. البيع والحفظ لا يتغيران، ودون اتصال يُعرض مستند الفرع وحده. الإيقاف متاح في أي وقت.')) return;
+    if (!reading && !window.confirm('تحويل قراءة فواتير يوم العمل الحالي في نقطة البيع إلى السجلات المحمية؟\nالسجل يصبح المصدر لمحتوى فواتير اليوم (اختلاف حالة الإلغاء يُعرض للمراجعة ولا يُرجَّح)، والأيام الأقدم تبقى من مستندات الفروع. البيع والحفظ لا يتغيران، ودون اتصال يُعرض مستند الفرع وحده. الإيقاف متاح في أي وقت.')) return;
     const ok = await commitOrg(o => ({ ...o, posRecords: { ...(o.posRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } }),
       { actionType: 'settings', targetType: 'system_settings', targetId: 'posRecords', title: reading ? 'أعاد قراءة فواتير نقطة البيع إلى مستندات الفروع' : 'حوّل قراءة فواتير يوم العمل في نقطة البيع إلى السجلات المحمية' });
     if (ok) say(reading ? 'عادت القراءة إلى مستندات الفروع' : 'أصبحت السجلات المحمية مصدر فواتير يوم العمل ✓');
@@ -1226,9 +1241,12 @@ export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
         يُعرض الآن <b>{vs.fromRec}</b> فاتورة من يوم العمل من السجلات المحمية
         {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> مختلف في مستند الفرع (المعروض قيمة السجل)</span></>}
         {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (تُعرض من المستند)</span></>}
-        {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا فاتورة في المستند</span></>}
+        {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا فاتورة في المستند (للمراجعة)</span></>}
+        {vs.statusDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.statusDiff}</b> حالة إلغاء مختلفة (للمراجعة)</span></>}
         {vs.reads != null && <span style={{ color: 'var(--dim)' }}> · آخر مزامنة ≈ <span className="num">{vs.reads}</span> قراءة</span>}
       </div>}
+      {on && reading && <P3Review rows={vs.review} />}
+      {on && <P3MfaNote err={reading ? p3LoadErr().pos : ''} />}
       {(st.ok > 0 || st.fail > 0) && <div style={{ fontSize: 12, marginTop: 8 }}>في هذه الجلسة: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}</div>}
       {rep && <div style={{ marginTop: 10 }}>
         <div className={'note ' + (rep.ok ? 'ok' : 'warn')}>{rep.ok ? '✓ مطابقة كاملة: ' + rep.total + ' فاتورة و' + rep.recs + ' سجلًا' : 'فروق: ناقص ' + rep.missing.length + ' · مختلف ' + rep.differ.length}{rep.extra.length ? ' · سجلات بلا فاتورة في المستند (مؤرشفة) ' + rep.extra.length : ''}</div>
@@ -1370,7 +1388,7 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
   const toggleRead = async () => {
     if (!isAdm || !on) return;
     if (!reading && !gate.ok) return say(gate.why, 'no');
-    if (!reading && !window.confirm('تحويل قراءة القيود اليدوية والفواتير والسندات إلى السجلات المحمية؟\nالسجل يصبح المصدر للمحتوى والحالة والسداد في كل الشاشات والتقارير؛ ما بلا سجل يبقى ظاهرًا بعلامة، والملغى بقرار المالك لا يُعرض. الحفظ لا يتغير (المستندات ثم النسخ)، والإيقاف متاح في أي وقت.')) return;
+    if (!reading && !window.confirm('تحويل قراءة القيود اليدوية والفواتير والسندات إلى السجلات المحمية؟\nالسجل يصبح المصدر للمحتوى والحالة والسداد في كل الشاشات والتقارير؛ ما بلا سجل يبقى ظاهرًا بعلامة، والسجل بلا مستند لا يدخل الدفاتر (قائمة مراجعة)، والملغى بقرار المالك لا يُعرض. تتطلب التحقق الثنائي (MFA). الحفظ لا يتغير (المستندات ثم النسخ)، والإيقاف متاح في أي وقت.')) return;
     const ok = await commitOrg(o => ({ ...o, finRecords: { ...(o.finRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } }),
       { actionType: 'settings', targetType: 'system_settings', targetId: 'finRecords', title: reading ? 'أعاد قراءة القيود والفواتير والسندات إلى المستندات' : 'حوّل قراءة القيود والفواتير والسندات إلى السجلات المحمية' });
     if (ok) say(reading ? 'عادت القراءة إلى المستندات' : 'أصبحت السجلات المحمية مصدر القيود والفواتير والسندات ✓');
@@ -1399,11 +1417,13 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
         يُعرض الآن <b>{vs.fromRec}</b> مستندًا من السجلات المحمية
         {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> مختلف في المستند (المعروض قيمة السجل)</span></>}
         {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (يُعرض من المستند)</span></>}
-        {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا مستند</span></>}
+        {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا مستند (للمراجعة — خارج الدفاتر)</span></>}
         {vs.voided > 0 && <> · <span style={{ color: 'var(--dim)' }}><b>{vs.voided}</b> ملغى بقرار المالك (لا يُعرض)</span></>}
         {vs.badDigest > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.badDigest}</b> نصه لا يطابق بصمته</span></>}
         {vs.reads != null && <span style={{ color: 'var(--dim)' }}> · آخر مزامنة ≈ <span className="num">{vs.reads}</span> قراءة</span>}
       </div>}
+      {on && reading && <P3Review rows={vs.review} />}
+      {on && <P3MfaNote err={reading ? p3LoadErr().fin : ''} />}
       {st.at > 0 && <div style={{ fontSize: 11.5, color: st.fail ? 'var(--rose)' : 'var(--dim)', marginTop: 8 }}>هذا الجهاز: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}{st.skip ? ' · لم يُنسخ ' + st.skip + ' تعديلًا على قيد قائم' : ''}</div>}
       {rep && <div style={{ marginTop: 10 }} data-fjrep>
         <div style={{ fontSize: 13, fontWeight: 700, color: rep.ok ? 'var(--mint)' : 'var(--rose)' }}>

@@ -65,7 +65,7 @@ test('القراءة مفعّلة والسجلات = المستند: المعر�
   assert.notEqual(out.ops, raw);
   for (const k of ['invoices', 'salesInvoices', 'cashVouchers', 'journalManual', 'posOrders']) assert.equal(J(out.ops[k]), J(raw[k]), k);
   assert.equal(acc(org, out.ops), acc(org, raw));
-  assert.deepEqual(out.view.fin.pi, { fromRec: 2, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0 });
+  assert.deepEqual(out.view.fin.pi, { fromRec: 2, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0 }); assert.deepEqual(out.view.finReview, []);
   assert.equal(out.view.fin.cv.fromRec, 1, 'السند المعلّق لا يُنسخ أصلًا — يمر كما هو بلا علامة');
   assert.equal(out.view.fin.je.fromRec, 2); assert.equal(out.view.pos.fromRec, 2);
   assert.equal(out.ops.cashVouchers[1]._fdUnrec, undefined);
@@ -92,7 +92,7 @@ test('السجل يغلب: المحتوى من data والسداد من prog؛ �
   assert.equal(A.balanced && A0.balanced, true);
 });
 
-test('بلا سجل ⇒ يبقى ظاهرًا بعلامة؛ الزائد يُعرض بعلامة؛ الملغى بقرار المالك لا يُعرض؛ نص السجل التالف ⇒ المستند بعلامة', () => {
+test('بلا سجل ⇒ يبقى ظاهرًا بعلامة؛ الزائد (قرار المجلس) خارج القوائم والمحرك — قائمة مراجعة فقط؛ الملغى بقرار المالك لا يُعرض؛ نص السجل التالف ⇒ المستند بعلامة', () => {
   const raw = raw0(), R = recsOf(raw);
   const ghost = { id: 'gx', supplierId: 's1', invoiceNo: 'G-1', amount: 46, date: '2026-11-11', paidAmount: 46, payments: [{ id: 'q', date: '2026-11-11', amount: 46 }] };
   const extra = { id: 'ex', supplierId: 's2', invoiceNo: 'E-1', amount: 70, date: '2026-11-12', paidAmount: 0 };
@@ -100,9 +100,15 @@ test('بلا سجل ⇒ يبقى ظاهرًا بعلامة؛ الزائد يُع
   const org = ON({ ...org0(), fdVoided: [{ key: 'pi_gx', kind: 'pi', no: 'G-1', reason: 'فاتورة تجريبية', at: 'x' }] });
   const list = [...raw.invoices, { id: 'i3', supplierId: 's1', invoiceNo: 'N-1', amount: 10, date: '2026-11-13', paidAmount: 0 }];
   const M = E.fdReadMerge('pi', list, docs, org);
-  assert.deepEqual(M.list.map(x => x.id), ['i1', 'i2', 'i3', 'ex']);
-  assert.equal(M.list[2]._fdUnrec, true); assert.equal(M.list[3]._fdExtra, true); assert.equal(M.list[3].amount, 70);
+  assert.deepEqual(M.list.map(x => x.id), ['i1', 'i2', 'i3'], 'الزائد والملغى لا يدخلان القائمة');
+  assert.equal(M.list[2]._fdUnrec, true);
+  assert.deepEqual(M.review, [{ kind: 'pi', id: 'ex', no: 'E-1', date: '2026-11-12', amount: 70 }], 'الزائد في قائمة المراجعة فقط');
   assert.equal(M.stats.unrec, 1); assert.equal(M.stats.extra, 1); assert.equal(M.stats.voided, 1);
+  // قرار المجلس: الزائد لا يدخل buildAccounting — المحرك على المعروض = المحرك على المستند (فاتورة محذوفة لا تعود للدفاتر)
+  const og = org, R2 = { ...R, docs }, O = E.p3ReadOps(og, raw, R2, null, DAY);
+  assert.equal(O.ops.invoices.some(x => x.id === 'ex' || x.id === 'gx'), false);
+  assert.equal(acc(og, O.ops), acc(og, raw), 'الزائد خارج المحرك بالهللة');
+  assert.equal(O.view.finReview.length, 1); assert.equal(O.view.finReview[0].id, 'ex');
   const bad = E.fdReadMerge('pi', raw.invoices, [{ ...R.docs[0], data: '{bad' }, R.docs[1]], org);
   assert.equal(bad.list[0]._fdUnrec, true); assert.equal(bad.list[0].amount, 1150); assert.equal(bad.stats.bad, 1);
   const dg = E.fdReadMerge('pi', raw.invoices, [{ ...R.docs[0], digest: 'f'.repeat(64) }, R.docs[1]], org);
@@ -121,20 +127,30 @@ test('القيود اليدوية: المحتوى والحالة من السجل
   const N = E.fjReadMerge([...raw.journalManual, { id: 'j3', date: '2026-11-11', title: 'جديد', lines: [] }], R.journal);
   assert.equal(N.list[2]._fjUnrec, true);
   const X = E.fjReadMerge(raw.journalManual.slice(0, 1), R.journal);
-  assert.equal(X.list[1]._fjExtra, true); assert.equal(X.list[1].id, 'j2'); assert.equal(X.list[1].status, 'pending');
+  assert.deepEqual(X.list.map(x => x.id), ['j1'], 'القيد الزائد لا يدخل القائمة ولا المحرك'); assert.equal(X.review[0].id, 'j2'); assert.equal(X.stats.extra, 1);
 });
 
-test('POS 2b: نافذة يوم العمل فقط — الإلغاء من السجل يغلب، والأيام الأقدم كما هي، وبلا سجل بعلامة، والزائد اليوم بعلامة', () => {
+test('POS 2b: نافذة يوم العمل فقط — اختلاف حالة الإلغاء يُعلَّم للمراجعة ولا يُطبَّق (حالة المستند معروضة)، والأيام الأقدم كما هي، وبلا سجل بعلامة، والزائد للمراجعة فقط', () => {
   const raw = raw0(), void2 = { ...raw.posOrders[1], status: 'void', voidBy: 'مدير', voidAt: '2026-11-20T12:00', voidReason: 'خطأ' };
   const recs = [{ id: 'o1', ...E.posrRecord(raw.posOrders[0], false) }, { id: 'o2', ...E.posrRecord(void2, true) },
     { id: 'o9', ...E.posrRecord({ ...raw.posOrders[2], total: 999 }, false) }, { id: 'o7', ...E.posrRecord({ ...raw.posOrders[0], id: 'o7', no: 'F1-7' }, false) }];
   const orders = [...raw.posOrders, { id: 'o3', branchId: 'b1', date: DAY, no: 'F1-3', total: 5, vat: 0, lines: [], status: 'paid' }];
   const M = E.posrReadMerge(orders, recs, DAY);
-  assert.deepEqual(M.list.map(o => o.id), ['o1', 'o2', 'o9', 'o3', 'o7']);
-  assert.equal(M.list[1].status, 'void'); assert.equal(M.list[1].voidReason, 'خطأ'); assert.equal(M.list[1].voidBy, 'مدير');
+  assert.deepEqual(M.list.map(o => o.id), ['o1', 'o2', 'o9', 'o3'], 'الزائد اليوم (o7) خارج القائمة');
+  assert.equal(M.list[1].status, 'paid', 'سجل ملغى ومستند مدفوع ⇒ حالة المستند معروضة'); assert.equal(M.list[1].voidReason, undefined); assert.equal(M.list[1]._posrStatusDiff, 'void');
   assert.equal(M.list[2], orders[2], 'يوم أقدم: المرجع نفسه (السجل لا يُقرأ خارج النافذة)'); assert.equal(M.list[2].total, 11.5);
-  assert.equal(M.list[3]._posrUnrec, true); assert.equal(M.list[4]._posrExtra, true);
-  assert.deepEqual([M.stats.fromRec, M.stats.fixed, M.stats.unrec, M.stats.extra], [3, 1, 1, 1]);
+  assert.equal(M.list[3]._posrUnrec, true);
+  assert.deepEqual([M.stats.fromRec, M.stats.fixed, M.stats.unrec, M.stats.extra, M.stats.statusDiff], [2, 1, 1, 1, 1]);
+  assert.deepEqual(M.review.map(r => [r.id, r.why, r.doc || '', r.rec || '']), [['o2', 'status', 'paid', 'void'], ['o7', 'extra', '', '']]);
+  // قرار المجلس (أ): سجل «مدفوع» ومستند «ملغى» ⇒ لا يُرجَّح السجل — المستند الملغى يبقى ملغى بتفاصيله، ويُعلَّم للمراجعة
+  const docVoid = [{ ...void2 }], P = E.posrReadMerge(docVoid, [{ id: 'o2', ...E.posrRecord(raw.posOrders[1], false) }], DAY);
+  assert.equal(P.list[0].status, 'void'); assert.equal(P.list[0].voidReason, 'خطأ'); assert.equal(P.list[0]._posrStatusDiff, 'paid');
+  assert.equal(P.stats.statusDiff, 1); assert.equal(P.review[0].why, 'status');
+  // المحرك: حالة المستند هي المعتمدة في العرض — نتيجة المحرك على المعروض = على المستند
+  const og = ON(org0()), raw2 = { ...raw, posOrders: [raw.posOrders[0], void2, raw.posOrders[2]] };
+  const O = E.p3ReadOps(og, raw2, null, { day: DAY, list: [{ id: 'o1', ...E.posrRecord(raw.posOrders[0], false) }, { id: 'o2', ...E.posrRecord(raw.posOrders[1], false) }, { id: 'o7', ...E.posrRecord({ ...raw.posOrders[0], id: 'o7' }, false) }] }, DAY);
+  assert.equal(acc(og, O.ops), acc(og, raw2)); assert.equal(O.view.posReview.length, 2);
+  assert.equal(E.p3Unflag(O.ops.posOrders).some(o => '_posrStatusDiff' in o), false, 'العلامة لا تُحفظ');
   const W = E.p3ReadOps(ON(org0()), raw, null, { day: '2026-11-19', list: recs }, DAY);
   assert.equal(W.ops, raw, 'نافذة يوم آخر (بعد تغيّر يوم العمل) ⇒ المستند وحده');
 });
@@ -264,6 +280,7 @@ test('التكامل: opsRecInventory يعرض مفتاح القراءة الم�
     assert.match(body, /window\.confirm\(/); assert.match(body, new RegExp("targetId: '" + flag + "'")); assert.match(body, /readSince: nowISO\(\)/);
     assert.match(body, /disabled=\{!!busy \|\| \(!reading && !gate\.ok\)\}/, card + ': معطّل قبل مطابقة نظيفة');
     assert.match(body, /p3RawOps\(\)/, card + ': المطابقة على المستند الخام');
+    assert.match(body, /<P3Review rows=\{vs\.review\} \/>/, card + ': قائمة «زائد — للمراجعة»'); assert.match(body, /<P3MfaNote /, card + ': ملاحظة التحقق الثنائي');
   }
   const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
   assert.match(app, /P3_COLS\.forEach\(k => \{ const u = p3Unflag\(r\[k\]\)/, 'commit ينزع علامات العرض قبل الحفظ');

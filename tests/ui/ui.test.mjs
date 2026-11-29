@@ -5801,6 +5801,7 @@ test('v56.75 القيود والفواتير والسندات: زر القراء
   assert.equal(await card.locator('[data-fjread]').count(), 0, 'لا زر قراءة والنسخ مطفأ (الافتراضي)');
   await card.locator('[data-fjtoggle]').click(); await p.waitForTimeout(300);
   const btn = card.locator('[data-fjread]'); assert.equal(await btn.innerText(), 'القراءة من السجلات المحمية');
+  assert.match(await card.locator('[data-p3-mfa]').innerText(), /تتطلب التحقق الثنائي \(MFA\)/, 'قرار المجلس: ملاحظة التحقق الثنائي');
   assert.equal(await btn.isDisabled(), true, 'معطّل قبل المطابقة');
   const n = await p375Recs(p, true); assert.ok(n.fd > 0 && n.fj > 0, 'سجلات وهمية للفواتير والقيود');
   await card.locator('[data-fjcheck]').click(); await p.waitForTimeout(400);
@@ -5835,6 +5836,7 @@ test('v56.75 POS 2b: زر القراءة من السجلات لفواتير يو
   assert.equal(await card.locator('[data-posr-read]').count(), 0, 'لا زر والنسخ مطفأ');
   await card.locator('button:has-text("تفعيل النسخ")').click(); await p.waitForTimeout(300);
   const btn = card.locator('[data-posr-read]'); assert.equal(await btn.isDisabled(), true);
+  assert.match(await card.locator('[data-p3-mfa]').innerText(), /تتطلب التحقق الثنائي/);
   const n = await p375Recs(p, true); assert.ok(n.pos > 0, 'فواتير نقطة بيع في البيانات الوهمية');
   await card.locator('button:has-text("مطابقة")').click(); await p.waitForTimeout(400);
   assert.equal(await btn.isDisabled(), true); assert.match(await card.locator('[data-posr-open]').innerText(), /ناقص 1/);
