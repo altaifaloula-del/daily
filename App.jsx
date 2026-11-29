@@ -856,9 +856,10 @@ function composeOps(core, brMap) {
   return out;
 }
 
-/** v56.77: المفاتيح المنطقية وحدها (on/read) لسجلات نقطة البيع والقيود والفواتير والمخزون — لا تواريخ ولا قوائم ولا غيرها */
+/** v56.77: مفاتيح النسخ المنطقية وحدها (on) لسجلات نقطة البيع والقيود والفواتير والمخزون — لا تواريخ ولا قوائم.
+    قرار المجلس (المفاتيح مفعّلة في الإنتاج والخطة Spark): **لا مفتاح قراءة (read)** لأجهزة الفروع — القراءة من السجلات للمركز وحده حتى تُقاس القراءات */
 const dirRecSwitches = (org) => { const b = (x) => !!x, P = org.posRecords || {}, F = org.finRecords || {}, I = (org.opsRecords || {}).inv || {};
-  return { posRecords: { on: b(P.on), read: b(P.read) }, finRecords: { on: b(F.on), read: b(F.read) }, opsRecords: { inv: { on: b(I.on), read: b(I.read) } } }; };
+  return { posRecords: { on: b(P.on) }, finRecords: { on: b(F.on) }, opsRecords: { inv: { on: b(I.on) } } }; };
 // الدليل العام: كل ما يحتاجه الفرع للعمل — بلا كلمات مشفرة ولا رواتب ولا إعدادات حساسة
 function dirOf(org) {
   return {
@@ -886,7 +887,7 @@ function dirOf(org) {
     partners: (org.partners || []).map(p => ({ id: p.id, key: p.key, name: p.name, type: p.type, cat: p.cat || '', code: p.code || '', ...(posCreditOn(org) && posCreditOk(p) ? { posCredit: true } : {}) })),   // v56.46: وسم الأهلية وحده (لا الحد ولا الرصيد ولا الرقم الضريبي)
     customAccounts: org.customAccounts || [],   // v15.21: لازمة لتطابق أكواد بنوك الفروع المربوطة بالدليل على أجهزة الفروع
     periodLocks: org.periodLocks || {}, closingRecords: org.closingRecords || null,   // v41.9
-    // v56.77 (خلل قائم منذ v56.4): مفاتيح السجلات المحمية — منطقية فقط — كانت غائبة عن الدليل فلا تنسخ أجهزة الفروع فواتير نقطة البيع ولا سجلات المخزون ولا تقرأ منها
+    // v56.77 (خلل قائم منذ v56.4): مفاتيح نسخ السجلات المحمية — منطقية فقط، بلا مفاتيح القراءة — كانت غائبة عن الدليل فلا تنسخ أجهزة الفروع فواتير نقطة البيع ولا سجلات المخزون
     ...dirRecSwitches(org),
     appsCfg: org.appsCfg || {},
     // v24.0: إعدادات HR غير الحساسة التي تحتاجها شاشات الفروع (سماحية التأخير، أوزان الدرجة، قواعد النقاط، أهداف KPI)
@@ -18114,13 +18115,15 @@ async function p3IncLoad(c, o) {
     try {
       const qs = o.since(c.f.Timestamp.fromMillis(plan.since));
       const snaps = await ctlTimeout(Promise.all(qs.map(q => c.f.getDocs(q))), 30000), fresh = p3Uniq(snaps.flatMap(p3Rows)).filter(keep);
-      const L = p3IncMerge(cached, fresh); p3MkSet(o.key, p3Marker(L, mk.full, o.scope));
-      return { list: L, full: false, reads: p3ReadsOf(snaps), why: 'inc', ...(o.cap && snaps.some(x => ((x && x.docs) || []).length >= o.cap) ? { capped: true } : {}) };
+      const L = p3IncMerge(cached, fresh), capI = !!(o.cap && snaps.some(x => ((x && x.docs) || []).length >= o.cap));
+      p3MkSet(o.key, capI ? null : p3Marker(L, mk.full, o.scope));   // v56.77 (مراجعة ثانية): بلوغ الحد ⇒ لا علامة ⇒ قراءة كاملة في المرة التالية
+      return { list: L, full: false, reads: p3ReadsOf(snaps), why: 'inc', ...(capI ? { capped: true } : {}) };
     } catch (e) { if (!(o.fallback && /failed-precondition/i.test(String((e && e.code) || '')))) throw e; if (o.onNoIdx) o.onNoIdx(); }
   }
   const snaps = await ctlTimeout(Promise.all(o.full.map(q => c.f.getDocs(q))), 60000), L = p3Uniq(snaps.flatMap(p3Rows)).filter(keep);
-  p3MkSet(o.key, p3Marker(L, Date.now(), o.scope));
-  return { list: L, full: true, reads: p3ReadsOf(snaps), why: plan.why || 'full', ...(o.cap && snaps.some(x => ((x && x.docs) || []).length >= o.cap) ? { capped: true } : {}) };   // v56.77 (S2): بلغ استعلام الحد ⇒ النافذة ناقصة
+  const capF = !!(o.cap && snaps.some(x => ((x && x.docs) || []).length >= o.cap));   // v56.77 (S2): بلغ استعلام الحد ⇒ النافذة ناقصة
+  p3MkSet(o.key, capF ? null : p3Marker(L, Date.now(), o.scope));   // (مراجعة ثانية): لا علامة للناقص — وإلا تحوّل التالي تزايديًا صغيرًا فتجاوز الحد بصمت
+  return { list: L, full: true, reads: p3ReadsOf(snaps), why: plan.why || 'full', ...(capF ? { capped: true } : {}) };
 }
 /** القيود والفواتير والسندات المحمية (المركز والمدير فقط — كما تسمح القواعد) */
 async function finRecLoad() {
@@ -18134,9 +18137,9 @@ async function finRecLoad() {
   } catch (e) { _finErr = (e && e.code) || 'error'; return { err: _finErr }; }
 }
 /** التحقق الفردي: يُقرأ كل سجل شاذ من الخادم (getDoc) — المحذوف يُزال من النسخة المحلية ويُصحَّح عدد العلامة */
-async function p3Verify(cands, lists, keys) {
+async function p3Verify(cands, lists, keys, cIn) {
   const pick = p3VerifyPick(cands, _p3Memo, P3_VERIFY_MAX); if (!pick.length) return { lists, n: 0 };
-  const c = await ctlIdentity(); if (!c) return { lists, n: 0 };
+  const c = cIn || await ctlIdentity(); if (!c) return { lists, n: 0 };
   const got = await ctlTimeout(Promise.all(pick.map(x => c.f.getDoc(c.f.doc(c.f.db, x.col, x.id)))), 30000);
   const out = { ...lists };
   Object.keys(lists).forEach(col => {
@@ -18452,7 +18455,9 @@ const opsrRecWinDay = (r) => String((r && (r.kind === 'whTransfers' ? (r.eff || 
 function opsrCompareAll(ops, recs, lockedTo) {
   const lt = lockedTo || '0000-00-00', out = {};
   OPSR_KINDS.forEach(kind => { const L = (ops && ops[kind]) || [];
-    out[kind] = { ...opsrCompare(kind, L, recs), open: opsrCompare(kind, L.filter(x => x && opsrWinDay(kind, x) > lt), (recs || []).filter(r => r && opsrRecWinDay(r) > lt)) }; });
+    // (مراجعة ثانية t3) عناصر الفترة المفتوحة تُطابَق بسجلاتها بالمفتاح أيًّا كان تاريخ السجل/أثره؛ و«الزائد» من سجلات النافذة وحدها
+    const o = opsrCompare(kind, L.filter(x => x && opsrWinDay(kind, x) > lt), recs), ex = o.extra.filter(r => opsrRecWinDay(r) > lt);
+    out[kind] = { ...opsrCompare(kind, L, recs), open: { ...o, extra: ex, ok: !o.missing.length && !o.differ.length && !ex.length } }; });
   return out;
 }
 /** تشخيص المختلف (قراءة فقط، نمط fdDiffFields): الحقول المختلفة بين محتوى السجل والملف، والحالة والتاريخ والفرع والبصمة */
@@ -18516,7 +18521,7 @@ export { OPSR_KINDS, OPSR_POLICY, OPSR_AR, OPSR_SPECS, OPSR_BATCH, OPSR_VOID_ROL
    • بعد المراجعتين وقرارات المالك: D1 الحالة من الملف · D2 زائد 0 للمالية · D3 تنبيه الإقفال (opsrCloseWarn) · D4 التحويل بـeff · S1 لا تفعيل بلا إقفال · S2 حد 3000 · S3 مسح الأرقام القديمة.
    • دون اتصال أو خطأ تحميل أو رفض صلاحية ⇒ الملف وحده بملاحظة في البطاقة، والحفظ لا يتأثر أبدًا (العلامات تُنزع قبل أي حفظ — p3Unflag). */
 const opsrReadOn = (org) => opsrOn(org) && !!org.opsRecords.inv.read;
-const OPSR_ST0 = () => ({ fromRec: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0, metaDiff: 0 });
+const OPSR_ST0 = () => ({ fromRec: 0, unrec: 0, unrecLocked: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0, metaDiff: 0 });
 const OPSR_META = ['branchId', 'date', 'eff', 'sentH'];
 /** العنصر ضمن نطاق السجلات المحمّلة: المركز كل شيء، والفرع فروعه فقط (وحركات المستودع الرئيسي سجلاتها للمركز وحده — sigRead) */
 const opsrMine = (kind, x, W) => !!W.central || (OPSR_POLICY[kind].sc !== 'central' && (W.brs || []).includes(opsrBranch(kind, x)));
@@ -18529,12 +18534,16 @@ const opsrRevRow = (kind, x, r, why) => { const d = x || p3Obj(r && r.data) || {
 /** دمج نوع واحد: المصفوفة نفسها إن لم يُعلَّم شيء. W = { lt, central, brs, list } */
 function opsrReadMerge(kind, list, recs, W) {
   const st = OPSR_ST0(), review = [], seen = new Set(), lt = W.lt, S = OPSR_SPECS[kind];
-  const R = new Map((recs || []).filter(r => r && r.kind === kind && opsrRecWinDay(r) > lt).map(r => [String(r.id), r]));
+  // (مراجعة ثانية t3) المطابقة بالمفتاح أيًّا كان تاريخ السجل/أثره (سجل «في الطريق» أثره قبل الإقفال وعنصره مُستلم بعده)؛ «الزائد» من النافذة وحدها
+  const R = new Map((recs || []).filter(r => r && r.kind === kind).map(r => [String(r.id), r]));
   let changed = false;
   const out = (list || []).map(x => {
     if (!opsrReadable(kind, x, W)) return x;   // الفترة المقفلة، والتلقائي، وغير الصالح، وخارج النطاق ⇒ الملف كما هو بلا علامة
     const k = opsrKey(kind, x.id), r = R.get(k);
-    if (!r) { st.unrec++; changed = true; return { ...x, _opsrUnrec: true }; }
+    if (!r) { st.unrec++; changed = true;
+      // (مراجعة ثانية، الخيار ب) تحويل أُنشئ في فترة مقفلة وأثره مفتوح بلا سجل — لا يمكن نسخه بالقواعد الحالية: مراجعة بوسم مميز، ولا يمنع البوابة
+      if (kind === 'whTransfers' && opsrDate(kind, x) <= lt) { st.unrecLocked++; review.push(opsrRevRow(kind, x, null, 'unrecLocked')); }
+      return { ...x, _opsrUnrec: true }; }
     seen.add(k);
     if (typeof r.data !== 'string' || !r.data) { st.bad++; st.unrec++; changed = true; return { ...x, _opsrUnrec: true }; }
     if (r.digest !== sha256Hex(r.data)) { st.badDigest++; changed = true; review.push(opsrRevRow(kind, x, r, 'digest')); return { ...x, _opsrDigestBad: true }; }
@@ -18547,7 +18556,7 @@ function opsrReadMerge(kind, list, recs, W) {
     st.fromRec++; return y;   // المعروض الملف نفسه (بعلامات فقط) — لا «تصحيح» من السجل
   });
   const byKey = new Map(); (list || []).forEach(x => { if (x && x.id != null && !byKey.has(opsrKey(kind, x.id))) byKey.set(opsrKey(kind, x.id), x); });
-  R.forEach((r, k) => { if (seen.has(k)) return;
+  R.forEach((r, k) => { if (seen.has(k) || !(opsrRecWinDay(r) > lt)) return;
     if (r.status === 'void') { st.voided++; return; }
     // عنصره في الملف موجود لكنه خارج النافذة/النطاق الآن (تاريخ أو صلاحية تغيّرت) — للمراجعة ولا يُعد زائدًا
     if (byKey.has(k)) { st.metaDiff++; review.push(opsrRevRow(kind, byKey.get(k), r, 'meta')); return; }
@@ -18575,26 +18584,27 @@ const OPSR_NOLOCK_MSG = 'لا يوجد تاريخ إقفال بعد — القر
 const OPSR_CAP_MSG = 'ناقص — تجاوز الحد: نافذة الفترة المفتوحة أكبر من ' + OPSR_WIN_CAP + ' سجل لكل استعلام — يُعرض الملف وحده';
 function opsrReadGate(rep) {
   if (!rep || !rep.all) return { ok: false, why: 'اضغط «مطابقة» أولًا — القراءة من السجلات لا تُفعَّل إلا بعد مطابقة نظيفة للفترة المفتوحة' };
-  if (rep.lt != null && (!rep.lt || rep.lt === '0000-00-00')) return { ok: false, why: OPSR_NOLOCK_MSG };
+  if (!rep.lt || rep.lt === '0000-00-00') return { ok: false, why: OPSR_NOLOCK_MSG };   // (مراجعة ثانية) غيابه كذلك — لا تجاوز
   if (!OPSR_KINDS.every(k => rep.all[k] && rep.all[k].open)) return { ok: false, why: 'المطابقة لم تشمل كل أنواع المخزون — أعد المطابقة' };
   if (rep.win && rep.win.capped) return { ok: false, why: OPSR_CAP_MSG };
   if (rep.win && rep.win.err) return { ok: false, why: 'تعذّرت قراءة نافذة الفترة المفتوحة (' + rep.win.err + ') — أعد المحاولة' };
   const ex = (k) => OPSR_POLICY[k].fin ? rep.all[k].open.extra.length : 0;
-  const bad = OPSR_KINDS.filter(k => rep.all[k].open.missing.length || rep.all[k].open.differ.length || ex(k));
-  const pre = (k) => { if (k !== 'whTransfers' || !rep.lt) return ''; const n = rep.all[k].open.missing.filter(x => opsrDate(k, x) <= rep.lt).length;
-    return n ? ' — منها ' + n + ' أُنشئ قبل الإقفال وأثره بعده: لا يُنسخ الآن (قرار المالك)' : ''; };
-  return bad.length ? { ok: false, why: 'فروق في الفترة المفتوحة: ' + bad.map(k => OPSR_AR[k] + ' (ناقص ' + rep.all[k].open.missing.length + ' · مختلف ' + rep.all[k].open.differ.length
-    + (OPSR_POLICY[k].fin ? ' · زائد ' + ex(k) : '') + ')' + pre(k)).join('، ') } : { ok: true, why: '' };
+  // (مراجعة ثانية، الخيار ب) تحويل أُنشئ في فترة مقفلة وأثره مفتوح بلا سجل لا يمكن نسخه ⇒ لا يمنع — يظهر في المراجعة وتنبيه الإقفال
+  const mis = (k) => rep.all[k].open.missing.filter(x => !(k === 'whTransfers' && opsrDate(k, x) <= rep.lt)).length;
+  const bad = OPSR_KINDS.filter(k => mis(k) || rep.all[k].open.differ.length || ex(k));
+  return bad.length ? { ok: false, why: 'فروق في الفترة المفتوحة: ' + bad.map(k => OPSR_AR[k] + ' (ناقص ' + mis(k) + ' · مختلف ' + rep.all[k].open.differ.length
+    + (OPSR_POLICY[k].fin ? ' · زائد ' + ex(k) : '') + ')').join('، ') } : { ok: true, why: '' };
 }
 /** حالات الشذوذ في النافذة (ناقص · مختلف · زائد غير ملغى) — يُتحقق منها سجلًا سجلًا من الخادم مرة لكل حالة (p3Verify) */
 function opsrReadAnomalies(raw, W) {
   const out = [], M = new Map(((W && W.list) || []).map(r => [r.id, r]));
   OPSR_KINDS.forEach(kind => {
     if (!W.central && OPSR_POLICY[kind].sc === 'central') return;
-    const L = ((raw && raw[kind]) || []).filter(x => opsrReadable(kind, x, W)), D = (W.list || []).filter(r => r && r.kind === kind && opsrRecWinDay(r) > W.lt);
+    const L = ((raw && raw[kind]) || []).filter(x => opsrReadable(kind, x, W)), D = (W.list || []).filter(r => r && r.kind === kind);
     const c = opsrCompare(kind, L, D);
+    // «ناقص» في النافذة يُتحقق منه بالمفتاح فرديًا قبل تصنيفه «بلا سجل» (سجله قد يكون خارج النافذة بتاريخه/أثره — t3)
     [...c.missing, ...c.differ].forEach(x => { const id = opsrKey(kind, x.id); out.push({ col: 'ops_rec', id, sig: p3SigOf(M.get(id), x) }); });
-    c.extra.forEach(r => out.push({ col: 'ops_rec', id: r.id, sig: p3SigOf(r, null) }));
+    c.extra.filter(r => opsrRecWinDay(r) > W.lt).forEach(r => out.push({ col: 'ops_rec', id: r.id, sig: p3SigOf(r, null) }));
   });
   return out;
 }
@@ -18608,7 +18618,7 @@ const opsrSetErr = (e) => { _opsrErr = e || ''; };
 const opsrMeterAdd = (n, full, why, verified) => { _opsrMeter = { last: n, total: _opsrMeter.total + n, loads: _opsrMeter.loads + 1, full: _opsrMeter.full + (full ? 1 : 0), verified: _opsrMeter.verified + (verified || 0), why: why || '' }; };
 const OPSR_WIN_KEY = P3_INC_KEY + ':opsw:';
 /** نافذة الفترة المفتوحة (date > lt) تزايديًا. cIn اختياري (للاختبار بـ SDK وهمي) */
-async function opsrWinLoad(branchIds, central, lt, cIn) {
+async function opsrWinLoad(branchIds, central, lt, cIn, opt) {
   const c = cIn || await ctlIdentity(); if (!c) return null;
   const L = lt || '0000-00-00', brs = [...new Set((branchIds || []).filter(Boolean))].sort().slice(0, 30);
   if (!central && !brs.length) return { lt: L, central: false, brs, list: [], reads: 0, full: false, why: 'none' };
@@ -18621,20 +18631,27 @@ async function opsrWinLoad(branchIds, central, lt, cIn) {
   const since = (ts) => central ? [c.f.query(col, W('upd', '>=', ts), ...lim)] : brs.map(b => c.f.query(col, W('branchId', '==', b), W('upd', '>=', ts), ...lim));
   const keep = (r) => !!r && OPSR_KINDS.includes(r.kind) && opsrRecWinDay(r) > L && (central || brs.includes(r.branchId));
   try {
-    const R = await p3IncLoad(c, { key: OPSR_WIN_KEY + pid + ':' + c.email, full, since, scope: L + '|' + (central ? '*' : brs.join(',')), keep, fallback: true, cap: OPSR_WIN_CAP });
+    const R = await p3IncLoad(c, { key: OPSR_WIN_KEY + pid + ':' + c.email, full, since, scope: L + '|' + (central ? '*' : brs.join(',')), keep, fallback: true, cap: OPSR_WIN_CAP, forceFull: !!(opt && opt.forceFull) });
     opsrMeterAdd(R.reads, R.full, R.why);
     if (R.capped) { _opsrErr = 'capped'; return { err: 'capped', capped: true, reads: R.reads }; }
     _opsrErr = '';
     return { lt: L, central: !!central, brs, list: R.list, reads: R.reads, full: R.full, why: R.why };
   } catch (e) { _opsrErr = (e && e.code) || 'error'; return { err: _opsrErr }; }
 }
-async function opsrWinVerify(raw, W) {
-  const cands = opsrReadAnomalies(raw, W); if (!cands.length) return { ...W, verified: 0 };
-  const c = await ctlIdentity(); const pid = tenantFirebase().projectId || '', em = (c && c.email) || '';
-  const V = await p3Verify(cands, { ops_rec: W.list }, { ops_rec: OPSR_WIN_KEY + pid + ':' + em });
-  const list = V.lists.ops_rec.filter(r => r && OPSR_KINDS.includes(r.kind) && opsrRecWinDay(r) > W.lt);
+/** سجلات خارج النافذة بتاريخها/أثرها جُلبت بالمفتاح لأن عنصرها في الملف داخل النافذة (t3) — تُبقى في الذاكرة وتُضاف للمقابلة (لا تُحفظ في علامة التحميل) */
+let _opsrPinned = new Map();
+async function opsrWinVerify(raw, W, cIn) {
+  const want = new Set(); OPSR_KINDS.forEach(k => ((raw && raw[k]) || []).forEach(x => { if (opsrReadable(k, x, W)) want.add(opsrKey(k, x.id)); }));
+  const inList = new Set((W.list || []).map(r => r.id)), pinned = [..._opsrPinned.values()].filter(r => want.has(r.id) && !inList.has(r.id));
+  const W1 = pinned.length ? { ...W, list: [...W.list, ...pinned] } : W;
+  const cands = opsrReadAnomalies(raw, W1); if (!cands.length) return { ...W1, verified: 0 };
+  const c = cIn || await ctlIdentity(); const pid = cIn ? 'test' : (tenantFirebase().projectId || ''), em = (c && c.email) || '';
+  const V = await p3Verify(cands, { ops_rec: W1.list }, cIn ? null : { ops_rec: OPSR_WIN_KEY + pid + ':' + em }, c);
+  const got = new Set(V.lists.ops_rec.map(r => r.id));
+  cands.forEach(x => { if (!got.has(x.id)) _opsrPinned.delete(x.id); });
+  const list = V.lists.ops_rec.filter(r => r && OPSR_KINDS.includes(r.kind) && (opsrRecWinDay(r) > W.lt || (want.has(r.id) && (_opsrPinned.set(r.id, r), true))));
   if (V.n) opsrMeterAdd(V.n, false, 'verify', V.n);
-  return { ...W, list, verified: V.n, reads: (W.reads || 0) + V.n };
+  return { ...W1, list, verified: V.n, reads: (W.reads || 0) + V.n };
 }
 /** ينتظر انتهاء نسخ المخزون بالخلفية من هذا الجهاز (كي لا يُقرأ سجل قبل تحديثه) — بحد 15 ثانية */
 const opsrIdle = () => Promise.race([_opsrChain.catch(() => null), new Promise(r => setTimeout(r, 15000))]);
@@ -18643,17 +18660,25 @@ const opsrSig = (raw, lt) => lt + ':' + p3Sig(OPSR_KINDS.map(k => ((raw && raw[k
 /** (D3 قرار المالك) تنبيه الإقفال: فروق مقابلة مفتوحة (الحالة/المحتوى/البصمة) على هدر أو جرد معتمد أو تحويل مستلم في الأشهر التي ستُقفل
     (بعد الإقفال الحالي وحتى نهاية الشهر m). القراءة مطفأة ⇒ لا شيء (مسار الإقفال كما كان). لا يمنع الإقفال — تأكيد صريح يُكتب في سجل التدقيق. */
 function opsrCloseWarn(org, view, m) {
-  if (!opsrReadOn(org) || !m) return { n: 0, rows: [] };
+  if (!opsrReadOn(org) || !m) return { n: 0, keys: [], rows: [], stale: false };
+  // (مراجعة ثانية ب) القراءة مفعّلة والمقابلة غير حالية على هذا الجهاز (لم تُحمَّل/دون اتصال/تجاوز الحد/خطأ) ⇒ تنبيه بالتأكيد نفسه
+  if (!view || !view.at) return { n: 0, keys: [], rows: [], stale: true };
   const end = m + '-31', lt = fpLockedTo(org);
   const fz = (k, s) => (k === 'wasteRequests' || k === 'countSessions') ? s === 'approved' : k === 'stockCounts' ? s === 'posted' : k === 'whTransfers' ? s === 'received' : false;
-  const rows = ((view && view.at && view.review) || []).filter(r => ['status', 'content', 'digest'].includes(r.why) && (fz(r.kind, r.doc) || fz(r.kind, r.rec))
-    && String(r.eff || r.date || '') > lt && String(r.eff || r.date || '') <= end);
+  const mv = (k, s) => (k === 'stockMoves' || k === 'whMoves') && s === 'posted';   // (مراجعة ثانية أ) الحركات المرحّلة: المحتوى والبصمة
+  const hit = (r) => (['status', 'content', 'digest'].includes(r.why) && (fz(r.kind, r.doc) || fz(r.kind, r.rec)))
+    || (['content', 'digest'].includes(r.why) && (mv(r.kind, r.doc) || mv(r.kind, r.rec)))
+    || (r.why === 'extra' && OPSR_POLICY[r.kind] && OPSR_POLICY[r.kind].fin)   // زائد الأنواع المالية
+    || r.why === 'unrecLocked';   // تحويل أُنشئ في فترة مقفلة وأثره مفتوح بلا سجل
+  const rows = (view.review || []).filter(r => hit(r) && String(r.eff || r.date || '') > lt && String(r.eff || r.date || '') <= end);
   const keys = [...new Set(rows.map(r => r.kind + '/' + r.id))];   // العدّ بالسجل لا بسبب الفرق (المحتوى والحالة لسجل واحد = واحد)
-  return { n: keys.length, keys, rows };
+  return { n: keys.length, keys, rows, stale: false };
 }
+const OPSR_STALE_MSG = 'لم تُتحقق المقابلة مع السجلات المحمية لهذا الجهاز';
 /** صفوف Excel لقائمة المراجعة */
-const OPSR_REV_AR = { content: 'المحتوى يختلف عن السجل — المعروض الملف', status: 'الحالة تختلف — المعروض حالة الملف', digest: 'بصمة السجل لا تطابق نصه — المعروض الملف', meta: 'التاريخ/الفرع/الأثر يختلف — المعروض الملف', extra: 'سجل بلا عنصر في الملف — لا يدخل الدفاتر ولا التقارير' };
+const OPSR_REV_AR = { unrecLocked: 'بلا سجل — أُنشئ في فترة مقفلة', content: 'المحتوى يختلف عن السجل — المعروض الملف', status: 'الحالة تختلف — المعروض حالة الملف', digest: 'بصمة السجل لا تطابق نصه — المعروض الملف', meta: 'التاريخ/الفرع/الأثر يختلف — المعروض الملف', extra: 'سجل بلا عنصر في الملف — لا يدخل الدفاتر ولا التقارير' };
 const opsrRevRows = (rows) => (rows || []).map(r => [OPSR_AR[r.kind] || r.kind, r.id, r.no, r.date, r.branchId, r.doc, r.rec, OPSR_REV_AR[r.why] || r.why]);
+export { OPSR_STALE_MSG };
 export { opsrCloseWarn, opsrWinDay, opsrRecWinDay, OPSR_WIN_CAP, OPSR_NOLOCK_MSG, OPSR_CAP_MSG };
 export { opsrReadOn, opsrReadMerge, opsrReadOps, opsrReadGate, opsrReadAnomalies, opsrReadable, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrSetView, opsrSetErr,
   opsrWinLoad, opsrWinVerify, opsrIdle, opsrSig, OPSR_REV_AR, opsrRevRows };

@@ -72,7 +72,7 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   'opsrCompare', 'opsrCompareAll', 'opsrDiffFields', 'opsrFieldAr', 'opsrDiagRows', 'opsrSeed',
   // v56.77 — المرحلة 3: تحويل قراءة سجلات المخزون (الفترة المفتوحة)
   'opsrReadOn', 'opsrReadMerge', 'opsrReadOps', 'opsrReadGate', 'opsrReadAnomalies', 'opsrReadable', 'opsrWinLoad', 'opsrReadMeter', 'opsrSig', 'opsrRevRows', 'OPSR_REV_AR',
-  'opsrCloseWarn', 'opsrWinDay', 'opsrRecWinDay', 'OPSR_WIN_CAP', 'OPSR_NOLOCK_MSG', 'OPSR_CAP_MSG', 'opsrSetView', 'opsrViewStats'];
+  'opsrCloseWarn', 'OPSR_STALE_MSG', 'opsrWinVerify', 'opsrWinDay', 'opsrRecWinDay', 'OPSR_WIN_CAP', 'OPSR_NOLOCK_MSG', 'OPSR_CAP_MSG', 'opsrSetView', 'opsrViewStats'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

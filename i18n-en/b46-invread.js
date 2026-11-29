@@ -30,8 +30,12 @@ export default {
 "ناقص — تجاوز الحد: نافذة الفترة المفتوحة أكبر من 3000 سجل لكل استعلام — يُعرض الملف وحده": "Incomplete — limit exceeded: the open-period window is larger than 3000 records per query — the document alone is shown",
 "ناقص — تجاوز الحد: نافذة الفترة المفتوحة أكبر من 3000 سجل لكل استعلام — يُعرض الملف وحده — لا علامات حتى تُقفل الفترات المنتهية فتصغر النافذة.": "Incomplete — limit exceeded: the open-period window is larger than 3000 records per query — the document alone is shown — no flags until finished periods are locked and the window shrinks.",
 "أقرّ قفل الفترات رغم فروق مقابلة سجلات المخزون": "Confirmed period lock despite inventory record check differences",
+"أقرّ قفل الفترات دون تحقق المقابلة مع سجلات المخزون المحمية": "Confirmed period lock without a current check against protected inventory records",
+"بلا سجل — أُنشئ في فترة مقفلة": "No record — created in a locked period",
+"لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق — تحقق من الاتصال وأعد المحاولة": "Not locked: your acknowledgement could not be recorded in the audit log — check the connection and try again",
 };
 export const RX = [
+  [/^⚠ لم تُتحقق المقابلة مع السجلات المحمية لهذا الجهاز — القفل يتطلب تأكيدًا صريحًا يُسجَّل في سجل التدقيق\.$/, '⚠ The check against protected records is not current on this device — locking requires an explicit confirmation recorded in the audit log.'],
   [/^⚠ سجلات المخزون: (.+)$/, '⚠ Inventory records: $1'],
   [/^ سجل معتمد\/مستلم في الأشهر التي ستُقفل فيه فرق مفتوح مع سجله المحمي \(الحالة أو المحتوى أو البصمة\) — القائمة في صيانة النظام\. القفل يتطلب تأكيدًا صريحًا يُسجَّل في سجل التدقيق\.$/, ' approved/received records in the months being locked have an open difference with their protected record (status, content or digest) — the list is in System Maintenance. Locking requires an explicit confirmation recorded in the audit log.'],
   [/^لم تُفعَّل القراءة — (.+)$/, 'Reading was not enabled — $1'],

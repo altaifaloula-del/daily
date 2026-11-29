@@ -6015,7 +6015,8 @@ test('v56.77 سجلات المخزون: زر القراءة من السجلات 
   assert.match(await card.locator('[data-opsr-view]').innerText(), /لم تُحمَّل السجلات بعد على هذا الجهاز — يُعرض الملف[\s\S]*قياس القراءة: آخر مزامنة ≈ 0 قراءة · مجموع الجلسة 0/, 'خارج Firestore: الملف وحده وعدّاد القراءة صفر');
   assert.equal(await p.evaluate(() => window.cur.wasteRequests.some(x => Object.keys(x).some(k => k.startsWith('_opsr')))), false, 'لا علامة في الملف');
   await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p377Shot(card, 'inventory-records-reading-desktop-1440-ar');
-  // التراجع
+  // التراجع (متاح فورًا — لا «جارٍ» عالق بعد فحص النافذة)
+  assert.equal(await btn.isDisabled(), false);
   await btn.click(); await p.waitForTimeout(400);
   assert.equal(await p.evaluate(() => window.curOrg.opsRecords.inv.read), false, 'التراجع'); lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.match(lg.title, /أعاد قراءة سجلات المخزون إلى الملف/);
   assert.equal(await card.locator('[data-opsr-state]').innerText(), 'النسخ مفعّل');

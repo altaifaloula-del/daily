@@ -71,7 +71,7 @@ test('مفعّل والسجلات = الملف: المعروض = الملف حر
   for (const k of E.OPSR_KINDS) assert.equal(out.ops[k], raw[k], k + ': المصفوفة نفسها (لا علامة)');
   assert.equal(out.ops, raw, 'لا شيء تغيّر ⇒ المرجع نفسه');
   assert.equal(acc(org, out.ops), acc(org0(), raw)); assert.equal(stock(org, out.ops), stock(org0(), raw));
-  assert.deepEqual({ ...out.view, kinds: undefined, review: undefined }, { fromRec: 7, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0, metaDiff: 0, kinds: undefined, review: undefined },
+  assert.deepEqual({ ...out.view, kinds: undefined, review: undefined }, { fromRec: 7, unrec: 0, unrecLocked: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0, metaDiff: 0, kinds: undefined, review: undefined },
     'sm1 + wm1..wm3 + wtr1 + wr1 + cs1 — والمقفل والتلقائي خارج المقابلة');
   assert.deepEqual(out.view.review, []);
   // بالأرقام: رصيد مستودع الفرع الأول من الطماطم = 30 + 20 (الهدر المعلّق لا يُرحَّل)
@@ -193,26 +193,26 @@ test('علامات العرض لا تُحفظ: p3Unflag ينزع _opsr* (وال�
 test('بوابة التفعيل: مطابقة نظيفة للفترة المفتوحة لكل الأنواع (ناقص 0 · مختلف 0) — والزائد يذهب للمراجعة', () => {
   const raw = raw0(), recs = recsOf(raw);
   assert.equal(E.opsrReadGate(null).ok, false); assert.match(E.opsrReadGate(null).why, /مطابقة/);
-  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT) }).ok, true);
+  assert.equal(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, recs, LT) }).ok, true);
   const ex = { id: 'whMoves_wz', kind: 'whMoves', src: 'wz', branchId: 'b1', date: '2026-11-20', status: 'posted', data: '{}', digest: sha('{}') };
   // (D2 قرار المالك) الأنواع المالية: الزائد يمنع التفعيل؛ وغيرها يذهب زائدها لقائمة المراجعة
-  assert.match(E.opsrReadGate({ all: E.opsrCompareAll(raw, [...recs, ex], LT) }).why, /حركات مستودعات الفروع \(ناقص 0 · مختلف 0 · زائد 1\)/, 'زائد مالي يمنع');
+  assert.match(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, [...recs, ex], LT) }).why, /حركات مستودعات الفروع \(ناقص 0 · مختلف 0 · زائد 1\)/, 'زائد مالي يمنع');
   const exW = { id: 'wasteRequests_wz', kind: 'wasteRequests', src: 'wz', branchId: 'b1', date: '2026-11-20', status: 'pending', data: '{}', digest: sha('{}') };
-  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, [...recs, exW], LT) }).ok, true, 'زائد غير مالي لا يمنع (قائمة المراجعة)');
+  assert.equal(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, [...recs, exW], LT) }).ok, true, 'زائد غير مالي لا يمنع (قائمة المراجعة)');
   const exV = { ...ex, id: 'whMoves_wv', src: 'wv', status: 'void' };
-  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, [...recs, exV], LT) }).ok, true, 'الملغى ليس زائدًا');
+  assert.equal(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, [...recs, exV], LT) }).ok, true, 'الملغى ليس زائدًا');
   // (S1) بلا تاريخ إقفال ⇒ لا تفعيل (كانت النافذة ستقرأ التاريخ كله)؛ (S2) نافذة تجاوزت الحد أو تعذّرت ⇒ لا تفعيل
-  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT), lt: '0000-00-00' }).why, E.OPSR_NOLOCK_MSG);
-  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT), lt: LT }).ok, true);
-  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT), lt: LT, win: { err: 'capped', capped: true } }).why, E.OPSR_CAP_MSG);
-  assert.match(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT), lt: LT, win: { err: 'permission-denied' } }).why, /permission-denied/);
-  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs, LT), lt: LT, win: null }).ok, true, 'خارج Firestore (null) لا يمنع');
-  assert.match(E.opsrReadGate({ all: E.opsrCompareAll(raw, recs.filter(r => r.id !== 'wasteRequests_wr1'), LT) }).why, /طلبات اعتماد الهدر \(ناقص 1 · مختلف 0\)/);
+  assert.equal(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, recs, LT), lt: '0000-00-00' }).why, E.OPSR_NOLOCK_MSG);
+  assert.equal(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, recs, LT), lt: LT }).ok, true);
+  assert.equal(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, recs, LT), lt: LT, win: { err: 'capped', capped: true } }).why, E.OPSR_CAP_MSG);
+  assert.match(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, recs, LT), lt: LT, win: { err: 'permission-denied' } }).why, /permission-denied/);
+  assert.equal(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, recs, LT), lt: LT, win: null }).ok, true, 'خارج Firestore (null) لا يمنع');
+  assert.match(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, recs.filter(r => r.id !== 'wasteRequests_wr1'), LT) }).why, /طلبات اعتماد الهدر \(ناقص 1 · مختلف 0\)/);
   const d = clone(raw); d.countSessions[0].lines[0].final = 16;
-  assert.match(E.opsrReadGate({ all: E.opsrCompareAll(d, recs, LT) }).why, /جلسات الجرد الأعمى \(ناقص 0 · مختلف 1\)/);
+  assert.match(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(d, recs, LT) }).why, /جلسات الجرد الأعمى \(ناقص 0 · مختلف 1\)/);
   const c = clone(raw); c.stockMoves[0].qty = 49;   // فرق في الفترة المقفلة وحدها لا يمنع
-  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(c, recs, LT) }).ok, true);
-  const partial = { all: E.opsrCompareAll(raw, recs, LT) }; delete partial.all.stockCounts;
+  assert.equal(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(c, recs, LT) }).ok, true);
+  const partial = { lt: LT, all: E.opsrCompareAll(raw, recs, LT) }; delete partial.all.stockCounts;
   assert.equal(E.opsrReadGate(partial).ok, false);
 });
 
@@ -237,7 +237,8 @@ function fakeSdk(store, o = {}) {
     collection: (db, col) => ({ col, w: [] }), where: (f2, op, v) => ({ w: [f2, op, v] }), orderBy: (f2, dir) => ({ o: [f2, dir] }), limit: (n) => ({ l: n }),
     query: (q, ...c) => ({ col: q.col, w: [...q.w, ...c.filter(x => x.w).map(x => x.w)], o: c.filter(x => x.o).map(x => x.o), l: (c.find(x => x.l) || {}).l }),
     getDocs: async (q) => { if (o.err) throw Object.assign(new Error('x'), { code: o.err }); const L = run(q, store); meter.queries++; meter.reads += Math.max(1, L.length); meter.log.push(q); L.forEach(d => cache.set(d.id, d)); return snap(L); },
-    getDocsFromCache: async (q) => snap(run(q, cache)) };
+    getDocsFromCache: async (q) => snap(run(q, cache)),
+    doc: (db, col, id) => ({ col, id }), getDoc: async (r) => { meter.reads++; meter.gets = (meter.gets || 0) + 1; const d = store.get(r.id); return { id: r.id, exists: () => !!d, data: () => d && d.data }; } };
   return { c: { f, email: 'a@x.test' }, meter };
 }
 test('تكلفة القراءة (SDK وهمي): النافذة المفتوحة فقط (لا التاريخ المقفل) مرة، ثم المتغير فقط — والعدّاد يقيس كل مزامنة', async () => {
@@ -330,7 +331,14 @@ test('(D4 قرار المالك) التحويل بتاريخ أثره: أُنش�
   // المطابقة والبوابة بتاريخ الأثر: ناقص في الفترة المفتوحة رغم أن إنشاءه مقفل — والبوابة تذكر أنه لا يُنسخ الآن
   const all = E.opsrCompareAll(bl, recsOf(raw), LT);
   assert.equal(all.whTransfers.open.missing.length, 1);
-  assert.match(E.opsrReadGate({ all, lt: LT }).why, /التحويلات المخزنية \(ناقص 1 · مختلف 0 · زائد 0\) — منها 1 أُنشئ قبل الإقفال وأثره بعده/);
+  // (مراجعة ثانية، الخيار ب) لا يمكن نسخه بالقواعد الحالية ⇒ لا يمنع البوابة، ويظهر في المراجعة بوسم مميز
+  assert.equal(E.opsrReadGate({ all, lt: LT }).ok, true);
+  const vL = E.opsrReadOps(org, bl, winOf(raw)).view;
+  assert.equal(vL.unrecLocked, 1); assert.deepEqual(vL.review.map(x => x.id + '/' + x.why), ['wtr9/unrecLocked']);
+  assert.equal(E.opsrRevRows(vL.review)[0][7], 'بلا سجل — أُنشئ في فترة مقفلة');
+  // تحويل أُنشئ في الفترة المفتوحة بلا سجل يبقى مانعًا
+  const tOpen = { ...tr, id: 'wtr8', at: '2026-11-03T07:00:00' };
+  assert.match(E.opsrReadGate({ all: E.opsrCompareAll({ ...raw, whTransfers: [...raw.whTransfers, tOpen] }, recsOf(raw), LT), lt: LT }).why, /التحويلات المخزنية \(ناقص 1/);
   // التحميل: استعلام eff يجلبه رغم أن date مقفل
   const mem = {}; globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: () => { } };
   const store = new Map([[r.id, { col: 'ops_rec', id: r.id, data: { ...r, upd: { ms: 1, toMillis: () => 1 } } }]]);
@@ -349,7 +357,7 @@ test('(S2) حد النافذة: استعلام يبلغ الحد ⇒ «ناقص 
   assert.equal(w.capped, true); assert.equal(w.err, 'capped'); assert.equal(meter.reads, E.OPSR_WIN_CAP + 1, 'لا يُقرأ أكثر من الحد');
   const org = ON(org0()), raw = raw0();
   assert.equal(E.opsrReadOps(org, raw, w).ops, raw, 'الملف وحده بلا علامات');
-  assert.equal(E.opsrReadGate({ all: E.opsrCompareAll(raw, recsOf(raw), LT), lt: LT, win: w }).ok, false);
+  assert.equal(E.opsrReadGate({ lt: LT, all: E.opsrCompareAll(raw, recsOf(raw), LT), lt: LT, win: w }).ok, false);
   delete globalThis.localStorage;
 });
 
@@ -376,27 +384,102 @@ test('(D3 قرار المالك) تنبيه الإقفال: فروق مفتوح�
   assert.deepEqual(w.rows.map(r => r.kind + '/' + r.id + '/' + r.why).sort(), ['wasteRequests/wr1/content', 'wasteRequests/wr1/status']); assert.equal(w.n, 1, 'العدّ بالسجل'); assert.deepEqual(w.keys, ['wasteRequests/wr1']);
   assert.equal(E.opsrCloseWarn(org, view, '2026-12').n, 2, 'قفل ديسمبر يشمل التحويل المستلم بتاريخ أثره');
   assert.equal(E.opsrCloseWarn(org0(), view, '2026-11').n, 0, 'القراءة مطفأة ⇒ مسار الإقفال كما كان');
-  assert.equal(E.opsrCloseWarn(org, { at: 0, lastAt: 5 }, '2026-11').n, 0, 'بلا مقابلة حالية ⇒ لا تنبيه');
+  assert.deepEqual(E.opsrCloseWarn(org, { at: 0, lastAt: 5 }, '2026-11'), { n: 0, keys: [], rows: [], stale: true }, '(ب) المقابلة غير حالية ⇒ تنبيه «لم تُتحقق»');
+  assert.equal(E.opsrCloseWarn(org, null, '2026-11').stale, true); assert.equal(E.opsrCloseWarn(org0(), null, '2026-11').stale, false, 'مطفأ ⇒ لا شيء');
   const src = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8'), lk = src.slice(src.indexOf('const doLock = async'), src.indexOf('const doUnlock = async'));
-  assert.match(lk, /const ow = opsrCloseWarn\(org, opsrViewStats\(\), m\);/); assert.match(lk, /if \(!window\.confirm\('تنبيه قبل القفل: /);
+  assert.match(lk, /const ow = opsrCloseWarn\(org, opsrViewStats\(\), m\);/); assert.match(lk, /if \(ow\.n \|\| ow\.stale\)/); assert.match(lk, /if \(!window\.confirm\(q \+ /);
+  assert.match(lk, /if \(!okA\) return say\('لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق/, '(ج) تعذّر التدقيق ⇒ لا قفل');
+  assert.ok(lk.indexOf('if (!okA)') < lk.indexOf('await savePl'));
   assert.match(lk, /await logAudit\(\{ actionType: 'update', targetType: 'period_lock', targetId: 'opsRecords'/, 'الإقرار في سجل التدقيق');
   assert.ok(lk.indexOf('closeLockBlock') < lk.indexOf('opsrCloseWarn') && lk.indexOf('opsrCloseWarn') < lk.indexOf('await savePl'), 'بعد قائمة الإقفال وقبل القفل — ولا يمنع');
   assert.match(src, /data-opsr-closewarn/);
 });
 
-test('(خلل قائم منذ v56.4) الدليل لأجهزة الفروع يحمل مفاتيح السجلات المحمية — منطقية فقط، ولا حقل آخر جديد', () => {
+test('(خلل قائم منذ v56.4) الدليل لأجهزة الفروع يحمل مفاتيح نسخ السجلات المحمية وحدها — منطقية، بلا مفتاح قراءة، ولا حقل آخر جديد', () => {
   const base = { company: { name: 'م' } };
   const d0 = E.dirOf(base);
-  assert.deepEqual([d0.posRecords, d0.finRecords, d0.opsRecords], [{ on: false, read: false }, { on: false, read: false }, { inv: { on: false, read: false } }]);
+  assert.deepEqual([d0.posRecords, d0.finRecords, d0.opsRecords], [{ on: false }, { on: false }, { inv: { on: false } }]);
   const full = { ...base, posRecords: { on: true, read: true, since: 'x', readSince: 'y', secret: 1 }, finRecords: { on: true, since: 'z' }, opsRecords: { inv: { on: 1, read: 'yes', since: 's', offAt: 'o' }, other: { on: true } },
     fdVoided: [{ key: 'pi_x' }] };
   const d = E.dirOf(full);
-  assert.deepEqual([d.posRecords, d.finRecords, d.opsRecords], [{ on: true, read: true }, { on: true, read: false }, { inv: { on: true, read: true } }]);
+  // قرار المجلس: مفاتيح النسخ وحدها — لا أي مفتاح قراءة لأجهزة الفروع (القراءة للمركز حتى تُقاس)
+  assert.deepEqual([d.posRecords, d.finRecords, d.opsRecords], [{ on: true }, { on: true }, { inv: { on: true } }]);
   assert.equal(d.fdVoided, undefined, 'لا قوائم');
-  assert.equal(E.posrOn(d), true); assert.equal(E.fjOn(d), true); assert.equal(E.opsrOn(d), true); assert.equal(E.opsrReadOn(d), true); assert.equal(E.posrReadOn(d), true);
+  assert.equal(E.posrOn(d), true); assert.equal(E.fjOn(d), true); assert.equal(E.opsrOn(d), true);
+  assert.equal(E.opsrReadOn(d), false); assert.equal(E.posrReadOn(d), false); assert.equal(E.finReadOn(d), false, 'لا قراءة من السجلات على أجهزة الفروع');
+  assert.equal(E.opsrHook(d, { whMoves: [] }, { whMoves: [{ id: 'x' }] }), true, 'النسخ يعمل على جهاز الفرع');
   // الحقول الجديدة في الدليل ثلاثة فقط — والمفاتيح الأخرى لا تمر (since/readSince/offAt/other/fdVoided)
   const src0 = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), dirBody = src0.slice(src0.indexOf('function dirOf(org) {'), src0.indexOf('\n}\n', src0.indexOf('function dirOf(org) {')));
   assert.equal((dirBody.match(/dirRecSwitches/g) || []).length, 1); assert.doesNotMatch(dirBody, /org\.(posRecords|finRecords|opsRecords|fdVoided)/);
   const src = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), dir = src.slice(src.indexOf('const dirRecSwitches'), src.indexOf('function dirOf'));
-  assert.match(dir, /posRecords: \{ on: b\(P\.on\), read: b\(P\.read\) \}, finRecords: \{ on: b\(F\.on\), read: b\(F\.read\) \}, opsRecords: \{ inv: \{ on: b\(I\.on\), read: b\(I\.read\) \} \}/);
+  assert.match(dir, /return \{ posRecords: \{ on: b\(P\.on\) \}, finRecords: \{ on: b\(F\.on\) \}, opsRecords: \{ inv: \{ on: b\(I\.on\) \} \} \};/);
+  assert.doesNotMatch(dir.slice(dir.indexOf('return')), /read/, 'لا مفتاح قراءة');
+});
+
+// ═══ ٦) بعد المراجعة المستقلة الثانية — قرارات المجلس (2026-11-29) ═══
+test('(مراجعة ثانية ١) لا تجاوز للحد: تحميلان متتاليان على 3005 سجلًا بأوقات upd متباعدة ⇒ ناقص في المرتين، والتفعيل يُرفض في المرتين', async () => {
+  const mem = {}; globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
+  const store = new Map(), now = Date.now(), N = E.OPSR_WIN_CAP + 5;
+  for (let i = 0; i < N; i++) store.set('whMoves_y' + i, { col: 'ops_rec', id: 'whMoves_y' + i, data: { kind: 'whMoves', branchId: 'b1', date: '2026-11-13', status: 'posted', upd: { ms: now - 864e5 + i * 1000, toMillis: () => now - 864e5 + i * 1000 } } });
+  const { c, meter } = fakeSdk(store), raw = raw0(), rep = { all: E.opsrCompareAll(raw, recsOf(raw), LT), lt: LT };
+  for (const opt of [undefined, undefined, { forceFull: true }]) {
+    const w = await E.opsrWinLoad([], true, LT, c, opt);
+    assert.equal(w.capped, true, 'ناقص في كل مرة'); assert.equal(E.opsrReadGate({ ...rep, win: w }).why, E.OPSR_CAP_MSG, 'التفعيل يُرفض');
+  }
+  assert.equal(Object.keys(mem).length ? JSON.parse(Object.values(mem)[0]) : null, null, 'لا علامة تزايدية للنافذة الناقصة');
+  assert.ok(meter.reads >= 3 * E.OPSR_WIN_CAP, 'كل مرة قراءة كاملة (لا تزايدي صغير يخفي التجاوز)');
+  const src = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
+  assert.match(src, /opsrWinLoad\(\[\], true, lt, null, \{ forceFull: true \}\)/, 'فحص التفعيل بقراءة كاملة');
+  delete globalThis.localStorage;
+});
+
+test('(مراجعة ثانية ٢ — t3) عنصر في النافذة يُطابَق بسجله بالمفتاح أيًّا كان تاريخ السجل: «في الطريق» أثره 29-10 والملف «مستلم» 02-11 ⇒ اختلاف حالة لا «بلا سجل»', async () => {
+  const org = ON(org0()), raw = raw0();
+  const sent = { id: 'wtr7', no: 'REQ-7', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', lines: [{ itemId: 'i1', qtyReq: 2, qtySent: 2, qtyRecv: 0 }], status: 'sent', at: '2026-10-28T07:00:00', sentDate: '2026-10-29' };
+  const recv = { ...sent, status: 'received', lines: [{ itemId: 'i1', qtyReq: 2, qtySent: 2, qtyRecv: 2 }], receivedDate: '2026-11-02' };
+  const r = { id: 'whTransfers_wtr7', ...E.recRecord(E.OPSR_SPECS.whTransfers, sent) };
+  assert.equal(r.eff, '2026-10-29'); assert.equal(E.opsrWinDay('whTransfers', recv), '2026-11-02');
+  const bl = { ...raw, whTransfers: [...raw.whTransfers, recv] };
+  const out = E.opsrReadOps(org, bl, { ...winOf(raw), list: [...winOf(raw).list, r] });
+  const t = out.ops.whTransfers.find(x => x.id === 'wtr7');
+  assert.equal(t._opsrUnrec, undefined, 'ليس «بلا سجل»'); assert.equal(t._opsrStatusDiff, 'sent'); assert.equal(t.status, 'received', 'حالة الملف');
+  assert.equal(out.view.extra, 0, 'سجل خارج النافذة لا يُعد زائدًا');
+  // التحميل لا يجلبه (أثره قبل الإقفال) — التحقق الفردي بالمفتاح يجلبه قبل التصنيف، ويُعدّ في عدّاد القراءة
+  const mem = {}; globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: () => { } };
+  const store = new Map([...recsOf(raw).filter(x => x.date > LT), r].map(x => [x.id, { col: 'ops_rec', id: x.id, data: x }]));
+  const { c, meter } = fakeSdk(store);
+  const W = await E.opsrWinLoad([], true, LT, c); assert.equal(W.list.some(x => x.id === 'whTransfers_wtr7'), false);
+  const m0 = E.opsrReadMeter().total, g0 = meter.gets || 0;
+  const V = await E.opsrWinVerify(bl, W, c);
+  assert.equal(meter.gets - g0, 1, 'قراءة فردية واحدة بالمفتاح'); assert.equal(V.verified, 1); assert.equal(E.opsrReadMeter().total - m0, 1, 'في العدّاد');
+  assert.ok(V.list.some(x => x.id === 'whTransfers_wtr7'));
+  // والمطابقة/البوابة كذلك: «مختلف» لا «ناقص»
+  const A3 = E.opsrCompareAll(bl, [...recsOf(raw), r], LT).whTransfers.open; assert.deepEqual([A3.missing.length, A3.differ.length, A3.extra.length], [0, 1, 0]);
+  const o2 = E.opsrReadOps(org, bl, V); assert.equal(o2.ops.whTransfers.find(x => x.id === 'wtr7')._opsrStatusDiff, 'sent');
+  // المزامنة التالية: السجل المجلوب يبقى (لا «بلا سجل» بعد أول تحقق)؛ اختلاف الحالة يُتحقق منه مرة واحدة (نمط v56.75)، ثم لا قراءة فردية
+  const g1 = meter.gets, V2 = await E.opsrWinVerify(bl, await E.opsrWinLoad([], true, LT, c), c);
+  assert.ok(V2.list.some(x => x.id === 'whTransfers_wtr7')); assert.ok(meter.gets - g1 <= 1);
+  const g2 = meter.gets, V3 = await E.opsrWinVerify(bl, await E.opsrWinLoad([], true, LT, c), c);
+  assert.ok(V3.list.some(x => x.id === 'whTransfers_wtr7')); assert.equal(meter.gets, g2, 'لا تحقق متكرر للحالة نفسها');
+  assert.equal(E.opsrReadOps(org, bl, V3).ops.whTransfers.find(x => x.id === 'wtr7')._opsrUnrec, undefined);
+  delete globalThis.localStorage;
+});
+
+test('(مراجعة ثانية ٤أ) تنبيه الإقفال يشمل: محتوى/بصمة الحركات المرحّلة، وزائد الأنواع المالية، والتحويل بلا سجل المُنشأ في فترة مقفلة', () => {
+  const org = ON(org0()), raw = raw0();
+  const bl = JSON.parse(JSON.stringify(raw)); bl.whMoves[1].qty = 21;   // حركة مرحّلة مختلفة المحتوى (11-03)
+  const ghostM = { id: 'wm9', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'in', qty: 5, unitCost: 40, date: '2026-11-09', at: 'x' };
+  const ghostW = { id: 'wrz', col: 'whMoves', whId: 'wh-b1', branchId: 'b1', by: 'x', at: 'x', date: '2026-11-09', lines: [], status: 'pending' };
+  const trL = { id: 'wtr9', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', lines: [{ itemId: 'i1', qtyReq: 1, qtySent: 1, qtyRecv: 1 }], status: 'received', at: '2026-10-30T07:00:00', sentDate: '2026-11-10', receivedDate: '2026-11-10' };
+  bl.whTransfers.push(trL);
+  const W = { ...winOf(raw), list: [...winOf(raw).list, { id: 'whMoves_wm9', ...E.recRecord(E.OPSR_SPECS.whMoves, ghostM) }, { id: 'wasteRequests_wrz', ...E.recRecord(E.OPSR_SPECS.wasteRequests, ghostW) }] };
+  const R = E.opsrReadOps(org, bl, W), w = E.opsrCloseWarn(org, { at: 1, ...R.view }, '2026-11');
+  assert.deepEqual(w.keys.sort(), ['whMoves/wm1', 'whMoves/wm9', 'whTransfers/wtr9'], 'المرحّلة المختلفة + زائد مالي + تحويل بلا سجل — لا زائد الهدر (غير مالي)');
+  assert.equal(w.stale, false);
+});
+
+test('(مراجعة ثانية ٥) البوابة ترفض غياب تاريخ الإقفال أيضًا — لا تجاوز بغياب rep.lt', () => {
+  const raw = raw0(), all = E.opsrCompareAll(raw, recsOf(raw), LT);
+  for (const lt of [undefined, null, '', '0000-00-00']) assert.equal(E.opsrReadGate({ all, lt }).why, E.OPSR_NOLOCK_MSG, String(lt));
+  assert.equal(E.opsrReadGate({ all, lt: LT }).ok, true);
 });

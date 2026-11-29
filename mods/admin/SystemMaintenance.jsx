@@ -1303,7 +1303,7 @@ export function InvRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }) {
     if (!isAdm || !on) return;
     if (!reading && !gate.ok) return say(gate.why, 'no');
     if (!reading) { const r2 = await check(); let g = opsrReadGate(r2); if (!g.ok) return say('أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة — ' + g.why, 'no');
-      setBusy('check'); const win = await opsrWinLoad([], true, lt).catch(() => ({ err: 'error' })); setBusy('');   // (S2) فحص النافذة نفسها لحظة التفعيل — خارج Firestore null
+      setBusy('check'); const win = await opsrWinLoad([], true, lt, null, { forceFull: true }).catch(() => ({ err: 'error' })); setBusy('');   // (مراجعة ثانية) قراءة كاملة دائمًا — لا علامة تزايدية تخفي تجاوز الحد —   // (S2) فحص النافذة نفسها لحظة التفعيل — خارج Firestore null
       g = opsrReadGate({ ...r2, win }); if (!g.ok) return say('لم تُفعَّل القراءة — ' + g.why, 'no'); }
     if (!reading && !window.confirm('تحويل قراءة سجلات المخزون في الفترة المفتوحة (بعد ' + lt + ') إلى السجلات المحمية؟\nتُقابَل الحركات والتحويلات وطلبات الهدر والجرد بسجلاتها: المعروض والقيود من الملف، وأي اختلاف في المحتوى أو الحالة يُعلَّم ويُعرض للمراجعة، والسجل بلا عنصر في الملف لا يدخل الدفاتر ولا التقارير. الأشهر المقفلة تبقى من الملف، وحركات خصم المبيعات التلقائية كما هي. الحفظ لا يتغير، ودون اتصال يُعرض الملف وحده. الإيقاف متاح في أي وقت.')) return;
     const ok = await commitOrg(o => { const cur = (o.opsRecords || {}).inv || {};
