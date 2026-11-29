@@ -297,7 +297,7 @@ service cloud.firestore {
           : d.stage == 'gm' ? roleIn(closingGms(), role, adm)
           : d.stage == 'reject' && (roleIn(closingAuditors(), role, adm) || roleIn(closingGms(), role, adm)))
         : d.kind == 'waste'
-        ? d.stage in ['approve', 'reject'] && roleIn(wasteApprovers(), role, adm) && ((sub != null && other(sub, adm, true)) || preCutover(d, rel))
+        ? d.stage in ['approve', 'reject'] && roleIn(wasteApprovers(), role, adm) && ((sub != null && other(sub, adm, false)) || preCutover(d, rel))   // v56.76 قرار المالك (أ): لا يعتمد مقدّم طلب الهدر طلبه — المدير أيضًا
         : d.kind == 'count'
         ? d.stage in ['approve', 'reject'] && roleIn(countApprovers(), role, adm)
           && ((sub != null && other(sub, adm, false) && (!('recountRef' in d) || (rc != null && other(rc, adm, false)))) || preCutover(d, rel))
