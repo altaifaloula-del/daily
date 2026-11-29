@@ -6038,3 +6038,64 @@ test('v56.77 سجلات المخزون: إيقاف النسخ يُطفئ الق�
   assert.equal(await r.p.evaluate(() => (window.__orgLog || []).length), 0);
   assert.deepEqual(r.errs, []); await r.ctx.close();
 });
+/* v56.78 — المرحلة 3 الأولوية 4: «سجلات الخزينة والرواتب المحمية» (ops_rec — نسخ موازٍ) في صيانة النظام — مطفأ افتراضيًا، والبطاقة لمسؤول النظام وحده */
+const p378Shot = async (loc, n) => { const d = process.env.P378_SHOTS ? path.resolve(root, process.env.P378_SHOTS) : path.join(cache, 'p378'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
+const p378Recs = (p, drop) => p.evaluate((drop) => { const M = window.__M, o = window.cur;
+  const recs = M.OPST_KINDS.flatMap(k => M.OPST_SPECS[k].live(o[k] || []).filter(M.OPST_SPECS[k].ok).map(x => ({ id: M.OPST_SPECS[k].key(x), ...M.recRecord(M.OPST_SPECS[k], x) })));
+  window.__p3Test = { ...(window.__p3Test || {}), opst: drop ? recs.slice(1) : recs }; return recs.length; }, !!drop);
+test('v56.78 سجلات الخزينة والرواتب المحمية: مسؤول النظام — مطفأ افتراضيًا، التفعيل بتأكيد وتدقيق، المطابقة تكشف الناقص ثم نظيفة، ونسخ القائم للفترة المفتوحة', async () => {
+  const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  const card = p.locator('[data-opst-card]'); assert.equal(await card.count(), 1);
+  assert.equal(await card.locator('[data-opst-state]').innerText(), 'غير مفعّل');
+  assert.match(await card.innerText(), /سجلات الخزينة والرواتب المحمية[\s\S]*سجلات الرواتب والسلف والصرف مركزية لا تقرؤها الفروع[\s\S]*تُلغى بالحالة فقط/);
+  assert.equal(await card.locator('[data-opst-seed]').count(), 0, 'لا نسخ والمفتاح مطفأ');
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords === undefined), true, 'لا شيء محفوظ افتراضيًا');
+  // المطابقة (قراءة فقط) قبل التفعيل: ناقص 1 ⇒ فروق، بلا أي كتابة
+  const n = await p378Recs(p, true); assert.equal(n, 3, 'توريد + سلفة + وردية في بيانات العرض');
+  const nLog0 = await p.evaluate(() => (window.__orgLog || []).length);
+  await card.locator('[data-opst-check]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-opst-rep]').innerText(), /فروق قائمة/);
+  assert.match(await card.locator('[data-opst-row="transfers"]').innerText(), /توريدات الإغلاق للخزينة\s*مالي\s*1\s*0\s*1\s*0\s*0\s*0/);
+  assert.match(await card.locator('[data-opst-row="advances"]').innerText(), /السلف والخصوم والإضافي\s*مالي\s*مركزي\s*1\s*1\s*0\s*0\s*0\s*0\s*✓ 1/);
+  assert.equal(await p.evaluate(() => (window.__orgLog || []).length), nLog0, 'المطابقة لا تكتب');
+  // التفعيل: تأكيد ثم تدقيق — ومفتاح المخزون لا يتغير
+  await card.locator('[data-opst-toggle]').click(); await p.waitForTimeout(400);
+  assert.match(dlg.at(-1), /تفعيل نسخ سجلات الخزينة والرواتب[\s\S]*الملف يبقى المصدر[\s\S]*لا تقرؤها الفروع[\s\S]*تُلغى بالحالة فقط[\s\S]*الإيقاف متاح/);
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords.trs.on), true); assert.equal(await p.evaluate(() => window.curOrg.opsRecords.inv), undefined, 'المخزون كما هو');
+  let lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'system_settings'); assert.equal(lg.targetId, 'opsRecords.trs'); assert.equal(lg.details, 'مُطفأ ← مُفعّل');
+  assert.equal(await card.locator('[data-opst-state]').innerText(), 'النسخ مفعّل');
+  assert.equal(await p.locator('[data-opsr-card] [data-opsr-state]').innerText(), 'غير مفعّل', 'بطاقة المخزون مستقلة');
+  // نسخ القائم: الفترة المفتوحة فقط، بتأكيد — خارج Firestore يُرفض برسالة ولا يُكتب شيء
+  await card.locator('[data-opst-seed]').click(); await p.waitForTimeout(400);
+  assert.match(dlg.at(-1), /نسخ 1 سجلًا من الفترة المفتوحة[\s\S]*للخزينة والرواتب[\s\S]*ما في فترة مقفلة لا يُنسخ/);
+  assert.match(await say(p), /خارج Firestore/);
+  await p378Recs(p, false); await card.locator('[data-opst-check]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-opst-rep]').innerText(), /✓ كل سجلات الخزينة والرواتب متطابقة/);
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p378Shot(card, 'treasury-records-desktop-1440-ar');
+  // الإيقاف بتأكيد وتدقيق
+  await card.locator('[data-opst-toggle]').click(); await p.waitForTimeout(300);
+  assert.match(dlg.at(-1), /إيقاف نسخ سجلات الخزينة والرواتب/);
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords.trs.on), false); lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.match(lg.title, /أوقف نسخ سجلات الخزينة والرواتب/);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, true);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.78 سجلات الخزينة والرواتب: تشخيص المختلف بحقوله وتصدير Excel لمسؤول النظام، وغير مسؤول النظام لا يرى البطاقة أصلًا (بيانات رواتب حساسة)', async () => {
+  const { p, errs, ctx } = await p3Open('admin');
+  await p378Recs(p, false);
+  await p.evaluate(() => window.setOps(o => ({ ...o, advances: o.advances.map(a => a.id === 'a1' ? { ...a, amount: 650 } : a) }))); await p.waitForTimeout(200);
+  const card = p.locator('[data-opst-card]');
+  await card.locator('[data-opst-check]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-opst-diag="advances"]').innerText(), /السلف والخصوم والإضافي: 1 بسبب \[amount\][\s\S]*a1/);
+  const [dl] = await Promise.all([p.waitForEvent('download'), card.locator('[data-opst-xls]').click()]);
+  const xt = fs.readFileSync(await dl.path(), 'utf8'); assert.match(xt, /الحقول المختلفة[\s\S]*السلف والخصوم والإضافي[\s\S]*a1[\s\S]*amount/);
+  assert.deepEqual(errs, []); await ctx.close();
+  for (const who of ['acc', 'fin', 'ho', 'bm']) {
+    const r = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/' + who);
+    const b = r.p.locator('button:has-text("صيانة")'); if (await b.count()) { await b.first().click(); await r.p.waitForTimeout(400); await settle(r.p); }
+    await r.p.evaluate(() => window.setOrg(g => ({ ...g, opsRecords: { trs: { on: true } } }))); await r.p.waitForTimeout(300);
+    if (who === 'acc') assert.equal(await r.p.locator('[data-opsr-card]').count(), 1, 'صيانة النظام معروضة له (بطاقة المخزون للعرض)');
+    assert.equal(await r.p.locator('[data-opst-card]').count(), 0, who + ' لا يرى البطاقة');
+    assert.equal(await r.p.evaluate(() => (window.__orgLog || []).length), 0);
+    assert.deepEqual(r.errs, [], who); await r.ctx.close();
+  }
+});

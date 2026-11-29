@@ -1,6 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useEffect, useState } from 'react';
 import { ClipboardCheck, ShieldCheck, AlertTriangle, Eye, Check, X, Lock } from 'lucide-react';
+import { TR_KEPT_MSG, trReceivedOf, trRejectPlan } from '../../App.jsx';   // v56.78 (إصلاح — قرار المالك): التوريد المستلم يبقى
 import { Badge, ClosingView, Kpi, LOCK_MSG, ROLES, arDate, arTime, money, nowISO, periodLocked, uid, signDecision, sigFailMsg, loadRelease, loadSignoffs, sigVerify, SIG_BADGE, closingImgs, closingArchiveOne, closingStripImgs, flOn, flAutoPost, posDaySummary } from '../../App.jsx';
 
 export function Approvals({ org, ops, me, scoped, commit, say }) {
@@ -30,7 +31,8 @@ export function Approvals({ org, ops, me, scoped, commit, say }) {
     await commit(d => ({
       ...d,
       // v15.12: رفض الإغلاق يُبطِل توريده أيضًا (الحالة → rejected) فلا يبقى قيدٌ «تحت التحويل» وهمي في الحساب الوسيط ولا نقصٌ في نقد الفرع. (مطابق لسلوك حذف الإغلاق.)
-      transfers: kind === 'reject' ? (d.transfers || []).map(t => t.closingId === c.id ? { ...t, status: 'rejected' } : t) : d.transfers,
+      // v56.78 (إصلاح — قرار المالك): التوريد المستلم يبقى «مستلمًا» — الرفض يمس غير المستلم فقط
+      transfers: kind === 'reject' ? trRejectPlan(d.transfers, c.id) : d.transfers,
       closings: d.closings.map(x => {
         if (x.id !== c.id) return x;
         if (kind === 'audit') return { ...x, ...sigF, status: 'approved', auditedBy: me.name, auditedAt: nowISO(), updatedAt: nowISO() };
@@ -50,7 +52,7 @@ export function Approvals({ org, ops, me, scoped, commit, say }) {
       title: kind === 'audit' ? 'دقّق إغلاقاً مالياً' : kind === 'gm' ? 'اعتمد إغلاقاً نهائياً' : 'أرجع إغلاقاً للتصحيح',
       details: `${c.branchName} — ${arDate(c.date)}${reason ? ' · ' + reason : ''}`
     });
-    say(kind === 'reject' ? 'أُرجع الإغلاق للفرع مع السبب' : 'تم الاعتماد بنجاح');
+    say(kind === 'reject' ? 'أُرجع الإغلاق للفرع مع السبب' + (trReceivedOf(ops.transfers, c.id).length ? ' — ' + TR_KEPT_MSG : '') : 'تم الاعتماد بنجاح');
     setNote(p => ({ ...p, [c.id]: '' }));
     // v56.10 (D2): ترحيل قيود الإغلاق المدقَّق إلى الدفتر المخزّن برقم ثابت — لا يعطّل الاعتماد إن تعذّر
     if (kind === 'audit' && flOn(org)) {
@@ -104,6 +106,7 @@ export function Approvals({ org, ops, me, scoped, commit, say }) {
             </div>
             {noSub && <div className="note" data-nosub style={{ marginTop: 10, borderColor: 'rgba(217,84,77,.4)' }}>رُحّل هذا الإغلاق دون توقيع تقديم موثّق، فلا يمكن اعتماد تدقيقه. اكتب السبب (مثل «يرجى إعادة الترحيل للتوثيق») واضغط «إرجاع» — يعيد {c.managerName || 'مدير الفرع'} ترحيله فيُوقَّع تلقائيًا، ثم تعتمده.</div>}
             {c.varianceReason && <div style={{ fontSize: 11.5, color: 'var(--amber)', marginTop: 10 }}>تبرير الفرق: {c.varianceReason}</div>}
+            {trReceivedOf(ops.transfers, c.id).length > 0 && <div className="note" data-trkept style={{ marginTop: 10 }}>{TR_KEPT_MSG}</div>}
             <div className="row" style={{ marginTop: 12 }}>
               <input className="inp" style={{ flex: 1, minWidth: 180 }} placeholder="ملاحظة التدقيق أو سبب الإرجاع"
                 value={note[c.id] || ''} onChange={e => setNote(p => ({ ...p, [c.id]: e.target.value }))} />

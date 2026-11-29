@@ -5,10 +5,14 @@ import { CashVouchers } from './CashVouchers.jsx';
 import { dsLive, dsCashOut, dsPostDate, canApproveJe, jeOwner } from '../../App.jsx';
 import { dsHanded, dsPreOpen, dsPreOpenItem, dsCashMoves, dsHandCheck } from '../../App.jsx';   // v56.45 T1 النقد المسلَّم قبل الاعتماد   // v56.29 اعتماد أوامر الصرف
 import { Badge, DisbursementForm, Kpi, LOCK_MSG, ROLES, arDate, money, nowISO, periodLocked, printA4, sum, today } from '../../App.jsx';
+import { TR_HELD_LBL, TR_SHORT_LBL, TR_REFUND_CAT, trHeldRows, trShortRows, trWhyLbl, trOrphanRows } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد
 
 export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
   const [tab, setTab] = useState('in');
   const [add, setAdd] = useState(false);
+  const [preset, setPreset] = useState(null);   // v56.78: أمر صرف لاسترداد فرق توريد إغلاق (closingRef)
+  const trHeld = useMemo(() => trHeldRows(ops), [ops]), trShort = useMemo(() => [...trShortRows(ops), ...trOrphanRows(ops, null, org)], [ops, org]);
+  const trFlag = useMemo(() => { const m = {}; trHeld.forEach(r => { m[r.id] = TR_HELD_LBL; }); trShort.forEach(r => { m[r.id] = trWhyLbl(r.why) + ' ' + money(r.amount); }); return m; }, [trHeld, trShort]);
   const [repOpen, setRepOpen] = useState(false);    // v9.5 قائمة تقارير التطبيق
   const [from, setFrom] = useState(''); const [to, setTo] = useState(''); // v15.5: فلتر التاريخ لكشف الخزينة
   const canReceive = ROLES[me.role]?.scope !== 'own';
@@ -83,13 +87,13 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
   const ledger = useMemo(() => {
     const items = [
       ...(ops.transfers || []).filter(t => t.status === 'received')
-        .map(t => ({ id: t.id, date: t.date, kind: 'in', label: 'توريد من ' + t.branchName, ref: t.referenceNo, amount: t.amount })),
+        .map(t => ({ id: t.id, date: t.date, kind: 'in', label: 'توريد من ' + t.branchName + (trFlag[t.closingId] ? ' — ' + trFlag[t.closingId] : ''), ref: t.referenceNo, amount: t.amount })),   // v56.78: سطر صريح
       ...(ops.disbursements || []).flatMap(x => dsCashMoves(org, x).map((m, i) => ({ id: x.id + (i ? '-r' : ''), date: m.date, kind: m.amt < 0 ? 'out' : 'in',
         label: (m.k === 'rec' ? 'استرداد نقد أمر لم يُعتمد — ' : '') + x.category + ' — ' + x.beneficiary + (m.k === 'out' && dsHanded(org, x) && x.status !== 'posted' ? ' (سُلِّم قبل الاعتماد)' : ''), ref: x.reference, amount: Math.abs(m.amt) })))
     ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
     let run = 0;
     return items.map(i => { run += i.kind === 'in' ? i.amount : -i.amount; return { ...i, run }; }).reverse();
-  }, [ops]);
+  }, [ops, trFlag]);
   // v15.5: كشف الخزينة ضمن نطاق التاريخ (الرصيد الجاري يبقى تراكميًا حقيقيًا حتى كل حركة)
   const inRange = (d) => (!from || (d || '') >= from) && (!to || (d || '') <= to);
   const fLedger = useMemo(() => ledger.filter(i => inRange(i.date)), [ledger, from, to]);
@@ -128,6 +132,14 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
         <Kpi label="الوارد المستلم" value={money(isCentral ? inflow : sum(received, t => t.amount))} sub={`${received.length} سند من فروعك`} icon={TrendingUp} color="#4FB286" />
         {isCentral && <Kpi label="المنصرف من الخزينة" value={money(outflow)} sub={`${disb.length} أمر صرف`} icon={TrendingDown} color="#D9544D" />}
       </div>
+
+      {isCentral && (trHeld.length + trShort.length) > 0 && <div className="note warn" data-trheld>
+        <b>يمنع قفل الشهر حتى المعالجة:</b>
+        {[...trHeld, ...trShort].map(r => <div key={r.id + r.why} className="row" style={{ gap: 8, alignItems: 'center', fontSize: 12, marginTop: 4 }} data-trheld-row={r.why}>
+          <span>{trWhyLbl(r.why)} — {arDate(r.date)} · {r.branchName} · <span className="num">{money(r.amount)}</span> ر.س · إغلاق {r.no}</span>
+          {r.why === 'short' && <button className="btn sm" data-trrefund onClick={() => { setPreset({ category: TR_REFUND_CAT, amount: r.amount, beneficiary: r.branchName, method: 'cash', closingRef: r.id, closingBr: r.branchId, reference: r.no }); setTab('out'); setAdd(true); }}>تسجيل الاسترداد (أمر صرف)</button>}
+        </div>)}
+      </div>}
 
       <div className="row">
         <button className={'btn sm' + (tab === 'in' ? ' pri' : ' gh')} onClick={() => setTab('in')}>
@@ -260,7 +272,7 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
         </div>
       )}
 
-      {add && <DisbursementForm org={org} me={me} balance={balance - pendCash} commit={commit} say={say} onClose={() => setAdd(false)} />}
+      {add && <DisbursementForm org={org} me={me} balance={balance - pendCash} commit={commit} say={say} preset={preset} onClose={() => { setAdd(false); setPreset(null); }} />}
     </div>
   );
 }

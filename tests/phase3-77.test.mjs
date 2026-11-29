@@ -248,6 +248,9 @@ test('تكلفة القراءة (SDK وهمي): النافذة المفتوحة 
   for (let i = 0; i < 400; i++) put('whMoves_c' + i, { kind: 'whMoves', branchId: i % 2 ? 'b1' : 'b2', date: '2026-10-' + String(1 + (i % 28)).padStart(2, '0'), status: 'posted', upd: T(now - 40 * 864e5) });   // مقفل
   for (let i = 0; i < 60; i++) put('whMoves_o' + i, { kind: 'whMoves', branchId: i % 2 ? 'b1' : 'b2', date: '2026-11-' + String(1 + (i % 28)).padStart(2, '0'), status: 'posted', upd: T(now - 864e5 + i * 60000) });
   for (let i = 0; i < 10; i++) put('stockMoves_s' + i, { kind: 'stockMoves', branchId: '', date: '2026-11-1' + i, status: 'posted', upd: T(now - 864e5 + i * 60000) });
+  // v56.78 (قرار المجلس): سجلات خزينة حديثة في المجموعة نفسها — لا يقرؤها أي استعلام مخزون (كل الأعداد أدناه بلا تغيير)
+  for (let i = 0; i < 40; i++) put('posShifts_t' + i, { kind: 'posShifts', branchId: 'b1', date: '2026-11-' + String(1 + (i % 28)).padStart(2, '0'), status: 'open', upd: T(now - 864e5 + i * 60000) });
+  for (let i = 0; i < 40; i++) put('advances_t' + i, { kind: 'advances', branchId: '', date: '2026-11-' + String(1 + (i % 28)).padStart(2, '0'), status: 'active', upd: T(now - 864e5 + i * 60000) });
   const { c, meter } = fakeSdk(store);
   const m0 = E.opsrReadMeter().total;
   const w1 = await E.opsrWinLoad([], true, LT, c);
@@ -258,7 +261,10 @@ test('تكلفة القراءة (SDK وهمي): النافذة المفتوحة 
   assert.ok(meter.log.slice(0, 2).every(q => q.l === E.OPSR_WIN_CAP), '(S2) حد لكل استعلام');
   const b2 = meter.reads, w2 = await E.opsrWinLoad([], true, LT, c);
   assert.equal(w2.full, false); assert.equal(w2.list.length, 70); assert.ok(meter.reads - b2 <= 4, 'بلا تغيير: استعلام upd واحد + نافذة التداخل — الفعلي ' + (meter.reads - b2));
-  assert.deepEqual(meter.log.at(-1).w.map(x => x[0] + x[1]), ['upd>=']);
+  assert.deepEqual(meter.log.at(-1).w.map(x => x[0] + x[1]), ['kindin', 'upd>='], 'v56.78: التزايدي مقيّد بأنواع المخزون');
+  assert.deepEqual(meter.log.at(-1).w[0], ['kind', 'in', E.OPSR_KINDS]);
+  put('advances_t99', { kind: 'advances', branchId: '', date: '2026-11-20', status: 'active', upd: T(now + 500) });   // كتابة خزينة بعد آخر مزامنة
+  { const b = meter.reads, w = await E.opsrWinLoad([], true, LT, c); assert.ok(meter.reads - b <= 4, 'كتابة الخزينة لا تُقرأ في تزايدي المخزون — الفعلي ' + (meter.reads - b)); assert.equal(w.list.some(r => r.kind === 'advances'), false); }
   put('whMoves_o5', { ...store.get('whMoves_o5').data, status: 'void', upd: T(now + 1000) });
   put('whMoves_n1', { kind: 'whMoves', branchId: 'b1', date: '2026-11-29', status: 'posted', upd: T(now + 2000) });
   put('whMoves_c7', { ...store.get('whMoves_c7').data, upd: T(now + 3000) });   // تغيّر سجل مقفل (غير مالي نظريًا) — لا يدخل النافذة
@@ -276,8 +282,15 @@ test('تكلفة القراءة (SDK وهمي): النافذة المفتوحة 
   assert.ok(wb.list.length > 0 && wb.list.every(r => r.branchId === 'b1' && r.kind === 'whMoves'));
   assert.deepEqual(mb.log[0].w, [['kind', 'in', E.OPSR_KINDS], ['branchId', '==', 'b1'], ['date', '>', LT]]);
   assert.deepEqual(mb.log[1].w, [['kind', '==', 'whTransfers'], ['branchId', '==', 'b1'], ['eff', '>', LT]], '(D4) فهرس kind+branchId+eff↓');
-  assert.equal(mb.reads, wb.list.length + 1);
+  assert.equal(mb.reads, wb.list.length + 1, 'لا قراءة لورديات الفرع (خزينة) في نافذة المخزون');
+  put('posShifts_t98', { kind: 'posShifts', branchId: 'b1', date: '2026-11-20', status: 'closed', upd: T(now + 600) });
+  { const b = mb.reads, w = await E.opsrWinLoad(['b1'], false, LT, cb); assert.deepEqual(mb.log.at(-1).w.map(x => x[0] + x[1]), ['kindin', 'branchId==', 'upd>=']);
+    assert.ok(mb.reads - b <= 4, 'تزايدي الفرع بلا سجلات الخزينة — الفعلي ' + (mb.reads - b)); assert.ok(w.list.every(r => r.kind === 'whMoves')); }
   assert.deepEqual(await E.opsrWinLoad([], false, LT, cb), { lt: LT, central: false, brs: [], list: [], reads: 0, full: false, why: 'none' }, 'بلا فروع ⇒ لا قراءة');
+  // v56.78 (قرار المجلس): كل استعلام أُرسل مقيّد بالنوع ضمن أنواع المخزون — فلا يعود سجل خزينة مهما كثر
+  const kindOk = (q) => q.w.some(([f, op, v]) => f === 'kind' && (op === 'in' ? v.every(k => E.OPSR_KINDS.includes(k)) : E.OPSR_KINDS.includes(v)));
+  assert.ok([...meter.log, ...mb.log].every(kindOk), 'كل الاستعلامات بالنوع');
+  assert.ok([...meter.log, ...mb.log].every(q => [...store.values()].filter(d => q.w.every(w => w[0] !== 'kind' || (w[1] === 'in' ? w[2].includes(d.data.kind) : d.data.kind === w[2]))).every(d => E.OPSR_KINDS.includes(d.data.kind))), 'ولا يطابق أي سجل خزينة');
   delete globalThis.localStorage;
 });
 
@@ -398,12 +411,12 @@ test('(D3 قرار المالك) تنبيه الإقفال: فروق مفتوح�
 test('(خلل قائم منذ v56.4) الدليل لأجهزة الفروع يحمل مفاتيح نسخ السجلات المحمية وحدها — منطقية، بلا مفتاح قراءة، ولا حقل آخر جديد', () => {
   const base = { company: { name: 'م' } };
   const d0 = E.dirOf(base);
-  assert.deepEqual([d0.posRecords, d0.finRecords, d0.opsRecords], [{ on: false }, { on: false }, { inv: { on: false } }]);
+  assert.deepEqual([d0.posRecords, d0.finRecords, d0.opsRecords], [{ on: false }, { on: false }, { inv: { on: false }, trs: { on: false } }]);   // v56.78: + الخزينة (on وحده)
   const full = { ...base, posRecords: { on: true, read: true, since: 'x', readSince: 'y', secret: 1 }, finRecords: { on: true, since: 'z' }, opsRecords: { inv: { on: 1, read: 'yes', since: 's', offAt: 'o' }, other: { on: true } },
     fdVoided: [{ key: 'pi_x' }] };
   const d = E.dirOf(full);
   // قرار المجلس: مفاتيح النسخ وحدها — لا أي مفتاح قراءة لأجهزة الفروع (القراءة للمركز حتى تُقاس)
-  assert.deepEqual([d.posRecords, d.finRecords, d.opsRecords], [{ on: true }, { on: true }, { inv: { on: true } }]);
+  assert.deepEqual([d.posRecords, d.finRecords, d.opsRecords], [{ on: true }, { on: true }, { inv: { on: true }, trs: { on: false } }]);
   assert.equal(d.fdVoided, undefined, 'لا قوائم');
   assert.equal(E.posrOn(d), true); assert.equal(E.fjOn(d), true); assert.equal(E.opsrOn(d), true);
   assert.equal(E.opsrReadOn(d), false); assert.equal(E.posrReadOn(d), false); assert.equal(E.finReadOn(d), false, 'لا قراءة من السجلات على أجهزة الفروع');
@@ -412,7 +425,7 @@ test('(خلل قائم منذ v56.4) الدليل لأجهزة الفروع يح
   const src0 = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), dirBody = src0.slice(src0.indexOf('function dirOf(org) {'), src0.indexOf('\n}\n', src0.indexOf('function dirOf(org) {')));
   assert.equal((dirBody.match(/dirRecSwitches/g) || []).length, 1); assert.doesNotMatch(dirBody, /org\.(posRecords|finRecords|opsRecords|fdVoided)/);
   const src = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), dir = src.slice(src.indexOf('const dirRecSwitches'), src.indexOf('function dirOf'));
-  assert.match(dir, /return \{ posRecords: \{ on: b\(P\.on\) \}, finRecords: \{ on: b\(F\.on\) \}, opsRecords: \{ inv: \{ on: b\(I\.on\) \} \} \};/);
+  assert.match(dir, /return \{ posRecords: \{ on: b\(P\.on\) \}, finRecords: \{ on: b\(F\.on\) \}, opsRecords: \{ inv: \{ on: b\(I\.on\) \}, trs: \{ on: b\(T\.on\) \} \} \};/);   // v56.78
   assert.doesNotMatch(dir.slice(dir.indexOf('return')), /read/, 'لا مفتاح قراءة');
 });
 

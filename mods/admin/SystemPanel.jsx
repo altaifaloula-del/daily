@@ -7,6 +7,7 @@ import { SubscriptionCard } from './SubscriptionCard.jsx';
 import { AutomationCard } from './AutomationCard.jsx';
 import { TenantBranding } from './TenantBranding.jsx';   // v56.0 الهوية التجارية للمنشأة
 import { CloudHealth, Field, MfaPolicyCard, Modal, NationalAddressFields, PhotoField, ROLES, fmtNA, isoD, lockedThru, money, naClean, naErr, naHas, nowISO, periodLocked, snapAll, snapPut, today, uid, verifyBackup, logAudit, isMzbk, mzbkDecrypt, dtLocal } from '../../App.jsx';
+import { trReceivedOf, trDeleteBlock, TR_DEL_MSG } from '../../App.jsx';   // v56.78 (قرار المالك «ممنوع على الجميع»): لا حذف ولا أرشفة لإغلاق استُلم توريده
 
 export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
   const [hist, setHist] = useState({ closings: [] });
@@ -23,7 +24,7 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
   }, []);
 
   const cutoff = (() => { const d = new Date(); d.setDate(d.getDate() - 90); return isoD(d); })();
-  const oldOnes = (ops.closings || []).filter(x => x.date < cutoff);
+  const oldOnes = (ops.closings || []).filter(x => x.date < cutoff && !trDeleteBlock(ops.transfers, x.id));   // v56.78: المستلم توريده لا يُؤرشف (المسار موقوف أصلًا)
 
   const archiveOld = async () => {
     // v28.1: موقوفة — كانت تُخرج إيرادات الإغلاقات المؤرشفة من الدفاتر وتحذف ما يزيد عن 800 إغلاق
@@ -60,7 +61,10 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
   // v34.17: اختيار الفرع — حذف إغلاقات فرع واحد أو كل الفروع
   const [wBr, setWBr] = useState('all');
   const wBrName = wBr === 'all' ? 'كل الفروع' : (((org.branches || []).find(b => b.id === wBr)) || { name: wBr }).name;
-  const wClosings = (ops.closings || []).filter(c => wBr === 'all' || c.branchId === wBr);
+  // v56.78 (قرار المالك «ممنوع على الجميع»): الإغلاق الذي استُلم توريده يُستثنى من الحذف الجماعي ويُبلَّغ عنه — يبقى هو وتوريده
+  const wAll = (ops.closings || []).filter(c => wBr === 'all' || c.branchId === wBr);
+  const wHeld = wAll.filter(c => trReceivedOf(ops.transfers, c.id).length > 0);
+  const wClosings = wAll.filter(c => !wHeld.includes(c));
   const wIds = new Set(wClosings.map(x => x.id));
   const wTransfers = (ops.transfers || []).filter(t => t.closingId && wIds.has(t.closingId));
   const wNotes = (ops.notifications || []).filter(n => n.closingId && wIds.has(n.closingId));
@@ -97,8 +101,8 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
       // 3) الحذف من بيانات التشغيل (مستندات الفروع) — كتابة موجَّهة عبر البوابة المركزية
       const ok = await commit(d => ({
         ...d,
-        closings: wBr === 'all' ? [] : (d.closings || []).filter(c => c.branchId !== wBr),
-        transfers: (d.transfers || []).filter(t => !(t.closingId && wIds.has(t.closingId))),
+        closings: (d.closings || []).filter(c => !wIds.has(c.id) || trReceivedOf(d.transfers, c.id).length > 0),   // v56.78: لا يُحذف ما استُلم توريده (على أحدث نسخة أيضًا)
+        transfers: (d.transfers || []).filter(t => !(t.closingId && wIds.has(t.closingId) && !trReceivedOf(d.transfers, t.closingId).length)),
         notifications: (d.notifications || []).filter(n => !(n.closingId && wIds.has(n.closingId)))
       }), { actionType: 'delete', targetType: 'daily_closing', targetId: 'all', need: 'edit',
         title: 'حذف بيانات الإغلاق اليومي — ' + wBrName, details: wBrName + ' · ' + wClosings.length + ' إغلاق · ' + wTransfers.length + ' توريد · ' + wNotes.length + ' تنبيه' });
@@ -113,7 +117,7 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
       if (histClosings.length) histOk = !!(await cloud.set(KEYS.hist, { closings: histKeep, updatedAt: nowISO() }));
       if (histOk) setHist({ closings: histKeep });
       setWipe({ open: false, text: '', busy: false, done: { closings: wClosings.length, transfers: wTransfers.length, notes: wNotes.length, archDone, archFail, hist: histOk ? histClosings.length : -1 } });
-      say(archFail || !histOk ? 'حُذفت الإغلاقات — بقيت أجزاء من الأرشيف لم تُحذف، أعد المحاولة' : 'حُذفت بيانات الإغلاق اليومي — ' + wBrName + ' ✓');
+      say((archFail || !histOk ? 'حُذفت الإغلاقات — بقيت أجزاء من الأرشيف لم تُحذف، أعد المحاولة' : 'حُذفت بيانات الإغلاق اليومي — ' + wBrName + ' ✓') + (wHeld.length ? ' — واستُثني ' + wHeld.length + ' إغلاق استُلم توريده' : ''));
     } catch (e) {
       setWipe(w => ({ ...w, busy: false }));
       say('تعذّر الحذف — لم يكتمل، تحقق من الاتصال وأعد المحاولة', 'no');
@@ -540,6 +544,7 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
                 </div>
               ))}
             </div>
+            {wHeld.length > 0 && <div className="note warn" data-wipe-held style={{ marginBottom: 10 }}>{TR_DEL_MSG} — يُستثنى {wHeld.length} إغلاق: {wHeld.slice(0, 10).map(c => c.date + ' · ' + (c.branchName || '') + ' · ' + (c.closingNo || c.id)).join('، ')}{wHeld.length > 10 ? '…' : ''}</div>}
             {wipe.done && (
               <div className="note" style={{ marginBottom: 10 }}>
                 ✓ حُذف {wipe.done.closings} إغلاق و{wipe.done.transfers} توريد و{wipe.done.notes} تنبيه، و{wipe.done.archDone} صورة من الأرشيف

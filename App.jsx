@@ -353,6 +353,8 @@ function buildNotifEvents(org, ops, me, myBranches) {
     const due = (ops.invoices || []).filter(i => invOpenRem(i, cnIx) > 0.004 && i.dueDate && i.dueDate <= td);
     if (due.length) push('fin:due:' + td, 'fin', due.length + ' فاتورة مورد مستحقة اليوم أو متأخرة', 'المتبقي ' + money(due.reduce((s, i) => s + invOpenRem(i, cnIx), 0)) + ' ر.س', roleHasTab(me, 'suppliers') ? 'suppliers' : roleHasTab(me, 'purchasing') ? 'purchasing' : 'acct');
   }
+  if (central && (roleHasTab(me, 'treasury') || roleHasTab(me, 'acct'))) { const H = [...trHeldRows(ops), ...trShortRows(ops), ...trOrphanRows(ops, null, org)];   // v56.78 (قرار المالك): عدّ يمنع الإقفال
+    if (H.length) push('fin:trheld:' + H.map(r => r.id + r.why).join(','), 'fin', H.length + ' إغلاق: ' + TR_HELD_LBL + ' أو ' + TR_SHORT_LBL, money(H.reduce((a, r) => a + r.amount, 0)) + ' ر.س — يمنع قفل الشهر', roleHasTab(me, 'treasury') ? 'treasury' : 'acct'); }
   if (central && (roleHasTab(me, 'treasury') || roleHasTab(me, 'acct'))) (ops.transfers || []).forEach(t => { if (t.status === 'pending') push('fin:tr:' + t.id, 'fin', 'توريد نقدي بانتظار الاستلام — ' + (t.branchName || ''), money(t.amount || 0) + ' ر.س · ' + (t.date || ''), roleHasTab(me, 'treasury') ? 'treasury' : 'acct'); });
   // —— الموارد البشرية ——
   if (roleHasTab(me, 'hrops') && (central || R.approver || me.role === 'branch_manager' || me.role === 'regional_manager')) {
@@ -858,8 +860,8 @@ function composeOps(core, brMap) {
 
 /** v56.77: مفاتيح النسخ المنطقية وحدها (on) لسجلات نقطة البيع والقيود والفواتير والمخزون — لا تواريخ ولا قوائم.
     قرار المجلس (المفاتيح مفعّلة في الإنتاج والخطة Spark): **لا مفتاح قراءة (read)** لأجهزة الفروع — القراءة من السجلات للمركز وحده حتى تُقاس القراءات */
-const dirRecSwitches = (org) => { const b = (x) => !!x, P = org.posRecords || {}, F = org.finRecords || {}, I = (org.opsRecords || {}).inv || {};
-  return { posRecords: { on: b(P.on) }, finRecords: { on: b(F.on) }, opsRecords: { inv: { on: b(I.on) } } }; };
+const dirRecSwitches = (org) => { const b = (x) => !!x, P = org.posRecords || {}, F = org.finRecords || {}, I = (org.opsRecords || {}).inv || {}, T = (org.opsRecords || {}).trs || {};   // v56.78: + الخزينة (on وحده)
+  return { posRecords: { on: b(P.on) }, finRecords: { on: b(F.on) }, opsRecords: { inv: { on: b(I.on) }, trs: { on: b(T.on) } } }; };
 // الدليل العام: كل ما يحتاجه الفرع للعمل — بلا كلمات مشفرة ولا رواتب ولا إعدادات حساسة
 function dirOf(org) {
   return {
@@ -3276,6 +3278,12 @@ function buildAccounting(org, ops) {
     }
   });
   // 5) أوامر الصرف من الخزينة الرئيسية
+  // v56.78 (قرار المجلس المحاسبي بتفويض المالك): استرداد فرق توريد إغلاق = تحويل نقد داخلي لا مصروف أبدًا —
+  //   مدين صندوق فرع الإغلاق (أو بنكه إن دُفع تحويلًا بنكيًا وللفرع بنك) / دائن الخزينة؛ لا dsAccOf ولا 5901؛ إغلاق غير موجود ⇒ المعلّق 9999 (يمنع الإقفال)
+  const clBr = new Map((ops.closings || []).map(c => [c && c.id, c && c.branchId]));
+  const trRefundDr = (x) => { if (!x || x.category !== TR_REFUND_CAT || !x.closingRef) return '';
+    const b = x.closingBr || clBr.get(x.closingRef); if (!b) return '9999';   // (المجلس) فرع الإغلاق المثبَّت على الأمر أولًا؛ القديم بلا closingBr من الإغلاق المحمَّل
+    return (x.method && x.method !== 'cash' && bankCode[b]) ? bankCode[b] : (cashCode[b] || '9999'); };
   (ops.disbursements || []).forEach(x => {
     if (!(x.amount > 0)) return;
     const hd = dsHanded(org, x), fnd = dsFundOf(org, x, accIx);   // v56.45 T1: نقد سُلِّم قبل الاعتماد
@@ -3290,7 +3298,7 @@ function buildAccounting(org, ops) {
       id: 'dis:' + x.id, date: dsPostDate(org, x), ...(dsRouteAt(org, x.date) && DS_BLOCKED[x.category] ? { dsRoute: 'blocked' } : {}),
       title: 'أمر صرف — ' + (x.category || 'منصرف') + (x.beneficiary ? ' · ' + x.beneficiary : ''),
       src: 'الخزينة الرئيسية', ref: x.reference || x.id,
-      lines: [L(dsAccOf(org, x, accIx), x.amount, 0), L(hd ? DS_PRE_ACC : fnd, 0, x.amount)]   // v56.45: سُلِّم نقده قبل الاعتماد ⇒ يُقفل 1402 · v56.30: حساب البند المثبَّت على الأمر (قرار المالك) وإلا 5901
+      lines: [L(trRefundDr(x) || dsAccOf(org, x, accIx), x.amount, 0), L(hd ? DS_PRE_ACC : fnd, 0, x.amount)]   // v56.45: سُلِّم نقده قبل الاعتماد ⇒ يُقفل 1402 · v56.30: حساب البند المثبَّت على الأمر (قرار المالك) وإلا 5901
     });
   });
   // 6) فواتير التوريد الآجلة وسداداتها المركزية (سدادات الفروع تدخل من قيود الورديات)
@@ -4295,6 +4303,8 @@ function closeAutoChecks(A, ops, month, org) {
       return [{ k: 'whtdue', ar: 'ضريبة الاستقطاع المستحقة عن ' + pm + ' وما قبله مُورَّدة (مدين 2107) — الموعد يوم ' + whtDueDay(org) + ' من ' + month, n: u > 0.004 ? 1 : 0, amt: u }]; })() : []),
     { k: 'unb', ar: 'كل قيود الشهر متوازنة', n: unb.length },
     { k: 'susp', ar: 'الحساب المعلّق 9999 رصيده صفر', n: Math.abs(susp) > 0.004 ? 1 : 0, amt: susp },
+    // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد — يمنعان القفل دائمًا أيضًا (trCloseBlock في doLock)
+    (() => { const rows = [...trHeldRows(ops, end), ...trShortRows(ops, end), ...trOrphanRows(ops, end, org)]; return { k: 'trheld', ar: 'لا ' + TR_HELD_LBL + ' ولا ' + TR_SHORT_LBL, n: rows.length, rows }; })(),
   ].map(x => ({ ...x, ok: !x.n }));
 }
 /* v56.46 (المراجعة الأمنية، قرار المجلس): مع البيع الآجل من الكاشير، مراجعة «فحص تفويض الآجل» مهمة إقفال يعتمدها غير منفذها — فيصير الضابط الكاشف شرطًا للإقفال */
@@ -4529,7 +4539,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.77';
+const APP_VER = 'v56.78';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -4600,6 +4610,79 @@ export { cvLive, cvApprRanges, cvApprAt, cvApprOpenFrom, cvNeedsAppr, cvApprove 
 export { posAppPricesOn, posAppPrice, posListPrice, posAppHasPrices, posPriceListErr };   // v56.47 (P4)
 export { WHT_ACC, whtOn, whtTypes, whtRateOk, whtTypeOk, whtOkTypes, whtSupOf, whtNonRes, whtPayBlock, whtAmtOf, whtApply, whtShares, whtRows };   // v56.47 (E7) ضريبة الاستقطاع
 export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
+/* v56.78 — إصلاح سلوك قائم (قرار المالك الصريح 2026-11-29، بعد المراجعة المحاسبية): التوريد «المستلم» في الخزينة يبقى «مستلمًا» دائمًا.
+   كان رفض الإغلاق (Approvals) يقلب كل توريداته «مرفوضة» ولو استُلمت، وإعادة ترحيله (ClosingForm) تحذف المستلم وتنشئ معلّقًا جديدًا —
+   فيختفي قيد استلام النقد الفعلي (tr:/trr:) رغم أن النقد دخل الخزينة. الآن: الرفض وإعادة الترحيل لا يمسّان المستلم (لا حالة ولا حذف)،
+   وأي فرق يُعالج بتوريد إضافي مستقل أو استرداد مستقل. حذف إغلاق استُلم توريده ممنوع على الجميع. يسري مطفأً ومفعّلًا (تصحيح لا ميزة). */
+const TR_KEPT_MSG = 'توريد هذا الإغلاق استُلم في الخزينة ويبقى «مستلمًا» — لا يُرفض ولا يُحذف؛ أي فرق يُعالج بتوريد إضافي أو استرداد مستقل';
+const TR_SHORT_MSG = 'المبلغ المورَّد في الإغلاق أقل من المستلم فعلًا في الخزينة — الفرق يُعالج باسترداد مستقل';
+const TR_DEL_MSG = 'لا يُحذف إغلاق استُلم توريده في الخزينة — التوريد المستلم يبقى؛ صحّح الفرق بتوريد أو استرداد مستقل';
+const trReceivedOf = (transfers, closingId) => (transfers || []).filter(t => t && t.closingId === closingId && t.status === 'received');
+/** رفض الإغلاق: توريداته غير المستلمة ⇒ «مرفوض»، والمستلمة كما هي */
+const trRejectPlan = (transfers, closingId) => (transfers || []).map(t => t && t.closingId === closingId && t.status !== 'received' ? { ...t, status: 'rejected' } : t);
+/** حفظ/إعادة ترحيل الإغلاق: يُحذف غير المستلم من توريداته فقط، ويبقى المستلم؛ والمرحَّل بمبلغ توريد أكبر من المستلم ⇒ توريد معلّق بالفرق وحده،
+    وأقل منه ⇒ لا توريد سالب آليًا بل تنبيه (short). mk(amount) ينشئ التوريد الجديد (معرّفه وحقوله من الشاشة) */
+function trResubmitPlan(transfers, closingId, submitted, amount, mk) {
+  const kept = trReceivedOf(transfers, closingId), got = Math.round(kept.reduce((a, t) => a + (Number(t.amount) || 0), 0) * 100) / 100;
+  const want = submitted ? Math.round((Number(amount) || 0) * 100) / 100 : 0, diff = Math.round((want - got) * 100) / 100;
+  let out = (transfers || []).filter(t => !(t && t.closingId === closingId && t.status !== 'received'));
+  if (submitted && diff > 0.004) out = [mk(diff), ...out];
+  return { transfers: out, kept: kept.length, got, diff, short: submitted && kept.length > 0 && diff < -0.004 };
+}
+/** حذف الإغلاق: ممنوع إن استُلم أي توريد له — رسالة المنع أو '' */
+const trDeleteBlock = (transfers, closingId) => trReceivedOf(transfers, closingId).length ? TR_DEL_MSG : '';
+/* قرارا المالك 2026-11-29 (بعد المراجعة الثانية) — يسريان بلا مفتاح:
+   (1) إغلاق مرفوض (أو أُعيد مسودة) وتوريده مستلم ⇒ نقد الفرع سالب مؤقتًا ⇒ «توريد مستلم لإغلاق مرفوض بانتظار إعادة التقديم» يمنع قفل الشهر حتى يُعاد تقديمه.
+   (2) إغلاق أُعيد تقديمه بنقد مورَّد أقل من المستلم ⇒ «فرق بانتظار استرداد» يمنع قفل الشهر بالمعاملة نفسها حتى يُسجَّل استرداد يغطيه.
+   ربط الاسترداد (محافظ، بآلية قائمة): أمر صرف من الخزينة (disbursements) يحمل closingRef = معرّف الإغلاق، ويُحتسب مرحّلًا فقط (dsLive) —
+   قيده قيد أمر الصرف القائم بحسب بنده وحسابه (يختاره المحاسب/المالك؛ لا معالجة محاسبية جديدة). الحالة محسوبة دائمًا من البيانات (لا علامة مخزّنة تتقادم). */
+const TR_HELD_LBL = 'توريد مستلم لإغلاق مرفوض بانتظار إعادة التقديم';
+const TR_SHORT_LBL = 'فرق بانتظار استرداد';
+const TR_REFUND_CAT = 'استرداد فرق توريد إغلاق';
+const TR_OVER_LBL = 'استرداد يتجاوز الفرق';
+const trWhyLbl = (w) => w === 'held' ? TR_HELD_LBL : w === 'over' ? TR_OVER_LBL : w === 'orphan' ? 'استرداد مرتبط بإغلاق غير موجود (قُيّد على المعلّق 9999)' : TR_SHORT_LBL;
+const trR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const trClNo = (c) => String(c.closingNo || c.transferReferenceNo || c.id || '');
+/** (1) الإغلاقات غير المقدَّمة (مرفوض/مسودة) وتوريدها مستلم — حتى end (اختياري) */
+function trHeldRows(ops, end) {
+  const T = (ops && ops.transfers) || [];
+  return ((ops && ops.closings) || []).filter(c => c && !['submitted', 'approved'].includes(c.status) && (!end || String(c.date || '') <= end))
+    .map(c => { const k = trReceivedOf(T, c.id); return k.length ? { id: c.id, date: c.date, branchId: c.branchId, branchName: c.branchName || '', no: trClNo(c), amount: trR2(k.reduce((a, t) => a + (Number(t.amount) || 0), 0)), why: 'held' } : null; }).filter(Boolean);
+}
+/** المسترد المرتبط بالإغلاق: أوامر صرف مرحّلة تحمل closingRef */
+const trRefunded = (ops, closingId) => trR2(((ops && ops.disbursements) || []).filter(x => x && x.closingRef === closingId && dsLive(x)).reduce((a, x) => a + (Number(x.amount) || 0), 0));
+/** (2) الإغلاقات المقدَّمة/المعتمدة: المستلم − المورَّد في الإغلاق − المسترد > 0 ⇒ «فرق بانتظار استرداد»؛
+    والمسترد أكثر من الفرق (أو بلا فرق) ⇒ «استرداد يتجاوز الفرق» بالزيادة (قرار المجلس) — كلاهما يمنع القفل */
+function trShortRows(ops, end) {
+  const T = (ops && ops.transfers) || [];
+  return ((ops && ops.closings) || []).filter(c => c && ['submitted', 'approved'].includes(c.status) && (!end || String(c.date || '') <= end)).map(c => {
+    const k = trReceivedOf(T, c.id), ref = trRefunded(ops, c.id); if (!k.length && !(ref > 0)) return null;
+    const got = trR2(k.reduce((a, t) => a + (Number(t.amount) || 0), 0)), want = trR2(c.transferredToMainTreasury), gap = trR2(got - want), amount = trR2(gap - ref);
+    const base = { id: c.id, date: c.date, branchId: c.branchId, branchName: c.branchName || '', no: trClNo(c), got, want, refunded: ref };
+    if (amount > 0.004) return { ...base, amount, why: 'short' };
+    const over = trR2(ref - Math.max(0, gap)); return ref > 0 && over > 0.004 ? { ...base, amount: over, why: 'over' } : null;
+  }).filter(Boolean);
+}
+/** (قرار المجلس) تشخيص قراءة فقط لبيانات قديمة: توريد «مرفوض» يحمل receivedAt/receivedBy — قلبه الخلل القديم بعد استلامه؛ لا تغيير آلي */
+const trFlippedRows = (ops) => ((ops && ops.transfers) || []).filter(t => t && t.status === 'rejected' && (t.receivedAt || t.receivedBy))
+  .map(t => ({ id: t.id, closingId: t.closingId || '', date: t.date || '', branchName: t.branchName || '', amount: trR2(t.amount), receivedAt: t.receivedAt || '', receivedBy: t.receivedBy || '', ref: t.referenceNo || '' }));
+/** منع قفل الشهر حتى m (YYYY-MM) — يسري دائمًا (لا يتبع مفتاح قائمة الإقفال): نص المنع أو '' */
+const TR_ORPHAN_LBL = 'استرداد مرتبط بإغلاق غير موجود (قُيّد على المعلّق 9999)';
+/** (قرار المجلس) أوامر استرداد مرحّلة لا يُعرف فرع إغلاقها — يُقيَّد مدينها على 9999 كما المحرك: بلا closingBr والإغلاق غير موجود،
+    أو فرعها غير معرّف في المنشأة (org اختياري). يمنع القفل دائمًا (هذه الصفوف وحدها — لا كل رصيد 9999) */
+function trOrphanRows(ops, end, org) {
+  const C = new Map(((ops && ops.closings) || []).map(c => [c && c.id, c])), B = org ? new Set((org.branches || []).map(b => b && b.id)) : null;
+  return ((ops && ops.disbursements) || []).filter(x => x && x.category === TR_REFUND_CAT && x.closingRef && dsLive(x) && (!end || String(x.postDate || x.date || '') <= end)).map(x => {
+    const b = x.closingBr || (C.get(x.closingRef) || {}).branchId;
+    return !b || (B && !B.has(b)) ? { id: x.id, date: String(x.postDate || x.date || ''), branchId: b || '', branchName: x.beneficiary || '', no: x.closingRef, amount: trR2(x.amount), why: 'orphan' } : null;
+  }).filter(Boolean);
+}
+function trCloseBlock(ops, m, org) {
+  const end = m + '-31', L = [...trHeldRows(ops, end), ...trShortRows(ops, end), ...trOrphanRows(ops, end, org)];
+  if (!L.length) return '';
+  return L.map(r => trWhyLbl(r.why) + ': ' + r.date + ' · ' + r.branchName + ' · ' + money(r.amount) + ' ر.س · إغلاق ' + r.no).join('؛ ');
+}
+export { TR_KEPT_MSG, TR_SHORT_MSG, TR_DEL_MSG, trReceivedOf, trRejectPlan, trResubmitPlan, trDeleteBlock, TR_HELD_LBL, TR_SHORT_LBL, TR_REFUND_CAT, trHeldRows, trShortRows, trRefunded, trCloseBlock, TR_OVER_LBL, trWhyLbl, trFlippedRows, TR_ORPHAN_LBL, trOrphanRows };
 export { DS_PRE_ACC, dsPreRanges, dsPreAt, dsPreOpen, dsPreFrom, dsHanded, dsPreOpenItem, dsCashMoves, dsHandCheck, dsDupScan };   // v56.45 T1/T7
 export { DS_BLOCKED, dsRanges, dsRouteAt, dsRouteOpen, dsLive, dsBlockReason, dsOpenFrom, dsMapOf, dsAccOk, dsAccOf, dsPostDate, dsFundOf, dsCashOut, dsBankOk, lockedLedgerSig };   // v56.29
 export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braHistCodes, flRecsMem, BRA_FL_MSG, braLedgerGate, braWillAlloc, braSyncWith, braLedgerLoad, braHoldCode, braIsHold, branchAcctHolding, BRA_MIN_CV, braReleasePlan, branchAcctNext, branchAcctFill, branchAcctSync, braAssignedCodes, braCodeOf, branchAcctUnsaved, branchAcctErrors, branchAcctRows };   // v56.73 ربط حسابات الفروع
@@ -5405,6 +5488,8 @@ function PlatformApp() {
       if (negs.length) { lastWriteErr.current = 'neg'; lastNegMsg.current = negStockMsg(orgNow.current, negs); return false; }
       // v56.76 قرار المالك (ب): إلغاء/حذف عنصر مخزون معتمد أو مرحّل للمدير والمركز فقط (كما قواعد ops_rec)
       if (opsrVoidBlock(meNow.current && meNow.current.role, latest, next).length) { lastWriteErr.current = 'opsrvoid'; return false; }
+      // v56.78 قرار المالك (O2): إلغاء توريد مستلم/أمر صرف مرحّل/وردية مغلقة للمالك والمالية والإدارة العليا — والنسخ مفعّل فقط
+      if (opstVoidBlock(orgNow.current, meNow.current && meNow.current.role, latest, next).length) { lastWriteErr.current = 'opstvoid'; return false; }
       // v33.2: الحارس المركزي لتكرار الفواتير — يُفحص على أحدث نسخة سحابية (يمنع النقرتين والتصادم بين جهازين)
       const dups = findDupInvoices(latest, next);
       if (dups.length) { lastWriteErr.current = 'dup'; lastDupMsg.current = dups[0].msg + (dups.length > 1 ? ' (+' + (dups.length - 1) + ' أخرى)' : ''); return false; }
@@ -5485,19 +5570,21 @@ function PlatformApp() {
     // v51.9: صلاحية التعديل الشخصية (log.perm) تحل محل فحص الدور لهذا السجل بعينه
     if (log?.perm ? !(Array.isArray(log.perm.rec) ? log.perm.rec : [log.perm.rec]).every(r => canEditRec(me, log.perm.kind, r)) : (log?.need && !capOK(me?.role, log.need))) { say(log?.perm ? 'لا تملك صلاحية تعديل هذا السجل — يحددها مسؤول النظام لكل مستخدم' : 'لا تملك صلاحية هذا الإجراء — تواصل مع مدير النظام', 'no'); return false; }
     // v41.9: نلتقط قائمة الإغلاقات قبل/بعد آخر تطبيق للتعديل لنسخ الفرق إلى السجلات المستقلة (إن فُعّلت)
-    let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null, opB = {}, opA = {};
+    let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null, opB = {}, opA = {}, otB = {}, otA = {};
     // v42.2: علامات العرض (_clr*) لا تُحفظ أبدًا — تُنزع من أي إغلاق قبل الكتابة
     const unflag = (c) => { if (!c || typeof c !== 'object' || !Object.keys(c).some(k => k.startsWith('_clr'))) return c; const o = {}; Object.keys(c).forEach(k => { if (!k.startsWith('_clr')) o[k] = c[k]; }); return o; };
     const ok = await writeOps(d => { let r = mutator(d); if (r && Array.isArray(r.invoices) && r.invoices !== d.invoices) { const st = pjStamp(d.invoices, r.invoices); if (st !== r.invoices) r = { ...r, invoices: st }; } if (r && Array.isArray(r.closings)) r.closings = r.closings.map(unflag); if (r) P3_COLS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.75: علامات العرض لا تُحفظ */ if (r) OPSR_KINDS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.77: ولا علامات المخزون (_opsr*) — قبل النسخ إلى ops_rec أيضًا */ clBefore = d.closings; clAfter = r && r.closings; poBefore = d.posOrders; poAfter = r && r.posOrders; mcBefore = d.mktConsents; mcAfter = r && r.mktConsents; mmBefore = d.mktMerges; mmAfter = r && r.mktMerges; jmBefore = d.journalManual; jmAfter = r && r.journalManual;
       fdB = { pi: d.invoices, si: d.salesInvoices, cv: d.cashVouchers }; fdA = r ? { pi: r.invoices, si: r.salesInvoices, cv: r.cashVouchers } : {};
-      opB = {}; opA = {}; OPSR_KINDS.forEach(k => { opB[k] = d[k]; opA[k] = r ? r[k] : undefined; }); return r; });   // v56.76 المخزون → ops_rec
+      opB = {}; opA = {}; OPSR_KINDS.forEach(k => { opB[k] = d[k]; opA[k] = r ? r[k] : undefined; });   // v56.76 المخزون → ops_rec
+      otB = {}; otA = {}; OPST_KINDS.forEach(k => { otB[k] = d[k]; otA[k] = r ? r[k] : undefined; }); return r; });   // v56.78 الخزينة والرواتب → ops_rec
     if (ok && clAfter && clAfter !== clBefore && clrOn(orgNow.current)) clrQueue(clBefore, clAfter);   // بالخلفية وبالترتيب — لا يؤخر الحفظ
     if (ok && poAfter && poAfter !== poBefore && posrOn(orgNow.current)) posrQueue(poBefore, poAfter);
     if (ok && mcAfter && mcAfter !== mcBefore && grrOn(orgNow.current)) { const nw = mkcDiff(mcBefore, mcAfter); if (nw.length) grrQueue('mkc', nw); }   // v56.17 الموافقات → mkt_consents   // v56.4 (POS 2a) نسخ الفواتير لسجلاتها المحمية — بالخلفية
     if (ok && mmAfter && mmAfter !== mmBefore && mkmOn(orgNow.current)) { const nw = mkmDiff(mmBefore, mmAfter); if (nw.length) mkmQueue(nw); }   // v56.36 الدمج → mkt_merges
     if (ok && jmAfter && jmAfter !== jmBefore && fjOn(orgNow.current)) fjQueue(jmBefore, jmAfter);   // v49.0 القيود اليدوية → fin_journal
     if (ok && fjOn(orgNow.current) && ['pi', 'si', 'cv'].some(k => fdA[k] && fdA[k] !== fdB[k])) fdQueue(fdB, fdA);   // v49.0 الفواتير والسندات → fin_docs
-    if (ok && opsrHook(orgNow.current, opB, opA)) opsrQueue(opB, opA);   // v56.76 المرحلة 3: سجلات المخزون → ops_rec (مطفأ افتراضيًا — بالخلفية)
+    if (ok && opsrHook(orgNow.current, opB, opA)) opsrQueue(opB, opA);
+    if (ok && opstHook(orgNow.current, otB, otA)) opstQueue(otB, otA);   // v56.78 المرحلة 3: الخزينة والرواتب → ops_rec (مطفأ افتراضيًا — بالخلفية)   // v56.76 المرحلة 3: سجلات المخزون → ops_rec (مطفأ افتراضيًا — بالخلفية)
     if (!ok) {
       // v27.1: رسالة تُسمّي السبب — رفض صلاحيات الخادم (عضوية الحساب لا تحمل فرعه) يختلف تمامًا عن انقطاع الشبكة
       const k = lastWriteErr.current;
@@ -5505,6 +5592,7 @@ function PlatformApp() {
       else if (k === 'dupclose') say('لم يُحفظ — ' + lastDupMsg.current, 'no');
       else if (k === 'neg') say('لم يُحفظ — ' + lastNegMsg.current, 'no');
       else if (k === 'opsrvoid') say('لم يُحفظ — ' + OPSR_VOID_MSG, 'no');
+      else if (k === 'opstvoid') say('لم يُحفظ — ' + OPST_VOID_MSG, 'no');
       else if (k === 'quota') say(QUOTA_MSG(), 'no');
       else if (k === 'locked') say('لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no');
       else if (k === 'denied') say('رفض الخادم حفظ بيانات فرعك (صلاحيات، لا اتصال): عضوية حسابك على الخادم لا تحمل هذا الفرع — اطلب من مسؤول النظام «مزامنة صلاحيات الأعضاء» من الفروع والمستخدمين ثم أعد الدخول', 'no');
@@ -10944,10 +11032,11 @@ function normalizeSupPays(arr) {
 /* ================= الخزينة الرئيسية ================= */
 /* Treasury: نُقل إلى mods/acct/Treasury.jsx (تحميل كسول) */
 
-function DisbursementForm({ org, me, balance, commit, say, onClose }) {
+function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
   const [f, setF] = useState({
     date: today(), category: 'توريد مواد خام مركزي', amount: 0,
-    beneficiary: '', method: 'bank_transfer', reference: ''
+    beneficiary: '', method: 'bank_transfer', reference: '',
+    ...(preset || {})   // v56.78: استرداد فرق توريد إغلاق — closingRef والمبلغ والبيان من الخزينة
   });
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
   const save = async () => {
@@ -10959,7 +11048,9 @@ function DisbursementForm({ org, me, balance, commit, say, onClose }) {
     const st0 = dsOpenFrom(org); if (st0 && String(f.date || today()) < st0) return say('تاريخ الأمر يسبق بداية ضوابط أوامر الصرف (' + st0 + ') — استخدم تاريخًا من ' + st0, 'no');
     const why = dsBlockReason(org, { ...f, date: f.date || today() }); if (why) return say(why, 'no');
     const route = dsRouteAt(org, f.date || today()); const direct = !route || jeOwner(me);
-    const mAcc = route ? String(dsMapOf(org)[f.category] || '') : '';   // v56.30: يُثبَّت حساب البند وقت الإنشاء
+    const isRef = f.category === TR_REFUND_CAT && !!f.closingRef;   // v56.78: استرداد فرق توريد — لا حساب مصروف أبدًا (قيده صندوق/بنك فرع الإغلاق)
+    if (f.category === TR_REFUND_CAT && !f.closingRef) return say('استرداد فرق التوريد يُسجَّل من الخزينة على إغلاقه فقط', 'no');
+    const mAcc = route && !isRef ? String(dsMapOf(org)[f.category] || '') : '';   // v56.30: يُثبَّت حساب البند وقت الإنشاء
     const bank = route && f.method !== 'cash' ? String(f.fundAcc || '1201') : '';   // v56.31 T3
     if (bank && !dsBankOk(org, bank)) return say('البنك المختار غير معرّف — اختر البنك التجميعي أو بنك فرع', 'no');
     const hand = !!f.handed && route && !direct && dsPreOpen(org);   // v56.45 T1
@@ -10987,11 +11078,13 @@ function DisbursementForm({ org, me, balance, commit, say, onClose }) {
       </div>
       <div className="grid g2">
         <Field label="بند الصرف">
-          <select className="sel" value={f.category} onChange={e => set('category', e.target.value)}>
+          <select className="sel" value={f.category} disabled={f.category === TR_REFUND_CAT} onChange={e => set('category', e.target.value)}>
+            {f.category === TR_REFUND_CAT && <option value={TR_REFUND_CAT}>{TR_REFUND_CAT}</option>}
             {['توريد مواد خام مركزي', 'إيجارات الفروع', 'صرف رواتب', 'سداد موردين', 'صيانة وتشغيل',
               'ضريبة القيمة المضافة', 'مصاريف إدارية'].filter(c => !(dsRouteAt(org, f.date || today()) && DS_BLOCKED[c])).map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          {dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-acc style={{ marginTop: 4 }}>يُسجَّل على الحساب: <b className="num">{dsMapOf(org)[f.category] || '5901'}</b></div>}
+          {f.category === TR_REFUND_CAT ? <div className="hint" data-ds-refund style={{ marginTop: 4 }}>تحويل نقد داخلي: مدين صندوق فرع الإغلاق (أو بنكه بالتحويل البنكي) / دائن الخزينة — لا مصروف</div>
+            : dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-acc style={{ marginTop: 4 }}>يُسجَّل على الحساب: <b className="num">{dsMapOf(org)[f.category] || '5901'}</b></div>}
           {dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-hint style={{ marginTop: 4 }}>سداد الموردين والضريبة والرواتب لا تُصرف من هنا: {Object.values(DS_BLOCKED).join(' · ')}</div>}
         </Field>
         <Field label="تاريخ الصرف">
@@ -18250,7 +18343,8 @@ function opsRecMirrorOf(org, col) {
   if (col === 'journalManual') return { to: 'fin_journal', on: fjOn(org), read: finReadOn(org) ? 'on' : 'off', flag: 'finRecords' };   // v56.75
   if (col === 'mktConsents') return { to: 'mkt_consents', on: grrOn(org), read: 'none', flag: 'growthRecords' };
   if (col === 'mktMerges') return { to: 'mkt_merges', on: mkmOn(org), read: mkmSrcOn(org) ? 'verify' : 'off', flag: 'growthRecords' };
-  if (OPSR_KINDS.includes(col)) return { to: 'ops_rec', on: opsrOn(org), read: opsrReadOn(org) ? 'on' : 'off', flag: 'opsRecords.inv' };   // v56.76 A1-مخزون: نسخ موازٍ — v56.77: مفتاح القراءة (الفترة المفتوحة) مبني
+  if (OPSR_KINDS.includes(col)) return { to: 'ops_rec', on: opsrOn(org), read: opsrReadOn(org) ? 'on' : 'off', flag: 'opsRecords.inv' };
+  if (OPST_KINDS.includes(col)) return { to: 'ops_rec', on: opstOn(org), read: 'none', flag: 'opsRecords.trs' };   // v56.78 الخزينة والرواتب: نسخ موازٍ فقط   // v56.76 A1-مخزون: نسخ موازٍ — v56.77: مفتاح القراءة (الفترة المفتوحة) مبني
   return null;
 }
 function opsRecInventory(org, ops) {
@@ -18298,6 +18392,52 @@ const OPSR_POLICY = {
   stockCounts: { sc: 'any', fin: false, ev: false, st: ['posted', 'void'], fz: ['posted'],
     tr: { posted: [] }, sh: [], apr: '', sod: false, vo: OPSR_VOID_ROLES } };
 const OPSR_AR = { stockMoves: 'حركات المستودع الرئيسي', whMoves: 'حركات مستودعات الفروع', whTransfers: 'التحويلات المخزنية', wasteRequests: 'طلبات اعتماد الهدر', countSessions: 'جلسات الجرد الأعمى', stockCounts: 'سجل الجرد' };
+/* ══════ v56.78 — المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية في ops_rec نفسها — «نسخ موازٍ» فقط (§3.1 الخطوة 1، §3.3 الأولوية 4) ══════
+   • المفتاح org.opsRecords.trs.on — منفصل عن المخزون (inv) ومطفأ افتراضيًا. مطفأ ⇒ لا قراءة ولا كتابة إطلاقًا (opstHook).
+   • جدول السياسات OPST_POLICY = opsPolT(t) في firestore.rules حرفيًا (اختبار انجراف tests/phase3-78.test.mjs) — بالحقول نفسها لـ v56.76،
+     وapr جديدان: 'central' (الدخول إلى الثابت للمركز والمدير — استلام التوريد كما شاشة الخزينة) و'roles' (الانتقال إلى المرحّل لأدوار ar —
+     اعتماد أمر الصرف كما canApproveJe، والإنشاء «مرحّلًا» مباشرة لهم وحدهم — قرار المالك O4 أ).
+   • قرارات المالك بعد المراجعتين (2026-11-29): O2 الإلغاء بعد الثبات للمالك والمالية والإدارة العليا (OPST_VOID_ROLES + opstVoidBlock والنسخ مفعّل)،
+     O3 قراءة الحساسة لأدوار OPST_READ_ROLES، O4 ب المبلغ ثابت بأثر سابق مقفل (amtH)، A5 الإنشاء/البذر/المطابقة على يوم الأثر، A6 مفتاح بتاريخ العمل.
+     O1 (ثبات السلف والدفتر والسداد والتسويات بعد الإنشاء) مؤجَّل إلى v56.79 مع تعديل مسارات التطبيق — لا تغيير في سياستها هنا.
+   • النطاق كما الملف اليوم: ما في الملف المركزي (السلف والخصوم، أوامر الصرف، الالتزامات الثابتة، دفتر الشركاء والرواتب، السداد المركزي،
+     تسويات التطبيقات) سجل مركزي (فرعه '') يقرؤه ويكتبه المركز والمدير وحدهما — كما rms8_core — لا الفروع أبدًا (بيانات رواتب حساسة).
+     التوريدات وورديات نقطة البيع ومبيعات المنتجات سجلات فرعها كما ملف الفرع.
+   • الحالة من المصدر: ما لا حالة له في التطبيق ويُعدَّل ويُحذف اليوم بقفل الفترة وحده «نشط» (active) — لا «ثبات» لم يفرضه التطبيق (يحتاج قرار المالك).
+   • لا استثناء تلقائي في هذه الأنواع: كلها أفعال مستخدم منفصلة (لا يُعاد حسابها مع كل حفظ كحركات خصم المبيعات). */
+const OPST_KINDS = ['transfers', 'disbursements', 'advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements', 'posShifts', 'productSales'];
+/** معتمدو أمر الصرف = canApproveJe (المالك: system_admin/general_management، والمحاسب والإدارة المالية) */
+const OPST_DS_APPROVERS = ['system_admin', 'general_management', 'finance_department', 'accountant'];
+/** قرار المالك 2026-11-29 (O2): إلغاء توريد مستلم أو أمر صرف مرحّل أو وردية مغلقة للمالك والمالية والإدارة العليا فقط — لا المكتب الرئيسي
+    (قائمة مستقلة عن المخزون الذي يبقى على أدواره الأربعة OPSR_VOID_ROLES) — = vo في opsPolT وحارس الحفظ opstVoidBlock */
+const OPST_VOID_ROLES = ['system_admin', 'finance_department', 'general_management'];
+const OPST_VOID_MSG = 'إلغاء التوريد المستلم أو أمر الصرف المرحّل أو الوردية المغلقة للمالك أو المالية أو الإدارة العليا — اطلب الإلغاء';
+/** قرار المالك (O3): قراءة سجلات الخزينة والرواتب المركزية الحساسة (أوامر الصرف، السلف، دفتر الرواتب والشركاء، السداد، التسويات، الالتزامات)
+    لمسؤول النظام والإدارة العليا وأدوار المالية (الإدارة المالية، المحاسب) والمراجعة (المراجع المالي للعرض بديلًا عن التدقيق الداخلي) —
+    لا لكل نطاق «all» (المكتب الرئيسي ومراقب التكاليف خارجها — تأكيد المالك 2026-11-29). لا أدوار موارد بشرية أو تدقيق داخلي مستقلة في ROLES اليوم. = trsReaders() في القواعد */
+const OPST_READ_ROLES = ['system_admin', 'general_management', 'finance_department', 'accountant', 'accountant_view'];   // تأكيد المالك 2026-11-29: بلا head_office
+const OPST_SENS = ['disbursements', 'advances', 'fixedExpenses', 'ledgerEntries', 'closingInvPays', 'appSettlements'];
+/** الأنواع التي يقرؤها الدور من سجلات الخزينة (الفرعية للجميع بنطاقهم، والحساسة لأدوار OPST_READ_ROLES) */
+const opstReadKinds = (role, adm) => OPST_KINDS.filter(k => !OPST_SENS.includes(k) || adm || OPST_READ_ROLES.includes(role));
+const OPST_ACT = (fin) => ({ sc: 'central', fin, ev: false, st: ['active', 'void'], fz: [], tr: { active: ['active'] }, sh: [], apr: '', sod: false, vo: OPST_VOID_ROLES });
+const OPST_POLICY = {
+  transfers: { sc: 'any', fin: true, ev: false, st: ['pending', 'received', 'rejected', 'void'], fz: ['received'],
+    tr: { pending: ['pending', 'received', 'rejected'], received: [], rejected: [] }, sh: [], apr: 'central', sod: false, vo: OPST_VOID_ROLES },
+  disbursements: { sc: 'central', fin: true, ev: true, st: ['pending', 'posted', 'rejected', 'withdrawn', 'void'], fz: ['posted'],
+    tr: { pending: ['pending', 'posted', 'rejected', 'withdrawn'], posted: [], rejected: ['rejected'], withdrawn: ['withdrawn'] }, sh: [], apr: 'roles', sod: false, vo: OPST_VOID_ROLES },   // ar = OPST_DS_APPROVERS (dsApprovers() في القواعد) وamtH/cH/hd/rd لأمر الصرف بالنوع — خارج الجدول (حد 1000 عملية)
+  advances: OPST_ACT(true),
+  fixedExpenses: OPST_ACT(false),
+  ledgerEntries: OPST_ACT(true),
+  closingInvPays: OPST_ACT(true),
+  appSettlements: OPST_ACT(true),
+  posShifts: { sc: 'any', fin: false, ev: false, st: ['open', 'closed', 'void'], fz: ['closed'],
+    tr: { open: ['open', 'closed'], closed: [] }, sh: [], apr: '', sod: false, vo: OPST_VOID_ROLES },
+  productSales: { ...OPST_ACT(false), sc: 'any' } };
+const OPST_AR = { transfers: 'توريدات الإغلاق للخزينة', disbursements: 'أوامر الصرف', advances: 'السلف والخصوم والإضافي', fixedExpenses: 'الالتزامات الثابتة للفروع', ledgerEntries: 'دفتر الشركاء والرواتب',
+  closingInvPays: 'السداد المركزي لمشتريات الورديات', appSettlements: 'تسويات تطبيقات التوصيل', posShifts: 'ورديات نقطة البيع', productSales: 'مبيعات المنتجات المستوردة' };
+/** جدول السياسات الموحّد للمكتبة (المخزون ثم الخزينة) — null لنوع خارجهما */
+const opsPolOf = (k) => OPSR_POLICY[k] || OPST_POLICY[k] || null;
+const opstOn = (org) => !!(org && org.opsRecords && org.opsRecords.trs && org.opsRecords.trs.on);
 const OPSR_BATCH = 50, OPSR_MAX = 200000;
 const OPSR_DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;   // = orDay في القواعد
 const opsrOn = (org) => !!(org && org.opsRecords && org.opsRecords.inv && org.opsRecords.inv.on);
@@ -18309,47 +18449,82 @@ const opsrKey = (kind, id) => kind + '_' + opsrSrc(id);
 const opsrSaleAuto = (x) => !!(x && x.auto === true && x.kind === 'sale' && x.id != null
   && String(x.id) === 'sl_' + x.branchId + '_' + x.date + '_' + x.itemId);
 function opsrStatus(kind, x) {
-  if (!x || typeof x !== 'object' || !OPSR_POLICY[kind]) return null;
+  const P = opsPolOf(kind); if (!x || typeof x !== 'object' || !P) return null;
   if (kind === 'stockMoves' || kind === 'whMoves') return (x.auto || (x.kind === 'purchase' && x.unitCost == null)) ? 'active' : 'posted';
   if (kind === 'stockCounts') return 'posted';
-  const s = String(x.status || ''); return s !== 'void' && OPSR_POLICY[kind].st.includes(s) ? s : null;
+  if (P.st.length === 2 && P.st[0] === 'active') return 'active';   // v56.78: ما لا حالة له في التطبيق (السلف، الدفتر، السداد…)
+  if (kind === 'disbursements' && !x.status) return 'posted';   // v56.78: أمر صرف قديم بلا حالة = مرحّل (dsLive)
+  const s = String(x.status || ''); return s !== 'void' && P.st.includes(s) ? s : null;
 }
 /** يوم العمل المحلي لنص وقت (today()/isoD) — النص بلا وقت يؤخذ كما هو */
 const opsrLocalDay = (t) => { const s = String(t || ''); if (!/T\d/.test(s)) return s.slice(0, 10); const d = new Date(s); return isNaN(d) ? s.slice(0, 10) : isoD(d); };
 /** تاريخ العمل الثابت للسجل: تاريخ الحركة، وللتحويل يوم إنشائه المحلي (ثابت من الطلب حتى الاستلام) */
-const opsrDate = (kind, x) => kind === 'whTransfers' ? opsrLocalDay(x.at) : String(x.date || '').slice(0, 10);
+const opsrDate = (kind, x) => kind === 'whTransfers' ? opsrLocalDay(x.at) : OPST_DATE[kind] ? OPST_DATE[kind](x) : String(x.date || '').slice(0, 10);
+/** v56.78 تاريخ العمل لأنواع الخزينة — كما يقيّده المحرك اليوم: السلفة بتاريخها وإلا منتصف شهرها (buildAccounting)، والالتزام الثابت أول شهره،
+    ومبيعات المنتجات نهاية فترتها (to || from)، والوردية يوم فتحها؛ والباقي بتاريخه */
+const OPST_DATE = { advances: (x) => String(x.date || '').slice(0, 10) || (x.month ? String(x.month).slice(0, 7) + '-15' : ''),
+  fixedExpenses: (x) => x.month ? String(x.month).slice(0, 7) + '-01' : String(x.date || '').slice(0, 10),
+  productSales: (x) => String(x.to || x.from || '').slice(0, 10), posShifts: (x) => String(x.date || '').slice(0, 10) || opsrLocalDay(x.openedAt) };
+/** v56.78 يوم من حقل تاريخ أو وقت (approvedAt…) — '' إن لم يصلح */
+const opsrDayOf = (v) => { const d = opsrLocalDay(v); return OPSR_DAY.test(d) ? d : ''; };
 /** تاريخ الأثر (ev): الاستلام، وإلا الصرف، وإلا يوم الإنشاء — لا يرجع للخلف */
 function opsrEff(kind, x) {
-  if (!OPSR_POLICY[kind].ev) return null;
+  if (!opsPolOf(kind).ev) return null;
+  // v56.78 أمر الصرف: آخر يوم أثر (التسليم، الاعتماد/الرفض/السحب، الاسترداد) — لا يرجع للخلف؛ القفل على الانتقال لا على يوم إنشائه (كما decideDs/recDs)
+  if (kind === 'disbursements') { let e = opsrDate(kind, x); [x.cashAt, x.postDate, x.recAt, x.approvedAt, x.rejectedAt, x.withdrawnAt].forEach(v => { const d = opsrDayOf(v); if (d > e) e = d; }); return e; }
   const s = opsrStatus(kind, x);
   if (s === 'received' && x.receivedDate) return String(x.receivedDate).slice(0, 10);
   if ((s === 'sent' || s === 'received') && x.sentDate) return String(x.sentDate).slice(0, 10);
   return opsrDate(kind, x);
 }
 /** بصمة الكميات المصروفة (sh): sha256 للأزواج [الصنف، المصروف] بالترتيب */
-const opsrSentH = (kind, x) => OPSR_POLICY[kind].sh.includes(opsrStatus(kind, x)) ? sha256Hex(JSON.stringify((x.lines || []).map(l => [String(l && l.itemId || ''), Number(l && l.qtySent) || 0]))) : null;
-const opsrBranch = (kind, x) => OPSR_POLICY[kind].sc === 'central' ? '' : String(x.branchId || '');
+const opsrSentH = (kind, x) => opsPolOf(kind).sh.includes(opsrStatus(kind, x)) ? sha256Hex(JSON.stringify((x.lines || []).map(l => [String(l && l.itemId || ''), Number(l && l.qtySent) || 0]))) : null;
+const opsrBranch = (kind, x) => opsPolOf(kind).sc === 'central' ? '' : String(x.branchId || '');
 /** المحتوى: السجل كما في الملف بلا علامات العرض (_*) — والنصوص الكبيرة (صور base64) «[ملف]» كما clrData */
 const opsrData = (x) => { const o = {}; Object.keys(x || {}).forEach(k => { if (!k.startsWith('_')) o[k] = x[k]; }); return clrData(o); };
+/** v56.78 (A5 قرار المجلس): يوم القفل للإنشاء والبذر والمطابقة — تاريخ الأثر للأنواع ذات الأثر (التحويل، أمر الصرف)، وإلا التاريخ */
+const opsrLockDay = (kind, x) => { const e = opsrEff(kind, x); return e != null ? e : opsrDate(kind, x); };
+/** v56.78 (A6 قرار المجلس): مفتاح سجل الخزينة يحمل تاريخ عمله — <kind>_<src>_<YYYYMMDD> (حتمي). تغيّر التاريخ (سلفة، شهر الالتزام، فترة المبيعات)
+    ⇒ مفتاح جديد ⇒ إلغاء القديم وإنشاء الجديد (القواعد تُثبّت date في التعديل). المخزون بمفتاحه القائم <kind>_<src> بلا تغيير.
+    المفتاح الأطول من 110 ⇒ h_<أول 48 من sha256(المعرّف|التاريخ)> */
+const opsrSrcOf = (kind, x) => { if (!OPST_KINDS.includes(kind)) return opsrSrc(x.id);
+  const b = opsrSrc(x.id), d = String(opsrDate(kind, x) || '').replace(/-/g, ''), s0 = b + '_' + d;
+  return s0.length <= 110 ? s0 : 'h_' + sha256Hex(String(x.id) + '|' + d).slice(0, 48); };
+const opsrKeyOf = (kind, x) => kind + '_' + opsrSrcOf(kind, x);
+/** v56.78 (O4 ب): المبلغ بالهللات لأمر الصرف (am) — ثابت إن كان يوم الأثر السابق مقفلًا */
+const OPST_AM = (kind) => kind === 'disbursements';   // أمر الصرف: amtH وcH وhd/rd
+const opsrAmtH = (kind, x) => OPST_AM(kind) ? Math.round((Number(x && x.amount) || 0) * 100) : null;
+/** v56.78 (مجلس — أمان): يوما حدثي أمر الصرف المرفوعان — تسليم النقد (hd = cashAt) والاسترداد (rd = recAt)؛ القواعد تسمح بتقدّم eff بهما مرة واحدة */
+// (مجلس — أمان S2): يوم حدث في فترة مقفلة لا يُرفع عند «نسخ القائم» (x._lt = تاريخ الإقفال من opsrSeed) — يبقى السجل بلا hd/rd ولا يتقدم eff بهما
+const opsrEvDays = (kind, x) => { if (!OPST_AM(kind)) return {}; const lt = (x && x._lt) || '', ok = (d) => d && (!lt || d > lt);
+  const h = opsrDayOf(x && x.cashAt), r = opsrDayOf(x && x.recAt); return { ...(ok(h) ? { hd: h } : {}), ...(ok(r) ? { rd: r } : {}) }; };
+/** v56.78 (مجلس — أمان S1): بصمة المحتوى المثبَّت لأمر الصرف (البند، الحساب، مصدر الصرف، المستفيد، الطريقة، المرجع، الإغلاق المرتبط) —
+    ثابتة ما دام يوم إنشائه مقفلًا إلا مع انتقال الاعتماد (معلّق ← مرحّل) */
+const OPST_DS_PIN = ['category', 'acc', 'fundAcc', 'beneficiary', 'method', 'reference', 'closingRef', 'closingBr'];
+const opsrCH = (kind, x) => OPST_AM(kind) ? sha256Hex(JSON.stringify(OPST_DS_PIN.map(k => x && x[k] != null ? String(x[k]) : ''))) : null;
+/** حركة خصم المبيعات التلقائية تخص أنواع المخزون وحدها (v56.78: لا استثناء في الخزينة) */
+const opsrAutoOf = (kind, x) => OPSR_KINDS.includes(kind) && opsrSaleAuto(x);
 function opsrOk(kind, x) {
-  if (!x || x.id == null || x.id === '' || opsrSaleAuto(x)) return false;
+  if (!x || x.id == null || x.id === '' || opsrAutoOf(kind, x)) return false;
   const b = opsrBranch(kind, x), d = opsrDate(kind, x), e = opsrEff(kind, x);
   return OPSR_DAY.test(d) && (e == null || (OPSR_DAY.test(e) && e >= d)) && (b === '' || /^[A-Za-z0-9_-]{1,80}$/.test(b)) && opsrStatus(kind, x) != null;
 }
-const opsrSpec = (kind) => ({ kind, col: 'ops_rec', src: kind, live: (L) => (L || []).filter(x => x && !opsrSaleAuto(x)),
-  ok: (x) => opsrOk(kind, x), delOk: (p) => opsrOk(kind, p), key: (x) => opsrKey(kind, x.id),
+const opsrSpec = (kind) => ({ kind, col: 'ops_rec', src: kind, live: (L) => (L || []).filter(x => x && !opsrAutoOf(kind, x)),
+  ok: (x) => opsrOk(kind, x), delOk: (p) => opsrOk(kind, p), key: (x) => opsrKeyOf(kind, x),
   data: opsrData, digest: (x, d) => sha256Hex(d), state: (x) => opsrStatus(kind, x),
-  editable: (p) => !OPSR_POLICY[kind].fz.includes(opsrStatus(kind, p)),
-  lift: (x) => { const date = opsrDate(kind, x), eff = opsrEff(kind, x), sh = opsrSentH(kind, x);
-    return { kind, src: opsrSrc(x.id), branchId: opsrBranch(kind, x), date, ym: date.slice(0, 7), ...(eff != null ? { eff } : {}), status: opsrStatus(kind, x), ...(sh ? { sentH: sh } : {}) }; },
-  cmpKeys: ['status', 'branchId', 'date', 'eff', 'sentH'], recOf: (r) => !!r && r.kind === kind, uniq: true });
+  editable: (p) => !opsPolOf(kind).fz.includes(opsrStatus(kind, p)),
+  lift: (x) => { const date = opsrDate(kind, x), eff = opsrEff(kind, x), sh = opsrSentH(kind, x), am = opsrAmtH(kind, x), ev = opsrEvDays(kind, x), ch = opsrCH(kind, x);
+    return { kind, src: opsrSrcOf(kind, x), branchId: opsrBranch(kind, x), date, ym: date.slice(0, 7), ...(eff != null ? { eff } : {}), status: opsrStatus(kind, x), ...(sh ? { sentH: sh } : {}), ...(am != null ? { amtH: am } : {}), ...(ch ? { cH: ch } : {}), ...ev }; },
+  cmpKeys: ['status', 'branchId', 'date', 'eff', 'sentH', 'amtH', 'cH', 'hd', 'rd'], recOf: (r) => !!r && r.kind === kind, uniq: true });
 const OPSR_SPECS = Object.fromEntries(OPSR_KINDS.map(k => [k, opsrSpec(k)]));
+const OPST_SPECS = Object.fromEntries(OPST_KINDS.map(k => [k, opsrSpec(k)]));   // v56.78
+const opsSpecOf = (k) => OPSR_SPECS[k] || OPST_SPECS[k] || null;
 /** هل يُنسخ هذا الحفظ؟ المطفأ ⇒ false دائمًا (لا قراءة ولا كتابة) */
 const opsrHook = (org, B, A) => opsrOn(org) && OPSR_KINDS.some(k => A && Array.isArray(A[k]) && A[k] !== (B && B[k]));
 /** هل التعديل مسموح كما تفحصه القواعد؟ الانتقال ضمن tr، وsentH لا يتغير بعد الصرف، وeff لا يرجع — وإلا سبب التخطي */
 function opsrUpdWhy(kind, prev, x) {
   if (!prev) return '';
-  const P = OPSR_POLICY[kind], ps = opsrStatus(kind, prev), ns = opsrStatus(kind, x);
+  const P = opsPolOf(kind), ps = opsrStatus(kind, prev), ns = opsrStatus(kind, x);
   if (!(P.tr[ps] || []).includes(ns)) return 'transition';
   const ph = opsrSentH(kind, prev); if (ph && opsrSentH(kind, x) !== ph) return 'sentH';
   const pe = opsrEff(kind, prev), ne = opsrEff(kind, x); if (pe != null && ne < pe) return 'eff';
@@ -18369,33 +18544,36 @@ function opsrVoidBlock(role, before, after) {
   return out;
 }
 /** خطة الكتابة لحفظ واحد: create · upd (قبل الاعتماد) · void (حُذف من الملف) — وما يُتخطى بسببه */
-function opsrPlan(before, after) {
+function opsrPlan(before, after, kinds) {
   const W = [], skip = [];
-  OPSR_KINDS.forEach(kind => {
+  (kinds || OPSR_KINDS).forEach(kind => {
     const b = before && before[kind], a = after && after[kind]; if (!Array.isArray(a) || a === b) return;
-    const S = OPSR_SPECS[kind], P = recPlan(S, recDiff(S, b, a)), BM = new Map(S.live(b).map(x => [x.id, x]));
+    const S = opsSpecOf(kind), P = recPlan(S, recDiff(S, b, a)), BM = new Map(S.live(b).map(x => [x.id, x]));
     P.create.forEach(x => W.push({ kind, op: 'create', x }));
-    P.upd.forEach(x => { const why = opsrUpdWhy(kind, BM.get(x.id), x); if (why) skip.push({ kind, id: opsrKey(kind, x.id), why }); else W.push({ kind, op: 'upd', x }); });
+    P.upd.forEach(x => { const pv = BM.get(x.id);
+      // v56.78 (A6): تغيّر مفتاح السجل (تاريخ عمل الخزينة) ⇒ إلغاء القديم وإنشاء الجديد — لا تعديل يرفضه الخادم بلا نهاية
+      if (pv && S.key(pv) !== S.key(x)) { W.push({ kind, op: 'void', x: pv }); W.push({ kind, op: 'create', x }); return; }
+      const why = opsrUpdWhy(kind, pv, x); if (why) skip.push({ kind, id: S.key(x), why }); else W.push({ kind, op: 'upd', x }); });
     P.del.forEach(x => W.push({ kind, op: 'void', x }));
-    P.skip.forEach(s => skip.push({ kind, id: opsrKey(kind, s.x && s.x.id), why: s.why === 'id/date' ? 'id' : s.why }));
+    P.skip.forEach(s => skip.push({ kind, id: s.x && S.ok(s.x) ? S.key(s.x) : opsrKey(kind, s.x && s.x.id), why: s.why === 'id/date' ? 'id' : s.why }));
   });
   const big = W.filter(w => w.op !== 'void' && opsrData(w.x).length > OPSR_MAX);
-  big.forEach(w => skip.push({ kind: w.kind, id: opsrKey(w.kind, w.x.id), why: 'size' }));
+  big.forEach(w => skip.push({ kind: w.kind, id: opsSpecOf(w.kind).key(w.x), why: 'size' }));
   return { W: big.length ? W.filter(w => !big.includes(w)) : W, skip };
 }
 const opsrVoidData = () => JSON.stringify({ why: 'src-del', at: nowISO() });
 /** ما يُرسل للخادم — نفس الشكل الذي تفحصه القواعد (orShape) حرفيًا */
 function opsrPayload(c, kind, op, x) {
   const ts = c.f.serverTimestamp(), base = { updBy: c.email, upd: ts, cv: APP_CV };
-  if (op === 'create') return { ...recRecord(OPSR_SPECS[kind], x), rev: 1, by: c.email, at: ts, ...base };
-  if (op === 'upd') return { ...recRecord(OPSR_SPECS[kind], x), rev: c.f.increment(1), ...base };
+  if (op === 'create') return { ...recRecord(opsSpecOf(kind), x), rev: 1, by: c.email, at: ts, ...base };
+  if (op === 'upd') return { ...recRecord(opsSpecOf(kind), x), rev: c.f.increment(1), ...base };
   return { status: 'void', voidData: opsrVoidData(), rev: c.f.increment(1), ...base };
 }
 /** التنفيذ: دفعات ≤ 50 (ذرية، وقراءات القواعد مرة للدفعة)؛ إن رُفضت دفعة ⇒ سجلًا سجلًا مع الاسترداد:
     موجود بالمحتوى نفسه (رد ضائع) = نجاح · تعديل لسجل غير موجود ⇒ إنشاء · إنشاء لموجود مختلف ⇒ تعديل · إلغاء لغير موجود ⇒ لا شيء (gone) */
 async function opsrExec(c, W, onProgress) {
   let ok = 0, fail = 0, gone = 0, lastErr = '', commits = 0; const failIds = [];
-  const ref = (w) => c.f.doc(c.f.db, 'ops_rec', opsrKey(w.kind, w.x.id));
+  const ref = (w) => c.f.doc(c.f.db, 'ops_rec', opsSpecOf(w.kind).key(w.x));
   const put = (r, kind, op, x) => ctlTimeout(op === 'create' ? c.f.setDoc(r, opsrPayload(c, kind, op, x)) : c.f.updateDoc(r, opsrPayload(c, kind, op, x)));
   const one = async (w) => {
     const r = ref(w);
@@ -18404,7 +18582,7 @@ async function opsrExec(c, W, onProgress) {
       const snap = await ctlTimeout(c.f.getDoc(r)).catch(() => null);
       if (!snap) throw e;
       if (!snap.exists()) { if (w.op === 'void') return 'gone'; if (w.op === 'upd') { await put(r, w.kind, 'create', w.x); return 'ok'; } throw e; }
-      const cur = snap.data() || {}, want = recRecord(OPSR_SPECS[w.kind], w.x);
+      const cur = snap.data() || {}, want = recRecord(opsSpecOf(w.kind), w.x);
       if (w.op === 'void' ? cur.status === 'void' : (cur.digest === want.digest && cur.status === want.status)) return 'ok';
       if (w.op === 'create' && cur.status !== 'void') { await put(r, w.kind, 'upd', w.x); return 'ok'; }
       throw e;
@@ -18414,7 +18592,7 @@ async function opsrExec(c, W, onProgress) {
     const part = W.slice(i, i + OPSR_BATCH);
     try { const b = c.f.writeBatch(c.f.db); part.forEach(w => { const P = opsrPayload(c, w.kind, w.op, w.x); if (w.op === 'create') b.set(ref(w), P); else b.update(ref(w), P); });
       commits++; await ctlTimeout(b.commit(), 30000); ok += part.length; }
-    catch { for (const w of part) { try { const r = await one(w); if (r === 'gone') gone++; else ok++; } catch (e) { fail++; lastErr = (e && e.code) || 'error'; failIds.push(opsrKey(w.kind, w.x.id)); } } }
+    catch { for (const w of part) { try { const r = await one(w); if (r === 'gone') gone++; else ok++; } catch (e) { fail++; lastErr = (e && e.code) || 'error'; failIds.push(opsSpecOf(w.kind).key(w.x)); } } }
     if (onProgress) onProgress(Math.min(i + OPSR_BATCH, W.length), W.length);
   }
   return { ok, fail, gone, lastErr, failIds, commits };
@@ -18447,7 +18625,7 @@ let _opsrChain = Promise.resolve();
 const opsrQueue = (before, after) => { _opsrChain = _opsrChain.then(() => opsrMirror(before, after)).catch((e) => { opsrMirrorLog({ fail: 1, lastErr: 'throw:' + ((e && e.code) || 'error'), failIds: [] }); return null; }); return _opsrChain; };
 /** المطابقة: ناقص · مختلف · زائد — والملغى (حُذف من الملف) لا يُعد زائدًا بل يُحصى وحده */
 function opsrCompare(kind, list, recs) {
-  const c = recCompare(OPSR_SPECS[kind], list, recs);
+  const c = recCompare(opsSpecOf(kind), list, recs);
   const extra = c.extra.filter(r => r.status !== 'void');
   return { ...c, extra, voided: c.extra.length - extra.length, ok: !c.missing.length && !c.differ.length && !extra.length };
 }
@@ -18465,24 +18643,26 @@ function opsrCompareAll(ops, recs, lockedTo) {
 }
 /** تشخيص المختلف (قراءة فقط، نمط fdDiffFields): الحقول المختلفة بين محتوى السجل والملف، والحالة والتاريخ والفرع والبصمة */
 function opsrDiffFields(kind, list, recs) {
-  const S = OPSR_SPECS[kind], c = opsrCompare(kind, list, recs), R = new Map((recs || []).filter(r => r && r.kind === kind).map(r => [r.id, r]));
+  const S = opsSpecOf(kind), c = opsrCompare(kind, list, recs), R = new Map((recs || []).filter(r => r && r.kind === kind).map(r => [r.id, r]));
   const rows = c.differ.map(x => {
-    const r = R.get(opsrKey(kind, x.id)) || {}, L = S.lift(x), d = opsrData(x), f = [], a = fdJson(r.data), b = fdJson(d);
+    const r = R.get(S.key(x)) || {}, L = S.lift(x), d = opsrData(x), f = [], a = fdJson(r.data), b = fdJson(d);
     if (!a) f.push('(data)'); else if (r.data !== d) { const k = fdKeysDiff(a, b || {}); if (k.length) f.push(...k); else f.push('(order)'); }
     if (r.digest !== sha256Hex(String(r.data == null ? '' : r.data))) f.push('(digest)');
     ['status', 'date', 'branchId'].forEach(k => { if (r[k] !== L[k]) f.push('(' + k + ')'); });
+    if (r.amtH != null && a && Math.round((Number(a.amount) || 0) * 100) !== r.amtH) f.push('(amtH)');   // v56.78: المبلغ المرفوع ≠ مبلغ محتوى السجل نفسه
+    if (OPST_AM(kind)) { if ((r.hd || '') !== (L.hd || '')) f.push('(hd)'); if ((r.rd || '') !== (L.rd || '')) f.push('(rd)'); if (r.cH && L.cH && r.cH !== L.cH) f.push('(cH)'); }   // (S2/S1) مقابل الملف
     return { id: String(x.id), date: L.date, branchId: L.branchId, status: L.status, recStatus: String(r.status || ''), fields: f };
   });
   const G = new Map();
   rows.forEach(r => { const k = r.fields.join('|'); const g = G.get(k) || { fields: r.fields, n: 0, samples: [] }; g.n++; if (g.samples.length < 10) g.samples.push(r.id); G.set(k, g); });
   return { kind, differ: rows.length, missing: c.missing.length, extra: c.extra.length, voided: c.voided, rows, groups: [...G.values()].sort((p, q) => q.n - p.n) };
 }
-const OPSR_FIELD_AR = { '(status)': 'الحالة', '(branchId)': 'الفرع', '(date)': 'التاريخ', '(digest)': 'البصمة', '(order)': 'ترتيب الحقول فقط', '(data)': 'بيانات السجل غير مقروءة' };
+const OPSR_FIELD_AR = { '(hd)': 'يوم تسليم النقد يخالف الملف', '(rd)': 'يوم الاسترداد يخالف الملف', '(cH)': 'المحتوى المثبَّت (البند/الحساب/المستفيد) يخالف الملف', '(amtH)': 'المبلغ المرفوع يخالف محتوى السجل', '(status)': 'الحالة', '(branchId)': 'الفرع', '(date)': 'التاريخ', '(digest)': 'البصمة', '(order)': 'ترتيب الحقول فقط', '(data)': 'بيانات السجل غير مقروءة' };
 const opsrFieldAr = (f) => OPSR_FIELD_AR[f] || String(f);
 /** صفوف Excel: [النوع، الحالة، المعرّف، التاريخ، الفرع، الحالة في الملف، الحالة في السجل، الحقول المختلفة] */
 function opsrDiagRows(diag) {
   const out = [];
-  Object.values(diag || {}).forEach(g => { if (!g) return; g.rows.forEach(r => out.push([OPSR_AR[g.kind] || g.kind, 'مختلف', r.id, r.date, r.branchId, r.status, r.recStatus, r.fields.map(opsrFieldAr).join('، ')])); });
+  Object.values(diag || {}).forEach(g => { if (!g) return; g.rows.forEach(r => out.push([OPSR_AR[g.kind] || OPST_AR[g.kind] || g.kind, 'مختلف', r.id, r.date, r.branchId, r.status, r.recStatus, r.fields.map(opsrFieldAr).join('، ')])); });
   return out;
 }
 /** قراءة السجلات للمطابقة — تزايديًا (نسخة الجهاز + ما تغيّر منذ آخر لحظة upd، كامل أسبوعيًا) لا المجموعة كلها كل مرة */
@@ -18490,23 +18670,87 @@ async function opsrLoad(branchIds, central) {
   const c = await ctlIdentity(); if (!c) return null;
   const brs = [...new Set((branchIds || []).filter(Boolean))].sort().slice(0, 30); if (!central && !brs.length) return { list: [], reads: 0, full: false, why: 'none' };
   const pid = tenantFirebase().projectId || '', col = c.f.collection(c.f.db, 'ops_rec'), W = c.f.where;
-  const full = central ? [c.f.query(col, W('kind', 'in', OPSR_KINDS))] : brs.map(b => c.f.query(col, W('branchId', '==', b)));
-  const since = (ts) => central ? [c.f.query(col, W('upd', '>=', ts))] : brs.map(b => c.f.query(col, W('branchId', '==', b), W('upd', '>=', ts)));
+  // v56.78 (قرار المجلس): كل استعلام مقيّد بأنواع المخزون — لا يقرأ سجلات الخزينة أبدًا (والعكس في opstLoad)
+  const K = W('kind', 'in', OPSR_KINDS);
+  const full = central ? [c.f.query(col, K)] : brs.map(b => c.f.query(col, K, W('branchId', '==', b)));
+  const since = (ts) => central ? [c.f.query(col, K, W('upd', '>=', ts))] : brs.map(b => c.f.query(col, K, W('branchId', '==', b), W('upd', '>=', ts)));
   try { const R = await p3IncLoad(c, { key: P3_INC_KEY + ':ops:' + pid + ':' + c.email, full, since, scope: central ? '*' : brs.join(','), keep: (r) => !!r && OPSR_KINDS.includes(r.kind), fallback: !central });
     return { list: R.list, reads: R.reads, full: R.full, why: R.why }; }
   catch (e) { return { err: (e && e.code) || 'error' }; }
 }
 /** نسخ القائم (مسؤول النظام، بقرار المالك): الفترة المفتوحة فقط — ما بعد تاريخ الإقفال؛ لا ترحيل للمقفل ولا حذف */
 async function opsrSeed(kind, todo, lockedTo, onProgress, cIn) {
-  const S = OPSR_SPECS[kind]; if (!S) return { err: 'نوع غير معروف' };
+  const S = opsSpecOf(kind); if (!S) return { err: 'نوع غير معروف' };
   const c = cIn || await ctlIdentity(); if (!c) return { err: 'خارج Firestore' };
   const L = S.live(todo).filter(S.ok), lt = lockedTo || '0000-00-00';
-  const open = L.filter(x => opsrDate(kind, x) > lt), W = open.filter(x => opsrData(x).length <= OPSR_MAX).map(x => ({ kind, op: 'create', x }));
+  const open = L.filter(x => opsrLockDay(kind, x) > lt), W = open.filter(x => opsrData(x).length <= OPSR_MAX).map(x => ({ kind, op: 'create', x: OPST_AM(kind) ? { ...x, _lt: lt } : x }));   // (S2) _lt لا يدخل المحتوى (opsrData تستثني _*)   // v56.78 (A5): يوم الأثر لذوات الأثر
   const r = await opsrExec(c, W, onProgress);
   return { ok: r.ok, fail: r.fail, lastErr: r.lastErr, locked: L.length - open.length, big: open.length - W.length, total: L.length, commits: r.commits };
 }
 export { OPSR_KINDS, OPSR_POLICY, OPSR_AR, OPSR_SPECS, OPSR_BATCH, OPSR_VOID_ROLES, OPSR_VOID_MSG, OPSR_SOD_MSG, opsrVoidBlock, opsrOn, opsrEff, opsrSentH, opsrSaleAuto, opsrUpdWhy, opsrSrc, opsrKey, opsrStatus, opsrDate, opsrData, opsrOk, opsrHook, opsrPlan, opsrPayload, opsrExec, opsrMirror, opsrQueue, opsrState,
   opsrCompare, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrLoad, opsrSeed };
+/* v56.78 — نسخ سجلات الخزينة والرواتب (OPST_KINDS) بالمكتبة نفسها: opsrPlan/opsrExec/opsrCompare/opsrDiffFields/opsrSeed بالأنواع والسياسات الموحّدة.
+   حالة الجلسة وسجل التدقيق والطابور منفصلة عن المخزون كي لا يختلط العدّ ولا يتأخر أحدهما بالآخر. */
+/** هل يُنسخ هذا الحفظ؟ المطفأ ⇒ false دائمًا (لا قراءة ولا كتابة) */
+const opstHook = (org, B, A) => opstOn(org) && OPST_KINDS.some(k => A && Array.isArray(A[k]) && A[k] !== (B && B[k]));
+const opstPlan = (before, after) => opsrPlan(before, after, OPST_KINDS);
+let _opstState = { at: 0, ok: 0, fail: 0, skip: 0, lastErr: '' };
+const opstState = () => _opstState;
+let _opstLogSt = null;
+function opstMirrorLog(r) {
+  if (!_opstLogSt) { let at = 0; try { at = Number(localStorage.getItem('mq_opstlog_at')) || 0; } catch { } _opstLogSt = { at, fail: 0, skip: 0, ids: [], why: {}, err: '' }; }
+  const why = {}; Object.entries((r && r.why) || {}).forEach(([k, v]) => { why[OPSR_WHY[k] || k] = v; });
+  const { st, entry } = fdMirrorAudit(_opstLogSt, { ...r, why }, Date.now()); _opstLogSt = st;
+  if (!entry) return;
+  try { localStorage.setItem('mq_opstlog_at', String(st.at)); } catch { }
+  auditWrite({ ...entry, targetId: 'ops_rec', title: entry.title.replace('نسخ الفواتير والسندات', 'نسخ سجلات الخزينة والرواتب') }).catch(() => null);
+}
+async function opstMirror(before, after, cIn) {
+  const { W, skip } = opstPlan(before, after);
+  if (!W.length && !skip.length) return { ok: 0, fail: 0, skip: 0, writes: 0 };
+  const c = cIn || await ctlIdentity();
+  const why = {}; skip.forEach(s => { why[s.why] = (why[s.why] || 0) + 1; });
+  if (!c) { if (!tenantFbReady()) return null; _opstState = { ..._opstState, at: Date.now(), fail: _opstState.fail + W.length, lastErr: 'no-identity' };
+    opstMirrorLog({ fail: W.length, skip: skip.length, lastErr: 'no-identity', failIds: [], skipIds: skip.map(s => s.id), why }); return { ok: 0, fail: W.length, skip: skip.length, lastErr: 'no-identity' }; }
+  const r = W.length ? await opsrExec(c, W) : { ok: 0, fail: 0, gone: 0, lastErr: '', failIds: [], commits: 0 };
+  _opstState = { at: Date.now(), ok: _opstState.ok + r.ok, fail: _opstState.fail + r.fail, skip: _opstState.skip + skip.length, lastErr: r.lastErr || _opstState.lastErr };
+  if (!cIn) opstMirrorLog({ fail: r.fail, skip: skip.length, lastErr: r.lastErr, failIds: r.failIds, skipIds: skip.map(s => s.id), why });
+  return { ok: r.ok, fail: r.fail, gone: r.gone, skip: skip.length, why, lastErr: r.lastErr, writes: W.length, commits: r.commits };
+}
+/** قرار المالك (O2) في مسار الحفظ — والنسخ مفعّل فقط (المطفأ = السلوك القائم حرفيًا): حذف توريد مستلم أو أمر صرف مرحّل أو وردية مغلقة
+    من الملف أو تغيير حالته لغير OPST_VOID_ROLES ⇒ قائمة المخالفات (نمط opsrVoidBlock) */
+function opstVoidBlock(org, role, before, after) {
+  if (!opstOn(org) || OPST_VOID_ROLES.includes(role)) return [];
+  const out = [];
+  OPST_KINDS.forEach(kind => {
+    const b = before && before[kind], a = after && after[kind], fz = OPST_POLICY[kind].fz; if (!fz.length || !Array.isArray(b) || !Array.isArray(a) || a === b) return;
+    const A = new Map(a.filter(Boolean).map(x => [x.id, x]));
+    b.forEach(p => { if (!p) return; const ps = opsrStatus(kind, p); if (!fz.includes(ps)) return; const x = A.get(p.id);
+      if (!x || opsrStatus(kind, x) !== ps) out.push({ kind, id: p.id, status: ps, gone: !x }); });
+  });
+  return out;
+}
+let _opstChain = Promise.resolve();
+const opstQueue = (before, after) => { _opstChain = _opstChain.then(() => opstMirror(before, after)).catch((e) => { opstMirrorLog({ fail: 1, lastErr: 'throw:' + ((e && e.code) || 'error'), failIds: [] }); return null; }); return _opstChain; };
+/** المطابقة لكل أنواع الخزينة — والفترة المفتوحة وحدها (تاريخ العمل بعد تاريخ الإقفال): ما يمكن نسخه */
+function opstCompareAll(ops, recs, lockedTo) {
+  const lt = lockedTo || '0000-00-00', out = {};
+  OPST_KINDS.forEach(kind => { const L = (ops && ops[kind]) || [];
+    out[kind] = { ...opsrCompare(kind, L, recs), open: opsrCompare(kind, L.filter(x => x && opsrLockDay(kind, x) > lt), (recs || []).filter(r => r && String(r.eff || r.date || '') > lt)) }; });   // v56.78 (A5): يوم الأثر
+  return out;
+}
+/** قراءة سجلات الخزينة للمطابقة (المركز والمدير — البطاقة لمسؤول النظام): تزايديًا بالنوع (فهرس kind + upd القائم) */
+async function opstLoad(role, adm) {
+  const c = await ctlIdentity(); if (!c) return null;
+  const K = opstReadKinds(role, adm);   // (O3) الحساسة لأدوار القراءة وحدها — كما القواعد؛ وإلا الأنواع الفرعية فقط
+  const pid = tenantFirebase().projectId || '', col = c.f.collection(c.f.db, 'ops_rec'), W = c.f.where;
+  try { const R = await p3IncLoad(c, { key: P3_INC_KEY + ':opst:' + pid + ':' + c.email + ':' + K.length, full: [c.f.query(col, W('kind', 'in', K))],
+      since: (ts) => [c.f.query(col, W('kind', 'in', K), W('upd', '>=', ts))], scope: '*', keep: (r) => !!r && K.includes(r.kind) });
+    return { list: R.list, reads: R.reads, full: R.full, why: R.why }; }
+  catch (e) { return { err: (e && e.code) || 'error' }; }
+}
+export { OPST_VOID_ROLES, OPST_VOID_MSG, OPST_READ_ROLES, OPST_SENS, opstReadKinds, opstVoidBlock, opsrLockDay, opsrSrcOf, opsrKeyOf, opsrAmtH };
+export { OPST_KINDS, OPST_POLICY, OPST_AR, OPST_SPECS, OPST_DS_APPROVERS, opsPolOf, opsSpecOf, opstOn, opstHook, opstPlan, opstMirror, opstQueue, opstState, opstCompareAll, opstLoad };
 /* ══════ v56.77 — المرحلة 3: تحويل قراءة سجلات المخزون (ops_rec) — الفترة المفتوحة فقط (§2.5، §3.1 الخطوة 3، §3.4، §8.2) ══════
    • المفتاح org.opsRecords.inv.read — مطفأ افتراضيًا ويتطلب inv.on. مطفأ ⇒ ops المعروضة = الملف نفسه (المرجع نفسه، بايتًا ببايت).
    • النافذة (قرار المجلس — الأقل مخاطرة أولًا): ما بعد تاريخ الإقفال (fpLockedTo) فقط. الأشهر المقفلة تُقرأ من الملف كما اليوم حرفيًا،
@@ -18631,7 +18875,8 @@ async function opsrWinLoad(branchIds, central, lt, cIn, opt) {
   const full = central ? [c.f.query(col, W('kind', 'in', OPSR_KINDS), W('date', '>', L), O('date', 'desc'), ...lim), c.f.query(col, W('kind', '==', 'whTransfers'), W('eff', '>', L), O('eff', 'desc'), ...lim)]
     : brs.flatMap(b => [c.f.query(col, W('kind', 'in', OPSR_KINDS), W('branchId', '==', b), W('date', '>', L), O('date', 'desc'), ...lim),
       c.f.query(col, W('kind', '==', 'whTransfers'), W('branchId', '==', b), W('eff', '>', L), O('eff', 'desc'), ...lim)]);
-  const since = (ts) => central ? [c.f.query(col, W('upd', '>=', ts), ...lim)] : brs.map(b => c.f.query(col, W('branchId', '==', b), W('upd', '>=', ts), ...lim));
+  // v56.78 (قرار المجلس): التزايدي مقيّد بأنواع المخزون أيضًا — لا قراءة لسجلات الخزينة (فهرسا kind+upd و kind+branchId+upd)
+  const since = (ts) => central ? [c.f.query(col, W('kind', 'in', OPSR_KINDS), W('upd', '>=', ts), ...lim)] : brs.map(b => c.f.query(col, W('kind', 'in', OPSR_KINDS), W('branchId', '==', b), W('upd', '>=', ts), ...lim));
   const keep = (r) => !!r && OPSR_KINDS.includes(r.kind) && opsrRecWinDay(r) > L && (central || brs.includes(r.branchId));
   try {
     const R = await p3IncLoad(c, { key: OPSR_WIN_KEY + pid + ':' + c.email, full, since, scope: L + '|' + (central ? '*' : brs.join(',')), keep, fallback: true, cap: OPSR_WIN_CAP, forceFull: !!(opt && opt.forceFull), side: (r) => _opsrPinned.has(r.id) });

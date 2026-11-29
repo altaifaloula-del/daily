@@ -5,9 +5,10 @@ import { Check, ChevronDown, ClipboardCheck, FileText, Send, Banknote, CreditCar
 import { APPS, CameraModal, DENOMS, EXP_CATS, Field, LOCK_MSG, Modal, MoneyField, Num, OutputDialog, PT_TYPE, PhotoField, ROLES, SignaturePad, arDate, buildPartners, businessDay, countDenoms, countedClosing, deficitCfg, deficitPatterns, emptyDenoms, isoD, money, nextPartnerCode, normalizeSupPays, nowISO, payCashPart, paySplits, payTotal, periodLocked, posR2, salesDaySource, sum, uid, signoff, sigFailMsg } from '../../App.jsx';
 
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7)
+import { TR_KEPT_MSG, TR_SHORT_MSG, trReceivedOf, trResubmitPlan } from '../../App.jsx';   // v56.78 (إصلاح — قرار المالك): التوريد المستلم يبقى
 import { invRemCtx, invOpenRem, invLegacyBlockMsg } from '../../App.jsx';   // v56.67 (قرار المجلس 3) المتبقي بعد الإشعارات الدائنة المطبّقة
 import { posChainGapsDay, posConflictBlock, pcrLoad, pcfLoad, posOffOn, pcfGate, pcfNeedRes, PCF_READ_MSG } from '../../App.jsx';   // v56.56 قرارا المالك: فحص فجوات السلسلة دائمًا (تنبيه)، وتعارضات دون اتصال تمنع الإغلاق حتى يحسمها مدير الفرع
-export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], invPays = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [] }) {
+export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], invPays = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [], transfers: trAll = [] }) {
   // v56.56 (قرار المجلس E): حسم التعارضات من السجل المحمي pos_conflict_res وحده — لا يُحمَّل إلا إن وُجدت تعارضات؛ تعذّر القراءة ⇒ تبقى غير محسومة (فشل مغلق)
   // m1: والتعارضات نفسها من السجل المحمي pos_conflicts (مع العمل دون اتصال أو بوجود تعارضات) — لم يُحمَّل أو تعذّر ⇒ فشل مغلق
   // v56.58 (المراجعة الأمنية «منخفضة أ»): السجل المحمي pos_conflicts يُحمَّل دائمًا للفرع واليوم (استعلام رخيص) — تعارض محمي غير محسوم يمنع الترحيل ولو أُطفئ المفتاح وحُذفت tab.conflicts
@@ -259,6 +260,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
     // v15.18: نتحقق من نجاح الحفظ فعلياً — فشل الحفظ سابقاً كان يُتجاهَل فيظهر «تم الحفظ»
     // ويُغلق النموذج بينما لم يُكتب شيء للسحابة (فتختفي المسودة). الآن: عند الفشل تبقى
     // النافذة مفتوحة ببياناتها كاملة ليعيد المستخدم المحاولة (رسالة الخطأ يعرضها commit).
+    let trShort = false;
     const okSave = await commit(d => {
       // سياسة الاحتفاظ: بعد 14 يومًا تُنظَّف الصور من سجل الإغلاق (تبقى نسخها في أرشيف المستندات) لكبح تضخم ملف الفرع
       // v34.7: كانت 60 يومًا — فبلغ ملف فرع ~20MB يُنزَّل ويُرفع مع كل حفظ
@@ -270,13 +272,11 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
         return { ...c, sessionPhoto: '', sessionPhotos: [], cardReceiptImage: '', expenses: (c.expenses || []).map(e => e.receiptImage ? { ...e, receiptImage: '' } : e), imagesPruned: true };
       };
       const closings = [rec, ...d.closings.filter(c => c.id !== id)].map(pruneImgs);
-      let transfers = d.transfers.filter(t => t.closingId !== id);
-      if (status === 'submitted' && rec.transferredToMainTreasury > 0) {
-        transfers = [{
-          id: uid('tr'), closingId: id, date: f.date, branchId: f.branchId, branchName: rec.branchName,
-          amount: rec.transferredToMainTreasury, referenceNo: ref, status: 'pending'
-        }, ...transfers];
-      }
+      // v56.78 (إصلاح — قرار المالك): التوريد المستلم يبقى كما هو (لا حذف)؛ غير المستلم يُستبدل، والمرحَّل الأكبر من المستلم ⇒ توريد معلّق بالفرق وحده
+      const TP = trResubmitPlan(d.transfers, id, status === 'submitted', rec.transferredToMainTreasury, (amt) => ({
+        id: uid('tr'), closingId: id, date: f.date, branchId: f.branchId, branchName: rec.branchName,
+        amount: amt, referenceNo: ref, status: 'pending' }));
+      let transfers = TP.transfers; trShort = TP.short;
       let notifications = d.notifications || [];
       const dcf = deficitCfg(org);
       if (status === 'submitted') {
@@ -323,6 +323,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
       } : {})
     });
     if (!okSave) { setOutPrompt(false); setPend(null); return; }   // v15.18: لا نجاح زائف — البيانات باقية أمامك، أعد المحاولة
+    if (trShort) say(TR_SHORT_MSG, 'no');   // v56.78: لا توريد سالب آليًا
 
     // ترحيل صور الإغلاق إلى أرشيف المستندات، مرتّبة حسب الفرع واليوم
     let archivedCount = 0;
@@ -921,6 +922,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
             <Num label="المرحّل للخزينة الرئيسية" value={f.transferredToMainTreasury}
               onChange={v => { set('transferredToMainTreasury', Math.min(v, actual)); set('treasuryChoice', 'custom'); }}
               hint={`أقصى مبلغ متاح ${money(actual)} ر.س — يمكنك تعديله يدوياً`} />
+            {initial && trReceivedOf(trAll, initial.id).length > 0 && <div className="note" data-trkept style={{ gridColumn: '1 / -1' }}>{TR_KEPT_MSG}{' — المستلم ' + money(trReceivedOf(trAll, initial.id).reduce((a, t) => a + (Number(t.amount) || 0), 0)) + ' ر.س؛ يُورَّد الفرق الزائد وحده، والأقل يُعالج باسترداد مستقل'}</div>}
             <div className="fld">
               <label className="lbl">المتبقي كعهدة للغد</label>
               <div className="mono-b"><span style={{ fontSize: 11.5, color: 'var(--dim)' }}>محسوب آلياً</span>

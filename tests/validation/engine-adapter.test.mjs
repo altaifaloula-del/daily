@@ -87,3 +87,19 @@ test('المحرك الحقيقي: ربط حسابات الفروع — المط
   assert.deepEqual(byName(E.buildAccounting(rev, ops)), byName(E.buildAccounting(on, ops)), 'رصيد كل فرع بالاسم لا يتغير بالترتيب');
   assert.deepEqual(computeBalances(normalizeFromEngine(E.buildAccounting(rev, ops))).bal, computeBalances(L0).bal, 'ورموزه ثابتة');
 });
+
+/* v56.78 (قرار المجلس المحاسبي بتفويض المالك): استرداد فرق توريد إغلاق = تحويل نقد داخلي — مدين صندوق فرع الإغلاق / دائن الخزينة، لا مصروف أبدًا.
+   السيناريو: إغلاق نقده 1,150، توريد مستلم 1,000، أُعيد تقديمه بتوريد 800 (فرق 200)، واسترداد 200 مرحّل ⇒ 1101 = 800، صندوق الفرع = 350، 5901 = 0 */
+test('المحرك الحقيقي: استرداد فرق توريد إغلاق ⇐ 1101 = 800 وصندوق الفرع 350 ولا مصروف 5901 (تحقق مستقل)', { skip: E ? false : why }, () => {
+  const org = baseOrg({ taxCfg: { enabled: false, rate: 15 }, dsRoute: { ranges: [{ from: '2026-01-01', at: 'x' }], map: { 'استرداد فرق توريد إغلاق': '5301' } } });
+  const cl = { id: 'c1', branchId: 'b1', branchName: 'فرع', date: '2026-03-05', status: 'approved', totalRevenue: 1150, cashSales: 1150, cardSales: 0, deliverySales: [], expenses: [], actualCashCount: 1150, expectedCashInSafe: 1150, variance: 0, transferredToMainTreasury: 800 };
+  const ops = { closings: [cl], transfers: [{ id: 't1', closingId: 'c1', date: '2026-03-05', branchId: 'b1', branchName: 'فرع', amount: 1000, status: 'received', receivedAt: '2026-03-05T20:00:00Z' }],
+    disbursements: [{ id: 'd1', date: '2026-03-06', category: 'استرداد فرق توريد إغلاق', amount: 200, beneficiary: 'فرع', method: 'cash', closingRef: 'c1', acc: '5301', status: 'posted', postDate: '2026-03-06' }] };
+  const A = E.buildAccounting(org, ops), lg = normalizeFromEngine(A);
+  const r = validateLedger(lg, { reported: { balances: { 1101: 800, 1111: 350, 4101: -1150 } } });
+  const blocking = r.findings.filter(f => f.check !== 'posting.account-missing');
+  assert.deepEqual(blocking, [], 'FINDINGS ' + JSON.stringify(blocking));
+  const b = computeBalances(lg).bal; assert.deepEqual([b['1101'], b['1111']], [80000, 35000], 'بالهللات');
+  assert.ok(!b['5901'] && !b['5301'], 'لا مصروف — ولو خُرّط البند لحساب مصروف في ضوابط الصرف');
+  assert.equal(r.tb.balanced, true);
+});

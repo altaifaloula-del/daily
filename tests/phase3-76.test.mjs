@@ -22,8 +22,9 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const rulesPolicy = (file) => { const s = fs.readFileSync(file, 'utf8'), out = {};
   for (const m of s.matchAll(/^\s*k == '(\w+)' \? (\{.*\}) :$/gm)) out[m[1]] = JSON.parse(m[2].replace(/'/g, '"'));
   assert.ok(Object.keys(out).length, 'opsPol(k) في ' + file); return out; };
-const rulesShape = () => { const s = fs.readFileSync('firestore.rules', 'utf8'), b = s.slice(s.indexOf('function orShape('));
-  const only = JSON.parse(b.match(/hasOnly\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')), all = JSON.parse(b.match(/hasAll\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')); return { only, all }; };
+// v56.78: الإلزامي في orBase المشترك، والمسموح في orShape (الأنواع العامة)
+const L = (s, fn, w) => JSON.parse(s.slice(s.indexOf('function ' + fn + '(')).match(w === 'hasOnly' ? /hasOnly\((\[[^\]]*\])\)/ : /hasAll\((\[[^\]]*\])\)/)[1].replace(/'/g, '"'));
+const rulesShape = () => { const s = fs.readFileSync('firestore.rules', 'utf8'); return { only: L(s, 'orShape', 'hasOnly'), all: L(s, 'orBase', 'hasAll') }; };
 
 // ── بيانات وهمية ──
 const org0 = () => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'الأول', isActive: true }, { id: 'b2', name: 'الثاني', isActive: true }], taxCfg: { enabled: true, rate: 15 },
@@ -68,7 +69,7 @@ test('جدول السياسات: OPSR_POLICY = opsPolicy() في القواعد �
   assert.deepEqual(E.OPSR_KINDS.filter(k => E.OPSR_POLICY[k].fin), ['stockMoves', 'whMoves', 'whTransfers']);
   const r = rulesShape(); assert.ok(r.all.every(k => r.only.includes(k)));
   assert.equal(E.opsRecMirrorOf({}, 'whMoves').to, 'ops_rec'); assert.equal(E.opsRecMirrorOf({}, 'whMoves').on, false);
-  assert.equal(E.opsRecMirrorOf(ON({}), 'countSessions').on, true); assert.equal(E.opsRecMirrorOf(ON({}), 'transfers'), null, 'الخزينة ليست في هذا الإصدار');
+  assert.equal(E.opsRecMirrorOf(ON({}), 'countSessions').on, true); assert.equal(E.opsRecMirrorOf(ON({}), 'transfers').on, false, 'v56.78: الخزينة بمفتاحها المنفصل (trs) — مفتاح المخزون لا يشغّلها');
 });
 
 // ═══ ٢) المطفأ ═══
