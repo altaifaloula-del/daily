@@ -25,6 +25,7 @@ import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/Logi
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
 import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
+import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
@@ -1863,11 +1864,16 @@ const eosFullAmt = (wage, years) => years <= 5 ? wage * 0.5 * years : wage * (2.
 const eosEntitledAmt = (wage, years, reason) => { const full = eosFullAmt(wage, years); if (reason === 'termination') return full; if (years < 2) return 0; if (years < 5) return full / 3; if (years < 10) return full * 2 / 3; return full; };
 const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return isoD(new Date(y, mo, 0)); };
 // المخصص المطلوب للموظف في تاريخ D — الخدمة تتوقف عند تاريخ انتهائها
-function eosCumAt(e, D) {
+// v56.81: ctx = { cfg: eosbCfg(org), ops } — المحرك المصحَّح (eosb-core.js) فقط إن فعّلت المنشأة org.eosCfg.prov81 (مطفأ افتراضيًا)؛
+//   بلا ctx أو بلا تفعيل = الحساب القديم حرفيًا (القيود المرحّلة لا تتغير). mode: 'legacy' | 'v81' يفرض أحدهما (للمقارنة).
+function eosCumAt(e, D, ctx, mode) {
   if (!e || !e.hireDate || e.hireDate > D) return 0;
+  const v81 = mode === 'v81' || (mode !== 'legacy' && !!(ctx && ctx.cfg && ctx.cfg.prov81));
+  if (v81) return eosbProvisionAt(e, D, (ctx && ctx.cfg) || eosbCfg(null), ctx && ctx.ops);
   const end = (e.isActive === false && e.endDate && e.endDate < D) ? e.endDate : D;
   return Math.round(eosFullAmt(eosWageOf(e), eosYears(e.hireDate, end)) * 100) / 100;
 }
+const eosCtx = (org, ops) => ({ cfg: eosbCfg(org), ops });
 function eosState(ops) {
   const L = (ops.ledgerEntries || []).filter(x => x.kind === 'eos_open' || x.kind === 'eos_accrual' || x.kind === 'eos_pay');
   const open = L.find(x => x.kind === 'eos_open') || null;
@@ -1878,13 +1884,44 @@ function eosState(ops) {
   return { open, months, bal, paid, from: open ? open.month : '' };
 }
 // أسطر ترحيل شهر: الفرق بين المطلوب في نهاية الشهر والرصيد المسجّل لكل موظف لم تُصرف مخالصته
-function eosAccrualLines(org, ops, month) {
-  const ST = eosState(ops), D = monthEnd(month);
+function eosAccrualLines(org, ops, month, mode) {
+  const ST = eosState(ops), D = monthEnd(month), X = eosCtx(org, ops);
   return (org.employees || []).filter(e => !ST.paid[e.id] && e.hireDate && e.hireDate <= D).map(e => {
-    const cum = eosCumAt(e, D), amt = Math.round((cum - (ST.bal[e.id] || 0)) * 100) / 100;
+    const cum = eosCumAt(e, D, X, mode), amt = Math.round((cum - (ST.bal[e.id] || 0)) * 100) / 100;
     return { empId: e.id, name: e.name, branchId: e.branchId || '', cum, amt };
   }).filter(l => Math.abs(l.amt) > 0.004);
 }
+/* v56.81 — مقارنة ترحيل الشهر بالحساب القديم والمصحَّح: إن اختلفا يُعرض الفرق ويُطلب تأكيد صريح قبل الترحيل (لا إعادة ترحيل صامتة) */
+function eosAccrualCompare(org, ops, month) {
+  const t = (L) => Math.round(L.reduce((a, l) => a + l.amt, 0) * 100) / 100;
+  const legacy = t(eosAccrualLines(org, ops, month, 'legacy')), v81 = t(eosAccrualLines(org, ops, month, 'v81'));
+  return { legacy, v81, diff: Math.round((v81 - legacy) * 100) / 100 };
+}
+/** تاريخ آخر مخصص مُرحَّل (نهاية آخر شهر شهري، أو تاريخ الافتتاحي) — أساس «إعادة احتساب المخصص» */
+function eosLastAsOf(ops) {
+  const ST = eosState(ops); if (!ST.open) return '';
+  const ms0 = [...ST.months].filter(m => /^\d{4}-\d{2}$/.test(m)).sort(); return ms0.length ? monthEnd(ms0[ms0.length - 1]) : (ST.open.asOf || '');
+}
+/** v56.81 «إعادة احتساب المخصص»: المطلوب بالمحرك المصحَّح في asOf مقابل الرصيد المسجّل لكل موظف لم تُصرف مخالصته — مقترح للمراجعة فقط؛
+ *  القيود المرحّلة لا تُمس، والتسوية (إن اعتُمدت) قيد جديد في فترة مفتوحة. */
+function eosTrueUpPlan(org, ops, asOf) {
+  const ST = eosState(ops), D = asOf || eosLastAsOf(ops); if (!ST.open || !D) return { asOf: D, lines: [], total: 0, legacyTotal: 0 };
+  const X = eosCtx(org, ops);
+  const lines = (org.employees || []).filter(e => !ST.paid[e.id] && e.hireDate && e.hireDate <= D).map(e => {
+    const bal = ST.bal[e.id] || 0, legacy = eosCumAt(e, D, X, 'legacy'), req = eosCumAt(e, D, X, 'v81');
+    return { empId: e.id, name: e.name, branchId: e.branchId || '', bal, legacy, req, cum: req, amt: Math.round((req - bal) * 100) / 100 };
+  }).filter(l => Math.abs(l.amt) > 0.004);
+  const s = (k) => Math.round(lines.reduce((a, l) => a + l[k], 0) * 100) / 100;
+  return { asOf: D, lines, total: s('amt'), legacyTotal: Math.round(lines.reduce((a, l) => a + (l.legacy - l.bal), 0) * 100) / 100 };
+}
+/** v56.81 — التسوية بالمحرك (للواجهة): تجمع الإعداد والإجازات بلا أجر من البيانات */
+const eosSettle = (org, ops, a) => eosbCalc({ ...a, ops, cfg: eosbCfg(org) });
+/** الحساب القديم (قبل v56.81) للمقارنة الشفافة فقط: 365.25 يومًا ونهاية غير شاملة وسببان */
+function eosLegacySettle(e, endDate, reason) {
+  const w = eosWageOf(e), y = eosYears(e.hireDate, endDate), lr = reason === 'resignation' ? 'resignation' : 'termination';
+  return { years: y, wage: w, full: Math.round(eosFullAmt(w, y) * 100) / 100, entitled: Math.round(eosEntitledAmt(w, y, lr) * 100) / 100 };
+}
+export { eosAccrualCompare, eosLastAsOf, eosTrueUpPlan, eosSettle, eosLegacySettle, eosCtx, eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER };   // v56.81
 
 // v30.7 — العنوان الوطني السعودي (سبل): رقم المبنى، الشارع، الحي، المدينة، الرمز البريدي، الرقم الإضافي، الوحدة، العنوان المختصر
 const NA_F = [['bldg', 'رقم المبنى', '4 أرقام', 4], ['street', 'اسم الشارع', '', 0], ['district', 'الحي', '', 0], ['city', 'المدينة', '', 0], ['zip', 'الرمز البريدي', '5 أرقام', 5], ['addl', 'الرقم الإضافي', '4 أرقام', 4], ['unit', 'رقم الوحدة (اختياري)', '', 0], ['short', 'العنوان المختصر (اختياري)', 'مثل RRRD2929', 0]];
@@ -3463,7 +3500,7 @@ function buildAccounting(org, ops) {
     if (x.kind === 'eos_open' && x.noPost) return;
     Object.entries(byBr).forEach(([br, v]) => { v = Math.round(v * 100) / 100; if (Math.abs(v) < 0.005) return;
       const dc = x.kind === 'eos_open' ? '3201' : '5203';
-      push({ id: 'eos:' + x.id + ':' + (br || 'hq'), date: x.date, ...(br ? { branchId: br } : {}), title: (x.kind === 'eos_open' ? 'مخصص نهاية الخدمة المتراكم حتى ' + (x.asOf || x.date) : x.final ? 'تسوية مخصص نهاية الخدمة حتى تاريخ انتهاء خدمة ' + (((x.lines || [])[0] || {}).name || '') : 'مخصص نهاية الخدمة — شهر ' + x.month),
+      push({ id: 'eos:' + x.id + ':' + (br || 'hq'), date: x.date, ...(br ? { branchId: br } : {}), title: (x.kind === 'eos_open' ? 'مخصص نهاية الخدمة المتراكم حتى ' + (x.asOf || x.date) : x.final ? 'تسوية مخصص نهاية الخدمة حتى تاريخ انتهاء خدمة ' + (((x.lines || [])[0] || {}).name || '') : x.trueUp ? 'إعادة احتساب مخصص نهاية الخدمة (تصحيح v56.81) حتى ' + (x.asOf || x.date) : 'مخصص نهاية الخدمة — شهر ' + x.month),
         src: 'نهاية الخدمة', ref: 'eos-' + (x.month || ''), lines: v > 0 ? [L(dc, v, 0), L('2203', 0, v)] : [L('2203', -v, 0), L(dc, 0, -v)] }); });
   });
   // 7-ب) v31.2 مخصص الإجازات: افتتاحي (أرباح مبقاة) ثم ترحيل شهري بالفرق (يرتفع بالاستحقاق وينخفض بالأخذ)
@@ -4540,7 +4577,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.78.1';
+const APP_VER = 'v56.81';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

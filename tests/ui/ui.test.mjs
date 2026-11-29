@@ -6116,3 +6116,67 @@ test('v56.78.1 عدّاد قراءات قاعدة البيانات: لمسؤول
     assert.deepEqual(r.errs, [], who); await r.ctx.close();
   }
 });
+
+/* v56.81 — مكافأة نهاية الخدمة: التفصيل الشفاف من المحرك الموحّد، والسبب يغيّر النسبة، وإعادة احتساب المخصص مقترح لا يُسجَّل إلا بالتفعيل والتأكيد */
+const eosbShots = () => { const d = process.env.EOSB81_SHOTS ? path.resolve(root, process.env.EOSB81_SHOTS) : path.join(cache, 'eosb81'); fs.mkdirSync(d, { recursive: true }); return d; };
+const eosbEmp = { id: 'e9', name: 'موظف تجريبي', branchId: 'b1', jobTitle: 'محاسب', baseSalary: 5000, housingAllowance: 1000, hireDate: '2015-01-01', status: 'active' };
+test('v56.81 نهاية الخدمة: تفصيل المدة والأجر والخمس الأولى وما بعدها والنسبة بالسبب والصافي، والحساب القديم للمقارنة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 2200 }, deviceScaleFactor: 2 }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => window.setOrg(g => ({ ...g, employees: [...g.employees, x] })), eosbEmp); await p.waitForTimeout(300);
+  await p.click('[data-eosb-open="e9"]'); await p.waitForSelector('[data-eosb-breakdown]');
+  await p.fill('[data-eosb-end]', '2024-12-31'); await p.selectOption('[data-eosb-reason]', 'resignation'); await p.fill('[data-eosb-leave]', '10'); await p.waitForTimeout(200);
+  const row = (k) => p.locator(`[data-eosb-row="${k}"]`).innerText();
+  assert.match(await row('years'), /10\.0000/); assert.match(await row('days'), /3653/);
+  assert.match(await row('wage'), /6,000\.00/); assert.match(await row('first5'), /15,000\.00/); assert.match(await row('after5'), /30,000\.00/);
+  assert.match(await row('frac'), /كاملة/, '10 سنوات بالضبط ⇒ كاملة رغم الاستقالة'); assert.match(await row('statutory'), /45,000\.00/);
+  assert.match(await row('due-leave'), /2,000\.00/); assert.match(await row('net'), /47,000\.00/);
+  assert.match(await row('legacy'), /29,994\.5\d/, 'القديم كان يعطي الثلثين لأن 3,652 ÷ 365.25 < 10');
+  assert.match(await p.locator('[data-eosb-flags]').innerText(), /تحققًا نظاميًا/);
+  await p.locator('[data-eosb-breakdown]').click({ position: { x: 5, y: 5 } }); await p.waitForTimeout(150);   // إغلاق تلميح الرقم قبل اللقطة
+  await p.locator('.modal').screenshot({ path: path.join(eosbShots(), 'eosb-breakdown-desktop-ar.png') });
+  await p.selectOption('[data-eosb-reason]', 'art80'); await p.waitForTimeout(150);
+  assert.match(await row('statutory'), /\b0\.00\s*$/); assert.match(await row('net'), /2,000\.00/, 'م80: لا مكافأة ويبقى بدل الإجازة');
+  await p.selectOption('[data-eosb-reason]', 'marriage'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-eosb-event]').count(), 1, 'م87 يطلب تاريخ الزواج');
+  await p.fill('[data-eosb-event]', '2024-09-01'); await p.waitForTimeout(150); assert.match(await row('statutory'), /45,000\.00/);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2);
+  assert.deepEqual(errs, []); await ctx.close();
+  // الجوال والإنجليزية
+  const m = await open({ ...devices['iPhone 13'], viewport: { width: 390, height: 2600 } }, 'live/Hub/admin/hr:payroll');
+  await m.p.evaluate((x) => window.setOrg(g => ({ ...g, employees: [...g.employees, x] })), eosbEmp); await m.p.waitForTimeout(300);
+  await m.p.click('[data-eosb-open="e9"]'); await m.p.waitForSelector('[data-eosb-breakdown]'); await m.p.fill('[data-eosb-end]', '2024-12-31'); await m.p.fill('[data-eosb-leave]', '10'); await m.p.locator('[data-eosb-breakdown]').click({ position: { x: 5, y: 5 } }); await m.p.waitForTimeout(200);
+  assert.ok(await m.p.locator('[data-eosb-breakdown]').evaluate(el => el.scrollWidth - el.clientWidth) <= 2, 'التفصيل لا يتجاوز عرض البطاقة');
+  assert.ok(await m.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, 'الجوال بلا تجاوز');
+  await m.p.locator('[data-eosb-breakdown]').screenshot({ path: path.join(eosbShots(), 'eosb-breakdown-mobile-ar.png') });
+  assert.deepEqual(m.errs, []); await m.ctx.close();
+  const ec = await browser.newContext({ viewport: { width: 1300, height: 2200 }, deviceScaleFactor: 2 }); await ec.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const ep = await ec.newPage(); const eerr = []; ep.on('pageerror', e => eerr.push(e.message)); ep.on('dialog', d => d.accept().catch(() => {}));
+  await ep.goto(base + 'live/Hub/admin/hr:payroll'); await ep.waitForTimeout(800); await settle(ep);
+  await ep.evaluate((x) => window.setOrg(g => ({ ...g, employees: [...g.employees, x] })), eosbEmp); await ep.waitForTimeout(300);
+  await ep.click('[data-eosb-open="e9"]'); await ep.waitForSelector('[data-eosb-breakdown]'); await ep.fill('[data-eosb-end]', '2024-12-31'); await ep.fill('[data-eosb-leave]', '10'); await ep.locator('[data-eosb-breakdown]').click({ position: { x: 5, y: 5 } }); await ep.waitForTimeout(800);
+  const et = await ep.locator('[data-eosb-breakdown]').innerText();
+  for (const w of ['First five years: half a month per year', 'Full award', 'Entitlement fraction', 'Net final settlement']) assert.ok(et.includes(w), 'EN: ' + w);
+  await ep.locator('.modal').screenshot({ path: path.join(eosbShots(), 'eosb-breakdown-desktop-en.png') });
+  assert.deepEqual(eerr, []); await ec.close();
+});
+
+test('v56.81 إعادة احتساب المخصص: مقترح للمراجعة، والتسجيل معطّل حتى تفعيل المحرك المصحَّح، ثم قيد تسوية واحد بتأكيد صريح', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => { window.setOrg(g => ({ ...g, employees: [x] }));
+    window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'eo', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e9', name: x.name, branchId: 'b1', amt: 44991.79 }], total: 44991.79, noPost: true }] })); }, eosbEmp);
+  await p.waitForTimeout(300);
+  assert.match(await p.locator('[data-eosb-prov-badge]').innerText(), /بالحساب القديم/, 'مطفأ افتراضيًا');
+  await p.click('[data-eosb-recalc]'); await p.waitForSelector('[data-eosb-tu]');
+  assert.match(await p.locator('[data-eosb-tu-row="e9"]').innerText(), /44,991\.79[\s\S]*45,000\.00[\s\S]*8\.21/, 'المسجّل والقديم 44,991.79 والمطلوب 45,000 والفرق 8.21');
+  assert.equal(await p.locator('[data-eosb-tu-rec]').isDisabled(), true, 'التسجيل معطّل بلا تفعيل');
+  await p.click('.modal-f button:has-text("إغلاق")'); await p.waitForTimeout(150);
+  await p.click('[data-eosb-cfg-open]'); await p.waitForSelector('[data-eosb-cfg]'); await p.check('[data-eosb-cfg-prov]'); await p.click('[data-eosb-cfg-save]'); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.eosCfg.prov81), true);
+  assert.match(await p.locator('[data-eosb-prov-badge]').innerText(), /المحرك المصحَّح/);
+  await p.click('[data-eosb-recalc]'); await p.waitForSelector('[data-eosb-tu]'); await p.click('[data-eosb-tu-rec]'); await p.waitForTimeout(400);
+  const tu = await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.trueUp).map(x => [x.kind, x.asOf, x.total, x.lines.length]));
+  assert.deepEqual(tu, [['eos_accrual', '2024-12-31', 8.21, 1]]);
+  await p.click('[data-eosb-recalc]'); await p.waitForSelector('[data-eosb-tu]');
+  assert.match(await p.locator('[data-eosb-tu]').innerText(), /لا فرق/, 'لا تكرار بعد التسوية');
+  assert.deepEqual(errs, []); await ctx.close();
+});

@@ -6,6 +6,8 @@ import { lvUnpaidFor } from '../../App.jsx';   // v56.44 H1
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة   // v40.9
 import { gosiNewSched, gosiNewAuto } from '../../App.jsx';   // v47.2
+import { eosSettle, eosLegacySettle, eosAccrualCompare, eosTrueUpPlan, eosCtx, eosbCfg, eosbYmdTxt, EOSB_REASONS, EOSB_WAGE_PARTS, EOSB_METHODS } from '../../App.jsx';   // v56.81 محرك نهاية الخدمة
+import { EosBreakdown, eosbSlipHtml } from './EosBreakdown.jsx';
 import { AdvanceForm, Field, Kpi, LOCK_MSG, MZ_LOGO_HTML, Modal, NUM_FACE, PAY_ADD_TYPES, ROLES, SignDocsModal, arDT, arDate, branchBanks, buildPayslipSignDocs, eosAccrualLines, eosCumAt, eosState, isoD, leaveBalance, lockedThru, makeXlsx, money, monthEnd, nowISO, openDocWin, payrollRowsOf, periodLocked, printA4, rolePost, sigBlockHtml, sigSvg, sum, today, uid } from '../../App.jsx';
 
 export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
@@ -16,6 +18,8 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   const [compF, setCompF] = useState(null);         // v11.0 تعديل راتب/بدلات موظف
   const [eosF, setEosF] = useState(null);           // v12.3 حاسبة نهاية الخدمة
   const [eosStart, setEosStart] = useState(null);   // v30.8 بدء المخصص
+  const [eosTu, setEosTu] = useState(false);        // v56.81 إعادة احتساب المخصص (مقترح للمراجعة)
+  const [eosCfgF, setEosCfgF] = useState(null);     // v56.81 إعدادات المحرك
   const ids = myBranches.map(b => b.id);
   const emps = (org.employees || []).filter(e => ids.includes(e.branchId));
   const canPay = ROLES[me.role]?.scope !== 'own';
@@ -66,10 +70,9 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
 
   // ===== v12.3: حماية الأجور (WPS) ونهاية الخدمة =====
   const empGrossOf = (e) => r2((e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0));
-  const tenureYears = (hire, end) => { if (!hire) return 0; const h = Date.parse(hire + 'T00:00:00'), t = Date.parse((end || today()) + 'T00:00:00'); if (isNaN(h) || isNaN(t) || t < h) return 0; return (t - h) / (365.25 * 86400000); };
-  const eosFull = (wage, years) => years <= 5 ? wage * 0.5 * years : wage * (2.5 + (years - 5));
-  const eosEntitled = (wage, years, reason) => { const full = eosFull(wage, years); if (reason === 'termination') return full; if (years < 2) return 0; if (years < 5) return full / 3; if (years < 10) return full * 2 / 3; return full; };
-  const fmtYears = (y) => { const yr = Math.floor(y + 1e-9); const mo = Math.round((y - yr) * 12); return yr + ' سنة' + (mo ? ' و' + mo + ' شهر' : ''); };
+  // v56.81: كل حسابات نهاية الخدمة من المحرك الموحّد (eosb-core.js) — كانت هنا نسخة محلية بـ 365.25 يومًا ونهاية غير شاملة
+  const eosCfgV = eosbCfg(org);
+  const eosNow = (e) => eosSettle(org, ops, { emp: e, endDate: today(), reason: 'termination' });
   // ===== v30.8: مخصص نهاية الخدمة في الدفاتر =====
   const EOS = useMemo(() => eosState(ops), [ops]);
   const eosCentral = canPost && ROLES[me.role]?.scope === 'all';
@@ -82,7 +85,8 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (periodLocked(org, m + '-01')) return say(LOCK_MSG(m + '-01'), 'no');
     if (EOS.open) return say('المخصص مُفعّل مسبقًا من ' + EOS.from, 'no');
     const prevD = isoD(new Date(Date.parse(m + '-01T12:00:00') - 86400000));
-    const lines = (org.employees || []).filter(e => e.hireDate && e.hireDate <= prevD).map(e => ({ empId: e.id, name: e.name, branchId: e.branchId || '', cum: eosCumAt(e, prevD), amt: eosCumAt(e, prevD) })).filter(l => l.amt > 0);
+    const X = eosCtx(org, ops);
+    const lines = (org.employees || []).filter(e => e.hireDate && e.hireDate <= prevD).map(e => { const v = eosCumAt(e, prevD, X); return { empId: e.id, name: e.name, branchId: e.branchId || '', cum: v, amt: v }; }).filter(l => l.amt > 0);
     const rec = { id: uid('eos'), kind: 'eos_open', month: m, date: m + '-01', asOf: prevD, lines, total: r2(sum(lines, l => l.amt)), ...(f.post ? {} : { noPost: true }), by: me.name, at: nowISO() };
     const ok = await commit(d => ({ ...d, ledgerEntries: [rec, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-open', need: 'post', title: 'بدء مخصص نهاية الخدمة', details: 'من ' + m + ' · المتراكم ' + money(rec.total) + (f.post ? ' (قيد على الأرباح المبقاة)' : ' (مسجّل مسبقًا في الأرصدة الافتتاحية — بلا قيد)') });
     if (ok) { setEosStart(null); say('فُعّل مخصص نهاية الخدمة من ' + m + ' ✓'); }
@@ -94,7 +98,10 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     const D = monthEnd(month); if (periodLocked(org, D)) return say(LOCK_MSG(D), 'no');
     const miss = eosPending.filter(m => m < month); if (miss.length) return say('رحّل الأشهر السابقة أولًا بالترتيب: ' + miss.join('، '), 'no');
     const lines = eosMonthLines;
-    const rec = { id: uid('eos'), kind: 'eos_accrual', month, date: D, lines, total: r2(sum(lines, l => l.amt)), by: me.name, at: nowISO() };
+    // v56.81: المحرك المصحَّح مفعّل ⇒ إن اختلف الترحيل عن الحساب القديم يُعرض الفرق ويُطلب تأكيد صريح (لا إعادة ترحيل صامتة)
+    if (eosCfgV.prov81) { const cmp = eosAccrualCompare(org, ops, month);
+      if (Math.abs(cmp.diff) > 0.004 && !window.confirm('ترحيل مخصص ' + month + ' بالمحرك المصحَّح (v56.81): ' + money(cmp.v81) + '\nبالحساب القديم كان: ' + money(cmp.legacy) + '\nالفرق: ' + money(cmp.diff) + ' (يشمل تصحيح المتراكم السابق)\n\nتأكيد الترحيل؟')) return; }
+    const rec = { id: uid('eos'), kind: 'eos_accrual', month, date: D, lines, total: r2(sum(lines, l => l.amt)), ...(eosCfgV.prov81 ? { eng: 'v81' } : {}), by: me.name, at: nowISO() };
     const ok = await commit(d => ({ ...d, ledgerEntries: [rec, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-' + month, need: 'post', title: 'رحّل مخصص نهاية الخدمة', details: month + ' · ' + lines.length + ' موظف · ' + money(rec.total) });
     if (ok) say('رُحّل مخصص ' + month + ' بـ ' + money(rec.total) + ' ✓');
   };
@@ -103,11 +110,13 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (EOS.paid[emp.id]) return say('صُرفت مخالصة هذا الموظف مسبقًا', 'no');
     const D = (f.payDate || today());
     const empEnded = { ...emp, isActive: false, endDate: calc.endDate };
-    const cumEnd = eosCumAt(empEnded, calc.endDate);
+    if (calc.dedTot > 0) return say('الخصومات تُعرض وتُطبع فقط في هذا الإصدار — تسجيل الصرف مع خصم يحتاج اعتماد المعالجة المحاسبية؛ احذف الخصم لتسجيل الصرف وسجّله بسند مستقل', 'no');
+    const cumEnd = eosCumAt(empEnded, calc.endDate, eosCtx(org, ops));
     const topUp = r2(cumEnd - (EOS.bal[emp.id] || 0));
     const recs = [];
     if (Math.abs(topUp) > 0.004) recs.push({ id: uid('eos'), kind: 'eos_accrual', month: calc.endDate.slice(0, 7) + '~' + emp.id, date: calc.endDate, lines: [{ empId: emp.id, name: emp.name, branchId: emp.branchId || '', cum: cumEnd, amt: topUp }], total: topUp, final: true, by: me.name, at: nowISO() });
-    recs.push({ id: uid('eos'), kind: 'eos_pay', empId: emp.id, name: emp.name, branchId: emp.branchId || '', date: D, endDate: calc.endDate, reason: calc.reason, years: r2(calc.years), entitled: calc.entitled, leavePay: calc.leavePay, fund: f.fund || '1201', by: me.name, at: nowISO() });
+    recs.push({ id: uid('eos'), kind: 'eos_pay', empId: emp.id, name: emp.name, branchId: emp.branchId || '', date: D, endDate: calc.endDate, reason: calc.reason, years: r2(calc.years), entitled: calc.entitled, leavePay: calc.leavePay, fund: f.fund || '1201',
+      eosb: { ver: calc.c.ver, rule: calc.c.rule.id, method: calc.c.method, art: calc.c.reason.art, days: calc.c.service.days, excl: calc.c.service.excludedDays, wage: calc.c.wage, full: calc.c.full, frac: Math.round(calc.c.frac * 1e6) / 1e6, ...(calc.c.eventDate ? { ev: calc.c.eventDate } : {}) }, by: me.name, at: nowISO() });
     const lockedR = recs.find(r => periodLocked(org, r.date)); if (lockedR) return say(LOCK_MSG(lockedR.date), 'no');
     if (!window.confirm('صرف مخالصة ' + emp.name + ' بـ ' + money(calc.total) + ' وإيقاف الموظف بتاريخ ' + calc.endDate + '؟')) return;
     const ok1 = await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === emp.id ? { ...x, isActive: false, endDate: calc.endDate } : x) }), { actionType: 'update', targetType: 'user_account', targetId: emp.id, title: 'إنهاء خدمة موظف', details: emp.name + ' · ' + calc.endDate });
@@ -132,18 +141,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     } catch (e) { say('تعذّر توليد ملف Excel', 'no'); }
   };
   const printEOSlip = (emp, calc) => {
-    printA4(org, 'مخالصة نهاية الخدمة — ' + emp.name, 'حتى ' + arDate(calc.endDate) + ' · ' + (calc.reason === 'termination' ? 'إنهاء من صاحب العمل' : 'استقالة'),
-      `<table><tbody>
-      <tr><td>تاريخ التعيين</td><td class="n">${emp.hireDate || '—'}</td></tr>
-      <tr><td>تاريخ انتهاء الخدمة</td><td class="n">${calc.endDate}</td></tr>
-      <tr><td>مدة الخدمة</td><td class="n">${fmtYears(calc.years)}</td></tr>
-      <tr><td>الأجر الشهري (أساسي + بدلات)</td><td class="n">${money(calc.wage)}</td></tr>
-      <tr><td>مكافأة نهاية الخدمة الكاملة</td><td class="n">${money(calc.full)}</td></tr>
-      <tr><td>المستحق حسب سبب الانتهاء</td><td class="n">${money(calc.entitled)}</td></tr>
-      ${calc.leavePay ? `<tr><td>بدل إجازة متبقية (${calc.leaveDays} يوم)</td><td class="n">${money(calc.leavePay)}</td></tr>` : ''}
-      <tr class="tot"><td>إجمالي المخالصة النهائية</td><td class="n">${money(calc.total)}</td></tr>
-      </tbody></table>
-      <div class="box" style="margin-top:12px;font-size:10px;color:#777">محسوبة وفق نظام العمل السعودي (م 84/85): نصف شهر عن كل سنة للخمس الأولى، وشهر كامل لما بعدها؛ وتُخفَّض في الاستقالة حسب المدة. تقدير استرشادي؛ التسوية النهائية قد تشمل بنودًا أخرى.</div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+    printA4(org, 'مخالصة نهاية الخدمة — ' + emp.name, 'حتى ' + arDate(calc.endDate) + ' · ' + calc.c.reason.ar, eosbSlipHtml(calc.c)) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
 
   const printPayslip = (r) => {
@@ -435,11 +433,14 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
             {eosCentral && !EOS.open && <button className="btn sm pri" onClick={() => setEosStart({ month: today().slice(0, 7), post: true })}>تفعيل مخصص نهاية الخدمة في الدفاتر</button>}
             {eosCentral && EOS.open && <button className="btn sm pri" disabled={EOS.months.has(month) || month < EOS.from || month > today().slice(0, 7)} onClick={postEos}>{EOS.months.has(month) ? 'مخصص ' + month + ' مُرحّل ✓' : 'ترحيل مخصص ' + month + ' (' + money(r2(sum(eosMonthLines, l => l.amt))) + ')'}</button>}
+            {eosCentral && EOS.open && <button className="btn sm" onClick={() => setEosTu(true)} data-eosb-recalc>إعادة احتساب المخصص</button>}
+            {eosCentral && <button className="btn sm gh" onClick={() => setEosCfgF({ prov81: eosCfgV.prov81, method: eosCfgV.method, unpaidExclude: eosCfgV.unpaidExclude, unpaidGrace: eosCfgV.unpaidGrace == null ? '' : String(eosCfgV.unpaidGrace), wageParts: eosCfgV.wageParts })} data-eosb-cfg-open>إعدادات نهاية الخدمة</button>}
             {canPay && <button className="btn sm" onClick={exportWPS}><Download size={13} />ملف حماية الأجور (WPS)</button>}
           </div>
         </div>
         {EOS.open && <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
           <span className="badge b-mint">المخصص مُفعّل من {EOS.from}</span>
+          <span className={'badge ' + (eosCfgV.prov81 ? 'b-sky' : 'b-dim')} data-eosb-prov-badge>{eosCfgV.prov81 ? 'المخصص بالمحرك المصحَّح (v56.81)' : 'المخصص بالحساب القديم'}</span>
           <span className="badge b-dim">رصيد المخصص في الدفاتر: <span className="num">{money(eosTotalBal)}</span></span>
           {eosPending.length > 0 && <span className="badge b-amber">أشهر لم تُرحَّل: {eosPending.join('، ')} — اختر الشهر من أعلى الصفحة ثم رحّله</span>}
         </div>}
@@ -447,19 +448,19 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           <table className="tb">
             <thead><tr><th>الموظف</th><th>تاريخ التعيين</th><th>مدة الخدمة</th><th style={{ textAlign: 'end' }}>الأجر الشهري</th>{EOS.open && <th style={{ textAlign: 'end' }}>المخصص المسجّل</th>}<th style={{ textAlign: 'end' }}>مكافأة نهاية الخدمة (لو انتهت اليوم)</th><th /></tr></thead>
             <tbody>
-              {emps.map(e => { const wage = empGrossOf(e); const yrs = tenureYears(e.hireDate, today()); const full = r2(eosFull(wage, yrs)); return (
+              {emps.map(e => { const wage = empGrossOf(e); const cN = e.hireDate ? eosNow(e) : null; const full = cN && cN.ok ? cN.full : 0; return (
                 <tr key={e.id}>
                   <td style={{ fontWeight: 600, fontSize: 12.5 }}>{e.name}</td>
                   <td className="dt" style={{ fontSize: 12 }}>{e.hireDate ? arDate(e.hireDate) : <span style={{ color: 'var(--amber)' }}>غير محدّد</span>}</td>
-                  <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{e.hireDate ? fmtYears(yrs) : '—'}</td>
+                  <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{cN && cN.ok ? eosbYmdTxt(cN.service) : '—'}</td>
                   <td className="num" style={{ textAlign: 'end' }}>{money(wage)}</td>
                   {EOS.open && <td className="num" style={{ textAlign: 'end', color: 'var(--dim)' }}>{EOS.paid[e.id] ? <span className="badge b-mint">صُرفت</span> : money(EOS.bal[e.id] || 0)}</td>}
                   <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{e.hireDate ? money(full) : '—'}</td>
-                  <td><button className="btn sm gh" onClick={() => { const lb = leaveBalance(org, ops, e, today()); setEosF({ id: e.id, reason: 'termination', endDate: today(), leaveDays: lb.ok && lb.balance > 0 ? String(Math.round(lb.balance * 100) / 100) : '' }); }}>تسوية</button></td>
+                  <td><button className="btn sm gh" onClick={() => { const lb = leaveBalance(org, ops, e, today()); setEosF({ id: e.id, reason: 'termination', endDate: today(), eventDate: '', variable: '', dedAmt: '', dedNote: '', leaveDays: lb.ok && lb.balance > 0 ? String(Math.round(lb.balance * 100) / 100) : '' }); }} data-eosb-open={e.id}>تسوية</button></td>
                 </tr>
               ); })}
               {emps.length === 0 && <tr><td colSpan={7}><div className="empty">لا موظفون في نطاقك.</div></td></tr>}
-              {emps.length > 0 && (() => { const tot = r2(sum(emps, e => eosFull(empGrossOf(e), tenureYears(e.hireDate, today())))); return (
+              {emps.length > 0 && (() => { const tot = r2(sum(emps, e => { const c = e.hireDate ? eosNow(e) : null; return c && c.ok ? c.full : 0; })); return (
                 <tr style={{ fontWeight: 800, background: 'rgba(200,162,74,.05)' }}>
                   <td colSpan={EOS.open ? 5 : 4}>مخصّص نهاية الخدمة التقديري (لو انتهت خدمة الجميع اليوم)</td>
                   <td className="num" style={{ textAlign: 'end', color: 'var(--brass-t)' }}>{money(tot)}</td><td />
@@ -468,14 +469,14 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
             </tbody>
           </table>
         </div>
-        <div className="note" style={{ marginTop: 10 }}>ملف حماية الأجور (WPS) يُصدَّر CSV من مسير الشهر — أكمِل الآيبان ورقم الهوية لكل موظف من «تعديل الراتب». مكافأة نهاية الخدمة وفق نظام العمل السعودي (نصف شهر لكل سنة في الخمس الأولى، وشهر كامل لما بعدها). أضِف تاريخ التعيين ليظهر حسابها. اضغط «تسوية» لمخالصة مفصّلة بسبب الانتهاء وبدل الإجازة.</div>
+        <div className="note" style={{ marginTop: 10 }}>ملف حماية الأجور (WPS) يُصدَّر CSV من مسير الشهر — أكمِل الآيبان ورقم الهوية لكل موظف من «تعديل الراتب». مكافأة نهاية الخدمة وفق نظام العمل السعودي (م84: نصف شهر لكل سنة في الخمس الأولى، وشهر كامل لما بعدها، وأجزاء السنة بنسبتها). أضِف تاريخ التعيين ليظهر حسابها. اضغط «تسوية» لمخالصة مفصّلة بسبب الانتهاء وبدل الإجازة.</div>
       </div>
 
       {add && <AdvanceForm emps={emps} org={org} me={me} commit={commit} say={say} onClose={() => setAdd(false)} />}
       {signRow && <SignDocsModal org={org} ops={ops} me={me} emp={signRow.emp} docs={[signRow.doc]} onClose={() => setSignRow(null)} commit={commit} say={say} via="central" />}
 
       {eosStart && (() => { const m = eosStart.month || ''; const prevD = /^\d{4}-\d{2}$/.test(m) ? isoD(new Date(Date.parse(m + '-01T12:00:00') - 86400000)) : '';
-        const tot = prevD ? r2(sum(org.employees || [], e => (e.hireDate && e.hireDate <= prevD) ? eosCumAt(e, prevD) : 0)) : 0;
+        const X = eosCtx(org, ops); const tot = prevD ? r2(sum(org.employees || [], e => (e.hireDate && e.hireDate <= prevD) ? eosCumAt(e, prevD, X) : 0)) : 0;
         const noHire = (org.employees || []).filter(e => e.isActive !== false && !e.hireDate).length;
         return (
         <Modal title="تفعيل مخصص نهاية الخدمة" icon={ShieldCheck} onClose={() => setEosStart(null)}
@@ -494,33 +495,34 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
 
       {eosF && (() => {
         const emp = emps.find(e => e.id === eosF.id); if (!emp) return null;
-        const wage = empGrossOf(emp), years = tenureYears(emp.hireDate, eosF.endDate);
-        const full = r2(eosFull(wage, years)), entitled = r2(eosEntitled(wage, years, eosF.reason));
-        const leaveDays = Number(String(eosF.leaveDays).replace(/[^\d.]/g, '')) || 0, leavePay = r2(leaveDays * wage / 30);
-        const total = r2(entitled + leavePay);
-        const calc = { endDate: eosF.endDate, reason: eosF.reason, years, wage, full, entitled, leaveDays, leavePay, total };
+        const num = (v) => Number(String(v || '').replace(/[^\d.]/g, '')) || 0;
+        const leaveDays = num(eosF.leaveDays);
+        // v56.81: التفصيل من المحرك الموحّد — السبب والمدة والأجر والإجازات بلا أجر والمستحقات والخصومات
+        const c = eosSettle(org, ops, { emp, endDate: eosF.endDate, reason: eosF.reason, eventDate: eosF.eventDate, leaveDays, variablePay: num(eosF.variable),
+          deductions: num(eosF.dedAmt) > 0 ? [{ ar: (eosF.dedNote || '').trim() || 'خصم نظامي من المستحقات (م92)', amt: num(eosF.dedAmt) }] : [] });
+        const legacy = emp.hireDate && /^\d{4}-\d{2}-\d{2}$/.test(eosF.endDate || '') ? eosLegacySettle(emp, eosF.endDate, eosF.reason) : null;
+        const calc = c.ok ? { c, endDate: eosF.endDate, reason: c.reason.key, years: c.service.years, wage: c.wage, full: c.full, entitled: c.statutory, leaveDays, leavePay: c.leavePay, dedTot: c.dedTot, total: c.net } : null;
+        const R = EOSB_REASONS.find(x => x.key === eosF.reason) || EOSB_REASONS[0];
         return (
           <Modal title={'تسوية نهاية الخدمة — ' + emp.name} icon={ShieldCheck} onClose={() => setEosF(null)}
-            foot={<><button className="btn gh" onClick={() => setEosF(null)}>إغلاق</button><button className="btn" disabled={!emp.hireDate} onClick={() => printEOSlip(emp, calc)}><Printer size={14} />طباعة المخالصة</button>
-              {eosCentral && EOS.open && !EOS.paid[emp.id] && emp.hireDate && <button className="btn pri" onClick={() => payEos(emp, calc, eosF)}><Check size={14} />تسجيل الصرف وإنهاء الخدمة</button>}</>}>
+            foot={<><button className="btn gh" onClick={() => setEosF(null)}>إغلاق</button><button className="btn" disabled={!calc} onClick={() => printEOSlip(emp, calc)} data-eosb-print><Printer size={14} />طباعة المخالصة</button>
+              {eosCentral && EOS.open && !EOS.paid[emp.id] && calc && <button className="btn pri" onClick={() => payEos(emp, calc, eosF)}><Check size={14} />تسجيل الصرف وإنهاء الخدمة</button>}</>}>
             {!emp.hireDate ? <div className="note">أضف «تاريخ التعيين» لهذا الموظف من «تعديل الراتب» أولًا لحساب المدة والمكافأة.</div> : <>
               <div className="grid g2">
                 <Field label="سبب انتهاء الخدمة">
-                  <select className="inp" value={eosF.reason} onChange={e => setEosF(f => ({ ...f, reason: e.target.value }))}>
-                    <option value="termination">إنهاء من صاحب العمل</option>
-                    <option value="resignation">استقالة</option>
+                  <select className="inp" value={eosF.reason} onChange={e => setEosF(f => ({ ...f, reason: e.target.value }))} data-eosb-reason>
+                    {EOSB_REASONS.map(x => <option key={x.key} value={x.key}>{x.ar}</option>)}
                   </select>
                 </Field>
-                <Field label="تاريخ انتهاء الخدمة"><input className="inp" type="date" value={eosF.endDate} onChange={e => setEosF(f => ({ ...f, endDate: e.target.value }))} /></Field>
-                <Field label="أيام إجازة متبقية (اختياري)"><input className="inp n" inputMode="decimal" value={eosF.leaveDays} onChange={e => setEosF(f => ({ ...f, leaveDays: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
-                <Field label="الأجر الشهري"><input className="inp n" value={money(wage)} disabled /></Field>
+                <Field label="آخر يوم خدمة (يُحتسب ضمن المدة)"><input className="inp" type="date" value={eosF.endDate} onChange={e => setEosF(f => ({ ...f, endDate: e.target.value }))} data-eosb-end /></Field>
+                {R.basis === 'art87' && <Field label={R.ev === 'marriageMonths' ? 'تاريخ عقد الزواج' : 'تاريخ الوضع'}><input className="inp" type="date" value={eosF.eventDate || ''} onChange={e => setEosF(f => ({ ...f, eventDate: e.target.value }))} data-eosb-event /></Field>}
+                <Field label="أيام إجازة متبقية (اختياري)"><input className="inp n" inputMode="decimal" value={eosF.leaveDays} onChange={e => setEosF(f => ({ ...f, leaveDays: e.target.value.replace(/[^\d.]/g, '') }))} data-eosb-leave /></Field>
+                <Field label="متوسط العمولات/الأجر المتغير الشهري (اختياري)"><input className="inp n" inputMode="decimal" value={eosF.variable || ''} onChange={e => setEosF(f => ({ ...f, variable: e.target.value.replace(/[^\d.]/g, '') }))} data-eosb-var /></Field>
+                <Field label="خصم نظامي من المستحقات (اختياري)"><input className="inp n" inputMode="decimal" value={eosF.dedAmt || ''} onChange={e => setEosF(f => ({ ...f, dedAmt: e.target.value.replace(/[^\d.]/g, '') }))} data-eosb-ded /></Field>
+                {num(eosF.dedAmt) > 0 && <Field label="بيان الخصم"><input className="inp" value={eosF.dedNote || ''} onChange={e => setEosF(f => ({ ...f, dedNote: e.target.value.slice(0, 80) }))} /></Field>}
               </div>
-              <div className="card" style={{ background: 'rgba(200,162,74,.05)', marginTop: 10 }}>
-                {[['مدة الخدمة', fmtYears(years)], ['المكافأة الكاملة', money(full)], ['المستحق حسب السبب', money(entitled)], leaveDays ? ['بدل الإجازة المتبقية', money(leavePay)] : null].filter(Boolean).map((x, i) => (
-                  <div key={i} className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, padding: '3px 0' }}><span>{x[0]}</span><b className="num">{x[1]}</b></div>
-                ))}
-                <div className="row" style={{ justifyContent: 'space-between', fontWeight: 900, fontSize: 14, borderTop: '1px solid var(--frame-o)', marginTop: 6, paddingTop: 6 }}><span>إجمالي المخالصة</span><b className="num" style={{ color: 'var(--brass-t)' }}>{money(total)}</b></div>
-              </div>
+              <EosBreakdown c={c} legacy={legacy} />
+              {calc && <div className="row" style={{ justifyContent: 'space-between', fontWeight: 900, fontSize: 14, marginTop: 6 }} data-eosb-total><span>إجمالي المخالصة</span><b className="num" style={{ color: 'var(--brass-t)' }}>{money(calc.total)}</b></div>}
               {eosCentral && EOS.open && !EOS.paid[emp.id] && <div className="grid g2" style={{ marginTop: 10 }}>
                 <Field label="تاريخ الصرف"><input className="inp" type="date" value={eosF.payDate || today()} onChange={e => setEosF(f => ({ ...f, payDate: e.target.value }))} /></Field>
                 <Field label="مصدر الصرف"><select className="sel" value={eosF.fund || '1201'} onChange={e => setEosF(f => ({ ...f, fund: e.target.value }))}>
@@ -528,10 +530,61 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                 <div className="note" style={{ gridColumn: 'span 2' }}>المسجّل في المخصص لهذا الموظف: <b className="num">{money(EOS.bal[emp.id] || 0)}</b> — يُستكمل حتى تاريخ الانتهاء ثم يُستخدم في الصرف، وأي فرق (كالاستقالة قبل سنتين) يُرد لحساب المصروف.</div>
               </div>}
               {EOS.paid[emp.id] && <div className="note" style={{ marginTop: 8 }}>صُرفت مخالصة هذا الموظف بتاريخ {EOS.paid[emp.id].date}.</div>}
-              <div className="note" style={{ marginTop: 8 }}>وفق نظام العمل: نصف شهر لكل سنة في الخمس الأولى وشهر كامل لما بعدها. الاستقالة: لا شيء تحت سنتين، الثلث حتى 5 سنوات، الثلثان حتى 10، وكامل بعدها. تقدير استرشادي.</div>
             </>}
           </Modal>
         );
+      })()}
+
+      {eosTu && (() => {
+        const P = eosTrueUpPlan(org, ops);
+        const canRec = eosCentral && eosCfgV.prov81 && P.lines.length > 0 && !periodLocked(org, today());
+        const recTu = async () => {
+          if (!canRec) return;
+          if (!window.confirm('تسجيل قيد إعادة احتساب مخصص نهاية الخدمة حتى ' + P.asOf + ' بمبلغ ' + money(P.total) + ' (' + P.lines.length + ' موظف)؟\nالقيود المرحّلة لا تتغير؛ هذا قيد تسوية جديد بتاريخ اليوم.')) return;
+          const rec = { id: uid('eos'), kind: 'eos_accrual', month: today().slice(0, 7) + '~trueup', date: today(), asOf: P.asOf, lines: P.lines.map(l => ({ empId: l.empId, name: l.name, branchId: l.branchId, cum: l.req, amt: l.amt })), total: P.total, trueUp: true, eng: 'v81', by: me.name, at: nowISO() };
+          const ok = await commit(d => ({ ...d, ledgerEntries: [rec, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-trueup-' + P.asOf, need: 'post', title: 'إعادة احتساب مخصص نهاية الخدمة (v56.81)', details: P.asOf + ' · ' + P.lines.length + ' موظف · ' + money(P.total) });
+          if (ok) { setEosTu(false); say('سُجّل قيد إعادة احتساب المخصص ✓'); }
+        };
+        return (
+          <Modal title="إعادة احتساب مخصص نهاية الخدمة" icon={ShieldCheck} onClose={() => setEosTu(false)}
+            foot={<><button className="btn gh" onClick={() => setEosTu(false)}>إغلاق</button>{eosCentral && <button className="btn pri" disabled={!canRec} onClick={recTu} data-eosb-tu-rec><Check size={14} />تسجيل قيد التسوية المقترح</button>}</>}>
+            <div data-eosb-tu>
+              <div className="note">مقترح للمراجعة فقط: المخصص المطلوب بالمحرك المصحَّح حتى آخر شهر مُرحَّل مقابل الرصيد المسجّل. القيود المرحّلة لا تُمس؛ والتسوية إن اعتُمدت قيد جديد في الفترة المفتوحة (مدين مصروف نهاية الخدمة 5203 / دائن المخصص 2203).</div>
+              <div className="mono-b" style={{ margin: '6px 0' }}><span style={{ fontSize: 12 }}>حتى تاريخ</span><span className="num">{P.asOf || '—'}</span></div>
+              <div className="tw"><table className="tb" style={{ fontSize: 12 }}>
+                <thead><tr><th>الموظف</th><th style={{ textAlign: 'end' }}>المسجّل</th><th style={{ textAlign: 'end' }}>بالحساب القديم</th><th style={{ textAlign: 'end' }}>المطلوب (المصحَّح)</th><th style={{ textAlign: 'end' }}>التسوية المقترحة</th></tr></thead>
+                <tbody>{P.lines.map(l => <tr key={l.empId} data-eosb-tu-row={l.empId}><td>{l.name}</td><td className="num" style={{ textAlign: 'end' }}>{money(l.bal)}</td><td className="num" style={{ textAlign: 'end' }}>{money(l.legacy)}</td><td className="num" style={{ textAlign: 'end' }}>{money(l.req)}</td><td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(l.amt)}</td></tr>)}
+                  {P.lines.length === 0 && <tr><td colSpan={5}><div className="empty">لا فرق — الرصيد المسجّل يطابق المحرك المصحَّح.</div></td></tr>}
+                  {P.lines.length > 0 && <tr style={{ fontWeight: 800 }}><td colSpan={4}>إجمالي التسوية المقترحة</td><td className="num" style={{ textAlign: 'end' }} data-eosb-tu-total>{money(P.total)}</td></tr>}</tbody></table></div>
+              {!eosCfgV.prov81 && <div className="note" style={{ color: 'var(--amber)' }}>المخصص يُحسب بالطريقة القديمة — التسجيل متاح بعد تفعيل «المخصص بالمحرك المصحَّح» من إعدادات نهاية الخدمة (يحتاج موافقة المالك).</div>}
+              <div className="note">معالجة التسوية (مصروف الفترة أو الأرباح المبقاة إن كان التصحيح جوهريًا لفترات سابقة) قرار محاسبي يعتمده المالك.</div>
+            </div>
+          </Modal>);
+      })()}
+
+      {eosCfgF && (() => {
+        const f = eosCfgF; const isAdm = !!(ROLES[me.role] || {}).admin;
+        const save = async () => {
+          if (!isAdm) return;
+          const g = String(f.unpaidGrace).trim(); if (g !== '' && !(/^\d{1,3}$/.test(g))) return say('أيام الإجازة بلا أجر المحتسبة رقم صحيح', 'no');
+          const nx = { prov81: !!f.prov81, method: f.method, unpaidExclude: !!f.unpaidExclude, unpaidGrace: g !== '' ? Number(g) : null, wageParts: f.wageParts, at: nowISO(), by: me.name };
+          if (nx.prov81 !== eosCfgV.prov81 && !window.confirm(nx.prov81 ? 'تفعيل المخصص بالمحرك المصحَّح: الترحيلات القادمة تُحسب به (مع عرض الفرق وطلب التأكيد)، والقيود المرحّلة لا تتغير. متابعة؟' : 'إيقاف المحرك المصحَّح للمخصص والعودة للحساب القديم؟')) return;
+          const ok = await commitOrg(o => ({ ...o, eosCfg: { ...((o && o.eosCfg) || {}), ...nx } }), { actionType: 'settings', targetType: 'system_settings', targetId: 'eosCfg', title: 'إعدادات مكافأة نهاية الخدمة', details: (nx.prov81 ? 'المخصص بالمحرك المصحَّح' : 'المخصص بالحساب القديم') + ' · ' + nx.method + ' · ' + nx.wageParts.join('+') });
+          if (ok) { setEosCfgF(null); say('حُفظت إعدادات نهاية الخدمة ✓'); }
+        };
+        return (
+          <Modal title="إعدادات مكافأة نهاية الخدمة" icon={ShieldCheck} onClose={() => setEosCfgF(null)}
+            foot={<><button className="btn gh" onClick={() => setEosCfgF(null)}>إغلاق</button>{isAdm && <button className="btn pri" onClick={save} data-eosb-cfg-save><Check size={14} />حفظ</button>}</>}>
+            <div data-eosb-cfg style={{ fontSize: 12.5 }}>
+              <label className="row" style={{ gap: 7, cursor: 'pointer', margin: '6px 0' }}><input type="checkbox" disabled={!isAdm} checked={!!f.prov81} onChange={e => setEosCfgF(x => ({ ...x, prov81: e.target.checked }))} data-eosb-cfg-prov />المخصص الشهري بالمحرك المصحَّح (مطفأ افتراضيًا — يحتاج موافقة المالك)</label>
+              <Field label="احتساب أجزاء السنة"><select className="sel" disabled={!isAdm} value={f.method} onChange={e => setEosCfgF(x => ({ ...x, method: e.target.value }))}>{EOSB_METHODS.map(m => <option key={m.k} value={m.k}>{m.ar}</option>)}</select></Field>
+              <label className="row" style={{ gap: 7, cursor: 'pointer', margin: '6px 0' }}><input type="checkbox" disabled={!isAdm} checked={!!f.unpaidExclude} onChange={e => setEosCfgF(x => ({ ...x, unpaidExclude: e.target.checked }))} />استبعاد الإجازة بلا أجر من مدة الخدمة فيما زاد على الأيام المحتسبة (م116)</label>
+              <Field label="الأيام المحتسبة من كل إجازة بلا أجر (فارغ = 20 وفق م116)"><input className="inp n" disabled={!isAdm} value={f.unpaidGrace} onChange={e => setEosCfgF(x => ({ ...x, unpaidGrace: e.target.value.replace(/[^\d]/g, '').slice(0, 3) }))} /></Field>
+              <div style={{ margin: '8px 0 4px', fontWeight: 700 }}>مكوّنات الأجر الأخير (م2 الأجر الفعلي)</div>
+              {EOSB_WAGE_PARTS.map(p => <label key={p.k} className="row" style={{ gap: 7, cursor: 'pointer', margin: '3px 0' }}><input type="checkbox" disabled={!isAdm || p.fixed} checked={f.wageParts.includes(p.k)} onChange={e => setEosCfgF(x => ({ ...x, wageParts: e.target.checked ? [...x.wageParts, p.k] : x.wageParts.filter(k => k !== p.k) }))} />{p.ar}</label>)}
+              <div className="note">الافتراضي وفق النظام: كل البدلات الثابتة ضمن الأجر، وأجزاء السنة تقويميًا باليوم، واستبعاد ما زاد على 20 يومًا من الإجازة بلا أجر. هذه الخيارات تحتاج تأكيدًا نظاميًا قبل تغييرها.</div>
+            </div>
+          </Modal>);
       })()}
 
       {compF && (
