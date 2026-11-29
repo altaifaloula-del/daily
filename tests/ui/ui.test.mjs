@@ -5559,6 +5559,7 @@ test('v56.72 تفويض إعدادات التطبيق: المفوَّض — ال
     const q = p.locator('[data-aps-panel="acct"]'); assert.equal(await q.locator('[data-aps-ro]').count(), 1); assert.equal(await q.locator('[data-aps-toggle="budgetV"]').isDisabled(), true);
     assert.equal(await q.locator('[data-aps-adminonly]').count(), 0);
     assert.deepEqual(errs, []); await ctx.close(); }
+});
 /* v56.73 — المرحلة 3 الخطوة 1: «سجلات العمليات» (عرض فقط) و«ربط حسابات الفروع» (للمدير) في صيانة النظام — مطفآن افتراضيًا */
 const p3Shot = async (loc, n) => { const d = process.env.P3_SHOTS ? path.resolve(root, process.env.P3_SHOTS) : path.join(cache, 'p3'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
 const p3Open = async (who) => { const r = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/' + who);
