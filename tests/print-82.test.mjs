@@ -88,3 +88,15 @@ test('rptHtml الإنجليزي: المصدر الافتراضي Muktasab، و�
   const ar = E.rptHtml(org, { title: 'x', columns: [{ key: 'a', label: 'a' }], rows: [{ a: 1 }] });
   assert.match(ar, /<div class="co2"><bdi dir="auto">Demo Co\.<\/bdi><\/div>/);
 });
+
+test('تقرير الإغلاق A4: ترويسة تتكرر (thead)، المطابقة والتوقيعات كتلة واحدة، «—» بدل undefined، والعنوان العربي بلا تباعد أحرف', () => {
+  const h = E.buildClosingA4({ id: 'c1', status: 'approved', totalRevenue: 100, totalExpenses: 0, variance: 0, expenses: [], deliverySales: [] }, { company: { name: 'منشأة تجريبية' } });
+  assert.doesNotMatch(h, /undefined/, 'لا undefined في المطبوع');
+  assert.match(h, /<table class="pgw"><thead><tr><td>\s*<div class="head">/);
+  const k = h.indexOf('<div class="keep">'), m = h.indexOf('مطابقة الصندوق والعهدة'), sg = h.indexOf('<div class="sigs">');
+  assert.ok(k > 0 && k < m && m < sg, 'المطابقة ثم التوقيعات داخل كتلة keep');
+  assert.match(E.A4_CSS, /\.keep \{ break-inside: avoid; page-break-inside: avoid \} \.keep \.sigs \{ break-before: avoid/);
+  assert.match(E.A4_CSS, /\.sigs \{[^}]*repeat\(3,minmax\(0,1fr\)\)[^}]*box-sizing: border-box/);
+  assert.match(E.A4_CSS, /\.banner-id \{[^}]*letter-spacing: 0/); assert.doesNotMatch(E.A4_CSS, /IBM Plex Mono/);
+  assert.match(E.A4_CSS, /@bottom-center \{ content: "صفحة " counter\(page\)/); assert.match(E.A4_CSS, /tfoot \{ display: table-row-group \}/);
+});

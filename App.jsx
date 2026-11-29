@@ -12116,7 +12116,7 @@ function buildClosingA4(c, org) {
     ${receiptImgs.length ? `<div class="imgs">${receiptImgs.map(im => `<div class="img-c"><img src="${im.u}"><div class="img-t">${im.t}</div></div>`).join('')}</div>` : ''}
     ${pdfAtts.length ? `<div style="font-size:9.5px;color:#666;margin-top:4px">📎 مرفقات PDF (${pdfAtts.length}): ${pdfAtts.map(x => x.t).join(' · ')} — تُفتح من شاشة استعراض الإغلاق في المنصة.</div>` : ''}` : '';
 
-  return `<div class="page">
+  return `<div class="page cl"><table class="pgw"><thead><tr><td>
     <div class="head">
       <div class="co">
         ${headLogo ? `<img class="logo" src="${headLogo}">` :MZ_LOGO_HTML}
@@ -12129,6 +12129,7 @@ function buildClosingA4(c, org) {
       <div class="doc-sub">فرع ${_xe(c.branchName || '—')} · ${c.date ? arDate(c.date) : '—'}</div>
       <div class="doc-sub dim">تاريخ التصدير: ${arDT(new Date())}</div>
     </div>
+    </td></tr></thead><tbody><tr><td>
 
     <div class="summary-card">
       <div class="summary-h">📊 التلخيص المالي — تقرير إغلاق يومي</div>
@@ -12196,6 +12197,7 @@ function buildClosingA4(c, org) {
       <tfoot><tr class="tot"><td colspan="3">إجمالي سداد الموردين — منه نقدًا من الصندوق ${money2(supPayCash)} ر.س</td><td class="num">${money2(supPaySum)} ر.س</td></tr></tfoot>
     </table>` : ''}
 
+    <div class="keep">
     <div class="sec-h">مطابقة الصندوق والعهدة</div>
     <table class="t compact">
       <tr><td>المتوقع بالصندوق (كاش)</td><td class="num">${money2(c.expectedCashInSafe)} ر.س</td></tr>
@@ -12203,8 +12205,7 @@ function buildClosingA4(c, org) {
       <tr><td>العهدة المتبقية للغد</td><td class="num">${money2(c.retainedFloatForTomorrow)} ر.س</td></tr>
       <tr class="tot ${varClass}"><td>فارق الصندوق</td><td class="num">${varText}</td></tr>
     </table>
-    ${c.varianceReason ? `<div class="note">سبب الفرق: ${c.varianceReason}</div>` : ''}
-    ${imgsBlock}
+    ${c.varianceReason ? `<div class="note">سبب الفرق: ${_xe(c.varianceReason)}</div>` : ''}
 
     <div class="sigs">
       <div class="sig">
@@ -12226,7 +12227,10 @@ function buildClosingA4(c, org) {
         <div class="sig-ok dim">الاعتماد النهائي</div>
       </div>
     </div>
-    <div class="foot dim">تم تصدير هذا التقرير آلياً من مُكتسَب · ${co.name || ''}</div>
+    </div>
+    ${imgsBlock}
+    <div class="foot dim">تم تصدير هذا التقرير آلياً من مُكتسَب · ${_xe(co.name || '')}</div>
+    </td></tr></tbody></table>
   </div>`;
 }
 
@@ -12357,7 +12361,7 @@ const A4_CSS = `
   thead { display: table-header-group } tfoot { display: table-row-group } tr, .sigs, .sig, .summary-card, .kpi, .banner { break-inside: avoid }
   * { box-sizing: border-box }
   body { font-family: 'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Readex Pro',Tahoma,sans-serif; font-variant-numeric: tabular-nums; color: #1a1a1a; margin: 0; font-size: 11px; background: #fff }
-  .page { max-width: 186mm; margin: 0 auto }
+  .page { width: 100%; max-width: 186mm; margin: 0 auto; letter-spacing: 0 }
   .head { border-bottom: 2.5px solid var(--tb-p,#1F2A37); padding-bottom: 10px; margin-bottom: 12px }
   .co { display: flex; align-items: center; gap: 10px; margin-bottom: 8px }
   .logo { height: 44px; width: 44px; object-fit: contain; border-radius: 8px }
@@ -12391,8 +12395,8 @@ const A4_CSS = `
   .img-c { border: 1px solid #e5e0d5; border-radius: 6px; overflow: hidden }
   .img-c img { width: 100%; height: 90px; object-fit: cover; display: block }
   .img-t { font-size: 8.5px; padding: 4px 5px; color: #666; text-align: center }
-  .sigs { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-top: 18px }
-  .sig { border: 1px solid #e5e0d5; border-radius: 8px; padding: 10px; text-align: center }
+  .sigs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-top: 18px; width: 100%; max-width: 100%; box-sizing: border-box }
+  .sig { border: 1px solid #e5e0d5; border-radius: 8px; padding: 10px; text-align: center; min-width: 0; max-width: 100%; box-sizing: border-box }
   .sig-t { font-size: 11px; font-weight: 700 }
   .sig-r { font-size: 9.5px; margin-top: 2px }
   .sig-img { max-width: 100%; height: 46px; object-fit: contain; margin: 6px auto }
@@ -12405,11 +12409,21 @@ const A4_CSS = `
   .sc { text-align: center } .sc span { font-size: 8.5px; color: #777; display: block } .sc b { font-size: 12.5px; display: block; margin-top: 3px }
   .warn2 { color: #B7791F }
   .banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--tb-p,#1F2A37); color: #EFE7DB; border-radius: 10px; padding: 11px 15px; margin-bottom: 12px; flex-wrap: wrap }
-  .banner-id { font-family: 'MizanNum','IBM Plex Mono',ui-monospace,monospace; color: #E0C074; font-size: 12px; font-weight: 700; direction: ltr; text-align: left }
+  .banner-id { font-family: 'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif; letter-spacing: 0; color: #E0C074; font-size: 12px; font-weight: 700; unicode-bidi: plaintext; text-align: start }
   .banner-sub { font-size: 9px; color: #A2968A; margin-top: 3px }
   .banner-l { text-align: end; font-size: 10px; color: #D9CFC0; display: flex; flex-direction: column; gap: 3px; align-items: flex-end }
   .banner-l b { color: #fff }
   .banner-badge { background: rgba(224,164,88,.22); color: #E0A458; padding: 2px 9px; border-radius: 10px; font-size: 9px; font-weight: 700 }
+  /* v56.82 (مراجعة التصميم، اعتمدها المالك): تقرير الإغلاق — مسافات أضيق ليتسع الإغلاق المعتاد صفحة واحدة، والمطابقة والتوقيعات كتلة لا تنقسم،
+     وترويسة المنشأة تتكرر أعلى كل صفحة (thead) */
+  table.pgw { width: 100%; border-collapse: collapse } table.pgw > thead > tr > td, table.pgw > tbody > tr > td { padding: 0 }
+  .page.cl .head { padding-bottom: 6px; margin-bottom: 8px } .page.cl .co { margin-bottom: 4px } .page.cl .logo { height: 38px; width: 38px }
+  .page.cl .summary-card { padding: 7px 10px; margin-bottom: 8px } .page.cl .summary-h { margin-bottom: 5px }
+  .page.cl .banner { padding: 7px 12px; margin-bottom: 8px } .page.cl .kpis { gap: 5px; margin-bottom: 8px } .page.cl .kpi { padding: 5px 8px }
+  .page.cl .meta-row { margin-bottom: 6px } .page.cl .sec-h { margin: 8px 0 4px; padding: 4px 9px }
+  .page.cl table.t td { padding: 4px 8px } .page.cl table.t th { padding: 5px 8px }
+  .page.cl .sigs { margin-top: 10px } .page.cl .sig { padding: 7px } .page.cl .sig-line { margin: 14px 12px 5px } .page.cl .foot { margin-top: 8px; padding-top: 5px }
+  .keep { break-inside: avoid; page-break-inside: avoid } .keep .sigs { break-before: avoid; page-break-before: avoid }
   table.t .subhead td { background: #f2edfa; color: #6b4fa0; font-weight: 700; font-size: 9.5px; padding: 5px 9px }
 `;
 
@@ -12508,6 +12522,7 @@ function printPartnerStatement(p, org) {
       <td class="n">${t.debit ? money(t.debit) : '—'}</td><td class="n">${t.credit ? money(t.credit) : '—'}</td><td class="n">${rb}</td></tr>`;
   }).join('');
   const bal = scr - sdr;
+  const PB = tenantBrand(org);   // v56.82: شعار المنشأة من الهوية الموحدة كبقية المستندات
   const balT = Math.abs(bal) < 0.005 ? 'مسدّد' : (bal > 0 ? money(bal) + ' دائن (مستحق للطرف علينا)' : money(-bal) + ' مدين (مستحق لنا على الطرف)');
   w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>كشف حساب ${p.name}</title>
   <style>${tbCss(tenantBrand(org))}${AR_FACE}${NUM_FACE}*{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif;box-sizing:border-box}body{margin:0;color:#1a1a1a}@media screen{body{padding:28px}}
@@ -12521,7 +12536,7 @@ function printPartnerStatement(p, org) {
   td{padding:7px 8px;border:1px solid #DDE2EA}.n{text-align:left;font-variant-numeric:tabular-nums;direction:ltr}
   tfoot td{background:#FBF4E4;font-weight:800;border-top:2px solid var(--tb-p,#1F2A37)}
   .ft{margin-top:16px;font-size:10.5px;color:#888;text-align:center}</style></head><body>
-  <div class="h"><div><div class="co">${co.name || 'الشركة'}</div><div class="sub">${co.activity || ''} ${co.taxNumber ? '· رقم ضريبي ' + co.taxNumber : ''}</div></div>
+  <div class="h"><div style="display:flex;gap:10px;align-items:center">${PB.print.showLogo && PB.logoDoc ? `<img class="lg" src="${_xe(PB.logoDoc)}" alt="" style="height:46px;max-width:120px;object-fit:contain">` : ''}<div><div class="co">${_xe(PB.name || co.name || 'الشركة')}</div><div class="sub">${[co.activity || '', co.taxNumber ? 'رقم ضريبي ' + co.taxNumber : ''].filter(Boolean).map(_xe).join(' · ')}</div></div></div>
   <div style="text-align:left"><div class="t">كشف حساب</div><div class="sub">${arDate(today())}</div></div></div>
   <div class="who"><b>الطرف:</b> ${p.name} &nbsp; <span style="background:#eee;border-radius:5px;padding:1px 7px">${typeAr[p.type] || ''}</span> &nbsp; <b>الرقم:</b> ${p.code || '—'}<br>
   <b>التصنيف:</b> ${p.cat || '—'} &nbsp; <b>الجوال:</b> ${p.phone || '—'} &nbsp; <b>الرقم الضريبي/الهوية:</b> ${p.tax || '—'}</div>

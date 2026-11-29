@@ -27,7 +27,7 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   // v39.4 — استيراد نقاط البيع ومطابقتها
   'piHour', 'piCutoff', 'posRecon', 'salesDays', 'importDraftClosing',
   // v56.2 — MUKTASAB POS الدفعة 1 (حراس الإلغاء والترقيم وحساب الطاولة)
-  'cssTakeAt', 'printPageBox', 'printPagesCss', 'PRINT_NARROW', 'printFitDecide', 'printFitHint', 'PRINT_FIT_MIN', 'PRINT_LAND_AT',   // v56.82 هوامش الطباعة
+  'cssTakeAt', 'printPageBox', 'printPagesCss', 'PRINT_NARROW', 'printFitDecide', 'printFitHint', 'PRINT_FIT_MIN', 'PRINT_LAND_AT', 'buildClosingA4', 'A4_CSS',   // v56.82 هوامش الطباعة
   'posVoidBlock', 'posSeqSeed', 'posChainSeed', 'posNextNo', 'posTabCuts', 'posReturnHtml',
   // v56.4 — الدفعة 2a: سجلات فواتير نقطة البيع
   'posrOn', 'posrData', 'posrVoidData', 'posrRecord', 'posrDiff', 'posrCompare',
