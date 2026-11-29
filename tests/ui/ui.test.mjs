@@ -5961,3 +5961,80 @@ test('v56.76 قرار المالك (ب): الإلغاء بعد الاعتماد 
   assert.deepEqual(r, [1, 0]);
   assert.deepEqual(errs, []); await ctx.close();
 });
+/* v56.77 — المرحلة 3: «القراءة من السجلات المحمية» لسجلات المخزون (الفترة المفتوحة فقط) في صيانة النظام — مطفأ افتراضيًا، بعد مطابقة نظيفة تُعاد لحظة التفعيل
+   (خارج Firestore تُحقن السجلات للمطابقة بخطّاف الاختبار window.__p3Test.ops — لا أثر له على قاعدة حقيقية؛ والتحميل الفعلي يعيد null ⇒ الملف وحده) */
+const p377Shot = async (loc, n) => { const d = process.env.P377_SHOTS ? path.resolve(root, process.env.P377_SHOTS) : path.join(cache, 'p377'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
+const p377Recs = (p, dropId) => p.evaluate((dropId) => { const M = window.__M, o = window.cur;
+  const recs = M.OPSR_KINDS.flatMap(k => M.OPSR_SPECS[k].live(o[k] || []).filter(M.OPSR_SPECS[k].ok).map(x => ({ id: M.opsrKey(k, x.id), ...M.recRecord(M.OPSR_SPECS[k], x) })));
+  window.__p3Test = { ...(window.__p3Test || {}), ops: recs.filter(r => r.id !== dropId) }; return recs.length; }, dropId || '');
+test('v56.77 سجلات المخزون: زر القراءة من السجلات (الفترة المفتوحة) معطّل حتى مطابقة نظيفة، ويُعاد الفحص لحظة التفعيل، ثم تأكيد وتدقيق وتراجع', async () => {
+  const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  const td = new Date().toISOString().slice(0, 10);
+  await p.evaluate((td) => window.setOps(o => ({ ...o, wasteRequests: [{ id: 'wr77', col: 'whMoves', whId: 'wh-b1', branchId: 'b1', reason: 'expired', by: 'خالد', at: td + 'T09:00:00Z', date: td, lines: [{ itemId: 'i2', qty: 2, val: 8 }], value: 8, status: 'pending' }] })), td);
+  await p.waitForTimeout(200);
+  const card = p.locator('[data-opsr-card]');
+  assert.equal(await card.locator('[data-opsr-read]').count(), 0, 'لا زر قراءة والنسخ مطفأ (الافتراضي)');
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords === undefined), true, 'لا شيء محفوظ افتراضيًا');
+  await card.locator('[data-opsr-toggle]').click(); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords.inv.on), true);
+  assert.equal(await p.evaluate(() => !!window.curOrg.opsRecords.inv.read), false, 'تفعيل النسخ لا يفعّل القراءة');
+  const btn = card.locator('[data-opsr-read]'); assert.equal(await btn.innerText(), 'القراءة من السجلات المحمية');
+  assert.equal(await btn.isDisabled(), true, 'معطّل قبل المطابقة');
+  // (S1) بلا تاريخ إقفال: مطابقة نظيفة لا تكفي — النافذة كانت ستقرأ التاريخ كله
+  await p377Recs(p); await card.locator('[data-opsr-check]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-opsr-gate]').innerText(), /لا يوجد تاريخ إقفال بعد — القراءة من السجلات كانت ستقرأ تاريخ المخزون كله/);
+  assert.equal(await btn.isDisabled(), true, 'بلا إقفال ⇒ معطّل');
+  await p.evaluate(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 2); window.setOrg(g => ({ ...g, periodLocks: { ...(g.periodLocks || {}), lockedThrough: d.toISOString().slice(0, 7) } })); });
+  await p.waitForTimeout(300);
+  // ناقص في الفترة المفتوحة ⇒ معطّل ورسالة البوابة
+  await p377Recs(p, 'wasteRequests_wr77');
+  await card.locator('[data-opsr-check]').click(); await p.waitForTimeout(400);
+  assert.equal(await btn.isDisabled(), true, 'ناقص 1 ⇒ معطّل');
+  assert.match(await card.locator('[data-opsr-gate]').innerText(), /فروق في الفترة المفتوحة: طلبات اعتماد الهدر \(ناقص 1 · مختلف 0\)/);
+  await btn.click({ force: true, timeout: 1500 }).catch(() => {}); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => !!window.curOrg.opsRecords.inv.read), false, 'لا تفعيل');
+  await p377Recs(p);
+  await card.locator('[data-opsr-check]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-opsr-gate]').innerText(), /المطابقة نظيفة — يمكن التحويل/);
+  assert.equal(await btn.isDisabled(), false, 'مطابقة نظيفة ⇒ متاح');
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p377Shot(card, 'inventory-records-read-gate-desktop-1440-ar');
+  // المطابقة تُعاد لحظة التفعيل: نقص سجل بعد آخر مطابقة ⇒ رفض بلا تأكيد ولا كتابة
+  await p377Recs(p, 'wasteRequests_wr77'); const nDlg = dlg.length;
+  await btn.click(); await p.waitForTimeout(500);
+  assert.match(await say(p), /أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة[\s\S]*ناقص 1/); assert.equal(dlg.length, nDlg, 'لا تأكيد');
+  assert.equal(await p.evaluate(() => !!window.curOrg.opsRecords.inv.read), false);
+  await p377Recs(p); await card.locator('[data-opsr-check]').click(); await p.waitForTimeout(400);
+  const nLog = await p.evaluate(() => (window.__orgLog || []).length);
+  await btn.click(); await p.waitForTimeout(500);
+  assert.match(dlg.at(-1), /تحويل قراءة سجلات المخزون في الفترة المفتوحة[\s\S]*المعروض والقيود من الملف[\s\S]*لا يدخل الدفاتر ولا التقارير[\s\S]*الأشهر المقفلة تبقى من الملف[\s\S]*الإيقاف متاح/);
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords.inv.read), true); assert.equal(await p.evaluate(() => window.curOrg.opsRecords.inv.on), true);
+  let lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'system_settings'); assert.equal(lg.targetId, 'opsRecords'); assert.match(lg.title, /حوّل قراءة سجلات المخزون \(الفترة المفتوحة\)/);
+  assert.equal(await p.evaluate(() => window.__orgLog.length), nLog + 1);
+  assert.equal(await card.locator('[data-opsr-state]').innerText(), 'المقابلة مع السجلات المحمية مفعّلة (الفترة المفتوحة) — الأرقام من الملف');
+  assert.equal(await btn.innerText(), 'إعادة القراءة إلى الملف');
+  assert.match(await card.locator('[data-opsr-view]').innerText(), /لم تُحمَّل السجلات بعد على هذا الجهاز — يُعرض الملف[\s\S]*قياس القراءة: آخر مزامنة ≈ 0 قراءة · مجموع الجلسة 0/, 'خارج Firestore: الملف وحده وعدّاد القراءة صفر');
+  assert.equal(await p.evaluate(() => window.cur.wasteRequests.some(x => Object.keys(x).some(k => k.startsWith('_opsr')))), false, 'لا علامة في الملف');
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p377Shot(card, 'inventory-records-reading-desktop-1440-ar');
+  // التراجع (متاح فورًا — لا «جارٍ» عالق بعد فحص النافذة)
+  assert.equal(await btn.isDisabled(), false);
+  await btn.click(); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords.inv.read), false, 'التراجع'); lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.match(lg.title, /أعاد قراءة سجلات المخزون إلى الملف/);
+  assert.equal(await card.locator('[data-opsr-state]').innerText(), 'النسخ مفعّل');
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, true);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.77 سجلات المخزون: إيقاف النسخ يُطفئ القراءة أيضًا، وغير مسؤول النظام يرى البطاقة بلا زر قراءة ولا كتابة', async () => {
+  const { p, errs, ctx } = await p3Open('admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, opsRecords: { inv: { on: true, read: true, since: 'x' } } }))); await p.waitForTimeout(300);   // W1: الشارة لا توحي بأن الأرقام من السجلات
+  const card = p.locator('[data-opsr-card]');
+  assert.equal(await card.locator('[data-opsr-state]').innerText(), 'المقابلة مع السجلات المحمية مفعّلة (الفترة المفتوحة) — الأرقام من الملف');
+  await card.locator('[data-opsr-toggle]').click(); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => [window.curOrg.opsRecords.inv.on, window.curOrg.opsRecords.inv.read]), [false, false], 'لا تعود القراءة بلا مطابقة عند إعادة النسخ');
+  assert.deepEqual(errs, []); await ctx.close();
+  const r = await p3Open('acc');
+  await r.p.evaluate(() => window.setOrg(g => ({ ...g, opsRecords: { inv: { on: true } } }))); await r.p.waitForTimeout(300);
+  assert.equal(await r.p.locator('[data-opsr-card]').count(), 1);
+  assert.equal(await r.p.locator('[data-opsr-read], [data-opsr-toggle], [data-opsr-check], [data-opsr-revxls]').count(), 0);
+  assert.equal(await r.p.evaluate(() => (window.__orgLog || []).length), 0);
+  assert.deepEqual(r.errs, []); await r.ctx.close();
+});

@@ -29,6 +29,7 @@ import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope 
 import { DEP_METHODS, depMethod, deprSchedule, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
+import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
 import { equityStatement, EQS_ROWS, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, fxRevalOn, fxRevalRows } from '../../App.jsx';   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
 import { ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
 import { stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo } from '../../App.jsx';   // v56.61 (BANK-H-04/07) المطابقة البنكية في المحرك
@@ -819,6 +820,17 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const m = lockTo || prevYm;
     if (plCfg.lockedThrough && m <= plCfg.lockedThrough) return say('المقفل حاليًا يغطي هذا الشهر أصلًا', 'no');
     const blk = closeLockBlock(org, A, ops, m, plCfg.lockedThrough); if (blk) return say('لا قفل قبل اكتمال قائمة الإقفال — ' + blk, 'no');   // v56.20 (E2 — قرار المالك)
+    // v56.77 (D3 قرار المالك): القراءة من سجلات المخزون مفعّلة وفي الأشهر المقفلة فروق مقابلة مفتوحة على هدر/جرد معتمد أو تحويل مستلم ⇒ تأكيد صريح يُكتب في سجل التدقيق (لا منع)
+    const ow = opsrCloseWarn(org, opsrViewStats(), m);
+    if (ow.n || ow.stale) {
+      const q = ow.stale ? 'تنبيه قبل القفل: ' + OPSR_STALE_MSG + ' (لم تُحمَّل، أو دون اتصال، أو تجاوزت الحد، أو تعذّرت القراءة) — لا يُعرف إن كانت في الأشهر التي ستُقفل فروق مع السجلات المحمية.'
+        : 'تنبيه قبل القفل: ' + ow.n + ' سجل مخزون حتى ' + m + ' فيه فرق مفتوح مع سجله المحمي (معتمد/مستلم/مرحّل مختلف، أو زائد، أو بلا سجل أُنشئ في فترة مقفلة) — القائمة في صيانة النظام ← سجلات المخزون المحمية.';
+      if (!window.confirm(q + '\nالأرقام من الملف. هل تقفل رغم ذلك؟ (يُسجَّل إقرارك في سجل التدقيق)')) return;
+      const okA = await logAudit({ actionType: 'update', targetType: 'period_lock', targetId: 'opsRecords', userName: me.name, title: ow.stale ? 'أقرّ قفل الفترات دون تحقق المقابلة مع سجلات المخزون المحمية' : 'أقرّ قفل الفترات رغم فروق مقابلة سجلات المخزون',
+        details: m + (ow.stale ? ' · المقابلة غير حالية على هذا الجهاز' : ' · ' + ow.n + ' سجلًا: ' + ow.keys.slice(0, 20).join('، ')) });
+      // (مراجعة ثانية ج) التأكيد وعدٌ بإقرار مسجَّل — تعذّر التسجيل ⇒ لا قفل
+      if (!okA) return say('لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق — تحقق من الاتصال وأعد المحاولة', 'no');
+    }
     await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
       'أقفل الفترات المحاسبية حتى ' + m, 'قفل تراكمي — كل ما قبله وضمنه محمي من التعديل');
     // v32.1: تجميد ميزان كل شهر مقفل لم يُجمَّد بعد (أو أُعيد قفله بعد فتح) مع بصمة قيوده
@@ -2999,6 +3011,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </Field>
                   <button className="btn pri" onClick={doLock}><Lock size={14} />قفل الفترات</button>
                 </div>
+                {(() => { const w = opsrCloseWarn(org, opsrViewStats(), lockTo || prevYm); if (!w.n && !w.stale) return null;   /* v56.77 (D3): تنبيه لا يمنع */
+                  return <div className="note warn" style={{ marginTop: 8, fontSize: 12 }} data-opsr-closewarn>{w.stale ? <>⚠ {OPSR_STALE_MSG} — القفل يتطلب تأكيدًا صريحًا يُسجَّل في سجل التدقيق.</>
+                    : <>⚠ سجلات المخزون: <b className="num">{w.n}</b> سجل في الأشهر التي ستُقفل فيه فرق مفتوح مع سجله المحمي — القائمة في صيانة النظام. القفل يتطلب تأكيدًا صريحًا يُسجَّل في سجل التدقيق.</>}</div>; })()}
                 {(() => { const mm = lockTo || prevYm; const on = closeListOn(org); const AC = closeAutoChecks(A, { ...ops, posConflictRes: pcrL || [], posConflictRecs: Array.isArray(pcfL) ? pcfL : pcfL === false ? [] : null }, mm, org); const MS = closeManualState(ops, mm, org);
                   const mark = async (k, ap) => { const cur = (ops.closeTasks || []).find(t => t.month === mm && t.key === k);
                     if (ap && cur && (cur.doneById || cur.doneBy) === (me.id || me.name)) return say('يعتمد المهمة غير من أنجزها (فصل المهام)', 'no');

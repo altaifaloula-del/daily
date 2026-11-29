@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, writeBatch, collection, query, where, serverTimestamp, Timestamp, increment } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, writeBatch, collection, query, where, serverTimestamp, Timestamp, increment, orderBy, limit } from 'firebase/firestore';
 
 const RULES = fs.readFileSync(process.env.RULES_FILE || 'firestore.rules', 'utf8');
 const PID = process.env.RULES_FILE ? 'opsrec76-tenant-test' : 'opsrec76-test';
@@ -341,4 +341,25 @@ test('ث60 قرار المالك (ب) إلغاء سجل بعد اعتماده/ت
   // ما قبل الاعتماد: الفرع يلغي كما كان
   for (const [kind, x, k] of [['whMoves', { status: 'active' }, 'cash'], ['whTransfers', { status: 'requested' }, 'bm'], ['wasteRequests', { status: 'pending' }, 'cash'], ['countSessions', { status: 'recount' }, 'bm']]) {
     const s = await seedRec(kind, x); await assertSucceeds(upd(k, kind, s, { status: 'void', voidData: VOID }), kind + ' قبل الاعتماد — ' + k); }
+});
+
+/* v56.77 (S4 — قرار المجلس بعد المراجعة الأمنية): استعلامات نافذة القراءة كما يرسلها opsrWinLoad حرفيًا (الفترة المفتوحة، حد 3000، والتحويلات بتاريخ الأثر eff)
+   — المركز: النافذة الكاملة والتزايدي؛ الفرع: لفرعه فقط — ورفض فرع آخر والسجل المركزي لأدوار الفرع. على قواعد الطيف وقواعد المنشآت. */
+test('ث61 (v56.77) نافذة القراءة: استعلامات المركز الكاملة والتزايدية للمركز والمدير فقط، واستعلامات الفرع لفرعه فقط — لا فرعًا آخر ولا المركزي', async () => {
+  const KINDS = ['stockMoves', 'whMoves', 'whTransfers', 'wasteRequests', 'countSessions', 'stockCounts'], LT = '2026-10-31', ts = Timestamp.fromMillis(Date.now() - 864e5);
+  await seedRec('whMoves'); await seedRec('whTransfers', { status: 'received', date: '2026-10-30', eff: '2026-11-10' }); await seedRec('stockMoves', { branchId: '' });
+  const col = (k) => collection(as(k), 'ops_rec');
+  const cFull = (k) => getDocs(query(col(k), where('kind', 'in', KINDS), where('date', '>', LT), orderBy('date', 'desc'), limit(3000)));
+  const cEff = (k) => getDocs(query(col(k), where('kind', '==', 'whTransfers'), where('eff', '>', LT), orderBy('eff', 'desc'), limit(3000)));
+  const cInc = (k) => getDocs(query(col(k), where('upd', '>=', ts), limit(3000)));
+  const bFull = (k, b) => getDocs(query(col(k), where('kind', 'in', KINDS), where('branchId', '==', b), where('date', '>', LT), orderBy('date', 'desc'), limit(3000)));
+  const bEff = (k, b) => getDocs(query(col(k), where('kind', '==', 'whTransfers'), where('branchId', '==', b), where('eff', '>', LT), orderBy('eff', 'desc'), limit(3000)));
+  const bInc = (k, b) => getDocs(query(col(k), where('branchId', '==', b), where('upd', '>=', ts), limit(3000)));
+  for (const k of ['owner', 'fin', 'ho', 'view']) { await assertSucceeds(cFull(k), k + ' نافذة كاملة'); await assertSucceeds(cEff(k), k + ' تحويلات بتاريخ الأثر'); await assertSucceeds(cInc(k), k + ' تزايدي'); }
+  const got = await cEff('fin'); assert.ok(got.docs.some(d => d.data().date === '2026-10-30'), 'تحويل أُنشئ في شهر مقفل وأثره مفتوح يُجلب بـ eff');
+  for (const k of ['cash', 'bm', 'reg', 'cashB']) { await assertFails(cFull(k), k + ' لا يقرأ نافذة المركز'); await assertFails(cEff(k), k); await assertFails(cInc(k), k + ' لا تزايدي للمجموعة'); }
+  for (const k of ['cash', 'bm', 'reg']) { await assertSucceeds(bFull(k, 'A'), k + ' نافذة فرعه'); await assertSucceeds(bEff(k, 'A'), k); await assertSucceeds(bInc(k, 'A'), k + ' تزايدي فرعه'); }
+  for (const [k, b] of [['cashB', 'A'], ['cash', 'B'], ['bm', 'B'], ['cash', ''], ['reg', ''], ['bm', '']]) {
+    await assertFails(bFull(k, b), k + ' ⇐ فرع ' + (b || 'المركز')); await assertFails(bEff(k, b), k + ' eff ⇐ ' + (b || 'المركز')); await assertFails(bInc(k, b), k + ' تزايدي ⇐ ' + (b || 'المركز')); }
+  await assertFails(bFull('nobody', 'A'), 'غير عضو');
 });

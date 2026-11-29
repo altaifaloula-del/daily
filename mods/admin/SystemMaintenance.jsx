@@ -27,6 +27,7 @@ import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الد
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
+import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
 import { FL_START, flOn, flScope, flCompare, flLoad, flPost, FL_GROUPS, flLvl, flUnclassified, flCorrect, flReadOn } from '../../App.jsx';   // v56.9 D1 دفتر القيود المخزّن
@@ -1271,10 +1272,13 @@ export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
 
 /* v56.76 — المرحلة 3 الخطوة 3: «سجلات المخزون المحمية» (ops_rec) — نسخ موازٍ فقط (§3.1 الخطوة 1). نمط PosRecordsCard:
    التفعيل لمسؤول النظام بتأكيد وتدقيق، والمطابقة قراءة فقط (تزايدية — opsrLoad) مع تشخيص الحقول وتصدير Excel، ونسخ القائم
-   للفترة المفتوحة فقط بقرار المالك. الملف يبقى مصدر الحقيقة؛ لا تحويل قراءة في هذا الإصدار. */
+   للفترة المفتوحة فقط بقرار المالك. الملف يبقى مصدر الحقيقة؛ لا تحويل قراءة في هذا الإصدار.
+   v56.77 — «القراءة من السجلات المحمية» للفترة المفتوحة (opsRecords.inv.read): لمسؤول النظام، بعد مطابقة نظيفة تُعاد لحظة التفعيل
+   (ناقص 0 · مختلف 0 لكل الأنواع في الفترة المفتوحة)، بتأكيد وتدقيق وزر تراجع؛ قائمة المراجعة (مختلف/زائد) وتصديرها Excel، وعدّاد القراءات (قياس قبل/بعد). */
 const OPSR_ST_AR = { active: 'نشط', posted: 'مرحّل', void: 'ملغى', requested: 'مطلوب', proposed: 'بانتظار الاعتماد', sent: 'في الطريق', received: 'مُستلم', cancelled: 'ملغى بالمصدر', rejected: 'مرفوض', pending: 'معلّق', approved: 'معتمد', recount: 'إعادة عدّ', submitted: 'مسلَّم' };
-export function InvRecordsCard({ org, ops, commitOrg, say, isAdm }) {
-  const on = opsrOn(org);
+export function InvRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }) {
+  const on = opsrOn(org), reading = opsrReadOn(org);
+  const ops = (reading && opsrRawOps()) || opsShown;   // v56.77: المطابقة والتشخيص على الملف الخام لا المعروض
   const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null); const [reads, setReads] = useState(null);
   const lt = fpLockedTo(org);
   const check = async () => {
@@ -1283,16 +1287,34 @@ export function InvRecordsCard({ org, ops, commitOrg, say, isAdm }) {
     if (R.err) return say('تعذّرت قراءة السجلات (' + R.err + ') — قد تكون القواعد لم تُنشر بعد', 'no');
     const all = opsrCompareAll(ops, R.list, lt), diag = {};
     OPSR_KINDS.forEach(k => { diag[k] = opsrDiffFields(k, (ops && ops[k]) || [], R.list); });
-    setReads(R.reads); const out = { all, diag, at: Date.now() }; setRep(out); return out;
+    setReads(R.reads); const out = { all, diag, at: Date.now(), lt }; setRep(out); return out;
   };
   const toggle = async () => {
     if (!isAdm) return;
     if (!on && !window.confirm('تفعيل نسخ سجلات المخزون (الحركات، التحويلات، طلبات الهدر، جلسات الجرد وسجلها) إلى سجلات مستقلة يحرسها الخادم؟\nالملف يبقى المصدر ولا يتغير شيء في الشاشات أو التقارير أو القيود. السجل المرحّل/المعتمد لا يُعدَّل ولا يُحذف — يُلغى بالحالة فقط، ولا كتابة في فترة مقفلة للأنواع المالية. حركات خصم المبيعات التلقائية لا تُنسخ. الإيقاف متاح في أي وقت.')) return;
     const ok = await commitOrg(o => { const cur = (o.opsRecords || {}).inv || {};
-      return { ...o, opsRecords: { ...(o.opsRecords || {}), inv: on ? { ...cur, on: false, offAt: nowISO() } : { ...cur, on: true, since: cur.since || nowISO() } } }; },
+      return { ...o, opsRecords: { ...(o.opsRecords || {}), inv: on ? { ...cur, on: false, offAt: nowISO(), ...(cur.read ? { read: false, readOffAt: nowISO() } : {}) } : { ...cur, on: true, since: cur.since || nowISO() } } }; },   // v56.77: إيقاف النسخ يُطفئ القراءة أيضًا (لا تعود بلا مطابقة)
       { actionType: 'settings', targetType: 'system_settings', targetId: 'opsRecords', title: on ? 'أوقف نسخ سجلات المخزون إلى السجلات المحمية' : 'فعّل نسخ سجلات المخزون إلى السجلات المحمية', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
     if (ok) say(on ? 'أُوقف النسخ — السجلات الموجودة تبقى' : 'فُعّل النسخ — اضغط «مطابقة» ثم «نسخ القائم (الفترة المفتوحة)»');
   };
+  // v56.77: القراءة من السجلات (الفترة المفتوحة) — لا تُفعَّل إلا بعد مطابقة نظيفة تُعاد لحظة التفعيل، والتراجع متاح دائمًا
+  const gate = opsrReadGate(rep);
+  const toggleRead = async () => {
+    if (!isAdm || !on) return;
+    if (!reading && !gate.ok) return say(gate.why, 'no');
+    if (!reading) { const r2 = await check(); let g = opsrReadGate(r2); if (!g.ok) return say('أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة — ' + g.why, 'no');
+      setBusy('check'); const win = await opsrWinLoad([], true, lt, null, { forceFull: true }).catch(() => ({ err: 'error' })); setBusy('');   // (مراجعة ثانية) قراءة كاملة دائمًا — لا علامة تزايدية تخفي تجاوز الحد —   // (S2) فحص النافذة نفسها لحظة التفعيل — خارج Firestore null
+      g = opsrReadGate({ ...r2, win }); if (!g.ok) return say('لم تُفعَّل القراءة — ' + g.why, 'no'); }
+    if (!reading && !window.confirm('تحويل قراءة سجلات المخزون في الفترة المفتوحة (بعد ' + lt + ') إلى السجلات المحمية؟\nتُقابَل الحركات والتحويلات وطلبات الهدر والجرد بسجلاتها: المعروض والقيود من الملف، وأي اختلاف في المحتوى أو الحالة يُعلَّم ويُعرض للمراجعة، والسجل بلا عنصر في الملف لا يدخل الدفاتر ولا التقارير. الأشهر المقفلة تبقى من الملف، وحركات خصم المبيعات التلقائية كما هي. الحفظ لا يتغير، ودون اتصال يُعرض الملف وحده. الإيقاف متاح في أي وقت.')) return;
+    const ok = await commitOrg(o => { const cur = (o.opsRecords || {}).inv || {};
+      return { ...o, opsRecords: { ...(o.opsRecords || {}), inv: { ...cur, read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } } }; },
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'opsRecords', title: reading ? 'أعاد قراءة سجلات المخزون إلى الملف' : 'حوّل قراءة سجلات المخزون (الفترة المفتوحة) إلى السجلات المحمية', details: reading ? 'القراءة: السجلات ← الملف' : 'القراءة: الملف ← السجلات (بعد ' + lt + ')' });
+    if (ok) say(reading ? 'عادت القراءة إلى الملف' : 'أصبحت السجلات المحمية مصدر المقابلة لسجلات المخزون في الفترة المفتوحة ✓');
+  };
+  const vs = opsrViewStats(), meter = opsrReadMeter(), loadErr = reading ? opsrLoadErr() : '';
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const revXls = () => exportExcel('مراجعة-سجلات-المخزون-' + new Date().toISOString().slice(0, 10), 'سجلات المخزون للمراجعة — مختلف أو زائد (الفترة المفتوحة)',
+    ['النوع', 'المعرّف', 'الرقم/الصنف', 'التاريخ', 'الفرع', 'الحالة في الملف', 'الحالة في السجل', 'السبب'], opsrRevRows(vs.review));
   const seed = async () => {
     if (!isAdm || !on) return;
     const todo = OPSR_KINDS.map(k => [k, rep ? [...rep.all[k].open.missing, ...rep.all[k].open.differ] : ((ops && ops[k]) || []).filter(x => x && opsrDate(k, x) > lt)]).filter(([, L]) => L.length);
@@ -1314,7 +1336,7 @@ export function InvRecordsCard({ org, ops, commitOrg, say, isAdm }) {
   return (
     <div className="card" data-opsr-card>
       <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />سجلات المخزون المحمية (حماية على مستوى الخادم)</div>
-        <span className={'badge ' + (on ? 'b-sky' : 'b-dim')} data-opsr-state>{on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
+        <span className={'badge ' + (on && reading ? 'b-mint' : on ? 'b-sky' : 'b-dim')} data-opsr-state>{on && reading ? 'المقابلة مع السجلات المحمية مفعّلة (الفترة المفتوحة) — الأرقام من الملف' : on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
       <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
         كل حركة مخزون وتحويل وطلب هدر وجلسة جرد تُنسخ بعد الحفظ إلى سجل مستقل يحرسه الخادم: <b>قبل الاعتماد يُعدَّل، وبعده لا يُعدَّل ولا يُحذف</b> — يُلغى بالحالة فقط،
         ولا كتابة في فترة مقفلة للحركات والتحويلات (المالية). الملف يبقى مصدر الشاشات والتقارير والقيود؛ والمطابقة تكشف أي فرق. حركات خصم المبيعات التلقائية لا تُنسخ (تُشتق من فواتير نقطة البيع).
@@ -1324,10 +1346,34 @@ export function InvRecordsCard({ org, ops, commitOrg, say, isAdm }) {
         <button className="btn sm" disabled={!!busy} onClick={check} data-opsr-check><RefreshCw size={13} />{busy === 'check' ? 'جارٍ المطابقة…' : 'مطابقة'}</button>
         {on && <button className="btn sm" disabled={!!busy} onClick={seed} data-opsr-seed>{busy.startsWith('seed') ? 'جارٍ النسخ… ' + busy.slice(5) : 'نسخ القائم (الفترة المفتوحة)'}</button>}
         {rep && nDiff > 0 && <button className="btn sm gh" onClick={xls} data-opsr-xls>تصدير التشخيص Excel</button>}
+        {on && <button className={'btn sm' + (reading ? ' gh' : ' pri')} disabled={!!busy || (!reading && !gate.ok)} onClick={toggleRead} data-opsr-read
+          title={!reading && !gate.ok ? gate.why : ''}>{reading ? 'إعادة القراءة إلى الملف' : 'القراءة من السجلات المحمية'}</button>}
+      </div>}
+      {on && reading && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-opsr-view>
+        {vs.at > 0 ? <>يُقابَل الآن <b>{vs.fromRec}</b> سجل مخزون من الفترة المفتوحة بسجلاته المحمية (المعروض والقيود من الملف)
+          {vs.contentDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.contentDiff}</b> محتوى يختلف (للمراجعة)</span></>}
+          {vs.statusDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.statusDiff}</b> حالة تختلف (المعروض حالة الملف — للمراجعة)</span></>}
+          {vs.badDigest > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.badDigest}</b> بصمة لا تطابق (للمراجعة)</span></>}
+          {vs.metaDiff > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.metaDiff}</b> تاريخ/فرع يختلف (للمراجعة)</span></>}
+          {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (يُعرض من الملف)</span></>}
+          {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا عنصر في الملف (للمراجعة فقط)</span></>}</>
+          : <span style={{ color: 'var(--dim)' }}>لم تُحمَّل السجلات بعد على هذا الجهاز — يُعرض الملف.{vs.lastAt ? ' آخر مقابلة: ' + new Date(vs.lastAt).toLocaleString('en-GB') + ' (ليست حالية)' : ''}</span>}
+        <div style={{ color: 'var(--dim)' }} data-opsr-meter>قياس القراءة: آخر مزامنة ≈ <span className="num">{meter.last}</span> قراءة · مجموع الجلسة <span className="num">{meter.total}</span> في <span className="num">{meter.loads}</span> مزامنة{meter.full ? ' (منها ' + meter.full + ' كاملة للنافذة)' : ''}{meter.verified ? ' · تحقق فردي ' + meter.verified : ''}</div>
+      </div>}
+      {on && reading && opsrHalted(lt) && <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 6, fontSize: 12, color: 'var(--rose)' }} data-opsr-halt>
+        <b>متوقف — تجاوز الحد</b><span style={{ color: 'var(--dim)' }}>لا تحميل تلقائي لبقية الجلسة (حماية حد القراءة اليومي) حتى يتغير تاريخ الإقفال أو تُعاد المحاولة</span>
+        {isAdm && <button className="btn sm gh" onClick={() => { opsrRetry(); say('أُرسلت محاولة واحدة لتحميل النافذة كاملة'); }} data-opsr-retry>إعادة المحاولة</button>}</div>}
+      {on && reading && (offline || loadErr) && <div style={{ fontSize: 11.5, marginTop: 6, color: 'var(--rose)' }} data-opsr-note>
+        {loadErr === 'capped' ? OPSR_CAP_MSG + ' — لا علامات حتى تُقفل الفترات المنتهية فتصغر النافذة.' : offline ? 'دون اتصال — تُعرض سجلات المخزون من الملف كما هي، والحفظ يعمل كالمعتاد.' : /permission/i.test(loadErr) ? 'تعذّرت قراءة السجلات المحمية على هذا الجهاز (صلاحية) — يُعرض الملف كما هو، والحفظ لا يتأثر.' : 'تعذّرت قراءة السجلات المحمية (' + loadErr + ') — يُعرض الملف كما هو، والحفظ لا يتأثر.'}</div>}
+      {on && reading && vs.review && vs.review.length > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-opsr-review>
+        <b style={{ color: 'var(--amber)' }}>للمراجعة ({vs.review.length})</b> <span style={{ color: 'var(--dim)' }}>السجل الزائد لا يدخل الدفاتر ولا التقارير، والمختلف يُعرض من الملف — حتى يقرر المالك</span>
+        {isAdm && <button className="btn sm gh" style={{ marginInlineStart: 8 }} onClick={revXls} data-opsr-revxls>تصدير المراجعة Excel</button>}
+        {opsrRevRows(vs.review).slice(0, 20).map((r, i) => <div key={i} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>• {r[0]} {r[2] || r[1]} · {r[3] || '—'} · {r[7]}</div>)}
       </div>}
       {(st.ok > 0 || st.fail > 0 || st.skip > 0) && <div style={{ fontSize: 12, marginTop: 8 }} data-opsr-session>في هذه الجلسة: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}{st.skip ? ' · تُخطّي ' + st.skip + ' (تغيّر بعد الاعتماد أو بيانات غير صالحة — في سجل التدقيق)' : ''}</div>}
       {rep && <div style={{ marginTop: 10 }} data-opsr-rep>
         <div className={'note ' + (allOk ? 'ok' : 'warn')}>{allOk ? '✓ كل سجلات المخزون متطابقة' : 'فروق قائمة — التفاصيل لكل نوع أدناه (قراءة فقط، لا يُصحَّح شيء آليًا)'}{reads != null && <span style={{ color: 'var(--dim)' }}> · ≈ <span className="num">{reads}</span> قراءة</span>}</div>
+        {on && !reading && <div style={{ fontSize: 12, marginTop: 4, color: gate.ok ? 'var(--mint)' : 'var(--rose)' }} data-opsr-gate>القراءة من السجلات (الفترة المفتوحة): {gate.ok ? '✓ المطابقة نظيفة — يمكن التحويل' : gate.why}</div>}
         <div className="tbl-wrap" style={{ marginTop: 6 }}><table className="tb tb-fp"><thead><tr><th>النوع</th><th>في الملف</th><th>السجلات</th><th>ناقص</th><th>مختلف</th><th>زائد</th><th>ملغى</th><th>الفترة المفتوحة</th></tr></thead>
           <tbody>{OPSR_KINDS.map(k => { const c = rep.all[k], o = c.open; return <tr key={k} data-opsr-row={k}>
             <td>{OPSR_AR[k]}{OPSR_POLICY[k].fin ? <span className="badge b-dim" style={{ marginInlineStart: 6 }}>مالي</span> : null}</td>
