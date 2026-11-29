@@ -1,0 +1,275 @@
+{
+ "tb-ar": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.6,
+    "left": 11.9,
+    "right": 13.7,
+    "contentW_pct": 87.8
+   }
+  ],
+  "errs": []
+ },
+ "tb-en": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.9,
+    "left": 11.9,
+    "right": 13.7,
+    "contentW_pct": 87.8
+   }
+  ],
+  "errs": []
+ },
+ "is-ar": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.6,
+    "left": 11.9,
+    "right": 13.7,
+    "contentW_pct": 87.8
+   }
+  ],
+  "errs": []
+ },
+ "is-en": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.9,
+    "left": 11.9,
+    "right": 13.7,
+    "contentW_pct": 87.8
+   }
+  ],
+  "errs": []
+ },
+ "ledger-ar": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.6,
+    "left": 11.9,
+    "right": 13.7,
+    "contentW_pct": 87.8
+   }
+  ],
+  "errs": []
+ },
+ "invoice-ar": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.6,
+    "left": 11.9,
+    "right": 13.7,
+    "contentW_pct": 87.8
+   }
+  ],
+  "errs": []
+ },
+ "wide-land": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 841.92,
+  "ptH": 594.96,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.6,
+    "left": 12.2,
+    "right": 13.7,
+    "contentW_pct": 91.3
+   }
+  ],
+  "errs": []
+ },
+ "wide-portrait": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.6,
+    "left": 11.9,
+    "right": 13.7,
+    "contentW_pct": 87.8
+   }
+  ],
+  "errs": []
+ },
+ "closing-a4": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 12.4,
+    "bottom": 24.1,
+    "left": 11.9,
+    "right": 12.2,
+    "contentW_pct": 88.5
+   }
+  ],
+  "errs": []
+ },
+ "partner-legacy": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 2,
+  "ptW": 612,
+  "ptH": 792,
+  "margins": [
+   {
+    "top": 7.9,
+    "bottom": 5.3,
+    "left": 7.4,
+    "right": 7.4,
+    "contentW_pct": 93.2
+   },
+   {
+    "top": 0,
+    "bottom": 199.4,
+    "left": 7.4,
+    "right": 7.4,
+    "contentW_pct": 93.2
+   }
+  ],
+  "errs": []
+ },
+ "receipt-80": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 612,
+  "ptH": 792,
+  "margins": [
+   {
+    "top": 3.8,
+    "bottom": 179.6,
+    "left": 70.9,
+    "right": 70.9,
+    "contentW_pct": 34.4
+   }
+  ],
+  "errs": []
+ },
+ "wideuser-landscape": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.6,
+    "left": 11.9,
+    "right": 13.7,
+    "contentW_pct": 87.8
+   }
+  ],
+  "errs": []
+ },
+ "tbnarrow-ar": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.6,
+    "left": 11.9,
+    "right": 13.7,
+    "contentW_pct": 87.8
+   }
+  ],
+  "errs": []
+ },
+ "ledgeren": {
+  "fit": {
+   "fit": null,
+   "page": null
+  },
+  "pages": 1,
+  "ptW": 594.96,
+  "ptH": 841.92,
+  "margins": [
+   {
+    "top": 20.1,
+    "bottom": 6.9,
+    "left": 11.9,
+    "right": 13.7,
+    "contentW_pct": 87.8
+   }
+  ],
+  "errs": []
+ }
+}

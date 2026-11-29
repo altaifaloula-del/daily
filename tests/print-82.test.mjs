@@ -1,0 +1,66 @@
+/**
+ * v56.82 — هوامش الطباعة/PDF: استخراج @page بموازنة الأقواس (صناديق الهامش المتداخلة)، حساب الصفحة الفعلية،
+ * والهامش الافتراضي وخيارا الاتجاه والهامش الضيق. بيانات وهمية كلها.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildEngine } from './build-engine.mjs';
+const E = await buildEngine();
+
+test('cssTakeAt: @page بصناديق هامش متداخلة يُستخرج كاملًا ولا يبتلع ما بعده (جذر الخلل)', () => {
+  const css = '@page{size:A4 portrait;margin:10mm 10mm 12mm;@bottom-center{content:"صفحة " counter(page);font-size:9px}@bottom-right{content:"x";font-size:8px}}\n*{box-sizing:border-box}body{margin:0}';
+  const r = E.cssTakeAt(css, 'page');
+  assert.equal(r.blocks.length, 1);
+  assert.ok(r.blocks[0].endsWith('font-size:8px}}'), 'الكتلة مغلقة بقوسيها');
+  assert.equal(r.rest.trim(), '*{box-sizing:border-box}body{margin:0}', 'القواعد التالية سليمة');
+  // التعبير القديم كان يقطع عند أول «}» — نثبت الفرق
+  const old = css.match(/@page\s*{[^}]*}/g)[0];
+  assert.equal((old.match(/{/g) || []).length - (old.match(/}/g) || []).length, 1, 'التعبير القديم يترك @page مفتوحة');
+});
+
+test('cssTakeAt: كتل متعددة، @font-face، و@page غير المغلقة تُغلق دون ابتلاع', () => {
+  const r = E.cssTakeAt('@page{margin:12mm}a{b:c}@page :first{margin:0}@pagex{}', 'page');
+  assert.equal(r.blocks.length, 2); assert.match(r.rest, /a\{b:c\}/); assert.match(r.rest, /@pagex/);
+  const f = E.cssTakeAt("@font-face{font-family:'X';src:url(a.woff2)}p{x:y}", 'font-face');
+  assert.equal(f.blocks.length, 1); assert.equal(f.rest, 'p{x:y}');
+  const u = E.cssTakeAt('@page{size:A4;@top-center{content:"a"}', 'page');
+  assert.equal(u.blocks[0], '@page{size:A4;@top-center{content:"a"}}');
+});
+
+test('printPageBox: A4 عمودي/عرضي، Letter، الأخيرة تغلب، والإيصال الحراري غير معروف', () => {
+  let b = E.printPageBox('@page{size:A4 portrait;margin:10mm 10mm 12mm;@bottom-center{content:"x";margin:0}}');
+  assert.deepEqual([b.w, b.h, b.mt, b.mr, b.mb, b.ml, b.availW, b.paper], [210, 297, 10, 10, 12, 10, 190, 'A4']);
+  b = E.printPageBox('@page{margin:10mm}@page{size:A4 landscape}');
+  assert.deepEqual([b.w, b.h, b.availW, b.landscape], [297, 210, 277, true]);
+  b = E.printPageBox('@page{size:Letter;margin:0.5in}');
+  assert.equal(b.paper, 'Letter'); assert.equal(b.ml, 12.7);
+  assert.equal(E.printPageBox('@page{size:80mm auto;margin:3mm}'), null);
+  b = E.printPageBox('@page{size:58mm 200mm;margin:2mm}'); assert.equal(b.w, 58);
+  b = E.printPageBox(''); assert.deepEqual([b.w, b.mt], [210, 10], 'بلا @page: A4 بهامش 10 مم');
+});
+
+test('printPagesCss: هامش افتراضي 10 مم يسبق المستند، والاتجاه/الهامش الضيق بطلب المستخدم فقط، والإيصال لا يتأثر', () => {
+  const doc = ['@page{size:A4 portrait;margin:10mm 10mm 12mm}'];
+  const d0 = E.printPagesCss(doc, {});
+  assert.ok(d0.startsWith('@page{margin:10mm}'));
+  assert.deepEqual(E.printPageBox(d0), E.printPageBox(doc[0]), 'الافتراضي لا يغيّر إعداد المستند');
+  const l = E.printPageBox(E.printPagesCss(doc, { orient: 'landscape' })); assert.equal(l.w, 297); assert.equal(l.paper, 'A4');
+  const n = E.printPageBox(E.printPagesCss(doc, { margin: 'narrow' })); assert.deepEqual([n.mt, n.mr, n.mb, n.ml], [5, 5, 9, 5]);
+  assert.equal(E.PRINT_NARROW, '5mm 5mm 9mm');
+  const legacy = E.printPageBox(E.printPagesCss([], {})); assert.deepEqual([legacy.w, legacy.ml, legacy.mr], [210, 10, 10], 'القوالب القديمة بلا @page: 10 مم');
+  const rc = ['@page{size:80mm auto;margin:3mm}'];
+  assert.equal(E.printPagesCss(rc, { orient: 'landscape', margin: 'narrow' }), '@page{margin:10mm}\n' + rc[0], 'الإيصال الحراري كما هو');
+});
+
+test('rptShell وrptHtml: @page بهامش 10/10/12 مم، رأس الجدول يتكرر، ولا تذييل علامة إضافي يصنع صفحة فارغة', () => {
+  const org = { company: { name: 'منشأة تجريبية' } };
+  const a = E.rptShell(org, 'Trial balance', '', '<table><thead><tr><th>A</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>', { lang: 'en' });
+  assert.match(a, /@page\{size:A4 portrait;margin:10mm 10mm 12mm;@bottom-center/);
+  assert.match(a, /thead\{display:table-header-group\}/);
+  assert.match(a, /class="ft" data-mzb/, 'التذييل يحمل data-mzb فلا يُلحق سطر علامة بعد المحتوى');
+  const h = E.rptHtml(org, { title: 'x', columns: [{ key: 'a', label: 'a' }], rows: [{ a: 1 }], orientation: 'landscape' });
+  assert.match(h, /@page\{size:A4 landscape;margin:10mm 10mm 12mm;/);
+  assert.match(h, /tr\{page-break-inside:avoid;break-inside:avoid\}/);
+  const blocks = E.cssTakeAt(h, 'page').blocks; assert.equal(blocks.length, 1);
+  assert.equal((blocks[0].match(/{/g) || []).length, (blocks[0].match(/}/g) || []).length);
+});
