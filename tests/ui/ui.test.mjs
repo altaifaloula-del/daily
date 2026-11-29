@@ -5560,3 +5560,99 @@ test('v56.72 تفويض إعدادات التطبيق: المفوَّض — ال
     assert.equal(await q.locator('[data-aps-adminonly]').count(), 0);
     assert.deepEqual(errs, []); await ctx.close(); }
 });
+/* v56.73 — المرحلة 3 الخطوة 1: «سجلات العمليات» (عرض فقط) و«ربط حسابات الفروع» (للمدير) في صيانة النظام — مطفآن افتراضيًا */
+const p3Shot = async (loc, n) => { const d = process.env.P3_SHOTS ? path.resolve(root, process.env.P3_SHOTS) : path.join(cache, 'p3'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
+const p3Open = async (who) => { const r = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/' + who);
+  await r.p.locator('button:has-text("صيانة")').first().click(); await r.p.waitForTimeout(500); await settle(r.p); return r; };
+test('v56.73 المرحلة 3: مسؤول النظام — سجلات العمليات للعرض فقط، وجدول الربط المقترح = رموز المحرك اليوم، والحفظ ثم التفعيل منفصلان بتدقيق', async () => {
+  const { p, errs, ctx } = await p3Open('admin');
+  const oc = p.locator('[data-opsrec-card]'); assert.equal(await oc.count(), 1);
+  assert.match(await oc.innerText(), /سجلات العمليات — المرحلة 3[\s\S]*عرض فقط/);
+  assert.deepEqual(await oc.locator('button').evaluateAll(b => b.map(x => x.hasAttribute('data-opsrec-all'))), [true], 'لا زر غير «عرض كل المجموعات»');
+  const n = await p.evaluate(() => window.cur.closings.length);
+  assert.match(await oc.locator('[data-opsrec-row="closings"]').innerText(), new RegExp('الإغلاقات اليومية[\\s\\S]*الفرع[\\s\\S]*A0[\\s\\S]*' + n + '[\\s\\S]*closings\\s*· يُنسخ[\\s\\S]*القراءة من الملف'));
+  assert.match(await oc.locator('[data-opsrec-row="posOrders"]').innerText(), /النسخ مطفأ[\s\S]*غير مبني/);
+  // بنك للفرع الأول، وربط صريح للثالث بالبنك التجميعي (كما في كرت الفرع)
+  await p.evaluate(() => window.setOrg(g => ({ ...g, branches: g.branches.map(b => b.id === 'b1' ? { ...b, bankName: 'بنك تجريبي' } : b.id === 'b3' ? { ...b, bankName: 'بنك تجريبي', bankAcc: '1201' } : b) })));
+  await p.waitForTimeout(300);
+  const bc = p.locator('[data-bra-card]'); assert.equal(await bc.count(), 1);
+  assert.equal(await bc.locator('[data-bra-state]').innerText(), 'غير مفعّل');
+  assert.match(await bc.locator('[data-bra-row="b1"]').innerText(), /1211\s+1911/);
+  assert.match(await bc.locator('[data-bra-row="b3"]').innerText(), /1201 \(مربوط صراحةً من الدليل\)[\s\S]*1913/);
+  assert.deepEqual(await bc.locator('[data-bra-row] td:nth-child(2)').allInnerTexts(), ['1111', '1112', '1113'], 'الصندوق حسب الترتيب اليوم');
+  assert.match(await bc.locator('[data-bra-row="b2"]').innerText(), /1112[\s\S]*— لا بنك[\s\S]*—[\s\S]*غير محفوظ/);
+  assert.doesNotMatch(await bc.innerText(), /1212|1215|محجوز/, 'قرار المجلس: لا حجز لرمز لا يستعمله المحرك');
+  assert.equal(await bc.locator('[data-bra-toggle]').isDisabled(), true, 'التفعيل قبل الحفظ معطّل');
+  await bc.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p3Shot(bc, 'branch-accounts-desktop-1440-ar');
+  assert.equal(await p.evaluate(() => window.curOrg.branchAccounts === undefined && window.curOrg.acctMap === undefined), true, 'لا شيء محفوظ افتراضيًا');
+  await bc.locator('[data-bra-save]').click(); await p.waitForTimeout(300);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.branchAccounts), { b1: { cash: '1111', bank: '1211', clr: '1911' }, b2: { cash: '1112', bank: null, clr: null }, b3: { cash: '1113', bank: null, clr: '1913' } });
+  let lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'system_settings'); assert.equal(lg.targetId, 'branchAccounts');
+  assert.equal(await p.evaluate(() => !!(window.curOrg.acctMap && window.curOrg.acctMap.on)), false, 'الحفظ وحده لا يفعّل');
+  assert.equal(await bc.locator('[data-bra-save]').isDisabled(), true); assert.equal(await bc.locator('[data-bra-toggle]').isDisabled(), false);
+  await bc.locator('[data-bra-toggle]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.acctMap.on), true);
+  lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetId, 'acctMap'); assert.match(lg.title, /مُطفأ ← مُفعّل/); assert.equal(lg.details, 'لا تغيير في القيود');
+  assert.equal(await bc.locator('[data-bra-state]').innerText(), 'مفعّل');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.73 المرحلة 3: غير مسؤول النظام يرى سجلات العمليات ولا يرى بطاقة الربط ولا يكتب', async () => {
+  const { p, errs, ctx } = await p3Open('acc');
+  assert.equal(await p.locator('[data-opsrec-card]').count(), 1);
+  assert.equal(await p.locator('[data-bra-card]').count(), 0);
+  assert.equal(await p.locator('[data-bra-save], [data-bra-toggle]').count(), 0);
+  assert.equal(await p.evaluate(() => (window.__orgLog || []).length), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.73 المرحلة 3: التفعيل يُرفض إن غيّر قيدًا في شهر مقفل (lockedLedgerChanged)', async () => {
+  const { p, errs, ctx } = await p3Open('admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, periodLocks: { ...(g.periodLocks || {}), lockedThrough: new Date().toISOString().slice(0, 7) },
+    branchAccounts: { b1: { cash: '1112', bank: '1212', clr: '1912' }, b2: { cash: '1111', bank: '1211', clr: '1911' }, b3: { cash: '1113', bank: '1213', clr: '1913' } } })));
+  await p.waitForTimeout(300);
+  const bc = p.locator('[data-bra-card]');
+  assert.match(await bc.locator('[data-bra-row="b1"]').innerText(), /يختلف عن الترتيب/);
+  await bc.locator('[data-bra-toggle]').click(); await p.waitForTimeout(300);
+  assert.match(await say(p), /شهر مقفل/);
+  assert.equal(await p.evaluate(() => !!(window.curOrg.acctMap && window.curOrg.acctMap.on)), false, 'لم يُفعَّل');
+  assert.equal(await p.evaluate(() => (window.__orgLog || []).length), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.73 قرار المجلس: والربط مفعّل — فرع جديد من «الفروع والمستخدمون» يُكتب صفه في الحفظ نفسه (أول رمز لم يُستعمل)، والبنك المضاف لفرع يأخذ رمزًا جديدًا', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, acctMap: { on: true }, branchAccounts: { b1: { cash: '1111', bank: null, clr: null }, b2: { cash: '1112', bank: null, clr: null }, b3: { cash: '1113', bank: null, clr: null }, old: { cash: '1114', bank: '1214', clr: '1914' } } })));
+  await p.waitForTimeout(300);
+  await p.locator('button:has-text("فرع جديد")').first().click(); await p.waitForTimeout(400); await settle(p);
+  await p.locator('input[placeholder="فرع ..."]').fill('فرع الاختبار'); await p.locator('input[placeholder="مثال: مصرف الراجحي"]').fill('بنك تجريبي');
+  await p.locator('button:has-text("حفظ الفرع")').click(); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => { const g = window.curOrg, b = g.branches.find(x => x.name === 'فرع الاختبار'); return b && g.branchAccounts[b.id]; });
+  assert.deepEqual(r, { cash: '1115', bank: '1211', clr: '1911' }, 'لا يُعاد 1114/1214/1914 (فرع قديم محفوظ)، والبنك أول رمز حر');
+  assert.deepEqual(await p.evaluate(() => window.curOrg.branchAccounts.old), { cash: '1114', bank: '1214', clr: '1914' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.73 قرار المجلس (ضمان كامل): الدفتر المخزّن مفعّل وتعذّر تحميل fin_ledger ⇒ حفظ جدول الربط وإضافة فرع والربط مفعّل يُرفضان', async () => {
+  const { p, errs, ctx } = await p3Open('admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, ledger: { on: true } }))); await p.waitForTimeout(300);
+  await p.locator('[data-bra-card] [data-bra-save]').click(); await p.waitForTimeout(400);
+  assert.match(await say(p), /تعذّر التحقق من رموز الدفتر المخزّن — أعد المحاولة/);
+  assert.equal(await p.evaluate(() => window.curOrg.branchAccounts === undefined && (window.__orgLog || []).length === 0), true, 'لا حفظ');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, acctMap: { on: true }, branchAccounts: { b1: { cash: '1111', bank: null, clr: null }, b2: { cash: '1112', bank: null, clr: null }, b3: { cash: '1113', bank: null, clr: null } } })));
+  await p.locator('button:has-text("الفروع")').first().click(); await p.waitForTimeout(300);
+  await p.locator('button:has-text("فرع جديد")').first().click(); await p.waitForTimeout(400); await settle(p);
+  await p.locator('input[placeholder="فرع ..."]').fill('فرع مرفوض'); await p.locator('button:has-text("حفظ الفرع")').click(); await p.waitForTimeout(400);
+  assert.match(await say(p), /لم يُحفظ الفرع: تعذّر التحقق من رموز الدفتر المخزّن/);
+  assert.equal(await p.evaluate(() => window.curOrg.branches.some(b => b.name === 'فرع مرفوض')), false);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.73 قرار المجلس (N5): الربط مفعّل وفرع بلا صف محفوظ ⇒ تحذير أحمر في البطاقة وخلل في فحوص سلامة البيانات', async () => {
+  const { p, errs, ctx } = await p3Open('admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, acctMap: { on: true }, branchAccounts: { b1: { cash: '1111', bank: null, clr: null }, b2: { cash: '1112', bank: null, clr: null } } })));
+  await p.waitForTimeout(400);
+  const w = p.locator('[data-bra-card] [data-bra-hold]'); assert.equal(await w.count(), 1);
+  assert.match(await w.innerText(), /تحذير: الربط مفعّل و1 فرع بلا رمز محفوظ \(العليا\)[\s\S]*حفظ الجدول/);
+  assert.match(await p.locator('.mt-check:has-text("ربط حسابات الفروع")').innerText(), /خلل[\s\S]*1 فرع بلا رمز محفوظ/);
+  await p.locator('[data-bra-card] [data-bra-save]').click(); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.branchAccounts.b3), { cash: '1113', bank: null, clr: null });
+  assert.equal(await p.locator('[data-bra-card] [data-bra-hold]').count(), 0, 'التحذير يزول بعد الحفظ');
+  assert.deepEqual(errs, []); await ctx.close();
+});

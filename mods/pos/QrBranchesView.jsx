@@ -58,7 +58,7 @@ export function QrBranchesView({ org, brs, fb, pub, canPublish, canAddBranch, co
   // إضافة فرع للمنصة (نفس حفظ شاشة «الفروع والمستخدمون» وسجل تدقيقها) ثم تفعيل استقبال تقييماته مباشرة
   const addBranch = async (b) => {
     if (!String(b.name || '').trim()) return say('أدخل اسم الفرع', 'no');
-    const ok = await commitOrg(d => ({ ...d, branches: [...(d.branches || []), b] }), {
+    const ok = await commitOrg(d => ({ ...d, branches: [...(d.branches || []), b] }), {   // v56.73: صف ربط حسابات الفرع يكتبه commitOrg في الحفظ نفسه حين يُفعَّل (مع رموز قيود التاريخ)
       actionType: 'create', targetType: 'branch', targetId: b.id, branchName: b.name,
       title: 'أضاف فرعاً جديداً', details: `${b.name} — ${b.city || ''} (من وحدة تقييم العملاء)`
     });

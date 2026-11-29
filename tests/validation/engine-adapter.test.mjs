@@ -67,3 +67,23 @@ test('المحرك الحقيقي: الجرد المستمر 60×10 ثم صرف 
   const moves = [{ qty: 60, unitCost: 10 }, { qty: -6, kind: 'out' }, { qty: -24, kind: 'out' }];
   assert.deepEqual(checkInventory(moves, { qty: 30, value: (bal['160102'] || 0) / 100 }), []);
 });
+
+// v56.73 — المرحلة 3 (§4): ربط حسابات الفروع الثابت (org.acctMap مطفأ افتراضيًا). تحقق مستقل: المطفأ لا يغيّر شيئًا،
+// والتفعيل بعد البذر يعطي الدفتر نفسه بالهللة (أرصدة يعيد حسابها المحرك المستقل)، وإعادة الترتيب لا تنقل رصيد فرع.
+test('المحرك الحقيقي: ربط حسابات الفروع — المطفأ مطابق حرفيًا، والمفعّل بعد البذر مطابق بالهللة ومتوازن، والترتيب لا ينقل رصيدًا', { skip: E ? false : why }, () => {
+  const org = baseOrg({ branches: [{ id: 'b1', name: 'أ', isActive: true, bankName: 'بنك' }, { id: 'b2', name: 'ب', isActive: true }, { id: 'b3', name: 'ج', isActive: false, bankIban: 'SA00TEST' }],
+    expenseCats: [{ id: 'c1', n: 'مشتريات' }] });
+  const c = (id, b, d, v) => ({ id, branchId: b, date: d, status: 'approved', totalRevenue: v, cashSales: v * .6, cardSales: v * .4, expenses: [{ amount: 11.5, paymentMethod: 'cash', categoryId: 'c1', isTaxable: true }], totalExpenses: 11.5, actualCashCount: v * .6 - 11.5, variance: 0, transferredToMainTreasury: 50 });
+  const ops = { closings: [c('k1', 'b1', '2026-04-01', 100), c('k2', 'b2', '2026-04-02', 333.33), c('k3', 'b3', '2026-04-03', 250)], transfers: [{ id: 't1', closingId: 'k1', date: '2026-04-02', branchId: 'b1', amount: 50, status: 'pending' }] };
+  const A0 = E.buildAccounting(org, ops);
+  for (const o of [{ ...org, acctMap: { on: false } }, { ...org, acctMap: { on: false }, branchAccounts: { b1: { cash: '1150', bank: '1250', clr: '1950' } } }])
+    assert.deepEqual(E.buildAccounting(o, ops), A0, 'مطفأ ⇒ السلوك القائم حرفيًا');
+  const on = { ...org, branchAccounts: E.seedBranchAccounts(org), acctMap: { on: true } };
+  const L0 = normalizeFromEngine(A0), L1 = normalizeFromEngine(E.buildAccounting(on, ops));
+  assert.deepEqual(computeBalances(L1).bal, computeBalances(L0).bal, 'الأرصدة متطابقة بالهللة (حساب مستقل)');
+  assert.equal(validateLedger(L1).tb.balanced, true);
+  const rev = { ...on, branches: [...on.branches].reverse() };
+  const byName = (A) => Object.fromEntries(A.accounts.map(a => [a.name, Math.round(((a.debit || 0) - (a.credit || 0)) * 100)]));
+  assert.deepEqual(byName(E.buildAccounting(rev, ops)), byName(E.buildAccounting(on, ops)), 'رصيد كل فرع بالاسم لا يتغير بالترتيب');
+  assert.deepEqual(computeBalances(normalizeFromEngine(E.buildAccounting(rev, ops))).bal, computeBalances(L0).bal, 'ورموزه ثابتة');
+});

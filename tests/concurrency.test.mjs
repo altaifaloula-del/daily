@@ -108,12 +108,15 @@ test('الدفتر المخزّن: عكس القيد الأصلي بإصداري
    يحاكي البصمة لكل جهاز (AsyncLocalStorage = جهاز) — أي كتابة بعد أن كتب جهاز آخر ⇒ 'conflict' كما في fsWriteIf. */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const devCtx = new AsyncLocalStorage();
-function fakeCloud(init) {
-  const docs = new Map(Object.entries(init || {}).map(([k, v]) => [k, { v: JSON.stringify(v), ver: 1 }])); const seen = new Map(); let writes = 0, conflicts = 0;
+// v56.73: readsBeforeWrite (اختياري) = حاجز حتمي — أول كتابة تنتظر حتى يقرأ N أجهزة، فيحدث التعارض دائمًا ولا يتعلق بتوقيت عشوائي
+//   (كان «حدث تعارض فعلًا» يفشل أحيانًا في CI حين ترتّب التأخيرات العشوائية القراءات والكتابات تسلسليًا)
+function fakeCloud(init, opts = {}) {
+  const docs = new Map(Object.entries(init || {}).map(([k, v]) => [k, { v: JSON.stringify(v), ver: 1 }])); const seen = new Map(); let writes = 0, conflicts = 0, reads = 0;
   const dev = () => (devCtx.getStore() || { id: 'main' }).id; const jitter = () => tick(1 + Math.floor(Math.random() * 4));
+  const barrier = async () => { const n = opts.readsBeforeWrite || 0; for (let i = 0; i < 400 && reads < n; i++) await tick(1); };
   return {
-    async get(key, dflt) { await jitter(); const d = docs.get(key); seen.set(dev() + '|' + key, d ? d.ver : 0); return d ? JSON.parse(d.v) : dflt; },
-    async setIfUnchanged(key, val) { await jitter(); if ((devCtx.getStore() || {}).offline) return 'fail';
+    async get(key, dflt) { await jitter(); const d = docs.get(key); seen.set(dev() + '|' + key, d ? d.ver : 0); reads++; return d ? JSON.parse(d.v) : dflt; },
+    async setIfUnchanged(key, val) { await jitter(); await barrier(); if ((devCtx.getStore() || {}).offline) return 'fail';
       const d = docs.get(key), cur = d ? d.ver : 0; if (seen.get(dev() + '|' + key) !== cur) { conflicts++; return 'conflict'; }
       docs.set(key, { v: JSON.stringify(val), ver: cur + 1 }); seen.set(dev() + '|' + key, cur + 1); writes++; return 'ok'; },
     peek: (key) => { const d = docs.get(key); return d ? JSON.parse(d.v) : undefined; }, stats: () => ({ writes, conflicts }) };
@@ -137,7 +140,7 @@ const LOY = 'rms8:loy';
 const onDev = (id, fn, extra = {}) => devCtx.run({ id, ...extra }, fn);
 
 test('الكوبون المحدود بمرة واحدة: ستة أجهزة في ستة فروع تحجزه في اللحظة نفسها ⇒ يُقبل لواحد فقط، والباقي «استُنفد»، ولا يُكتب إلا استخدام واحد', async () => {
-  const C = await cpnEngine(); const cl = globalThis.__H_CLOUD__ = fakeCloud({ [LOY]: { members: {}, tx: [] } });
+  const C = await cpnEngine(); const cl = globalThis.__H_CLOUD__ = fakeCloud({ [LOY]: { members: {}, tx: [] } }, { readsBeforeWrite: 6 });
   const rs = await Promise.all(Array.from({ length: 6 }, (_, i) => onDev('dev' + i, () => C.cpnReserve('WELCOME1', { id: 'po_' + i, phone: '', at: '2026-11-28T10:00:00Z', br: 'b' + i }, { maxUses: 1 }))));
   assert.equal(rs.filter(r => r.ok).length, 1, JSON.stringify(rs.map(r => r.why || 'ok')));
   rs.filter(r => !r.ok).forEach(r => assert.match(r.why, /استُنفد|ازدحام/));

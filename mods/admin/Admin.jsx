@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { authApi, ACCESS_MFA_MSG } from '../../storage';
 import { SystemMaintenance } from './SystemMaintenance.jsx';
+import { braWillAlloc, braSyncWith, braLedgerLoad, BRA_FL_MSG } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { ClaudeLink } from './ClaudeLink.jsx';   // v53.5 ربط Claude (MCP)
 import { ProviderConsole, probeProvider } from './ProviderConsole.jsx';
 import { TENANT } from '../../tenant.js';
@@ -21,10 +22,17 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
 
   const saveBranch = async (b) => {
     const isNew = !org.branches.some(x => x.id === b.id);
-    await commitOrg(d => ({ ...d, branches: isNew ? [...d.branches, b] : d.branches.map(x => x.id === b.id ? b : x) }), {
+    // v56.73 (قرار المجلس): ربط حسابات الفروع مفعّل ⇒ صف الفرع الجديد (أو رمز البنك المضاف) يُكتب في الحفظ نفسه
+    //   («مستعمل أبدًا» يشمل رموز قيود التاريخ كله، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger أولًا وإلا يُرفض الحفظ)
+    const put = (d) => ({ ...d, branches: isNew ? [...d.branches, b] : d.branches.map(x => x.id === b.id ? b : x) });
+    let lr = null;
+    if (braWillAlloc(put(org))) { lr = await braLedgerLoad(org); if (braSyncWith(put(org), ops, lr).err) return say('لم يُحفظ الفرع: ' + BRA_FL_MSG, 'no'); }
+    try {
+      await commitOrg(d => { const r = braSyncWith(put(d), ops, lr); if (r.err) throw new Error(r.err); return r.org; }, {
       actionType: isNew ? 'create' : 'update', targetType: 'branch', targetId: b.id, branchName: b.name,
       title: isNew ? 'أضاف فرعاً جديداً' : 'عدّل بيانات فرع', details: `${b.name} — ${b.city}`
     });
+    } catch (e) { return say('لم يُحفظ الفرع: ' + ((e && e.message) || BRA_FL_MSG), 'no'); }
     say(isNew ? 'تمت إضافة الفرع' : 'تم تحديث بيانات الفرع'); setBEdit(null);
   };
   const saveUser = async (u) => {
