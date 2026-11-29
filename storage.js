@@ -27,6 +27,7 @@ export const kb = (o) => Math.round(JSON.stringify(o || {}).length / 1024);
 /* ================= إعدادات Firebase ================= */
 // v51.0 (S1): إعداد Firebase والمجموعة من طبقة المستأجر (tenant.js) — الافتراضي = متغيرات البناء نفسها (الطيف كما هو)
 import { TENANT } from './tenant.js';
+import { meterAdd, keyClass } from './read-guard.js';   // v56.78.1: عدّاد القراءات (أعداد فقط)
 const E = import.meta.env || {};
 const FB = TENANT.firebase;
 const FB_READY = !!(FB.apiKey && FB.projectId);
@@ -70,9 +71,11 @@ const isDenied = (e) => !!e && (e.code === 'permission-denied' || e.code === 'PE
 // v34.1: إعادة القراءة عند الأخطاء العابرة (شبكة الجوال، انتهاء المهلة) قبل اعتبار المستند غير مقروء
 async function fsReadRetry(f, key) {
   let last;
+  // v56.78.1: بعد نفاد الحصة لا قراءة حتى موعد الاستئناف (التكرار كان يستهلك ما تبقى) — المستدعي يعامله كقراءة فاشلة
+  if (Date.now() < quotaUntil) { last = Object.assign(new Error('resource-exhausted (quota pause)'), { code: 'resource-exhausted' }); readErrs.set(key, { code: last.code, msg: 'quota', at: Date.now() }); throw last; }
   for (let i = 0; i < 3; i++) {
     try { const v = i === 0 ? await fsRead(f, key) : await fsReadTx(f, key); readErrs.delete(key); return v; }
-    catch (e) { last = e; if (isDenied(e)) break; await new Promise(r => setTimeout(r, 400 * (i + 1))); }
+    catch (e) { last = e; if (isDenied(e)) break; if (isQuota(e)) { quotaUntil = Date.now() + 15 * 60000; break; } await new Promise(r => setTimeout(r, 400 * (i + 1))); }
   }
   readErrs.set(key, { code: String((last && last.code) || 'unknown'), msg: String((last && last.message) || last || '').slice(0, 160), at: Date.now() });
   throw last;
@@ -431,7 +434,7 @@ function corruptErr(key, why) {
 }
 
 async function fsRead(f, key) {
-  const snap = await f.getDoc(f.doc(f.db, COL, docId(key)));
+  const snap = await f.getDoc(f.doc(f.db, COL, docId(key))); meterAdd('get:' + keyClass(key));
   if (!snap.exists()) { loadedStamp.delete(key); memDocs.delete(key); return undefined; }
   const d = snap.data();
   const st0 = stampOf(d); const mc = memDocs.get(key);
@@ -449,12 +452,13 @@ async function fsRead(f, key) {
 async function fsReadTx(f, key) {
   let out;
   await f.runTransaction(f.db, async (tx) => {
-    const h = await tx.get(f.doc(f.db, COL, docId(key)));
+    const h = await tx.get(f.doc(f.db, COL, docId(key))); meterAdd('tx:' + keyClass(key));
     if (!h.exists()) { out = { none: true }; return; }
     const d = h.data() || {}; const parts = d.parts || 1;
     if (!Number.isInteger(parts) || parts < 1 || parts > MAX_PARTS) throw corruptErr(key, 'parts=' + d.parts);
     if (parts === 1) { out = { d, txt: d.value || '' }; return; }
     let txt = '';
+    meterAdd('tx:' + keyClass(key), parts);
     for (let i = 0; i < parts; i++) { const c = await tx.get(chunkRef(f, key, d.ver, i)); const ch = c.exists() ? (c.data() || {}).chunk : undefined; if (typeof ch !== 'string') throw corruptErr(key, 'chunk ' + i); txt += ch; }
     out = { d, txt };
   });
@@ -476,6 +480,7 @@ async function fsAssemble(f, key, d) {
     try { return JSON.parse(d.value); } catch { throw corruptErr(key, 'json'); }
   }
   // v29.0: الأجزاء تُقرأ معًا بالتوازي بدل واحدٍ تلو الآخر — الترتيب محفوظ بفهرس المصفوفة
+  meterAdd('chunks:' + keyClass(key), parts);
   const snaps = await Promise.all(Array.from({ length: parts }, (_, i) => f.getDoc(chunkRef(f, key, d.ver, i))));
   const chunks = snaps.map((c, i) => {
     const chunk = c.exists() ? (c.data() || {}).chunk : undefined;
@@ -508,7 +513,7 @@ async function fsWrite(f, key, val) {
   const headRef = f.doc(f.db, COL, docId(key));
   if (parts === 1) { const head = { parts, updatedAt: Date.now(), value: s, ...cvField() }; await f.setDoc(headRef, head); loadedStamp.set(key, stampOf(head)); return true; }
   // v34.6: أجزاء بنسخة جديدة أولًا، ثم الرأس يشير إليها — القارئ يرى القديم كاملًا أو الجديد كاملًا، ولا حد لحجم المستند
-  let prev = null; try { const h = await f.getDoc(headRef); if (h.exists()) prev = h.data(); } catch { }
+  let prev = null; try { const h = await f.getDoc(headRef); meterAdd('write:' + keyClass(key)); if (h.exists()) prev = h.data(); } catch { }
   const ver = newVer();
   await fsWriteChunks(f, key, ver, chunks);
   const head = { parts, updatedAt: Date.now(), value: '', ver, ...cvField() };
@@ -533,7 +538,7 @@ async function fsWriteIf(f, key, val, expected) {
   let prev = null;
   try {
     await f.runTransaction(f.db, async (tx) => {
-      const cur = await tx.get(headRef);
+      const cur = await tx.get(headRef); meterAdd('write:' + keyClass(key));
       const curStamp = cur.exists() ? stampOf(cur.data()) : null;
       if ((curStamp || null) !== (expected || null)) { const e = new Error('conflict: ' + key); e.code = 'conflict'; throw e; }
       prev = cur.exists() ? cur.data() : null;
@@ -660,6 +665,7 @@ export const cloud = {
     firestore().then(f => {
       if (!f || dead) return;
       stop = f.onSnapshot(f.doc(f.db, COL, docId(key)), async (snap) => {
+        if (!snap.metadata?.fromCache) meterAdd('listen:' + keyClass(key));   // v56.78.1: اللقطة من الخادم = قراءة
         if (!snap.exists()) return;
         const d = snap.data(), st = stampOf(d);
         // v29.0: نفس النسخة التي قُرئت للتو — لا تنزيل ولا إعادة رسم. الكتابات المحلية المعلّقة تمرّ كما كانت.
@@ -671,7 +677,7 @@ export const cloud = {
           failedReads.delete(key);
           if (v !== undefined) { local.set(key, v); cb(v); }
         } catch (e) { failedReads.add(key); console.warn('استماع Firestore:', e); }
-      }, (e) => console.warn('انقطع الاستماع اللحظي:', e));
+      }, (e) => { if (isQuota(e)) quotaUntil = Date.now() + 15 * 60000; console.warn('انقطع الاستماع اللحظي:', e); });
     });
     return () => { dead = true; if (stop) stop(); };
   },
