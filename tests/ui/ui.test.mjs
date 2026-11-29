@@ -5656,3 +5656,131 @@ test('v56.73 قرار المجلس (N5): الربط مفعّل وفرع بلا �
   assert.equal(await p.locator('[data-bra-card] [data-bra-hold]').count(), 0, 'التحذير يزول بعد الحفظ');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* v56.74 — «إعدادات التطبيق» الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق (معطّل افتراضيًا) */
+const APS74 = [['purchases', 'live/Hub/admin/purchasing:suppliers'], ['inventory', 'live/Inventory/admin'], ['treasury', 'live/Hub/admin/finhub:treasury'], ['hr', 'live/Hub/admin/hr:payroll'], ['mkt', 'live/MktGrowth/admin']];
+const aps74Shot = async (p, n) => { const d = process.env.APS74_SHOTS ? path.resolve(root, process.env.APS74_SHOTS) : path.join(cache, 'aps74'); fs.mkdirSync(d, { recursive: true }); await p.screenshot({ path: path.join(d, n + '.png') }); };
+const aps74Open = async (p, app) => { await apsOnOrg(p); await p.waitForTimeout(300); await settle(p);
+  const btn = p.locator('[data-aps-btn="' + app + '"]'); assert.equal(await btn.count(), 1, app + ': ترس واحد');
+  await btn.click(); await p.waitForSelector('[data-aps-panel="' + app + '"]'); return p.locator('[data-aps-panel="' + app + '"]'); };
+test('v56.74 إعدادات التطبيق (الدفعة 2): المفتاح مطفأ ⇒ لا ترس في المشتريات ولا المخزون ولا الخزينة ولا الموارد البشرية ولا التسويق', async () => {
+  for (const [app, route] of APS74) { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, route); await settle(p);
+    assert.equal(await p.locator('[data-aps-btn]').count(), 0, app + ': لا ترس'); assert.equal(await p.locator('[data-aps-panel]').count(), 0);
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.74 إعدادات التطبيق (الدفعة 2): مسؤول النظام يعدّل بندًا في كل تطبيق فيُحفظ في مفتاح المنشأة نفسه بوسم app_settings:<التطبيق>', async () => {
+  const lastLog = (p) => p.evaluate(() => window.__orgLog.at(-1));
+  // المشتريات — نموذج إعدادات المشتريات نفسه (purchaseCfg) وما لم يُلمس يبقى
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, APS74[0][1]);
+    const pn = await aps74Open(p, 'purchases');
+    assert.match(await pn.locator('h2').innerText(), /المشتريات/); assert.deepEqual(await pn.locator('[data-aps-sec] h3').allInnerTexts(), ['عام']);
+    assert.equal(await pn.locator('[data-aps-ro]').count(), 0);
+    await pn.locator('[data-aps-open="purchaseCfg"]').click(); await p.waitForTimeout(250);
+    const cb = pn.locator('[data-aps-card="purchaseCfg"] [data-inspect] input'); assert.equal(await cb.isChecked(), false); await cb.check();
+    await p.waitForTimeout(150); await aps74Shot(p, 'purchases-desktop-1440-ar');
+    await pn.locator('[data-purchasecfg-save]').click(); await p.waitForTimeout(300);
+    const pc = await p.evaluate(() => window.curOrg.purchaseCfg); assert.equal(pc.inspect, true); assert.equal(pc.perpetualFrom, '2020-01', 'بقية المفتاح كما هي');
+    const lg = await lastLog(p); assert.equal(lg.targetType, 'app_settings:purchases'); assert.equal(lg.targetId, 'purchaseCfg'); assert.match(lg.details, /من إعدادات التطبيق$/);
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // المشتريات من شاشتها: الوسم purchase_settings بدل tax_settings والسلوك نفسه
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, APS74[0][1]);
+    await p.locator('button', { hasText: 'أوامر الشراء' }).first().click(); await p.waitForTimeout(200);
+    await p.locator('button', { hasText: '⚙ الإعدادات' }).first().click(); await p.waitForTimeout(250);
+    await p.locator('[data-fxcfg] input').check(); await p.getByRole('button', { name: 'حفظ', exact: true }).click(); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.curOrg.purchaseCfg.fx), true);
+    const lg = await lastLog(p); assert.equal(lg.targetType, 'purchase_settings'); assert.equal(lg.targetId, 'purchaseCfg');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // المخزون والمنتجات — ضوابط الهدر (wasteCfg) والرابط إلى المستودعات
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, APS74[1][1]);
+    const pn = await aps74Open(p, 'inventory');
+    assert.deepEqual(await pn.locator('[data-aps-sec] h3').allInnerTexts(), ['عام', 'الاعتمادات']);
+    await pn.locator('[data-aps-open="wasteCfg"]').click(); await p.waitForTimeout(250);
+    const card = pn.locator('[data-aps-card="wasteCfg"] [data-wasterules]'); await card.locator('.card-h button').click(); await p.waitForTimeout(150);
+    await card.locator('input').nth(2).fill('7'); await card.locator('button.pri').click(); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.curOrg.wasteCfg.capPct), 7, 'المفتاح نفسه org.wasteCfg');
+    const lg = await lastLog(p); assert.equal(lg.targetType, 'app_settings:inventory'); assert.equal(lg.targetId, 'wasteCfg');
+    await pn.locator('[data-aps-link="warehouses"]').click(); await p.waitForTimeout(400); await settle(p);
+    assert.equal(await p.locator('[data-aps-panel]').count(), 0); assert.ok(await p.locator('[data-whall], [data-whstock]').count() >= 1, 'شاشة المستودعات القائمة');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // الخزينة — النقد المسلَّم قبل الاعتماد (dsPre)، والمرجع ينقل اللوحة إلى «المالية والمحاسبة» بلا تكرار
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, APS74[2][1]);
+    await p.evaluate(() => window.setOrg(g => ({ ...g, dsRoute: { ranges: [{ from: '2026-01-01', at: '2026-01-01T00:00:00Z' }] } })));
+    const pn = await aps74Open(p, 'treasury');
+    assert.match(await pn.locator('h2').innerText(), /الخزينة والترحيل/); assert.deepEqual(await pn.locator('[data-aps-sec] h3').allInnerTexts(), ['الاعتمادات']);
+    assert.equal(await pn.locator('[data-aps-state="dsRouteRef"]').innerText(), 'مُفعّل', 'حالة البند الأصلي');
+    await pn.locator('[data-aps-open="dsPre"]').click(); await p.waitForTimeout(250);
+    await pn.locator('[data-aps-card="dsPre"] [data-dspre-toggle]').click(); await p.waitForTimeout(300);
+    const R = await p.evaluate(() => window.curOrg.dsPre.ranges); assert.equal(R.length, 1); assert.ok(!R[0].to);
+    const lg = await lastLog(p); assert.equal(lg.targetType, 'app_settings:treasury'); assert.equal(lg.targetId, 'dsPre');
+    await p.waitForTimeout(150); await aps74Shot(p, 'treasury-desktop-1440-ar');
+    await pn.locator('[data-aps-link="cvApprRef"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+    assert.equal(await p.locator('[data-aps-panel="acct"] [data-aps-item="cvAppr"]').count(), 1, 'البند في المالية والمحاسبة');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // الموارد البشرية — التأخر عن المباشرة (lateRet) ونموذج تحسين العمالة (laborCfg)
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, APS74[3][1]);
+    const pn = await aps74Open(p, 'hr');
+    assert.match(await pn.locator('h2').innerText(), /الموارد البشرية/);
+    await pn.locator('[data-aps-open="lateRet"]').click(); await p.waitForTimeout(200);
+    await pn.locator('[data-aps-card="lateRet"] [data-lrcfg-toggle]').click(); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.curOrg.lateRet.unpaid), true);
+    let lg = await lastLog(p); assert.equal(lg.targetType, 'app_settings:hr'); assert.equal(lg.targetId, 'lateRet');
+    await pn.locator('[data-aps-open="laborCfg"]').click(); await p.waitForTimeout(200);
+    await pn.locator('[data-aps-card="laborCfg"] input').first().fill('30'); await pn.locator('[data-laborcfg-save]').click(); await p.waitForTimeout(300);
+    assert.deepEqual(await p.evaluate(() => window.curOrg.laborCfg), { targetPct: 30, stdMonthlyHours: 208 });
+    lg = await lastLog(p); assert.equal(lg.targetType, 'app_settings:hr'); assert.equal(lg.targetId, 'laborCfg');
+    await pn.locator('[data-aps-link="hrPolicies"]').click(); await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(() => window.__nav), 'tab:hrpolicy');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // التسويق والنمو الذكي — ضوابط التسويق (mktCtl) والرابط إلى تبويب الإعدادات
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, APS74[4][1]);
+    const pn = await aps74Open(p, 'mkt');
+    assert.deepEqual(await pn.locator('[data-aps-sec] h3').allInnerTexts(), ['عام', 'متقدم']);
+    await pn.locator('[data-aps-open="mktCtl"]').click(); await p.waitForTimeout(200);
+    await pn.locator('[data-aps-card="mktCtl"] [data-mktctl-toggle]').click(); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.curOrg.mktCtl.on), true);
+    const lg = await lastLog(p); assert.equal(lg.targetType, 'app_settings:mkt'); assert.equal(lg.targetId, 'mktCtl');
+    await pn.locator('[data-aps-link="mktCfg"]').click(); await p.waitForTimeout(250);
+    assert.equal(await p.locator('[data-mktv="cfg"]').getAttribute('aria-selected'), 'true', 'تبويب الإعدادات القائم'); assert.equal(await p.locator('[data-aps-panel]').count(), 0);
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.74 إعدادات التطبيق (الدفعة 2): غير مسؤول النظام — للاطلاع فقط في كل تطبيق، والحاوية معطّلة، وبطاقات صيانة النظام مخفية، ولا كتابة', async () => {
+  const card = { purchases: 'purchaseCfg', inventory: 'wasteCfg', treasury: 'dsPre', hr: 'lateRet', mkt: 'mktCtl' };
+  for (const [app, route] of APS74) { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, route.replace('/admin', '/ho'));
+    const pn = await aps74Open(p, app);
+    assert.match(await pn.locator('[data-aps-ro]').innerText(), /لا تملك صلاحية التعديل/, app);
+    assert.equal(await pn.locator('[data-aps-editors]').count(), 0, app + ': لا تفويض لغير مسؤول النظام');
+    const k = card[app]; const n0 = await p.evaluate(() => (window.__orgLog || []).length); const o0 = await p.evaluate(() => JSON.stringify(window.curOrg));
+    if (['dsPre', 'lateRet', 'mktCtl'].includes(k)) assert.equal(await pn.locator('[data-aps-hidden="' + k + '"]').count(), 1, app + ': بطاقة المدير مخفية');
+    else { await pn.locator('[data-aps-open="' + k + '"]').click(); await p.waitForTimeout(250);
+      const fs0 = pn.locator('[data-aps-card="' + k + '"]'); assert.equal(await fs0.evaluate(el => el.disabled), true, app);
+      const ctl = await fs0.evaluate(el => [...el.querySelectorAll('input,select,textarea,button')].map(x => x.matches(':disabled')));
+      assert.ok(ctl.length > 0 && ctl.every(Boolean), app + ': كل الحقول معطّلة (' + ctl.length + ')');
+      await fs0.locator('button').first().click({ force: true, timeout: 1500 }).catch(() => {}); await p.waitForTimeout(200); }
+    assert.equal(await p.evaluate(() => (window.__orgLog || []).length), n0, app + ': لا تدقيق'); assert.equal(await p.evaluate(() => JSON.stringify(window.curOrg)), o0, app + ': لا كتابة');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.74 إعدادات التطبيق (الدفعة 2): الجوال 390 والإنجليزية — لقطات حقيقية بلا تجاوز ولا نص غير مترجم', async () => {
+  for (const [app, route] of [APS74[3], APS74[1]]) {
+    const { p, errs, ctx } = await open({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, route);
+    await aps74Open(p, app);
+    const db = await p.locator('[data-aps-panel]').boundingBox(); assert.ok(db.width >= 389 && db.x <= 1, app + ': ملء الشاشة');
+    const over = await p.locator('[data-aps-panel] .aps-bd').evaluate(el => el.scrollWidth - el.clientWidth); assert.ok(over <= 1, app + ': لا تجاوز ' + over);
+    await p.waitForTimeout(300); await aps74Shot(p, app + '-mobile-390-ar');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+  for (const [app, route] of APS74) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+    await p.goto(base + route); await p.waitForTimeout(400); await settle(p);
+    await aps74Open(p, app); await p.waitForTimeout(500);
+    const txt = await p.locator('[data-aps-panel]').innerText();
+    assert.match(txt, { purchases: /Purchasing[\s\S]*Purchasing & inventory settings/, inventory: /Inventory & Products[\s\S]*Inventory costing policy/, treasury: /Treasury[\s\S]*Approvals[\s\S]*Disbursement order controls/, hr: /Human Resources[\s\S]*Late return from leave/, mkt: /Smart Marketing & Growth[\s\S]*Marketing controls/ }[app]);
+    const ar = await p.locator('[data-aps-panel]').evaluate(el => (el.innerText.match(/[؀-ۿ][^\n]{0,30}/g) || []));
+    assert.deepEqual(ar, [], app + ': لا نص عربي غير مترجم في اللوحة');
+    if (app === 'hr') await aps74Shot(p, 'hr-desktop-1440-en');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});

@@ -13,6 +13,7 @@ import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, 
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
+import './AppSettingsB2.jsx';   // v56.74 الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق
 
 const openNow = (rs) => (rs || []).some(r => r && !r.to);
 const isAdmR = (R) => !!R.admin;
@@ -108,7 +109,7 @@ function ApsItem({ it, ctx, R }) {
         : cur !== null ? <span className={'badge ' + (cur ? 'b-sky' : 'b-dim')} data-aps-state={it.key}>{cur ? 'مُفعّل' : 'مُطفأ'}</span> : null}
     </div>
     {adminOnly && <div className="aps-def" data-aps-adminonly={it.key}>هذا البند يعدّله مسؤول النظام</div>}
-    {it.type === 'link' && <div className="aps-act"><button type="button" className="btn sm" onClick={() => { it.go(ctx); ctx.onClose(); }} data-aps-link={it.key}><ExternalLink size={13} />فتح الشاشة</button></div>}
+    {it.type === 'link' && <div className="aps-act"><button type="button" className="btn sm" onClick={() => { it.go(ctx); if (!it.stay) ctx.onClose(); }} data-aps-link={it.key}><ExternalLink size={13} />{it.btnAr || 'فتح الشاشة'}</button></div>}
     {it.type === 'card' && (see ? <>
       <div className="aps-act"><button type="button" className="btn sm gh" aria-expanded={open} onClick={() => setOpen(v => !v)} data-aps-open={it.key}>{open ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}</button></div>
       {open && <fieldset className="aps-fs" disabled={!ctx.canEdit} data-aps-card={it.key}>{it.render(c)}</fieldset>}
@@ -157,7 +158,9 @@ function ApsEditors({ appId, org, commitOrg, say }) {
   </section>);
 }
 
-export function AppSettingsPanel({ appId, onClose, org, ops, me, commit, commitOrg, say, setTab, openAcctView }) {
+export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit, commitOrg, say, setTab, openAcctView, openInvView, openView }) {
+  // v56.74: بند «مرجع» ينقل اللوحة نفسها إلى إعدادات تطبيق آخر (مثل ضوابط أوامر الصرف في «المالية والمحاسبة») بلا تكرار البند
+  const [appId, openApp] = useState(appId0);
   const app = APS_APPS[appId] || { ar: appId, en: appId };
   const R = ROLES[me && me.role] || {};
   const canEdit = apsCanEdit(me, ROLES);
@@ -167,7 +170,7 @@ export function AppSettingsPanel({ appId, onClose, org, ops, me, commit, commitO
   useEffect(() => { const prev = document.activeElement; try { closeRef.current && closeRef.current.focus(); } catch { }
     const k = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k);
     return () => { window.removeEventListener('keydown', k); try { prev && prev.focus && prev.focus(); } catch { } }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const ctx = useMemo(() => ({ appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, canEdit, isDel, onClose }), [appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, canEdit, isDel, onClose]);
+  const ctx = useMemo(() => ({ appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, openInvView, openView, openApp, canEdit, isDel, onClose }), [appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, openInvView, openView, canEdit, isDel, onClose]);
   // تُصيَّر داخل جذر المنصة (.rms) لا داخل رأس التطبيق — فلا يحصرها عنصر أب فيه transform، وتبقى رموز الوضع (فاتح/داكن) سارية
   const host = (typeof document !== 'undefined' && (document.querySelector('.rms') || document.body)) || null;
   const ui = (<>
@@ -184,8 +187,8 @@ export function AppSettingsPanel({ appId, onClose, org, ops, me, commit, commitO
         <div className="aps-def" style={{ marginTop: 0, marginBottom: 12 }}>إعدادات التطبيق — الإعدادات نفسها في شاشاتها المعتادة، والتعديل لمسؤول النظام ويُسجَّل في سجل التدقيق.</div>
         {!groups.length ? <div className="aps-empty" data-aps-empty>لا إعدادات لهذا التطبيق بعد</div>
           : groups.map(g => <section key={g.id} className="aps-sec" data-aps-sec={g.id}><h3>{T(g.ar, g.en)}</h3>
-            {g.items.map(it => <ApsItem key={it.key} it={it} ctx={ctx} R={R} />)}</section>)}
-        {canEdit && <ApsEditors appId={appId} org={org} commitOrg={commitOrg} say={say} />}
+            {g.items.map(it => <ApsItem key={appId + ':' + it.key} it={it} ctx={ctx} R={R} />)}</section>)}
+        {canEdit && <ApsEditors key={appId} appId={appId} org={org} commitOrg={commitOrg} say={say} />}
       </div>
     </div>
   </>);

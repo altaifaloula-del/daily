@@ -13,6 +13,8 @@ import { Gift, Gift as Ticket, Send } from 'lucide-react';
 import { CommsJobs } from './CommsJobs.jsx';   // v56.50 دفعات الرسائل
 import { commsSendOn, jeOwner } from '../../App.jsx';
 import { posDiscOf } from '../../App.jsx';   // v56.56 خصومات الجزء المتساوي
+import { AppSettingsButton } from '../../App.jsx';   // v56.74 إعدادات التطبيق (معطّل افتراضيًا)
+import { apsOn } from '../../settings-registry.js';
 
 const CH = { all: 'كل القنوات', whatsapp: 'واتساب', sms: 'رسائل SMS', email: 'البريد', app: 'إشعارات التطبيق' };
 const anDay = (iso, k) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + k); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -20,7 +22,7 @@ const rwPend = () => { try { const a = JSON.parse(localStorage.getItem(MKT_RW_KE
 const rwPendSet = (a) => { try { if (a.length) localStorage.setItem(MKT_RW_KEY, JSON.stringify(a)); else localStorage.removeItem(MKT_RW_KEY); } catch { } };
 const dl = (name, rows) => { try { const blob = makeXlsx([{ name: name.slice(0, 30), rows }]); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name + '.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000); } catch { /* */ } };
 
-export function MktGrowth({ org, ops, me, myBranches, commit, commitOrg, say }) {
+export function MktGrowth({ org, ops, me, myBranches, commit, commitOrg, say, setTab, openAcctView, openInvView }) {
   const [view, setView] = useState('dash');
   const [loy, setLoy] = useState(null);
   useEffect(() => { loyGet(brIds, central).then(d => setLoy(d || { members: {}, tx: [] })).catch(() => setLoy({ members: {}, tx: [] })); }, []);   // v56.37: الأسماء المسموحة مدموجة إن فُصلت
@@ -41,6 +43,7 @@ export function MktGrowth({ org, ops, me, myBranches, commit, commitOrg, say }) 
     <div className="grid" style={{ gap: 12 }} data-mkt>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} role="tablist" aria-label="أقسام التسويق">
         {V.map(([k, ar, I]) => <button key={k} role="tab" aria-selected={view === k} className={'btn sm' + (view === k ? ' pri' : ' gh')} data-mktv={k} onClick={() => setView(k)}><I size={14} />{ar}</button>)}
+        {apsOn(org) && <span style={{ marginInlineStart: 'auto' }}><AppSettingsButton appId="mkt" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} openView={setView} /></span>}
       </div>
       {!loy && <div className="empty">جارٍ تحميل دفتر الولاء…</div>}
       {!central && !brOn && <div className="note" data-mktbr-off>تسجيل الموافقات وبيانات العملاء والإحالات من الفرع يتطلب تفعيل «سجلات التسويق في الفروع» من صيانة النظام (للمركز).</div>}

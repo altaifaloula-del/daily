@@ -22,7 +22,6 @@ export function Workforce({ org, ops, me, myBranches, scoped, commit, commitOrg,
   const [mode, setMode] = useState('plan');     // plan | actual
   const [draft, setDraft] = useState({});        // { empId: { plan:[7], actual:[7] } }
   const [setOpen, setSetOpen] = useState(false);
-  const [cfgD, setCfgD] = useState({ targetPct: String(targetPct), stdMonthlyHours: String(stdH) });
 
   const days = D7.map(i => addDays(weekStart, i));
   const dNm = (ds) => new Date(ds + 'T00:00:00').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'short' });
@@ -85,10 +84,6 @@ export function Workforce({ org, ops, me, myBranches, scoped, commit, commitOrg,
     const okc = await commit(d => ({ ...d, schedules: [...others, ...recs] }), { actionType: 'update', targetType: 'schedule', targetId: weekStart, title: 'حفظ جدول العمل والحضور', details: 'أسبوع يبدأ ' + weekStart + ' · ' + emps.length + ' موظف · ' + totHours + ' ساعة' });
     if (okc) { setDraft({}); say('حُفظ جدول الأسبوع ✓'); }
   };
-  const saveCfg = async () => {
-    const okc = await commitOrg(d => ({ ...d, laborCfg: { targetPct: num(cfgD.targetPct), stdMonthlyHours: num(cfgD.stdMonthlyHours) || 208 } }), { actionType: 'update', targetType: 'setting', targetId: 'laborCfg', title: 'ضبط إعدادات تحسين العمالة', details: 'هدف ' + num(cfgD.targetPct) + '% · ساعات معيارية ' + (num(cfgD.stdMonthlyHours) || 208) });
-    if (okc) { setSetOpen(false); say('حُفظت الإعدادات ✓'); }
-  };
   const exportXlsx = () => {
     try {
       const head1 = ['الموظف', 'الأجر/ساعة', ...days.map(ds => dNm(ds) + ' ' + dDay(ds)), 'إجمالي الساعات', 'التكلفة'];
@@ -121,7 +116,7 @@ export function Workforce({ org, ops, me, myBranches, scoped, commit, commitOrg,
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button className="btn sm" onClick={printSched}><Printer size={13} />طباعة الجدول</button>
           <button className="btn sm" onClick={exportXlsx}><Download size={13} />Excel</button>
-          {canW && <button className="btn sm" onClick={() => { setCfgD({ targetPct: String(targetPct), stdMonthlyHours: String(stdH) }); setSetOpen(true); }}><Settings size={13} />الإعدادات</button>}
+          {canW && <button className="btn sm" onClick={() => setSetOpen(true)}><Settings size={13} />الإعدادات</button>}
           {canW && dirty && <button className="btn sm pri" onClick={saveWeek}><Check size={14} />حفظ الأسبوع</button>}
         </div>
       </div>
@@ -217,16 +212,37 @@ export function Workforce({ org, ops, me, myBranches, scoped, commit, commitOrg,
         <div className="note">💡 <b>نسبة العمالة</b> = تكلفة ساعات العمل ÷ صافي المبيعات بعد الضريبة (هدفك <b>{targetPct}%</b> — اضبطه من «الإعدادات»). <b>الأجر/الساعة</b> لكل موظف = (الأساسي + البدلات) ÷ الساعات الشهرية المعيارية ({stdH}). <b>الساعات المقترحة</b> = مبيعات اليوم × الهدف ÷ متوسط الأجر/الساعة. {weekPct == null ? 'سجّل مبيعات الأيام (من الإغلاق) لاحتساب النسبة.' : weekPct > targetPct ? <>نسبة أسبوعك <b>{weekPct}%</b> أعلى من هدفك — يمكن خفض نحو <b>{cutHours}</b> ساعة أسبوعياً للوصول للهدف.</> : <>نسبة أسبوعك <b>{weekPct}%</b> ضمن هدفك — توزيع عمالة جيّد 👍</>}{gapDays > 0 ? ' وهناك أيام فيها مبيعات دون تسجيل ساعات — راجعها.' : ''} كل الأرقام من ساعاتك المُدخلة ومن مبيعات إغلاقاتك المعتمدة — بلا افتراض.</div>
       </>}
 
-      {setOpen && (
-        <Modal title="إعدادات تحسين العمالة" sub="ضوابط صريحة — بلا افتراض خفيّ" icon={Settings} onClose={() => setSetOpen(false)}
-          foot={<><button className="btn pri" onClick={saveCfg}><Check size={14} />حفظ الإعدادات</button><button className="btn gh" onClick={() => setSetOpen(false)}>إلغاء</button></>}>
-          <div className="grid g2">
-            <Field label="هدف نسبة العمالة من المبيعات (%)"><input className="inp n" inputMode="decimal" value={cfgD.targetPct} onChange={e => setCfgD(s => ({ ...s, targetPct: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
-            <Field label="ساعات العمل الشهرية المعيارية"><input className="inp n" inputMode="decimal" value={cfgD.stdMonthlyHours} onChange={e => setCfgD(s => ({ ...s, stdMonthlyHours: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
-          </div>
-          <div className="note" style={{ marginTop: 10 }}>تُستخدم <b>الساعات الشهرية المعيارية</b> لتحويل راتب كل موظف إلى أجرٍ بالساعة (الأساسي + البدلات ÷ الساعات). الافتراضات الحالية: هدف <b>25%</b> وساعات <b>208</b> (26 يوم × 8 ساعات) — عدّلهما بما يناسب نشاطك ونظام دوامك.</div>
-        </Modal>
-      )}
+      {setOpen && <LaborCfgEditor org={org} commitOrg={commitOrg} say={say} onClose={() => setSetOpen(false)} />}
     </div>
+  );
+}
+
+/** v56.74 — نموذج «إعدادات تحسين العمالة» (org.laborCfg) مستخرج كما هو: نافذة في تخطيط العمالة، أو داخل «إعدادات التطبيق ← شؤون الموظفين» (inline) —
+ *  المفتاح نفسه والافتراضيات (25% و208 ساعة) والتدقيق أنفسها. */
+export function LaborCfgEditor({ org, commitOrg, say, onClose, inline }) {
+  const num = (s) => { const n = Number(String(s == null ? '' : s).replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0; };
+  const cfg = org.laborCfg || {};
+  const targetPct = Number(cfg.targetPct != null ? cfg.targetPct : 25) || 0;
+  const stdH = Number(cfg.stdMonthlyHours != null ? cfg.stdMonthlyHours : 208) || 208;
+  const [D, setD] = useState({ targetPct: String(targetPct), stdMonthlyHours: String(stdH) });
+  const saveCfg = async () => {
+    const okc = await commitOrg(d => ({ ...d, laborCfg: { targetPct: num(D.targetPct), stdMonthlyHours: num(D.stdMonthlyHours) || 208 } }), { actionType: 'update', targetType: 'setting', targetId: 'laborCfg', title: 'ضبط إعدادات تحسين العمالة', details: 'هدف ' + num(D.targetPct) + '% · ساعات معيارية ' + (num(D.stdMonthlyHours) || 208) });
+    if (okc) { say('حُفظت الإعدادات ✓'); onClose && onClose(); }
+    return okc;
+  };
+  const fields = (<>
+      <div className="grid g2">
+        <Field label="هدف نسبة العمالة من المبيعات (%)"><input className="inp n" inputMode="decimal" value={D.targetPct} onChange={e => setD(s => ({ ...s, targetPct: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+        <Field label="ساعات العمل الشهرية المعيارية"><input className="inp n" inputMode="decimal" value={D.stdMonthlyHours} onChange={e => setD(s => ({ ...s, stdMonthlyHours: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+      </div>
+      <div className="note" style={{ marginTop: 10 }}>تُستخدم <b>الساعات الشهرية المعيارية</b> لتحويل راتب كل موظف إلى أجرٍ بالساعة (الأساسي + البدلات ÷ الساعات). الافتراضات الحالية: هدف <b>25%</b> وساعات <b>208</b> (26 يوم × 8 ساعات) — عدّلهما بما يناسب نشاطك ونظام دوامك.</div>
+  </>);
+  if (inline) return (<div data-laborcfg>{fields}
+    <div className="row" style={{ gap: 8, marginTop: 10 }}><button type="button" className="btn sm pri" onClick={saveCfg} data-laborcfg-save><Check size={14} />حفظ الإعدادات</button></div></div>);
+  return (
+    <Modal title="إعدادات تحسين العمالة" sub="ضوابط صريحة — بلا افتراض خفيّ" icon={Settings} onClose={onClose}
+      foot={<><button className="btn pri" onClick={saveCfg}><Check size={14} />حفظ الإعدادات</button><button className="btn gh" onClick={onClose}>إلغاء</button></>}>
+      {fields}
+    </Modal>
   );
 }

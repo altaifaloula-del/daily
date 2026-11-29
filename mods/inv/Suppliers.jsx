@@ -16,6 +16,7 @@ const aiInvUrl = () => { const E = import.meta.env || {};
 import { canEditRec, autoCfgOf, poSuggestions, DocLink, RowGrip, moveIdx, projList, uomOf, uomOk, lineUnits, lineFac, UomSelect, DupInvHint, Field, Kpi, LOCK_MSG, MAIN_WH, Modal, Num, ROLES, SectionNav, arDate, branchBanks, closingInvoices, isStocked, isoD, itemType, money, nowISO, pFactor, payTotal, periodLocked, printA4, purKey, q3, _xe, roleEdit, rolePost, buildAccounting, INV_BILLERS, itemsSeq, vatNoOk, supVatOf, ItemPick, roleHasTab, stockByWh, sum, supplierPrices, today, uid, whName, whOf, whOn, poWhOf, brSigCheck, signoff, signDecision, sigFailMsg, pjBackfill, pjMissing, INV_CLS, invCls } from '../../App.jsx';
 import { cloud, bfKey } from '../../storage';
 import { ExpImport } from './ExpImport.jsx';   // v53.1
+import { PurchaseCfgEditor } from './PurchaseCfg.jsx';   // v56.74 نموذج إعدادات المشتريات (مشترك مع إعدادات التطبيق)
 
 export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, setTab: goTab, billOnly }) {
   const [tab, setTab] = useState('inv');
@@ -132,16 +133,6 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const priceWarn = (l) => { const it = items.find(x => x.id === l.itemId); const lp = lastPriceOf(l.itemId); const a3 = avg3Of(l.itemId); if (!it || !lp || !a3 || !(a3.avg > 0) || !(Number(l.price) > 0)) return null;
     const u = (Number(l.price) || 0) / (l.uom === 'p' ? pFactor(it) : 1); const pct = (u - a3.avg) / a3.avg * 100;
     return { u, lp, avg: a3.avg, n: a3.n, pct: Math.round(pct * 10) / 10, high: alertPct > 0 && pct > alertPct }; };
-  const saveCfg = async () => {
-    const f = cfgF;
-    const next = { approvalLimit: Math.max(0, Number(f.approvalLimit) || 0), priceAlertPct: Math.max(0, Number(f.priceAlertPct) || 0), perpetualFrom: f.perpetual ? (f.perpetualFrom || today().slice(0, 7)) : '', inspect: !!f.inspect, invVarPct: Math.max(0, Number(f.invVarPct) || 0), fx: !!f.fx, aiRead: !!f.aiRead,   // v56.55 (F)
-      saleDeductFrom: f.perpetual && f.saleDeduct ? (f.saleDeductFrom || today()) : '' };   // v46.3
-    if (next.saleDeductFrom) { const noWh = (org.branches || []).filter(b => b.isActive !== false && !whOf(org).some(w => w.kind === 'branch' && w.branchId === b.id && w.active !== false));
-      if (noWh.length && !window.confirm('خصم المبيعات يتم من مستودع الفرع. هذه الفروع بلا مستودع فلن تُخصم مبيعاتها: ' + noWh.map(b => b.name).join('، ') + '\n\nمتابعة؟')) return; }
-    const ok = await commitOrg(d => ({ ...d, purchaseCfg: { ...(d.purchaseCfg || {}), ...next } }), { actionType: 'update', targetType: 'tax_settings', targetId: 'purchaseCfg', need: 'edit', title: 'إعدادات المشتريات والمخزون',
-      details: 'حد الاعتماد ' + money(next.approvalLimit) + ' · تنبيه السعر ' + next.priceAlertPct + '% · الجرد المستمر ' + (next.perpetualFrom || 'موقوف') + ' · مسار الفحص ' + (next.inspect ? 'مفعّل (تسامح ' + next.invVarPct + '%)' : 'موقوف') + ' · خصم المبيعات من المخزون ' + (next.saleDeductFrom ? 'من ' + next.saleDeductFrom : 'موقوف') + ' · قراءة الفواتير بالذكاء الاصطناعي ' + (next.aiRead ? 'مفعّلة (مقترح فقط)' : 'موقوفة') });
-    if (ok) { setCfgF(null); say('حُفظت الإعدادات ✓'); }
-  };
   const decidePo = async (p2, approve) => {
     if (approve && p2.priceAlert && p2.by === me.name && !ROLES[me.role]?.admin) return say('أمر بتنبيه سعر — يعتمده شخص غير منشئه', 'no');
     const note = approve ? '' : window.prompt('سبب رفض أمر الشراء ' + p2.poNo + ':'); if (!approve && note === null) return;
@@ -1151,7 +1142,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             <div className="card-t"><ClipboardCheck size={15} color="var(--brass)" />أوامر الشراء — إنشاء ← استلام ← فاتورة ← سداد</div>
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
               <button className={'btn sm' + (showPrices ? ' pri' : ' gh')} onClick={() => setShowPrices(v => !v)}>أسعار الموردين</button>
-              {canCfg && <button className="btn sm gh" onClick={() => setCfgF({ approvalLimit: String(apprLimit || ''), priceAlertPct: String(alertPct), saleDeduct: !!pcfg.saleDeductFrom, saleDeductFrom: pcfg.saleDeductFrom || '', perpetual: !!pcfg.perpetualFrom, perpetualFrom: pcfg.perpetualFrom || today().slice(0, 7), inspect: inspectOn, invVarPct: String(varTol), fx: fxOn, aiRead: aiInvOn(org) })}>⚙ الإعدادات</button>}
+              {canCfg && <button className="btn sm gh" onClick={() => setCfgF(true)}>⚙ الإعدادات</button>}
               {canPay && <button className="btn sm pri" onClick={() => setPoF({ supplierId: suppliers[0]?.id || '', branchId: '', whId: MAIN_WH, note: '', lines: [{ desc: '', itemId: '', qty: '', price: '' }] })}><Plus size={14} />أمر شراء جديد</button>}
             </div>
           </div>
@@ -1397,37 +1388,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         </Modal>
       )}
 
-      {cfgF && (
-        <Modal title="إعدادات المشتريات والمخزون" icon={ClipboardCheck} onClose={() => setCfgF(null)}
-          foot={<><button className="btn gh" onClick={() => setCfgF(null)}>إلغاء</button><button className="btn pri" onClick={saveCfg}><Check size={14} />حفظ</button></>}>
-          <div className="grid g2">
-            <Num label="حد اعتماد أمر الشراء (ر.س)" value={cfgF.approvalLimit} onChange={v => setCfgF(f => ({ ...f, approvalLimit: v }))} hint="الأوامر الأعلى منه تحتاج اعتماد المدير/المعتمِد — 0 = بلا اعتماد" />
-            <Num label="تنبيه ارتفاع السعر (%)" value={cfgF.priceAlertPct} onChange={v => setCfgF(f => ({ ...f, priceAlertPct: v }))} hint="يُنبَّه إذا زاد سعر البند عن متوسط آخر 3 مشتريات للصنف بأكثر من هذه النسبة، ويحتاج الأمر اعتمادًا — 0 = موقوف" />
-          </div>
-          <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0' }}>
-            <input type="checkbox" checked={!!cfgF.perpetual} onChange={e => setCfgF(f => ({ ...f, perpetual: e.target.checked }))} />تفعيل الجرد المستمر (قيود مخزون آلية مع كل حركة)
-          </label>
-          <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0' }} data-inspect>
-            <input type="checkbox" checked={!!cfgF.inspect} onChange={e => setCfgF(f => ({ ...f, inspect: e.target.checked }))} />مسار الفحص: استلام ← فحص بشخص غير المستلم ← مخزون ← تحويل لفاتورة
-          </label>
-          <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0' }} data-fxcfg>
-            <input type="checkbox" checked={!!cfgF.fx} onChange={e => setCfgF(f => ({ ...f, fx: e.target.checked }))} />تعدد العملات لفواتير الموردين (عملة وسعر صرف لكل فاتورة وسداد — فرق الصرف ربح/خسارة محقّقة)
-          </label>
-          <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-aicfg>
-            <input type="checkbox" aria-label="قراءة فواتير الموردين بالذكاء الاصطناعي" checked={!!cfgF.aiRead} onChange={e => setCfgF(f => ({ ...f, aiRead: e.target.checked }))} />
-            <span>قراءة صورة فاتورة المورد بالذكاء الاصطناعي (مقترح فقط)
-              <span className="hint" style={{ display: 'block' }}>عند التفعيل تُرسَل صورة الفاتورة إلى مزوّد الذكاء الاصطناعي (خارج المملكة) لقراءتها فقط؛ المنصة لا تحفظ الصورة ولا نتيجة القراءة، وقد يحتفظ المزوّد بالمدخلات مؤقتًا وفق سياسته. النتائج مقترحات تراجعها قبل الحفظ.</span></span>
-          </label>
-          {cfgF.inspect && <Num label="تسامح فرق سعر الفاتورة عن أمر الشراء (% من الإجمالي)" value={cfgF.invVarPct} onChange={v => setCfgF(f => ({ ...f, invVarPct: v }))} hint="فاتورة المورد ضمن هذه النسبة تُقيَّد مباشرة، وفوقها تنتظر اعتماد شخص آخر. الفرق يُقيَّد في «فروق أسعار الشراء»" />}
-          {cfgF.perpetual && <Field label="بداية الجرد المستمر (شهر)"><input type="month" className="inp" value={cfgF.perpetualFrom} onChange={e => setCfgF(f => ({ ...f, perpetualFrom: e.target.value }))} /></Field>}
-          {cfgF.perpetual && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer' }} data-salededuct>
-            <input type="checkbox" checked={!!cfgF.saleDeduct} onChange={e => setCfgF(f => ({ ...f, saleDeduct: e.target.checked, saleDeductFrom: f.saleDeductFrom || today() }))} />خصم المبيعات من المخزون تلقائيًا — مع كل فاتورة بيع حسب وصفات المنتجات
-          </label>}
-          {cfgF.perpetual && cfgF.saleDeduct && <Field label="يبدأ الخصم من تاريخ"><input type="date" className="inp" aria-label="بداية خصم المبيعات" value={cfgF.saleDeductFrom || ''} onChange={e => setCfgF(f => ({ ...f, saleDeductFrom: e.target.value }))} /></Field>}
-          {cfgF.perpetual && cfgF.saleDeduct && <div className="note" style={{ fontSize: 11 }}>تُخصم المواد من مستودع الفرع البائع بالكمية الإجمالية (مع الفاقد)، والتحضيرة المخزّنة يُخصم رصيدها هي. الفاتورة الملغاة تُعيد الكمية. يُقيَّد بالتكلفة على «تكلفة المبيعات» (5505). وصرف المواد الداخلة في الوصفات يدويًا يُمنع بعد تاريخ البدء.</div>}
-          <div className="note">في الجرد المستمر: الاستلام يُقيَّد على حساب المستودع، والصرف والهالك والتسويات تُقيَّد بتكلفة المتوسط المرجّح لحظة الحركة، والتحويلات تمر بحساب «بضاعة في الطريق». يُنشأ قيد افتتاحي برصيد المخزون في أول يوم من الشهر المختار، ويتوقف قيد تقييم المخزون الدوري. يُفضَّل اختيار بداية شهر غير مقفل.</div>
-        </Modal>
-      )}
+      {cfgF && <PurchaseCfgEditor org={org} commitOrg={commitOrg} say={say} onClose={() => setCfgF(null)} />}
 
       {qc && (
         <Modal title={'فحص الاستلام — ' + qc.g.grn + ' · ' + qc.po.poNo} icon={ClipboardCheck} onClose={() => setQc(null)} wide

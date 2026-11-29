@@ -23,7 +23,7 @@ import {
 import { CSS } from './styles';
 import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/LoginFx.jsx';   // v56.5 تجربة الدخول
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
-import { apsOn, APS_APPS, APS_HUB_APP } from './settings-registry.js';   // v56.70 إعدادات التطبيق
+import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
@@ -4523,7 +4523,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.73';
+const APP_VER = 'v56.74';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -9981,7 +9981,7 @@ function Hub({ hubId, view, ...rest }) {
             <b style={{ fontSize: 13 }}>{TX(cfg.ar)}</b>
             <span style={{ fontSize: 11, color: 'var(--dim)' }} className="hub-desc">· {TX(cfg.desc)}</span>
           </div>
-          {APS_HUB_APP[hubId] && <AppSettingsButton appId={APS_HUB_APP[hubId]} {...rest} />}
+          {apsHubApp(hubId, cur) && <AppSettingsButton key={apsHubApp(hubId, cur)} appId={apsHubApp(hubId, cur)} {...rest} />}   {/* v56.74: القسم قد يحمل تطبيقه (الخزينة داخل المالية) */}
         </div>
         {views.length > 1 && <div style={{ marginTop: 8 }}><SectionNav items={views.map(v => ({ id: v.id, ar: v.ar, icon: v.icon, group: v.group || (MENU_GROUPS[hubId] || {})[v.id] }))} cur={cur} onPick={go} label={'أقسام ' + cfg.ar} app={cfg.ar} ctl={ctlBarOn(rest.org) && !(views.find(v => v.id === cur) || {}).ownBar} /></div>}
       </div>

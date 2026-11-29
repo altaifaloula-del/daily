@@ -16,18 +16,6 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   const [compF, setCompF] = useState(null);         // v11.0 تعديل راتب/بدلات موظف
   const [eosF, setEosF] = useState(null);           // v12.3 حاسبة نهاية الخدمة
   const [eosStart, setEosStart] = useState(null);   // v30.8 بدء المخصص
-  const [gosiD, setGosiD] = useState(() => {
-    const g = org.gosiCfg || {};
-    return {
-      enabled: !!g.enabled,
-      empRate: String(g.empRate != null ? g.empRate : 9.75), erRate: String(g.erRate != null ? g.erRate : 11.75),
-      saudiOldEmp: String(g.saudiOldEmp != null ? g.saudiOldEmp : (g.empRate != null ? g.empRate : 9.75)),
-      saudiOldEr: String(g.saudiOldEr != null ? g.saudiOldEr : (g.erRate != null ? g.erRate : 11.75)),
-      saudiNewEmp: String(g.saudiNewEmp != null ? g.saudiNewEmp : 10.75), saudiNewEr: String(g.saudiNewEr != null ? g.saudiNewEr : 12.75),
-      nonSaudiEmp: String(g.nonSaudiEmp != null ? g.nonSaudiEmp : 0), nonSaudiEr: String(g.nonSaudiEr != null ? g.nonSaudiEr : 2),
-      ceiling: String(g.ceiling != null ? g.ceiling : 45000), newAuto: gosiNewAuto(g),
-    };
-  });
   const ids = myBranches.map(b => b.id);
   const emps = (org.employees || []).filter(e => ids.includes(e.branchId));
   const canPay = ROLES[me.role]?.scope !== 'own';
@@ -272,22 +260,6 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (!ok) return;
     say('سُجّل صرف رواتب ' + month + (payFund === '1101' ? ' نقداً من الخزينة الرئيسية' : ' من البنك') + ' — أُقفل استحقاق الشهر وصدرت قسائم الإقرار للتوقيع الإلكتروني ✓');
   };
-  // v11.0 — حفظ إعداد التأمينات الاجتماعية
-  const saveGosi = async () => {
-    await commitOrg(d => ({ ...d, gosiCfg: {
-      enabled: !!gosiD.enabled,
-      empRate: Number(gosiD.saudiOldEmp) || 0, erRate: Number(gosiD.saudiOldEr) || 0,
-      saudiOldEmp: Number(gosiD.saudiOldEmp) || 0, saudiOldEr: Number(gosiD.saudiOldEr) || 0,
-      saudiNewEmp: Number(gosiD.saudiNewEmp) || 0, saudiNewEr: Number(gosiD.saudiNewEr) || 0, newAuto: !!gosiD.newAuto,
-      nonSaudiEmp: Number(gosiD.nonSaudiEmp) || 0, nonSaudiEr: Number(gosiD.nonSaudiEr) || 0,
-      ceiling: Number(gosiD.ceiling) || 45000,
-    } }), {
-      actionType: 'update', targetType: 'year_end', targetId: 'gosi',
-      title: gosiD.enabled ? 'فعّل/حدّث التأمينات الاجتماعية' : 'أوقف التأمينات الاجتماعية',
-      details: gosiD.enabled ? ('سعودي قديم ' + gosiD.saudiOldEr + '% · جديد ' + gosiD.saudiNewEr + '% · غير سعودي ' + gosiD.nonSaudiEr + '%') : 'موقوفة'
-    });
-    say(gosiD.enabled ? 'حُفظ إعداد التأمينات — تُحتسب لكل موظف مشمول ✓' : 'أُوقفت التأمينات');
-  };
   // v11.0 — حفظ راتب وبدلات موظف
   const saveComp = async () => {
     const f = compF;
@@ -357,32 +329,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
         <Kpi label="صافي المستحق للصرف" value={money(totalNet)} sub={gosiOn ? 'بعد السلف والخصوم والتأمينات' : 'بعد السلف والخصوم'} icon={Banknote} color="#4FB286" />
       </div>
 
-      {canPost && (
-        <div className="card">
-          <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-            <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
-              <input type="checkbox" checked={gosiD.enabled} onChange={e => setGosiD(s => ({ ...s, enabled: e.target.checked }))} />
-              <ShieldCheck size={15} color="var(--brass)" />تفعيل التأمينات الاجتماعية (GOSI)
-            </label>
-            <button className="btn pri" onClick={saveGosi} disabled={!gosiD.enabled}><Check size={14} />حفظ إعداد التأمينات</button>
-          </div>
-          {gosiD.enabled && (
-            <div className="grid g3" style={{ gap: 8, marginTop: 10 }}>
-              <Field label="سعودي (قديم) — موظف %"><input className="inp n" inputMode="decimal" value={gosiD.saudiOldEmp} onChange={e => setGosiD(s => ({ ...s, saudiOldEmp: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
-              <Field label="سعودي (قديم) — صاحب العمل %"><input className="inp n" inputMode="decimal" value={gosiD.saudiOldEr} onChange={e => setGosiD(s => ({ ...s, saudiOldEr: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
-              <Field label="سقف الأجر الخاضع (ر.س)"><input className="inp n" inputMode="decimal" value={gosiD.ceiling} onChange={e => setGosiD(s => ({ ...s, ceiling: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
-              <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', gridColumn: '1 / -1', alignItems: 'center' }}><input type="checkbox" aria-label="نسب النظام الجديد حسب الجدول النظامي" checked={!!gosiD.newAuto} onChange={e => setGosiD(s => ({ ...s, newAuto: e.target.checked }))} />
-                سعودي (جديد 2024+): حسب الجدول النظامي تلقائيًا — +0.5% لكلٍّ من الطرفين كل يوليو حتى 2028 (هذا الشهر: موظف {gosiNewSched().emp}% · صاحب العمل {gosiNewSched().er}%)</label>
-              {!gosiD.newAuto && <><Field label="سعودي (جديد 2024+) — موظف %"><input className="inp n" inputMode="decimal" value={gosiD.saudiNewEmp} onChange={e => setGosiD(s => ({ ...s, saudiNewEmp: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
-              <Field label="سعودي (جديد 2024+) — صاحب العمل %"><input className="inp n" inputMode="decimal" value={gosiD.saudiNewEr} onChange={e => setGosiD(s => ({ ...s, saudiNewEr: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
-              <div /></>}
-              <Field label="غير سعودي — موظف %"><input className="inp n" inputMode="decimal" value={gosiD.nonSaudiEmp} onChange={e => setGosiD(s => ({ ...s, nonSaudiEmp: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
-              <Field label="غير سعودي — صاحب العمل % (أخطار مهنية)"><input className="inp n" inputMode="decimal" value={gosiD.nonSaudiEr} onChange={e => setGosiD(s => ({ ...s, nonSaudiEr: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
-            </div>
-          )}
-          <div className="note" style={{ marginTop: 8 }}>تُحتسب على وعاء (الأساسي + السكن) بحدّ أقصى السقف، للموظفين المشمولين فقط. تُطبَّق النسبة حسب «جنسية» الموظف (تُحدَّد من «تعديل الراتب»): سعودي قديم/جديد بحسب تاريخ التعيين قبل/بعد 3 يوليو 2024، أو غير سعودي (2% أخطار مهنية على صاحب العمل فقط). عند عدم تحديد الجنسية تُستخدم نِسَب «سعودي (قديم)». القيم افتراضات نظامية حالية — راجِعها مع GOSI/مُدد. يظهر القيد في المحاسبة (5202/2202) عند تسجيل الصرف.</div>
-        </div>
-      )}
+      {canPost && <GosiCfgCard org={org} commitOrg={commitOrg} say={say} />}
 
       <div className="card">
         <div className="card-t" style={{ marginBottom: 12 }}><Users size={15} color="var(--brass)" />كشف رواتب {month}</div>
@@ -616,6 +563,65 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           <div className="note">يُطبَّق على مسير هذا الشهر والأشهر القادمة. تعديل الراتب لا يغيّر أشهرًا سبق ترحيل استحقاقها.</div>
         </Modal>
       )}
+    </div>
+  );
+}
+
+/** v56.74 — بطاقة إعداد التأمينات الاجتماعية (org.gosiCfg) مستخرجة كما هي لتُستعمل في الرواتب وفي «إعدادات التطبيق ← شؤون الموظفين» —
+ *  المفتاح نفسه والحقول والافتراضيات والتدقيق أنفسها (لا تغيير في النسب ولا الحساب). */
+export function GosiCfgCard({ org, commitOrg, say }) {
+  const [gosiD, setGosiD] = useState(() => {
+    const g = org.gosiCfg || {};
+    return {
+      enabled: !!g.enabled,
+      empRate: String(g.empRate != null ? g.empRate : 9.75), erRate: String(g.erRate != null ? g.erRate : 11.75),
+      saudiOldEmp: String(g.saudiOldEmp != null ? g.saudiOldEmp : (g.empRate != null ? g.empRate : 9.75)),
+      saudiOldEr: String(g.saudiOldEr != null ? g.saudiOldEr : (g.erRate != null ? g.erRate : 11.75)),
+      saudiNewEmp: String(g.saudiNewEmp != null ? g.saudiNewEmp : 10.75), saudiNewEr: String(g.saudiNewEr != null ? g.saudiNewEr : 12.75),
+      nonSaudiEmp: String(g.nonSaudiEmp != null ? g.nonSaudiEmp : 0), nonSaudiEr: String(g.nonSaudiEr != null ? g.nonSaudiEr : 2),
+      ceiling: String(g.ceiling != null ? g.ceiling : 45000), newAuto: gosiNewAuto(g),
+    };
+  });
+  // v11.0 — حفظ إعداد التأمينات الاجتماعية
+  const saveGosi = async () => {
+    await commitOrg(d => ({ ...d, gosiCfg: {
+      enabled: !!gosiD.enabled,
+      empRate: Number(gosiD.saudiOldEmp) || 0, erRate: Number(gosiD.saudiOldEr) || 0,
+      saudiOldEmp: Number(gosiD.saudiOldEmp) || 0, saudiOldEr: Number(gosiD.saudiOldEr) || 0,
+      saudiNewEmp: Number(gosiD.saudiNewEmp) || 0, saudiNewEr: Number(gosiD.saudiNewEr) || 0, newAuto: !!gosiD.newAuto,
+      nonSaudiEmp: Number(gosiD.nonSaudiEmp) || 0, nonSaudiEr: Number(gosiD.nonSaudiEr) || 0,
+      ceiling: Number(gosiD.ceiling) || 45000,
+    } }), {
+      actionType: 'update', targetType: 'year_end', targetId: 'gosi',
+      title: gosiD.enabled ? 'فعّل/حدّث التأمينات الاجتماعية' : 'أوقف التأمينات الاجتماعية',
+      details: gosiD.enabled ? ('سعودي قديم ' + gosiD.saudiOldEr + '% · جديد ' + gosiD.saudiNewEr + '% · غير سعودي ' + gosiD.nonSaudiEr + '%') : 'موقوفة'
+    });
+    say(gosiD.enabled ? 'حُفظ إعداد التأمينات — تُحتسب لكل موظف مشمول ✓' : 'أُوقفت التأمينات');
+  };
+  return (
+    <div className="card" data-gosicfg>
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
+          <input type="checkbox" checked={gosiD.enabled} onChange={e => setGosiD(s => ({ ...s, enabled: e.target.checked }))} />
+          <ShieldCheck size={15} color="var(--brass)" />تفعيل التأمينات الاجتماعية (GOSI)
+        </label>
+        <button className="btn pri" onClick={saveGosi} disabled={!gosiD.enabled}><Check size={14} />حفظ إعداد التأمينات</button>
+      </div>
+      {gosiD.enabled && (
+        <div className="grid g3" style={{ gap: 8, marginTop: 10 }}>
+          <Field label="سعودي (قديم) — موظف %"><input className="inp n" inputMode="decimal" value={gosiD.saudiOldEmp} onChange={e => setGosiD(s => ({ ...s, saudiOldEmp: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+          <Field label="سعودي (قديم) — صاحب العمل %"><input className="inp n" inputMode="decimal" value={gosiD.saudiOldEr} onChange={e => setGosiD(s => ({ ...s, saudiOldEr: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+          <Field label="سقف الأجر الخاضع (ر.س)"><input className="inp n" inputMode="decimal" value={gosiD.ceiling} onChange={e => setGosiD(s => ({ ...s, ceiling: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+          <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', gridColumn: '1 / -1', alignItems: 'center' }}><input type="checkbox" aria-label="نسب النظام الجديد حسب الجدول النظامي" checked={!!gosiD.newAuto} onChange={e => setGosiD(s => ({ ...s, newAuto: e.target.checked }))} />
+            سعودي (جديد 2024+): حسب الجدول النظامي تلقائيًا — +0.5% لكلٍّ من الطرفين كل يوليو حتى 2028 (هذا الشهر: موظف {gosiNewSched().emp}% · صاحب العمل {gosiNewSched().er}%)</label>
+          {!gosiD.newAuto && <><Field label="سعودي (جديد 2024+) — موظف %"><input className="inp n" inputMode="decimal" value={gosiD.saudiNewEmp} onChange={e => setGosiD(s => ({ ...s, saudiNewEmp: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+          <Field label="سعودي (جديد 2024+) — صاحب العمل %"><input className="inp n" inputMode="decimal" value={gosiD.saudiNewEr} onChange={e => setGosiD(s => ({ ...s, saudiNewEr: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+          <div /></>}
+          <Field label="غير سعودي — موظف %"><input className="inp n" inputMode="decimal" value={gosiD.nonSaudiEmp} onChange={e => setGosiD(s => ({ ...s, nonSaudiEmp: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+          <Field label="غير سعودي — صاحب العمل % (أخطار مهنية)"><input className="inp n" inputMode="decimal" value={gosiD.nonSaudiEr} onChange={e => setGosiD(s => ({ ...s, nonSaudiEr: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+        </div>
+      )}
+      <div className="note" style={{ marginTop: 8 }}>تُحتسب على وعاء (الأساسي + السكن) بحدّ أقصى السقف، للموظفين المشمولين فقط. تُطبَّق النسبة حسب «جنسية» الموظف (تُحدَّد من «تعديل الراتب»): سعودي قديم/جديد بحسب تاريخ التعيين قبل/بعد 3 يوليو 2024، أو غير سعودي (2% أخطار مهنية على صاحب العمل فقط). عند عدم تحديد الجنسية تُستخدم نِسَب «سعودي (قديم)». القيم افتراضات نظامية حالية — راجِعها مع GOSI/مُدد. يظهر القيد في المحاسبة (5202/2202) عند تسجيل الصرف.</div>
     </div>
   );
 }
