@@ -17859,7 +17859,7 @@ export { posOpenYms, posMcUse, POS_MC_TTL };
 export { fdSame, fdCore, FD_REF, flIncPlan, flIncMerge, FL_FULL_MS, fdVoidKeys, fdVoidSplit, fdVoidEntry };
 export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirrorAudit, FD_LOG_MS };
 /* ══════ v56.75 — المرحلة 3 الخطوة 2: تحويل القراءة (التصميم §3.1 الخطوة 3 و§8.1) ══════
-   (1) finRecords.read [قرار المجلس بعد المراجعة المحاسبية: المحتوى من المستند ويُعلَّم اختلافه للمراجعة؛ السجل يغلب في السداد (prog) وحالة القيد فقط؛ البصمة التالفة ⇒ المستند]:
+   (1) finRecords.read [قرار المجلس بعد المراجعة المحاسبية: المحتوى والسداد (prog) من المستند ويُعلَّم اختلافهما للمراجعة؛ السجل يغلب في حالة القيد فقط؛ البصمة التالفة ⇒ المستند]:
        فواتير الموردين والمبيعات والسندات والقيود اليدوية تُعرض من السجلات المحمية (fin_docs / fin_journal) مدموجة فوق
        المستند كما يفعل clrMerge للإغلاقات: السجل يغلب في المحتوى والحالة والسداد (prog)؛ ما في المستند بلا سجل يبقى ظاهرًا بعلامة «بلا سجل»؛
        السجل بلا مستند («زائد») لا يدخل المحرك ولا القوائم — قائمة مراجعة فقط (قرار المجلس)، والملغى بقرار المالك لا يُعرض أصلًا؛ الأرقام المرجعية (FD_REF) من المستند دائمًا.
@@ -17884,7 +17884,7 @@ function fdReadItem(kind, r, b) {
   p3KeepUnder(m, b); m.id = b ? b.id : String((r && r.id) || '').slice(kind.length + 1);
   return p3Order(b, m);
 }
-const P3_ST0 = () => ({ fromRec: 0, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0 });
+const P3_ST0 = () => ({ fromRec: 0, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0, progDiff: 0 });
 /** صف مراجعة لسجل زائد (بلا مستند) — لا يدخل القوائم ولا المحرك */
 const p3RevRow = (kind, y, r) => ({ kind, id: String((y && y.id) || (r && r.id) || ''), no: String((y && (y.no || y.invoiceNo || y.title)) || ''), date: String((y && y.date) || (r && r.date) || '').slice(0, 10),
   amount: Math.round((Number(y && (y.total != null ? y.total : y.amount)) || 0) * 100) / 100 });
@@ -17901,10 +17901,10 @@ function fdReadMerge(kind, list, recs, org) {
     if (!p3Obj(r.data)) { st.bad++; st.unrec++; out.push({ ...x, _fdUnrec: true }); return; }
     // قرار المجلس (المراجعة المحاسبية): بصمة السجل لا تطابق نصه ⇒ المستند يُعرض كما هو والسجل للمراجعة
     if (r.digest !== sha256Hex(String(r.data))) { st.badDigest++; out.push({ ...x, _fdDigestBad: true }); review.push({ ...p3RevRow(kind, x, r), why: 'digest' }); return; }
-    // المحتوى من المستند دائمًا (اختلافه — كإعادة تصنيف معتمدة تخطّاها النسخ — يُعلَّم للمراجعة)، والسداد (prog) من السجل لأن القواعد تحرسه
-    let y = { ...x };
-    if (kind !== 'cv') { const p = clrRestore(p3Obj(r.prog) || {}, x); FD_KINDS[kind].prog.forEach(q => { delete y[q]; }); Object.assign(y, p); y = p3Order(x, y); }
-    if (!p3Same(y, x)) st.fixed++;
+    // قرار المجلس: المحتوى والسداد (prog) من المستند دائمًا — اختلاف المحتوى (كإعادة تصنيف تخطّاها النسخ) واختلاف السداد (دفعة لم تُنسخ بعد؛
+    //   والقواعد fdUpdate لا تحرس محتوى prog) يُعلَّمان ويُدرجان للمراجعة، ولا يُطبَّق شيء من السجل على المعروض
+    const y = { ...x };
+    if (kind !== 'cv' && r.prog !== fdProg(kind, x)) { st.progDiff++; y._fdProgDiff = true; review.push({ ...p3RevRow(kind, x, r), why: 'prog' }); }
     if (!fdSame(kind, r.data, fdData(kind, x))) { st.contentDiff++; y._fdContentDiff = true; review.push({ ...p3RevRow(kind, x, r), why: 'content' }); }
     st.fromRec++; out.push(y);
   });
@@ -17935,7 +17935,7 @@ function fjReadMerge(list, recs) {
     // قرار المجلس: سطور القيد ومحتواه من المستند (الاختلاف للمراجعة)؛ الحالة من السجل لأن القواعد تحرس انتقالها، واختلافها يُعلَّم للمراجعة
     const y = { ...x }, s = ['pending', 'posted', 'rejected'].includes(r.status) ? r.status : null;
     if (s && fjStatus(x) !== s) { y.status = s; st.statusDiff++; y._fjStatusDiff = true;
-      review.push({ ...p3RevRow('je', x, r), why: 'status', doc: fjStatus(x), rec: s, docBy: String(x.approvedBy || x.rejectedBy || x.decidedBy || ''), recBy: String(r.decidedBy || '') }); }
+      review.push({ ...p3RevRow('je', x, r), why: 'status', doc: fjStatus(x), rec: s, docBy: String(x.approvedBy || x.rejectedBy || x.decidedBy || ''), recBy: String(r.decidedBy || '—') }); }
     if (!p3Same(y, x)) st.fixed++;
     if (r.data !== fjData(x)) { st.contentDiff++; y._fjContentDiff = true; review.push({ ...p3RevRow('je', x, r), why: 'content' }); }
     st.fromRec++; out.push(p3Order(x, y));

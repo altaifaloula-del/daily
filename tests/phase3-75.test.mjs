@@ -54,7 +54,7 @@ test('المفتاحان مطفآن (الافتراضي): ops المعروضة =
   }
   // أرقام معروفة على البيانات الوهمية: الميزان متوازن، وذمة المورد أ = 1150 − 400، والصندوق = 120 − 400 − 10؟ (القيد المعلّق لا يُرحَّل)
   const A = E.buildAccounting(org, raw); assert.equal(A.balanced, true);
-  const t = {}; A.entries.forEach(e => e.lines.forEach(l => { t[l.code] = Math.round(((t[l.code] || 0) + l.debit - l.credit) * 100); }));
+  const t = {}; A.entries.forEach(e => e.lines.forEach(l => { t[l.code] = (t[l.code] || 0) + Math.round((l.debit - l.credit) * 100); }));
   assert.equal(t['5901'], 2500, 'القيد المرحّل فقط (25)، والمعلّق لا يدخل');
 });
 
@@ -65,30 +65,43 @@ test('القراءة مفعّلة والسجلات = المستند: المعر�
   assert.notEqual(out.ops, raw);
   for (const k of ['invoices', 'salesInvoices', 'cashVouchers', 'journalManual', 'posOrders']) assert.equal(J(out.ops[k]), J(raw[k]), k);
   assert.equal(acc(org, out.ops), acc(org, raw));
-  assert.deepEqual(out.view.fin.pi, { fromRec: 2, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0 }); assert.deepEqual(out.view.finReview, []);
+  assert.deepEqual(out.view.fin.pi, { fromRec: 2, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0, progDiff: 0 }); assert.deepEqual(out.view.finReview, []);
   assert.equal(out.view.fin.cv.fromRec, 1, 'السند المعلّق لا يُنسخ أصلًا — يمر كما هو بلا علامة');
   assert.equal(out.view.fin.je.fromRec, 2); assert.equal(out.view.pos.fromRec, 2);
   assert.equal(out.ops.cashVouchers[1]._fdUnrec, undefined);
 });
 
 // ═══ ٢) الدمج ═══
-test('قرار المجلس: المحتوى من المستند ويُعلَّم اختلافه للمراجعة؛ السداد (prog) من السجل؛ الأرقام المرجعية لا تُعد اختلافًا', () => {
+test('قرار المجلس: المحتوى والسداد (prog) من المستند ويُعلَّم اختلافهما للمراجعة؛ الأرقام المرجعية لا تُعد اختلافًا', () => {
   const org = ON(org0()), raw = raw0(), R = recsOf(raw);
   // المستند عُدّل بعد إنشاء السجل (المبلغ) ودفعة أُضيفت لم تصل للسجل، ورقم الاستيراد أُضيف بعد الإنشاء
   const bl = clone(raw); bl.invoices[1].amount = 999; bl.invoices[0].payments.push({ id: 'p2', date: '2026-11-09', amount: 100, fund: '1101' }); bl.invoices[0].paidAmount = 500; bl.invoices[0].importNo = 'IMP-3';
   const M = E.fdReadMerge('pi', bl.invoices, R.docs, org);
   assert.equal(M.list[1].amount, 999, 'المحتوى من المستند'); assert.equal(M.list[1]._fdContentDiff, true);
-  assert.equal(M.list[0].payments.length, 1, 'السداد من السجل'); assert.equal(M.list[0].paidAmount, 400); assert.equal(M.list[0]._fdContentDiff, undefined, 'السداد وحده ليس اختلاف محتوى');
+  assert.equal(M.list[0].payments.length, 2, 'السداد من المستند'); assert.equal(M.list[0].paidAmount, 500); assert.equal(M.list[0]._fdProgDiff, true); assert.equal(M.list[0]._fdContentDiff, undefined, 'السداد وحده ليس اختلاف محتوى');
   assert.equal(M.list[0].importNo, 'IMP-3', 'الرقم المرجعي من المستند'); assert.equal(M.list[0].jeNo, 'JE-7');
   assert.equal(M.list[0].attach, 'x'.repeat(5000));
-  assert.deepEqual([M.stats.fixed, M.stats.contentDiff], [1, 1]);
-  assert.deepEqual(M.review.map(r => [r.id, r.why]), [['i2', 'content']], 'صف مراجعة: المحتوى يختلف — المعروض المستند');
+  assert.deepEqual([M.stats.fixed, M.stats.contentDiff, M.stats.progDiff], [0, 1, 1]);
+  assert.deepEqual(M.review.map(r => [r.id, r.why]), [['i1', 'prog'], ['i2', 'content']], 'صفا مراجعة: السداد يختلف والمحتوى يختلف — المعروض المستند');
+  assert.equal(J(E.p3Unflag(M.list)), J(bl.invoices), 'المعروض = المستند حرفيًا بعد نزع العلامات');
   // الأرقام المرجعية وحدها ⇒ لا اختلاف
   const b2 = clone(raw); b2.invoices[0].jeNo = 'JE-99'; b2.invoices[0].importNo = 'IMP-1';
   const M2 = E.fdReadMerge('pi', b2.invoices, R.docs, org);
-  assert.deepEqual([M2.stats.fixed, M2.stats.contentDiff, M2.review.length], [0, 0, 0]); assert.equal(M2.list[0].jeNo, 'JE-99');
+  assert.deepEqual([M2.stats.fixed, M2.stats.contentDiff, M2.stats.progDiff, M2.review.length], [0, 0, 0, 0]); assert.equal(M2.list[0].jeNo, 'JE-99');
   assert.equal(E.fdCompare('pi', b2.invoices, R.docs).refOnly, 1, 'المطابقة القائمة تعدّها مرجعية فقط');
-  assert.equal(E.p3Unflag(M.list).some(x => '_fdContentDiff' in x), false, 'العلامة لا تُحفظ');
+  assert.equal(E.p3Unflag(M.list).some(x => '_fdContentDiff' in x || '_fdProgDiff' in x), false, 'العلامات لا تُحفظ');
+});
+
+test('قرار المجلس («تأخر السداد»): دفعة في المستند لم تُنسخ بعد إلى السجل ⇒ ذمة المورد 2101 من المستند (550 لا 750)، والفرق للمراجعة', () => {
+  const org = ON(org0());
+  const inv0 = { id: 'pl1', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'L-1', amount: 750, taxable: false, date: '2026-11-15', paidAmount: 0, payments: [] };
+  const recs = [{ id: 'pi_pl1', ...E.fdRecord('pi', inv0) }];   // السجل قبل الدفعة
+  const inv = { ...inv0, paidAmount: 200, payments: [{ id: 'pp1', date: '2026-11-16', amount: 200, fund: '1101' }] };
+  const raw = { invoices: [inv] }, O = E.p3ReadOps(org, raw, { docs: recs, journal: [] }, null, DAY);
+  const t = {}; E.buildAccounting(org, O.ops).entries.forEach(e => e.lines.forEach(l => { t[l.code] = (t[l.code] || 0) + Math.round((l.debit - l.credit) * 100); }));
+  assert.equal(t['2101'], -55000, 'ذمة المورد 550 (المستند) لا 750 (السجل المتأخر)');
+  assert.equal(acc(org, O.ops), acc(org, raw), 'المحرك على المعروض = على المستند');
+  assert.equal(O.ops.invoices[0]._fdProgDiff, true); assert.deepEqual(O.view.finReview.map(r => [r.id, r.why]), [['pl1', 'prog']]); assert.equal(O.view.fin.pi.progDiff, 1);
 });
 
 test('قرار المجلس (سيناريو إعادة التصنيف بعد التفعيل): 1,000 أُعيد تصنيفها إلى 5201 ونسخها تُخطّي ⇒ تبقى على 5201 في المحرك، وتُدرج للمراجعة', () => {
@@ -99,7 +112,7 @@ test('قرار المجلس (سيناريو إعادة التصنيف بعد ا�
   assert.equal(rc.n, 1);
   const diff = E.fdDiff('pi', [inv], rc.list); assert.equal(diff.skip[0].why, 'content', 'النسخ يتخطاها (المحتوى ثابت في السجل)');
   const raw = { invoices: rc.list }, O = E.p3ReadOps(org, raw, { docs: recs, journal: [] }, null, DAY);
-  const t = {}; E.buildAccounting(org, O.ops).entries.forEach(e => e.lines.forEach(l => { t[l.code] = Math.round(((t[l.code] || 0) + l.debit - l.credit) * 100); }));
+  const t = {}; E.buildAccounting(org, O.ops).entries.forEach(e => e.lines.forEach(l => { t[l.code] = (t[l.code] || 0) + Math.round((l.debit - l.credit) * 100); }));
   assert.equal(t['5201'], 100000, '1,000.00 على 5201'); assert.equal(t['5203'] || 0, 0, 'لا شيء على 5203');
   assert.equal(acc(org, O.ops), acc(org, raw), 'المحرك على المعروض = المحرك على المستند');
   assert.equal(O.ops.invoices[0]._fdContentDiff, true); assert.deepEqual(O.view.finReview.map(r => [r.id, r.why]), [['sv1', 'content']]);
@@ -141,9 +154,9 @@ test('القيود اليدوية (قرار المجلس): السطور من ا�
   assert.equal(M.list[0].lines[0].debit, 2500, 'السطور من المستند'); assert.equal(M.list[0]._fjContentDiff, true);
   assert.deepEqual([M.stats.fixed, M.stats.statusDiff, M.stats.contentDiff], [1, 1, 1]);
   const st = M.review.find(r => r.why === 'status');
-  assert.deepEqual([st.id, st.doc, st.rec, st.docBy, st.recBy], ['j2', 'posted', 'pending', 'س', '']);
+  assert.deepEqual([st.id, st.doc, st.rec, st.docBy, st.recBy], ['j2', 'posted', 'pending', 'س', '—']);
   assert.equal(M.review.find(r => r.why === 'content').id, 'j1');
-  const A = E.buildAccounting(ON(org0()), { ...raw, journalManual: M.list }); const t = {}; A.entries.forEach(e => e.lines.forEach(l => { t[l.code] = Math.round(((t[l.code] || 0) + l.debit - l.credit) * 100); }));
+  const A = E.buildAccounting(ON(org0()), { ...raw, journalManual: M.list }); const t = {}; A.entries.forEach(e => e.lines.forEach(l => { t[l.code] = (t[l.code] || 0) + Math.round((l.debit - l.credit) * 100); }));
   assert.equal(t['5901'], 250000, 'المحرك: سطور المستند (2,500)، والمعلّق في السجل خارج القيود'); assert.equal(A.balanced, true);
   const U = E.p3Unflag(M.list); assert.equal(U.some(x => '_fjStatusDiff' in x || '_fjContentDiff' in x), false, 'العلامات لا تُحفظ');
   const dg = E.fjReadMerge(raw.journalManual, [{ ...R.journal[0], digest: '0'.repeat(64), status: 'pending' }, R.journal[1]]);

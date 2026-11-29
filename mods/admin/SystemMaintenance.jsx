@@ -1165,6 +1165,7 @@ function P3MfaNote({ err }) {
 const P3_ST_AR = { void: 'ملغاة', paid: 'مدفوعة', pending: 'معلّق', posted: 'مرحّل', rejected: 'مرفوض' };
 function p3RevWhy(r) {
   if (r.why === 'content') return ' — المحتوى يختلف عن السجل المحمي — المعروض المستند';
+  if (r.why === 'prog') return ' — السداد يختلف عن السجل المحمي — المعروض المستند';
   if (r.why === 'digest') return ' — بصمة السجل المحمي لا تطابق نصه — المعروض المستند';
   if (r.why === 'status' && r.kind === 'je') return ' — الحالة تختلف: المستند «' + (P3_ST_AR[r.doc] || r.doc) + '»' + (r.docBy ? ' (' + r.docBy + ')' : '') + ' والسجل «' + (P3_ST_AR[r.rec] || r.rec) + '»' + (r.recBy ? ' (' + r.recBy + ')' : '') + ' — المعروض حالة السجل';
   if (r.why === 'status') return ' — حالة الإلغاء تختلف: المستند «' + (P3_ST_AR[r.doc] || r.doc) + '» والسجل «' + (P3_ST_AR[r.rec] || r.rec) + '» (المعروض حالة المستند)';
@@ -1399,7 +1400,7 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
     if (!isAdm || !on) return;
     if (!reading && !gate.ok) return say(gate.why, 'no');
     if (!reading) { const g = finReadGate(await check()); if (!g.ok) return say('أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة — ' + g.why, 'no'); }   // قرار المجلس: مطابقة حديثة لحظة التفعيل
-    if (!reading && !window.confirm('تحويل قراءة القيود اليدوية والفواتير والسندات إلى السجلات المحمية؟\nالسجل يصبح المصدر للمحتوى والحالة والسداد في كل الشاشات والتقارير؛ ما بلا سجل يبقى ظاهرًا بعلامة، والسجل بلا مستند لا يدخل الدفاتر (قائمة مراجعة)، والملغى بقرار المالك لا يُعرض. تتطلب التحقق الثنائي (MFA). الحفظ لا يتغير (المستندات ثم النسخ)، والإيقاف متاح في أي وقت.')) return;
+    if (!reading && !window.confirm('تحويل قراءة القيود اليدوية والفواتير والسندات إلى السجلات المحمية؟\nتُقابَل المستندات بسجلاتها: المعروض المستند (محتوى وسدادًا) وحالة القيد من السجل، وأي اختلاف يُعلَّم ويُعرض للمراجعة؛ ما بلا سجل يبقى ظاهرًا بعلامة، والسجل بلا مستند لا يدخل الدفاتر (قائمة مراجعة)، والملغى بقرار المالك لا يُعرض. تتطلب التحقق الثنائي (MFA). الحفظ لا يتغير (المستندات ثم النسخ)، والإيقاف متاح في أي وقت.')) return;
     const ok = await commitOrg(o => ({ ...o, finRecords: { ...(o.finRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } }),
       { actionType: 'settings', targetType: 'system_settings', targetId: 'finRecords', title: reading ? 'أعاد قراءة القيود والفواتير والسندات إلى المستندات' : 'حوّل قراءة القيود والفواتير والسندات إلى السجلات المحمية' });
     if (ok) say(reading ? 'عادت القراءة إلى المستندات' : 'أصبحت السجلات المحمية مصدر القيود والفواتير والسندات ✓');
@@ -1426,7 +1427,8 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
       {isAdm && on && !reading && rep && !gate.ok && <div style={{ fontSize: 12, marginTop: 6, color: 'var(--dim)' }} data-fjgate>القراءة من السجلات المحمية متاحة بعد مطابقة نظيفة — {gate.why}</div>}
       {on && reading && vs.at > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-fjview>
         يُعرض الآن <b>{vs.fromRec}</b> مستندًا من السجلات المحمية
-        {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> سداد أو حالة من السجل يختلف عن المستند</span></>}
+        {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> حالة قيد من السجل تختلف عن المستند</span></>}
+        {vs.progDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.progDiff}</b> سداد يختلف عن السجل (المعروض المستند — للمراجعة)</span></>}
         {vs.contentDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.contentDiff}</b> محتوى يختلف عن السجل (المعروض المستند — للمراجعة)</span></>}
         {vs.statusDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.statusDiff}</b> حالة قيد تختلف (المعروض حالة السجل — للمراجعة)</span></>}
         {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (يُعرض من المستند)</span></>}
