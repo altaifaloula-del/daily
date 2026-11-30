@@ -2392,6 +2392,18 @@ table.tb.tb-fp{min-width:520px}
 .shv-ld{font-size:12px;color:var(--dim);margin-top:2px;overflow-wrap:anywhere}
 .shv-note{display:grid;gap:8px}
 .shv-att{list-style:none;margin:0;padding:0;display:grid;gap:8px}.shv-att li{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+/* شريط المؤشرات (قرار المالك س2) */
+.shv-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.shv-kpi{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:2px;align-content:start;min-height:44px;background:var(--ink2);border:1px solid var(--line);border-inline-start:3px solid var(--shv-k,var(--line));border-radius:10px;padding:8px 12px;color:var(--txt)}
+.shv-kpi.t-brass{--shv-k:var(--gold,var(--brass))}.shv-kpi.t-rose{--shv-k:var(--rose)}.shv-kpi.t-sky{--shv-k:var(--sky)}.shv-kpi.t-amber{--shv-k:var(--amber)}
+.shv-kpi:hover{border-color:var(--shv-k);border-inline-start-color:var(--shv-k)}
+.shv-kpi.on{background:var(--acc-soft);border-color:var(--shv-k);box-shadow:inset 0 0 0 1px var(--shv-k)}
+.shv-kpi:focus-visible{outline:2px solid var(--shv-acc,var(--brass));outline-offset:2px}
+.shv-kl{font-size:12px;color:var(--dim);font-weight:600}
+.shv-kpi b{font-size:18px;font-weight:800;color:var(--txt);font-family:'MizanNum',var(--font-ui,inherit)}
+.shv-ks{font-size:11.5px;color:var(--dim)}
+@media(max-width:959px){.shv-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.shv-kpi{padding:8px 10px}.shv-kpi b{font-size:16px}}
 /* InfoTip (mods/ui/InfoTip.jsx) */
 .shv-i{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;inline-size:44px;block-size:44px;border-radius:50%;flex:none;vertical-align:middle}
 .shv-i-dot{display:inline-flex;align-items:center;justify-content:center;inline-size:24px;block-size:24px;border-radius:50%;border:1px solid var(--line);color:var(--dim);background:var(--ink2);transition:color var(--t-fast,.14s),border-color var(--t-fast,.14s)}

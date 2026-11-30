@@ -1043,7 +1043,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         onImport={() => setXi(true)} onPrintOpen={printInvs}
         onPay={(i) => { const rem = remOf(i); setPay(i); setAmt(rem); if (i.cur) setFxPay({ fc: String(fxRemFc(i)), rate: lastRate(i.cur) || String(i.fxRate || '') }); }}
         onPdn={(i) => setPdn({ inv: i, dir: 'red', date: today(), no: '', reason: '', net: '', taxable: taxOf(i), acc: i.accCode || '5198' })}
-        onEdit={editInv} onCopy={copyInv} goTab={goTab} canPartners={!!(goTab && roleHasTab(me, 'partners'))} canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} />}
+        onEdit={editInv} onCopy={copyInv} goTab={goTab}
+        kpis={{ outstanding, openN: allInvs.filter(i => remOf(i) > 0).length, overdue: sum(overdue, remOf), overdueN: overdue.length, fixed: sum(fixed, fxTotal), fixedN: fixed.length,
+          fixedUnpaid: sum(fixed.filter(f => !f.isPaid), fxTotal), onFixed: () => setTab('fx') }} canPartners={!!(goTab && roleHasTab(me, 'partners'))} canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} />}
 
 
       {tab === 'inv' && !shell && (

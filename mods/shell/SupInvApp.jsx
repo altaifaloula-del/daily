@@ -6,7 +6,7 @@ import { Plus, Upload, Printer, Banknote, Pencil, Copy, FileMinus, Users, Ellips
 import { money, today, invCls, INV_CLS, DocLink } from '../../App.jsx';
 import { isEn } from '../../i18n.js';
 import { supInvState, SUP_INV_ST, supInvStepsOf, applySearch, groupRows, pageOf, favKey, readFavs, writeFavs, addFav, delFav, favState, chatterOf, attachmentsOf } from '../../ui-shell.js';
-import { L, ControlPanel, MoreMenu, SearchFacets, ViewSwitcher, Pager, ListView, KanbanView, StatusBar, FieldGrid, Chatter, InfoTip } from './ShellV2.jsx';
+import { L, ControlPanel, MoreMenu, SearchFacets, ViewSwitcher, Pager, ListView, KanbanView, StatusBar, FieldGrid, Chatter, InfoTip, KpiStrip } from './ShellV2.jsx';
 
 const CLS_EN = { pur: 'Purchases', exp: 'Expenses', asset: 'Fixed assets' };
 const ST_ORDER = ['open', 'partial', 'overdue', 'paid'];
@@ -14,7 +14,7 @@ const ym = (d) => String(d || '').slice(0, 7);
 const PAGE = 80;
 const VIEW_KEY = (uid) => 'mizan:shellView:' + String(uid || 'anon').replace(/[^\w@.-]/g, '').slice(0, 80) + ':supinv';
 
-export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmLabel, canPay, canEdit, canCopy, canPdn, onNew, onNewSvc, onImport, onPrintOpen, onPay, onPdn, onEdit, onCopy, goTab, canPartners, canAudit }) {
+export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmLabel, canPay, canEdit, canCopy, canPdn, onNew, onNewSvc, onImport, onPrintOpen, onPay, onPdn, onEdit, onCopy, goTab, canPartners, canAudit, kpis }) {
   const td = today();
   const rows = useMemo(() => (rows0 || []).map(i => { const rem = remOf(i), paid = paidOf(i); return { ...i, _rem: rem, _paid: paid, _st: supInvState(i, rem, paid, td), _cls: invCls(org, i) }; }), [rows0, td]);
   const clsAr = (k) => L(INV_CLS[k] || k, CLS_EN[k] || k);
@@ -170,6 +170,15 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
       </div>);
   }
 
+  /* ---------- شريط المؤشرات (س2): مؤشرات الفواتير تطبّق مرشحها؛ مؤشرا الالتزامات الثابتة يفتحان قسمهما (ليستا فواتير) ---------- */
+  const only = (id) => (st.flt || []).length === 1 && st.flt[0] === id;
+  const kStrip = kpis ? <KpiStrip label={L('مؤشرات فواتير الموردين', 'Supplier bill indicators')} items={[
+    { id: 'open', ar: 'مستحقات الموردين', en: 'Supplier payables', value: money(kpis.outstanding), tone: 'brass', sub: { ar: kpis.openN + ' فاتورة مفتوحة', en: kpis.openN + ' open bills' }, on: only('open'), onClick: () => setSt({ ...st, flt: only('open') ? [] : ['open'] }) },
+    { id: 'overdue', ar: 'متأخرة عن الاستحقاق', en: 'Overdue', value: money(kpis.overdue), tone: 'rose', sub: { ar: kpis.overdueN + ' فاتورة', en: kpis.overdueN + ' bills' }, on: only('overdue'), onClick: () => setSt({ ...st, flt: only('overdue') ? [] : ['overdue'] }) },
+    kpis.onFixed && { id: 'fixed', nav: true, ar: 'التزامات الشهر الثابتة', en: 'Fixed monthly obligations', value: money(kpis.fixed), tone: 'sky', sub: { ar: kpis.fixedN + ' فرع · فتح القسم', en: kpis.fixedN + ' branches · open section' }, onClick: kpis.onFixed },
+    kpis.onFixed && { id: 'fixedUnpaid', nav: true, ar: 'غير المسدد من الثابتة', en: 'Unpaid fixed obligations', value: money(kpis.fixedUnpaid), tone: 'amber', sub: { ar: 'فتح القسم', en: 'Open section' }, onClick: kpis.onFixed },
+  ]} /> : null;
+
   /* ---------- القائمة / البطاقات ---------- */
   return (
     <div className="shv-ws" data-shv-ws={view}>
@@ -179,6 +188,7 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
         search={<SearchFacets defs={defs} st={st} setSt={setSt} favs={favs} onSaveFav={saveFav} onDelFav={rmFav} onApplyFav={(f) => setSt(f.st)} />}
         pager={<Pager pg={pg} onGo={setOff} />}
         switcher={<ViewSwitcher views={['list', 'kanban']} cur={view} onPick={setView} />} />
+      {kStrip}
       {view === 'list'
         ? <ListView cols={cols} rows={page} groups={groups} onOpen={r => setRecId(r.id)} keyOf={r => r.id} nameOf={nameOf} empty={rows.length ? emptyQ : emptyAll} />
         : <KanbanView groups={kbGroups} card={card} onOpen={r => setRecId(r.id)} keyOf={r => r.id} nameOf={nameOf} head={g => money(g.rows.reduce((t, r) => t + (Number(r._rem) || 0), 0))} empty={rows.length ? emptyQ : emptyAll} />}

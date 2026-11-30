@@ -236,3 +236,15 @@ export function Chatter({ entries, attachments, onAttach, canAudit }) {
       </div>
     </aside>);
 }
+
+/* ============ KpiStrip: مؤشرات مختصرة قابلة للنقر (قرار المالك س2) ============
+   items: [{ id, ar, en, value, sub, tone: 'brass'|'rose'|'sky'|'amber', on, onClick }] — النقر يطبّق مرشحه (أو يفتح قسمه) */
+export function KpiStrip({ items, label }) {
+  const it = (items || []).filter(Boolean); if (!it.length) return null;
+  return <div className="shv-kpis" role="group" aria-label={label || L('المؤشرات', 'Indicators')} data-shv-kpis>
+    {it.map(k => <button key={k.id} type="button" className={'shv-kpi t-' + (k.tone || 'brass') + (k.on ? ' on' : '')} aria-pressed={k.nav ? undefined : !!k.on} onClick={k.onClick} data-shv-kpi={k.id}
+      title={k.hint ? L(k.hint.ar, k.hint.en) : undefined}>
+      <span className="shv-kl">{L(k.ar, k.en)}</span><b className="num">{k.value}</b>{k.sub ? <span className="shv-ks">{L(k.sub.ar, k.sub.en)}</span> : null}</button>)}
+  </div>;
+}
+

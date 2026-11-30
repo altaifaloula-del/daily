@@ -412,7 +412,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
 
 /* v56.70 — «إعدادات التطبيق»: زر ترس داخل نقطة البيع والإغلاق اليومي والمالية والمحاسبة يجمع إعدادات التطبيق في مكان واحد.
    معطّل افتراضيًا؛ واجهة فقط — كل بند يقرأ ويكتب المفتاح نفسه الذي تستعمله الشاشة القائمة، وهذه الشاشات تبقى في مكانها. */
-/* نموذج أولي «واجهة العمل v2» (shell-proto-87) — للتجربة قبل الاعتماد. معطّل افتراضيًا؛ تغيير في الشكل فقط (تطبيق «المشتريات» وحده). */
+/* v56.87 «واجهة العمل v2» (shell-proto-87) — اعتمد المالك النمط للتعميم التدريجي. معطّل افتراضيًا؛ تغيير في الشكل فقط (تطبيق «المشتريات» وحده). */
 function UiShellCard({ org, commitOrg, say, isAdm }) {
   const on = shellOn(org);
   const toggle = async () => { if (!isAdm) return;
@@ -420,10 +420,10 @@ function UiShellCard({ org, commitOrg, say, isAdm }) {
       { actionType: 'settings', targetType: 'system_settings', targetId: 'uiShell', title: on ? 'أوقف تجربة واجهة العمل الجديدة' : 'شغّل تجربة واجهة العمل الجديدة (المشتريات)', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
     if (ok) say(on ? 'أُوقفت التجربة — عاد الشكل الحالي' : 'تجربة واجهة العمل الجديدة مفعّلة في «المشتريات» ✓'); };
   return (<div className="card" data-uishell-card>
-    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />تجربة واجهة العمل الجديدة (نموذج أولي)</div>
+    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />واجهة العمل الجديدة (تجربة)</div>
       <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
     <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
-      في تطبيق «المشتريات» وحده: شريط قوائم علوي، ولوحة تحكم بالبحث والمرشحات، وعرض قائمة/بطاقات/نموذج لفواتير الموردين مع سجل النشاط.
+      في تطبيق «المشتريات» وحده: شريط قوائم علوي، ولوحة تحكم بالبحث والمرشحات وشريط مؤشرات، وعرض قائمة/بطاقات/نموذج لفواتير الموردين مع سجل النشاط.
       تغيير في الشكل فقط — لا يمس أي قيد أو رصيد، ويمكن إيقافه في أي وقت. يسري على كل مستخدمي المنشأة.</div>
     {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} onClick={toggle} data-uishell-toggle>{on ? 'إيقاف التجربة' : 'تشغيل التجربة'}</button>}
   </div>);

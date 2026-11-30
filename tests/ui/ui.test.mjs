@@ -7046,6 +7046,8 @@ test('shell-proto-87 لقطات: قائمة/بطاقات/نموذج/بحث/قا�
       const vp = p.viewportSize(); if (full) { const h = await p.evaluate(() => Math.ceil(document.getElementById('r').scrollHeight + 48)); await p.setViewportSize({ width: vp.width, height: Math.max(vp.height, h) }); await p.waitForTimeout(120); }
       await p.screenshot({ path: path.join(D, n + '-' + tag + '.png') }); if (full) { await p.setViewportSize(vp); await p.waitForTimeout(80); } };
     await snap('list');
+    await p.locator('[data-shv-kpi="overdue"]').click(); await p.waitForTimeout(150); await snap('kpi-overdue');
+    await p.locator('[data-shv-kpi="overdue"]').click(); await p.locator('[data-shv-kpi="open"]').click(); await p.waitForTimeout(100);
     await p.locator('[data-shv-ftog]').click(); await p.locator('[data-shv-flt="overdue"]').check(); await p.locator('[data-shv-gb="sup"]').check(); await p.waitForTimeout(150); await snap('search-open', !mob);
     await p.keyboard.press('Escape'); await p.evaluate(() => { [...document.querySelectorAll('[data-shv-chip] button')].forEach(x => x.click()); }); await p.waitForTimeout(100);
     await p.locator('[data-shv-flt]').count(); await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(150); await snap('kanban');
@@ -7068,3 +7070,23 @@ test('shell-proto-87 لقطات: قائمة/بطاقات/نموذج/بحث/قا�
   }
   assert.deepEqual(bad, [], bad.join('\n'));
 });
+
+test('shell-proto-87 شريط المؤشرات (قرار المالك س2): القيم كالشاشة القديمة، والنقر يطبّق المرشح ويلغيه، ومؤشرا الثابتة يفتحان قسمهما', async () => {
+  for (const [opt, mob] of [[{ viewport: { width: 1440, height: 1000 } }, false], [{ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, true]]) {
+    const { p, errs, ctx } = await shvOpen(opt);
+    const k = (id) => p.locator('[data-shv-kpi="' + id + '"]');
+    assert.equal(await p.locator('[data-shv-kpi]').count(), 4);
+    assert.ok((await k('open').innerText()).includes('20,682.50'), 'مستحقات الموردين = مجموع المتبقي'); assert.ok((await k('overdue').innerText()).includes('10,722.50'), 'المتأخرة = متبقي المتأخرة');
+    assert.ok((await k('overdue').innerText()).includes('4'));
+    assert.equal(await k('open').getAttribute('aria-pressed'), 'true', 'المرشح الافتراضي «غير مسددة» = المؤشر الأول نشط');
+    await k('overdue').click(); await p.waitForTimeout(120);
+    assert.equal(await p.locator('[data-shv-row]').count(), 4); assert.equal(await k('overdue').getAttribute('aria-pressed'), 'true'); assert.equal(await k('open').getAttribute('aria-pressed'), 'false');
+    await k('overdue').click(); await p.waitForTimeout(120); assert.equal(await p.locator('[data-shv-row]').count(), 12, 'نقرة ثانية تلغي المرشح');
+    const bb = await k('fixed').boundingBox(); assert.ok(bb.height >= 44 && bb.width >= 44);
+    if (mob) { const cols = await p.evaluate(() => getComputedStyle(document.querySelector('[data-shv-kpis]')).gridTemplateColumns.split(' ').length); assert.equal(cols, 2, 'عمودان على الجوال'); }
+    await k('fixed').click(); await p.waitForTimeout(200); assert.equal(await p.locator('[data-shv-cp]').count(), 0, 'الثابتة ⇒ قسم الإيجارات والفواتير');
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 2, true);
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
