@@ -7,7 +7,7 @@ export default {
 "إطفاء الثبات": "Disable immutability",
 "مفعّل": "On",
 "غير مفعّل": "Off",
-"إلغاء": "Void",
+"إلغاء (قيد مالي)": "Void",   // v56.83: الإلغاء المالي بمفتاحه (fiVoidLbl) — «إلغاء» العام يبقى Cancel (i18n.js)
 "قيد عكسي": "Reversing entry",
 "معكوسة": "Reversed",
 "جارٍ التحميل…": "Loading…",

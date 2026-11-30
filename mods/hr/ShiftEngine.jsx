@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, CalendarDays, ShieldCheck, ArrowLeftRight, Send, Plus, Trash2, Check, X } from 'lucide-react';
 import { Field, HR_WEEK_DAYS, Modal, ROLES, defaultHrPolicies, isoD, nowISO, onLeave, today, uid } from '../../App.jsx';
+import { attEvsOn, attMin, attToday } from '../../App.jsx';   // v56.83 (قرار المالك 3): يوم الوردية (الإقران) بتوقيت الرياض
 
 export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }) {
   const role = ROLES[me.role] || {};
@@ -82,21 +83,21 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
       if (!shiftId) return;
       const tpl = templates.find(t => t.id === shiftId);
       const ds = days[di];
-      if (ds > today()) { matchRows.push({ e, ds, tpl, status: 'upcoming' }); return; }
-      const evs = (ops.attendanceEvents || []).filter(ev => ev.employeeId === e.id && (ev.at || '').slice(0, 10) === ds).sort((a, b) => a.at < b.at ? -1 : 1);
+      if (ds > attToday()) { matchRows.push({ e, ds, tpl, status: 'upcoming' }); return; }
+      const evs = attEvsOn(ops.attendanceEvents, e.id, ds);   // v56.83: يوم الوردية (الإقران) بتوقيت الرياض
       const inEv = evs.find(ev => ev.type === 'in');
       const outEvs = evs.filter(ev => ev.type === 'out');
       const outEv = outEvs[outEvs.length - 1];
       if (!inEv) { matchRows.push({ e, ds, tpl, status: onLeave(ops, e.id, ds) ? 'leave' : 'absent' }); return; }
-      const inMin = new Date(inEv.at).getHours() * 60 + new Date(inEv.at).getMinutes();
+      const inMin = attMin(inEv.at);
       const lateBy = tpl ? inMin - parseHM(tpl.startTime) - tolerance : 0;
       let status = lateBy > 0 ? 'late' : 'on_time';
       let extra = lateBy > 0 ? lateBy : 0;
       if (outEv) {
-        const outMin = new Date(outEv.at).getHours() * 60 + new Date(outEv.at).getMinutes();
+        const outMin = attMin(outEv.at);
         const earlyBy = tpl ? parseHM(tpl.endTime) - outMin - tolerance : 0;
         if (earlyBy > 0) { status = status === 'late' ? 'late_early' : 'early'; extra = Math.max(extra, earlyBy); }
-      } else if (ds < today()) { status = status === 'late' ? 'late_nocheckout' : 'no_checkout'; }
+      } else if (ds < attToday()) { status = status === 'late' ? 'late_nocheckout' : 'no_checkout'; }
       matchRows.push({ e, ds, tpl, status, extra, inEv, outEv });
     });
   });

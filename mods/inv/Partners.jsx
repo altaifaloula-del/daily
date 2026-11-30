@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { authApi } from '../../storage';
 import { Trash2, ChevronRight, Plus, Printer, Settings, ArrowUp, Check, Bell, X, TrendingUp, TrendingDown, ArrowLeftRight, Users, Search } from 'lucide-react';
 import { DocLink, ibanNorm, requestIban } from '../../App.jsx';   // v40.9
+import { fiVoidLbl } from '../../App.jsx';   // v56.83 (مراجعة التصميم 5): زر الإلغاء المالي بمفتاح ترجمة مستقل (Void)
 import { whtOn, whtTypes } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { rcmOn } from '../../App.jsx';   // v56.51 (1) الوسم نفسه للاحتساب العكسي
 import { finImmutOn, fiCanVoid, fiVoidApply, fiReversal, fiRevOk, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, today as fiToday } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء/قيد عكسي بدل الحذف
@@ -249,7 +250,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
           <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: rbCol }}>{Math.abs(run) < 0.005 ? '0.00' : money(Math.abs(run))}</td>
           <td style={{ textAlign: 'center' }}>{(t.src === 'manual' || t.src === 'open') && canEdit && fiOn && t.entryId
             ? (periodLocked(org, t.date) ? (() => { const le = (ops.ledgerEntries || []).find(x => x.id === t.entryId); return le && le.revOf ? null : fiRevOk(ops, le) ? <button className="btn sm gh" onClick={() => reverseEntry(t.entryId)} data-fi-rev>قيد عكسي</button> : <span style={{ fontSize: 9, color: 'var(--faint)' }} data-fi-reversed>معكوسة</span>; })()
-              : <button className="btn sm gh" onClick={() => voidEntry(t.entryId)} data-fi-void>إلغاء</button>)
+              : <button className="btn sm gh" onClick={() => voidEntry(t.entryId)} data-fi-void>{fiVoidLbl()}</button>)
             : (t.src === 'manual' || t.src === 'open') && canEdit
             ? <button className="btn sm gh" onClick={() => delEntry(t.entryId)} title="حذف"><Trash2 size={12} color="#D9544D" /></button>
             : <span style={{ fontSize: 9, color: 'var(--faint)' }} title="حركة تلقائية — تُصحَّح من مصدرها">🔒</span>}</td>
