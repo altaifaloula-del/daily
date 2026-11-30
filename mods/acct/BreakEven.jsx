@@ -52,7 +52,7 @@ export function BreakEven({ org, ops, me, scoped, setTab, theme, commitOrg, say 
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>تحليل التعادل وتكلفة الطعام</h2>
-          <InfoNote t="تحليل التعادل وتكلفة الطعام" style={{ fontSize: 12, color: 'var(--dim)' }}>كم مبيعات تحتاج لتغطية تكاليفك؟ ونِسَب تكلفة الطعام والعمالة — من أرقام {monName}</InfoNote>
+          <div style={{ fontSize: 12, color: 'var(--dim)' }}>كم مبيعات تحتاج لتغطية تكاليفك؟ ونِسَب تكلفة الطعام والعمالة — من أرقام {monName}</div>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <input type="month" className="inp" style={{ width: 'auto' }} value={month} onChange={e => setMonth(e.target.value)} />

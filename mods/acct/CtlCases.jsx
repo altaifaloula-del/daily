@@ -63,7 +63,7 @@ export function CtlCases({ org, ops, me, myBranches, commit, say }) {
   return (
     <div className="grid" style={{ gap: 14 }} data-ctlcases>
       <div className="card">
-        <div className="card-t"><ShieldCheck size={15} color="var(--brass)" />سجل حالات الرقابة المحاسبية <InfoNote t="هذا القسم" as="small" style={{ color: 'var(--dim)', fontWeight: 400 }}>فحص حتمي للدفاتر — لا يعدّل أي سجل مالي</InfoNote></div>
+        <div className="card-t"><ShieldCheck size={15} color="var(--brass)" />سجل حالات الرقابة المحاسبية <small style={{ color: 'var(--dim)', fontWeight: 400 }}>فحص حتمي للدفاتر — لا يعدّل أي سجل مالي</small></div>
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8, fontSize: 12.5 }} data-ctlpend>
           <span>الفحص الآن: <b className="num">{issues.length}</b> نتيجة — جديدة غير مسجّلة <b className="num">{pend.created}</b>، ستُعاد فتحًا <b className="num">{pend.reopened}</b>، ستتحقق <b className="num">{pend.verified}</b></span>
           {canRev && <button className="btn sm gh" data-ctlreviewall disabled={!!rbusy || !openC.length} onClick={() => review(openC.filter(c => !c.review).slice(0, 10))}><BookOpen size={13} />{rbusy === 'all' ? 'جارٍ…' : 'مراجعة 10 حالات بالمراجع'}</button>}

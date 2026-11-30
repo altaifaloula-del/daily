@@ -2,6 +2,7 @@
    الواجهة: <InfoTip title="…">المحتوى</InfoTip> — لا تتغير (قد يُنشئ فرع تصميم آخر الملف نفسه بالواجهة نفسها).
    • الزر: هدف لمس 44×44 (الشكل المرئي 22px داخله بهامش سالب فلا يكبر السطر)، واسمه المسموع «شرح: <العنوان>» ويُترجم.
    • الفتح بالنقر أو اللمس أو Enter/Space — لا بالمرور وحده. الإغلاق بـ Esc أو النقر خارجها أو نقرة ثانية، ثم يعود التركيز إلى «i».
+   • عند الفتح يدخل التركيز الشرح، وTab محبوس داخله (لا يُغلق بالخروج) حتى Esc أو زر الإغلاق أو النقر خارجه.
    • نافذة واحدة مفتوحة في كل مرة. Esc يُغلق الشرح وحده: يُلتقط في مرحلة الالتقاط على window ويُوقف انتشاره، فلا يصل مستمع
      Escape العام في Modal (App.jsx) ولا لوحة «إعدادات التطبيق».
    • الحاسوب: نافذة صغيرة مثبتة على الزر داخل حدود الشاشة. الشاشة الضيقة (600px فأقل): لوحة سفلية بعرض الشاشة.
@@ -41,7 +42,19 @@ export function InfoTip({ title, children, block }) {
     setNarrow(tipNarrow(window.innerWidth));
   }, [open]);
   useLayoutEffect(() => { if (open && !narrow) place(); }, [open, narrow, place]);
-  useEffect(() => { if (open) { try { pop.current && pop.current.focus({ preventScroll: true }); } catch { } } }, [open, narrow]);
+  // التركيز يدخل النافذة بعد أن تظهر: اللوحة السفلية فورًا، والنافذة المثبتة بعد حساب موضعها (قبلها visibility:hidden فلا تقبل التركيز)
+  const shown = open && (narrow || !!pos);
+  useEffect(() => { if (!shown) return; const p = pop.current;
+    if (p && !p.contains(document.activeElement)) { try { p.focus({ preventScroll: true }); } catch { } } }, [shown]);
+  /* Tab داخل الشرح: حبس التركيز (النافذة واللوحة السفلية معًا) — Tab وShift+Tab يدوران بين عناصر الشرح (زر الإغلاق وأي رابط)،
+     والخروج بـ Esc أو زر الإغلاق أو النقر خارجها، ثم يعود التركيز إلى «i». اخترنا الحبس لا الإغلاق عند الخروج كي لا يُغلق الشرح
+     فجأة أثناء التنقل بلوحة المفاتيح، ولأن اللوحة السفلية نافذة مشروطة (aria-modal) على الجوال. */
+  const onTrap = (e) => { if (e.key !== 'Tab') return; const p = pop.current; if (!p) return;
+    const L = [...p.querySelectorAll(FOCUSABLE)].filter(x => !x.disabled && x.offsetParent !== null);
+    e.preventDefault(); if (!L.length) { p.focus(); return; }
+    const i = L.indexOf(document.activeElement);
+    const n = e.shiftKey ? (i <= 0 ? L.length - 1 : i - 1) : (i < 0 || i === L.length - 1 ? 0 : i + 1);
+    try { L[n].focus(); } catch { } };
 
   useEffect(() => {
     if (!open) return undefined;
@@ -77,9 +90,9 @@ export function InfoTip({ title, children, block }) {
   const ui = !open ? null : narrow
     ? (<>
       <div className="itip-bg" aria-hidden="true" />
-      <div ref={pop} id={'itip-' + uid} className="itip-sheet" role="dialog" aria-labelledby={'itip-t-' + uid} tabIndex={-1} data-itip-pop="sheet">{body}</div>
+      <div ref={pop} id={'itip-' + uid} className="itip-sheet" role="dialog" aria-modal="true" aria-labelledby={'itip-t-' + uid} tabIndex={-1} onKeyDown={onTrap} data-itip-pop="sheet">{body}</div>
     </>)
-    : (<div ref={pop} id={'itip-' + uid} className="itip-pop" role="dialog" aria-labelledby={'itip-t-' + uid} tabIndex={-1} data-itip-pop="pop"
+    : (<div ref={pop} id={'itip-' + uid} className="itip-pop" role="dialog" aria-modal="true" aria-labelledby={'itip-t-' + uid} tabIndex={-1} onKeyDown={onTrap} data-itip-pop="pop"
       style={{ width: tipWidth(typeof window !== 'undefined' ? window.innerWidth : 360), left: pos ? pos.left : -9999, top: pos ? pos.top : 0, visibility: pos ? 'visible' : 'hidden' }}>{body}</div>);
 
   return (<span className={'itip' + (block ? ' itip-blk' : '')} data-itip>

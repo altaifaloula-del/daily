@@ -203,7 +203,7 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
       {view === 'rules' && canRules && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 8 }}><Settings size={15} color="var(--brass)" />قواعد النقاط التلقائية (على مستوى الشركة)</div>
-          <InfoNote t="قواعد النقاط التلقائية (على مستوى الشركة)" className="note" style={{ marginBottom: 10 }}>تُحسب تلقائيًا من الحضور الموثَّق (م3) مقابل الوردية المجدولة (م4) ومن إنجاز المهام (م5) — بلا تخزين مزدوج، أي تعديل هنا يعيد الاحتساب فورًا لكل الفترات. تبقى مُعطَّلة حتى تفعّلها صراحةً.</InfoNote>
+          <InfoNote t="قواعد النقاط التلقائية" className="note" style={{ marginBottom: 10 }}>تُحسب تلقائيًا من الحضور الموثَّق (م3) مقابل الوردية المجدولة (م4) ومن إنجاز المهام (م5) — بلا تخزين مزدوج، أي تعديل هنا يعيد الاحتساب فورًا لكل الفترات. تبقى مُعطَّلة حتى تفعّلها صراحةً.</InfoNote>
           <label className="row" style={{ gap: 8, marginBottom: 10, cursor: 'pointer' }}>
             <input type="checkbox" checked={!!rulesF.enabled} onChange={e => setRulesF(f => ({ ...f, enabled: e.target.checked }))} />
             <b>تفعيل النقاط التلقائية</b>

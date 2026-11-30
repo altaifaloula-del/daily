@@ -2,7 +2,6 @@
 import React, { useMemo, useState } from 'react';
 import { Printer, Download, TrendingUp, Landmark, Banknote, ArrowUp, ArrowDown, FileBarChart, Scale, BarChart3, Users, Store } from 'lucide-react';
 import { Kpi, _xe, arDate, buildAccounting, buildPartners, countedClosing, customerAging, makeXlsx, money, monthLabel, printA4, sum, supplierAging, today } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function BoardPack({ org, ops, me, myBranches, scoped, say }) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -102,7 +101,7 @@ export function BoardPack({ org, ops, me, myBranches, scoped, say }) {
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>تقرير الإدارة الشهري — حزمة المالك</h2>
-          <InfoNote t="تقرير الإدارة الشهري — حزمة المالك" style={{ fontSize: 12, color: 'var(--dim)' }}>كل ما تحتاجه عن {mL} في تقرير واحد — القوائم والمؤشرات والذمم والفروع</InfoNote>
+          <div style={{ fontSize: 12, color: 'var(--dim)' }}>كل ما تحتاجه عن {mL} في تقرير واحد — القوائم والمؤشرات والذمم والفروع</div>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <input type="month" className="inp" style={{ width: 'auto' }} value={month} onChange={e => setMonth(e.target.value)} />

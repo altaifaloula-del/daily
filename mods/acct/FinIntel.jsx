@@ -27,7 +27,7 @@ export function FinIntel({ org, ops, myBranches }) {
   return (
     <div className="grid" style={{ gap: 14 }} data-finintel>
       <div className="card">
-        <div className="card-t"><Scale size={15} color="var(--brass)" />التحليل المالي المتقدم <InfoNote t="هذا القسم" as="small" style={{ color: 'var(--dim)', fontWeight: 400 }}>من القيود المحاسبية — كل رقم بمعادلته ومصادره</InfoNote></div>
+        <div className="card-t"><Scale size={15} color="var(--brass)" />التحليل المالي المتقدم <small style={{ color: 'var(--dim)', fontWeight: 400 }}>من القيود المحاسبية — كل رقم بمعادلته ومصادره</small></div>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
           {P.map(p => <button key={p[0]} className={'btn sm ' + (pr === p[0] ? 'pri' : 'gh')} onClick={() => pick(p[0])}>{p[1]}</button>)}
           <input type="date" className="inp" style={{ maxWidth: 160 }} aria-label="من" value={from} onChange={e => { setPr(''); setFrom(e.target.value); }} />

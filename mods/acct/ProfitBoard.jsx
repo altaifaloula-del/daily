@@ -4,7 +4,6 @@
 import React, { useMemo, useState } from 'react';
 import { TrendingUp, Settings, Check, Plus, Trash2, Download, ChevronDown, Info, Lock } from 'lucide-react';
 import { EXP_CATS, Field, Kpi, PROFIT_OPTS, ROLES, arDate, makeXlsx, money, profitDays, profitMissing, roleEdit, today, uid } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const pad = (n) => String(n).padStart(2, '0');
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
@@ -49,7 +48,7 @@ export function ProfitBoard({ org, ops, me, myBranches, commitOrg, say }) {
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div><h2 style={{ fontSize: 17 }}>ربحية الفروع اليومية</h2><InfoNote t="ربحية الفروع اليومية" style={{ fontSize: 12, color: 'var(--dim)' }}>صافي المبيعات − الطعام − العمالة − العمولات والرسوم − الثابتة = هامش الفرع</InfoNote></div>
+        <div><h2 style={{ fontSize: 17 }}>ربحية الفروع اليومية</h2><div style={{ fontSize: 12, color: 'var(--dim)' }}>صافي المبيعات − الطعام − العمالة − العمولات والرسوم − الثابتة = هامش الفرع</div></div>
         <div className="rp-seg">{P.enabled && <button className="btn sm" onClick={exportX}><Download size={13} />Excel</button>}{canCfg && <button className={'btn sm' + (cfgOpen ? ' pri' : '')} onClick={() => setCfgOpen(v => !v)}><Settings size={13} />إعدادات الربحية</button>}</div>
       </div>
 

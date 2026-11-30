@@ -112,11 +112,11 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   if (!whOn(org)) return (
     <div className="card">
       <div className="card-t" style={{ marginBottom: 8 }}><HardDrive size={15} color="var(--brass)" />المستودعات — رئيسي + مستودع لكل فرع</div>
-      <InfoNote t="المستودعات — رئيسي + مستودع لكل فرع" style={{ fontSize: 12.5, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 10 }}>
+      <div style={{ fontSize: 12.5, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 10 }}>
         يُنشأ <b>مستودع رئيسي</b> (يستلم من الموردين ويصرف للفروع) و<b>مستودع لكل فرع</b> ({branches.length} فرع) مربوط بالرئيسي.
         لكل مستودع حساب مخزون مستقل في دليل الحسابات. الأرصدة الحالية تُنسب للمستودع الرئيسي.
         بعد الإنشاء: الفرع يطلب ← الرئيسي يصرف ← الفرع يستلم بالكميات الفعلية، ويسجّل موظفو الفرع الصرف للمطبخ والهدر والجرد لمستودعهم.
-      </InfoNote>
+      </div>
       {canW ? <button className="btn pri" onClick={setup}><Plus size={14} />إنشاء المستودعات وربطها بالفروع</button> : <div className="empty">الإعداد لمن يملك صلاحية الإدخال في المركز</div>}
     </div>
   );
@@ -176,7 +176,7 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
                   <td className="num" style={{ textAlign: 'end' }}>{money(Math.max(0, totQ(it.id)) * costOf(it.id))}</td></tr>))}
               {items.every(it => totQ(it.id) === 0) && <tr><td colSpan={whs.length + 5}><div className="empty">لا أرصدة بعد</div></td></tr>}
             </tbody>
-          </table><InfoNote t="هذا القسم" className="hint" style={{ marginTop: 6 }}>اضغط اسم مستودع لعرض أرصدته وحركته · اللون البرتقالي: رصيد الفرع عند حد الطلب أو دونه</InfoNote></div>
+          </table><InfoNote t="أرصدة المستودعات" className="hint" style={{ marginTop: 6 }}>اضغط اسم مستودع لعرض أرصدته وحركته · اللون البرتقالي: رصيد الفرع عند حد الطلب أو دونه</InfoNote></div>
         ) : (<>
         <div className="tw"><table className="tb">
           <thead><tr><th>الصنف</th><th>الوحدة</th><th style={{ textAlign: 'end' }}>الرصيد</th><th style={{ textAlign: 'end' }}>القيمة</th></tr></thead>

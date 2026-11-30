@@ -3,7 +3,6 @@ import React, { useState, useEffect } from 'react';
 import { Clock, Wallet, AlertTriangle, Fingerprint, Scale, Printer, Download, Check } from 'lucide-react';
 import { Kpi, LOCK_MSG, ROLES, defaultHrPolicies, makeXlsx, money, nowISO, otFromAttendance, otRateOf, periodLocked, printA4, rolePost, sum, today, uid } from '../../App.jsx';
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -136,7 +135,7 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
         <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <button className="btn pri" disabled={locked || !canPost || (!dirty && posted.length > 0)} onClick={post}><Check size={14} />{posted.length ? 'إعادة اعتماد الإضافي' : 'اعتماد الإضافي وإضافته للمسير'}</button>
           {Object.keys(edit).length > 0 && !locked && <button className="btn gh" onClick={() => setEdit({})}>تراجع عن التعديلات</button>}
-          <InfoNote t="مسير الأجور الإضافية" as="span" style={{ fontSize: 12, color: 'var(--faint)' }}>بعد الاعتماد يظهر في «الرواتب والسلف» و«مسير الرواتب» ويدخل استحقاق الشهر وقيوده تلقائيًا. يُقفل بعد ترحيل استحقاق الشهر.</InfoNote>
+          <span style={{ fontSize: 12, color: 'var(--faint)' }}>بعد الاعتماد يظهر في «الرواتب والسلف» و«مسير الرواتب» ويدخل استحقاق الشهر وقيوده تلقائيًا. يُقفل بعد ترحيل استحقاق الشهر.</span>
         </div>
       </div>
     </div>

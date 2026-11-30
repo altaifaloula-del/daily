@@ -422,9 +422,9 @@ function AppSettingsUiCard({ org, commitOrg, say, isAdm }) {
   return (<div className="card" data-aps-flag-card>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />إظهار زر «إعدادات التطبيق» داخل كل تطبيق</div>
       <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
-    <InfoNote t="إظهار زر «إعدادات التطبيق» داخل كل تطبيق" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
+    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
       يظهر زر ترس صغير في رأس نقطة البيع والإغلاق اليومي والمالية والمحاسبة، يجمع إعدادات التطبيق في لوحة جانبية واحدة. البطاقات في هذه الصفحة تبقى كما هي، والتعديل من اللوحة لمسؤول النظام وحده ويُسجَّل في سجل التدقيق.
-      تغيير في الشكل فقط — لا ينقل ولا يغيّر أي إعداد.</InfoNote>
+      تغيير في الشكل فقط — لا ينقل ولا يغيّر أي إعداد.</div>
     {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} onClick={toggle} data-aps-flag>{on ? 'إخفاء الزر' : 'إظهار الزر'}</button>}
   </div>);
 }
@@ -442,7 +442,7 @@ function OpsRecordsCard({ org, ops }) {
   return (<div className="card" data-opsrec-card>
     <div className="card-h"><div className="card-t"><HardDrive size={15} color="var(--brass)" />سجلات العمليات — المرحلة 3</div>
       <span className="badge b-dim">عرض فقط</span></div>
-    <InfoNote t="سجلات العمليات — المرحلة 3" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
+    <InfoNote t="سجلات العمليات" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
       ما تحمله الملفات الكبيرة اليوم مجموعةً مجموعة، وأيها يُنسخ إلى سجلات مستقلة يحرسها الخادم، وهل تُقرأ منها. لا تُغيّر هذه البطاقة شيئًا؛ المفاتيح في بطاقاتها المعتادة أدناه.</InfoNote>
     <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }} data-opsrec-tot>
       <span className="badge b-dim">المجموعات <b className="num">{I.tot.cols}</b></span>
@@ -459,7 +459,7 @@ function OpsRecordsCard({ org, ops }) {
         <td>{r.mirror ? <span className={'badge ' + OPSREC_READ[r.mirror.read][0]}>{OPSREC_READ[r.mirror.read][1]}</span> : '—'}</td></tr>)}</tbody></table></div>
     <div className="row" style={{ gap: 8, marginTop: 8 }}>
       <button className="btn sm gh" onClick={() => setAll(v => !v)} data-opsrec-all>{all ? 'إخفاء المجموعات الفارغة' : 'عرض كل المجموعات'}</button></div>
-    <InfoNote t="سجلات العمليات — المرحلة 3" className="note" style={{ marginTop: 8 }}>الطبقات حسب التصميم المعتمد: A0 منسوخة اليوم · A1 مالية تولّد قيودًا · B تشغيل عالي الحجم · C منخفض الحجم. النقل يتم نوعًا نوعًا بخمس خطوات، ولكل خطوة تمس البيانات موافقة.</InfoNote>
+    <InfoNote t="سجلات العمليات" className="note" style={{ marginTop: 8 }}>الطبقات حسب التصميم المعتمد: A0 منسوخة اليوم · A1 مالية تولّد قيودًا · B تشغيل عالي الحجم · C منخفض الحجم. النقل يتم نوعًا نوعًا بخمس خطوات، ولكل خطوة تمس البيانات موافقة.</InfoNote>
   </div>);
 }
 
@@ -997,7 +997,7 @@ function DsMapEditor({ org, commitOrg, say, isAdm }) {
   };
   return (<div data-dsmap style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
     <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>حساب كل بند (بقرارك: تُسجَّل أوامر الصرف حسب بنودها)</div>
-    <InfoNote t="هذا القسم" style={{ fontSize: 11.5, color: 'var(--dim)', marginBottom: 6 }}>يُثبَّت الحساب على الأمر لحظة إنشائه داخل نطاق الضوابط — تغيير الاختيار لاحقًا لا يغيّر أمرًا مسجلًا. بلا اختيار ⇒ 5901 كما كان. لإضافة حساب جديد (مثل «مصروف الإيجار») أضفه أولًا في دليل الحسابات.</InfoNote>
+    <InfoNote t="حساب كل بند في أوامر الصرف" style={{ fontSize: 11.5, color: 'var(--dim)', marginBottom: 6 }}>يُثبَّت الحساب على الأمر لحظة إنشائه داخل نطاق الضوابط — تغيير الاختيار لاحقًا لا يغيّر أمرًا مسجلًا. بلا اختيار ⇒ 5901 كما كان. لإضافة حساب جديد (مثل «مصروف الإيجار») أضفه أولًا في دليل الحسابات.</InfoNote>
     {DS_ITEMS.map(it => <div key={it} className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 4, flexWrap: 'wrap' }}>
       <span style={{ minWidth: 150, fontSize: 12.5 }}>{it}</span>
       <select className="sel" style={{ minWidth: 240 }} aria-label={'حساب بند ' + it} data-dsmap-item={it} disabled={!isAdm} value={M[it] || ''} onChange={e => set(it, e.target.value)}>
@@ -1072,7 +1072,7 @@ export function MktCtlCard({ org, commitOrg, say, isAdm }) {
   return (<div className="card" data-mktctl>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />ضوابط التسويق (حماية بيانات العملاء)</div>
       <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّلة' : 'غير مفعّلة'}</span></div>
-    <InfoNote t="ضوابط التسويق (حماية بيانات العملاء)" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
+    <InfoNote t="ضوابط التسويق" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
       بقرار المجلس: تصدير أرقام العملاء للمركز وحده (المدير أو المالك) والموافقين على التسويق فقط؛ وتصدير غير الموافقين للمالك وحده بسبب إلزامي يُسجَّل في سجل التدقيق قبل التنزيل.
       والتراجع عن دمج ملفي عميل يحرّك نقاطًا يصبح طلبًا يعتمده شخص غير صاحبه (التراجع بلا نقاط يكفيه اعتماد واحد).</InfoNote>
     {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} onClick={toggle} data-mktctl-toggle>{on ? 'إيقاف' : 'تفعيل'}</button>}
@@ -1189,7 +1189,7 @@ function p3RevWhy(r) {
 function P3Review({ rows }) {
   if (!rows || !rows.length) return null;
   return <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-p3-review>
-    <b style={{ color: 'var(--amber)' }}>للمراجعة ({rows.length})</b> <InfoNote t="هذا القسم" as="span" style={{ color: 'var(--dim)' }}>السجل الزائد لا يدخل الدفاتر ولا القوائم، ومختلف المحتوى أو البصمة يُعرض من المستند — حتى يقرر المالك</InfoNote>
+    <b style={{ color: 'var(--amber)' }}>للمراجعة ({rows.length})</b> <InfoNote t="السجلات للمراجعة" as="span" style={{ color: 'var(--dim)' }}>السجل الزائد لا يدخل الدفاتر ولا القوائم، ومختلف المحتوى أو البصمة يُعرض من المستند — حتى يقرر المالك</InfoNote>
     {rows.slice(0, 20).map((r, i) => <div key={r.kind + r.id + i} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>
       • {P3_KIND_AR[r.kind] || r.kind} {r.no || r.id} · {r.date || '—'} · {money(r.amount)}{p3RevWhy(r)}</div>)}
   </div>;
@@ -1385,7 +1385,7 @@ export function InvRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }) {
       {on && reading && (offline || loadErr) && <div style={{ fontSize: 11.5, marginTop: 6, color: 'var(--rose)' }} data-opsr-note>
         {loadErr === 'capped' ? OPSR_CAP_MSG + ' — لا علامات حتى تُقفل الفترات المنتهية فتصغر النافذة.' : offline ? 'دون اتصال — تُعرض سجلات المخزون من الملف كما هي، والحفظ يعمل كالمعتاد.' : /permission/i.test(loadErr) ? 'تعذّرت قراءة السجلات المحمية على هذا الجهاز (صلاحية) — يُعرض الملف كما هو، والحفظ لا يتأثر.' : 'تعذّرت قراءة السجلات المحمية (' + loadErr + ') — يُعرض الملف كما هو، والحفظ لا يتأثر.'}</div>}
       {on && reading && vs.review && vs.review.length > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-opsr-review>
-        <b style={{ color: 'var(--amber)' }}>للمراجعة ({vs.review.length})</b> <InfoNote t="سجلات المخزون المحمية (حماية على مستوى الخادم)" as="span" style={{ color: 'var(--dim)' }}>السجل الزائد لا يدخل الدفاتر ولا التقارير، والمختلف يُعرض من الملف — حتى يقرر المالك</InfoNote>
+        <b style={{ color: 'var(--amber)' }}>للمراجعة ({vs.review.length})</b> <InfoNote t="سجلات المخزون المحمية" as="span" style={{ color: 'var(--dim)' }}>السجل الزائد لا يدخل الدفاتر ولا التقارير، والمختلف يُعرض من الملف — حتى يقرر المالك</InfoNote>
         {isAdm && <button className="btn sm gh" style={{ marginInlineStart: 8 }} onClick={revXls} data-opsr-revxls>تصدير المراجعة Excel</button>}
         {opsrRevRows(vs.review).slice(0, 20).map((r, i) => <div key={i} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>• {r[0]} {r[2] || r[1]} · {r[3] || '—'} · {r[7]}</div>)}
       </div>}
@@ -1639,7 +1639,7 @@ export function TrFlippedCard({ ops, isAdm }) {
   return (<div className="card" data-trflip-card>
     <div className="card-h"><div className="card-t"><AlertTriangle size={15} color="var(--amber)" />توريدات مرفوضة بعد استلامها (تشخيص قراءة فقط)</div>
       <span className={'badge ' + (rows.length ? 'b-amber' : 'b-mint')} data-trflip-n>{rows.length ? rows.length + ' حالة' : 'لا شيء'}</span></div>
-    <InfoNote t="توريدات مرفوضة بعد استلامها (تشخيص قراءة فقط)" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>توريد حالته «مرفوض» ويحمل وقت استلام ومستلِمًا: قلبه خلل رفض الإغلاق القديم بعد استلام الخزينة له، فخرج قيد استلام النقد من الدفاتر. لا يُغيَّر شيء آليًا — يقرر المالك كل حالة.</InfoNote>
+    <InfoNote t="توريدات مرفوضة بعد استلامها" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>توريد حالته «مرفوض» ويحمل وقت استلام ومستلِمًا: قلبه خلل رفض الإغلاق القديم بعد استلام الخزينة له، فخرج قيد استلام النقد من الدفاتر. لا يُغيَّر شيء آليًا — يقرر المالك كل حالة.</InfoNote>
     {rows.length > 0 && <>
       {rows.slice(0, 20).map(r => <div key={r.id} style={{ fontSize: 12 }} data-trflip-row>• {r.date} · {r.branchName} · <span className="num">{money(r.amount)}</span> ر.س · استُلم {String(r.receivedAt).slice(0, 10)}{r.receivedBy ? ' (' + r.receivedBy + ')' : ''} · {r.ref || r.id}</div>)}
       <button className="btn sm gh" style={{ marginTop: 8 }} onClick={xls} data-trflip-xls>تصدير Excel</button></>}
@@ -1690,7 +1690,7 @@ export function ClosingRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
     <div className="card" data-clr>
       <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />الإغلاقات سجلات مستقلة (حماية على مستوى الخادم)</div>
         <span className={'badge ' + (reading ? 'b-mint' : on ? 'b-sky' : 'b-dim')}>{reading ? 'المصدر: السجلات المحمية' : on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
-      <InfoNote t="الإغلاقات سجلات مستقلة (حماية على مستوى الخادم)" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
+      <InfoNote t="الإغلاقات سجلات مستقلة" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
         كل إغلاق يُنسخ إلى سجل مستقل يرى الخادم حالته: <b>الفرع لا يكتب «معتمد» ولا يعدّل إغلاقًا معتمدًا</b>، والاعتماد والرفض لا يُقبلان إلا بتوقيع موثّق
         للمدقق نفسه وبالأرقام نفسها. في هذه المرحلة يبقى مستند الفرع هو المصدر، والمطابقة تكشف أي فرق؛ وبعد ثبات المطابقة تتحول القراءة إلى السجلات.
       </InfoNote>
@@ -1900,7 +1900,7 @@ function PosSplitCard({ org, ops, me, say, isAdm, commit }) {
   return (<div className="card" data-possplit>
     <div className="card-h"><div className="card-t"><HardDrive size={15} color="var(--brass)" />فصل فواتير نقطة البيع شهريًا (G3)</div>
       {isAdm && <button className="btn sm" disabled={!!busy} onClick={check}>{busy === 'check' ? 'جارٍ الفحص…' : 'فحص الحالة'}</button>}</div>
-    <InfoNote t="فصل فواتير نقطة البيع شهريًا (G3)" style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 6 }}>قرارك (G3 — الخيار A): فواتير كل فرع في مستند لكل شهر، فلا يُعاد رفع فواتير السنة كلها مع كل حفظ. ابدأ بالمنشأة التجريبية ثم بفرع واحد هنا. كل الشاشات والتقارير تعمل كما هي.</InfoNote>
+    <InfoNote t="فصل فواتير نقطة البيع شهريًا" style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 6 }}>قرارك (G3 — الخيار A): فواتير كل فرع في مستند لكل شهر، فلا يُعاد رفع فواتير السنة كلها مع كل حفظ. ابدأ بالمنشأة التجريبية ثم بفرع واحد هنا. كل الشاشات والتقارير تعمل كما هي.</InfoNote>
     {!isAdm && <div className="note">لمدير النظام فقط.</div>}
     {isAdm && <div className="me-list">{brs.map(b => { const s = st && st[b.id]; return <div key={b.id} className="me-row" data-posbr={b.id}>
       <span className="me-a"><b>{b.name}</b><small><span className="num">{counts[b.id] || 0}</span> فاتورة محمّلة{s ? <> · <span className={'badge ' + ST[s][0]}>{ST[s][1]}</span></> : null}</small></span>

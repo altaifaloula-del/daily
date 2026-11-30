@@ -3,7 +3,6 @@ import React, { useMemo, useState } from 'react';
 import { Gauge, Download } from 'lucide-react';
 import { finPicture } from '../../App.jsx';   // v56.22 (FINANCE G1)
 import { cfoDash, finAnalyze, buildAccounting, isLayout, acctActivity, DocLink, Kpi, money, today, exportExcel } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const col = (v) => v == null ? 'var(--faint)' : v >= 70 ? 'var(--mint)' : v >= 40 ? 'var(--amber)' : 'var(--rose)';
 export function CfoDash({ org, ops, myBranches, setTab }) {
@@ -23,7 +22,7 @@ export function CfoDash({ org, ops, myBranches, setTab }) {
   return (
     <div className="grid" style={{ gap: 14 }} data-cfodash>
       <div className="card">
-        <div className="card-t"><Gauge size={15} color="var(--brass)" />لوحة المدير المالي <InfoNote t="هذا القسم" as="small" style={{ color: 'var(--dim)', fontWeight: 400 }}>كل درجة ترجع لأرقامها — اضغط «المنهجية»</InfoNote></div>
+        <div className="card-t"><Gauge size={15} color="var(--brass)" />لوحة المدير المالي <small style={{ color: 'var(--dim)', fontWeight: 400 }}>كل درجة ترجع لأرقامها — اضغط «المنهجية»</small></div>
         <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}><input type="date" className="inp" style={{ maxWidth: 160 }} aria-label="من" value={from} onChange={e => setFrom(e.target.value)} />
           <input type="date" className="inp" style={{ maxWidth: 160 }} aria-label="إلى" value={to} onChange={e => setTo(e.target.value)} /><button className="btn sm ok" onClick={xls}><Download size={13} />Excel</button></div>
         {!D.quality.complete && <div className="note" style={{ marginTop: 8, fontSize: 12 }}>بيانات ناقصة: {D.quality.checks.filter(c => !c.ok).map(c => c.label).join('، ')} — الدرجات المعتمدة عليها «غير قابلة للحساب».</div>}

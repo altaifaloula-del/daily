@@ -85,22 +85,38 @@ test('نافذة واحدة مفتوحة: فتح الثانية يُغلق ال�
 
 test('قاعدة ما يبقى ظاهرًا: التحذيرات وما يمس المال/البيانات', () => {
   for (const s of ['⚠ لا توجد تكلفة', '🔒 الفترة مقفلة', '✓ حُفظ']) assert.ok(T.TIP_WARN_RX.test(s), s);
-  for (const s of ['الشهر مقفل', 'الرصيد لا يكفي', 'لا يُرحَّل', 'الشهر مجمّد', 'التأمينات الاجتماعية', 'الجنسية', 'ضريبة القيمة المضافة', 'فاتورة مكررة', 'يحذف نهائيًا', 'للاطلاع فقط'])
+  for (const s of ['يُقفل الشهر', 'لا تُمس القيود', 'مقترح للمراجعة فقط', 'لا يُخصم قبل الاعتماد', 'التعديل لمسؤول النظام وحده', 'الشهر مقفل', 'الرصيد لا يكفي', 'لا يُرحَّل', 'الشهر مجمّد', 'التأمينات الاجتماعية', 'الجنسية', 'ضريبة القيمة المضافة', 'فاتورة مكررة', 'يحذف نهائيًا', 'للاطلاع فقط'])
     assert.ok(T.TIP_KEEP_RX.test(s), s);
   assert.equal(T.TIP_KEEP_RX.test('كل حساب برمزه واسمه ونوعه'), false);
+  assert.equal(T.TIP_KEEP_RX.test('كل حساب برمزه ونوعه ورصيده — جاهز للمراجعة'), false, '«للمراجعة» وحدها ليست تحذيرًا');
+  assert.equal(T.TIP_KEEP_RX.test('مدة الصلاحية بعد التحضير'), false, 'صلاحية الصنف ليست صلاحية مستخدم');
 });
 
 /* ===== حراسة المصدر ===== */
 const notes = () => { const L = []; for (const f of jsxFiles()) { if (f.startsWith('mods/ui/')) continue; const s = read(f);
   const re = /<InfoNote\b([^>]*)>([\s\S]*?)<\/InfoNote>/g; let m; while ((m = re.exec(s))) L.push({ f, attrs: m[1], body: m[2] }); } return L; };
 
-test('التحويل: 229 فقرة شرح في كل التطبيقات، وكل ملف يستعملها يستوردها', () => {
-  const L = notes(); assert.equal(L.length, 229);
+test('التحويل: 192 فقرة شرح في كل التطبيقات (بعد مراجعة التصميم)، وكل ملف يستعملها يستوردها', () => {
+  const L = notes(); assert.equal(L.length, 192);
   for (const f of new Set(L.map(x => x.f))) assert.match(read(f), /import \{ InfoNote \} from '[./]+(mods\/)?ui\/InfoTip\.jsx';/, f);
 });
 
-test('كل <InfoNote> بعنوان غير فارغ (الاسم المسموع «شرح: …»)', () => {
-  for (const x of notes()) { const t = /\bt="([^"]*)"/.exec(x.attrs); assert.ok(t && t[1].trim().length >= 2, x.f + ': ' + x.attrs.slice(0, 80)); }
+test('كل <InfoNote> بعنوان محدد قصير (الاسم المسموع «شرح: …») — لا العنوان العام «هذا القسم»', () => {
+  for (const x of notes()) { const t = /\bt="([^"]*)"/.exec(x.attrs); assert.ok(t && t[1].trim().length >= 2, x.f + ': ' + x.attrs.slice(0, 80));
+    assert.notEqual(t[1], 'هذا القسم', x.f + ': عنوان عام'); assert.ok(t[1].length <= 40, x.f + ': عنوان طويل «' + t[1] + '»');
+    assert.doesNotMatch(t[1], /^(أو|و) /, x.f + ': عنوان ناقص «' + t[1] + '»'); }
+});
+
+test('لا قيمة من البيانات داخل الشرح المطوي: محتوى <InfoNote> بلا {…} (القيم تبقى ظاهرة)', () => {
+  for (const x of notes()) { const inner = x.body.replace(/<[^<>]*>/g, ' ');
+    assert.equal(/[{}]/.test(inner), false, x.f + ' فيه قيمة {…}: ' + inner.replace(/\s+/g, ' ').trim().slice(0, 80)); }
+});
+
+test('عناوين الشرح كلها مترجمة في b52 أو القاموس القائم', async () => {
+  globalThis.localStorage = globalThis.localStorage || { getItem: () => 'en', setItem() { } };
+  const I = await import('../i18n.js'); const P = await import('../i18n-en/index.js');
+  Object.assign(I.EN, P.default); I.EN_RX.unshift(...(P.RX || []));
+  for (const t of new Set(notes().map(x => /\bt="([^"]*)"/.exec(x.attrs)[1]))) { const v = I.trWord(t); assert.ok(v && !/[\u0600-\u06FF]/.test(v), 'بلا ترجمة: ' + t); }
 });
 
 test('لا يُطوى تحذير ولا ما يمس المال أو البيانات ولا عنصر تفاعلي ولا نص ملوّن', () => {
@@ -135,7 +151,10 @@ test('المكوّن: الواجهة <InfoTip title> كما هي، وEsc في م
   assert.match(s, /export function InfoTip\(\{ title, children/);
   assert.match(s, /window\.addEventListener\('keydown', onKey, true\)/);
   assert.match(s, /stopImmediatePropagation/);
+  assert.match(s, /className="itip-sheet" role="dialog" aria-modal="true"/); assert.match(s, /onKeyDown=\{onTrap\}/);
+  assert.match(s, /const shown = open && \(narrow \|\| !!pos\);/, 'التركيز بعد حساب الموضع');
   const css = read('styles.js');
+  assert.match(css, /\.itip-i\{[^}]*border:1\.5px solid var\(--dim\)/, 'حد الدائرة ≥ 3:1 من رمز');
   assert.match(css, /\.itip-b,\.rms \.itip-b\{width:44px;height:44px;min-width:44px;min-height:44px;max-width:none;margin:-11px/);
   assert.doesNotMatch(css.slice(css.indexOf('v56.86 — شرح الأقسام')), /#[0-9a-fA-F]{3,8}\b/, 'لا ألوان hex جديدة');
 });

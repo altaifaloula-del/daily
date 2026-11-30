@@ -6720,7 +6720,7 @@ function BioPanel({ me, say, onLockNow }) {
           <button className="btn sm gh" onClick={disable}><Trash2 size={13} color="#D9544D" />إلغاء</button></div>
       </> : <button className="btn pri" disabled={busy || avail === false} onClick={enable}>{busy ? <RefreshCw size={14} className="spin" /> : <ScanFace size={15} />}تفعيل البصمة / بصمة الوجه</button>}
       {err && <div className="gate-err">{err}</div>}
-      <InfoNote t="هذا القسم" style={{ fontSize: 10.5, color: 'var(--faint)', lineHeight: 1.7 }}>تُحفظ على هذا الجهاز وحده — فعّلها على كل جهاز تستخدمه. مسح بيانات Safari يلغيها فتفعّلها من جديد.</InfoNote>
+      <InfoNote t="البصمة وبصمة الوجه" style={{ fontSize: 10.5, color: 'var(--faint)', lineHeight: 1.7 }}>تُحفظ على هذا الجهاز وحده — فعّلها على كل جهاز تستخدمه. مسح بيانات Safari يلغيها فتفعّلها من جديد.</InfoNote>
     </div>);
 }
 
@@ -8089,7 +8089,7 @@ function Notifications({ ops, org, me, myBranches, commit, onClose }) {
               <div style={{ fontSize: 12.5, fontWeight: 700, display: 'flex', gap: 6, alignItems: 'center' }}>
                 <Radio size={14} color={ncfg.on ? 'var(--mint)' : 'var(--brass)'} />إشعارات هذا الجهاز
               </div>
-              <InfoNote t="مركز التنبيهات" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>
+              <InfoNote t="إشعارات هذا الجهاز" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>
                 إشعار من النظام وصوت لما يخص دورك — تصلك والمنصة مفتوحة ولو في تبويب خلفي. الضغط على الإشعار يفتح الشاشة المعنية.
               </InfoNote>
             </div>
@@ -8119,7 +8119,7 @@ function Notifications({ ops, org, me, myBranches, commit, onClose }) {
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <div>
               <div style={{ fontSize: 12.5, fontWeight: 700, display: 'flex', gap: 6, alignItems: 'center' }}><Smartphone size={14} color={pushOn ? 'var(--mint)' : 'var(--brass)'} />ملخصات الإغلاق على الجوال والمنصة مغلقة</div>
-              <InfoNote t="مركز التنبيهات" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>إغلاق الورديات والفروقات النقدية والتقرير اليومي — تصل كإشعار عادي على هذا الجهاز.</InfoNote>
+              <InfoNote t="ملخصات الإغلاق على هذا الجهاز" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>إغلاق الورديات والفروقات النقدية والتقرير اليومي — تصل كإشعار عادي على هذا الجهاز.</InfoNote>
             </div>
             <button className={'btn sm' + (pushOn ? ' ok' : ' pri')} disabled={pushBusy} onClick={togglePush}>{pushOn ? <><Check size={13} />مفعّلة — إيقاف</> : <><Bell size={13} />تفعيل على هذا الجهاز</>}</button>
           </div>

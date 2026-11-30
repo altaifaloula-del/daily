@@ -215,7 +215,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
         <div className="card">
           {mfaHold && <div className="note" data-mfahold style={{ marginBottom: 10, borderColor: 'var(--rose)' }}><Lock size={13} /> {ACCESS_MFA_MSG} — سياسة التحقق بخطوتين مفعّلة على المنشأة، فلا يُضاف مستخدم ولا يُعدَّل دوره أو فرعه ولا يُحذف إلا من جلسة دخلت بالرمز (من «حسابي ← التحقق بخطوتين»).</div>}
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-            <InfoNote t="هذا القسم" className="note" style={{ flex: 1, minWidth: 260 }}>قواعد الخادم تعزل الفروع اعتمادًا على «عضوية» كل حساب (الفرع/النطاق). إن ظهر على جهاز فرع شريط أحمر «لن تُحفظ أي بيانات» أو اختفى حضور/إغلاق بعد إعادة التحميل، اضغط «مزامنة صلاحيات الأعضاء» ثم أعد الدخول على ذلك الجهاز.</InfoNote>
+            <InfoNote t="عضوية الحسابات وعزل الفروع" className="note" style={{ flex: 1, minWidth: 260 }}>قواعد الخادم تعزل الفروع اعتمادًا على «عضوية» كل حساب (الفرع/النطاق). إن ظهر على جهاز فرع شريط أحمر «لن تُحفظ أي بيانات» أو اختفى حضور/إغلاق بعد إعادة التحميل، اضغط «مزامنة صلاحيات الأعضاء» ثم أعد الدخول على ذلك الجهاز.</InfoNote>
             <button className="btn sm" disabled={memSync === 'busy'} onClick={syncMembers} title="إعادة كتابة members/{email} لكل المستخدمين من سجلاتهم هنا"><ShieldCheck size={13} />{memSync === 'busy' ? 'جارٍ المزامنة…' : 'مزامنة صلاحيات الأعضاء'}</button>
             {memSync && memSync !== 'busy' && <span className={'badge ' + (memSync.fail ? 'b-rose' : 'b-mint')}>{memSync.ok} ✓{memSync.fail ? ' · ' + memSync.fail + ' ✗' : ''}</span>}
           </div>

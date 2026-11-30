@@ -3,7 +3,6 @@ import React, { useMemo, useState } from 'react';
 import { RefreshCw, Download, Compass, TrendingUp, TrendingDown, Landmark, Scale, FileText, BarChart3 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } from 'recharts';
 import { Field, Kpi, buildAccounting, chartTone, makeXlsx, money, monthLabel, short, sum, today } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Scenario({ org, ops, me, scoped, theme, say }) {
   const tn = chartTone(theme);
@@ -56,7 +55,7 @@ export function Scenario({ org, ops, me, scoped, theme, say }) {
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>التخطيط والسيناريوهات (ماذا-لو)</h2>
-          <InfoNote t="التخطيط والسيناريوهات (ماذا-لو)" style={{ fontSize: 12, color: 'var(--dim)' }}>حاكِ قراراتك قبل أن تتّخذها — انطلاقًا من أرقام {monthLabel(month)}</InfoNote>
+          <div style={{ fontSize: 12, color: 'var(--dim)' }}>حاكِ قراراتك قبل أن تتّخذها — انطلاقًا من أرقام {monthLabel(month)}</div>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <input type="month" className="inp" style={{ width: 'auto' }} value={month} onChange={e => setMonth(e.target.value)} />
@@ -125,7 +124,7 @@ export function Scenario({ org, ops, me, scoped, theme, say }) {
           </div>
         </div>
 
-        <InfoNote t="التخطيط والسيناريوهات (ماذا-لو)" className="note">💡 المحاكاة تفترض أن التكاليف المتغيّرة تتحرّك مع النشاط (نسبتها من الإيراد ثابتة ما لم تغيّر «تكلفة المواد %»)، والثابتة تبقى ثابتة إلا بما تضيفه. الأرقام الأساسية من قيود {monthLabel(month)} وتصنيف تكاليفها في «تحليل التعادل». نتائج استرشادية للتخطيط.</InfoNote>
+        <div className="note">💡 المحاكاة تفترض أن التكاليف المتغيّرة تتحرّك مع النشاط (نسبتها من الإيراد ثابتة ما لم تغيّر «تكلفة المواد %»)، والثابتة تبقى ثابتة إلا بما تضيفه. الأرقام الأساسية من قيود {monthLabel(month)} وتصنيف تكاليفها في «تحليل التعادل». نتائج استرشادية للتخطيط.</div>
       </>}
     </div>
   );

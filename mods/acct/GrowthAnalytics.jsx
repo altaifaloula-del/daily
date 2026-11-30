@@ -112,7 +112,7 @@ export function GrowthAnalytics({ org, ops, me, myBranches, scoped, setTab, them
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>تحليلات النمو والمقارنة السنوية</h2>
-          <InfoNote t="تحليلات النمو والمقارنة السنوية" style={{ fontSize: 12, color: 'var(--dim)' }}>نموّ مبيعاتك عبر الزمن — سنة بسنة وشهر بشهر (من الإغلاقات المعتمدة)</InfoNote>
+          <div style={{ fontSize: 12, color: 'var(--dim)' }}>نموّ مبيعاتك عبر الزمن — سنة بسنة وشهر بشهر (من الإغلاقات المعتمدة)</div>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <select className="inp" style={{ width: 'auto' }} value={yr} onChange={e => setSelYear(e.target.value)}>

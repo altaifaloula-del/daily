@@ -168,7 +168,7 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
               <td>{mn > 0 && b <= mn ? <span className="badge b-rose">اطلب الآن</span> : <span className="badge b-mint">جيد</span>}</td></tr>); })}
             {!items.length && <tr><td colSpan={4}><div className="empty">لا أصناف معرّفة — يضيفها المركز</div></td></tr>}
           </tbody></table></div>
-          {blind && <InfoNote t="هذا القسم" className="note" style={{ marginTop: 8 }}>الكميات الدفترية لا تظهر لموظفي الفرع (جرد أعمى) — «اطلب الآن» يعني أن الصنف عند حد الطلب أو دونه.</InfoNote>}
+          {blind && <InfoNote t="الجرد الأعمى في الفرع" className="note" style={{ marginTop: 8 }}>الكميات الدفترية لا تظهر لموظفي الفرع (جرد أعمى) — «اطلب الآن» يعني أن الصنف عند حد الطلب أو دونه.</InfoNote>}
           <div className="card-t" style={{ margin: '14px 0 8px', fontSize: 13 }}>آخر الحركات</div>
           <div className="tw"><table className="tb"><tbody>
             {myMoves.slice(0, 30).map(m => (<tr key={m.id}><td className="num" style={{ fontSize: 11 }}>{m.date}</td><td>{itemOf(m.itemId).name}</td>
@@ -203,7 +203,7 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
 
       {view === 'preq' && pur && (
         <div className="card" data-preqform>
-          <InfoNote t="هذا القسم" style={{ fontSize: 12.5, color: 'var(--dim)', marginBottom: 10, lineHeight: 1.8 }}>طلب شراء من المورد لمستودعك — تراجعه المشتريات المركزية وتختار المورد والسعر وتحوّله لأمر شراء يُسلَّم لمستودعك مباشرة، أو ترفضه بسبب.</InfoNote>
+          <InfoNote t="طلب شراء من المورد" style={{ fontSize: 12.5, color: 'var(--dim)', marginBottom: 10, lineHeight: 1.8 }}>طلب شراء من المورد لمستودعك — تراجعه المشتريات المركزية وتختار المورد والسعر وتحوّله لأمر شراء يُسلَّم لمستودعك مباشرة، أو ترفضه بسبب.</InfoNote>
           {prF.lines.map((l, i) => (
             <div key={i} className="row" style={{ gap: 6, alignItems: 'flex-end', marginBottom: 6, flexWrap: 'wrap' }}>
               <div style={{ flex: '2 1 220px' }}><ItemPick items={allItemsD} value={l.itemId} label={'صنف الطلب ' + (i + 1)} addHint onChange={(id) => setPrF(f => ({ ...f, lines: f.lines.map((x, k) => k === i ? { ...x, itemId: id } : x) }))} /></div>
@@ -226,7 +226,7 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
 
       {view === 'po' && pur && (
         <div className="card" data-brpo>
-          <InfoNote t="هذا القسم" style={{ fontSize: 12.5, color: 'var(--dim)', marginBottom: 10, lineHeight: 1.8 }}>أوامر الشراء المعتمدة الموجّهة لمستودعك — بضاعة تدخل الفرع مباشرة دون المرور بالمستودع الرئيسي. سجّل الكميات الفعلية ورقم فاتورة المورد ومبلغها.</InfoNote>
+          <InfoNote t="أوامر الشراء الواردة للفرع" style={{ fontSize: 12.5, color: 'var(--dim)', marginBottom: 10, lineHeight: 1.8 }}>أوامر الشراء المعتمدة الموجّهة لمستودعك — بضاعة تدخل الفرع مباشرة دون المرور بالمستودع الرئيسي. سجّل الكميات الفعلية ورقم فاتورة المورد ومبلغها.</InfoNote>
           <div className="tw"><table className="tb"><thead><tr><th>الأمر</th><th>المورد</th><th>المتبقي</th><th /></tr></thead><tbody>
             {myPos.map(p => (<tr key={p.id} data-brpo-row={p.poNo}><td className="num" style={{ fontSize: 11.5 }}>{p.poNo}<div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{p.date}</div></td><td style={{ fontSize: 12 }}>{p.supplierName}</td>
               <td style={{ fontSize: 11.5 }}>{p.lines.map((l, i) => poRem(p, l, i) > 0 ? l.desc + ' ' + poRem(p, l, i) + ' ' + (l.uomName || itemOf(l.itemId).unit || '') : null).filter(Boolean).join('، ')}</td>
@@ -336,7 +336,7 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
       {recvF && (
         <Modal title={'استلام التحويل ' + (recvF.no || '')} icon={Truck} onClose={() => setRecvF(null)}
           foot={<><button className="btn pri" onClick={receive}><Check size={14} />تأكيد الاستلام</button><button className="btn gh" onClick={() => setRecvF(null)}>إلغاء</button></>}>
-          <InfoNote t="هذا القسم" style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 8 }}>أدخل الكمية المستلمة فعليًا لكل صنف — أي فرق عن المصروف يُوثَّق «فرق استلام».</InfoNote>
+          <InfoNote t="استلام التحويل" style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 8 }}>أدخل الكمية المستلمة فعليًا لكل صنف — أي فرق عن المصروف يُوثَّق «فرق استلام».</InfoNote>
           {recvF.lines.map((l, i) => (
             <div key={i} className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 6 }}>
               <span style={{ flex: 1, fontSize: 12.5 }}>{itemOf(l.itemId).name} <span style={{ color: 'var(--faint)', fontSize: 11 }}>(مصروف {l.qtySent} {itemOf(l.itemId).unit})</span></span>

@@ -22,7 +22,7 @@ export function BranchForm({ b, org, say, onSave, onClose }) {
       <Field label="مجال نشاط الفرع"><DomainChips org={org} value={f.domains} onChange={v => set('domains', v)} hint="بلا اختيار = يرى أصناف ومنتجات كل المجالات" /></Field>
       <div className="card" style={{ marginTop: 6, background: 'rgba(200,162,74,.05)', borderColor: 'var(--frame)' }}>
         <div className="card-t" style={{ marginBottom: 4 }}><Landmark size={14} color="var(--brass)" />الحساب البنكي للفرع (اختياري)</div>
-        <InfoNote t="الحساب البنكي للفرع (اختياري)" className="note" style={{ marginBottom: 10 }}>عند إدخال بنكٍ للفرع، تُرحَّل إليه تحصيلات الشبكة والتحويل بدل البنك التجميعي، ويُنشأ للفرع <b>حساب وسيط «تحصيلات تحت التحويل»</b> يمرّ عبره توريد النقد للخزينة الرئيسية. اتركه فارغًا ليعمل الفرع كالسابق تمامًا.</InfoNote>
+        <InfoNote t="الحساب البنكي للفرع" className="note" style={{ marginBottom: 10 }}>عند إدخال بنكٍ للفرع، تُرحَّل إليه تحصيلات الشبكة والتحويل بدل البنك التجميعي، ويُنشأ للفرع <b>حساب وسيط «تحصيلات تحت التحويل»</b> يمرّ عبره توريد النقد للخزينة الرئيسية. اتركه فارغًا ليعمل الفرع كالسابق تمامًا.</InfoNote>
         <div className="grid g2">
           <Field label="اسم البنك"><input className="inp" value={f.bankName || ''} onChange={e => set('bankName', e.target.value)} placeholder="مثال: مصرف الراجحي" /></Field>
           <Field label="الآيبان / رقم الحساب"><input className="inp n" style={{ direction: 'ltr', textAlign: 'right' }} value={f.bankIban || ''} onChange={e => set('bankIban', e.target.value)} placeholder="SA00 0000 0000 0000 0000 0000" /></Field>
@@ -37,7 +37,7 @@ export function BranchForm({ b, org, say, onSave, onClose }) {
             ))}
           </select>
         </Field>
-        <InfoNote t="الحساب البنكي للفرع (اختياري)" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: -4, lineHeight: 1.7 }}>
+        <InfoNote t="الحساب البنكي للفرع" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: -4, lineHeight: 1.7 }}>
           اختر حساباً من دليلك المحاسبي لتُرحَّل إليه تحصيلات هذا الفرع مباشرةً (يظهر هنا: البنك التجميعي + حساباتك المخصّصة من نوع «أصول» — أنشئها أولاً من المحاسبة ← دليل الحسابات). يمكن ربط أكثر من فرع بنفس الحساب إن كانا يصبّان في حساب بنكي واحد فعلاً.
         </InfoNote>
       </div>

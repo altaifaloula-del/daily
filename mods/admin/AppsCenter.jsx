@@ -109,7 +109,7 @@ export function AppsCenter({ org, me, commitOrg, say, setTab, openAcctView, open
           <span className="badge b-sky">محرك محاسبي مركزي واحد — كل التطبيقات تُقيّد فيه</span>
         </div>
         {manage && (
-          <InfoNote t="هذا القسم" className="note" style={{ marginTop: 10 }}>
+          <InfoNote t="وضع إدارة التطبيقات" className="note" style={{ marginTop: 10 }}>
             وضع الإدارة: أخفِ أو أظهر أو رتّب التطبيقات — الإخفاء هنا لا يعطّل الشاشة نفسها من القائمة الجانبية ولا يمس أي صلاحية.
           </InfoNote>
         )}

@@ -2,7 +2,6 @@
 import React, { useState } from 'react';
 import { FileBarChart, Download, CircleDollarSign, Receipt, TrendingUp, Landmark, FileText } from 'lucide-react';
 import { EXP_CATS, Kpi, exportExcel, money, sum, today } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function IncomeStatement({ org, ops, myBranches, scoped, say }) {
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -178,9 +177,9 @@ export function IncomeStatement({ org, ops, myBranches, scoped, say }) {
             ملاحظة: فروقات الصندوق خلال الشهر بلغت {money(cashVariance)} ر.س وهي خارج القائمة أعلاه وتُعالَج كتسويات.
           </div>
         )}
-        <InfoNote t="قائمة الدخل" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 10, lineHeight: 1.9 }}>
+        <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 10, lineHeight: 1.9 }}>
           الرواتب تظهر بالمستحق الشهري بعد استبعاد ما صُرف نقداً بالفروع لتفادي الازدواج. القائمة استرشادية لأغراض الإدارة ولا تحل محل القوائم المعتمدة من المحاسب القانوني.
-        </InfoNote>
+        </div>
       </div>
     </>
   );

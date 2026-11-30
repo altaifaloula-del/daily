@@ -7192,6 +7192,10 @@ test('v56.86 الشرح خلف «i»: المفتاح مُفعّل ⇒ «i» به
   assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-itip-btn') && document.activeElement.getAttribute('aria-label')), 'شرح: دليل الحسابات', 'التركيز عاد إلى «i»');
   // لوحة المفاتيح: Enter يفتح، والنقرة الثانية تغلق، وSpace يفتح
   await p.keyboard.press('Enter'); await p.waitForTimeout(120); assert.equal(await pop.count(), 1, 'Enter يفتح');
+  assert.equal(await p.evaluate(() => !!document.activeElement.closest('[data-itip-pop]')), true, 'التركيز دخل النافذة بعد Enter');
+  await p.keyboard.press('Tab'); assert.equal(await p.evaluate(() => document.activeElement.hasAttribute('data-itip-close')), true, 'زر الإغلاق يُبلغ بـ Tab');
+  await p.keyboard.press('Tab'); await p.keyboard.press('Shift+Tab'); assert.equal(await p.evaluate(() => !!document.activeElement.closest('[data-itip-pop]')), true, 'Tab محبوس داخل النافذة');
+  assert.equal(await pop.count(), 1, 'Tab لا يغلق النافذة');
   await b0.click(); await p.waitForTimeout(120); assert.equal(await pop.count(), 0, 'نقرة ثانية تغلق');
   await b0.focus(); await p.keyboard.press('Space'); await p.waitForTimeout(120); assert.equal(await pop.count(), 1, 'Space يفتح');
   // النقر خارجها يغلق
@@ -7234,6 +7238,9 @@ test('v56.86 الشرح خلف «i» على الجوال 390: لوحة سفلي�
   assert.ok(m.l === 0 && m.w === 390, 'بعرض الشاشة ' + JSON.stringify(m)); assert.ok(Math.abs(m.b - m.vh) <= 1, 'ملتصقة بالأسفل ' + JSON.stringify(m));
   assert.ok(m.over <= 0, 'بلا تجاوز أفقي ' + m.over); assert.ok(m.xw >= 44 && m.xh >= 44, 'زر الإغلاق 44px');
   await p.screenshot({ path: path.join(itipShots(), 'test-sheet-390-ar.png') });
+  assert.equal(await sh.getAttribute('role'), 'dialog'); assert.equal(await sh.getAttribute('aria-modal'), 'true');
+  assert.equal(await p.evaluate(() => !!document.activeElement.closest('[data-itip-pop]')), true, 'التركيز داخل اللوحة');
+  for (let k = 0; k < 3; k++) { await p.keyboard.press('Tab'); assert.equal(await p.evaluate(() => !!document.activeElement.closest('[data-itip-pop]')), true, 'Tab ' + (k + 1) + ' داخل اللوحة'); }
   await p.locator('[data-itip-close]').tap(); await p.waitForTimeout(150); assert.equal(await sh.count(), 0, 'زر الإغلاق يغلق');
   assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-itip-btn')), true, 'التركيز عاد إلى «i»');
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, 'بلا تجاوز أفقي والمفتاح مُفعّل');

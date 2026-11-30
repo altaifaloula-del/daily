@@ -49,22 +49,24 @@ export const SKIP = new Set([
   "mods/acct/CfoDash.jsx|مستوى «القسم» غير متاح: الدفاتر لا تحمل ",
   "mods/acct/EInvoiceOnboard.jsx|تسجيل الأجهزة للمفوَّضين: مسؤول النظام أ",
   "mods/acct/TaxAdjCard.jsx|تغيير المدة أو بدايتها يلغي وسم «أكّده ا",
-  "mods/mkt/MktGrowth.jsx|تسجيل الموافقات وبيانات العملاء والإحالا"]);
+  "mods/mkt/MktGrowth.jsx|تسجيل الموافقات وبيانات العملاء والإحالا",
+  // v56.86 (مراجعة التصميم): عناوين فرعية تحمل مصدر الأرقام أو فترتها أو رسالة صلاحية — تبقى ظاهرة (قاعدة المالك: ما يمس معنى الأرقام)
+  "mods/acct/CardRecon.jsx|مبيعات الشبكة في الإغلاقات مقابل ما أودع",
+  "mods/acct/CfoDash.jsx|كل درجة ترجع لأرقامها — اضغط «المنهجية»",
+  "mods/acct/CtlCases.jsx|فحص حتمي للدفاتر — لا يعدّل أي سجل مالي",
+  "mods/acct/FinIntel.jsx|من القيود المحاسبية — كل رقم بمعادلته وم",
+  "mods/acct/FinRecs.jsx|من الدفاتر ونتائج الرقابة — الأثر المتوق",
+  "mods/acct/GrowthAnalytics.jsx|نموّ مبيعاتك عبر الزمن — سنة بسنة وشهر ب",
+  "mods/acct/IncomeStatement.jsx|الرواتب تظهر بالمستحق الشهري بعد استبعاد",
+  "mods/acct/ProfitBoard.jsx|صافي المبيعات − الطعام − العمالة − العمو",
+  "mods/acct/SavingsPlan.jsx|فرص مقاسة من بياناتك ← هدف تحدده أنت ← إ",
+  "mods/acct/Scorecard.jsx|حدّد أهدافك الشهرية وتابع تحقّقها بإشارا",
+  "mods/hr/Workforce.jsx|خطّط ساعات فريقك، والفعلي من الحضور المو",
+  "mods/inv/PrepList.jsx|كم يُحضَّر من كل صلصة وتتبيلة وعجين — من",
+  "mods/mkt/MktGrowth.jsx|المقارنة مع الفترة السابقة بالطول نفسه ·",
+  "mods/pos/SalesInvoices.jsx|فواتير المبيعات يصدرها ويديرها المركز (ا"]);
 // بعد المراجعة اليدوية: شرح فيه قيمة إعداد أو تاريخ مرجعي (لا رقم مالي) — يُطوى
-export const ALLOW = new Set([
-  "mods/hr/Leaves.jsx|يُستحق الرصيد يوميًا: يومًا في السنة، وت",
-  "mods/hr/Corrective.jsx|يُحدَّد الجزاء تلقائيًا حسب سلّم اللائحة",
-  "mods/hr/Corrective.jsx|خطة تحسين الأداء بديل تطويري عن الجزاء: ",
-  "mods/hr/ShiftEngine.jsx|تقارن هذه الشاشة حركات الحضور الفعلية (م",
-  "mods/inv/ForecastPurchase.jsx|كيف يُحسب؟ معدل استهلاك كل صنف لكل ريال ",
-  "mods/acct/Scenario.jsx|حاكِ قراراتك قبل أن تتّخذها — انطلاقًا م",
-  "mods/acct/Scenario.jsx|💡 المحاكاة تفترض أن التكاليف المتغيّرة ",
-  "mods/acct/BreakEven.jsx|كم مبيعات تحتاج لتغطية تكاليفك؟ ونِسَب ت",
-  "mods/acct/BoardPack.jsx|كل ما تحتاجه عن في تقرير واحد — القوائم ",
-  "mods/closing/FoodSafety.jsx|درجات حرارة الثلاجات والفريزرات والحفظ ا",
-  "mods/inv/WarehousesPanel.jsx|يُنشأ مستودع رئيسي (يستلم من الموردين وي",
-  "mods/acct/GeneralLedger.jsx|الرصيد بطبيعة الحساب ()؛ القيمة بين قوسي",
-  "mods/acct/AiCenter.jsx|تحليل سرديّ لإغلاقات فرع وتقييم أداء كل "]);
+export const ALLOW = new Set([]);   // v56.86 (مراجعة التصميم): لا استثناء — ما فيه قيمة من البيانات يبقى ظاهرًا
 
 const attrStr = (el, name) => { for (const a of el.openingElement.attributes) if (a.type === 'JSXAttribute' && a.name.name === name && a.value) {
   if (a.value.type === 'StringLiteral') return a.value.value;

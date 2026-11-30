@@ -3,7 +3,6 @@ import React, { useState, useEffect } from 'react';
 import { Clock, CalendarDays, ShieldCheck, ArrowLeftRight, Send, Plus, Trash2, Check, X } from 'lucide-react';
 import { Field, HR_WEEK_DAYS, Modal, ROLES, defaultHrPolicies, isoD, nowISO, onLeave, today, uid } from '../../App.jsx';
 import { attEvsOn, attMin, attToday } from '../../App.jsx';   // v56.83 (قرار المالك 3): يوم الوردية (الإقران) بتوقيت الرياض
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }) {
   const role = ROLES[me.role] || {};
@@ -315,7 +314,7 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
       {view === 'match' && branch && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 8 }}><ShieldCheck size={15} color="var(--brass)" />مطابقة الحضور الفعلي بالجدول المعيَّن — {branch.name}</div>
-          <InfoNote t="مطابقة الحضور الفعلي بالجدول المعيَّن" className="note" style={{ marginBottom: 10 }}>تقارن هذه الشاشة حركات الحضور الفعلية (من «الحضور الموثَّق») بوقت بداية/نهاية الوردية المُعيَّنة لكل موظف — بلا أي حجب أو منع، تصنيف معلوماتي فقط لأسبوع {weekStart}.</InfoNote>
+          <div className="note" style={{ marginBottom: 10 }}>تقارن هذه الشاشة حركات الحضور الفعلية (من «الحضور الموثَّق») بوقت بداية/نهاية الوردية المُعيَّنة لكل موظف — بلا أي حجب أو منع، تصنيف معلوماتي فقط لأسبوع {weekStart}.</div>
           <div className="tw">
             <table className="tb">
               <thead><tr><th>الموظف</th><th>اليوم</th><th>الوردية</th><th>الحضور الفعلي</th><th>الانصراف الفعلي</th><th>الحالة</th></tr></thead>

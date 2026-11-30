@@ -954,7 +954,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
             <button className="btn pri" disabled={!shiftF || shiftF.counted === undefined || shiftF.counted === ''} onClick={closeShift}><Lock size={14} />إغلاق الوردية وطباعة التقرير</button></div>
           {shiftF && shiftF.counted !== undefined && shiftF.counted !== '' && <div className="note" style={{ marginTop: 6 }}>الفرق: <b className="num">{money(posR2(posR2(String(shiftF.counted).replace(/[^\d.]/g, '')) - exp))}</b> {posR2(String(shiftF.counted).replace(/[^\d.]/g, '')) - exp < -0.004 ? '(عجز)' : posR2(String(shiftF.counted).replace(/[^\d.]/g, '')) - exp > 0.004 ? '(زيادة)' : '(مطابق)'}</div>}
         </>; })()}
-        <InfoNote t="هذا القسم" className="note" style={{ marginTop: 8 }}>بعد إغلاق ورديات اليوم: افتح «الإغلاق اليومي» واضغط «تعبئة من نقطة البيع» فتُملأ المبيعات النقدية والشبكة والتطبيقات تلقائيًا.</InfoNote>
+        <InfoNote t="تعبئة الإغلاق من نقطة البيع" className="note" style={{ marginTop: 8 }}>بعد إغلاق ورديات اليوم: افتح «الإغلاق اليومي» واضغط «تعبئة من نقطة البيع» فتُملأ المبيعات النقدية والشبكة والتطبيقات تلقائيًا.</InfoNote>
       </div>}
 
       {view === 'rest' && isMgr && (() => {
@@ -982,7 +982,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
             {tb(['المحطة', 'التذاكر', 'المتوسط (د)', 'الأقصى (د)', 'المتأخر', 'النسبة %'], PR.stations.map(x => <tr key={x.key || 'k'}><td>{x.name}</td><td className="num">{x.n}</td><td className="num">{x.avg}</td><td className="num">{x.max}</td><td className="num">{PR.target ? x.late : '—'}</td><td className="num">{x.latePct == null ? '—' : x.latePct}</td></tr>))}
             <div style={{ height: 8 }} />
             {tb(['الصنف', 'مرات', 'الكمية', 'المتوسط (د)', 'المتأخر', 'النسبة %'], PR.items.map(x => <tr key={x.key}><td>{x.name}</td><td className="num">{x.n}</td><td className="num">{x.qty}</td><td className="num">{x.avg}</td><td className="num">{PR.target ? x.late : '—'}</td><td className="num">{x.latePct == null ? '—' : x.latePct}</td></tr>))}
-            <InfoNote t="أوقات التحضير (من وصول التذكرة حتى «جاهز»)" className="hint">تُحفظ التذاكر المُسلّمة يومين فقط على مستند الفرع — صدّر التقرير يوميًا للاحتفاظ به.</InfoNote></div>}
+            <InfoNote t="أوقات التحضير" className="hint">تُحفظ التذاكر المُسلّمة يومين فقط على مستند الفرع — صدّر التقرير يوميًا للاحتفاظ به.</InfoNote></div>}
         </div>; })()}
       {view === 'cfg' && <PosSettings org={org} commitOrg={commitOrg} say={say} dev={dev} me={me} />}
       {view === 'promos' && <PosPromos org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />}

@@ -31,7 +31,7 @@ export function PrepList({ org, ops, me, say }) {
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div><h2 style={{ fontSize: 17 }}>قائمة التحضير اليومية</h2><InfoNote t="قائمة التحضير اليومية" style={{ fontSize: 12, color: 'var(--dim)' }}>كم يُحضَّر من كل صلصة وتتبيلة وعجين — من توقع مبيعات الفرع ووصفات المنتجات</InfoNote></div>
+        <div><h2 style={{ fontSize: 17 }}>قائمة التحضير اليومية</h2><div style={{ fontSize: 12, color: 'var(--dim)' }}>كم يُحضَّر من كل صلصة وتتبيلة وعجين — من توقع مبيعات الفرع ووصفات المنتجات</div></div>
         <button className="btn sm" onClick={print} disabled={!P || !P.preps.length}><Printer size={13} />طباعة للمطبخ</button>
       </div>
       <div className="rp-bar"><div className="rp-dates">

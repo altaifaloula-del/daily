@@ -52,7 +52,7 @@ export function Scorecard({ org, ops, me, scoped, commitOrg, say, setTab }) {
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>لوحة المؤشرات بأهداف</h2>
-          <InfoNote t="لوحة المؤشرات بأهداف" style={{ fontSize: 12, color: 'var(--dim)' }}>حدّد أهدافك الشهرية وتابع تحقّقها بإشارات لونية — القيم من قيودك</InfoNote>
+          <div style={{ fontSize: 12, color: 'var(--dim)' }}>حدّد أهدافك الشهرية وتابع تحقّقها بإشارات لونية — القيم من قيودك</div>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <input type="month" className="inp" style={{ width: 'auto' }} value={month} onChange={e => setMonth(e.target.value)} />

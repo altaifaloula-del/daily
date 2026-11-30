@@ -171,7 +171,7 @@ export function HrPolicy({ org, me, commitOrg, say }) {
       {view === 'qr' && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 6 }}><QrCode size={15} color="var(--brass)" />رمز حضور الفرع (QR مدوَّر)</div>
-          <InfoNote t="رمز حضور الفرع (QR مدوَّر)" className="note" style={{ marginBottom: 10 }}>كل فرع يحصل على سرّ خاص به يُولَّد منه رمز QR يتغيّر تلقائيًا كل عدة دقائق. هذه الشاشة تُجهِّز السرّ وتعرضه للمعاينة فقط — التحقّق الفعلي عند مسح الرمز لتسجيل حضور موظف يُبنى في مرحلة م3 القادمة.</InfoNote>
+          <InfoNote t="رمز حضور الفرع" className="note" style={{ marginBottom: 10 }}>كل فرع يحصل على سرّ خاص به يُولَّد منه رمز QR يتغيّر تلقائيًا كل عدة دقائق. هذه الشاشة تُجهِّز السرّ وتعرضه للمعاينة فقط — التحقّق الفعلي عند مسح الرمز لتسجيل حضور موظف يُبنى في مرحلة م3 القادمة.</InfoNote>
           <div className="tw">
             <table className="tb">
               <thead><tr><th>الفرع</th><th>الحالة</th><th>يتجدّد كل</th><th /></tr></thead>

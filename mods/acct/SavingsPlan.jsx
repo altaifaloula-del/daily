@@ -38,7 +38,7 @@ export function SavingsPlan({ org, ops, me, commit, say }) {
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div><h2 style={{ fontSize: 17 }}>خطة التوفير</h2><InfoNote t="خطة التوفير" style={{ fontSize: 12, color: 'var(--dim)' }}>فرص مقاسة من بياناتك ← هدف تحدده أنت ← إجراء بمسؤول وموعد ← قياس ما تحقق فعلًا</InfoNote></div>
+        <div><h2 style={{ fontSize: 17 }}>خطة التوفير</h2><div style={{ fontSize: 12, color: 'var(--dim)' }}>فرص مقاسة من بياناتك ← هدف تحدده أنت ← إجراء بمسؤول وموعد ← قياس ما تحقق فعلًا</div></div>
         <div className="rp-seg"><button className="btn sm" onClick={exportX}><Download size={13} />Excel</button></div>
       </div>
       <div className="grid g3">

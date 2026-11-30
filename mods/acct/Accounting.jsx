@@ -1705,7 +1705,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             </div>
             <div className="card" style={{ borderColor: 'var(--frame)' }}>
               <div className="card-t" style={{ marginBottom: 6 }}><Download size={15} color="var(--brass)" />أو ملف واحد بكل الأوراق</div>
-              <InfoNote t="أو ملف واحد بكل الأوراق" className="note" style={{ marginBottom: 10 }}>إذا فضّلت ملفًا واحدًا: كتاب Excel بخمس أوراق (دليل الحسابات · اليومية · الميزان · قائمة الدخل · المركز المالي).</InfoNote>
+              <InfoNote t="تصدير كل الأوراق في ملف واحد" className="note" style={{ marginBottom: 10 }}>إذا فضّلت ملفًا واحدًا: كتاب Excel بخمس أوراق (دليل الحسابات · اليومية · الميزان · قائمة الدخل · المركز المالي).</InfoNote>
               <button className="btn" onClick={exportExcel}><Download size={14} />الكل في ملف واحد (Excel)</button>
             </div>
           </div>
@@ -2229,7 +2229,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </tbody>
                 </table>
               </div>
-              <InfoNote t="الاتجاه — آخر 6 أشهر" className="note" style={{ marginTop: 10 }}>
+              <InfoNote t="الاتجاه الشهري" className="note" style={{ marginTop: 10 }}>
                 تكلفة الطعام = تكلفة المبيعات (صرف المواد، الهدر، فروقات الجرد، مشتريات المواد) ÷ صافي المبيعات — بنفس تصنيف قائمة الدخل.
                 الأخضر ضمن الهدف، والكهرماني حتى نقطتين فوقه، والأحمر أكثر من ذلك. الأرقام من القيود مباشرة وتتحدث تلقائيًا.
               </InfoNote>
@@ -2309,7 +2309,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </tbody>
                 </table>
               </div>
-              <InfoNote t="الاتجاه الشهري — آخر 6 أشهر" className="note" style={{ marginTop: 10 }}>النِسَب مشتقّة من قوائمك مباشرةً: الربحية من قائمة الدخل للفترة المحددة، والسيولة والرفع من المركز المالي حتى نهايتها. الاتجاه يعرض آخر 6 أشهر منتهيةً بالفترة (أو الشهر الحالي). «×» تعني «مرّة»، والقيم بلا بسط/مقام صالح تظهر «—».</InfoNote>
+              <InfoNote t="الاتجاه الشهري" className="note" style={{ marginTop: 10 }}>النِسَب مشتقّة من قوائمك مباشرةً: الربحية من قائمة الدخل للفترة المحددة، والسيولة والرفع من المركز المالي حتى نهايتها. الاتجاه يعرض آخر 6 أشهر منتهيةً بالفترة (أو الشهر الحالي). «×» تعني «مرّة»، والقيم بلا بسط/مقام صالح تظهر «—».</InfoNote>
             </div>
           </div>
         );
@@ -2351,7 +2351,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     </tbody>
                   </table>
                 </div>
-                <InfoNote t="هذا القسم" className="note" style={{ marginTop: 10 }}>«فاتورة/عليك» يرفع رصيدك المستحق، و«سداد» يخفضه. الرصيد الجاري تراكمي حتى كل حركة. المصروفات المسدّدة فورًا تظهر بطرفيها (أثرها صافٍ صفر).</InfoNote>
+                <InfoNote t="كشف حساب المورد" className="note" style={{ marginTop: 10 }}>«فاتورة/عليك» يرفع رصيدك المستحق، و«سداد» يخفضه. الرصيد الجاري تراكمي حتى كل حركة. المصروفات المسدّدة فورًا تظهر بطرفيها (أثرها صافٍ صفر).</InfoNote>
               </div>
             </div>
           );
@@ -2447,7 +2447,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     </tbody>
                   </table>
                 </div>
-                <InfoNote t="هذا القسم" className="note" style={{ marginTop: 10 }}>«على العميل» يرفع رصيده المدين (بيع آجل)، و«تحصيل» يخفضه. الرصيد الجاري تراكمي. تُسجَّل الحركات من دفتر الشركاء.</InfoNote>
+                <InfoNote t="كشف حساب العميل" className="note" style={{ marginTop: 10 }}>«على العميل» يرفع رصيده المدين (بيع آجل)، و«تحصيل» يخفضه. الرصيد الجاري تراكمي. تُسجَّل الحركات من دفتر الشركاء.</InfoNote>
               </div>
             </div>
           );
@@ -2597,7 +2597,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 </tbody>
               </table>
             </div>
-            <InfoNote t="مراكز التكلفة — أرقام مباشرة من القيود الموسومة بالفرع" className="note" style={{ marginTop: 10 }}>
+            <InfoNote t="مراكز التكلفة" className="note" style={{ marginTop: 10 }}>
               💡 عمود «المركز الرئيسي» يضم ما لا يخص فرعًا بعينه (رواتب الكشف المركزي، أوامر صرف الخزينة، فواتير المركز، الإهلاك…).
             </InfoNote>
           </div>
@@ -2749,7 +2749,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <div className="grid" style={{ gap: 12 }}>
             <div className="card">
               <div className="card-t"><Landmark size={15} color="var(--brass)" />الأرصدة الافتتاحية — رصيد ما قبل المنصة</div>
-              <InfoNote t="الأرصدة الافتتاحية — رصيد ما قبل المنصة" className="note" style={{ margin: '8px 0 12px' }}>
+              <InfoNote t="الأرصدة الافتتاحية" className="note" style={{ margin: '8px 0 12px' }}>
                 أدخِل أرصدة حساباتك كما كانت قبل بدء التشغيل على المنصة (نقدية، بنك، ذمم، موردون…).
                 <b> رأس المال يُحسب تلقائيًا</b> = الموجودات − المطلوبات، وتُسجَّل جميعها بقيدٍ افتتاحي واحد متوازن بتاريخ الرصيد.
                 الأصول الثابتة تُدخل من تبويب «الأصول» (بتمويل: قيد افتتاحي)، لا من هنا.
@@ -3611,11 +3611,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               <div className="card-t" style={{ fontSize: 14 }}><ArrowLeftRight size={15} color="var(--brass)" />وسيط الشبكة تحت التسوية{pcCfgUi.enabled ? '' : ' — غير مفعّل'}</div>
               {pcCfgUi.enabled && <span className="badge b-mint">مفعّل من {pcCfgUi.from}</span>}
             </div>
-            <InfoNote t="وسيط الشبكة تحت التسوية" className="note" style={{ marginBottom: 10 }}>
+            <div className="note" style={{ marginBottom: 10 }}>
               عند التفعيل: مبيعات <b>الشبكة</b> تُقيَّد في حساب وسيط لكل بنك بدل دخول البنك مباشرة (لأن البنك يسوّيها
               بعد يوم أو أكثر وبخصم رسومه)، ثم <b>تُقفل في البنك من هنا عند المطابقة</b> مع الكشف. النقد والتحويل
               البنكي المباشر لا يتغيّران، والتاريخ الأقدم من شهر السريان يبقى كما هو تمامًا.
-            </InfoNote>
+            </div>
             {canEditMe && (
               <div className="row" style={{ gap: 9, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <label className="row" style={{ gap: 7, cursor: 'pointer' }}>
@@ -3685,7 +3685,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                       <span style={{ fontSize: 11.5 }}>الرصيد الختامي من البنك ({stF.mt940.close.date}{stF.mt940.close.date.slice(0, 7) !== fullM.month ? ' — تأكد أن الكشف لشهر ' + fullM.month : ''})</span>
                       <span className="num" style={{ color: ok ? 'var(--mint)' : 'var(--rose)' }}>{money(stF.mt940.close.amount)} {ok ? '— التسوية مكتملة ✓' : '— الفرق ' + money(d)}</span>
                     </div>); })()}
-                  <InfoNote t="مطابقة كشف — ارفع الملف واعرف الفارق أين" className="note" style={{ marginTop: 6 }}>قارن «رصيد الكشف المتوقع» برصيد آخر يوم في كشفك: إن تساويا فالتسوية مكتملة. الفرق يعني سطرًا غير مقروء أو قيدًا بمبلغ مختلف.</InfoNote>
+                  <InfoNote t="مطابقة كشف البنك" className="note" style={{ marginTop: 6 }}>قارن «رصيد الكشف المتوقع» برصيد آخر يوم في كشفك: إن تساويا فالتسوية مكتملة. الفرق يعني سطرًا غير مقروء أو قيدًا بمبلغ مختلف.</InfoNote>
                   {(() => { const R = recStmt(fullM); const ln = (a, v, b) => <div className={'rp-box' + (b ? ' tot' : '')}><span className="rp-l">{a}</span><span className="rp-v"><b className="num" dir="ltr">{v == null ? '—' : money(v)}</b></span></div>; return (
                     <div className="card" style={{ marginTop: 10 }}>
                       <div className="card-h"><div className="card-t"><FileText size={15} color="var(--brass)" />مذكرة التسوية البنكية — {fullM.month}</div>

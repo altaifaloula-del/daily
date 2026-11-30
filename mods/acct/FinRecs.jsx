@@ -2,7 +2,6 @@
 import React, { useMemo, useState } from 'react';
 import { Lightbulb, Check } from 'lucide-react';
 import { finRecs, REC_PRI, REC_DEPT, money, today, newAction, jeOwner, nowISO } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 const RISK = { high: ['b-rose', 'مرتفعة'], medium: ['b-amber', 'متوسطة'], low: ['b-mint', 'منخفضة'] };
 
 export function FinRecs({ org, ops, me, myBranches, commit, say }) {
@@ -21,7 +20,7 @@ export function FinRecs({ org, ops, me, myBranches, commit, say }) {
   return (
     <div className="grid" style={{ gap: 14 }} data-finrecs>
       <div className="card">
-        <div className="card-t"><Lightbulb size={15} color="var(--brass)" />التوصيات المالية <InfoNote t="هذا القسم" as="small" style={{ color: 'var(--dim)', fontWeight: 400 }}>من الدفاتر ونتائج الرقابة — الأثر المتوقع تقدير بطريقة معلنة، والفعلي يُقاس بعد التنفيذ</InfoNote></div>
+        <div className="card-t"><Lightbulb size={15} color="var(--brass)" />التوصيات المالية <small style={{ color: 'var(--dim)', fontWeight: 400 }}>من الدفاتر ونتائج الرقابة — الأثر المتوقع تقدير بطريقة معلنة، والفعلي يُقاس بعد التنفيذ</small></div>
         <div className="row" style={{ gap: 6, marginTop: 8 }}>{[30, 90, 180, 365].map(d => <button key={d} className={'btn sm ' + (days === d ? 'pri' : 'gh')} onClick={() => setDays(d)}>آخر {d} يومًا</button>)}</div>
         {R.quality && !R.quality.complete && <div className="note" style={{ marginTop: 8, fontSize: 12 }}>بيانات ناقصة: {R.quality.checks.filter(c => !c.ok).map(c => c.label).join('، ')} — التوصيات المعتمدة على المبيعات والسيولة لا تظهر حتى تكتمل.</div>}
       </div>

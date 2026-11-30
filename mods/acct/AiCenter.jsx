@@ -173,9 +173,9 @@ export function AiCenter({ org, ops, me, myBranches, scoped, say, setTab, commit
         <div className="card-h">
           <div>
             <div className="card-t"><Sparkles size={16} color="var(--brass)" />تحليل معمّق بالذكاء الاصطناعي (اختياري)</div>
-            <InfoNote t="تحليل معمّق بالذكاء الاصطناعي (اختياري)" style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 5 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 5 }}>
               تحليل سرديّ لإغلاقات {myBranches.length} فرع وتقييم أداء كل فرع — يتطلب تفعيل مفتاح. الرؤى الفورية أعلاه تعمل دائمًا بلا تفعيل.
-            </InfoNote>
+            </div>
           </div>
           <div className="row">
             {[7, 14, 30].map(d => (
@@ -247,7 +247,7 @@ export function AiCenter({ org, ops, me, myBranches, scoped, say, setTab, commit
               ))}
             </div>
           </div>
-          <InfoNote t="تحليل معمّق بالذكاء الاصطناعي (اختياري)" style={{ fontSize: 10.5, color: 'var(--faint)', textAlign: 'center' }}>
+          <InfoNote t="التحليل المعمّق بالذكاء الاصطناعي" style={{ fontSize: 10.5, color: 'var(--faint)', textAlign: 'center' }}>
             تحليل استرشادي مبني على بيانات الإغلاقات المسجلة — لا يغني عن مراجعة المحاسب القانوني.
           </InfoNote>
         </>

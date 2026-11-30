@@ -134,7 +134,7 @@ export function AppPermsPanel({ org, commitOrg, say }) {
       <EditPermsCard u={u} commitOrg={commitOrg} say={say} />
 
       <div className="card" style={{ background: 'rgba(200,162,74,.04)', borderStyle: 'dashed' }}>
-        <InfoNote t="هذا القسم" style={{ fontSize: 11.5, color: 'var(--dim)', lineHeight: 2 }}>
+        <InfoNote t="دلالة ألوان الظهور" style={{ fontSize: 11.5, color: 'var(--dim)', lineHeight: 2 }}>
           🟢 <b style={{ color: 'var(--mint)' }}>بالدور</b>: يظهر تلقائيًا حسب دور المستخدم ·
           🟡 <b style={{ color: 'var(--amber)' }}>مُضاف/مُخفى يدويًا</b>: تخصيص لهذا الشخص وحده فوق دوره.
           الإضافة تمنح التطبيق ويفتح فعلاً، والإخفاء يزيله من شاشته. لا يؤثر على بقية المستخدمين، ولا يمسّ عزل بيانات الفروع.

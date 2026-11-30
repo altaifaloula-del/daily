@@ -57,7 +57,7 @@ export function Rfq({ org, ops, me, commit, say }) {
   return (
     <div className="grid" style={{ gap: 14 }} data-rfq>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-        <div><b style={{ fontSize: 16 }}>طلبات عروض الأسعار</b><InfoNote t="هذا القسم" style={{ fontSize: 12, color: 'var(--dim)' }}>اطلب الأسعار من عدة موردين، قارنها صنفًا صنفًا، ثم حوّل الأفضل إلى أوامر شراء.</InfoNote></div>
+        <div><b style={{ fontSize: 16 }}>طلبات عروض الأسعار</b><InfoNote t="طلبات عروض الأسعار" style={{ fontSize: 12, color: 'var(--dim)' }}>اطلب الأسعار من عدة موردين، قارنها صنفًا صنفًا، ثم حوّل الأفضل إلى أوامر شراء.</InfoNote></div>
         {canW && <button className="btn pri" onClick={newRfq}><Plus size={14} />طلب جديد</button>}
       </div>
       <div className="card"><div className="tw"><table className="tb"><thead><tr><th>الرقم</th><th>الموضوع</th><th>الأصناف</th><th>العروض</th><th>الحالة</th></tr></thead><tbody>

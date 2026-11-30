@@ -110,7 +110,7 @@ export function Workforce({ org, ops, me, myBranches, scoped, commit, commitOrg,
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>تخطيط العمالة والتكلفة</h2>
-          <InfoNote t="تخطيط العمالة والتكلفة" style={{ fontSize: 12, color: 'var(--dim)' }}>خطّط ساعات فريقك، والفعلي من الحضور الموثَّق، واضبط نسبة العمالة على مبيعاتك</InfoNote>
+          <div style={{ fontSize: 12, color: 'var(--dim)' }}>خطّط ساعات فريقك، والفعلي من الحضور الموثَّق، واضبط نسبة العمالة على مبيعاتك</div>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button className="btn sm" onClick={printSched}><Printer size={13} />طباعة الجدول</button>
@@ -234,7 +234,7 @@ export function LaborCfgEditor({ org, commitOrg, say, onClose, inline }) {
         <Field label="هدف نسبة العمالة من المبيعات (%)"><input className="inp n" inputMode="decimal" value={D.targetPct} onChange={e => setD(s => ({ ...s, targetPct: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
         <Field label="ساعات العمل الشهرية المعيارية"><input className="inp n" inputMode="decimal" value={D.stdMonthlyHours} onChange={e => setD(s => ({ ...s, stdMonthlyHours: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
       </div>
-      <InfoNote t="هذا القسم" className="note" style={{ marginTop: 10 }}>تُستخدم <b>الساعات الشهرية المعيارية</b> لتحويل راتب كل موظف إلى أجرٍ بالساعة (الأساسي + البدلات ÷ الساعات). الافتراضات الحالية: هدف <b>25%</b> وساعات <b>208</b> (26 يوم × 8 ساعات) — عدّلهما بما يناسب نشاطك ونظام دوامك.</InfoNote>
+      <InfoNote t="الساعات الشهرية المعيارية" className="note" style={{ marginTop: 10 }}>تُستخدم <b>الساعات الشهرية المعيارية</b> لتحويل راتب كل موظف إلى أجرٍ بالساعة (الأساسي + البدلات ÷ الساعات). الافتراضات الحالية: هدف <b>25%</b> وساعات <b>208</b> (26 يوم × 8 ساعات) — عدّلهما بما يناسب نشاطك ونظام دوامك.</InfoNote>
   </>);
   if (inline) return (<div data-laborcfg>{fields}
     <div className="row" style={{ gap: 8, marginTop: 10 }}><button type="button" className="btn sm pri" onClick={saveCfg} data-laborcfg-save><Check size={14} />حفظ الإعدادات</button></div></div>);

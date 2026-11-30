@@ -219,7 +219,7 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
 
           <div className="card">
             <div className="card-t" style={{ marginBottom: 6 }}><Landmark size={15} color="var(--brass)" />ربط الحسابات — اختر لكل حساب في ميزان مقابله في الدليل</div>
-            <InfoNote t="ربط الحسابات — اختر لكل حساب في ميزان مقابله في الدليل" className="hint" style={{ marginBottom: 8 }}>
+            <InfoNote t="ربط حسابات ميزان بالدليل" className="hint" style={{ marginBottom: 8 }}>
               «حساب جديد» يُنشئ حسابًا مخصّصًا برمز MZ-… (آمن، لا يمسّ أي رصيد قائم). اربط بحساب قائم فقط إذا كان هو نفسه فعلًا.
               <b> تنبيه:</b> 111901 هو متحصلات الشبكة والتطبيقات في البنك؛ إن ربطت بنك الراجحي ببنك فرع تُرحَّل إليه مبيعات الشبكة من الإغلاقات فاربط 111901 بوسيط الشبكة تحت التسوية لذلك البنك وإلا تكررت المبيعات في البنك.
             </InfoNote>

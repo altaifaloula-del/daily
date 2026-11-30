@@ -365,7 +365,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
         <div className="card" style={{ borderColor: 'rgba(224,164,88,.5)' }}>
           <div className="row" style={{ justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
             <div style={{ fontSize: 12.5, lineHeight: 1.8 }}><b>{strayS.length} مورد</b> مسجّلون كشركاء عامين فلا يظهرون في أوامر الشراء والفواتير: {strayS.map(x => x.name).join('، ')}.
-              <InfoNote t="هذا القسم" style={{ fontSize: 11, color: 'var(--faint)' }}>النقل يحفظ أكوادهم وكشوف حساباتهم كما هي.</InfoNote></div>
+              <InfoNote t="نقل الشركاء" style={{ fontSize: 11, color: 'var(--faint)' }}>النقل يحفظ أكوادهم وكشوف حساباتهم كما هي.</InfoNote></div>
             <button className="btn sm pri" onClick={moveStray}>نقلهم إلى سجل الموردين</button>
           </div>
         </div>
@@ -447,7 +447,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
               <option value="employee">موظف</option>
             </select>
           </Field>
-          <InfoNote t="طلبات إضافة شركاء بانتظار اعتمادك" style={{ fontSize: 10.5, color: 'var(--faint)', marginBottom: 8, marginTop: -4 }}>العميل والمورد يُسجَّلان في دفتر الشركاء، والموظف في سجل الموظفين (بفرع إلزامي) ويظهر هنا تلقائيًا.</InfoNote>
+          <InfoNote t="إضافة الشركاء" style={{ fontSize: 10.5, color: 'var(--faint)', marginBottom: 8, marginTop: -4 }}>العميل والمورد يُسجَّلان في دفتر الشركاء، والموظف في سجل الموظفين (بفرع إلزامي) ويظهر هنا تلقائيًا.</InfoNote>
           </>)}
           <Field label="الاسم"><input className="inp" value={addP.name || ''} onChange={e => setAddP({ ...addP, name: e.target.value })} placeholder={addP.type === 'employee' ? 'اسم الموظف' : 'اسم الشريك أو الجهة'} /></Field>
           {addP.type === 'employee' ? (<>
@@ -458,7 +458,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
               <Field label="البريد الإلكتروني"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} type="email" value={addP.email || ''} onChange={e => setAddP({ ...addP, email: e.target.value })} /></Field>
             </div>
             <Field label="ملاحظات"><input className="inp" value={addP.notes || ''} onChange={e => setAddP({ ...addP, notes: e.target.value })} /></Field>
-            <InfoNote t="طلبات إضافة شركاء بانتظار اعتمادك" className="note">يُسجَّل في سجل الموظفين نفسه (الحضور والرواتب والسلف). الراتب والهوية والعقد تُكمَّل من «شؤون الموظفين ← البيانات الرئيسية».</InfoNote>
+            <InfoNote t="إضافة الشركاء" className="note">يُسجَّل في سجل الموظفين نفسه (الحضور والرواتب والسلف). الراتب والهوية والعقد تُكمَّل من «شؤون الموظفين ← البيانات الرئيسية».</InfoNote>
           </>) : (<>
           <div className="grid g2">
             <Field label="التصنيف"><input className="inp" value={addP.cat || ''} onChange={e => setAddP({ ...addP, cat: e.target.value })} placeholder="مثال: عميل جملة" /></Field>

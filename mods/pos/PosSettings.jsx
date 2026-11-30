@@ -141,7 +141,7 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
         {rest.stations && (org.branches || []).filter(b => b.isActive !== false && f.branches.includes(b.id)).map(b => { const L = (stns || {})[b.id] || [];
           const setL = (fn) => setStns(x => ({ ...(x || {}), [b.id]: fn((x || {})[b.id] || []) }));
           return <div key={b.id} data-stationed={b.name} style={{ marginTop: 8, paddingTop: 6, borderTop: '1px dashed var(--line)' }}>
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}><b style={{ fontSize: 12.5 }}>محطات {b.name} <InfoNote t="هذا القسم" as="small" style={{ color: 'var(--faint)' }}>(المنتج المربوط أولًا ثم تصنيفه؛ غير المربوط ⇒ «عام»)</InfoNote></b>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}><b style={{ fontSize: 12.5 }}>محطات {b.name} <InfoNote t="محطات المطبخ" as="small" style={{ color: 'var(--faint)' }}>(المنتج المربوط أولًا ثم تصنيفه؛ غير المربوط ⇒ «عام»)</InfoNote></b>
               <button className="btn sm gh" onClick={() => setL(l => [...l, { id: uid('st'), name: '', cats: [], prods: [] }])}>+ محطة</button></div>
             {L.map((st, i) => { const up = (patch) => setL(l => l.map((y, k) => k === i ? { ...y, ...patch } : y));
               return <div key={st.id || i} style={{ marginTop: 6 }}>

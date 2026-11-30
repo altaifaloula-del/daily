@@ -520,7 +520,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
                   <span className="estep-n">{ok ? '✓' : <span className="num">{i + 1}</span>}</span><span className="estep-t">{t}{optional && !ok ? <small>اختياري</small> : null}</span></button>)}
             </nav>
             <div className="eclose-tools">
-              <InfoNote t="هذا القسم" as="span" className="hint">الملخّص وفحوص المدقق تتحدّث فورًا مع كل إدخال</InfoNote>
+              <InfoNote t="الملخص والتدقيق الفوري" as="span" className="hint">الملخّص وفحوص المدقق تتحدّث فورًا مع كل إدخال</InfoNote>
               <button type="button" className="btn sm gh" onClick={() => setAllSecs(!allSecsOpen)}>{allSecsOpen ? 'طيّ الكل' : 'توسيع الكل'}</button>
             </div>
 
@@ -583,7 +583,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
                     <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                       <div>
                         <div style={{ fontSize: 12.5, fontWeight: 600 }}>إثبات تحصيل الشبكة / التحويل</div>
-                        <InfoNote t="هذا القسم" style={{ fontSize: 10.5, color: 'var(--faint)' }}>صورة إشعار الشبكة أو سند التحويل — اختياري لكنه يوثّق المبلغ</InfoNote>
+                        <InfoNote t="صورة إثبات التحصيل" style={{ fontSize: 10.5, color: 'var(--faint)' }}>صورة إشعار الشبكة أو سند التحويل — اختياري لكنه يوثّق المبلغ</InfoNote>
                       </div>
                       <PhotoField value={f.cardReceiptImage} onChange={v => set('cardReceiptImage', v)} say={say} />
                     </div>

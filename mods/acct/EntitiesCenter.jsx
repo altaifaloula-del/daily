@@ -134,7 +134,7 @@ export function EntitiesCenter({ org, ops, me, myBranches, scoped, commitOrg, sa
             )) : <div className="empty">لا فروع بعد.</div>}
           </div>
         </div>
-      ) : <InfoNote t="النظرة الموحّدة — كل منشأة على حدة" className="note">إدارة المنشآت وإسناد الفروع صلاحية للإدارة العليا/مسؤول النظام. هذه الشاشة لك للعرض الموحّد.</InfoNote>}
+      ) : <div className="note">إدارة المنشآت وإسناد الفروع صلاحية للإدارة العليا/مسؤول النظام. هذه الشاشة لك للعرض الموحّد.</div>}
 
       {ef && (
         <Modal title={ef.primary ? 'تعديل المنشأة الرئيسية' : ef.id ? 'تعديل منشأة' : 'منشأة جديدة'} icon={Building2} onClose={() => setEf(null)}
@@ -147,11 +147,11 @@ export function EntitiesCenter({ org, ops, me, myBranches, scoped, commitOrg, sa
           </div>
           <NationalAddressFields value={ef.na} legacy={ef.address} onChange={na => setEf(f => ({ ...f, na }))} />
           {!naHas(ef.na) && !!ef.address && <Field label="العنوان القديم (نص حر) — يُستبدل بالحقول أعلاه"><input className="inp" value={ef.address || ''} onChange={e => setEf({ ...ef, address: e.target.value })} /></Field>}
-          {ef.primary && <InfoNote t="النظرة الموحّدة — كل منشأة على حدة" className="note" style={{ marginTop: 10 }}>هذه بيانات منشأتك الرئيسية (تُستخدم في الفواتير والتقارير) — تعديلها هنا يعدّل «بيانات الشركة».</InfoNote>}
+          {ef.primary && <InfoNote t="النظرة الموحّدة للمنشآت" className="note" style={{ marginTop: 10 }}>هذه بيانات منشأتك الرئيسية (تُستخدم في الفواتير والتقارير) — تعديلها هنا يعدّل «بيانات الشركة».</InfoNote>}
         </Modal>
       )}
 
-      <InfoNote t="النظرة الموحّدة — كل منشأة على حدة" className="note">💡 المنشأة الرئيسية هي منشأتك الحالية بلا أي تغيير. أضِف منشأة فقط إن كنت تدير أكثر من كيان قانوني؛ عندها تظهر خيارات المنشأة في <b>فاتورة زاتكا</b> و<b>منشئ التقارير</b>. الفروع غير المُسندة تبقى ضمن الرئيسية.</InfoNote>
+      <InfoNote t="النظرة الموحّدة للمنشآت" className="note">💡 المنشأة الرئيسية هي منشأتك الحالية بلا أي تغيير. أضِف منشأة فقط إن كنت تدير أكثر من كيان قانوني؛ عندها تظهر خيارات المنشأة في <b>فاتورة زاتكا</b> و<b>منشئ التقارير</b>. الفروع غير المُسندة تبقى ضمن الرئيسية.</InfoNote>
     </div>
   );
 }

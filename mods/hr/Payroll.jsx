@@ -519,11 +519,11 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
             </tbody>
           </table>
         </div>
-        <InfoNote t="الأجور والتسويات — حماية الأجور ونهاية الخدمة" className="note" style={{ marginTop: 10 }}>ملف حماية الأجور (WPS) يُصدَّر CSV من مسير الشهر — أكمِل الآيبان ورقم الهوية لكل موظف من «تعديل الراتب». مكافأة نهاية الخدمة وفق نظام العمل السعودي (م84: نصف شهر لكل سنة في الخمس الأولى، وشهر كامل لما بعدها، وأجزاء السنة بنسبتها). أضِف تاريخ التعيين ليظهر حسابها. اضغط «تسوية» لمخالصة مفصّلة بسبب الانتهاء وبدل الإجازة.</InfoNote>
+        <InfoNote t="حماية الأجور ونهاية الخدمة" className="note" style={{ marginTop: 10 }}>ملف حماية الأجور (WPS) يُصدَّر CSV من مسير الشهر — أكمِل الآيبان ورقم الهوية لكل موظف من «تعديل الراتب». مكافأة نهاية الخدمة وفق نظام العمل السعودي (م84: نصف شهر لكل سنة في الخمس الأولى، وشهر كامل لما بعدها، وأجزاء السنة بنسبتها). أضِف تاريخ التعيين ليظهر حسابها. اضغط «تسوية» لمخالصة مفصّلة بسبب الانتهاء وبدل الإجازة.</InfoNote>
       </div>
 
       {adj && <Modal title={'تسوية بند شهر ' + adj.a.month + ' في مسير ' + fiAdjMonth(ops, adj.a.month)} onClose={() => setAdj(null)}>
-        <InfoNote t="الأجور والتسويات — حماية الأجور ونهاية الخدمة" className="note" style={{ marginBottom: 8 }}>البند الأصلي يبقى كما هو (صُرفت رواتب شهره). التسوية بند جديد في مسير أول شهر غير مصروف يحمل مرجع الأصل.</InfoNote>
+        <InfoNote t="حماية الأجور ونهاية الخدمة" className="note" style={{ marginBottom: 8 }}>البند الأصلي يبقى كما هو (صُرفت رواتب شهره). التسوية بند جديد في مسير أول شهر غير مصروف يحمل مرجع الأصل.</InfoNote>
         <Field label="نوع التسوية"><select className="sel" value={adj.dir} onChange={e => setAdj(f => ({ ...f, dir: e.target.value }))} data-fi-adj-dir>
           <option value="add">إضافة للموظف (مكافأة)</option><option value="cut">خصم من الموظف</option></select></Field>
         <Field label="المبلغ"><input className="inp" inputMode="decimal" value={adj.amount} onChange={e => setAdj(f => ({ ...f, amount: e.target.value }))} data-fi-adj-amt /></Field>
@@ -624,7 +624,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           <Modal title="إعادة احتساب مخصص نهاية الخدمة" icon={ShieldCheck} onClose={() => setEosTu(false)}
             foot={<><button className="btn gh" onClick={() => setEosTu(false)}>إغلاق</button>{eosCentral && <button className="btn pri" disabled={!canRec} onClick={recTu} data-eosb-tu-rec><Check size={14} />تسجيل قيد التسوية المقترح</button>}</>}>
             <div data-eosb-tu>
-              <InfoNote t="إعادة احتساب مخصص نهاية الخدمة" className="note">مقترح للمراجعة فقط: المخصص المطلوب بالمحرك المصحَّح حتى آخر شهر مُرحَّل مقابل الرصيد المسجّل. القيود المرحّلة لا تُمس؛ والتسوية إن اعتُمدت قيد جديد في الفترة المفتوحة (مدين مصروف نهاية الخدمة 5203 / دائن المخصص 2203).</InfoNote>
+              <div className="note">مقترح للمراجعة فقط: المخصص المطلوب بالمحرك المصحَّح حتى آخر شهر مُرحَّل مقابل الرصيد المسجّل. القيود المرحّلة لا تُمس؛ والتسوية إن اعتُمدت قيد جديد في الفترة المفتوحة (مدين مصروف نهاية الخدمة 5203 / دائن المخصص 2203).</div>
               <div className="mono-b" style={{ margin: '6px 0' }}><span style={{ fontSize: 12 }}>حتى تاريخ</span><span className="num">{P.asOf || '—'}</span></div>
               <div className="tw"><table className="tb" style={{ fontSize: 12 }}>
                 <thead><tr><th>الموظف</th><th style={{ textAlign: 'end' }}>المسجّل</th><th style={{ textAlign: 'end' }}>بالحساب القديم</th><th style={{ textAlign: 'end' }}>المطلوب (المصحَّح)</th><th style={{ textAlign: 'end' }}>التسوية المقترحة</th></tr></thead>

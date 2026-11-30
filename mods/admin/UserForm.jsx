@@ -89,7 +89,7 @@ export function UserForm({ u, org, onSave, onClose, canPw }) {
             <div style={{ fontSize: 12.5, fontWeight: 600, display: 'flex', gap: 6, alignItems: 'center' }}>
               <Fingerprint size={14} color="var(--brass)" />البصمة الحيوية لهذا الجهاز
             </div>
-            <InfoNote t="هذا القسم" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>
+            <InfoNote t="بصمة هذا الجهاز" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>
               تسجّل بصمة/وجه هذا الجهاز (Touch ID / Face ID / Windows Hello) لدخول أسرع.
             </InfoNote>
           </div>
@@ -157,7 +157,7 @@ function LoginAccount({ u }) {
       <button type="button" className="btn sm gh" onClick={() => setShow(s => !s)} aria-label="إظهار"><Eye size={13} /></button>
       <button type="button" className="btn sm pri" disabled={!!busy || pw.length < 8} onClick={setPass}>{busy === 'pw' ? '…' : 'تعيين الآن'}</button>
     </div>
-    <InfoNote t="هذا القسم" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 4 }}>لمسؤول النظام فقط، وتُنفَّذ على الخادم. مفيدة حين يكون البريد شكليًا لا يستقبل رابط التعيين. لا تُحفظ كلمة السر في المنصة.</InfoNote>
+    <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 4 }}>لمسؤول النظام فقط، وتُنفَّذ على الخادم. مفيدة حين يكون البريد شكليًا لا يستقبل رابط التعيين. لا تُحفظ كلمة السر في المنصة.</div>
     {msg && <div style={{ marginTop: 6, fontSize: 11.5, color: msg.ok ? 'var(--mint)' : 'var(--amber)' }} data-acctmsg>{msg.t}</div>}
   </div>);
 }

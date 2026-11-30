@@ -80,7 +80,7 @@ export function CardRecon({ org, ops, me, commit, commitOrg, say }) {
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div><h2 style={{ fontSize: 17 }}>مطابقة تسويات الشبكة</h2><InfoNote t="مطابقة تسويات الشبكة" style={{ fontSize: 12, color: 'var(--dim)' }}>مبيعات الشبكة في الإغلاقات مقابل ما أودعه البنك فعلًا — لكل جهاز وفرع ويوم، مع العمولات</InfoNote></div>
+        <div><h2 style={{ fontSize: 17 }}>مطابقة تسويات الشبكة</h2><div style={{ fontSize: 12, color: 'var(--dim)' }}>مبيعات الشبكة في الإغلاقات مقابل ما أودعه البنك فعلًا — لكل جهاز وفرع ويوم، مع العمولات</div></div>
         <div className="rp-seg">{M && <button className="btn sm" onClick={exportX}><Download size={13} />Excel</button>}{M && commit && <button className="btn sm pri" onClick={saveRec}><Check size={13} />اعتماد المطابقة</button>}</div>
       </div>
       <div className="card"><div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

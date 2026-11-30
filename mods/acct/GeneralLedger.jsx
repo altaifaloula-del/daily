@@ -61,7 +61,7 @@ export function GeneralLedger({ org, ops, A, mode, code, setCode, from, to, bf, 
           rows: [{ date: '', no: '', title: 'رصيد أول المدة', against: '', bal: L.open, _bold: true, _drill: false }, ...L.rows.map(r => ({ id: r.id, date: r.date, no: (r.no || '') + (r.fix ? ' · ' + r.fix : ''), title: r.title + (r.src ? ' · ' + r.src : ''), against: r.against.map(accName).join('، '), debit: r.debit || null, credit: r.credit || null, bal: r.bal }))],
           notes: ['الرصيد بطبيعة الحساب (' + (L.nat > 0 ? 'مدين' : 'دائن') + ')؛ القيمة بين قوسين رصيد عكس الطبيعة.'] }} />
         <div data-glclose style={{ display: 'none' }}>{fmt(L.close)}</div>
-        <InfoNote t="دفتر الأستاذ" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8 }}>الرصيد بطبيعة الحساب ({L.nat > 0 ? 'مدين' : 'دائن'})؛ القيمة بين قوسين = رصيد عكس الطبيعة. اضغط رقم القيد لاستعراضه ومستنده.</InfoNote>
+        <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8 }}>الرصيد بطبيعة الحساب ({L.nat > 0 ? 'مدين' : 'دائن'})؛ القيمة بين قوسين = رصيد عكس الطبيعة. اضغط رقم القيد لاستعراضه ومستنده.</div>
       </>}
     </div>);
 }

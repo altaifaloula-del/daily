@@ -462,7 +462,7 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             <span className={'badge ' + (snaps.some(x => x.key === 'day-' + today()) ? 'b-mint' : 'b-dim')}>
               {snaps.some(x => x.key === 'day-' + today()) ? 'لقطة اليوم محفوظة ✓' : 'ستُحفظ تلقائيًا عند فتح المنصة'}</span>
           </div>
-          <InfoNote t="اللقطات اليومية المحلية (هذا الجهاز)" style={{ fontSize: 11.5, color: 'var(--dim)', marginBottom: 10, lineHeight: 1.8 }}>
+          <InfoNote t="اللقطات اليومية المحلية" style={{ fontSize: 11.5, color: 'var(--dim)', marginBottom: 10, lineHeight: 1.8 }}>
             تُحفظ لقطة كاملة تلقائيًا أول دخول كل يوم على أجهزة أدوار الإدارة (يُحتفظ بآخر 7 أيام) —
             ولقطة أمان إضافية قبل كل استعادة. محلية على هذا الجهاز فقط.
           </InfoNote>

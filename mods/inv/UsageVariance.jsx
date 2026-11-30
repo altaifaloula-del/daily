@@ -101,7 +101,7 @@ export function UsageVariance({ org, ops, me, commit, say }) {
             {R.rows.length === 0 && <tr><td colSpan={8}><div className="empty">لا حركات ولا مبيعات في هذه الفترة.</div></td></tr>}
           </tbody>
         </table></div>
-        <InfoNote t="الفرق لكل صنف — مرتّب بالأثر المالي" className="note" style={{ marginTop: 8 }}>الفرق الموجب = استُهلك أكثر مما تبرره المبيعات (هدر غير مسجّل، زيادة في الحصص، أو فقد). السالب = أقل من الوصفة (حصص أصغر أو مبيعات غير مسجّلة أو وصفة مبالغ فيها). عجز الجرد يأتي من تسويات الجرد في الفترة.</InfoNote>
+        <InfoNote t="فرق الاستهلاك لكل صنف" className="note" style={{ marginTop: 8 }}>الفرق الموجب = استُهلك أكثر مما تبرره المبيعات (هدر غير مسجّل، زيادة في الحصص، أو فقد). السالب = أقل من الوصفة (حصص أصغر أو مبيعات غير مسجّلة أو وصفة مبالغ فيها). عجز الجرد يأتي من تسويات الجرد في الفترة.</InfoNote>
       </div>
       <div className="card">
         <div className="card-h"><div className="card-t"><Store size={15} color="var(--brass)" />مبيعات المنتجات المسجّلة</div>

@@ -4,7 +4,6 @@
 import React, { useMemo, useState } from 'react';
 import { Thermometer, Plus, Printer, Info, Check, Trash2 } from 'lucide-react';
 import { FS_KIND, Field, Kpi, ROLES, arDate, fsInRange, fsStatus, nowISO, printA4, today, uid, dtLocal } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
 const rng = (u) => (u.min != null && u.min !== '' ? u.min + '°' : '') + (u.min != null && u.min !== '' && u.max != null && u.max !== '' ? ' إلى ' : '') + (u.max != null && u.max !== '' ? u.max + '°' : '') || 'بلا مدى';
@@ -41,7 +40,7 @@ export function FoodSafety({ org, ops, me, myBranches, commit, commitOrg, say })
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div><h2 style={{ fontSize: 17 }}>سجل سلامة الغذاء</h2><InfoNote t="سجل سلامة الغذاء" style={{ fontSize: 12, color: 'var(--dim)' }}>درجات حرارة الثلاجات والفريزرات والحفظ الساخن — {perDay} قراءة يوميًا لكل جهاز</InfoNote></div>
+        <div><h2 style={{ fontSize: 17 }}>سجل سلامة الغذاء</h2><div style={{ fontSize: 12, color: 'var(--dim)' }}>درجات حرارة الثلاجات والفريزرات والحفظ الساخن — {perDay} قراءة يوميًا لكل جهاز</div></div>
         <div className="rp-seg">{[7, 30].map(n => <button key={n} className={'btn sm' + (per7 === n ? ' pri' : ' gh')} onClick={() => setPer7(n)}>آخر {n} يومًا</button>)}<button className="btn sm" onClick={print}><Printer size={13} />السجل للتفتيش</button></div>
       </div>
       {brs.length > 1 && <select className="inp sel" style={{ maxWidth: 320 }} value={br} onChange={e => setBr(e.target.value)} aria-label="الفرع">{brs.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}

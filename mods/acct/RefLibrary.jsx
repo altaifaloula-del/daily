@@ -29,7 +29,7 @@ export function RefLibrary({ me, say }) {
   return (
     <div className="grid" style={{ gap: 14 }} data-reflib>
       <div className="card">
-        <div className="card-t"><BookOpen size={15} color="var(--brass)" />مكتبة المراجع المحاسبية <InfoNote t="هذا القسم" as="small" style={{ color: 'var(--dim)', fontWeight: 400 }}>المعايير والأنظمة والسياسات التي ترفعها — الاستشهاد حرفي بالصفحة</InfoNote></div>
+        <div className="card-t"><BookOpen size={15} color="var(--brass)" />مكتبة المراجع المحاسبية <InfoNote t="مكتبة المراجع" as="small" style={{ color: 'var(--dim)', fontWeight: 400 }}>المعايير والأنظمة والسياسات التي ترفعها — الاستشهاد حرفي بالصفحة</InfoNote></div>
         {err && <div className="note" style={{ marginTop: 8 }}>{err}</div>}
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
           <input className="inp" style={{ flex: 1, minWidth: 260 }} aria-label="بحث المراجع" placeholder="مثال: الاعتراف بالإيراد IFRS 15 فقرة 31" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && search()} />

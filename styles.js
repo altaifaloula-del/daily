@@ -2251,7 +2251,7 @@ table.tb.tb-fp{min-width:520px}
 .itip-in{display:inline-flex;vertical-align:middle}
 .itip-b,.rms .itip-b{width:44px;height:44px;min-width:44px;min-height:44px;max-width:none;margin:-11px;padding:0;border:0;background:transparent;display:inline-grid;place-items:center;cursor:pointer;
   color:var(--dim);border-radius:var(--r-full);font:inherit;-webkit-tap-highlight-color:transparent;flex-shrink:0}
-.itip-i{width:22px;height:22px;display:grid;place-items:center;border-radius:var(--r-full);border:1px solid var(--line-g);background:var(--ink3);
+.itip-i{width:22px;height:22px;display:grid;place-items:center;border-radius:var(--r-full);border:1.5px solid var(--dim);background:var(--ink3);
   transition:background var(--t-fast),color var(--t-fast),border-color var(--t-fast)}
 .itip-b:hover .itip-i,.itip-b.on .itip-i{border-color:var(--brass);color:var(--brass-t,var(--brass))}
 .itip-b.on .itip-i{background:var(--acc-soft)}
