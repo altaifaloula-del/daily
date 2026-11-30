@@ -2793,6 +2793,61 @@ test('v51.6 طباعة تقرير الإغلاق PDF: المستند وحده ب
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.82 هوامش الطباعة/PDF: @page كاملة بصناديق الهامش، المنصة مخفية، الحاوية بعرض الصفحة، رأس الجدول يتكرر، ولا تجاوز أفقي', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 1000 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.route(/fonts\.googleapis/, r => r.abort());
+  await p.goto(base + 'comp/Launcher'); await p.waitForTimeout(1200);
+  const org = { company: { name: 'منشأة تجريبية', taxNumber: '300000000000003' }, branches: [{ id: 'b1', name: 'فرع' }] };
+  const openDoc = (kind) => p.evaluate(({ kind, org }) => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; const M = window.__M;
+    document.querySelectorAll('.mz-docv').forEach(x => x.remove()); document.getElementById('mz-print')?.remove();
+    if (kind === 'long') { const rows = Array.from({ length: 140 }, (_, i) => '<tr><td>' + (1101 + i) + ' · حساب تجريبي</td><td class="n">' + (1000 + i).toFixed(2) + '</td><td class="n">0.00</td></tr>').join('');
+      M.printA4(org, 'ميزان المراجعة', 'فترة تجريبية', '<table><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th></tr></thead><tbody>' + rows + '</tbody></table>'); }
+    else { const C = Array.from({ length: 13 }, (_, i) => 'مركز ' + (i + 1)); const r = (n) => '<tr><td>حساب ' + n + '</td>' + C.map((_, i) => '<td class="n">' + (123456.78 + i).toLocaleString('en-US', { minimumFractionDigits: 2 }) + '</td>').join('') + '</tr>';
+      M.printA4(org, 'مراكز التكلفة', 'فترة تجريبية', '<table><thead><tr><th>الحساب</th>' + C.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>' + Array.from({ length: 8 }, (_, i) => r(i)).join('') + '</tbody></table>'); } }, { kind, org });
+  const state = () => p.evaluate(() => { const h = document.getElementById('mz-print'), r = h.shadowRoot, inn = r.querySelector('.mzp-root'), css = document.getElementById('mz-print-css');
+    const rules = [...css.sheet.cssRules].flatMap(x => x.cssRules ? [...x.cssRules] : [x]);
+    const pg = rules.filter(x => x.constructor.name === 'CSSPageRule').map(x => x.cssText);
+    return { pg, hideRule: rules.some(x => x.selectorText === 'body > :not(#mz-print)' || x.selectorText === 'body > *:not(#mz-print)'),
+      app: getComputedStyle(document.querySelector('.rms')).display, docv: getComputedStyle(document.querySelector('.mz-docv')).display, host: getComputedStyle(h).display,
+      hostW: h.getBoundingClientRect().width, innW: inn.getBoundingClientRect().width, pad: getComputedStyle(inn).paddingLeft + ' ' + getComputedStyle(inn).paddingRight,
+      thead: getComputedStyle(r.querySelector('thead')).display, fit: h.getAttribute('data-fit'), page: h.getAttribute('data-page'), zoom: Number(getComputedStyle(inn).zoom || 1),
+      over: inn.scrollWidth - inn.clientWidth }; });
+  // ١) تقرير طويل عمودي
+  await openDoc('long'); await p.waitForSelector('.mz-docv');
+  assert.equal(await p.locator('[data-docv-orient]').count(), 1, 'خيار الاتجاه في العارض'); assert.equal(await p.locator('[data-docv-margin]').count(), 1, 'خيار الهامش في العارض');
+  await p.click('.mz-docv button:has-text("طباعة")'); await p.waitForTimeout(400); await p.emulateMedia({ media: 'print' });
+  let s = await state();
+  assert.ok(s.pg.some(t => /size: a4( portrait)?;/i.test(t) && /margin: 10mm 10mm 12mm/.test(t) && /@bottom-center/.test(t)), '@page كاملة بصناديق الهامش: ' + s.pg.join(' | '));
+  assert.ok(s.pg.some(t => /margin: 10mm/.test(t)), 'هامش افتراضي');
+  assert.ok(s.hideRule, 'قاعدة إخفاء المنصة لم تبتلعها @page'); assert.equal(s.app, 'none', 'شاشة المنصة لا تُطبع'); assert.equal(s.docv, 'none'); assert.equal(s.host, 'block');
+  assert.equal(s.pad, '0px 0px', 'لا حشوة فوق هامش الصفحة'); assert.ok(Math.abs(s.innW - s.hostW) < 1, 'الحاوية بعرض الصفحة كاملًا ' + s.innW + '/' + s.hostW);
+  assert.equal(s.thead, 'table-header-group', 'رأس الجدول يتكرر'); assert.equal(s.fit, null, 'لا تصغير لجدول يتسع'); assert.equal(s.page, '210x297');
+  const pdf1 = await p.pdf({ preferCSSPageSize: true }); const n1 = (pdf1.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+  assert.ok(n1 >= 3, 'متعدد الصفحات: ' + n1);
+  assert.match(pdf1.toString('latin1'), /\/MediaBox \[0 0 59[45]\.\d+ 84[12]\.\d+\]/, 'A4 عمودي');
+  await p.emulateMedia({ media: 'screen' }); await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  // ٢) جدول عريض: لا يتسع عموديًا بـ80% ⇒ أفقي تلقائي مع تلميح في العارض، ولا تصغير تحت 75% (لا قص)
+  await openDoc('wide'); await p.waitForSelector('.mz-docv'); await p.waitForTimeout(500);
+  assert.match(await p.locator('[data-docv-hint]').innerText(), /أفقيًا/, 'تلميح التحويل إلى أفقي قبل الطباعة');
+  await p.click('.mz-docv button:has-text("طباعة")'); await p.waitForTimeout(400); await p.emulateMedia({ media: 'print' }); s = await state();
+  assert.equal(s.page, '297x210', 'أفقي تلقائيًا'); assert.equal(await p.evaluate(() => document.getElementById('mz-print').getAttribute('data-auto-orient')), 'landscape');
+  assert.ok(s.fit == null || Number(s.fit) >= 0.75, 'لا تصغير تحت 75%: ' + s.fit); assert.equal(s.zoom, s.fit == null ? 1 : Number(s.fit));
+  const pdf2 = await p.pdf({ preferCSSPageSize: true }); assert.equal((pdf2.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length, 1, 'لا صفحة فارغة زائدة');
+  await p.emulateMedia({ media: 'screen' }); await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  // «عمودي» صراحةً: يُحترم، والتصغير يقف عند 75% ثم التفاف نص الخلايا
+  await openDoc('wide'); await p.waitForSelector('.mz-docv'); await p.selectOption('[data-docv-orient]', 'portrait');
+  await p.click('.mz-docv button:has-text("طباعة")'); await p.waitForTimeout(400); await p.emulateMedia({ media: 'print' }); s = await state();
+  assert.equal(s.page, '210x297'); assert.equal(Number(s.fit), 0.75); assert.equal(await p.evaluate(() => document.getElementById('mz-print').getAttribute('data-wrap')), '1');
+  await p.emulateMedia({ media: 'screen' }); await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await openDoc('wide'); await p.waitForSelector('.mz-docv');
+  await p.selectOption('[data-docv-orient]', 'landscape'); await p.selectOption('[data-docv-margin]', 'narrow');
+  await p.click('.mz-docv button:has-text("طباعة")'); await p.waitForTimeout(400); await p.emulateMedia({ media: 'print' }); s = await state();
+  assert.equal(s.page, '297x210', 'أفقي'); assert.ok(s.pg.some(t => /size: a4 landscape/i.test(t))); assert.ok(s.pg.some(t => /margin: 5mm 5mm 10mm/.test(t)), 'هوامش ضيقة');
+  const pdf3 = await p.pdf({ preferCSSPageSize: true }); assert.match(pdf3.toString('latin1'), /\/MediaBox \[0 0 84[12]\.\d+ 59[45]\.\d+\]/, 'A4 أفقي');
+  await p.emulateMedia({ media: 'screen' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v51.8 التنقل بين أقسام التطبيق: السابق / التالي / رجوع — في المخزون والمحاسبة', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(base + 'comp/Inventory'); await p.waitForSelector('.secpager', { timeout: 15000 }); await settle(p);
