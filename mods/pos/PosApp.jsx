@@ -19,6 +19,7 @@ import { pcfPut, pcfRec } from '../../App.jsx';   // v56.56 (m1)
 import { tabPartVoid, tabRemainFree, tabRemainPay, tabCpHeldCarry } from '../../App.jsx';   // v56.58 إلغاء جزء التقسيم بالأصناف يعيد أصنافه للطاولة المفتوحة
 import { tabSplitEqual, tabPartTotals, tabPayWhole, tabCouponMove, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posRetEqItems } from '../../App.jsx';   // v56.56 التقسيم بالتساوي، تعارض دفع الحساب كاملًا، نقل الكوبون من الجزء الملغى
 import { posDevRegOn, posDevNoGet, posDevNoSet, posDevSrvTag, posDevKey, posDevTagPick, posDevRegApi, posShellOn, posSwSync, POS_SW_FLAG } from '../../App.jsx';   // v56.54 سجل الأجهزة وفتح التطبيق دون إنترنت (مُطفآن افتراضيًا)
+import { PosTileArt, tileArt, POS_ART_CSS } from './PosCatIcon.jsx';   // v56.84 أيقونات التصنيفات للمنتج بلا صورة (مطفأة افتراضيًا)
 import { posOffOn, POS_OB_USED, posObItem, posObSort, posStoreOpen, posLegacyQ, posObMigrate, posObRestore, posSyncRun, posSyncLogList, posSyncDelay, posSyncErr, posOffRetCheck, posOffRetPending, posOffRetReview, posLockRun, posOnMark, posOnFresh, posOnClear, posRetHashSrc, posOffRetAudit, posChainGaps } from '../../App.jsx';   // v56.53 العمل دون اتصال (مُطفأ افتراضيًا)
 
 /* v56.53 — صندوق الصادر (IndexedDB «muktasab-pos») حين org.posCfg.offline — بلا تفعيل لا يُفتح شيء ويبقى الطابور القديم حرفيًا.
@@ -565,7 +566,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     .pos-fab{display:flex;position:sticky;bottom:10px;z-index:55;width:100%;justify-content:space-between;align-items:center;min-height:58px;padding:0 18px;font-size:16px;font-weight:700;border-radius:14px;margin-top:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);background:var(--txt) !important;color:var(--ink2) !important;background-image:none !important}
     .pos-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
     .pos-tile-img{aspect-ratio:16/9}
-    .pos-head .pos-sub{max-width:180px}}`;
+    .pos-head .pos-sub{max-width:180px}}` + POS_ART_CSS;
   // v56.53: مع التفعيل — «لم يُرسل بعد: N» و«آخر مزامنة» وسجل المزامنة للمدير، ومرتجعات دون اتصال للمراجعة
   const obN = offOn ? OB.count() + (localShift && localShift.branchId === (br || {}).id ? 1 : 0) : 0;
   const hhmm = (t) => t ? new Date(t).toTimeString().slice(0, 5) : '';
@@ -774,7 +775,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
               <button className={'btn sm' + (!cat ? ' pri' : ' gh')} onClick={() => setCat('')}>الكل</button>
               {cats.map(c => <button key={c} className={'btn sm' + (cat === c ? ' pri' : ' gh')} onClick={() => setCat(c)}>{c}</button>)}
             </div>
-            <div className="pos-tiles">{shown.map(p => { const tg = tileTag(p); const inCart = cart.filter(l => l.productId === p.id).reduce((a, l) => a + l.qty, 0); return <button key={p.id} className={'pos-tile' + (inCart ? ' on' : '') + (p.img && !noImg ? ' has-img' : '')} onClick={() => add(p)}>{p.img && !noImg && <img className={'pos-tile-img' + (/^data:image\/(webp|png)/.test(p.img) ? ' cut' : '')} src={p.img} alt="" loading="lazy" draggable={false} />}{tg && <i style={{ fontStyle: 'normal', fontSize: 10, background: 'var(--mint)', color: '#fff', borderRadius: 6, padding: '1px 6px', alignSelf: 'center' }}>🏷 {tg}</i>}<b>{p.name}</b><span className="pos-tile-f"><span className="num">{money(p.sellPrice)}</span>{inCart > 0 && <span className="num pos-qty" dir="ltr" style={{ unicodeBidi: 'isolate' }}>×{inCart}</span>}</span></button>; })}</div>
+            <div className="pos-tiles">{shown.map(p => { const tg = tileTag(p); const inCart = cart.filter(l => l.productId === p.id).reduce((a, l) => a + l.qty, 0); const art = tileArt(p, cfg); return <button key={p.id} className={'pos-tile' + (inCart ? ' on' : '') + (art ? ' has-img' : '')} onClick={() => add(p)}>{art && art.kind !== 'img' && <PosTileArt art={art} />}{p.img && !noImg && <img className={'pos-tile-img' + (/^data:image\/(webp|png)/.test(p.img) ? ' cut' : '')} src={p.img} alt="" loading="lazy" draggable={false} />}{tg && <i style={{ fontStyle: 'normal', fontSize: 10, background: 'var(--mint)', color: '#fff', borderRadius: 6, padding: '1px 6px', alignSelf: 'center' }}>🏷 {tg}</i>}<b>{p.name}</b><span className="pos-tile-f"><span className="num">{money(p.sellPrice)}</span>{inCart > 0 && <span className="num pos-qty" dir="ltr" style={{ unicodeBidi: 'isolate' }}>×{inCart}</span>}</span></button>; })}</div>
             {!shown.length && (q.trim() || cat ? <div className="card"><div className="empty">لا نتائج.</div></div>
               : <PosQuickProducts org={org} commitOrg={commitOrg} say={say} canAdd={!!R.admin} />)}
             {!!shown.length && R.admin && <div><button className="btn sm gh" onClick={() => setQuickP(x => !x)}><Plus size={12} />إضافة/تسعير أصناف</button></div>}

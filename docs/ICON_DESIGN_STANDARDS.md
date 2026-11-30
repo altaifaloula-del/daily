@@ -69,6 +69,19 @@
 | رفض | `XCircle` |
 | تحديث | `RefreshCw` |
 
+### تصنيفات المطعم في نقطة البيع (v56.84 — `mods/pos/PosCatIcon.jsx`)
+| المعنى | الأيقونة |
+|---|---|
+| قهوة وشاي | `Coffee` |
+| مشروبات وعصائر | `CupSoda` |
+| برجر | `Burger` (مخصّصة بمواصفة lucide — غائبة عن 0.469. ثلاث طبقات بفراغ صافٍ 2px: قبة حتى y=9، لحم خط عند y=13، قاعدة من y=17؛ بلا سمسم. مختبرة على 16/22/32 فاتح وداكن) |
+| بيتزا · ساندويتش · دجاج · لحوم · مشويات | `Pizza` · `Sandwich` · `Drumstick` · `Beef` · `Flame` |
+| أسماك · سلطات · حلويات · دونات · كوكيز · آيس كريم | `Fish` · `Salad` · `CakeSlice` · `Donut` · `Cookie` · `IceCreamCone` |
+| مقبلات · إفطار · أرز · شوربات · معجنات · خبز | `Utensils` · `EggFried` · `CookingPot` · `Soup` · `Croissant` · `Wheat` |
+| وجبات أطفال · إضافات وصوصات · فواكه · صحي · وجبات رئيسية | `ToyBrick` · `Droplets` · `Apple` · `Leaf` · `HandPlatter` |
+
+ملاحظات المعنى: `ToyBrick` بدل `Baby` (كانت تُقرأ «رضيع»). `HandPlatter` (طبق مُقدَّم) للوجبات الرئيسية كي لا تشتبه بـ`Utensils` للمقبلات. `Droplets` للصوصات باقية لعدم وجود أيقونة صوص في lucide-react 0.469 (`Popcorn` و`Milk` و`FlaskRound` و`Pipette` معانيها أبعد).
+
 ### الحالات
 نجاح `CheckCircle2` (أخضر) · تحذير `AlertTriangle` (كهرماني) · خطأ `XCircle` (وردي) · معلومات `Info` (أزرق تقني) · قيد الانتظار `Clock`.
 

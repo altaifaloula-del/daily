@@ -54,7 +54,8 @@ import * as P50 from './b48-finimmut.js';   // v56.79 قرار المالك O1
 import * as P51 from './b48-homereorder.js';   // v56.80
 import * as P52 from './b48e-eosb.js';   // v56.81 نهاية الخدمة
 import * as P53 from './b49-hrrecords.js';   // v56.83 سجلات الموارد البشرية المحمية ورقابة حذف الحضور والنقاط
-const parts = [P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17, P18, P19, P20, P21, P22, P23, P24, P25, P26, P27, P28, P29, P30, P31, P32, P33, P34, P35, P36, P37, P38, P39, P40, P41, P42, P43, P44, P45, P46, P47, P48, P49, P50, P51, P52, P53];
+import * as P54 from './b50-poscaticons.js';   // v56.84 أيقونات تصنيفات نقطة البيع
+const parts = [P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17, P18, P19, P20, P21, P22, P23, P24, P25, P26, P27, P28, P29, P30, P31, P32, P33, P34, P35, P36, P37, P38, P39, P40, P41, P42, P43, P44, P45, P46, P47, P48, P49, P50, P51, P52, P53, P54];
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
