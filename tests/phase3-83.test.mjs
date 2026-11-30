@@ -9,7 +9,7 @@
  * كل البيانات وهمية.
  */
 // v56.83 (قرار المالك 4): يوم العمل ثابت بتوقيت الرياض مستقلًا عن ساعة الجهاز — الملف يعمل بأي TZ، واختبار E1–E7 يبدّل TZ داخل العملية (الرياض، UTC، نيويورك) ويقارن
-import { test, before } from 'node:test';
+import { test, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildEngine } from './build-engine.mjs';
@@ -494,4 +494,26 @@ test('مراجعة التصميم 5: «إلغاء» المالي بمفتاح ت
   const b48 = (await import('../i18n-en/b48-finimmut.js')).default; assert.equal(b48['إلغاء'], undefined, 'لا Void عامًا'); assert.equal(b48[E.FI_VOID_KEY], 'Void');
   assert.match(fs.readFileSync('i18n.js', 'utf8'), /'إلغاء': 'Cancel'/);
   assert.match(fs.readFileSync('mods/hr/Payroll.jsx', 'utf8'), /data-fi-void-adv title="[^"]*">\{fiVoidLbl\(\)\}<\/button>/); assert.match(fs.readFileSync('mods/inv/Partners.jsx', 'utf8'), /data-fi-void>\{fiVoidLbl\(\)\}<\/button>/);
+});
+
+/* v56.87 (إصلاح خلل منتج من v56.83): سجل الحضور يرشّح بيوم الرياض (attDay) لكن افتراضي «من/إلى» كان today() بيوم الجهاز،
+   فعلى جهاز بتوقيت آخر (مثل UTC) بين 00:00 و03:00 بالرياض تختفي أحداث اليوم — ومنها علامة «للمراجعة» للوردية الأطول من 12 ساعة.
+   وكذلك شهر مسير الإضافي الافتراضي في أول الشهر. الحالة: الرياض 2026-12-01 01:08 = 2026-11-30T22:08Z. */
+test('v56.87 حافة 00:00–03:00 بالرياض: «اليوم» الافتراضي لسجل الحضور وشهر الإضافي بيوم الرياض على أي منطقة جهاز', () => {
+  const TZ0 = process.env.TZ; mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-30T22:08:00Z') });
+  try {
+    const t = Date.now(), L = [att('r-in', new Date(t - 14 * 3600e3).toISOString(), 'in'), att('r-out', new Date(t - 3600e3).toISOString(), 'out')];
+    for (const tz of ['UTC', 'Asia/Riyadh', 'America/New_York']) { process.env.TZ = tz;
+      assert.equal(E.attToday(), '2026-12-01', tz + ': اليوم بالرياض');
+      const out = [...E.attLongOuts(L).keys()]; assert.deepEqual(out.map(x => x.id), ['r-out'], tz + ': وردية 13 ساعة للمراجعة'); assert.equal(E.attLongOuts(L).get(out[0]), 13 * 60);
+      // مرشح السجل كما في Attendance.jsx بالافتراضي الجديد: حدث الانصراف (00:08 بالرياض) ظاهر في يوم اليوم
+      const td = E.attToday(); assert.deepEqual(L.filter(ev => E.attDay(ev.at) >= td && E.attDay(ev.at) <= td).map(x => x.id), ['r-out'], tz);
+      const p = E.attKioskPlan([att('k', new Date(t - 15 * 3600e3).toISOString(), 'in')], 'e1'); assert.deepEqual([p.type, p.ask, p.ageH], ['out', true, 15], tz + ': سؤال الكشك');
+    }
+    process.env.TZ = 'UTC'; assert.equal(E.today(), '2026-11-30', 'يوم الجهاز (UTC) يتأخر يومًا — سبب الخلل');
+    const td = E.today(); assert.deepEqual(L.filter(ev => E.attDay(ev.at) >= td && E.attDay(ev.at) <= td).map(x => x.id), ['r-in'], 'بالافتراضي القديم يظهر دخول الأمس ويختفي الانصراف (00:08) وعلامته');
+  } finally { mock.timers.reset(); if (TZ0 === undefined) delete process.env.TZ; else process.env.TZ = TZ0; }
+  const at = fs.readFileSync('mods/hr/Attendance.jsx', 'utf8'), ot = fs.readFileSync('mods/hr/OvertimeSheet.jsx', 'utf8');
+  assert.match(at, /useState\(attToday\(\)\);\n\s*const \[logTo, setLogTo\] = useState\(attToday\(\)\)/, 'افتراضي «من/إلى» = attToday()');
+  assert.doesNotMatch(at, /useState\(today\(\)\)/); assert.match(ot, /useState\(attToday\(\)\.slice\(0, 7\)\)/, 'شهر الإضافي = شهر الرياض'); assert.doesNotMatch(ot, /useState\(today\(\)/);
 });

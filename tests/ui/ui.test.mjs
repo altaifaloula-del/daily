@@ -32,12 +32,18 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-const open = async (ctxOpt, hash) => {
-  const ctx = await browser.newContext(ctxOpt); const p = await ctx.newPage(); const errs = [];
+const open = async (ctxOpt, hash, clk) => {
+  const ctx = await clockCtx(ctxOpt, clk); const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
   await p.goto(base + hash); await p.waitForTimeout(400); await settle(p);
   return { p, errs, ctx };
 };
+/* v56.87 (إصلاح v56.83): سياق بساعة جهاز مثبّتة البداية (الوقت يجري والمؤقتات تعمل) ومنطقة جهاز محددة — لا اعتماد على ساعة المشغّل.
+   ATT_CLOCKS: 01:08 بالرياض (بعد منتصف الليل، وهو أيضًا أول الشهر) على جهاز UTC وجهاز الرياض، و12:00 بالرياض. */
+const clockCtx = async (ctxOpt, clk) => { const ctx = await browser.newContext(clk ? { ...ctxOpt, timezoneId: clk.tz } : ctxOpt); if (clk) await ctx.clock.setSystemTime(new Date(clk.at)); return ctx; };
+const ATT_CLOCKS = [{ name: 'الرياض 01:08 على جهاز UTC', at: '2026-11-30T22:08:00Z', tz: 'UTC' }, { name: 'الرياض 12:00 على جهاز UTC', at: '2026-11-30T09:00:00Z', tz: 'UTC' }, { name: 'الرياض 01:08 على جهاز الرياض', at: '2026-11-30T22:08:00Z', tz: 'Asia/Riyadh' }];
+/** يوم الرياض المتوقع لبداية الساعة المثبّتة (حساب مستقل عن كود التطبيق) */
+const ryDay = (clk) => new Date(Date.parse(clk.at) + 3 * 3600e3).toISOString().slice(0, 10);
 // انتظار انتهاء تحميل التطبيقات الكسولة (مؤشر «جارٍ تحميل التطبيق…»)
 const settle = async (p) => { await p.waitForFunction(() => !document.querySelector('.mod-loading'), null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(150); };
 const say = (p) => p.evaluate(() => window.lastSay);
@@ -6274,8 +6280,8 @@ test('v56.83 مراجعة التصميم 2: بطاقتا سجلات الموار
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.83 تحذير الكشك (قرار المالك ج): النوع ظاهر قبل التسجيل، ودخول مفتوح أقدم من 12 ساعة ⇒ اختيار «وردية جديدة» يسجّل دخولًا؛ والوردية الأطول من 12 ساعة «للمراجعة» في السجل ومسير الإضافي', async () => {
-  let { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/hr:attendance');
+for (const C of ATT_CLOCKS) test('v56.83 تحذير الكشك (قرار المالك ج): النوع ظاهر قبل التسجيل، ودخول مفتوح أقدم من 12 ساعة ⇒ اختيار «وردية جديدة» يسجّل دخولًا؛ والوردية الأطول من 12 ساعة «للمراجعة» في السجل ومسير الإضافي — ' + C.name, async () => {
+  let { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/hr:attendance', C);
   await p.evaluate(async () => { const M = window.__M, h = await M.sha('1234'), at = new Date(Date.now() - 15 * 3600e3).toISOString();
     window.setOps(o => ({ ...o, hrPins: [{ id: 'pn1', branchId: 'b1', employeeId: 'e1', pinHash: h }], attendanceEvents: [{ id: 'k-open', branchId: 'b1', branchName: 'عم قاسم طيبة', employeeId: 'e1', employeeName: 'أحمد علي', type: 'in', at, via: 'pin' }] })); });
   await p.waitForTimeout(300);
@@ -6302,12 +6308,14 @@ test('v56.83 تحذير الكشك (قرار المالك ج): النوع ظاه
   await p.evaluate(() => { const t = Date.now(); window.setOps(o => ({ ...o, attendanceEvents: [{ id: 'r-in', branchId: 'b1', branchName: 'عم قاسم طيبة', employeeId: 'e1', employeeName: 'أحمد علي', type: 'in', at: new Date(t - 14 * 3600e3).toISOString(), via: 'pin' },
     { id: 'r-out', branchId: 'b1', branchName: 'عم قاسم طيبة', employeeId: 'e1', employeeName: 'أحمد علي', type: 'out', at: new Date(t - 3600e3).toISOString(), via: 'pin' }] })); });
   await p.locator('button:has-text("سجل الحضور")').click(); await p.waitForTimeout(300);
-  await p.locator('input[type=date]').first().fill(await p.evaluate(() => new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10))); await p.waitForTimeout(300);
+  assert.deepEqual(await p.locator('input[type=date]').evaluateAll(n => n.slice(0, 2).map(x => x.value)), [ryDay(C), ryDay(C)], 'السجل يفتح على يوم الرياض لا يوم الجهاز');
+  await p.locator('input[type=date]').first().fill(await p.evaluate(() => window.__M.attDay(new Date(Date.now() - 3 * 864e5).toISOString()))); await p.waitForTimeout(300);
   assert.equal(await p.locator('[data-att-review]').count(), 1); assert.match(await p.locator('[data-att-review]').getAttribute('title'), /وردية 13 ساعة — أطول من 12 ساعة/);
   assert.equal(await p.locator('[data-att-review]').innerText(), 'للمراجعة · 13 س', 'المدة ظاهرة لا في التلميح وحده');
   assert.deepEqual(errs, []); await ctx.close();
   // مسير الإضافي: العلامة قبل الاعتماد
-  ({ p, errs, ctx } = await open({ viewport: { width: 1400, height: 1000 } }, 'live/Hub/admin/hr:overtime'));
+  ({ p, errs, ctx } = await open({ viewport: { width: 1400, height: 1000 } }, 'live/Hub/admin/hr:overtime', C));
+  assert.equal(await p.locator('input[type=month]').first().inputValue(), ryDay(C).slice(0, 7), 'مسير الإضافي يفتح على شهر الرياض');
   const ym = await p.evaluate(() => { const t = Date.now(); window.setOps(o => ({ ...o, attendanceEvents: [{ id: 'r-in', branchId: 'b1', employeeId: 'e1', type: 'in', at: new Date(t - 14 * 3600e3).toISOString() }, { id: 'r-out', branchId: 'b1', employeeId: 'e1', type: 'out', at: new Date(t - 3600e3).toISOString() }] }));
     return window.__M.attDay(new Date(t - 14 * 3600e3).toISOString()).slice(0, 7); });
   await p.locator('input[type=month]').first().fill(ym); await p.waitForTimeout(400);
@@ -6339,8 +6347,8 @@ test('v56.83 زر «إنشاء علامات الأشهر السابقة» (قر�
     assert.equal(await r.p.locator('[data-opsh-marks]').count(), 0, who + ' لا يرى الزر'); assert.deepEqual(r.errs, [], who); await r.ctx.close(); }
 });
 
-test('v56.83 مراجعة التصميم 5: «إلغاء» العام = Cancel بالإنجليزية (حوار الكشك، ومعاينة العلامات وتأكيدها)، وزر الإلغاء المالي (كشف حساب المورد) يبقى Void — وعلامات المراجعة والمعاينة بلا عربي', async () => {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+for (const C of ATT_CLOCKS) test('v56.83 مراجعة التصميم 5: «إلغاء» العام = Cancel بالإنجليزية (حوار الكشك، ومعاينة العلامات وتأكيدها)، وزر الإلغاء المالي (كشف حساب المورد) يبقى Void — وعلامات المراجعة والمعاينة بلا عربي — ' + C.name, async () => {
+  const ctx = await clockCtx({ viewport: { width: 1440, height: 1000 } }, C); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
   const errs = []; const pg = async (h) => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {})); await p.goto(base + h); await p.waitForTimeout(500); await settle(p); return p; };
   const AR = /[\u0600-\u06FF]/;
   // ١) حوار الكشك (جهاز الفرع)
@@ -6356,7 +6364,8 @@ test('v56.83 مراجعة التصميم 5: «إلغاء» العام = Cancel �
   // علامة المراجعة بالإنجليزية بمدتها
   await p.evaluate(() => { const t = Date.now(); window.setOps(o => ({ ...o, attendanceEvents: [{ id: 'r-in', branchId: 'b1', branchName: 'x', employeeId: 'e1', employeeName: 'e', type: 'in', at: new Date(t - 14 * 3600e3).toISOString() }, { id: 'r-out', branchId: 'b1', branchName: 'x', employeeId: 'e1', employeeName: 'e', type: 'out', at: new Date(t - 3600e3).toISOString() }] })); });
   await p.locator('button:has-text("Attendance log")').first().click(); await p.waitForTimeout(300);
-  await p.locator('input[type=date]').first().fill(await p.evaluate(() => new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10))); await p.waitForTimeout(400);
+  assert.deepEqual(await p.locator('input[type=date]').evaluateAll(n => n.slice(0, 2).map(x => x.value)), [ryDay(C), ryDay(C)], 'السجل يفتح على يوم الرياض');
+  await p.locator('input[type=date]').first().fill(await p.evaluate(() => window.__M.attDay(new Date(Date.now() - 3 * 864e5).toISOString()))); await p.waitForTimeout(400);
   assert.equal((await p.locator('[data-att-review]').innerText()).trim(), 'To review · 13 h'); assert.equal(await p.locator('[data-att-review]').getAttribute('title'), 'Shift 13 h — longer than 12 hours');
   await p.close();
   // ٢) مسير الإضافي: العلامة نصًّا واحدًا مترجمًا
