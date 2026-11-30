@@ -18,6 +18,7 @@ import { canEditRec, autoCfgOf, poSuggestions, DocLink, RowGrip, moveIdx, projLi
 import { cloud, bfKey } from '../../storage';
 import { ExpImport } from './ExpImport.jsx';   // v53.1
 import { PurchaseCfgEditor } from './PurchaseCfg.jsx';   // v56.74 نموذج إعدادات المشتريات (مشترك مع إعدادات التطبيق)
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, setTab: goTab, billOnly }) {
   const [tab, setTab] = useState('inv');
@@ -1093,12 +1094,12 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               </tbody>
             </table>
           </div>
-          <div className="note" style={{ marginTop: 10 }}>
+          <InfoNote t="الربط التلقائي بمصروفات الورديات" className="note" style={{ marginTop: 10 }}>
             🔗 <b>الربط التلقائي (v8.1):</b> كل مصروف آجل مربوط بمورد في وردية معتمدة يظهر هنا فاتورةً
             باستحقاق = تاريخ الوردية + مهلة المورد — بأثر رجعي على كل الورديات السابقة.
             قيدها المحاسبي هو قيد الوردية نفسه (لا ازدواج)، وسدادها من هنا يتولد قيده (ذمم الموردين / البنك)
             ويظهر في كشف المورد بدفتر الشركاء.
-          </div>
+          </InfoNote>
         </div>
       )}
 
@@ -1564,9 +1565,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               <option value="1101">نقداً من الخزينة الرئيسية</option>
             </select>
           </Field>
-          <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 4, lineHeight: 1.7 }}>
+          <InfoNote t="أوامر الشراء" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 4, lineHeight: 1.7 }}>
             يُقيَّد السداد على المصدر المختار في المحاسبة تلقائيًا. للفاتورة الواحدة المسدَّدة على دفعات، يُعتمد مصدر آخر دفعة لكامل سداداتها.
-          </div>
+          </InfoNote>
         </Modal>
       )}
     </div>

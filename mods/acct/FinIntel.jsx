@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Scale, AlertTriangle, CheckCircle2, Download, Info } from 'lucide-react';
 import { finAnalyze, money, today, exportExcel, Kpi } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const RISK = { low: ['b-mint', 'منخفضة'], medium: ['b-amber', 'متوسطة'], high: ['b-rose', 'مرتفعة'], na: ['b-dim', '—'] };
 const ST = { ok: ['b-mint', 'محسوبة'], limited: ['b-amber', 'محدودة'], insufficient: ['b-rose', 'بيانات ناقصة'], undefined: ['b-dim', 'غير معرّفة'] };
@@ -66,6 +67,6 @@ export function FinIntel({ org, ops, myBranches }) {
             </td></tr>}
           </React.Fragment>)}</tbody></table></div>
       </div>)}
-      <div className="hint">الحدود الإرشادية عامة وقابلة للتعديل، وليست معايير رسمية. الأرقام من نفس القيود التي يبني منها النظام الميزان وقائمة الدخل.</div>
+      <InfoNote t="اكتمال البيانات" className="hint">الحدود الإرشادية عامة وقابلة للتعديل، وليست معايير رسمية. الأرقام من نفس القيود التي يبني منها النظام الميزان وقائمة الدخل.</InfoNote>
     </div>);
 }

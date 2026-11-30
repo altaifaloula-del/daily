@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Building2, Store, Landmark, Plus, Settings, Trash2, Check } from 'lucide-react';
 import { Field, Kpi, Modal, NationalAddressFields, ROLES, branchEntityId, countedClosing, entityById, entityList, fmtNA, isoD, money, multiEntityOn, naClean, naErr, naHas, sum } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function EntitiesCenter({ org, ops, me, myBranches, scoped, commitOrg, say }) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -146,11 +147,11 @@ export function EntitiesCenter({ org, ops, me, myBranches, scoped, commitOrg, sa
           </div>
           <NationalAddressFields value={ef.na} legacy={ef.address} onChange={na => setEf(f => ({ ...f, na }))} />
           {!naHas(ef.na) && !!ef.address && <Field label="العنوان القديم (نص حر) — يُستبدل بالحقول أعلاه"><input className="inp" value={ef.address || ''} onChange={e => setEf({ ...ef, address: e.target.value })} /></Field>}
-          {ef.primary && <div className="note" style={{ marginTop: 10 }}>هذه بيانات منشأتك الرئيسية (تُستخدم في الفواتير والتقارير) — تعديلها هنا يعدّل «بيانات الشركة».</div>}
+          {ef.primary && <InfoNote t="النظرة الموحّدة للمنشآت" className="note" style={{ marginTop: 10 }}>هذه بيانات منشأتك الرئيسية (تُستخدم في الفواتير والتقارير) — تعديلها هنا يعدّل «بيانات الشركة».</InfoNote>}
         </Modal>
       )}
 
-      <div className="note">💡 المنشأة الرئيسية هي منشأتك الحالية بلا أي تغيير. أضِف منشأة فقط إن كنت تدير أكثر من كيان قانوني؛ عندها تظهر خيارات المنشأة في <b>فاتورة زاتكا</b> و<b>منشئ التقارير</b>. الفروع غير المُسندة تبقى ضمن الرئيسية.</div>
+      <InfoNote t="النظرة الموحّدة للمنشآت" className="note">💡 المنشأة الرئيسية هي منشأتك الحالية بلا أي تغيير. أضِف منشأة فقط إن كنت تدير أكثر من كيان قانوني؛ عندها تظهر خيارات المنشأة في <b>فاتورة زاتكا</b> و<b>منشئ التقارير</b>. الفروع غير المُسندة تبقى ضمن الرئيسية.</InfoNote>
     </div>
   );
 }

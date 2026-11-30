@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScanLine, Printer, Check, Trash2, Plus, ChefHat, QrCode, PenLine, List, ClipboardList, X, BarChart3 } from 'lucide-react';
 import { prepWasteStats, itemAvgCosts, printA4, money, arDate, ROLES, normScan, Field, Kpi, Modal, PREP_ST, WASTE_REASONS, nowISO, prepBatchState, prepItemOf, prepShelfH, q3, submitWaste, today, uid, whName } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const pad = (n) => String(n).padStart(2, '0');
 export const fmtDT = (iso) => { const d = new Date(iso); if (isNaN(d)) return '—'; return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
@@ -306,7 +307,7 @@ export function PrepBatches({ org, ops, me, commit, say, whId, branchId, canAct 
           </div>
           {(() => { const mk = new Date(pv.made), ex = new Date(pv.exp); const ok = !isNaN(mk) && !isNaN(ex);
             return ok ? <LabelPreview b={pv.isNew ? { code: 'P0000000000', name: pv.name, unit: pv.unit, qty: pv.qty, by: me.name, madeAt: mk.toISOString(), expAt: ex.toISOString() } : pv.b} show={{ made: pv.showMade, exp: pv.showExp, by: pv.showBy }} size={pv.size} /> : null; })()}
-          {pv.isNew && <div className="hint">الانتهاء يُحسب آليًا من وقت الإنتاج + مدة الصلاحية، ويمكن تقديمه فقط (لا يُمدَّد بعد المدة).</div>}
+          {pv.isNew && <InfoNote t="سجل جرد الرف" className="hint">الانتهاء يُحسب آليًا من وقت الإنتاج + مدة الصلاحية، ويمكن تقديمه فقط (لا يُمدَّد بعد المدة).</InfoNote>}
         </Modal>
       )}
 

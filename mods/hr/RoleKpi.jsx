@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { TrendingUp, FileText, Check, Trash2, Plus } from 'lucide-react';
 import { Field, ROLES, defaultHrPolicies, defaultRoleKpis, kpiAchievement, nowISO, roleKpisFor, today, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function RoleKpi({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -119,7 +120,7 @@ export function RoleKpi({ org, ops, me, myBranches, commit, commitOrg, say }) {
         <div className="grid" style={{ gap: 12 }}>
           <div className="card">
             <div className="card-t" style={{ marginBottom: 6 }}><TrendingUp size={15} color="var(--brass)" />تفعيل المحور في درجة الأداء</div>
-            <div className="note" style={{ marginBottom: 8 }}>عند التفعيل يُضاف «مؤشرات الدور» محورًا خامسًا في درجة الأداء المركّبة (م7) بالوزن المحدَّد — تُطبَّع الدرجة تلقائيًا مع بقية المحاور المتوفّرة. مُعطَّل افتراضيًا كي لا يغيّر أي درجة قائمة قبل مراجعتك.</div>
+            <InfoNote t="تفعيل المحور في درجة الأداء" className="note" style={{ marginBottom: 8 }}>عند التفعيل يُضاف «مؤشرات الدور» محورًا خامسًا في درجة الأداء المركّبة (م7) بالوزن المحدَّد — تُطبَّع الدرجة تلقائيًا مع بقية المحاور المتوفّرة. مُعطَّل افتراضيًا كي لا يغيّر أي درجة قائمة قبل مراجعتك.</InfoNote>
             <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <label className="row" style={{ gap: 6, cursor: 'pointer' }}><input type="checkbox" checked={!!cf.roleKpiEnabled} onChange={e => setCf(x => ({ ...x, roleKpiEnabled: e.target.checked }))} /><b>تفعيل محور مؤشرات الدور في الدرجة</b></label>
               <Field label="وزن المحور"><input className="inp n" style={{ width: 100 }} inputMode="numeric" value={cf.roleKpiWeight} onChange={e => setCf(x => ({ ...x, roleKpiWeight: e.target.value.replace(/\D/g, '') }))} /></Field>
@@ -127,7 +128,7 @@ export function RoleKpi({ org, ops, me, myBranches, commit, commitOrg, say }) {
           </div>
           <div className="card">
             <div className="card-t" style={{ marginBottom: 6 }}><FileText size={15} color="var(--brass)" />مكتبة مؤشرات الأداء لكل دور</div>
-            <div className="note" style={{ marginBottom: 8 }}>عرّف مؤشرات كل مسمى وظيفي وهدفه ووزنه واتجاهه (الأعلى/الأقل أفضل). «المسميات» مفصولة بفواصل — فارغة تعني «لكل المسميات». الوزن نسبي داخل مؤشرات الموظف نفسه.</div>
+            <InfoNote t="مكتبة مؤشرات الأداء لكل دور" className="note" style={{ marginBottom: 8 }}>عرّف مؤشرات كل مسمى وظيفي وهدفه ووزنه واتجاهه (الأعلى/الأقل أفضل). «المسميات» مفصولة بفواصل — فارغة تعني «لكل المسميات». الوزن نسبي داخل مؤشرات الموظف نفسه.</InfoNote>
             <div className="grid" style={{ gap: 8 }}>
               {cf.kpis.map((k, i) => (
                 <div key={i} className="card" style={{ padding: 10, border: '1px solid var(--frame-o)' }}>

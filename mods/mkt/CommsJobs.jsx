@@ -5,6 +5,7 @@
 import React, { useState, useMemo } from 'react';
 import { Field, Modal, makeXlsx, nowISO, uid, logAudit, commsCfgOf, smsParts, COMMS_KINDS, COMMS_JOB_ST, commsSendOn, commsCanApprove, commsFilterOf, commsJobErr, commsAudience, commsJobMove, commsNextNo, commsApi, mktCanExport, dtLocal } from '../../App.jsx';
 import { MessageSquare, Download } from 'lucide-react';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const dl = (name, rows) => { try { const blob = makeXlsx([{ name: name.slice(0, 30), rows }]); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name + '.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000); } catch { /* */ } };
 const SK = { noConsent: 'بلا موافقة', optOut: 'طلبوا الإيقاف', cap: 'بلغوا الحد الشهري', invalid: 'رقم غير صالح', noPhone: 'بلا جوال' };
@@ -103,11 +104,11 @@ export function CommsJobs({ org, ops, loy, me, commit, say, canApp }) {
         <div className="note" style={{ marginTop: 6 }}>{f.kind === 'campaign' ? 'الحملة تصل للموافقين صراحةً على الرسائل فقط، بلا من طلب الإيقاف، وبحد ' + C.maxPerMonth + ' رسائل تسويقية للرقم شهريًا (الحملات وإشعارات الولاء معًا).' : f.kind === 'loy' ? 'إشعار الولاء يصل لأعضاء الولاء الموافقين فقط، ويُحسب مع الحملات ضمن حد ' + C.maxPerMonth + ' رسائل تسويقية للرقم شهريًا. انتهاء النقاط يتطلب ضبط مدة صلاحية النقاط في إعداد الولاء.' : 'تذكير الاستحقاق رسالة خدمية لعملاء الآجل (فواتير المبيعات وفواتير الكاشير المرحّلة) بمتبقٍّ أكبر من صفر — لا تحتاج موافقة تسويقية لكنها تحترم الإيقاف. المتغيرات {amount} و{due}.'}</div>
         {f.tplId && (() => { const t = C.templates.find(x => x.id === f.tplId); const one = t ? smsParts(t.body + (C.optOutText ? '\n' + C.optOutText : '')) : null; return one ? <div style={{ fontSize: 12, color: 'var(--dim)', marginTop: 4 }}>القالب مع نص الإيقاف: <span className="num">{one.chars}</span> حرفًا تقريبًا قبل المتغيرات</div> : null; })()}
         <AudienceBox A={fAud} />
-        {fAud && !fAud.capChecked && <div style={{ fontSize: 11, color: 'var(--faint)', marginTop: 4 }} data-cmscapnote>الحد الشهري لكل رقم يُطبَّق عند الإرسال في الخادم من سجل الإرسال، فقد يقل العدد الفعلي.</div>}
+        {fAud && !fAud.capChecked && <InfoNote t="دفعة رسائل جديدة" style={{ fontSize: 11, color: 'var(--faint)', marginTop: 4 }} data-cmscapnote>الحد الشهري لكل رقم يُطبَّق عند الإرسال في الخادم من سجل الإرسال، فقد يقل العدد الفعلي.</InfoNote>}
       </div>
     </Modal>}
     {prev && <Modal title={'معاينة الجمهور — ' + prev.no} icon={MessageSquare} onClose={() => setPrev(null)} wide>
-      <div className="note">محسوبة الآن من البيانات الحالية، والخادم يعيد حسابها عند الإرسال.</div>
+      <InfoNote t="دفعات الرسائل" className="note">محسوبة الآن من البيانات الحالية، والخادم يعيد حسابها عند الإرسال.</InfoNote>
       <AudienceBox A={commsAudience(org, ops, loy, prev, Date.now())} />
     </Modal>}
   </div>);

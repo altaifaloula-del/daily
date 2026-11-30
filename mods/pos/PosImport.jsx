@@ -4,6 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { Upload, Scale, Check, FileText, Download, Clock, ChevronDown, Plus } from 'lucide-react';
 import { APPS, Field, Kpi, importDraftClosing, PAY_GUESS, arDate, makeXlsx, money, nowISO, parseCsvGrid, parseXlsxGrid, periodLocked, piAggregate, piCutoff, piDetect, piNorm, posR2, posRecon, sha256Hex, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const ST = { match: ['b-mint', 'مطابق'], mix: ['b-amber', 'الإجمالي مطابق وتوزيع الدفع مختلف'], diff: ['b-rose', 'فرق'], noclose: ['b-dim', 'لا إغلاق'] };
 const bare = (s) => piNorm(s).replace(/^(فرع|فرغ|فرح|branch)\s*/, '').trim();   // «فرغ النسيم» ← «النسيم»
@@ -151,7 +152,7 @@ export function PosImport({ org, ops, me, myBranches, commit, commitOrg, say }) 
           {plan.locked.length > 0 && <span className="badge b-amber">{plan.locked.length} يوم في شهر مقفل لن يُحفظ ({[...new Set(plan.locked.map(x => x.date.slice(0, 7)))].join('، ')})</span>}
           {plan.unmapped > 0 && <span className="badge b-rose">{plan.unmapped} فاتورة لفرع غير مربوط لن تُحفظ — اربطه من «ربط الفروع» أعلاه</span>}
         </div>}
-        <div className="note" style={{ marginTop: 8 }}>الفرق = الإغلاق − نقطة البيع. «توزيع مختلف» يعني أن الإجمالي مطابق لكن الكاشير سجّل جزءًا من الشبكة نقدًا أو العكس — راجع عدّ الصندوق وتقرير جهاز الشبكة. الحفظ لا يغيّر أي إغلاق مسجّل؛ الإغلاقات غير المسجّلة تُعبّأ من الاستيراد.</div>
+        <InfoNote t="المطابقة مع الإغلاق اليومي" className="note" style={{ marginTop: 8 }}>الفرق = الإغلاق − نقطة البيع. «توزيع مختلف» يعني أن الإجمالي مطابق لكن الكاشير سجّل جزءًا من الشبكة نقدًا أو العكس — راجع عدّ الصندوق وتقرير جهاز الشبكة. الحفظ لا يغيّر أي إغلاق مسجّل؛ الإغلاقات غير المسجّلة تُعبّأ من الاستيراد.</InfoNote>
       </div>}
       <div className="card">
         <div className="card-h"><div className="card-t"><FileText size={15} color="var(--brass)" />آخر الأيام المستوردة ومطابقتها</div>{recent.length > 0 && <button className="btn sm" onClick={() => exportRecon(recent)}><Download size={13} />Excel</button>}</div>

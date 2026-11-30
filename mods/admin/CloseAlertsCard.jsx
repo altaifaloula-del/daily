@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { BellRing, Check } from 'lucide-react';
 import { ROLES, closeAlertsCfg } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function CloseAlertsCard({ org, me, commitOrg, say }) {
   const [f, setF] = useState(() => closeAlertsCfg(org));
@@ -30,7 +31,7 @@ export function CloseAlertsCard({ org, me, commitOrg, say }) {
     <div className="card" style={{ marginTop: 12, background: 'var(--ink)' }} data-closealerts>
       <div className="card-t" style={{ marginBottom: 8 }}><BellRing size={15} color="var(--brass)" />ملخصات الإغلاق للإدارة
         {cur.on ? <span className="badge b-mint" style={{ marginInlineStart: 8 }}>مُفعّل</span> : <span className="badge b-dim" style={{ marginInlineStart: 8 }}>غير مُفعّل</span>}</div>
-      <div className="note" style={{ marginBottom: 10 }}>تصل في مركز التنبيهات وكإشعار على الجهاز، مع زر مشاركة واتساب ونسخ النص. كل مستلم يرى فروعه فقط حسب صلاحياته.</div>
+      <InfoNote t="ملخصات الإغلاق للإدارة" className="note" style={{ marginBottom: 10 }}>تصل في مركز التنبيهات وكإشعار على الجهاز، مع زر مشاركة واتساب ونسخ النص. كل مستلم يرى فروعه فقط حسب صلاحياته.</InfoNote>
       {ck('shift', 'عند إغلاق كل وردية (Z)', 'المبيعات وطرق الدفع والنقد المتوقع والمعدود والفرق')}
       {ck('variance', 'تنبيه فوري عند وجود فرق نقدي', 'عجز أو زيادة في الصندوق عند إغلاق الوردية')}
       {f.variance && (
@@ -57,6 +58,6 @@ export function CloseAlertsCard({ org, me, commitOrg, say }) {
         <button className="btn pri" disabled={busy} onClick={() => save(true)}><Check size={14} />{cur.on ? 'حفظ' : 'تفعيل'}</button>
         {cur.on && <button className="btn gh" disabled={busy} onClick={() => save(false)}>إيقاف</button>}
       </div>
-      <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8, lineHeight: 1.7 }}>ليصلك الإشعار على الجوال: فعّل «إشعارات هذا الجهاز» من مركز التنبيهات 🔔. يصل والمنصة مفتوحة ولو في الخلفية، وما يفوتك يظهر عند فتحها.</div>
+      <InfoNote t="ملخصات الإغلاق للإدارة" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8, lineHeight: 1.7 }}>ليصلك الإشعار على الجوال: فعّل «إشعارات هذا الجهاز» من مركز التنبيهات 🔔. يصل والمنصة مفتوحة ولو في الخلفية، وما يفوتك يظهر عند فتحها.</InfoNote>
     </div>);
 }

@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Search, Clock, Settings } from 'lucide-react';
 import { REG_APPS, REG_CATS, REG_IX, ROLES, appCanSee, appOpenNow, appUseGet, appUseSet } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function AppsCenter({ org, me, commitOrg, say, setTab, openAcctView, openInvView }) {
   const [q, setQ] = useState('');
@@ -108,9 +109,9 @@ export function AppsCenter({ org, me, commitOrg, say, setTab, openAcctView, open
           <span className="badge b-sky">محرك محاسبي مركزي واحد — كل التطبيقات تُقيّد فيه</span>
         </div>
         {manage && (
-          <div className="note" style={{ marginTop: 10 }}>
+          <InfoNote t="وضع إدارة التطبيقات" className="note" style={{ marginTop: 10 }}>
             وضع الإدارة: أخفِ أو أظهر أو رتّب التطبيقات — الإخفاء هنا لا يعطّل الشاشة نفسها من القائمة الجانبية ولا يمس أي صلاحية.
-          </div>
+          </InfoNote>
         )}
       </div>
 

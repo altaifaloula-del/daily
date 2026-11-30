@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { HardDrive, Plus, ClipboardCheck, Truck, Landmark, Send, PenLine, X, Check } from 'lucide-react';
 import { MOVE_KINDS, CountScheduleCard, Field, Kpi, MAIN_WH, Modal, WH_KIND, WH_ST, WhLines, expiryLots, lotsFor, isCostCtl, isStocked, isoD, itemAvgCosts, money, nextWhAcc, nowISO, q3, rolePost, stockByWh, today, uid, whForBranch, whName, whOf, whOn } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   const items = (org.items || []).filter(isStocked);
@@ -175,7 +176,7 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
                   <td className="num" style={{ textAlign: 'end' }}>{money(Math.max(0, totQ(it.id)) * costOf(it.id))}</td></tr>))}
               {items.every(it => totQ(it.id) === 0) && <tr><td colSpan={whs.length + 5}><div className="empty">لا أرصدة بعد</div></td></tr>}
             </tbody>
-          </table><div className="hint" style={{ marginTop: 6 }}>اضغط اسم مستودع لعرض أرصدته وحركته · اللون البرتقالي: رصيد الفرع عند حد الطلب أو دونه</div></div>
+          </table><InfoNote t="أرصدة المستودعات" className="hint" style={{ marginTop: 6 }}>اضغط اسم مستودع لعرض أرصدته وحركته · اللون البرتقالي: رصيد الفرع عند حد الطلب أو دونه</InfoNote></div>
         ) : (<>
         <div className="tw"><table className="tb">
           <thead><tr><th>الصنف</th><th>الوحدة</th><th style={{ textAlign: 'end' }}>الرصيد</th><th style={{ textAlign: 'end' }}>القيمة</th></tr></thead>
@@ -217,7 +218,7 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
               {near.length === 0 && <tr><td colSpan={5}><div className="empty">لا دفعات تنتهي خلال 30 يومًا ✓</div></td></tr>}
             </tbody>
           </table></div>
-          <div className="note">المتبقي تقديري: يُفترض صرف الأقرب انتهاءً أولًا (FEFO) من رصيد المستودع الحالي.</div>
+          <InfoNote t="دفعات الصلاحية" className="note">المتبقي تقديري: يُفترض صرف الأقرب انتهاءً أولًا (FEFO) من رصيد المستودع الحالي.</InfoNote>
         </div>); })()}
 
       <div className="card">

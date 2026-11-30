@@ -5,6 +5,7 @@ import { Field, Kpi, LEAVE_TYPES, LOCK_MSG, Modal, Num, ROLES, SectionNav, eosYe
   lvReturnPlan, lvTrack, leaveSignDoc, sigBlockHtml, printA4, escH, SIGN_DOC_AR } from '../../App.jsx';
 import { lrUnpaidOn, lvLateSplit, lvUnpaidFor, lvArt80Txt } from '../../App.jsx';   // v56.44 H1
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const R = ROLES[me.role] || {};
@@ -235,7 +236,7 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
             <span className="badge b-mint">مُفعّل من {LV.from}</span><span className="badge b-dim">الرصيد في الدفاتر {money(lvTotal)}</span>
             {lvPending.length > 0 && <span className="badge b-amber">لم تُرحَّل: {lvPending.join('، ')}</span>}</>}
         </div>
-        <div className="note">المخصص = رصيد أيام كل موظف × أجر يومه (الشامل ÷ 30). يُرحَّل شهريًا بالفرق: يرتفع بما يُستحق ويُرد بما يُؤخذ، فيُحمَّل المصروف وقت استحقاقه لا وقت أخذه.</div>
+        <InfoNote t="مخصص الإجازات" className="note">المخصص = رصيد أيام كل موظف × أجر يومه (الشامل ÷ 30). يُرحَّل شهريًا بالفرق: يرتفع بما يُستحق ويُرد بما يُؤخذ، فيُحمَّل المصروف وقت استحقاقه لا وقت أخذه.</InfoNote>
       </div>}
 
       {viewId && (() => { const r = reqs.find(x => x.id === viewId); if (!r) return null; const T = lvTrack(r, signs, td);
@@ -250,7 +251,7 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
             </div>
             <div className="card-t" style={{ fontSize: 13 }}>مراحل الإجازة</div>
             <div className="tw"><table className="tb" data-lvtrack><tbody>{T.map(x => <tr key={x.k}><td style={{ width: 34 }}><span className={'badge ' + C[x.st][0]}>{C[x.st][1]}</span></td><td style={{ fontSize: 12.5 }}>{x.ar}{x.note ? <div style={{ fontSize: 10.5, color: 'var(--faint)' }}>{x.note}</div> : null}</td><td style={{ fontSize: 12 }}>{x.who}</td><td className="num" style={{ fontSize: 11 }}>{String(x.at || '').replace('T', ' ').slice(0, 16)}</td></tr>)}</tbody></table></div>
-            {!flow && <div className="note" style={{ marginTop: 8 }}>توقيع الموظف ومباشرة العمل يُفعَّلان من «سياسات الموارد البشرية ← دورة الإجازة الموقّعة».</div>}
+            {!flow && <InfoNote t="مراحل الإجازة" className="note" style={{ marginTop: 8 }}>توقيع الموظف ومباشرة العمل يُفعَّلان من «سياسات الموارد البشرية ← دورة الإجازة الموقّعة».</InfoNote>}
           </div>
         </Modal>; })()}
       {rf && (() => { const r = reqs.find(x => x.id === rf.id); if (!r) return null; const P = lvReturnPlan(r, rf.date);
@@ -261,7 +262,7 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
           {P.err ? <div className="note" style={{ color: 'var(--rose)' }}>{P.err}</div>
             : <div className="note" data-lvret-plan style={{ color: P.kind === 'late' ? 'var(--rose)' : undefined }}>{P.kind === 'ontime' ? 'في موعدها ✓' : P.kind === 'early' ? 'مبكرة — آخر يوم إجازة ' + P.lastDay + '، ويُعاد حساب الأيام والخصم عند الاعتماد' : 'متأخرة ' + P.lateDays + ' يوم — تُخصم من رصيد الإجازات بعد اعتماد المركز'}</div>}
           <Field label={P.kind === 'late' ? 'سبب التأخر (إلزامي)' : 'ملاحظة'}><input className="inp" aria-label="ملاحظة المباشرة" value={rf.note} onChange={e => setRf(x => ({ ...x, note: e.target.value }))} /></Field>
-          <div className="hint">بعد التسجيل يوقّع الموظف «إقرار مباشرة عمل» بالرمز من «التوقيع الإلكتروني»، ثم يعتمدها المركز.</div>
+          <InfoNote t="مباشرة العمل بعد الإجازة" className="hint">بعد التسجيل يوقّع الموظف «إقرار مباشرة عمل» بالرمز من «التوقيع الإلكتروني»، ثم يعتمدها المركز.</InfoNote>
         </Modal>; })()}
       {f && (
         <Modal title="طلب إجازة" icon={CalendarDays} onClose={() => setF(null)}
@@ -289,7 +290,7 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
             <Field label="في تاريخ"><input type="date" className="inp" value={opF.date} onChange={e => setOpF(x => ({ ...x, date: e.target.value }))} /></Field>
             <Num label="الرصيد (أيام)" value={opF.days} onChange={v => setOpF(x => ({ ...x, days: v }))} />
           </div>
-          <div className="note">يُحتسب الاستحقاق بعد هذا التاريخ، ولا تُخصم منه إلا الإجازات التي تبدأ بعده.</div>
+          <InfoNote t="تاريخ بدء الاستحقاق" className="note">يُحتسب الاستحقاق بعد هذا التاريخ، ولا تُخصم منه إلا الإجازات التي تبدأ بعده.</InfoNote>
         </Modal>
       )}
       {lvStart && (() => { const prevD = /^\d{4}-\d{2}$/.test(lvStart.month) ? lvAddD(lvStart.month + '-01', -1) : ''; const tot = prevD ? r2(sum(allEmps, e => lvRequired(org, ops, e, prevD))) : 0; return (
@@ -299,7 +300,7 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
           <div className="mono-b" style={{ margin: '6px 0' }}><span>المتراكم حتى {prevD || '—'}</span><span className="num">{money(tot)}</span></div>
           <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '6px 0' }}><input type="radio" checked={!!lvStart.post} onChange={() => setLvStart(x => ({ ...x, post: true }))} />قيّد المتراكم: من ح/ الأرباح المبقاة إلى ح/ مخصص الإجازات</label>
           <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '6px 0' }}><input type="radio" checked={!lvStart.post} onChange={() => setLvStart(x => ({ ...x, post: false }))} />مسجّل مسبقًا في الأرصدة الافتتاحية (حساب 2204) — بلا قيد</label>
-          <div className="note">أدخل الأرصدة الافتتاحية للموظفين من «الأرصدة» قبل التفعيل ليكون المتراكم صحيحًا.</div>
+          <InfoNote t="تفعيل مخصص الإجازات" className="note">أدخل الأرصدة الافتتاحية للموظفين من «الأرصدة» قبل التفعيل ليكون المتراكم صحيحًا.</InfoNote>
         </Modal>); })()}
     </div>
   );

@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link2, Copy, Trash2, Plus, ShieldCheck, Check, X } from 'lucide-react';
 import { aiHeaders, mcpApi, dtLocal, money, uid, today, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, xiRecords, nextPartnerCode } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const TOOLS_W = ['اقتراح قيد يومية', 'اقتراح إعادة تصنيف فواتير', 'اقتراح فواتير مصروفات ومشتريات'];
 const TOOLS_AR = ['نظرة عامة على المنشأة والفروع', 'دليل الحسابات', 'ميزان المراجعة', 'قائمة الدخل', 'دفتر أستاذ أي حساب', 'المبيعات حسب الفرع والشهر', 'المشتريات والمصروفات حسب التصنيف', 'أرصدة الموردين والمتأخرات', 'البحث في فواتير الموردين (PJ- / IMP-)', 'قيود اليومية'];
@@ -31,8 +32,8 @@ export function ClaudeLink({ org, ops, me, commit, commitOrg, say }) {
         <b> Claude يقرأ مباشرة، ولا يكتب إلا «مقترحات»</b> تظهر لك في «مقترحات Claude» أدناه — لا يُنفَّذ أي مقترح إلا حين تضغط «اعتماد وتنفيذ»، وبنفس تحقق النظام (الإقفال، التوازن، التكرار). لا يستطيع الحذف أبدًا.
       </div>
       <div className="grid g2" style={{ marginTop: 10, gap: 12 }}>
-        <div className="note" style={{ fontSize: 12.5, lineHeight: 1.9 }}><b>طريقة الربط</b><ol style={{ margin: '4px 0 0', paddingInlineStart: 18 }}>
-          <li>أنشئ رابطًا هنا وانسخه.</li><li>في Claude: الإعدادات ← الموصلات ← إضافة موصل مخصص.</li><li>الاسم: «مُكتسَب»، والرابط: الصق الرابط المنسوخ، ثم «إضافة».</li><li>فعّل موصل «مُكتسَب» في المحادثة واسأل.</li></ol></div>
+        <InfoNote t="طريقة ربط Claude" className="note" style={{ fontSize: 12.5, lineHeight: 1.9 }}><b>طريقة الربط</b><ol style={{ margin: '4px 0 0', paddingInlineStart: 18 }}>
+          <li>أنشئ رابطًا هنا وانسخه.</li><li>في Claude: الإعدادات ← الموصلات ← إضافة موصل مخصص.</li><li>الاسم: «مُكتسَب»، والرابط: الصق الرابط المنسوخ، ثم «إضافة».</li><li>فعّل موصل «مُكتسَب» في المحادثة واسأل.</li></ol></InfoNote>
         <div className="note" style={{ fontSize: 12.5, lineHeight: 1.9 }}><b>ما يستطيع Claude قراءته</b><div>{TOOLS_AR.join(' · ')}</div><b>وما يستطيع اقتراحه (باعتمادك)</b><div>{TOOLS_W.join(' · ')}</div></div>
       </div>
       <div className="note" style={{ marginTop: 10, fontSize: 12.5, borderColor: 'rgba(217,164,65,.5)' }}><ShieldCheck size={13} /> الرابط نفسه هو المفتاح: من يملكه يقرأ بيانات المنشأة المالية. لا ترسله لأحد ولا تنشره، وألغِه فورًا إن شككت. يتوقف تلقائيًا إذا لم يعد صاحبه مسؤول نظام نشطًا.</div>
@@ -144,7 +145,7 @@ function AiLog() {
   useEffect(() => { load(); }, []);
   const rows = (log || []).filter(x => !k || x.kind === k);
   return <div className="card" data-ailog>
-    <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b style={{ fontSize: 14 }}>سجل الذكاء الاصطناعي</b><small style={{ color: 'var(--dim)' }}>كل تحليل ومراجعة واستدعاء للموصل وقرار على مقترح — دون محتوى البيانات</small>
+    <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b style={{ fontSize: 14 }}>سجل الذكاء الاصطناعي</b><InfoNote t="سجل استخدام Claude" as="small" style={{ color: 'var(--dim)' }}>كل تحليل ومراجعة واستدعاء للموصل وقرار على مقترح — دون محتوى البيانات</InfoNote>
       <select className="sel" style={{ maxWidth: 200 }} aria-label="نوع السجل" value={k} onChange={e => setK(e.target.value)}><option value="">الكل</option>{Object.entries(kinds).map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select>
       <button className="btn sm gh" onClick={load}>تحديث</button></div>
     {err && <div className="note" style={{ marginTop: 8 }}>{err}</div>}

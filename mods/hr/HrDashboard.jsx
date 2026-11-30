@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { FileBarChart, Printer, Download, LayoutDashboard, Fingerprint, Coins, CheckCircle2, TrendingUp, BarChart3 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } from 'recharts';
 import { Kpi, chartTone, hrAttendanceDetail, hrEmpStats, hrScoreFor, makeXlsx, money, printA4, today } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
   const branches = (myBranches || []).filter(b => b.isActive !== false);
@@ -161,7 +162,7 @@ export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
       {view === 'attendance' && (
         <div className="card">
           <ToolBar title="تقرير الحضور الشهري" head={attHead} lines={attRows.map(attLine)} fileName="تقرير_الحضور" />
-          <div className="note" style={{ marginBottom: 8 }}>الأعمدة الأولى «الحضور الفعلي» (أيام الحضور والساعات) تُحسب من البصمات مباشرة وتعمل بلا ورديات. أعمدة «مقابل الوردية» (حضور/تأخير/غياب/نسبة) لا تُحسب إلا لموظف له ورديات مُعيَّنة في «محرّك الورديات» — تبقى صفرًا لمن لا وردية له.</div>
+          <InfoNote t="مقارنة الفروع" className="note" style={{ marginBottom: 8 }}>الأعمدة الأولى «الحضور الفعلي» (أيام الحضور والساعات) تُحسب من البصمات مباشرة وتعمل بلا ورديات. أعمدة «مقابل الوردية» (حضور/تأخير/غياب/نسبة) لا تُحسب إلا لموظف له ورديات مُعيَّنة في «محرّك الورديات» — تبقى صفرًا لمن لا وردية له.</InfoNote>
           <div className="tw">
             <table className="tb">
               <thead><tr>{attHead.map(h => <th key={h}>{h}</th>)}</tr></thead>

@@ -32,6 +32,8 @@ import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } f
 import { GripVertical } from 'lucide-react';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
+import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
    الحزمة الأولى تحمل الدخول والرئيسية والهيكل فقط؛ كل تطبيق في ملف مستقل يُنزَّل عند فتحه (ثم يُجلب الباقي بهدوء في الخلفية).
@@ -961,6 +963,7 @@ function dirOf(org) {
     // v56.77 (خلل قائم منذ v56.4): مفاتيح نسخ السجلات المحمية — منطقية فقط، بلا مفاتيح القراءة — كانت غائبة عن الدليل فلا تنسخ أجهزة الفروع فواتير نقطة البيع ولا سجلات المخزون
     ...dirRecSwitches(org),
     appsCfg: org.appsCfg || {},
+    uiCfg: uiCfgDir(org),   // v56.86: مفتاح «شرح الأقسام خلف i» (منطقي وحده) — كي تتبع أجهزة الفروع إعداد المنشأة
     // v24.0: إعدادات HR غير الحساسة التي تحتاجها شاشات الفروع (سماحية التأخير، أوزان الدرجة، قواعد النقاط، أهداف KPI)
     hrPolicies: org.hrPolicies || {}, pointsRules: org.pointsRules || {}, kpiTargets: org.kpiTargets || {}, rewardTiers: org.rewardTiers || {}, trainingPrograms: org.trainingPrograms || [], roleKpis: org.roleKpis || [],
     setupComplete: true, migratedV9: org.migratedV9 || ''
@@ -4688,7 +4691,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.85';
+const APP_VER = 'v56.86';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -4874,6 +4877,7 @@ function PlatformApp() {
   useEffect(() => { const h = setTimeout(prefetchMods, 2500); return () => clearTimeout(h); }, []);   // v38.3 جلب التطبيقات في الخلفية بعد ظهور الواجهة
   const [org, setOrg] = useState(null);
   const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lypSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
+  const itipOn = infoTipsOn(org); useLayoutEffect(() => { setInfoTips(itipOn); }, [itipOn]);   // v56.86 شرح الأقسام خلف «i» — مطفأ افتراضيًا
   // v56.54: جهاز موسوم لفتح نقطة البيع دون إنترنت والمفتاح أُطفئ ⇒ يُلغى عامل pos-sw ويُمسح كاشه (متصلًا وبإعدادات منشأة محمّلة فقط)
   const shellOff = posShellOff(org);   // v56.56 (b): غياب posCfg في منشأة محمّلة = مطفأ
   useEffect(() => { if (!shellOff || (typeof navigator !== 'undefined' && navigator.onLine === false)) return; let f = null; try { f = localStorage.getItem(POS_SW_FLAG); } catch { } if (f) posSwSync(false).catch(() => { }); }, [shellOff]);
@@ -6716,7 +6720,7 @@ function BioPanel({ me, say, onLockNow }) {
           <button className="btn sm gh" onClick={disable}><Trash2 size={13} color="#D9544D" />إلغاء</button></div>
       </> : <button className="btn pri" disabled={busy || avail === false} onClick={enable}>{busy ? <RefreshCw size={14} className="spin" /> : <ScanFace size={15} />}تفعيل البصمة / بصمة الوجه</button>}
       {err && <div className="gate-err">{err}</div>}
-      <div style={{ fontSize: 10.5, color: 'var(--faint)', lineHeight: 1.7 }}>تُحفظ على هذا الجهاز وحده — فعّلها على كل جهاز تستخدمه. مسح بيانات Safari يلغيها فتفعّلها من جديد.</div>
+      <InfoNote t="البصمة وبصمة الوجه" style={{ fontSize: 10.5, color: 'var(--faint)', lineHeight: 1.7 }}>تُحفظ على هذا الجهاز وحده — فعّلها على كل جهاز تستخدمه. مسح بيانات Safari يلغيها فتفعّلها من جديد.</InfoNote>
     </div>);
 }
 
@@ -8085,9 +8089,9 @@ function Notifications({ ops, org, me, myBranches, commit, onClose }) {
               <div style={{ fontSize: 12.5, fontWeight: 700, display: 'flex', gap: 6, alignItems: 'center' }}>
                 <Radio size={14} color={ncfg.on ? 'var(--mint)' : 'var(--brass)'} />إشعارات هذا الجهاز
               </div>
-              <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>
+              <InfoNote t="إشعارات هذا الجهاز" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>
                 إشعار من النظام وصوت لما يخص دورك — تصلك والمنصة مفتوحة ولو في تبويب خلفي. الضغط على الإشعار يفتح الشاشة المعنية.
-              </div>
+              </InfoNote>
             </div>
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
               <button className={'btn sm' + (ncfg.on ? ' ok' : ' pri')} onClick={toggleLive}>
@@ -8115,7 +8119,7 @@ function Notifications({ ops, org, me, myBranches, commit, onClose }) {
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <div>
               <div style={{ fontSize: 12.5, fontWeight: 700, display: 'flex', gap: 6, alignItems: 'center' }}><Smartphone size={14} color={pushOn ? 'var(--mint)' : 'var(--brass)'} />ملخصات الإغلاق على الجوال والمنصة مغلقة</div>
-              <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>إغلاق الورديات والفروقات النقدية والتقرير اليومي — تصل كإشعار عادي على هذا الجهاز.</div>
+              <InfoNote t="ملخصات الإغلاق على هذا الجهاز" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>إغلاق الورديات والفروقات النقدية والتقرير اليومي — تصل كإشعار عادي على هذا الجهاز.</InfoNote>
             </div>
             <button className={'btn sm' + (pushOn ? ' ok' : ' pri')} disabled={pushBusy} onClick={togglePush}>{pushOn ? <><Check size={13} />مفعّلة — إيقاف</> : <><Bell size={13} />تفعيل على هذا الجهاز</>}</button>
           </div>
@@ -11380,7 +11384,7 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
             {['توريد مواد خام مركزي', 'إيجارات الفروع', 'صرف رواتب', 'سداد موردين', 'صيانة وتشغيل',
               'ضريبة القيمة المضافة', 'مصاريف إدارية'].filter(c => !(dsRouteAt(org, f.date || today()) && DS_BLOCKED[c])).map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          {f.category === TR_REFUND_CAT ? <div className="hint" data-ds-refund style={{ marginTop: 4 }}>تحويل نقد داخلي: مدين صندوق فرع الإغلاق (أو بنكه بالتحويل البنكي) / دائن الخزينة — لا مصروف</div>
+          {f.category === TR_REFUND_CAT ? <InfoNote t="بند الصرف" className="hint" data-ds-refund style={{ marginTop: 4 }}>تحويل نقد داخلي: مدين صندوق فرع الإغلاق (أو بنكه بالتحويل البنكي) / دائن الخزينة — لا مصروف</InfoNote>
             : dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-acc style={{ marginTop: 4 }}>يُسجَّل على الحساب: <b className="num">{dsMapOf(org)[f.category] || '5901'}</b></div>}
           {dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-hint style={{ marginTop: 4 }}>سداد الموردين والضريبة والرواتب لا تُصرف من هنا: {Object.values(DS_BLOCKED).join(' · ')}</div>}
         </Field>
@@ -11413,7 +11417,7 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
       {dsRouteAt(org, f.date || today()) && !jeOwner(me) && dsPreOpen(org) && <div data-ds-pre style={{ marginTop: 8, fontSize: 12 }}>
         <label className="row" style={{ gap: 6, alignItems: 'center' }}><input type="checkbox" data-ds-pre-chk checked={!!f.handed} onChange={e => set('handed', e.target.checked)} />سُلِّم النقد فعلًا قبل الاعتماد</label>
         {f.handed && <label style={{ display: 'block', marginTop: 4 }}>تاريخ التسليم <input type="date" className="inp" data-ds-pre-date aria-label="تاريخ تسليم النقد" value={f.cashAt || today()} max={today()} onChange={e => set('cashAt', e.target.value)} /></label>}
-        <div className="hint" style={{ marginTop: 4 }}>يُقيَّد بتاريخ التسليم على 1402 «مبالغ صُرفت بانتظار الاعتماد» ويُخصم من الخزينة فورًا، ثم يُحمَّل على حساب البند عند اعتماده أو يُسترد إن رُفض.</div></div>}
+        <InfoNote t="أمر صرف من الخزينة الرئيسية" className="hint" style={{ marginTop: 4 }}>يُقيَّد بتاريخ التسليم على 1402 «مبالغ صُرفت بانتظار الاعتماد» ويُخصم من الخزينة فورًا، ثم يُحمَّل على حساب البند عند اعتماده أو يُسترد إن رُفض.</InfoNote></div>}
       {f.category === 'توريد مواد خام مركزي' && dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-raw style={{ marginTop: 6 }}>هذا البند للمشتريات النقدية بلا فاتورة مورد (بلا ضريبة مدخلات). إن كان للشراء فاتورة مورد فسجّلها فاتورة مورد ثم سدّدها بسند صرف. {/^16/.test(String(dsMapOf(org)[f.category] || '')) ? '' : 'بقرار المجلس يُوجَّه إلى حساب المستودع (16xx) من خريطة البنود في صيانة النظام.'}</div>}
     </Modal>
   );
@@ -13128,7 +13132,7 @@ function ItemQuickAdd({ init, items, quickAdd, onClose, onDone }) {
       <div className="lbl" style={{ margin: '6px 0' }}>التصنيف (إلزامي)</div>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{ITEM_NEW_TYPES.map(t => <button key={t} type="button" data-qtype={t} className={'btn sm' + (f.type === t ? ' pri' : ' gh')} onClick={() => setF(x => ({ ...x, type: t }))}>{ITEM_TYPES[t].short}</button>)}</div>
       {f.type && <div className="hint" style={{ marginTop: 6 }}>{ITEM_TYPES[f.type].ar}</div>}
-      <div className="note" style={{ marginTop: 8 }}>يُمنح رمزًا تسلسليًا تلقائيًا. التكلفة وحد الطلب ووحدة الشراء تُكمَّل لاحقًا من «المخزون ← الأصناف».</div>
+      <InfoNote t="إضافة صنف جديد" className="note" style={{ marginTop: 8 }}>يُمنح رمزًا تسلسليًا تلقائيًا. التكلفة وحد الطلب ووحدة الشراء تُكمَّل لاحقًا من «المخزون ← الأصناف».</InfoNote>
     </Modal>);
 }
 const pFactor = (it) => Math.max(1, Number(it && it.purchaseFactor) || 1);
@@ -16084,7 +16088,7 @@ function MyWork({ org, ops, me, myBranches, setTab, openAcctView, openInvView, d
         {!total && <div className="empty">لا شيء ينتظرك ✓</div>}
         {late.length > 0 && <div className="lh-tkg" data-mywork-late><h4 style={{ color: 'var(--rose)' }}>متأخرة · {late.length}</h4>{late.slice(0, 40).map(Row)}</div>}
         {rest.length > 0 && <div className="lh-tkg"><h4 style={{ color: 'var(--brass)' }}>تنتظر إجراءك · {rest.length}</h4>{rest.slice(0, 60).map(Row)}</div>}
-        <div className="hint" style={{ marginTop: 10 }}>تُنفَّذ المهمة من شاشتها؛ تنقص الشارة على أيقونة التطبيق عند إنجازها.</div>
+        <InfoNote t="تنتظر إجراءك" className="hint" style={{ marginTop: 10 }}>تُنفَّذ المهمة من شاشتها؛ تنقص الشارة على أيقونة التطبيق عند إنجازها.</InfoNote>
       </div>);
   }
   return (

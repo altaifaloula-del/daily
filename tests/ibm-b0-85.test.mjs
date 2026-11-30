@@ -186,13 +186,13 @@ test('الاستيراد: impQtyClash — الأصناف الموجودة بكم
 
 test('الترجمة: دفعة b51 مسجّلة في P55 وكل نص جديد له إنجليزية', async () => {
   const idx = fs.readFileSync(new URL('../i18n-en/index.js', import.meta.url), 'utf8');
-  assert.match(idx, /import \* as P55 from '\.\/b51-ibm-b0\.js';/); assert.match(idx, /P54, P55\]/);
+  assert.match(idx, /import \* as P55 from '\.\/b51-ibm-b0\.js';/); assert.match(idx, /P54, P55[,\]]/);   // v56.86: دفعات لاحقة (P56) لا تكسر هذا الاختبار
   const B = (await import('../i18n-en/b51-ibm-b0.js')).default;
   for (const k of ['منع ترحيل الرواتب بلا جنسية', 'تأكيد إضافة رصيد لأصناف موجودة', 'تأكيد الإضافة فوق الرصيد', 'الكمية المستوردة', 'الرصيد بعد الاستيراد', 'الرصيد الحالي (المستودع الرئيسي)'])
     assert.ok(B[k], k);
 });
 
-test('الإصدار: v56.85 في APP_VER وpackage.json معًا', () => {
+test('الإصدار: v56.85 فأحدث في APP_VER وpackage.json معًا', () => {
   const src = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'); const pk = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.match(src, /const APP_VER = 'v56\.85';/); assert.equal(pk.version, '56.85.0'); assert.match(pk.scripts.test, /tests\/ibm-b0-85\.test\.mjs/);
+  const v = /const APP_VER = 'v56\.(\d+)';/.exec(src); assert.ok(v && +v[1] >= 85, 'APP_VER ≥ v56.85'); assert.equal(pk.version, '56.' + v[1] + '.0');   // v56.86: الإصدار التالي لا يكسر هذا الاختبار assert.match(pk.scripts.test, /tests\/ibm-b0-85\.test\.mjs/);
 });

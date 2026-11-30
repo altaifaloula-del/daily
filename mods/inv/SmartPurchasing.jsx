@@ -4,6 +4,7 @@ import { Printer, Download, Check, AlertTriangle, Truck, HardDrive, Plus, Clipbo
 import { ForecastPurchase } from './ForecastPurchase.jsx';
 import { poNeedsAppr } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { Kpi, ROLES, _xe, arDate, isoD, makeXlsx, money, nowISO, printA4, stockByWh, sum, today, uid, signoff, sigFailMsg } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function SmartPurchasing({ org, ops, me, commit, commitOrg, say }) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -60,7 +61,7 @@ export function SmartPurchasing({ org, ops, me, commit, commitOrg, say }) {
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>المشتريات الذكية ونقطة إعادة الطلب</h2>
-          <div style={{ fontSize: 12, color: 'var(--dim)' }}>اعرف ماذا تطلب وكم — قبل أن ينفد أيّ صنف</div>
+          <InfoNote t="المشتريات الذكية ونقطة إعادة الطلب" style={{ fontSize: 12, color: 'var(--dim)' }}>اعرف ماذا تطلب وكم — قبل أن ينفد أيّ صنف</InfoNote>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button className="btn sm" onClick={printReq}><Printer size={13} />طباعة الطلب</button>
@@ -112,7 +113,7 @@ export function SmartPurchasing({ org, ops, me, commit, commitOrg, say }) {
           </div>
         </div>
 
-        <div className="note">💡 <b>حد الطلب</b> (نقطة إعادة الطلب): عند وصول المخزون إليه أو دونه يُقترَح الطلب. <b>الكمية المقترحة</b> = الحد الأعلى − المخزون (أو ضعف حد الطلب إن لم تحدّد أعلى). <b>الاستهلاك/اليوم</b> وأيام التغطية من حركات الصرف آخر 30 يومًا. آخر سعر من أوامر الشراء السابقة. عدّل الحدود واحفظها لتُحسب تلقائيًا.</div>
+        <InfoNote t="المشتريات الذكية ونقطة إعادة الطلب" className="note">💡 <b>حد الطلب</b> (نقطة إعادة الطلب): عند وصول المخزون إليه أو دونه يُقترَح الطلب. <b>الكمية المقترحة</b> = الحد الأعلى − المخزون (أو ضعف حد الطلب إن لم تحدّد أعلى). <b>الاستهلاك/اليوم</b> وأيام التغطية من حركات الصرف آخر 30 يومًا. آخر سعر من أوامر الشراء السابقة. عدّل الحدود واحفظها لتُحسب تلقائيًا.</InfoNote>
       </>}
     </div>
   );

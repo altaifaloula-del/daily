@@ -9,6 +9,7 @@ import { TENANT } from '../../tenant.js';
 import { planFeatures, PLAN_AR, FEATURE_AR, STATUS_AR, branchesOk } from '../../plans.js';
 import { PERIOD_AR, INV_ST_AR, SUB_STATE_AR, PAYMENT_METHODS, amounts, sar, VAT_RATE } from '../../billing.js';
 import { aiHeaders, openDocWin, A4_CSS, zatcaTLV, qrSvg, escH } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const pill = (on) => ({ display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: 11.5, fontWeight: 600, border: '1px solid var(--line)', background: on ? 'rgba(46,139,98,.12)' : 'transparent', color: on ? 'var(--green, #2E8B62)' : 'var(--dim)' });
 const REGION_AR = { 'me-central2': 'الدمام — المملكة العربية السعودية' };
@@ -131,7 +132,7 @@ export function SubscriptionCard({ branches = 0, tenant = TENANT }) {
         <span style={pill(true)}>{FEATURE_AR.maxBranches + ': ' + (F.maxBranches ? branches + ' / ' + F.maxBranches : branches + ' (بلا حد)')}</span>
       </div>
       {over && <div className="note" style={{ marginTop: 8, color: 'var(--amber)' }}>عدد الفروع يتجاوز حد الخطة — تواصل مع مُكتسَب لترقية الاشتراك.</div>}
-      <div className="note" style={{ marginTop: 10 }}>الخطة والحالة يحددهما مزوّد مُكتسَب ولا تُعدَّل من داخل المنشأة. تغييرها يتم بطلب ترقية أو تجديد.</div>
+      <InfoNote t="الاشتراك والمنشأة" className="note" style={{ marginTop: 10 }}>الخطة والحالة يحددهما مزوّد مُكتسَب ولا تُعدَّل من داخل المنشأة. تغييرها يتم بطلب ترقية أو تجديد.</InfoNote>
       {!isDef && <Billing tenant={tenant} />}
     </div>
   );

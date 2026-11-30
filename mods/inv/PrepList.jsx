@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChefHat, Printer, Info, Lock } from 'lucide-react';
 import { Kpi, ROLES, arDate, money, prepPlan, printA4, today } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
 const q = (n) => (Math.round((Number(n) || 0) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -53,8 +54,8 @@ export function PrepList({ org, ops, me, say }) {
           </div></div>))}</div></div>}
       {P && P.products.length > 0 && <details className="card"><summary className="card-t" style={{ cursor: 'pointer' }}>الكميات المتوقعة للأصناف ({P.products.length})</summary>
         <div className="me-list" style={{ marginTop: 6 }}>{P.products.map(x => <div key={x.id} className="me-row"><span className="me-a"><b>{x.name}</b>{x.usesPrep && <small>يستخدم تحضيرات</small>}</span><span className="me-b"><b className="num">{x.qty}</b><small>المدى {x.lo}–{x.hi}</small></span></div>)}</div></details>}
-      <div className="note"><Info size={13} style={{ verticalAlign: -2 }} /> <b>كيف تُحسب؟</b> المبيعات المتوقعة للفرع في ذلك اليوم (من «توقع المبيعات» بيوم الأسبوع) × كمية كل صنف لكل ريال مبيعات في آخر 28 يومًا
+      <InfoNote t="الكميات المتوقعة للأصناف" className="note"><Info size={13} style={{ verticalAlign: -2 }} /> <b>كيف تُحسب؟</b> المبيعات المتوقعة للفرع في ذلك اليوم (من «توقع المبيعات» بيوم الأسبوع) × كمية كل صنف لكل ريال مبيعات في آخر 28 يومًا
         (على الأيام التي فيها مبيعات بالأصناف فقط: فواتير نقطة البيع أو مبيعات المنتجات المستوردة) × كمية التحضيرة في وصفته. يُطرح المتبقي الذي تدخله، والتحضيرة داخل تحضيرة تُحسب مما سيُحضَّر من الخارجية.
-        المزيج يُفترض مستقرًا خلال الشهر — المناسبات والعروض لا يعرفها التوقع، فعدّل الكمية يدويًا عند الطباعة.</div>
+        المزيج يُفترض مستقرًا خلال الشهر — المناسبات والعروض لا يعرفها التوقع، فعدّل الكمية يدويًا عند الطباعة.</InfoNote>
     </div>);
 }

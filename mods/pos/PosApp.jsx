@@ -21,6 +21,7 @@ import { tabSplitEqual, tabPartTotals, tabPayWhole, tabCouponMove, EQ_CP_USE, ta
 import { posDevRegOn, posDevNoGet, posDevNoSet, posDevSrvTag, posDevKey, posDevTagPick, posDevRegApi, posShellOn, posSwSync, POS_SW_FLAG } from '../../App.jsx';   // v56.54 سجل الأجهزة وفتح التطبيق دون إنترنت (مُطفآن افتراضيًا)
 import { PosTileArt, tileArt, POS_ART_CSS } from './PosCatIcon.jsx';   // v56.84 أيقونات التصنيفات للمنتج بلا صورة (مطفأة افتراضيًا)
 import { posOffOn, POS_OB_USED, posObItem, posObSort, posStoreOpen, posLegacyQ, posObMigrate, posObRestore, posSyncRun, posSyncLogList, posSyncDelay, posSyncErr, posOffRetCheck, posOffRetPending, posOffRetReview, posLockRun, posOnMark, posOnFresh, posOnClear, posRetHashSrc, posOffRetAudit, posChainGaps } from '../../App.jsx';   // v56.53 العمل دون اتصال (مُطفأ افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 /* v56.53 — صندوق الصادر (IndexedDB «muktasab-pos») حين org.posCfg.offline — بلا تفعيل لا يُفتح شيء ويبقى الطابور القديم حرفيًا.
    مرآة في الذاكرة (items) للقراءات المتزامنة (الترقيم وقائمة الفواتير)، والكتابة تُنتظر حتى تكتمل المعاملة؛ إن أخفقت ⇒ الطابور القديم (لا فقد). */
@@ -953,7 +954,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
             <button className="btn pri" disabled={!shiftF || shiftF.counted === undefined || shiftF.counted === ''} onClick={closeShift}><Lock size={14} />إغلاق الوردية وطباعة التقرير</button></div>
           {shiftF && shiftF.counted !== undefined && shiftF.counted !== '' && <div className="note" style={{ marginTop: 6 }}>الفرق: <b className="num">{money(posR2(posR2(String(shiftF.counted).replace(/[^\d.]/g, '')) - exp))}</b> {posR2(String(shiftF.counted).replace(/[^\d.]/g, '')) - exp < -0.004 ? '(عجز)' : posR2(String(shiftF.counted).replace(/[^\d.]/g, '')) - exp > 0.004 ? '(زيادة)' : '(مطابق)'}</div>}
         </>; })()}
-        <div className="note" style={{ marginTop: 8 }}>بعد إغلاق ورديات اليوم: افتح «الإغلاق اليومي» واضغط «تعبئة من نقطة البيع» فتُملأ المبيعات النقدية والشبكة والتطبيقات تلقائيًا.</div>
+        <InfoNote t="تعبئة الإغلاق من نقطة البيع" className="note" style={{ marginTop: 8 }}>بعد إغلاق ورديات اليوم: افتح «الإغلاق اليومي» واضغط «تعبئة من نقطة البيع» فتُملأ المبيعات النقدية والشبكة والتطبيقات تلقائيًا.</InfoNote>
       </div>}
 
       {view === 'rest' && isMgr && (() => {
@@ -975,13 +976,13 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
             {tb(['النادل', 'الفواتير', 'الأشخاص', 'المبيعات', 'منها مرتجعات', 'متوسط الفاتورة', 'للشخص'], W.length ? W.map(x => <tr key={x.id}><td>{x.name}</td><td className="num">{x.orders}</td><td className="num">{x.covers || '—'}</td><td className="num"><b>{money(x.total)}</b></td><td className="num">{x.returns ? money(x.returns) : '—'}</td><td className="num">{money(x.avg)}</td><td className="num">{x.perHead == null ? '—' : money(x.perHead)}</td></tr>) : <tr><td colSpan={7}><div className="empty">لا فواتير بنادل في هذه الفترة.</div></td></tr>)}</div>}
           {RC.covers && <div className="card" data-rptareas><div className="card-t" style={{ marginBottom: 8 }}>الصالات ومتوسط الفاتورة للشخص</div>
             {tb(['الصالة', 'الفواتير', 'الأشخاص', 'المبيعات', 'للشخص'], SA.length ? SA.map(x => <tr key={x.id || 'n'}><td>{x.name}</td><td className="num">{x.orders}</td><td className="num">{x.covers || '—'}</td><td className="num"><b>{money(x.total)}</b></td><td className="num">{x.perHead == null ? '—' : money(x.perHead)}</td></tr>) : <tr><td colSpan={5}><div className="empty">لا مبيعات محلية في هذا اليوم.</div></td></tr>)}
-            <div className="hint">الأشخاص يُختمون على أول فاتورة من حساب الطاولة فقط (لا تتكرر عند التقسيم).</div></div>}
+            <InfoNote t="الصالات ومتوسط الفاتورة للشخص" className="hint">الأشخاص يُختمون على أول فاتورة من حساب الطاولة فقط (لا تتكرر عند التقسيم).</InfoNote></div>}
           {PR && <div className="card" data-rptprep><div className="card-t" style={{ marginBottom: 8 }}>أوقات التحضير (من وصول التذكرة حتى «جاهز»)</div>
             <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}><span className="badge b-brass">{PR.n} تذكرة · متوسط <span className="num">{PR.avg}</span> د</span>{PR.target ? <span className={'badge ' + (PR.late ? 'b-rose' : 'b-mint')}>المتأخر عن <span className="num">{PR.target}</span> د: <span className="num">{PR.late}</span> ({PR.latePct}%)</span> : <span className="badge b-dim">لم يُحدَّد هدف التحضير في الإعدادات</span>}</div>
             {tb(['المحطة', 'التذاكر', 'المتوسط (د)', 'الأقصى (د)', 'المتأخر', 'النسبة %'], PR.stations.map(x => <tr key={x.key || 'k'}><td>{x.name}</td><td className="num">{x.n}</td><td className="num">{x.avg}</td><td className="num">{x.max}</td><td className="num">{PR.target ? x.late : '—'}</td><td className="num">{x.latePct == null ? '—' : x.latePct}</td></tr>))}
             <div style={{ height: 8 }} />
             {tb(['الصنف', 'مرات', 'الكمية', 'المتوسط (د)', 'المتأخر', 'النسبة %'], PR.items.map(x => <tr key={x.key}><td>{x.name}</td><td className="num">{x.n}</td><td className="num">{x.qty}</td><td className="num">{x.avg}</td><td className="num">{PR.target ? x.late : '—'}</td><td className="num">{x.latePct == null ? '—' : x.latePct}</td></tr>))}
-            <div className="hint">تُحفظ التذاكر المُسلّمة يومين فقط على مستند الفرع — صدّر التقرير يوميًا للاحتفاظ به.</div></div>}
+            <InfoNote t="أوقات التحضير" className="hint">تُحفظ التذاكر المُسلّمة يومين فقط على مستند الفرع — صدّر التقرير يوميًا للاحتفاظ به.</InfoNote></div>}
         </div>; })()}
       {view === 'cfg' && <PosSettings org={org} commitOrg={commitOrg} say={say} dev={dev} me={me} />}
       {view === 'promos' && <PosPromos org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />}

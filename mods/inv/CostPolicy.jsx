@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Scale } from 'lucide-react';
 import { COST_METHODS, costMethod, costCompare, ROLES, money, today } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
 
@@ -32,9 +33,9 @@ export function CostPolicy({ org, ops, me, commitOrg, say }) {
           <div style={{ fontSize: 12, color: 'var(--dim)', marginTop: 4 }}>{m.desc}</div>
         </label>)}
       </div>
-      <div style={{ fontSize: 11.5, color: 'var(--faint)', marginTop: 8, lineHeight: 1.8 }}>
+      <InfoNote t="سياسة تكلفة المخزون" style={{ fontSize: 11.5, color: 'var(--faint)', marginTop: 8, lineHeight: 1.8 }}>
         الوارد أخيرًا يصرف أولًا (LIFO) غير مسموح وفق المعايير الدولية المعتمدة في المملكة (IAS 2) فلا يُعرض. والتكلفة المعيارية (تكلفة الوصفة) متاحة للتحليل في «هندسة القائمة» و«الربحية» ولا تُقيَّد في الدفاتر.
-      </div>
+      </InfoNote>
       <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <button className="btn sm" onClick={() => setCmp(x => !x)} data-costcmp>{cmp ? 'إخفاء المقارنة' : 'مقارنة الطريقتين'}</button>
         {cmp && <><input type="date" className="inp" style={{ width: 150 }} aria-label="مقارنة من" value={per.from} onChange={e => setPer(x => ({ ...x, from: e.target.value }))} /><input type="date" className="inp" style={{ width: 150 }} aria-label="مقارنة إلى" value={per.to} onChange={e => setPer(x => ({ ...x, to: e.target.value }))} /></>}

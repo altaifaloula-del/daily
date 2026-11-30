@@ -8,6 +8,7 @@ import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7)
 import { TR_KEPT_MSG, TR_SHORT_MSG, trReceivedOf, trResubmitPlan } from '../../App.jsx';   // v56.78 (إصلاح — قرار المالك): التوريد المستلم يبقى
 import { invRemCtx, invOpenRem, invLegacyBlockMsg } from '../../App.jsx';   // v56.67 (قرار المجلس 3) المتبقي بعد الإشعارات الدائنة المطبّقة
 import { posChainGapsDay, posConflictBlock, pcrLoad, pcfLoad, posOffOn, pcfGate, pcfNeedRes, PCF_READ_MSG } from '../../App.jsx';   // v56.56 قرارا المالك: فحص فجوات السلسلة دائمًا (تنبيه)، وتعارضات دون اتصال تمنع الإغلاق حتى يحسمها مدير الفرع
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], invPays = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [], transfers: trAll = [] }) {
   // v56.56 (قرار المجلس E): حسم التعارضات من السجل المحمي pos_conflict_res وحده — لا يُحمَّل إلا إن وُجدت تعارضات؛ تعذّر القراءة ⇒ تبقى غير محسومة (فشل مغلق)
   // m1: والتعارضات نفسها من السجل المحمي pos_conflicts (مع العمل دون اتصال أو بوجود تعارضات) — لم يُحمَّل أو تعذّر ⇒ فشل مغلق
@@ -519,7 +520,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
                   <span className="estep-n">{ok ? '✓' : <span className="num">{i + 1}</span>}</span><span className="estep-t">{t}{optional && !ok ? <small>اختياري</small> : null}</span></button>)}
             </nav>
             <div className="eclose-tools">
-              <span className="hint">الملخّص وفحوص المدقق تتحدّث فورًا مع كل إدخال</span>
+              <InfoNote t="الملخص والتدقيق الفوري" as="span" className="hint">الملخّص وفحوص المدقق تتحدّث فورًا مع كل إدخال</InfoNote>
               <button type="button" className="btn sm gh" onClick={() => setAllSecs(!allSecsOpen)}>{allSecsOpen ? 'طيّ الكل' : 'توسيع الكل'}</button>
             </div>
 
@@ -582,7 +583,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
                     <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                       <div>
                         <div style={{ fontSize: 12.5, fontWeight: 600 }}>إثبات تحصيل الشبكة / التحويل</div>
-                        <div style={{ fontSize: 10.5, color: 'var(--faint)' }}>صورة إشعار الشبكة أو سند التحويل — اختياري لكنه يوثّق المبلغ</div>
+                        <InfoNote t="صورة إثبات التحصيل" style={{ fontSize: 10.5, color: 'var(--faint)' }}>صورة إشعار الشبكة أو سند التحويل — اختياري لكنه يوثّق المبلغ</InfoNote>
                       </div>
                       <PhotoField value={f.cardReceiptImage} onChange={v => set('cardReceiptImage', v)} say={say} />
                     </div>

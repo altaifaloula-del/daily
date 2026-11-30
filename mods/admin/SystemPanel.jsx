@@ -9,6 +9,7 @@ import { TenantBranding } from './TenantBranding.jsx';   // v56.0 الهوية �
 import { CloudHealth, Field, MfaPolicyCard, Modal, NationalAddressFields, PhotoField, ROLES, fmtNA, isoD, lockedThru, money, naClean, naErr, naHas, nowISO, periodLocked, snapAll, snapPut, today, uid, verifyBackup, logAudit, isMzbk, mzbkDecrypt, dtLocal } from '../../App.jsx';
 import { finImmutOn } from '../../App.jsx';   // v56.79 قرار المالك O1
 import { trReceivedOf, trDeleteBlock, TR_DEL_MSG } from '../../App.jsx';   // v56.78 (قرار المالك «ممنوع على الجميع»): لا حذف ولا أرشفة لإغلاق استُلم توريده
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
   const [hist, setHist] = useState({ closings: [] });
@@ -367,11 +368,11 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
         {/* v15.24 — مهلة انتهاء الجلسة */}
         <div className="card" style={{ marginTop: 12, background: 'var(--ink)' }}>
           <div className="card-t" style={{ marginBottom: 8 }}><Clock size={15} color="var(--brass)" />مهلة انتهاء الجلسة التلقائية</div>
-          <div className="note" style={{ marginBottom: 10 }}>
+          <InfoNote t="مهلة انتهاء الجلسة التلقائية" className="note" style={{ marginBottom: 10 }}>
             عند التفعيل: أي مستخدم يترك المنصّة بلا نشاط للمدة المحددة يظهر له تحذير لمدة دقيقة
             (مع زر «متابعة الجلسة»)، فإن لم يستجب يُسجَّل خروجه تلقائياً — حماية مهمة للأجهزة
             المشتركة كأجهزة الكاشير. <b>معطّلة افتراضياً.</b>
-          </div>
+          </InfoNote>
           <div className="row" style={{ gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <label className="row" style={{ gap: 6, cursor: 'pointer', fontSize: 12.5, paddingBottom: 10 }}>
               <input type="checkbox" checked={sessD.enabled} onChange={e => setSessD(s => ({ ...s, enabled: e.target.checked }))} />
@@ -404,11 +405,11 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
                 ? <span className="badge b-amber">آخر تنزيل قبل {dlAgeDays} يومًا — يُنصح أسبوعيًا</span>
                 : <span className="badge b-mint">آخر تنزيل قبل {dlAgeDays} يومًا ✓ {((org.backupMeta || {}).by) ? '· ' + org.backupMeta.by : ''}</span>}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 12, lineHeight: 1.9 }}>
+          <InfoNote t="النسخ الاحتياطي والاستعادة" style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 12, lineHeight: 1.9 }}>
             الحماية ثلاث طبقات: <b>نسخة ليلية مشفّرة على الخادم</b> (تلقائية)، و<b>لقطات يومية محلية</b> على
             أجهزة الإدارة (أدناه)، و<b>النسخة الملفية</b>: نزّلها أسبوعيًا واحفظها خارج الجهاز.
             وزر «فحص نسخة» يجري تجربة استعادة حقيقية دون أي تغيير: يقرأ الملف ويشغّل المحرك المحاسبي عليه ويثبت توازنه.
-          </div>
+          </InfoNote>
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
             <button className="btn pri" onClick={backup}><Download size={14} />تنزيل نسخة احتياطية</button>
             <button className="btn" onClick={() => verifyRef.current?.click()}><ShieldCheck size={14} />فحص نسخة (تجربة استعادة)</button>
@@ -416,10 +417,10 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             <input ref={fileRef} type="file" accept="application/json" style={{ display: 'none' }} onChange={restore} />
             <input ref={verifyRef} type="file" accept="application/json,.json,.enc" style={{ display: 'none' }} onChange={verifyFile} />
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 8, lineHeight: 1.8 }}>
+          <InfoNote t="النسخ الاحتياطي والاستعادة" style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 8, lineHeight: 1.8 }}>
             🌙 <b>النسخة الليلية على الخادم</b>: تُؤخذ كل ليلة 03:17 من GitHub Actions، تُفحص بالمحرك نفسه وتُشفَّر، وتُحفظ 30 يومًا.
             لفحص إحداها نزّل الملف المشفّر (امتداده <span className="num">enc</span>) واختره من «فحص نسخة» وأدخل مفتاح النسخ هنا.
-          </div>
+          </InfoNote>
           {encArm && (
             <div className="card" data-enc-arm style={{ marginTop: 12, background: 'var(--ink)' }}>
               <div className="card-t" style={{ fontSize: 14 }}>🔒 نسخة مشفّرة: <span className="num">{encArm.name}</span></div>
@@ -461,10 +462,10 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             <span className={'badge ' + (snaps.some(x => x.key === 'day-' + today()) ? 'b-mint' : 'b-dim')}>
               {snaps.some(x => x.key === 'day-' + today()) ? 'لقطة اليوم محفوظة ✓' : 'ستُحفظ تلقائيًا عند فتح المنصة'}</span>
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--dim)', marginBottom: 10, lineHeight: 1.8 }}>
+          <InfoNote t="اللقطات اليومية المحلية" style={{ fontSize: 11.5, color: 'var(--dim)', marginBottom: 10, lineHeight: 1.8 }}>
             تُحفظ لقطة كاملة تلقائيًا أول دخول كل يوم على أجهزة أدوار الإدارة (يُحتفظ بآخر 7 أيام) —
             ولقطة أمان إضافية قبل كل استعادة. محلية على هذا الجهاز فقط.
-          </div>
+          </InfoNote>
           {snaps.length === 0 ? <div className="empty">لا لقطات محفوظة على هذا الجهاز بعد.</div> : (
             <div className="tw"><table className="tb">
               <thead><tr><th>اللقطة</th><th>وقتها</th><th>محتواها</th><th /></tr></thead>
@@ -505,10 +506,10 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
         )}
         <div className="card">
           <div className="card-t" style={{ marginBottom: 12 }}><HardDrive size={15} color="var(--brass)" />الصيانة وتخفيف البيانات</div>
-          <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 12 }}>
+          <InfoNote t="الصيانة وتخفيف البيانات" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 12 }}>
             نقل الإغلاقات الأقدم من 90 يوماً إلى أرشيف منفصل يقلّل حجم المزامنة اللحظية ويسرّع المنصة لدى الجميع.
             الأرشيف يبقى متاحاً للاسترجاع ضمن النسخة الاحتياطية.
-          </div>
+          </InfoNote>
           <div className="grid g4" style={{ gap: 9, marginBottom: 12 }}>
             {sizes.map(([k, v]) => (
               <div key={k} className="mono-b" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>

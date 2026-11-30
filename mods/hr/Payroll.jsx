@@ -13,6 +13,7 @@ import { lvState, eosLeaveDaysAt, eosProvOffBlock, eosAgreeState, eosAgreeCanApp
 import { eosSettle, eosLegacySettle, eosAccrualCompare, eosTrueUpPlan, eosCtx, eosbCfg, eosbYmdTxt, EOSB_REASONS, EOSB_WAGE_PARTS, EOSB_METHODS } from '../../App.jsx';   // v56.81 محرك نهاية الخدمة
 import { EosBreakdown, eosbSlipHtml } from './EosBreakdown.jsx';
 import { AdvanceForm, Field, Kpi, LOCK_MSG, MZ_LOGO_HTML, Modal, NUM_FACE, PAY_ADD_TYPES, ROLES, SignDocsModal, arDT, arDate, branchBanks, buildPayslipSignDocs, eosAccrualLines, eosCumAt, eosState, isoD, leaveBalance, lockedThru, makeXlsx, money, monthEnd, nowISO, openDocWin, payrollRowsOf, periodLocked, printA4, rolePost, sigBlockHtml, sigSvg, sum, today, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -518,11 +519,11 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
             </tbody>
           </table>
         </div>
-        <div className="note" style={{ marginTop: 10 }}>ملف حماية الأجور (WPS) يُصدَّر CSV من مسير الشهر — أكمِل الآيبان ورقم الهوية لكل موظف من «تعديل الراتب». مكافأة نهاية الخدمة وفق نظام العمل السعودي (م84: نصف شهر لكل سنة في الخمس الأولى، وشهر كامل لما بعدها، وأجزاء السنة بنسبتها). أضِف تاريخ التعيين ليظهر حسابها. اضغط «تسوية» لمخالصة مفصّلة بسبب الانتهاء وبدل الإجازة.</div>
+        <InfoNote t="حماية الأجور ونهاية الخدمة" className="note" style={{ marginTop: 10 }}>ملف حماية الأجور (WPS) يُصدَّر CSV من مسير الشهر — أكمِل الآيبان ورقم الهوية لكل موظف من «تعديل الراتب». مكافأة نهاية الخدمة وفق نظام العمل السعودي (م84: نصف شهر لكل سنة في الخمس الأولى، وشهر كامل لما بعدها، وأجزاء السنة بنسبتها). أضِف تاريخ التعيين ليظهر حسابها. اضغط «تسوية» لمخالصة مفصّلة بسبب الانتهاء وبدل الإجازة.</InfoNote>
       </div>
 
       {adj && <Modal title={'تسوية بند شهر ' + adj.a.month + ' في مسير ' + fiAdjMonth(ops, adj.a.month)} onClose={() => setAdj(null)}>
-        <div className="note" style={{ marginBottom: 8 }}>البند الأصلي يبقى كما هو (صُرفت رواتب شهره). التسوية بند جديد في مسير أول شهر غير مصروف يحمل مرجع الأصل.</div>
+        <InfoNote t="حماية الأجور ونهاية الخدمة" className="note" style={{ marginBottom: 8 }}>البند الأصلي يبقى كما هو (صُرفت رواتب شهره). التسوية بند جديد في مسير أول شهر غير مصروف يحمل مرجع الأصل.</InfoNote>
         <Field label="نوع التسوية"><select className="sel" value={adj.dir} onChange={e => setAdj(f => ({ ...f, dir: e.target.value }))} data-fi-adj-dir>
           <option value="add">إضافة للموظف (مكافأة)</option><option value="cut">خصم من الموظف</option></select></Field>
         <Field label="المبلغ"><input className="inp" inputMode="decimal" value={adj.amount} onChange={e => setAdj(f => ({ ...f, amount: e.target.value }))} data-fi-adj-amt /></Field>
@@ -547,7 +548,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
             <input type="radio" checked={!eosStart.post} onChange={() => setEosStart(f => ({ ...f, post: false }))} />المتراكم مسجّل مسبقًا في الأرصدة الافتتاحية (حساب 2203) — لا تُنشئ قيدًا
           </label>
           {noHire > 0 && <div className="note" style={{ color: 'var(--amber)' }}>⚠ {noHire} موظف بلا تاريخ تعيين — لن يُحتسب لهم مخصص حتى يُضاف من «تعديل الراتب».</div>}
-          <div className="note">بعد التفعيل: رحّل كل شهر من زر «ترحيل مخصص الشهر» (من ح/ مصروف نهاية الخدمة إلى ح/ المخصص بالفرق). عند انتهاء خدمة موظف سجّل الصرف من «تسوية» فيُستخدم مخصصه.</div>
+          <InfoNote t="تفعيل مخصص نهاية الخدمة" className="note">بعد التفعيل: رحّل كل شهر من زر «ترحيل مخصص الشهر» (من ح/ مصروف نهاية الخدمة إلى ح/ المخصص بالفرق). عند انتهاء خدمة موظف سجّل الصرف من «تسوية» فيُستخدم مخصصه.</InfoNote>
         </Modal>); })()}
 
       {eosF && (() => {
@@ -637,7 +638,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
               </div>}
               <div className="note" data-eosb-tu-disc>إفصاح: التسوية ناتجة عن تصحيح طريقة احتساب المكافأة (v56.81: المدة الشاملة بالتقويم بدل القسمة على 365.25). الافتراضي مصروف الفترة الحالية (تصحيح خطأ غير جوهري)؛ وتحميلها على الأرباح المبقاة يُختار صراحةً مع سبب إن كان الخطأ جوهريًا لفترات سابقة (المعيار الدولي للمنشآت الصغيرة والمتوسطة، القسم 10، الفقرات 10.19–10.21) ويُفصح عنه في القوائم.</div>
               {!eosCfgV.prov81 && <div className="note" style={{ color: 'var(--amber)' }}>المخصص يُحسب بالطريقة القديمة — التسجيل متاح بعد تفعيل «المخصص بالمحرك المصحَّح» من إعدادات نهاية الخدمة (يحتاج موافقة المالك).</div>}
-              <div className="note">معالجة التسوية (مصروف الفترة أو الأرباح المبقاة إن كان التصحيح جوهريًا لفترات سابقة) قرار محاسبي يعتمده المالك.</div>
+              <InfoNote t="إعادة احتساب مخصص نهاية الخدمة" className="note">معالجة التسوية (مصروف الفترة أو الأرباح المبقاة إن كان التصحيح جوهريًا لفترات سابقة) قرار محاسبي يعتمده المالك.</InfoNote>
             </div>
           </Modal>);
       })()}
@@ -666,7 +667,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
               <Field label="الأيام المحتسبة من كل إجازة بلا أجر (فارغ = 20 وفق م116)"><input className="inp n" disabled={!isAdm} value={f.unpaidGrace} onChange={e => setEosCfgF(x => ({ ...x, unpaidGrace: e.target.value.replace(/[^\d]/g, '').slice(0, 3) }))} /></Field>
               <div style={{ margin: '8px 0 4px', fontWeight: 700 }}>مكوّنات الأجر الأخير (م2 الأجر الفعلي)</div>
               {EOSB_WAGE_PARTS.map(p => <label key={p.k} className="row" style={{ gap: 7, cursor: 'pointer', margin: '3px 0' }}><input type="checkbox" disabled={!isAdm || p.fixed} checked={f.wageParts.includes(p.k)} onChange={e => setEosCfgF(x => ({ ...x, wageParts: e.target.checked ? [...x.wageParts, p.k] : x.wageParts.filter(k => k !== p.k) }))} />{p.ar}</label>)}
-              <div className="note">الافتراضي وفق النظام: كل البدلات الثابتة ضمن الأجر، وأجزاء السنة تقويميًا باليوم، واستبعاد ما زاد على 20 يومًا من الإجازة بلا أجر. هذه الخيارات تحتاج تأكيدًا نظاميًا قبل تغييرها.</div>
+              <InfoNote t="إعدادات مكافأة نهاية الخدمة" className="note">الافتراضي وفق النظام: كل البدلات الثابتة ضمن الأجر، وأجزاء السنة تقويميًا باليوم، واستبعاد ما زاد على 20 يومًا من الإجازة بلا أجر. هذه الخيارات تحتاج تأكيدًا نظاميًا قبل تغييرها.</InfoNote>
             </div>
           </Modal>);
       })()}

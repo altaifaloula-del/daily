@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Wrench, Plus, Check, Printer, Info, ShieldAlert } from 'lucide-react';
 import { Field, Kpi, MT_TYPE, ROLES, arDate, maintStatus, money, nowISO, printA4, today, uid, dtLocal } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Maintenance({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const central = (ROLES[me?.role] || {}).scope === 'all';
@@ -39,7 +40,7 @@ export function Maintenance({ org, ops, me, myBranches, commit, commitOrg, say }
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div><h2 style={{ fontSize: 17 }}>صيانة المعدات</h2><div style={{ fontSize: 12, color: 'var(--dim)' }}>بلاغات الأعطال، والصيانة الوقائية، وتكلفة كل جهاز وتوقفه وضمانه</div></div>
+        <div><h2 style={{ fontSize: 17 }}>صيانة المعدات</h2><InfoNote t="صيانة المعدات" style={{ fontSize: 12, color: 'var(--dim)' }}>بلاغات الأعطال، والصيانة الوقائية، وتكلفة كل جهاز وتوقفه وضمانه</InfoNote></div>
         <div className="rp-seg">{commit && <button className="btn sm pri" onClick={() => setRep({ type: 'breakdown', equipId: (eq[0] || {}).id || '' })}><Plus size={13} />بلاغ عطل</button>}
           {commit && <button className="btn sm" onClick={() => setRep({ type: 'preventive', equipId: (eq[0] || {}).id || '' })}><Wrench size={13} />صيانة وقائية تمت</button>}
           <button className="btn sm gh" onClick={print}><Printer size={13} />السجل</button></div>
@@ -88,6 +89,6 @@ export function Maintenance({ org, ops, me, myBranches, commit, commitOrg, say }
         </div>}
         <div className="me-list">{(org.equipment || []).filter(e => !br || e.branchId === br).map(e => <div key={e.id} className="me-row"><span className="me-a"><b>{e.name}</b><small>{bn(e.branchId)}{e.cat ? ' · ' + e.cat : ''}{e.vendor ? ' · ' + e.vendor : ''}{e.pmDays ? ' · وقائية كل ' + e.pmDays + ' يوم' : ''}</small></span><span className="me-b"><button className="btn sm gh" onClick={() => setEF({ ...e, pmDays: e.pmDays || '' })}>تعديل</button></span></div>)}</div>
       </div>}
-      <div className="note"><Info size={13} style={{ verticalAlign: -2 }} /> تكلفة الصيانة هنا للمتابعة واتخاذ القرار (إصلاح أم استبدال)؛ السداد نفسه يُقيَّد من فاتورة المورد أو مصروفات الإغلاق — لا ترحيل مزدوج. الدفع لجهاز تحت الضمان يتطلب سببًا ويظهر للإدارة. دورة الصيانة الوقائية يحددها دليل الشركة المصنّعة لكل جهاز.</div>
+      <InfoNote t="سجل المعدات" className="note"><Info size={13} style={{ verticalAlign: -2 }} /> تكلفة الصيانة هنا للمتابعة واتخاذ القرار (إصلاح أم استبدال)؛ السداد نفسه يُقيَّد من فاتورة المورد أو مصروفات الإغلاق — لا ترحيل مزدوج. الدفع لجهاز تحت الضمان يتطلب سببًا ويظهر للإدارة. دورة الصيانة الوقائية يحددها دليل الشركة المصنّعة لكل جهاز.</InfoNote>
     </div>);
 }
