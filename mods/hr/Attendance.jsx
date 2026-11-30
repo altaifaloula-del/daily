@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Fingerprint, ShieldCheck, Clock, Camera, Lock, Trash2, QrCode, Check } from 'lucide-react';
 import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, qrSvg, sha, today, uid } from '../../App.jsx';
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
-import { attDay, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
+import { attDay, attNextType, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
 
 export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const isCashier = me.role === 'cashier';
@@ -22,13 +22,8 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
 
   const emps = (org.employees || []).filter(e => e.isActive !== false && branch && e.branchId === branch.id);
 
-  const lastEventToday = (empId) => {
-    const d = today();
-    return events
-      .filter(ev => ev.employeeId === empId && attDay(ev.at) === d)   // v56.83: اليوم المحلي (كما today()) لا UTC
-      .sort((a, b) => (a.at < b.at ? 1 : -1))[0] || null;
-  };
-  const nextType = (empId) => (lastEventToday(empId)?.type === 'in' ? 'out' : 'in');
+  // v56.83 (قرار المالك 3): إقران الانصراف بالدخول المفتوح ولو من اليوم السابق — دخول مفتوح خلال 16 ساعة ⇒ «انصراف» (ورديات ما بعد منتصف الليل)
+  const nextType = (empId) => attNextType(events, empId);
 
   // --- كشك تسجيل الحضور ---
   const [pinFor, setPinFor] = useState(null);
@@ -327,7 +322,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
                       {ev.withinGeofence === false && <span className="badge b-rose">خارج النطاق ({ev.distanceMeters}م)</span>}
                       {ev.withinGeofence == null && <span className="badge b-dim">—</span>}
                     </td>
-                    {canFixLog && <td>{(() => { const held = heldOf('attendanceEvents', ev); return <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44 }} title={held || 'حذف حدث خاطئ'} aria-label={held || 'حذف حدث خاطئ'} disabled={!!held} data-att-del={ev.id} onClick={() => delEvent(ev)}><Trash2 size={13} /></button>; })()}</td>}
+                    {canFixLog && <td>{(() => { const held = heldOf('attendanceEvents', ev); return <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44, ...(held ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }} title={held || 'حذف حدث خاطئ'} aria-label={held || 'حذف حدث خاطئ'} aria-disabled={held ? 'true' : undefined} data-att-del={ev.id} onClick={() => delEvent(ev)}><Trash2 size={13} /></button>; })()}</td>}
                   </tr>
                 ))}
                 {logRows.length === 0 && <tr><td colSpan={canFixLog ? 7 : 6}><div className="empty">لا توجد سجلات حضور ضمن هذه الفلاتر.</div></td></tr>}

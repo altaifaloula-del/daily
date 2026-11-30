@@ -91,7 +91,7 @@ async function matrix(tag) {
     fz.forEach(([k, x]) => bz.update(ref(dz, k, x), { status: 'void', voidData: VOID, rev: increment(1), updBy: U.fin, upd: serverTimestamp(), cv: CV }));
     for (let i = 0; i < 30; i++) { const k = ['ledgerEntries', 'closingInvPays', 'appSettlements', 'advances'][i % 4], x = sid('z'); bz.set(ref(dz, k, x), rec(k, x, 'fin', k === 'advances' ? { status: 'fixed' } : {})); }
     await ok(bz.commit(), tag + ' دفعة 50 ثابتة (20 إلغاء + 30 إنشاء)'); }
-  // ── v56.83 الموارد البشرية (opsPolH — يُبلغ من نهاية opsPolT): إنشاء الكشك، وإلغاء مدير الفرع للثابت، وتعديل/إلغاء الورديات والمهام، ودفعة 50 ──
+  // ── v56.83 الموارد البشرية (opsPolH — بتوزيع k in [الأنواع] في opsPol بعد أنواع المخزون وقبل opsPolT): إنشاء الكشك، وإلغاء مدير الفرع للثابت، وتعديل/إلغاء الورديات والمهام، ودفعة 50 ──
   for (const k of ['attendanceEvents', 'shiftAssignments', 'taskCompletions', 'pointsEntries']) {
     await ok(put('cash', k, sid('h')), tag + ' إنشاء ' + k);
     s = await seedRec(k); await ok(upd('bm', k, s, { status: 'void', voidData: VOID }), tag + ' إلغاء مدير الفرع ' + k);

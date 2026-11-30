@@ -84,6 +84,7 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   // v56.83 — المرحلة 3 الأولوية 5: سجلات الموارد البشرية المحمية ops_rec (نسخ موازٍ) + يوم الحضور المحلي + رقابة حذف الحضور والنقاط
   'OPSH_KINDS', 'OPSH_POLICY', 'OPSH_AR', 'OPSH_SPECS', 'OPSH_VOID_ROLES', 'OPSH_DATE', 'opshOn', 'opshHook', 'opshPlan', 'opshMirror', 'opshQueue', 'opshState', 'opshCompareAll', 'opshToggleOrg', 'attDay', 'attMonth',
   'HRD_KINDS', 'HRD_KIND_AR', 'HRD_WHY_AR', 'HRD_FIX_AR', 'HRD_REASON_MSG', 'hrdMonthOf', 'hrMonthFrozen', 'hrdMsg', 'hrDelHeld', 'hrDelHeldFn', 'hrDelBlock', 'hrDelMsg', 'nowISO',
+  'HRD_MARK_MSG', 'hrdMonthsOf', 'hrMarkWant', 'syncHrMarks', 'attMs', 'attMin', 'attToday', 'attIndex', 'attEvsOn', 'attEmpDays', 'attShiftDay', 'attSpan', 'attNextType', 'ATT_MAX_MS', 'OPSH_GEO_M', 'opshAttData', 'hrEmpStats', 'hrAttendanceDetail',
   // v56.81 — محرك مكافأة نهاية الخدمة (eosb-core.js) وربطه بالمخصص والتسوية
   'eosAccrualLines', 'eosLeaveDaysAt', 'eosProvOffBlock', 'EOS_AGREE_APPROVERS', 'eosAgreeNeeds', 'eosAgreeState', 'eosAgreeCanApprove', 'lvRequired', 'lvState', 'lvAccrualLines', 'eosAccrualCompare', 'eosLastAsOf', 'eosTrueUpPlan', 'eosSettle', 'eosLegacySettle', 'eosCtx', 'eosbCfg', 'eosbCalc', 'eosbProvisionAt', 'eosbService', 'eosbWage', 'eosbFull', 'eosbUnpaidExcluded', 'eosbReason', 'eosbRuleset', 'eosbYmdTxt', 'EOSB_REASONS', 'EOSB_RULESETS', 'EOSB_WAGE_PARTS', 'EOSB_METHODS', 'EOSB_VER'];
 

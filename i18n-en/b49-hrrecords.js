@@ -5,6 +5,11 @@ export default {
 "كل حدث حضور وانصراف وتعيين وردية وإنجاز مهمة وحركة نقاط يُنسخ بعد الحفظ إلى سجل مستقل يحرسه الخادم:": "Every clock-in/out, shift assignment, task completion and points entry is copied after saving to a separate record guarded by the server:",
 "حدث الحضور وحركة النقاط لا يُعدَّلان بعد إنشائهما — يُلغيان بالحالة فقط": "a punch and a points entry are never edited after creation — only cancelled by status",
 "ويقرأ السجل من يقرأ ملف الفرع اليوم. غير مالية: لا قفل فترة على الخادم. الملف يبقى مصدر الشاشات والتقارير والرواتب؛ والمطابقة تكشف أي فرق.": "and the record is readable by whoever can read the branch document today. Not financial: no server-side period lock. The document stays the source for screens, reports and payroll; reconciliation reveals any difference.",
+"، ويقرأ السجل من يقرأ ملف الفرع اليوم. الموقع في السجل تقريبي (داخل نطاق الفرع أو خارجه والمسافة لأقرب 50 م) والدقيق يبقى في ملف الفرع. غير مالية: لا قفل فترة على الخادم. الملف يبقى مصدر الشاشات والتقارير والرواتب؛ والمطابقة تكشف أي فرق.": ", and the record is readable by whoever can read the branch document today. The location in the record is approximate (inside or outside the branch zone, distance to the nearest 50 m); the precise location stays in the branch document only. Not financial: no server-side period lock. The document stays the source for screens, reports and payroll; reconciliation reveals any difference.",
+"، والتوريد المستلم وأمر الصرف المرحّل والوردية المغلقة لا تُعدَّل — تُلغى بالحالة فقط، ولا كتابة في فترة مقفلة للأنواع المالية. الملف يبقى مصدر الشاشات والتقارير والقيود؛ والمطابقة تكشف أي فرق.": ", and a received transfer, a posted disbursement order and a closed shift are never edited — only cancelled by status, and nothing is written in a locked period for financial types. The document stays the source for screens, reports and entries; reconciliation reveals any difference.",
+"قراءة": "reads",
+"جُمّد أداء الشهر": "the month's performance is frozen",
+"علامة شهر الرواتب يكتبها المركز وحده": "The payroll-month marker is written by head office only",
 "✓ كل سجلات الموارد البشرية متطابقة": "✓ All HR records match",
 "ثابت بعد الإنشاء": "Fixed after creation",
 "أحداث الحضور والانصراف": "Clock-in / clock-out events",
@@ -21,7 +26,7 @@ export default {
 "سجّل حركة نقاط معاكسة بسبب مكتوب": "record an offsetting points entry with a written reason",
 "نسخ سجلات الموارد البشرية": "Copying HR records",
 };
-const W = { 'الشهر مقفل محاسبيًا': 'the month is locked for accounting', 'رُحّل استحقاق رواتبه': 'its payroll accrual is posted', 'صُرفت رواتبه': 'its payroll is paid' };
+const W = { 'الشهر مقفل محاسبيًا': 'the month is locked for accounting', 'رُحّل استحقاق رواتبه': 'its payroll accrual is posted', 'صُرفت رواتبه': 'its payroll is paid', 'جُمّد أداء الشهر': "the month's performance is frozen" };
 const K = { 'حدث حضور': 'An attendance event', 'حركة نقاط': 'A points entry' };
 const F = { 'حدث حضور': "correct it with a new entry and a written reason (posted overtime is adjusted in the next month's payroll)", 'حركة نقاط': 'record an offsetting points entry with a written reason' };
 export const RX = [

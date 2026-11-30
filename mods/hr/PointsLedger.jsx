@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Star, Settings, BarChart3, Fingerprint, Plus, Check, Trash2, Eye, X } from 'lucide-react';
 import { Field, ROLES, defaultHrPolicies, defaultPointsRules, isoD, nowISO, onLeave, sha, today, uid } from '../../App.jsx';
-import { attDay, hrDelHeld, hrDelHeldFn, HRD_REASON_MSG } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) حذف النقاط بسبب مكتوب، ولا حذف بعد ترحيل رواتب الشهر أو تجميده
+import { attEvsOn, attMin, hrDelHeld, hrDelHeldFn, HRD_REASON_MSG } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) حذف النقاط بسبب مكتوب، ولا حذف بعد ترحيل رواتب الشهر أو تجميده
 
 export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -40,10 +40,10 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
         const ds = addDays(a.weekStart, di);
         if (ds < from || ds > to || ds > today()) return;
         const tpl = (ops.shiftTemplates || []).find(t => t.id === sid);
-        const evs = (ops.attendanceEvents || []).filter(ev => ev.employeeId === emp.id && attDay(ev.at) === ds).sort((x, y) => (x.at < y.at ? -1 : 1));
+        const evs = attEvsOn(ops.attendanceEvents, emp.id, ds);   // v56.83: يوم الوردية (الإقران) بتوقيت الرياض
         const inEv = evs.find(ev => ev.type === 'in');
         if (!inEv) { if (ds < today() && !onLeave(ops, emp.id, ds)) c.absent++; return; }
-        const inMin = new Date(inEv.at).getHours() * 60 + new Date(inEv.at).getMinutes();
+        const inMin = attMin(inEv.at);
         const lateBy = tpl ? inMin - parseHM(tpl.startTime) - tolerance : 0;
         if (lateBy > 0) c.late++; else c.onTime++;
       });
@@ -188,7 +188,7 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
                       <td><span className={'badge ' + (x.points > 0 ? 'b-mint' : 'b-rose')}>{signed(x.points)}</span></td>
                       <td style={{ fontSize: 12 }}>{x.reason}</td>
                       <td style={{ fontSize: 11.5 }}>{x.createdByName}</td>
-                      {canManage && <td>{(() => { const held = heldOf('pointsEntries', x); return <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44 }} title={held || 'حذف الحركة'} aria-label={held || 'حذف الحركة'} disabled={!!held} data-pts-del={x.id} onClick={() => delEntry(x)}><Trash2 size={13} /></button>; })()}</td>}
+                      {canManage && <td>{(() => { const held = heldOf('pointsEntries', x); return <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44, ...(held ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }} title={held || 'حذف الحركة'} aria-label={held || 'حذف الحركة'} aria-disabled={held ? 'true' : undefined} data-pts-del={x.id} onClick={() => delEntry(x)}><Trash2 size={13} /></button>; })()}</td>}
                     </tr>
                   ))}
                   {entries.filter(x => x.branchId === branch.id).length === 0 && <tr><td colSpan={canManage ? 6 : 5}><div className="empty">لا توجد حركات يدوية بعد.</div></td></tr>}
