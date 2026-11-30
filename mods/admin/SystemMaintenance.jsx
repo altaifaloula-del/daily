@@ -28,7 +28,8 @@ import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة ال�
 import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعدادات التطبيق
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
 import { finImmutOn, fiToggleOrg, fiTrsToggleOrg, FI_TRS_NEED_MSG, opstFixPlan, opstFixExec } from '../../App.jsx';   // v56.79 قرار المالك O1: ثبات السجلات المالية
-import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState, opsrLockDay, trFlippedRows } from '../../App.jsx';   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
+import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState, opsrLockDay, trFlippedRows } from '../../App.jsx';
+import { OPSH_KINDS, OPSH_AR, OPSH_POLICY, opshOn, opshLoad, opshCompareAll, opshState, opshToggleOrg, hrMarkBackfillPlan, hrMarkBackfillApply, snapPut, nowISO as hrNowISO, Modal as HrModal } from '../../App.jsx';   // v56.83 المرحلة 3 الأولوية 5: سجلات الموارد البشرية المحمية   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
 import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry, opsrBusy } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
@@ -348,6 +349,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
       <InvRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <FinImmutCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <TrsRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <HrRecordsCard org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <TrFlippedCard ops={ops} isAdm={isAdm} />
       <MktBranchCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <GrowthRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
@@ -1514,6 +1516,112 @@ export function TrsRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
           <b>{OPST_AR[k]}</b>: {rep.diag[k].groups.map(g => g.n + ' بسبب [' + g.fields.map(opsrFieldAr).join('، ') + ']').join(' · ')}
           <div style={{ color: 'var(--dim)', overflowWrap: 'anywhere' }}>أمثلة: {rep.diag[k].rows.slice(0, 5).map(r => r.id + ' · ' + r.date + ' · ' + (OPST_ST_AR[r.status] || r.status) + (r.recStatus && r.recStatus !== r.status ? ' (السجل: ' + (OPST_ST_AR[r.recStatus] || r.recStatus) + ')' : '')).join(' — ')}</div></div>)}
         <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 6 }} data-opst-lock>{lt > '0000-00-00' ? 'الفترة المفتوحة = بعد تاريخ الإقفال ' + lt + '. ما في فترة مقفلة لا يُنسخ (الخادم يرفضه للأنواع المالية) ويبقى في الملف كما هو.' : 'لا توجد فترة مقفلة بعد — كل التواريخ ضمن الفترة المفتوحة.'}</div>
+      </div>}
+    </div>);
+}
+
+/* v56.83 — المرحلة 3 الأولوية 5: «سجلات الموارد البشرية المحمية» (ops_rec — نسخ موازٍ فقط). نمط TrsRecordsCard (v56.78) حرفيًا:
+   التفعيل لمسؤول النظام بتأكيد وتدقيق، والمطابقة قراءة فقط (تزايدية — opshLoad) مع تشخيص الحقول وتصدير Excel، ونسخ القائم للفترة المفتوحة فقط (قرار المالك).
+   البطاقة لمسؤول النظام وحده (isAdm). غير مالية: لا شرط ثبات السجلات المالية. الملف يبقى مصدر الحقيقة؛ لا تحويل قراءة. أهداف لمس 44px. */
+const OPSH_TAP = { minHeight: 44 };
+export function HrRecordsCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
+  const on = opshOn(org);
+  const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null); const [reads, setReads] = useState(null);
+  const [mk, setMk] = useState(null);   // v56.83 (قرار المالك ب): معاينة «إنشاء علامات الأشهر السابقة»
+  const [mkAsk, setMkAsk] = useState(null);   // v56.83 (مراجعة التصميم 3): تأكيد داخل التطبيق (يُترجم) بدل window.confirm
+  const lt = fpLockedTo(org);
+  if (!isAdm) return null;
+  const check = async () => {
+    setBusy('check'); let R = await opshLoad(); if (R === null) { const t = p3T('opsh'); R = t ? { list: t, reads: t.length } : null; } setBusy('');
+    if (!R) return say('السجلات المستقلة تعمل على قاعدة Firestore فقط', 'no');
+    if (R.err) return say('تعذّرت قراءة السجلات (' + R.err + ') — قد تكون القواعد لم تُنشر بعد', 'no');
+    const all = opshCompareAll(ops, R.list, lt), diag = {};
+    OPSH_KINDS.forEach(k => { diag[k] = opsrDiffFields(k, (ops && ops[k]) || [], R.list); });
+    setReads(R.reads); const out = { all, diag, at: Date.now() }; setRep(out); return out;
+  };
+  const toggle = async () => {
+    if (!window.confirm(on ? 'إيقاف نسخ سجلات الموارد البشرية إلى السجلات المحمية؟\nالسجلات الموجودة تبقى ولا تُقرأ، والملف لا يتغير.'
+      : 'تفعيل نسخ سجلات الموارد البشرية (أحداث الحضور والانصراف بموقع تقريبي — داخل النطاق أو خارجه والمسافة لأقرب 50 م، تعيينات الورديات، إنجاز المهام، حركات النقاط اليدوية) إلى سجلات مستقلة يحرسها الخادم؟\nالملف يبقى المصدر ولا يتغير شيء في الشاشات أو التقارير أو الرواتب، ولا يُرفض حفظ يعمل اليوم. حدث الحضور وحركة النقاط لا يُعدَّلان بعد إنشائهما — يُلغيان بالحالة فقط. الإيقاف متاح في أي وقت.')) return;
+    const ok = await commitOrg(o => opshToggleOrg(o, !on),
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'opsRecords.hr', title: on ? 'أوقف نسخ سجلات الموارد البشرية إلى السجلات المحمية' : 'فعّل نسخ سجلات الموارد البشرية إلى السجلات المحمية', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
+    if (ok) say(on ? 'أُوقف النسخ — السجلات الموجودة تبقى' : 'فُعّل النسخ — اضغط «مطابقة» ثم «نسخ القائم (الفترة المفتوحة)»');
+  };
+  const seed = async () => {
+    if (!on) return;
+    const todo = OPSH_KINDS.map(k => [k, rep ? [...rep.all[k].open.missing, ...rep.all[k].open.differ] : ((ops && ops[k]) || []).filter(x => x && opsrLockDay(k, x) > lt)]).filter(([, L]) => L.length);
+    const n = todo.reduce((a, [, L]) => a + L.length, 0);
+    if (!n) return say('لا شيء للنسخ في الفترة المفتوحة', 'ok');
+    if (!window.confirm('نسخ ' + n + ' سجلًا من الفترة المفتوحة (بعد ' + lt + ') إلى السجلات المحمية للموارد البشرية؟\nما في فترة مقفلة لا يُنسخ، ولا يُحذف ولا يتغير شيء في الملف.')) return;
+    setBusy('seed'); let ok = 0, fail = 0, locked = 0, lastErr = '';
+    for (const [k, L] of todo) { const r = await opsrSeed(k, L, lt, (i, t) => setBusy('seed ' + (OPSH_AR[k] || k) + ' ' + i + '/' + t));
+      if (r.err) { setBusy(''); return say(r.err, 'no'); } ok += r.ok; fail += r.fail; locked += r.locked; lastErr = r.lastErr || lastErr; }
+    setBusy('');
+    await logAudit({ actionType: 'migrate', targetType: 'system_settings', targetId: 'opsRecords.hr', title: 'نسخ سجلات الموارد البشرية القائمة (الفترة المفتوحة) إلى السجلات المحمية', details: ok + ' من ' + n + (locked ? ' · فترة مقفلة ' + locked : '') + (fail ? ' · تعذّر ' + fail + ' (' + lastErr + ')' : '') });
+    say(fail ? 'نُسخ ' + ok + ' وتعذّر ' + fail + ' (' + lastErr + ')' : 'نُسخ ' + ok + ' سجلًا ✓', fail ? 'no' : 'ok');
+    check();
+  };
+  // v56.83 (قرار المالك ب): علامات «شهر الرواتب مرحّل/الأداء مجمّد» للأشهر السابقة — بالزر وحده: معاينة (فرع × شهر، أشهر فقط) ثم تأكيد ثم لقطة احتياطية ثم كتابة وتدقيق
+  const brName = (id) => (((org && org.branches) || []).find(b => b.id === id) || {}).name || id;
+  const mkPreview = () => { const P = hrMarkBackfillPlan(org, ops); setMk(P); if (!P.n) say('علامات الأشهر مكتملة — لا شيء للإنشاء', 'ok'); };
+  const mkRun = () => { const P = hrMarkBackfillPlan(org, ops); if (!P.n || !commit) { setMk(P); return; } setMkAsk(P); };
+  const mkDo = async () => {
+    const P = hrMarkBackfillPlan(org, ops); setMkAsk(null); if (!P.n || !commit) { setMk(P); return; }
+    setBusy('marks');
+    try { await snapPut('pre-hrmarks-' + hrNowISO().slice(0, 19).replace(/[:T]/g, '-'), { at: hrNowISO(), by: (me && me.name) || '', org, ops, preHrMarks: true }); } catch { }
+    const ok = await commit(d => hrMarkBackfillApply(org, d), { actionType: 'migrate', targetType: 'system_settings', targetId: 'hrPayMonths', title: 'أنشأ علامات الأشهر السابقة (شهر الرواتب مرحّل/الأداء مجمّد) في مستندات الفروع',
+      details: P.add.length + ' علامة' + (P.stale.length ? ' · أُزيلت ' + P.stale.length : '') + ' · ' + [...new Set(P.add.map(x => x.month))].join('، ') });
+    setBusy(''); setMk(null);
+    if (ok) say('أُنشئت علامات الأشهر السابقة ✓');
+  };
+  const xls = () => exportExcel('تشخيص-سجلات-الموارد-البشرية-' + new Date().toISOString().slice(0, 10), 'تشخيص سجلات الموارد البشرية المختلفة عن سجلاتها المحمية',
+    ['النوع', 'الحالة', 'المعرّف', 'التاريخ', 'الفرع', 'الحالة في الملف', 'الحالة في السجل', 'الحقول المختلفة'], opsrDiagRows(rep && rep.diag));
+  const st = opshState(), nDiff = rep ? OPSH_KINDS.reduce((a, k) => a + rep.all[k].differ.length, 0) : 0;
+  const allOk = rep && OPSH_KINDS.every(k => rep.all[k].ok);
+  return (
+    <div className="card" data-opsh-card>
+      <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />سجلات الموارد البشرية المحمية</div>
+        <span className={'badge ' + (on ? 'b-sky' : 'b-dim')} data-opsh-state>{on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
+      <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
+        كل حدث حضور وانصراف وتعيين وردية وإنجاز مهمة وحركة نقاط يُنسخ بعد الحفظ إلى سجل مستقل يحرسه الخادم: <b>حدث الحضور وحركة النقاط لا يُعدَّلان بعد إنشائهما — يُلغيان بالحالة فقط</b>،
+        ويقرأ السجل من يقرأ ملف الفرع اليوم. الموقع في السجل تقريبي (داخل نطاق الفرع أو خارجه والمسافة لأقرب 50 م) والدقيق يبقى في ملف الفرع. غير مالية: لا قفل فترة على الخادم. الملف يبقى مصدر الشاشات والتقارير والرواتب؛ والمطابقة تكشف أي فرق.
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button className={'btn sm' + (on ? ' gh' : ' pri')} style={OPSH_TAP} disabled={!!busy} onClick={toggle} data-opsh-toggle>{on ? 'إيقاف النسخ' : 'تفعيل النسخ'}</button>
+        <button className="btn sm" style={OPSH_TAP} disabled={!!busy} onClick={check} data-opsh-check><RefreshCw size={13} />{busy === 'check' ? 'جارٍ المطابقة…' : 'مطابقة'}</button>
+        {on && <button className="btn sm" style={OPSH_TAP} disabled={!!busy} onClick={seed} data-opsh-seed>{busy.startsWith('seed') ? 'جارٍ النسخ… ' + busy.slice(5) : 'نسخ القائم (الفترة المفتوحة)'}</button>}
+        {rep && nDiff > 0 && <button className="btn sm gh" style={OPSH_TAP} onClick={xls} data-opsh-xls>تصدير التشخيص Excel</button>}
+        <button className="btn sm" style={OPSH_TAP} disabled={!!busy} onClick={mkPreview} data-opsh-marks>إنشاء علامات الأشهر السابقة</button>
+      </div>
+      {mk && mk.n > 0 && <div className="note warn" style={{ marginTop: 8, fontSize: 12, lineHeight: 1.9 }} data-opsh-marks-preview>
+        <b>علامات ستُكتب (أشهر فقط بلا مبالغ):</b>
+        <div data-opsh-marks-list>{mk.add.map(x => <div key={x.id} data-mk={x.id}><bdi>{brName(x.branchId)}</bdi>{' · '}<span dir="ltr">{x.month}</span>{' · '}{x.src.map((t, i) => <span key={t}>{i ? '، ' : ''}{t === 'perf' ? 'أداء مجمّد' : 'رواتب مرحّلة'}</span>)}</div>)}</div>
+        {mk.stale.length > 0 && <div>{'تُزال ' + mk.stale.length + ' علامة بلا سند'}</div>}
+        <div className="row" style={{ gap: 8, marginTop: 6 }}>
+          <button className="btn sm pri" style={OPSH_TAP} disabled={!!busy} onClick={mkRun} data-opsh-marks-run>{busy === 'marks' ? 'جارٍ الكتابة…' : 'تأكيد وكتابة العلامات'}</button>
+          <button className="btn sm gh" style={OPSH_TAP} onClick={() => setMk(null)}>إلغاء</button>
+        </div></div>}
+      {mkAsk && <HrModal title="تأكيد كتابة علامات الأشهر" icon={ShieldCheck} onClose={() => setMkAsk(null)}
+        foot={<><button className="btn gh" style={OPSH_TAP} autoFocus onClick={() => setMkAsk(null)} data-opsh-marks-no>إلغاء</button><button className="btn pri" style={OPSH_TAP} onClick={mkDo} data-opsh-marks-yes>كتابة العلامات</button></>}>
+        <div data-opsh-marks-ask style={{ fontSize: 13, lineHeight: 1.9 }}>
+          <div>{'كتابة ' + mkAsk.add.length + ' علامة شهر في مستندات الفروع' + (mkAsk.stale.length ? ' وإزالة ' + mkAsk.stale.length + ' علامة بلا سند' : '') + '؟'}</div>
+          <div>أشهر فقط بلا مبالغ — تمنع على أجهزة الفروع حذف الحضور والنقاط في الأشهر المرحّلة. تُؤخذ لقطة احتياطية أولًا.</div>
+        </div></HrModal>}
+      {(st.ok > 0 || st.fail > 0 || st.skip > 0) && <div style={{ fontSize: 12, marginTop: 8 }} data-opsh-session>في هذه الجلسة: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}{st.skip ? ' · تُخطّي ' + st.skip + ' (تغيّر بعد الإنشاء أو بيانات غير صالحة — في سجل التدقيق)' : ''}</div>}
+      {rep && <div style={{ marginTop: 10 }} data-opsh-rep>
+        <div className={'note ' + (allOk ? 'ok' : 'warn')}>{allOk ? '✓ كل سجلات الموارد البشرية متطابقة' : 'فروق قائمة — التفاصيل لكل نوع أدناه (قراءة فقط، لا يُصحَّح شيء آليًا)'}{reads != null && <span style={{ color: 'var(--dim)' }}> · ≈ <span className="num">{reads}</span> قراءة</span>}</div>
+        <div className="tbl-wrap" style={{ marginTop: 6 }}><table className="tb tb-fp"><thead><tr><th>النوع</th><th>في الملف</th><th>السجلات</th><th>ناقص</th><th>مختلف</th><th>زائد</th><th>ملغى</th><th>الفترة المفتوحة</th></tr></thead>
+          <tbody>{OPSH_KINDS.map(k => { const c = rep.all[k], o = c.open, P = OPSH_POLICY[k]; return <tr key={k} data-opsh-row={k}>
+            <td>{OPSH_AR[k]}{P.fz.length ? <span className="badge b-dim" style={{ marginInlineStart: 6 }}>ثابت بعد الإنشاء</span> : null}</td>
+            <td className="num">{c.total}</td><td className="num">{c.recs}</td>
+            <td className="num" style={{ color: c.missing.length ? 'var(--amber)' : undefined }}>{c.missing.length}</td>
+            <td className="num" style={{ color: c.differ.length ? 'var(--rose)' : undefined }}>{c.differ.length}</td>
+            <td className="num" style={{ color: c.extra.length ? 'var(--amber)' : undefined }}>{c.extra.length}</td>
+            <td className="num">{c.voided}</td>
+            <td>{o.ok ? '✓ ' + o.total : 'ناقص ' + o.missing.length + ' · مختلف ' + o.differ.length + ' · زائد ' + o.extra.length}</td></tr>; })}</tbody></table></div>
+        {OPSH_KINDS.filter(k => rep.diag[k] && rep.diag[k].groups.length).map(k => <div key={k} style={{ fontSize: 12, marginTop: 6, lineHeight: 1.9 }} data-opsh-diag={k}>
+          <b>{OPSH_AR[k]}</b>: {rep.diag[k].groups.map(g => g.n + ' بسبب [' + g.fields.map(opsrFieldAr).join('، ') + ']').join(' · ')}
+          <div style={{ color: 'var(--dim)', overflowWrap: 'anywhere' }}>أمثلة: {rep.diag[k].rows.slice(0, 5).map(r => r.id + ' · ' + r.date).join(' — ')}</div></div>)}
+        <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 6 }} data-opsh-lock>{lt > '0000-00-00' ? 'الفترة المفتوحة = بعد تاريخ الإقفال ' + lt + '. «نسخ القائم» للفترة المفتوحة وحدها (قرار المالك) — ما قبلها يبقى في الملف كما هو.' : 'لا توجد فترة مقفلة بعد — كل التواريخ ضمن الفترة المفتوحة.'}</div>
       </div>}
     </div>);
 }

@@ -291,11 +291,11 @@ test('لا استثناء تلقائي في الخزينة (أفعال مستخ�
 // ═══ ٨) مفاتيح الدليل لأجهزة الفروع ═══
 test('dirRecSwitches: الدليل يحمل opsRecords.trs.on وحده (منطقيًا) — بلا تاريخ ولا مفتاح قراءة، وجهاز الفرع ينسخ أنواع فرعه', () => {
   const d0 = E.dirOf({ company: { name: 'م' } });
-  assert.deepEqual(d0.opsRecords, { inv: { on: false }, trs: { on: false } });
+  assert.deepEqual(d0.opsRecords, { inv: { on: false }, trs: { on: false }, hr: { on: false } });   // v56.83: + الموارد البشرية (on وحده)
   const d = E.dirOf({ company: { name: 'م' }, opsRecords: { inv: { on: true, read: true }, trs: { on: 'yes', since: 's', offAt: 'o', read: true, x: 1 } } });
-  assert.deepEqual(d.opsRecords, { inv: { on: true }, trs: { on: true } });
+  assert.deepEqual(d.opsRecords, { inv: { on: true }, trs: { on: true }, hr: { on: false } });
   assert.equal(E.opstOn(d), true); assert.equal(E.opstHook(d, { posShifts: [] }, { posShifts: [{ id: 'x' }] }), true, 'النسخ يعمل على جهاز الفرع');
-  assert.deepEqual(E.dirOf({ opsRecords: { trs: { on: true } } }).opsRecords, { inv: { on: false }, trs: { on: true } });
+  assert.deepEqual(E.dirOf({ opsRecords: { trs: { on: true } } }).opsRecords, { inv: { on: false }, trs: { on: true }, hr: { on: false } });
 });
 
 // ═══ ٩) قرار المجلس: لا تقرأ ميزة سجلات الأخرى ═══

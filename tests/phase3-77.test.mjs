@@ -411,12 +411,12 @@ test('(D3 قرار المالك) تنبيه الإقفال: فروق مفتوح�
 test('(خلل قائم منذ v56.4) الدليل لأجهزة الفروع يحمل مفاتيح نسخ السجلات المحمية وحدها — منطقية، بلا مفتاح قراءة، ولا حقل آخر جديد', () => {
   const base = { company: { name: 'م' } };
   const d0 = E.dirOf(base);
-  assert.deepEqual([d0.posRecords, d0.finRecords, d0.opsRecords], [{ on: false }, { on: false }, { inv: { on: false }, trs: { on: false } }]);   // v56.78: + الخزينة (on وحده)
+  assert.deepEqual([d0.posRecords, d0.finRecords, d0.opsRecords], [{ on: false }, { on: false }, { inv: { on: false }, trs: { on: false }, hr: { on: false } }]);   // v56.78: + الخزينة — v56.83: + الموارد البشرية (on وحده)
   const full = { ...base, posRecords: { on: true, read: true, since: 'x', readSince: 'y', secret: 1 }, finRecords: { on: true, since: 'z' }, opsRecords: { inv: { on: 1, read: 'yes', since: 's', offAt: 'o' }, other: { on: true } },
     fdVoided: [{ key: 'pi_x' }] };
   const d = E.dirOf(full);
   // قرار المجلس: مفاتيح النسخ وحدها — لا أي مفتاح قراءة لأجهزة الفروع (القراءة للمركز حتى تُقاس)
-  assert.deepEqual([d.posRecords, d.finRecords, d.opsRecords], [{ on: true }, { on: true }, { inv: { on: true }, trs: { on: false } }]);
+  assert.deepEqual([d.posRecords, d.finRecords, d.opsRecords], [{ on: true }, { on: true }, { inv: { on: true }, trs: { on: false }, hr: { on: false } }]);
   assert.equal(d.fdVoided, undefined, 'لا قوائم');
   assert.equal(E.posrOn(d), true); assert.equal(E.fjOn(d), true); assert.equal(E.opsrOn(d), true);
   assert.equal(E.opsrReadOn(d), false); assert.equal(E.posrReadOn(d), false); assert.equal(E.finReadOn(d), false, 'لا قراءة من السجلات على أجهزة الفروع');
@@ -425,7 +425,7 @@ test('(خلل قائم منذ v56.4) الدليل لأجهزة الفروع يح
   const src0 = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), dirBody = src0.slice(src0.indexOf('function dirOf(org) {'), src0.indexOf('\n}\n', src0.indexOf('function dirOf(org) {')));
   assert.equal((dirBody.match(/dirRecSwitches/g) || []).length, 1); assert.doesNotMatch(dirBody, /org\.(posRecords|finRecords|opsRecords|fdVoided)/);
   const src = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), dir = src.slice(src.indexOf('const dirRecSwitches'), src.indexOf('function dirOf'));
-  assert.match(dir, /return \{ posRecords: \{ on: b\(P\.on\) \}, finRecords: \{ on: b\(F\.on\) \}, opsRecords: \{ inv: \{ on: b\(I\.on\) \}, trs: \{ on: b\(T\.on\) \} \} \};/);   // v56.78
+  assert.match(dir, /return \{ posRecords: \{ on: b\(P\.on\) \}, finRecords: \{ on: b\(F\.on\) \}, opsRecords: \{ inv: \{ on: b\(I\.on\) \}, trs: \{ on: b\(T\.on\) \}, hr: \{ on: b\(H\.on\) \} \} \};/);   // v56.78 — v56.83: + الموارد البشرية (on وحده)
   assert.doesNotMatch(dir.slice(dir.indexOf('return')), /read/, 'لا مفتاح قراءة');
 });
 
