@@ -13,7 +13,8 @@ import { PurchaseCfgEditor } from '../inv/PurchaseCfg.jsx';
 import { CostPolicy } from '../inv/CostPolicy.jsx';
 import { CountScheduleCard } from '../inv/CountScheduleCard.jsx';
 import { WasteRulesCard } from '../inv/WasteControl.jsx';
-import { GosiCfgCard } from '../hr/Payroll.jsx';
+import { GosiCfgCard, PayNatCard } from '../hr/Payroll.jsx';
+import { payNatBlockOn } from '../../ibm-core.js';   // v56.85
 import { LaborCfgEditor } from '../hr/Workforce.jsx';
 
 const isAdmR = (R) => !!R.admin;
@@ -73,6 +74,11 @@ registerAppSettings('hr', [
     help: 'تفعيل التأمينات ونسبها وسقف الأجر الخاضع — البطاقة نفسها في «الرواتب والسلف».',
     defAr: 'مُطفأ', get: (o) => !!((o && o.gosiCfg) || {}).enabled, viewFor: (R, me) => rolePost(me && me.role),
     render: (c) => <GosiCfgCard org={c.org} commitOrg={c.commitOrg} say={c.say} /> },
+  // v56.85 (IBM B0 — قرار المالك): منع ترحيل الرواتب بلا جنسية — البطاقة نفسها في «الرواتب والسلف»، مطفأ افتراضيًا
+  { key: 'payrollCfg', type: 'card', section: 'general', ar: 'منع ترحيل الرواتب بلا جنسية', en: 'Block payroll posting without nationality',
+    help: 'لا يُرحَّل استحقاق رواتب الشهر ما دام في الكشف موظف له استحقاق بلا جنسية محدّدة — البطاقة نفسها في «الرواتب والسلف». لا يغيّر حساب التأمينات.',
+    defAr: 'مُطفأ', get: payNatBlockOn, viewFor: (R, me) => rolePost(me && me.role),
+    render: (c) => <PayNatCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
   { key: 'lateRet', type: 'card', section: 'general', ar: 'التأخر عن المباشرة بعد الإجازة', en: 'Late return from leave',
     help: 'أيام التأخر بعد الإجازة غياب بلا أجر فيما زاد على رصيد السنوية، للمراجعة بلا خصم آلي — البطاقة نفسها في «صيانة النظام».',
     defAr: 'مُطفأ', get: lrUnpaidOn, viewFor: isAdmR,

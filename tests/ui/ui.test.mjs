@@ -6929,3 +6929,113 @@ test('v56.84 أيقونات التصنيفات: لقطات عربي/إنجليز
   }
   assert.deepEqual(bad, [], bad.join('\n'));
 });
+
+/* ===== v56.85 — تحسينات الإدارة المتكاملة (IBM) الدفعة 0 (قرار المالك 2026-11-30): الجنسية في الرواتب، وتأكيد استيراد الأصناف فوق رصيد قائم ===== */
+const ibmShots = () => { const d = process.env.IBM_SHOTS ? path.resolve(root, process.env.IBM_SHOTS) : path.join(cache, 'ibm-b0'); fs.mkdirSync(d, { recursive: true }); return d; };
+const payAccruals = (p) => p.evaluate(() => (window.cur.ledgerEntries || []).filter(x => x.kind === 'salary_accrual').length);
+test('v56.85 الرواتب: تنبيه دائم بأسماء الموظفين بلا جنسية، والمنع مطفأ افتراضيًا (الترحيل كما كان)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll');
+  const w = p.locator('[data-paynat-warn]'); assert.equal(await w.count(), 1, 'التنبيه ظاهر');
+  assert.deepEqual(await w.locator('[data-paynat-emp]').evaluateAll(L => L.map(x => x.getAttribute('data-paynat-emp'))), ['e1', 'e2', 'e3'], 'النص الحر والفارغ غير معروفين للتأمينات');
+  assert.match(await w.innerText(), /موظفون بلا جنسية محدّدة في كشف \d{4}-\d{2}: 3/);
+  assert.match(await w.locator('[data-paynat-emp="e2"]').innerText(), /«مصري» غير معروفة للتأمينات/);
+  assert.match(await w.locator('[data-paynat-state]').innerText(), /منع الترحيل غير مفعّل/);
+  assert.equal(await p.evaluate(() => (window.curOrg.payrollCfg || null)), null, 'لا مفتاح في المنشأة');
+  assert.equal(await p.locator('[data-paynat-card] [data-paynat-on]').innerText(), 'غير مفعّل');
+  await p.locator('[data-pay-accrual]').click(); await p.waitForTimeout(300);
+  assert.equal(await payAccruals(p), 3, 'مطفأ ⇒ يُرحَّل كما كان رغم التنبيه');
+  // الوسم «مشمول بالتأمينات» حين تُفعَّل التأمينات ويُشمل الموظف
+  await p.evaluate(() => window.setOrg(g => ({ ...g, gosiCfg: { enabled: true }, employees: g.employees.map(e => e.id === 'e3' ? { ...e, gosiSubject: true } : e) }))); await p.waitForTimeout(300);
+  assert.match(await p.locator('[data-paynat-emp="e3"]').innerText(), /مشمول بالتأمينات/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.85 الرواتب: مفتاح المنع لمسؤول النظام وحده، مفعّلًا يمنع الترحيل برسالة، وبعد تحديد الجنسية يُرحَّل', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll');
+  const tg = p.locator('[data-paynat-toggle]'); assert.equal(await tg.count(), 1);
+  assert.ok((await tg.boundingBox()).height >= 44, 'زر 44px');
+  await tg.click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.payrollCfg.blockUnknownNat), true);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.deepEqual([lg.targetType, lg.targetId, lg.details], ['system_settings', 'payrollCfg', 'مُطفأ ← مُفعّل']);
+  assert.match(await p.locator('[data-paynat-state]').innerText(), /منع الترحيل مفعّل/);
+  await p.locator('[data-pay-accrual]').click(); await p.waitForTimeout(300);
+  assert.match(await say(p), /^لم يُرحَّل الاستحقاق — 3 موظف بلا جنسية محدّدة: أحمد علي، سالم محمد الحربي، خالد عمر\. حدّد الجنسية/);
+  assert.equal(await payAccruals(p), 0, 'لا قيد استحقاق');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, employees: g.employees.map((e, i) => ({ ...e, nationality: i ? 'nonSaudi' : 'saudi' })) }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-paynat-warn]').count(), 0, 'لا تنبيه بعد تحديد الجنسية');
+  await p.locator('[data-pay-accrual]').click(); await p.waitForTimeout(300);
+  assert.equal(await payAccruals(p), 3, 'يُرحَّل بعد التحديد');
+  // غير مسؤول النظام: يرى الحالة ولا يعدّلها
+  await p.evaluate(() => window.as('acc')); await p.waitForTimeout(300); await settle(p);
+  assert.equal(await p.locator('[data-paynat-toggle]').count(), 0, 'المحاسب لا يعدّل المفتاح');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+const impCsv = (rows) => ({ name: 'items.csv', mimeType: 'text/csv', buffer: Buffer.from('﻿اسم الصنف,الوحدة,التكلفة,الرصيد الافتتاحي\n' + rows.join('\n') + '\n') });
+const impOpen = async (opt, lang) => { const ctx = await browser.newContext(opt); if (lang) await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); const dlg = []; p.on('dialog', d => { dlg.push(d.message()); d.dismiss().catch(() => {}); });
+  await p.goto(base + 'live/Inventory/admin/items'); await p.waitForTimeout(400); await settle(p);
+  await p.evaluate(() => window.setOps(o => ({ ...o, whMoves: [...(o.whMoves || []), { id: 'ibm-o1', whId: 'wh-main', itemId: 'i1', kind: 'in', qty: 7, unitCost: 40, date: '2026-01-02', at: '2026-01-02T00:00:00' }] }))); await p.waitForTimeout(200);
+  return { p, errs, ctx, dlg }; };
+test('v56.85 استيراد الأصناف: الصنف الموجود ⇒ نافذة تأكيد بالرصيد الحالي والمستورد وما بعده، «إلغاء» أولًا ولا يكتب شيئًا، والتأكيد يضيف', async () => {
+  const { p, errs, ctx, dlg } = await impOpen({ viewport: { width: 1300, height: 1100 } });
+  const before = await p.evaluate(() => ({ items: JSON.stringify(window.curOrg.items), moves: (window.cur.stockMoves || []).length, log: (window.__orgLog || []).length }));
+  await p.setInputFiles('label:has-text("استيراد من Excel") input[type=file]', impCsv(['لحم غنم,كجم,40,10', 'بصل,كجم,3,20'])); await p.waitForTimeout(400);
+  await p.locator('.modal-f button.pri:has-text("استيراد")').click(); await p.waitForTimeout(300);
+  const dg = p.locator('[data-impconf]'); assert.equal(await dg.count(), 1, 'نافذة التأكيد داخل التطبيق');
+  assert.deepEqual(dlg, [], 'لا window.confirm');
+  assert.deepEqual(await p.locator('[data-impconf-row]').evaluateAll(L => L.map(r => [r.getAttribute('data-impconf-row'), r.querySelector('[data-impconf-cur]').innerText, r.querySelector('[data-impconf-add]').innerText, r.querySelector('[data-impconf-after]').innerText])),
+    [['i1', '7', '10', '17']], 'الصنف الموجود وحده (الجديد لا يحتاج تأكيدًا)');
+  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-impconf-cancel')), true, 'التركيز على «إلغاء» أولًا');
+  for (const s of ['[data-impconf-cancel]', '[data-impconf-ok]']) assert.ok((await p.locator(s).boundingBox()).height >= 44, s + ' ≥ 44px');
+  assert.ok(await p.evaluate(() => { const c = document.querySelector('[data-impconf-cancel]'), o = document.querySelector('[data-impconf-ok]'); return !!(c.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING); }), '«إلغاء» قبل التأكيد');
+  await p.locator('[data-impconf-cancel]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-impconf]').count(), 0);
+  const mid = await p.evaluate(() => ({ items: JSON.stringify(window.curOrg.items), moves: (window.cur.stockMoves || []).length, log: (window.__orgLog || []).length }));
+  assert.deepEqual(mid, before, 'الإلغاء لا يكتب شيئًا');
+  assert.ok(await p.locator('.modal-f button.pri:has-text("استيراد")').count(), 'نافذة الاستيراد تبقى للمراجعة');
+  await p.locator('.modal-f button.pri:has-text("استيراد")').click(); await p.waitForTimeout(300);
+  await p.locator('[data-impconf-ok]').click(); await p.waitForTimeout(500);
+  const after = await p.evaluate(() => ({ names: window.curOrg.items.map(x => x.name), mv: (window.cur.stockMoves || []).filter(m => /استيراد items\.csv/.test(m.note || '')).map(m => [m.itemId, m.qty, m.whId]) }));
+  assert.ok(after.names.includes('بصل'));
+  const onion = await p.evaluate(() => window.curOrg.items.find(x => x.name === 'بصل').id);
+  assert.deepEqual(after.mv.sort(), [['i1', 10, 'wh-main'], [onion, 20, 'wh-main']].sort(), 'الإضافة كما كانت بعد التأكيد');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.85 استيراد الأصناف: أصناف جديدة فقط أو بلا رصيد افتتاحي ⇒ بلا نافذة تأكيد (كما كان)', async () => {
+  const { p, errs, ctx } = await impOpen({ viewport: { width: 1300, height: 1100 } });
+  await p.setInputFiles('label:has-text("استيراد من Excel") input[type=file]', impCsv(['بصل,كجم,3,20'])); await p.waitForTimeout(400);
+  await p.locator('.modal-f button.pri:has-text("استيراد")').click(); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-impconf]').count(), 0);
+  assert.equal(await p.evaluate(() => (window.cur.stockMoves || []).filter(m => /استيراد items\.csv/.test(m.note || '')).length), 1);
+  await p.setInputFiles('label:has-text("استيراد من Excel") input[type=file]', { name: 'items2.csv', mimeType: 'text/csv', buffer: Buffer.from('﻿اسم الصنف,الوحدة,التكلفة\nلحم غنم,كجم,41\n') }); await p.waitForTimeout(400);
+  await p.locator('.modal-f button.pri:has-text("استيراد")').click(); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-impconf]').count(), 0, 'تحديث بيانات الصنف بلا كمية لا يحتاج تأكيدًا');
+  assert.equal(await p.evaluate(() => window.curOrg.items.find(x => x.id === 'i1').cost), 41);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.85 لقطات: تنبيه الجنسية ومفتاح المنع ونافذة تأكيد الاستيراد — عربي/إنجليزي × 390/1440، والإنجليزية مترجمة بلا تجاوز أفقي', async () => {
+  const bad = [];
+  for (const lang of ['ar', 'en']) for (const [dev, opt] of [['mobile-390', { ...devices['iPhone 13'], viewport: { width: 390, height: 1400 } }], ['desktop-1440', { viewport: { width: 1440, height: 1100 } }]]) {
+    const tag = lang + '/' + dev;
+    { const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+      const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await p.goto(base + 'live/Hub/admin/hr:payroll'); await p.waitForTimeout(400); await settle(p);
+      await p.evaluate(() => window.setOrg(g => ({ ...g, gosiCfg: { enabled: true }, employees: g.employees.map(e => e.id === 'e3' ? { ...e, gosiSubject: true } : e) }))); await p.waitForTimeout(400);
+      const t = await p.locator('[data-paynat-warn]').innerText(); const c = await p.locator('[data-paynat-card]').innerText();
+      if (lang === 'en') { if (!/Employees without a set nationality in the \d{4}-\d{2} payroll: 3/.test(t) || !/not recognised for GOSI/.test(t) || !/GOSI-subject/.test(t) || !/Posting block is off/.test(t)) bad.push(tag + ' تنبيه غير مترجم: ' + t);
+        if (!/Block payroll posting without nationality/.test(c)) bad.push(tag + ' بطاقة غير مترجمة: ' + c); }
+      const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (over > 2) bad.push(tag + ' رواتب تجاوز ' + over);
+      await p.locator('[data-paynat-warn]').screenshot({ path: path.join(ibmShots(), 'payroll-nat-warning-' + dev + '-' + lang + '.png') });
+      await p.locator('[data-paynat-card]').screenshot({ path: path.join(ibmShots(), 'payroll-nat-block-card-' + dev + '-' + lang + '.png') });
+      if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close(); }
+    { const { p, errs, ctx } = await impOpen(opt, lang);
+      await p.setInputFiles('input[type=file][accept=".xlsx,.csv,text/csv"]', impCsv(['لحم غنم,كجم,40,10', 'بصل,كجم,3,20'])); await p.waitForTimeout(400);
+      await p.locator('.modal-f button.pri').first().click(); await p.waitForTimeout(400);
+      const t = await p.locator('[data-impconf]').innerText();
+      if (lang === 'en' && (!/1 item\(s\) in the file already exist/.test(t) || !/Imported quantity/.test(t) || !/Balance after import/.test(t))) bad.push(tag + ' تأكيد غير مترجم: ' + t);
+      const ft = await p.locator('.modal-f').last().innerText(); if (lang === 'en' && !/Cancel[\s\S]*Confirm adding on top of balance/.test(ft)) bad.push(tag + ' أزرار: ' + ft);
+      const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (over > 2) bad.push(tag + ' استيراد تجاوز ' + over);
+      await p.locator('.modal').last().screenshot({ path: path.join(ibmShots(), 'import-confirm-' + dev + '-' + lang + '.png') });
+      if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close(); }
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});

@@ -10,6 +10,7 @@ import { APPS, posAppPricesOn } from '../../App.jsx';   // v56.47 (P4) قوائ�
 import { itemBin, binOrder, costMethod } from '../../App.jsx';
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, catsFor, catOf } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013 · v49.3
 import { CostPolicy } from './CostPolicy.jsx';   // v49.3 سياسة التكلفة
+import { vatRateOf, impQtyClash } from '../../ibm-core.js';   // v56.85 IBM B0: نسبة الضريبة الصفرية + تأكيد الاستيراد فوق رصيد قائم
 import { AppSettingsButton } from '../../App.jsx';   // v56.74 إعدادات التطبيق (معطّل افتراضيًا)
 import { stockShortages, whOf, saleDeductOn, saleRecipeItems, uomOf, UomSelect, productThumb, normDigits, BlindCount, Field, ITEM_TYPES, ITEM_NEW_TYPES, itemsSeq, nextItemCode, Kpi, LOCK_MSG, MAIN_WH, MOVE_KINDS, Modal, PriceAlerts, ROLES, SectionNav, ctlBarOn, UsageVariance, WarehousesPanel, WasteControl, WasteFields, arDate, isCostCtl, isStocked, itemAvgCosts, itemType, makeXlsx, money, nowISO, pFactor, parseCsvGrid, parseXlsxGrid, partGross, partYield, periodLocked, prepUnitCost, kcalUnitFactor, productKcal, printA4, q3, recipeCost, stockByWh, submitWaste, sum, today, uid, wasteCfg, wasteReasonAr, whName, whOn, prepItemId } from '../../App.jsx';
 
@@ -18,6 +19,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [itemF, setItemF] = useState(null);         // نموذج صنف
   const [impF, setImpF] = useState(null);           // v30.3 استيراد أصناف من Excel/CSV: {name, grid, map, start, update, opening}
+  const [impConf, setImpConf] = useState(null);     // v56.85 (قرار المالك): تأكيد صريح قبل إضافة رصيد افتتاحي فوق رصيد صنف موجود
   const [moveF, setMoveF] = useState(null);         // نموذج حركة
   const [prodF, setProdF] = useState(null);         // نموذج وصفة
   const [prepF, setPrepF] = useState(null);         // v40.7 نموذج تحضيرة (وصفة فرعية)
@@ -34,7 +36,8 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   const vis = (L) => domFilter(org, domBr, L, it => (bal[it.id] || 0) > 0);
   const moves = ops.stockMoves || [];
   const taxCfg = org.taxCfg || {};
-  const netOf = (p) => taxCfg.enabled ? Math.round(p / (1 + (Number(taxCfg.rate) || 15) / 100) * 100) / 100 : p;
+  // v56.85 (IBM B0 — R-V2): النسبة المحفوظة صراحةً ومنها الصفر، و15 إن لم تُحفظ نسبة (كان `|| 15` يحوّل الصفر إلى 15)
+  const netOf = (p) => taxCfg.enabled ? Math.round(p / (1 + vatRateOf(taxCfg) / 100) * 100) / 100 : p;
 
   // v29.9: مع المستودعات تعرض شاشة الأصناف إجمالي المنشأة (كل المستودعات + الطريق)
   const SBall = useMemo(() => stockByWh(org, ops), [org, ops]);
@@ -144,11 +147,13 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
       return { line: impF.start + i + 1, name, unit, cost, minQty, maxQty, qty, type, purchaseUnit, purchaseFactor, st, why, ex };
     }).filter(Boolean);
   })();
-  const doImport = async () => {
+  const doImport = async (confirmed) => {
     const ok = impRows.filter(r => r.st === 'new' || (r.st === 'update' && impF.update));
     if (!ok.length) return say('لا أصناف صالحة للاستيراد', 'no');
     const withQty = impF.opening ? ok.filter(r => (r.qty || 0) > 0 && r.type !== 'service' && !(r.ex && itemType(r.ex) === 'service' && !r.type)) : [];
     if (withQty.length && periodLocked(org, today())) return say(LOCK_MSG(today()), 'no');
+    // v56.85 (قرار المالك — IBM B0): الكمية تُضاف فوق رصيد الصنف الموجود ⇒ عرض الحالي والمستورد وما بعده وطلب تأكيد صريح قبل أي كتابة
+    if (confirmed !== true) { const C = impQtyClash(withQty, mainOf); if (C.length) { setImpConf(C); return; } }
     const extra = (r) => ({ ...(r.type ? { type: r.type } : {}), ...(r.purchaseUnit ? { purchaseUnit: r.purchaseUnit, purchaseFactor: Math.max(1, r.purchaseFactor || 1) } : {}) });
     const recs = ok.map(r => r.ex
       ? { ...r.ex, ...(r.unit ? { unit: r.unit } : {}), ...(r.cost != null ? { cost: r.cost } : {}), ...(r.minQty != null ? { minQty: r.minQty } : {}), ...(r.maxQty != null ? { maxQty: r.maxQty } : {}), ...extra(r) }
@@ -658,6 +663,21 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
               </tr>))}
               {!impRows.length && <tr><td colSpan={7}><div className="empty">لا صفوف — تحقق من عمود «اسم الصنف» ومن السطر الأول للبيانات</div></td></tr>}
             </tbody></table></div>
+        </Modal>
+      )}
+      {impF && impConf && (
+        <Modal title="تأكيد إضافة رصيد لأصناف موجودة" icon={AlertTriangle} onClose={() => setImpConf(null)}
+          foot={<><button className="btn gh" style={{ minHeight: 44, flex: '1 1 auto', whiteSpace: 'normal' }} autoFocus onClick={() => setImpConf(null)} data-impconf-cancel>إلغاء</button>
+            <button className="btn pri" style={{ minHeight: 44, flex: '1 1 auto', whiteSpace: 'normal' }} onClick={() => { setImpConf(null); doImport(true); }} data-impconf-ok><Check size={14} />تأكيد الإضافة فوق الرصيد</button></>}>
+          <div data-impconf>
+            <div className="note" role="alert" style={{ borderColor: 'var(--amber)', lineHeight: 1.9, marginBottom: 10 }}>{impConf.length + ' صنف في الملف موجود مسبقًا. الاستيراد يُضيف الكمية المستوردة فوق الرصيد الحالي ولا يستبدله.'}<br />راجع الأرقام، وإن كانت الكمية في الملف هي العدّ الفعلي فألغِ واستخدم الجرد بدل الاستيراد.</div>
+            <div className="grid" style={{ gap: 8 }}>{impConf.map(c => <div key={c.itemId} className="card" style={{ padding: '10px 12px' }} data-impconf-row={c.itemId}>
+              <div style={{ fontWeight: 700, marginBottom: 6 }}>{c.name}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 6, fontSize: 12 }}>
+                {[[whOn(org) ? 'الرصيد الحالي (المستودع الرئيسي)' : 'الرصيد الحالي', c.cur, 'cur'], ['الكمية المستوردة', c.add, 'add'], ['الرصيد بعد الاستيراد', c.after, 'after']].map(([l, v, k]) =>
+                  <div key={k}><div style={{ color: 'var(--dim)', fontSize: 11 }}>{l}</div><div className="num" style={{ fontWeight: k === 'after' ? 700 : 500, fontSize: 14 }} {...{ ['data-impconf-' + k]: '' }}>{v}</div></div>)}
+              </div></div>)}</div>
+          </div>
         </Modal>
       )}
       {ledgerIt && <ItemLedger org={org} ops={ops} item={ledgerIt} onClose={() => setLedgerIt(null)} />}
