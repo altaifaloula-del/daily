@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { PenLine, ShieldAlert, ShieldCheck, ClipboardCheck, Scale, Send, Trash2, Check, X, Plus } from 'lucide-react';
 import { Field, LOCK_MSG, PEN_TYPES, ROLES, activePriorCorrectives, correctiveExpiry, correctiveSignDoc, daysBetween, defaultHrPolicies, defaultPenaltySchedule, fineSuggest, hrScoreFor, isoD, lockedThru, money, nowISO, penTypeAr, pipTriggered, suggestNextLevel, today, uid } from '../../App.jsx';
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -250,7 +251,7 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
           {canRequest && (
             <div className="card">
               <div className="card-t" style={{ marginBottom: 8 }}><ShieldAlert size={15} color="var(--brass)" />فتح إجراء تأديبي — {branch.name}</div>
-              <div className="note" style={{ marginBottom: 8 }}>يُحدَّد الجزاء تلقائيًا حسب سلّم اللائحة وعدد المخالفات السابقة السارية للموظف (تُمحى بعد {eraseDays} يومًا). لا أثر مالي قبل الاعتماد المركزي؛ بعد الاعتماد يصدر محضر بالعلم يوقّعه الموظف من كشك الفرع، وتُرحَّل الغرامة — إن وُجدت — لمسيّر الرواتب.</div>
+              <InfoNote t="فتح إجراء تأديبي" className="note" style={{ marginBottom: 8 }}>يُحدَّد الجزاء تلقائيًا حسب سلّم اللائحة وعدد المخالفات السابقة السارية للموظف (تُمحى بعد {eraseDays} يومًا). لا أثر مالي قبل الاعتماد المركزي؛ بعد الاعتماد يصدر محضر بالعلم يوقّعه الموظف من كشك الفرع، وتُرحَّل الغرامة — إن وُجدت — لمسيّر الرواتب.</InfoNote>
               <div className="grid g3">
                 <Field label="الموظف"><select className="inp sel" value={f.empId} onChange={e => setF(x => ({ ...x, empId: e.target.value }))}><option value="">اختر</option>{emps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
                 <Field label="المخالفة (من اللائحة)"><select className="inp sel" value={f.code} onChange={e => setF(x => ({ ...x, code: e.target.value }))}><option value="">اختر</option>{schedule.map(s => <option key={s.code} value={s.code}>{s.title} ({s.category})</option>)}</select></Field>
@@ -317,7 +318,7 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
         <div className="grid" style={{ gap: 12 }}>
           <div className="card">
             <div className="card-t" style={{ marginBottom: 8 }}><ClipboardCheck size={15} color="var(--brass)" />خطط تحسين الأداء — {branch.name}</div>
-            <div className="note" style={{ marginBottom: 8 }}>خطة تحسين الأداء بديل تطويري عن الجزاء: أهداف قابلة للقياس ومدة ومراجعات دورية. تُقترح تلقائيًا لمن درجته (م7) لشهر {ymLabel(curYm)} دون العتبة {pipThreshold} وليست لديه خطة نشطة.</div>
+            <InfoNote t="خطط تحسين الأداء" className="note" style={{ marginBottom: 8 }}>خطة تحسين الأداء بديل تطويري عن الجزاء: أهداف قابلة للقياس ومدة ومراجعات دورية. تُقترح تلقائيًا لمن درجته (م7) لشهر {ymLabel(curYm)} دون العتبة {pipThreshold} وليست لديه خطة نشطة.</InfoNote>
             {belowThreshold.length > 0 ? (
               <div className="grid g3">
                 {belowThreshold.map(({ e, sc }) => (
@@ -398,7 +399,7 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
         <div className="grid" style={{ gap: 12 }}>
           <div className="card">
             <div className="card-t" style={{ marginBottom: 6 }}><Scale size={15} color="var(--brass)" />النوافذ الزمنية (نظام العمل — قابلة للضبط)</div>
-            <div className="note" style={{ marginBottom: 8 }}>القيم الافتراضية مبنية على نظام العمل السعودي؛ عدّلوها لتطابق لائحة تنظيم العمل المسجّلة لمنشأتكم لدى وزارة الموارد البشرية — هي المرجع الملزم.</div>
+            <InfoNote t="النوافذ الزمنية (نظام العمل — قابلة للضبط)" className="note" style={{ marginBottom: 8 }}>القيم الافتراضية مبنية على نظام العمل السعودي؛ عدّلوها لتطابق لائحة تنظيم العمل المسجّلة لمنشأتكم لدى وزارة الموارد البشرية — هي المرجع الملزم.</InfoNote>
             <div className="grid g3">
               <Field label="محو الجزاء بعد (يوم)"><input className="inp n" inputMode="numeric" value={cf.penaltyEraseDays} onChange={e => setCf(x => ({ ...x, penaltyEraseDays: e.target.value.replace(/\D/g, '') }))} /></Field>
               <Field label="سقف الغرامة الشهري (أيام أجر)"><input className="inp n" inputMode="numeric" value={cf.fineCapDaysPerMonth} onChange={e => setCf(x => ({ ...x, fineCapDaysPerMonth: e.target.value.replace(/\D/g, '') }))} /></Field>

@@ -6929,3 +6929,140 @@ test('v56.84 أيقونات التصنيفات: لقطات عربي/إنجليز
   }
   assert.deepEqual(bad, [], bad.join('\n'));
 });
+
+/* ===== v56.86 — شرح الأقسام خلف زر «i» (org.uiCfg.infoTips، معطّل افتراضيًا) ===== */
+const itipShots = () => { const d = process.env.ITIP_SHOTS ? path.resolve(root, process.env.ITIP_SHOTS) : path.join(cache, 'infotips'); fs.mkdirSync(d, { recursive: true }); return d; };
+const ITIP_NOTE = 'كل حساب برمزه واسمه ونوعه';
+test('v56.86 الشرح خلف «i»: المفتاح مطفأ ⇒ نص الشرح ظاهر كما كان ولا زر «i»', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Accounting/admin/export');
+  assert.equal(await p.evaluate(() => !!(window.curOrg.uiCfg && window.curOrg.uiCfg.infoTips)), false, 'مطفأ افتراضيًا');
+  assert.equal(await p.locator('[data-itip]').count(), 0, 'لا «i» والمفتاح مطفأ');
+  const n = p.locator('.note', { hasText: ITIP_NOTE }).first();
+  assert.ok(await n.isVisible(), 'الشرح ظاهر');
+  assert.equal(await n.evaluate(e => e.tagName + '|' + e.className + '|' + e.getAttribute('style')), 'DIV|note|margin-bottom: 10px;', 'الوسم والصنف والنمط كما كانت');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.86 الشرح خلف «i»: المفتاح مُفعّل ⇒ «i» بهدف 44px، النقر يفتح، Esc يغلق ويعيد التركيز، ولوحة المفاتيح، وواحد مفتوح في كل مرة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Accounting/admin/export');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: true } }))); await p.waitForTimeout(250);
+  assert.equal(await p.locator('.note', { hasText: ITIP_NOTE }).count(), 0, 'الفقرة طُويت');
+  const btns = p.locator('[data-itip-btn]'); assert.ok(await btns.count() >= 6, 'عدد «i» ' + await btns.count());
+  const b0 = btns.first();
+  assert.equal(await b0.getAttribute('aria-label'), 'شرح: دليل الحسابات'); assert.equal(await b0.getAttribute('aria-expanded'), 'false');
+  const bb = await b0.boundingBox(); assert.ok(bb.width >= 44 && bb.height >= 44, 'هدف لمس ' + bb.width + '×' + bb.height);
+  // النقر يفتح
+  await b0.click(); await p.waitForTimeout(150);
+  const pop = p.locator('[data-itip-pop]'); assert.equal(await pop.count(), 1); assert.equal(await pop.getAttribute('data-itip-pop'), 'pop', 'الحاسوب: نافذة مثبتة');
+  assert.match(await pop.innerText(), new RegExp(ITIP_NOTE)); assert.equal(await b0.getAttribute('aria-expanded'), 'true');
+  const pb = await pop.boundingBox(); assert.ok(pb.x >= 0 && pb.x + pb.width <= 1440 && pb.y >= 0 && pb.y + pb.height <= 1000, 'داخل الشاشة ' + JSON.stringify(pb));
+  await p.screenshot({ path: path.join(itipShots(), 'test-popover-1440-ar.png') });
+  // Esc يغلق ويعيد التركيز إلى «i»
+  await p.keyboard.press('Escape'); await p.waitForTimeout(120);
+  assert.equal(await pop.count(), 0, 'Esc يغلق');
+  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-itip-btn') && document.activeElement.getAttribute('aria-label')), 'شرح: دليل الحسابات', 'التركيز عاد إلى «i»');
+  // لوحة المفاتيح: Enter يفتح، والنقرة الثانية تغلق، وSpace يفتح
+  await p.keyboard.press('Enter'); await p.waitForTimeout(120); assert.equal(await pop.count(), 1, 'Enter يفتح');
+  await b0.click(); await p.waitForTimeout(120); assert.equal(await pop.count(), 0, 'نقرة ثانية تغلق');
+  await b0.focus(); await p.keyboard.press('Space'); await p.waitForTimeout(120); assert.equal(await pop.count(), 1, 'Space يفتح');
+  // النقر خارجها يغلق
+  await p.mouse.click(5, 990); await p.waitForTimeout(120); assert.equal(await pop.count(), 0, 'النقر خارجها يغلق');
+  // واحد مفتوح في كل مرة
+  await b0.click(); await p.waitForTimeout(100); await btns.nth(1).click(); await p.waitForTimeout(150);
+  assert.equal(await pop.count(), 1, 'نافذة واحدة'); assert.equal(await b0.getAttribute('aria-expanded'), 'false'); assert.equal(await btns.nth(1).getAttribute('aria-expanded'), 'true');
+  // لا يظهر بالمرور وحده
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100); await btns.nth(2).hover(); await p.waitForTimeout(300); assert.equal(await pop.count(), 0, 'لا فتح بالمرور');
+  // الإيقاف يعيد النص كما كان
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: false } }))); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-itip]').count(), 0); assert.ok(await p.locator('.note', { hasText: ITIP_NOTE }).first().isVisible());
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.86 الشرح خلف «i» داخل Modal: Esc يغلق الشرح وحده والنافذة تبقى، ثم Esc ثانية تغلق النافذة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 900 } }, 'itip/modal&itip');
+  const mb = p.locator('.modal [data-itip-btn]'); assert.equal(await mb.count(), 1);
+  await mb.click(); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-itip-pop]').count(), 1);
+  const z = await p.evaluate(() => [getComputedStyle(document.querySelector('[data-itip-pop]')).zIndex, getComputedStyle(document.querySelector('.mask')).zIndex].map(Number));
+  assert.ok(z[0] > z[1], 'الشرح فوق النافذة ' + z);
+  await p.screenshot({ path: path.join(itipShots(), 'test-in-modal-1440-ar.png') });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-itip-pop]').count(), 0, 'الشرح أُغلق');
+  assert.equal(await p.locator('.modal').count(), 1, 'النافذة باقية'); assert.equal(await p.evaluate(() => window.__modalCloses), 0, 'لم يصل Escape إلى Modal');
+  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.closest('.modal') && document.activeElement.hasAttribute('data-itip-btn')), true, 'التركيز عاد إلى «i» داخل النافذة');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  assert.equal(await p.evaluate(() => window.__modalCloses), 1, 'Esc الثانية تغلق النافذة'); assert.equal(await p.locator('.modal').count(), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.86 الشرح خلف «i» على الجوال 390: لوحة سفلية بعرض الشاشة بلا تجاوز أفقي، وزر إغلاق 44px', async () => {
+  const { p, errs, ctx } = await open({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, 'live/Accounting/admin/export');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: true } }))); await p.waitForTimeout(250);
+  const b0 = p.locator('[data-itip-btn]').first(); await b0.scrollIntoViewIfNeeded(); await b0.tap(); await p.waitForTimeout(400);
+  const sh = p.locator('[data-itip-pop]'); assert.equal(await sh.getAttribute('data-itip-pop'), 'sheet', 'الجوال: لوحة سفلية');
+  const m = await p.evaluate(() => { const r = document.querySelector('[data-itip-pop]').getBoundingClientRect(), x = document.querySelector('[data-itip-close]').getBoundingClientRect();
+    return { l: Math.round(r.left), w: Math.round(r.width), b: Math.round(r.bottom), vh: window.innerHeight, over: document.documentElement.scrollWidth - window.innerWidth, xw: x.width, xh: x.height }; });
+  assert.ok(m.l === 0 && m.w === 390, 'بعرض الشاشة ' + JSON.stringify(m)); assert.ok(Math.abs(m.b - m.vh) <= 1, 'ملتصقة بالأسفل ' + JSON.stringify(m));
+  assert.ok(m.over <= 0, 'بلا تجاوز أفقي ' + m.over); assert.ok(m.xw >= 44 && m.xh >= 44, 'زر الإغلاق 44px');
+  await p.screenshot({ path: path.join(itipShots(), 'test-sheet-390-ar.png') });
+  await p.locator('[data-itip-close]').tap(); await p.waitForTimeout(150); assert.equal(await sh.count(), 0, 'زر الإغلاق يغلق');
+  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-itip-btn')), true, 'التركيز عاد إلى «i»');
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, 'بلا تجاوز أفقي والمفتاح مُفعّل');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.86 الشرح خلف «i» بالإنجليزية: لا عربي في أدوات الشرح (الاسم المسموع والعنوان وزر الإغلاق)، والاتجاه LTR', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(base + 'live/Accounting/admin/export'); await p.waitForTimeout(400); await settle(p);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: true } }))); await p.waitForTimeout(800);
+  const AR = /[؀-ۿ]/;
+  const labels = await p.locator('[data-itip-btn]').evaluateAll(L => L.map(b => b.getAttribute('aria-label') + ' | ' + b.getAttribute('title')));
+  assert.ok(labels.length >= 6); for (const l of labels) { assert.doesNotMatch(l, AR, 'عربي في الاسم المسموع: ' + l); assert.match(l, /^Explanation: /); }
+  await p.locator('[data-itip-btn]').first().click(); await p.waitForTimeout(500);
+  const chrome = await p.evaluate(() => { const pop = document.querySelector('[data-itip-pop]'); return { t: pop.querySelector('.itip-ttl').innerText, x: pop.querySelector('[data-itip-close]').getAttribute('aria-label'), dir: getComputedStyle(pop).direction }; });
+  assert.doesNotMatch(chrome.t + chrome.x, AR, JSON.stringify(chrome)); assert.equal(chrome.dir, 'ltr');
+  await p.screenshot({ path: path.join(itipShots(), 'test-popover-1440-en.png') });
+  // مفتاح الإعداد في صيانة النظام بالإنجليزية
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.86 مفتاح «شرح الأقسام خلف i» في إعدادات التطبيق: لمسؤول النظام، مطفأ افتراضيًا، يكتب org.uiCfg.infoTips بسجل تدقيق', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
+  await apsOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+  const pn = p.locator('[data-aps-panel="acct"]');
+  const tg = pn.locator('[data-infotips-toggle]'); assert.equal(await tg.count(), 1); assert.equal(await tg.isChecked(), false, 'مطفأ افتراضيًا');
+  assert.match(await pn.locator('[data-aps-platform]').innerText(), /شرح الأقسام خلف زر «i»[\s\S]*الافتراضي: مُطفأ/);
+  await tg.click(); await p.waitForTimeout(250);
+  assert.equal(await p.evaluate(() => window.curOrg.uiCfg.infoTips), true);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1));
+  assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'uiCfg.infoTips'); assert.equal(lg.title, 'شرح الأقسام خلف زر «i»: مُطفأ ← مُفعّل');
+  // Esc داخل اللوحة بعد فتح المثال يغلق المثال لا اللوحة
+  await pn.locator('[data-infotips-item] [data-itip-btn]').click(); await p.waitForTimeout(120); await p.keyboard.press('Escape'); await p.waitForTimeout(120);
+  assert.equal(await p.locator('[data-aps-panel]').count(), 1, 'اللوحة باقية'); assert.equal(await p.locator('[data-itip-pop]').count(), 0);
+  await p.screenshot({ path: path.join(itipShots(), 'test-appsettings-1440-ar.png') });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150); assert.equal(await p.locator('[data-aps-panel]').count(), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+  // غير مسؤول النظام: لا بند
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/acc/finhub:acct');
+    await apsOnOrg(p); await p.waitForTimeout(300);
+    const b = p.locator('[data-aps-btn="acct"]'); if (await b.count()) { await b.click(); await p.waitForTimeout(200); assert.equal(await p.locator('[data-infotips-toggle]').count(), 0, 'المحاسب: لا مفتاح'); }
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.86 الشرح خلف «i» مُفعّلًا: كل الشاشات على الجوال بلا انهيار ولا أخطاء ولا تجاوز أفقي', { timeout: 600000, skip: !!process.env.UI_QUICK }, async () => {
+  const { p: p0, ctx: c0 } = await open({}, 'comp/Launcher'); const routes = await p0.evaluate(() => window.routes); await c0.close();
+  const bad = []; const ctx = await browser.newContext(devices['iPhone 13']); let tips = 0;
+  for (const r of routes) {
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message.slice(0, 120))); p.on('dialog', d => d.dismiss().catch(() => {}));
+    await p.goto(base + r + '&itip'); await p.waitForTimeout(250); await settle(p);
+    const m = await p.evaluate(() => ({ crash: document.getElementById('crash')?.innerText || '', over: document.documentElement.scrollWidth - window.innerWidth, n: document.querySelectorAll('[data-itip-btn]').length }));
+    tips += m.n;
+    if (m.crash) bad.push(r + ' — ' + m.crash.slice(0, 120)); if (errs.length) bad.push(r + ' — خطأ: ' + errs[0]); if (m.over > 2) bad.push(r + ' — تجاوز أفقي ' + m.over + 'px');
+    await p.close();
+  }
+  await ctx.close();
+  assert.ok(tips > 20, 'أزرار «i» في الشاشات: ' + tips);
+  assert.deepEqual(bad, [], bad.join('\n'));
+});

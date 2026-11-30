@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Building2, UserCog, FileText, Plus, Trash2, Users, Check, Printer } from 'lucide-react';
 import { Field, Modal, PhotoField, buildPartners, defaultTrainingPrograms, nextPartnerCode, nowISO, positionJdHtml, printA4, today, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
   const [view, setView] = useState('depts');
@@ -303,7 +304,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
               </tbody>
             </table>
           </div>
-          <div className="note" style={{ marginTop: 8 }}>ربط الموظف بقسم/وظيفة اختياري ولا يغيّر أي شاشة أخرى في المنصّة — يُستخدم لاحقًا في مراحل الموارد البشرية القادمة (السياسات والتقييم والمكافآت).</div>
+          <InfoNote t="الموظفون — القسم والوظيفة والمستندات" className="note" style={{ marginTop: 8 }}>ربط الموظف بقسم/وظيفة اختياري ولا يغيّر أي شاشة أخرى في المنصّة — يُستخدم لاحقًا في مراحل الموارد البشرية القادمة (السياسات والتقييم والمكافآت).</InfoNote>
         </div>
       )}
 

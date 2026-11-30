@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { ClipboardCheck, Check } from 'lucide-react';
 import { COUNT_FREQ, Field, countCfgOf, countSchedule, money, roleEdit, today } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function CountScheduleCard({ org, ops, me, commitOrg, say }) {
   const c = org.countCfg || {}; const canSet = roleEdit(me?.role);
@@ -38,6 +39,6 @@ export function CountScheduleCard({ org, ops, me, commitOrg, say }) {
       {sch ? <div className="tw"><table className="tb">
         <thead><tr><th>المستودع</th><th>آخر جرد</th><th>الموعد التالي</th><th>الحالة</th></tr></thead>
         <tbody>{sch.map(x => <tr key={x.w.id}><td style={{ fontSize: 12.5 }}>{x.w.name}</td><td className="num" style={{ fontSize: 11.5 }}>{x.last || '—'}</td><td className="num" style={{ fontSize: 11.5 }}>{x.due}</td><td><span className={'badge ' + ST[x.st][1]}>{ST[x.st][0]}</span></td></tr>)}</tbody>
-      </table></div> : <div className="note">جدولة الجرد ترسل للفروع تنبيهًا بموعد الجرد وتبرز الأصناف الأعلى قيمة لعدّها، فيُكتشف العجز مبكرًا بدل نهاية الشهر.</div>}
+      </table></div> : <InfoNote t="الجرد الدوري المجدول" className="note">جدولة الجرد ترسل للفروع تنبيهًا بموعد الجرد وتبرز الأصناف الأعلى قيمة لعدّها، فيُكتشف العجز مبكرًا بدل نهاية الشهر.</InfoNote>}
     </div>);
 }

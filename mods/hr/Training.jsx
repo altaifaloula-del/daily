@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Stamp, ClipboardCheck, FileText, Check, Trash2, Plus } from 'lucide-react';
 import { Field, ROLES, TRAIN_STATUS_AR, activeTrainingRecord, defaultHrPolicies, defaultTrainingPrograms, isoD, nowISO, programRequiredFor, today, trainingExpiryOf, trainingStatusNow, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Training({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -104,7 +105,7 @@ export function Training({ org, ops, me, myBranches, commit, commitOrg, say }) {
           {canManage && (
             <div className="card">
               <div className="card-t" style={{ marginBottom: 8 }}><Stamp size={15} color="var(--brass)" />{f.id ? 'تحديث سجل تدريب' : 'تسجيل تدريب/شهادة'} — {branch.name}</div>
-              <div className="note" style={{ marginBottom: 8 }}>سجّل اجتياز الموظف برنامجًا تدريبيًا أو شهادة؛ يُحسب تاريخ الانتهاء تلقائيًا من مدة صلاحية البرنامج، وتظهر الشهادات المنتهية قريبًا في مركز التنبيهات ومصفوفة الامتثال.</div>
+              <InfoNote t="هذا القسم" className="note" style={{ marginBottom: 8 }}>سجّل اجتياز الموظف برنامجًا تدريبيًا أو شهادة؛ يُحسب تاريخ الانتهاء تلقائيًا من مدة صلاحية البرنامج، وتظهر الشهادات المنتهية قريبًا في مركز التنبيهات ومصفوفة الامتثال.</InfoNote>
               <div className="grid g3">
                 <Field label="الموظف"><select className="inp sel" value={f.empId} onChange={e => setF(x => ({ ...x, empId: e.target.value }))}><option value="">اختر</option>{emps.map(e => <option key={e.id} value={e.id}>{e.name}{e.jobTitle ? ' — ' + e.jobTitle : ''}</option>)}</select></Field>
                 <Field label="البرنامج"><select className="inp sel" value={f.programId} onChange={e => setF(x => ({ ...x, programId: e.target.value }))}><option value="">اختر</option>{programs.map(p => <option key={p.id} value={p.id}>{p.title}{p.mandatory ? ' (إلزامي)' : ''}</option>)}</select></Field>
@@ -175,7 +176,7 @@ export function Training({ org, ops, me, myBranches, commit, commitOrg, say }) {
       {view === 'programs' && canConfig && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 6 }}><FileText size={15} color="var(--brass)" />البرامج التدريبية والشهادات</div>
-          <div className="note" style={{ marginBottom: 10 }}>عرِّف برامجك وشهاداتك ومدد صلاحيتها. البرامج «الإلزامية» تدخل مصفوفة الامتثال وتنبيهات النقص؛ حصر «المسميات المطلوبة» (مفصولة بفواصل) يقصر الإلزام على تلك المسميات — واتركه فارغًا ليشمل الجميع. المدد الافتراضية مبنية على متطلبات السعودية (الشهادة الصحية سنة)، وهي قابلة للضبط حسب لائحة الجهة الرسمية.</div>
+          <InfoNote t="البرامج التدريبية والشهادات" className="note" style={{ marginBottom: 10 }}>عرِّف برامجك وشهاداتك ومدد صلاحيتها. البرامج «الإلزامية» تدخل مصفوفة الامتثال وتنبيهات النقص؛ حصر «المسميات المطلوبة» (مفصولة بفواصل) يقصر الإلزام على تلك المسميات — واتركه فارغًا ليشمل الجميع. المدد الافتراضية مبنية على متطلبات السعودية (الشهادة الصحية سنة)، وهي قابلة للضبط حسب لائحة الجهة الرسمية.</InfoNote>
           <div className="grid" style={{ gap: 8 }}>
             {cf.map((p, i) => (
               <div key={i} className="card" style={{ padding: 10, border: '1px solid var(--frame-o)' }}>

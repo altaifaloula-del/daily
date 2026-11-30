@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Sparkles, ChevronLeft, RefreshCw, FileText, TrendingDown, AlertTriangle, Store } from 'lucide-react';
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
 import { newAction, aiHeaders, buildAccounting, buildPartners, countedClosing, customerAging, isoD, money, stockByWh, sum, supplierAging, today } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function AiCenter({ org, ops, me, myBranches, scoped, say, setTab, commit }) {
   // v38.7 — تحويل التوصية الذكية إلى إجراء
@@ -164,7 +165,7 @@ export function AiCenter({ org, ops, me, myBranches, scoped, say, setTab, commit
                 </div>
               </div>
             ))}
-          <div className="note" style={{ marginTop: 10 }}>رؤى فورية تُحتسب من بياناتك مباشرةً (بلا اتصال) وتُرتّب بالأولوية. للتحليل السردي المعمّق فعّل الذكاء الاصطناعي أدناه (اختياري).</div>
+          <InfoNote t="رؤى وتوصيات فورية" className="note" style={{ marginTop: 10 }}>رؤى فورية تُحتسب من بياناتك مباشرةً (بلا اتصال) وتُرتّب بالأولوية. للتحليل السردي المعمّق فعّل الذكاء الاصطناعي أدناه (اختياري).</InfoNote>
         </>}
       </div>
 
@@ -172,9 +173,9 @@ export function AiCenter({ org, ops, me, myBranches, scoped, say, setTab, commit
         <div className="card-h">
           <div>
             <div className="card-t"><Sparkles size={16} color="var(--brass)" />تحليل معمّق بالذكاء الاصطناعي (اختياري)</div>
-            <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 5 }}>
+            <InfoNote t="تحليل معمّق بالذكاء الاصطناعي (اختياري)" style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 5 }}>
               تحليل سرديّ لإغلاقات {myBranches.length} فرع وتقييم أداء كل فرع — يتطلب تفعيل مفتاح. الرؤى الفورية أعلاه تعمل دائمًا بلا تفعيل.
-            </div>
+            </InfoNote>
           </div>
           <div className="row">
             {[7, 14, 30].map(d => (
@@ -246,9 +247,9 @@ export function AiCenter({ org, ops, me, myBranches, scoped, say, setTab, commit
               ))}
             </div>
           </div>
-          <div style={{ fontSize: 10.5, color: 'var(--faint)', textAlign: 'center' }}>
+          <InfoNote t="تحليل معمّق بالذكاء الاصطناعي (اختياري)" style={{ fontSize: 10.5, color: 'var(--faint)', textAlign: 'center' }}>
             تحليل استرشادي مبني على بيانات الإغلاقات المسجلة — لا يغني عن مراجعة المحاسب القانوني.
-          </div>
+          </InfoNote>
         </>
       )}
     </div>

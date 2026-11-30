@@ -4,6 +4,7 @@ import { Bell, AlertTriangle, Settings, Check, Clock, Sparkles, ChevronLeft } fr
 import { DOC_LABEL, complianceItems, Field, Kpi, ROLES, buildAccounting, buildPartners, countedClosing, customerAging, defaultHrPolicies, defaultTrainingPrograms, deficitCfg, deficitPatterns, expiringTraining, hrEmpStats, hrScoreFor, isoD, missingRequiredTraining, money, overdueSignDocs, stockByWh, sum, supplierAging, today } from '../../App.jsx';
 import { budVOn, budActive, budMonthMap } from '../../App.jsx';   // v56.41
 import { whtDueAlert } from '../../App.jsx';   // v56.51 (2-أ)
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function AlertsCenter({ org, ops, me, myBranches, scoped, setTab, openAcctView, openInvView, commitOrg, say }) {
   const dcf = deficitCfg(org);
@@ -244,7 +245,7 @@ export function AlertsCenter({ org, ops, me, myBranches, scoped, setTab, openAcc
         )}
       </div>
 
-      <div className="note">التنبيهات مشتقّة حيًّا من بياناتك وتختفي تلقائيًا عند معالجة سببها — لا حاجة لإغلاقها يدويًا. العتبات المعتمدة: تأخّر الموردين 90 يومًا، أي عجز صندوق خلال أسبوع، المخزون تحت حد الأمان المعرّف لكل صنف، وتقادم التسوية البنكية بعد 30 يومًا.</div>
+      <InfoNote t="تنبيه عجز الصناديق" className="note">التنبيهات مشتقّة حيًّا من بياناتك وتختفي تلقائيًا عند معالجة سببها — لا حاجة لإغلاقها يدويًا. العتبات المعتمدة: تأخّر الموردين 90 يومًا، أي عجز صندوق خلال أسبوع، المخزون تحت حد الأمان المعرّف لكل صنف، وتقادم التسوية البنكية بعد 30 يومًا.</InfoNote>
     </div>
   );
 }

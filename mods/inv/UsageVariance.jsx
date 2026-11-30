@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { ClipboardCheck, HardDrive, AlertTriangle, Download, Store, Plus, Trash2, Check, Upload } from 'lucide-react';
 import { Field, Kpi, Modal, _normName, isCostCtl, makeXlsx, money, nowISO, parseCsvGrid, parseXlsxGrid, rolePost, sum, today, uid, usageReport, whOf } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function UsageVariance({ org, ops, me, commit, say }) {
   const whs = whOf(org), useWh = whs.length > 0;
@@ -100,7 +101,7 @@ export function UsageVariance({ org, ops, me, commit, say }) {
             {R.rows.length === 0 && <tr><td colSpan={8}><div className="empty">لا حركات ولا مبيعات في هذه الفترة.</div></td></tr>}
           </tbody>
         </table></div>
-        <div className="note" style={{ marginTop: 8 }}>الفرق الموجب = استُهلك أكثر مما تبرره المبيعات (هدر غير مسجّل، زيادة في الحصص، أو فقد). السالب = أقل من الوصفة (حصص أصغر أو مبيعات غير مسجّلة أو وصفة مبالغ فيها). عجز الجرد يأتي من تسويات الجرد في الفترة.</div>
+        <InfoNote t="الفرق لكل صنف — مرتّب بالأثر المالي" className="note" style={{ marginTop: 8 }}>الفرق الموجب = استُهلك أكثر مما تبرره المبيعات (هدر غير مسجّل، زيادة في الحصص، أو فقد). السالب = أقل من الوصفة (حصص أصغر أو مبيعات غير مسجّلة أو وصفة مبالغ فيها). عجز الجرد يأتي من تسويات الجرد في الفترة.</InfoNote>
       </div>
       <div className="card">
         <div className="card-h"><div className="card-t"><Store size={15} color="var(--brass)" />مبيعات المنتجات المسجّلة</div>

@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { Stamp, Check, Plus, AlertTriangle, CalendarDays, Trash2, Bell, Download } from 'lucide-react';
 import { CMP_CAT, DOC_LABEL, DOC_TYPES, Field, Kpi, LEASE_EVERY, Modal, ROLES, arDate, complianceItems, leaseSchedule, makeXlsx, money, today, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function DocsCenter({ org, ops, me, myBranches, commitOrg, say }) {
   const [f, setF] = useState(null);   // نموذج إضافة/تعديل
@@ -66,7 +67,7 @@ export function DocsCenter({ org, ops, me, myBranches, commitOrg, say }) {
               <span className="cmp-b"><b>{x.title}</b><small><span className="dt">{arDate(x.date)}</span> · {x.sub}{x.amount ? <> · <span className="num">{money(x.amount)}</span></> : null}</small></span>
               <span className={'badge ' + ({ bad: 'b-rose', warn: 'b-amber', info: 'b-dim' })[x.sev]}>{({ bad: 'عاجل', warn: 'تنبيه', info: 'قادم' })[x.sev]}</span>
             </div>))}</div>}
-          <div className="note" style={{ marginTop: 8 }}>تصل البنود العاجلة والتنبيهات إلى الإشعارات و«صيانة النظام». دفعات عقود الإيجار تدخل «التدفق النقدي» تلقائيًا — لا تكررها هناك كالتزام مجدول.</div>
+          <InfoNote t="المواعيد والتنبيهات المهمة — 90 يومًا" className="note" style={{ marginTop: 8 }}>تصل البنود العاجلة والتنبيهات إلى الإشعارات و«صيانة النظام». دفعات عقود الإيجار تدخل «التدفق النقدي» تلقائيًا — لا تكررها هناك كالتزام مجدول.</InfoNote>
         </div>); })()}
 
       <div className="grid g3">
@@ -98,7 +99,7 @@ export function DocsCenter({ org, ops, me, myBranches, commitOrg, say }) {
             </tbody>
           </table>
         </div>
-        <div className="note" style={{ marginTop: 10 }}>سجّل وثائقك الرسمية بتاريخ انتهائها، فتظهر حالتها (سارية/تنتهي قريبًا/منتهية) وتصلك تنبيهات في «مركز التنبيهات» و«اللوحة التنفيذية» قبل الانتهاء بالمهلة المحددة. الوثائق الدائمة اتركها بلا تاريخ انتهاء.</div>
+        <InfoNote t="هذا القسم" className="note" style={{ marginTop: 10 }}>سجّل وثائقك الرسمية بتاريخ انتهائها، فتظهر حالتها (سارية/تنتهي قريبًا/منتهية) وتصلك تنبيهات في «مركز التنبيهات» و«اللوحة التنفيذية» قبل الانتهاء بالمهلة المحددة. الوثائق الدائمة اتركها بلا تاريخ انتهاء.</InfoNote>
       </div>
 
       {f && (

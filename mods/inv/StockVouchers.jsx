@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { FileText, Plus, Printer, Download, Upload, X, Check } from 'lucide-react';
 import { domFilter, whOf as whOfD } from '../../App.jsx';   // v53.0
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { VCH_T, VCH_TRF, voucherList, voucherHtml, ItemPick, Field, Modal, MAIN_WH, WasteFields, itemAvgCosts, isStocked, makeXlsx, nowISO, printA4, parseXlsxGrid, parseCsvGrid,
   saleDeductOn, saleRecipeItems, stockByWh, submitWaste, today, uid, wasteCfg, whName, whOf, whOn, normDigits } from '../../App.jsx';
 
@@ -132,7 +133,7 @@ export function StockVouchers({ org, ops, me, commit, say, fixedWh, canCreate = 
             </div>); })}
           <button className="btn sm gh" onClick={() => setVf(f => ({ ...f, lines: [...f.lines, { itemId: '', qty: '', cost: '', dir: '+' }] }))}><Plus size={13} />بند آخر</button>
           {vf.type === 'wst' && <div style={{ marginTop: 10 }}><WasteFields f={vf} setF={setVf} cfg={wasteCfg(org)} me={me} say={say} value={Math.round(vf.lines.filter(l => l.itemId).reduce((a, l) => a + (Number(l.qty) || 0) * (AVG[l.itemId] || 0), 0) * 100) / 100} /></div>}
-          {vf.type === 'opn' && <div className="note" style={{ marginTop: 8, fontSize: 11 }}>الرصيد الافتتاحي يُضاف للمستودع المختار بتكلفته — أدخل التكلفة ليُحسب متوسط الصنف وقيمة المخزون.</div>}
+          {vf.type === 'opn' && <InfoNote t="السندات المخزنية" className="note" style={{ marginTop: 8, fontSize: 11 }}>الرصيد الافتتاحي يُضاف للمستودع المختار بتكلفته — أدخل التكلفة ليُحسب متوسط الصنف وقيمة المخزون.</InfoNote>}
         </Modal>
       )}
     </div>);

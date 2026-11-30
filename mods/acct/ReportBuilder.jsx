@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Settings, ArrowUp, ArrowDown, Stamp, Plus, Eye, Trash2, FileText, Printer, Download } from 'lucide-react';
 import { Field, RB_KIND_AR, RB_PM_AR, RB_SOURCES, _xe, branchEntityId, buildAccounting, countedClosing, entityById, entityList, isoD, makeXlsx, money, multiEntityOn, printA4, rolePost, sum } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function ReportBuilder({ org, ops, me, myBranches, scoped, commitOrg, say, theme }) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -117,7 +118,7 @@ export function ReportBuilder({ org, ops, me, myBranches, scoped, commitOrg, say
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>منشئ التقارير المخصّصة</h2>
-          <div style={{ fontSize: 12, color: 'var(--dim)' }}>ابنِ تقريرك بنفسك — اختر المصدر والفترة والأعمدة والتجميع، ثم اطبع أو صدّر</div>
+          <InfoNote t="منشئ التقارير المخصّصة" style={{ fontSize: 12, color: 'var(--dim)' }}>ابنِ تقريرك بنفسك — اختر المصدر والفترة والأعمدة والتجميع، ثم اطبع أو صدّر</InfoNote>
         </div>
       </div>
 
@@ -214,7 +215,7 @@ export function ReportBuilder({ org, ops, me, myBranches, scoped, commitOrg, say
             )}
       </div>
 
-      <div className="note">💡 كل الأرقام مشتقّة من بياناتك المعتمدة مباشرةً. «أرصدة الحسابات» تتأثر بالفترة والفرع كميزان مراجعة مصغّر؛ احفظ إعداداتك كقالب لتكرّر التقرير بضغطة.</div>
+      <InfoNote t="النتيجة — سطرًا" className="note">💡 كل الأرقام مشتقّة من بياناتك المعتمدة مباشرةً. «أرصدة الحسابات» تتأثر بالفترة والفرع كميزان مراجعة مصغّر؛ احفظ إعداداتك كقالب لتكرّر التقرير بضغطة.</InfoNote>
     </div>
   );
 }

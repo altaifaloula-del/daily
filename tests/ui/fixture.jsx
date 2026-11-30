@@ -7,6 +7,8 @@ import React from 'react'; import { createRoot } from 'react-dom/client';
 import * as M0 from '../../App.jsx'; import { TenantBranding } from '../../mods/admin/TenantBranding.jsx';
 const M = { ...M0, TenantBranding };   /* v56.0: شاشة هوية المنشأة */
 import { CSS } from '../../styles.js'; import { domI18n, setLangGlobal } from '../../i18n.js';
+import { setInfoTips, infoTipsOn } from '../../infotips.js';
+import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
 // تاريخ محلي (مثل today() في المنصة) — toISOString يعطي تاريخ UTC فيختلف اليوم بين منتصف الليل و3 فجرًا بتوقيت الرياض
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const dA = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return iso(x); };
 const m = iso(new Date()).slice(0, 7);
@@ -52,7 +54,8 @@ const ME = { admin: { id: 'u1', name: 'مجاهد', role: 'system_admin' }, ho: 
   bm2: { id: 'u4', name: 'سعد', role: 'branch_manager', branchId: 'b1' }, ctl: { id: 'u9', name: 'ريم', role: 'cost_controller' }, acc: { id: 'u7', name: 'منى', role: 'accountant' }, cs: { id: 'u8', name: 'نورة', role: 'cashier', branchId: 'b1' }, gm: { id: 'u6', name: 'فهد', role: 'general_management' },
   fin: { id: 'u10', name: 'ليلى', role: 'finance_department' }, rm: { id: 'u11', name: 'ماجد', role: 'regional_manager', branchId: 'b1' },
   dlg: { id: 'u12', name: 'هالة', email: 'dlg@x.sa', role: 'accountant' } };   // v56.72: مفوَّض إعدادات التطبيق (بريده للمطابقة)   // v56.63: المالية والإقليمي لاختبار ظهور فواتير المبيعات   // v56.50 gm: المدير العام
-const [kind, a, b, c] = decodeURIComponent(location.hash.slice(1)).replace('&dark', '').replace('&rp', '').split('/');
+const [kind, a, b, c] = decodeURIComponent(location.hash.slice(1)).replace('&dark', '').replace('&rp', '').replace('&itip', '').split('/');
+if (location.hash.includes('&itip')) setInfoTips(true); window.__itip = setInfoTips;
 const base = { org, myBranches: B, branches: B, commitOrg: async () => true, say: (x) => { window.lastSay = x; }, setTab: (t) => { window.__nav = 'tab:' + t; }, onClose: () => {}, onStartNew: () => {}, theme: 'mizan', online: [], pulse: {}, openAcctView: (v) => { window.__nav = 'acct:' + v; }, openInvView: () => {} };
 class EB extends React.Component { constructor(p) { super(p); this.state = { e: null }; } componentDidCatch(e) { window.__crash = String(e && e.message); this.setState({ e }); } render() { return this.state.e ? React.createElement('div', { id: 'crash' }, 'CRASH: ' + this.state.e.message) : this.props.children; } }
 function Live() {
@@ -61,6 +64,7 @@ function Live() {
   const oRef = React.useRef(o); oRef.current = o; const setO2 = (v) => { oRef.current = typeof v === 'function' ? v(oRef.current) : v; setO(oRef.current); }; const [who, setWho] = React.useState(b || 'admin'); window.as = setWho;
   const [g, setG] = React.useState(org); window.curOrg = g; window.setOps = setO2; window.setOrg = setG;   // v39.0: حقن بيانات للاختبار
   M.lypSetOn && M.lypSetOn(g);   // v56.37: كما في PlatformApp — مفتاح فصل أسماء الولاء
+  const itOn = infoTipsOn(g); React.useLayoutEffect(() => { if (itOn || !location.hash.includes('&itip')) setInfoTips(itOn); }, [itOn]);   // v56.86 كما في PlatformApp
   const [hv, setHv] = React.useState(c); window.hub = setHv;   // تنقّل بين المراكز مع بقاء البيانات
   // v56.0 (GAP-018): window.__cloudDown يحاكي تعذّر الوصول للسحابة (الحفظ يفشل بصدق كما في writeOps دون اتصال)
   const commit = async (fn) => { if (window.__cloudDown) { window.__downTries = (window.__downTries || 0) + 1; return false; } const o = oRef.current; try { const nx0 = fn(JSON.parse(JSON.stringify(o))); const nx1 = ME[who].branchId ? nx0 : M.syncHrMarks(g, o, M.syncPoInbox(g, nx0));   /* v56.83: علامة شهر الرواتب كما writeOpsRaw */ const nx = M.dedupeSameId(o, M.assignVouchers(g, o, M.syncSaleMoves(g, o, nx1)));
@@ -95,7 +99,20 @@ function GateHost() {
   const onLang = () => { const en = localStorage.getItem('rms8:lang') === 'en'; setLangGlobal(en ? 'ar' : 'en'); domI18n(!en); force(x => x + 1); };
   return React.createElement(M.FbGate, { css: '', theme: 'mizan', fbLogin, fbMfa, fbFirstSetup: fbLogin, notice: b === 'expired' ? 'انتهت جلستك — سجّل الدخول من جديد' : '', onLang });
 }
-if (kind === 'gate') el = React.createElement(GateHost);
+// v56.86: #itip/modal — شرح «i» داخل نافذة Modal المشتركة (Esc يغلق الشرح لا النافذة) + شرحان خارجها (واحد مفتوح في كل مرة)
+function ItipHost() {
+  const [open, setOpen] = React.useState(true); window.__modalCloses = window.__modalCloses || 0;
+  const close = React.useCallback(() => { window.__modalCloses++; setOpen(false); }, []);
+  return React.createElement('div', { className: 'card', style: { margin: 16 } },
+    React.createElement('div', { className: 'card-t' }, 'شرحان خارج النافذة'),
+    React.createElement(InfoNote, { t: 'دليل الحسابات', className: 'note', 'data-out': 'a' }, 'كل حساب برمزه واسمه ونوعه (أصول/خصوم/حقوق ملكية/إيرادات/مصروفات) — بما فيها حساباتك المخصّصة.'),
+    React.createElement(InfoNote, { t: 'ميزان المراجعة', className: 'note', 'data-out': 'b' }, 'كل حساب برمزه ونوعه ومجموع مدينه ودائنه ورصيده — جاهز للمراجعة.'),
+    open && React.createElement(M.Modal, { title: 'نافذة اختبار', onClose: close },
+      React.createElement('p', null, 'محتوى النافذة'),
+      React.createElement(InfoTip, { title: 'قائمة الدخل' }, 'الإيرادات والمصروفات وصافي الربح/الخسارة بأرقام الفترة المحددة.')));
+}
+if (kind === 'itip') el = React.createElement(ItipHost);
+else if (kind === 'gate') el = React.createElement(GateHost);
 else if (kind === 'live') el = React.createElement(Live);
 else if (kind === 'provider') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(ProvC, { say: (m) => { window.lastSay = m; } }));
 else if (kind === 'signup') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(SignupP));

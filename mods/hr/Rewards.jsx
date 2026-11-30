@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { PenLine, Coins, ShieldCheck, TrendingUp, Send, Trash2, Check, X, Plus, Sparkles } from 'lucide-react';
 import { Field, LOCK_MSG, ROLES, defaultRewardTiers, hrScoreFor, lockedThru, money, nowISO, rewardSignDoc, today, uid } from '../../App.jsx';
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -179,7 +180,7 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
           {canRequest && (
             <div className="card">
               <div className="card-t" style={{ marginBottom: 8 }}><Coins size={15} color="var(--brass)" />طلب مكافأة أو جزاء — {branch.name}</div>
-              <div className="note" style={{ marginBottom: 8 }}>الطلب لا يُنتج أي أثر مالي حتى يعتمده المكتب الرئيسي؛ بعد الاعتماد يُرحَّل تلقائيًا إلى مسيّر رواتب الشهر المحدَّد (المكافأة تُضاف للإجمالي، والجزاء يُخصم).</div>
+              <InfoNote t="طلب مكافأة أو جزاء" className="note" style={{ marginBottom: 8 }}>الطلب لا يُنتج أي أثر مالي حتى يعتمده المكتب الرئيسي؛ بعد الاعتماد يُرحَّل تلقائيًا إلى مسيّر رواتب الشهر المحدَّد (المكافأة تُضاف للإجمالي، والجزاء يُخصم).</InfoNote>
               <div className="grid g3">
                 <Field label="الموظف"><select className="inp sel" value={f.empId} onChange={e => setF(x => ({ ...x, empId: e.target.value }))}><option value="">اختر</option>{emps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
                 <Field label="النوع"><select className="inp sel" value={f.kind} onChange={e => setF(x => ({ ...x, kind: e.target.value }))}><option value="reward">مكافأة (تُضاف للراتب)</option><option value="penalty">جزاء (يُخصم من الراتب)</option></select></Field>
@@ -222,7 +223,7 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
       {view === 'tiers' && canTiers && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 6 }}><TrendingUp size={15} color="var(--brass)" />شرائح المكافآت التلقائية حسب درجة الأداء {tiersCfg.enabled ? <span className="badge b-mint">مفعَّلة</span> : <span className="badge b-dim">مُعطَّلة</span>}</div>
-          <div className="note" style={{ marginBottom: 10 }}>تُولِّد شهريًا — بضغطة زر — طلبات مكافأة مقترحة لكل موظف بلغت درجته (م7) إحدى الشرائح، مع تثبيت لقطة الدرجة وقت الاقتراح. المقترحات تمرّ بقائمة الاعتماد نفسها ولا تُرحَّل إلا بعد اعتمادها. مُعطَّلة افتراضيًا حتى تراجعوها.</div>
+          <InfoNote t="شرائح المكافآت التلقائية حسب درجة الأداء" className="note" style={{ marginBottom: 10 }}>تُولِّد شهريًا — بضغطة زر — طلبات مكافأة مقترحة لكل موظف بلغت درجته (م7) إحدى الشرائح، مع تثبيت لقطة الدرجة وقت الاقتراح. المقترحات تمرّ بقائمة الاعتماد نفسها ولا تُرحَّل إلا بعد اعتمادها. مُعطَّلة افتراضيًا حتى تراجعوها.</InfoNote>
           <label className="row" style={{ gap: 8, marginBottom: 8, cursor: 'pointer' }}>
             <input type="checkbox" checked={!!tf.enabled} onChange={e => setTf(x => ({ ...x, enabled: e.target.checked }))} /><b>تفعيل الشرائح</b>
           </label>

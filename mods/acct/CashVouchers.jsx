@@ -8,6 +8,7 @@ import { whtNonRes, whtOkTypes, whtApply, whtAmtOf } from '../../App.jsx';   // 
 import { rcmSupOf, rcmApply, rcmRate, whtSettleWarn } from '../../App.jsx';   // v56.51 الاحتساب العكسي وتحذير التسوية
 import { Receipt, Plus, Printer, Download, Check, Scale, X } from 'lucide-react';
 import { DocLink, CV_KIND, cvNextNo, projList, partyOpenDocs, applyCashVoucher, cashVoucherHtml, buildAccounting, buildPartners, branchBanks, Field, Modal, LOCK_MSG, makeXlsx, money, nowISO, periodLocked, printA4, today, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const PT = { cust: 'عميل', sup: 'مورد', acc: 'حساب من الدليل', emp: 'موظف' };
@@ -146,7 +147,7 @@ export function CashVouchers({ org, ops, me, commit, say }) {
         <Modal title={CV_KIND[f.kind].ar + ' جديد'} icon={Receipt} onClose={() => setF(null)} wide
           foot={<><button className="btn gh" onClick={() => setF(null)}>إلغاء</button><button className="btn pri" data-cvsave onClick={save}><Check size={14} />حفظ وطباعة</button></>}>
           {f.kind === 'tv' ? <>
-            <div className="note" style={{ marginBottom: 8 }}>تحويل بين الخزينة والبنوك (إيداع نقدية، سحب، تحويل بين بنكين). لا أثر له على الإيرادات أو المصروفات.</div>
+            <InfoNote t="سندات القبض والصرف والتحويل" className="note" style={{ marginBottom: 8 }}>تحويل بين الخزينة والبنوك (إيداع نقدية، سحب، تحويل بين بنكين). لا أثر له على الإيرادات أو المصروفات.</InfoNote>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
               <Field label="من حساب"><select className="sel" aria-label="من حساب" value={f.fund} onChange={e => setF(x => ({ ...x, fund: e.target.value }))}>{funds.map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</select>
                 <div className="hint">الرصيد الدفتري: <b className="num">{money(cashBal(f.fund))}</b>{r2(f.amount) > cashBal(f.fund) + 0.004 && <span data-tv-warn style={{ color: 'var(--rose)' }}> · المبلغ أكبر من الرصيد الدفتري</span>}</div></Field>
@@ -154,7 +155,7 @@ export function CashVouchers({ org, ops, me, commit, say }) {
               <Field label="مرجع (إيصال إيداع/تحويل)"><input className="inp" aria-label="مرجع السند" value={f.ref} onChange={e => setF(x => ({ ...x, ref: e.target.value }))} /></Field>
             </div>
           </> : f.kind === 'ov' ? <>
-            <div className="note" style={{ marginBottom: 8 }}>المقاصّة تُسوّي ما لنا على العميل بما علينا للمورد نفسه (مدين ذمم الموردين / دائن ذمم العملاء).</div>
+            <InfoNote t="سندات القبض والصرف والتحويل" className="note" style={{ marginBottom: 8 }}>المقاصّة تُسوّي ما لنا على العميل بما علينا للمورد نفسه (مدين ذمم الموردين / دائن ذمم العملاء).</InfoNote>
             {linked.length > 0 && <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{linked.map(s => <button key={s.key} className={'btn sm' + (f.supKey === s.key ? ' pri' : ' gh')} data-ovpair onClick={() => setF(x => ({ ...x, supKey: s.key, custKey: s.linkKey }))}>{s.name} (مورد ⇄ عميل)</button>)}</div>}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
               <Field label="المورد"><select className="sel" aria-label="مورد المقاصّة" value={f.supKey} onChange={e => setF(x => ({ ...x, supKey: e.target.value }))}><option value="">— اختر —</option>{parties('sup').map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</select>

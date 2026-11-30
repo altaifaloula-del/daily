@@ -13,6 +13,7 @@ import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, 
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
+import { InfoTipsSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» — مفتاح واحد للمنصة
 import './AppSettingsB2.jsx';   // v56.74 الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق
 
 const openNow = (rs) => (rs || []).some(r => r && !r.to);
@@ -188,6 +189,8 @@ export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit,
         {!groups.length ? <div className="aps-empty" data-aps-empty>لا إعدادات لهذا التطبيق بعد</div>
           : groups.map(g => <section key={g.id} className="aps-sec" data-aps-sec={g.id}><h3>{T(g.ar, g.en)}</h3>
             {g.items.map(it => <ApsItem key={appId + ':' + it.key} it={it} ctx={ctx} R={R} />)}</section>)}
+        {canEdit && <section className="aps-sec" data-aps-platform><h3>{T('المنصة — كل التطبيقات', 'Platform — all apps')}</h3>
+          <InfoTipsSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'infoTips', log)} /></section>}   {/* v56.86 */}
         {canEdit && <ApsEditors key={appId} appId={appId} org={org} commitOrg={commitOrg} say={say} />}
       </div>
     </div>

@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Store, Plus, Check } from 'lucide-react';
 import { Field, money, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function PosQuickProducts({ org, commitOrg, say, canAdd }) {
   const all = org.products || []; const unpriced = all.filter(p => !(Number(p.sellPrice) > 0));
@@ -33,7 +34,7 @@ export function PosQuickProducts({ org, commitOrg, say, canAdd }) {
           {unpriced.slice(0, 40).map(p => <div key={p.id} className="row" style={{ gap: 6, marginBottom: 5 }}><span style={{ flex: 1, fontSize: 12.5 }}>{p.name}</span>
             <input className="inp n" style={{ width: 110 }} inputMode="decimal" placeholder="السعر" value={px[p.id] || ''} onChange={e => setPx(x => ({ ...x, [p.id]: e.target.value.replace(/[^\d.]/g, '') }))} />
             <button className="btn sm" onClick={() => price(p)}><Check size={12} />حفظ</button></div>)}</>}
-        <div style={{ fontSize: 11, color: 'var(--faint)', marginTop: 6 }}>الوصفة (المكوّنات) والتكلفة وخصم الصنف تُضبط لاحقًا من «المخزون ← الوصفات والتكلفة».</div>
+        <InfoNote t="أصناف نقطة البيع" style={{ fontSize: 11, color: 'var(--faint)', marginTop: 6 }}>الوصفة (المكوّنات) والتكلفة وخصم الصنف تُضبط لاحقًا من «المخزون ← الوصفات والتكلفة».</InfoNote>
       </>}
     </div>);
 }

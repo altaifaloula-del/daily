@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { ShieldCheck, RefreshCw, AlertTriangle, ListChecks, BookOpen } from 'lucide-react';
 import { CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, Kpi, DocLink, money, today, newAction, jeOwner, refsApi, mcpApi } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const refLink = (r) => !r ? null : r.kind === 'inv' ? { inv: r.id } : r.kind === 'je' ? { e: 'man:' + r.id } : r.kind === 'acc' ? { acc: r.id } : null;
 
@@ -62,12 +63,12 @@ export function CtlCases({ org, ops, me, myBranches, commit, say }) {
   return (
     <div className="grid" style={{ gap: 14 }} data-ctlcases>
       <div className="card">
-        <div className="card-t"><ShieldCheck size={15} color="var(--brass)" />سجل حالات الرقابة المحاسبية <small style={{ color: 'var(--dim)', fontWeight: 400 }}>فحص حتمي للدفاتر — لا يعدّل أي سجل مالي</small></div>
+        <div className="card-t"><ShieldCheck size={15} color="var(--brass)" />سجل حالات الرقابة المحاسبية <InfoNote t="هذا القسم" as="small" style={{ color: 'var(--dim)', fontWeight: 400 }}>فحص حتمي للدفاتر — لا يعدّل أي سجل مالي</InfoNote></div>
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8, fontSize: 12.5 }} data-ctlpend>
           <span>الفحص الآن: <b className="num">{issues.length}</b> نتيجة — جديدة غير مسجّلة <b className="num">{pend.created}</b>، ستُعاد فتحًا <b className="num">{pend.reopened}</b>، ستتحقق <b className="num">{pend.verified}</b></span>
           {canRev && <button className="btn sm gh" data-ctlreviewall disabled={!!rbusy || !openC.length} onClick={() => review(openC.filter(c => !c.review).slice(0, 10))}><BookOpen size={13} />{rbusy === 'all' ? 'جارٍ…' : 'مراجعة 10 حالات بالمراجع'}</button>}
           <button className="btn sm pri" data-ctlsync disabled={busy} onClick={sync}><RefreshCw size={13} />{busy ? 'جارٍ…' : 'تشغيل الفحص وتسجيل الحالات'}</button></div>
-        <div className="hint" style={{ marginTop: 4 }}>الأخطاء التقنية للتطبيق (سجل أخطاء الأجهزة) منفصلة عن هذا السجل.</div>
+        <InfoNote t="سجل حالات الرقابة المحاسبية" className="hint" style={{ marginTop: 4 }}>الأخطاء التقنية للتطبيق (سجل أخطاء الأجهزة) منفصلة عن هذا السجل.</InfoNote>
       </div>
       <div className="grid g4">
         <Kpi label="حالات مفتوحة" value={openC.length} icon={ListChecks} />

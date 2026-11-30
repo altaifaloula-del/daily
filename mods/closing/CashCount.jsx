@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Banknote, Shuffle, Printer, Info, Check } from 'lucide-react';
 import { CC_KIND, CC_SRC, DENOMS, Field, Kpi, ROLES, arDate, cashCountStatus, ccOpenShifts, countDenoms, emptyDenoms, money, newAction, nowISO, printA4, today, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function CashCount({ org, ops, me, myBranches, commit, say }) {
   const brs = (myBranches && myBranches.length ? myBranches : (org.branches || [])).filter(b => b.isActive !== false);
@@ -38,7 +39,7 @@ export function CashCount({ org, ops, me, myBranches, commit, say }) {
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div><h2 style={{ fontSize: 17 }}>الجرد النقدي المفاجئ</h2><div style={{ fontSize: 12, color: 'var(--dim)' }}>عدّ الصندوق أو العهدة دون موعد، بيد شخص غير حافظ النقد — بالفئات ومقابل المتوقع</div></div>
+        <div><h2 style={{ fontSize: 17 }}>الجرد النقدي المفاجئ</h2><InfoNote t="الجرد النقدي المفاجئ" style={{ fontSize: 12, color: 'var(--dim)' }}>عدّ الصندوق أو العهدة دون موعد، بيد شخص غير حافظ النقد — بالفئات ومقابل المتوقع</InfoNote></div>
         {!f && commit && <button className="btn sm pri" onClick={pickRandom}><Shuffle size={13} />فرع عشوائي</button>}
       </div>
       {!f ? <div className="card"><div className="me-list">{ST.map(b => <div key={b.id} className="me-row">
@@ -68,6 +69,6 @@ export function CashCount({ org, ops, me, myBranches, commit, say }) {
       {recent.length > 0 && <div className="card"><div className="card-t" style={{ marginBottom: 6 }}>آخر المحاضر</div>
         <div className="me-list">{recent.map(c => <div key={c.id} className="me-row"><span className="me-a"><b>{((org.branches || []).find(b => b.id === c.branchId) || {}).name} — {CC_KIND[c.kind]}</b><small>{arDate(c.date)} {String(c.at).slice(11, 16)} · {c.holder} · العادّ {c.by}{c.note ? ' · ' + c.note : ''}</small></span>
           <span className="me-b"><b className="num" dir="ltr" style={{ color: Math.abs(c.variance) < 0.01 ? 'var(--mint)' : 'var(--rose)' }}>{money(c.variance)}</b><button className="btn sm gh" onClick={() => printRec(c)}><Printer size={12} />محضر</button></span></div>)}</div></div>}
-      <div className="note"><Info size={13} style={{ verticalAlign: -2 }} /> الجرد المفاجئ يكشف ما لا يكشفه الإغلاق اليومي (الاستعارة المؤقتة من الصندوق خلال اليوم). المتوقع: من وردية نقطة بيع ميزان المفتوحة تلقائيًا، أو من قراءة X لنظام الكاشير الخارجي/كشف العهدة بمرجعها. «فرع عشوائي» يمنع توقّع موعد الجرد. كل محضر في سجل التدقيق، وأي فرق يُنشئ إجراء متابعة.</div>
+      <InfoNote t="آخر المحاضر" className="note"><Info size={13} style={{ verticalAlign: -2 }} /> الجرد المفاجئ يكشف ما لا يكشفه الإغلاق اليومي (الاستعارة المؤقتة من الصندوق خلال اليوم). المتوقع: من وردية نقطة بيع ميزان المفتوحة تلقائيًا، أو من قراءة X لنظام الكاشير الخارجي/كشف العهدة بمرجعها. «فرع عشوائي» يمنع توقّع موعد الجرد. كل محضر في سجل التدقيق، وأي فرق يُنشئ إجراء متابعة.</InfoNote>
     </div>);
 }

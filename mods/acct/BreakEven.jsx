@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Download, Scale, CalendarDays, ShieldCheck, TrendingUp, Store, Users, Landmark, FileText, Check } from 'lucide-react';
 import { ResponsiveContainer, LineChart, CartesianGrid, XAxis, YAxis, Tooltip, Line } from 'recharts';
 import { Field, Kpi, buildAccounting, chartTone, makeXlsx, money, rolePost, short, sum, today } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function BreakEven({ org, ops, me, scoped, setTab, theme, commitOrg, say }) {
   const tn = chartTone(theme);
@@ -51,7 +52,7 @@ export function BreakEven({ org, ops, me, scoped, setTab, theme, commitOrg, say 
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>تحليل التعادل وتكلفة الطعام</h2>
-          <div style={{ fontSize: 12, color: 'var(--dim)' }}>كم مبيعات تحتاج لتغطية تكاليفك؟ ونِسَب تكلفة الطعام والعمالة — من أرقام {monName}</div>
+          <InfoNote t="تحليل التعادل وتكلفة الطعام" style={{ fontSize: 12, color: 'var(--dim)' }}>كم مبيعات تحتاج لتغطية تكاليفك؟ ونِسَب تكلفة الطعام والعمالة — من أرقام {monName}</InfoNote>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <input type="month" className="inp" style={{ width: 'auto' }} value={month} onChange={e => setMonth(e.target.value)} />
@@ -124,10 +125,10 @@ export function BreakEven({ org, ops, me, scoped, setTab, theme, commitOrg, say 
           </div>
         </div>
 
-        <div className="note">
+        <InfoNote t="تحليل التعادل وتكلفة الطعام" className="note">
           <b>كيف تُقرأ؟</b> نقطة التعادل = التكاليف الثابتة ÷ نسبة هامش المساهمة (1 − نسبة التكاليف المتغيّرة). فوقها تربح، وتحتها تخسر.
           <b> التكلفة الأولية</b> (طعام + عمالة) أهم مؤشر مطاعم — استهدِفها ≤ 60%. المبدئيات: العمولات والمواد <b>متغيّرة</b>، والرواتب والإيجار والإهلاك <b>ثابتة</b> — بدّل أيّها بضغطة واحفظ. الأرقام من قيود الشهر المختار.
-        </div>
+        </InfoNote>
       </>}
     </div>
   );

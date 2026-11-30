@@ -8,6 +8,7 @@ import { ProviderConsole, probeProvider } from './ProviderConsole.jsx';
 import { TENANT } from '../../tenant.js';
 import { Building2, Users, Receipt, Truck, ShieldCheck, Grid3x3, Settings, Plus, Store, Lock, Check, Trash2, Activity, Link2 } from 'lucide-react';
 import { EDIT_KINDS, editPermOf, usersApi, ALL_TABS, AppPermsPanel, BranchForm, CategoriesPanel, DeliveryAppsPanel, ROLES, SystemPanel, TAB_AR, UserForm, clr, money, newBranchDraft, sha, today, uid, domCfgOf, catListOf, CAT_FOR, DomainChips, Field } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Admin({ org, ops, me, commit, commitOrg, say }) {
   const [tab, setTab] = useState('branches');
@@ -214,7 +215,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
         <div className="card">
           {mfaHold && <div className="note" data-mfahold style={{ marginBottom: 10, borderColor: 'var(--rose)' }}><Lock size={13} /> {ACCESS_MFA_MSG} — سياسة التحقق بخطوتين مفعّلة على المنشأة، فلا يُضاف مستخدم ولا يُعدَّل دوره أو فرعه ولا يُحذف إلا من جلسة دخلت بالرمز (من «حسابي ← التحقق بخطوتين»).</div>}
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-            <div className="note" style={{ flex: 1, minWidth: 260 }}>قواعد الخادم تعزل الفروع اعتمادًا على «عضوية» كل حساب (الفرع/النطاق). إن ظهر على جهاز فرع شريط أحمر «لن تُحفظ أي بيانات» أو اختفى حضور/إغلاق بعد إعادة التحميل، اضغط «مزامنة صلاحيات الأعضاء» ثم أعد الدخول على ذلك الجهاز.</div>
+            <InfoNote t="هذا القسم" className="note" style={{ flex: 1, minWidth: 260 }}>قواعد الخادم تعزل الفروع اعتمادًا على «عضوية» كل حساب (الفرع/النطاق). إن ظهر على جهاز فرع شريط أحمر «لن تُحفظ أي بيانات» أو اختفى حضور/إغلاق بعد إعادة التحميل، اضغط «مزامنة صلاحيات الأعضاء» ثم أعد الدخول على ذلك الجهاز.</InfoNote>
             <button className="btn sm" disabled={memSync === 'busy'} onClick={syncMembers} title="إعادة كتابة members/{email} لكل المستخدمين من سجلاتهم هنا"><ShieldCheck size={13} />{memSync === 'busy' ? 'جارٍ المزامنة…' : 'مزامنة صلاحيات الأعضاء'}</button>
             {memSync && memSync !== 'busy' && <span className={'badge ' + (memSync.fail ? 'b-rose' : 'b-mint')}>{memSync.ok} ✓{memSync.fail ? ' · ' + memSync.fail + ' ✗' : ''}</span>}
           </div>
@@ -350,7 +351,7 @@ function CatsCard({ org, commitOrg, say }) {
   return (<div className="card" data-catscard style={{ marginBottom: 12 }}>
     <div className="card-h"><div className="card-t"><Grid3x3 size={15} color="var(--brass)" />فئات المنتجات والأصناف</div>
       <button className="btn sm" onClick={() => setOpen(o => !o)}>{open ? 'إخفاء' : 'إدارة الفئات (' + L.length + ')'}</button></div>
-    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9 }}>اختر لكل فئة مجالها مرة واحدة (مثل «مشروبات ساخنة» ← مقهى)، فيرث كل منتج أو صنف في الفئة مجالها ما لم يُحدَّد له مجال خاص. الفئة تظهر في نماذج المنتج والصنف وفي تصفية القوائم ونقطة البيع.</div>
+    <InfoNote t="فئات المنتجات والأصناف" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9 }}>اختر لكل فئة مجالها مرة واحدة (مثل «مشروبات ساخنة» ← مقهى)، فيرث كل منتج أو صنف في الفئة مجالها ما لم يُحدَّد له مجال خاص. الفئة تظهر في نماذج المنتج والصنف وفي تصفية القوائم ونقطة البيع.</InfoNote>
     {open && <div style={{ marginTop: 8 }}>
       {L.map(c => <div key={c.id} className="row" data-cat={c.name} style={{ gap: 8, alignItems: 'center', padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
         <b>{c.name}</b><span className="badge b-dim">{CAT_FOR[c.for]}</span><span style={{ fontSize: 12, color: 'var(--dim)', flex: 1 }}>{c.domains.length ? c.domains.join('، ') : 'كل المجالات'}</span>

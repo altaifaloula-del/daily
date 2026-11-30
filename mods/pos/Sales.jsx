@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { CircleDollarSign, FileBarChart, ChevronDown, Printer, ClipboardCheck, Coins, CreditCard, Truck, BarChart3, Store } from 'lucide-react';
 import { Kpi, money, printA4, salesDays, sum } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Sales({ org, ops, me, myBranches, scoped, setTab, say }) {
   const [from, setFrom] = useState('');
@@ -112,7 +113,7 @@ export function Sales({ org, ops, me, myBranches, scoped, setTab, say }) {
         </div>
       )}
 
-      <div className="note">🔗 مصدر هذه الأرقام <b>نقاط البيع</b> = شاشة «الإغلاق اليومي» حيث يُدخل كل فرع مبيعاته اليومية (نقدي/شبكة/تطبيقات). المبيعات المعتمدة والمرحّلة فقط. اضغط «نقاط البيع (الإغلاق)» أعلاه لفتح المصدر.</div>
+      <InfoNote t="مبيعات تطبيقات التوصيل" className="note">🔗 مصدر هذه الأرقام <b>نقاط البيع</b> = شاشة «الإغلاق اليومي» حيث يُدخل كل فرع مبيعاته اليومية (نقدي/شبكة/تطبيقات). المبيعات المعتمدة والمرحّلة فقط. اضغط «نقاط البيع (الإغلاق)» أعلاه لفتح المصدر.</InfoNote>
     </div>
   );
 }

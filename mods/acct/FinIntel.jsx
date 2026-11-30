@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Scale, AlertTriangle, CheckCircle2, Download, Info } from 'lucide-react';
 import { finAnalyze, money, today, exportExcel, Kpi } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const RISK = { low: ['b-mint', 'منخفضة'], medium: ['b-amber', 'متوسطة'], high: ['b-rose', 'مرتفعة'], na: ['b-dim', '—'] };
 const ST = { ok: ['b-mint', 'محسوبة'], limited: ['b-amber', 'محدودة'], insufficient: ['b-rose', 'بيانات ناقصة'], undefined: ['b-dim', 'غير معرّفة'] };
@@ -26,7 +27,7 @@ export function FinIntel({ org, ops, myBranches }) {
   return (
     <div className="grid" style={{ gap: 14 }} data-finintel>
       <div className="card">
-        <div className="card-t"><Scale size={15} color="var(--brass)" />التحليل المالي المتقدم <small style={{ color: 'var(--dim)', fontWeight: 400 }}>من القيود المحاسبية — كل رقم بمعادلته ومصادره</small></div>
+        <div className="card-t"><Scale size={15} color="var(--brass)" />التحليل المالي المتقدم <InfoNote t="هذا القسم" as="small" style={{ color: 'var(--dim)', fontWeight: 400 }}>من القيود المحاسبية — كل رقم بمعادلته ومصادره</InfoNote></div>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
           {P.map(p => <button key={p[0]} className={'btn sm ' + (pr === p[0] ? 'pri' : 'gh')} onClick={() => pick(p[0])}>{p[1]}</button>)}
           <input type="date" className="inp" style={{ maxWidth: 160 }} aria-label="من" value={from} onChange={e => { setPr(''); setFrom(e.target.value); }} />
@@ -66,6 +67,6 @@ export function FinIntel({ org, ops, myBranches }) {
             </td></tr>}
           </React.Fragment>)}</tbody></table></div>
       </div>)}
-      <div className="hint">الحدود الإرشادية عامة وقابلة للتعديل، وليست معايير رسمية. الأرقام من نفس القيود التي يبني منها النظام الميزان وقائمة الدخل.</div>
+      <InfoNote t="اكتمال البيانات" className="hint">الحدود الإرشادية عامة وقابلة للتعديل، وليست معايير رسمية. الأرقام من نفس القيود التي يبني منها النظام الميزان وقائمة الدخل.</InfoNote>
     </div>);
 }

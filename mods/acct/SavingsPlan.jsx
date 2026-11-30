@@ -4,6 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { PiggyBank, Info, Download, Plus, Lock, Target, CheckCircle2 } from 'lucide-react';
 import { Kpi, ROLES, SAV_KIND, makeXlsx, money, newAction, savingsOpps, savingsTrack, today } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
 const mEnd = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
@@ -37,7 +38,7 @@ export function SavingsPlan({ org, ops, me, commit, say }) {
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div><h2 style={{ fontSize: 17 }}>خطة التوفير</h2><div style={{ fontSize: 12, color: 'var(--dim)' }}>فرص مقاسة من بياناتك ← هدف تحدده أنت ← إجراء بمسؤول وموعد ← قياس ما تحقق فعلًا</div></div>
+        <div><h2 style={{ fontSize: 17 }}>خطة التوفير</h2><InfoNote t="خطة التوفير" style={{ fontSize: 12, color: 'var(--dim)' }}>فرص مقاسة من بياناتك ← هدف تحدده أنت ← إجراء بمسؤول وموعد ← قياس ما تحقق فعلًا</InfoNote></div>
         <div className="rp-seg"><button className="btn sm" onClick={exportX}><Download size={13} />Excel</button></div>
       </div>
       <div className="grid g3">
@@ -70,8 +71,8 @@ export function SavingsPlan({ org, ops, me, commit, say }) {
               <><b className={'num ' + (T.hit ? 'sv-ok' : T.real30 < 0 ? 'sv-bad' : '')} dir="ltr">{money(T.real30)}</b><small>متحقق/30 يومًا · الحالي {money(T.now30)} ({T.days} يومًا)</small>
                 <span className={'badge ' + (T.hit ? 'b-mint' : T.real30 < 0 ? 'b-rose' : 'b-amber')}>{T.hit ? 'بلغ الهدف' : T.real30 < 0 ? 'زاد بدل أن ينخفض' : 'دون الهدف'}</span></>}</div>
           </div>); })}</div></div>)}
-      <div className="note"><Info size={13} style={{ verticalAlign: -2 }} /> <b>كيف تُقاس؟</b> كل فرصة قيمة فعلية من سجلاتك في الفترة، محوّلة لكل 30 يومًا: الهدر بمتوسط التكلفة؛ الاستهلاك فوق ما تقتضيه الوصفات للمبيعات؛
+      <InfoNote t="خطة التوفير" className="note"><Info size={13} style={{ verticalAlign: -2 }} /> <b>كيف تُقاس؟</b> كل فرصة قيمة فعلية من سجلاتك في الفترة، محوّلة لكل 30 يومًا: الهدر بمتوسط التكلفة؛ الاستهلاك فوق ما تقتضيه الوصفات للمبيعات؛
         فرق السعر = (سعر الشراء − أقل سعر دفعته للصنف نفسه خلال الفترة و90 يومًا قبلها) × الكمية المستلمة؛ والخصومات اليدوية غير الملغاة. النسبة المستهدفة تحددها أنت.
-        المتحقق = الأساس − المعيار نفسه منذ بدء البند (لكل 30 يومًا، حتى 90 يومًا) — ويتأثر بتغيّر حجم المبيعات؛ وأقل سعر قد يختلف جودةً أو شروط دفع.</div>
+        المتحقق = الأساس − المعيار نفسه منذ بدء البند (لكل 30 يومًا، حتى 90 يومًا) — ويتأثر بتغيّر حجم المبيعات؛ وأقل سعر قد يختلف جودةً أو شروط دفع.</InfoNote>
     </div>);
 }

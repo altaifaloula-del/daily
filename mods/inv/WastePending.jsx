@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Camera, Check, X } from 'lucide-react';
 import { Field, MAIN_WH, Modal, ROLES, arDate, canApproveWaste, money, nowISO, periodLocked, q3, stockByWh, today, uid, wasteReasonAr, whName, whOn, signDecision, sigFailMsg, OPSR_SOD_MSG } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function WastePending({ org, ops, me, commit, say, whIds }) {
   const [rej, setRej] = useState(null);
@@ -61,7 +62,7 @@ export function WastePending({ org, ops, me, commit, say, whIds }) {
               </div>; })()}
           </div>))}
       </div>
-      {!can && <div className="note" style={{ marginTop: 8 }}>يعتمد هذه الطلبات المركز أو المدير الإقليمي — لا تُخصم من الرصيد قبل الاعتماد.</div>}
+      {!can && <InfoNote t="هدر بانتظار الاعتماد" className="note" style={{ marginTop: 8 }}>يعتمد هذه الطلبات المركز أو المدير الإقليمي — لا تُخصم من الرصيد قبل الاعتماد.</InfoNote>}
       {rej && <Modal title="رفض طلب الهدر" icon={X} onClose={() => setRej(null)} foot={<><button className="btn gh" onClick={() => setRej(null)}>إلغاء</button><button className="btn pri" onClick={() => { if (!rej.note.trim()) return say('اكتب سبب الرفض', 'no'); decide(rej.r, false, rej.note.trim()); }}>رفض</button></>}>
         <Field label="سبب الرفض"><input className="inp" value={rej.note} onChange={e => setRej(x => ({ ...x, note: e.target.value }))} placeholder="مثال: الصنف موجود بالمستودع — أعد العدّ" /></Field>
       </Modal>}

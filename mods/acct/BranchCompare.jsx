@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { CheckCircle2, TrendingUp, Landmark, AlertTriangle, Bell, Clock, TrendingDown, ArrowUp, ArrowDown, BarChart3, Building2 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } from 'recharts';
 import { Kpi, businessDay, chartTone, countedClosing, money, sum, today } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function BranchCompare({ org, ops, me, myBranches, scoped, theme, setTab }) {
   const tn = chartTone(theme);
@@ -48,7 +49,7 @@ export function BranchCompare({ org, ops, me, myBranches, scoped, theme, setTab 
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>مقارنة الفروع الفورية</h2>
-          <div style={{ fontSize: 12, color: 'var(--dim)' }}>نظرة شاملة على أداء كل الفروع في يوم واحد</div>
+          <InfoNote t="مقارنة الفروع الفورية" style={{ fontSize: 12, color: 'var(--dim)' }}>نظرة شاملة على أداء كل الفروع في يوم واحد</InfoNote>
         </div>
         <input type="date" className="inp" style={{ width: 'auto' }} value={day} onChange={e => setDay(e.target.value)} />
       </div>

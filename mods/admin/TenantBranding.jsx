@@ -4,6 +4,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { Palette, Check, RotateCcw, Upload, X, Eye, Lock } from 'lucide-react';
 import { Field, BrandSymbol, tbNorm, tenantBrand, TB_NEUTRAL, TB_TPL_INV, TB_TPL_RPT, TB_PAPER, TB_IMG_MAX, rptHtml, nowISO } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const TPL_AR = { classic: 'كلاسيكي', modern: 'حديث', compact: 'مضغوط', standard: 'قياسي', minimal: 'بسيط', boxed: 'مؤطر' };
 const COLOR_AR = { primary: 'اللون الأساسي', accent: 'اللون المميز', heading: 'لون العناوين', text: 'لون النصوص' };
@@ -82,10 +83,10 @@ export function TenantBranding({ org, me, commitOrg, say }) {
   return (
     <div className="card" data-tenant-branding>
       <div className="card-t" style={{ marginBottom: 6 }}><Palette size={15} color="var(--brass)" />الهوية التجارية للمنشأة</div>
-      <div className="note" style={{ marginBottom: 12 }}>
+      <InfoNote t="الهوية التجارية للمنشأة" className="note" style={{ marginBottom: 12 }}>
         هوية منشأتك تظهر في مساحتها من الواجهة وفي تقاريرك وفواتيرك ومستنداتك. <b>هوية المنصة (MUKTASAB) ثابتة ولا تتغير من هنا</b>
         <span className="tb-platform" title="هوية المنصة الثابتة"><span style={{ width: 18, height: 18, display: 'inline-block' }}><BrandSymbol /></span> MUKTASAB</span>
-      </div>
+      </InfoNote>
       {!canEdit && <div className="note" data-tb-readonly style={{ marginBottom: 10 }}><Lock size={13} /> للعرض فقط — يعدّل الهوية مسؤول النظام.</div>}
       <fieldset disabled={!canEdit} style={{ border: 0, padding: 0, margin: 0 }}>
         <div className="grid g2">

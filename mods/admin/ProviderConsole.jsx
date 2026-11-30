@@ -6,6 +6,7 @@ import { RefreshCw, Check, X } from 'lucide-react';
 import { aiHeaders } from '../../App.jsx';
 import { PLAN_AR, STATUS_AR } from '../../plans.js';
 import { SUB_STATE_AR, INV_ST_AR, sar } from '../../billing.js';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const apiBase = () => { const E = import.meta.env || {}; if (E.VITE_ZATCA_ENDPOINT) return String(E.VITE_ZATCA_ENDPOINT).replace(/\/+$/, '');
   try { return E.VITE_AI_ENDPOINT ? new URL(E.VITE_AI_ENDPOINT).origin : ''; } catch { return ''; } };
@@ -86,8 +87,8 @@ export function ProviderConsole({ say }) {
               <button className="btn sm pri" onClick={() => decide(s, 'approved')}><Check size={13} />قبول</button>
               <button className="btn sm gh" onClick={() => decide(s, 'rejected')}><X size={13} />رفض</button></div>}</td>
           </tr>)}</tbody></table></div>}
-      <div className="note" style={{ marginTop: 12 }}>القبول لا ينشئ المنشأة تلقائيًا: يعرض أمر التهيئة لتنفيذه بحسابك في Google، ثم «بدء تجربة» عند جاهزيتها.</div>
-      <div className="note" style={{ marginTop: 6 }}>الأتمتة تعمل كل ساعة على الخادم: فاتورة الدورة التالية قبل الاستحقاق بأسبوع، و«للقراءة فقط» بعد المهلة ثم «موقوف»، وعودة «نشط» فور الدفع (للمنشآت ذات حساب الخدمة التشغيلي).</div>
+      <InfoNote t="طلبات التسجيل" className="note" style={{ marginTop: 12 }}>القبول لا ينشئ المنشأة تلقائيًا: يعرض أمر التهيئة لتنفيذه بحسابك في Google، ثم «بدء تجربة» عند جاهزيتها.</InfoNote>
+      <InfoNote t="طلبات التسجيل" className="note" style={{ marginTop: 6 }}>الأتمتة تعمل كل ساعة على الخادم: فاتورة الدورة التالية قبل الاستحقاق بأسبوع، و«للقراءة فقط» بعد المهلة ثم «موقوف»، وعودة «نشط» فور الدفع (للمنشآت ذات حساب الخدمة التشغيلي).</InfoNote>
     </div>
   );
 }

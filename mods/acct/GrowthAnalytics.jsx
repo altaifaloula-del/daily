@@ -3,6 +3,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { Printer, Download, TrendingUp, CalendarDays, ArrowUp, BarChart3, Store } from 'lucide-react';
 import { ResponsiveContainer, LineChart, CartesianGrid, XAxis, YAxis, Tooltip, Line, BarChart, Bar } from 'recharts';
 import { GROWTH_MONTHS, Kpi, _xe, chartTone, countedClosing, makeXlsx, money, printA4, short, sum } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function GrowthAnalytics({ org, ops, me, myBranches, scoped, setTab, theme, say }) {
   const tn = chartTone(theme);
@@ -100,7 +101,7 @@ export function GrowthAnalytics({ org, ops, me, myBranches, scoped, setTab, them
     <div className="grid" style={{ gap: 14 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div><h2 style={{ fontSize: 17 }}>تحليلات النمو والمقارنة السنوية</h2>
-          <div style={{ fontSize: 12, color: 'var(--dim)' }}>نموّ مبيعاتك عبر الزمن — سنة بسنة وشهر بشهر</div></div>
+          <InfoNote t="تحليلات النمو والمقارنة السنوية" style={{ fontSize: 12, color: 'var(--dim)' }}>نموّ مبيعاتك عبر الزمن — سنة بسنة وشهر بشهر</InfoNote></div>
       </div>
       <div className="card"><div className="empty">لا توجد إغلاقات معتمدة بعد — تظهر التحليلات فور اعتماد أول إغلاق يومي.</div></div>
     </div>
@@ -111,7 +112,7 @@ export function GrowthAnalytics({ org, ops, me, myBranches, scoped, setTab, them
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>تحليلات النمو والمقارنة السنوية</h2>
-          <div style={{ fontSize: 12, color: 'var(--dim)' }}>نموّ مبيعاتك عبر الزمن — سنة بسنة وشهر بشهر (من الإغلاقات المعتمدة)</div>
+          <InfoNote t="تحليلات النمو والمقارنة السنوية" style={{ fontSize: 12, color: 'var(--dim)' }}>نموّ مبيعاتك عبر الزمن — سنة بسنة وشهر بشهر (من الإغلاقات المعتمدة)</InfoNote>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <select className="inp" style={{ width: 'auto' }} value={yr} onChange={e => setSelYear(e.target.value)}>
@@ -217,10 +218,10 @@ export function GrowthAnalytics({ org, ops, me, myBranches, scoped, setTab, them
         </div>
       </div>
 
-      <div className="note">
+      <InfoNote t="المقارنة الشهرية" className="note">
         💡 الأرقام مبنيّة على <b>إجمالي إيراد الإغلاقات المعتمدة</b> ضمن نطاقك، مجمّعة شهريًا. «النمو» = تغيّر النسبة عن نفس الفترة من السنة السابقة؛
         يظهر «جديد» حين لا يوجد نظير في السنة السابقة، و«—» حين لا مبيعات في الطرفين.
-      </div>
+      </InfoNote>
     </div>
   );
 }

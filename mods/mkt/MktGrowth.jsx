@@ -15,6 +15,7 @@ import { commsSendOn, jeOwner } from '../../App.jsx';
 import { posDiscOf } from '../../App.jsx';   // v56.56 خصومات الجزء المتساوي
 import { AppSettingsButton } from '../../App.jsx';   // v56.74 إعدادات التطبيق (معطّل افتراضيًا)
 import { apsOn } from '../../settings-registry.js';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const CH = { all: 'كل القنوات', whatsapp: 'واتساب', sms: 'رسائل SMS', email: 'البريد', app: 'إشعارات التطبيق' };
 const anDay = (iso, k) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + k); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -77,7 +78,7 @@ function Dash({ org, ops, list, brIds, myBranches, brName }) {
       <Field label="من"><input type="date" className="inp" aria-label="من تاريخ" value={from} onChange={e => setFrom(e.target.value)} /></Field>
       <Field label="إلى"><input type="date" className="inp" aria-label="إلى تاريخ" value={to} onChange={e => setTo(e.target.value)} /></Field>
       <Field label="الفرع"><select className="sel" aria-label="فرع اللوحة" value={br} onChange={e => setBr(e.target.value)}><option value="">كل فروعي</option>{(myBranches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-      <span className="hint">المقارنة مع الفترة السابقة بالطول نفسه · كل الأرقام من طلبات نقطة البيع الفعلية</span>
+      <InfoNote t="هذا القسم" as="span" className="hint">المقارنة مع الفترة السابقة بالطول نفسه · كل الأرقام من طلبات نقطة البيع الفعلية</InfoNote>
     </div>
     <div className="grid g4" data-mktkpis>
       <Kpi label="مبيعات نقطة البيع" value={money(K.sales)} sub={K.orders + ' طلب'} color="#2C6BC4" />
@@ -94,7 +95,7 @@ function Dash({ org, ops, list, brIds, myBranches, brName }) {
       <div className="tw"><table className="tb" data-mktbr><thead><tr><th>الفرع</th><th style={{ textAlign: 'end' }}>الطلبات</th><th style={{ textAlign: 'end' }}>المبيعات</th><th style={{ textAlign: 'end' }}>متوسط الفاتورة</th><th style={{ textAlign: 'end' }}>تعريف العميل</th><th style={{ textAlign: 'end' }}>عملاء نشطون</th></tr></thead>
         <tbody>{perBr.map(({ b, k }) => <tr key={b.id}><td>{b.name}</td><td className="num" style={{ textAlign: 'end' }}>{k.orders}</td><td className="num" style={{ textAlign: 'end' }}>{money(k.sales)}</td><td className="num" style={{ textAlign: 'end' }}>{money(k.aov)}</td><td className="num" style={{ textAlign: 'end' }}>{k.idPct}%</td><td className="num" style={{ textAlign: 'end' }}>{k.active}</td></tr>)}
           {!perBr.length && <tr><td colSpan={6}><div className="empty">لا طلبات نقطة بيع في الفترة.</div></td></tr>}</tbody></table></div>
-      <div className="note" style={{ marginTop: 8 }}>«تعريف العميل» = نسبة الطلبات التي أُدخل فيها جوال العميل. كلما ارتفعت صار تحليل العملاء أدق.</div>
+      <InfoNote t="مقارنة الفروع — الفترة المختارة" className="note" style={{ marginTop: 8 }}>«تعريف العميل» = نسبة الطلبات التي أُدخل فيها جوال العميل. كلما ارتفعت صار تحليل العملاء أدق.</InfoNote>
     </div>
     <div className="card" data-mktroadmap>
       <div className="card-t">مراحل الوحدة</div>
@@ -210,7 +211,7 @@ function Seg({ list, cfg, say, org, me }) {
       <tbody>{MKT_SEG_ORDER.map(k => <tr key={k} data-seg={k}><td><span className={'badge ' + MKT_SEGS[k].c}>{MKT_SEGS[k].ar}</span></td><td style={{ fontSize: 12 }}>{RULE[k]}</td><td className="num" style={{ textAlign: 'end' }}>{cnt[k] || 0}</td><td className="num" style={{ textAlign: 'end' }}>{k === 'regular' ? '—' : (tagCnt[k] || 0)}</td>
         <td>{mktCanExport(org, me) && <button className="btn sm gh" data-seg-exp onClick={() => exp(k, true)} title="الموافقون على التسويق فقط"><Download size={12} />تصدير المسموح بمراسلتهم</button>}
           {mktCanExportAll(org, me) && <button className="btn sm gh" data-seg-expall onClick={() => exp(k, false)} title="للمالك وحده بسبب إلزامي">تصدير الكل…</button>}</td></tr>)}</tbody></table></div>
-    <div className="note" style={{ marginTop: 8 }}>التصدير يشمل الموافقين على التسويق فقط حمايةً للبيانات. القواعد تُضبط من «الإعدادات».</div>
+    <InfoNote t="الشرائح — تصنيف رئيسي واحد لكل عميل بالأولوية، وقد يحمل وسومًا أخرى" className="note" style={{ marginTop: 8 }}>التصدير يشمل الموافقين على التسويق فقط حمايةً للبيانات. القواعد تُضبط من «الإعدادات».</InfoNote>
   </div>);
 }
 
@@ -264,7 +265,7 @@ function Gov({ list, ops, org, me, canApp, commit, say, setLoy, loyD }) {
     </div>
     <div className="card">
       <div className="card-t"><GitMerge size={15} />احتمالات التكرار — لا دمج تلقائي</div>
-      <div className="note" style={{ marginBottom: 8 }}>الهوية في نقطة البيع هي الجوال؛ هنا جوالات مختلفة باسم متطابق أو بريد واحد أو لنفس العميل الآجل. الدمج يدوي، بسبب مكتوب، لمن له صلاحية الاعتماد، وتنتقل النقاط بحركة في دفتر الولاء.</div>
+      <InfoNote t="احتمالات التكرار — لا دمج تلقائي" className="note" style={{ marginBottom: 8 }}>الهوية في نقطة البيع هي الجوال؛ هنا جوالات مختلفة باسم متطابق أو بريد واحد أو لنفس العميل الآجل. الدمج يدوي، بسبب مكتوب، لمن له صلاحية الاعتماد، وتنتقل النقاط بحركة في دفتر الولاء.</InfoNote>
       {groups.map(g => <div key={g.key} className="mono-b" style={{ marginBottom: 6, flexWrap: 'wrap', gap: 6 }} data-dupe>
         <span>{g.name}{g.why !== 'name' ? ' (' + WHY[g.why] + ')' : ''}: {g.items.map(c => c.phone + ' (' + c.n + ' زيارة)').join(' · ')}</span>
         {canApp && <button className="btn sm gh" data-merge onClick={() => setMg({ from: g.items[1].id, to: g.items[0].id, reason: '' })}>دمج…</button>}</div>)}
@@ -299,7 +300,7 @@ function Cfg({ cfg, canApp, commitOrg, say }) {
     {!canApp && <div className="note" style={{ marginBottom: 8 }}>للاطلاع فقط — التعديل لمن له صلاحية الاعتماد.</div>}
     <div className="grid g3">{F.map(([k, ar]) => <Field key={k} label={ar}><input className="inp n" inputMode="decimal" aria-label={ar} disabled={!canApp} value={S[k]} onChange={e => setS(x => ({ ...x, [k]: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>)}</div>
     {canApp && <button className="btn pri" style={{ marginTop: 8 }} data-mktcfg-save onClick={save}>حفظ</button>}
-    <div className="note" style={{ marginTop: 8 }}>التسويق يتطلب موافقة صريحة مسجّلة لكل عميل (لا يُعطَّل). الأرقام أمثلة ابتدائية وليست قواعد ثابتة.</div>
+    <InfoNote t="قواعد الشرائح والضوابط" className="note" style={{ marginTop: 8 }}>التسويق يتطلب موافقة صريحة مسجّلة لكل عميل (لا يُعطَّل). الأرقام أمثلة ابتدائية وليست قواعد ثابتة.</InfoNote>
   </div>);
 }
 
@@ -334,12 +335,12 @@ function Loy({ org, ops, loy, setLoy, canApp, me, commit, commitOrg, say, bTag, 
     <div className="card" data-loydue>
       <div className="card-t">الحركات الدورية المستحقة</div>
       <div style={{ fontSize: 12.5 }}>انتهاء نقاط: {byK.expire || 0} · أعياد ميلاد: {byK.bday || 0} · إحالات: {byK.ref || 0}</div>
-      <div className="note">كل حركة بمعرّف ثابت (الشهر/السنة/العميل) فلا تتكرر المكافأة ولو ضُغط الزر مرتين.</div>
+      <InfoNote t="الحركات الدورية المستحقة" className="note">كل حركة بمعرّف ثابت (الشهر/السنة/العميل) فلا تتكرر المكافأة ولو ضُغط الزر مرتين.</InfoNote>
       {canApp && due.length > 0 && <button className="btn pri sm" style={{ marginTop: 6 }} data-loyrun onClick={run}>ترحيل {due.length} حركة</button>}
     </div>
     <div className="card" data-loycfg>
       <div className="card-t">برنامج الولاء المتقدم {dis && <span className="badge b-dim">للاطلاع</span>}</div>
-      <div className="note" style={{ marginBottom: 6 }}>الأساس (نقطة لكل كم ريال وقيمة النقطة) من إعداد الولاء في نقطة البيع، وهنا: المستويات تُحسب بالنقاط المكتسبة من المشتريات خلال آخر 365 يومًا، والمضاعفات تُطبّق على نقاط الشراء.</div>
+      <InfoNote t="برنامج الولاء المتقدم" className="note" style={{ marginBottom: 6 }}>الأساس (نقطة لكل كم ريال وقيمة النقطة) من إعداد الولاء في نقطة البيع، وهنا: المستويات تُحسب بالنقاط المكتسبة من المشتريات خلال آخر 365 يومًا، والمضاعفات تُطبّق على نقاط الشراء.</InfoNote>
       <table className="tb" style={{ fontSize: 12.5 }}><thead><tr><th>المستوى</th><th>من (نقطة/سنة)</th><th>مضاعف النقاط</th></tr></thead><tbody>{F.tiers.map((t, i) => <tr key={t.k}><td>{t.ar}</td>
         <td><input className="inp n" style={{ width: 100 }} disabled={dis} aria-label={'حد ' + t.ar} value={t.min} onChange={e => setF(x => ({ ...x, tiers: x.tiers.map((z, j) => j === i ? { ...z, min: e.target.value.replace(/\D/g, '') } : z) }))} /></td>
         <td><input className="inp n" style={{ width: 80 }} disabled={dis} aria-label={'مضاعف ' + t.ar} value={t.mult} onChange={e => setF(x => ({ ...x, tiers: x.tiers.map((z, j) => j === i ? { ...z, mult: e.target.value.replace(/[^\d.]/g, '') } : z) }))} /></td></tr>)}</tbody></table>
@@ -372,7 +373,7 @@ function Loy({ org, ops, loy, setLoy, canApp, me, commit, commitOrg, say, bTag, 
         <Field label="جوال المُحيل"><input className="inp" inputMode="tel" aria-label="جوال المحيل" value={ref.a} onChange={e => setRef(x => ({ ...x, a: e.target.value }))} /></Field>
         <Field label="جوال العميل الجديد"><input className="inp" inputMode="tel" aria-label="جوال المحال" value={ref.b} onChange={e => setRef(x => ({ ...x, b: e.target.value }))} /></Field>
         <button className="btn sm" data-refadd onClick={addRef}>تسجيل</button></div>
-      <div className="note">المكافأة تُستحق مرة واحدة لكل عميل جديد بعد أول شراء فعلي له.</div>
+      <InfoNote t="تسجيل إحالة" className="note">المكافأة تُستحق مرة واحدة لكل عميل جديد بعد أول شراء فعلي له.</InfoNote>
     </div>
   </>);
 }
@@ -387,7 +388,7 @@ function Cpn({ org, ops, loy, canApp, me, commitOrg, say, brName }) {
   const approve = (pr) => commitOrg(d => ({ ...d, posPromos: (d.posPromos || []).map(x => x.id === pr.id ? { ...x, pending: false, apprBy: me.name, apprAt: nowISO() } : x) }), { actionType: 'approve', targetType: 'settings', targetId: pr.id, need: 'edit', title: 'اعتمد كوبونًا', details: pr.name }).then(ok => ok !== false && say('اعتُمد ✓'));
   return (<div className="card">
     <div className="card-t">الكوبونات — الاستخدام والاسترداد</div>
-    <div className="note" style={{ marginBottom: 8 }}>الإنشاء والتعديل من «نقطة البيع ← العروض» (محرك واحد للعروض). «مبيعات الفواتير» هنا إجمالي فواتير استُخدم فيها الكوبون — ليست إيرادًا إضافيًا ناتجًا عنه.</div>
+    <InfoNote t="الكوبونات — الاستخدام والاسترداد" className="note" style={{ marginBottom: 8 }}>الإنشاء والتعديل من «نقطة البيع ← العروض» (محرك واحد للعروض). «مبيعات الفواتير» هنا إجمالي فواتير استُخدم فيها الكوبون — ليست إيرادًا إضافيًا ناتجًا عنه.</InfoNote>
     <div className="tw"><table className="tb" data-cpntable><thead><tr><th>الكوبون</th><th>الحالة</th><th style={{ textAlign: 'end' }}>الاستخدام</th><th style={{ textAlign: 'end' }}>نسبة الاسترداد</th><th style={{ textAlign: 'end' }}>الخصم الممنوح</th><th style={{ textAlign: 'end' }}>مبيعات الفواتير</th><th /></tr></thead>
       <tbody>{list.map(pr => { const S = stat(pr); return <React.Fragment key={pr.id}><tr data-cpn={pr.code}>
         <td><b className="num">{pr.code}</b><div style={{ fontSize: 11, color: 'var(--faint)' }}>{pr.name}{pr.reward ? ' · جائزة ولاء' : ''}{pr.campaignId ? ' · حملة ' + (((ops.mktCampaigns || []).find(c => c.id === pr.campaignId) || {}).no || '') : ''}</div></td>
@@ -436,7 +437,7 @@ function Cmp({ org, ops, list, canApp, me, commit, commitOrg, say, brName }) {
   return (<div className="card" data-cmp>
     <div className="row" style={{ alignItems: 'center', marginBottom: 8 }}><div className="card-t" style={{ margin: 0 }}>الحملات التسويقية</div>
       <button className="btn sm pri" style={{ marginInlineStart: 'auto' }} onClick={() => setF(blank())}>حملة جديدة</button></div>
-    <div className="note" style={{ marginBottom: 8 }}>الحملة تربط شريحة مستهدفة بكوبونات من «نقطة البيع ← العروض» في فترة وفروع محددة، وتقيس نتيجتها من الطلبات الفعلية. «مبيعات الفواتير» إجمالي الفواتير التي استُخدم فيها كوبون الحملة — ليست إيرادًا إضافيًا بالضرورة. إرسال الرسائل للعملاء ليس هنا.</div>
+    <InfoNote t="الحملات التسويقية" className="note" style={{ marginBottom: 8 }}>الحملة تربط شريحة مستهدفة بكوبونات من «نقطة البيع ← العروض» في فترة وفروع محددة، وتقيس نتيجتها من الطلبات الفعلية. «مبيعات الفواتير» إجمالي الفواتير التي استُخدم فيها كوبون الحملة — ليست إيرادًا إضافيًا بالضرورة. إرسال الرسائل للعملاء ليس هنا.</InfoNote>
     {!camps.length && <div className="empty">لا حملات بعد.</div>}
     {camps.map(c => { const st = campStatusOf(c), S = campStats(org, ops, list, c, A); return <div key={c.id} className="card" data-camp={c.no} style={{ background: 'var(--ink)', marginBottom: 8 }}>
       <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b>{c.name}</b><span className="num" style={{ fontSize: 11, color: 'var(--dim)' }}>{c.no}</span><span className={'badge ' + ST_C[st]}>{CAMP_ST[st]}</span>
@@ -460,7 +461,7 @@ function Cmp({ org, ops, list, canApp, me, commit, commitOrg, say, brName }) {
           <span>المبيعات المنسوبة بلا ضريبة: <b className="num">{money(S.netSales)}</b></span>
           <span>كل ريال تسويق جلب: <b className="num">{S.roas == null ? '—' : S.roas}</b>{S.roas == null ? '' : ' ر.س'}</span>
           <span>العائد: <b className="num" style={{ color: S.roi == null ? undefined : S.roi >= 0 ? 'var(--mint)' : 'var(--rose)' }}>{S.roi == null ? '—' : S.roi + '%'}</b></span>
-        </> : <span style={{ color: 'var(--dim)' }}>اربط حساب مصروف خاصًا بالحملة لحساب التكلفة الفعلية والعائد</span>}
+        </> : <InfoNote t="هذا القسم" as="span" style={{ color: 'var(--dim)' }}>اربط حساب مصروف خاصًا بالحملة لحساب التكلفة الفعلية والعائد</InfoNote>}
       </div>
       {c.acc && <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 4 }}>العائد = (المبيعات المنسوبة بلا ضريبة − التكلفة الفعلية) ÷ التكلفة الفعلية. «منسوبة» = فواتير استخدمت كوبونات الحملة، وليست بالضرورة مبيعات إضافية.</div>}
     </div>; })}
@@ -506,7 +507,7 @@ function Rec({ org, ops, central, brIds, myBranches, canApp, commitOrg, say }) {
       <div className="row" style={{ gap: 14, flexWrap: 'wrap', fontSize: 13 }} data-recstats>
         <span>فواتير عُرضت فيها توصيات: <b className="num">{S.orders}</b></span><span>مرات العرض: <b className="num">{S.shown}</b></span><span>القبول: <b className="num">{S.accepted}</b></span>
         <span>نسبة القبول: <b className="num">{S.rate == null ? '—' : S.rate + '%'}</b></span><span>أُخفيت: <b className="num">{S.dismissed}</b></span><span>مبيعات الأسطر المقبولة: <b className="num">{money(S.sales)}</b></span></div>
-      <div className="note" style={{ marginTop: 8 }}>«مبيعات الأسطر المقبولة» قيمة الأصناف التي أضافها الكاشير من التوصية — ليست إيرادًا إضافيًا بالضرورة (قد يكون العميل سيطلبها أصلًا).</div>
+      <InfoNote t="نتائج التوصيات عند الدفع" className="note" style={{ marginTop: 8 }}>«مبيعات الأسطر المقبولة» قيمة الأصناف التي أضافها الكاشير من التوصية — ليست إيرادًا إضافيًا بالضرورة (قد يكون العميل سيطلبها أصلًا).</InfoNote>
       {S.rows.length ? <div className="tw" style={{ marginTop: 8 }}><table className="tb" data-rectable><thead><tr><th>الصنف</th><th>عُرض</th><th>قُبل</th><th>أُخفي</th><th>نسبة القبول</th><th>الكمية</th><th>المبيعات</th></tr></thead>
         <tbody>{S.rows.map(r => <tr key={r.productId}><td>{r.name}</td><td className="num">{r.shown}</td><td className="num">{r.accepted}</td><td className="num">{r.dismissed}</td><td className="num">{r.rate == null ? '—' : r.rate + '%'}</td><td className="num">{r.qty}</td><td className="num">{money(r.sales)}</td></tr>)}</tbody></table></div>
         : <div className="empty">لا توصيات في هذه الفترة.</div>}
@@ -517,7 +518,7 @@ function Rec({ org, ops, central, brIds, myBranches, canApp, commitOrg, say }) {
       <label className="row" style={{ gap: 6, marginBottom: 8 }}><input type="checkbox" aria-label="تفعيل التوصيات" disabled={!canApp} checked={!!F.on} onChange={e => setF(x => ({ ...x, on: e.target.checked }))} />إظهار «مقترح مع الطلب» في نقطة البيع</label>
       <div className="grid g4">{N('days', 'تحليل طلبات آخر (يوم)')}{N('minPair', 'أقل عدد طلبات مشتركة')}{N('minConf', 'أقل نسبة ارتباط (%)')}{N('max', 'عدد الاقتراحات')}</div>
       {canApp && <button className="btn pri" style={{ marginTop: 8 }} data-reccfg-save onClick={save}>حفظ</button>}
-      <div className="note" style={{ marginTop: 8 }}>الاقتراح من طلبات الفرع الفعلية: الصنف الذي يُطلب مع ما في السلة بنسبة لا تقل عن الحد، أو ما يطلبه عميل الولاء عادةً (مرتان فأكثر). لا يقترح صنفًا موقوفًا أو موجودًا في السلة، ولا يغيّر السعر أو الخصم.</div>
+      <InfoNote t="إعدادات التوصيات" className="note" style={{ marginTop: 8 }}>الاقتراح من طلبات الفرع الفعلية: الصنف الذي يُطلب مع ما في السلة بنسبة لا تقل عن الحد، أو ما يطلبه عميل الولاء عادةً (مرتان فأكثر). لا يقترح صنفًا موقوفًا أو موجودًا في السلة، ولا يغيّر السعر أو الخصم.</InfoNote>
     </div>
   </div>);
 }
@@ -564,7 +565,7 @@ function Brr({ org, ops, central, brIds }) {
             <div><b>الأعلى مبيعًا</b>{r.top.map(p => <div key={p.productId}>{p.name}: <span className="num">{p.qty} · {money(p.sales)}</span></div>)}</div>
           </div></td></tr>}</React.Fragment>)}
           {!R.rows.length && <tr><td colSpan={10}><div className="empty">لا طلبات نقطة بيع في الفترة.</div></td></tr>}</tbody></table></div>
-      <div className="note" style={{ marginTop: 8 }}>كل الأرقام من طلبات نقطة البيع الفعلية (بلا الملغاة). «هامش الوصفات» تقديري: صافي الأسطر قبل خصم الفاتورة ناقص تكلفة الوصفات بمتوسط التكلفة الحالي، ويُحسب للأصناف ذات الوصفة المكتملة فقط — «غير مكتمل» يعني أن بعض المبيعات بلا تكلفة. ليس بديلًا عن قائمة الدخل.</div>
+      <InfoNote t="الفروع — الفترة المختارة" className="note" style={{ marginTop: 8 }}>كل الأرقام من طلبات نقطة البيع الفعلية (بلا الملغاة). «هامش الوصفات» تقديري: صافي الأسطر قبل خصم الفاتورة ناقص تكلفة الوصفات بمتوسط التكلفة الحالي، ويُحسب للأصناف ذات الوصفة المكتملة فقط — «غير مكتمل» يعني أن بعض المبيعات بلا تكلفة. ليس بديلًا عن قائمة الدخل.</InfoNote>
     </div>
   </div>);
 }
@@ -633,7 +634,7 @@ function Com({ org, me, canApp, commitOrg, say }) {
     <div className="card" data-comsend><div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><div className="card-t" style={{ margin: 0 }}>مسار إرسال الرسائل</div>
       <span className={'badge ' + (sOn ? 'b-mint' : 'b-dim')} data-comsend-st>{sOn ? 'مفعّل (تجريبي — بلا إرسال فعلي)' : 'غير مفعّل'}</span>
       {isAdm && <button className="btn sm gh" style={{ marginInlineStart: 'auto' }} data-comsend-toggle onClick={togSend}>{sOn ? 'إيقاف' : 'تفعيل'}</button>}</div>
-      <div className="note" style={{ marginTop: 6 }}>يسمح بإنشاء دفعات الرسائل في «الرسائل» واعتمادها وإرسالها تجريبيًا من الخادم. لا تُرسل رسالة فعلًا حتى يُختار مزوّد ويُفتح حساب باسم المنشأة ويُسجَّل اسم المرسل ويُضاف المفتاح في إعدادات الخادم. التفعيل لمسؤول النظام.</div></div>
+      <InfoNote t="مسار إرسال الرسائل" className="note" style={{ marginTop: 6 }}>يسمح بإنشاء دفعات الرسائل في «الرسائل» واعتمادها وإرسالها تجريبيًا من الخادم. لا تُرسل رسالة فعلًا حتى يُختار مزوّد ويُفتح حساب باسم المنشأة ويُسجَّل اسم المرسل ويُضاف المفتاح في إعدادات الخادم. التفعيل لمسؤول النظام.</InfoNote></div>
     <div className="card" style={{ borderColor: 'rgba(217,164,65,.5)' }}><div className="note" data-comoff>الإرسال للعملاء <b>غير مفعّل</b> — هذه الإعدادات تمهيد للمرحلة I. يُفعَّل الإرسال بعد اعتمادك للمزوّد والتكلفة، ويُضاف مفتاح المزوّد في إعدادات الخادم (لا يُحفظ هنا أبدًا). الرسائل التسويقية تُرسل فقط لمن سجّل موافقة صريحة، وتحترم ساعات الهدوء والحد الشهري.</div></div>
     <div className="card" data-comcfg>
       <div className="card-t">المزوّد والقنوات</div>
@@ -679,7 +680,7 @@ function LoyAuditCard({ loy, ops }) {
       <span className={'badge ' + (A.ok ? 'b-mint' : 'b-rose')}>{A.ok ? 'سليم ✓' : (A.flags.length + A.cpn.length) + ' ملاحظة'}</span>
       {(A.flags.length + A.cpn.length + A.manual.n) > 0 && <button className="btn sm gh" style={{ marginInlineStart: 'auto' }} onClick={() => setOpen(o => !o)}>{open ? 'إخفاء' : 'التفاصيل'}</button>}</div>
     <div style={{ fontSize: 12.5, marginTop: 6 }}>فُحصت <b className="num">{A.checked}</b> حركة نقاط مقابل الفواتير والمرتجعات والدمج{A.outOfRange ? ' · ' + A.outOfRange + ' أقدم من الفواتير المحمّلة (مؤرشفة)' : ''} · تعديلات يدوية: <b className="num">{A.manual.n}</b> ({A.manual.pts} نقطة)</div>
-    <div className="note" style={{ marginTop: 6 }}>كل حركة نقاط يجب أن يكون لها مصدر: فاتورة بالقيمة نفسها، أو مرتجع، أو إلغاء، أو دمج معتمد، أو جائزة، أو حركة دورية، أو تعديل يدوي مسجّل باسم من أجراه. وكل حجز كوبون أقدم من يوم يجب أن تقابله فاتورة. ما لا مصدر له يظهر هنا للمراجعة.</div>
+    <InfoNote t="فحص سلامة النقاط والكوبونات" className="note" style={{ marginTop: 6 }}>كل حركة نقاط يجب أن يكون لها مصدر: فاتورة بالقيمة نفسها، أو مرتجع، أو إلغاء، أو دمج معتمد، أو جائزة، أو حركة دورية، أو تعديل يدوي مسجّل باسم من أجراه. وكل حجز كوبون أقدم من يوم يجب أن تقابله فاتورة. ما لا مصدر له يظهر هنا للمراجعة.</InfoNote>
     {open && <div className="tw" style={{ marginTop: 8 }}><table className="tb" data-loyflags><thead><tr><th>الملاحظة</th><th>العميل</th><th style={{ textAlign: 'end' }}>النقاط</th><th>البيان</th><th>الوقت</th></tr></thead><tbody>
       {A.flags.map(f => <tr key={f.id}><td style={{ color: 'var(--rose)' }}>{LOY_AUDIT_WHY[f.why]}{f.expected != null ? ' (المتوقع ' + f.expected + ')' : ''}</td><td className="num">{f.phone}</td><td className="num" style={{ textAlign: 'end' }}>{f.pts}</td><td>{f.ord}</td><td className="num">{dtLocal(f.at)}</td></tr>)}
       {A.cpn.map(c => <tr key={c.code + c.id}><td style={{ color: 'var(--rose)' }}>{LOY_AUDIT_WHY[c.why]} — {c.code}</td><td className="num">{c.phone}</td><td /><td className="num">{c.id}</td><td className="num">{dtLocal(c.at)}</td></tr>)}

@@ -4,6 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { Factory, Plus, Check, X, Printer } from 'lucide-react';
 import { Field, Kpi, MAIN_WH, Modal, ROLES, arDate, money, nowISO, prodCheck, prodMoves, prepItemOf, printA4, today, uid, whName, whOf, whOn } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const q3 = (n) => (Math.round((Number(n) || 0) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -112,7 +113,7 @@ export function Production({ org, ops, me, commit, say }) {
         </div>
         {D && !D.err && <NeedTable C={D} unit={pUnit(doneF.o.prepId)} qty={Number(doneF.made)} />}
         {D && D.err && <div className="note" style={{ color: 'var(--rose)' }}>{D.err}</div>}
-        <div className="note" style={{ marginTop: 8 }}>الصرف = الوصفة × الكمية المنتجة فعلًا. أي استهلاك زائد يظهر في الجرد وتقرير «الاستهلاك النظري والفعلي».</div>
+        <InfoNote t="أوامر الإنتاج" className="note" style={{ marginTop: 8 }}>الصرف = الوصفة × الكمية المنتجة فعلًا. أي استهلاك زائد يظهر في الجرد وتقرير «الاستهلاك النظري والفعلي».</InfoNote>
       </Modal>}
     </div>
   );
