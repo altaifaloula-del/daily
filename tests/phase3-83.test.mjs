@@ -431,7 +431,7 @@ test('زر «إنشاء علامات الأشهر السابقة» (قرار ا�
   const B = { ...d, hrPayMonths: [] }, S = E.syncHrMarks(org, B, { ...B, pointsEntries: [] });
   assert.deepEqual(S.hrPayMonths || [], []);
   const src = fs.readFileSync('mods/admin/SystemMaintenance.jsx', 'utf8');
-  assert.match(src, /await snapPut\('pre-hrmarks-' \+/, 'لقطة احتياطية قبل الكتابة'); assert.match(src, /window\.confirm\('كتابة ' \+ P\.add\.length \+ ' علامة شهر/);
+  assert.match(src, /await snapPut\('pre-hrmarks-' \+/, 'لقطة احتياطية قبل الكتابة'); assert.match(src, /'كتابة ' \+ mkAsk\.add\.length \+ ' علامة شهر في مستندات الفروع'/); assert.equal(src.includes("window.confirm('كتابة "), false, 'تأكيد داخل التطبيق');
   assert.match(src, /targetId: 'hrPayMonths', title: 'أنشأ علامات الأشهر السابقة/, 'تدقيق'); assert.match(src, /data-opsh-marks>إنشاء علامات الأشهر السابقة<\/button>/);
 });
 test('أمان 1 و4: المركز لا يعتمد علامة مزوّرة، والحفظ المركزي التالي يزيلها؛ والفرع المضاف/المُعاد تفعيله يأخذ علامات الأشهر القائمة — ولا كتابة بلا تغيير', () => {
@@ -480,11 +480,18 @@ test('تحذير الكشك (قرار المالك ج): دخول مفتوح أق
   const dt = E.hrAttendanceDetail(org, ops, emp, '2026-10-01', '2026-10-31'); assert.deepEqual([dt.review, dt.reviewDays.map(x => x.day)], [1, ['2026-10-07']]);
   assert.deepEqual([...E.attLongOuts(ops.attendanceEvents).keys()].map(x => x.id), ['r2']); assert.equal(E.ATT_REVIEW_MS, 12 * 3600e3);
   const at = fs.readFileSync('mods/hr/Attendance.jsx', 'utf8');
-  assert.match(at, /title="تسجيل خروج للوردية المفتوحة أم بدء وردية جديدة؟"/); assert.match(at, /'سيُسجَّل: دخول' : 'سيُسجَّل: خروج'/); assert.match(at, /data-att-review>للمراجعة</);
-  assert.match(fs.readFileSync('mods/hr/OvertimeSheet.jsx', 'utf8'), /للمراجعة: \{r\.att\.review\.length\} وردية أطول من 12 ساعة/);
+  assert.match(at, /title="تسجيل خروج للوردية المفتوحة أم بدء وردية جديدة؟"/); assert.match(at, /'سيُسجَّل: دخول' : 'سيُسجَّل: خروج'/); assert.match(at, /data-att-review>\{'للمراجعة · ' \+/);
+  assert.match(fs.readFileSync('mods/hr/OvertimeSheet.jsx', 'utf8'), /\{'للمراجعة: ' \+ r\.att\.review\.length \+ ' وردية أطول من 12 ساعة — ' \+ ls\}/, 'نص واحد (مراجعة التصميم 1)');
 });
 test('المحاسبة 10: «اليوم» بتوقيت الرياض في الدرجة وتفصيل الحضور ومحرّك الورديات ودفتر النقاط', () => {
   const src = fs.readFileSync('App.jsx', 'utf8');
   for (const fn of ['function hrEmpStats(', 'function hrAttendanceDetail(']) { const b = src.slice(src.indexOf(fn), src.indexOf('\n}\n', src.indexOf(fn))); assert.match(b, /const td = attToday\(\)/, fn); assert.doesNotMatch(b, /today\(\)/, fn); }
   assert.doesNotMatch(fs.readFileSync('mods/hr/ShiftEngine.jsx', 'utf8'), /ds [<>] today\(\)/); assert.doesNotMatch(fs.readFileSync('mods/hr/PointsLedger.jsx', 'utf8'), /ds [<>] today\(\)/);
+});
+
+test('مراجعة التصميم 5: «إلغاء» المالي بمفتاح ترجمة مستقل — بالعربية «إلغاء» كما هو، و«إلغاء» العام Cancel', async () => {
+  assert.equal(E.fiVoidLbl(), 'إلغاء', 'الواجهة العربية بلا تغيير'); assert.equal(E.FI_VOID_KEY, 'إلغاء (قيد مالي)');
+  const b48 = (await import('../i18n-en/b48-finimmut.js')).default; assert.equal(b48['إلغاء'], undefined, 'لا Void عامًا'); assert.equal(b48[E.FI_VOID_KEY], 'Void');
+  assert.match(fs.readFileSync('i18n.js', 'utf8'), /'إلغاء': 'Cancel'/);
+  assert.match(fs.readFileSync('mods/hr/Payroll.jsx', 'utf8'), /data-fi-void-adv title="[^"]*">\{fiVoidLbl\(\)\}<\/button>/); assert.match(fs.readFileSync('mods/inv/Partners.jsx', 'utf8'), /data-fi-void>\{fiVoidLbl\(\)\}<\/button>/);
 });

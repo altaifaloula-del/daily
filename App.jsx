@@ -19154,6 +19154,11 @@ export { CLOUD_ERR_AR, cloudErrCode, cloudSaveErrMsg };
    • الحارس المركزي fiBlock في writeOps يرفض أي حفظ يحذف أو يعدّل عنصرًا ثابتًا أو ملغى (أي شاشة أو نداء commit) برسالة عربية. */
 const FI_KINDS = ['ledgerEntries', 'closingInvPays', 'appSettlements', 'advances'];
 const FI_CASH_ADV = ['advance', 'salary_draw'];
+/** v56.83 (مراجعة التصميم 5): زر الإلغاء المالي بمفتاح ترجمة مستقل — «إلغاء» العام = Cancel في الواجهة كلها، والإلغاء المالي (القيد/السلفة) = Void.
+    بالعربية «إلغاء» كما هو؛ وبالإنجليزية نص المفتاح FI_VOID_KEY يترجمه مترجم الشاشة إلى Void (i18n-en/b48-finimmut.js) */
+const FI_VOID_KEY = 'إلغاء (قيد مالي)';
+const fiVoidLbl = () => isEn() ? FI_VOID_KEY : 'إلغاء';
+export { FI_VOID_KEY, fiVoidLbl };
 const FI_VOID_MIN = 5;   // سبب مكتوب ≥ 5 أحرف (كإلغاء المستندات المالية fdVoided)
 const finImmutOn = (org) => !!(org && org.finImmut && org.finImmut.on);
 const fiVoided = (x) => !!(x && x.status === 'void');

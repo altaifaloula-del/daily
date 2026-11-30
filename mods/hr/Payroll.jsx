@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Wallet, FileBarChart, ChevronDown, Printer, Check, Landmark, Banknote, Signature, Plus, TrendingDown, ShieldCheck, AlertTriangle, Users, PenLine, Receipt, Download } from 'lucide-react';
 import { ibanNorm, ibanStatus, loadIbanSigs, requestIban } from '../../App.jsx';
 import { lvUnpaidFor } from '../../App.jsx';   // v56.44 H1
+import { fiVoidLbl } from '../../App.jsx';   // v56.83 (مراجعة التصميم 5): زر الإلغاء المالي بمفتاح ترجمة مستقل (Void)
 import { finImmutOn, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, fiAdvPaid, fiAdjItem, fiAdjMonth, fiRecMsg, fiPayMonthBlock, fiPayMonthVoid, FI_ADJ_HINT, FI_CASH_HINT, fiRepostDate } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء السلفة/الخصم الثابت
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة   // v40.9
@@ -461,7 +462,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                   <td style={{ fontSize: 11.5, color: 'var(--dim)' }}>{a.reason}</td>
                   <td style={{ fontSize: 11.5, color: 'var(--faint)' }}>{a.createdByName}</td>
                   {fiOn && <td>{fiAdvPaid(ops, a) ? <span style={{ whiteSpace: 'nowrap' }}><span style={{ fontSize: 10.5, color: 'var(--faint)' }} data-fi-adj-hint>{FI_ADJ_HINT}{['advance', 'salary_draw'].includes(a.type) ? ' — ' + FI_CASH_HINT : ''}</span>{canPay && <button className="btn sm gh" style={{ marginInlineStart: 6 }} onClick={() => setAdj({ a, dir: PAY_ADD_TYPES.includes(a.type) ? 'cut' : 'add', amount: '', reason: '' })} data-fi-adj>تسوية</button>}</span>
-                    : fiHeld(org, ops, 'advances', a) ? <button className="btn sm gh" onClick={() => voidAdv(a)} data-fi-void-adv title="ثابتة بعد إنشائها — التصحيح بالإلغاء">إلغاء</button> : null}</td>}
+                    : fiHeld(org, ops, 'advances', a) ? <button className="btn sm gh" onClick={() => voidAdv(a)} data-fi-void-adv title="ثابتة بعد إنشائها — التصحيح بالإلغاء">{fiVoidLbl()}</button> : null}</td>}
                 </tr>
               ))}
               {scoped.advances.filter(a => a.month === month).length === 0 &&

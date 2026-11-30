@@ -177,7 +177,7 @@ test('القيد العكسي لحركة الشريك: حركة معاكسة ب�
 test('كل مسار في الواجهة: الإلغاء بدل الحذف مفعّلًا (والحذف كما كان مطفأً)، ومسار يتجاوزها يمسكه الحارس', () => {
   const rd = (f) => fs.readFileSync(f, 'utf8');
   const pt = rd('mods/inv/Partners.jsx');
-  assert.match(pt, /canEdit && fiOn && t\.entryId[\s\S]*?reverseEntry\(t\.entryId\)\} data-fi-rev>قيد عكسي[\s\S]*?voidEntry\(t\.entryId\)\} data-fi-void>إلغاء[\s\S]*?: \(t\.src === 'manual' \|\| t\.src === 'open'\) && canEdit\n\s*\? <button className="btn sm gh" onClick=\{\(\) => delEntry\(t\.entryId\)\} title="حذف">/, 'Partners: إلغاء/قيد عكسي مفعّلًا، والحذف مطفأً');
+  assert.match(pt, /canEdit && fiOn && t\.entryId[\s\S]*?reverseEntry\(t\.entryId\)\} data-fi-rev>قيد عكسي[\s\S]*?voidEntry\(t\.entryId\)\} data-fi-void>\{fiVoidLbl\(\)\}[\s\S]*?: \(t\.src === 'manual' \|\| t\.src === 'open'\) && canEdit\n\s*\? <button className="btn sm gh" onClick=\{\(\) => delEntry\(t\.entryId\)\} title="حذف">/, 'Partners: إلغاء/قيد عكسي مفعّلًا، والحذف مطفأً');
   assert.match(pt, /fiVoidApply\(d, 'ledgerEntries', \[entryId\], me\.name, why\)/);
   const py = rd('mods/hr/Payroll.jsx');
   assert.match(py, /fiOn && <td>\{fiAdvPaid\(ops, a\) \? <span[\s\S]*?\{FI_ADJ_HINT\}[\s\S]*?data-fi-adj>تسوية<\/button>\}<\/span>\n\s*: fiHeld\(org, ops, 'advances', a\) \? <button[^>]*onClick=\{\(\) => voidAdv\(a\)\} data-fi-void-adv/);

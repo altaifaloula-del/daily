@@ -29,7 +29,7 @@ import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعد
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
 import { finImmutOn, fiToggleOrg, fiTrsToggleOrg, FI_TRS_NEED_MSG, opstFixPlan, opstFixExec } from '../../App.jsx';   // v56.79 قرار المالك O1: ثبات السجلات المالية
 import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState, opsrLockDay, trFlippedRows } from '../../App.jsx';
-import { OPSH_KINDS, OPSH_AR, OPSH_POLICY, opshOn, opshLoad, opshCompareAll, opshState, opshToggleOrg, hrMarkBackfillPlan, hrMarkBackfillApply, snapPut, nowISO as hrNowISO } from '../../App.jsx';   // v56.83 المرحلة 3 الأولوية 5: سجلات الموارد البشرية المحمية   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
+import { OPSH_KINDS, OPSH_AR, OPSH_POLICY, opshOn, opshLoad, opshCompareAll, opshState, opshToggleOrg, hrMarkBackfillPlan, hrMarkBackfillApply, snapPut, nowISO as hrNowISO, Modal as HrModal } from '../../App.jsx';   // v56.83 المرحلة 3 الأولوية 5: سجلات الموارد البشرية المحمية   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
 import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry, opsrBusy } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
 import { WorkflowsCard } from './Workflows.jsx';   // v49.5 MQ-059
@@ -1528,6 +1528,7 @@ export function HrRecordsCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
   const on = opshOn(org);
   const [busy, setBusy] = useState(''); const [rep, setRep] = useState(null); const [reads, setReads] = useState(null);
   const [mk, setMk] = useState(null);   // v56.83 (قرار المالك ب): معاينة «إنشاء علامات الأشهر السابقة»
+  const [mkAsk, setMkAsk] = useState(null);   // v56.83 (مراجعة التصميم 3): تأكيد داخل التطبيق (يُترجم) بدل window.confirm
   const lt = fpLockedTo(org);
   if (!isAdm) return null;
   const check = async () => {
@@ -1562,9 +1563,9 @@ export function HrRecordsCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
   // v56.83 (قرار المالك ب): علامات «شهر الرواتب مرحّل/الأداء مجمّد» للأشهر السابقة — بالزر وحده: معاينة (فرع × شهر، أشهر فقط) ثم تأكيد ثم لقطة احتياطية ثم كتابة وتدقيق
   const brName = (id) => (((org && org.branches) || []).find(b => b.id === id) || {}).name || id;
   const mkPreview = () => { const P = hrMarkBackfillPlan(org, ops); setMk(P); if (!P.n) say('علامات الأشهر مكتملة — لا شيء للإنشاء', 'ok'); };
-  const mkRun = async () => {
-    const P = hrMarkBackfillPlan(org, ops); if (!P.n || !commit) { setMk(P); return; }
-    if (!window.confirm('كتابة ' + P.add.length + ' علامة شهر في مستندات الفروع' + (P.stale.length ? ' وإزالة ' + P.stale.length + ' علامة بلا سند' : '') + '؟\nأشهر فقط بلا مبالغ — تمنع على أجهزة الفروع حذف الحضور والنقاط في الأشهر المرحّلة. تُؤخذ لقطة احتياطية أولًا.')) return;
+  const mkRun = () => { const P = hrMarkBackfillPlan(org, ops); if (!P.n || !commit) { setMk(P); return; } setMkAsk(P); };
+  const mkDo = async () => {
+    const P = hrMarkBackfillPlan(org, ops); setMkAsk(null); if (!P.n || !commit) { setMk(P); return; }
     setBusy('marks');
     try { await snapPut('pre-hrmarks-' + hrNowISO().slice(0, 19).replace(/[:T]/g, '-'), { at: hrNowISO(), by: (me && me.name) || '', org, ops, preHrMarks: true }); } catch { }
     const ok = await commit(d => hrMarkBackfillApply(org, d), { actionType: 'migrate', targetType: 'system_settings', targetId: 'hrPayMonths', title: 'أنشأ علامات الأشهر السابقة (شهر الرواتب مرحّل/الأداء مجمّد) في مستندات الفروع',
@@ -1593,12 +1594,18 @@ export function HrRecordsCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
       </div>
       {mk && mk.n > 0 && <div className="note warn" style={{ marginTop: 8, fontSize: 12, lineHeight: 1.9 }} data-opsh-marks-preview>
         <b>علامات ستُكتب (أشهر فقط بلا مبالغ):</b>
-        <div data-opsh-marks-list>{mk.add.map(x => <div key={x.id} data-mk={x.id}>{brName(x.branchId) + ' · ' + x.month + ' · ' + x.src.map(t => t === 'perf' ? 'أداء مجمّد' : 'رواتب مرحّلة').join('، ')}</div>)}</div>
+        <div data-opsh-marks-list>{mk.add.map(x => <div key={x.id} data-mk={x.id}><bdi>{brName(x.branchId)}</bdi>{' · '}<span dir="ltr">{x.month}</span>{' · '}{x.src.map((t, i) => <span key={t}>{i ? '، ' : ''}{t === 'perf' ? 'أداء مجمّد' : 'رواتب مرحّلة'}</span>)}</div>)}</div>
         {mk.stale.length > 0 && <div>{'تُزال ' + mk.stale.length + ' علامة بلا سند'}</div>}
         <div className="row" style={{ gap: 8, marginTop: 6 }}>
           <button className="btn sm pri" style={OPSH_TAP} disabled={!!busy} onClick={mkRun} data-opsh-marks-run>{busy === 'marks' ? 'جارٍ الكتابة…' : 'تأكيد وكتابة العلامات'}</button>
           <button className="btn sm gh" style={OPSH_TAP} onClick={() => setMk(null)}>إلغاء</button>
         </div></div>}
+      {mkAsk && <HrModal title="تأكيد كتابة علامات الأشهر" icon={ShieldCheck} onClose={() => setMkAsk(null)}
+        foot={<><button className="btn gh" style={OPSH_TAP} autoFocus onClick={() => setMkAsk(null)} data-opsh-marks-no>إلغاء</button><button className="btn pri" style={OPSH_TAP} onClick={mkDo} data-opsh-marks-yes>كتابة العلامات</button></>}>
+        <div data-opsh-marks-ask style={{ fontSize: 13, lineHeight: 1.9 }}>
+          <div>{'كتابة ' + mkAsk.add.length + ' علامة شهر في مستندات الفروع' + (mkAsk.stale.length ? ' وإزالة ' + mkAsk.stale.length + ' علامة بلا سند' : '') + '؟'}</div>
+          <div>أشهر فقط بلا مبالغ — تمنع على أجهزة الفروع حذف الحضور والنقاط في الأشهر المرحّلة. تُؤخذ لقطة احتياطية أولًا.</div>
+        </div></HrModal>}
       {(st.ok > 0 || st.fail > 0 || st.skip > 0) && <div style={{ fontSize: 12, marginTop: 8 }} data-opsh-session>في هذه الجلسة: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}{st.skip ? ' · تُخطّي ' + st.skip + ' (تغيّر بعد الإنشاء أو بيانات غير صالحة — في سجل التدقيق)' : ''}</div>}
       {rep && <div style={{ marginTop: 10 }} data-opsh-rep>
         <div className={'note ' + (allOk ? 'ok' : 'warn')}>{allOk ? '✓ كل سجلات الموارد البشرية متطابقة' : 'فروق قائمة — التفاصيل لكل نوع أدناه (قراءة فقط، لا يُصحَّح شيء آليًا)'}{reads != null && <span style={{ color: 'var(--dim)' }}> · ≈ <span className="num">{reads}</span> قراءة</span>}</div>

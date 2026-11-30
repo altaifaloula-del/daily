@@ -25,6 +25,9 @@ export default {
 "بدء وردية جديدة (دخول)": "Start a new shift (clock-in)",
 "للمراجعة": "To review",
 "ورديات للمراجعة (أكثر من 12 ساعة)": "Shifts to review (over 12 hours)",
+"تأكيد كتابة علامات الأشهر": "Confirm writing month markers",
+"كتابة العلامات": "Write markers",
+"أشهر فقط بلا مبالغ — تمنع على أجهزة الفروع حذف الحضور والنقاط في الأشهر المرحّلة. تُؤخذ لقطة احتياطية أولًا.": "Months only, no amounts — they stop branch devices from deleting attendance and points in posted months. A backup snapshot is taken first.",
 "✓ كل سجلات الموارد البشرية متطابقة": "✓ All HR records match",
 "ثابت بعد الإنشاء": "Fixed after creation",
 "أحداث الحضور والانصراف": "Clock-in / clock-out events",
@@ -53,5 +56,11 @@ export const RX = [
   [/^الوردية المفتوحة منذ ([\d.]+) ساعة — ستختار بعد التأكيد$/, 'Shift open for $1 h — you will choose after confirming'],
   [/^(.+) — لديه دخول مفتوح منذ ([\d.]+) ساعة \(أكثر من 12 ساعة\)\.$/s, '$1 — has a clock-in open for $2 h (over 12 hours).'],
   [/^للمراجعة: (\d+) وردية أطول من 12 ساعة$/, 'To review: $1 shifts longer than 12 hours'],
+  // (مراجعة التصميم 1/2): علامة «للمراجعة» نصًّا واحدًا بالمدة الظاهرة، وتلميحاتها
+  [/^للمراجعة: (\d+) وردية أطول من 12 ساعة — (.+)$/s, (_, n, ls) => 'To review: ' + n + ' shifts longer than 12 hours — ' + ls.replace(/ س\)/g, ' h)').replace(/، /g, ', ')],
+  [/^ورديات أطول من 12 ساعة: (.+)$/s, (_, ls) => 'Shifts longer than 12 hours: ' + ls.replace(/ س\)/g, ' h)').replace(/، /g, ', ')],
+  [/^للمراجعة · ([\d.]+) س$/, 'To review · $1 h'],
+  [/^وردية ([\d.]+) ساعة — أطول من 12 ساعة$/, 'Shift $1 h — longer than 12 hours'],
+  [/^كتابة (\d+) علامة شهر في مستندات الفروع(?: وإزالة (\d+) علامة بلا سند)?؟$/, (_, n, m) => 'Write ' + n + ' month markers to the branch documents' + (m ? ' and remove ' + m + ' unsupported markers' : '') + '?'],
   [/^سبب حذف حركة النقاط «(.*)» \((.*)\) لـ(.*)؟$/s, 'Reason for deleting the points entry “$1” ($2) for $3?'],
 ];
