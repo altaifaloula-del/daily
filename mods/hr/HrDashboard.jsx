@@ -50,8 +50,8 @@ export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
   const attRows = repBranches.flatMap(b => empsOf(b.id).map(e => ({ e, b, ...hrAttendanceDetail(org, ops, e, from, to) })));
   // v27.4 — أعمدة «الحضور الفعلي» (بلا اعتماد على الجدولة) أولًا، ثم أعمدة الالتزام بالوردية المجدولة
   const hoursOf = (m) => m > 0 ? Math.round(m / 6) / 10 : 0;   // دقائق ⇒ ساعات بمنزلة عشرية
-  const attHead = ['الموظف', 'الفرع', 'أيام حضور فعلي', 'ساعات فعلية', 'دخول بلا انصراف', 'أيام مجدولة', 'حضور مقابل الوردية', 'في الوقت', 'تأخير (مرات)', 'دقائق التأخير', 'غياب', 'انصراف مبكر (مرات)', 'دقائق مبكرة', 'بلا انصراف (مجدول)', 'نسبة الحضور في الوقت %'];
-  const attLine = (r) => [r.e.name, r.b.name, r.actualDays, hoursOf(r.workedMinutes), r.openDays, r.scheduled, r.present, r.onTime, r.late, r.lateMinutes, r.absent, r.early, r.earlyMinutes, r.noCheckout, pct(r.onTime, r.scheduled) == null ? '' : pct(r.onTime, r.scheduled)];
+  const attHead = ['الموظف', 'الفرع', 'أيام حضور فعلي', 'ساعات فعلية', 'دخول بلا انصراف', 'أيام مجدولة', 'حضور مقابل الوردية', 'في الوقت', 'تأخير (مرات)', 'دقائق التأخير', 'غياب', 'انصراف مبكر (مرات)', 'دقائق مبكرة', 'بلا انصراف (مجدول)', 'نسبة الحضور في الوقت %', 'ورديات للمراجعة (أكثر من 12 ساعة)'];
+  const attLine = (r) => [r.e.name, r.b.name, r.actualDays, hoursOf(r.workedMinutes), r.openDays, r.scheduled, r.present, r.onTime, r.late, r.lateMinutes, r.absent, r.early, r.earlyMinutes, r.noCheckout, pct(r.onTime, r.scheduled) == null ? '' : pct(r.onTime, r.scheduled), r.review || 0];
   // === 3) تقرير المكافآت والجزاءات والنقاط ===
   const rwRows = repBranches.flatMap(b => empsOf(b.id).map(e => {
     const reqs = (ops.rewardRequests || []).filter(r => r.employeeId === e.id && r.month === ym);

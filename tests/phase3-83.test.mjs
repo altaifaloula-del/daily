@@ -244,10 +244,10 @@ test('مسار الحفظ والشاشات: الحارس بلا مفتاح في 
   assert.match(src, /\n      \{ const hb = hrDelBlock\(orgNow\.current, latest, next, !!ctx\.central\); if \(hb\.length\) \{ lastWriteErr\.current = 'hrdel'; lastFiMsg\.current = hrDelMsg\(hb\); return false; \} \}\n/, 'الحارس في writeOps لكل دور');
   assert.match(src, /else if \(k === 'hrdel'\) say\('لم يُحفظ — ' \+ lastFiMsg\.current, 'no'\);/);
   const at = fs.readFileSync('mods/hr/Attendance.jsx', 'utf8');
-  assert.match(at, /const delEvent = async \(ev\) => \{\n    const held = hrDelHeld\(org, ops, 'attendanceEvents', ev\); if \(held\) return say\(held, 'no'\);/);
+  assert.match(at, /const delEvent = async \(ev\) => \{\n    const held = hrDelHeld\(org, ops, 'attendanceEvents', ev, hrCentralOf\(org\)\); if \(held\) return say\(held, 'no'\);/);
   assert.match(at, /aria-disabled=\{held \? 'true' : undefined\} data-att-del=\{ev\.id\} onClick=\{\(\) => delEvent\(ev\)\}/, 'مراجعة التصميم 1: aria-disabled والنقر يعرض السبب'); assert.equal(at.includes('disabled={!!held}'), false); assert.match(at, /if \(!String\(reason\)\.trim\(\)\) return say\('السبب إلزامي لحذف حدث حضور', 'no'\);/, 'سبب حذف الحضور كما كان');
   const pl = fs.readFileSync('mods/hr/PointsLedger.jsx', 'utf8');
-  assert.match(pl, /const held = hrDelHeld\(org, ops, 'pointsEntries', x\); if \(held\) return say\(held, 'no'\);\n    const reason = window\.prompt\(/);
+  assert.match(pl, /const held = hrDelHeld\(org, ops, 'pointsEntries', x, hrCentralOf\(org\)\); if \(held\) return say\(held, 'no'\);\n    const reason = window\.prompt\(/);
   assert.match(pl, /if \(!String\(reason\)\.trim\(\)\) return say\(HRD_REASON_MSG, 'no'\);/); assert.match(pl, /details: x\.employeeName \+ ': ' \+ x\.points \+ ' — السبب: ' \+ String\(reason\)\.trim\(\)/, 'السبب في التدقيق');
   assert.equal(pl.includes("window.confirm('حذف حركة النقاط"), false, 'لا تأكيد بلا سبب');
   assert.equal(E.HRD_REASON_MSG, 'السبب إلزامي لحذف حركة نقاط');
@@ -358,12 +358,13 @@ test('علامة شهر الرواتب (قرار المالك 1) وتجميد ا
   assert.deepEqual(P.hrPayMonths.map(x => x.src), [['accrual', 'perf'], ['accrual', 'perf']]);
   assert.deepEqual(E.syncHrMarks({ ...org, branches: [...org.branches, { id: 'b3', name: 'مغلق', isActive: false }] }, B, { ...B, ledgerEntries: [acc] }).hrPayMonths.map(x => x.branchId), ['b1', 'b2'], 'الفروع النشطة');
   // جهاز الفرع: لا دفتر ⇒ العلامة تجمّد من الاستحقاق (قبل الصرف)، ولقطة الأداء المركزية تجمّد على المركز
-  assert.equal(E.hrMonthFrozen(org, { hrPayMonths: [A.hrPayMonths[0]] }, '2026-10'), 'accrual');
-  assert.equal(E.hrMonthFrozen(org, { hrPayMonths: [{ ...A.hrPayMonths[0], src: ['perf'] }] }, '2026-10'), 'perf');
-  assert.equal(E.hrMonthFrozen(org, { hrPayMonths: [A.hrPayMonths[0]] }, '2026-11'), '');
+  assert.equal(E.hrMonthFrozen(org, { hrPayMonths: [A.hrPayMonths[0]] }, '2026-10', false), 'accrual');
+  assert.equal(E.hrMonthFrozen(org, { hrPayMonths: [A.hrPayMonths[0]] }, '2026-10', true), '', 'أمان 1: المركز لا يعتمد العلامة');
+  assert.equal(E.hrMonthFrozen(org, { hrPayMonths: [{ ...A.hrPayMonths[0], src: ['perf'] }] }, '2026-10', false), 'perf');
+  assert.equal(E.hrMonthFrozen(org, { hrPayMonths: [A.hrPayMonths[0]] }, '2026-11', false), '');
   assert.equal(E.hrMonthFrozen(org, { hrScoreSnapshots: [{ id: 'sn', ym: '2026-10', locked: true }] }, '2026-10'), 'perf', 'قرار المالك 2');
   assert.equal(E.hrMonthFrozen(org, { hrScoreSnapshots: [{ id: 'sn', ym: '2026-10', locked: false }] }, '2026-10'), '');
-  assert.equal(E.hrMonthFrozen(org, { ledgerEntries: [{ ...acc, status: 'void' }], hrPayMonths: [A.hrPayMonths[0]] }, '2026-10'), '', 'المركز: الدفتر هو المرجع');
+  assert.equal(E.hrMonthFrozen(org, { ledgerEntries: [{ ...acc, status: 'void' }], hrPayMonths: [A.hrPayMonths[0]] }, '2026-10', true), '', 'المركز: الدفتر هو المرجع');
   // جهاز الفرع لا يغيّر العلامات
   const br = { hrPayMonths: A.hrPayMonths, attendanceEvents: [] };
   assert.deepEqual(E.hrDelBlock(org, br, { ...br, hrPayMonths: [] }, false).map(x => x.why), ['mark']); assert.equal(E.hrDelMsg(E.hrDelBlock(org, br, { ...br, hrPayMonths: [] }, false)), E.HRD_MARK_MSG);
@@ -413,4 +414,77 @@ test('المطابقة مع الموقع التقريبي (قرار المالك
   assert.equal(E.opsrDiffFields('attendanceEvents', moved.attendanceEvents, recs).differ, 0);
   assert.ok(![...st.docs.values()].some(d => d.kind === 'attendanceEvents' && /"lat"|"lng"/.test(d.data)), 'لا إحداثيات في ops_rec');
   assert.equal(E.OPSH_GEO_M, 50);
+});
+
+// ═══ ٨) الدفعة الأخيرة (قرارات المالك على الانحرافات + أمان 1/3/4 + المحاسبة 10) ═══
+test('زر «إنشاء علامات الأشهر السابقة» (قرار المالك ب): المعاينة فرع × شهر (أشهر فقط)، والتطبيق متكرر بلا أثر، ولا ملء تلقائي في الحفظ', () => {
+  const org = org0(), d = { ledgerEntries: [le('l1', 'salary_accrual', '2026-09'), le('l2', 'salary_payout', '2026-09', { debit: 900, credit: 0 })],
+    hrScoreSnapshots: [{ id: 'sn', ym: '2026-08', locked: true }],
+    hrPayMonths: [{ id: 'hpm_b1_2026-09', branchId: 'b1', month: '2026-09', src: ['accrual'] }, { id: 'hpm_b2_2026-07', branchId: 'b2', month: '2026-07', src: ['accrual'] }] };
+  const P = E.hrMarkBackfillPlan(org, d);
+  assert.deepEqual(P.add.map(x => x.id + ':' + x.src.join('+')), ['hpm_b1_2026-08:perf', 'hpm_b2_2026-08:perf', 'hpm_b2_2026-09:accrual']);
+  assert.deepEqual(P.stale.map(x => x.id), ['hpm_b2_2026-07'], 'علامة بلا سند');
+  assert.equal(P.n, 4); assert.ok(P.all.every(x => Object.keys(x).sort().join() === 'branchId,id,month,src'), 'أشهر فقط بلا مبالغ');
+  const A = E.hrMarkBackfillApply(org, d); assert.equal(A.hrPayMonths.length, 4);
+  assert.equal(E.hrMarkBackfillPlan(org, A).n, 0); assert.equal(E.hrMarkBackfillApply(org, A), A, 'متكرر بلا أثر');
+  // الحفظ المركزي لا يملأ رجعيًا: شهر بلا أي علامة يبقى بلا علامة
+  const B = { ...d, hrPayMonths: [] }, S = E.syncHrMarks(org, B, { ...B, pointsEntries: [] });
+  assert.deepEqual(S.hrPayMonths || [], []);
+  const src = fs.readFileSync('mods/admin/SystemMaintenance.jsx', 'utf8');
+  assert.match(src, /await snapPut\('pre-hrmarks-' \+/, 'لقطة احتياطية قبل الكتابة'); assert.match(src, /window\.confirm\('كتابة ' \+ P\.add\.length \+ ' علامة شهر/);
+  assert.match(src, /targetId: 'hrPayMonths', title: 'أنشأ علامات الأشهر السابقة/, 'تدقيق'); assert.match(src, /data-opsh-marks>إنشاء علامات الأشهر السابقة<\/button>/);
+});
+test('أمان 1 و4: المركز لا يعتمد علامة مزوّرة، والحفظ المركزي التالي يزيلها؛ والفرع المضاف/المُعاد تفعيله يأخذ علامات الأشهر القائمة — ولا كتابة بلا تغيير', () => {
+  const org = org0(), forged = { id: 'hpm_b1_2026-10', branchId: 'b1', month: '2026-10', src: ['accrual'] };
+  const B = { ledgerEntries: [], hrPayMonths: [forged], attendanceEvents: [] };
+  assert.equal(E.hrMonthFrozen(org, B, '2026-10', true), '', 'المركز بلا قيد ⇒ غير مجمّد');
+  assert.equal(E.hrMonthFrozen(org, B, '2026-10', false), 'accrual', 'جهاز الفرع يعتمدها');
+  const after = E.syncHrMarks(org, B, { ...B, pointsEntries: [{ id: 'p' }] }); assert.deepEqual(after.hrPayMonths, [], 'تُزال في أي حفظ مركزي');
+  const acc = le('l1', 'salary_accrual', '2026-10'), ok = { ledgerEntries: [acc], hrPayMonths: [{ ...forged }, { id: 'hpm_b2_2026-10', branchId: 'b2', month: '2026-10', src: ['accrual'] }] };
+  const same = { ...ok, pointsEntries: [] }; assert.equal(E.syncHrMarks(org, ok, same), same, 'لا تغيير ⇒ المرجع نفسه');
+  const org3 = { ...org, branches: [...org.branches, { id: 'b3', name: 'جديد', isActive: true }] };
+  assert.deepEqual(E.syncHrMarks(org3, ok, { ...ok }).hrPayMonths.map(x => x.id).sort(), ['hpm_b1_2026-10', 'hpm_b2_2026-10', 'hpm_b3_2026-10'], 'فرع جديد');
+  const org1 = { ...org, branches: [org.branches[0], { ...org.branches[1], isActive: false }] };
+  assert.deepEqual(E.syncHrMarks(org1, ok, { ...ok }).hrPayMonths.map(x => x.id), ['hpm_b1_2026-10'], 'فرع غير نشط ⇒ تُزال');
+  assert.ok(E.hrMarkSame([forged], [{ ...forged }]));
+  assert.equal(E.hrCentralOf({ dirOnly: true }), false); assert.equal(E.hrCentralOf({ company: {} }), true);
+});
+test('أمان 3: تغيير الموظف/الفرع في حدث الحضور، أو القيمة/التاريخ/الموظف في حركة النقاط (ومنها النقل من شهر مجمّد أو إليه) = تعديل مرفوض في المجمّد', () => {
+  const org = org0(), paid = [le('l1', 'salary_accrual', '2026-10')];
+  const a = { ...att('ax', '2026-10-15T05:00:00.000Z', 'in') }, pOld = { id: 'po', branchId: 'b1', employeeId: 'e1', date: '2026-10-20', points: -1, reason: 'ر' }, pNew = { id: 'pn', branchId: 'b1', employeeId: 'e1', date: '2026-11-02', points: 1, reason: 'ر' };
+  const B = { ledgerEntries: paid, attendanceEvents: [a], pointsEntries: [pOld, pNew] };
+  const ch = (k, id, f) => ({ ...B, [k]: B[k].map(x => x.id === id ? { ...x, ...f } : x) });
+  for (const f of [{ employeeId: 'e2' }, { branchId: 'b2' }]) assert.deepEqual(E.hrDelBlock(org, B, ch('attendanceEvents', 'ax', f)).map(x => [x.id, x.edit]), [['ax', true]], JSON.stringify(f));
+  for (const f of [{ points: -5 }, { employeeId: 'e2' }, { date: '2026-11-03' }]) assert.deepEqual(E.hrDelBlock(org, B, ch('pointsEntries', 'po', f)).map(x => [x.id, x.month]), [['po', '2026-10']], 'من المجمّد ' + JSON.stringify(f));
+  assert.deepEqual(E.hrDelBlock(org, B, ch('pointsEntries', 'pn', { date: '2026-10-25' })).map(x => [x.id, x.month]), [['pn', '2026-10']], 'إلى المجمّد');
+  assert.deepEqual(E.hrDelBlock(org, B, ch('pointsEntries', 'pn', { points: 3 })), [], 'غير المجمّد كما اليوم');
+  assert.deepEqual(E.hrDelBlock(org, B, ch('pointsEntries', 'po', { reason: 'سبب أوضح' })), [], 'السبب خارج الحقول المحروسة');
+  assert.deepEqual(E.HRD_EDIT, { attendanceEvents: ['at', 'type', 'employeeId', 'branchId'], pointsEntries: ['points', 'date', 'employeeId'] });
+});
+test('تحذير الكشك (قرار المالك ج): دخول مفتوح أقدم من 12 ساعة ⇒ سؤال، واختيار «وردية جديدة» يكسر سلسلة الانصراف المنسي؛ والوردية الأطول من 12 ساعة «للمراجعة»', () => {
+  const L0 = [kev('c1', 'K', 'in', '2026-10-05', '17:00')];   // لا انصراف
+  let p = E.attKioskPlan(L0, 'K', KL('2026-10-06', '08:00'));
+  assert.deepEqual([p.type, p.ask, p.ageH], ['out', true, 15], 'بعد 15 ساعة: انصراف مقترح مع سؤال');
+  // بلا السؤال (السلوك المرفوض): 08:00 يُسجَّل انصرافًا ثم 17:00 دخولًا ⇒ يومان معكوسان
+  const bad = [...L0, kev('c2', 'K', 'out', '2026-10-06', '08:00')]; assert.equal(E.attKioskPlan(bad, 'K', KL('2026-10-06', '17:00')).type, 'in', 'السلسلة المعكوسة');
+  // مع «وردية جديدة»: 08:00 دخول، و17:00 انصراف بلا سؤال (9 ساعات) ⇒ يوم 06 وردية سليمة، ويوم 05 مفتوح للمراجعة
+  const L1 = [...L0, kev('c2', 'K', 'in', '2026-10-06', '08:00')];
+  p = E.attKioskPlan(L1, 'K', KL('2026-10-06', '17:00')); assert.deepEqual([p.type, p.ask], ['out', false]);
+  const L2 = [...L1, kev('c3', 'K', 'out', '2026-10-06', '17:00')];
+  assert.equal(E.attSpan(E.attEvsOn(L2, 'K', '2026-10-06')).mins, 540); assert.equal(E.attSpan(E.attEvsOn(L2, 'K', '2026-10-05')).mins, null);
+  assert.equal(E.attKioskPlan(L2, 'K', KL('2026-10-07', '08:00')).type, 'in', 'اليوم التالي يبدأ دخولًا — لا انعكاس');
+  assert.equal(E.attKioskPlan(L0, 'K', KL('2026-10-05', '23:00')).ask, false, 'أقل من 12 ساعة بلا سؤال'); assert.equal(E.attKioskPlan(L0, 'K', KL('2026-10-06', '10:00')).type, 'in', 'بعد 16 ساعة دخول');
+  // للمراجعة: 07:00→20:00 = 13 ساعة
+  const org = { ...EORG }, emp = { id: 'K', branchId: 'b1' }, ops = { attendanceEvents: [kev('r1', 'K', 'in', '2026-10-07', '07:00'), kev('r2', 'K', 'out', '2026-10-07', '20:00'), kev('r3', 'K', 'in', '2026-10-08', '08:00'), kev('r4', 'K', 'out', '2026-10-08', '20:00')] };
+  const ot = E.otFromAttendance(org, ops, emp, '2026-10'); assert.deepEqual(ot.review, [{ day: '2026-10-07', mins: 780 }], '12 ساعة بالضبط ليست للمراجعة');
+  const dt = E.hrAttendanceDetail(org, ops, emp, '2026-10-01', '2026-10-31'); assert.deepEqual([dt.review, dt.reviewDays.map(x => x.day)], [1, ['2026-10-07']]);
+  assert.deepEqual([...E.attLongOuts(ops.attendanceEvents).keys()].map(x => x.id), ['r2']); assert.equal(E.ATT_REVIEW_MS, 12 * 3600e3);
+  const at = fs.readFileSync('mods/hr/Attendance.jsx', 'utf8');
+  assert.match(at, /title="تسجيل خروج للوردية المفتوحة أم بدء وردية جديدة؟"/); assert.match(at, /'سيُسجَّل: دخول' : 'سيُسجَّل: خروج'/); assert.match(at, /data-att-review>للمراجعة</);
+  assert.match(fs.readFileSync('mods/hr/OvertimeSheet.jsx', 'utf8'), /للمراجعة: \{r\.att\.review\.length\} وردية أطول من 12 ساعة/);
+});
+test('المحاسبة 10: «اليوم» بتوقيت الرياض في الدرجة وتفصيل الحضور ومحرّك الورديات ودفتر النقاط', () => {
+  const src = fs.readFileSync('App.jsx', 'utf8');
+  for (const fn of ['function hrEmpStats(', 'function hrAttendanceDetail(']) { const b = src.slice(src.indexOf(fn), src.indexOf('\n}\n', src.indexOf(fn))); assert.match(b, /const td = attToday\(\)/, fn); assert.doesNotMatch(b, /today\(\)/, fn); }
+  assert.doesNotMatch(fs.readFileSync('mods/hr/ShiftEngine.jsx', 'utf8'), /ds [<>] today\(\)/); assert.doesNotMatch(fs.readFileSync('mods/hr/PointsLedger.jsx', 'utf8'), /ds [<>] today\(\)/);
 });

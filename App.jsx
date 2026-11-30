@@ -225,6 +225,16 @@ const attShiftDay = (list, x) => { const e = x && attIndex(list).get(x.employeeI
 const attSpan = (evs) => { const L = evs || [], fi = L.find(x => x.type === 'in'), outs = L.filter(x => x.type === 'out'), lo = outs[outs.length - 1];
   if (!fi) return { fi: null, lo: lo || null, mins: null }; const a = attMs(fi.at), b = lo ? attMs(lo.at) : NaN;
   return { fi, lo: lo || null, mins: !isNaN(a) && !isNaN(b) && b > a ? Math.round((b - a) / 60000) : null }; };
+/** v56.83 (قرار المالك — قبول بتحذير): وردية أطول من 12 ساعة «للمراجعة»، ودخول مفتوح أقدم من 12 ساعة ⇒ الكشك يسأل الموظف */
+const ATT_REVIEW_MS = 12 * 3600e3;
+/** الكشك قبل التسجيل: { type، openAt، ageH، ask } — ask ⇒ «تسجيل خروج للوردية المفتوحة أم بدء وردية جديدة؟» (يكسر سلسلة الانصراف المنسي) */
+const attKioskPlan = (list, empId, nowAt) => { const type = attNextType(list, empId, nowAt), e = attIndex(list).get(empId), l = e && e.last;
+  if (type !== 'out' || !l) return { type, openAt: '', ageH: 0, ask: false };
+  const age = attMs(nowAt || nowISO()) - l.ms; return { type, openAt: String(l.x.at || ''), ageH: Math.round(age / 360e3) / 10, ask: age > ATT_REVIEW_MS }; };
+const _attLong = new WeakMap();
+/** أحداث الانصراف التي تُغلق وردية أطول من 12 ساعة (للعلامة «للمراجعة» في سجل الحضور) — Map(الحدث ⇒ الدقائق) */
+const attLongOuts = (list) => { const L = Array.isArray(list) ? list : []; let M = _attLong.get(L); if (M) return M; M = new Map();
+  attIndex(L).forEach(e => e.byDay.forEach(evs => { const sp = attSpan(evs); if (sp.mins != null && sp.mins * 60000 > ATT_REVIEW_MS && sp.lo) M.set(sp.lo, sp.mins); })); _attLong.set(L, M); return M; };
 /** الكشك: النوع التالي — دخول مفتوح خلال 16 ساعة ⇒ «انصراف» (ولو بعد منتصف الليل)، وإلا «دخول» */
 const attNextType = (list, empId, nowAt) => { const e = attIndex(list).get(empId), l = e && e.last; if (!l || l.x.type !== 'in' || isNaN(l.ms)) return 'in';
   const n = attMs(nowAt || nowISO()); return n - l.ms >= 0 && n - l.ms <= ATT_MAX_MS ? 'out' : 'in'; };
@@ -11459,7 +11469,7 @@ function otFromAttendance(org, ops, emp, month) {
   const pol = { ...defaultHrPolicies(), ...(org.hrPolicies || {}) };
   const H = Number(pol.workHoursPerDay) > 0 ? Number(pol.workHoursPerDay) : 8;
   const off = new Set((pol.weeklyOffDays || []).map(Number));
-  let regMin = 0, offMin = 0, days = 0, open = 0;
+  let regMin = 0, offMin = 0, days = 0, open = 0; const review = [];
   // v56.83 (قرار المالك 3): يوم الوردية وشهرها يوم الدخول (الانصراف بعد منتصف الليل يُقرن بدخوله — حتى 16 ساعة)، بتوقيت الرياض
   attEmpDays(ops.attendanceEvents, emp.id).forEach((evs, ds) => {
     if (ds.slice(0, 7) !== month) return;
@@ -11467,6 +11477,7 @@ function otFromAttendance(org, ops, emp, month) {
     if (!sp.fi) return;
     if (sp.mins == null) { open++; return; }
     const mins = sp.mins;
+    if (mins * 60000 > ATT_REVIEW_MS) review.push({ day: ds, mins });   // v56.83: وردية أطول من 12 ساعة ⇒ «للمراجعة» قبل الاعتماد
     days++;
     if (off.has(new Date(ds + 'T00:00:00').getDay())) offMin += mins; else regMin += Math.max(0, mins - H * 60);
   });
@@ -11474,7 +11485,7 @@ function otFromAttendance(org, ops, emp, month) {
   // v47.4 (قرار GAP-022): التفصيل يطابق الإجمالي — ساعات الراحة تُقرَّب، وساعات أيام العمل = الإجمالي − الراحة
   const q = (m) => Math.floor(m / 15) / 4;
   const hours = q(regMin + offMin), offH = q(offMin);
-  return { hours, regH: Math.round((hours - offH) * 100) / 100, offH, days, open, H };
+  return { hours, regH: Math.round((hours - offH) * 100) / 100, offH, days, open, H, review };
 }
 
 /* OvertimeSheet: نُقل إلى mods/hr/OvertimeSheet.jsx (تحميل كسول) */
@@ -11573,7 +11584,7 @@ function hrEmpStats(org, ops, emp, from, to) {
   const policies = { ...defaultHrPolicies(), ...(org.hrPolicies || {}) };
   const tolerance = Number(policies.lateToleranceMinutes) || 0;
   const rules = { ...defaultPointsRules(), ...(org.pointsRules || {}) };
-  const td = today();
+  const td = attToday();   // v56.83 (المحاسبة 10): «اليوم» بتوقيت الرياض كيوم الوردية
   const cap = to < td ? to : td;
   const addDays = (ds, n) => { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return isoD(d); };
   const parseHM = (t) => { const [h, m] = String(t || '00:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
@@ -11851,12 +11862,14 @@ function frozenSnapshotFor(ops, ym) {
 function hrAttendanceDetail(org, ops, emp, from, to) {
   const policies = { ...defaultHrPolicies(), ...(org.hrPolicies || {}) };
   const tolerance = Number(policies.lateToleranceMinutes) || 0;
-  const td = today(); const cap = to < td ? to : td;
+  const td = attToday(); const cap = to < td ? to : td;   // v56.83 (المحاسبة 10): «اليوم» بتوقيت الرياض
   const addDays = (ds, n) => { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return isoD(d); };
   const parseHM = (t) => { const [h, m] = String(t || '00:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
   const s = { scheduled: 0, present: 0, onTime: 0, late: 0, lateMinutes: 0, absent: 0, early: 0, earlyMinutes: 0, noCheckout: 0, unscheduledIns: 0,
     // v27.4 — حضور فعلي بلا اعتماد على الجدولة (يعمل حتى بلا ورديات مُعيَّنة)
-    actualDays: 0, workedMinutes: 0, openDays: 0 };
+    actualDays: 0, workedMinutes: 0, openDays: 0,
+    // v56.83 (قرار المالك — تحذير الكشك): ورديات أطول من 12 ساعة «للمراجعة»
+    review: 0, reviewDays: [] };
   const seen = new Set();
   (ops.shiftAssignments || []).filter(a => a.empId === emp.id).forEach(a => {
     (a.shiftIds || []).forEach((sid, di) => {
@@ -11888,7 +11901,7 @@ function hrAttendanceDetail(org, ops, emp, from, to) {
     if (!sp.fi) return;                           // يوم بلا دخول لا يُعدّ حضورًا
     s.actualDays++;
     if (!seen.has(ds)) s.unscheduledIns++;        // دخول في يوم غير مجدول (معلوماتي)
-    if (sp.mins != null) s.workedMinutes += sp.mins;
+    if (sp.mins != null) { s.workedMinutes += sp.mins; if (sp.mins * 60000 > ATT_REVIEW_MS) { s.review++; s.reviewDays.push({ day: ds, mins: sp.mins }); } }
     else s.openDays++;                            // دخول بلا انصراف (فعلي)
   });
   return s;
@@ -19479,6 +19492,7 @@ const HRD_WHY_AR = { lock: 'الشهر مقفل محاسبيًا', accrual: 'ر�
 const HRD_FIX_AR = { attendanceEvents: 'صحّح بحركة جديدة بسبب مكتوب (الإضافي المرحّل يُسوّى في مسير الشهر التالي)', pointsEntries: 'سجّل حركة نقاط معاكسة بسبب مكتوب' };
 const HRD_REASON_MSG = 'السبب إلزامي لحذف حركة نقاط';
 const HRD_MARK_MSG = 'علامة شهر الرواتب يكتبها المركز وحده';
+const HRD_EDIT = { attendanceEvents: ['at', 'type', 'employeeId', 'branchId'], pointsEntries: ['points', 'date', 'employeeId'] };
 /** شهر العنصر: الحضور بيومه المحلي (الرياض)، والنقاط بتاريخها */
 const hrdMonthOf = (kind, x) => kind === 'attendanceEvents' ? attMonth(x && x.at) : String((x && x.date) || '').slice(0, 7);
 /** أشهر العنصر للحارس: الحضور = شهر ورديته (الإقران بـ list) وشهر يومه المحلي (أمان 5)، والنقاط شهر تاريخها */
@@ -19490,59 +19504,80 @@ function hrMarkWant(ops) {
   (O.hrScoreSnapshots || []).forEach(x => { if (x && x.locked && /^\d{4}-\d{2}$/.test(String(x.ym || ''))) (W[x.ym] = W[x.ym] || new Set()).add('perf'); });
   const out = {}; Object.keys(W).sort().forEach(k => { out[k] = [...W[k]].sort(); }); return out;
 }
-/** قرار المالك 1 (المركز فقط، في مسار الحفظ): الأشهر التي تغيّر فيها ترحيل الاستحقاق/تجميد الأداء في هذا الحفظ ⇒ علامتها في مستند كل فرع نشط
-    (hrPayMonths: { id: hpm_<الفرع>_<الشهر>, branchId, month, src }) — تُكتب أو تُحدَّث أو تُزال. لا تغيير ⇒ المرجع نفسه (لا كتابة ولا ملء رجعي). */
+/** قرار المالك 1 (المركز فقط، في مسار الحفظ) + أمان 1/4: مطابقة كل العلامات مع hrMarkWant — لكل فرع نشط وكل شهر:
+    • علامة لا يسندها الدفتر/اللقطات (مزوّرة أو قديمة أو لفرع غير نشط) ⇒ تُزال؛ ومصدر مختلف ⇒ يُصحَّح.
+    • علامة ناقصة ⇒ تُضاف لشهر تغيّرت حالته في هذا الحفظ، أو لشهر له علامة قائمة (فرع أُضيف أو أُعيد تفعيله لاحقًا).
+      الأشهر بلا أي علامة (ما رُحّل قبل الإصدار ولم يُملأ) تبقى لزر «إنشاء علامات الأشهر السابقة» وحده — لا ملء رجعي تلقائي (قرار المالك ب).
+    • لا تغيير ⇒ المرجع نفسه (لا كتابة). */
+const hrMarkKey = (x) => x.branchId + '|' + x.month + '|' + (x.src || []).join(',');
+const hrMarkSame = (A, B) => { const a = (A || []).map(hrMarkKey).sort(), b = (B || []).map(hrMarkKey).sort(); return a.length === b.length && a.every((k, i) => k === b[i]); };
+function hrMarksFor(org, want, months) {
+  const brs = ((org && org.branches) || []).filter(b => b && b.id && b.isActive !== false).map(b => b.id), out = [];
+  months.forEach(m => { if (want[m]) brs.forEach(b => out.push({ id: 'hpm_' + b + '_' + m, branchId: b, month: m, src: want[m] })); });
+  return out;
+}
 function syncHrMarks(org, before, after) {
   if (!after) return after;
-  const wb = hrMarkWant(before), wa = hrMarkWant(after), ch = [...new Set([...Object.keys(wb), ...Object.keys(wa)])].filter(m => JSON.stringify(wb[m] || null) !== JSON.stringify(wa[m] || null));
-  if (!ch.length) return after;
-  const brs = ((org && org.branches) || []).filter(b => b && b.id && b.isActive !== false).map(b => b.id), C = new Set(ch);
-  const keep = (after.hrPayMonths || []).filter(x => !(x && C.has(x.month)));
-  const add = []; ch.forEach(m => { if (wa[m]) brs.forEach(b => add.push({ id: 'hpm_' + b + '_' + m, branchId: b, month: m, src: wa[m] })); });
-  return { ...after, hrPayMonths: [...keep, ...add] };
+  const wb = hrMarkWant(before), wa = hrMarkWant(after), cur = after.hrPayMonths || [];
+  const ch = new Set([...Object.keys(wb), ...Object.keys(wa)].filter(m => JSON.stringify(wb[m] || null) !== JSON.stringify(wa[m] || null)));
+  const marked = new Set(cur.filter(x => x && wa[x.month]).map(x => x.month));
+  const next = hrMarksFor(org, wa, Object.keys(wa).filter(m => ch.has(m) || marked.has(m)));
+  return hrMarkSame(cur.filter(Boolean), next) ? after : { ...after, hrPayMonths: next };
 }
-/** سبب تجميد الشهر للموارد البشرية: 'lock' · 'payout' · 'accrual' · 'perf' · '' (غير مجمّد) — ops = الملف قبل الحفظ (بالملغى: fiRaw) */
-function hrMonthFrozen(org, ops, ym) {
+/** v56.83 (قرار المالك ب): زر «إنشاء علامات الأشهر السابقة» — المعاينة: كل علامة مطلوبة (فرع × شهر) غير موجودة أو بمصدر مختلف؛ والتنفيذ يكتب العلامات كاملة. أشهر فقط. */
+function hrMarkBackfillPlan(org, ops) {
+  const want = hrMarkWant(ops), cur = (ops && ops.hrPayMonths) || [], all = hrMarksFor(org, want, Object.keys(want));
+  const have = new Set(cur.filter(Boolean).map(hrMarkKey)), add = all.filter(x => !have.has(hrMarkKey(x)));
+  const stale = cur.filter(x => x && !all.some(y => hrMarkKey(y) === hrMarkKey(x)));
+  return { all, add, stale, n: add.length + stale.length };
+}
+const hrMarkBackfillApply = (org, d) => { const P = hrMarkBackfillPlan(org, d); return P.n ? { ...d, hrPayMonths: P.all } : d; };
+/** سبب تجميد الشهر للموارد البشرية: 'lock' · 'payout' · 'accrual' · 'perf' · '' (غير مجمّد) — ops = الملف قبل الحفظ (بالملغى: fiRaw).
+    central (أمان 1): المركز يعتمد الدفتر والقسائم واللقطات وحدها؛ علامة الشهر hrPayMonths لأجهزة الفروع وحدها (central === false) */
+function hrMonthFrozen(org, ops, ym, central) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(ym || ''))) return '';
   if (periodLocked(org, ym + '-01')) return 'lock';
   const O = fiRaw(ops) || {}, L = (O.ledgerEntries || []).filter(x => x && x.month === ym && (x.kind === 'salary_accrual' || x.kind === 'salary_payout'));
   if (L.some(x => !fiVoided(x) && x.kind === 'salary_payout')) return 'payout';
   if (L.some(x => !fiVoided(x) && x.kind === 'salary_accrual')) return 'accrual';
   if ((O.hrScoreSnapshots || []).some(x => x && x.ym === ym && x.locked)) return 'perf';
-  if (!L.length) {   // جهاز الفرع (بلا دفتر الرواتب): علامة الشهر، ثم قسيمة استلام راتب غير ملغاة = صُرف
-    const mk = (O.hrPayMonths || []).filter(x => x && x.month === ym), src = new Set(mk.flatMap(x => Array.isArray(x.src) ? x.src : ['accrual']));
+  if (!L.length) {   // بلا قيود رواتب للشهر: قسيمة استلام راتب غير ملغاة = صُرف؛ وعلى جهاز الفرع وحده علامة الشهر
     if ((O.hrSignDocs || []).some(d => d && d.docType === 'payslip' && d.month === ym && d.status !== 'voided')) return 'payout';
-    if (src.has('accrual')) return 'accrual';
-    if (src.has('perf')) return 'perf';
+    if (central === false) { const src = new Set((O.hrPayMonths || []).filter(x => x && x.month === ym).flatMap(x => Array.isArray(x.src) ? x.src : ['accrual']));
+      if (src.has('accrual')) return 'accrual';
+      if (src.has('perf')) return 'perf'; }
   }
   return '';
 }
 /** نص الرفض لعنصر واحد (للشاشة) */
 const hrdMsg = (kind, ym, why, more) => HRD_KIND_AR[kind] + ' في شهر ' + ym + ' (' + HRD_WHY_AR[why] + ') ' + (kind === 'pointsEntries' ? 'لا تُحذف' : 'لا يُحذف') + ' — ' + HRD_FIX_AR[kind] + (more ? ' (+' + more + ' أخرى)' : '');
-const _hrdFirst = (org, ops, kind, x, C) => { for (const m of hrdMonthsOf(kind, x, ops && ops.attendanceEvents)) { let w; if (C) { if (!C.has(m)) C.set(m, hrMonthFrozen(org, ops, m)); w = C.get(m); } else w = hrMonthFrozen(org, ops, m); if (w) return { m, w }; } return null; };
+const _hrdFirst = (org, ops, kind, x, C, central) => { for (const m of hrdMonthsOf(kind, x, ops && ops.attendanceEvents)) { let w; if (C) { if (!C.has(m)) C.set(m, hrMonthFrozen(org, ops, m, central)); w = C.get(m); } else w = hrMonthFrozen(org, ops, m, central); if (w) return { m, w }; } return null; };
 /** للشاشات قبل الحفظ: نص الرفض إن كان شهر العنصر مجمّدًا، وإلا '' */
-const hrDelHeld = (org, ops, kind, x) => { const f = _hrdFirst(org, ops, kind, x); return f ? hrdMsg(kind, f.m, f.w) : ''; };
+const hrDelHeld = (org, ops, kind, x, central) => { const f = _hrdFirst(org, ops, kind, x, null, central); return f ? hrdMsg(kind, f.m, f.w) : ''; };
 /** للجداول: نسخة مخزّنة بالشهر (سجل الحضور يعرض مئات الصفوف) — (kind, x) ⇒ نص الرفض أو '' */
-const hrDelHeldFn = (org, ops) => { const C = new Map(); return (kind, x) => { const f = _hrdFirst(org, ops, kind, x, C); return f ? hrdMsg(kind, f.m, f.w) : ''; }; };
+const hrDelHeldFn = (org, ops, central) => { const C = new Map(); return (kind, x) => { const f = _hrdFirst(org, ops, kind, x, C, central); return f ? hrdMsg(kind, f.m, f.w) : ''; }; };
+/** هل الجهاز مركزي (يقرأ rms8_core)؟ — جهاز الفرع يعمل بالدليل العام (dirOnly)، كمسار writeOps (ctx.central) */
+const hrCentralOf = (org) => !(org && org.dirOnly);
 /** الحارس المركزي: عناصر حضور/نقاط حذفها الحفظ (أو عدّل وقت/نوع حدث حضور في مكانه) وشهرها مجمّد حسب الملف قبل الحفظ — [] ⇒ الحفظ كما هو.
     central === false (جهاز الفرع): أي تغيير في علامات الشهر hrPayMonths مرفوض (يكتبها المركز وحده). */
 function hrDelBlock(org, before, after, central) {
-  const out = [], C = new Map(), fr = (m) => { if (!C.has(m)) C.set(m, hrMonthFrozen(org, before, m)); return C.get(m); };
+  const out = [], C = new Map(), fr = (m) => { if (!C.has(m)) C.set(m, hrMonthFrozen(org, before, m, central)); return C.get(m); };
   HRD_KINDS.forEach(kind => {
     const b = before && before[kind], a = after && after[kind]; if (!Array.isArray(b) || !b.length || a === b) return;
     const A = new Map(); (Array.isArray(a) ? a : []).forEach(x => { if (x && x.id != null && !A.has(x.id)) A.set(x.id, x); });
     b.forEach(p => { if (!p || p.id == null) return; const x = A.get(p.id);
-      const edit = x && kind === 'attendanceEvents' && (x.at !== p.at || x.type !== p.type);
+      // تعديل في المكان = حقول الهوية والقيمة (أمان 3): الحضور الوقت والنوع والموظف والفرع، والنقاط القيمة والتاريخ والموظف — نقل العنصر إلى شهر مجمّد أو منه مرفوض
+      const edit = x && HRD_EDIT[kind].some(k => String(x[k] == null ? '' : x[k]) !== String(p[k] == null ? '' : p[k]));
       if (x && !edit) return;
-      const ms = hrdMonthsOf(kind, p, b); if (edit) ms.push(attMonth(x.at));
+      const ms = hrdMonthsOf(kind, p, b); if (edit) ms.push(hrdMonthOf(kind, x));
       for (const m of ms) { const why = fr(m); if (why) { out.push({ kind, id: p.id, month: m, why, ...(edit ? { edit: true } : {}) }); return; } } });
   });
   if (central === false && JSON.stringify((before && before.hrPayMonths) || []) !== JSON.stringify((after && after.hrPayMonths) || [])) out.push({ kind: 'hrPayMonths', id: '', month: '', why: 'mark' });
   return out;
 }
 const hrDelMsg = (list) => { const L = list || []; if (!L.length) return ''; const f = L[0]; if (f.why === 'mark') return HRD_MARK_MSG; return hrdMsg(f.kind, f.month, f.why, L.length - 1); };
-export { HRD_KINDS, HRD_KIND_AR, HRD_WHY_AR, HRD_FIX_AR, HRD_REASON_MSG, HRD_MARK_MSG, hrdMonthOf, hrdMonthsOf, hrMarkWant, syncHrMarks, hrMonthFrozen, hrdMsg, hrDelHeld, hrDelHeldFn, hrDelBlock, hrDelMsg };
-export { attMs, attMin, attToday, attIndex, attEvsOn, attEmpDays, attShiftDay, attSpan, attNextType, ATT_MAX_MS };
+export { HRD_EDIT, hrCentralOf, hrMarkBackfillPlan, hrMarkBackfillApply, hrMarkSame, HRD_KINDS, HRD_KIND_AR, HRD_WHY_AR, HRD_FIX_AR, HRD_REASON_MSG, HRD_MARK_MSG, hrdMonthOf, hrdMonthsOf, hrMarkWant, syncHrMarks, hrMonthFrozen, hrdMsg, hrDelHeld, hrDelHeldFn, hrDelBlock, hrDelMsg };
+export { attMs, attMin, attToday, attIndex, attEvsOn, attEmpDays, attShiftDay, attSpan, attNextType, ATT_MAX_MS, ATT_REVIEW_MS, attKioskPlan, attLongOuts };
 /* ══════ v56.77 — المرحلة 3: تحويل قراءة سجلات المخزون (ops_rec) — الفترة المفتوحة فقط (§2.5، §3.1 الخطوة 3، §3.4، §8.2) ══════
    • المفتاح org.opsRecords.inv.read — مطفأ افتراضيًا ويتطلب inv.on. مطفأ ⇒ ops المعروضة = الملف نفسه (المرجع نفسه، بايتًا ببايت).
    • النافذة (قرار المجلس — الأقل مخاطرة أولًا): ما بعد تاريخ الإقفال (fpLockedTo) فقط. الأشهر المقفلة تُقرأ من الملف كما اليوم حرفيًا،

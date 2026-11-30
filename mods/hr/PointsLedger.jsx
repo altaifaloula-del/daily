@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Star, Settings, BarChart3, Fingerprint, Plus, Check, Trash2, Eye, X } from 'lucide-react';
 import { Field, ROLES, defaultHrPolicies, defaultPointsRules, isoD, nowISO, onLeave, sha, today, uid } from '../../App.jsx';
-import { attEvsOn, attMin, hrDelHeld, hrDelHeldFn, HRD_REASON_MSG } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) حذف النقاط بسبب مكتوب، ولا حذف بعد ترحيل رواتب الشهر أو تجميده
+import { attEvsOn, attMin, attToday, hrCentralOf, hrDelHeld, hrDelHeldFn, HRD_REASON_MSG } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) حذف النقاط بسبب مكتوب، ولا حذف بعد ترحيل رواتب الشهر أو تجميده
 
 export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -38,11 +38,11 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
       (a.shiftIds || []).forEach((sid, di) => {
         if (!sid) return;
         const ds = addDays(a.weekStart, di);
-        if (ds < from || ds > to || ds > today()) return;
+        if (ds < from || ds > to || ds > attToday()) return;   // v56.83 (المحاسبة 10)
         const tpl = (ops.shiftTemplates || []).find(t => t.id === sid);
         const evs = attEvsOn(ops.attendanceEvents, emp.id, ds);   // v56.83: يوم الوردية (الإقران) بتوقيت الرياض
         const inEv = evs.find(ev => ev.type === 'in');
-        if (!inEv) { if (ds < today() && !onLeave(ops, emp.id, ds)) c.absent++; return; }
+        if (!inEv) { if (ds < attToday() && !onLeave(ops, emp.id, ds)) c.absent++; return; }
         const inMin = attMin(inEv.at);
         const lateBy = tpl ? inMin - parseHM(tpl.startTime) - tolerance : 0;
         if (lateBy > 0) c.late++; else c.onTime++;
@@ -70,10 +70,10 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
       { actionType: 'create', targetType: 'points_entry', targetId: rec.id, branchName: branch.name, title: pts > 0 ? 'إضافة نقاط لموظف' : 'خصم نقاط من موظف', details: emp.name + ': ' + (pts > 0 ? '+' : '') + pts + ' — ' + rec.reason });
     say('سُجِّلت الحركة ✓'); setEntF({ empId: '', points: '', reason: '', date: today() });
   };
-  const heldOf = hrDelHeldFn(org, ops);   // v56.83: مخزّن بالشهر لصفوف الجدول
+  const heldOf = hrDelHeldFn(org, ops, hrCentralOf(org));   // v56.83: مخزّن بالشهر لصفوف الجدول
   const delEntry = async (x) => {
     // v56.83 (قرار المالك 4): لا حذف في شهر رُحّلت/صُرفت رواتبه أو أُقفل (التصحيح حركة معاكسة)، والسبب المكتوب إلزامي في أي وقت (كحذف حدث الحضور)
-    const held = hrDelHeld(org, ops, 'pointsEntries', x); if (held) return say(held, 'no');
+    const held = hrDelHeld(org, ops, 'pointsEntries', x, hrCentralOf(org)); if (held) return say(held, 'no');
     const reason = window.prompt('سبب حذف حركة النقاط «' + x.reason + '» (' + x.points + ') لـ' + x.employeeName + '؟');
     if (reason == null) return;
     if (!String(reason).trim()) return say(HRD_REASON_MSG, 'no');

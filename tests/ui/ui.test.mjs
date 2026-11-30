@@ -6226,7 +6226,7 @@ test('v56.83 رقابة الحذف (قرار المالك 4): حدث حضور ف
   const old = p.locator('[data-att-del="hx-old"]'), nw = p.locator('[data-att-del="hx-new"]');
   assert.equal(await old.getAttribute('aria-disabled'), 'true', 'شهر صُرفت رواتبه ⇒ الحذف معطّل (aria-disabled لا disabled — مراجعة التصميم 1)'); assert.equal(await old.evaluate(b => b.hasAttribute('disabled')), false, 'يقبل اللمس والتركيز');
   // اللمس ولوحة المفاتيح يعرضان السبب (لا التمرير وحده) — ولا حذف
-  await p.evaluate(() => { window.lastSay = null; }); await old.click({ force: true });   // Playwright يعدّ aria-disabled معطّلًا — والمتصفح يرسل النقر (اللمس) فعلًا await p.waitForTimeout(250);
+  await p.evaluate(() => { window.lastSay = null; }); await old.click({ force: true }); await p.waitForTimeout(250);   // Playwright يعدّ aria-disabled معطّلًا — والمتصفح يرسل النقر (اللمس) فعلًا
   assert.match(await say(p), new RegExp('حدث حضور في شهر ' + pm + ' \\(صُرفت رواتبه\\) لا يُحذف'));
   await p.evaluate(() => { window.lastSay = null; }); await old.focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(250);
   assert.match(await say(p), /لا يُحذف — صحّح بحركة جديدة بسبب مكتوب/); assert.equal(await p.evaluate(() => window.cur.attendanceEvents.length), 2, 'لم يُحذف شيء');
@@ -6272,6 +6272,58 @@ test('v56.83 مراجعة التصميم 2: بطاقتا سجلات الموار
     assert.match(t, sel === '[data-opsh-card]' ? /and the record is readable by whoever can read the branch document today[\s\S]*≈ \d+ reads/ : /and a received transfer, a posted disbursement order and a closed shift are never edited[\s\S]*≈ \d+ reads/);
   }
   assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.83 تحذير الكشك (قرار المالك ج): النوع ظاهر قبل التسجيل، ودخول مفتوح أقدم من 12 ساعة ⇒ اختيار «وردية جديدة» يسجّل دخولًا؛ والوردية الأطول من 12 ساعة «للمراجعة» في السجل ومسير الإضافي', async () => {
+  let { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/hr:attendance');
+  await p.evaluate(async () => { const M = window.__M, h = await M.sha('1234'), at = new Date(Date.now() - 15 * 3600e3).toISOString();
+    window.setOps(o => ({ ...o, hrPins: [{ id: 'pn1', branchId: 'b1', employeeId: 'e1', pinHash: h }], attendanceEvents: [{ id: 'k-open', branchId: 'b1', branchName: 'عم قاسم طيبة', employeeId: 'e1', employeeName: 'أحمد علي', type: 'in', at, via: 'pin' }] })); });
+  await p.waitForTimeout(300);
+  await p.locator('button.card:has-text("أحمد علي")').first().click(); await p.waitForTimeout(300);
+  const kind = p.locator('[data-att-kind]'); assert.equal(await kind.getAttribute('data-att-kind'), 'out');
+  assert.match(await kind.innerText(), /سيُسجَّل: خروج[\s\S]*الوردية المفتوحة منذ 15 ساعة — ستختار بعد التأكيد/);
+  await p.locator('.modal input[type=password]').fill('1234'); await p.locator('.modal button:has-text("تأكيد")').click(); await p.waitForTimeout(600);
+  const ask = p.locator('[data-att-ask]'); assert.equal(await ask.count(), 1, 'السؤال ظاهر');
+  assert.match(await p.locator('.modal').last().innerText(), /تسجيل خروج للوردية المفتوحة أم بدء وردية جديدة؟[\s\S]*لديه دخول مفتوح منذ 15 ساعة/);
+  for (const h of await p.locator('[data-att-ask-out], [data-att-ask-in]').evaluateAll(b => b.map(x => x.getBoundingClientRect().height))) assert.ok(h >= 44, 'ارتفاع ' + h);
+  assert.equal(await p.evaluate(() => window.cur.attendanceEvents.length), 1, 'لا تسجيل قبل الاختيار');
+  await p.locator('[data-att-ask-in]').click(); await p.waitForTimeout(1500);
+  assert.deepEqual(await p.evaluate(() => window.cur.attendanceEvents.map(x => x.type)), ['in', 'in'], '«وردية جديدة» ⇒ دخول (لا انعكاس)');
+  assert.match(await p.locator('button.card:has-text("أحمد علي")').first().innerText(), /تسجيل انصراف/, 'التالي انصراف للوردية الجديدة');
+  // للمراجعة في سجل الحضور: وردية 13 ساعة
+  await p.evaluate(() => { const t = Date.now(); window.setOps(o => ({ ...o, attendanceEvents: [{ id: 'r-in', branchId: 'b1', branchName: 'عم قاسم طيبة', employeeId: 'e1', employeeName: 'أحمد علي', type: 'in', at: new Date(t - 14 * 3600e3).toISOString(), via: 'pin' },
+    { id: 'r-out', branchId: 'b1', branchName: 'عم قاسم طيبة', employeeId: 'e1', employeeName: 'أحمد علي', type: 'out', at: new Date(t - 3600e3).toISOString(), via: 'pin' }] })); });
+  await p.locator('button:has-text("سجل الحضور")').click(); await p.waitForTimeout(300);
+  await p.locator('input[type=date]').first().fill(await p.evaluate(() => new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-att-review]').count(), 1); assert.match(await p.locator('[data-att-review]').getAttribute('title'), /وردية 13 ساعة — أطول من 12 ساعة/);
+  assert.deepEqual(errs, []); await ctx.close();
+  // مسير الإضافي: العلامة قبل الاعتماد
+  ({ p, errs, ctx } = await open({ viewport: { width: 1400, height: 1000 } }, 'live/Hub/admin/hr:overtime'));
+  const ym = await p.evaluate(() => { const t = Date.now(); window.setOps(o => ({ ...o, attendanceEvents: [{ id: 'r-in', branchId: 'b1', employeeId: 'e1', type: 'in', at: new Date(t - 14 * 3600e3).toISOString() }, { id: 'r-out', branchId: 'b1', employeeId: 'e1', type: 'out', at: new Date(t - 3600e3).toISOString() }] }));
+    return window.__M.attDay(new Date(t - 14 * 3600e3).toISOString()).slice(0, 7); });
+  await p.locator('input[type=month]').first().fill(ym); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-ot-review="e1"]').innerText(), /للمراجعة: 1 وردية أطول من 12 ساعة/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.83 زر «إنشاء علامات الأشهر السابقة» (قرار المالك ب): معاينة فرع × شهر، ثم تأكيد ولقطة وتدقيق، ومتكرر بلا أثر — لمسؤول النظام وحده', async () => {
+  const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  await p.evaluate(() => window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'la', partnerKey: 'emp:e1', date: '2026-09-28', month: '2026-09', kind: 'salary_accrual', src: 'salary', debit: 0, credit: 3000 }], hrPayMonths: [] }))); await p.waitForTimeout(200);
+  const card = p.locator('[data-opsh-card]'), btn = card.locator('[data-opsh-marks]');
+  assert.ok((await btn.boundingBox()).height >= 44, '44px');
+  await btn.click(); await p.waitForTimeout(300);
+  const pv = card.locator('[data-opsh-marks-preview]'); assert.equal(await pv.count(), 1);
+  assert.deepEqual(await pv.locator('[data-mk]').evaluateAll(n => n.map(x => x.getAttribute('data-mk'))), ['hpm_b1_2026-09', 'hpm_b2_2026-09', 'hpm_b3_2026-09']);
+  assert.match(await pv.innerText(), /أشهر فقط بلا مبالغ[\s\S]*2026-09 · رواتب مرحّلة/); assert.doesNotMatch(await pv.innerText(), /3000|3,000/);
+  assert.deepEqual(await p.evaluate(() => window.cur.hrPayMonths), [], 'المعاينة لا تكتب');
+  await card.locator('[data-opsh-marks-run]').click(); await p.waitForTimeout(500);
+  assert.match(dlg.at(-1), /كتابة 3 علامة شهر في مستندات الفروع[\s\S]*أشهر فقط بلا مبالغ[\s\S]*لقطة احتياطية/);
+  assert.deepEqual(await p.evaluate(() => window.cur.hrPayMonths.map(x => x.id)), ['hpm_b1_2026-09', 'hpm_b2_2026-09', 'hpm_b3_2026-09']);
+  assert.match(await say(p), /أُنشئت علامات الأشهر السابقة/);
+  await btn.click(); await p.waitForTimeout(300); assert.match(await say(p), /علامات الأشهر مكتملة — لا شيء للإنشاء/); assert.equal(await card.locator('[data-opsh-marks-preview]').count(), 0, 'متكرر بلا أثر');
+  assert.deepEqual(errs, []); await ctx.close();
+  for (const who of ['ho', 'fin', 'bm']) { const r = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/' + who);
+    const b = r.p.locator('button:has-text("صيانة")'); if (await b.count()) { await b.first().click(); await r.p.waitForTimeout(400); await settle(r.p); }
+    assert.equal(await r.p.locator('[data-opsh-marks]').count(), 0, who + ' لا يرى الزر'); assert.deepEqual(r.errs, [], who); await r.ctx.close(); }
 });
 
 /* v56.80 — تفاعل أيقونات الرئيسية (المرور بالفأرة/التركيز) ووضع «ترتيب التطبيقات»: سحب، أزرار نقل، لوحة مفاتيح، حفظ محلي، إعادة الافتراضي، RTL وLTR */

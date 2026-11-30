@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Fingerprint, ShieldCheck, Clock, Camera, Lock, Trash2, QrCode, Check } from 'lucide-react';
 import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, qrSvg, sha, today, uid } from '../../App.jsx';
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
-import { attDay, attNextType, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
+import { attDay, attNextType, attKioskPlan, attLongOuts, hrCentralOf, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
 
 export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const isCashier = me.role === 'cashier';
@@ -31,8 +31,8 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const [busy, setBusy] = useState(false);
 
   // v24.1: تسجيل الحدث نفسه مشترك بين مسار PIN ومسار بطاقة QR
-  const recordEvent = async (emp, via) => {
-    const type = nextType(emp.id);
+  const recordEvent = async (emp, via, forced) => {
+    const type = forced || nextType(emp.id);
     const rec = {
       id: uid('att'), branchId: branch.id, branchName: branch.name, employeeId: emp.id, employeeName: emp.name,
       type, at: nowISO(), via: via || 'pin', recordedBy: me.id, recordedByName: me.name,
@@ -69,8 +69,16 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
       setBusy(false); setPinVal('');
       return say('رقم PIN غير صحيح', 'no');
     }
-    await recordEvent(pinFor, 'pin');
+    await decideAndRecord(pinFor, 'pin');
   };
+  // v56.83 (قرار المالك — قبول بتحذير): دخول مفتوح أقدم من 12 ساعة ⇒ يختار الموظف «خروج للوردية المفتوحة» أو «وردية جديدة» (يكسر سلسلة الانصراف المنسي)
+  const [askFor, setAskFor] = useState(null);   // { emp, via, ageH }
+  const decideAndRecord = async (emp, via) => {
+    const pl = attKioskPlan(events, emp.id);
+    if (pl.ask) { setBusy(false); setPinFor(null); setPinVal(''); setAskFor({ emp, via, ageH: pl.ageH }); return; }
+    await recordEvent(emp, via, pl.type);
+  };
+  const answerAsk = async (type) => { const a = askFor; if (!a || busy) return; setAskFor(null); setBusy(true); await recordEvent(a.emp, a.via, type); };
 
   // --- v24.1: بطاقة QR الشخصية للموظف — يمسحها جهاز الفرع (كاميرا أو ماسح USB) بدل كتابة PIN ---
   const [scanBuf, setScanBuf] = useState('');
@@ -85,7 +93,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
     setBusy(true);
     const h = await sha(m[2]);
     if (!badgeHashOf(emp.id) || badgeHashOf(emp.id) !== h) { setBusy(false); return say('بطاقة ملغاة أو غير صالحة — أعد إصدارها من مدير الفرع', 'no'); }
-    await recordEvent(emp, 'badge');
+    await decideAndRecord(emp, 'badge');
   };
   const [cam, setCam] = useState(false);
   const videoRef = useRef(null); const streamRef = useRef(null); const rafRef = useRef(0);
@@ -184,7 +192,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   // --- v26.1: حذف حدث حضور خاطئ (مدير الفرع/المركز) — بسبب موثَّق في سجل التدقيق ---
   const canFixLog = me.role === 'branch_manager' || (ROLES[me.role] || {}).scope === 'all';
   const delEvent = async (ev) => {
-    const held = hrDelHeld(org, ops, 'attendanceEvents', ev); if (held) return say(held, 'no');   // v56.83 (قرار المالك 4)
+    const held = hrDelHeld(org, ops, 'attendanceEvents', ev, hrCentralOf(org)); if (held) return say(held, 'no');   // v56.83 (قرار المالك 4)
     const reason = window.prompt('سبب حذف حدث «' + (ev.type === 'in' ? 'حضور' : 'انصراف') + '» لـ' + ev.employeeName + ' (' + arDT(ev.at) + ')؟');
     if (reason == null) return;
     if (!String(reason).trim()) return say('السبب إلزامي لحذف حدث حضور', 'no');
@@ -198,7 +206,8 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const [logFrom, setLogFrom] = useState(today());
   const [logTo, setLogTo] = useState(today());
   const branchIds = branches.map(b => b.id);
-  const heldOf = hrDelHeldFn(org, ops);   // v56.83: مخزّن بالشهر لصفوف السجل
+  const heldOf = hrDelHeldFn(org, ops, hrCentralOf(org));   // v56.83: مخزّن بالشهر لصفوف السجل
+  const longOf = attLongOuts(events);   // v56.83: انصراف يُغلق وردية أطول من 12 ساعة ⇒ «للمراجعة»
   const logRows = events
     .filter(ev => branchIds.includes(ev.branchId))
     .filter(ev => !logBranch || ev.branchId === logBranch)
@@ -315,7 +324,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
                     <td style={{ fontSize: 12 }}>{arDT(ev.at)}</td>
                     <td style={{ fontWeight: 600, fontSize: 12.5 }}>{ev.employeeName}</td>
                     <td style={{ fontSize: 12 }}>{ev.branchName}</td>
-                    <td><span className={'badge ' + (ev.type === 'in' ? 'b-mint' : 'b-amber')}>{ev.type === 'in' ? 'حضور' : 'انصراف'}</span></td>
+                    <td><span className={'badge ' + (ev.type === 'in' ? 'b-mint' : 'b-amber')}>{ev.type === 'in' ? 'حضور' : 'انصراف'}</span>{longOf.has(ev) && <span className="badge b-rose" style={{ marginInlineStart: 6 }} title={'وردية ' + (Math.round(longOf.get(ev) / 6) / 10) + ' ساعة — أطول من 12 ساعة'} data-att-review>للمراجعة</span>}</td>
                     <td><span className="badge b-dim">{ev.via === 'badge' ? 'بطاقة QR' : 'PIN'}</span></td>
                     <td>
                       {ev.withinGeofence === true && <span className="badge b-mint">ضمن النطاق</span>}
@@ -346,6 +355,8 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
             <button className="btn gh" onClick={() => { setPinFor(null); setPinVal(''); }}>إلغاء</button>
             <button className="btn pri" disabled={busy} onClick={doCheck}><Check size={14} />{busy ? 'جارٍ...' : 'تأكيد'}</button>
           </>}>
+          {(() => { const pl = attKioskPlan(events, pinFor.id); return <div className={'note ' + (pl.type === 'in' ? 'ok' : 'warn')} style={{ marginBottom: 10, fontSize: 15, fontWeight: 700 }} data-att-kind={pl.type}>
+            {pl.type === 'in' ? 'سيُسجَّل: دخول' : 'سيُسجَّل: خروج'}{pl.ask ? <div style={{ fontSize: 12, fontWeight: 400, marginTop: 4 }}>{'الوردية المفتوحة منذ ' + pl.ageH + ' ساعة — ستختار بعد التأكيد'}</div> : null}</div>; })()}
           <Field label="رقم PIN">
             <input className="inp" type="password" inputMode="numeric" maxLength={6} autoFocus value={pinVal}
               onChange={e => setPinVal(e.target.value.replace(/\D/g, ''))}
@@ -354,6 +365,16 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
         </Modal>
       )}
 
+      {askFor && (
+        <Modal title="تسجيل خروج للوردية المفتوحة أم بدء وردية جديدة؟" icon={Clock} onClose={() => setAskFor(null)}
+          foot={<button className="btn gh" style={{ minHeight: 44 }} onClick={() => setAskFor(null)}>إلغاء</button>}>
+          <div data-att-ask style={{ display: 'grid', gap: 10 }}>
+            <div style={{ fontSize: 13 }}>{askFor.emp.name + ' — لديه دخول مفتوح منذ ' + askFor.ageH + ' ساعة (أكثر من 12 ساعة).'}</div>
+            <button className="btn" style={{ minHeight: 44 }} disabled={busy} data-att-ask-out onClick={() => answerAsk('out')}>تسجيل خروج للوردية المفتوحة</button>
+            <button className="btn pri" style={{ minHeight: 44 }} disabled={busy} data-att-ask-in onClick={() => answerAsk('in')}>بدء وردية جديدة (دخول)</button>
+          </div>
+        </Modal>
+      )}
       {pinSetFor && (
         <Modal title={'ضبط رقم PIN — ' + pinSetFor.name} icon={Lock} onClose={() => setPinSetFor(null)}
           foot={<>
