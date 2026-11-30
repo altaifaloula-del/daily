@@ -1,6 +1,9 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Settings, Trash2, Plus, Check } from 'lucide-react';
+import { PosTileArt, POS_ART_CSS } from './PosCatIcon.jsx';
+import { isEn } from '../../i18n.js';
+import { catIconLabel, CAT_ICON_KEYS, CAT_ICON_NONE, catIconSuggest, catIconMapClean, tileInitial, tileTone } from '../../pos-caticons.js';   // v56.84
 import { Field, POS_DEV_KEY, posPaperDev, setPosPaperDev, uid, areasErr, ROLES, restCfg, kdsStationsErr } from '../../App.jsx';
 
 export function PosSettings({ org, commitOrg, say, dev, me }) {
@@ -13,6 +16,8 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
   // v56.54 (قرار المالك): نوع حد المرتجع دون اتصال لكل فرع (مجموع/لكل مرتجع) وفترة المجموع (بلا/يوم/وردية) — الافتراضي كما في v56.53؛ وفتح التطبيق دون إنترنت وسجل الأجهزة (لمسؤول النظام، مطفآن)
   const [orm, setOrm] = useState(() => ({ ...(c.offRetMode || {}) })); const [orp, setOrp] = useState(() => ({ ...(c.offRetPeriod || {}) }));
   const [offSh, setOffSh] = useState(!!c.offShell); const [devReg, setDevReg] = useState(!!c.devReg);
+  // v56.84 (قرار المالك 2026-11-30): أيقونات التصنيفات للمنتج بلا صورة — مطفأة افتراضيًا، واستبدال الأيقونة لكل تصنيف
+  const [ci, setCi] = useState(!!c.catIcons); const [imap, setImap] = useState(() => catIconMapClean(c.catIconMap));
   const [appPr, setAppPr] = useState(!!c.appPrices);   // v56.47 (P4) قوائم أسعار التطبيقات — لمسؤول النظام وحده، معطّل افتراضيًا
   const [f, setF] = useState({ branches: c.branches || [], footer: c.footer || '', autoPrint: c.autoPrint !== false, returns: !!c.returns, devName: dev ? dev.name : '', maxDiscPct: c.maxDiscPct != null ? String(c.maxDiscPct) : '', payMethods: (c.payMethods || []).map(x => ({ ...x })), tables: { ...(c.tables || {}) }, areas: JSON.parse(JSON.stringify(c.areas || {})), drivers: (c.drivers || []).map(x => ({ ...x })), kds: !!c.kds, noImg: !!c.noImg, paper: String(c.paper || '') === '58' ? '58' : '80', devPaper: posPaperDev() });   // v42.9
   // v56.52 — المطعم (المرحلة 3): لمسؤول النظام وحده، كل المفاتيح مطفأة افتراضيًا
@@ -52,7 +57,7 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
     if (offW) for (const b of f.branches) { const m = orm[b] === 'each' ? 'each' : 'total'; if (m === 'each') offRetMode[b] = 'each'; else if (['day', 'shift'].includes(orp[b])) offRetPeriod[b] = orp[b]; }
     const ormW = offW && (Object.keys(offRetMode).length > 0 || c.offRetMode != null), orpW = offW && (Object.keys(offRetPeriod).length > 0 || c.offRetPeriod != null);
     setPosPaperDev(f.devPaper);   // v44.7: تخصيص هذا الجهاز (على الجهاز فقط)
-    const ok = await commitOrg(d => ({ ...d, posCfg: { ...(d.posCfg || {}), areas, drivers, paper: f.paper === '58' ? '58' : '80', noImg: !!f.noImg, tables, kds: !!f.kds, returns: !!f.returns, ...(canCredit ? { credit, ...(brAr || c.brArView != null ? { brArView: credit && brAr } : {}), ...(appPr || c.appPrices != null ? { appPrices: appPr } : {}), ...(offl || c.offline != null ? { offline: offl } : {}), ...(offSh || c.offShell != null ? { offShell: offl && offSh } : {}), ...(devReg || c.devReg != null ? { devReg } : {}) } : {}), ...(offW ? { offRetLimit } : {}), ...(ormW ? { offRetMode } : {}), ...(orpW ? { offRetPeriod } : {}), ...(restW ? { rest: restOut } : {}), ...(stW ? { stations } : {}), branches: f.branches, footer: f.footer.trim(), autoPrint: !!f.autoPrint, maxDiscPct: Number(f.maxDiscPct) || 0, payMethods: f.payMethods.filter(x => (x.n || '').trim()).map(x => ({ id: x.id, n: x.n.trim(), kind: x.kind || 'card', active: x.active !== false })) } }), { actionType: 'update', targetType: 'settings', targetId: 'posCfg', need: 'edit', title: 'إعدادات نقطة البيع', details: 'الفروع: ' + f.branches.map(id => ((org.branches || []).find(b => b.id === id) || {}).name).join('، ') });
+    const ok = await commitOrg(d => ({ ...d, posCfg: { ...(d.posCfg || {}), areas, drivers, paper: f.paper === '58' ? '58' : '80', noImg: !!f.noImg, tables, kds: !!f.kds, returns: !!f.returns, ...(canCredit ? { credit, ...(brAr || c.brArView != null ? { brArView: credit && brAr } : {}), ...(appPr || c.appPrices != null ? { appPrices: appPr } : {}), ...(offl || c.offline != null ? { offline: offl } : {}), ...(offSh || c.offShell != null ? { offShell: offl && offSh } : {}), ...(devReg || c.devReg != null ? { devReg } : {}) } : {}), ...(offW ? { offRetLimit } : {}), ...(ormW ? { offRetMode } : {}), ...(orpW ? { offRetPeriod } : {}), ...(ci || c.catIcons != null ? { catIcons: ci } : {}), ...(Object.keys(catIconMapClean(imap)).length || c.catIconMap != null ? { catIconMap: catIconMapClean(imap) } : {}), ...(restW ? { rest: restOut } : {}), ...(stW ? { stations } : {}), branches: f.branches, footer: f.footer.trim(), autoPrint: !!f.autoPrint, maxDiscPct: Number(f.maxDiscPct) || 0, payMethods: f.payMethods.filter(x => (x.n || '').trim()).map(x => ({ id: x.id, n: x.n.trim(), kind: x.kind || 'card', active: x.active !== false })) } }), { actionType: 'update', targetType: 'settings', targetId: 'posCfg', need: 'edit', title: 'إعدادات نقطة البيع', details: 'الفروع: ' + f.branches.map(id => ((org.branches || []).find(b => b.id === id) || {}).name).join('، ') });
     if (ok) say('حُفظت إعدادات نقطة البيع ✓');
   };
   return (
@@ -97,6 +102,23 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
       </div>
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px' }}><input type="checkbox" checked={!!f.kds} onChange={e => setF(x => ({ ...x, kds: e.target.checked }))} />تشغيل شاشة المطبخ — كل طلب يصلها لحظة إرساله أو دفعه</label>
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px' }}><input type="checkbox" aria-label="إظهار صور المنتجات" checked={!f.noImg} onChange={e => setF(x => ({ ...x, noImg: !e.target.checked }))} />إظهار صور المنتجات على أزرار نقطة البيع (لمن أُضيفت له صورة)</label>
+      <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px', alignItems: 'flex-start' }}><input type="checkbox" aria-label="أيقونات التصنيفات" data-caticonscfg checked={ci} onChange={e => setCi(e.target.checked)} /><span>أيقونات التصنيفات على أزرار المنتجات بلا صورة (معطّل افتراضيًا) — تُقترح الأيقونة من اسم التصنيف ويمكنك تغييرها لكل تصنيف، والتصنيف بلا أيقونة يظهر بأول حرف من اسم المنتج. صورة المنتج تتقدّم دائمًا.</span></label>
+      {ci && <div className="note" data-caticonmap style={{ margin: '-4px 0 10px' }}><style>{POS_ART_CSS}</style>
+        <b style={{ fontSize: 13 }}>أيقونة كل تصنيف</b>
+        <div className="hint">«تلقائي» يقترح الأيقونة من اسم التصنيف. إخفاء صور المنتجات يُظهر أيقونة التصنيف مكان الصورة.</div>
+        {!pCats.length && <div className="hint">لا تصنيفات بعد — أضف المنتجات وتصنيفاتها من «المخزون ← الوصفات والتكلفة».</div>}
+        {pCats.map((ct, i) => { const v = imap[ct] || '', sug = catIconSuggest(ct), icon = v === CAT_ICON_NONE ? null : (v || sug);
+          const p1 = (org.products || []).find(p => !p.posOff && (p.cat || 'أخرى') === ct) || {};
+          const art = icon ? { kind: 'icon', icon, tone: tileTone(ct) } : { kind: 'letter', ch: tileInitial(p1.name || ct), tone: tileTone(p1.name || ct) };
+          return <div key={ct} className="row" data-caticonrow={ct} style={{ gap: 10, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
+            <PosTileArt art={art} size={22} sm />
+            <b id={'cti-' + i} style={{ fontSize: 12.5, minWidth: 90 }}>{ct}</b>
+            <select className="sel" style={{ width: 'auto', minHeight: 44 }} aria-labelledby={'cti-' + i} data-caticonsel={ct} value={v} onChange={e => setImap(m => { const n = { ...m }; if (e.target.value) n[ct] = e.target.value; else delete n[ct]; return n; })}>
+              <option value="">تلقائي (حسب الاسم)</option><option value={CAT_ICON_NONE}>بلا أيقونة (الحرف الأول)</option>
+              {CAT_ICON_KEYS.map(k => <option key={k} value={k}>{catIconLabel(k, isEn())}</option>)}</select>
+            {!v && <small style={{ color: 'var(--dim)' }}>{sug ? <><span>مقترح:</span> <span>{catIconLabel(sug, isEn())}</span></> : 'لا اقتراح — الحرف الأول'}</small>}
+          </div>; })}
+      </div>}
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px' }}><input type="checkbox" aria-label="تفعيل المرتجع" checked={!!f.returns} onChange={e => setF(x => ({ ...x, returns: e.target.checked }))} />تفعيل المرتجع (جزئي أو كلي) — لمدير الفرع فقط؛ الطبق المرتجع يُسجَّل هدرًا، ويُرد المبلغ بطريقة الدفع الأصلية أو نقدًا</label>
       {canCredit && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px', alignItems: 'flex-start' }}><input type="checkbox" aria-label="تفعيل البيع الآجل" checked={credit} onChange={e => setCredit(e.target.checked)} /><span>تفعيل البيع الآجل على حساب العميل (معطّل افتراضيًا) — للعملاء الموسومين «مؤهل للآجل من الكاشير» في جهات الاتصال بحد ائتمان، ومن غير المسجّلين ضريبيًا. يتطلب اتصالًا بالخادم عند كل بيع آجل (يتحقق من الحد)، ويُقيَّد على ذمم العملاء عند ترحيل إغلاق اليوم. كل تفويض يُسجَّل في سجل دائم على الخادم — شغّل «فحص تفويض الآجل» يوميًا من «فواتير المبيعات ← ذمم الكاشير» لكشف أي فاتورة آجلة بلا تفويض أو بمبلغ أو عميل مختلف.</span></label>}
       {canCredit && credit && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '-4px 0 10px', paddingInlineStart: 22, alignItems: 'flex-start' }}><input type="checkbox" data-brarcfg aria-label="إظهار ذمم الكاشير لمدير الفرع" checked={brAr} onChange={e => setBrAr(e.target.checked)} /><span>إظهار ذمم الكاشير لمدير الفرع (اطلاع فقط) — معطّل افتراضيًا. يرى مدير الفرع في «الورديات والتقارير» فواتير الآجل المفتوحة لفرعه وحده (العميل، الفاتورة، التاريخ، الاستحقاق، المبلغ، المتبقي، العمر). لا تحصيل ولا شطب ولا فحص تفويض — تبقى للمركز. يتطلب اتصالًا بالخادم.</span></label>}

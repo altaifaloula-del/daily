@@ -6576,3 +6576,128 @@ test('v56.80 تفاعل المرور موحّد لكل السمات (فاتح و
   }
   assert.deepEqual(bad, [], bad.join('\n')); assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* v56.84 — أيقونات تصنيفات نقطة البيع (قرار المالك 2026-11-30 — org.posCfg.catIcons مطفأ افتراضيًا): مطفأً كما كان، مفعّلًا أيقونة التصنيف،
+   استبدال المسؤول، الحرف الأول، الصورة تتقدّم، noImg، الإعدادات، وجهاز الفرع عبر الدليل. أسماء أصناف وهمية؛ اللقطات تقتصر على شبكة البيع ومربع الإعداد (بلا أسماء فروع). */
+const POSICON_PRODS = [['k', 'كبسة دجاج', 'رز', 1], ['b', 'برجر لحم', 'برجر'], ['z', 'بيتزا مارجريتا', 'بيتزا'], ['c', 'دجاج مشوي', 'دجاج'], ['s', 'سلطة سيزر', 'سلطات'], ['h', 'حمص', 'مقبلات'],
+  ['q', 'قهوة عربية', 'مشروبات ساخنة'], ['j', 'عصير برتقال', 'مشروبات'], ['n', 'كنافة', 'حلويات'], ['o', 'شوربة عدس', 'شوربة'], ['f', 'فلافل', 'أخرى'], ['m', 'Mocha Cake', 'عروض اليوم']];
+const posIconShots = () => { const d = process.env.POSICON_SHOTS ? path.resolve(root, process.env.POSICON_SHOTS) : path.join(cache, 'posicons'); fs.mkdirSync(d, { recursive: true }); return d; };
+// صورة منتج وهمية (JPEG مرسوم على canvas) — بلا ملفات خارجية
+const posIconSeed = (p, cfg) => p.evaluate(([L, cfg]) => { const cv = document.createElement('canvas'); cv.width = 240; cv.height = 180; const g = cv.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 240, 180); gr.addColorStop(0, 'rgb(196,120,52)'); gr.addColorStop(1, 'rgb(120,64,30)'); g.fillStyle = gr; g.fillRect(0, 0, 240, 180);
+  g.fillStyle = 'rgb(236,214,160)'; g.beginPath(); g.ellipse(120, 100, 80, 46, 0, 0, Math.PI * 2); g.fill(); const img = cv.toDataURL('image/jpeg', 0.8);
+  window.setOrg(o => ({ ...o, posCfg: { branches: ['b1'], autoPrint: false, ...cfg }, products: L.map(([id, name, cat, im], i) => ({ id, name, cat, sellPrice: 10 + i, ...(im ? { img } : {}) })) }));
+  window.setOps(x => ({ ...x, posOrders: [] })); }, [POSICON_PRODS, cfg || {}]);
+const posIconOpenShift = async (p) => { await p.waitForTimeout(300); const ob = p.locator('.card button.btn.pri').first(); if (!(await p.locator('.pos-tiles').count()) && await ob.count()) { await ob.click(); await p.waitForTimeout(400); } await p.waitForSelector('.pos-tiles'); };
+const tileOf = (p, name) => p.locator('.pos-tile', { hasText: name });
+
+test('v56.84 أيقونات التصنيفات: مطفأ = كما كان، مفعّل = أيقونة/حرف، الاستبدال، الصورة تتقدّم، noImg، و44px', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/PosApp/admin');
+  await posIconSeed(p); await posIconOpenShift(p);
+  // ١) مطفأ افتراضيًا ⇒ السلوك القديم حرفيًا: الصورة لمن له صورة فقط، ولا فن آخر
+  assert.equal(await p.locator('.pos-tile-art').count(), 0, 'مطفأ ⇒ لا أيقونات');
+  assert.equal(await p.locator('.pos-tile.has-img').count(), 1); assert.equal(await tileOf(p, 'كبسة دجاج').locator('img.pos-tile-img').count(), 1);
+  assert.equal(await tileOf(p, 'برجر لحم').locator('img, svg').count(), 0, 'زر بلا صورة كما كان (اسم وسعر)');
+  // ٢) التفعيل ⇒ أيقونة التصنيف المعروف، والحرف الأول للمجهول، والصورة تبقى أولًا
+  await p.evaluate(() => window.setOrg(o => ({ ...o, posCfg: { ...o.posCfg, catIcons: true } }))); await p.waitForTimeout(250);
+  const art = (n) => tileOf(p, n).locator('.pos-tile-art').getAttribute('data-tileart');
+  assert.equal(await art('برجر لحم'), 'burger'); assert.equal(await art('بيتزا مارجريتا'), 'pizza'); assert.equal(await art('قهوة عربية'), 'coffee'); assert.equal(await art('عصير برتقال'), 'drink');
+  assert.equal(await art('حمص'), 'appetizer'); assert.equal(await art('شوربة عدس'), 'soup');
+  assert.equal(await art('فلافل'), 'letter'); assert.equal((await tileOf(p, 'فلافل').locator('.pos-tile-ini').innerText()).trim(), 'ف');
+  assert.equal((await tileOf(p, 'Mocha Cake').locator('.pos-tile-ini').innerText()).trim(), 'M');
+  assert.equal(await tileOf(p, 'كبسة دجاج').locator('.pos-tile-art').count(), 0, 'الصورة تتقدّم على الأيقونة'); assert.equal(await tileOf(p, 'كبسة دجاج').locator('img.pos-tile-img').count(), 1);
+  assert.equal(await tileOf(p, 'برجر لحم').locator('svg').count(), 1);
+  // إتاحة: الأيقونة زخرفية والاسم المتاح للزر هو المنتج وسعره، وهدف اللمس ≥ 44
+  assert.equal(await tileOf(p, 'برجر لحم').locator('.pos-tile-art').getAttribute('aria-hidden'), 'true');
+  assert.equal(await p.getByRole('button', { name: /^برجر لحم/ }).count(), 1, 'الاسم المتاح يبدأ باسم المنتج (لا حرف ولا أيقونة)');
+  assert.equal(await p.getByRole('button', { name: /^ف\s*فلافل/ }).count(), 0, 'الحرف الأول خارج الاسم المتاح');
+  const geo = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const a = r('.pos-tile-art'), i = r('.pos-tile-img'), t = [...document.querySelectorAll('.pos-tile')].map(x => x.getBoundingClientRect());
+    return { ra: +(a.width / a.height).toFixed(2), ri: +(i.width / i.height).toFixed(2), minH: Math.min(...t.map(x => x.height)), minW: Math.min(...t.map(x => x.width)) }; });
+  assert.equal(geo.ra, 1.33, '4/3 كالصورة'); assert.equal(geo.ri, geo.ra); assert.ok(geo.minH >= 44 && geo.minW >= 44, JSON.stringify(geo));
+  // الإضافة للسلة بالضغط على الأيقونة نفسها
+  await tileOf(p, 'برجر لحم').locator('.pos-tile-art').click(); await p.waitForTimeout(150);
+  assert.equal(await p.locator('.pos-tile.on', { hasText: 'برجر لحم' }).count(), 1, 'الإضافة للسلة تعمل');
+  // ٣) استبدال المسؤول: أيقونة أخرى، و«none» ⇒ الحرف الأول، ومفتاح مجهول ⇒ الاقتراح
+  await p.evaluate(() => window.setOrg(o => ({ ...o, posCfg: { ...o.posCfg, catIconMap: { 'برجر': 'chicken', 'مقبلات': 'none', 'بيتزا': 'rocket', 'عروض اليوم': 'dessert' } } }))); await p.waitForTimeout(250);
+  assert.equal(await art('برجر لحم'), 'chicken'); assert.equal(await art('حمص'), 'letter'); assert.equal((await tileOf(p, 'حمص').locator('.pos-tile-ini').innerText()).trim(), 'ح');
+  assert.equal(await art('بيتزا مارجريتا'), 'pizza'); assert.equal(await art('Mocha Cake'), 'dessert');
+  // ٤) noImg: يخفي الصورة؛ والأيقونات مفعّلة ⇒ أيقونة التصنيف مكانها، ومطفأة ⇒ كما كان
+  await p.evaluate(() => window.setOrg(o => ({ ...o, posCfg: { ...o.posCfg, noImg: true } }))); await p.waitForTimeout(250);
+  assert.equal(await p.locator('.pos-tile img').count(), 0); assert.equal(await art('كبسة دجاج'), 'rice');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, posCfg: { ...o.posCfg, catIcons: false } }))); await p.waitForTimeout(250);
+  assert.equal(await p.locator('.pos-tile-art, .pos-tile img').count(), 0, 'noImg والأيقونات مطفأة ⇒ أزرار نصية كما كان');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.84 أيقونات التصنيفات: الإعداد مطفأ افتراضيًا، الحفظ بلا تفعيل لا يكتب مفتاحًا، والتفعيل والاستبدال يُحفظان', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/PosApp/admin');
+  await posIconSeed(p); await p.waitForTimeout(300);
+  await p.locator('select.pos-moresel').selectOption('cfg'); await p.waitForTimeout(400);
+  const cb = p.locator('input[data-caticonscfg]');
+  assert.equal(await cb.isChecked(), false, 'مطفأ افتراضيًا'); assert.equal(await p.locator('[data-caticonmap]').count(), 0);
+  await p.locator('.card button.btn.pri', { hasText: 'حفظ' }).last().click(); await p.waitForTimeout(300);
+  let c = await p.evaluate(() => window.curOrg.posCfg); assert.ok(!('catIcons' in c) && !('catIconMap' in c), 'توافق رجعي: لا مفاتيح جديدة ' + JSON.stringify(Object.keys(c)));
+  await cb.check(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-caticonrow]').count(), new Set(POSICON_PRODS.map(x => x[2])).size, 'صف لكل تصنيف');
+  const row = (ct) => p.locator('[data-caticonrow="' + ct + '"]');
+  assert.equal(await row('برجر').locator('.pos-tile-art').getAttribute('data-tileart'), 'burger', 'معاينة الاقتراح');
+  assert.match(await row('برجر').innerText(), /مقترح:\s*برجر/);
+  assert.equal(await row('أخرى').locator('.pos-tile-art').getAttribute('data-tileart'), 'letter');
+  await row('برجر').locator('select').selectOption('pizza'); await row('سلطات').locator('select').selectOption('none'); await p.waitForTimeout(150);
+  assert.equal(await row('برجر').locator('.pos-tile-art').getAttribute('data-tileart'), 'pizza', 'المعاينة تتبع الاختيار');
+  assert.equal(await row('سلطات').locator('.pos-tile-art').getAttribute('data-tileart'), 'letter');
+  const sh = await row('برجر').locator('select').boundingBox(); assert.ok(sh.height >= 44, 'قائمة الاختيار 44px');
+  if (process.env.POSICON_SHOTS) await p.locator('[data-caticonmap]').screenshot({ path: path.join(posIconShots(), 'settings-desktop-1440-ar-light.png') });
+  await p.locator('.card button.btn.pri', { hasText: 'حفظ' }).last().click(); await p.waitForTimeout(300);
+  c = await p.evaluate(() => window.curOrg.posCfg); assert.equal(c.catIcons, true); assert.deepEqual(c.catIconMap, { 'برجر': 'pizza', 'سلطات': 'none' });
+  // العودة لـ«تلقائي» تحذف الاستبدال
+  await row('برجر').locator('select').selectOption(''); await p.locator('.card button.btn.pri', { hasText: 'حفظ' }).last().click(); await p.waitForTimeout(300);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.posCfg.catIconMap), { 'سلطات': 'none' });
+  assert.deepEqual(errs, []); await ctx.close();
+  // الإنجليزية: نصوص الإعداد وأسماء المكتبة مترجمة
+  const c2 = await browser.newContext({ viewport: { width: 1440, height: 1100 } }); await c2.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const q = await c2.newPage(); const e2 = []; q.on('pageerror', e => e2.push(e.message)); await q.goto(base + 'live/PosApp/admin'); await q.waitForTimeout(400); await settle(q);
+  await posIconSeed(q, { catIcons: true }); await q.waitForTimeout(300); await q.locator('select.pos-moresel').selectOption('cfg'); await q.waitForTimeout(400);
+  const box = q.locator('[data-caticonmap]'); const tx = await box.evaluate(el => { const k = el.cloneNode(true); k.querySelectorAll('.pos-tile-art').forEach(x => x.remove()); document.body.appendChild(k); const t = k.innerText; k.remove(); return t; });   // الحرف الأول من اسم المنتج (بيانات) خارج الفحص
+  assert.match(tx, /Icon per category/); assert.match(tx, /Suggested:\s*Burgers/); const left = tx.replace(/(برجر|بيتزا|دجاج|سلطات|مقبلات|مشروبات ساخنة|مشروبات|حلويات|شوربة|أخرى|رز|عروض اليوم)/g, '').match(/.{0,30}[؀-ۿ]+.{0,30}/g);
+  assert.equal(left, null, 'لا عربي غير مترجم سوى أسماء التصنيفات (بيانات المستخدم): ' + JSON.stringify(left));
+  assert.match(await q.locator('[data-caticonscfg]').locator('xpath=..').innerText(), /Category icons on product buttons/);
+  assert.equal(await box.locator('[data-caticonrow="برجر"] select option[value="chicken"]').innerText(), 'Chicken');
+  if (process.env.POSICON_SHOTS) await box.screenshot({ path: path.join(posIconShots(), 'settings-desktop-1440-en-light.png') });
+  assert.deepEqual(e2, []); await c2.close();
+});
+
+test('v56.84 أيقونات التصنيفات على جهاز الفرع: الدليل (dirOf) يحمل الإعداد والاستبدال للكاشير', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/PosApp/cs');
+  await posIconSeed(p, { catIcons: true, catIconMap: { 'برجر': 'meal' } });
+  await p.evaluate(() => window.setOrg(o => window.__M.dirOf(o))); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.dirOnly), true, 'الجهاز يعمل على الدليل');
+  await posIconOpenShift(p);
+  assert.equal(await tileOf(p, 'برجر لحم').locator('.pos-tile-art').getAttribute('data-tileart'), 'meal', 'الاستبدال وصل للفرع');
+  assert.equal(await tileOf(p, 'بيتزا مارجريتا').locator('.pos-tile-art').getAttribute('data-tileart'), 'pizza');
+  assert.equal(await tileOf(p, 'كبسة دجاج').locator('img.pos-tile-img').count(), 1, 'الصورة عبر الدليل وتتقدّم');
+  assert.equal(await tileOf(p, 'فلافل').locator('.pos-tile-art').getAttribute('data-tileart'), 'letter');
+  assert.equal(await p.locator('select.pos-moresel option[value="cfg"]').count(), 0, 'الكاشير لا يرى الإعدادات');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.84 أيقونات التصنيفات: لقطات عربي/إنجليزي × 390/1440 × فاتح/داكن، و16/9 على الجوال بلا تجاوز أفقي', async () => {
+  const bad = [];
+  for (const lang of ['ar', 'en']) for (const [dev, opt] of [['mobile-390', { ...devices['iPhone 13'], viewport: { width: 390, height: 2000 } }], ['desktop-1440', { viewport: { width: 1440, height: 1000 } }]]) for (const mode of ['light', 'dark']) {
+    const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(base + 'live/PosApp/admin' + (mode === 'dark' ? '&dark' : '')); await p.waitForTimeout(400); await settle(p);
+    await posIconSeed(p, { catIcons: true }); await posIconOpenShift(p);
+    await tileOf(p, 'برجر لحم').click(); await tileOf(p, 'برجر لحم').click(); await p.waitForTimeout(150);
+    const m = await p.evaluate(() => { const a = document.querySelector('.pos-tile-art').getBoundingClientRect(), i = document.querySelector('.pos-tile-img').getBoundingClientRect();
+      return { ra: +(a.width / a.height).toFixed(2), ri: +(i.width / i.height).toFixed(2), over: document.documentElement.scrollWidth - window.innerWidth, dir: getComputedStyle(document.querySelector('.pos-tiles')).direction }; });
+    const tag = lang + '/' + dev + '/' + mode;
+    if (Math.abs(m.ra - (dev === 'mobile-390' ? 1.78 : 1.33)) > 0.02 || Math.abs(m.ra - m.ri) > 0.02) bad.push(tag + ' نسبة ' + JSON.stringify(m));
+    if (m.over > 2) bad.push(tag + ' تجاوز أفقي ' + m.over);
+    if (m.dir !== (lang === 'en' ? 'ltr' : 'rtl')) bad.push(tag + ' اتجاه ' + m.dir);
+    if (errs.length) bad.push(tag + ' ' + errs[0]);
+    await p.locator('.pos-tiles').screenshot({ path: path.join(posIconShots(), 'pos-grid-' + dev + '-' + lang + '-' + mode + '.png') });
+    await ctx.close();
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
