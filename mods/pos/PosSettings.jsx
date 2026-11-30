@@ -110,13 +110,13 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
         {pCats.map((ct, i) => { const v = imap[ct] || '', sug = catIconSuggest(ct), icon = v === CAT_ICON_NONE ? null : (v || sug);
           const p1 = (org.products || []).find(p => !p.posOff && (p.cat || 'أخرى') === ct) || {};
           const art = icon ? { kind: 'icon', icon, tone: tileTone(ct) } : { kind: 'letter', ch: tileInitial(p1.name || ct), tone: tileTone(p1.name || ct) };
-          return <div key={ct} className="row" data-caticonrow={ct} style={{ gap: 10, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
+          return <div key={ct} className="row pos-ci-row" data-caticonrow={ct} style={{ gap: 10, alignItems: 'center', marginTop: 8, flexWrap: 'nowrap' }}>
             <PosTileArt art={art} size={22} sm />
-            <b id={'cti-' + i} style={{ fontSize: 12.5, minWidth: 90 }}>{ct}</b>
+            <div className="pos-ci-body"><b id={'cti-' + i} style={{ fontSize: 12.5, minWidth: 90 }}>{ct}</b>
             <select className="sel" style={{ width: 'auto', minHeight: 44 }} aria-labelledby={'cti-' + i} data-caticonsel={ct} value={v} onChange={e => setImap(m => { const n = { ...m }; if (e.target.value) n[ct] = e.target.value; else delete n[ct]; return n; })}>
               <option value="">تلقائي (حسب الاسم)</option><option value={CAT_ICON_NONE}>بلا أيقونة (الحرف الأول)</option>
               {CAT_ICON_KEYS.map(k => <option key={k} value={k}>{catIconLabel(k, isEn())}</option>)}</select>
-            {!v && <small style={{ color: 'var(--dim)' }}>{sug ? <><span>مقترح:</span> <span>{catIconLabel(sug, isEn())}</span></> : 'لا اقتراح — الحرف الأول'}</small>}
+            {!v && <small className="pos-ci-sug" style={{ color: 'var(--dim)' }}>{sug ? <><span>مقترح:</span> <span>{catIconLabel(sug, isEn())}</span></> : 'لا اقتراح — الحرف الأول'}</small>}</div>
           </div>; })}
       </div>}
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px' }}><input type="checkbox" aria-label="تفعيل المرتجع" checked={!!f.returns} onChange={e => setF(x => ({ ...x, returns: e.target.checked }))} />تفعيل المرتجع (جزئي أو كلي) — لمدير الفرع فقط؛ الطبق المرتجع يُسجَّل هدرًا، ويُرد المبلغ بطريقة الدفع الأصلية أو نقدًا</label>

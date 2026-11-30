@@ -74,10 +74,16 @@ export const catIconFor = (cat, map) => {
   return catIconSuggest(c);
 };
 
-/** أول حرف (أو رقم) من اسم المنتج — يتخطى الرموز والأقواس والإيموجي؛ اللاتيني بحرف كبير؛ لا شيء ⇒ '؟' لا يُعرض فارغًا */
+/** أول حرف (أو رقم) من اسم المنتج — يتخطى المسافات والأرقام البادئة والرموز والأقواس والإيموجي؛ اللاتيني بحرف كبير؛ لا شيء ⇒ '؟' لا يُعرض فارغًا.
+    v56.84 بعد مراجعة التصميم (قرار المالك 2026-11-30): أداة التعريف «ال» في أول كلمة عربية تُتخطّى إن تلاها حرف في الكلمة نفسها («المشكل» ⇒ م، «البيض» ⇒ ب)؛
+    التشكيل والتطويل لا يفصلان الحروف («الْمشكل» ⇒ م). الإنجليزية بلا تغيير. اسم بلا حروف ⇒ أول رقم كما كان. */
+const MARK = /[\p{M}ـ]/u;
 export const tileInitial = (name) => {
-  const ch = Array.from(String(name == null ? '' : name)); const f = ch.find(c => /\p{L}/u.test(c)) || ch.find(c => /\p{N}/u.test(c));
-  return f ? f.toLocaleUpperCase('en') : '؟';
+  const ch = Array.from(String(name == null ? '' : name)); const i = ch.findIndex(c => /\p{L}/u.test(c));
+  if (i < 0) { const n = ch.find(c => /\p{N}/u.test(c)); return n || '؟'; }
+  const w = []; for (let j = i; j < ch.length; j++) { if (MARK.test(ch[j])) continue; if (!/\p{L}/u.test(ch[j])) break; w.push(ch[j]); if (w.length === 3) break; }
+  const f = (w.length === 3 && (w[0] === 'ا' || w[0] === 'ٱ') && w[1] === 'ل') ? w[2] : w[0];
+  return f.toLocaleUpperCase('en');
 };
 
 // ألوان الحرف الأول: رموز لوحة الهوية الهادئة فقط (لا وردي — محجوز للخطأ). الاسم نفسه ⇒ اللون نفسه دائمًا.

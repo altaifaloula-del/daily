@@ -56,6 +56,17 @@ test('الحرف الأول: يتخطى الرموز والأقواس والإي
   assert.equal(tileInitial(''), '؟'); assert.equal(tileInitial(null), '؟'); assert.equal(tileInitial('---'), '؟');
 });
 
+test('الحرف الأول يتخطى «ال» التعريف (قرار المالك 2026-11-30): الحرف التالي، والمسافات والأرقام البادئة، والإنجليزية بلا تغيير', () => {
+  assert.equal(tileInitial('المشكل'), 'م'); assert.equal(tileInitial('البيض'), 'ب'); assert.equal(tileInitial('الشاي الأخضر'), 'ش');
+  assert.equal(tileInitial('   البيض'), 'ب', 'مسافات بادئة'); assert.equal(tileInitial('2 البيض'), 'ب', 'رقم بادئ'); assert.equal(tileInitial('٣ المشكل'), 'م', 'رقم عربي بادئ');
+  assert.equal(tileInitial('(جديد) المشكل'), 'ج', '«ال» في أول كلمة فقط'); assert.equal(tileInitial('عصير البرتقال'), 'ع', '«ال» في كلمة لاحقة لا تؤثر');
+  assert.equal(tileInitial('الْمشكل'), 'م', 'التشكيل لا يفصل'); assert.equal(tileInitial('ٱلمشكل'), 'م', 'ألف الوصل'); assert.equal(tileInitial('الـمشكل'), 'م', 'التطويل');
+  assert.equal(tileInitial('ال'), 'ا', '«ال» وحدها بلا حرف بعدها ⇒ أول حرف'); assert.equal(tileInitial('ال بيض'), 'ا', 'المسافة تقطع الكلمة');
+  assert.equal(tileInitial('أرز'), 'أ'); assert.equal(tileInitial('إلبا'), 'إ', 'همزة ليست أداة تعريف'); assert.equal(tileInitial('ليمون'), 'ل');
+  assert.equal(tileInitial('Almond cake'), 'A', 'الإنجليزية بلا تغيير'); assert.equal(tileInitial('al dente'), 'A'); assert.equal(tileInitial('  7up'), 'U'); assert.equal(tileInitial('123'), '1');
+  assert.equal(tileArt({ name: 'المشكل', cat: 'أخرى' }, { catIcons: true }).ch, 'م', 'يصل إلى فن الزر');
+});
+
 test('اللون ثابت للاسم نفسه ومن رموز الهوية الهادئة وحدها (لا وردي)', () => {
   assert.deepEqual(TILE_TONES, ['brass', 'sky', 'mint', 'violet', 'amber']);
   assert.equal(tileTone('كبسة'), tileTone('كبسة')); assert.equal(tileTone('كبسة'), tileTone(' كبسة '));
