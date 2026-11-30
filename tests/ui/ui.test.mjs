@@ -6952,9 +6952,11 @@ test('v56.85 الرواتب: تنبيه دائم بأسماء الموظفين �
 test('v56.85 الرواتب: مفتاح المنع لمسؤول النظام وحده، مفعّلًا يمنع الترحيل برسالة، وبعد تحديد الجنسية يُرحَّل', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll');
   const tg = p.locator('[data-paynat-toggle]'); assert.equal(await tg.count(), 1);
+  assert.deepEqual(await tg.evaluate(b => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.getAttribute('aria-label')]), ['switch', 'false', 'منع ترحيل الرواتب بلا جنسية'], 'مفتاح بدور switch واسم محدد');
   assert.ok((await tg.boundingBox()).height >= 44, 'زر 44px');
   await tg.click(); await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => window.curOrg.payrollCfg.blockUnknownNat), true);
+  assert.equal(await tg.getAttribute('aria-checked'), 'true');
   const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.deepEqual([lg.targetType, lg.targetId, lg.details], ['system_settings', 'payrollCfg', 'مُطفأ ← مُفعّل']);
   assert.match(await p.locator('[data-paynat-state]').innerText(), /منع الترحيل مفعّل/);
   await p.locator('[data-pay-accrual]').click(); await p.waitForTimeout(300);
@@ -7035,6 +7037,103 @@ test('v56.85 لقطات: تنبيه الجنسية ومفتاح المنع ون�
       const ft = await p.locator('.modal-f').last().innerText(); if (lang === 'en' && !/Cancel[\s\S]*Confirm adding on top of balance/.test(ft)) bad.push(tag + ' أزرار: ' + ft);
       const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (over > 2) bad.push(tag + ' استيراد تجاوز ' + over);
       await p.locator('.modal').last().screenshot({ path: path.join(ibmShots(), 'import-confirm-' + dev + '-' + lang + '.png') });
+      if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close(); }
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
+
+/* v56.85 بعد المراجعتين (قرار المالك + التصميم + المحاسبة) */
+// تباين النص مع خلفيته الفعلية (تركيب الخلفيات شبه الشفافة حتى أول خلفية معتمة)
+const contrastOf = (loc) => loc.evaluate((el) => {
+  const P = (c) => { let m = /rgba?\(([^)]+)\)/.exec(c); if (m) { const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v[3] == null ? 1 : v[3]]; }
+    m = /color\(srgb ([^)]+)\)/.exec(c); if (m) { const v = m[1].split(/[ /]+/).filter(Boolean).map(Number); return [v[0] * 255, v[1] * 255, v[2] * 255, v[3] == null ? 1 : v[3]]; } return null; };
+  const layers = []; for (let e = el; e; e = e.parentElement) { const b = P(getComputedStyle(e).backgroundColor); if (b && b[3] > 0) { layers.push(b); if (b[3] >= 1) break; } }
+  let bg = [255, 255, 255]; layers.reverse().forEach(([r, g, b, a]) => { bg = [r * a + bg[0] * (1 - a), g * a + bg[1] * (1 - a), b * a + bg[2] * (1 - a)]; });
+  const f = P(getComputedStyle(el).color); const fg = [f[0] * f[3] + bg[0] * (1 - f[3]), f[1] * f[3] + bg[1] * (1 - f[3]), f[2] * f[3] + bg[2] * (1 - f[3])];
+  const op = (() => { let o = 1; for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; })();
+  const L = (c) => { const [r, g, b] = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const fgO = fg.map((x, i) => x * op + bg[i] * (1 - op)); const a = L(fgO), b = L(bg); return Math.round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) * 100) / 100; });
+test('v56.85 تنبيه الجنسية: تباين ≥ 4.5:1 فاتحًا وداكنًا (بلا شفافية)، وفاصل بين الاسم والوسم، ونص الاختيار من القائمة', async () => {
+  for (const mode of ['', '&dark']) {
+    const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll' + mode);
+    await p.evaluate(() => window.setOrg(g => ({ ...g, gosiCfg: { enabled: true }, employees: g.employees.map(e => e.id === 'e3' ? { ...e, gosiSubject: true } : e) }))); await p.waitForTimeout(300);
+    const raw = p.locator('[data-paynat-emp="e2"] [data-paynat-raw]');
+    assert.equal(await raw.innerText(), '«مصري» غير معروفة للتأمينات — اختر من القائمة');
+    assert.equal(await raw.evaluate(e => getComputedStyle(e).opacity), '1');
+    for (const [nm, loc] of [['raw', raw], ['name', p.locator('[data-paynat-emp="e2"] [data-paynat-name]')], ['gosi-name', p.locator('[data-paynat-emp="e3"] [data-paynat-name]')], ['gosi-label', p.locator('[data-paynat-emp="e3"] span:not([aria-hidden]):not([data-paynat-name])').last()]]) {
+      const c = await contrastOf(loc); assert.ok(c >= 4.5, (mode || 'light') + ' ' + nm + ' تباين ' + c); }
+    assert.match(await p.locator('[data-paynat-emp="e2"]').innerText(), /سالم محمد الحربي\s*·\s*«مصري»/, 'فاصل بين الاسم والوسم');
+    assert.match(await p.locator('[data-paynat-warn]').innerText(), /اختر الجنسية من القائمة/);
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+test('v56.85 Escape: في نافذة تأكيد الاستيراد يغلق التأكيد وحده (الاستيراد يبقى ولا كتابة)، والنافذة المنفردة تُغلق كما كانت', async () => {
+  const { p, errs, ctx } = await impOpen({ viewport: { width: 1300, height: 1100 } });
+  const before = await p.evaluate(() => ({ items: JSON.stringify(window.curOrg.items), moves: (window.cur.stockMoves || []).length, log: (window.__orgLog || []).length }));
+  await p.setInputFiles('label:has-text("استيراد من Excel") input[type=file]', impCsv(['لحم غنم,كجم,40,10'])); await p.waitForTimeout(400);
+  await p.locator('.modal-f button.pri:has-text("استيراد")').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-impconf]').count(), 1);
+  assert.match(await p.locator('[data-impconf-row="i1"]').innerText(), /كجم/, 'وحدة الصنف ظاهرة');
+  assert.equal(await p.locator('[data-impconf-row="i1"] [data-noi18n]').first().innerText(), 'لحم غنم', 'اسم الصنف لا يُترجم');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-impconf]').count(), 0, 'أُغلق التأكيد');
+  assert.equal(await p.locator('.modal-f button.pri:has-text("استيراد")').count(), 1, 'نافذة الاستيراد باقية');
+  assert.deepEqual(await p.evaluate(() => ({ items: JSON.stringify(window.curOrg.items), moves: (window.cur.stockMoves || []).length, log: (window.__orgLog || []).length })), before, 'لا كتابة');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.modal').count(), 0, 'Escape في النافذة المنفردة يغلقها كما كان');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.85 نسبة الضريبة (قرار المالك): التفريغ لا يحفظ 0، والصفر الصريح بتأكيد داخل التطبيق، والنسبة الصالحة تُحفظ كما كانت', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Accounting/admin/vat');
+  const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  const inp = p.locator('[data-vat-rate]'); assert.equal(await inp.inputValue(), '15');
+  const rate = () => p.evaluate(() => window.curOrg.taxCfg.rate);
+  await inp.fill(''); await p.waitForTimeout(200);
+  assert.equal(await rate(), 15, 'التفريغ لا يحفظ'); assert.match(await p.locator('[data-vat-rate-msg="empty"]').innerText(), /الحقل الفارغ لا يُحفظ، وتبقى 15%/);
+  await inp.blur(); await p.waitForTimeout(150); assert.equal(await inp.inputValue(), '15', 'يعود للمحفوظ');
+  await inp.fill('0'); await p.waitForTimeout(200);
+  assert.equal(await rate(), 15, 'الصفر لا يُحفظ أثناء الكتابة'); assert.equal(await p.locator('[data-vat-rate-msg="zero"]').count(), 1);
+  await p.locator('[data-vat-zero-ask]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-vat-zero-cancel')), true, '«إلغاء» أولًا');
+  for (const s of ['[data-vat-zero-cancel]', '[data-vat-zero-ok]']) assert.ok((await p.locator(s).boundingBox()).height >= 44, s);
+  await p.locator('[data-vat-zero-cancel]').click(); await p.waitForTimeout(200); assert.equal(await rate(), 15, 'الإلغاء لا يحفظ');
+  await p.locator('[data-vat-zero-ask]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-vat-zero-ok]').click(); await p.waitForTimeout(300);
+  assert.equal(await rate(), 0, 'الصفر بعد التأكيد الصريح'); assert.deepEqual(dlg, [], 'بلا window.confirm');
+  assert.match((await p.evaluate(() => window.__orgLog.at(-1))).details, /بتأكيد صريح/);
+  assert.equal(await p.locator('[data-vat-rate-msg="stored0"]').count(), 1, 'تنبيه أن المنصة تحتسب 15%');
+  await inp.fill('5'); await p.waitForTimeout(200); assert.equal(await rate(), 5, 'النسبة الصالحة تُحفظ كما كانت');
+  await inp.fill('15'); await p.waitForTimeout(200); assert.equal(await rate(), 15);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.85 لقطات داكنة وإنجليزية: التنبيه والمفتاح وتأكيد الاستيراد وتأكيد الصفر', async () => {
+  const bad = [];
+  for (const lang of ['ar', 'en']) for (const [dev, opt] of [['mobile-390', { ...devices['iPhone 13'], viewport: { width: 390, height: 1400 } }], ['desktop-1440', { viewport: { width: 1440, height: 1100 } }]]) {
+    const tag = lang + '/' + dev + '/dark';
+    { const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+      const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await p.goto(base + 'live/Hub/admin/hr:payroll&dark'); await p.waitForTimeout(400); await settle(p);
+      await p.evaluate(() => window.setOrg(g => ({ ...g, gosiCfg: { enabled: true }, employees: g.employees.map(e => e.id === 'e3' ? { ...e, gosiSubject: true } : e) }))); await p.waitForTimeout(400);
+      if (lang === 'en' && !/choose from the list/.test(await p.locator('[data-paynat-warn]').innerText())) bad.push(tag + ' تنبيه غير مترجم');
+      await p.locator('[data-paynat-warn]').screenshot({ path: path.join(ibmShots(), 'payroll-nat-warning-' + dev + '-' + lang + '-dark.png') });
+      await p.locator('[data-paynat-card]').screenshot({ path: path.join(ibmShots(), 'payroll-nat-block-card-' + dev + '-' + lang + '-dark.png') });
+      if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close(); }
+    { const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+      const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await p.goto(base + 'live/Inventory/admin/items&dark'); await p.waitForTimeout(400); await settle(p);
+      await p.evaluate(() => window.setOps(o => ({ ...o, whMoves: [...(o.whMoves || []), { id: 'ibm-o1', whId: 'wh-main', itemId: 'i1', kind: 'in', qty: 1250.5, unitCost: 40, date: '2026-01-02', at: '2026-01-02T00:00:00' }] }))); await p.waitForTimeout(200);
+      await p.setInputFiles('input[type=file][accept=".xlsx,.csv,text/csv"]', impCsv(['لحم غنم,كجم,40,10', 'بصل,كجم,3,20'])); await p.waitForTimeout(400);
+      await p.locator('.modal-f button.pri').first().click(); await p.waitForTimeout(400);
+      if (!/1,250\.5/.test(await p.locator('[data-impconf]').innerText())) bad.push(tag + ' تنسيق الكمية');
+      const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (over > 2) bad.push(tag + ' تجاوز ' + over);
+      await p.locator('.modal').last().screenshot({ path: path.join(ibmShots(), 'import-confirm-' + dev + '-' + lang + '-dark.png') });
+      if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close(); }
+    for (const mode of ['', '&dark']) { const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+      const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await p.goto(base + 'live/Accounting/admin/vat' + mode); await p.waitForTimeout(400); await settle(p);
+      await p.locator('[data-vat-rate]').fill('0'); await p.waitForTimeout(200); await p.locator('[data-vat-zero-ask]').click(); await p.waitForTimeout(300);
+      const t = await p.locator('.modal').last().innerText(); if (lang === 'en' && !/Confirm saving a 0% rate[\s\S]*Save 0% anyway/.test(t)) bad.push(tag + ' تأكيد الصفر غير مترجم: ' + t);
+      await p.locator('.modal').last().screenshot({ path: path.join(ibmShots(), 'vat-zero-confirm-' + dev + '-' + lang + (mode ? '-dark' : '') + '.png') });
       if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close(); }
   }
   assert.deepEqual(bad, [], bad.join('\n'));

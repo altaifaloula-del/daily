@@ -1,7 +1,7 @@
 /* v56.85 دفعة الترجمة b51 — تحسينات الإدارة المتكاملة (IBM) الدفعة 0: الجنسية غير المحدّدة في الرواتب ومفتاح منع الترحيل، وتأكيد استيراد الأصناف فوق رصيد قائم.
    أسماء الموظفين والأصناف بيانات مستخدم لا تُترجم. */
 export default {
-"الجنسية غير المحدّدة تُحسب لها التأمينات اليوم بنِسَب السعودي وبلا سقف للأجر الخاضع. حدّد الجنسية (سعودي أو غير سعودي) لكل موظف من «تعديل الراتب».": "GOSI for an unset nationality is currently calculated at Saudi rates with no wage ceiling. Set each employee’s nationality (Saudi or non-Saudi) from “Edit salary”.",
+"الجنسية غير المحدّدة تُحسب لها التأمينات اليوم بنِسَب السعودي وبلا سقف للأجر الخاضع. اختر الجنسية من القائمة (سعودي أو غير سعودي) لكل موظف من «تعديل الراتب» — الجنسية المكتوبة نصًا لا تعرفها التأمينات.": "GOSI for an unset nationality is currently calculated at Saudi rates with no wage ceiling. Choose each employee’s nationality from the list (Saudi or non-Saudi) in “Edit salary” — nationality typed as free text is not recognised for GOSI.",
 "مشمول بالتأمينات": "GOSI-subject",
 "منع الترحيل مفعّل: لا يُرحَّل استحقاق الشهر حتى تُحدَّد الجنسية.": "Posting block is on: the month’s accrual will not be posted until nationality is set.",
 "منع الترحيل غير مفعّل — يفعّله مسؤول النظام من «منع ترحيل الرواتب بلا جنسية».": "Posting block is off — the system admin can turn it on from “Block payroll posting without nationality”.",
@@ -14,6 +14,13 @@ export default {
 "فعّل منع ترحيل الرواتب بلا جنسية": "Turned on the payroll posting block for unset nationality",
 "مُطفأ ← مُفعّل": "Off → On",
 "مُفعّل ← مُطفأ": "On → Off",
+"النسبة 0% ليست النسبة النظامية (15%) — لا تُحفظ إلا بتأكيد.": "0% is not the standard rate (15%) — it is saved only after confirmation.",
+"حفظ 0%…": "Save 0%…",
+"النسبة المحفوظة 0% — والمنصة تحتسب 15% في كل مواضعها.": "The saved rate is 0% — the platform calculates 15% everywhere.",
+"تأكيد حفظ نسبة 0%": "Confirm saving a 0% rate",
+"حفظ 0% رغم ذلك": "Save 0% anyway",
+"النسبة النظامية لضريبة القيمة المضافة 15%، و0% ليست حالة معتمدة في المنصة: نقطة البيع والفواتير والتقارير تحتسب 15% عند الصفر. احفظها فقط إن كنت متأكدًا، ويُسجَّل الحفظ في سجل التدقيق.": "The standard VAT rate is 15%, and 0% is not a supported state in the platform: POS, invoices and reports calculate 15% when the rate is zero. Save it only if you are sure; the save is recorded in the audit log.",
+"0% — بتأكيد صريح (ليست النسبة النظامية)": "0% — explicitly confirmed (not the standard rate)",
 "تأكيد إضافة رصيد لأصناف موجودة": "Confirm adding stock to existing items",
 "تأكيد الإضافة فوق الرصيد": "Confirm adding on top of balance",
 "راجع الأرقام، وإن كانت الكمية في الملف هي العدّ الفعلي فألغِ واستخدم الجرد بدل الاستيراد.": "Review the numbers. If the file quantity is the actual count, cancel and use a stock count instead of the import.",
@@ -21,9 +28,13 @@ export default {
 "الكمية المستوردة": "Imported quantity",
 "الرصيد بعد الاستيراد": "Balance after import",
 };
+const BLK = [/^لم يُرحَّل الاستحقاق — (\d+) موظف بلا جنسية محدّدة: (.+)\. حدّد الجنسية من «تعديل الراتب» ثم أعد الترحيل\.$/s, 'Accrual not posted — $1 employee(s) without a set nationality: $2. Set the nationality from “Edit salary”, then post again.'];
 export const RX = [
+  [/^استحقاق رواتب (\d{4}-\d{2}) \(تلقائي\): (.+)$/s, (_, m, rest) => 'Payroll accrual ' + m + ' (automatic): ' + rest.replace(BLK[0], BLK[1])],
   [/^موظفون بلا جنسية محدّدة في كشف (\d{4}-\d{2}): (\d+)$/, 'Employees without a set nationality in the $1 payroll: $2'],
-  [/^«(.+)» غير معروفة للتأمينات$/s, '“$1” not recognised for GOSI'],
-  [/^لم يُرحَّل الاستحقاق — (\d+) موظف بلا جنسية محدّدة: (.+)\. حدّد الجنسية من «تعديل الراتب» ثم أعد الترحيل\.$/s, 'Accrual not posted — $1 employee(s) without a set nationality: $2. Set the nationality from “Edit salary”, then post again.'],
+  [/^«(.+)» غير معروفة للتأمينات — اختر من القائمة$/s, '“$1” not recognised for GOSI — choose from the list'],
+  BLK,
+  [/^أدخل نسبة الضريبة — الحقل الفارغ لا يُحفظ، وتبقى ([\d.]+)%$/, 'Enter the VAT rate — an empty field is not saved; it stays at $1%'],
+  [/^النسبة بين 0 و(\d+) — لم يُحفظ شيء$/, 'The rate must be between 0 and $1 — nothing was saved'],
   [/^(\d+) صنف في الملف موجود مسبقًا\. الاستيراد يُضيف الكمية المستوردة فوق الرصيد الحالي ولا يستبدله\.$/, '$1 item(s) in the file already exist. The import ADDS the imported quantity on top of the current balance; it does not replace it.'],
 ];

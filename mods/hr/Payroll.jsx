@@ -710,9 +710,9 @@ export function PayNatWarn({ rows, org, gosiOn, month }) {
   const G = payNatGaps(rows, { gosiOn }); if (!G.length) return null; const on = payNatBlockOn(org);
   return (<div className="note" role="status" data-paynat-warn style={{ borderColor: 'var(--amber)', lineHeight: 1.9 }}>
     <div className="row" style={{ gap: 6, alignItems: 'flex-start', flexWrap: 'nowrap', fontWeight: 700 }}><AlertTriangle size={15} color="var(--amber)" style={{ flexShrink: 0, marginTop: 5 }} /><span>{'موظفون بلا جنسية محدّدة في كشف ' + month + ': ' + G.length}</span></div>
-    <div style={{ fontSize: 12 }}>الجنسية غير المحدّدة تُحسب لها التأمينات اليوم بنِسَب السعودي وبلا سقف للأجر الخاضع. حدّد الجنسية (سعودي أو غير سعودي) لكل موظف من «تعديل الراتب».</div>
+    <div style={{ fontSize: 12 }}>الجنسية غير المحدّدة تُحسب لها التأمينات اليوم بنِسَب السعودي وبلا سقف للأجر الخاضع. اختر الجنسية من القائمة (سعودي أو غير سعودي) لكل موظف من «تعديل الراتب» — الجنسية المكتوبة نصًا لا تعرفها التأمينات.</div>
     <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }} data-paynat-list>
-      {G.map(g => <span key={g.id} className={'badge ' + (g.gosi ? 'b-rose' : 'b-amber')} style={{ gap: 4 }} data-paynat-emp={g.id}><span data-noi18n>{g.name}</span>{g.raw && <span style={{ opacity: .8 }}>{'«' + g.raw + '» غير معروفة للتأمينات'}</span>}{g.gosi && <span>مشمول بالتأمينات</span>}</span>)}
+      {G.map(g => <span key={g.id} className={'badge ' + (g.gosi ? 'b-rose' : 'b-amber')} style={{ gap: 5, flexWrap: 'wrap', color: 'var(--txt)' }} data-paynat-emp={g.id}><span data-noi18n data-paynat-name>{g.name}</span>{g.raw && <><span aria-hidden="true">·</span><span data-paynat-raw>{'«' + g.raw + '» غير معروفة للتأمينات — اختر من القائمة'}</span></>}{g.gosi && <><span aria-hidden="true">·</span><span>مشمول بالتأمينات</span></>}</span>)}
     </div>
     <div style={{ fontSize: 11.5, marginTop: 4, color: 'var(--dim)' }} data-paynat-state>{on ? 'منع الترحيل مفعّل: لا يُرحَّل استحقاق الشهر حتى تُحدَّد الجنسية.' : 'منع الترحيل غير مفعّل — يفعّله مسؤول النظام من «منع ترحيل الرواتب بلا جنسية».'}</div>
   </div>);
@@ -727,7 +727,7 @@ export function PayNatCard({ org, commitOrg, say, isAdm }) {
   return (<div className="card" data-paynat-card>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />منع ترحيل الرواتب بلا جنسية</div><span className={'badge ' + (on ? 'b-sky' : 'b-dim')} data-paynat-on>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
     <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>عند التفعيل لا يُرحَّل استحقاق رواتب الشهر (يدويًا أو بالأتمتة) ما دام في الكشف موظف له استحقاق بلا جنسية محدّدة. لا يغيّر حساب التأمينات.</div>
-    {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} style={{ minHeight: 44 }} onClick={flip} data-paynat-toggle>{on ? 'إيقاف' : 'تفعيل'}</button>}
+    {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} style={{ minHeight: 44 }} onClick={flip} role="switch" aria-checked={on} aria-label="منع ترحيل الرواتب بلا جنسية" data-paynat-toggle>{on ? 'إيقاف' : 'تفعيل'}</button>}
   </div>);
 }
 

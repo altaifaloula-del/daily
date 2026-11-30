@@ -25,7 +25,7 @@ import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/Logi
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
 import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
-import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
+import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
@@ -5807,7 +5807,9 @@ function PlatformApp() {
     const kp = 'mq:payacc:' + td;
     if (C.payroll && Number(td.slice(8, 10)) >= C.payrollDay && ROLES[me.role]?.scope === 'all') { let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
       const pm = prevMonthOf(td);
-      if (!seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) && payrollAccrualApply(ops, orgNow.current, pm).entries.length) {
+      const pre = !seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) ? payrollAccrualApply(ops, orgNow.current, pm) : null;
+      if (pre && pre.natBlock) say(autoAccrualNotice(pre, pm), 'no');   // v56.85 (مراجعة المحاسبة 3): المنع لا يمر بصمت — الشهر كله لا يُرحَّل (لا ترحيل جزئي)
+      if (pre && pre.entries.length) {
         let n = 0, tot = 0;
         commit(d => { const r = payrollAccrualApply(d, orgNow.current, pm); n = r.entries.length; tot = sum(r.entries, e => e.credit); return r.next; },
           { actionType: 'create', targetType: 'daily_closing', targetId: 'payroll-' + pm, need: 'post', title: 'رحّل استحقاق رواتب الشهر للدفتر تلقائيًا', details: pm + ' · تشغيل تلقائي' })
@@ -7152,19 +7154,26 @@ function Gate({ css, org, onLogin, online, theme, notice }) {
 }
 
 /* ================= مكوّنات مشتركة ================= */
+// v56.85: مكدّس النوافذ المفتوحة — Escape يغلق العليا وحدها (كانت كل نافذة مفتوحة تُغلق معًا). نافذة واحدة ⇒ السلوك كما كان.
+const _modalStack = [];
 function Modal({ title, sub, icon: Icon, children, foot, onClose, wide, flow }) {
-  // قفل تمرير الصفحة الخلفية بالكامل (يعمل مع تداخل النوافذ) + إغلاق بمفتاح Escape
+  // قفل تمرير الصفحة الخلفية بالكامل (يعمل مع تداخل النوافذ)
   useEffect(() => {
     const de = document.documentElement, b = document.body;
     const prev = { htmlO: de.style.overflow, bodyO: b.style.overflow, osb: b.style.overscrollBehavior };
     de.style.overflow = 'hidden'; b.style.overflow = 'hidden'; b.style.overscrollBehavior = 'none';
-    const onKey = e => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
     return () => {
       de.style.overflow = prev.htmlO; b.style.overflow = prev.bodyO; b.style.overscrollBehavior = prev.osb;
-      window.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
+  // إغلاق بمفتاح Escape — للنافذة العليا فقط (ترتيب الفتح)، وبأحدث onClose
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  useEffect(() => {
+    const tok = {}; _modalStack.push(tok);
+    const onKey = e => { if (e.key === 'Escape' && _modalStack[_modalStack.length - 1] === tok) closeRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); const i = _modalStack.indexOf(tok); if (i >= 0) _modalStack.splice(i, 1); };
+  }, []);
 
   // نُصيّر النافذة مباشرةً على body (Portal) حتى لا يحصرها أي عنصر أب فيه transform/filter
   return createPortal((

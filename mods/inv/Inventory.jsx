@@ -10,7 +10,7 @@ import { APPS, posAppPricesOn } from '../../App.jsx';   // v56.47 (P4) قوائ�
 import { itemBin, binOrder, costMethod } from '../../App.jsx';
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, catsFor, catOf } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013 · v49.3
 import { CostPolicy } from './CostPolicy.jsx';   // v49.3 سياسة التكلفة
-import { vatRateOf, impQtyClash } from '../../ibm-core.js';   // v56.85 IBM B0: نسبة الضريبة الصفرية + تأكيد الاستيراد فوق رصيد قائم
+import { netOfPrice, impQtyClash, fmtQty } from '../../ibm-core.js';   // v56.85 IBM B0: صافي السعر الموحّد + تأكيد الاستيراد فوق رصيد قائم
 import { AppSettingsButton } from '../../App.jsx';   // v56.74 إعدادات التطبيق (معطّل افتراضيًا)
 import { stockShortages, whOf, saleDeductOn, saleRecipeItems, uomOf, UomSelect, productThumb, normDigits, BlindCount, Field, ITEM_TYPES, ITEM_NEW_TYPES, itemsSeq, nextItemCode, Kpi, LOCK_MSG, MAIN_WH, MOVE_KINDS, Modal, PriceAlerts, ROLES, SectionNav, ctlBarOn, UsageVariance, WarehousesPanel, WasteControl, WasteFields, arDate, isCostCtl, isStocked, itemAvgCosts, itemType, makeXlsx, money, nowISO, pFactor, parseCsvGrid, parseXlsxGrid, partGross, partYield, periodLocked, prepUnitCost, kcalUnitFactor, productKcal, printA4, q3, recipeCost, stockByWh, submitWaste, sum, today, uid, wasteCfg, wasteReasonAr, whName, whOn, prepItemId } from '../../App.jsx';
 
@@ -36,8 +36,8 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   const vis = (L) => domFilter(org, domBr, L, it => (bal[it.id] || 0) > 0);
   const moves = ops.stockMoves || [];
   const taxCfg = org.taxCfg || {};
-  // v56.85 (IBM B0 — R-V2): النسبة المحفوظة صراحةً ومنها الصفر، و15 إن لم تُحفظ نسبة (كان `|| 15` يحوّل الصفر إلى 15)
-  const netOf = (p) => taxCfg.enabled ? Math.round(p / (1 + vatRateOf(taxCfg) / 100) * 100) / 100 : p;
+  // v56.85 (قرار المالك بعد المراجعة): النسبة كما في بقية المنصة (`|| 15`) — مطابق لهندسة القائمة ونقطة البيع؛ الصفر ليس حالة مشروعة
+  const netOf = (p) => netOfPrice(taxCfg, p);
 
   // v29.9: مع المستودعات تعرض شاشة الأصناف إجمالي المنشأة (كل المستودعات + الطريق)
   const SBall = useMemo(() => stockByWh(org, ops), [org, ops]);
@@ -672,10 +672,10 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
           <div data-impconf>
             <div className="note" role="alert" style={{ borderColor: 'var(--amber)', lineHeight: 1.9, marginBottom: 10 }}>{impConf.length + ' صنف في الملف موجود مسبقًا. الاستيراد يُضيف الكمية المستوردة فوق الرصيد الحالي ولا يستبدله.'}<br />راجع الأرقام، وإن كانت الكمية في الملف هي العدّ الفعلي فألغِ واستخدم الجرد بدل الاستيراد.</div>
             <div className="grid" style={{ gap: 8 }}>{impConf.map(c => <div key={c.itemId} className="card" style={{ padding: '10px 12px' }} data-impconf-row={c.itemId}>
-              <div style={{ fontWeight: 700, marginBottom: 6 }}>{c.name}</div>
+              <div style={{ fontWeight: 700, marginBottom: 6 }}><span data-noi18n>{c.name}</span>{c.unit && <span style={{ fontWeight: 500, color: 'var(--dim)', fontSize: 12 }}><span aria-hidden="true">{' · '}</span>{c.unit}</span>}</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 6, fontSize: 12 }}>
                 {[[whOn(org) ? 'الرصيد الحالي (المستودع الرئيسي)' : 'الرصيد الحالي', c.cur, 'cur'], ['الكمية المستوردة', c.add, 'add'], ['الرصيد بعد الاستيراد', c.after, 'after']].map(([l, v, k]) =>
-                  <div key={k}><div style={{ color: 'var(--dim)', fontSize: 11 }}>{l}</div><div className="num" style={{ fontWeight: k === 'after' ? 700 : 500, fontSize: 14 }} {...{ ['data-impconf-' + k]: '' }}>{v}</div></div>)}
+                  <div key={k}><div style={{ color: 'var(--dim)', fontSize: 11 }}>{l}</div><div style={{ fontWeight: k === 'after' ? 700 : 500, fontSize: 14 }}><span className="num" {...{ ['data-impconf-' + k]: '' }}>{fmtQty(v)}</span>{c.unit && <span style={{ fontSize: 11.5, color: 'var(--dim)', marginInlineStart: 4 }}>{c.unit}</span>}</div></div>)}
               </div></div>)}</div>
           </div>
         </Modal>

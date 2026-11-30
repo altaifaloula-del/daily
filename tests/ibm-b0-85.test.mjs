@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { phoneKSA, phoneKSALoose, phoneKSAOk, isPhoneKSAKey, phoneKSAIntl, phoneKSASame, PHONE_KSA_RE,
-  natKnown, payNatBlockOn, payNatGaps, payNatBlock, payNatBlockMsg, payNatNames, vatRateOf, impQtyClash } from '../ibm-core.js';
+  natKnown, payNatBlockOn, payNatGaps, payNatBlock, payNatBlockMsg, payNatNames, vatRateOf, netOfPrice, vatRateInput, impQtyClash, fmtQty, autoAccrualNotice } from '../ibm-core.js';
 import { buildEngine } from './build-engine.mjs';
 const E = await buildEngine();
 
@@ -120,6 +120,12 @@ test('الجنسية: الأتمتة (payrollAccrualApply) تحترم المنع
   assert.deepEqual(on.entries, []); assert.deepEqual(on.natBlock.map(x => x.id), ['e2']); assert.match(on.msg, /لم يُرحَّل الاستحقاق — 1 موظف/);
   const fixed = E.payrollAccrualApply({ ledgerEntries: [], advances: [] }, { ...org, payrollCfg: { blockUnknownNat: true }, employees: [emp('e1', 'saudi'), emp('e2', 'nonSaudi')] }, '2026-10');
   assert.equal(fixed.entries.length, 2, 'بعد تحديد الجنسية ⇒ يُرحَّل');
+  // مراجعة المحاسبة (3): الأتمتة لا تمر بصمت — إشعار بالسبب، والشهر كله لا يُرحَّل (لا ترحيل جزئي)
+  assert.equal(autoAccrualNotice(on, '2026-10'), 'استحقاق رواتب 2026-10 (تلقائي): ' + on.msg);
+  assert.equal(autoAccrualNotice(off, '2026-10'), ''); assert.equal(autoAccrualNotice(null, '2026-10'), '');
+  assert.deepEqual(on.next.ledgerEntries, [], 'لا قيد لأي موظف — حتى معروف الجنسية (الحالة كما هي)');
+  const src = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  assert.ok(src.includes("if (pre && pre.natBlock) say(autoAccrualNotice(pre, pm), 'no');"), 'المستدعي الآلي يُظهر السبب');
 });
 
 test('الجنسية: حساب التأمينات لم يتغير — غير المحدد بنِسَب السعودي القديم وبلا سقف (بانتظار التحقق الرسمي)', () => {
@@ -132,24 +138,46 @@ test('الجنسية: حساب التأمينات لم يتغير — غير ا�
   assert.deepEqual([blocked.gEmp, blocked.gEr], [u.gEmp, u.gEr], 'المفتاح لا يمس الحساب');
 });
 
-test('الضريبة: vatRateOf — الصفر المحفوظ يُحترم، و15 لغير المحفوظ، وكل نسبة غير صفرية كما كانت مع `|| 15`', () => {
+test('الضريبة (قرار المالك): vatRateOf = `Number(rate) || 15` كبقية المنصة — الصفر يُعامَل 15', () => {
   const OLD = (tc) => Number((tc || {}).rate) || 15;
-  for (const r of [15, 5, 10, 0.5, 50, '15', '5', ' 12 ', -3]) assert.equal(vatRateOf({ rate: r }), OLD({ rate: r }), JSON.stringify(r));
-  assert.equal(vatRateOf({ rate: 0 }), 0); assert.equal(vatRateOf({ rate: '0' }), 0);
-  for (const tc of [null, undefined, {}, { rate: null }, { rate: '' }, { rate: '  ' }, { rate: 'abc' }, { rate: false }, { rate: true }, { rate: NaN }]) assert.equal(vatRateOf(tc), 15, JSON.stringify(tc));
-  // netOf في المخزون: سعر 23 شامل
-  const netOf = (tc, p) => tc.enabled ? Math.round(p / (1 + vatRateOf(tc) / 100) * 100) / 100 : p;
-  assert.equal(netOf({ enabled: true, rate: 15 }, 23), 20); assert.equal(netOf({ enabled: true }, 23), 20); assert.equal(netOf({ enabled: true, rate: 0 }, 23), 23); assert.equal(netOf({ enabled: false, rate: 15 }, 23), 23);
+  for (const tc of [{ rate: 15 }, { rate: 5 }, { rate: '15' }, { rate: 0 }, { rate: '0' }, { rate: '' }, {}, null, undefined, { rate: 'abc' }, { rate: -3 }, { rate: 0.5 }])
+    assert.equal(vatRateOf(tc), OLD(tc), JSON.stringify(tc));
+  assert.equal(netOfPrice({ enabled: true, rate: 15 }, 23), 20); assert.equal(netOfPrice({ enabled: true, rate: 0 }, 23), 20, 'الصفر = 15 كما في نقطة البيع');
+  assert.equal(netOfPrice({ enabled: false, rate: 15 }, 23), 23);
   const inv = fs.readFileSync(new URL('../mods/inv/Inventory.jsx', import.meta.url), 'utf8');
-  assert.ok(inv.includes('Math.round(p / (1 + vatRateOf(taxCfg) / 100) * 100) / 100'), 'netOf يستعمل vatRateOf');
-  assert.ok(!/taxCfg\.rate\) \|\| 15/.test(inv), 'لا `|| 15` في netOf');
+  assert.ok(inv.includes('const netOf = (p) => netOfPrice(taxCfg, p);'));
+});
+
+test('الضريبة: صافي السعر في المخزون (netOf) يطابق هندسة القائمة (menuEngineering) لكل نسبة محفوظة', () => {
+  for (const taxCfg of [{ enabled: true, rate: 15 }, { enabled: true, rate: 0 }, { enabled: true }, { enabled: true, rate: '' }, { enabled: true, rate: 5 }, { enabled: false, rate: 15 }]) {
+    const org = { taxCfg, items: [{ id: 'i1', name: 'لحم', unit: 'كجم', cost: 10, isActive: true }], products: [{ id: 'p1', name: 'برجر', sellPrice: 23, parts: [{ itemId: 'i1', qty: 0.2 }] }, { id: 'p2', name: 'عصير', sellPrice: 12.5, parts: [{ itemId: 'i1', qty: 0.1 }] }] };
+    const ops = { productSales: [{ id: 'ps1', branchId: 'b1', from: '2026-10-01', to: '2026-10-31', lines: [{ productId: 'p1', qty: 10 }, { productId: 'p2', qty: 4 }] }] };
+    const M = E.menuEngineering(org, ops, { from: '2026-10-01', to: '2026-10-31' });
+    assert.equal(M.rows.length, 2, JSON.stringify(taxCfg));
+    for (const r of M.rows) assert.equal(netOfPrice(taxCfg, r.price), r.net, JSON.stringify(taxCfg) + ' ' + r.name);
+  }
+});
+
+test('الضريبة (قرار المالك): حقل النسبة — التفريغ لا يحفظ، والصفر الصريح يحتاج تأكيدًا، والنسب الأخرى كما كانت', () => {
+  for (const t of ['', ' ', '.', 'abc', '%']) assert.equal(vatRateInput(t).kind, 'empty', JSON.stringify(t));
+  for (const t of ['0', '0.', '0.0', '00', '٠', '۰', '0%']) assert.equal(vatRateInput(t).kind, 'zero', JSON.stringify(t));
+  for (const [t, v] of [['15', 15], ['5', 5], ['0.5', 0.5], ['١٥', 15], ['12٫5', 12.5], ['50', 50], ['15%', 15]]) assert.deepEqual([vatRateInput(t).kind, vatRateInput(t).v], ['ok', v], t);
+  for (const t of ['51', '100', '1.2.3']) assert.equal(vatRateInput(t).kind, 'bad', t);
+  const src = fs.readFileSync(new URL('../mods/acct/VatRateField.jsx', import.meta.url), 'utf8');
+  assert.match(src, /if \(c\.kind === 'ok'\) saveTax\(/, 'الحفظ أثناء الكتابة للنسبة الصالحة غير الصفرية فقط');
+  assert.equal((src.match(/rate: 0 \}/g) || []).length, 1, 'حفظ الصفر في موضع واحد');
+  assert.match(src, /const saveZero = async \(\) => \{ setAsk\(false\); await saveTax\(\{ \.\.\.taxCfg, rate: 0 \}/, 'الصفر من زر التأكيد وحده');
+  assert.doesNotMatch(src, /window\.confirm/);
+  const acc = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(acc, /Number\(e\.target\.value\.replace\(\/\[\^\\d\.\]\/g, ''\)\) \|\| 0; if \(v >= 0 && v <= 50\) saveTax/, 'المسار القديم (التفريغ ⇒ 0) أُزيل');
 });
 
 test('الاستيراد: impQtyClash — الأصناف الموجودة بكمية فقط، والحالي والمستورد وما بعده (إضافة لا استبدال)', () => {
   const bal = { i1: 12.5, i2: 0 };
-  const rows = [{ name: 'لحم', qty: 10, ex: { id: 'i1', name: 'لحم غنم' } }, { name: 'جديد', qty: 5 }, { name: 'طماطم', qty: 3.3333, ex: { id: 'i2', name: 'طماطم' } }, { name: 'صفر', qty: 0, ex: { id: 'i3', name: 'صفر' } }];
+  const rows = [{ name: 'لحم', qty: 10, ex: { id: 'i1', name: 'لحم غنم' } }, { name: 'جديد', qty: 5 }, { name: 'طماطم', qty: 3.3333, ex: { id: 'i2', name: 'طماطم', unit: 'كجم' } }, { name: 'صفر', qty: 0, ex: { id: 'i3', name: 'صفر' } }];
   assert.deepEqual(impQtyClash(rows, (id) => bal[id] || 0), [
-    { itemId: 'i1', name: 'لحم غنم', cur: 12.5, add: 10, after: 22.5 }, { itemId: 'i2', name: 'طماطم', cur: 0, add: 3.333, after: 3.333 }]);
+    { itemId: 'i1', name: 'لحم غنم', unit: '', cur: 12.5, add: 10, after: 22.5 }, { itemId: 'i2', name: 'طماطم', unit: 'كجم', cur: 0, add: 3.333, after: 3.333 }]);
+  assert.deepEqual([fmtQty(1234.5), fmtQty(3.3333), fmtQty(0), fmtQty(-2)], ['1,234.5', '3.333', '0', '-2']);
   assert.deepEqual(impQtyClash([{ name: 'جديد', qty: 5 }], () => 9), [], 'الجديد لا يحتاج تأكيدًا');
   assert.deepEqual(impQtyClash(null, null), []);
   assert.equal(impQtyClash([{ qty: 1, ex: { id: 'i1', name: 'x' } }], () => -2)[0].after, -1, 'الرصيد السالب يظهر كما هو');
