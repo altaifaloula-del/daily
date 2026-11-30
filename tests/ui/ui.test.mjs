@@ -6355,6 +6355,139 @@ test('v56.78.1 عدّاد قراءات قاعدة البيانات: لمسؤول
   }
 });
 
+/* v56.81 — مكافأة نهاية الخدمة: التفصيل الشفاف من المحرك الموحّد، والسبب يغيّر النسبة، وإعادة احتساب المخصص مقترح لا يُسجَّل إلا بالتفعيل والتأكيد */
+const eosbShots = () => { const d = process.env.EOSB81_SHOTS ? path.resolve(root, process.env.EOSB81_SHOTS) : path.join(cache, 'eosb81'); fs.mkdirSync(d, { recursive: true }); return d; };
+const eosbEmp = { id: 'e9', name: 'موظف تجريبي', branchId: 'b1', jobTitle: 'محاسب', baseSalary: 5000, housingAllowance: 1000, hireDate: '2015-01-01', status: 'active' };
+test('v56.81 نهاية الخدمة: تفصيل المدة والأجر والخمس الأولى وما بعدها والنسبة بالسبب والصافي، والحساب القديم للمقارنة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 2200 }, deviceScaleFactor: 2 }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => window.setOrg(g => ({ ...g, employees: [...g.employees, x] })), eosbEmp); await p.waitForTimeout(300);
+  await p.click('[data-eosb-open="e9"]'); await p.waitForSelector('[data-eosb-breakdown]');
+  await p.fill('[data-eosb-end]', '2024-12-31'); await p.selectOption('[data-eosb-reason]', 'resignation'); await p.fill('[data-eosb-leave]', '10'); await p.waitForTimeout(200);
+  const row = (k) => p.locator(`[data-eosb-row="${k}"]`).innerText();
+  assert.match(await row('years'), /10\.0000/); assert.match(await row('days'), /3653/);
+  assert.match(await row('wage'), /6,000\.00/); assert.match(await row('first5'), /15,000\.00/); assert.match(await row('after5'), /30,000\.00/);
+  assert.match(await row('frac'), /كاملة/, '10 سنوات بالضبط ⇒ كاملة رغم الاستقالة'); assert.match(await row('statutory'), /45,000\.00/);
+  assert.match(await row('due-leave'), /2,000\.00/); assert.match(await row('net'), /47,000\.00/);
+  assert.match(await row('legacy'), /29,994\.5\d/, 'القديم كان يعطي الثلثين لأن 3,652 ÷ 365.25 < 10');
+  assert.match(await p.locator('[data-eosb-flags]').innerText(), /تحققًا نظاميًا/);
+  await p.locator('[data-eosb-breakdown]').click({ position: { x: 5, y: 5 } }); await p.waitForTimeout(150);   // إغلاق تلميح الرقم قبل اللقطة
+  await p.locator('.modal').screenshot({ path: path.join(eosbShots(), 'eosb-breakdown-desktop-ar.png') });
+  await p.selectOption('[data-eosb-reason]', 'art80'); await p.waitForTimeout(150);
+  assert.match(await row('statutory'), /\b0\.00\s*$/); assert.match(await row('net'), /2,000\.00/, 'م80: لا مكافأة ويبقى بدل الإجازة');
+  await p.selectOption('[data-eosb-reason]', 'marriage'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-eosb-event]').count(), 1, 'م87 يطلب تاريخ الزواج');
+  await p.fill('[data-eosb-event]', '2024-09-01'); await p.waitForTimeout(150); assert.match(await row('statutory'), /45,000\.00/);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2);
+  assert.deepEqual(errs, []); await ctx.close();
+  // الجوال والإنجليزية
+  const m = await open({ ...devices['iPhone 13'], viewport: { width: 390, height: 2600 } }, 'live/Hub/admin/hr:payroll');
+  await m.p.evaluate((x) => window.setOrg(g => ({ ...g, employees: [...g.employees, x] })), eosbEmp); await m.p.waitForTimeout(300);
+  await m.p.click('[data-eosb-open="e9"]'); await m.p.waitForSelector('[data-eosb-breakdown]'); await m.p.fill('[data-eosb-end]', '2024-12-31'); await m.p.fill('[data-eosb-leave]', '10'); await m.p.locator('[data-eosb-breakdown]').click({ position: { x: 5, y: 5 } }); await m.p.waitForTimeout(200);
+  assert.ok(await m.p.locator('[data-eosb-breakdown]').evaluate(el => el.scrollWidth - el.clientWidth) <= 2, 'التفصيل لا يتجاوز عرض البطاقة');
+  assert.ok(await m.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, 'الجوال بلا تجاوز');
+  await m.p.locator('[data-eosb-breakdown]').screenshot({ path: path.join(eosbShots(), 'eosb-breakdown-mobile-ar.png') });
+  assert.deepEqual(m.errs, []); await m.ctx.close();
+  const ec = await browser.newContext({ viewport: { width: 1300, height: 2200 }, deviceScaleFactor: 2 }); await ec.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const ep = await ec.newPage(); const eerr = []; ep.on('pageerror', e => eerr.push(e.message)); ep.on('dialog', d => d.accept().catch(() => {}));
+  await ep.goto(base + 'live/Hub/admin/hr:payroll'); await ep.waitForTimeout(800); await settle(ep);
+  await ep.evaluate((x) => window.setOrg(g => ({ ...g, employees: [...g.employees, x] })), eosbEmp); await ep.waitForTimeout(300);
+  await ep.click('[data-eosb-open="e9"]'); await ep.waitForSelector('[data-eosb-breakdown]'); await ep.fill('[data-eosb-end]', '2024-12-31'); await ep.fill('[data-eosb-leave]', '10'); await ep.locator('[data-eosb-breakdown]').click({ position: { x: 5, y: 5 } }); await ep.waitForTimeout(800);
+  const et = await ep.locator('[data-eosb-breakdown]').innerText();
+  for (const w of ['First five years: half a month per year', 'Full award', 'Entitlement fraction', 'Net final settlement']) assert.ok(et.includes(w), 'EN: ' + w);
+  await ep.locator('.modal').screenshot({ path: path.join(eosbShots(), 'eosb-breakdown-desktop-en.png') });
+  assert.deepEqual(eerr, []); await ec.close();
+});
+
+test('v56.81 إعادة احتساب المخصص: مقترح للمراجعة، والتسجيل معطّل حتى تفعيل المحرك المصحَّح، ثم قيد تسوية واحد بتأكيد صريح', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => { window.setOrg(g => ({ ...g, employees: [x] }));
+    window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'eo', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e9', name: x.name, branchId: 'b1', amt: 44991.79 }], total: 44991.79, noPost: true }] })); }, eosbEmp);
+  await p.waitForTimeout(300);
+  assert.match(await p.locator('[data-eosb-prov-badge]').innerText(), /بالحساب القديم/, 'مطفأ افتراضيًا');
+  await p.click('[data-eosb-recalc]'); await p.waitForSelector('[data-eosb-tu]');
+  assert.match(await p.locator('[data-eosb-tu-row="e9"]').innerText(), /44,991\.79[\s\S]*45,000\.00[\s\S]*8\.21/, 'المسجّل والقديم 44,991.79 والمطلوب 45,000 والفرق 8.21');
+  assert.equal(await p.locator('[data-eosb-tu-rec]').isDisabled(), true, 'التسجيل معطّل بلا تفعيل');
+  await p.click('.modal-f button:has-text("إغلاق")'); await p.waitForTimeout(150);
+  await p.click('[data-eosb-cfg-open]'); await p.waitForSelector('[data-eosb-cfg]'); await p.check('[data-eosb-cfg-prov]'); await p.click('[data-eosb-cfg-save]'); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.eosCfg.prov81), true);
+  assert.match(await p.locator('[data-eosb-prov-badge]').innerText(), /المحرك المصحَّح/);
+  await p.click('[data-eosb-recalc]'); await p.waitForSelector('[data-eosb-tu]'); await p.click('[data-eosb-tu-rec]'); await p.waitForTimeout(400);
+  const tu = await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.trueUp).map(x => [x.kind, x.asOf, x.total, x.lines.length]));
+  assert.deepEqual(tu, [['eos_accrual', '2024-12-31', 8.21, 1]]);
+  await p.click('[data-eosb-recalc]'); await p.waitForSelector('[data-eosb-tu]');
+  assert.match(await p.locator('[data-eosb-tu]').innerText(), /لا فرق/, 'لا تكرار بعد التسوية');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.81 ملاحظات المجلس: رصيد الإجازة يتبع تاريخ الانتهاء، وإيقاف المحرك بعد الترحيل ممنوع، و3201 يتطلب سببًا، وتحذير الأيام ÷ 365', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1800 } }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => window.setOrg(g => ({ ...g, employees: [x] })), eosbEmp); await p.waitForTimeout(300);
+  await p.click('[data-eosb-open="e9"]'); await p.waitForSelector('[data-eosb-breakdown]');
+  const exp = (d) => p.evaluate((d) => String(window.__M.eosLeaveDaysAt(window.curOrg, window.cur, window.curOrg.employees[0], d)), d);
+  const shift = (k) => { const x = new Date(); x.setMonth(x.getMonth() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  for (const d of [shift(-3), shift(4)]) { await p.fill('[data-eosb-end]', d); await p.waitForTimeout(150); assert.equal(await p.inputValue('[data-eosb-leave]'), await exp(d), 'رصيد الإجازة في ' + d); }
+  assert.notEqual(await exp(shift(-3)), await exp(shift(4)));
+  await p.fill('[data-eosb-leave]', '7'); await p.fill('[data-eosb-end]', shift(-1)); await p.waitForTimeout(150);
+  assert.equal(await p.inputValue('[data-eosb-leave]'), '7', 'التعديل اليدوي لا يُستبدل');
+  await p.click('.modal-f button:has-text("إغلاق")'); await p.waitForTimeout(150);
+  // تحذير الأيام ÷ 365
+  await p.click('[data-eosb-cfg-open]'); await p.waitForSelector('[data-eosb-cfg]');
+  assert.equal(await p.locator('[data-eosb-cfg-warn]').count(), 0);
+  await p.selectOption('[data-eosb-cfg] select', 'days365'); assert.equal(await p.locator('[data-eosb-cfg-warn]').count(), 1);
+  await p.selectOption('[data-eosb-cfg] select', 'calendar'); await p.check('[data-eosb-cfg-prov]'); await p.click('[data-eosb-cfg-save]'); await p.waitForTimeout(300);
+  // مخصص مفتوح بالحساب القديم ⇒ تسوية على 3201 تتطلب سببًا
+  await p.evaluate(() => window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'eo', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e9', branchId: 'b1', amt: 44991.79 }], total: 44991.79, noPost: true }] }))); await p.waitForTimeout(300);
+  await p.click('[data-eosb-recalc]'); await p.waitForSelector('[data-eosb-tu]');
+  assert.match(await p.locator('[data-eosb-tu-disc]').innerText(), /إفصاح/);
+  await p.selectOption('[data-eosb-tu-dc]', '3201'); await p.waitForTimeout(100);
+  assert.equal(await p.locator('[data-eosb-tu-rec]').isDisabled(), true, 'بلا سبب');
+  await p.fill('[data-eosb-tu-why]', 'خطأ جوهري في فترات سابقة'); await p.waitForTimeout(100);
+  await p.click('[data-eosb-tu-rec]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.trueUp).map(x => [x.dc, x.dcWhy, x.total])), [['3201', 'خطأ جوهري في فترات سابقة', 8.21]]);
+  // إيقاف المحرك بعد الترحيل به ممنوع
+  await p.click('[data-eosb-cfg-open]'); await p.waitForSelector('[data-eosb-cfg]'); await p.uncheck('[data-eosb-cfg-prov]'); await p.click('[data-eosb-cfg-save]'); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.eosCfg.prov81), true, 'بقي مفعّلًا');
+  assert.match(String(await say(p)), /لا يُوقف المحرك المصحَّح بعد الترحيل به/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.81 قرار المالك: اتفاق الطرفين — حقل المبلغ المتفق عليه يظهر للسبب وحده ويحل محل المحسوب مع مرجع المستند', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1800 } }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => window.setOrg(g => ({ ...g, employees: [x] })), eosbEmp); await p.waitForTimeout(300);
+  await p.click('[data-eosb-open="e9"]'); await p.waitForSelector('[data-eosb-breakdown]'); await p.fill('[data-eosb-end]', '2024-12-31');
+  assert.equal(await p.locator('[data-eosb-agreed]').count(), 0);
+  await p.selectOption('[data-eosb-reason]', 'mutual'); await p.fill('[data-eosb-agreed]', '50000'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-eosb-row="agreed"]').count(), 0, 'بلا مرجع لا يُعتمد'); assert.match(await p.locator('[data-eosb-flags]').innerText(), /بلا مرجع/);
+  await p.fill('[data-eosb-agreed-ref]', 'اتفاق إنهاء 7'); await p.waitForTimeout(150);
+  assert.match(await p.locator('[data-eosb-row="computed"]').innerText(), /45,000\.00/); assert.match(await p.locator('[data-eosb-row="agreed"]').innerText(), /اتفاق إنهاء 7[\s\S]*50,000\.00/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.81 المجلس: مبلغ اتفاق أقل من النظامي — الصرف موقوف حتى يعتمده شخص آخر من المالية', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1800 } }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => { window.setOrg(g => ({ ...g, employees: [x], users: [...g.users, { id: 'u10', name: 'ليلى', email: 'f@x.sa', role: 'finance_department' }] }));
+    window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'eo', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e9', branchId: 'b1', amt: 44991.79 }], total: 44991.79, noPost: true }] })); }, eosbEmp);
+  const fillIn = async () => { await p.click('[data-eosb-open="e9"]'); await p.waitForSelector('[data-eosb-breakdown]'); await p.fill('[data-eosb-end]', '2024-12-31');
+    await p.selectOption('[data-eosb-reason]', 'mutual'); await p.fill('[data-eosb-agreed]', '30000'); await p.fill('[data-eosb-agreed-ref]', 'اتفاق إنهاء 9'); await p.waitForTimeout(150); };
+  await p.waitForTimeout(300); await fillIn();
+  await p.click('.modal-f button:has-text("تسجيل الصرف")'); await p.waitForTimeout(300);
+  assert.match(String(await say(p)), /يحتاج اعتمادًا ثانيًا/); assert.equal(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'eos_pay').length), 0);
+  await p.click('[data-eosb-agree-req]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-eosb-agree-wait]').count(), 1, 'المُدخِل لا يعتمد');
+  await p.evaluate(() => window.as('fin')); await p.waitForTimeout(400); await fillIn();
+  await p.click('[data-eosb-agree-ap]'); await p.waitForTimeout(300);
+  assert.match(await p.locator('[data-eosb-agree-ok]').innerText(), /ليلى/);
+  assert.deepEqual(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'eos_agree_ok').map(x => [x.by, x.role])), [['u10', 'finance_department']]);
+  // الدور الحالي: لو تغيّر دور المعتمد يسقط الاعتماد
+  await p.evaluate(() => window.setOrg(g => ({ ...g, users: g.users.map(u => u.id === 'u10' ? { ...u, role: 'accountant' } : u) }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-eosb-agree-ok]').count(), 0, 'تغيّر الدور ⇒ لا اعتماد');
+  await p.click('.modal-f button:has-text("إغلاق")'); await p.waitForTimeout(150);
+  // إعدادات نهاية الخدمة: للاطلاع فقط لغير مسؤول النظام
+  await p.click('[data-eosb-cfg-open]'); await p.waitForSelector('[data-eosb-cfg]');
+  assert.equal(await p.locator('[data-eosb-cfg-ro]').count(), 1); assert.equal(await p.locator('[data-eosb-cfg-save]').count(), 0); assert.equal(await p.locator('[data-eosb-cfg-prov]').isDisabled(), true);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 /* v56.80 (قرار المالك 2026-11-29) — تفاعل المرور موحّد لكل السمات: تكبير ≤1.04 وظل وحد، بلا تكبير إضافي للأيقونة، وتباين اسم التطبيق ≥ 4.5:1 فاتحًا وداكنًا */
 test('v56.80 تفاعل المرور موحّد لكل السمات (فاتح وداكن) مع تباين الاسم', async () => {
   const THEMES = ['restpro', 'mizan', 'royal', 'glass', 'minimal', 'elevated', 'corporate', 'saudi', 'neon', 'desert', 'pastel', 'paper', 'carbon'];

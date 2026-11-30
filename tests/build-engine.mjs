@@ -79,7 +79,9 @@ export const ENGINE_EXPORTS = ['invIsCvPay', 'invPaysWithLegacy', 'legacyPayScan
   'FI_KINDS', 'FI_CASH_ADV', 'FI_VOID_MIN', 'FI_AR', 'FI_MSG', 'FI_MONTH_MSG', 'FI_ROLE_MSG', 'FI_VOIDED_MSG', 'FI_TRS_NEED_MSG', 'finImmutOn', 'fiVoided', 'fiLive', 'fiPaidMonth', 'fiClass', 'fiLocked', 'fiHeld',
   'fiSame', 'fiIsVoidOf', 'fiCanVoid', 'fiVoidOf', 'fiVoidApply', 'fiReversal', 'fiRevOk', 'fiBlock', 'fiBlockMsg', 'fiToggleOrg', 'fiTrsToggleOrg', 'fiAskReason', 'FI_REASON_MSG',
   'CLOUD_ERR_AR', 'cloudErrCode', 'cloudSaveErrMsg', 'opsrBusy', 'eosState', 'fiRaw', 'fiRepostDate', 'fiPayVoidRows', 'fiPayVoidBlock', 'FI_PAYVOID_LBL',
-  'FI_CASH_HINT', 'FI_ADJ_HINT', 'FI_PAID_MSG', 'FI_PARTIAL_MSG', 'FI_REC_MSG', 'fiAdvPaid', 'fiAdjMonth', 'fiAdjItem', 'fiFreeId', 'fiCashAcc', 'fiRecDate', 'fiRecMsg', 'fiIsRealloc', 'fiPayMonthIds', 'fiPayMonthBlock', 'fiPayMonthVoid', 'fiReallocApply', 'fiAddNew', 'opstFixPlan', 'opstFixExec', 'mizanPlan'];
+  'FI_CASH_HINT', 'FI_ADJ_HINT', 'FI_PAID_MSG', 'FI_PARTIAL_MSG', 'FI_REC_MSG', 'fiAdvPaid', 'fiAdjMonth', 'fiAdjItem', 'fiFreeId', 'fiCashAcc', 'fiRecDate', 'fiRecMsg', 'fiIsRealloc', 'fiPayMonthIds', 'fiPayMonthBlock', 'fiPayMonthVoid', 'fiReallocApply', 'fiAddNew', 'opstFixPlan', 'opstFixExec', 'mizanPlan',
+  // v56.81 — محرك مكافأة نهاية الخدمة (eosb-core.js) وربطه بالمخصص والتسوية
+  'eosAccrualLines', 'eosLeaveDaysAt', 'eosProvOffBlock', 'EOS_AGREE_APPROVERS', 'eosAgreeNeeds', 'eosAgreeState', 'eosAgreeCanApprove', 'lvRequired', 'lvState', 'lvAccrualLines', 'eosAccrualCompare', 'eosLastAsOf', 'eosTrueUpPlan', 'eosSettle', 'eosLegacySettle', 'eosCtx', 'eosbCfg', 'eosbCalc', 'eosbProvisionAt', 'eosbService', 'eosbWage', 'eosbFull', 'eosbUnpaidExcluded', 'eosbReason', 'eosbRuleset', 'eosbYmdTxt', 'EOSB_REASONS', 'EOSB_RULESETS', 'EOSB_WAGE_PARTS', 'EOSB_METHODS', 'EOSB_VER'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

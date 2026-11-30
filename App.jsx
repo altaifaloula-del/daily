@@ -25,6 +25,7 @@ import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/Logi
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
 import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
+import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
 import { GripVertical } from 'lucide-react';
@@ -1843,11 +1844,16 @@ function lvState(ops) {
   const L = (fiLive(ops).ledgerEntries || []).filter(x => x.kind === 'lv_open' || x.kind === 'lv_accrual');
   const open = L.find(x => x.kind === 'lv_open') || null; const months = new Set(L.filter(x => x.kind === 'lv_accrual').map(x => x.month)); const bal = {};
   L.forEach(x => (x.lines || []).forEach(l => { bal[l.empId] = Math.round(((bal[l.empId] || 0) + (Number(l.amt) || 0)) * 100) / 100; }));
+  // v56.81 (المجلس): مخالصة صُرف بدل إجازتها من المخصص (lvProv) تستهلك رصيد الموظف كله — لا يُرد مرة أخرى في ترحيل لاحق
+  (ops.ledgerEntries || []).forEach(x => { if (x.kind === 'eos_pay' && x.lvProv) bal[x.empId] = 0; });
   return { open, months, bal, from: open ? open.month : '' };
 }
 function lvRequired(org, ops, e, D) {
   if (!e.hireDate && !e.leaveOpening) return 0;
-  if (eosState(ops).paid[e.id] && (eosState(ops).paid[e.id].date || '') <= D) return 0;
+  const pd = eosState(ops).paid[e.id];
+  // v56.81 (المجلس): مخالصة صُرف بدل إجازتها من المخصص (lvProv) — الفرق قُيّد على 5204 في قيد الصرف نفسه، فلا مخصص مطلوب لأي تاريخ
+  //   (ولو رُحّل شهر سابق بعد الصرف لما نشأ سطر وهمي دائن 2204 لا يُعكس أبدًا)
+  if (pd && (pd.lvProv || (pd.date || '') <= D)) return 0;
   const b = leaveBalance(org, ops, e, D); return Math.max(0, Math.round(b.balance * lvDaily(e) * 100) / 100);
 }
 function lvAccrualLines(org, ops, D) {
@@ -1865,11 +1871,16 @@ const eosFullAmt = (wage, years) => years <= 5 ? wage * 0.5 * years : wage * (2.
 const eosEntitledAmt = (wage, years, reason) => { const full = eosFullAmt(wage, years); if (reason === 'termination') return full; if (years < 2) return 0; if (years < 5) return full / 3; if (years < 10) return full * 2 / 3; return full; };
 const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return isoD(new Date(y, mo, 0)); };
 // المخصص المطلوب للموظف في تاريخ D — الخدمة تتوقف عند تاريخ انتهائها
-function eosCumAt(e, D) {
+// v56.81: ctx = { cfg: eosbCfg(org), ops } — المحرك المصحَّح (eosb-core.js) فقط إن فعّلت المنشأة org.eosCfg.prov81 (مطفأ افتراضيًا)؛
+//   بلا ctx أو بلا تفعيل = الحساب القديم حرفيًا (القيود المرحّلة لا تتغير). mode: 'legacy' | 'v81' يفرض أحدهما (للمقارنة).
+function eosCumAt(e, D, ctx, mode) {
   if (!e || !e.hireDate || e.hireDate > D) return 0;
+  const v81 = mode === 'v81' || (mode !== 'legacy' && !!(ctx && ctx.cfg && ctx.cfg.prov81));
+  if (v81) return eosbProvisionAt(e, D, (ctx && ctx.cfg) || eosbCfg(null), ctx && ctx.ops);
   const end = (e.isActive === false && e.endDate && e.endDate < D) ? e.endDate : D;
   return Math.round(eosFullAmt(eosWageOf(e), eosYears(e.hireDate, end)) * 100) / 100;
 }
+const eosCtx = (org, ops) => ({ cfg: eosbCfg(org), ops });
 function eosState(ops) {
   const L = (fiLive(ops).ledgerEntries || []).filter(x => x.kind === 'eos_open' || x.kind === 'eos_accrual' || x.kind === 'eos_pay');
   const open = L.find(x => x.kind === 'eos_open') || null;
@@ -1880,13 +1891,77 @@ function eosState(ops) {
   return { open, months, bal, paid, from: open ? open.month : '' };
 }
 // أسطر ترحيل شهر: الفرق بين المطلوب في نهاية الشهر والرصيد المسجّل لكل موظف لم تُصرف مخالصته
-function eosAccrualLines(org, ops, month) {
-  const ST = eosState(ops), D = monthEnd(month);
+function eosAccrualLines(org, ops, month, mode) {
+  const ST = eosState(ops), D = monthEnd(month), X = eosCtx(org, ops);
   return (org.employees || []).filter(e => !ST.paid[e.id] && e.hireDate && e.hireDate <= D).map(e => {
-    const cum = eosCumAt(e, D), amt = Math.round((cum - (ST.bal[e.id] || 0)) * 100) / 100;
+    const cum = eosCumAt(e, D, X, mode), amt = Math.round((cum - (ST.bal[e.id] || 0)) * 100) / 100;
     return { empId: e.id, name: e.name, branchId: e.branchId || '', cum, amt };
   }).filter(l => Math.abs(l.amt) > 0.004);
 }
+/* v56.81 — مقارنة ترحيل الشهر بالحساب القديم والمصحَّح: إن اختلفا يُعرض الفرق ويُطلب تأكيد صريح قبل الترحيل (لا إعادة ترحيل صامتة) */
+function eosAccrualCompare(org, ops, month) {
+  const t = (L) => Math.round(L.reduce((a, l) => a + l.amt, 0) * 100) / 100;
+  const legacy = t(eosAccrualLines(org, ops, month, 'legacy')), v81 = t(eosAccrualLines(org, ops, month, 'v81'));
+  return { legacy, v81, diff: Math.round((v81 - legacy) * 100) / 100 };
+}
+/** تاريخ آخر مخصص مُرحَّل (نهاية آخر شهر شهري، أو تاريخ الافتتاحي) — أساس «إعادة احتساب المخصص» */
+function eosLastAsOf(ops) {
+  const ST = eosState(ops); if (!ST.open) return '';
+  const ms0 = [...ST.months].filter(m => /^\d{4}-\d{2}$/.test(m)).sort(); return ms0.length ? monthEnd(ms0[ms0.length - 1]) : (ST.open.asOf || '');
+}
+/** v56.81 «إعادة احتساب المخصص»: المطلوب بالمحرك المصحَّح في asOf مقابل الرصيد المسجّل لكل موظف لم تُصرف مخالصته — مقترح للمراجعة فقط؛
+ *  القيود المرحّلة لا تُمس، والتسوية (إن اعتُمدت) قيد جديد في فترة مفتوحة. */
+function eosTrueUpPlan(org, ops, asOf) {
+  const ST = eosState(ops), D = asOf || eosLastAsOf(ops); if (!ST.open || !D) return { asOf: D, lines: [], total: 0, legacyTotal: 0 };
+  const X = eosCtx(org, ops);
+  const lines = (org.employees || []).filter(e => !ST.paid[e.id] && e.hireDate && e.hireDate <= D).map(e => {
+    const bal = ST.bal[e.id] || 0, legacy = eosCumAt(e, D, X, 'legacy'), req = eosCumAt(e, D, X, 'v81');
+    return { empId: e.id, name: e.name, branchId: e.branchId || '', bal, legacy, req, cum: req, amt: Math.round((req - bal) * 100) / 100 };
+  }).filter(l => Math.abs(l.amt) > 0.004);
+  const s = (k) => Math.round(lines.reduce((a, l) => a + l[k], 0) * 100) / 100;
+  return { asOf: D, lines, total: s('amt'), legacyTotal: Math.round(lines.reduce((a, l) => a + (l.legacy - l.bal), 0) * 100) / 100 };
+}
+/** v56.81 (المجلس) — رصيد الإجازة في تاريخ انتهاء الخدمة (لا اليوم): يُحسب لتاريخ النهاية ويُعاد عند تغييره */
+function eosLeaveDaysAt(org, ops, e, D) {
+  if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(String(D || ''))) return 0;
+  const b = leaveBalance(org, ops, e, D); return b && b.ok && b.balance > 0 ? Math.round(b.balance * 100) / 100 : 0;
+}
+/** v56.81 (المجلس) — إيقاف المحرك المصحَّح بعد ترحيل به ممنوع: الترحيل التالي بالحساب القديم سيعكس الفرق صامتًا.
+ *  يعيد عدد الترحيلات بالمحرك المصحَّح ومبلغ العكس المتوقع (القديم − المسجّل حتى آخر شهر مُرحَّل) للشرح. */
+function eosProvOffBlock(org, ops) {
+  const n = (ops.ledgerEntries || []).filter(x => (x.kind === 'eos_accrual' || x.kind === 'eos_open') && (x.eng === 'v81' || x.trueUp)).length;   // الافتتاحي والاستكمال عند الصرف أيضًا
+  if (!n) return { blocked: false, n: 0, reversal: 0 };
+  const ST = eosState(ops), D = eosLastAsOf(ops), X = eosCtx(org, ops);
+  const rev = (org.employees || []).filter(e => !ST.paid[e.id] && e.hireDate && D && e.hireDate <= D).reduce((a, e) => a + eosCumAt(e, D, X, 'legacy') - (ST.bal[e.id] || 0), 0);
+  return { blocked: true, n, reversal: Math.round(rev * 100) / 100, asOf: D };
+}
+/** v56.81 (توصية المجلس، بانتظار تأكيد المالك) — مبلغ اتفاق الطرفين الأقل من المكافأة النظامية يحتاج اعتمادًا ثانيًا
+ *  من المالية أو الإدارة العليا أو مسؤول النظام، غير من أدخله، قبل تسجيل الصرف. الطلب والاعتماد سجلان مُلحقان في ledgerEntries
+ *  (kind: eos_agree / eos_agree_ok) بلا أثر محاسبي، ويُسجَّلان في سجل التدقيق. */
+const EOS_AGREE_APPROVERS = ['finance_department', 'general_management', 'system_admin'];
+// v56.81 (قرار المالك 2026-11-29): أي اختلاف عن المكافأة النظامية — أقل (حماية حق العامل، م8) أو أعلى (صرف إضافي لا يقرره شخص واحد) — يحتاج اعتمادًا ثانيًا
+const eosAgreeNeeds = (c) => !!(c && c.ok && c.agreed && Math.abs(c.agreed.amt - c.computed) > 0.004);
+/** v56.81 (المراجعة الأمنية): المعتمد يُتحقق منه بدوره **الحالي** في مستخدمي المنشأة (لا بالدور المكتوب في السجل)،
+ *  نشطًا، ومن الأدوار المخوّلة، وغير من طلب — وإلا فلا اعتماد. بلا org ⇒ لا اعتماد. */
+const eosAgreeValidAppr = (org, req, x) => { const u = ((org && org.users) || []).find(v => v && v.id === x.by);
+  return !!(u && u.isActive !== false && EOS_AGREE_APPROVERS.includes(u.role) && x.by && x.by !== req.by); };
+function eosAgreeState(ops, empId, c, org) {
+  if (!eosAgreeNeeds(c)) return { need: false, req: null, ok: true, appr: null };
+  const L = (ops && ops.ledgerEntries) || [];
+  const req = L.filter(x => x.kind === 'eos_agree' && x.empId === empId && Math.abs((Number(x.amt) || 0) - c.agreed.amt) < 0.005 && x.ref === c.agreed.ref && x.endDate === c.endDate && Math.abs((Number(x.computed) || 0) - c.computed) < 0.005)
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
+  const appr = req ? L.find(x => x.kind === 'eos_agree_ok' && x.reqId === req.id && eosAgreeValidAppr(org, req, x)) || null : null;
+  return { need: true, req, ok: !!appr, appr };
+}
+const eosAgreeCanApprove = (me, req) => !!(me && req && EOS_AGREE_APPROVERS.includes(me.role) && me.id && me.id !== req.by);
+/** v56.81 — التسوية بالمحرك (للواجهة): تجمع الإعداد والإجازات بلا أجر من البيانات */
+const eosSettle = (org, ops, a) => eosbCalc({ ...a, ops, cfg: eosbCfg(org) });
+/** الحساب القديم (قبل v56.81) للمقارنة الشفافة فقط: 365.25 يومًا ونهاية غير شاملة وسببان */
+function eosLegacySettle(e, endDate, reason) {
+  const w = eosWageOf(e), y = eosYears(e.hireDate, endDate), lr = reason === 'resignation' ? 'resignation' : 'termination';
+  return { years: y, wage: w, full: Math.round(eosFullAmt(w, y) * 100) / 100, entitled: Math.round(eosEntitledAmt(w, y, lr) * 100) / 100 };
+}
+export { EOS_AGREE_APPROVERS, eosAgreeNeeds, eosAgreeState, eosAgreeCanApprove, eosLeaveDaysAt, eosProvOffBlock, eosAccrualCompare, eosLastAsOf, eosTrueUpPlan, eosSettle, eosLegacySettle, eosCtx, eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER };   // v56.81
 
 // v30.7 — العنوان الوطني السعودي (سبل): رقم المبنى، الشارع، الحي، المدينة، الرمز البريدي، الرقم الإضافي، الوحدة، العنوان المختصر
 const NA_F = [['bldg', 'رقم المبنى', '4 أرقام', 4], ['street', 'اسم الشارع', '', 0], ['district', 'الحي', '', 0], ['city', 'المدينة', '', 0], ['zip', 'الرمز البريدي', '5 أرقام', 5], ['addl', 'الرقم الإضافي', '4 أرقام', 4], ['unit', 'رقم الوحدة (اختياري)', '', 0], ['short', 'العنوان المختصر (اختياري)', 'مثل RRRD2929', 0]];
@@ -3465,8 +3540,8 @@ function buildAccounting(org, ops) {
     (x.lines || []).forEach(l => { const v = Number(l.amt) || 0; eosBal[l.empId] = (eosBal[l.empId] || 0) + v; byBr[l.branchId || ''] = (byBr[l.branchId || ''] || 0) + v; });
     if (x.kind === 'eos_open' && x.noPost) return;
     Object.entries(byBr).forEach(([br, v]) => { v = Math.round(v * 100) / 100; if (Math.abs(v) < 0.005) return;
-      const dc = x.kind === 'eos_open' ? '3201' : '5203';
-      push({ id: 'eos:' + x.id + ':' + (br || 'hq'), date: x.date, ...(br ? { branchId: br } : {}), title: (x.kind === 'eos_open' ? 'مخصص نهاية الخدمة المتراكم حتى ' + (x.asOf || x.date) : x.final ? 'تسوية مخصص نهاية الخدمة حتى تاريخ انتهاء خدمة ' + (((x.lines || [])[0] || {}).name || '') : 'مخصص نهاية الخدمة — شهر ' + x.month),
+      const dc = x.kind === 'eos_open' ? '3201' : (x.trueUp && x.dc === '3201') ? '3201' : '5203';   // v56.81: تسوية إعادة الاحتساب على الأرباح المبقاة باختيار صريح وسبب
+      push({ id: 'eos:' + x.id + ':' + (br || 'hq'), date: x.date, ...(br ? { branchId: br } : {}), title: (x.kind === 'eos_open' ? 'مخصص نهاية الخدمة المتراكم حتى ' + (x.asOf || x.date) : x.final ? 'تسوية مخصص نهاية الخدمة حتى تاريخ انتهاء خدمة ' + (((x.lines || [])[0] || {}).name || '') : x.trueUp ? 'إعادة احتساب مخصص نهاية الخدمة (تصحيح v56.81) حتى ' + (x.asOf || x.date) : 'مخصص نهاية الخدمة — شهر ' + x.month),
         src: 'نهاية الخدمة', ref: 'eos-' + (x.month || ''), lines: v > 0 ? [L(dc, v, 0), L('2203', 0, v)] : [L('2203', -v, 0), L(dc, 0, -v)] }); });
   });
   // 7-ب) v31.2 مخصص الإجازات: افتتاحي (أرباح مبقاة) ثم ترحيل شهري بالفرق (يرتفع بالاستحقاق وينخفض بالأخذ)
@@ -3484,7 +3559,10 @@ function buildAccounting(org, ops) {
     if (rel > 0) lines.push(L('2203', rel, 0));
     if (paid > rel + 0.004) lines.push(L('5203', Math.round((paid - rel) * 100) / 100, 0));
     if (rel > paid + 0.004) lines.push(L('5203', 0, Math.round((rel - paid) * 100) / 100));
-    if (lv > 0) lines.push(L('5201', lv, 0));
+    // v56.81 (المجلس): بدل الإجازة يُصرف من مخصص الإجازات (2204) بقدر رصيد الموظف المسجّل وقت الصرف، والفرق على مصروف الإجازات 5204؛ القيود القديمة بلا lvProv كما كانت (5201)
+    if (x.lvProv) { const use = Math.round((Number(x.lvUse) || 0) * 100) / 100, df = Math.round((lv - use) * 100) / 100;
+      if (use > 0) lines.push(L('2204', use, 0)); if (df > 0.004) lines.push(L('5204', df, 0)); if (df < -0.004) lines.push(L('5204', 0, -df)); }
+    else if (lv > 0) lines.push(L('5201', lv, 0));
     if (paid + lv > 0) lines.push(L(fund, 0, Math.round((paid + lv) * 100) / 100));
     if (lines.length >= 2) push({ id: 'eos-pay:' + x.id, date: x.date, ...(x.branchId ? { branchId: x.branchId } : {}), title: 'صرف مخالصة نهاية الخدمة — ' + (x.name || '') + (rel > paid + 0.004 ? ' (رد الفائض من المخصص)' : ''), src: 'نهاية الخدمة', ref: 'eos-pay', lines });
   });
@@ -4545,7 +4623,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.80';
+const APP_VER = 'v56.81';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
