@@ -25,6 +25,7 @@ import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/Logi
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
 import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
+import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
@@ -4687,7 +4688,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.84';
+const APP_VER = 'v56.85';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5806,7 +5807,9 @@ function PlatformApp() {
     const kp = 'mq:payacc:' + td;
     if (C.payroll && Number(td.slice(8, 10)) >= C.payrollDay && ROLES[me.role]?.scope === 'all') { let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
       const pm = prevMonthOf(td);
-      if (!seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) && payrollAccrualApply(ops, orgNow.current, pm).entries.length) {
+      const pre = !seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) ? payrollAccrualApply(ops, orgNow.current, pm) : null;
+      if (pre && pre.natBlock) say(autoAccrualNotice(pre, pm), 'no');   // v56.85 (مراجعة المحاسبة 3): المنع لا يمر بصمت — الشهر كله لا يُرحَّل (لا ترحيل جزئي)
+      if (pre && pre.entries.length) {
         let n = 0, tot = 0;
         commit(d => { const r = payrollAccrualApply(d, orgNow.current, pm); n = r.entries.length; tot = sum(r.entries, e => e.credit); return r.next; },
           { actionType: 'create', targetType: 'daily_closing', targetId: 'payroll-' + pm, need: 'post', title: 'رحّل استحقاق رواتب الشهر للدفتر تلقائيًا', details: pm + ' · تشغيل تلقائي' })
@@ -7151,19 +7154,26 @@ function Gate({ css, org, onLogin, online, theme, notice }) {
 }
 
 /* ================= مكوّنات مشتركة ================= */
+// v56.85: مكدّس النوافذ المفتوحة — Escape يغلق العليا وحدها (كانت كل نافذة مفتوحة تُغلق معًا). نافذة واحدة ⇒ السلوك كما كان.
+const _modalStack = [];
 function Modal({ title, sub, icon: Icon, children, foot, onClose, wide, flow }) {
-  // قفل تمرير الصفحة الخلفية بالكامل (يعمل مع تداخل النوافذ) + إغلاق بمفتاح Escape
+  // قفل تمرير الصفحة الخلفية بالكامل (يعمل مع تداخل النوافذ)
   useEffect(() => {
     const de = document.documentElement, b = document.body;
     const prev = { htmlO: de.style.overflow, bodyO: b.style.overflow, osb: b.style.overscrollBehavior };
     de.style.overflow = 'hidden'; b.style.overflow = 'hidden'; b.style.overscrollBehavior = 'none';
-    const onKey = e => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
     return () => {
       de.style.overflow = prev.htmlO; b.style.overflow = prev.bodyO; b.style.overscrollBehavior = prev.osb;
-      window.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
+  // إغلاق بمفتاح Escape — للنافذة العليا فقط (ترتيب الفتح)، وبأحدث onClose
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  useEffect(() => {
+    const tok = {}; _modalStack.push(tok);
+    const onKey = e => { if (e.key === 'Escape' && _modalStack[_modalStack.length - 1] === tok) closeRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); const i = _modalStack.indexOf(tok); if (i >= 0) _modalStack.splice(i, 1); };
+  }, []);
 
   // نُصيّر النافذة مباشرةً على body (Portal) حتى لا يحصرها أي عنصر أب فيه transform/filter
   return createPortal((
@@ -7876,6 +7886,7 @@ function payrollAccrualApply(d, org, month) {
   // v56.0: المنتهية خدمته خلال الشهر يُستحق له ما خدمه منه (payFactor) — كان يُستبعد كليًا
   const emps = (org.employees || []).filter(e => (e.isActive !== false || String(e.endDate || '') >= month + '-01') && (org.branches || []).some(b => b.id === e.branchId));
   const rows = payrollRowsOf(org, d.advances, emps, month);
+  { const nb = payNatBlock(org, rows, !!(org.gosiCfg || {}).enabled); if (nb.length) return { next: d, entries: [], natBlock: nb, msg: payNatBlockMsg(nb) }; }   // v56.85: منع الترحيل بلا جنسية (org.payrollCfg.blockUnknownNat — مطفأ افتراضيًا)
   const taken = new Set((d.ledgerEntries || []).map(x => x && x.id)), freeId = (k) => { if (!taken.has(k)) return k; let i = 2; while (taken.has(k + '_v' + i)) i++; return k + '_v' + i; };   // v56.79: بعد إلغاء استحقاق — معرّف جديد لا يصطدم بالملغى
   const entries = rows.filter(r => r.gross > 0).map(r => ({ id: freeId('le_acc_' + r.e.id + '_' + month), partnerKey: 'emp:' + r.e.id, date: month + '-28', month, kind: 'salary_accrual',
     desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross, auto: true }));
@@ -9262,7 +9273,7 @@ const commsAddDays = (ymd, k) => new Date(Date.parse(ymd + 'T12:00:00Z') + k * 8
 function commsQuietRiy(cfg, now) { const m = commsRiy(now).min; const p = (s) => { const [h, mi] = String(s).split(':').map(Number); return h * 60 + mi; };
   const a = p(cfg.quietFrom), b = p(cfg.quietTo); if (a === b) return false; return a < b ? (m >= a && m < b) : (m >= a || m < b); }
 /** جوال سعودي (بعد normPhone): 5 ثم 8 أرقام — غيره لا يُرسل إليه عبر مزوّد سعودي ويُعدّ «غير صالح» */
-const commsPhoneOk = (ph) => /^5\d{8}$/.test(String(ph || ''));
+const commsPhoneOk = isPhoneKSAKey;   // v56.85: النمط نفسه من ibm-core.js (بلا تطبيع — القيمة مطبّعة مسبقًا)
 /** الرقم مقنّعًا للعرض: أول رقمين وآخر رقمين فقط */
 const commsMask = (ph) => { const s = String(ph || ''); return s.length < 5 ? '•••' : s.slice(0, 2) + '•'.repeat(s.length - 4) + s.slice(-2); };
 /** مرشّح الدفعة بحدود معقولة (الناقص = بلا شرط) */
@@ -10982,7 +10993,8 @@ function posPriceCart(cart, products, promos, opt) {
     coupon: cpUsed ? { id: cp.id, code: cp.code, limited: Number(cp.maxUses) > 0 || Number(cp.perCust) > 0 } : null };
 }
 // نقاط الولاء: { enabled, earnPer (ريال لكل نقطة), ptValue (قيمة النقطة بالريال), minRedeem (حد أدنى للاستبدال), maxRedeemPct (سقف % من الفاتورة) }
-const normPhone = (x) => { let d = String(x || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, ''); d = d.replace(/^(00966|966)/, '').replace(/^0/, ''); return d; };
+// v56.85 (IBM B0): التطبيع الموحّد في ibm-core.js — مطابق حرفيًا للتعريف السابق لكل مدخل (اختبار مقارنة في tests/ibm-b0-85.test.mjs)؛ الناتج «5XXXXXXXX» = مفتاح أعضاء الولاء
+const normPhone = phoneKSALoose;
 const loyEarn = (cfg, amount) => (cfg && cfg.enabled && Number(cfg.earnPer) > 0) ? Math.floor((Number(amount) || 0) / Number(cfg.earnPer) + 1e-9) : 0;
 const loyBal = (doc, phone) => posR2(((doc && doc.tx) || []).filter(t => t.phone === phone).reduce((a, t) => a + (Number(t.pts) || 0), 0));
 function loyRedeemMax(cfg, bal, payable) {

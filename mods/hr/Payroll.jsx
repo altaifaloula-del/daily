@@ -8,6 +8,7 @@ import { finImmutOn, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG,
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة   // v40.9
 import { gosiNewSched, gosiNewAuto } from '../../App.jsx';   // v47.2
+import { payNatGaps, payNatBlock, payNatBlockMsg, payNatBlockOn } from '../../ibm-core.js';   // v56.85 IBM B0: الجنسية غير المحدّدة (تنبيه + منع بمفتاح مطفأ افتراضيًا)
 import { lvState, eosLeaveDaysAt, eosProvOffBlock, eosAgreeState, eosAgreeCanApprove } from '../../App.jsx';   // v56.81 ملاحظات المجلس
 import { eosSettle, eosLegacySettle, eosAccrualCompare, eosTrueUpPlan, eosCtx, eosbCfg, eosbYmdTxt, EOSB_REASONS, EOSB_WAGE_PARTS, EOSB_METHODS } from '../../App.jsx';   // v56.81 محرك نهاية الخدمة
 import { EosBreakdown, eosbSlipHtml } from './EosBreakdown.jsx';
@@ -233,6 +234,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   const postAccrual = async () => {
     if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
     if (accrualPosted) return say('استحقاق هذا الشهر مُرحّل مسبقاً', 'no');
+    { const nb = payNatBlock(org, rows, gosiOn); if (nb.length) return say(payNatBlockMsg(nb), 'no'); }   // v56.85 (قرار المالك): منع الترحيل بلا جنسية — بمفتاح مطفأ افتراضيًا
     const entries = rows.filter(r => r.gross > 0).map(r => ({
       id: uid('le'), partnerKey: 'emp:' + r.e.id, date: month + '-28', month, kind: 'salary_accrual',
       desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross
@@ -317,6 +319,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
 
   return (
     <div className="grid" style={{ gap: 14 }}>
+      <PayNatWarn rows={rows} org={org} gosiOn={gosiOn} month={month} />
       {(() => { const R = ROLES[(me || {}).role] || {}; const U = lvUnpaidFor(ops, month, R.scope === 'all' || R.admin ? null : (myBranches || []).map(b => b.id)); return U.length > 0 && <div className="note" data-pay-unpaid style={{ borderColor: 'var(--amber)' }}>غياب بلا أجر في {month} (من التأخر عن المباشرة بعد استنفاد الرصيد) — راجعه وطبّق الخصم يدويًا إن انطبق، فلا خصم آلي: {U.map(x => x.employeeName + ' ' + x.daysInMonth + ' يوم هذا الشهر').join('، ')}</div>; })()}
       {/* شريط التطبيق — v9.5 */}
       <div className="abar">
@@ -342,7 +345,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           {canPost && (accrualPosted
             ? <span className="badge b-mint"><Check size={11} />استحقاق {month} مُرحّل للدفتر</span>
-            : <button className="btn" onClick={postAccrual}><Landmark size={14} />ترحيل استحقاق الشهر للدفتر</button>)}
+            : <button className="btn" onClick={postAccrual} data-pay-accrual><Landmark size={14} />ترحيل استحقاق الشهر للدفتر</button>)}
           {canPost && !payoutPosted && (
             <select className="sel" style={{ width: 'auto' }} value={payFund} title="مصدر صرف الرواتب"
               onChange={e => setPayFund(e.target.value)}>
@@ -371,6 +374,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
       </div>
 
       {canPost && <GosiCfgCard org={org} commitOrg={commitOrg} say={say} />}
+      {canPost && <PayNatCard org={org} commitOrg={commitOrg} say={say} isAdm={!!(ROLES[me.role] || {}).admin} />}
 
       <div className="card">
         <div className="card-t" style={{ marginBottom: 12 }}><Users size={15} color="var(--brass)" />كشف رواتب {month}</div>
@@ -698,6 +702,33 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
       )}
     </div>
   );
+}
+
+/** v56.85 (IBM B0 — قرار المالك 2026-11-30): تنبيه بأسماء موظفي كشف الشهر بلا جنسية محدّدة (عرض فقط، يظهر دائمًا عند وجودهم).
+ *  الجنسية غير المحدّدة تُعامَل اليوم في التأمينات بنِسَب السعودي وبلا سقف (gosiRatesFor) — لا تغيير في الحساب هنا. */
+export function PayNatWarn({ rows, org, gosiOn, month }) {
+  const G = payNatGaps(rows, { gosiOn }); if (!G.length) return null; const on = payNatBlockOn(org);
+  return (<div className="note" role="status" data-paynat-warn style={{ borderColor: 'var(--amber)', lineHeight: 1.9 }}>
+    <div className="row" style={{ gap: 6, alignItems: 'flex-start', flexWrap: 'nowrap', fontWeight: 700 }}><AlertTriangle size={15} color="var(--amber)" style={{ flexShrink: 0, marginTop: 5 }} /><span>{'موظفون بلا جنسية محدّدة في كشف ' + month + ': ' + G.length}</span></div>
+    <div style={{ fontSize: 12 }}>الجنسية غير المحدّدة تُحسب لها التأمينات اليوم بنِسَب السعودي وبلا سقف للأجر الخاضع. اختر الجنسية من القائمة (سعودي أو غير سعودي) لكل موظف من «تعديل الراتب» — الجنسية المكتوبة نصًا لا تعرفها التأمينات.</div>
+    <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }} data-paynat-list>
+      {G.map(g => <span key={g.id} className={'badge ' + (g.gosi ? 'b-rose' : 'b-amber')} style={{ gap: 5, flexWrap: 'wrap', color: 'var(--txt)' }} data-paynat-emp={g.id}><span data-noi18n data-paynat-name>{g.name}</span>{g.raw && <><span aria-hidden="true">·</span><span data-paynat-raw>{'«' + g.raw + '» غير معروفة للتأمينات — اختر من القائمة'}</span></>}{g.gosi && <><span aria-hidden="true">·</span><span>مشمول بالتأمينات</span></>}</span>)}
+    </div>
+    <div style={{ fontSize: 11.5, marginTop: 4, color: 'var(--dim)' }} data-paynat-state>{on ? 'منع الترحيل مفعّل: لا يُرحَّل استحقاق الشهر حتى تُحدَّد الجنسية.' : 'منع الترحيل غير مفعّل — يفعّله مسؤول النظام من «منع ترحيل الرواتب بلا جنسية».'}</div>
+  </div>);
+}
+/** v56.85 — مفتاح org.payrollCfg.blockUnknownNat (مطفأ افتراضيًا): التعديل لمسؤول النظام وحده (كمستند المنشأة في القواعد)، والبقية يرون الحالة */
+export function PayNatCard({ org, commitOrg, say, isAdm }) {
+  const on = payNatBlockOn(org);
+  const flip = async () => { if (!isAdm) return;
+    const ok = await commitOrg(o => ({ ...o, payrollCfg: { ...(((o && o.payrollCfg) && typeof o.payrollCfg === 'object') ? o.payrollCfg : {}), blockUnknownNat: !on, at: nowISO() } }),
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'payrollCfg', title: on ? 'أوقف منع ترحيل الرواتب بلا جنسية' : 'فعّل منع ترحيل الرواتب بلا جنسية', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
+    if (ok !== false) say(on ? 'أُوقف المنع — يُرحَّل الاستحقاق كما كان مع بقاء التنبيه' : 'فُعّل المنع — لا يُرحَّل الاستحقاق حتى تُحدَّد الجنسية ✓'); };
+  return (<div className="card" data-paynat-card>
+    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />منع ترحيل الرواتب بلا جنسية</div><span className={'badge ' + (on ? 'b-sky' : 'b-dim')} data-paynat-on>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
+    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>عند التفعيل لا يُرحَّل استحقاق رواتب الشهر (يدويًا أو بالأتمتة) ما دام في الكشف موظف له استحقاق بلا جنسية محدّدة. لا يغيّر حساب التأمينات.</div>
+    {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} style={{ minHeight: 44 }} onClick={flip} role="switch" aria-checked={on} aria-label="منع ترحيل الرواتب بلا جنسية" data-paynat-toggle>{on ? 'إيقاف' : 'تفعيل'}</button>}
+  </div>);
 }
 
 /** v56.74 — بطاقة إعداد التأمينات الاجتماعية (org.gosiCfg) مستخرجة كما هي لتُستعمل في الرواتب وفي «إعدادات التطبيق ← شؤون الموظفين» —
