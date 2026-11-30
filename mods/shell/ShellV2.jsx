@@ -1,0 +1,238 @@
+/* نموذج أولي «واجهة العمل v2» — مكوّنات مشتركة (معطّلة افتراضيًا: لا تُرسم إلا بـ org.uiShell.v2 === true)
+   TopMenu · ControlPanel · SearchFacets · ViewSwitcher · Pager · ListView · KanbanView · StatusBar · FieldGrid · Chatter · InfoTip
+   الأنماط فقط مستوحاة من أنظمة ERP الحديثة؛ الألوان والخطوط من رموز الهوية القائمة (styles.js ← .shv-*) — لا لون جديد.
+   المواصفة: docs/design/ERP_SHELL_V2_SPEC.md */
+import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
+import { LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, Search, X, Filter, Layers, Star, List, SquareKanban, Menu, Paperclip, History, StickyNote, ShieldCheck } from 'lucide-react';
+import { isEn } from '../../i18n.js';
+import { initials } from '../../ui-shell.js';
+import { InfoTip, ExplainRow } from '../ui/InfoTip.jsx';
+export { InfoTip, ExplainRow };
+
+export const L = (ar, en) => (isEn() ? (en || ar) : ar);
+const lbl = (x) => (x ? L(x.ar, x.en) : '');
+const pad = (n) => String(n).padStart(2, '0');
+/** وقت بأرقام لاتينية (لا أرقام هندية) */
+export const fmtAt = (ms) => { if (!ms) return '—'; const d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const useEsc = (on, fn) => useEffect(() => { if (!on) return; const h = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fn(); } }; document.addEventListener('keydown', h, true); return () => document.removeEventListener('keydown', h, true); }, [on, fn]);
+const useOutside = (on, refs, fn) => useEffect(() => { if (!on) return; const h = (e) => { if (refs.every(r => !r.current || !r.current.contains(e.target))) fn(); };
+  document.addEventListener('pointerdown', h, true); return () => document.removeEventListener('pointerdown', h, true); }, [on, fn]);
+
+/* ============ TopMenu: شريط قوائم التطبيق + زر شبكة التطبيقات ============
+   menus: [{ id, ar, en, items: [{ k, ar, en }] }] — القائمة ذات البند الواحد رابط مباشر */
+export function TopMenu({ app, icon: AppIcon, menus, cur, onPick, onHome, end }) {
+  const [open, setOpen] = useState(null); const [burger, setBurger] = useState(false);
+  const wrap = useRef(null);
+  const closeAll = useCallback(() => { setOpen(null); setBurger(false); }, []);
+  useEsc(!!open || burger, closeAll);
+  useOutside(!!open || burger, [wrap], closeAll);
+  const gs = (menus || []).filter(m => (m.items || []).length);
+  const pick = (k) => { closeAll(); onPick(k); };
+  const keyNav = (e) => { const it = [...(e.currentTarget.closest('[role=menu]') || e.currentTarget).querySelectorAll('[role=menuitem]')]; const i = it.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); (it[i + 1] || it[0]).focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (it[i - 1] || it[it.length - 1]).focus(); } };
+  const openMenu = (id, focusFirst) => { setOpen(o => (o === id ? null : id)); if (focusFirst) setTimeout(() => { const f = wrap.current && wrap.current.querySelector('[data-shv-menu="' + id + '"] [role=menuitem]'); f && f.focus(); }, 0); };
+  return (
+    <header className="shv-top" ref={wrap} data-shv-top>
+      <button type="button" className="shv-home" onClick={onHome} aria-label={L('شبكة التطبيقات', 'Apps grid')} title={L('شبكة التطبيقات', 'Apps grid')} data-shv-home><LayoutGrid size={20} /></button>
+      <div className="shv-app">{AppIcon && <AppIcon size={18} aria-hidden="true" />}<b>{lbl(app)}</b></div>
+      <nav className="shv-menus" aria-label={L('قوائم التطبيق', 'App menus')}>
+        {gs.map(m => { const act = m.items.some(x => x.k === cur);
+          if (m.items.length === 1) { const x = m.items[0]; return <button key={m.id} type="button" className={'shv-mt' + (act ? ' on' : '')} aria-current={act ? 'page' : undefined} onClick={() => pick(x.k)} data-shv-mt={m.id}>{lbl(x)}</button>; }
+          return (<div key={m.id} className="shv-mw">
+            <button type="button" className={'shv-mt' + (act ? ' on' : '') + (open === m.id ? ' open' : '')} aria-haspopup="menu" aria-expanded={open === m.id} onClick={() => openMenu(m.id)}
+              onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); if (open !== m.id) openMenu(m.id, true); else { const f = wrap.current.querySelector('[data-shv-menu="' + m.id + '"] [role=menuitem]'); f && f.focus(); } } }} data-shv-mt={m.id}>
+              {lbl(m)}<ChevronDown size={14} className="shv-car" aria-hidden="true" /></button>
+            {open === m.id && <div className="shv-dd" role="menu" aria-label={lbl(m)} data-shv-menu={m.id} onKeyDown={keyNav}>
+              {m.items.map(x => <button key={x.k} type="button" role="menuitem" className={'shv-mi' + (x.k === cur ? ' on' : '')} aria-current={x.k === cur ? 'page' : undefined} onClick={() => pick(x.k)} data-shv-mi={x.k}>{lbl(x)}</button>)}
+            </div>}
+          </div>); })}
+      </nav>
+      <span className="shv-sp" />
+      {end}
+      <button type="button" className="shv-burger" aria-expanded={burger} aria-label={L('قوائم التطبيق', 'App menus')} onClick={() => setBurger(b => !b)} data-shv-burger><Menu size={20} /></button>
+      {burger && <div className="shv-sheet-m" role="menu" aria-label={L('قوائم التطبيق', 'App menus')} onKeyDown={keyNav} data-shv-burger-menu>
+        {gs.map(m => <div key={m.id} className="shv-sg"><div className="shv-sgh">{lbl(m)}</div>
+          {m.items.map(x => <button key={x.k} type="button" role="menuitem" className={'shv-mi' + (x.k === cur ? ' on' : '')} aria-current={x.k === cur ? 'page' : undefined} onClick={() => pick(x.k)}>{lbl(x)}</button>)}</div>)}
+      </div>}
+    </header>);
+}
+
+/* ============ ControlPanel: المسار + «جديد» + البحث + المرقّم + مبدّل العرض ============ */
+export function ControlPanel({ crumbs, info, primary, actions, search, pager, switcher }) {
+  const cs = (crumbs || []).filter(Boolean);
+  return (
+    <div className="shv-cp" data-shv-cp>
+      <div className="shv-cp1">
+        <nav className="shv-bc" aria-label={L('مسار الموقع', 'Breadcrumb')}><ol>
+          {cs.map((c, i) => { const last = i === cs.length - 1; return <li key={i}>{last ? <b aria-current="page" data-shv-crumb-cur>{lbl(c)}</b> : <button type="button" className="shv-bcl" onClick={c.onClick}>{lbl(c)}</button>}
+            {!last && <span className="shv-bcs" aria-hidden="true">/</span>}</li>; })}
+        </ol></nav>
+        {info}
+        {search && <div className="shv-cp-search">{search}</div>}
+      </div>
+      <div className="shv-cp2">
+        <div className="shv-cp-act">{primary}{actions}</div>
+        <span className="shv-sp" />
+        {pager}{switcher}
+      </div>
+    </div>);
+}
+/** قائمة إجراءات ثانوية (⋯) */
+export function MoreMenu({ label, items }) {
+  const [open, setOpen] = useState(false); const w = useRef(null);
+  const close = useCallback(() => setOpen(false), []); useEsc(open, close); useOutside(open, [w], close);
+  const it = (items || []).filter(Boolean); if (!it.length) return null;
+  return (<div className="shv-mw" ref={w}>
+    <button type="button" className="btn sm gh shv-44" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)} data-shv-more>{label}<ChevronDown size={14} aria-hidden="true" /></button>
+    {open && <div className="shv-dd" role="menu">{it.map((x, i) => <button key={i} type="button" role="menuitem" className="shv-mi" onClick={() => { setOpen(false); x.onClick(); }} {...(x.data ? { [x.data]: '' } : {})}>{x.icon ? <x.icon size={14} aria-hidden="true" /> : null}{lbl(x)}</button>)}</div>}
+  </div>);
+}
+
+/* ============ SearchFacets: نص + مرشحات + تجميع + مفضلات ============
+   defs: { fields: {k: fn}, fieldsMeta: {k: {ar,en}}, filters: [{id, grp, ar, en}], groups: [{id, ar, en}] }
+   st: { facets: [{f, v}], flt: [ids], gb: id } */
+export function SearchFacets({ defs, st, setSt, favs, onSaveFav, onDelFav, onApplyFav }) {
+  const [q, setQ] = useState(''); const [panel, setPanel] = useState(false); const [sug, setSug] = useState(false); const [act, setAct] = useState(0); const [favName, setFavName] = useState(''); const [favDef, setFavDef] = useState(false);
+  const w = useRef(null), inp = useRef(null); const lid = useId(), pid = useId();
+  const close = useCallback(() => { setPanel(false); setSug(false); }, []); useEsc(panel || sug, close); useOutside(panel || sug, [w], close);
+  const fm = defs.fieldsMeta || {}; const opts = [...Object.keys(fm).map(k => ({ f: k, ...fm[k] })), { f: 'any', ar: 'أي حقل', en: 'Any field' }];
+  const add = (f) => { const v = q.trim(); if (!v) return; setSt({ ...st, facets: [...(st.facets || []), { f, v }] }); setQ(''); setSug(false); };
+  const flts = defs.filters || []; const on = st.flt || [];
+  const grpsOn = [...new Set(flts.filter(f => on.includes(f.id)).map(f => f.grp || f.id))];
+  const chips = [
+    ...(st.facets || []).map((fc, i) => ({ key: 'f' + i, icon: Search, txt: (fc.f === 'any' ? L('أي حقل', 'Any') : lbl(fm[fc.f])) + ': ' + fc.v, rm: () => setSt({ ...st, facets: st.facets.filter((_, j) => j !== i) }) })),
+    ...grpsOn.map(g => ({ key: 'g' + g, icon: Filter, txt: flts.filter(f => (f.grp || f.id) === g && on.includes(f.id)).map(lbl).join(L(' أو ', ' or ')), rm: () => setSt({ ...st, flt: on.filter(id => (flts.find(f => f.id === id) || {}).grp !== g && id !== g) }) })),
+    ...(st.gb ? [{ key: 'gb', icon: Layers, txt: lbl((defs.groups || []).find(g => g.id === st.gb)), rm: () => setSt({ ...st, gb: '' }) }] : []) ];
+  const tog = (id) => setSt({ ...st, flt: on.includes(id) ? on.filter(x => x !== id) : [...on, id] });
+  const grpKeys = [...new Set(flts.map(f => f.grp || f.id))];
+  return (
+    <div className="shv-search" ref={w} data-shv-search>
+      <div className="shv-sbox" onClick={() => inp.current && inp.current.focus()}>
+        <Search size={16} className="shv-sic" aria-hidden="true" />
+        {chips.map(c => <span key={c.key} className="shv-chip" data-shv-chip><c.icon size={12} aria-hidden="true" /><span>{c.txt}</span>
+          <button type="button" aria-label={L('إزالة ', 'Remove ') + c.txt} onClick={(e) => { e.stopPropagation(); c.rm(); }}><X size={12} /></button></span>)}
+        <input ref={inp} className="shv-sin" value={q} placeholder={chips.length ? '' : L('بحث…', 'Search…')} aria-label={L('بحث', 'Search')} role="combobox" aria-expanded={sug && !!q.trim()} aria-controls={lid} aria-autocomplete="list"
+          onChange={e => { setQ(e.target.value); setSug(true); setAct(0); }} onFocus={() => setSug(true)}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(opts[act] ? opts[act].f : 'any'); } else if (e.key === 'ArrowDown') { e.preventDefault(); setAct(a => Math.min(opts.length - 1, a + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setAct(a => Math.max(0, a - 1)); }
+            else if (e.key === 'Backspace' && !q && chips.length) chips[chips.length - 1].rm(); }} data-shv-q />
+        <button type="button" className="shv-stog" aria-label={L('المرشحات والتجميع والمفضلة', 'Filters, group by and favourites')} aria-expanded={panel} aria-controls={pid} onClick={(e) => { e.stopPropagation(); setPanel(p => !p); setSug(false); }} data-shv-ftog><ChevronDown size={16} /></button>
+      </div>
+      {sug && q.trim() && <ul className="shv-sug" id={lid} role="listbox" aria-label={L('ابحث في', 'Search in')}>
+        {opts.map((o, i) => <li key={o.f} role="option" aria-selected={i === act} className={i === act ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); add(o.f); }}>
+          {L('ابحث في ', 'Search ')}<b>{lbl(o)}</b>{L(' عن: ', ' for: ')}<i>{q.trim()}</i></li>)}
+      </ul>}
+      {panel && <div className="shv-panel" id={pid} role="region" aria-label={L('المرشحات والتجميع والمفضلة', 'Filters, group by and favourites')} data-shv-panel>
+        <section><h3><Filter size={15} aria-hidden="true" />{L('المرشحات', 'Filters')}</h3>
+          {grpKeys.map((g, gi) => <div key={g} className={gi ? 'shv-pg sep' : 'shv-pg'}>
+            {flts.filter(f => (f.grp || f.id) === g).map(f => <label key={f.id} className="shv-opt"><input type="checkbox" checked={on.includes(f.id)} onChange={() => tog(f.id)} data-shv-flt={f.id} /><span>{lbl(f)}</span></label>)}</div>)}
+        </section>
+        <section><h3><Layers size={15} aria-hidden="true" />{L('تجميع حسب', 'Group by')}</h3>
+          {(defs.groups || []).map(g => <label key={g.id} className="shv-opt"><input type="radio" name={pid + 'gb'} checked={st.gb === g.id} onChange={() => setSt({ ...st, gb: g.id })} data-shv-gb={g.id} /><span>{lbl(g)}</span></label>)}
+          {st.gb && <button type="button" className="btn sm gh shv-44" onClick={() => setSt({ ...st, gb: '' })}>{L('بلا تجميع', 'No grouping')}</button>}
+        </section>
+        <section><h3><Star size={15} aria-hidden="true" />{L('المفضلة', 'Favourites')}</h3>
+          {(favs || []).length === 0 && <p className="shv-muted">{L('لا بحث محفوظ بعد.', 'No saved searches yet.')}</p>}
+          {(favs || []).map(f => <div key={f.name} className="shv-fav"><button type="button" className="shv-favb" onClick={() => { onApplyFav(f); setPanel(false); }} data-shv-fav={f.name}>{f.def ? <Star size={13} aria-label={L('افتراضية', 'Default')} /> : null}{f.name}</button>
+            <button type="button" className="shv-x" aria-label={L('حذف المفضلة ', 'Delete favourite ') + f.name} onClick={() => onDelFav(f.name)}><X size={14} /></button></div>)}
+          <div className="shv-favf"><input className="inp" value={favName} onChange={e => setFavName(e.target.value)} placeholder={L('اسم البحث الحالي', 'Name this search')} aria-label={L('اسم البحث الحالي', 'Name this search')} data-shv-favname />
+            <label className="shv-opt"><input type="checkbox" checked={favDef} onChange={e => setFavDef(e.target.checked)} /><span>{L('افتراضي عند الفتح', 'Default on open')}</span></label>
+            <button type="button" className="btn sm shv-44" disabled={!favName.trim()} onClick={() => { onSaveFav(favName, favDef); setFavName(''); setFavDef(false); }} data-shv-favsave>{L('حفظ البحث', 'Save search')}</button>
+            <p className="shv-muted">{L('يُحفظ على هذا الجهاز فقط.', 'Saved on this device only.')}</p></div>
+        </section>
+      </div>}
+    </div>);
+}
+
+/* ============ ViewSwitcher و Pager ============ */
+export const VIEW_DEF = { list: { ar: 'قائمة', en: 'List', icon: List }, kanban: { ar: 'بطاقات', en: 'Kanban', icon: SquareKanban } };
+export function ViewSwitcher({ views, cur, onPick }) {
+  return <div className="shv-vs" role="group" aria-label={L('طريقة العرض', 'View')} data-shv-vs>
+    {views.map(v => { const D = VIEW_DEF[v]; return <button key={v} type="button" className={cur === v ? 'on' : ''} aria-pressed={cur === v} aria-label={lbl(D)} title={lbl(D)} onClick={() => onPick(v)} data-shv-view={v}><D.icon size={18} /></button>; })}
+  </div>;
+}
+export function Pager({ pg, onGo, label }) {
+  const en = isEn(), PrevI = en ? ChevronLeft : ChevronRight, NextI = en ? ChevronRight : ChevronLeft;
+  if (!pg || !pg.total) return null;
+  return <div className="shv-pager" role="group" aria-label={label || L('الصفحات', 'Pages')} data-shv-pager>
+    <span className="num" aria-live="polite">{pg.from === pg.to ? pg.from : pg.from + '-' + pg.to} / {pg.total}</span>
+    <button type="button" disabled={pg.prev == null} aria-label={L('السابق', 'Previous')} onClick={() => onGo(pg.prev)}><PrevI size={18} /></button>
+    <button type="button" disabled={pg.next == null} aria-label={L('التالي', 'Next')} onClick={() => onGo(pg.next)}><NextI size={18} /></button>
+  </div>;
+}
+
+/* ============ ListView ============
+   cols: [{ k, ar, en, num, sum, hideM, render(row), title(row) }] · groups: [{k, ar, en, rows}] أو null */
+export function ListView({ cols, rows, groups, onOpen, keyOf, nameOf, empty }) {
+  const [shut, setShut] = useState({});
+  const sumOf = (rs, c) => rs.reduce((t, r) => t + (Number(c.sum(r)) || 0), 0);
+  const fmt = (c, v) => (c.fmt ? c.fmt(v) : v);
+  const row = (r) => <tr key={keyOf(r)} className="shv-tr" onClick={() => onOpen(r)} data-shv-row={keyOf(r)}>
+    {cols.map((c, i) => <td key={c.k} className={(c.num ? 'num ' : '') + (c.hideM ? 'shv-hm' : '')} data-label={lbl(c)}>
+      {i === 0 ? <button type="button" className="shv-open" onClick={(e) => { e.stopPropagation(); onOpen(r); }} aria-label={L('فتح ', 'Open ') + nameOf(r)}>{c.render(r)}</button> : c.render(r)}</td>)}</tr>;
+  if (!rows.length) return <div className="shv-empty" data-shv-empty>{empty}</div>;
+  return (
+    <div className="shv-lw"><table className="shv-tb">
+      <thead><tr>{cols.map(c => <th key={c.k} scope="col" className={(c.num ? 'num ' : '') + (c.hideM ? 'shv-hm' : '')}>{lbl(c)}</th>)}</tr></thead>
+      {groups ? groups.map(g => { const closed = !!shut[g.k]; return (
+        <tbody key={'g' + g.k} data-shv-group={g.k}>
+          <tr className="shv-gh"><th colSpan={cols.filter(c => !c.num).length} scope="rowgroup">
+            <button type="button" aria-expanded={!closed} onClick={() => setShut(s => ({ ...s, [g.k]: !closed }))}><ChevronDown size={14} className={closed ? 'shv-rot' : ''} aria-hidden="true" />{lbl(g)} <span className="shv-cnt num">({g.rows.length})</span></button></th>
+            {cols.filter(c => c.num).map(c => <td key={c.k} className={'num' + (c.hideM ? ' shv-hm' : '')}>{c.sum ? fmt(c, sumOf(g.rows, c)) : ''}</td>)}</tr>
+          {!closed && g.rows.map(row)}
+        </tbody>); })
+        : <tbody>{rows.map(row)}</tbody>}
+      {cols.some(c => c.sum) && <tfoot><tr><th colSpan={cols.filter(c => !c.num).length} scope="row">{L('الإجمالي', 'Total')}</th>{cols.filter(c => c.num).map(c => <td key={c.k} className={'num' + (c.hideM ? ' shv-hm' : '')}>{c.sum ? fmt(c, sumOf(rows, c)) : ''}</td>)}</tr></tfoot>}
+    </table></div>);
+}
+
+/* ============ KanbanView ============ */
+export function KanbanView({ groups, card, onOpen, keyOf, nameOf, head, empty }) {
+  if (!groups.some(g => g.rows.length)) return <div className="shv-empty" data-shv-empty>{empty}</div>;
+  return (
+    <div className="shv-kb" data-shv-kanban>
+      {groups.map(g => <section key={g.k} className="shv-kc" aria-label={lbl(g) + ' (' + g.rows.length + ')'} data-shv-col={g.k}>
+        <header className="shv-kch"><b>{lbl(g)}</b><span className="shv-cnt num">{g.rows.length}</span>{head ? <span className="shv-kcs num">{head(g)}</span> : null}</header>
+        <div className="shv-kcb">{g.rows.map(r => <button key={keyOf(r)} type="button" className="shv-card" onClick={() => onOpen(r)} aria-label={nameOf(r)} data-shv-card={keyOf(r)}>{card(r)}</button>)}
+          {!g.rows.length && <p className="shv-muted">{L('لا سجلات', 'No records')}</p>}</div>
+      </section>)}
+    </div>);
+}
+
+/* ============ StatusBar و FieldGrid ============ */
+export function StatusBar({ steps, extra }) {
+  return <div className="shv-sbw"><ol className="shv-sb" aria-label={L('حالة السجل', 'Record status')} data-shv-status>
+    {steps.map(s => <li key={s.id} className={(s.cur ? 'cur ' : '') + (s.done ? 'done' : '')} aria-current={s.cur ? 'step' : undefined} data-shv-step={s.id}>{lbl(s)}</li>)}
+  </ol>{extra}</div>;
+}
+export function FieldGrid({ fields }) {
+  return <dl className="shv-fg">{fields.filter(Boolean).map((f, i) => <div key={i} className="shv-fgi"><dt>{lbl(f)}{f.info}</dt><dd className={f.num ? 'num' : ''}>{f.v == null || f.v === '' ? '—' : f.v}</dd></div>)}</dl>;
+}
+
+/* ============ Chatter: سجل النشاط + الملاحظات + المرفقات ============
+   entries من chatterOf (السجل نفسه + سجل التدقيق القائم) — الملاحظات معطّلة في النموذج (تحتاج قرار المالك) */
+export function Chatter({ entries, attachments, onAttach, canAudit }) {
+  const [tab, setTab] = useState('log'); const tid = useId();
+  const tabs = [['log', L('سجل النشاط', 'Activity'), History], ['note', L('ملاحظة', 'Note'), StickyNote], ['att', L('المرفقات', 'Attachments') + ' (' + (attachments || []).length + ')', Paperclip]];
+  return (
+    <aside className="shv-chat" aria-label={L('سجل النشاط', 'Activity log')} data-shv-chatter>
+      <div className="shv-ct" role="tablist" aria-label={L('سجل النشاط', 'Activity log')}>
+        {tabs.map(([k, t, I]) => <button key={k} type="button" role="tab" id={tid + k} aria-selected={tab === k} aria-controls={tid + k + 'p'} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-shv-ctab={k}><I size={15} aria-hidden="true" />{t}</button>)}
+      </div>
+      <div role="tabpanel" id={tid + tab + 'p'} aria-labelledby={tid + tab} className="shv-cpanel">
+        {tab === 'log' && (entries.length ? <ol className="shv-log">{entries.map(e => <li key={e.k} data-shv-log={e.src}>
+          <span className="shv-av" aria-hidden="true">{e.who ? initials(e.who) : <ShieldCheck size={14} />}</span>
+          <div className="shv-le"><div className="shv-lh"><b>{e.who || L('النظام', 'System')}</b><time className="num">{fmtAt(e.at)}</time>
+            {e.src === 'audit' ? <span className="badge b-sky shv-src">{L('سجل التدقيق', 'Audit log')}</span> : <span className="badge b-dim shv-src">{L('من السجل', 'From record')}</span>}</div>
+            <div className="shv-lt">{L(e.ar, e.en)}</div>{e.details ? <div className="shv-ld">{e.details}</div> : null}</div></li>)}</ol>
+          : <p className="shv-muted">{L('لا نشاط مسجّل لهذا السجل.', 'No activity recorded for this record.')}</p>)}
+        {tab === 'log' && !canAudit && <p className="shv-muted">{L('إدخالات سجل التدقيق تظهر لمن له صلاحية قراءته فقط.', 'Audit-log entries are shown only to users allowed to read it.')}</p>}
+        {tab === 'note' && <div className="shv-note">
+          <textarea className="inp" rows={3} disabled aria-label={L('ملاحظة داخلية', 'Internal note')} placeholder={L('ملاحظة داخلية…', 'Internal note…')} />
+          <button type="button" className="btn sm shv-44" disabled>{L('إضافة ملاحظة', 'Add note')}</button>
+          <p className="shv-muted" data-shv-note-off>{L('معطّلة في النموذج الأولي: حفظ الملاحظات يحتاج قرار المالك (أين تُحفظ ومن يراها).', 'Disabled in the prototype: saving notes needs an owner decision (where they are stored and who sees them).')}</p></div>}
+        {tab === 'att' && ((attachments || []).length ? <ul className="shv-att">{attachments.map(a => <li key={a.id}><Paperclip size={14} aria-hidden="true" /><span>{L(a.ar, a.en)}</span>
+          {onAttach && <button type="button" className="btn sm gh shv-44" onClick={() => onAttach(a)}>{L('فتح الأرشيف', 'Open archive')}</button>}</li>)}</ul>
+          : <p className="shv-muted">{L('لا مرفقات.', 'No attachments.')}</p>)}
+      </div>
+    </aside>);
+}

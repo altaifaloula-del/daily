@@ -6929,3 +6929,142 @@ test('v56.84 أيقونات التصنيفات: لقطات عربي/إنجليز
   }
   assert.deepEqual(bad, [], bad.join('\n'));
 });
+
+/* ===== نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2) — بيانات تجريبية وهمية فقط ===== */
+const shvShots = () => { const d = process.env.SHELL87_SHOTS ? path.resolve(root, process.env.SHELL87_SHOTS) : path.join(cache, 'shell87'); fs.mkdirSync(d, { recursive: true }); return d; };
+const shvSeed = (p, on) => p.evaluate((on) => {
+  const iso = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const S = [['s1', 'مؤسسة اللحوم الطازجة للتجارة'], ['s2', 'شركة الخضار'], ['s3', 'مخابز الصباح'], ['s4', 'شركة التغليف الحديثة']];
+  const B = [['b1', 'عم قاسم طيبة'], ['b2', 'عم قاسم النسيم'], ['b3', 'العليا'], ['', 'المركز الرئيسي']];
+  const mk = (n, si, bi, amt, d, due, paid) => { const vat = Math.round(amt * 15 / 115 * 100) / 100; const id = 'shv' + n;
+    return { id, supplierId: S[si][0], supplierName: S[si][1], branchId: B[bi][0], branchName: B[bi][1], invoiceNo: 'INV-' + (2000 + n), jeNo: 'PJ-' + String(400 + n).padStart(5, '0'), amount: amt, vatAmt: vat, taxable: true,
+      date: iso(d), dueDate: iso(due), createdAt: iso(d) + 'T09:' + String(10 + n).padStart(2, '0') + ':00', by: n % 2 ? 'منى' : 'سارة', pm: 'credit', paidAmount: 0,
+      lines: [{ itemId: 'i1', desc: 'لحم غنم', qty: 10 + n, unitCost: 40, net: Math.round((amt - vat) * .7 * 100) / 100, stock: true }, { itemId: 'i2', desc: 'طماطم', qty: 20, unitCost: 4, net: Math.round((amt - vat) * .3 * 100) / 100, stock: true }],
+      ...(paid ? { payments: [{ id: 'p' + n, amount: paid, date: iso(d + 2), fund: '1201', by: 'ليلى', at: iso(d + 2) + 'T13:05:00', ref: 'TRF-' + (700 + n) }] } : {}) }; };
+  const inv = [mk(1, 0, 0, 4830, -20, -6, 0), mk(2, 1, 1, 920, -12, 3, 0), mk(3, 2, 2, 1610, -30, -2, 600), mk(4, 0, 1, 7245, -9, 12, 2000), mk(5, 3, 3, 2300, -40, -25, 2300),
+    mk(6, 1, 0, 575, -5, 9, 0), mk(7, 2, 0, 1150, -3, 27, 0), mk(8, 0, 2, 3450, -50, -36, 3450), mk(9, 3, 1, 862.5, -15, -1, 0), mk(10, 1, 2, 690, -2, 5, 0), mk(11, 0, 0, 5520, -26, -12, 1500), mk(12, 2, 1, 1380, -7, 14, 0)];
+  window.setOrg(o => ({ ...o, suppliers: S.map(([id, name]) => ({ id, name })), ...(on ? { uiShell: { v2: true } } : {}) }));
+  window.setOps(o => ({ ...o, invoices: inv }));
+  window.setPulse({ audit: [
+    { id: 'a1', timestamp: inv[2].createdAt.replace('09:', '08:'), at: Date.parse(inv[2].createdAt) - 3600e3, userName: 'منى', userRole: 'accountant', actionType: 'create', targetType: 'expense', targetId: 'shv3', title: 'سجّل فاتورة توريد آجلة', details: 'مخابز الصباح · INV-2003 · 2 بند · 1,610.00', verified: true },
+    { id: 'a2', timestamp: inv[2].createdAt, at: Date.parse(inv[2].createdAt) + 86400e3, userName: 'سارة', userRole: 'head_office', actionType: 'update', targetType: 'invoice', targetId: 'shv3', title: 'راجعت الفاتورة وطابقتها مع الاستلام', details: 'GRN-0031', verified: true }] });
+}, on);
+const shvOpen = async (opt, { on = true, lang = 'ar', dark = false } = {}) => {
+  const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + 'live/Hub/admin/purchasing:suppliers&rp' + (dark ? '&dark' : '')); await p.waitForTimeout(400); await settle(p);
+  await shvSeed(p, on); await p.waitForTimeout(300); await settle(p); return { p, errs, ctx };
+};
+
+test('shell-proto-87 المفتاح مطفأ (افتراضي) ⇒ شاشة المشتريات كما كانت حرفيًا', async () => {
+  const { p, errs, ctx } = await shvOpen({ viewport: { width: 1440, height: 1000 } }, { on: false });
+  assert.equal(await p.locator('[data-shv-root], [data-shv-top], [data-shv-cp]').count(), 0, 'لا شيء من الواجهة الجديدة');
+  assert.ok(await p.locator('.abar').count() >= 1, 'شريط التطبيق القديم'); assert.ok(await p.locator('.kpi').count() >= 4, 'المؤشرات كما كانت');
+  assert.equal(await p.locator('table.tb tbody tr', { hasText: 'INV-2001' }).count(), 1, 'جدول الفواتير القديم');
+  assert.ok(await p.locator('.note', { hasText: 'الربط التلقائي' }).count() === 1, 'الشرح الطويل ظاهر كما كان');
+  // قيم غير صريحة لا تفعّل
+  for (const v of ['true', 1, { on: true }]) { await p.evaluate((v) => window.setOrg(o => ({ ...o, uiShell: { v2: v } })), v); await p.waitForTimeout(150);
+    assert.equal(await p.locator('[data-shv-root]').count(), 0, 'قيمة غير صريحة ' + JSON.stringify(v)); }
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('shell-proto-87 المفتاح مفعّل ⇒ الشريط العلوي ولوحة التحكم والقائمة/البطاقات/النموذج وسجل النشاط', async () => {
+  const { p, errs, ctx } = await shvOpen({ viewport: { width: 1440, height: 1000 } });
+  await p.waitForSelector('[data-shv-top]'); assert.equal(await p.locator('.abar').count(), 0, 'الشريط القديم مخفي');
+  // زر شبكة التطبيقات
+  await p.getByRole('button', { name: 'شبكة التطبيقات' }).click(); assert.equal(await p.evaluate(() => window.__nav), 'tab:home');
+  // القائمة: المرشح الافتراضي «غير مسددة»
+  const rows = () => p.locator('[data-shv-row]').count();
+  assert.equal(await rows(), 10, 'غير المسددة 10 من 12'); assert.equal(await p.locator('[data-shv-chip]').count(), 1);
+  assert.equal((await p.locator('[data-shv-pager] span').innerText()).trim(), '1-10 / 10');
+  // البحث بالمورد عبر الاقتراحات
+  await p.locator('[data-shv-q]').fill('الخضار'); await p.getByRole('option', { name: /المورد/ }).click(); await p.waitForTimeout(100);
+  assert.equal(await rows(), 3); await p.locator('[data-shv-q]').press('Backspace'); await p.waitForTimeout(100); assert.equal(await rows(), 3, 'Backspace يزيل آخر وسم (المرشح)');
+  await p.locator('[data-shv-q]').press('Backspace'); await p.waitForTimeout(100); assert.equal(await rows(), 12); assert.equal(await p.locator('[data-shv-chip]').count(), 0);
+  // المرشحات والتجميع
+  await p.locator('[data-shv-ftog]').click(); await p.locator('[data-shv-flt="open"]').check(); await p.locator('[data-shv-flt="overdue"]').check(); await p.waitForTimeout(100);
+  assert.equal(await rows(), 10, 'غير مسددة أو متأخرة (نفس المجموعة = أو)');
+  await p.locator('[data-shv-flt="open"]').uncheck(); await p.waitForTimeout(100); assert.equal(await rows(), 4, 'المتأخرة وحدها');
+  await p.locator('[data-shv-gb="sup"]').check(); await p.waitForTimeout(100); assert.ok(await p.locator('[data-shv-group]').count() >= 2, 'تجميع بالمورد');
+  // مفضلة على الجهاز
+  await p.locator('[data-shv-favname]').fill('المتأخرة حسب المورد'); await p.locator('[data-shv-favsave]').click();
+  assert.equal(await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('mizan:shellFav:')).length), 1);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100); assert.equal(await p.locator('[data-shv-panel]').count(), 0, 'Esc يغلق اللوحة');
+  // البطاقات
+  await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(100); assert.equal(await p.locator('[data-shv-card]').count(), 4);
+  await p.locator('[data-shv-chip] button').last().click(); await p.waitForTimeout(100);   // إزالة التجميع ⇒ أعمدة الحالة
+  assert.ok(await p.locator('[data-shv-col="overdue"]').count() === 1);
+  // النموذج: شريط الحالة وسجل النشاط
+  await p.locator('[data-shv-view="list"]').click(); await p.evaluate(() => { const b = [...document.querySelectorAll('[data-shv-chip] button')]; b.forEach(x => x.click()); }); await p.waitForTimeout(150);
+  await p.getByRole('button', { name: /فتح فاتورة INV-2003/ }).click(); await p.waitForSelector('[data-shv-status]');
+  assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'INV-2003');
+  assert.equal(await p.locator('[data-shv-step][aria-current="step"]').getAttribute('data-shv-step'), 'partial');
+  assert.equal(await p.locator('[data-shv-late]').count(), 1, 'متأخرة: استثناء بجانب الشريط');
+  assert.equal(await p.locator('[data-shv-log="audit"]').count(), 2, 'إدخالا سجل التدقيق'); assert.ok(await p.locator('[data-shv-log="rec"]').count() >= 1, 'السداد من السجل');
+  assert.equal(await p.locator('[data-shv-log="rec"]', { hasText: 'سجّل الفاتورة' }).count(), 0, 'لا تكرار للإنشاء مع سجل التدقيق');
+  // الإجراء يفتح النافذة القائمة نفسها
+  await p.locator('[data-shv-act="pay"]').click(); await p.waitForTimeout(200); assert.ok(await p.locator('.modal').count() >= 1, 'نافذة السداد القائمة');
+  await p.keyboard.press('Escape'); await p.evaluate(() => { const x = document.querySelector('.modal .modal-x, .modal [aria-label="إغلاق"]'); x && x.click(); }); await p.waitForTimeout(150);
+  // التنقل بين السجلات والعودة بالمسار
+  await p.locator('.shv-bcl').click(); await p.waitForSelector('[data-shv-ws="list"]');
+  // القوائم العلوية بلوحة المفاتيح
+  const mt = p.locator('[data-shv-mt="orders"]'); await mt.focus(); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(80);
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('role')), 'menuitem');
+  await p.keyboard.press('Enter'); await p.waitForTimeout(200); assert.equal(await p.locator('[data-shv-mt="orders"].on').count(), 1, 'أوامر الشراء ضمن «المشتريات»');
+  assert.equal(await p.locator('[data-shv-cp]').count(), 0, 'تبويب أوامر الشراء بالشاشة القائمة');
+  // أهداف اللمس ≥ 44
+  const small = await p.evaluate(() => [...document.querySelectorAll('.shv-home, .shv-mt, .shv-vs button, .shv-pager button, .shv-i')].map(e => e.getBoundingClientRect()).filter(r => r.width && (r.width < 44 || r.height < 44)).length);
+  assert.equal(small, 0); assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('shell-proto-87 InfoTip: نقر/Enter يفتح، Esc ونقرة ثانية وخارجه تغلق، والتركيز يعود؛ ورقة سفلية على الجوال', async () => {
+  for (const [opt, kind] of [[{ viewport: { width: 1440, height: 1000 } }, 'pop'], [{ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, 'sheet']]) {
+    const { p, errs, ctx } = await shvOpen(opt);
+    const i = p.getByRole('button', { name: 'شرح: فواتير الموردين' }); assert.equal(await i.count(), 1, 'اسم متاح');
+    const bb = await i.boundingBox(); assert.ok(bb.width >= 44 && bb.height >= 44);
+    await i.focus(); await p.keyboard.press('Enter'); await p.waitForSelector('[data-infotip-pop]');
+    assert.equal(await p.locator('[data-infotip-pop]').getAttribute('data-infotip-pop'), kind);
+    assert.ok((await p.locator('[data-infotip-pop]').innerText()).includes('مهلة المورد'));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(80); assert.equal(await p.locator('[data-infotip-pop]').count(), 0);
+    assert.equal(await p.evaluate(() => document.activeElement.hasAttribute('data-infotip')), true, 'التركيز يعود للزر');
+    await p.keyboard.press(' '); await p.waitForSelector('[data-infotip-pop]'); await i.click({ force: true }); await p.waitForTimeout(80);
+    assert.equal(await p.locator('[data-infotip-pop]').count(), 0, 'نقرة ثانية تغلق');
+    await i.click(); await p.waitForSelector('[data-infotip-pop]'); await p.mouse.click(5, 300); await p.waitForTimeout(80);
+    assert.equal(await p.locator('[data-infotip-pop]').count(), 0, 'النقر خارجه يغلق');
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 2, true);
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
+test('shell-proto-87 لقطات: قائمة/بطاقات/نموذج/بحث/قائمة علوية × عربي/إنجليزي × 1440/390 × فاتح/داكن + قبل/بعد + InfoTip', { timeout: 600000, skip: !process.env.SHELL87_SHOTS }, async () => {
+  const D = shvShots(); const bad = [];
+  const devs = [['desktop-1440', { viewport: { width: 1440, height: 1000 } }], ['mobile-390', { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }]];
+  for (const lang of ['ar', 'en']) for (const [dev, opt] of devs) for (const mode of ['light', 'dark']) {
+    const tag = dev + '-' + lang + '-' + mode; const mob = dev === 'mobile-390';
+    const { p, errs, ctx } = await shvOpen(opt, { lang, dark: mode === 'dark' }); await p.waitForSelector('[data-shv-top]');
+    const snap = async (n, full = true) => { const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (over > 2) bad.push(tag + ' ' + n + ' تجاوز ' + over);
+      const vp = p.viewportSize(); if (full) { const h = await p.evaluate(() => Math.ceil(document.getElementById('r').scrollHeight + 48)); await p.setViewportSize({ width: vp.width, height: Math.max(vp.height, h) }); await p.waitForTimeout(120); }
+      await p.screenshot({ path: path.join(D, n + '-' + tag + '.png') }); if (full) { await p.setViewportSize(vp); await p.waitForTimeout(80); } };
+    await snap('list');
+    await p.locator('[data-shv-ftog]').click(); await p.locator('[data-shv-flt="overdue"]').check(); await p.locator('[data-shv-gb="sup"]').check(); await p.waitForTimeout(150); await snap('search-open', !mob);
+    await p.keyboard.press('Escape'); await p.evaluate(() => { [...document.querySelectorAll('[data-shv-chip] button')].forEach(x => x.click()); }); await p.waitForTimeout(100);
+    await p.locator('[data-shv-flt]').count(); await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(150); await snap('kanban');
+    await p.locator('[data-shv-view="list"]').click(); await p.waitForTimeout(100);
+    await p.locator('[data-shv-row="shv3"] .shv-open').click(); await p.waitForSelector('[data-shv-status]'); await p.waitForTimeout(150); await snap('form');
+    await p.locator('.shv-bcl').click(); await p.waitForTimeout(150);
+    if (mob) await p.locator('[data-shv-burger]').click(); else await p.locator('[data-shv-mt="orders"]').click();
+    await p.waitForTimeout(150); await snap('topmenu-open', false); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+    await p.locator('[data-infotip]').first().scrollIntoViewIfNeeded(); await p.locator('.shv-cp').screenshot({ path: path.join(D, 'infotip-closed-' + tag + '.png') });
+    await p.locator('[data-infotip]').first().click(); await p.waitForSelector('[data-infotip-pop]'); await p.waitForTimeout(150); await snap(mob ? 'infotip-sheet' : 'infotip-popover', false);
+    if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close();
+  }
+  // قبل/بعد للتطبيق نفسه (عربي، فاتح، الحاسوب والجوال) — والقسم نفسه: الشرح الطويل ⇐ «i»
+  for (const [dev, opt] of devs) for (const on of [false, true]) {
+    const { p, ctx } = await shvOpen(opt, { on }); const vp = p.viewportSize(); const h = await p.evaluate(() => Math.ceil(document.getElementById('r').scrollHeight + 48));
+    await p.setViewportSize({ width: vp.width, height: Math.max(vp.height, h) }); await p.waitForTimeout(150); await p.screenshot({ path: path.join(D, (on ? 'after' : 'before') + '-purchases-' + dev + '-ar-light.png') }); await p.setViewportSize(vp);
+    if (!on) { const n = p.locator('.note', { hasText: 'الربط التلقائي' }); await n.scrollIntoViewIfNeeded(); await n.screenshot({ path: path.join(D, 'before-hint-' + dev + '-ar-light.png') }); }
+    else await p.locator('.shv-cp').screenshot({ path: path.join(D, 'after-hint-' + dev + '-ar-light.png') });
+    await ctx.close();
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});

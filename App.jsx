@@ -28,6 +28,7 @@ import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
+import { shellOn, shellHub } from './ui-shell.js';   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
 import { GripVertical } from 'lucide-react';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
@@ -149,7 +150,8 @@ const Partners = lazyComp(() => import('./mods/inv/Partners.jsx'), 'Partners');
 const AiCenter = lazyComp(() => import('./mods/acct/AiCenter.jsx'), 'AiCenter');
 const CloudHealth = lazyComp(() => import('./mods/admin/CloudHealth.jsx'), 'CloudHealth');
 const SystemPanel = lazyComp(() => import('./mods/admin/SystemPanel.jsx'), 'SystemPanel');
-const AppSettingsPanel = lazyComp(() => import('./mods/admin/AppSettings.jsx'), 'AppSettingsPanel');   // v56.70 إعدادات التطبيق (معطّل افتراضيًا)
+const AppSettingsPanel = lazyComp(() => import('./mods/admin/AppSettings.jsx'), 'AppSettingsPanel');
+const ShellHubL = lazyComp(() => import('./mods/shell/ShellHub.jsx'), 'ShellHub');   // نموذج أولي «واجهة العمل v2» — يُحمَّل فقط عند التفعيل   // v56.70 إعدادات التطبيق (معطّل افتراضيًا)
 const CategoriesPanel = lazyComp(() => import('./mods/admin/CategoriesPanel.jsx'), 'CategoriesPanel');
 const Workforce = lazyComp(() => import('./mods/hr/Workforce.jsx'), 'Workforce');
 const Shifts = lazyComp(() => import('./mods/hr/Shifts.jsx'), 'Shifts');
@@ -10332,6 +10334,8 @@ function Hub({ hubId, view, ...rest }) {
   const go = (id) => { const u = appUseGet(me.id); u.hubView = { ...(u.hubView || {}), [hubId]: id }; appUseSet(me.id, u); rest.setTab(id); };
   const Cur = (views.find(v => v.id === cur) || {}).comp;
   const HubIcon = cfg.icon;
+  // نموذج أولي «واجهة العمل v2» (shell-proto-87): مطفأ افتراضيًا ⇒ لا يتغير شيء أدناه
+  if (shellHub(rest.org, hubId)) return <ShellHubL hubId={hubId} cfg={cfg} views={views} cur={cur} go={go} rest={rest} />;
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="card" style={{ padding: '9px 13px' }}>
@@ -20140,7 +20144,8 @@ export { ClosingForm };
 export { stockCosting, eosEntitledAmt, eosFullAmt, findDupInvoices, invNoNorm, promoLineDisc, tafqeet, MktGrowth, Hub, Launcher, PosApp, Inventory, Partners, SalesHub, QrFeedback, AppsCenter, BranchWarehouse, Admin, AuditView, Accounting, emptyOrg, emptyOps, HUBS };
 // v38.5 — لصيانة النظام (mods/admin/SystemMaintenance.jsx)
 export { APP_VER, ERRLOG_KEY };
-export { AppSettingsButton };   // v56.70 إعدادات التطبيق
+export { AppSettingsButton };
+export { shellOn };   // نموذج أولي «واجهة العمل v2»   // v56.70 إعدادات التطبيق
 export { apsFlipApi };   // v56.72 تفويض مفاتيح إعدادات التطبيق عبر الخادم
 // v38.6 — كشف الأنماط الشاذة (الشاشة والاختبارات)
 export { detectAnomalies };
