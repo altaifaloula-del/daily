@@ -57,19 +57,22 @@ export const autoAccrualNotice = (res, month) => (res && res.natBlock && res.nat
 /* ===== (3) نسبة ضريبة القيمة المضافة ===== */
 /* قرار المالك (2026-11-30، بعد المراجعة): النسبة دائمًا 15% والصفر ليس حالة مشروعة. لذلك:
    • vatRateOf = السلوك نفسه في كل مواضع المنصة (`Number(rate) || 15`) — صافي السعر في المخزون يطابق هندسة القائمة ونقطة البيع.
-   • الخلل الحقيقي كان في حقل الإعداد: تفريغه كان يحفظ 0. vatRateInput يصنّف المُدخل قبل الحفظ (فارغ لا يُحفظ، والصفر الصريح يحتاج تأكيدًا). */
+   • الخلل الحقيقي كان في حقل الإعداد: يحفظ مع كل ضغطة (التفريغ = 0، ومسح «15» يمر بـ 1%). صار الحفظ بزر صريح، و15 مباشرة، وغيرها بتأكيد. */
 export const vatRateOf = (taxCfg) => Number((taxCfg || {}).rate) || 15;
 /** صافي السعر قبل الضريبة (للعرض) — مطابق لـ menuEngineering (السعر ÷ (1 + النسبة)) مقرّبًا لهللتين */
 export const netOfPrice = (taxCfg, p) => (taxCfg && taxCfg.enabled) ? Math.round(p / (1 + vatRateOf(taxCfg) / 100) * 100) / 100 : p;
 export const VAT_RATE_MAX = 50;
-/** تصنيف نص حقل النسبة: empty (لا يُحفظ) · zero (يحتاج تأكيدًا صريحًا) · ok {v} (يُحفظ كما كان) · bad (خارج 0–50 أو غير رقمي)
- *  الأرقام العربية-الهندية والفارسية والفاصلة العشرية العربية مقبولة. */
+export const VAT_RATE_STD = 15;
+/** تصنيف نص حقل النسبة عند الضغط على «حفظ» (قرار المالك 2026-11-30: لا حفظ أثناء الكتابة):
+ *  empty (لا يُحفظ) · neg (سالب — مرفوض، لا تُحذف الإشارة) · bad (غير رقمي أو فوق 50) · std (15 — يُحفظ مباشرة) · other {v} (أي نسبة غيرها ومنها 0 — بتأكيد)
+ *  الأرقام العربية-الهندية والفارسية والفاصلة العشرية العربية مقبولة، و«%» والمسافات تُتجاهل. */
 export function vatRateInput(text) {
-  const t = String(text == null ? '' : text).replace(/[٠-٩]/g, c => String(AR_IND.indexOf(c))).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x06F0)).replace(/[٫,]/g, '.').replace(/[^\d.]/g, '');
-  if (t === '' || t === '.') return { kind: 'empty' };
-  if (!/^\d*\.?\d*$/.test(t)) return { kind: 'bad' };
-  const v = Number(t); if (!Number.isFinite(v) || v < 0 || v > VAT_RATE_MAX) return { kind: 'bad' };
-  return v === 0 ? { kind: 'zero', text: t } : { kind: 'ok', v, text: t };
+  let t = String(text == null ? '' : text).replace(/[٠-٩]/g, c => String(AR_IND.indexOf(c))).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x06F0)).replace(/[٫,]/g, '.').replace(/[\s%٪‎‏]/g, '').replace(/[−‐-―]/g, '-');
+  if (t === '') return { kind: 'empty' };
+  if (/^-/.test(t)) return { kind: 'neg' };
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return { kind: 'bad' };
+  const v = Number(t); if (!Number.isFinite(v) || v > VAT_RATE_MAX) return { kind: 'bad' };
+  return v === VAT_RATE_STD ? { kind: 'std', v } : { kind: 'other', v };
 }
 
 /* ===== (4) استيراد الأصناف ===== */

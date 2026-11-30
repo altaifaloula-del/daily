@@ -158,18 +158,19 @@ test('الضريبة: صافي السعر في المخزون (netOf) يطابق
   }
 });
 
-test('الضريبة (قرار المالك): حقل النسبة — التفريغ لا يحفظ، والصفر الصريح يحتاج تأكيدًا، والنسب الأخرى كما كانت', () => {
-  for (const t of ['', ' ', '.', 'abc', '%']) assert.equal(vatRateInput(t).kind, 'empty', JSON.stringify(t));
-  for (const t of ['0', '0.', '0.0', '00', '٠', '۰', '0%']) assert.equal(vatRateInput(t).kind, 'zero', JSON.stringify(t));
-  for (const [t, v] of [['15', 15], ['5', 5], ['0.5', 0.5], ['١٥', 15], ['12٫5', 12.5], ['50', 50], ['15%', 15]]) assert.deepEqual([vatRateInput(t).kind, vatRateInput(t).v], ['ok', v], t);
-  for (const t of ['51', '100', '1.2.3']) assert.equal(vatRateInput(t).kind, 'bad', t);
+test('الضريبة (قرار المالك): حقل النسبة — لا حفظ أثناء الكتابة، والحفظ بزر: 15 مباشرة، وغيرها (ومنها 0) بتأكيد، والسالب مرفوض', () => {
+  for (const t of ['', ' ', '%']) assert.equal(vatRateInput(t).kind, 'empty', JSON.stringify(t));
+  for (const t of ['-5', '−5', '-0', ' -15']) assert.equal(vatRateInput(t).kind, 'neg', JSON.stringify(t) + ' — لا تُحذف الإشارة');
+  for (const t of ['15', '15%', '١٥', '15.0', ' 15 ']) assert.deepEqual(vatRateInput(t), { kind: 'std', v: 15 }, JSON.stringify(t));
+  for (const [t, v] of [['0', 0], ['0.0', 0], ['٠', 0], ['1', 1], ['5', 5], ['0.5', 0.5], ['.5', 0.5], ['12٫5', 12.5], ['50', 50]]) assert.deepEqual(vatRateInput(t), { kind: 'other', v }, t);
+  for (const t of ['51', '100', '1.2.3', 'abc', '.', '5a', '1e1']) assert.equal(vatRateInput(t).kind, 'bad', t);
   const src = fs.readFileSync(new URL('../mods/acct/VatRateField.jsx', import.meta.url), 'utf8');
-  assert.match(src, /if \(c\.kind === 'ok'\) saveTax\(/, 'الحفظ أثناء الكتابة للنسبة الصالحة غير الصفرية فقط');
-  assert.equal((src.match(/rate: 0 \}/g) || []).length, 1, 'حفظ الصفر في موضع واحد');
-  assert.match(src, /const saveZero = async \(\) => \{ setAsk\(false\); await saveTax\(\{ \.\.\.taxCfg, rate: 0 \}/, 'الصفر من زر التأكيد وحده');
+  assert.match(src, /onChange=\{e => \{ setDraft\(e\.target\.value\); setMsg\(''\); \}\}/, 'الكتابة محلية فقط — لا saveTax في onChange');
+  assert.equal((src.match(/saveTax\(/g) || []).length, 1, 'موضع حفظ واحد (commit)');
+  assert.match(src, /if \(c\.kind === 'std'\) return commit\(c\.v\);\s*setAsk\(c\.v\);/, '15 مباشرة وغيرها بتأكيد');
   assert.doesNotMatch(src, /window\.confirm/);
   const acc = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(acc, /Number\(e\.target\.value\.replace\(\/\[\^\\d\.\]\/g, ''\)\) \|\| 0; if \(v >= 0 && v <= 50\) saveTax/, 'المسار القديم (التفريغ ⇒ 0) أُزيل');
+  assert.doesNotMatch(acc, /saveTax\(\{ \.\.\.taxCfg, rate: v \}/, 'المسار القديم (حفظ مع كل ضغطة) أُزيل');
 });
 
 test('الاستيراد: impQtyClash — الأصناف الموجودة بكمية فقط، والحالي والمستورد وما بعده (إضافة لا استبدال)', () => {

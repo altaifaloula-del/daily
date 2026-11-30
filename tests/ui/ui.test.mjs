@@ -7083,27 +7083,47 @@ test('v56.85 Escape: في نافذة تأكيد الاستيراد يغلق ال
   assert.equal(await p.locator('.modal').count(), 0, 'Escape في النافذة المنفردة يغلقها كما كان');
   assert.deepEqual(errs, []); await ctx.close();
 });
-test('v56.85 نسبة الضريبة (قرار المالك): التفريغ لا يحفظ 0، والصفر الصريح بتأكيد داخل التطبيق، والنسبة الصالحة تُحفظ كما كانت', async () => {
+test('v56.85 نسبة الضريبة (قرار المالك): لا حفظ أثناء الكتابة (15 ← 1 ← فارغ)، والسالب مرفوض، و5 بتأكيد، و15 بلا نافذة، و«تراجع»', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Accounting/admin/vat');
   const dlg = []; p.on('dialog', d => dlg.push(d.message()));
   const inp = p.locator('[data-vat-rate]'); assert.equal(await inp.inputValue(), '15');
-  const rate = () => p.evaluate(() => window.curOrg.taxCfg.rate);
-  await inp.fill(''); await p.waitForTimeout(200);
-  assert.equal(await rate(), 15, 'التفريغ لا يحفظ'); assert.match(await p.locator('[data-vat-rate-msg="empty"]').innerText(), /الحقل الفارغ لا يُحفظ، وتبقى 15%/);
-  await inp.blur(); await p.waitForTimeout(150); assert.equal(await inp.inputValue(), '15', 'يعود للمحفوظ');
-  await inp.fill('0'); await p.waitForTimeout(200);
-  assert.equal(await rate(), 15, 'الصفر لا يُحفظ أثناء الكتابة'); assert.equal(await p.locator('[data-vat-rate-msg="zero"]').count(), 1);
-  await p.locator('[data-vat-zero-ask]').click(); await p.waitForTimeout(200);
-  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-vat-zero-cancel')), true, '«إلغاء» أولًا');
-  for (const s of ['[data-vat-zero-cancel]', '[data-vat-zero-ok]']) assert.ok((await p.locator(s).boundingBox()).height >= 44, s);
-  await p.locator('[data-vat-zero-cancel]').click(); await p.waitForTimeout(200); assert.equal(await rate(), 15, 'الإلغاء لا يحفظ');
-  await p.locator('[data-vat-zero-ask]').click(); await p.waitForTimeout(200);
-  await p.locator('[data-vat-zero-ok]').click(); await p.waitForTimeout(300);
-  assert.equal(await rate(), 0, 'الصفر بعد التأكيد الصريح'); assert.deepEqual(dlg, [], 'بلا window.confirm');
-  assert.match((await p.evaluate(() => window.__orgLog.at(-1))).details, /بتأكيد صريح/);
-  assert.equal(await p.locator('[data-vat-rate-msg="stored0"]').count(), 1, 'تنبيه أن المنصة تحتسب 15%');
-  await inp.fill('5'); await p.waitForTimeout(200); assert.equal(await rate(), 5, 'النسبة الصالحة تُحفظ كما كانت');
-  await inp.fill('15'); await p.waitForTimeout(200); assert.equal(await rate(), 15);
+  const rate = () => p.evaluate(() => window.curOrg.taxCfg.rate); const logN = () => p.evaluate(() => (window.__orgLog || []).length);
+  const n0 = await logN();
+  assert.equal(await p.locator('[data-vat-save]').isDisabled(), true, 'لا تعديل ⇒ الحفظ معطّل');
+  assert.ok((await p.locator('[data-vat-save]').boundingBox()).height >= 44, 'زر الحفظ 44px');
+  // مسح «15» بالحذف: يمر بـ «1» ثم الفارغ — لا شيء يُحفظ
+  await inp.click(); await inp.press('End'); await inp.press('Backspace'); await p.waitForTimeout(150);
+  assert.equal(await inp.inputValue(), '1'); assert.equal(await rate(), 15, '«1» لا يُحفظ');
+  await inp.press('Backspace'); await p.waitForTimeout(150);
+  assert.equal(await inp.inputValue(), ''); assert.equal(await rate(), 15, 'الفارغ لا يُحفظ'); assert.equal(await logN(), n0, 'لا تدقيق');
+  await p.locator('[data-vat-save]').click(); await p.waitForTimeout(200);
+  assert.match(await p.locator('[data-vat-rate-msg="empty"]').innerText(), /الحقل الفارغ لا يُحفظ، وتبقى 15%/); assert.equal(await rate(), 15);
+  await p.locator('[data-vat-revert]').click(); await p.waitForTimeout(150);
+  assert.equal(await inp.inputValue(), '15', '«تراجع» يعيد المحفوظ'); assert.equal(await p.locator('[data-vat-revert]').count(), 0);
+  // السالب مرفوض (لا تُحذف الإشارة)
+  await inp.fill('-5'); await p.locator('[data-vat-save]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-vat-rate-msg="neg"]').count(), 1); assert.equal(await rate(), 15, '«-5» لا تُحفظ 5'); assert.equal(await p.locator('[data-vat-ask-dlg]').count(), 0);
+  // 5 ⇒ تأكيد: الإلغاء لا يكتب، والتأكيد يحفظ
+  await inp.fill('5'); await p.waitForTimeout(150); assert.equal(await rate(), 15, 'الكتابة لا تحفظ');
+  await p.locator('[data-vat-save]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-vat-ask-dlg]').count(), 1, 'نافذة تأكيد داخل التطبيق');
+  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-vat-ask-cancel')), true, '«إلغاء» أولًا');
+  for (const s of ['[data-vat-ask-cancel]', '[data-vat-ask-ok]']) assert.ok((await p.locator(s).boundingBox()).height >= 44, s);
+  await p.locator('[data-vat-ask-cancel]').click(); await p.waitForTimeout(200);
+  assert.equal(await rate(), 15, 'الإلغاء لا يكتب'); assert.equal(await logN(), n0);
+  await p.locator('[data-vat-save]').click(); await p.waitForTimeout(200); await p.locator('[data-vat-ask-ok]').click(); await p.waitForTimeout(300);
+  assert.equal(await rate(), 5, 'التأكيد يحفظ'); let lg = await p.evaluate(() => window.__orgLog.at(-1));
+  assert.deepEqual([lg.targetId, lg.details], ['taxCfg', '5% — بتأكيد صريح (ليست النسبة النظامية 15%)']);
+  // 15 ⇒ تُحفظ مباشرة بلا نافذة، مع تدقيق
+  await inp.fill('15'); await p.locator('[data-vat-save]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-vat-ask-dlg]').count(), 0, 'بلا نافذة'); assert.equal(await rate(), 15);
+  lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.deepEqual([lg.targetId, lg.details], ['taxCfg', '15%']);
+  // الصفر ⇒ تأكيد، ثم تنبيه «المحفوظ 0%»
+  await inp.fill('0'); await p.locator('[data-vat-save]').click(); await p.waitForTimeout(200);
+  assert.match(await p.locator('[data-vat-ask-dlg]').innerText(), /0% ليست حالة معتمدة/);
+  await p.locator('[data-vat-ask-ok]').click(); await p.waitForTimeout(300);
+  assert.equal(await rate(), 0); assert.equal(await p.locator('[data-vat-rate-msg="stored0"]').count(), 1, 'تنبيه أن المنصة تحتسب 15%');
+  assert.deepEqual(dlg, [], 'بلا window.confirm');
   assert.deepEqual(errs, []); await ctx.close();
 });
 test('v56.85 لقطات داكنة وإنجليزية: التنبيه والمفتاح وتأكيد الاستيراد وتأكيد الصفر', async () => {
@@ -7131,9 +7151,9 @@ test('v56.85 لقطات داكنة وإنجليزية: التنبيه والمف
     for (const mode of ['', '&dark']) { const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
       const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
       await p.goto(base + 'live/Accounting/admin/vat' + mode); await p.waitForTimeout(400); await settle(p);
-      await p.locator('[data-vat-rate]').fill('0'); await p.waitForTimeout(200); await p.locator('[data-vat-zero-ask]').click(); await p.waitForTimeout(300);
-      const t = await p.locator('.modal').last().innerText(); if (lang === 'en' && !/Confirm saving a 0% rate[\s\S]*Save 0% anyway/.test(t)) bad.push(tag + ' تأكيد الصفر غير مترجم: ' + t);
-      await p.locator('.modal').last().screenshot({ path: path.join(ibmShots(), 'vat-zero-confirm-' + dev + '-' + lang + (mode ? '-dark' : '') + '.png') });
+      await p.locator('[data-vat-rate]').fill('5'); await p.waitForTimeout(150); await p.locator('[data-vat-save]').click(); await p.waitForTimeout(300);
+      const t = await p.locator('.modal').last().innerText(); if (lang === 'en' && !/Confirm saving a 5% rate[\s\S]*not the standard rate[\s\S]*Save 5% anyway/.test(t)) bad.push(tag + ' تأكيد الصفر غير مترجم: ' + t);
+      await p.locator('.modal').last().screenshot({ path: path.join(ibmShots(), 'vat-rate-confirm-' + dev + '-' + lang + (mode ? '-dark' : '') + '.png') });
       if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close(); }
   }
   assert.deepEqual(bad, [], bad.join('\n'));
