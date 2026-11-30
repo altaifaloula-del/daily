@@ -8,6 +8,7 @@ import { Suppliers } from '../inv/Suppliers.jsx';   // v44.0 «مستلم لم �
 import { DeptCard } from './DeptCard.jsx';   // v56.27 E4
 import { EclCard } from './EclCard.jsx';   // v56.40 الدفعة 7 (E6)
 import { BudgetV } from './BudgetV.jsx';   // v56.41 الدفعة 6 (E5)
+import { VatRateField } from './VatRateField.jsx';   // v56.85
 import { PrepaidCard } from './PrepaidCard.jsx';   // v56.41 الدفعة 6 (T4)
 import { DeptShiftMap } from './DeptShiftMap.jsx';   // v56.42 الدفعة 8 (U3)
 import { ImpairCard } from './ImpairCard.jsx';   // v56.43 الدفعة 10 (E8)
@@ -35,6 +36,7 @@ import { fiPayVoidBlock, fiRaw } from '../../App.jsx';   // v56.79 (مجلس): �
 import { trCloseBlock } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض وفرق بانتظار استرداد يمنعان القفل دائمًا   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
 import { ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
 import { stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo } from '../../App.jsx';   // v56.61 (BANK-H-04/07) المطابقة البنكية في المحرك
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctIntent }) {
   // v56.56 (قرار المجلس F): حسم تعارضات نقطة البيع من السجل المحمي لبند مهام الإقفال (يُحمَّل فقط إن وُجدت تعارضات)
@@ -1678,32 +1680,32 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <div className="grid g2">
             <div className="card">
               <div className="card-t" style={{ marginBottom: 6 }}><Landmark size={15} color="var(--brass)" />دليل الحسابات</div>
-              <div className="note" style={{ marginBottom: 10 }}>كل حساب برمزه واسمه ونوعه (أصول/خصوم/حقوق ملكية/إيرادات/مصروفات) — بما فيها حساباتك المخصّصة.</div>
+              <InfoNote t="دليل الحسابات" className="note" style={{ marginBottom: 10 }}>كل حساب برمزه واسمه ونوعه (أصول/خصوم/حقوق ملكية/إيرادات/مصروفات) — بما فيها حساباتك المخصّصة.</InfoNote>
               <button className="btn pri" onClick={xlCoa}><Download size={14} />تصدير دليل الحسابات (Excel)</button>
             </div>
             <div className="card">
               <div className="card-t" style={{ marginBottom: 6 }}><FileText size={15} color="var(--brass)" />دفتر اليومية</div>
-              <div className="note" style={{ marginBottom: 10 }}>كل القيود سطرًا سطرًا (رقم القيد، التاريخ، البيان، رمز الحساب واسمه، مدين، دائن) للفترة والفرع المحددين.</div>
+              <InfoNote t="دفتر اليومية" className="note" style={{ marginBottom: 10 }}>كل القيود سطرًا سطرًا (رقم القيد، التاريخ، البيان، رمز الحساب واسمه، مدين، دائن) للفترة والفرع المحددين.</InfoNote>
               <button className="btn pri" onClick={xlJournal}><Download size={14} />تصدير اليومية (Excel)</button>
             </div>
             <div className="card">
               <div className="card-t" style={{ marginBottom: 6 }}><Scale size={15} color="var(--brass)" />ميزان المراجعة</div>
-              <div className="note" style={{ marginBottom: 10 }}>كل حساب برمزه ونوعه ومجموع مدينه ودائنه ورصيده — جاهز للمراجعة.</div>
+              <InfoNote t="ميزان المراجعة" className="note" style={{ marginBottom: 10 }}>كل حساب برمزه ونوعه ومجموع مدينه ودائنه ورصيده — جاهز للمراجعة.</InfoNote>
               <button className="btn pri" onClick={xlTB}><Download size={14} />تصدير الميزان (Excel)</button>
             </div>
             <div className="card">
               <div className="card-t" style={{ marginBottom: 6 }}><FileBarChart size={15} color="var(--brass)" />قائمة الدخل</div>
-              <div className="note" style={{ marginBottom: 10 }}>الإيرادات والمصروفات وصافي الربح/الخسارة بأرقام الفترة المحددة.</div>
+              <InfoNote t="قائمة الدخل" className="note" style={{ marginBottom: 10 }}>الإيرادات والمصروفات وصافي الربح/الخسارة بأرقام الفترة المحددة.</InfoNote>
               <button className="btn pri" onClick={xlIS}><Download size={14} />تصدير قائمة الدخل (Excel)</button>
             </div>
             <div className="card">
               <div className="card-t" style={{ marginBottom: 6 }}><Landmark size={15} color="var(--brass)" />قائمة المركز المالي</div>
-              <div className="note" style={{ marginBottom: 10 }}>الأصول والخصوم وحقوق الملكية وأرباح الفترة — الميزانية العمومية للفترة المحددة.</div>
+              <InfoNote t="قائمة المركز المالي" className="note" style={{ marginBottom: 10 }}>الأصول والخصوم وحقوق الملكية وأرباح الفترة — الميزانية العمومية للفترة المحددة.</InfoNote>
               <button className="btn pri" onClick={xlBS}><Download size={14} />تصدير المركز المالي (Excel)</button>
             </div>
             <div className="card" style={{ borderColor: 'var(--frame)' }}>
               <div className="card-t" style={{ marginBottom: 6 }}><Download size={15} color="var(--brass)" />أو ملف واحد بكل الأوراق</div>
-              <div className="note" style={{ marginBottom: 10 }}>إذا فضّلت ملفًا واحدًا: كتاب Excel بخمس أوراق (دليل الحسابات · اليومية · الميزان · قائمة الدخل · المركز المالي).</div>
+              <InfoNote t="تصدير كل الأوراق في ملف واحد" className="note" style={{ marginBottom: 10 }}>إذا فضّلت ملفًا واحدًا: كتاب Excel بخمس أوراق (دليل الحسابات · اليومية · الميزان · قائمة الدخل · المركز المالي).</InfoNote>
               <button className="btn" onClick={exportExcel}><Download size={14} />الكل في ملف واحد (Excel)</button>
             </div>
           </div>
@@ -1817,7 +1819,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               </tbody>
             </table>
           </div>
-          <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8 }}>كل قيد وحدة كاملة لا تتجزأ — لذلك يبقى الميزان متوازنًا مع أي تصفية بالفترة أو الفرع. القيود المركزية (رواتب، خزينة، فواتير المركز) تظهر ضمن خيار «القيود المركزية».</div>
+          <InfoNote t="ميزان المراجعة" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8 }}>كل قيد وحدة كاملة لا تتجزأ — لذلك يبقى الميزان متوازنًا مع أي تصفية بالفترة أو الفرع. القيود المركزية (رواتب، خزينة، فواتير المركز) تظهر ضمن خيار «القيود المركزية».</InfoNote>
         </div>
       )}
 
@@ -1942,7 +1944,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 </tbody>
               </table>
             </div>
-            <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8 }}>الأرصدة الافتتاحية (نقدية، بنك، ذمم، موردون…) تُدخل من تبويب «الأرصدة الافتتاحية» ورأس المال يُحسب تلقائيًا.</div>
+            <InfoNote t="قائمة المركز المالي" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8 }}>الأرصدة الافتتاحية (نقدية، بنك، ذمم، موردون…) تُدخل من تبويب «الأرصدة الافتتاحية» ورأس المال يُحسب تلقائيًا.</InfoNote>
           </div>
         </div>
       )}
@@ -2015,7 +2017,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <div className="card">
               <div className="card-h"><div className="card-t"><TrendingUp size={15} color="var(--brass)" />افتراضات التوقّع</div>
                 <button className="btn sm" onClick={printForecast}><Printer size={13} />طباعة A4</button></div>
-              <div className="note" style={{ margin: '6px 0 10px' }}>القيم فارغةً تُحسب تلقائيًا من متوسط آخر 6 أشهر. الرواتب ومستحقات الموردين تُؤخذ من بياناتك الفعلية (بتواريخ الاستحقاق). عدّل التقديرات كما تتوقّع.</div>
+              <InfoNote t="افتراضات التوقّع" className="note" style={{ margin: '6px 0 10px' }}>القيم فارغةً تُحسب تلقائيًا من متوسط آخر 6 أشهر. الرواتب ومستحقات الموردين تُؤخذ من بياناتك الفعلية (بتواريخ الاستحقاق). عدّل التقديرات كما تتوقّع.</InfoNote>
               <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <Field label="مبيعات شهرية متوقّعة" style={{ width: 160 }}><input className="inp n" inputMode="decimal" value={fcD.monthlySales} placeholder={'تلقائي: ' + money(f.avgSales)} onChange={e => setFcD(s => ({ ...s, monthlySales: e.target.value.replace(/[^\d.]/g, '') }))} disabled={!canPost} /></Field>
                 <Field label="مصروفات تشغيل شهرية" style={{ width: 160 }}><input className="inp n" inputMode="decimal" value={fcD.monthlyOpex} placeholder={'تلقائي: ' + money(f.avgOpex)} onChange={e => setFcD(s => ({ ...s, monthlyOpex: e.target.value.replace(/[^\d.]/g, '') }))} disabled={!canPost} /></Field>
@@ -2081,10 +2083,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <div className="grid" style={{ gap: 12 }}>
             <div className="card">
               <div className="card-t"><BarChart3 size={15} color="var(--brass)" />الموازنة التقديرية والانحرافات</div>
-              <div className="note" style={{ margin: '8px 0 12px' }}>
+              <InfoNote t="الموازنة التقديرية والانحرافات" className="note" style={{ margin: '8px 0 12px' }}>
                 حدّد <b>ميزانيتك الشهرية المتوقّعة</b> لكل بند (إيراد/مصروف)، ثم قارن الفعلي بالمخطّط لأي شهر مع نسبة الانحراف.
                 الموازنة على مستوى المنشأة (كل الفروع)، و<b>موقوفة افتراضيًا</b> حتى تُدخل بنودك وتفعّلها.
-              </div>
+              </InfoNote>
               <label className="row" style={{ gap: 6, fontSize: 12, cursor: 'pointer', marginBottom: 12 }}>
                 <input type="checkbox" checked={budD.enabled} onChange={e => setBudD(s => ({ ...s, enabled: e.target.checked }))} disabled={!canPost} />
                 تفعيل الموازنة والمقارنة
@@ -2227,10 +2229,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </tbody>
                 </table>
               </div>
-              <div className="note" style={{ marginTop: 10 }}>
+              <InfoNote t="الاتجاه الشهري" className="note" style={{ marginTop: 10 }}>
                 تكلفة الطعام = تكلفة المبيعات (صرف المواد، الهدر، فروقات الجرد، مشتريات المواد) ÷ صافي المبيعات — بنفس تصنيف قائمة الدخل.
                 الأخضر ضمن الهدف، والكهرماني حتى نقطتين فوقه، والأحمر أكثر من ذلك. الأرقام من القيود مباشرة وتتحدث تلقائيًا.
-              </div>
+              </InfoNote>
             </div>
           </div>
         );
@@ -2307,7 +2309,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </tbody>
                 </table>
               </div>
-              <div className="note" style={{ marginTop: 10 }}>النِسَب مشتقّة من قوائمك مباشرةً: الربحية من قائمة الدخل للفترة المحددة، والسيولة والرفع من المركز المالي حتى نهايتها. الاتجاه يعرض آخر 6 أشهر منتهيةً بالفترة (أو الشهر الحالي). «×» تعني «مرّة»، والقيم بلا بسط/مقام صالح تظهر «—».</div>
+              <InfoNote t="الاتجاه الشهري" className="note" style={{ marginTop: 10 }}>النِسَب مشتقّة من قوائمك مباشرةً: الربحية من قائمة الدخل للفترة المحددة، والسيولة والرفع من المركز المالي حتى نهايتها. الاتجاه يعرض آخر 6 أشهر منتهيةً بالفترة (أو الشهر الحالي). «×» تعني «مرّة»، والقيم بلا بسط/مقام صالح تظهر «—».</InfoNote>
             </div>
           </div>
         );
@@ -2349,7 +2351,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     </tbody>
                   </table>
                 </div>
-                <div className="note" style={{ marginTop: 10 }}>«فاتورة/عليك» يرفع رصيدك المستحق، و«سداد» يخفضه. الرصيد الجاري تراكمي حتى كل حركة. المصروفات المسدّدة فورًا تظهر بطرفيها (أثرها صافٍ صفر).</div>
+                <InfoNote t="كشف حساب المورد" className="note" style={{ marginTop: 10 }}>«فاتورة/عليك» يرفع رصيدك المستحق، و«سداد» يخفضه. الرصيد الجاري تراكمي حتى كل حركة. المصروفات المسدّدة فورًا تظهر بطرفيها (أثرها صافٍ صفر).</InfoNote>
               </div>
             </div>
           );
@@ -2403,7 +2405,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </tbody>
                 </table>
               </div>
-              <div className="note" style={{ marginTop: 10 }}>الأعمار تُحتسب بتطبيق سداداتك على أقدم الفواتير أولًا، ثم تصنيف المتبقّي المفتوح بعُمره من تاريخ الفاتورة. المجموع يطابق رصيد المورد في دفتر الذمم. اضغط «كشف حساب» لتفاصيل حركة أي مورد ورصيده الجاري.</div>
+              <InfoNote t="أعمار ديون الموردين" className="note" style={{ marginTop: 10 }}>الأعمار تُحتسب بتطبيق سداداتك على أقدم الفواتير أولًا، ثم تصنيف المتبقّي المفتوح بعُمره من تاريخ الفاتورة. المجموع يطابق رصيد المورد في دفتر الذمم. اضغط «كشف حساب» لتفاصيل حركة أي مورد ورصيده الجاري.</InfoNote>
             </div>
           </div>
         );
@@ -2445,7 +2447,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     </tbody>
                   </table>
                 </div>
-                <div className="note" style={{ marginTop: 10 }}>«على العميل» يرفع رصيده المدين (بيع آجل)، و«تحصيل» يخفضه. الرصيد الجاري تراكمي. تُسجَّل الحركات من دفتر الشركاء.</div>
+                <InfoNote t="كشف حساب العميل" className="note" style={{ marginTop: 10 }}>«على العميل» يرفع رصيده المدين (بيع آجل)، و«تحصيل» يخفضه. الرصيد الجاري تراكمي. تُسجَّل الحركات من دفتر الشركاء.</InfoNote>
               </div>
             </div>
           );
@@ -2503,7 +2505,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </tbody>
                 </table>
               </div>
-              {eclOn(org) && <div className="note" data-ar-bydue style={{ marginTop: 10 }}>الأعمار محسوبة من <b>تاريخ الاستحقاق</b> (الفاتورة القديمة بلا استحقاق تُقرأ بتاريخها).</div>}
+              {eclOn(org) && <InfoNote t="أعمار الذمم المدينة — العملاء" className="note" data-ar-bydue style={{ marginTop: 10 }}>الأعمار محسوبة من <b>تاريخ الاستحقاق</b> (الفاتورة القديمة بلا استحقاق تُقرأ بتاريخها).</InfoNote>}
               <div className="note" style={{ marginTop: 10 }}>مرآة أعمار الموردين: «على العميل» (بيع آجل) يرفع ذمّته المدينة، والتحصيلات تُطبَّق على الأقدم أولًا. تُسجَّل حركات العملاء من «دفتر الشركاء» (نوع: عميل). حدّ الائتمان اختياري؛ عند تجاوزه يُميَّز العميل بالأحمر.</div>
             </div>
             {eclOn(org) && <EclCard org={org} ops={ops} A={A} me={me} commit={commit} say={say} arRows={arRows} canPost={canPost} />}
@@ -2533,7 +2535,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>{pbMoved ? null : periodBar}</div>
           <div className="card">
             <div className="card-t"><Grid3x3 size={15} color="var(--brass)" />المشاريع</div>
-            <div className="note" style={{ marginBottom: 8 }}>المشروع بُعد تحليلي مستقل عن الفرع (عقد تموين، مناسبة، افتتاح فرع، تجهيز قاعة…). اختره في القيد اليدوي (للقيد كله أو لكل سطر)، وسندات القبض والصرف، وفواتير المبيعات، وفواتير الخدمات؛ وتظهر هنا ربحيته.</div>
+            <InfoNote t="المشاريع" className="note" style={{ marginBottom: 8 }}>المشروع بُعد تحليلي مستقل عن الفرع (عقد تموين، مناسبة، افتتاح فرع، تجهيز قاعة…). اختره في القيد اليدوي (للقيد كله أو لكل سطر)، وسندات القبض والصرف، وفواتير المبيعات، وفواتير الخدمات؛ وتظهر هنا ربحيته.</InfoNote>
             {canEd && <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 10 }}>
               <Field label="اسم المشروع" style={{ flex: 2, minWidth: 180 }}><input className="inp" aria-label="اسم المشروع" value={prjF.name} onChange={e => setPrjF(x => ({ ...x, name: e.target.value }))} /></Field>
               <Field label="الفرع (اختياري)" style={{ minWidth: 150 }}><select className="sel" value={prjF.branchId} onChange={e => setPrjF(x => ({ ...x, branchId: e.target.value }))}><option value="">—</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
@@ -2595,9 +2597,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 </tbody>
               </table>
             </div>
-            <div className="note" style={{ marginTop: 10 }}>
+            <InfoNote t="مراكز التكلفة" className="note" style={{ marginTop: 10 }}>
               💡 عمود «المركز الرئيسي» يضم ما لا يخص فرعًا بعينه (رواتب الكشف المركزي، أوامر صرف الخزينة، فواتير المركز، الإهلاك…).
-            </div>
+            </InfoNote>
           </div>
 
           {/* v8.3: التوزيع التحميلي — الأساس اختياري: بنسبة المبيعات أو نسب يدوية */}
@@ -2747,11 +2749,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <div className="grid" style={{ gap: 12 }}>
             <div className="card">
               <div className="card-t"><Landmark size={15} color="var(--brass)" />الأرصدة الافتتاحية — رصيد ما قبل المنصة</div>
-              <div className="note" style={{ margin: '8px 0 12px' }}>
+              <InfoNote t="الأرصدة الافتتاحية" className="note" style={{ margin: '8px 0 12px' }}>
                 أدخِل أرصدة حساباتك كما كانت قبل بدء التشغيل على المنصة (نقدية، بنك، ذمم، موردون…).
                 <b> رأس المال يُحسب تلقائيًا</b> = الموجودات − المطلوبات، وتُسجَّل جميعها بقيدٍ افتتاحي واحد متوازن بتاريخ الرصيد.
                 الأصول الثابتة تُدخل من تبويب «الأصول» (بتمويل: قيد افتتاحي)، لا من هنا.
-              </div>
+              </InfoNote>
               <div className="row" style={{ gap: 14, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
                 <Field label="تاريخ الرصيد الافتتاحي (عادةً يوم ما قبل التشغيل)">
                   <input type="date" className="inp" style={{ width: 170 }} value={obD.asOf}
@@ -2961,7 +2963,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <div className="card">
               <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
                 <div><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />الضوابط الداخلية والتدقيق</div>
-                  <div className="note" style={{ marginTop: 6 }}>فحص جنائيّ لبياناتك يكشف الشذوذ والازدواج وفصل المهام — <b>مؤشرات للمراجعة لا اتهامات</b>. راجع كل ملاحظة بسندها.</div></div>
+                  <InfoNote t="الضوابط الداخلية والتدقيق" className="note" style={{ marginTop: 6 }}>فحص جنائيّ لبياناتك يكشف الشذوذ والازدواج وفصل المهام — <b>مؤشرات للمراجعة لا اتهامات</b>. راجع كل ملاحظة بسندها.</InfoNote></div>
                 <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
                   <Field label="حد «المبلغ الكبير»" style={{ width: 150 }}><input className="inp n" inputMode="decimal" value={audD.largeAmount} onChange={e => setAudD({ largeAmount: e.target.value.replace(/[^\d.]/g, '') })} disabled={!canEdit} /></Field>
                   {canEdit && <button className="btn pri" onClick={saveAudit}><Check size={14} />حفظ</button>}
@@ -2990,7 +2992,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               {F.length > 60 && <div className="note">عُرضت أول 60 ملاحظة من {F.length}. عالِج المرتفعة أولًا.</div>}
             </div>
 
-            <div className="note">الضوابط المفحوصة: فصل المهام (منشئ الإغلاق ≠ معتمِده) · القيود اليدوية الكبيرة · المبالغ الشاذة إحصائيًا · الازدواج المحتمل · فروقات الصندوق المتكررة · السلف المتكررة · مدفوعات الموردين بلا فاتورة · المبالغ المستديرة الكبيرة. عدّل «حد المبلغ الكبير» أعلاه حسب حجم نشاطك.</div>
+            <InfoNote t="الضوابط الداخلية والتدقيق" className="note">الضوابط المفحوصة: فصل المهام (منشئ الإغلاق ≠ معتمِده) · القيود اليدوية الكبيرة · المبالغ الشاذة إحصائيًا · الازدواج المحتمل · فروقات الصندوق المتكررة · السلف المتكررة · مدفوعات الموردين بلا فاتورة · المبالغ المستديرة الكبيرة. عدّل «حد المبلغ الكبير» أعلاه حسب حجم نشاطك.</InfoNote>
           </div>
         );
       })()}
@@ -3136,10 +3138,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             </div>
             {canTax ? (
               <div className="row" style={{ gap: 9, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                <Field label="نسبة الضريبة %" style={{ width: 120 }}>
-                  <input className="inp n" inputMode="decimal" value={String(taxRate)} disabled={!canTax}
-                    onChange={e => { const v = Number(e.target.value.replace(/[^\d.]/g, '')) || 0; if (v >= 0 && v <= 50) saveTax({ ...taxCfg, rate: v }, 'عدّل نسبة ضريبة القيمة المضافة', v + '%'); }} />
-                </Field>
+                {/* v56.85 (قرار المالك): التفريغ لا يحفظ 0، والصفر الصريح بتأكيد داخل التطبيق */}
+                <VatRateField taxCfg={taxCfg} taxRate={taxRate} saveTax={saveTax} />
                 {taxOn
                   ? <button className="btn no" onClick={() => saveTax({ ...taxCfg, enabled: false }, 'أوقف احتساب ضريبة القيمة المضافة', '')}>إيقاف الاحتساب</button>
                   : <button className="btn pri" onClick={() => saveTax({ ...taxCfg, enabled: true, rate: taxRate }, 'فعّل احتساب ضريبة القيمة المضافة', taxRate + '%')}><Check size={14} />تفعيل الاحتساب ({taxRate}%)</button>}
@@ -3536,7 +3536,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </div>
                   <button className="btn pri" style={{ marginTop: 10 }} onClick={saveZakat}><Check size={14} />حفظ الإعداد</button>
                 </> : <div className="note">تعديل بنود الزكاة صلاحية للإدارة/المالية. البنود المشتقة من الحسابات تظهر تلقائيًا.</div>}
-                <div className="note" style={{ marginTop: 10 }}>البنود المشتقة (رأس المال، الأرباح المبقاة، الأصول الثابتة، صافي الربح) تأتي من قيودك تلقائيًا. أضِف يدويًا ما لا يظهر في الحسابات (قروض/استثمارات/مخصصات).</div>
+                <InfoNote t="بنود يدوية وإعداد" className="note" style={{ marginTop: 10 }}>البنود المشتقة (رأس المال، الأرباح المبقاة، الأصول الثابتة، صافي الربح) تأتي من قيودك تلقائيًا. أضِف يدويًا ما لا يظهر في الحسابات (قروض/استثمارات/مخصصات).</InfoNote>
               </div>
             </div>
             <div className="note">⚠️ <b>بشفافية:</b> حاسبة <b>استرشادية</b> بطريقة «مصادر الأموال». تُطبَّق حسب <b>نوع الملكية</b>: الزكاة (2.5%) على الحصة السعودية/الخليجية، و<b>ضريبة الدخل</b> (20% افتراضيًا) على الحصة الأجنبية من صافي الربح. المنشأة الأجنبية بالكامل تخضع لضريبة الدخل فقط، والسعودية للزكاة فقط. ليست إقرارًا رسميًا — الوعاء الرسمي يخضع لضوابط الهيئة، والوعاء لا يقل عن صافي الربح المعدّل (طُبّق تلقائيًا). راجِع محاسبك.</div>
@@ -3685,7 +3685,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                       <span style={{ fontSize: 11.5 }}>الرصيد الختامي من البنك ({stF.mt940.close.date}{stF.mt940.close.date.slice(0, 7) !== fullM.month ? ' — تأكد أن الكشف لشهر ' + fullM.month : ''})</span>
                       <span className="num" style={{ color: ok ? 'var(--mint)' : 'var(--rose)' }}>{money(stF.mt940.close.amount)} {ok ? '— التسوية مكتملة ✓' : '— الفرق ' + money(d)}</span>
                     </div>); })()}
-                  <div className="note" style={{ marginTop: 6 }}>قارن «رصيد الكشف المتوقع» برصيد آخر يوم في كشفك: إن تساويا فالتسوية مكتملة. الفرق يعني سطرًا غير مقروء أو قيدًا بمبلغ مختلف.</div>
+                  <InfoNote t="مطابقة كشف البنك" className="note" style={{ marginTop: 6 }}>قارن «رصيد الكشف المتوقع» برصيد آخر يوم في كشفك: إن تساويا فالتسوية مكتملة. الفرق يعني سطرًا غير مقروء أو قيدًا بمبلغ مختلف.</InfoNote>
                   {(() => { const R = recStmt(fullM); const ln = (a, v, b) => <div className={'rp-box' + (b ? ' tot' : '')}><span className="rp-l">{a}</span><span className="rp-v"><b className="num" dir="ltr">{v == null ? '—' : money(v)}</b></span></div>; return (
                     <div className="card" style={{ marginTop: 10 }}>
                       <div className="card-h"><div className="card-t"><FileText size={15} color="var(--brass)" />مذكرة التسوية البنكية — {fullM.month}</div>
@@ -3854,7 +3854,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             </select>
           </Field>
           <Field label="ملاحظة (اختياري)"><input className="inp" value={astF.note} onChange={e => setAstF(f => ({ ...f, note: e.target.value }))} /></Field>
-          <div className="note">الإهلاك يبدأ من الشهر التالي للشراء بقسط ثابت شهري حتى نهاية العمر — ويُعاد اشتقاقه تلقائياً عند أي تعديل.</div>
+          <InfoNote t="وسيط الشبكة تحت التسوية" className="note">الإهلاك يبدأ من الشهر التالي للشراء بقسط ثابت شهري حتى نهاية العمر — ويُعاد اشتقاقه تلقائياً عند أي تعديل.</InfoNote>
         </Modal>
       )}
 
@@ -3934,7 +3934,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
 
       {recMng && (
         <Modal title={'القيود الدورية (' + recurs.length + ')'} icon={RotateCcw} onClose={() => setRecMng(false)} wide>
-          <div className="note" style={{ marginBottom: 8 }}>كل قالب يُنشئ قيده في موعده عند الضغط على «إنشاء القيود الدورية المستحقة» في دفتر اليومية، ويمر بالاعتماد كأي قيد يدوي.</div>
+          <InfoNote t="وسيط الشبكة تحت التسوية" className="note" style={{ marginBottom: 8 }}>كل قالب يُنشئ قيده في موعده عند الضغط على «إنشاء القيود الدورية المستحقة» في دفتر اليومية، ويمر بالاعتماد كأي قيد يدوي.</InfoNote>
           <table className="tb" data-rectable><thead><tr><th>القيد</th><th>الدورية</th><th>القادم</th><th>حتى</th><th style={{ textAlign: 'end' }}>المبلغ</th><th /></tr></thead>
             <tbody>{recurs.map(t => <tr key={t.id} style={{ opacity: t.active === false ? .55 : 1 }}>
               <td>{t.title}{t.active === false && <span className="badge b-dim" style={{ marginInlineStart: 6 }}>موقوف</span>}</td><td>{RECUR_AR[t.every] || t.every}</td>
@@ -3945,7 +3945,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         </Modal>)}
       {jePend && (
         <Modal title={'قيود بانتظار الاعتماد (' + pendJe.length + ')'} icon={ClipboardCheck} onClose={() => setJePend(false)} wide>
-          <div className="note" style={{ marginBottom: 8 }}>يعتمد القيدَ المحاسبُ أو المالك، ولا يعتمد أحدٌ قيدًا أدخله بنفسه. القيد لا يدخل الدفاتر قبل اعتماده.</div>
+          <InfoNote t="وسيط الشبكة تحت التسوية" className="note" style={{ marginBottom: 8 }}>يعتمد القيدَ المحاسبُ أو المالك، ولا يعتمد أحدٌ قيدًا أدخله بنفسه. القيد لا يدخل الدفاتر قبل اعتماده.</InfoNote>
           {!pendJe.length && <div className="empty">لا قيود بانتظار الاعتماد.</div>}
           {pendJe.map(j => <div key={j.id} className="card" style={{ marginBottom: 8 }} data-je-pending={j.id}>
             <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}><b>{j.title}</b><span className="num" style={{ fontSize: 12, color: 'var(--dim)' }}>{j.date} · أدخله {j.by}</span></div>

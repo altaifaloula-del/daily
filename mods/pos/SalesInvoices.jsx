@@ -7,6 +7,7 @@ import { arDocs, posCreditExceptionsApi } from '../../App.jsx';   // v56.46 ذم
 import { siConvOn, siConvOf, siConvCheck, siConvert, SI_CONV_REASON } from '../../App.jsx';   // v56.51 (3) تحويل المبسّطة إلى ضريبية
 
 import { siTabOk } from '../../App.jsx';   // v56.63 قرار المالك: الشاشة للمركز فقط
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 // v56.63 (قرار المالك): «فواتير المبيعات» للأدوار ذات النطاق الكامل فقط — حساب الفرع (مدير فرع، إقليمي، كاشير، أي نطاق ≠ all)
 // لا يرى الشاشة ولا زر الإنشاء، حتى لو وصلها بأي طريق. حفظه أصلًا مرفوض في مسار الفرع (CORE_COLS) وفي قواعد fin_docs.
@@ -164,7 +165,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
         {crx.res && !crx.res.err && crx.res.exceptions.length > 0 && <div className="tw" style={{ marginBottom: 8 }}><table className="tb"><thead><tr><th>فاتورة الكاشير</th><th>الفرع</th><th>التاريخ</th><th>العميل</th><th>الآجل</th><th>المفوَّض</th><th>السبب</th></tr></thead><tbody>
           {crx.res.exceptions.map(x => <tr key={x.orderId}><td className="num">{x.no || x.orderId}</td><td>{((org.branches || []).find(b => b.id === x.branchId) || {}).name || x.branchId}</td><td className="num">{x.date}</td><td>{x.customerKey}</td><td className="num">{money(x.amount)}</td><td className="num">{money(x.authAmount)}</td><td><span className="badge b-rose">{x.whyAr}</span></td></tr>)}
         </tbody></table></div>}
-        <div className="hint" style={{ marginBottom: 6 }}>فواتير الكاشير ذات الجزء الآجل بعد ترحيل إغلاق يومها. ليست فواتير مبيعات جديدة ولا تُطبع هنا — التحصيل بسند قبض مخصّص لها، والكشف من «جهات الاتصال».</div>
+        <InfoNote t="ذمم الكاشير" className="hint" style={{ marginBottom: 6 }}>فواتير الكاشير ذات الجزء الآجل بعد ترحيل إغلاق يومها. ليست فواتير مبيعات جديدة ولا تُطبع هنا — التحصيل بسند قبض مخصّص لها، والكشف من «جهات الاتصال».</InfoNote>
         <div className="tw"><table className="tb"><thead><tr><th>فاتورة الكاشير</th><th>العميل</th><th>التاريخ</th><th>الاستحقاق</th><th>الآجل</th><th>المتبقي</th></tr></thead><tbody>
           {posAr.slice(0, 200).map(x => <tr key={x.id}><td className="num">{x.no}</td><td>{(x.buyer || {}).name || x.customerKey}</td><td className="num">{x.date}</td><td className="num">{x.dueDate}</td><td className="num">{money(x.total)}</td><td className="num">{money(siRem(ops, x))}</td></tr>)}
         </tbody></table></div></div>}

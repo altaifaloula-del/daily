@@ -6,8 +6,14 @@ import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
 import { LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, Search, X, Filter, Layers, Star, List, SquareKanban, Menu, Paperclip, History, StickyNote, ShieldCheck } from 'lucide-react';
 import { isEn } from '../../i18n.js';
 import { initials } from '../../ui-shell.js';
-import { InfoTip, ExplainRow } from '../ui/InfoTip.jsx';
-export { InfoTip, ExplainRow };
+import { InfoTip } from '../ui/InfoTip.jsx';   // مكوّن v56.86 الموحّد — لا نسخة ثانية
+export { InfoTip };
+/* داخل الواجهة الجديدة تظهر «i» دائمًا (القرار: org.uiShell.v2 تفعيل صريح أصلًا) — مستقلة عن مفتاح المنصة org.uiCfg.infoTips.
+   خارجها تبقى الشاشات كما في v56.86 (InfoNote تتبع المفتاح). */
+/** سطر «عنوان + i» بديل الفقرة الشارحة الطويلة داخل الواجهة الجديدة */
+export function ExplainRow({ title, children }) {
+  return <div className="shv-expl"><span>{title}</span><InfoTip title={title}>{children}</InfoTip></div>;
+}
 
 export const L = (ar, en) => (isEn() ? (en || ar) : ar);
 const lbl = (x) => (x ? L(x.ar, x.en) : '');

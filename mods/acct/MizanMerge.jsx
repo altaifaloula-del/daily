@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Upload, Check, BarChart3, AlertTriangle, Trash2, ClipboardCheck, FileText, TrendingUp, Landmark, Scale, Lock } from 'lucide-react';
 import { MZ_FIXED, MZ_KIND_AR, MZ_SUGGEST, ROLES, lockedThru, mizanPlan, money, mzNewCode, mzR2, nowISO, periodLocked, rolePost, sum, uid } from '../../App.jsx';
 import { finImmutOn, fiCanVoid, fiVoidApply, FI_ROLE_MSG, fiAddNew, fiRecMsg } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي يُلغى ولا يُحذف
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
   const cfg = org.mizanCfg || {};
@@ -218,10 +219,10 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
 
           <div className="card">
             <div className="card-t" style={{ marginBottom: 6 }}><Landmark size={15} color="var(--brass)" />ربط الحسابات — اختر لكل حساب في ميزان مقابله في الدليل</div>
-            <div className="hint" style={{ marginBottom: 8 }}>
+            <InfoNote t="ربط حسابات ميزان بالدليل" className="hint" style={{ marginBottom: 8 }}>
               «حساب جديد» يُنشئ حسابًا مخصّصًا برمز MZ-… (آمن، لا يمسّ أي رصيد قائم). اربط بحساب قائم فقط إذا كان هو نفسه فعلًا.
               <b> تنبيه:</b> 111901 هو متحصلات الشبكة والتطبيقات في البنك؛ إن ربطت بنك الراجحي ببنك فرع تُرحَّل إليه مبيعات الشبكة من الإغلاقات فاربط 111901 بوسيط الشبكة تحت التسوية لذلك البنك وإلا تكررت المبيعات في البنك.
-            </div>
+            </InfoNote>
             <div style={{ maxHeight: 420, overflow: 'auto' }}>
               <table className="tb"><thead><tr><th>حساب ميزان</th><th>النوع</th><th>المقابل في المنصة</th></tr></thead>
                 <tbody>{pkg.accounts.map(a => (

@@ -1,0 +1,41 @@
+/* v56.85 دفعة الترجمة b51 — تحسينات الإدارة المتكاملة (IBM) الدفعة 0: الجنسية غير المحدّدة في الرواتب ومفتاح منع الترحيل، وتأكيد استيراد الأصناف فوق رصيد قائم.
+   أسماء الموظفين والأصناف بيانات مستخدم لا تُترجم. */
+export default {
+"الجنسية غير المحدّدة تُحسب لها التأمينات اليوم بنِسَب السعودي وبلا سقف للأجر الخاضع. اختر الجنسية من القائمة (سعودي أو غير سعودي) لكل موظف من «تعديل الراتب» — الجنسية المكتوبة نصًا لا تعرفها التأمينات.": "GOSI for an unset nationality is currently calculated at Saudi rates with no wage ceiling. Choose each employee’s nationality from the list (Saudi or non-Saudi) in “Edit salary” — nationality typed as free text is not recognised for GOSI.",
+"مشمول بالتأمينات": "GOSI-subject",
+"منع الترحيل مفعّل: لا يُرحَّل استحقاق الشهر حتى تُحدَّد الجنسية.": "Posting block is on: the month’s accrual will not be posted until nationality is set.",
+"منع الترحيل غير مفعّل — يفعّله مسؤول النظام من «منع ترحيل الرواتب بلا جنسية».": "Posting block is off — the system admin can turn it on from “Block payroll posting without nationality”.",
+"منع ترحيل الرواتب بلا جنسية": "Block payroll posting without nationality",
+"عند التفعيل لا يُرحَّل استحقاق رواتب الشهر (يدويًا أو بالأتمتة) ما دام في الكشف موظف له استحقاق بلا جنسية محدّدة. لا يغيّر حساب التأمينات.": "When on, the month’s payroll accrual is not posted (manually or by automation) while any employee with pay in the run has no nationality set. GOSI calculation is unchanged.",
+"لا يُرحَّل استحقاق رواتب الشهر ما دام في الكشف موظف له استحقاق بلا جنسية محدّدة — البطاقة نفسها في «الرواتب والسلف». لا يغيّر حساب التأمينات.": "The month’s payroll accrual is not posted while any employee with pay in the run has no nationality set — the same card as in “Payroll & Advances”. GOSI calculation is unchanged.",
+"أُوقف المنع — يُرحَّل الاستحقاق كما كان مع بقاء التنبيه": "Block turned off — accrual posts as before; the warning stays",
+"فُعّل المنع — لا يُرحَّل الاستحقاق حتى تُحدَّد الجنسية ✓": "Block turned on — accrual will not post until nationality is set ✓",
+"أوقف منع ترحيل الرواتب بلا جنسية": "Turned off the payroll posting block for unset nationality",
+"فعّل منع ترحيل الرواتب بلا جنسية": "Turned on the payroll posting block for unset nationality",
+"مُطفأ ← مُفعّل": "Off → On",
+"مُفعّل ← مُطفأ": "On → Off",
+"النسبة المحفوظة 0% — والمنصة تحتسب 15% في كل مواضعها.": "The saved rate is 0% — the platform calculates 15% everywhere.",
+"النسبة النظامية لضريبة القيمة المضافة 15%، و0% ليست حالة معتمدة في المنصة: نقطة البيع والفواتير والتقارير تحتسب 15% عند الصفر. احفظها فقط إن كنت متأكدًا، ويُسجَّل الحفظ في سجل التدقيق.": "The standard VAT rate is 15%, and 0% is not a supported state in the platform: POS, invoices and reports calculate 15% when the rate is zero. Save it only if you are sure; the save is recorded in the audit log.",
+"حفظ النسبة": "Save rate",
+"النسبة لا تكون سالبة — لم يُحفظ شيء": "The rate cannot be negative — nothing was saved",
+"تأكيد إضافة رصيد لأصناف موجودة": "Confirm adding stock to existing items",
+"تأكيد الإضافة فوق الرصيد": "Confirm adding on top of balance",
+"راجع الأرقام، وإن كانت الكمية في الملف هي العدّ الفعلي فألغِ واستخدم الجرد بدل الاستيراد.": "Review the numbers. If the file quantity is the actual count, cancel and use a stock count instead of the import.",
+"الرصيد الحالي (المستودع الرئيسي)": "Current balance (main warehouse)",
+"الكمية المستوردة": "Imported quantity",
+"الرصيد بعد الاستيراد": "Balance after import",
+};
+const BLK = [/^لم يُرحَّل الاستحقاق — (\d+) موظف بلا جنسية محدّدة: (.+)\. حدّد الجنسية من «تعديل الراتب» ثم أعد الترحيل\.$/s, 'Accrual not posted — $1 employee(s) without a set nationality: $2. Set the nationality from “Edit salary”, then post again.'];
+export const RX = [
+  [/^استحقاق رواتب (\d{4}-\d{2}) \(تلقائي\): (.+)$/s, (_, m, rest) => 'Payroll accrual ' + m + ' (automatic): ' + rest.replace(BLK[0], BLK[1])],
+  [/^موظفون بلا جنسية محدّدة في كشف (\d{4}-\d{2}): (\d+)$/, 'Employees without a set nationality in the $1 payroll: $2'],
+  [/^«(.+)» غير معروفة للتأمينات — اختر من القائمة$/s, '“$1” not recognised for GOSI — choose from the list'],
+  BLK,
+  [/^تأكيد حفظ نسبة ([\d.]+)%$/, 'Confirm saving a $1% rate'],
+  [/^حفظ ([\d.]+)% رغم ذلك$/, 'Save $1% anyway'],
+  [/^([\d.]+)% — بتأكيد صريح \(ليست النسبة النظامية 15%\)$/, '$1% — explicitly confirmed (not the standard 15% rate)'],
+  [/^النسبة النظامية لضريبة القيمة المضافة 15%، و([\d.]+)% ليست النسبة النظامية\. تُعاد قسمة المبالغ الخاضعة في الفترات المفتوحة بالنسبة الجديدة فورًا\. احفظها فقط إن كنت متأكدًا، ويُسجَّل الحفظ في سجل التدقيق\.$/, 'The standard VAT rate is 15%, and $1% is not the standard rate. Taxable amounts in open periods are re-split at the new rate immediately. Save it only if you are sure; the save is recorded in the audit log.'],
+  [/^أدخل نسبة الضريبة — الحقل الفارغ لا يُحفظ، وتبقى ([\d.]+)%$/, 'Enter the VAT rate — an empty field is not saved; it stays at $1%'],
+  [/^النسبة بين 0 و(\d+) — لم يُحفظ شيء$/, 'The rate must be between 0 and $1 — nothing was saved'],
+  [/^(\d+) صنف في الملف موجود مسبقًا\. الاستيراد يُضيف الكمية المستوردة فوق الرصيد الحالي ولا يستبدله\.$/, '$1 item(s) in the file already exist. The import ADDS the imported quantity on top of the current balance; it does not replace it.'],
+];

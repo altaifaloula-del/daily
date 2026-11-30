@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { UserCog, Check, Scale, Lock } from 'lucide-react';
 import { ACCT_SECTIONS, ACCT_SEC_AR, LAUNCH_APPS, ROLES, acctSecKey, EDIT_KINDS, editPermOf, rolePost, roleEdit } from '../../App.jsx';
 import { authApi, ACCESS_MFA_MSG } from '../../storage';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 /* v51.9 — صلاحيات التعديل لكل مستخدم (طلب المالك): القيود اليدوية وفواتير الموردين — اختيارية يحددها المسؤول */
 const MODE_AR = { role: 'حسب الدور', allow: 'مسموح', deny: 'ممنوع' };
@@ -133,12 +134,12 @@ export function AppPermsPanel({ org, commitOrg, say }) {
       <EditPermsCard u={u} commitOrg={commitOrg} say={say} />
 
       <div className="card" style={{ background: 'rgba(200,162,74,.04)', borderStyle: 'dashed' }}>
-        <div style={{ fontSize: 11.5, color: 'var(--dim)', lineHeight: 2 }}>
+        <InfoNote t="دلالة ألوان الظهور" style={{ fontSize: 11.5, color: 'var(--dim)', lineHeight: 2 }}>
           🟢 <b style={{ color: 'var(--mint)' }}>بالدور</b>: يظهر تلقائيًا حسب دور المستخدم ·
           🟡 <b style={{ color: 'var(--amber)' }}>مُضاف/مُخفى يدويًا</b>: تخصيص لهذا الشخص وحده فوق دوره.
           الإضافة تمنح التطبيق ويفتح فعلاً، والإخفاء يزيله من شاشته. لا يؤثر على بقية المستخدمين، ولا يمسّ عزل بيانات الفروع.
           <br /><b style={{ color: 'var(--brass-t)' }}>لوحة «أقسام شاشة المحاسبة» أعلاه</b> تتيح لك تخصيص ما يراه المحاسب داخل المحاسبة تفصيلًا (قسمًا قسمًا) — يظهر تأثيرها فورًا في شاشته.
-        </div>
+        </InfoNote>
       </div>
     </div>
   );

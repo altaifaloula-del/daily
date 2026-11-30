@@ -5,6 +5,7 @@ import { PosTileArt, POS_ART_CSS } from './PosCatIcon.jsx';
 import { isEn } from '../../i18n.js';
 import { catIconLabel, CAT_ICON_KEYS, CAT_ICON_NONE, catIconSuggest, catIconMapClean, tileInitial, tileTone } from '../../pos-caticons.js';   // v56.84
 import { Field, POS_DEV_KEY, posPaperDev, setPosPaperDev, uid, areasErr, ROLES, restCfg, kdsStationsErr } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function PosSettings({ org, commitOrg, say, dev, me }) {
   const c = org.posCfg || {};
@@ -71,7 +72,7 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
         {/* v44.7 — عرض ورق الإيصال (طابعة الكاشير الحرارية) */}
         <Field label="عرض ورق الإيصال (الإعداد العام)"><select className="sel" aria-label="عرض ورق الإيصال" value={f.paper} onChange={e => setF(x => ({ ...x, paper: e.target.value }))}><option value="80">80 مم (الافتراضي)</option><option value="58">58 مم</option></select></Field>
         <Field label="عرض الورق لهذا الجهاز"><select className="sel" aria-label="عرض الورق لهذا الجهاز" value={f.devPaper} onChange={e => setF(x => ({ ...x, devPaper: e.target.value }))}><option value="">مثل الإعداد العام</option><option value="80">80 مم</option><option value="58">58 مم</option></select>
-          <div className="hint">لكاشير طابعته بعرض مختلف عن باقي الفروع — يُحفظ على هذا الجهاز فقط</div></Field>
+          <InfoNote t="عرض الورق لهذا الجهاز" className="hint">لكاشير طابعته بعرض مختلف عن باقي الفروع — يُحفظ على هذا الجهاز فقط</InfoNote></Field>
         {dev && <Field label={'اسم هذا الجهاز (' + dev.tag + ')'}><input className="inp" value={f.devName} placeholder="كاشير 1" onChange={e => setF(x => ({ ...x, devName: e.target.value }))} /></Field>}
       </div>
       {/* v42.9 — الطاولات والحساب المفتوح وشاشة المطبخ (مُطفأة افتراضيًا) */}
@@ -105,7 +106,7 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px', alignItems: 'flex-start' }}><input type="checkbox" aria-label="أيقونات التصنيفات" data-caticonscfg checked={ci} onChange={e => setCi(e.target.checked)} /><span>أيقونات التصنيفات على أزرار المنتجات بلا صورة (معطّل افتراضيًا) — تُقترح الأيقونة من اسم التصنيف ويمكنك تغييرها لكل تصنيف، والتصنيف بلا أيقونة يظهر بأول حرف من اسم المنتج. صورة المنتج تتقدّم دائمًا.</span></label>
       {ci && <div className="note" data-caticonmap style={{ margin: '-4px 0 10px' }}><style>{POS_ART_CSS}</style>
         <b style={{ fontSize: 13 }}>أيقونة كل تصنيف</b>
-        <div className="hint">«تلقائي» يقترح الأيقونة من اسم التصنيف. إخفاء صور المنتجات يُظهر أيقونة التصنيف مكان الصورة.</div>
+        <InfoNote t="إعدادات نقطة البيع" className="hint">«تلقائي» يقترح الأيقونة من اسم التصنيف. إخفاء صور المنتجات يُظهر أيقونة التصنيف مكان الصورة.</InfoNote>
         {!pCats.length && <div className="hint">لا تصنيفات بعد — أضف المنتجات وتصنيفاتها من «المخزون ← الوصفات والتكلفة».</div>}
         {pCats.map((ct, i) => { const v = imap[ct] || '', sug = catIconSuggest(ct), icon = v === CAT_ICON_NONE ? null : (v || sug);
           const p1 = (org.products || []).find(p => !p.posOff && (p.cat || 'أخرى') === ct) || {};
@@ -130,7 +131,7 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
           <input className="inp n" style={{ width: 90 }} inputMode="decimal" aria-label={'حد المرتجع دون اتصال ' + b.name} value={orl[b.id] ?? ''} placeholder="0" onChange={e => setOrl(x => ({ ...x, [b.id]: e.target.value.replace(/[^\d.]/g, '') }))} />
           <select className="sel" style={{ width: 'auto' }} aria-label={'نوع حد المرتجع ' + b.name} data-offretmode={b.id} value={orm[b.id] === 'each' ? 'each' : 'total'} onChange={e => setOrm(x => ({ ...x, [b.id]: e.target.value }))}><option value="total">على مجموع غير المراجَع</option><option value="each">لكل مرتجع وحده</option></select>
           {orm[b.id] !== 'each' && <select className="sel" style={{ width: 'auto' }} aria-label={'فترة حد المرتجع ' + b.name} data-offretperiod={b.id} value={['day', 'shift'].includes(orp[b.id]) ? orp[b.id] : 'none'} onChange={e => setOrp(x => ({ ...x, [b.id]: e.target.value }))}><option value="none">بلا فترة (كل غير المراجَع)</option><option value="day">لكل يوم عمل</option><option value="shift">لكل وردية على الجهاز</option></select>}</label>)}</div>
-        <div className="hint">«لكل مرتجع وحده»: كل مرتجع دون اتصال حتى الحد بلا مجموع. «لكل يوم» أو «لكل وردية»: المجموع غير المراجَع في اليوم أو في وردية هذا الجهاز (مرتجع بلا وردية مفتوحة ⇒ حد اليوم).</div></div>}
+        <InfoNote t="إعدادات نقطة البيع" className="hint">«لكل مرتجع وحده»: كل مرتجع دون اتصال حتى الحد بلا مجموع. «لكل يوم» أو «لكل وردية»: المجموع غير المراجَع في اليوم أو في وردية هذا الجهاز (مرتجع بلا وردية مفتوحة ⇒ حد اليوم).</InfoNote></div>}
       {canCredit && offl && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px', alignItems: 'flex-start' }}><input type="checkbox" aria-label="فتح التطبيق دون إنترنت" data-offshellcfg checked={offSh} onChange={e => setOffSh(e.target.checked)} /><span>فتح التطبيق دون إنترنت على أجهزة نقطة البيع (معطّل افتراضيًا) — يُخزَّن هيكل التطبيق على الجهاز بعد فتح نقطة البيع متصلًا، فيُفتح بعد انقطاع الإنترنت. البيانات لا تُخزَّن بهذا، والجهاز المتصل يأخذ أحدث نسخة دائمًا؛ الإيقاف يزيله من الأجهزة عند فتحها.</span></label>}
       {canCredit && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px', alignItems: 'flex-start' }}><input type="checkbox" aria-label="تفعيل سجل الأجهزة" data-devregcfg checked={devReg} onChange={e => setDevReg(e.target.checked)} /><span>سجل أجهزة نقطة البيع على الخادم (معطّل افتراضيًا) — كل جهاز يأخذ رقمًا فريدًا للفرع من الخادم مرة واحدة (مثل D0001) يُستخدم في ترقيم فواتيره الجديدة بدل وسمه المحلي، بعد إغلاق ورديته الحالية. الفواتير السابقة كما هي، ودون اتصال يبقى الوسم المحلي.</span></label>}
       {canCredit && <div className="note" data-restcfg style={{ margin: '4px 0 10px' }}>
@@ -140,7 +141,7 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
         {rest.stations && (org.branches || []).filter(b => b.isActive !== false && f.branches.includes(b.id)).map(b => { const L = (stns || {})[b.id] || [];
           const setL = (fn) => setStns(x => ({ ...(x || {}), [b.id]: fn((x || {})[b.id] || []) }));
           return <div key={b.id} data-stationed={b.name} style={{ marginTop: 8, paddingTop: 6, borderTop: '1px dashed var(--line)' }}>
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}><b style={{ fontSize: 12.5 }}>محطات {b.name} <small style={{ color: 'var(--faint)' }}>(المنتج المربوط أولًا ثم تصنيفه؛ غير المربوط ⇒ «عام»)</small></b>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}><b style={{ fontSize: 12.5 }}>محطات {b.name} <InfoNote t="محطات المطبخ" as="small" style={{ color: 'var(--faint)' }}>(المنتج المربوط أولًا ثم تصنيفه؛ غير المربوط ⇒ «عام»)</InfoNote></b>
               <button className="btn sm gh" onClick={() => setL(l => [...l, { id: uid('st'), name: '', cats: [], prods: [] }])}>+ محطة</button></div>
             {L.map((st, i) => { const up = (patch) => setL(l => l.map((y, k) => k === i ? { ...y, ...patch } : y));
               return <div key={st.id || i} style={{ marginTop: 6 }}>
@@ -153,7 +154,7 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
       </div>}
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px' }}><input type="checkbox" checked={f.autoPrint} onChange={e => setF(x => ({ ...x, autoPrint: e.target.checked }))} />طباعة الفاتورة تلقائيًا بعد الدفع</label>
       <div className="lbl">طرق دفع إضافية (تمارا، تابي، STC Pay، قسائم…)</div>
-      <div className="note" style={{ marginBottom: 6 }}>تظهر في شاشة الدفع وفي أزرار السلة. اختر كيف تُحتسب في الإغلاق اليومي والقيود: «شبكة» للمحافظ والتقسيط والبطاقات، «تحويل» للتحويل البنكي، «نقدي» لما يدخل الدرج.</div>
+      <InfoNote t="إعدادات نقطة البيع" className="note" style={{ marginBottom: 6 }}>تظهر في شاشة الدفع وفي أزرار السلة. اختر كيف تُحتسب في الإغلاق اليومي والقيود: «شبكة» للمحافظ والتقسيط والبطاقات، «تحويل» للتحويل البنكي، «نقدي» لما يدخل الدرج.</InfoNote>
       {f.payMethods.map((pm, i) => <div key={pm.id} className="row" style={{ gap: 6, marginBottom: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <input className="inp" style={{ flex: 2, minWidth: 130 }} value={pm.n} placeholder="اسم طريقة الدفع" onChange={e => setPm(i, { n: e.target.value })} />
         <select className="sel" style={{ flex: 1, minWidth: 120 }} value={pm.kind || 'card'} onChange={e => setPm(i, { kind: e.target.value })}>{Object.entries(KIND_AR).map(([k, t]) => <option key={k} value={k}>تُحتسب: {t}</option>)}</select>

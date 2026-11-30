@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Check, CheckCircle2, TrendingUp, Landmark } from 'lucide-react';
 import { Kpi, SC_KPIS, buildAccounting, countedClosing, makeXlsx, money, monthLabel, rolePost, sum, today } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Scorecard({ org, ops, me, scoped, commitOrg, say, setTab }) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -91,7 +92,7 @@ export function Scorecard({ org, ops, me, scoped, commitOrg, say, setTab }) {
         </div>
       </div>
 
-      <div className="note">🎯 القيمة الحالية تُحتسب من قيود الشهر المختار؛ الهدف تحدّده أنت. الإشارة: <b style={{ color: '#4FB286' }}>أخضر</b> محقّق · <b style={{ color: '#E0A458' }}>أصفر</b> قريب (ضمن 15%) · <b style={{ color: '#D9544D' }}>أحمر</b> بعيد. نِسَب الطعام والعمالة تتبع تصنيف التكاليف في «تحليل التعادل».</div>
+      <InfoNote t="المؤشرات مقابل الأهداف" className="note">🎯 القيمة الحالية تُحتسب من قيود الشهر المختار؛ الهدف تحدّده أنت. الإشارة: <b style={{ color: '#4FB286' }}>أخضر</b> محقّق · <b style={{ color: '#E0A458' }}>أصفر</b> قريب (ضمن 15%) · <b style={{ color: '#D9544D' }}>أحمر</b> بعيد. نِسَب الطعام والعمالة تتبع تصنيف التكاليف في «تحليل التعادل».</InfoNote>
     </div>
   );
 }

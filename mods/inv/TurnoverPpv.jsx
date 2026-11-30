@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { TrendingUp, Printer } from 'lucide-react';
 import { Kpi, arDate, invTurnover, money, ppvReport, printA4, today } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
 const q = (n) => (Math.round((Number(n) || 0) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -44,7 +45,7 @@ export function TurnoverPpv({ org, ops }) {
           <Kpi label="تكلفة الاستهلاك" value={money(T.use)} sub="صرف + هدر + عجز جرد" icon={TrendingUp} color="#4FB286" />
           <Kpi label="مخزون راكد" value={money(T.idleValue)} sub="بلا استهلاك في الفترة" icon={TrendingUp} color="#D9544D" />
         </div>
-        <div style={{ fontSize: 11.5, color: 'var(--dim)', margin: '8px 0' }}>الدوران = تكلفة الاستهلاك ÷ متوسط قيمة المخزون (أول الفترة وآخرها) بمتوسط التكلفة المرجّح. التحويلات بين المستودعات ومرتجعات الموردين لا تُحتسب استهلاكًا.</div>
+        <InfoNote t="الدوران وفروق أسعار الشراء" style={{ fontSize: 11.5, color: 'var(--dim)', margin: '8px 0' }}>الدوران = تكلفة الاستهلاك ÷ متوسط قيمة المخزون (أول الفترة وآخرها) بمتوسط التكلفة المرجّح. التحويلات بين المستودعات ومرتجعات الموردين لا تُحتسب استهلاكًا.</InfoNote>
         <div className="tw"><table className="tb">
           <thead><tr><th>الصنف</th><th>المستهلك</th><th>تكلفة الاستهلاك</th><th>متوسط المخزون</th><th>الدوران</th><th>أيام التغطية</th></tr></thead>
           <tbody>{T.rows.map(r => <tr key={r.itemId}>
@@ -60,7 +61,7 @@ export function TurnoverPpv({ org, ops }) {
           <Kpi label="صافي الفرق" value={sgn(P.net)} sub={P.lines.length + ' استلامًا'} icon={TrendingUp} color="#D9A83E" />
           <Kpi label="أصناف تغيّر سعرها" value={P.items.filter(g => g.value !== 0).length} sub={'من ' + P.items.length} icon={TrendingUp} color="#5B93C4" />
         </div>
-        <div style={{ fontSize: 11.5, color: 'var(--dim)', margin: '8px 0' }}>كل استلام شراء يُقارن بآخر سعر دُفع للصنف نفسه قبله (أي مورد) — الأثر = الفرق × الكمية بالوحدة الأساسية. أول شراء للصنف لا يُقارن.</div>
+        <InfoNote t="الدوران وفروق أسعار الشراء" style={{ fontSize: 11.5, color: 'var(--dim)', margin: '8px 0' }}>كل استلام شراء يُقارن بآخر سعر دُفع للصنف نفسه قبله (أي مورد) — الأثر = الفرق × الكمية بالوحدة الأساسية. أول شراء للصنف لا يُقارن.</InfoNote>
         <div className="tw"><table className="tb">
           <thead><tr><th>الصنف</th><th>التاريخ</th><th>السعر السابق</th><th>السعر</th><th>الفرق</th><th>الأثر</th></tr></thead>
           <tbody>{P.lines.map(l => <tr key={l.id}>

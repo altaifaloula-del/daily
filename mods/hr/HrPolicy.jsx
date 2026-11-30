@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Compass, QrCode, UserCog, Check, RefreshCw, Building2 } from 'lucide-react';
 import { Field, HR_WEEK_DAYS, Modal, Num, defaultHrPolicies, hrQrWindowCode, nowISO, qrSvg, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function HrPolicy({ org, me, commitOrg, say }) {
   const [view, setView] = useState('general');
@@ -121,7 +122,7 @@ export function HrPolicy({ org, me, commitOrg, say }) {
               <input type="checkbox" checked={pf.scoreWeightsEnabled} onChange={e => setPf(f => ({ ...f, scoreWeightsEnabled: e.target.checked }))} />
               تفعيل أوزان الدرجة النهائية المقترحة (لمراحل التقييم والمكافآت القادمة — لا تُستخدم في أي احتساب حاليًا)
             </label>
-            <div className="note" style={{ margin: '6px 0 10px' }}>هذه الأوزان تمهيدية فقط لمراحل م6-م8 (دفتر النقاط، التقييم، المكافآت)، وتبقى معطّلة افتراضيًا حتى تراجعها وتفعّلها بنفسك. يجب أن يساوي مجموعها 100.</div>
+            <InfoNote t="سياسات الدوام العامة" className="note" style={{ margin: '6px 0 10px' }}>هذه الأوزان تمهيدية فقط لمراحل م6-م8 (دفتر النقاط، التقييم، المكافآت)، وتبقى معطّلة افتراضيًا حتى تراجعها وتفعّلها بنفسك. يجب أن يساوي مجموعها 100.</InfoNote>
             <div className="grid g2">
               <Num label="الحضور والانضباط" value={pf.scoreWeights?.attendance} onChange={v => setPf(f => ({ ...f, scoreWeights: { ...f.scoreWeights, attendance: v } }))} />
               <Num label="جودة الأداء" value={pf.scoreWeights?.quality} onChange={v => setPf(f => ({ ...f, scoreWeights: { ...f.scoreWeights, quality: v } }))} />
@@ -138,7 +139,7 @@ export function HrPolicy({ org, me, commitOrg, say }) {
       {view === 'geo' && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 6 }}><Compass size={15} color="var(--brass)" />جيوفنس الحضور لكل فرع</div>
-          <div className="note" style={{ marginBottom: 10 }}>يحدّد هذا نطاق الموقع الجغرافي المسموح به لتسجيل الحضور من الفرع في مرحلة م3 القادمة. اضبط إحداثيات مركز كل فرع ونصف قطر السماح بالأمتار.</div>
+          <InfoNote t="جيوفنس الحضور لكل فرع" className="note" style={{ marginBottom: 10 }}>يحدّد هذا نطاق الموقع الجغرافي المسموح به لتسجيل الحضور من الفرع في مرحلة م3 القادمة. اضبط إحداثيات مركز كل فرع ونصف قطر السماح بالأمتار.</InfoNote>
           <div className="tw">
             <table className="tb">
               <thead><tr><th>الفرع</th><th>خط العرض</th><th>خط الطول</th><th>نصف القطر (م)</th><th /></tr></thead>
@@ -170,7 +171,7 @@ export function HrPolicy({ org, me, commitOrg, say }) {
       {view === 'qr' && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 6 }}><QrCode size={15} color="var(--brass)" />رمز حضور الفرع (QR مدوَّر)</div>
-          <div className="note" style={{ marginBottom: 10 }}>كل فرع يحصل على سرّ خاص به يُولَّد منه رمز QR يتغيّر تلقائيًا كل عدة دقائق. هذه الشاشة تُجهِّز السرّ وتعرضه للمعاينة فقط — التحقّق الفعلي عند مسح الرمز لتسجيل حضور موظف يُبنى في مرحلة م3 القادمة.</div>
+          <InfoNote t="رمز حضور الفرع" className="note" style={{ marginBottom: 10 }}>كل فرع يحصل على سرّ خاص به يُولَّد منه رمز QR يتغيّر تلقائيًا كل عدة دقائق. هذه الشاشة تُجهِّز السرّ وتعرضه للمعاينة فقط — التحقّق الفعلي عند مسح الرمز لتسجيل حضور موظف يُبنى في مرحلة م3 القادمة.</InfoNote>
           <div className="tw">
             <table className="tb">
               <thead><tr><th>الفرع</th><th>الحالة</th><th>يتجدّد كل</th><th /></tr></thead>
@@ -244,7 +245,7 @@ export function HrPolicy({ org, me, commitOrg, say }) {
                 </tbody>
               </table>
             </div>
-            <div className="note" style={{ marginTop: 8 }}>تسلسل الاعتماد هذا اختياري ولا يُستخدم في أي منطق حاليًا — يُستثمَر لاحقًا في مراحل التقييم واعتماد المكافآت/الجزاءات (م7-م8).</div>
+            <InfoNote t="المدير المباشر لكل موظف" className="note" style={{ marginTop: 8 }}>تسلسل الاعتماد هذا اختياري ولا يُستخدم في أي منطق حاليًا — يُستثمَر لاحقًا في مراحل التقييم واعتماد المكافآت/الجزاءات (م7-م8).</InfoNote>
           </div>
         </div>
       )}

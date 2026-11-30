@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { RefreshCw as GitBranch, Plus, X, Check } from 'lucide-react';
 import { WF_DOCS, wfTiers, ROLES, money, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const ROLE_KEYS = () => Object.keys(ROLES).filter(k => !(ROLES[k] || {}).readOnly);
 
@@ -26,10 +27,10 @@ export function WorkflowsCard({ org, commitOrg, say, isAdm }) {
     <div className="card" data-wf>
       <div className="card-h"><div className="card-t"><GitBranch size={15} color="var(--brass)" />مسارات الاعتماد</div>
         <button className="btn sm gh" onClick={() => setOpen(x => !x)}>{open ? 'إخفاء' : 'تهيئة'}</button></div>
-      <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9 }}>
+      <InfoNote t="مسارات الاعتماد" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9 }}>
         لكل نوع مستند مستويات اعتماد بالترتيب: المستند الذي تبلغ قيمته حدّ المستوى يحتاج اعتماده. لا يعتمد المنشئ مستنده، ولا يعتمد الشخص نفسه مستويين.
         بلا مستويات يبقى السلوك الحالي (حد اعتماد أوامر الشراء، واعتماد واحد للقيد).
-      </div>
+      </InfoNote>
       <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 8 }}>{Object.keys(WF_DOCS).map(t => { const T = wfTiers(org, t);
         return <span key={t} className={'badge ' + (T.length ? 'b-sky' : 'b-dim')}>{WF_DOCS[t].ar}: {T.length ? T.map(x => x.label + ' ≥ ' + money(x.min)).join(' ← ') : 'الافتراضي'}</span>; })}</div>
       {open && <div style={{ marginTop: 12 }}>

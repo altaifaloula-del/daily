@@ -25,6 +25,7 @@ import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/Logi
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
 import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
+import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
@@ -32,6 +33,8 @@ import { shellOn, shellHub } from './ui-shell.js';   // نموذج أولي «و
 import { GripVertical } from 'lucide-react';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
+import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
    الحزمة الأولى تحمل الدخول والرئيسية والهيكل فقط؛ كل تطبيق في ملف مستقل يُنزَّل عند فتحه (ثم يُجلب الباقي بهدوء في الخلفية).
@@ -962,6 +965,7 @@ function dirOf(org) {
     // v56.77 (خلل قائم منذ v56.4): مفاتيح نسخ السجلات المحمية — منطقية فقط، بلا مفاتيح القراءة — كانت غائبة عن الدليل فلا تنسخ أجهزة الفروع فواتير نقطة البيع ولا سجلات المخزون
     ...dirRecSwitches(org),
     appsCfg: org.appsCfg || {},
+    uiCfg: uiCfgDir(org),   // v56.86: مفتاح «شرح الأقسام خلف i» (منطقي وحده) — كي تتبع أجهزة الفروع إعداد المنشأة
     // v24.0: إعدادات HR غير الحساسة التي تحتاجها شاشات الفروع (سماحية التأخير، أوزان الدرجة، قواعد النقاط، أهداف KPI)
     hrPolicies: org.hrPolicies || {}, pointsRules: org.pointsRules || {}, kpiTargets: org.kpiTargets || {}, rewardTiers: org.rewardTiers || {}, trainingPrograms: org.trainingPrograms || [], roleKpis: org.roleKpis || [],
     setupComplete: true, migratedV9: org.migratedV9 || ''
@@ -4689,7 +4693,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.84';
+const APP_VER = 'v56.87';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -4875,6 +4879,7 @@ function PlatformApp() {
   useEffect(() => { const h = setTimeout(prefetchMods, 2500); return () => clearTimeout(h); }, []);   // v38.3 جلب التطبيقات في الخلفية بعد ظهور الواجهة
   const [org, setOrg] = useState(null);
   const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lypSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
+  const itipOn = infoTipsOn(org); useLayoutEffect(() => { setInfoTips(itipOn); }, [itipOn]);   // v56.86 شرح الأقسام خلف «i» — مطفأ افتراضيًا
   // v56.54: جهاز موسوم لفتح نقطة البيع دون إنترنت والمفتاح أُطفئ ⇒ يُلغى عامل pos-sw ويُمسح كاشه (متصلًا وبإعدادات منشأة محمّلة فقط)
   const shellOff = posShellOff(org);   // v56.56 (b): غياب posCfg في منشأة محمّلة = مطفأ
   useEffect(() => { if (!shellOff || (typeof navigator !== 'undefined' && navigator.onLine === false)) return; let f = null; try { f = localStorage.getItem(POS_SW_FLAG); } catch { } if (f) posSwSync(false).catch(() => { }); }, [shellOff]);
@@ -5808,7 +5813,9 @@ function PlatformApp() {
     const kp = 'mq:payacc:' + td;
     if (C.payroll && Number(td.slice(8, 10)) >= C.payrollDay && ROLES[me.role]?.scope === 'all') { let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
       const pm = prevMonthOf(td);
-      if (!seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) && payrollAccrualApply(ops, orgNow.current, pm).entries.length) {
+      const pre = !seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) ? payrollAccrualApply(ops, orgNow.current, pm) : null;
+      if (pre && pre.natBlock) say(autoAccrualNotice(pre, pm), 'no');   // v56.85 (مراجعة المحاسبة 3): المنع لا يمر بصمت — الشهر كله لا يُرحَّل (لا ترحيل جزئي)
+      if (pre && pre.entries.length) {
         let n = 0, tot = 0;
         commit(d => { const r = payrollAccrualApply(d, orgNow.current, pm); n = r.entries.length; tot = sum(r.entries, e => e.credit); return r.next; },
           { actionType: 'create', targetType: 'daily_closing', targetId: 'payroll-' + pm, need: 'post', title: 'رحّل استحقاق رواتب الشهر للدفتر تلقائيًا', details: pm + ' · تشغيل تلقائي' })
@@ -6715,7 +6722,7 @@ function BioPanel({ me, say, onLockNow }) {
           <button className="btn sm gh" onClick={disable}><Trash2 size={13} color="#D9544D" />إلغاء</button></div>
       </> : <button className="btn pri" disabled={busy || avail === false} onClick={enable}>{busy ? <RefreshCw size={14} className="spin" /> : <ScanFace size={15} />}تفعيل البصمة / بصمة الوجه</button>}
       {err && <div className="gate-err">{err}</div>}
-      <div style={{ fontSize: 10.5, color: 'var(--faint)', lineHeight: 1.7 }}>تُحفظ على هذا الجهاز وحده — فعّلها على كل جهاز تستخدمه. مسح بيانات Safari يلغيها فتفعّلها من جديد.</div>
+      <InfoNote t="البصمة وبصمة الوجه" style={{ fontSize: 10.5, color: 'var(--faint)', lineHeight: 1.7 }}>تُحفظ على هذا الجهاز وحده — فعّلها على كل جهاز تستخدمه. مسح بيانات Safari يلغيها فتفعّلها من جديد.</InfoNote>
     </div>);
 }
 
@@ -7153,19 +7160,26 @@ function Gate({ css, org, onLogin, online, theme, notice }) {
 }
 
 /* ================= مكوّنات مشتركة ================= */
+// v56.85: مكدّس النوافذ المفتوحة — Escape يغلق العليا وحدها (كانت كل نافذة مفتوحة تُغلق معًا). نافذة واحدة ⇒ السلوك كما كان.
+const _modalStack = [];
 function Modal({ title, sub, icon: Icon, children, foot, onClose, wide, flow }) {
-  // قفل تمرير الصفحة الخلفية بالكامل (يعمل مع تداخل النوافذ) + إغلاق بمفتاح Escape
+  // قفل تمرير الصفحة الخلفية بالكامل (يعمل مع تداخل النوافذ)
   useEffect(() => {
     const de = document.documentElement, b = document.body;
     const prev = { htmlO: de.style.overflow, bodyO: b.style.overflow, osb: b.style.overscrollBehavior };
     de.style.overflow = 'hidden'; b.style.overflow = 'hidden'; b.style.overscrollBehavior = 'none';
-    const onKey = e => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
     return () => {
       de.style.overflow = prev.htmlO; b.style.overflow = prev.bodyO; b.style.overscrollBehavior = prev.osb;
-      window.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
+  // إغلاق بمفتاح Escape — للنافذة العليا فقط (ترتيب الفتح)، وبأحدث onClose
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  useEffect(() => {
+    const tok = {}; _modalStack.push(tok);
+    const onKey = e => { if (e.key === 'Escape' && _modalStack[_modalStack.length - 1] === tok) closeRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); const i = _modalStack.indexOf(tok); if (i >= 0) _modalStack.splice(i, 1); };
+  }, []);
 
   // نُصيّر النافذة مباشرةً على body (Portal) حتى لا يحصرها أي عنصر أب فيه transform/filter
   return createPortal((
@@ -7878,6 +7892,7 @@ function payrollAccrualApply(d, org, month) {
   // v56.0: المنتهية خدمته خلال الشهر يُستحق له ما خدمه منه (payFactor) — كان يُستبعد كليًا
   const emps = (org.employees || []).filter(e => (e.isActive !== false || String(e.endDate || '') >= month + '-01') && (org.branches || []).some(b => b.id === e.branchId));
   const rows = payrollRowsOf(org, d.advances, emps, month);
+  { const nb = payNatBlock(org, rows, !!(org.gosiCfg || {}).enabled); if (nb.length) return { next: d, entries: [], natBlock: nb, msg: payNatBlockMsg(nb) }; }   // v56.85: منع الترحيل بلا جنسية (org.payrollCfg.blockUnknownNat — مطفأ افتراضيًا)
   const taken = new Set((d.ledgerEntries || []).map(x => x && x.id)), freeId = (k) => { if (!taken.has(k)) return k; let i = 2; while (taken.has(k + '_v' + i)) i++; return k + '_v' + i; };   // v56.79: بعد إلغاء استحقاق — معرّف جديد لا يصطدم بالملغى
   const entries = rows.filter(r => r.gross > 0).map(r => ({ id: freeId('le_acc_' + r.e.id + '_' + month), partnerKey: 'emp:' + r.e.id, date: month + '-28', month, kind: 'salary_accrual',
     desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross, auto: true }));
@@ -8076,9 +8091,9 @@ function Notifications({ ops, org, me, myBranches, commit, onClose }) {
               <div style={{ fontSize: 12.5, fontWeight: 700, display: 'flex', gap: 6, alignItems: 'center' }}>
                 <Radio size={14} color={ncfg.on ? 'var(--mint)' : 'var(--brass)'} />إشعارات هذا الجهاز
               </div>
-              <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>
+              <InfoNote t="إشعارات هذا الجهاز" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>
                 إشعار من النظام وصوت لما يخص دورك — تصلك والمنصة مفتوحة ولو في تبويب خلفي. الضغط على الإشعار يفتح الشاشة المعنية.
-              </div>
+              </InfoNote>
             </div>
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
               <button className={'btn sm' + (ncfg.on ? ' ok' : ' pri')} onClick={toggleLive}>
@@ -8106,7 +8121,7 @@ function Notifications({ ops, org, me, myBranches, commit, onClose }) {
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <div>
               <div style={{ fontSize: 12.5, fontWeight: 700, display: 'flex', gap: 6, alignItems: 'center' }}><Smartphone size={14} color={pushOn ? 'var(--mint)' : 'var(--brass)'} />ملخصات الإغلاق على الجوال والمنصة مغلقة</div>
-              <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>إغلاق الورديات والفروقات النقدية والتقرير اليومي — تصل كإشعار عادي على هذا الجهاز.</div>
+              <InfoNote t="ملخصات الإغلاق على هذا الجهاز" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>إغلاق الورديات والفروقات النقدية والتقرير اليومي — تصل كإشعار عادي على هذا الجهاز.</InfoNote>
             </div>
             <button className={'btn sm' + (pushOn ? ' ok' : ' pri')} disabled={pushBusy} onClick={togglePush}>{pushOn ? <><Check size={13} />مفعّلة — إيقاف</> : <><Bell size={13} />تفعيل على هذا الجهاز</>}</button>
           </div>
@@ -9264,7 +9279,7 @@ const commsAddDays = (ymd, k) => new Date(Date.parse(ymd + 'T12:00:00Z') + k * 8
 function commsQuietRiy(cfg, now) { const m = commsRiy(now).min; const p = (s) => { const [h, mi] = String(s).split(':').map(Number); return h * 60 + mi; };
   const a = p(cfg.quietFrom), b = p(cfg.quietTo); if (a === b) return false; return a < b ? (m >= a && m < b) : (m >= a || m < b); }
 /** جوال سعودي (بعد normPhone): 5 ثم 8 أرقام — غيره لا يُرسل إليه عبر مزوّد سعودي ويُعدّ «غير صالح» */
-const commsPhoneOk = (ph) => /^5\d{8}$/.test(String(ph || ''));
+const commsPhoneOk = isPhoneKSAKey;   // v56.85: النمط نفسه من ibm-core.js (بلا تطبيع — القيمة مطبّعة مسبقًا)
 /** الرقم مقنّعًا للعرض: أول رقمين وآخر رقمين فقط */
 const commsMask = (ph) => { const s = String(ph || ''); return s.length < 5 ? '•••' : s.slice(0, 2) + '•'.repeat(s.length - 4) + s.slice(-2); };
 /** مرشّح الدفعة بحدود معقولة (الناقص = بلا شرط) */
@@ -10986,7 +11001,8 @@ function posPriceCart(cart, products, promos, opt) {
     coupon: cpUsed ? { id: cp.id, code: cp.code, limited: Number(cp.maxUses) > 0 || Number(cp.perCust) > 0 } : null };
 }
 // نقاط الولاء: { enabled, earnPer (ريال لكل نقطة), ptValue (قيمة النقطة بالريال), minRedeem (حد أدنى للاستبدال), maxRedeemPct (سقف % من الفاتورة) }
-const normPhone = (x) => { let d = String(x || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, ''); d = d.replace(/^(00966|966)/, '').replace(/^0/, ''); return d; };
+// v56.85 (IBM B0): التطبيع الموحّد في ibm-core.js — مطابق حرفيًا للتعريف السابق لكل مدخل (اختبار مقارنة في tests/ibm-b0-85.test.mjs)؛ الناتج «5XXXXXXXX» = مفتاح أعضاء الولاء
+const normPhone = phoneKSALoose;
 const loyEarn = (cfg, amount) => (cfg && cfg.enabled && Number(cfg.earnPer) > 0) ? Math.floor((Number(amount) || 0) / Number(cfg.earnPer) + 1e-9) : 0;
 const loyBal = (doc, phone) => posR2(((doc && doc.tx) || []).filter(t => t.phone === phone).reduce((a, t) => a + (Number(t.pts) || 0), 0));
 function loyRedeemMax(cfg, bal, payable) {
@@ -11372,7 +11388,7 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
             {['توريد مواد خام مركزي', 'إيجارات الفروع', 'صرف رواتب', 'سداد موردين', 'صيانة وتشغيل',
               'ضريبة القيمة المضافة', 'مصاريف إدارية'].filter(c => !(dsRouteAt(org, f.date || today()) && DS_BLOCKED[c])).map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          {f.category === TR_REFUND_CAT ? <div className="hint" data-ds-refund style={{ marginTop: 4 }}>تحويل نقد داخلي: مدين صندوق فرع الإغلاق (أو بنكه بالتحويل البنكي) / دائن الخزينة — لا مصروف</div>
+          {f.category === TR_REFUND_CAT ? <InfoNote t="بند الصرف" className="hint" data-ds-refund style={{ marginTop: 4 }}>تحويل نقد داخلي: مدين صندوق فرع الإغلاق (أو بنكه بالتحويل البنكي) / دائن الخزينة — لا مصروف</InfoNote>
             : dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-acc style={{ marginTop: 4 }}>يُسجَّل على الحساب: <b className="num">{dsMapOf(org)[f.category] || '5901'}</b></div>}
           {dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-hint style={{ marginTop: 4 }}>سداد الموردين والضريبة والرواتب لا تُصرف من هنا: {Object.values(DS_BLOCKED).join(' · ')}</div>}
         </Field>
@@ -11405,7 +11421,7 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
       {dsRouteAt(org, f.date || today()) && !jeOwner(me) && dsPreOpen(org) && <div data-ds-pre style={{ marginTop: 8, fontSize: 12 }}>
         <label className="row" style={{ gap: 6, alignItems: 'center' }}><input type="checkbox" data-ds-pre-chk checked={!!f.handed} onChange={e => set('handed', e.target.checked)} />سُلِّم النقد فعلًا قبل الاعتماد</label>
         {f.handed && <label style={{ display: 'block', marginTop: 4 }}>تاريخ التسليم <input type="date" className="inp" data-ds-pre-date aria-label="تاريخ تسليم النقد" value={f.cashAt || today()} max={today()} onChange={e => set('cashAt', e.target.value)} /></label>}
-        <div className="hint" style={{ marginTop: 4 }}>يُقيَّد بتاريخ التسليم على 1402 «مبالغ صُرفت بانتظار الاعتماد» ويُخصم من الخزينة فورًا، ثم يُحمَّل على حساب البند عند اعتماده أو يُسترد إن رُفض.</div></div>}
+        <InfoNote t="أمر صرف من الخزينة الرئيسية" className="hint" style={{ marginTop: 4 }}>يُقيَّد بتاريخ التسليم على 1402 «مبالغ صُرفت بانتظار الاعتماد» ويُخصم من الخزينة فورًا، ثم يُحمَّل على حساب البند عند اعتماده أو يُسترد إن رُفض.</InfoNote></div>}
       {f.category === 'توريد مواد خام مركزي' && dsRouteAt(org, f.date || today()) && <div className="hint" data-ds-raw style={{ marginTop: 6 }}>هذا البند للمشتريات النقدية بلا فاتورة مورد (بلا ضريبة مدخلات). إن كان للشراء فاتورة مورد فسجّلها فاتورة مورد ثم سدّدها بسند صرف. {/^16/.test(String(dsMapOf(org)[f.category] || '')) ? '' : 'بقرار المجلس يُوجَّه إلى حساب المستودع (16xx) من خريطة البنود في صيانة النظام.'}</div>}
     </Modal>
   );
@@ -13120,7 +13136,7 @@ function ItemQuickAdd({ init, items, quickAdd, onClose, onDone }) {
       <div className="lbl" style={{ margin: '6px 0' }}>التصنيف (إلزامي)</div>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{ITEM_NEW_TYPES.map(t => <button key={t} type="button" data-qtype={t} className={'btn sm' + (f.type === t ? ' pri' : ' gh')} onClick={() => setF(x => ({ ...x, type: t }))}>{ITEM_TYPES[t].short}</button>)}</div>
       {f.type && <div className="hint" style={{ marginTop: 6 }}>{ITEM_TYPES[f.type].ar}</div>}
-      <div className="note" style={{ marginTop: 8 }}>يُمنح رمزًا تسلسليًا تلقائيًا. التكلفة وحد الطلب ووحدة الشراء تُكمَّل لاحقًا من «المخزون ← الأصناف».</div>
+      <InfoNote t="إضافة صنف جديد" className="note" style={{ marginTop: 8 }}>يُمنح رمزًا تسلسليًا تلقائيًا. التكلفة وحد الطلب ووحدة الشراء تُكمَّل لاحقًا من «المخزون ← الأصناف».</InfoNote>
     </Modal>);
 }
 const pFactor = (it) => Math.max(1, Number(it && it.purchaseFactor) || 1);
@@ -16076,7 +16092,7 @@ function MyWork({ org, ops, me, myBranches, setTab, openAcctView, openInvView, d
         {!total && <div className="empty">لا شيء ينتظرك ✓</div>}
         {late.length > 0 && <div className="lh-tkg" data-mywork-late><h4 style={{ color: 'var(--rose)' }}>متأخرة · {late.length}</h4>{late.slice(0, 40).map(Row)}</div>}
         {rest.length > 0 && <div className="lh-tkg"><h4 style={{ color: 'var(--brass)' }}>تنتظر إجراءك · {rest.length}</h4>{rest.slice(0, 60).map(Row)}</div>}
-        <div className="hint" style={{ marginTop: 10 }}>تُنفَّذ المهمة من شاشتها؛ تنقص الشارة على أيقونة التطبيق عند إنجازها.</div>
+        <InfoNote t="تنتظر إجراءك" className="hint" style={{ marginTop: 10 }}>تُنفَّذ المهمة من شاشتها؛ تنقص الشارة على أيقونة التطبيق عند إنجازها.</InfoNote>
       </div>);
   }
   return (

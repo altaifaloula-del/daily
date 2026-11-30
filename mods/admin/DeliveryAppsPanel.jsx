@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Plus, Truck, Trash2 } from 'lucide-react';
 import { APPS, Field, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
   const apps = org.deliveryApps || APPS;
@@ -42,9 +43,9 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
     <div className="grid" style={{ gap: 14 }}>
       <div className="card" style={{ borderColor: 'rgba(200,162,74,.3)' }}>
         <div className="card-h"><div className="card-t"><Plus size={15} />إضافة تطبيق توصيل جديد</div></div>
-        <div style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 12 }}>
+        <InfoNote t="إضافة تطبيق توصيل جديد" style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 12 }}>
           عند ظهور تطبيق توصيل جديد في السوق، أضِفه هنا فيظهر تلقائياً في نموذج الإغلاق اليومي لكل الفروع.
-        </div>
+        </InfoNote>
         <div className="row" style={{ gap: 9, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <Field label="اسم التطبيق" style={{ flex: 1, minWidth: 160 }}>
             <input className="inp" placeholder="مثال: مرسول، ذا شيف..." value={nm} onChange={e => setNm(e.target.value)} />

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { UserCog, Check, Eye, Fingerprint, Trash2, RefreshCw, ScanFace } from 'lucide-react';
 import { authApi } from '../../storage';
 import { Field, Modal, ROLES, bioEnroll, webauthnSupported, usersApi, dtLocal, logAudit } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function UserForm({ u, org, onSave, onClose, canPw }) {
   const [resetMsg, setResetMsg] = useState('');
@@ -88,9 +89,9 @@ export function UserForm({ u, org, onSave, onClose, canPw }) {
             <div style={{ fontSize: 12.5, fontWeight: 600, display: 'flex', gap: 6, alignItems: 'center' }}>
               <Fingerprint size={14} color="var(--brass)" />البصمة الحيوية لهذا الجهاز
             </div>
-            <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>
+            <InfoNote t="بصمة هذا الجهاز" style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 3, lineHeight: 1.6 }}>
               تسجّل بصمة/وجه هذا الجهاز (Touch ID / Face ID / Windows Hello) لدخول أسرع.
-            </div>
+            </InfoNote>
           </div>
           {f.bioCredId ? (
             <div className="row">

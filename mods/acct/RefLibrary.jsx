@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Search, Upload, Check } from 'lucide-react';
 import { refsApi, docxPages, textPages, xlsxPages } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const ST = { active: ['b-mint', 'ساري'], superseded: ['b-dim', 'ملغى/مستبدل'], draft: ['b-amber', 'مسودة'] };
 export function RefLibrary({ me, say }) {
@@ -28,7 +29,7 @@ export function RefLibrary({ me, say }) {
   return (
     <div className="grid" style={{ gap: 14 }} data-reflib>
       <div className="card">
-        <div className="card-t"><BookOpen size={15} color="var(--brass)" />مكتبة المراجع المحاسبية <small style={{ color: 'var(--dim)', fontWeight: 400 }}>المعايير والأنظمة والسياسات التي ترفعها — الاستشهاد حرفي بالصفحة</small></div>
+        <div className="card-t"><BookOpen size={15} color="var(--brass)" />مكتبة المراجع المحاسبية <InfoNote t="مكتبة المراجع" as="small" style={{ color: 'var(--dim)', fontWeight: 400 }}>المعايير والأنظمة والسياسات التي ترفعها — الاستشهاد حرفي بالصفحة</InfoNote></div>
         {err && <div className="note" style={{ marginTop: 8 }}>{err}</div>}
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
           <input className="inp" style={{ flex: 1, minWidth: 260 }} aria-label="بحث المراجع" placeholder="مثال: الاعتراف بالإيراد IFRS 15 فقرة 31" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && search()} />
@@ -49,7 +50,7 @@ export function RefLibrary({ me, say }) {
       </div>
       {admin && <div className="card" data-refup>
         <div className="card-t" style={{ marginBottom: 6 }}><Upload size={14} />رفع مرجع</div>
-        <div className="hint" style={{ marginBottom: 6 }}>ارفع نسخك المرخّصة فقط (معايير IFRS وإصدارات الهيئة محفوظة الحقوق). المحتوى يبقى خاصًا بمنشأتك. PDF حتى 100 صفحة يستخرج Claude نصه (ومنه الممسوح ضوئيًا).</div>
+        <InfoNote t="رفع مرجع" className="hint" style={{ marginBottom: 6 }}>ارفع نسخك المرخّصة فقط (معايير IFRS وإصدارات الهيئة محفوظة الحقوق). المحتوى يبقى خاصًا بمنشأتك. PDF حتى 100 صفحة يستخرج Claude نصه (ومنه الممسوح ضوئيًا).</InfoNote>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <input type="file" aria-label="ملف المرجع" accept=".pdf,.docx,.xlsx,.csv,.txt" onChange={e => setFile(e.target.files[0] || null)} />
           {[['title', 'العنوان'], ['family', 'المعيار (مثل IFRS 15)'], ['version', 'الإصدار'], ['source', 'المصدر/الرابط']].map(([k, l]) => <input key={k} className="inp" style={{ maxWidth: 200 }} aria-label={l} placeholder={l} value={up[k]} onChange={e => setUp({ ...up, [k]: e.target.value })} />)}

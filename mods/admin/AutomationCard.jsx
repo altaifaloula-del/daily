@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Check, RefreshCw } from 'lucide-react';
 import { autoCfgOf } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 // خارج المكوّن كي لا تُعاد الحقول مع كل حرف
 const Row = ({ children }) => <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '7px 0', borderTop: '1px solid var(--line)', fontSize: 12.5 }}>{children}</div>;
@@ -23,7 +24,7 @@ export function AutomationCard({ org, commitOrg, say }) {
       <div className="note" style={{ marginBottom: 6 }}>ما يجري تلقائيًا — بمسار الاعتماد والصلاحيات نفسه، ولا يمس فترة مقفلة.</div>
       <Row>{chk('recurring', 'القيود الدورية المستحقة')}<span style={{ color: 'var(--dim)' }}>تُنشأ عند دخول من يملك الترحيل</span></Row>
       <Row>{chk('payroll', 'استحقاق رواتب الشهر السابق')}{f.payroll && <>ابتداءً من يوم {n('payrollDay', 1, 28)} من الشهر</>}</Row>
-      <Row>{chk('poSuggest', 'أوامر شراء مقترحة من نفاد المخزون')}<span style={{ color: 'var(--dim)' }}>تُراجع ثم تُنشأ من الموردين ← أوامر الشراء</span></Row>
+      <Row>{chk('poSuggest', 'أوامر شراء مقترحة من نفاد المخزون')}<InfoNote t="الأتمتة" as="span" style={{ color: 'var(--dim)' }}>تُراجع ثم تُنشأ من الموردين ← أوامر الشراء</InfoNote></Row>
       <Row><b>تذكير الإقرار الضريبي</b>قبل الموعد بـ {n('vatRemindDays', 0, 30)} يوم <span style={{ color: 'var(--dim)' }}>(0 = موقوف)</span></Row>
       <Row><b>تذكير الإقفال الشهري</b>بعد {n('lockAfterDays', 0, 60)} يوم من نهاية الشهر <span style={{ color: 'var(--dim)' }}>(0 = موقوف)</span></Row>
       <button className="btn pri sm" style={{ marginTop: 8 }} onClick={save}><Check size={14} />حفظ إعدادات الأتمتة</button>

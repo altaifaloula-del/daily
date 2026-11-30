@@ -10,14 +10,17 @@ import { APPS, posAppPricesOn } from '../../App.jsx';   // v56.47 (P4) قوائ�
 import { itemBin, binOrder, costMethod } from '../../App.jsx';
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, catsFor, catOf } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013 · v49.3
 import { CostPolicy } from './CostPolicy.jsx';   // v49.3 سياسة التكلفة
+import { netOfPrice, impQtyClash, fmtQty } from '../../ibm-core.js';   // v56.85 IBM B0: صافي السعر الموحّد + تأكيد الاستيراد فوق رصيد قائم
 import { AppSettingsButton } from '../../App.jsx';   // v56.74 إعدادات التطبيق (معطّل افتراضيًا)
 import { stockShortages, whOf, saleDeductOn, saleRecipeItems, uomOf, UomSelect, productThumb, normDigits, BlindCount, Field, ITEM_TYPES, ITEM_NEW_TYPES, itemsSeq, nextItemCode, Kpi, LOCK_MSG, MAIN_WH, MOVE_KINDS, Modal, PriceAlerts, ROLES, SectionNav, ctlBarOn, UsageVariance, WarehousesPanel, WasteControl, WasteFields, arDate, isCostCtl, isStocked, itemAvgCosts, itemType, makeXlsx, money, nowISO, pFactor, parseCsvGrid, parseXlsxGrid, partGross, partYield, periodLocked, prepUnitCost, kcalUnitFactor, productKcal, printA4, q3, recipeCost, stockByWh, submitWaste, sum, today, uid, wasteCfg, wasteReasonAr, whName, whOn, prepItemId } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView }) {
   const [view, setView] = useState('items');        // items | moves | count | recipes
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [itemF, setItemF] = useState(null);         // نموذج صنف
   const [impF, setImpF] = useState(null);           // v30.3 استيراد أصناف من Excel/CSV: {name, grid, map, start, update, opening}
+  const [impConf, setImpConf] = useState(null);     // v56.85 (قرار المالك): تأكيد صريح قبل إضافة رصيد افتتاحي فوق رصيد صنف موجود
   const [moveF, setMoveF] = useState(null);         // نموذج حركة
   const [prodF, setProdF] = useState(null);         // نموذج وصفة
   const [prepF, setPrepF] = useState(null);         // v40.7 نموذج تحضيرة (وصفة فرعية)
@@ -34,7 +37,8 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   const vis = (L) => domFilter(org, domBr, L, it => (bal[it.id] || 0) > 0);
   const moves = ops.stockMoves || [];
   const taxCfg = org.taxCfg || {};
-  const netOf = (p) => taxCfg.enabled ? Math.round(p / (1 + (Number(taxCfg.rate) || 15) / 100) * 100) / 100 : p;
+  // v56.85 (قرار المالك بعد المراجعة): النسبة كما في بقية المنصة (`|| 15`) — مطابق لهندسة القائمة ونقطة البيع؛ الصفر ليس حالة مشروعة
+  const netOf = (p) => netOfPrice(taxCfg, p);
 
   // v29.9: مع المستودعات تعرض شاشة الأصناف إجمالي المنشأة (كل المستودعات + الطريق)
   const SBall = useMemo(() => stockByWh(org, ops), [org, ops]);
@@ -144,11 +148,13 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
       return { line: impF.start + i + 1, name, unit, cost, minQty, maxQty, qty, type, purchaseUnit, purchaseFactor, st, why, ex };
     }).filter(Boolean);
   })();
-  const doImport = async () => {
+  const doImport = async (confirmed) => {
     const ok = impRows.filter(r => r.st === 'new' || (r.st === 'update' && impF.update));
     if (!ok.length) return say('لا أصناف صالحة للاستيراد', 'no');
     const withQty = impF.opening ? ok.filter(r => (r.qty || 0) > 0 && r.type !== 'service' && !(r.ex && itemType(r.ex) === 'service' && !r.type)) : [];
     if (withQty.length && periodLocked(org, today())) return say(LOCK_MSG(today()), 'no');
+    // v56.85 (قرار المالك — IBM B0): الكمية تُضاف فوق رصيد الصنف الموجود ⇒ عرض الحالي والمستورد وما بعده وطلب تأكيد صريح قبل أي كتابة
+    if (confirmed !== true) { const C = impQtyClash(withQty, mainOf); if (C.length) { setImpConf(C); return; } }
     const extra = (r) => ({ ...(r.type ? { type: r.type } : {}), ...(r.purchaseUnit ? { purchaseUnit: r.purchaseUnit, purchaseFactor: Math.max(1, r.purchaseFactor || 1) } : {}) });
     const recs = ok.map(r => r.ex
       ? { ...r.ex, ...(r.unit ? { unit: r.unit } : {}), ...(r.cost != null ? { cost: r.cost } : {}), ...(r.minQty != null ? { minQty: r.minQty } : {}), ...(r.maxQty != null ? { maxQty: r.maxQty } : {}), ...extra(r) }
@@ -451,7 +457,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
 
       {view === 'moves' && (
         <div className="card">
-          {whOn(org) && <div className="note" style={{ marginBottom: 8, fontSize: 12 }}>حركات <b>المستودع الرئيسي</b> — حركات مستودعات الفروع يسجّلها كل فرع من شاشة «مستودع الفرع».</div>}
+          {whOn(org) && <InfoNote t="نواقص المخزون" className="note" style={{ marginBottom: 8, fontSize: 12 }}>حركات <b>المستودع الرئيسي</b> — حركات مستودعات الفروع يسجّلها كل فرع من شاشة «مستودع الفرع».</InfoNote>}
           <div className="tw">
             <table className="tb">
               <thead><tr><th>التاريخ</th><th>الصنف</th><th>النوع</th><th style={{ textAlign: 'end' }}>الكمية</th><th>البيان</th><th>بواسطة</th></tr></thead>
@@ -524,7 +530,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
           <span className="me-a"><b>{pr.name}</b><small>دفعة {pr.batch} {pr.unit} من: {(pr.parts || []).map(pt => partInfo(pt).name + ' ' + pt.qty + ' ' + partInfo(pt).unit).join('، ')}</small>
             <small>{u.length ? 'تُستخدم في: ' + u.join('، ') : 'غير مستخدمة بعد في أي وصفة'}</small></span>
           <span className="me-b"><b className="num" dir="ltr">{money(C.cost)}</b><small>لكل {pr.unit}{C.miss ? ' · ناقص: ' + C.miss : ''}</small>{canW && <button className="btn sm gh" onClick={() => setPrepF({ ...pr, parts: (pr.parts || []).map(x => ({ ...x })) })}>تعديل</button>}</span></div>; })}</div>
-      </div> : <div className="note">🥣 <b>التحضيرات (وصفات فرعية):</b> للصلصات والتتبيلات والعجين التي تُحضَّر بدفعات — أنشئ التحضيرة بكمية ناتجها ومكوّناتها، ثم استخدمها مكوّنًا في وصفات المنتجات؛ تكلفتها واستهلاكها النظري يُحسبان من خاماتها.</div>)}
+      </div> : <InfoNote t="رسملة المخزون" className="note">🥣 <b>التحضيرات (وصفات فرعية):</b> للصلصات والتتبيلات والعجين التي تُحضَّر بدفعات — أنشئ التحضيرة بكمية ناتجها ومكوّناتها، ثم استخدمها مكوّنًا في وصفات المنتجات؛ تكلفتها واستهلاكها النظري يُحسبان من خاماتها.</InfoNote>)}
       {view === 'recipes' && (
         <div className="grid g2">
           {domFilter(org, domBr, products).map(p => {
@@ -599,12 +605,12 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
                     </tbody>
                   </table>
                 </div>
-                {!anyQty && <div className="note" style={{ marginTop: 8 }}>أدخل كمية البيع الشهرية لمنتجاتك (ثم «حفظ الكميات») ليصنّفها النظام. التكلفة والهامش يأتيان من وصفاتك تلقائيًا.</div>}
+                {!anyQty && <InfoNote t="هندسة القائمة" className="note" style={{ marginTop: 8 }}>أدخل كمية البيع الشهرية لمنتجاتك (ثم «حفظ الكميات») ليصنّفها النظام. التكلفة والهامش يأتيان من وصفاتك تلقائيًا.</InfoNote>}
               </div>
-              <div className="note">
+              <InfoNote t="قراءة هندسة القائمة" className="note">
                 <b>كيف تُقرأ؟</b> يقارن النظام كل منتج بمتوسط القائمة في بُعدين: <b>الرواج</b> (كمية البيع) و<b>الربحية</b> (هامش الوحدة).
                 <b> ⭐ نجم</b>: رائج وربحي — أبرِزه. <b>❓ لغز</b>: ربحي لكن قليل الطلب — روّج له. <b>🐎 حصان</b>: رائج ضعيف الهامش — راجع تكلفته أو سعره. <b>🐕 كلب</b>: ضعيف الطلب والهامش — طوّره أو أزِله. القواطع: متوسط الهامش المرجّح، و70% من متوسط الكمية.
-              </div>
+              </InfoNote>
             </>}
           </div>
         );
@@ -658,6 +664,21 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
               </tr>))}
               {!impRows.length && <tr><td colSpan={7}><div className="empty">لا صفوف — تحقق من عمود «اسم الصنف» ومن السطر الأول للبيانات</div></td></tr>}
             </tbody></table></div>
+        </Modal>
+      )}
+      {impF && impConf && (
+        <Modal title="تأكيد إضافة رصيد لأصناف موجودة" icon={AlertTriangle} onClose={() => setImpConf(null)}
+          foot={<><button className="btn gh" style={{ minHeight: 44, flex: '1 1 auto', whiteSpace: 'normal' }} autoFocus onClick={() => setImpConf(null)} data-impconf-cancel>إلغاء</button>
+            <button className="btn pri" style={{ minHeight: 44, flex: '1 1 auto', whiteSpace: 'normal' }} onClick={() => { setImpConf(null); doImport(true); }} data-impconf-ok><Check size={14} />تأكيد الإضافة فوق الرصيد</button></>}>
+          <div data-impconf>
+            <div className="note" role="alert" style={{ borderColor: 'var(--amber)', lineHeight: 1.9, marginBottom: 10 }}>{impConf.length + ' صنف في الملف موجود مسبقًا. الاستيراد يُضيف الكمية المستوردة فوق الرصيد الحالي ولا يستبدله.'}<br />راجع الأرقام، وإن كانت الكمية في الملف هي العدّ الفعلي فألغِ واستخدم الجرد بدل الاستيراد.</div>
+            <div className="grid" style={{ gap: 8 }}>{impConf.map(c => <div key={c.itemId} className="card" style={{ padding: '10px 12px' }} data-impconf-row={c.itemId}>
+              <div style={{ fontWeight: 700, marginBottom: 6 }}><span data-noi18n>{c.name}</span>{c.unit && <span style={{ fontWeight: 500, color: 'var(--dim)', fontSize: 12 }}><span aria-hidden="true">{' · '}</span>{c.unit}</span>}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 6, fontSize: 12 }}>
+                {[[whOn(org) ? 'الرصيد الحالي (المستودع الرئيسي)' : 'الرصيد الحالي', c.cur, 'cur'], ['الكمية المستوردة', c.add, 'add'], ['الرصيد بعد الاستيراد', c.after, 'after']].map(([l, v, k]) =>
+                  <div key={k}><div style={{ color: 'var(--dim)', fontSize: 11 }}>{l}</div><div style={{ fontWeight: k === 'after' ? 700 : 500, fontSize: 14 }}><span className="num" {...{ ['data-impconf-' + k]: '' }}>{fmtQty(v)}</span>{c.unit && <span style={{ fontSize: 11.5, color: 'var(--dim)', marginInlineStart: 4 }}>{c.unit}</span>}</div></div>)}
+              </div></div>)}</div>
+          </div>
         </Modal>
       )}
       {ledgerIt && <ItemLedger org={org} ops={ops} item={ledgerIt} onClose={() => setLedgerIt(null)} />}
@@ -760,7 +781,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
               onChange={async e => { const on = e.target.checked; setProdF(f => ({ ...f, imgCut: on })); const fl = prodF._imgFile; if (!fl) return;
                 try { const r = await productThumb(fl, { cutout: on }); setProdF(f => ({ ...f, img: r.url, _cutFail: on && !r.cut })); } catch { say('تعذّرت معالجة الصورة', 'no'); } }} />إزالة الخلفية والضوضاء (الأفضل: صورة المنتج على خلفية سادة)</label>
             {prodF._cutFail && <div className="hint" style={{ color: 'var(--amber, #E0A458)' }}>تعذّر فصل المنتج عن خلفية مزدحمة — أُبقيت الصورة كاملة</div>}
-            <div className="hint">تُصغَّر تلقائيًا لتبقى خفيفة على أجهزة الفروع</div></Field>
+            <InfoNote t="صورة المنتج" className="hint">تُصغَّر تلقائيًا لتبقى خفيفة على أجهزة الفروع</InfoNote></Field>
             <Field label={'سعر البيع' + ((org.taxCfg || {}).enabled ? ' (شامل الضريبة)' : '')}>
               <input className="inp n" inputMode="decimal" value={prodF.sellPrice} onChange={e => setProdF(f => ({ ...f, sellPrice: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             {(posAppPricesOn(org) || Object.keys(prodF.appPrices || {}).length > 0) && <Field label="أسعار تطبيقات التوصيل (اختياري — فارغ = سعر المطعم)"><div className="row" style={{ gap: 6, flexWrap: 'wrap' }} data-appprices>
@@ -778,7 +799,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
             {Number((prodF.disc || {}).v) > 0 && <Field label="ينتهي الخصم في (اختياري)"><input type="date" className="inp" value={(prodF.disc || {}).to || ''} onChange={e => setProdF(f => ({ ...f, disc: { ...(f.disc || {}), to: e.target.value } }))} /></Field>}
           </div>
           <div className="lbl" style={{ margin: '4px 0 6px' }}>المكوّنات (أصناف المخزون أو التحضيرات)</div>
-          <div className="note" style={{ marginBottom: 8 }}>اكتب الكمية <b>الصافية</b> في الطبق، ومعامل الناتج لكل مكوّن يفقد وزنًا (لحم 1 كجم ← 0.82 كجم مطبوخ = 82%). التكلفة والاستهلاك النظري يُحسبان على الكمية الخام. اتركه فارغًا = 100%.</div>
+          <InfoNote t="رسملة المخزون" className="note" style={{ marginBottom: 8 }}>اكتب الكمية <b>الصافية</b> في الطبق، ومعامل الناتج لكل مكوّن يفقد وزنًا (لحم 1 كجم ← 0.82 كجم مطبوخ = 82%). التكلفة والاستهلاك النظري يُحسبان على الكمية الخام. اتركه فارغًا = 100%.</InfoNote>
           {partsEditor(prodF.parts || [], (ps) => setProdF(f => ({ ...f, parts: ps })))}
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <button className="btn sm" onClick={() => setProdF(f => ({ ...f, parts: [...(f.parts || []), { itemId: '', qty: '' }] }))}><Plus size={13} />مكوّن إضافي</button>
@@ -794,13 +815,13 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
             <Field label="كمية الناتج للدفعة"><input className="inp n" inputMode="decimal" value={prepF.batch} placeholder="5" onChange={e => setPrepF(f => ({ ...f, batch: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             <Field label="الوحدة"><input className="inp" value={prepF.unit} placeholder="كجم" onChange={e => setPrepF(f => ({ ...f, unit: e.target.value }))} /></Field>
             <Field label="مدة الصلاحية بعد التحضير (ساعات)"><input className="inp n" inputMode="decimal" aria-label="مدة الصلاحية بالساعات" value={prepF.shelfH ?? ''} placeholder="مثال: 24 أو 72" onChange={e => setPrepF(f => ({ ...f, shelfH: e.target.value.replace(/[^\d.]/g, '') }))} />
-              <div className="hint">لملصق «التحضير اليومي»: الانتهاء = وقت التحضير + هذه المدة</div></Field>
+              <InfoNote t="مدة الصلاحية بعد التحضير" className="hint">لملصق «التحضير اليومي»: الانتهاء = وقت التحضير + هذه المدة</InfoNote></Field>
             <label className="row" style={{ gap: 8, alignItems: 'center', fontSize: 13, cursor: 'pointer', gridColumn: '1/-1' }}>
               <input type="checkbox" checked={!!prepF.stocked} onChange={e => setPrepF(f => ({ ...f, stocked: e.target.checked }))} />
               تُخزَّن صنفًا (أوامر الإنتاج) — الناتج يدخل المخزون ويُصرف للفروع ويُجرد
             </label>
           </div>
-          <div className="note" style={{ margin: '6px 0 8px' }}>اكتب ما يدخل في <b>دفعة واحدة</b> وكمية ما تُنتجه بعد الطهي/التصفية. تكلفة الوحدة = تكلفة المكوّنات ÷ الناتج.</div>
+          <InfoNote t="رسملة المخزون" className="note" style={{ margin: '6px 0 8px' }}>اكتب ما يدخل في <b>دفعة واحدة</b> وكمية ما تُنتجه بعد الطهي/التصفية. تكلفة الوحدة = تكلفة المكوّنات ÷ الناتج.</InfoNote>
           {partsEditor(prepF.parts || [], (ps) => setPrepF(f => ({ ...f, parts: ps })), prepF.id)}
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <button className="btn sm" onClick={() => setPrepF(f => ({ ...f, parts: [...(f.parts || []), { itemId: '', qty: '' }] }))}><Plus size={13} />مكوّن إضافي</button>

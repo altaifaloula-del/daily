@@ -5,6 +5,7 @@ import { CreditCard, Upload, Info, Download, Check, Lock, ChevronDown, AlertTria
 import { CRS_ST, capOK, cardSettlePlan, jeAutoSt, dtLocal } from '../../App.jsx';   // v41.3
 import { stDateScan, stDateNotes, crLineKey } from '../../App.jsx';   // v56.61 (BANK-H-04/08)
 import { Kpi, ROLES, CR_TYPE, cardRecon, cardStmtLines, detectStmtMap, makeXlsx, money, nowISO, parseCsvGrid, parseMt940, parseXlsxGrid, roleEdit, today, uid } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
 const mEnd = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
@@ -88,7 +89,7 @@ export function CardRecon({ org, ops, me, commit, commitOrg, say }) {
         <label className="pp-lead">حد التطابق <input className="inp n" inputMode="decimal" value={tol} onChange={e => setTol(e.target.value.replace(/[^\d.]/g, '').slice(0, 4))} />%</label>
         {files.map(f => <span key={f.name} className="badge b-dim" title={f.sheet}>{f.name} · {f.L.length} <button type="button" className="cr-x" aria-label={'إزالة ' + f.name} onClick={() => setFiles(x => x.filter(a => a.name !== f.name))}>×</button></span>)}
       </div>{files.some(f => (f.notes || []).length) && <div className="cf-notes" style={{ marginTop: 8 }} data-st-notes="1">{files.flatMap(f => (f.notes || []).map((n, i) => <div key={f.name + i} className="cf-note warn"><span className={'badge ' + (n.kind === 'bad' ? 'b-rose' : 'b-amber')}>{n.kind === 'bad' ? 'سطور مرفوضة' : 'تنبيه'}</span><span><b>{f.name}:</b> {n.msg}</span></div>))}</div>}
-      <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 6 }}>ارفع كشوف كل الحسابات التي تودَع فيها الشبكة معًا (Excel أو CSV أو MT940). الكشف يُقرأ على جهازك ولا يُرفع للسحابة — يُحفظ ملخص المطابقة فقط عند اعتمادها.</div></div>
+      <InfoNote t="مطابقة تسويات الشبكة" style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 6 }}>ارفع كشوف كل الحسابات التي تودَع فيها الشبكة معًا (Excel أو CSV أو MT940). الكشف يُقرأ على جهازك ولا يُرفع للسحابة — يُحفظ ملخص المطابقة فقط عند اعتمادها.</InfoNote></div>
       {!M ? <div className="card"><div className="empty">ارفع كشف الحساب للشهر لتبدأ المطابقة.{saved.length ? '' : ''}</div></div> : <>
         {M.notes.length > 0 && <div className="cf-notes">{M.notes.map((n, i) => <div key={i} className="cf-note warn"><span className="badge b-amber">تنبيه</span><span>{n}</span></div>)}</div>}
         <div className="grid g4">

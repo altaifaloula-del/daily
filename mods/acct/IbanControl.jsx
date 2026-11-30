@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Landmark, ShieldCheck, Info, Lock, Check, X, RefreshCw } from 'lucide-react';
 import { IBAN_APPROVERS, IBAN_ST, Kpi, ROLES, ibanApply, ibanMask, ibanStatus, loadIbanSigs, requestIban, sigFailMsg, signoff, dtLocal } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function IbanControl({ org, me, commitOrg, say }) {
   const central = (ROLES[me?.role] || {}).scope === 'all';
@@ -35,7 +36,7 @@ export function IbanControl({ org, me, commitOrg, say }) {
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div><h2 style={{ fontSize: 17 }}>ضبط حسابات الدفع</h2><div style={{ fontSize: 12, color: 'var(--dim)' }}>آيبان الموظفين والموردين لا يتغيّر إلا بطلب يعتمده شخص آخر — وملف حماية الأجور لا يُصدَر بآيبان غير موثّق</div></div>
+        <div><h2 style={{ fontSize: 17 }}>ضبط حسابات الدفع</h2><InfoNote t="ضبط حسابات الدفع" style={{ fontSize: 12, color: 'var(--dim)' }}>آيبان الموظفين والموردين لا يتغيّر إلا بطلب يعتمده شخص آخر — وملف حماية الأجور لا يُصدَر بآيبان غير موثّق</InfoNote></div>
         <div className="rp-seg"><button className="btn sm gh" onClick={() => setTick(t => t + 1)} disabled={busy}><RefreshCw size={13} />تحديث</button>
           {decided.length > 0 && commitOrg && <button className="btn sm pri" onClick={apply} disabled={busy}><Check size={13} />تطبيق القرارات ({decided.length})</button>}</div>
       </div>
