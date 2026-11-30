@@ -8,6 +8,7 @@ import { Suppliers } from '../inv/Suppliers.jsx';   // v44.0 «مستلم لم �
 import { DeptCard } from './DeptCard.jsx';   // v56.27 E4
 import { EclCard } from './EclCard.jsx';   // v56.40 الدفعة 7 (E6)
 import { BudgetV } from './BudgetV.jsx';   // v56.41 الدفعة 6 (E5)
+import { VatRateField } from './VatRateField.jsx';   // v56.85
 import { PrepaidCard } from './PrepaidCard.jsx';   // v56.41 الدفعة 6 (T4)
 import { DeptShiftMap } from './DeptShiftMap.jsx';   // v56.42 الدفعة 8 (U3)
 import { ImpairCard } from './ImpairCard.jsx';   // v56.43 الدفعة 10 (E8)
@@ -3137,10 +3138,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             </div>
             {canTax ? (
               <div className="row" style={{ gap: 9, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                <Field label="نسبة الضريبة %" style={{ width: 120 }}>
-                  <input className="inp n" inputMode="decimal" value={String(taxRate)} disabled={!canTax}
-                    onChange={e => { const v = Number(e.target.value.replace(/[^\d.]/g, '')) || 0; if (v >= 0 && v <= 50) saveTax({ ...taxCfg, rate: v }, 'عدّل نسبة ضريبة القيمة المضافة', v + '%'); }} />
-                </Field>
+                {/* v56.85 (قرار المالك): التفريغ لا يحفظ 0، والصفر الصريح بتأكيد داخل التطبيق */}
+                <VatRateField taxCfg={taxCfg} taxRate={taxRate} saveTax={saveTax} />
                 {taxOn
                   ? <button className="btn no" onClick={() => saveTax({ ...taxCfg, enabled: false }, 'أوقف احتساب ضريبة القيمة المضافة', '')}>إيقاف الاحتساب</button>
                   : <button className="btn pri" onClick={() => saveTax({ ...taxCfg, enabled: true, rate: taxRate }, 'فعّل احتساب ضريبة القيمة المضافة', taxRate + '%')}><Check size={14} />تفعيل الاحتساب ({taxRate}%)</button>}

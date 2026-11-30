@@ -3,8 +3,11 @@
 import React, { useState } from 'react';
 import { Upload, Download, Check, Smartphone } from 'lucide-react';
 import { Modal, makeXlsx, nextPartnerCode, normDigits, parseCsvGrid, parseXlsxGrid, uid } from '../../App.jsx';
+import { phoneKSASame } from '../../ibm-core.js';   // v56.85 IBM B0
 
 const clean = (s) => String(s == null ? '' : s).trim();
+// v56.85 (IBM B0): يبقى كما هو عمدًا — الرقم المحفوظ للشريك يُبقي «+» والصيغة كما في الملف (لا تغيير في البيانات المكتوبة).
+//   الموحّد phoneKSA يُستعمل في كشف التكرار فقط (أدناه).
 const phoneNorm = (s) => normDigits(clean(s)).replace(/[^\d+]/g, '');
 const typeOf = (s) => /مورد|supplier|vendor/i.test(clean(s)) ? 'supplier' : 'customer';
 // vCard: FN/N، TEL، EMAIL، ORG — مع طي الأسطر
@@ -30,7 +33,8 @@ export function rowsFromGrid(grid) {
 
 export function ContactsImport({ partners, commitOrg, say, onClose }) {
   const [rows, setRows] = useState(null); const [defType, setDefType] = useState('customer');
-  const exists = (r) => partners.some(p => (p.name || '').trim() === r.name.trim() || (r.phone && phoneNorm(p.phone) === r.phone));
+  // v56.85 (IBM B0 — R-C1): «05…» و«+9665…» للجوال السعودي نفسه مكرر أيضًا (كشف فقط: يوسم «موجود» ويُلغى تحديده افتراضيًا، والمستخدم يقرّر)
+  const exists = (r) => partners.some(p => (p.name || '').trim() === r.name.trim() || (r.phone && (phoneNorm(p.phone) === r.phone || phoneKSASame(p.phone, r.phone))));
   const load = (list) => { if (!list.length) return say('لم يُعثر على جهات اتصال في الملف', 'no'); setRows(list.map(r => ({ ...r, type: r.type || '', pick: !exists(r), dup: exists(r) }))); };
   const pickFile = async (file) => {
     try {
