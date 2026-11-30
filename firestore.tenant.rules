@@ -962,6 +962,7 @@ service cloud.firestore {
       k == 'wasteRequests' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['pending', 'approved', 'rejected', 'void'], 'fz': ['approved', 'rejected'], 'tr': { 'pending': ['pending', 'approved', 'rejected'], 'approved': [], 'rejected': [] }, 'sh': [], 'apr': 'waste', 'sod': true, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
       k == 'countSessions' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['recount', 'submitted', 'approved', 'rejected', 'void'], 'fz': ['approved', 'rejected'], 'tr': { 'recount': ['recount', 'submitted'], 'submitted': ['submitted', 'approved', 'rejected'], 'approved': [], 'rejected': [] }, 'sh': [], 'apr': 'count', 'sod': true, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
       k == 'stockCounts' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['posted', 'void'], 'fz': ['posted'], 'tr': { 'posted': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'finance_department', 'general_management'] } :
+      k in ['attendanceEvents', 'shiftAssignments', 'taskCompletions', 'pointsEntries'] ? opsPolH(k) :   // v56.83: الموارد البشرية بتوزيع واحد (in) بعد المخزون وقبل الخزينة — هامش حد 1000 عملية (مسبار ops-rec-headroom)
       opsPolT(k); }
     /* v56.78 — المرحلة 3 الأولوية 4: أنواع الخزينة والرواتب في ops_rec — جدول منسوخ حرفيًا من OPST_POLICY في App.jsx (اختبار انجراف tests/phase3-78.test.mjs).
        • sc 'central': ما في الملف المركزي اليوم (rms8_core) سجل مركزي (فرعه '') — يكتبه المدير والمركز كما rms8_core، ويقرؤه أدوار trsReaders() وحدها (قرار المالك O3).
@@ -984,6 +985,19 @@ service cloud.firestore {
       t == 'appSettlements' ? { 'sc': 'central', 'fin': true, 'ev': false, 'st': ['active', 'void'], 'fz': ['active'], 'tr': { 'active': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
       t == 'posShifts' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['open', 'closed', 'void'], 'fz': ['closed'], 'tr': { 'open': ['open', 'closed'], 'closed': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
       t == 'productSales' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'finance_department', 'general_management'] } :
+      null; }
+    /* v56.83 — المرحلة 3 الأولوية 5: أنواع الموارد البشرية عالية الحجم في ops_rec — جدول منسوخ حرفيًا من OPSH_POLICY في App.jsx (اختبار انجراف tests/phase3-83.test.mjs).
+       يُبلغ بتوزيع واحد (k in [الأنواع الأربعة]) في opsPol بعد أنواع المخزون وقبل opsPolT — لا من نهاية opsPolT: الإبلاغ من النهاية أكل هامش حد 1000 عملية
+       (مسبار ops-rec-headroom: 10 مقارنات زائدة تمر و20 تُرفض)، والتوزيع في رأس opsPol أكل هامش المخزون على قواعد المنشآت. هنا: المخزون كما كان حرفيًا،
+       وأنواع الخزينة العامة تدفع عملية in واحدة (أمر الصرف بمساره المستقل لا يمر هنا). قرارات المالك 2026-11-30:
+       • غير مالية (fin false): لا قفل فترة — كما التطبيق اليوم. النطاق any: سجل الفرع لأعضاء فرعه، وما بلا فرع ('') للمركز (rms8_core).
+       • الحضور والنقاط ثابتة بعد الإنشاء (fz ['active'] بلا انتقال): الإلغاء وحده ولأدوار vo؛ والورديات والمهام تُعدَّل (fz [] ⇒ vo لا يُفرض: الكاشير يلغي إنجاز مهمة اليوم).
+       • vo = من يحذف في التطبيق اليوم: مدير الفرع + أدوار نطاق «all» الكاتبة (orScope يحصر مدير الفرع في فرعه). القراءة orRead بلا تغيير. */
+    function opsPolH(h) { return
+      h == 'attendanceEvents' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': ['active'], 'tr': { 'active': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'general_management', 'finance_department', 'accountant', 'cost_controller', 'branch_manager'] } :
+      h == 'shiftAssignments' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'general_management', 'finance_department', 'accountant', 'cost_controller', 'branch_manager'] } :
+      h == 'taskCompletions' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': [], 'tr': { 'active': ['active'] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'general_management', 'finance_department', 'accountant', 'cost_controller', 'branch_manager'] } :
+      h == 'pointsEntries' ? { 'sc': 'any', 'fin': false, 'ev': false, 'st': ['active', 'void'], 'fz': ['active'], 'tr': { 'active': [] }, 'sh': [], 'apr': '', 'sod': false, 'vo': ['system_admin', 'head_office', 'general_management', 'finance_department', 'accountant', 'cost_controller', 'branch_manager'] } :
       null; }
     // تاريخ صالح: شهر 01–12 ويوم 01–31
     function orDay(s) { return s is string && s.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }

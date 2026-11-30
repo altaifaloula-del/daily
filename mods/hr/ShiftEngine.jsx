@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, CalendarDays, ShieldCheck, ArrowLeftRight, Send, Plus, Trash2, Check, X } from 'lucide-react';
 import { Field, HR_WEEK_DAYS, Modal, ROLES, defaultHrPolicies, isoD, nowISO, onLeave, today, uid } from '../../App.jsx';
+import { attDay } from '../../App.jsx';   // v56.83 (قرار المالك 3): يوم الحضور المحلي لا UTC
 
 export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }) {
   const role = ROLES[me.role] || {};
@@ -83,7 +84,7 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
       const tpl = templates.find(t => t.id === shiftId);
       const ds = days[di];
       if (ds > today()) { matchRows.push({ e, ds, tpl, status: 'upcoming' }); return; }
-      const evs = (ops.attendanceEvents || []).filter(ev => ev.employeeId === e.id && (ev.at || '').slice(0, 10) === ds).sort((a, b) => a.at < b.at ? -1 : 1);
+      const evs = (ops.attendanceEvents || []).filter(ev => ev.employeeId === e.id && attDay(ev.at) === ds).sort((a, b) => a.at < b.at ? -1 : 1);
       const inEv = evs.find(ev => ev.type === 'in');
       const outEvs = evs.filter(ev => ev.type === 'out');
       const outEv = outEvs[outEvs.length - 1];

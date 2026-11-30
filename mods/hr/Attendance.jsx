@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Fingerprint, ShieldCheck, Clock, Camera, Lock, Trash2, QrCode, Check } from 'lucide-react';
 import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, qrSvg, sha, today, uid } from '../../App.jsx';
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
+import { attDay, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
 
 export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const isCashier = me.role === 'cashier';
@@ -24,7 +25,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const lastEventToday = (empId) => {
     const d = today();
     return events
-      .filter(ev => ev.employeeId === empId && (ev.at || '').slice(0, 10) === d)
+      .filter(ev => ev.employeeId === empId && attDay(ev.at) === d)   // v56.83: اليوم المحلي (كما today()) لا UTC
       .sort((a, b) => (a.at < b.at ? 1 : -1))[0] || null;
   };
   const nextType = (empId) => (lastEventToday(empId)?.type === 'in' ? 'out' : 'in');
@@ -188,6 +189,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   // --- v26.1: حذف حدث حضور خاطئ (مدير الفرع/المركز) — بسبب موثَّق في سجل التدقيق ---
   const canFixLog = me.role === 'branch_manager' || (ROLES[me.role] || {}).scope === 'all';
   const delEvent = async (ev) => {
+    const held = hrDelHeld(org, ops, 'attendanceEvents', ev); if (held) return say(held, 'no');   // v56.83 (قرار المالك 4)
     const reason = window.prompt('سبب حذف حدث «' + (ev.type === 'in' ? 'حضور' : 'انصراف') + '» لـ' + ev.employeeName + ' (' + arDT(ev.at) + ')؟');
     if (reason == null) return;
     if (!String(reason).trim()) return say('السبب إلزامي لحذف حدث حضور', 'no');
@@ -201,11 +203,12 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const [logFrom, setLogFrom] = useState(today());
   const [logTo, setLogTo] = useState(today());
   const branchIds = branches.map(b => b.id);
+  const heldOf = hrDelHeldFn(org, ops);   // v56.83: مخزّن بالشهر لصفوف السجل
   const logRows = events
     .filter(ev => branchIds.includes(ev.branchId))
     .filter(ev => !logBranch || ev.branchId === logBranch)
     .filter(ev => !logEmp || ev.employeeId === logEmp)
-    .filter(ev => (!logFrom || (ev.at || '') >= logFrom) && (!logTo || (ev.at || '').slice(0, 10) <= logTo))
+    .filter(ev => (!logFrom || attDay(ev.at) >= logFrom) && (!logTo || attDay(ev.at) <= logTo))   // v56.83: اليوم المحلي
     .sort((a, b) => (a.at < b.at ? 1 : -1));
 
   if (!branch && branches.length === 0) {
@@ -324,7 +327,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
                       {ev.withinGeofence === false && <span className="badge b-rose">خارج النطاق ({ev.distanceMeters}م)</span>}
                       {ev.withinGeofence == null && <span className="badge b-dim">—</span>}
                     </td>
-                    {canFixLog && <td><button className="btn sm gh" title="حذف حدث خاطئ" onClick={() => delEvent(ev)}><Trash2 size={13} /></button></td>}
+                    {canFixLog && <td>{(() => { const held = heldOf('attendanceEvents', ev); return <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44 }} title={held || 'حذف حدث خاطئ'} aria-label={held || 'حذف حدث خاطئ'} disabled={!!held} data-att-del={ev.id} onClick={() => delEvent(ev)}><Trash2 size={13} /></button>; })()}</td>}
                   </tr>
                 ))}
                 {logRows.length === 0 && <tr><td colSpan={canFixLog ? 7 : 6}><div className="empty">لا توجد سجلات حضور ضمن هذه الفلاتر.</div></td></tr>}

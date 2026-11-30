@@ -6159,6 +6159,94 @@ test('v56.78 سجلات الخزينة والرواتب: تشخيص المختل
   }
 });
 
+/* v56.83 — المرحلة 3 الأولوية 5: «سجلات الموارد البشرية المحمية» (ops_rec — نسخ موازٍ، مطفأ افتراضيًا) لمسؤول النظام،
+   ورقابة حذف أحداث الحضور وحركات النقاط بعد صرف رواتب الشهر أو قفله (قرار المالك 2026-11-30 — دائمة بلا مفتاح) */
+const p383Shot = async (loc, n) => { const d = process.env.P383_SHOTS ? path.resolve(root, process.env.P383_SHOTS) : path.join(cache, 'p383'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
+const p383Recs = (p, drop) => p.evaluate((drop) => { const M = window.__M, o = window.cur;
+  const recs = M.OPSH_KINDS.flatMap(k => M.OPSH_SPECS[k].live(o[k] || []).filter(M.OPSH_SPECS[k].ok).map(x => ({ id: M.OPSH_SPECS[k].key(x), ...M.recRecord(M.OPSH_SPECS[k], x) })));
+  window.__p3Test = { ...(window.__p3Test || {}), opsh: drop ? recs.slice(1) : recs }; return recs.length; }, !!drop);
+test('v56.83 سجلات الموارد البشرية المحمية: مسؤول النظام — مطفأ افتراضيًا، التفعيل بتأكيد وتدقيق بلا شرط الثبات، المطابقة ثم نسخ القائم، وأهداف لمس 44px', async () => {
+  const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  const card = p.locator('[data-opsh-card]'); assert.equal(await card.count(), 1);
+  assert.equal(await card.locator('[data-opsh-state]').innerText(), 'غير مفعّل');
+  assert.match(await card.innerText(), /سجلات الموارد البشرية المحمية[\s\S]*حدث الحضور وحركة النقاط لا يُعدَّلان بعد إنشائهما — يُلغيان بالحالة فقط[\s\S]*غير مالية/);
+  assert.equal(await card.locator('[data-opsh-seed]').count(), 0, 'لا نسخ والمفتاح مطفأ');
+  assert.equal(await card.locator('[data-opsh-toggle]').isDisabled(), false, 'لا شرط ثبات السجلات المالية (غير مالي)');
+  // المطابقة قبل التفعيل (قراءة فقط): ناقص 1 ⇒ فروق، بلا أي كتابة
+  await p.evaluate(() => window.setOps(o => ({ ...o, attendanceEvents: o.attendanceEvents.map(x => ({ ...x, branchId: 'b1' })) }))); await p.waitForTimeout(200);
+  const n = await p383Recs(p, true); assert.equal(n, 2, 'حدثا الحضور في بيانات العرض');
+  const nLog0 = await p.evaluate(() => (window.__orgLog || []).length);
+  await card.locator('[data-opsh-check]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-opsh-rep]').innerText(), /فروق قائمة/);
+  assert.match(await card.locator('[data-opsh-row="attendanceEvents"]').innerText(), /أحداث الحضور والانصراف\s*ثابت بعد الإنشاء\s*2\s*1\s*1\s*0\s*0\s*0/);
+  assert.equal(await p.evaluate(() => (window.__orgLog || []).length), nLog0, 'المطابقة لا تكتب');
+  // التفعيل: تأكيد ثم تدقيق — ومفاتيح المخزون والخزينة لا تتغير
+  await card.locator('[data-opsh-toggle]').click(); await p.waitForTimeout(400);
+  assert.match(dlg.at(-1), /تفعيل نسخ سجلات الموارد البشرية[\s\S]*بموقعها[\s\S]*الملف يبقى المصدر[\s\S]*لا يُرفض حفظ يعمل اليوم[\s\S]*يُلغيان بالحالة فقط[\s\S]*الإيقاف متاح/);
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords.hr.on), true); assert.equal(await p.evaluate(() => window.curOrg.opsRecords.trs), undefined, 'الخزينة كما هي');
+  let lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'system_settings'); assert.equal(lg.targetId, 'opsRecords.hr'); assert.equal(lg.details, 'مُطفأ ← مُفعّل');
+  assert.equal(await card.locator('[data-opsh-state]').innerText(), 'النسخ مفعّل');
+  // نسخ القائم: الفترة المفتوحة فقط بتأكيد — خارج Firestore يُرفض برسالة ولا يُكتب شيء
+  await card.locator('[data-opsh-seed]').click(); await p.waitForTimeout(400);
+  assert.match(dlg.at(-1), /نسخ 1 سجلًا من الفترة المفتوحة[\s\S]*للموارد البشرية[\s\S]*ما في فترة مقفلة لا يُنسخ/);
+  assert.match(await say(p), /خارج Firestore/);
+  await p383Recs(p, false); await card.locator('[data-opsh-check]').click(); await p.waitForTimeout(400);
+  assert.match(await card.locator('[data-opsh-rep]').innerText(), /✓ كل سجلات الموارد البشرية متطابقة/);
+  // أهداف لمس ≥ 44px لأزرار البطاقة
+  for (const h of await card.locator('[data-opsh-toggle], [data-opsh-check], [data-opsh-seed]').evaluateAll(b => b.map(x => x.getBoundingClientRect().height))) assert.ok(h >= 44, 'ارتفاع ' + h);
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p383Shot(card, 'hr-records-desktop-1440-ar');
+  // الإيقاف بتأكيد وتدقيق
+  await card.locator('[data-opsh-toggle]').click(); await p.waitForTimeout(300);
+  assert.match(dlg.at(-1), /إيقاف نسخ سجلات الموارد البشرية/);
+  assert.equal(await p.evaluate(() => window.curOrg.opsRecords.hr.on), false); lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.match(lg.title, /أوقف نسخ سجلات الموارد البشرية/);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, true);
+  assert.deepEqual(errs, []); await ctx.close();
+  for (const who of ['ho', 'fin', 'bm']) {
+    const r = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/' + who);
+    const b = r.p.locator('button:has-text("صيانة")'); if (await b.count()) { await b.first().click(); await r.p.waitForTimeout(400); await settle(r.p); }
+    assert.equal(await r.p.locator('[data-opsh-card]').count(), 0, who + ' لا يرى البطاقة');
+    assert.deepEqual(r.errs, [], who); await r.ctx.close();
+  }
+});
+test('v56.83 رقابة الحذف (قرار المالك 4): حدث حضور في شهر صُرفت رواتبه (قسيمة استلام على جهاز الفرع) وحركة نقاط في شهر مقفل لا تُحذف — وغير المجمّد يُحذف بسبب مكتوب', async () => {
+  const pm = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); })();
+  const inj = (p) => p.evaluate((pm) => { const now = new Date(); const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const td = iso(now);
+    window.setOps(o => ({ ...o, ledgerEntries: [],
+      attendanceEvents: [{ id: 'hx-old', branchId: 'b1', branchName: 'عم قاسم طيبة', employeeId: 'e1', employeeName: 'أحمد علي', type: 'in', at: pm + '-10T08:00:00', via: 'pin' },
+        { id: 'hx-new', branchId: 'b1', branchName: 'عم قاسم طيبة', employeeId: 'e1', employeeName: 'أحمد علي', type: 'in', at: td + 'T08:00:00', via: 'pin' }],
+      hrSignDocs: [{ id: 'sl1', docType: 'payslip', month: pm, employeeId: 'e1', branchId: 'b1', status: 'pending' }],
+      pointsEntries: [{ id: 'px-old', branchId: 'b1', employeeId: 'e1', employeeName: 'أحمد علي', date: pm + '-12', points: -2, reason: 'تأخير', source: 'manual', createdByName: 'م', createdAt: pm + '-12T10:00:00' },
+        { id: 'px-new', branchId: 'b1', employeeId: 'e1', employeeName: 'أحمد علي', date: td, points: 3, reason: 'تميّز', source: 'manual', createdByName: 'م', createdAt: td + 'T10:00:00' }] })); }, pm);
+  // ١) الحضور — مدير الفرع (جهاز الفرع: لا دفتر رواتب، والصرف يُعرف بقسيمة الاستلام)
+  let { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/hr:attendance');
+  const ask = (p, ans) => p.evaluate((ans) => { window.__asked = []; window.prompt = (m) => { window.__asked.push(m); return ans; }; }, ans);   // نمط الملف: النافذة بقيمتها
+  await inj(p); await p.waitForTimeout(200); await settle(p);
+  await p.locator('button:has-text("سجل الحضور")').click(); await p.waitForTimeout(300);
+  await p.locator('input[type=date]').first().fill(pm + '-01'); await p.waitForTimeout(300);
+  const old = p.locator('[data-att-del="hx-old"]'), nw = p.locator('[data-att-del="hx-new"]');
+  assert.equal(await old.isDisabled(), true, 'شهر صُرفت رواتبه ⇒ الحذف معطّل');
+  assert.match(await old.getAttribute('title'), new RegExp('حدث حضور في شهر ' + pm + ' \\(صُرفت رواتبه\\) لا يُحذف — صحّح بحركة جديدة بسبب مكتوب'));
+  for (const h of await p.locator('[data-att-del]').evaluateAll(b => b.map(x => x.getBoundingClientRect().height))) assert.ok(h >= 44, 'ارتفاع ' + h);
+  assert.equal(await nw.isDisabled(), false, 'الشهر الحالي غير مجمّد ⇒ كما اليوم');
+  await ask(p, 'حدث مكرر بالخطأ'); await nw.click(); await p.waitForTimeout(400);
+  assert.match((await p.evaluate(() => window.__asked))[0], /سبب حذف حدث «حضور»/); assert.deepEqual(await p.evaluate(() => window.cur.attendanceEvents.map(x => x.id)), ['hx-old'], 'حُذف غير المجمّد بسببه');
+  // الحارس في مسار الحفظ نفسه (أيًّا كانت الشاشة)
+  assert.equal(await p.evaluate(() => window.__M.hrDelBlock(window.curOrg, window.cur, { ...window.cur, attendanceEvents: [] }).length), 1);
+  assert.deepEqual(errs, []); await ctx.close();
+  // ٢) النقاط — مسؤول النظام: شهر مقفل محاسبيًا ⇒ معطّل، وغير المجمّد بسبب مكتوب إلزامي
+  ({ p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/hr:points'));
+  await inj(p); await p.evaluate((pm) => window.setOrg(g => ({ ...g, periodLocks: { ...(g.periodLocks || {}), lockedThrough: pm } })), pm); await p.waitForTimeout(300);
+  const po = p.locator('[data-pts-del="px-old"]'), pn = p.locator('[data-pts-del="px-new"]');
+  assert.equal(await po.isDisabled(), true); assert.match(await po.getAttribute('title'), new RegExp('حركة نقاط في شهر ' + pm + ' \\(الشهر مقفل محاسبيًا\\) لا تُحذف — سجّل حركة نقاط معاكسة بسبب مكتوب'));
+  await ask(p, '   '); await pn.click(); await p.waitForTimeout(300);
+  assert.match((await p.evaluate(() => window.__asked))[0], /سبب حذف حركة النقاط «تميّز»/); assert.match(await say(p), /السبب إلزامي لحذف حركة نقاط/);
+  assert.equal(await p.evaluate(() => window.cur.pointsEntries.length), 2, 'بلا سبب لا حذف');
+  await ask(p, 'إدخال مكرر'); await pn.click(); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.pointsEntries.map(x => x.id)), ['px-old']); assert.match(await say(p), /حُذفت الحركة وسُجِّل السبب في التدقيق/);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, true);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 /* v56.80 — تفاعل أيقونات الرئيسية (المرور بالفأرة/التركيز) ووضع «ترتيب التطبيقات»: سحب، أزرار نقل، لوحة مفاتيح، حفظ محلي، إعادة الافتراضي، RTL وLTR */
 test('v56.80 الرئيسية: تفاعل الأيقونات بالمرور والتركيز، ووضع الترتيب (سحب ولوحة مفاتيح وأزرار) محفوظ محليًا وإعادة الافتراضي', async () => {
   const ids = (p) => p.evaluate(() => [...document.querySelectorAll('.lh-grid [data-appid]')].map(e => e.dataset.appid));

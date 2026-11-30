@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Printer, Download, Settings, Check, Clock, Banknote, TrendingUp, CircleDollarSign, CalendarDays } from 'lucide-react';
 import { Field, Kpi, Modal, ROLES, _xe, arDate, countedClosing, isoD, makeXlsx, money, printA4, sum, today, uid } from '../../App.jsx';
+import { attDay } from '../../App.jsx';   // v56.83 (قرار المالك 3): يوم الحضور المحلي لا UTC
 
 export function Workforce({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -34,7 +35,7 @@ export function Workforce({ org, ops, me, myBranches, scoped, commit, commitOrg,
   const planOf = (empId, di) => { const dr = draft[empId]; if (dr && dr.plan && dr.plan[di] != null) return num(dr.plan[di]); return num(stored(empId, 'plan', di)); };
   // (ج) v27.12 — الساعات الفعلية تُحسب من الحضور الموثَّق مباشرةً (لا إدخال يدوي)
   const attHoursOf = (empId, ds) => {
-    const evs = (ops.attendanceEvents || []).filter(x => x.employeeId === empId && (x.at || '').slice(0, 10) === ds).sort((a, b) => (a.at < b.at ? -1 : 1));
+    const evs = (ops.attendanceEvents || []).filter(x => x.employeeId === empId && attDay(x.at) === ds).sort((a, b) => (a.at < b.at ? -1 : 1));
     const firstIn = evs.find(e => e.type === 'in'); if (!firstIn) return 0;
     const outs = evs.filter(e => e.type === 'out'); const lastOut = outs[outs.length - 1];
     if (!lastOut || lastOut.at <= firstIn.at) return 0;

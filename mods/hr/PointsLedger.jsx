@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Star, Settings, BarChart3, Fingerprint, Plus, Check, Trash2, Eye, X } from 'lucide-react';
 import { Field, ROLES, defaultHrPolicies, defaultPointsRules, isoD, nowISO, onLeave, sha, today, uid } from '../../App.jsx';
+import { attDay, hrDelHeld, hrDelHeldFn, HRD_REASON_MSG } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) حذف النقاط بسبب مكتوب، ولا حذف بعد ترحيل رواتب الشهر أو تجميده
 
 export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -39,7 +40,7 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
         const ds = addDays(a.weekStart, di);
         if (ds < from || ds > to || ds > today()) return;
         const tpl = (ops.shiftTemplates || []).find(t => t.id === sid);
-        const evs = (ops.attendanceEvents || []).filter(ev => ev.employeeId === emp.id && (ev.at || '').slice(0, 10) === ds).sort((x, y) => (x.at < y.at ? -1 : 1));
+        const evs = (ops.attendanceEvents || []).filter(ev => ev.employeeId === emp.id && attDay(ev.at) === ds).sort((x, y) => (x.at < y.at ? -1 : 1));
         const inEv = evs.find(ev => ev.type === 'in');
         if (!inEv) { if (ds < today() && !onLeave(ops, emp.id, ds)) c.absent++; return; }
         const inMin = new Date(inEv.at).getHours() * 60 + new Date(inEv.at).getMinutes();
@@ -69,11 +70,16 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
       { actionType: 'create', targetType: 'points_entry', targetId: rec.id, branchName: branch.name, title: pts > 0 ? 'إضافة نقاط لموظف' : 'خصم نقاط من موظف', details: emp.name + ': ' + (pts > 0 ? '+' : '') + pts + ' — ' + rec.reason });
     say('سُجِّلت الحركة ✓'); setEntF({ empId: '', points: '', reason: '', date: today() });
   };
+  const heldOf = hrDelHeldFn(org, ops);   // v56.83: مخزّن بالشهر لصفوف الجدول
   const delEntry = async (x) => {
-    if (!window.confirm('حذف حركة النقاط «' + x.reason + '» (' + x.points + ') لـ' + x.employeeName + '؟')) return;
-    await commit(d => ({ ...d, pointsEntries: (d.pointsEntries || []).filter(y => y.id !== x.id) }),
-      { actionType: 'delete', targetType: 'points_entry', targetId: x.id, branchName: branch ? branch.name : '', title: 'حذف حركة نقاط', details: x.employeeName + ': ' + x.points });
-    say('حُذفت الحركة');
+    // v56.83 (قرار المالك 4): لا حذف في شهر رُحّلت/صُرفت رواتبه أو أُقفل (التصحيح حركة معاكسة)، والسبب المكتوب إلزامي في أي وقت (كحذف حدث الحضور)
+    const held = hrDelHeld(org, ops, 'pointsEntries', x); if (held) return say(held, 'no');
+    const reason = window.prompt('سبب حذف حركة النقاط «' + x.reason + '» (' + x.points + ') لـ' + x.employeeName + '؟');
+    if (reason == null) return;
+    if (!String(reason).trim()) return say(HRD_REASON_MSG, 'no');
+    const ok = await commit(d => ({ ...d, pointsEntries: (d.pointsEntries || []).filter(y => y.id !== x.id) }),
+      { actionType: 'delete', targetType: 'points_entry', targetId: x.id, branchName: branch ? branch.name : '', title: 'حذف حركة نقاط', details: x.employeeName + ': ' + x.points + ' — السبب: ' + String(reason).trim() });
+    if (ok) say('حُذفت الحركة وسُجِّل السبب في التدقيق');
   };
 
   // === 2) قواعد النقاط التلقائية ===
@@ -182,7 +188,7 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
                       <td><span className={'badge ' + (x.points > 0 ? 'b-mint' : 'b-rose')}>{signed(x.points)}</span></td>
                       <td style={{ fontSize: 12 }}>{x.reason}</td>
                       <td style={{ fontSize: 11.5 }}>{x.createdByName}</td>
-                      {canManage && <td><button className="btn sm gh" onClick={() => delEntry(x)}><Trash2 size={13} /></button></td>}
+                      {canManage && <td>{(() => { const held = heldOf('pointsEntries', x); return <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44 }} title={held || 'حذف الحركة'} aria-label={held || 'حذف الحركة'} disabled={!!held} data-pts-del={x.id} onClick={() => delEntry(x)}><Trash2 size={13} /></button>; })()}</td>}
                     </tr>
                   ))}
                   {entries.filter(x => x.branchId === branch.id).length === 0 && <tr><td colSpan={canManage ? 6 : 5}><div className="empty">لا توجد حركات يدوية بعد.</div></td></tr>}

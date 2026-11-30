@@ -2,6 +2,7 @@
  * v56.78 (مراجعة أمنية): مسبار تكلفة دائم لحد 1000 عملية تقييم — يحقن في قاعدة التعديل 20 مقارنة زائدة (وحدتان cp) في أثقل حالتين
  * مشروعتين (أمر صرف مرفوض يومُ إنشائه مقفل مع استرداد، وتحويل مخزني يُستلم في المفتوح بعد صرف في مقفل) مع وثيقتي الإصدار والسياسة المفعّلة
  * وجلسة بخطوتين — ويجب أن تمرا: هامش لا يقل عمّا في الإنتاج قبل v56.78 (قيس: يمر بوحدتين ويُرفض بثلاث في الإصدارين).
+ * v56.83: + إلغاء حركة نقاط ثابتة (آخر نوع في opsPolH — أطول سلسلة مقارنات للجدول) بعضوية مدير فرع وجلسة بخطوتين.
  * أي إضافة تأكل الهامش تُفشل هذا الاختبار قبل أن تُفشل كتابات الإنتاج. كل البيانات وهمية.
  */
 import assert from 'node:assert/strict';
@@ -25,11 +26,14 @@ async function tryK(K, kind) {
   const LK = dA(6), DL = dA(8), O3 = dA(2), U = 'acc@test.com';
   await env.withSecurityRulesDisabled(async (ctx) => { const d = ctx.firestore();
     await setDoc(doc(d, 'platform', 'admins'), { emails: ['owner@test.com'] });
-    await setDoc(doc(d, 'members', U), { email: U, active: true, scope: 'all', role: kind === 'inv' ? 'head_office' : kind === 'fz' ? 'finance_department' : 'accountant' });
+    await setDoc(doc(d, 'members', U), kind === 'hr' ? { email: U, active: true, scope: 'branch', branchId: 'A', branchIds: [], role: 'branch_manager' }   // v56.83: إلغاء حركة نقاط ثابتة — آخر نوع في opsPolH، بعضوية فرع
+      : { email: U, active: true, scope: 'all', role: kind === 'inv' ? 'head_office' : kind === 'fz' ? 'finance_department' : 'accountant' });
     await setDoc(doc(d, 'fin_periods', 'locks'), { lockedTo: LK, by: 'o', at: Timestamp.now() });
     await setDoc(doc(d, 'platform', 'release'), { minCv: 560000, cutover: '2026-01-01', at: 1, by: 'o' });
-    await setDoc(doc(d, 'platform', 'security'), { roles: ['accountant', 'head_office', 'finance_department'], admins: true, at: 1 });
-    const D = '{"a":1}', r = kind === 'fz'   // v56.79 (O1): إلغاء سلفة نقدية ثابتة — مسار الإلغاء لأدوار vo
+    await setDoc(doc(d, 'platform', 'security'), { roles: ['accountant', 'head_office', 'finance_department', ...(kind === 'hr' ? ['branch_manager'] : [])], admins: true, at: 1 });
+    const D = '{"a":1}', r = kind === 'hr'   // v56.83: أثقل مسار للموارد البشرية — آخر نوع في opsPolH (أطول سلسلة مقارنات) ثابت، والإلغاء بأدوار vo وبنطاق الفرع
+      ? { kind: 'pointsEntries', src: 'x', branchId: 'A', date: O3, ym: O3.slice(0, 7), status: 'active', digest: sha(D), data: D, rev: 1, by: 'o', at: Timestamp.now(), updBy: 'o', upd: Timestamp.now(), cv: 567800 }
+      : kind === 'fz'   // v56.79 (O1): إلغاء سلفة نقدية ثابتة — مسار الإلغاء لأدوار vo
       ? { kind: 'advances', src: 'x', branchId: '', date: O3, ym: O3.slice(0, 7), status: 'fixed', digest: sha(D), data: D, rev: 1, by: 'o', at: Timestamp.now(), updBy: 'o', upd: Timestamp.now(), cv: 567800 }
       : kind === 'inv'
       ? { kind: 'whTransfers', src: 'x', branchId: 'A', date: DL, ym: DL.slice(0, 7), eff: DL, status: 'sent', sentH: sha('s'), digest: sha(D), data: D, rev: 1, by: 'o', at: Timestamp.now(), updBy: 'o', upd: Timestamp.now(), cv: 567800 }
@@ -37,12 +41,12 @@ async function tryK(K, kind) {
     await setDoc(doc(d, 'ops_rec', r.kind + '_x'), r); });
   const db = env.authenticatedContext('u', { email: U, firebase: { sign_in_provider: 'password', sign_in_second_factor: 'totp' } }).firestore();
   const D2 = '{"a":2}';
-  const x = kind === 'fz' ? { status: 'void', voidData: '{"why":"void"}' } : kind === 'inv' ? { status: 'received', eff: O3, data: D2, digest: sha(D2) } : { eff: O3, rd: O3, data: D2, digest: sha(D2) };
-  let ok = true; try { await updateDoc(doc(db, 'ops_rec', (kind === 'inv' ? 'whTransfers' : kind === 'fz' ? 'advances' : 'disbursements') + '_x'), { rev: increment(1), updBy: U, upd: serverTimestamp(), cv: 567800, ...x }); } catch (e) { ok = false; }
+  const x = kind === 'fz' || kind === 'hr' ? { status: 'void', voidData: '{"why":"void"}' } : kind === 'inv' ? { status: 'received', eff: O3, data: D2, digest: sha(D2) } : { eff: O3, rd: O3, data: D2, digest: sha(D2) };
+  let ok = true; try { await updateDoc(doc(db, 'ops_rec', (kind === 'inv' ? 'whTransfers' : kind === 'fz' ? 'advances' : kind === 'hr' ? 'pointsEntries' : 'disbursements') + '_x'), { rev: increment(1), updBy: U, upd: serverTimestamp(), cv: 567800, ...x }); } catch (e) { ok = false; }
   await env.cleanup(); return ok;
 }
 test('هامش حد التقييم: أثقل تعديل لأمر الصرف وللتحويل المخزني يمر مع 20 مقارنة زائدة (وحدتان) — والأساس بلا زيادة يمر', async () => {
-  for (const kind of ['ds', 'inv', 'fz']) {
+  for (const kind of ['ds', 'inv', 'fz', 'hr']) {   // v56.83: + الموارد البشرية (آخر نوع في opsPolH)
     assert.equal(await tryK(0, kind), true, kind + ' بلا زيادة');
     assert.equal(await tryK(20, kind), true, kind + ' — الهامش أقل من 20 مقارنة (≈ 60–80 عملية): راجع كلفة القواعد قبل الدمج');
   }

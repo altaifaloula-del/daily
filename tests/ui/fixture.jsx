@@ -68,6 +68,7 @@ function Live() {
     const ng = M.negStockChanges(g, o, nx); if (ng.length) { window.lastSay = 'لم يُحفظ — ' + M.negStockMsg(g, ng); return false; }
     if (M.opsrVoidBlock(ME[who].role, o, nx).length) { window.lastSay = 'لم يُحفظ — ' + M.OPSR_VOID_MSG; return false; }   // v56.76 قرار المالك (ب) كما writeOpsRaw
     { const fb = M.fiBlock(g, ME[who].role, o, nx); if (fb.length) { window.lastSay = 'لم يُحفظ — ' + M.fiBlockMsg(fb); return false; } }   // v56.79 قرار المالك O1 كما writeOpsRaw
+    { const hb = M.hrDelBlock(g, o, nx); if (hb.length) { window.lastSay = 'لم يُحفظ — ' + M.hrDelMsg(hb); return false; } }   // v56.83 قرار المالك (4) كما writeOpsRaw
     const dp = M.findRecentDups(o, nx); if (dp.length) { window.lastSay = 'لم يُحفظ — ' + dp[0].msg; return false; }
     setO2(nx); return true; } catch (e) { window.lastErr = e.message; return false; } };
   const commitOrg = async (fn, log) => { try { const nx = fn(JSON.parse(JSON.stringify(g))); setG(nx); if (log) (window.__orgLog = window.__orgLog || []).push(log); return true; } catch (e) { window.lastErr = e.message; return false; } };
