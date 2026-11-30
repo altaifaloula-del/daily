@@ -20,27 +20,29 @@ async function tryK(K, kind) {
     + '    function cpx(x) { return cp(x) && cp(x) && cp(x) && cp(x) && cp(x) && cp(x) && cp(x) && cp(x) && cp(x) && cp(x); }\n'
     + '    function costProbe(x) { return true' + ' && cpx(x)'.repeat(tens) + ' && cp(x)'.repeat(rest) + '; }\n';
   let R = base.replace('    function orUpdDs(id, d, o) {', probe + '    function orUpdDs(id, d, o) {').replace("      return orWriter(m, adm) && orShapeDs(d, id, relOf()) && (adm || centralOf(m))\n        && d.kind == o.kind", "      return costProbe(1) && orWriter(m, adm) && orShapeDs(d, id, relOf()) && (adm || centralOf(m))\n        && d.kind == o.kind");
-  if (kind === 'inv') { const i = base.indexOf('    function orUpdate(id, d, o) {'), j = base.indexOf('      return ', i); R = base.slice(0, i) + probe + base.slice(i, j) + '      return costProbe(1) && ' + base.slice(j + 13); }
+  if (kind !== 'ds') { const i = base.indexOf('    function orUpdate(id, d, o) {'), j = base.indexOf('      return ', i); R = base.slice(0, i) + probe + base.slice(i, j) + '      return costProbe(1) && ' + base.slice(j + 13); }
   const env = await initializeTestEnvironment({ projectId: 'probe-' + kind + K, firestore: { rules: R } });
   const LK = dA(6), DL = dA(8), O3 = dA(2), U = 'acc@test.com';
   await env.withSecurityRulesDisabled(async (ctx) => { const d = ctx.firestore();
     await setDoc(doc(d, 'platform', 'admins'), { emails: ['owner@test.com'] });
-    await setDoc(doc(d, 'members', U), { email: U, active: true, scope: 'all', role: kind === 'inv' ? 'head_office' : 'accountant' });
+    await setDoc(doc(d, 'members', U), { email: U, active: true, scope: 'all', role: kind === 'inv' ? 'head_office' : kind === 'fz' ? 'finance_department' : 'accountant' });
     await setDoc(doc(d, 'fin_periods', 'locks'), { lockedTo: LK, by: 'o', at: Timestamp.now() });
     await setDoc(doc(d, 'platform', 'release'), { minCv: 560000, cutover: '2026-01-01', at: 1, by: 'o' });
-    await setDoc(doc(d, 'platform', 'security'), { roles: ['accountant', 'head_office'], admins: true, at: 1 });
-    const D = '{"a":1}', r = kind === 'inv'
+    await setDoc(doc(d, 'platform', 'security'), { roles: ['accountant', 'head_office', 'finance_department'], admins: true, at: 1 });
+    const D = '{"a":1}', r = kind === 'fz'   // v56.79 (O1): إلغاء سلفة نقدية ثابتة — مسار الإلغاء لأدوار vo
+      ? { kind: 'advances', src: 'x', branchId: '', date: O3, ym: O3.slice(0, 7), status: 'fixed', digest: sha(D), data: D, rev: 1, by: 'o', at: Timestamp.now(), updBy: 'o', upd: Timestamp.now(), cv: 567800 }
+      : kind === 'inv'
       ? { kind: 'whTransfers', src: 'x', branchId: 'A', date: DL, ym: DL.slice(0, 7), eff: DL, status: 'sent', sentH: sha('s'), digest: sha(D), data: D, rev: 1, by: 'o', at: Timestamp.now(), updBy: 'o', upd: Timestamp.now(), cv: 567800 }
       : { kind: 'disbursements', src: 'x', branchId: '', date: DL, ym: DL.slice(0, 7), eff: DL, status: 'rejected', amtH: 1, cH: sha('p'), hd: DL, digest: sha(D), data: D, rev: 1, by: 'o', at: Timestamp.now(), updBy: 'o', upd: Timestamp.now(), cv: 567800 };
     await setDoc(doc(d, 'ops_rec', r.kind + '_x'), r); });
   const db = env.authenticatedContext('u', { email: U, firebase: { sign_in_provider: 'password', sign_in_second_factor: 'totp' } }).firestore();
   const D2 = '{"a":2}';
-  const x = kind === 'inv' ? { status: 'received', eff: O3, data: D2, digest: sha(D2) } : { eff: O3, rd: O3, data: D2, digest: sha(D2) };
-  let ok = true; try { await updateDoc(doc(db, 'ops_rec', (kind === 'inv' ? 'whTransfers' : 'disbursements') + '_x'), { rev: increment(1), updBy: U, upd: serverTimestamp(), cv: 567800, ...x }); } catch (e) { ok = false; }
+  const x = kind === 'fz' ? { status: 'void', voidData: '{"why":"void"}' } : kind === 'inv' ? { status: 'received', eff: O3, data: D2, digest: sha(D2) } : { eff: O3, rd: O3, data: D2, digest: sha(D2) };
+  let ok = true; try { await updateDoc(doc(db, 'ops_rec', (kind === 'inv' ? 'whTransfers' : kind === 'fz' ? 'advances' : 'disbursements') + '_x'), { rev: increment(1), updBy: U, upd: serverTimestamp(), cv: 567800, ...x }); } catch (e) { ok = false; }
   await env.cleanup(); return ok;
 }
 test('هامش حد التقييم: أثقل تعديل لأمر الصرف وللتحويل المخزني يمر مع 20 مقارنة زائدة (وحدتان) — والأساس بلا زيادة يمر', async () => {
-  for (const kind of ['ds', 'inv']) {
+  for (const kind of ['ds', 'inv', 'fz']) {
     assert.equal(await tryK(0, kind), true, kind + ' بلا زيادة');
     assert.equal(await tryK(20, kind), true, kind + ' — الهامش أقل من 20 مقارنة (≈ 60–80 عملية): راجع كلفة القواعد قبل الدمج');
   }

@@ -8,6 +8,7 @@ import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
 import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
 import { invRemCtx, invOpenRem, invLegacyBlockMsg } from '../../App.jsx';   // v56.67 (قرار المجلس 9) المتبقي الموحّد
+import { finImmutOn, FI_MSG, fiReallocApply, fiCanVoid, FI_ROLE_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي ثابت بعد إنشائه
 import { invPaidSum } from '../../App.jsx';   // v56.66 كل الدفعات (ومنها سند الصرف) لا paidAmount وحده   // v56.57 قراءة فاتورة الخدمات والمصروفات كمقترح
 
 /** رابط قراءة الفاتورة على خادم المنصة — يُشتق من VITE_AI_ENDPOINT أو VITE_ZATCA_ENDPOINT كبقية مسارات الذكاء الاصطناعي */
@@ -94,12 +95,27 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   // السدادات البنكية الموزّعة عليها (alloc) تنتقل لتوأمها (نفس المورد والتاريخ والمبلغ) إن وُجد، وإلا تبقى على المورد غير موزّعة.
   // v51.9: صلاحية تعديل/حذف الفواتير شخصية يحددها المسؤول (حسب الدور افتراضيًا)
   const canDelInv = (inv) => canEditRec(me, 'inv', inv);
+  // v56.79 (قرار المالك 4): سداد مركزي غير ملغى موزَّع على الفاتورة ⇒ لا حذف، و«إعادة تخصيص» تلغيه وتنشئ مثله على الفاتورة المختارة (حفظ واحد)
+  const invAllocPaid = (inv) => (ops.closingInvPays || []).some(p => Array.isArray(p.alloc) && p.alloc.some(([id]) => id === inv.id));
+  const reallocInv = async (inv) => {
+    if (!fiCanVoid(me.role)) return say(FI_ROLE_MSG, 'no');   // قرار المجلس (ج): المالك والمالية والإدارة العليا (O2)
+    const no = window.prompt('إعادة تخصيص السداد المركزي الموزَّع على الفاتورة ' + (inv.invoiceNo || '') + ' إلى فاتورة أخرى للمورد نفسه.\nيُلغى السداد الحالي (يبقى أثره) ويُنشأ مثله بالمبلغ والتاريخ والمصدر نفسها على الفاتورة المختارة.\n\nاكتب رقم الفاتورة الهدف:', '');
+    if (no == null) return;
+    const tgt = (ops.invoices || []).find(x => x.id !== inv.id && x.supplierId === inv.supplierId && !x.creditNote && String(x.invoiceNo || '').trim() === String(no).trim());
+    if (!tgt) return say('لا فاتورة بهذا الرقم للمورد نفسه', 'no');
+    let n = 0;
+    const ok = await commit(d => { const r = fiReallocApply(d, inv.id, tgt.id, me.name, undefined, tgt.invoiceNo); n = r.n; return r.next; },
+      { actionType: 'update', targetType: 'expense', targetId: inv.id, title: 'أعاد تخصيص سداد مركزي إلى فاتورة أخرى', details: (inv.invoiceNo || '') + ' ← ' + (tgt.invoiceNo || '') });
+    if (ok) say(n ? 'أُعيد تخصيص ' + n + ' سداد إلى الفاتورة ' + (tgt.invoiceNo || '') + ' ✓' : 'لا سداد مركزي على الفاتورة', n ? 'ok' : 'no');
+  };
   const delInv = async (inv) => {
     if (!canDelInv(inv)) return say('لا تملك صلاحية حذف هذه الفاتورة — يحددها مسؤول النظام لكل مستخدم', 'no');
     if (invPaidSum(inv) > 0 || branchPaid(inv.id) > 0) return say(   // v56.66: والمسدَّدة بسند صرف (payments) لا تُحذف
       'على الفاتورة سداد مسجّل من المنصة — لا تُحذف. صحّحها بإشعار دائن أو قيد يدوي', 'no');
     const d0 = (inv.date || inv.createdAt || inv.dueDate || '').slice(0, 10);
     if (periodLocked(org, d0)) return say(LOCK_MSG(d0), 'no');
+    // v56.79 (O1): نقل التخصيص يعدّل سدادًا مركزيًا ثابتًا — مفعّلًا لا تُحذف فاتورة موزَّع عليها سداد مركزي (ألغِ السداد أو صحّحها بإشعار دائن)
+    if (finImmutOn(org) && invAllocPaid(inv)) return say('على الفاتورة سداد مركزي موزَّع — ' + FI_MSG + '. انقله بـ«إعادة تخصيص» أو صحّحها بإشعار دائن', 'no');
     const twin = invoices.find(x => x.id !== inv.id && x.supplierId === inv.supplierId && (x.date || '').slice(0, 10) === d0 && Math.abs((x.amount || 0) - (inv.amount || 0)) < 0.005);
     const typed = window.prompt('حذف فاتورة ' + (inv.invoiceNo || '') + ' — ' + (inv.supplierName || '') + ' بمبلغ ' + money(inv.amount) + ' بتاريخ ' + d0
       + (twin ? '\nتوأمها المطابق: ' + (twin.invoiceNo || '') + ' (تنتقل إليه السدادات الموزّعة على هذه)' : '\nلا توجد فاتورة مطابقة لنفس المورد والتاريخ والمبلغ')
@@ -1067,6 +1083,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
                         {i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.supDebit && <button className="btn sm gh" data-copyinv style={{ marginInlineStart: 4 }} title="نسخة مطابقة بتاريخ اليوم" onClick={() => copyInv(i)}>⧉ نسخ</button>}
                         {i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.cur && <button className="btn sm gh" data-pdn style={{ marginInlineStart: 4 }} onClick={() => setPdn({ inv: i, dir: 'red', date: today(), no: '', reason: '', net: '', taxable: taxOf(i), acc: i.accCode || '5198' })}>إشعار مدين</button>}
                         {invEditable(i) && <button className="btn sm gh" data-editinv style={{ marginInlineStart: 4 }} title="تعديل الفاتورة (غير مسددة وفترتها مفتوحة)" onClick={() => editInv(i)}>✎ تعديل</button>}
+                        {i.source === 'stored' && fiCanVoid(me.role) && finImmutOn(org) && invAllocPaid(i) && <button className="btn sm gh" data-fi-realloc style={{ marginInlineStart: 4 }} title="نقل السداد المركزي الموزَّع عليها إلى فاتورة أخرى للمورد نفسه" onClick={() => reallocInv(i)}>إعادة تخصيص</button>}
                         {i.source === 'stored' && canDelInv(i) && <button className="btn sm gh" title="حذف فاتورة مكررة أو مستوردة خطأً" style={{ color: 'var(--rose)', marginInlineStart: 4 }} onClick={() => delInv(i)}><Trash2 size={12} /></button>}</td>
                     </tr>
                   );

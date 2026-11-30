@@ -80,6 +80,17 @@ async function matrix(tag) {
   // ── إنشاء الخزينة ──
   await ok(put('fin', 'disbursements', sid('c'), { eff: O2, hd: O2 }), tag + ' إنشاء أمر صرف بتسليم'); await ok(put('acc', 'disbursements', sid('c'), { ...lockedC, eff: O2, status: 'posted' }), tag + ' إنشاء مرحّل بأثر مفتوح');
   await ok(put('cash', 'transfers', sid('c'), { status: 'pending' }), tag + ' إنشاء توريد'); await ok(put('fin', 'advances', sid('c')), tag + ' إنشاء سلفة');
+  // ── v56.79 قرار المالك O1: الثابتة بعد الإنشاء — الإلغاء للأدوار الثلاثة، والسلفة النقدية fixed، والخصم يُعدَّل ──
+  for (const k of ['ledgerEntries', 'closingInvPays', 'appSettlements']) { s = await seedRec(k); await ok(upd('fin', k, s, { status: 'void', voidData: VOID }), tag + ' إلغاء ثابت ' + k); }
+  s = await seedRec('advances', { status: 'fixed' }); await ok(upd('fin', 'advances', s, { status: 'void', voidData: VOID }), tag + ' إلغاء سلفة نقدية');
+  s = await seedRec('advances'); await ok(upd('ho', 'advances', s, { data: D2, digest: sha(D2) }), tag + ' تعديل خصم');
+  s = await seedRec('advances'); await ok(upd('acc', 'advances', s, { status: 'fixed', data: D2, digest: sha(D2) }), tag + ' خصم ← fixed');
+  await ok(put('fin', 'advances', sid('c'), { status: 'fixed' }), tag + ' إنشاء سلفة نقدية fixed');
+  { const fz = []; for (let i = 0; i < 20; i++) fz.push([['ledgerEntries', 'closingInvPays', 'appSettlements', 'advances'][i % 4], await seedRec(['ledgerEntries', 'closingInvPays', 'appSettlements', 'advances'][i % 4], i % 4 === 3 ? { status: 'fixed' } : {})]);
+    const dz = as('fin'), bz = writeBatch(dz);
+    fz.forEach(([k, x]) => bz.update(ref(dz, k, x), { status: 'void', voidData: VOID, rev: increment(1), updBy: U.fin, upd: serverTimestamp(), cv: CV }));
+    for (let i = 0; i < 30; i++) { const k = ['ledgerEntries', 'closingInvPays', 'appSettlements', 'advances'][i % 4], x = sid('z'); bz.set(ref(dz, k, x), rec(k, x, 'fin', k === 'advances' ? { status: 'fixed' } : {})); }
+    await ok(bz.commit(), tag + ' دفعة 50 ثابتة (20 إلغاء + 30 إنشاء)'); }
   // ── دفعة 50 مختلطة ──
   const olds = []; for (let i = 0; i < 6; i++) olds.push(await seedRec('disbursements', i % 2 ? lockedC : {}));
   const sent = []; for (let i = 0; i < 4; i++) sent.push(await seedRec('whTransfers', { status: 'sent', sentH: SH }));

@@ -4,6 +4,7 @@ import { ClipboardCheck, CalendarDays, Landmark, Plus, Bell, Users, Wallet, Chec
 import { Field, Kpi, LEAVE_TYPES, LOCK_MSG, Modal, Num, ROLES, SectionNav, eosYears, isoD, leaveBalance, leaveDeductPlan, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, money, monthEnd, nowISO, periodLocked, sum, today, uid,
   lvReturnPlan, lvTrack, leaveSignDoc, sigBlockHtml, printA4, escH, SIGN_DOC_AR } from '../../App.jsx';
 import { lrUnpaidOn, lvLateSplit, lvUnpaidFor, lvArt80Txt } from '../../App.jsx';   // v56.44 H1
+import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 
 export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const R = ROLES[me.role] || {};
@@ -73,8 +74,9 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
       if (!central) return say('إلغاء إجازة معتمدة للإدارة فقط', 'no');
       if (r.from <= td) return say('بدأت الإجازة — لا تُلغى بعد بدئها؛ سجّل مباشرة العمل بتعديل تاريخ النهاية', 'no');
     } else if (r.requestedBy !== me.name && !canDecide) return say('يلغي الطلب صاحبه أو المعتمد', 'no');
+    if ((ops.advances || []).some(a => a.leaveId === r.id && fiHeld(org, ops, 'advances', a))) return say(FI_MONTH_MSG, 'no');   // v56.79 (O1)
     if (!window.confirm('إلغاء إجازة ' + r.employeeName + ' (' + r.from + ' ← ' + r.to + ')؟')) return;
-    await commit(d => ({ ...d, leaveRequests: (d.leaveRequests || []).map(x => x.id === r.id ? { ...x, status: 'cancelled', cancelledBy: me.name, cancelledAt: nowISO() } : x), advances: (d.advances || []).filter(a => a.leaveId !== r.id) }),
+    await commit(d => ({ ...d, leaveRequests: (d.leaveRequests || []).map(x => x.id === r.id ? { ...x, status: 'cancelled', cancelledBy: me.name, cancelledAt: nowISO() } : x), advances: (d.advances || []).filter(a => a.leaveId !== r.id || fiVoided(a)) }),
       { actionType: 'update', targetType: 'leave', targetId: r.id, branchName: r.branchName, title: 'ألغى إجازة', details: r.employeeName + ' · ' + r.from + ' ← ' + r.to });
     say('أُلغيت الإجازة' + (r.deduct ? ' وأُزيل خصمها' : '') + ' ✓');
   };
@@ -88,7 +90,8 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
     const plan = leaveDeductPlan(ops, e, r.type, r.from, back, r.id); const daily = lvDaily(e);
     const advs = plan.map(p => ({ id: uid('ad'), employeeId: e.id, employeeName: e.name, branchId: e.branchId || '', branchName: r.branchName || '', type: r.type === 'sick' ? 'sick_leave_cut' : 'unpaid_leave', amount: r2(p.days * daily * p.pct / 100), month: p.month, date: p.month + '-01' > r.from ? p.month + '-01' : r.from, reason: 'إجازة ' + LEAVE_TYPES[r.type].ar + ' — ' + p.days + ' يوم', leaveId: r.id, createdByName: me.name, createdAt: nowISO() })).filter(a => a.amount > 0);
     const old = (ops.advances || []).filter(a => a.leaveId === r.id); const lk = [...old, ...advs].find(a => periodLocked(org, a.month + '-28')); if (lk) return say(LOCK_MSG(lk.month + '-28'), 'no');
-    const ok = await commit(d => ({ ...d, leaveRequests: (d.leaveRequests || []).map(x => x.id === r.id ? { ...x, to: back, days: nr.days, endedEarly: r.to, deduct: r2(sum(advs, a => a.amount)), ...(retPatch ? { ret: { ...(x.ret || {}), ...retPatch } } : {}) } : x), advances: [...advs, ...(d.advances || []).filter(a => a.leaveId !== r.id)] }),
+    if (old.some(a => fiHeld(org, ops, 'advances', a))) return say(FI_MONTH_MSG, 'no');   // v56.79 (O1)
+    const ok = await commit(d => ({ ...d, leaveRequests: (d.leaveRequests || []).map(x => x.id === r.id ? { ...x, to: back, days: nr.days, endedEarly: r.to, deduct: r2(sum(advs, a => a.amount)), ...(retPatch ? { ret: { ...(x.ret || {}), ...retPatch } } : {}) } : x), advances: [...advs, ...(d.advances || []).filter(a => a.leaveId !== r.id || fiVoided(a))] }),
       { actionType: 'update', targetType: 'leave', targetId: r.id, branchName: r.branchName, title: retPatch ? 'اعتمد مباشرة عمل مبكرة' : 'مباشرة مبكرة من إجازة', details: r.employeeName + ' · آخر يوم ' + back + ' بدل ' + r.to });
     if (ok !== false) say('سُجّلت المباشرة وعُدّل الرصيد والخصم ✓');
   };
