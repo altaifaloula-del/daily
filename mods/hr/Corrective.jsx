@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { PenLine, ShieldAlert, ShieldCheck, ClipboardCheck, Scale, Send, Trash2, Check, X, Plus } from 'lucide-react';
-import { Field, LOCK_MSG, PEN_TYPES, ROLES, activePriorCorrectives, correctiveExpiry, correctiveSignDoc, daysBetween, defaultHrPolicies, defaultPenaltySchedule, fineSuggest, hrScoreFor, isoD, lockedThru, money, nowISO, penTypeAr, pipTriggered, suggestNextLevel, attToday, uid } from '../../App.jsx';
+import { Field, LOCK_MSG, PEN_TYPES, ROLES, activePriorCorrectives, correctiveExpiry, correctiveSignDoc, daysBetween, defaultHrPolicies, defaultPenaltySchedule, fineSuggest, hrScoreFor, isoD, lockedThru, money, nowISO, penTypeAr, pipTriggered, suggestNextLevel, attToday, attDay, uid } from '../../App.jsx';   // v56.89: مهلة التظلم بيوم الرياض لتاريخ القرار (لا تاريخ UTC)
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -280,7 +280,7 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
             <CorrTable rows={allRecs.filter(r => r.branchId === branch.id)} actions={(r) => (
               <div className="grid" style={{ gap: 4, minWidth: 150 }}>
                 {r.status === 'pending' && canRequest && (r.requestedBy === me.id || isAll) && <button className="btn sm gh" onClick={() => cancelReq(r)}><Trash2 size={13} />إلغاء</button>}
-                {r.status === 'approved' && !r.objection && daysBetween((r.decidedAt || '').slice(0, 10), td) <= objectionDays && (
+                {r.status === 'approved' && !r.objection && daysBetween(attDay(r.decidedAt), td) <= objectionDays && (
                   <><input className="inp" style={{ fontSize: 11 }} placeholder={'تظلّم (خلال ' + objectionDays + ' يوم)'} value={objTxt[r.id] || ''} onChange={e => setObjTxt(o => ({ ...o, [r.id]: e.target.value }))} /><button className="btn sm gh" onClick={() => logObjection(r)}>تسجيل تظلّم</button></>
                 )}
                 {r.status === 'approved' && r.objection && !r.objection.decidedNote && canApprove && (
