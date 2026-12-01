@@ -76,7 +76,7 @@ const EN_ = {
 "«اطلب الآن» عند بلوغ حد الطلب، و«قارب الحد» حتى 130% منه.": "«Reorder now» at the minimum, «Near minimum» up to 130% of it.",
 "مستلَم غير مفوتر": "Received, not billed",
 "بسعر أمر الشراء قبل الضريبة؛ قيمة تشغيلية؛ يقابلها في الجرد المستمر حساب 2105 للأصناف المخزنية فقط.": "At the purchase-order price before VAT; an operational value. Under perpetual inventory its counterpart is account 2105, for stocked items only.",
-"أمر بلا فاتورة": "orders without a bill",
+"أمر فيه استلام غير مفوتر": "orders with unbilled receipts",
 "إعدادات المشتريات وأسعارها": "Purchasing settings and prices",
 "تكلفة الوحدة (FIFO)": "Unit cost (FIFO)",
 "طلبات فروع": "Branch requests",
