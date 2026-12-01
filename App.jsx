@@ -4704,7 +4704,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.90';
+const APP_VER = 'v56.91';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -19419,15 +19419,11 @@ function invDelUnlink(d, invId) {
   return { next: { ...d, purchaseOrders }, hits };
 }
 const invDelUnlinkTxt = (hits) => (hits || []).map(h => (h.poNo || h.poId) + (h.grns.length ? ' (' + h.grns.join('، ') + ')' : '')).join(' · ');
-/* v56.91 (قرار المالك 2026-12-01، 3): فاتورة استلام مباشر مطابق (saveRecv: الفاتورة تحمل poId وحركات الشراء في stockMoves/whMoves تحمل invoiceId)
-   لا تُحذف — قيود الجرد المستمر تتجاوز حركة الشراء التي عليها invoiceId (قيد الفاتورة يرسملها)، فحذفها يُسقط رسملة المخزون كليًا.
-   يقتصر على فواتير أوامر الشراء (poId) كما نص القرار؛ فاتورة الفحص المربوطة بـ grnRefs (حركاتها grnRef بلا invoiceId) والمستوردة بلا حركات ⇒ false. */
-const invHasStockLink = (ops, invId) => {
-  if (!invId) return false; const inv = ((ops && ops.invoices) || []).find(x => x && x.id === invId);
-  if (!inv || !inv.poId) return false;
-  return [...((ops && ops.stockMoves) || []), ...((ops && ops.whMoves) || [])].some(m => m && m.kind === 'purchase' && m.invoiceId === invId);
-};
-const INV_STOCK_LINK_MSG = 'الفاتورة مرتبطة باستلام مخزني مطابق — لا تُحذف. صحّحها بإشعار دائن';
+/* v56.91 (قرار المالك 2026-12-01، 3 — موسَّع): لا تُحذف أي فاتورة يحمل رقمَها invoiceId في حركات المخزون (stockMoves للمستودع الرئيسي، whMoves لمستودعات الفروع)
+   — الاستلام المباشر المطابق (saveRecv) والفاتورة اليدوية بأصناف مخزنية (saveInv) ومرتجع المورد — لأن قيود الجرد المستمر تتجاوز الحركة التي عليها invoiceId
+   (قيد الفاتورة يرسملها)، فحذفها يُسقط رسملة المخزون كليًا. فاتورة الفحص (حركاتها grnRef بلا invoiceId) والمستوردة والمصروفات بلا حركات ⇒ false. */
+const invHasStockLink = (ops, invId) => !!invId && [...((ops && ops.stockMoves) || []), ...((ops && ops.whMoves) || [])].some(m => m && m.invoiceId === invId);
+const INV_STOCK_LINK_MSG = 'الفاتورة مرتبطة بحركات مخزون — لا تُحذف. صحّحها بإشعار دائن';
 export { invDelUnlink, invDelUnlinkTxt, invHasStockLink, INV_STOCK_LINK_MSG };
 export { FI_KINDS, FI_CASH_ADV,FI_VOID_MIN, FI_AR, FI_MSG, FI_MONTH_MSG, FI_ROLE_MSG, FI_VOIDED_MSG, FI_TRS_NEED_MSG, finImmutOn, fiVoided, fiLive, fiPaidMonth, fiClass, fiLocked, fiHeld, fiSame, fiIsVoidOf, fiCanVoid, fiVoidOf, fiVoidApply, fiReversal, fiRevOk, fiBlock, fiBlockMsg, fiToggleOrg, fiTrsToggleOrg };
 let _opstChain = Promise.resolve();

@@ -126,12 +126,12 @@ test('الكود: delInv يفك الربط داخل commit الحذف نفسه،
   assert.ok(en.includes('"' + E.INV_STOCK_LINK_MSG + '"'), 'ترجمة رسالة المنع');
 });
 
-test('قرار المالك 3 — invHasStockLink: فاتورة استلام مباشر مطابق ⇒ ممنوعة؛ فاتورة الفحص (grnRefs) والمستوردة ⇒ مسموحة', () => {
+test('قرار المالك 3 (موسَّع) — invHasStockLink: كل فاتورة تحمل حركاتُ المخزون رقمَها ممنوعة (استلام مباشر مطابق، يدوية بأصناف مخزنية)؛ المصروفات والمستوردة والفحص ⇒ مسموحة', () => {
   // استلام مباشر مطابق (saveRecv): الفاتورة بـ poId بلا grnRefs، وحركة الشراء في stockMoves (المستودع الرئيسي) أو whMoves (مستودع الفرع) تحمل invoiceId
   const dm = { invoices: [{ id: 'invD', invoiceNo: 'SUP-1', supplierId: 's1', supplierName: 'مورد', poId: 'po1', amount: 460, vatAmt: 60, taxable: true, date: '2026-03-02', paidAmount: 0, whId: 'wh-main', auto: 'match', lines: [{ itemId: 'i1', qty: 10, unitCost: 40, net: 400, stock: true }] }], stockMoves: [{ id: 'm1', whId: 'wh-main', kind: 'purchase', itemId: 'i1', qty: 10, unitCost: 40, invoiceId: 'invD', date: '2026-03-02', at: '2026-03-02T08:00:00Z' }], whMoves: [] };
   assert.equal(E.invHasStockLink(dm, 'invD'), true, 'المستودع الرئيسي');
   assert.equal(E.invHasStockLink({ ...dm, stockMoves: [], whMoves: dm.stockMoves.map(m => ({ ...m, branchId: 'b1' })) }, 'invD'), true, 'مستودع الفرع');
-  assert.equal(E.INV_STOCK_LINK_MSG, 'الفاتورة مرتبطة باستلام مخزني مطابق — لا تُحذف. صحّحها بإشعار دائن');
+  assert.equal(E.INV_STOCK_LINK_MSG, 'الفاتورة مرتبطة بحركات مخزون — لا تُحذف. صحّحها بإشعار دائن');
   // البرهان المحاسبي: حذفها يُسقط رسملة المخزون كليًا (لا قيد للحركة لأن عليها invoiceId)
   const org0 = { ...org, purchaseCfg: { perpetualFrom: '2026-01' } };
   let t = tb(E.buildAccounting(org0, { ...dm, whTransfers: [] })); near(t['160101'] || t['1601'], 400, 'المخزون مرسمل بقيد الفاتورة');
@@ -141,8 +141,17 @@ test('قرار المالك 3 — invHasStockLink: فاتورة استلام م�
   // مستوردة بلا روابط ⇒ مسموحة، والحذف لا يمس شيئًا
   const imp = { invoices: [{ id: 'imp', mizanId: 'mz', amount: 115 }], stockMoves: [], purchaseOrders: [] };
   assert.equal(E.invHasStockLink(imp, 'imp'), false); assert.equal(E.invDelUnlink(imp, 'imp').next, imp);
-  // فاتورة يدوية بأصناف مخزنية (بلا poId) خارج نص القرار ⇒ لا تُمنع هنا (مرفوعة للمالك)
-  assert.equal(E.invHasStockLink({ invoices: [{ id: 'man' }], stockMoves: [{ kind: 'purchase', invoiceId: 'man' }] }, 'man'), false);
+  // فاتورة يدوية بأصناف مخزنية (saveInv: بلا poId، حركتها تحمل invoiceId) ⇒ ممنوعة — وحذفها يُسقط الرسملة بالطريقة نفسها
+  const man = { invoices: [{ id: 'man', invoiceNo: 'M-1', supplierId: 's1', supplierName: 'مورد', amount: 230, vatAmt: 30, taxable: true, date: '2026-03-03', paidAmount: 0, whId: 'wh-main', lines: [{ itemId: 'i1', qty: 5, unitCost: 40, net: 200, stock: true }] }],
+    stockMoves: [{ id: 'mm', whId: 'wh-main', kind: 'purchase', itemId: 'i1', qty: 5, unitCost: 40, invoiceId: 'man', date: '2026-03-03', at: '2026-03-03T08:00:00Z' }], whMoves: [] };
+  assert.equal(E.invHasStockLink(man, 'man'), true, 'يدوية بأصناف مخزنية');
+  assert.equal(E.invHasStockLink({ ...man, stockMoves: [], whMoves: man.stockMoves.map(m => ({ ...m, branchId: 'b1' })) }, 'man'), true, 'يدوية في مستودع فرع');
+  t = tb(E.buildAccounting(org0, { ...man, whTransfers: [] })); near(t['160101'] || t['1601'], 200);
+  t = tb(E.buildAccounting(org0, { ...man, invoices: [], whTransfers: [] })); near((t['160101'] || 0) + (t['1601'] || 0), 0, 'اليدوية: الحذف يُسقط الرسملة أيضًا');
+  assert.equal(E.invHasStockLink({ invoices: [], stockMoves: man.stockMoves }, 'man'), true, 'الحكم بالحركات وحدها ولو غابت الفاتورة من القائمة');
+  // فاتورة يدوية بلا أصناف مخزنية (مصروف/خدمات ببنود) ⇒ لا حركات ⇒ مسموحة
+  const exp = { invoices: [{ id: 'svc', kind: 'svc', amount: 115, expLines: [{ accCode: '5199', net: 100 }] }, { id: 'nst', amount: 50, lines: [{ itemId: 'c1', net: 50, stock: false }] }], stockMoves: [{ kind: 'purchase', invoiceId: 'other' }], whMoves: [] };
+  assert.equal(E.invHasStockLink(exp, 'svc'), false); assert.equal(E.invHasStockLink(exp, 'nst'), false);
   // بيانات قديمة ناقصة
   assert.equal(E.invHasStockLink({}, 'x'), false); assert.equal(E.invHasStockLink(null, 'x'), false); assert.equal(E.invHasStockLink(dm, ''), false);
 });

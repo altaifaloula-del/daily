@@ -1,4 +1,4 @@
-/* v56.91 دفعة الترجمة b55 (P59) — حذف فاتورة مورد مربوطة باستلام أمر شراء يفك الربط فيعود الاستلام «مستلم لم يُفوتر»، ومنع حذف فاتورة الاستلام المباشر المطابق (قرار المالك 2026-12-01).
+/* v56.91 دفعة الترجمة b55 (P59) — حذف فاتورة مورد مربوطة باستلام أمر شراء يفك الربط فيعود الاستلام «مستلم لم يُفوتر»، ومنع حذف فاتورة ترتبط بها حركات مخزون (قرار المالك 2026-12-01).
    أرقام أوامر الشراء والاستلامات والفواتير بيانات مستخدم لا تُترجم. */
 const EN_ = {
 "مربوطة بأمر شراء — يُفك ربطها فتعود استلاماتها «مستلم لم يُفوتر»:": "Linked to a purchase order — it will be unlinked and its receipts return to \"Received, not billed\":",
@@ -6,7 +6,7 @@ const EN_ = {
 "فُكّ الربط:": "Unlinked:",
 "(لا ينتقل ربط الاستلام إلى التوأم)": "(the receipt link does not move to the twin)",
 "السدادات الموزّعة إلى التوأم:": "Allocated payments moved to the twin:",
-"الفاتورة مرتبطة باستلام مخزني مطابق — لا تُحذف. صحّحها بإشعار دائن": "The invoice is linked to a matched stock receipt — it can't be deleted. Correct it with a credit note",
+"الفاتورة مرتبطة بحركات مخزون — لا تُحذف. صحّحها بإشعار دائن": "The invoice is linked to stock movements — it can't be deleted. Correct it with a credit note",
 };
 export default EN_;
 export const RX = [
