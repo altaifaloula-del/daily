@@ -1,10 +1,10 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Users, Wallet, TrendingDown, Landmark, FileText, Printer, Download } from 'lucide-react';
-import { Kpi, makeXlsx, money, payrollRowsOf, printA4, sum, today } from '../../App.jsx';
+import { Kpi, makeXlsx, money, payrollRowsOf, printA4, sum, attToday } from '../../App.jsx';
 
 export function PayrollMuster({ org, ops, me, myBranches, scoped, say }) {
-  const [month, setMonth] = useState(today().slice(0, 7));
+  const [month, setMonth] = useState(attToday().slice(0, 7));
   const [bf, setBf] = useState('');
   const brs = (myBranches || []).filter(b => b.isActive !== false);
   const emps = (org.employees || []).filter(e => brs.some(b => b.id === e.branchId) && (!bf || e.branchId === bf));

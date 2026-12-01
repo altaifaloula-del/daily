@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { TrendingUp, Star, BarChart3, FileText, Settings, Check, Trash2, Printer } from 'lucide-react';
-import { Field, ROLES, defaultHrPolicies, hrScoreFor, nowISO, today, uid } from '../../App.jsx';
+import { Field, ROLES, defaultHrPolicies, hrScoreFor, nowISO, attToday, uid } from '../../App.jsx';
 
 export function Performance({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -16,7 +16,7 @@ export function Performance({ org, ops, me, myBranches, commit, commitOrg, say }
   useEffect(() => { if (!branches.find(b => b.id === branchId)) setBranchId((branches[0] || {}).id || ''); }, [branches, branchId]);
   const branch = branches.find(b => b.id === branchId) || null;
   const emps = (org.employees || []).filter(e => e.isActive !== false && branch && e.branchId === branch.id);
-  const [ym, setYm] = useState(() => today().slice(0, 7));
+  const [ym, setYm] = useState(() => attToday().slice(0, 7));
   const ymAdd = (y, n) => { const [Y, M] = y.split('-').map(Number); const d = new Date(Y, M - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   const ymLabel = (y) => { const [Y, M] = y.split('-').map(Number); return new Date(Y, M - 1, 1).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' }); };
   const scoreBadge = (v) => v == null ? 'b-dim' : v >= 85 ? 'b-mint' : v >= 70 ? 'b-amber' : 'b-rose';

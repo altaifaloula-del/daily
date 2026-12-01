@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo } from 'react';
 import { ClipboardCheck, CalendarDays, Landmark, Plus, Bell, Users, Wallet, Check, Eye, Printer, LogIn , AlertTriangle } from 'lucide-react';
-import { Field, Kpi, LEAVE_TYPES, LOCK_MSG, Modal, Num, ROLES, SectionNav, eosYears, isoD, leaveBalance, leaveDeductPlan, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, money, monthEnd, nowISO, periodLocked, sum, today, uid,
+import { Field, Kpi, LEAVE_TYPES, LOCK_MSG, Modal, Num, ROLES, SectionNav, eosYears, isoD, leaveBalance, leaveDeductPlan, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, money, monthEnd, nowISO, periodLocked, sum, attToday, uid,
   lvReturnPlan, lvTrack, leaveSignDoc, sigBlockHtml, printA4, escH, SIGN_DOC_AR } from '../../App.jsx';
 import { lrUnpaidOn, lvLateSplit, lvUnpaidFor, lvArt80Txt } from '../../App.jsx';   // v56.44 H1
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
@@ -18,13 +18,13 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const reqs = (ops.leaveRequests || []).filter(r => central || brIds.includes(r.branchId)).slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   const [tab, setTab] = useState('req'); const [st, setSt] = useState('pending');
   const [f, setF] = useState(null); const [opF, setOpF] = useState(null); const [lvStart, setLvStart] = useState(null);
-  const [month, setMonth] = useState(today().slice(0, 7));
+  const [month, setMonth] = useState(attToday().slice(0, 7));
   // v56.13: تفاصيل الإجازة وتتبعها بعد الاعتماد، ودورة الإجازة الموقّعة (مباشرة العمل) — المفتاح في سياسات الموارد البشرية
   const flow = !!((org.hrPolicies || {}).leaveFlow);
   const isMgr = central || ['branch_manager', 'regional_manager'].includes(me.role);
   const [viewId, setViewId] = useState(null); const [rf, setRf] = useState(null);
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-  const td = today();
+  const td = attToday();
   const LV = useMemo(() => lvState(ops), [ops]);
   const lvLines = useMemo(() => (LV.open && month >= LV.from) ? lvAccrualLines(org, ops, monthEnd(month)) : [], [org, ops, month, LV]);
   const lvTotal = r2(Object.values(LV.bal).reduce((a, v) => a + v, 0));

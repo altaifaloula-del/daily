@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { TrendingUp, FileText, Check, Trash2, Plus } from 'lucide-react';
-import { Field, ROLES, defaultHrPolicies, defaultRoleKpis, kpiAchievement, nowISO, roleKpisFor, today, uid } from '../../App.jsx';
+import { Field, ROLES, defaultHrPolicies, defaultRoleKpis, kpiAchievement, nowISO, roleKpisFor, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function RoleKpi({ org, ops, me, myBranches, commit, commitOrg, say }) {
@@ -18,7 +18,7 @@ export function RoleKpi({ org, ops, me, myBranches, commit, commitOrg, say }) {
   useEffect(() => { if (!branches.find(b => b.id === branchId)) setBranchId((branches[0] || {}).id || ''); }, [branches, branchId]); // eslint-disable-line
   const branch = branches.find(b => b.id === branchId) || null;
   const emps = (org.employees || []).filter(e => e.isActive !== false && branch && e.branchId === branch.id);
-  const [ym, setYm] = useState(() => today().slice(0, 7));
+  const [ym, setYm] = useState(() => attToday().slice(0, 7));
   const ymLabel = (y) => { const [Y, M] = String(y).split('-').map(Number); return isNaN(Y) ? y : new Date(Y, M - 1, 1).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' }); };
 
   // ===== 1) إدخال القياسات الشهرية =====

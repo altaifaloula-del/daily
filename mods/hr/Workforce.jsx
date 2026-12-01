@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Printer, Download, Settings, Check, Clock, Banknote, TrendingUp, CircleDollarSign, CalendarDays } from 'lucide-react';
-import { Field, Kpi, Modal, ROLES, _xe, arDate, countedClosing, isoD, makeXlsx, money, printA4, sum, today, uid } from '../../App.jsx';
+import { Field, Kpi, Modal, ROLES, _xe, arDate, countedClosing, isoD, makeXlsx, money, printA4, sum, attToday, uid } from '../../App.jsx';
 import { attEvsOn, attSpan } from '../../App.jsx';   // v56.83 (قرار المالك 3): يوم الوردية (الإقران) بتوقيت الرياض
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -20,7 +20,7 @@ export function Workforce({ org, ops, me, myBranches, scoped, commit, commitOrg,
   const rateOf = (e) => stdH > 0 ? grossOf(e) / stdH : 0;
 
   const addDays = (ds, n) => { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return isoD(d); };
-  const [weekStart, setWeekStart] = useState(() => addDays(today(), -6));   // آخر 7 أيام حتى اليوم (بيانات مبيعات حقيقية)
+  const [weekStart, setWeekStart] = useState(() => addDays(attToday(), -6));   // آخر 7 أيام حتى اليوم (بيانات مبيعات حقيقية)
   const [mode, setMode] = useState('plan');     // plan | actual
   const [draft, setDraft] = useState({});        // { empId: { plan:[7], actual:[7] } }
   const [setOpen, setSetOpen] = useState(false);
@@ -100,7 +100,7 @@ export function Workforce({ org, ops, me, myBranches, scoped, commit, commitOrg,
   const printSched = () => {
     const dayCols = days.map(ds => `<th>${dNm(ds)}<br>${dDay(ds)}</th>`).join('');
     const rws = emps.map(e => `<tr><td>${_xe(e.name)}</td>${D7.map(di => `<td class="n">${effOf(e.id, di) || '—'}</td>`).join('')}<td class="n">${rowHours(e.id)}</td><td class="n">${money(rowCost(e))}</td></tr>`).join('') || `<tr><td colspan="10" style="text-align:center;color:#999">لا موظفين في نطاقك</td></tr>`;
-    printA4(org, 'جدول العمل (' + (mode === 'plan' ? 'المخطط' : 'الفعلي') + ') — أسبوع يبدأ ' + weekStart, arDate(today()) + ' · ' + emps.length + ' موظف · ' + totHours + ' ساعة · تكلفة ' + money(totCost) + (weekPct != null ? ' · نسبة العمالة ' + weekPct + '%' : ''),
+    printA4(org, 'جدول العمل (' + (mode === 'plan' ? 'المخطط' : 'الفعلي') + ') — أسبوع يبدأ ' + weekStart, arDate(attToday()) + ' · ' + emps.length + ' موظف · ' + totHours + ' ساعة · تكلفة ' + money(totCost) + (weekPct != null ? ' · نسبة العمالة ' + weekPct + '%' : ''),
       `<table><thead><tr><th>الموظف</th>${dayCols}<th>الساعات</th><th>التكلفة</th></tr></thead><tbody>${rws}<tr class="tot"><td>الإجمالي</td>${D7.map(di => `<td class="n">${dayHours(di)}</td>`).join('')}<td class="n">${totHours}</td><td class="n">${money(totCost)}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة', 'no');
   };
   const stB = (s) => s === 'gap' ? { c: 'b-amber', t: 'نقص تغطية' } : s === 'over' ? { c: 'b-rose', t: 'زيادة عمالة' } : s === 'ok' ? { c: 'b-mint', t: 'متوازن' } : { c: 'b-dim', t: '—' };

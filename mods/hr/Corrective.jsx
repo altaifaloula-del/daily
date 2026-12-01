@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { PenLine, ShieldAlert, ShieldCheck, ClipboardCheck, Scale, Send, Trash2, Check, X, Plus } from 'lucide-react';
-import { Field, LOCK_MSG, PEN_TYPES, ROLES, activePriorCorrectives, correctiveExpiry, correctiveSignDoc, daysBetween, defaultHrPolicies, defaultPenaltySchedule, fineSuggest, hrScoreFor, isoD, lockedThru, money, nowISO, penTypeAr, pipTriggered, suggestNextLevel, today, uid } from '../../App.jsx';
+import { Field, LOCK_MSG, PEN_TYPES, ROLES, activePriorCorrectives, correctiveExpiry, correctiveSignDoc, daysBetween, defaultHrPolicies, defaultPenaltySchedule, fineSuggest, hrScoreFor, isoD, lockedThru, money, nowISO, penTypeAr, pipTriggered, suggestNextLevel, attToday, uid } from '../../App.jsx';
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -29,7 +29,7 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
   const empName = (id) => ((org.employees || []).find(e => e.id === id) || {}).name || '';
   const allRecs = (ops.hrCorrective || []).filter(r => branchIds.includes(r.branchId)).sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : -1));
   const allPips = (ops.hrPips || []).filter(p => branchIds.includes(p.branchId)).sort((a, b) => (a.openedAt < b.openedAt ? 1 : -1));
-  const td = today();
+  const td = attToday();
   const ymLabel = (y) => { const [Y, M] = String(y).split('-').map(Number); return isNaN(Y) ? y : new Date(Y, M - 1, 1).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' }); };
   const penBadge = (k) => { const rank = (PEN_TYPES.find(t => t.k === k) || {}).rank || 0; return <span className={'badge ' + (rank >= 6 ? 'b-rose' : rank >= 3 ? 'b-amber' : 'b-sky')}>{penTypeAr(k)}</span>; };
   const statusBadge = (st) => <span className={'badge ' + (st === 'approved' ? 'b-mint' : st === 'rejected' ? 'b-rose' : 'b-amber')}>{st === 'approved' ? 'معتمد' : st === 'rejected' ? 'مرفوض' : 'قيد الاعتماد'}</span>;

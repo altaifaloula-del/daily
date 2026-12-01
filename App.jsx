@@ -12112,7 +12112,7 @@ function signDocHtml(doc, showAmounts) {
 /* ESign: نُقل إلى mods/hr/ESign.jsx (تحميل كسول) */
 
 function AdvanceForm({ emps, org, ops, me, commit, say, onClose }) {
-  const [f, setF] = useState({ employeeId: emps[0]?.id || '', date: today(), type: 'advance', amount: 0, reason: '', paymentMethod: 'cash', isUnjustified: false });
+  const [f, setF] = useState({ employeeId: emps[0]?.id || '', date: attToday(), type: 'advance', amount: 0, reason: '', paymentMethod: 'cash', isUnjustified: false });
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
   const emp = emps.find(e => e.id === f.employeeId);
 

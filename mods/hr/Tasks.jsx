@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { CheckCircle2, Send, UserCog, FileBarChart, Plus, Trash2, Check } from 'lucide-react';
-import { Field, HR_WEEK_DAYS, Modal, ROLES, isoD, nowISO, today, uid } from '../../App.jsx';
+import { Field, HR_WEEK_DAYS, Modal, ROLES, isoD, nowISO, attToday, uid } from '../../App.jsx';
 
 export function Tasks({ org, ops, me, myBranches, commit, say }) {
   const role = ROLES[me.role] || {};
@@ -43,15 +43,15 @@ export function Tasks({ org, ops, me, myBranches, commit, say }) {
 
   // === 2) تكليف مهمة فردية لموظف معيّن ===
   const assigns = (ops.taskAssignments || []).filter(a => branch && a.branchId === branch.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-  const [assignF, setAssignF] = useState({ empId: '', title: '', dueDate: today(), priority: 'normal', note: '' });
+  const [assignF, setAssignF] = useState({ empId: '', title: '', dueDate: attToday(), priority: 'normal', note: '' });
   const saveAssign = async () => {
     if (!branch) return;
     const emp = emps.find(e => e.id === assignF.empId);
     if (!emp || !assignF.title) return say('اختر الموظف وأدخل عنوان المهمة', 'no');
-    const rec = { id: uid('task'), branchId: branch.id, employeeId: emp.id, employeeName: emp.name, title: assignF.title, note: assignF.note || '', dueDate: assignF.dueDate || today(), priority: assignF.priority || 'normal', status: 'open', createdBy: me.id, createdByName: me.name, createdAt: nowISO() };
+    const rec = { id: uid('task'), branchId: branch.id, employeeId: emp.id, employeeName: emp.name, title: assignF.title, note: assignF.note || '', dueDate: assignF.dueDate || attToday(), priority: assignF.priority || 'normal', status: 'open', createdBy: me.id, createdByName: me.name, createdAt: nowISO() };
     await commit(d => ({ ...d, taskAssignments: [rec, ...(d.taskAssignments || [])] }),
       { actionType: 'create', targetType: 'task_assignment', targetId: rec.id, branchName: branch.name, title: 'تكليف مهمة فردية', details: emp.name + ' — ' + rec.title });
-    say('أُسندت المهمة ✓'); setAssignF({ empId: '', title: '', dueDate: today(), priority: 'normal', note: '' });
+    say('أُسندت المهمة ✓'); setAssignF({ empId: '', title: '', dueDate: attToday(), priority: 'normal', note: '' });
   };
   // v26.1 — تعديل مهمة فردية مفتوحة
   const [editA, setEditA] = useState(null);
@@ -73,17 +73,17 @@ export function Tasks({ org, ops, me, myBranches, commit, say }) {
   const [empId, setEmpId] = useState('');
   useEffect(() => { if (!emps.find(e => e.id === empId)) setEmpId(''); }, [emps, empId]); // eslint-disable-line
   const chkEmp = emps.find(e => e.id === empId) || null;
-  const dueTemplatesToday = branch ? templates.filter(t => t.isActive !== false && (t.freq === 'daily' || (t.weekdays || []).includes(weekdayOf(today())))) : [];
-  const completionsToday = (ops.taskCompletions || []).filter(c => c.employeeId === empId && c.date === today());
+  const dueTemplatesToday = branch ? templates.filter(t => t.isActive !== false && (t.freq === 'daily' || (t.weekdays || []).includes(weekdayOf(attToday())))) : [];
+  const completionsToday = (ops.taskCompletions || []).filter(c => c.employeeId === empId && c.date === attToday());
   const isTplDone = (tplId) => completionsToday.some(c => c.templateId === tplId);
-  const openIndivToday = chkEmp ? assigns.filter(a => a.employeeId === chkEmp.id && a.status === 'open' && a.dueDate <= today()) : [];
+  const openIndivToday = chkEmp ? assigns.filter(a => a.employeeId === chkEmp.id && a.status === 'open' && a.dueDate <= attToday()) : [];
   const toggleTpl = async (t) => {
     if (!chkEmp || !branch) return;
     if (isTplDone(t.id)) {
-      await commit(d => ({ ...d, taskCompletions: (d.taskCompletions || []).filter(c => !(c.templateId === t.id && c.employeeId === chkEmp.id && c.date === today())) }),
+      await commit(d => ({ ...d, taskCompletions: (d.taskCompletions || []).filter(c => !(c.templateId === t.id && c.employeeId === chkEmp.id && c.date === attToday())) }),
         { actionType: 'update', targetType: 'task_completion', targetId: t.id, branchName: branch.name, title: 'إلغاء إنجاز مهمة متكررة', details: chkEmp.name + ' — ' + t.title });
     } else {
-      const rec = { id: uid('tcomp'), templateId: t.id, branchId: branch.id, employeeId: chkEmp.id, employeeName: chkEmp.name, date: today(), doneAt: nowISO(), doneBy: me.id, doneByName: me.name };
+      const rec = { id: uid('tcomp'), templateId: t.id, branchId: branch.id, employeeId: chkEmp.id, employeeName: chkEmp.name, date: attToday(), doneAt: nowISO(), doneBy: me.id, doneByName: me.name };
       await commit(d => ({ ...d, taskCompletions: [rec, ...(d.taskCompletions || [])] }),
         { actionType: 'create', targetType: 'task_completion', targetId: rec.id, branchName: branch.name, title: 'إنجاز مهمة متكررة', details: chkEmp.name + ' — ' + t.title });
     }
@@ -96,8 +96,8 @@ export function Tasks({ org, ops, me, myBranches, commit, say }) {
   };
 
   // === 4) تقرير الالتزام بالمهام لكل موظف/فرع ===
-  const [repFrom, setRepFrom] = useState(today());
-  const [repTo, setRepTo] = useState(today());
+  const [repFrom, setRepFrom] = useState(attToday());
+  const [repTo, setRepTo] = useState(attToday());
   const dateRange = () => {
     const arr = []; let d = repFrom;
     while (d <= repTo && arr.length < 62) { arr.push(d); const nd = new Date(d + 'T00:00:00'); nd.setDate(nd.getDate() + 1); d = isoD(nd); }

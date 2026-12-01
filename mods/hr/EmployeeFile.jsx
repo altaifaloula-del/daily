@@ -1,14 +1,14 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo } from 'react';
 import { Printer, TrendingUp, Fingerprint, CalendarDays, Star, Coins, ShieldAlert, Stamp } from 'lucide-react';
-import { Field, Kpi, LEAVE_TYPES, ROLES, _xe, eosYears, hrScoreFor, leaveBalance, lvDays, money, printA4, today } from '../../App.jsx';
+import { Field, Kpi, LEAVE_TYPES, ROLES, _xe, eosYears, hrScoreFor, leaveBalance, lvDays, money, printA4, attToday } from '../../App.jsx';
 
 export function EmployeeFile({ org, ops, me, myBranches, say }) {
   const R = ROLES[me.role] || {};
   const brIds = (myBranches || []).map(b => b.id);
   const emps = (org.employees || []).filter(e => R.scope === 'all' || brIds.includes(e.branchId)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
   const [eid, setEid] = useState((emps.find(e => e.isActive !== false) || emps[0] || {}).id || '');
-  const [ym, setYm] = useState(today().slice(0, 7));
+  const [ym, setYm] = useState(attToday().slice(0, 7));
   const [q, setQ] = useState('');
   const e = emps.find(x => x.id === eid);
   const ymAdd = (y, n) => { const [Y, M] = y.split('-').map(Number); const d = new Date(Y, M - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -27,15 +27,15 @@ export function EmployeeFile({ org, ops, me, myBranches, say }) {
     const corr = mine('hrCorrective').filter(c => c.status !== 'rejected' && c.status !== 'cancelled').sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const pips = mine('hrPips').filter(p => !['closed', 'cancelled', 'passed', 'failed'].includes(p.status));
     const tr = mine('hrTraining').sort((a, b) => String(b.completedDate || b.plannedDate || '').localeCompare(String(a.completedDate || a.plannedDate || '')));
-    const lb = leaveBalance(org, ops, e, today());
-    const yrs = e.hireDate ? eosYears(e.hireDate, today()) : null;
+    const lb = leaveBalance(org, ops, e, attToday());
+    const yrs = e.hireDate ? eosYears(e.hireDate, attToday()) : null;
     return { months, trend, cur, leaves, lvBy, pts, rw, corr, pips, tr, lb, yrs,
       rwSum: rw.filter(r => r.kind === 'reward').reduce((a, r) => a + (Number(r.amount) || 0), 0), penSum: rw.filter(r => r.kind !== 'reward').reduce((a, r) => a + (Number(r.amount) || 0), 0),
       ptsSum: pts.reduce((a, p) => a + (Number(p.points) || 0), 0) };
   }, [e, ym, org, ops]);
   const badge = (v) => v == null ? 'b-dim' : v >= 85 ? 'b-mint' : v >= 70 ? 'b-amber' : 'b-rose';
   const AX = [['attendance', 'الحضور'], ['tasks', 'المهام'], ['discipline', 'الانضباط'], ['quality', 'الجودة'], ['roleKpi', 'مؤشرات الدور']];
-  const td2 = today();
+  const td2 = attToday();
   const trSt = (t) => t.status !== 'completed' ? ['مخطط ' + (t.plannedDate || ''), 'b-sky'] : t.expiryDate && t.expiryDate < td2 ? ['منتهية ' + t.expiryDate, 'b-rose'] : t.expiryDate ? ['سارية حتى ' + t.expiryDate, 'b-mint'] : ['مكتمل', 'b-mint'];
   const printIt = () => {
     if (!e || !D) return;
@@ -54,7 +54,7 @@ export function EmployeeFile({ org, ops, me, myBranches, say }) {
       <div className="card"><div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
         <Field label="بحث" style={{ marginBottom: 0 }}><input className="inp" style={{ width: 160 }} value={q} placeholder="اسم الموظف" onChange={ev => setQ(ev.target.value)} /></Field>
         <Field label="الموظف" style={{ marginBottom: 0 }}><select className="sel" style={{ minWidth: 220 }} value={eid} onChange={ev => setEid(ev.target.value)}>{shownEmps.map(x => <option key={x.id} value={x.id}>{x.name}{x.isActive === false ? ' (موقوف)' : ''}</option>)}</select></Field>
-        <Field label="حتى شهر" style={{ marginBottom: 0 }}><input type="month" className="inp" value={ym} onChange={ev => setYm(ev.target.value || today().slice(0, 7))} /></Field>
+        <Field label="حتى شهر" style={{ marginBottom: 0 }}><input type="month" className="inp" value={ym} onChange={ev => setYm(ev.target.value || attToday().slice(0, 7))} /></Field>
         <button className="btn sm" style={{ marginInlineStart: 'auto' }} disabled={!e} onClick={printIt}><Printer size={13} />طباعة الملف</button>
       </div></div>
       {!e || !D ? <div className="card"><div className="empty">لا موظفون في نطاقك.</div></div> : <>
