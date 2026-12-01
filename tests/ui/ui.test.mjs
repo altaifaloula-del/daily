@@ -3734,7 +3734,8 @@ test('v56.13 الإجازات: لوحة «مهامي» فوق الشريط ال�
     assert.equal(await p.locator('.lh .lh-drawer').count(), 0);
     assert.deepEqual(errs, []); await ctx.close(); }
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/hr:leaves');
-  const D = await p.evaluate(() => { const iso = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }; return { from: iso(-10), to: iso(-6), td: iso(0) }; });
+  // v56.92: الشاشة تعمل بيوم الرياض منذ v56.88 (attToday)، فالتواريخ هنا بيوم الرياض لا الجهاز — وإلا يفشل الاختبار بين 00:00 و03:00 بالرياض على جهاز UTC
+  const D = await p.evaluate(() => { const iso = (k) => { const x = new Date(Date.now() + 3 * 3600000); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); }; return { from: iso(-10), to: iso(-6), td: iso(0) }; });
   await p.evaluate((D) => { window.setOrg(g => ({ ...g, hrPolicies: { ...(g.hrPolicies || {}), leaveFlow: true } }));
     window.setOps(o => ({ ...o, hrSignDocs: [], leaveRequests: [{ id: 'lvX', employeeId: 'e1', employeeName: 'أحمد علي', branchId: 'b1', branchName: 'عم قاسم طيبة', type: 'annual', from: D.from, to: D.to, days: 5, status: 'approved', requestedBy: 'خالد', at: D.from + 'T08:00', decidedBy: 'سارة', decidedAt: D.from + 'T09:00' }] })); }, D);
   await p.waitForTimeout(300);
