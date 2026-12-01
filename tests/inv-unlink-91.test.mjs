@@ -111,17 +111,17 @@ test('الكود: delInv يفك الربط داخل commit الحذف نفسه،
   assert.match(f, /commit\(d => \(\{\s*\.\.\.invDelUnlink\(d, inv\.id\)\.next,\s*invoices: \(d\.invoices \|\| \[\]\)\.filter\(x => x\.id !== inv\.id\)/, 'فك الربط والحذف في commit واحد');
   for (const g of ["if (!canDelInv(inv))", 'invPaidSum(inv) > 0 || branchPaid(inv.id) > 0', 'periodLocked(org, d0)', 'finImmutOn(org) && invAllocPaid(inv)', "(typed || '').trim() !== String(inv.invoiceNo || '').trim()", "need: 'edit', perm: { kind: 'inv', rec: inv }"])
     assert.ok(f.includes(g), 'الحراسة باقية: ' + g);
-  assert.ok(f.includes("details: snapshot + (ulk ? ' · فُكّ الربط: ' + ulk + (twin ? ' (لا ينتقل ربط الاستلام إلى التوأم)' : '') : '') + (twin ? ' · السدادات الموزّعة إلى التوأم: ' + (twin.invoiceNo || twin.id) : '')"), 'السجل يذكر الأوامر والاستلامات المفكوكة وأن الربط لا ينتقل للتوأم');
-  assert.ok(f.includes("+ ulk + (twin ? ' (لا ينتقل ربط الاستلام إلى التوأم)' : '') : '')"), 'التأكيد لا يوحي بنقل الربط للتوأم');
+  assert.ok(f.includes("details: snapshot + (ulk ? ' · فُكّ الربط: ' + ulk + (twin ? ' (لا ينتقل ربط الاستلام إلى الفاتورة المطابقة)' : '') : '') + (twin ? ' · السدادات الموزّعة إلى الفاتورة المطابقة: ' + (twin.invoiceNo || twin.id) : '')"), 'السجل يذكر الأوامر والاستلامات المفكوكة وأن الربط لا ينتقل للتوأم');
+  assert.ok(f.includes("+ ulk + (twin ? ' (لا ينتقل ربط الاستلام إلى الفاتورة المطابقة)' : '') : '')"), 'التأكيد لا يوحي بنقل الربط للتوأم');
   assert.ok(f.includes('(تنتقل إليه السدادات الموزّعة على هذه)'), 'السدادات تنتقل للتوأم كما كانت');
   assert.ok(f.includes('p.alloc.map(([id, v]) => [id === inv.id ? twin.id : id, v])'), 'نقل التخصيص للتوأم كما هو');
   // قرار المالك 3: حارس الاستلام المباشر المطابق قبل التأكيد المكتوب ومع الحراسات الأخرى
-  const gi = f.indexOf("if (invHasStockLink(ops, inv.id)) return say(INV_STOCK_LINK_MSG, 'no');");
+  const gi = f.indexOf("if (invHasStockLink(ops, inv.id)) return say(invStockLinkMsg(inv), 'no');");
   assert.ok(gi > f.indexOf('finImmutOn(org) && invAllocPaid(inv)') && gi < f.indexOf('window.prompt('), 'الحارس قبل التأكيد المكتوب');
   assert.ok(s.includes("const v = sum(gs, g => g.lines.reduce((t, l, k) => t + (((g.qc.lines[k] || {}).acc || 0) * (Number(l.price) || 0)), 0));"), 'عمود القيمة يمرر الفهرس');
   assert.ok(!s.includes('sum(g.lines, (l, k) =>'), 'لا sum بفهرس في Suppliers.jsx');
   assert.ok(s.includes("const grnsToBill = (p2) => (p2.grns || []).filter(g => g.status === 'done' && !g.invoiceId && !(p2.pinv && (p2.pinv.grnRefs || []).includes(g.id)) && g.lines.some((l, k) => ((g.qc.lines[k] || {}).acc || 0) > 0));"));
-  const en = rd('i18n-en/b55-inv-unlink.js'); for (const k of ['مربوطة بأمر شراء — يُفك ربطها فتعود استلاماتها «مستلم لم يُفوتر»:', 'وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»:', 'فُكّ الربط:', '(لا ينتقل ربط الاستلام إلى التوأم)', 'السدادات الموزّعة إلى التوأم:']) { assert.ok(f.includes(k.replace(/:$/, '')), k); assert.ok(en.includes('"' + k + '"'), 'ترجمة: ' + k); }
+  const en = rd('i18n-en/b55-inv-unlink.js'); for (const k of ['مربوطة بأمر شراء — يُفك ربطها فتعود استلاماتها «مستلم لم يُفوتر»:', 'وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»:', 'فُكّ الربط:', '(لا ينتقل ربط الاستلام إلى الفاتورة المطابقة)', 'السدادات الموزّعة إلى الفاتورة المطابقة:']) { assert.ok(f.includes(k.replace(/:$/, '')), k); assert.ok(en.includes('"' + k + '"'), 'ترجمة: ' + k); }
   assert.ok(rd('i18n-en/index.js').includes("import * as P59 from './b55-inv-unlink.js'"));
   assert.ok(en.includes('"' + E.INV_STOCK_LINK_MSG + '"'), 'ترجمة رسالة المنع');
 });
@@ -161,4 +161,23 @@ test('قرار المالك 2: عمود «القيمة بسعر الأمر» ف�
   const P = [{ id: 'a', grns: [g2, grn('x', 'GRN-x', 'i1', 3, 40)] }, { id: 'b', grns: [grn('y', 'GRN-y', 'i1', 5, 7, { invoiceId: 'z' })] }, del(base(), 'inv1').purchaseOrders[0]];
   assert.deepEqual(P.map(legacyVal), [730, 0, 1000], '6×100 + 4×2.5 + 3×40 = 730');
   assert.deepEqual(P.map(p => poRecvNotBilled(p)), P.map(legacyVal));
+});
+
+test('v56.91 مراجعة التصميم: رسالة الحذف الإنجليزية مع الفاتورة المطابقة بلا تسرّب عربي، وبلاها كما هي', async () => {
+  const { RX } = await import('../i18n-en/b55-inv-unlink.js');
+  const tr = (t) => { for (const [re, to] of RX) if (re.test(t)) return t.replace(re, to); return t; };
+  const twin = 'حُذفت الفاتورة TW-1 ونُقلت سداداتها الموزّعة إلى TW-2 وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»: PO-0077 (GRN-77) (لا ينتقل ربط الاستلام إلى الفاتورة المطابقة) ✓';
+  const e1 = tr(twin);
+  assert.equal(e1, 'Invoice TW-1 deleted, its allocated payments moved to TW-2, and unlinked from the receipt, which returned to "Received, not invoiced": PO-0077 (GRN-77) (the receipt link does not move to the matching invoice) ✓');
+  assert.doesNotMatch(e1, /[؀-ۿ]/, 'لا عربية');
+  const e2 = tr('حُذفت الفاتورة IMP-77 وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»: PO-0077 (GRN-77) ✓');
+  assert.equal(e2, 'Invoice IMP-77 deleted and unlinked from the receipt, which returned to "Received, not invoiced": PO-0077 (GRN-77) ✓');
+});
+
+test('v56.91 قرار المالك: رسالة المنع حسب نوع المستند، وإرشاد التسوية مع الفاتورة المطابقة', () => {
+  assert.equal(E.invStockLinkMsg({ id: 'i1' }), 'الفاتورة مرتبطة بحركات مخزون — لا تُحذف. صحّحها بإشعار دائن');
+  assert.equal(E.invStockLinkMsg({ id: 'c1', creditNote: true }), 'الإشعار الدائن مرتبط بحركات مخزون — لا يُحذف. صحّحه بإشعار مدين');
+  const en = rd('i18n-en/b55-inv-unlink.js'); assert.ok(en.includes('"' + E.INV_STOCK_LINK_CN_MSG + '"'), 'ترجمة رسالة الإشعار');
+  const f = rd('mods/inv/Suppliers.jsx');
+  assert.ok(f.includes("(ulk && twin ? '\\nللتسوية بعد الحذف: قيد يدوي مدين 2105 (بضاعة مستلمة لم تُفوتر) / دائن حساب الفاتورة المطابقة — توجيه فقط، لا قيد آلي' : '')"), 'إرشاد التسوية في التأكيد مع التوأم والربط فقط');
 });

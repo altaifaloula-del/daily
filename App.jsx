@@ -19424,7 +19424,10 @@ const invDelUnlinkTxt = (hits) => (hits || []).map(h => (h.poNo || h.poId) + (h.
    (قيد الفاتورة يرسملها)، فحذفها يُسقط رسملة المخزون كليًا. فاتورة الفحص (حركاتها grnRef بلا invoiceId) والمستوردة والمصروفات بلا حركات ⇒ false. */
 const invHasStockLink = (ops, invId) => !!invId && [...((ops && ops.stockMoves) || []), ...((ops && ops.whMoves) || [])].some(m => m && m.invoiceId === invId);
 const INV_STOCK_LINK_MSG = 'الفاتورة مرتبطة بحركات مخزون — لا تُحذف. صحّحها بإشعار دائن';
-export { invDelUnlink, invDelUnlinkTxt, invHasStockLink, INV_STOCK_LINK_MSG };
+/** v56.91 (قرار المالك): الإشعار الدائن (مرتجع) يُصحَّح بإشعار مدين — رسالة المنع حسب نوع المستند */
+const INV_STOCK_LINK_CN_MSG = 'الإشعار الدائن مرتبط بحركات مخزون — لا يُحذف. صحّحه بإشعار مدين';
+const invStockLinkMsg = (inv) => (inv && inv.creditNote ? INV_STOCK_LINK_CN_MSG : INV_STOCK_LINK_MSG);
+export { invDelUnlink, invDelUnlinkTxt, invHasStockLink, INV_STOCK_LINK_MSG, INV_STOCK_LINK_CN_MSG, invStockLinkMsg };
 export { FI_KINDS, FI_CASH_ADV,FI_VOID_MIN, FI_AR, FI_MSG, FI_MONTH_MSG, FI_ROLE_MSG, FI_VOIDED_MSG, FI_TRS_NEED_MSG, finImmutOn, fiVoided, fiLive, fiPaidMonth, fiClass, fiLocked, fiHeld, fiSame, fiIsVoidOf, fiCanVoid, fiVoidOf, fiVoidApply, fiReversal, fiRevOk, fiBlock, fiBlockMsg, fiToggleOrg, fiTrsToggleOrg };
 let _opstChain = Promise.resolve();
 const opstQueue = (before, after) => { _opstChain = _opstChain.then(() => opstMirror(before, after)).catch((e) => { opstMirrorLog({ fail: 1, lastErr: 'throw:' + ((e && e.code) || 'error'), failIds: [] }); return null; }); return _opstChain; };
