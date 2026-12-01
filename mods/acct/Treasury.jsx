@@ -5,10 +5,19 @@ import { CashVouchers } from './CashVouchers.jsx';
 import { dsLive, dsCashOut, dsPostDate, canApproveJe, jeOwner } from '../../App.jsx';
 import { dsHanded, dsPreOpen, dsPreOpenItem, dsCashMoves, dsHandCheck } from '../../App.jsx';   // v56.45 T1 النقد المسلَّم قبل الاعتماد   // v56.29 اعتماد أوامر الصرف
 import { Badge, DisbursementForm, Kpi, LOCK_MSG, ROLES, arDate, money, nowISO, periodLocked, printA4, sum, today } from '../../App.jsx';
+import { shellApp } from '../../ui-shell.js';
+import { roleHasTab } from '../../App.jsx';   // v56.92 «واجهة العمل v2» الدفعة 2 — المفتاح نفسه org.uiShell.v2 (معطّل افتراضيًا)
+import { TrsTopMenu } from '../shell/ShellHub.jsx';
+import { DsApp } from '../shell/DsApp.jsx';
+import { MobileCollapse, L as shvL } from '../shell/ShellV2.jsx';
 import { TR_HELD_LBL, TR_SHORT_LBL, TR_REFUND_CAT, trHeldRows, trShortRows, trWhyLbl, trOrphanRows } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد
 
-export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
+export function Treasury({ org, ops, me, myBranches, scoped, commit, say, pulse, setTab: goTab, shellNav }) {
+  // v56.92: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + أوامر الصرف والسندات بالواجهة الجديدة؛ وإلا كما كان حرفيًا
+  const shell = shellApp(org, 'treasury');
   const [tab, setTab] = useState('in');
+  const shellRec = shell && (tab === 'out' || tab === 'cv');   // الشاشتان بالواجهة الجديدة (سندات التوريد والكشف كما هما تحت الشريط العلوي)
+  const canAudit = !!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'));
   const [add, setAdd] = useState(false);
   const [preset, setPreset] = useState(null);   // v56.78: أمر صرف لاسترداد فرق توريد إغلاق (closingRef)
   const trHeld = useMemo(() => trHeldRows(ops), [ops]), trShort = useMemo(() => [...trShortRows(ops), ...trOrphanRows(ops, null, org)], [ops, org]);
@@ -84,6 +93,15 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
     if (!hit) return say('تغيّرت حالة الأمر قبل الحفظ — حدّث الشاشة', 'no');
     if (done !== false) say('سُجّل الاسترداد ✓');
   };
+  /* v56.92 «واجهة العمل v2» (org.uiShell.v2 فقط): إجراءات أمر الصرف بشروط عمود «أمر الصرف» القديم حرفيًا — نفس الدوال (decideDs/handDs/recDs)، لا مسار كتابة جديد */
+  const dsActs = (x) => [
+    x.status === 'pending' && !x.cashAt && dsPreOpen(org) && canReceive && { k: 'hand', ar: 'سُلِّم النقد', en: 'Cash handed', on: () => handDs(x) },
+    x.status === 'pending' && canApproveJe(me, x) && !(x.cashAt && (x.cashById ? x.cashById === me.id : x.cashBy === me.name)) && { k: 'ok', pri: true, ar: 'اعتماد', en: 'Approve', icon: Check, on: () => decideDs(x, true) },
+    x.status === 'pending' && canApproveJe(me, x) && !(x.cashAt && (x.cashById ? x.cashById === me.id : x.cashBy === me.name)) && { k: 'no', ar: 'رفض', en: 'Reject', icon: X, on: () => decideDs(x, false) },
+    x.status === 'pending' && (x.byId ? x.byId === me.id : x.by === me.name) && { k: 'wd', ar: 'سحب', en: 'Withdraw', on: () => decideDs(x, false, true) },
+    dsPreOpenItem(org, x) && x.status !== 'pending' && canReceive && { k: 'rec', ar: 'تسجيل الاسترداد', en: 'Record the recovery', on: () => recDs(x) },
+  ];
+  const dsInfo = useMemo(() => (x) => ({ postD: dsPostDate(org, x), unrec: dsPreOpenItem(org, x) }), [org]);
   const ledger = useMemo(() => {
     const items = [
       ...(ops.transfers || []).filter(t => t.status === 'received')
@@ -109,9 +127,10 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
   };
 
   return (
-    <div className="grid" style={{ gap: 14 }}>
-      {/* شريط التطبيق — v9.5 */}
-      <div className="abar">
+    <div className={shell ? 'grid shv-root' : 'grid'} style={{ gap: 14 }} {...(shell ? { 'data-shv-root': 'treasury' } : {})}>
+      {shell && <TrsTopMenu cur={tab} onPick={setTab} onAct={{ printTreasury }} onHome={() => goTab && goTab('home')} central={isCentral} nav={shellNav} end={shellNav && shellNav.end} />}
+      {/* شريط التطبيق — v9.5 (مع shell: شريط القوائم العلوي بدله) */}
+      {!shell && <div className="abar">
         <div className="abar-id"><span className="abar-ic"><Landmark size={17} /></span>الخزينة والترحيل<small>التحويلات الواردة · حركة الخزينة</small></div>
         <div className="abar-sp" />
         {isCentral && <div className="abar-dd">
@@ -124,24 +143,24 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
             </div>
           </>)}
         </div>}
-      </div>
+      </div>}
 
-      <div className="grid g4">
+      {!shellRec && <div className="grid g4">
         {isCentral && <Kpi label="رصيد الخزينة الرئيسية" value={money(balance)} sub={pendCash > 0 ? 'المتاح بعد المعلّق ' + money(balance - pendCash) : 'الوارد ناقص المنصرف'} icon={Landmark} color="#D9A83E" />}
         <Kpi label="بانتظار الاستلام" value={money(sum(pending, t => t.amount))} sub={`${pending.length} سند`} icon={ArrowLeftRight} color="#E0A458" />
         <Kpi label="الوارد المستلم" value={money(isCentral ? inflow : sum(received, t => t.amount))} sub={`${received.length} سند من فروعك`} icon={TrendingUp} color="#4FB286" />
         {isCentral && <Kpi label="المنصرف من الخزينة" value={money(outflow)} sub={`${disb.length} أمر صرف`} icon={TrendingDown} color="#D9544D" />}
-      </div>
+      </div>}
 
-      {isCentral && (trHeld.length + trShort.length) > 0 && <div className="note warn" data-trheld>
+      {isCentral && (trHeld.length + trShort.length) > 0 && (shell ? (x) => <MobileCollapse warn summary={<>{shvL('يمنع قفل الشهر حتى المعالجة', 'Blocks the month lock until resolved')} <span className="badge b-amber num" data-shv-mcol-n="trheld">{trHeld.length + trShort.length}</span></>}>{x}</MobileCollapse> : (x) => x)(<div className="note warn" data-trheld>
         <b>يمنع قفل الشهر حتى المعالجة:</b>
         {[...trHeld, ...trShort].map(r => <div key={r.id + r.why} className="row" style={{ gap: 8, alignItems: 'center', fontSize: 12, marginTop: 4 }} data-trheld-row={r.why}>
           <span>{trWhyLbl(r.why)} — {arDate(r.date)} · {r.branchName} · <span className="num">{money(r.amount)}</span> ر.س · إغلاق {r.no}</span>
           {r.why === 'short' && <button className="btn sm" data-trrefund onClick={() => { setPreset({ category: TR_REFUND_CAT, amount: r.amount, beneficiary: r.branchName, method: 'cash', closingRef: r.id, closingBr: r.branchId, reference: r.no }); setTab('out'); setAdd(true); }}>تسجيل الاسترداد (أمر صرف)</button>}
         </div>)}
-      </div>}
+      </div>)}
 
-      <div className="row">
+      {!shell && <div className="row">
         <button className={'btn sm' + (tab === 'in' ? ' pri' : ' gh')} onClick={() => setTab('in')}>
           <ArrowLeftRight size={14} />سندات التوريد
         </button>
@@ -159,9 +178,9 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
             <Plus size={15} />أمر صرف جديد
           </button>}
         </>}
-      </div>
+      </div>}
 
-      {tab === 'cv' && isCentral && <CashVouchers org={org} ops={ops} me={me} commit={commit} say={say} />}   {/* v46.6 */}
+      {tab === 'cv' && isCentral && <CashVouchers org={org} ops={ops} me={me} commit={commit} say={say} {...(shell ? { shell: true, pulse, canAudit } : {})} />}   {/* v46.6 */}
       {tab === 'in' && (
         <div className="card">
           <div className="card-h">
@@ -197,7 +216,8 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say }) {
         </div>
       )}
 
-      {tab === 'out' && isCentral && (
+      {shell && tab === 'out' && isCentral && <DsApp me={me} pulse={pulse} list={ops.disbursements || []} info={dsInfo} acts={dsActs} onNew={() => setAdd(true)} bal={{ balance, pendCash }} onLedger={() => setTab('led')} canAudit={canAudit} />}
+      {tab === 'out' && isCentral && !shell && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 12 }}><Banknote size={15} color="var(--brass)" />أوامر الصرف من الخزينة</div>
           <div className="tw">

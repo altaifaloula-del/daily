@@ -18,7 +18,7 @@ test('المفتاح: المخزون بالمفتاح نفسه وحده، ولا
   assert.equal(shellApp(on, 'inv'), true); assert.equal(shellApp({}, 'inv'), false); assert.equal(shellApp(on, 'purchasing'), false, 'المشتريات عبر shellHub لا shellApp');
   for (const o of [null, {}, { uiShell: { v2: 'true' } }, { uiShell: { v2: 1 } }, { uiShell: true }]) assert.equal(shellApp(o, 'inv'), false, JSON.stringify(o));
   assert.equal(shellHub(on, 'inv'), false, 'لا مركز Hub باسم inv'); assert.equal(shellHub(on, 'purchasing'), true);
-  assert.deepEqual(Object.keys(SHELL_APPS), ['inv']); assert.equal(shellOn(on), true);
+  assert.deepEqual(Object.keys(SHELL_APPS), ['inv', 'treasury', 'acct'], 'v56.92 الدفعة 2 أضافت الخزينة والمحاسبة بالمفتاح نفسه (tests/ui-shell-92.test.mjs)'); assert.equal(shellOn(on), true);
 });
 
 test('أمر الشراء: المراحل من status/decidedBy/approvals القائمة فقط — [بانتظار الاعتماد ←] مفتوح ← جزئي ← مستلم | أُقفل المتبقي', () => {

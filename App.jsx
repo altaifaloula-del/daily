@@ -29,7 +29,7 @@ import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualN
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
-import { shellOn, shellHub } from './ui-shell.js';   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
+import { shellOn, shellHub, shellApp } from './ui-shell.js';   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
 import { GripVertical } from 'lucide-react';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
@@ -10363,6 +10363,10 @@ function Hub({ hubId, view, ...rest }) {
   const HubIcon = cfg.icon;
   // نموذج أولي «واجهة العمل v2» (shell-proto-87): مطفأ افتراضيًا ⇒ لا يتغير شيء أدناه
   if (shellHub(rest.org, hubId)) return <ShellHubL hubId={hubId} cfg={cfg} views={views} cur={cur} go={go} rest={rest} />;
+  /* v56.92 «واجهة العمل v2» الدفعة 2: «الخزينة والترحيل» و«المحاسبة» داخل «المالية والمحاسبة» — التطبيق يرسم شريط قوائمه بنفسه (كإطار المخزون)،
+     وقائمة «المالية والمحاسبة» فيه تنقل لبقية أقسام المركز المسموحة (views نفسها)، وزر «إعدادات التطبيق» القائم في نهايته. مطفأ افتراضيًا ⇒ لا يتغير شيء */
+  if (hubId === 'finhub' && Cur && shellApp(rest.org, cur)) { const aps = apsHubApp(hubId, cur);
+    return <Cur {...rest} shellNav={{ views, cur, go, end: aps ? <AppSettingsButton key={aps} appId={aps} {...rest} /> : null }} />; }
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="card" style={{ padding: '9px 13px' }}>

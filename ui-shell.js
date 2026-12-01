@@ -10,7 +10,8 @@ export const shellOn = (org) => !!(org && org.uiShell && org.uiShell.v2 === true
 export const SHELL_HUBS = Object.freeze({ purchasing: true });
 export const shellHub = (org, hubId) => shellOn(org) && Object.prototype.hasOwnProperty.call(SHELL_HUBS, hubId);
 /** v56.90 الدفعة 1 (قرار المالك 2026-12-01): تطبيقات خارج «Hub» بإطارها الخاص — «المخزون والمنتجات» (التبويب inv). المفتاح نفسه، بلا مفتاح جديد */
-export const SHELL_APPS = Object.freeze({ inv: true });
+/* v56.92 الدفعة 2 (spec §7، المالك: «المضي بالترتيب»): «الخزينة والترحيل» (treasury) و«المحاسبة» (acct) — قسمان في مركز «المالية والمحاسبة» (finhub) بإطارهما الخاص. المفتاح نفسه */
+export const SHELL_APPS = Object.freeze({ inv: true, treasury: true, acct: true });
 export const shellApp = (org, appId) => shellOn(org) && Object.prototype.hasOwnProperty.call(SHELL_APPS, appId);
 
 /* ===== حالة فاتورة المورد كما يحسبها النظام اليوم (لا حالة جديدة) =====
@@ -231,8 +232,9 @@ export function itemStateOf(it, bal, stocked) {
 }
 
 /* ===== سجل النشاط العام (لأي سجل): من حقول السجل نفسه + سجل التدقيق القائم بـ targetId (أو ضمن targetId المفصول بفواصل) ===== */
+/* v56.92: targetId قد يكون مفصولًا بفواصل (القيود الدورية) أو «الأصل → الجديد» (تعديل قيد يدوي — saveJm) */
 const auditHits = (audit, ids) => { const S = new Set((ids || []).filter(Boolean).map(String)); if (!S.size) return [];
-  return (audit || []).filter(a => a && a.targetId != null && String(a.targetId).split(',').some(x => S.has(x.trim()))); };
+  return (audit || []).filter(a => a && a.targetId != null && String(a.targetId).split(/,|→/).some(x => S.has(x.trim()))); };
 const auditRows = (hits) => hits.map((a, i) => ({ k: 'a' + (a.id || i), at: tms(a.at || a.timestamp), who: a.userName || '', ar: String(a.title || ''), en: String(a.title || ''), details: String(a.details || ''), src: 'audit', kind: a.actionType || 'audit', verified: !!a.verified }));
 const ev = (k, at, who, ar, en, kind, x) => ({ k, at: tms(at), who: who || '', ar, en, src: 'rec', kind, ...(x || {}) });
 /** kind: 'po' | 'rfq' | 'vch' | 'item' — opt: { ids, supName(id) } */
@@ -257,6 +259,22 @@ export function recChatter(kind, rec, audit, opt) {
     if (rec.type === 'trf' && rec.st === 'received') out.push(ev('rv', rec.recvDate, rec.recvBy, 'استلم التحويل', 'Received the transfer', 'receive'));
   } else if (kind === 'item') {
     if (rec.archivedAt) out.push(ev('ar', rec.archivedAt, rec.archivedBy, 'أرشف الصنف', 'Archived the item', 'close'));
+  } else if (kind === 'cv' || kind === 'ds') {
+    /* v56.92: سند القبض/الصرف (CashVouchers.jsx: save/decideCv) وأمر الصرف (DisbursementForm/decideDs/handDs/recDs) — حقول قائمة فقط */
+    const cv = kind === 'cv';
+    if (!hasCreate && (rec.by || rec.at || rec.createdAt)) out.push(ev('cr', rec.at || rec.createdAt || rec.date, rec.by, cv ? 'أصدر السند' : 'أصدر أمر الصرف', cv ? 'Issued the voucher' : 'Issued the disbursement order', 'create'));
+    if (!cv && rec.cashAt && rec.cashBy) out.push(ev('ch', rec.cashRecAt || rec.cashAt, rec.cashBy, 'سجّل تسليم النقد قبل الاعتماد (' + rec.cashAt + ')', 'Recorded the cash handover before approval (' + rec.cashAt + ')', 'pay'));
+    if (rec.selfPosted) out.push(ev('sp', rec.approvedAt, rec.approvedBy, 'رحّله المالك بنفسه', 'Posted directly by the owner', 'approve'));
+    else if (rec.approvedBy && rec.status === 'posted') out.push(ev('ap', rec.approvedAt, rec.approvedBy, cv ? 'اعتمد السند ورحّله' : 'اعتمد أمر الصرف ورحّله', cv ? 'Approved and posted the voucher' : 'Approved and posted the disbursement order', 'approve'));
+    if (rec.rejectedBy) out.push(ev('rj', rec.rejectedAt, rec.rejectedBy, (cv ? 'رفض السند' : 'رفض أمر الصرف') + (rec.rejectReason ? ' — ' + rec.rejectReason : ''), (cv ? 'Rejected the voucher' : 'Rejected the disbursement order') + (rec.rejectReason ? ' — ' + rec.rejectReason : ''), 'reject'));
+    if (rec.withdrawnBy) out.push(ev('wd', rec.withdrawnAt, rec.withdrawnBy, cv ? 'سحب السند' : 'سحب أمر الصرف', cv ? 'Withdrew the voucher' : 'Withdrew the disbursement order', 'close'));
+    if (!cv && rec.recAt) out.push(ev('rc', rec.recAt, rec.recBy, 'سجّل استرداد النقد إلى الخزينة', 'Recorded the cash recovery to the treasury', 'receive'));
+  } else if (kind === 'je') {
+    /* v56.92: القيد اليدوي (Accounting.jsx: saveJm/decideJe/reverseJe) — approvedBy === by ⇒ رُحّل مباشرة (قيد المالك؛ لا يعتمد أحد قيدًا أدخله) */
+    if (!hasCreate && (rec.by || rec.createdAt)) out.push(ev('cr', rec.createdAt || rec.date, rec.by, rec.reverses ? 'أنشأ القيد العكسي' : 'أدخل القيد', rec.reverses ? 'Created the reversing entry' : 'Entered the entry', 'create'));
+    (rec.approvals || []).forEach((a, i) => a && out.push(ev('ap' + i, a.at, a.by, 'اعتمد المستوى «' + (a.label || a.tier || '') + '»', 'Approved level «' + (a.label || a.tier || '') + '»', 'approve')));
+    if (rec.status === 'posted' && rec.approvedBy) out.push(rec.approvedBy === rec.by ? ev('dp', rec.approvedAt, rec.approvedBy, 'رحّله مباشرة (قيد المالك)', 'Posted it directly (owner entry)', 'approve') : ev('dc', rec.approvedAt, rec.approvedBy, 'اعتمد القيد ورحّله', 'Approved and posted the entry', 'approve'));
+    if (rec.status === 'rejected' && rec.rejectedBy) out.push(ev('rj', rec.rejectedAt, rec.rejectedBy, 'رفض القيد' + (rec.rejectReason ? ' — ' + rec.rejectReason : ''), 'Rejected the entry' + (rec.rejectReason ? ' — ' + rec.rejectReason : ''), 'reject'));
   }
   auditRows(hits).forEach(x => out.push(x));
   return out.sort((a, b) => b.at - a.at);
@@ -266,3 +284,64 @@ export function recChatter(kind, rec, audit, opt) {
 export const defaultView = (saved, mobile) => (saved === 'kanban' || saved === 'list' ? saved : (mobile ? 'kanban' : 'list'));
 /** «حديثة» = خلال آخر n يومًا من اليوم (بتواريخ YYYY-MM-DD نصية) */
 export const withinDays = (d, td, n) => { const a = Date.parse(String(d || '').slice(0, 10)), b = Date.parse(String(td || '').slice(0, 10)); if (!Number.isFinite(a) || !Number.isFinite(b)) return false; const k = (b - a) / 864e5; return k >= 0 && k <= n; };
+
+
+/* ============================================================
+   v56.92 — الدفعة 2 (spec §7؛ المالك: «المضي بالترتيب»): الخزينة (سندات القبض والصرف، أوامر الصرف) والمحاسبة (القيود اليدوية).
+   «مراحل اعتماد قائمة»: الحقل status كما تكتبه الشاشات القائمة حرفيًا — لا حالة جديدة ولا حقل جديد ولا قاعدة جديدة.
+   • سند القبض/الصرف (mods/acct/CashVouchers.jsx save/decideCv، وApp.jsx cvLive/cvNeedsAppr/cvApprove):
+     بلا status ⇒ مرحّل عند الحفظ (القديم وكل سند خارج نطاق اعتماد سندات الصرف org.cvAppr)؛ داخل النطاق سند الصرف 'pending' ← 'posted' (approvedBy)
+     أو 'rejected' أو 'withdrawn'؛ وسند المالك 'posted' مباشرة بوسم selfPosted.
+   • أمر الصرف (App.jsx DisbursementForm/dsLive، وmods/acct/Treasury.jsx decideDs): النمط نفسه بنطاق org.dsRoute.
+   • القيد اليدوي (mods/acct/Accounting.jsx saveJm/decideJe، وApp.jsx jeLive): 'pending' ← 'posted' أو 'rejected'؛ قيد المالك 'posted' مباشرة
+     (approvedBy = by)؛ مسار الاعتماد المهيّأ wfState يضيف approvals[] بمستوياته.
+   الحالة غير المعروفة: الدوال القائمة (cvLive/dsLive/jeLive) لا ترحّلها ⇒ «غير مرحّل» (other) بنصها كما هو، بلا شريط.
+   ============================================================ */
+export const FIN_ST = Object.freeze({
+  posted: { ar: 'مرحّل', en: 'Posted', badge: 'b-mint' },
+  pending: { ar: 'بانتظار الاعتماد', en: 'Awaiting approval', badge: 'b-amber' },
+  rejected: { ar: 'مرفوض', en: 'Rejected', badge: 'b-rose' },
+  withdrawn: { ar: 'مسحوب', en: 'Withdrawn', badge: 'b-dim' },
+  other: { ar: 'غير مرحّل', en: 'Not posted', badge: 'b-dim' },
+});
+export const FIN_ORDER = ['pending', 'posted', 'rejected', 'withdrawn', 'other'];
+/** الحالة كما تقرؤها cvLive/dsLive/jeLive: بلا status أو 'posted' ⇒ مرحّل */
+export const finState = (r) => { const s = r && r.status; if (!s || s === 'posted') return 'posted'; return ['pending', 'rejected', 'withdrawn'].includes(s) ? s : 'other'; };
+/** مرّ السجل (أو يمر) باعتماد غير منشئه؟ — سند الصرف وأمر الصرف: معلّق/مرفوض/مسحوب، أو 'posted' بلا selfPosted (اعتمده غيره؛ سند المالك المباشر بلا اعتماد) */
+export const cvHadAppr = (r) => { const st = finState(r); if (st === 'other') return false; return st !== 'posted' || (!!r && r.status === 'posted' && !r.selfPosted); };
+export const dsHadAppr = cvHadAppr;
+/** القيد اليدوي: معلّق/مرفوض، أو له مستويات اعتماد، أو اعتمده غير منشئه (approvedBy ≠ by؛ قيد المالك يُكتب approvedBy = by) */
+export const jeHadAppr = (j) => { const st = finState(j); if (st === 'other') return false;
+  return st !== 'posted' || ((j && j.approvals) || []).length > 0 || !!(j && j.status === 'posted' && j.approvedBy && j.approvedBy !== j.by); };
+/** شريط المراحل: بانتظار الاعتماد ← معتمد ومرحّل — فقط لما مرّ بالاعتماد؛ غيره «مسجّل ومرحّل» بلا شريط (steps = null).
+    «مرفوض»/«مسحوب» استثناء بجانب الشريط يقف عند الاعتماد. wf (اختياري، wfState القائم للقيود): «المستوى n/m» وهو معلّق. */
+export function finStepsOf(r, had, wf) {
+  const st = finState(r);
+  if (!had) return { state: st, steps: null, exc: null, tier: null };
+  const L = { appr: ['بانتظار الاعتماد', 'Awaiting approval'], posted: ['معتمد ومرحّل', 'Approved & posted'] };
+  const tier = st === 'pending' && wf && (wf.req || []).length ? { n: (wf.done || []).length + 1, of: wf.req.length, label: (wf.next && wf.next.label) || '' } : null;
+  return { state: st, steps: stepList(['appr', 'posted'], L, st === 'posted' ? 1 : 0), exc: st === 'rejected' || st === 'withdrawn' ? st : null, tier };
+}
+export const cvStepsOf = (v) => finStepsOf(v, cvHadAppr(v));
+export const dsStepsOf = (x) => finStepsOf(x, dsHadAppr(x));
+export const jeStepsOf = (j, wf) => finStepsOf(j, jeHadAppr(j), wf);
+
+/* أنواع السند (App.jsx CV_KIND) ونوع الجهة (CashVouchers.jsx PT) — بأسمائها القائمة */
+export const CV_KINDS = Object.freeze({ rv: { ar: 'سند قبض', en: 'Receipt voucher', badge: 'b-mint' }, pv: { ar: 'سند صرف', en: 'Payment voucher', badge: 'b-rose' }, ov: { ar: 'سند مقاصّة', en: 'Offset voucher', badge: 'b-amber' }, tv: { ar: 'سند تحويل', en: 'Transfer voucher', badge: 'b-sky' } });
+export const CV_PT = Object.freeze({ cust: ['عميل', 'Customer'], sup: ['مورد', 'Supplier'], acc: ['حساب من الدليل', 'Account from chart'], emp: ['موظف', 'Employee'], tv: ['تحويل بين الحسابات', 'Transfer between accounts'], ov: ['مقاصّة', 'Offset'] });
+export const cvPtOf = (v) => (v && (v.kind === 'tv' || v.kind === 'ov') ? v.kind : ((v && v.party) || {}).t || '');
+/** المخصّص على الفواتير و«على الحساب» (عرض فقط: amount − Σ alloc) */
+export const cvAllocSum = (v) => r2(((v && v.alloc) || []).reduce((t, x) => t + (Number(x && x.amount) || 0), 0));
+/* طريقة أمر الصرف (Treasury.jsx) وطريقة دفع السند (CashVouchers.jsx) */
+export const DS_METHOD = Object.freeze({ cash: ['نقداً', 'Cash'], bank_transfer: ['تحويل بنكي', 'Bank transfer'], cheque: ['شيك', 'Cheque'] });
+export const CV_PM = Object.freeze({ cash: ['نقدًا', 'Cash'], bank: ['تحويل بنكي', 'Bank transfer'], cheque: ['شيك', 'Cheque'] });
+
+/* نوع القيد اليدوي — كما يسمّيه المحرك (App.jsx buildAccounting: src) */
+export const JE_KIND = Object.freeze({ man: { ar: 'قيد يدوي', en: 'Manual entry', badge: 'b-sky' }, open: { ar: 'قيد افتتاحي', en: 'Opening entry', badge: 'b-violet' }, vatc: { ar: 'إقفال ضريبي', en: 'VAT close', badge: 'b-amber' }, vatp: { ar: 'سداد ضريبة', en: 'VAT payment', badge: 'b-amber' }, mzs: { ar: 'مبيعات مستوردة', en: 'Imported sales', badge: 'b-dim' } });
+export const jeKind = (j) => (!j ? 'man' : j.opening ? 'open' : j.vatClose ? 'vatc' : j.vatPay ? 'vatp' : j.mizanSales ? 'mzs' : 'man');
+/** مجموع المدين والدائن (jeAmt القائمة = Σ المدين مقرّبًا) والتوازن */
+export const jeTotals = (j) => { const L = (j && j.lines) || []; const d = r2(L.reduce((t, l) => t + (Number(l && l.debit) || 0), 0)), c = r2(L.reduce((t, l) => t + (Number(l && l.credit) || 0), 0)); return { d, c, ok: Math.abs(d - c) < 0.005 }; };
+/** القيد العكسي القائم لهذا القيد (غير المرفوض) — كما في شاشة القيود اليومية */
+export const jeReversalOf = (list, j) => (list || []).find(x => x && j && x.reverses === j.id && x.status !== 'rejected') || null;
+/** في الشهر الحالي (YYYY-MM) */
+export const inMonth = (d, td) => !!d && String(d).slice(0, 7) === String(td || '').slice(0, 7);

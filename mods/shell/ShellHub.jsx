@@ -2,7 +2,7 @@
    يُرسم من Hub في App.jsx فقط حين shellHub(org, hubId) (org.uiShell.v2 === true، مركز «المشتريات» وحده في التجربة).
    الأقسام المعروضة هي نفسها التي يسمح بها دور المستخدم (views المحسوبة في Hub) — لا صلاحية جديدة. */
 import React, { useState } from 'react';
-import { Truck, HardDrive } from 'lucide-react';
+import { Truck, HardDrive, Landmark, Scale } from 'lucide-react';
 import { AppSettingsButton, roleHasTab, ROLES } from '../../App.jsx';
 import { apsHubApp } from '../../settings-registry.js';
 import { TopMenu, L } from './ShellV2.jsx';
@@ -64,4 +64,40 @@ export function InvTopMenu({ cur, onPick, onAct, onHome, badges, mainLabel, end 
   const menus = INV_MENUS.map(m => ({ ...m, items: m.items.map(x => ({ ...x, ...(x.k === 'count' && mainLabel ? { ar: x.ar + mainLabel.ar, en: x.en + mainLabel.en } : {}), ...(B[x.k] ? { badge: B[x.k] } : {}) })) }));
   const pick = (k) => { if (k === '@printStock') return onAct.printStock(); if (k === '@printCount') return onAct.printCount(); onPick(k); };
   return <TopMenu app={{ ar: 'المخزون والمنتجات', en: 'Inventory' }} icon={HardDrive} menus={menus} cur={cur} onPick={pick} onHome={onHome} end={end} />;
+}
+
+/* ============ v56.92 الدفعة 2: إطارا «الخزينة والترحيل» و«المحاسبة» (قسمان في مركز «المالية والمحاسبة» finhub) ============
+   نفس TopMenu (لا نسخة ثانية): الأقسام كما في الشكل القديم بأسمائها وصلاحياتها، والتقارير بنودًا تنفّذ دوال الطباعة القائمة،
+   وقائمة «المالية والمحاسبة» تنقل لبقية أقسام المركز المسموحة لدور المستخدم (views المحسوبة في Hub) — لا صلاحية جديدة. */
+/** أسماء أقسام المركز بالإنجليزية (الأسماء العربية من HUBS.finhub في App.jsx) */
+export const FIN_VIEW_EN = { acct: 'Accounting', treasury: 'Treasury', entities: 'Entities', cardrec: 'Card settlement reconciliation', ibanctl: 'Payment account control' };
+/** قائمة «المالية والمحاسبة»: بقية أقسام المركز (عدا الحالي) — nav: { views, cur, go } من Hub */
+export const finNavMenu = (nav) => { if (!nav || !nav.go) return null; const its = (nav.views || []).filter(v => v.id !== nav.cur).map(v => ({ k: '@hub:' + v.id, ar: v.ar, en: FIN_VIEW_EN[v.id] || v.ar }));
+  return its.length ? { id: 'fin', ar: 'المالية والمحاسبة', en: 'Finance & accounting', items: its } : null; };
+const navPick = (nav, k) => { if (nav && k.startsWith('@hub:')) { nav.go(k.slice(5)); return true; } return false; };
+
+/** «الخزينة والترحيل»: central = نطاق المركز (أوامر الصرف والسندات والكشف كما في الشكل القديم) · onAct: { printTreasury } */
+export function TrsTopMenu({ cur, onPick, onAct, onHome, central, nav, end }) {
+  const menus = [
+    { id: 'docs', ar: 'المستندات', en: 'Documents', items: [{ k: 'in', ar: 'سندات التوريد', en: 'Branch remittances' },
+      ...(central ? [{ k: 'out', ar: 'أوامر الصرف', en: 'Disbursement orders' }, { k: 'cv', ar: 'سندات القبض والصرف', en: 'Receipt & payment vouchers' }] : [])] },
+    ...(central ? [{ id: 'reports', ar: 'التقارير', en: 'Reporting', items: [{ k: 'led', ar: 'كشف حركة الخزينة', en: 'Treasury statement' }, { k: '@printTreasury', ar: 'طباعة كشف حركة الخزينة الرئيسية', en: 'Print the main treasury statement' }] }] : []),
+    finNavMenu(nav)].filter(Boolean);
+  const pick = (k) => { if (navPick(nav, k)) return; if (k === '@printTreasury') return onAct.printTreasury(); onPick(k); };
+  return <TopMenu app={{ ar: 'الخزينة والترحيل', en: 'Treasury' }} icon={Landmark} menus={menus} cur={cur} onPick={pick} onHome={onHome} end={end} />;
+}
+
+/** أسماء أقسام المحاسبة (IT في Accounting.jsx) بالإنجليزية، ومجموعاتها (ACCT_GROUPS) */
+export const ACCT_EN = { jm: 'Manual entries', jr: 'Journal entries', coa: 'Chart of accounts', tb: 'Trial balance', gl: 'General ledger', actmv: 'Account activity', ob: 'Opening balances', fs: 'Financial statements', eqs: 'Changes in equity',
+  cf: 'Cash flows', fcast: 'Cash forecast', bud: 'Budget', anl: 'Analysis & ratios', cc: 'Cost centers', prj: 'Projects', food: 'Branch food cost', apage: 'Supplier aging', arage: 'Customer aging', unbilled: 'Received, not invoiced',
+  vat: 'VAT', vatreg: 'Detailed VAT registers', suprep: 'Supplier purchases by payment method', einv: 'E-invoicing (ZATCA)', zakat: 'Zakat & income tax', bank: 'Bank reconciliation', ast: 'Assets & depreciation', astl: 'App settlements',
+  mclose: 'Close pack', ctrl: 'Controls & audit', lock: 'Month-end close', yend: 'Year-end close', export: 'Export for accountant', mizan: 'Import historical data' };
+export const ACCT_GRP_EN = { daily: 'Daily operations', books: 'Books', reports: 'Reports', close: 'Closing & tax', setup: 'Setup & tools' };
+/** «المحاسبة»: groups = [{ id, ar, items: [{ k, ar }] }] بعد تصفيتها بصلاحيات المستخدم (viewOK) · prints = [{ k, ar, en, on }] */
+export function AcctTopMenu({ groups, cur, onPick, prints, onHome, nav, end }) {
+  const P = (prints || []).filter(Boolean);
+  const menus = [...(groups || []).map(g => ({ id: g.id, ar: g.ar, en: ACCT_GRP_EN[g.id] || g.ar, items: g.items.map(x => ({ ...x, en: ACCT_EN[x.k] || x.ar })) })),
+    ...(P.length ? [{ id: 'print', ar: 'الطباعة', en: 'Print', items: P.map(x => ({ k: '@print:' + x.k, ar: x.ar, en: x.en })) }] : []), finNavMenu(nav)].filter(Boolean);
+  const pick = (k) => { if (navPick(nav, k)) return; if (k.startsWith('@print:')) { const x = P.find(y => y.k === k.slice(7)); return x && x.on(); } onPick(k); };
+  return <TopMenu app={{ ar: 'المحاسبة', en: 'Accounting' }} icon={Scale} menus={menus} cur={cur} onPick={pick} onHome={onHome} end={end} />;
 }
