@@ -5,7 +5,7 @@ import React, { useMemo } from 'react';
 import { Plus } from 'lucide-react';
 import { money, today } from '../../App.jsx';
 import { TX } from '../../i18n.js';
-import { FIN_ST, FIN_ORDER, finState, dsStepsOf, DS_METHOD, withinDays, inMonth, applySearch, recChatter } from '../../ui-shell.js';
+import { FIN_ST, FIN_ORDER, finState, dsStepsOf, DS_METHOD, withinDays, inMonth, applySearch, recChatter, finApprBy } from '../../ui-shell.js';
 import { L, Ltr, ListWorkspace, RecordForm, RecPager, StatusBar, FieldGrid, Chatter, KpiStrip, InfoTip, StBadge, useShellWs, kpiFlt } from './ShellV2.jsx';
 
 const ym = (d) => String(d || '').slice(0, 7);
@@ -56,10 +56,19 @@ export function DsApp({ me, pulse, list, info, acts, onNew, bal, onLedger, canAu
     {r.dsRoute === 'blocked' ? <span className="badge b-amber" data-shv-flag="blocked">{L('يحتاج مراجعة', 'Needs review')}</span> : null}
   </>;
   const hasFlags = (r) => (r.status === 'pending' && r.cashAt) || r.selfPosted || r.lateAppr || (r._unrec && r.status !== 'pending') || r.dsRoute === 'blocked';
+  /** مراجعة التصميم (spec §7.2): الوسوم نفسها نصًا ظاهرًا في سطر فرعي بصف القائمة — بالأهمية (ما يمس النقد أولًا)، والتحذير بنبرة تحذير
+      والمعلوماتي محايد؛ لا معنى في title وحده */
+  const flagLine = (r) => [
+    r._unrec && r.status !== 'pending' && <span key="unrec" className="shv-late" data-shv-flagtx="unrec">{L('سُلِّم نقده ولم يُسترد', 'Cash handed, not recovered')}</span>,
+    r.status === 'pending' && r.cashAt && <span key="handed" className="shv-late" data-shv-flagtx="handed">{L('سُلِّم النقد ', 'Cash handed ')}<Ltr>{r.cashAt}</Ltr></span>,
+    r.dsRoute === 'blocked' && <span key="blocked" className="shv-late" data-shv-flagtx="blocked">{L('يحتاج مراجعة', 'Needs review')}</span>,
+    r.lateAppr && <span key="late" className="shv-dim" data-shv-flagtx="late">{L('اعتماد لاحق — سُلِّم النقد ', 'Late approval — cash handed ')}<Ltr>{r.cashAt || ''}</Ltr></span>,
+    r.selfPosted && <span key="self" className="shv-dim" data-shv-flagtx="self">{L('رحّله المالك بنفسه', 'Posted directly by the owner')}</span>,
+  ].filter(Boolean).reduce((a, x, i) => (i ? [...a, <span key={'s' + i} className="shv-dim"> · </span>, x] : [x]), []);
   const cols = [
-    { k: 'dt', ar: 'التاريخ', en: 'Date', render: r => <span className="shv-no"><span className="num"><Ltr data-shv-date>{r.date || '—'}</Ltr></span>{r.reference ? <small className="num"><Ltr>{r.reference}</Ltr></small> : null}</span> },
+    { k: 'dt', ar: 'التاريخ', en: 'Date', render: r => <span className="shv-no"><span className="shv-code"><Ltr data-shv-date>{r.date || '—'}</Ltr></span>{r.reference ? <small className="shv-code"><Ltr>{r.reference}</Ltr></small> : null}</span> },
     { k: 'cat', ar: 'البند', en: 'Item', render: r => <span><bdi>{catL(r.category) || '—'}</bdi><small className="shv-dim shv-sub"><bdi>{r.beneficiary || ''}</bdi></small></span> },
-    { k: 'st', ar: 'الحالة', en: 'Status', render: r => <span className="shv-stc">{stB(r)}{hasFlags(r) ? <span className="badge b-rose" title={L('وسوم تمس النقد', 'Cash-related flags')} data-shv-flag="any">⚠</span> : null}</span> },
+    { k: 'st', ar: 'الحالة', en: 'Status', render: r => <span><span className="shv-stc">{stB(r)}</span>{hasFlags(r) ? <small className="shv-sub" data-shv-flagline>{flagLine(r)}</small> : null}</span> },
     { k: 'mt', ar: 'الطريقة', en: 'Method', hideM: true, render: r => <span className="badge b-dim">{mL(r.method)}</span> },
     { k: 'by', ar: 'المُنشئ', en: 'Created by', hideM: true, render: r => <span className="shv-dim"><bdi>{r.by || '—'}</bdi></span> },
     // لا مجموع للعمود: القائمة تخلط المعلّق والمرفوض بالمرحّل
@@ -86,6 +95,7 @@ export function DsApp({ me, pulse, list, info, acts, onNew, bal, onLedger, canAu
     const extra = <>
       {S.exc === 'rejected' && <span className="badge b-rose" data-shv-exc="rejected">{L('مرفوض', 'Rejected')}{rec.rejectReason ? <> — <bdi>{rec.rejectReason}</bdi></> : null}</span>}
       {S.exc === 'withdrawn' && <span className="badge b-dim" data-shv-exc="withdrawn">{L('مسحوب', 'Withdrawn')}</span>}
+      {finApprBy(rec) ? <span className="shv-dim" data-shv-apprby>{L('اعتمده: ', 'Approved by: ')}<bdi>{finApprBy(rec)}</bdi></span> : null}
     </>;
     const status = S.steps ? <StatusBar steps={S.steps} extra={extra} /> : <span className="shv-sbw" data-shv-nostatus>{rec._st === 'other' ? <span className="badge b-dim" data-shv-st="other">{L('غير مرحّل', 'Not posted')} · <bdi>{String(rec.status)}</bdi></span> : <span className="badge b-mint" data-shv-st="posted">{L('مسجّل ومرحّل', 'Recorded & posted')}</span>}{extra}</span>;
     return (
@@ -126,7 +136,7 @@ export function DsApp({ me, pulse, list, info, acts, onNew, bal, onLedger, canAu
     // رصيد الخزينة كما في الشكل القديم حرفيًا (الوارد ناقص المنصرف)؛ النقر يفتح «كشف حركة الخزينة» (لا مرشح)
     { id: 'bal', nav: true, ar: 'رصيد الخزينة الرئيسية', en: 'Main treasury balance', value: money(B.balance || 0), tone: 'brass', onClick: onLedger,
       sub: (B.pendCash || 0) > 0 ? { n: money((B.balance || 0) - B.pendCash), ar: 'المتاح بعد المعلّق', en: 'available after pending' } : { ar: 'الوارد ناقص المنصرف', en: 'inflow minus outflow' } },
-    { id: 'pending', ar: 'بانتظار الاعتماد', en: 'Awaiting approval', value: String(P.length), tone: 'amber', sub: { n: tot(P), ar: 'ر.س · لا يُخصم قبل الاعتماد', en: 'SAR · not deducted before approval' }, ...kpiFlt(st, setSt, 'pending') },
+    { id: 'pending', ar: 'بانتظار الاعتماد', en: 'Awaiting approval', value: String(P.length), tone: 'amber', sub: { n: tot(P), ar: 'ر.س · لا يُخصم قبل الاعتماد إلا ما سُلِّم نقده', en: 'SAR · not deducted before approval, except cash already handed' }, ...kpiFlt(st, setSt, 'pending') },
     { id: 'postm', ar: 'مرحّلة هذا الشهر', en: 'Posted this month', value: tot(M), tone: 'rose', sub: { n: M.length, ar: 'أمر بتاريخ قيد هذا الشهر', en: 'orders with an entry date this month' },
       sub2: { ar: 'كل طرق الصرف: نقدًا وتحويل وشيك', en: 'all payment methods: cash, transfer, cheque' }, ...kpiFlt(st, setSt, 'postm') },
     U.length ? { id: 'unrec', ar: 'سُلِّم نقده ولم يُسترد', en: 'Cash handed, not recovered', value: tot(U), tone: 'rose', sub: { n: U.length, ar: 'أمر مرفوض أو مسحوب', en: 'rejected or withdrawn orders' }, ...kpiFlt(st, setSt, 'unrec') }

@@ -8096,8 +8096,10 @@ const b2Seed = (p, on, en) => p.evaluate(([on, en]) => {
     { id: 'bcv8', no: 'PV-000005', kind: 'pv', date: iso(-6), at: at(-6), amount: 75, party: { t: 'sup', key: 'sup:s2', name: N.s2 }, fund: '1101', pm: 'cash', status: 'withdrawn', withdrawnBy: who[1], withdrawnAt: at(-6, '12'), by: who[1], byId: 'u5' },
   ];
   const DS = [
-    { id: 'bds1', date: iso(-1), category: 'صيانة وتشغيل', beneficiary: N.b1, method: 'bank_transfer', reference: 'MNT-12', amount: 900, status: 'pending', by: who[1], byId: 'u5', createdAt: at(-1) },
-    { id: 'bds2', date: iso(-3), category: 'مصاريف إدارية', beneficiary: N.b2, method: 'cash', reference: '', amount: 1200, status: 'posted', approvedBy: who[2], approvedAt: at(-2, '10'), by: who[0], createdAt: at(-3) },
+    { id: 'bds1', date: iso(-1), category: 'صيانة وتشغيل', beneficiary: N.b1, method: 'bank_transfer', reference: 'MNT-12', amount: 900, status: 'pending', cashAt: iso(-1), cashBy: who[1], cashById: 'u5', by: who[1], byId: 'u5', createdAt: at(-1) },
+    { id: 'bds2', date: iso(-3), category: 'مصاريف إدارية', beneficiary: N.b2, method: 'cash', reference: '', amount: 1200, status: 'posted', approvedBy: who[2], approvedAt: at(-2, '10'), lateAppr: true, cashAt: iso(-3), by: who[0], createdAt: at(-3) },
+    // قرار المالك 1: أمر قديم (v56.29–v56.30) مرحّل بلا selfPosted والمعتمد باسم المنشئ ⇒ «اعتمده: …» محايد بلا «رحّله المالك بنفسه» ولا شريط
+    { id: 'bds7', date: iso(-4), category: 'مصاريف إدارية', beneficiary: N.b4, method: 'cash', amount: 140, status: 'posted', approvedBy: who[0], approvedAt: at(-4), postDate: iso(-4), by: who[0], createdAt: at(-4) },
     { id: 'bds3', date: iso(-10), category: 'توريد مواد خام مركزي', beneficiary: N.b3, method: 'cash', reference: 'MK-3', amount: 450, by: who[0], createdAt: at(-10) },
     { id: 'bds4', date: iso(-6), category: 'مصاريف إدارية', beneficiary: N.b4, method: 'cheque', reference: 'CHQ-5', amount: 300, status: 'rejected', rejectedBy: who[2], rejectedAt: at(-5), rejectReason: T('بلا فاتورة', 'No invoice'), by: who[1], byId: 'u5', createdAt: at(-6) },
     { id: 'bds5', date: iso(-2), category: 'صيانة وتشغيل', beneficiary: N.b5, method: 'cash', amount: 220, status: 'posted', selfPosted: true, approvedBy: who[0], approvedAt: at(-2), by: who[0], createdAt: at(-2) },
@@ -8112,6 +8114,8 @@ const b2Seed = (p, on, en) => p.evaluate(([on, en]) => {
     { id: 'bje5', date: iso(-20), title: T('رصيد افتتاحي للصندوق', 'Opening cash balance'), opening: true, by: who[0], createdAt: at(-20), lines: L2('1101', '3101', 10000) },
     { id: 'bje6', date: iso(-1), title: T('عكس: رسوم بنكية', 'Reversal: Bank charges'), reverses: 'bje2', by: who[1], byId: 'u7', createdAt: at(-1, '10'), status: 'pending', lines: L2('1201', '5901', 45) },
     { id: 'bje7', date: iso(-2), title: T('شراء معدات', 'Equipment purchase'), by: who[1], byId: 'u7', createdAt: at(-2), status: 'pending', approvals: [{ tier: 't1', label: T('المحاسب', 'Accountant'), by: who[2], byId: 'u10', role: 'accountant', at: at(-2, '11') }], lines: L2('5901', '1201', 6000) },
+    // قيد عكسي مرحّل (يُعد في مؤشر «قيود عكسية»)، والمعلّق bje6 لا يُعد — قرار المالك 3
+    { id: 'bje9', date: iso(-2), title: T('عكس: تسوية المالك', 'Reversal: Owner adjustment'), reverses: 'bje3', by: who[0], byId: 'u1', createdAt: at(-2, '12'), status: 'posted', approvedBy: who[0], approvedAt: at(-2, '12'), lines: L2('1101', '1201', 3000) },
     { id: 'bje8', date: iso(-45), title: T('قيد قديم بلا حالة', 'Old entry without status'), by: who[0], createdAt: at(-45), lines: L2('5901', '1101', 30) },
   ];
   window.setOrg(o => ({ ...o, wf: { je: { tiers: [{ id: 't1', min: 0, roles: ['accountant'], label: T('المحاسب', 'Accountant') }, { id: 't2', min: 5000, roles: ['finance_department'], label: T('المالية', 'Finance') }] } }, ...(on ? { uiShell: { v2: true } } : {}) }));
@@ -8144,7 +8148,7 @@ test('shell-batch2-92 المفتاح مطفأ ⇒ الخزينة (سندات ا�
     assert.equal(await p.locator('[data-shv-root], [data-shv-top], [data-shv-ws]').count(), 0); assert.equal(await p.locator('.abar').count(), 1); assert.ok(await p.locator('.kpi').count() >= 4);
     assert.equal(await p.locator('button', { hasText: 'المالية والمحاسبة' }).count() + await p.locator('b', { hasText: 'المالية والمحاسبة' }).count() >= 1, true, 'رأس المركز القديم');
     await p.locator('.row button.btn.sm', { hasText: 'أوامر الصرف' }).click(); await p.waitForTimeout(150);
-    assert.equal(await p.locator('table.tb tbody tr').count(), 6, 'جدول أوامر الصرف القديم (كل الأوامر)'); assert.equal(await p.locator('[data-ds-pending]').count(), 1);
+    assert.equal(await p.locator('table.tb tbody tr').count(), 7, 'جدول أوامر الصرف القديم (كل الأوامر)'); assert.equal(await p.locator('[data-ds-pending]').count(), 1);
     await p.locator('[data-tabcv]').click(); await p.waitForSelector('[data-cvlist]'); assert.equal(await p.locator('[data-cvlist] tbody tr').count(), 8, 'جدول السندات القديم (كل السندات)');
     assert.equal(await p.locator('[data-newcv]').count(), 4, 'أزرار السندات الأربعة القديمة');
     for (const v of ['true', 1, false]) { await p.evaluate((v) => window.setOrg(o => ({ ...o, uiShell: { v2: v } })), v); await p.waitForTimeout(150); assert.equal(await p.locator('[data-shv-root]').count(), 0, 'قيمة غير صريحة ' + v); }
@@ -8176,12 +8180,15 @@ test('shell-batch2-92 سندات القبض والصرف: آخر 30 يومًا �
   assert.deepEqual(await p.locator('[data-shv-act]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-act'))), ['ok', 'no'], 'المعتمد غير المنشئ: اعتماد/رفض (لا سحب ولا طباعة قبل الترحيل)');
   await p.locator('[data-shv-act="ok"]').click(); await p.waitForTimeout(250);
   const v2 = await p.evaluate(() => window.cur.cashVouchers.find(v => v.id === 'bcv2')); assert.equal(v2.status, 'posted'); assert.equal(v2.approvedBy, 'مجاهد'); assert.ok(!Object.keys(v2).some(k => k.startsWith('_')), 'لا حقول عرض في البيانات');
-  assert.deepEqual(await b2Steps(p), ['appr+', 'posted*'], 'الشريط يتبع البيانات بعد الحفظ'); assert.equal(await p.locator('[data-shv-act="print"]').count(), 1);
+  // قرار المالك 1: المرحّل بلا دليل صريح (لا مستويات ولا selfPosted) ⇒ بلا شريط، و«اعتمده: <الاسم>» محايد من approvedBy
+  assert.equal(await p.locator('[data-shv-status]').count(), 0, 'لا استنتاج من الأسماء بعد الحفظ'); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: مجاهد');
+  assert.equal(await p.locator('[data-shv-act="print"]').count(), 1);
   // سند قديم بلا حالة ⇒ مسجّل ومرحّل بلا شريط؛ سند المالك المباشر بلا اعتماد وهمي؛ المرفوض والمسحوب استثناء
   const openCard = async (id) => { await p.locator('.shv-bcl').click(); await p.waitForTimeout(80); await p.locator('[data-shv-card="' + id + '"], [data-shv-row="' + id + '"] .shv-open').first().click(); await p.waitForSelector('#shv-rec-title'); };
   await openCard('bcv1'); assert.equal(await p.locator('[data-shv-nostatus] [data-shv-st="posted"]').count(), 1); assert.equal(await p.locator('[data-shv-status]').count(), 0);
-  await openCard('bcv7'); assert.equal(await p.locator('[data-shv-status]').count(), 0); assert.equal(await p.locator('[data-shv-flag="self"]').count(), 1);
-  await openCard('bcv3'); assert.deepEqual(await b2Steps(p), ['appr+', 'posted*']); assert.match(await p.locator('[data-shv-flag="wht"]').innerText(), /40\.00[\s\S]*760\.00/, 'الاستقطاع والصافي ظاهران');
+  assert.equal(await p.locator('[data-shv-apprby]').count(), 0, 'بلا approvedBy لا سطر اعتماد');
+  await openCard('bcv7'); assert.equal(await p.locator('[data-shv-status]').count(), 0); assert.equal(await p.locator('[data-shv-flag="self"]').count(), 1, 'selfPosted صريح');
+  await openCard('bcv3'); assert.equal(await p.locator('[data-shv-status]').count(), 0); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: ليلى'); assert.match(await p.locator('[data-shv-flag="wht"]').innerText(), /40\.00[\s\S]*760\.00/, 'الاستقطاع والصافي ظاهران');
   await openCard('bcv4'); assert.equal(await p.locator('[data-shv-exc="rejected"]').count(), 1); assert.match(await p.locator('[data-shv-exc="rejected"]').innerText(), /مكرر/); assert.equal(await p.locator('[data-shv-act]').count(), 0);
   // «جديد» ⇒ قائمة الأنواع الأربعة ⇒ نافذة السند القائمة نفسها، ولا كتابة بفتحها
   const before = await p.evaluate(() => JSON.stringify(window.cur.cashVouchers));
@@ -8193,14 +8200,28 @@ test('shell-batch2-92 سندات القبض والصرف: آخر 30 يومًا �
 
 test('shell-batch2-92 أوامر الصرف: المراحل من status القائمة، ورصيد الخزينة ظاهر، والإجراءات والجديد بمسارات الشاشة القائمة', async () => {
   const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'ds');
-  assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'أوامر الصرف'); assert.equal(await p.locator('[data-shv-row]').count(), 5, 'آخر 30 يومًا');
+  assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'أوامر الصرف'); assert.equal(await p.locator('[data-shv-row]').count(), 6, 'آخر 30 يومًا');
   assert.match(await p.locator('[data-shv-kpi="bal"]').innerText(), /رصيد الخزينة الرئيسية/); assert.equal(await p.locator('[data-shv-kpi="bal"]').getAttribute('aria-pressed'), null, 'مؤشر تنقّل لا مرشح');
-  assert.match(await p.locator('[data-shv-kpi="pending"]').innerText(), /بانتظار الاعتماد\s*1[\s\S]*900\.00/);
+  assert.match(await p.locator('[data-shv-kpi="pending"]').innerText(), /بانتظار الاعتماد\s*1[\s\S]*900\.00 ر\.س · لا يُخصم قبل الاعتماد إلا ما سُلِّم نقده/, 'قرار المالك 3');
+  // مراجعة التصميم (spec §7.2): الوسوم في صف القائمة نص ظاهر بسطر فرعي — لا ⚠ بمعنى في title وحده؛ التحذير بنبرة تحذير والمعلوماتي محايد
+  assert.equal(await p.locator('[data-shv-flag="any"]').count(), 0);
+  const ftx = async (id) => p.locator('[data-shv-row="' + id + '"] [data-shv-flagtx]').evaluateAll(L => L.map(x => [x.getAttribute('data-shv-flagtx'), x.className, x.innerText.trim(), x.getBoundingClientRect().width > 0 && getComputedStyle(x).visibility === 'visible', !!x.closest('[title]')]));
+  const fh = await ftx('bds1'); assert.equal(fh.length, 1); assert.deepEqual(fh[0].slice(0, 2), ['handed', 'shv-late']); assert.match(fh[0][2], /^سُلِّم النقد \d{4}-\d{2}-\d{2}$/); assert.equal(fh[0][3], true); assert.equal(fh[0][4], false);
+  assert.deepEqual((await ftx('bds2')).map(x => x.slice(0, 2)), [['late', 'shv-dim']]); assert.match((await ftx('bds2'))[0][2], /^اعتماد لاحق — سُلِّم النقد \d{4}/);
+  assert.deepEqual((await ftx('bds5')).map(x => x.slice(0, 3)), [['self', 'shv-dim', 'رحّله المالك بنفسه']]);
+  assert.deepEqual(await ftx('bds7'), [], 'القديم بلا selfPosted: لا وسم «المالك»'); assert.equal(await p.locator('[data-shv-row="bds3"] [data-shv-flagline]').count(), 0);
+  // تعدد الوسوم: الأهم أولًا
+  await p.evaluate(() => window.setOps(o => ({ ...o, disbursements: o.disbursements.map(x => (x.id === 'bds5' ? { ...x, dsRoute: 'blocked' } : x)) }))); await p.waitForTimeout(150);
+  assert.deepEqual((await ftx('bds5')).map(x => x.slice(0, 2)), [['blocked', 'shv-late'], ['self', 'shv-dim']]); assert.match(await p.locator('[data-shv-row="bds5"] [data-shv-flagline]').innerText(), /^يحتاج مراجعة · رحّله المالك بنفسه$/);
+  await p.evaluate(() => window.setOps(o => ({ ...o, disbursements: o.disbursements.map(x => (x.id === 'bds5' ? { ...x, dsRoute: undefined } : x)) }))); await p.waitForTimeout(150);
   await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(100); for (const c of ['pending', 'posted', 'rejected']) assert.equal(await p.locator('[data-shv-col="' + c + '"]').count(), 1, 'عمود ' + c);
   await p.locator('[data-shv-card="bds1"]').click(); await p.waitForSelector('[data-shv-status]'); assert.deepEqual(await b2Steps(p), ['appr*', 'posted']);
   assert.ok((await p.locator('[data-shv-act]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-act')))).includes('ok'));
-  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds2"]').click(); await p.waitForSelector('[data-shv-status]'); assert.deepEqual(await b2Steps(p), ['appr+', 'posted*']);
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds2"]').click(); await p.waitForSelector('[data-shv-status]'); assert.deepEqual(await b2Steps(p), ['appr+', 'posted*'], 'lateAppr صريح من decideDs');
+  assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: ليلى');
   assert.equal(await p.locator('[data-shv-log="audit"]').count(), 1, 'سجل التدقيق بـ targetId');
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds7"]').click(); await p.waitForSelector('[data-shv-nostatus]'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'قديم بلا selfPosted: لا شريط');
+  assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: منى'); assert.equal(await p.locator('[data-shv-flag="self"]').count(), 0); const lg = (await p.locator('[data-shv-log]').allInnerTexts()).join(' | '); assert.match(lg, /اعتمد أمر الصرف/, 'صياغة محايدة في السجل'); assert.doesNotMatch(lg, /المالك/);
   await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds3"]').click(); await p.waitForSelector('[data-shv-nostatus]'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'قديم بلا حالة: لا شريط');
   await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds5"]').click(); await p.waitForSelector('[data-shv-nostatus]'); assert.equal(await p.locator('[data-shv-flag="self"]').count(), 1);
   await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds4"]').click(); await p.waitForSelector('[data-shv-status]'); assert.equal(await p.locator('[data-shv-exc="rejected"]').count(), 1);
@@ -8249,18 +8270,47 @@ test('shell-batch2-92 قرار المالك: مؤشر الصرف بالإجما�
   }
 });
 
+/* مراجعة التصميم (منخفضة) وقرارات المالك 1 و3 بالإنجليزية: رقم المستند/المرجع بـ .shv-code يبدأ من بداية الخلية (لا end كـ .num)،
+   ووسوم أوامر الصرف نصًا ظاهرًا، و«Approved by: <name>» محايدًا، ومؤشر القيود العكسية «posted» */
+test('shell-batch2-92 مراجعة التصميم: محاذاة رقم المستند بالبداية بالإنجليزية، والوسوم نصًا ظاهرًا، و«Approved by» محايد', { timeout: 120000 }, async () => {
+  for (const scr of ['cv', 'ds', 'je']) {
+    const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, scr, { lang: 'en', enData: true });
+    const d = await p.evaluate(() => [...document.querySelectorAll('[data-shv-row] .shv-no')].flatMap(n => [...n.querySelectorAll('.shv-code')].map(c => [Math.round(c.querySelector('bdi').getBoundingClientRect().left - n.getBoundingClientRect().left), getComputedStyle(c).textAlign])));
+    assert.ok(d.length >= 6 && d.every(([x, a]) => Math.abs(x) <= 1 && a === 'start'), scr + ': الرقم والتاريخ/المرجع من بداية الخلية ' + JSON.stringify(d));
+    assert.equal(await p.locator('[data-shv-row] .shv-no .num').count(), 0, scr + ': لا .num في خلية رقم المستند');
+    if (scr === 'ds') {
+      assert.match(await p.locator('[data-shv-row="bds1"] [data-shv-flagline]').innerText(), /^Cash handed \d{4}-\d{2}-\d{2}$/); assert.match(await p.locator('[data-shv-row="bds2"] [data-shv-flagline]').innerText(), /^Late approval — cash handed \d{4}/);
+      assert.match(await p.locator('[data-shv-kpi="pending"]').innerText(), /SAR · not deducted before approval, except cash already handed/);
+      await p.locator('[data-shv-row="bds7"] .shv-open').click(); await p.waitForSelector('#shv-rec-title'); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'Approved by: Mona'); assert.doesNotMatch(await p.locator('.shv-root').innerText(), /owner/i);
+    }
+    if (scr === 'je') {
+      assert.match(await p.locator('[data-shv-kpi="rev"]').innerText(), /^Reversing entries\s*1\s*posted$/);
+      await p.locator('[data-shv-row="bje3"] .shv-open').click(); await p.waitForSelector('#shv-rec-title'); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'Approved by: Mona');
+      assert.doesNotMatch(await p.locator('.shv-root').innerText(), /owner entry|directly/i); assert.equal(await p.locator('[data-shv-new] svg').count(), 1);
+    }
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
 test('shell-batch2-92 القيود اليدوية: المراحل والمستويات، والتوازن، والإجراءات بنوافذ المحاسبة القائمة، وقائمة «المالية والمحاسبة»', async () => {
   const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'je');
   assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'القيود اليدوية'); assert.equal(await p.locator('[data-acct-sum]').count(), 0);
-  assert.equal(await p.locator('[data-shv-row]').count(), 7, 'آخر 30 يومًا (القيد القديم قبل 45 يومًا خارجها)'); assert.match(await p.locator('[data-shv-kpi="pending"]').innerText(), /بانتظار الاعتماد\s*3[\s\S]*8,545\.00/);
-  await p.locator('[data-shv-kpi="rev"]').click(); await p.waitForTimeout(100); assert.deepEqual(await p.locator('[data-shv-row]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-row'))), ['bje6']); await p.locator('[data-shv-kpi="rev"]').click();
+  assert.equal(await p.locator('[data-shv-row]').count(), 8, 'آخر 30 يومًا (القيد القديم قبل 45 يومًا خارجها)'); assert.match(await p.locator('[data-shv-kpi="pending"]').innerText(), /بانتظار الاعتماد\s*3[\s\S]*8,545\.00/);
+  // قرار المالك 3: «قيود عكسية» = المرحّلة وحدها (bje9)، والمعلّق bje6 خارجها — المؤشر والمرشح متطابقان
+  assert.match(await p.locator('[data-shv-kpi="rev"]').innerText(), /^قيود عكسية\s*1\s*مرحّلة$/);
+  await p.locator('[data-shv-kpi="rev"]').click(); await p.waitForTimeout(100); assert.deepEqual(await p.locator('[data-shv-row]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-row'))), ['bje9']); await p.locator('[data-shv-kpi="rev"]').click();
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: o.journalManual.map(j => (j.id === 'bje4' ? { ...j, reverses: 'bje2' } : j)) }))); await p.waitForTimeout(150);
+  assert.match(await p.locator('[data-shv-kpi="rev"]').innerText(), /^قيود عكسية\s*1\s/, 'العكسي المرفوض لا يُعد');
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: o.journalManual.map(j => (j.id === 'bje4' ? { ...j, reverses: undefined } : j)) }))); await p.waitForTimeout(150);
   await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(100);
   await p.locator('[data-shv-card="bje7"]').click(); await p.waitForSelector('[data-shv-status]'); assert.deepEqual(await b2Steps(p), ['appr*', 'posted']);
   assert.match(await p.locator('[data-shv-tier]').innerText(), /2\/2[\s\S]*المالية/, 'المستوى من wfState القائم'); assert.equal(await p.locator('[data-shv-bal="ok"]').count(), 1);
   assert.ok((await p.locator('[data-shv-log="rec"]').allInnerTexts()).some(t => /المحاسب/.test(t)), 'اعتماد المستوى في سجل النشاط');
   const openC = async (id) => { await p.locator('.shv-bcl').click(); await p.waitForTimeout(80); await p.locator('[data-shv-card="' + id + '"]').click(); await p.waitForSelector('#shv-rec-title'); };
-  await openC('bje3'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'قيد المالك المباشر: لا اعتماد وهمي');
-  await openC('bje2'); assert.deepEqual(await b2Steps(p), ['appr+', 'posted*']); assert.equal(await p.locator('[data-shv-flag="reversed"]').count(), 1, 'عكسه بانتظار الاعتماد');
+  // قرار المالك 1: لا حكم «قيد المالك» من تطابق الأسماء — «اعتمده: <الاسم>» محايد، ولا شريط بلا دليل صريح
+  await openC('bje3'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'لا اعتماد وهمي'); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: منى');
+  assert.doesNotMatch(await p.locator('.shv-root').innerText(), /قيد المالك|رحّله مباشرة/);
+  await openC('bje2'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'ولا استنتاج من اختلاف الأسماء'); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: ليلى'); assert.equal(await p.locator('[data-shv-flag="reversed"]').count(), 1, 'عكسه بانتظار الاعتماد');
   assert.equal(await p.locator('[data-shv-act="rev"]').count(), 0, 'لا عكس ثانٍ'); assert.equal(await p.locator('[data-shv-act="copy"]').count(), 1);
   await openC('bje4'); assert.equal(await p.locator('[data-shv-exc="rejected"]').count(), 1); assert.equal(await p.locator('[data-shv-act]').count(), 0);
   // «تعديل» قيد معلّق ⇒ نافذة القيد القائمة (تعديل قيد بانتظار الاعتماد) بلا كتابة
@@ -8270,8 +8320,11 @@ test('shell-batch2-92 القيود اليدوية: المراحل والمستو
   await p.evaluate(() => { const x = document.querySelector('.modal .modal-x, .modal [aria-label="إغلاق"]'); x && x.click(); }); await p.waitForTimeout(100);
   // «اعتماد وترحيل» بمسار decideJe القائم ⇒ مرحّل بالمعتمد
   await p.locator('[data-shv-act="ok"]').click(); await p.waitForTimeout(250); const j1 = await p.evaluate(() => window.cur.journalManual.find(j => j.id === 'bje1'));
-  assert.equal(j1.status, 'posted'); assert.equal(j1.approvedBy, 'مجاهد'); assert.deepEqual(await b2Steps(p), ['appr+', 'posted*']);
-  // «قيد يدوي / افتتاحي» ⇒ نافذة القيد القائمة
+  assert.equal(j1.status, 'posted'); assert.equal(j1.approvedBy, 'مجاهد');
+  // مسار الاعتماد المهيّأ (org.wf.je) يكتب approvals[] بـ wfApprove ⇒ دليل صريح ⇒ الشريط مكتمل، ومعه «اعتمده:» محايدًا
+  assert.ok((j1.approvals || []).length > 0, 'approvals من wfApprove'); assert.deepEqual(await b2Steps(p), ['appr+', 'posted*']); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: مجاهد');
+  // «قيد يدوي / افتتاحي» ⇒ نافذة القيد القائمة (بأيقونة + في النموذج كأوامر الصرف)
+  assert.equal(await p.locator('[data-shv-new] svg').count(), 1, '«جديد» في نموذج القيد بأيقونة +');
   await p.locator('[data-shv-new]').click(); await p.waitForTimeout(150); assert.ok(await p.locator('.modal', { hasText: 'قيد محاسبي يدوي' }).count() >= 1);
   await p.keyboard.press('Escape'); await p.evaluate(() => { const x = document.querySelector('.modal .modal-x, .modal [aria-label="إغلاق"]'); x && x.click(); }); await p.waitForTimeout(100);
   // قائمة «المالية والمحاسبة»: بقية أقسام المركز (لا يظهر القسم الحالي) — تنقل بـ setTab القائم

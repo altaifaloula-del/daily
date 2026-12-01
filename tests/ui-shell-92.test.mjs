@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shellApp, shellHub, SHELL_APPS, FIN_ST, FIN_ORDER, finState, cvHadAppr, dsHadAppr, jeHadAppr, finStepsOf, cvStepsOf, dsStepsOf, jeStepsOf,
-  CV_KINDS, CV_PT, cvPtOf, cvAllocSum, cvPayMonth, DS_METHOD, CV_PM, JE_KIND, jeKind, jeTotals, jeReversalOf, inMonth, withinDays, applySearch, recChatter } from '../ui-shell.js';
+  CV_KINDS, CV_PT, cvPtOf, cvAllocSum, cvPayMonth, DS_METHOD, CV_PM, JE_KIND, jeKind, jeTotals, jeReversalOf, inMonth, withinDays, applySearch, recChatter, finApprBy } from '../ui-shell.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -41,7 +41,12 @@ test('سند القبض/الصرف: بانتظار الاعتماد ← معتم
   for (const v of [{ kind: 'rv' }, { kind: 'pv' }, { kind: 'tv' }, { kind: 'ov', status: 'posted', selfPosted: true }]) { const S = cvStepsOf(v); assert.equal(S.steps, null, JSON.stringify(v)); assert.equal(S.state, 'posted'); assert.equal(S.exc, null); }
   assert.equal(cvHadAppr({ status: 'posted', selfPosted: true, approvedBy: 'م' }), false, 'سند المالك المباشر: لا اعتماد وهمي');
   assert.deepEqual(ids(cvStepsOf({ kind: 'pv', status: 'pending' })), ['appr*', 'posted']);
-  assert.deepEqual(ids(cvStepsOf({ kind: 'pv', status: 'posted', approvedBy: 'س' })), ['appr+', 'posted*'], 'اعتمده غير منشئه (cvApprove)');
+  // قرار المالك 1: المرحّل بلا selfPosted وبلا دليل صريح ⇒ لا شريط ولا تصنيف، و«اعتمده: <الاسم>» محايد
+  assert.equal(cvStepsOf({ kind: 'pv', status: 'posted', approvedBy: 'س', by: 'م' }).steps, null, 'لا استنتاج من اختلاف الأسماء');
+  assert.equal(cvStepsOf({ kind: 'pv', status: 'posted', approvedBy: 'س', by: 'س' }).steps, null, 'ولا من تطابقها');
+  assert.equal(finApprBy({ kind: 'pv', status: 'posted', approvedBy: 'س' }), 'س'); assert.equal(finApprBy({ status: 'pending', approvedBy: 'س' }), ''); assert.equal(finApprBy({ kind: 'rv' }), ''); assert.equal(finApprBy(null), '');
+  assert.deepEqual(ids(cvStepsOf({ kind: 'pv', status: 'posted', approvedBy: 'س', approvals: [{ tier: 't1' }] })), ['appr+', 'posted*'], 'له مستويات اعتماد صريحة ⇒ مرّ بالاعتماد');
+  assert.equal(cvStepsOf({ kind: 'pv', status: 'posted', selfPosted: true, approvals: [{ tier: 't1' }] }).steps, null, 'selfPosted صريح يغلب');
   const rj = cvStepsOf({ kind: 'pv', status: 'rejected', rejectReason: 'خطأ' }); assert.deepEqual(ids(rj), ['appr*', 'posted']); assert.equal(rj.exc, 'rejected');
   const wd = cvStepsOf({ kind: 'pv', status: 'withdrawn' }); assert.deepEqual(ids(wd), ['appr*', 'posted']); assert.equal(wd.exc, 'withdrawn');
   const ot = cvStepsOf({ kind: 'pv', status: 'void' }); assert.equal(ot.steps, null); assert.equal(ot.state, 'other');
@@ -57,18 +62,30 @@ test('أمر الصرف: النمط نفسه من DisbursementForm/decideDs — 
   assert.equal(dsStepsOf({}).steps, null, 'خارج نطاق ضوابط أوامر الصرف ⇒ بلا حالة ⇒ مسجّل ومرحّل');
   assert.equal(dsStepsOf({ status: 'posted', selfPosted: true }).steps, null, 'أمر المالك داخل النطاق ⇒ مرحّل مباشرة');
   assert.deepEqual(ids(dsStepsOf({ status: 'pending', cashAt: '2026-11-01' })), ['appr*', 'posted'], 'سُلِّم النقد قبل الاعتماد: ما زال بانتظار الاعتماد');
-  assert.deepEqual(ids(dsStepsOf({ status: 'posted', approvedBy: 'س', lateAppr: true, cashAt: '2026-11-01' })), ['appr+', 'posted*']);
+  assert.deepEqual(ids(dsStepsOf({ status: 'posted', approvedBy: 'س', lateAppr: true, cashAt: '2026-11-01' })), ['appr+', 'posted*'], 'lateAppr لا تكتبه إلا decideDs عند الاعتماد ⇒ دليل صريح');
+  // قرار المالك 1: أوامر الصرف القديمة (v56.29–v56.30) المرحّلة بلا selfPosted ⇒ نص محايد لا «رحّله المالك بنفسه» ولا شريط
+  const legacy = { status: 'posted', by: 'م', approvedBy: 'م', postDate: '2026-11-02' };
+  assert.equal(dsHadAppr(legacy), false); assert.equal(dsStepsOf(legacy).steps, null); assert.equal(finApprBy(legacy), 'م');
+  assert.equal(recChatter('ds', legacy, []).some(e => /المالك/.test(e.ar) || /owner/i.test(e.en)), false, 'لا ادعاء «المالك» بلا وسم selfPosted');
+  assert.equal(dsStepsOf({ status: 'posted', approvedBy: 'س', by: 'م' }).steps, null, 'لا استنتاج من اختلاف الأسماء');
+  assert.match(rd('mods/acct/Treasury.jsx'), /\.\.\.\(ok \? \{ postDate: td0, \.\.\.\(hd \? \{ lateAppr: true \} : \{\}\) \} : \{\}\)/, 'lateAppr من decideDs وحدها');
   assert.equal(dsStepsOf({ status: 'rejected', cashAt: '2026-11-01' }).exc, 'rejected'); assert.equal(dsStepsOf({ status: 'withdrawn' }).exc, 'withdrawn');
-  assert.equal(dsHadAppr, cvHadAppr);
+  for (const x of [{}, { status: 'pending' }, { status: 'rejected' }, { status: 'withdrawn' }, { status: 'posted', selfPosted: true }, { status: 'posted', approvals: [{}] }, { status: 'void' }]) assert.equal(dsHadAppr(x), cvHadAppr(x), JSON.stringify(x));
   const app = rd('App.jsx');
   assert.match(app, /\.\.\.\(route \? \{ status: direct \? 'posted' : 'pending', \.\.\.\(direct \? \{ approvedBy: me\.name, approvedAt: nowISO\(\), postDate: today\(\), \.\.\.\(jeOwner\(me\) \? \{ selfPosted: true \} : \{\}\) \} : \{\}\) \} : \{\}\) \};/);
   assert.match(rd('mods/acct/Treasury.jsx'), /const st = ok \? 'posted' : withdraw \? 'withdrawn' : 'rejected';/);
 });
 
-test('القيد اليدوي: بانتظار الاعتماد ← معتمد ومرحّل؛ قيد المالك (approvedBy = by) والقديم بلا شريط؛ ومستويات wfState القائمة بجانب الشريط', () => {
+test('القيد اليدوي: بانتظار الاعتماد ← معتمد ومرحّل؛ المرحّل بلا مستويات بلا شريط ولا حكم من الأسماء (قرار المالك 1)؛ ومستويات wfState القائمة بجانب الشريط', () => {
   assert.equal(jeStepsOf({}).steps, null, 'قديم بلا حالة'); assert.equal(jeStepsOf({ status: 'posted', by: 'م', approvedBy: 'م' }).steps, null, 'قيد المالك المباشر (saveJm direct)');
   assert.deepEqual(ids(jeStepsOf({ status: 'pending', by: 'م' })), ['appr*', 'posted']);
-  assert.deepEqual(ids(jeStepsOf({ status: 'posted', by: 'م', approvedBy: 'س' })), ['appr+', 'posted*']);
+  // قرار المالك 1: سيناريو الاسم نفسه لشخصين مختلفين (byId مختلف عن المعتمد) — لا يُعرض «قيد المالك المباشر»
+  const same = { status: 'posted', by: 'سمي', byId: 'u1', approvedBy: 'سمي' };
+  assert.equal(jeHadAppr(same), false); assert.equal(finApprBy(same), 'سمي', '«اعتمده: سمي» محايد');
+  const sc = recChatter('je', same, []); assert.equal(sc.some(e => /المالك|مباشرة/.test(e.ar) || /owner|directly/i.test(e.en)), false, 'لا «رحّله مباشرة (قيد المالك)»');
+  assert.equal(sc.find(e => e.k === 'dc').ar, 'اعتمد القيد'); assert.equal(sc.find(e => e.k === 'dc').who, 'سمي');
+  assert.equal(jeStepsOf({ status: 'posted', by: 'م', approvedBy: 'س' }).steps, null, 'ولا استنتاج من اختلاف الأسماء');
+  assert.doesNotMatch(rd('ui-shell.js'), /approvedBy\s*(===|!==)\s*\w+\.by\b/, 'لا مقارنة أسماء في الحكم');
   assert.deepEqual(ids(jeStepsOf({ status: 'posted', by: 'م', approvedBy: 'م', approvals: [{ tier: 't1' }] })), ['appr+', 'posted*'], 'له مستويات ⇒ مرّ بالاعتماد');
   const rj = jeStepsOf({ status: 'rejected', by: 'م', rejectedBy: 'س' }); assert.equal(rj.exc, 'rejected'); assert.deepEqual(ids(rj), ['appr*', 'posted']);
   assert.equal(jeStepsOf({ status: 'weird' }).state, 'other'); assert.equal(jeHadAppr(null), false);
@@ -78,7 +95,7 @@ test('القيد اليدوي: بانتظار الاعتماد ← معتمد و
   const acc = rd('mods/acct/Accounting.jsx');
   assert.match(acc, /status: direct \? 'posted' : 'pending', \.\.\.\(direct \? \{ approvedBy: me\?\.name \|\| '', approvedAt: nowISO\(\) \} : \{\}\),/, 'قيد المالك: approvedBy = اسمه (= by)');
   assert.match(acc, /status: ok \? 'posted' : 'rejected', \.\.\.\(ok \? \{ approvedBy: me\?\.name \|\| '', approvedAt: nowISO\(\) \} : \{ rejectedBy: me\?\.name \|\| '', rejectedAt: nowISO\(\), rejectReason: reason \}\)/);
-  assert.match(rd('App.jsx'), /const canApproveJe = \(me, j\) => [^\n]*\(!j \|\| \(j\.byId \? j\.byId !== me\.id : j\.by !== me\.name\)\);/, 'لا يعتمد أحد قيدًا أدخله ⇒ approvedBy ≠ by يعني اعتماد غيره');
+  assert.match(rd('App.jsx'), /const canApproveJe = \(me, j\) => [^\n]*\(!j \|\| \(j\.byId \? j\.byId !== me\.id : j\.by !== me\.name\)\);/, 'لا يعتمد أحد قيدًا أدخله');
 });
 
 test('القيد: النوع كما يسمّيه المحرك، والمجاميع والتوازن، والقيد العكسي القائم', () => {
@@ -161,14 +178,14 @@ test('shell-batch2-92 قرار المالك 2026-12-01: «صرف مرحّل هذ
 
 test('سجل النشاط: من حقول السجل القائمة + سجل التدقيق بـ targetId (ومنه «الأصل → الجديد» والمفصول بفواصل)، بلا تكرار للإنشاء', () => {
   const v = { id: 'c1', kind: 'pv', by: 'منى', at: '2026-12-01T09:00:00', status: 'posted', approvedBy: 'سارة', approvedAt: '2026-12-02T09:00:00' };
-  assert.deepEqual(recChatter('cv', v, []).map(e => e.k), ['ap', 'cr']);
+  assert.deepEqual(recChatter('cv', v, []).map(e => e.k), ['ap', 'cr']); assert.equal(recChatter('cv', v, []).find(e => e.k === 'ap').ar, 'اعتمد السند', 'صياغة محايدة');
   assert.deepEqual(recChatter('cv', v, [{ id: 'x', targetId: 'c1', actionType: 'create', title: 'أصدر سند صرف', timestamp: '2026-12-01T09:00:01' }]).map(e => e.k), ['ap', 'ax'], 'الإنشاء من سجل التدقيق وحده');
   assert.equal(recChatter('cv', { ...v, selfPosted: true, approvedBy: 'م' }, []).find(e => e.k === 'sp').ar, 'رحّله المالك بنفسه');
   assert.equal(recChatter('cv', { id: 'c2', status: 'rejected', rejectedBy: 'س', rejectReason: 'مكرر' }, []).find(e => e.k === 'rj').ar, 'رفض السند — مكرر');
   const d = recChatter('ds', { id: 'd1', by: 'م', createdAt: '2026-12-01T08:00:00', cashAt: '2026-12-01', cashBy: 'ل', cashRecAt: '2026-12-01T10:00:00', status: 'rejected', rejectedBy: 'س', rejectedAt: '2026-12-02T08:00:00', recAt: '2026-12-03', recBy: 'ل' }, []);
   assert.deepEqual(d.map(e => e.k), ['rc', 'rj', 'ch', 'cr']); assert.match(d.find(e => e.k === 'ch').ar, /2026-12-01/);
   const j = recChatter('je', { id: 'j1', by: 'م', createdAt: '2026-12-01T08:00:00', status: 'posted', approvedBy: 'م', approvedAt: '2026-12-01T08:00:00' }, []);
-  assert.equal(j.find(e => e.k === 'dp').ar, 'رحّله مباشرة (قيد المالك)');
+  assert.equal(j.find(e => e.k === 'dp'), undefined, 'قرار المالك 1: لا «قيد المالك» من تطابق الأسماء'); assert.equal(j.find(e => e.k === 'dc').ar, 'اعتمد القيد');
   const j2 = recChatter('je', { id: 'j2', by: 'م', status: 'posted', approvedBy: 'س', approvals: [{ tier: 't1', label: 'المحاسب', by: 'ل', at: '2026-12-01T09:00:00' }] }, [{ id: 'e', targetId: 'j0 → j2', actionType: 'update', title: 'عدّل', timestamp: '2026-12-01T07:00:00' }, { id: 'f', targetId: 'j9,j2', title: 'دوري' }, { id: 'g', targetId: 'j22', title: 'غيره' }]);
   assert.deepEqual(j2.map(e => e.k).sort(), ['ae', 'af', 'ap0', 'cr', 'dc'].sort(), 'targetId «الأصل → الجديد» والمفصول بفواصل يطابقان، و j22 لا');
   assert.equal(recChatter('je', { id: 'j3', status: 'rejected', rejectedBy: 'س', rejectReason: 'خطأ حساب' }, []).find(e => e.k === 'rj').ar, 'رفض القيد — خطأ حساب');
@@ -198,4 +215,29 @@ test('حراسة الكود: المفتاح مطفأ ⇒ الشكل القديم
   for (const r of ['firestore.rules', 'firestore.tenant.rules']) assert.doesNotMatch(rd(r), /uiShell/, r);
   // الترجمة: P60 مسجّلة ومولّدة من نصوص الشاشات
   assert.ok(rd('i18n-en/index.js').includes("import * as P60 from './b56-shell-batch2.js'")); assert.match(rd('i18n-en/index.js'), /P58, P59, P60\];/);
+});
+
+test('shell-batch2-92 قرار المالك 3 ومراجعة التصميم: «قيود عكسية» المرحّلة وحدها، وتعليق أوامر الصرف المعلّقة، ووسوم القائمة نصًا ظاهرًا، و.shv-code', () => {
+  const je = rd('mods/shell/JeApp.jsx'), ds = rd('mods/shell/DsApp.jsx'), cv = rd('mods/shell/CvApp.jsx');
+  // المؤشر والمرشح بالمعادلة نفسها: finState posted && reverses
+  assert.match(je, /V = rows\.filter\(r => r\._st === 'posted' && !!r\.reverses\);/);
+  assert.match(je, /\{ id: 'rev', grp: 'fl', ar: 'قيود عكسية مرحّلة', en: 'Posted reversing entries', test: r => r\._st === 'posted' && !!r\.reverses \}/);
+  assert.match(je, /\{ id: 'rev', ar: 'قيود عكسية', en: 'Reversing entries', value: String\(V\.length\), tone: 'sky', sub: \{ ar: 'مرحّلة', en: 'posted' \}/);
+  const L0 = [{ id: 'a' }, { id: 'r1', reverses: 'a', status: 'pending' }, { id: 'r2', reverses: 'a', status: 'rejected' }, { id: 'r3', reverses: 'b', status: 'posted' }, { id: 'r4', reverses: 'c' }, { id: 'r5', reverses: 'd', status: 'void' }];
+  assert.deepEqual(L0.map(j => ({ ...j, _st: finState(j) })).filter(r => r._st === 'posted' && !!r.reverses).map(r => r.id), ['r3', 'r4'], 'المعلّق والمرفوض وغير المعروف مستبعدة');
+  assert.match(ds, /sub: \{ n: tot\(P\), ar: 'ر\.س · لا يُخصم قبل الاعتماد إلا ما سُلِّم نقده', en: 'SAR · not deducted before approval, except cash already handed' \}/);
+  // الوسوم في صف القائمة: نص ظاهر بلا ⚠ ولا title وحده، التحذير بنبرة تحذير والمعلوماتي محايد
+  assert.doesNotMatch(ds, /data-shv-flag="any"/); assert.doesNotMatch(ds, /title=\{L\('وسوم/);
+  for (const k of ['unrec', 'handed', 'blocked']) assert.match(ds, new RegExp('className="shv-late" data-shv-flagtx="' + k + '"'), k + ': تحذير');
+  for (const k of ['late', 'self']) assert.match(ds, new RegExp('className="shv-dim" data-shv-flagtx="' + k + '"'), k + ': معلوماتي محايد');
+  assert.ok(ds.indexOf('data-shv-flagtx="unrec"') < ds.indexOf('data-shv-flagtx="handed"') && ds.indexOf('data-shv-flagtx="blocked"') < ds.indexOf('data-shv-flagtx="late"'), 'الأهم أولًا');
+  // رقم المستند/المرجع بـ .shv-code (محاذاة البداية) في القوائم الثلاث، و«جديد» في نموذج القيد بأيقونة +
+  for (const s of [cv, ds, je]) { assert.match(s, /<span className="shv-no"><span className="shv-code">/); assert.doesNotMatch(s, /<span className="shv-no"><span className="num">/); }
+  assert.match(je, /data-shv-new><Plus size=\{16\} \/>\{L\('قيد يدوي \/ افتتاحي'/);
+  assert.match(rd('styles.js'), /\.shv-no \.shv-code\{[^}]*text-align:start/);
+  // الترجمة
+  const en = rd('i18n-en/b56-shell-batch2.js');
+  for (const k of ['ر.س · لا يُخصم قبل الاعتماد إلا ما سُلِّم نقده', 'قيود عكسية مرحّلة', 'اعتمده:', 'اعتمد القيد', 'اعتمد السند', 'اعتمد أمر الصرف', 'يحتاج مراجعة']) assert.ok(en.includes('"' + k + '":'), 'P60: ' + k);
+  // «اعتمده:» محايد في النماذج الثلاثة
+  for (const s of [cv, ds, je]) assert.match(s, /data-shv-apprby>\{L\('اعتمده: ', 'Approved by: '\)\}<bdi>\{finApprBy\(rec\)\}<\/bdi>/);
 });

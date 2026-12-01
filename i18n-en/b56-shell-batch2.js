@@ -23,7 +23,6 @@ const EN_ = {
 "سُلِّم النقد": "Cash handed",
 "اعتماد لاحق — سُلِّم النقد": "Late approval — cash handed",
 "سُلِّم نقده ولم يُسترد": "Cash handed, not recovered",
-"وسوم تمس النقد": "Cash-related flags",
 "أمر الصرف يُخصم من رصيد الخزينة عند ترحيله. مع ضوابط أوامر الصرف يُنشأ «بانتظار الاعتماد» ويعتمده غير منشئه، ولا يُخصم قبل اعتماده.": "A disbursement order is deducted from the treasury balance when posted. With disbursement controls on, it is created «awaiting approval», approved by someone other than its creator, and not deducted before approval.",
 "أمر صرف جديد": "New disbursement order",
 "أمر صرف من الخزينة": "Treasury disbursement order",
@@ -64,7 +63,7 @@ const EN_ = {
 "قُيِّد بتاريخ الاعتماد": "Entered on the approval date",
 "استُرد": "Recovered",
 "المتاح بعد المعلّق": "available after pending",
-"ر.س · لا يُخصم قبل الاعتماد": "SAR · not deducted before approval",
+"ر.س · لا يُخصم قبل الاعتماد إلا ما سُلِّم نقده": "SAR · not deducted before approval, except cash already handed",
 "مرحّلة هذا الشهر": "Posted this month",
 "أمر بتاريخ قيد هذا الشهر": "orders with an entry date this month",
 "أمر مرفوض أو مسحوب": "rejected or withdrawn orders",
@@ -80,6 +79,12 @@ const EN_ = {
 "تصحيح بقيد عكسي": "corrections by reversal",
 "معتمد ومرحّل": "Approved & posted",
 "الصافي المدفوع": "net paid",
-"كل طرق الصرف: نقدًا وتحويل وشيك": "all payment methods: cash, transfer, cheque"
+"كل طرق الصرف: نقدًا وتحويل وشيك": "all payment methods: cash, transfer, cheque",
+"اعتمده:": "Approved by:",
+"قيود عكسية مرحّلة": "Posted reversing entries",
+"اعتمد السند": "Approved the voucher",
+"اعتمد أمر الصرف": "Approved the disbursement order",
+"اعتمد القيد": "Approved the entry",
+"يحتاج مراجعة": "Needs review"
 };
 export default EN_;

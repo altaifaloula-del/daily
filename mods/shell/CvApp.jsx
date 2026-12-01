@@ -4,7 +4,7 @@
 import React, { useMemo } from 'react';
 import { Download } from 'lucide-react';
 import { money, today } from '../../App.jsx';
-import { FIN_ST, FIN_ORDER, finState, cvStepsOf, CV_KINDS, CV_PT, CV_PM, cvPtOf, cvAllocSum, cvPayMonth, withinDays, inMonth, applySearch, recChatter } from '../../ui-shell.js';
+import { FIN_ST, FIN_ORDER, finState, cvStepsOf, CV_KINDS, CV_PT, CV_PM, cvPtOf, cvAllocSum, cvPayMonth, withinDays, inMonth, applySearch, recChatter, finApprBy } from '../../ui-shell.js';
 import { L, Ltr, ListWorkspace, RecordForm, RecPager, StatusBar, FieldGrid, Chatter, KpiStrip, InfoTip, StBadge, useShellWs, kpiFlt, NewMenu } from './ShellV2.jsx';
 
 const ym = (d) => String(d || '').slice(0, 7);
@@ -52,7 +52,7 @@ export function CvApp({ me, pulse, list, fname, acts, newMenu, onXlsx, canAudit,
   const stB = (r) => <StBadge m={FIN_ST} k={r._st} />;
   const net = (r) => ((Number(r.whtAmt) || 0) > 0 ? <span className="shv-dim" dir={L('rtl', 'ltr')} data-shv-wht>{L('استقطاع ', 'WHT ')}<Ltr>{money(r.whtAmt)}</Ltr>{L(' · صافٍ ', ' · net ')}<Ltr>{money(r2(r.amount - r.whtAmt))}</Ltr></span> : null);
   const cols = [
-    { k: 'no', ar: 'رقم السند', en: 'Voucher no.', render: r => <span className="shv-no"><span className="num"><Ltr>{r.no || '—'}</Ltr></span><small className="num"><Ltr data-shv-date>{r.date || '—'}</Ltr></small></span> },
+    { k: 'no', ar: 'رقم السند', en: 'Voucher no.', render: r => <span className="shv-no"><span className="shv-code"><Ltr>{r.no || '—'}</Ltr></span><small className="shv-code"><Ltr data-shv-date>{r.date || '—'}</Ltr></small></span> },
     { k: 'kd', ar: 'النوع', en: 'Type', render: r => <span className="shv-stc">{kB(r)}{r._st !== 'posted' ? stB(r) : null}</span> },
     { k: 'party', ar: 'الجهة', en: 'Party', render: r => <span><bdi>{partyTxt(r)}</bdi><small className="shv-dim shv-sub">{ptL(r)}{(r.alloc || []).length ? <> · <Ltr>{r.alloc.map(x => x.no).join(', ')}</Ltr></> : null}</small></span> },
     { k: 'by', ar: 'أعدّه', en: 'Prepared by', hideM: true, render: r => <span className="shv-dim"><bdi>{r.by || '—'}</bdi></span> },
@@ -81,6 +81,7 @@ export function CvApp({ me, pulse, list, fname, acts, newMenu, onXlsx, canAudit,
       {S.exc === 'rejected' && <span className="badge b-rose" data-shv-exc="rejected">{L('مرفوض', 'Rejected')}{rec.rejectReason ? <> — <bdi>{rec.rejectReason}</bdi></> : null}</span>}
       {S.exc === 'withdrawn' && <span className="badge b-dim" data-shv-exc="withdrawn">{L('مسحوب', 'Withdrawn')}</span>}
       {rec.selfPosted && <span className="badge b-sky" data-shv-flag="self">{L('رحّله المالك بنفسه', 'Posted directly by the owner')}</span>}
+      {finApprBy(rec) ? <span className="shv-dim" data-shv-apprby>{L('اعتمده: ', 'Approved by: ')}<bdi>{finApprBy(rec)}</bdi></span> : null}
     </>;
     const status = S.steps ? <StatusBar steps={S.steps} extra={extra} /> : <span className="shv-sbw" data-shv-nostatus>{rec._st === 'other' ? <span className="badge b-dim" data-shv-st="other">{L('غير مرحّل', 'Not posted')} · <bdi>{String(rec.status)}</bdi></span> : <span className="badge b-mint" data-shv-st="posted">{L('مسجّل ومرحّل', 'Recorded & posted')}</span>}{extra}</span>;
     const al = rec.alloc || []; const onAcc = r2(rec.amount - rec._al);

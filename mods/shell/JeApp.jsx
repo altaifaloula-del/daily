@@ -3,10 +3,10 @@
    (acts(j) تُبنى هناك بشروط «القيود اليومية» ونافذة «قيود بانتظار الاعتماد» حرفيًا: decideJe/editJm/delPendJe/reverseJe/copyJm،
    و«جديد» = نافذة القيد اليدوي القائمة). لا كتابة ولا حقل ولا حالة جديدة. معطّل افتراضيًا (org.uiShell.v2). */
 import React, { useMemo } from 'react';
-import { RotateCcw, ClipboardCheck, Lock } from 'lucide-react';
+import { RotateCcw, ClipboardCheck, Lock, Plus } from 'lucide-react';
 import { money, today } from '../../App.jsx';
 import { TX, isEn, trWord } from '../../i18n.js';
-import { FIN_ST, FIN_ORDER, finState, jeStepsOf, JE_KIND, jeKind, jeTotals, jeReversalOf, withinDays, inMonth, applySearch, recChatter } from '../../ui-shell.js';
+import { FIN_ST, FIN_ORDER, finState, jeStepsOf, JE_KIND, jeKind, jeTotals, jeReversalOf, withinDays, inMonth, applySearch, recChatter, finApprBy } from '../../ui-shell.js';
 import { L, Ltr, ListWorkspace, RecordForm, RecPager, StatusBar, FieldGrid, Chatter, KpiStrip, InfoTip, StBadge, useShellWs, kpiFlt } from './ShellV2.jsx';
 
 const ym = (d) => String(d || '').slice(0, 7);
@@ -32,7 +32,8 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
       { id: 'rejected', grp: 'st', ar: 'مرفوضة', en: 'Rejected', test: r => r._st === 'rejected' },
       { id: 'postm', grp: 'km', ar: 'مرحّلة بتاريخ هذا الشهر', en: 'Posted, dated this month', test: r => r._st === 'posted' && inMonth(r.date, td) },
       ...Object.keys(JE_KIND).map(k => ({ id: 'k_' + k, grp: 'kd', ar: JE_KIND[k].ar, en: JE_KIND[k].en, test: r => r._k === k })),
-      { id: 'rev', grp: 'fl', ar: 'قيود عكسية', en: 'Reversing entries', test: r => !!r.reverses },
+      // قرار المالك 3: المؤشر والمرشح للقيود العكسية المرحّلة وحدها (المعلّق والمرفوض لم يصحّحا شيئًا في الدفاتر)
+      { id: 'rev', grp: 'fl', ar: 'قيود عكسية مرحّلة', en: 'Posted reversing entries', test: r => r._st === 'posted' && !!r.reverses },
       { id: 'recur', grp: 'fl', ar: 'من قيد دوري', en: 'From a recurring entry', test: r => !!r.recurId },
       { id: 'unbal', grp: 'fl', ar: 'غير متوازنة', en: 'Unbalanced', test: r => !r._t.ok },
     ],
@@ -63,7 +64,7 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
   </>;
   const hasFlags = (r) => !r._t.ok || r.reverses || r._rev || r.replaces || r.recurId || (locked && locked(r.date));
   const cols = [
-    { k: 'no', ar: 'رقم القيد', en: 'Entry no.', render: r => <span className="shv-no"><span className="num"><Ltr>{r._no || '—'}</Ltr></span><small className="num"><Ltr data-shv-date>{r.date || '—'}</Ltr></small></span> },
+    { k: 'no', ar: 'رقم القيد', en: 'Entry no.', render: r => <span className="shv-no"><span className="shv-code"><Ltr>{r._no || '—'}</Ltr></span><small className="shv-code"><Ltr data-shv-date>{r.date || '—'}</Ltr></small></span> },
     { k: 'title', ar: 'البيان', en: 'Description', render: r => <span><bdi>{titleOf(r)}</bdi><small className="shv-dim shv-sub">{kL(r._k)}{!r._t.ok ? <> · <span className="shv-late">{L('غير متوازن!', 'Unbalanced!')}</span></> : null}</small></span> },
     { k: 'st', ar: 'الحالة', en: 'Status', render: r => <span className="shv-stc">{stB(r)}</span> },
     { k: 'by', ar: 'أدخله', en: 'Entered by', hideM: true, render: r => <span className="shv-dim"><bdi>{r.by || '—'}</bdi></span> },
@@ -81,7 +82,7 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
   const info = <InfoTip title={title}><p>{L('القيود اليدوية والافتتاحية وقيود الضريبة والبنك المسجّلة من المحاسبة. قيد المالك يُرحَّل مباشرة، وقيد غيره ينتظر اعتماد المحاسب أو المالك، ولا يعتمد أحد قيدًا أدخله. المرحّل وحده يدخل الدفاتر، والتصحيح بقيد عكسي لا بالحذف.',
     'Manual, opening, VAT and bank entries recorded from Accounting. The owner’s entry is posted directly; anyone else’s waits for an accountant’s or the owner’s approval, and nobody approves an entry they entered. Only posted entries reach the books; corrections are made with a reversing entry, not by deleting.')}</p></InfoTip>;
   const moreIt = (more || []).filter(Boolean);
-  const newEl = onNew ? <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new>{L('قيد يدوي / افتتاحي', 'Manual / opening entry')}</button> : null;
+  const newEl = onNew ? <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{L('قيد يدوي / افتتاحي', 'Manual / opening entry')}</button> : null;
 
   /* ---------- النموذج ---------- */
   if (rec) {
@@ -93,6 +94,7 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
       {S.exc === 'rejected' && <span className="badge b-rose" data-shv-exc="rejected">{L('مرفوض', 'Rejected')}{rec.rejectReason ? <> — <bdi>{rec.rejectReason}</bdi></> : null}</span>}
       {S.exc === 'withdrawn' && <span className="badge b-dim" data-shv-exc="withdrawn">{L('مسحوب', 'Withdrawn')}</span>}
       {S.tier && <span className="badge b-amber" data-shv-tier>{L('المستوى ', 'Level ')}<Ltr>{S.tier.n + '/' + S.tier.of}</Ltr>{S.tier.label ? <>: <bdi>{S.tier.label}</bdi></> : null}</span>}
+      {finApprBy(rec) ? <span className="shv-dim" data-shv-apprby>{L('اعتمده: ', 'Approved by: ')}<bdi>{finApprBy(rec)}</bdi></span> : null}
     </>;
     const status = S.steps ? <StatusBar steps={S.steps} extra={extra} /> : <span className="shv-sbw" data-shv-nostatus>{rec._st === 'other' ? <span className="badge b-dim" data-shv-st="other">{L('غير مرحّل', 'Not posted')} · <bdi>{String(rec.status)}</bdi></span> : <span className="badge b-mint" data-shv-st="posted">{L('مسجّل ومرحّل', 'Recorded & posted')}</span>}{extra}</span>;
     return (
@@ -114,7 +116,6 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
           <FieldGrid fields={[
             { ar: 'أدخله', en: 'Entered by', v: rec.by ? <bdi>{rec.by}</bdi> : null },
             { ar: 'الحالة', en: 'Status', v: stB(rec) },
-            rec.approvedBy && rec.status === 'posted' && { ar: 'اعتمده', en: 'Approved by', v: <bdi>{rec.approvedBy}</bdi> },
           ]} />
         </div>
         <div className="shv-lines"><h3>{L('أطراف القيد', 'Entry lines')}</h3><div className="tw"><table className="shv-tb sm">
@@ -129,13 +130,13 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
   }
 
   /* ---------- المؤشرات (س2) ---------- */
-  const P = rows.filter(r => r._st === 'pending'), M = rows.filter(r => r._st === 'posted' && inMonth(r.date, td)), R = rows.filter(r => r._st === 'rejected'), V = rows.filter(r => !!r.reverses);
+  const P = rows.filter(r => r._st === 'pending'), M = rows.filter(r => r._st === 'posted' && inMonth(r.date, td)), R = rows.filter(r => r._st === 'rejected'), V = rows.filter(r => r._st === 'posted' && !!r.reverses);
   const tot = (A0) => money(A0.reduce((t, r) => t + r._t.d, 0));
   const kpis = <KpiStrip label={L('مؤشرات القيود اليدوية', 'Manual entry indicators')} items={[
     { id: 'pending', ar: 'بانتظار الاعتماد', en: 'Awaiting approval', value: String(P.length), tone: 'amber', sub: { n: tot(P), ar: 'ر.س · مجموع المدين، لا يدخل الدفاتر قبل الاعتماد', en: 'SAR · total debit, not in the books before approval' }, ...kpiFlt(st, setSt, 'pending') },
     { id: 'postm', ar: 'مرحّلة بتاريخ هذا الشهر', en: 'Posted, dated this month', value: String(M.length), tone: 'brass', sub: { n: tot(M), ar: 'ر.س · مجموع المدين', en: 'SAR · total debit' }, ...kpiFlt(st, setSt, 'postm') },
     { id: 'rejected', ar: 'مرفوضة', en: 'Rejected', value: String(R.length), tone: 'rose', sub: { ar: 'قيد لا يدخل الدفاتر', en: 'entries kept out of the books' }, ...kpiFlt(st, setSt, 'rejected') },
-    { id: 'rev', ar: 'قيود عكسية', en: 'Reversing entries', value: String(V.length), tone: 'sky', sub: { ar: 'تصحيح بقيد عكسي', en: 'corrections by reversal' }, ...kpiFlt(st, setSt, 'rev') },
+    { id: 'rev', ar: 'قيود عكسية', en: 'Reversing entries', value: String(V.length), tone: 'sky', sub: { ar: 'مرحّلة', en: 'posted' }, ...kpiFlt(st, setSt, 'rev') },
   ]} />;
   const emptyAll = <><b>{L('لا قيود يدوية بعد.', 'No manual entries yet.')}</b><p>{L('القيود تتولّد تلقائيًا من عملياتك؛ القيد اليدوي للتسويات والأرصدة الافتتاحية.', 'Entries are generated automatically from your operations; manual entries are for adjustments and opening balances.')}</p></>;
   return <ListWorkspace ws={ws} crumb={{ ar: 'القيود اليدوية', en: 'Manual entries' }} info={info} onNew={onNew} newLabel={L('قيد يدوي / افتتاحي', 'Manual / opening entry')} defs={defs} kpis={kpis}

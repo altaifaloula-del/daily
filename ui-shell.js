@@ -264,16 +264,16 @@ export function recChatter(kind, rec, audit, opt) {
     const cv = kind === 'cv';
     if (!hasCreate && (rec.by || rec.at || rec.createdAt)) out.push(ev('cr', rec.at || rec.createdAt || rec.date, rec.by, cv ? 'أصدر السند' : 'أصدر أمر الصرف', cv ? 'Issued the voucher' : 'Issued the disbursement order', 'create'));
     if (!cv && rec.cashAt && rec.cashBy) out.push(ev('ch', rec.cashRecAt || rec.cashAt, rec.cashBy, 'سجّل تسليم النقد قبل الاعتماد (' + rec.cashAt + ')', 'Recorded the cash handover before approval (' + rec.cashAt + ')', 'pay'));
-    if (rec.selfPosted) out.push(ev('sp', rec.approvedAt, rec.approvedBy, 'رحّله المالك بنفسه', 'Posted directly by the owner', 'approve'));
-    else if (rec.approvedBy && rec.status === 'posted') out.push(ev('ap', rec.approvedAt, rec.approvedBy, cv ? 'اعتمد السند ورحّله' : 'اعتمد أمر الصرف ورحّله', cv ? 'Approved and posted the voucher' : 'Approved and posted the disbursement order', 'approve'));
+    if (rec.selfPosted) out.push(ev('sp', rec.approvedAt, rec.approvedBy, 'رحّله المالك بنفسه', 'Posted directly by the owner', 'approve'));   // وسم صريح يكتبه الحفظ
+    else if (rec.approvedBy && rec.status === 'posted') out.push(ev('ap', rec.approvedAt, rec.approvedBy, cv ? 'اعتمد السند' : 'اعتمد أمر الصرف', cv ? 'Approved the voucher' : 'Approved the disbursement order', 'approve'));   // قرار المالك 1: صياغة محايدة
     if (rec.rejectedBy) out.push(ev('rj', rec.rejectedAt, rec.rejectedBy, (cv ? 'رفض السند' : 'رفض أمر الصرف') + (rec.rejectReason ? ' — ' + rec.rejectReason : ''), (cv ? 'Rejected the voucher' : 'Rejected the disbursement order') + (rec.rejectReason ? ' — ' + rec.rejectReason : ''), 'reject'));
     if (rec.withdrawnBy) out.push(ev('wd', rec.withdrawnAt, rec.withdrawnBy, cv ? 'سحب السند' : 'سحب أمر الصرف', cv ? 'Withdrew the voucher' : 'Withdrew the disbursement order', 'close'));
     if (!cv && rec.recAt) out.push(ev('rc', rec.recAt, rec.recBy, 'سجّل استرداد النقد إلى الخزينة', 'Recorded the cash recovery to the treasury', 'receive'));
   } else if (kind === 'je') {
-    /* v56.92: القيد اليدوي (Accounting.jsx: saveJm/decideJe/reverseJe) — approvedBy === by ⇒ رُحّل مباشرة (قيد المالك؛ لا يعتمد أحد قيدًا أدخله) */
+    /* v56.92: القيد اليدوي (Accounting.jsx: saveJm/decideJe/reverseJe) — قرار المالك 1: «اعتمد القيد» محايدًا من approvedBy، بلا حكم «قيد المالك» من تطابق الأسماء */
     if (!hasCreate && (rec.by || rec.createdAt)) out.push(ev('cr', rec.createdAt || rec.date, rec.by, rec.reverses ? 'أنشأ القيد العكسي' : 'أدخل القيد', rec.reverses ? 'Created the reversing entry' : 'Entered the entry', 'create'));
     (rec.approvals || []).forEach((a, i) => a && out.push(ev('ap' + i, a.at, a.by, 'اعتمد المستوى «' + (a.label || a.tier || '') + '»', 'Approved level «' + (a.label || a.tier || '') + '»', 'approve')));
-    if (rec.status === 'posted' && rec.approvedBy) out.push(rec.approvedBy === rec.by ? ev('dp', rec.approvedAt, rec.approvedBy, 'رحّله مباشرة (قيد المالك)', 'Posted it directly (owner entry)', 'approve') : ev('dc', rec.approvedAt, rec.approvedBy, 'اعتمد القيد ورحّله', 'Approved and posted the entry', 'approve'));
+    if (rec.status === 'posted' && rec.approvedBy) out.push(ev('dc', rec.approvedAt, rec.approvedBy, 'اعتمد القيد', 'Approved the entry', 'approve'));
     if (rec.status === 'rejected' && rec.rejectedBy) out.push(ev('rj', rec.rejectedAt, rec.rejectedBy, 'رفض القيد' + (rec.rejectReason ? ' — ' + rec.rejectReason : ''), 'Rejected the entry' + (rec.rejectReason ? ' — ' + rec.rejectReason : ''), 'reject'));
   }
   auditRows(hits).forEach(x => out.push(x));
@@ -294,7 +294,7 @@ export const withinDays = (d, td, n) => { const a = Date.parse(String(d || '').s
      أو 'rejected' أو 'withdrawn'؛ وسند المالك 'posted' مباشرة بوسم selfPosted.
    • أمر الصرف (App.jsx DisbursementForm/dsLive، وmods/acct/Treasury.jsx decideDs): النمط نفسه بنطاق org.dsRoute.
    • القيد اليدوي (mods/acct/Accounting.jsx saveJm/decideJe، وApp.jsx jeLive): 'pending' ← 'posted' أو 'rejected'؛ قيد المالك 'posted' مباشرة
-     (approvedBy = by)؛ مسار الاعتماد المهيّأ wfState يضيف approvals[] بمستوياته.
+     (approvedBy = اسمه)؛ مسار الاعتماد المهيّأ wfState يضيف approvals[] بمستوياته. (قرار المالك 1: لا يُستنتج «قيد المالك» من تطابق الأسماء.)
    الحالة غير المعروفة: الدوال القائمة (cvLive/dsLive/jeLive) لا ترحّلها ⇒ «غير مرحّل» (other) بنصها كما هو، بلا شريط.
    ============================================================ */
 export const FIN_ST = Object.freeze({
@@ -307,12 +307,19 @@ export const FIN_ST = Object.freeze({
 export const FIN_ORDER = ['pending', 'posted', 'rejected', 'withdrawn', 'other'];
 /** الحالة كما تقرؤها cvLive/dsLive/jeLive: بلا status أو 'posted' ⇒ مرحّل */
 export const finState = (r) => { const s = r && r.status; if (!s || s === 'posted') return 'posted'; return ['pending', 'rejected', 'withdrawn'].includes(s) ? s : 'other'; };
-/** مرّ السجل (أو يمر) باعتماد غير منشئه؟ — سند الصرف وأمر الصرف: معلّق/مرفوض/مسحوب، أو 'posted' بلا selfPosted (اعتمده غيره؛ سند المالك المباشر بلا اعتماد) */
-export const cvHadAppr = (r) => { const st = finState(r); if (st === 'other') return false; return st !== 'posted' || (!!r && r.status === 'posted' && !r.selfPosted); };
-export const dsHadAppr = cvHadAppr;
-/** القيد اليدوي: معلّق/مرفوض، أو له مستويات اعتماد، أو اعتمده غير منشئه (approvedBy ≠ by؛ قيد المالك يُكتب approvedBy = by) */
-export const jeHadAppr = (j) => { const st = finState(j); if (st === 'other') return false;
-  return st !== 'posted' || ((j && j.approvals) || []).length > 0 || !!(j && j.status === 'posted' && j.approvedBy && j.approvedBy !== j.by); };
+/** مرّ السجل (أو يمر) بمرحلة الاعتماد؟ — قرار المالك 1 (v56.92): لا حكم من مقارنة الأسماء (approvedBy === by) إطلاقًا.
+   الشريط فقط بدليل صريح من حقول قائمة: معلّق/مرفوض/مسحوب، أو له مستويات اعتماد approvals[] (wfApprove)،
+   أو (أمر الصرف) lateAppr الذي لا تكتبه إلا decideDs عند الاعتماد. selfPosted صريح ⇒ رُحّل مباشرة بلا شريط.
+   المرحّل بلا selfPosted وبلا دليل صريح (ومنه أوامر الصرف القديمة v56.29–v56.30 بلا selfPosted) ⇒ لا شريط ولا تصنيف،
+   ويُعرض «اعتمده: <الاسم>» محايدًا من approvedBy (finApprBy). */
+const hadExplicit = (r) => { if (!r) return false; const st = finState(r); if (st === 'other') return false; if (st !== 'posted') return true;
+  if (r.selfPosted) return false; return (r.approvals || []).length > 0; };
+export const cvHadAppr = (r) => hadExplicit(r);
+export const dsHadAppr = (x) => hadExplicit(x) || !!(x && finState(x) === 'posted' && !x.selfPosted && x.lateAppr === true);
+/** القيد اليدوي: معلّق/مرفوض، أو له مستويات اعتماد approvals[] — لا حقل صريح غيرها يميّز قيد المالك من المعتمد (saveJm/decideJe يكتبان approvedBy كليهما) */
+export const jeHadAppr = (j) => hadExplicit(j);
+/** «اعتمده: <الاسم>» محايدًا — approvedBy كما هو للمرحّل، بلا تصنيف مالك/مباشر من الاسم */
+export const finApprBy = (r) => (r && r.approvedBy && finState(r) === 'posted' ? String(r.approvedBy) : '');
 /** شريط المراحل: بانتظار الاعتماد ← معتمد ومرحّل — فقط لما مرّ بالاعتماد؛ غيره «مسجّل ومرحّل» بلا شريط (steps = null).
     «مرفوض»/«مسحوب» استثناء بجانب الشريط يقف عند الاعتماد. wf (اختياري، wfState القائم للقيود): «المستوى n/m» وهو معلّق. */
 export function finStepsOf(r, had, wf) {
