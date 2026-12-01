@@ -19419,7 +19419,16 @@ function invDelUnlink(d, invId) {
   return { next: { ...d, purchaseOrders }, hits };
 }
 const invDelUnlinkTxt = (hits) => (hits || []).map(h => (h.poNo || h.poId) + (h.grns.length ? ' (' + h.grns.join('، ') + ')' : '')).join(' · ');
-export { invDelUnlink, invDelUnlinkTxt };
+/* v56.91 (قرار المالك 2026-12-01، 3): فاتورة استلام مباشر مطابق (saveRecv: الفاتورة تحمل poId وحركات الشراء في stockMoves/whMoves تحمل invoiceId)
+   لا تُحذف — قيود الجرد المستمر تتجاوز حركة الشراء التي عليها invoiceId (قيد الفاتورة يرسملها)، فحذفها يُسقط رسملة المخزون كليًا.
+   يقتصر على فواتير أوامر الشراء (poId) كما نص القرار؛ فاتورة الفحص المربوطة بـ grnRefs (حركاتها grnRef بلا invoiceId) والمستوردة بلا حركات ⇒ false. */
+const invHasStockLink = (ops, invId) => {
+  if (!invId) return false; const inv = ((ops && ops.invoices) || []).find(x => x && x.id === invId);
+  if (!inv || !inv.poId) return false;
+  return [...((ops && ops.stockMoves) || []), ...((ops && ops.whMoves) || [])].some(m => m && m.kind === 'purchase' && m.invoiceId === invId);
+};
+const INV_STOCK_LINK_MSG = 'الفاتورة مرتبطة باستلام مخزني مطابق — لا تُحذف. صحّحها بإشعار دائن';
+export { invDelUnlink, invDelUnlinkTxt, invHasStockLink, INV_STOCK_LINK_MSG };
 export { FI_KINDS, FI_CASH_ADV,FI_VOID_MIN, FI_AR, FI_MSG, FI_MONTH_MSG, FI_ROLE_MSG, FI_VOIDED_MSG, FI_TRS_NEED_MSG, finImmutOn, fiVoided, fiLive, fiPaidMonth, fiClass, fiLocked, fiHeld, fiSame, fiIsVoidOf, fiCanVoid, fiVoidOf, fiVoidApply, fiReversal, fiRevOk, fiBlock, fiBlockMsg, fiToggleOrg, fiTrsToggleOrg };
 let _opstChain = Promise.resolve();
 const opstQueue = (before, after) => { _opstChain = _opstChain.then(() => opstMirror(before, after)).catch((e) => { opstMirrorLog({ fail: 1, lastErr: 'throw:' + ((e && e.code) || 'error'), failIds: [] }); return null; }); return _opstChain; };

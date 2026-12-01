@@ -17,9 +17,9 @@ const tb = (A) => { const t = {}; A.entries.forEach(e => e.lines.forEach(l => { 
 const near = (a, b, msg) => assert.ok(Math.abs((a || 0) - b) < 0.011, (msg || '') + ` — المتوقع ${b} والفعلي ${a || 0}`);
 
 // نسخة حرفية من شرط grnsToBill في mods/inv/Suppliers.jsx (الشاشة القائمة) — وفحص نصي أدناه يضمن بقاءها مطابقة.
-// legacyVal = القيمة المقصودة Σ acc × price (عمود الشاشة نفسه يعرض 0.00 لأن sum لا يمرر الفهرس k — علة قائمة مرفوعة للمنسق، خارج هذا الإصلاح)
+// legacyVal = عمود «القيمة بسعر الأمر» في القائمة نفسها بعد إصلاح v56.91 (كان 0.00 دائمًا لأن sum لا يمرر الفهرس k) — وفحص نصي أدناه يضمن مطابقته
 const grnsToBill = (p2) => (p2.grns || []).filter(g => g.status === 'done' && !g.invoiceId && !(p2.pinv && (p2.pinv.grnRefs || []).includes(g.id)) && g.lines.some((l, k) => ((g.qc.lines[k] || {}).acc || 0) > 0));
-const legacyVal = (p2) => grnsToBill(p2).reduce((t, g) => t + g.lines.reduce((s, l, k) => s + ((g.qc.lines[k] || {}).acc || 0) * (Number(l.price) || 0), 0), 0);
+const legacyVal = (p2) => grnsToBill(p2).reduce((s, g) => s + g.lines.reduce((t, l, k) => t + (((g.qc.lines[k] || {}).acc || 0) * (Number(l.price) || 0)), 0), 0);
 
 const org = { company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'فرع', isActive: true }], taxCfg: { enabled: true, rate: 15 },
   items: [{ id: 'i1', name: 'زيت', unit: 'لتر', type: 'stock' }, { id: 'i2', name: 'أرز', unit: 'كجم', type: 'stock' }], suppliers: [{ id: 's1', name: 'مورد' }],
@@ -111,8 +111,45 @@ test('الكود: delInv يفك الربط داخل commit الحذف نفسه،
   assert.match(f, /commit\(d => \(\{\s*\.\.\.invDelUnlink\(d, inv\.id\)\.next,\s*invoices: \(d\.invoices \|\| \[\]\)\.filter\(x => x\.id !== inv\.id\)/, 'فك الربط والحذف في commit واحد');
   for (const g of ["if (!canDelInv(inv))", 'invPaidSum(inv) > 0 || branchPaid(inv.id) > 0', 'periodLocked(org, d0)', 'finImmutOn(org) && invAllocPaid(inv)', "(typed || '').trim() !== String(inv.invoiceNo || '').trim()", "need: 'edit', perm: { kind: 'inv', rec: inv }"])
     assert.ok(f.includes(g), 'الحراسة باقية: ' + g);
-  assert.ok(f.includes("details: snapshot + (ulk ? ' · فُكّ الربط: ' + ulk : '')"), 'السجل يذكر الأوامر والاستلامات المفكوكة');
+  assert.ok(f.includes("details: snapshot + (ulk ? ' · فُكّ الربط: ' + ulk + (twin ? ' (لا ينتقل ربط الاستلام إلى التوأم)' : '') : '') + (twin ? ' · السدادات الموزّعة إلى التوأم: ' + (twin.invoiceNo || twin.id) : '')"), 'السجل يذكر الأوامر والاستلامات المفكوكة وأن الربط لا ينتقل للتوأم');
+  assert.ok(f.includes("+ ulk + (twin ? ' (لا ينتقل ربط الاستلام إلى التوأم)' : '') : '')"), 'التأكيد لا يوحي بنقل الربط للتوأم');
+  assert.ok(f.includes('(تنتقل إليه السدادات الموزّعة على هذه)'), 'السدادات تنتقل للتوأم كما كانت');
+  assert.ok(f.includes('p.alloc.map(([id, v]) => [id === inv.id ? twin.id : id, v])'), 'نقل التخصيص للتوأم كما هو');
+  // قرار المالك 3: حارس الاستلام المباشر المطابق قبل التأكيد المكتوب ومع الحراسات الأخرى
+  const gi = f.indexOf("if (invHasStockLink(ops, inv.id)) return say(INV_STOCK_LINK_MSG, 'no');");
+  assert.ok(gi > f.indexOf('finImmutOn(org) && invAllocPaid(inv)') && gi < f.indexOf('window.prompt('), 'الحارس قبل التأكيد المكتوب');
+  assert.ok(s.includes("const v = sum(gs, g => g.lines.reduce((t, l, k) => t + (((g.qc.lines[k] || {}).acc || 0) * (Number(l.price) || 0)), 0));"), 'عمود القيمة يمرر الفهرس');
+  assert.ok(!s.includes('sum(g.lines, (l, k) =>'), 'لا sum بفهرس في Suppliers.jsx');
   assert.ok(s.includes("const grnsToBill = (p2) => (p2.grns || []).filter(g => g.status === 'done' && !g.invoiceId && !(p2.pinv && (p2.pinv.grnRefs || []).includes(g.id)) && g.lines.some((l, k) => ((g.qc.lines[k] || {}).acc || 0) > 0));"));
-  const en = rd('i18n-en/b55-inv-unlink.js'); for (const k of ['مربوطة بأمر شراء — يُفك ربطها فتعود استلاماتها «مستلم لم يُفوتر»:', 'وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»:', 'فُكّ الربط:']) { assert.ok(f.includes(k.replace(/:$/, '')), k); assert.ok(en.includes('"' + k + '"'), 'ترجمة: ' + k); }
+  const en = rd('i18n-en/b55-inv-unlink.js'); for (const k of ['مربوطة بأمر شراء — يُفك ربطها فتعود استلاماتها «مستلم لم يُفوتر»:', 'وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»:', 'فُكّ الربط:', '(لا ينتقل ربط الاستلام إلى التوأم)', 'السدادات الموزّعة إلى التوأم:']) { assert.ok(f.includes(k.replace(/:$/, '')), k); assert.ok(en.includes('"' + k + '"'), 'ترجمة: ' + k); }
   assert.ok(rd('i18n-en/index.js').includes("import * as P59 from './b55-inv-unlink.js'"));
+  assert.ok(en.includes('"' + E.INV_STOCK_LINK_MSG + '"'), 'ترجمة رسالة المنع');
+});
+
+test('قرار المالك 3 — invHasStockLink: فاتورة استلام مباشر مطابق ⇒ ممنوعة؛ فاتورة الفحص (grnRefs) والمستوردة ⇒ مسموحة', () => {
+  // استلام مباشر مطابق (saveRecv): الفاتورة بـ poId بلا grnRefs، وحركة الشراء في stockMoves (المستودع الرئيسي) أو whMoves (مستودع الفرع) تحمل invoiceId
+  const dm = { invoices: [{ id: 'invD', invoiceNo: 'SUP-1', supplierId: 's1', supplierName: 'مورد', poId: 'po1', amount: 460, vatAmt: 60, taxable: true, date: '2026-03-02', paidAmount: 0, whId: 'wh-main', auto: 'match', lines: [{ itemId: 'i1', qty: 10, unitCost: 40, net: 400, stock: true }] }], stockMoves: [{ id: 'm1', whId: 'wh-main', kind: 'purchase', itemId: 'i1', qty: 10, unitCost: 40, invoiceId: 'invD', date: '2026-03-02', at: '2026-03-02T08:00:00Z' }], whMoves: [] };
+  assert.equal(E.invHasStockLink(dm, 'invD'), true, 'المستودع الرئيسي');
+  assert.equal(E.invHasStockLink({ ...dm, stockMoves: [], whMoves: dm.stockMoves.map(m => ({ ...m, branchId: 'b1' })) }, 'invD'), true, 'مستودع الفرع');
+  assert.equal(E.INV_STOCK_LINK_MSG, 'الفاتورة مرتبطة باستلام مخزني مطابق — لا تُحذف. صحّحها بإشعار دائن');
+  // البرهان المحاسبي: حذفها يُسقط رسملة المخزون كليًا (لا قيد للحركة لأن عليها invoiceId)
+  const org0 = { ...org, purchaseCfg: { perpetualFrom: '2026-01' } };
+  let t = tb(E.buildAccounting(org0, { ...dm, whTransfers: [] })); near(t['160101'] || t['1601'], 400, 'المخزون مرسمل بقيد الفاتورة');
+  t = tb(E.buildAccounting(org0, { ...dm, invoices: [], whTransfers: [] })); near((t['160101'] || 0) + (t['1601'] || 0), 0, 'بعد الحذف: لا رسملة رغم بقاء الحركة');
+  // فاتورة الفحص/التحويل (grnRefs، حركاتها grnRef بلا invoiceId) ⇒ مسموحة وتفك الربط
+  const d = base(); assert.equal(E.invHasStockLink(d, 'inv1'), false); assert.equal(kpi(del(d, 'inv1')), 1000);
+  // مستوردة بلا روابط ⇒ مسموحة، والحذف لا يمس شيئًا
+  const imp = { invoices: [{ id: 'imp', mizanId: 'mz', amount: 115 }], stockMoves: [], purchaseOrders: [] };
+  assert.equal(E.invHasStockLink(imp, 'imp'), false); assert.equal(E.invDelUnlink(imp, 'imp').next, imp);
+  // فاتورة يدوية بأصناف مخزنية (بلا poId) خارج نص القرار ⇒ لا تُمنع هنا (مرفوعة للمالك)
+  assert.equal(E.invHasStockLink({ invoices: [{ id: 'man' }], stockMoves: [{ kind: 'purchase', invoiceId: 'man' }] }, 'man'), false);
+  // بيانات قديمة ناقصة
+  assert.equal(E.invHasStockLink({}, 'x'), false); assert.equal(E.invHasStockLink(null, 'x'), false); assert.equal(E.invHasStockLink(dm, ''), false);
+});
+
+test('قرار المالك 2: عمود «القيمة بسعر الأمر» في القائمة القديمة = poRecvNotBilled لكل أمر (بلا فاتورة فرق معلّقة)', () => {
+  const g2 = { id: 'p', grn: 'GRN-p', status: 'done', lines: [{ li: 0, qty: 10, price: 100 }, { li: 0, qty: 4, price: 2.5 }], qc: { lines: [{ acc: 6, rej: 4 }, { acc: 4, rej: 0 }] } };
+  const P = [{ id: 'a', grns: [g2, grn('x', 'GRN-x', 'i1', 3, 40)] }, { id: 'b', grns: [grn('y', 'GRN-y', 'i1', 5, 7, { invoiceId: 'z' })] }, del(base(), 'inv1').purchaseOrders[0]];
+  assert.deepEqual(P.map(legacyVal), [730, 0, 1000], '6×100 + 4×2.5 + 3×40 = 730');
+  assert.deepEqual(P.map(p => poRecvNotBilled(p)), P.map(legacyVal));
 });
