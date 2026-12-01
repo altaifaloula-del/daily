@@ -2438,7 +2438,7 @@ table.tb.tb-fp{min-width:520px}
 @media(max-width:959px){.shv-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.shv-kpi{padding:8px 10px}.shv-kpi b{font-size:16px}}
 .shv-expl{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--dim);margin:4px 0}
-@media(max-width:1279px){.shv-form{grid-template-columns:1fr}.shv-chat{position:static}}
+@media(max-width:1279px){.shv-form{grid-template-columns:minmax(0,1fr)}.shv-chat{position:static}}
 @media(max-width:959px){.shv-panel{grid-template-columns:1fr;inline-size:min(420px,calc(100vw - 32px))}.shv-panel section{border-inline-start:0;border-top:1px solid var(--line)}.shv-panel section:first-child{border-top:0}}
 @media(max-width:640px){
   .shv-menus{display:none}.shv-burger{display:inline-flex}
@@ -2467,10 +2467,14 @@ table.tb.tb-fp{min-width:520px}
 }
 /* v56.90 الدفعة 1 (shell-batch1-90): شارات القوائم، والتنبيهات الظاهرة على السجل، وخلية الحالة — رموز قائمة فقط */
 .shv-mb{margin-inline-start:6px;font-size:11px;min-inline-size:20px;justify-content:center}
-.shv-burger{position:relative}.shv-burger .shv-mb{position:absolute;top:2px;inset-inline-end:0;margin:0}
+.shv-burger{position:relative}.shv-burger .shv-mb{position:absolute;top:-2px;inset-inline-end:-8px;margin:0;min-inline-size:16px;padding:0 4px;font-size:10px;line-height:16px}
+/* مراجعة التصميم المستقلة (v56.90): عناصر الشبكة لا تتمدد بمحتواها الأدنى — الجداول العريضة (نواقص المخزون، بنود الأمر، مقارنة العروض) تتمرر داخل حاويتها (.tw) لا مساحة العمل */
+.shv-root,.shv-ws,.shv-cp,.shv-sheetw{grid-template-columns:minmax(0,1fr)}
+.shv-cp1>*,.shv-cp2>*,.shv-sheet,.shv-lines,.shv-detail,.shv-notices>*{min-inline-size:0;max-inline-size:100%}
+.shv-sheet .tw,.shv-detail .tw,.shv-notices .tw{overflow-x:auto;max-inline-size:100%}
 .shv-flags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.shv-flags:empty{display:none}
 .shv-stc{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
-.shv-notices{display:grid;gap:8px}
+.shv-notices{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-inline-size:0}
 .shv-detail{margin-top:16px;min-inline-size:0}
 @media(prefers-reduced-motion:reduce){.shv-car,.shv-card{transition:none}}
 `;
