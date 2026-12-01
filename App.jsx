@@ -4704,7 +4704,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.88';
+const APP_VER = 'v56.89';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5821,9 +5821,10 @@ function PlatformApp() {
     if (boot !== 'ready' || !me || !rolePost(me.role) || TENANT.status === 'readonly' || subLive === 'readonly' || subLive === 'suspended') return;
     const td = today(), C = autoCfgOf(orgNow.current);
     // v52.0: استحقاق رواتب الشهر السابق تلقائيًا من اليوم المحدد (افتراضيًا 5) — للإدارة المركزية ومرة يوميًا
-    const kp = 'mq:payacc:' + td;
-    if (C.payroll && Number(td.slice(8, 10)) >= C.payrollDay && ROLES[me.role]?.scope === 'all') { let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
-      const pm = prevMonthOf(td);
+    // v56.89 (قرار المالك 2026-12-01): يوم وشهر الرواتب بتوقيت الرياض (ptd) أيًّا كان توقيت الجهاز؛ القيود الدورية أدناه بلا تغيير (td)
+    const ptd = attToday(), kp = 'mq:payacc:' + ptd;
+    if (C.payroll && Number(ptd.slice(8, 10)) >= C.payrollDay && ROLES[me.role]?.scope === 'all') { let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
+      const pm = prevMonthOf(ptd);
       const pre = !seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) ? payrollAccrualApply(ops, orgNow.current, pm) : null;
       if (pre && pre.natBlock) say(autoAccrualNotice(pre, pm), 'no');   // v56.85 (مراجعة المحاسبة 3): المنع لا يمر بصمت — الشهر كله لا يُرحَّل (لا ترحيل جزئي)
       if (pre && pre.entries.length) {
