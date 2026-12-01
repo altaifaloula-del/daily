@@ -4,7 +4,7 @@
 import React, { useMemo } from 'react';
 import { Download } from 'lucide-react';
 import { money, today } from '../../App.jsx';
-import { FIN_ST, FIN_ORDER, finState, cvStepsOf, CV_KINDS, CV_PT, CV_PM, cvPtOf, cvAllocSum, withinDays, inMonth, applySearch, recChatter } from '../../ui-shell.js';
+import { FIN_ST, FIN_ORDER, finState, cvStepsOf, CV_KINDS, CV_PT, CV_PM, cvPtOf, cvAllocSum, cvPayMonth, withinDays, inMonth, applySearch, recChatter } from '../../ui-shell.js';
 import { L, Ltr, ListWorkspace, RecordForm, RecPager, StatusBar, FieldGrid, Chatter, KpiStrip, InfoTip, StBadge, useShellWs, kpiFlt, NewMenu } from './ShellV2.jsx';
 
 const ym = (d) => String(d || '').slice(0, 7);
@@ -123,12 +123,13 @@ export function CvApp({ me, pulse, list, fname, acts, newMenu, onXlsx, canAudit,
   }
 
   /* ---------- المؤشرات (س2) — كل مؤشر يطبّق مرشحه، والنقرة الثانية تلغيه ---------- */
-  const P = rows.filter(r => r._st === 'pending'), RV = rows.filter(r => r.kind === 'rv' && r._st === 'posted' && inMonth(r.date, td)), PV = rows.filter(r => r.kind === 'pv' && r._st === 'posted' && inMonth(r.date, td)), X = rows.filter(r => r._st === 'rejected' || r._st === 'withdrawn');
+  const P = rows.filter(r => r._st === 'pending'), RV = rows.filter(r => r.kind === 'rv' && r._st === 'posted' && inMonth(r.date, td)), PVT = cvPayMonth(rows, td), PV = PVT.rows, X = rows.filter(r => r._st === 'rejected' || r._st === 'withdrawn');
   const tot = (A0) => money(A0.reduce((t, r) => t + (Number(r.amount) || 0), 0));
   const kpis = <KpiStrip label={L('مؤشرات سندات القبض والصرف', 'Receipt & payment voucher indicators')} items={[
     { id: 'pending', ar: 'بانتظار الاعتماد', en: 'Awaiting approval', value: String(P.length), tone: 'amber', sub: { n: tot(P), ar: 'ر.س · لا أثر لها قبل الاعتماد', en: 'SAR · no effect before approval' }, ...kpiFlt(st, setSt, 'pending') },
     { id: 'rvm', ar: 'قبض مرحّل هذا الشهر', en: 'Posted receipts this month', value: tot(RV), tone: 'brass', sub: { n: RV.length, ar: 'سند قبض', en: 'receipt vouchers' }, ...kpiFlt(st, setSt, 'rvm') },
-    { id: 'pvm', ar: 'صرف مرحّل هذا الشهر', en: 'Posted payments this month', value: tot(PV), tone: 'rose', sub: { n: PV.length, ar: 'سند صرف (بالإجمالي قبل الاستقطاع)', en: 'payment vouchers (gross, before withholding)' }, ...kpiFlt(st, setSt, 'pvm') },
+    { id: 'pvm', ar: 'صرف مرحّل هذا الشهر', en: 'Posted payments this month', value: tot(PV), tone: 'rose', sub: { n: PV.length, ar: 'سند صرف (بالإجمالي قبل الاستقطاع)', en: 'payment vouchers (gross, before withholding)' },
+      sub2: { ar: 'الصافي المدفوع', en: 'net paid', n: money(PVT.net) }, ...kpiFlt(st, setSt, 'pvm') },
     { id: 'rejwd', ar: 'مرفوضة أو مسحوبة', en: 'Rejected or withdrawn', value: String(X.length), tone: 'sky', sub: { ar: 'سند بلا أثر', en: 'vouchers with no effect' }, ...kpiFlt(st, setSt, 'rejwd') },
   ]} />;
   const emptyAll = <><b>{L('لا سندات بعد.', 'No vouchers yet.')}</b><p>{L('أصدر سند قبض أو صرف من «جديد».', 'Issue a receipt or payment voucher with «New».')}</p></>;

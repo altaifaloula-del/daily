@@ -282,7 +282,8 @@ export function KpiStrip({ items, label }) {
   return <div className="shv-kpis" role="group" aria-label={label || L('المؤشرات', 'Indicators')} data-shv-kpis>
     {it.map(k => { const btn = <button key={k.id} type="button" className={'shv-kpi t-' + (k.tone || 'brass') + (k.on ? ' on' : '')} aria-pressed={k.nav ? undefined : !!k.on} onClick={k.onClick} data-shv-kpi={k.id}
       title={k.hint ? L(k.hint.ar, k.hint.en) : undefined}>
-      <span className="shv-kl">{L(k.ar, k.en)}</span><b className="num"><Ltr>{k.value}</Ltr></b>{k.sub ? <span className="shv-ks">{k.sub.n != null ? <><Ltr>{k.sub.n}</Ltr> </> : null}{L(k.sub.ar, k.sub.en)}</span> : null}</button>;
+      <span className="shv-kl">{L(k.ar, k.en)}</span><b className="num"><Ltr>{k.value}</Ltr></b>{k.sub ? <span className="shv-ks">{k.sub.n != null ? <><Ltr>{k.sub.n}</Ltr> </> : null}{L(k.sub.ar, k.sub.en)}</span> : null}
+      {k.sub2 ? <span className="shv-ks" data-shv-kpi-sub2>{L(k.sub2.ar, k.sub2.en)}{k.sub2.n != null ? <> <Ltr>{k.sub2.n}</Ltr></> : null}</span> : null}</button>;
       // «i» اختياري للمؤشر (k.info = [ar, en]) — بجانب الزر لا داخله (لا زر داخل زر)
       return k.info ? <div key={k.id} className="shv-kpiw" data-shv-kpi-info={k.id}>{btn}<InfoTip title={L(k.ar, k.en)}><p>{L(k.info[0], k.info[1])}</p></InfoTip></div> : btn; })}
   </div>;

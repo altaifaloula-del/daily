@@ -78,6 +78,8 @@ const EN_ = {
 "ر.س · مجموع المدين": "SAR · total debit",
 "قيد لا يدخل الدفاتر": "entries kept out of the books",
 "تصحيح بقيد عكسي": "corrections by reversal",
-"معتمد ومرحّل": "Approved & posted"
+"معتمد ومرحّل": "Approved & posted",
+"الصافي المدفوع": "net paid",
+"كل طرق الصرف: نقدًا وتحويل وشيك": "all payment methods: cash, transfer, cheque"
 };
 export default EN_;

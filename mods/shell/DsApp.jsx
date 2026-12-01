@@ -127,7 +127,8 @@ export function DsApp({ me, pulse, list, info, acts, onNew, bal, onLedger, canAu
     { id: 'bal', nav: true, ar: 'رصيد الخزينة الرئيسية', en: 'Main treasury balance', value: money(B.balance || 0), tone: 'brass', onClick: onLedger,
       sub: (B.pendCash || 0) > 0 ? { n: money((B.balance || 0) - B.pendCash), ar: 'المتاح بعد المعلّق', en: 'available after pending' } : { ar: 'الوارد ناقص المنصرف', en: 'inflow minus outflow' } },
     { id: 'pending', ar: 'بانتظار الاعتماد', en: 'Awaiting approval', value: String(P.length), tone: 'amber', sub: { n: tot(P), ar: 'ر.س · لا يُخصم قبل الاعتماد', en: 'SAR · not deducted before approval' }, ...kpiFlt(st, setSt, 'pending') },
-    { id: 'postm', ar: 'مرحّلة هذا الشهر', en: 'Posted this month', value: tot(M), tone: 'rose', sub: { n: M.length, ar: 'أمر بتاريخ قيد هذا الشهر', en: 'orders with an entry date this month' }, ...kpiFlt(st, setSt, 'postm') },
+    { id: 'postm', ar: 'مرحّلة هذا الشهر', en: 'Posted this month', value: tot(M), tone: 'rose', sub: { n: M.length, ar: 'أمر بتاريخ قيد هذا الشهر', en: 'orders with an entry date this month' },
+      sub2: { ar: 'كل طرق الصرف: نقدًا وتحويل وشيك', en: 'all payment methods: cash, transfer, cheque' }, ...kpiFlt(st, setSt, 'postm') },
     U.length ? { id: 'unrec', ar: 'سُلِّم نقده ولم يُسترد', en: 'Cash handed, not recovered', value: tot(U), tone: 'rose', sub: { n: U.length, ar: 'أمر مرفوض أو مسحوب', en: 'rejected or withdrawn orders' }, ...kpiFlt(st, setSt, 'unrec') }
       : { id: 'rejwd', ar: 'مرفوضة أو مسحوبة', en: 'Rejected or withdrawn', value: String(X.length), tone: 'sky', sub: { ar: 'أمر بلا أثر', en: 'orders with no effect' }, ...kpiFlt(st, setSt, 'rejwd') },
   ]} />;

@@ -332,6 +332,17 @@ export const CV_PT = Object.freeze({ cust: ['عميل', 'Customer'], sup: ['مو
 export const cvPtOf = (v) => (v && (v.kind === 'tv' || v.kind === 'ov') ? v.kind : ((v && v.party) || {}).t || '');
 /** المخصّص على الفواتير و«على الحساب» (عرض فقط: amount − Σ alloc) */
 export const cvAllocSum = (v) => r2(((v && v.alloc) || []).reduce((t, x) => t + (Number(x && x.amount) || 0), 0));
+/** مؤشر «صرف مرحّل هذا الشهر» (قرار المالك 2026-12-01): سندات الصرف المرحّلة (finState = posted، كـ cvLive) بتاريخ السند في الشهر الحالي.
+   الإجمالي gross = Σ amount (قبل الاستقطاع، كما كان). الصافي المدفوع لكل سند = r2(r2(amount) − r2(whtAmt)) حرفيًا كما في whtRows
+   (App.jsx: «net: r2(g - w)») وكما يقيّده المحرك (مدين الذمة الإجمالي / دائن النقدية الصافي / دائن 2107 الاستقطاع)، والسند بلا استقطاع صافيه = إجماليه. */
+export const cvPayMonth = (list, td) => {
+  const rows = (list || []).filter(r => r && r.kind === 'pv' && finState(r) === 'posted' && inMonth(r.date, td));
+  const whtOf = (r) => ((Number(r.whtAmt) || 0) > 0 ? r2(r.whtAmt) : 0);
+  const gross = r2(rows.reduce((t, r) => t + (Number(r.amount) || 0), 0));
+  const wht = r2(rows.reduce((t, r) => t + whtOf(r), 0));
+  const net = r2(rows.reduce((t, r) => t + r2(r2(r.amount) - whtOf(r)), 0));
+  return { rows, n: rows.length, gross, wht, net };
+};
 /* طريقة أمر الصرف (Treasury.jsx) وطريقة دفع السند (CashVouchers.jsx) */
 export const DS_METHOD = Object.freeze({ cash: ['نقداً', 'Cash'], bank_transfer: ['تحويل بنكي', 'Bank transfer'], cheque: ['شيك', 'Cheque'] });
 export const CV_PM = Object.freeze({ cash: ['نقدًا', 'Cash'], bank: ['تحويل بنكي', 'Bank transfer'], cheque: ['شيك', 'Cheque'] });

@@ -8217,6 +8217,38 @@ test('shell-batch2-92 أوامر الصرف: المراحل من status القا
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+/* قرار المالك 2026-12-01: «صرف مرحّل هذا الشهر» الرقم الكبير إجمالي قبل الاستقطاع وتحته «الصافي المدفوع» (cvPayMonth = whtRows القائمة)؛
+   و«مرحّلة هذا الشهر» في أوامر الصرف لكل طرق الصرف صراحةً، ورصيد الخزينة منفصل كما هو. التواريخ تُنقل لليوم ليثبت الاختبار في أول الشهر وآخره. */
+test('shell-batch2-92 قرار المالك: مؤشر الصرف بالإجمالي + الصافي المدفوع، ومؤشر أوامر الصرف «كل طرق الصرف» (عربي/إنجليزي)', { timeout: 120000 }, async () => {
+  for (const lang of ['ar', 'en']) {
+    const en = lang === 'en';
+    { const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'cv', { lang, enData: en });
+      // مرحّل بالشهر: bcv3 (800، استقطاع 40) + bcv7 (120 بلا استقطاع)؛ المعلّق bcv2 (2,300 + استقطاع وهمي) والمسحوب bcv8 لا يدخلان
+      await p.evaluate(() => { const x = new Date(), d = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+        window.setOps(o => ({ ...o, cashVouchers: o.cashVouchers.map(v => (['bcv2', 'bcv3', 'bcv7', 'bcv8'].includes(v.id) ? { ...v, date: d, ...(v.id === 'bcv2' ? { whtAmt: 115 } : {}) } : v)) })); });
+      await p.waitForTimeout(250); await settle(p);
+      const k = p.locator('[data-shv-kpi="pvm"]'); const t = await k.innerText();
+      if (en) { assert.match(t, /^Posted payments this month\s*920\.00\s*2 payment vouchers \(gross, before withholding\)\s*net paid 880\.00$/, t); }
+      else { assert.match(t, /^صرف مرحّل هذا الشهر\s*920\.00\s*2 سند صرف \(بالإجمالي قبل الاستقطاع\)\s*الصافي المدفوع 880\.00$/, t); }
+      assert.equal(await k.locator('b.num').innerText(), '920.00', 'الرقم الكبير الإجمالي قبل الاستقطاع (كما كان)');
+      assert.equal(await k.locator('[data-shv-kpi-sub2]').innerText(), (en ? 'net paid' : 'الصافي المدفوع') + ' 880.00');
+      assert.ok(!/[؀-ۿ]/.test(en ? t : ''), 'لا عربية في الواجهة الإنجليزية');
+      await k.click(); await p.waitForTimeout(100); assert.deepEqual((await p.locator('[data-shv-row]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-row')))).sort(), ['bcv3', 'bcv7'], 'المرشح يطابق المؤشر');
+      assert.deepEqual(errs, []); await ctx.close(); }
+    { const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'ds', { lang, enData: en });
+      // مرحّل بتاريخ قيد اليوم بالطرق الثلاث: تحويل 900 + نقدًا 1,200 + شيك 300 + نقدًا 220 = 2,620.00 (4 أوامر)
+      await p.evaluate(() => { const x = new Date(), d = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+        window.setOps(o => ({ ...o, disbursements: o.disbursements.map(v => (['bds1', 'bds2', 'bds4', 'bds5'].includes(v.id) ? { ...v, date: d, status: 'posted' } : v)) })); });
+      await p.waitForTimeout(250); await settle(p);
+      const k = p.locator('[data-shv-kpi="postm"]'); const t = await k.innerText();
+      if (en) assert.match(t, /^Posted this month\s*2,620\.00\s*4 orders with an entry date this month\s*all payment methods: cash, transfer, cheque$/, t);
+      else assert.match(t, /^مرحّلة هذا الشهر\s*2,620\.00\s*4 أمر بتاريخ قيد هذا الشهر\s*كل طرق الصرف: نقدًا وتحويل وشيك$/, t);
+      assert.equal(await p.locator('[data-shv-kpi="bal"]').count(), 1, 'رصيد الخزينة مؤشر منفصل كما هو'); assert.equal(await p.locator('[data-shv-kpi="bal"] [data-shv-kpi-sub2]').count(), 0);
+      assert.match(await p.locator('[data-shv-kpi="bal"]').innerText(), en ? /^Main treasury balance/ : /^رصيد الخزينة الرئيسية/);
+      assert.deepEqual(errs, []); await ctx.close(); }
+  }
+});
+
 test('shell-batch2-92 القيود اليدوية: المراحل والمستويات، والتوازن، والإجراءات بنوافذ المحاسبة القائمة، وقائمة «المالية والمحاسبة»', async () => {
   const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'je');
   assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'القيود اليدوية'); assert.equal(await p.locator('[data-acct-sum]').count(), 0);

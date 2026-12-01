@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shellApp, shellHub, SHELL_APPS, FIN_ST, FIN_ORDER, finState, cvHadAppr, dsHadAppr, jeHadAppr, finStepsOf, cvStepsOf, dsStepsOf, jeStepsOf,
-  CV_KINDS, CV_PT, cvPtOf, cvAllocSum, DS_METHOD, CV_PM, JE_KIND, jeKind, jeTotals, jeReversalOf, inMonth, withinDays, applySearch, recChatter } from '../ui-shell.js';
+  CV_KINDS, CV_PT, cvPtOf, cvAllocSum, cvPayMonth, DS_METHOD, CV_PM, JE_KIND, jeKind, jeTotals, jeReversalOf, inMonth, withinDays, applySearch, recChatter } from '../ui-shell.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -117,7 +117,8 @@ test('المرشحات والمؤشرات (س2/س4): الافتراضي «آخر
   assert.deepEqual(applySearch(V, { flt: ['pending'] }, defs).map(r => r.id), [2], 'مؤشر المعلّق يستبدل المرشح (kpiFlt) فيظهر المعلّق القديم أيضًا');
   const cv = rd('mods/shell/CvApp.jsx'), ds = rd('mods/shell/DsApp.jsx'), je = rd('mods/shell/JeApp.jsx');
   for (const s of [cv, ds, je]) assert.match(s, /initSt: \{ facets: \[\], flt: \['recent'\], gb: '' \}/, 'س4: آخر 30 يومًا');
-  assert.match(cv, /RV = rows\.filter\(r => r\.kind === 'rv' && r\._st === 'posted' && inMonth\(r\.date, td\)\)/); assert.match(cv, /PV = rows\.filter\(r => r\.kind === 'pv' && r\._st === 'posted' && inMonth\(r\.date, td\)\)/);
+  assert.match(cv, /RV = rows\.filter\(r => r\.kind === 'rv' && r\._st === 'posted' && inMonth\(r\.date, td\)\)/); assert.match(cv, /PVT = cvPayMonth\(rows, td\), PV = PVT\.rows,/); assert.match(cv, /value: tot\(PV\)[^\n]*\n      sub2: \{ ar: 'الصافي المدفوع', en: 'net paid', n: money\(PVT\.net\) \}/, 'الرقم الكبير الإجمالي والسطر الفرعي الصافي');
+  assert.match(ds, /sub2: \{ ar: 'كل طرق الصرف: نقدًا وتحويل وشيك', en: 'all payment methods: cash, transfer, cheque' \}, \.\.\.kpiFlt\(st, setSt, 'postm'\)/, 'قرار المالك: «مرحّلة هذا الشهر» لكل طرق الصرف صراحة');
   assert.match(ds, /M = rows\.filter\(r => r\._st === 'posted' && inMonth\(r\._postD, td\)\)/, 'أوامر الصرف: بتاريخ القيد (dsPostDate القائمة)');
   assert.match(rd('mods/acct/Treasury.jsx'), /const dsInfo = useMemo\(\(\) => \(x\) => \(\{ postD: dsPostDate\(org, x\), unrec: dsPreOpenItem\(org, x\) \}\), \[org\]\);/);
   assert.match(je, /M = rows\.filter\(r => r\._st === 'posted' && inMonth\(r\.date, td\)\)/); assert.match(je, /const tot = \(A0\) => money\(A0\.reduce\(\(t, r\) => t \+ r\._t\.d, 0\)\);/, 'القيود: مجموع المدين (jeAmt)');
@@ -125,6 +126,37 @@ test('المرشحات والمؤشرات (س2/س4): الافتراضي «آخر
   for (const s of [cv, ds, je]) assert.doesNotMatch(s, /\bsum: r =>/, 'لا صف إجمالي مختلط');
   // رصيد الخزينة في مؤشر أوامر الصرف هو رقم الشاشة القائمة نفسه
   assert.match(rd('mods/acct/Treasury.jsx'), /bal=\{\{ balance, pendCash \}\}/); assert.match(rd('mods/acct/Treasury.jsx'), /const balance = inflow - outflow;/);
+});
+
+test('shell-batch2-92 قرار المالك 2026-12-01: «صرف مرحّل هذا الشهر» إجمالي قبل الاستقطاع + الصافي المدفوع بمعادلة whtRows القائمة', () => {
+  const td = '2026-12-15';
+  // سند بلا استقطاع: الصافي = الإجمالي
+  assert.deepEqual(cvPayMonth([{ kind: 'pv', amount: 500, date: '2026-12-02' }], td), { rows: [{ kind: 'pv', amount: 500, date: '2026-12-02' }], n: 1, gross: 500, wht: 0, net: 500 });
+  // سند باستقطاع: الصافي = الإجمالي − المستقطع (كسور الهللة)
+  const w = cvPayMonth([{ kind: 'pv', amount: 1000.1, whtAmt: 50.01, date: '2026-12-03', status: 'posted' }], td); assert.equal(w.gross, 1000.1); assert.equal(w.wht, 50.01); assert.equal(w.net, 950.09);
+  // شهر مختلط + غير المرحّل مستبعد + أنواع أخرى وأشهر أخرى مستبعدة + استقطاع صفري/سالب/نصّي كالقائم (> 0 فقط)
+  const V = [
+    { id: 'a', kind: 'pv', amount: 800, whtAmt: 40, date: '2026-12-01' },                       // قديم بلا حالة = مرحّل
+    { id: 'b', kind: 'pv', amount: 120, date: '2026-12-10', status: 'posted', selfPosted: true },
+    { id: 'c', kind: 'pv', amount: 333.33, whtAmt: '16.67', date: '2026-12-31', status: 'posted' },
+    { id: 'd', kind: 'pv', amount: 2300, whtAmt: 115, date: '2026-12-05', status: 'pending' },
+    { id: 'e', kind: 'pv', amount: 75, date: '2026-12-06', status: 'withdrawn' },
+    { id: 'f', kind: 'pv', amount: 90, date: '2026-12-07', status: 'rejected' },
+    { id: 'g', kind: 'pv', amount: 60, date: '2026-12-07', status: 'void' },
+    { id: 'h', kind: 'pv', amount: 999, whtAmt: 9, date: '2026-11-30' },
+    { id: 'i', kind: 'rv', amount: 1500, date: '2026-12-02' }, { id: 'j', kind: 'ov', amount: 250, date: '2026-12-02' }, { id: 'k', kind: 'tv', amount: 5000, date: '2026-12-02' },
+    { id: 'l', kind: 'pv', amount: 10, whtAmt: 0, date: '2026-12-08' }, { id: 'm', kind: 'pv', amount: 20, whtAmt: -3, date: '2026-12-08' }, null,
+  ];
+  const T = cvPayMonth(V, td);
+  assert.deepEqual(T.rows.map(r => r.id), ['a', 'b', 'c', 'l', 'm'], 'المرحّل من سندات الصرف في الشهر وحده');
+  assert.equal(T.n, 5); assert.equal(T.gross, 1283.33); assert.equal(T.wht, 56.67); assert.equal(T.net, 1226.66);
+  assert.equal(T.net, Math.round((T.gross - T.wht) * 100) / 100, 'الصافي = الإجمالي − المستقطع');
+  assert.deepEqual(cvPayMonth([], td), { rows: [], n: 0, gross: 0, wht: 0, net: 0 }); assert.equal(cvPayMonth(null, td).n, 0);
+  // المعادلة مأخوذة حرفيًا من الكود القائم (لا معادلة جديدة)
+  const app = rd('App.jsx');
+  assert.ok(app.includes('const g = r2(v.amount), w = r2(v.whtAmt);'), 'whtRows: الإجمالي والاستقطاع'); assert.ok(app.includes('gross: g, wht: w, net: r2(g - w)'), 'whtRows: الصافي');
+  assert.ok(app.includes('L(fund, 0, Math.round((amt - wr) * 100) / 100), L(WHT_ACC, 0, wr)'), 'قيد السند: دائن النقدية الصافي ودائن 2107 الاستقطاع');
+  assert.match(rd('ui-shell.js'), /const net = r2\(rows\.reduce\(\(t, r\) => t \+ r2\(r2\(r\.amount\) - whtOf\(r\)\), 0\)\);/);
 });
 
 test('سجل النشاط: من حقول السجل القائمة + سجل التدقيق بـ targetId (ومنه «الأصل → الجديد» والمفصول بفواصل)، بلا تكرار للإنشاء', () => {
