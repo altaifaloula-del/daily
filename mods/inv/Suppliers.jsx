@@ -8,7 +8,8 @@ import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
 import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
 import { invRemCtx, invOpenRem, invLegacyBlockMsg } from '../../App.jsx';   // v56.67 (قرار المجلس 9) المتبقي الموحّد
-import { finImmutOn, FI_MSG, fiReallocApply, fiCanVoid, FI_ROLE_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي ثابت بعد إنشائه
+import { finImmutOn, FI_MSG, fiReallocApply, fiCanVoid, FI_ROLE_MSG } from '../../App.jsx';
+import { invDelUnlink, invDelUnlinkTxt } from '../../App.jsx';   // v56.91 حذف فاتورة مربوطة باستلام يفك الربط   // v56.79 قرار المالك O1: السداد المركزي ثابت بعد إنشائه
 import { invPaidSum } from '../../App.jsx';   // v56.66 كل الدفعات (ومنها سند الصرف) لا paidAmount وحده   // v56.57 قراءة فاتورة الخدمات والمصروفات كمقترح
 
 /** رابط قراءة الفاتورة على خادم المنصة — يُشتق من VITE_AI_ENDPOINT أو VITE_ZATCA_ENDPOINT كبقية مسارات الذكاء الاصطناعي */
@@ -126,20 +127,23 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     // v56.79 (O1): نقل التخصيص يعدّل سدادًا مركزيًا ثابتًا — مفعّلًا لا تُحذف فاتورة موزَّع عليها سداد مركزي (ألغِ السداد أو صحّحها بإشعار دائن)
     if (finImmutOn(org) && invAllocPaid(inv)) return say('على الفاتورة سداد مركزي موزَّع — ' + FI_MSG + '. انقله بـ«إعادة تخصيص» أو صحّحها بإشعار دائن', 'no');
     const twin = invoices.find(x => x.id !== inv.id && x.supplierId === inv.supplierId && (x.date || '').slice(0, 10) === d0 && Math.abs((x.amount || 0) - (inv.amount || 0)) < 0.005);
+    // v56.91 (قرار المالك 1): الربط بالاستلامات يُفك في الحفظ نفسه فيعود الاستلام «مستلم لم يُفوتر» ويتفق مع 2105 — ولو وُجد توأم (نقل الربط إليه معلّق على قرار المالك)
+    const ulk = invDelUnlinkTxt(invDelUnlink(ops, inv.id).hits);
     const typed = window.prompt('حذف فاتورة ' + (inv.invoiceNo || '') + ' — ' + (inv.supplierName || '') + ' بمبلغ ' + money(inv.amount) + ' بتاريخ ' + d0
       + (twin ? '\nتوأمها المطابق: ' + (twin.invoiceNo || '') + ' (تنتقل إليه السدادات الموزّعة على هذه)' : '\nلا توجد فاتورة مطابقة لنفس المورد والتاريخ والمبلغ')
+      + (ulk ? '\nمربوطة بأمر شراء — يُفك ربطها فتعود استلاماتها «مستلم لم يُفوتر»: ' + ulk : '')
       + '\n\nللتأكيد اكتب رقم الفاتورة: ' + (inv.invoiceNo || ''));
     if ((typed || '').trim() !== String(inv.invoiceNo || '').trim()) return say('أُلغي الحذف — لم يتغير شيء', 'no');
     const snapshot = JSON.stringify({ id: inv.id, invoiceNo: inv.invoiceNo, supplierName: inv.supplierName, amount: inv.amount, vatAmt: inv.vatAmt, date: d0, mizanId: inv.mizanId || '', mizanBatch: inv.mizanBatch || '' });
     const ok = await commit(d => ({
-      ...d,
+      ...invDelUnlink(d, inv.id).next,
       invoices: (d.invoices || []).filter(x => x.id !== inv.id),
       closingInvPays: (d.closingInvPays || []).map(p => Array.isArray(p.alloc) && p.alloc.some(([id]) => id === inv.id)
         ? { ...p, alloc: twin ? p.alloc.map(([id, v]) => [id === inv.id ? twin.id : id, v]) : p.alloc.filter(([id]) => id !== inv.id) }
         : p)
     }), { actionType: 'delete', targetType: 'expense', targetId: inv.id, need: 'edit', perm: { kind: 'inv', rec: inv }, branchName: inv.branchName || '',
-      title: 'حذف فاتورة مورد', details: snapshot });
-    if (ok) say('حُذفت الفاتورة ' + (inv.invoiceNo || '') + (twin ? ' ونُقلت سداداتها الموزّعة إلى ' + (twin.invoiceNo || '') : '') + ' ✓');
+      title: 'حذف فاتورة مورد', details: snapshot + (ulk ? ' · فُكّ الربط: ' + ulk : '') });
+    if (ok) say('حُذفت الفاتورة ' + (inv.invoiceNo || '') + (twin ? ' ونُقلت سداداتها الموزّعة إلى ' + (twin.invoiceNo || '') : '') + (ulk ? ' وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»: ' + ulk : '') + ' ✓');
   };
 
   // ===== م4: أوامر الشراء والفواتير =====

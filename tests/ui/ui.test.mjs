@@ -5407,6 +5407,32 @@ test('v56.66 ضابط: فاتورة المورد المسدَّدة بسند ص�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.91 حذف فاتورة مورد مربوطة باستلام أمر شراء يفك الربط: يعود الاستلام «مستلم لم يُفوتر» ويُذكر في التأكيد والسجل', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const msgs = []; p.removeAllListeners('dialog'); p.on('dialog', d => { msgs.push(d.message()); d.accept(d.type() === 'prompt' ? 'IMP-77' : undefined).catch(() => {}); });
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: false } }));
+    const g1 = { id: 'g1', grn: 'GRN-77', status: 'done', direct: true, supplierId: 's1', date: d, lines: [{ li: 0, itemId: 'i1', desc: 'لحم غنم', qty: 10, factor: 1, price: 40 }], qc: { lines: [{ acc: 10, rej: 0, why: '' }] }, invoiceId: 'imp77' };
+    window.setOps(o => ({ ...o, cashVouchers: [], closingInvPays: [], stockMoves: [],
+      invoices: [{ id: 'imp77', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', invoiceNo: 'IMP-77', amount: 400, date: d, dueDate: d, paidAmount: 0, poId: 'po77', poNo: 'PO-0077', grnRefs: ['g1'], mizanId: 'mz77' }],
+      purchaseOrders: [{ id: 'po77', poNo: 'PO-0077', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', status: 'received', date: d, at: d + 'T08:00:00Z', by: 'مجاهد', invoiceId: 'imp77', invoiceIds: ['imp77'],
+        lines: [{ itemId: 'i1', desc: 'لحم غنم', qty: 10, price: 40, factor: 1, received: 10 }], grns: [g1] }] })); });
+  await p.waitForTimeout(400);
+  await p.locator('tr', { hasText: 'IMP-77' }).first().locator('button[title="حذف فاتورة مكررة أو مستوردة خطأً"]').click(); await p.waitForTimeout(400);
+  assert.ok(msgs.some(m => /مربوطة بأمر شراء — يُفك ربطها فتعود استلاماتها «مستلم لم يُفوتر»: PO-0077 \(GRN-77\)/.test(m)), 'التأكيد يذكر الأمر والاستلام: ' + msgs.join(' | '));
+  assert.match(await say(p), /حُذفت الفاتورة IMP-77 وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»: PO-0077 \(GRN-77\)/);
+  const st = await p.evaluate(() => { const po = window.cur.purchaseOrders[0]; return { inv: window.cur.invoices.length, g: po.grns[0].invoiceId || null, pi: po.invoiceId || null, pis: po.invoiceIds }; });
+  assert.deepEqual(st, { inv: 0, g: null, pi: null, pis: [] });
+  const po = await p.evaluate(() => window.cur.purchaseOrders[0]); await ctx.close();
+  // قائمة «مستلم لم يُفوتر» في المحاسبة تعرض الاستلام (عمود القيمة لا يُفحص هنا: يعرض 0.00 لعلة قائمة قبل v56.91 في sum بلا فهرس — مرفوعة للمنسق)
+  const o2 = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Accounting/acc/unbilled');
+  await o2.p.evaluate((po) => { window.setOps(o => ({ ...o, invoices: [], stockMoves: [], purchaseOrders: [po] })); }, po); await o2.p.waitForTimeout(300);
+  assert.equal(await o2.p.locator('[data-unbilled] tbody tr').count(), 1);
+  assert.match(await o2.p.locator('[data-unbilled] tbody tr').first().innerText(), /PO-0077[\s\S]*GRN-77/);
+  assert.equal(await o2.p.locator('[data-unbilled] [data-cv]').count(), 1, 'زر «تحويل لفاتورة» عاد للاستلام');
+  assert.deepEqual([...errs, ...o2.errs], []); await o2.ctx.close();
+});
+
 test('v56.66 ضابط: نموذج الإغلاق لا يعرض للربط فاتورة مورد سُدِّدت بسند صرف، ويعرض المتبقي بعد كل الدفعات', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/closehub:closing');
   await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);

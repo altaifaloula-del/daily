@@ -19396,7 +19396,31 @@ function fiAddNew(arr, add) {
   return { list: [...out, ...L], n: out.length };
 }
 export { fiNewPaidMsg, FI_CASH_HINT, FI_ADJ_HINT, FI_PAID_MSG, FI_PARTIAL_MSG, FI_REC_MSG, fiAdvPaid, fiAdjMonth, fiAdjItem, fiFreeId, fiCashAcc, fiRecDate, fiRecMsg, fiIsRealloc, fiPayMonthIds, fiPayMonthBlock, fiPayMonthVoid, fiReallocApply, fiAddNew };
-export { FI_KINDS, FI_CASH_ADV, FI_VOID_MIN, FI_AR, FI_MSG, FI_MONTH_MSG, FI_ROLE_MSG, FI_VOIDED_MSG, FI_TRS_NEED_MSG, finImmutOn, fiVoided, fiLive, fiPaidMonth, fiClass, fiLocked, fiHeld, fiSame, fiIsVoidOf, fiCanVoid, fiVoidOf, fiVoidApply, fiReversal, fiRevOk, fiBlock, fiBlockMsg, fiToggleOrg, fiTrsToggleOrg };
+/* v56.91 (قرار المالك 2026-12-01، 1): حذف فاتورة مورد مربوطة باستلام أمر شراء يفك ربطها — في الحفظ نفسه مع الحذف.
+   الحقول التي يكتبها الربط (mods/inv/Suppliers.jsx: postInv، الفحص التلقائي، ترحيل استلام الفرع، الاستلام المباشر المطابق):
+   • على الاستلام: po.grns[].invoiceId ⇒ يُمسح فيعود الاستلام «مستلم لم يُفوتر» (grnsToBill وpoRecvNotBilled يقرآن !g.invoiceId).
+   • على الأمر: po.invoiceId (أول فاتورة) وpo.invoiceIds ⇒ يُزال المعرّف؛ وinvoiceId يصير الفاتورة التالية الباقية في invoiceIds أو يُحذف.
+   • على الفاتورة: poId/grnRefs/lines[].grnRef ⇒ تُحذف مع الفاتورة نفسها (وهي ما يقفل 2105 في buildAccounting).
+   لا نقل للتوأم: قيد الفاتورة يقفل 2105 من grnRefs على الفاتورة نفسها لا من روابط الأمر/الاستلام، فنقل g.invoiceId لتوأم بلا grnRefs
+   يجعل المؤشر 0 و2105 مفتوحًا — معلّق على قرار المالك. يعيد { next, hits: [{ poId, poNo, grns: [رقم الاستلام] }] } (hits فارغة ⇒ next === d). */
+function invDelUnlink(d, invId) {
+  const POs = (d && d.purchaseOrders) || [], hits = [];
+  if (!invId || !POs.some(p => p && (p.invoiceId === invId || (p.invoiceIds || []).includes(invId) || (p.grns || []).some(g => g && g.invoiceId === invId)))) return { next: d, hits };
+  const purchaseOrders = POs.map(p => {
+    if (!p || !(p.invoiceId === invId || (p.invoiceIds || []).includes(invId) || (p.grns || []).some(g => g && g.invoiceId === invId))) return p;
+    const gs = (p.grns || []).filter(g => g && g.invoiceId === invId);
+    hits.push({ poId: p.id, poNo: p.poNo || '', grns: gs.map(g => g.grn || g.id) });
+    const q = { ...p };
+    if (Array.isArray(p.grns)) q.grns = p.grns.map(g => g && g.invoiceId === invId ? (({ invoiceId, ...rest }) => rest)(g) : g);
+    if (Array.isArray(p.invoiceIds)) q.invoiceIds = p.invoiceIds.filter(x => x !== invId);
+    if (p.invoiceId === invId) { const nx = (q.invoiceIds || []).find(Boolean); if (nx) q.invoiceId = nx; else delete q.invoiceId; }
+    return q;
+  });
+  return { next: { ...d, purchaseOrders }, hits };
+}
+const invDelUnlinkTxt = (hits) => (hits || []).map(h => (h.poNo || h.poId) + (h.grns.length ? ' (' + h.grns.join('، ') + ')' : '')).join(' · ');
+export { invDelUnlink, invDelUnlinkTxt };
+export { FI_KINDS, FI_CASH_ADV,FI_VOID_MIN, FI_AR, FI_MSG, FI_MONTH_MSG, FI_ROLE_MSG, FI_VOIDED_MSG, FI_TRS_NEED_MSG, finImmutOn, fiVoided, fiLive, fiPaidMonth, fiClass, fiLocked, fiHeld, fiSame, fiIsVoidOf, fiCanVoid, fiVoidOf, fiVoidApply, fiReversal, fiRevOk, fiBlock, fiBlockMsg, fiToggleOrg, fiTrsToggleOrg };
 let _opstChain = Promise.resolve();
 const opstQueue = (before, after) => { _opstChain = _opstChain.then(() => opstMirror(before, after)).catch((e) => { opstMirrorLog({ fail: 1, lastErr: 'throw:' + ((e && e.code) || 'error'), failIds: [] }); return null; }); return _opstChain; };
 /** المطابقة لكل أنواع الخزينة — والفترة المفتوحة وحدها (تاريخ العمل بعد تاريخ الإقفال): ما يمكن نسخه */
