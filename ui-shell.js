@@ -149,19 +149,23 @@ export const poState = (po) => { const s = po && po.status; return Object.protot
 /** هل مرّ الأمر (أو يمر) بالاعتماد؟ — يُنشأ «pending» فقط حين يحتاج اعتمادًا (savePo/rfqToPOs)، ويُكتب decidedBy عند القرار، وapprovals لمستويات المسار */
 export const poHadApproval = (po) => { const s = poState(po); return s === 'pending' || s === 'rejected' || !!(po && po.decidedBy) || ((po && po.approvals) || []).length > 0; };
 /** شريط الحالة: [بانتظار الاعتماد ←] مفتوح ← جزئي ← مستلم.
-    «مرفوض» و«أُقفل المتبقي» استثناءان بجانب الشريط (ليستا مرحلة): المرفوض يقف عند الاعتماد، والمقفل يقف عند «جزئي» (لا يُقفل إلا الجزئي).
+    «أُقفل المتبقي» (قرار المالك 2026-12-01): مرحلة نهائية موازية تحل محل «مستلم» — [اعتماد ✓ ←] مفتوح ✓ ← جزئي ✓ ← أُقفل المتبقي (حالية)؛ لا يُقفل إلا الجزئي.
+    «مرفوض» استثناء بجانب الشريط (ليس مرحلة) ويقف عند الاعتماد.
     wf (اختياري، من wfState القائم): { done, req } ⇒ «المستوى n/m» بجانب الشريط وهو بانتظار الاعتماد. */
 export function poStepsOf(po, wf) {
   const st = poState(po); const appr = poHadApproval(po);
-  const L = { appr: ['بانتظار الاعتماد', 'Awaiting approval'], open: ['مفتوح', 'Open'], partial: ['جزئي', 'Partial'], received: ['مستلم', 'Received'] };
-  const order = [...(appr ? ['appr'] : []), 'open', 'partial', 'received'];
-  const at = { pending: 'appr', rejected: 'appr', open: 'open', partial: 'partial', closed: 'partial', received: 'received' }[st];
+  const L = { appr: ['بانتظار الاعتماد', 'Awaiting approval'], open: ['مفتوح', 'Open'], partial: ['جزئي', 'Partial'], received: ['مستلم', 'Received'], closed: ['أُقفل المتبقي', 'Remainder closed'] };
+  const order = [...(appr ? ['appr'] : []), 'open', 'partial', st === 'closed' ? 'closed' : 'received'];
+  const at = { pending: 'appr', rejected: 'appr', open: 'open', partial: 'partial', closed: 'closed', received: 'received' }[st];
   const tier = st === 'pending' && wf && (wf.req || []).length ? { n: (wf.done || []).length + 1, of: wf.req.length, label: (wf.next && wf.next.label) || '' } : null;
-  return { state: st, steps: stepList(order, L, order.indexOf(at)), exc: st === 'rejected' || st === 'closed' ? st : null, tier };
+  return { state: st, steps: stepList(order, L, order.indexOf(at)), exc: st === 'rejected' ? st : null, tier };
 }
 /** مجموع الأمر وكمياته (نفس معادلات الشاشة القائمة: poTotal/remOfLine) */
 export const poTotalOf = (po) => ((po && po.lines) || []).reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
 export const poLineRem = (l) => Math.max(0, (Number(l.qty) || 0) - (Number(l.received) || 0) - (Number(l.inQc) || 0));
+/** قرار المالك 2026-12-01: «مستلَم غير مفوتر» = الكمية المستلمة × سعر البند، للأمر الذي لا فاتورة مربوطة به (وإلا 0).
+    مثال: أمر 10,000 استُلم منه 4,000 بلا فاتورة ⇒ 4,000. عرض فقط — لا قيد ولا حساب جديد. */
+export const poRecvNotBilled = (po, hasInvoice) => (hasInvoice ? 0 : Math.round(((po && po.lines) || []).reduce((t, l) => t + (Number(l.received) || 0) * (Number(l.price) || 0), 0) * 100) / 100);
 export const poRecvPct = (po) => { const q = ((po && po.lines) || []).reduce((t, l) => t + (Number(l.qty) || 0), 0); if (!(q > 0)) return 0; const r = ((po && po.lines) || []).reduce((t, l) => t + Math.min(Number(l.received) || 0, Number(l.qty) || 0), 0); return Math.max(0, Math.min(100, Math.round(r / q * 100))); };
 
 /* ===== طلب عروض الأسعار =====

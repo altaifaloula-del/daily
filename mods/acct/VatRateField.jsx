@@ -30,7 +30,8 @@ export function VatRateField({ taxCfg, taxRate, saveTax }) {
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onSave(); } }} data-vat-rate />
     </Field>
     <button className="btn pri" style={{ minHeight: 44 }} disabled={!canSave} onClick={onSave} data-vat-save><Check size={14} />حفظ النسبة</button>
-    {dirty && <button className="btn gh" style={{ minHeight: 44 }} onClick={revert} data-vat-revert><RotateCcw size={14} />تراجع</button>}
+    {/* على الجوال إن التفّ «تراجع» لسطر ثانٍ يُدفع لطرف السطر بعيدًا عن تلميح التفقيط الذي يظهر تحت الحقل */}
+    {dirty && <button className="btn gh" style={{ minHeight: 44, marginInlineStart: 'auto' }} onClick={revert} data-vat-revert><RotateCcw size={14} />تراجع</button>}
     </div>
     {msg === 'empty' && <div className="note" role="alert" style={{ borderColor: 'var(--rose)', fontSize: 12 }} data-vat-rate-msg="empty">{'أدخل نسبة الضريبة — الحقل الفارغ لا يُحفظ، وتبقى ' + taxRate + '%'}</div>}
     {msg === 'neg' && <div className="note" role="alert" style={{ borderColor: 'var(--rose)', fontSize: 12 }} data-vat-rate-msg="neg">النسبة لا تكون سالبة — لم يُحفظ شيء</div>}

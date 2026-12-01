@@ -2,18 +2,18 @@
    عرض فقط فوق بيانات الشاشة القائمة (ops.purchaseOrders) — كل إجراء يفتح نافذة/مسار الشاشة القائمة نفسه في mods/inv/Suppliers.jsx
    (acts(p) تُبنى هناك بشروط الشاشة القديمة حرفيًا). لا كتابة جديدة ولا حقل جديد ولا حالة جديدة. معطّل افتراضيًا (org.uiShell.v2). */
 import React, { useMemo } from 'react';
-import { Settings, BadgeDollarSign } from 'lucide-react';
+import { Settings, BadgeDollarSign, Plus } from 'lucide-react';
 import { money, today } from '../../App.jsx';
-import { PO_ST, PO_ORDER, poState, poStepsOf, poTotalOf, poLineRem, poRecvPct, applySearch, recChatter } from '../../ui-shell.js';
-import { L, Ltr, ListWorkspace, RecordForm, RecPager, StatusBar, FieldGrid, Chatter, KpiStrip, InfoTip, StBadge, useShellWs, kpiFlt } from './ShellV2.jsx';
+import { PO_ST, PO_ORDER, poState, poStepsOf, poTotalOf, poLineRem, poRecvPct, poRecvNotBilled, applySearch, recChatter } from '../../ui-shell.js';
+import { L, Ltr, ListWorkspace, RecordForm, RecPager, StatusBar, FieldGrid, Chatter, KpiStrip, InfoTip, StBadge, useShellWs, kpiFlt, MobileCollapse } from './ShellV2.jsx';
 
 const ym = (d) => String(d || '').slice(0, 7);
 const dOf = (p) => p.date || String(p.at || '').slice(0, 10);
 
 /** rows: أوامر الشراء · info(p) ⇒ { invs: [أرقام الفواتير], toBill, retAmt, wh } · acts(p) ⇒ [{k, ar, en, pri, on}] · wfOf(p) ⇒ wfState أو null */
-export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew, onPrices, pricesOn, onCfg, notices, canAudit }) {
+export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew, onPrices, pricesOn, onCfg, notices, noticeSum, canAudit }) {
   const td = today();
-  const rows = useMemo(() => (rows0 || []).map(p => { const I = info(p) || {}; return { ...p, _st: poState(p), _tot: poTotalOf(p), _pct: poRecvPct(p), _inv: I.invs || [], _toBill: I.toBill || 0, _ret: I.retAmt || 0, _wh: I.wh || '',
+  const rows = useMemo(() => (rows0 || []).map(p => { const I = info(p) || {}; return { ...p, _st: poState(p), _tot: poTotalOf(p), _pct: poRecvPct(p), _inv: I.invs || [], _rnb: poRecvNotBilled(p, (I.invs || []).length > 0), _toBill: I.toBill || 0, _ret: I.retAmt || 0, _wh: I.wh || '',
     _qc: (p.grns || []).filter(g => g && g.status === 'qc').map(g => g.grn) }; }), [rows0, info]);
   const defs = useMemo(() => ({
     fields: { no: r => [r.poNo, r.reqNo, ...(r._inv || [])].filter(Boolean).join(' '), sup: r => r.supplierName, item: r => (r.lines || []).map(l => l.desc).join(' ') },
@@ -26,7 +26,7 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
       { id: 'closedrej', grp: 'st', ar: 'مقفلة أو مرفوضة', en: 'Closed or rejected', test: r => r._st === 'closed' || r._st === 'rejected' },
       { id: 'alert', grp: 'fl', ar: 'تنبيه سعر', en: 'Price alert', test: r => !!r.priceAlert },
       { id: 'qc', grp: 'fl', ar: 'بانتظار الفحص', en: 'Awaiting inspection', test: r => r._qc.length > 0 },
-      { id: 'unbilled', grp: 'fl', ar: 'لم تُفوتر', en: 'Not billed', test: r => !r._inv.length && !['pending', 'rejected'].includes(r._st) },
+      { id: 'unbilled', grp: 'fl', ar: 'مستلَم غير مفوتر', en: 'Received not invoiced', test: r => r._rnb > 0 },
       { id: 'thism', grp: 'dt', ar: 'أوامر هذا الشهر', en: 'Ordered this month', test: r => ym(dOf(r)) === ym(td) },
     ],
     groups: [{ id: 'sup', ar: 'المورد', en: 'Supplier' }, { id: 'st', ar: 'الحالة', en: 'Status' }, { id: 'wh', ar: 'المستودع المستلِم', en: 'Receiving warehouse' }, { id: 'mo', ar: 'الشهر', en: 'Month' }],
@@ -81,12 +81,12 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
     const log = recChatter('po', rec, canAudit ? ((pulse || {}).audit || []) : [], { ids: [rec.id] });
     const extra = <>
       {S.exc === 'rejected' && <span className="badge b-rose" data-shv-exc="rejected">{L('مرفوض', 'Rejected')}{rec.rejectNote ? <> — <bdi>{rec.rejectNote}</bdi></> : null}</span>}
-      {S.exc === 'closed' && <span className="badge b-dim" data-shv-exc="closed">{L('أُقفل المتبقي', 'Remainder closed')}{rec.closeNote ? <> — <bdi>{rec.closeNote}</bdi></> : null}</span>}
+      {rec._st === 'closed' && rec.closeNote ? <span className="shv-dim" data-shv-closenote><bdi>{rec.closeNote}</bdi></span> : null}
       {S.tier && <span className="badge b-amber" data-shv-tier>{L('المستوى ', 'Level ')}<Ltr>{S.tier.n + '/' + S.tier.of}</Ltr>{S.tier.label ? <>: <bdi>{S.tier.label}</bdi></> : null}</span>}
     </>;
     return (
       <RecordForm wsRef={wsRef} crumbs={[{ ar: 'أوامر الشراء', en: 'Purchase orders', onClick: () => setRecId(null) }, { ar: rec.poNo || '—', en: rec.poNo || '—' }]}
-        primary={canPay && onNew && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new>{L('جديد', 'New')}</button>}
+        primary={canPay && onNew && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{L('جديد', 'New')}</button>}
         pager={<RecPager found={found.length ? found : [rec]} rec={rec} setRecId={setRecId} />}
         acts={A} status={<StatusBar steps={S.steps} extra={extra} />}
         chatter={<Chatter entries={log} attachments={[]} canAudit={canAudit} />}>
@@ -124,15 +124,19 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
 
   /* ---------- المؤشرات (س2) — أعداد الأوامر بقيمها، والنقر يطبّق المرشح ---------- */
   const cnt = (f) => rows.filter(f); const tot = (L0) => money(L0.reduce((t, r) => t + r._tot, 0));
-  const P = cnt(r => r._st === 'pending'), T = cnt(r => r._st === 'open' || r._st === 'partial'), Q = cnt(r => r._qc.length > 0), U = cnt(r => !r._inv.length && !['pending', 'rejected'].includes(r._st));
+  const P = cnt(r => r._st === 'pending'), T = cnt(r => r._st === 'open' || r._st === 'partial'), Q = cnt(r => r._qc.length > 0), U = cnt(r => r._rnb > 0);
   const kpis = <KpiStrip label={L('مؤشرات أوامر الشراء', 'Purchase order indicators')} items={[
-    { id: 'pending', ar: 'بانتظار الاعتماد', en: 'Awaiting approval', value: String(P.length), tone: 'amber', sub: { n: tot(P), ar: 'ر.س', en: 'SAR' }, ...kpiFlt(st, setSt, 'pending') },
-    { id: 'todo', ar: 'بانتظار التوريد أو جزئية', en: 'Awaiting delivery or partial', value: String(T.length), tone: 'sky', sub: { n: tot(T), ar: 'ر.س', en: 'SAR' }, ...kpiFlt(st, setSt, 'todo') },
+    { id: 'pending', ar: 'بانتظار الاعتماد', en: 'Awaiting approval', value: String(P.length), tone: 'amber', sub: { n: tot(P), ar: 'ر.س · قيمة الأوامر', en: 'SAR · order value' }, ...kpiFlt(st, setSt, 'pending') },
+    { id: 'todo', ar: 'بانتظار التوريد أو جزئية', en: 'Awaiting delivery or partial', value: String(T.length), tone: 'sky', sub: { n: tot(T), ar: 'ر.س · قيمة الأوامر', en: 'SAR · order value' }, ...kpiFlt(st, setSt, 'todo') },
     { id: 'qc', ar: 'بانتظار الفحص', en: 'Awaiting inspection', value: String(Q.length), tone: 'rose', sub: { ar: 'أمر', en: 'orders' }, ...kpiFlt(st, setSt, 'qc') },
-    { id: 'unbilled', ar: 'لم تُفوتر', en: 'Not billed', value: String(U.length), tone: 'brass', sub: { n: tot(U), ar: 'ر.س', en: 'SAR' }, ...kpiFlt(st, setSt, 'unbilled') },
+    { id: 'unbilled', ar: 'مستلَم غير مفوتر', en: 'Received not invoiced', value: money(U.reduce((t, r) => t + r._rnb, 0)), tone: 'brass', sub: { n: U.length, ar: 'أمر بلا فاتورة', en: 'orders without a bill' }, ...kpiFlt(st, setSt, 'unbilled') },
   ]} />;
   const emptyAll = <><b>{L('لا أوامر شراء بعد.', 'No purchase orders yet.')}</b><p>{L('أنشئ أمرك الأول من «جديد»، وسيغذّي المخزون عند الاستلام.', 'Create your first order with «New»; it feeds stock on receipt.')}</p></>;
-  return <ListWorkspace ws={ws} crumb={{ ar: 'أوامر الشراء', en: 'Purchase orders' }} info={info0} onNew={canPay ? onNew : null} defs={defs} kpis={kpis} notices={notices}
+  // قرار المالك 2026-12-01: على الجوال (≤640px) تُطوى كتلة التنبيهات في سطر ملخّص بلون التحذير، والأعداد ظاهرة دائمًا؛ الحاسوب كما هو
+  const NS = noticeSum || {}; const parts = [['sug', 'أوامر مقترحة', 'Suggested orders'], ['reqs', 'طلبات فروع', 'Branch requests'], ['rcv', 'استلامات غير مرحّلة', 'Unposted receipts']].filter(([k]) => NS[k] > 0);
+  const sum0 = <>{parts.length ? parts.map(([k, ar, en], i) => <span key={k} className="shv-mcol-p">{i ? ' · ' : ''}{L(ar, en)} <span className="badge b-amber num" data-shv-mcol-n={k}><Ltr>{NS[k]}</Ltr></span></span>) : L('إعدادات المشتريات وأسعارها', 'Purchasing settings and prices')}</>;
+  const notices0 = notices ? <MobileCollapse summary={sum0} warn={parts.length > 0}>{notices}</MobileCollapse> : null;
+  return <ListWorkspace ws={ws} crumb={{ ar: 'أوامر الشراء', en: 'Purchase orders' }} info={info0} onNew={canPay ? onNew : null} defs={defs} kpis={kpis} notices={notices0}
     more={[onPrices && { ar: pricesOn ? 'إخفاء أسعار الموردين' : 'أسعار الموردين', en: pricesOn ? 'Hide supplier prices' : 'Supplier prices', icon: BadgeDollarSign, onClick: onPrices, data: 'data-shv-prices' },
       onCfg && { ar: 'إعدادات المشتريات', en: 'Purchasing settings', icon: Settings, onClick: onCfg }]}
     cols={cols} card={card} found={found} rowsN={rows.length} groupBy={groupBy} stOrder={PO_ORDER} stMeta={{ ...PO_ST, closed: { ...PO_ST.closed, opt: true }, rejected: { ...PO_ST.rejected, opt: true } }}

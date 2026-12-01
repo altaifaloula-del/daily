@@ -2,6 +2,7 @@
    عرض فقط فوق ops.rfqs القائمة. «جديد» وإدخال العروض والترسية والطباعة والإلغاء هي نوافذ/مسارات mods/inv/Rfq.jsx نفسها
    (detail = تفاصيل الطلب كما ترسمها الشاشة القديمة حرفيًا). لا كتابة جديدة. معطّل افتراضيًا (org.uiShell.v2). */
 import React, { useMemo, useEffect } from 'react';
+import { Plus } from 'lucide-react';
 import { today } from '../../App.jsx';
 import { RFQ_STS, rfqState, rfqStepsOf, rfqQuoted, applySearch, recChatter } from '../../ui-shell.js';
 import { L, Ltr, ListWorkspace, RecordForm, RecPager, StatusBar, FieldGrid, Chatter, KpiStrip, InfoTip, StBadge, useShellWs, kpiFlt } from './ShellV2.jsx';
@@ -60,7 +61,7 @@ export function RfqApp({ org, me, pulse, rows: rows0, canW, onNew, curId, onCur,
     const log = recChatter('rfq', rec, canAudit ? ((pulse || {}).audit || []) : [], { ids: [rec.id], supName });
     return (
       <RecordForm wsRef={wsRef} crumbs={[{ ar: 'طلبات عروض الأسعار', en: 'Requests for quotation', onClick: () => setRecId(null) }, { ar: rec.no || '—', en: rec.no || '—' }]}
-        primary={canW && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new>{L('جديد', 'New')}</button>}
+        primary={canW && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{L('جديد', 'New')}</button>}
         pager={<RecPager found={found.length ? found : [rec]} rec={rec} setRecId={setRecId} />}
         acts={acts((rows0 || []).find(r => r.id === rec.id) || rec)} status={<StatusBar steps={S.steps} extra={S.exc ? <span className="badge b-dim" data-shv-exc="cancelled">{L('ملغى', 'Cancelled')}{rec.cancelReason ? <> — <bdi>{rec.cancelReason}</bdi></> : null}</span> : null} />}
         chatter={<Chatter entries={log} attachments={[]} canAudit={canAudit} />}>

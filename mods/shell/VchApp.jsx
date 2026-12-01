@@ -2,7 +2,7 @@
    عرض فقط فوق voucherList القائمة (الحركات مجمّعة برقم السند + سندات التحويل). «سند جديد» والطباعة هي نافذة/دالة mods/inv/StockVouchers.jsx نفسها.
    سندات الحركة تُسجَّل وتؤثر في الرصيد عند الحفظ (لا مراحل) ⇒ لا شريط حالة؛ سند التحويل وحده: في الطريق ← مستلَم. معطّل افتراضيًا. */
 import React, { useMemo } from 'react';
-import { Printer } from 'lucide-react';
+import { Printer, Plus } from 'lucide-react';
 import { money, today } from '../../App.jsx';
 import { VCH_ST, vchState, vchStepsOf, vchIds, withinDays, applySearch, recChatter } from '../../ui-shell.js';
 import { L, Ltr, ListWorkspace, RecordForm, RecPager, StatusBar, FieldGrid, Chatter, KpiStrip, InfoTip, StBadge, useShellWs, kpiFlt } from './ShellV2.jsx';
@@ -37,7 +37,8 @@ export function VchApp({ me, pulse, ops, list, tAr, whName, print, onNew, canCre
   const rec = recId ? (rows.find(r => r.id === recId) || null) : null;
   const nameOf = (r) => tL(r.type) + ' ' + (r.no || '');
   const tB = (r) => <span className={'badge ' + (T_BADGE[r.type] || 'b-mint')} data-shv-vtype={r.type}>{tL(r.type)}</span>;
-  const whTxt = (r) => <bdi>{r._wh}{r._to ? ' ← ' + r._to : ''}</bdi>;
+  // مراجعة التصميم: السهم يتبع اتجاه الواجهة — «من ← إلى» بالعربية و«from → to» بالإنجليزية
+  const whTxt = (r) => <bdi>{r._wh}{r._to ? L(' ← ', ' → ') + r._to : ''}</bdi>;
   const cols = [
     { k: 'no', ar: 'رقم السند', en: 'Voucher no.', render: r => <span className="shv-no"><span className="num"><Ltr>{r.no}</Ltr></span><small className="num"><Ltr data-shv-date>{r.date || '—'}</Ltr></small></span> },
     { k: 'tp', ar: 'النوع', en: 'Type', render: r => <span className="shv-stc">{tB(r)}{r.type === 'trf' ? <StBadge m={VCH_ST} k={r._st} /> : null}</span> },
@@ -61,7 +62,7 @@ export function VchApp({ me, pulse, ops, list, tAr, whName, print, onNew, canCre
     const trf = rec.type === 'trf';
     return (
       <RecordForm wsRef={wsRef} crumbs={[{ ar: 'السندات المخزنية', en: 'Stock vouchers', onClick: () => setRecId(null) }, { ar: rec.no, en: rec.no }]}
-        primary={canCreate && onNew && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new>{L('سند جديد', 'New voucher')}</button>}
+        primary={canCreate && onNew && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{L('سند جديد', 'New voucher')}</button>}
         pager={<RecPager found={found.length ? found : [rec]} rec={rec} setRecId={setRecId} />}
         acts={[{ k: 'print', pri: true, ar: 'طباعة', en: 'Print', icon: Printer, on: () => print(rec) }]}
         status={S.steps ? <StatusBar steps={S.steps} /> : <span className="shv-sbw" data-shv-nostatus><StBadge m={VCH_ST} k="posted" /></span>}

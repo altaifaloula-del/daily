@@ -398,7 +398,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
       </div>}
 
       {!shellRec && <div className="grid g4">
-        <Kpi label="قيمة المخزون (بآخر تكلفة)" value={money(stockValue)} sub={items.length + ' صنفاً'} icon={HardDrive} color="#D9A83E" />
+        <Kpi label={costMethod(org) === 'fifo' ? 'قيمة المخزون (بالتكلفة — FIFO)' : 'قيمة المخزون (بالتكلفة — المتوسط المرجّح)'} value={money(stockValue)} sub={items.length + ' صنفاً'} icon={HardDrive} color="#D9A83E" />
         <Kpi label="أصناف تحت حد الطلب" value={String(lowItems.length)} sub={lowItems.map(i => i.name).join('، ').slice(0, 40) || 'لا شيء — ممتاز'} icon={AlertTriangle} color={lowItems.length ? '#D9544D' : '#4FB286'} />
         <Kpi label="حركات المخزون" value={String(moves.length)} sub="توريد · صرف · هدر · جرد" icon={ArrowLeftRight} color="#5B93C4" />
         <Kpi label="منتجات بوصفات" value={String(products.length)} sub="تكلفة وهامش لكل منتج" icon={Store} color="#9B7BB8" />
@@ -418,7 +418,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
       </div>}
 
       {!shell && shortNote}
-      {shell && view === 'items' && <ItemsApp me={me} pulse={pulse} items={itemsSeq(vis(items))} stockValue={stockValue} canW={canW}
+      {shell && view === 'items' && <ItemsApp me={me} pulse={pulse} items={itemsSeq(vis(items))} stockValue={stockValue} costM={costMethod(org)} canW={canW}
         facts={(it) => { const st0 = isStocked(it); const ws0 = whOn(org) ? whOf(org).map(w => ({ id: w.id, name: w.name, qty: ((SBall.byWh || {})[w.id] || {})[it.id] || 0 })).filter(w => Math.abs(w.qty) > 0.0005) : [];
           return { bal: balOf(it.id), avg: avgOf(it.id), stocked: st0, type: itemType(it), typeAr: ITEM_TYPES[itemType(it)].short, typeC: ITEM_TYPES[itemType(it)].c, bin: itemBin(it), byWh: ws0 }; }}
         onNew={() => setItemF({ name: '', unit: 'كغ', cost: '', minQty: '', type: '', barcode: '' })} onEdit={(it) => { const o = items.find(x => x.id === it.id) || it; setItemF({ ...o, type: itemType(o) }); }} onLedger={(it) => setLedgerIt(items.find(x => x.id === it.id) || it)}

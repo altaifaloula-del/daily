@@ -1247,6 +1247,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       {shell && tab === 'po' && <PoApp me={me} pulse={pulse} rows={pos} info={poInfo} acts={poActs} wfOf={(p2) => (wfOn(org, 'po') ? wfState(org, 'po', p2, poTotal(p2)) : null)} canPay={canPay}
         onNew={() => setPoF({ supplierId: suppliers[0]?.id || '', branchId: '', whId: MAIN_WH, note: '', lines: [{ desc: '', itemId: '', qty: '', price: '' }] })}
         onPrices={() => setShowPrices(v => !v)} pricesOn={showPrices} onCfg={canCfg ? () => setCfgF(true) : null} notices={poNotices ? <div className="card">{poNotices}</div> : null}
+        noticeSum={{ sug: canPay && autoCfgOf(org).poSuggest ? (() => { try { return poSuggestions(org, ops).length; } catch { return 0; } })() : 0, reqs: canPay ? reqsPending.length : 0, rcv: canPay ? (ops.poReceipts || []).filter(r => r.status === 'pending').length : 0 }}
         canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} />}
       {tab === 'po' && !shell && (
         <div className="card">

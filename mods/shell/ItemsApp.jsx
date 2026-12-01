@@ -2,7 +2,7 @@
    الصنف سجل رئيسي بلا مراحل ⇒ لا شريط حالة؛ يعرض حقائق المخزون والتكلفة (الرصيد، متوسط التكلفة، القيمة، حد الطلب، الرصيد بالمستودع).
    الأرقام من دوال الشاشة القائمة نفسها (balOf/avgOf/stockByWh). «جديد» و«تعديل» و«حركة الصنف» والاستيراد تفتح نوافذ Inventory.jsx القائمة. معطّل افتراضيًا. */
 import React, { useMemo } from 'react';
-import { History, Pencil, Upload, Download, Printer } from 'lucide-react';
+import { History, Pencil, Upload, Download, Printer, Plus } from 'lucide-react';
 import { money } from '../../App.jsx';
 import { ITEM_ST, itemStateOf, applySearch, recChatter } from '../../ui-shell.js';
 import { L, Ltr, ListWorkspace, RecordForm, RecPager, FieldGrid, Chatter, KpiStrip, InfoTip, StBadge, useShellWs, kpiFlt } from './ShellV2.jsx';
@@ -12,7 +12,7 @@ const TYPE_EN = { stock: 'Stock', consumable: 'Consumable', service: 'Service', 
 const q3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 
 /** items = قائمة العرض القائمة (itemsSeq(vis(items))) · facts(it) ⇒ { bal, avg, stocked, type, typeAr, typeC, bin, byWh: [{ name, qty }] } */
-export function ItemsApp({ me, pulse, items, facts, stockValue, canW, onNew, onEdit, onLedger, onImport, onTemplate, onPrint, notices, canAudit }) {
+export function ItemsApp({ me, pulse, items, facts, stockValue, costM, canW, onNew, onEdit, onLedger, onImport, onTemplate, onPrint, notices, canAudit }) {
   const rows = useMemo(() => (items || []).map(it => { const F = facts(it) || {}; const bal = q3(F.bal);
     return { ...it, _bal: bal, _avg: Number(F.avg) || 0, _stk: !!F.stocked, _type: F.type || 'stock', _typeAr: F.typeAr || '', _typeC: F.typeC || 'b-dim', _bin: F.bin || '', _byWh: F.byWh || [],
       _val: F.stocked ? Math.max(0, bal) * (Number(F.avg) || 0) : 0, _st: itemStateOf(it, bal, !!F.stocked), _cat: String(it.cat || '').trim() }; }), [items, facts]);
@@ -43,11 +43,11 @@ export function ItemsApp({ me, pulse, items, facts, stockValue, canW, onNew, onE
   const stB = (r) => <StBadge m={ITEM_ST} k={r._st} />;
   const balTxt = (r) => (r._stk ? <span className={'num' + (r._bal < 0 ? ' shv-late' : ' shv-strong')}><Ltr>{r._bal}</Ltr></span> : <span className="shv-dim">—</span>);
   const cols = [
-    { k: 'name', ar: 'الصنف', en: 'Item', render: r => <span className="shv-no"><bdi className="shv-strong">{r.name}</bdi><small className="num"><Ltr>{[r.code, r.barcode].filter(Boolean).join(' · ') || '—'}</Ltr></small></span> },
+    { k: 'name', ar: 'الصنف', en: 'Item', render: r => <span className="shv-no"><bdi className="shv-strong">{r.name}</bdi><small className="shv-code"><Ltr>{[r.code, r.barcode].filter(Boolean).join(' · ') || '—'}</Ltr></small></span> },
     { k: 'tp', ar: 'النوع', en: 'Type', hideM: true, render: r => <span className={'badge ' + r._typeC}>{L(r._typeAr, TYPE_EN[r._type])}</span> },
     { k: 'unit', ar: 'الوحدة', en: 'Unit', hideM: true, render: r => <span className="shv-dim"><bdi>{r.unit || '—'}</bdi></span> },
     { k: 'st', ar: 'الحالة', en: 'Status', render: r => <span className="shv-stc">{stB(r)}{r._stk && (Number(r.minQty) || 0) > 0 ? <small className="shv-dim">{L('الحد ', 'Min ')}<Ltr>{r.minQty}</Ltr></small> : null}</span> },
-    { k: 'avg', ar: 'متوسط التكلفة', en: 'Average cost', num: true, hideM: true, render: r => money(r._avg) },
+    { k: 'avg', ar: costM === 'fifo' ? 'تكلفة الوحدة (FIFO)' : 'متوسط التكلفة', en: costM === 'fifo' ? 'Unit cost (FIFO)' : 'Average cost', num: true, hideM: true, render: r => money(r._avg) },
     { k: 'val', ar: 'القيمة', en: 'Value', num: true, hideM: true, sum: r => r._val, fmt: money, render: r => (r._stk ? money(r._val) : '—') },
     { k: 'bal', ar: 'الرصيد', en: 'Balance', num: true, render: balTxt },
   ];
@@ -57,15 +57,21 @@ export function ItemsApp({ me, pulse, items, facts, stockValue, canW, onNew, onE
     <span className="shv-cardf"><span className="num shv-dim"><Ltr>{r.code || '—'}</Ltr></span>{r._stk && (Number(r.minQty) || 0) > 0 ? <span className="shv-dim">{L('الحد ', 'Min ')}<Ltr>{r.minQty}</Ltr></span> : <span className={'badge ' + r._typeC}>{L(r._typeAr, TYPE_EN[r._type])}</span>}</span>
   </>);
   const title = L('الأصناف والأرصدة', 'Items & balances');
-  const info = <InfoTip title={title}><p>{L('الرصيد إجمالي المنشأة (كل المستودعات)، والقيمة = الرصيد الموجب × متوسط التكلفة المرجّح. «اطلب الآن» عند بلوغ حد الطلب، و«قارب الحد» حتى 130% منه.',
-    'The balance is the company total (all warehouses); value = positive balance × weighted average cost. «Reorder now» at the minimum, «Near minimum» up to 130% of it.')}</p></InfoTip>;
+  // قرار المالك 2026-12-01: الوصف يتبع سياسة التكلفة القائمة (costMethod) — الرقم نفسه لا يتغير
+  const fifo = costM === 'fifo';
+  const info = <InfoTip title={title}>
+    <p>{fifo ? L('القيمة = الرصيد الموجب × تكلفة الوحدة بسياسة التكلفة الحالية: الوارد أولًا يصرف أولًا (FIFO).', 'Value = positive balance × unit cost under the current costing policy: first in, first out (FIFO).')
+      : L('القيمة = الرصيد الموجب × تكلفة الوحدة بسياسة التكلفة الحالية: المتوسط المرجّح.', 'Value = positive balance × unit cost under the current costing policy: weighted average.')}</p>
+    <p>{L('الرصيد إجمالي المنشأة: كل المستودعات ومعه ما في الطريق، والرصيد السالب يُحسب صفرًا. هذه قيمة تشغيلية من أرصدة الكميات، وليست رصيد حساب المخزون في الدفاتر، ولا قياسًا بالتكلفة أو صافي القيمة القابلة للتحقق أيهما أقل.',
+      'The balance is the company total: all warehouses plus stock in transit, and negative balances count as zero. This is an operational value from quantity balances — not the inventory account balance in the books, and not a lower-of-cost-and-net-realisable-value measurement.')}</p>
+    <p>{L('«اطلب الآن» عند بلوغ حد الطلب، و«قارب الحد» حتى 130% منه.', '«Reorder now» at the minimum, «Near minimum» up to 130% of it.')}</p></InfoTip>;
 
   if (rec) {
     const log = recChatter('item', rec, canAudit ? ((pulse || {}).audit || []) : [], { ids: [rec.id] });
     const acts = [canW && onEdit && { k: 'edit', pri: true, ar: 'تعديل', en: 'Edit', icon: Pencil, on: () => onEdit(rec) }, rec._stk && onLedger && { k: 'ledger', ar: 'حركة الصنف', en: 'Item movements', icon: History, on: () => onLedger(rec) }];
     return (
       <RecordForm wsRef={wsRef} crumbs={[{ ar: 'الأصناف والأرصدة', en: 'Items & balances', onClick: () => setRecId(null) }, { ar: rec.name || '—', en: rec.name || '—' }]}
-        primary={canW && onNew && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new>{L('جديد', 'New')}</button>}
+        primary={canW && onNew && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{L('جديد', 'New')}</button>}
         pager={<RecPager found={found.length ? found : [rec]} rec={rec} setRecId={setRecId} />}
         acts={acts} status={<span className="shv-sbw" data-shv-nostatus>{stB(rec)}</span>}
         chatter={<Chatter entries={log} attachments={[]} canAudit={canAudit} />}>
@@ -84,7 +90,7 @@ export function ItemsApp({ me, pulse, items, facts, stockValue, canW, onNew, onE
             rec._bin && { ar: 'موقع التخزين', en: 'Bin location', v: <span className="num"><Ltr>{rec._bin}</Ltr></span> },
           ]} />
           <FieldGrid fields={[
-            { ar: 'متوسط التكلفة', en: 'Average cost', num: true, v: money(rec._avg) },
+            { ar: fifo ? 'تكلفة الوحدة (FIFO)' : 'متوسط التكلفة', en: fifo ? 'Unit cost (FIFO)' : 'Average cost', num: true, v: money(rec._avg) },
             { ar: 'التكلفة المرجعية', en: 'Reference cost', num: true, v: rec.cost != null && rec.cost !== '' ? money(rec.cost) : null },
             rec._stk && { ar: 'القيمة', en: 'Value', num: true, v: money(rec._val) },
             rec._stk && { ar: 'حد الطلب الأدنى', en: 'Reorder minimum', v: (Number(rec.minQty) || 0) > 0 ? <span className="num"><Ltr>{rec.minQty}</Ltr></span> : null },
@@ -100,7 +106,7 @@ export function ItemsApp({ me, pulse, items, facts, stockValue, canW, onNew, onE
 
   const n = (f) => rows.filter(f).length;
   const kpis = <KpiStrip label={L('مؤشرات المخزون', 'Inventory indicators')} items={[
-    { id: 'stocked', ar: 'قيمة المخزون', en: 'Stock value', value: money(stockValue), tone: 'brass', sub: { n: n(r => r._stk), ar: 'صنف مخزني', en: 'stock items' }, ...kpiFlt(st, setSt, 'stocked') },
+    { id: 'stocked', ar: fifo ? 'قيمة المخزون (بالتكلفة — FIFO)' : 'قيمة المخزون (بالتكلفة — المتوسط المرجّح)', en: fifo ? 'Stock value (at cost — FIFO)' : 'Stock value (at cost — weighted average)', value: money(stockValue), tone: 'brass', sub: { n: n(r => r._stk), ar: 'صنف مخزني', en: 'stock items' }, ...kpiFlt(st, setSt, 'stocked') },
     { id: 'low', ar: 'تحت الحد الأدنى', en: 'Below minimum', value: String(n(r => r._st === 'low')), tone: 'rose', sub: { ar: 'اطلب الآن', en: 'reorder now' }, ...kpiFlt(st, setSt, 'low') },
     { id: 'near', ar: 'قاربت الحد', en: 'Near minimum', value: String(n(r => r._st === 'near')), tone: 'amber', sub: { ar: 'حتى 130% من الحد', en: 'up to 130% of the minimum' }, ...kpiFlt(st, setSt, 'near') },
     { id: 'off', ar: 'المؤرشفة', en: 'Archived', value: String(n(r => r.isActive === false)), tone: 'sky', sub: { ar: 'تبقى في التقارير', en: 'kept in reports' }, ...kpiFlt(st, setSt, 'off') },

@@ -60,5 +60,30 @@ const EN_ = {
 "لا سندات بعد.": "No vouchers yet.",
 "السندات تُرقَّم تلقائيًا لكل حركة مخزنية جديدة.": "Vouchers are numbered automatically for every new stock movement.",
 "شغّل تجربة واجهة العمل الجديدة (المشتريات والمخزون)": "Turned on the new workspace trial (Purchasing and Inventory)",
+// قرار المالك 2026-12-01: نصوص عربية سابقة في كتلتي تنبيهات أوامر الشراء ونواقص المخزون (الشكلان القديم والجديد)
+"أوامر شراء مقترحة من نفاد المخزون (": "Purchase orders suggested from stock-outs (",
+"الجرد المستمر:": "Perpetual inventory:",
+"نافد ·": "out of stock ·",
+"⚠ سعر أعلى من متوسط آخر 3 ·": "⚠ Price above the last-3 average ·",
+"⚠ سعر مرتفع في": "⚠ High price in",
+// قرار المالك 2026-12-01: تسمية قيمة المخزون بسياسة التكلفة (الشكلان)
+"قيمة المخزون (بالتكلفة — المتوسط المرجّح)": "Stock value (at cost — weighted average)",
+"قيمة المخزون (بالتكلفة — FIFO)": "Stock value (at cost — FIFO)",
+// مراجعة التصميم وقرارات المالك 2026-12-01 (الجولة الثانية)
+"القيمة = الرصيد الموجب × تكلفة الوحدة بسياسة التكلفة الحالية: الوارد أولًا يصرف أولًا (FIFO).": "Value = positive balance × unit cost under the current costing policy: first in, first out (FIFO).",
+"القيمة = الرصيد الموجب × تكلفة الوحدة بسياسة التكلفة الحالية: المتوسط المرجّح.": "Value = positive balance × unit cost under the current costing policy: weighted average.",
+"الرصيد إجمالي المنشأة: كل المستودعات ومعه ما في الطريق، والرصيد السالب يُحسب صفرًا. هذه قيمة تشغيلية من أرصدة الكميات، وليست رصيد حساب المخزون في الدفاتر، ولا قياسًا بالتكلفة أو صافي القيمة القابلة للتحقق أيهما أقل.": "The balance is the company total: all warehouses plus stock in transit, and negative balances count as zero. This is an operational value from quantity balances — not the inventory account balance in the books, and not a lower-of-cost-and-net-realisable-value measurement.",
+"«اطلب الآن» عند بلوغ حد الطلب، و«قارب الحد» حتى 130% منه.": "«Reorder now» at the minimum, «Near minimum» up to 130% of it.",
+"مستلَم غير مفوتر": "Received not invoiced",
+"أمر بلا فاتورة": "orders without a bill",
+"إعدادات المشتريات وأسعارها": "Purchasing settings and prices",
+"تكلفة الوحدة (FIFO)": "Unit cost (FIFO)",
+"طلبات فروع": "Branch requests",
+"استلامات غير مرحّلة": "Unposted receipts",
 };
 export default EN_;
+export const RX = [
+  [/^الأوامر فوق (.+) ر\.س$/, 'Orders above $1 SAR'],
+  [/^أعلى من متوسط آخر 3 مشتريات بأكثر من ([\d.]+)% ⇐ اعتماد$/, 'Above the last-3 purchase average by more than $1% ⇒ approval'],
+  [/^من (\d{4}-\d{2}(?:-\d{2})?)$/, 'from $1'],
+];

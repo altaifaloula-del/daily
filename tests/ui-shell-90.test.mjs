@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { shellOn, shellHub, shellApp, SHELL_APPS, PO_ST, poState, poHadApproval, poStepsOf, poTotalOf, poLineRem, poRecvPct, RFQ_STS, rfqState, rfqStepsOf, rfqQuoted,
+import { shellOn, shellHub, shellApp, SHELL_APPS, PO_ST, poState, poHadApproval, poStepsOf, poTotalOf, poLineRem, poRecvPct, poRecvNotBilled, RFQ_STS, rfqState, rfqStepsOf, rfqQuoted,
   VCH_ST, vchState, vchStepsOf, vchIds, ITEM_ST, itemStateOf, recChatter, defaultView, withinDays, applySearch, groupRows } from '../ui-shell.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,14 +21,17 @@ test('المفتاح: المخزون بالمفتاح نفسه وحده، ولا
   assert.deepEqual(Object.keys(SHELL_APPS), ['inv']); assert.equal(shellOn(on), true);
 });
 
-test('أمر الشراء: المراحل من status/decidedBy/approvals القائمة فقط — [بانتظار الاعتماد ←] مفتوح ← جزئي ← مستلم', () => {
+test('أمر الشراء: المراحل من status/decidedBy/approvals القائمة فقط — [بانتظار الاعتماد ←] مفتوح ← جزئي ← مستلم | أُقفل المتبقي', () => {
   assert.deepEqual(ids(poStepsOf({ status: 'pending' })), ['appr*', 'open', 'partial', 'received']);
   assert.deepEqual(ids(poStepsOf({ status: 'open' })), ['open*', 'partial', 'received'], 'أُنشئ «open» مباشرة (لم يحتج اعتمادًا) ⇒ لا مرحلة اعتماد وهمية');
   assert.deepEqual(ids(poStepsOf({ status: 'open', decidedBy: 'س' })), ['appr+', 'open*', 'partial', 'received'], 'اعتُمد ⇒ الاعتماد منجز');
   assert.deepEqual(ids(poStepsOf({ status: 'partial', approvals: [{ tier: 't0' }] })), ['appr+', 'open+', 'partial*', 'received']);
   assert.deepEqual(ids(poStepsOf({ status: 'received' })), ['open+', 'partial+', 'received*']);
   const rj = poStepsOf({ status: 'rejected', decidedBy: 'س' }); assert.deepEqual(ids(rj), ['appr*', 'open', 'partial', 'received']); assert.equal(rj.exc, 'rejected', 'المرفوض استثناء لا مرحلة');
-  const cl = poStepsOf({ status: 'closed' }); assert.deepEqual(ids(cl), ['open+', 'partial*', 'received']); assert.equal(cl.exc, 'closed', 'أُقفل المتبقي: استثناء يقف عند «جزئي»');
+  // قرار المالك 2026-12-01: «أُقفل المتبقي» مرحلة نهائية موازية تحل محل «مستلم» — «جزئي» منجزة لا حالية، و«مستلم» لا تظهر قادمة
+  const cl = poStepsOf({ status: 'closed' }); assert.deepEqual(ids(cl), ['open+', 'partial+', 'closed*']); assert.equal(cl.exc, null);
+  assert.deepEqual(ids(poStepsOf({ status: 'closed', decidedBy: 'س' })), ['appr+', 'open+', 'partial+', 'closed*']);
+  assert.equal(cl.steps.find(s => s.id === 'closed').ar, 'أُقفل المتبقي'); assert.equal(cl.steps.some(s => s.id === 'received'), false);
   // حالات حدّية: غائبة أو مجهولة ⇒ «مفتوح» كما تعرضها الشاشة القائمة (الفرع الأخير «بانتظار التوريد»)
   for (const p of [{}, { status: '' }, { status: 'weird' }, null]) assert.equal(poState(p), 'open', JSON.stringify(p));
   assert.equal(poHadApproval(null), false);
@@ -44,7 +47,11 @@ test('أمر الشراء: المراحل من status/decidedBy/approvals الق
 test('أمر الشراء: المجموع والمتبقي ونسبة الاستلام بمعادلات الشاشة القائمة (poTotal/remOfLine)', () => {
   const po = { lines: [{ qty: 10, price: 4.5, received: 4, inQc: 2 }, { qty: '5', price: '2', received: 9 }, { qty: 0, price: 9 }] };
   assert.equal(poTotalOf(po), 55); assert.equal(poLineRem(po.lines[0]), 4); assert.equal(poLineRem(po.lines[1]), 0, 'لا متبقٍ سالب');
-  assert.equal(poRecvPct(po), 60, 'المستلم فوق المطلوب لا يُحتسب زيادة'); assert.equal(poRecvPct({ lines: [] }), 0); assert.equal(poTotalOf(null), 0);
+  assert.equal(poRecvPct(po), 60, 'المستلم فوق المطلوب لا يُحتسب زيادة');
+  // قرار المالك 2026-12-01: «مستلَم غير مفوتر» = المستلم × السعر للأمر بلا فاتورة مربوطة
+  const big = { lines: [{ qty: 100, price: 100, received: 40 }] }; assert.equal(poTotalOf(big), 10000); assert.equal(poRecvNotBilled(big, false), 4000, 'أمر 10,000 استُلم منه 4,000 بلا فاتورة ⇒ 4,000');
+  assert.equal(poRecvNotBilled(big, true), 0, 'له فاتورة ⇒ 0'); assert.equal(poRecvNotBilled({ lines: [{ qty: 5, price: 3.25, received: 3 }, { qty: 2, price: '7', received: '' }] }, false), 9.75);
+  assert.equal(poRecvNotBilled(null, false), 0); assert.equal(poRecvNotBilled({ lines: [{ qty: 9, price: 4 }] }, false), 0, 'لم يُستلم شيء ⇒ 0'); assert.equal(poRecvPct({ lines: [] }), 0); assert.equal(poTotalOf(null), 0);
   const src = rd('mods/inv/Suppliers.jsx');
   assert.match(src, /const poTotal = \(p2\) => sum\(p2\.lines \|\| \[\], l => \(Number\(l\.qty\) \|\| 0\) \* \(Number\(l\.price\) \|\| 0\)\);/, 'المعادلة القائمة كما هي');
   assert.match(src, /const remOfLine = \(l\) => Math\.max\(0, \(Number\(l\.qty\) \|\| 0\) - \(Number\(l\.received\) \|\| 0\) - \(Number\(l\.inQc\) \|\| 0\)\);/);

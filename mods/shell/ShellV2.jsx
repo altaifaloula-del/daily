@@ -3,7 +3,7 @@
    الأنماط فقط مستوحاة من أنظمة ERP الحديثة؛ الألوان والخطوط من رموز الهوية القائمة (styles.js ← .shv-*) — لا لون جديد.
    المواصفة: docs/design/ERP_SHELL_V2_SPEC.md */
 import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
-import { LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, Search, X, Filter, Layers, Star, List, SquareKanban, Menu, Paperclip, History, StickyNote, ShieldCheck, Plus, Ellipsis } from 'lucide-react';
+import { LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, Search, X, Filter, Layers, Star, List, SquareKanban, Menu, Paperclip, History, StickyNote, ShieldCheck, Plus, Ellipsis, AlertTriangle } from 'lucide-react';
 import { isEn } from '../../i18n.js';
 import { initials, favKey, readFavs, writeFavs, addFav, delFav, favState, defaultView, groupRows, pageOf } from '../../ui-shell.js';
 import { InfoTip } from '../ui/InfoTip.jsx';   // مكوّن v56.86 الموحّد — لا نسخة ثانية
@@ -370,3 +370,17 @@ export function ListWorkspace({ ws, crumb, info, onNew, newLabel, more, defs, kp
 }
 /** مؤشر يطبّق مرشحًا واحدًا (النقرة الثانية تلغيه) — قرار المالك س2 */
 export const kpiFlt = (st, setSt, id) => { const on = (st.flt || []).length === 1 && st.flt[0] === id; return { on, onClick: () => setSt({ ...st, flt: on ? [] : [id] }) }; };
+
+/* ============ v56.90 (قرار المالك 2026-12-01): طيّ كتلة تنبيهات على الجوال (≤640px) في سطر ملخّص بلون التحذير — يتوسع بالنقر؛ الحاسوب كما هو ============ */
+const useMq = (q) => { const [m, setM] = useState(() => { try { return !!window.matchMedia(q).matches; } catch { return false; } });
+  useEffect(() => { let mq; try { mq = window.matchMedia(q); } catch { return undefined; } const h = () => setM(!!mq.matches); h();
+    if (mq.addEventListener) { mq.addEventListener('change', h); return () => mq.removeEventListener('change', h); } mq.addListener(h); return () => mq.removeListener(h); }, [q]); return m; };
+export function MobileCollapse({ summary, warn, children }) {
+  const mob = useMq('(max-width: 640px)'); const [open, setOpen] = useState(false); const id = useId().replace(/:/g, '');
+  if (!mob) return children;
+  return (<div className="shv-mcol" data-shv-mcol>
+    <button type="button" className={'shv-mcol-b' + (warn ? ' warn' : '')} aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)} data-shv-mcol-btn>
+      {warn ? <AlertTriangle size={16} aria-hidden="true" className="shv-mcol-i" /> : null}<span className="shv-mcol-t">{summary}</span><ChevronDown size={16} aria-hidden="true" className={'shv-car' + (open ? ' shv-up' : '')} /></button>
+    {open && <div id={id} className="shv-mcol-c">{children}</div>}
+  </div>);
+}

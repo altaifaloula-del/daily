@@ -2360,6 +2360,7 @@ table.tb.tb-fp{min-width:520px}
 .shv-tr{cursor:pointer}.shv-tr:hover{background:var(--acc-soft)}
 .shv-open{all:unset;cursor:pointer;display:inline-flex;min-height:44px;min-inline-size:44px;align-items:center}
 .shv-no{display:inline-flex;flex-direction:column;line-height:1.3}.shv-no small{font-size:11px;color:var(--dim)}
+.shv-no .shv-code{font-family:'MizanNum',var(--font-ui,inherit);font-variant-numeric:tabular-nums;text-align:start}
 .shv-gh th,.shv-gh td{background:var(--ink3);font-weight:700}
 .shv-gh button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--txt)}
 .shv-rot{transform:rotate(90deg)}.lang-en .shv-rot{transform:rotate(-90deg)}
@@ -2467,7 +2468,7 @@ table.tb.tb-fp{min-width:520px}
 }
 /* v56.90 الدفعة 1 (shell-batch1-90): شارات القوائم، والتنبيهات الظاهرة على السجل، وخلية الحالة — رموز قائمة فقط */
 .shv-mb{margin-inline-start:6px;font-size:11px;min-inline-size:20px;justify-content:center}
-.shv-burger{position:relative}.shv-burger .shv-mb{position:absolute;top:-2px;inset-inline-end:-8px;margin:0;min-inline-size:16px;padding:0 4px;font-size:10px;line-height:16px}
+.shv-burger{position:relative}.shv-burger .shv-mb{position:absolute;top:-8px;inset-inline-end:-6px;margin:0;min-inline-size:16px;block-size:18px;box-sizing:border-box;padding:0 4px;font-size:10px;line-height:18px;display:inline-flex;align-items:center}
 /* مراجعة التصميم المستقلة (v56.90): عناصر الشبكة لا تتمدد بمحتواها الأدنى — الجداول العريضة (نواقص المخزون، بنود الأمر، مقارنة العروض) تتمرر داخل حاويتها (.tw) لا مساحة العمل */
 .shv-root,.shv-ws,.shv-cp,.shv-sheetw{grid-template-columns:minmax(0,1fr)}
 .shv-cp1>*,.shv-cp2>*,.shv-sheet,.shv-lines,.shv-detail,.shv-notices>*{min-inline-size:0;max-inline-size:100%}
@@ -2475,6 +2476,11 @@ table.tb.tb-fp{min-width:520px}
 .shv-flags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.shv-flags:empty{display:none}
 .shv-stc{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .shv-notices{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-inline-size:0}
+.shv-mcol{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.shv-mcol-b{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;background:var(--ink2);border:1px solid var(--line);border-inline-start:3px solid var(--line);border-radius:10px;color:var(--txt);font-size:13px;font-weight:600}
+.shv-mcol-b.warn{border-color:var(--amber);border-inline-start-color:var(--amber);background:var(--acc-soft)}
+.shv-mcol-b:focus-visible{outline:2px solid var(--shv-acc,var(--brass));outline-offset:2px}
+.shv-mcol-i{color:var(--amber);flex:none}.shv-mcol-t{flex:1 1 auto;min-inline-size:0}.shv-mcol-b .shv-car{flex:none}.shv-up{transform:rotate(180deg)}
 .shv-detail{margin-top:16px;min-inline-size:0}
 @media(prefers-reduced-motion:reduce){.shv-car,.shv-card{transition:none}}
 `;
