@@ -1077,7 +1077,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       { k: 'print', ar: 'طباعة', en: 'Print', icon: Printer, on: () => printPO(p2) },
     ]; };
   const poInfo = (p2) => { const invs = (ops.invoices || []).filter(i => !i.creditNote && (i.id === p2.invoiceId || (p2.invoiceIds || []).includes(i.id) || i.poId === p2.id));
-    return { invs: invs.map(x => x.invoiceNo).filter(Boolean), toBill: grnsToBill(p2).length, retAmt: (p2.returnIds || []).length ? -sum((ops.invoices || []).filter(x => (p2.returnIds || []).includes(x.id)), x => x.amount) : 0, wh: whOn(org) ? whName(org, poWhOf(org, p2)) : '' }; };
+    return { invs: invs.map(x => x.invoiceNo).filter(Boolean), invN: invs.length, toBill: grnsToBill(p2).length, retAmt: (p2.returnIds || []).length ? -sum((ops.invoices || []).filter(x => (p2.returnIds || []).includes(x.id)), x => x.amount) : 0, wh: whOn(org) ? whName(org, poWhOf(org, p2)) : '' }; };
 
   return (
     <div className="grid" style={{ gap: 14 }}>

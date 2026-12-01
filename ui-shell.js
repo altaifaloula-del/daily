@@ -163,9 +163,20 @@ export function poStepsOf(po, wf) {
 /** مجموع الأمر وكمياته (نفس معادلات الشاشة القائمة: poTotal/remOfLine) */
 export const poTotalOf = (po) => ((po && po.lines) || []).reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
 export const poLineRem = (l) => Math.max(0, (Number(l.qty) || 0) - (Number(l.received) || 0) - (Number(l.inQc) || 0));
-/** قرار المالك 2026-12-01: «مستلَم غير مفوتر» = الكمية المستلمة × سعر البند، للأمر الذي لا فاتورة مربوطة به (وإلا 0).
+/** «مستلَم غير مفوتر» — قرار المالك 2026-12-01 (الجولة الثالثة، بملاحظة رئيس الحسابات): يُحسب لكل استلام لا لكل أمر.
+    = Σ على استلامات الأمر المكتملة (grn.status === 'done') غير المربوطة بفاتورة مرحّلة (!grn.invoiceId):
+      الكمية المقبولة (grn.qc.lines[k].acc) × سعر بند الأمر المحفوظ في الاستلام (grn.lines[k].price)، قبل الضريبة.
+    الربط نفسه حرفيًا في grnsToBill بالشاشة القائمة (mods/inv/Suppliers.jsx: status 'done' و!g.invoiceId والمقبول > 0)
+    وقيمة قائمة «مستلم لم يُفوتر» هناك (Σ acc × l.price). الفرق الوحيد المقصود:
+    • grnsToBill تستبعد استلامات po.pinv.grnRefs (فاتورة بفرق سعر بانتظار الاعتماد) لأنها «لا تُحوَّل مرتين» — وهنا تُحسب،
+      لأن فاتورة pinv محفوظة على الأمر (varHold) لا في الفواتير، ولا يُكتب grn.invoiceId إلا عند ترحيلها (postInv)، فيبقى 2105 مفتوحًا.
+    • ما زال قيد الفحص (status 'qc') لا يُحسب. والاستلام المطابق المفوتر آليًا لا سجل استلام له (أو له invoiceId) ⇒ 0.
+    • الربط بالمعرّف لا برقم الفاتورة: الفاتورة المرحّلة برقم فارغ تبقى مربوطة.
     مثال: أمر 10,000 استُلم منه 4,000 بلا فاتورة ⇒ 4,000. عرض فقط — لا قيد ولا حساب جديد. */
-export const poRecvNotBilled = (po, hasInvoice) => (hasInvoice ? 0 : Math.round(((po && po.lines) || []).reduce((t, l) => t + (Number(l.received) || 0) * (Number(l.price) || 0), 0) * 100) / 100);
+export const poGrnAccVal = (g) => ((g && g.lines) || []).reduce((t, l, k) => t + (Number((((g.qc || {}).lines || [])[k] || {}).acc) || 0) * (Number(l && l.price) || 0), 0);
+export const poGrnsNotBilled = (po) => ((po && po.grns) || []).filter(g => g && g.status === 'done' && !g.invoiceId
+  && (g.lines || []).some((l, k) => (Number((((g.qc || {}).lines || [])[k] || {}).acc) || 0) > 0));
+export const poRecvNotBilled = (po) => r2(poGrnsNotBilled(po).reduce((t, g) => t + poGrnAccVal(g), 0));
 export const poRecvPct = (po) => { const q = ((po && po.lines) || []).reduce((t, l) => t + (Number(l.qty) || 0), 0); if (!(q > 0)) return 0; const r = ((po && po.lines) || []).reduce((t, l) => t + Math.min(Number(l.received) || 0, Number(l.qty) || 0), 0); return Math.max(0, Math.min(100, Math.round(r / q * 100))); };
 
 /* ===== طلب عروض الأسعار =====

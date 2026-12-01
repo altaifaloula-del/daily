@@ -62,8 +62,8 @@ export function ItemsApp({ me, pulse, items, facts, stockValue, costM, canW, onN
   const info = <InfoTip title={title}>
     <p>{fifo ? L('القيمة = الرصيد الموجب × تكلفة الوحدة بسياسة التكلفة الحالية: الوارد أولًا يصرف أولًا (FIFO).', 'Value = positive balance × unit cost under the current costing policy: first in, first out (FIFO).')
       : L('القيمة = الرصيد الموجب × تكلفة الوحدة بسياسة التكلفة الحالية: المتوسط المرجّح.', 'Value = positive balance × unit cost under the current costing policy: weighted average.')}</p>
-    <p>{L('الرصيد إجمالي المنشأة: كل المستودعات ومعه ما في الطريق، والرصيد السالب يُحسب صفرًا. هذه قيمة تشغيلية من أرصدة الكميات، وليست رصيد حساب المخزون في الدفاتر، ولا قياسًا بالتكلفة أو صافي القيمة القابلة للتحقق أيهما أقل.',
-      'The balance is the company total: all warehouses plus stock in transit, and negative balances count as zero. This is an operational value from quantity balances — not the inventory account balance in the books, and not a lower-of-cost-and-net-realisable-value measurement.')}</p>
+    <p>{L('الرصيد إجمالي المنشأة: كل المستودعات ومعه ما في الطريق، والرصيد الإجمالي السالب للصنف يُحسب صفرًا. هذه قيمة تشغيلية من أرصدة الكميات، وليست رصيد حساب المخزون في الدفاتر، ولا قياسًا بالتكلفة أو صافي القيمة القابلة للتحقق أيهما أقل.',
+      'The balance is the company total: all warehouses plus stock in transit, and an item whose total balance is negative counts as zero. This is an operational value from quantity balances — not the inventory account balance in the books, and not a lower-of-cost-and-net-realisable-value measurement.')}</p>
     <p>{L('«اطلب الآن» عند بلوغ حد الطلب، و«قارب الحد» حتى 130% منه.', '«Reorder now» at the minimum, «Near minimum» up to 130% of it.')}</p></InfoTip>;
 
   if (rec) {

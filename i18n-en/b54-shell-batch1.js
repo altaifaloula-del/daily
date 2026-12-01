@@ -72,9 +72,10 @@ const EN_ = {
 // مراجعة التصميم وقرارات المالك 2026-12-01 (الجولة الثانية)
 "القيمة = الرصيد الموجب × تكلفة الوحدة بسياسة التكلفة الحالية: الوارد أولًا يصرف أولًا (FIFO).": "Value = positive balance × unit cost under the current costing policy: first in, first out (FIFO).",
 "القيمة = الرصيد الموجب × تكلفة الوحدة بسياسة التكلفة الحالية: المتوسط المرجّح.": "Value = positive balance × unit cost under the current costing policy: weighted average.",
-"الرصيد إجمالي المنشأة: كل المستودعات ومعه ما في الطريق، والرصيد السالب يُحسب صفرًا. هذه قيمة تشغيلية من أرصدة الكميات، وليست رصيد حساب المخزون في الدفاتر، ولا قياسًا بالتكلفة أو صافي القيمة القابلة للتحقق أيهما أقل.": "The balance is the company total: all warehouses plus stock in transit, and negative balances count as zero. This is an operational value from quantity balances — not the inventory account balance in the books, and not a lower-of-cost-and-net-realisable-value measurement.",
+"الرصيد إجمالي المنشأة: كل المستودعات ومعه ما في الطريق، والرصيد الإجمالي السالب للصنف يُحسب صفرًا. هذه قيمة تشغيلية من أرصدة الكميات، وليست رصيد حساب المخزون في الدفاتر، ولا قياسًا بالتكلفة أو صافي القيمة القابلة للتحقق أيهما أقل.": "The balance is the company total: all warehouses plus stock in transit, and an item whose total balance is negative counts as zero. This is an operational value from quantity balances — not the inventory account balance in the books, and not a lower-of-cost-and-net-realisable-value measurement.",
 "«اطلب الآن» عند بلوغ حد الطلب، و«قارب الحد» حتى 130% منه.": "«Reorder now» at the minimum, «Near minimum» up to 130% of it.",
-"مستلَم غير مفوتر": "Received not invoiced",
+"مستلَم غير مفوتر": "Received, not billed",
+"بسعر أمر الشراء قبل الضريبة؛ قيمة تشغيلية؛ يقابلها في الجرد المستمر حساب 2105 للأصناف المخزنية فقط.": "At the purchase-order price before VAT; an operational value. Under perpetual inventory its counterpart is account 2105, for stocked items only.",
 "أمر بلا فاتورة": "orders without a bill",
 "إعدادات المشتريات وأسعارها": "Purchasing settings and prices",
 "تكلفة الوحدة (FIFO)": "Unit cost (FIFO)",

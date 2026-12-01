@@ -7684,9 +7684,9 @@ const b1Seed = (p, on, en) => p.evaluate(([on, en]) => {
   const POS = [
     po(1, 0, 'pending', -1, [ln(0, 20, 46, 0, { pAlert: { avg3: 40, n: 3, unit: 46, pct: 15 } })], { priceAlert: 1 }),
     po(2, 1, 'open', -3, [ln(1, 50, 4), ln(2, 10, 9)], { decidedBy: who[1], decidedAt: iso(-2) + 'T10:00:00' }),
-    po(3, 2, 'partial', -6, [ln(2, 40, 9, 25)], { grns: [{ id: 'g31', grn: 'GRN-0031', status: 'qc', by: who[2], at: iso(-4) + 'T11:00:00', date: iso(-4), lines: [{ qty: 5 }] }] }),
+    po(3, 2, 'partial', -6, [ln(2, 40, 9, 25)], { grns: [{ id: 'g30', grn: 'GRN-0030', status: 'done', by: who[2], at: iso(-5) + 'T11:00:00', date: iso(-5), lines: [{ li: 0, qty: 25, price: 9 }], qc: { by: who[1], at: iso(-5) + 'T12:00:00', lines: [{ acc: 25, rej: 0 }] } }, { id: 'g31', grn: 'GRN-0031', status: 'qc', by: who[2], at: iso(-4) + 'T11:00:00', date: iso(-4), lines: [{ qty: 5 }] }] }),
     po(4, 0, 'received', -12, [ln(0, 10, 40, 10)], { invoiceIds: ['bv4'], grns: [{ id: 'g41', grn: 'GRN-0041', status: 'done', by: who[0], at: iso(-10) + 'T12:00:00', date: iso(-10), lines: [{ qty: 10 }], invoiceId: 'bv4', qc: { by: who[1], at: iso(-10) + 'T13:00:00', lines: [{ acc: 10, rej: 0 }] } }] }),
-    po(5, 1, 'closed', -20, [ln(1, 30, 4, 20)], { closedBy: who[1], closedAt: iso(-15) + 'T09:00:00', closeNote: en ? 'Season ended' : 'انتهى الموسم' }),
+    po(5, 1, 'closed', -20, [ln(1, 30, 4, 20)], { grns: [{ id: 'g51', grn: 'GRN-0051', status: 'done', by: who[1], at: iso(-18) + 'T10:00:00', date: iso(-18), lines: [{ li: 0, qty: 20, price: 4 }], qc: { by: who[2], at: iso(-18) + 'T11:00:00', lines: [{ acc: 20, rej: 0 }] } }], closedBy: who[1], closedAt: iso(-15) + 'T09:00:00', closeNote: en ? 'Season ended' : 'انتهى الموسم' }),
     po(6, 2, 'rejected', -8, [ln(2, 5, 9)], { decidedBy: who[0], decidedAt: iso(-7) + 'T09:00:00', rejectNote: en ? 'Over budget' : 'فوق الميزانية' }),
   ];
   const RFQS = [
@@ -7737,8 +7737,12 @@ test('shell-batch1-90 أوامر الشراء: قائمة بمرشح «المف�
   assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'أوامر الشراء');
   assert.equal(await p.locator('[data-shv-row]').count(), 3, 'الافتراضي: بانتظار الاعتماد + مفتوح + جزئي'); assert.equal(await p.locator('[data-shv-kpi]').count(), 4);
   assert.equal(await p.locator('[data-shv-notices]').count(), 1, 'تنبيهات الشاشة القائمة ظاهرة فوق القائمة'); assert.equal(await p.locator('[data-shv-mcol-btn]').count(), 0, 'الحاسوب: موسّعة بلا طيّ');
-  // قرار المالك 2026-12-01: «مستلَم غير مفوتر» = المستلم × السعر للأوامر بلا فاتورة (جزئي 25×9 + مقفل 20×4 = 305)، والمرشح يطابقه
+  // قرار المالك 2026-12-01 (لكل استلام): Σ المقبول × سعر الأمر للاستلامات المكتملة غير المربوطة بفاتورة مرحّلة —
+  // GRN-0030 (جزئي، مقبول 25×9 = 225) + GRN-0051 (مقفل، مقبول 20×4 = 80) = 305؛ GRN-0031 قيد الفحص (5) لا يُحسب؛ GRN-0041 مفوتر (bv4) ⇒ 0. والمرشح يطابقه
   assert.match(await p.locator('[data-shv-kpi="unbilled"]').innerText(), /مستلَم غير مفوتر[\s\S]*305\.00[\s\S]*2/);
+  // «i» المؤشر بجانب الزر لا داخله، ونصه بقرار المالك
+  assert.equal(await p.locator('[data-shv-kpi="unbilled"] [data-itip-btn]').count(), 0, 'لا زر داخل زر'); await p.locator('[data-shv-kpi-info="unbilled"] [data-itip-btn]').click(); await p.waitForSelector('[data-itip-pop]');
+  assert.match(await p.locator('[data-itip-pop]').innerText(), /بسعر أمر الشراء قبل الضريبة؛ قيمة تشغيلية؛ يقابلها في الجرد المستمر حساب 2105 للأصناف المخزنية فقط\./); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
   assert.match(await p.locator('[data-shv-kpi="todo"]').innerText(), /قيمة الأوامر/);
   await p.locator('[data-shv-kpi="unbilled"]').click(); await p.waitForTimeout(100); assert.deepEqual((await p.locator('[data-shv-row]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-row')))).sort(), ['bpo3', 'bpo5']);
   await p.locator('[data-shv-kpi="unbilled"]').click(); await p.locator('[data-shv-kpi="pending"]').click(); await p.locator('[data-shv-kpi="pending"]').click(); await p.waitForTimeout(100);
@@ -7870,6 +7874,8 @@ test('shell-batch1-90 الواجهة الإنجليزية: لا عربية في 
     const scan = async (st) => { const t = await p.evaluate(() => [...document.querySelectorAll('.shv-root [data-shv-top], .shv-root [data-shv-ws]')].map(e => e.innerText + ' ' + [...e.querySelectorAll('[aria-label],[title],[placeholder]')].map(x => (x.getAttribute('aria-label') || '') + ' ' + (x.getAttribute('title') || '') + ' ' + (x.getAttribute('placeholder') || '')).join(' ')).join(' '));
       const m = t.match(/.{0,20}[؀-ۿ]+.{0,20}/g); if (m) bad.push(h + '/' + st + ': ' + [...new Set(m)].slice(0, 4).join(' | ')); };
     // قرار المالك 2026-12-01: كتلتا تنبيهات أوامر الشراء ونواقص المخزون داخل الفحص (تُرجمت في P58)
+    if (h === 'po') { assert.match(await p.locator('[data-shv-kpi="unbilled"]').innerText(), /^Received, not billed/); await p.locator('[data-shv-kpi-info="unbilled"] [data-itip-btn]').click(); await p.waitForSelector('[data-itip-pop]');
+      assert.match(await p.locator('[data-itip-pop]').innerText(), /At the purchase-order price before VAT; an operational value\. Under perpetual inventory its counterpart is account 2105, for stocked items only\./); await p.keyboard.press('Escape'); await p.waitForTimeout(100); }
     await scan('list'); await p.locator('[data-shv-ftog]').click(); await scan('panel'); await p.keyboard.press('Escape');
     if (await p.locator('[data-shv-more]').count()) { await p.locator('[data-shv-more]').click(); await scan('more'); await p.keyboard.press('Escape'); }   // ⋯ لا يظهر إن لم يكن للشاشة إجراء ثانوي
     await p.locator('[data-shv-view="kanban"]').click(); await scan('kanban');
@@ -7986,7 +7992,7 @@ test('shell-batch1-90 قرارات المالك 2026-12-01: طيّ تنبيها�
     const lbl = () => on ? p.locator('[data-shv-kpi="stocked"]').innerText() : p.locator('.kpi').first().innerText();
     assert.match(await lbl(), /قيمة المخزون \(بالتكلفة — المتوسط المرجّح\)/); const v0 = (await lbl()).match(/[\d,]+\.\d\d/)[0];
     assert.doesNotMatch(await p.locator('#r').innerText(), /بآخر تكلفة/);
-    if (on) { await p.locator('[data-itip-btn]').first().click(); await p.waitForSelector('[data-itip-pop]'); const t = await p.locator('[data-itip-pop]').innerText(); assert.match(t, /المتوسط المرجّح/); assert.match(t, /ليست رصيد حساب المخزون/); assert.match(t, /صافي القيمة القابلة للتحقق/); assert.match(t, /في الطريق/); await p.keyboard.press('Escape'); }
+    if (on) { await p.locator('[data-itip-btn]').first().click(); await p.waitForSelector('[data-itip-pop]'); const t = await p.locator('[data-itip-pop]').innerText(); assert.match(t, /المتوسط المرجّح/); assert.match(t, /ليست رصيد حساب المخزون/); assert.match(t, /صافي القيمة القابلة للتحقق/); assert.match(t, /في الطريق/); assert.match(t, /والرصيد الإجمالي السالب للصنف يُحسب صفرًا/); await p.keyboard.press('Escape'); }
     await p.evaluate(() => window.setOrg(o => ({ ...o, costCfg: { method: 'fifo' } }))); await p.waitForTimeout(250);
     assert.match(await lbl(), /قيمة المخزون \(بالتكلفة — FIFO\)/); assert.ok((await lbl()).match(/[\d,]+\.\d\d/), 'الرقم ظاهر ' + v0);
     if (on) { await p.locator('[data-itip-btn]').first().click(); await p.waitForSelector('[data-itip-pop]'); assert.match(await p.locator('[data-itip-pop]').innerText(), /FIFO/); await p.keyboard.press('Escape'); }

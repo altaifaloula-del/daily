@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { shellOn, shellHub, shellApp, SHELL_APPS, PO_ST, poState, poHadApproval, poStepsOf, poTotalOf, poLineRem, poRecvPct, poRecvNotBilled, RFQ_STS, rfqState, rfqStepsOf, rfqQuoted,
+import { shellOn, shellHub, shellApp, SHELL_APPS, PO_ST, poState, poHadApproval, poStepsOf, poTotalOf, poLineRem, poRecvPct, poRecvNotBilled, poGrnsNotBilled, RFQ_STS, rfqState, rfqStepsOf, rfqQuoted,
   VCH_ST, vchState, vchStepsOf, vchIds, ITEM_ST, itemStateOf, recChatter, defaultView, withinDays, applySearch, groupRows } from '../ui-shell.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -48,15 +48,47 @@ test('أمر الشراء: المجموع والمتبقي ونسبة الاست
   const po = { lines: [{ qty: 10, price: 4.5, received: 4, inQc: 2 }, { qty: '5', price: '2', received: 9 }, { qty: 0, price: 9 }] };
   assert.equal(poTotalOf(po), 55); assert.equal(poLineRem(po.lines[0]), 4); assert.equal(poLineRem(po.lines[1]), 0, 'لا متبقٍ سالب');
   assert.equal(poRecvPct(po), 60, 'المستلم فوق المطلوب لا يُحتسب زيادة');
-  // قرار المالك 2026-12-01: «مستلَم غير مفوتر» = المستلم × السعر للأمر بلا فاتورة مربوطة
-  const big = { lines: [{ qty: 100, price: 100, received: 40 }] }; assert.equal(poTotalOf(big), 10000); assert.equal(poRecvNotBilled(big, false), 4000, 'أمر 10,000 استُلم منه 4,000 بلا فاتورة ⇒ 4,000');
-  assert.equal(poRecvNotBilled(big, true), 0, 'له فاتورة ⇒ 0'); assert.equal(poRecvNotBilled({ lines: [{ qty: 5, price: 3.25, received: 3 }, { qty: 2, price: '7', received: '' }] }, false), 9.75);
-  assert.equal(poRecvNotBilled(null, false), 0); assert.equal(poRecvNotBilled({ lines: [{ qty: 9, price: 4 }] }, false), 0, 'لم يُستلم شيء ⇒ 0'); assert.equal(poRecvPct({ lines: [] }), 0); assert.equal(poTotalOf(null), 0);
+  assert.equal(poTotalOf({ lines: [{ qty: 100, price: 100, received: 40 }] }), 10000);
+  assert.equal(poRecvPct({ lines: [] }), 0); assert.equal(poTotalOf(null), 0);
   const src = rd('mods/inv/Suppliers.jsx');
   assert.match(src, /const poTotal = \(p2\) => sum\(p2\.lines \|\| \[\], l => \(Number\(l\.qty\) \|\| 0\) \* \(Number\(l\.price\) \|\| 0\)\);/, 'المعادلة القائمة كما هي');
   assert.match(src, /const remOfLine = \(l\) => Math\.max\(0, \(Number\(l\.qty\) \|\| 0\) - \(Number\(l\.received\) \|\| 0\) - \(Number\(l\.inQc\) \|\| 0\)\);/);
 });
 
+test('shell-batch1-90 «مستلَم غير مفوتر» لكل استلام (قرار المالك 2026-12-01 بملاحظة رئيس الحسابات): المقبول × سعر الأمر قبل الضريبة للاستلامات المكتملة غير المربوطة بفاتورة مرحّلة', () => {
+  // استلام (GRN) بالشكل الذي تكتبه الشاشة القائمة: lines[k].price = سعر بند الأمر، qc.lines[k].acc = المقبول
+  const grn = (id, acc, price, x) => ({ id, grn: 'GRN-' + id, status: 'done', lines: [{ li: 0, qty: acc, price }], qc: { lines: [{ acc, rej: 0 }] }, ...(x || {}) });
+  const po = (grns, x) => ({ id: 'po1', lines: [{ qty: 100, price: 100, received: 0 }], grns, ...(x || {}) });
+  assert.equal(poTotalOf(po([])), 10000);
+  // 1) أمر 10,000 استُلم منه 4,000 بلا فاتورة ⇒ 4,000
+  assert.equal(poRecvNotBilled(po([grn('a', 40, 100)])), 4000, 'أمر 10,000 استُلم منه 4,000 بلا فاتورة ⇒ 4,000');
+  // 2) استلام 4,000 فُوتر ثم استلام 3,000 لم يُفوتر ⇒ 3,000 (لا يُصفَّر الأمر كله لوجود فاتورة)
+  assert.equal(poRecvNotBilled(po([grn('a', 40, 100, { invoiceId: 'inv1' }), grn('b', 30, 100)], { invoiceId: 'inv1', invoiceIds: ['inv1'] })), 3000, 'المفوتر 4,000 ثم 3,000 بلا فاتورة ⇒ 3,000');
+  // 3) استلام مطابق فُوتر آليًا: في الاستلام المباشر لا يُنشأ سجل استلام أصلًا، وبعد الفحص يُكتب invoiceId على الاستلام ⇒ 0
+  assert.equal(poRecvNotBilled(po([], { invoiceId: 'inv2', invoiceIds: ['inv2'], lines: [{ qty: 100, price: 100, received: 100 }] })), 0, 'مطابق مباشر ⇒ 0');
+  assert.equal(poRecvNotBilled(po([grn('a', 100, 100, { invoiceId: 'inv2' })], { invoiceId: 'inv2' })), 0, 'مطابق بعد الفحص ⇒ 0');
+  // 4) ما زال قيد الفحص (status 'qc'، لم يُقبل) ⇒ لا يُحسب؛ والمرفوض كله في الفحص (acc = 0) ⇒ لا يُحسب
+  assert.equal(poRecvNotBilled(po([{ id: 'q', grn: 'GRN-q', status: 'qc', lines: [{ li: 0, qty: 25, price: 100 }] }, grn('b', 10, 100)])), 1000, 'قيد الفحص لا يُحسب');
+  assert.equal(poRecvNotBilled(po([{ id: 'r', status: 'done', lines: [{ li: 0, qty: 5, price: 100 }], qc: { lines: [{ acc: 0, rej: 5 }] } }])), 0, 'المرفوض في الفحص لا يُحسب');
+  assert.equal(poRecvNotBilled(po([{ id: 'p', status: 'done', lines: [{ li: 0, qty: 10, price: 100 }, { li: 0, qty: 4, price: 2.5 }], qc: { lines: [{ acc: 6, rej: 4 }, { acc: 4, rej: 0 }] } }])), 610, 'المقبول وحده × السعر (6×100 + 4×2.5)');
+  // 5) فاتورة بفرق سعر بانتظار الاعتماد (po.pinv، varHold — ليست في الفواتير بعد ولا invoiceId على الاستلام) ⇒ تُحسب (2105 مفتوح حتى الترحيل)
+  const pend = po([grn('a', 40, 100)], { pinv: { id: 'invP', invoiceNo: 'S-9', varHold: true, varPct: 12, grnRefs: ['a'] } });
+  assert.equal(poRecvNotBilled(pend), 4000, 'بانتظار اعتماد الفرق ⇒ يُحسب'); assert.deepEqual(poGrnsNotBilled(pend).map(g => g.id), ['a']);
+  // 6) فاتورة مرحّلة برقم فارغ: الربط بالمعرّف (grn.invoiceId) لا بالرقم ⇒ مربوطة ⇒ 0
+  const invs = [{ id: 'invE', invoiceNo: '', amount: 4600 }];
+  assert.equal(poRecvNotBilled(po([grn('a', 40, 100, { invoiceId: invs[0].id })], { invoiceId: 'invE', invoiceIds: ['invE'] })), 0, 'فاتورة مرحّلة بلا رقم ⇒ مربوطة');
+  // قبل الضريبة وبالتقريب لهللتين، ومدخلات ناقصة
+  assert.equal(poRecvNotBilled(po([grn('a', 3, 3.25), { id: 'x', status: 'done', lines: [{ qty: 2, price: '7' }], qc: { lines: [{ acc: '2' }] } }])), 23.75);
+  assert.equal(poRecvNotBilled(null), 0); assert.equal(poRecvNotBilled({ lines: [{ qty: 9, price: 4, received: 9 }] }), 0, 'بلا سجلات استلام ⇒ 0 (لا يُشتق من received)');
+  assert.equal(poRecvNotBilled(po([{ id: 'z', status: 'done', lines: [{ qty: 3, price: 5 }] }])), 0, 'استلام بلا فحص مسجّل ⇒ المقبول 0 (كما في الشاشة القائمة)');
+  // الربط نفسه في الشاشة القائمة (grnsToBill) — ونستبعد منه فقط شرط pinv عمدًا
+  const src = rd('mods/inv/Suppliers.jsx');
+  assert.match(src, /const grnsToBill = \(p2\) => \(p2\.grns \|\| \[\]\)\.filter\(g => g\.status === 'done' && !g\.invoiceId && !\(p2\.pinv && \(p2\.pinv\.grnRefs \|\| \[\]\)\.includes\(g\.id\)\) && g\.lines\.some\(\(l, k\) => \(\(g\.qc\.lines\[k\] \|\| \{\}\)\.acc \|\| 0\) > 0\)\);/, 'ربط الاستلام بالفاتورة في الشاشة القائمة كما هو');
+  assert.match(src, /grns: \(x\.grns \|\| \[\]\)\.map\(g => inv\.grnRefs\.includes\(g\.id\) \? \{ \.\.\.g, invoiceId: inv\.id \} : g\)/, 'invoiceId يُكتب على الاستلام عند ترحيل الفاتورة (postInv)');
+  assert.match(src, /let pv = \{ \.\.\.inv, varHold: true \};/, 'فاتورة فرق السعر المعلّقة تُحفظ على الأمر (pinv) لا في الفواتير');
+  assert.match(src, /invN: invs\.length/, 'عدد الفواتير المربوطة بالمعرّف (ولو بلا رقم)');
+  const app = rd('mods/shell/PoApp.jsx'); assert.match(app, /_rnb: poRecvNotBilled\(p\)/); assert.doesNotMatch(app, /Received not invoiced/); assert.match(app, /en: 'Received, not billed', info: \[/);
+});
 test('طلب عروض الأسعار: مفتوح ← مُرسى، و«ملغى» استثناء — من RFQ_ST القائمة', () => {
   assert.deepEqual(ids(rfqStepsOf({ status: 'open' })), ['open*', 'awarded']); assert.deepEqual(ids(rfqStepsOf({ status: 'awarded' })), ['open+', 'awarded*']);
   const c = rfqStepsOf({ status: 'cancelled' }); assert.deepEqual(ids(c), ['open*', 'awarded']); assert.equal(c.exc, 'cancelled');

@@ -10,10 +10,10 @@ import { L, Ltr, ListWorkspace, RecordForm, RecPager, StatusBar, FieldGrid, Chat
 const ym = (d) => String(d || '').slice(0, 7);
 const dOf = (p) => p.date || String(p.at || '').slice(0, 10);
 
-/** rows: أوامر الشراء · info(p) ⇒ { invs: [أرقام الفواتير], toBill, retAmt, wh } · acts(p) ⇒ [{k, ar, en, pri, on}] · wfOf(p) ⇒ wfState أو null */
+/** rows: أوامر الشراء · info(p) ⇒ { invs: [أرقام الفواتير], invN: عدد الفواتير المربوطة بالمعرّف (ولو بلا رقم), toBill, retAmt, wh } · acts(p) ⇒ [{k, ar, en, pri, on}] · wfOf(p) ⇒ wfState أو null */
 export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew, onPrices, pricesOn, onCfg, notices, noticeSum, canAudit }) {
   const td = today();
-  const rows = useMemo(() => (rows0 || []).map(p => { const I = info(p) || {}; return { ...p, _st: poState(p), _tot: poTotalOf(p), _pct: poRecvPct(p), _inv: I.invs || [], _rnb: poRecvNotBilled(p, (I.invs || []).length > 0), _toBill: I.toBill || 0, _ret: I.retAmt || 0, _wh: I.wh || '',
+  const rows = useMemo(() => (rows0 || []).map(p => { const I = info(p) || {}; return { ...p, _st: poState(p), _tot: poTotalOf(p), _pct: poRecvPct(p), _inv: I.invs || [], _invN: I.invN != null ? I.invN : (I.invs || []).length, _rnb: poRecvNotBilled(p), _toBill: I.toBill || 0, _ret: I.retAmt || 0, _wh: I.wh || '',
     _qc: (p.grns || []).filter(g => g && g.status === 'qc').map(g => g.grn) }; }), [rows0, info]);
   const defs = useMemo(() => ({
     fields: { no: r => [r.poNo, r.reqNo, ...(r._inv || [])].filter(Boolean).join(' '), sup: r => r.supplierName, item: r => (r.lines || []).map(l => l.desc).join(' ') },
@@ -26,7 +26,7 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
       { id: 'closedrej', grp: 'st', ar: 'مقفلة أو مرفوضة', en: 'Closed or rejected', test: r => r._st === 'closed' || r._st === 'rejected' },
       { id: 'alert', grp: 'fl', ar: 'تنبيه سعر', en: 'Price alert', test: r => !!r.priceAlert },
       { id: 'qc', grp: 'fl', ar: 'بانتظار الفحص', en: 'Awaiting inspection', test: r => r._qc.length > 0 },
-      { id: 'unbilled', grp: 'fl', ar: 'مستلَم غير مفوتر', en: 'Received not invoiced', test: r => r._rnb > 0 },
+      { id: 'unbilled', grp: 'fl', ar: 'مستلَم غير مفوتر', en: 'Received, not billed', test: r => r._rnb > 0 },
       { id: 'thism', grp: 'dt', ar: 'أوامر هذا الشهر', en: 'Ordered this month', test: r => ym(dOf(r)) === ym(td) },
     ],
     groups: [{ id: 'sup', ar: 'المورد', en: 'Supplier' }, { id: 'st', ar: 'الحالة', en: 'Status' }, { id: 'wh', ar: 'المستودع المستلِم', en: 'Receiving warehouse' }, { id: 'mo', ar: 'الشهر', en: 'Month' }],
@@ -58,7 +58,7 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
     { k: 'wh', ar: 'إلى', en: 'To', hideM: true, render: r => <span className="shv-dim"><bdi>{r._wh || '—'}</bdi></span> },
     { k: 'st', ar: 'الحالة', en: 'Status', render: r => <span className="shv-stc">{stB(r)}{r.priceAlert ? <span className="badge b-rose" data-shv-flag="alert" title={L('تنبيه سعر', 'Price alert')}>⚠</span> : null}</span> },
     { k: 'rcv', ar: 'المستلَم', en: 'Received', hideM: true, render: r => <span className="num"><Ltr>{r._pct + '%'}</Ltr></span> },
-    { k: 'inv', ar: 'الفاتورة', en: 'Bill', hideM: true, render: r => r._inv.length ? <span className="badge b-mint"><Ltr>{r._inv.join(', ')}</Ltr></span> : <span className="badge b-dim">{L('لم تُفوتر', 'Not billed')}</span> },
+    { k: 'inv', ar: 'الفاتورة', en: 'Bill', hideM: true, render: r => r._invN ? <span className="badge b-mint"><Ltr>{r._inv.join(', ') || '—'}</Ltr></span> : <span className="badge b-dim">{L('لم تُفوتر', 'Not billed')}</span> },
     { k: 'tot', ar: 'القيمة', en: 'Amount', num: true, sum: r => r._tot, fmt: money, render: r => <span className="shv-strong">{money(r._tot)}</span> },
   ];
   const card = (r) => (<>
@@ -107,7 +107,7 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
             { ar: 'التاريخ', en: 'Date', v: <span className="num"><Ltr data-shv-date>{dOf(rec) || '—'}</Ltr></span> },
             { ar: 'الحالة', en: 'Status', v: stB(rec) },
             { ar: 'المستلَم', en: 'Received', v: <span className="num"><Ltr>{rec._pct + '%'}</Ltr></span> },
-            { ar: 'الفاتورة', en: 'Bill', v: rec._inv.length ? <span className="num"><Ltr>{rec._inv.join(', ')}</Ltr></span> : L('لم تُفوتر', 'Not billed') },
+            { ar: 'الفاتورة', en: 'Bill', v: rec._invN ? <span className="num"><Ltr>{rec._inv.join(', ') || '—'}</Ltr></span> : L('لم تُفوتر', 'Not billed') },
           ]} />
         </div>
         {(rec.lines || []).length > 0 && <div className="shv-lines"><h3>{L('البنود', 'Lines')}</h3><div className="tw"><table className="shv-tb sm">
@@ -129,7 +129,7 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
     { id: 'pending', ar: 'بانتظار الاعتماد', en: 'Awaiting approval', value: String(P.length), tone: 'amber', sub: { n: tot(P), ar: 'ر.س · قيمة الأوامر', en: 'SAR · order value' }, ...kpiFlt(st, setSt, 'pending') },
     { id: 'todo', ar: 'بانتظار التوريد أو جزئية', en: 'Awaiting delivery or partial', value: String(T.length), tone: 'sky', sub: { n: tot(T), ar: 'ر.س · قيمة الأوامر', en: 'SAR · order value' }, ...kpiFlt(st, setSt, 'todo') },
     { id: 'qc', ar: 'بانتظار الفحص', en: 'Awaiting inspection', value: String(Q.length), tone: 'rose', sub: { ar: 'أمر', en: 'orders' }, ...kpiFlt(st, setSt, 'qc') },
-    { id: 'unbilled', ar: 'مستلَم غير مفوتر', en: 'Received not invoiced', value: money(U.reduce((t, r) => t + r._rnb, 0)), tone: 'brass', sub: { n: U.length, ar: 'أمر بلا فاتورة', en: 'orders without a bill' }, ...kpiFlt(st, setSt, 'unbilled') },
+    { id: 'unbilled', ar: 'مستلَم غير مفوتر', en: 'Received, not billed', info: ['بسعر أمر الشراء قبل الضريبة؛ قيمة تشغيلية؛ يقابلها في الجرد المستمر حساب 2105 للأصناف المخزنية فقط.', 'At the purchase-order price before VAT; an operational value. Under perpetual inventory its counterpart is account 2105, for stocked items only.'], value: money(U.reduce((t, r) => t + r._rnb, 0)), tone: 'brass', sub: { n: U.length, ar: 'أمر بلا فاتورة', en: 'orders without a bill' }, ...kpiFlt(st, setSt, 'unbilled') },
   ]} />;
   const emptyAll = <><b>{L('لا أوامر شراء بعد.', 'No purchase orders yet.')}</b><p>{L('أنشئ أمرك الأول من «جديد»، وسيغذّي المخزون عند الاستلام.', 'Create your first order with «New»; it feeds stock on receipt.')}</p></>;
   // قرار المالك 2026-12-01: على الجوال (≤640px) تُطوى كتلة التنبيهات في سطر ملخّص بلون التحذير، والأعداد ظاهرة دائمًا؛ الحاسوب كما هو

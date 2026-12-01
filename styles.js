@@ -2436,6 +2436,7 @@ table.tb.tb-fp{min-width:520px}
 .shv-kl{font-size:12px;color:var(--dim);font-weight:600}
 .shv-kpi b{font-size:18px;font-weight:800;color:var(--txt);font-family:'MizanNum',var(--font-ui,inherit)}
 .shv-ks{font-size:11.5px;color:var(--dim)}
+.shv-kpiw{position:relative;display:grid;min-width:0}.shv-kpiw>.shv-kpi{padding-inline-end:36px}.shv-kpiw>.itip{position:absolute;inset-block-start:8px;inset-inline-end:8px}
 @media(max-width:959px){.shv-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.shv-kpi{padding:8px 10px}.shv-kpi b{font-size:16px}}
 .shv-expl{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--dim);margin:4px 0}
