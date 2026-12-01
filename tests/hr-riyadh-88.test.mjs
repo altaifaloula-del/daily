@@ -32,7 +32,7 @@ test('v56.88: لا شاشة موارد بشرية/رواتب/إجازات/مها
 test('v56.88: افتراضي اليوم/الشهر لكل شاشة = يوم/شهر الرياض (attToday)', () => {
   const M = (f, re, why) => assert.match(rd('mods/hr/' + f + '.jsx'), re, f + ': ' + why);
   M('Leaves', /const \[month, setMonth\] = useState\(attToday\(\)\.slice\(0, 7\)\)/, 'شهر المخصص'); M('Leaves', /const td = attToday\(\);/, 'اليوم');
-  M('Leaves', /lvUnpaidFor\(ops, td\.slice\(0, 7\)/, 'بطاقة الغياب بلا أجر بشهر الرياض');
+  M('Leaves', /const cur = td\.slice\(0, 7\)/, 'بطاقة الغياب بلا أجر بشهر الرياض'); M('Leaves', /lvUnpaidMonths\(td, m => fiPaidMonth\(ops, m\)\)/, 'أشهر البطاقة من يوم الرياض');
   M('Payroll', /const \[month, setMonth\] = useState\(attToday\(\)\.slice\(0, 7\)\)/, 'شهر المسير');
   M('PayrollMuster', /const \[month, setMonth\] = useState\(attToday\(\)\.slice\(0, 7\)\)/, 'شهر الكشف');
   M('EmployeeFile', /const \[ym, setYm\] = useState\(attToday\(\)\.slice\(0, 7\)\)/, 'حتى شهر'); M('EmployeeFile', /setYm\(ev\.target\.value \|\| attToday\(\)\.slice\(0, 7\)\)/, 'مسح الشهر');
@@ -83,4 +83,38 @@ test('v56.88 حافة 00:00–03:00 بالرياض: الشهر الحالي = ش
     for (const at of ['2026-11-30T20:59:59Z', '2026-11-30T21:00:00Z', '2026-11-30T23:59:00Z', '2026-12-01T00:30:00Z', '2026-12-01T12:00:00Z', '2026-12-31T21:00:00Z', '2027-02-28T20:30:00Z']) {
       mock.timers.enable({ apis: ['Date'], now: Date.parse(at) }); assert.equal(E.attToday(), E.today(), at); mock.timers.reset(); }
   } finally { mock.timers.reset(); if (TZ0 === undefined) delete process.env.TZ; else process.env.TZ = TZ0; }
+});
+
+/* v56.88 (قرار المالك 2026-12-01 — 2): بطاقة «غياب بلا أجر» تعرض الشهر السابق (باسمه) مع الحالي حتى يُسجَّل صرف رواتبه (fiPaidMonth — الخيار ب). */
+const payout = (month, x = {}) => ({ id: 'le-' + month, partnerKey: 'emp:e1', date: month + '-28', month, kind: 'salary_payout', debit: 1000, credit: 0, ...x });
+test('v56.88 lvUnpaidMonths: أول الشهر، منتصف الشهر، حدّ السنة، والمصروف/غير المصروف', () => {
+  const none = () => false, all = () => true;
+  assert.deepEqual(E.lvUnpaidMonths('2026-12-01', none), ['2026-11', '2026-12'], 'أول الشهر: السابق غير مصروف ⇒ الشهران');
+  assert.deepEqual(E.lvUnpaidMonths('2026-12-01', all), ['2026-12'], 'أول الشهر: السابق مصروف ⇒ الحالي وحده');
+  assert.deepEqual(E.lvUnpaidMonths('2026-11-15', none), ['2026-10', '2026-11'], 'منتصف الشهر: السابق غير مصروف ما زال يظهر');
+  assert.deepEqual(E.lvUnpaidMonths('2026-11-15', m => m === '2026-10'), ['2026-11'], 'منتصف الشهر: صُرف أكتوبر');
+  assert.deepEqual(E.lvUnpaidMonths('2027-01-01', none), ['2026-12', '2027-01'], 'حدّ السنة: يناير ⇒ ديسمبر السنة السابقة');
+  assert.deepEqual(E.lvUnpaidMonths('2027-01-20', m => m === '2026-12'), ['2027-01'], 'حدّ السنة: صُرف ديسمبر');
+  assert.deepEqual(E.lvUnpaidMonths('2026-10-31', m => m === '2026-10'), ['2026-09', '2026-10'], 'صرف الشهر الحالي لا يُسقط السابق — المعيار شهر السابق وحده');
+  const asked = []; E.lvUnpaidMonths('2026-03-05', m => { asked.push(m); return false; }); assert.deepEqual(asked, ['2026-02'], 'يُسأل عن الشهر السابق وحده');
+  assert.deepEqual(E.lvUnpaidMonths('', none), []); assert.deepEqual(E.lvUnpaidMonths('2026-13-01', none), []); assert.deepEqual(E.lvUnpaidMonths('2026-12-01'), ['2026-11', '2026-12'], 'بلا دالة = غير مصروف');
+  assert.equal(E.lvYmLbl('2026-11'), 'نوفمبر 2026'); assert.equal(E.lvYmLbl('2027-01'), 'يناير 2027'); assert.equal(E.lvYmLbl('2026-12'), 'ديسمبر 2026');
+});
+test('v56.88 lvUnpaidMonths مع fiPaidMonth: قيد صرف غير ملغى وحده يُخفي الشهر السابق — الاستحقاق والصرف الملغى لا', () => {
+  const at = (L) => E.lvUnpaidMonths('2026-12-01', m => E.fiPaidMonth({ ledgerEntries: L }, m));
+  assert.deepEqual(at([]), ['2026-11', '2026-12']);
+  assert.deepEqual(at([{ ...payout('2026-11'), kind: 'salary_accrual', debit: 0, credit: 1000 }]), ['2026-11', '2026-12'], 'ترحيل الاستحقاق وحده لا يكفي (قرار المالك: الصرف)');
+  assert.deepEqual(at([payout('2026-11', { status: 'void', voidBy: 'م', voidAt: '2026-12-01T08:00:00Z', voidReason: 'خطأ' })]), ['2026-11', '2026-12'], 'الصرف الملغى ليس صرفًا');
+  assert.deepEqual(at([payout('2026-11')]), ['2026-12'], 'صُرفت رواتب نوفمبر ⇒ ديسمبر وحده');
+  assert.deepEqual(at([payout('2026-10')]), ['2026-11', '2026-12'], 'صرف شهر آخر لا يؤثر');
+});
+test('v56.88 الترجمة P57 (b53-unpaidprev.js): نصوص البطاقة الجديدة والقائمة لها إنجليزية', async () => {
+  const idx = rd('i18n-en/index.js'); assert.match(idx, /import \* as P57 from '\.\/b53-unpaidprev\.js';/); assert.match(idx, /P55, P56, P57[,\]]/);
+  const I = await import('../i18n.js'), B = await import('../i18n-en/b53-unpaidprev.js'); Object.assign(I.EN, B.default); I.EN_RX.unshift(...B.RX);
+  const lv = rd('mods/hr/Leaves.jsx');
+  for (const k of ['غياب بلا أجر — لمراجعة مُعدّ الرواتب (لا خصم آلي)', 'الشهر الحالي', 'الشهر السابق — لم يُسجَّل صرف رواتبه بعد', 'المادة 80']) { assert.ok(lv.includes(k), 'النص في الشاشة: ' + k); assert.ok(I.trWord(k), k); }
+  assert.equal(I.trWord('نوفمبر 2026'), 'Nov 2026');
+  assert.equal(I.trWord('موظف · هذا الشهر 3 يوم (الإجمالي 18)'), 'موظف · this month 3 day(s) (total 18)');
+  assert.equal(I.trWord('موظف · نوفمبر 2026: 18 يوم (الإجمالي 18)'), 'موظف · Nov 2026: 18 day(s) (total 18)');
+  for (const x of [{ art80: 'exceed' }, { art80: 'warn' }]) assert.ok(I.trWord(E.lvArt80Txt(x)), x.art80);
 });

@@ -161,7 +161,7 @@ test('المكوّن: الواجهة <InfoTip title> كما هي، وEsc في م
 
 test('الترجمة P56 (b52-infotips.js) والقاعدة «شرح:» ⇒ Explanation', async () => {
   const idx = read('i18n-en/index.js');
-  assert.match(idx, /import \* as P56 from '\.\/b52-infotips\.js';/); assert.match(idx, /P54, P55, P56\]/);
+  assert.match(idx, /import \* as P56 from '\.\/b52-infotips\.js';/); assert.match(idx, /P54, P55, P56[,\]]/);   // v56.88: دفعات لاحقة (P57) لا تكسر هذا الاختبار — كنمط ibm-b0-85
   assert.match(idx, /import \* as P55 from '\.\/b51-ibm-b0\.js';/, 'P55 لفرع v56.85');
   const B = await import('../i18n-en/b52-infotips.js');
   assert.equal(B.default['هذا القسم'], 'This section');

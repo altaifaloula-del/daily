@@ -1865,6 +1865,17 @@ function lvUnpaidFor(ops, month, branchIds) {
 const lvArt80Txt = (x) => x.art80 === 'exceed' ? 'تجاوز حد المادة 80 (أكثر من 15 يومًا متصلة أو 30 متفرقة في السنة) — يجيز الفصل إن سبقه إنذار كتابي؛ لا إجراء آلي'
   : x.art80 === 'warn' ? 'بلغ حد الإنذار الكتابي في المادة 80 (10 أيام متصلة أو 20 متفرقة في السنة)' : '';
 export { lrUnpaidOn, lvLateSplit, lvUnpaidFor, lvArt80Txt };   // v56.44 الدفعة 9 (H1)
+/* v56.88 (قرار المالك 2026-12-01): بطاقة «غياب بلا أجر» تعرض الشهر السابق (باسمه) مع الشهر الحالي حتى يُسجَّل صرف رواتب الشهر السابق —
+   «صُرف» = fiPaidMonth (قيد salary_payout غير ملغى للشهر)، كما تحذير الخصم في الإجازات. td = يوم الرياض (attToday). دالة صافية: isPaid(ym) ⇒ bool. */
+const lvYmPrev = (ym) => { const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)); return m === 1 ? String(y - 1).padStart(4, '0') + '-12' : ym.slice(0, 4) + '-' + String(m - 1).padStart(2, '0'); };
+function lvUnpaidMonths(td, isPaid) {
+  const cur = String(td || '').slice(0, 7); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(cur)) return [];
+  const prev = lvYmPrev(cur); return typeof isPaid === 'function' && isPaid(prev) ? [cur] : [prev, cur];
+}
+const LV_AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+/** اسم الشهر بالعربية «نوفمبر 2026» (يترجمه i18n إلى «Nov 2026») */
+const lvYmLbl = (ym) => { const m = Number(String(ym || '').slice(5, 7)); return m >= 1 && m <= 12 ? LV_AR_MONTHS[m - 1] + ' ' + String(ym).slice(0, 4) : String(ym || ''); };
+export { lvUnpaidMonths, lvYmLbl };
 /** مراحل الإجازة للعرض والتتبع: الطلب ← توقيع الموظف ← القرار ← البدء ← المباشرة ← اعتمادها */
 function lvTrack(r, signDocs, td) {
   const sd = (t) => (signDocs || []).find(d => d.refId === r.id && d.docType === t && d.status !== 'voided') || null;

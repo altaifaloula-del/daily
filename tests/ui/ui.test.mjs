@@ -4352,7 +4352,13 @@ test('v56.43 الدفعة 10 (E8): هبوط قيمة أصل — إنشاء بم�
 
 /* v56.87 (إصلاح اختبار): التجهيز يبني المباشرة «اليوم» بيوم الجهاز، فإن كان اليوم الأول من الشهر وقعت أيام الغياب كلها (حتى اليوم السابق للمباشرة)
    في الشهر السابق ولا تظهر في بطاقة «هذا الشهر» (lvUnpaidFor) ⇒ كان الاختبار يفشل كل أول شهر. الآن بساعة مثبّتة: منتصف الشهر، والرياض 01:00 أول الشهر
-   على جهاز UTC (يوم الجهاز آخر الشهر السابق) وجهاز الرياض، وأول الشهر 12:00 UTC. يوم الجهاز يُحسب هنا مستقلًا عن كود التطبيق. */
+   على جهاز UTC (يوم الجهاز آخر الشهر السابق) وجهاز الرياض، وأول الشهر 12:00 UTC. يوم الجهاز يُحسب هنا مستقلًا عن كود التطبيق.
+   v56.88 (قرار المالك 2026-12-01): البطاقة بشهر الرياض (attToday)، وتعرض الشهر السابق باسمه مع الحالي حتى يُسجَّل صرف رواتبه (fiPaidMonth)، ثم الحالي وحده.
+   فأول الشهر (بالرياض) لم يعد «لا بطاقة»: بطاقة الشهر السابق باسمه، وتختفي بعد تسجيل صرف رواتب ذلك الشهر. */
+const AR_MO = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const arYm = (ym) => AR_MO[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(0, 4);
+const ymPrev = (ym) => { const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 2, 1)); return d.toISOString().slice(0, 7); };
+const payoutOf = (m) => ({ id: 'le-pay-' + m, partnerKey: 'emp:e1', date: m + '-28', month: m, kind: 'salary_payout', desc: 'صرف راتب شهر ' + m, src: 'salary', debit: 1000, credit: 0, fund: '1201' });
 for (const C of DAY1_CLOCKS) test('v56.44 الدفعة 9 (H1): غياب بلا أجر — يظهر لمُعدّ الرواتب بأيام الشهر، ولا يظهر لفرع آخر — ' + C.name, async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/hr:leaves', C);
   const D = await p.evaluate(() => { const iso = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }; const t = new Date(); return { from: iso(-30), to: iso(-25), ret: t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(Math.min(t.getDate(), 28)).padStart(2, '0') }; });
@@ -4360,17 +4366,58 @@ for (const C of DAY1_CLOCKS) test('v56.44 الدفعة 9 (H1): غياب بلا �
     window.setOps(o => ({ ...o, leaveRequests: [{ id: 'lvU', employeeId: 'e1', employeeName: 'أحمد علي', branchId: 'b1', branchName: 'عم قاسم طيبة', type: 'annual', from: D.from, to: D.to, days: 5, status: 'approved',
       ret: { date: D.ret, kind: 'late', lateDays: 20, lateBal: 2, unpaidDays: 18, status: 'approved' } }] })); }, D);
   const dd = devDay(C); assert.equal(D.ret, dd.slice(0, 8) + String(Math.min(Number(dd.slice(8)), 28)).padStart(2, '0'), 'التجهيز بيوم الجهاز المثبّت');
-  if (dd.slice(8) === '01') {   // أول الشهر: المباشرة اليوم ⇒ الغياب كله (حتى أمس) في الشهر السابق — البطاقة للشهر الجاري وحده (lvUnpaidFor كما هو)
-    await p.waitForTimeout(400); assert.equal(await p.locator('[data-lr-unpaid]').count(), 0, 'لا أيام غياب في الشهر الجاري');
-    const prev = await p.evaluate((dd) => { const d = new Date(dd + 'T00:00:00Z'); d.setUTCDate(0); return d.toISOString().slice(0, 7); }, dd);
-    const U = await p.evaluate((m) => window.__M.lvUnpaidFor(window.cur, m, null).map(x => [x.leaveId, x.to, x.days, x.daysInMonth > 0]), prev);
-    assert.deepEqual(U, [['lvU', prev + '-' + String(new Date(Date.UTC(Number(prev.slice(0, 4)), Number(prev.slice(5)), 0)).getUTCDate()), 18, true]], 'الغياب في الشهر السابق حتى آخر يوم فيه');
-    assert.deepEqual(errs, []); await ctx.close(); return; }
-  await p.waitForSelector('[data-lr-unpaid]'); assert.match(await p.locator('[data-lr-unpaid]').innerText(), /أحمد علي · هذا الشهر \d+ يوم \(الإجمالي 18\)/);
-  assert.match(await p.locator('[data-lr-unpaid]').innerText(), /المادة 80/);
+  // أشهر الغياب (حساب مستقل): من اليوم التالي لنهاية الإجازة + أيام الرصيد (2) حتى اليوم السابق للمباشرة — وشهر الرياض الحالي
+  const addD = (s, k) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
+  const aFrom = addD(D.to, 3), aTo = addD(D.ret, -1), rm = ryDay(C).slice(0, 7), pm = ymPrev(rm);
+  const card = p.locator('[data-lr-unpaid]'), sec = (m) => p.locator('[data-lr-unpaid-month="' + m + '"]');
+  await p.waitForSelector('[data-lr-unpaid]'); assert.match(await card.innerText(), /غياب بلا أجر — لمراجعة مُعدّ الرواتب \(لا خصم آلي\)/); assert.match(await card.innerText(), /المادة 80/);
+  if (aTo.slice(0, 7) === rm) {   // منتصف الشهر: غياب في الشهر الحالي — «هذا الشهر» كما كان
+    assert.match(await sec(rm).innerText(), /أحمد علي · هذا الشهر \d+ يوم \(الإجمالي 18\)/); assert.match(await sec(rm).innerText(), new RegExp(arYm(rm) + '\\s*الشهر الحالي'));
+    if (aFrom.slice(0, 7) === pm) assert.match(await sec(pm).innerText(), new RegExp(arYm(pm) + '\\s*الشهر السابق — لم يُسجَّل صرف رواتبه بعد[\\s\\S]*أحمد علي · ' + arYm(pm) + ': \\d+ يوم \\(الإجمالي 18\\)'), 'الغياب الممتد من الشهر السابق غير المصروف');
+  } else {   // أول الشهر بالرياض (ومنه 01:00 على جهاز UTC، يوم الجهاز آخر الشهر السابق): الغياب كله في الشهر السابق ⇒ بطاقته باسمه
+    assert.equal(aTo.slice(0, 7), pm, 'الغياب في الشهر السابق بالرياض'); assert.equal(ryDay(C).slice(8), '01', 'أول الشهر بالرياض');
+    assert.equal(await sec(pm).count(), 1, 'قسم الشهر السابق'); assert.equal(await sec(rm).count(), 0, 'لا غياب في الشهر الحالي');
+    assert.match(await sec(pm).innerText(), new RegExp('^' + arYm(pm) + '\\s*الشهر السابق — لم يُسجَّل صرف رواتبه بعد\\s*أحمد علي · ' + arYm(pm) + ': \\d+ يوم \\(الإجمالي 18\\)'), 'اسم الشهر السابق');
+    const U = await p.evaluate((m) => window.__M.lvUnpaidFor(window.cur, m, null).map(x => [x.leaveId, x.to, x.days, x.daysInMonth > 0]), pm);
+    assert.deepEqual(U, [['lvU', aTo, 18, true]], 'الغياب في الشهر السابق حتى اليوم السابق للمباشرة');
+  }
+  // تسجيل صرف رواتب الشهر السابق (fiPaidMonth) ⇒ يختفي قسمه — وصرف ملغى أو استحقاق وحده لا يُخفيه
+  await p.evaluate((x) => window.setOps(o => ({ ...o, ledgerEntries: [{ ...x, id: 'le-acc', kind: 'salary_accrual', debit: 0, credit: 1000 }, { ...x, id: 'le-void', status: 'void', voidBy: 'م', voidAt: '2026-12-01T08:00:00Z', voidReason: 'خطأ' }, ...(o.ledgerEntries || [])] })), payoutOf(pm));
+  await p.waitForTimeout(300);
+  const hadPrev = (aFrom.slice(0, 7) <= pm);
+  if (hadPrev) assert.equal(await sec(pm).count(), 1, 'الاستحقاق والصرف الملغى لا يُخفيان الشهر السابق');
+  await p.evaluate((x) => window.setOps(o => ({ ...o, ledgerEntries: [x, ...(o.ledgerEntries || [])] })), payoutOf(pm)); await p.waitForTimeout(400);
+  assert.equal(await sec(pm).count(), 0, 'صُرفت رواتب الشهر السابق ⇒ لا قسم له');
+  if (aTo.slice(0, 7) === rm) assert.match(await sec(rm).innerText(), /أحمد علي · هذا الشهر \d+ يوم \(الإجمالي 18\)/, 'الحالي باقٍ');
+  else assert.equal(await card.count(), 0, 'لا غياب في الشهر الحالي ⇒ لا بطاقة');
+  // الفرع الآخر: يُعاد الشهر غير مصروف، ثم مدير فرع آخر لا يرى
+  await p.evaluate(() => window.setOps(o => ({ ...o, ledgerEntries: (o.ledgerEntries || []).filter(x => !String(x.id).startsWith('le-pay-')) }))); await p.waitForSelector('[data-lr-unpaid]');
   await p.evaluate(() => window.setOps(o => ({ ...o, leaveRequests: o.leaveRequests.map(r => ({ ...r, branchId: 'b-other' })) })));
   await p.evaluate(() => window.as('bm')); await p.waitForTimeout(400);
   assert.equal(await p.locator('[data-lr-unpaid]').count(), 0, 'مدير فرع آخر لا يرى');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+/* v56.88 لقطات حقيقية لبطاقة الغياب بلا أجر: الشهر السابق (غير مصروف) مع الحالي — 390 و1440، عربي وإنجليزي. بيانات وهمية.
+   المسار: HR88_SHOTS (للإصدار PROJECT_AUDIT/V56/design/hr-riyadh-88) وإلا tests/.cache/hr88. الساعة: الرياض 2026-12-10 12:00 على جهاز UTC. */
+const hr88Shot = async (loc, n) => { const d = process.env.HR88_SHOTS ? path.resolve(root, process.env.HR88_SHOTS) : path.join(cache, 'hr88'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
+for (const [lang, w] of [['ar', 1440], ['ar', 390], ['en', 1440], ['en', 390]]) test('v56.88 لقطة بطاقة الغياب بلا أجر: الشهر السابق باسمه مع الحالي — ' + lang + ' ' + w, async () => {
+  const ctx = await clockCtx({ viewport: { width: w, height: 1000 } }, { at: '2026-12-10T09:00:00Z', tz: 'UTC' });
+  if (lang === 'en') await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + 'live/Hub/admin/hr:leaves'); await p.waitForTimeout(400); await settle(p);
+  const lv = (id, name, to, ret, late, bal, unpaid) => ({ id, employeeId: 'e1', employeeName: name, branchId: 'b1', branchName: 'فرع تجريبي', type: 'annual', from: '2026-10-01', to, days: 5, status: 'approved',
+    ret: { date: ret, kind: 'late', lateDays: late, lateBal: bal, unpaidDays: unpaid, status: 'approved' } });
+  await p.evaluate((L) => { window.setOrg(g => ({ ...g, lateRet: { unpaid: true } })); window.setOps(o => ({ ...o, leaveRequests: L })); },
+    [lv('lvA', 'موظف تجريبي أ', '2026-11-01', '2026-11-20', 18, 0, 18), lv('lvB', 'موظف تجريبي ب', '2026-11-25', '2026-12-09', 13, 1, 12)]);
+  const card = p.locator('[data-lr-unpaid]'); await card.waitFor();
+  assert.equal(await p.locator('[data-lr-unpaid-month="2026-11"]').count(), 1); assert.equal(await p.locator('[data-lr-unpaid-month="2026-12"]').count(), 1);
+  const t = await card.innerText();
+  if (lang === 'en') { assert.match(t, /Unpaid absence — for the payroll preparer to review \(no automatic deduction\)/); assert.match(t, /Nov 2026\s*Previous month — its payroll payout is not recorded yet/); assert.match(t, /Dec 2026\s*Current month/);
+    assert.match(t, /موظف تجريبي ب · this month 8 day\(s\) \(total 12\)/); assert.match(t, /موظف تجريبي ب · Nov 2026: 4 day\(s\) \(total 12\)/); assert.match(t, /Art\. 80/); }
+  else { assert.match(t, /نوفمبر 2026\s*الشهر السابق — لم يُسجَّل صرف رواتبه بعد/); assert.match(t, /ديسمبر 2026\s*الشهر الحالي/); assert.match(t, /موظف تجريبي أ · نوفمبر 2026: 18 يوم \(الإجمالي 18\)/); }
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تمرير أفقي للصفحة');
+  await hr88Shot(card, 'unpaid-card-' + (w === 390 ? 'mobile-390' : 'desktop-1440') + '-' + lang + '-light');
   assert.deepEqual(errs, []); await ctx.close();
 });
 
