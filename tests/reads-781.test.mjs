@@ -2,7 +2,7 @@
  * v56.78.1 — إصلاح عاجل لخفض قراءات Firestore: سجل التدقيق تزايديًا ويتوقف والتبويب مخفي، وتباعد الاستطلاع الاحتياطي ونفاد الحصة،
  * وإيقاف الاستماع في الخلفية، وعدّاد القراءات، وخروج «ملخصات الإغلاق» المبكر. مؤقتات وهمية وبيانات وهمية كلها.
  */
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { pollDelay, pollLoop, auditSince, auditMerge, auditDelay, auditPoller, meterAdd, meterSnap, meterReset, keyClass,
@@ -159,6 +159,8 @@ test('push: لا أجهزة ⇒ خروج بلا قراءة platform؛ الإعد
 });
 
 test('push: مفعّل ⇒ الأول كامل بلا إرسال، ثم بلا تغيير = رؤوس فقط، والتغيير يُرسل، والأجهزة الجديدة وعبور ساعة التقرير وعمر 6 ساعات تُعيد الحساب', async () => {
+  // v56.90: نافذة اليومين في closeAlertEvents تُحسب من ساعة النظام الفعلية، فالتاريخ الثابت NOWP يصبح «قديمًا» بعد يومين (قنبلة توقيت) — تُثبَّت الساعة على NOWP
+  mock.timers.enable({ apis: ['Date'], now: NOWP }); try {
   const shift = { id: 's1', branchId: 'b1', status: 'closed', closedAt: new Date(NOWP - MIN).toISOString(), closedBy: 'أ', expected: 100, counted: 100, diff: 0, n: 2, total: 100 };
   const db = { rms8_org: head(ORG(true)), rms8_core: head({}), rms8_br_b1: { parts: 2, updatedAt: 5, ver: 'abcd', value: '' }, rms8_bf_b1: head({ files: [] }) };
   const brTxt = JSON.stringify({ posShifts: [] }); db.rms8_br_b1__abcd_0 = { chunk: brTxt.slice(0, 5) }; db.rms8_br_b1__abcd_1 = { chunk: brTxt.slice(5) };
@@ -182,6 +184,7 @@ test('push: مفعّل ⇒ الأول كامل بلا إرسال، ثم بلا �
   // الإعداد يُغلق ⇒ يتغير رأس المنشأة ⇒ خروج «مغلق» ثم قراءة واحدة بعدها
   db.rms8_org = head(ORG(false), 9);
   const io6 = fakeIo(db); const r6 = await runPushAlerts({ ...io6, E, state: r4.state, now: NOWP + 50 * MIN }); assert.equal(r6.exit, 'off'); assert.deepEqual(r6.state.sent, r4.state.sent, 'سجل المُرسل محفوظ');
+  } finally { mock.timers.reset(); }
 });
 
 test('push: المستند التالف ⇒ خطأ صريح (لا إرسال)', async () => {

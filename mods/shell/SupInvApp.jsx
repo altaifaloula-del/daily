@@ -51,7 +51,8 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
   const [recId, setRecId0] = useState(null);
   // التركيز: فتح سجل ⇒ عنوانه؛ الرجوع بالمسار ⇒ الصف/البطاقة التي فُتحت
   const lastId = useRef(null), wsRef = useRef(null), focusTo = useRef(null);
-  const setRecId = (id) => { if (id) lastId.current = id; focusTo.current = id ? 'head' : 'row'; setRecId0(id); };
+  // v56.90 (ملاحظة التصميم 2): keep = التنقل بالمرقّم ⇒ التركيز يبقى على زر المرقّم (لا ينتقل للعنوان)
+  const setRecId = (id, keep) => { if (id) lastId.current = id; focusTo.current = keep ? null : (id ? 'head' : 'row'); setRecId0(id); };
   useEffect(() => { const w = wsRef.current, t = focusTo.current; if (!w || !t) return; focusTo.current = null;
     const el = t === 'head' ? w.querySelector('#shv-rec-title') : (lastId.current && (w.querySelector('[data-shv-row="' + lastId.current + '"] .shv-open') || w.querySelector('[data-shv-card="' + lastId.current + '"]')));
     if (el) { try { el.focus({ preventScroll: false }); } catch { } } }, [recId]);
@@ -126,7 +127,7 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
       <div className="shv-ws" data-shv-ws="form" ref={wsRef}>
         <ControlPanel crumbs={[{ ar: 'فواتير الموردين', en: 'Supplier bills', onClick: () => setRecId(null) }, { ar: rec.invoiceNo || '—', en: rec.invoiceNo || '—' }]}
           primary={canPay && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{L('جديد', 'New')}</button>}
-          pager={<Pager pg={{ from: at + 1, to: at + 1, total: found.length || 1, prev: at > 0 ? at - 1 : null, next: at < found.length - 1 ? at + 1 : null }} onGo={(k) => setRecId(found[k].id)} label={L('التنقل بين السجلات', 'Record navigation')} />} />
+          pager={<Pager pg={{ from: at + 1, to: at + 1, total: found.length || 1, prev: at > 0 ? at - 1 : null, next: at < found.length - 1 ? at + 1 : null }} onGo={(k) => setRecId(found[k].id, true)} label={L('التنقل بين السجلات', 'Record navigation')} />} />
         <div className="shv-form">
           <div className="shv-sheetw">
             <div className="shv-fbar">

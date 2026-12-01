@@ -19,6 +19,7 @@ import { cloud, bfKey } from '../../storage';
 import { ExpImport } from './ExpImport.jsx';   // v53.1
 import { PurchaseCfgEditor } from './PurchaseCfg.jsx';   // v56.74 نموذج إعدادات المشتريات (مشترك مع إعدادات التطبيق)
 import { SupInvApp } from '../shell/SupInvApp.jsx';
+import { PoApp } from '../shell/PoApp.jsx';   // v56.90 الدفعة 1 — لا يُرسم إلا مع shell
 import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «واجهة العمل v2» (shell-proto-87) — لا يُرسم إلا مع shell
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -1007,6 +1008,77 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       </div>);
   }
 
+  /* v56.90: كتلة التنبيهات فوق جدول أوامر الشراء — مستخرجة كما هي حرفيًا لتُعرض في الشكل القديم وفي «واجهة العمل v2» (تبقى ظاهرة دائمًا: طلبات الفروع، الاستلامات غير المرحّلة، الإعدادات، الأسعار) */
+  const poNotices = tab === 'po' ? (<>
+          {/* v52.0 (أتمتة): أوامر مقترحة من نفاد المخزون — تُفتح في نموذج الأمر لمراجعتها، ثم تمر بالاعتماد والتوقيع كالمعتاد */}
+          {canPay && autoCfgOf(org).poSuggest && (() => { const G = poSuggestions(org, ops); return G.length ? (
+            <div className="card mq-posugg" style={{ background: 'var(--ink)', marginBottom: 10 }}>
+              <div className="lbl" style={{ marginBottom: 6 }}>أوامر شراء مقترحة من نفاد المخزون ({G.length})</div>
+              {G.slice(0, 8).map(g => <div key={g.supplierId + g.whId} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '5px 0', borderTop: '1px solid var(--line)' }}>
+                <b style={{ fontSize: 12.5 }}>{g.supplierName}</b><span className="badge b-dim">{whName(org, g.whId)}</span>
+                <span style={{ fontSize: 12, color: 'var(--dim)' }}>{g.lines.map(l => l.desc + ' ' + l.qty + (l.unit ? ' ' + l.unit : '')).join('، ')}</span>
+                <span className="num" style={{ marginInlineStart: 'auto' }}>{money(g.total)}</span>
+                <button className="btn sm pri" onClick={() => setPoF({ supplierId: g.supplierId, branchId: '', whId: g.whId, note: 'مقترح آليًا من نفاد المخزون', lines: g.lines.map(l => ({ desc: l.desc, itemId: l.itemId, qty: String(l.qty), price: String(l.price) })) })}>مراجعة وإنشاء الأمر</button>
+              </div>)}
+            </div>) : null; })()}
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap', margin: '0 0 10px' }}>
+            <span className="badge b-dim">الاعتماد: {apprLimit > 0 ? 'الأوامر فوق ' + money(apprLimit) + ' ر.س' : 'غير مفعّل'}</span>
+            <span className="badge b-dim">تنبيه السعر: {alertPct > 0 ? 'أعلى من متوسط آخر 3 مشتريات بأكثر من ' + alertPct + '% ⇐ اعتماد' : 'موقوف'}</span>
+            <span className={'badge ' + (pcfg.perpetualFrom ? 'b-mint' : 'b-dim')}>الجرد المستمر: {pcfg.perpetualFrom ? 'من ' + pcfg.perpetualFrom : 'موقوف (دوري)'}</span>
+            {pcfg.saleDeductFrom && <span className="badge b-mint" data-saledeductbadge>خصم المبيعات من المخزون: من {pcfg.saleDeductFrom}</span>}
+          </div>
+          {canPay && reqsPending.length > 0 && (
+            <div className="card" style={{ padding: 10, marginBottom: 12, background: 'var(--ink2)' }} data-preqs>
+              <div className="card-t" style={{ fontSize: 13, marginBottom: 8 }}>طلبات شراء الفروع بانتظار المراجعة <span className="badge b-amber">{reqsPending.length}</span></div>
+              <div className="tw"><table className="tb">
+                <thead><tr><th>الطلب</th><th>الفرع / المستودع</th><th>الأصناف</th><th /></tr></thead>
+                <tbody>{reqsPending.map(r => (
+                  <tr key={r.id} data-preq={r.no}><td><span className="num" style={{ fontSize: 11.5 }}>{r.no}</span><div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{String(r.at || '').slice(0, 10)} · {r.by}</div></td>
+                    <td style={{ fontSize: 12 }}>{whName(org, r.whId)}{r.note ? <div style={{ fontSize: 10.5, color: 'var(--dim)' }}>{r.note}</div> : null}</td>
+                    <td style={{ fontSize: 11.5 }}>{(r.lines || []).map(l => ((items.find(x => x.id === l.itemId) || {}).name || '—') + ' ' + l.qty + (l.note ? ' (' + l.note + ')' : '')).join('، ')}</td>
+                    <td><div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>{brSig[r.id] && brSig[r.id] !== 'ok' ? <span className="badge b-rose">{SIG_WHY[brSig[r.id]]}</span> : <button className="btn sm pri" data-req2po disabled={!brSig[r.id]} onClick={() => reqToPo(r)}>تحويل لأمر شراء</button>}<button className="btn sm gh" onClick={() => rejectReq(r)}>رفض</button></div></td></tr>))}
+                </tbody></table></div>
+            </div>)}
+          {canPay && (ops.poReceipts || []).some(r => r.status === 'pending') && (
+            <div className="note" style={{ marginBottom: 10 }} data-brrcv>
+              استلامات فروع لم تُرحَّل: {(ops.poReceipts || []).filter(r => r.status === 'pending').map(r => <span key={r.id} style={{ marginInlineEnd: 8 }}>{r.poNo} · {r.no}{brRcvWhy(r) ? ' — ' + brRcvWhy(r) : ''} {!brRcvWhy(r) && <button className="btn sm gh" onClick={() => postBrRcv(r, false)}>ترحيل</button>}</span>)}
+            </div>)}
+          {showPrices && (() => { const rows = Object.entries(PRICES).map(([id, a]) => { const it = items.find(x => x.id === id); const bySup = {}; a.forEach(r => { if (!bySup[r.supplierId]) bySup[r.supplierId] = r; });
+              const sups = Object.values(bySup).sort((x, y) => x.unitCost - y.unitCost); const p3 = a.slice(1, 4); return { id, name: it ? it.name : 'صنف', unit: it ? it.unit : '', last: a[0], prev: p3.length ? { unitCost: sum(p3, r => r.unitCost) / p3.length, n: p3.length } : null, sups }; }).sort((x, y) => x.name.localeCompare(y.name, 'ar'));
+            return (
+            <div className="tw" style={{ marginBottom: 12 }}>
+              <table className="tb">
+                <thead><tr><th>الصنف</th><th style={{ textAlign: 'end' }}>آخر سعر (للوحدة الأساسية)</th><th>مقابل متوسط آخر 3</th><th>مقارنة الموردين — آخر سعر لكل مورد</th></tr></thead>
+                <tbody>
+                  {rows.map(r => { const ch = r.prev ? Math.round((r.last.unitCost - r.prev.unitCost) / r.prev.unitCost * 1000) / 10 : null; return (
+                    <tr key={r.id}>
+                      <td style={{ fontSize: 12.5 }}>{r.name}<div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{r.unit} · {r.last.supplierName} · {r.last.date}</div></td>
+                      <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(r.last.unitCost)}</td>
+                      <td>{ch == null ? <span className="badge b-dim">—</span> : <span className={'badge ' + (ch > alertPct && alertPct > 0 ? 'b-rose' : ch > 0 ? 'b-amber' : 'b-mint')}>{ch > 0 ? '▲ ' : ch < 0 ? '▼ ' : ''}{Math.abs(ch)}%</span>}{r.prev && <div style={{ fontSize: 9.5, color: 'var(--faint)' }}>متوسط {r.prev.n}: <span className="num">{money(r.prev.unitCost)}</span></div>}</td>
+                      <td><div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>{r.sups.map((x, k) => <span key={x.supplierId} className={'badge ' + (k === 0 && r.sups.length > 1 ? 'b-mint' : 'b-dim')}>{x.supplierName}: <span className="num">{money(x.unitCost)}</span>{k === 0 && r.sups.length > 1 ? ' — الأرخص' : ''}</span>)}</div></td>
+                    </tr>); })}
+                  {rows.length === 0 && <tr><td colSpan={4}><div className="empty">تظهر الأسعار بعد أول استلام لأمر شراء مربوط بأصناف.</div></td></tr>}
+                </tbody>
+              </table>
+            </div>); })()}
+  </>) : null;
+  // v56.90 «واجهة العمل v2» (الدفعة 1): إجراءات أمر الشراء بشروط الشاشة القديمة نفسها حرفيًا — كل إجراء يفتح النافذة/المسار القائم
+  const poActs = (p2) => { const locked2 = p2.status === 'pending' || p2.status === 'rejected'; const canDec = (canApprovePo || (wfOn(org, 'po') && wfCanAct(org, 'po', p2, poTotal(p2), me).ok)) && p2.status === 'pending';
+    return [
+      canDec && { k: 'approve', pri: true, ar: 'اعتماد', en: 'Approve', icon: Check, on: () => decidePo(p2, true) },
+      canDec && { k: 'reject', ar: 'رفض', en: 'Reject', icon: X, on: () => decidePo(p2, false) },
+      ...(canInspect ? (p2.grns || []).filter(g => g.status === 'qc').map(g => ({ k: 'qc-' + g.id, pri: true, ar: 'فحص ' + g.grn, en: 'Inspect ' + g.grn, on: () => setQc({ po: p2, g, acc: g.lines.map(l => String(l.qty)), why: g.lines.map(() => '') }) })) : []),
+      canBill && grnsToBill(p2).length > 0 && !p2.pinv && { k: 'cv', pri: true, ar: 'تحويل لفاتورة', en: 'Convert to bill', icon: FileText, on: () => openCv(p2) },
+      canApprovePo && p2.pinv && { k: 'pinv-ok', pri: true, ar: 'اعتماد الفرق', en: 'Approve variance', icon: Check, on: () => decidePinv(p2, true) },
+      canApprovePo && p2.pinv && { k: 'pinv-no', ar: 'رفض الفاتورة', en: 'Reject bill', icon: X, on: () => decidePinv(p2, false) },
+      canInspect && inspectOn && p2.status === 'partial' && (p2.lines || []).some(l => remOfLine(l) > 0) && !(p2.lines || []).some(l => (Number(l.inQc) || 0) > 0) && { k: 'close', ar: 'إقفال المتبقي', en: 'Close remainder', on: () => closeRest(p2) },
+      canPay && !locked2 && p2.status !== 'received' && p2.status !== 'closed' && (p2.lines || []).some(l => remOfLine(l) > 0) && { k: 'recv', pri: true, ar: 'تسجيل استلام', en: 'Record receipt', icon: Truck, on: () => setRecv({ po: p2, qtys: p2.lines.map(l => String(remOfLine(l))), whId: poWhOf(org, p2), date: today(), supInvNo: '', taxable: true, batch: p2.lines.map(() => ''), expiry: p2.lines.map(() => '') }) },
+      canPay && (p2.lines || []).some(l => (Number(l.received) || 0) > (Number(l.returned) || 0)) && { k: 'ret', ar: 'مرتجع', en: 'Return', on: () => retOpen(p2) },
+      { k: 'print', ar: 'طباعة', en: 'Print', icon: Printer, on: () => printPO(p2) },
+    ]; };
+  const poInfo = (p2) => { const invs = (ops.invoices || []).filter(i => !i.creditNote && (i.id === p2.invoiceId || (p2.invoiceIds || []).includes(i.id) || i.poId === p2.id));
+    return { invs: invs.map(x => x.invoiceNo).filter(Boolean), invN: invs.length, toBill: grnsToBill(p2).length, retAmt: (p2.returnIds || []).length ? -sum((ops.invoices || []).filter(x => (p2.returnIds || []).includes(x.id)), x => x.amount) : 0, wh: whOn(org) ? whName(org, poWhOf(org, p2)) : '' }; };
+
   return (
     <div className="grid" style={{ gap: 14 }}>
       {/* شريط التطبيق — v9.4 (مع shell: شريط القوائم العلوي بدله) */}
@@ -1031,7 +1103,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {canPay && <button className="btn sm pri" onClick={() => setNewInv({ supplierId: suppliers[0]?.id || '', invoiceNo: '', taxable: !!(org.taxCfg || {}).enabled, date: today(), dueDate: today(), branchId: '', lines: [invLine()] })}><Plus size={14} />فاتورة توريد جديدة</button>}
           {canPay && <button className="btn sm" data-svc onClick={() => setSvc({ supplierId: suppliers[0]?.id || '', invoiceNo: '', date: today(), dueDate: today(), branchId: '', lines: [svcLine()] })}><Plus size={14} />فاتورة خدمات ومصروفات</button>}
           {canPay && <button className="btn sm gh" data-xiopen onClick={() => setXi(true)}><Upload size={14} />استيراد من Excel</button>}</>} />}
-      {!(shell && tab === 'inv') && <div className="grid g4">
+      {!(shell && (tab === 'inv' || tab === 'po')) && <div className="grid g4">
         <Kpi label="مستحقات الموردين" value={money(outstanding)} sub={`${allInvs.filter(i => remOf(i) > 0).length} فاتورة مفتوحة (منها ${clInvs.filter(v => cRem(v) > 0).length} من الورديات)`} icon={Truck} color="#D9A83E" />
         <Kpi label="متأخرة عن الاستحقاق" value={money(sum(overdue, remOf))} sub={`${overdue.length} فاتورة`} icon={AlertTriangle} color="#D9544D" />
         <Kpi label="التزامات الشهر الثابتة" value={money(sum(fixed, fxTotal))} sub={`${fixed.length} فرع`} icon={Building2} color="#5B93C4" />
@@ -1172,7 +1244,12 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         </div>
       )}
 
-      {tab === 'po' && (
+      {shell && tab === 'po' && <PoApp me={me} pulse={pulse} rows={pos} info={poInfo} acts={poActs} wfOf={(p2) => (wfOn(org, 'po') ? wfState(org, 'po', p2, poTotal(p2)) : null)} canPay={canPay}
+        onNew={() => setPoF({ supplierId: suppliers[0]?.id || '', branchId: '', whId: MAIN_WH, note: '', lines: [{ desc: '', itemId: '', qty: '', price: '' }] })}
+        onPrices={() => setShowPrices(v => !v)} pricesOn={showPrices} onCfg={canCfg ? () => setCfgF(true) : null} notices={poNotices ? <div className="card">{poNotices}</div> : null}
+        noticeSum={{ sug: canPay && autoCfgOf(org).poSuggest ? (() => { try { return poSuggestions(org, ops).length; } catch { return 0; } })() : 0, reqs: canPay ? reqsPending.length : 0, rcv: canPay ? (ops.poReceipts || []).filter(r => r.status === 'pending').length : 0 }}
+        canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} />}
+      {tab === 'po' && !shell && (
         <div className="card">
           <div className="card-h">
             <div className="card-t"><ClipboardCheck size={15} color="var(--brass)" />أوامر الشراء — إنشاء ← استلام ← فاتورة ← سداد</div>
@@ -1182,57 +1259,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               {canPay && <button className="btn sm pri" onClick={() => setPoF({ supplierId: suppliers[0]?.id || '', branchId: '', whId: MAIN_WH, note: '', lines: [{ desc: '', itemId: '', qty: '', price: '' }] })}><Plus size={14} />أمر شراء جديد</button>}
             </div>
           </div>
-          {/* v52.0 (أتمتة): أوامر مقترحة من نفاد المخزون — تُفتح في نموذج الأمر لمراجعتها، ثم تمر بالاعتماد والتوقيع كالمعتاد */}
-          {canPay && autoCfgOf(org).poSuggest && (() => { const G = poSuggestions(org, ops); return G.length ? (
-            <div className="card mq-posugg" style={{ background: 'var(--ink)', marginBottom: 10 }}>
-              <div className="lbl" style={{ marginBottom: 6 }}>أوامر شراء مقترحة من نفاد المخزون ({G.length})</div>
-              {G.slice(0, 8).map(g => <div key={g.supplierId + g.whId} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '5px 0', borderTop: '1px solid var(--line)' }}>
-                <b style={{ fontSize: 12.5 }}>{g.supplierName}</b><span className="badge b-dim">{whName(org, g.whId)}</span>
-                <span style={{ fontSize: 12, color: 'var(--dim)' }}>{g.lines.map(l => l.desc + ' ' + l.qty + (l.unit ? ' ' + l.unit : '')).join('، ')}</span>
-                <span className="num" style={{ marginInlineStart: 'auto' }}>{money(g.total)}</span>
-                <button className="btn sm pri" onClick={() => setPoF({ supplierId: g.supplierId, branchId: '', whId: g.whId, note: 'مقترح آليًا من نفاد المخزون', lines: g.lines.map(l => ({ desc: l.desc, itemId: l.itemId, qty: String(l.qty), price: String(l.price) })) })}>مراجعة وإنشاء الأمر</button>
-              </div>)}
-            </div>) : null; })()}
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap', margin: '0 0 10px' }}>
-            <span className="badge b-dim">الاعتماد: {apprLimit > 0 ? 'الأوامر فوق ' + money(apprLimit) + ' ر.س' : 'غير مفعّل'}</span>
-            <span className="badge b-dim">تنبيه السعر: {alertPct > 0 ? 'أعلى من متوسط آخر 3 مشتريات بأكثر من ' + alertPct + '% ⇐ اعتماد' : 'موقوف'}</span>
-            <span className={'badge ' + (pcfg.perpetualFrom ? 'b-mint' : 'b-dim')}>الجرد المستمر: {pcfg.perpetualFrom ? 'من ' + pcfg.perpetualFrom : 'موقوف (دوري)'}</span>
-            {pcfg.saleDeductFrom && <span className="badge b-mint" data-saledeductbadge>خصم المبيعات من المخزون: من {pcfg.saleDeductFrom}</span>}
-          </div>
-          {canPay && reqsPending.length > 0 && (
-            <div className="card" style={{ padding: 10, marginBottom: 12, background: 'var(--ink2)' }} data-preqs>
-              <div className="card-t" style={{ fontSize: 13, marginBottom: 8 }}>طلبات شراء الفروع بانتظار المراجعة <span className="badge b-amber">{reqsPending.length}</span></div>
-              <div className="tw"><table className="tb">
-                <thead><tr><th>الطلب</th><th>الفرع / المستودع</th><th>الأصناف</th><th /></tr></thead>
-                <tbody>{reqsPending.map(r => (
-                  <tr key={r.id} data-preq={r.no}><td><span className="num" style={{ fontSize: 11.5 }}>{r.no}</span><div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{String(r.at || '').slice(0, 10)} · {r.by}</div></td>
-                    <td style={{ fontSize: 12 }}>{whName(org, r.whId)}{r.note ? <div style={{ fontSize: 10.5, color: 'var(--dim)' }}>{r.note}</div> : null}</td>
-                    <td style={{ fontSize: 11.5 }}>{(r.lines || []).map(l => ((items.find(x => x.id === l.itemId) || {}).name || '—') + ' ' + l.qty + (l.note ? ' (' + l.note + ')' : '')).join('، ')}</td>
-                    <td><div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>{brSig[r.id] && brSig[r.id] !== 'ok' ? <span className="badge b-rose">{SIG_WHY[brSig[r.id]]}</span> : <button className="btn sm pri" data-req2po disabled={!brSig[r.id]} onClick={() => reqToPo(r)}>تحويل لأمر شراء</button>}<button className="btn sm gh" onClick={() => rejectReq(r)}>رفض</button></div></td></tr>))}
-                </tbody></table></div>
-            </div>)}
-          {canPay && (ops.poReceipts || []).some(r => r.status === 'pending') && (
-            <div className="note" style={{ marginBottom: 10 }} data-brrcv>
-              استلامات فروع لم تُرحَّل: {(ops.poReceipts || []).filter(r => r.status === 'pending').map(r => <span key={r.id} style={{ marginInlineEnd: 8 }}>{r.poNo} · {r.no}{brRcvWhy(r) ? ' — ' + brRcvWhy(r) : ''} {!brRcvWhy(r) && <button className="btn sm gh" onClick={() => postBrRcv(r, false)}>ترحيل</button>}</span>)}
-            </div>)}
-          {showPrices && (() => { const rows = Object.entries(PRICES).map(([id, a]) => { const it = items.find(x => x.id === id); const bySup = {}; a.forEach(r => { if (!bySup[r.supplierId]) bySup[r.supplierId] = r; });
-              const sups = Object.values(bySup).sort((x, y) => x.unitCost - y.unitCost); const p3 = a.slice(1, 4); return { id, name: it ? it.name : 'صنف', unit: it ? it.unit : '', last: a[0], prev: p3.length ? { unitCost: sum(p3, r => r.unitCost) / p3.length, n: p3.length } : null, sups }; }).sort((x, y) => x.name.localeCompare(y.name, 'ar'));
-            return (
-            <div className="tw" style={{ marginBottom: 12 }}>
-              <table className="tb">
-                <thead><tr><th>الصنف</th><th style={{ textAlign: 'end' }}>آخر سعر (للوحدة الأساسية)</th><th>مقابل متوسط آخر 3</th><th>مقارنة الموردين — آخر سعر لكل مورد</th></tr></thead>
-                <tbody>
-                  {rows.map(r => { const ch = r.prev ? Math.round((r.last.unitCost - r.prev.unitCost) / r.prev.unitCost * 1000) / 10 : null; return (
-                    <tr key={r.id}>
-                      <td style={{ fontSize: 12.5 }}>{r.name}<div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{r.unit} · {r.last.supplierName} · {r.last.date}</div></td>
-                      <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(r.last.unitCost)}</td>
-                      <td>{ch == null ? <span className="badge b-dim">—</span> : <span className={'badge ' + (ch > alertPct && alertPct > 0 ? 'b-rose' : ch > 0 ? 'b-amber' : 'b-mint')}>{ch > 0 ? '▲ ' : ch < 0 ? '▼ ' : ''}{Math.abs(ch)}%</span>}{r.prev && <div style={{ fontSize: 9.5, color: 'var(--faint)' }}>متوسط {r.prev.n}: <span className="num">{money(r.prev.unitCost)}</span></div>}</td>
-                      <td><div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>{r.sups.map((x, k) => <span key={x.supplierId} className={'badge ' + (k === 0 && r.sups.length > 1 ? 'b-mint' : 'b-dim')}>{x.supplierName}: <span className="num">{money(x.unitCost)}</span>{k === 0 && r.sups.length > 1 ? ' — الأرخص' : ''}</span>)}</div></td>
-                    </tr>); })}
-                  {rows.length === 0 && <tr><td colSpan={4}><div className="empty">تظهر الأسعار بعد أول استلام لأمر شراء مربوط بأصناف.</div></td></tr>}
-                </tbody>
-              </table>
-            </div>); })()}
+          {poNotices}
           <div className="tw">
             <table className="tb">
               <thead><tr><th>الأمر</th><th>المورد</th><th style={{ textAlign: 'end' }}>القيمة</th><th>الاستلام</th><th>الفاتورة</th><th /></tr></thead>

@@ -1297,7 +1297,9 @@ test('v43.3 المخزون بالإنجليزية: الشاشات ونافذة �
   const errs = []; const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
   await p.goto(base + 'live/Inventory/admin/items'); await p.waitForTimeout(800); await settle(p);
   let t = await p.locator('body').innerText();
-  for (const w of ['Stock value (last cost)', 'Items below reorder level', 'New item', 'Average cost']) assert.ok(t.includes(w), w);
+  // v56.90 (قرار المالك 2026-12-01): التسمية بسياسة التكلفة — كانت «(last cost)» وهي خاطئة (الحساب بالمتوسط المرجّح)
+  for (const w of ['Stock value (at cost — weighted average)', 'Items below reorder level', 'New item', 'Average cost']) assert.ok(t.includes(w), w);
+  assert.ok(!t.includes('Stock value (last cost)'), 'التسمية القديمة الخاطئة أُزيلت');
   assert.match(t, /لحم غنم/, 'اسم الصنف بيانات');
   await p.locator('button', { hasText: 'New item' }).first().click(); await p.waitForTimeout(400);
   t = await p.locator('body').innerText();
@@ -7467,7 +7469,8 @@ test('shell-proto-87 المفتاح مفعّل ⇒ الشريط العلوي و�
   const mt = p.locator('[data-shv-mt="orders"]'); await mt.focus(); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(80);
   assert.equal(await p.evaluate(() => document.activeElement.getAttribute('role')), 'menuitem');
   await p.keyboard.press('Enter'); await p.waitForTimeout(200); assert.equal(await p.locator('[data-shv-mt="orders"].on').count(), 1, 'أوامر الشراء ضمن «المشتريات»');
-  assert.equal(await p.locator('[data-shv-cp]').count(), 0, 'تبويب أوامر الشراء بالشاشة القائمة');
+  // v56.90 (قرار المالك 2026-12-01، الدفعة 1): أوامر الشراء صارت بالواجهة الجديدة — كانت «بالشاشة القائمة» في v56.87
+  assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'أوامر الشراء', 'تبويب أوامر الشراء بالواجهة الجديدة (الدفعة 1)');
   // أهداف اللمس ≥ 44
   const small = await p.evaluate(() => [...document.querySelectorAll('.shv-home, .shv-mt, .shv-vs button, .shv-pager button, .shv-i')].map(e => e.getBoundingClientRect()).filter(r => r.width && (r.width < 44 || r.height < 44)).length);
   assert.equal(small, 0); assert.deepEqual(errs, []); await ctx.close();
@@ -7667,3 +7670,350 @@ test('shell-proto-87 الواجهة الإنجليزية: لا عربية في �
   assert.ok(!AR.test(await card.innerText())); await ctx.close();
 });
 
+
+/* ===== v56.90 «واجهة العمل v2» الدفعة 1 (shell-batch1-90، قرار المالك 2026-12-01): أوامر الشراء، طلبات عروض الأسعار، الأصناف، السندات المخزنية
+   المفتاح نفسه org.uiShell.v2 (مطفأ افتراضيًا) — بيانات تجريبية وهمية فقط ===== */
+const b1Shots = () => { const d = process.env.SHELL90_SHOTS ? path.resolve(root, process.env.SHELL90_SHOTS) : path.join(cache, 'shell90'); fs.mkdirSync(d, { recursive: true }); return d; };
+const b1Seed = (p, on, en) => p.evaluate(([on, en]) => {
+  const iso = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const S = en ? [['s1', 'Fresh Meat Trading'], ['s2', 'Green Produce Co.'], ['s3', 'Morning Bakeries']] : [['s1', 'مؤسسة اللحوم الطازجة للتجارة'], ['s2', 'شركة الخضار'], ['s3', 'مخابز الصباح']];
+  const who = en ? ['Mona', 'Sara', 'Laila'] : ['منى', 'سارة', 'ليلى'];
+  const it = en ? ['Lamb', 'Tomatoes', 'Rice'] : ['لحم غنم', 'طماطم', 'أرز بسمتي'];
+  const ln = (i, qty, price, rec, x) => ({ desc: it[i], itemId: 'i' + (i + 1), qty, price, received: rec || 0, ...(x || {}) });
+  const po = (n, si, st, k, lines, x) => ({ id: 'bpo' + n, poNo: 'PO-' + String(100 + n).padStart(4, '0'), supplierId: S[si][0], supplierName: S[si][1], status: st, by: who[n % 3], at: iso(k) + 'T09:0' + (n % 10) + ':00', date: iso(k), whId: 'wh-main', note: '', lines, ...(x || {}) });
+  const POS = [
+    po(1, 0, 'pending', -1, [ln(0, 20, 46, 0, { pAlert: { avg3: 40, n: 3, unit: 46, pct: 15 } })], { priceAlert: 1 }),
+    po(2, 1, 'open', -3, [ln(1, 50, 4), ln(2, 10, 9)], { decidedBy: who[1], decidedAt: iso(-2) + 'T10:00:00' }),
+    po(3, 2, 'partial', -6, [ln(2, 40, 9, 25)], { grns: [{ id: 'g30', grn: 'GRN-0030', status: 'done', by: who[2], at: iso(-5) + 'T11:00:00', date: iso(-5), lines: [{ li: 0, qty: 25, price: 9 }], qc: { by: who[1], at: iso(-5) + 'T12:00:00', lines: [{ acc: 25, rej: 0 }] } }, { id: 'g31', grn: 'GRN-0031', status: 'qc', by: who[2], at: iso(-4) + 'T11:00:00', date: iso(-4), lines: [{ qty: 5 }] }] }),
+    po(4, 0, 'received', -12, [ln(0, 10, 40, 10)], { invoiceIds: ['bv4'], grns: [{ id: 'g41', grn: 'GRN-0041', status: 'done', by: who[0], at: iso(-10) + 'T12:00:00', date: iso(-10), lines: [{ qty: 10 }], invoiceId: 'bv4', qc: { by: who[1], at: iso(-10) + 'T13:00:00', lines: [{ acc: 10, rej: 0 }] } }] }),
+    po(5, 1, 'closed', -20, [ln(1, 30, 4, 20)], { grns: [{ id: 'g51', grn: 'GRN-0051', status: 'done', by: who[1], at: iso(-18) + 'T10:00:00', date: iso(-18), lines: [{ li: 0, qty: 20, price: 4 }], qc: { by: who[2], at: iso(-18) + 'T11:00:00', lines: [{ acc: 20, rej: 0 }] } }], closedBy: who[1], closedAt: iso(-15) + 'T09:00:00', closeNote: en ? 'Season ended' : 'انتهى الموسم' }),
+    po(6, 2, 'rejected', -8, [ln(2, 5, 9)], { decidedBy: who[0], decidedAt: iso(-7) + 'T09:00:00', rejectNote: en ? 'Over budget' : 'فوق الميزانية' }),
+  ];
+  const RFQS = [
+    { id: 'brf1', no: 'RFQ-0001', date: iso(-3), due: iso(4), title: en ? 'Weekly produce' : 'خضار الأسبوع', lines: [{ key: 'k1', itemId: 'i2', desc: it[1], unit: 'kg', qty: 40 }], suppliers: ['s1', 's2'], quotes: { s2: { at: iso(-2) + 'T10:00:00', by: who[1], lines: { k1: { price: 4.2 } } } }, status: 'open', by: who[0], at: iso(-3) + 'T08:00:00' },
+    { id: 'brf2', no: 'RFQ-0002', date: iso(-9), due: iso(-2), title: en ? 'Rice quarter' : 'أرز الربع', lines: [{ key: 'k1', itemId: 'i3', desc: it[2], unit: 'kg', qty: 100 }], suppliers: ['s2', 's3'], quotes: {}, status: 'open', by: who[1], at: iso(-9) + 'T08:00:00' },
+    { id: 'brf3', no: 'RFQ-0003', date: iso(-20), title: en ? 'Meat month' : 'لحوم الشهر', lines: [{ key: 'k1', itemId: 'i1', desc: it[0], unit: 'kg', qty: 60 }], suppliers: ['s1', 's3'], quotes: { s1: { at: iso(-18) + 'T10:00:00', by: who[2], lines: { k1: { price: 41 } } }, s3: { at: iso(-18) + 'T11:00:00', by: who[2], lines: { k1: { price: 43 } } } }, status: 'awarded', award: { mode: 'one', supplierId: 's1', at: iso(-17) + 'T09:00:00', by: who[0], poIds: ['bpo4'], poNos: ['PO-0104'] }, by: who[2], at: iso(-20) + 'T08:00:00' },
+    { id: 'brf4', no: 'RFQ-0004', date: iso(-40), title: en ? 'Packaging' : 'تغليف', lines: [{ key: 'k1', desc: en ? 'Boxes' : 'علب', unit: 'pc', qty: 500 }], suppliers: ['s1', 's2'], quotes: {}, status: 'cancelled', cancelReason: en ? 'Not needed' : 'لم يعد مطلوبًا', cancelledBy: who[0], cancelledAt: iso(-38) + 'T09:00:00', by: who[0], at: iso(-40) + 'T08:00:00' },
+  ];
+  const mv = (id, vno, kind, item, qty, k, x) => ({ id, vno, kind, itemId: item, qty, date: iso(k), at: iso(k) + 'T13:00:00', by: who[(id.length) % 3], whId: 'wh-main', note: '', ...(x || {}) });
+  const SM = [mv('bm1', 'RCV-M-00001', 'in', 'i1', 12, -2, { unitCost: 40 }), mv('bm2', 'RCV-M-00001', 'in', 'i2', 30, -2, { unitCost: 4 }), mv('bm3', 'ISS-M-00001', 'out', 'i2', -5, -1, { note: en ? 'Kitchen' : 'المطبخ' }),
+    mv('bm4', 'WST-M-00001', 'waste', 'i1', -1, -5, { reason: 'expired' }), mv('bm5', 'ADJ-M-00001', 'adjust', 'i2', 2, -45, { note: en ? 'Count' : 'جرد' })];
+  const TR = [{ id: 'btr1', no: 'TR-0007', kind: 'std', status: 'sent', fromWh: 'wh-main', toWh: 'wh-b1', sentDate: iso(-1), sentAt: iso(-1) + 'T15:00:00', sentBy: who[1], lines: [{ itemId: 'i1', qtySent: 4 }] },
+    { id: 'btr2', no: 'TR-0006', kind: 'std', status: 'received', fromWh: 'wh-main', toWh: 'wh-b1', sentDate: iso(-6), sentAt: iso(-6) + 'T15:00:00', sentBy: who[1], receivedDate: iso(-5), receivedBy: who[2], lines: [{ itemId: 'i2', qtySent: 10, qtyRecv: 10 }] }];
+  window.setOrg(o => ({ ...o, suppliers: S.map(([id, name]) => ({ id, name })), items: [{ id: 'i1', code: 'ITM-0001', name: it[0], unit: 'kg', cost: 40, minQty: 70, isActive: true, cat: en ? 'Meat' : 'لحوم' }, { id: 'i2', code: 'ITM-0002', name: it[1], unit: 'kg', cost: 4, minQty: 100, isActive: true, cat: en ? 'Produce' : 'خضار' },
+    { id: 'i3', code: 'ITM-0003', name: it[2], unit: 'kg', cost: 9, isActive: false, archivedAt: iso(-30) + 'T10:00:00', archivedBy: who[0] }, { id: 'i4', code: 'ITM-0004', name: en ? 'Cleaning service' : 'خدمة النظافة', unit: en ? 'visit' : 'زيارة', type: 'service', cost: 150, isActive: true }],
+    ...(en ? { warehouses: (o.warehouses || []).map(w => ({ ...w, name: w.id === 'wh-main' ? 'Main warehouse' : 'Taibah warehouse' })) } : {}),
+    ...(on ? { uiShell: { v2: true } } : {}) }));
+  window.setOps(o => ({ ...o, purchaseOrders: POS, rfqs: RFQS, stockMoves: SM, whTransfers: TR, invoices: [{ id: 'bv4', supplierId: 's1', supplierName: S[0][1], amount: 460, date: iso(-10), dueDate: iso(20), invoiceNo: 'INV-7004', poId: 'bpo4' }] }));
+  window.setPulse({ audit: [{ id: 'ba1', at: Date.parse(iso(-3) + 'T09:00:00'), timestamp: iso(-3) + 'T09:00:00', userName: who[1], actionType: 'approve', targetType: 'purchase_order', targetId: 'bpo2', title: en ? 'Approved a purchase order' : 'اعتمد أمر شراء', details: 'PO-0102', verified: true },
+    { id: 'ba2', at: Date.parse(iso(-2) + 'T13:00:01'), timestamp: iso(-2) + 'T13:00:01', userName: who[0], actionType: 'create', targetType: 'stock_move', targetId: 'bm1', title: en ? 'Issued a receipt voucher' : 'أصدر سند توريد', details: 'RCV-M-00001', verified: true }] });
+}, [on, !!en]);
+const b1Open = async (opt, hash, { on = true, lang = 'ar', dark = false, enData = false, theme = '&rp' } = {}) => {
+  const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + hash + theme + (dark ? '&dark' : '')); await p.waitForTimeout(400); await settle(p);
+  await b1Seed(p, on, enData); await p.waitForTimeout(400); await settle(p); return { p, errs, ctx };
+};
+const B1 = { po: 'live/Hub/admin/purchasing:suppliers', rfq: 'live/Hub/admin/purchasing:rfq', items: 'live/Inventory/admin/items', vch: 'live/Inventory/admin/vouchers' };
+const b1Po = async (p) => { await p.locator('[data-shv-mt="orders"]').click(); await p.locator('[data-shv-mi="suppliers:po"]').click(); await p.waitForSelector('[data-shv-ws]'); await p.waitForTimeout(150); };
+
+test('shell-batch1-90 المفتاح مطفأ ⇒ الشاشات الأربع كما كانت حرفيًا (أوامر الشراء، طلبات العروض، الأصناف، السندات)', async () => {
+  const vp = { viewport: { width: 1440, height: 1000 } };
+  { const { p, errs, ctx } = await b1Open(vp, B1.po, { on: false }); await p.locator('.sn-tab, button', { hasText: 'أوامر الشراء' }).first().click(); await p.waitForTimeout(200);
+    assert.equal(await p.locator('[data-shv-root], [data-shv-ws]').count(), 0); assert.equal(await p.locator('table.tb tbody tr', { hasText: 'PO-0101' }).count(), 1, 'جدول الأوامر القديم');
+    assert.ok(await p.locator('button', { hasText: 'أمر شراء جديد' }).count() >= 1); assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await b1Open(vp, B1.rfq, { on: false }); assert.equal(await p.locator('[data-shv-ws]').count(), 0); assert.equal(await p.locator('[data-rfqrow]').count(), 4, 'جدول الطلبات القديم');
+    await p.locator('[data-rfqrow="RFQ-0001"]').click(); await p.waitForSelector('[data-rfqview]'); assert.equal(await p.locator('[data-rfqview] button', { hasText: 'طباعة الطلب' }).count(), 1, 'رأس الطلب كما كان'); assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await b1Open(vp, B1.items, { on: false }); assert.equal(await p.locator('[data-shv-root], [data-shv-top]').count(), 0); assert.equal(await p.locator('.abar').count(), 1);
+    assert.equal(await p.locator('[data-itemfilter]').count(), 1); assert.ok(await p.locator('.kpi').count() >= 4); assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await b1Open(vp, B1.vch, { on: false }); assert.equal(await p.locator('[data-vouchers]').count(), 1); assert.equal(await p.locator('[data-shv-ws]').count(), 0);
+    assert.ok(await p.locator('[data-vlist] tbody tr').count() >= 4, 'قائمة السندات القديمة (آخر 30 يومًا)');
+    for (const v of ['true', 1]) { await p.evaluate((v) => window.setOrg(o => ({ ...o, uiShell: { v2: v } })), v); await p.waitForTimeout(150); assert.equal(await p.locator('[data-shv-root]').count(), 0, 'قيمة غير صريحة ' + v); }
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('shell-batch1-90 أوامر الشراء: قائمة بمرشح «المفتوحة» افتراضيًا، وبطاقات، ونموذج بشريط مراحل مشتق، والإجراء يفتح النافذة القائمة', async () => {
+  const { p, errs, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.po); await b1Po(p);
+  assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'أوامر الشراء');
+  assert.equal(await p.locator('[data-shv-row]').count(), 3, 'الافتراضي: بانتظار الاعتماد + مفتوح + جزئي'); assert.equal(await p.locator('[data-shv-kpi]').count(), 4);
+  assert.equal(await p.locator('[data-shv-notices]').count(), 1, 'تنبيهات الشاشة القائمة ظاهرة فوق القائمة'); assert.equal(await p.locator('[data-shv-mcol-btn]').count(), 0, 'الحاسوب: موسّعة بلا طيّ');
+  // قرار المالك 2026-12-01 (لكل استلام): Σ المقبول × سعر الأمر للاستلامات المكتملة غير المربوطة بفاتورة مرحّلة —
+  // GRN-0030 (جزئي، مقبول 25×9 = 225) + GRN-0051 (مقفل، مقبول 20×4 = 80) = 305؛ GRN-0031 قيد الفحص (5) لا يُحسب؛ GRN-0041 مفوتر (bv4) ⇒ 0. والمرشح يطابقه
+  assert.match(await p.locator('[data-shv-kpi="unbilled"]').innerText(), /مستلَم غير مفوتر[\s\S]*305\.00[\s\S]*2/);
+  // «i» المؤشر بجانب الزر لا داخله، ونصه بقرار المالك
+  assert.equal(await p.locator('[data-shv-kpi="unbilled"] [data-itip-btn]').count(), 0, 'لا زر داخل زر'); await p.locator('[data-shv-kpi-info="unbilled"] [data-itip-btn]').click(); await p.waitForSelector('[data-itip-pop]');
+  assert.match(await p.locator('[data-itip-pop]').innerText(), /بسعر أمر الشراء قبل الضريبة؛ قيمة تشغيلية؛ يقابلها في الجرد المستمر حساب 2105 للأصناف المخزنية فقط\./); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  assert.match(await p.locator('[data-shv-kpi="todo"]').innerText(), /قيمة الأوامر/);
+  await p.locator('[data-shv-kpi="unbilled"]').click(); await p.waitForTimeout(100); assert.deepEqual((await p.locator('[data-shv-row]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-row')))).sort(), ['bpo3', 'bpo5']);
+  await p.locator('[data-shv-kpi="unbilled"]').click(); await p.locator('[data-shv-kpi="pending"]').click(); await p.locator('[data-shv-kpi="pending"]').click(); await p.waitForTimeout(100);
+  await p.locator('[data-shv-kpi="pending"]').click(); await p.waitForTimeout(100); assert.equal(await p.locator('[data-shv-row]').count(), 1);
+  await p.locator('[data-shv-kpi="pending"]').click(); await p.waitForTimeout(100); assert.equal(await p.locator('[data-shv-row]').count(), 6, 'النقرة الثانية تلغي المرشح');
+  await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(100);
+  for (const c of ['pending', 'open', 'partial', 'received', 'closed', 'rejected']) assert.equal(await p.locator('[data-shv-col="' + c + '"]').count(), 1, 'عمود ' + c);
+  await p.locator('[data-shv-card="bpo1"]').click(); await p.waitForSelector('[data-shv-status]');
+  const steps = () => p.locator('[data-shv-step]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-step') + (x.getAttribute('aria-current') ? '*' : '')));
+  assert.deepEqual(await steps(), ['appr*', 'open', 'partial', 'received']); assert.ok((await p.locator('[data-shv-flags]').innerText()).includes('+15%'), 'تنبيه السعر ظاهر (لا يُخفى خلف i)');
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bpo3"]').click(); await p.waitForSelector('[data-shv-status]');
+  assert.deepEqual(await steps(), ['open', 'partial*', 'received'], 'جزئي بلا اعتماد سابق');
+  assert.equal(await p.locator('[data-shv-step="appr"]').count(), 0, 'أمر لم يحتج اعتمادًا ⇒ لا مرحلة اعتماد'); assert.equal(await p.locator('[data-shv-step="partial"][aria-current="step"]').count(), 1);
+  assert.equal(await p.locator('[data-shv-flag="qc"]').count(), 1, 'بانتظار الفحص ظاهر');
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bpo5"]').click(); await p.waitForSelector('[data-shv-status]');
+  // قرار المالك 2026-12-01: «أُقفل المتبقي» مرحلة نهائية — «جزئي» منجزة و«مستلم» لا تظهر
+  assert.deepEqual(await steps(), ['open', 'partial', 'closed*']); assert.equal(await p.locator('[data-shv-step="partial"]').getAttribute('class'), 'done');
+  assert.equal(await p.locator('[data-shv-step="received"]').count(), 0); assert.equal(await p.locator('[data-shv-closenote]').count(), 1, 'سبب الإقفال ظاهر');
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bpo6"]').click(); await p.waitForSelector('[data-shv-status]');
+  assert.equal(await p.locator('[data-shv-exc="rejected"]').count(), 1); assert.equal(await p.locator('[data-shv-step="appr"][aria-current="step"]').count(), 1);
+  // الكتابة: «تسجيل استلام» على أمر مفتوح ⇒ نافذة الاستلام القائمة نفسها، ولا كتابة قبل الحفظ
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bpo2"]').click(); await p.waitForSelector('[data-shv-status]');
+  assert.equal(await p.locator('[data-shv-step="appr"]').getAttribute('class'), 'done', 'اعتُمد ⇒ مرحلة الاعتماد منجزة');
+  assert.equal(await p.locator('[data-shv-log="audit"]').count(), 1, 'سجل التدقيق بـ targetId'); assert.ok(await p.locator('[data-shv-log="rec"]').count() >= 2);
+  const before = await p.evaluate(() => JSON.stringify(window.cur.purchaseOrders));
+  await p.locator('[data-shv-act="recv"]').click(); await p.waitForTimeout(200); assert.equal(await p.locator('.modal').count(), 1, 'نافذة الاستلام القائمة');
+  assert.equal(await p.evaluate(() => JSON.stringify(window.cur.purchaseOrders)), before, 'لا كتابة بفتح النافذة'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  await p.locator('[data-shv-new]').click(); await p.waitForTimeout(150); assert.ok(await p.locator('.modal', { hasText: 'أمر شراء جديد' }).count() >= 1, '«جديد» ⇒ نافذة أمر الشراء القائمة');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('shell-batch1-90 طلبات عروض الأسعار: «مفتوحة» افتراضيًا، والنموذج يرسم المقارنة القائمة، وإدخال العرض يفتح نافذته', async () => {
+  const { p, errs, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.rfq); await p.waitForSelector('[data-shv-ws]');
+  assert.equal(await p.locator('[data-shv-row]').count(), 2); assert.equal(await p.locator('[data-shv-mt="orders"].on').count(), 1, 'ضمن قائمة «المشتريات»');
+  await p.locator('[data-shv-kpi="pastdue"]').click(); await p.waitForTimeout(100); assert.equal(await p.locator('[data-shv-row]').count(), 1);
+  await p.locator('[data-shv-kpi="pastdue"]').click(); await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(100);
+  assert.equal(await p.locator('[data-shv-card]').count(), 4); for (const c of ['open', 'awarded', 'cancelled']) assert.equal(await p.locator('[data-shv-col="' + c + '"]').count(), 1);
+  await p.locator('[data-shv-card="brf4"]').click(); await p.waitForSelector('[data-shv-status]');
+  assert.equal(await p.locator('[data-shv-exc="cancelled"]').count(), 1); assert.equal(await p.locator('[data-shv-step="open"][aria-current="step"]').count(), 1);
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="brf3"]').click(); await p.waitForSelector('[data-shv-status]');
+  assert.equal(await p.locator('[data-shv-step="awarded"][aria-current="step"]').count(), 1); await p.waitForSelector('[data-rfqcmp]');
+  assert.ok((await p.locator('[data-shv-log="rec"]').allInnerTexts()).some(t => /PO-0104/.test(t)), 'الترسية في سجل النشاط');
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="brf1"]').click(); await p.waitForSelector('[data-shv-detail] [data-quote]');
+  assert.equal(await p.locator('[data-shv-act="cancel"]').count(), 1);
+  await p.locator('[data-shv-detail] [data-quote="مؤسسة اللحوم الطازجة للتجارة"]').click(); await p.waitForTimeout(150); assert.equal(await p.locator('.modal').count(), 1, 'نافذة إدخال العرض القائمة'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  await p.locator('[data-shv-new]').click(); await p.waitForTimeout(150); assert.ok(await p.locator('.modal', { hasText: 'طلب عروض أسعار جديد' }).count() >= 1);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('shell-batch1-90 الأصناف (بلا مراحل) والسندات (التحويل وحده بمراحل): القائمة والبطاقات والنموذج، والإجراءات تفتح النوافذ القائمة', async () => {
+  { const { p, errs, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.items); await p.waitForSelector('[data-shv-top]');
+    assert.equal(await p.locator('.abar').count(), 0); assert.equal(await p.locator('[data-shv-row]').count(), 3, 'النشطة افتراضيًا (المؤرشف مخفي)');
+    await p.locator('[data-shv-kpi="low"]').click(); await p.waitForTimeout(100); assert.deepEqual(await p.locator('[data-shv-row]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-row'))), ['i1'], 'تحت الحد');
+    await p.locator('[data-shv-kpi="low"]').click(); await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(100); assert.equal(await p.locator('[data-shv-col="low"]').count(), 1);
+    await p.locator('[data-shv-card="i1"]').click(); await p.waitForSelector('[data-shv-nostatus]'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'لا شريط مراحل للصنف');
+    assert.ok(await p.locator('[data-shv-whbal]').count() >= 1, 'الرصيد بالمستودع'); assert.equal(await p.evaluate(() => document.activeElement.id), 'shv-rec-title');
+    await p.locator('[data-shv-act="ledger"]').click(); await p.waitForTimeout(200); assert.ok(await p.locator('.modal').count() >= 1, 'كرت حركة الصنف القائم'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+    await p.evaluate(() => { const x = document.querySelector('.modal .modal-x, .modal [aria-label="إغلاق"]'); x && x.click(); }); await p.waitForTimeout(100);
+    await p.locator('[data-shv-act="edit"]').click(); await p.waitForTimeout(150); assert.ok(await p.locator('.modal', { hasText: 'تعديل صنف' }).count() >= 1, 'نافذة التعديل القائمة');
+    assert.equal(await p.locator('.modal input').first().inputValue() !== undefined, true);
+    assert.equal(await p.evaluate(() => Object.keys(window.curOrg.items[0]).some(k => k.startsWith('_'))), false, 'لا حقول عرض في البيانات');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+    await p.evaluate(() => { const x = document.querySelector('.modal .modal-x, .modal [aria-label="إغلاق"]'); x && x.click(); }); await p.waitForTimeout(100);
+    // القوائم العلوية: بقية الأقسام كما هي تحت الشريط
+    await p.locator('[data-shv-mt="kitchen"]').click(); await p.locator('[data-shv-mi="recipes"]').click(); await p.waitForTimeout(200); assert.equal(await p.locator('[data-shv-ws]').count(), 0); assert.ok(await p.locator('.kpi').count() >= 4);
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.vch); await p.waitForSelector('[data-shv-ws]');
+    assert.equal(await p.locator('[data-shv-row]').count(), 5, 'آخر 30 يومًا افتراضيًا (تسوية قبل 45 يومًا خارجها)');
+    await p.locator('[data-shv-kpi="transit"]').click(); await p.waitForTimeout(100); assert.equal(await p.locator('[data-shv-row]').count(), 1);
+    await p.locator('[data-shv-row] .shv-open').first().click(); await p.waitForSelector('[data-shv-status]');
+    assert.deepEqual(await p.locator('[data-shv-step]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-step') + (x.getAttribute('aria-current') ? '*' : ''))), ['sent*', 'received']);
+    await p.locator('.shv-bcl').click(); await p.locator('[data-shv-kpi="transit"]').click(); await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(100);
+    assert.ok(await p.locator('[data-shv-col="rcv"]').count() === 1, 'البطاقات حسب النوع');
+    await p.locator('[data-shv-card="v:rcv:RCV-M-00001"]').click(); await p.waitForSelector('[data-shv-nostatus]'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'سند حركة: لا مراحل');
+    assert.equal(await p.locator('[data-shv-line]').count(), 2); assert.equal(await p.locator('[data-shv-log="audit"]').count(), 1, 'سجل التدقيق بمعرّف الحركة');
+    await p.locator('[data-shv-new]').click(); await p.waitForTimeout(150); assert.equal(await p.locator('[data-vsave]').count(), 1, 'نافذة «سند جديد» القائمة');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('shell-batch1-90 س6: البطاقات افتراضيًا على الجوال والقائمة على الحاسوب، والاختيار المحفوظ يغلب؛ بلا تجاوز أفقي', async () => {
+  for (const h of ['po', 'rfq', 'items', 'vch']) {
+    const { p, errs, ctx } = await b1Open({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, B1[h]); if (h === 'po') { await p.locator('[data-shv-burger]').click(); await p.locator('[data-shv-burger-menu] [role=menuitem]', { hasText: 'أوامر الشراء' }).click(); }
+    await p.waitForSelector('[data-shv-ws]'); assert.equal(await p.locator('[data-shv-ws]').getAttribute('data-shv-ws'), 'kanban', h + ': بطاقات على الجوال');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 2, h + ' تجاوز');
+    await p.locator('[data-shv-view="list"]').click(); await p.waitForTimeout(100); await p.reload(); await p.waitForTimeout(400); await settle(p); await b1Seed(p, true, false); await p.waitForTimeout(300);
+    if (h === 'po') { await p.locator('[data-shv-burger]').click(); await p.locator('[data-shv-burger-menu] [role=menuitem]', { hasText: 'أوامر الشراء' }).click(); }
+    await p.waitForSelector('[data-shv-ws]'); assert.equal(await p.locator('[data-shv-ws]').getAttribute('data-shv-ws'), 'list', h + ': المحفوظ على الجهاز يغلب');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
+test('shell-batch1-90 ملاحظات التصميم: Tab يغلق القائمة العلوية المفتوحة، والمرقّم يُبقي التركيز، و«تراجع» نسبة الضريبة يعيده للحقل وترتيب «حفظ» على الجوال', async () => {
+  { const { p, errs, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.items); await p.waitForSelector('[data-shv-top]');
+    // (1) فُتحت بالنقر والتركيز على زرها ⇒ Tab يغلقها
+    await p.locator('[data-shv-mt="kitchen"]').click(); await p.waitForSelector('[data-shv-menu="kitchen"]'); await p.keyboard.press('Tab'); await p.waitForTimeout(80);
+    assert.equal(await p.locator('[data-shv-menu]').count(), 0, 'Tab من زر القائمة يغلقها');
+    await p.locator('[data-shv-mt="kitchen"]').focus(); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(80); await p.keyboard.press('Tab'); await p.waitForTimeout(80);
+    assert.equal(await p.locator('[data-shv-menu]').count(), 0, 'Tab من بند القائمة يغلقها');
+    await p.locator('[data-shv-mt="kitchen"]').click(); await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(80); assert.equal(await p.locator('[data-shv-menu]').count(), 0, 'Shift+Tab يغلقها');
+    await p.locator('[data-shv-more]').click(); await p.waitForTimeout(80); await p.locator('[data-shv-more]').focus(); await p.keyboard.press('Tab'); await p.waitForTimeout(80);
+    assert.equal(await p.locator('[data-shv-cp] [role=menu]').count(), 0, 'وكذلك قائمة ⋯');
+    // (2) المرقّم في النموذج: التنقل يُبقي التركيز على زره (لا ينتقل للعنوان)، وعند آخر سجل ينتقل للزر الآخر
+    await p.locator('[data-shv-row="i1"] .shv-open').click(); await p.waitForSelector('#shv-rec-title');
+    const nx = p.locator('[data-shv-pager] [data-shv-pg="next"]'); await nx.focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
+    assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-shv-pg')), 'next', 'التركيز باقٍ على «التالي»'); assert.match(await p.locator('[data-shv-pgtxt]').innerText(), /^2 \/ 3$/);
+    await p.keyboard.press('Enter'); await p.waitForTimeout(150); assert.equal(await nx.isDisabled(), true);
+    assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-shv-pg')), 'prev', 'آخر سجل ⇒ التركيز إلى «السابق» لا يضيع');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // المرقّم في تجربة فواتير الموردين (المكوّن نفسه)
+  { const { p, errs, ctx } = await shvOpen({ viewport: { width: 1440, height: 1000 } }); await p.locator('[data-shv-row="shv3"] .shv-open').click(); await p.waitForSelector('#shv-rec-title');
+    await p.locator('[data-shv-pg="next"]').click(); await p.waitForTimeout(150); assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-shv-pg')), 'next');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // (3) نسبة الضريبة: «تراجع» يعيد التركيز للحقل؛ وعلى 390px «حفظ النسبة» بعد الحقل لا فوقه
+  for (const [w, mob] of [[1440, false], [390, true]]) {
+    const { p, errs, ctx } = await open(mob ? { ...devices['iPhone 13'], viewport: { width: 390, height: 900 } } : { viewport: { width: 1440, height: 1000 } }, 'live/Accounting/admin/vat');
+    const inp = p.locator('[data-vat-rate]'); await inp.fill('12'); await p.locator('[data-vat-revert]').click(); await p.waitForTimeout(150);
+    assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-vat-rate')), true, w + ': التركيز عاد للحقل'); assert.equal(await inp.inputValue(), '15');
+    const f = await inp.boundingBox(), s = await p.locator('[data-vat-save]').boundingBox();
+    assert.ok(s.y >= f.y - 1, w + ': زر الحفظ ليس فوق الحقل ' + JSON.stringify([f.y, s.y])); assert.ok(s.height >= 44);
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
+test('shell-batch1-90 الواجهة الإنجليزية: لا عربية في عناصر الواجهة للشاشات الأربع (قائمة، بطاقات، نموذج، قوائم، مرشحات)', { timeout: 300000 }, async () => {
+  const AR = /[؀-ۿ]/; const bad = [];
+  for (const h of ['po', 'rfq', 'items', 'vch']) {
+    const { p, errs, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1[h], { lang: 'en', enData: true }); if (h === 'po') await b1Po(p);
+    await p.waitForSelector('[data-shv-ws]');
+    const scan = async (st) => { const t = await p.evaluate(() => [...document.querySelectorAll('.shv-root [data-shv-top], .shv-root [data-shv-ws]')].map(e => e.innerText + ' ' + [...e.querySelectorAll('[aria-label],[title],[placeholder]')].map(x => (x.getAttribute('aria-label') || '') + ' ' + (x.getAttribute('title') || '') + ' ' + (x.getAttribute('placeholder') || '')).join(' ')).join(' '));
+      const m = t.match(/.{0,20}[؀-ۿ]+.{0,20}/g); if (m) bad.push(h + '/' + st + ': ' + [...new Set(m)].slice(0, 4).join(' | ')); };
+    // قرار المالك 2026-12-01: كتلتا تنبيهات أوامر الشراء ونواقص المخزون داخل الفحص (تُرجمت في P58)
+    if (h === 'po') { assert.match(await p.locator('[data-shv-kpi="unbilled"]').innerText(), /^Received, not billed/); await p.locator('[data-shv-kpi-info="unbilled"] [data-itip-btn]').click(); await p.waitForSelector('[data-itip-pop]');
+      assert.match(await p.locator('[data-itip-pop]').innerText(), /At the purchase-order price before VAT; an operational value\. Under perpetual inventory its counterpart is account 2105, for stocked items only\./); await p.keyboard.press('Escape'); await p.waitForTimeout(100); }
+    await scan('list'); await p.locator('[data-shv-ftog]').click(); await scan('panel'); await p.keyboard.press('Escape');
+    if (await p.locator('[data-shv-more]').count()) { await p.locator('[data-shv-more]').click(); await scan('more'); await p.keyboard.press('Escape'); }   // ⋯ لا يظهر إن لم يكن للشاشة إجراء ثانوي
+    await p.locator('[data-shv-view="kanban"]').click(); await scan('kanban');
+    await p.locator('[data-shv-card]').first().click(); await p.waitForSelector('#shv-rec-title'); await p.evaluate(() => document.querySelectorAll('[data-shv-detail]').forEach(e => e.remove())); await scan('form');
+    if (errs.length) bad.push(h + ' ' + errs[0]); await ctx.close();
+  }
+  // الشكل القديم (المفتاح مطفأ): الكتلتان نفسهما بالإنجليزية
+  { const { p, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.po, { on: false, lang: 'en', enData: true });
+    await p.locator('button', { hasText: /^Purchase orders/ }).first().click(); await p.waitForTimeout(250);
+    const t = await p.evaluate(() => { const c = [...document.querySelectorAll('.card')].find(x => x.querySelector('[data-preqs], .mq-posugg') || /Approval:/.test(x.innerText)); return c ? c.innerText.split(/\n/).filter(l => !/PO-\d|GRN-|INV-/.test(l)).join('\n') : ''; });
+    const m = t.match(/.{0,20}[؀-ۿ]+.{0,20}/g); if (m) bad.push('legacy-po: ' + [...new Set(m)].slice(0, 6).join(' | ')); await ctx.close(); }
+  { const { p, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.items, { on: false, lang: 'en', enData: true });
+    const t = await p.locator('[data-shortages]').innerText(); const m = t.match(/.{0,20}[؀-ۿ]+.{0,20}/g); if (m) bad.push('legacy-shortages: ' + [...new Set(m)].slice(0, 6).join(' | ')); await ctx.close(); }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
+
+test('shell-batch1-90 أهداف اللمس 44px داخل الشاشات الأربع (حاسوب وجوال)', { timeout: 300000 }, async () => {
+  const bad = [];
+  for (const h of ['po', 'rfq', 'items', 'vch']) for (const [opt, dev] of [[{ viewport: { width: 1440, height: 1000 } }, 'd'], [{ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, 'm']]) {
+    const { p, errs, ctx } = await b1Open(opt, B1[h]); if (h === 'po') { if (dev === 'm') { await p.locator('[data-shv-burger]').click(); await p.locator('[data-shv-burger-menu] [role=menuitem]', { hasText: 'أوامر الشراء' }).click(); } else await b1Po(p); }
+    await p.waitForSelector('[data-shv-ws]');
+    const m = async (st) => { const r = await p.evaluate(() => { const out = []; for (const el of document.querySelectorAll('[data-shv-ws] button, [data-shv-ws] input, [data-shv-top] button')) { if (el.closest('[data-shv-notices], [data-shv-detail]')) continue; const t = el.matches('input[type=checkbox],input[type=radio]') ? (el.closest('label') || el) : el; const b = t.getBoundingClientRect(); if (!b.width) continue; if (b.width < 43.5 || b.height < 43.5) out.push((t.getAttribute('aria-label') || t.innerText || t.className).trim().slice(0, 24) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height)); } return [...new Set(out)]; }); r.forEach(x => bad.push(h + '/' + dev + '/' + st + ': ' + x)); };
+    await m('ws'); await p.locator('[data-shv-card], [data-shv-row] .shv-open').first().click(); await p.waitForSelector('#shv-rec-title'); await m('form');
+    if (errs.length) bad.push(h + ' ' + errs[0]); await ctx.close();
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
+
+test('shell-batch1-90 لقطات قبل/بعد: الشاشات الأربع × عربي/إنجليزي × 1440/390 × فاتح/داكن', { timeout: 900000, skip: !process.env.SHELL90_SHOTS }, async () => {
+  const D = b1Shots(); const bad = [];
+  const devs = [['desktop-1440', { viewport: { width: 1440, height: 1000 } }], ['mobile-390', { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }]];
+  const full = async (p, file) => { const vp = p.viewportSize(); const h = await p.evaluate(() => Math.ceil(document.getElementById('r').scrollHeight + 48)); await p.setViewportSize({ width: vp.width, height: Math.max(vp.height, Math.min(h, 6000)) }); await p.waitForTimeout(150); await p.screenshot({ path: path.join(D, file) }); await p.setViewportSize(vp); await p.waitForTimeout(80); };
+  const goPo = async (p, mob) => { if (mob) { await p.locator('[data-shv-burger]').click(); await p.locator('[data-shv-burger-menu] [role=menuitem]').nth(2).click(); } else await b1Po(p); };
+  const legacyPo = async (p) => { await p.locator('button', { hasText: /^أوامر الشراء|^Purchase orders/ }).first().click(); await p.waitForTimeout(200); };
+  for (const lang of ['ar', 'en']) for (const [dev, opt] of devs) for (const mode of ['light', 'dark']) {
+    const tag = dev + '-' + lang + '-' + mode; const mob = dev === 'mobile-390';
+    for (const h of ['po', 'rfq', 'items', 'vch']) {
+      // قبل (المفتاح مطفأ)
+      { const { p, ctx } = await b1Open(opt, B1[h], { on: false, lang, dark: mode === 'dark', enData: lang === 'en' }); if (h === 'po') await legacyPo(p); await full(p, 'before-' + h + '-' + tag + '.png'); await ctx.close(); }
+      // بعد: القائمة (أو البطاقات على الجوال)، ثم الأخرى، ثم النموذج
+      const { p, errs, ctx } = await b1Open(opt, B1[h], { lang, dark: mode === 'dark', enData: lang === 'en' }); if (h === 'po') await goPo(p, mob); await p.waitForSelector('[data-shv-ws]');
+      const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (over > 2) bad.push(tag + ' ' + h + ' تجاوز ' + over);
+      const v0 = await p.locator('[data-shv-ws]').getAttribute('data-shv-ws'); await full(p, 'after-' + h + '-' + v0 + '-' + tag + '.png');
+      const v1 = v0 === 'list' ? 'kanban' : 'list'; await p.locator('[data-shv-view="' + v1 + '"]').click(); await p.waitForTimeout(150); await full(p, 'after-' + h + '-' + v1 + '-' + tag + '.png');
+      const pick = { po: 'bpo3', rfq: 'brf3', items: 'i1', vch: 'v:trf:TR-0007' }[h];
+      await p.locator('[data-shv-ftog]').count();
+      if (h === 'vch' || h === 'rfq' || h === 'po') await p.evaluate(() => { [...document.querySelectorAll('[data-shv-chip] button')].forEach(x => x.click()); });
+      await p.waitForTimeout(120); const sel = v1 === 'list' ? '[data-shv-row="' + pick + '"] .shv-open' : '[data-shv-card="' + pick + '"]'; await p.locator(sel).click(); await p.waitForSelector('#shv-rec-title'); await p.waitForTimeout(250);
+      await full(p, 'after-' + h + '-form-' + tag + '.png');
+      if (errs.length) bad.push(tag + ' ' + h + ' ' + errs[0]); await ctx.close();
+    }
+    // ملاحظات التصميم: القائمة العلوية للمخزون، ونسبة الضريبة على الجوال
+    { const { p, ctx } = await b1Open(opt, B1.items, { lang, dark: mode === 'dark', enData: lang === 'en' }); if (mob) await p.locator('[data-shv-burger]').click(); else await p.locator('[data-shv-mt="stock"]').click(); await p.waitForTimeout(150);
+      await p.screenshot({ path: path.join(D, 'after-inv-topmenu-' + tag + '.png') }); await ctx.close(); }
+  }
+  for (const [dev, opt] of devs) { const { p, ctx } = await open(opt, 'live/Accounting/admin/vat'); await p.locator('[data-vat-rate]').fill('12'); await p.waitForTimeout(120);
+    const box = p.locator('[data-vat-grp]').locator('xpath=..'); await box.scrollIntoViewIfNeeded(); await box.screenshot({ path: path.join(D, 'after-vatrate-' + dev + '-ar-light.png') }); await ctx.close(); }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
+
+/* ===== مراجعة التصميم المستقلة لـ v56.90 (FAIL ← عولج): لا تجاوز داخلي مخفي — حدود العناصر نفسها داخل [0, عرض الشاشة]
+   (html/body/.page عليها overflow-x:hidden فلا يكشف scrollWidth وحده اتساع مساحة العمل وقصّ العنوان والأزرار والمبالغ) ===== */
+const shvBounds = (p) => p.evaluate(() => { const W = window.innerWidth, out = [];
+  for (const el of document.querySelectorAll('.shv-ws, .shv-top, .shv-cp, .shv-sheet, .shv-sheetw, .shv-chat, .shv-kpis, .shv-lw, .shv-card, .shv-kb, [data-shv-notices]')) {
+    const r = el.getBoundingClientRect(); if (!r.width) continue;
+    // البطاقة داخل حاوية الأعمدة القابلة للتمرير الأفقي (.shv-kb): الأعمدة الأخرى محتوى تمرير مشروع ⇒ تُقاس بعرضها (لا يتجاوز الحاوية)، والحاوية نفسها تُقاس بحدود الشاشة
+    if (el.classList.contains('shv-card') && el.closest('.shv-kb') && /auto|scroll/.test(getComputedStyle(el.closest('.shv-kb')).overflowX)) { const kb = el.closest('.shv-kb').getBoundingClientRect(); if (r.width > kb.width + 1) out.push('shv-card أعرض من الحاوية ' + Math.round(r.width) + ' > ' + Math.round(kb.width)); continue; }
+    if (r.left < -1 || r.right > W + 1) out.push((el.getAttribute('data-shv-ws') ? 'ws:' + el.getAttribute('data-shv-ws') : el.className.split(' ')[0]) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + ' / ' + W); }
+  return [...new Set(out)]; });
+test('shell-batch1-90 لا تجاوز داخلي: الشاشات الأربع × قائمة/بطاقات/نموذج × عربي/إنجليزي على 390، والقائمة على 320 — حدود .shv-ws/.shv-top/.shv-sheet/البطاقات', { timeout: 600000 }, async () => {
+  const bad = [];
+  for (const lang of ['ar', 'en']) for (const w of [390, 320]) for (const h of ['po', 'rfq', 'items', 'vch']) {
+    const { p, errs, ctx } = await b1Open({ ...devices['iPhone 13'], viewport: { width: w, height: 844 } }, B1[h], { lang, enData: lang === 'en' });
+    if (h === 'po') { await p.locator('[data-shv-burger]').click(); await p.locator('[data-shv-burger-menu] [role=menuitem]').nth(2).click(); }
+    await p.waitForSelector('[data-shv-ws]'); const tag = lang + '/' + w + '/' + h;
+    const chk = async (st) => (await shvBounds(p)).forEach(x => bad.push(tag + '/' + st + ': ' + x));
+    await p.locator('[data-shv-view="list"]').click(); await p.waitForTimeout(120); await chk('list');
+    if (w === 390) {
+      await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(120); await chk('kanban');
+      await p.evaluate(() => { [...document.querySelectorAll('[data-shv-chip] button')].forEach(x => x.click()); }); await p.waitForTimeout(120);
+      const pick = { po: 'bpo3', rfq: 'brf3', items: 'i1', vch: 'v:trf:TR-0007' }[h];
+      await p.locator('[data-shv-card="' + pick + '"]').click(); await p.waitForSelector('#shv-rec-title'); await p.waitForTimeout(250); await chk('form');
+      if (h === 'po') { await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bpo1"]').click(); await p.waitForSelector('#shv-rec-title'); await p.waitForTimeout(150); await chk('form-alert'); }
+    }
+    if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close();
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
+test('shell-proto-87 لا تجاوز داخلي (فحص v56.90 الأقوى نفسه): فواتير الموردين قائمة/بطاقات/نموذج × عربي/إنجليزي على 390، والقائمة على 320', { timeout: 300000 }, async () => {
+  const bad = [];
+  for (const lang of ['ar', 'en']) for (const w of [390, 320]) {
+    const { p, errs, ctx } = await shvOpen({ ...devices['iPhone 13'], viewport: { width: w, height: 844 } }, { lang, enData: lang === 'en' }); await p.waitForSelector('[data-shv-ws]');
+    const tag = lang + '/' + w; const chk = async (st) => (await shvBounds(p)).forEach(x => bad.push(tag + '/' + st + ': ' + x));
+    await chk('list');
+    if (w === 390) { await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(120); await chk('kanban');
+      await p.locator('[data-shv-view="list"]').click(); await p.locator('[data-shv-row="shv3"] .shv-open').click(); await p.waitForSelector('#shv-rec-title'); await p.waitForTimeout(150); await chk('form'); }
+    if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close();
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
+test('shell-batch1-90 قرارات المالك 2026-12-01: طيّ تنبيهات الأوامر على الجوال، وتسمية قيمة المخزون بسياسة التكلفة (الشكلان)، وملاحظات المراجعة المنخفضة', { timeout: 300000 }, async () => {
+  // (1) الجوال: سطر ملخّص بلون التحذير والأعداد ظاهرة، ويتوسع بالنقر (aria-expanded)
+  { const { p, errs, ctx } = await b1Open({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, B1.po); await p.locator('[data-shv-burger]').click(); await p.locator('[data-shv-burger-menu] [role=menuitem]').nth(2).click(); await p.waitForSelector('[data-shv-ws]');
+    const b = p.locator('[data-shv-mcol-btn]'); assert.equal(await b.count(), 1); assert.equal(await b.getAttribute('aria-expanded'), 'false'); assert.match(await b.getAttribute('class'), /warn/);
+    assert.equal((await p.locator('[data-shv-mcol-n="sug"]').innerText()).trim(), '3', 'العدد ظاهر دائمًا'); assert.equal(await p.locator('[data-shv-notices] .mq-posugg').count(), 0, 'مطوية');
+    const bb = await b.boundingBox(); assert.ok(bb.height >= 44 && bb.height < 90, 'سطر واحد ' + bb.height);
+    await b.click(); await p.waitForTimeout(100); assert.equal(await b.getAttribute('aria-expanded'), 'true'); assert.equal(await p.locator('[data-shv-notices] .mq-posugg').count(), 1, 'تتوسع بالنقر');
+    // ملاحظة منخفضة: شارة القائمة لا تغطي أيقونة ☰
+    await p.evaluate(() => window.setOps(o => ({ ...o, purchaseReqs: [{ id: 'rq1', no: 'PR-1', status: 'pending', at: '2026-11-30T10:00:00', by: 'خالد', whId: 'wh-b1', lines: [] }] }))); await p.waitForTimeout(200);
+    const ov = await p.evaluate(() => { const i = document.querySelector('[data-shv-burger] svg').getBoundingClientRect(), g = document.querySelector('[data-shv-burger] .shv-mb').getBoundingClientRect(); return Math.max(0, Math.min(i.right, g.right) - Math.max(i.left, g.left)) * Math.max(0, Math.min(i.bottom, g.bottom) - Math.max(i.top, g.top)); });
+    assert.equal(ov, 0, 'الشارة لا تتداخل مع الأيقونة'); assert.deepEqual(errs, []); await ctx.close(); }
+  // (4) تسمية قيمة المخزون بسياسة التكلفة — الرقم نفسه في الشكلين
+  for (const on of [false, true]) { const { p, errs, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.items, { on });
+    const lbl = () => on ? p.locator('[data-shv-kpi="stocked"]').innerText() : p.locator('.kpi').first().innerText();
+    assert.match(await lbl(), /قيمة المخزون \(بالتكلفة — المتوسط المرجّح\)/); const v0 = (await lbl()).match(/[\d,]+\.\d\d/)[0];
+    assert.doesNotMatch(await p.locator('#r').innerText(), /بآخر تكلفة/);
+    if (on) { await p.locator('[data-itip-btn]').first().click(); await p.waitForSelector('[data-itip-pop]'); const t = await p.locator('[data-itip-pop]').innerText(); assert.match(t, /المتوسط المرجّح/); assert.match(t, /ليست رصيد حساب المخزون/); assert.match(t, /صافي القيمة القابلة للتحقق/); assert.match(t, /في الطريق/); assert.match(t, /والرصيد الإجمالي السالب للصنف يُحسب صفرًا/); await p.keyboard.press('Escape'); }
+    await p.evaluate(() => window.setOrg(o => ({ ...o, costCfg: { method: 'fifo' } }))); await p.waitForTimeout(250);
+    assert.match(await lbl(), /قيمة المخزون \(بالتكلفة — FIFO\)/); assert.ok((await lbl()).match(/[\d,]+\.\d\d/), 'الرقم ظاهر ' + v0);
+    if (on) { await p.locator('[data-itip-btn]').first().click(); await p.waitForSelector('[data-itip-pop]'); assert.match(await p.locator('[data-itip-pop]').innerText(), /FIFO/); await p.keyboard.press('Escape'); }
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.items, { lang: 'en', enData: true });
+    assert.match(await p.locator('[data-shv-kpi="stocked"]').innerText(), /Stock value \(at cost — weighted average\)/); await ctx.close(); }
+  { const { p, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.items, { on: false, lang: 'en', enData: true });
+    assert.match(await p.locator('.kpi').first().innerText(), /Stock value \(at cost — weighted average\)/, 'الشكل القديم بالإنجليزية'); await ctx.close(); }
+  // (5) منخفضة: «جديد» في النموذج بأيقونة +، وسهم التحويل يتبع الاتجاه، ورمز الصنف بمحاذاة اسمه
+  { const { p, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.po); await b1Po(p); await p.locator('[data-shv-row] .shv-open').first().click(); await p.waitForSelector('#shv-rec-title');
+    assert.equal(await p.locator('[data-shv-new] svg').count(), 1, '«جديد» في نموذج الأمر بأيقونة +'); await ctx.close(); }
+  for (const lang of ['ar', 'en']) { const { p, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.vch, { lang, enData: lang === 'en' });
+    await p.locator('[data-shv-kpi="transit"]').click(); await p.waitForTimeout(100); const t = await p.locator('[data-shv-row]').first().innerText();
+    assert.match(t, lang === 'ar' ? / ← / : / → /, lang + ': سهم «من ← إلى» بالاتجاه'); assert.doesNotMatch(t, lang === 'ar' ? / → / : / ← /);
+    if (lang === 'en') { await ctx.close(); const o = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.items, { lang, enData: true });
+      const d = await o.p.evaluate(() => [...document.querySelectorAll('[data-shv-row] .shv-no')].map(n => Math.round(n.querySelector('bdi').getBoundingClientRect().left - n.querySelector('small').getBoundingClientRect().left)));
+      assert.ok(d.length && d.every(x => Math.abs(x) <= 1), 'رمز الصنف بمحاذاة اسمه ' + d); await o.ctx.close(); } else await ctx.close(); }
+  // (5) نسبة الضريبة على الجوال: تلميح التفقيط لا يغطي «تراجع» والحقل مركّز
+  for (const v of ['12', '12.5']) { const { p, ctx } = await open({ ...devices['iPhone 13'], viewport: { width: 390, height: 900 } }, 'live/Accounting/admin/vat');
+    await p.locator('[data-vat-rate]').fill(v); await p.locator('[data-vat-rate]').focus(); await p.waitForTimeout(250);
+    const r = await p.evaluate(() => { const t = document.querySelector('.num-tip'), u = document.querySelector('[data-vat-revert]'); if (!t || getComputedStyle(t).display === 'none') return 'no-tip'; const a = t.getBoundingClientRect(), b = u.getBoundingClientRect();
+      return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)); });
+    assert.equal(r, 0, v + ': التلميح فوق «تراجع» ' + r); await ctx.close(); }
+});

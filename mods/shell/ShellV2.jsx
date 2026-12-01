@@ -3,9 +3,9 @@
    الأنماط فقط مستوحاة من أنظمة ERP الحديثة؛ الألوان والخطوط من رموز الهوية القائمة (styles.js ← .shv-*) — لا لون جديد.
    المواصفة: docs/design/ERP_SHELL_V2_SPEC.md */
 import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
-import { LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, Search, X, Filter, Layers, Star, List, SquareKanban, Menu, Paperclip, History, StickyNote, ShieldCheck } from 'lucide-react';
+import { LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, Search, X, Filter, Layers, Star, List, SquareKanban, Menu, Paperclip, History, StickyNote, ShieldCheck, Plus, Ellipsis, AlertTriangle } from 'lucide-react';
 import { isEn } from '../../i18n.js';
-import { initials } from '../../ui-shell.js';
+import { initials, favKey, readFavs, writeFavs, addFav, delFav, favState, defaultView, groupRows, pageOf } from '../../ui-shell.js';
 import { InfoTip } from '../ui/InfoTip.jsx';   // مكوّن v56.86 الموحّد — لا نسخة ثانية
 export { InfoTip };
 /* داخل الواجهة الجديدة تظهر «i» دائمًا (القرار: org.uiShell.v2 تفعيل صريح أصلًا) — مستقلة عن مفتاح المنصة org.uiCfg.infoTips.
@@ -47,29 +47,34 @@ export function TopMenu({ app, icon: AppIcon, menus, cur, onPick, onHome, end })
   const keyNav = (e) => menuKeys(e, closeAll);
   const focusIn = (sel, last) => setTimeout(() => { const L0 = wrap.current ? [...wrap.current.querySelectorAll(sel + ' [role=menuitem]')] : []; focusEl(last ? L0[L0.length - 1] : L0[0]); }, 0);
   const openMenu = (id, focus) => { setOpen(o => (o === id ? null : id)); if (focus) focusIn('[data-shv-menu="' + id + '"]', focus === 'last'); };
+  // v56.90 (ملاحظة التصميم 1): Tab من زر قائمة مفتوحة، أو خروج التركيز من الشريط بأي طريقة، يغلق القائمة (بلا سحب للتركيز)
+  const onBlurOut = (e) => { if ((st.current.open || st.current.burger) && e.relatedTarget && wrap.current && !wrap.current.contains(e.relatedTarget)) closeAll(false); };
+  const bdg = (n) => (n ? <span className="badge b-amber shv-mb num" aria-label={L('بانتظار إجراء: ', 'Needs action: ') + n}>{n}</span> : null);
+  const mBdg = (m) => m.items.reduce((t, x) => t + (Number(x.badge) || 0), 0);
   return (
-    <header className="shv-top" ref={wrap} data-shv-top>
+    <header className="shv-top" ref={wrap} onBlur={onBlurOut} data-shv-top>
       <button type="button" className="shv-home" onClick={onHome} aria-label={L('شبكة التطبيقات', 'Apps grid')} title={L('شبكة التطبيقات', 'Apps grid')} data-shv-home><LayoutGrid size={20} /></button>
       <div className="shv-app">{AppIcon && <AppIcon size={18} aria-hidden="true" />}<b>{lbl(app)}</b></div>
       <nav className="shv-menus" aria-label={L('قوائم التطبيق', 'App menus')}>
         {gs.map(m => { const act = m.items.some(x => x.k === cur);
-          if (m.items.length === 1) { const x = m.items[0]; return <button key={m.id} type="button" className={'shv-mt' + (act ? ' on' : '')} aria-current={act ? 'page' : undefined} onClick={() => pick(x.k)} data-shv-mt={m.id}>{lbl(x)}</button>; }
+          if (m.items.length === 1) { const x = m.items[0]; return <button key={m.id} type="button" className={'shv-mt' + (act ? ' on' : '')} aria-current={act ? 'page' : undefined} onClick={() => pick(x.k)} data-shv-mt={m.id}>{lbl(x)}{bdg(x.badge)}</button>; }
           return (<div key={m.id} className="shv-mw">
             <button type="button" className={'shv-mt' + (act ? ' on' : '') + (open === m.id ? ' open' : '')} aria-haspopup="menu" aria-expanded={open === m.id} onClick={() => openMenu(m.id)}
-              onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const lastF = e.key === 'ArrowUp' ? 'last' : 'first'; if (open !== m.id) openMenu(m.id, lastF); else focusIn('[data-shv-menu="' + m.id + '"]', lastF === 'last'); } }} data-shv-mt={m.id}>
-              {lbl(m)}<ChevronDown size={14} className="shv-car" aria-hidden="true" /></button>
+              onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const lastF = e.key === 'ArrowUp' ? 'last' : 'first'; if (open !== m.id) openMenu(m.id, lastF); else focusIn('[data-shv-menu="' + m.id + '"]', lastF === 'last'); }
+                else if (e.key === 'Tab' && open === m.id) closeAll(false); }} data-shv-mt={m.id}>
+              {lbl(m)}{bdg(mBdg(m))}<ChevronDown size={14} className="shv-car" aria-hidden="true" /></button>
             {open === m.id && <div className="shv-dd" role="menu" aria-label={lbl(m)} data-shv-menu={m.id} onKeyDown={keyNav}>
-              {m.items.map(x => <button key={x.k} type="button" role="menuitem" tabIndex={-1} className={'shv-mi' + (x.k === cur ? ' on' : '')} aria-current={x.k === cur ? 'page' : undefined} onClick={() => pick(x.k)} data-shv-mi={x.k}>{lbl(x)}</button>)}
+              {m.items.map(x => <button key={x.k} type="button" role="menuitem" tabIndex={-1} className={'shv-mi' + (x.k === cur ? ' on' : '')} aria-current={x.k === cur ? 'page' : undefined} onClick={() => pick(x.k)} data-shv-mi={x.k}>{lbl(x)}{bdg(x.badge)}</button>)}
             </div>}
           </div>); })}
       </nav>
       <span className="shv-sp" />
       {end}
       <button type="button" className="shv-burger" aria-haspopup="menu" aria-expanded={burger} aria-label={L('قوائم التطبيق', 'App menus')} onClick={() => { const nx = !burger; setBurger(nx); if (nx) focusIn('[data-shv-burger-menu]'); }}
-        onKeyDown={(e) => { if (e.key === 'ArrowDown' && !burger) { e.preventDefault(); setBurger(true); focusIn('[data-shv-burger-menu]'); } }} data-shv-burger><Menu size={20} /></button>
+        onKeyDown={(e) => { if (e.key === 'ArrowDown' && !burger) { e.preventDefault(); setBurger(true); focusIn('[data-shv-burger-menu]'); } else if (e.key === 'Tab' && burger) closeAll(false); }} data-shv-burger><Menu size={20} />{bdg(gs.reduce((t, m) => t + mBdg(m), 0))}</button>
       {burger && <div className="shv-sheet-m" role="menu" aria-label={L('قوائم التطبيق', 'App menus')} onKeyDown={keyNav} data-shv-burger-menu>
         {gs.map(m => <div key={m.id} className="shv-sg" role="group" aria-labelledby={'shv-sg-' + m.id}><div className="shv-sgh" id={'shv-sg-' + m.id} role="presentation">{lbl(m)}</div>
-          {m.items.map(x => <button key={x.k} type="button" role="menuitem" tabIndex={-1} className={'shv-mi' + (x.k === cur ? ' on' : '')} aria-current={x.k === cur ? 'page' : undefined} onClick={() => pick(x.k)}>{lbl(x)}</button>)}</div>)}
+          {m.items.map(x => <button key={x.k} type="button" role="menuitem" tabIndex={-1} className={'shv-mi' + (x.k === cur ? ' on' : '')} aria-current={x.k === cur ? 'page' : undefined} onClick={() => pick(x.k)}>{lbl(x)}{bdg(x.badge)}</button>)}</div>)}
       </div>}
     </header>);
 }
@@ -101,9 +106,9 @@ export function MoreMenu({ label, ariaLabel, items }) {
   const it = (items || []).filter(Boolean); if (!it.length) return null;
   const openF = (last) => { setOpen(true); setTimeout(() => { const L0 = w.current ? [...w.current.querySelectorAll('[role=menuitem]')] : []; focusEl(last ? L0[L0.length - 1] : L0[0]); }, 0); };
   const name = ariaLabel || L('إجراءات أخرى', 'More actions');
-  return (<div className="shv-mw" ref={w}>
+  return (<div className="shv-mw" ref={w} onBlur={(e) => { if (open && e.relatedTarget && w.current && !w.current.contains(e.relatedTarget)) close(false); }}>
     <button ref={tb} type="button" className="btn sm gh shv-44" aria-haspopup="menu" aria-expanded={open} aria-label={name} title={name} onClick={() => (open ? close(false) : openF(false))}
-      onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openF(e.key === 'ArrowUp'); } }} data-shv-more>{label}<ChevronDown size={14} aria-hidden="true" /></button>
+      onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openF(e.key === 'ArrowUp'); } else if (e.key === 'Tab' && open) close(false); }} data-shv-more>{label}<ChevronDown size={14} aria-hidden="true" /></button>
     {open && <div className="shv-dd" role="menu" aria-label={name} onKeyDown={(e) => menuKeys(e, close)}>{it.map((x, i) => <button key={i} type="button" role="menuitem" tabIndex={-1} className="shv-mi" onClick={() => { close(false); x.onClick(); }} {...(x.data ? { [x.data]: '' } : {})}>{x.icon ? <x.icon size={14} aria-hidden="true" /> : null}{lbl(x)}</button>)}</div>}
   </div>);
 }
@@ -175,12 +180,16 @@ export function ViewSwitcher({ views, cur, onPick }) {
   </div>;
 }
 export function Pager({ pg, onGo, label }) {
-  const en = isEn(), PrevI = en ? ChevronLeft : ChevronRight, NextI = en ? ChevronRight : ChevronLeft;
+  const en = isEn(), PrevI = en ? ChevronLeft : ChevronRight, NextI = en ? ChevronRight : ChevronLeft; const w = useRef(null);
   if (!pg || !pg.total) return null;
-  return <div className="shv-pager" role="group" aria-label={label || L('الصفحات', 'Pages')} data-shv-pager>
+  /* v56.90 (ملاحظة التصميم 2): التنقل يُبقي التركيز على زر المرقّم نفسه (لا ينتقل إلى عنوان السجل)؛
+     وإن صار الزر معطّلًا (أول/آخر سجل) ينتقل التركيز إلى الزر الآخر بدل أن يضيع */
+  const go = (k, which) => { onGo(k); setTimeout(() => { const b = w.current; if (!b) return; const me = b.querySelector('[data-shv-pg="' + which + '"]'), ot = b.querySelector('[data-shv-pg="' + (which === 'prev' ? 'next' : 'prev') + '"]');
+    const t = me && !me.disabled ? me : (ot && !ot.disabled ? ot : null); if (t && document.activeElement !== t) focusEl(t); }, 0); };
+  return <div className="shv-pager" role="group" aria-label={label || L('الصفحات', 'Pages')} ref={w} data-shv-pager>
     <span className="num" aria-live="polite"><Ltr data-shv-pgtxt>{(pg.from === pg.to ? pg.from : pg.from + '-' + pg.to) + ' / ' + pg.total}</Ltr></span>
-    <button type="button" disabled={pg.prev == null} aria-label={L('السابق', 'Previous')} onClick={() => onGo(pg.prev)}><PrevI size={18} /></button>
-    <button type="button" disabled={pg.next == null} aria-label={L('التالي', 'Next')} onClick={() => onGo(pg.next)}><NextI size={18} /></button>
+    <button type="button" disabled={pg.prev == null} aria-label={L('السابق', 'Previous')} onClick={() => go(pg.prev, 'prev')} data-shv-pg="prev"><PrevI size={18} /></button>
+    <button type="button" disabled={pg.next == null} aria-label={L('التالي', 'Next')} onClick={() => go(pg.next, 'next')} data-shv-pg="next"><NextI size={18} /></button>
   </div>;
 }
 
@@ -270,9 +279,110 @@ export function Chatter({ entries, attachments, onAttach, canAudit }) {
 export function KpiStrip({ items, label }) {
   const it = (items || []).filter(Boolean); if (!it.length) return null;
   return <div className="shv-kpis" role="group" aria-label={label || L('المؤشرات', 'Indicators')} data-shv-kpis>
-    {it.map(k => <button key={k.id} type="button" className={'shv-kpi t-' + (k.tone || 'brass') + (k.on ? ' on' : '')} aria-pressed={k.nav ? undefined : !!k.on} onClick={k.onClick} data-shv-kpi={k.id}
+    {it.map(k => { const btn = <button key={k.id} type="button" className={'shv-kpi t-' + (k.tone || 'brass') + (k.on ? ' on' : '')} aria-pressed={k.nav ? undefined : !!k.on} onClick={k.onClick} data-shv-kpi={k.id}
       title={k.hint ? L(k.hint.ar, k.hint.en) : undefined}>
-      <span className="shv-kl">{L(k.ar, k.en)}</span><b className="num"><Ltr>{k.value}</Ltr></b>{k.sub ? <span className="shv-ks">{k.sub.n != null ? <><Ltr>{k.sub.n}</Ltr> </> : null}{L(k.sub.ar, k.sub.en)}</span> : null}</button>)}
+      <span className="shv-kl">{L(k.ar, k.en)}</span><b className="num"><Ltr>{k.value}</Ltr></b>{k.sub ? <span className="shv-ks">{k.sub.n != null ? <><Ltr>{k.sub.n}</Ltr> </> : null}{L(k.sub.ar, k.sub.en)}</span> : null}</button>;
+      // «i» اختياري للمؤشر (k.info = [ar, en]) — بجانب الزر لا داخله (لا زر داخل زر)
+      return k.info ? <div key={k.id} className="shv-kpiw" data-shv-kpi-info={k.id}>{btn}<InfoTip title={L(k.ar, k.en)}><p>{L(k.info[0], k.info[1])}</p></InfoTip></div> : btn; })}
   </div>;
 }
 
+
+/* ============ v56.90 الدفعة 1: حالة مساحة العمل المشتركة (بحث + مفضلات + عرض + سجل مفتوح + التركيز) ============
+   نفس سلوك تجربة فواتير الموردين (SupInvApp) مستخرجًا لإعادة الاستخدام — لا نسخة ثانية من المكوّنات.
+   • المفضلات على الجهاز فقط (س5)، والمفضلة الافتراضية تغلب المرشح الافتراضي للشاشة (س4).
+   • العرض: المحفوظ على الجهاز، وإلا قائمة على الحاسوب وبطاقات على الجوال (س6). */
+const isMob = () => { try { return !!(window.matchMedia && window.matchMedia('(max-width: 640px)').matches); } catch { return false; } };
+const viewKey = (uid, app) => 'mizan:shellView:' + String(uid || 'anon').replace(/[^\w@.-]/g, '').slice(0, 80) + ':' + String(app || '').replace(/[^\w-]/g, '').slice(0, 40);
+export function useShellWs({ uid, app, defs, initSt }) {
+  const fk = favKey(uid, app);
+  const [favs, setFavs] = useState(() => readFavs(null, fk, defs));
+  const [st, setSt0] = useState(() => favState(readFavs(null, fk, defs), defs) || initSt || { facets: [], flt: [], gb: '' });
+  const [off, setOff] = useState(0);
+  const setSt = (x) => { setSt0(x); setOff(0); };
+  const [view, setView0] = useState(() => { let v = null; try { v = localStorage.getItem(viewKey(uid, app)); } catch { } return defaultView(v, isMob()); });
+  const setView = (v) => { setView0(v); try { localStorage.setItem(viewKey(uid, app), v); } catch { } };
+  const [recId, setRecId0] = useState(null);
+  // التركيز: فتح سجل ⇒ عنوانه؛ الرجوع بالمسار ⇒ الصف/البطاقة؛ التنقل بالمرقّم (keep) ⇒ لا يتحرك (يبقى على زر المرقّم)
+  const lastId = useRef(null), wsRef = useRef(null), focusTo = useRef(null);
+  const setRecId = (id, keep) => { if (id) lastId.current = id; focusTo.current = keep ? null : (id ? 'head' : 'row'); setRecId0(id); };
+  useEffect(() => { const w = wsRef.current, t = focusTo.current; if (!w || !t) return; focusTo.current = null;
+    const el = t === 'head' ? w.querySelector('#shv-rec-title') : (lastId.current && (w.querySelector('[data-shv-row="' + lastId.current + '"] .shv-open') || w.querySelector('[data-shv-card="' + lastId.current + '"]')));
+    if (el) focusEl(el); }, [recId]);
+  const saveFav = (n, d) => { const nx = addFav(favs, n, st, defs, d); setFavs(nx); writeFavs(null, fk, nx); };
+  const rmFav = (n) => { const nx = delFav(favs, n); setFavs(nx); writeFavs(null, fk, nx); };
+  return { st, setSt, off, setOff, favs, saveFav, rmFav, view, setView, recId, setRecId, wsRef };
+}
+/** مرقّم السجلات في النموذج: «3 / 12» والتنقل يُبقي التركيز على المرقّم */
+export const RecPager = ({ found, rec, setRecId }) => { const i = found.findIndex(r => r === rec || (r.id != null && r.id === rec.id)); const at = i >= 0 ? i : 0;
+  return <Pager pg={{ from: at + 1, to: at + 1, total: found.length || 1, prev: at > 0 ? at - 1 : null, next: at < found.length - 1 ? at + 1 : null }} onGo={(k) => found[k] && setRecId(found[k]._key || found[k].id, true)} label={L('التنقل بين السجلات', 'Record navigation')} />; };
+/** إطار النموذج (السجل الواحد): لوحة التحكم + شريط الإجراءات والحالة + الورقة + سجل النشاط — نفس بنية تجربة فواتير الموردين */
+export function RecordForm({ wsRef, crumbs, primary, pager, acts, noActs, status, chatter, children }) {
+  const A = (acts || []).filter(Boolean);
+  return (
+    <div className="shv-ws" data-shv-ws="form" ref={wsRef}>
+      <ControlPanel crumbs={crumbs} primary={primary} pager={pager} />
+      <div className="shv-form">
+        <div className="shv-sheetw">
+          <div className="shv-fbar">
+            <div className="shv-facts">{A.map(a => <button key={a.k} type="button" className={'btn sm shv-44' + (a.pri ? ' pri' : '')} onClick={a.on} data-shv-act={a.k}>{a.icon ? <a.icon size={15} aria-hidden="true" /> : null}{L(a.ar, a.en)}</button>)}
+              {!A.length && <span className="shv-muted">{noActs || L('لا إجراءات متاحة لهذا السجل بصلاحيتك.', 'No actions available for this record with your permissions.')}</span>}</div>
+            {status}
+          </div>
+          <article className="shv-sheet" aria-labelledby="shv-rec-title">{children}</article>
+        </div>
+        {chatter}
+      </div>
+    </div>);
+}
+/** شارة حالة من جدول { ar, en, badge } */
+export const StBadge = ({ m, k }) => (m && m[k] ? <span className={'badge ' + m[k].badge} data-shv-st={k}>{L(m[k].ar, m[k].en)}</span> : null);
+
+/* ============ v56.90: مساحة القائمة/البطاقات المشتركة (لوحة التحكم + المؤشرات + تنبيهات ظاهرة + القائمة أو البطاقات) ============
+   ws من useShellWs · found = نتيجة applySearch · groupBy: { id: row => {k, ar, en} } · stOrder/stMeta: أعمدة الحالة في البطاقات */
+export function ListWorkspace({ ws, crumb, info, onNew, newLabel, more, defs, kpis, notices, cols, card, found, rowsN, groupBy, kbBy = 'st', stOrder, stMeta, nameOf, headSum, emptyAll, emptyQ, page: PAGE = 80 }) {
+  const { st, setSt, off, setOff, favs, saveFav, rmFav, view, setView, setRecId, wsRef } = ws;
+  const pg = pageOf(found.length, off, PAGE);
+  const page = found.slice(pg.offset, pg.offset + pg.limit);
+  const ord = (k) => (k === 'st' ? stOrder : null);
+  const groups = st.gb && groupBy[st.gb] ? groupRows(page, groupBy[st.gb], ord(st.gb)) : null;
+  const kk = st.gb && groupBy[st.gb] ? st.gb : kbBy;
+  const kbGroups = groupRows(page, groupBy[kk], ord(kk));
+  const stFlt = ((defs.filters || []).filter(f => (f.grp || f.id) === 'st').map(f => f.id));
+  if (kk === 'st' && stOrder && stMeta && !(st.flt || []).some(f => stFlt.includes(f))) stOrder.forEach(k => { if (stMeta[k] && !stMeta[k].opt && !kbGroups.some(g => g.k === k)) kbGroups.push({ k, ...stMeta[k], rows: [] }); });
+  if (kk === 'st' && stOrder) kbGroups.sort((a, b) => stOrder.indexOf(a.k) - stOrder.indexOf(b.k));
+  const open = (r) => setRecId(r.id);
+  const emptyQ0 = emptyQ || <><b>{L('لا نتائج لهذا البحث.', 'No results for this search.')}</b><p>{L('غيّر المرشحات أو امسح البحث.', 'Change the filters or clear the search.')}</p>
+    <button type="button" className="btn sm shv-44" onClick={() => setSt({ facets: [], flt: [], gb: '' })} data-shv-clear>{L('مسح البحث', 'Clear search')}</button></>;
+  const empty = rowsN ? emptyQ0 : emptyAll;
+  return (
+    <div className="shv-ws" data-shv-ws={view} ref={wsRef}>
+      <ControlPanel crumbs={[crumb]} info={info}
+        primary={onNew && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{newLabel || L('جديد', 'New')}</button>}
+        actions={<MoreMenu ariaLabel={L('إجراءات أخرى', 'More actions')} label={<><Ellipsis size={16} aria-hidden="true" /><span className="shv-hm">{L('إجراءات', 'Actions')}</span></>} items={more || []} />}
+        search={<SearchFacets defs={defs} st={st} setSt={setSt} favs={favs} onSaveFav={saveFav} onDelFav={rmFav} onApplyFav={(f) => setSt(f.st)} />}
+        pager={<Pager pg={pg} onGo={setOff} />}
+        switcher={<ViewSwitcher views={['list', 'kanban']} cur={view} onPick={setView} />} />
+      {kpis}
+      {notices ? <div className="shv-notices" data-shv-notices>{notices}</div> : null}
+      {view === 'list'
+        ? <ListView cols={cols} rows={page} groups={groups} onOpen={open} keyOf={r => r.id} nameOf={nameOf} empty={empty} />
+        : <KanbanView groups={kbGroups} card={card} onOpen={open} keyOf={r => r.id} nameOf={nameOf} head={headSum} empty={empty} />}
+    </div>);
+}
+/** مؤشر يطبّق مرشحًا واحدًا (النقرة الثانية تلغيه) — قرار المالك س2 */
+export const kpiFlt = (st, setSt, id) => { const on = (st.flt || []).length === 1 && st.flt[0] === id; return { on, onClick: () => setSt({ ...st, flt: on ? [] : [id] }) }; };
+
+/* ============ v56.90 (قرار المالك 2026-12-01): طيّ كتلة تنبيهات على الجوال (≤640px) في سطر ملخّص بلون التحذير — يتوسع بالنقر؛ الحاسوب كما هو ============ */
+const useMq = (q) => { const [m, setM] = useState(() => { try { return !!window.matchMedia(q).matches; } catch { return false; } });
+  useEffect(() => { let mq; try { mq = window.matchMedia(q); } catch { return undefined; } const h = () => setM(!!mq.matches); h();
+    if (mq.addEventListener) { mq.addEventListener('change', h); return () => mq.removeEventListener('change', h); } mq.addListener(h); return () => mq.removeListener(h); }, [q]); return m; };
+export function MobileCollapse({ summary, warn, children }) {
+  const mob = useMq('(max-width: 640px)'); const [open, setOpen] = useState(false); const id = useId().replace(/:/g, '');
+  if (!mob) return children;
+  return (<div className="shv-mcol" data-shv-mcol>
+    <button type="button" className={'shv-mcol-b' + (warn ? ' warn' : '')} aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)} data-shv-mcol-btn>
+      {warn ? <AlertTriangle size={16} aria-hidden="true" className="shv-mcol-i" /> : null}<span className="shv-mcol-t">{summary}</span><ChevronDown size={16} aria-hidden="true" className={'shv-car' + (open ? ' shv-up' : '')} /></button>
+    {open && <div id={id} className="shv-mcol-c">{children}</div>}
+  </div>);
+}
