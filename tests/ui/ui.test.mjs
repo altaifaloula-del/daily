@@ -7914,3 +7914,43 @@ test('shell-batch1-90 لقطات قبل/بعد: الشاشات الأربع × �
     const box = p.locator('[data-vat-grp]').locator('xpath=..'); await box.scrollIntoViewIfNeeded(); await box.screenshot({ path: path.join(D, 'after-vatrate-' + dev + '-ar-light.png') }); await ctx.close(); }
   assert.deepEqual(bad, [], bad.join('\n'));
 });
+
+/* ===== مراجعة التصميم المستقلة لـ v56.90 (FAIL ← عولج): لا تجاوز داخلي مخفي — حدود العناصر نفسها داخل [0, عرض الشاشة]
+   (html/body/.page عليها overflow-x:hidden فلا يكشف scrollWidth وحده اتساع مساحة العمل وقصّ العنوان والأزرار والمبالغ) ===== */
+const shvBounds = (p) => p.evaluate(() => { const W = window.innerWidth, out = [];
+  for (const el of document.querySelectorAll('.shv-ws, .shv-top, .shv-cp, .shv-sheet, .shv-sheetw, .shv-chat, .shv-kpis, .shv-lw, .shv-card, .shv-kb, [data-shv-notices]')) {
+    const r = el.getBoundingClientRect(); if (!r.width) continue;
+    if (el.classList.contains('shv-card') && el.closest('.shv-kb') && getComputedStyle(el.closest('.shv-kb')).overflowX !== 'visible') { const kb = el.closest('.shv-kb').getBoundingClientRect(); if (r.left >= kb.left - 1) continue; }   // البطاقات داخل حاوية الأعمدة القابلة للتمرير
+    if (r.left < -1 || r.right > W + 1) out.push((el.getAttribute('data-shv-ws') ? 'ws:' + el.getAttribute('data-shv-ws') : el.className.split(' ')[0]) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + ' / ' + W); }
+  return [...new Set(out)]; });
+test('shell-batch1-90 لا تجاوز داخلي: الشاشات الأربع × قائمة/بطاقات/نموذج × عربي/إنجليزي على 390، والقائمة على 320 — حدود .shv-ws/.shv-top/.shv-sheet/البطاقات', { timeout: 600000 }, async () => {
+  const bad = [];
+  for (const lang of ['ar', 'en']) for (const w of [390, 320]) for (const h of ['po', 'rfq', 'items', 'vch']) {
+    const { p, errs, ctx } = await b1Open({ ...devices['iPhone 13'], viewport: { width: w, height: 844 } }, B1[h], { lang, enData: lang === 'en' });
+    if (h === 'po') { await p.locator('[data-shv-burger]').click(); await p.locator('[data-shv-burger-menu] [role=menuitem]').nth(2).click(); }
+    await p.waitForSelector('[data-shv-ws]'); const tag = lang + '/' + w + '/' + h;
+    const chk = async (st) => (await shvBounds(p)).forEach(x => bad.push(tag + '/' + st + ': ' + x));
+    await p.locator('[data-shv-view="list"]').click(); await p.waitForTimeout(120); await chk('list');
+    if (w === 390) {
+      await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(120); await chk('kanban');
+      await p.evaluate(() => { [...document.querySelectorAll('[data-shv-chip] button')].forEach(x => x.click()); }); await p.waitForTimeout(120);
+      const pick = { po: 'bpo3', rfq: 'brf3', items: 'i1', vch: 'v:trf:TR-0007' }[h];
+      await p.locator('[data-shv-card="' + pick + '"]').click(); await p.waitForSelector('#shv-rec-title'); await p.waitForTimeout(250); await chk('form');
+      if (h === 'po') { await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bpo1"]').click(); await p.waitForSelector('#shv-rec-title'); await p.waitForTimeout(150); await chk('form-alert'); }
+    }
+    if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close();
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
+test('shell-proto-87 لا تجاوز داخلي (فحص v56.90 الأقوى نفسه): فواتير الموردين قائمة/بطاقات/نموذج × عربي/إنجليزي على 390، والقائمة على 320', { timeout: 300000 }, async () => {
+  const bad = [];
+  for (const lang of ['ar', 'en']) for (const w of [390, 320]) {
+    const { p, errs, ctx } = await shvOpen({ ...devices['iPhone 13'], viewport: { width: w, height: 844 } }, { lang, enData: lang === 'en' }); await p.waitForSelector('[data-shv-ws]');
+    const tag = lang + '/' + w; const chk = async (st) => (await shvBounds(p)).forEach(x => bad.push(tag + '/' + st + ': ' + x));
+    await chk('list');
+    if (w === 390) { await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(120); await chk('kanban');
+      await p.locator('[data-shv-view="list"]').click(); await p.locator('[data-shv-row="shv3"] .shv-open').click(); await p.waitForSelector('#shv-rec-title'); await p.waitForTimeout(150); await chk('form'); }
+    if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close();
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
