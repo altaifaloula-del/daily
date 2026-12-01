@@ -42,6 +42,11 @@ const open = async (ctxOpt, hash, clk) => {
    ATT_CLOCKS: 01:08 بالرياض (بعد منتصف الليل، وهو أيضًا أول الشهر) على جهاز UTC وجهاز الرياض، و12:00 بالرياض. */
 const clockCtx = async (ctxOpt, clk) => { const ctx = await browser.newContext(clk ? { ...ctxOpt, timezoneId: clk.tz } : ctxOpt); if (clk) await ctx.clock.setSystemTime(new Date(clk.at)); return ctx; };
 const ATT_CLOCKS = [{ name: 'الرياض 01:08 على جهاز UTC', at: '2026-11-30T22:08:00Z', tz: 'UTC' }, { name: 'الرياض 12:00 على جهاز UTC', at: '2026-11-30T09:00:00Z', tz: 'UTC' }, { name: 'الرياض 01:08 على جهاز الرياض', at: '2026-11-30T22:08:00Z', tz: 'Asia/Riyadh' }];
+/* v56.87 (اختبارات أول الشهر): منتصف الشهر، والرياض 01:00 أول الشهر على جهاز UTC (يوم الجهاز آخر الشهر السابق) وجهاز الرياض، وأول الشهر 00:30 و12:00 على جهاز UTC */
+const DAY1_CLOCKS = [{ name: 'منتصف الشهر 12:00 UTC', at: '2026-11-15T12:00:00Z', tz: 'UTC' }, { name: 'الرياض 01:00 أول الشهر على جهاز UTC', at: '2026-11-30T22:00:00Z', tz: 'UTC' },
+  { name: 'الرياض 01:00 أول الشهر على جهاز الرياض', at: '2026-11-30T22:00:00Z', tz: 'Asia/Riyadh' }, { name: 'أول الشهر 00:30 UTC', at: '2026-12-01T00:30:00Z', tz: 'UTC' }, { name: 'أول الشهر 12:00 UTC', at: '2026-12-01T12:00:00Z', tz: 'UTC' }];
+/** يوم الجهاز (YYYY-MM-DD) لبداية الساعة المثبّتة — مستقل عن كود التطبيق */
+const devDay = (clk) => new Intl.DateTimeFormat('en-CA', { timeZone: clk.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(clk.at));
 /** يوم الرياض المتوقع لبداية الساعة المثبّتة (حساب مستقل عن كود التطبيق) */
 const ryDay = (clk) => new Date(Date.parse(clk.at) + 3 * 3600e3).toISOString().slice(0, 10);
 // انتظار انتهاء تحميل التطبيقات الكسولة (مؤشر «جارٍ تحميل التطبيق…»)
@@ -1383,13 +1388,19 @@ test('v43.5 مسار الفحص: استلام ← فحص بشخص آخر ← م�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v43.6 التحليل والتقارير بالإنجليزية: اللوحات والتعادل والتوقع والتدفق النقدي مترجمة', async () => {
-  const ctx = await browser.newContext({ viewport: { width: 1300, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+/* v56.87: أول الشهر لا إغلاقات في الشهر الجاري (إغلاقات التجهيز أمس وما قبله) ⇒ «التعادل» يعرض حالة «لا إيراد» — وكانت بالعربية في الواجهة الإنجليزية.
+   الآن بساعة مثبّتة: أول الشهر تُفحص حالة «لا إيراد» بالإنجليزية ثم يُختار شهر أمس، وغيره كما كان. */
+for (const C of DAY1_CLOCKS) test('v43.6 التحليل والتقارير بالإنجليزية: اللوحات والتعادل والتوقع والتدفق النقدي مترجمة — ' + C.name, async () => {
+  const ctx = await clockCtx({ viewport: { width: 1300, height: 1000 } }, C); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
   const errs = [];
   for (const [r, words] of [['hub/analytics/exec', ["Today's sales", 'Quick alerts']], ['hub/analytics/breakeven', ['Break-even (monthly)', 'Prime cost']], ['hub/analytics/forecast', ['Next week']], ['hub/reporting/cashflow', ['Forecast cash flow — 13 weeks', 'Week 1']]]) {
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
     await p.goto(base + r); await p.waitForTimeout(800); await settle(p);
-    const t = await p.locator('body').innerText();
+    let t = await p.locator('body').innerText();
+    if (r === 'hub/analytics/breakeven' && devDay(C).slice(8) === '01') {
+      const em = await p.locator('.empty').filter({ hasText: /No revenue recorded in/ }).innerText(); assert.match(em, /^No revenue recorded in \S+ \d{4} — choose a month with approved closings\.$/, 'حالة «لا إيراد» بالإنجليزية');
+      const ym = await p.evaluate(() => { const x = new Date(); x.setDate(x.getDate() - 1); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); });
+      await p.locator('input[type=month]').first().fill(ym); await p.waitForTimeout(400); t = await p.locator('body').innerText(); }
     for (const w of words) assert.ok(t.includes(w), r + ': ' + w);
     assert.doesNotMatch(t, /Net ربح|Margin ربح/, 'لا ترجمة جزئية');
     await p.close();
@@ -1824,18 +1835,21 @@ test('v45.2 المسح بالأرقام العربية أو بلوحة مفات�
   assert.deepEqual(c.errs, []); await c.ctx.close();
 });
 
-test('v45.3 تقرير هدر التحضير: الفرع يرى الكميات والنسب بلا قيمة، والمركز يرى كل الفروع والقيمة', async () => {
-  const seed = () => { const now = Date.now(), H = 3600000, iso = (t) => new Date(t).toISOString();
-    const B = (id, br, qty, ex) => ({ id, code: id, branchId: br, prepId: 'pr1', name: 'صلصة ثوم', unit: 'كجم', qty, madeAt: iso(now - 2 * H), expAt: iso(now + 20 * H), status: 'shelf', by: 'سعد', ...(ex || {}) });
-    window.setOps(o => ({ ...o, prepBatches: [B('a', 'b1', 4), B('b', 'b1', 1, { status: 'discarded', discardAt: iso(now - H), reason: 'expired' }), B('c', 'b2', 2, { status: 'discarded', discardAt: iso(now - H), reason: 'storage' })] })); };
-  const b = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/closehub:prepdaily');
+/* v56.87 (إصلاح اختبار): الدفعات كانت «قبل ساعتين/ساعة» فتقع قبل منتصف الليل المحلي في أول ساعتين من اليوم — وفي أول الشهر خارج الفترة الافتراضية «هذا الشهر».
+   الآن داخل اليوم المحلي دائمًا (لا قبل منتصف الليل)، وبساعة مثبّتة تشمل أول الشهر. */
+for (const C of DAY1_CLOCKS) test('v45.3 تقرير هدر التحضير: الفرع يرى الكميات والنسب بلا قيمة، والمركز يرى كل الفروع والقيمة — ' + C.name, async () => {
+  const seed = () => { const now = Date.now(), H = 3600000, iso = (t) => new Date(t).toISOString(), mid = new Date(now); mid.setHours(0, 0, 0, 0);
+    const t0 = Math.max(now - 2 * H, mid.getTime()), td = t0 + (now - t0) / 2;   // إنتاج ثم إتلاف، كلاهما اليوم وقبل الآن
+    const B = (id, br, qty, ex) => ({ id, code: id, branchId: br, prepId: 'pr1', name: 'صلصة ثوم', unit: 'كجم', qty, madeAt: iso(t0), expAt: iso(t0 + 20 * H), status: 'shelf', by: 'سعد', ...(ex || {}) });
+    window.setOps(o => ({ ...o, prepBatches: [B('a', 'b1', 4), B('b', 'b1', 1, { status: 'discarded', discardAt: iso(td), reason: 'expired' }), B('c', 'b2', 2, { status: 'discarded', discardAt: iso(td), reason: 'storage' })] })); };
+  const b = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/closehub:prepdaily', C);
   await b.p.evaluate(() => window.setOrg(g => ({ ...g, preps: [{ id: 'pr1', name: 'صلصة ثوم', unit: 'كجم', shelfH: 24 }] }))); await b.p.evaluate(seed); await b.p.waitForTimeout(200);
   await b.p.locator('[data-ptab="waste"]').click(); await b.p.waitForTimeout(200);
   assert.match(await b.p.locator('[data-pwr-row="صلصة ثوم"]').innerText(), /5[\s\S]*1[\s\S]*20%[\s\S]*منتهي الصلاحية/);
   assert.equal(await b.p.locator('[data-pwrbr]').count(), 0, 'الفرع لا يرى جدول الفروع');
   assert.doesNotMatch(await b.p.locator('[data-pwrrows] thead').innerText(), /القيمة/);
   assert.deepEqual(b.errs, []); await b.ctx.close();
-  const c = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/ho/closehub:prepdaily');
+  const c = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/ho/closehub:prepdaily', C);
   await c.p.evaluate(() => window.setOrg(g => ({ ...g, preps: [{ id: 'pr1', name: 'صلصة ثوم', unit: 'كجم', shelfH: 24, batch: 2, parts: [{ itemId: (g.items || [])[0].id, qty: 1 }] }] }))); await c.p.evaluate(seed); await c.p.waitForTimeout(200);
   await c.p.locator('[data-ptab="waste"]').click(); await c.p.waitForTimeout(250);
   assert.equal(await c.p.locator('[data-pwrbr] tbody tr').count(), 2, 'كل الفروع');
@@ -4336,12 +4350,22 @@ test('v56.43 الدفعة 10 (E8): هبوط قيمة أصل — إنشاء بم�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.44 الدفعة 9 (H1): غياب بلا أجر — يظهر لمُعدّ الرواتب بأيام الشهر، ولا يظهر لفرع آخر', async () => {
-  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/hr:leaves');
+/* v56.87 (إصلاح اختبار): التجهيز يبني المباشرة «اليوم» بيوم الجهاز، فإن كان اليوم الأول من الشهر وقعت أيام الغياب كلها (حتى اليوم السابق للمباشرة)
+   في الشهر السابق ولا تظهر في بطاقة «هذا الشهر» (lvUnpaidFor) ⇒ كان الاختبار يفشل كل أول شهر. الآن بساعة مثبّتة: منتصف الشهر، والرياض 01:00 أول الشهر
+   على جهاز UTC (يوم الجهاز آخر الشهر السابق) وجهاز الرياض، وأول الشهر 12:00 UTC. يوم الجهاز يُحسب هنا مستقلًا عن كود التطبيق. */
+for (const C of DAY1_CLOCKS) test('v56.44 الدفعة 9 (H1): غياب بلا أجر — يظهر لمُعدّ الرواتب بأيام الشهر، ولا يظهر لفرع آخر — ' + C.name, async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/hr:leaves', C);
   const D = await p.evaluate(() => { const iso = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }; const t = new Date(); return { from: iso(-30), to: iso(-25), ret: t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(Math.min(t.getDate(), 28)).padStart(2, '0') }; });
   await p.evaluate((D) => { window.setOrg(g => ({ ...g, lateRet: { unpaid: true } }));
     window.setOps(o => ({ ...o, leaveRequests: [{ id: 'lvU', employeeId: 'e1', employeeName: 'أحمد علي', branchId: 'b1', branchName: 'عم قاسم طيبة', type: 'annual', from: D.from, to: D.to, days: 5, status: 'approved',
       ret: { date: D.ret, kind: 'late', lateDays: 20, lateBal: 2, unpaidDays: 18, status: 'approved' } }] })); }, D);
+  const dd = devDay(C); assert.equal(D.ret, dd.slice(0, 8) + String(Math.min(Number(dd.slice(8)), 28)).padStart(2, '0'), 'التجهيز بيوم الجهاز المثبّت');
+  if (dd.slice(8) === '01') {   // أول الشهر: المباشرة اليوم ⇒ الغياب كله (حتى أمس) في الشهر السابق — البطاقة للشهر الجاري وحده (lvUnpaidFor كما هو)
+    await p.waitForTimeout(400); assert.equal(await p.locator('[data-lr-unpaid]').count(), 0, 'لا أيام غياب في الشهر الجاري');
+    const prev = await p.evaluate((dd) => { const d = new Date(dd + 'T00:00:00Z'); d.setUTCDate(0); return d.toISOString().slice(0, 7); }, dd);
+    const U = await p.evaluate((m) => window.__M.lvUnpaidFor(window.cur, m, null).map(x => [x.leaveId, x.to, x.days, x.daysInMonth > 0]), prev);
+    assert.deepEqual(U, [['lvU', prev + '-' + String(new Date(Date.UTC(Number(prev.slice(0, 4)), Number(prev.slice(5)), 0)).getUTCDate()), 18, true]], 'الغياب في الشهر السابق حتى آخر يوم فيه');
+    assert.deepEqual(errs, []); await ctx.close(); return; }
   await p.waitForSelector('[data-lr-unpaid]'); assert.match(await p.locator('[data-lr-unpaid]').innerText(), /أحمد علي · هذا الشهر \d+ يوم \(الإجمالي 18\)/);
   assert.match(await p.locator('[data-lr-unpaid]').innerText(), /المادة 80/);
   await p.evaluate(() => window.setOps(o => ({ ...o, leaveRequests: o.leaveRequests.map(r => ({ ...r, branchId: 'b-other' })) })));
