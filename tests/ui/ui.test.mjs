@@ -3597,8 +3597,12 @@ test('v56.5 الدخول: التحقق من المدخلات، كلمة سر خ�
   await p.click('.mq-eye'); assert.equal(await p.getAttribute('#mq-pass', 'type'), 'password');
   // كلمة سر خاطئة ⇒ دالة الدخول تُستدعى مرة واحدة والخطأ يظهر ولا نجاح
   await p.fill('#mq-email', 'own@x.sa');
-  const t0 = await p.evaluate(() => performance.now()); await p.click('.mq-btn');
+  // v56.92: المؤقت يبدأ داخل الصفحة لحظة حدث النقر نفسه (لا قبل أمر Playwright) — فلا يُحتسب زمن أداة الاختبار (الانتظار والتمرير والاتصال)
+  // الذي كان يتجاوز 150ms وحده على مشغّل GitHub المزدحم؛ الحد 150ms نفسه باقٍ بلا تخفيف
+  await p.evaluate(() => { window.__t0 = 0; document.addEventListener('click', (e) => { if (!window.__t0 && e.target.closest && e.target.closest('.mq-btn')) window.__t0 = performance.now(); }, { capture: true }); });
+  await p.click('.mq-btn');
   await p.waitForSelector('.mq-err'); s = await gateState(p);
+  const t0 = await p.evaluate(() => window.__t0); assert.ok(t0 > 0, 'سُجّلت لحظة النقر');
   assert.equal(s.calls.length, 1); assert.equal(s.calls[0].email, 'own@x.sa'); assert.equal(s.calls[0].pass, 'Wrong999');
   assert.ok(s.calls[0].t - t0 < 150, 'الحركة لا تؤخر الدخول: ' + Math.round(s.calls[0].t - t0) + 'ms');
   assert.match(s.err, /كلمة السر غير صحيحة/); assert.doesNotMatch(s.btn, /تم الدخول/);
