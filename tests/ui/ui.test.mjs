@@ -5407,6 +5407,63 @@ test('v56.66 ضابط: فاتورة المورد المسدَّدة بسند ص�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.91 حذف فاتورة مورد مربوطة باستلام أمر شراء يفك الربط: يعود الاستلام «مستلم لم يُفوتر» ويُذكر في التأكيد والسجل', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const msgs = []; p.removeAllListeners('dialog'); p.on('dialog', d => { msgs.push(d.message()); d.accept(d.type() === 'prompt' ? 'IMP-77' : undefined).catch(() => {}); });
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: false } }));
+    const g1 = { id: 'g1', grn: 'GRN-77', status: 'done', direct: true, supplierId: 's1', date: d, lines: [{ li: 0, itemId: 'i1', desc: 'لحم غنم', qty: 10, factor: 1, price: 40 }], qc: { lines: [{ acc: 10, rej: 0, why: '' }] }, invoiceId: 'imp77' };
+    window.setOps(o => ({ ...o, cashVouchers: [], closingInvPays: [], stockMoves: [],
+      invoices: [{ id: 'imp77', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', invoiceNo: 'IMP-77', amount: 400, date: d, dueDate: d, paidAmount: 0, poId: 'po77', poNo: 'PO-0077', grnRefs: ['g1'], mizanId: 'mz77' }],
+      purchaseOrders: [{ id: 'po77', poNo: 'PO-0077', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', status: 'received', date: d, at: d + 'T08:00:00Z', by: 'مجاهد', invoiceId: 'imp77', invoiceIds: ['imp77'],
+        lines: [{ itemId: 'i1', desc: 'لحم غنم', qty: 10, price: 40, factor: 1, received: 10 }], grns: [g1] }] })); });
+  await p.waitForTimeout(400);
+  await p.locator('tr', { hasText: 'IMP-77' }).first().locator('button[title="حذف فاتورة مكررة أو مستوردة خطأً"]').click(); await p.waitForTimeout(400);
+  assert.ok(msgs.some(m => /مربوطة بأمر شراء — يُفك ربطها فتعود استلاماتها «مستلم لم يُفوتر»: PO-0077 \(GRN-77\)/.test(m)), 'التأكيد يذكر الأمر والاستلام: ' + msgs.join(' | '));
+  assert.match(await say(p), /حُذفت الفاتورة IMP-77 وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»: PO-0077 \(GRN-77\)/);
+  const st = await p.evaluate(() => { const po = window.cur.purchaseOrders[0]; return { inv: window.cur.invoices.length, g: po.grns[0].invoiceId || null, pi: po.invoiceId || null, pis: po.invoiceIds }; });
+  assert.deepEqual(st, { inv: 0, g: null, pi: null, pis: [] });
+  const po = await p.evaluate(() => window.cur.purchaseOrders[0]); await ctx.close();
+  // قائمة «مستلم لم يُفوتر» في المحاسبة تعرض الاستلام بقيمته بسعر الأمر 10 × 40 = 400 (v56.91: كان العمود 0.00 دائمًا) — وهي poRecvNotBilled للأمر نفسه
+  const o2 = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Accounting/acc/unbilled');
+  await o2.p.evaluate((po) => { window.setOps(o => ({ ...o, invoices: [], stockMoves: [], purchaseOrders: [po] })); }, po); await o2.p.waitForTimeout(300);
+  assert.equal(await o2.p.locator('[data-unbilled] tbody tr').count(), 1);
+  assert.match(await o2.p.locator('[data-unbilled] tbody tr').first().innerText(), /PO-0077[\s\S]*GRN-77[\s\S]*\b400\.00\b/);
+  assert.equal((await o2.p.locator('[data-unbilled] tbody tr').first().locator('td.num').nth(1).innerText()).trim(), '400.00', 'القيمة بسعر الأمر غير صفرية');
+  assert.equal(await o2.p.locator('[data-unbilled] [data-cv]').count(), 1, 'زر «تحويل لفاتورة» عاد للاستلام');
+  assert.deepEqual([...errs, ...o2.errs], []); await o2.ctx.close();
+});
+
+test('v56.91 لا تُحذف فاتورة تحمل حركاتُ المخزون رقمَها (استلام مباشر مطابق، ويدوية بأصناف مخزنية) — والمصروف بلا حركات يُحذف', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const msgs = []; let typed = ''; p.removeAllListeners('dialog'); p.on('dialog', d => { msgs.push(d.message()); d.accept(d.type() === 'prompt' ? typed : undefined).catch(() => {}); });
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: false } }));
+    window.setOps(o => ({ ...o, cashVouchers: [], closingInvPays: [],
+      stockMoves: [{ id: 'sm88', date: d, itemId: 'i1', kind: 'purchase', qty: 10, unitCost: 40, ref: 'PO-0088', invoiceId: 'inv88', grn: 'GRN-88', at: d + 'T08:00:00Z' }],
+      whMoves: [{ id: 'wm99', date: d, itemId: 'i1', kind: 'purchase', qty: 5, unitCost: 40, ref: 'M-99', invoiceId: 'man99', whId: 'wh-b1', branchId: 'b1', at: d + 'T09:00:00Z' }],
+      invoices: [{ id: 'inv88', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', invoiceNo: 'SUP-88', amount: 400, date: d, dueDate: d, paidAmount: 0, poId: 'po88', poNo: 'PO-0088', grn: 'GRN-88', auto: 'match',
+        lines: [{ itemId: 'i1', desc: 'لحم غنم', qty: 10, unitCost: 40, net: 400, stock: true }] },
+        { id: 'man99', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', invoiceNo: 'M-99', amount: 200, date: d, dueDate: d, paidAmount: 0, lines: [{ itemId: 'i1', desc: 'لحم غنم', qty: 5, unitCost: 40, net: 200, stock: true }] },
+        { id: 'svc99', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', invoiceNo: 'EX-99', amount: 70, date: d, dueDate: d, paidAmount: 0, kind: 'svc', expLines: [{ accCode: '5199', net: 70 }] }],
+      purchaseOrders: [{ id: 'po88', poNo: 'PO-0088', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', status: 'received', date: d, at: d + 'T08:00:00Z', by: 'مجاهد', invoiceId: 'inv88', invoiceIds: ['inv88'],
+        lines: [{ itemId: 'i1', desc: 'لحم غنم', qty: 10, price: 40, factor: 1, received: 10 }] }] })); });
+  await p.waitForTimeout(400);
+  const delBtn = (no) => p.locator('tr', { hasText: no }).first().locator('button[title="حذف فاتورة مكررة أو مستوردة خطأً"]');
+  for (const no of ['SUP-88', 'M-99']) {
+    typed = no; await delBtn(no).click(); await p.waitForTimeout(400);
+    assert.equal(await say(p), 'الفاتورة مرتبطة بحركات مخزون — لا تُحذف. صحّحها بإشعار دائن', no);
+  }
+  assert.deepEqual(msgs, [], 'المنع قبل طلب التأكيد المكتوب');
+  let st = await p.evaluate(() => ({ inv: window.cur.invoices.map(i => i.id), mv: window.cur.stockMoves.map(m => m.invoiceId), wm: window.cur.whMoves.map(m => m.invoiceId), po: window.cur.purchaseOrders[0].invoiceIds }));
+  assert.deepEqual(st, { inv: ['inv88', 'man99', 'svc99'], mv: ['inv88'], wm: ['man99'], po: ['inv88'] }, 'لم يتغير شيء');
+  // فاتورة مصروفات بلا حركات مخزون ⇒ تُحذف بالتأكيد المكتوب كما كانت
+  typed = 'EX-99'; await delBtn('EX-99').click(); await p.waitForTimeout(400);
+  assert.equal(msgs.length, 1); assert.match(await say(p), /حُذفت الفاتورة EX-99/);
+  st = await p.evaluate(() => window.cur.invoices.map(i => i.id)); assert.deepEqual(st, ['inv88', 'man99']);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v56.66 ضابط: نموذج الإغلاق لا يعرض للربط فاتورة مورد سُدِّدت بسند صرف، ويعرض المتبقي بعد كل الدفعات', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/closehub:closing');
   await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
