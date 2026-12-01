@@ -8,12 +8,15 @@ import { whtNonRes, whtOkTypes, whtApply, whtAmtOf } from '../../App.jsx';   // 
 import { rcmSupOf, rcmApply, rcmRate, whtSettleWarn } from '../../App.jsx';   // v56.51 الاحتساب العكسي وتحذير التسوية
 import { Receipt, Plus, Printer, Download, Check, Scale, X } from 'lucide-react';
 import { DocLink, CV_KIND, cvNextNo, projList, partyOpenDocs, applyCashVoucher, cashVoucherHtml, buildAccounting, buildPartners, branchBanks, Field, Modal, LOCK_MSG, makeXlsx, money, nowISO, periodLocked, printA4, today, uid } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';
+import { CvApp } from '../shell/CvApp.jsx';   // v56.92 «واجهة العمل v2» الدفعة 2 — لا يُرسم إلا مع shell
+import { L as shvL } from '../shell/ShellV2.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const PT = { cust: 'عميل', sup: 'مورد', acc: 'حساب من الدليل', emp: 'موظف' };
 
-export function CashVouchers({ org, ops, me, commit, say }) {
+export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit }) {
+  // shell (واجهة العمل v2 فقط — org.uiShell.v2): قائمة/بطاقات/نموذج فوق ops.cashVouchers نفسها، ونافذة السند نفسها. بدونه كما كان حرفيًا.
   const [kind, setKind] = useState(''); const [q, setQ] = useState('');
   const [f, setF] = useState(null);
   const P = useMemo(() => buildPartners(org, ops), [org, ops]);
@@ -105,45 +108,8 @@ export function CashVouchers({ org, ops, me, commit, say }) {
     say(act === 'ok' ? 'اعتُمد السند ' + v.no + ' ✓' : act === 'wd' ? 'سُحب السند' : 'رُفض السند');
   };
 
-  return (
-    <div className="card" data-cashvouchers>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-        <div className="card-t" style={{ margin: 0, flex: '1 1 160px' }}><Receipt size={15} color="var(--brass)" />سندات القبض والصرف والتحويل</div>
-        <button className="btn sm pri" data-newcv="rv" onClick={() => open('rv')}><Plus size={14} />سند قبض</button>
-        <button className="btn sm pri" data-newcv="pv" onClick={() => open('pv')}><Plus size={14} />سند صرف</button>
-        <button className="btn sm" data-newcv="ov" onClick={() => open('ov')}><Scale size={14} />سند مقاصّة</button>
-        <button className="btn sm" data-newcv="tv" onClick={() => setF({ kind: 'tv', date: today(), amount: '', fund: '1101', toFund: '1201', ref: '', note: '' })}><Receipt size={14} />سند تحويل</button>
-        <button className="btn sm gh" onClick={xlsx}><Download size={13} />Excel</button>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 10 }}>
-        <Field label="النوع"><select className="sel" aria-label="نوع السند المالي" value={kind} onChange={e => setKind(e.target.value)}><option value="">الكل</option>{Object.entries(CV_KIND).map(([k, x]) => <option key={k} value={k}>{x.ar}</option>)}</select></Field>
-        <Field label="بحث"><input className="inp" placeholder="رقم السند أو الجهة" value={q} onChange={e => setQ(e.target.value)} /></Field>
-      </div>
-      <div className="tw">
-        <table className="tb" data-cvlist>
-          <thead><tr><th>رقم السند</th><th>النوع</th><th>التاريخ</th><th>الجهة</th><th style={{ textAlign: 'end' }}>المبلغ</th><th /></tr></thead>
-          <tbody>
-            {list.map(v => (
-              <tr key={v.id}>
-                <td className="num" style={{ fontWeight: 700, fontSize: 11.5 }}><DocLink to={{ cv: v.id }} title="استعراض السند">{v.no}</DocLink></td>
-                <td><span className={'badge ' + (v.kind === 'rv' ? 'b-mint' : v.kind === 'pv' ? 'b-rose' : v.kind === 'tv' ? 'b-sky' : 'b-amber')}>{CV_KIND[v.kind].ar}</span></td>
-                <td className="num" style={{ fontSize: 11.5 }}>{v.date}</td>
-                <td style={{ fontSize: 12 }}>{v.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : v.kind === 'ov' ? v.supName + ' ⇄ ' + v.custName : (v.party || {}).name}<div style={{ fontSize: 10, color: 'var(--faint)' }}>{v.kind === 'tv' ? 'تحويل بين الحسابات' : v.kind === 'ov' ? 'مقاصّة' : PT[(v.party || {}).t]}{(v.alloc || []).length ? ' · ' + v.alloc.map(x => x.no).join('، ') : ''}</div></td>
-                <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(v.amount)}{(Number(v.whtAmt) || 0) > 0 && <div style={{ fontSize: 10, fontWeight: 400, color: 'var(--faint)' }} data-cv-wht>استقطاع {money(v.whtAmt)} · صافٍ {money(r2(v.amount - v.whtAmt))}</div>}</td>
-                <td>{cvLive(v) && <button className="btn sm gh" data-cvprint onClick={() => print(v)}><Printer size={13} />طباعة</button>}
-                  {v.status === 'pending' && <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }} data-cv-pending><span className="badge b-amber">بانتظار الاعتماد</span>
-                    {canApproveJe(me, v) && <><button className="btn sm" data-cv-ok onClick={() => decideCv(v, 'ok')}><Check size={12} />اعتماد</button><button className="btn sm gh" data-cv-no onClick={() => decideCv(v, 'no')}><X size={12} />رفض</button></>}
-                    {(v.byId ? v.byId === me.id : v.by === me.name) && <button className="btn sm gh" data-cv-wd onClick={() => decideCv(v, 'wd')}>سحب</button>}</div>}
-                  {v.status === 'rejected' && <span className="badge b-rose" title={v.rejectReason || ''}>مرفوض</span>}
-                  {v.status === 'withdrawn' && <span className="badge b-dim">مسحوب</span>}
-                  {v.selfPosted && <span className="badge b-sky" data-cv-self>رحّله المالك بنفسه</span>}</td>
-              </tr>))}
-            {!list.length && <tr><td colSpan={6}><div className="empty">لا سندات بعد</div></td></tr>}
-          </tbody>
-        </table>
-      </div>
-
-      {f && (
+  // v56.92: نافذة السند الجديد — مستخرجة حرفيًا لتُستعمل في الشكلين (القديم وواجهة العمل v2)
+  const cvModal = f && (
         <Modal title={CV_KIND[f.kind].ar + ' جديد'} icon={Receipt} onClose={() => setF(null)} wide
           foot={<><button className="btn gh" onClick={() => setF(null)}>إلغاء</button><button className="btn pri" data-cvsave onClick={save}><Check size={14} />حفظ وطباعة</button></>}>
           {f.kind === 'tv' ? <>
@@ -207,6 +173,61 @@ export function CashVouchers({ org, ops, me, commit, say }) {
             <div className="hint">الموزَّع <b className="num">{money(allocSum)}</b> · على الحساب <b className="num">{money(Math.max(0, r2(f.amount) - allocSum))}</b></div>
           </div>}
         </Modal>
-      )}
+  );
+  /* v56.92 «واجهة العمل v2» (org.uiShell.v2 فقط): إجراءات السند بشروط الجدول القديم حرفيًا — نفس الدوال (print/decideCv)، لا مسار كتابة جديد */
+  const cvActs = (v) => [
+    cvLive(v) && { k: 'print', pri: true, ar: 'طباعة', en: 'Print', icon: Printer, on: () => print(v) },
+    v.status === 'pending' && canApproveJe(me, v) && { k: 'ok', pri: true, ar: 'اعتماد', en: 'Approve', icon: Check, on: () => decideCv(v, 'ok') },
+    v.status === 'pending' && canApproveJe(me, v) && { k: 'no', ar: 'رفض', en: 'Reject', icon: X, on: () => decideCv(v, 'no') },
+    v.status === 'pending' && (v.byId ? v.byId === me.id : v.by === me.name) && { k: 'wd', ar: 'سحب', en: 'Withdraw', on: () => decideCv(v, 'wd') },
+  ];
+  const newTv = () => setF({ kind: 'tv', date: today(), amount: '', fund: '1101', toFund: '1201', ref: '', note: '' });
+  if (shell) return (<>
+    <CvApp me={me} pulse={pulse} list={ops.cashVouchers || []} fname={(c) => (c === '1101' ? shvL('الخزينة (نقدًا)', 'Treasury (cash)') : c === '1201' ? shvL('البنك التجميعي', 'Pooled bank') : fname(c))} acts={cvActs} onXlsx={xlsx} canAudit={canAudit}
+      dims={{ dept: (id) => id === DEPT_SHARED ? shvL('مشترك', 'Shared') : ((deptList(org, true).find(d => d.id === id) || {}).name || id), proj: (id) => { const p = projList(org).find(x => x.id === id); return p ? p.code + ' · ' + p.name : id; } }}
+      newMenu={[{ ar: 'سند قبض', en: 'Receipt voucher', icon: Plus, onClick: () => open('rv'), data: 'data-shv-new-rv' }, { ar: 'سند صرف', en: 'Payment voucher', icon: Plus, onClick: () => open('pv'), data: 'data-shv-new-pv' },
+        { ar: 'سند مقاصّة', en: 'Offset voucher', icon: Scale, onClick: () => open('ov'), data: 'data-shv-new-ov' }, { ar: 'سند تحويل', en: 'Transfer voucher', icon: Receipt, onClick: newTv, data: 'data-shv-new-tv' }]} />
+    {cvModal}
+  </>);
+
+  return (
+    <div className="card" data-cashvouchers>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <div className="card-t" style={{ margin: 0, flex: '1 1 160px' }}><Receipt size={15} color="var(--brass)" />سندات القبض والصرف والتحويل</div>
+        <button className="btn sm pri" data-newcv="rv" onClick={() => open('rv')}><Plus size={14} />سند قبض</button>
+        <button className="btn sm pri" data-newcv="pv" onClick={() => open('pv')}><Plus size={14} />سند صرف</button>
+        <button className="btn sm" data-newcv="ov" onClick={() => open('ov')}><Scale size={14} />سند مقاصّة</button>
+        <button className="btn sm" data-newcv="tv" onClick={() => setF({ kind: 'tv', date: today(), amount: '', fund: '1101', toFund: '1201', ref: '', note: '' })}><Receipt size={14} />سند تحويل</button>
+        <button className="btn sm gh" onClick={xlsx}><Download size={13} />Excel</button>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 10 }}>
+        <Field label="النوع"><select className="sel" aria-label="نوع السند المالي" value={kind} onChange={e => setKind(e.target.value)}><option value="">الكل</option>{Object.entries(CV_KIND).map(([k, x]) => <option key={k} value={k}>{x.ar}</option>)}</select></Field>
+        <Field label="بحث"><input className="inp" placeholder="رقم السند أو الجهة" value={q} onChange={e => setQ(e.target.value)} /></Field>
+      </div>
+      <div className="tw">
+        <table className="tb" data-cvlist>
+          <thead><tr><th>رقم السند</th><th>النوع</th><th>التاريخ</th><th>الجهة</th><th style={{ textAlign: 'end' }}>المبلغ</th><th /></tr></thead>
+          <tbody>
+            {list.map(v => (
+              <tr key={v.id}>
+                <td className="num" style={{ fontWeight: 700, fontSize: 11.5 }}><DocLink to={{ cv: v.id }} title="استعراض السند">{v.no}</DocLink></td>
+                <td><span className={'badge ' + (v.kind === 'rv' ? 'b-mint' : v.kind === 'pv' ? 'b-rose' : v.kind === 'tv' ? 'b-sky' : 'b-amber')}>{CV_KIND[v.kind].ar}</span></td>
+                <td className="num" style={{ fontSize: 11.5 }}>{v.date}</td>
+                <td style={{ fontSize: 12 }}>{v.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : v.kind === 'ov' ? v.supName + ' ⇄ ' + v.custName : (v.party || {}).name}<div style={{ fontSize: 10, color: 'var(--faint)' }}>{v.kind === 'tv' ? 'تحويل بين الحسابات' : v.kind === 'ov' ? 'مقاصّة' : PT[(v.party || {}).t]}{(v.alloc || []).length ? ' · ' + v.alloc.map(x => x.no).join('، ') : ''}</div></td>
+                <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(v.amount)}{(Number(v.whtAmt) || 0) > 0 && <div style={{ fontSize: 10, fontWeight: 400, color: 'var(--faint)' }} data-cv-wht>استقطاع {money(v.whtAmt)} · صافٍ {money(r2(v.amount - v.whtAmt))}</div>}</td>
+                <td>{cvLive(v) && <button className="btn sm gh" data-cvprint onClick={() => print(v)}><Printer size={13} />طباعة</button>}
+                  {v.status === 'pending' && <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }} data-cv-pending><span className="badge b-amber">بانتظار الاعتماد</span>
+                    {canApproveJe(me, v) && <><button className="btn sm" data-cv-ok onClick={() => decideCv(v, 'ok')}><Check size={12} />اعتماد</button><button className="btn sm gh" data-cv-no onClick={() => decideCv(v, 'no')}><X size={12} />رفض</button></>}
+                    {(v.byId ? v.byId === me.id : v.by === me.name) && <button className="btn sm gh" data-cv-wd onClick={() => decideCv(v, 'wd')}>سحب</button>}</div>}
+                  {v.status === 'rejected' && <span className="badge b-rose" title={v.rejectReason || ''}>مرفوض</span>}
+                  {v.status === 'withdrawn' && <span className="badge b-dim">مسحوب</span>}
+                  {v.selfPosted && <span className="badge b-sky" data-cv-self>رحّله المالك بنفسه</span>}</td>
+              </tr>))}
+            {!list.length && <tr><td colSpan={6}><div className="empty">لا سندات بعد</div></td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      {cvModal}
     </div>);
 }

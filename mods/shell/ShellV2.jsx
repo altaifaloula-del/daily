@@ -100,15 +100,16 @@ export function ControlPanel({ crumbs, info, primary, actions, search, pager, sw
     </div>);
 }
 /** قائمة إجراءات ثانوية (⋯) */
-export function MoreMenu({ label, ariaLabel, items }) {
+/* v56.92: pri ⇒ زر أساسي («جديد» بأكثر من نوع: سند قبض/صرف…) و dataKey يستبدل data-shv-more */
+export function MoreMenu({ label, ariaLabel, items, pri, dataKey }) {
   const [open, setOpen] = useState(false); const w = useRef(null), tb = useRef(null);
   const close = useCallback((back = true) => { setOpen(false); if (back) setTimeout(() => focusEl(tb.current), 0); }, []); useEsc(open, close); useOutside(open, [w], () => close(false));
   const it = (items || []).filter(Boolean); if (!it.length) return null;
   const openF = (last) => { setOpen(true); setTimeout(() => { const L0 = w.current ? [...w.current.querySelectorAll('[role=menuitem]')] : []; focusEl(last ? L0[L0.length - 1] : L0[0]); }, 0); };
   const name = ariaLabel || L('إجراءات أخرى', 'More actions');
   return (<div className="shv-mw" ref={w} onBlur={(e) => { if (open && e.relatedTarget && w.current && !w.current.contains(e.relatedTarget)) close(false); }}>
-    <button ref={tb} type="button" className="btn sm gh shv-44" aria-haspopup="menu" aria-expanded={open} aria-label={name} title={name} onClick={() => (open ? close(false) : openF(false))}
-      onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openF(e.key === 'ArrowUp'); } else if (e.key === 'Tab' && open) close(false); }} data-shv-more>{label}<ChevronDown size={14} aria-hidden="true" /></button>
+    <button ref={tb} type="button" className={pri ? 'btn pri shv-44' : 'btn sm gh shv-44'} aria-haspopup="menu" aria-expanded={open} aria-label={name} title={name} onClick={() => (open ? close(false) : openF(false))}
+      onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openF(e.key === 'ArrowUp'); } else if (e.key === 'Tab' && open) close(false); }} {...{ [dataKey || 'data-shv-more']: '' }}>{label}<ChevronDown size={14} aria-hidden="true" /></button>
     {open && <div className="shv-dd" role="menu" aria-label={name} onKeyDown={(e) => menuKeys(e, close)}>{it.map((x, i) => <button key={i} type="button" role="menuitem" tabIndex={-1} className="shv-mi" onClick={() => { close(false); x.onClick(); }} {...(x.data ? { [x.data]: '' } : {})}>{x.icon ? <x.icon size={14} aria-hidden="true" /> : null}{lbl(x)}</button>)}</div>}
   </div>);
 }
@@ -281,7 +282,8 @@ export function KpiStrip({ items, label }) {
   return <div className="shv-kpis" role="group" aria-label={label || L('المؤشرات', 'Indicators')} data-shv-kpis>
     {it.map(k => { const btn = <button key={k.id} type="button" className={'shv-kpi t-' + (k.tone || 'brass') + (k.on ? ' on' : '')} aria-pressed={k.nav ? undefined : !!k.on} onClick={k.onClick} data-shv-kpi={k.id}
       title={k.hint ? L(k.hint.ar, k.hint.en) : undefined}>
-      <span className="shv-kl">{L(k.ar, k.en)}</span><b className="num"><Ltr>{k.value}</Ltr></b>{k.sub ? <span className="shv-ks">{k.sub.n != null ? <><Ltr>{k.sub.n}</Ltr> </> : null}{L(k.sub.ar, k.sub.en)}</span> : null}</button>;
+      <span className="shv-kl">{L(k.ar, k.en)}</span><b className="num"><Ltr>{k.value}</Ltr></b>{k.sub ? <span className="shv-ks">{k.sub.n != null ? <><Ltr>{k.sub.n}</Ltr> </> : null}{L(k.sub.ar, k.sub.en)}</span> : null}
+      {k.sub2 ? <span className="shv-ks" data-shv-kpi-sub2>{L(k.sub2.ar, k.sub2.en)}{k.sub2.n != null ? <> <Ltr>{k.sub2.n}</Ltr></> : null}</span> : null}</button>;
       // «i» اختياري للمؤشر (k.info = [ar, en]) — بجانب الزر لا داخله (لا زر داخل زر)
       return k.info ? <div key={k.id} className="shv-kpiw" data-shv-kpi-info={k.id}>{btn}<InfoTip title={L(k.ar, k.en)}><p>{L(k.info[0], k.info[1])}</p></InfoTip></div> : btn; })}
   </div>;
@@ -340,7 +342,7 @@ export const StBadge = ({ m, k }) => (m && m[k] ? <span className={'badge ' + m[
 
 /* ============ v56.90: مساحة القائمة/البطاقات المشتركة (لوحة التحكم + المؤشرات + تنبيهات ظاهرة + القائمة أو البطاقات) ============
    ws من useShellWs · found = نتيجة applySearch · groupBy: { id: row => {k, ar, en} } · stOrder/stMeta: أعمدة الحالة في البطاقات */
-export function ListWorkspace({ ws, crumb, info, onNew, newLabel, more, defs, kpis, notices, cols, card, found, rowsN, groupBy, kbBy = 'st', stOrder, stMeta, nameOf, headSum, emptyAll, emptyQ, page: PAGE = 80 }) {
+export function ListWorkspace({ ws, crumb, info, onNew, newLabel, newMenu, more, defs, kpis, notices, cols, card, found, rowsN, groupBy, kbBy = 'st', stOrder, stMeta, nameOf, headSum, emptyAll, emptyQ, page: PAGE = 80 }) {
   const { st, setSt, off, setOff, favs, saveFav, rmFav, view, setView, setRecId, wsRef } = ws;
   const pg = pageOf(found.length, off, PAGE);
   const page = found.slice(pg.offset, pg.offset + pg.limit);
@@ -358,7 +360,7 @@ export function ListWorkspace({ ws, crumb, info, onNew, newLabel, more, defs, kp
   return (
     <div className="shv-ws" data-shv-ws={view} ref={wsRef}>
       <ControlPanel crumbs={[crumb]} info={info}
-        primary={onNew && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{newLabel || L('جديد', 'New')}</button>}
+        primary={newMenu ? <NewMenu items={newMenu} /> : onNew && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{newLabel || L('جديد', 'New')}</button>}
         actions={<MoreMenu ariaLabel={L('إجراءات أخرى', 'More actions')} label={<><Ellipsis size={16} aria-hidden="true" /><span className="shv-hm">{L('إجراءات', 'Actions')}</span></>} items={more || []} />}
         search={<SearchFacets defs={defs} st={st} setSt={setSt} favs={favs} onSaveFav={saveFav} onDelFav={rmFav} onApplyFav={(f) => setSt(f.st)} />}
         pager={<Pager pg={pg} onGo={setOff} />}
@@ -369,6 +371,11 @@ export function ListWorkspace({ ws, crumb, info, onNew, newLabel, more, defs, kp
         ? <ListView cols={cols} rows={page} groups={groups} onOpen={open} keyOf={r => r.id} nameOf={nameOf} empty={empty} />
         : <KanbanView groups={kbGroups} card={card} onOpen={open} keyOf={r => r.id} nameOf={nameOf} head={headSum} empty={empty} />}
     </div>);
+}
+/** v56.92: «جديد» بأكثر من نوع (سند قبض/صرف/مقاصّة/تحويل) — قائمة منسدلة على الزر الأساسي نفسه؛ items: [{ ar, en, icon, onClick, data }] */
+export function NewMenu({ items }) {
+  const it = (items || []).filter(Boolean); if (!it.length) return null;
+  return <MoreMenu pri dataKey="data-shv-new" ariaLabel={L('جديد', 'New')} label={<><Plus size={16} aria-hidden="true" />{L('جديد', 'New')}</>} items={it} />;
 }
 /** مؤشر يطبّق مرشحًا واحدًا (النقرة الثانية تلغيه) — قرار المالك س2 */
 export const kpiFlt = (st, setSt, id) => { const on = (st.flt || []).length === 1 && st.flt[0] === id; return { on, onClick: () => setSt({ ...st, flt: on ? [] : [id] }) }; };

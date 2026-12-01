@@ -36,9 +36,15 @@ import { fiPayVoidBlock, fiRaw } from '../../App.jsx';   // v56.79 (مجلس): �
 import { trCloseBlock } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض وفرق بانتظار استرداد يمنعان القفل دائمًا   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
 import { ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
 import { stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo } from '../../App.jsx';   // v56.61 (BANK-H-04/07) المطابقة البنكية في المحرك
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';
+import { shellApp } from '../../ui-shell.js';   // v56.92 «واجهة العمل v2» الدفعة 2 — المفتاح نفسه org.uiShell.v2 (معطّل افتراضيًا)
+import { AcctTopMenu } from '../shell/ShellHub.jsx';
+import { JeApp } from '../shell/JeApp.jsx';
+import { roleHasTab } from '../../App.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
-export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctIntent }) {
+export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctIntent, pulse, shellNav }) {
+  // v56.92: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + «القيود اليدوية» بالواجهة الجديدة (قسم jm)؛ وإلا كما كان حرفيًا
+  const shell = shellApp(org, 'acct');
   // v56.56 (قرار المجلس F): حسم تعارضات نقطة البيع من السجل المحمي لبند مهام الإقفال (يُحمَّل فقط إن وُجدت تعارضات)
   const [pcrL, setPcrL] = useState(null); const [pcfL, setPcfL] = useState(undefined); const hasPConf = !!((org.posCfg || {}).offline) || (ops.posTabs || []).some(t => (t.conflicts || []).length);   // v56.58: السجلات المحمية تُحمَّل دائمًا لبند «تعارضات نقطة البيع» في مهام الإقفال
   useEffect(() => { let on = true; pcrLoad(null, true).then(L => { if (on) setPcrL(L); }); pcfLoad(null, true).then(L => { if (on) setPcfL(L); }); return () => { on = false; }; }, [hasPConf]);
@@ -119,7 +125,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const canEdit = roleEdit(me?.role);            // v15.9: تعديل/حذف موجود (يُمنع على «محاسب — إدخال بلا تعديل»)
   // v15.10: تخصيص أقسام المحاسبة لكل مستخدم — يُخفى القسم إن أُخفي من «الإعدادات ← ظهور التطبيقات للمستخدمين ← أقسام المحاسبة»
   const acctDeny = useMemo(() => new Set((me && me.appDeny) || []), [me]);
-  const viewOK = (v) => !acctDeny.has(acctSecKey(v));
+  // v56.92: «القيود اليدوية» (jm) قسم الواجهة الجديدة وحدها، بصلاحية «القيود اليومية» نفسها (لا صلاحية جديدة)
+  const viewOK = (v) => (v === 'jm' ? shell && !acctDeny.has(acctSecKey('jr')) : !acctDeny.has(acctSecKey(v)));
   useEffect(() => { if (!viewOK(view)) setView(ACCT_SECTIONS.map(s => s.v).find(viewOK) || 'jr'); }, [view, acctDeny]);
 
   const entries = A.entries.filter(e =>
@@ -1227,6 +1234,22 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (!window.confirm('حذف القيد «' + (j.title || '') + '» قبل اعتماده؟')) return;
     await commit(d => ({ ...d, journalManual: (d.journalManual || []).filter(x => !(x.id === j.id && x.status === 'pending')) }), { actionType: 'delete', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'حذف قيدًا يدويًا قبل اعتماده — ' + (j.title || '') });
   };
+  /* v56.92 «واجهة العمل v2» (org.uiShell.v2 فقط): إجراءات القيد بشروط الشكل القديم حرفيًا — نافذة «قيود بانتظار الاعتماد» للمعلّق، وتفاصيل «القيود اليومية» للمرحّل
+     (والنافذة لا تُفتح إلا لمن له canPost). نفس الدوال (decideJe/editJm/delPendJe/reverseJe/copyJm) — لا مسار كتابة جديد */
+  const jeActs = (j) => { const jj = j, jid = j.id;
+    if (j.status === 'pending') return !canPost ? [] : [
+      canDecideJe(j) && { k: 'ok', pri: true, ar: 'اعتماد وترحيل', en: 'Approve & post', icon: Check, on: () => decideJe(j, true) },
+      canDecideJe(j) && { k: 'no', ar: 'رفض', en: 'Reject', on: () => decideJe(j, false) },
+      jeEditable(j) && { k: 'edit', ar: 'تعديل', en: 'Edit', on: () => editJm(j) },
+      (j.byId === me?.id || j.by === me?.name) && { k: 'del', ar: 'حذف', en: 'Delete', icon: Trash2, on: () => delPendJe(j) }];
+    if (j.status && j.status !== 'posted') return [];   // المرفوض: لا إجراء (كما في الشكل القديم)
+    const rv = (ops.journalManual || []).find(x => x.reverses === jid && x.status !== 'rejected');
+    const base = canPost && jj && !jj.vatClose && !jj.vatPay && !jj.vatUndo;
+    return [
+      base && !rv && !jj.reverses && { k: 'rev', ar: 'عكس القيد', en: 'Reverse the entry', icon: RotateCcw, on: () => reverseJe(jid) },
+      base && !rv && !jj.reverses && jeEditable(jj) && { k: 'edit', ar: 'تعديل', en: 'Edit', on: () => editJm(jj) },
+      canPost && jj && !jj.vatClose && !jj.vatPay && !jj.vatUndo && !jj.closing && { k: 'copy', ar: 'نسخ القيد', en: 'Copy the entry', on: () => copyJm(jj) }];
+  };
 
   // v9.7 — الحسابات القابلة لإدخال رصيد افتتاحي (أصول/خصوم، عدا ضريبة ومجمع إهلاك وأصول ثابتة ورأس المال المحسوب)
   const obAccounts = A.accounts.filter(a => (a.kind === 'asset' || a.kind === 'liab') && !['1501', '2301', '1701', '1791'].includes(a.code));
@@ -1466,10 +1489,28 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     </div>
   );
 
+  // v56.92: أسماء الأقسام (كانت داخل شريط الأقسام) — مرفوعة لتستعملها قائمة الواجهة الجديدة أيضًا، بلا تغيير
+  const ACCT_IT = {
+    jr: ['القيود اليومية', FileText], coa: ['دليل الحسابات', Landmark], tb: ['ميزان المراجعة', Scale], gl: ['دفتر الأستاذ', FileText], actmv: ['حركة الحسابات', ArrowLeftRight], ob: ['الأرصدة الافتتاحية', Landmark],
+    fs: ['القوائم المالية', FileBarChart], eqs: ['التغيرات في حقوق الملكية', Scale], cf: ['التدفقات النقدية', ArrowLeftRight], fcast: ['التوقّع النقدي', TrendingUp], bud: ['الموازنة', BarChart3], anl: ['التحليل والنِسَب', TrendingUp], cc: ['مراكز التكلفة', BarChart3],
+    prj: ['المشاريع', Grid3x3], food: ['تكلفة الطعام بالفروع', Store], apage: ['أعمار الموردين', Users], arage: ['أعمار العملاء', Users], unbilled: ['مستلم لم يُفوتر', Truck],
+    vat: ['الضريبة (ق.م)', Receipt], vatreg: ['سجلات الضريبة المفصلة', FileText], suprep: ['مشتريات الموردين بطرق الدفع', Truck], einv: ['الفوترة (زاتكا)', QrCode], zakat: ['الزكاة وضريبة الدخل', Landmark],
+    bank: ['التسوية البنكية', Landmark], ast: ['الأصول والإهلاك', Building2], astl: ['تسوية التطبيقات', Truck],
+    mclose: ['حزمة الإقفال', ClipboardCheck], ctrl: ['الضوابط والتدقيق', ShieldCheck], lock: ['الإقفال الشهري', Lock], yend: ['إقفال السنة', CalendarDays],
+    export: ['تصدير للمحاسب', Download], mizan: ['استيراد البيانات التاريخية', Upload]
+  };
+  const shellRec = shell && view === 'jm';   // الشاشة بالواجهة الجديدة (بقية الأقسام كما هي تحت الشريط العلوي)
+  const canAudit = !!((ROLES[me?.role] || {}).admin || roleHasTab(me, 'audit'));
+  const jeNo = useMemo(() => { const m = {}; A.entries.forEach(e => { if (String(e.id || '').startsWith('man:')) m[String(e.id).slice(4)] = e.no; }); return m; }, [A]);
+  const accNm = useMemo(() => { const m = {}; A.accounts.forEach(a => { m[a.code] = a.name; }); return m; }, [A]);
   return (
-    <div className="grid" style={{ gap: 14 }}>
-      {/* شريط التطبيق — v9.4: اسم المحاسبة + قائمة تقاريره + إعداداته */}
-      <div className="abar">
+    <div className={shell ? 'grid shv-root' : 'grid'} style={{ gap: 14 }} {...(shell ? { 'data-shv-root': 'acct' } : {})}>
+      {shell && <AcctTopMenu cur={view} onPick={(v) => { setView(v); if (v === 'apage') setApSel(null); if (v === 'arage') setArSel(null); }} onHome={() => setTab && setTab('home')} nav={shellNav} end={shellNav && shellNav.end}
+        groups={ACCT_GROUPS.map(g => ({ id: g.id, ar: g.ar, items: [...(g.id === 'daily' && viewOK('jm') ? [{ k: 'jm', ar: 'القيود اليدوية' }] : []), ...g.items.filter(v => viewOK(v) && (v !== 'mizan' || canPost)).map(v => ({ k: v, ar: ACCT_IT[v][0] }))] })).filter(g => g.items.length)}
+        prints={[viewOK('jr') && { k: 'jr', ar: 'دفتر اليومية', en: 'Journal', on: printJR }, viewOK('tb') && { k: 'tb', ar: 'ميزان المراجعة', en: 'Trial balance', on: printTB }, viewOK('fs') && { k: 'fs', ar: 'القوائم المالية', en: 'Financial statements', on: printFS },
+          viewOK('cc') && { k: 'cc', ar: 'مراكز التكلفة والربحية', en: 'Cost centers & profitability', on: printCC }, viewOK('ast') && { k: 'ast', ar: 'سجل الأصول والإهلاك', en: 'Asset & depreciation register', on: printAST }, viewOK('vat') && { k: 'vat', ar: 'الإقرار الضريبي', en: 'VAT return', on: printVAT }]} />}
+      {/* شريط التطبيق — v9.4: اسم المحاسبة + قائمة تقاريره + إعداداته (مع shell: شريط القوائم العلوي بدله) */}
+      {!shell && <div className="abar">
         <div className="abar-id"><span className="abar-ic"><Scale size={17} /></span>المحاسبة<small>القيود · الحسابات · الميزان · القوائم · مراكز التكلفة · الأصول · التسوية · الإقفال</small></div>
         <div className="abar-sp" />
         <div className="abar-dd">
@@ -1500,7 +1541,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             </div>
           </>)}
         </div>
-      </div>
+      </div>}
 
       {(A.unknownCodes || []).length > 0 && (
         <div className="card" style={{ borderColor: 'var(--rose)', background: 'rgba(217,84,77,.08)' }}>
@@ -1508,27 +1549,19 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <div style={{ fontSize: 12.5, marginTop: 4 }}>جُمعت مبالغها في «الحساب المعلّق 9999» حتى لا يختل ميزان المراجعة. صحّحها بقيد يدوي ينقلها للحساب الصحيح، أو أعِد إنشاء الحساب بالرمز نفسه.</div>
         </div>
       )}
-      <div className="grid g4 acct-sum" data-acct-sum>   {/* v56.0 (DESIGN-V56-009): مضغوطة على الجوال */}
+      {!shellRec && <div className="grid g4 acct-sum" data-acct-sum>   {/* v56.0 (DESIGN-V56-009): مضغوطة على الجوال */}
         <Kpi label="القيود المسجّلة" value={String(A.entries.length)} sub="تلقائية من عملياتك + يدوية المحاسب" icon={FileText} color="#4FB286" />
         <Kpi label={A.balanced ? 'كل القيود متوازنة ✓' : 'يوجد قيد غير متوازن!'} value={money(A.totalDebit)}
           sub="إجمالي المدين = إجمالي الدائن" icon={Scale} color={A.balanced ? '#D9A83E' : '#D9544D'} />
         <Kpi label="صافي نتيجة الفترة المعروضة" value={money(netP)} sub={netP >= 0 ? 'ربح' : 'خسارة'} icon={TrendingUp} color={netP >= 0 ? '#4FB286' : '#D9544D'} />
         <Kpi label="حسابات نشطة" value={String(A.accounts.filter(a => a.active).length) + ' / ' + A.accounts.length}
           sub="من دليل الحسابات" icon={Landmark} color="#5B93C4" />
-      </div>
+      </div>}
 
       {/* v28.8: أقسام المحاسبة في قوائم منسدلة مجمّعة بدل صف الأزرار الطويل — v28.9: + عرض شبكة اختياري. نفس الأقسام ونفس الصلاحيات (viewOK) */}
       {(() => {
         const go = (v) => { setAcctNavOpen(null); setAcctGridOpen(false); setView(v); if (v === 'apage') setApSel(null); if (v === 'arage') setArSel(null); };
-        const IT = {
-          jr: ['القيود اليومية', FileText], coa: ['دليل الحسابات', Landmark], tb: ['ميزان المراجعة', Scale], gl: ['دفتر الأستاذ', FileText], actmv: ['حركة الحسابات', ArrowLeftRight], ob: ['الأرصدة الافتتاحية', Landmark],
-          fs: ['القوائم المالية', FileBarChart], eqs: ['التغيرات في حقوق الملكية', Scale], cf: ['التدفقات النقدية', ArrowLeftRight], fcast: ['التوقّع النقدي', TrendingUp], bud: ['الموازنة', BarChart3], anl: ['التحليل والنِسَب', TrendingUp], cc: ['مراكز التكلفة', BarChart3],
-          prj: ['المشاريع', Grid3x3], food: ['تكلفة الطعام بالفروع', Store], apage: ['أعمار الموردين', Users], arage: ['أعمار العملاء', Users], unbilled: ['مستلم لم يُفوتر', Truck],
-          vat: ['الضريبة (ق.م)', Receipt], vatreg: ['سجلات الضريبة المفصلة', FileText], suprep: ['مشتريات الموردين بطرق الدفع', Truck], einv: ['الفوترة (زاتكا)', QrCode], zakat: ['الزكاة وضريبة الدخل', Landmark],
-          bank: ['التسوية البنكية', Landmark], ast: ['الأصول والإهلاك', Building2], astl: ['تسوية التطبيقات', Truck],
-          mclose: ['حزمة الإقفال', ClipboardCheck], ctrl: ['الضوابط والتدقيق', ShieldCheck], lock: ['الإقفال الشهري', Lock], yend: ['إقفال السنة', CalendarDays],
-          export: ['تصدير للمحاسب', Download], mizan: ['استيراد البيانات التاريخية', Upload]
-        };
+        const IT = ACCT_IT;   // v56.92: مرفوعة أعلاه بلا تغيير
         // v50.2 (المرحلة 06 — G2 معتمد): خمس مجموعات حسب دورة العمل — ACCT_GROUPS في App.jsx (كل الأقسام موجودة، لا حذف)
         const GI = { daily: ClipboardCheck, books: FileText, reports: FileBarChart, close: Lock, setup: Download };
         const GROUPS = ACCT_GROUPS.map(g => ({ ...g, ar: TX(g.ar), icon: GI[g.id] || FileText }));
@@ -1547,6 +1580,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         // v51.8: السابق / التالي / رجوع بين أقسام المحاسبة بترتيب المجموعات الخمس
         const pager = <SecPager items={GROUPS.flatMap(g => g.items.filter(ok)).map(v => ({ id: v, ar: IT[v][0] }))} cur={view} onPick={go} />;
         const pagerC = <SecPager compact items={GROUPS.flatMap(g => g.items.filter(ok)).map(v => ({ id: v, ar: IT[v][0] }))} cur={view} onPick={go} />;
+        // v56.92 (واجهة العمل v2): الأقسام في شريط القوائم العلوي؛ أزرار القيد اليدوي والدورية والمعلّقة كما هي في سطر تحته (عدا «القيود اليدوية» حيث هي داخل مساحة العمل)
+        if (shell) return shellRec || !manualBtn ? null : <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-shv-acct-acts>{manualBtn}</div>;
         if (acctNavMode === 'grid') {
           const cur = IT[view];
           const CurI = cur ? cur[1] : FileText;
@@ -1592,6 +1627,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         <div className="card"><div className="empty">لا توجد أقسام محاسبة متاحة لحسابك حاليًا — تواصل مع مدير النظام لتخصيص الأقسام من «ظهور التطبيقات للمستخدمين».</div></div>
       )}
 
+      {shellRec && viewOK('jm') && <JeApp me={me} pulse={pulse} list={ops.journalManual || []} noOf={(j) => jeNo[j.id]} accName={(c) => accNm[c]} brName={(id) => ((org.branches || []).find(b => b.id === id) || {}).name}
+        locked={(d) => periodLocked(org, d)} wfOf={(j) => (jeWfOn ? wfState(org, 'je', j, jeAmt(j)) : null)} acts={jeActs} onNew={canPost ? newJm : null} canAudit={canAudit}
+        more={canPost ? [pendJe.length > 0 && { ar: 'قيود بانتظار الاعتماد (' + pendJe.length + ')', en: 'Entries awaiting approval (' + pendJe.length + ')', icon: ClipboardCheck, onClick: () => setJePend(true), data: 'data-shv-jepend' },
+          recDue.length > 0 && { ar: 'إنشاء القيود الدورية المستحقة (' + sum(recDue, x => x.dates.length) + ')', en: 'Create due recurring entries (' + sum(recDue, x => x.dates.length) + ')', icon: RotateCcw, onClick: runRecurring, data: 'data-shv-recdue' },
+          recurs.length > 0 && { ar: 'القيود الدورية (' + recurs.length + ')', en: 'Recurring entries (' + recurs.length + ')', icon: RefreshCw, onClick: () => setRecMng(true), data: 'data-shv-recmng' }] : []} />}
       {view === 'jr' && viewOK('jr') && (
         <div className="card">
           <div className="card-h">

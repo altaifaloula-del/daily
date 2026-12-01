@@ -2360,6 +2360,7 @@ table.tb.tb-fp{min-width:520px}
 .shv-tr{cursor:pointer}.shv-tr:hover{background:var(--acc-soft)}
 .shv-open{all:unset;cursor:pointer;display:inline-flex;min-height:44px;min-inline-size:44px;align-items:center}
 .shv-no{display:inline-flex;flex-direction:column;line-height:1.3}.shv-no small{font-size:11px;color:var(--dim)}
+.shv-sub{display:block;font-size:11px;line-height:1.4}   /* v56.92: سطر فرعي تحت قيمة الخلية (نوع الجهة، الاستقطاع) */
 .shv-no .shv-code{font-family:'MizanNum',var(--font-ui,inherit);font-variant-numeric:tabular-nums;text-align:start}
 .shv-gh th,.shv-gh td{background:var(--ink3);font-weight:700}
 .shv-gh button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--txt)}

@@ -3597,8 +3597,12 @@ test('v56.5 الدخول: التحقق من المدخلات، كلمة سر خ�
   await p.click('.mq-eye'); assert.equal(await p.getAttribute('#mq-pass', 'type'), 'password');
   // كلمة سر خاطئة ⇒ دالة الدخول تُستدعى مرة واحدة والخطأ يظهر ولا نجاح
   await p.fill('#mq-email', 'own@x.sa');
-  const t0 = await p.evaluate(() => performance.now()); await p.click('.mq-btn');
+  // v56.92: المؤقت يبدأ داخل الصفحة لحظة حدث النقر نفسه (لا قبل أمر Playwright) — فلا يُحتسب زمن أداة الاختبار (الانتظار والتمرير والاتصال)
+  // الذي كان يتجاوز 150ms وحده على مشغّل GitHub المزدحم؛ الحد 150ms نفسه باقٍ بلا تخفيف
+  await p.evaluate(() => { window.__t0 = 0; document.addEventListener('click', (e) => { if (!window.__t0 && e.target.closest && e.target.closest('.mq-btn')) window.__t0 = performance.now(); }, { capture: true }); });
+  await p.click('.mq-btn');
   await p.waitForSelector('.mq-err'); s = await gateState(p);
+  const t0 = await p.evaluate(() => window.__t0); assert.ok(t0 > 0, 'سُجّلت لحظة النقر');
   assert.equal(s.calls.length, 1); assert.equal(s.calls[0].email, 'own@x.sa'); assert.equal(s.calls[0].pass, 'Wrong999');
   assert.ok(s.calls[0].t - t0 < 150, 'الحركة لا تؤخر الدخول: ' + Math.round(s.calls[0].t - t0) + 'ms');
   assert.match(s.err, /كلمة السر غير صحيحة/); assert.doesNotMatch(s.btn, /تم الدخول/);
@@ -3734,7 +3738,8 @@ test('v56.13 الإجازات: لوحة «مهامي» فوق الشريط ال�
     assert.equal(await p.locator('.lh .lh-drawer').count(), 0);
     assert.deepEqual(errs, []); await ctx.close(); }
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/hr:leaves');
-  const D = await p.evaluate(() => { const iso = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }; return { from: iso(-10), to: iso(-6), td: iso(0) }; });
+  // v56.92: الشاشة تعمل بيوم الرياض منذ v56.88 (attToday)، فالتواريخ هنا بيوم الرياض لا الجهاز — وإلا يفشل الاختبار بين 00:00 و03:00 بالرياض على جهاز UTC
+  const D = await p.evaluate(() => { const iso = (k) => { const x = new Date(Date.now() + 3 * 3600000); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); }; return { from: iso(-10), to: iso(-6), td: iso(0) }; });
   await p.evaluate((D) => { window.setOrg(g => ({ ...g, hrPolicies: { ...(g.hrPolicies || {}), leaveFlow: true } }));
     window.setOps(o => ({ ...o, hrSignDocs: [], leaveRequests: [{ id: 'lvX', employeeId: 'e1', employeeName: 'أحمد علي', branchId: 'b1', branchName: 'عم قاسم طيبة', type: 'annual', from: D.from, to: D.to, days: 5, status: 'approved', requestedBy: 'خالد', at: D.from + 'T08:00', decidedBy: 'سارة', decidedAt: D.from + 'T09:00' }] })); }, D);
   await p.waitForTimeout(300);
@@ -8073,4 +8078,365 @@ test('shell-batch1-90 قرارات المالك 2026-12-01: طيّ تنبيها�
     const r = await p.evaluate(() => { const t = document.querySelector('.num-tip'), u = document.querySelector('[data-vat-revert]'); if (!t || getComputedStyle(t).display === 'none') return 'no-tip'; const a = t.getBoundingClientRect(), b = u.getBoundingClientRect();
       return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)); });
     assert.equal(r, 0, v + ': التلميح فوق «تراجع» ' + r); await ctx.close(); }
+});
+
+/* ===== v56.92 «واجهة العمل v2» الدفعة 2 (shell-batch2-92، spec §7؛ المالك: «المضي بالترتيب»): سندات القبض والصرف، أوامر الصرف، القيود اليدوية
+   المفتاح نفسه org.uiShell.v2 (مطفأ افتراضيًا) — بيانات تجريبية وهمية فقط ===== */
+const b2Shots = () => { const d = process.env.SHELL92_SHOTS ? path.resolve(root, process.env.SHELL92_SHOTS) : path.join(cache, 'shell92'); fs.mkdirSync(d, { recursive: true }); return d; };
+const b2Seed = (p, on, en) => p.evaluate(([on, en]) => {
+  const iso = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const at = (k, h) => iso(k) + 'T' + (h || '09') + ':00:00';
+  const who = en ? ['Mona', 'Sara', 'Laila'] : ['منى', 'سارة', 'ليلى'];
+  const N = en ? { c1: 'United Catering Co.', s1: 'Fresh Meat Trading', s2: 'Green Produce Co.', acc: 'Other expenses', emp: 'Ahmed Ali', b1: 'Al-Noor Maintenance', b2: 'Office Supplies Store', b3: 'Central Market', b4: 'Print House', b5: 'Cleaning Co.' }
+    : { c1: 'شركة التموين المتحدة', s1: 'مؤسسة اللحوم الطازجة للتجارة', s2: 'شركة الخضار', acc: 'مصروفات أخرى', emp: 'أحمد علي', b1: 'مؤسسة النور للصيانة', b2: 'مكتبة الأدوات المكتبية', b3: 'السوق المركزي', b4: 'مطبعة الفجر', b5: 'شركة النظافة' };
+  const T = (ar, e) => (en ? e : ar);
+  const CV = [
+    { id: 'bcv1', no: 'RV-000001', kind: 'rv', date: iso(-2), at: at(-2), amount: 1500, party: { t: 'cust', key: 'cust:c1', name: N.c1 }, fund: '1101', pm: 'cash', note: T('تحصيل دفعة تموين', 'Catering collection'), by: who[0] },
+    { id: 'bcv2', no: 'PV-000001', kind: 'pv', date: iso(-1), at: at(-1), amount: 2300, party: { t: 'sup', key: 'sup:s1', name: N.s1 }, fund: '1201', pm: 'bank', ref: 'TRX-77', status: 'pending', by: who[1], byId: 'u5', alloc: [{ id: 'v1', no: 'INV-1021', amount: 2000 }] },
+    { id: 'bcv3', no: 'PV-000002', kind: 'pv', date: iso(-5), at: at(-5), amount: 800, party: { t: 'sup', key: 'sup:s2', name: N.s2 }, fund: '1101', pm: 'cash', status: 'posted', approvedBy: who[2], approvedAt: at(-4), by: who[0], whtAmt: 40, whtRate: 5 },
+    { id: 'bcv4', no: 'PV-000003', kind: 'pv', date: iso(-8), at: at(-8), amount: 300, party: { t: 'acc', acc: '5901', name: N.acc }, fund: '1101', pm: 'cash', status: 'rejected', rejectedBy: who[2], rejectedAt: at(-7), rejectReason: T('مكرر', 'Duplicate'), by: who[1], byId: 'u5' },
+    { id: 'bcv5', no: 'TV-000001', kind: 'tv', date: iso(-3), at: at(-3), amount: 5000, fund: '1101', toFund: '1201', ref: 'DEP-9', by: who[0] },
+    { id: 'bcv6', no: 'OV-000001', kind: 'ov', date: iso(-40), at: at(-40), amount: 250, supKey: 'sup:s1', custKey: 'cust:c1', supName: N.s1, custName: N.c1, by: who[0] },
+    { id: 'bcv7', no: 'PV-000004', kind: 'pv', date: iso(-4), at: at(-4), amount: 120, party: { t: 'emp', key: 'emp:e1', name: N.emp }, empPurpose: 'custody', fund: '1101', pm: 'cash', status: 'posted', selfPosted: true, approvedBy: who[0], approvedAt: at(-4), by: who[0] },
+    { id: 'bcv8', no: 'PV-000005', kind: 'pv', date: iso(-6), at: at(-6), amount: 75, party: { t: 'sup', key: 'sup:s2', name: N.s2 }, fund: '1101', pm: 'cash', status: 'withdrawn', withdrawnBy: who[1], withdrawnAt: at(-6, '12'), by: who[1], byId: 'u5' },
+  ];
+  const DS = [
+    { id: 'bds1', date: iso(-1), category: 'صيانة وتشغيل', beneficiary: N.b1, method: 'bank_transfer', reference: 'MNT-12', amount: 900, status: 'pending', cashAt: iso(-1), cashBy: who[1], cashById: 'u5', by: who[1], byId: 'u5', createdAt: at(-1) },
+    { id: 'bds2', date: iso(-3), category: 'مصاريف إدارية', beneficiary: N.b2, method: 'cash', reference: '', amount: 1200, status: 'posted', approvedBy: who[2], approvedAt: at(-2, '10'), lateAppr: true, cashAt: iso(-3), by: who[0], createdAt: at(-3) },
+    // قرار المالك 1: أمر قديم (v56.29–v56.30) مرحّل بلا selfPosted والمعتمد باسم المنشئ ⇒ «اعتمده: …» محايد بلا «رحّله المالك بنفسه» ولا شريط
+    { id: 'bds7', date: iso(-4), category: 'مصاريف إدارية', beneficiary: N.b4, method: 'cash', amount: 140, status: 'posted', approvedBy: who[0], approvedAt: at(-4), postDate: iso(-4), by: who[0], createdAt: at(-4) },
+    { id: 'bds3', date: iso(-10), category: 'توريد مواد خام مركزي', beneficiary: N.b3, method: 'cash', reference: 'MK-3', amount: 450, by: who[0], createdAt: at(-10) },
+    { id: 'bds4', date: iso(-6), category: 'مصاريف إدارية', beneficiary: N.b4, method: 'cheque', reference: 'CHQ-5', amount: 300, status: 'rejected', rejectedBy: who[2], rejectedAt: at(-5), rejectReason: T('بلا فاتورة', 'No invoice'), by: who[1], byId: 'u5', createdAt: at(-6) },
+    { id: 'bds5', date: iso(-2), category: 'صيانة وتشغيل', beneficiary: N.b5, method: 'cash', amount: 220, status: 'posted', selfPosted: true, approvedBy: who[0], approvedAt: at(-2), by: who[0], createdAt: at(-2) },
+    { id: 'bds6', date: iso(-50), category: 'مصاريف إدارية', beneficiary: N.b2, method: 'cash', amount: 60, by: who[0], createdAt: at(-50) },
+  ];
+  const L2 = (a, b, amt) => [{ code: a, debit: amt, credit: 0 }, { code: b, debit: 0, credit: amt }];
+  const JE = [
+    { id: 'bje1', date: iso(-1), title: T('تسوية إيجار مستحق', 'Accrued rent adjustment'), by: who[1], byId: 'u7', createdAt: at(-1), status: 'pending', lines: L2('5901', '1101', 2500) },
+    { id: 'bje2', date: iso(-3), title: T('رسوم بنكية', 'Bank charges'), by: who[1], byId: 'u7', createdAt: at(-3), status: 'posted', approvedBy: who[2], approvedAt: at(-3, '11'), lines: L2('5901', '1201', 45) },
+    { id: 'bje3', date: iso(-5), title: T('تسوية المالك', 'Owner adjustment'), by: who[0], byId: 'u1', createdAt: at(-5), status: 'posted', approvedBy: who[0], approvedAt: at(-5), lines: L2('1201', '1101', 3000) },
+    { id: 'bje4', date: iso(-4), title: T('قيد بحساب خاطئ', 'Entry with a wrong account'), by: who[1], byId: 'u7', createdAt: at(-4), status: 'rejected', rejectedBy: who[2], rejectedAt: at(-4, '12'), rejectReason: T('الحساب غير صحيح', 'Wrong account'), lines: L2('5901', '1101', 100) },
+    { id: 'bje5', date: iso(-20), title: T('رصيد افتتاحي للصندوق', 'Opening cash balance'), opening: true, by: who[0], createdAt: at(-20), lines: L2('1101', '3101', 10000) },
+    { id: 'bje6', date: iso(-1), title: T('عكس: رسوم بنكية', 'Reversal: Bank charges'), reverses: 'bje2', by: who[1], byId: 'u7', createdAt: at(-1, '10'), status: 'pending', lines: L2('1201', '5901', 45) },
+    { id: 'bje7', date: iso(-2), title: T('شراء معدات', 'Equipment purchase'), by: who[1], byId: 'u7', createdAt: at(-2), status: 'pending', approvals: [{ tier: 't1', label: T('المحاسب', 'Accountant'), by: who[2], byId: 'u10', role: 'accountant', at: at(-2, '11') }], lines: L2('5901', '1201', 6000) },
+    // قيد عكسي مرحّل (يُعد في مؤشر «قيود عكسية»)، والمعلّق bje6 لا يُعد — قرار المالك 3
+    { id: 'bje9', date: iso(-2), title: T('عكس: تسوية المالك', 'Reversal: Owner adjustment'), reverses: 'bje3', by: who[0], byId: 'u1', createdAt: at(-2, '12'), status: 'posted', approvedBy: who[0], approvedAt: at(-2, '12'), lines: L2('1101', '1201', 3000) },
+    { id: 'bje8', date: iso(-45), title: T('قيد قديم بلا حالة', 'Old entry without status'), by: who[0], createdAt: at(-45), lines: L2('5901', '1101', 30) },
+  ];
+  window.setOrg(o => ({ ...o, wf: { je: { tiers: [{ id: 't1', min: 0, roles: ['accountant'], label: T('المحاسب', 'Accountant') }, { id: 't2', min: 5000, roles: ['finance_department'], label: T('المالية', 'Finance') }] } }, ...(on ? { uiShell: { v2: true } } : {}) }));
+  window.setOps(o => ({ ...o, cashVouchers: CV, disbursements: DS, journalManual: JE }));
+  window.setPulse({ audit: [{ id: 'b2a1', at: Date.parse(at(-1, '09')), timestamp: at(-1, '09'), userName: who[1], actionType: 'create', targetType: 'cash_voucher', targetId: 'bcv2', title: T('أصدر سند صرف', 'Issued a payment voucher'), details: 'PV-000001', verified: true },
+    { id: 'b2a2', at: Date.parse(at(-2, '10')), timestamp: at(-2, '10'), userName: who[2], actionType: 'cash_transfer', targetType: 'cash_transfer', targetId: 'bds2', title: T('اعتمد أمر صرف من الخزينة', 'Approved a treasury disbursement order'), details: '1,200.00', verified: true },
+    { id: 'b2a3', at: Date.parse(at(-3, '11')), timestamp: at(-3, '11'), userName: who[2], actionType: 'approve', targetType: 'journal_entry', targetId: 'bje2', title: T('اعتمد قيدًا يدويًا', 'Approved a manual entry'), details: '45.00', verified: true }] });
+}, [on, !!en]);
+const b2Open = async (opt, hash, { on = true, lang = 'ar', dark = false, enData = false, theme = '&rp' } = {}) => {
+  const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + hash + theme + (dark ? '&dark' : '')); await p.waitForTimeout(400); await settle(p);
+  await b2Seed(p, on, enData); await p.waitForTimeout(400); await settle(p); return { p, errs, ctx };
+};
+const B2 = { trs: 'live/Hub/admin/finhub:treasury', acct: 'live/Hub/admin/finhub:acct' };
+/** الانتقال لشاشة من شريط القوائم (حاسوب) أو ☰ (جوال) */
+const b2Go = async (p, scr, mob) => {
+  const [menu, item] = { cv: ['docs', 'cv'], ds: ['docs', 'out'], je: ['daily', 'jm'] }[scr];
+  if (mob) { await p.locator('[data-shv-burger]').click(); await p.locator('[data-shv-burger-menu] [role=menuitem]', { hasText: { cv: /^سندات القبض والصرف|^Receipt & payment vouchers/, ds: /^أوامر الصرف|^Disbursement orders/, je: /^القيود اليدوية|^Manual entries/ }[scr] }).first().click(); }
+  else { await p.locator('[data-shv-mt="' + menu + '"]').click(); await p.locator('[data-shv-mi="' + item + '"]').click(); }
+  await p.waitForSelector('[data-shv-ws]'); await p.waitForTimeout(150);
+};
+const b2Open2 = async (opt, scr, o = {}) => { const r = await b2Open(opt, scr === 'je' ? B2.acct : B2.trs, o); await b2Go(r.p, scr, (opt.viewport || {}).width <= 640); return r; };
+const b2Steps = (p) => p.locator('[data-shv-step]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-step') + (x.getAttribute('aria-current') ? '*' : x.className === 'done' ? '+' : '')));
+const B2PICK = { cv: 'bcv2', ds: 'bds1', je: 'bje7' };
+
+test('shell-batch2-92 المفتاح مطفأ ⇒ الخزينة (سندات التوريد، أوامر الصرف، السندات) والمحاسبة (القيود اليومية) كما كانت حرفيًا', async () => {
+  const vp = { viewport: { width: 1440, height: 1000 } };
+  { const { p, errs, ctx } = await b2Open(vp, B2.trs, { on: false });
+    assert.equal(await p.locator('[data-shv-root], [data-shv-top], [data-shv-ws]').count(), 0); assert.equal(await p.locator('.abar').count(), 1); assert.ok(await p.locator('.kpi').count() >= 4);
+    assert.equal(await p.locator('button', { hasText: 'المالية والمحاسبة' }).count() + await p.locator('b', { hasText: 'المالية والمحاسبة' }).count() >= 1, true, 'رأس المركز القديم');
+    await p.locator('.row button.btn.sm', { hasText: 'أوامر الصرف' }).click(); await p.waitForTimeout(150);
+    assert.equal(await p.locator('table.tb tbody tr').count(), 7, 'جدول أوامر الصرف القديم (كل الأوامر)'); assert.equal(await p.locator('[data-ds-pending]').count(), 1);
+    await p.locator('[data-tabcv]').click(); await p.waitForSelector('[data-cvlist]'); assert.equal(await p.locator('[data-cvlist] tbody tr').count(), 8, 'جدول السندات القديم (كل السندات)');
+    assert.equal(await p.locator('[data-newcv]').count(), 4, 'أزرار السندات الأربعة القديمة');
+    for (const v of ['true', 1, false]) { await p.evaluate((v) => window.setOrg(o => ({ ...o, uiShell: { v2: v } })), v); await p.waitForTimeout(150); assert.equal(await p.locator('[data-shv-root]').count(), 0, 'قيمة غير صريحة ' + v); }
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await b2Open(vp, B2.acct, { on: false });
+    assert.equal(await p.locator('[data-shv-root], [data-shv-top]').count(), 0); assert.equal(await p.locator('.abar').count(), 1); assert.equal(await p.locator('[data-acct-sum]').count(), 1);
+    assert.equal(await p.locator('[data-shv-mi="jm"]').count(), 0); assert.ok(await p.locator('button', { hasText: /قيود بانتظار الاعتماد \(3\)/ }).count() >= 1, 'زر القيود المعلّقة القديم');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // القسم «القيود اليدوية» لا يُفتح بلا المفتاح ولو طُلب صراحة (acctIntent)
+  { const { p, errs, ctx } = await b2Open(vp, 'live/Accounting/admin/jm', { on: false }); assert.equal(await p.locator('[data-shv-ws]').count(), 0); assert.ok(await p.locator('.card', { hasText: 'القيود اليومية' }).count() >= 1, 'يعود للقيود اليومية'); assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('shell-batch2-92 سندات القبض والصرف: آخر 30 يومًا افتراضيًا، والمؤشرات، والمراحل المشتقة، والكتابة بنافذة السند القائمة ومساراتها', async () => {
+  const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'cv');
+  assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'سندات القبض والصرف'); assert.equal(await p.locator('[data-shv-mt="docs"].on').count(), 1);
+  assert.equal(await p.locator('.abar').count(), 0); assert.equal(await p.locator('.kpi').count(), 0, 'مؤشرات الشكل القديم مخفية في الشاشة الجديدة');
+  assert.equal(await p.locator('[data-shv-row]').count(), 7, 'آخر 30 يومًا (المقاصّة قبل 40 يومًا خارجها)'); assert.equal(await p.locator('[data-shv-kpi]').count(), 4);
+  // المؤشرات: بانتظار الاعتماد 1 (2,300)؛ قبض مرحّل هذا الشهر 1,500 إن كان التاريخ في الشهر؛ المرفوضة/المسحوبة 2
+  assert.match(await p.locator('[data-shv-kpi="pending"]').innerText(), /بانتظار الاعتماد\s*1[\s\S]*2,300\.00/); assert.match(await p.locator('[data-shv-kpi="rejwd"]').innerText(), /2/);
+  await p.locator('[data-shv-kpi="pending"]').click(); await p.waitForTimeout(100); assert.deepEqual(await p.locator('[data-shv-row]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-row'))), ['bcv2']);
+  await p.locator('[data-shv-kpi="pending"]').click(); await p.waitForTimeout(100); assert.equal(await p.locator('[data-shv-row]').count(), 8, 'النقرة الثانية تلغي المرشح');
+  assert.equal(await p.locator('.shv-tb tfoot').count(), 0, 'لا صف إجمالي يخلط القبض بالصرف');
+  await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(100); for (const c of ['rv', 'pv', 'tv', 'ov']) assert.equal(await p.locator('[data-shv-col="' + c + '"]').count(), 1, 'عمود ' + c);
+  // سند صرف معلّق: بانتظار الاعتماد (حالية)؛ التوزيع ظاهر؛ سجل التدقيق بـ targetId
+  await p.locator('[data-shv-card="bcv2"]').click(); await p.waitForSelector('[data-shv-status]');
+  assert.deepEqual(await b2Steps(p), ['appr*', 'posted']); assert.equal(await p.locator('[data-shv-alloc] [data-shv-line]').count(), 1);
+  assert.match(await p.locator('.shv-tot').innerText(), /على الحساب\s*300\.00/); assert.equal(await p.locator('[data-shv-log="audit"]').count(), 1); assert.equal(await p.evaluate(() => document.activeElement.id), 'shv-rec-title');
+  // الكتابة: «اعتماد» بمسار decideCv القائم (cvApprove) ⇒ مرحّل باسم المعتمد
+  assert.deepEqual(await p.locator('[data-shv-act]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-act'))), ['ok', 'no'], 'المعتمد غير المنشئ: اعتماد/رفض (لا سحب ولا طباعة قبل الترحيل)');
+  await p.locator('[data-shv-act="ok"]').click(); await p.waitForTimeout(250);
+  const v2 = await p.evaluate(() => window.cur.cashVouchers.find(v => v.id === 'bcv2')); assert.equal(v2.status, 'posted'); assert.equal(v2.approvedBy, 'مجاهد'); assert.ok(!Object.keys(v2).some(k => k.startsWith('_')), 'لا حقول عرض في البيانات');
+  // قرار المالك 1: المرحّل بلا دليل صريح (لا مستويات ولا selfPosted) ⇒ بلا شريط، و«اعتمده: <الاسم>» محايد من approvedBy
+  assert.equal(await p.locator('[data-shv-status]').count(), 0, 'لا استنتاج من الأسماء بعد الحفظ'); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: مجاهد');
+  assert.equal(await p.locator('[data-shv-act="print"]').count(), 1);
+  // سند قديم بلا حالة ⇒ مسجّل ومرحّل بلا شريط؛ سند المالك المباشر بلا اعتماد وهمي؛ المرفوض والمسحوب استثناء
+  const openCard = async (id) => { await p.locator('.shv-bcl').click(); await p.waitForTimeout(80); await p.locator('[data-shv-card="' + id + '"], [data-shv-row="' + id + '"] .shv-open').first().click(); await p.waitForSelector('#shv-rec-title'); };
+  await openCard('bcv1'); assert.equal(await p.locator('[data-shv-nostatus] [data-shv-st="posted"]').count(), 1); assert.equal(await p.locator('[data-shv-status]').count(), 0);
+  assert.equal(await p.locator('[data-shv-apprby]').count(), 0, 'بلا approvedBy لا سطر اعتماد');
+  await openCard('bcv7'); assert.equal(await p.locator('[data-shv-status]').count(), 0); assert.equal(await p.locator('[data-shv-flag="self"]').count(), 1, 'selfPosted صريح');
+  await openCard('bcv3'); assert.equal(await p.locator('[data-shv-status]').count(), 0); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: ليلى'); assert.match(await p.locator('[data-shv-flag="wht"]').innerText(), /40\.00[\s\S]*760\.00/, 'الاستقطاع والصافي ظاهران');
+  await openCard('bcv4'); assert.equal(await p.locator('[data-shv-exc="rejected"]').count(), 1); assert.match(await p.locator('[data-shv-exc="rejected"]').innerText(), /مكرر/); assert.equal(await p.locator('[data-shv-act]').count(), 0);
+  // «جديد» ⇒ قائمة الأنواع الأربعة ⇒ نافذة السند القائمة نفسها، ولا كتابة بفتحها
+  const before = await p.evaluate(() => JSON.stringify(window.cur.cashVouchers));
+  await p.locator('[data-shv-new]').click(); await p.waitForTimeout(80); assert.equal(await p.locator('[data-shv-cp] [role=menu] [role=menuitem]').count(), 4);
+  await p.locator('[data-shv-new-pv]').click(); await p.waitForTimeout(150); assert.equal(await p.locator('.modal [data-cvsave]').count(), 1, 'نافذة سند الصرف القائمة'); assert.ok(await p.locator('.modal', { hasText: 'سند صرف جديد' }).count() >= 1);
+  assert.equal(await p.evaluate(() => JSON.stringify(window.cur.cashVouchers)), before, 'لا كتابة بفتح النافذة');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('shell-batch2-92 أوامر الصرف: المراحل من status القائمة، ورصيد الخزينة ظاهر، والإجراءات والجديد بمسارات الشاشة القائمة', async () => {
+  const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'ds');
+  assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'أوامر الصرف'); assert.equal(await p.locator('[data-shv-row]').count(), 6, 'آخر 30 يومًا');
+  assert.match(await p.locator('[data-shv-kpi="bal"]').innerText(), /رصيد الخزينة الرئيسية/); assert.equal(await p.locator('[data-shv-kpi="bal"]').getAttribute('aria-pressed'), null, 'مؤشر تنقّل لا مرشح');
+  assert.match(await p.locator('[data-shv-kpi="pending"]').innerText(), /بانتظار الاعتماد\s*1[\s\S]*900\.00 ر\.س · لا يُخصم قبل الاعتماد إلا ما سُلِّم نقده/, 'قرار المالك 3');
+  // مراجعة التصميم (spec §7.2): الوسوم في صف القائمة نص ظاهر بسطر فرعي — لا ⚠ بمعنى في title وحده؛ التحذير بنبرة تحذير والمعلوماتي محايد
+  assert.equal(await p.locator('[data-shv-flag="any"]').count(), 0);
+  const ftx = async (id) => p.locator('[data-shv-row="' + id + '"] [data-shv-flagtx]').evaluateAll(L => L.map(x => [x.getAttribute('data-shv-flagtx'), x.className, x.innerText.trim(), x.getBoundingClientRect().width > 0 && getComputedStyle(x).visibility === 'visible', !!x.closest('[title]')]));
+  const fh = await ftx('bds1'); assert.equal(fh.length, 1); assert.deepEqual(fh[0].slice(0, 2), ['handed', 'shv-late']); assert.match(fh[0][2], /^سُلِّم النقد \d{4}-\d{2}-\d{2}$/); assert.equal(fh[0][3], true); assert.equal(fh[0][4], false);
+  assert.deepEqual((await ftx('bds2')).map(x => x.slice(0, 2)), [['late', 'shv-dim']]); assert.match((await ftx('bds2'))[0][2], /^اعتماد لاحق — سُلِّم النقد \d{4}/);
+  assert.deepEqual((await ftx('bds5')).map(x => x.slice(0, 3)), [['self', 'shv-dim', 'رحّله المالك بنفسه']]);
+  assert.deepEqual(await ftx('bds7'), [], 'القديم بلا selfPosted: لا وسم «المالك»'); assert.equal(await p.locator('[data-shv-row="bds3"] [data-shv-flagline]').count(), 0);
+  // تعدد الوسوم: الأهم أولًا
+  await p.evaluate(() => window.setOps(o => ({ ...o, disbursements: o.disbursements.map(x => (x.id === 'bds5' ? { ...x, dsRoute: 'blocked' } : x)) }))); await p.waitForTimeout(150);
+  assert.deepEqual((await ftx('bds5')).map(x => x.slice(0, 2)), [['blocked', 'shv-late'], ['self', 'shv-dim']]); assert.match(await p.locator('[data-shv-row="bds5"] [data-shv-flagline]').innerText(), /^يحتاج مراجعة · رحّله المالك بنفسه$/);
+  await p.evaluate(() => window.setOps(o => ({ ...o, disbursements: o.disbursements.map(x => (x.id === 'bds5' ? { ...x, dsRoute: undefined } : x)) }))); await p.waitForTimeout(150);
+  await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(100); for (const c of ['pending', 'posted', 'rejected']) assert.equal(await p.locator('[data-shv-col="' + c + '"]').count(), 1, 'عمود ' + c);
+  await p.locator('[data-shv-card="bds1"]').click(); await p.waitForSelector('[data-shv-status]'); assert.deepEqual(await b2Steps(p), ['appr*', 'posted']);
+  assert.ok((await p.locator('[data-shv-act]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-act')))).includes('ok'));
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds2"]').click(); await p.waitForSelector('[data-shv-status]'); assert.deepEqual(await b2Steps(p), ['appr+', 'posted*'], 'lateAppr صريح من decideDs');
+  assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: ليلى');
+  assert.equal(await p.locator('[data-shv-log="audit"]').count(), 1, 'سجل التدقيق بـ targetId');
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds7"]').click(); await p.waitForSelector('[data-shv-nostatus]'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'قديم بلا selfPosted: لا شريط');
+  assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: منى'); assert.equal(await p.locator('[data-shv-flag="self"]').count(), 0); const lg = (await p.locator('[data-shv-log]').allInnerTexts()).join(' | '); assert.match(lg, /اعتمد أمر الصرف/, 'صياغة محايدة في السجل'); assert.doesNotMatch(lg, /المالك/);
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds3"]').click(); await p.waitForSelector('[data-shv-nostatus]'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'قديم بلا حالة: لا شريط');
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds5"]').click(); await p.waitForSelector('[data-shv-nostatus]'); assert.equal(await p.locator('[data-shv-flag="self"]').count(), 1);
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds4"]').click(); await p.waitForSelector('[data-shv-status]'); assert.equal(await p.locator('[data-shv-exc="rejected"]').count(), 1);
+  // الرفض بمسار decideDs القائم (يطلب السبب بنافذة المتصفح) ⇒ مرفوض
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-card="bds1"]').click(); await p.waitForSelector('[data-shv-status]');
+  await p.locator('[data-shv-act="no"]').click(); await p.waitForTimeout(250); assert.equal(await p.evaluate(() => window.cur.disbursements.find(x => x.id === 'bds1').status), 'rejected');
+  assert.equal(await p.locator('[data-shv-exc="rejected"]').count(), 1);
+  // «رصيد الخزينة» ينقل إلى كشف الحركة (القسم القديم تحت الشريط)
+  await p.locator('.shv-bcl').click(); await p.locator('[data-shv-kpi="bal"]').click(); await p.waitForTimeout(150); assert.equal(await p.locator('[data-shv-ws]').count(), 0); assert.ok(await p.locator('.card-t', { hasText: 'كشف حركة الخزينة الرئيسية' }).count() >= 1);
+  // «أمر صرف جديد» ⇒ النافذة القائمة نفسها
+  await b2Go(p, 'ds', false); const before = await p.evaluate(() => JSON.stringify(window.cur.disbursements));
+  await p.locator('[data-shv-new]').click(); await p.waitForTimeout(150); assert.equal(await p.locator('.modal [data-ds-save]').count(), 1, 'DisbursementForm القائمة');
+  assert.equal(await p.evaluate(() => JSON.stringify(window.cur.disbursements)), before);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+/* قرار المالك 2026-12-01: «صرف مرحّل هذا الشهر» الرقم الكبير إجمالي قبل الاستقطاع وتحته «الصافي المدفوع» (cvPayMonth = whtRows القائمة)؛
+   و«مرحّلة هذا الشهر» في أوامر الصرف لكل طرق الصرف صراحةً، ورصيد الخزينة منفصل كما هو. التواريخ تُنقل لليوم ليثبت الاختبار في أول الشهر وآخره. */
+test('shell-batch2-92 قرار المالك: مؤشر الصرف بالإجمالي + الصافي المدفوع، ومؤشر أوامر الصرف «كل طرق الصرف» (عربي/إنجليزي)', { timeout: 120000 }, async () => {
+  for (const lang of ['ar', 'en']) {
+    const en = lang === 'en';
+    { const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'cv', { lang, enData: en });
+      // مرحّل بالشهر: bcv3 (800، استقطاع 40) + bcv7 (120 بلا استقطاع)؛ المعلّق bcv2 (2,300 + استقطاع وهمي) والمسحوب bcv8 لا يدخلان
+      await p.evaluate(() => { const x = new Date(), d = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+        window.setOps(o => ({ ...o, cashVouchers: o.cashVouchers.map(v => (['bcv2', 'bcv3', 'bcv7', 'bcv8'].includes(v.id) ? { ...v, date: d, ...(v.id === 'bcv2' ? { whtAmt: 115 } : {}) } : v)) })); });
+      await p.waitForTimeout(250); await settle(p);
+      const k = p.locator('[data-shv-kpi="pvm"]'); const t = await k.innerText();
+      if (en) { assert.match(t, /^Posted payments this month\s*920\.00\s*2 payment vouchers \(gross, before withholding\)\s*net paid 880\.00$/, t); }
+      else { assert.match(t, /^صرف مرحّل هذا الشهر\s*920\.00\s*2 سند صرف \(بالإجمالي قبل الاستقطاع\)\s*الصافي المدفوع 880\.00$/, t); }
+      assert.equal(await k.locator('b.num').innerText(), '920.00', 'الرقم الكبير الإجمالي قبل الاستقطاع (كما كان)');
+      assert.equal(await k.locator('[data-shv-kpi-sub2]').innerText(), (en ? 'net paid' : 'الصافي المدفوع') + ' 880.00');
+      assert.ok(!/[؀-ۿ]/.test(en ? t : ''), 'لا عربية في الواجهة الإنجليزية');
+      await k.click(); await p.waitForTimeout(100); assert.deepEqual((await p.locator('[data-shv-row]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-row')))).sort(), ['bcv3', 'bcv7'], 'المرشح يطابق المؤشر');
+      assert.deepEqual(errs, []); await ctx.close(); }
+    { const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'ds', { lang, enData: en });
+      // مرحّل بتاريخ قيد اليوم بالطرق الثلاث: تحويل 900 + نقدًا 1,200 + شيك 300 + نقدًا 220 = 2,620.00 (4 أوامر)
+      await p.evaluate(() => { const x = new Date(), d = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+        window.setOps(o => ({ ...o, disbursements: o.disbursements.map(v => (['bds1', 'bds2', 'bds4', 'bds5'].includes(v.id) ? { ...v, date: d, status: 'posted' } : v)) })); });
+      await p.waitForTimeout(250); await settle(p);
+      const k = p.locator('[data-shv-kpi="postm"]'); const t = await k.innerText();
+      if (en) assert.match(t, /^Posted this month\s*2,620\.00\s*4 orders with an entry date this month\s*all payment methods: cash, transfer, cheque$/, t);
+      else assert.match(t, /^مرحّلة هذا الشهر\s*2,620\.00\s*4 أمر بتاريخ قيد هذا الشهر\s*كل طرق الصرف: نقدًا وتحويل وشيك$/, t);
+      assert.equal(await p.locator('[data-shv-kpi="bal"]').count(), 1, 'رصيد الخزينة مؤشر منفصل كما هو'); assert.equal(await p.locator('[data-shv-kpi="bal"] [data-shv-kpi-sub2]').count(), 0);
+      assert.match(await p.locator('[data-shv-kpi="bal"]').innerText(), en ? /^Main treasury balance/ : /^رصيد الخزينة الرئيسية/);
+      assert.deepEqual(errs, []); await ctx.close(); }
+  }
+});
+
+/* مراجعة التصميم (منخفضة) وقرارات المالك 1 و3 بالإنجليزية: رقم المستند/المرجع بـ .shv-code يبدأ من بداية الخلية (لا end كـ .num)،
+   ووسوم أوامر الصرف نصًا ظاهرًا، و«Approved by: <name>» محايدًا، ومؤشر القيود العكسية «posted» */
+test('shell-batch2-92 مراجعة التصميم: محاذاة رقم المستند بالبداية بالإنجليزية، والوسوم نصًا ظاهرًا، و«Approved by» محايد', { timeout: 120000 }, async () => {
+  for (const scr of ['cv', 'ds', 'je']) {
+    const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, scr, { lang: 'en', enData: true });
+    const d = await p.evaluate(() => [...document.querySelectorAll('[data-shv-row] .shv-no')].flatMap(n => [...n.querySelectorAll('.shv-code')].map(c => [Math.round(c.querySelector('bdi').getBoundingClientRect().left - n.getBoundingClientRect().left), getComputedStyle(c).textAlign])));
+    assert.ok(d.length >= 6 && d.every(([x, a]) => Math.abs(x) <= 1 && a === 'start'), scr + ': الرقم والتاريخ/المرجع من بداية الخلية ' + JSON.stringify(d));
+    assert.equal(await p.locator('[data-shv-row] .shv-no .num').count(), 0, scr + ': لا .num في خلية رقم المستند');
+    if (scr === 'ds') {
+      assert.match(await p.locator('[data-shv-row="bds1"] [data-shv-flagline]').innerText(), /^Cash handed \d{4}-\d{2}-\d{2}$/); assert.match(await p.locator('[data-shv-row="bds2"] [data-shv-flagline]').innerText(), /^Late approval — cash handed \d{4}/);
+      assert.match(await p.locator('[data-shv-kpi="pending"]').innerText(), /SAR · not deducted before approval, except cash already handed/);
+      await p.locator('[data-shv-row="bds7"] .shv-open').click(); await p.waitForSelector('#shv-rec-title'); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'Approved by: Mona'); assert.doesNotMatch(await p.locator('.shv-root').innerText(), /owner/i);
+    }
+    if (scr === 'je') {
+      assert.match(await p.locator('[data-shv-kpi="rev"]').innerText(), /^Reversing entries\s*1\s*posted$/);
+      await p.locator('[data-shv-row="bje3"] .shv-open').click(); await p.waitForSelector('#shv-rec-title'); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'Approved by: Mona');
+      assert.doesNotMatch(await p.locator('.shv-root').innerText(), /owner entry|directly/i); assert.equal(await p.locator('[data-shv-new] svg').count(), 1);
+    }
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
+test('shell-batch2-92 القيود اليدوية: المراحل والمستويات، والتوازن، والإجراءات بنوافذ المحاسبة القائمة، وقائمة «المالية والمحاسبة»', async () => {
+  const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'je');
+  assert.equal(await p.locator('[data-shv-crumb-cur]').innerText(), 'القيود اليدوية'); assert.equal(await p.locator('[data-acct-sum]').count(), 0);
+  assert.equal(await p.locator('[data-shv-row]').count(), 8, 'آخر 30 يومًا (القيد القديم قبل 45 يومًا خارجها)'); assert.match(await p.locator('[data-shv-kpi="pending"]').innerText(), /بانتظار الاعتماد\s*3[\s\S]*8,545\.00/);
+  // قرار المالك 3: «قيود عكسية» = المرحّلة وحدها (bje9)، والمعلّق bje6 خارجها — المؤشر والمرشح متطابقان
+  assert.match(await p.locator('[data-shv-kpi="rev"]').innerText(), /^قيود عكسية\s*1\s*مرحّلة$/);
+  await p.locator('[data-shv-kpi="rev"]').click(); await p.waitForTimeout(100); assert.deepEqual(await p.locator('[data-shv-row]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-row'))), ['bje9']); await p.locator('[data-shv-kpi="rev"]').click();
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: o.journalManual.map(j => (j.id === 'bje4' ? { ...j, reverses: 'bje2' } : j)) }))); await p.waitForTimeout(150);
+  assert.match(await p.locator('[data-shv-kpi="rev"]').innerText(), /^قيود عكسية\s*1\s/, 'العكسي المرفوض لا يُعد');
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: o.journalManual.map(j => (j.id === 'bje4' ? { ...j, reverses: undefined } : j)) }))); await p.waitForTimeout(150);
+  await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(100);
+  await p.locator('[data-shv-card="bje7"]').click(); await p.waitForSelector('[data-shv-status]'); assert.deepEqual(await b2Steps(p), ['appr*', 'posted']);
+  assert.match(await p.locator('[data-shv-tier]').innerText(), /2\/2[\s\S]*المالية/, 'المستوى من wfState القائم'); assert.equal(await p.locator('[data-shv-bal="ok"]').count(), 1);
+  assert.ok((await p.locator('[data-shv-log="rec"]').allInnerTexts()).some(t => /المحاسب/.test(t)), 'اعتماد المستوى في سجل النشاط');
+  const openC = async (id) => { await p.locator('.shv-bcl').click(); await p.waitForTimeout(80); await p.locator('[data-shv-card="' + id + '"]').click(); await p.waitForSelector('#shv-rec-title'); };
+  // قرار المالك 1: لا حكم «قيد المالك» من تطابق الأسماء — «اعتمده: <الاسم>» محايد، ولا شريط بلا دليل صريح
+  await openC('bje3'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'لا اعتماد وهمي'); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: منى');
+  assert.doesNotMatch(await p.locator('.shv-root').innerText(), /قيد المالك|رحّله مباشرة/);
+  await openC('bje2'); assert.equal(await p.locator('[data-shv-status]').count(), 0, 'ولا استنتاج من اختلاف الأسماء'); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: ليلى'); assert.equal(await p.locator('[data-shv-flag="reversed"]').count(), 1, 'عكسه بانتظار الاعتماد');
+  assert.equal(await p.locator('[data-shv-act="rev"]').count(), 0, 'لا عكس ثانٍ'); assert.equal(await p.locator('[data-shv-act="copy"]').count(), 1);
+  await openC('bje4'); assert.equal(await p.locator('[data-shv-exc="rejected"]').count(), 1); assert.equal(await p.locator('[data-shv-act]').count(), 0);
+  // «تعديل» قيد معلّق ⇒ نافذة القيد القائمة (تعديل قيد بانتظار الاعتماد) بلا كتابة
+  await openC('bje1'); const before = await p.evaluate(() => JSON.stringify(window.cur.journalManual));
+  await p.locator('[data-shv-act="edit"]').click(); await p.waitForTimeout(150); assert.ok(await p.locator('.modal', { hasText: 'تعديل قيد بانتظار الاعتماد' }).count() >= 1);
+  assert.equal(await p.evaluate(() => JSON.stringify(window.cur.journalManual)), before); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  await p.evaluate(() => { const x = document.querySelector('.modal .modal-x, .modal [aria-label="إغلاق"]'); x && x.click(); }); await p.waitForTimeout(100);
+  // «اعتماد وترحيل» بمسار decideJe القائم ⇒ مرحّل بالمعتمد
+  await p.locator('[data-shv-act="ok"]').click(); await p.waitForTimeout(250); const j1 = await p.evaluate(() => window.cur.journalManual.find(j => j.id === 'bje1'));
+  assert.equal(j1.status, 'posted'); assert.equal(j1.approvedBy, 'مجاهد');
+  // مسار الاعتماد المهيّأ (org.wf.je) يكتب approvals[] بـ wfApprove ⇒ دليل صريح ⇒ الشريط مكتمل، ومعه «اعتمده:» محايدًا
+  assert.ok((j1.approvals || []).length > 0, 'approvals من wfApprove'); assert.deepEqual(await b2Steps(p), ['appr+', 'posted*']); assert.equal((await p.locator('[data-shv-apprby]').innerText()).trim(), 'اعتمده: مجاهد');
+  // «قيد يدوي / افتتاحي» ⇒ نافذة القيد القائمة (بأيقونة + في النموذج كأوامر الصرف)
+  assert.equal(await p.locator('[data-shv-new] svg').count(), 1, '«جديد» في نموذج القيد بأيقونة +');
+  await p.locator('[data-shv-new]').click(); await p.waitForTimeout(150); assert.ok(await p.locator('.modal', { hasText: 'قيد محاسبي يدوي' }).count() >= 1);
+  await p.keyboard.press('Escape'); await p.evaluate(() => { const x = document.querySelector('.modal .modal-x, .modal [aria-label="إغلاق"]'); x && x.click(); }); await p.waitForTimeout(100);
+  // قائمة «المالية والمحاسبة»: بقية أقسام المركز (لا يظهر القسم الحالي) — تنقل بـ setTab القائم
+  await p.locator('[data-shv-mt="fin"]').click(); assert.deepEqual(await p.locator('[data-shv-menu="fin"] [role=menuitem]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-mi'))), ['@hub:treasury', '@hub:entities', '@hub:cardrec', '@hub:ibanctl']);
+  await p.locator('[data-shv-mi="@hub:treasury"]').click(); assert.equal(await p.evaluate(() => window.__nav), 'tab:treasury');
+  // بقية الأقسام كما هي تحت الشريط (ومعها أزرار القيد اليدوي القائمة)
+  await p.locator('[data-shv-mt="books"]').click(); await p.locator('[data-shv-mi="tb"]').click(); await p.waitForTimeout(200); assert.equal(await p.locator('[data-shv-ws]').count(), 0); assert.equal(await p.locator('[data-acct-sum]').count(), 1);
+  assert.equal(await p.locator('[data-shv-acct-acts]').count(), 1);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('shell-batch2-92 س6: بطاقات على الجوال وقائمة على الحاسوب، والمحفوظ على الجهاز يغلب، وطيّ تنبيه الخزينة على الجوال', async () => {
+  for (const scr of ['cv', 'ds', 'je']) {
+    const { p, errs, ctx } = await b2Open2({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, scr);
+    assert.equal(await p.locator('[data-shv-ws]').getAttribute('data-shv-ws'), 'kanban', scr + ': بطاقات على الجوال');
+    await p.locator('[data-shv-view="list"]').click(); await p.waitForTimeout(100); await p.reload(); await p.waitForTimeout(400); await settle(p); await b2Seed(p, true, false); await p.waitForTimeout(300);
+    await b2Go(p, scr, true); assert.equal(await p.locator('[data-shv-ws]').getAttribute('data-shv-ws'), 'list', scr + ': المحفوظ يغلب');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+  { const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'ds'); assert.equal(await p.locator('[data-shv-ws]').getAttribute('data-shv-ws'), 'list'); assert.deepEqual(errs, []); await ctx.close(); }
+  // تنبيه «يمنع قفل الشهر» (فرق توريد إغلاق) ظاهر دائمًا: موسّع على الحاسوب، ومطوي بسطر ملخّص بعدده على الجوال
+  for (const [opt, mob] of [[{ viewport: { width: 1440, height: 1000 } }, false], [{ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, true]]) {
+    const { p, errs, ctx } = await b2Open(opt, B2.trs);
+    // توريد مستلم لإغلاق مرفوض (trHeldRows القائمة) ⇒ «يمنع قفل الشهر حتى المعالجة»
+    await p.evaluate(() => window.setOps(o => ({ ...o, closings: [...o.closings, { id: 'csh', branchId: 'b1', branchName: 'عم قاسم طيبة', no: 'CL-9', date: o.closings[0].date, status: 'rejected', transferredToMainTreasury: 400, transferStatus: 'received', totalRevenue: 1000, expenses: [] }],
+      transfers: [...o.transfers, { id: 'tsh', closingId: 'csh', date: o.closings[0].date, branchId: 'b1', branchName: 'عم قاسم طيبة', amount: 400, status: 'received', referenceNo: 'TR-9' }] }))); await p.waitForTimeout(250);
+    await b2Go(p, 'ds', mob);
+    if (mob) { const b = p.locator('[data-shv-mcol-btn]'); assert.equal(await b.count(), 1); assert.match(await b.getAttribute('class'), /warn/); assert.equal((await p.locator('[data-shv-mcol-n="trheld"]').innerText()).trim(), '1', 'العدد ظاهر دائمًا');
+      assert.equal(await p.locator('[data-trheld]').count(), 0, 'مطوي'); assert.equal(await b.getAttribute('aria-expanded'), 'false'); await b.click(); await p.waitForTimeout(100); assert.equal(await p.locator('[data-trheld]').count(), 1, 'يتوسع بالنقر'); assert.match(await p.locator('[data-trheld]').innerText(), /400\.00/); }
+    else { assert.equal(await p.locator('[data-shv-mcol-btn]').count(), 0); assert.equal(await p.locator('[data-trheld]').count(), 1); }
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
+test('shell-batch2-92 الواجهة الإنجليزية: لا عربية في عناصر الواجهة للشاشات الثلاث (قائمة، بطاقات، نموذج، قوائم، مرشحات، ⋯، جديد، «i»)', { timeout: 300000 }, async () => {
+  const bad = [];
+  for (const scr of ['cv', 'ds', 'je']) for (const [opt, dev] of [[{ viewport: { width: 1440, height: 1000 } }, 'd'], [{ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, 'm']]) {
+    const { p, errs, ctx } = await b2Open2(opt, scr, { lang: 'en', enData: true }); const mob = dev === 'm';
+    const scan = async (st, sel = '.shv-root [data-shv-top], .shv-root [data-shv-ws]') => { const t = await p.evaluate((sel) => [...document.querySelectorAll(sel)].map(e => e.innerText + ' ' + [...e.querySelectorAll('[aria-label],[title],[placeholder]')].map(x => (x.getAttribute('aria-label') || '') + ' ' + (x.getAttribute('title') || '') + ' ' + (x.getAttribute('placeholder') || '')).join(' ')).join(' '), sel);
+      const m = t.match(/.{0,20}[؀-ۿ]+.{0,20}/g); if (m) bad.push(scr + '/' + dev + '/' + st + ': ' + [...new Set(m)].slice(0, 4).join(' | ')); };
+    await scan('ws'); await p.locator('[data-shv-ftog]').click(); await scan('panel'); await p.keyboard.press('Escape');
+    if (await p.locator('[data-shv-more]').count()) { await p.locator('[data-shv-more]').click(); await scan('more'); await p.keyboard.press('Escape'); }
+    if (await p.locator('[data-shv-cp] [data-shv-new][aria-haspopup]').count()) { await p.locator('[data-shv-new]').click(); await scan('new'); await p.keyboard.press('Escape'); }
+    if (mob) { await p.locator('[data-shv-burger]').click(); await scan('burger'); await p.keyboard.press('Escape'); } else for (const m of await p.locator('[data-shv-mt][aria-haspopup]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-mt')))) { await p.locator('[data-shv-mt="' + m + '"]').click(); await scan('menu-' + m); await p.keyboard.press('Escape'); }
+    await p.locator('[data-itip-btn]').first().click(); await p.waitForSelector('[data-itip-pop]'); await scan('infotip', '[data-itip-pop]'); await p.keyboard.press('Escape');
+    await p.locator('[data-shv-view="' + (mob ? 'list' : 'kanban') + '"]').click(); await scan(mob ? 'list' : 'kanban');
+    await p.evaluate(() => { [...document.querySelectorAll('[data-shv-chip] button')].forEach(x => x.click()); }); await p.waitForTimeout(120);
+    for (const id of { cv: ['bcv2', 'bcv3', 'bcv5', 'bcv1'], ds: ['bds1', 'bds2', 'bds4'], je: ['bje7', 'bje2', 'bje4', 'bje5'] }[scr]) {
+      await p.locator('[data-shv-card="' + id + '"], [data-shv-row="' + id + '"] .shv-open').first().click(); await p.waitForSelector('#shv-rec-title'); await p.waitForTimeout(100); await scan('form-' + id);
+      if (id === B2PICK[scr]) for (const t of ['note', 'att']) { await p.locator('[data-shv-ctab="' + t + '"]').click(); await scan('chatter-' + t); }
+      await p.locator('.shv-bcl').click(); await p.waitForTimeout(80); }
+    if (errs.length) bad.push(scr + ' ' + errs[0]); await ctx.close();
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
+
+test('shell-batch2-92 أهداف اللمس 44px داخل الشاشات الثلاث (حاسوب وجوال)', { timeout: 300000 }, async () => {
+  const bad = [];
+  for (const scr of ['cv', 'ds', 'je']) for (const [opt, dev] of [[{ viewport: { width: 1440, height: 1000 } }, 'd'], [{ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, 'm']]) {
+    const { p, errs, ctx } = await b2Open2(opt, scr);
+    const m = async (st) => { const r = await p.evaluate(() => { const out = []; for (const el of document.querySelectorAll('[data-shv-ws] button, [data-shv-ws] input, [data-shv-top] button')) { const t = el.matches('input[type=checkbox],input[type=radio]') ? (el.closest('label') || el) : el; const b = t.getBoundingClientRect(); if (!b.width) continue; if (b.width < 43.5 || b.height < 43.5) out.push((t.getAttribute('aria-label') || t.innerText || t.className).trim().slice(0, 24) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height)); } return [...new Set(out)]; }); r.forEach(x => bad.push(scr + '/' + dev + '/' + st + ': ' + x)); };
+    await m('ws'); await p.locator('[data-shv-card="' + B2PICK[scr] + '"], [data-shv-row="' + B2PICK[scr] + '"] .shv-open').first().click(); await p.waitForSelector('#shv-rec-title'); await m('form');
+    if (errs.length) bad.push(scr + ' ' + errs[0]); await ctx.close();
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
+
+test('shell-batch2-92 لا تجاوز داخلي: الشاشات الثلاث × قائمة/بطاقات/نموذج × عربي/إنجليزي على 390 و320 — حدود .shv-ws/.shv-top/.shv-sheet/البطاقات', { timeout: 600000 }, async () => {
+  const bad = [];
+  for (const lang of ['ar', 'en']) for (const w of [390, 320]) for (const scr of ['cv', 'ds', 'je']) {
+    const { p, errs, ctx } = await b2Open2({ ...devices['iPhone 13'], viewport: { width: w, height: 844 } }, scr, { lang, enData: lang === 'en' }); const tag = lang + '/' + w + '/' + scr;
+    const chk = async (st) => (await shvBounds(p)).forEach(x => bad.push(tag + '/' + st + ': ' + x));
+    const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (over > 2) bad.push(tag + ' تجاوز الصفحة ' + over);
+    await p.locator('[data-shv-view="list"]').click(); await p.waitForTimeout(120); await chk('list');
+    await p.locator('[data-shv-view="kanban"]').click(); await p.waitForTimeout(120); await chk('kanban');
+    await p.evaluate(() => { [...document.querySelectorAll('[data-shv-chip] button')].forEach(x => x.click()); }); await p.waitForTimeout(120);
+    for (const id of { cv: ['bcv2', 'bcv3', 'bcv5'], ds: ['bds1', 'bds2'], je: ['bje7', 'bje2'] }[scr]) {
+      await p.locator('[data-shv-card="' + id + '"]').click(); await p.waitForSelector('#shv-rec-title'); await p.waitForTimeout(200); await chk('form-' + id); await p.locator('.shv-bcl').click(); await p.waitForTimeout(100); }
+    if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close();
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});
+
+test('shell-batch2-92 لقطات قبل/بعد: الشاشات الثلاث × عربي/إنجليزي × 1440/390 × فاتح/داكن', { timeout: 900000, skip: !process.env.SHELL92_SHOTS }, async () => {
+  const D = b2Shots(); const bad = [];
+  const devs = [['desktop-1440', { viewport: { width: 1440, height: 1000 } }], ['mobile-390', { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }]];
+  const full = async (p, file) => { const vp = p.viewportSize(); const h = await p.evaluate(() => Math.ceil(document.getElementById('r').scrollHeight + 48)); await p.setViewportSize({ width: vp.width, height: Math.max(vp.height, Math.min(h, 6000)) }); await p.waitForTimeout(150); await p.screenshot({ path: path.join(D, file) }); await p.setViewportSize(vp); await p.waitForTimeout(80); };
+  const legacy = { cv: async (p) => { await p.locator('[data-tabcv]').click(); await p.waitForTimeout(200); }, ds: async (p) => { await p.locator('.row button.btn.sm', { hasText: /^أوامر الصرف|^Disbursement orders/ }).first().click(); await p.waitForTimeout(200); },
+    je: async (p) => { await p.locator('button', { hasText: /^قيود بانتظار الاعتماد|^Entries awaiting approval|awaiting approval \(/ }).first().click().catch(() => {}); await p.waitForTimeout(200); } };
+  for (const lang of ['ar', 'en']) for (const [dev, opt] of devs) for (const mode of ['light', 'dark']) {
+    const tag = dev + '-' + lang + '-' + mode; const mob = dev === 'mobile-390';
+    for (const scr of ['cv', 'ds', 'je']) {
+      // قبل (المفتاح مطفأ): الشاشة القديمة نفسها (القيود: نافذة «قيود بانتظار الاعتماد» فوق القيود اليومية)
+      { const { p, ctx } = await b2Open(opt, scr === 'je' ? B2.acct : B2.trs, { on: false, lang, dark: mode === 'dark', enData: lang === 'en' }); await legacy[scr](p); await full(p, 'before-' + scr + '-' + tag + '.png'); await ctx.close(); }
+      // بعد: القائمة أو البطاقات (الافتراضي بحسب الجهاز)، ثم الأخرى، ثم النموذج
+      const { p, errs, ctx } = await b2Open2(opt, scr, { lang, dark: mode === 'dark', enData: lang === 'en' });
+      const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (over > 2) bad.push(tag + ' ' + scr + ' تجاوز ' + over);
+      const v0 = await p.locator('[data-shv-ws]').getAttribute('data-shv-ws'); await full(p, 'after-' + scr + '-' + v0 + '-' + tag + '.png');
+      const v1 = v0 === 'list' ? 'kanban' : 'list'; await p.locator('[data-shv-view="' + v1 + '"]').click(); await p.waitForTimeout(150); await full(p, 'after-' + scr + '-' + v1 + '-' + tag + '.png');
+      await p.locator(v1 === 'list' ? '[data-shv-row="' + B2PICK[scr] + '"] .shv-open' : '[data-shv-card="' + B2PICK[scr] + '"]').click(); await p.waitForSelector('#shv-rec-title'); await p.waitForTimeout(250);
+      await full(p, 'after-' + scr + '-form-' + tag + '.png');
+      if (errs.length) bad.push(tag + ' ' + scr + ' ' + errs[0]); await ctx.close();
+    }
+    // إطارا الخزينة والمحاسبة: القائمة العلوية مفتوحة
+    for (const [k, h, m] of [['trs', B2.trs, 'docs'], ['acct', B2.acct, 'daily']]) { const { p, ctx } = await b2Open(opt, h, { lang, dark: mode === 'dark', enData: lang === 'en' });
+      if (mob) await p.locator('[data-shv-burger]').click(); else await p.locator('[data-shv-mt="' + m + '"]').click(); await p.waitForTimeout(150);
+      await p.screenshot({ path: path.join(D, 'after-' + k + '-topmenu-' + tag + '.png') }); await ctx.close(); }
+  }
+  assert.deepEqual(bad, [], bad.join('\n'));
 });
