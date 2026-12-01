@@ -1,9 +1,9 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect, useRef } from 'react';
 import { Fingerprint, ShieldCheck, Clock, Camera, Lock, Trash2, QrCode, Check } from 'lucide-react';
-import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, qrSvg, sha, today, uid } from '../../App.jsx';
+import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, qrSvg, sha, uid } from '../../App.jsx';
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
-import { attDay, attNextType, attKioskPlan, attLongOuts, hrCentralOf, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
+import { attDay, attToday, attNextType, attKioskPlan, attLongOuts, hrCentralOf, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Attendance({ org, ops, me, myBranches, commit, say }) {
@@ -212,8 +212,9 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   // --- سجل الحضور ---
   const [logBranch, setLogBranch] = useState('');
   const [logEmp, setLogEmp] = useState('');
-  const [logFrom, setLogFrom] = useState(today());
-  const [logTo, setLogTo] = useState(today());
+  // v56.87 (إصلاح v56.83): الافتراضي يوم الرياض كالمرشح (attDay) — today() بيوم الجهاز كان يخفي أحداث 00:00–03:00 بالرياض على جهاز بتوقيت آخر
+  const [logFrom, setLogFrom] = useState(attToday());
+  const [logTo, setLogTo] = useState(attToday());
   const branchIds = branches.map(b => b.id);
   const heldOf = hrDelHeldFn(org, ops, hrCentralOf(org));   // v56.83: مخزّن بالشهر لصفوف السجل
   const longOf = attLongOuts(events);   // v56.83: انصراف يُغلق وردية أطول من 12 ساعة ⇒ «للمراجعة»

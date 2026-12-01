@@ -1,11 +1,12 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { Clock, Wallet, AlertTriangle, Fingerprint, Scale, Printer, Download, Check } from 'lucide-react';
-import { Kpi, LOCK_MSG, ROLES, defaultHrPolicies, makeXlsx, money, nowISO, otFromAttendance, otRateOf, periodLocked, printA4, rolePost, sum, today, uid } from '../../App.jsx';
+import { Kpi, LOCK_MSG, ROLES, defaultHrPolicies, makeXlsx, money, nowISO, otFromAttendance, otRateOf, periodLocked, printA4, rolePost, sum, uid } from '../../App.jsx';
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
+import { attToday } from '../../App.jsx';   // v56.87: شهر الرياض افتراضيًا (كشهر الوردية attMonth)
 
 export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
-  const [month, setMonth] = useState(today().slice(0, 7));
+  const [month, setMonth] = useState(attToday().slice(0, 7));   // v56.87 (إصلاح v56.83): لا شهر الجهاز
   const [bf, setBf] = useState('');
   const [edit, setEdit] = useState({});            // empId → {hours, note}
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;

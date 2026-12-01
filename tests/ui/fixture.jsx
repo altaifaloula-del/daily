@@ -64,6 +64,7 @@ function Live() {
   const oRef = React.useRef(o); oRef.current = o; const setO2 = (v) => { oRef.current = typeof v === 'function' ? v(oRef.current) : v; setO(oRef.current); }; const [who, setWho] = React.useState(b || 'admin'); window.as = setWho;
   const [g, setG] = React.useState(org); window.curOrg = g; window.setOps = setO2; window.setOrg = setG;   // v39.0: حقن بيانات للاختبار
   M.lypSetOn && M.lypSetOn(g);   // v56.37: كما في PlatformApp — مفتاح فصل أسماء الولاء
+  const [pu, setPu] = React.useState(base.pulse); window.setPulse = setPu;   // shell-proto-87: سجل تدقيق تجريبي لسجل النشاط
   const itOn = infoTipsOn(g); React.useLayoutEffect(() => { if (itOn || !location.hash.includes('&itip')) setInfoTips(itOn); }, [itOn]);   // v56.86 كما في PlatformApp
   const [hv, setHv] = React.useState(c); window.hub = setHv;   // تنقّل بين المراكز مع بقاء البيانات
   // v56.0 (GAP-018): window.__cloudDown يحاكي تعذّر الوصول للسحابة (الحفظ يفشل بصدق كما في writeOps دون اتصال)
@@ -78,7 +79,7 @@ function Live() {
   const commitOrg = async (fn, log) => { try { const nx = fn(JSON.parse(JSON.stringify(g))); setG(nx); if (log) (window.__orgLog = window.__orgLog || []).push(log); return true; } catch (e) { window.lastErr = e.message; return false; } };
   const myB = ME[who].branchId ? B.filter(x => x.id === ME[who].branchId) : B;   // فريق الفرع يرى فرعه فقط
   const ov = M.fiLive(o);   // v56.79: كما ops في PlatformApp — الملغى خارج الشاشات (بلا ملغى المرجع نفسه)
-  const P = { ...base, myBranches: myB, branches: myB, org: g, ops: ov, scoped: ov, me: ME[who], commit, commitOrg, invIntent: hv ? { v: hv, ts: 1 } : null, acctIntent: a === 'Accounting' && hv ? { v: hv, ts: 1 } : null };
+  const P = { ...base, pulse: pu, myBranches: myB, branches: myB, org: g, ops: ov, scoped: ov, me: ME[who], commit, commitOrg, invIntent: hv ? { v: hv, ts: 1 } : null, acctIntent: a === 'Accounting' && hv ? { v: hv, ts: 1 } : null };
   return React.createElement(React.Fragment, null, React.createElement(M[a], { key: who, ...P, ...(a === 'Hub' ? { hubId: hv.split(':')[0], view: hv.split(':')[1] } : {}) }),
     React.createElement(M.DocPeekHost, { org: g, ops: o }), React.createElement(M.VoiceSearchHost, { lang: 'ar' }));   // v47.5 المضيفان العامّان كما في القشرة
 }

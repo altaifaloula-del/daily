@@ -18,10 +18,17 @@ import { canEditRec, autoCfgOf, poSuggestions, DocLink, RowGrip, moveIdx, projLi
 import { cloud, bfKey } from '../../storage';
 import { ExpImport } from './ExpImport.jsx';   // v53.1
 import { PurchaseCfgEditor } from './PurchaseCfg.jsx';   // v56.74 نموذج إعدادات المشتريات (مشترك مع إعدادات التطبيق)
+import { SupInvApp } from '../shell/SupInvApp.jsx';
+import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «واجهة العمل v2» (shell-proto-87) — لا يُرسم إلا مع shell
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
-export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, setTab: goTab, billOnly }) {
-  const [tab, setTab] = useState('inv');
+export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, setTab: goTab, billOnly, shell, pulse }) {
+  // shell (نموذج «واجهة العمل v2» فقط): { tab, onTab } — التبويب من شريط القوائم العلوي. بدونه كما كان حرفيًا.
+  const [tab0, setTab0] = useState('inv');
+  const tab = (shell && shell.tab) || tab0, setTab = (shell && shell.onTab) || setTab0;
+  /** شرح طويل: فقرة كما كانت، ومع shell سطر «عنوان + i» (التحذيرات والمبالغ تبقى ظاهرة دائمًا) */
+  const expl = (title, children, style) => { const pk = (x) => (x && typeof x === 'object' && !React.isValidElement(x) && 'ar' in x ? x : { ar: x, en: x });
+    const T = pk(title), B = pk(children); return shell ? <ExplainRow title={shvL(T.ar, T.en)}>{shvL(B.ar, B.en)}</ExplainRow> : <div className="note" style={style}>{B.ar}</div>; };
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [pay, setPay] = useState(null); const [pdn, setPdn] = useState(null); const [disc, setDisc] = useState('');   // v47.4 الإشعار المدين للمشتريات والخصم المكتسب
   const [amt, setAmt] = useState(0);
@@ -1002,8 +1009,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
 
   return (
     <div className="grid" style={{ gap: 14 }}>
-      {/* شريط التطبيق — v9.4 */}
-      <div className="abar">
+      {/* شريط التطبيق — v9.4 (مع shell: شريط القوائم العلوي بدله) */}
+      {!shell && <div className="abar">
         <div className="abar-id"><span className="abar-ic"><Truck size={17} /></span>الموردون والمشتريات<small>الفواتير والالتزامات · سجل الموردين · أوامر الشراء</small></div>
         <div className="abar-sp" />
         <div className="abar-dd">
@@ -1017,22 +1024,33 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             </div>
           </>)}
         </div>
-      </div>
+      </div>}
 
-      <SectionNav label="الفواتير والأوامر" cur={tab} onPick={setTab} items={[{ id: 'inv', ar: 'فواتير الموردين الآجلة', icon: FileText }, { id: 'fx', ar: 'إيجارات وفواتير الفروع', icon: Building2 }, { id: 'po', ar: 'أوامر الشراء', icon: ClipboardCheck, badge: (canPay && reqsPending.length) || null }]}
+      {!shell && <SectionNav label="الفواتير والأوامر" cur={tab} onPick={setTab} items={[{ id: 'inv', ar: 'فواتير الموردين الآجلة', icon: FileText }, { id: 'fx', ar: 'إيجارات وفواتير الفروع', icon: Building2 }, { id: 'po', ar: 'أوامر الشراء', icon: ClipboardCheck, badge: (canPay && reqsPending.length) || null }]}
         extra={<>{goTab && roleHasTab(me, 'partners') && <button className="btn sm gh" onClick={() => goTab('partners')}><Users size={14} />الموردون ← جهات الاتصال</button>}
           {canPay && <button className="btn sm pri" onClick={() => setNewInv({ supplierId: suppliers[0]?.id || '', invoiceNo: '', taxable: !!(org.taxCfg || {}).enabled, date: today(), dueDate: today(), branchId: '', lines: [invLine()] })}><Plus size={14} />فاتورة توريد جديدة</button>}
           {canPay && <button className="btn sm" data-svc onClick={() => setSvc({ supplierId: suppliers[0]?.id || '', invoiceNo: '', date: today(), dueDate: today(), branchId: '', lines: [svcLine()] })}><Plus size={14} />فاتورة خدمات ومصروفات</button>}
-          {canPay && <button className="btn sm gh" data-xiopen onClick={() => setXi(true)}><Upload size={14} />استيراد من Excel</button>}</>} />
-      <div className="grid g4">
+          {canPay && <button className="btn sm gh" data-xiopen onClick={() => setXi(true)}><Upload size={14} />استيراد من Excel</button>}</>} />}
+      {!(shell && tab === 'inv') && <div className="grid g4">
         <Kpi label="مستحقات الموردين" value={money(outstanding)} sub={`${allInvs.filter(i => remOf(i) > 0).length} فاتورة مفتوحة (منها ${clInvs.filter(v => cRem(v) > 0).length} من الورديات)`} icon={Truck} color="#D9A83E" />
         <Kpi label="متأخرة عن الاستحقاق" value={money(sum(overdue, remOf))} sub={`${overdue.length} فاتورة`} icon={AlertTriangle} color="#D9544D" />
         <Kpi label="التزامات الشهر الثابتة" value={money(sum(fixed, fxTotal))} sub={`${fixed.length} فرع`} icon={Building2} color="#5B93C4" />
         <Kpi label="غير المسدد من الثابتة" value={money(sum(fixed.filter(f => !f.isPaid), fxTotal))} icon={CalendarDays} color="#E0A458" />
-      </div>
+      </div>}
+      {shell && tab === 'inv' && <SupInvApp org={org} ops={ops} me={me} pulse={pulse} rows={allInvs} remOf={remOf} paidOf={paidOf} pmLabel={(k) => PM_AR[k] || k} canPay={canPay}
+        canEdit={(i) => !!invEditable(i)} canCopy={(i) => i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.supDebit}
+        canPdn={(i) => i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.cur}
+        onNew={() => setNewInv({ supplierId: suppliers[0]?.id || '', invoiceNo: '', taxable: !!(org.taxCfg || {}).enabled, date: today(), dueDate: today(), branchId: '', lines: [invLine()] })}
+        onNewSvc={() => setSvc({ supplierId: suppliers[0]?.id || '', invoiceNo: '', date: today(), dueDate: today(), branchId: '', lines: [svcLine()] })}
+        onImport={() => setXi(true)} onPrintOpen={printInvs}
+        onPay={(i) => { const rem = remOf(i); setPay(i); setAmt(rem); if (i.cur) setFxPay({ fc: String(fxRemFc(i)), rate: lastRate(i.cur) || String(i.fxRate || '') }); }}
+        onPdn={(i) => setPdn({ inv: i, dir: 'red', date: today(), no: '', reason: '', net: '', taxable: taxOf(i), acc: i.accCode || '5198' })}
+        onEdit={editInv} onCopy={copyInv} goTab={goTab}
+        kpis={{ outstanding, openN: allInvs.filter(i => remOf(i) > 0).length, overdue: sum(overdue, remOf), overdueN: overdue.length, fixed: sum(fixed, fxTotal), fixedN: fixed.length,
+          fixedUnpaid: sum(fixed.filter(f => !f.isPaid), fxTotal), onFixed: () => setTab('fx') }} canPartners={!!(goTab && roleHasTab(me, 'partners'))} canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} />}
 
 
-      {tab === 'inv' && (
+      {tab === 'inv' && !shell && (
         <div className="card">
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
             <input className="inp" style={{ maxWidth: 320 }} placeholder="بحث برقم الفاتورة أو المورد أو رقم القيد أو الدفعة (IMP-)…" value={invQ} onChange={e => setInvQ(e.target.value)} />
@@ -1402,7 +1420,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {(() => { const net = ret.po.lines.reduce((a, l, i) => a + Math.min(Number(ret.qtys[i]) || 0, Math.max(0, (Number(l.received) || 0) - (Number(l.returned) || 0))) * (Number(l.price) || 0), 0);
             const vat = (org.taxCfg || {}).enabled && ret.taxable !== false ? net * ((Number((org.taxCfg || {}).rate) || 15) / 100) : 0;
             return net > 0 ? <div className="mono-b" style={{ margin: '6px 0' }}><span style={{ fontSize: 12 }}>الإشعار الدائن</span><span className="num">{money(net)}{vat ? ' + ض ' + money(vat) + ' = ' + money(net + vat) : ''}</span></div> : null; })()}
-          <div className="note">يُخرج الأصناف من المستودع بتكلفة شرائها، ويُخفّض ذمة المورد وضريبة المدخلات، ويُطبَّق على رصيد فاتورة الاستلام.</div>
+          {expl({ ar: 'أثر المرتجع على القيود', en: 'Effect of the return on the entries' }, { ar: 'يُخرج الأصناف من المستودع بتكلفة شرائها، ويُخفّض ذمة المورد وضريبة المدخلات، ويُطبَّق على رصيد فاتورة الاستلام.', en: 'Removes the items from the warehouse at their purchase cost, reduces the supplier payable and input VAT, and is applied to the balance of the receipt bill.' })}
         </Modal>
       )}
 
@@ -1470,7 +1488,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             {use && <div className="hint" data-svc-rcmcalc>{money(g)} × {rcmRate(org)}% = <b className="num">{money(Math.round(g * rcmRate(org)) / 100)}</b> — مدين {svc.rcmNr ? 'المصروف' : '1501'} / دائن 2301 بتاريخ الفاتورة وبلا أثر نقدي</div>}
           </div>); })()}
           {PayBox(svc, setSvc, k.gross, svc.cur)}
-          <div className="note">كل بند يُقيَّد على حسابه المختار، وضريبة المدخلات للبنود الخاضعة، والإجمالي إلى ح/ المورد (آجل) ويظهر في كشفه وأعمار ديونه ويُسدَّد من «سداد».</div>
+          {expl({ ar: 'كيف تُقيَّد الفاتورة', en: 'How the bill is posted' }, { ar: 'كل بند يُقيَّد على حسابه المختار، وضريبة المدخلات للبنود الخاضعة، والإجمالي إلى ح/ المورد (آجل) ويظهر في كشفه وأعمار ديونه ويُسدَّد من «سداد».', en: 'Each line is posted to its chosen account, input VAT for taxable lines, and the total to the supplier account (on credit); it appears on the supplier statement and aging and is paid from «Pay».' })}
         </Modal>); })()}
 
       {recv && (
@@ -1512,7 +1530,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {(() => { const net = recv.po.lines.reduce((s2, l, i) => s2 + (Number(recv.qtys[i]) || 0) * (Number(l.price) || 0), 0); const vat = (org.taxCfg || {}).enabled && recv.taxable !== false ? net * ((Number((org.taxCfg || {}).rate) || 15) / 100) : 0;
             return net > 0 && !inspectOn ? <div className="mono-b" style={{ margin: '6px 0' }}><span style={{ fontSize: 12 }}>فاتورة المورد التي ستُنشأ تلقائيًا</span><span className="num">{money(net)}{vat ? ' + ض ' + money(vat) + ' = ' + money(net + vat) : ''}</span></div> : null; })()}
           {inspectOn ? <div className="note" data-grnnote>مسار الفحص مفعّل: يُسجَّل الاستلام بانتظار الفحص — لا يدخل المخزون ولا تُنشأ فاتورة حتى يفحصه شخص غير المستلم، ثم تُحوَّل الكميات المقبولة إلى فاتورة برقم فاتورة المورد.</div> :
-          <div className="note">الأصناف المخزنية تدخل المستودع المختار بدفعتها وتاريخ انتهائها، وتُحدَّث تكلفتها بالمتوسط المرجّح، وتُنشأ فاتورة المورد بأسعار أمر الشراء مع استحقاق حسب شروط المورد.{pcfg.perpetualFrom ? ' القيد: من ح/ المخزون إلى ح/ المورد (جرد مستمر).' : ''}</div>}
+          expl({ ar: 'أثر الاستلام على المخزون والقيود', en: 'Effect of the receipt on stock and entries' }, { ar: <>الأصناف المخزنية تدخل المستودع المختار بدفعتها وتاريخ انتهائها، وتُحدَّث تكلفتها بالمتوسط المرجّح، وتُنشأ فاتورة المورد بأسعار أمر الشراء مع استحقاق حسب شروط المورد.{pcfg.perpetualFrom ? ' القيد: من ح/ المخزون إلى ح/ المورد (جرد مستمر).' : ''}</>, en: <>Stocked items enter the chosen warehouse with their batch and expiry date, their cost is updated by weighted average, and the supplier bill is created at the purchase-order prices, due per the supplier terms.{pcfg.perpetualFrom ? ' Entry: Dr inventory / Cr supplier (perpetual inventory).' : ''}</> })}
         </Modal>
       )}
 

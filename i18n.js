@@ -1188,6 +1188,8 @@ Object.assign(EN, {
 "تحليل التعادل وتكلفة الطعام": "Break-even & food cost",
 "كم مبيعات تحتاج لتغطية تكاليفك؟ ونِسَب تكلفة الطعام والعمالة — من أرقام": "How much in sales do you need to cover your costs? And food and labor cost ratios — from the figures of",
 "نقطة التعادل (شهري)": "Break-even (monthly)",
+"لا إيراد مسجّل في": "No revenue recorded in",   // v56.87: حالة الشهر بلا إيراد (أول كل شهر افتراضيًا)
+"— اختر شهرًا فيه إغلاقات معتمدة.": "— choose a month with approved closings.",
 "لتغطية التكاليف الثابتة": "to cover fixed costs",
 "نقطة التعادل (يومي)": "Break-even (daily)",
 "30 يوم تشغيل": "30 operating days",
