@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { Stamp, ClipboardCheck, FileText, Check, Trash2, Plus } from 'lucide-react';
-import { Field, ROLES, TRAIN_STATUS_AR, activeTrainingRecord, defaultHrPolicies, defaultTrainingPrograms, isoD, nowISO, programRequiredFor, today, trainingExpiryOf, trainingStatusNow, uid } from '../../App.jsx';
+import { Field, ROLES, TRAIN_STATUS_AR, activeTrainingRecord, defaultHrPolicies, defaultTrainingPrograms, isoD, nowISO, programRequiredFor, attToday, trainingExpiryOf, trainingStatusNow, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Training({ org, ops, me, myBranches, commit, commitOrg, say }) {
@@ -13,7 +13,7 @@ export function Training({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const pol = { ...defaultHrPolicies(), ...(org.hrPolicies || {}) };
   const alertDays = Number(pol.trainingExpiryAlertDays) || 30;
   const programs = (org.trainingPrograms && org.trainingPrograms.length) ? org.trainingPrograms : defaultTrainingPrograms();
-  const td = today();
+  const td = attToday();
 
   const [view, setView] = useState('records');
   const [branchId, setBranchId] = useState((branches[0] || {}).id || '');

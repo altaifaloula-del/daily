@@ -1,9 +1,9 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo } from 'react';
 import { ClipboardCheck, CalendarDays, Landmark, Plus, Bell, Users, Wallet, Check, Eye, Printer, LogIn , AlertTriangle } from 'lucide-react';
-import { Field, Kpi, LEAVE_TYPES, LOCK_MSG, Modal, Num, ROLES, SectionNav, eosYears, isoD, leaveBalance, leaveDeductPlan, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, money, monthEnd, nowISO, periodLocked, sum, today, uid,
+import { Field, Kpi, LEAVE_TYPES, LOCK_MSG, Modal, Num, ROLES, SectionNav, eosYears, isoD, leaveBalance, leaveDeductPlan, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, money, monthEnd, nowISO, periodLocked, sum, attToday, uid,
   lvReturnPlan, lvTrack, leaveSignDoc, sigBlockHtml, printA4, escH, SIGN_DOC_AR } from '../../App.jsx';
-import { lrUnpaidOn, lvLateSplit, lvUnpaidFor, lvArt80Txt } from '../../App.jsx';   // v56.44 H1
+import { lrUnpaidOn, lvLateSplit, lvUnpaidFor, lvArt80Txt, lvUnpaidMonths, lvYmLbl, fiPaidMonth } from '../../App.jsx';   // v56.44 H1 · v56.88 الشهر السابق حتى صرف رواتبه
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -18,13 +18,13 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const reqs = (ops.leaveRequests || []).filter(r => central || brIds.includes(r.branchId)).slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   const [tab, setTab] = useState('req'); const [st, setSt] = useState('pending');
   const [f, setF] = useState(null); const [opF, setOpF] = useState(null); const [lvStart, setLvStart] = useState(null);
-  const [month, setMonth] = useState(today().slice(0, 7));
+  const [month, setMonth] = useState(attToday().slice(0, 7));
   // v56.13: تفاصيل الإجازة وتتبعها بعد الاعتماد، ودورة الإجازة الموقّعة (مباشرة العمل) — المفتاح في سياسات الموارد البشرية
   const flow = !!((org.hrPolicies || {}).leaveFlow);
   const isMgr = central || ['branch_manager', 'regional_manager'].includes(me.role);
   const [viewId, setViewId] = useState(null); const [rf, setRf] = useState(null);
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-  const td = today();
+  const td = attToday();
   const LV = useMemo(() => lvState(ops), [ops]);
   const lvLines = useMemo(() => (LV.open && month >= LV.from) ? lvAccrualLines(org, ops, monthEnd(month)) : [], [org, ops, month, LV]);
   const lvTotal = r2(Object.values(LV.bal).reduce((a, v) => a + v, 0));
@@ -171,9 +171,16 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
     <div className="grid" style={{ gap: 12 }}>
       <SectionNav label="أقسام الإجازات" cur={tab} onPick={setTab} items={[{ id: 'req', ar: 'الطلبات', icon: ClipboardCheck, badge: pendN || null }, { id: 'bal', ar: 'الأرصدة', icon: CalendarDays }, central && { id: 'prov', ar: 'المخصص في الدفاتر', icon: Landmark }]}
         extra={<button className="btn sm pri" onClick={() => setF({ employeeId: (emps[0] || {}).id || '', type: 'annual', from: td, to: td, reason: '' })}><Plus size={14} />طلب إجازة</button>} />
-      {(() => { const U = lvUnpaidFor(ops, td.slice(0, 7), central ? null : brIds); return U.length ? <div className="card" data-lr-unpaid>
+      {(() => { const cur = td.slice(0, 7), bIds = central ? null : brIds;
+        // v56.88 (قرار المالك 2026-12-01): الشهر السابق (باسمه) مع الحالي حتى يُسجَّل صرف رواتبه (fiPaidMonth كتحذير الخصم أعلاه)، ثم الحالي وحده
+        const G = lvUnpaidMonths(td, m => fiPaidMonth(ops, m)).map(m => ({ m, U: lvUnpaidFor(ops, m, bIds) })).filter(g => g.U.length);
+        return G.length ? <div className="card" data-lr-unpaid>
         <div className="card-t" style={{ marginBottom: 6 }}><AlertTriangle size={15} color="var(--amber)" />غياب بلا أجر — لمراجعة مُعدّ الرواتب (لا خصم آلي)</div>
-        {U.map(x => <div key={x.leaveId} className="me-row"><span className="me-a"><b>{x.employeeName} · هذا الشهر {x.daysInMonth} يوم (الإجمالي {x.days})</b><small>{x.from} ← {x.to} · {x.branchName}{x.art80 ? ' · ' + lvArt80Txt(x) : ''}</small></span>{x.art80 && <span className={'badge ' + (x.art80 === 'exceed' ? 'b-rose' : 'b-amber')}>المادة 80</span>}</div>)}
+        {G.map(({ m, U }) => <div key={m} data-lr-unpaid-month={m}>
+          <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 8, marginBottom: 2 }}><b style={{ fontSize: 12.5 }}>{lvYmLbl(m)}</b>
+            <span className={'badge ' + (m === cur ? 'b-dim' : 'b-amber')} style={{ whiteSpace: 'normal' }}>{m === cur ? 'الشهر الحالي' : 'الشهر السابق — لم يُسجَّل صرف رواتبه بعد'}</span></div>
+          {U.map(x => <div key={x.leaveId + '|' + m} className="me-row"><span className="me-a"><b>{x.employeeName + (m === cur ? ' · هذا الشهر ' + x.daysInMonth : ' · ' + lvYmLbl(m) + ': ' + x.daysInMonth) + ' يوم (الإجمالي ' + x.days + ')'}</b><small>{x.from + ' ← ' + x.to + ' · ' + x.branchName}{x.art80 ? ' · ' : ''}{x.art80 ? lvArt80Txt(x) : ''}</small></span>{x.art80 && <span className={'badge ' + (x.art80 === 'exceed' ? 'b-rose' : 'b-amber')} style={{ alignSelf: 'flex-start' }}>المادة 80</span>}</div>)}
+        </div>)}
       </div> : null; })()}
       <div className="grid g4">
         <Kpi label="طلبات بانتظار الاعتماد" value={String(pendN)} sub={canDecide ? 'قرارك مطلوب' : 'لدى الإدارة'} icon={Bell} color="#E0A458" />

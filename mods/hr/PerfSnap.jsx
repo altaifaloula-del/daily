@@ -1,15 +1,15 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Lock, AlertTriangle, Download, X } from 'lucide-react';
-import { ROLES, defaultHrPolicies, frozenSnapshotFor, hrScoreFor, makeXlsx, nowISO, today, uid } from '../../App.jsx';
+import { ROLES, defaultHrPolicies, frozenSnapshotFor, hrScoreFor, makeXlsx, nowISO, attToday, uid } from '../../App.jsx';
 
 export function PerfSnap({ org, ops, me, myBranches, commit, say }) {
   const role = ROLES[me.role] || {};
   const isAll = role.scope === 'all';
   const canFreeze = isAll;                 // التجميد: أدوار المركز
   const canUnlock = !!role.admin;          // فكّ التجميد: مسؤول النظام/الإدارة العليا فقط
-  const td = today();
-  const [ym, setYm] = useState(() => today().slice(0, 7));
+  const td = attToday();
+  const [ym, setYm] = useState(() => attToday().slice(0, 7));
   const ymLabel = (y) => { const [Y, M] = String(y).split('-').map(Number); return isNaN(Y) ? y : new Date(Y, M - 1, 1).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' }); };
   const bName = (id) => ((org.branches || []).find(b => b.id === id) || {}).name || '';
   const snaps = ((ops.hrScoreSnapshots || [])).slice().sort((a, b) => (a.ym < b.ym ? 1 : -1));

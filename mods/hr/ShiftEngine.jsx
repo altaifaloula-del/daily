@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { Clock, CalendarDays, ShieldCheck, ArrowLeftRight, Send, Plus, Trash2, Check, X } from 'lucide-react';
-import { Field, HR_WEEK_DAYS, Modal, ROLES, defaultHrPolicies, isoD, nowISO, onLeave, today, uid } from '../../App.jsx';
+import { Field, HR_WEEK_DAYS, Modal, ROLES, defaultHrPolicies, isoD, nowISO, onLeave, uid } from '../../App.jsx';
 import { attEvsOn, attMin, attToday } from '../../App.jsx';   // v56.83 (قرار المالك 3): يوم الوردية (الإقران) بتوقيت الرياض
 
 export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }) {
@@ -30,7 +30,7 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
   const dDay = (ds) => new Date(ds + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' });
   const parseHM = (t) => { const [h, m] = String(t || '00:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 
-  const [weekStart, setWeekStart] = useState(() => today());
+  const [weekStart, setWeekStart] = useState(() => attToday());
   const D7 = [0, 1, 2, 3, 4, 5, 6];
   const days = D7.map(i => addDays(weekStart, i));
 

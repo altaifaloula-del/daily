@@ -2,13 +2,13 @@
 import React, { useState } from 'react';
 import { FileBarChart, Printer, Download, LayoutDashboard, Fingerprint, Coins, CheckCircle2, TrendingUp, BarChart3 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } from 'recharts';
-import { Kpi, chartTone, hrAttendanceDetail, hrEmpStats, hrScoreFor, makeXlsx, money, printA4, today } from '../../App.jsx';
+import { Kpi, chartTone, hrAttendanceDetail, hrEmpStats, hrScoreFor, makeXlsx, money, printA4, attToday } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
   const branches = (myBranches || []).filter(b => b.isActive !== false);
   const [view, setView] = useState('dash');
-  const [ym, setYm] = useState(() => today().slice(0, 7));
+  const [ym, setYm] = useState(() => attToday().slice(0, 7));
   const [branchId, setBranchId] = useState('');
   const ymAdd = (y, n) => { const [Y, M] = y.split('-').map(Number); const d = new Date(Y, M - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   const ymLabel = (y) => { const [Y, M] = String(y).split('-').map(Number); return isNaN(Y) ? y : new Date(Y, M - 1, 1).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' }); };

@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { Star, Settings, BarChart3, Fingerprint, Plus, Check, Trash2, Eye, X } from 'lucide-react';
-import { Field, ROLES, defaultHrPolicies, defaultPointsRules, isoD, nowISO, onLeave, sha, today, uid } from '../../App.jsx';
+import { Field, ROLES, defaultHrPolicies, defaultPointsRules, isoD, nowISO, onLeave, sha, uid } from '../../App.jsx';
 import { attEvsOn, attMin, attToday, hrCentralOf, hrDelHeld, hrDelHeldFn, HRD_REASON_MSG } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) حذف النقاط بسبب مكتوب، ولا حذف بعد ترحيل رواتب الشهر أو تجميده
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -28,7 +28,7 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
 
   const addDays = (ds, n) => { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return isoD(d); };
   const parseHM = (t) => { const [h, m] = String(t || '00:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
-  const [ym, setYm] = useState(() => today().slice(0, 7));
+  const [ym, setYm] = useState(() => attToday().slice(0, 7));
   const monthFrom = ym + '-01';
   const monthTo = ym + '-31';
 
@@ -59,17 +59,17 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
   const balanceOf = (emp) => manualFor(emp, ALL_FROM, ALL_TO) + autoFor(emp, ALL_FROM, ALL_TO).pts;
 
   // === 1) حركات يدوية ===
-  const [entF, setEntF] = useState({ empId: '', points: '', reason: '', date: today() });
+  const [entF, setEntF] = useState({ empId: '', points: '', reason: '', date: attToday() });
   const entries = (ops.pointsEntries || []).filter(x => branchIds.includes(x.branchId)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   const saveEntry = async () => {
     if (!branch) return;
     const emp = emps.find(e => e.id === entF.empId);
     const pts = Number(entF.points);
     if (!emp || !pts || !entF.reason) return say('اختر الموظف وأدخل عدد النقاط (موجب أو سالب) والسبب', 'no');
-    const rec = { id: uid('pt'), branchId: branch.id, employeeId: emp.id, employeeName: emp.name, date: entF.date || today(), points: pts, reason: entF.reason, source: 'manual', createdBy: me.id, createdByName: me.name, createdAt: nowISO() };
+    const rec = { id: uid('pt'), branchId: branch.id, employeeId: emp.id, employeeName: emp.name, date: entF.date || attToday(), points: pts, reason: entF.reason, source: 'manual', createdBy: me.id, createdByName: me.name, createdAt: nowISO() };
     await commit(d => ({ ...d, pointsEntries: [rec, ...(d.pointsEntries || [])] }),
       { actionType: 'create', targetType: 'points_entry', targetId: rec.id, branchName: branch.name, title: pts > 0 ? 'إضافة نقاط لموظف' : 'خصم نقاط من موظف', details: emp.name + ': ' + (pts > 0 ? '+' : '') + pts + ' — ' + rec.reason });
-    say('سُجِّلت الحركة ✓'); setEntF({ empId: '', points: '', reason: '', date: today() });
+    say('سُجِّلت الحركة ✓'); setEntF({ empId: '', points: '', reason: '', date: attToday() });
   };
   const heldOf = hrDelHeldFn(org, ops, hrCentralOf(org));   // v56.83: مخزّن بالشهر لصفوف الجدول
   const delEntry = async (x) => {

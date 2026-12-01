@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { PenLine, Coins, ShieldCheck, TrendingUp, Send, Trash2, Check, X, Plus, Sparkles } from 'lucide-react';
-import { Field, LOCK_MSG, ROLES, defaultRewardTiers, hrScoreFor, lockedThru, money, nowISO, rewardSignDoc, today, uid } from '../../App.jsx';
+import { Field, LOCK_MSG, ROLES, defaultRewardTiers, hrScoreFor, lockedThru, money, nowISO, rewardSignDoc, attToday, uid } from '../../App.jsx';
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -20,14 +20,14 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const branch = branches.find(b => b.id === branchId) || null;
   const branchIds = branches.map(b => b.id);
   const emps = (org.employees || []).filter(e => e.isActive !== false && branch && e.branchId === branch.id);
-  const [ym, setYm] = useState(() => today().slice(0, 7));
+  const [ym, setYm] = useState(() => attToday().slice(0, 7));
   const ymLabel = (y) => { const [Y, M] = String(y).split('-').map(Number); return isNaN(Y) ? y : new Date(Y, M - 1, 1).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' }); };
   const kindAr = (k) => k === 'reward' ? 'مكافأة' : 'جزاء';
   const statusBadge = (st) => <span className={'badge ' + (st === 'approved' ? 'b-mint' : st === 'rejected' ? 'b-rose' : 'b-amber')}>{st === 'approved' ? 'معتمد ومُرحَّل' : st === 'rejected' ? 'مرفوض' : 'قيد الاعتماد'}</span>;
   const allReqs = (ops.rewardRequests || []).filter(r => branchIds.includes(r.branchId)).sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : -1));
 
   // === 1) طلب مكافأة/جزاء ===
-  const [f, setF] = useState({ empId: '', kind: 'reward', amount: '', reason: '', month: today().slice(0, 7) });
+  const [f, setF] = useState({ empId: '', kind: 'reward', amount: '', reason: '', month: attToday().slice(0, 7) });
   const submit = async () => {
     if (!branch) return;
     const emp = emps.find(e => e.id === f.empId);

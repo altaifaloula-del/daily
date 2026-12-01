@@ -12,11 +12,11 @@ import { payNatGaps, payNatBlock, payNatBlockMsg, payNatBlockOn } from '../../ib
 import { lvState, eosLeaveDaysAt, eosProvOffBlock, eosAgreeState, eosAgreeCanApprove } from '../../App.jsx';   // v56.81 ملاحظات المجلس
 import { eosSettle, eosLegacySettle, eosAccrualCompare, eosTrueUpPlan, eosCtx, eosbCfg, eosbYmdTxt, EOSB_REASONS, EOSB_WAGE_PARTS, EOSB_METHODS } from '../../App.jsx';   // v56.81 محرك نهاية الخدمة
 import { EosBreakdown, eosbSlipHtml } from './EosBreakdown.jsx';
-import { AdvanceForm, Field, Kpi, LOCK_MSG, MZ_LOGO_HTML, Modal, NUM_FACE, PAY_ADD_TYPES, ROLES, SignDocsModal, arDT, arDate, branchBanks, buildPayslipSignDocs, eosAccrualLines, eosCumAt, eosState, isoD, leaveBalance, lockedThru, makeXlsx, money, monthEnd, nowISO, openDocWin, payrollRowsOf, periodLocked, printA4, rolePost, sigBlockHtml, sigSvg, sum, today, uid } from '../../App.jsx';
+import { AdvanceForm, Field, Kpi, LOCK_MSG, MZ_LOGO_HTML, Modal, NUM_FACE, PAY_ADD_TYPES, ROLES, SignDocsModal, arDT, arDate, branchBanks, buildPayslipSignDocs, eosAccrualLines, eosCumAt, eosState, isoD, leaveBalance, lockedThru, makeXlsx, money, monthEnd, nowISO, openDocWin, payrollRowsOf, periodLocked, printA4, rolePost, sigBlockHtml, sigSvg, sum, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
-  const [month, setMonth] = useState(today().slice(0, 7));
+  const [month, setMonth] = useState(attToday().slice(0, 7));
   const [add, setAdd] = useState(false);
   const [payFund, setPayFund] = useState('1201');   // v15.19: مصدر صرف الرواتب — بنك (افتراضي) أو خزينة رئيسية
   const [repOpen, setRepOpen] = useState(false);    // v9.5 قائمة تقارير التطبيق
@@ -67,7 +67,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     const gc = gosiOn ? '<th>تأمينات</th>' : '';
     const rws = rows.map(r => `<tr><td>${r.e.name}</td><td>${(org.branches.find(b => b.id === r.e.branchId) || {}).name || ''}</td><td class="n">${money(r.e.baseSalary || 0)}</td><td class="n">${r.allow ? money(r.allow) : '—'}</td><td class="n">${r.bonus ? money(r.bonus) : '—'}</td><td class="n">${money(r.gross)}</td><td class="n">${r.draws ? money(r.draws) : '—'}</td><td class="n">${r.cuts ? money(r.cuts) : '—'}</td>${gosiOn ? `<td class="n">${r.gEmp ? money(r.gEmp) : '—'}</td>` : ''}<td class="n">${money(r.net)}</td><td style="width:100px;height:36px;text-align:center">${musterSigCell(r)}</td></tr>`).join('');
     const span = gosiOn ? 9 : 8;
-    printA4(org, 'مسير الرواتب — ' + monthName, arDate(today()) + ' · ' + rows.length + ' موظف' + (slipDocs.length ? ' · توقيعات إلكترونية ' + slipSigned + '/' + slipDocs.length : ''),
+    printA4(org, 'مسير الرواتب — ' + monthName, arDate(attToday()) + ' · ' + rows.length + ' موظف' + (slipDocs.length ? ' · توقيعات إلكترونية ' + slipSigned + '/' + slipDocs.length : ''),
       `<table><thead><tr><th>الموظف</th><th>الفرع</th><th>الأساسي</th><th>البدلات</th><th>مكافآت</th><th>الإجمالي</th><th>سلف/سحب</th><th>خصومات</th>${gc}<th>الصافي</th><th>توقيع الموظف</th></tr></thead><tbody>${rws}
       <tr class="tot"><td colspan="${span}">إجمالي صافي المسير</td><td class="n">${money(totalNet)}</td><td></td></tr>${gosiOn ? `<tr class="tot"><td colspan="${span}">إجمالي التأمينات للتحويل (موظف + صاحب عمل)</td><td class="n">${money(totalGosi)}</td><td></td></tr>` : ''}</tbody></table>
       ${slipDocs.length ? '<div class="ft" style="text-align:right">التوقيعات الإلكترونية مسجَّلة عبر كشك الفرع/المكتب بعد التحقق بـPIN أو بحضور مستخدم مركزي — تفاصيلها في «التوقيع الإلكتروني ← سجل الإقرارات».</div>' : ''}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
@@ -77,13 +77,13 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   const empGrossOf = (e) => r2((e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0));
   // v56.81: كل حسابات نهاية الخدمة من المحرك الموحّد (eosb-core.js) — كانت هنا نسخة محلية بـ 365.25 يومًا ونهاية غير شاملة
   const eosCfgV = eosbCfg(org);
-  const eosNow = (e) => eosSettle(org, ops, { emp: e, endDate: today(), reason: 'termination' });
+  const eosNow = (e) => eosSettle(org, ops, { emp: e, endDate: attToday(), reason: 'termination' });
   // ===== v30.8: مخصص نهاية الخدمة في الدفاتر =====
   const EOS = useMemo(() => eosState(ops), [ops]);
   const eosCentral = canPost && ROLES[me.role]?.scope === 'all';
   const eosMonthLines = useMemo(() => (EOS.open && month >= EOS.from) ? eosAccrualLines(org, ops, month) : [], [org, ops, month, EOS]);
   const eosTotalBal = r2(Object.values(EOS.bal).reduce((a, v) => a + v, 0));
-  const eosPending = useMemo(() => { if (!EOS.open) return []; const out = []; let m = EOS.from; const cur = today().slice(0, 7);
+  const eosPending = useMemo(() => { if (!EOS.open) return []; const out = []; let m = EOS.from; const cur = attToday().slice(0, 7);
     while (m < cur && out.length < 36) { if (!EOS.months.has(m)) out.push(m); const [y, mo] = m.split('-').map(Number); m = isoD(new Date(y, mo, 1)).slice(0, 7); } return out; }, [EOS]);
   const startEos = async () => {
     const f = eosStart; const m = f.month; if (!/^\d{4}-\d{2}$/.test(m)) return say('اختر الشهر', 'no');
@@ -99,7 +99,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   const postEos = async () => {
     if (!EOS.open) return; if (month < EOS.from) return say('الشهر قبل بداية المخصص (' + EOS.from + ')', 'no');
     if (EOS.months.has(month)) return say('مخصص هذا الشهر مُرحّل مسبقًا', 'no');
-    if (month > today().slice(0, 7)) return say('لا يُرحَّل شهر مستقبلي', 'no');
+    if (month > attToday().slice(0, 7)) return say('لا يُرحَّل شهر مستقبلي', 'no');
     const D = monthEnd(month); if (periodLocked(org, D)) return say(LOCK_MSG(D), 'no');
     const miss = eosPending.filter(m => m < month); if (miss.length) return say('رحّل الأشهر السابقة أولًا بالترتيب: ' + miss.join('، '), 'no');
     const lines = eosMonthLines;
@@ -113,7 +113,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   const payEos = async (emp, calc, f) => {
     if (!EOS.open) return say('فعّل مخصص نهاية الخدمة أولًا', 'no');
     if (EOS.paid[emp.id]) return say('صُرفت مخالصة هذا الموظف مسبقًا', 'no');
-    const D = (f.payDate || today());
+    const D = (f.payDate || attToday());
     const empEnded = { ...emp, isActive: false, endDate: calc.endDate };
     { const AG = eosAgreeState(ops, emp.id, calc.c, org); if (AG.need && !AG.ok) return say('المبلغ المتفق عليه يختلف عن المكافأة النظامية — يحتاج اعتمادًا ثانيًا من المالية أو الإدارة العليا أو مسؤول النظام (غير من أدخله) قبل تسجيل الصرف', 'no'); }
     if (calc.dedTot > 0) return say('الخصومات تُعرض وتُطبع فقط في هذا الإصدار — تسجيل الصرف مع خصم يحتاج اعتماد المعالجة المحاسبية؛ احذف الخصم لتسجيل الصرف وسجّله بسند مستقل', 'no');
@@ -195,7 +195,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           <div><div class="co-n">${co.name || 'المنشأة'}</div>
           <div class="co-m">الرقم الضريبي: ${co.taxNumber || '—'} · س.تجاري: ${co.commercialReg || '—'}</div></div>
         </div>
-        <div style="text-align:left;font-size:11px;color:#888">تاريخ الإصدار<br><b>${arDate(today())}</b></div>
+        <div style="text-align:left;font-size:11px;color:#888">تاريخ الإصدار<br><b>${arDate(attToday())}</b></div>
       </div>
       <div class="title">قسيمة راتب</div>
       <div class="sub">عن شهر ${monthName}</div>
@@ -252,8 +252,8 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (!accrualPosted) return say('رحّل استحقاق الشهر أولاً', 'no');
     if (payoutPosted) return say('صرف هذا الشهر مسجّل مسبقاً', 'no');
     // v56.79 (مجلس): إعادة الصرف بعد إلغاء الشهر بتاريخ الصرف الأصلي ما دام مفتوحًا، وإلا تاريخ مفتوح يختاره المستخدم مع السبب
-    const RP = fiRepostDate(org, ops, month); let payD = today();
-    if (RP.orig) { const v = (window.prompt('إعادة صرف رواتب ' + month + ' بعد إلغائها' + (RP.why ? '\n' + RP.why : ' — التاريخ المقترح = تاريخ الصرف الأصلي') + ':', RP.date || today()) || '').trim();
+    const RP = fiRepostDate(org, ops, month); let payD = attToday();
+    if (RP.orig) { const v = (window.prompt('إعادة صرف رواتب ' + month + ' بعد إلغائها' + (RP.why ? '\n' + RP.why : ' — التاريخ المقترح = تاريخ الصرف الأصلي') + ':', RP.date || attToday()) || '').trim();
       if (!v) return; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return say('تاريخ غير صالح (YYYY-MM-DD)', 'no'); if (periodLocked(org, v)) return say(LOCK_MSG(v), 'no'); payD = v; }
     const entries = rows.filter(r => r.net > 0).map(r => ({
       id: uid('le'), partnerKey: 'emp:' + r.e.id, date: payD, month, kind: 'salary_payout',
@@ -481,8 +481,8 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
         <div className="card-h">
           <div className="card-t"><ShieldCheck size={15} color="var(--brass)" />الأجور والتسويات — حماية الأجور ونهاية الخدمة</div>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {eosCentral && !EOS.open && <button className="btn sm pri" onClick={() => setEosStart({ month: today().slice(0, 7), post: true })}>تفعيل مخصص نهاية الخدمة في الدفاتر</button>}
-            {eosCentral && EOS.open && <button className="btn sm pri" disabled={EOS.months.has(month) || month < EOS.from || month > today().slice(0, 7)} onClick={postEos}>{EOS.months.has(month) ? 'مخصص ' + month + ' مُرحّل ✓' : 'ترحيل مخصص ' + month + ' (' + money(r2(sum(eosMonthLines, l => l.amt))) + ')'}</button>}
+            {eosCentral && !EOS.open && <button className="btn sm pri" onClick={() => setEosStart({ month: attToday().slice(0, 7), post: true })}>تفعيل مخصص نهاية الخدمة في الدفاتر</button>}
+            {eosCentral && EOS.open && <button className="btn sm pri" disabled={EOS.months.has(month) || month < EOS.from || month > attToday().slice(0, 7)} onClick={postEos}>{EOS.months.has(month) ? 'مخصص ' + month + ' مُرحّل ✓' : 'ترحيل مخصص ' + month + ' (' + money(r2(sum(eosMonthLines, l => l.amt))) + ')'}</button>}
             {eosCentral && EOS.open && <button className="btn sm" onClick={() => setEosTu({ dc: '5203', why: '' })} data-eosb-recalc>إعادة احتساب المخصص</button>}
             {eosCentral && <button className="btn sm gh" onClick={() => setEosCfgF({ prov81: eosCfgV.prov81, method: eosCfgV.method, unpaidExclude: eosCfgV.unpaidExclude, unpaidGrace: eosCfgV.unpaidGrace == null ? '' : String(eosCfgV.unpaidGrace), wageParts: eosCfgV.wageParts })} data-eosb-cfg-open>إعدادات نهاية الخدمة</button>}
             {canPay && <button className="btn sm" onClick={exportWPS}><Download size={13} />ملف حماية الأجور (WPS)</button>}
@@ -506,7 +506,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                   <td className="num" style={{ textAlign: 'end' }}>{money(wage)}</td>
                   {EOS.open && <td className="num" style={{ textAlign: 'end', color: 'var(--dim)' }}>{EOS.paid[e.id] ? <span className="badge b-mint">صُرفت</span> : money(EOS.bal[e.id] || 0)}</td>}
                   <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{e.hireDate ? money(full) : '—'}</td>
-                  <td><button className="btn sm gh" onClick={() => { const lb = eosLeaveDaysAt(org, ops, e, today()); setEosF({ id: e.id, reason: 'termination', endDate: today(), eventDate: '', variable: '', dedAmt: '', dedNote: '', leaveAuto: true, leaveDays: lb > 0 ? String(lb) : '' }); }} data-eosb-open={e.id}>تسوية</button></td>
+                  <td><button className="btn sm gh" onClick={() => { const lb = eosLeaveDaysAt(org, ops, e, attToday()); setEosF({ id: e.id, reason: 'termination', endDate: attToday(), eventDate: '', variable: '', dedAmt: '', dedNote: '', leaveAuto: true, leaveDays: lb > 0 ? String(lb) : '' }); }} data-eosb-open={e.id}>تسوية</button></td>
                 </tr>
               ); })}
               {emps.length === 0 && <tr><td colSpan={7}><div className="empty">لا موظفون في نطاقك.</div></td></tr>}
@@ -598,7 +598,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                 </div>; })()}
               {calc && <div className="row" style={{ justifyContent: 'space-between', fontWeight: 900, fontSize: 14, marginTop: 6 }} data-eosb-total><span>إجمالي المخالصة</span><b className="num" style={{ color: 'var(--brass-t)' }}>{money(calc.total)}</b></div>}
               {eosCentral && EOS.open && !EOS.paid[emp.id] && <div className="grid g2" style={{ marginTop: 10 }}>
-                <Field label="تاريخ الصرف"><input className="inp" type="date" value={eosF.payDate || today()} onChange={e => setEosF(f => ({ ...f, payDate: e.target.value }))} /></Field>
+                <Field label="تاريخ الصرف"><input className="inp" type="date" value={eosF.payDate || attToday()} onChange={e => setEosF(f => ({ ...f, payDate: e.target.value }))} /></Field>
                 <Field label="مصدر الصرف"><select className="sel" value={eosF.fund || '1201'} onChange={e => setEosF(f => ({ ...f, fund: e.target.value }))}>
                   <option value="1201">البنك التجميعي</option>{branchBanks(org).map(bb => <option key={bb.code} value={bb.code}>{bb.name}</option>)}<option value="1101">نقدًا من الخزينة الرئيسية</option></select></Field>
                 <div className="note" style={{ gridColumn: 'span 2' }}>المسجّل في المخصص لهذا الموظف: <b className="num">{money(EOS.bal[emp.id] || 0)}</b> — يُستكمل حتى تاريخ الانتهاء ثم يُستخدم في الصرف، وأي فرق (كالاستقالة قبل سنتين) يُرد لحساب المصروف.</div>
@@ -612,11 +612,11 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
       {eosTu && (() => {
         const P = eosTrueUpPlan(org, ops);
         const tuDc = eosTu.dc || '5203', tuWhy = (eosTu.why || '').trim();
-        const canRec = eosCentral && eosCfgV.prov81 && P.lines.length > 0 && !periodLocked(org, today()) && (tuDc === '5203' || tuWhy.length >= 5);
+        const canRec = eosCentral && eosCfgV.prov81 && P.lines.length > 0 && !periodLocked(org, attToday()) && (tuDc === '5203' || tuWhy.length >= 5);
         const recTu = async () => {
           if (!canRec) return;
           if (!window.confirm('تسجيل قيد إعادة احتساب مخصص نهاية الخدمة حتى ' + P.asOf + ' بمبلغ ' + money(P.total) + ' (' + P.lines.length + ' موظف)؟\nالقيود المرحّلة لا تتغير؛ هذا قيد تسوية جديد بتاريخ اليوم.')) return;
-          const rec = { id: uid('eos'), kind: 'eos_accrual', month: today().slice(0, 7) + '~trueup', date: today(), asOf: P.asOf, lines: P.lines.map(l => ({ empId: l.empId, name: l.name, branchId: l.branchId, cum: l.req, amt: l.amt })), total: P.total, trueUp: true, eng: 'v81', dc: tuDc, ...(tuDc === '3201' ? { dcWhy: tuWhy.slice(0, 200) } : {}), by: me.name, at: nowISO() };
+          const rec = { id: uid('eos'), kind: 'eos_accrual', month: attToday().slice(0, 7) + '~trueup', date: attToday(), asOf: P.asOf, lines: P.lines.map(l => ({ empId: l.empId, name: l.name, branchId: l.branchId, cum: l.req, amt: l.amt })), total: P.total, trueUp: true, eng: 'v81', dc: tuDc, ...(tuDc === '3201' ? { dcWhy: tuWhy.slice(0, 200) } : {}), by: me.name, at: nowISO() };
           const ok = await commit(d => ({ ...d, ledgerEntries: [rec, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-trueup-' + P.asOf, need: 'post', title: 'إعادة احتساب مخصص نهاية الخدمة (v56.81)', details: P.asOf + ' · ' + P.lines.length + ' موظف · ' + money(P.total) + ' · مدين ' + tuDc + (tuDc === '3201' ? ' — ' + tuWhy : '') });
           if (ok) { setEosTu(false); say('سُجّل قيد إعادة احتساب المخصص ✓'); }
         };

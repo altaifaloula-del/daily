@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Building2, UserCog, FileText, Plus, Trash2, Users, Check, Printer } from 'lucide-react';
-import { Field, Modal, PhotoField, buildPartners, defaultTrainingPrograms, nextPartnerCode, nowISO, positionJdHtml, printA4, today, uid } from '../../App.jsx';
+import { Field, Modal, PhotoField, buildPartners, defaultTrainingPrograms, nextPartnerCode, nowISO, positionJdHtml, printA4, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
@@ -129,7 +129,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
   const toggleEmp = async (e) => {
     const off = e.isActive !== false;
     if (!window.confirm((off ? 'إيقاف الموظف «' : 'إعادة تفعيل الموظف «') + e.name + '»؟' + (off ? ' سيختفي من الرواتب والحضور والمهام مع بقاء كل سجلاته.' : ''))) return;
-    await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === e.id ? { ...x, isActive: !off, ...(off ? { endDate: today() } : { endDate: '' }) } : x) }),
+    await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === e.id ? { ...x, isActive: !off, ...(off ? { endDate: attToday() } : { endDate: '' }) } : x) }),
       { actionType: 'update', targetType: 'user_account', targetId: e.id, title: off ? 'أوقف موظفًا' : 'أعاد تفعيل موظف', details: e.name });
     say(off ? 'أُوقف الموظف — سجلاته محفوظة' : 'أُعيد تفعيل الموظف ✓');
   };
@@ -180,7 +180,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
 
   const expiryTag = (dt) => {
     if (!dt) return null;
-    const days = Math.round((Date.parse(dt + 'T00:00:00') - Date.parse(today() + 'T00:00:00')) / 86400000);
+    const days = Math.round((Date.parse(dt + 'T00:00:00') - Date.parse(attToday() + 'T00:00:00')) / 86400000);
     if (days < 0) return <span className="badge b-rose">منتهٍ منذ {Math.abs(days)} يوم</span>;
     if (days <= 30) return <span className="badge b-amber">ينتهي خلال {days} يوم</span>;
     return <span className="badge b-mint">ساري</span>;
@@ -269,7 +269,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
             <div className="card-t"><Users size={15} color="var(--brass)" />الموظفون — القسم والوظيفة والمستندات</div>
             <div className="row" style={{ gap: 6 }}>
               <label className="row" style={{ gap: 5, fontSize: 12, cursor: 'pointer' }}><input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />إظهار الموقوفين</label>
-              <button className="btn sm pri" onClick={() => setEmpF({ name: '', branchId: ((org.branches || []).find(b => b.isActive !== false) || {}).id || '', jobTitle: '', departmentId: '', positionId: '', phone: '', idNumber: '', nationality: '', hireDate: today(), baseSalary: '', housingAllowance: '', transportAllowance: '', gosiSubject: false })}><Plus size={13} />موظف جديد</button>
+              <button className="btn sm pri" onClick={() => setEmpF({ name: '', branchId: ((org.branches || []).find(b => b.isActive !== false) || {}).id || '', jobTitle: '', departmentId: '', positionId: '', phone: '', idNumber: '', nationality: '', hireDate: attToday(), baseSalary: '', housingAllowance: '', transportAllowance: '', gosiSubject: false })}><Plus size={13} />موظف جديد</button>
             </div>
           </div>
           <div className="tw">
@@ -280,7 +280,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
                   const dept = depts.find(d => d.id === e.departmentId);
                   const pos = positions.find(p => p.id === e.positionId);
                   const docs = empDocs(e);
-                  const expSoon = docs.some(x => x.expiryDate && Math.round((Date.parse(x.expiryDate + 'T00:00:00') - Date.parse(today() + 'T00:00:00')) / 86400000) <= 30);
+                  const expSoon = docs.some(x => x.expiryDate && Math.round((Date.parse(x.expiryDate + 'T00:00:00') - Date.parse(attToday() + 'T00:00:00')) / 86400000) <= 30);
                   return (
                     <tr key={e.id}>
                       <td style={{ fontWeight: 600, fontSize: 12.5 }}>{e.name}<span style={{ fontSize: 9.5, color: 'var(--faint)', marginInlineStart: 6 }}>{e.jobTitle}</span>{e.isActive === false && <span className="badge b-dim" style={{ marginInlineStart: 6, fontSize: 9 }}>موقوف</span>}</td>

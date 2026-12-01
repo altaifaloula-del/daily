@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { Check, Signature, FileText, Printer, Trash2 } from 'lucide-react';
-import { Modal, ROLES, SIGN_DOC_AR, SigView, SignDocsModal, arDT, escH, money, printA4, sigSvg, signDeclaration, signDocHtml, today } from '../../App.jsx';
+import { Modal, ROLES, SIGN_DOC_AR, SigView, SignDocsModal, arDT, escH, money, printA4, sigSvg, signDeclaration, signDocHtml, attToday } from '../../App.jsx';
 
 export function ESign({ org, ops, me, myBranches, commit, say }) {
   const role = ROLES[me.role] || {};
@@ -24,7 +24,7 @@ export function ESign({ org, ops, me, myBranches, commit, say }) {
   const viaAr = (d) => d.status !== 'signed' ? '—' : (d.pinVerified ? 'PIN' : 'بحضور ' + (d.witnessName || '')) + (d.signedVia === 'central' ? ' · المكتب' : ' · جهاز الفرع');
 
   // === سجل الإقرارات ===
-  const [ym, setYm] = useState(() => today().slice(0, 7));
+  const [ym, setYm] = useState(() => attToday().slice(0, 7));
   const [logBranch, setLogBranch] = useState('');
   const [logStatus, setLogStatus] = useState('');
   const [logType, setLogType] = useState('');
