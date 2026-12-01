@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { Truck } from 'lucide-react';
 import { AppSettingsButton, roleHasTab } from '../../App.jsx';
 import { apsHubApp } from '../../settings-registry.js';
-import { TopMenu } from './ShellV2.jsx';
+import { TopMenu, L } from './ShellV2.jsx';
 
 /** قوائم «المشتريات»: k = القسم أو القسم:التبويب (التبويب داخل شاشة الموردين القائمة) */
 export const PUR_MENUS = [
@@ -36,6 +36,6 @@ export function ShellHub({ hubId, cfg, views, cur, go, rest }) {
       <TopMenu app={{ ar: cfg.ar, en: 'Purchasing' }} icon={cfg.icon || Truck} menus={menus} cur={key} onPick={pick} onHome={() => rest.setTab && rest.setTab('home')}
         end={app ? <AppSettingsButton key={app} appId={app} {...rest} /> : null} />
       {Cur ? (cur === 'suppliers' ? <Cur {...rest} shell={{ tab: sub, onTab: setSub }} /> : <Cur {...rest} />)
-        : <div className="card"><div className="empty">لا توجد أقسام متاحة لصلاحيتك.</div></div>}
+        : <div className="card"><div className="empty">{L('لا توجد أقسام متاحة لصلاحيتك.', 'No sections are available for your role.')}</div></div>}
     </div>);
 }

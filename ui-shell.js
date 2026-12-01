@@ -111,7 +111,7 @@ export function chatterOf(rec, audit, money) {
   if (rec.aiRead) out.push({ k: 'ai', at: tms(rec.aiRead.at), who: rec.aiRead.by || '', ar: 'استعان بالقراءة الذكية (مقترح راجعه المستخدم)', en: 'Used smart reading (a suggestion reviewed by the user)', src: 'rec', kind: 'ai' });
   if (rec.varApprovedBy) out.push({ k: 'va', at: tms(rec.varApprovedAt), who: rec.varApprovedBy, ar: 'اعتمد فرق السعر عن أمر الشراء', en: 'Approved the price variance against the PO', src: 'rec', kind: 'approve' });
   (Array.isArray(rec.payments) ? rec.payments : []).forEach((p, i) => { if (!p) return;
-    out.push({ k: 'p' + i, at: tms(p.at || p.date), who: p.by || '', ar: 'سدّد ' + M(p.amount) + (p.ref ? ' — مرجع ' + p.ref : ''), en: 'Paid ' + M(p.amount) + (p.ref ? ' — ref ' + p.ref : ''), src: 'rec', kind: 'pay' }); });
+    out.push({ k: 'p' + i, at: tms(p.at || p.date), who: p.by || '', ar: 'سدّد ' + M(p.amount) + (p.ref ? ' — مرجع ' + p.ref : ''), en: 'Paid ' + M(p.amount) + (p.ref ? ' — ref ' + p.ref : ''), amt: M(p.amount), ref: p.ref ? String(p.ref) : '', src: 'rec', kind: 'pay' }); });
   auditOf.forEach((a, i) => out.push({ k: 'a' + (a.id || i), at: tms(a.at || a.timestamp), who: a.userName || '', ar: String(a.title || ''), en: String(a.title || ''), details: String(a.details || ''), src: 'audit', kind: a.actionType || 'audit', verified: !!a.verified }));
   return out.sort((a, b) => b.at - a.at);
 }

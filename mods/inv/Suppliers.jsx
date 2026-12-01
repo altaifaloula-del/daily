@@ -19,7 +19,7 @@ import { cloud, bfKey } from '../../storage';
 import { ExpImport } from './ExpImport.jsx';   // v53.1
 import { PurchaseCfgEditor } from './PurchaseCfg.jsx';   // v56.74 نموذج إعدادات المشتريات (مشترك مع إعدادات التطبيق)
 import { SupInvApp } from '../shell/SupInvApp.jsx';
-import { ExplainRow } from '../shell/ShellV2.jsx';   // v56.87 «واجهة العمل v2» (shell-proto-87) — لا يُرسم إلا مع shell
+import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «واجهة العمل v2» (shell-proto-87) — لا يُرسم إلا مع shell
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, setTab: goTab, billOnly, shell, pulse }) {
@@ -27,7 +27,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const [tab0, setTab0] = useState('inv');
   const tab = (shell && shell.tab) || tab0, setTab = (shell && shell.onTab) || setTab0;
   /** شرح طويل: فقرة كما كانت، ومع shell سطر «عنوان + i» (التحذيرات والمبالغ تبقى ظاهرة دائمًا) */
-  const expl = (title, children, style) => shell ? <ExplainRow title={title}>{children}</ExplainRow> : <div className="note" style={style}>{children}</div>;
+  const expl = (title, children, style) => { const pk = (x) => (x && typeof x === 'object' && !React.isValidElement(x) && 'ar' in x ? x : { ar: x, en: x });
+    const T = pk(title), B = pk(children); return shell ? <ExplainRow title={shvL(T.ar, T.en)}>{shvL(B.ar, B.en)}</ExplainRow> : <div className="note" style={style}>{B.ar}</div>; };
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [pay, setPay] = useState(null); const [pdn, setPdn] = useState(null); const [disc, setDisc] = useState('');   // v47.4 الإشعار المدين للمشتريات والخصم المكتسب
   const [amt, setAmt] = useState(0);
@@ -1419,7 +1420,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {(() => { const net = ret.po.lines.reduce((a, l, i) => a + Math.min(Number(ret.qtys[i]) || 0, Math.max(0, (Number(l.received) || 0) - (Number(l.returned) || 0))) * (Number(l.price) || 0), 0);
             const vat = (org.taxCfg || {}).enabled && ret.taxable !== false ? net * ((Number((org.taxCfg || {}).rate) || 15) / 100) : 0;
             return net > 0 ? <div className="mono-b" style={{ margin: '6px 0' }}><span style={{ fontSize: 12 }}>الإشعار الدائن</span><span className="num">{money(net)}{vat ? ' + ض ' + money(vat) + ' = ' + money(net + vat) : ''}</span></div> : null; })()}
-          {expl('أثر المرتجع على القيود', 'يُخرج الأصناف من المستودع بتكلفة شرائها، ويُخفّض ذمة المورد وضريبة المدخلات، ويُطبَّق على رصيد فاتورة الاستلام.')}
+          {expl({ ar: 'أثر المرتجع على القيود', en: 'Effect of the return on the entries' }, { ar: 'يُخرج الأصناف من المستودع بتكلفة شرائها، ويُخفّض ذمة المورد وضريبة المدخلات، ويُطبَّق على رصيد فاتورة الاستلام.', en: 'Removes the items from the warehouse at their purchase cost, reduces the supplier payable and input VAT, and is applied to the balance of the receipt bill.' })}
         </Modal>
       )}
 
@@ -1487,7 +1488,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             {use && <div className="hint" data-svc-rcmcalc>{money(g)} × {rcmRate(org)}% = <b className="num">{money(Math.round(g * rcmRate(org)) / 100)}</b> — مدين {svc.rcmNr ? 'المصروف' : '1501'} / دائن 2301 بتاريخ الفاتورة وبلا أثر نقدي</div>}
           </div>); })()}
           {PayBox(svc, setSvc, k.gross, svc.cur)}
-          {expl('كيف تُقيَّد الفاتورة', 'كل بند يُقيَّد على حسابه المختار، وضريبة المدخلات للبنود الخاضعة، والإجمالي إلى ح/ المورد (آجل) ويظهر في كشفه وأعمار ديونه ويُسدَّد من «سداد».')}
+          {expl({ ar: 'كيف تُقيَّد الفاتورة', en: 'How the bill is posted' }, { ar: 'كل بند يُقيَّد على حسابه المختار، وضريبة المدخلات للبنود الخاضعة، والإجمالي إلى ح/ المورد (آجل) ويظهر في كشفه وأعمار ديونه ويُسدَّد من «سداد».', en: 'Each line is posted to its chosen account, input VAT for taxable lines, and the total to the supplier account (on credit); it appears on the supplier statement and aging and is paid from «Pay».' })}
         </Modal>); })()}
 
       {recv && (
@@ -1529,7 +1530,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {(() => { const net = recv.po.lines.reduce((s2, l, i) => s2 + (Number(recv.qtys[i]) || 0) * (Number(l.price) || 0), 0); const vat = (org.taxCfg || {}).enabled && recv.taxable !== false ? net * ((Number((org.taxCfg || {}).rate) || 15) / 100) : 0;
             return net > 0 && !inspectOn ? <div className="mono-b" style={{ margin: '6px 0' }}><span style={{ fontSize: 12 }}>فاتورة المورد التي ستُنشأ تلقائيًا</span><span className="num">{money(net)}{vat ? ' + ض ' + money(vat) + ' = ' + money(net + vat) : ''}</span></div> : null; })()}
           {inspectOn ? <div className="note" data-grnnote>مسار الفحص مفعّل: يُسجَّل الاستلام بانتظار الفحص — لا يدخل المخزون ولا تُنشأ فاتورة حتى يفحصه شخص غير المستلم، ثم تُحوَّل الكميات المقبولة إلى فاتورة برقم فاتورة المورد.</div> :
-          expl('أثر الاستلام على المخزون والقيود', <>الأصناف المخزنية تدخل المستودع المختار بدفعتها وتاريخ انتهائها، وتُحدَّث تكلفتها بالمتوسط المرجّح، وتُنشأ فاتورة المورد بأسعار أمر الشراء مع استحقاق حسب شروط المورد.{pcfg.perpetualFrom ? ' القيد: من ح/ المخزون إلى ح/ المورد (جرد مستمر).' : ''}</>)}
+          expl({ ar: 'أثر الاستلام على المخزون والقيود', en: 'Effect of the receipt on stock and entries' }, { ar: <>الأصناف المخزنية تدخل المستودع المختار بدفعتها وتاريخ انتهائها، وتُحدَّث تكلفتها بالمتوسط المرجّح، وتُنشأ فاتورة المورد بأسعار أمر الشراء مع استحقاق حسب شروط المورد.{pcfg.perpetualFrom ? ' القيد: من ح/ المخزون إلى ح/ المورد (جرد مستمر).' : ''}</>, en: <>Stocked items enter the chosen warehouse with their batch and expiry date, their cost is updated by weighted average, and the supplier bill is created at the purchase-order prices, due per the supplier terms.{pcfg.perpetualFrom ? ' Entry: Dr inventory / Cr supplier (perpetual inventory).' : ''}</> })}
         </Modal>
       )}
 

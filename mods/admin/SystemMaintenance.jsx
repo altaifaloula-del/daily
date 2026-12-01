@@ -20,7 +20,8 @@ import { grrOn, mkcCompare, lytCompare, grrLoad, grrSeed, grrState, mkmOn, mkmCo
 import { posGlOpen, posGlRanges, posGlCheck } from '../../App.jsx';
 import { loyMonthAdj, posLoyOpening, posMisLoyRanges, posMisLoyFrom, posGlNote, jeOwner, posGlFrom } from '../../App.jsx';   // v56.33 (الدفعة 2 — P1/P2)
 import { ctlBarOn } from '../../App.jsx';
-import { shellOn } from '../../ui-shell.js';   // نموذج أولي «واجهة العمل v2» (shell-proto-87)
+import { shellOn } from '../../ui-shell.js';   // v56.87 «واجهة العمل v2» (shell-proto-87)
+import { isEn } from '../../i18n.js';
 import { DS_BLOCKED, dsRanges, dsRouteOpen, dsLive, dsMapOf, dsAccOk } from '../../App.jsx';
 import { cvApprRanges } from '../../App.jsx';
 import { mktCtlOn } from '../../App.jsx';   // v56.35 ضوابط التسويق   // v56.32 اعتماد سندات الصرف   // v56.29 أوامر الصرف   // v56.23 (G2) شريط التحكم   // v56.18 (POS 6a) أثر فواتير نقطة البيع في قيد الإغلاق   // v56.17 (GROWTH 2) سجلات الموافقة والولاء المحمية   // v56.12 (GROWTH G1) سجلات التسويق في الفروع
@@ -417,18 +418,18 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
    معطّل افتراضيًا؛ واجهة فقط — كل بند يقرأ ويكتب المفتاح نفسه الذي تستعمله الشاشة القائمة، وهذه الشاشات تبقى في مكانها. */
 /* v56.87 «واجهة العمل v2» (shell-proto-87) — اعتمد المالك النمط للتعميم التدريجي. معطّل افتراضيًا؛ تغيير في الشكل فقط (تطبيق «المشتريات» وحده). */
 function UiShellCard({ org, commitOrg, say, isAdm }) {
-  const on = shellOn(org);
+  const on = shellOn(org); const en = isEn(); const T = (ar, e) => (en ? e : ar);   // البطاقة بالإنجليزية كاملة في الواجهة الإنجليزية
   const toggle = async () => { if (!isAdm) return;
     const ok = await commitOrg(o => ({ ...o, uiShell: { ...(o.uiShell || {}), v2: !on, at: nowISO() } }),
       { actionType: 'settings', targetType: 'system_settings', targetId: 'uiShell', title: on ? 'أوقف تجربة واجهة العمل الجديدة' : 'شغّل تجربة واجهة العمل الجديدة (المشتريات)', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
-    if (ok) say(on ? 'أُوقفت التجربة — عاد الشكل الحالي' : 'تجربة واجهة العمل الجديدة مفعّلة في «المشتريات» ✓'); };
-  return (<div className="card" data-uishell-card>
-    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />واجهة العمل الجديدة (تجربة)</div>
-      <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
+    if (ok) say(on ? T('أُوقفت التجربة — عاد الشكل الحالي', 'Trial turned off — the current layout is back') : T('تجربة واجهة العمل الجديدة مفعّلة في «المشتريات» ✓', 'New workspace trial is on in Purchasing ✓')); };
+  return (<div className="card" data-uishell-card data-noi18n>
+    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />{T('واجهة العمل الجديدة (تجربة)', 'New workspace (trial)')}</div>
+      <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? T('مفعّل', 'On') : T('غير مفعّل', 'Off')}</span></div>
     <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
-      في تطبيق «المشتريات» وحده: شريط قوائم علوي، ولوحة تحكم بالبحث والمرشحات وشريط مؤشرات، وعرض قائمة/بطاقات/نموذج لفواتير الموردين مع سجل النشاط.
-      تغيير في الشكل فقط — لا يمس أي قيد أو رصيد، ويمكن إيقافه في أي وقت. يسري على كل مستخدمي المنشأة.</div>
-    {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} onClick={toggle} data-uishell-toggle>{on ? 'إيقاف التجربة' : 'تشغيل التجربة'}</button>}
+      {T('في تطبيق «المشتريات» وحده: شريط قوائم علوي، ولوحة تحكم بالبحث والمرشحات وشريط مؤشرات، وعرض قائمة/بطاقات/نموذج لفواتير الموردين مع سجل النشاط. تغيير في الشكل فقط — لا يمس أي قيد أو رصيد، ويمكن إيقافه في أي وقت. يسري على كل مستخدمي المنشأة.',
+        'In the Purchasing app only: a top menu bar, a control panel with search, filters and indicators, and list/kanban/form views of supplier bills with an activity log. A layout change only — it does not touch any entry or balance and can be turned off at any time. It applies to every user of the company.')}</div>
+    {isAdm && <button className={'btn sm shv-44 ' + (on ? 'gh' : 'pri')} onClick={toggle} data-uishell-toggle>{on ? T('إيقاف التجربة', 'Turn trial off') : T('تشغيل التجربة', 'Turn trial on')}</button>}
   </div>);
 }
 

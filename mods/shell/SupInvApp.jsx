@@ -1,12 +1,12 @@
 /* نموذج أولي «واجهة العمل v2» — التجربة الأولى: فواتير الموردين (داخل تطبيق «المشتريات»).
    عرض فقط فوق بيانات الشاشة القائمة نفسها: الصفوف (allInvs) والمتبقي/المسدد (remOf/paidOf) والإجراءات (نوافذ السداد والتعديل… القائمة في Suppliers.jsx).
    لا كتابة جديدة ولا حقل جديد؛ «جديد» و«سداد» و«تعديل»… تفتح النوافذ القائمة نفسها. معطّل افتراضيًا (org.uiShell.v2). */
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Plus, Upload, Printer, Banknote, Pencil, Copy, FileMinus, Users, Ellipsis } from 'lucide-react';
 import { money, today, invCls, INV_CLS, DocLink } from '../../App.jsx';
 import { isEn } from '../../i18n.js';
 import { supInvState, SUP_INV_ST, supInvStepsOf, applySearch, groupRows, pageOf, favKey, readFavs, writeFavs, addFav, delFav, favState, chatterOf, attachmentsOf } from '../../ui-shell.js';
-import { L, ControlPanel, MoreMenu, SearchFacets, ViewSwitcher, Pager, ListView, KanbanView, StatusBar, FieldGrid, Chatter, InfoTip, KpiStrip } from './ShellV2.jsx';
+import { L, ControlPanel, MoreMenu, SearchFacets, ViewSwitcher, Pager, ListView, KanbanView, StatusBar, FieldGrid, Chatter, InfoTip, KpiStrip, Ltr } from './ShellV2.jsx';
 
 const CLS_EN = { pur: 'Purchases', exp: 'Expenses', asset: 'Fixed assets' };
 const ST_ORDER = ['open', 'partial', 'overdue', 'paid'];
@@ -48,7 +48,13 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
   const setSt = (x) => { setSt0(x); setOff(0); };
   const [view, setView0] = useState(() => { try { const v = localStorage.getItem(VIEW_KEY(me && me.id)); return v === 'kanban' ? 'kanban' : 'list'; } catch { return 'list'; } });
   const setView = (v) => { setView0(v); try { localStorage.setItem(VIEW_KEY(me && me.id), v); } catch { } };
-  const [recId, setRecId] = useState(null);
+  const [recId, setRecId0] = useState(null);
+  // التركيز: فتح سجل ⇒ عنوانه؛ الرجوع بالمسار ⇒ الصف/البطاقة التي فُتحت
+  const lastId = useRef(null), wsRef = useRef(null), focusTo = useRef(null);
+  const setRecId = (id) => { if (id) lastId.current = id; focusTo.current = id ? 'head' : 'row'; setRecId0(id); };
+  useEffect(() => { const w = wsRef.current, t = focusTo.current; if (!w || !t) return; focusTo.current = null;
+    const el = t === 'head' ? w.querySelector('#shv-rec-title') : (lastId.current && (w.querySelector('[data-shv-row="' + lastId.current + '"] .shv-open') || w.querySelector('[data-shv-card="' + lastId.current + '"]')));
+    if (el) { try { el.focus({ preventScroll: false }); } catch { } } }, [recId]);
   const saveFav = (n, d) => { const nx = addFav(favs, n, st, defs, d); setFavs(nx); writeFavs(null, fk, nx); };
   const rmFav = (n) => { const nx = delFav(favs, n); setFavs(nx); writeFavs(null, fk, nx); };
 
@@ -66,22 +72,22 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
   const listTitle = L('فواتير الموردين', 'Supplier bills');
 
   const cols = [
-    { k: 'no', ar: 'الفاتورة', en: 'Bill', render: r => <span className="shv-no"><span className="num">{r.invoiceNo || '—'}</span>{r.jeNo ? <small className="num">{r.jeNo}</small> : null}</span> },
+    { k: 'no', ar: 'الفاتورة', en: 'Bill', render: r => <span className="shv-no"><span className="num"><Ltr>{r.invoiceNo || '—'}</Ltr></span>{r.jeNo ? <small className="num"><Ltr>{r.jeNo}</Ltr></small> : null}</span> },
     { k: 'sup', ar: 'المورد', en: 'Supplier', render: r => r.supplierName },
     { k: 'br', ar: 'الفرع', en: 'Branch', hideM: true, render: r => <span className="shv-dim">{r.branchName || L('المركز الرئيسي', 'Head office')}</span> },
-    { k: 'date', ar: 'التاريخ', en: 'Date', hideM: true, render: r => <span className="num">{r.date || '—'}</span> },
-    { k: 'due', ar: 'الاستحقاق', en: 'Due', render: r => <span className={'num' + (r._st === 'overdue' ? ' shv-late' : '')}>{r.dueDate || '—'}</span> },
+    { k: 'date', ar: 'التاريخ', en: 'Date', hideM: true, render: r => <span className="num"><Ltr>{r.date || '—'}</Ltr></span> },
+    { k: 'due', ar: 'الاستحقاق', en: 'Due', render: r => <span className={'num' + (r._st === 'overdue' ? ' shv-late' : '')}><Ltr data-shv-date>{r.dueDate || '—'}</Ltr></span> },
     { k: 'st', ar: 'الحالة', en: 'Status', render: stBadge },
     { k: 'amt', ar: 'القيمة', en: 'Amount', num: true, sum: r => r.amount, fmt: money, hideM: true, render: r => money(r.amount) },
     { k: 'rem', ar: 'المتبقي', en: 'Balance', num: true, sum: r => r._rem, fmt: money, render: r => <span className={r._rem > 0 ? 'shv-strong' : 'shv-dim'}>{money(r._rem)}</span> },
   ];
   const card = (r) => { const pct = r.amount > 0 ? Math.max(0, Math.min(100, Math.round(r._paid / r.amount * 100))) : 100;
     return (<>
-      <span className="shv-cardh"><span className="num shv-strong">{r.invoiceNo || '—'}</span>{stBadge(r)}</span>
-      <span className="shv-cards">{r.supplierName}</span>
-      <span className="shv-cardm"><span className="num">{money(r.amount)}</span><span className="shv-dim">{L('المتبقي', 'Balance')} <b className="num">{money(r._rem)}</b></span></span>
+      <span className="shv-cardh"><span className="num shv-strong"><Ltr>{r.invoiceNo || '—'}</Ltr></span>{stBadge(r)}</span>
+      <span className="shv-cards"><bdi>{r.supplierName}</bdi></span>
+      <span className="shv-cardm"><span className="num"><Ltr>{money(r.amount)}</Ltr></span><span className="shv-dim">{L('المتبقي', 'Balance')} <b className="num"><Ltr>{money(r._rem)}</Ltr></b></span></span>
       <span className="shv-prog" aria-hidden="true"><i style={{ inlineSize: pct + '%' }} /></span>
-      <span className="shv-cardf"><span className={'num' + (r._st === 'overdue' ? ' shv-late' : ' shv-dim')}>{L('يستحق ', 'Due ') + (r.dueDate || '—')}</span><span className="shv-dim">{r.branchName || ''}</span></span>
+      <span className="shv-cardf"><span className={'num' + (r._st === 'overdue' ? ' shv-late' : ' shv-dim')}>{L('يستحق ', 'Due ')}<Ltr data-shv-due>{r.dueDate || '—'}</Ltr></span><span className="shv-dim"><bdi>{r.branchName || ''}</bdi></span></span>
     </>); };
   const more = [
     canPay && onNewSvc && { ar: 'فاتورة خدمات ومصروفات', en: 'Services & expenses bill', icon: Plus, onClick: onNewSvc, data: 'data-shv-newsvc' },
@@ -108,7 +114,7 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
     const vat = typeof rec.vatAmt === 'number' ? rec.vatAmt : null; const net = vat != null ? Math.round((rec.amount - vat) * 100) / 100 : null;
     const kindAr = rec.creditNote ? L('إشعار دائن من مورد', 'Supplier credit note') : rec.kind === 'svc' ? L('فاتورة خدمات ومصروفات', 'Services & expenses bill') : rec.source === 'closing' ? L('فاتورة من وردية', 'Bill from a shift') : L('فاتورة توريد', 'Supply bill');
     const days = rec.dueDate ? Math.round((new Date(rec.dueDate) - new Date(td)) / 864e5) : null;
-    const term = rec._rem <= 0 || days == null ? '—' : days < 0 ? L('متأخر ' + Math.abs(days) + ' يوم', Math.abs(days) + ' days late') : days === 0 ? L('اليوم', 'Today') : L(days + ' يوم', days + ' days');
+    const term = rec._rem <= 0 || days == null ? '—' : days < 0 ? (isEn() ? <><Ltr>{Math.abs(days)}</Ltr> days late</> : <>متأخر <Ltr>{Math.abs(days)}</Ltr> يوم</>) : days === 0 ? L('اليوم', 'Today') : <><Ltr>{days}</Ltr>{L(' يوم', ' days')}</>;
     const log = chatterOf(rec, canAudit ? ((pulse || {}).audit || []) : [], money);
     const acts = [
       canPay && rec._rem > 0 && { k: 'pay', pri: true, ar: 'سداد', en: 'Pay', icon: Banknote, on: () => onPay(rec) },
@@ -117,7 +123,7 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
       canCopy(rec) && { k: 'copy', ar: 'نسخ', en: 'Duplicate', icon: Copy, on: () => onCopy(rec) },
     ].filter(Boolean);
     return (
-      <div className="shv-ws" data-shv-ws="form">
+      <div className="shv-ws" data-shv-ws="form" ref={wsRef}>
         <ControlPanel crumbs={[{ ar: 'فواتير الموردين', en: 'Supplier bills', onClick: () => setRecId(null) }, { ar: rec.invoiceNo || '—', en: rec.invoiceNo || '—' }]}
           primary={canPay && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{L('جديد', 'New')}</button>}
           pager={<Pager pg={{ from: at + 1, to: at + 1, total: found.length || 1, prev: at > 0 ? at - 1 : null, next: at < found.length - 1 ? at + 1 : null }} onGo={(k) => setRecId(found[k].id)} label={L('التنقل بين السجلات', 'Record navigation')} />} />
@@ -130,23 +136,23 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
             </div>
             <article className="shv-sheet" aria-labelledby="shv-rec-title">
               <div className="shv-sh">
-                <div><div className="shv-kind">{kindAr}</div><h2 id="shv-rec-title" className="num">{rec.invoiceNo || '—'}</h2><div className="shv-sup">{rec.supplierName}</div></div>
-                <div className="shv-big"><span>{L('المتبقي', 'Balance due')}</span><b className="num">{money(rec._rem)}</b></div>
+                <div><div className="shv-kind">{kindAr}</div><h2 id="shv-rec-title" className="num" tabIndex={-1}><Ltr>{rec.invoiceNo || '—'}</Ltr></h2><div className="shv-sup"><bdi>{rec.supplierName}</bdi></div></div>
+                <div className="shv-big"><span>{L('المتبقي', 'Balance due')}</span><b className="num"><Ltr>{money(rec._rem)}</Ltr></b></div>
               </div>
               <div className="shv-cols">
                 <FieldGrid fields={[
                   { ar: 'المورد', en: 'Supplier', v: rec.supplierName },
                   { ar: 'الفرع', en: 'Branch', v: rec.branchName || L('المركز الرئيسي', 'Head office') },
                   { ar: 'التصنيف', en: 'Class', v: clsAr(rec._cls) },
-                  { ar: 'رقم القيد', en: 'Entry no.', v: rec.jeNo ? <DocLink to={{ e: 'inv:' + rec.id }} title={L('استعراض القيد', 'View entry')}><span className="num">{rec.jeNo}</span></DocLink> : null },
-                  rec.importNo && { ar: 'دفعة الاستيراد', en: 'Import batch', v: <span className="num">{rec.importNo}</span> },
+                  { ar: 'رقم القيد', en: 'Entry no.', v: rec.jeNo ? <DocLink to={{ e: 'inv:' + rec.id }} title={L('استعراض القيد', 'View entry')}><span className="num"><Ltr>{rec.jeNo}</Ltr></span></DocLink> : null },
+                  rec.importNo && { ar: 'دفعة الاستيراد', en: 'Import batch', v: <span className="num"><Ltr>{rec.importNo}</Ltr></span> },
                 ]} />
                 <FieldGrid fields={[
-                  { ar: 'تاريخ الفاتورة', en: 'Bill date', v: <span className="num">{rec.date || '—'}</span> },
-                  { ar: 'الاستحقاق', en: 'Due date', v: <span className={'num' + (S.late ? ' shv-late' : '')}>{rec.dueDate || '—'}</span> },
+                  { ar: 'تاريخ الفاتورة', en: 'Bill date', v: <span className="num"><Ltr>{rec.date || '—'}</Ltr></span> },
+                  { ar: 'الاستحقاق', en: 'Due date', v: <span className={'num' + (S.late ? ' shv-late' : '')}><Ltr data-shv-date>{rec.dueDate || '—'}</Ltr></span> },
                   { ar: 'المهلة', en: 'Terms left', v: term },
                   { ar: 'طريقة الدفع', en: 'Payment method', v: rec.pm && pmLabel ? pmLabel(rec.pm) : null },
-                  rec.cur && { ar: 'العملة', en: 'Currency', v: <span className="num">{money(rec.fcAmount)} {rec.cur} @ {rec.fxRate}</span> },
+                  rec.cur && { ar: 'العملة', en: 'Currency', v: <span className="num"><Ltr>{money(rec.fcAmount) + ' ' + rec.cur + ' @ ' + rec.fxRate}</Ltr></span> },
                 ]} />
               </div>
               {(rec.lines || []).length > 0 && <div className="shv-lines"><h3>{L('البنود', 'Lines')}</h3><div className="tw"><table className="shv-tb sm">
@@ -173,18 +179,18 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
   /* ---------- شريط المؤشرات (س2): مؤشرات الفواتير تطبّق مرشحها؛ مؤشرا الالتزامات الثابتة يفتحان قسمهما (ليستا فواتير) ---------- */
   const only = (id) => (st.flt || []).length === 1 && st.flt[0] === id;
   const kStrip = kpis ? <KpiStrip label={L('مؤشرات فواتير الموردين', 'Supplier bill indicators')} items={[
-    { id: 'open', ar: 'مستحقات الموردين', en: 'Supplier payables', value: money(kpis.outstanding), tone: 'brass', sub: { ar: kpis.openN + ' فاتورة مفتوحة', en: kpis.openN + ' open bills' }, on: only('open'), onClick: () => setSt({ ...st, flt: only('open') ? [] : ['open'] }) },
-    { id: 'overdue', ar: 'متأخرة عن الاستحقاق', en: 'Overdue', value: money(kpis.overdue), tone: 'rose', sub: { ar: kpis.overdueN + ' فاتورة', en: kpis.overdueN + ' bills' }, on: only('overdue'), onClick: () => setSt({ ...st, flt: only('overdue') ? [] : ['overdue'] }) },
-    kpis.onFixed && { id: 'fixed', nav: true, ar: 'التزامات الشهر الثابتة', en: 'Fixed monthly obligations', value: money(kpis.fixed), tone: 'sky', sub: { ar: kpis.fixedN + ' فرع · فتح القسم', en: kpis.fixedN + ' branches · open section' }, onClick: kpis.onFixed },
+    { id: 'open', ar: 'مستحقات الموردين', en: 'Supplier payables', value: money(kpis.outstanding), tone: 'brass', sub: { n: kpis.openN, ar: 'فاتورة مفتوحة', en: 'open bills' }, on: only('open'), onClick: () => setSt({ ...st, flt: only('open') ? [] : ['open'] }) },
+    { id: 'overdue', ar: 'متأخرة عن الاستحقاق', en: 'Overdue', value: money(kpis.overdue), tone: 'rose', sub: { n: kpis.overdueN, ar: 'فاتورة', en: 'bills' }, on: only('overdue'), onClick: () => setSt({ ...st, flt: only('overdue') ? [] : ['overdue'] }) },
+    kpis.onFixed && { id: 'fixed', nav: true, ar: 'التزامات الشهر الثابتة', en: 'Fixed monthly obligations', value: money(kpis.fixed), tone: 'sky', sub: { n: kpis.fixedN, ar: 'فرع · فتح القسم', en: 'branches · open section' }, onClick: kpis.onFixed },
     kpis.onFixed && { id: 'fixedUnpaid', nav: true, ar: 'غير المسدد من الثابتة', en: 'Unpaid fixed obligations', value: money(kpis.fixedUnpaid), tone: 'amber', sub: { ar: 'فتح القسم', en: 'Open section' }, onClick: kpis.onFixed },
   ]} /> : null;
 
   /* ---------- القائمة / البطاقات ---------- */
   return (
-    <div className="shv-ws" data-shv-ws={view}>
+    <div className="shv-ws" data-shv-ws={view} ref={wsRef}>
       <ControlPanel crumbs={[{ ar: 'فواتير الموردين', en: 'Supplier bills' }]} info={info}
         primary={canPay && <button type="button" className="btn pri shv-44" onClick={onNew} data-shv-new><Plus size={16} />{L('جديد', 'New')}</button>}
-        actions={<MoreMenu label={<><Ellipsis size={16} aria-hidden="true" /><span className="shv-hm">{L('إجراءات', 'Actions')}</span></>} items={more} />}
+        actions={<MoreMenu ariaLabel={L('إجراءات أخرى', 'More actions')} label={<><Ellipsis size={16} aria-hidden="true" /><span className="shv-hm">{L('إجراءات', 'Actions')}</span></>} items={more} />}
         search={<SearchFacets defs={defs} st={st} setSt={setSt} favs={favs} onSaveFav={saveFav} onDelFav={rmFav} onApplyFav={(f) => setSt(f.st)} />}
         pager={<Pager pg={pg} onGo={setOff} />}
         switcher={<ViewSwitcher views={['list', 'kanban']} cur={view} onPick={setView} />} />
