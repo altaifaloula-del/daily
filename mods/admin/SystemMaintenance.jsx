@@ -416,19 +416,20 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
 
 /* v56.70 — «إعدادات التطبيق»: زر ترس داخل نقطة البيع والإغلاق اليومي والمالية والمحاسبة يجمع إعدادات التطبيق في مكان واحد.
    معطّل افتراضيًا؛ واجهة فقط — كل بند يقرأ ويكتب المفتاح نفسه الذي تستعمله الشاشة القائمة، وهذه الشاشات تبقى في مكانها. */
-/* v56.87 «واجهة العمل v2» (shell-proto-87) — اعتمد المالك النمط للتعميم التدريجي. معطّل افتراضيًا؛ تغيير في الشكل فقط (تطبيق «المشتريات» وحده). */
+/* v56.87 «واجهة العمل v2» (shell-proto-87) — اعتمد المالك النمط للتعميم التدريجي. معطّل افتراضيًا؛ تغيير في الشكل فقط.
+   v56.90 الدفعة 1 (قرار المالك 2026-12-01): «المشتريات» (فواتير الموردين، أوامر الشراء، طلبات عروض الأسعار) و«المخزون» (الأصناف، السندات المخزنية) — المفتاح نفسه. */
 function UiShellCard({ org, commitOrg, say, isAdm }) {
   const on = shellOn(org); const en = isEn(); const T = (ar, e) => (en ? e : ar);   // البطاقة بالإنجليزية كاملة في الواجهة الإنجليزية
   const toggle = async () => { if (!isAdm) return;
     const ok = await commitOrg(o => ({ ...o, uiShell: { ...(o.uiShell || {}), v2: !on, at: nowISO() } }),
-      { actionType: 'settings', targetType: 'system_settings', targetId: 'uiShell', title: on ? 'أوقف تجربة واجهة العمل الجديدة' : 'شغّل تجربة واجهة العمل الجديدة (المشتريات)', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
-    if (ok) say(on ? T('أُوقفت التجربة — عاد الشكل الحالي', 'Trial turned off — the current layout is back') : T('تجربة واجهة العمل الجديدة مفعّلة في «المشتريات» ✓', 'New workspace trial is on in Purchasing ✓')); };
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'uiShell', title: on ? 'أوقف تجربة واجهة العمل الجديدة' : 'شغّل تجربة واجهة العمل الجديدة (المشتريات والمخزون)', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
+    if (ok) say(on ? T('أُوقفت التجربة — عاد الشكل الحالي', 'Trial turned off — the current layout is back') : T('تجربة واجهة العمل الجديدة مفعّلة في «المشتريات» و«المخزون» ✓', 'New workspace trial is on in Purchasing and Inventory ✓')); };
   return (<div className="card" data-uishell-card data-noi18n>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />{T('واجهة العمل الجديدة (تجربة)', 'New workspace (trial)')}</div>
       <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? T('مفعّل', 'On') : T('غير مفعّل', 'Off')}</span></div>
     <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
-      {T('في تطبيق «المشتريات» وحده: شريط قوائم علوي، ولوحة تحكم بالبحث والمرشحات وشريط مؤشرات، وعرض قائمة/بطاقات/نموذج لفواتير الموردين مع سجل النشاط. تغيير في الشكل فقط — لا يمس أي قيد أو رصيد، ويمكن إيقافه في أي وقت. يسري على كل مستخدمي المنشأة.',
-        'In the Purchasing app only: a top menu bar, a control panel with search, filters and indicators, and list/kanban/form views of supplier bills with an activity log. A layout change only — it does not touch any entry or balance and can be turned off at any time. It applies to every user of the company.')}</div>
+      {T('في تطبيقَي «المشتريات» و«المخزون»: شريط قوائم علوي، ولوحة تحكم بالبحث والمرشحات وشريط مؤشرات، وعرض قائمة/بطاقات/نموذج مع سجل النشاط لفواتير الموردين وأوامر الشراء وطلبات عروض الأسعار والأصناف والسندات المخزنية. تغيير في الشكل فقط — لا يمس أي قيد أو رصيد، ويمكن إيقافه في أي وقت. يسري على كل مستخدمي المنشأة.',
+        'In the Purchasing and Inventory apps: a top menu bar, a control panel with search, filters and indicators, and list/kanban/form views with an activity log for supplier bills, purchase orders, requests for quotation, items and stock vouchers. A layout change only — it does not touch any entry or balance and can be turned off at any time. It applies to every user of the company.')}</div>
     {isAdm && <button className={'btn sm shv-44 ' + (on ? 'gh' : 'pri')} onClick={toggle} data-uishell-toggle>{on ? T('إيقاف التجربة', 'Turn trial off') : T('تشغيل التجربة', 'Turn trial on')}</button>}
   </div>);
 }

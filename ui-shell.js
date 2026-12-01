@@ -9,6 +9,9 @@ export const shellOn = (org) => !!(org && org.uiShell && org.uiShell.v2 === true
 /** المراكز المشمولة بالتجربة — مركز «المشتريات» وحده في الدفعة الأولى */
 export const SHELL_HUBS = Object.freeze({ purchasing: true });
 export const shellHub = (org, hubId) => shellOn(org) && Object.prototype.hasOwnProperty.call(SHELL_HUBS, hubId);
+/** v56.90 الدفعة 1 (قرار المالك 2026-12-01): تطبيقات خارج «Hub» بإطارها الخاص — «المخزون والمنتجات» (التبويب inv). المفتاح نفسه، بلا مفتاح جديد */
+export const SHELL_APPS = Object.freeze({ inv: true });
+export const shellApp = (org, appId) => shellOn(org) && Object.prototype.hasOwnProperty.call(SHELL_APPS, appId);
 
 /* ===== حالة فاتورة المورد كما يحسبها النظام اليوم (لا حالة جديدة) =====
    الحفظ في النظام الحالي يسجّل الفاتورة ويرحّل قيدها فورًا (لا مسودة ولا اعتماد لفواتير الموردين اليوم).
@@ -122,3 +125,129 @@ export function attachmentsOf(rec) {
 }
 /** الأحرف الأولى لاسم (الصورة الرمزية) */
 export const initials = (name) => { const w = String(name || '').trim().split(/\s+/).filter(Boolean); if (!w.length) return '•'; return (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };
+
+/* ============================================================
+   v56.90 — الدفعة 1 (قرار المالك 2026-12-01): بقية المشتريات + المخزون
+   أوامر الشراء · طلبات عروض الأسعار · الأصناف · السندات المخزنية.
+   كل المراحل مشتقة من حقول قائمة فقط (status/st/decidedBy/approvals) — لا حالة جديدة ولا حقل جديد.
+   ============================================================ */
+const stepList = (order, L, cur) => order.map((id, i) => ({ id, ar: L[id][0], en: L[id][1], done: i < cur, cur: i === cur }));
+
+/* ===== أمر الشراء =====
+   الحالات الموجودة في الكود (mods/inv/Suppliers.jsx): pending · rejected · open · partial · received · closed.
+   الحالة المجهولة أو الغائبة تُعامل «مفتوح» كما تعرضها الشاشة القائمة («بانتظار التوريد» هو الفرع الأخير في عمود الاستلام). */
+export const PO_ST = Object.freeze({
+  pending: { ar: 'بانتظار الاعتماد', en: 'Awaiting approval', badge: 'b-amber' },
+  rejected: { ar: 'مرفوض', en: 'Rejected', badge: 'b-rose' },
+  open: { ar: 'بانتظار التوريد', en: 'Awaiting delivery', badge: 'b-sky' },
+  partial: { ar: 'جزئي', en: 'Partially received', badge: 'b-amber' },
+  received: { ar: 'مستلم كاملاً', en: 'Fully received', badge: 'b-mint' },
+  closed: { ar: 'أُقفل المتبقي', en: 'Remainder closed', badge: 'b-dim' },
+});
+export const PO_ORDER = ['pending', 'open', 'partial', 'received', 'closed', 'rejected'];
+export const poState = (po) => { const s = po && po.status; return Object.prototype.hasOwnProperty.call(PO_ST, s) ? s : 'open'; };
+/** هل مرّ الأمر (أو يمر) بالاعتماد؟ — يُنشأ «pending» فقط حين يحتاج اعتمادًا (savePo/rfqToPOs)، ويُكتب decidedBy عند القرار، وapprovals لمستويات المسار */
+export const poHadApproval = (po) => { const s = poState(po); return s === 'pending' || s === 'rejected' || !!(po && po.decidedBy) || ((po && po.approvals) || []).length > 0; };
+/** شريط الحالة: [بانتظار الاعتماد ←] مفتوح ← جزئي ← مستلم.
+    «مرفوض» و«أُقفل المتبقي» استثناءان بجانب الشريط (ليستا مرحلة): المرفوض يقف عند الاعتماد، والمقفل يقف عند «جزئي» (لا يُقفل إلا الجزئي).
+    wf (اختياري، من wfState القائم): { done, req } ⇒ «المستوى n/m» بجانب الشريط وهو بانتظار الاعتماد. */
+export function poStepsOf(po, wf) {
+  const st = poState(po); const appr = poHadApproval(po);
+  const L = { appr: ['بانتظار الاعتماد', 'Awaiting approval'], open: ['مفتوح', 'Open'], partial: ['جزئي', 'Partial'], received: ['مستلم', 'Received'] };
+  const order = [...(appr ? ['appr'] : []), 'open', 'partial', 'received'];
+  const at = { pending: 'appr', rejected: 'appr', open: 'open', partial: 'partial', closed: 'partial', received: 'received' }[st];
+  const tier = st === 'pending' && wf && (wf.req || []).length ? { n: (wf.done || []).length + 1, of: wf.req.length, label: (wf.next && wf.next.label) || '' } : null;
+  return { state: st, steps: stepList(order, L, order.indexOf(at)), exc: st === 'rejected' || st === 'closed' ? st : null, tier };
+}
+/** مجموع الأمر وكمياته (نفس معادلات الشاشة القائمة: poTotal/remOfLine) */
+export const poTotalOf = (po) => ((po && po.lines) || []).reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+export const poLineRem = (l) => Math.max(0, (Number(l.qty) || 0) - (Number(l.received) || 0) - (Number(l.inQc) || 0));
+export const poRecvPct = (po) => { const q = ((po && po.lines) || []).reduce((t, l) => t + (Number(l.qty) || 0), 0); if (!(q > 0)) return 0; const r = ((po && po.lines) || []).reduce((t, l) => t + Math.min(Number(l.received) || 0, Number(l.qty) || 0), 0); return Math.max(0, Math.min(100, Math.round(r / q * 100))); };
+
+/* ===== طلب عروض الأسعار =====
+   الحالات الموجودة (App.jsx RFQ_ST): open «مفتوح» · awarded «مُرسى» · cancelled «ملغى» (لا يُلغى إلا المفتوح — mods/inv/Rfq.jsx). */
+export const RFQ_STS = Object.freeze({
+  open: { ar: 'مفتوح', en: 'Open', badge: 'b-sky' },
+  awarded: { ar: 'مُرسى', en: 'Awarded', badge: 'b-mint' },
+  cancelled: { ar: 'ملغى', en: 'Cancelled', badge: 'b-dim' },
+});
+export const rfqState = (r) => { const s = r && r.status; return Object.prototype.hasOwnProperty.call(RFQ_STS, s) ? s : 'open'; };
+/** مفتوح ← مُرسى، و«ملغى» استثناء بجانب الشريط (يقف عند «مفتوح») */
+export function rfqStepsOf(r) {
+  const st = rfqState(r); const L = { open: ['مفتوح', 'Open'], awarded: ['مُرسى', 'Awarded'] };
+  return { state: st, steps: stepList(['open', 'awarded'], L, st === 'awarded' ? 1 : 0), exc: st === 'cancelled' ? 'cancelled' : null };
+}
+/** عدد العروض المدخلة من عدد الموردين (حقول قائمة: quotes/suppliers) */
+export const rfqQuoted = (r) => ({ n: Object.keys((r && r.quotes) || {}).length, of: ((r && r.suppliers) || []).length });
+
+/* ===== السند المخزني (voucherList القائمة) =====
+   سندات الحركة (توريد/صرف/إتلاف/تسوية/افتتاحي/إنتاج) تُسجَّل وتؤثر في الرصيد عند الحفظ — لا مراحل لها ⇒ لا شريط حالة.
+   سند التحويل وحده له حالة قائمة: st = sent «في الطريق» ← received «مستلَم» (voucherList لا تُدرج غيرهما). */
+export const VCH_ST = Object.freeze({
+  posted: { ar: 'مسجّل', en: 'Recorded', badge: 'b-mint' },
+  sent: { ar: 'في الطريق', en: 'In transit', badge: 'b-amber' },
+  received: { ar: 'مستلَم', en: 'Received', badge: 'b-mint' },
+});
+export const vchState = (v) => (v && v.type === 'trf' ? (v.st === 'received' ? 'received' : 'sent') : 'posted');
+export function vchStepsOf(v) {
+  if (!v || v.type !== 'trf') return { state: vchState(v), steps: null };
+  const st = vchState(v); const L = { sent: ['مُرسَل (في الطريق)', 'Sent (in transit)'], received: ['مستلَم', 'Received'] };
+  return { state: st, steps: stepList(['sent', 'received'], L, st === 'received' ? 1 : 0) };
+}
+/** معرّفات الحركات التي يتكوّن منها السند (لربط سجل التدقيق القائم بـ targetId) — رقم السند vno على الحركة نفسها */
+export function vchIds(v, ops) {
+  if (!v) return [];
+  if (v.type === 'trf') { const t = ((ops && ops.whTransfers) || []).find(x => (x.no || x.id) === v.no); return t ? [t.id] : []; }
+  return [...((ops && ops.stockMoves) || []), ...((ops && ops.whMoves) || [])].filter(m => m && m.vno === v.no).map(m => m.id);
+}
+
+/* ===== الصنف: لا مراحل (سجل رئيسي) — الحالة كما تحسبها الشاشة القائمة (stateOf في Inventory.jsx) ===== */
+export const ITEM_ST = Object.freeze({
+  low: { ar: 'اطلب الآن', en: 'Reorder now', badge: 'b-rose' },
+  near: { ar: 'قارب الحد', en: 'Near minimum', badge: 'b-amber' },
+  ok: { ar: 'جيد', en: 'Good', badge: 'b-mint' },
+  nostock: { ar: 'لا يُخزَّن', en: 'Not stocked', badge: 'b-dim' },
+  off: { ar: 'مؤرشف', en: 'Archived', badge: 'b-dim' },
+});
+export function itemStateOf(it, bal, stocked) {
+  if (!it) return 'ok'; if (it.isActive === false) return 'off'; if (!stocked) return 'nostock';
+  const b = Number(bal) || 0, mn = Number(it.minQty) || 0;
+  if (mn > 0 && b <= mn) return 'low'; if (mn > 0 && b <= mn * 1.3) return 'near'; return 'ok';
+}
+
+/* ===== سجل النشاط العام (لأي سجل): من حقول السجل نفسه + سجل التدقيق القائم بـ targetId (أو ضمن targetId المفصول بفواصل) ===== */
+const auditHits = (audit, ids) => { const S = new Set((ids || []).filter(Boolean).map(String)); if (!S.size) return [];
+  return (audit || []).filter(a => a && a.targetId != null && String(a.targetId).split(',').some(x => S.has(x.trim()))); };
+const auditRows = (hits) => hits.map((a, i) => ({ k: 'a' + (a.id || i), at: tms(a.at || a.timestamp), who: a.userName || '', ar: String(a.title || ''), en: String(a.title || ''), details: String(a.details || ''), src: 'audit', kind: a.actionType || 'audit', verified: !!a.verified }));
+const ev = (k, at, who, ar, en, kind, x) => ({ k, at: tms(at), who: who || '', ar, en, src: 'rec', kind, ...(x || {}) });
+/** kind: 'po' | 'rfq' | 'vch' | 'item' — opt: { ids, supName(id) } */
+export function recChatter(kind, rec, audit, opt) {
+  if (!rec) return []; const O = opt || {}; const hits = auditHits(audit, O.ids || [rec.id]); const hasCreate = hits.some(a => a.actionType === 'create');
+  const out = [];
+  if (kind === 'po') {
+    if (!hasCreate && (rec.by || rec.at)) out.push(ev('cr', rec.at || rec.date, rec.by, 'أنشأ أمر الشراء' + (rec.reqNo ? ' من طلب ' + rec.reqNo : ''), 'Created the purchase order' + (rec.reqNo ? ' from request ' + rec.reqNo : ''), 'create'));
+    (rec.approvals || []).forEach((a, i) => a && out.push(ev('ap' + i, a.at, a.by, 'اعتمد المستوى «' + (a.label || a.tier || '') + '»', 'Approved level «' + (a.label || a.tier || '') + '»', 'approve')));
+    if (rec.decidedBy) out.push(ev('dc', rec.decidedAt, rec.decidedBy, rec.status === 'rejected' ? 'رفض أمر الشراء' + (rec.rejectNote ? ' — ' + rec.rejectNote : '') : 'اعتمد أمر الشراء', rec.status === 'rejected' ? 'Rejected the purchase order' + (rec.rejectNote ? ' — ' + rec.rejectNote : '') : 'Approved the purchase order', rec.status === 'rejected' ? 'reject' : 'approve'));
+    (rec.grns || []).forEach((g, i) => { if (!g) return; out.push(ev('g' + i, g.at || g.date, g.by, 'سجّل استلامًا ' + (g.grn || ''), 'Recorded a receipt ' + (g.grn || ''), 'receive'));
+      if (g.qc && !g.qc.direct && g.qc.by) out.push(ev('q' + i, g.qc.at || g.qc.date, g.qc.by, 'فحص الاستلام ' + (g.grn || ''), 'Inspected receipt ' + (g.grn || ''), 'approve')); });
+    if (rec.closedBy) out.push(ev('cl', rec.closedAt, rec.closedBy, 'أقفل المتبقي' + (rec.closeNote ? ' — ' + rec.closeNote : ''), 'Closed the remainder' + (rec.closeNote ? ' — ' + rec.closeNote : ''), 'close'));
+  } else if (kind === 'rfq') {
+    const sn = O.supName || ((x) => x);
+    if (!hasCreate && (rec.by || rec.at)) out.push(ev('cr', rec.at || rec.date, rec.by, 'أنشأ طلب عروض الأسعار', 'Created the request for quotation', 'create'));
+    Object.entries(rec.quotes || {}).forEach(([sid, q]) => q && out.push(ev('q' + sid, q.at, q.by, 'أدخل عرض ' + sn(sid), 'Entered the quote of ' + sn(sid), 'edit')));
+    if (rec.award) out.push(ev('aw', rec.award.at, rec.award.by, 'أرسى الطلب ⇢ ' + (rec.award.poNos || []).join('، '), 'Awarded ⇢ ' + (rec.award.poNos || []).join(', '), 'approve'));
+    if (rec.cancelledBy) out.push(ev('cn', rec.cancelledAt, rec.cancelledBy, 'ألغى الطلب' + (rec.cancelReason ? ' — ' + rec.cancelReason : ''), 'Cancelled the request' + (rec.cancelReason ? ' — ' + rec.cancelReason : ''), 'close'));
+  } else if (kind === 'vch') {
+    if (!hasCreate && (rec.by || rec.at)) out.push(ev('cr', rec.at || rec.date, rec.by, rec.type === 'trf' ? 'أرسل التحويل' : 'أصدر السند', rec.type === 'trf' ? 'Sent the transfer' : 'Issued the voucher', 'create'));
+    if (rec.type === 'trf' && rec.st === 'received') out.push(ev('rv', rec.recvDate, rec.recvBy, 'استلم التحويل', 'Received the transfer', 'receive'));
+  } else if (kind === 'item') {
+    if (rec.archivedAt) out.push(ev('ar', rec.archivedAt, rec.archivedBy, 'أرشف الصنف', 'Archived the item', 'close'));
+  }
+  auditRows(hits).forEach(x => out.push(x));
+  return out.sort((a, b) => b.at - a.at);
+}
+
+/** س6 (قرار المالك): العرض الافتراضي قائمة على الحاسوب وبطاقات على الجوال — ما لم يختر المستخدم عرضًا محفوظًا على جهازه */
+export const defaultView = (saved, mobile) => (saved === 'kanban' || saved === 'list' ? saved : (mobile ? 'kanban' : 'list'));
+/** «حديثة» = خلال آخر n يومًا من اليوم (بتواريخ YYYY-MM-DD نصية) */
+export const withinDays = (d, td, n) => { const a = Date.parse(String(d || '').slice(0, 10)), b = Date.parse(String(td || '').slice(0, 10)); if (!Number.isFinite(a) || !Number.isFinite(b)) return false; const k = (b - a) / 864e5; return k >= 0 && k <= n; };

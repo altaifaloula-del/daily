@@ -1,5 +1,5 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { HardDrive, FileBarChart, ChevronDown, Printer, ArrowLeftRight, ClipboardCheck, Truck, Store, BarChart3, AlertTriangle, Trash2, TrendingUp, Download, Check, Upload, Plus, Landmark, X, Archive, History, FileText } from 'lucide-react';
 import { ItemLedger } from './ItemLedger.jsx';
 import { StockVouchers } from './StockVouchers.jsx';   // v46.5   // v46.2
@@ -14,8 +14,14 @@ import { netOfPrice, impQtyClash, fmtQty } from '../../ibm-core.js';   // v56.85
 import { AppSettingsButton } from '../../App.jsx';   // v56.74 إعدادات التطبيق (معطّل افتراضيًا)
 import { stockShortages, whOf, saleDeductOn, saleRecipeItems, uomOf, UomSelect, productThumb, normDigits, BlindCount, Field, ITEM_TYPES, ITEM_NEW_TYPES, itemsSeq, nextItemCode, Kpi, LOCK_MSG, MAIN_WH, MOVE_KINDS, Modal, PriceAlerts, ROLES, SectionNav, ctlBarOn, UsageVariance, WarehousesPanel, WasteControl, WasteFields, arDate, isCostCtl, isStocked, itemAvgCosts, itemType, makeXlsx, money, nowISO, pFactor, parseCsvGrid, parseXlsxGrid, partGross, partYield, periodLocked, prepUnitCost, kcalUnitFactor, productKcal, printA4, q3, recipeCost, stockByWh, submitWaste, sum, today, uid, wasteCfg, wasteReasonAr, whName, whOn, prepItemId } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { shellApp } from '../../ui-shell.js';
+import { roleHasTab } from '../../App.jsx';   // v56.90 «واجهة العمل v2» الدفعة 1 — المفتاح نفسه org.uiShell.v2 (معطّل افتراضيًا)
+import { InvTopMenu } from '../shell/ShellHub.jsx';
+import { ItemsApp } from '../shell/ItemsApp.jsx';
 
-export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView }) {
+export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView, pulse }) {
+  // v56.90: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + الأصناف والسندات بالواجهة الجديدة؛ وإلا كما كان حرفيًا
+  const shell = shellApp(org, 'inv');
   const [view, setView] = useState('items');        // items | moves | count | recipes
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [itemF, setItemF] = useState(null);         // نموذج صنف
@@ -27,6 +33,8 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   const [menuQty, setMenuQty] = useState({});        // v12.4 مسودة كميات البيع الشهرية لهندسة القائمة
   const [ivD, setIvD] = useState(() => { const v = org.invValuation || {}; return { enabled: !!v.enabled, auto: v.auto !== false, asOf: v.asOf || today(), value: v.value != null ? String(v.value) : '' }; });
   useEffect(() => { if (invIntent && invIntent.v) setView(invIntent.v); }, [invIntent && invIntent.ts]);
+  const shellRec = shell && (view === 'items' || view === 'vouchers');   // الشاشتان بالواجهة الجديدة (بقية الأقسام كما هي تحت الشريط العلوي)
+  const impRef = useRef(null);
 
   const canW = ROLES[me?.role]?.scope === 'all' && !isCostCtl(me);   // v37.8: مراقب التكاليف اطّلاع فقط على الأصناف والوصفات
   const items = org.items || [];
@@ -348,10 +356,27 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
     setProdF(null); say('حُفظ المنتج ✓');
   };
 
+  const shortNote = view === 'items' && shortages.length > 0 ? (
+        <div className="card" style={{ borderColor: shortages.some(x => x.st !== 'low') ? 'rgba(217,84,77,.45)' : 'rgba(224,164,88,.45)' }} data-shortages>
+          <div className="card-t" style={{ marginBottom: 8 }}><AlertTriangle size={15} color="var(--rose)" />نواقص المخزون — {shortages.filter(x => x.st !== 'low').length} نافد · {shortages.filter(x => x.st === 'low').length} تحت الحد</div>
+          <div className="tw"><table className="tb">
+            <thead><tr><th>المستودع</th><th>الصنف</th><th style={{ textAlign: 'end' }}>الرصيد</th><th style={{ textAlign: 'end' }}>الحد الأدنى</th><th>الحالة</th></tr></thead>
+            <tbody>{shortages.slice(0, 30).map((x, i) => <tr key={i}>
+              <td style={{ fontSize: 11.5 }}>{whName(org, x.wh)}</td><td style={{ fontSize: 12 }}>{x.name}</td>
+              <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.qty < 0 ? 'var(--rose)' : undefined }}>{x.qty} {x.unit}</td>
+              <td className="num" style={{ textAlign: 'end' }}>{x.min || '—'}</td>
+              <td><span className={'badge ' + (x.st === 'neg' ? 'b-rose' : x.st === 'zero' ? 'b-amber' : 'b-dim')}>{x.st === 'neg' ? 'سالب — بِيع دون رصيد' : x.st === 'zero' ? 'نفد' : 'تحت الحد'}</span></td></tr>)}</tbody>
+          </table></div>
+          <div className="note" style={{ fontSize: 11, marginTop: 6 }}>السالب يعني أن المبيعات خصمت أكثر من الرصيد المسجّل: سجّل التوريد أو التحويل الناقص، أو اعتمد جردًا للمستودع.</div>
+        </div>
+  ) : null;
   return (
-    <div className="grid" style={{ gap: 14 }}>
+    <div className={shell ? 'grid shv-root' : 'grid'} style={{ gap: 14 }} {...(shell ? { 'data-shv-root': 'inv' } : {})}>
+      {shell && <InvTopMenu cur={view} onPick={setView} onAct={{ printStock, printCount: printCountSheet }} onHome={() => setTab && setTab('home')} mainLabel={whOn(org) ? { ar: ' (الرئيسي)', en: ' (main)' } : null}
+        badges={{ waste: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null, prices: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }}
+        end={<AppSettingsButton appId="inventory" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} openView={setView} />} />}
       {/* شريط التطبيق — v9.4 */}
-      <div className="abar">
+      {!shell && <div className="abar">
         <div className="abar-id"><span className="abar-ic"><HardDrive size={17} /></span>المخزون والمنتجات<small>الأصناف · الحركات · الجرد · المنتجات والوصفات</small></div>
         <div className="abar-sp" />
         <AppSettingsButton appId="inventory" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} openView={setView} />
@@ -366,20 +391,20 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
             </div>
           </>)}
         </div>
-      </div>
+      </div>}
 
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      {!shell && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <SectionNav label="أقسام المخزون" app="المخزون" ctl={ctlBarOn(org)} cur={view} onPick={setView} items={[{ id: 'items', ar: 'الأصناف والأرصدة', group: 'المخزون', icon: HardDrive }, { id: 'moves', ar: 'الحركات', group: 'المخزون', icon: ArrowLeftRight }, { id: 'count', ar: 'الجرد' + (whOn(org) ? ' (الرئيسي)' : ''), group: 'المخزون', icon: ClipboardCheck }, { id: 'vouchers', ar: 'السندات المخزنية', group: 'المخزون', icon: FileText }, { id: 'wh', ar: 'المستودعات', group: 'المخزون', icon: Truck }, { id: 'recipes', ar: 'الوصفات والتكلفة', group: 'المطبخ والوصفات', icon: Store }, { id: 'prep', ar: 'قائمة التحضير اليومية', group: 'المطبخ والوصفات', icon: Store }, { id: 'production', ar: 'أوامر الإنتاج', group: 'المطبخ والوصفات', icon: Store }, { id: 'menu', ar: 'هندسة القائمة', group: 'المطبخ والوصفات', icon: BarChart3 }, { id: 'usage', ar: 'الاستهلاك النظري والفعلي', group: 'الرقابة', icon: AlertTriangle }, { id: 'turnover', ar: 'الدوران وفروق أسعار الشراء', group: 'الرقابة', icon: TrendingUp }, { id: 'waste', ar: 'ضبط الهدر', group: 'الرقابة', icon: Trash2, badge: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null }, { id: 'prices', ar: 'تنبيهات الأسعار', group: 'الرقابة', icon: TrendingUp, badge: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }]} />
-      </div>
+      </div>}
 
-      <div className="grid g4">
+      {!shellRec && <div className="grid g4">
         <Kpi label="قيمة المخزون (بآخر تكلفة)" value={money(stockValue)} sub={items.length + ' صنفاً'} icon={HardDrive} color="#D9A83E" />
         <Kpi label="أصناف تحت حد الطلب" value={String(lowItems.length)} sub={lowItems.map(i => i.name).join('، ').slice(0, 40) || 'لا شيء — ممتاز'} icon={AlertTriangle} color={lowItems.length ? '#D9544D' : '#4FB286'} />
         <Kpi label="حركات المخزون" value={String(moves.length)} sub="توريد · صرف · هدر · جرد" icon={ArrowLeftRight} color="#5B93C4" />
         <Kpi label="منتجات بوصفات" value={String(products.length)} sub="تكلفة وهامش لكل منتج" icon={Store} color="#9B7BB8" />
-      </div>
+      </div>}
 
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      {!shellRec && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         {view === 'menu' && <button className="btn sm" style={{ marginInlineStart: 'auto' }} onClick={exportMenuXlsx}><Download size={13} />Excel</button>}
         {view === 'menu' && canW && <button className="btn sm pri" onClick={saveMenuQty}><Check size={14} />حفظ الكميات</button>}
         {view === 'items' && <button className="btn sm" style={{ marginInlineStart: 'auto' }} onClick={printStock}><Printer size={13} />طباعة الأرصدة</button>}
@@ -390,22 +415,17 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
         {view === 'recipes' && <button className="btn sm" style={{ marginInlineStart: 'auto' }} onClick={printKcal}><Printer size={13} />بطاقة السعرات</button>}
         {canW && view === 'recipes' && <button className="btn sm" onClick={() => setPrepF({ name: '', unit: 'كجم', batch: '', parts: [{ itemId: '', qty: '' }] })}><Plus size={14} />تحضيرة جديدة</button>}
         {canW && view === 'recipes' && <button className="btn sm pri" onClick={() => setProdF({ name: '', sellPrice: '', parts: [{ itemId: items[0]?.id || '', qty: '' }] })}><Plus size={14} />منتج جديد</button>}
-      </div>
+      </div>}
 
-      {view === 'items' && shortages.length > 0 && (
-        <div className="card" style={{ borderColor: shortages.some(x => x.st !== 'low') ? 'rgba(217,84,77,.45)' : 'rgba(224,164,88,.45)' }} data-shortages>
-          <div className="card-t" style={{ marginBottom: 8 }}><AlertTriangle size={15} color="var(--rose)" />نواقص المخزون — {shortages.filter(x => x.st !== 'low').length} نافد · {shortages.filter(x => x.st === 'low').length} تحت الحد</div>
-          <div className="tw"><table className="tb">
-            <thead><tr><th>المستودع</th><th>الصنف</th><th style={{ textAlign: 'end' }}>الرصيد</th><th style={{ textAlign: 'end' }}>الحد الأدنى</th><th>الحالة</th></tr></thead>
-            <tbody>{shortages.slice(0, 30).map((x, i) => <tr key={i}>
-              <td style={{ fontSize: 11.5 }}>{whName(org, x.wh)}</td><td style={{ fontSize: 12 }}>{x.name}</td>
-              <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.qty < 0 ? 'var(--rose)' : undefined }}>{x.qty} {x.unit}</td>
-              <td className="num" style={{ textAlign: 'end' }}>{x.min || '—'}</td>
-              <td><span className={'badge ' + (x.st === 'neg' ? 'b-rose' : x.st === 'zero' ? 'b-amber' : 'b-dim')}>{x.st === 'neg' ? 'سالب — بِيع دون رصيد' : x.st === 'zero' ? 'نفد' : 'تحت الحد'}</span></td></tr>)}</tbody>
-          </table></div>
-          <div className="note" style={{ fontSize: 11, marginTop: 6 }}>السالب يعني أن المبيعات خصمت أكثر من الرصيد المسجّل: سجّل التوريد أو التحويل الناقص، أو اعتمد جردًا للمستودع.</div>
-        </div>)}
-      {view === 'items' && (
+      {!shell && shortNote}
+      {shell && view === 'items' && <ItemsApp me={me} pulse={pulse} items={itemsSeq(vis(items))} stockValue={stockValue} canW={canW}
+        facts={(it) => { const st0 = isStocked(it); const ws0 = whOn(org) ? whOf(org).map(w => ({ id: w.id, name: w.name, qty: ((SBall.byWh || {})[w.id] || {})[it.id] || 0 })).filter(w => Math.abs(w.qty) > 0.0005) : [];
+          return { bal: balOf(it.id), avg: avgOf(it.id), stocked: st0, type: itemType(it), typeAr: ITEM_TYPES[itemType(it)].short, typeC: ITEM_TYPES[itemType(it)].c, bin: itemBin(it), byWh: ws0 }; }}
+        onNew={() => setItemF({ name: '', unit: 'كغ', cost: '', minQty: '', type: '', barcode: '' })} onEdit={(it) => { const o = items.find(x => x.id === it.id) || it; setItemF({ ...o, type: itemType(o) }); }} onLedger={(it) => setLedgerIt(items.find(x => x.id === it.id) || it)}
+        onImport={() => impRef.current && impRef.current.click()} onTemplate={impTemplate} onPrint={printStock} notices={shortNote}
+        canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} />}
+      {shell && view === 'items' && canW && <input ref={impRef} type="file" accept=".xlsx,.csv,text/csv" style={{ display: 'none' }} aria-hidden="true" tabIndex={-1} onChange={impPick} data-shv-impfile />}
+      {view === 'items' && !shell && (
         <div className="card">
           <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }} data-itemfilter>
             <input className="inp" style={{ flex: 2, minWidth: 180 }} placeholder="بحث بالاسم أو الرمز أو الباركود" aria-label="بحث الأصناف" value={iq} onChange={e => setIq(e.target.value)} />
@@ -508,7 +528,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
         </div>
       )}
 
-      {view === 'vouchers' && <StockVouchers org={org} ops={ops} me={me} commit={commit} say={say} canCreate={canW} />}
+      {view === 'vouchers' && <StockVouchers org={org} ops={ops} me={me} commit={commit} say={say} canCreate={canW} {...(shell ? { shell: true, pulse, canAudit: !!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit')) } : {})} />}
       {view === 'count' && whOn(org) && whOf(org).length > 1 && (
         <div className="row" style={{ gap: 8, marginBottom: 8, alignItems: 'center' }} data-countwh>
           <span style={{ fontSize: 12.5 }}>نقطة الجرد:</span>

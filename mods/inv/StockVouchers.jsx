@@ -4,13 +4,15 @@ import React, { useMemo, useState } from 'react';
 import { FileText, Plus, Printer, Download, Upload, X, Check } from 'lucide-react';
 import { domFilter, whOf as whOfD } from '../../App.jsx';   // v53.0
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { VchApp } from '../shell/VchApp.jsx';   // v56.90 «واجهة العمل v2» الدفعة 1 — لا يُرسم إلا مع shell
 import { VCH_T, VCH_TRF, voucherList, voucherHtml, ItemPick, Field, Modal, MAIN_WH, WasteFields, itemAvgCosts, isStocked, makeXlsx, nowISO, printA4, parseXlsxGrid, parseCsvGrid,
   saleDeductOn, saleRecipeItems, stockByWh, submitWaste, today, uid, wasteCfg, whName, whOf, whOn, normDigits } from '../../App.jsx';
 
 const q3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 const NEW_TYPES = ['rcv', 'iss', 'wst', 'adj', 'opn'];
 
-export function StockVouchers({ org, ops, me, commit, say, fixedWh, canCreate = true }) {
+export function StockVouchers({ org, ops, me, commit, say, fixedWh, canCreate = true, shell, pulse, canAudit }) {
+  // shell (واجهة العمل v2 فقط): قائمة/بطاقات/نموذج فوق voucherList نفسها بلا حد تاريخ (المرشح الافتراضي آخر 30 يومًا)، ونافذة «سند جديد» نفسها. بدونه كما كان حرفيًا.
   const items = (org.items || []).filter(it => it.isActive !== false && isStocked(it));
   const whs = whOn(org) ? whOf(org) : [{ id: MAIN_WH, name: 'المستودع الرئيسي' }];
   const [whId, setWhId] = useState(fixedWh || ''); const [type, setType] = useState('');
@@ -18,6 +20,7 @@ export function StockVouchers({ org, ops, me, commit, say, fixedWh, canCreate = 
   const [from, setFrom] = useState(d30); const [to, setTo] = useState(today());
   const list = useMemo(() => voucherList(org, ops, { whId: fixedWh || whId, type, from, to }), [org, ops, fixedWh, whId, type, from, to]);
   const [vf, setVf] = useState(null);
+  const allList = useMemo(() => (shell ? voucherList(org, ops, { whId: fixedWh || '' }) : null), [shell, org, ops, fixedWh]);
   const AVG = useMemo(() => itemAvgCosts(org, ops), [org, ops]);
   const SB = useMemo(() => stockByWh(org, ops), [org, ops]);
   const balOf = (w, id) => (((SB.byWh || {})[w] || {})[id]) || 0;
@@ -74,6 +77,40 @@ export function StockVouchers({ org, ops, me, commit, say, fixedWh, canCreate = 
     setVf(null); say('سُجّل ' + VCH_T[f.type].ar + ' ✓');
   };
 
+  const vfModal = vf && (
+        <Modal title={'سند جديد — ' + VCH_T[vf.type].ar} icon={FileText} onClose={() => setVf(null)} wide
+          foot={<><button className="btn gh" onClick={() => setVf(null)}>إلغاء</button><button className="btn pri" data-vsave onClick={save}><Check size={14} />حفظ السند</button></>}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(118px, 1fr))', gap: 6, marginBottom: 10 }}>
+            {NEW_TYPES.map(t => <button key={t} className={'btn sm' + (vf.type === t ? ' pri' : ' gh')} data-vtype={t} onClick={() => setVf(f => ({ ...f, type: t }))}>{VCH_T[t].ar}</button>)}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
+            <Field label="المستودع"><select className="sel" aria-label="مستودع السند" value={vf.whId} disabled={!!fixedWh} onChange={e => setVf(f => ({ ...f, whId: e.target.value }))}>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+            <Field label="التاريخ"><input type="date" className="inp" value={vf.date} onChange={e => setVf(f => ({ ...f, date: e.target.value }))} /></Field>
+            <Field label={vf.type === 'adj' ? 'سبب التسوية *' : 'ملاحظة'}><input className="inp" aria-label="ملاحظة السند" value={vf.note} onChange={e => setVf(f => ({ ...f, note: e.target.value }))} /></Field>
+          </div>
+          {(vf.type === 'rcv' || vf.type === 'opn') && <div className="row" style={{ gap: 6, margin: '6px 0', flexWrap: 'wrap' }}>
+            <label className="btn sm" style={{ cursor: 'pointer' }}><Upload size={13} />استيراد البنود من Excel<input type="file" accept=".xlsx,.csv,text/csv" style={{ display: 'none' }} data-vimport onChange={e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (fl) importLines(fl); }} /></label>
+            <button className="btn sm gh" onClick={template}><Download size={13} />نموذج</button>
+          </div>}
+          <div className="lbl" style={{ margin: '8px 0 6px' }}>البنود</div>
+          {vf.lines.map((l, i) => { const it = items.find(x => x.id === l.itemId); return (
+            <div key={i} className="row" style={{ gap: 6, marginBottom: 6, flexWrap: 'wrap', alignItems: 'center' }} data-vline>
+              <ItemPick items={domFilter(org, (whOfD(org).find(w => w.id === vf.whId) || {}).branchId, items)} label={'صنف السند ' + (i + 1)} value={l.itemId} onChange={id => setLine(i, 'itemId', id)} />
+              {vf.type === 'adj' && <select className="sel" style={{ width: 110 }} aria-label={'اتجاه التسوية ' + (i + 1)} value={l.dir} onChange={e => setLine(i, 'dir', e.target.value)}><option value="+">زيادة +</option><option value="-">نقص −</option></select>}
+              <input className="inp n" style={{ width: 100 }} inputMode="decimal" placeholder={'الكمية' + (it ? ' (' + it.unit + ')' : '')} aria-label={'كمية السند ' + (i + 1)} value={l.qty} onChange={e => setLine(i, 'qty', e.target.value.replace(/[^\d.]/g, ''))} />
+              {(vf.type === 'rcv' || vf.type === 'opn') && <input className="inp n" style={{ width: 100 }} inputMode="decimal" placeholder="التكلفة للوحدة" aria-label={'تكلفة السند ' + (i + 1)} value={l.cost} onChange={e => setLine(i, 'cost', e.target.value.replace(/[^\d.]/g, ''))} />}
+              {it && <span className="badge b-dim">الرصيد {q3(balOf(vf.whId, it.id))}</span>}
+              {vf.lines.length > 1 && <button className="btn sm gh" onClick={() => setVf(f => ({ ...f, lines: f.lines.filter((_, j) => j !== i) }))}><X size={13} /></button>}
+            </div>); })}
+          <button className="btn sm gh" onClick={() => setVf(f => ({ ...f, lines: [...f.lines, { itemId: '', qty: '', cost: '', dir: '+' }] }))}><Plus size={13} />بند آخر</button>
+          {vf.type === 'wst' && <div style={{ marginTop: 10 }}><WasteFields f={vf} setF={setVf} cfg={wasteCfg(org)} me={me} say={say} value={Math.round(vf.lines.filter(l => l.itemId).reduce((a, l) => a + (Number(l.qty) || 0) * (AVG[l.itemId] || 0), 0) * 100) / 100} /></div>}
+          {vf.type === 'opn' && <InfoNote t="السندات المخزنية" className="note" style={{ marginTop: 8, fontSize: 11 }}>الرصيد الافتتاحي يُضاف للمستودع المختار بتكلفته — أدخل التكلفة ليُحسب متوسط الصنف وقيمة المخزون.</InfoNote>}
+        </Modal>
+  );
+  if (shell) return (<>
+    <VchApp me={me} pulse={pulse} ops={ops} list={allList} tAr={tAr} whName={(w) => whName(org, w)} print={print} onNew={() => newV('rcv')} canCreate={canCreate} canAudit={!!canAudit} />
+    {vfModal}
+  </>);
   return (
     <div className="card" data-vouchers>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10, alignItems: 'flex-end' }}>
@@ -106,35 +143,6 @@ export function StockVouchers({ org, ops, me, commit, say, fixedWh, canCreate = 
         </table>
       </div>
 
-      {vf && (
-        <Modal title={'سند جديد — ' + VCH_T[vf.type].ar} icon={FileText} onClose={() => setVf(null)} wide
-          foot={<><button className="btn gh" onClick={() => setVf(null)}>إلغاء</button><button className="btn pri" data-vsave onClick={save}><Check size={14} />حفظ السند</button></>}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(118px, 1fr))', gap: 6, marginBottom: 10 }}>
-            {NEW_TYPES.map(t => <button key={t} className={'btn sm' + (vf.type === t ? ' pri' : ' gh')} data-vtype={t} onClick={() => setVf(f => ({ ...f, type: t }))}>{VCH_T[t].ar}</button>)}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
-            <Field label="المستودع"><select className="sel" aria-label="مستودع السند" value={vf.whId} disabled={!!fixedWh} onChange={e => setVf(f => ({ ...f, whId: e.target.value }))}>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
-            <Field label="التاريخ"><input type="date" className="inp" value={vf.date} onChange={e => setVf(f => ({ ...f, date: e.target.value }))} /></Field>
-            <Field label={vf.type === 'adj' ? 'سبب التسوية *' : 'ملاحظة'}><input className="inp" aria-label="ملاحظة السند" value={vf.note} onChange={e => setVf(f => ({ ...f, note: e.target.value }))} /></Field>
-          </div>
-          {(vf.type === 'rcv' || vf.type === 'opn') && <div className="row" style={{ gap: 6, margin: '6px 0', flexWrap: 'wrap' }}>
-            <label className="btn sm" style={{ cursor: 'pointer' }}><Upload size={13} />استيراد البنود من Excel<input type="file" accept=".xlsx,.csv,text/csv" style={{ display: 'none' }} data-vimport onChange={e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (fl) importLines(fl); }} /></label>
-            <button className="btn sm gh" onClick={template}><Download size={13} />نموذج</button>
-          </div>}
-          <div className="lbl" style={{ margin: '8px 0 6px' }}>البنود</div>
-          {vf.lines.map((l, i) => { const it = items.find(x => x.id === l.itemId); return (
-            <div key={i} className="row" style={{ gap: 6, marginBottom: 6, flexWrap: 'wrap', alignItems: 'center' }} data-vline>
-              <ItemPick items={domFilter(org, (whOfD(org).find(w => w.id === vf.whId) || {}).branchId, items)} label={'صنف السند ' + (i + 1)} value={l.itemId} onChange={id => setLine(i, 'itemId', id)} />
-              {vf.type === 'adj' && <select className="sel" style={{ width: 110 }} aria-label={'اتجاه التسوية ' + (i + 1)} value={l.dir} onChange={e => setLine(i, 'dir', e.target.value)}><option value="+">زيادة +</option><option value="-">نقص −</option></select>}
-              <input className="inp n" style={{ width: 100 }} inputMode="decimal" placeholder={'الكمية' + (it ? ' (' + it.unit + ')' : '')} aria-label={'كمية السند ' + (i + 1)} value={l.qty} onChange={e => setLine(i, 'qty', e.target.value.replace(/[^\d.]/g, ''))} />
-              {(vf.type === 'rcv' || vf.type === 'opn') && <input className="inp n" style={{ width: 100 }} inputMode="decimal" placeholder="التكلفة للوحدة" aria-label={'تكلفة السند ' + (i + 1)} value={l.cost} onChange={e => setLine(i, 'cost', e.target.value.replace(/[^\d.]/g, ''))} />}
-              {it && <span className="badge b-dim">الرصيد {q3(balOf(vf.whId, it.id))}</span>}
-              {vf.lines.length > 1 && <button className="btn sm gh" onClick={() => setVf(f => ({ ...f, lines: f.lines.filter((_, j) => j !== i) }))}><X size={13} /></button>}
-            </div>); })}
-          <button className="btn sm gh" onClick={() => setVf(f => ({ ...f, lines: [...f.lines, { itemId: '', qty: '', cost: '', dir: '+' }] }))}><Plus size={13} />بند آخر</button>
-          {vf.type === 'wst' && <div style={{ marginTop: 10 }}><WasteFields f={vf} setF={setVf} cfg={wasteCfg(org)} me={me} say={say} value={Math.round(vf.lines.filter(l => l.itemId).reduce((a, l) => a + (Number(l.qty) || 0) * (AVG[l.itemId] || 0), 0) * 100) / 100} /></div>}
-          {vf.type === 'opn' && <InfoNote t="السندات المخزنية" className="note" style={{ marginTop: 8, fontSize: 11 }}>الرصيد الافتتاحي يُضاف للمستودع المختار بتكلفته — أدخل التكلفة ليُحسب متوسط الصنف وقيمة المخزون.</InfoNote>}
-        </Modal>
-      )}
+      {vfModal}
     </div>);
 }

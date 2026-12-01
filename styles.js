@@ -2465,5 +2465,12 @@ table.tb.tb-fp{min-width:520px}
   .shv-sb li{padding:0 10px}
   .shv-big{justify-items:start}
 }
+/* v56.90 الدفعة 1 (shell-batch1-90): شارات القوائم، والتنبيهات الظاهرة على السجل، وخلية الحالة — رموز قائمة فقط */
+.shv-mb{margin-inline-start:6px;font-size:11px;min-inline-size:20px;justify-content:center}
+.shv-burger{position:relative}.shv-burger .shv-mb{position:absolute;top:2px;inset-inline-end:0;margin:0}
+.shv-flags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.shv-flags:empty{display:none}
+.shv-stc{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.shv-notices{display:grid;gap:8px}
+.shv-detail{margin-top:16px;min-inline-size:0}
 @media(prefers-reduced-motion:reduce){.shv-car,.shv-card{transition:none}}
 `;

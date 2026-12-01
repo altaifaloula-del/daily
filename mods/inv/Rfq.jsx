@@ -3,11 +3,14 @@ import React, { useState } from 'react';
 import { Plus, Printer, Check, X, FileText } from 'lucide-react';
 import { RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, ROLES, Modal, Field, ItemPick, _xe, money, nowISO, printA4, today, uid, signoff, sigFailMsg } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { RfqApp } from '../shell/RfqApp.jsx';
+import { roleHasTab } from '../../App.jsx';   // v56.90 «واجهة العمل v2» الدفعة 1 — لا يُرسم إلا مع shell
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const supName = (org, id) => ((org.suppliers || []).find(s => s.id === id) || {}).name || id;
 
-export function Rfq({ org, ops, me, commit, say }) {
+export function Rfq({ org, ops, me, commit, say, shell, pulse }) {
+  // shell (واجهة العمل v2 فقط، org.uiShell.v2): قائمة/بطاقات/نموذج فوق البيانات نفسها، والنوافذ والمسارات هي نفسها. بدونه كما كان حرفيًا.
   const canW = ROLES[me?.role]?.scope === 'all';
   const list = ops.rfqs || [];
   const [ed, setEd] = useState(null);       // نموذج طلب جديد
@@ -54,20 +57,8 @@ export function Rfq({ org, ops, me, commit, say }) {
   };
 
   const C = cur ? rfqCompare(org, ops, cur) : null;
-  return (
-    <div className="grid" style={{ gap: 14 }} data-rfq>
-      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-        <div><b style={{ fontSize: 16 }}>طلبات عروض الأسعار</b><InfoNote t="طلبات عروض الأسعار" style={{ fontSize: 12, color: 'var(--dim)' }}>اطلب الأسعار من عدة موردين، قارنها صنفًا صنفًا، ثم حوّل الأفضل إلى أوامر شراء.</InfoNote></div>
-        {canW && <button className="btn pri" onClick={newRfq}><Plus size={14} />طلب جديد</button>}
-      </div>
-      <div className="card"><div className="tw"><table className="tb"><thead><tr><th>الرقم</th><th>الموضوع</th><th>الأصناف</th><th>العروض</th><th>الحالة</th></tr></thead><tbody>
-        {list.length ? list.map(r => <tr key={r.id} style={{ cursor: 'pointer', background: r.id === openId ? 'var(--ink3)' : undefined }} onClick={() => setOpenId(r.id)} data-rfqrow={r.no}>
-          <td className="num">{r.no}<div style={{ fontSize: 10.5, color: 'var(--faint)' }}>{r.date}{r.due ? ' · حتى ' + r.due : ''}</div></td><td>{r.title || '—'}</td><td className="num">{r.lines.length}</td>
-          <td className="num">{Object.keys(r.quotes || {}).length}/{r.suppliers.length}</td><td><span className={'badge ' + RFQ_ST[r.status].c}>{RFQ_ST[r.status].ar}</span>{r.award && r.award.poNos ? <div style={{ fontSize: 10.5 }}>{r.award.poNos.join('، ')}</div> : null}</td></tr>)
-          : <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--faint)', padding: 18 }}>لا طلبات بعد</td></tr>}
-      </tbody></table></div></div>
-
-      {cur && C && <div className="card" data-rfqview>
+  /* v56.90: رأس الطلب وتفاصيله مستخرجان كما هما حرفيًا — الشكل القديم يرسمهما معًا، و«واجهة العمل v2» ترسم التفاصيل داخل ورقة السجل والطباعة/الإلغاء في شريط الإجراءات */
+  const rfqHead = cur && C ? (<>
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
           <b>{cur.no}{cur.title ? ' — ' + cur.title : ''} <span className={'badge ' + RFQ_ST[cur.status].c}>{RFQ_ST[cur.status].ar}</span></b>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -75,6 +66,8 @@ export function Rfq({ org, ops, me, commit, say }) {
             {canW && cur.status === 'open' && <button className="btn sm gh" onClick={cancel}><X size={13} />إلغاء</button>}
           </div>
         </div>
+  </>) : null;
+  const rfqMain = cur && C ? (<>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>{cur.suppliers.map(sid => { const q = (cur.quotes || {})[sid];
           return <button key={sid} className={'btn sm' + (q ? '' : ' gh')} disabled={!canW || cur.status !== 'open'} data-quote={supName(org, sid)}
             onClick={() => setQEd({ sid, lines: JSON.parse(JSON.stringify((q && q.lines) || {})), delivDays: q && q.delivDays != null ? String(q.delivDays) : '', validTo: (q && q.validTo) || '', terms: (q && q.terms) || '' })}>
@@ -97,7 +90,29 @@ export function Rfq({ org, ops, me, commit, say }) {
             {canW && cur.status === 'open' && <button className="btn pri" disabled={C.unquoted > 0} onClick={() => award('split')}>ترسية الأفضل لكل صنف</button>}
           </div>
         </> : <div className="note">لم يُدخل أي عرض بعد. اطبع الطلب وأرسله للموردين، ثم اضغط اسم المورد لإدخال أسعاره.</div>}
+  </>) : null;
+  return (
+    <div className="grid" style={{ gap: 14 }} data-rfq>
+      {!shell && <>
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <div><b style={{ fontSize: 16 }}>طلبات عروض الأسعار</b><InfoNote t="طلبات عروض الأسعار" style={{ fontSize: 12, color: 'var(--dim)' }}>اطلب الأسعار من عدة موردين، قارنها صنفًا صنفًا، ثم حوّل الأفضل إلى أوامر شراء.</InfoNote></div>
+        {canW && <button className="btn pri" onClick={newRfq}><Plus size={14} />طلب جديد</button>}
+      </div>
+      <div className="card"><div className="tw"><table className="tb"><thead><tr><th>الرقم</th><th>الموضوع</th><th>الأصناف</th><th>العروض</th><th>الحالة</th></tr></thead><tbody>
+        {list.length ? list.map(r => <tr key={r.id} style={{ cursor: 'pointer', background: r.id === openId ? 'var(--ink3)' : undefined }} onClick={() => setOpenId(r.id)} data-rfqrow={r.no}>
+          <td className="num">{r.no}<div style={{ fontSize: 10.5, color: 'var(--faint)' }}>{r.date}{r.due ? ' · حتى ' + r.due : ''}</div></td><td>{r.title || '—'}</td><td className="num">{r.lines.length}</td>
+          <td className="num">{Object.keys(r.quotes || {}).length}/{r.suppliers.length}</td><td><span className={'badge ' + RFQ_ST[r.status].c}>{RFQ_ST[r.status].ar}</span>{r.award && r.award.poNos ? <div style={{ fontSize: 10.5 }}>{r.award.poNos.join('، ')}</div> : null}</td></tr>)
+          : <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--faint)', padding: 18 }}>لا طلبات بعد</td></tr>}
+      </tbody></table></div></div>
+
+      {cur && C && <div className="card" data-rfqview>
+        {rfqHead}
+        {rfqMain}
       </div>}
+      </>}
+      {shell && <RfqApp org={org} me={me} pulse={pulse} rows={list} canW={canW} onNew={newRfq} curId={openId} onCur={setOpenId} detail={cur && C ? rfqMain : null}
+        acts={(r) => [{ k: 'print', ar: 'طباعة الطلب', en: 'Print request', icon: Printer, on: () => printRfq(r) }, canW && r.status === 'open' && r.id === openId && { k: 'cancel', ar: 'إلغاء', en: 'Cancel', icon: X, on: cancel }].filter(Boolean)}
+        canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} />}
 
       {ed && <Modal title="طلب عروض أسعار جديد" icon={FileText} wide onClose={() => setEd(null)} foot={<><button className="btn gh" onClick={() => setEd(null)}>إلغاء</button><button className="btn pri" onClick={saveRfq}><Check size={14} />إنشاء الطلب</button></>}>
         <div className="grid g2" style={{ gap: 10 }}>
