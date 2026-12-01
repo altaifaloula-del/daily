@@ -4401,7 +4401,7 @@ for (const C of DAY1_CLOCKS) test('v56.44 الدفعة 9 (H1): غياب بلا �
 /* v56.88 لقطات حقيقية لبطاقة الغياب بلا أجر: الشهر السابق (غير مصروف) مع الحالي — 390 و1440، عربي وإنجليزي. بيانات وهمية.
    المسار: HR88_SHOTS (للإصدار PROJECT_AUDIT/V56/design/hr-riyadh-88) وإلا tests/.cache/hr88. الساعة: الرياض 2026-12-10 12:00 على جهاز UTC. */
 const hr88Shot = async (loc, n) => { const d = process.env.HR88_SHOTS ? path.resolve(root, process.env.HR88_SHOTS) : path.join(cache, 'hr88'); fs.mkdirSync(d, { recursive: true }); await loc.screenshot({ path: path.join(d, n + '.png') }); };
-for (const [lang, w] of [['ar', 1440], ['ar', 390], ['en', 1440], ['en', 390]]) test('v56.88 لقطة بطاقة الغياب بلا أجر: الشهر السابق باسمه مع الحالي — ' + lang + ' ' + w, async () => {
+for (const [lang, w] of [['ar', 1440], ['ar', 390], ['en', 1440], ['en', 390], ['ar', 320], ['en', 320]]) test('v56.88 لقطة بطاقة الغياب بلا أجر: الشهر السابق باسمه مع الحالي — ' + lang + ' ' + w, async () => {
   const ctx = await clockCtx({ viewport: { width: w, height: 1000 } }, { at: '2026-12-10T09:00:00Z', tz: 'UTC' });
   if (lang === 'en') await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
@@ -4417,7 +4417,10 @@ for (const [lang, w] of [['ar', 1440], ['ar', 390], ['en', 1440], ['en', 390]]) 
     assert.match(t, /موظف تجريبي ب · this month 8 day\(s\) \(total 12\)/); assert.match(t, /موظف تجريبي ب · Nov 2026: 4 day\(s\) \(total 12\)/); assert.match(t, /Art\. 80/); }
   else { assert.match(t, /نوفمبر 2026\s*الشهر السابق — لم يُسجَّل صرف رواتبه بعد/); assert.match(t, /ديسمبر 2026\s*الشهر الحالي/); assert.match(t, /موظف تجريبي أ · نوفمبر 2026: 18 يوم \(الإجمالي 18\)/); }
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تمرير أفقي للصفحة');
-  await hr88Shot(card, 'unpaid-card-' + (w === 390 ? 'mobile-390' : 'desktop-1440') + '-' + lang + '-light');
+  // v56.88 مراجعة التصميم 1: لا قص داخل البطاقة (الشارات تلتف) حتى 320
+  assert.ok(await card.evaluate(c => c.scrollWidth <= c.clientWidth + 1 && [...c.querySelectorAll('.badge')].every(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= c.getBoundingClientRect().right + 1 && b.getBoundingClientRect().left >= c.getBoundingClientRect().left - 1)), 'لا تجاوز للبطاقة ولا قص للشارات على ' + w);
+  if (w === 390) assert.ok(await card.evaluate(c => [...c.querySelectorAll('.me-row .badge')].every(b => b.getBoundingClientRect().height < 40)), 'شارة «المادة 80» حبة لا كتلة على الجوال');
+  await hr88Shot(card, 'unpaid-card-' + (w < 1000 ? 'mobile-' + w : 'desktop-' + w) + '-' + lang + '-light');
   assert.deepEqual(errs, []); await ctx.close();
 });
 

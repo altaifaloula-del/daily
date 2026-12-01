@@ -178,8 +178,8 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
         <div className="card-t" style={{ marginBottom: 6 }}><AlertTriangle size={15} color="var(--amber)" />غياب بلا أجر — لمراجعة مُعدّ الرواتب (لا خصم آلي)</div>
         {G.map(({ m, U }) => <div key={m} data-lr-unpaid-month={m}>
           <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 8, marginBottom: 2 }}><b style={{ fontSize: 12.5 }}>{lvYmLbl(m)}</b>
-            <span className={'badge ' + (m === cur ? 'b-dim' : 'b-amber')}>{m === cur ? 'الشهر الحالي' : 'الشهر السابق — لم يُسجَّل صرف رواتبه بعد'}</span></div>
-          {U.map(x => <div key={x.leaveId + '|' + m} className="me-row"><span className="me-a"><b>{x.employeeName + (m === cur ? ' · هذا الشهر ' + x.daysInMonth : ' · ' + lvYmLbl(m) + ': ' + x.daysInMonth) + ' يوم (الإجمالي ' + x.days + ')'}</b><small>{x.from + ' ← ' + x.to + ' · ' + x.branchName}{x.art80 ? ' · ' : ''}{x.art80 ? lvArt80Txt(x) : ''}</small></span>{x.art80 && <span className={'badge ' + (x.art80 === 'exceed' ? 'b-rose' : 'b-amber')}>المادة 80</span>}</div>)}
+            <span className={'badge ' + (m === cur ? 'b-dim' : 'b-amber')} style={{ whiteSpace: 'normal' }}>{m === cur ? 'الشهر الحالي' : 'الشهر السابق — لم يُسجَّل صرف رواتبه بعد'}</span></div>
+          {U.map(x => <div key={x.leaveId + '|' + m} className="me-row"><span className="me-a"><b>{x.employeeName + (m === cur ? ' · هذا الشهر ' + x.daysInMonth : ' · ' + lvYmLbl(m) + ': ' + x.daysInMonth) + ' يوم (الإجمالي ' + x.days + ')'}</b><small>{x.from + ' ← ' + x.to + ' · ' + x.branchName}{x.art80 ? ' · ' : ''}{x.art80 ? lvArt80Txt(x) : ''}</small></span>{x.art80 && <span className={'badge ' + (x.art80 === 'exceed' ? 'b-rose' : 'b-amber')} style={{ alignSelf: 'flex-start' }}>المادة 80</span>}</div>)}
         </div>)}
       </div> : null; })()}
       <div className="grid g4">
