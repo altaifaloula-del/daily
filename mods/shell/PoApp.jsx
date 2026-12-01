@@ -71,7 +71,7 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
   </>);
   const title = L('أوامر الشراء', 'Purchase orders');
   const info0 = <InfoTip title={title}><p>{L('أوامر الشراء — إنشاء ← استلام ← فاتورة ← سداد. الأمر فوق حد الاعتماد أو بسعر أعلى من متوسط آخر 3 مشتريات ينتظر الاعتماد قبل الاستلام.',
-    'Purchase orders — create ← receive ← bill ← pay. An order above the approval limit, or priced above the last-3 purchase average, waits for approval before receiving.')}</p></InfoTip>;
+    'Purchase orders — create → receive → bill → pay. An order above the approval limit, or priced above the last-3 purchase average, waits for approval before receiving.')}</p></InfoTip>;
 
   /* ---------- النموذج ---------- */
   if (rec) {
