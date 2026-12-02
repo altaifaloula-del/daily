@@ -123,12 +123,14 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
             { ar: 'الحالة', en: 'Status', v: stB(rec) },
           ]} />
         </div>
-        {(() => { const mC = jmOn && (rec.lines || []).some(l => l.memo), cC = jmCc && (rec.lines || []).some(l => lnBr(rec, l) !== String(rec.branchId || ''));
-          return <div className="shv-lines"><h3>{L('أطراف القيد', 'Entry lines')}</h3><div className="tw"><table className="shv-tb sm">
-          <thead><tr><th scope="col">{L('الحساب', 'Account')}</th>{mC && <th scope="col">{L('البيان', 'Description')}</th>}{cC && <th scope="col">{L('المركز', 'Cost center')}</th>}<th scope="col" className="num">{L('مدين', 'Debit')}</th><th scope="col" className="num">{L('دائن', 'Credit')}</th></tr></thead>
-          <tbody>{(rec.lines || []).map((l, k) => <tr key={k} data-shv-line><td><span className="num"><Ltr>{l.code}</Ltr></span> <bdi>{TX(accName(l.code) || '')}</bdi></td>
-            {mC && <td data-shv-lmemo data-noi18n>{l.memo ? <bdi>{l.memo}</bdi> : '—'}</td>}{cC && <td data-shv-lcc>{ccNm(lnBr(rec, l))}</td>}
-            <td className="num">{l.debit ? money(l.debit) : '—'}</td><td className="num">{l.credit ? money(l.credit) : '—'}</td></tr>)}</tbody></table></div></div>; })()}
+        {/* v56.98 (مراجعة التصميم): البيان والمركز تحت اسم الحساب (كما في الاستعراض) — لا أعمدة إضافية، فيبقى المدين والدائن كاملين على الجوال بلا تمرير ولا قص */}
+        <div className="shv-lines"><h3>{L('أطراف القيد', 'Entry lines')}</h3><div className="tw"><table className="shv-tb sm">
+          <thead><tr><th scope="col">{L('الحساب', 'Account')}</th><th scope="col" className="num">{L('مدين', 'Debit')}</th><th scope="col" className="num">{L('دائن', 'Credit')}</th></tr></thead>
+          <tbody>{(rec.lines || []).map((l, k) => { const cc = jmCc && lnBr(rec, l) !== String(rec.branchId || '');
+            return <tr key={k} data-shv-line><td><span className="num"><Ltr>{l.code}</Ltr></span> <bdi>{TX(accName(l.code) || '')}</bdi>
+              {jmOn && l.memo ? <small className="shv-dim shv-sub" data-shv-lmemo data-noi18n><bdi>{l.memo}</bdi></small> : null}
+              {cc ? <small className="shv-dim shv-sub" data-shv-lcc>{L('المركز: ', 'Cost center: ')}{ccNm(lnBr(rec, l))}</small> : null}</td>
+            <td className="num">{l.debit ? money(l.debit) : '—'}</td><td className="num">{l.credit ? money(l.credit) : '—'}</td></tr>; })}</tbody></table></div></div>
         <dl className="shv-tot">
           <div><dt>{L('مجموع المدين', 'Total debit')}</dt><dd className="num">{money(rec._t.d)}</dd></div>
           <div><dt>{L('مجموع الدائن', 'Total credit')}</dt><dd className="num">{money(rec._t.c)}</dd></div>

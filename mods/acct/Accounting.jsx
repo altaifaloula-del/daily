@@ -891,9 +891,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     return [seg('rev', 'الإيرادات'), seg('exp', 'المصروفات')].filter(Boolean).join(' · '); })();
   const ccShiftNote = ccShiftTxt ? <div className="card" data-ccshift style={{ padding: '8px 12px', fontSize: 12, borderInlineStart: '3px solid var(--amber)', color: 'var(--amber)' }}>
     <span>قيود موزّعة على أكثر من مركز —</span>{' '}
-    {[['rev', 'الإيرادات'], ['exp', 'المصروفات']].map(([kd, lb]) => { const xs = Object.keys(ccShift).filter(b => Math.abs(ccShift[b][kd]) >= 0.005); if (!xs.length) return null;
-      return <span key={kd} data-ccshift-k={kd} style={{ marginInlineEnd: 6 }}><span>{lb}</span>{': '}{xs.map((b, i) => <React.Fragment key={b}>{i ? (isEn() ? ', ' : '، ') : ''}<bdi>{brNm(b)}</bdi>{' '}<bdi dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }} data-ccshift-v={b}>{(ccShift[b][kd] < 0 ? '−' : '+') + money(Math.abs(ccShift[b][kd]))}</bdi></React.Fragment>)}</span>; })}
-    <span>الميزان بفرع القيد، وقائمة الدخل ومراكز التكلفة بفرع السطر.</span></div> : null;   // أجزاء نصية مستقلة (ترجمة بالقاموس) والمبلغ بإشارته معزول LTR
+    {[['rev', 'الإيرادات'], ['exp', 'المصروفات']].filter(([kd]) => Object.keys(ccShift).some(b => Math.abs(ccShift[b][kd]) >= 0.005)).map(([kd, lb], si) => { const xs = Object.keys(ccShift).filter(b => Math.abs(ccShift[b][kd]) >= 0.005);
+      return <span key={kd} data-ccshift-k={kd}>{si ? ' · ' : ''}<span>{lb}</span>{': '}{xs.map((b, i) => <React.Fragment key={b}>{i ? (isEn() ? ', ' : '، ') : ''}<bdi>{brNm(b)}</bdi>{' '}<bdi dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }} data-ccshift-v={b}>{(ccShift[b][kd] < 0 ? '−' : '+') + money(Math.abs(ccShift[b][kd]))}</bdi></React.Fragment>)}</span>; })}
+    <span data-ccshift-sep>.</span>{' '}<span>الميزان بفرع القيد، وقائمة الدخل ومراكز التكلفة بفرع السطر.</span></div> : null;   // أجزاء نصية مستقلة (ترجمة بالقاموس) والمبلغ بإشارته معزول LTR
   const ccVal = (a, cid) => {
     const x = (ccAgg[a.code] || {})[cid] || { debit: 0, credit: 0 };
     return Math.round(((a.kind === 'asset' || a.kind === 'exp') ? x.debit - x.credit : x.credit - x.debit) * 100) / 100;
@@ -4082,11 +4082,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 onChange={e => jmUp(i, 'credit', e.target.value.replace(/[^\d.]/g, ''))} />
               {projList(org).length > 0 && <select className="sel jm-prj" style={{ flex: 1, minWidth: 120 }} aria-label="مشروع السطر" value={l.projectId || ''} onChange={e => jmUp(i, 'projectId', e.target.value)}><option value="">{jm.projectId ? 'مشروع القيد' : 'بلا مشروع'}</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select>}
               {deptOn(org) && <select className="sel jm-dept" style={{ flex: 1, minWidth: 110 }} aria-label="قسم السطر" data-jm-dept value={l.deptId || ''} onChange={e => jmUp(i, 'deptId', e.target.value)}><option value="">بلا قسم</option>{deptList(org, true).filter(d => d.active !== false || d.id === l.deptId).map(d => <option key={d.id} value={d.id}>{d.name}{d.active === false ? ' (موقوف)' : ''}</option>)}<option value={DEPT_SHARED}>مشترك</option></select>}
-              {JM.lineCc && !jm.opening && <select className="sel jm-br" style={{ flex: 1, minWidth: 140 }} aria-label="مركز تكلفة السطر" disabled={!ccPL(l.code)} title={ccPL(l.code) ? undefined : 'سطور الأصول والالتزامات وحقوق الملكية تتبع فرع القيد'} value={ccPL(l.code) ? (l.branchId || '') : ''} onChange={e => jmUp(i, 'branchId', e.target.value)}>
+              {jm.lines.length > 2 && <button className="btn sm gh" onClick={() => setJm(m => ({ ...m, lines: m.lines.filter((_, x) => x !== i) }))}><X size={13} /></button>}
+              {/* v56.98 (مراجعة التصميم): المركز والبيان في سطر ثانٍ تحت السطر فيبقى للحساب عرضه — والمفتاح مطفأ لا سطر ثانٍ (مطابق للأساس) */}
+              {((JM.lineCc && !jm.opening) || JM.on) && <div data-jm-l2 aria-hidden="true" style={{ flexBasis: '100%', height: 0 }} />}
+              {((JM.lineCc && !jm.opening) || JM.on) && <span style={{ inlineSize: 22, flex: '0 0 auto' }} aria-hidden="true" />}
+              {JM.lineCc && !jm.opening && <select className="sel jm-br" style={{ flex: 1, minWidth: 210 }} aria-label="مركز تكلفة السطر" disabled={!ccPL(l.code)} title={ccPL(l.code) ? undefined : 'سطور الأصول والالتزامات وحقوق الملكية تتبع فرع القيد'} value={ccPL(l.code) ? (l.branchId || '') : ''} onChange={e => jmUp(i, 'branchId', e.target.value)}>
                 <option value="">فرع القيد (افتراضي)</option><option value={CC_HQ}>المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                 {l.branchId && l.branchId !== CC_HQ && !(org.branches || []).some(b => b.id === l.branchId) && <option value={l.branchId}>فرع غير معرّف</option>}</select>}
-              {JM.on && <input className="inp jm-memo" style={{ flex: 2, minWidth: 160 }} aria-label="بيان السطر" placeholder="بيان السطر (اختياري)" maxLength={200} value={l.memo || ''} onChange={e => jmUp(i, 'memo', e.target.value)} />}
-              {jm.lines.length > 2 && <button className="btn sm gh" onClick={() => setJm(m => ({ ...m, lines: m.lines.filter((_, x) => x !== i) }))}><X size={13} /></button>}
+              {JM.on && <input className="inp jm-memo" style={{ flex: 3, minWidth: 180 }} aria-label="بيان السطر" placeholder="بيان السطر (اختياري)" maxLength={200} value={l.memo || ''} onChange={e => jmUp(i, 'memo', e.target.value)} />}
               {JM.on && piiHit(l.memo) && <div className="hint" data-jm-pii={i} style={{ flexBasis: '100%', color: 'var(--amber)' }}>سيُخفى رقم شخصي في بيان هذا السطر عند الحفظ (يبقى آخر 4 أرقام)</div>}
             </div>
           ))}
