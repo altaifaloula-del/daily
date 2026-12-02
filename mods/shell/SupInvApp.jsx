@@ -200,6 +200,7 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
         search={<SearchFacets defs={defs} st={st} setSt={setSt} favs={favs} onSaveFav={saveFav} onDelFav={rmFav} onApplyFav={(f) => setSt(f.st)} />}
         pager={<Pager pg={pg} onGo={setOff} />}
         switcher={<ViewSwitcher views={['list', 'kanban']} cur={view} onPick={setView} />} />
+      {supBal && sbBal && kStrip ? <p className="sbal-scope" data-sbal-all>{L('كل الموردين', 'All suppliers')}</p> : null}
       {kStrip}
       {supBal && sbBal && supBal.card(sbBal)}
       {view === 'list'

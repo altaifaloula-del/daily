@@ -23,7 +23,7 @@ import { SupInvApp } from '../shell/SupInvApp.jsx';
 import { PoApp } from '../shell/PoApp.jsx';   // v56.90 الدفعة 1 — لا يُرسم إلا مع shell
 import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «واجهة العمل v2» (shell-proto-87) — لا يُرسم إلا مع shell
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
-import { supBalOn, supBalOf, buildPartners, printPartnerStatement } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (org.purchaseCfg.supBal، معطّلة افتراضيًا)
+import { supBalOn, supBalOf, buildPartners, printPartnerStatement, fiLive } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (org.purchaseCfg.supBal، معطّلة افتراضيًا)
 import { SupBalCard } from './SupBalCard.jsx';
 const CashVouchersLazy = React.lazy(() => import('../acct/CashVouchers.jsx').then(m => ({ default: m.CashVouchers })));   // v56.95 نافذة سند الصرف القائمة نفسها — تُحمَّل عند طلبها فقط
 
@@ -63,7 +63,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     (ops.closings || []).filter(c => c.status === 'submitted' || c.status === 'approved')
       .flatMap(c => (c.supplierPayments || []).filter(pm => pm.invoiceId === invId)), payTotal);
   // v28.2: سدادات مركزية مخصّصة على الفاتورة (alloc) — من دمج ميزان
-  const allocPaid = useMemo(() => { const m = {}; (ops.closingInvPays || []).forEach(x => (x.alloc || []).forEach(([id, v]) => { m[id] = (m[id] || 0) + (Number(v) || 0); })); return m; }, [ops.closingInvPays]);
+  const allocPaid = useMemo(() => { const m = {}; (fiLive(ops).closingInvPays || []).forEach(x => (x.alloc || []).forEach(([id, v]) => { m[id] = (m[id] || 0) + (Number(v) || 0); })); return m; }, [ops.closingInvPays]);   // v56.95 (قرار المالك): الملغى لا يُعد مسدَّدًا — كما invRemCtx (fiLive)
   // v56.66: invPaidSum = paidAmount القديم + دفعات payments (سند الصرف يضيف دفعة فقط) — كان المسدَّد بسند يظهر غير مسدد هنا
   const invPaid = (i) => invPaidSum(i) + branchPaid(i.id) + (allocPaid[i.id] || 0);
   // v56.67 (قرار المجلس 9): المتبقي من دالة المحرك الموحّدة invOpenRem (نفس المعادلة في التنبيهات واللوحات والإغلاق وسند الصرف) فلا تختلف الشاشات
@@ -73,7 +73,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
 
   // v8.1: الفواتير المشتقة من الورديات (الآجلة المربوطة بموردين) + سداداتها المركزية
   const clInvs = closingInvoices(org, ops).filter(v => ids.includes(v.branchId));
-  const cPaid = (refId) => sum((ops.closingInvPays || []).filter(x => x.refId === refId), x => x.amount);
+  const cPaid = (refId) => sum((fiLive(ops).closingInvPays || []).filter(x => x.refId === refId), x => x.amount);   // v56.95 (قرار المالك): السداد المركزي الملغى لا يُخصم من متبقي فاتورة الوردية ولا من المسدَّد — كما invRemCtx وbuildPartners (fiLive)
   const cRem = (v) => Math.max(0, v.amount - cPaid(v.id));
   const allInvs = [
     ...invoices.map(i => ({ ...i, source: 'stored' })),

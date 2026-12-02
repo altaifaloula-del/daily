@@ -8529,11 +8529,15 @@ test('v56.95 بطاقة رصيد المورد (الشاشة القديمة): ت�
 test('v56.95 بطاقة رصيد المورد (واجهة العمل v2): وسم «المورد» لمورد واحد يظهرها بالأرقام نفسها، والأزرار تفتح النوافذ القائمة، وبحث عام لا يظهرها', async () => {
   const { p, errs, ctx } = await sbOpen({ viewport: { width: 1440, height: 1000 } }, { shell: true });
   await p.waitForSelector('[data-shv-ws]'); assert.equal(await p.locator('[data-sbal]').count(), 0, 'بلا وسم مورد: لا بطاقة');
+  assert.equal(await p.locator('[data-sbal-all]').count(), 0, 'بلا بطاقة: لا وسم «كل الموردين» (كما كان)');
   await p.locator('[data-shv-q]').fill('شركة'); await p.getByRole('option', { name: /المورد/ }).first().click(); await p.waitForTimeout(200);
   assert.equal(await p.locator('[data-sbal]').count(), 0, 'وسم يطابق موردين: لا بطاقة');
   while (await p.locator('[data-shv-chip] button').count()) { await p.locator('[data-shv-chip] button').first().click(); await p.waitForTimeout(80); }
   await sbShellPick(p, 'اللحوم'); await p.waitForSelector('[data-sbal]');
   const v = await sbVals(p); const { text, ...nums } = v; assert.deepEqual(nums, SB_EXPECT);
+  assert.equal((await p.locator('[data-sbal-all]').innerText()).trim(), 'كل الموردين', 'شريط المؤشرات العام موسوم «كل الموردين» مع البطاقة');
+  assert.ok(text.includes('فرق بين الرصيد والفواتير المفتوحة'), 'عنوان الفرق بقرار المالك');
+  assert.notEqual(await p.evaluate(() => getComputedStyle(document.querySelector('[data-sbal-t="overdue"]')).borderInlineStartWidth), await p.evaluate(() => getComputedStyle(document.querySelector('[data-shv-kpi="overdue"]')).borderInlineStartWidth), 'التفصيل بشكل مختلف عن بلاطات المؤشرات');
   await p.locator('[data-sbal-pay]').click(); await p.waitForSelector('.modal'); assert.ok((await p.locator('.modal').first().innerText()).includes('سداد فاتورة INV-5001'));
   await p.locator('.modal button', { hasText: 'إلغاء' }).click(); await p.waitForTimeout(150);
   await p.locator('[data-sbal-pv]').click(); await p.waitForSelector('[data-cvsave]'); assert.equal(await p.locator('.modal select[aria-label="جهة السند"]').inputValue(), 'sup:sb1');
@@ -8563,6 +8567,51 @@ test('v56.95 بطاقة رصيد المورد: صلاحيات الأزرار —
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.95 S5 (قرار المالك): فاتورة الوردية بسداد مركزي قائم 100 وملغى 150 — المتبقي 300 في الشاشة القديمة والبطاقة، وقابلة للسداد', async () => {
+  const { p, errs, ctx } = await sbOpen({ viewport: { width: 1440, height: 1000 } });
+  // الشاشة تتلقى الملف كاملًا بالملغى (window.__rawOps) — فيفشل الاختبار لو خصمت الشاشة نفسها الملغى (كان المتبقي 150 والمسدد 250 قبل الإصلاح)
+  await p.evaluate(() => { window.__rawOps = true; const iso = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+    window.setOps(o => ({ ...o, ledgerEntries: [], cashVouchers: [], invoices: [],
+      closings: [{ id: 'sbcl', status: 'approved', branchId: 'b1', branchName: 'عم قاسم طيبة', date: iso(-40), totalRevenue: 0, expenses: [{ id: 'e1', amount: 400, paymentMethod: 'deferred', supplierId: 'sb1', categoryName: 'مشتريات' }] }],
+      closingInvPays: [{ id: 'cipL', refId: 'clx:sbcl:e1', supplierId: 'sb1', amount: 100, date: iso(-20), by: 'منى', at: iso(-20) + 'T10:00:00', fund: '1201' },
+        { id: 'cipV', refId: 'clx:sbcl:e1', supplierId: 'sb1', amount: 150, date: iso(-15), by: 'منى', at: iso(-15) + 'T10:00:00', fund: '1201', status: 'void', voidedBy: 'مجاهد', voidReason: 'سداد مكرر' }] })); });
+  await p.waitForTimeout(250); await sbLegacyPick(p, 'اللحوم'); await p.waitForSelector('[data-sbal]');
+  const row = p.locator('table.tb tbody tr', { hasText: 'من وردية' }).first(); const cells = await row.locator('td').allInnerTexts();
+  assert.ok(cells.some(t => t.trim().startsWith('300.00')), 'المتبقي 300 (لا يُخصم الملغى): ' + cells.join(' | '));
+  assert.ok(cells.some(t => t.trim().startsWith('100.00')), 'المسدد 100 (القائم وحده)');
+  const v = await sbVals(p); assert.equal(v.ledger, '300.00'); assert.equal(v.overdue, '300.00'); assert.equal(v.diff, ''); assert.equal(v.other, false);
+  await row.locator('button', { hasText: 'سداد' }).click(); await p.waitForSelector('.modal'); assert.ok((await p.locator('.modal').first().innerText()).includes('سداد فاتورة'));
+  await p.locator('.modal button', { hasText: 'تسجيل السداد' }).click(); await p.waitForTimeout(300);
+  const paid = await p.evaluate(() => (window.cur.closingInvPays || []).filter(x => x.refId === 'clx:sbcl:e1' && x.status !== 'void').reduce((a, x) => a + x.amount, 0));
+  assert.equal(paid, 400, 'سُدّد المتبقي 300 كاملًا بالمسار القائم'); assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.95 (قرار المالك): «المسدد» لفاتورة مخزّنة لا يعدّ السداد المركزي الموزَّع الملغى — موزَّع قائم 100 وملغى 150 ⇒ المسدد 100 والمتبقي 400', async () => {
+  const { p, errs, ctx } = await sbOpen({ viewport: { width: 1440, height: 1000 } }, { on: false });
+  await p.evaluate(() => { window.__rawOps = true; const iso = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+    window.setOps(o => ({ ...o, closings: [], cashVouchers: [], ledgerEntries: [],
+      invoices: [{ id: 'sbAL', supplierId: 'sb1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', branchId: 'b1', branchName: 'عم قاسم طيبة', invoiceNo: 'INV-5101', amount: 500, date: iso(-20), dueDate: iso(5), paidAmount: 0 }],
+      closingInvPays: [{ id: 'cipA', supplierId: 'sb1', amount: 100, date: iso(-10), alloc: [['sbAL', 100]], by: 'منى', at: iso(-10) + 'T10:00:00', fund: '1201' },
+        { id: 'cipB', supplierId: 'sb1', amount: 150, date: iso(-8), alloc: [['sbAL', 150]], by: 'منى', at: iso(-8) + 'T10:00:00', fund: '1201', status: 'void', voidedBy: 'مجاهد', voidReason: 'سداد مكرر' }] })); });
+  await p.waitForTimeout(250);
+  const cells = await p.locator('table.tb tbody tr', { hasText: 'INV-5101' }).first().locator('td').allInnerTexts();
+  assert.equal(cells[6].trim().split('\n')[0], '100.00', 'المسدد = الموزَّع القائم وحده: ' + cells.join(' | '));
+  assert.equal(cells[7].trim(), '400.00', 'المتبقي من invRemCtx (يستبعد الملغى)');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.95 مفتاح «بطاقة رصيد المورد» في إعدادات المشتريات: مطفأ افتراضيًا، والتفعيل يكتب purchaseCfg.supBal بسجل تدقيق، والحفظ بلا لمسه لا يكتبه', async () => {
+  const { p, errs, ctx } = await sbOpen({ viewport: { width: 1440, height: 1000 } }, { on: false });
+  const openCfg = async () => { await p.locator('.sn-tab, button', { hasText: 'أوامر الشراء' }).first().click(); await p.waitForTimeout(150); await p.locator('button', { hasText: '⚙' }).first().click(); await p.waitForSelector('[data-supbalcfg]'); };
+  await openCfg(); assert.equal(await p.locator('[data-supbalcfg] input').isChecked(), false, 'مطفأ افتراضيًا');
+  await p.locator('.modal button.pri', { hasText: 'حفظ' }).click(); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => 'supBal' in (window.curOrg.purchaseCfg || {})), false, 'الحفظ بلا لمسه لا يكتب المفتاح');
+  await openCfg(); await p.locator('[data-supbalcfg] input').check(); await p.locator('.modal button.pri', { hasText: 'حفظ' }).click(); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => window.curOrg.purchaseCfg.supBal), true);
+  const log = await p.evaluate(() => (window.__orgLog || []).slice(-1)[0]); assert.equal(log.targetType, 'purchase_settings'); assert.match(log.details, /بطاقة رصيد المورد: مُطفأة ← مُفعّلة/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v56.95 بطاقة رصيد المورد بالإنجليزية: لا عربية في البطاقة والأزرار، والاتجاه LTR، والأرقام نفسها (الشكلان)', async () => {
   for (const shell of [false, true]) {
     const { p, errs, ctx } = await sbOpen({ viewport: { width: 1440, height: 1000 } }, { shell, lang: 'en' });
@@ -8572,6 +8621,8 @@ test('v56.95 بطاقة رصيد المورد بالإنجليزية: لا عر�
     const opts = await p.locator('[data-sbal-pick] option').allInnerTexts(); assert.ok(opts.every(t => !/[؀-ۿ]/.test(t)), opts.join(' | '));
     assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('[data-sbal]')).direction), 'ltr');
     assert.ok(text.includes('Supplier balance in the books') && text.includes('Due now (within 7 days)') && text.includes('Payment voucher'));
+    assert.ok(text.includes('Difference between balance and open invoices'));
+    if (shell) assert.equal((await p.locator('[data-sbal-all]').innerText()).trim(), 'All suppliers');
     assert.deepEqual(errs, []); await ctx.close();
   }
 });
@@ -8588,6 +8639,14 @@ test('v56.95 بطاقة رصيد المورد: لا تجاوز (حدود الع�
     const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (over > 2) bad.push(tag + ' تجاوز الصفحة ' + over);
     const small = await p.evaluate(() => [...document.querySelectorAll('[data-sbal] button, [data-sbal] select')].map(e => e.getBoundingClientRect()).filter(r => r.width && (r.width < 44 || r.height < 44)).length);
     if (small) bad.push(tag + ' أهداف أصغر من 44: ' + small);
+    // مراجعة التصميم: نص خيار الفاتورة (رقم · مبلغ · استحقاق بعزل الاتجاه) يتسع داخل القائمة فلا يُقصّ المبلغ، والبلاطات الثلاث عمود واحد بلا خانة فارغة
+    const fit = await p.evaluate(() => { const s = document.querySelector('[data-sbal-pick]'); const o = s.options[s.selectedIndex]; const cs = getComputedStyle(s); const c = document.createElement('canvas').getContext('2d'); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+      const w = c.measureText(o.text).width, wa = c.measureText(o.text.slice(0, o.text.indexOf('500.00') + 7)).width, room = s.clientWidth - parseFloat(cs.paddingInlineStart) - parseFloat(cs.paddingInlineEnd) - 24;   // 24: سهم القائمة
+      return { w: Math.round(w), wa: Math.round(wa), room: Math.round(room), t: o.text, iso: /\u2066500\.00\u2069/.test(o.text) && o.text.indexOf('500.00') < o.text.lastIndexOf('\u2066') }; });
+    if (!fit.iso) bad.push(tag + ' نص الخيار بلا عزل أو المبلغ ليس قبل التاريخ: ' + fit.t);
+    if (fit.wa > fit.room) bad.push(tag + ' المبلغ يُقصّ في القائمة ' + fit.wa + '>' + fit.room);   // المبلغ لا يُقصّ أبدًا (320 و390)
+    if (w === 390 && fit.w > fit.room) bad.push(tag + ' نص الخيار كاملًا أعرض من القائمة على 390 ' + fit.w + '>' + fit.room);
+    const cols = await p.evaluate(() => new Set([...document.querySelectorAll('[data-sbal] .sbal-t')].map(e => Math.round(e.getBoundingClientRect().left))).size); if (cols !== 1) bad.push(tag + ' البلاطات ليست عمودًا واحدًا: ' + cols);
     if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close();
   }
   assert.deepEqual(bad, [], bad.join('\n'));
@@ -8610,6 +8669,17 @@ test('v56.95 لقطات بطاقة رصيد المورد: الشكلان × عر
     }
     if (errs.length) bad.push(tag + ' ' + errs[0]); await ctx.close();
   }
+  // حلقة التركيز بلوحة المفاتيح (Tab من قائمة الفاتورة إلى «سداد فاتورة»)
+  for (const lang of ['ar', 'en']) { const { p, ctx } = await sbOpen({ viewport: { width: 1440, height: 1000 } }, { lang }); await sbLegacyPick(p, sbQ(lang)); await p.waitForSelector('[data-sbal]');
+    await p.locator('[data-sbal-pick]').focus(); await p.keyboard.press('Tab'); await p.waitForTimeout(150);
+    if (!(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-sbal-pay')))) bad.push(lang + ' Tab لا يصل لزر السداد');
+    await p.locator('[data-sbal]').screenshot({ path: path.join(D, 'focus-ring-pay-legacy-desktop-1440-' + lang + '-light.png') }); await ctx.close(); }
+  // المفتاح في إعدادات المشتريات (عربي/إنجليزي)
+  for (const lang of ['ar', 'en']) { const { p, ctx } = await sbOpen({ viewport: { width: 1440, height: 1000 } }, { lang, on: false });
+    await p.locator('.sn-tab, button', { hasText: lang === 'en' ? /Purchase orders/ : 'أوامر الشراء' }).first().click(); await p.waitForTimeout(150); await p.locator('button', { hasText: '⚙' }).first().click(); await p.waitForSelector('[data-supbalcfg]');
+    await p.locator('[data-supbalcfg] input').check(); await p.locator('[data-supbalcfg]').scrollIntoViewIfNeeded(); await p.waitForTimeout(150);
+    if (lang === 'en' && /[\u0600-\u06FF]/.test(await p.locator('[data-supbalcfg]').innerText())) bad.push('المفتاح بالإنجليزية فيه عربي');
+    await p.locator('.modal').first().screenshot({ path: path.join(D, 'purchasecfg-toggle-desktop-1440-' + lang + '-light.png') }); await ctx.close(); }
   // قبل (المفتاح مطفأ) للمقارنة: الشاشة كما كانت مع البحث نفسه
   for (const shell of [false, true]) { const { p, ctx } = await sbOpen({ viewport: { width: 1440, height: 1000 } }, { on: false, shell });
     if (shell) await sbShellPick(p, 'اللحوم'); else await sbLegacyPick(p, 'اللحوم'); await p.screenshot({ path: path.join(D, 'before-flag-off-' + (shell ? 'shell' : 'legacy') + '-desktop-1440-ar-light.png') }); await ctx.close(); }

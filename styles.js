@@ -2440,30 +2440,36 @@ table.tb.tb-fp{min-width:520px}
 .shv-kpiw{position:relative;display:grid;min-width:0}.shv-kpiw>.shv-kpi{padding-inline-end:36px}.shv-kpiw>.itip{position:absolute;inset-block-start:8px;inset-inline-end:8px}
 @media(max-width:959px){.shv-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.shv-kpi{padding:8px 10px}.shv-kpi b{font-size:16px}}
-/* v56.95 بطاقة رصيد المورد (org.purchaseCfg.supBal، معطّلة افتراضيًا) — mods/inv/SupBalCard.jsx. رموز الهوية وحدها، خصائص منطقية، أهداف 44px، بلا عرض ثابت */
-.sbal{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-inline-size:0;background:var(--ink2);border:1px solid var(--line);border-inline-start:3px solid var(--gold,var(--brass));border-radius:12px;padding:16px;color:var(--txt)}
-.sbal-h{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px;min-inline-size:0}
+/* v56.95 بطاقة رصيد المورد (org.purchaseCfg.supBal، معطّلة افتراضيًا) — mods/inv/SupBalCard.jsx. رموز الهوية وحدها، خصائص منطقية، أهداف 44px، بلا عرض ثابت.
+   مراجعة التصميم: شكل مختلف عمدًا عن بلاطات المؤشرات (.shv-kpi) — رأس بخلفية ناعمة باسم المورد، والتفصيل لوحة واحدة مقسّمة بنقاط لونية لا بطاقات بحدّ جانبي */
+.sbal{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-inline-size:0;background:var(--ink2);border:1px solid var(--line);border-radius:12px;padding:0 0 16px;color:var(--txt);overflow:hidden}
+.sbal>*:not(.sbal-h){margin-inline:16px}
+.sbal-h{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px;min-inline-size:0;background:var(--acc-soft);border-bottom:1px solid var(--line);padding:12px 16px}
 .sbal-id{display:grid;gap:2px;min-inline-size:0}.sbal-k{font-size:12px;font-weight:600;color:var(--dim)}
 .sbal-id h3{margin:0;font-size:16px;font-weight:700;overflow-wrap:anywhere}
 .sbal-big{display:grid;justify-items:end;gap:2px;min-inline-size:0}.sbal-big b{font-size:24px;font-weight:800;font-family:'MizanNum',var(--font-ui,inherit);color:var(--txt)}
-.sbal-big span{font-size:12px;color:var(--dim)}.sbal-big.owe span{color:var(--rose)}.sbal-big.adv span{color:var(--mint)}
-.sbal-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;min-inline-size:0}
-.sbal-t{display:grid;gap:2px;align-content:start;min-inline-size:0;background:var(--ink);border:1px solid var(--line);border-inline-start:3px solid var(--sbal-k,var(--line));border-radius:10px;padding:8px 12px}
-.sbal-t.t-rose{--sbal-k:var(--rose)}.sbal-t.t-amber{--sbal-k:var(--amber)}.sbal-t.t-mint{--sbal-k:var(--mint)}.sbal-t.t-dim{--sbal-k:var(--line)}
-.sbal-tl{font-size:12px;font-weight:600;color:var(--dim)}.sbal-t b{font-size:18px;font-weight:800;font-family:'MizanNum',var(--font-ui,inherit)}.sbal-t small{font-size:11.5px;color:var(--dim)}
-.sbal-dl{display:grid;gap:4px;margin:0;min-inline-size:0}
+.sbal-big span{font-size:12px;color:var(--dim)}.sbal-big.adv span{color:var(--mint)}
+.sbal-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));min-inline-size:0;border:1px solid var(--line);border-radius:10px}
+.sbal-t{display:grid;gap:2px;align-content:start;min-inline-size:0;padding:8px 12px;border-inline-start:1px solid var(--line)}
+.sbal-t:first-child{border-inline-start:0}
+.sbal-t.t-rose{--sbal-k:var(--rose)}.sbal-t.t-amber{--sbal-k:var(--amber)}.sbal-t.t-mint{--sbal-k:var(--mint)}.sbal-t.t-dim{--sbal-k:var(--faint)}
+.sbal-dot{display:inline-block;inline-size:8px;block-size:8px;border-radius:50%;background:var(--sbal-k,var(--line));margin-inline-end:6px;vertical-align:middle}
+.sbal-tl{font-size:12px;font-weight:600;color:var(--dim)}.sbal-t b{font-size:16px;font-weight:700;font-family:'MizanNum',var(--font-ui,inherit)}.sbal-t small{font-size:11.5px;color:var(--dim)}
+.sbal-dl{display:grid;gap:4px;margin:0;min-inline-size:0;max-inline-size:640px}
 .sbal-dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:13px;min-inline-size:0}
 .sbal-dl dt{min-inline-size:0;overflow-wrap:anywhere;color:var(--dim)}.sbal-dl dd{margin:0;flex:none;text-align:end}.sbal-dl b{font-family:'MizanNum',var(--font-ui,inherit)}
 .sbal-dl .sbal-dk dt{color:var(--txt);font-weight:600}.sbal-dl .sbal-dx{padding-inline-start:16px;font-size:12.5px}
 .sbal-dl .sbal-tot{border-top:1px solid var(--line);padding-top:6px;margin-top:2px}.sbal-dl .sbal-tot dt{color:var(--txt);font-weight:700}
-.sbal-dl b.neg{color:var(--rose)}
 .sbal-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-inline-size:0}
 .sbal-pay{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 320px;min-inline-size:0}
 .sbal-lbl{font-size:12px;font-weight:600;color:var(--dim)}
 .sbal-sel{flex:1 1 200px;min-inline-size:0;max-inline-size:100%;min-height:44px}
 .sbal-44,.rms .btn.sm.sbal-44,.rms.thm-mizan .btn.sm.sbal-44,.rms.thm-restpro .btn.sm.sbal-44{min-height:44px;min-width:44px}
-.sbal-note{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--dim)}
-@media(max-width:640px){.sbal{padding:12px}.sbal-big{justify-items:start}.sbal-big b{font-size:20px}.sbal-g{grid-template-columns:repeat(2,minmax(0,1fr))}.sbal-acts>.btn,.sbal-pay{flex:1 1 100%}.sbal-pay .btn{flex:1 1 100%}}
+.sbal-note{display:flex;align-items:center;gap:6px;margin-block:0;font-size:12px;color:var(--dim)}
+.sbal-scope{font-size:12px;font-weight:700;color:var(--dim);margin:0}
+@media(max-width:640px){.sbal>*:not(.sbal-h){margin-inline:12px}.sbal-h{padding:12px}.sbal-big{justify-items:start}.sbal-big b{font-size:20px}
+  .sbal-g{grid-template-columns:minmax(0,1fr)}.sbal-t{grid-template-columns:minmax(0,1fr) auto;align-items:baseline;border-inline-start:0;border-top:1px solid var(--line)}.sbal-t:first-child{border-top:0}.sbal-t small{grid-column:1}
+  .sbal-acts>.btn,.sbal-pay{flex:1 1 100%}.sbal-pay .btn,.sbal-lbl,.sbal-sel{flex:1 1 100%}}
 .shv-expl{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--dim);margin:4px 0}
 @media(max-width:1279px){.shv-form{grid-template-columns:minmax(0,1fr)}.shv-chat{position:static}}
 @media(max-width:959px){.shv-panel{grid-template-columns:1fr;inline-size:min(420px,calc(100vw - 32px))}.shv-panel section{border-inline-start:0;border-top:1px solid var(--line)}.shv-panel section:first-child{border-top:0}}

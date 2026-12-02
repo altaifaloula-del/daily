@@ -93,6 +93,30 @@ test('توصيل الواجهة: المفتاح يحرس البطاقة في ا�
 test('الترجمة: P62 مسجّلة (b58-sup-balance.js) ونصوص البطاقة والمفتاح مترجمة بلا استبدال مفتاح قائم', async () => {
   const ix = rd('i18n-en/index.js'); assert.ok(ix.includes("import * as P62 from './b58-sup-balance.js'")); assert.match(ix, /parts\.push\(P62\)/);
   const en = (await import('../i18n-en/b58-sup-balance.js')).default;
-  for (const k of ['رصيد المورد في الدفاتر', 'مستحقة الآن (خلال 7 أيام)', 'لم تستحق بعد', 'على الحساب / دفعات غير مخصّصة (الفرق عن رصيد الدفاتر)', 'سند صرف (دفعة)', 'كشف الحساب', 'بطاقة رصيد المورد عند عرض فواتيره']) assert.ok(en[k], 'P62: ' + k);
+  for (const k of ['رصيد المورد في الدفاتر', 'مستحقة الآن (خلال 7 أيام)', 'لم تستحق بعد', 'فرق بين الرصيد والفواتير المفتوحة', 'إشعارات غير مطبّقة على فاتورة', 'كل الموردين', 'سند صرف (دفعة)', 'كشف الحساب', 'بطاقة رصيد المورد عند عرض فواتيره']) assert.ok(en[k], 'P62: ' + k);
   assert.equal(en['سداد فاتورة'], undefined, 'لا يُستبدل مفتاح قائم');
+});
+
+/* S5 (قرار المالك بعد المراجعة المستقلة: «أصلحه في كل الشاشات الآن»): السداد المركزي الملغى لا يُخصم من فاتورة الوردية — كما invRemCtx وbuildPartners والقيود (fiLive).
+   فاتورة وردية 400 (استحقت 2026-05-31) + سداد مركزي قائم 100 + سداد ملغى 150 ⇒ الدفاتر 300 · المفتوح 300 · متأخرة 300 · أخرى 0 */
+const s5 = () => ({ ledgerEntries: [], invoices: [], cashVouchers: [],
+  closings: [{ id: 'cl1', status: 'approved', branchId: 'b1', branchName: 'فرع', date: '2026-05-01', expenses: [{ id: 'e1', amount: 400, paymentMethod: 'deferred', supplierId: 'S1', categoryName: 'مشتريات' }] }],
+  closingInvPays: [{ id: 'cip1', refId: 'clx:cl1:e1', supplierId: 'S1', amount: 100, date: '2026-05-20' }, { id: 'cip2', refId: 'clx:cl1:e1', supplierId: 'S1', amount: 150, date: '2026-05-25', status: 'void', voidedBy: 'م', voidReason: 'خطأ' }] });
+test('S5: السداد المركزي الملغى لا يُخصم من فاتورة الوردية — البطاقة وملخّص الصباح والشاشة (fiLive)', () => {
+  const b = E.supBalOf(org(), s5(), 'S1', DAY);
+  near(b.ledger, 300, 'الدفاتر'); near(b.openTot, 300, 'المفتوح'); near(b.overdue, 300, 'متأخرة'); near(b.other, 0, 'أخرى'); near(b.diff, 0);
+  const md = E.morningData(org(), s5(), { id: 'u1', name: 'م', role: 'system_admin' }, org().branches, s5(), DAY);
+  near(md.pay.openT, 300, 'ملخّص الصباح: المفتوح'); near(md.pay.overT, 300, 'ملخّص الصباح: المتأخر');
+  // بلا الملغى: كما كان (400 − 100 − 150 = 150 لو خُصم الملغى — الخطأ المصحَّح)
+  const d = s5(); d.closingInvPays[1] = { ...d.closingInvPays[1], status: undefined }; near(E.supBalOf(org(), d, 'S1', DAY).openTot, 150, 'السداد القائم يُخصم');
+  const S = rd('mods/inv/Suppliers.jsx'); assert.match(S, /const cPaid = \(refId\) => sum\(\(fiLive\(ops\)\.closingInvPays/, 'cRem في الشاشة يستبعد الملغى');
+  assert.equal((rd('App.jsx').match(/sum\(\(ops\.closingInvPays \|\| \[\]\)\.filter\(x => x\.refId === refId\)/g) || []).length, 0, 'لا موضع يخصم الملغى من فاتورة الوردية');
+});
+
+test('الإشعار المدين الصادر للمورد (debitNote) غير المطبّق يُفسَّر بعنوان محايد «إشعارات غير مطبّقة» لا «إشعارات دائنة»', () => {
+  const d = ops(); d.invoices.push({ id: 'PDN1', creditNote: true, debitNote: true, invoiceNo: 'PDN-1', supplierId: 'S1', supplierName: 'مورد أ', amount: -30, vatAmt: 0, date: '2026-06-14', dueDate: '2026-06-14', paidAmount: 0 });
+  const b = E.supBalOf(org(), d, 'S1', DAY); near(b.ledger, 1770); near(b.cnFree, 80); near(b.other, 0);
+  const K = rd('mods/inv/SupBalCard.jsx'); assert.match(K, /'إشعارات غير مطبّقة على فاتورة'/); assert.doesNotMatch(K, /إشعارات دائنة غير مطبّقة/);
+  assert.match(K, /'فرق بين الرصيد والفواتير المفتوحة', 'Difference between balance and open invoices'/, 'عنوان الفرق بقرار المالك');
+  assert.match(K, /useId/); assert.doesNotMatch(K, /id="sbal-/, 'معرّفات فريدة لكل بطاقة');
 });

@@ -1,6 +1,11 @@
 /* v56.95 دفعة الترجمة b58 (P62؛ P61 محجوز لفرع v56.93 b57-grni-unify.js) — بطاقة رصيد المورد عند عرض فواتيره (org.purchaseCfg.supBal، معطّلة افتراضيًا):
    mods/inv/SupBalCard.jsx ومفتاحها في إعدادات المشتريات (mods/inv/PurchaseCfg.jsx). الإنجليزية مطابقة حرفيًا لما تعرضه البطاقة نفسها (L(ar, en)). لا مفتاح موجود سابقًا يُستبدل. */
 const EN_ = {
+"فرق بين الرصيد والفواتير المفتوحة": "Difference between balance and open invoices",
+"دفعات غير مخصّصة لفاتورة (سندات صرف ومقاصّة)": "Payments not allocated to a bill (payment & offset vouchers)",
+"إشعارات غير مطبّقة على فاتورة": "Notes not applied to a bill",
+"كل الموردين": "All suppliers",
+"الفاتورة (المبلغ · الاستحقاق)": "Bill (amount · due date)",
 "رصيد المورد في الدفاتر": "Supplier balance in the books",
 "مستحق للمورد": "Owed to the supplier",
 "تفصيل الفواتير المفتوحة": "Open bills breakdown",
@@ -8,9 +13,6 @@ const EN_ = {
 "لم تستحق بعد": "Not yet due",
 "بلا تاريخ استحقاق": "No due date",
 "مجموع الفواتير المفتوحة": "Total open bills",
-"على الحساب / دفعات غير مخصّصة (الفرق عن رصيد الدفاتر)": "On account / unallocated (difference from the book balance)",
-"سندات صرف ومقاصّة غير موزّعة على فاتورة": "Payment & offset vouchers not allocated to a bill",
-"إشعارات دائنة غير مطبّقة على فاتورة": "Credit notes not applied to a bill",
 "حركات أخرى في الكشف (سداد غير مربوط بفاتورة، قيود يدوية…)": "Other statement movements (payments not linked to a bill, manual entries…)",
 "سند صرف (دفعة)": "Payment voucher",
 "كشف الحساب": "Statement",
