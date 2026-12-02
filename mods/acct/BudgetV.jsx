@@ -2,6 +2,7 @@
    المعتمد لا يُعدَّل (التعديل إصدار جديد)، والتجاوز ينبّه ولا يمنع. الموازنة القديمة تُقرأ إصدارًا صفريًا. */
 import React, { useState, useMemo } from 'react';
 import { Target, Check, X, Plus, Send, Download } from 'lucide-react';
+import { budActualOf } from '../../App.jsx';   // v56.98
 import { BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, money, nowISO, makeXlsx } from '../../App.jsx';
 
 const MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -17,8 +18,8 @@ export function BudgetV({ org, ops, A, me, commit, say, canPost }) {
   const bf = br === '*' ? undefined : br;
   const BM = B ? budMonthMap(B, mon, bf) : {};
   const ym = year + '-' + String(mon).padStart(2, '0');
-  const act = useMemo(() => { const M = {}; (A.entries || []).forEach(e => { if (e.closing || String(e.date || '').slice(0, 7) !== ym) return;   // قيد الإقفال السنوي لا يدخل الفعلي if (bf !== undefined && String(e.branchId || '') !== bf) return;
-    (e.lines || []).forEach(l => { M[l.code] = (M[l.code] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0); }); }); return M; }, [A, ym, bf]);
+  // v56.98 (§6.2، ش3): الفعلي بفرع السطر (lnCc) وبلا قيد الإقفال السنوي — كان فلتر الفرع داخل تعليق فلا يُطبَّق (الفعلي للكل مهما اختير الفرع)
+  const act = useMemo(() => budActualOf(A, ym, bf), [A, ym, bf]);
   const rows = accs.map(a => { const budget = r2(BM[a.code] || 0); const actual = r2(a.kind === 'exp' ? (act[a.code] || 0) : -(act[a.code] || 0)); const v = r2(actual - budget);
     return { a, budget, actual, v, over: a.kind === 'exp' ? v > 0.005 : v < -0.005 }; }).filter(r => r.budget || Math.abs(r.actual) > 0.004);
   const save = (fn, log) => commit(fn, { actionType: 'update', targetType: 'budget', targetId: 'budget-' + year, need: 'post', ...log });

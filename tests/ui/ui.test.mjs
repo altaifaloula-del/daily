@@ -8865,3 +8865,271 @@ test('v56.97 جهات الاتصال: «تعديل بيانات الكرت» م�
     assert.deepEqual(errs, []); await ctx.close();
   }
 });
+
+/* ===== v56.98 المرحلة 1 من «البيان ومركز التكلفة لكل سطر» (docs/design/JE_MEMO_COSTCENTER_SPEC.md) — org.jeMemo = { on, lineCc } معطّل افتراضيًا — بيانات وهمية فقط =====
+   القيد الموزّع: فرع القيد b1 (عم قاسم طيبة) — مدين 5901 بـ1,000.00 (يرث b1) ومدين 5901 بـ600.00 (b2 عم قاسم النسيم) ودائن 1201 بـ1,600.00
+   ⇒ المراكز لـ5901: b1 = 1,000.00 وb2 = 600.00، وتنبيه التوزيع (§6.4): طيبة −600.00 والنسيم +600.00 (المصروفات) */
+const jmShots = () => { const d = process.env.JEMEMO98_SHOTS ? path.resolve(root, process.env.JEMEMO98_SHOTS) : path.join(cache, 'jememo98'); fs.mkdirSync(d, { recursive: true }); return d; };
+const jmOpen = async (opt, { on = true, lineCc = true, lang = 'ar', dark = false, view = 'jr', who = 'admin', hash } = {}) => {
+  const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + (hash || ('live/Accounting/' + who + '/' + view)) + (dark ? '&dark' : '')); await p.waitForTimeout(400); await settle(p);
+  await p.evaluate(([on, lineCc]) => window.setOrg(o => ({ ...o, jeMemo: { on, lineCc } })), [on, lineCc]); await p.waitForTimeout(250);
+  return { p, errs, ctx };
+};
+/** القيد الموزّع وسند صرف بحساب مصروف وبيانه — محقونان مباشرة (مرحّلان) */
+const jmSeed = (p, { evil = false } = {}) => p.evaluate((evil) => { const d = new Date(); const td = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const X = evil ? '<img src=x onerror="window.__pwn=1">' : '';
+  window.setOps(o => ({ ...o, journalManual: [{ id: 'jm98', date: td, title: 'توزيع صيانة اختبار' + X, by: 'مجاهد', byId: 'u1', status: 'posted', branchId: 'b1',
+    lines: [{ code: '5901', debit: 1000, credit: 0, memo: 'صيانة طيبة' + X }, { code: '5901', debit: 600, credit: 0, branchId: 'b2', memo: 'صيانة النسيم' }, { code: '1201', debit: 0, credit: 1600 }] }],
+    cashVouchers: [{ id: 'cv98', no: 'PV-009801', kind: 'pv', date: td, amount: 230, fund: '1201', pm: 'bank', party: { t: 'acc', acc: '5901', name: 'صيانة' }, note: 'دفعة صيانة المكيف' + X, branchId: 'b2', by: 'مجاهد', at: td + 'T10:00:00' }] }));
+}, evil);
+const jmOverflow = (p) => p.evaluate(() => { const W = window.innerWidth, out = []; if (document.scrollingElement.scrollWidth > W + 1) out.push('الصفحة ' + document.scrollingElement.scrollWidth + '>' + W);
+  for (const el of document.querySelectorAll('.modal, .modal .fld, .modal input, .modal select, .modal .hint, .modal .btn, [data-ccshift], [data-cc-unk]')) { const r = el.getBoundingClientRect(); if (!r.width) continue; if (r.left < -1 || r.right > W + 1) out.push((el.className || el.tagName) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + ' / ' + W); }
+  return [...new Set(out)]; });
+const jmNewFill = async (p) => {
+  await p.locator('button', { hasText: /قيد يدوي \/ افتتاحي|Manual \/ opening entry/ }).first().click(); await p.waitForSelector('.modal select.jm-acc');
+  await p.locator('.modal input[placeholder^="مثال: استلام"], .modal input[placeholder^="e.g."]').first().fill('توزيع فاتورة صيانة');
+  await p.locator('.modal select[aria-label="فرع القيد"], .modal select[aria-label="Entry branch"]').first().selectOption('b1');
+  await p.locator('.modal button', { hasText: /سطر إضافي|Add line|Extra line/ }).first().click(); await p.waitForTimeout(100);
+  const L = p.locator('.modal [data-rowgrp="jm"]');
+  await L.nth(0).locator('select.jm-acc').selectOption('5901'); await L.nth(0).locator('input.jm-d').fill('1000'); await L.nth(0).locator('input.jm-memo').fill('صيانة طيبة');
+  await L.nth(1).locator('select.jm-acc').selectOption('5901'); await L.nth(1).locator('input.jm-d').fill('600'); await L.nth(1).locator('select.jm-br').selectOption('b2'); await L.nth(1).locator('input.jm-memo').fill('صيانة النسيم');
+  await L.nth(2).locator('select.jm-acc').selectOption('1201'); await L.nth(2).locator('input.jm-c').fill('1600');
+};
+
+test('v56.98 البيان ومركز التكلفة: المفتاح مطفأ (افتراضي) ⇒ لا تغيير مرئي — النافذة واليومية والسند والاستعراض كما كانت', async () => {
+  const { p, errs, ctx } = await jmOpen({ viewport: { width: 1440, height: 1000 } }, { on: false, lineCc: false });
+  await jmSeed(p); await p.waitForTimeout(300);
+  for (const v of [undefined, { on: false, lineCc: false, postEdit: false }]) {
+    await p.evaluate((v) => window.setOrg(o => ({ ...o, jeMemo: v })), v); await p.waitForTimeout(200);
+    await p.locator('button', { hasText: 'قيد يدوي / افتتاحي' }).first().click(); await p.waitForSelector('.modal select.jm-acc');
+    assert.equal(await p.locator('.modal input.jm-memo, .modal select.jm-br, .modal [data-jm-piinote]').count(), 0, 'لا حقول جديدة ' + JSON.stringify(v));
+    assert.equal(await p.locator('.modal .lbl, .modal label', { hasText: 'مركز التكلفة الافتراضي للقيد' }).count(), 0, 'عنوان الحقل العلوي كما كان');
+    await p.locator('.modal button', { hasText: 'إلغاء' }).click(); await p.waitForTimeout(150);
+  }
+  await p.fill('input[placeholder="بحث في القيود…"]', 'توزيع صيانة اختبار'); await p.waitForTimeout(200);
+  const row = p.locator('table.tb tbody tr', { hasText: 'توزيع صيانة اختبار' }).first();
+  assert.equal((await row.locator('td').nth(2).innerText()).trim(), 'توزيع صيانة اختبار', 'البيان = العنوان كما كان');
+  await row.click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-je-lmemo], [data-je-lcc]').count(), 0, 'السطور الموسّعة: الحساب والمدين والدائن فقط');
+  await p.fill('input[placeholder="بحث في القيود…"]', 'دفعة صيانة المكيف'); await p.waitForTimeout(200);
+  assert.equal(await p.locator('table.tb tbody tr', { hasText: 'سند صرف' }).count(), 0, 'بيان السند لا يدخل القيد والمفتاح مطفأ');
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent('mz-peek', { detail: { e: 'man:jm98' } }))); await p.waitForSelector('[data-peek]');
+  assert.equal(await p.locator('[data-peek-desc], [data-peek-lmemo], [data-peek-lcc]').count(), 0, 'الاستعراض كما كان');
+  assert.deepEqual(errs, []); await ctx.close();
+  // السند: لا حقل مركز ولا تنبيه
+  const o2 = await jmOpen({ viewport: { width: 1440, height: 1000 } }, { on: false, lineCc: false, hash: 'live/Hub/admin/finhub:treasury' });
+  await o2.p.locator('[data-tabcv]').click(); await o2.p.waitForTimeout(200);
+  await o2.p.locator('[data-newcv="pv"]').click(); await o2.p.waitForSelector('[data-cvsave]');
+  assert.equal(await o2.p.locator('[data-cv-cc], [data-cv-piinote]').count(), 0, 'نافذة السند كما كانت');
+  assert.deepEqual(o2.errs, []); await o2.ctx.close();
+});
+
+test('v56.98 مشغّل: قيد يدوي ببيان وسطرين بفرعين ⇒ يُحفظ بالحقلين ويظهر في اليومية والأستاذ وتقرير مراكز التكلفة بالفرعين، وتنبيه التوزيع في الميزان، والنسخ يحملهما', async () => {
+  const { p, errs, ctx } = await jmOpen({ viewport: { width: 1440, height: 1000 } });
+  await p.evaluate(() => window.setOps(() => ({ ...window.__M.emptyOps() }))); await p.waitForTimeout(250);
+  await jmNewFill(p);
+  assert.equal((await p.locator('.modal').first().innerText()).includes('مركز التكلفة الافتراضي للقيد'), true, 'الحقل العلوي = الافتراضي للقيد');
+  assert.equal(await p.locator('.modal [data-jm-piinote]').count(), 1, 'تنبيه البيانات الشخصية ظاهر دائمًا');
+  await p.locator('.modal button', { hasText: 'تسجيل القيد' }).click(); await p.waitForTimeout(500);
+  const rec = await p.evaluate(() => window.cur.journalManual.find(j => j.title === 'توزيع فاتورة صيانة'));
+  assert.equal(rec.status, 'posted'); assert.equal(rec.branchId, 'b1');
+  assert.deepEqual(rec.lines.map(l => [l.code, l.debit, l.credit, l.memo || '', l.branchId || '']), [['5901', 1000, 0, 'صيانة طيبة', ''], ['5901', 600, 0, 'صيانة النسيم', 'b2'], ['1201', 0, 1600, '', '']]);
+  // اليومية: «العنوان» كما هو، والسطور الموسّعة بالبيان والمركز
+  await p.fill('input[placeholder="بحث في القيود…"]', 'صيانة النسيم'); await p.waitForTimeout(200);
+  const row = p.locator('table.tb tbody tr', { hasText: 'توزيع فاتورة صيانة' }).first(); assert.equal(await row.count(), 1, 'البحث يشمل بيان السطر');
+  await row.click(); await p.waitForTimeout(200);
+  assert.deepEqual(await p.locator('[data-je-lmemo]').allInnerTexts(), ['صيانة طيبة', 'صيانة النسيم', '—']);
+  assert.deepEqual(await p.locator('[data-je-lcc]').allInnerTexts(), ['عم قاسم طيبة', 'عم قاسم النسيم', 'عم قاسم طيبة']);
+  // النسخ من القيد الفعّال يحمل البيان والمركز
+  await p.locator('[data-copyje]').first().click(); await p.waitForSelector('.modal select.jm-br');
+  assert.deepEqual(await p.locator('.modal select.jm-br').evaluateAll(xs => xs.map(x => x.value)), ['', 'b2', '']);
+  assert.deepEqual(await p.locator('.modal select.jm-br').evaluateAll(xs => xs.map(x => x.disabled)), [false, false, true], 'قرار المالك: مركز السطر للإيراد والمصروف وحدهما — سطر البنك معطّل');
+  assert.deepEqual(await p.locator('.modal input.jm-memo').evaluateAll(xs => xs.map(x => x.value)), ['صيانة طيبة', 'صيانة النسيم', '']);
+  await p.locator('.modal button', { hasText: 'إلغاء' }).click(); await p.waitForTimeout(150);
+  const ops = await p.evaluate(() => window.cur); const nm = await p.evaluate(() => window.__M.buildAccounting(window.curOrg, window.cur).accounts.find(a => a.code === '5901').name);
+  assert.deepEqual(errs, []); await ctx.close();
+  // الأستاذ: بيان السطر تحت العنوان، وفلتر الفرع على السطر
+  const g = await jmOpen({ viewport: { width: 1440, height: 1000 } }, { view: 'gl' }); await g.p.evaluate((o) => window.setOps(o), ops); await g.p.waitForTimeout(250);
+  await g.p.locator('select[aria-label="الحساب"]').selectOption('5901'); await g.p.waitForTimeout(250);
+  const glt = await g.p.locator('[data-gl]').innerText(); assert.ok(glt.includes('توزيع فاتورة صيانة / صيانة طيبة') && glt.includes('توزيع فاتورة صيانة / صيانة النسيم'), 'الأستاذ: صف لكل مركز (مراجعة المحاسبة D) — العنوان / بيان السطر');
+  await g.p.locator('select[aria-label="فرع الدفتر"]').selectOption('b2'); await g.p.waitForTimeout(250);
+  const glb = await g.p.locator('[data-gl]').innerText(); assert.ok(glb.includes('توزيع فاتورة صيانة / صيانة النسيم') && !glb.includes('صيانة طيبة'), 'فرع النسيم: سطره وحده');
+  assert.equal(await g.p.locator('[data-glclose]').innerText(), '600.00');
+  assert.deepEqual(g.errs, []); await g.ctx.close();
+  // تقرير مراكز التكلفة: 5901 طيبة 1,000 والنسيم 600 والإجمالي 1,600 = الميزان، وتنبيه التوزيع بالمبلغ
+  const c = await jmOpen({ viewport: { width: 1440, height: 1000 } }, { view: 'cc' }); await c.p.evaluate((o) => window.setOps(o), ops); await c.p.waitForTimeout(300);
+  const cc = await c.p.evaluate((nm) => { const t = [...document.querySelectorAll('table.tb')].find(x => x.innerText.includes('صافي كل مركز')); const H = [...t.querySelectorAll('thead th')].map(x => x.innerText.trim());
+    const r = [...t.querySelectorAll('tbody tr')].find(x => (x.cells[0] || {}).innerText === nm); return Object.fromEntries(H.map((h, i) => [h, r.cells[i].innerText.trim()])); }, nm);
+  assert.equal(cc['عم قاسم طيبة'], '(1,000.00)'); assert.equal(cc['عم قاسم النسيم'], '(600.00)'); assert.equal(cc['الإجمالي'], '(1,600.00)'); assert.equal(cc['المركز الرئيسي'], '—');
+  const sh = (await c.p.locator('[data-ccshift]').innerText()).replace(/[\u2066\u2069]/g, ''); assert.ok(sh.includes('المصروفات:') && sh.includes('عم قاسم طيبة −600.00') && sh.includes('عم قاسم النسيم +600.00'), sh);
+  assert.ok((await c.p.locator('.card-t', { hasText: 'مراكز التكلفة — أرقام مباشرة من سطور القيود' }).count()) === 1);
+  assert.deepEqual(c.errs, []); await c.ctx.close();
+  // الميزان: التنبيه بالمبلغ (الميزان بفرع القيد)
+  const t = await jmOpen({ viewport: { width: 1440, height: 1000 } }, { view: 'tb' }); await t.p.evaluate((o) => window.setOps(o), ops); await t.p.waitForTimeout(300);
+  assert.equal(await t.p.locator('[data-ccshift]').count(), 1, 'تنبيه التوزيع في الميزان');
+  assert.deepEqual(t.errs, []); await t.ctx.close();
+});
+
+test('v56.98 الإخفاء الشخصي: الجوال في بيان السطر والآيبان في بيان السند يُنبَّه عليهما ويُحفظان مخفيين (•••وآخر 4)، ومركز السند يُحفظ ويُطبع ويظهر في الاستعراض', async () => {
+  const { p, errs, ctx } = await jmOpen({ viewport: { width: 1440, height: 1000 } });
+  await jmNewFill(p);
+  await p.locator('.modal [data-rowgrp="jm"]').nth(0).locator('input.jm-memo').fill('حوالة للفني 0551234567 عن الصيانة'); await p.waitForTimeout(100);
+  assert.equal(await p.locator('.modal [data-jm-pii="0"]').count(), 1, 'تنبيه الإخفاء تحت السطر');
+  assert.equal(await p.locator('.modal [data-jm-pii="1"]').count(), 0, 'لا تنبيه لسطر بلا رقم شخصي');
+  await p.locator('.modal button', { hasText: 'تسجيل القيد' }).click(); await p.waitForTimeout(500);
+  const m0 = await p.evaluate(() => window.cur.journalManual.find(j => j.title === 'توزيع فاتورة صيانة').lines[0].memo);
+  assert.equal(m0, 'حوالة للفني •••4567 عن الصيانة'); assert.ok(!JSON.stringify(await p.evaluate(() => window.cur.journalManual)).includes('0551234567'), 'الرقم لا يُحفظ');
+  assert.deepEqual(errs, []); await ctx.close();
+  // سند صرف على حساب مصروف: الآيبان مخفي، والمركز b2 محفوظ ويُطبع
+  const o = await jmOpen({ viewport: { width: 1300, height: 1100 } }, { hash: 'live/Hub/admin/finhub:treasury' });
+  await o.p.evaluate(() => window.setOrg(g => ({ ...g, taxCfg: { enabled: false } }))); await o.p.waitForTimeout(150);
+  await o.p.locator('[data-tabcv]').click(); await o.p.waitForTimeout(200);
+  await o.p.locator('[data-newcv="pv"]').click(); await o.p.waitForSelector('[data-cvsave]');
+  await o.p.locator('[data-cvpt="acc"]').click(); await o.p.selectOption('select[aria-label="حساب السند"]', '5901');
+  await o.p.locator('.modal input[aria-label="مبلغ السند"]').fill('230');
+  await o.p.locator('.modal input[aria-label="بيان السند"]').fill('دفعة للمقاول على SA4420000001234567891234');
+  assert.equal(await o.p.locator('[data-cv-pii]').count(), 1, 'تنبيه الإخفاء تحت بيان السند'); assert.equal(await o.p.locator('[data-cv-piinote]').count(), 1);
+  await o.p.locator('[data-cv-cc]').selectOption('b2');
+  await o.p.locator('[data-cvsave]').click(); await o.p.waitForTimeout(600);
+  const v = await o.p.evaluate(() => (window.cur.cashVouchers || []).find(x => x.amount === 230));
+  assert.equal(v.note, 'دفعة للمقاول على •••1234'); assert.equal(v.branchId, 'b2');
+  await o.p.waitForSelector('.mz-docv iframe'); await o.p.waitForTimeout(400);
+  const doc = await o.p.evaluate(() => { const f = document.querySelector('.mz-docv iframe'); return f && f.contentDocument ? f.contentDocument.body.innerText : ''; });
+  assert.ok(doc.includes('مركز التكلفة') && doc.includes('عم قاسم النسيم') && !doc.includes('SA4420'), 'الطباعة بالمركز وبلا الآيبان');
+  const A = await o.p.evaluate((id) => { const e = window.__M.buildAccounting(window.curOrg, window.cur).entries.find(x => x.id === 'cv:' + id); return [e.branchId, e.memo]; }, v.id);
+  assert.deepEqual(A, ['b2', 'دفعة للمقاول على •••1234'], 'قيد السند بفرعه وبيانه');
+  await o.p.evaluate(() => document.querySelectorAll('.mz-docv').forEach(x => x.remove()));
+  await o.p.evaluate((id) => window.dispatchEvent(new CustomEvent('mz-peek', { detail: { cv: id } })), v.id); await o.p.waitForSelector('[data-peek]');
+  assert.ok((await o.p.locator('[data-peek-cvcc]').innerText()).includes('عم قاسم النسيم'));
+  assert.ok((await o.p.locator('[data-peek-desc]').innerText()).includes('— دفعة للمقاول على •••1234'), 'الاستعراض: العنوان — البيان');
+  assert.deepEqual(o.errs, []); await o.ctx.close();
+});
+
+test('v56.98 الطباعة بنص خبيث في العنوان والبيان: اليومية والأستاذ ومراكز التكلفة والسند تعرضه نصًا ولا تنفّذه، وCSV اليومية محيَّد', async () => {
+  const { p, errs, ctx } = await jmOpen({ viewport: { width: 1440, height: 1000 } });
+  await jmSeed(p, { evil: true }); await p.waitForTimeout(300);
+  await p.evaluate(() => window.setOps(o => ({ ...o, cashVouchers: [{ ...o.cashVouchers[0], note: '=HYPERLINK("http://x")<script>window.__pwn=1</script>' }] }))); await p.waitForTimeout(200);
+  const chk = async (what) => { await p.waitForSelector('.mz-docv iframe'); await p.waitForTimeout(400);
+    const r = await p.evaluate(() => { const f = document.querySelector('.mz-docv iframe'); const d = f && f.contentDocument; return d ? { img: d.querySelectorAll('img[src="x"]').length, scr: [...d.querySelectorAll('script')].filter(s => s.textContent.includes('__pwn')).length, txt: d.body.innerText } : null; });
+    assert.ok(r, what + ': العارض'); assert.equal(r.img, 0, what + ': لا وسم img من البيان'); assert.equal(r.scr, 0, what + ': لا script من البيان');
+    assert.equal(await p.evaluate(() => window.__pwn), undefined, what + ': لم يُنفَّذ'); await p.evaluate(() => document.querySelectorAll('.mz-docv').forEach(x => x.remove())); return r.txt; };
+  await p.locator('button', { hasText: 'طباعة دفتر اليومية' }).click();
+  const jr = await chk('اليومية'); assert.ok(jr.includes('<img src=x onerror="window.__pwn=1">'), 'النص ظاهر حرفيًا'); assert.ok(jr.includes('— =HYPERLINK'), 'بيان السند بعد العنوان');
+  // CSV اليومية: تحييد الصيغة في بيان السطر
+  assert.deepEqual(errs, []); await ctx.close();
+  const x = await jmOpen({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true }, { view: 'export' }); await jmSeed(x.p, { evil: true });
+  await x.p.evaluate(() => window.setOps(o => ({ ...o, journalManual: [{ ...o.journalManual[0], lines: o.journalManual[0].lines.map((l, i) => i === 1 ? { ...l, memo: '=1+1' } : l) }] }))); await x.p.waitForTimeout(250);
+  const [dl] = await Promise.all([x.p.waitForEvent('download'), x.p.locator('button', { hasText: 'اليومية CSV' }).first().click()]); const csv = fs.readFileSync(await dl.path(), 'utf8');
+  assert.ok(csv.includes("'=1+1") && !/,=1\+1/.test(csv), 'CSV: الصيغة محيَّدة'); assert.ok(csv.includes('بيان السطر') && csv.includes('مركز التكلفة'), 'CSV: العمودان الجديدان');
+  assert.ok(csv.includes('توزيع صيانة اختبار<img'), 'CSV: العنوان نصًا');
+  assert.deepEqual(x.errs, []); await x.ctx.close();
+  for (const [view, act, what] of [['gl', async (q) => { await q.locator('select[aria-label="الحساب"]').selectOption('5901'); await q.waitForTimeout(250); await q.locator('[data-gl] button', { hasText: /طباعة|PDF/ }).first().click(); }, 'الأستاذ'],
+    ['cc', async (q) => { await q.locator('.card', { hasText: 'مراكز التكلفة — أرقام مباشرة' }).locator('button', { hasText: 'طباعة' }).first().click(); }, 'مراكز التكلفة']]) {
+    const o = await jmOpen({ viewport: { width: 1440, height: 1000 } }, { view });
+    await jmSeed(o.p, { evil: true }); await o.p.waitForTimeout(300); await act(o.p);
+    await o.p.waitForSelector('.mz-docv iframe'); await o.p.waitForTimeout(400);
+    const r = await o.p.evaluate(() => { const f = document.querySelector('.mz-docv iframe'); const d = f && f.contentDocument; return d ? { img: d.querySelectorAll('img[src="x"]').length, txt: d.body.innerText } : null; });
+    assert.ok(r && r.img === 0, what + ': لا وسم img'); assert.equal(await o.p.evaluate(() => window.__pwn), undefined, what + ': لم يُنفَّذ');
+    if (view === 'gl') assert.ok(r.txt.includes('<img src=x'), 'الأستاذ: النص حرفيًا');
+    assert.deepEqual(o.errs, []); await o.ctx.close();
+  }
+});
+
+test('v56.98 الجوال 390 والإنجليزية: النافذة واليومية وتقرير المراكز وبطاقة المفتاح بلا تجاوز ولا عربية غير مترجمة — ولقطات حقيقية (عربي/إنجليزي × فاتح/داكن × 1440/390)', { timeout: 600000 }, async () => {
+  const D = jmShots(); const bad = [];
+  const DATA = /عم قاسم طيبة|عم قاسم النسيم|العليا|صيانة طيبة|صيانة النسيم|توزيع فاتورة صيانة|توزيع صيانة اختبار|دفعة صيانة المكيف|مجاهد/g;   // بيانات المستخدم (أسماء الفروع والبيانات) لا تُترجم
+  const arLeft = (t) => (String(t || '').replace(DATA, '').match(/[؀-ۿ][؀-ۿ\s«»،:()\-—]*/g) || []).map(x => x.trim()).filter(x => /[؀-ۿ]{2}/.test(x));
+  for (const lang of ['ar', 'en']) for (const [dev, opt] of [['desktop-1440', { viewport: { width: 1440, height: 1000 } }], ['mobile-390', { ...devices['iPhone 13'], viewport: { width: 390, height: 1400 } }]]) for (const mode of ['light', 'dark']) {
+    const tag = dev + '-' + lang + '-' + mode;
+    const { p, errs, ctx } = await jmOpen(opt, { lang, dark: mode === 'dark' });
+    await jmSeed(p); await p.waitForTimeout(300);
+    // النافذة: قيد موزّع ببيان وتنبيه إخفاء
+    await jmNewFill(p); await p.locator('.modal [data-rowgrp="jm"]').nth(0).locator('input.jm-memo').fill('حوالة للفني 0551234567'); await p.waitForTimeout(150);
+    bad.push(...(await jmOverflow(p)).map(x => tag + ' النافذة: ' + x));
+    if (lang === 'en') { const T = await p.evaluate(() => [...document.querySelectorAll('.modal .lbl, .modal label, .modal .hint, .modal .btn, .modal .badge, .modal select.jm-br option, .modal h2, .modal h3')].map(x => x.innerText)
+      .concat([...document.querySelectorAll('.modal input.jm-memo, .modal select.jm-br')].map(x => (x.getAttribute('placeholder') || '') + ' ' + (x.getAttribute('aria-label') || ''))).join('\n'));
+      bad.push(...arLeft(T).map(x => tag + ' النافذة نص عربي: ' + x)); }
+    await p.screenshot({ path: path.join(D, 'je-modal-' + tag + '.png'), fullPage: false });
+    await p.locator('.modal button', { hasText: /إلغاء|Cancel/ }).first().click(); await p.waitForTimeout(150);
+    // اليومية: القيد الموسّع بالبيان والمركز
+    await p.locator('table.tb tbody tr', { hasText: 'توزيع صيانة اختبار' }).first().click(); await p.waitForTimeout(250);
+    await p.locator('[data-je-lmemo]').first().scrollIntoViewIfNeeded();
+    bad.push(...(await jmOverflow(p)).map(x => tag + ' اليومية: ' + x));
+    if (lang === 'en') { const T = await p.evaluate(() => { const t = document.querySelector('[data-je-lmemo]').closest('table'); return [...t.querySelectorAll('th, [data-je-lcc]')].map(x => x.innerText).join('\n'); }); bad.push(...arLeft(T).map(x => tag + ' اليومية نص عربي: ' + x)); }
+    await p.screenshot({ path: path.join(D, 'journal-' + tag + '.png'), fullPage: false });
+    assert.deepEqual(errs, [], tag); await ctx.close();
+    // تقرير المراكز بالتنبيه
+    const c = await jmOpen(opt, { lang, dark: mode === 'dark', view: 'cc' }); await jmSeed(c.p); await c.p.waitForTimeout(300);
+    await c.p.locator('[data-ccshift]').scrollIntoViewIfNeeded();
+    bad.push(...(await jmOverflow(c.p)).map(x => tag + ' المراكز: ' + x));
+    if (lang === 'en') { const T = await c.p.evaluate(() => [document.querySelector('[data-ccshift]').innerText, ...[...document.querySelectorAll('.card-t')].filter(x => /Cost centers/.test(x.innerText)).map(x => x.innerText)].join('\n')); bad.push(...arLeft(T).map(x => tag + ' المراكز نص عربي: ' + x)); }
+    await c.p.screenshot({ path: path.join(D, 'cost-centers-' + tag + '.png'), fullPage: false });
+    assert.deepEqual(c.errs, [], tag); await c.ctx.close();
+  }
+  // بطاقة المفتاح في صيانة النظام: مطفأة افتراضيًا، والتفعيل يكتب org.jeMemo بسجل تدقيق، وبالإنجليزية بلا عربية
+  for (const lang of ['ar', 'en']) { const opt = lang === 'en' ? { ...devices['iPhone 13'], viewport: { width: 390, height: 1400 } } : { viewport: { width: 1440, height: 1000 } };
+    const { p, errs, ctx } = await jmOpen(opt, { lang, on: false, lineCc: false, hash: 'live/Admin/admin' });
+    await p.evaluate(() => window.setOrg(o => { const x = { ...o }; delete x.jeMemo; return x; })); await p.waitForTimeout(200);
+    await p.locator('button', { hasText: /صيانة النظام|System maintenance/ }).first().click(); await p.waitForSelector('[data-jememo]');
+    await p.locator('[data-jememo]').scrollIntoViewIfNeeded();
+    assert.deepEqual(await p.locator('[data-jememo-b]').allInnerTexts(), lang === 'en' ? ['Off', 'Off'] : ['غير مفعّل', 'غير مفعّل']);
+    await p.locator('[data-jememo-toggle="lineCc"]').click(); await p.waitForTimeout(250);
+    const J = await p.evaluate(() => window.curOrg.jeMemo); assert.equal(J.lineCc, true); assert.ok(!J.on && !J.postEdit, 'المفتاح الآخر مطفأ');
+    const lg = await p.evaluate(() => (window.__orgLog || []).slice(-1)[0]); assert.deepEqual([lg.targetId, lg.details], ['jeMemo.lineCc', 'مُطفأ ← مُفعّل']);
+    if (lang === 'en') bad.push(...arLeft(await p.locator('[data-jememo]').innerText()).map(x => 'بطاقة المفتاح نص عربي: ' + x));
+    bad.push(...(await p.evaluate(() => { const W = window.innerWidth; const r = document.querySelector('[data-jememo]').getBoundingClientRect(); return r.right > W + 1 || r.left < -1 ? ['بطاقة المفتاح خارج الشاشة'] : []; })));
+    await p.screenshot({ path: path.join(D, 'settings-card-' + (lang === 'en' ? 'mobile-390-en' : 'desktop-1440-ar') + '-light.png'), fullPage: false });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  assert.deepEqual([...new Set(bad)], [], [...new Set(bad)].join('\n'));
+});
+
+/* v56.98 مراجعة التصميم (CONDITIONAL PASS): (1) أطراف القيد في واجهة v2 على 390 — البيان والمركز تحت اسم الحساب، والجدول ≤ حاويته ومبلغ «1,850.50» كامل
+   بسمتي restpro وmizan، عربي وإنجليزي · (2) نافذة القيد على الحاسوب: الحساب بعرضه والمركز والبيان في سطر ثانٍ، و«Entry branch (default)» غير مقصوص */
+test('v56.98 مراجعة التصميم: أطراف القيد في واجهة v2 على الجوال 390 بلا قص ولا تمرير (restpro/mizan × عربي/إنجليزي)، ونافذة القيد على الحاسوب بعرض الحساب والمركز', { timeout: 300000 }, async () => {
+  const D = jmShots(); const bad = [];
+  for (const theme of ['&rp', '']) for (const lang of ['ar', 'en']) {
+    const opt = { ...devices['iPhone 13'], viewport: { width: 390, height: 1400 } };
+    const { p, errs, ctx } = await b2Open(opt, B2.acct, { lang, theme });
+    await p.evaluate(() => { window.setOrg(o => ({ ...o, jeMemo: { on: true, lineCc: true } })); const d = new Date(); const td = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      window.setOps(o => ({ ...o, journalManual: [{ id: 'jm98v2', date: td, title: 'توزيع صيانة اختبار', by: 'مجاهد', byId: 'u1', status: 'posted', branchId: 'b1',
+        lines: [{ code: '5901', debit: 1250.5, credit: 0, memo: 'صيانة المكيفات المركزية لصالة الطعام الرئيسية' }, { code: '5901', debit: 600, credit: 0, branchId: 'b2', memo: 'صيانة النسيم' }, { code: '1201', debit: 0, credit: 1850.5 }] }, ...(o.journalManual || [])] })); });
+    await p.waitForTimeout(300); await b2Go(p, 'je', true);
+    await p.locator('[data-shv-row="jm98v2"], [data-shv-card="jm98v2"]').first().click(); await p.waitForSelector('[data-shv-line]');
+    await p.evaluate(() => { const r = document.querySelector('.rms'); if (r) document.body.classList.add(...r.className.split(' ').filter(c => c === 'rms' || /^(mode|thm)-/.test(c))); });
+    const tag = (theme ? 'restpro' : 'mizan') + '-' + lang;
+    const m = await p.evaluate(() => { const t = document.querySelector('.shv-lines table'), w = t.closest('.tw') || t.parentElement; const tr = t.getBoundingClientRect(), wr = w.getBoundingClientRect();
+      const cr = [...t.querySelectorAll('td.num')].find(x => x.innerText.includes('850.50')); const c = cr.getBoundingClientRect();
+      return { tw: Math.round(tr.width), ww: Math.round(wr.width), sw: w.scrollWidth, cw: w.clientWidth, cell: cr.innerText.trim(), cIn: c.left >= wr.left - 1 && c.right <= wr.right + 1, page: document.scrollingElement.scrollWidth, W: innerWidth,
+        memo: document.querySelectorAll('[data-shv-lmemo]').length, cc: (document.querySelector('[data-shv-lcc]') || {}).innerText || '', cols: t.querySelectorAll('thead th').length }; });
+    if (m.tw > m.ww + 1 || m.sw > m.cw + 1) bad.push(tag + ': الجدول ' + m.tw + '/' + m.sw + ' > الحاوية ' + m.ww + '/' + m.cw);
+    if (m.cell !== '1,850.50' || !m.cIn) bad.push(tag + ': الدائن «' + m.cell + '» مقصوص أو خارج الحاوية');
+    if (m.page > m.W + 1) bad.push(tag + ': تمرير أفقي للصفحة');
+    assert.equal(m.cols, 3, tag + ': ثلاثة أعمدة (الحساب، مدين، دائن)'); assert.equal(m.memo, 2, tag + ': البيان تحت الحساب');
+    assert.match(m.cc, lang === 'en' ? /^Cost center: / : /^المركز: /, tag);
+    await p.locator('.shv-lines').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(D, 'v2-je-lines-mobile-390-' + tag + '-light.png') });
+    assert.deepEqual(errs, [], tag); await ctx.close();
+  }
+  // (2) النافذة على الحاسوب 1440 و768: الحساب بعرضه، والمركز والبيان في السطر الثاني، و«Entry branch (default)» كاملًا
+  for (const [w, lang] of [[1440, 'en'], [768, 'en'], [1440, 'ar']]) {
+    const { p, errs, ctx } = await jmOpen({ viewport: { width: w, height: 1000 } }, { lang });
+    await p.evaluate(() => document.body.classList.add(...document.querySelector('.rms').className.split(' ').filter(c => c === 'rms' || /^(mode|thm)-/.test(c))));
+    await jmNewFill(p);
+    const r = await p.evaluate(() => { const row = document.querySelector('.modal [data-rowgrp="jm"]'); const acc = row.querySelector('select.jm-acc'), br = row.querySelector('select.jm-br'), mm = row.querySelector('input.jm-memo'), d = row.querySelector('input.jm-d');
+      const o = br.options[br.selectedIndex]; const cv = document.createElement('canvas').getContext('2d'); cv.font = getComputedStyle(br).font;
+      return { acc: Math.round(acc.getBoundingClientRect().width), brW: Math.round(br.clientWidth), need: Math.round(cv.measureText(o.text).width) + 34, l2: br.getBoundingClientRect().top > d.getBoundingClientRect().bottom - 1 && mm.getBoundingClientRect().top > d.getBoundingClientRect().bottom - 1, txt: o.text }; });
+    const tag = w + '-' + lang;
+    if (w === 1440 && r.acc < 400) bad.push(tag + ': حقل الحساب ' + r.acc + 'px'); if (r.brW < r.need) bad.push(tag + ': «' + r.txt + '» مقصوص (' + r.brW + ' < ' + r.need + ')');
+    if (!r.l2) bad.push(tag + ': المركز والبيان ليسا في السطر الثاني');
+    await p.screenshot({ path: path.join(D, 'je-modal-desktop-' + w + '-' + lang + '-light.png') });
+    assert.deepEqual(errs, [], tag); await ctx.close();
+  }
+  // المفتاح مطفأ: سطر واحد كما كان (لا فاصل سطر ثانٍ)، وعرض الحساب كالأساس
+  { const { p, errs, ctx } = await jmOpen({ viewport: { width: 1440, height: 1000 } }, { on: false, lineCc: false });
+    await p.locator('button', { hasText: 'قيد يدوي / افتتاحي' }).first().click(); await p.waitForSelector('.modal select.jm-acc');
+    assert.equal(await p.locator('.modal [data-jm-l2]').count(), 0, 'لا سطر ثانٍ والمفتاح مطفأ');
+    const a = await p.evaluate(() => Math.round(document.querySelector('.modal select.jm-acc').getBoundingClientRect().width)); if (a < 400) bad.push('مطفأ: حقل الحساب ' + a + 'px');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  assert.deepEqual(bad, [], bad.join('\n'));
+});

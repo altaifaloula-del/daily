@@ -65,6 +65,8 @@ import * as P61 from './b57-grni-unify.js';   // v56.93 حدود مطابقة «
 const parts = [P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17, P18, P19, P20, P21, P22, P23, P24, P25, P26, P27, P28, P29, P30, P31, P32, P33, P34, P35, P36, P37, P38, P39, P40, P41, P42, P43, P44, P45, P46, P47, P48, P49, P50, P51, P52, P53, P54, P55, P56, P57, P58, P59, P60, P61];
 import * as P62 from './b58-sup-balance.js';   // v56.95 بطاقة رصيد المورد
 parts.push(P62);   // v56.95 بطاقة رصيد المورد
+import * as P63 from './b59-je-memo.js';   // v56.98 البيان ومركز التكلفة لكل سطر (المرحلة 1)
+parts.push(P63);   // v56.98 البيان ومركز التكلفة لكل سطر (المرحلة 1)
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

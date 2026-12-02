@@ -12,6 +12,8 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, ppOn, finStrictOn, flOn, eclOn,
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
+import { JeMemoCard } from './SystemMaintenance.jsx';   // v56.98 البيان ومركز التكلفة لكل سطر
+import { jeMemoOf } from '../../App.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
 import { InfoTipsSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» — مفتاح واحد للمنصة
 import './AppSettingsB2.jsx';   // v56.74 الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق
@@ -80,6 +82,9 @@ registerAppSettings('acct', [
   { key: 'depBranch', type: 'card', section: 'advanced', ar: 'توزيع الإهلاك على الفروع', en: 'Depreciation by branch',
     help: 'إهلاك الأصل الذي له مركز تكلفة فرع يُقيَّد في قيد لفرعه من شهر التفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: (o) => !!depBrFrom(o), viewFor: isAdmR,
     render: (c) => <DepBrCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
+  { key: 'jeMemo', type: 'card', section: 'advanced', ar: 'البيان ومركز التكلفة لكل سطر في القيود', en: 'Description and cost center per entry line',
+    help: 'بيان لكل سطر ونقل النص القائم إلى القيد بإخفاء البيانات الشخصية، ومركز تكلفة لكل سطر في القيد اليدوي والسند — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: (o) => { const j = jeMemoOf(o); return j.on || j.lineCc; }, viewFor: isAdmR,
+    render: (c) => <JeMemoCard org={c.org} me={c.me} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
 ]);
 
 const T = (ar, en) => (isEn() ? en : ar);

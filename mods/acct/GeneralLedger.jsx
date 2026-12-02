@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { FileText as BookOpen, Printer, Download, ArrowLeftRight } from 'lucide-react';
 import { glLedger, acctActivity, DocLink, money, printA4, makeXlsx, _xe, projList, peekDoc, APP_VER } from '../../App.jsx';
+import { jeMemoOf, jeDesc } from '../../App.jsx';   // v56.98 (§11.1، §11.3): البيان «العنوان — البيان» وبيان السطر — org.jeMemo.on (معطّل افتراضيًا)
 import { RptTable } from '../rpt/RptTable.jsx';   // v50.0 نموذج منظومة التقارير الموحدة
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -19,6 +20,9 @@ export function GeneralLedger({ org, ops, A, mode, code, setCode, from, to, bf, 
   const M = useMemo(() => mode === 'act' ? acctActivity(A, { from, to, bf, projectId: prj }) : null, [A, mode, from, to, bf, prj]);
   const brName = (id) => !id ? 'مركزي' : (((org.branches || []).find(b => b.id === id) || {}).name || id);
   const accName = (c) => (accs.find(a => a.code === c) || {}).name || c;
+  const JM = jeMemoOf(org);
+  /** بيان الصف: والمفتاح مطفأ العنوان كما كان حرفيًا؛ ومشغّل «العنوان — البيان» + « / » + بيان السطر المطابق */
+  const rDesc = (r) => (JM.on ? jeDesc(r) + (r.lmemo ? ' / ' + r.lmemo : '') : r.title);
   const filters = (
     <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       <select className="sel" style={{ width: 170 }} aria-label="فرع الدفتر" value={bf} onChange={e => setBf(e.target.value)}>
@@ -41,9 +45,9 @@ export function GeneralLedger({ org, ops, A, mode, code, setCode, from, to, bf, 
       </div>);
   }
 
-  const xl = () => L && dl(makeXlsx([{ name: 'دفتر الأستاذ', rows: [['التاريخ', 'رقم القيد', 'البيان', 'المصدر', 'الفرع', 'مدين', 'دائن', 'الرصيد'], ['', '', 'رصيد أول المدة', '', '', '', '', L.open], ...L.rows.map(r => [r.date, (r.no || r.id) + (r.fix ? ' · ' + r.fix : ''), r.title, r.src || '', brName(r.branchId), r.debit, r.credit, r.bal]), ['', '', 'الإجمالي', '', '', L.debit, L.credit, L.close]] }]), 'دفتر_الأستاذ_' + L.acc.code + '.xlsx');
+  const xl = () => L && dl(makeXlsx([{ name: 'دفتر الأستاذ', rows: [['التاريخ', 'رقم القيد', 'البيان', 'المصدر', 'الفرع', 'مدين', 'دائن', 'الرصيد'], ['', '', 'رصيد أول المدة', '', '', '', '', L.open], ...L.rows.map(r => [r.date, (r.no || r.id) + (r.fix ? ' · ' + r.fix : ''), rDesc(r), r.src || '', brName(r.branchId), r.debit, r.credit, r.bal]), ['', '', 'الإجمالي', '', '', L.debit, L.credit, L.close]] }]), 'دفتر_الأستاذ_' + L.acc.code + '.xlsx');
   const pr = () => L && printA4(org, 'دفتر الأستاذ — ' + L.acc.code + ' ' + L.acc.name, per + ' · ' + bfName + (sub ? '' : ' · بلا الحسابات الفرعية'),
-    `<table><thead><tr><th>التاريخ</th><th>القيد</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody><tr><td></td><td></td><td><b>رصيد أول المدة</b></td><td></td><td></td><td class="n"><b>${fmt(L.open)}</b></td></tr>${L.rows.map(r => `<tr><td class="n">${_xe(r.date ?? '')}</td><td class="n">${_xe(String(r.no || '') + (r.fix ? ' · ' + r.fix : ''))}</td><td>${_xe(r.title || '')}</td><td class="n">${r.debit ? money(r.debit) : ''}</td><td class="n">${r.credit ? money(r.credit) : ''}</td><td class="n">${fmt(r.bal)}</td></tr>`).join('')}<tr><td></td><td></td><td><b>الإجمالي ورصيد آخر المدة</b></td><td class="n"><b>${money(L.debit)}</b></td><td class="n"><b>${money(L.credit)}</b></td><td class="n"><b>${fmt(L.close)}</b></td></tr></tbody></table>`);
+    `<table><thead><tr><th>التاريخ</th><th>القيد</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody><tr><td></td><td></td><td><b>رصيد أول المدة</b></td><td></td><td></td><td class="n"><b>${fmt(L.open)}</b></td></tr>${L.rows.map(r => `<tr><td class="n">${_xe(r.date ?? '')}</td><td class="n">${_xe(String(r.no || '') + (r.fix ? ' · ' + r.fix : ''))}</td><td>${_xe(rDesc(r) || '')}</td><td class="n">${r.debit ? money(r.debit) : ''}</td><td class="n">${r.credit ? money(r.credit) : ''}</td><td class="n">${fmt(r.bal)}</td></tr>`).join('')}<tr><td></td><td></td><td><b>الإجمالي ورصيد آخر المدة</b></td><td class="n"><b>${money(L.debit)}</b></td><td class="n"><b>${money(L.credit)}</b></td><td class="n"><b>${fmt(L.close)}</b></td></tr></tbody></table>`);
   return (
     <div className="card" data-gl>
       <div className="card-h"><div className="card-t"><BookOpen size={15} color="var(--brass)" />دفتر الأستاذ — {per}</div>
@@ -58,7 +62,7 @@ export function GeneralLedger({ org, ops, A, mode, code, setCode, from, to, bf, 
           filters: [['الفرع', bfName], ['الحسابات الفرعية', sub ? 'مشمولة' : 'غير مشمولة']], kpis: [{ label: 'رصيد أول المدة', value: fmt(L.open) }, { label: 'مدين الفترة', value: money(L.debit) }, { label: 'دائن الفترة', value: money(L.credit) }, { label: 'رصيد آخر المدة', value: fmt(L.close) }],
           columns: [{ key: 'date', label: 'التاريخ', en: 'Date', type: 'date' }, { key: 'no', label: 'القيد', en: 'Entry', w: 10 }, { key: 'title', label: 'البيان', en: 'Description', w: 36 }, { key: 'against', label: 'المقابل', en: 'Contra', w: 24 },
             { key: 'debit', label: 'مدين', en: 'Debit', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', en: 'Credit', type: 'money', total: 'sum' }, { key: 'bal', label: 'الرصيد', en: 'Balance', type: 'money' }],
-          rows: [{ date: '', no: '', title: 'رصيد أول المدة', against: '', bal: L.open, _bold: true, _drill: false }, ...L.rows.map(r => ({ id: r.id, date: r.date, no: (r.no || '') + (r.fix ? ' · ' + r.fix : ''), title: r.title + (r.src ? ' · ' + r.src : ''), against: r.against.map(accName).join('، '), debit: r.debit || null, credit: r.credit || null, bal: r.bal }))],
+          rows: [{ date: '', no: '', title: 'رصيد أول المدة', against: '', bal: L.open, _bold: true, _drill: false }, ...L.rows.map(r => ({ id: r.id, date: r.date, no: (r.no || '') + (r.fix ? ' · ' + r.fix : ''), title: rDesc(r) + (r.src ? ' · ' + r.src : ''), against: r.against.map(accName).join('، '), debit: r.debit || null, credit: r.credit || null, bal: r.bal }))],
           notes: ['الرصيد بطبيعة الحساب (' + (L.nat > 0 ? 'مدين' : 'دائن') + ')؛ القيمة بين قوسين رصيد عكس الطبيعة.'] }} />
         <div data-glclose style={{ display: 'none' }}>{fmt(L.close)}</div>
         <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8 }}>الرصيد بطبيعة الحساب ({L.nat > 0 ? 'مدين' : 'دائن'})؛ القيمة بين قوسين = رصيد عكس الطبيعة. اضغط رقم القيد لاستعراضه ومستنده.</div>

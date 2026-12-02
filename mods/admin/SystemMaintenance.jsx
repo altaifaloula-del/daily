@@ -25,6 +25,7 @@ import { shellOn } from '../../ui-shell.js';   // v56.87 «واجهة العمل
 import { isEn } from '../../i18n.js';
 import { DS_BLOCKED, dsRanges, dsRouteOpen, dsLive, dsMapOf, dsAccOk } from '../../App.jsx';
 import { cvApprRanges } from '../../App.jsx';
+import { jeMemoOf } from '../../App.jsx';   // v56.98 البيان ومركز التكلفة لكل سطر (org.jeMemo، معطّل افتراضيًا)
 import { mktCtlOn } from '../../App.jsx';   // v56.35 ضوابط التسويق   // v56.32 اعتماد سندات الصرف   // v56.29 أوامر الصرف   // v56.23 (G2) شريط التحكم   // v56.18 (POS 6a) أثر فواتير نقطة البيع في قيد الإغلاق   // v56.17 (GROWTH 2) سجلات الموافقة والولاء المحمية   // v56.12 (GROWTH G1) سجلات التسويق في الفروع
 import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الدفعة 11
 import { WhtCard } from '../acct/WhtCard.jsx';   // v56.47 (E7) ضريبة الاستقطاع
@@ -372,6 +373,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
       <DsPreCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <DsDupCard org={org} ops={ops} me={me} commit={commit} say={say} canPost={jeOwner(me) || ['accountant', 'finance_department'].includes(me && me.role)} />
       <CvApprCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <JeMemoCard org={org} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <LegacyPayCard org={org} ops={ops} />
       <WhtCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />
       <MktCtlCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
@@ -1032,6 +1034,26 @@ function DsMapEditor({ org, commitOrg, say, isAdm }) {
 }
 
 /* v56.32 (الدفعة 1ب — قرار المجلس T9): اعتماد سندات الصرف بغير منشئها. معطّل افتراضيًا، ويسري من تاريخ لا يسبق اليوم ولا يقع في فترة مقفلة. */
+/* v56.98 — المرحلة 1 من «البيان ومركز التكلفة لكل سطر» (docs/design/JE_MEMO_COSTCENTER_SPEC.md §13): org.jeMemo = { on, lineCc, postEdit } كلها مطفأة افتراضيًا.
+   on: حقول البيان ونقل النص القائم والعرض · lineCc: المركز لكل سطر في القيد اليدوي والسند · postEdit (المرحلة 2) لا يُعرض هنا. يكتبه مسؤول النظام وحده ويُسجَّل في التدقيق. */
+export function JeMemoCard({ org, commitOrg, say, isAdm, me }) {
+  const J = jeMemoOf(org);
+  const ROWS = [['on', 'البيان في القيود والمستندات', 'بيان لكل سطر في القيد اليدوي، وبيان السند وما يكتبه المستخدم في فاتورة الخدمات ومصروف الوردية وسبب المخصص والهبوط يصل إلى القيد بعد الإخفاء الآلي للبيانات الشخصية، ويُعرض «العنوان الأصلي — البيان» في اليومية والأستاذ والاستعراض والطباعة وExcel. العنوان الأصلي لا يُستبدل.'],
+    ['lineCc', 'مركز التكلفة لكل سطر', 'اختيار مركز التكلفة (فرع أو المركز الرئيسي) لكل سطر في القيد اليدوي، ولسندي القبض والصرف. تقرير المراكز وقائمة الدخل بفلتر الفرع ودفتر الأستاذ والموازنة تقرأ فرع السطر، والميزان بفرع القيد مع تنبيه بالفرق.']];
+  const flip = async (k) => { if (!isAdm) return; const was = J[k]; const ttl = (ROWS.find(r => r[0] === k) || [])[1];
+    const ok = await commitOrg(o => { const j = (o.jeMemo && typeof o.jeMemo === 'object' && !Array.isArray(o.jeMemo)) ? o.jeMemo : {};
+      return { ...o, jeMemo: { ...j, [k]: !was, at: nowISO(), ...(me && me.name ? { by: me.name } : {}) } }; },
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'jeMemo.' + k, title: (was ? 'أوقف ' : 'فعّل ') + ttl, details: was ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
+    if (ok) say(was ? 'أُوقف — المراكز الصريحة المحفوظة تبقى نافذة في التقارير' : 'فُعّل ✓'); };
+  return (<div className="card" data-jememo>
+    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />البيان ومركز التكلفة لكل سطر في القيود</div>
+      <span className={'badge ' + (J.on || J.lineCc ? 'b-sky' : 'b-dim')} data-jememo-st>{J.on || J.lineCc ? 'مفعّل' : 'غير مفعّل'}</span></div>
+    {ROWS.map(([k, t, d]) => <div key={k} className="me-row"><span className="me-a"><b>{t}</b><small>{d}</small></span>
+      <span className="row" style={{ gap: 6 }}><span className={'badge ' + (J[k] ? 'b-sky' : 'b-dim')} data-jememo-b={k}>{J[k] ? 'مفعّل' : 'غير مفعّل'}</span>{isAdm && <button className={'btn sm ' + (J[k] ? 'gh' : 'pri')} onClick={() => flip(k)} data-jememo-toggle={k}>{J[k] ? 'إيقاف' : 'تفعيل'}</button>}</span></div>)}
+    <div className="note" style={{ marginTop: 8 }} data-jememo-off>الإطفاء بعد الاستعمال يخفي الإدخال والنص المشتق، أما مراكز التكلفة الصريحة المحفوظة على السطور والسندات فتبقى نافذة في التقارير. البيان خارج بصمة الإقفال، فتشغيله وإطفاؤه لا يغيّران الأشهر المقفلة.</div>
+  </div>);
+}
+
 export function CvApprCard({ org, commitOrg, say, isAdm }) {
   const R = cvApprRanges(org); const open0 = R.find(r => !r.to); const on = !!open0; const [from, setFrom] = useState(today()); const lk = fpLockedTo(org) || '';
   const lastTo = R.reduce((a, r) => (r.to && r.to > a ? r.to : a), '');

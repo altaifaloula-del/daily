@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Settings, ArrowUp, ArrowDown, Stamp, Plus, Eye, Trash2, FileText, Printer, Download } from 'lucide-react';
 import { Field, RB_KIND_AR, RB_PM_AR, RB_SOURCES, _xe, branchEntityId, buildAccounting, countedClosing, entityById, entityList, isoD, makeXlsx, money, multiEntityOn, printA4, rolePost, sum } from '../../App.jsx';
+import { lnCcPL } from '../../App.jsx';   // v56.98
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -42,7 +43,8 @@ export function ReportBuilder({ org, ops, me, myBranches, scoped, commitOrg, say
       return out;
     }
     const acc = {}; A.accounts.forEach(a => acc[a.code] = { code: a.code, name: a.name, kind: a.kind, d: 0, c: 0 });
-    A.entries.forEach(e => { if (!inP(e.date || '')) return; if (!brOk(e.branchId)) return; if (!entOk(e.branchId)) return; e.lines.forEach(l => { const x = acc[l.code]; if (x) { x.d += l.debit; x.c += l.credit; } }); });
+    // v56.98 (§6.2، ش3): سطور الإيراد والمصروف بفرع السطر (lnCc)، وغيرها بفرع القيد — القديم بلا مراكز صريحة كما هو
+    A.entries.forEach(e => { if (!inP(e.date || '')) return; e.lines.forEach(l => { const x = acc[l.code]; if (!x) return; const lb = lnCcPL(e, l, x.kind) || undefined; if (!brOk(lb) || !entOk(lb)) return; x.d += l.debit; x.c += l.credit; }); });
     return Object.values(acc).map(a => ({ code: a.code, name: a.name, kind: RB_KIND_AR[a.kind] || a.kind, debit: r2(a.d), credit: r2(a.c), balance: r2((a.kind === 'asset' || a.kind === 'exp') ? a.d - a.c : a.c - a.d) }))
       .filter(x => Math.abs(x.debit) > 0.004 || Math.abs(x.credit) > 0.004);
   }, [cfg.source, cfg.from, cfg.to, cfg.branch, cfg.entity, counted, A]);
