@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Users, Wallet, TrendingDown, Landmark, FileText, Printer, Download } from 'lucide-react';
 import { Kpi, makeXlsx, money, payrollRowsOf, printA4, sum, attToday } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 
 export function PayrollMuster({ org, ops, me, myBranches, scoped, say }) {
   const [month, setMonth] = useState(attToday().slice(0, 7));
@@ -22,8 +23,8 @@ export function PayrollMuster({ org, ops, me, myBranches, scoped, say }) {
   const monthName = (() => { try { return new Date(month + '-01T00:00:00').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' }); } catch { return month; } })();
   const print = () => {
     let n = 0;
-    const body = groups.map(g => `<tr class="hd"><td colspan="${cols.length + 3}">${g.b.name} — ${g.rows.length} موظف</td></tr>` + g.rows.map(r => `<tr><td class="n">${++n}</td><td>${r.e.name}${r.e.jobTitle ? '<br><span style="font-size:9px;color:#888">' + r.e.jobTitle + '</span>' : ''}</td>${cols.map(c => `<td class="n"${c[2] ? ' style="font-weight:700"' : ''}>${c[1](r) ? money(c[1](r)) : '—'}</td>`).join('')}<td>${r.e.iban ? '<span style="font-size:9px">' + r.e.iban + '</span>' : ''}</td></tr>`).join('')
-      + `<tr class="grp"><td colspan="2">مجموع ${g.b.name}</td>${cols.map(c => `<td class="n">${money(Math.round(sum(g.rows, c[1]) * 100) / 100)}</td>`).join('')}<td></td></tr>`).join('');
+    const body = groups.map(g => `<tr class="hd"><td colspan="${cols.length + 3}">${_xe(g.b.name ?? '')} — ${g.rows.length} موظف</td></tr>` + g.rows.map(r => `<tr><td class="n">${++n}</td><td>${_xe(r.e.name ?? '')}${r.e.jobTitle ? '<br><span style="font-size:9px;color:#888">' + _xe(r.e.jobTitle) + '</span>' : ''}</td>${cols.map(c => `<td class="n"${c[2] ? ' style="font-weight:700"' : ''}>${c[1](r) ? money(c[1](r)) : '—'}</td>`).join('')}<td>${r.e.iban ? '<span style="font-size:9px">' + _xe(r.e.iban) + '</span>' : ''}</td></tr>`).join('')
+      + `<tr class="grp"><td colspan="2">مجموع ${_xe(g.b.name ?? '')}</td>${cols.map(c => `<td class="n">${money(Math.round(sum(g.rows, c[1]) * 100) / 100)}</td>`).join('')}<td></td></tr>`).join('');
     printA4(org, 'مسير رواتب شهر ' + monthName, rows.length + ' موظف' + (bf ? ' · ' + (brs.find(b => b.id === bf) || {}).name : ' · كل الفروع') + (accrual ? ' · الاستحقاق مُرحّل' : ' · مسودة قبل الترحيل'),
       `<style>@page{size:A4 landscape}table{font-size:10px}td,th{padding:4px 5px}.hd td{background:#FBF4E4;font-weight:800}.grp td{font-weight:700;background:#F7F8FA}</style>
       <table><thead><tr><th>#</th><th>الموظف</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}<th>الآيبان</th></tr></thead><tbody>${body}

@@ -28,6 +28,7 @@ export const ENGINE_EXPORTS = ['invDelUnlink', 'invDelUnlinkTxt', 'invHasStockLi
   'piHour', 'piCutoff', 'posRecon', 'salesDays', 'importDraftClosing',
   // v56.2 — MUKTASAB POS الدفعة 1 (حراس الإلغاء والترقيم وحساب الطاولة)
   'cssTakeAt', 'printPageBox', 'printPagesCss', 'PRINT_NARROW', 'printFitDecide', 'printFitHint', 'PRINT_FIT_MIN', 'PRINT_LAND_AT', 'buildClosingA4', 'A4_CSS',   // v56.82 هوامش الطباعة
+  'docDefang', 'csvSafe', 'DOC_SANDBOX', 'docCsv', '_xe', 'escH', 'signDocHtml', 'positionJdHtml', 'voucherHtml', 'printPartnerStatement', 'printReceipt', 'printClosingA4', 'printIncomeA4', 'arDate', 'arDT', 'printA4', 'exportExcel',   // v56.94 إصلاح XSS في المطبوعات وحقن الصيغ
   'posVoidBlock', 'posSeqSeed', 'posChainSeed', 'posNextNo', 'posTabCuts', 'posReturnHtml',
   // v56.4 — الدفعة 2a: سجلات فواتير نقطة البيع
   'posrOn', 'posrData', 'posrVoidData', 'posrRecord', 'posrDiff', 'posrCompare',

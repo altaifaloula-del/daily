@@ -7,6 +7,7 @@ import { PrepList } from './PrepList.jsx';   // v40.8
 import { TurnoverPpv } from './TurnoverPpv.jsx';   // v42.0
 import { Production } from './Production.jsx';   // v42.8
 import { APPS, posAppPricesOn } from '../../App.jsx';   // v56.47 (P4) قوائم أسعار التطبيقات
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { itemBin, binOrder, costMethod } from '../../App.jsx';
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, catsFor, catOf } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013 · v49.3
 import { CostPolicy } from './CostPolicy.jsx';   // v49.3 سياسة التكلفة
@@ -246,14 +247,14 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
 
   // v8.2: طباعة أرصدة المخزون + قائمة جرد ورقية بعمود عدّ فارغ
   const printStock = () => {
-    const rows = items.map(it => `<tr><td>${it.name}</td><td>${it.unit}</td><td class="n">${money(it.cost)}</td><td class="n">${balOf(it.id)}</td><td class="n">${money(balOf(it.id) * (it.cost || 0))}</td><td class="n">${it.minQty || '—'}</td></tr>`).join('');
+    const rows = items.map(it => `<tr><td>${_xe(it.name ?? '')}</td><td>${_xe(it.unit ?? '')}</td><td class="n">${money(it.cost)}</td><td class="n">${balOf(it.id)}</td><td class="n">${money(balOf(it.id) * (it.cost || 0))}</td><td class="n">${_xe(it.minQty || '—')}</td></tr>`).join('');
     printA4(org, 'أرصدة المخزون', arDate(today()) + ' · ' + items.length + ' صنفًا',
       `<table><thead><tr><th>الصنف</th><th>الوحدة</th><th>التكلفة</th><th>الرصيد</th><th>القيمة</th><th>حد الطلب</th></tr></thead><tbody>${rows}
       <tr class="tot"><td colspan="4">قيمة المخزون الإجمالية</td><td class="n">${money(stockValue)}</td><td></td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printCountSheet = () => {
     // v37.5 — جرد أعمى: الورقة بلا رصيد دفتري ولا فرق
-    const rows = binOrder(items.filter(isStocked)).map(it => `<tr><td>${itemBin(it)}</td><td>${it.name}</td><td>${it.unit}</td><td style="height:26px"></td><td></td></tr>`).join('');
+    const rows = binOrder(items.filter(isStocked)).map(it => `<tr><td>${_xe(itemBin(it) ?? '')}</td><td>${_xe(it.name ?? '')}</td><td>${_xe(it.unit ?? '')}</td><td style="height:26px"></td><td></td></tr>`).join('');
     printA4(org, 'قائمة جرد أعمى', arDate(today()) + ' — تُملأ أثناء العدّ ثم تُدخل في شاشة الجرد · لا يظهر الرصيد الدفتري للعادّ',
       `<table><thead><tr><th>الموقع</th><th>الصنف</th><th>الوحدة</th><th>العدّ الفعلي</th><th>ملاحظات</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="sign"><div>قام بالعدّ</div><div>أعاد العدّ</div><div>اعتماد (شخص آخر)</div></div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
@@ -283,7 +284,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   </>);
   // v41.1 — بطاقة السعرات للمنيو: الأصناف المتاحة للبيع بسعرها وسعراتها؛ الناقص يُذكر ولا يُطبع رقمًا
   const printKcal = () => { const ps = products.filter(p => !p.posOff); const rows = ps.map(p => { const K = productKcal(org, p);
-      return `<tr><td>${p.name}</td><td class="n">${money(p.sellPrice)}</td><td class="n"><b>${K.kcal != null ? K.kcal + ' سعرة' : '—'}</b></td><td style="font-size:10px">${K.kcal != null ? (K.src === 'declared' ? 'معتمدة من مختبر' : 'محسوبة من الوصفة') : 'ناقصة: ' + K.miss.join('، ')}</td></tr>`; }).join('');
+      return `<tr><td>${_xe(p.name ?? '')}</td><td class="n">${money(p.sellPrice)}</td><td class="n"><b>${K.kcal != null ? K.kcal + ' سعرة' : '—'}</b></td><td style="font-size:10px">${K.kcal != null ? (K.src === 'declared' ? 'معتمدة من مختبر' : 'محسوبة من الوصفة') : 'ناقصة: ' + _xe(K.miss.join('، '))}</td></tr>`; }).join('');
     const miss = ps.filter(p => productKcal(org, p).kcal == null).length;
     printA4(org, 'السعرات الحرارية للأصناف', ps.length + ' صنف' + (miss ? ' · ' + miss + ' بسعرات ناقصة — أكملها قبل عرضها في القائمة' : ' · مكتملة'),
       `<table><thead><tr><th>الصنف</th><th>السعر</th><th>السعرات الحرارية</th><th>المصدر</th></tr></thead><tbody>${rows}</tbody></table>

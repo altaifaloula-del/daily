@@ -21,7 +21,7 @@ export function TurnoverPpv({ org, ops }) {
     const per = arDate(from) + ' — ' + arDate(to);
     const body = tab === 'turn'
       ? `<table><thead><tr><th>الصنف</th><th>أول الفترة</th><th>آخر الفترة</th><th>المستهلك</th><th>تكلفة الاستهلاك</th><th>متوسط المخزون</th><th>الدوران</th><th>أيام التغطية</th></tr></thead><tbody>${T.rows.map(r => `<tr><td>${esc(r.name)}${r.idle ? ' (راكد)' : ''}</td><td class="n">${q(r.openQ)}</td><td class="n">${q(r.closeQ)}</td><td class="n">${q(r.useQ)} ${esc(r.unit)}</td><td class="n">${money(r.use)}</td><td class="n">${money(r.avgInv)}</td><td class="n">${r.turn ?? '—'}</td><td class="n">${r.days ?? '—'}</td></tr>`).join('')}</tbody></table>`
-      : `<table><thead><tr><th>الصنف</th><th>التاريخ</th><th>المرجع</th><th>السعر السابق</th><th>السعر</th><th>الفرق %</th><th>الكمية</th><th>أثر الفرق</th></tr></thead><tbody>${P.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${l.date}</td><td>${esc(l.ref)}</td><td class="n">${money(l.prevUnit)}</td><td class="n">${money(l.unit)}</td><td class="n">${l.pct}%</td><td class="n">${q(l.qty)}</td><td class="n">${sgn(l.value)}</td></tr>`).join('')}</tbody></table>`;
+      : `<table><thead><tr><th>الصنف</th><th>التاريخ</th><th>المرجع</th><th>السعر السابق</th><th>السعر</th><th>الفرق %</th><th>الكمية</th><th>أثر الفرق</th></tr></thead><tbody>${P.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.date)}</td><td>${esc(l.ref)}</td><td class="n">${money(l.prevUnit)}</td><td class="n">${money(l.unit)}</td><td class="n">${l.pct}%</td><td class="n">${q(l.qty)}</td><td class="n">${sgn(l.value)}</td></tr>`).join('')}</tbody></table>`;
     printA4(org, tab === 'turn' ? 'دوران المخزون' : 'فروق أسعار الشراء', per, body);
   };
   return (

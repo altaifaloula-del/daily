@@ -14,6 +14,7 @@ import { DeptShiftMap } from './DeptShiftMap.jsx';   // v56.42 الدفعة 8 (U
 import { ImpairCard } from './ImpairCard.jsx';   // v56.43 الدفعة 10 (E8)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
+import { csvSafe } from '../../App.jsx';   // v56.94 (إصلاح أمني)
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
@@ -580,7 +581,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         <div class="sub">${einvIsStd ? 'Tax Invoice' : 'Simplified Tax Invoice'}</div>
         <div style="margin-top:8px"><b>البائع:</b> ${_xe(einvSeller)} · الرقم الضريبي: ${_xe(einvSellerVat)}${einvSellerCR ? ' · س.ت ' + _xe(einvSellerCR) : ''}</div>
         ${einvSellerAddr ? '<div>العنوان: ' + _xe(einvSellerAddr) + '</div>' : ''}
-        <div style="margin-top:6px">رقم الفاتورة: <b>${_xe(einvNo)}</b> · التاريخ: <span class="n">${einvF.date}${einvF.time ? ' ' + einvF.time : ''}</span></div>
+        <div style="margin-top:6px">رقم الفاتورة: <b>${_xe(einvNo)}</b> · التاريخ: <span class="n">${_xe(einvF.date ?? '')}${einvF.time ? ' ' + _xe(einvF.time) : ''}</span></div>
         ${buyerBlock}
       </div>
       <div style="text-align:center">${svg}<div class="sub" style="margin-top:3px">امسح رمز QR للتحقق</div></div>
@@ -589,7 +590,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       <thead><tr><th>البيان</th><th class="n">المبلغ (ر.س)</th></tr></thead>
       <tbody>
         <tr><td>${_xe(einvF.desc.trim() || 'مبيعات')} — قبل الضريبة</td><td class="n">${money(einvCalc.net)}</td></tr>
-        <tr><td>ضريبة القيمة المضافة (${einvRate}%)</td><td class="n">${money(einvCalc.vat)}</td></tr>
+        <tr><td>ضريبة القيمة المضافة (${_xe(einvRate)}%)</td><td class="n">${money(einvCalc.vat)}</td></tr>
         <tr class="tot"><td>الإجمالي شامل الضريبة</td><td class="n">${money(einvCalc.gross)}</td></tr>
       </tbody>
     </table>
@@ -756,8 +757,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     printA4(org, 'مذكرة التسوية البنكية — ' + bankLabel(brAcc), 'شهر ' + fullM.month + ' · حتى ' + monthEnd(fullM.month),
       `<table><thead><tr><th>البيان</th><th>المبلغ</th></tr></thead><tbody>${tr('الرصيد حسب كشف البنك', R.bank)}${tr('يضاف: إيداعات مقيدة لم تظهر في الكشف (في الطريق)', R.dit)}${tr('يطرح: مدفوعات/شيكات مقيدة لم تُصرف بعد', R.oc)}${tr('الرصيد المعدّل حسب البنك', R.adjBank, 1)}
       ${tr('الرصيد حسب الدفاتر', fullM.bookEnd)}${tr('يضاف: إيداعات في الكشف غير مقيدة', R.bin)}${tr('يطرح: سحوبات ورسوم في الكشف غير مقيدة', R.bout)}${tr('الرصيد المعدّل حسب الدفاتر', R.adjBook, 1)}${tr('الفرق', R.diff, 1)}</tbody></table>
-      ${fullM.bookUn.length ? `<h3 style="font-size:13px;margin:12px 0 4px">بنود مقيدة لم تظهر في الكشف</h3><table><tbody>${fullM.bookUn.map(b => `<tr><td>${b.date}</td><td>${_xe(b.title)}</td><td class="n">${money(b.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
-      ${fullM.bankUn.length ? `<h3 style="font-size:13px;margin:12px 0 4px">حركات في الكشف غير مقيدة</h3><table><tbody>${fullM.bankUn.map(x => `<tr><td>${x.date}</td><td>${_xe(x.desc || '')}</td><td class="n">${money(x.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${fullM.bookUn.length ? `<h3 style="font-size:13px;margin:12px 0 4px">بنود مقيدة لم تظهر في الكشف</h3><table><tbody>${fullM.bookUn.map(b => `<tr><td>${_xe(b.date ?? '')}</td><td>${_xe(b.title)}</td><td class="n">${money(b.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${fullM.bankUn.length ? `<h3 style="font-size:13px;margin:12px 0 4px">حركات في الكشف غير مقيدة</h3><table><tbody>${fullM.bankUn.map(x => `<tr><td>${_xe(x.date ?? '')}</td><td>${_xe(x.desc || '')}</td><td class="n">${money(x.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
       <div style="margin-top:30px;display:flex;justify-content:space-between"><span>أعدّه: ${_xe(me?.name || '')}</span><span>راجعه: ................</span><span>اعتمده: ................</span></div>`); };
   const saveRec = async () => { const R = recStmt(fullM); if (!R || R.bank == null) return say('أدخل رصيد الكشف في آخر الشهر أولًا', 'no');
     const rec = { id: uid('br'), date: monthEnd(fullM.month), acc: brAcc, stmtBalance: R.bank, bookBalance: fullM.bookEnd, diff: R.diff, adjBank: R.adjBank, adjBook: R.adjBook, method: 'full', month: fullM.month,
@@ -934,21 +935,21 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const printTB = () => {
     const rows = A.accounts.filter(tbShow).map(a => {
       const x = tbMov(a); const bl = tbClose(a); const op = tbOpen(a);
-      return `<tr${TB_VAT.includes(a.code) ? ' style="background:#fbf6ea"' : ''}><td>${a.code} · ${a.name}</td>${from ? `<td class="n">${op ? fmtBal(op) : '—'}</td>` : ''}<td class="n">${x.debit ? money(x.debit) : '—'}</td><td class="n">${x.credit ? money(x.credit) : '—'}</td><td class="n ${bl < 0 ? 'neg' : ''}">${fmtBal(bl)}</td></tr>`;
+      return `<tr${TB_VAT.includes(a.code) ? ' style="background:#fbf6ea"' : ''}><td>${_xe(a.code)} · ${_xe(a.name)}</td>${from ? `<td class="n">${op ? fmtBal(op) : '—'}</td>` : ''}<td class="n">${x.debit ? money(x.debit) : '—'}</td><td class="n">${x.credit ? money(x.credit) : '—'}</td><td class="n ${bl < 0 ? 'neg' : ''}">${fmtBal(bl)}</td></tr>`;
     }).join('');
     const rec = vatRec ? `<h3 style="margin:14px 0 4px;font-size:13px">مطابقة حسابات الضريبة مع الإقرار — ${vatRec.ok ? 'مطابق ✓' : 'يوجد فرق'}</h3>
       <table><thead><tr><th>البند</th><th>ميزان المراجعة</th><th>الإقرار</th><th>الفرق</th></tr></thead><tbody>
       <tr><td>ضريبة المخرجات (2301)</td><td class="n">${money(vatRec.tbOut)}</td><td class="n">${money(vsum.out)}</td><td class="n">${fmtBal(vatRec.dOut)}</td></tr>
       <tr><td>ضريبة المدخلات (1501)</td><td class="n">${money(vatRec.tbIn)}</td><td class="n">${money(vsum.inn)}</td><td class="n">${fmtBal(vatRec.dIn)}</td></tr>
       <tr class="tot"><td>الصافي</td><td class="n">${fmtBal(r2x(vatRec.tbOut - vatRec.tbIn))}</td><td class="n">${fmtBal(vatDue)}</td><td class="n">${fmtBal(r2x(vatRec.dOut - vatRec.dIn))}</td></tr></tbody></table>
-      ${vatRec.causes.length ? '<div class="box">القيود المسببة للفرق: ' + vatRec.causes.map(c => c.date + ' · ' + c.title + ' (' + c.why + ')').join(' — ') + '</div>' : ''}` : '';
+      ${vatRec.causes.length ? '<div class="box">القيود المسببة للفرق: ' + vatRec.causes.map(c => _xe(c.date + ' · ' + c.title + ' (' + c.why + ')')).join(' — ') + '</div>' : ''}` : '';
     printA4(org, 'ميزان المراجعة', periodSub + (bf ? ' · ' + (bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || '')) : ' · كل الفروع'),
       `<table><thead><tr><th>الحساب</th>${from ? '<th>أول المدة</th>' : ''}<th>مدين</th><th>دائن</th><th>${from ? 'آخر المدة' : 'الرصيد'}</th></tr></thead><tbody>${rows}
       <tr class="tot"><td${from ? ' colspan="2"' : ''}>الإجمالي ${Math.abs(tbD - tbC) < 0.01 ? '— متوازن ✓' : ''}</td><td class="n">${money(tbD)}</td><td class="n">${money(tbC)}</td><td></td></tr></tbody></table>${rec}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printCC = () => {
-    const head = centers.map(c => `<th>${c.ar}</th>`).join('');
-    const rowOf = (a) => `<tr><td>${a.name}</td>${centers.map(c => `<td class="n">${ccVal(a, c.id) ? money(ccVal(a, c.id)) : '—'}</td>`).join('')}<td class="n">${money(sum(centers, c => ccVal(a, c.id)))}</td></tr>`;
+    const head = centers.map(c => `<th>${_xe(c.ar)}</th>`).join('');
+    const rowOf = (a) => `<tr><td>${_xe(a.name)}</td>${centers.map(c => `<td class="n">${ccVal(a, c.id) ? money(ccVal(a, c.id)) : '—'}</td>`).join('')}<td class="n">${money(sum(centers, c => ccVal(a, c.id)))}</td></tr>`;
     const revRows = A.accounts.filter(a => a.kind === 'rev' && ccAgg[a.code]).map(rowOf).join('');
     const expRows = A.accounts.filter(a => a.kind === 'exp' && ccAgg[a.code]).map(rowOf).join('');
     printA4(org, 'مراكز التكلفة والربحية', periodSub,
@@ -958,13 +959,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       <tr class="tot"><td>صافي كل مركز</td>${centers.map(c => `<td class="n ${ccNet(c.id) < 0 ? 'neg' : ''}">${ccNet(c.id) < 0 ? '(' + money(-ccNet(c.id)) + ')' : money(ccNet(c.id))}</td>`).join('')}<td class="n">${money(sum(centers, c => ccNet(c.id)))}</td></tr></tbody></table>
       ${ccCfg.enabled && ccReady ? `<h1 style="font-size:14px;margin:14px 0 4px">توزيع مصروفات المركز على الفروع — ${ccBasis === 'manual' ? 'نسب يدوية' : 'بنسبة المبيعات'}</h1>
       <table><thead><tr><th>الفرع</th><th>مبيعاته</th><th>نسبته</th><th>حصته من مصروفات المركز</th><th>صافيه المباشر</th><th>صافيه بعد التحميل</th></tr></thead><tbody>
-      ${(org.branches || []).map(b => `<tr><td>${b.name}</td><td class="n">${money(branchRev[b.id] || 0)}</td><td class="n">${shareOf(b.id)}%</td><td class="n neg">(${money(allocOf[b.id] || 0)})</td><td class="n">${money(ccNet(b.id))}</td><td class="n">${money(netAfter(b.id))}</td></tr>`).join('')}
+      ${(org.branches || []).map(b => `<tr><td>${_xe(b.name)}</td><td class="n">${money(branchRev[b.id] || 0)}</td><td class="n">${shareOf(b.id)}%</td><td class="n neg">(${money(allocOf[b.id] || 0)})</td><td class="n">${money(ccNet(b.id))}</td><td class="n">${money(netAfter(b.id))}</td></tr>`).join('')}
       <tr class="tot"><td>الإجمالي</td><td class="n">${money(totBranchRev)}</td><td class="n">100%</td><td class="n">(${money(centralExp)})</td><td class="n">${money(sum(org.branches || [], b => ccNet(b.id)))}</td><td class="n">${money(sum(org.branches || [], b => netAfter(b.id)))}</td></tr></tbody></table>
       <div class="box">${ccBasis === 'manual' ? 'الأساس: نسب يدوية حددها صاحب المنشأة (المجموع ' + manualTot + '%)' : 'القاعدة: حصة الفرع = مصروفات المركز × (مبيعاته ÷ إجمالي مبيعات الفروع)'} — توزيع تقريري لا يولّد قيودًا.</div>` : '<div class="box">عمود «المركز الرئيسي» يضم ما لا يخص فرعًا بعينه.</div>'}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printJR = () => {
     const list = entries.slice(0, 300);
-    const rows = list.map(e => `<tr><td class="n">${e.no}</td><td class="n">${e.date}</td><td>${e.title}</td><td>${e.manual ? e.src : 'تلقائي · ' + e.src}</td><td class="n">${money(e.debit)}</td></tr>`).join('');
+    const rows = list.map(e => `<tr><td class="n">${_xe(e.no ?? '')}</td><td class="n">${_xe(e.date ?? '')}</td><td>${_xe(e.title ?? '')}</td><td>${_xe(e.manual ? e.src : 'تلقائي · ' + e.src)}</td><td class="n">${money(e.debit)}</td></tr>`).join('');
     printA4(org, 'دفتر اليومية', periodSub + (month ? ' · شهر ' + month : '') + (q.trim() ? ' · بحث: ' + q.trim() : '') + ' · ' + list.length + ' قيدًا',
       `<table><thead><tr><th>رقم</th><th>التاريخ</th><th>البيان</th><th>المصدر</th><th>المبلغ</th></tr></thead><tbody>${rows}
       <tr class="tot"><td colspan="4">إجمالي القيود المعروضة</td><td class="n">${money(sum(list, e => e.debit))}</td></tr></tbody></table>
@@ -972,12 +973,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const printVAT = () => {
     const tr = (cells, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + cells.join('') + '</tr>';
-    const td = (x, n) => '<td' + (n ? ' class="n"' : '') + '>' + x + '</td>';
+    const td = (x, n) => '<td' + (n ? ' class="n"' : '') + '>' + x + '</td>';   // x: HTML جاهز — النص يُهرَّب عند النداء (v56.94)
     const form = vatFormRows().map(r => tr([td(r.n), td(r.t + (r.na ? ' <span style="color:#999;font-size:10px">(غير مسجّل)</span>' : '')), td(r.only ? '' : fmtBal(r.a), 1), td(r.only ? '' : fmtBal(r.adj), 1), td(fmtBal(r.v), 1)], r.net || r.tot ? 'tot' : '')).join('');
-    const br = vatX.br.map(b2 => tr([td(b2.name), td(fmtBal(b2.ns), 1), td(fmtBal(b2.out), 1), td(fmtBal(b2.np), 1), td(fmtBal(b2.inn), 1), td(fmtBal(r2x(b2.out - b2.inn)), 1)])).join('');
-    const mon = vatX.mon.map(m => tr([td(m.k), td(fmtBal(m.ns), 1), td(fmtBal(m.out), 1), td(fmtBal(m.inn), 1), td(fmtBal(r2x(m.out - m.inn)), 1)])).join('');
-    const sup = vatX.sup.slice(0, 15).map(u => tr([td(u.name), td(u.vatNo || '<span class="neg">غير مسجّل</span>'), td(u.n, 1), td(fmtBal(u.net), 1), td(fmtBal(u.vat), 1)])).join('');
-    const ck = vatChecks.map(c => '<div style="margin:3px 0;color:' + (c.s === 'bad' ? '#C0392B' : c.s === 'warn' ? '#B7791F' : '#2E8B62') + '">' + (c.s === 'ok' ? '✓ ' : c.s === 'bad' ? '✗ ' : '! ') + c.t + '</div>').join('');
+    const br = vatX.br.map(b2 => tr([td(_xe(b2.name)), td(fmtBal(b2.ns), 1), td(fmtBal(b2.out), 1), td(fmtBal(b2.np), 1), td(fmtBal(b2.inn), 1), td(fmtBal(r2x(b2.out - b2.inn)), 1)])).join('');
+    const mon = vatX.mon.map(m => tr([td(_xe(m.k)), td(fmtBal(m.ns), 1), td(fmtBal(m.out), 1), td(fmtBal(m.inn), 1), td(fmtBal(r2x(m.out - m.inn)), 1)])).join('');
+    const sup = vatX.sup.slice(0, 15).map(u => tr([td(_xe(u.name)), td(u.vatNo ? _xe(u.vatNo) : '<span class="neg">غير مسجّل</span>'), td(u.n, 1), td(fmtBal(u.net), 1), td(fmtBal(u.vat), 1)])).join('');
+    const ck = vatChecks.map(c => '<div style="margin:3px 0;color:' + (c.s === 'bad' ? '#C0392B' : c.s === 'warn' ? '#B7791F' : '#2E8B62') + '">' + (c.s === 'ok' ? '✓ ' : c.s === 'bad' ? '✗ ' : '! ') + _xe(c.t) + '</div>').join('');
     printA4(org, 'مسودة الإقرار الضريبي', periodSub + ' · النسبة ' + taxRate + '%',
       `<div class="box">${ck}</div>
       <h3 style="margin:10px 0 4px;font-size:13px">نموذج الإقرار</h3>
@@ -993,7 +994,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const printAST = () => {
     const act = A.assetRows.filter(a => !a.disposed);
-    const rows = A.assetRows.map(a => `<tr${a.disposed ? ' style="color:#999"' : ''}><td>${a.name}</td><td class="n">${a.buyDate}</td><td class="n">${money(a.cost)}</td><td class="n">${money(a.monthly)}</td><td class="n">${money(a.accum)}</td><td class="n">${a.disposed ? '—' : money(a.book)}</td><td>${a.disposed ? 'مُستبعَد ' + a.disposedDate + (Math.abs(a.gain) >= 0.005 ? (a.gain > 0 ? ' (ربح ' : ' (خسارة ') + money(Math.abs(a.gain)) + ')' : '') : a.done ? 'مُهلك بالكامل' : 'قيد الإهلاك ' + a.monthsDone + '/' + a.nM}</td></tr>`).join('');
+    const rows = A.assetRows.map(a => `<tr${a.disposed ? ' style="color:#999"' : ''}><td>${_xe(a.name)}</td><td class="n">${_xe(a.buyDate ?? '')}</td><td class="n">${money(a.cost)}</td><td class="n">${money(a.monthly)}</td><td class="n">${money(a.accum)}</td><td class="n">${a.disposed ? '—' : money(a.book)}</td><td>${a.disposed ? 'مُستبعَد ' + _xe(a.disposedDate ?? '') + (Math.abs(a.gain) >= 0.005 ? (a.gain > 0 ? ' (ربح ' : ' (خسارة ') + money(Math.abs(a.gain)) + ')' : '') : a.done ? 'مُهلك بالكامل' : 'قيد الإهلاك ' + a.monthsDone + '/' + a.nM}</td></tr>`).join('');
     printA4(org, 'سجل الأصول الثابتة والإهلاك', arDate(today()),
       `<table><thead><tr><th>الأصل</th><th>الشراء</th><th>التكلفة</th><th>القسط الشهري</th><th>المجمّع</th><th>القيمة الدفترية</th><th>الحالة</th></tr></thead><tbody>${rows}
       <tr class="tot"><td colspan="2">إجمالي الأصول القائمة</td><td class="n">${money(sum(act, a => a.cost))}</td><td></td><td class="n">${money(sum(act, a => a.accum))}</td><td class="n">${money(sum(act, a => a.book))}</td><td></td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
@@ -1002,7 +1003,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   // ===== v10.4: طباعة قائمة التدفقات النقدية A4 =====
   const printCF = () => {
     const secHtml = (cls, title, sub) => {
-      const rows = cfRows(cls).map(r => `<tr><td>${r.label}</td><td class="n">${r.amt < 0 ? '(' + money(-r.amt) + ')' : money(r.amt)}</td></tr>`).join('') || '<tr><td>لا حركة في الفترة</td><td class="n">0.00</td></tr>';
+      const rows = cfRows(cls).map(r => `<tr><td>${_xe(r.label)}</td><td class="n">${r.amt < 0 ? '(' + money(-r.amt) + ')' : money(r.amt)}</td></tr>`).join('') || '<tr><td>لا حركة في الفترة</td><td class="n">0.00</td></tr>';
       const n = cfNet(cls);
       return `<tr class="sec"><td colspan="2">${title}</td></tr>${rows}<tr class="sub"><td>${sub}</td><td class="n">${n < 0 ? '(' + money(-n) + ')' : money(n)}</td></tr>`;
     };
@@ -1024,7 +1025,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const rows = budRows.map(r => {
       const vtxt = r.variance < 0 ? '(' + money(-r.variance) + ')' : money(r.variance);
       const state = r.a.kind === 'exp' ? (r.over ? 'تجاوز' : 'ضمن الميزانية') : (r.actual + 0.005 >= r.budget ? 'تحقّق الهدف' : 'دون الهدف');
-      return `<tr><td>${r.a.name}</td><td class="n">${money(r.budget)}</td><td class="n">${money(r.actual)}</td><td class="n">${vtxt}</td><td class="n">${r.pct == null ? '—' : r.pct + '%'}</td><td>${state}</td></tr>`;
+      return `<tr><td>${_xe(r.a.name)}</td><td class="n">${money(r.budget)}</td><td class="n">${money(r.actual)}</td><td class="n">${vtxt}</td><td class="n">${r.pct == null ? '—' : r.pct + '%'}</td><td>${state}</td></tr>`;
     }).join('');
     printA4(org, 'الموازنة التقديرية والانحرافات — شهر ' + bMonth, arDate(today()),
       `<table><thead><tr><th>البند</th><th>الموازنة</th><th>الفعلي</th><th>الفرق</th><th>النسبة</th><th>الحالة</th></tr></thead><tbody>${rows}
@@ -1037,7 +1038,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   // ===== v10.6: طباعة التحليل والنِسَب A4 =====
   const printAnalysis = () => {
     const rr = (label, val) => `<tr><td>${label}</td><td class="n">${val}</td></tr>`;
-    const trend = anlTrend.map(m => `<tr><td>${m.ym}</td><td class="n">${money(m.rev)}</td><td class="n">${money(m.exp)}</td><td class="n">${money(m.net)}</td></tr>`).join('');
+    const trend = anlTrend.map(m => `<tr><td>${_xe(m.ym)}</td><td class="n">${money(m.rev)}</td><td class="n">${money(m.exp)}</td><td class="n">${money(m.net)}</td></tr>`).join('');
     const period = (from || to) ? ('الفترة: ' + (from || 'البداية') + ' ← ' + (to || arDate(today()))) : 'حتى ' + arDate(today());
     printA4(org, 'التحليل المالي والنِسَب' + (bfLabel ? ' — ' + bfLabel : ''), period,
       `<div style="display:flex;gap:16px">
@@ -1057,14 +1058,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
 
   // ===== v10.7: طباعة أعمار الموردين وكشف الحساب A4 =====
   const printAging = () => {
-    const rows = apRows.map(r => `<tr><td>${r.p.name}</td><td class="n">${r.p.terms ? r.p.terms + ' يوم' : '—'}</td><td class="n">${money(r.b0)}</td><td class="n">${money(r.b30)}</td><td class="n">${money(r.b60)}</td><td class="n">${money(r.b90)}</td><td class="n">${money(r.total)}</td></tr>`).join('');
+    const rows = apRows.map(r => `<tr><td>${_xe(r.p.name)}</td><td class="n">${r.p.terms ? _xe(r.p.terms) + ' يوم' : '—'}</td><td class="n">${money(r.b0)}</td><td class="n">${money(r.b30)}</td><td class="n">${money(r.b60)}</td><td class="n">${money(r.b90)}</td><td class="n">${money(r.total)}</td></tr>`).join('');
     printA4(org, 'أعمار ديون الموردين', 'حتى ' + arDate(apToday),
       `<table><thead><tr><th>المورد</th><th>المهلة</th><th>جاري ≤30</th><th>31–60</th><th>61–90</th><th>أكثر من 90</th><th>الإجمالي</th></tr></thead><tbody>${rows}
       <tr class="tot"><td>الإجمالي</td><td></td><td class="n">${money(apTot.b0)}</td><td class="n">${money(apTot.b30)}</td><td class="n">${money(apTot.b60)}</td><td class="n">${money(apTot.b90)}</td><td class="n">${money(apTot.owed)}</td></tr>
       </tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printSupStatement = (p) => {
-    const rows = apStmt(p).map(t => `<tr><td class="n">${t.date}</td><td>${t.desc}</td><td class="n">${t.credit ? money(t.credit) : ''}</td><td class="n">${t.debit ? money(t.debit) : ''}</td><td class="n">${money(t.run)}</td></tr>`).join('');
+    const rows = apStmt(p).map(t => `<tr><td class="n">${_xe(t.date ?? '')}</td><td>${_xe(t.desc ?? '')}</td><td class="n">${t.credit ? money(t.credit) : ''}</td><td class="n">${t.debit ? money(t.debit) : ''}</td><td class="n">${money(t.run)}</td></tr>`).join('');
     printA4(org, 'كشف حساب مورد — ' + p.name, 'حتى ' + arDate(apToday),
       `<table><thead><tr><th>التاريخ</th><th>البيان</th><th>فاتورة/عليك</th><th>سداد</th><th>الرصيد</th></tr></thead><tbody>${rows}
       <tr class="tot"><td colspan="4">الرصيد المستحق للمورد</td><td class="n">${money(p.balance)}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
@@ -1077,7 +1078,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       </tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printCustStatement = (p) => {
-    const rows = arStmt(p).map(t => `<tr><td class="n">${t.date}</td><td>${_xe(t.desc)}</td><td class="n">${t.debit ? money(t.debit) : ''}</td><td class="n">${t.credit ? money(t.credit) : ''}</td><td class="n">${money(t.run)}</td></tr>`).join('');
+    const rows = arStmt(p).map(t => `<tr><td class="n">${_xe(t.date ?? '')}</td><td>${_xe(t.desc)}</td><td class="n">${t.debit ? money(t.debit) : ''}</td><td class="n">${t.credit ? money(t.credit) : ''}</td><td class="n">${money(t.run)}</td></tr>`).join('');
     printA4(org, 'كشف حساب عميل — ' + p.name, 'حتى ' + arDate(arToday),
       `<table><thead><tr><th>التاريخ</th><th>البيان</th><th>على العميل</th><th>تحصيل</th><th>الرصيد المدين</th></tr></thead><tbody>${rows}
       <tr class="tot"><td colspan="4">إجمالي المستحق على العميل</td><td class="n">${money(r2(-p.balance))}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
@@ -1090,7 +1091,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const co = org.company || {};
     const period = (from || to) ? ('الفترة: ' + (from || 'البداية') + ' ← ' + (to || today())) : 'كامل المدة حتى ' + arDate(today());
     const isTitle = bfLabel ? ' — ' + bfLabel : ' (موحدة)';
-    w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>القوائم المالية — ${co.name || ''}</title>
+    w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>القوائم المالية — ${_xe(co.name || '')}</title>
     <style>${tbCss(tenantBrand(org))}${NUM_FACE}*{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif;box-sizing:border-box}body{margin:0;padding:26px;color:#1a1a1a;font-size:12.5px}
     .h{display:flex;justify-content:space-between;border-bottom:2px solid var(--tb-p,#1F2A37);padding-bottom:10px;margin-bottom:14px}
     .co{font-size:19px;font-weight:800;color:var(--tb-p,#1F2A37)}.sub{font-size:11px;color:#666;margin-top:2px}
@@ -1099,16 +1100,16 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     .tot td{background:#FBF4E4;font-weight:800;border-top:2px solid var(--tb-p,#1F2A37)}
     .hd td{font-weight:800;color:var(--tb-p,#1F2A37);border:0;padding-top:10px}.grp td{font-weight:700;background:#F7F8FA}.net td{border-top:3px double #1a1a1a;font-size:13.5px}
     .ft{margin-top:14px;font-size:10px;color:#888;text-align:center}.grid2{display:flex;gap:16px}.grid2>div{flex:1}</style></head><body>
-    <div class="h"><div><div class="co">${co.name || 'الشركة'}</div><div class="sub">${co.taxNumber ? 'الرقم الضريبي: ' + co.taxNumber : ''}</div></div>
-    <div style="text-align:left"><div style="font-size:17px;font-weight:800">القوائم المالية</div><div class="sub">${period}</div></div></div>
+    <div class="h"><div><div class="co">${_xe(co.name || 'الشركة')}</div><div class="sub">${co.taxNumber ? 'الرقم الضريبي: ' + _xe(co.taxNumber) : ''}</div></div>
+    <div style="text-align:left"><div style="font-size:17px;font-weight:800">القوائم المالية</div><div class="sub">${_xe(period)}</div></div></div>
     <div class="grid2"><div>
-    <h2>قائمة الدخل${isTitle}</h2><table>
-    ${isRowsOf(isY).map(r => r.t === 'head' ? `<tr class="hd"><td colspan="2">${r.label}</td></tr>`
-      : `<tr class="${r.t === 'line' ? '' : r.t === 'grp' ? 'grp' : 'tot'}${r.t === 'net' ? ' net' : ''}"><td${r.ind ? ' style="padding-right:22px"' : ''}>${r.label}</td><td class="n">${fmtBal(r.amt)}</td></tr>`).join('')}</table>
+    <h2>قائمة الدخل${_xe(isTitle)}</h2><table>
+    ${isRowsOf(isY).map(r => r.t === 'head' ? `<tr class="hd"><td colspan="2">${_xe(r.label)}</td></tr>`
+      : `<tr class="${r.t === 'line' ? '' : r.t === 'grp' ? 'grp' : 'tot'}${r.t === 'net' ? ' net' : ''}"><td${r.ind ? ' style="padding-right:22px"' : ''}>${_xe(r.label)}</td><td class="n">${fmtBal(r.amt)}</td></tr>`).join('')}</table>
     </div><div>
     <h2>قائمة المركز المالي (موحدة — البنك والخزينة ورأس المال مركزية)</h2><table>
-    ${bsRowsOf(bsY, bsOk).map(r => r.t === 'head' ? `<tr class="hd"><td colspan="2">${r.label}</td></tr>` : r.t === 'grp' ? `<tr class="grp"><td colspan="2">${r.label}</td></tr>`
-      : `<tr class="${r.t === 'line' ? '' : 'tot'}${r.t === 'net' ? ' net' : ''}"><td${r.t === 'line' ? ' style="padding-right:18px"' : ''}>${r.label}</td><td class="n">${fmtBal(r.amt)}</td></tr>`).join('')}</table>
+    ${bsRowsOf(bsY, bsOk).map(r => r.t === 'head' ? `<tr class="hd"><td colspan="2">${_xe(r.label)}</td></tr>` : r.t === 'grp' ? `<tr class="grp"><td colspan="2">${_xe(r.label)}</td></tr>`
+      : `<tr class="${r.t === 'line' ? '' : 'tot'}${r.t === 'net' ? ' net' : ''}"><td${r.t === 'line' ? ' style="padding-right:18px"' : ''}>${_xe(r.label)}</td><td class="n">${fmtBal(r.amt)}</td></tr>`).join('')}</table>
     </div></div>
     ${taxOn ? '<div class="sub">الأرقام صافية — ضريبة القيمة المضافة مفصولة في حسابَي المدخلات والمخرجات.</div>' : '<div class="sub">الأرقام إجمالية شاملة الضريبة.</div>'}
     <div class="ft">صادر من منصة ميزان — ${arDate(today())} · القيود مشتقة تلقائيًا ومتوازنة (مدين = دائن)</div></body></html>`);
@@ -1328,7 +1329,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
 
   // ===== v11.2: تصدير للمحاسب — CSV بترميز UTF-8 (يفتح في Excel بالعربية)، يحترم الفترة والفرع =====
-  const csvCell = (v) => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csvCell = (v) => { const s = String(v == null ? '' : csvSafe(v));   // v56.94: csvSafe — حقن الصيغ
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const toCsv = (rows) => '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
   const dlFile = (name, text) => {
     const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
@@ -1448,7 +1450,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const printForecast = () => {
     const f = fcastData();
-    const rws = f.rows.map(r => `<tr><td>${r.ym}</td><td class="n">${money(r.opening)}</td><td class="n">${money(r.sales)}</td><td class="n">${r.recv ? money(r.recv) : '—'}</td><td class="n">${r.payDue ? money(r.payDue) : '—'}</td><td class="n">${money(r.payroll)}</td><td class="n">${money(r.opex)}</td><td class="n">${money(r.closing)}</td></tr>`).join('');
+    const rws = f.rows.map(r => `<tr><td>${_xe(r.ym)}</td><td class="n">${money(r.opening)}</td><td class="n">${money(r.sales)}</td><td class="n">${r.recv ? money(r.recv) : '—'}</td><td class="n">${r.payDue ? money(r.payDue) : '—'}</td><td class="n">${money(r.payroll)}</td><td class="n">${money(r.opex)}</td><td class="n">${money(r.closing)}</td></tr>`).join('');
     printA4(org, 'التوقّع النقدي — ' + f.horizon + ' أشهر', 'من ' + arDate(today()) + ' · النقد الآن ' + money(f.cashNow),
       `<table><thead><tr><th>الشهر</th><th>أول المدة</th><th>مبيعات متوقّعة</th><th>تحصيل تطبيقات</th><th>موردون مستحقون</th><th>رواتب</th><th>مصروفات تشغيل</th><th>آخر المدة</th></tr></thead><tbody>${rws}
       <tr class="tot"><td colspan="7">أدنى رصيد متوقّع خلال المدة</td><td class="n">${money(f.minClosing)}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
@@ -1907,7 +1909,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const per = (from || 'البداية') + ' ← ' + (to || 'اليوم');
         const rowsX = () => [['قائمة التغيرات في حقوق الملكية — ' + per], ['البيان', ...C.map(c => c.name), 'الإجمالي'], ...EQS_ROWS.map(([k, t]) => [t, ...C.map(c => S.rows[k][c.code]), S.total[k]])];
         const xl = () => dlBlob('التغيرات_في_حقوق_الملكية.xlsx', makeXlsx([{ name: 'حقوق الملكية', rows: rowsX() }]));
-        const pr = () => printA4(org, 'قائمة التغيرات في حقوق الملكية', per, '<table><thead><tr><th>البيان</th>' + C.map(c => '<th>' + c.name + '</th>').join('') + '<th>الإجمالي</th></tr></thead><tbody>' + EQS_ROWS.map(([k, t]) => '<tr' + (k === 'open' || k === 'close' ? ' class="tot"' : '') + '><td>' + t + '</td>' + C.map(c => '<td class="n">' + fmtBal(S.rows[k][c.code]) + '</td>').join('') + '<td class="n">' + fmtBal(S.total[k]) + '</td></tr>').join('') + '</tbody></table>') || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+        const pr = () => printA4(org, 'قائمة التغيرات في حقوق الملكية', per, '<table><thead><tr><th>البيان</th>' + C.map(c => '<th>' + _xe(c.name) + '</th>').join('') + '<th>الإجمالي</th></tr></thead><tbody>' + EQS_ROWS.map(([k, t]) => '<tr' + (k === 'open' || k === 'close' ? ' class="tot"' : '') + '><td>' + _xe(t) + '</td>' + C.map(c => '<td class="n">' + fmtBal(S.rows[k][c.code]) + '</td>').join('') + '<td class="n">' + fmtBal(S.total[k]) + '</td></tr>').join('') + '</tbody></table>') || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
         return <div className="card" data-eqs>
           <div className="card-h"><div className="card-t"><Scale size={15} color="var(--brass)" />قائمة التغيرات في حقوق الملكية · {per}</div>
             <div className="row" style={{ gap: 6 }}><button className="btn sm" onClick={xl} data-eqs-xl>Excel</button><button className="btn sm" onClick={pr}><Printer size={13} />طباعة A4</button></div></div>

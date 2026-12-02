@@ -2,6 +2,8 @@
 import React, { useState, useMemo } from 'react';
 import { FileText, Download, FileBarChart, Receipt, TrendingUp, TrendingDown, Wallet } from 'lucide-react';
 import { Kpi, NUM_FACE, arDate, computeIncome, exportExcel, money, openDocWin, printIncomeA4, sum, today, buildAccounting, acctActivity, isLayout, DocLink } from '../../App.jsx';
+import { csvSafe } from '../../App.jsx';   // v56.94 (إصلاح أمني)
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 
 export function FinancialReports({ org, ops, myBranches, scoped, say }) {
@@ -52,7 +54,7 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
       ['ض.ق.م المستحقة', -data.vatDue], ['صافي الربح بعد الضريبة', data.netAfterVat],
       ['فروقات الصندوق', data.cashVariance]
     ];
-    const csv = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
+    const csv = '\uFEFF' + rows.map(r => r.map(csvSafe).join(',')).join('\n');   // v56.94: csvSafe — حقن الصيغ
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = `قائمة-الدخل-${range.type}-${range.label}.csv`; a.click();
     URL.revokeObjectURL(url);
@@ -85,7 +87,7 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
     const w = openDocWin('width=850,height=1000');
     if (!w) return;
     w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-      <title>إقرار ضريبة القيمة المضافة - ${range.label}</title>
+      <title>إقرار ضريبة القيمة المضافة - ${_xe(range.label)}</title>
       <style>${tbCss(tenantBrand(org))}${NUM_FACE}
         *{margin:0;padding:0;box-sizing:border-box;font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif}
         body{padding:32px;color:#222}
@@ -106,11 +108,11 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
         @media print{body{padding:16px}}
       </style></head><body>
       <div class="head">
-        <div class="co-n">${co.name || 'المنشأة'}</div>
-        <div class="co-m">الرقم الضريبي: ${co.taxNumber || '—'} · السجل التجاري: ${co.commercialReg || '—'}</div>
+        <div class="co-n">${_xe(co.name || 'المنشأة')}</div>
+        <div class="co-m">الرقم الضريبي: ${_xe(co.taxNumber || '—')} · السجل التجاري: ${_xe(co.commercialReg || '—')}</div>
       </div>
       <div class="title">إقرار ضريبة القيمة المضافة</div>
-      <div class="sub">الفترة الضريبية: ${range.label} · ${scopeLabel}</div>
+      <div class="sub">الفترة الضريبية: ${_xe(range.label)} · ${_xe(scopeLabel)}</div>
 
       <table>
         <thead><tr><th style="width:60%">البيان</th><th class="n">الأساس (ر.س)</th><th class="n">الضريبة (ر.س)</th></tr></thead>

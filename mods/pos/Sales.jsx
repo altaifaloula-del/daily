@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { CircleDollarSign, FileBarChart, ChevronDown, Printer, ClipboardCheck, Coins, CreditCard, Truck, BarChart3, Store } from 'lucide-react';
 import { Kpi, money, printA4, salesDays, sum } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Sales({ org, ops, me, myBranches, scoped, setTab, say }) {
@@ -32,7 +33,7 @@ export function Sales({ org, ops, me, myBranches, scoped, setTab, say }) {
       <tr><td>شبكة (مدى/بطاقات)</td><td class="n">${money(card)}</td><td class="n">${pct(card)}%</td></tr>
       <tr><td>تطبيقات التوصيل</td><td class="n">${money(del)}</td><td class="n">${pct(del)}%</td></tr>
       <tr class="tot"><td>الإجمالي</td><td class="n">${money(total)}</td><td class="n">100%</td></tr></tbody></table>`;
-    const br = `<table><thead><tr><th>الفرع (نقطة البيع)</th><th>الإغلاقات</th><th>نقدي</th><th>شبكة</th><th>توصيل</th><th>الإجمالي</th></tr></thead><tbody>${byBranch.map(b => `<tr><td>${b.name}</td><td class="n">${b.n}</td><td class="n">${money(b.cash)}</td><td class="n">${money(b.card)}</td><td class="n">${money(b.del)}</td><td class="n">${money(b.total)}</td></tr>`).join('')}</tbody></table>`;
+    const br = `<table><thead><tr><th>الفرع (نقطة البيع)</th><th>الإغلاقات</th><th>نقدي</th><th>شبكة</th><th>توصيل</th><th>الإجمالي</th></tr></thead><tbody>${byBranch.map(b => `<tr><td>${_xe(b.name ?? '')}</td><td class="n">${b.n}</td><td class="n">${money(b.cash)}</td><td class="n">${money(b.card)}</td><td class="n">${money(b.del)}</td><td class="n">${money(b.total)}</td></tr>`).join('')}</tbody></table>`;
     printA4(org, 'تقرير المبيعات — نقاط البيع', periodSub + ' · ' + days + ' يوم', '<h3>حسب القناة</h3>' + chan + '<h3 style="margin-top:14px">حسب الفرع (نقطة البيع)</h3>' + br) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
 

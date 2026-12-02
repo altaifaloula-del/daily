@@ -75,7 +75,7 @@ export function GrowthAnalytics({ org, ops, me, myBranches, scoped, setTab, them
   const dlBlob = (name, blob) => { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 1500); };
 
   const printGrowth = () => {
-    const mrows = monthlyRows.filter(r => r.active).map(r => `<tr><td>${r.name}</td><td class="n">${money(r.cur)}</td><td class="n">${money(r.prev)}</td><td class="n">${r.g.txt}</td></tr>`).join('');
+    const mrows = monthlyRows.filter(r => r.active).map(r => `<tr><td>${_xe(r.name)}</td><td class="n">${money(r.cur)}</td><td class="n">${money(r.prev)}</td><td class="n">${r.g.txt}</td></tr>`).join('');
     const brows = branchGrowth.map(r => `<tr><td>${_xe(r.name)}</td><td class="n">${money(r.cur)}</td><td class="n">${money(r.prev)}</td><td class="n">${r.g.txt}</td></tr>`).join('');
     const body = `
     <div class="box">إجمالي ${yr}: <b>${money(totCur)}</b> · إجمالي ${prevYr}: <b>${money(totPrev)}</b> · النمو السنوي: <b>${totG.txt}</b></div>

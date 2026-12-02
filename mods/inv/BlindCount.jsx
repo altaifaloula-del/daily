@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { EyeOff, RotateCcw, Check, ClipboardCheck, X, Printer } from 'lucide-react';
 import { itemBin, binSort, binOrder, OPSR_SOD_MSG } from '../../App.jsx';   // v56.76 قرار المالك (أ) فصل المهام
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013
 import { COUNT_ST, Field, MAIN_WH, Modal, aCountDone, aItemsOf, arDate, canApproveCount, countCfgOf, countFocus, fmtBalP, itemAvgCosts, money, nowISO, periodLocked, printA4, q3, stockByWh, sum, today, uid, whOn, signoff, signDecision, sigFailMsg } from '../../App.jsx';
 
@@ -72,7 +73,7 @@ export function BlindCount({ org, ops, me, commit, say, whId, branchId, col, ite
     if (ok) { setRej(null); say(approve ? (diffs.length ? 'اعتُمد الجرد وسُجّلت ' + diffs.length + ' تسوية ✓' : 'اعتُمد الجرد — مطابق ✓') : 'رُفض الجرد — يُعاد العدّ من جديد'); }
   };
   const printSheet = () => {
-    const rows = list.map(it => `<tr><td>${itemBin(it, whId)}</td><td>${it.name}</td><td>${it.unit || ''}</td><td style="height:26px"></td><td></td></tr>`).join('');
+    const rows = list.map(it => `<tr><td>${_xe(itemBin(it, whId) ?? '')}</td><td>${_xe(it.name ?? '')}</td><td>${_xe(it.unit || '')}</td><td style="height:26px"></td><td></td></tr>`).join('');
     printA4(org, 'قائمة جرد أعمى — ' + title, arDate(today()) + (mode === 'a' ? ' · أصناف الفئة A' : '') + ' — لا يظهر الرصيد الدفتري للعادّ',
       `<table><thead><tr><th>الموقع</th><th>الصنف</th><th>الوحدة</th><th>العدّ الفعلي</th><th>ملاحظات</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="sign"><div>قام بالعدّ</div><div>أعاد العدّ</div><div>اعتماد (شخص آخر)</div></div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');

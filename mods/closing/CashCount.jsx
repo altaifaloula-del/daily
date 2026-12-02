@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Banknote, Shuffle, Printer, Info, Check } from 'lucide-react';
 import { CC_KIND, CC_SRC, DENOMS, Field, Kpi, ROLES, arDate, cashCountStatus, ccOpenShifts, countDenoms, emptyDenoms, money, newAction, nowISO, printA4, today, uid } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function CashCount({ org, ops, me, myBranches, commit, say }) {
@@ -30,11 +31,11 @@ export function CashCount({ org, ops, me, myBranches, commit, say }) {
     if (ok !== false) { setF(null); say(Math.abs(variance) < 0.01 ? 'سُجّل الجرد — مطابق ✓' : 'سُجّل الجرد بفرق ' + money(variance) + ' — وأُنشئ إجراء متابعة'); }
   };
   const printRec = (c) => { const bn = ((org.branches || []).find(b => b.id === c.branchId) || {}).name || '';
-    const rows = DENOMS.filter(d => c.denoms && c.denoms[d.k]).map(d => `<tr><td class="n">${d.v}</td><td class="n">${c.denoms[d.k]}</td><td class="n">${money(d.v * c.denoms[d.k])}</td></tr>`).join('');
+    const rows = DENOMS.filter(d => c.denoms && c.denoms[d.k]).map(d => `<tr><td class="n">${d.v}</td><td class="n">${_xe(c.denoms[d.k])}</td><td class="n">${money(d.v * c.denoms[d.k])}</td></tr>`).join('');
     printA4(org, 'محضر جرد نقدي مفاجئ — ' + bn, arDate(c.date) + ' · ' + String(c.at).slice(11, 16) + ' · ' + CC_KIND[c.kind],
-      `<table><tbody><tr><td>حافظ النقد</td><td>${c.holder}</td></tr><tr><td>المتوقع (${CC_SRC[c.src]}${c.ref ? ' · ' + c.ref : ''})</td><td class="n">${money(c.expected)}</td></tr><tr><td>المعدود</td><td class="n">${money(c.counted)}</td></tr><tr class="tot"><td>${c.variance < 0 ? 'عجز' : c.variance > 0 ? 'زيادة' : 'الفرق'}</td><td class="n">${money(c.variance)}</td></tr>${c.note ? `<tr><td>تفسير حافظ النقد</td><td>${c.note}</td></tr>` : ''}</tbody></table>
+      `<table><tbody><tr><td>حافظ النقد</td><td>${_xe(c.holder ?? '')}</td></tr><tr><td>المتوقع (${_xe(CC_SRC[c.src] ?? '')}${c.ref ? ' · ' + _xe(c.ref) : ''})</td><td class="n">${money(c.expected)}</td></tr><tr><td>المعدود</td><td class="n">${money(c.counted)}</td></tr><tr class="tot"><td>${c.variance < 0 ? 'عجز' : c.variance > 0 ? 'زيادة' : 'الفرق'}</td><td class="n">${money(c.variance)}</td></tr>${c.note ? `<tr><td>تفسير حافظ النقد</td><td>${_xe(c.note)}</td></tr>` : ''}</tbody></table>
       <table><thead><tr><th>الفئة</th><th>العدد</th><th>القيمة</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="sign"><div>العادّ: ${c.by}</div><div>حافظ النقد: ${c.holder}</div><div>المراجعة</div></div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no'); };
+      <div class="sign"><div>العادّ: ${_xe(c.by ?? '')}</div><div>حافظ النقد: ${_xe(c.holder ?? '')}</div><div>المراجعة</div></div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no'); };
   const recent = (ops.cashCounts || []).filter(c => brs.some(b => b.id === c.branchId)).sort((a, c) => String(c.at).localeCompare(String(a.at))).slice(0, 12);
   return (
     <div className="grid" style={{ gap: 12 }}>

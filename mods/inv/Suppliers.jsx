@@ -329,16 +329,16 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
 
   // v8.2: طباعة أمر شراء كوثيقة تُرسل للمورد
   const printPO = (p2) => {
-    const rows = (p2.lines || []).map((l, i) => `<tr><td class="n">${i + 1}</td><td>${_xe(l.desc)}${l.note ? '<div style="font-size:9.5pt;color:#555">ملاحظة: ' + _xe(l.note) + '</div>' : ''}</td><td class="n">${l.qty}</td><td class="n">${money(l.price)}</td><td class="n">${money((l.qty || 0) * (l.price || 0))}</td></tr>`).join('');
+    const rows = (p2.lines || []).map((l, i) => `<tr><td class="n">${i + 1}</td><td>${_xe(l.desc)}${l.note ? '<div style="font-size:9.5pt;color:#555">ملاحظة: ' + _xe(l.note) + '</div>' : ''}</td><td class="n">${_xe(l.qty ?? '')}</td><td class="n">${money(l.price)}</td><td class="n">${money((l.qty || 0) * (l.price || 0))}</td></tr>`).join('');
     printA4(org, 'أمر شراء ' + p2.poNo, arDate(p2.date || today()) + (whOn(org) ? ' · التسليم: ' + whName(org, poWhOf(org, p2)) : p2.branchId ? ' · ' + ((org.branches.find(b => b.id === p2.branchId) || {}).name || '') : ' · المركز الرئيسي'),
-      `<div class="box"><b>المورد:</b> ${p2.supplierName} ${p2.note ? '· ' + p2.note : ''}<br><b>أعده:</b> ${p2.by || ''}</div>
+      `<div class="box"><b>المورد:</b> ${_xe(p2.supplierName ?? '')} ${p2.note ? '· ' + _xe(p2.note) : ''}<br><b>أعده:</b> ${_xe(p2.by || '')}</div>
       <table><thead><tr><th>#</th><th>البيان</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead><tbody>${rows}
       <tr class="tot"><td colspan="4">قيمة الأمر</td><td class="n">${money(poTotal(p2))}</td></tr></tbody></table>
       <div class="sign"><div>إعداد</div><div>اعتماد الإدارة</div><div>استلام المورد</div></div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printInvs = () => {
     const open2 = allInvs.filter(i => remOf(i) > 0);
-    const rows = open2.map(i => `<tr><td>${i.invoiceNo}${i.source === 'closing' ? ' (من وردية)' : ''}</td><td>${i.supplierName}</td><td>${i.branchName || ''}</td><td class="n">${i.dueDate || ''}</td><td class="n">${money(i.amount)}</td><td class="n">${money(paidOf(i))}</td><td class="n">${money(remOf(i))}</td></tr>`).join('');
+    const rows = open2.map(i => `<tr><td>${_xe(i.invoiceNo ?? '')}${i.source === 'closing' ? ' (من وردية)' : ''}</td><td>${_xe(i.supplierName ?? '')}</td><td>${_xe(i.branchName || '')}</td><td class="n">${_xe(i.dueDate || '')}</td><td class="n">${money(i.amount)}</td><td class="n">${money(paidOf(i))}</td><td class="n">${money(remOf(i))}</td></tr>`).join('');
     printA4(org, 'الفواتير المفتوحة وأعمار الديون', arDate(today()) + ' · ' + open2.length + ' فاتورة',
       `<table><thead><tr><th>الفاتورة</th><th>المورد</th><th>الفرع</th><th>الاستحقاق</th><th>القيمة</th><th>المسدد</th><th>المتبقي</th></tr></thead><tbody>${rows}
       <tr class="tot"><td colspan="6">إجمالي المستحق</td><td class="n">${money(sum(open2, remOf))}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');

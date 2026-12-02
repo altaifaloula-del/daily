@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Wallet, FileBarChart, ChevronDown, Printer, Check, Landmark, Banknote, Signature, Plus, TrendingDown, ShieldCheck, AlertTriangle, Users, PenLine, Receipt, Download } from 'lucide-react';
 import { ibanNorm, ibanStatus, loadIbanSigs, requestIban } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { lvUnpaidFor } from '../../App.jsx';   // v56.44 H1
 import { fiVoidLbl } from '../../App.jsx';   // v56.83 (مراجعة التصميم 5): زر الإلغاء المالي بمفتاح ترجمة مستقل (Void)
 import { finImmutOn, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, fiAdvPaid, fiAdjItem, fiAdjMonth, fiRecMsg, fiPayMonthBlock, fiPayMonthVoid, FI_ADJ_HINT, FI_CASH_HINT, fiRepostDate } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء السلفة/الخصم الثابت
@@ -65,7 +66,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   const printMuster = () => {
     const monthName = new Date(month + '-01').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' });
     const gc = gosiOn ? '<th>تأمينات</th>' : '';
-    const rws = rows.map(r => `<tr><td>${r.e.name}</td><td>${(org.branches.find(b => b.id === r.e.branchId) || {}).name || ''}</td><td class="n">${money(r.e.baseSalary || 0)}</td><td class="n">${r.allow ? money(r.allow) : '—'}</td><td class="n">${r.bonus ? money(r.bonus) : '—'}</td><td class="n">${money(r.gross)}</td><td class="n">${r.draws ? money(r.draws) : '—'}</td><td class="n">${r.cuts ? money(r.cuts) : '—'}</td>${gosiOn ? `<td class="n">${r.gEmp ? money(r.gEmp) : '—'}</td>` : ''}<td class="n">${money(r.net)}</td><td style="width:100px;height:36px;text-align:center">${musterSigCell(r)}</td></tr>`).join('');
+    const rws = rows.map(r => `<tr><td>${_xe(r.e.name ?? '')}</td><td>${_xe((org.branches.find(b => b.id === r.e.branchId) || {}).name || '')}</td><td class="n">${money(r.e.baseSalary || 0)}</td><td class="n">${r.allow ? money(r.allow) : '—'}</td><td class="n">${r.bonus ? money(r.bonus) : '—'}</td><td class="n">${money(r.gross)}</td><td class="n">${r.draws ? money(r.draws) : '—'}</td><td class="n">${r.cuts ? money(r.cuts) : '—'}</td>${gosiOn ? `<td class="n">${r.gEmp ? money(r.gEmp) : '—'}</td>` : ''}<td class="n">${money(r.net)}</td><td style="width:100px;height:36px;text-align:center">${musterSigCell(r)}</td></tr>`).join('');
     const span = gosiOn ? 9 : 8;
     printA4(org, 'مسير الرواتب — ' + monthName, arDate(attToday()) + ' · ' + rows.length + ' موظف' + (slipDocs.length ? ' · توقيعات إلكترونية ' + slipSigned + '/' + slipDocs.length : ''),
       `<table><thead><tr><th>الموظف</th><th>الفرع</th><th>الأساسي</th><th>البدلات</th><th>مكافآت</th><th>الإجمالي</th><th>سلف/سحب</th><th>خصومات</th>${gc}<th>الصافي</th><th>توقيع الموظف</th></tr></thead><tbody>${rws}
@@ -160,11 +161,11 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
       <td>${arDate(a.date)}</td>
       <td>${['advance', 'salary_draw'].includes(a.type) ? 'سلفة/سحب' : a.type === 'overtime' ? 'عمل إضافي' : a.type === 'bonus' ? 'مكافأة' : 'خصم/جزاء'}</td>
       <td class="n">${m(a.amount)}</td>
-      <td>${a.reason || '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="ce">لا سلف أو خصومات هذا الشهر</td></tr>';
+      <td>${_xe(a.reason || '—')}</td></tr>`).join('') || '<tr><td colspan="4" class="ce">لا سلف أو خصومات هذا الشهر</td></tr>';
     const w = openDocWin('width=850,height=1000');
     if (!w) return;
     w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-      <title>قسيمة راتب - ${r.e.name} - ${monthName}</title>
+      <title>قسيمة راتب - ${_xe(r.e.name ?? '')} - ${_xe(monthName)}</title>
       <style>${tbCss(tenantBrand(org))}${NUM_FACE}
         *{margin:0;padding:0;box-sizing:border-box;font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif}
         body{padding:32px;color:#222;background:#fff}
@@ -191,19 +192,19 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
       </style></head><body>
       <div class="head">
         <div style="display:flex;gap:14px;align-items:center">
-          ${tbLogo(org) ? `<img class="logo" src="${tbLogo(org)}">` :MZ_LOGO_HTML}
-          <div><div class="co-n">${co.name || 'المنشأة'}</div>
-          <div class="co-m">الرقم الضريبي: ${co.taxNumber || '—'} · س.تجاري: ${co.commercialReg || '—'}</div></div>
+          ${tbLogo(org) ? `<img class="logo" src="${_xe(tbLogo(org))}">` :MZ_LOGO_HTML}
+          <div><div class="co-n">${_xe(co.name || 'المنشأة')}</div>
+          <div class="co-m">الرقم الضريبي: ${_xe(co.taxNumber || '—')} · س.تجاري: ${_xe(co.commercialReg || '—')}</div></div>
         </div>
         <div style="text-align:left;font-size:11px;color:#888">تاريخ الإصدار<br><b>${arDate(attToday())}</b></div>
       </div>
       <div class="title">قسيمة راتب</div>
-      <div class="sub">عن شهر ${monthName}</div>
+      <div class="sub">عن شهر ${_xe(monthName)}</div>
       <div class="grid">
-        <div class="fld"><span>اسم الموظف</span><b>${r.e.name}</b></div>
-        <div class="fld"><span>المسمى الوظيفي</span><b>${r.e.jobTitle || '—'}</b></div>
-        <div class="fld"><span>الفرع</span><b>${b?.name || '—'}</b></div>
-        <div class="fld"><span>رقم الموظف</span><b>${r.e.empNo || r.e.id.slice(-5)}</b></div>
+        <div class="fld"><span>اسم الموظف</span><b>${_xe(r.e.name ?? '')}</b></div>
+        <div class="fld"><span>المسمى الوظيفي</span><b>${_xe(r.e.jobTitle || '—')}</b></div>
+        <div class="fld"><span>الفرع</span><b>${_xe(b?.name || '—')}</b></div>
+        <div class="fld"><span>رقم الموظف</span><b>${_xe(r.e.empNo || r.e.id.slice(-5))}</b></div>
       </div>
       <table><thead><tr><th>التاريخ</th><th>البند</th><th class="n">المبلغ</th><th>السبب</th></tr></thead>
         <tbody>${adRows}</tbody></table>
