@@ -4,6 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { Thermometer, Plus, Printer, Info, Check, Trash2 } from 'lucide-react';
 import { FS_KIND, Field, Kpi, ROLES, arDate, fsInRange, fsStatus, nowISO, printA4, today, uid, dtLocal } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
 const rng = (u) => (u.min != null && u.min !== '' ? u.min + '°' : '') + (u.min != null && u.min !== '' && u.max != null && u.max !== '' ? ' إلى ' : '') + (u.max != null && u.max !== '' ? u.max + '°' : '') || 'بلا مدى';
@@ -35,7 +36,7 @@ export function FoodSafety({ org, ops, me, myBranches, commit, commitOrg, say })
   const print = () => { const from = addD(td, -(per7 - 1)); const L = (ops.fsLogs || []).filter(l => l.date >= from && l.date <= td && (central || l.branchId === br)).sort((a, c) => String(a.at).localeCompare(String(c.at)));
     const bn = (id) => ((org.branches || []).find(b => b.id === id) || {}).name || id;
     printA4(org, 'سجل درجات حرارة سلامة الغذاء', from + ' — ' + td + (central ? '' : ' · ' + bn(br)),
-      `<table><thead><tr><th>الفرع</th><th>الجهاز</th><th>التاريخ والوقت</th><th>الحرارة °م</th><th>الحالة</th><th>الإجراء التصحيحي</th><th>سجّلها</th></tr></thead><tbody>${L.map(l => `<tr><td>${bn(l.branchId)}</td><td>${l.unitName || ''}</td><td class="n">${dtLocal(l.at)}</td><td class="n">${l.temp}</td><td>${l.ok ? 'ضمن المدى' : '<b style="color:#C0392B">خارج المدى</b>'}</td><td>${l.action || ''}</td><td>${l.by || ''}</td></tr>`).join('')}</tbody></table>
+      `<table><thead><tr><th>الفرع</th><th>الجهاز</th><th>التاريخ والوقت</th><th>الحرارة °م</th><th>الحالة</th><th>الإجراء التصحيحي</th><th>سجّلها</th></tr></thead><tbody>${L.map(l => `<tr><td>${_xe(bn(l.branchId) ?? '')}</td><td>${_xe(l.unitName || '')}</td><td class="n">${dtLocal(l.at)}</td><td class="n">${_xe(l.temp ?? '')}</td><td>${l.ok ? 'ضمن المدى' : '<b style="color:#C0392B">خارج المدى</b>'}</td><td>${_xe(l.action || '')}</td><td>${_xe(l.by || '')}</td></tr>`).join('')}</tbody></table>
       <div class="sign"><div>مسؤول المطبخ</div><div>مدير الفرع</div><div>المراجعة</div></div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no'); };
   return (
     <div className="grid" style={{ gap: 12 }}>

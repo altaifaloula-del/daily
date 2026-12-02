@@ -75,14 +75,14 @@ export function GrowthAnalytics({ org, ops, me, myBranches, scoped, setTab, them
   const dlBlob = (name, blob) => { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 1500); };
 
   const printGrowth = () => {
-    const mrows = monthlyRows.filter(r => r.active).map(r => `<tr><td>${r.name}</td><td class="n">${money(r.cur)}</td><td class="n">${money(r.prev)}</td><td class="n">${r.g.txt}</td></tr>`).join('');
-    const brows = branchGrowth.map(r => `<tr><td>${_xe(r.name)}</td><td class="n">${money(r.cur)}</td><td class="n">${money(r.prev)}</td><td class="n">${r.g.txt}</td></tr>`).join('');
+    const mrows = monthlyRows.filter(r => r.active).map(r => `<tr><td>${_xe(r.name)}</td><td class="n">${money(r.cur)}</td><td class="n">${money(r.prev)}</td><td class="n">${_xe(r.g.txt)}</td></tr>`).join('');
+    const brows = branchGrowth.map(r => `<tr><td>${_xe(r.name)}</td><td class="n">${money(r.cur)}</td><td class="n">${money(r.prev)}</td><td class="n">${_xe(r.g.txt)}</td></tr>`).join('');
     const body = `
-    <div class="box">إجمالي ${yr}: <b>${money(totCur)}</b> · إجمالي ${prevYr}: <b>${money(totPrev)}</b> · النمو السنوي: <b>${totG.txt}</b></div>
+    <div class="box">إجمالي ${_xe(yr)}: <b>${money(totCur)}</b> · إجمالي ${_xe(prevYr)}: <b>${money(totPrev)}</b> · النمو السنوي: <b>${_xe(totG.txt)}</b></div>
     <h3 style="margin:10px 0 4px">المقارنة الشهرية (سنة بسنة)</h3>
-    <table><thead><tr><th>الشهر</th><th class="n">${yr}</th><th class="n">${prevYr}</th><th class="n">النمو</th></tr></thead><tbody>${mrows}
-    <tr class="tot"><td>الإجمالي</td><td class="n">${money(totCur)}</td><td class="n">${money(totPrev)}</td><td class="n">${totG.txt}</td></tr></tbody></table>
-    ${brows ? `<h3 style="margin:14px 0 4px">نمو الفروع (سنة بسنة)</h3><table><thead><tr><th>الفرع</th><th class="n">${yr}</th><th class="n">${prevYr}</th><th class="n">النمو</th></tr></thead><tbody>${brows}</tbody></table>` : ''}`;
+    <table><thead><tr><th>الشهر</th><th class="n">${_xe(yr)}</th><th class="n">${_xe(prevYr)}</th><th class="n">النمو</th></tr></thead><tbody>${mrows}
+    <tr class="tot"><td>الإجمالي</td><td class="n">${money(totCur)}</td><td class="n">${money(totPrev)}</td><td class="n">${_xe(totG.txt)}</td></tr></tbody></table>
+    ${brows ? `<h3 style="margin:14px 0 4px">نمو الفروع (سنة بسنة)</h3><table><thead><tr><th>الفرع</th><th class="n">${_xe(yr)}</th><th class="n">${_xe(prevYr)}</th><th class="n">النمو</th></tr></thead><tbody>${brows}</tbody></table>` : ''}`;
     printA4(org, 'تحليلات النمو والمقارنة السنوية', yr + ' مقابل ' + prevYr, body) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const exportGrowthXlsx = () => {

@@ -51,12 +51,12 @@ export function BoardPack({ org, ops, me, myBranches, scoped, say }) {
     <div class="box" style="display:flex;gap:10px;flex-wrap:wrap">
       <div style="flex:1;min-width:120px"><div class="sub">الإيراد</div><b>${money(D.rev)}</b></div>
       <div style="flex:1;min-width:120px"><div class="sub">صافي الربح</div><b>${money(D.net)}</b></div>
-      <div style="flex:1;min-width:120px"><div class="sub">هامش الربح</div><b>${D.margin}%</b></div>
+      <div style="flex:1;min-width:120px"><div class="sub">هامش الربح</div><b>${_xe(D.margin)}%</b></div>
       <div style="flex:1;min-width:120px"><div class="sub">النقد</div><b>${money(D.cash)}</b></div>
-      ${D.growth != null ? `<div style="flex:1;min-width:120px"><div class="sub">النمو عن ${D.lastM}</div><b>${D.growth >= 0 ? '+' : ''}${D.growth}%</b></div>` : ''}
+      ${D.growth != null ? `<div style="flex:1;min-width:120px"><div class="sub">النمو عن ${_xe(D.lastM)}</div><b>${D.growth >= 0 ? '+' : ''}${_xe(D.growth)}%</b></div>` : ''}
     </div>
     <div class="grid2">
-      <div><h2>قائمة الدخل — ${mL}</h2><table>${tRows(D.revAccts)}<tr class="tot"><td>إجمالي الإيراد</td><td class="n">${money(D.rev)}</td></tr>
+      <div><h2>قائمة الدخل — ${_xe(mL)}</h2><table>${tRows(D.revAccts)}<tr class="tot"><td>إجمالي الإيراد</td><td class="n">${money(D.rev)}</td></tr>
       ${tRows(D.expAccts, true)}<tr class="tot"><td>إجمالي المصروفات</td><td class="n">(${money(D.totExp)})</td></tr>
       <tr class="tot"><td>${D.net >= 0 ? 'صافي الربح' : 'صافي الخسارة'}</td><td class="n">${money(D.net)}</td></tr></table></div>
       <div><h2>المركز المالي (حتى ${arDate(today())})</h2><table>
@@ -66,13 +66,13 @@ export function BoardPack({ org, ops, me, myBranches, scoped, say }) {
       <tr class="tot"><td>الالتزامات + حقوق الملكية</td><td class="n">${money(r2(D.bsLiab + D.bsEquity))}</td></tr>
       <tr><td>النقد والصناديق</td><td class="n">${money(D.cash)}</td></tr></table>
       <h2>المؤشرات التشغيلية</h2><table>
-      <tr><td>تكلفة الطعام %</td><td class="n">${D.foodPct}%</td></tr>
-      <tr><td>تكلفة العمالة %</td><td class="n">${D.laborPct}%</td></tr>
-      <tr><td>التكلفة الأولية %</td><td class="n">${D.primePct}%</td></tr>
+      <tr><td>تكلفة الطعام %</td><td class="n">${_xe(D.foodPct)}%</td></tr>
+      <tr><td>تكلفة العمالة %</td><td class="n">${_xe(D.laborPct)}%</td></tr>
+      <tr><td>التكلفة الأولية %</td><td class="n">${_xe(D.primePct)}%</td></tr>
       <tr><td>نقطة التعادل الشهرية</td><td class="n">${money(D.be)}</td></tr></table></div>
     </div>
     <h2>الذمم</h2><table><tr><td>ذمم مدينة (على العملاء)</td><td class="n">${money(D.arTot)}</td></tr><tr><td>ذمم دائنة (للموردين)</td><td class="n">${money(D.apTot)}</td></tr></table>
-    <h2>أداء الفروع — ${mL}</h2><table><thead><tr><th>الفرع</th><th class="n">الإيراد</th><th class="n">الصافي</th></tr></thead><tbody>${brRows}</tbody></table>`;
+    <h2>أداء الفروع — ${_xe(mL)}</h2><table><thead><tr><th>الفرع</th><th class="n">الإيراد</th><th class="n">الصافي</th></tr></thead><tbody>${brRows}</tbody></table>`;
     printA4(org, 'تقرير الإدارة الشهري — ' + mL, 'حزمة المالك · صادر ' + arDate(today()), body) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const exportXlsx = () => {

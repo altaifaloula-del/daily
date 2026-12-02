@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { FileBarChart, Printer, Download, LayoutDashboard, Fingerprint, Coins, CheckCircle2, TrendingUp, BarChart3 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } from 'recharts';
 import { Kpi, chartTone, hrAttendanceDetail, hrEmpStats, hrScoreFor, makeXlsx, money, printA4, attToday } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
@@ -70,7 +71,7 @@ export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
     } catch (e) { say('تعذّر توليد ملف Excel', 'no'); }
   };
   const printTable = (title, head, lines) => {
-    const html = '<table><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + lines.map(l => '<tr>' + l.map((c, i) => '<td' + (i > 1 ? ' class="n"' : '') + '>' + (c === '' ? '—' : c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+    const html = '<table><thead><tr>' + head.map(h => '<th>' + _xe(h) + '</th>').join('') + '</tr></thead><tbody>' + lines.map(l => '<tr>' + l.map((c, i) => '<td' + (i > 1 ? ' class="n"' : '') + '>' + _xe(c === '' ? '—' : c ?? '') + '</td>').join('') + '</tr>').join('') + '</tbody></table>';   // v56.94: خلايا نصية مهرَّبة
     printA4(org, title + ' — ' + ymLabel(ym), (branchId ? bName(branchId) : 'كل الفروع') + ' · ' + lines.length + ' موظف', html) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
 

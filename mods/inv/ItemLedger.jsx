@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { History, Printer, Download } from 'lucide-react';
 import { makeXlsx, saleDeductFrom, Modal, Field, MAIN_WH, itemLedger, isoD, today, whName, printA4 } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 
 const whsOf = (org) => ((org && org.warehouses) || []).filter(w => w && w.active !== false);
 const q3 = (n) => (Math.round((Number(n) || 0) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -28,7 +29,7 @@ export function ItemLedger({ org, ops, item, onClose }) {
   const whs = whsOf(org);
   const wn = (w) => whName(org, w || MAIN_WH);
   const print = () => {
-    const rows = L.rows.map(r => `<tr><td>${r.date}</td><td>${r.kind}</td><td>${wn(r.wh)}</td><td class="n">${r.q > 0 ? q3(r.q) : ''}</td><td class="n">${r.q < 0 ? q3(-r.q) : ''}</td><td class="n">${q3(r.bal)}</td><td>${r.ref || ''} ${r.note || ''}</td></tr>`).join('');
+    const rows = L.rows.map(r => `<tr><td>${_xe(r.date ?? '')}</td><td>${_xe(r.kind ?? '')}</td><td>${_xe(wn(r.wh) ?? '')}</td><td class="n">${r.q > 0 ? q3(r.q) : ''}</td><td class="n">${r.q < 0 ? q3(-r.q) : ''}</td><td class="n">${q3(r.bal)}</td><td>${_xe(r.ref || '')} ${_xe(r.note || '')}</td></tr>`).join('');
     printA4(org, 'كرت حركة الصنف — ' + item.name, (item.code || '') + ' · ' + item.name + ' · الوحدة: ' + (item.unit || '') + ' · ' + (whId ? wn(whId) : 'كل المستودعات') + ' · من ' + (from || '—') + ' إلى ' + (to || '—'), `
       <table><thead><tr><th>التاريخ</th><th>النوع</th><th>المستودع</th><th>وارد</th><th>صادر</th><th>الرصيد</th><th>المرجع</th></tr></thead>
       <tbody><tr><td colspan="5"><b>رصيد افتتاحي</b></td><td class="n"><b>${q3(L.open)}</b></td><td></td></tr>${rows}

@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Settings, ArrowUp, ArrowDown, Stamp, Plus, Eye, Trash2, FileText, Printer, Download } from 'lucide-react';
 import { Field, RB_KIND_AR, RB_PM_AR, RB_SOURCES, _xe, branchEntityId, buildAccounting, countedClosing, entityById, entityList, isoD, makeXlsx, money, multiEntityOn, printA4, rolePost, sum } from '../../App.jsx';
+import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function ReportBuilder({ org, ops, me, myBranches, scoped, commitOrg, say, theme }) {
@@ -92,7 +93,6 @@ export function ReportBuilder({ org, ops, me, myBranches, scoped, commitOrg, say
   const delTpl = async (t) => { await commitOrg(d => ({ ...d, reportTemplates: (d.reportTemplates || []).filter(x => x.id !== t.id) }), { actionType: 'delete', targetType: 'report_template', targetId: t.id, need: 'post', title: 'حذف قالب تقرير', details: t.name }); };
 
   const dlBlob = (name, blob) => { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 1500); };
-  const csvCell = (v) => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const matrix = () => {
     const head = visCols.map(c => c.ar);
     const body = rows.map(r => visCols.map(c => c.num ? (r[c.k] || 0) : (r[c.k] != null ? r[c.k] : '')));

@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Wrench, Plus, Check, Printer, Info, ShieldAlert } from 'lucide-react';
 import { Field, Kpi, MT_TYPE, ROLES, arDate, maintStatus, money, nowISO, printA4, today, uid, dtLocal } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Maintenance({ org, ops, me, myBranches, commit, commitOrg, say }) {
@@ -35,7 +36,7 @@ export function Maintenance({ org, ops, me, myBranches, commit, commitOrg, say }
     const ok = await commitOrg(d => ({ ...d, equipment: f.id ? (d.equipment || []).map(x => x.id === f.id ? rec : x) : [...(d.equipment || []), rec] }), { actionType: f.id ? 'update' : 'create', targetType: 'settings', targetId: rec.id, title: 'سجل المعدات', details: rec.name + ' · ' + bn(rec.branchId) });
     if (ok !== false) { setEF(null); say('حُفظ ✓'); } };
   const print = () => { const L = (ops.maintLogs || []).filter(l => !br || l.branchId === br).sort((a, c) => String(c.at).localeCompare(String(a.at)));
-    printA4(org, 'سجل صيانة المعدات', br ? bn(br) : 'كل الفروع', `<table><thead><tr><th>الفرع</th><th>الجهاز</th><th>النوع</th><th>البلاغ</th><th>الوصف</th><th>الإغلاق</th><th>الإصلاح</th><th>التكلفة</th><th>المورد/المرجع</th></tr></thead><tbody>${L.map(l => `<tr><td>${bn(l.branchId)}</td><td>${l.equipName || ''}</td><td>${MT_TYPE[l.type]}</td><td class="n">${dtLocal(l.at)}</td><td>${l.issue || ''}</td><td class="n">${l.doneAt ? dtLocal(l.doneAt) : 'مفتوح'}</td><td>${l.fix || ''}</td><td class="n">${l.cost != null ? money(l.cost) : ''}</td><td>${[l.vendor, l.ref].filter(Boolean).join(' · ')}</td></tr>`).join('')}</tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no'); };
+    printA4(org, 'سجل صيانة المعدات', br ? bn(br) : 'كل الفروع', `<table><thead><tr><th>الفرع</th><th>الجهاز</th><th>النوع</th><th>البلاغ</th><th>الوصف</th><th>الإغلاق</th><th>الإصلاح</th><th>التكلفة</th><th>المورد/المرجع</th></tr></thead><tbody>${L.map(l => `<tr><td>${_xe(bn(l.branchId) ?? '')}</td><td>${_xe(l.equipName || '')}</td><td>${_xe(MT_TYPE[l.type] ?? '')}</td><td class="n">${dtLocal(l.at)}</td><td>${_xe(l.issue || '')}</td><td class="n">${l.doneAt ? dtLocal(l.doneAt) : 'مفتوح'}</td><td>${_xe(l.fix || '')}</td><td class="n">${l.cost != null ? money(l.cost) : ''}</td><td>${_xe([l.vendor, l.ref].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no'); };
   const tot = { open: S.reduce((a, x) => a + x.open.length, 0), due: S.filter(x => x.pmDue).length, cost: S.reduce((a, x) => a + x.cost12, 0), warr: S.reduce((a, x) => a + x.paidInWarranty, 0) };
   return (
     <div className="grid" style={{ gap: 12 }}>
