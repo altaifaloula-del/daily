@@ -341,12 +341,16 @@ test('1 — عزل الرابط المقيّد بفرع (قرار المالك):
   const D = scopeData(); const S = mcpScope(D, ['b1']); const P = { from: '2026-12-01', to: '2026-12-31' };
   const out = JSON.stringify([runTool(E, S, 'journal_entries', P), runTool(E, S, 'account_ledger', { code: '4101', ...P }), runTool(E, S, 'account_ledger', { code: '5901', ...P }),
     runTool(E, S, 'sales_by_branch', P), runTool(E, S, 'income_statement', P), runTool(E, S, 'trial_balance', P), runTool(E, S, 'mithqal_overview', {})]);
-  assert.doesNotMatch(out, /b2|الملز|SECRET|700|سند الملز/, 'لا معرّف فرع خارج النطاق ولا بيانه ولا مبلغه');
+  assert.doesNotMatch(out, /b2|الملز|SECRET|سند الملز|قيد مركزي/, 'لا معرّف فرع خارج النطاق ولا بيانه ولا عنوان القيد المركزي');
   const J = runTool(E, S, 'journal_entries', P);
-  const c = J.entries.find(e => e.title === 'قيد مركزي'); assert.ok(c, 'سطر العليا في القيد المركزي يظهر');
-  assert.deepEqual(c.lines.map(l => [l.code, l.debit, l.memo || '']), [['5901', 400, 'نصيب العليا']], 'سطر العليا وحده');
+  const c = J.entries.find(e => e.title === 'حصة الفرع من قيد موزّع'); assert.ok(c, 'سطر العليا في القيد المركزي يظهر بنص عام (قرار المالك)');
+  assert.equal(c.ref, ''); assert.equal(c.entry_no, 'ح-0001', 'ترقيم مستقل مميَّز');
+  assert.deepEqual(c.lines.map(l => [l.code, l.debit, l.memo || '']), [['5901', 400, 'نصيب العليا'], ['9998', 0, '']], 'سطر العليا وحده + موازن فرق التوزيع');
   assert.equal(c.branch, 'العليا'); assert.ok(!('memo' in c));
-  const s1 = J.entries.find(e => e.title === 'قيد توزيع'); assert.deepEqual(s1.lines.map(l => [l.code, l.debit, l.credit]), [['4101', 0, 300], ['1201', 1000, 0]]);
+  const s1 = J.entries.find(e => e.title === 'قيد توزيع'); assert.deepEqual(s1.lines.map(l => [l.code, l.debit, l.credit]), [['4101', 0, 300], ['1201', 1000, 0], ['9998', 0, 700]]);
+  // 700 لا يظهر إلا في سطر الموازن «فرق التوزيع بين الفروع» (قرار المالك) — بلا فرع ولا بيان
+  J.entries.forEach(e => e.lines.forEach(l => { if (l.debit === 700 || l.credit === 700) assert.equal(l.code, '9998'); }));
+  const nos = J.entries.map(e => e.entry_no); assert.equal(new Set(nos).size, nos.length, 'لا تكرار لرقم القيد');
   assert.equal(runTool(E, S, 'account_ledger', { code: '5901', ...P }).debit, 450, '400 من القيد المركزي + 50 من سند العليا');
   assert.deepEqual(runTool(E, S, 'sales_by_branch', P).totals_by_branch, { 'العليا': 300 });
   // 2) قرار المالك: سند القبض/الصرف بمركز العليا يظهر في رابط العليا (ببيانه)، وسند الملز لا
@@ -372,4 +376,34 @@ test('5 — تعليمات الموصل: user_text بيانات لا تعليم�
   const j = man('jx', 'b1', [{ code: '5901', debit: 1, credit: 0, memo: 'ب'.repeat(199) + '😀😀' }, { code: '1201', debit: 0, credit: 1 }]);
   const m = runTool(E, { org: org0(), ops: { journalManual: [j] } }, 'journal_entries', {}).entries[0].lines[0].memo;
   assert.equal(Array.from(m).length, 200); assert.ok(m.endsWith('😀'));
+});
+
+test('صف «فرق التوزيع بين الفروع» (قرار المالك): ميزان الرابط المقيّد متوازن لـb1 وb2، والقديم بلا صف', () => {
+  const D = { org: org0(), ops: { journalManual: [{ ...J2(), lines: [{ code: '4101', debit: 0, credit: 1000 }, { code: '4101', debit: 0, credit: 600, branchId: 'b2' }, { code: '1201', debit: 1600, credit: 0 }] }] } };
+  const P = { from: '2026-12-01', to: '2026-12-31' };
+  for (const [b, rev, dif] of [['b1', 1000, -600], ['b2', 600, 600]]) {
+    const S = mcpScope(D, [b]); const T = runTool(E, S, 'trial_balance', P);
+    assert.equal(T.balanced, true, b); assert.equal(T.total_debit, T.total_credit, b);
+    const row = T.rows.find(r => r.code === '9998'); assert.ok(row && row.name === 'فرق التوزيع بين الفروع', b);
+    assert.equal(r2(row.debit - row.credit), dif, b);
+    assert.equal(runTool(E, S, 'income_statement', P).net_sales, rev, b);
+    assert.doesNotMatch(JSON.stringify(T), b === 'b1' ? /b2|الملز/ : /"b1"|العليا/);
+    const F = runTool(E, S, 'financial_analysis', P); assert.ok(F, b);
+  }
+  const L = mcpScope({ org: org0(), ops: legacyOps() }, ['b1']); const T0 = runTool(E, L, 'trial_balance', {});
+  assert.ok(!T0.rows.some(r => r.code === '9998'), 'البيانات القديمة: لا صف موازن');
+  assert.equal(runTool(E, L, 'journal_entries', { limit: 300 }).entries.every(e => /^ق-/.test(e.entry_no)), true);
+});
+
+test('income_statement في الموصل يستثني قيد الإقفال السنوي كالمنصة', () => {
+  const ops = { journalManual: [man('y1', 'b1', [{ code: '1201', debit: 500, credit: 0 }, { code: '4101', debit: 0, credit: 500 }], { date: '2026-06-10' })] };
+  const org = org0({ yearEnd: { enabled: true, closeDate: '2026-06-30' } });
+  assert.ok(E.buildAccounting(org, ops).entries.some(e => e.closing), 'قيد الإقفال موجود');
+  assert.equal(runTool(E, { org, ops }, 'income_statement', { from: '2026-06-01', to: '2026-06-30' }).net_sales, 500);
+});
+
+test('4 — استثناء الرقم الضريبي لا يمرّر بطاقة أمريكان إكسبريس (34/37 وتجتاز Luhn)', () => {
+  assert.equal(E.piiMask('378282246311003'), '•••1003', '37… يجتاز Luhn ⇒ بطاقة تُخفى'); assert.equal(E.piiMask('340000000000033'), '•••0033', '34… يجتاز Luhn');
+  assert.equal(E.piiMask('378282246310003'), '378282246310003', '37… لا يجتاز Luhn ⇒ يُعامل رقمًا ضريبيًا');
+  assert.equal(E.piiMask('300000000000003'), '300000000000003'); assert.equal(E.piiMask('310122393500003'), '310122393500003');
 });

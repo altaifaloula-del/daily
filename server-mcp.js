@@ -27,19 +27,28 @@ const userText = (s) => { const t = Array.from(String(s == null ? '' : s)).slice
    • السطور بلا مركز صريح كما كانت (قيود مستندات النطاق) — البيانات القديمة بلا تغيير. وسندات القبض والصرف ذات مركز النطاق من مستندات النطاق أصلًا (قرار المالك). */
 function scopeA(E, D) {
   const set = new Set(D._scope || []), lc = lnCcOf(E), A = E.buildAccounting(D.org || {}, D.ops || {});
-  const sumD = (ls) => ls.reduce((s, l) => s + (Number(l.debit) || 0), 0), sumC = (ls) => ls.reduce((s, l) => s + (Number(l.credit) || 0), 0);
+  const sumD = (ls) => r2(ls.reduce((s, l) => s + (Number(l.debit) || 0), 0)), sumC = (ls) => r2(ls.reduce((s, l) => s + (Number(l.credit) || 0), 0));
   const keep = (e, l) => !l.branchId || set.has(lc(e, l));
+  // قرار المالك 2026-12-02: القيد الجزئي يُوازَن بسطر «فرق التوزيع بين الفروع» (حساب موضَّح في الرابط المقيّد وحده) — فيبقى الميزان متوازنًا دون كشف سطور غيره
+  let diffN = 0; const bal = (lines) => { const d = r2(sumD(lines) - sumC(lines)); if (Math.abs(d) < 0.005) return lines; diffN++;
+    return [...lines, { code: CC_DIFF.code, name: CC_DIFF.name, debit: d < 0 ? -d : 0, credit: d > 0 ? d : 0 }]; };
+  const part = (e, lines) => { const ls = bal(lines); return { ...e, lines: ls, debit: sumD(ls), credit: sumC(ls), balanced: true }; };
   const entries = []; const have = new Set();
   (A.entries || []).forEach(e => { have.add(e.id); if ((e.lines || []).every(l => keep(e, l))) return entries.push(e);
-    const lines = e.lines.filter(l => keep(e, l)); if (lines.length) entries.push({ ...e, lines, debit: sumD(lines), credit: sumC(lines) }); });
-  const F = D._full || {}; const fo = F.ops || {};
+    const lines = e.lines.filter(l => keep(e, l)); if (lines.length) entries.push(part(e, lines)); });
+  const F = D._full || {}; const fo = F.ops || {}; const adds = [];
   const anyX = (fo.journalManual || []).some(j => (j.lines || []).some(l => l && l.branchId)) || (fo.jeAnnots || []).length > 0;
   if (anyX) (E.buildAccounting(F.org || {}, fo).entries || []).forEach(e => { if (have.has(e.id)) return;
     const lines = (e.lines || []).filter(l => l.branchId && set.has(lc(e, l))); if (!lines.length) return;
-    const { memo, ...x } = e; entries.push({ ...x, branchId: lc(e, lines[0]), lines, debit: sumD(lines), credit: sumC(lines), scopedPart: true }); });
-  entries.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
-  return { ...A, entries };
+    // الجزء المضاف من قيد مركزي أو قيد فرع آخر: نص عام بدل العنوان، وبلا مرجع ولا مُدخِل ولا رقم المنشأة (قرار المالك) — بيان السطر نفسه يبقى
+    adds.push(part({ id: 'part:' + e.id, date: e.date, title: CC_PART_TITLE, src: e.src, ref: '', branchId: lc(e, lines[0]), scopedPart: true, ...(e.closing ? { closing: true } : {}) }, lines.map(l => { const { projectId, deptId, ...x } = l; return x; }))); });
+  if (!adds.length && !diffN) return A;
+  adds.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id).localeCompare(String(b.id))).forEach((e, k) => { e.no = 'ح-' + String(k + 1).padStart(4, '0'); delete e.id; e.id = 'part:' + (k + 1); });   // ترقيم مستقل مميَّز لا يتكرر مع أرقام النطاق
+  const all = [...entries, ...adds].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.no || b.id).localeCompare(String(a.no || a.id)));
+  return { ...A, accounts: diffN ? [...(A.accounts || []), { code: CC_DIFF.code, name: CC_DIFF.name, kind: 'equity', debit: 0, credit: 0, link: CC_DIFF.link }] : A.accounts, entries: all };
 }
+export const CC_DIFF = { code: '9998', name: 'فرق التوزيع بين الفروع', link: 'موازن في الرابط المقيّد بفرع: نصيب الفروع الأخرى من القيود الموزّعة — ليس رصيدًا فعليًا' };
+export const CC_PART_TITLE = 'حصة الفرع من قيد موزّع';
 const lnCcOf = (E) => E.lnCc || ((e) => String((e && e.branchId) || ''));
 // الملفات المضمّنة (صور/مرفقات data:…) لا تلزم المحاسبة — تُسقط أثناء الفك نفسه فلا تبقى في الذاكرة
 const DROP_BLOBS = (k, v) => (typeof v === 'string' && v.length > 1024 && v.startsWith('data:')) ? undefined : v;
@@ -206,11 +215,11 @@ export function runTool(E, D, name, a = {}, today = new Date().toISOString().sli
     case 'income_statement': {
       if (!a.from || !a.to) throw new Error('from و to مطلوبان');
       // v56.98 (قرار المالك 2026-12-02): بفلتر الفرع تُجمع السطور — الإيراد والمصروف بفرع السطر (lnCcPL) كالمنصة وsales_by_branch، وغيرها بفرع القيد
-      const mv = {};
-      if (bf) { const kd = {}; (C.A.accounts || []).forEach(x => { kd[x.code] = x.kind; }); const pl = E.lnCcPL || ((e, l, k) => String((e && e.branchId) || '')); const agg = {};
-        (C.A.entries || []).forEach(e => { if (!inR(e.date, a)) return; (e.lines || []).forEach(l => { const c = pl(e, l, kd[l.code]); if (bf === 'central' ? c : c !== bf) return; agg[l.code] = (agg[l.code] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0); }); });
-        Object.keys(agg).forEach(c => { const k = kd[c]; mv[c] = r2(((k === 'asset' || k === 'exp') ? 1 : -1) * agg[c]); });
-      } else { const T = E.acctActivity(C.A, { from: a.from, to: a.to, bf }); T.rows.forEach(r => { const n = (r.kind === 'asset' || r.kind === 'exp') ? 1 : -1; mv[r.code] = n * (r.debit - r.credit); }); }
+      // v56.98: وبلا قيد الإقفال السنوي (!e.closing) كقائمة الدخل في المنصة — كان يُدخله فيصفّر إيرادات ومصروفات الفترة التي فيها إقفال
+      const mv = {}; const kd = {}; (C.A.accounts || []).forEach(x => { kd[x.code] = x.kind; }); const pl = E.lnCcPL || ((e) => String((e && e.branchId) || '')); const agg = {};
+      (C.A.entries || []).forEach(e => { if (!inR(e.date, a) || e.closing) return; (e.lines || []).forEach(l => { if (bf) { const c = pl(e, l, kd[l.code]); if (bf === 'central' ? c : c !== bf) return; }
+        agg[l.code] = (agg[l.code] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0); }); });
+      Object.keys(agg).forEach(c => { const k = kd[c]; mv[c] = r2(((k === 'asset' || k === 'exp') ? 1 : -1) * agg[c]); });
       const Y = E.isLayout(C.A.accounts, (x) => mv[x.code] || 0);
       const pct = (v) => Y.netSales > 0.004 ? Math.round(v / Y.netSales * 1000) / 10 : null;
       const lines = (ls) => ls.map(l => ({ code: l.code, name: l.name, amount: r2(Math.abs(l.amt)), pct_of_sales: pct(Math.abs(l.amt)) }));

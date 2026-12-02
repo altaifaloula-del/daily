@@ -864,7 +864,7 @@ service cloud.firestore {
     function flDoc(k) { return /databases/$(database)/documents/fin_ledger/$(k); }
     function flSeqPath(y) { return /databases/$(database)/documents/fin_ledger_meta/$('seq_' + string(y)); }
     function flShape(d, id) {
-      return d.keys().hasOnly(['no', 'year', 'seq', 'date', 'src', 'title', 'lines', 'drH', 'crH', 'digest', 'ver', 'status', 'reversedBy', 'reversalOf', 'by', 'at', 'cv', 'legacy'])
+      return d.keys().hasOnly(['no', 'year', 'seq', 'date', 'src', 'title', 'lines', 'drH', 'crH', 'digest', 'ver', 'status', 'reversedBy', 'reversalOf', 'by', 'at', 'cv', 'legacy', 'br'])
         && d.keys().hasAll(['no', 'year', 'seq', 'date', 'src', 'lines', 'drH', 'crH', 'digest', 'ver', 'status', 'by', 'at'])
         && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && d.year is int && d.year == int(d.date.split('-')[0])
@@ -878,6 +878,7 @@ service cloud.firestore {
         && (!('reversalOf' in d) || shortStr(d.reversalOf, 150))
         && (!('reversedBy' in d) || shortStr(d.reversedBy, 150))
         && (!('legacy' in d) || d.legacy == true)
+        && (!('br' in d) || (d.br is string && d.br.matches('^[A-Za-z0-9_-]{0,100}$')))   // v56.98: فرع القيد لقيود المراكز الصريحة (توثيق — الكتابة من الخادم وحده)
         && d.by is string && cvOk(d) && id.matches('^[A-Za-z0-9_-]{1,150}$');
     }
     function flSeqOk(d) {
