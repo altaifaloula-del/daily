@@ -1936,27 +1936,27 @@
    "Failed to load resource: net::ERR_FAILED",
    "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
-  "viewPx": "12932 px (1440x904) bbox 188x236+0+0",
-  "printPx": "12932 px (1440x900) bbox 188x236+0+0",
+  "viewPx": "9251 px (1440x904) bbox 188x236+0+0",
+  "printPx": "9251 px (1440x900) bbox 188x236+0+0",
   "pdfPages": [
    "1",
    "1"
   ],
   "pdfTextEq": false,
-  "pdfP1Px": "5140 px (496x702) bbox 117x148+0+0",
+  "pdfP1Px": "3742 px (496x702) bbox 117x148+0+0",
   "pdfTextDiff": [
    "--- ",
    "+++ ",
    "@@ -10 +10 @@",
-   "-                                     ‫‪ATT:e1:zgkmgh6jr7fgvtnbepoeur9‬‬",
-   "+                                     ‫‪ATT:e1:0c3lhlake0msvbekk93hi0u‬‬"
+   "-                                     ‫‪ATT:e1:to15z08xfjlhf043n4b6s7w‬‬",
+   "+                                     ‫‪ATT:e1:srydzb4fo34bgio5nt2k6e7‬‬"
   ],
   "viewTextDiff": [
    "--- ",
    "+++ ",
    "@@ -4 +4 @@",
-   "-ATT:e1:zgkmgh6jr7fgvtnbepoeur9",
-   "+ATT:e1:0c3lhlake0msvbekk93hi0u"
+   "-ATT:e1:to15z08xfjlhf043n4b6s7w",
+   "+ATT:e1:srydzb4fo34bgio5nt2k6e7"
   ]
  },
  {
@@ -2020,14 +2020,14 @@
    "Failed to load resource: net::ERR_FAILED",
    "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
-  "viewPx": "9291 px (390x848) bbox 188x236+0+0",
-  "printPx": "9288 px (390x844) bbox 188x236+0+0",
+  "viewPx": "13119 px (390x848) bbox 188x236+0+0",
+  "printPx": "13115 px (390x844) bbox 188x236+0+0",
   "viewTextDiff": [
    "--- ",
    "+++ ",
    "@@ -4 +4 @@",
-   "-ATT:e1:hnhf5cz8uq9u9t318h50o9q",
-   "+ATT:e1:3sxy9e4w9e2e6feh6au2b4m"
+   "-ATT:e1:3eett8s4omgg5xhv6nafudh",
+   "+ATT:e1:rnu8piatukrzlthvph3zz26"
   ]
  },
  {
@@ -2091,27 +2091,27 @@
    "Failed to load resource: net::ERR_FAILED",
    "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
-  "viewPx": "9397 px (1440x904) bbox 188x236+0+0",
-  "printPx": "9397 px (1440x900) bbox 188x236+0+0",
+  "viewPx": "13692 px (1440x904) bbox 188x236+0+0",
+  "printPx": "13692 px (1440x900) bbox 188x236+0+0",
   "pdfPages": [
    "1",
    "1"
   ],
   "pdfTextEq": false,
-  "pdfP1Px": "3764 px (496x702) bbox 117x148+0+0",
+  "pdfP1Px": "5460 px (496x702) bbox 117x148+0+0",
   "pdfTextDiff": [
    "--- ",
    "+++ ",
    "@@ -10 +10 @@",
-   "-                                     ‫‪ATT:e1:zc45wxz836ww64z63y6c753‬‬",
-   "+                                     ‫‪ATT:e1:7dx8el4y5dm76s68eb9v2mi‬‬"
+   "-                                     ‫‪ATT:e1:dulfoj3pgkm3i19lg9qn13h‬‬",
+   "+                                     ‫‪ATT:e1:7pkfth7lbkk995kx8qzcx6z‬‬"
   ],
   "viewTextDiff": [
    "--- ",
    "+++ ",
    "@@ -4 +4 @@",
-   "-ATT:e1:zc45wxz836ww64z63y6c753",
-   "+ATT:e1:7dx8el4y5dm76s68eb9v2mi"
+   "-ATT:e1:dulfoj3pgkm3i19lg9qn13h",
+   "+ATT:e1:7pkfth7lbkk995kx8qzcx6z"
   ]
  },
  {
@@ -2175,14 +2175,14 @@
    "Failed to load resource: net::ERR_FAILED",
    "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
-  "viewPx": "12667 px (390x848) bbox 188x236+0+0",
-  "printPx": "12671 px (390x844) bbox 188x236+0+0",
+  "viewPx": "13471 px (390x848) bbox 188x236+0+0",
+  "printPx": "13467 px (390x844) bbox 188x236+0+0",
   "viewTextDiff": [
    "--- ",
    "+++ ",
    "@@ -4 +4 @@",
-   "-ATT:e1:pby9l66b477lrxifeiy49g1",
-   "+ATT:e1:lro7d72hguw439jmjut4qut"
+   "-ATT:e1:bwi6yiqjoi9kpj77uucqzm5",
+   "+ATT:e1:0xbdxgzgace28ca7lw01mki"
   ]
  },
  {
@@ -2235,7 +2235,7 @@
   ],
   "title": [
    "ميزان المراجعة &amp; الملخص",
-   "ميزان المراجعة &amp; الملخص"
+   "ميزان المراجعة & الملخص"
   ],
   "errs": [
    [],
@@ -2246,7 +2246,7 @@
    "Failed to load resource: net::ERR_FAILED",
    "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
-  "viewPx": "556 px (1440x1498) bbox 232x11+0+0",
+  "viewPx": "990 px (1440x1498) bbox 232x1450+0+0",
   "printPx": "0 px (1440x1373)",
   "pdfPages": [
    "2",
@@ -2305,7 +2305,7 @@
   ],
   "title": [
    "ميزان المراجعة &amp; الملخص",
-   "ميزان المراجعة &amp; الملخص"
+   "ميزان المراجعة & الملخص"
   ],
   "errs": [
    [],
@@ -2316,7 +2316,7 @@
    "Failed to load resource: net::ERR_FAILED",
    "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
-  "viewPx": "556 px (390x1563) bbox 232x11+0+0",
+  "viewPx": "697 px (390x1563) bbox 295x1478+0+0",
   "printPx": "0 px (390x1393)"
  },
  {
@@ -2369,7 +2369,7 @@
   ],
   "title": [
    "Trial Balance &amp; Summary",
-   "Trial Balance &amp; Summary"
+   "Trial Balance & Summary"
   ],
   "errs": [
    [],
@@ -2380,7 +2380,7 @@
    "Failed to load resource: net::ERR_FAILED",
    "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
-  "viewPx": "875 px (1440x1498) bbox 304x9+0+0",
+  "viewPx": "1693 px (1440x1498) bbox 304x1448+0+0",
   "printPx": "0 px (1440x1373)",
   "pdfPages": [
    "2",
@@ -2439,7 +2439,7 @@
   ],
   "title": [
    "Trial Balance &amp; Summary",
-   "Trial Balance &amp; Summary"
+   "Trial Balance & Summary"
   ],
   "errs": [
    [],
@@ -2450,7 +2450,7 @@
    "Failed to load resource: net::ERR_FAILED",
    "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
-  "viewPx": "875 px (390x1569) bbox 304x9+0+0",
+  "viewPx": "1280 px (390x1569) bbox 333x1481+0+0",
   "printPx": "0 px (390x1387)"
  },
  {
@@ -3039,7 +3039,7 @@
   ],
   "title": [
    "كشف حساب مورد تجريبي & أبناؤه",
-   "كشف حساب مورد تجريبي &amp; أبناؤه"
+   "كشف حساب مورد تجريبي & أبناؤه"
   ],
   "errs": [
    [],
@@ -3050,7 +3050,7 @@
    "Failed to load resource: net::ERR_FAILED",
    "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
-  "viewPx": "386 px (1440x904) bbox 58x15+0+0",
+  "viewPx": "0 px (1440x904)",
   "printPx": "0 px (1440x900)",
   "pdfPages": [
    "1",
@@ -3109,7 +3109,7 @@
   ],
   "title": [
    "كشف حساب مورد تجريبي & أبناؤه",
-   "كشف حساب مورد تجريبي &amp; أبناؤه"
+   "كشف حساب مورد تجريبي & أبناؤه"
   ],
   "errs": [
    [],
@@ -3173,7 +3173,7 @@
   ],
   "title": [
    "كشف حساب مورد تجريبي & أبناؤه",
-   "كشف حساب مورد تجريبي &amp; أبناؤه"
+   "كشف حساب مورد تجريبي & أبناؤه"
   ],
   "errs": [
    [],
@@ -3184,7 +3184,7 @@
    "Failed to load resource: net::ERR_FAILED",
    "Failed to load resource: the server responded with a status of 404 (Not Found)"
   ],
-  "viewPx": "384 px (1440x904) bbox 58x15+0+0",
+  "viewPx": "0 px (1440x904)",
   "printPx": "0 px (1440x900)",
   "pdfPages": [
    "1",
@@ -3243,7 +3243,7 @@
   ],
   "title": [
    "كشف حساب مورد تجريبي & أبناؤه",
-   "كشف حساب مورد تجريبي &amp; أبناؤه"
+   "كشف حساب مورد تجريبي & أبناؤه"
   ],
   "errs": [
    [],
