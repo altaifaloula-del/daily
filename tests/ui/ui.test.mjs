@@ -5836,6 +5836,23 @@ test('v56.96 إعدادات التطبيق على الآيفون: زر الإغ�
   }
 });
 
+/* v56.96 (مدقق التصميم): درج «مهامي» بارتفاع الشاشة على الآيباد العمودي (561–900) كان زر إغلاقه داخل شريط الحالة؛ وعلى الآيفون لوح سفلي يحتاج مسافة شريط الرجوع */
+test('v56.96 درج «مهامي»: زر الإغلاق تحت شريط الحالة على الآيباد العمودي، ومسافة سفلية على الآيفون', async () => {
+  for (const [dev, opt, ins] of [['آيباد عمودي', { ...devices['iPad Mini'] }, { top: 24, bottom: 20 }], ['آيفون', { ...devices['iPhone 13'] }, { top: 47, bottom: 34 }]]) {
+    const ctx = await browser.newContext(opt); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: ins });
+    await p.goto(base + 'comp/Launcher'); await p.waitForTimeout(400); await settle(p); await p.waitForSelector('.lh-top');
+    await p.click('[data-tasksbtn]'); await p.waitForSelector('.lh-drawer [data-mywork-drawer]'); await p.waitForTimeout(300);
+    const cb = await p.locator('.lh-drawer button[aria-label="إغلاق"]').boundingBox();
+    assert.ok(cb.y >= ins.top, dev + ': زر الإغلاق تحت شريط الحالة (' + cb.y + ')');
+    const pb = await p.locator('.lh-drawer').evaluate(el => parseFloat(getComputedStyle(el).paddingBottom)); assert.ok(pb >= 18 + ins.bottom, dev + ': مسافة سفلية (' + pb + ')');
+    if (dev === 'آيفون') { const pt = await p.locator('.lh-drawer').evaluate(el => parseFloat(getComputedStyle(el).paddingTop)); assert.equal(pt, 18, 'اللوح السفلي لا يضيف مسافة شريط الحالة'); }
+    await apsShot(p, 'tasks-drawer-' + (dev === 'آيفون' ? 'iphone' : 'ipad-portrait') + '-safearea-ar');
+    await p.click('.lh-drawer button[aria-label="إغلاق"]'); assert.equal(await p.locator('.lh-drawer').count(), 0);
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
 /* v56.72 — تفويض تعديل «إعدادات التطبيق»: مسؤول النظام يضع صلاحية لمن أراد؛ المفوَّض يعدّل المفاتيح المسموحة عبر الخادم فقط */
 const apsDlgOrg = (p, editors) => p.evaluate((ed) => window.setOrg(g => ({ ...g, appSettingsUi: { on: true, at: '2026-11-28T10:00:00Z', ...(ed ? { editors: ed } : {}) },
   users: [...(g.users || []).filter(u => u.id !== 'u12'), { id: 'u12', name: 'هالة', email: 'Dlg@x.sa', role: 'accountant', isActive: true }] })), editors);

@@ -1219,13 +1219,13 @@ td.num,th.num{display:table-cell}
 .lh-kpi b{font-size:19px;color:var(--num)}
 .lh-cnt.urg{background:var(--rose);color:#fff}
 .lh-drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:80}
-.lh-drawer{position:fixed;top:0;bottom:0;inset-inline-end:0;width:min(440px,100vw);box-sizing:border-box;background:var(--ink2);border-inline-start:1px solid var(--line-g);z-index:81;overflow:auto;padding:18px;box-shadow:var(--sh-4)}
+.lh-drawer{position:fixed;top:0;bottom:0;inset-inline-end:0;width:min(440px,100vw);box-sizing:border-box;background:var(--ink2);border-inline-start:1px solid var(--line-g);z-index:81;overflow:auto;padding:18px;padding-top:calc(18px + env(safe-area-inset-top));padding-bottom:calc(18px + env(safe-area-inset-bottom));box-shadow:var(--sh-4)}
 .lh-tkg{margin-top:12px}.lh-tkg h4{margin:0 0 8px;font-size:13px}
 .lh-tk{display:flex;align-items:center;gap:10px;padding:9px 12px;margin-bottom:6px;border-radius:12px;background:var(--ink);border:1px solid var(--line)}
 .lh-tk .t{font-size:13.5px;font-weight:600;line-height:1.5}.lh-tk .s{font-size:11.5px;color:var(--dim)}
 @media(max-width:900px){.lh-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.rms .lh-top .lh-role{display:none}.rms .lh-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 4px}.rms .lh-tile{padding:8px 2px 6px;gap:6px}.rms .lh-box{width:58px;height:58px;border-radius:16px}.rms .lh-nm{font-size:11px}.rms .lh-star{display:none}.lh-kpi{min-height:48px;padding:8px 10px}.lh-greet{flex-basis:100%}.lh-top .lh-search{flex-basis:calc(100% - 130px)}.lh-kpi b{font-size:16px}
-  .lh-drawer{top:auto;height:86vh;width:100vw;border-radius:18px 18px 0 0;border-inline-start:0;border-top:1px solid var(--line-g)}}
+  .lh-drawer{top:auto;height:86vh;width:100vw;border-radius:18px 18px 0 0;border-inline-start:0;border-top:1px solid var(--line-g);padding-top:18px}}
 .homebtn2{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;flex-shrink:0;
   border:1px solid var(--frame-o);background:var(--acc-soft);color:var(--brass);cursor:pointer}
 @media(max-width:560px){.lh-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 8px}
