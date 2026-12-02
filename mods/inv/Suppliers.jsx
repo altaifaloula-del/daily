@@ -23,6 +23,9 @@ import { SupInvApp } from '../shell/SupInvApp.jsx';
 import { PoApp } from '../shell/PoApp.jsx';   // v56.90 الدفعة 1 — لا يُرسم إلا مع shell
 import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «واجهة العمل v2» (shell-proto-87) — لا يُرسم إلا مع shell
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { supBalOn, supBalOf, buildPartners, printPartnerStatement } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (org.purchaseCfg.supBal، معطّلة افتراضيًا)
+import { SupBalCard } from './SupBalCard.jsx';
+const CashVouchersLazy = React.lazy(() => import('../acct/CashVouchers.jsx').then(m => ({ default: m.CashVouchers })));   // v56.95 نافذة سند الصرف القائمة نفسها — تُحمَّل عند طلبها فقط
 
 export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, setTab: goTab, billOnly, shell, pulse }) {
   // shell (نموذج «واجهة العمل v2» فقط): { tab, onTab } — التبويب من شريط القوائم العلوي. بدونه كما كان حرفيًا.
@@ -99,6 +102,17 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const list = q ? base.filter(i => (String(i.invoiceNo || '') + ' ' + (i.supplierName || '') + ' ' + (i.mizanId || '') + ' ' + (i.jeNo || '') + ' ' + (i.importNo || '')).toLowerCase().includes(q)) : base;
     return { list: list.slice(0, INV_CAP), total: list.length };
   })();
+  /* v56.95 (قرار المالك 2026-12-02) بطاقة رصيد المورد — معطّلة افتراضيًا (org.purchaseCfg.supBal). للأدوار المركزية الكاملة (نطاق «الكل») لأن رصيد الدفاتر على مستوى المنشأة.
+     الشاشة القديمة: تظهر حين يطابق البحث اسم مورد واحد فقط. «واجهة العمل v2»: حين يحدد وسم «المورد» في البحث موردًا واحدًا (SupInvApp). */
+  const sbView = supBalOn(org) && ROLES[me.role]?.scope === 'all';
+  const [sbPvKey, setSbPvKey] = useState(null);
+  const sbLegacyId = (() => { if (!sbView || shell || !invQ.trim()) return ''; const q = invQ.trim().toLowerCase(); const m = suppliers.filter(x => String(x.name || '').toLowerCase().includes(q)); return m.length === 1 ? m[0].id : ''; })();
+  const sbLegacy = useMemo(() => sbLegacyId ? supBalOf(org, ops, sbLegacyId, today()) : null, [sbLegacyId, org, ops]);
+  const sbRowsOf = (sid) => allInvs.filter(i => i.supplierId === sid && remOf(i) > 0).map(i => ({ ...i, rem: remOf(i) }));
+  const sbProps = sbView ? { canPay, canPv: roleHasTab(me, 'treasury') && rolePost(me.role), canStmt: roleHasTab(me, 'partners') || roleHasTab(me, 'acct'),
+    onPay: (r) => { const i = allInvs.find(x => x.id === r.id); if (!i) return; const rem = remOf(i); setPay(i); setAmt(rem); if (i.cur) setFxPay({ fc: String(fxRemFc(i)), rate: lastRate(i.cur) || String(i.fxRate || '') }); },
+    onPvKey: (key) => setSbPvKey(key), onStmtKey: (key) => { const p = buildPartners(org, ops).find(x => x.key === key); if (p) printPartnerStatement(p, org); } } : null;
+  const sbCard = (bal) => <SupBalCard bal={bal} rows={sbRowsOf(bal.id)} canPay={sbProps.canPay} onPay={sbProps.onPay} canPv={sbProps.canPv} onPv={() => sbProps.onPvKey(bal.key)} canStmt={sbProps.canStmt} onStmt={() => sbProps.onStmtKey(bal.key)} />;
 
   // v29.7: حذف فاتورة مورد مفردة (مكررة أو مستوردة خطأً) — كان الحذف متاحًا فقط لدفعة استيراد كاملة.
   // ضوابط: صلاحية التعديل، لا سداد مسجّل عليها من المنصة، ليست في شهر مقفل، تأكيد بكتابة رقمها، وسجل تدقيق بنسخة منها.
@@ -1126,7 +1140,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         onPdn={(i) => setPdn({ inv: i, dir: 'red', date: today(), no: '', reason: '', net: '', taxable: taxOf(i), acc: i.accCode || '5198' })}
         onEdit={editInv} onCopy={copyInv} goTab={goTab}
         kpis={{ outstanding, openN: allInvs.filter(i => remOf(i) > 0).length, overdue: sum(overdue, remOf), overdueN: overdue.length, fixed: sum(fixed, fxTotal), fixedN: fixed.length,
-          fixedUnpaid: sum(fixed.filter(f => !f.isPaid), fxTotal), onFixed: () => setTab('fx') }} canPartners={!!(goTab && roleHasTab(me, 'partners'))} canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} />}
+          fixedUnpaid: sum(fixed.filter(f => !f.isPaid), fxTotal), onFixed: () => setTab('fx') }} canPartners={!!(goTab && roleHasTab(me, 'partners'))} canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))}
+        supBal={sbView ? { of: (sid) => supBalOf(org, ops, sid, today()), card: sbCard } : null} />}
 
 
       {tab === 'inv' && !shell && (
@@ -1139,6 +1154,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             {[['', 'الكل', allInvs.length, null], ...Object.keys(INV_CLS).map(k => [k, INV_CLS[k], clsTot[k][0], clsTot[k][1]])].map(([k, l, n, v]) =>
               <button key={k || 'all'} className={'btn sm ' + (invCf === k ? 'pri' : 'gh')} data-cf={k || 'all'} onClick={() => setInvCf(k)}>{l} <span className="num" style={{ opacity: .75 }}>({n}{v != null ? ' · ' + money(v) : ''})</span></button>)}
           </div>
+          {sbLegacy && <div style={{ marginBottom: 8 }}>{sbCard(sbLegacy)}</div>}
           {canPay && pjMiss > 0 && <div className="note" data-pjmiss style={{ marginBottom: 8, fontSize: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <span>{pjMiss} فاتورة بلا رقم قيد ثابت (سُجّلت قبل v53.3). الترقيم يمنح كل فاتورة رقمًا ثابتًا PJ- بترتيب تاريخها، ولكل دفعة استيراد رقمًا موحدًا IMP- — لا يغيّر أي مبلغ أو قيد.</span>
             <button className="btn sm pri" data-pjfill onClick={pjFill}>ترقيم الفواتير</button></div>}
@@ -1591,6 +1607,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             : 'يخفض ذمة المورد والتكلفة (أو يُثبت خصمًا مكتسبًا) ويعكس ضريبة المدخلات المقابلة. نظاميًا يُصدر المورد إشعارًا دائنًا ضريبيًا مقابله — يُطبع الإشعار لإرساله له.'}</div>
         </Modal>); })()}
 
+      {sbPvKey && <React.Suspense fallback={null}><CashVouchersLazy org={org} ops={ops} me={me} commit={commit} say={say} preset={{ kind: 'pv', pt: 'sup', key: sbPvKey }} onDone={() => setSbPvKey(null)} /></React.Suspense>}
       {pay && (
         <Modal title={`سداد فاتورة ${pay.invoiceNo}`} icon={Banknote} onClose={() => setPay(null)}
           foot={<><button className="btn pri" onClick={settle}><Check size={14} />تسجيل السداد</button>

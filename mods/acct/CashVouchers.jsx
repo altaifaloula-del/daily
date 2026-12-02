@@ -1,6 +1,6 @@
 /* v46.6 — سندات القبض والصرف والمقاصّة: على عميل/مورد (مع التوزيع على الفواتير المفتوحة)، أو أي حساب في الدليل، أو موظف (سلفة أو عهدة).
    الجهة التي هي عميل ومورد معًا: مقاصّة بين ذممها. ترقيم RV/PV/OV، طباعة A4 بالتفقيط، وتصدير Excel. */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
 import { cvLive, cvNeedsAppr, cvApprOpenFrom, cvApprove, jeOwner, canApproveJe } from '../../App.jsx';   // v56.32 اعتماد سندات الصرف (T9)   // v56.28 E4: قسم سند الصرف على حساب مصروف (توصية المجلس)
 import { cvLegacyBlock } from '../../App.jsx';   // v56.67 (قرار المجلس ب) منع السداد الجديد لفاتورة متأثرة بخلل السداد القديم
@@ -14,11 +14,14 @@ import { L as shvL } from '../shell/ShellV2.jsx';   // v56.86 شرح الأقس�
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const PT = { cust: 'عميل', sup: 'مورد', acc: 'حساب من الدليل', emp: 'موظف' };
+const cvBlank = (k) => ({ kind: k, date: today(), amount: '', fund: '1101', pm: 'cash', ref: '', note: '', pt: k === 'rv' ? 'cust' : 'sup', key: '', acc: '', empPurpose: 'custody', alloc: {}, supKey: '', custKey: '' });
 
-export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit }) {
+export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit, preset, onDone }) {
+  // v56.95 preset (بطاقة رصيد المورد فقط): نافذة السند الجديد نفسها وحدها بجهة مختارة مسبقًا { kind:'pv', pt:'sup', key } — onDone عند إغلاقها أو حفظها. بدونه كما كان حرفيًا.
   // shell (واجهة العمل v2 فقط — org.uiShell.v2): قائمة/بطاقات/نموذج فوق ops.cashVouchers نفسها، ونافذة السند نفسها. بدونه كما كان حرفيًا.
   const [kind, setKind] = useState(''); const [q, setQ] = useState('');
-  const [f, setF] = useState(null);
+  const [f, setF] = useState(() => preset ? { ...cvBlank(preset.kind || 'pv'), ...preset } : null);
+  useEffect(() => { if (preset && !f && onDone) onDone(); }, [f]); // eslint-disable-line
   const P = useMemo(() => buildPartners(org, ops), [org, ops]);
   const bal = (key) => { const p = P.find(x => x.key === key); return p ? r2(p.txns.reduce((a, t) => a + (t.debit || 0) - (t.credit || 0), 0)) : 0; };
   const accs = useMemo(() => buildAccounting(org, {}).accounts.map(a => ({ code: String(a.code), name: a.name, kind: a.kind })).sort((x, y) => x.code.localeCompare(y.code)), [org]);
@@ -33,7 +36,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
   const parties = (t) => t === 'sup' ? P.filter(p => p.type === 'supplier') : t === 'cust' ? P.filter(p => p.type === 'customer') : t === 'emp' ? P.filter(p => p.type === 'employee') : [];
   const linked = P.filter(p => p.type === 'supplier' && p.linkKey && P.some(c => c.key === p.linkKey));
 
-  const open = (k) => setF({ kind: k, date: today(), amount: '', fund: '1101', pm: 'cash', ref: '', note: '', pt: k === 'rv' ? 'cust' : 'sup', key: '', acc: '', empPurpose: 'custody', alloc: {}, supKey: '', custKey: '' });
+  const open = (k) => setF(cvBlank(k));
   const party = f && f.kind !== 'ov' ? (f.pt === 'acc' ? (f.acc ? { t: 'acc', acc: f.acc, name: (accs.find(a => a.code === f.acc) || {}).name || f.acc } : null) : (f.key ? { t: f.pt, key: f.key, name: (P.find(p => p.key === f.key) || {}).name || '' } : null)) : null;
   const docs = f && party && ((f.kind === 'pv' && party.t === 'sup') || (f.kind === 'rv' && party.t === 'cust')) ? partyOpenDocs(org, ops, party) : [];
   const allocSum = r2(Object.values((f && f.alloc) || {}).reduce((a, x) => a + (Number(x) || 0), 0));
@@ -181,6 +184,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
     v.status === 'pending' && canApproveJe(me, v) && { k: 'no', ar: 'رفض', en: 'Reject', icon: X, on: () => decideCv(v, 'no') },
     v.status === 'pending' && (v.byId ? v.byId === me.id : v.by === me.name) && { k: 'wd', ar: 'سحب', en: 'Withdraw', on: () => decideCv(v, 'wd') },
   ];
+  if (preset) return f ? cvModal : null;   // v56.95
   const newTv = () => setF({ kind: 'tv', date: today(), amount: '', fund: '1101', toFund: '1201', ref: '', note: '' });
   if (shell) return (<>
     <CvApp me={me} pulse={pulse} list={ops.cashVouchers || []} fname={(c) => (c === '1101' ? shvL('الخزينة (نقدًا)', 'Treasury (cash)') : c === '1201' ? shvL('البنك التجميعي', 'Pooled bank') : fname(c))} acts={cvActs} onXlsx={xlsx} canAudit={canAudit}

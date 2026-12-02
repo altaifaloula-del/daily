@@ -5,6 +5,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Plus, Upload, Printer, Banknote, Pencil, Copy, FileMinus, Users, Ellipsis } from 'lucide-react';
 import { money, today, invCls, INV_CLS, DocLink } from '../../App.jsx';
 import { isEn } from '../../i18n.js';
+import { facetMatch } from '../../ui-shell.js';   // v56.95 بطاقة رصيد المورد: وسم «المورد» يحدد موردًا واحدًا
 import { supInvState, SUP_INV_ST, supInvStepsOf, applySearch, groupRows, pageOf, favKey, readFavs, writeFavs, addFav, delFav, favState, chatterOf, attachmentsOf } from '../../ui-shell.js';
 import { L, ControlPanel, MoreMenu, SearchFacets, ViewSwitcher, Pager, ListView, KanbanView, StatusBar, FieldGrid, Chatter, InfoTip, KpiStrip, Ltr } from './ShellV2.jsx';
 
@@ -14,7 +15,8 @@ const ym = (d) => String(d || '').slice(0, 7);
 const PAGE = 80;
 const VIEW_KEY = (uid) => 'mizan:shellView:' + String(uid || 'anon').replace(/[^\w@.-]/g, '').slice(0, 80) + ':supinv';
 
-export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmLabel, canPay, canEdit, canCopy, canPdn, onNew, onNewSvc, onImport, onPrintOpen, onPay, onPdn, onEdit, onCopy, goTab, canPartners, canAudit, kpis }) {
+export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmLabel, canPay, canEdit, canCopy, canPdn, onNew, onNewSvc, onImport, onPrintOpen, onPay, onPdn, onEdit, onCopy, goTab, canPartners, canAudit, kpis, supBal }) {
+  // supBal (v56.95، org.purchaseCfg.supBal فقط): { of(supplierId) ⇒ supBalOf، card(bal) ⇒ البطاقة } — بدونه كما كان حرفيًا
   const td = today();
   const rows = useMemo(() => (rows0 || []).map(i => { const rem = remOf(i), paid = paidOf(i); return { ...i, _rem: rem, _paid: paid, _st: supInvState(i, rem, paid, td), _cls: invCls(org, i) }; }), [rows0, td]);
   const clsAr = (k) => L(INV_CLS[k] || k, CLS_EN[k] || k);
@@ -60,6 +62,9 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
   const rmFav = (n) => { const nx = delFav(favs, n); setFavs(nx); writeFavs(null, fk, nx); };
 
   const found = useMemo(() => applySearch(rows, st, defs), [rows, st, defs]);
+  const sbSupId = useMemo(() => { if (!supBal) return ''; const fs = (st.facets || []).filter(f => f.f === 'sup'); if (!fs.length) return '';
+    const m = (org.suppliers || []).filter(x => fs.every(fc => facetMatch({ supplierName: x.name }, fc, defs.fields))); return m.length === 1 ? m[0].id : ''; }, [supBal, st, org, defs]);
+  const sbBal = useMemo(() => (supBal && sbSupId ? supBal.of(sbSupId) : null), [sbSupId, org, ops]); // eslint-disable-line
   const pg = pageOf(found.length, off, PAGE);
   const page = found.slice(pg.offset, pg.offset + pg.limit);
   const groups = st.gb ? groupRows(page, groupBy[st.gb], st.gb === 'st' ? ST_ORDER : null) : null;
@@ -196,6 +201,7 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
         pager={<Pager pg={pg} onGo={setOff} />}
         switcher={<ViewSwitcher views={['list', 'kanban']} cur={view} onPick={setView} />} />
       {kStrip}
+      {supBal && sbBal && supBal.card(sbBal)}
       {view === 'list'
         ? <ListView cols={cols} rows={page} groups={groups} onOpen={r => setRecId(r.id)} keyOf={r => r.id} nameOf={nameOf} empty={rows.length ? emptyQ : emptyAll} />
         : <KanbanView groups={kbGroups} card={card} onOpen={r => setRecId(r.id)} keyOf={r => r.id} nameOf={nameOf} head={g => money(g.rows.reduce((t, r) => t + (Number(r._rem) || 0), 0))} empty={rows.length ? emptyQ : emptyAll} />}

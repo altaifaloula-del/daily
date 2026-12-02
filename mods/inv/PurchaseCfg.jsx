@@ -4,6 +4,7 @@
 import React, { useState } from 'react';
 import { Check, ClipboardCheck } from 'lucide-react';
 import { Field, Modal, Num, aiInvOn, money, today, whOf } from '../../App.jsx';
+import { supBalOn } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (معطّلة افتراضيًا)
 
 /** قيم النموذج الابتدائية من المنشأة — الافتراضيات نفسها التي كانت في شاشة المشتريات */
 export function purchaseCfgForm(org) {
@@ -11,7 +12,7 @@ export function purchaseCfgForm(org) {
   const alertPct = pc.priceAlertPct != null ? Number(pc.priceAlertPct) || 0 : 5;
   const varTol = pc.invVarPct != null && pc.invVarPct !== '' ? Math.max(0, Number(pc.invVarPct) || 0) : 2;
   return { approvalLimit: String(Number(pc.approvalLimit) || ''), priceAlertPct: String(alertPct), saleDeduct: !!pc.saleDeductFrom, saleDeductFrom: pc.saleDeductFrom || '',
-    perpetual: !!pc.perpetualFrom, perpetualFrom: pc.perpetualFrom || today().slice(0, 7), inspect: !!pc.inspect, invVarPct: String(varTol), fx: !!pc.fx, aiRead: aiInvOn(org) };
+    perpetual: !!pc.perpetualFrom, perpetualFrom: pc.perpetualFrom || today().slice(0, 7), inspect: !!pc.inspect, invVarPct: String(varTol), fx: !!pc.fx, aiRead: aiInvOn(org), supBal: supBalOn(org) };
 }
 
 /** النموذج: نافذة في شاشة المشتريات (inline=false)، أو داخل بطاقة «إعدادات التطبيق» (inline) بزر حفظ تحته */
@@ -20,11 +21,14 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
   const saveCfg = async () => {
     const f = F;
     const next = { approvalLimit: Math.max(0, Number(f.approvalLimit) || 0), priceAlertPct: Math.max(0, Number(f.priceAlertPct) || 0), perpetualFrom: f.perpetual ? (f.perpetualFrom || today().slice(0, 7)) : '', inspect: !!f.inspect, invVarPct: Math.max(0, Number(f.invVarPct) || 0), fx: !!f.fx, aiRead: !!f.aiRead,   // v56.55 (F)
-      saleDeductFrom: f.perpetual && f.saleDeduct ? (f.saleDeductFrom || today()) : '' };   // v46.3
+      saleDeductFrom: f.perpetual && f.saleDeduct ? (f.saleDeductFrom || today()) : '',   // v46.3
+      // v56.95: لا يُكتب المفتاح إلا إن فُعّل أو كان مكتوبًا من قبل — حفظ الإعدادات بلا لمسه يبقى كما كان حرفيًا
+      ...(f.supBal || supBalOn(org) || ((org && org.purchaseCfg) || {}).supBal != null ? { supBal: !!f.supBal } : {}) };
     if (next.saleDeductFrom) { const noWh = (org.branches || []).filter(b => b.isActive !== false && !whOf(org).some(w => w.kind === 'branch' && w.branchId === b.id && w.active !== false));
       if (noWh.length && !window.confirm('خصم المبيعات يتم من مستودع الفرع. هذه الفروع بلا مستودع فلن تُخصم مبيعاتها: ' + noWh.map(b => b.name).join('، ') + '\n\nمتابعة؟')) return; }
     const ok = await commitOrg(d => ({ ...d, purchaseCfg: { ...(d.purchaseCfg || {}), ...next } }), { actionType: 'update', targetType: 'purchase_settings', targetId: 'purchaseCfg', need: 'edit', title: 'إعدادات المشتريات والمخزون',
-      details: 'حد الاعتماد ' + money(next.approvalLimit) + ' · تنبيه السعر ' + next.priceAlertPct + '% · الجرد المستمر ' + (next.perpetualFrom || 'موقوف') + ' · مسار الفحص ' + (next.inspect ? 'مفعّل (تسامح ' + next.invVarPct + '%)' : 'موقوف') + ' · خصم المبيعات من المخزون ' + (next.saleDeductFrom ? 'من ' + next.saleDeductFrom : 'موقوف') + ' · قراءة الفواتير بالذكاء الاصطناعي ' + (next.aiRead ? 'مفعّلة (مقترح فقط)' : 'موقوفة') });
+      details: 'حد الاعتماد ' + money(next.approvalLimit) + ' · تنبيه السعر ' + next.priceAlertPct + '% · الجرد المستمر ' + (next.perpetualFrom || 'موقوف') + ' · مسار الفحص ' + (next.inspect ? 'مفعّل (تسامح ' + next.invVarPct + '%)' : 'موقوف') + ' · خصم المبيعات من المخزون ' + (next.saleDeductFrom ? 'من ' + next.saleDeductFrom : 'موقوف') + ' · قراءة الفواتير بالذكاء الاصطناعي ' + (next.aiRead ? 'مفعّلة (مقترح فقط)' : 'موقوفة')
+        + (next.supBal !== undefined && next.supBal !== supBalOn(org) ? ' · بطاقة رصيد المورد: ' + (next.supBal ? 'مُطفأة ← مُفعّلة' : 'مُفعّلة ← مُطفأة') : '') });
     if (ok) { say('حُفظت الإعدادات ✓'); onClose && onClose(); }
     return ok;
   };
@@ -46,6 +50,11 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
         <input type="checkbox" aria-label="قراءة فواتير الموردين بالذكاء الاصطناعي" checked={!!F.aiRead} onChange={e => setF(f => ({ ...f, aiRead: e.target.checked }))} />
         <span>قراءة صورة فاتورة المورد بالذكاء الاصطناعي (مقترح فقط)
           <span className="hint" style={{ display: 'block' }}>عند التفعيل تُرسَل صورة الفاتورة إلى مزوّد الذكاء الاصطناعي (خارج المملكة) لقراءتها فقط؛ المنصة لا تحفظ الصورة ولا نتيجة القراءة، وقد يحتفظ المزوّد بالمدخلات مؤقتًا وفق سياسته. النتائج مقترحات تراجعها قبل الحفظ.</span></span>
+      </label>
+      <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-supbalcfg>
+        <input type="checkbox" aria-label="بطاقة رصيد المورد عند عرض فواتيره" checked={!!F.supBal} onChange={e => setF(f => ({ ...f, supBal: e.target.checked }))} />
+        <span>بطاقة رصيد المورد عند عرض فواتيره (رصيده في الدفاتر وتفصيل فواتيره المفتوحة وأزرار السداد)
+          <span className="hint" style={{ display: 'block' }}>تظهر عند اختيار مورد واحد في بحث فواتير الموردين. عرض فقط من الكشف والفواتير القائمة — لا قيد ولا بيانات جديدة.</span></span>
       </label>
       {F.inspect && <Num label="تسامح فرق سعر الفاتورة عن أمر الشراء (% من الإجمالي)" value={F.invVarPct} onChange={v => setF(f => ({ ...f, invVarPct: v }))} hint="فاتورة المورد ضمن هذه النسبة تُقيَّد مباشرة، وفوقها تنتظر اعتماد شخص آخر. الفرق يُقيَّد في «فروق أسعار الشراء»" />}
       {F.perpetual && <Field label="بداية الجرد المستمر (شهر)"><input type="month" className="inp" value={F.perpetualFrom} onChange={e => setF(f => ({ ...f, perpetualFrom: e.target.value }))} /></Field>}
