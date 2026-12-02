@@ -31,7 +31,7 @@ export function CashCount({ org, ops, me, myBranches, commit, say }) {
     if (ok !== false) { setF(null); say(Math.abs(variance) < 0.01 ? 'سُجّل الجرد — مطابق ✓' : 'سُجّل الجرد بفرق ' + money(variance) + ' — وأُنشئ إجراء متابعة'); }
   };
   const printRec = (c) => { const bn = ((org.branches || []).find(b => b.id === c.branchId) || {}).name || '';
-    const rows = DENOMS.filter(d => c.denoms && c.denoms[d.k]).map(d => `<tr><td class="n">${d.v}</td><td class="n">${_xe(c.denoms[d.k])}</td><td class="n">${money(d.v * c.denoms[d.k])}</td></tr>`).join('');
+    const rows = DENOMS.filter(d => c.denoms && c.denoms[d.k]).map(d => `<tr><td class="n">${_xe(d.v)}</td><td class="n">${_xe(c.denoms[d.k])}</td><td class="n">${money(d.v * c.denoms[d.k])}</td></tr>`).join('');
     printA4(org, 'محضر جرد نقدي مفاجئ — ' + bn, arDate(c.date) + ' · ' + String(c.at).slice(11, 16) + ' · ' + CC_KIND[c.kind],
       `<table><tbody><tr><td>حافظ النقد</td><td>${_xe(c.holder ?? '')}</td></tr><tr><td>المتوقع (${_xe(CC_SRC[c.src] ?? '')}${c.ref ? ' · ' + _xe(c.ref) : ''})</td><td class="n">${money(c.expected)}</td></tr><tr><td>المعدود</td><td class="n">${money(c.counted)}</td></tr><tr class="tot"><td>${c.variance < 0 ? 'عجز' : c.variance > 0 ? 'زيادة' : 'الفرق'}</td><td class="n">${money(c.variance)}</td></tr>${c.note ? `<tr><td>تفسير حافظ النقد</td><td>${_xe(c.note)}</td></tr>` : ''}</tbody></table>
       <table><thead><tr><th>الفئة</th><th>العدد</th><th>القيمة</th></tr></thead><tbody>${rows}</tbody></table>

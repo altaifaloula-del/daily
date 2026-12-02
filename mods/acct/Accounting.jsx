@@ -14,7 +14,7 @@ import { DeptShiftMap } from './DeptShiftMap.jsx';   // v56.42 الدفعة 8 (U
 import { ImpairCard } from './ImpairCard.jsx';   // v56.43 الدفعة 10 (E8)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
-import { csvSafe } from '../../App.jsx';   // v56.94 (إصلاح أمني)
+import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
@@ -974,10 +974,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const printVAT = () => {
     const tr = (cells, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + cells.join('') + '</tr>';
     const td = (x, n) => '<td' + (n ? ' class="n"' : '') + '>' + x + '</td>';   // x: HTML جاهز — النص يُهرَّب عند النداء (v56.94)
-    const form = vatFormRows().map(r => tr([td(r.n), td(r.t + (r.na ? ' <span style="color:#999;font-size:10px">(غير مسجّل)</span>' : '')), td(r.only ? '' : fmtBal(r.a), 1), td(r.only ? '' : fmtBal(r.adj), 1), td(fmtBal(r.v), 1)], r.net || r.tot ? 'tot' : '')).join('');
+    const form = vatFormRows().map(r => tr([td(_xe(r.n)), td(_xe(r.t) + (r.na ? ' <span style="color:#999;font-size:10px">(غير مسجّل)</span>' : '')), td(r.only ? '' : fmtBal(r.a), 1), td(r.only ? '' : fmtBal(r.adj), 1), td(fmtBal(r.v), 1)], r.net || r.tot ? 'tot' : '')).join('');
     const br = vatX.br.map(b2 => tr([td(_xe(b2.name)), td(fmtBal(b2.ns), 1), td(fmtBal(b2.out), 1), td(fmtBal(b2.np), 1), td(fmtBal(b2.inn), 1), td(fmtBal(r2x(b2.out - b2.inn)), 1)])).join('');
     const mon = vatX.mon.map(m => tr([td(_xe(m.k)), td(fmtBal(m.ns), 1), td(fmtBal(m.out), 1), td(fmtBal(m.inn), 1), td(fmtBal(r2x(m.out - m.inn)), 1)])).join('');
-    const sup = vatX.sup.slice(0, 15).map(u => tr([td(_xe(u.name)), td(u.vatNo ? _xe(u.vatNo) : '<span class="neg">غير مسجّل</span>'), td(u.n, 1), td(fmtBal(u.net), 1), td(fmtBal(u.vat), 1)])).join('');
+    const sup = vatX.sup.slice(0, 15).map(u => tr([td(_xe(u.name)), td(u.vatNo ? _xe(u.vatNo) : '<span class="neg">غير مسجّل</span>'), td(_xe(u.n), 1), td(fmtBal(u.net), 1), td(fmtBal(u.vat), 1)])).join('');
     const ck = vatChecks.map(c => '<div style="margin:3px 0;color:' + (c.s === 'bad' ? '#C0392B' : c.s === 'warn' ? '#B7791F' : '#2E8B62') + '">' + (c.s === 'ok' ? '✓ ' : c.s === 'bad' ? '✗ ' : '! ') + _xe(c.t) + '</div>').join('');
     printA4(org, 'مسودة الإقرار الضريبي', periodSub + ' · النسبة ' + taxRate + '%',
       `<div class="box">${ck}</div>
@@ -994,7 +994,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const printAST = () => {
     const act = A.assetRows.filter(a => !a.disposed);
-    const rows = A.assetRows.map(a => `<tr${a.disposed ? ' style="color:#999"' : ''}><td>${_xe(a.name)}</td><td class="n">${_xe(a.buyDate ?? '')}</td><td class="n">${money(a.cost)}</td><td class="n">${money(a.monthly)}</td><td class="n">${money(a.accum)}</td><td class="n">${a.disposed ? '—' : money(a.book)}</td><td>${a.disposed ? 'مُستبعَد ' + _xe(a.disposedDate ?? '') + (Math.abs(a.gain) >= 0.005 ? (a.gain > 0 ? ' (ربح ' : ' (خسارة ') + money(Math.abs(a.gain)) + ')' : '') : a.done ? 'مُهلك بالكامل' : 'قيد الإهلاك ' + a.monthsDone + '/' + a.nM}</td></tr>`).join('');
+    const rows = A.assetRows.map(a => `<tr${a.disposed ? ' style="color:#999"' : ''}><td>${_xe(a.name)}</td><td class="n">${_xe(a.buyDate ?? '')}</td><td class="n">${money(a.cost)}</td><td class="n">${money(a.monthly)}</td><td class="n">${money(a.accum)}</td><td class="n">${a.disposed ? '—' : money(a.book)}</td><td>${a.disposed ? 'مُستبعَد ' + _xe(a.disposedDate ?? '') + (Math.abs(a.gain) >= 0.005 ? (a.gain > 0 ? ' (ربح ' : ' (خسارة ') + money(Math.abs(a.gain)) + ')' : '') : a.done ? 'مُهلك بالكامل' : 'قيد الإهلاك ' + _xe(a.monthsDone) + '/' + _xe(a.nM)}</td></tr>`).join('');
     printA4(org, 'سجل الأصول الثابتة والإهلاك', arDate(today()),
       `<table><thead><tr><th>الأصل</th><th>الشراء</th><th>التكلفة</th><th>القسط الشهري</th><th>المجمّع</th><th>القيمة الدفترية</th><th>الحالة</th></tr></thead><tbody>${rows}
       <tr class="tot"><td colspan="2">إجمالي الأصول القائمة</td><td class="n">${money(sum(act, a => a.cost))}</td><td></td><td class="n">${money(sum(act, a => a.accum))}</td><td class="n">${money(sum(act, a => a.book))}</td><td></td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
@@ -1025,7 +1025,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const rows = budRows.map(r => {
       const vtxt = r.variance < 0 ? '(' + money(-r.variance) + ')' : money(r.variance);
       const state = r.a.kind === 'exp' ? (r.over ? 'تجاوز' : 'ضمن الميزانية') : (r.actual + 0.005 >= r.budget ? 'تحقّق الهدف' : 'دون الهدف');
-      return `<tr><td>${_xe(r.a.name)}</td><td class="n">${money(r.budget)}</td><td class="n">${money(r.actual)}</td><td class="n">${vtxt}</td><td class="n">${r.pct == null ? '—' : r.pct + '%'}</td><td>${state}</td></tr>`;
+      return `<tr><td>${_xe(r.a.name)}</td><td class="n">${money(r.budget)}</td><td class="n">${money(r.actual)}</td><td class="n">${vtxt}</td><td class="n">${r.pct == null ? '—' : _xe(r.pct) + '%'}</td><td>${state}</td></tr>`;
     }).join('');
     printA4(org, 'الموازنة التقديرية والانحرافات — شهر ' + bMonth, arDate(today()),
       `<table><thead><tr><th>البند</th><th>الموازنة</th><th>الفعلي</th><th>الفرق</th><th>النسبة</th><th>الحالة</th></tr></thead><tbody>${rows}
@@ -1329,8 +1329,6 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
 
   // ===== v11.2: تصدير للمحاسب — CSV بترميز UTF-8 (يفتح في Excel بالعربية)، يحترم الفترة والفرع =====
-  const csvCell = (v) => { const s = String(v == null ? '' : csvSafe(v));   // v56.94: csvSafe — حقن الصيغ
-    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const toCsv = (rows) => '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
   const dlFile = (name, text) => {
     const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });

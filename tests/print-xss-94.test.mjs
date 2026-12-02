@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildEngine } from './build-engine.mjs';
+import { scanSource, scanRepo } from './html-guard.mjs';
 
 const E = await buildEngine();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -138,32 +139,36 @@ test('القيم غير القياسية للتاريخ (arDate/arDT/dtLocal) ل
   assert.match(E.arDate('2026-11-18'), /2026/);
 });
 
-/* ===== الحارس الثابت: لا قالب HTML يُدرج حقلًا نصيًا معروفًا بلا تهريب ===== */
-const FIELDS = 'title|desc|description|name|note|notes|memo|reason|address|supplierName|supName|custName|customerName|branchName|employeeName|beneficiaryName|categoryName|managerName|varianceReason|label|by|ref|reference|invoiceNo|comment|jobTitle|iban|holder|unitName|equipName|issue|fix|action|appName|transferReferenceNo|closeNote|closedBy|discReason|buyer|seller|phone|email|code|unit|no|poNo|empNo|issuedByName|witnessName|decidedBy';
-const TAG = /<\/?(td|th|tr|div|span|b|h[1-6]|p|li|title|table|small|i|strong)\b/;
-const JSX = /className=|onClick=|key=\{|aria-label=\{|title=\{|style=\{\{|>\{/;   // أسطر JSX: React يهرّب النص بنفسه
-const RAW_TPL = new RegExp('\\$\\{\\s*([A-Za-z_$][\\w$]*(?:\\??\\.[A-Za-z_$][\\w$]*)*\\.(?:' + FIELDS + '))\\s*(?:\\|\\|\\s*\'[^\'`]*\'\\s*)?\\}', 'g');
-const RAW_CAT = new RegExp('\\+\\s*([A-Za-z_$][\\w$]*(?:\\??\\.[A-Za-z_$][\\w$]*)*\\.(?:' + FIELDS + '))\\s*(?=\\+\\s*\'|\\+\\s*"|\\))', 'g');
-const insideEsc = (ln, idx) => { const pre = ln.slice(0, idx); let best = -1; for (const m of pre.matchAll(/\b(?:_xe|escH|esc|e)\(/g)) best = m.index + m[0].length;
-  if (best < 0) return false; let d = 1; for (const ch of pre.slice(best)) { if (ch === '(') d++; else if (ch === ')') d--; if (d === 0) return false; } return d > 0; };
-const rawHits = (text, file = 'x') => { const out = []; text.split('\n').forEach((ln, i) => { if (!TAG.test(ln) || JSX.test(ln)) return;
-  for (const m of ln.matchAll(RAW_TPL)) out.push(file + ':' + (i + 1) + ' ${' + m[1] + '}');
-  for (const m of ln.matchAll(RAW_CAT)) if (!insideEsc(ln, m.index)) out.push(file + ':' + (i + 1) + ' + ' + m[1]); }); return out; };
-
-test('الحارس يكشف الأنماط المعيبة الأصلية ولا يُنذر على المهرَّب أو JSX', () => {
-  assert.equal(rawHits("const rows = list.map(e => `<tr><td>${e.no}</td><td>${e.title}</td>`)").length, 2, 'نمط دفتر اليومية الأصلي');
-  assert.equal(rawHits("map(t => `<tr><td>${t.date}</td><td>${t.desc}</td>`)").length, 1, 'نمط كشف المورد الأصلي (البيان)');
-  assert.equal(rawHits("'<tr><td>' + c.note + '</td></tr>'").length, 1, 'تجميع نصوص');
-  assert.equal(rawHits("`<tr><td>${p.name || '—'}</td>`").length, 1, 'مع قيمة بديلة');
-  assert.equal(rawHits("`<tr><td>${_xe(e.title)}</td><td>${escH(p.name || '—')}</td>`").length, 0, 'المهرَّب لا يُنذر');
-  assert.equal(rawHits("'<div>' + _xe(c.date + ' · ' + c.title + ')') + '</div>'").length, 0, 'داخل _xe( … )');
-  assert.equal(rawHits("<td className=\"x\">{p.name}</td>").length, 0, 'JSX');
+/* ===== الحارس الثابت (AST): كل ${…} داخل قالب HTML مهرَّب أو رقمي أو ثابت أو HTML مفحوص ===== */
+test('حارس AST — اختبار ذاتي: يكشف الأنماط المعيبة ولا يُنذر على الآمن', () => {
+  const bad = (code) => scanSource(code, 't.jsx').hits.length;
+  // الأنماط الأصلية (دفتر اليومية وكشف المورد) والقيم «الرقمية» الخام
+  assert.ok(bad("const f = (list) => list.map(e => `<tr><td>${e.no}</td><td>${e.title}</td>`).join('');") >= 2, 'e.title/e.no خام');
+  assert.equal(bad("const f = (l) => `<td class=\"n\">${l.qty}</td>`;"), 1, 'qty خام');
+  assert.equal(bad("const f = (ly) => `<div>${ly.earned || 0}</div>`;"), 1, 'ولاء خام');
+  assert.equal(bad("const f = (c) => '<tr><td>' + c.note + '</td></tr>';"), 1, 'تجميع نصوص');
+  assert.equal(bad("const f = (a) => `<div>${a.map(x => x.t).join(' · ')}</div>`;"), 1, 'map بلا تهريب');
+  assert.equal(bad("const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`; const g = (p) => row('الاسم', p.name);"), 1, 'وسيط خام لدالة HTML مساعدة');
+  assert.equal(bad("function sig(s) { return '<svg viewBox=\"0 0 ' + s.w + '\"><path d=\"' + s.d + '\"/></svg>'; }"), 2, 'أبعاد/مسار SVG خام');
+  assert.equal(bad("const p = (w, x) => w.document.write(x.html);"), 1, 'مصرف document.write');
+  assert.equal(bad("const p = (ifr, x) => { ifr.srcdoc = x.html; };"), 1, 'مصرف srcdoc');
+  assert.equal(bad("import { printA4 } from './App.jsx'; const p = (org, x) => printA4(org, 't', '', x.body);"), 1, 'جسم printA4 من بيانات');
+  assert.equal(bad("const nm = (x) => x; const f = (a) => `<td>${nm(a.b)}</td>`;"), 1, 'تمرير عبر دالة وسيطة');
+  // الآمن
+  assert.equal(bad("import { _xe, money } from './App.jsx'; const f = (e, r) => `<tr><td>${_xe(e.title)}</td><td class=\"n\">${money(r.v)}</td><td>${(r.n || 0).toFixed(2)}</td><td>${r.a * 2}</td></tr>`;"), 0, 'مهرَّب/رقمي');
+  assert.equal(bad("import { _xe } from './App.jsx'; const row = (k, v) => `<tr><td>${_xe(k)}</td><td>${_xe(v)}</td></tr>`; const g = (p) => row('الاسم', p.name);"), 0, 'مساعد يهرّب معاملاته');
+  assert.equal(bad("import { _xe } from './App.jsx'; const L = { a: 'أ', b: 'ب' }; const f = (list) => `<table>${list.map((x, i) => `<tr><td>${i + 1}</td><td>${L[x.k]}</td><td>${_xe(x.n)}</td></tr>`).join('')}</table>`;"), 0, 'فهرس وخريطة ثابتة');
+  assert.equal(bad("const C = (p) => <td className=\"x\">{p.name}</td>;"), 0, 'JSX يهرّب بنفسه');
+  const pr = scanSource("const f = (x) => `<div>${/* html-safe: سبب موثّق للاستثناء */ x.html}</div>`;", 't.jsx');
+  assert.equal(pr.hits.length, 0); assert.equal(pr.pragmas.length, 1, 'الاستثناء يُعدّ ويُعرض');
+  assert.equal(scanSource("const f = (x) => `<div>${/* html-safe: */ x.html}</div>`;", 't.jsx').hits.length, 1, 'استثناء بلا سبب لا يُقبل');
 });
 
-test('حارس ثابت: لا قالب طباعة في المنصة يُدرج حقلًا نصيًا بلا _xe', () => {
-  const files = ['App.jsx', ...fs.readdirSync(path.join(root, 'mods')).flatMap(d => fs.readdirSync(path.join(root, 'mods', d)).filter(f => f.endsWith('.jsx')).map(f => 'mods/' + d + '/' + f))];
-  const hits = files.flatMap(f => rawHits(fs.readFileSync(path.join(root, f), 'utf8'), f));
-  assert.deepEqual(hits, [], 'حقول نصية بلا تهريب في قوالب HTML:\n' + hits.join('\n'));
+test('حارس AST على المنصة: صفر تعبير غير مثبت الأمان في قوالب HTML، والاستثناءات محدودة وموثقة', () => {
+  const r = scanRepo(root);
+  assert.deepEqual(r.hits, [], 'تعبيرات بلا تهريب في قوالب HTML:\n' + r.hits.join('\n'));
+  assert.ok(r.pragmas.length <= 12, 'استثناءات html-safe جديدة تحتاج مراجعة:\n' + r.pragmas.join('\n'));
+  r.pragmas.forEach(x => assert.match(x, /⟵ html-safe: .{8,}/));
 });
 
 test('عارض المستندات معزول: sandbox بلا allow-scripts، والطباعة داخل الصفحة تنزع المحتوى النشط', () => {
@@ -176,9 +181,59 @@ test('عارض المستندات معزول: sandbox بلا allow-scripts، و�
   assert.match(pb, /docDefang\(new DOMParser\(\)\.parseFromString/, 'printBuild ينقّي المستند قبل نقله لصفحة المنصة');
   assert.doesNotMatch(pb, /innerHTML\s*=\s*doc\.body/, 'لا إعادة تحليل HTML (تحوّر mXSS)');
   assert.match(pb, /document\.importNode\(n, true\)/);
+  assert.match(pb, /docCssSafe\(P\.rest\)/, 'CSS المستند يُنقّى قبل حقنه'); assert.match(pb, /filter\(docFaceSafe\)/); assert.match(pb, /filter\(docPageSafe\)/);
+  assert.doesNotMatch(pb, /st\.textContent = imports/, 'لا @import من المستند في رأس صفحة المنصة');
+  assert.match(app.slice(app.indexOf('function docDefang('), app.indexOf('function docCssSafe(')), /_EP\.getAttributeNames\.call\(el\)[\s\S]*_EP\.removeAttribute\.call\(el, name\)/, 'دوال Element.prototype (ضد DOM clobbering)');
 });
 
+test('docCssSafe/docFaceSafe/docPageSafe: لا :host ولا ::slotted ولا حركات ولا @import ولا محارف هروب', () => {
+  const c = E.docCssSafe(':host{display:block!important;position:fixed} :ho\\st{display:block} ::slotted(*){color:red} #a#a{animation:x 1s!important;transition:all 1s} @keyframes x{from{opacity:0}to{opacity:1}} @import url(http://x/a.css); /*:host*/ .t td{color:#000;padding:4px}');
+  assert.doesNotMatch(c, /:host|slotted|animation|transition|@keyframes|@import|\\/i, c);
+  assert.match(c, /\.t td\{color:#000;padding:4px\}/, 'القواعد العادية تبقى كما هي');
+  assert.equal(E.docFaceSafe("@font-face{font-family:'X';src:url('fonts/a.woff2') format('woff2')}"), true, 'خط محلي نسبي');
+  assert.equal(E.docFaceSafe("@font-face{font-family:'X';src:url(https://evil.test/a.woff2)}"), false, 'خط خارجي');
+  assert.equal(E.docFaceSafe("@font-face{font-family:'X';src:url(data:font/woff2;base64,AAAA)}"), true);
+  assert.equal(E.docPageSafe('@page{size:A4 portrait;margin:10mm;@bottom-center{content:"صفحة " counter(page);font-size:9px}}'), true);
+  assert.equal(E.docPageSafe('@page{margin:0; body>*{display:block}}'), false, 'قاعدة متداخلة');
+  assert.equal(E.docPageSafe('@page{margin:0} #mz-print{display:block}'), false);
+});
+
+test('التوقيع (sigSvg/signDocHtml): قيم sig.s وsig.w/h غير الرقمية تُسقط — لا وسم ولا سمة', () => {
+  const evil = '"/></svg><img src=x onerror=alert(1)><svg>';
+  const sig = { w: '300"><img src=x onerror=alert(2)>', h: { toString: () => '<script>' }, s: [[evil, 1, 2, 3, 4, 5], [10, 20, '30', 40, NaN, 7]] };
+  const svg = E.sigSvg(sig, { width: '150"><script>' });
+  assert.doesNotMatch(svg, /<img|<script|onerror/i, svg);
+  assert.match(svg, /viewBox="0 0 \d+(\.\d+)? \d+(\.\d+)?" width="\d+" height="\d+"/, 'أبعاد رقمية فقط (الافتراضية عند غير الرقمي)');
+  assert.match(svg, /d="M2 3 L4 5 M10 20 L30 40"/, 'النقاط الرقمية فقط — زوج غير رقمي يُسقط');
+  const h = E.signDocHtml({ docType: 'payslip', employeeName: 'موظف', month: '2026-11', status: 'signed', signedAt: '2026-11-01T10:00:00Z', amount: 1, sig }, false);
+  assert.doesNotMatch(h, /<img|<script|onerror=alert/i);
+  assert.equal(E.sigSvg({ s: 'x' }), '', 'بنية غير صالحة ⇒ لا توقيع');
+});
+
+test('قيم «رقمية» نصية: الكمية والولاء في الإيصال والإشعار، وتقرير الوردية، وQR', () => {
+  const o = { no: 'R-1', at: '2026-11-01T10:00:00Z', total: 115, vat: 15, net: 100, lines: [{ name: 'وجبة', qty: IMG, price: 10 }], payments: [{ m: 'cash', amount: 115 }],
+    loyalty: { name: 'عميل', earned: IMG, redeemed: SCR, redeemAmt: 1, balAfter: IMG } };
+  clean(E.posReceiptHtml(ORG, o, { name: 'فرع' }), 'posReceiptHtml qty/loyalty');
+  const r = { no: 'CN-1', at: '2026-11-01T10:00:00Z', refNo: 'R-1', reason: 'other', total: -10, vat: -1.3, net: -8.7, retLines: [{ name: 'وجبة', qty: IMG, amount: 10 }], payments: [{ m: 'cash' }], loyalty: { ded: IMG } };
+  clean(E.posReturnHtml(ORG, r, { name: 'فرع' }), 'posReturnHtml qty/loyalty');
+  const sh = { devName: 'جهاز', dev: 'd1', openedAt: '2026-11-01T08:00:00Z', closedAt: '2026-11-01T20:00:00Z', openingCash: 100, counted: 100, diff: 0 };
+  const z = E.posShiftHtml({ ...ORG, deliveryApps: [{ id: 'a1', n: 'تطبيق ' + IMG }] }, sh, [{ no: 'A1', status: 'paid', total: 10, vat: 1.3, payments: [{ m: 'app', app: 'a1', appName: IMG, amount: 10 }], lines: [] }], { name: 'فرع' }, 'Z');
+  assert.doesNotMatch(z, /<img|<script/i); assert.match(z, /<b>الفرق<\/b>/, 'سطر الفرق عريض كما كان');
+  const q = E.qrSvg('x', { px: '1"><img src=x onerror=alert(1)>', dark: 'red"><script>', light: '#fff' });
+  assert.doesNotMatch(q, /<img|<script/i); assert.match(q, /width="220"/, 'الأبعاد غير الرقمية ⇒ الافتراضي'); assert.match(q, /fill="#111"/);
+});
+
+
 /* ===== CSV / Excel: حقن الصيغ ===== */
+test('csvCell الموحّدة: تحييد ثم اقتباس عند , ; " وسطر جديد — «x,=HYPERLINK» لا تنشق', () => {
+  assert.equal(E.csvCell('x,=HYPERLINK("http://x","a")'), '"x,=HYPERLINK(""http://x"",""a"")"', 'نص بفاصلة: خلية واحدة مقتبسة');
+  assert.equal(E.csvCell('=a,b'), '"\'=a,b"'); assert.equal(E.csvCell('a;b'), '"a;b"'); assert.equal(E.csvCell('a\rb'), '"a\rb"'); assert.equal(E.csvCell('a\nb'), '"a\nb"');
+  assert.equal(E.csvCell(-5), '-5'); assert.equal(E.csvCell('عادي'), 'عادي'); assert.equal(E.csvCell(null), ''); assert.equal(E.csvCell(undefined), '');
+  // كل مصدّرات CSV تستعمل csvCell (لا join خام)
+  for (const f of ['mods/acct/Reports.jsx', 'mods/acct/FinancialReports.jsx', 'mods/acct/IncomeStatement.jsx', 'mods/acct/ReportBuilder.jsx', 'mods/acct/Accounting.jsx']) {
+    const t = fs.readFileSync(path.join(root, f), 'utf8'); assert.match(t, /map\(csvCell\)/, f); assert.doesNotMatch(t, /const csvCell =/, f + ': لا نسخة محلية'); assert.doesNotMatch(t, /\.map\(r => r\.join\(','\)\)/, f); }
+});
+
 test('csvSafe: النص الذي يبدأ بـ = + - @ Tab CR يُسبق بفاصلة عليا، والأرقام والنص الرقمي بلا تغيير', () => {
   assert.equal(E.csvSafe('=HYPERLINK("http://x","a")'), '\'=HYPERLINK("http://x","a")');
   for (const s of ['+cmd', '-2+3', '@SUM(A1)', '\tx', '\rx', '=1+1']) assert.equal(E.csvSafe(s), "'" + s, s);
@@ -206,7 +261,7 @@ test('exportExcel (HTML-xls): الخلايا النصية تُحيَّد وال�
   try { E.exportExcel('t', 'ورقة', ['البيان', 'المبلغ'], [['=HYPERLINK("http://x","a")', -5], [IMG, 3]], { meta: ['=meta'], totals: ['@tot', 1] }); }
   finally { if (saved.document === undefined) delete globalThis.document; else globalThis.document = saved.document; URL.createObjectURL = saved.cou; URL.revokeObjectURL = saved.rou; }
   const html = await blob.text();
-  assert.ok(html.includes('<td class="t">\'=HYPERLINK("http://x","a")</td>'), 'الصيغة نص بفاصلة عليا');
+  assert.ok(html.includes('<td class="t">\'=HYPERLINK(&quot;http://x&quot;,&quot;a&quot;)</td>'), 'الصيغة نص بفاصلة عليا');
   assert.ok(html.includes('<td class="n">-5</td>'), '-5 رقم');
   assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'النص مهرَّب'); assert.doesNotMatch(html, /<img\b/i);
   assert.ok(html.includes("'@tot") && html.includes("'=meta"));

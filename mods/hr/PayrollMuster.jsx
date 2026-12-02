@@ -27,7 +27,7 @@ export function PayrollMuster({ org, ops, me, myBranches, scoped, say }) {
       + `<tr class="grp"><td colspan="2">مجموع ${_xe(g.b.name ?? '')}</td>${cols.map(c => `<td class="n">${money(Math.round(sum(g.rows, c[1]) * 100) / 100)}</td>`).join('')}<td></td></tr>`).join('');
     printA4(org, 'مسير رواتب شهر ' + monthName, rows.length + ' موظف' + (bf ? ' · ' + (brs.find(b => b.id === bf) || {}).name : ' · كل الفروع') + (accrual ? ' · الاستحقاق مُرحّل' : ' · مسودة قبل الترحيل'),
       `<style>@page{size:A4 landscape}table{font-size:10px}td,th{padding:4px 5px}.hd td{background:#FBF4E4;font-weight:800}.grp td{font-weight:700;background:#F7F8FA}</style>
-      <table><thead><tr><th>#</th><th>الموظف</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}<th>الآيبان</th></tr></thead><tbody>${body}
+      <table><thead><tr><th>#</th><th>الموظف</th>${cols.map(c => `<th>${_xe(c[0])}</th>`).join('')}<th>الآيبان</th></tr></thead><tbody>${body}
       <tr class="tot"><td colspan="2">الإجمالي العام</td>${cols.map(c => `<td class="n">${money(T(c[1]))}</td>`).join('')}<td></td></tr></tbody></table>
       <div class="box">الإجمالي = الأساسي + البدلات + الإضافي المعتمد + المكافآت المعتمدة · الصافي = الإجمالي − السلف − الخصومات${gosiOn ? ' − حصة الموظف من التأمينات' : ''}.</div>
       <div class="sign"><div>إعداد الموارد البشرية</div><div>مراجعة المحاسبة</div><div>اعتماد الإدارة</div></div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');

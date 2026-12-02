@@ -3,7 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { FileBarChart, FileText, ChevronDown, Printer, Download, CircleDollarSign, Receipt, TrendingUp, Landmark } from 'lucide-react';
 import { ResponsiveContainer, LineChart, CartesianGrid, XAxis, YAxis, Tooltip, Line } from 'recharts';
 import { A4_CSS, FinancialReports, Kpi, MZ_LOGO_HTML, arDT, arDate, chartTone, countedClosing, exportExcel, isoD, money, openDocWin, short, sum, today } from '../../App.jsx';
-import { csvSafe } from '../../App.jsx';   // v56.94 (إصلاح أمني)
+import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة
 
@@ -45,7 +45,7 @@ export function Reports({ org, ops, me, myBranches, scoped, say, theme }) {
   const exportCsv = () => {
     const head = ['الفرع', 'عدد الإغلاقات', 'الإيراد', 'المصروف', 'الصافي', 'الهامش%', 'نقدي', 'شبكة', 'تطبيقات', 'فروقات الصندوق', 'ض.القيمة المضافة'];
     const body = byBranch.map(b => [b.name, b.n, b.rev.toFixed(2), b.exp.toFixed(2), b.net.toFixed(2), b.margin.toFixed(1), b.cash.toFixed(2), b.card.toFixed(2), b.del.toFixed(2), b.varr.toFixed(2), b.vat.toFixed(2)]);
-    const csv = '\uFEFF' + [head, ...body].map(r => r.map(csvSafe).join(',')).join('\n');   // v56.94: csvSafe — حقن الصيغ
+    const csv = '\uFEFF' + [head, ...body].map(r => r.map(csvCell).join(',')).join('\n');   // v56.94: csvSafe — حقن الصيغ
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url; a.download = `تقرير-الفروع-${from}_${to}.csv`; a.click();
@@ -68,7 +68,7 @@ export function Reports({ org, ops, me, myBranches, scoped, say, theme }) {
     const co = org.company || {};
     const m = (n) => (Math.round((n || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
     const rows = byBranch.map(b => `<tr>
-      <td>${_xe(b.name ?? '')}</td><td class="num">${b.n}</td>
+      <td>${_xe(b.name ?? '')}</td><td class="num">${_xe(b.n)}</td>
       <td class="num brass">${m(b.rev)}</td><td class="num">${m(b.cash)}</td>
       <td class="num">${m(b.card)}</td><td class="num">${m(b.del)}</td>
       <td class="num rose">${m(b.exp)}</td><td class="num mint">${m(b.net)}</td>

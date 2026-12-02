@@ -26,10 +26,10 @@ export function WasteControl({ org, ops, me, commit, commitOrg, say }) {
     return Object.values(G).map(g => ({ ...g, val: Math.round(g.val * 100) / 100, share: total ? Math.round(g.val / total * 1000) / 10 : 0, top: Object.entries(g.reasons).sort((a, b) => b[1] - a[1])[0] })).sort((a, b) => b.val - a.val); };
   const T = by === 'emp' ? grp(m => m.by || '—', m => m.by || '—') : by === 'reason' ? grp(m => m.reason || '—', m => m.reason ? wasteReasonAr(m.reason) : 'بلا سبب (قبل v37.4)') : by === 'item' ? grp(m => m.itemId, m => itN(m.itemId)) : grp(m => m.branchId || '', m => brName(m.branchId));
   const printRep = () => {
-    const tr = T.map(g => `<tr><td>${_xe(g.name ?? '')}</td><td class="n">${g.n}</td><td class="n">${money(g.val)}</td><td class="n">${g.share}%</td><td>${by === 'reason' ? '' : (g.top ? (g.top[0] === '—' ? 'بلا سبب' : _xe(wasteReasonAr(g.top[0]) ?? '')) : '')}</td></tr>`).join('');
+    const tr = T.map(g => `<tr><td>${_xe(g.name ?? '')}</td><td class="n">${_xe(g.n)}</td><td class="n">${money(g.val)}</td><td class="n">${_xe(g.share)}%</td><td>${by === 'reason' ? '' : (g.top ? (g.top[0] === '—' ? 'بلا سبب' : _xe(wasteReasonAr(g.top[0]) ?? '')) : '')}</td></tr>`).join('');
     printA4(org, 'تقرير الهدر', 'آخر ' + days + ' يومًا · الإجمالي ' + money(total),
       `<table><thead><tr><th>${{ emp: 'الموظف', reason: 'السبب', item: 'الصنف', br: 'الفرع' }[by]}</th><th>حالات</th><th>القيمة</th><th>النسبة</th><th>${by === 'reason' ? '' : 'أكثر سبب'}</th></tr></thead><tbody>${tr}</tbody></table>
-      <div class="box">القيمة بالمتوسط المرجّح لحظة التسجيل. سقف الهدر اليومي ${cfg.capPct}% من مبيعات الفرع — أيام التجاوز في الفترة: ${over.length}.</div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+      <div class="box">القيمة بالمتوسط المرجّح لحظة التسجيل. سقف الهدر اليومي ${_xe(cfg.capPct)}% من مبيعات الفرع — أيام التجاوز في الفترة: ${over.length}.</div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   return (
     <div className="grid" style={{ gap: 12 }}>

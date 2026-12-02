@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScanLine, Printer, Check, Trash2, Plus, ChefHat, QrCode, PenLine, List, ClipboardList, X, BarChart3 } from 'lucide-react';
 import { prepWasteStats, itemAvgCosts, printA4, money, arDate, ROLES, normScan, Field, Kpi, Modal, PREP_ST, WASTE_REASONS, nowISO, prepBatchState, prepItemOf, prepShelfH, q3, submitWaste, today, uid, whName } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -57,26 +58,26 @@ export async function labelDoc(batches, copies, show, sizeId) {
   const svgOf = (code) => { const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     JsBarcode(el, code, { format: 'CODE128', width: 1.5, height: 34, displayValue: true, fontSize: 11, margin: 0, textMargin: 1 }); return el.outerHTML; };
   const one = (b) => `<div class="lb"><div class="t"><b>${esc(b.name)}</b><span>${esc(q3(b.qty))} ${esc(b.unit)}</span></div>
-    <div class="d">${sh.made ? `<span>إنتاج: <b dir="ltr">${esc(fmtDT(b.madeAt))}</b></span>` : ''}${sh.exp ? `<span>انتهاء: <b dir="ltr">${esc(fmtDT(b.expAt))}</b></span>` : ''}${sh.by && b.by ? `<span>أعدّه: <b>${esc(b.by)}</b></span>` : ''}</div><div class="bc">${svgOf(b.code)}</div></div>`;
-  const html = batches.flatMap(b => Array.from({ length: Math.max(1, Math.min(50, Number(copies) || 1)) }, () => one(b))).join('');
-  return { z, doc: `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>ملصقات التحضير</title><style>${labelCss(z)}</style></head><body data-size="${z.id}">${z.sheet ? '<div class="sheet">' + html + '</div>' : html}` };
+    <div class="d">${sh.made ? `<span>إنتاج: <b dir="ltr">${esc(fmtDT(b.madeAt))}</b></span>` : ''}${sh.exp ? `<span>انتهاء: <b dir="ltr">${esc(fmtDT(b.expAt))}</b></span>` : ''}${sh.by && b.by ? `<span>أعدّه: <b>${esc(b.by)}</b></span>` : ''}</div><div class="bc">${/* html-safe: SVG يولّده JsBarcode في DOM ويُسلسَل بـ outerHTML (المتصفح يهرّب) */ svgOf(b.code)}</div></div>`;
+  const n = Math.max(1, Math.min(50, Number(copies) || 1)); const html = batches.map(b => one(b).repeat(n)).join('');
+  return { z, doc: `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>ملصقات التحضير</title><style>${/* html-safe: CSS أرقام من مقاسات LABEL_SIZES الثابتة */ labelCss(z)}</style></head><body data-size="${_xe(z.id)}">${z.sheet ? '<div class="sheet">' + html + '</div>' : html}` };
 }
 export async function printPrepLabels(batches, copies, say, show, sizeId) {
   const { z, doc } = await labelDoc(batches, copies, show, sizeId); keepLabelSize(z.id);
   const w = window.open('', '_blank', 'width=' + (z.sheet ? 820 : 420) + ',height=' + (z.sheet ? 900 : 360)); if (!w) { say && say('اسمح بالنوافذ المنبثقة للطباعة', 'no'); return false; }
-  w.document.write(doc + '<script>window.onload=function(){window.print();}</script></body></html>');
+  w.document.write(/* html-safe: doc تبنيه labelDoc بقالب مفحوص */ doc + '<script>window.onload=function(){window.print();}</script></body></html>');
   w.document.close(); return true;
 }
 
 /** معاينة حيّة للملصق بالمقاس المختار (ملصق واحد) */
 function LabelPreview({ b, show, size }) {
   const [doc, setDoc] = useState(''); const z = LABEL_SIZES.find(x => x.id === size) || LABEL_SIZES[0];
-  useEffect(() => { let on = true; labelDoc([b], 1, show, z.sheet ? { ...z, sheet: false } : z).then(r => { if (on) setDoc(r.doc + '</body></html>'); }); return () => { on = false; }; }, [b.by, show.by, b.code, b.madeAt, b.expAt, show.made, show.exp, size]); // eslint-disable-line
+  useEffect(() => { let on = true; labelDoc([b], 1, show, z.sheet ? { ...z, sheet: false } : z).then(r => { if (on) setDoc(/* html-safe: doc تبنيه labelDoc بقالب مفحوص */ r.doc + '</body></html>'); }); return () => { on = false; }; }, [b.by, show.by, b.code, b.madeAt, b.expAt, show.made, show.exp, size]); // eslint-disable-line
   const wPx = Math.round(z.w * 3.78), hPx = Math.round(z.h * 3.78), sc = Math.min(1.6, 300 / wPx);
   return (<div style={{ margin: '4px 0 10px' }} data-lbpreview={z.id}>
     <div className="lbl" style={{ marginBottom: 4 }}>معاينة الملصق{z.sheet ? ' (ملصق واحد من الورقة)' : ''}</div>
     <div style={{ width: wPx * sc, height: hPx * sc, border: '1px dashed var(--line)', borderRadius: 4, background: '#fff', overflow: 'hidden', direction: 'ltr' }}>
-      {doc && <iframe title="معاينة الملصق" srcDoc={doc} style={{ width: wPx, height: hPx, maxWidth: 'none', border: 0, transform: 'scale(' + sc + ')', transformOrigin: '0 0', pointerEvents: 'none' }} />}
+      {doc && <iframe title="معاينة الملصق" srcDoc={/* html-safe: من labelDoc (مفحوص) */ doc} sandbox="" style={{ width: wPx, height: hPx, maxWidth: 'none', border: 0, transform: 'scale(' + sc + ')', transformOrigin: '0 0', pointerEvents: 'none' }} />}
     </div></div>);
 }
 
@@ -338,7 +339,7 @@ export function PrepWasteReport({ org, ops, brs, central, say }) {
   const val = S.hasValue && central;
   const quick = [['اليوم', td, td], ['هذا الشهر', m0, td], ['الشهر الماضي', dayStr(pm), dayStr(pmEnd)]];
   const print = () => {
-    const rows = S.rows.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${q3(r.made)} ${esc(r.unit)}</td><td class="n">${q3(r.waste)} ${esc(r.unit)}</td><td class="n">${r.pct == null ? '—' : r.pct + '%'}</td><td>${esc(WASTE_REASONS[r.topReason] || '')}</td>${val ? `<td class="n">${money(r.value)}</td>` : ''}</tr>`).join('');
+    const rows = S.rows.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${q3(r.made)} ${esc(r.unit)}</td><td class="n">${q3(r.waste)} ${esc(r.unit)}</td><td class="n">${r.pct == null ? '—' : _xe(r.pct) + '%'}</td><td>${esc(WASTE_REASONS[r.topReason] || '')}</td>${val ? `<td class="n">${money(r.value)}</td>` : ''}</tr>`).join('');
     printA4(org, 'تقرير هدر التحضير', (P.br ? bn(P.br) : 'كل الفروع') + ' · ' + arDate(P.from) + ' — ' + arDate(P.to),
       `<table><thead><tr><th>التحضيرة</th><th>المحضَّر</th><th>المتلَف</th><th>نسبة الهدر</th><th>أكثر سبب</th>${val ? '<th>القيمة</th>' : ''}</tr></thead><tbody>${rows}
       ${val ? `<tr class="tot"><td colspan="5">إجمالي قيمة الهدر</td><td class="n">${money(S.totals.value)}</td></tr>` : ''}</tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');

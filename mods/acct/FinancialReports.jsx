@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { FileText, Download, FileBarChart, Receipt, TrendingUp, TrendingDown, Wallet } from 'lucide-react';
 import { Kpi, NUM_FACE, arDate, computeIncome, exportExcel, money, openDocWin, printIncomeA4, sum, today, buildAccounting, acctActivity, isLayout, DocLink } from '../../App.jsx';
-import { csvSafe } from '../../App.jsx';   // v56.94 (إصلاح أمني)
+import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 
@@ -54,7 +54,7 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
       ['ض.ق.م المستحقة', -data.vatDue], ['صافي الربح بعد الضريبة', data.netAfterVat],
       ['فروقات الصندوق', data.cashVariance]
     ];
-    const csv = '\uFEFF' + rows.map(r => r.map(csvSafe).join(',')).join('\n');   // v56.94: csvSafe — حقن الصيغ
+    const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\n');   // v56.94: csvSafe — حقن الصيغ
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = `قائمة-الدخل-${range.type}-${range.label}.csv`; a.click();
     URL.revokeObjectURL(url);

@@ -284,7 +284,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   </>);
   // v41.1 — بطاقة السعرات للمنيو: الأصناف المتاحة للبيع بسعرها وسعراتها؛ الناقص يُذكر ولا يُطبع رقمًا
   const printKcal = () => { const ps = products.filter(p => !p.posOff); const rows = ps.map(p => { const K = productKcal(org, p);
-      return `<tr><td>${_xe(p.name ?? '')}</td><td class="n">${money(p.sellPrice)}</td><td class="n"><b>${K.kcal != null ? K.kcal + ' سعرة' : '—'}</b></td><td style="font-size:10px">${K.kcal != null ? (K.src === 'declared' ? 'معتمدة من مختبر' : 'محسوبة من الوصفة') : 'ناقصة: ' + _xe(K.miss.join('، '))}</td></tr>`; }).join('');
+      return `<tr><td>${_xe(p.name ?? '')}</td><td class="n">${money(p.sellPrice)}</td><td class="n"><b>${K.kcal != null ? _xe(K.kcal) + ' سعرة' : '—'}</b></td><td style="font-size:10px">${K.kcal != null ? (K.src === 'declared' ? 'معتمدة من مختبر' : 'محسوبة من الوصفة') : 'ناقصة: ' + _xe(K.miss.join('، '))}</td></tr>`; }).join('');
     const miss = ps.filter(p => productKcal(org, p).kcal == null).length;
     printA4(org, 'السعرات الحرارية للأصناف', ps.length + ' صنف' + (miss ? ' · ' + miss + ' بسعرات ناقصة — أكملها قبل عرضها في القائمة' : ' · مكتملة'),
       `<table><thead><tr><th>الصنف</th><th>السعر</th><th>السعرات الحرارية</th><th>المصدر</th></tr></thead><tbody>${rows}</tbody></table>

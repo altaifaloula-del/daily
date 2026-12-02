@@ -43,10 +43,10 @@ export function CashierBook({ org, ops, me, myBranches, scoped }) {
   const riskAr = { high: 'يحتاج مراجعة', mid: 'متابعة', ok: 'سليم' };
   const P = sel && people.find(p => p.name === sel);
   const printBook = () => {
-    const rows = people.map(p => `<tr><td>${_xe(p.name ?? '')}</td><td>${_xe(p.branches.join('، '))}</td><td class="n">${p.shifts}</td><td class="n">${p.closings}</td><td class="n">${money(p.sales)}</td><td class="n">${p.defN}</td><td class="n ${p.defT < 0 ? 'neg' : ''}">${p.defT ? '(' + money(-p.defT) + ')' : '—'}</td><td class="n">${p.rate}%</td><td>${riskAr[p.risk]}</td></tr>`).join('');
+    const rows = people.map(p => `<tr><td>${_xe(p.name ?? '')}</td><td>${_xe(p.branches.join('، '))}</td><td class="n">${_xe(p.shifts)}</td><td class="n">${_xe(p.closings)}</td><td class="n">${money(p.sales)}</td><td class="n">${_xe(p.defN)}</td><td class="n ${p.defT < 0 ? 'neg' : ''}">${p.defT ? '(' + money(-p.defT) + ')' : '—'}</td><td class="n">${_xe(p.rate)}%</td><td>${riskAr[p.risk]}</td></tr>`).join('');
     printA4(org, 'سجل الكاشير', 'آخر ' + days + ' يومًا · حد العجز ' + money(dcf.max),
       `<table><thead><tr><th>الكاشير</th><th>الفروع</th><th>ورديات</th><th>إغلاقات</th><th>مبيعات الورديات</th><th>حالات عجز</th><th>إجمالي العجز</th><th>نسبة العجز</th><th>التقييم</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="box">نسبة العجز = حالات العجز ÷ كل الورديات والإغلاقات المسجّلة باسمه. «يحتاج مراجعة» = ${dcf.repeat} حالات عجز أو أكثر بنسبة ≥ 30%، أو عجز فوق الحد.</div>`) || 0;
+      <div class="box">نسبة العجز = حالات العجز ÷ كل الورديات والإغلاقات المسجّلة باسمه. «يحتاج مراجعة» = ${_xe(dcf.repeat)} حالات عجز أو أكثر بنسبة ≥ 30%، أو عجز فوق الحد.</div>`) || 0;
   };
   return (
     <div className="grid" style={{ gap: 12 }}>

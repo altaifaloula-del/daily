@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { TrendingUp, Printer } from 'lucide-react';
 import { Kpi, arDate, invTurnover, money, ppvReport, printA4, today } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
@@ -20,8 +21,8 @@ export function TurnoverPpv({ org, ops }) {
   const print = () => {
     const per = arDate(from) + ' — ' + arDate(to);
     const body = tab === 'turn'
-      ? `<table><thead><tr><th>الصنف</th><th>أول الفترة</th><th>آخر الفترة</th><th>المستهلك</th><th>تكلفة الاستهلاك</th><th>متوسط المخزون</th><th>الدوران</th><th>أيام التغطية</th></tr></thead><tbody>${T.rows.map(r => `<tr><td>${esc(r.name)}${r.idle ? ' (راكد)' : ''}</td><td class="n">${q(r.openQ)}</td><td class="n">${q(r.closeQ)}</td><td class="n">${q(r.useQ)} ${esc(r.unit)}</td><td class="n">${money(r.use)}</td><td class="n">${money(r.avgInv)}</td><td class="n">${r.turn ?? '—'}</td><td class="n">${r.days ?? '—'}</td></tr>`).join('')}</tbody></table>`
-      : `<table><thead><tr><th>الصنف</th><th>التاريخ</th><th>المرجع</th><th>السعر السابق</th><th>السعر</th><th>الفرق %</th><th>الكمية</th><th>أثر الفرق</th></tr></thead><tbody>${P.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.date)}</td><td>${esc(l.ref)}</td><td class="n">${money(l.prevUnit)}</td><td class="n">${money(l.unit)}</td><td class="n">${l.pct}%</td><td class="n">${q(l.qty)}</td><td class="n">${sgn(l.value)}</td></tr>`).join('')}</tbody></table>`;
+      ? `<table><thead><tr><th>الصنف</th><th>أول الفترة</th><th>آخر الفترة</th><th>المستهلك</th><th>تكلفة الاستهلاك</th><th>متوسط المخزون</th><th>الدوران</th><th>أيام التغطية</th></tr></thead><tbody>${T.rows.map(r => `<tr><td>${esc(r.name)}${r.idle ? ' (راكد)' : ''}</td><td class="n">${q(r.openQ)}</td><td class="n">${q(r.closeQ)}</td><td class="n">${q(r.useQ)} ${esc(r.unit)}</td><td class="n">${money(r.use)}</td><td class="n">${money(r.avgInv)}</td><td class="n">${_xe(r.turn ?? '—')}</td><td class="n">${_xe(r.days ?? '—')}</td></tr>`).join('')}</tbody></table>`
+      : `<table><thead><tr><th>الصنف</th><th>التاريخ</th><th>المرجع</th><th>السعر السابق</th><th>السعر</th><th>الفرق %</th><th>الكمية</th><th>أثر الفرق</th></tr></thead><tbody>${P.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.date)}</td><td>${esc(l.ref)}</td><td class="n">${money(l.prevUnit)}</td><td class="n">${money(l.unit)}</td><td class="n">${_xe(l.pct)}%</td><td class="n">${q(l.qty)}</td><td class="n">${sgn(l.value)}</td></tr>`).join('')}</tbody></table>`;
     printA4(org, tab === 'turn' ? 'دوران المخزون' : 'فروق أسعار الشراء', per, body);
   };
   return (
