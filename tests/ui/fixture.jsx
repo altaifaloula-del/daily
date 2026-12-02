@@ -78,7 +78,7 @@ function Live() {
     setO2(nx); return true; } catch (e) { window.lastErr = e.message; return false; } };
   const commitOrg = async (fn, log) => { try { const nx = fn(JSON.parse(JSON.stringify(g))); setG(nx); if (log) (window.__orgLog = window.__orgLog || []).push(log); return true; } catch (e) { window.lastErr = e.message; return false; } };
   const myB = ME[who].branchId ? B.filter(x => x.id === ME[who].branchId) : B;   // فريق الفرع يرى فرعه فقط
-  const ov = M.fiLive(o);   // v56.79: كما ops في PlatformApp — الملغى خارج الشاشات (بلا ملغى المرجع نفسه)
+  const ov = window.__rawOps ? o : M.fiLive(o);   // v56.95: window.__rawOps يمرّر الملف كاملًا (بالملغى) لاختبار أن الشاشة نفسها تستبعده · v56.79: كما ops في PlatformApp — الملغى خارج الشاشات (بلا ملغى المرجع نفسه)
   const P = { ...base, pulse: pu, myBranches: myB, branches: myB, org: g, ops: ov, scoped: ov, me: ME[who], commit, commitOrg, invIntent: hv ? { v: hv, ts: 1 } : null, acctIntent: a === 'Accounting' && hv ? { v: hv, ts: 1 } : null };
   return React.createElement(React.Fragment, null, React.createElement(M[a], { key: who, ...P, ...(a === 'Hub' ? { hubId: hv.split(':')[0], view: hv.split(':')[1] } : {}) }),
     React.createElement(M.DocPeekHost, { org: g, ops: o }), React.createElement(M.VoiceSearchHost, { lang: 'ar' }));   // v47.5 المضيفان العامّان كما في القشرة

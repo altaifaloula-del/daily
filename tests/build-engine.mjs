@@ -87,7 +87,9 @@ export const ENGINE_EXPORTS = ['invDelUnlink', 'invDelUnlinkTxt', 'invHasStockLi
   'HRD_KINDS', 'HRD_KIND_AR', 'HRD_WHY_AR', 'HRD_FIX_AR', 'HRD_REASON_MSG', 'hrdMonthOf', 'hrMonthFrozen', 'hrdMsg', 'hrDelHeld', 'hrDelHeldFn', 'hrDelBlock', 'hrDelMsg', 'nowISO',
   'HRD_MARK_MSG', 'hrdMonthsOf', 'hrMarkWant', 'syncHrMarks', 'attMs', 'attMin', 'attToday', 'attIndex', 'attEvsOn', 'attEmpDays', 'attShiftDay', 'attSpan', 'attNextType', 'ATT_MAX_MS', 'OPSH_GEO_M', 'opshAttData', 'ATT_REVIEW_MS', 'attKioskPlan', 'attLongOuts', 'HRD_EDIT', 'hrCentralOf', 'hrMarkBackfillPlan', 'hrMarkBackfillApply', 'hrMarkSame', 'FI_VOID_KEY', 'fiVoidLbl', 'hrEmpStats', 'hrAttendanceDetail',
   // v56.81 — محرك مكافأة نهاية الخدمة (eosb-core.js) وربطه بالمخصص والتسوية
-  'eosAccrualLines', 'eosLeaveDaysAt', 'eosProvOffBlock', 'EOS_AGREE_APPROVERS', 'eosAgreeNeeds', 'eosAgreeState', 'eosAgreeCanApprove', 'lvRequired', 'lvState', 'lvAccrualLines', 'eosAccrualCompare', 'eosLastAsOf', 'eosTrueUpPlan', 'eosSettle', 'eosLegacySettle', 'eosCtx', 'eosbCfg', 'eosbCalc', 'eosbProvisionAt', 'eosbService', 'eosbWage', 'eosbFull', 'eosbUnpaidExcluded', 'eosbReason', 'eosbRuleset', 'eosbYmdTxt', 'EOSB_REASONS', 'EOSB_RULESETS', 'EOSB_WAGE_PARTS', 'EOSB_METHODS', 'EOSB_VER'];
+  'eosAccrualLines', 'eosLeaveDaysAt', 'eosProvOffBlock', 'EOS_AGREE_APPROVERS', 'eosAgreeNeeds', 'eosAgreeState', 'eosAgreeCanApprove', 'lvRequired', 'lvState', 'lvAccrualLines', 'eosAccrualCompare', 'eosLastAsOf', 'eosTrueUpPlan', 'eosSettle', 'eosLegacySettle', 'eosCtx', 'eosbCfg', 'eosbCalc', 'eosbProvisionAt', 'eosbService', 'eosbWage', 'eosbFull', 'eosbUnpaidExcluded', 'eosbReason', 'eosbRuleset', 'eosbYmdTxt', 'EOSB_REASONS', 'EOSB_RULESETS', 'EOSB_WAGE_PARTS', 'EOSB_METHODS', 'EOSB_VER',
+  // v56.95 — بطاقة رصيد المورد (قرار المالك 2026-12-02)
+  'supBalOn', 'supBalOf', 'closingInvoices', 'morningData'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

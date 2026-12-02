@@ -2742,6 +2742,40 @@ function closingInvoices(org, ops) {
   return out;
 }
 
+/* v56.95 (قرار المالك 2026-12-02) — بطاقة رصيد المورد عند عرض فواتيره. معطّلة افتراضيًا: org.purchaseCfg.supBal === true.
+   لا معادلة رصيد جديدة — تجميع لدوال قائمة فقط:
+   • «رصيد المورد في الدفاتر» = p.balance من buildPartners (دفتر الشركاء الفرعي لذمم الموردين: الرصيد الافتتاحي، الفواتير وسداداتها، الإشعارات الدائنة،
+     مشتريات الورديات الآجلة وسداداتها، السداد المركزي، القيود اليدوية، والسندات «على الحساب») — الرقم نفسه في «أعمار الموردين ← كشف حساب» وبطاقة الجهة.
+   • الفواتير المفتوحة ومتبقيها كما في ملخّص الصباح حرفيًا: المخزّنة invOpenRem(invRemCtx) + فواتير الورديات closingInvoices ناقص سدادها المركزي (refId)،
+     و«متأخرة» = الاستحقاق قبل اليوم، و«مستحقة الآن» = من اليوم حتى 7 أيام (نافذة «تستحق خلال 7 أيام» في فواتير الموردين وملخّص الصباح).
+   • الفرق بين الرصيد ومجموع المفتوح يُفسَّر من حركات الكشف نفسها: الرصيد الافتتاحي (src open)، والسندات غير الموزّعة (src cv)، والإشعارات الدائنة
+     غير المطبّقة على فاتورة (بلا appliesTo)، والباقي «حركات أخرى» يُراجع في كشف الحساب. */
+const supBalOn = (org) => !!(org && org.purchaseCfg && typeof org.purchaseCfg === 'object' && org.purchaseCfg.supBal === true);
+function supBalOf(org, ops, supId, day, parts) {
+  if (!supId) return null;
+  const p = (parts || buildPartners(org, ops)).find(x => x.type === 'supplier' && x.id === supId); if (!p) return null;
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100; const td = String(day || today()).slice(0, 10);
+  const rc = invRemCtx(ops);
+  const cPaid = (refId) => sum((fiLive(ops).closingInvPays || []).filter(x => x.refId === refId), x => x.amount);   // v56.95 (قرار المالك): السداد المركزي الملغى لا يُخصم — كما invRemCtx وbuildPartners والقيود (fiLive)
+  const docs = [
+    ...(ops.invoices || []).filter(i => i.supplierId === supId && (Number(i.amount) || 0) > 0 && !i.creditNote).map(i => ({ id: i.id, no: i.invoiceNo || '', date: String(i.date || '').slice(0, 10), due: String(i.dueDate || '').slice(0, 10), rem: invOpenRem(i, rc), source: 'stored' })),
+    ...closingInvoices(org, ops).filter(v => v.supplierId === supId).map(v => ({ id: v.id, no: v.invoiceNo || '', date: String(v.date || '').slice(0, 10), due: String(v.dueDate || '').slice(0, 10), rem: Math.max(0, r2(v.amount - cPaid(v.id))), source: 'closing' }))
+  ].filter(x => x.rem > 0.004).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.date.localeCompare(b.date) || String(a.no).localeCompare(String(b.no)));
+  const in7 = (() => { const d = new Date(td + 'T00:00:00'); d.setDate(d.getDate() + 7); return isoD(d); })();
+  const grp = { overdue: [], dueNow: [], later: [], noDue: [] };
+  docs.forEach(x => grp[!x.due ? 'noDue' : x.due < td ? 'overdue' : x.due <= in7 ? 'dueNow' : 'later'].push(x));
+  const tot = (a) => r2(sum(a, x => x.rem));
+  const ledger = r2(p.balance), openTot = tot(docs), diff = r2(ledger - openTot);
+  const opening = r2(sum(p.txns.filter(t => t.src === 'open'), t => (t.credit || 0) - (t.debit || 0)));
+  const unalloc = r2(sum(p.txns.filter(t => t.src === 'cv'), t => (t.debit || 0) - (t.credit || 0)));
+  const cnFree = r2(sum((ops.invoices || []).filter(i => i.supplierId === supId && (Number(i.amount) || 0) < 0 && !(i.creditNote && i.appliesTo)), i => -i.amount));
+  const other = r2(diff - opening + unalloc + cnFree);
+  return { key: p.key, id: p.id, name: p.name, ledger, openTot, diff, opening, unalloc, cnFree, other, day: td, in7,
+    overdue: tot(grp.overdue), dueNow: tot(grp.dueNow), later: tot(grp.later), noDue: tot(grp.noDue),
+    n: { overdue: grp.overdue.length, dueNow: grp.dueNow.length, later: grp.later.length, noDue: grp.noDue.length, open: docs.length }, docs };
+}
+export { supBalOn, supBalOf, morningData };   // v56.95: morningData للاختبار (السداد المركزي الملغى)
+
 // الرقم التالي المتاح لنوع شريك — لتثبيته على البطاقة عند الإنشاء
 function nextPartnerCode(parts, type) {
   let max = 0;
@@ -4714,7 +4748,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.94';
+const APP_VER = 'v56.95';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -15877,7 +15911,7 @@ function morningData(org, ops, me, myBranches, scoped, day) {
   if (can('purchasing')) {
     const central = R.scope !== 'own';
     const rc = invRemCtx(ops); const invRem = (i) => invOpenRem(i, rc);   // v56.67 (قرار المجلس 9) المعادلة الموحّدة
-    const cPaid = (refId) => sum((ops.closingInvPays || []).filter(x => x.refId === refId), x => x.amount);
+    const cPaid = (refId) => sum((fiLive(ops).closingInvPays || []).filter(x => x.refId === refId), x => x.amount);   // v56.95 (قرار المالك): الملغى لا يُخصم (fiLive)
     const all = [
       ...(ops.invoices || []).filter(i => ids.has(i.branchId) || (!i.branchId && central)).map(i => ({ no: i.invoiceNo || '', sup: i.supplierName || '', due: i.dueDate || '', rem: invRem(i) })),
       ...closingInvoices(org, ops).filter(v => ids.has(v.branchId)).map(v => ({ no: v.invoiceNo || '', sup: v.supplierName || '', due: v.dueDate || '', rem: Math.max(0, r2(v.amount - cPaid(v.id))) }))
