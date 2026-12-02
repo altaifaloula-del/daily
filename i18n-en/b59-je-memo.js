@@ -7,6 +7,7 @@ const EN_ = {
 "مركز تكلفة السطر": "Line cost center",
 "فرع القيد (افتراضي)": "Entry branch (default)",
 "بيان السطر": "Line description",
+"سطور الأصول والالتزامات وحقوق الملكية تتبع فرع القيد": "Asset, liability and equity lines follow the entry branch",
 "بيان السطر (اختياري)": "Line description (optional)",
 "سيُخفى رقم شخصي في هذا البيان عند الحفظ (يبقى آخر 4 أرقام)": "A personal number in this description will be masked on save (the last 4 digits stay)",
 "سيُخفى رقم شخصي في بيان هذا السطر عند الحفظ (يبقى آخر 4 أرقام)": "A personal number in this line description will be masked on save (the last 4 digits stay)",
