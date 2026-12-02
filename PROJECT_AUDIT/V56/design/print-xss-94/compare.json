@@ -1,0 +1,3528 @@
+[
+ {
+  "doc": "cash_pv_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    300,
+    0
+   ],
+   [
+    1440,
+    300,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "سند صرف — PV-000001",
+   "سند صرف — PV-000001"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x904) bbox 232x11+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "cash_pv_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    759
+   ],
+   [
+    390,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    300,
+    0
+   ],
+   [
+    390,
+    300,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "سند صرف — PV-000001",
+   "سند صرف — PV-000001"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (390x848) bbox 232x11+0+0",
+  "printPx": "0 px (390x844)"
+ },
+ {
+  "doc": "cash_pv_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    300,
+    0
+   ],
+   [
+    1440,
+    300,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Payment voucher — PV-000001",
+   "Payment voucher — PV-000001"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x904) bbox 232x11+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "cash_pv_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    759
+   ],
+   [
+    390,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    300,
+    0
+   ],
+   [
+    390,
+    300,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Payment voucher — PV-000001",
+   "Payment voucher — PV-000001"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (390x848) bbox 232x11+0+0",
+  "printPx": "0 px (390x844)"
+ },
+ {
+  "doc": "closing_a4_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    978
+   ],
+   [
+    1440,
+    978
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    978,
+    0
+   ],
+   [
+    1440,
+    978,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "تقرير الإغلاق - فرع تجريبي - 2026-11-18",
+   "تقرير الإغلاق - فرع تجريبي - 2026-11-18"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (1440x1030)",
+  "printPx": "0 px (1440x978)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (496x702)"
+ },
+ {
+  "doc": "closing_a4_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    1004
+   ],
+   [
+    390,
+    1004
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    1004,
+    0
+   ],
+   [
+    390,
+    1004,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "تقرير الإغلاق - فرع تجريبي - 2026-11-18",
+   "تقرير الإغلاق - فرع تجريبي - 2026-11-18"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x1093)",
+  "printPx": "0 px (390x1004)"
+ },
+ {
+  "doc": "closing_a4_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    978
+   ],
+   [
+    1440,
+    978
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    978,
+    0
+   ],
+   [
+    1440,
+    978,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "تقرير الإغلاق - فرع تجريبي - 2026-11-18",
+   "تقرير الإغلاق - فرع تجريبي - 2026-11-18"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (1440x1030)",
+  "printPx": "0 px (1440x978)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (496x702)"
+ },
+ {
+  "doc": "closing_a4_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    1004
+   ],
+   [
+    390,
+    1004
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    1004,
+    0
+   ],
+   [
+    390,
+    1004,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "تقرير الإغلاق - فرع تجريبي - 2026-11-18",
+   "تقرير الإغلاق - فرع تجريبي - 2026-11-18"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x1093)",
+  "printPx": "0 px (390x1004)"
+ },
+ {
+  "doc": "closing_rcpt80_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    280,
+    501,
+    0
+   ],
+   [
+    280,
+    501,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "إيصال إغلاق فرع تجريبي",
+   "إيصال إغلاق فرع تجريبي"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (1440x904)",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (510x660)"
+ },
+ {
+  "doc": "closing_rcpt80_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    759
+   ],
+   [
+    390,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    280,
+    501,
+    0
+   ],
+   [
+    280,
+    501,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "إيصال إغلاق فرع تجريبي",
+   "إيصال إغلاق فرع تجريبي"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x848)",
+  "printPx": "0 px (390x844)"
+ },
+ {
+  "doc": "closing_rcpt80_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    280,
+    501,
+    0
+   ],
+   [
+    280,
+    501,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "إيصال إغلاق فرع تجريبي",
+   "إيصال إغلاق فرع تجريبي"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (1440x904)",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (510x660)"
+ },
+ {
+  "doc": "closing_rcpt80_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    759
+   ],
+   [
+    390,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    280,
+    501,
+    0
+   ],
+   [
+    280,
+    501,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "إيصال إغلاق فرع تجريبي",
+   "إيصال إغلاق فرع تجريبي"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x848)",
+  "printPx": "0 px (390x844)"
+ },
+ {
+  "doc": "income_a4_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    960
+   ],
+   [
+    1440,
+    960
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    960,
+    0
+   ],
+   [
+    1440,
+    960,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "قائمة الدخل - نوفمبر 2026",
+   "قائمة الدخل - نوفمبر 2026"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (1440x1012)",
+  "printPx": "0 px (1440x960)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (496x702)"
+ },
+ {
+  "doc": "income_a4_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    970
+   ],
+   [
+    390,
+    970
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    970,
+    0
+   ],
+   [
+    390,
+    970,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "قائمة الدخل - نوفمبر 2026",
+   "قائمة الدخل - نوفمبر 2026"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x1059)",
+  "printPx": "0 px (390x970)"
+ },
+ {
+  "doc": "income_a4_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    960
+   ],
+   [
+    1440,
+    960
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    960,
+    0
+   ],
+   [
+    1440,
+    960,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "قائمة الدخل - نوفمبر 2026",
+   "قائمة الدخل - نوفمبر 2026"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (1440x1012)",
+  "printPx": "0 px (1440x960)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (496x702)"
+ },
+ {
+  "doc": "income_a4_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    970
+   ],
+   [
+    390,
+    970
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    970,
+    0
+   ],
+   [
+    390,
+    970,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "قائمة الدخل - نوفمبر 2026",
+   "قائمة الدخل - نوفمبر 2026"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x1059)",
+  "printPx": "0 px (390x970)"
+ },
+ {
+  "doc": "jr_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    707,
+    0
+   ],
+   [
+    1440,
+    707,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "دفتر اليومية",
+   "دفتر اليومية"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x904) bbox 232x11+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "jr_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    1636
+   ],
+   [
+    390,
+    1636
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    1454,
+    0
+   ],
+   [
+    390,
+    1454,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "دفتر اليومية",
+   "دفتر اليومية"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "415 px (390x1693) bbox 225x7+0+0",
+  "printPx": "0 px (390x1464)"
+ },
+ {
+  "doc": "jr_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    707,
+    0
+   ],
+   [
+    1440,
+    707,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Journal",
+   "Journal"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x904) bbox 232x11+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "jr_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    1636
+   ],
+   [
+    390,
+    1636
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    1454,
+    0
+   ],
+   [
+    390,
+    1454,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Journal",
+   "Journal"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "415 px (390x1693) bbox 225x7+0+0",
+  "printPx": "0 px (390x1464)"
+ },
+ {
+  "doc": "payslip_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    698,
+    0
+   ],
+   [
+    1440,
+    698,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "قسيمة راتب - أحمد علي - نوفمبر 2026",
+   "قسيمة راتب - أحمد علي - نوفمبر 2026"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (1440x904)",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (496x702)"
+ },
+ {
+  "doc": "payslip_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    762
+   ],
+   [
+    390,
+    762
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    698,
+    0
+   ],
+   [
+    390,
+    698,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "قسيمة راتب - أحمد علي - نوفمبر 2026",
+   "قسيمة راتب - أحمد علي - نوفمبر 2026"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x851)",
+  "printPx": "0 px (390x844)"
+ },
+ {
+  "doc": "payslip_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    698,
+    0
+   ],
+   [
+    1440,
+    698,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "قسيمة راتب - أحمد علي - نوفمبر 2026",
+   "قسيمة راتب - أحمد علي - نوفمبر 2026"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (1440x904)",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (496x702)"
+ },
+ {
+  "doc": "payslip_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    762
+   ],
+   [
+    390,
+    762
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    698,
+    0
+   ],
+   [
+    390,
+    698,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "قسيمة راتب - أحمد علي - نوفمبر 2026",
+   "قسيمة راتب - أحمد علي - نوفمبر 2026"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x851)",
+  "printPx": "0 px (390x844)"
+ },
+ {
+  "doc": "pos_rcpt80_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    280,
+    398,
+    0
+   ],
+   [
+    280,
+    398,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "S-000123",
+   "S-000123"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (1440x904)",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (510x660)"
+ },
+ {
+  "doc": "pos_rcpt80_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    759
+   ],
+   [
+    390,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    280,
+    398,
+    0
+   ],
+   [
+    280,
+    398,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "S-000123",
+   "S-000123"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x848)",
+  "printPx": "0 px (390x844)"
+ },
+ {
+  "doc": "pos_rcpt80_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    280,
+    398,
+    0
+   ],
+   [
+    280,
+    398,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "S-000123",
+   "S-000123"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (1440x904)",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (510x660)"
+ },
+ {
+  "doc": "pos_rcpt80_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    759
+   ],
+   [
+    390,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    280,
+    398,
+    0
+   ],
+   [
+    280,
+    398,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "S-000123",
+   "S-000123"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x848)",
+  "printPx": "0 px (390x844)"
+ },
+ {
+  "doc": "qr_card_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    406,
+    0
+   ],
+   [
+    1440,
+    406,
+    0
+   ]
+  ],
+  "viewTextEq": false,
+  "printTextEq": false,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "بطاقة حضور — أحمد علي",
+   "بطاقة حضور — أحمد علي"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "12932 px (1440x904) bbox 188x236+0+0",
+  "printPx": "12932 px (1440x900) bbox 188x236+0+0",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": false,
+  "pdfP1Px": "5140 px (496x702) bbox 117x148+0+0",
+  "pdfTextDiff": [
+   "--- ",
+   "+++ ",
+   "@@ -10 +10 @@",
+   "-                                     ‫‪ATT:e1:zgkmgh6jr7fgvtnbepoeur9‬‬",
+   "+                                     ‫‪ATT:e1:0c3lhlake0msvbekk93hi0u‬‬"
+  ],
+  "viewTextDiff": [
+   "--- ",
+   "+++ ",
+   "@@ -4 +4 @@",
+   "-ATT:e1:zgkmgh6jr7fgvtnbepoeur9",
+   "+ATT:e1:0c3lhlake0msvbekk93hi0u"
+  ]
+ },
+ {
+  "doc": "qr_card_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    759
+   ],
+   [
+    390,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    406,
+    0
+   ],
+   [
+    390,
+    406,
+    0
+   ]
+  ],
+  "viewTextEq": false,
+  "printTextEq": false,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "بطاقة حضور — أحمد علي",
+   "بطاقة حضور — أحمد علي"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "9291 px (390x848) bbox 188x236+0+0",
+  "printPx": "9288 px (390x844) bbox 188x236+0+0",
+  "viewTextDiff": [
+   "--- ",
+   "+++ ",
+   "@@ -4 +4 @@",
+   "-ATT:e1:hnhf5cz8uq9u9t318h50o9q",
+   "+ATT:e1:3sxy9e4w9e2e6feh6au2b4m"
+  ]
+ },
+ {
+  "doc": "qr_card_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    406,
+    0
+   ],
+   [
+    1440,
+    406,
+    0
+   ]
+  ],
+  "viewTextEq": false,
+  "printTextEq": false,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Attendance card — أحمد علي",
+   "Attendance card — أحمد علي"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "9397 px (1440x904) bbox 188x236+0+0",
+  "printPx": "9397 px (1440x900) bbox 188x236+0+0",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": false,
+  "pdfP1Px": "3764 px (496x702) bbox 117x148+0+0",
+  "pdfTextDiff": [
+   "--- ",
+   "+++ ",
+   "@@ -10 +10 @@",
+   "-                                     ‫‪ATT:e1:zc45wxz836ww64z63y6c753‬‬",
+   "+                                     ‫‪ATT:e1:7dx8el4y5dm76s68eb9v2mi‬‬"
+  ],
+  "viewTextDiff": [
+   "--- ",
+   "+++ ",
+   "@@ -4 +4 @@",
+   "-ATT:e1:zc45wxz836ww64z63y6c753",
+   "+ATT:e1:7dx8el4y5dm76s68eb9v2mi"
+  ]
+ },
+ {
+  "doc": "qr_card_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    759
+   ],
+   [
+    390,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    406,
+    0
+   ],
+   [
+    390,
+    406,
+    0
+   ]
+  ],
+  "viewTextEq": false,
+  "printTextEq": false,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Attendance card — أحمد علي",
+   "Attendance card — أحمد علي"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "12667 px (390x848) bbox 188x236+0+0",
+  "printPx": "12671 px (390x844) bbox 188x236+0+0",
+  "viewTextDiff": [
+   "--- ",
+   "+++ ",
+   "@@ -4 +4 @@",
+   "-ATT:e1:pby9l66b477lrxifeiy49g1",
+   "+ATT:e1:lro7d72hguw439jmjut4qut"
+  ]
+ },
+ {
+  "doc": "rpt_a4_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    1446
+   ],
+   [
+    1440,
+    1446
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    1365,
+    0
+   ],
+   [
+    1440,
+    1365,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "ميزان المراجعة &amp; الملخص",
+   "ميزان المراجعة &amp; الملخص"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x1498) bbox 232x11+0+0",
+  "printPx": "0 px (1440x1373)",
+  "pdfPages": [
+   "2",
+   "2"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "rpt_a4_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    1474
+   ],
+   [
+    390,
+    1474
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    1385,
+    0
+   ],
+   [
+    390,
+    1385,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "ميزان المراجعة &amp; الملخص",
+   "ميزان المراجعة &amp; الملخص"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (390x1563) bbox 232x11+0+0",
+  "printPx": "0 px (390x1393)"
+ },
+ {
+  "doc": "rpt_a4_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    1446
+   ],
+   [
+    1440,
+    1446
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    1365,
+    0
+   ],
+   [
+    1440,
+    1365,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Trial Balance &amp; Summary",
+   "Trial Balance &amp; Summary"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "875 px (1440x1498) bbox 304x9+0+0",
+  "printPx": "0 px (1440x1373)",
+  "pdfPages": [
+   "2",
+   "2"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "14 px (496x702) bbox 4x5+0+0"
+ },
+ {
+  "doc": "rpt_a4_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    1480
+   ],
+   [
+    390,
+    1480
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    1379,
+    0
+   ],
+   [
+    390,
+    1379,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Trial Balance &amp; Summary",
+   "Trial Balance &amp; Summary"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "875 px (390x1569) bbox 304x9+0+0",
+  "printPx": "0 px (390x1387)"
+ },
+ {
+  "doc": "sales_inv_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    446,
+    0
+   ],
+   [
+    1440,
+    446,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "فاتورة ضريبية INV-2026-00007",
+   "فاتورة ضريبية INV-2026-00007"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x904) bbox 232x11+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "sales_inv_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    391,
+    759
+   ],
+   [
+    391,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    648,
+    61
+   ],
+   [
+    390,
+    648,
+    61
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "فاتورة ضريبية INV-2026-00007",
+   "فاتورة ضريبية INV-2026-00007"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "284 px (390x707) bbox 191x9+0+0",
+  "printPx": "0 px (451x844)"
+ },
+ {
+  "doc": "sales_inv_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    446,
+    0
+   ],
+   [
+    1440,
+    446,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "فاتورة ضريبية INV-2026-00007",
+   "فاتورة ضريبية INV-2026-00007"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x904) bbox 232x11+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "sales_inv_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    391,
+    759
+   ],
+   [
+    391,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    648,
+    61
+   ],
+   [
+    390,
+    648,
+    61
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    1
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "فاتورة ضريبية INV-2026-00007",
+   "فاتورة ضريبية INV-2026-00007"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "284 px (390x707) bbox 191x9+0+0",
+  "printPx": "0 px (451x844)"
+ },
+ {
+  "doc": "stock_trf_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    271,
+    0
+   ],
+   [
+    1440,
+    271,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "سند تحويل — TRF-1",
+   "سند تحويل — TRF-1"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x904) bbox 232x11+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "stock_trf_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    759
+   ],
+   [
+    390,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    285,
+    0
+   ],
+   [
+    390,
+    285,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "سند تحويل — TRF-1",
+   "سند تحويل — TRF-1"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (390x848) bbox 232x11+0+0",
+  "printPx": "0 px (390x844)"
+ },
+ {
+  "doc": "stock_trf_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    271,
+    0
+   ],
+   [
+    1440,
+    271,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Transfer voucher — TRF-1",
+   "Transfer voucher — TRF-1"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x904) bbox 232x11+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "stock_trf_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    759
+   ],
+   [
+    390,
+    759
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    285,
+    0
+   ],
+   [
+    390,
+    285,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Transfer voucher — TRF-1",
+   "Transfer voucher — TRF-1"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (390x848) bbox 232x11+0+0",
+  "printPx": "0 px (390x844)"
+ },
+ {
+  "doc": "sup_stmt_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    707,
+    0
+   ],
+   [
+    1440,
+    707,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "كشف حساب مورد تجريبي & أبناؤه",
+   "كشف حساب مورد تجريبي &amp; أبناؤه"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "386 px (1440x904) bbox 58x15+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (496x702)"
+ },
+ {
+  "doc": "sup_stmt_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    1387
+   ],
+   [
+    390,
+    1387
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    1078,
+    0
+   ],
+   [
+    390,
+    1078,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "كشف حساب مورد تجريبي & أبناؤه",
+   "كشف حساب مورد تجريبي &amp; أبناؤه"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x1476)",
+  "printPx": "0 px (390x1078)"
+ },
+ {
+  "doc": "sup_stmt_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    707,
+    0
+   ],
+   [
+    1440,
+    707,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "كشف حساب مورد تجريبي & أبناؤه",
+   "كشف حساب مورد تجريبي &amp; أبناؤه"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "384 px (1440x904) bbox 58x15+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "0 px (496x702)"
+ },
+ {
+  "doc": "sup_stmt_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    1387
+   ],
+   [
+    390,
+    1387
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    1078,
+    0
+   ],
+   [
+    390,
+    1078,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "كشف حساب مورد تجريبي & أبناؤه",
+   "كشف حساب مورد تجريبي &amp; أبناؤه"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "0 px (390x1476)",
+  "printPx": "0 px (390x1078)"
+ },
+ {
+  "doc": "tb_ar_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    732,
+    0
+   ],
+   [
+    1440,
+    732,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "ميزان المراجعة",
+   "ميزان المراجعة"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x904) bbox 232x11+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "tb_ar_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    1293
+   ],
+   [
+    390,
+    1293
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    941,
+    0
+   ],
+   [
+    390,
+    941,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "ميزان المراجعة",
+   "ميزان المراجعة"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (390x1382) bbox 232x11+0+0",
+  "printPx": "0 px (390x949)"
+ },
+ {
+  "doc": "tb_en_w1440",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    1440,
+    852
+   ],
+   [
+    1440,
+    852
+   ]
+  ],
+  "printDims": [
+   [
+    1440,
+    732,
+    0
+   ],
+   [
+    1440,
+    732,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Trial balance",
+   "Trial balance"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (1440x904) bbox 232x11+0+0",
+  "printPx": "0 px (1440x900)",
+  "pdfPages": [
+   "1",
+   "1"
+  ],
+  "pdfTextEq": true,
+  "pdfP1Px": "13 px (496x702) bbox 3x1+0+4"
+ },
+ {
+  "doc": "tb_en_w390",
+  "fail": [
+   null,
+   null
+  ],
+  "sandbox": [
+   null,
+   "allow-same-origin allow-modals"
+  ],
+  "viewDims": [
+   [
+    390,
+    1293
+   ],
+   [
+    390,
+    1293
+   ]
+  ],
+  "printDims": [
+   [
+    390,
+    941,
+    0
+   ],
+   [
+    390,
+    941,
+    0
+   ]
+  ],
+  "viewTextEq": true,
+  "printTextEq": true,
+  "imgs_svgs": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "printed": [
+   1,
+   1
+  ],
+  "title": [
+   "Trial balance",
+   "Trial balance"
+  ],
+  "errs": [
+   [],
+   []
+  ],
+  "cons_after": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "viewPx": "556 px (390x1382) bbox 232x11+0+0",
+  "printPx": "0 px (390x949)"
+ }
+]
