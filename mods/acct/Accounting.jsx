@@ -41,7 +41,8 @@ import { InfoNote } from '../ui/InfoTip.jsx';
 import { shellApp } from '../../ui-shell.js';   // v56.92 «واجهة العمل v2» الدفعة 2 — المفتاح نفسه org.uiShell.v2 (معطّل افتراضيًا)
 import { AcctTopMenu } from '../shell/ShellHub.jsx';
 import { JeApp } from '../shell/JeApp.jsx';
-import { roleHasTab } from '../../App.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { roleHasTab } from '../../App.jsx';
+import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctIntent, pulse, shellNav }) {
   // v56.92: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + «القيود اليدوية» بالواجهة الجديدة (قسم jm)؛ وإلا كما كان حرفيًا
@@ -177,8 +178,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     return (a.kind === 'asset' || a.kind === 'exp') ? x.debit - x.credit : x.credit - x.debit;
   };
   // v8.2: قائمة الدخل تحترم فلتر الفرع (bf) — لعرض دخل كل فرع من الرئيسي
-  const isEntries = bf ? fsEntries.filter(byBranch) : fsEntries;
-  const isAgg = aggOf(isEntries);
+  // v56.98 (§6.2): قائمة الدخل بفلتر الفرع تجمع السطور — الإيراد والمصروف بفرع السطر (lnCc)، وغيرهما بفرع القيد. القديم = فلتر القيد حرفيًا
+  const accKind = {}; A.accounts.forEach(a => { accKind[a.code] = a.kind; });
+  const plLnOk = (e, l) => { const c = lnCcPL(e, l, accKind[l.code]); return bf === 'central' ? !c : c === bf; };
+  const aggPL = (ents) => { const m = {}; ents.forEach(e => e.lines.forEach(l => { if (!plLnOk(e, l)) return; const a = m[l.code] || (m[l.code] = { debit: 0, credit: 0 }); a.debit += l.debit; a.credit += l.credit; })); return m; };
+  const isAgg = bf ? aggPL(fsEntries) : aggOf(fsEntries);
   const bfLabel = !bf ? '' : bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || '');
   const revP = sum(A.accounts.filter(a => a.kind === 'rev'), a => balOf(a, isAgg));
   const expP = sum(A.accounts.filter(a => a.kind === 'exp'), a => balOf(a, isAgg));
@@ -194,7 +198,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (fullMonth) { const ps = new Date(d0.getFullYear(), d0.getMonth() - 1, 1), pe = new Date(d0.getFullYear(), d0.getMonth(), 0); return { f: isoD(ps), t: isoD(pe) }; }
     return { f: isoD(pf), t: isoD(pt) };
   })();
-  const prevAgg = prevRange ? aggOf(A.entries.filter(e => inPeriod(e, prevRange.f, prevRange.t) && !e.closing && (!bf || byBranch(e)))) : null;
+  const prevAgg = prevRange ? (bf ? aggPL : aggOf)(A.entries.filter(e => inPeriod(e, prevRange.f, prevRange.t) && !e.closing)) : null;
   const isKeep = (() => { if (!prevAgg) return null; const k = new Set(); A.accounts.filter(a => a.kind === 'rev' || a.kind === 'exp').forEach(a => { if (Math.abs(balOf(a, isAgg)) > 0.004 || Math.abs(balOf(a, prevAgg)) > 0.004) k.add(a.code); }); return k; })();
   const isY = isLayout(A.accounts, (a) => balOf(a, isAgg), isKeep);   // v35.4: نفس الأرقام بترتيب محاسبي (isY.net = netP)
   const isP = prevAgg ? isLayout(A.accounts, (a) => balOf(a, prevAgg), isKeep) : null;
@@ -866,19 +870,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
 
   // ===== v8.0: مراكز التكلفة — كل فرع مركز + «المركز الرئيسي» لغير الموسوم بفرع =====
-  const centers = [...(org.branches || []).map(b => ({ id: b.id, ar: b.name })), { id: 'central', ar: 'المركز الرئيسي' }];
-  const ccAgg = useMemo(() => {
-    const m = {};   // accCode -> centerId -> {debit, credit}
-    fsEntries.forEach(e => {
-      const cid = e.branchId || 'central';
-      e.lines.forEach(l => {
-        const acc = (m[l.code] = m[l.code] || {});
-        const c = (acc[cid] = acc[cid] || { debit: 0, credit: 0 });
-        c.debit += l.debit; c.credit += l.credit;
-      });
-    });
-    return m;
-  }, [fsEntries]);
+  // v56.98 (§6.1–§6.3): لكل سطر مركز واحد ccKey(lnCc) — فرع، أو المركز الرئيسي، أو «فرع غير معرّف» (فرع محذوف أو مركز سطر غير معرّف) ⇒ الإجمالي = الميزان
+  const ccA = useMemo(() => ccAggOf(fsEntries, (org.branches || []).map(b => b.id)), [fsEntries, org.branches]);
+  const ccAgg = ccA.m;   // accCode -> centerId -> {debit, credit}
+  const ccUnkOn = Object.values(ccAgg).some(x => x._unk && Math.abs(x._unk.debit - x._unk.credit) > 0.004);
+  const centers = [...(org.branches || []).map(b => ({ id: b.id, ar: b.name })), { id: 'central', ar: 'المركز الرئيسي' }, ...(ccUnkOn ? [{ id: '_unk', ar: 'فرع غير معرّف' }] : [])];
   const ccVal = (a, cid) => {
     const x = (ccAgg[a.code] || {})[cid] || { debit: 0, credit: 0 };
     return Math.round(((a.kind === 'asset' || a.kind === 'exp') ? x.debit - x.credit : x.credit - x.debit) * 100) / 100;
@@ -1177,7 +1173,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       if (!jeEditable(orig)) return say('لا تملك صلاحية تعديل هذا القيد', 'no');
       rec.replaces = orig.id;
       const rev = orig.status === 'posted' ? { id: uid('jm'), date: rec.date, title: 'عكس للتصحيح: ' + (orig.title || 'قيد يدوي'), reverses: orig.id, opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
-        status: rec.status, ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}), ...revDims(orig), lines: revLines(orig.lines) } : null;
+        status: rec.status, ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}), ...revDims(orig), lines: revLines(orig.lines, orig) } : null;
       const ok = await commit(d => ({ ...d, journalManual: [...(rev ? [rec, rev] : [rec]), ...(d.journalManual || []).filter(x => rev || !(x.id === orig.id && x.status === 'pending'))] }), {
         actionType: 'update', targetType: 'journal_entry', targetId: orig.id + ' → ' + rec.id, need: 'post', perm: { kind: 'je', rec: orig },
         title: orig.status === 'posted' ? 'صحّح قيدًا مرحّلًا (عكس + قيد مصحّح)' : 'عدّل قيدًا قبل اعتماده', details: (orig.title || '') + ' · ' + money(sum(orig.lines, l => l.debit)) + ' ← ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' });
@@ -1225,7 +1221,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const direct = jeOwner(me);
     const rec = { id: uid('jm'), date: d0, title: 'عكس: ' + (j.title || 'قيد يدوي'), reverses: j.id, opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}),
-      ...revDims(j), lines: revLines(j.lines) };
+      ...revDims(j), lines: revLines(j.lines, j) };
     const ok = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post',
       title: 'عكس قيدًا يدويًا' + (direct ? '' : ' (بانتظار الاعتماد)'), details: (j.title || '') + ' · ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' });
     if (ok) say(direct ? 'سُجّل القيد العكسي ✓' : 'أُرسل القيد العكسي للاعتماد ✓');
@@ -1461,7 +1457,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
 
   // v56.27 (E4 — مراجعة رئيس المحاسبين): القيد العكسي يحمل أبعاد الأصل (الفرع والمشروع على القيد، والمشروع والقسم على كل سطر) فيصفّرها
-  const revLines = (ls) => (ls || []).map(l => ({ code: l.code, debit: Number(l.credit) || 0, credit: Number(l.debit) || 0, ...(l.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}) }));
+  // v56.98 (§5.5): السطور المعكوسة من القيد الفعّال في المحرك فتحمل المركز الصريح والبيان (jeEffLines) — والقديم بلا الحقلين كما هو
+  const revLines = (ls, j) => jeRevLines(j ? jeEffLines(A, j) : ls);
   const revDims = (o) => ({ ...(o.branchId ? { branchId: o.branchId } : {}), ...(o.projectId ? { projectId: o.projectId } : {}) });
   // v56.24 (G2 المرحلة 2): مع شريط التحكم تنتقل مرشحات الفترة/الفرع من داخل البطاقة إلى الشريط (مرة واحدة، لا تكرار)
   const ctlOn = ctlBarOn(org);

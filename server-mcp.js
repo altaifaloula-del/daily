@@ -18,7 +18,10 @@ export const MCP_DOC_RE = /^rms8_(org|core|br_[^_].*?)(__.+)?$/;
 // مصفوفات العمليات التي يقرؤها محرك المحاسبة (buildAccounting وما يستدعيه) ودوال المقترحات وأدوات الموصل — مُستخرجة من App.jsx.
 // أي مصفوفة أخرى (نقطة البيع، التسويق، الموارد البشرية…) تُحذف فور فك مستندها توفيرًا للذاكرة.
 export const MCP_OPS_KEYS = new Set(['advances', 'appSettlements', 'cashVouchers', 'closingInvPays', 'closings', 'disbursements', 'eclDocs', 'invoices',
-  'journalManual', 'ledgerEntries', 'salesInvoices', 'stockMoves', 'transfers', 'whMoves', 'whTransfers']);
+  'journalManual', 'ledgerEntries', 'salesInvoices', 'stockMoves', 'transfers', 'whMoves', 'whTransfers', 'jeAnnots']);   // v56.98 (§10.4): jeAnnots وإلا خالفت مراكز الموصل المنصة
+// v56.98 (§10.4، ن10): نص المستخدم (البيان) موسوم user_text ومقتطع 200 ومنفصل عن title — بيانات لا تعليمات للنموذج
+const userText = (s) => { const t = String(s == null ? '' : s).slice(0, 200); return t ? { memo: t, user_text: true } : {}; };
+const lnCcOf = (E) => E.lnCc || ((e) => String((e && e.branchId) || ''));
 // الملفات المضمّنة (صور/مرفقات data:…) لا تلزم المحاسبة — تُسقط أثناء الفك نفسه فلا تبقى في الذاكرة
 const DROP_BLOBS = (k, v) => (typeof v === 'string' && v.length > 1024 && v.startsWith('data:')) ? undefined : v;
 
@@ -198,13 +201,15 @@ export function runTool(E, D, name, a = {}, today = new Date().toISOString().sli
       const L = E.glLedger(C.A, String(a.code || '').trim(), { from: a.from || '', to: a.to || '', bf });
       const lim = Math.min(1000, Math.max(1, Number(a.limit) || 200)); const rows = L.rows.slice(-lim);
       return { account: { code: L.acc.code, name: L.acc.name, kind: L.acc.kind }, period: { from: a.from || null, to: a.to || null }, opening: L.open, debit: L.debit, credit: L.credit, closing: L.close,
-        rows_total: L.rows.length, rows_shown: rows.length, rows: rows.map(r => ({ date: r.date, entry_no: r.no, fixed_no: r.fix || undefined, title: r.title, source: r.src, ref: r.ref, branch: C.brName(r.branchId), debit: r.debit, credit: r.credit, balance: r.bal })) };
+        rows_total: L.rows.length, rows_shown: rows.length, rows: rows.map(r => ({ date: r.date, entry_no: r.no, fixed_no: r.fix || undefined, title: r.title, ...userText([r.memo, r.lmemo].filter(Boolean).join(' / ')), source: r.src, ref: r.ref, branch: C.brName(r.branchId), debit: r.debit, credit: r.credit, balance: r.bal })) };
     }
     case 'sales_by_branch': {
       if (!a.from || !a.to) throw new Error('from و to مطلوبان');
       const kind = {}; (C.A.accounts || []).forEach(x => { kind[x.code] = x.kind; }); const len = a.group === 'day' ? 10 : 7; const out = {};
-      (C.A.entries || []).forEach(e => { if (!inR(e.date, a) || e.closing) return; const v = (e.lines || []).reduce((s, l) => s + (kind[l.code] === 'rev' && !/^42/.test(l.code) ? (Number(l.credit) || 0) - (Number(l.debit) || 0) : 0), 0);
-        if (Math.abs(v) < 0.005) return; const k = C.brName(e.branchId) + '|' + String(e.date).slice(0, len); out[k] = (out[k] || 0) + v; });
+      // v56.98 (§6.2، ن10): الإيراد بفرع السطر (lnCc) — القديم بلا مراكز صريحة = فرع القيد حرفيًا
+      const lc = lnCcOf(E); (C.A.entries || []).forEach(e => { if (!inR(e.date, a) || e.closing) return; const by = {};
+        (e.lines || []).forEach(l => { if (kind[l.code] !== 'rev' || /^42/.test(l.code)) return; const b = lc(e, l); by[b] = (by[b] || 0) + (Number(l.credit) || 0) - (Number(l.debit) || 0); });
+        Object.entries(by).forEach(([b, v]) => { if (Math.abs(v) < 0.005) return; const k = C.brName(b) + '|' + String(e.date).slice(0, len); out[k] = (out[k] || 0) + v; }); });
       const rows = Object.entries(out).map(([k, v]) => { const [branch, period] = k.split('|'); return { branch, period, net_revenue: r2(v) }; }).sort((x, y) => x.period.localeCompare(y.period) || x.branch.localeCompare(y.branch));
       const tot = {}; rows.forEach(r => { tot[r.branch] = r2((tot[r.branch] || 0) + r.net_revenue); });
       return { period: { from: a.from, to: a.to }, group: a.group === 'day' ? 'day' : 'month', totals_by_branch: tot, total: r2(rows.reduce((s, r) => s + r.net_revenue, 0)), rows };
@@ -254,8 +259,8 @@ export function runTool(E, D, name, a = {}, today = new Date().toISOString().sli
     case 'journal_entries': {
       const q = norm(a.q); const lim = Math.min(300, Math.max(1, Number(a.limit) || 50));
       const hit = (C.A.entries || []).filter(e => inR(e.date, a) && (!bf || (bf === 'central' ? !e.branchId : e.branchId === bf)) && (!q || norm([e.title, e.no, e.fix, e.ref, e.src].join(' ')).includes(q)));
-      return { matched: hit.length, shown: Math.min(lim, hit.length), entries: hit.slice(-lim).map(e => ({ entry_no: e.no, fixed_no: e.fix, date: e.date, title: e.title, source: e.src, ref: e.ref, branch: C.brName(e.branchId),
-        lines: (e.lines || []).map(l => ({ code: l.code, name: l.name, debit: r2(l.debit), credit: r2(l.credit) })) })) };
+      return { matched: hit.length, shown: Math.min(lim, hit.length), entries: hit.slice(-lim).map(e => ({ entry_no: e.no, fixed_no: e.fix, date: e.date, title: e.title, ...userText(e.memo), source: e.src, ref: e.ref, branch: C.brName(e.branchId),
+        lines: (e.lines || []).map(l => ({ code: l.code, name: l.name, debit: r2(l.debit), credit: r2(l.credit), ...(l.branchId ? { branch: C.brName(lnCcOf(E)(e, l)) } : {}), ...userText(l.memo) })) })) };
     }
     default: { const e = new Error('أداة غير معروفة: ' + name); e.code = -32602; throw e; }
   }

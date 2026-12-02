@@ -746,7 +746,7 @@ function lockedLedgerSig(org, ops, lt) {
   try {
     return buildAccounting(org || {}, ops || {}).entries
       .filter(e => e.date && String(e.date).slice(0, 7) <= lt)
-      .map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100))).join(','))
+      .map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
       .sort().join('\n');
   } catch (e) { console.warn('lockedLedgerSig', e); return null; }
 }
@@ -815,7 +815,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots'];
+const CORE_COLS = ['impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -1516,7 +1516,11 @@ function monthLedger(A, m) {
   es.forEach(e => e.lines.forEach(l => { const x = tb[l.code] || (tb[l.code] = [0, 0]); x[0] += l.debit || 0; x[1] += l.credit || 0; dr += l.debit || 0; cr += l.credit || 0; }));
   Object.keys(tb).forEach(k => { tb[k] = [Math.round(tb[k][0] * 100) / 100, Math.round(tb[k][1] * 100) / 100]; });
   const sig = sha256Hex(es.map(e => e.id + '|' + e.date + '|' + e.lines.map(l => l.code + ':' + Math.round((l.debit || 0) * 100) + ':' + Math.round((l.credit || 0) * 100)).join(',')).join('\n'));
-  return { month: m, n: es.length, dr: Math.round(dr * 100) / 100, cr: Math.round(cr * 100) / 100, tb, sig };
+  // v56.98 (§6.6، ش7): للّقطات الجديدة — صافي الإيراد والمصروف بالهللة لكل مركز (بفرع السطر، بلا قيد الإقفال السنوي). البصمة sig بلا تغيير
+  const kind = {}; ((A && A.accounts) || []).forEach(a => { kind[a.code] = a.kind; }); const cc = {};
+  es.forEach(e => { if (e.closing) return; e.lines.forEach(l => { const k = kind[l.code]; if (k !== 'rev' && k !== 'exp') return;
+    const c = lnCc(e, l) || CC_HQ; const x = cc[c] || (cc[c] = { rev: 0, exp: 0 }); x[k] += k === 'rev' ? toHal(l.credit) - toHal(l.debit) : toHal(l.debit) - toHal(l.credit); }); });
+  return { month: m, n: es.length, dr: Math.round(dr * 100) / 100, cr: Math.round(cr * 100) / 100, tb, sig, cc };
 }
 function snapMonths(A, upTo, existing) {
   const have = new Set((existing || []).map(x => x.month));
@@ -3189,6 +3193,103 @@ function branchAcctRows(org, table) {
       saved: !!s && Object.keys(BRA_FAM).every(f => !n[f] || braVal(s[f])),
       samePos: e.cash === braPos('cash', i) && (!e.bank || e.bank === braPos('bank', i)) && (!e.clr || e.clr === braPos('clr', i)) }; });
 }
+/* ============================================================
+   v56.98 — المرحلة 1 من «البيان ومركز التكلفة لكل سطر» (docs/design/JE_MEMO_COSTCENTER_SPEC.md)
+   المفتاح org.jeMemo = { on, lineCc, postEdit } — كلها مطفأة افتراضيًا.
+   • فئة أ (lines[].memo، lines[].branchId، cv.branchId): تُكتب في النماذج والمفتاح مشغّل، ويقرؤها المحرك متى وُجدت.
+   • فئة ب (نص قائم: بيان السند، وصف بند فاتورة الخدمات، المستفيد والملاحظة في مصروف الوردية، سبب المخصص والهبوط):
+     تصل إلى memo فقط والمفتاح on مشغّل، بعد memoClean ثم piiMask واقتطاع 200 حرف. البيان خارج بصمة الإقفال.
+   • البيانات القديمة بلا الحقول: مخرجات المحرك والتقارير كما هي حرفيًا.
+   ============================================================ */
+const CC_HQ = 'central';   // «المركز الرئيسي» صراحةً على السطر — الغياب = وراثة فرع القيد
+const jeMemoOf = (org) => { const j = (org && org.jeMemo) || {}; return { on: !!j.on, lineCc: !!j.lineCc, postEdit: !!j.postEdit }; };
+/** مركز السطر الفعّال: '' = المركز الرئيسي */
+const lnCc = (e, l) => (l && l.branchId === CC_HQ) ? '' : String((l && l.branchId) || (e && e.branchId) || '');
+/** وصف القيد للعرض: العنوان الأصلي لا يُستبدل أبدًا */
+const jeDesc = (e) => { const t = (e && e.title) || ''; return e && e.memo ? t + ' — ' + e.memo : t; };
+/** عمود التقرير: central | فرع معرّف | _unk (فرع غير معرّف) — branches: Set أو مصفوفة معرّفات */
+const ccKey = (id, branches) => { const s = String(id || ''); if (!s || s === CC_HQ) return CC_HQ; const has = branches instanceof Set ? branches.has(s) : Array.isArray(branches) ? branches.includes(s) : false; return has ? s : '_unk'; };
+/** قائمة الاستبعاد الثابتة (§5.2): لا يُغيَّر مركزها بعد الترحيل */
+const CC_EXCL = ['9999', '5150', '5401', '5501', '5502', '5503', '5504', '5505', '5701', '5201', '5202', '5203', '5204', '5803', '5804'];
+const ccExcluded = (code) => CC_EXCL.includes(String(code || ''));
+/** تنظيف نص المستخدم (ش-2): محارف الاتجاه وصفرية العرض والتحكم، والأسطر مسافة، ثم ضغط المسافات */
+const memoClean = (s) => String(s == null ? '' : s)
+  .replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\u2060\uFEFF]/g, '')
+  .replace(/[\r\n\t\u2028\u2029]/g, ' ')
+  .replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
+  .replace(/ {2,}/g, ' ').trim();
+const _pmLast4 = (m) => '•••' + m.replace(/\D/g, '').slice(-4);
+/** إخفاء البيانات الشخصية (§4.4): الآيبان، الجوال، الهوية/الإقامة، البطاقات ⇒ ••• وآخر 4 أرقام */
+const piiMask = (s) => String(s == null ? '' : s)
+  .replace(/SA(?:[ ]?\d){22}(?!\d)/gi, _pmLast4)
+  .replace(/(?<![\d+])(?:\+9665|009665|9665|05)\d{8}(?!\d)/g, _pmLast4)
+  .replace(/(?<!\d)[12]\d{9}(?!\d)/g, _pmLast4)
+  .replace(/(?<!\d)(?:\d{13,19}|\d{4}(?:[ -]\d{4}){2}[ -]\d{1,7}|\d{4}[ -]\d{6}[ -]\d{5})(?!\d)/g, _pmLast4);
+const _clipCh = (s, n) => { const a = Array.from(s); return a.length > n ? a.slice(0, n).join('') : s; };
+/** نص بيان جاهز للحفظ أو للمحرك: تنظيف ثم إخفاء ثم اقتطاع (200 للسطر والمشتق، 300 لبيان القيد) */
+const memoFix = (s, n = 200) => _clipCh(piiMask(memoClean(s)), n);
+/** سطور القيد اليدوي من القيد الفعّال في المحرك (§5.5) — للعكس والنسخ: تحمل memo وbranchId الفعّالين، وإلا السطور الخام */
+function jeEffLines(A, j) {
+  const raw = (j && j.lines) || []; const e = ((A && A.entries) || []).find(x => x.id === 'man:' + (j && j.id));
+  if (!e || (e.lines || []).length !== raw.length) return raw;
+  return raw.map((l, i) => { const f = e.lines[i] || {}; const o = { ...l }; delete o.memo; delete o.branchId;
+    return { ...o, ...(f.memo ? { memo: f.memo } : {}), ...(f.branchId ? { branchId: f.branchId } : {}) }; });
+}
+/** سطور عكسية (مدين↔دائن) تحمل أبعاد السطر: المشروع والقسم والمركز الصريح والبيان */
+const jeRevLines = (ls) => (ls || []).map(l => ({ code: l.code, debit: Number(l.credit) || 0, credit: Number(l.debit) || 0, ...(l.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(l.branchId ? { branchId: l.branchId } : {}), ...(l.memo ? { memo: l.memo } : {}) }));
+/** §5.5 — وراثة مركز الإشعار من المركز الصريح لسطر الأصل الفعّال (مورد appliesTo، مبيعات refId). لا يمس البيانات القديمة:
+    سطر الإشعار إيراد/مصروف بلا مركز صريح، وفي الأصل سطر على الحساب نفسه (4103 كـ4102) بمركز صريح، وكل سطور الأصل على
+    ذلك الحساب بمركز واحد (وإلا لا وراثة + تنبيه)، ولا يُكتب إن ساوى الموروث مركز الإشعار. يعيد { entries, warn } دون تعديل المدخل. */
+function ccInherit(entries, ops, kindOf) {
+  const link = {};
+  ((ops && ops.invoices) || []).forEach(i => { if (i && i.appliesTo && (Number(i.amount) || 0) < 0) link['inv:' + i.id] = { o: 'inv:' + i.appliesTo, si: false }; });
+  ((ops && ops.salesInvoices) || []).forEach(x => { if (x && x.refId && (x.kind === 'credit' || x.kind === 'debit')) link['si:' + x.id] = { o: 'si:' + x.refId, si: true }; });
+  const warn = []; if (!Object.keys(link).length) return { entries, warn };
+  const byId = {}; (entries || []).forEach(e => { byId[e.id] = e; });
+  const out = (entries || []).map(e => {
+    const k = link[e.id]; if (!k) return e; const o = byId[k.o]; if (!o) return e;
+    let changed = false, amb = false;
+    const lines = e.lines.map(l => {
+      const kd = kindOf(l.code); if ((kd !== 'rev' && kd !== 'exp') || l.branchId) return l;
+      const code = k.si && String(l.code) === '4103' ? '4102' : String(l.code);
+      const ol = (o.lines || []).filter(x => String(x.code) === code); if (!ol.some(x => x.branchId)) return l;
+      const cs = new Set(ol.map(x => lnCc(o, x))); if (cs.size > 1) { amb = true; return l; }
+      const c = [...cs][0]; if (c === lnCc(e, l)) return l;
+      changed = true; return { ...l, branchId: c || CC_HQ };
+    });
+    if (amb) warn.push({ id: e.id, orig: o.id });
+    return changed ? { ...e, lines } : e;
+  });
+  return { entries: out, warn };
+}
+/** تجميع مراكز التكلفة من السطور (§6.1): code → cid → {debit, credit}، وcid = ccKey(lnCc) — Σ المراكز = الميزان لكل حساب */
+function ccAggOf(entries, branches) {
+  const B = branches instanceof Set ? branches : new Set((branches || []).map(b => typeof b === 'string' ? b : b && b.id).filter(Boolean));
+  const m = {}; let unk = 0;
+  (entries || []).forEach(e => (e.lines || []).forEach(l => { const cid = ccKey(lnCc(e, l), B); if (cid === '_unk') unk++;
+    const acc = (m[l.code] = m[l.code] || {}); const c = (acc[cid] = acc[cid] || { debit: 0, credit: 0 }); c.debit += Number(l.debit) || 0; c.credit += Number(l.credit) || 0; }));
+  return { m, unk };
+}
+/** §6.4 — فرق التوزيع لكل مركز: Σ(إيراد/مصروف بفرع السطر) − Σ(بفرع القيد)، بصافي الطبيعة (الإيراد دائن−مدين، المصروف مدين−دائن). المفتاح '' = المركز الرئيسي */
+function ccShiftOf(entries, kindOf) {
+  const r = {}; const add = (b, kd, v) => { const x = r[b] || (r[b] = { rev: 0, exp: 0 }); x[kd] = Math.round((x[kd] + v) * 100) / 100; };
+  (entries || []).forEach(e => (e.lines || []).forEach(l => { const kd = kindOf(l.code); if (kd !== 'rev' && kd !== 'exp') return;
+    const a = lnCc(e, l), b = String(e.branchId || ''); if (a === b) return;
+    const v = kd === 'rev' ? (Number(l.credit) || 0) - (Number(l.debit) || 0) : (Number(l.debit) || 0) - (Number(l.credit) || 0);
+    add(a, kd, v); add(b, kd, -v); }));
+  Object.keys(r).forEach(b => { if (Math.abs(r[b].rev) < 0.005 && Math.abs(r[b].exp) < 0.005) delete r[b]; });
+  return r;
+}
+/** فرع السطر لتقارير الربح والخسارة (§6.2، ش3): الإيراد والمصروف بفرع السطر، وغيرهما بفرع القيد */
+const lnCcPL = (e, l, kind) => (kind === 'rev' || kind === 'exp') ? lnCc(e, l) : String((e && e.branchId) || '');
+/** الفعلي للموازنة (§6.2، ش3): مدين−دائن لكل حساب في الشهر، بلا قيد الإقفال السنوي، ومع الفرع بفرع السطر (bf: undefined = الكل، '' = المركز الرئيسي) */
+function budActualOf(A, ym, bf) {
+  const M = {}; ((A && A.entries) || []).forEach(e => { if (e.closing || String(e.date || '').slice(0, 7) !== ym) return;
+    (e.lines || []).forEach(l => { if (bf !== undefined && lnCc(e, l) !== String(bf || '')) return; M[l.code] = (M[l.code] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0); }); });
+  return M;
+}
+export { CC_HQ, CC_EXCL, ccExcluded, jeMemoOf, lnCc, jeDesc, ccKey, memoClean, piiMask, memoFix, jeEffLines, jeRevLines, ccInherit, ccAggOf, ccShiftOf, lnCcPL, budActualOf };
+
 function buildAccounting(org, ops) {
   ops = fiLive(acctSafeOps(ops));   // v56.79 (O1): الملغى (status void) لا يدخل الدفاتر — بلا ملغى المرجع نفسه
   // م3: الضريبة — تُفعّل صراحةً من شاشة الضريبة (org.taxCfg)، والمبالغ المسجلة تُعامل شاملةً للضريبة
@@ -3349,6 +3450,9 @@ function buildAccounting(org, ops) {
   // ===== محرك القيود =====
   const entries = [];
   const strictHal = finStrictOn(org);
+  // v56.98 (§5.1): البيان المشتق (فئة ب) فقط والمفتاح on مشغّل — بعد التنظيف والإخفاء واقتطاع 200 حرف
+  const JM = jeMemoOf(org); const dmemo = (s) => { if (!JM.on || !s) return {}; const m = memoFix(s, 200); return m ? { memo: m } : {}; };
+  const cvNote = {}; if (JM.on) (ops.cashVouchers || []).forEach(v => { if (v && v.id && v.note) cvNote['cv' + v.id] = v.note; });   // بيان السند لسداد/تحصيل الفواتير منه (§5.3 الصفان 10 و13)
   const L = (code, debit, credit) => ({ code, name: (accIx[code] || { name: code }).name, debit: debit || 0, credit: credit || 0 });
   const push = (e) => {
     e.debit = sum(e.lines, l => l.debit); e.credit = sum(e.lines, l => l.credit);
@@ -3428,7 +3532,7 @@ function buildAccounting(org, ops) {
       push({
         id: 'exp:' + c.id + ':' + (e.id || ix), date: c.date, branchId: c.branchId, ...((() => { const dp = expCode !== '1401' ? expDeptOf(org, ops, c, e, ix) : ''; return dp ? { deptId: dp } : {}; })()),   // v56.42 U3
         title: (e.categoryName || 'مصروف') + (e.paymentMethod === 'deferred' ? ' (آجل — على الحساب)' : '') + ' — ' + (c.branchName || ''),
-        src: 'مصروف وردية', ref: c.id,
+        src: 'مصروف وردية', ref: c.id, ...dmemo([e.beneficiaryName, e.note].filter(Boolean).join(' — ')),   // v56.98 (س3) المستفيد — الملاحظة
         lines: tx.vat
           ? [L(expCode, tx.net, 0), L('1501', tx.vat, 0), L(credCode, 0, amt)]
           : [L(expCode, amt, 0), L(credCode, 0, amt)],
@@ -3527,7 +3631,7 @@ function buildAccounting(org, ops) {
       const xlNet = Math.round(xl.reduce((s2, l) => s2 + (Number(l.net) || 0), 0) * 100) / 100;
       const restNet = Math.round((ti.net - stockNet - xlNet) * 100) / 100;
       const debit = [...(grnAcc > 0 ? [L('2105', grnAcc, 0), ...(ppv > 0.004 ? [L('5504', ppv, 0)] : [])] : stockNet > 0 ? [L(whAccOf(i.whId), stockNet, 0)] : []),
-        ...xl.map(l => L((l.accCode && accIx[l.accCode]) ? String(l.accCode) : '5199', Math.round((Number(l.net) || 0) * 100) / 100, 0)),
+        ...xl.map(l => ({ ...L((l.accCode && accIx[l.accCode]) ? String(l.accCode) : '5199', Math.round((Number(l.net) || 0) * 100) / 100, 0), ...dmemo(l.desc) })),   // v56.98: وصف البند بيان سطره
         ...(Math.abs(restNet) > 0.004 ? [L(exC, restNet, 0)] : [])];
       const credPpv = ppv < -0.004 ? [L('5504', 0, -ppv)] : [];
       push({
@@ -3571,7 +3675,7 @@ function buildAccounting(org, ops) {
     invPayments(i).forEach((p, pi) => { const fx = Math.round((p.paid - p.amount) * 100) / 100; const wh = Math.round((Number(p.wht) || 0) * 100) / 100; push({ ...(i.jeNo ? { fix: i.jeNo + '/س' + (pi + 1) } : {}),
       id: p.id === 'legacy' ? 'invp:' + i.id : 'invp:' + i.id + ':' + p.id, date: p.date,
       title: 'سداد مركزي لفاتورة توريد — ' + (i.supplierName || 'مورد') + (p.fund === '1101' ? ' (نقداً من الخزينة)' : '') + (p.fc ? ' — ' + p.fc + ' ' + (i.cur || '') + ' @ ' + p.rate : '') + (wh > 0 ? ' — ضريبة استقطاع ' + wh : ''),
-      src: 'سداد مركزي', ref: i.invoiceNo || i.id,
+      src: 'سداد مركزي', ref: i.invoiceNo || i.id, ...dmemo(cvNote[p.id]),   // v56.98: بيان السند إن كانت الدفعة منه
       // v15.19/v15.20: المصدر المختار (خزينة أو أي بنك — تجميعي/فرع) · v43.9: فرق الصرف إلى 5803 · v56.47 (E7): الاستقطاع من سند الصرف يُخصم من النقدية إلى 2107
       lines: [L('2101', p.amount, 0), ...(fx > 0.004 ? [L('5803', fx, 0)] : []), L((p.fund && accIx[p.fund]) ? p.fund : '1201', 0, wh > 0 ? Math.round((p.paid - wh) * 100) / 100 : p.paid), ...(wh > 0 ? [L(WHT_ACC, 0, wh)] : []), ...(fx < -0.004 ? [L('5803', 0, -fx)] : [])]
     }); });
@@ -3605,7 +3709,7 @@ function buildAccounting(org, ops) {
         reg: (() => { const sg = x.kind === 'credit' ? -1 : 1; const b = x.buyer || orig.buyer || {}; return { k: 's', doc: x.kind === 'credit' ? 'إشعار دائن مبيعات' : x.kind === 'debit' ? 'إشعار مدين مبيعات' : (x.type === 'standard' || b.vat ? 'فاتورة ضريبية' : 'فاتورة مبسطة'), no: x.no, party: b.name || '', pvat: b.vat || b.vatNo || '', net: sg * net, vat: sg * vt, gross: sg * x.total }; })() });
     }
     (x.receipts || []).forEach(r => { const a = Math.round((Number(r.amount) || 0) * 100) / 100; if (!(a > 0)) return;
-      push({ id: 'sir:' + r.id, date: r.date, ...(x.branchId ? { branchId: x.branchId } : {}), title: 'تحصيل من عميل — ' + ((x.buyer || {}).name || '') + ' عن ' + x.no, src: 'فواتير المبيعات', ref: x.no, lines: [L(fundOf(r.fund), a, 0), L('1380', 0, a)] }); });
+      push({ id: 'sir:' + r.id, date: r.date, ...(x.branchId ? { branchId: x.branchId } : {}), title: 'تحصيل من عميل — ' + ((x.buyer || {}).name || '') + ' عن ' + x.no, src: 'فواتير المبيعات', ref: x.no, ...dmemo(String(r.id || '').endsWith('_' + x.id) ? cvNote[String(r.id).slice(0, -(String(x.id).length + 1))] : ''), lines: [L(fundOf(r.fund), a, 0), L('1380', 0, a)] }); });
   });
 
   // 6-ب2) v56.40 (E6) مخصص الخسائر الائتمانية — المعتمد وحده، بحسابيه المثبّتين عند الاعتماد
@@ -3614,7 +3718,7 @@ function buildAccounting(org, ops) {
     const lines = x.kind === 'prov' ? [L(x.expAcc, a, 0), L(x.allowAcc, 0, a)] : x.kind === 'rel' ? [L(x.allowAcc, a, 0), L(x.expAcc, 0, a)] : x.kind === 'rec' ? [L('1380', a, 0), L(x.expAcc, 0, a)] : [L(x.allowAcc, a, 0), L('1380', 0, a)];
     const sb = (x.kind === 'wo' || x.kind === 'rec') ? (arDocs(ops, org).find(y => y.id === x.siId) || {}).branchId : x.branchId;   // v56.46: ومستند ذمة الكاشير   // فرع الفاتورة للشطب والاسترداد؛ اختياري للتكوين والعكس
     push({ id: 'ecl:' + x.id, date: x.date, ...(sb ? { branchId: sb } : {}), title: (x.kind === 'prov' ? 'تكوين مخصص خسائر ائتمانية' : x.kind === 'rel' ? 'عكس مخصص خسائر ائتمانية' : x.kind === 'rec' ? 'استرداد دين مشطوب' : 'شطب دين معدوم') + ' — ' + (x.custName || x.customerKey) + (x.no ? ' (' + x.no + ')' : ''),
-      src: 'مخصص الخسائر الائتمانية', ref: x.no || '', lines });
+      src: 'مخصص الخسائر الائتمانية', ref: x.no || '', ...dmemo(x.reason), lines });   // v56.98 (س4)
     // v56.51 (4) تعديل ضريبة المخرجات للدين المعدوم (على الشطب) وعكسه بنسبته عند الاسترداد — المستند بلا bdv كما هو
     const bv = x.kind === 'wo' ? eclR2(x.bdv) : x.kind === 'rec' ? bdvRecOf(ops, x) : 0;
     if (bv > 0) { const sd = bdvDocOf(ops, org, x.siId) || {}; const nt = eclR2(a - bv); const sg = x.kind === 'wo' ? -1 : 1;
@@ -3641,10 +3745,11 @@ function buildAccounting(org, ops) {
     if (v.kind === 'pv' && p.t === 'sup' && v.rcm) { const rk = rcmLines(v.rcm, c => !!accIx[c]);   // v56.51 (1) الاحتساب العكسي على الجزء «على الحساب» — بتاريخ السند وبلا أثر نقدي
       if (rk) push({ ...base, id: 'cv:' + v.id + ':rcm', src: 'احتساب عكسي', title: 'احتساب عكسي لضريبة القيمة المضافة — سند صرف ' + v.no + ' — ' + (p.name || '') + (v.rcm.nr ? ' (غير قابلة للاسترداد)' : ''), lines: rk.lines.map(([c, dr, cr]) => L(c, dr, cr)), vat: rk.vat,
         reg: { k: 'rc', doc: 'احتساب عكسي — سند صرف', party: p.name || '', pvat: '', supplierId: String(p.key || '').replace(/^sup:/, ''), no: v.no || '', net: t4R2(v.rcm.base), vat: t4R2(v.rcm.vat), gross: t4R2(v.rcm.base + v.rcm.vat), ...(v.rcm.nr ? { nr: true } : {}) } }); }
-    if (v.kind === 'ov') { push({ ...base, title: 'مقاصّة ذمم — ' + (v.supName || '') + ' / ' + (v.custName || ''), lines: [L('2101', a, 0), L('1380', 0, a)] }); return; }
+    const cvM = dmemo(v.note);   // v56.98: بيان السند (لا لقيد الاحتساب العكسي)
+    if (v.kind === 'ov') { push({ ...base, ...cvM, title: 'مقاصّة ذمم — ' + (v.supName || '') + ' / ' + (v.custName || ''), lines: [L('2101', a, 0), L('1380', 0, a)] }); return; }
     // v47.3 سند التحويل: من حساب نقدي إلى آخر (خزينة/بنك) — من الطرف الدائن إلى الطرف المدين، بلا أثر على الإيراد أو المصروف
     if (v.kind === 'tv') { const to = (v.toFund && accIx[v.toFund]) ? v.toFund : ''; if (!to || to === fund || !accIx[v.fund]) return;
-      push({ ...base, src: 'سند تحويل', title: 'سند تحويل ' + v.no + ' — ' + (accIx[fund] || {}).name + ' ← ' + (accIx[to] || {}).name, lines: [L(to, a, 0), L(fund, 0, a)] }); return; }
+      push({ ...base, ...cvM, src: 'سند تحويل', title: 'سند تحويل ' + v.no + ' — ' + (accIx[fund] || {}).name + ' ← ' + (accIx[to] || {}).name, lines: [L(to, a, 0), L(fund, 0, a)] }); return; }
     let side = '';
     if (p.t === 'sup') side = '2101'; else if (p.t === 'cust') side = '1380'; else if (p.t === 'emp') side = '1401'; else if (p.t === 'acc' && accIx[p.acc]) side = p.acc;
     // v56.46: التخصيص لمستند ذمة الكاشير (pos:) لا يُكتب في الفاتورة المختومة — يُقيَّد هنا في قيد السند نفسه (مدين الصندوق/البنك دائن 1380)
@@ -3652,7 +3757,7 @@ function buildAccounting(org, ops) {
     const amt = (p.t === 'sup' || p.t === 'cust') ? Math.round((rest + posA) * 100) / 100 : (p.t === 'emp' && v.kind === 'pv' && v.empPurpose === 'advance') ? 0 : a;   // السلفة تُقيَّد من سجل السلف المرتبط
     if (!side || !(amt > 0.004)) return;
     const wr = (v.kind === 'pv' && p.t === 'sup' && (Number(v.whtAmt) || 0) > 0) ? ((whtShares(v) || {})._rest || 0) : 0;   // v56.47 (E7) حصة الباقي «على الحساب» من الاستقطاع
-    push({ ...base, title: (v.kind === 'rv' ? 'سند قبض ' : 'سند صرف ') + v.no + ' — ' + (p.name || '') + (rest + posA < a && (p.t === 'sup' || p.t === 'cust') ? ' (على الحساب)' : '') + (wr > 0 ? ' — ضريبة استقطاع ' + wr : ''),
+    push({ ...base, ...cvM, title: (v.kind === 'rv' ? 'سند قبض ' : 'سند صرف ') + v.no + ' — ' + (p.name || '') + (rest + posA < a && (p.t === 'sup' || p.t === 'cust') ? ' (على الحساب)' : '') + (wr > 0 ? ' — ضريبة استقطاع ' + wr : ''),
       lines: v.kind === 'rv' ? [L(fund, amt, 0), L(side, 0, amt)] : wr > 0 ? [L(side, amt, 0), L(fund, 0, Math.round((amt - wr) * 100) / 100), L(WHT_ACC, 0, wr)] : [L(side, amt, 0), L(fund, 0, amt)] });
   });
 
@@ -3796,7 +3901,7 @@ function buildAccounting(org, ops) {
     const impBy = {}; let impBal = 0;
     aImps.forEach(x => { const v = impR2(x.amount); const s = x.kind === 'rev' ? -1 : 1; impBal = impR2(impBal + s * v); impBy[x.accAcc] = impR2((impBy[x.accAcc] || 0) + s * v);
       /* v56.48: على فرع الأصل في شهر المستند داخل نطاق توزيع الإهلاك (assetBrAt)، وإلا على المركز الرئيسي كالإهلاك المجمّع (قرار المجلس v56.43) */ push({ id: 'imp:' + x.id, date: x.date, ...(depBrOf(org, a, x.date) ? { branchId: depBrOf(org, a, x.date) } : {}) /* v56.48: داخل نطاق التوزيع بفرع الأصل */, title: (x.kind === 'rev' ? 'عكس هبوط قيمة أصل — ' : 'هبوط قيمة أصل — ') + (a.name || '') + (x.no ? ' (' + x.no + ')' : ''),
-        src: 'الأصول الثابتة', ref: a.id, lines: x.kind === 'rev' ? [L(x.accAcc, v, 0), L(x.lossAcc, 0, v)] : [L(x.lossAcc, v, 0), L(x.accAcc, 0, v)] }); });
+        src: 'الأصول الثابتة', ref: a.id, ...dmemo(x.reason), lines: x.kind === 'rev' ? [L(x.accAcc, v, 0), L(x.lossAcc, 0, v)] : [L(x.lossAcc, v, 0), L(x.accAcc, 0, v)] }); });
     const book = Math.round((cost - accum - impBal) * 100) / 100;
     // بيع/استبعاد الأصل: إخراجه بالتكلفة + إقفال مجمّع إهلاكه، والفرق مع سعر البيع ربح (4201) أو خسارة (5801)
     // القيد متوازن دائمًا: مدين (المقبوض + المجمّع + خسارة) = دائن (التكلفة + ربح)
@@ -3960,7 +4065,8 @@ function buildAccounting(org, ops) {
       id: 'man:' + j.id, date: (j.date || '').slice(0, 10),
       title: j.title || 'قيد يدوي', src: j.opening ? 'قيد افتتاحي' : j.vatClose ? 'إقفال ضريبي' : j.vatPay ? 'سداد ضريبة' : (j.mizanSales ? 'مبيعات مستوردة' : 'قيد يدوي'),
       ref: j.by || '', manual: true, ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), ...(j.vat ? { vat: j.vat, reg: { k: j.vat.out || j.vat.netSales ? 's' : 'p', doc: 'مستورد من نظام سابق', party: j.title || '', net: (j.vat.netSales || 0) + (j.vat.netPurch || 0), vat: (j.vat.out || 0) + (j.vat.inn || 0), gross: (j.vat.netSales || 0) + (j.vat.netPurch || 0) + (j.vat.out || 0) + (j.vat.inn || 0) } } : {}),   // v28.5: قيد مبيعات مستورد يحمل أثره الضريبي لشاشة الضريبة
-      lines: (j.lines || []).map(l => ({ ...L(l.code, l.debit || 0, l.credit || 0), ...(l.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}) }))   // v56.27 E4 قسم لكل سطر   // v47.4 مشروع لكل سطر
+      lines: (j.lines || []).map(l => { const lm = l.memo ? memoFix(l.memo, 200) : '';   // v56.98 (فئة أ): بيان السطر ومركزه الصريح متى وُجدا — الفرع يُحمل كما هو بلا إسقاط (ش2)
+        return { ...L(l.code, l.debit || 0, l.credit || 0), ...(l.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(l.branchId ? { branchId: String(l.branchId) } : {}) }; })   // v56.27 E4 قسم لكل سطر   // v47.4 مشروع لكل سطر
     });
   });
 
@@ -3995,6 +4101,8 @@ function buildAccounting(org, ops) {
     });
   }
 
+  // v56.98 (§5.5): وراثة مركز الإشعار من المركز الصريح لسطر الأصل الفعّال — لا أثر على البيانات بلا مراكز صريحة
+  const CI = ccInherit(entries, ops, (c) => (accIx[c] || {}).kind); CI.entries.forEach((e, i) => { entries[i] = e; });
   // ===== الترقيم والتجميع =====
   entries.sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.id.localeCompare(b.id));
   entries.forEach((e, i) => { e.no = 'ق-' + String(i + 1).padStart(4, '0'); });
@@ -4015,8 +4123,11 @@ function buildAccounting(org, ops) {
   });
   const totalDebit = sum(entries, e => e.debit);
   const totalCredit = sum(entries, e => e.credit);
+  // v56.98 (ش2): سطور بمركز صريح غير معرّف (ليس فرعًا ولا central) — تُحمل ولا تُسقط، وتُعدّ للتنبيه
+  const brSet = new Set((org.branches || []).map(b => b && b.id).filter(Boolean));
+  const ccBad = entries.reduce((n, e) => n + e.lines.filter(l => l.branchId && l.branchId !== CC_HQ && !brSet.has(String(l.branchId))).length, 0);
   return {
-    accounts, entries: entries.slice().reverse(), cashCode, assetRows,
+    accounts, entries: entries.slice().reverse(), cashCode, assetRows, ...(ccBad ? { ccBad } : {}), ...(CI.warn.length ? { ccInheritWarn: CI.warn } : {}),
     totalDebit, totalCredit, unknownCodes: [...unknownCodes],
     balanced: (strictHal ? sum(entries, e => e.halDiff) === 0 : Math.abs(totalDebit - totalCredit) < 0.01) && entries.every(e => e.balanced),
     strictHal, halIssues: entries.filter(e => e.halDiff !== 0 || e.subHal > 0).length
@@ -15203,17 +15314,20 @@ function glLedger(A, code, opts = {}) {
   const acc = ((A && A.accounts) || []).find(a => a.code === String(code)) || { code: String(code), name: String(code), kind: 'asset' };
   const nat = glNat(acc.kind), hit = glMatch(code, opts), from = opts.from || '', to = opts.to || '';
   const lineOk = (l) => hit(l) && (!opts.projectId || l.projectId === opts.projectId);
-  const ents = ((A && A.entries) || []).filter(e => glEntryOk(e, opts)).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.no || a.id).localeCompare(String(b.no || b.id), undefined, { numeric: true }));
+  // v56.98 (§6.2): فلتر الفرع على السطر (lnCc) وعمود الفرع بفرع السطر — البيانات بلا مراكز صريحة = فلتر القيد حرفيًا
+  const bf = opts.bf || ''; const lbOk = (e, l) => { if (!bf) return true; const c = lnCc(e, l); return bf === 'central' ? !c : c === bf; };
+  const ents = ((A && A.entries) || []).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.no || a.id).localeCompare(String(b.no || b.id), undefined, { numeric: true }));
   let open = 0, bal = 0, dr = 0, cr = 0; const rows = [];
   ents.forEach(e => {
     const d = String(e.date || ''); if (to && d > to) return;
-    const ls = (e.lines || []).filter(lineOk); if (!ls.length) return;
+    const ls = (e.lines || []).filter(l => lineOk(l) && lbOk(e, l)); if (!ls.length) return;
     const ld = ls.reduce((a, l) => a + (Number(l.debit) || 0), 0), lc = ls.reduce((a, l) => a + (Number(l.credit) || 0), 0);
     if (from && d < from) { open += nat * (ld - lc); return; }
     if (!rows.length) bal = open;
     bal += nat * (ld - lc); dr += ld; cr += lc;
     const other = [...new Set((e.lines || []).filter(l => !lineOk(l) && ((Number(l.debit) || 0) > 0) !== (ld > lc)).map(l => l.code))];
-    rows.push({ id: e.id, no: e.no, ...(e.fix ? { fix: e.fix } : {}), date: d, title: e.title, src: e.src, ref: e.ref, branchId: e.branchId || '', codes: [...new Set(ls.map(l => l.code))], against: other.slice(0, 3), debit: glR(ld), credit: glR(lc), bal: glR(bal) });
+    const lm = ls.map(l => l.memo).filter(Boolean);
+    rows.push({ id: e.id, no: e.no, ...(e.fix ? { fix: e.fix } : {}), date: d, title: e.title, ...(e.memo ? { memo: e.memo } : {}), ...(lm.length ? { lmemo: lm.join(' / ') } : {}), src: e.src, ref: e.ref, branchId: lnCc(e, ls[0]), codes: [...new Set(ls.map(l => l.code))], against: other.slice(0, 3), debit: glR(ld), credit: glR(lc), bal: glR(bal) });
   });
   open = glR(open);
   return { acc, nat, open, rows, debit: glR(dr), credit: glR(cr), close: glR(rows.length ? bal : open), from, to };
@@ -18059,7 +18173,7 @@ const flOn = (org) => !!(org && org.ledger && org.ledger.on);
 const flKey = (eid, ver) => String(eid || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 140) + '_v' + (ver || 1);
 const flNo = (year, n) => 'JV-' + year + '-' + String(n).padStart(6, '0');
 /** سطور القيد بالهللات: [رمز، مدين، دائن، فرع] — السطور الصفرية تُسقط */
-const flLines = (e) => (e.lines || []).map(l => [String(l.code), toHal(l.debit), toHal(l.credit), String(e.branchId || '')]).filter(l => l[1] || l[2]);
+const flLines = (e) => (e.lines || []).map(l => [String(l.code), toHal(l.debit), toHal(l.credit), lnCc(e, l)]).filter(l => l[1] || l[2]);   // v56.98 (§6.5): فرع السطر — القديم = فرع القيد
 function flRecord(e, ver) {
   const L = flLines(e); const drH = L.reduce((a, l) => a + l[1], 0), crH = L.reduce((a, l) => a + l[2], 0);
   return { date: String(e.date || ''), src: String(e.id || '').slice(0, 200), title: (String(e.title || '') + (e.src ? ' · ' + e.src : '')).slice(0, 300),
@@ -18133,9 +18247,10 @@ const flDayBefore = (d) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(
 function flEntriesOf(recs) {
   return (recs || []).filter(r => r && r.lines && r.date).map(r => {
     let L = []; try { L = JSON.parse(r.lines) || []; } catch { L = []; }
-    const lines = L.map(l => ({ code: String(l[0]), debit: (Number(l[1]) || 0) / 100, credit: (Number(l[2]) || 0) / 100 }));
+    const eb = (L[0] && L[0][3]) || '';   // v56.98 (§6.5): سطر بفرع يخالف فرع القيد يحمله صراحةً ('' ⇒ central) — القديم بلا تغيير
+    const lines = L.map(l => ({ code: String(l[0]), debit: (Number(l[1]) || 0) / 100, credit: (Number(l[2]) || 0) / 100, ...(String(l[3] || '') !== eb ? { branchId: String(l[3] || '') || CC_HQ } : {}) }));
     const src = String(r.src || '');
-    return { id: r.id, no: r.no, date: src.startsWith('open:') ? flDayBefore(FL_START) : r.date, title: r.title, src, ref: r.no, branchId: (L[0] && L[0][3]) || '',
+    return { id: r.id, no: r.no, date: src.startsWith('open:') ? flDayBefore(FL_START) : r.date, title: r.title, src, ref: r.no, branchId: eb,
       closing: src.startsWith('yearend'), lines, debit: (Number(r.drH) || 0) / 100, credit: (Number(r.crH) || 0) / 100, fromLedger: true };
   }).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.no || '').localeCompare(String(b.no || '')));
 }
