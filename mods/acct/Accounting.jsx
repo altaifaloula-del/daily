@@ -31,7 +31,7 @@ import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope 
 import { DEP_METHODS, depMethod, deprSchedule, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
-import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
+import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG, jaLockExpiredAudit } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
 import { equityStatement, EQS_ROWS, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, fxRevalOn, fxRevalRows } from '../../App.jsx';
 import { fiPayVoidBlock, fiRaw } from '../../App.jsx';   // v56.79 (مجلس): رواتب شهر ملغاة لم يُعَد ترحيلها تمنع القفل
 import { trCloseBlock } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض وفرق بانتظار استرداد يمنعان القفل دائمًا   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
@@ -833,7 +833,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     };
   };
   const savePl = async (patch, title, details) => {
-    await commitOrg(d => {
+    return await commitOrg(d => {
       const cur = d.periodLocks || {};
       const log = [{ id: uid('pl'), at: nowISO(), by: me.name, ...patch.logEntry }, ...(cur.log || [])].slice(0, 60);
       return { ...d, periodLocks: { ...cur, lockedThrough: patch.lockedThrough, log } };
@@ -856,8 +856,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       // (مراجعة ثانية ج) التأكيد وعدٌ بإقرار مسجَّل — تعذّر التسجيل ⇒ لا قفل
       if (!okA) return say('لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق — تحقق من الاتصال وأعد المحاولة', 'no');
     }
-    await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
+    const expLogs = jaLockExpiredAudit(A, plCfg.lockedThrough, m);   // v56.99: طلبات مراكز معلّقة يُنهيها هذا القفل (تُحسب قبله)
+    const okL = await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
       'أقفل الفترات المحاسبية حتى ' + m, 'قفل تراكمي — كل ما قبله وضمنه محمي من التعديل');
+    if (okL !== false) for (const lg of expLogs) await logAudit({ ...lg, userName: me.name });   // «انتهت مهلة طلب مركز تكلفة» بعد نجاح القفل وحده
     // v32.1: تجميد ميزان كل شهر مقفل لم يُجمَّد بعد (أو أُعيد قفله بعد فتح) مع بصمة قيوده
     const AA = buildAccounting(org, ops);
     const todo = snapMonths(AA, m, (ops.ledgerSnaps || []).filter(x => !x.reopened));

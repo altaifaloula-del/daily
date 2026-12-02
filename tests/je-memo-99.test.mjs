@@ -105,9 +105,28 @@ test('ت6 — اليتيم: تغيّر المبلغ ⇒ changed، والتاري
   const p = ok(step(org, ops, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
   const Ax = E.buildAccounting(org, { ...p, cashVouchers: [pv('v1', CUR + '-05', 450)] });
   assert.deepEqual(Ax.ccPending.map(x => [x.st, x.exp]), [['expired', 'changed']]); assert.equal(p.jeAnnots[0].cc[0].st, 'pending');
-  // التعليق اليتيم وعليه طلب معتمد لا يُعاد ربطه (يُراجع من الصيانة)
+  // قرار المالك: اليتيم يتوقف ويُنبَّه — لا ربط تلقائي، والمعتمد لا يعود على القيد المتغيّر، والتغيير الجديد بطلب جديد
   const o3 = { ...o, cashVouchers: [pv('v1', CUR + '-05', 450)] };
-  assert.equal(step(org, o3, U.a1, eid, { kind: 'memo', why: 'إعادة البيان', memo: 'جديد' }, 3).err, 'stale');
+  const A3 = E.buildAccounting(org, o3); assert.deepEqual(A3.annotStale.map(x => x.why), ['changed'], 'يظهر للصيانة');
+  assert.deepEqual(E.jaHealth(o3, [], A3, 0).orphans.map(x => x.eid), [eid]);
+  const o4 = ok(step(org, o3, U.a1, eid, { kind: 'memo', why: 'بيان بعد المراجعة', memo: 'جديد' }, 3));   // حفظ صريح من المستخدم
+  const A4 = E.buildAccounting(org, o4), e4 = A4.entries.find(x => x.id === eid);
+  assert.equal(e4.memo, 'جديد'); assert.ok(!('branchId' in e4.lines[0]), 'الطلب المعتمد السابق لا يُطبَّق على القيد المتغيّر'); assert.equal(ccNet(A4, '5901', 'central'), 450);
+  assert.equal(o4.jeAnnots[0].cc[0].st, 'approved', 'يبقى للأثر'); assert.deepEqual(A4.annotStale, []);
+  // كتابة مباشرة تعيد ربط السجل وتُبقي المعتمد القديم: لا أثر (بصمة الطلب r.ek)، والحارس يرفض نقل البيان السابق
+  const forged = { ...o3, jeAnnots: [{ ...o3.jeAnnots[0], edate: e4.date, ek: E.jaEk(e4) }] };
+  assert.ok(!('branchId' in E.buildAccounting(org, forged).entries.find(x => x.id === eid).lines[0]));
+  const fg2 = JSON.parse(JSON.stringify(forged)); fg2.jeAnnots[0].n = 4; fg2.jeAnnots[0].hist = [{ n: 4, at: 'q', by: U.a1.name, d: 'memo' }, ...o3.jeAnnots[0].hist.slice(0, 2)];
+  assert.deepEqual(E.jaBlock(org, 'accountant', U.a1, o3, fg2, null, TD).map(x => x.why), ['stale']);
+  // طلب جديد بعد المراجعة: يُعتمد ويُطبَّق
+  let o5 = ok(step(org, o4, U.a1, eid, { kind: 'ccReq', why: 'نقل بعد المراجعة', lines: [{ i: 0, to: 'b1' }] }, 4));
+  o5 = ok(step(org, o5, U.a2, eid, { kind: 'ccDecide', rid: 'r2', st: 'approved' }, 5));
+  assert.equal(ccNet(E.buildAccounting(org, o5), '5901', 'b1'), 450);
+  // طلب معلّق قبل التغيّر: منتهٍ بعد إعادة الربط، ولا يُقرَّر
+  const q1 = ok(step(org, ops, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  const q2 = ok(step(org, { ...q1, cashVouchers: [pv('v1', CUR + '-05', 450)] }, U.a2, eid, { kind: 'memo', why: 'بيان بعد المراجعة', memo: 'م' }, 1));
+  assert.deepEqual(E.buildAccounting(org, q2).ccPending.map(x => [x.rid, x.st, x.exp]), [['r1', 'expired', 'changed']]);
+  assert.equal(step(org, q2, U.fd, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 2).err, 'stale');
 });
 
 test('ت7 — علّق ثم اعكس: طلب معتمد ينقل سطر 600.00 من b1 إلى b2 في يدوي، والعكس من القيد الفعّال يحمل b2 ⇒ صافي كل مركز لـ5901 = 0', () => {
@@ -134,7 +153,7 @@ test('ت8 (هـ) — طلب «approved» مُدخَل مباشرة في jeAnnots
   const org = org0({ periodLocks: { lockedThrough: PREV } }); const ops = { cashVouchers: [pv('v8', PREV + '-10', 300)] };
   const A = E.buildAccounting(org, ops); const e = A.entries.find(x => x.id === 'cv:v8');
   const forged = { id: E.jaId('cv:v8'), eid: 'cv:v8', edate: e.date, ek: E.jaEk(e), n: 1, hist: [{ n: 1, at: 'x', by: U.a2.name, d: 'approved:r1' }],
-    cc: [{ rid: 'r1', lines: [{ i: 0, k: E.jaLineK(e.lines[0]), from: 'central', to: 'b1' }], why: 'تزوير مباشر', by: U.a1.name, byId: U.a1.id, at: 'x', st: 'approved', dBy: U.a2.name, dById: U.a2.id, dAt: 'y' }] };
+    cc: [{ rid: 'r1', ek: E.jaEk(e), lines: [{ i: 0, k: E.jaLineK(e.lines[0]), from: 'central', to: 'b1' }], why: 'تزوير مباشر', by: U.a1.name, byId: U.a1.id, at: 'x', st: 'approved', dBy: U.a2.name, dById: U.a2.id, dAt: 'y' }] };
   const after = { ...ops, jeAnnots: [forged] };
   assert.equal(E.lockedLedgerChanged(org, ops, org, after), true, 'البصمة بعد jaApply تكشف المركز المعتمد');
   assert.deepEqual(E.jaBlock(org, 'accountant', U.a2, ops, after, null, TD).map(x => x.why), ['locked']);
@@ -269,7 +288,9 @@ test('ت18 — نافذة الأشهر: الجاري ✓، والسابق غير
   const o = org0(), oL = org0({ periodLocks: { lockedThrough: PREV } });
   assert.equal(E.jaWin(o, CUR + '-01', TD).ok, true); assert.equal(E.jaWin(o, PREV + '-15', TD).ok, true);
   assert.equal(E.jaWin(oL, PREV + '-15', TD).why, 'locked'); assert.equal(E.jaWin(o, PREV2 + '-28', TD).why, 'window');
-  assert.equal(E.jaWin(o, ymAdd(CUR, 1) + '-01', TD).why, 'window', 'الشهر المستقبلي خارج النافذة');
+  assert.equal(E.jaWin(o, ymAdd(CUR, 1) + '-01', TD).ok, true, 'قرار المالك: الشهر المستقبلي كالجاري');
+  assert.equal(E.jaWin(o, ymAdd(CUR, 3) + '-15', TD).ok, true); assert.equal(E.jaWin(org0({ periodLocks: { lockedThrough: ymAdd(CUR, 1) } }), ymAdd(CUR, 1) + '-05', TD).why, 'locked', 'والقفل يسري عليه');
+  assert.equal(E.jaWin(o, '2027-01-05', '2026-12-15').ok, true);
   // مثال المواصفة بتواريخ ثابتة: اليوم في 2026-12
   assert.equal(E.jaWin(o, '2026-12-10', '2026-12-15').ok, true); assert.equal(E.jaWin(o, '2026-11-10', '2026-12-15').ok, true);
   assert.equal(E.jaWin(org0({ periodLocks: { lockedThrough: '2026-11' } }), '2026-11-10', '2026-12-15').ok, false); assert.equal(E.jaWin(o, '2026-10-31', '2026-12-15').ok, false);
@@ -298,6 +319,9 @@ test('قبل القفل (§7.2): بند «طلبات مراكز معلّقة» �
   assert.equal(E.jaCcBadge(A2b, CUR + '-01', CUR + '-31'), ymAdd(CUR, 1) + '-03'); assert.equal(E.jaCcBadge(A2b, PREV + '-01', PREV + '-31'), '', 'قيد خارج الفترة');
   assert.equal(E.jaCcBadge({ ...A2, ccChangedAfter: { 'cv:v1': CUR + '-20T00:00:00Z' } }, CUR + '-01', CUR + '-31'), '', 'اعتماد داخل الفترة لا شارة');
   assert.match(E.jaCcBadgeTxt('2027-01-03'), /تغيّرت مراكز تكلفة بعد/);
+  // قرار المنسق: «انتهت مهلة طلب مركز تكلفة» للطلبات الحية التي يُنهيها القفل
+  const L = E.jaLockExpiredAudit(A1, PREV, CUR); assert.deepEqual(L.map(x => [x.title, x.targetId]), [['انتهت مهلة طلب مركز تكلفة', 'cv:v1 @ ' + CUR + '-05']]);
+  assert.match(L[0].details, /طلب r1/); assert.deepEqual(E.jaLockExpiredAudit(A1, CUR, CUR), []); assert.deepEqual(E.jaLockExpiredAudit(A2, PREV, CUR), [], 'المعتمد لا يُنهى');
 });
 
 test('البيان بعد الترحيل: يُطبَّق فورًا بلا اعتماد، بالإخفاء والتنظيف، والعنوان الأصلي لا يُستبدل، و«الإزالة» قيمة فارغة؛ والبيان لا يدخل البصمة', () => {
