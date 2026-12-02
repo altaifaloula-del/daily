@@ -5439,6 +5439,47 @@ test('v56.91 حذف فاتورة مورد مربوطة باستلام أمر ش�
   assert.deepEqual([...errs, ...o2.errs], []); await o2.ctx.close();
 });
 
+/* v56.93 grni (قرار المالك 2026-12-01 — توحيد القائمة مع المؤشر): قائمة «مستلم لم يُفوتر» في المحاسبة تعرض استلام فاتورة الفرق المعلّقة بقيمته الفعلية مع الشارة،
+   بلا زر «تحويل لفاتورة» عليه، والإجمالي = Σ poRecvNotBilled. أرقام وهمية: R1 10 × 40 = 400 بلا فاتورة، R2 5 × 50 = 250 بفاتورة فرق معلّقة، R3 6 × 50 = 300 مفوترة ⇒ 650.
+   اللقطات: GRNI93_SHOTS=PROJECT_AUDIT/V56/design/grni-unify-93 (افتراضيًا tests/.cache/grni93). */
+const GRNI93_POS = () => { const g = (id, no, itemId, qty, price, x = {}) => ({ id, grn: no, status: 'done', supplierId: 's1', date: '2026-11-20', lines: [{ li: 0, itemId, desc: 'صنف', qty, factor: 1, price }], qc: { lines: [{ acc: qty, rej: 0, why: '' }] }, ...x });
+  return [
+    { id: 'poA', poNo: 'PO-0931', supplierId: 's1', supplierName: 'مورد تجريبي أ', status: 'received', date: '2026-11-20', at: '2026-11-20T08:00:00Z', by: 'مجاهد', invoiceId: 'inv3', invoiceIds: ['inv3'],
+      lines: [{ itemId: 'i1', desc: 'صنف', qty: 16, price: 40, factor: 1, received: 16 }], grns: [g('R1', 'GRN-931', 'i1', 10, 40, { supInvNo: 'S-11' }), g('R3', 'GRN-933', 'i1', 6, 50, { invoiceId: 'inv3' })] },
+    { id: 'poB', poNo: 'PO-0932', supplierId: 's1', supplierName: 'مورد تجريبي ب', status: 'received', date: '2026-11-21', at: '2026-11-21T08:00:00Z', by: 'مجاهد',
+      lines: [{ itemId: 'i1', desc: 'صنف', qty: 5, price: 50, factor: 1, received: 5 }], grns: [g('R2', 'GRN-932', 'i1', 5, 50)],
+      pinv: { id: 'invP', invoiceNo: 'F-932', supplierId: 's1', amount: 322, vatAmt: 42, date: '2026-11-22', varHold: true, varPct: 12, grnRefs: ['R2'], by: 'محاسب', lines: [{ itemId: 'i1', qty: 5, price: 56, poPrice: 50, net: 280, poNet: 250, grnRef: 'R2' }] } }]; };
+test('v56.93 grni: قائمة «مستلم لم يُفوتر» تعرض استلام فاتورة الفرق المعلّقة بقيمته وشارته بلا زر تحويل، والإجمالي = Σ المؤشر (650)', async () => {
+  const { poRecvNotBilled } = await import('../../ui-shell.js');
+  const P = GRNI93_POS(); const kpi = Math.round(P.reduce((t, x) => t + poRecvNotBilled(x), 0) * 100) / 100; assert.equal(kpi, 650);
+  const dir = process.env.GRNI93_SHOTS ? path.resolve(root, process.env.GRNI93_SHOTS) : path.join(cache, 'grni93'); fs.mkdirSync(dir, { recursive: true });
+  for (const [w, h, tag] of [[1440, 900, 'ar-1440'], [390, 844, 'ar-390']]) {
+    const { p, errs, ctx } = await open({ viewport: { width: w, height: h } }, 'live/Accounting/acc/unbilled&rp');
+    await p.evaluate((pos) => { window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 } })); window.setOps(o => ({ ...o, invoices: [{ id: 'inv3', supplierId: 's1', supplierName: 'مورد تجريبي أ', invoiceNo: 'F-933', amount: 345, vatAmt: 45, date: '2026-11-20', paidAmount: 0, poId: 'poA', grnRefs: ['R3'] }], stockMoves: [], purchaseOrders: pos })); }, P);
+    await p.waitForTimeout(300);
+    const L = p.locator('[data-unbilled]');
+    assert.equal(await L.locator('tbody tr').count(), 2, tag);
+    const rA = L.locator('tr[data-unbilled-row="PO-0931"]'), rB = L.locator('tr[data-unbilled-row="PO-0932"]');
+    assert.equal((await rA.locator('td.num').nth(1).innerText()).trim(), '400.00', 'R1 بقيمته');
+    assert.doesNotMatch(await rA.innerText(), /GRN-933/, 'R3 المفوتر لا يظهر');
+    assert.equal((await rB.locator('td.num').nth(1).innerText()).trim(), '250.00', 'R2 (فاتورة الفرق المعلّقة) بقيمته الفعلية لا 0.00');
+    assert.match(await rB.innerText(), /GRN-932[\s\S]*فاتورة F-932 بانتظار اعتماد الفرق \(12%\)/, 'الشارة باقية');
+    assert.equal(await rB.locator('[data-cv]').count(), 0, 'لا «تحويل لفاتورة» على صف الفرق المعلّق');
+    assert.equal(await rB.locator('button', { hasText: 'تحويل لفاتورة' }).count(), 0);
+    assert.equal(await rA.locator('[data-cv]').count(), 1, 'R1 يبقى قابلًا للتحويل');
+    assert.equal((await L.locator('[data-unbilled-total]').innerText()).trim(), '650.00', 'الإجمالي = Σ المؤشر');
+    assert.equal(Number((await L.locator('[data-unbilled-total]').innerText()).replace(/,/g, '')), kpi);
+    assert.ok(Number(await L.locator('[data-unbilled-total]').evaluate(e => getComputedStyle(e).fontWeight)) >= 700, 'رقم الإجمالي عريض (مراجعة التصميم v56.93)');
+    if (w === 390) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تمرير أفقي للصفحة على الجوال');
+    await L.scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(dir, 'grni-unify-93-' + tag + '.png'), fullPage: true });
+    // الجوال: الجدول يتمرر أفقيًا داخل حاويته (.tw) — لقطة ثانية بعد التمرير لعمود القيمة والإجمالي
+    if (w === 390) { await L.locator('.tw').evaluate(e => { e.scrollLeft = -e.scrollWidth; }); await p.waitForTimeout(100); await L.screenshot({ path: path.join(dir, 'grni-unify-93-' + tag + '-values.png') }); }
+    // التحويل لفاتورة من صف R1 يعرض R1 وحده (R2 لا يُعرض لفاتورة ثانية)
+    if (w === 1440) { await rA.locator('[data-cv]').click(); await p.waitForTimeout(150); const m = await p.locator('.modal').innerText(); assert.match(m, /GRN-931/); assert.doesNotMatch(m, /GRN-932/); }
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
 test('v56.91 لا تُحذف فاتورة تحمل حركاتُ المخزون رقمَها (استلام مباشر مطابق، ويدوية بأصناف مخزنية) — والمصروف بلا حركات يُحذف', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
   const msgs = []; let typed = ''; p.removeAllListeners('dialog'); p.on('dialog', d => { msgs.push(d.message()); d.accept(d.type() === 'prompt' ? typed : undefined).catch(() => {}); });

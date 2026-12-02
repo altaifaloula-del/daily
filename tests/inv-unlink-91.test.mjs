@@ -17,7 +17,7 @@ const tb = (A) => { const t = {}; A.entries.forEach(e => e.lines.forEach(l => { 
 const near = (a, b, msg) => assert.ok(Math.abs((a || 0) - b) < 0.011, (msg || '') + ` — المتوقع ${b} والفعلي ${a || 0}`);
 
 // نسخة حرفية من شرط grnsToBill في mods/inv/Suppliers.jsx (الشاشة القائمة) — وفحص نصي أدناه يضمن بقاءها مطابقة.
-// legacyVal = عمود «القيمة بسعر الأمر» في القائمة نفسها بعد إصلاح v56.91 (كان 0.00 دائمًا لأن sum لا يمرر الفهرس k) — وفحص نصي أدناه يضمن مطابقته
+// legacyVal = عمود «القيمة بسعر الأمر» في القائمة كما كان في v56.91 (Σ المقبول × السعر على grnsToBill). منذ v56.93 صار العمود poRecvNotBilled نفسها؛ وتطابقهما هنا (بلا فاتورة فرق معلّقة) يبقى صحيحًا
 const grnsToBill = (p2) => (p2.grns || []).filter(g => g.status === 'done' && !g.invoiceId && !(p2.pinv && (p2.pinv.grnRefs || []).includes(g.id)) && g.lines.some((l, k) => ((g.qc.lines[k] || {}).acc || 0) > 0));
 const legacyVal = (p2) => grnsToBill(p2).reduce((s, g) => s + g.lines.reduce((t, l, k) => t + (((g.qc.lines[k] || {}).acc || 0) * (Number(l.price) || 0)), 0), 0);
 
@@ -118,7 +118,8 @@ test('الكود: delInv يفك الربط داخل commit الحذف نفسه،
   // قرار المالك 3: حارس الاستلام المباشر المطابق قبل التأكيد المكتوب ومع الحراسات الأخرى
   const gi = f.indexOf("if (invHasStockLink(ops, inv.id)) return say(invStockLinkMsg(inv), 'no');");
   assert.ok(gi > f.indexOf('finImmutOn(org) && invAllocPaid(inv)') && gi < f.indexOf('window.prompt('), 'الحارس قبل التأكيد المكتوب');
-  assert.ok(s.includes("const v = sum(gs, g => g.lines.reduce((t, l, k) => t + (((g.qc.lines[k] || {}).acc || 0) * (Number(l.price) || 0)), 0));"), 'عمود القيمة يمرر الفهرس');
+  // v56.93 (قرار المالك — توحيد القائمة مع المؤشر): عمود القيمة صار poRecvNotBilled نفسها (تمرر الفهرس k عبر poGrnAccVal) بدل sum على grnsToBill — tests/grni-unify-93.test.mjs
+  assert.ok(s.includes("const gs = grnsToBill(p2); const gd = poGrnsNotBilled(p2); const v = poRecvNotBilled(p2);"), 'عمود القيمة = المؤشر (يمرر الفهرس)');
   assert.ok(!s.includes('sum(g.lines, (l, k) =>'), 'لا sum بفهرس في Suppliers.jsx');
   assert.ok(s.includes("const grnsToBill = (p2) => (p2.grns || []).filter(g => g.status === 'done' && !g.invoiceId && !(p2.pinv && (p2.pinv.grnRefs || []).includes(g.id)) && g.lines.some((l, k) => ((g.qc.lines[k] || {}).acc || 0) > 0));"));
   const en = rd('i18n-en/b55-inv-unlink.js'); for (const k of ['مربوطة بأمر شراء — يُفك ربطها فتعود استلاماتها «مستلم لم يُفوتر»:', 'وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»:', 'فُكّ الربط:', '(لا ينتقل ربط الاستلام إلى الفاتورة المطابقة)', 'السدادات الموزّعة إلى الفاتورة المطابقة:']) { assert.ok(f.includes(k.replace(/:$/, '')), k); assert.ok(en.includes('"' + k + '"'), 'ترجمة: ' + k); }

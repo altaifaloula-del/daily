@@ -20,6 +20,7 @@ import { cloud, bfKey } from '../../storage';
 import { ExpImport } from './ExpImport.jsx';   // v53.1
 import { PurchaseCfgEditor } from './PurchaseCfg.jsx';   // v56.74 نموذج إعدادات المشتريات (مشترك مع إعدادات التطبيق)
 import { SupInvApp } from '../shell/SupInvApp.jsx';
+import { poGrnsNotBilled, poRecvNotBilled } from '../../ui-shell.js';   // v56.93 قائمة «مستلم لم يُفوتر» بتعريف مؤشر «مستلَم غير مفوتر» نفسه (عرض فقط)
 import { PoApp } from '../shell/PoApp.jsx';   // v56.90 الدفعة 1 — لا يُرسم إلا مع shell
 import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «واجهة العمل v2» (shell-proto-87) — لا يُرسم إلا مع shell
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
@@ -1007,7 +1008,10 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           <div className={k.over ? 'note warn' : 'note'} data-var={k.pct}>فرق السعر <b className="num">{k.pct}%</b> — التسامح <span className="num">{varTol}%</span>. {k.over ? 'يتجاوز التسامح: تُرسل الفاتورة لاعتماد شخص آخر ولا تُقيَّد قبله.' : 'ضمن التسامح: تُقيَّد مباشرة.'} {pcfg.perpetualFrom ? 'القيد: من ح/ بضاعة مستلمة لم تُفوتر (بسعر الأمر) ± فروق أسعار الشراء، وضريبة المدخلات، إلى ح/ المورد.' : 'القيد: من ح/ المشتريات وضريبة المدخلات إلى ح/ المورد.'}</div>
         </Modal>); })();
   if (billOnly) {
-    const rowsB = pos.filter(p2 => grnsToBill(p2).length > 0 || p2.pinv);
+    /* v56.93 (قرار المالك 2026-12-01): القائمة تُعرض بتعريف المؤشر نفسه (ui-shell.js poGrnsNotBilled/poRecvNotBilled) — ومنها استلامات فاتورة فرق السعر المعلّقة
+       بقيمتها الفعلية (2105 مفتوح حتى ترحيلها) مع شارة «بانتظار اعتماد الفرق». عرض ومجاميع فقط: التحويل لفاتورة يبقى على grnsToBill كما هو (لا تُحوَّل مرتين). */
+    const rowsB = pos.filter(p2 => poGrnsNotBilled(p2).length > 0 || p2.pinv);
+    const totB = rowsB.reduce((t, p2) => t + poRecvNotBilled(p2), 0);
     return (
       <div className="card" data-unbilled>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
@@ -1015,15 +1019,17 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           <span className="badge b-dim">التحويل لفاتورة: المحاسب ومدير النظام فقط</span>
         </div>
         <div className="note" style={{ marginBottom: 8 }}>استلامات لم تتحوّل لفاتورة تلقائيًا لأنها غير مطابقة (استلام جزئي، أو رفض في الفحص، أو بلا رقم فاتورة المورد، أو رقم مكرر). حوّلها برقم فاتورة المورد وأسعارها؛ فرق السعر فوق التسامح ينتظر اعتماد معتمد أوامر الشراء.</div>
+        <div className="note" style={{ marginBottom: 8 }} data-unbilled-2105>الإجمالي بسعر الأمر قبل الضريبة؛ قيمة تشغيلية يقابلها في الجرد المستمر حساب 2105 للأصناف المخزنية فقط — البنود غير المخزنية والاستلامات السابقة لبداية الجرد المستمر تظهر هنا ولا تظهر في 2105.</div>   {/* v56.93 (مراجعة المحاسبة): حدود المطابقة مع 2105 كنص «i» المؤشر */}
         <div className="tw"><table className="tb">
           <thead><tr><th>الأمر</th><th>المورد</th><th>الاستلامات</th><th style={{ textAlign: 'end' }}>القيمة بسعر الأمر</th><th /></tr></thead>
-          <tbody>{rowsB.map(p2 => { const gs = grnsToBill(p2); const v = sum(gs, g => g.lines.reduce((t, l, k) => t + (((g.qc.lines[k] || {}).acc || 0) * (Number(l.price) || 0)), 0)); return (   /* v56.91: sum لا يمرر الفهرس — كان العمود 0.00 دائمًا */
-            <tr key={p2.id}><td className="num" style={{ fontSize: 11.5 }}>{p2.poNo}</td><td style={{ fontSize: 12.5 }}>{p2.supplierName}</td>
-              <td style={{ fontSize: 11 }}>{gs.map(g => g.grn + (g.supInvNo ? ' · ' + g.supInvNo : '')).join('، ')}{p2.pinv && <div><span className="badge b-rose">فاتورة {p2.pinv.invoiceNo} بانتظار اعتماد الفرق ({p2.pinv.varPct}%)</span></div>}</td>
+          <tbody>{rowsB.map(p2 => { const gs = grnsToBill(p2); const gd = poGrnsNotBilled(p2); const v = poRecvNotBilled(p2); return (   /* v56.93: gs للتحويل فقط، وgd/v للعرض (= المؤشر) */
+            <tr key={p2.id} data-unbilled-row={p2.poNo} data-pinv={p2.pinv ? '1' : undefined}><td className="num" style={{ fontSize: 11.5 }}>{p2.poNo}</td><td style={{ fontSize: 12.5 }}>{p2.supplierName}</td>
+              <td style={{ fontSize: 11 }}>{gd.map(g => g.grn + (g.supInvNo ? ' · ' + g.supInvNo : '')).join('، ')}{p2.pinv && <div><span className="badge b-rose">فاتورة {p2.pinv.invoiceNo} بانتظار اعتماد الفرق ({p2.pinv.varPct}%)</span></div>}</td>
               <td className="num" style={{ textAlign: 'end' }}>{money(v)}</td>
               <td><div className="row" style={{ gap: 5 }}>{canBill && gs.length > 0 && !p2.pinv && <button className="btn sm pri" data-cv onClick={() => openCv(p2)}>تحويل لفاتورة</button>}
                 {canApprovePo && p2.pinv && <><button className="btn sm pri" onClick={() => decidePinv(p2, true)}>اعتماد الفرق</button><button className="btn sm gh" onClick={() => decidePinv(p2, false)}>رفض الفاتورة</button></>}</div></td></tr>); })}
             {rowsB.length === 0 && <tr><td colSpan={5}><div className="empty">لا استلامات غير مفوترة ✓</div></td></tr>}</tbody>
+          {rowsB.length > 0 && <tfoot><tr style={{ fontWeight: 700 }}><td colSpan={3}>الإجمالي</td><td className="num" style={{ textAlign: 'end', fontWeight: 700 }} data-unbilled-total>{money(totB)}</td><td /></tr></tfoot>}
         </table></div>
         {cvModalEl}
       </div>);
