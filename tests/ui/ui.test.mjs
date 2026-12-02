@@ -8621,7 +8621,7 @@ test('v56.95 بطاقة رصيد المورد بالإنجليزية: لا عر�
     const opts = await p.locator('[data-sbal-pick] option').allInnerTexts(); assert.ok(opts.every(t => !/[؀-ۿ]/.test(t)), opts.join(' | '));
     assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('[data-sbal]')).direction), 'ltr');
     assert.ok(text.includes('Supplier balance in the books') && text.includes('Due now (within 7 days)') && text.includes('Payment voucher'));
-    assert.ok(text.includes('Difference between balance and open invoices'));
+    assert.ok(text.includes('Difference between balance and open bills'));
     if (shell) assert.equal((await p.locator('[data-sbal-all]').innerText()).trim(), 'All suppliers');
     assert.deepEqual(errs, []); await ctx.close();
   }

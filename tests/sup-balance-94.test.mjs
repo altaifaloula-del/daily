@@ -117,6 +117,6 @@ test('الإشعار المدين الصادر للمورد (debitNote) غير �
   const d = ops(); d.invoices.push({ id: 'PDN1', creditNote: true, debitNote: true, invoiceNo: 'PDN-1', supplierId: 'S1', supplierName: 'مورد أ', amount: -30, vatAmt: 0, date: '2026-06-14', dueDate: '2026-06-14', paidAmount: 0 });
   const b = E.supBalOf(org(), d, 'S1', DAY); near(b.ledger, 1770); near(b.cnFree, 80); near(b.other, 0);
   const K = rd('mods/inv/SupBalCard.jsx'); assert.match(K, /'إشعارات غير مطبّقة على فاتورة'/); assert.doesNotMatch(K, /إشعارات دائنة غير مطبّقة/);
-  assert.match(K, /'فرق بين الرصيد والفواتير المفتوحة', 'Difference between balance and open invoices'/, 'عنوان الفرق بقرار المالك');
+  assert.match(K, /'فرق بين الرصيد والفواتير المفتوحة', 'Difference between balance and open bills'/, 'عنوان الفرق بقرار المالك');
   assert.match(K, /useId/); assert.doesNotMatch(K, /id="sbal-/, 'معرّفات فريدة لكل بطاقة');
 });

@@ -1,9 +1,9 @@
 /* v56.95 دفعة الترجمة b58 (P62؛ P61 محجوز لفرع v56.93 b57-grni-unify.js) — بطاقة رصيد المورد عند عرض فواتيره (org.purchaseCfg.supBal، معطّلة افتراضيًا):
    mods/inv/SupBalCard.jsx ومفتاحها في إعدادات المشتريات (mods/inv/PurchaseCfg.jsx). الإنجليزية مطابقة حرفيًا لما تعرضه البطاقة نفسها (L(ar, en)). لا مفتاح موجود سابقًا يُستبدل. */
 const EN_ = {
-"فرق بين الرصيد والفواتير المفتوحة": "Difference between balance and open invoices",
+"فرق بين الرصيد والفواتير المفتوحة": "Difference between balance and open bills",
 "دفعات غير مخصّصة لفاتورة (سندات صرف ومقاصّة)": "Payments not allocated to a bill (payment & offset vouchers)",
-"إشعارات غير مطبّقة على فاتورة": "Notes not applied to a bill",
+"إشعارات غير مطبّقة على فاتورة": "Credit/debit notes not applied to a bill",
 "كل الموردين": "All suppliers",
 "الفاتورة (المبلغ · الاستحقاق)": "Bill (amount · due date)",
 "رصيد المورد في الدفاتر": "Supplier balance in the books",

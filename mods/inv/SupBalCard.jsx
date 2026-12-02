@@ -28,7 +28,7 @@ export function SupBalCard({ bal, rows, canPay, onPay, canPv, onPv, canStmt, onS
   const diffLines = [
     Math.abs(bal.opening) > 0.004 && { k: 'opening', ar: 'رصيد افتتاحي', en: 'Opening balance', v: bal.opening },
     Math.abs(bal.unalloc) > 0.004 && { k: 'unalloc', ar: 'دفعات غير مخصّصة لفاتورة (سندات صرف ومقاصّة)', en: 'Payments not allocated to a bill (payment & offset vouchers)', v: -bal.unalloc },
-    Math.abs(bal.cnFree) > 0.004 && { k: 'cnFree', ar: 'إشعارات غير مطبّقة على فاتورة', en: 'Notes not applied to a bill', v: -bal.cnFree },   // دائنة من المورد أو مدينة صادرة له — بلا appliesTo
+    Math.abs(bal.cnFree) > 0.004 && { k: 'cnFree', ar: 'إشعارات غير مطبّقة على فاتورة', en: 'Credit/debit notes not applied to a bill', v: -bal.cnFree },   // دائنة من المورد أو مدينة صادرة له — بلا appliesTo
     Math.abs(bal.other) > 0.004 && { k: 'other', ar: 'حركات أخرى في الكشف (سداد غير مربوط بفاتورة، قيود يدوية…)', en: 'Other statement movements (payments not linked to a bill, manual entries…)', v: bal.other },
   ].filter(Boolean);
   const hasDiff = Math.abs(bal.diff) > 0.004;
@@ -51,7 +51,7 @@ export function SupBalCard({ bal, rows, canPay, onPay, canPv, onPv, canStmt, onS
       </div>
       <dl className="sbal-dl" data-sbal-sum>
         <div><dt>{L('مجموع الفواتير المفتوحة', 'Total open bills')}</dt><dd>{NUM(money(bal.openTot))}</dd></div>
-        {hasDiff && <div className="sbal-dk" data-sbal-diff={bal.diff}><dt>{L('فرق بين الرصيد والفواتير المفتوحة', 'Difference between balance and open invoices')}</dt><dd>{NUM(moneyP(bal.diff))}</dd></div>}
+        {hasDiff && <div className="sbal-dk" data-sbal-diff={bal.diff}><dt>{L('فرق بين الرصيد والفواتير المفتوحة', 'Difference between balance and open bills')}</dt><dd>{NUM(moneyP(bal.diff))}</dd></div>}
         {hasDiff && diffLines.map(x => <div key={x.k} className="sbal-dx" data-sbal-dx={x.k} data-v={x.v}><dt>{L(x.ar, x.en)}</dt><dd>{NUM(moneyP(x.v))}</dd></div>)}
         <div className="sbal-tot"><dt>{L('رصيد المورد في الدفاتر', 'Supplier balance in the books')}</dt><dd>{NUM(moneyP(bal.ledger))}</dd></div>
       </dl>
