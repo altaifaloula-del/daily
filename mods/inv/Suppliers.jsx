@@ -1014,7 +1014,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               <td><div className="row" style={{ gap: 5 }}>{canBill && gs.length > 0 && !p2.pinv && <button className="btn sm pri" data-cv onClick={() => openCv(p2)}>تحويل لفاتورة</button>}
                 {canApprovePo && p2.pinv && <><button className="btn sm pri" onClick={() => decidePinv(p2, true)}>اعتماد الفرق</button><button className="btn sm gh" onClick={() => decidePinv(p2, false)}>رفض الفاتورة</button></>}</div></td></tr>); })}
             {rowsB.length === 0 && <tr><td colSpan={5}><div className="empty">لا استلامات غير مفوترة ✓</div></td></tr>}</tbody>
-          {rowsB.length > 0 && <tfoot><tr style={{ fontWeight: 700 }}><td colSpan={3}>الإجمالي</td><td className="num" style={{ textAlign: 'end' }} data-unbilled-total>{money(totB)}</td><td /></tr></tfoot>}
+          {rowsB.length > 0 && <tfoot><tr style={{ fontWeight: 700 }}><td colSpan={3}>الإجمالي</td><td className="num" style={{ textAlign: 'end', fontWeight: 700 }} data-unbilled-total>{money(totB)}</td><td /></tr></tfoot>}
         </table></div>
         {cvModalEl}
       </div>);

@@ -5469,6 +5469,7 @@ test('v56.93 grni: قائمة «مستلم لم يُفوتر» تعرض استل
     assert.equal(await rA.locator('[data-cv]').count(), 1, 'R1 يبقى قابلًا للتحويل');
     assert.equal((await L.locator('[data-unbilled-total]').innerText()).trim(), '650.00', 'الإجمالي = Σ المؤشر');
     assert.equal(Number((await L.locator('[data-unbilled-total]').innerText()).replace(/,/g, '')), kpi);
+    assert.ok(Number(await L.locator('[data-unbilled-total]').evaluate(e => getComputedStyle(e).fontWeight)) >= 700, 'رقم الإجمالي عريض (مراجعة التصميم v56.93)');
     if (w === 390) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تمرير أفقي للصفحة على الجوال');
     await L.scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(dir, 'grni-unify-93-' + tag + '.png'), fullPage: true });
     // الجوال: الجدول يتمرر أفقيًا داخل حاويته (.tw) — لقطة ثانية بعد التمرير لعمود القيمة والإجمالي
