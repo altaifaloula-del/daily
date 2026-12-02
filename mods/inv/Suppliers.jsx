@@ -1005,6 +1005,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           <span className="badge b-dim">التحويل لفاتورة: المحاسب ومدير النظام فقط</span>
         </div>
         <div className="note" style={{ marginBottom: 8 }}>استلامات لم تتحوّل لفاتورة تلقائيًا لأنها غير مطابقة (استلام جزئي، أو رفض في الفحص، أو بلا رقم فاتورة المورد، أو رقم مكرر). حوّلها برقم فاتورة المورد وأسعارها؛ فرق السعر فوق التسامح ينتظر اعتماد معتمد أوامر الشراء.</div>
+        <div className="note" style={{ marginBottom: 8 }} data-unbilled-2105>الإجمالي بسعر الأمر قبل الضريبة؛ قيمة تشغيلية يقابلها في الجرد المستمر حساب 2105 للأصناف المخزنية فقط — البنود غير المخزنية والاستلامات السابقة لبداية الجرد المستمر تظهر هنا ولا تظهر في 2105.</div>   {/* v56.93 (مراجعة المحاسبة): حدود المطابقة مع 2105 كنص «i» المؤشر */}
         <div className="tw"><table className="tb">
           <thead><tr><th>الأمر</th><th>المورد</th><th>الاستلامات</th><th style={{ textAlign: 'end' }}>القيمة بسعر الأمر</th><th /></tr></thead>
           <tbody>{rowsB.map(p2 => { const gs = grnsToBill(p2); const gd = poGrnsNotBilled(p2); const v = poRecvNotBilled(p2); return (   /* v56.93: gs للتحويل فقط، وgd/v للعرض (= المؤشر) */

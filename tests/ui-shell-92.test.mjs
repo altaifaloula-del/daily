@@ -214,7 +214,7 @@ test('حراسة الكود: المفتاح مطفأ ⇒ الشكل القديم
   for (const f of ['mods/shell/CvApp.jsx', 'mods/shell/DsApp.jsx', 'mods/shell/JeApp.jsx']) assert.doesNotMatch(rd(f), /<(input|textarea|select)\b|contentEditable/, f + ': لا حقل قابل للكتابة في العرض (الكتابة بنوافذ الشاشة القائمة وحدها)');
   for (const r of ['firestore.rules', 'firestore.tenant.rules']) assert.doesNotMatch(rd(r), /uiShell/, r);
   // الترجمة: P60 مسجّلة ومولّدة من نصوص الشاشات
-  assert.ok(rd('i18n-en/index.js').includes("import * as P60 from './b56-shell-batch2.js'")); assert.match(rd('i18n-en/index.js'), /P58, P59, P60\];/);
+  assert.ok(rd('i18n-en/index.js').includes("import * as P60 from './b56-shell-batch2.js'")); assert.match(rd('i18n-en/index.js'), /P58, P59, P60[,\]]/);
 });
 
 test('shell-batch2-92 قرار المالك 3 ومراجعة التصميم: «قيود عكسية» المرحّلة وحدها، وتعليق أوامر الصرف المعلّقة، ووسوم القائمة نصًا ظاهرًا، و.shv-code', () => {
