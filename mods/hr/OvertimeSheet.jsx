@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, Wallet, AlertTriangle, Fingerprint, Scale, Printer, Download, Check } from 'lucide-react';
 import { Kpi, LOCK_MSG, ROLES, defaultHrPolicies, makeXlsx, money, nowISO, otFromAttendance, otRateOf, periodLocked, printA4, rolePost, sum, uid } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 import { attToday } from '../../App.jsx';   // v56.87: شهر الرياض افتراضيًا (كشهر الوردية attMonth)
 
@@ -56,7 +57,7 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
     if (ok) { setEdit({}); say('اعتُمد الإضافي وأُضيف إلى مسير رواتب ' + month + ' ✓'); }
   };
   const printOT = () => {
-    const rws = rows.filter(r => r.hours > 0).map((r, i) => `<tr><td class="n">${i + 1}</td><td>${r.e.name}</td><td>${brName(r.e.branchId)}</td><td class="n">${money(r.R.base)}</td><td class="n">${money(r.R.actual)}</td><td class="n">${r.R.hBasic.toFixed(2)}</td><td class="n">${r.R.hActual.toFixed(2)}</td><td class="n">${r.R.rate.toFixed(2)}</td><td class="n">${r.hours}</td><td class="n">${money(r.amount)}</td><td style="width:70px"></td></tr>`).join('');
+    const rws = rows.filter(r => r.hours > 0).map((r, i) => `<tr><td class="n">${i + 1}</td><td>${_xe(r.e.name ?? '')}</td><td>${_xe(brName(r.e.branchId) ?? '')}</td><td class="n">${money(r.R.base)}</td><td class="n">${money(r.R.actual)}</td><td class="n">${r.R.hBasic.toFixed(2)}</td><td class="n">${r.R.hActual.toFixed(2)}</td><td class="n">${r.R.rate.toFixed(2)}</td><td class="n">${_xe(r.hours)}</td><td class="n">${money(r.amount)}</td><td style="width:70px"></td></tr>`).join('');
     printA4(org, 'مسير الأجور الإضافية — ' + month, 'ساعات اليوم ' + H + ' · الأساس: ' + (basis === 'basic' ? 'الأساسي' : 'الأجر الفعلي') + ' · المادة 107 من نظام العمل',
       `<style>@page{size:A4 landscape}</style><table><thead><tr><th>#</th><th>الموظف</th><th>الفرع</th><th>الأساسي</th><th>الأجر الفعلي</th><th>ساعة أساسية</th><th>ساعة فعلية</th><th>أجر ساعة الإضافي</th><th>الساعات</th><th>المبلغ</th><th>التوقيع</th></tr></thead><tbody>${rws}
       <tr class="tot"><td colspan="8">الإجمالي</td><td class="n">${totH}</td><td class="n">${money(totA)}</td><td></td></tr></tbody></table>

@@ -244,8 +244,9 @@ const attLongOuts = (list) => { const L = Array.isArray(list) ? list : []; let M
 const attNextType = (list, empId, nowAt) => { const e = attIndex(list).get(empId), l = e && e.last; if (!l || l.x.type !== 'in' || isNaN(l.ms)) return 'in';
   const n = attMs(nowAt || nowISO()); return n - l.ms >= 0 && n - l.ms <= ATT_MAX_MS ? 'out' : 'in'; };
 // v52.3: الوقت المخزّن بتوقيت UTC (…Z) كان يُعرض مقصوصًا فيظهر متأخرًا 3 ساعات عن توقيت الرياض — يُحوَّل الآن للتوقيت المحلي «YYYY-MM-DD HH:MM»
-const dtLocal = (x) => { if (x == null || x === '') return ''; try { const str = String(x); if (!(x instanceof Date) && !/(Z|[+-]\d\d:?\d\d)$/.test(str)) return str.slice(0, 16).replace('T', ' ');
-  const d = x instanceof Date ? x : new Date(str); if (isNaN(d.getTime())) return str.slice(0, 16).replace('T', ' '); return isoD(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); } catch { return String(x); } };
+// v56.94: القيمة غير القياسية تُعرض كما هي بلا محارف HTML (تدخل المطبوعات) — التاريخ العادي بلا تغيير
+const dtLocal = (x) => { if (x == null || x === '') return ''; try { const str = String(x).replace(/[<>"&]/g, ''); if (!(x instanceof Date) && !/(Z|[+-]\d\d:?\d\d)$/.test(str)) return str.slice(0, 16).replace('T', ' ');
+  const d = x instanceof Date ? x : new Date(str); if (isNaN(d.getTime())) return str.slice(0, 16).replace('T', ' '); return isoD(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); } catch { return String(x).replace(/[<>"&]/g, ''); } };
 
 /* تجزئة كلمة السر (SHA-256) — لا تُخزَّن كلمة السر كنص صريح */
 async function sha(text) {
@@ -636,15 +637,15 @@ const short = (n) => {
 // v38.1 — صيغة موحّدة للتاريخ والوقت في كل المنصّة: «09 نوف 2026 · 02:05 م» — ميلادي وأرقام 0-9 دائمًا
 const NUM_LOCALE = 'ar-SA-u-ca-gregory-nu-latn';
 const arClock = (x) => { try { const d = x instanceof Date ? x : new Date(x); return isNaN(d.getTime()) ? '' : d.toLocaleTimeString(NUM_LOCALE, { hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
-const arDT = (x) => { if (!x) return '—'; try { const d = x instanceof Date ? x : new Date(x); if (isNaN(d.getTime())) return String(x); return arDate(isoD(d)) + ' · ' + arClock(d); } catch { return String(x); } };
+const arDT = (x) => { if (!x) return '—'; try { const d = x instanceof Date ? x : new Date(x); if (isNaN(d.getTime())) return String(x).replace(/[<>"&]/g, ''); return arDate(isoD(d)) + ' · ' + arClock(d); } catch { return String(x).replace(/[<>"&]/g, ''); } };   // v56.94
 const arDate = (d) => {
   // v36.4: تاريخ فارغ أو غير صالح يظهر «—» بدل «Invalid Date»، والتقويم ميلادي صراحةً
   if (!d) return '—';
   try {
     const x = new Date(String(d).slice(0, 10) + 'T00:00:00');
-    if (isNaN(x.getTime())) return String(d);
+    if (isNaN(x.getTime())) return String(d).replace(/[<>"&]/g, '');   // v56.94: التاريخ غير الصالح يُعرض كما هو بلا محارف HTML (يدخل المطبوعات)
     return x.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: '2-digit', month: 'short', year: 'numeric' });
-  } catch { return d; }
+  } catch { return String(d).replace(/[<>"&]/g, ''); }
 };
 const monthLabel = (ym) => { try { return new Date(ym + '-01T00:00:00').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' }); } catch { return ym; } };
 const arTime = (iso) => {
@@ -662,19 +663,19 @@ const sum = (a, f) => a.reduce((s, x) => s + (Number(f ? f(x) : x) || 0), 0);
 
 /* ============ الخطوة 4: تصدير Excel احترافي منسّق ============ */
 function exportExcel(filename, sheetTitle, headers, rows, opts = {}) {
-  const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const esc = (v) => _xe(v == null ? '' : v);   // v56.94: المهرِّب الموحد
   const meta = (opts.meta || []).slice(); // أسطر علوية (شركة، تاريخ...)
   const totals = opts.totals || null; // صف إجماليات اختياري
-  const thead = '<tr>' + headers.map(h => `<th>${esc(h)}</th>`).join('') + '</tr>';
+  const thead = '<tr>' + headers.map(h => `<th>${esc(csvSafe(h))}</th>`).join('') + '</tr>';   // v56.94: csvSafe — حقن الصيغ
   const tbody = rows.map(r => '<tr>' + r.map((c, i) => {
     const numeric = typeof c === 'number';
-    return `<td class="${numeric ? 'n' : 't'}">${esc(numeric ? c : c)}</td>`;
+    return `<td class="${numeric ? 'n' : 't'}">${esc(numeric ? c : csvSafe(c))}</td>`;
   }).join('') + '</tr>').join('');
   const tfoot = totals ? '<tr class="tot">' + totals.map((c, i) =>
-    `<td class="${typeof c === 'number' ? 'n' : 't'}">${esc(c)}</td>`).join('') + '</tr>' : '';
+    `<td class="${typeof c === 'number' ? 'n' : 't'}">${esc(csvSafe(c))}</td>`).join('') + '</tr>' : '';
   // v52.3: كل ملف Excel يحمل تاريخ ووقت تصديره
   if (!meta.some(m => /تاريخ ووقت التصدير/.test(String(m)))) meta.push('تاريخ ووقت التصدير: ' + dtLocal(new Date()));
-  const metaRows = meta.map(m => `<tr><td colspan="${headers.length}" class="meta">${esc(m)}</td></tr>`).join('');
+  const metaRows = meta.map(m => `<tr><td colspan="${headers.length}" class="meta">${esc(csvSafe(m))}</td></tr>`).join('');
   const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">
     <style>
       table{border-collapse:collapse;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif;direction:rtl}
@@ -2309,7 +2310,14 @@ function _zipStore(files) {
   return new Blob(parts.concat(central, [end]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 function _colName(i) { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
-function _xe(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+// v56.94 (إصلاح أمني): المهرِّب يحذف أيضًا محارف التحكم بالاتجاه والمحارف الخفية (انتحال نص المطبوعات) — المحارف العادية بلا تغيير
+const _XE_INVIS = /[\u200B\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/g;
+function _xe(s) { return String(s).replace(_XE_INVIS, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+/** v56.94 (إصلاح أمني): حقن الصيغ في CSV/Excel — خلية نصية تبدأ بـ = + - @ أو Tab/CR تُسبق بفاصلة عليا فلا تُنفَّذ صيغةً.
+ *  الأرقام تبقى أرقامًا (والنص الرقمي مثل «-5» أو «+966…» لا يُمس). */
+const csvSafe = (v) => typeof v === 'string' && /^[=+\-@\t\r]/.test(v) && !/^[-+]?(\d[\d,]*)?(\.\d+)?%?$/.test(v) ? "'" + v : v;
+/** v56.94: خلية CSV موحّدة لكل مصدّرات CSV — تحييد الصيغ (csvSafe) ثم اقتباس عند وجود " , ; أو سطر جديد */
+const csvCell = (v) => { const s = v == null ? '' : String(csvSafe(v)); return /[",;\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function _sheetXml(rows, opt = {}) {
   let body = '';
   (rows || []).forEach((row, r) => {
@@ -2431,7 +2439,7 @@ function tbCss(B, opt = {}) {
 /** ترويسة المستند الموحّدة بهوية المنشأة (شعار، اسمان، بيانات اتصال، رقم ضريبي) — HTML آمن */
 function tbHeadHtml(B, L) {
   const logo = B.print.showLogo && B.logoDoc ? `<img class="lg" src="${_xe(B.logoDoc)}" alt="">` : '';
-  const contact = B.print.showContact ? [B.vat ? L.vat + ': ' + _xe(B.vat) : '', B.cr ? (L.cr || 'CR') + ': ' + _xe(B.cr) : '', _xe(B.address || ''), _xe(B.phone || ''), _xe(B.email || ''), _xe(B.website || '')].filter(Boolean).join(' · ') : (B.vat ? L.vat + ': ' + _xe(B.vat) : '');
+  const contact = B.print.showContact ? [B.vat ? _xe(L.vat) + ': ' + _xe(B.vat) : '', B.cr ? _xe(L.cr || 'CR') + ': ' + _xe(B.cr) : '', _xe(B.address || ''), _xe(B.phone || ''), _xe(B.email || ''), _xe(B.website || '')].filter(Boolean).join(' · ') : (B.vat ? _xe(L.vat) + ': ' + _xe(B.vat) : '');
   return `<div class="l">${logo}<div><div class="co"><bdi dir="auto">${_xe(B.name || '')}</bdi></div>${B.altName ? `<div class="co2"><bdi dir="auto">${_xe(B.altName)}</bdi></div>` : ''}${B.branchName ? `<div class="s">${_xe(B.branchName)}</div>` : ''}<div class="s">${contact}</div>${B.header ? `<div class="s">${_xe(B.header)}</div>` : ''}</div></div>`;
 }
 /* v56.0 — القوالب الستة على المحرك نفسه (لا محرك موازٍ) وبمعرّفاتها القائمة: التصميم منفصل عن البيانات — كل قالب يعرض صفوف المواصفة كما هي.
@@ -2473,7 +2481,7 @@ function rptHtml(org, spec0) {
   const tfoot = B.footer ? `<div class="tf">${_xe(B.footer)}</div>` : '';
   const left = en ? 'right' : 'left';
   return `<!doctype html><html dir="${dir}" lang="${en ? 'en' : 'ar'}"><head><meta charset="utf-8"><title>${_xe(spec.title)}</title><style>${typeof AR_FACE === 'string' ? AR_FACE : ''}${typeof NUM_FACE === 'string' ? NUM_FACE : ''}${tbCss(B, { mono })}
-  @page{size:${paper} ${orient};margin:10mm 10mm 12mm;@bottom-center{content:"${L.page} " counter(page) " ${L.of} " counter(pages);font-size:9px;color:#777;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}@bottom-${en ? 'left' : 'right'}{content:"${foot.replace(/"/g, "'")}";font-size:8px;color:#888;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}}
+  @page{size:${_xe(paper)} ${orient};margin:10mm 10mm 12mm;@bottom-center{content:"${L.page} " counter(page) " ${L.of} " counter(pages);font-size:9px;color:#777;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}@bottom-${en ? 'left' : 'right'}{content:"${foot.replace(/[<>\\\n{}]/g, '').replace(/"/g, "'")}";font-size:8px;color:#888;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}}
   *{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic',Manrope,'Segoe UI',Tahoma,sans-serif;box-sizing:border-box}body{margin:0;color:var(--tb-t);font-size:11.5px}
   .h{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid var(--tb-p);padding-bottom:8px;margin-bottom:10px}
   .h .l{display:flex;gap:10px;align-items:center}.lg{height:46px;max-width:120px;object-fit:contain}.co{font-size:16px;font-weight:800;color:var(--tb-h)}.co2{font-size:12px;font-weight:700;color:var(--tb-a)}.s{font-size:10.5px;color:#666;margin-top:2px}
@@ -2496,7 +2504,7 @@ function rptHtml(org, spec0) {
   /* أنماط هوية المنشأة */
   body.rt-minimal .h{border-bottom-width:1px}body.rt-minimal th{background:#fff;border-inline:0}body.rt-minimal td{border-inline:0}
   body.rt-boxed{outline:2px solid var(--tb-p);outline-offset:6mm}
-  .ft{display:none}@media screen{body{padding:22px}.ft{display:block;margin-top:12px;font-size:9.5px;color:#888;text-align:center}}</style></head><body class="rt-${_xe(B.reportTpl)}${mono ? ' mono' : ''}" data-rpt="${_xe(spec.id || '')}" data-template="${tpl}">
+  .ft{display:none}@media screen{body{padding:22px}.ft{display:block;margin-top:12px;font-size:9.5px;color:#888;text-align:center}}</style></head><body class="rt-${_xe(B.reportTpl)}${mono ? ' mono' : ''}" data-rpt="${_xe(spec.id || '')}" data-template="${_xe(tpl)}">
   <div class="h">${tbHeadHtml(B, L)}
   <div class="hd2"><h1>${_xe(spec.title)}</h1><div class="s" style="text-align:inherit">${_xe(spec.sub || '')}</div><div class="s" style="text-align:inherit" data-issued>${en ? 'Issued: ' : 'تاريخ ووقت الإصدار: '}${_xe(dtLocal(at))}</div></div></div>
   ${filt}${kpis}
@@ -2533,8 +2541,8 @@ function rptXlsxRows(org, spec) {
 }
 const makeRptXlsx = (org, spec) => { const X = rptXlsxRows(org, spec); return makeXlsx([{ name: String(spec.title || 'تقرير').slice(0, 31), rows: X.rows, freeze: X.freeze, cols: X.cols }]); };
 /** CSV بترميز UTF-8 (مع BOM ليفتح بالعربية في Excel) — قيم خام بلا تنسيق */
-function rptCsv(spec) {
-  const C = spec.columns || [], q = (v) => { const s = v == null ? '' : String(v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function rptCsv(spec) {   // v56.94: csvSafe — حقن الصيغ
+  const C = spec.columns || [], q = csvCell;
   const lines = [C.map(c => q(rptLbl(spec, c))).join(',')];
   rptFlat(spec).forEach(r => lines.push(r._k === 'row' ? C.map(c => q(r[c.key])).join(',') : r._k === 'head' ? q(r._label) : C.map((c, i) => i === 0 ? q(r._label) : c.total === 'sum' ? q(r[c.key]) : '').join(',')));
   const T = rptTotals(spec); if (Object.keys(T).length) lines.push(C.map((c, i) => i === 0 ? q(spec.totalLabel || (spec.lang === 'en' ? 'Total' : 'الإجمالي')) : c.total === 'sum' ? q(T[c.key]) : '').join(','));
@@ -2698,9 +2706,11 @@ function zatcaTLV(seller, vatNo, tsISO, total, vatAmount) {
 // يحوّل نصًّا إلى رمز QR كصورة SVG (سلسلة) — للمعاينة الحية وللطباعة
 function qrSvg(text, opts) {
   opts = opts || {};
-  const ecl = opts.ecl != null ? opts.ecl : 1, quiet = opts.quiet != null ? opts.quiet : 4, px = opts.px || 220;
+  // v56.94: الأبعاد أرقام والألوان سداسية فقط (تُلصق في SVG)
+  const ecl = opts.ecl != null ? opts.ecl : 1, quiet = Number(opts.quiet) >= 0 ? Number(opts.quiet) : 4, px = Number(opts.px) > 0 ? Number(opts.px) : 220;
   let mat; try { mat = qrMatrix(text, ecl); } catch (e) { return ''; }
-  const n = mat.length, total = n + quiet * 2, dark = opts.dark || '#111', light = opts.light || '#fff';
+  const hex = (v, d) => /^#[0-9a-fA-F]{3,8}$/.test(String(v || '')) ? String(v).replace(/[<>"&]/g, '') : d;
+  const n = mat.length, total = n + quiet * 2, dark = hex(opts.dark, '#111'), light = hex(opts.light, '#fff');
   let rects = '';
   for (let y = 0; y < n; y++) { let x = 0; while (x < n) { if (mat[y][x]) { let w = 1; while (x + w < n && mat[y][x + w]) w++; rects += `<rect x="${x + quiet}" y="${y + quiet}" width="${w}" height="1"/>`; x += w; } else x++; } }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="${light}"/><g fill="${dark}">${rects}</g></svg>`;
@@ -4704,7 +4714,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.93';
+const APP_VER = 'v56.94';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6663,7 +6673,7 @@ function FirstRun({ css, theme, commitOrg, say, onDone }) {
 
   return (
     <div className={themeCls(theme, readMode())}>
-      <style dangerouslySetInnerHTML={{ __html: css }} />
+      <style dangerouslySetInnerHTML={{ __html: /* html-safe: css خاصية تحمل CSS المنصة الثابت (styles.js) */ css }} />
       <div className="gate has-cover"><GateCover />
         <div className="gate-c">
           <BrandHead title="تهيئة المنصة لأول مرة" sub="أنشئ حساب المالك — سيكون لك وصول كامل لكل الشاشات" />
@@ -6860,7 +6870,7 @@ function FbGate({ css, theme, fbLogin, fbMfa, fbFirstSetup, notice, onLang }) {
 
   return (
     <div className={themeCls(theme, readMode()) + ' mq-root' + (en ? ' lang-en' : '')} dir={en ? 'ltr' : 'rtl'} lang={en ? 'en' : 'ar'}>{/* lang-en: ‎.rms يفرض rtl في CSS فيغلب سمة dir */}
-      <style dangerouslySetInnerHTML={{ __html: css }} />
+      <style dangerouslySetInnerHTML={{ __html: /* html-safe: css خاصية تحمل CSS المنصة الثابت (styles.js) */ css }} />
       <div className="gate has-cover mq-login" ref={host}>
         <div className="mq-aurora" aria-hidden="true" />
         <LoginFx hostRef={host} />
@@ -7092,7 +7102,7 @@ function Gate({ css, org, onLogin, online, theme, notice }) {
 
   return (
     <div className={themeCls(theme, readMode())}>
-      <style dangerouslySetInnerHTML={{ __html: css }} />
+      <style dangerouslySetInnerHTML={{ __html: /* html-safe: css خاصية تحمل CSS المنصة الثابت (styles.js) */ css }} />
       <div className="gate has-cover"><GateCover />
         <div className="gate-c">
           <BrandHead title={org.company?.name || TX(BRAND)} sub={TX(BRAND_AR) + ' — ' + TX(BRAND_SUB)} logo={tenantBrand(org).logo} />
@@ -9854,15 +9864,15 @@ function salesInvoiceParts(org, x, orig) {
   const svg = svat ? qrSvg(zatcaTLV(seller, svat, ts, x.total, x.vat), { ecl: 1, px: 140 }) : '';
   const b = x.buyer || {};
   const title = cr ? (std ? 'إشعار دائن ضريبي' : 'إشعار دائن ضريبي مبسّط') : dr ? (std ? 'إشعار مدين ضريبي' : 'إشعار مدين ضريبي مبسّط') : (std ? 'فاتورة ضريبية' : 'فاتورة ضريبية مبسّطة');
-  const rows = (x.lines || []).map((l, i) => `<tr><td>${i + 1}</td><td>${_xe(l.desc || '')}</td><td class="n">${l.qty}</td><td class="n">${money(l.price)}</td><td class="n">${money(l.net)}</td><td class="n">${l.vatRate}%</td><td class="n">${money(l.vat)}</td><td class="n">${money(Math.round((l.net + l.vat) * 100) / 100)}</td></tr>`).join('');
+  const rows = (x.lines || []).map((l, i) => `<tr><td>${i + 1}</td><td>${_xe(l.desc || '')}</td><td class="n">${_xe(l.qty ?? '')}</td><td class="n">${money(l.price)}</td><td class="n">${money(l.net)}</td><td class="n">${_xe(l.vatRate ?? '')}%</td><td class="n">${money(l.vat)}</td><td class="n">${money(Math.round((l.net + l.vat) * 100) / 100)}</td></tr>`).join('');
   const body = `
     <div class="box" style="display:flex;justify-content:space-between;align-items:flex-start;gap:18px">
       <div style="line-height:1.9">
         <div style="font-size:15px;font-weight:800;color:var(--tb-p,#1F2A37)">${title}</div>
         <div style="margin-top:8px"><b>البائع:</b> ${_xe(seller)} · الرقم الضريبي: ${_xe(svat || '—')}${scr ? ' · س.ت ' + _xe(scr) : ''}</div>
         ${sAddr ? '<div>العنوان: ' + _xe(sAddr) + '</div>' : ''}
-        <div style="margin-top:6px">الرقم: <b>${_xe(x.no)}</b> · التاريخ: <span class="n">${x.date}${x.time ? ' ' + x.time : ''}</span>${x.terms === 'credit' && !cr && x.dueDate ? ' · الاستحقاق: <span class="n">' + (x.dueDate || '') + '</span>' : ''}</div>
-        ${(cr || dr) && orig ? '<div>عن الفاتورة: <b>' + _xe(orig.no) + '</b> بتاريخ ' + orig.date + (x.reason ? ' — السبب: ' + _xe(x.reason) : '') + '</div>' : ''}
+        <div style="margin-top:6px">الرقم: <b>${_xe(x.no)}</b> · التاريخ: <span class="n">${_xe(x.date ?? '')}${x.time ? ' ' + _xe(x.time) : ''}</span>${x.terms === 'credit' && !cr && x.dueDate ? ' · الاستحقاق: <span class="n">' + _xe(x.dueDate || '') + '</span>' : ''}</div>
+        ${(cr || dr) && orig ? '<div>عن الفاتورة: <b>' + _xe(orig.no) + '</b> بتاريخ ' + _xe(orig.date ?? '') + (x.reason ? ' — السبب: ' + _xe(x.reason) : '') + '</div>' : ''}
         ${b.name ? `<div style="margin-top:6px"><b>${std ? 'المشتري' : 'العميل'}:</b> ${_xe(b.name)}${b.vat ? ' · الرقم الضريبي: ' + _xe(b.vat) : ''}${b.crNo ? ' · س.ت ' + _xe(b.crNo) : ''}${std && b.address ? '<br>العنوان: ' + _xe(b.address) : ''}</div>` : ''}
       </div>
       <div style="text-align:center">${svg}<div class="sub" style="margin-top:3px">${svg ? 'امسح رمز QR للتحقق' : ''}</div></div>
@@ -9875,13 +9885,13 @@ function salesInvoiceParts(org, x, orig) {
         <tr class="tot"><td colspan="7">${cr || dr ? 'إجمالي الإشعار' : 'الإجمالي شامل الضريبة'}</td><td class="n">${money(x.total)}</td></tr>
       </tbody>
     </table>
-    <div class="box" style="font-size:9.5px;color:#888">التسلسل في السجل: ${x.icv} · البصمة الرقمية: <span style="direction:ltr;unicode-bidi:embed">${x.hash ? x.hash.slice(0, 32) + '…' : ''}</span></div>`;
+    <div class="box" style="font-size:9.5px;color:#888">التسلسل في السجل: ${_xe(x.icv ?? '')} · البصمة الرقمية: <span style="direction:ltr;unicode-bidi:embed">${x.hash ? _xe(String(x.hash).slice(0, 32)) + '…' : ''}</span></div>`;
   return { title: title + ' ' + x.no, sub: 'البائع: ' + seller + (svat ? ' · الرقم الضريبي: ' + svat : ''), body };
 }
 /** v56.0: HTML الفاتورة كاملًا بقالب المنشأة (classic/modern/compact) ولون فرعها — دالة نقية للطباعة والاختبار */
 function salesInvoiceHtml(org, x, orig) {
   const P = salesInvoiceParts(org, x, orig), B = tenantBrand(org, { branchId: x.branchId });
-  return rptShell(org, P.title, P.sub, P.body, { invTpl: B.invoiceTpl, branchId: x.branchId });
+  return rptShell(org, P.title, P.sub, /* html-safe: جسم HTML تبنيه salesInvoiceParts بقالب مفحوص */ P.body, { invTpl: B.invoiceTpl, branchId: x.branchId });
 }
 function printSalesInvoice(org, x, orig) {
   const w = openDocWin('width=900,height=1000'); if (!w) return false;
@@ -11092,7 +11102,7 @@ function posRefundOptions(o) {
 function posReturnHtml(org, r, br) {
   const co = org.company || {}; const svat = co.taxNumber || ''; const m = (n) => money(Math.abs(n));
   const qr = svat ? qrSvg(zatcaTLV(co.name || '', svat, (r.at || '').slice(0, 19) + 'Z', Math.abs(r.total), Math.abs(r.vat)), { ecl: 1, px: 120 }) : '';
-  const L = (r.retLines || []).map(l => `<tr><td>${_xe(l.name)}</td><td class="n">×${l.qty}</td><td class="n">${m(l.amount)}</td></tr>`).join('');
+  const L = (r.retLines || []).map(l => `<tr><td>${_xe(l.name)}</td><td class="n">×${_xe(l.qty ?? '')}</td><td class="n">${m(l.amount)}</td></tr>`).join('');
   const pm = (r.payments || [])[0] || {}; const pmAr = pm.pmName || (pm.m === 'cash' ? 'نقدي' : pm.m === 'card' ? 'شبكة' : pm.m === 'transfer' ? 'تحويل' : pm.m === 'credit' ? 'إلى حساب العميل' + (pm.custName ? ' — ' + pm.custName : '') : (pm.appName || 'تطبيق'));
   return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>إشعار دائن ${_xe(r.no)}</title><style>${NUM_FACE}body{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif;margin:0 auto;color:#000}${posPaperCss(org)}
   h1{font-size:15px;text-align:center;margin:2px 0} .c{text-align:center} .s{font-size:10px;color:#333} table{width:100%;border-collapse:collapse;margin-top:6px}
@@ -11102,7 +11112,7 @@ function posReturnHtml(org, r, br) {
   <div class="c s">رقم: ${_xe(r.no)} · ${_xe((r.at || '').slice(0, 10))}<br>عن الفاتورة: ${_xe(r.refNo || '')}<br>السبب: ${_xe(wasteReasonAr(r.reason))}${r.note ? ' — ' + _xe(r.note) : ''}</div>
   <table>${L}<tr><td colspan="2">المرتجع قبل الضريبة</td><td class="n">${m(r.net)}</td></tr><tr><td colspan="2">ضريبة القيمة المضافة</td><td class="n">${m(r.vat)}</td></tr>
   <tr class="tot"><td colspan="2">المبلغ المردود شامل الضريبة</td><td class="n">${m(r.total)}</td></tr><tr><td colspan="2">طريقة الرد</td><td class="n">${_xe(pmAr)}</td></tr></table>
-  ${r.loyalty && r.loyalty.ded ? `<div class="c s" style="margin-top:6px;border:1px dashed #999;padding:4px">خُصم من نقاط الولاء: ${r.loyalty.ded}</div>` : ''}<div class="c s" style="margin-top:6px">اعتمده: ${_xe(r.by || '')}</div>${qr ? '<div class="qr">' + qr + '</div>' : ''}</body></html>`;
+  ${r.loyalty && r.loyalty.ded ? `<div class="c s" style="margin-top:6px;border:1px dashed #999;padding:4px">خُصم من نقاط الولاء: ${_xe(r.loyalty.ded)}</div>` : ''}<div class="c s" style="margin-top:6px">اعتمده: ${_xe(r.by || '')}</div>${qr ? '<div class="qr">' + qr + '</div>' : ''}</body></html>`;
 }
 // v44.7 — عرض ورق الإيصال: 80 مم (الافتراضي) أو 58 مم — إعداد عام للمنشأة، ويمكن لكل جهاز كاشير تخصيصه لطابعته
 const POS_PAPER_KEY = 'rms8:posPaper';
@@ -11121,7 +11131,7 @@ function posReceiptHtml(org, o, br) {
   const ts = (o.at || '').slice(0, 19) + 'Z';
   const qr = svat ? qrSvg(zatcaTLV(co.name || '', svat, ts, o.total, o.vat), { ecl: 1, px: 120 }) : '';
   const m = (n) => money(n);
-  const L = (o.lines || []).map(l => `<tr><td>${_xe(l.name)}${l.note ? '<div class="nt">' + _xe(l.note) + '</div>' : ''}${l.disc ? '<div class="nt">' + _xe(l.promoName || 'عرض') + ': −' + m(l.disc) + '</div>' : ''}</td><td class="n">${l.qty}</td><td class="n">${m(l.qty * l.price - (l.disc || 0))}</td></tr>`).join('');
+  const L = (o.lines || []).map(l => `<tr><td>${_xe(l.name)}${l.note ? '<div class="nt">' + _xe(l.note) + '</div>' : ''}${l.disc ? '<div class="nt">' + _xe(l.promoName || 'عرض') + ': −' + m(l.disc) + '</div>' : ''}</td><td class="n">${_xe(l.qty ?? '')}</td><td class="n">${m(l.qty * l.price - (l.disc || 0))}</td></tr>`).join('');
   const ly = o.loyalty;
   const P = (o.payments || []).map(p => `<tr><td colspan="2">${p.pmName ? _xe(p.pmName) : p.m === 'cash' ? 'نقدًا' : p.m === 'card' ? 'شبكة' : p.m === 'transfer' ? 'تحويل' : p.m === 'credit' ? 'آجل على الحساب' : _xe(p.appName || 'تطبيق')}</td><td class="n">${m(p.amount)}</td></tr>`).join('');
   // v56.46: البيع الآجل — اسم العميل والاستحقاق وسطر توقيع المستلم (لا رقم ضريبي للعميل: المسجّل لا يُباع له آجلًا من الكاشير)
@@ -11138,10 +11148,10 @@ function posReceiptHtml(org, o, br) {
   <table>${L}
   ${o.orderDisc ? `<tr><td colspan="2">${_xe((o.orderPromo || {}).name || 'خصم الفاتورة')}</td><td class="n">−${m(o.orderDisc)}</td></tr>` : ''}
   ${(o.manualDisc != null ? o.manualDisc : (o.lines || []).some(l => l.disc) ? 0 : o.disc) ? `<tr><td colspan="2">خصم${o.discReason ? ' (' + _xe(o.discReason) + ')' : ''}</td><td class="n">−${m(o.manualDisc != null ? o.manualDisc : o.disc)}</td></tr>` : ''}
-  ${ly && ly.redeemAmt ? `<tr><td colspan="2">استبدال ${ly.redeemed} نقطة</td><td class="n">−${m(ly.redeemAmt)}</td></tr>` : ''}
+  ${ly && ly.redeemAmt ? `<tr><td colspan="2">استبدال ${_xe(ly.redeemed)} نقطة</td><td class="n">−${m(ly.redeemAmt)}</td></tr>` : ''}
   <tr><td colspan="2">الإجمالي قبل الضريبة</td><td class="n">${m(o.net)}</td></tr><tr><td colspan="2">ضريبة القيمة المضافة</td><td class="n">${m(o.vat)}</td></tr>
   <tr class="tot"><td colspan="2">الإجمالي شامل الضريبة</td><td class="n">${m(o.total)}</td></tr>${P}${o.change ? `<tr><td colspan="2">الباقي</td><td class="n">${m(o.change)}</td></tr>` : ''}</table>
-  ${AR}${ly ? `<div class="c s" style="margin-top:6px;border:1px dashed #999;padding:4px">نقاط الولاء${ly.name ? ' — ' + _xe(ly.name) : ''}<br>المكتسبة: ${ly.earned || 0}${ly.redeemed ? ' · المستبدلة: ' + ly.redeemed : ''} · الرصيد: ${ly.balAfter != null ? ly.balAfter : '—'}</div>` : ''}
+  ${AR}${ly ? `<div class="c s" style="margin-top:6px;border:1px dashed #999;padding:4px">نقاط الولاء${ly.name ? ' — ' + _xe(ly.name) : ''}<br>المكتسبة: ${_xe(ly.earned || 0)}${ly.redeemed ? ' · المستبدلة: ' + _xe(ly.redeemed) : ''} · الرصيد: ${ly.balAfter != null ? _xe(ly.balAfter) : '—'}</div>` : ''}
   ${qr ? '<div class="qr">' + qr + '</div>' : ''}${(org.posCfg || {}).footer ? '<div class="c s" style="margin-top:6px">' + _xe(org.posCfg.footer) + '</div>' : ''}<div class="c s" style="margin-top:4px">شكرًا لزيارتكم</div></body></html>`;
 }
 // طباعة عبر إطار مخفي — بلا نوافذ منبثقة (يعمل على الآيباد والكمبيوتر)
@@ -11210,19 +11220,61 @@ function printFitDecide({ sw, cw, cwLand }, { orient = '', portrait = true } = {
   if (z < PRINT_LAND_AT && !orient && portrait && cwLand > cw) { autoLand = true; if (sw <= cwLand + 2) return { zoom: 1, wrap: false, autoLand }; z = cwLand / sw; }
   return z >= PRINT_FIT_MIN ? { zoom: Math.floor(z * 100) / 100, wrap: false, autoLand } : { zoom: PRINT_FIT_MIN, wrap: true, autoLand };
 }
+/** v56.94 (إصلاح أمني — دفاع بالعمق): الطباعة داخل الصفحة تنقل محتوى المستند إلى صفحة المنصة نفسها،
+ *  فيُنزع منه كل محتوى نشط قبل النقل: السكربتات والإطارات والكائنات، وسمات الأحداث (on*)، وروابط javascript:/vbscript:/data:text/html.
+ *  القوالب تُهرِّب نص المستخدم أصلًا؛ هذا خط دفاع ثانٍ لما قد يفوت. لا يغيّر شكل المستند (لا قالب يعتمد على محتوى نشط). */
+// v56.94 (مراجعة أمنية): عناصر النماذج تُحذف قبل فحص السمات (DOM clobbering: <input name=attributes> داخل <form> يُخفي سماته)
+const DOC_ACTIVE_TAGS = 'script,noscript,iframe,frame,frameset,object,embed,applet,base,meta,link,template,portal,form,input,button,select,textarea,option,optgroup,datalist,output,fieldset,keygen,dialog,slot';
+const DOC_URL_ATTRS = /^(href|src|srcset|action|formaction|xlink:href|data|poster|background|ping|lowsrc|dynsrc)$/i;
+const DOC_BAD_URL = /^(javascript|vbscript|data:text\/html|data:application)/i;   // صور data:image (ومنها SVG في <img>) آمنة وتبقى — شعار المنشأة
+const _EP = typeof Element !== 'undefined' ? Element.prototype : null;   // دوال النموذج الأصلية — لا تتأثر بأسماء عناصر داخل المستند
+function docDefang(doc) {
+  try {
+    const root = doc && (doc.body || doc.documentElement); if (!root || !_EP) return doc;
+    const all = (sel) => [..._EP.querySelectorAll.call(root, sel)];
+    all(DOC_ACTIVE_TAGS).forEach(n => _EP.remove.call(n));
+    all('set,animate,animateMotion,animateTransform').forEach(n => _EP.remove.call(n));   // حركات SVG قد تغيّر href إلى javascript:
+    [root, ...all('*')].forEach(el => { _EP.getAttributeNames.call(el).forEach(name => {
+      const nm = String(name).toLowerCase(), v = String(_EP.getAttribute.call(el, name) || '').replace(/[\u0000-\u0020\u007f-\u00a0\u200b-\u200f\ufeff]/g, '');
+      if (nm.startsWith('on') || nm === 'srcdoc' || nm === 'formaction' || nm === 'is' || (DOC_URL_ATTRS.test(nm) && DOC_BAD_URL.test(v))) _EP.removeAttribute.call(el, name);
+      else if (nm === 'style' && /animation|transition|\\|:host|expression|url\(/i.test(v)) _EP.setAttribute.call(el, name, docCssSafe('x{' + _EP.getAttribute.call(el, name) + '}').replace(/^\s*x\{|\}\s*$/g, '').replace(/url\([^)]*\)/gi, 'none')); }); });
+  } catch { /* لا يرمي استثناء أبدًا — ما لم يُنقَّ لا يُنقل (انظر docCssSafe والتحقق في printBuild) */ }
+  return doc;
+}
+/** v56.94 (مراجعة أمنية): CSS المستند قبل حقنه في جذر الظل — بلا :host/::slotted (لا يُظهر الحاوية المخفية)، ولا حركات/انتقالات/keyframes،
+ *  ولا @import، ولا محارف هروب CSS أو تعليقات (تحايل على المطابقة). */
+function docCssSafe(css) {
+  let c = String(css || '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\\/g, '');
+  c = c.replace(/@import[^;{}]*;?/gi, '');
+  for (const kw of ['keyframes', '-webkit-keyframes', '-moz-keyframes']) c = cssTakeAt(c, kw).rest;
+  c = c.replace(/:host(-context)?\b/gi, ':not(*)').replace(/::?slotted\b/gi, ':not(*)').replace(/::?part\b/gi, ':not(*)');
+  c = c.replace(/(^|[;{\s])(-webkit-|-moz-)?(animation|transition)[\w-]*\s*:[^;}]*/gi, '$1');
+  return c;
+}
+/** @font-face من المستند تُقبل فقط بخطوط من أصل المنصة أو data: (لا طلبات لخادم خارجي من صفحة المنصة) */
+function docFaceSafe(block) {
+  const urls = [...String(block).matchAll(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi)].map(m => m[2]);
+  let origin = ''; try { origin = location.origin; } catch { /* */ }
+  return !/[\\<>]|@import|expression/i.test(block) && urls.every(u => /^data:(font|application\/(font|x-font|octet-stream))/i.test(u) || (origin && u.startsWith(origin + '/')) || (/^[\w./-]+$/.test(u) && !/^\/\//.test(u)));
+}
+/** @page من المستند: تصريحات وصناديق هوامش فقط (لا قواعد متداخلة تُحقن في رأس صفحة المنصة) */
+const docPageSafe = (block) => /^@page\s*(:[a-z-]+\s*)?\{([^{}\\<>]|@[a-z-]+\s*\{[^{}\\<>]*\})*\}$/i.test(String(block).trim());
 /** يبني المستند للطباعة داخل الصفحة ويقيس الملاءمة — لا يضيف شيئًا للصفحة إلا عند mount() */
 function printBuild(html, opt = {}) {
   html = mzBrandDoc(html);
-  const doc = new DOMParser().parseFromString(String(html), 'text/html');
+  const doc = docDefang(new DOMParser().parseFromString(String(html), 'text/html'));
   let css = [...doc.querySelectorAll('style')].map(x => x.textContent).join('\n');
-  const imports = (css.match(/@import\s+url\([^)]*\)[^;]*;/g) || []).join('\n'); css = css.replace(/@import\s+url\([^)]*\)[^;]*;/g, '');
-  const F = cssTakeAt(css, 'font-face'); css = F.rest; const faces = F.blocks.join('\n');
-  const P = cssTakeAt(css, 'page'); css = P.rest; let pages = printPagesCss(P.blocks, opt);
+  doc.querySelectorAll('body style').forEach(x => x.remove());   // v56.94: أنماط جسم المستند لا تُنقل خامًا لجذر الظل — تمر كلها عبر docCssSafe
+  css = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@import[^;{}]*;?/gi, '');   // v56.94: لا @import من المستند في صفحة المنصة
+  const F = cssTakeAt(css, 'font-face'); css = F.rest; const faces = F.blocks.filter(docFaceSafe).join('\n');
+  const P = cssTakeAt(css, 'page'); css = docCssSafe(P.rest); let pages = printPagesCss(P.blocks.filter(docPageSafe), opt);
   css = css.replace(/(^|[{}\s,;])(html|body)(?=\s*[{,.:#\[>~+\s])/g, '$1.mzp-root');
   const dir = doc.documentElement.getAttribute('dir') || 'rtl';
-  const mk = (h) => { let r = h; try { r = h.attachShadow({ mode: 'open' }); } catch { /* متصفح قديم: داخل الصفحة كما كان */ }
-    const inn = document.createElement('div'); inn.className = 'mzp-root'; inn.setAttribute('dir', dir); inn.innerHTML = doc.body ? doc.body.innerHTML : String(html);
-    const s = document.createElement('style'); s.textContent = (r === h ? '' : ':host{all:initial;display:block;color:#000;background:#fff}') + '.mzp-root{display:block}.mzp-root *{animation:none !important;transition:none !important}\n' + css;
+  const mk = (h, hide) => { let r = h; try { r = h.attachShadow({ mode: 'open' }); } catch { /* متصفح قديم: داخل الصفحة كما كان */ }
+    const inn = document.createElement('div'); inn.className = 'mzp-root'; inn.setAttribute('dir', dir); if (doc.body) inn.append(...[...doc.body.childNodes].map(n => document.importNode(n, true)));   // v56.94: نقل العقد المنقّاة مباشرة (لا إعادة تحليل HTML — يمنع التحوّر mXSS)
+    // v56.94: قواعدنا بعد CSS المستند (الأخيرة تغلب عند التساوي) — الحاوية مخفية على الشاشة ولا حركات
+    const s = document.createElement('style'); s.textContent = (r === h ? '' : ':host{all:initial;display:block;color:#000;background:#fff}') + '.mzp-root{display:block}\n' + css
+      + '\n.mzp-root,.mzp-root *,.mzp-root *::before,.mzp-root *::after{animation:none !important;transition:none !important}' + (r === h || !hide ? '' : '\n@media screen{:host{display:none !important}}');
     r.appendChild(s); r.appendChild(inn); return { s, inn }; };
   // ملاءمة العرض: يُقاس المحتوى بعرض مساحة الطباعة خارج الشاشة
   let box = printPageBox(pages), plan = { zoom: 1, wrap: false, autoLand: false };
@@ -11239,9 +11291,9 @@ function printBuild(html, opt = {}) {
   const mount = () => {
     document.getElementById('mz-print')?.remove(); document.getElementById('mz-print-css')?.remove();
     const st = document.createElement('style'); st.id = 'mz-print-css';
-    st.textContent = imports + '\n' + faces + '\n@media screen{#mz-print{display:none !important}}\n@media print{' + pages + '\nhtml,body{background:#fff !important;height:auto !important;min-height:0 !important;overflow:visible !important;margin:0 !important;padding:0 !important}body>*:not(#mz-print){display:none !important}#mz-print{display:block !important}}';
-    const host = document.createElement('div'); host.id = 'mz-print';
-    const { s: ist } = mk(host);
+    st.textContent = faces + '\n@media screen{#mz-print{display:none !important}}\n@media print{' + pages + '\nhtml,body{background:#fff !important;height:auto !important;min-height:0 !important;overflow:visible !important;margin:0 !important;padding:0 !important}body>*:not(#mz-print){display:none !important}#mz-print{display:block !important}}';
+    const host = document.createElement('div'); host.id = 'mz-print'; host.style.setProperty('display', 'none');   // v56.94: مخفية على الشاشة حتى لو حاول CSS المستند إظهارها (قاعدة الطباعة !important تُظهرها عند الطباعة فقط)
+    const { s: ist } = mk(host, true);
     // حشوة body في القوالب القديمة كانت تُضاف فوق هامش الصفحة — الهامش يحدده @page وحده
     ist.textContent += '\n@media print{.mzp-root{padding:0 !important}}';
     if (plan.zoom < 1) { ist.textContent += '\n@media print{.mzp-root{zoom:' + plan.zoom + '}}'; host.setAttribute('data-fit', String(plan.zoom)); }
@@ -11277,6 +11329,7 @@ function printHtmlInPage(html, opt) {
   } catch { return false; }
 }
 export { cssTakeAt, printPageBox, printPagesCss, PRINT_NARROW, printFitDecide, printFitHint, PRINT_FIT_MIN, PRINT_LAND_AT };   // v56.82
+export { docDefang, csvSafe, csvCell, DOC_SANDBOX, docCsv, docCssSafe, docFaceSafe, docPageSafe };   // v56.94 (إصلاح أمني: الطباعة وCSV)
 function posPrint(html) { return printHtmlInPage(html); }
 // v45.7 — تقرير الوردية (X/Z) يُعرض في عارض المستندات داخل المنصة بأزرار «طباعة / PDF» و«مشاركة»: الطباعة التلقائية بعد الحفظ
 //   (بعد عملية غير متزامنة) تحجبها أجهزة كثيرة (آيفون/آيباد والتطبيق المثبّت) لأنها لم تعد بضغطة المستخدم — هنا يضغط الكاشير الطباعة بنفسه
@@ -11290,18 +11343,18 @@ function posDocView(html) {
 function posShiftHtml(org, sh, allOs, br, kind) {
   const st = posOrdersStats(allOs); const m = (n) => money(n);
   const expected = sh.expected != null && kind === 'Z' ? sh.expected : posR2((sh.openingCash || 0) + st.cash);
-  const row = (k, v) => `<tr><td>${k}</td><td class="n">${v}</td></tr>`;
-  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>تقرير ${kind} — ${_xe(br.name)}</title><style>${NUM_FACE}body{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif;margin:0 auto}${posPaperCss(org, 12)}table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px dashed #999}td.n{text-align:left}h1{font-size:15px;text-align:center;margin:2px 0}.sec td{font-weight:800;border-bottom:1.5px solid #000;padding-top:8px}</style></head><body>
+  const row = (k, v, b) => b ? `<tr><td><b>${_xe(k)}</b></td><td class="n"><b>${_xe(v)}</b></td></tr>` : `<tr><td>${_xe(k)}</td><td class="n">${_xe(v)}</td></tr>`;   // v56.94: نص مهرَّب
+  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>تقرير ${_xe(kind)} — ${_xe(br.name)}</title><style>${NUM_FACE}body{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif;margin:0 auto}${posPaperCss(org, 12)}table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px dashed #999}td.n{text-align:left}h1{font-size:15px;text-align:center;margin:2px 0}.sec td{font-weight:800;border-bottom:1.5px solid #000;padding-top:8px}</style></head><body>
   <h1>${kind === 'Z' ? 'تقرير إغلاق وردية (Z)' : 'تقرير وردية مؤقت (X)'}</h1><div style="text-align:center">${_xe((org.company || {}).name || '')}<br>${_xe(br.name)} · ${_xe(sh.devName || '')} (${_xe(sh.dev || '')})<br>${_xe(dtLocal(sh.openedAt))} ← ${kind === 'Z' ? _xe(String(sh.closedAt || '').slice(11, 16)) : 'الآن ' + _xe(new Date().toTimeString().slice(0, 5))}</div>
   <table><tr class="sec"><td colspan="2">المبيعات</td></tr>${row('عدد الفواتير', st.n)}${row('المبيعات قبل الخصومات', m(st.gross))}${row('إجمالي المبيعات', m(st.total))}${row('منها ضريبة', m(st.vat))}${st.retN ? row('المرتجعات (' + st.retN + ')', '−' + m(st.retAmt)) : ''}
   <tr class="sec"><td colspan="2">طرق الدفع</td></tr>${row('نقدي (صافي)', m(st.cash))}${row('شبكة', m(st.card))}${row('تحويل', m(st.transfer))}
-  ${Object.entries(st.apps).map(([id, x]) => row(_xe(((org.deliveryApps || APPS).find(a => a.id === id) || {}).n || 'تطبيق'), m(x.amount))).join('')}
-  ${Object.entries(st.pms || {}).map(([n, v]) => row('منها: ' + _xe(n), m(v))).join('')}
-  ${st.creditBy ? row('آجل على العملاء', m(st.credit)) + Object.values(st.creditBy).map(x => row('— ' + _xe(x.name || x.customerKey) + (x.n ? ' (' + x.n + ')' : ''), m(x.amount))).join('') : ''}
-  ${st.ldisc || st.odisc || st.mdisc || st.loyAmt ? `<tr class="sec"><td colspan="2">الخصومات والعروض</td></tr>${Object.entries(st.promo).map(([k, v]) => row(_xe(k), '−' + m(v))).join('')}${st.mdisc ? row('خصم يدوي', '−' + m(st.mdisc)) : ''}${st.loyAmt ? row('استبدال نقاط (' + st.loyPts + ')', '−' + m(st.loyAmt)) : ''}` : ''}
+  ${Object.entries(st.apps).map(([id, x]) => row(((org.deliveryApps || APPS).find(a => a.id === id) || {}).n || 'تطبيق', m(x.amount))).join('')}
+  ${Object.entries(st.pms || {}).map(([n, v]) => row('منها: ' + n, m(v))).join('')}
+  ${st.creditBy ? row('آجل على العملاء', m(st.credit)) + Object.values(st.creditBy).map(x => row('— ' + (x.name || x.customerKey) + (x.n ? ' (' + x.n + ')' : ''), m(x.amount))).join('') : ''}
+  ${st.ldisc || st.odisc || st.mdisc || st.loyAmt ? `<tr class="sec"><td colspan="2">الخصومات والعروض</td></tr>${Object.entries(st.promo).map(([k, v]) => row(k, '−' + m(v))).join('')}${st.mdisc ? row('خصم يدوي', '−' + m(st.mdisc)) : ''}${st.loyAmt ? row('استبدال نقاط (' + st.loyPts + ')', '−' + m(st.loyAmt)) : ''}` : ''}
   ${st.loyEarned ? row('نقاط مكتسبة', st.loyEarned) : ''}${st.voidN ? row('فواتير ملغاة', st.voidN + ' · ' + m(st.voidAmt)) : ''}
   <tr class="sec"><td colspan="2">الدرج</td></tr>${row('النقد الافتتاحي', m(sh.openingCash || 0))}${row('النقد المتوقع', m(expected))}
-  ${kind === 'Z' ? row('النقد المعدود', m(sh.counted)) + row('<b>الفرق</b>', '<b>' + m(sh.diff) + '</b>') : ''}</table>
+  ${kind === 'Z' ? row('النقد المعدود', m(sh.counted)) + row('الفرق', m(sh.diff), 1) : ''}</table>
   <div style="margin-top:8px">${kind === 'Z' ? 'أغلقها: ' + _xe(sh.closedBy || '') + (sh.closeNote ? '<br>ملاحظة: ' + _xe(sh.closeNote) : '') : 'طُبع: ' + _xe(arDT(new Date()))}</div></body></html>`;
 }
 const posZHtml = (org, sh, os, br) => posShiftHtml(org, sh, os, br, 'Z');
@@ -11955,7 +12008,7 @@ function hrAttendanceDetail(org, ops, emp, from, to) {
    ============================================================================================================ */
 const SIG_W = 400, SIG_H = 160;
 const SIGN_DOC_AR = { payslip: 'إقرار استلام راتب', reward: 'إشعار مكافأة', penalty: 'إشعار جزاء', corrective: 'محضر إجراء تأديبي', leave: 'طلب إجازة', leave_return: 'إقرار مباشرة عمل' };
-const escH = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const escH = (s) => _xe(s == null ? '' : s);   // v56.94: المهرِّب الموحد (والمحارف الخفية تُحذف)
 
 /* v28.1 — حماية نوافذ الطباعة: كل HTML يُكتب في نافذة about:blank (ترث صلاحيات جلسة المستخدم) يُنقّى أولًا —
    تُحذف السكربتات والإطارات وخصائص الأحداث وروابط javascript:، فلا ينفّذ نصٌّ أدخله مستخدم (سبب فرق، اسم، ملاحظة) أي كود */
@@ -12013,9 +12066,14 @@ function simplifySig(strokes, minDist) {
   });
   return out;
 }
-const sigPoints = (sig) => ((sig && sig.s) || []).reduce((n, s) => n + Math.floor(s.length / 2), 0);
+const sigPoints = (sig) => ((sig && Array.isArray(sig.s)) ? sig.s : []).reduce((n, s) => n + Math.floor((Array.isArray(s) ? s.length : 0) / 2), 0);
+// v56.94 (إصلاح أمني): بيانات التوقيع تُقرأ أرقامًا فقط — أي قيمة غير رقمية تُسقط (كانت تُلصق خامًا في <svg> وسمة d)
+const _sigNum = (v, dflt) => { if (v == null || typeof v === 'boolean' || (typeof v === 'string' && v.trim() === '') || typeof v === 'object') return dflt; const x = Number(v); return Number.isFinite(x) ? x : dflt; };
+const _sigDim = (v, dflt) => { const x = _sigNum(v, dflt); return x > 0 ? x : dflt; };
+const sigPts = (pts) => { const a = Array.isArray(pts) ? pts : [], out = []; for (let i = 0; i + 1 < a.length; i += 2) { const x = _sigNum(a[i], null), y = _sigNum(a[i + 1], null); if (x != null && y != null) out.push(x, y); } return out; };
 function sigPathD(sig) {
-  return ((sig && sig.s) || []).map(pts => {
+  return ((sig && Array.isArray(sig.s)) ? sig.s : []).map(raw => {
+    const pts = sigPts(raw);
     if (pts.length < 2) return '';
     let d = 'M' + pts[0] + ' ' + pts[1];
     if (pts.length < 4) return d + ' l0.5 0';   // نقطة مفردة تُرسم كنقطة
@@ -12027,12 +12085,13 @@ function sigPathD(sig) {
 function sigSvg(sig, opts) {
   const o = opts || {};
   if (!sigPoints(sig)) return '';
-  const w = o.width || 160, W = sig.w || SIG_W, H = sig.h || SIG_H, h = Math.round(w * H / W);
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + w + '" height="' + h + '" style="display:block;margin:0 auto"><path d="' + sigPathD(sig) + '" fill="none" stroke="' + (o.stroke || '#1b2a6b') + '" stroke-width="' + (o.sw || 3) + '" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const w = _sigDim(o.width, 160), W = _sigDim(sig.w, SIG_W), H = _sigDim(sig.h, SIG_H), h = Math.round(w * H / W);
+  const sw = _sigDim(o.sw, 3);
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + w + '" height="' + h + '" style="display:block;margin:0 auto"><path d="' + /* html-safe: sigPathD يبني المسار من أرقام محققة فقط (sigPts: Number.isFinite) */ sigPathD(sig) + '" fill="none" stroke="#1b2a6b" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
 function SigView({ sig, width, style }) {
   if (!sigPoints(sig)) return <span style={{ color: 'var(--faint)' }}>—</span>;
-  const w = width || 120, W = sig.w || SIG_W, H = sig.h || SIG_H;
+  const w = _sigDim(width, 120), W = _sigDim(sig.w, SIG_W), H = _sigDim(sig.h, SIG_H);
   return <svg viewBox={'0 0 ' + W + ' ' + H} width={w} height={Math.round(w * H / W)} style={{ display: 'block', background: '#fff', borderRadius: 6, ...(style || {}) }}><path d={sigPathD(sig)} fill="none" stroke="#1b2a6b" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
@@ -12092,7 +12151,7 @@ function signDocHtml(doc, showAmounts) {
     body = showAmounts ? `<table><tbody>
       <tr><td>الراتب الأساسي</td><td class="n">${m(L.base)}</td></tr>
       <tr><td>البدلات</td><td class="n">${m(L.allow)}</td></tr>
-      ${L.ot ? `<tr><td>عمل إضافي${L.otHours ? ' (' + L.otHours + ' ساعة)' : ''}</td><td class="n">${m(L.ot)}</td></tr>` : ''}
+      ${L.ot ? `<tr><td>عمل إضافي${L.otHours ? ' (' + _xe(L.otHours) + ' ساعة)' : ''}</td><td class="n">${m(L.ot)}</td></tr>` : ''}
       ${L.bonus ? `<tr><td>مكافآت معتمدة</td><td class="n">${m(L.bonus)}</td></tr>` : ''}
       <tr><td>إجمالي الاستحقاق</td><td class="n">${m(L.gross)}</td></tr>
       <tr><td>السلف والسحوبات</td><td class="n neg">- ${m(L.draws)}</td></tr>
@@ -12274,25 +12333,25 @@ function buildClosingA4(c, org) {
 
   const delRows = dels.length ? `<tr class="subhead"><td colspan="4">مبيعات تطبيقات التوصيل (${dels.length} تطبيقات)</td></tr>` +
     dels.map(d => `<tr>
-    <td>تطبيق: ${d.appName || '—'}</td>
+    <td>تطبيق: ${_xe(d.appName || '—')}</td>
     <td class="num">${money2(d.amount)}</td>
     <td class="num dim">-${money2(delComm(d))}</td>
-    <td class="num dim">${d.orderCount || 0} طلب</td></tr>`).join('') : '';
+    <td class="num dim">${_xe(d.orderCount || 0)} طلب</td></tr>`).join('') : '';
 
   const payLbl = (pm) => ({cash:'نقداً',card:'شبكة',cheque:'شيك',bank_transfer:'تحويل',deferred:'آجل'})[pm] || pm;
   // سداد الموردين خلال الوردية — يظهر في التقرير حتى تكتمل معادلة الصندوق أمام المدقق
   const supPaysArr = (c.supplierPayments || []).filter(pm => payTotal(pm) > 0);
   const supPayRows = supPaysArr.map(pm => `<tr>
-    <td>${pm.supplierName || '—'}</td>
-    <td class="dim">${payLabel(pm) || '—'}</td>
-    <td class="dim">${pm.reference || '—'}</td>
+    <td>${_xe(pm.supplierName || '—')}</td>
+    <td class="dim">${_xe(payLabel(pm) || '—')}</td>
+    <td class="dim">${_xe(pm.reference || '—')}</td>
     <td class="num">${money2(payTotal(pm))} ر.س</td></tr>`).join('');
   const supPaySum = supPaysArr.reduce((s, pm) => s + payTotal(pm), 0);
   const supPayCash = supPaysArr.reduce((s, pm) => s + payCashPart(pm), 0);
   const expRows = (c.expenses || []).length ? (c.expenses || []).map(e => `<tr>
-    <td>${e.categoryName || '—'}${e.isTaxable ? '<br><span style="font-size:8px;color:var(--tb-p,#1F2A37)">خاضع للضريبة' + (e.taxInvoice ? ' · فاتورة ضريبية' : '') + '</span>' : '<br><span style="font-size:8px;color:#999">غير خاضع</span>'}</td>
-    <td class="dim">${e.beneficiaryName || '—'}</td>
-    <td>${payLbl(e.paymentMethod)}${e.receiptNumber ? '<br><span style="font-size:8px;color:#999">' + e.receiptNumber + '</span>' : ''}</td>
+    <td>${_xe(e.categoryName || '—')}${e.isTaxable ? '<br><span style="font-size:8px;color:var(--tb-p,#1F2A37)">خاضع للضريبة' + (e.taxInvoice ? ' · فاتورة ضريبية' : '') + '</span>' : '<br><span style="font-size:8px;color:#999">غير خاضع</span>'}</td>
+    <td class="dim">${_xe(e.beneficiaryName || '—')}</td>
+    <td>${_xe(payLbl(e.paymentMethod) ?? '')}${e.receiptNumber ? '<br><span style="font-size:8px;color:#999">' + _xe(e.receiptNumber) + '</span>' : ''}</td>
     <td class="ce">${e.receiptImage ? '<span class="chip">مرفق ✓</span>' : '—'}</td>
     <td class="num rose">${money2(e.amount)} ر.س</td></tr>`).join('')
     : `<tr><td colspan="5" class="ce dim">لا توجد مصروفات على هذه الوردية</td></tr>`;
@@ -12308,16 +12367,16 @@ function buildClosingA4(c, org) {
   const pdfAtts = allAtt.filter(im => isPdfU(im.u));
   const imgsBlock = (receiptImgs.length || pdfAtts.length) ? `
     <div class="sec-h">صور الفواتير والمرفقات (${allAtt.length})</div>
-    ${receiptImgs.length ? `<div class="imgs">${receiptImgs.map(im => `<div class="img-c"><img src="${im.u}"><div class="img-t">${im.t}</div></div>`).join('')}</div>` : ''}
-    ${pdfAtts.length ? `<div style="font-size:9.5px;color:#666;margin-top:4px">📎 مرفقات PDF (${pdfAtts.length}): ${pdfAtts.map(x => x.t).join(' · ')} — تُفتح من شاشة استعراض الإغلاق في المنصة.</div>` : ''}` : '';
+    ${receiptImgs.length ? `<div class="imgs">${receiptImgs.map(im => `<div class="img-c"><img src="${_xe(im.u)}"><div class="img-t">${_xe(im.t)}</div></div>`).join('')}</div>` : ''}
+    ${pdfAtts.length ? `<div style="font-size:9.5px;color:#666;margin-top:4px">📎 مرفقات PDF (${pdfAtts.length}): ${pdfAtts.map(x => _xe(x.t)).join(' · ')} — تُفتح من شاشة استعراض الإغلاق في المنصة.</div>` : ''}` : '';
 
   return `<div class="page cl"><table class="pgw"><thead><tr><td>
     <div class="head">
       <div class="co">
-        ${headLogo ? `<img class="logo" src="${headLogo}">` :MZ_LOGO_HTML}
+        ${headLogo ? `<img class="logo" src="${_xe(headLogo)}">` :MZ_LOGO_HTML}
         <div>
-          <div class="co-n">${co.name || 'المنشأة'}</div>
-          <div class="co-m">الرقم الضريبي: ${co.taxNumber || '—'} · السجل التجاري: ${co.commercialReg || '—'}</div>
+          <div class="co-n">${_xe(co.name || 'المنشأة')}</div>
+          <div class="co-m">الرقم الضريبي: ${_xe(co.taxNumber || '—')} · السجل التجاري: ${_xe(co.commercialReg || '—')}</div>
         </div>
       </div>
       <div class="doc-title">تقرير الإغلاق اليومي الرسمي</div>
@@ -12339,8 +12398,8 @@ function buildClosingA4(c, org) {
 
     <div class="banner">
       <div class="banner-r">
-        <div class="banner-id">تقرير الإغلاق اليومي #${c.id || c.transferReferenceNo || ''}</div>
-        <div class="banner-sub">التاريخ: ${arDate(c.date)}${c.transferReferenceNo ? ' · سند: ' + c.transferReferenceNo : ''}</div>
+        <div class="banner-id">تقرير الإغلاق اليومي #${_xe(c.id || c.transferReferenceNo || '')}</div>
+        <div class="banner-sub">التاريخ: ${arDate(c.date)}${c.transferReferenceNo ? ' · سند: ' + _xe(c.transferReferenceNo) : ''}</div>
       </div>
       <div class="banner-l">
         <div>الفرع: <b>${_xe(c.branchName || '—')}</b> · المسؤول: <b>${_xe(c.managerName || c.createdBy || '—')}</b></div>
@@ -12360,7 +12419,7 @@ function buildClosingA4(c, org) {
     <div class="meta-row">
       <span class="badge">${statusAr}</span>
       <span>المسؤول: ${_xe(c.managerName || c.createdBy || '—')}</span>
-      <span>سند التحويل: ${c.transferReferenceNo || '—'}</span>
+      <span>سند التحويل: ${_xe(c.transferReferenceNo || '—')}</span>
     </div>
 
     <div class="sec-h">تفاصيل المبيعات والإيرادات</div>
@@ -12406,7 +12465,7 @@ function buildClosingA4(c, org) {
       <div class="sig">
         <div class="sig-t">إعداد وتوقيع مسؤول الفرع</div>
         <div class="sig-r dim">${_xe(c.managerName || c.createdBy || '—')}</div>
-        ${c.managerSignature ? `<img class="sig-img" src="${c.managerSignature}">` : '<div class="sig-line"></div>'}
+        ${c.managerSignature ? `<img class="sig-img" src="${_xe(c.managerSignature)}">` : '<div class="sig-line"></div>'}
         <div class="sig-ok">${c.managerSignature ? '✔ توقيع رقمي موثّق' : ''}</div>
       </div>
       <div class="sig">
@@ -12457,15 +12516,21 @@ const mzBrandDoc = (html) => {
 };
 // v51.6: شريط العارض (إغلاق، طباعة، Excel، CSV) لا يُطبع أبدًا
 function docvPrintCss() { if (document.getElementById('mz-docv-print')) return; const st = document.createElement('style'); st.id = 'mz-docv-print'; st.textContent = '@media print{.mz-docv{display:none !important}}'; document.head.appendChild(st); }
+/* v56.94 (إصلاح أمني): إطار العارض معزول بلا allow-scripts — فلا تُنفَّذ سكربتات ولا سمات أحداث داخل المستند.
+   allow-same-origin: ليقرأ العارض أبعاد المستند (ملاءمة العرض fit) — آمن لأن السكربتات معطلة داخله.
+   allow-modals: لا يلزم اليوم (الطباعة تجري في الصفحة الأم) ويُبقي print() على الإطار ممكنًا إن استُدعي من الصفحة الأم. */
+const DOC_SANDBOX = 'allow-same-origin allow-modals';
+/** v56.94: عنوان المستند نصًا (بعد فك التهريب) — DOMParser لا ينفّذ سكربتات ولا يحمّل موارد */
+const docTitleOf = (h) => { try { return new DOMParser().parseFromString(String(h || ''), 'text/html').title || ''; } catch { return ''; } };
 function openDocWin(features) {
   if (typeof document === 'undefined') {   // v41.2: العارض داخل المنصة على كل الأجهزة (أزرار PDF وExcel وCSV، ولا يحجبه مانع النوافذ)
     const rw = window.open('', '_blank', features); if (!rw) return null;
-    let b = '';
+    let b = '';   /* html-safe: يجمع ما يُكتب عبر write() — كل نداء document.write يُفحص عند موضعه */
     return { get closed() { return rw.closed; },
       document: { open() { b = ''; }, write(x) { b += String(x); }, close() { rw.document.open(); rw.document.write(mzBrandDoc(b)); rw.document.close(); } },
       focus() { rw.focus(); }, print() { rw.print(); }, close() { rw.close(); } };
   }
-  let buf = '', t = null, closed = false;
+  let buf = '', t = null, closed = false;   /* html-safe: buf يجمع ما يُكتب عبر write() — كل نداء document.write يُفحص عند موضعه */
   const box = document.createElement('div');
   box.setAttribute('dir', 'rtl'); box.className = 'mz-docv';
   docvPrintCss();
@@ -12491,10 +12556,11 @@ function openDocWin(features) {
   const bShare = (navigator.share && typeof File !== 'undefined') ? mk('مشاركة', '#3b4a5a') : null;
   const ttl = document.createElement('div'); ttl.style.cssText = 'flex:1;text-align:start;font-size:12.5px;opacity:.85;overflow:hidden;white-space:nowrap;text-overflow:ellipsis'; bar.appendChild(ttl);
   const ifr = document.createElement('iframe'); ifr.style.cssText = 'flex:1;width:100%;border:0;background:#fff';
+  ifr.setAttribute('sandbox', DOC_SANDBOX);   // v56.94 (إصلاح أمني): المستند المعروض لا يشغّل أي سكربت (بلا allow-scripts) — الطباعة من الصفحة الأم (printHtmlInPage)
   box.appendChild(bar); box.appendChild(ifr); document.body.appendChild(box);
   const fit = () => { try { const d = ifr.contentDocument; if (!d) return; const de = d.documentElement; de.style.zoom = ''; const dw = de.scrollWidth, cw = ifr.clientWidth;
     if (dw > cw + 4) de.style.zoom = String(Math.max(0.35, cw / dw)); } catch { /* */ } };
-  const render = () => { t = null; buf = mzBrandDoc(buf); ifr.srcdoc = buf; const m = /<title>([^<]*)<\/title>/i.exec(buf); ttl.textContent = m ? m[1] : ''; };
+  const render = () => { t = null; buf = mzBrandDoc(buf); ifr.srcdoc = buf; ttl.textContent = docTitleOf(buf); };   // v56.94: العنوان من المستند المحلَّل (& و" تظهر حرفيًا لا مهرَّبة)
   ifr.addEventListener('load', () => { fit(); upHint(); });
   const close = () => { if (closed) return; closed = true; try { box.remove(); } catch { /* */ } window.removeEventListener('popstate', onPop); window.removeEventListener('beforeprint', onBefore); if (history.state && history.state.mzDoc) { try { history.back(); } catch { /* */ } } };
   const onPop = () => { if (!closed) { closed = true; try { box.remove(); } catch { /* */ } window.removeEventListener('popstate', onPop); window.removeEventListener('beforeprint', onBefore); } };
@@ -12528,7 +12594,7 @@ function docTables(html) {
       out.push({ name: h && /^H[1-6]$/.test(h.tagName) ? h.textContent.trim() : '', rows }); });
     return out; } catch { return []; }
 }
-const docCsv = (T) => T.map(t => [...(t.name ? [[t.name]] : []), ...t.rows].map(r => r.map(c => { const v = String(c ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n')).join('\r\n\r\n');
+const docCsv = (T) => T.map(t => [...(t.name ? [[t.name]] : []), ...t.rows].map(r => r.map(csvCell).join(','))   /* v56.94: csvCell — حقن الصيغ والاقتباس */.join('\r\n')).join('\r\n\r\n');
 /* تنزيل الملفات (Excel/PDF) داخل تطبيق الآيفون المثبّت: الرابط المباشر يفتح الملف فوق التطبيق بلا رجوع،
    فنحوّله إلى لوحة المشاركة (حفظ في الملفات / إرسال) ويبقى المستخدم داخل المنصة. */
 (() => { try {
@@ -12626,7 +12692,7 @@ function printClosingA4(c, org) {
   const w = openDocWin('width=880,height=1000');
   if (!w) return false;
   w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-    <title>تقرير الإغلاق - ${c.branchName} - ${c.date}</title><style>${tbCss(tenantBrand(org))}${A4_CSS}</style></head>
+    <title>تقرير الإغلاق - ${_xe(c.branchName ?? '')} - ${_xe(c.date ?? '')}</title><style>${tbCss(tenantBrand(org))}${A4_CSS}</style></head>
     <body>${buildClosingA4(c, org)}</body></html>`);
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 500);
@@ -12640,7 +12706,7 @@ function printReceipt(c, org, size) {
   const branch = ((org && org.branches) || []).find(b => b.id === c.branchId);
   const thLogo = tbLogo(org, c.branchId);   // v56.0
   const m = (n) => (Math.round((n || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
-  const line = (k, v) => `<tr><td>${k}</td><td class="v">${v}</td></tr>`;
+  const line = (k, v) => `<tr><td>${_xe(k)}</td><td class="v">${v}</td></tr>`;   // v56.94: التسمية نص مهرَّب (اسم التطبيق/التصنيف/المورد)
   const dels = (c.deliverySales || []).filter(d => d.amount > 0)
     .map(d => line(`${d.appName} (${d.orderCount})`, m(d.amount))).join('');
   const exps = (c.expenses || []).map(e => line(`${e.categoryName}${e.receiptImage ? ' 📎' : ''}`, m(e.amount))).join('');
@@ -12651,7 +12717,7 @@ function printReceipt(c, org, size) {
     .map(d => line(`${d.k === 'coins' ? 'هللات' : d.v + ' ريال'} × ${c.denominationDetails[d.k]}`,
       m((c.denominationDetails[d.k] || 0) * d.v))).join('');
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-  <title>إيصال إغلاق ${c.branchName}</title><style>${NUM_FACE}
+  <title>إيصال إغلاق ${_xe(c.branchName ?? '')}</title><style>${NUM_FACE}
   @page{size:${PG}mm auto;margin:3mm}
   body{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif;width:${W}mm;margin:0 auto;color:#000;font-size:11px}
   h1{font-size:14px;text-align:center;margin:0 0 2px}
@@ -12664,12 +12730,12 @@ function printReceipt(c, org, size) {
   .tot{font-weight:700;font-size:12px;border-top:1px solid #000;border-bottom:2.5px double #000;padding:3px 0}
   .stamp{border:2px solid #000;padding:5px;text-align:center;font-weight:700;margin-top:8px}
   </style></head><body>
-  ${thLogo ? `<div class="c"><img src="${thLogo}" style="height:36px"></div>` : ''}
-  <h1>${co.name || 'إيصال إغلاق'}</h1>
+  ${thLogo ? `<div class="c"><img src="${_xe(thLogo)}" style="height:36px"></div>` : ''}
+  <h1>${_xe(co.name || 'إيصال إغلاق')}</h1>
   <div class="c">تقرير إغلاق يومي</div>
-  <div class="c">${c.branchName}</div>
-  <div class="c">${arDate(c.date)} · ${c.managerName}</div>
-  <div class="c">سند: ${c.transferReferenceNo || '—'}</div>
+  <div class="c">${_xe(c.branchName ?? '')}</div>
+  <div class="c">${arDate(c.date)} · ${_xe(c.managerName ?? '')}</div>
+  <div class="c">سند: ${_xe(c.transferReferenceNo || '—')}</div>
   <div class="sep"></div>
   <div class="sec">الإيرادات</div>
   <table>${line('عهدة افتتاحية', m(c.openingBalance))}${line('مبيعات نقدية', m(c.cashSales))}${line('مبيعات الشبكة', m(c.cardSales))}
@@ -12683,12 +12749,12 @@ function printReceipt(c, org, size) {
   <div class="sec">مطابقة الصندوق</div>
   <table>${dens}${line('المتوقع', m(c.expectedCashInSafe))}${line('الفعلي', m(c.actualCashCount))}
   <tr class="tot"><td>الفرق</td><td class="v">${c.variance > 0 ? '+' : ''}${m(c.variance)}</td></tr></table>
-  ${c.varianceReason ? `<div style="font-size:9.5px;margin-top:4px">السبب: ${c.varianceReason}</div>` : ''}
+  ${c.varianceReason ? `<div style="font-size:9.5px;margin-top:4px">السبب: ${_xe(c.varianceReason)}</div>` : ''}
   <div class="sec">الترحيل</div>
   <table>${line('المرحّل للخزينة', m(c.transferredToMainTreasury))}${line('عهدة الغد', m(c.retainedFloatForTomorrow))}</table>
   <div class="stamp">${c.variance === 0 ? 'الصندوق مطابق ✓' : c.variance < 0 ? 'عجز: ' + m(Math.abs(c.variance)) : 'فائض: ' + m(c.variance)}</div>
   <div class="sep"></div>
-  ${c.managerSignature ? `<div class="c"><img src="${c.managerSignature}" style="max-width:52mm"></div>` : ''}
+  ${c.managerSignature ? `<div class="c"><img src="${_xe(c.managerSignature)}" style="max-width:52mm"></div>` : ''}
   <div class="c">توقيع المسؤول: __________</div>
   <div class="c">أمين الخزينة: __________</div>
   <div class="c" style="margin-top:8px">${arDT(new Date())}</div>
@@ -12713,13 +12779,13 @@ function printPartnerStatement(p, org) {
   const rows = p.txns.map(t => {
     run += (t.credit || 0) - (t.debit || 0); sdr += t.debit || 0; scr += t.credit || 0;
     const rb = Math.abs(run) < 0.005 ? '0.00' : money(Math.abs(run)) + (run > 0 ? ' دائن' : ' مدين');
-    return `<tr><td>${t.date || ''}</td><td>${t.desc || ''}${t.ref ? ' · ' + t.ref : ''}</td>
+    return `<tr><td>${_xe(t.date || '')}</td><td>${_xe(t.desc || '')}${t.ref ? ' · ' + _xe(t.ref) : ''}</td>
       <td class="n">${t.debit ? money(t.debit) : '—'}</td><td class="n">${t.credit ? money(t.credit) : '—'}</td><td class="n">${rb}</td></tr>`;
   }).join('');
   const bal = scr - sdr;
   const PB = tenantBrand(org);   // v56.82: شعار المنشأة من الهوية الموحدة كبقية المستندات
   const balT = Math.abs(bal) < 0.005 ? 'مسدّد' : (bal > 0 ? money(bal) + ' دائن (مستحق للطرف علينا)' : money(-bal) + ' مدين (مستحق لنا على الطرف)');
-  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>كشف حساب ${p.name}</title>
+  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>كشف حساب ${_xe(p.name ?? '')}</title>
   <style>${tbCss(tenantBrand(org))}${AR_FACE}${NUM_FACE}*{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif;box-sizing:border-box}body{margin:0;color:#1a1a1a}@media screen{body{padding:28px}}
   @page{size:A4;margin:10mm 10mm 12mm;@bottom-center{content:"صفحة " counter(page) " من " counter(pages);font-size:9px;color:#777;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}}thead{display:table-header-group}tfoot{display:table-row-group}tr{break-inside:avoid}
   .h{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid var(--tb-p,#1F2A37);padding-bottom:12px;margin-bottom:16px}
@@ -12733,13 +12799,13 @@ function printPartnerStatement(p, org) {
   .ft{margin-top:16px;font-size:10.5px;color:#888;text-align:center}</style></head><body>
   <div class="h"><div style="display:flex;gap:10px;align-items:center">${PB.print.showLogo && PB.logoDoc ? `<img class="lg" src="${_xe(PB.logoDoc)}" alt="" style="height:46px;max-width:120px;object-fit:contain">` : ''}<div><div class="co">${_xe(PB.name || co.name || 'الشركة')}</div><div class="sub">${[co.activity || '', co.taxNumber ? 'رقم ضريبي ' + co.taxNumber : ''].filter(Boolean).map(_xe).join(' · ')}</div></div></div>
   <div style="text-align:left"><div class="t">كشف حساب</div><div class="sub">${arDate(today())}</div></div></div>
-  <div class="who"><b>الطرف:</b> ${p.name} &nbsp; <span style="background:#eee;border-radius:5px;padding:1px 7px">${typeAr[p.type] || ''}</span> &nbsp; <b>الرقم:</b> ${p.code || '—'}<br>
-  <b>التصنيف:</b> ${p.cat || '—'} &nbsp; <b>الجوال:</b> ${p.phone || '—'} &nbsp; <b>الرقم الضريبي/الهوية:</b> ${p.tax || '—'}</div>
+  <div class="who"><b>الطرف:</b> ${_xe(p.name ?? '')} &nbsp; <span style="background:#eee;border-radius:5px;padding:1px 7px">${typeAr[p.type] || ''}</span> &nbsp; <b>الرقم:</b> ${_xe(p.code || '—')}<br>
+  <b>التصنيف:</b> ${_xe(p.cat || '—')} &nbsp; <b>الجوال:</b> ${_xe(p.phone || '—')} &nbsp; <b>الرقم الضريبي/الهوية:</b> ${_xe(p.tax || '—')}</div>
   <div class="bal"><div>الرصيد الحالي</div><div class="v">${balT}</div></div>
   <table><thead><tr><th>التاريخ</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead>
   <tbody>${rows || '<tr><td colspan=5 style="text-align:center;color:#999;padding:20px">لا حركات</td></tr>'}</tbody>
   <tfoot><tr><td colspan="2">الإجماليات</td><td class="n">${money(sdr)}</td><td class="n">${money(scr)}</td><td class="n">${money(Math.abs(bal))}${bal > 0 ? ' دائن' : bal < 0 ? ' مدين' : ''}</td></tr></tfoot></table>
-  <div class="ft">كشف حساب صادر من مُكتسَب — ${co.name || ''} · ${arDate(today())}</div></body></html>`);
+  <div class="ft">كشف حساب صادر من مُكتسَب — ${_xe(co.name || '')} · ${arDate(today())}</div></body></html>`);
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 400);
   return true;
@@ -12753,7 +12819,7 @@ function rptShell(org, title, sub, bodyHtml, opt = {}) {
   const co = (org && org.company) || {}, en = opt.lang === 'en', B = tenantBrand(org, { lang: opt.lang, branchId: opt.branchId }), paper = ['A4', 'A3', 'Letter'].includes(opt.paper) ? opt.paper : B.print.paper, orient = opt.orientation === 'landscape' ? 'landscape' : 'portrait';
   const foot = (en ? 'Issued from Muktasab ' : 'صادر من مُكتسَب ') + APP_VER + ' · ' + (en ? 'Printed by ' : 'طبعه: ') + (_rptCtx.user || '—') + ' · ' + dtLocal(new Date());
   return `<!doctype html><html dir="${en ? 'ltr' : 'rtl'}" lang="${en ? 'en' : 'ar'}"><head><meta charset="utf-8"><title>${_xe(title)}</title>
-  <style>${AR_FACE}${NUM_FACE}${tbCss(B, { mono: opt.mono })}@page{size:${paper} ${orient};margin:10mm 10mm 12mm;@bottom-center{content:"${en ? 'Page ' : 'صفحة '}" counter(page) "${en ? ' of ' : ' من '}" counter(pages);font-size:9px;color:#777;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}@bottom-${en ? 'left' : 'right'}{content:"${foot.replace(/"/g, "'")}";font-size:8px;color:#888;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}}
+  <style>${AR_FACE}${NUM_FACE}${tbCss(B, { mono: opt.mono })}@page{size:${_xe(paper)} ${orient};margin:10mm 10mm 12mm;@bottom-center{content:"${en ? 'Page ' : 'صفحة '}" counter(page) "${en ? ' of ' : ' من '}" counter(pages);font-size:9px;color:#777;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}@bottom-${en ? 'left' : 'right'}{content:"${foot.replace(/[<>\\\n{}]/g, '').replace(/"/g, "'")}";font-size:8px;color:#888;font-family:'IBM Plex Sans Arabic','Noto Sans Arabic',Tahoma,sans-serif}}
   *{font-family:'MizanNum','IBM Plex Sans Arabic','Noto Sans Arabic','Segoe UI',Tahoma,sans-serif;box-sizing:border-box}body{margin:0;color:var(--tb-t);font-size:12px}
   .h{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid var(--tb-p);padding-bottom:10px;margin-bottom:14px}.h .l{display:flex;gap:10px;align-items:center}.lg{height:46px;max-width:120px;object-fit:contain}
   .co{font-size:18px;font-weight:800;color:var(--tb-h)}.co2{font-size:12px;font-weight:700;color:var(--tb-a)}.s{font-size:11px;color:#666;margin-top:2px}.tf{margin-top:12px;padding-top:6px;border-top:1px solid var(--tb-line);font-size:10px;color:#666;text-align:center}.sub{font-size:11px;color:#666;margin-top:2px}
@@ -12769,9 +12835,9 @@ function rptShell(org, title, sub, bodyHtml, opt = {}) {
   .inv-compact{font-size:10.5px}.inv-compact th,.inv-compact td{padding:3px 6px}.inv-compact .h{padding-bottom:5px;margin-bottom:8px}.inv-compact .lg{height:30px}.inv-compact .co{font-size:14px}.inv-compact h1{font-size:13px}.inv-compact .box{padding:6px 8px;margin-bottom:6px}
   .ft{display:none}@media screen{body{padding:26px}.ft{display:block;margin-top:14px;font-size:10px;color:#888;text-align:center}}</style></head><body class="inv-${_xe(opt.invTpl || 'classic')}" data-inv-tpl="${_xe(opt.invTpl || 'classic')}">
   <div class="h">${tbHeadHtml(B, en ? { vat: 'VAT No.', cr: 'CR' } : { vat: 'الرقم الضريبي', cr: 'السجل التجاري' })}
-  <div style="text-align:${en ? 'right' : 'left'}"><h1>${title}</h1><div class="sub">${sub || ''}</div><div class="sub" data-issued>${en ? 'Issued: ' : 'تاريخ ووقت الإصدار: '}${dtLocal(new Date())}</div></div></div>
+  <div style="text-align:${en ? 'right' : 'left'}"><h1>${_xe(title)}</h1><div class="sub">${_xe(sub || '')}</div><div class="sub" data-issued>${en ? 'Issued: ' : 'تاريخ ووقت الإصدار: '}${dtLocal(new Date())}</div></div></div>
   ${bodyHtml}${B.footer ? `<div class="tf">${_xe(B.footer)}</div>` : ''}
-  <div class="ft" data-mzb>${foot}</div></body></html>`;
+  <div class="ft" data-mzb>${_xe(foot)}</div></body></html>`;
 }
 function printA4(org, title, sub, bodyHtml, opt) {
   const w = openDocWin('width=900,height=1000');
@@ -14494,7 +14560,7 @@ function voucherHtml(org, v) {
   const T = v.type === 'trf' ? VCH_TRF : VCH_T[v.type] || { ar: 'سند' }; const q3v = (n) => (Math.round(Math.abs(n) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
   const rows = v.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${_xe(l.name)}</td><td>${_xe(l.unit)}</td><td class="n">${v.type === 'adj' ? (l.qty < 0 ? '−' : '+') : ''}${q3v(l.qty)}</td>${v.type === 'trf' ? `<td class="n">${l.qtyRecv != null ? q3v(l.qtyRecv) : '—'}</td>` : `<td class="n">${l.unitCost != null ? money(l.unitCost) : ''}</td>`}<td>${_xe(l.reason || '')}</td></tr>`).join('');
   const sig = (a) => `<div style="flex:1;text-align:center"><div style="height:46px;border-bottom:1px solid #999"></div><div style="font-size:11px;margin-top:4px">${a}</div></div>`;
-  return `<div class="sub">رقم السند: <b>${_xe(v.no)}</b> · التاريخ: ${v.date} · ${v.type === 'trf' ? 'من ' + _xe(whName(org, v.wh)) + ' إلى ' + _xe(whName(org, v.toWh)) + (v.st === 'received' ? ' · استُلم ' + (v.recvDate || '') : ' · في الطريق') : 'المستودع: ' + _xe(whName(org, v.wh))}${v.by ? ' · أعدّه: ' + _xe(v.by) : ''}</div>
+  return `<div class="sub">رقم السند: <b>${_xe(v.no)}</b> · التاريخ: ${_xe(v.date ?? '')} · ${v.type === 'trf' ? 'من ' + _xe(whName(org, v.wh)) + ' إلى ' + _xe(whName(org, v.toWh)) + (v.st === 'received' ? ' · استُلم ' + _xe(v.recvDate || '') : ' · في الطريق') : 'المستودع: ' + _xe(whName(org, v.wh))}${v.by ? ' · أعدّه: ' + _xe(v.by) : ''}</div>
   <table><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>${v.type === 'trf' ? 'المُرسَل' : 'الكمية'}</th><th>${v.type === 'trf' ? 'المستلَم' : 'التكلفة'}</th><th>${v.type === 'wst' ? 'السبب' : 'ملاحظة'}</th></tr></thead><tbody>${rows}</tbody></table>
   ${v.note ? '<p>ملاحظة: ' + _xe(v.note) + '</p>' : ''}
   <div style="display:flex;gap:24px;margin-top:40px">${sig('أعدّه')}${sig(v.type === 'trf' ? 'المُرسِل' : v.type === 'rcv' || v.type === 'opn' ? 'أمين المستودع' : 'المستلم')}${sig(v.type === 'trf' ? 'المستلِم' : 'المعتمد')}</div>`;
@@ -15858,16 +15924,16 @@ function morningHtml(org, D) {
   const co = org.company || {};
   const st = (r) => r.st === 'closed' ? (r.pend ? '<span class="chip" style="background:#fdf6e9;color:#B7791F">بانتظار الاعتماد</span>' : '<span class="chip">مُغلق</span>') : '<span class="chip" style="background:#fdeeed;color:#C0392B">' + mbStAr[r.st] + '</span>';
   const pct = (r) => r.prev > 0.004 ? ((r.rev - r.prev) / r.prev * 100) : null;
-  const rows = D.rows.map(r => { const p = pct(r); return `<tr><td>${r.b.name}</td><td>${st(r)}</td><td class="num">${r.st === 'none' ? '—' : money(r.rev)}</td><td class="num">${r.prev ? money(r.prev) : '—'}</td><td class="num ${p == null ? '' : p >= 0 ? 'mint' : 'rose'}">${p == null ? '—' : (p >= 0 ? '▲ ' : '▼ ') + Math.abs(p).toFixed(1) + '%'}</td><td class="num ${r.var < 0 ? 'rose' : ''}">${Math.abs(r.var) >= 0.01 ? (r.var < 0 ? '(' + money(-r.var) + ')' : money(r.var)) : '—'}</td></tr>`; }).join('');
-  const k = (l, v, cls, s) => `<div class="kpi ${cls || ''}"><span>${l}</span><b>${v}</b>${s ? '<span>' + s + '</span>' : ''}</div>`;
+  const rows = D.rows.map(r => { const p = pct(r); return `<tr><td>${_xe(r.b.name ?? '')}</td><td>${st(r)}</td><td class="num">${r.st === 'none' ? '—' : money(r.rev)}</td><td class="num">${r.prev ? money(r.prev) : '—'}</td><td class="num ${p == null ? '' : p >= 0 ? 'mint' : 'rose'}">${p == null ? '—' : (p >= 0 ? '▲ ' : '▼ ') + Math.abs(p).toFixed(1) + '%'}</td><td class="num ${r.var < 0 ? 'rose' : ''}">${Math.abs(r.var) >= 0.01 ? (r.var < 0 ? '(' + money(-r.var) + ')' : money(r.var)) : '—'}</td></tr>`; }).join('');
+  const k = (l, v, cls, s) => `<div class="kpi ${cls || ''}"><span>${_xe(l)}</span><b>${_xe(v)}</b>${s ? '<span>' + _xe(s) + '</span>' : ''}</div>`;   // v56.94: نصوص (أسماء الفروع) مهرَّبة
   const varT = sum(D.varRows, r => r.var);
   const payT = D.pay ? `<div class="sec-h">الموردون</div><table class="t"><thead><tr><th>المورد</th><th>الفاتورة</th><th>الاستحقاق</th><th class="num">المتبقي</th></tr></thead><tbody>
-    ${[...D.pay.over.map(x => ({ ...x, late: 1 })), ...D.pay.soon].slice(0, 15).map(x => `<tr><td>${x.sup}</td><td>${x.no}</td><td class="${x.late ? 'rose' : ''}">${arDate(x.due)}${x.late ? ' — متأخرة' : ''}</td><td class="num">${money(x.rem)}</td></tr>`).join('') || '<tr><td colspan="4" class="dim">لا فواتير متأخرة أو مستحقة خلال 7 أيام</td></tr>'}
+    ${[...D.pay.over.map(x => ({ ...x, late: 1 })), ...D.pay.soon].slice(0, 15).map(x => `<tr><td>${_xe(x.sup ?? '')}</td><td>${_xe(x.no ?? '')}</td><td class="${x.late ? 'rose' : ''}">${arDate(x.due)}${x.late ? ' — متأخرة' : ''}</td><td class="num">${money(x.rem)}</td></tr>`).join('') || '<tr><td colspan="4" class="dim">لا فواتير متأخرة أو مستحقة خلال 7 أيام</td></tr>'}
     </tbody></table>` : '';
   const foodT = D.food && D.food.all.pct != null ? `<div class="sec-h">تكلفة الطعام — من ${arDate(D.food.from)} حتى ${arDate(D.day)}</div>
-    <div class="note" style="background:${D.food.all.pct > D.food.tgt ? '#fdeeed' : '#eef8f2'};color:${D.food.all.pct > D.food.tgt ? '#C0392B' : '#2E8B62'}">الشركة ${D.food.all.pct}% مقابل هدف ${D.food.tgt}%${D.food.over.length ? ' — فوق الهدف: ' + D.food.over.map(x => x.b.name + ' ' + x.pct + '%').join('، ') : ' — كل الفروع ضمن الهدف'}</div>` : '';
-  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>التقرير الصباحي — ${D.day}</title><style>${tbCss(tenantBrand(org))}${A4_CSS}</style></head><body><div class="page">
-    <div class="head"><div class="co">${tbLogo(org) ? `<img class="logo" src="${tbLogo(org)}">` : MZ_LOGO_HTML}<div><div class="co-n">${co.name || ''}</div><div class="co-m">${D.brs.length} فرع</div></div></div>
+    <div class="note" style="background:${D.food.all.pct > D.food.tgt ? '#fdeeed' : '#eef8f2'};color:${D.food.all.pct > D.food.tgt ? '#C0392B' : '#2E8B62'}">الشركة ${_xe(D.food.all.pct)}% مقابل هدف ${_xe(D.food.tgt)}%${D.food.over.length ? ' — فوق الهدف: ' + D.food.over.map(x => _xe(x.b.name) + ' ' + _xe(x.pct) + '%').join('، ') : ' — كل الفروع ضمن الهدف'}</div>` : '';
+  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>التقرير الصباحي — ${_xe(D.day)}</title><style>${tbCss(tenantBrand(org))}${A4_CSS}</style></head><body><div class="page">
+    <div class="head"><div class="co">${tbLogo(org) ? `<img class="logo" src="${_xe(tbLogo(org))}">` : MZ_LOGO_HTML}<div><div class="co-n">${_xe(co.name || '')}</div><div class="co-m">${D.brs.length} فرع</div></div></div>
     <div class="doc-title">التقرير الصباحي</div><div class="doc-sub">ليوم ${arDate(D.day)} · مقارنة بـ ${arDate(D.wk)}</div></div>
     <div class="kpis">${k('مبيعات اليوم', money(D.revT), '', D.chg != null ? (D.chg >= 0 ? '▲ ' : '▼ ') + Math.abs(D.chg) + '% عن الأسبوع السابق' : '')}
       ${k('فروع لم تُغلق', D.notClosed.length + ' / ' + D.rows.length, D.notClosed.length ? 'warn' : 'ok', D.notClosed.map(r => r.b.name).join('، '))}
@@ -15878,8 +15944,8 @@ function morningHtml(org, D) {
     <table class="t"><thead><tr><th>الفرع</th><th>الحالة</th><th class="num">المبيعات</th><th class="num">قبل أسبوع</th><th class="num">التغيّر</th><th class="num">فرق الصندوق</th></tr></thead><tbody>${rows}</tbody>
       <tfoot><tr class="tot"><td colspan="2">الإجمالي</td><td class="num">${money(D.revT)}</td><td class="num">${money(D.prevT)}</td><td class="num">${D.chg == null ? '—' : (D.chg >= 0 ? '▲ ' : '▼ ') + Math.abs(D.chg) + '%'}</td><td class="num">${Math.abs(varT) >= 0.01 ? (varT < 0 ? '(' + money(-varT) + ')' : money(varT)) : '—'}</td></tr></tfoot></table>
     ${D.patterns.length || D.bigRows.length ? `<div class="sec-h" style="background:#fdeeed;color:#C0392B">تنبيهات العجز (الحد ${money(D.dcf.max)})</div>
-      ${D.bigRows.map(r => `<div class="note" style="background:#fdeeed;color:#C0392B">${r.b.name}: عجز ${money(Math.abs(r.var))} تجاوز الحد</div>`).join('')}
-      ${D.patterns.map(x => `<div class="note" style="background:#fdeeed;color:#C0392B">عجز متكرر — ${x.branchName}: ${x.n} حالات خلال ${D.dcf.days} أيام بإجمالي ${money(Math.abs(x.total))}</div>`).join('')}` : ''}
+      ${D.bigRows.map(r => `<div class="note" style="background:#fdeeed;color:#C0392B">${_xe(r.b.name ?? '')}: عجز ${money(Math.abs(r.var))} تجاوز الحد</div>`).join('')}
+      ${D.patterns.map(x => `<div class="note" style="background:#fdeeed;color:#C0392B">عجز متكرر — ${_xe(x.branchName ?? '')}: ${_xe(x.n)} حالات خلال ${_xe(D.dcf.days)} أيام بإجمالي ${money(Math.abs(x.total))}</div>`).join('')}` : ''}
     ${payT}${foodT}
     ${D.vat2302 != null && D.vat2302 > 0.004 ? `<div class="note">ضريبة القيمة المضافة المستحقة غير المسددة (2302): ${money(D.vat2302)}</div>` : ''}
     <div class="foot dim" style="margin-top:14px;text-align:center;font-size:9.5px">تقرير آلي من مُكتسَب — الأرقام من الإغلاقات والقيود الفعلية</div>
@@ -17342,13 +17408,13 @@ function printIncomeA4(org, data, meta) {
   const logo = tbImg(meta.branchLogo) || tbLogo(org);   // v56.0
   const m = (n) => (Math.round((n || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const d = data;
-  const row = (k, v, cls, ind) => `<tr class="${cls || ''}"><td style="${ind ? 'padding-inline-start:22px;color:#777' : ''}">${k}</td><td class="num">${m(v)}</td></tr>`;
+  const row = (k, v, cls, ind) => `<tr class="${cls || ''}"><td style="${ind ? 'padding-inline-start:22px;color:#777' : ''}">${_xe(k)}</td><td class="num">${m(v)}</td></tr>`;   // v56.94: اسم التصنيف مهرَّب
   const expRows = d.byCat.map(x => row(x.n, -x.v, '', true)).join('');
 
   const w = openDocWin('width=880,height=1000');
   if (!w) return;
   w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-  <title>قائمة الدخل - ${meta.periodLabel}</title><style>${tbCss(tenantBrand(org))}${A4_CSS}
+  <title>قائمة الدخل - ${_xe(meta.periodLabel ?? '')}</title><style>${tbCss(tenantBrand(org))}${A4_CSS}
     .is-t { width:100%; border-collapse:collapse; font-size:11.5px; margin-top:8px }
     .is-t td { padding:8px 10px; border-bottom:1px solid #eee }
     .is-t td.num { text-align:left; font-variant-numeric:tabular-nums; font-weight:500 }
@@ -17358,13 +17424,13 @@ function printIncomeA4(org, data, meta) {
     .is-t tr.rev td { color:var(--tb-p,#1F2A37) }
   </style></head><body><div class="page">
     <div class="head">
-      <div class="co">${logo ? `<img class="logo" src="${logo}">` :MZ_LOGO_HTML}
-        <div><div class="co-n">${co.name || 'المنشأة'}</div>
-        <div class="co-m">الرقم الضريبي: ${co.taxNumber || '—'} · السجل التجاري: ${co.commercialReg || '—'}</div></div>
+      <div class="co">${logo ? `<img class="logo" src="${_xe(logo)}">` :MZ_LOGO_HTML}
+        <div><div class="co-n">${_xe(co.name || 'المنشأة')}</div>
+        <div class="co-m">الرقم الضريبي: ${_xe(co.taxNumber || '—')} · السجل التجاري: ${_xe(co.commercialReg || '—')}</div></div>
       </div>
-      <div class="doc-title">قائمة الدخل (${meta.periodType})</div>
-      <div class="doc-sub">${meta.scopeLabel} · ${meta.periodLabel}</div>
-      <div class="doc-sub dim">عدد الإغلاقات: ${d.n} · تاريخ التصدير: ${arDT(new Date())}</div>
+      <div class="doc-title">قائمة الدخل (${_xe(meta.periodType ?? '')})</div>
+      <div class="doc-sub">${_xe(meta.scopeLabel ?? '')} · ${_xe(meta.periodLabel ?? '')}</div>
+      <div class="doc-sub dim">عدد الإغلاقات: ${_xe(d.n)} · تاريخ التصدير: ${arDT(new Date())}</div>
     </div>
     <div class="kpis">
       <div class="kpi"><span>صافي الإيراد</span><b class="brass">${m(d.netRevenue)} ر.س</b></div>
@@ -17401,7 +17467,7 @@ function printIncomeA4(org, data, meta) {
       <div class="sig"><div class="sig-t">مراجعة الإدارة المالية</div><div class="sig-line"></div><div class="sig-ok dim">التوقيع والختم</div></div>
       <div class="sig"><div class="sig-t">اعتماد المدير العام</div><div class="sig-line"></div><div class="sig-ok dim">الاعتماد النهائي</div></div>
     </div>
-    <div class="foot dim">قائمة استرشادية لأغراض الإدارة · ${co.name || ''} · لا تحل محل القوائم المعتمدة من المحاسب القانوني</div>
+    <div class="foot dim">قائمة استرشادية لأغراض الإدارة · ${_xe(co.name || '')} · لا تحل محل القوائم المعتمدة من المحاسب القانوني</div>
   </div></body></html>`);
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 500);
@@ -20106,14 +20172,14 @@ function qrPrintReport({ org, fb, brs, days, sel, nb, say }) {
   const kpi = (label, val, cls) => `<div class="kpi ${cls || ''}"><span>${label}</span><b>${val}</b></div>`;
   const empty = (cols, txt) => `<tr><td colspan="${cols}" class="dim">${txt}</td></tr>`;
 
-  const branchRows = qrBranchStats(fb, brs).map(r => `<tr><td>${e(r.b.name)}</td><td class="num">${r.n}</td><td class="num">${f1(r.a)}</td>
+  const branchRows = qrBranchStats(fb, brs).map(r => `<tr><td>${e(r.b.name)}</td><td class="num">${_xe(r.n)}</td><td class="num">${f1(r.a)}</td>
     <td class="num">${r.trend ? (r.trend > 0 ? '▲ ' : '▼ ') + Math.abs(r.trend).toFixed(0) + '%' : '—'}</td>
-    <td class="num">${r.complaints}</td><td class="num ${r.open ? 'rose' : ''}">${r.open}</td></tr>`).join('');
+    <td class="num">${_xe(r.complaints)}</td><td class="num ${r.open ? 'rose' : ''}">${_xe(r.open)}</td></tr>`).join('');
   const itemRows = QR_ITEMS.map(i => {
     const v = qrAvg(fb.map(x => Number(x.ratings && x.ratings[i.key]) || 0).filter(Boolean));
     return `<tr><td>${e(i.category)}</td><td>${e(i.label)}</td><td class="num ${v && v < 3 ? 'rose' : ''}">${f1(v)}</td></tr>`;
   }).join('');
-  const issueRows = issues.map(([n, c]) => `<tr><td>${e(n)}</td><td class="num">${c}</td></tr>`).join('');
+  const issueRows = issues.map(([n, c]) => `<tr><td>${e(n)}</td><td class="num">${_xe(c)}</td></tr>`).join('');
   const complaintRows = complaints.map(c => `<tr><td class="num">#${e(c.id.slice(0, 6).toUpperCase())}</td><td>${e(nb(c.branchId))}</td>
     <td class="num">${e(qrDate(c.createdAt))}</td><td class="num">${f1(qrOverall(c))}</td>
     <td>${e(QR_STATUS[qrStatusOf(c)].ar)}${qrOverdue(c) ? ' <span class="rose">(تجاوزت المهلة)</span>' : ''}</td>
@@ -20128,7 +20194,7 @@ function qrPrintReport({ org, fb, brs, days, sel, nb, say }) {
       <div class="co">${tbLogo(org) ? `<img class="logo" src="${e(tbLogo(org))}">` :MZ_LOGO_HTML}
         <div><div class="co-n">${e(co.name || 'المنشأة')}</div><div class="co-m">الرقم الضريبي: ${e(co.taxNumber || '—')}</div></div></div>
       <div class="doc-title">تقرير تقييم العملاء (QR)</div>
-      <div class="doc-sub">${scope} · من ${arDate(iso(from))} إلى ${arDate(iso(to))} (آخر ${days} يومًا)</div>
+      <div class="doc-sub">${scope} · من ${arDate(iso(from))} إلى ${arDate(iso(to))} (آخر ${_xe(days)} يومًا)</div>
     </div>
     <div class="kpis">
       ${kpi('عدد التقييمات', fb.length)}

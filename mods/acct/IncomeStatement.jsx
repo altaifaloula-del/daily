@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { FileBarChart, Download, CircleDollarSign, Receipt, TrendingUp, Landmark, FileText } from 'lucide-react';
 import { EXP_CATS, Kpi, exportExcel, money, sum, today } from '../../App.jsx';
+import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 
 export function IncomeStatement({ org, ops, myBranches, scoped, say }) {
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -75,7 +76,7 @@ export function IncomeStatement({ org, ops, myBranches, scoped, say }) {
       ['صافي الربح بعد الضريبة', netAfterVat],
       ['فروقات الصندوق', cashVariance]
     ];
-    const csv = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
+    const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\n');   // v56.94: csvSafe — حقن الصيغ
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = `قائمة-الدخل-${month}.csv`; a.click();
     URL.revokeObjectURL(url);

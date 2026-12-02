@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Check, Signature, FileText, Printer, Trash2 } from 'lucide-react';
 import { Modal, ROLES, SIGN_DOC_AR, SigView, SignDocsModal, arDT, escH, money, printA4, sigSvg, signDeclaration, signDocHtml, attToday } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 
 export function ESign({ org, ops, me, myBranches, commit, say }) {
   const role = ROLES[me.role] || {};
@@ -48,7 +49,7 @@ export function ESign({ org, ops, me, myBranches, commit, say }) {
     printA4(org, (SIGN_DOC_AR[d.docType] || 'إقرار') + ' — ' + d.employeeName, 'شهر ' + d.month + ' · ' + (d.branchName || ''), signDocHtml(d, showAmounts)) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printReport = () => {
-    const rws = logRows.map(d => `<tr><td>${escH(d.employeeName)}</td><td>${escH(d.branchName)}</td><td>${SIGN_DOC_AR[d.docType] || ''}</td><td class="n">${escH(d.month)}</td>${showAmounts ? `<td class="n">${money(d.amount)}</td>` : ''}<td>${d.status === 'signed' ? 'موقَّع' : d.status === 'voided' ? 'مُلغى' : 'بانتظار التوقيع'}</td><td class="n">${d.signedAt ? escH(arDT(d.signedAt)) : '—'}</td><td>${escH(viaAr(d))}</td><td style="width:110px">${d.status === 'signed' ? sigSvg(d.sig, { width: 100 }) : ''}</td></tr>`).join('');
+    const rws = logRows.map(d => `<tr><td>${escH(d.employeeName)}</td><td>${escH(d.branchName)}</td><td>${_xe(SIGN_DOC_AR[d.docType] || '')}</td><td class="n">${escH(d.month)}</td>${showAmounts ? `<td class="n">${money(d.amount)}</td>` : ''}<td>${d.status === 'signed' ? 'موقَّع' : d.status === 'voided' ? 'مُلغى' : 'بانتظار التوقيع'}</td><td class="n">${d.signedAt ? escH(arDT(d.signedAt)) : '—'}</td><td>${escH(viaAr(d))}</td><td style="width:110px">${d.status === 'signed' ? sigSvg(d.sig, { width: 100 }) : ''}</td></tr>`).join('');
     printA4(org, 'تقرير حالة التوقيعات — ' + ymLabel(ym), (logBranch ? (branches.find(b => b.id === logBranch) || {}).name + ' · ' : '') + 'موقَّع ' + nSigned + ' · بانتظار ' + nPending,
       `<table><thead><tr><th>الموظف</th><th>الفرع</th><th>المستند</th><th>الشهر</th>${showAmounts ? '<th>المبلغ</th>' : ''}<th>الحالة</th><th>وقت التوقيع</th><th>الطريقة</th><th>التوقيع</th></tr></thead><tbody>${rws || '<tr><td colspan="9" style="text-align:center;color:#888">لا مستندات ضمن هذه الفلاتر</td></tr>'}</tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };

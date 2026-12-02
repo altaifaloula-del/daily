@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChefHat, Printer, Info, Lock } from 'lucide-react';
 import { Kpi, ROLES, arDate, money, prepPlan, printA4, today } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
@@ -22,7 +23,7 @@ export function PrepList({ org, ops, me, say }) {
   const brName = (brs.find(b => b.id === br) || {}).name || '';
   const print = () => { if (!P || !P.preps.length) return;
     const rows = P.preps.map(r => `<tr><td><b>${esc(r.name)}</b><div style="font-size:10px;color:#555">${r.parts.map(x => esc(x.name) + ' ' + q(x.qty) + ' ' + esc(x.unit)).join(' · ')}</div></td>
-      <td class="n">${q(r.need)} ${esc(r.unit)}</td><td class="n">${r.onHand ? q(r.onHand) : ''}</td><td class="n"><b>${q(r.make)} ${esc(r.unit)}</b></td><td class="n">${r.batches}</td><td></td></tr>`).join('');
+      <td class="n">${q(r.need)} ${esc(r.unit)}</td><td class="n">${r.onHand ? q(r.onHand) : ''}</td><td class="n"><b>${q(r.make)} ${esc(r.unit)}</b></td><td class="n">${_xe(r.batches)}</td><td></td></tr>`).join('');
     printA4(org, 'قائمة التحضير — ' + brName, arDate(date) + ' · المبيعات المتوقعة ' + money(P.f) + ' (المدى ' + money(P.lo) + ' – ' + money(P.hi) + ')',
       `<table><thead><tr><th>التحضيرة ومكوّنات ما يُحضَّر</th><th>الاحتياج</th><th>المتبقي</th><th>يُحضَّر</th><th>دفعات</th><th>تم ✓</th></tr></thead><tbody>${rows}</tbody></table>
       <div style="font-size:10.5px;margin-top:8px">الكميات صافية بعد الطهي/التصفية حسب ناتج كل تحضيرة؛ المكوّنات بالكمية الخام. التوقع تقدير — عدّل حسب الحجوزات والمناسبات.</div>

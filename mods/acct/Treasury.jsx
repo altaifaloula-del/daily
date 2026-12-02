@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Landmark, FileBarChart, ChevronDown, Printer, ArrowLeftRight, TrendingUp, TrendingDown, Banknote, FileText, Plus, Lock, Check, X, Receipt } from 'lucide-react';
 import { CashVouchers } from './CashVouchers.jsx';
 import { dsLive, dsCashOut, dsPostDate, canApproveJe, jeOwner } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { dsHanded, dsPreOpen, dsPreOpenItem, dsCashMoves, dsHandCheck } from '../../App.jsx';   // v56.45 T1 النقد المسلَّم قبل الاعتماد   // v56.29 اعتماد أوامر الصرف
 import { Badge, DisbursementForm, Kpi, LOCK_MSG, ROLES, arDate, money, nowISO, periodLocked, printA4, sum, today } from '../../App.jsx';
 import { shellApp } from '../../ui-shell.js';
@@ -120,7 +121,7 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say, pulse,
   const rangeSub = (from || to) ? ('من ' + (from ? arDate(from) : 'البداية') + ' إلى ' + (to ? arDate(to) : arDate(today()))) : ('كل الحركات · حتى ' + arDate(today()));
 
   const printTreasury = () => {
-    const rws = fLedger.map(i => `<tr><td class="n">${arDate(i.date)}</td><td>${i.label}</td><td>${i.ref || ''}</td><td class="n">${i.kind === 'in' ? money(i.amount) : '—'}</td><td class="n">${i.kind === 'out' ? money(i.amount) : '—'}</td><td class="n">${money(i.run)}</td></tr>`).join('');
+    const rws = fLedger.map(i => `<tr><td class="n">${arDate(i.date)}</td><td>${_xe(i.label ?? '')}</td><td>${_xe(i.ref || '')}</td><td class="n">${i.kind === 'in' ? money(i.amount) : '—'}</td><td class="n">${i.kind === 'out' ? money(i.amount) : '—'}</td><td class="n">${money(i.run)}</td></tr>`).join('');
     printA4(org, 'كشف حركة الخزينة الرئيسية', rangeSub + ' · الرصيد الحالي ' + money(balance),
       `<table><thead><tr><th>التاريخ</th><th>البيان</th><th>المرجع</th><th>وارد</th><th>منصرف</th><th>الرصيد</th></tr></thead><tbody>${rws}
       <tr class="tot"><td colspan="3">${(from || to) ? 'إجمالي الفترة' : 'الإجمالي'}</td><td class="n">${money(from || to ? pIn : inflow)}</td><td class="n">${money(from || to ? pOut : outflow)}</td><td class="n">${money(balance)}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');

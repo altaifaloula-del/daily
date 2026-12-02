@@ -41,9 +41,9 @@ export function EmployeeFile({ org, ops, me, myBranches, say }) {
     if (!e || !D) return;
     const br = ((org.branches || []).find(b => b.id === e.branchId) || {}).name || '';
     const row = (k, v) => `<tr><td>${_xe(k)}</td><td class="n">${_xe(String(v))}</td></tr>`;
-    const body = `<div class="box"><b>${_xe(e.name)}</b> · ${_xe(e.jobTitle || '')} · ${_xe(br)}${e.hireDate ? ' · تعيين ' + e.hireDate : ''}</div>
-      <table><thead><tr><th>الشهر</th><th class="n">الدرجة</th>${AX.map(a => '<th class="n">' + a[1] + '</th>').join('')}</tr></thead><tbody>
-      ${D.trend.map(t => `<tr><td>${ymAr(t.m)}</td><td class="n">${t.score ?? '—'}</td>${AX.map(a => '<td class="n">' + (t.axes[a[0]] ?? '—') + '</td>').join('')}</tr>`).join('')}</tbody></table>
+    const body = `<div class="box"><b>${_xe(e.name)}</b> · ${_xe(e.jobTitle || '')} · ${_xe(br)}${e.hireDate ? ' · تعيين ' + _xe(e.hireDate) : ''}</div>
+      <table><thead><tr><th>الشهر</th><th class="n">الدرجة</th>${AX.map(a => '<th class="n">' + _xe(a[1]) + '</th>').join('')}</tr></thead><tbody>
+      ${D.trend.map(t => `<tr><td>${_xe(ymAr(t.m))}</td><td class="n">${_xe(t.score ?? '—')}</td>${AX.map(a => '<td class="n">' + _xe(t.axes[a[0]] ?? '—') + '</td>').join('')}</tr>`).join('')}</tbody></table>
       <table><tbody>${row('حضور الشهر: في الوقت / تأخير / غياب', D.cur.st.onTime + ' / ' + D.cur.st.late + ' / ' + D.cur.st.absent)}${row('رصيد الإجازة السنوية', D.lb.ok ? D.lb.balance + ' يوم' : '—')}
       ${row('النقاط (12 شهرًا)', D.ptsSum)}${row('المكافآت المعتمدة (12 شهرًا)', money(D.rwSum))}${row('الجزاءات المعتمدة (12 شهرًا)', money(D.penSum))}${row('إجراءات تصحيحية', D.corr.length)}${row('خطط تحسين مفتوحة', D.pips.length)}${row('تدريب مكتمل', D.tr.filter(t => t.status === 'completed').length)}</tbody></table>`;
     if (!printA4(org, 'ملف الموظف — ' + e.name, 'حتى ' + ymAr(ym), body)) say('اسمح بالنوافذ المنبثقة للطباعة', 'no');

@@ -98,8 +98,8 @@ export function Workforce({ org, ops, me, myBranches, scoped, commit, commitOrg,
     } catch (e) { say('تعذّر توليد Excel', 'no'); }
   };
   const printSched = () => {
-    const dayCols = days.map(ds => `<th>${dNm(ds)}<br>${dDay(ds)}</th>`).join('');
-    const rws = emps.map(e => `<tr><td>${_xe(e.name)}</td>${D7.map(di => `<td class="n">${effOf(e.id, di) || '—'}</td>`).join('')}<td class="n">${rowHours(e.id)}</td><td class="n">${money(rowCost(e))}</td></tr>`).join('') || `<tr><td colspan="10" style="text-align:center;color:#999">لا موظفين في نطاقك</td></tr>`;
+    const dayCols = days.map(ds => `<th>${_xe(dNm(ds))}<br>${_xe(dDay(ds))}</th>`).join('');
+    const rws = emps.map(e => `<tr><td>${_xe(e.name)}</td>${D7.map(di => `<td class="n">${_xe(effOf(e.id, di) || '—')}</td>`).join('')}<td class="n">${rowHours(e.id)}</td><td class="n">${money(rowCost(e))}</td></tr>`).join('') || `<tr><td colspan="10" style="text-align:center;color:#999">لا موظفين في نطاقك</td></tr>`;
     printA4(org, 'جدول العمل (' + (mode === 'plan' ? 'المخطط' : 'الفعلي') + ') — أسبوع يبدأ ' + weekStart, arDate(attToday()) + ' · ' + emps.length + ' موظف · ' + totHours + ' ساعة · تكلفة ' + money(totCost) + (weekPct != null ? ' · نسبة العمالة ' + weekPct + '%' : ''),
       `<table><thead><tr><th>الموظف</th>${dayCols}<th>الساعات</th><th>التكلفة</th></tr></thead><tbody>${rws}<tr class="tot"><td>الإجمالي</td>${D7.map(di => `<td class="n">${dayHours(di)}</td>`).join('')}<td class="n">${totHours}</td><td class="n">${money(totCost)}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة', 'no');
   };

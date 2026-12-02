@@ -2815,6 +2815,78 @@ test('v51.6 طباعة تقرير الإغلاق PDF: المستند وحده ب
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.94 أمان الطباعة: عنوان قيد خبيث في دفتر اليومية لا يُنفَّذ — النص مهرَّب، العارض معزول (sandbox)، والطباعة داخل الصفحة تنزع المحتوى النشط', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1280, height: 900 } }, 'live/Accounting/admin/jr');
+  const EV = '<img src=x onerror="window.top.__pwned=1;window.__pwned=1">"><script>window.top.__pwned=2</script>';
+  await p.evaluate((EV) => { window.print = () => { window.__printed = (window.__printed || 0) + 1; };
+    window.setOps(o => ({ ...o, journalManual: [{ id: 'xss94', date: new Date().toISOString().slice(0, 10), title: EV, status: 'posted', lines: [{ code: '1101', debit: 10, credit: 0 }, { code: '3101', debit: 0, credit: 10 }] }] })); }, EV);
+  await p.waitForTimeout(400);
+  await p.locator('button:has-text("طباعة دفتر اليومية")').first().click();
+  await p.waitForSelector('.mz-docv iframe', { timeout: 8000 }); await p.waitForTimeout(900);
+  const view = () => p.evaluate(() => { const f = [...document.querySelectorAll('.mz-docv iframe')].pop(), d = f.contentDocument;
+    return { sb: f.getAttribute('sandbox'), active: d.querySelectorAll('script, [onerror]').length, imgs: d.querySelectorAll('img').length, text: d.body.innerText, pw: window.__pwned, fpw: f.contentWindow.__pwned }; });
+  let s = await view();
+  assert.equal(s.sb, 'allow-same-origin allow-modals', 'إطار العارض معزول بلا allow-scripts');
+  assert.equal(s.active, 0, 'لا سكربت ولا سمة onerror من عنوان القيد'); assert.equal(s.imgs, 0, 'لا <img> من عنوان القيد');
+  assert.ok(s.text.includes('<img src=x onerror='), 'العنوان الخبيث يظهر نصًا كما كُتب');
+  assert.equal(s.pw, undefined); assert.equal(s.fpw, undefined);
+  // الطباعة داخل الصفحة (زر «طباعة / PDF»)
+  await p.click('.mz-docv button:has-text("طباعة")'); await p.waitForTimeout(700);
+  const pr = await p.evaluate(() => { const h = document.getElementById('mz-print'), r = h && (h.shadowRoot || h);
+    return { has: !!r, active: r ? r.querySelectorAll('script, [onerror]').length : -1, text: r ? r.textContent : '', printed: window.__printed, pw: window.__pwned }; });
+  assert.equal(pr.has, true); assert.equal(pr.active, 0); assert.ok(pr.text.includes('<img src=x onerror='), 'النص نفسه في نسخة الطباعة');
+  assert.equal(pr.printed, 1); assert.equal(pr.pw, undefined, 'لا تنفيذ في صفحة المنصة');
+  await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  // دفاع بالعمق: قالب افتراضي فاته التهريب — الإطار المعزول لا ينفّذ، والطباعة تنزع السمات والسكربتات قبل النقل لصفحة المنصة
+  await p.evaluate(() => { document.querySelectorAll('.mz-docv').forEach(x => x.remove());
+    window.__M.printA4({ company: { name: 'منشأة تجريبية' }, branches: [] }, 'اختبار', '', '<p>نص</p><img src="x" onerror="window.top.__pwned=3;window.__pwned=3"><svg><a href="javascript:window.top.__pwned=4"><text>رابط</text></a></svg><script>window.top.__pwned=5</script>'); });
+  await p.waitForSelector('.mz-docv iframe', { timeout: 8000 }); await p.waitForTimeout(900);
+  s = await view();
+  assert.equal(s.sb, 'allow-same-origin allow-modals'); assert.equal(s.pw, undefined, 'الإطار المعزول لا ينفّذ onerror ولا script'); assert.equal(s.fpw, undefined);
+  await p.click('.mz-docv button:has-text("طباعة")'); await p.waitForTimeout(900);
+  const d2 = await p.evaluate(() => { const r = document.getElementById('mz-print').shadowRoot;
+    return { scripts: r.querySelectorAll('script').length, on: [...r.querySelectorAll('*')].filter(el => [...el.attributes].some(a => /^on/i.test(a.name))).length,
+      js: [...r.querySelectorAll('a')].filter(a => /javascript:/i.test(a.getAttribute('href') || a.getAttribute('xlink:href') || '')).length, img: r.querySelectorAll('img').length, text: r.textContent, pw: window.__pwned }; });
+  assert.deepEqual([d2.scripts, d2.on, d2.js], [0, 0, 0], 'docDefang: لا سكربت ولا سمة حدث ولا رابط javascript: في نسخة الطباعة');
+  assert.equal(d2.img, 1, 'الصورة نفسها تبقى (المظهر لا يتغير) بلا سمة الحدث'); assert.match(d2.text, /نص/);
+  assert.equal(d2.pw, undefined, 'لا تنفيذ في صفحة المنصة');
+  await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  // v56.94 (المراجعة الأمنية): سلسلة التوقيع الخبيث — sig.s تحمل نموذجًا مخادعًا (DOM clobbering) و:host وحركة بلا نقر
+  const INJ = '"/></svg><form id=xf onanimationstart="window.top.__pwned=\'zero-click\'" onclick="window.top.__pwned=\'clicked\'"><input name=attributes><input name=attributes></form><style>:host{display:block!important;position:fixed!important;inset:0!important;z-index:2147483647!important;opacity:0.02!important}@keyframes k{from{opacity:.5}to{opacity:1}}#xf#xf{display:block;height:5px;animation:k 1s !important}</style><svg>';
+  const chain = async (raw) => {
+    await p.evaluate(({ INJ, raw }) => { document.querySelectorAll('.mz-docv').forEach(x => x.remove()); document.getElementById('mz-print')?.remove(); window.__printed = 0;
+      const M = window.__M, org = { company: { name: 'منشأة تجريبية' }, branches: [] };
+      const body = raw ? '<p>قالب افتراضي فاته التهريب</p>' + INJ.slice(INJ.indexOf('<form')) : M.signDocHtml({ docType: 'payslip', employeeName: 'موظف تجريبي', month: '2026-11', status: 'signed', signedAt: '2026-11-01T10:00:00Z', amount: 1, sig: { w: 300, h: 100, s: [[INJ, 1, 2, 3]] } }, false);
+      M.printA4(org, 'إقرار', '', body); }, { INJ, raw });
+    await p.waitForSelector('.mz-docv iframe', { timeout: 8000 }); await p.waitForTimeout(700);
+    await p.click('.mz-docv button:has-text("طباعة")'); await p.waitForTimeout(1500);   // مهلة تكفي لحركة 1s لو بقيت
+    const st = await p.evaluate(() => { const h = document.getElementById('mz-print'), r = h.shadowRoot; const css = [...r.querySelectorAll('style')].map(x => x.textContent).join('\n');
+      return { display: getComputedStyle(h).display, form: r.querySelectorAll('form,input').length, on: [...r.querySelectorAll('*')].filter(el => Element.prototype.getAttributeNames.call(el).some(n => /^on/i.test(n))).length,
+        host: /:host\{display:block/.test(css), anim: /animation:k/.test(css), head: document.getElementById('mz-print-css').textContent.includes('@import'), printed: window.__printed, pw: window.__pwned }; });
+    await p.mouse.click(400, 400); await p.waitForTimeout(300);
+    const pw2 = await p.evaluate(() => window.__pwned);
+    await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    return { ...st, pw2 };
+  };
+  for (const raw of [false, true]) {
+    const r = await chain(raw), lbl = raw ? 'قالب خام (دفاع بالعمق)' : 'سلسلة التوقيع';
+    assert.equal(r.display, 'none', lbl + ': حاوية الطباعة مخفية على الشاشة (لا :host يُظهرها)');
+    assert.deepEqual([r.form, r.on, r.host, r.anim, r.head], [0, 0, false, false, false], lbl + ': لا نموذج ولا سمة حدث ولا :host ولا حركة ولا @import');
+    assert.equal(r.printed, 1, lbl + ': الطباعة تعمل'); assert.equal(r.pw, undefined, lbl + ': بلا نقر'); assert.equal(r.pw2, undefined, lbl + ': بعد نقرة المستخدم');
+  }
+  // تصميم (v56.94): عنوان العارض واسم الملف المصدَّر يعرضان النص كما كُتب — لا &amp; ولا &quot; حرفيًا
+  await p.evaluate(() => { document.querySelectorAll('.mz-docv').forEach(x => x.remove());
+    window.__M.printA4({ company: { name: 'منشأة تجريبية' }, branches: [] }, 'كشف حساب مورد — X & Y "Z"', '', '<table><tr><th>البيان</th></tr><tr><td>سطر</td></tr></table>'); });
+  await p.waitForSelector('.mz-docv iframe', { timeout: 8000 }); await p.waitForTimeout(600);
+  const barTxt = await p.locator('.mz-docv').last().innerText();
+  assert.ok(barTxt.includes('كشف حساب مورد — X & Y "Z"'), 'العنوان حرفيًا في شريط العارض: ' + barTxt); assert.ok(!/&amp;|&quot;/.test(barTxt));
+  await p.evaluate(() => { const ac = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__dlName = this.download; else ac.call(this); }; });
+  await p.click('.mz-docv button:has-text("CSV")'); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => window.__dlName), 'كشف حساب مورد — X & Y -Z-.csv', 'اسم الملف: & كما هو و" تُستبدل بشرطة (محرف غير مسموح في أسماء الملفات)');
+  await p.evaluate(() => document.querySelectorAll('.mz-docv').forEach(x => x.remove()));
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v56.82 هوامش الطباعة/PDF: @page كاملة بصناديق الهامش، المنصة مخفية، الحاوية بعرض الصفحة، رأس الجدول يتكرر، ولا تجاوز أفقي', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 1000 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.route(/fonts\.googleapis/, r => r.abort());

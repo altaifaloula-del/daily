@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { FileText, Printer } from 'lucide-react';
 import { A4_CSS, Field, MZ_LOGO_HTML, Modal, arDT, arDate, buildClosingA4, businessDay, countedClosing, money, openDocWin, sum } from '../../App.jsx';
+import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة
 
 export function DailyBranchReport({ org, scoped, myBranches, onClose }) {
@@ -30,7 +31,7 @@ export function DailyBranchReport({ org, scoped, myBranches, onClose }) {
       transfer: sum(dayClosings, c => c.transferredToMainTreasury), variance: sum(dayClosings, c => c.variance)
     };
     const rows = dayClosings.map(c => `<tr>
-      <td>${c.branchName}</td>
+      <td>${_xe(c.branchName ?? '')}</td>
       <td class="num brass">${m(c.totalRevenue)}</td>
       <td class="num">${m(c.cashSales)}</td>
       <td class="num">${m(c.cardSales)}</td>
@@ -43,11 +44,11 @@ export function DailyBranchReport({ org, scoped, myBranches, onClose }) {
     const w = openDocWin('width=1000,height=800');
     if (!w) return;
     w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-      <title>تقرير الفروع اليومي - ${date}</title><style>${A4_CSS}</style></head><body><div class="page">
+      <title>تقرير الفروع اليومي - ${_xe(date)}</title><style>${A4_CSS}</style></head><body><div class="page">
       <div class="head">
-        <div class="co">${tbLogo(org) ? `<img class="logo" src="${tbLogo(org)}">` :MZ_LOGO_HTML}
-          <div><div class="co-n">${co.name || 'المنشأة'}</div>
-          <div class="co-m">الرقم الضريبي: ${co.taxNumber || '—'} · السجل التجاري: ${co.commercialReg || '—'}</div></div></div>
+        <div class="co">${tbLogo(org) ? `<img class="logo" src="${_xe(tbLogo(org))}">` :MZ_LOGO_HTML}
+          <div><div class="co-n">${_xe(co.name || 'المنشأة')}</div>
+          <div class="co-m">الرقم الضريبي: ${_xe(co.taxNumber || '—')} · السجل التجاري: ${_xe(co.commercialReg || '—')}</div></div></div>
         <div class="doc-title">تقرير الإغلاق اليومي المجمّع للفروع</div>
         <div class="doc-sub">${arDate(date)} · عدد الفروع: ${dayClosings.length}</div>
         <div class="doc-sub dim">تاريخ التصدير: ${arDT(new Date())}</div>
@@ -70,7 +71,7 @@ export function DailyBranchReport({ org, scoped, myBranches, onClose }) {
         <td class="num">${m(T.bank)}</td><td class="num">${m(T.del)}</td><td class="num rose">${m(T.exp)}</td>
         <td class="num mint">${m(T.rev - T.exp)}</td><td class="num">${m(T.transfer)}</td>
         <td class="num">${m(T.variance)}</td></tr></tfoot></table>
-      <div class="foot dim">تقرير مجمّع لأغراض الإدارة · ${co.name || ''}</div>
+      <div class="foot dim">تقرير مجمّع لأغراض الإدارة · ${_xe(co.name || '')}</div>
       </div></body></html>`);
     w.document.close();
     setTimeout(() => { w.focus(); w.print(); }, 500);
@@ -84,7 +85,7 @@ export function DailyBranchReport({ org, scoped, myBranches, onClose }) {
     const w = openDocWin('width=1000,height=800');
     if (!w) return;
     w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-      <title>تقارير الفروع اليومية - ${date}</title><style>${A4_CSS}</style></head><body>${pages}</body></html>`);
+      <title>تقارير الفروع اليومية - ${_xe(date)}</title><style>${A4_CSS}</style></head><body>${pages}</body></html>`);
     w.document.close();
     setTimeout(() => { w.focus(); w.print(); }, 600);
   };
