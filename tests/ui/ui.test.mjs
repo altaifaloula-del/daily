@@ -5813,6 +5813,29 @@ test('v56.70 إعدادات التطبيق: الجوال 390 (ملء الشاش�
   }
 });
 
+/* v56.96 — بلاغ المالك: على الآيفون (تطبيق مثبّت، شريط حالة شفاف) كان رأس «إعدادات التطبيق» وزر الإغلاق تحت شريط الحالة فلا يمكن الرجوع.
+   نحاكي منطقة الشريط العلوي (47) والسفلي (34) عبر CDP؛ زر الإغلاق يجب أن يقع تحت الشريط وأن يكون هو العنصر عند نقطة الضغط، والضغط يغلق اللوحة. */
+test('v56.96 إعدادات التطبيق على الآيفون: زر الإغلاق تحت شريط الحالة وقابل للضغط ويعيد للشاشة', async () => {
+  for (const [route, app] of [['live/Hub/admin/finhub:acct', 'acct'], ['live/PosApp/admin', 'pos']]) {
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }); const p = await ctx.newPage(); const errs = [];
+    p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+    const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34 } });
+    await p.goto(base + route); await p.waitForTimeout(400); await settle(p);
+    await apsOnOrg(p); await p.waitForTimeout(300); await settle(p);
+    await p.locator('[data-aps-btn="' + app + '"]').click(); await p.waitForSelector('[data-aps-panel="' + app + '"]'); await p.waitForTimeout(400);
+    const cb = await p.locator('[data-aps-close]').boundingBox();
+    assert.ok(cb.y >= 47, app + ': زر الإغلاق تحت شريط الحالة (' + cb.y + ')');
+    const hit = await p.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return !!(el && el.closest('[data-aps-close]')); }, [cb.x + cb.width / 2, cb.y + cb.height / 2]);
+    assert.ok(hit, app + ': نقطة الضغط على زر الإغلاق نفسه');
+    const bd = await p.locator('[data-aps-panel] .aps-bd').evaluate(el => parseFloat(getComputedStyle(el).paddingBottom)); assert.ok(bd >= 24 + 34, app + ': هامش سفلي فوق شريط الرجوع (' + bd + ')');
+    await apsShot(p, app + '-iphone-safearea-ar');
+    await p.locator('[data-aps-close]').tap(); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-aps-panel]').count(), 0, app + ': اللوحة أُغلقت');
+    assert.equal(await p.locator('[data-aps-btn="' + app + '"]').count(), 1, app + ': عاد إلى شاشة التطبيق');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
 /* v56.72 — تفويض تعديل «إعدادات التطبيق»: مسؤول النظام يضع صلاحية لمن أراد؛ المفوَّض يعدّل المفاتيح المسموحة عبر الخادم فقط */
 const apsDlgOrg = (p, editors) => p.evaluate((ed) => window.setOrg(g => ({ ...g, appSettingsUi: { on: true, at: '2026-11-28T10:00:00Z', ...(ed ? { editors: ed } : {}) },
   users: [...(g.users || []).filter(u => u.id !== 'u12'), { id: 'u12', name: 'هالة', email: 'Dlg@x.sa', role: 'accountant', isActive: true }] })), editors);

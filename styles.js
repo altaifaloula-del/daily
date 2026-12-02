@@ -2222,9 +2222,9 @@ table.tb.tb-fp{min-width:520px}
 .aps-btn,.rms .btn.sm.aps-btn,.rms.thm-mizan .btn.sm.aps-btn,.rms.thm-restpro .btn.sm.aps-btn{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .aps-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:90;animation:fadein var(--t-fast)}
 .aps-dr{position:fixed;top:0;bottom:0;inset-inline-end:0;width:min(480px,100vw);box-sizing:border-box;display:flex;flex-direction:column;background:var(--ink2);border-inline-start:1px solid var(--line-g);z-index:91;box-shadow:var(--sh-4);animation:fadein var(--t)}
-.aps-hd{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.aps-hd{display:flex;align-items:center;gap:8px;padding:14px 16px;padding-top:calc(14px + env(safe-area-inset-top));border-bottom:1px solid var(--line);flex-shrink:0}   /* v56.96: زر الإغلاق كان تحت شريط الحالة في الآيفون */
 .aps-hd h2{margin:0;font-size:16px;font-weight:700;flex:1;min-width:0;color:var(--txt)}
-.aps-bd{flex:1;overflow-y:auto;padding:12px 16px 24px}
+.aps-bd{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px 24px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .aps-sec{margin:0 0 16px}
 .aps-sec h3{margin:0 0 8px;font-size:12px;font-weight:700;color:var(--dim);letter-spacing:.2px}
 .aps-it{padding:12px;margin-bottom:8px;border-radius:12px;background:var(--ink);border:1px solid var(--line)}
