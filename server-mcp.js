@@ -327,7 +327,9 @@ export const SCOPE_RE = /^[A-Za-z0-9_-]{1,60}$/;
 export function mcpScope(D, scope) {
   if (!scope || !scope.length) return D; const key = scope.slice().sort().join(','); D._sc = D._sc || new Map(); if (D._sc.has(key)) return D._sc.get(key);
   const set = new Set(scope); const org = D.org || {}, ops = D.ops || {}; const inS = (x) => x && typeof x === 'object' && set.has(String(x.branchId || x.branch || ''));
-  const sOps = Object.fromEntries(Object.entries(ops).map(([k, v]) => [k, Array.isArray(v) ? v.filter(inS) : v]));
+  // v56.99 (§5.4): jeAnnots بلا فرع (مفتاحها معرّف القيد) — تبقى كاملة ليطبّقها المحرك على قيود النطاق وحدها، فيتبع السطر مركزه المعتمد
+  //   (سطر نُقل باعتماد إلى فرع خارج النطاق يُحذف كسطر المركز الصريح). لا تعرضها أي أداة خامًا.
+  const sOps = Object.fromEntries(Object.entries(ops).map(([k, v]) => [k, Array.isArray(v) && k !== 'jeAnnots' ? v.filter(inS) : v]));
   const R = { ...D, org: { ...org, branches: (org.branches || []).filter(b => set.has(b.id)) }, ops: sOps, _scope: [...set], _full: { org, ops }, _A: null, _sc: null }; D._sc.set(key, R); return R;
 }
 export function mountMcp(app, { audit = null, refs = null, express, requireMember, requireFeature = () => (q, r, n) => n(), rateLimit, T, fetchImpl = fetch, log = console, engine = null, now = Date.now, publicBase = '', isolate = null }) {

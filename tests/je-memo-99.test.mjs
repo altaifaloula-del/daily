@@ -1,0 +1,347 @@
+/**
+ * v56.99 — المرحلة 2 من «البيان ومركز التكلفة لكل سطر» (docs/design/JE_MEMO_COSTCENTER_SPEC.md §12):
+ * ت5، ت6، ت7 (بالطلب المعتمد)، ت8(هـ)، ت13، ت14، ت15، ت18 + الأثر على التقارير والموصل المقيّد والتوافق الرجعي.
+ * فرعان: b1 (العليا) وb2 (الملز)، والضريبة مطفأة. التواريخ نسبية إلى اليوم (نافذة الأشهر بتاريخ الجهاز). كل الأرقام والأسماء وهمية.
+ */
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildEngine } from './build-engine.mjs';
+import { runTool, mcpScope } from '../server-mcp.js';
+
+let E;
+before(async () => { E = await buildEngine(); });
+
+const r2 = (n) => Math.round(n * 100) / 100;
+const p2 = (n) => String(n).padStart(2, '0');
+const now = new Date(); const TD = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate());
+const ymAdd = (ym, k) => { const t = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + k; return Math.floor(t / 12) + '-' + p2((t % 12) + 1); };
+const CUR = TD.slice(0, 7), PREV = ymAdd(CUR, -1), PREV2 = ymAdd(CUR, -2);
+let tick = 0; const AT = () => '2030-01-01T00:00:' + p2(tick++ % 60) + '.' + String(tick).padStart(3, '0') + 'Z';
+
+const BR = [{ id: 'b1', name: 'العليا', isActive: true }, { id: 'b2', name: 'الملز', isActive: true }];
+const ON = { on: true, lineCc: true, postEdit: true };
+const org0 = (x = {}) => ({ company: { name: 'منشأة تجريبية' }, branches: BR, taxCfg: { enabled: false }, expenseCats: [{ id: 'c1', n: 'تشغيل' }], jeMemo: ON, ...x });
+const U = {
+  a1: { id: 'u1', name: 'محاسب أ', role: 'accountant' }, a2: { id: 'u2', name: 'محاسب ب', role: 'accountant' }, fd: { id: 'u3', name: 'مالية ج', role: 'finance_department' },
+  ho: { id: 'u4', name: 'مكتب رئيسي', role: 'head_office' }, bm: { id: 'u5', name: 'مدير فرع', role: 'branch_manager', branchId: 'b1' }, ca: { id: 'u6', name: 'كاشير', role: 'cashier', branchId: 'b1' },
+  cc: { id: 'u7', name: 'مراقب تكاليف', role: 'cost_controller' }, vc: { id: 'u9', name: 'منشئ السند', role: 'accountant' }
+};
+const tb = (A) => { const t = {}; A.entries.forEach(e => e.lines.forEach(l => { t[l.code] = r2((t[l.code] || 0) + l.debit - l.credit); })); return t; };
+const ccNet = (A, code, cid) => { const x = (E.ccAggOf(A.entries, BR.map(b => b.id)).m[code] || {})[cid] || { debit: 0, credit: 0 }; return r2(x.debit - x.credit); };
+const shape = (A) => A.entries.map(e => [e.id, e.no, e.date, e.lines.map(l => [l.code, l.debit, l.credit])]);
+const pv = (id, date, amt, x = {}) => ({ id, no: 'PV-' + id, kind: 'pv', amount: amt, date, fund: '1201', party: { t: 'acc', acc: '5901', name: 'مصروف' }, by: U.vc.name, byId: U.vc.id, ...x });
+const man = (id, date, br, lines, x = {}) => ({ id, date, title: 'قيد يدوي', ...(br ? { branchId: br } : {}), status: 'posted', by: U.a1.name, byId: U.a1.id, lines, ...x });
+/** خطوة كاملة كما في الواجهة: jaPut داخل دالة الحفظ على أحدث نسخة، ثم الحارس jaBlock على (قبل، بعد) */
+const step = (org, ops, me, eid, act, n0) => {
+  const A = E.buildAccounting(org, ops); const r = E.jaPut(ops, A, org, me, eid, act, n0, AT(), TD);
+  if (r.err) return r;
+  return { ...r, block: E.jaBlock(org, me.role, me, ops, r.d, A, TD) };
+};
+const ok = (r) => { assert.ok(!r.err, 'jaPut: ' + (r.msg || r.err)); assert.deepEqual(r.block, [], 'jaBlock: ' + JSON.stringify(r.block)); return r.d; };
+
+test('توافق رجعي: بلا jeAnnots (أو مصفوفة فارغة) ⇒ مخرجات المحرك مطابقة حرفيًا لـ v56.98 والمفتاح مطفأ أو مشغّل، ولا حقول جديدة', () => {
+  const ops = { cashVouchers: [pv('v1', CUR + '-05', 500)], journalManual: [man('j1', CUR + '-05', 'b1', [{ code: '5901', debit: 100, credit: 0 }, { code: '1201', debit: 0, credit: 100 }])] };
+  const A0 = E.buildAccounting(org0({ jeMemo: undefined }), ops), A1 = E.buildAccounting(org0(), ops), A2 = E.buildAccounting(org0(), { ...ops, jeAnnots: [] });
+  assert.equal(JSON.stringify(A0), JSON.stringify(A1)); assert.equal(JSON.stringify(A1), JSON.stringify(A2));
+  for (const k of ['annotStale', 'ccPending', 'ccChangedAfter']) assert.ok(!(k in A1), k);
+  A1.entries.forEach(e => assert.ok(!('annot' in e)));
+  assert.deepEqual(E.jaBlock(org0(), 'accountant', U.a1, ops, { ...ops }, null, TD), [], 'لا تغيير في jeAnnots ⇒ لا رفض');
+  assert.deepEqual(E.jaBlock(org0(), 'accountant', U.a1, ops, { ...ops, jeAnnots: [] }, null, TD), [], 'غائب ⇒ فارغ: لا تغيير');
+  assert.equal(E.closeAutoChecks(A1, ops, CUR, org0()).some(c => c.k === 'ccpend'), false, 'لا بند طلبات معلّقة بلا jeAnnots');
+});
+
+test('ت5 — طلب مركز على سند صرف 5901 بـ500.00: معلّق ⇒ لا أثر؛ معتمد من شخص ثانٍ ⇒ b2 = 500.00، والمبالغ والرموز والترتيب والميزان كما هي', () => {
+  const org = org0(); const ops = { cashVouchers: [pv('v1', CUR + '-05', 500)] };
+  const A0 = E.buildAccounting(org, ops); const eid = 'cv:v1';
+  assert.equal(ccNet(A0, '5901', 'central'), 500);
+  // الطلب
+  const s1 = step(org, ops, U.a1, eid, { kind: 'ccReq', why: 'تصحيح توزيع الصيانة', lines: [{ i: 0, to: 'b2' }] }, 0); const ops1 = ok(s1);
+  const A1 = E.buildAccounting(org, ops1);
+  assert.equal(ccNet(A1, '5901', 'central'), 500, 'المعلّق لا يدخل التقارير'); assert.equal(ccNet(A1, '5901', 'b2'), 0);
+  assert.deepEqual(A1.ccPending.map(x => [x.eid, x.rid, x.st]), [[eid, 'r1', 'live']]);
+  assert.equal(A1.entries.find(e => e.id === eid).annot.pend, 1);
+  const rq = ops1.jeAnnots[0]; assert.equal(rq.id, E.jaId(eid)); assert.equal(rq.n, 1); assert.deepEqual(rq.cc[0].lines, [{ i: 0, k: '5901:50000:0', from: 'central', to: 'b2' }]);
+  assert.ok(!JSON.stringify(rq).match(/"(debit|credit|amount)"/), 'لا مبالغ في السجل غير البصمات');
+  // الطالب لا يعتمد طلبه، ومنشئ السند لا يعتمد
+  assert.equal(step(org, ops1, U.a1, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1).err, 'self');
+  assert.equal(step(org, ops1, U.vc, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1).err, 'owner');
+  // معتمد ثالث
+  const ops2 = ok(step(org, ops1, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  const A2 = E.buildAccounting(org, ops2);
+  assert.equal(ccNet(A2, '5901', 'b2'), 500); assert.equal(ccNet(A2, '5901', 'central'), 0);
+  assert.deepEqual(shape(A2), shape(A0), 'المدين والدائن والرموز والترتيب والترقيم كما هي');
+  assert.deepEqual(tb(A2), tb(A0)); assert.equal(A2.balanced, true); assert.equal(A2.totalDebit, A0.totalDebit);
+  assert.deepEqual(A2.ccPending, []); assert.ok(A2.ccChangedAfter[eid]);
+  const e2 = A2.entries.find(e => e.id === eid); assert.equal(e2.lines[0].branchId, 'b2'); assert.equal(e2.annot.n, 2); assert.ok(e2.annot.ccAt);
+  // الأثر على التقارير بفرع السطر: الموازنة ومنشئ التقارير واللقطة وفرق التوزيع والدفتر المخزّن
+  assert.deepEqual(E.budActualOf(A2, CUR, 'b2'), { 5901: 500 }); assert.deepEqual(E.budActualOf(A2, CUR, ''), { 1201: -500 });
+  const K = (c) => (A2.accounts.find(a => a.code === c) || {}).kind;
+  assert.equal(E.lnCcPL(e2, e2.lines[0], K('5901')), 'b2'); assert.equal(E.lnCcPL(e2, e2.lines[1], K('1201')), '');
+  assert.deepEqual(E.monthLedger(A2, CUR).cc, { b2: { rev: 0, exp: 50000 } }); assert.equal(E.monthLedger(A2, CUR).sig, E.monthLedger(A0, CUR).sig, 'بصمة اللقطة كما هي');
+  assert.deepEqual(E.ccShiftOf(A2.entries, K), { b2: { rev: 0, exp: 500 }, '': { rev: 0, exp: -500 } });
+  assert.deepEqual(E.flLines(e2), [['5901', 50000, 0, 'b2'], ['1201', 0, 50000, '']]);
+  // الرفض يُبقي الأثر صفرًا
+  const opsR = ok(step(org, ops1, U.fd, eid, { kind: 'ccDecide', rid: 'r1', st: 'rejected', why: 'لا مستند يؤيد النقل' }, 1));
+  assert.equal(ccNet(E.buildAccounting(org, opsR), '5901', 'central'), 500);
+  assert.equal(step(org, ops1, U.fd, eid, { kind: 'ccDecide', rid: 'r1', st: 'rejected', why: 'لا' }, 1).err, 'why', 'سبب الرفض إلزامي ≥ 5');
+});
+
+test('ت6 — اليتيم: تغيّر المبلغ ⇒ changed، والتاريخ ⇒ date، وحذف المستند ⇒ gone؛ لا تطبيق، وسطر تدقيق «تعليق أصبح يتيمًا»', () => {
+  const org = org0(); const ops = { cashVouchers: [pv('v1', CUR + '-05', 500)] }; const eid = 'cv:v1';
+  let o = ok(step(org, ops, U.a1, eid, { kind: 'memo', why: 'توضيح البيان', memo: 'صيانة المكيف' }));
+  o = ok(step(org, o, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 1));
+  o = ok(step(org, o, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 2));
+  const Ab = E.buildAccounting(org, o); const eb = Ab.entries.find(e => e.id === eid);
+  assert.equal(eb.memo, 'صيانة المكيف'); assert.equal(eb.lines[0].branchId, 'b2'); assert.deepEqual(Ab.annotStale, []);
+  const cases = [['changed', { ...o, cashVouchers: [pv('v1', CUR + '-05', 450)] }], ['date', { ...o, cashVouchers: [pv('v1', CUR + '-06', 500)] }], ['gone', { ...o, cashVouchers: [] }]];
+  for (const [why, o2] of cases) {
+    const A = E.buildAccounting(org, o2), e = A.entries.find(x => x.id === eid);
+    assert.deepEqual(A.annotStale.map(x => [x.eid, x.why]), [[eid, why]], why);
+    if (e) { assert.ok(!('memo' in e) && !('annot' in e), 'لا تطبيق للبيان: ' + why); assert.ok(!('branchId' in e.lines[0]), 'لا تطبيق للمركز: ' + why); }
+    const nw = E.jaNewStale(Ab, A); assert.equal(nw.length, 1);
+    const [lg] = E.jaStaleAudit(nw, o2.jeAnnots); assert.equal(lg.title, 'تعليق أصبح يتيمًا'); assert.equal(lg.targetType, 'journal_entry'); assert.equal(lg.targetId, eid + ' @ ' + CUR + '-05');
+  }
+  // طلب معلّق على تعليق يتيم ⇒ منتهٍ محسوب (لا يُكتب)
+  const p = ok(step(org, ops, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  const Ax = E.buildAccounting(org, { ...p, cashVouchers: [pv('v1', CUR + '-05', 450)] });
+  assert.deepEqual(Ax.ccPending.map(x => [x.st, x.exp]), [['expired', 'changed']]); assert.equal(p.jeAnnots[0].cc[0].st, 'pending');
+  // التعليق اليتيم وعليه طلب معتمد لا يُعاد ربطه (يُراجع من الصيانة)
+  const o3 = { ...o, cashVouchers: [pv('v1', CUR + '-05', 450)] };
+  assert.equal(step(org, o3, U.a1, eid, { kind: 'memo', why: 'إعادة البيان', memo: 'جديد' }, 3).err, 'stale');
+});
+
+test('ت7 — علّق ثم اعكس: طلب معتمد ينقل سطر 600.00 من b1 إلى b2 في يدوي، والعكس من القيد الفعّال يحمل b2 ⇒ صافي كل مركز لـ5901 = 0', () => {
+  const org = org0(); const j = man('j7', CUR + '-03', 'b1', [{ code: '5901', debit: 600, credit: 0 }, { code: '1201', debit: 0, credit: 600 }]);
+  let o = { journalManual: [j] }; const eid = 'man:j7';
+  o = ok(step(org, o, U.a2, eid, { kind: 'ccReq', why: 'المصروف يخص الملز', lines: [{ i: 0, to: 'b2' }] }, 0));
+  assert.equal(step(org, o, U.a1, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1).err, 'owner', 'منشئ القيد لا يعتمد');
+  o = ok(step(org, o, U.fd, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  const A = E.buildAccounting(org, o); assert.equal(ccNet(A, '5901', 'b2'), 600); assert.equal(ccNet(A, '5901', 'b1'), 0);
+  const rev = { id: 'j7r', date: CUR + '-04', title: 'عكس', branchId: 'b1', reverses: 'j7', status: 'posted', by: U.a2.name, byId: U.a2.id, lines: E.jeRevLines(E.jeEffLines(A, j)) };
+  assert.equal(rev.lines[0].branchId, 'b2'); assert.equal(rev.lines[0].credit, 600);
+  const o2 = { ...o, journalManual: [j, rev] }; const A2 = E.buildAccounting(org, o2);
+  for (const c of ['b1', 'b2', 'central']) assert.equal(ccNet(A2, '5901', c), 0, 'صافي ' + c);
+  assert.equal(A2.balanced, true);
+  // لا طلب مركز لقيد معكوس ولا لعكسه، والمعلّق عليه منتهٍ
+  const ctx = { org, ops: o2, A: A2, td: TD };
+  assert.equal(E.jaCanEdit(U.a2, A2.entries.find(e => e.id === eid), 'ccReq', ctx).why, 'reversed');
+  assert.equal(E.jaCanEdit(U.a1, A2.entries.find(e => e.id === 'man:j7r'), 'ccReq', ctx).why, 'reversed');
+  const p = ok(step(org, { journalManual: [j] }, U.a2, eid, { kind: 'ccReq', why: 'المصروف يخص الملز', lines: [{ i: 0, to: 'b2' }] }, 0));
+  assert.deepEqual(E.buildAccounting(org, { ...p, journalManual: [j, { ...rev, status: 'pending' }] }).ccPending.map(x => [x.st, x.exp]), [['expired', 'reversed']], 'عكس بانتظار الاعتماد يكفي');
+});
+
+test('ت8 (هـ) — طلب «approved» مُدخَل مباشرة في jeAnnots لقيد مقفل ⇒ lockedLedgerChanged === true، وjaBlock يرفض', () => {
+  const org = org0({ periodLocks: { lockedThrough: PREV } }); const ops = { cashVouchers: [pv('v8', PREV + '-10', 300)] };
+  const A = E.buildAccounting(org, ops); const e = A.entries.find(x => x.id === 'cv:v8');
+  const forged = { id: E.jaId('cv:v8'), eid: 'cv:v8', edate: e.date, ek: E.jaEk(e), n: 1, hist: [{ n: 1, at: 'x', by: U.a2.name, d: 'approved:r1' }],
+    cc: [{ rid: 'r1', lines: [{ i: 0, k: E.jaLineK(e.lines[0]), from: 'central', to: 'b1' }], why: 'تزوير مباشر', by: U.a1.name, byId: U.a1.id, at: 'x', st: 'approved', dBy: U.a2.name, dById: U.a2.id, dAt: 'y' }] };
+  const after = { ...ops, jeAnnots: [forged] };
+  assert.equal(E.lockedLedgerChanged(org, ops, org, after), true, 'البصمة بعد jaApply تكشف المركز المعتمد');
+  assert.deepEqual(E.jaBlock(org, 'accountant', U.a2, ops, after, null, TD).map(x => x.why), ['locked']);
+  // البيان وحده في شهر مقفل: البصمة كما هي (يحرسه jaBlock)
+  const memoOnly = { ...forged, cc: undefined, memo: { v: 'بيان', by: U.a2.name, byId: U.a2.id, at: 'x', why: 'سبب كاف' } }; delete memoOnly.cc;
+  assert.equal(E.lockedLedgerChanged(org, ops, org, { ...ops, jeAnnots: [memoOnly] }), false);
+  assert.deepEqual(E.jaBlock(org, 'accountant', U.a2, ops, { ...ops, jeAnnots: [memoOnly] }, null, TD).map(x => x.why), ['locked']);
+});
+
+test('ت13 — jaCanEdit بقوائم أدوار صريحة، وcanEditRec (editPerms.jeAnn) يقيّد ولا يمنح، والمصادر الممنوعة وCC_EXCL', () => {
+  const org = org0(); const j = man('j1', CUR + '-03', 'b1', [{ code: '5901', debit: 100, credit: 0 }, { code: '5701', debit: 50, credit: 0 }, { code: '1201', debit: 0, credit: 150 }]);
+  const ops = { journalManual: [j], cashVouchers: [pv('v1', CUR + '-05', 500)] }; const A = E.buildAccounting(org, ops);
+  const ctx = { org, ops, A, td: TD }; const ej = A.entries.find(e => e.id === 'man:j1'), ev = A.entries.find(e => e.id === 'cv:v1');
+  const can = (me, e, k, x = {}) => E.jaCanEdit(me, e, k, { ...ctx, ...x }).ok;
+  // البيان
+  assert.equal(can(U.a2, ej, 'memo'), true, 'المحاسب ✓'); assert.equal(can(U.ho, ej, 'memo'), true, 'المكتب الرئيسي ✓');
+  assert.equal(can(U.bm, ej, 'memo'), false, 'مدير الفرع ✗'); assert.equal(can(U.ca, ej, 'memo'), false, 'الكاشير ✗');
+  assert.equal(E.jaCanEdit(U.a1, ej, 'memo', ctx).why, 'creator', 'منشئ اليدوي المعتمد ✗ (س1ب)');
+  assert.equal(can(U.a1, ev, 'memo'), true, 'منشئ قيد آخر يعدّل بيان السند');
+  // المركز
+  assert.equal(can(U.a2, ej, 'ccReq'), true, 'المحاسب ✓'); assert.equal(can(U.ho, ej, 'ccReq'), false, 'head_office ✗ (س7)');
+  assert.equal(can(U.a2, ej, 'ccReq', { i: 1 }), false, 'سطر 5701 في يدوي ✗ (CC_EXCL)'); assert.equal(can(U.a2, ej, 'ccReq', { i: 2 }), false, 'سطر 1201 ✗ (أصل)');
+  // القرار
+  const req = { rid: 'r1', st: 'pending', by: U.a2.name, byId: U.a2.id, lines: [] };
+  assert.equal(E.jaCanEdit(U.a2, ej, 'ccDecide', { ...ctx, req }).why, 'self', 'الطالب ✗');
+  assert.equal(E.jaCanEdit(U.a1, ej, 'ccDecide', { ...ctx, req }).why, 'owner', 'منشئ القيد ✗');
+  assert.equal(can(U.fd, ej, 'ccDecide', { req }), true, 'معتمد ثالث ✓');
+  assert.equal(can(U.ho, ej, 'ccDecide', { req }), false, 'head_office لا يعتمد');
+  // editPerms.jeAnn: يقيّد ولا يمنح
+  assert.equal(can({ ...U.ca, editPerms: { jeAnn: { mode: 'allow' } } }, ej, 'memo'), false, 'allow لكاشير ✗');
+  assert.equal(can({ ...U.cc, editPerms: { jeAnn: { mode: 'allow' } } }, ej, 'memo'), false, 'cost_controller مع allow ✗ (بيان)');
+  assert.equal(can({ ...U.cc, editPerms: { jeAnn: { mode: 'allow' } } }, ej, 'ccReq'), false, 'cost_controller مع allow ✗ (مركز)');
+  assert.equal(E.jaCanEdit({ ...U.a2, editPerms: { jeAnn: { mode: 'deny' } } }, ej, 'memo', ctx).why, 'perm', 'deny لمحاسب ✗');
+  assert.equal(E.jaCanEdit({ ...U.a2, editPerms: { jeAnn: { mode: 'role', own: true } } }, ev, 'memo', ctx).why, 'perm', '«ما أدخله فقط» لغير منشئه ✗');
+  // إقفال السنة والمصادر الممنوعة (س2)
+  assert.equal(E.jaCanEdit(U.a2, { id: 'yearend', date: CUR + '-01', closing: true, lines: [{ code: '5901', debit: 0, credit: 1 }] }, 'memo', ctx).why, 'closing');
+  const syn = (id, code) => ({ id, date: CUR + '-02', branchId: 'b1', lines: [{ code, debit: 10, credit: 0 }, { code: '1201', debit: 0, credit: 10 }] });
+  for (const [id, code] of [['rev:c1', '4101'], ['exp:c1:e1', '5101'], ['pp:p1:' + CUR, '5901'], ['ecl:x1', '5901'], ['sal-acc:2026-11', '5201'], ['inv:i1:rcm', '5901'], ['dsp:d1', '5901']])
+    assert.equal(E.jaCanEdit(U.a2, syn(id, code), 'ccReq', ctx).why, 'line', id + ' مركز ✗');
+  for (const [id, code] of [['rev:c1', '4101'], ['exp:c1:e1', '5101'], ['sal-acc:2026-11', '5201']]) assert.equal(E.jaCanEdit(U.a2, syn(id, code), 'memo', ctx).ok, true, id + ' بيان ✓');
+  // المسموح من القيود الآلية
+  const C = E.jaCtxA(org, ops, A, TD); assert.equal(E.jaLineOk(ev, 0, C), true, 'سند: حساب الطرف'); assert.equal(E.jaLineOk(ev, 1, C), false, 'سند: الصندوق ✗');
+  assert.equal(E.jaLineOk({ id: 'astl:s1', lines: [{ code: '1201', debit: 1, credit: 0 }, { code: '5302', debit: 1, credit: 0 }] }, 1, C), true);
+  assert.equal(E.jaLineOk({ id: 'si:s1', lines: [{ code: '1380', debit: 1, credit: 0 }, { code: '4102', debit: 0, credit: 1 }] }, 1, C), true);
+  assert.equal(E.jaLineOk({ id: 'dis:d1', lines: [{ code: '5901', debit: 1, credit: 0 }, { code: '1101', debit: 0, credit: 1 }] }, 0, C), true);
+  assert.equal(E.jaLineOk({ id: 'man:j1', lines: [{ code: '9999', debit: 1, credit: 0 }] }, 0, C), false, '9999 ✗');
+  // المفتاح: postEdit مطفأ ⇒ لا شيء؛ lineCc مطفأ ⇒ البيان فقط
+  assert.equal(E.jaCanEdit(U.a2, ej, 'memo', { ...ctx, org: org0({ jeMemo: { on: true, lineCc: true } }) }).why, 'off');
+  assert.equal(E.jaCanEdit(U.a2, ej, 'memo', { ...ctx, org: org0({ jeMemo: { on: true, postEdit: 'true' } }) }).why, 'off', 'true صريحة فقط');
+  assert.equal(E.jaCanEdit(U.a2, ej, 'ccReq', { ...ctx, org: org0({ jeMemo: { on: true, postEdit: true } }) }).why, 'off');
+  assert.equal(E.jaCanEdit(U.a2, ej, 'memo', { ...ctx, org: org0({ jeMemo: { on: true, postEdit: true } }) }).ok, true);
+});
+
+test('ت14 — jaBlock يرفض كل محاولة غير مشروعة ويمرّر المقبول', () => {
+  const org = org0(); const ops = { cashVouchers: [pv('v1', CUR + '-05', 500), pv('vOld', PREV2 + '-10', 70)] }; const eid = 'cv:v1';
+  const base = ok(step(org, ops, U.a1, eid, { kind: 'memo', why: 'توضيح البيان', memo: 'أول' }));   // n=1
+  const withReq = ok(step(org, base, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 1));   // n=2
+  const decided = ok(step(org, withReq, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'rejected', why: 'غير مؤيد بمستند' }, 2));   // n=3
+  const A = E.buildAccounting(org, base);
+  const blk = (bf, af, me = U.a1) => E.jaBlock(org, me.role, me, bf, af, null, TD).map(x => x.why);
+  const rec = (o) => JSON.parse(JSON.stringify(o.jeAnnots[0]));
+  const mod = (o, f) => { const r = rec(o); f(r); return { ...o, jeAnnots: [r] }; };
+  const nextMemo = (f) => { const r = ok(step(org, base, U.a2, eid, { kind: 'memo', why: 'تعديل ثان', memo: 'ثان' }, 1)); const x = rec(r); f(x); return { ...base, jeAnnots: [x] }; };
+  assert.deepEqual(blk(base, { ...base, jeAnnots: [] }), ['delete'], 'حذف سجل');
+  assert.deepEqual(blk(base, nextMemo(x => { x.n = 0; x.hist[0].n = 0; })), ['shape'], 'إنقاص n');
+  assert.deepEqual(blk(base, nextMemo(x => { x.n = 3; x.hist[0].n = 3; }), U.a2), ['n'], 'قفز n بـ2');
+  assert.deepEqual(blk(base, nextMemo(x => { x.hist[1] = { ...x.hist[1], by: 'آخر' }; }), U.a2), ['hist'], 'تعديل hist في غير أوله');
+  assert.deepEqual(blk(decided, mod(decided, r => { r.cc[0].st = 'approved'; r.n += 1; r.hist = [{ n: r.n, at: 'z', by: U.fd.name, d: 'x' }, ...r.hist.slice(0, 2)]; }), U.fd), ['decided'], 'تعديل طلب مقرَّر');
+  // تاريخ عميل مزوّر داخل النافذة لقيد تاريخه الفعلي خارجها
+  const Ao = E.buildAccounting(org, ops), eo = Ao.entries.find(e => e.id === 'cv:vOld');
+  const fake = { id: E.jaId('cv:vOld'), eid: 'cv:vOld', edate: CUR + '-01', ek: E.jaEk({ ...eo, date: CUR + '-01' }), n: 1, hist: [{ n: 1, at: 'x', by: U.a1.name, d: 'memo' }], memo: { v: 'م', by: U.a1.name, byId: U.a1.id, at: 'x', why: 'سبب كاف' } };
+  assert.deepEqual(blk(ops, { ...ops, jeAnnots: [fake] }), ['window'], 'التاريخ من المحرك لا من edate (ن5)');
+  assert.deepEqual(blk(ops, { ...ops, jeAnnots: [{ ...fake, edate: eo.date, ek: E.jaEk(eo) }] }), ['window'], 'شهر قبل السابق');
+  assert.equal(step(org, ops, U.a1, 'cv:vOld', { kind: 'memo', why: 'سبب كاف', memo: 'م' }).err, 'window');
+  // السبب والطول والوجهة
+  assert.deepEqual(blk(ops, mod(base, r => { r.memo.why = 'قصير'.slice(0, 4); })), ['why'], 'سبب 4 أحرف');
+  assert.deepEqual(blk(ops, mod(base, r => { r.memo.v = 'ب'.repeat(301); })), ['memo'], 'بيان 301 حرف');
+  assert.equal(step(org, ops, U.a1, eid, { kind: 'memo', why: 'قصر', memo: 'م' }).err, 'why');
+  assert.equal(step(org, base, U.a1, eid, { kind: 'ccReq', why: 'سبب كاف', lines: [{ i: 0, to: 'bX' }] }, 1).err, 'to');
+  assert.deepEqual(blk(base, mod(withReq, r => { r.cc[0].lines[0].to = 'bX'; })), ['to'], '`to` غير معرّف');
+  assert.deepEqual(blk(base, mod(withReq, r => { r.cc[0].lines[0].i = 1; r.cc[0].lines[0].k = '1201:0:50000'; })), ['line'], 'سطر غير مسموح (الصندوق)');
+  // التزامن المتفائل: n0 قديم
+  assert.equal(step(org, withReq, U.a2, eid, { kind: 'memo', why: 'تعديل متأخر', memo: 'ج' }, 1).err, 'conc');
+  // الهوية: طلب جديد by ≠ المستخدم الحالي، وقرار dBy ≠ المستخدم الحالي
+  assert.deepEqual(blk(base, withReq, U.a2), ['hist'], 'سجل الفرق باسم غيري');
+  assert.deepEqual(blk(base, mod(withReq, r => { r.hist[0].by = U.a2.name; }), U.a2), ['who'], 'طلب جديد by ≠ المستخدم الحالي');
+  const appr = ok(step(org, withReq, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 2));
+  assert.deepEqual(blk(withReq, mod(appr, r => { r.hist[0].by = U.fd.name; }), U.fd), ['who'], 'قرار dBy ≠ المستخدم الحالي');
+  // «منتهٍ» لا يُكتب، والطالب لا يعتمد عبر الحارس أيضًا
+  assert.deepEqual(blk(withReq, mod(appr, r => { r.cc[0].st = 'expired'; }), U.a2), ['expired']);
+  const selfAppr = mod(appr, r => { r.cc[0].dBy = U.a1.name; r.cc[0].dById = U.a1.id; r.hist[0].by = U.a1.name; });
+  assert.deepEqual(blk(withReq, selfAppr, U.a1), ['self'], 'الطالب يعتمد طلبه ✗');
+  // الدور لكل نوع: head_office يعدّل البيان ولا يطلب مركزًا، وفرع/كاشير لا شيء
+  assert.equal(step(org, ops, U.ho, eid, { kind: 'memo', why: 'سبب كاف', memo: 'م' }).block.length, 0, 'head_office البيان ✓');
+  assert.equal(step(org, base, U.ho, eid, { kind: 'ccReq', why: 'سبب كاف', lines: [{ i: 0, to: 'b2' }] }, 1).err, 'role');
+  const hoReq = mod(withReq, r => { r.cc[0].by = U.ho.name; r.cc[0].byId = U.ho.id; r.hist[0].by = U.ho.name; });
+  assert.deepEqual(blk(base, hoReq, U.ho), ['role'], 'الحارس: head_office لا يطلب مركزًا');
+  for (const u of [U.bm, U.ca, U.cc]) assert.deepEqual(blk(ops, mod(base, r => { r.hist[0].by = u.name; r.memo.by = u.name; r.memo.byId = u.id; }), u), ['role'], u.role + ' ✗');
+  // المفتاح مطفأ ⇒ أي تغيير مرفوض
+  assert.deepEqual(E.jaBlock(org0({ jeMemo: { on: true, lineCc: true } }), 'accountant', U.a1, ops, base, null, TD).map(x => x.why), ['off']);
+  // المقبول يمر (كل الخطوات السابقة مرّت عبر ok())، وhist ≤ 3 والأحدث أولًا
+  let o = base; for (let k = 0; k < 4; k++) o = ok(step(org, o, k % 2 ? U.a1 : U.a2, eid, { kind: 'memo', why: 'تعديل رقم ' + (k + 1), memo: 'نص ' + k }, 1 + k));
+  const R = o.jeAnnots[0]; assert.equal(R.n, 5); assert.deepEqual(R.hist.map(h => h.n), [5, 4, 3]);
+  assert.equal(A.entries.length, 2);
+});
+
+test('ت15 — سجل التدقيق: 11 سطر تغيير ⇒ إدخالان (8 + 3)، وtargetId = eid @ date، والقيم مقتطعة عند 120، والآيبان الوهمي مُخفى', () => {
+  const ch = Array.from({ length: 11 }, (_, i) => ['بيان سطر ' + (i + 1), i === 0 ? 'SA0380000000608010167519' : 'قديم', i === 1 ? 'ط'.repeat(200) : 'جديد ' + i]);
+  const L = E.jaAuditOf('cv:abc', '2026-12-10', 'عدّل بيان قيد مرحّل', 'تصحيح توزيع فاتورة الصيانة', ch, 4);
+  assert.equal(L.length, 2);
+  const cnt = (d) => d.split(' · ').filter(x => x.startsWith('بيان سطر')).length;
+  assert.deepEqual(L.map(x => cnt(x.details)), [8, 3]);
+  assert.match(L[0].details, /\(جزء 1\/2\)$/); assert.match(L[1].details, /n=4 \(جزء 2\/2\)$/);
+  L.forEach(x => { assert.equal(x.targetId, 'cv:abc @ 2026-12-10'); assert.equal(x.targetType, 'journal_entry'); assert.equal(x.actionType, 'update'); assert.ok(x.details.length <= 1000); assert.ok(x.details.startsWith('السبب: تصحيح توزيع فاتورة الصيانة')); });
+  assert.doesNotMatch(L[0].details, /SA0380000000608010167519/); assert.match(L[0].details, /•••7519/);
+  const long = L[0].details.split(' · ').find(x => x.startsWith('بيان سطر 2:')); assert.equal(Array.from(long.split(' → ')[1]).length, 120); assert.ok(long.endsWith('…'));
+  // من مسار الحفظ: الإدخال يحمل eid @ date والمركز باسم الفرع، ورقم الطلب
+  const org = org0(); const ops = { cashVouchers: [pv('v1', CUR + '-05', 500)] };
+  const s = step(org, ops, U.a1, 'cv:v1', { kind: 'ccReq', why: 'تصحيح توزيع فاتورة الصيانة', lines: [{ i: 0, to: 'b2' }] }, 0);
+  assert.deepEqual(s.logs.map(x => [x.title, x.targetId]), [['طلب تغيير مركز تكلفة', 'cv:v1 @ ' + CUR + '-05']]);
+  assert.equal(s.logs[0].details, 'السبب: تصحيح توزيع فاتورة الصيانة · طلب r1 · مركز سطر 1 (5901): المركز الرئيسي → الملز · n=1 (جزء 1/1)');
+  // فحص الصيانة (§10.2): n مقابل السجل، والمقسّم يُعدّ مرة، والمعتمد بلا «اعتمد»
+  const o1 = s.d, s2 = step(org, o1, U.a2, 'cv:v1', { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1); const o2 = ok(s2);
+  const H = E.jaHealth(o2, [...s.logs, ...s2.logs, { ...s.logs[0], title: 'تعليق أصبح يتيمًا' }], E.buildAccounting(org, o2), 4000);
+  assert.deepEqual(H.rows.map(r => [r.eid, r.n, r.logs, r.ok]), [['cv:v1', 2, 2, true]]); assert.equal(H.bad.length, 0); assert.ok(H.kb > 0); assert.equal(typeof H.pct, 'number');
+  const H2 = E.jaHealth(o2, s.logs, null, 0); assert.deepEqual(H2.bad.map(r => r.eid), ['cv:v1']); assert.deepEqual(H2.noApprLog[0].noApprLog, ['r1']);
+  const H3 = E.jaHealth(o2, [...L.map(x => ({ ...x, targetId: 'cv:v1 @ ' + CUR + '-05', title: 'عدّل بيان قيد مرحّل' })), s.logs[0]], null, 0);
+  assert.equal(H3.rows[0].logs, 2, 'إدخال مقسّم (جزء 1/2، 2/2) يُعدّ مرة واحدة');
+});
+
+test('ت18 — نافذة الأشهر: الجاري ✓، والسابق غير المقفل ✓، والسابق المقفل ✗، وما قبله ✗؛ وطلب خرج شهره من النافذة ⇒ expired محسوب', () => {
+  const o = org0(), oL = org0({ periodLocks: { lockedThrough: PREV } });
+  assert.equal(E.jaWin(o, CUR + '-01', TD).ok, true); assert.equal(E.jaWin(o, PREV + '-15', TD).ok, true);
+  assert.equal(E.jaWin(oL, PREV + '-15', TD).why, 'locked'); assert.equal(E.jaWin(o, PREV2 + '-28', TD).why, 'window');
+  assert.equal(E.jaWin(o, ymAdd(CUR, 1) + '-01', TD).why, 'window', 'الشهر المستقبلي خارج النافذة');
+  // مثال المواصفة بتواريخ ثابتة: اليوم في 2026-12
+  assert.equal(E.jaWin(o, '2026-12-10', '2026-12-15').ok, true); assert.equal(E.jaWin(o, '2026-11-10', '2026-12-15').ok, true);
+  assert.equal(E.jaWin(org0({ periodLocks: { lockedThrough: '2026-11' } }), '2026-11-10', '2026-12-15').ok, false); assert.equal(E.jaWin(o, '2026-10-31', '2026-12-15').ok, false);
+  // طلب من 2026-11 ثم صار اليوم 2027-01 ⇒ منتهٍ (يُحسب ولا يُكتب)
+  const ops = { cashVouchers: [pv('v1', '2026-11-20', 500)] }; const A = E.buildAccounting(o, ops); const e = A.entries[0];
+  const r = E.jaPut(ops, A, o, U.a1, 'cv:v1', { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0, 'x', '2026-12-15'); assert.ok(!r.err);
+  const P = (td) => E.jaApply(A.entries, r.d.jeAnnots, E.jaCtxA(o, r.d, A, td)).pending.map(x => [x.st, x.exp || '']);
+  assert.deepEqual(P('2026-12-15'), [['live', '']]); assert.deepEqual(P('2027-01-02'), [['expired', 'window']]);
+  assert.equal(r.d.jeAnnots[0].cc[0].st, 'pending', 'الحالة المخزّنة لا تتغير');
+  assert.equal(E.jaPut(r.d, A, o, U.a2, 'cv:v1', { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1, 'y', '2027-01-02').err, 'window', 'النافذة تُفحص عند الاعتماد أيضًا');
+  assert.deepEqual(E.jaBlock(o, 'accountant', U.a2, r.d, E.jaPut(r.d, A, o, U.a2, 'cv:v1', { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1, 'y', '2026-12-15').d, A, '2027-01-02').map(x => x.why), ['window']);
+  assert.equal(e.date, '2026-11-20');
+});
+
+test('قبل القفل (§7.2): بند «طلبات مراكز معلّقة» تحذير لا منع، ونص مسار القفل؛ والشارة §6.7 لاعتماد بعد نهاية الفترة', () => {
+  const org = org0(); const ops = { cashVouchers: [pv('v1', CUR + '-05', 500)] };
+  const o1 = ok(step(org, ops, U.a1, 'cv:v1', { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  const A1 = E.buildAccounting(org, o1); const c = E.closeAutoChecks(A1, o1, CUR, org).find(x => x.k === 'ccpend');
+  assert.ok(c); assert.equal(c.n, 1); assert.equal(c.ok, true, 'تحذير لا منع'); assert.equal(c.warn, true);
+  assert.match(E.jaLockWarn(A1, PREV, CUR), /1 طلبًا/); assert.equal(E.jaLockWarn(A1, CUR, CUR), '');
+  // الشارة: اعتماد بتاريخ بعد نهاية الفترة
+  const o2 = ok(step(org, o1, U.a2, 'cv:v1', { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  const A2 = E.buildAccounting(org, o2); const dAt = String(o2.jeAnnots[0].cc[0].dAt).slice(0, 10);
+  assert.equal(E.jaCcBadge(A2, CUR + '-01', CUR + '-31'), dAt > CUR + '-31' ? dAt : '');
+  const A2b = { ...A2, ccChangedAfter: { 'cv:v1': ymAdd(CUR, 1) + '-03T10:00:00Z' } };
+  assert.equal(E.jaCcBadge(A2b, CUR + '-01', CUR + '-31'), ymAdd(CUR, 1) + '-03'); assert.equal(E.jaCcBadge(A2b, PREV + '-01', PREV + '-31'), '', 'قيد خارج الفترة');
+  assert.equal(E.jaCcBadge({ ...A2, ccChangedAfter: { 'cv:v1': CUR + '-20T00:00:00Z' } }, CUR + '-01', CUR + '-31'), '', 'اعتماد داخل الفترة لا شارة');
+  assert.match(E.jaCcBadgeTxt('2027-01-03'), /تغيّرت مراكز تكلفة بعد/);
+});
+
+test('البيان بعد الترحيل: يُطبَّق فورًا بلا اعتماد، بالإخفاء والتنظيف، والعنوان الأصلي لا يُستبدل، و«الإزالة» قيمة فارغة؛ والبيان لا يدخل البصمة', () => {
+  const org = org0({ jeMemo: { ...ON, lineCc: false } }); const ops = { cashVouchers: [pv('v1', CUR + '-05', 500, { note: 'دفعة صيانة' })] };
+  const A0 = E.buildAccounting(org, ops), e0 = A0.entries[0]; assert.equal(e0.memo, 'دفعة صيانة');
+  const o1 = ok(step(org, ops, U.a1, 'cv:v1', { kind: 'memo', why: 'إضافة رقم العقد', memo: 'عقد ‮صيانة 0551234567', lmemo: { 0: 'مكيف الصالة' } }));
+  const e1 = E.buildAccounting(org, o1).entries[0];
+  assert.equal(e1.memo, 'عقد صيانة •••4567'); assert.equal(e1.lines[0].memo, 'مكيف الصالة'); assert.equal(e1.title, e0.title); assert.equal(E.jeDesc(e1), e0.title + ' — عقد صيانة •••4567');
+  assert.equal(o1.jeAnnots[0].memo.why, 'إضافة رقم العقد');
+  const o2 = ok(step(org, o1, U.a2, 'cv:v1', { kind: 'memo', why: 'إزالة البيان', memo: '' }, 1));
+  const e2 = E.buildAccounting(org, o2).entries[0]; assert.ok(!('memo' in e2), 'الإزالة'); assert.equal(e2.lines[0].memo, 'مكيف الصالة', 'بيان السطر باقٍ');
+  assert.equal(step(org, o1, U.a2, 'cv:v1', { kind: 'ccReq', why: 'سبب كاف', lines: [{ i: 0, to: 'b2' }] }, 1).err, 'off', 'lineCc مطفأ ⇒ لا طلب مركز');
+  const L = org0({ jeMemo: ON, periodLocks: { lockedThrough: CUR } });
+  assert.equal(E.lockedLedgerChanged(L, ops, L, o1), false, 'البيان خارج بصمة الإقفال');
+  // إطفاء المفتاح بعد الاستعمال: التعليق المعتمد (فئة أ) يبقى نافذًا
+  assert.equal(E.buildAccounting(org0({ jeMemo: { on: false } }), o1).entries[0].lines[0].memo, 'مكيف الصالة');
+});
+
+test('الموصل المقيّد: سطر نُقل باعتماد إلى b2 لا يراه رابط b1 (ولا بيانه)، ويراه رابط b2 بنص عام؛ والمعلّق بلا أثر', () => {
+  const org = org0(); const ops = { cashVouchers: [pv('v1', CUR + '-05', 500, { branchId: 'b1', note: 'سند العليا' })] }; const eid = 'cv:v1';
+  let o = ok(step(org, ops, U.a1, eid, { kind: 'memo', why: 'بيان السطر', lmemo: { 0: 'SECRET-LINE' } }));
+  o = ok(step(org, o, U.a1, eid, { kind: 'ccReq', why: 'المصروف يخص الملز', lines: [{ i: 0, to: 'b2' }] }, 1));
+  const P = { from: CUR + '-01', to: CUR + '-31' };
+  const pend = mcpScope({ org, ops: o }, ['b1']);
+  assert.equal(runTool(E, pend, 'account_ledger', { code: '5901', ...P }).debit, 500, 'المعلّق: السطر ما زال للعليا');
+  o = ok(step(org, o, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 2));
+  const D = { org, ops: o };
+  const S1 = mcpScope(D, ['b1']); const out1 = JSON.stringify([runTool(E, S1, 'journal_entries', P), runTool(E, S1, 'account_ledger', { code: '5901', ...P })]);
+  assert.equal(runTool(E, S1, 'account_ledger', { code: '5901', ...P }).debit, 0, 'رابط العليا لا يرى السطر المنقول');
+  assert.doesNotMatch(out1, /SECRET-LINE|الملز|"b2"/);
+  const S2 = mcpScope({ org, ops: o }, ['b2']); assert.equal(runTool(E, S2, 'account_ledger', { code: '5901', ...P }).debit, 500, 'رابط الملز يراه');
+  const J2 = runTool(E, S2, 'journal_entries', P); assert.doesNotMatch(JSON.stringify(J2), /سند العليا/, 'بلا بيان قيد العليا');
+  assert.equal(runTool(E, D, 'account_ledger', { code: '5901', ...P }).debit, 500, 'الرابط الكامل');
+});
+
+test('ت7ب (بالطلب المعتمد) — فاتورة مورد 5901 بـ1,000.00 على b1 نُقلت باعتماد إلى b2، ثم إشعار دائن appliesTo يرث b2 ⇒ صافي كل مركز = 0', () => {
+  const org = org0(); const inv = { id: 'p1', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'F-1', amount: 1000, date: CUR + '-04', branchId: 'b1', accCode: '5901', by: U.vc.name, byId: U.vc.id };
+  let o = { invoices: [inv] };
+  o = ok(step(org, o, U.a1, 'inv:p1', { kind: 'ccReq', why: 'الصيانة تخص الملز', lines: [{ i: 0, to: 'b2' }] }, 0));
+  assert.equal(step(org, o, U.a1, 'inv:p1', { kind: 'ccReq', why: 'سطر الذمة', lines: [{ i: 1, to: 'b2' }] }, 1).err, 'line', 'سطر 2101 ممنوع');
+  o = ok(step(org, o, U.a2, 'inv:p1', { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  const cn = { id: 'n1', creditNote: true, supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'CN-1', amount: -1000, date: CUR + '-06', branchId: 'b1', appliesTo: 'p1', accCode: '5901' };
+  const A = E.buildAccounting(org, { ...o, invoices: [inv, cn] });
+  for (const c of ['b1', 'b2', 'central']) assert.equal(ccNet(A, '5901', c), 0, 'صافي ' + c);
+  assert.equal(A.entries.find(e => e.id === 'inv:n1').lines.find(l => l.code === '5901').branchId, 'b2', 'الإرث حي من القيد الفعّال');
+  assert.equal(A.balanced, true);
+});
