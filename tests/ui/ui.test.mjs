@@ -8945,6 +8945,7 @@ test('v56.98 مشغّل: قيد يدوي ببيان وسطرين بفرعين �
   // النسخ من القيد الفعّال يحمل البيان والمركز
   await p.locator('[data-copyje]').first().click(); await p.waitForSelector('.modal select.jm-br');
   assert.deepEqual(await p.locator('.modal select.jm-br').evaluateAll(xs => xs.map(x => x.value)), ['', 'b2', '']);
+  assert.deepEqual(await p.locator('.modal select.jm-br').evaluateAll(xs => xs.map(x => x.disabled)), [false, false, true], 'قرار المالك: مركز السطر للإيراد والمصروف وحدهما — سطر البنك معطّل');
   assert.deepEqual(await p.locator('.modal input.jm-memo').evaluateAll(xs => xs.map(x => x.value)), ['صيانة طيبة', 'صيانة النسيم', '']);
   await p.locator('.modal button', { hasText: 'إلغاء' }).click(); await p.waitForTimeout(150);
   const ops = await p.evaluate(() => window.cur); const nm = await p.evaluate(() => window.__M.buildAccounting(window.curOrg, window.cur).accounts.find(a => a.code === '5901').name);
@@ -8952,7 +8953,7 @@ test('v56.98 مشغّل: قيد يدوي ببيان وسطرين بفرعين �
   // الأستاذ: بيان السطر تحت العنوان، وفلتر الفرع على السطر
   const g = await jmOpen({ viewport: { width: 1440, height: 1000 } }, { view: 'gl' }); await g.p.evaluate((o) => window.setOps(o), ops); await g.p.waitForTimeout(250);
   await g.p.locator('select[aria-label="الحساب"]').selectOption('5901'); await g.p.waitForTimeout(250);
-  const glt = await g.p.locator('[data-gl]').innerText(); assert.ok(glt.includes('توزيع فاتورة صيانة / صيانة طيبة / صيانة النسيم'), 'الأستاذ: العنوان / بيانات السطور');
+  const glt = await g.p.locator('[data-gl]').innerText(); assert.ok(glt.includes('توزيع فاتورة صيانة / صيانة طيبة') && glt.includes('توزيع فاتورة صيانة / صيانة النسيم'), 'الأستاذ: صف لكل مركز (مراجعة المحاسبة D) — العنوان / بيان السطر');
   await g.p.locator('select[aria-label="فرع الدفتر"]').selectOption('b2'); await g.p.waitForTimeout(250);
   const glb = await g.p.locator('[data-gl]').innerText(); assert.ok(glb.includes('توزيع فاتورة صيانة / صيانة النسيم') && !glb.includes('صيانة طيبة'), 'فرع النسيم: سطره وحده');
   assert.equal(await g.p.locator('[data-glclose]').innerText(), '600.00');

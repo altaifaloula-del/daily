@@ -39,8 +39,10 @@ export function ledgerValidate(item) {
   const ver = Number.isSafeInteger(r.ver) && r.ver >= 1 ? r.ver : 1;
   if (r.reversalOf != null && !KEY.test(String(r.reversalOf))) return { err: 'مرجع العكس غير صالح' };
   if (it.reverseId != null && (!KEY.test(String(it.reverseId)) || it.reverseId !== r.reversalOf)) return { err: 'العكس يجب أن يشير إلى الأصل نفسه' };
-  const digest = crypto.createHash('sha256').update(JSON.stringify([r.date, L]), 'utf8').digest('hex');
-  return { rec: { date: r.date, src: r.src, title: r.title || '', lines: r.lines, drH: dr, crH: cr, digest, ver, ...(r.reversalOf ? { reversalOf: r.reversalOf } : {}) } };
+  // v56.98 (قرار المالك 2026-12-02): فرع القيد br اختياري — لقيود المراكز الصريحة فقط، ويدخل البصمة حين يوجد (القيود العادية كما هي)
+  if (r.br != null && (typeof r.br !== 'string' || !LEDGER_BR.test(r.br))) return { err: 'فرع القيد غير صالح' };
+  const digest = crypto.createHash('sha256').update(JSON.stringify(r.br != null ? [r.date, L, r.br] : [r.date, L]), 'utf8').digest('hex');
+  return { rec: { date: r.date, src: r.src, title: r.title || '', lines: r.lines, drH: dr, crH: cr, digest, ver, ...(r.reversalOf ? { reversalOf: r.reversalOf } : {}), ...(r.br != null ? { br: r.br } : {}) } };
 }
 
 /** هل يُسمح بتاريخ القيد؟ دالة نقية */
@@ -96,7 +98,7 @@ export function mountLedger(app, { express, requireMember, rateLimit, T, cv = 0,
       }
       const n = (Number(fieldsOf(sq).n) || 0) + 1, no = 'JV-' + y + '-' + String(n).padStart(6, '0');
       const F = { no: S(no), year: I(y), seq: I(n), date: S(rec.date), src: S(rec.src), title: S(rec.title), lines: S(rec.lines), drH: I(rec.drH), crH: I(rec.crH),
-        digest: S(rec.digest), ver: I(rec.ver), status: S('posted'), by: S(email), cv: I(cv), via: S('server'), ...(rec.reversalOf ? { reversalOf: S(rec.reversalOf) } : {}), ...(legacy ? { legacy: B(true) } : {}) };
+        digest: S(rec.digest), ver: I(rec.ver), status: S('posted'), by: S(email), cv: I(cv), via: S('server'), ...(rec.reversalOf ? { reversalOf: S(rec.reversalOf) } : {}), ...(rec.br != null ? { br: S(rec.br) } : {}), ...(legacy ? { legacy: B(true) } : {}) };
       const writes = [
         { update: { name: root(t) + '/documents/fin_ledger/' + key, fields: F }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] },
         { update: { name: root(t) + '/documents/fin_ledger_meta/seq_' + y, fields: { n: I(n), last: S(key) } } },

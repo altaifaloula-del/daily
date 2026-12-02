@@ -186,6 +186,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   // v8.2: قائمة الدخل تحترم فلتر الفرع (bf) — لعرض دخل كل فرع من الرئيسي
   // v56.98 (§6.2): قائمة الدخل بفلتر الفرع تجمع السطور — الإيراد والمصروف بفرع السطر (lnCc)، وغيرهما بفرع القيد. القديم = فلتر القيد حرفيًا
   const accKind = {}; A.accounts.forEach(a => { accKind[a.code] = a.kind; });
+  const ccPL = (code) => accKind[code] === 'rev' || accKind[code] === 'exp';   // v56.98 (قرار المالك 2026-12-02): مركز السطر للإيراد والمصروف وحدهما
   const plLnOk = (e, l) => { const c = lnCcPL(e, l, accKind[l.code]); return bf === 'central' ? !c : c === bf; };
   const aggPL = (ents) => { const m = {}; ents.forEach(e => e.lines.forEach(l => { if (!plLnOk(e, l)) return; const a = m[l.code] || (m[l.code] = { debit: 0, credit: 0 }); a.debit += l.debit; a.credit += l.credit; })); return m; };
   const isAgg = bf ? aggPL(fsEntries) : aggOf(fsEntries);
@@ -1150,7 +1151,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     lines: jeEffLines(A, j).map(jmLn) });
   const jmMove = (a, b) => setJm(m => ({ ...m, lines: moveIdx(m.lines, a, b) }));
   // v56.98: مركز سطر صريح ليس فرعًا معرّفًا ولا المركز الرئيسي ⇒ رقم السطر (يُمنع حفظه من النموذج)، وتنبيه الإخفاء حين يغيّر piiMask النص
-  const jmCcBad = (m) => { if (!m || m.opening) return 0; const ok = new Set([CC_HQ, ...(org.branches || []).map(b => b.id)]); const i = (m.lines || []).findIndex(l => l.branchId && !ok.has(String(l.branchId)) && l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0); return i < 0 ? 0 : i + 1; };
+  const jmCcBad = (m) => { if (!m || m.opening) return 0; const ok = new Set([CC_HQ, ...(org.branches || []).map(b => b.id)]); const i = (m.lines || []).findIndex(l => l.branchId && ccPL(l.code) && !ok.has(String(l.branchId)) && l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0); return i < 0 ? 0 : i + 1; };
   const piiHit = (t) => { const c = memoClean(t); return !!c && piiMask(c) !== c; };
   // v51.9 — تعديل القيد اليدوي بصلاحية شخصية يحددها المسؤول: المعلّق يُستبدل، والمرحّل يُصحَّح بقيد عكسي + قيد جديد (لا يُمسح أثره)
   const jeEditable = (j) => !!j && !j.vatClose && !j.vatPay && !j.vatUndo && !j.closing && !j.reverses && !j.recurTplOnly && j.status !== 'rejected'
@@ -1188,7 +1189,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}),
       ...(jm.branchId ? { branchId: jm.branchId } : {}), ...(jm.projectId ? { projectId: jm.projectId } : {}),   // v47.4 مركز التكلفة (الفرع) والمشروع
       lines: jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0)
-        .map(l => { const lm = l.memo ? memoFix(l.memo, 200) : ''; const lb = jm.opening ? '' : String(l.branchId || '');   // v56.98 (فئة أ): بيان السطر بعد التنظيف والإخفاء (≤ 200) ومركزه الصريح — الغياب = وراثة فرع القيد
+        .map(l => { const lm = l.memo ? memoFix(l.memo, 200) : ''; const lb = jm.opening || !ccPL(l.code) ? '' : String(l.branchId || '');   // قرار المالك 2026-12-02: مركز السطر للإيراد والمصروف وحدهما   // v56.98 (فئة أ): بيان السطر بعد التنظيف والإخفاء (≤ 200) ومركزه الصريح — الغياب = وراثة فرع القيد
           return { code: l.code, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, ...(l.projectId && l.projectId !== jm.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(lb ? { branchId: lb } : {}) }; })
     };
     const tpl = jm.recur ? { id: uid('jr'), title: rec.title, every: jm.recurEvery || 'm', day: Number(rec.date.slice(8, 10)), next: recurNext(rec.date, jm.recurEvery || 'm', Number(rec.date.slice(8, 10))),
@@ -4081,7 +4082,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 onChange={e => jmUp(i, 'credit', e.target.value.replace(/[^\d.]/g, ''))} />
               {projList(org).length > 0 && <select className="sel jm-prj" style={{ flex: 1, minWidth: 120 }} aria-label="مشروع السطر" value={l.projectId || ''} onChange={e => jmUp(i, 'projectId', e.target.value)}><option value="">{jm.projectId ? 'مشروع القيد' : 'بلا مشروع'}</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select>}
               {deptOn(org) && <select className="sel jm-dept" style={{ flex: 1, minWidth: 110 }} aria-label="قسم السطر" data-jm-dept value={l.deptId || ''} onChange={e => jmUp(i, 'deptId', e.target.value)}><option value="">بلا قسم</option>{deptList(org, true).filter(d => d.active !== false || d.id === l.deptId).map(d => <option key={d.id} value={d.id}>{d.name}{d.active === false ? ' (موقوف)' : ''}</option>)}<option value={DEPT_SHARED}>مشترك</option></select>}
-              {JM.lineCc && !jm.opening && <select className="sel jm-br" style={{ flex: 1, minWidth: 140 }} aria-label="مركز تكلفة السطر" value={l.branchId || ''} onChange={e => jmUp(i, 'branchId', e.target.value)}>
+              {JM.lineCc && !jm.opening && <select className="sel jm-br" style={{ flex: 1, minWidth: 140 }} aria-label="مركز تكلفة السطر" disabled={!ccPL(l.code)} title={ccPL(l.code) ? undefined : 'سطور الأصول والالتزامات وحقوق الملكية تتبع فرع القيد'} value={ccPL(l.code) ? (l.branchId || '') : ''} onChange={e => jmUp(i, 'branchId', e.target.value)}>
                 <option value="">فرع القيد (افتراضي)</option><option value={CC_HQ}>المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                 {l.branchId && l.branchId !== CC_HQ && !(org.branches || []).some(b => b.id === l.branchId) && <option value={l.branchId}>فرع غير معرّف</option>}</select>}
               {JM.on && <input className="inp jm-memo" style={{ flex: 2, minWidth: 160 }} aria-label="بيان السطر" placeholder="بيان السطر (اختياري)" maxLength={200} value={l.memo || ''} onChange={e => jmUp(i, 'memo', e.target.value)} />}

@@ -3212,19 +3212,35 @@ const ccKey = (id, branches) => { const s = String(id || ''); if (!s || s === CC
 /** قائمة الاستبعاد الثابتة (§5.2): لا يُغيَّر مركزها بعد الترحيل */
 const CC_EXCL = ['9999', '5150', '5401', '5501', '5502', '5503', '5504', '5505', '5701', '5201', '5202', '5203', '5204', '5803', '5804'];
 const ccExcluded = (code) => CC_EXCL.includes(String(code || ''));
-/** تنظيف نص المستخدم (ش-2): محارف الاتجاه وصفرية العرض والتحكم، والأسطر مسافة، ثم ضغط المسافات */
+/** تنظيف نص المستخدم (ش-2): محارف الاتجاه وصفرية العرض والتحكم والمحارف المخفية (وسوم Unicode، الشرطة اللينة، علامة الحرف العربي…)،
+    والأسطر والمسافة غير الفاصلة مسافة، ثم ضغط المسافات */
 const memoClean = (s) => String(s == null ? '' : s)
-  .replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\u2060\uFEFF]/g, '')
-  .replace(/[\r\n\t\u2028\u2029]/g, ' ')
+  .replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\u2060-\u2064\uFEFF\u00AD\u061C\u180E\u{E0000}-\u{E007F}]/gu, '')
+  .replace(/[\r\n\t\u00A0\u2028\u2029]/g, ' ')
   .replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
   .replace(/ {2,}/g, ' ').trim();
-const _pmLast4 = (m) => '•••' + m.replace(/\D/g, '').slice(-4);
-/** إخفاء البيانات الشخصية (§4.4): الآيبان، الجوال، الهوية/الإقامة، البطاقات ⇒ ••• وآخر 4 أرقام */
-const piiMask = (s) => String(s == null ? '' : s)
-  .replace(/SA(?:[ ]?\d){22}(?!\d)/gi, _pmLast4)
-  .replace(/(?<![\d+])(?:\+9665|009665|9665|05)\d{8}(?!\d)/g, _pmLast4)
-  .replace(/(?<!\d)[12]\d{9}(?!\d)/g, _pmLast4)
-  .replace(/(?<!\d)(?:\d{13,19}|\d{4}(?:[ -]\d{4}){2}[ -]\d{1,7}|\d{4}[ -]\d{6}[ -]\d{5})(?!\d)/g, _pmLast4);
+/* إخفاء البيانات الشخصية (§4.4): الفحص على نسخة أرقامها لاتينية (العربية ٠–٩ والفارسية ۰–۹ والعريضة ０–９ — محرف بمحرف فلا تتغير المواضع)،
+   والاستبدال في النص الأصلي بـ••• وآخر 4 أرقام بخطها الأصلي. الفواصل المقبولة بين المجموعات [ .-] بأنماط محددة (لا تلتقط المبالغ والتواريخ).
+   الرقم الضريبي (15 رقمًا يبدأ بـ3 وينتهي بـ3) مستثنى بقرار المالك 2026-12-02، والسجل التجاري (10 أرقام تبدأ بـ1) يبقى مُخفى. */
+const _pmDigRx = /[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g;
+const _pmDig = (s) => s.replace(_pmDigRx, c => { const k = c.charCodeAt(0); return String.fromCharCode(48 + k - (k >= 0xFF10 ? 0xFF10 : k >= 0x06F0 ? 0x06F0 : 0x0660)); });
+const PII_RX = [
+  [/SA(?:[ .\-]{0,2}\d){22}(?!\d)/gi],                                                                   // الآيبان
+  [/(?<![\d+])(?:0|(?:\+|00)?966[ .\-]?)5\d[ .\-]?\d{3}[ .\-]?\d{4}(?!\d)/g],                              // الجوال
+  [/(?<!\d)[12](?:\d{9}| \d{3} \d{3} \d{3}|\d{3} \d{3} \d{3}|-\d{3}-\d{3}-\d{3})(?!\d)/g],               // الهوية/الإقامة (والسجل التجاري)
+  [/(?<!\d)(?:\d{13,19}|\d{4}(?:[ .\-]\d{4}){2}[ .\-]\d{1,7}|\d{4}[ .\-]\d{6}[ .\-]\d{5}|(?:\d{3}[ .\-]){4}\d{4})(?!\d)/g, (d) => /^3\d{13}3$/.test(d)]   // البطاقات — عدا الرقم الضريبي
+];
+const piiMask = (s) => {
+  let t = String(s == null ? '' : s);
+  for (const [rx, skip] of PII_RX) {
+    const n = _pmDig(t); let out = '', last = 0, m; rx.lastIndex = 0;
+    while ((m = rx.exec(n))) { const d = m[0].replace(/\D/g, ''); if (skip && skip(d)) continue;
+      const o = t.slice(m.index, m.index + m[0].length).match(/[0-9\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g) || [];
+      out += t.slice(last, m.index) + '•••' + o.slice(-4).join(''); last = m.index + m[0].length; }
+    t = out + t.slice(last);
+  }
+  return t;
+};
 const _clipCh = (s, n) => { const a = Array.from(s); return a.length > n ? a.slice(0, n).join('') : s; };
 /** نص بيان جاهز للحفظ أو للمحرك: تنظيف ثم إخفاء ثم اقتطاع (200 للسطر والمشتق، 300 لبيان القيد) */
 const memoFix = (s, n = 200) => _clipCh(piiMask(memoClean(s)), n);
@@ -3451,7 +3467,7 @@ function buildAccounting(org, ops) {
   const entries = [];
   const strictHal = finStrictOn(org);
   // v56.98 (§5.1): البيان المشتق (فئة ب) فقط والمفتاح on مشغّل — بعد التنظيف والإخفاء واقتطاع 200 حرف
-  const JM = jeMemoOf(org); const dmemo = (s) => { if (!JM.on || !s) return {}; const m = memoFix(s, 200); return m ? { memo: m } : {}; };
+  let ccIgnored = 0; const JM = jeMemoOf(org); const dmemo = (s) => { if (!JM.on || !s) return {}; const m = memoFix(s, 200); return m ? { memo: m } : {}; };
   const cvNote = {}; if (JM.on) (ops.cashVouchers || []).forEach(v => { if (v && v.id && v.note) cvNote['cv' + v.id] = v.note; });   // بيان السند لسداد/تحصيل الفواتير منه (§5.3 الصفان 10 و13)
   const L = (code, debit, credit) => ({ code, name: (accIx[code] || { name: code }).name, debit: debit || 0, credit: credit || 0 });
   const push = (e) => {
@@ -4065,8 +4081,10 @@ function buildAccounting(org, ops) {
       id: 'man:' + j.id, date: (j.date || '').slice(0, 10),
       title: j.title || 'قيد يدوي', src: j.opening ? 'قيد افتتاحي' : j.vatClose ? 'إقفال ضريبي' : j.vatPay ? 'سداد ضريبة' : (j.mizanSales ? 'مبيعات مستوردة' : 'قيد يدوي'),
       ref: j.by || '', manual: true, ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), ...(j.vat ? { vat: j.vat, reg: { k: j.vat.out || j.vat.netSales ? 's' : 'p', doc: 'مستورد من نظام سابق', party: j.title || '', net: (j.vat.netSales || 0) + (j.vat.netPurch || 0), vat: (j.vat.out || 0) + (j.vat.inn || 0), gross: (j.vat.netSales || 0) + (j.vat.netPurch || 0) + (j.vat.out || 0) + (j.vat.inn || 0) } } : {}),   // v28.5: قيد مبيعات مستورد يحمل أثره الضريبي لشاشة الضريبة
-      lines: (j.lines || []).map(l => { const lm = l.memo ? memoFix(l.memo, 200) : '';   // v56.98 (فئة أ): بيان السطر ومركزه الصريح متى وُجدا — الفرع يُحمل كما هو بلا إسقاط (ش2)
-        return { ...L(l.code, l.debit || 0, l.credit || 0), ...(l.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(l.branchId ? { branchId: String(l.branchId) } : {}) }; })   // v56.27 E4 قسم لكل سطر   // v47.4 مشروع لكل سطر
+      lines: (j.lines || []).map(l => { const lm = l.memo ? memoFix(l.memo, 200) : '';
+        // قرار المالك 2026-12-02: مركز السطر للإيراد والمصروف وحدهما — branchId على سطر أصل/التزام/حقوق ملكية يُتجاهل (يتبع فرع القيد) ويُعدّ في A.ccIgnored
+        const kd = l.branchId ? (accIx[l.code] || {}).kind : ''; if (l.branchId && kd !== 'rev' && kd !== 'exp') ccIgnored++;   // v56.98 (فئة أ): بيان السطر ومركزه الصريح متى وُجدا — الفرع يُحمل كما هو بلا إسقاط (ش2)
+        return { ...L(l.code, l.debit || 0, l.credit || 0), ...(l.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(l.branchId && (kd === 'rev' || kd === 'exp') ? { branchId: String(l.branchId) } : {}) }; })   // v56.27 E4 قسم لكل سطر   // v47.4 مشروع لكل سطر
     });
   });
 
@@ -4127,7 +4145,7 @@ function buildAccounting(org, ops) {
   const brSet = new Set((org.branches || []).map(b => b && b.id).filter(Boolean));
   const ccBad = entries.reduce((n, e) => n + e.lines.filter(l => l.branchId && l.branchId !== CC_HQ && !brSet.has(String(l.branchId))).length, 0);
   return {
-    accounts, entries: entries.slice().reverse(), cashCode, assetRows, ...(ccBad ? { ccBad } : {}), ...(CI.warn.length ? { ccInheritWarn: CI.warn } : {}),
+    accounts, entries: entries.slice().reverse(), cashCode, assetRows, ...(ccBad ? { ccBad } : {}), ...(ccIgnored ? { ccIgnored } : {}), ...(CI.warn.length ? { ccInheritWarn: CI.warn } : {}),
     totalDebit, totalCredit, unknownCodes: [...unknownCodes],
     balanced: (strictHal ? sum(entries, e => e.halDiff) === 0 : Math.abs(totalDebit - totalCredit) < 0.01) && entries.every(e => e.balanced),
     strictHal, halIssues: entries.filter(e => e.halDiff !== 0 || e.subHal > 0).length
@@ -15326,14 +15344,18 @@ function glLedger(A, code, opts = {}) {
   let open = 0, bal = 0, dr = 0, cr = 0; const rows = [];
   ents.forEach(e => {
     const d = String(e.date || ''); if (to && d > to) return;
-    const ls = (e.lines || []).filter(l => lineOk(l) && lbOk(e, l)); if (!ls.length) return;
+    const ls0 = (e.lines || []).filter(l => lineOk(l) && lbOk(e, l)); if (!ls0.length) return;
+    // v56.98 (مراجعة المحاسبة D): سطور الحساب نفسه بمراكز مختلفة في قيد واحد ⇒ صف لكل مركز (بترتيب أول ظهور) — قيد بمركز واحد صف واحد كما كان
+    const grp = new Map(); ls0.forEach(l => { const c = lnCc(e, l); if (!grp.has(c)) grp.set(c, []); grp.get(c).push(l); });
+    grp.forEach((ls, cc) => {
     const ld = ls.reduce((a, l) => a + (Number(l.debit) || 0), 0), lc = ls.reduce((a, l) => a + (Number(l.credit) || 0), 0);
     if (from && d < from) { open += nat * (ld - lc); return; }
     if (!rows.length) bal = open;
     bal += nat * (ld - lc); dr += ld; cr += lc;
     const other = [...new Set((e.lines || []).filter(l => !lineOk(l) && ((Number(l.debit) || 0) > 0) !== (ld > lc)).map(l => l.code))];
     const lm = ls.map(l => l.memo).filter(Boolean);
-    rows.push({ id: e.id, no: e.no, ...(e.fix ? { fix: e.fix } : {}), date: d, title: e.title, ...(e.memo ? { memo: e.memo } : {}), ...(lm.length ? { lmemo: lm.join(' / ') } : {}), src: e.src, ref: e.ref, branchId: lnCc(e, ls[0]), codes: [...new Set(ls.map(l => l.code))], against: other.slice(0, 3), debit: glR(ld), credit: glR(lc), bal: glR(bal) });
+    rows.push({ id: e.id, no: e.no, ...(e.fix ? { fix: e.fix } : {}), date: d, title: e.title, ...(e.memo ? { memo: e.memo } : {}), ...(lm.length ? { lmemo: lm.join(' / ') } : {}), src: e.src, ref: e.ref, branchId: cc, codes: [...new Set(ls.map(l => l.code))], against: other.slice(0, 3), debit: glR(ld), credit: glR(lc), bal: glR(bal), ...(grp.size > 1 ? { ccSplit: true } : {}) });
+    });
   });
   open = glR(open);
   return { acc, nat, open, rows, debit: glR(dr), credit: glR(cr), close: glR(rows.length ? bal : open), from, to };
@@ -18182,8 +18204,10 @@ const flNo = (year, n) => 'JV-' + year + '-' + String(n).padStart(6, '0');
 const flLines = (e) => (e.lines || []).map(l => [String(l.code), toHal(l.debit), toHal(l.credit), lnCc(e, l)]).filter(l => l[1] || l[2]);   // v56.98 (§6.5): فرع السطر — القديم = فرع القيد
 function flRecord(e, ver) {
   const L = flLines(e); const drH = L.reduce((a, l) => a + l[1], 0), crH = L.reduce((a, l) => a + l[2], 0);
+  // v56.98 (قرار المالك 2026-12-02): قيد فيه مركز سطر صريح يحفظ فرع القيد br (ويدخل البصمة) — القيود العادية سجلها وبصمتها كما هي حرفيًا
+  const ex = (e.lines || []).some(l => l && l.branchId), br = ex ? String(e.branchId || '') : null;
   return { date: String(e.date || ''), src: String(e.id || '').slice(0, 200), title: (String(e.title || '') + (e.src ? ' · ' + e.src : '')).slice(0, 300),
-    lines: JSON.stringify(L), drH, crH, digest: sha256Hex(JSON.stringify([String(e.date || ''), L])), ver: ver || 1 };
+    lines: JSON.stringify(L), drH, crH, digest: sha256Hex(JSON.stringify(ex ? [String(e.date || ''), L, br] : [String(e.date || ''), L])), ver: ver || 1, ...(ex ? { br } : {}) };
 }
 /** v56.10 (D2): القيد الافتتاحي (قرار المالك) — أرصدة الحسابات حتى اليوم السابق لتاريخ البداية من كل قيود المحرك،
  *  بالهللات؛ حسابات الإيرادات والمصروفات (غير الأصول والخصوم وحقوق الملكية) تُرحَّل صافيًا إلى الأرباح المبقاة 3201.
@@ -18228,7 +18252,7 @@ const flUnclassified = (A) => (A.entries || []).filter(e => String(e.date || '')
 function flReversalOf(r) {
   const L = JSON.parse(r.lines || '[]').map(l => [l[0], l[2], l[1], l[3]]);
   return { date: r.date, src: r.src, title: ('عكس ' + (r.no || '') + ' — ' + (r.title || '')).slice(0, 300), lines: JSON.stringify(L),
-    drH: L.reduce((a, l) => a + l[1], 0), crH: L.reduce((a, l) => a + l[2], 0), digest: sha256Hex(JSON.stringify([r.date, L])), ver: r.ver || 1, reversalOf: r.id };
+    drH: L.reduce((a, l) => a + l[1], 0), crH: L.reduce((a, l) => a + l[2], 0), digest: sha256Hex(JSON.stringify(typeof r.br === 'string' ? [r.date, L, r.br] : [r.date, L])), ver: r.ver || 1, reversalOf: r.id, ...(typeof r.br === 'string' ? { br: r.br } : {}) };   // v56.98: العكس يحمل فرع القيد المحفوظ
 }
 /** التصحيح (قرار المالك: لا تعديل للمرحّل): «مختلف» ⇒ عكس الأصل ثم قيد بالإصدار التالي؛ «زائد» (زال مصدره) ⇒ عكس فقط.
  *  الفترة المقفلة: لا تصحيح حتى يفتحها المدير (والخادم يرفضه) — تُعدّ في locked. */
@@ -18253,7 +18277,7 @@ const flDayBefore = (d) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(
 function flEntriesOf(recs) {
   return (recs || []).filter(r => r && r.lines && r.date).map(r => {
     let L = []; try { L = JSON.parse(r.lines) || []; } catch { L = []; }
-    const eb = (L[0] && L[0][3]) || '';   // v56.98 (§6.5): سطر بفرع يخالف فرع القيد يحمله صراحةً ('' ⇒ central) — القديم بلا تغيير
+    const eb = typeof r.br === 'string' ? r.br : ((L[0] && L[0][3]) || '');   // فرع القيد المحفوظ (قيود المراكز الصريحة)، وإلا فرع السطر الأول كالقديم   // v56.98 (§6.5): سطر بفرع يخالف فرع القيد يحمله صراحةً ('' ⇒ central) — القديم بلا تغيير
     const lines = L.map(l => ({ code: String(l[0]), debit: (Number(l[1]) || 0) / 100, credit: (Number(l[2]) || 0) / 100, ...(String(l[3] || '') !== eb ? { branchId: String(l[3] || '') || CC_HQ } : {}) }));
     const src = String(r.src || '');
     return { id: r.id, no: r.no, date: src.startsWith('open:') ? flDayBefore(FL_START) : r.date, title: r.title, src, ref: r.no, branchId: eb,
