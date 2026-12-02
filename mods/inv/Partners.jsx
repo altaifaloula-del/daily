@@ -231,6 +231,78 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
     say('حُذفت الحركة');
   };
 
+  // v56.97: نافذة إضافة/تعديل الكرت تُرسم في القائمة وفي صفحة الكرت معًا (كان زر «تعديل بيانات الكرت» في صفحة الكرت لا يفتح شيئًا)
+  const addPModal = addP ? (
+      <Modal title={addP.edit ? 'تعديل بيانات الكرت' : 'جهة اتصال جديدة'} icon={Users} onClose={() => setAddP(null)}
+        foot={<><button className="btn pri" onClick={saveCustomer}><Check size={14} />{addP.edit ? 'حفظ التعديلات' : 'حفظ الشريك'}</button>
+          <button className="btn gh" onClick={() => setAddP(null)}>إلغاء</button></>}>
+        {!addP.edit && (<>
+        <Field label="نوع الشريك">
+          <select className="sel" value={addP.type} onChange={e => setAddP({ ...addP, type: e.target.value })}>
+            <option value="customer">عميل (يدين لنا عادةً)</option>
+            <option value="supplier">مورد</option>
+            <option value="employee">موظف</option>
+          </select>
+        </Field>
+        <InfoNote t="إضافة الشركاء" style={{ fontSize: 10.5, color: 'var(--faint)', marginBottom: 8, marginTop: -4 }}>العميل والمورد يُسجَّلان في دفتر الشركاء، والموظف في سجل الموظفين (بفرع إلزامي) ويظهر هنا تلقائيًا.</InfoNote>
+        </>)}
+        <Field label="الاسم"><input className="inp" value={addP.name || ''} onChange={e => setAddP({ ...addP, name: e.target.value })} placeholder={addP.type === 'employee' ? 'اسم الموظف' : 'اسم الشريك أو الجهة'} /></Field>
+        {addP.type === 'employee' ? (<>
+          <div className="grid g2">
+            <Field label="الفرع (إلزامي)"><select className="sel" value={addP.branchId || ''} onChange={e => setAddP({ ...addP, branchId: e.target.value })}><option value="">— اختر —</option>{(org.branches || []).filter(b => b.isActive !== false).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+            <Field label="المسمى الوظيفي"><input className="inp" value={addP.cat || ''} onChange={e => setAddP({ ...addP, cat: e.target.value })} placeholder="كاشير، طباخ، محاسب…" /></Field>
+            <Field label="الجوال"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} value={addP.phone || ''} onChange={e => setAddP({ ...addP, phone: e.target.value })} /></Field>
+            <Field label="البريد الإلكتروني"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} type="email" value={addP.email || ''} onChange={e => setAddP({ ...addP, email: e.target.value })} /></Field>
+          </div>
+          <Field label="ملاحظات"><input className="inp" value={addP.notes || ''} onChange={e => setAddP({ ...addP, notes: e.target.value })} /></Field>
+          <InfoNote t="إضافة الشركاء" className="note">يُسجَّل في سجل الموظفين نفسه (الحضور والرواتب والسلف). الراتب والهوية والعقد تُكمَّل من «شؤون الموظفين ← البيانات الرئيسية».</InfoNote>
+        </>) : (<>
+        <div className="grid g2">
+          <Field label="التصنيف"><input className="inp" value={addP.cat || ''} onChange={e => setAddP({ ...addP, cat: e.target.value })} placeholder="مثال: عميل جملة" /></Field>
+          <Field label="الجوال"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} value={addP.phone || ''} onChange={e => setAddP({ ...addP, phone: e.target.value })} /></Field>
+          <Field label="الرقم الضريبي (15 رقمًا للمسجّل)"><input className="inp n" value={addP.tax || ''} onChange={e => setAddP({ ...addP, tax: e.target.value })} placeholder="3XXXXXXXXXXXX03" /></Field>
+          <Field label="مهلة السداد (يوم)"><input className="inp" inputMode="numeric" value={addP.terms || ''} onChange={e => setAddP({ ...addP, terms: e.target.value })} /></Field>
+          <Field label="الشخص المسؤول"><input className="inp" value={addP.contactPerson || ''} onChange={e => setAddP({ ...addP, contactPerson: e.target.value })} placeholder="اسم المندوب أو المحاسب" /></Field>
+          <Field label="جوال إضافي"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} value={addP.mobile2 || ''} onChange={e => setAddP({ ...addP, mobile2: e.target.value })} /></Field>
+          <Field label="البريد الإلكتروني"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} type="email" value={addP.email || ''} onChange={e => setAddP({ ...addP, email: e.target.value })} /></Field>
+          <Field label="السجل التجاري"><input className="inp n" value={addP.crNo || ''} onChange={e => setAddP({ ...addP, crNo: e.target.value })} /></Field>
+          {(addP.type || 'customer') === 'customer'
+            ? <Field label="حد الائتمان (ر.س)"><input className="inp n" inputMode="decimal" value={addP.creditLimit || ''} onChange={e => setAddP({ ...addP, creditLimit: e.target.value.replace(/[^\d.]/g, '') })} /></Field>
+            : <Field label="البنك"><input className="inp" value={addP.bankName || ''} onChange={e => setAddP({ ...addP, bankName: e.target.value })} /></Field>}
+        </div>
+        {addP.type === 'supplier' && (whtOn(org) || rcmOn(org) || addP.nonResident) && <div className="note" style={{ margin: '4px 0 8px' }} data-sup-wht>
+          <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}><input type="checkbox" aria-label="مورد غير مقيم" checked={!!addP.nonResident} onChange={e => setAddP({ ...addP, nonResident: e.target.checked })} />مورد غير مقيم ({whtOn(org) ? 'ضريبة الاستقطاع — يُسدَّد بسند صرف فقط' : 'الاحتساب العكسي'}{whtOn(org) && rcmOn(org) ? '، والاحتساب العكسي' : ''})</label>
+          {addP.nonResident && <div className="grid g2" style={{ marginTop: 6 }}>
+            <Field label="الدولة"><input className="inp" aria-label="دولة المورد" value={addP.country || ''} onChange={e => setAddP({ ...addP, country: e.target.value })} /></Field>
+            <Field label="نوع الاستقطاع الافتراضي (اختياري)"><select className="sel" aria-label="نوع الاستقطاع الافتراضي" value={addP.whtType || ''} onChange={e => setAddP({ ...addP, whtType: e.target.value })}><option value="">—</option>{whtTypes(org).map(t => <option key={t.id} value={t.id}>{t.name}{t.rate !== '' && t.rate != null ? ' — ' + t.rate + '%' : ''}{t.ok ? '' : ' (غير مؤكَّد)'}</option>)}</select></Field>
+          </div>}</div>}
+        {addP.type === 'supplier' && <Field label="الآيبان (للسداد بالتحويل)"><input className="inp n" style={{ direction: 'ltr', textAlign: 'right' }} value={addP.iban || ''} placeholder="SA…" onChange={e => setAddP({ ...addP, iban: e.target.value.toUpperCase().replace(/\s/g, '') })} /></Field>}
+        <Field label="ملاحظات"><input className="inp" value={addP.notes || ''} onChange={e => setAddP({ ...addP, notes: e.target.value })} /></Field>
+        <NationalAddressFields value={addP.na} legacy={addP.address} onChange={na => setAddP(a => ({ ...a, na }))} />
+        <Field label="العنوان القديم (نص حر) — يُستبدل بالحقول أعلاه" style={{ display: naHas(addP.na) || !addP.edit || !addP.address ? 'none' : undefined }}><input className="inp" value={addP.address || ''} onChange={e => setAddP({ ...addP, address: e.target.value })} placeholder="المدينة، الحي، الشارع، الرمز البريدي" /></Field>
+        <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer', marginTop: 4 }}>
+          <input type="checkbox" checked={!!addP.taxable} onChange={e => setAddP({ ...addP, taxable: e.target.checked })} />
+          خاضع لضريبة القيمة المضافة (مسجّل ضريبيًا)
+        </label>
+        {canPosCredit && (addP.type || 'customer') === 'customer' && !addP.isSup && <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: String(addP.tax || '').trim() ? 'not-allowed' : 'pointer', marginTop: 4, alignItems: 'flex-start' }}>
+          <input type="checkbox" aria-label="مؤهل للبيع الآجل من الكاشير" disabled={!!String(addP.tax || '').trim()} checked={!!addP.posCredit && !String(addP.tax || '').trim()} onChange={e => setAddP({ ...addP, posCredit: e.target.checked })} />
+          <span>مؤهل للبيع الآجل من الكاشير (نقطة البيع) — يلزم حد ائتمان أكبر من صفر.{String(addP.tax || '').trim() ? ' العميل المسجّل ضريبيًا لا يُباع له آجلًا من الكاشير — يُصدر له من «فواتير المبيعات».' : ' الفرع يرى اسم العميل فقط (لا الحد ولا الرصيد).'}</span>
+        </label>}
+        {!addP.edit && (
+        <div className="card" style={{ background: 'var(--ink)', padding: 12, marginTop: 6 }}>
+          <div className="lbl">رصيد افتتاحي (اختياري)</div>
+          <div className="grid g2">
+            <Field label="الجهة"><select className="sel" value={addP.openingSide} onChange={e => setAddP({ ...addP, openingSide: e.target.value })}>
+              <option value="debit">مدين — الطرف مدين لنا</option>
+              <option value="credit">دائن — نحن مدينون للطرف</option></select></Field>
+            <Field label="المبلغ"><MoneyField value={addP.opening || ''} onChange={v => setAddP({ ...addP, opening: v })} /></Field>
+          </div>
+        </div>
+        )}
+        </>)}
+      </Modal>
+  ) : null;
+
   // ===== كشف حساب شريك =====
   if (cur) {
     let run = 0, sdr = 0, scr = 0;
@@ -353,6 +425,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
           </div>
         </div>
         <div style={{ fontSize: 11, color: 'var(--faint)', lineHeight: 1.7 }}>الحركات المعلَّمة 🔒 مصدرها فواتير/إغلاقات/سلف — تُصحَّح من مصدرها للحفاظ على تطابق التدقيق. الحركات اليدوية فقط قابلة للحذف من هنا.</div>
+        {addPModal}
       </div>
     );
   }
@@ -435,76 +508,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
         </div>
       </div>
 
-      {addP && (
-        <Modal title={addP.edit ? 'تعديل بيانات الكرت' : 'جهة اتصال جديدة'} icon={Users} onClose={() => setAddP(null)}
-          foot={<><button className="btn pri" onClick={saveCustomer}><Check size={14} />{addP.edit ? 'حفظ التعديلات' : 'حفظ الشريك'}</button>
-            <button className="btn gh" onClick={() => setAddP(null)}>إلغاء</button></>}>
-          {!addP.edit && (<>
-          <Field label="نوع الشريك">
-            <select className="sel" value={addP.type} onChange={e => setAddP({ ...addP, type: e.target.value })}>
-              <option value="customer">عميل (يدين لنا عادةً)</option>
-              <option value="supplier">مورد</option>
-              <option value="employee">موظف</option>
-            </select>
-          </Field>
-          <InfoNote t="إضافة الشركاء" style={{ fontSize: 10.5, color: 'var(--faint)', marginBottom: 8, marginTop: -4 }}>العميل والمورد يُسجَّلان في دفتر الشركاء، والموظف في سجل الموظفين (بفرع إلزامي) ويظهر هنا تلقائيًا.</InfoNote>
-          </>)}
-          <Field label="الاسم"><input className="inp" value={addP.name || ''} onChange={e => setAddP({ ...addP, name: e.target.value })} placeholder={addP.type === 'employee' ? 'اسم الموظف' : 'اسم الشريك أو الجهة'} /></Field>
-          {addP.type === 'employee' ? (<>
-            <div className="grid g2">
-              <Field label="الفرع (إلزامي)"><select className="sel" value={addP.branchId || ''} onChange={e => setAddP({ ...addP, branchId: e.target.value })}><option value="">— اختر —</option>{(org.branches || []).filter(b => b.isActive !== false).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-              <Field label="المسمى الوظيفي"><input className="inp" value={addP.cat || ''} onChange={e => setAddP({ ...addP, cat: e.target.value })} placeholder="كاشير، طباخ، محاسب…" /></Field>
-              <Field label="الجوال"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} value={addP.phone || ''} onChange={e => setAddP({ ...addP, phone: e.target.value })} /></Field>
-              <Field label="البريد الإلكتروني"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} type="email" value={addP.email || ''} onChange={e => setAddP({ ...addP, email: e.target.value })} /></Field>
-            </div>
-            <Field label="ملاحظات"><input className="inp" value={addP.notes || ''} onChange={e => setAddP({ ...addP, notes: e.target.value })} /></Field>
-            <InfoNote t="إضافة الشركاء" className="note">يُسجَّل في سجل الموظفين نفسه (الحضور والرواتب والسلف). الراتب والهوية والعقد تُكمَّل من «شؤون الموظفين ← البيانات الرئيسية».</InfoNote>
-          </>) : (<>
-          <div className="grid g2">
-            <Field label="التصنيف"><input className="inp" value={addP.cat || ''} onChange={e => setAddP({ ...addP, cat: e.target.value })} placeholder="مثال: عميل جملة" /></Field>
-            <Field label="الجوال"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} value={addP.phone || ''} onChange={e => setAddP({ ...addP, phone: e.target.value })} /></Field>
-            <Field label="الرقم الضريبي (15 رقمًا للمسجّل)"><input className="inp n" value={addP.tax || ''} onChange={e => setAddP({ ...addP, tax: e.target.value })} placeholder="3XXXXXXXXXXXX03" /></Field>
-            <Field label="مهلة السداد (يوم)"><input className="inp" inputMode="numeric" value={addP.terms || ''} onChange={e => setAddP({ ...addP, terms: e.target.value })} /></Field>
-            <Field label="الشخص المسؤول"><input className="inp" value={addP.contactPerson || ''} onChange={e => setAddP({ ...addP, contactPerson: e.target.value })} placeholder="اسم المندوب أو المحاسب" /></Field>
-            <Field label="جوال إضافي"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} value={addP.mobile2 || ''} onChange={e => setAddP({ ...addP, mobile2: e.target.value })} /></Field>
-            <Field label="البريد الإلكتروني"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} type="email" value={addP.email || ''} onChange={e => setAddP({ ...addP, email: e.target.value })} /></Field>
-            <Field label="السجل التجاري"><input className="inp n" value={addP.crNo || ''} onChange={e => setAddP({ ...addP, crNo: e.target.value })} /></Field>
-            {(addP.type || 'customer') === 'customer'
-              ? <Field label="حد الائتمان (ر.س)"><input className="inp n" inputMode="decimal" value={addP.creditLimit || ''} onChange={e => setAddP({ ...addP, creditLimit: e.target.value.replace(/[^\d.]/g, '') })} /></Field>
-              : <Field label="البنك"><input className="inp" value={addP.bankName || ''} onChange={e => setAddP({ ...addP, bankName: e.target.value })} /></Field>}
-          </div>
-          {addP.type === 'supplier' && (whtOn(org) || rcmOn(org) || addP.nonResident) && <div className="note" style={{ margin: '4px 0 8px' }} data-sup-wht>
-            <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}><input type="checkbox" aria-label="مورد غير مقيم" checked={!!addP.nonResident} onChange={e => setAddP({ ...addP, nonResident: e.target.checked })} />مورد غير مقيم ({whtOn(org) ? 'ضريبة الاستقطاع — يُسدَّد بسند صرف فقط' : 'الاحتساب العكسي'}{whtOn(org) && rcmOn(org) ? '، والاحتساب العكسي' : ''})</label>
-            {addP.nonResident && <div className="grid g2" style={{ marginTop: 6 }}>
-              <Field label="الدولة"><input className="inp" aria-label="دولة المورد" value={addP.country || ''} onChange={e => setAddP({ ...addP, country: e.target.value })} /></Field>
-              <Field label="نوع الاستقطاع الافتراضي (اختياري)"><select className="sel" aria-label="نوع الاستقطاع الافتراضي" value={addP.whtType || ''} onChange={e => setAddP({ ...addP, whtType: e.target.value })}><option value="">—</option>{whtTypes(org).map(t => <option key={t.id} value={t.id}>{t.name}{t.rate !== '' && t.rate != null ? ' — ' + t.rate + '%' : ''}{t.ok ? '' : ' (غير مؤكَّد)'}</option>)}</select></Field>
-            </div>}</div>}
-          {addP.type === 'supplier' && <Field label="الآيبان (للسداد بالتحويل)"><input className="inp n" style={{ direction: 'ltr', textAlign: 'right' }} value={addP.iban || ''} placeholder="SA…" onChange={e => setAddP({ ...addP, iban: e.target.value.toUpperCase().replace(/\s/g, '') })} /></Field>}
-          <Field label="ملاحظات"><input className="inp" value={addP.notes || ''} onChange={e => setAddP({ ...addP, notes: e.target.value })} /></Field>
-          <NationalAddressFields value={addP.na} legacy={addP.address} onChange={na => setAddP(a => ({ ...a, na }))} />
-          <Field label="العنوان القديم (نص حر) — يُستبدل بالحقول أعلاه" style={{ display: naHas(addP.na) || !addP.edit || !addP.address ? 'none' : undefined }}><input className="inp" value={addP.address || ''} onChange={e => setAddP({ ...addP, address: e.target.value })} placeholder="المدينة، الحي، الشارع، الرمز البريدي" /></Field>
-          <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer', marginTop: 4 }}>
-            <input type="checkbox" checked={!!addP.taxable} onChange={e => setAddP({ ...addP, taxable: e.target.checked })} />
-            خاضع لضريبة القيمة المضافة (مسجّل ضريبيًا)
-          </label>
-          {canPosCredit && (addP.type || 'customer') === 'customer' && !addP.isSup && <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: String(addP.tax || '').trim() ? 'not-allowed' : 'pointer', marginTop: 4, alignItems: 'flex-start' }}>
-            <input type="checkbox" aria-label="مؤهل للبيع الآجل من الكاشير" disabled={!!String(addP.tax || '').trim()} checked={!!addP.posCredit && !String(addP.tax || '').trim()} onChange={e => setAddP({ ...addP, posCredit: e.target.checked })} />
-            <span>مؤهل للبيع الآجل من الكاشير (نقطة البيع) — يلزم حد ائتمان أكبر من صفر.{String(addP.tax || '').trim() ? ' العميل المسجّل ضريبيًا لا يُباع له آجلًا من الكاشير — يُصدر له من «فواتير المبيعات».' : ' الفرع يرى اسم العميل فقط (لا الحد ولا الرصيد).'}</span>
-          </label>}
-          {!addP.edit && (
-          <div className="card" style={{ background: 'var(--ink)', padding: 12, marginTop: 6 }}>
-            <div className="lbl">رصيد افتتاحي (اختياري)</div>
-            <div className="grid g2">
-              <Field label="الجهة"><select className="sel" value={addP.openingSide} onChange={e => setAddP({ ...addP, openingSide: e.target.value })}>
-                <option value="debit">مدين — الطرف مدين لنا</option>
-                <option value="credit">دائن — نحن مدينون للطرف</option></select></Field>
-              <Field label="المبلغ"><MoneyField value={addP.opening || ''} onChange={v => setAddP({ ...addP, opening: v })} /></Field>
-            </div>
-          </div>
-          )}
-          </>)}
-        </Modal>
-      )}
+      {addPModal}
     </div>
   );
 }

@@ -8840,3 +8840,28 @@ test('v56.95 لقطات بطاقة رصيد المورد: الشكلان × عر
     if (shell) await sbShellPick(p, 'اللحوم'); else await sbLegacyPick(p, 'اللحوم'); await p.screenshot({ path: path.join(D, 'before-flag-off-' + (shell ? 'shell' : 'legacy') + '-desktop-1440-ar-light.png') }); await ctx.close(); }
   assert.deepEqual(bad, [], bad.join('\n'));
 });
+
+/* v56.97 — بلاغ المالك: زر «تعديل بيانات الكرت» في صفحة كرت المورد/العميل لا يفتح شيئًا (النافذة كانت تُرسم في القائمة فقط) */
+test('v56.97 جهات الاتصال: «تعديل بيانات الكرت» من صفحة الكرت يفتح النافذة ويحفظ — للمورد والعميل، وعلى الجوال', async () => {
+  for (const [opt, tag] of [[{ viewport: { width: 1440, height: 1000 } }, 'desk'], [{ ...devices['iPhone 13'] }, 'mob']]) {
+    const { p, errs, ctx } = await open(opt, 'live/Partners/admin');
+    await p.evaluate(() => window.setOrg(g => ({ ...g, partners: [...(g.partners || []).filter(x => x.id !== 'cx97'), { id: 'cx97', key: 'cust:cx97', name: 'عميل الاختبار ٩٧', type: 'customer' }] }))); await p.waitForTimeout(300);
+    for (const [name, isSup] of [['مؤسسة اللحوم الطازجة للتجارة', true], ['عميل الاختبار ٩٧', false]]) {
+      await p.locator('tr', { hasText: name }).first().locator('td').first().click(); await p.waitForTimeout(400);
+      await p.locator('button', { hasText: 'تعديل بيانات الكرت' }).click(); await p.waitForTimeout(300);
+      const dlg = p.locator('.modal', { hasText: 'تعديل بيانات الكرت' });
+      assert.equal(await dlg.count(), 1, name + ': النافذة فُتحت من صفحة الكرت');
+      assert.equal(await dlg.locator('input.inp').first().inputValue(), name, name + ': الاسم معبّأ');
+      const phone = isSup ? '0500000097' : '0500000098';
+      await dlg.locator('label, .fld', { hasText: 'الجوال' }).first().locator('input').fill(phone);
+      if (tag === 'mob') { const b = await dlg.boundingBox(); assert.ok(b && b.width <= 390 + 1, 'النافذة ضمن عرض الجوال'); }
+      await p.locator('button', { hasText: 'حفظ التعديلات' }).click(); await p.waitForTimeout(400);
+      assert.equal(await p.locator('.modal', { hasText: 'تعديل بيانات الكرت' }).count(), 0, name + ': أُغلقت بعد الحفظ');
+      const got = await p.evaluate(([n, s]) => ((s ? window.curOrg.suppliers : window.curOrg.partners).find(x => x.name === n) || {}).phone, [name, isSup]);
+      assert.equal(got, phone, name + ': حُفظ الجوال');
+      assert.equal(await p.locator('button', { hasText: 'تعديل بيانات الكرت' }).count(), 1, name + ': بقي في صفحة الكرت');
+      await p.locator('button', { hasText: 'رجوع إلى جهات الاتصال' }).click(); await p.waitForTimeout(300);
+    }
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
