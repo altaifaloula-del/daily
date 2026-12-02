@@ -3202,7 +3202,7 @@ function branchAcctRows(org, table) {
    • البيانات القديمة بلا الحقول: مخرجات المحرك والتقارير كما هي حرفيًا.
    ============================================================ */
 const CC_HQ = 'central';   // «المركز الرئيسي» صراحةً على السطر — الغياب = وراثة فرع القيد
-const jeMemoOf = (org) => { const j = (org && org.jeMemo) || {}; return { on: !!j.on, lineCc: !!j.lineCc, postEdit: !!j.postEdit }; };
+const jeMemoOf = (org) => { const j = (org && org.jeMemo) || {}; return { on: j.on === true, lineCc: j.lineCc === true, postEdit: j.postEdit === true }; };   // true صريحة فقط (لا '1' ولا 'true')
 /** مركز السطر الفعّال: '' = المركز الرئيسي */
 const lnCc = (e, l) => (l && l.branchId === CC_HQ) ? '' : String((l && l.branchId) || (e && e.branchId) || '');
 /** وصف القيد للعرض: العنوان الأصلي لا يُستبدل أبدًا */
