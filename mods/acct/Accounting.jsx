@@ -42,7 +42,8 @@ import { shellApp } from '../../ui-shell.js';   // v56.92 «واجهة العم�
 import { AcctTopMenu } from '../shell/ShellHub.jsx';
 import { JeApp } from '../shell/JeApp.jsx';
 import { roleHasTab } from '../../App.jsx';
-import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
+import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';   // v56.98 واجهة المرحلة 1 (org.jeMemo، معطّل افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctIntent, pulse, shellNav }) {
   // v56.92: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + «القيود اليدوية» بالواجهة الجديدة (قسم jm)؛ وإلا كما كان حرفيًا
@@ -114,6 +115,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   useEffect(() => { if (view === 'mclose') { setFrom(mcMonth + '-01'); setTo(mcLastDay(mcMonth)); } }, [view, mcMonth]);
 
   const A = useMemo(() => buildAccounting(org, ops), [org, ops]);
+  // v56.98 (§11، §13): البيان ومركز التكلفة لكل سطر — المفتاح مطفأ ⇒ العرض والإدخال كما كانا حرفيًا
+  const JM = jeMemoOf(org);
+  const dsc = (e) => (JM.on ? jeDesc(e) : (e && e.title) || '');   // «العنوان الأصلي — البيان» (العنوان لا يُستبدل أبدًا)
+  const brNm = (id) => !id ? 'المركز الرئيسي' : (((org.branches || []).find(b => b.id === id) || {}).name || 'فرع غير معرّف');
+  const lnMemoTxt = (e) => (e.lines || []).map(l => l.memo || '').filter(Boolean).join(' ');
   // v56.14 (D4 — قرار المالك): ميزان المراجعة والقوائم المالية من الدفتر المخزّن متى فُعّلت القراءة وكانت الفترة من بداية الدفتر فما بعد
   const flRead = flReadOn(org); const [flRecs, setFlRecs] = useState(null);
   useEffect(() => { if (!flRead) { setFlRecs(null); return; } let dead = false; flLoad().then(r => { if (!dead) setFlRecs(r == null ? { err: 'خارج Firestore' } : r); }); return () => { dead = true; }; }, [flRead]);
@@ -133,7 +139,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
 
   const entries = A.entries.filter(e =>
     (!month || (e.date || '').startsWith(month)) &&
-    (!q.trim() || (e.title + ' ' + e.no + ' ' + (e.fix || '') + ' ' + (e.ref || '') + ' ' + (e.src || '')).includes(q.trim()))
+    (!q.trim() || (e.title + ' ' + e.no + ' ' + (e.fix || '') + ' ' + (e.ref || '') + ' ' + (e.src || '') + (JM.on ? ' ' + (e.memo || '') + ' ' + lnMemoTxt(e) : '')).includes(q.trim()))
   );
   const kinds = ['asset', 'liab', 'equity', 'rev', 'exp'];
   const srcBadge = (s) => s === 'إغلاق وردية' ? 'b-mint'
@@ -875,6 +881,18 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const ccAgg = ccA.m;   // accCode -> centerId -> {debit, credit}
   const ccUnkOn = Object.values(ccAgg).some(x => x._unk && Math.abs(x._unk.debit - x._unk.credit) > 0.004);
   const centers = [...(org.branches || []).map(b => ({ id: b.id, ar: b.name })), { id: 'central', ar: 'المركز الرئيسي' }, ...(ccUnkOn ? [{ id: '_unk', ar: 'فرع غير معرّف' }] : [])];
+  // v56.98 (§6.3): عدد سطور الفروع غير المعرّفة للتنبيه تحت التقرير · (§6.4): فرق التوزيع لكل مركز بين فرع السطر وفرع القيد (الإيراد والمصروف)
+  const ccUnkN = ccUnkOn ? ccA.unk : 0;
+  const ccShift = useMemo(() => { const kd = {}; A.accounts.forEach(a => { kd[a.code] = a.kind; }); return ccShiftOf(fsEntries, (c) => kd[c]); }, [fsEntries, A.accounts]);
+  // عزل LTR (LRI…PDI) حول المبلغ بإشارته فلا تنقلب في RTL
+  const ccShiftTxt = (() => { const ks = Object.keys(ccShift); if (!ks.length) return '';
+    const sg = (v) => '\u2066' + (v < 0 ? '−' : '+') + money(Math.abs(v)) + '\u2069'; const seg = (kd, lb) => { const xs = ks.filter(b => Math.abs(ccShift[b][kd]) >= 0.005); return xs.length ? lb + ': ' + xs.map(b => brNm(b) + ' ' + sg(ccShift[b][kd])).join('، ') : ''; };
+    return [seg('rev', 'الإيرادات'), seg('exp', 'المصروفات')].filter(Boolean).join(' · '); })();
+  const ccShiftNote = ccShiftTxt ? <div className="card" data-ccshift style={{ padding: '8px 12px', fontSize: 12, borderInlineStart: '3px solid var(--amber)', color: 'var(--amber)' }}>
+    <span>قيود موزّعة على أكثر من مركز —</span>{' '}
+    {[['rev', 'الإيرادات'], ['exp', 'المصروفات']].map(([kd, lb]) => { const xs = Object.keys(ccShift).filter(b => Math.abs(ccShift[b][kd]) >= 0.005); if (!xs.length) return null;
+      return <span key={kd} data-ccshift-k={kd} style={{ marginInlineEnd: 6 }}><span>{lb}</span>{': '}{xs.map((b, i) => <React.Fragment key={b}>{i ? (isEn() ? ', ' : '، ') : ''}<bdi>{brNm(b)}</bdi>{' '}<bdi dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }} data-ccshift-v={b}>{(ccShift[b][kd] < 0 ? '−' : '+') + money(Math.abs(ccShift[b][kd]))}</bdi></React.Fragment>)}</span>; })}
+    <span>الميزان بفرع القيد، وقائمة الدخل ومراكز التكلفة بفرع السطر.</span></div> : null;   // أجزاء نصية مستقلة (ترجمة بالقاموس) والمبلغ بإشارته معزول LTR
   const ccVal = (a, cid) => {
     const x = (ccAgg[a.code] || {})[cid] || { debit: 0, credit: 0 };
     return Math.round(((a.kind === 'asset' || a.kind === 'exp') ? x.debit - x.credit : x.credit - x.debit) * 100) / 100;
@@ -953,6 +971,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       <tr class="tot"><td colspan="${centers.length + 2}">الإيرادات</td></tr>${revRows}
       <tr class="tot"><td colspan="${centers.length + 2}">المصروفات</td></tr>${expRows}
       <tr class="tot"><td>صافي كل مركز</td>${centers.map(c => `<td class="n ${ccNet(c.id) < 0 ? 'neg' : ''}">${ccNet(c.id) < 0 ? '(' + money(-ccNet(c.id)) + ')' : money(ccNet(c.id))}</td>`).join('')}<td class="n">${money(sum(centers, c => ccNet(c.id)))}</td></tr></tbody></table>
+      ${ccUnkN ? '<div class="box">سطور بفرع غير معرّف: ' + _xe(ccUnkN) + ' — راجعها</div>' : ''}${ccShiftTxt ? '<div class="box">قيود موزّعة على أكثر من مركز — ' + _xe(ccShiftTxt) + '. الميزان بفرع القيد، وقائمة الدخل ومراكز التكلفة بفرع السطر.</div>' : ''}
       ${ccCfg.enabled && ccReady ? `<h1 style="font-size:14px;margin:14px 0 4px">توزيع مصروفات المركز على الفروع — ${ccBasis === 'manual' ? 'نسب يدوية' : 'بنسبة المبيعات'}</h1>
       <table><thead><tr><th>الفرع</th><th>مبيعاته</th><th>نسبته</th><th>حصته من مصروفات المركز</th><th>صافيه المباشر</th><th>صافيه بعد التحميل</th></tr></thead><tbody>
       ${(org.branches || []).map(b => `<tr><td>${_xe(b.name)}</td><td class="n">${money(branchRev[b.id] || 0)}</td><td class="n">${shareOf(b.id)}%</td><td class="n neg">(${money(allocOf[b.id] || 0)})</td><td class="n">${money(ccNet(b.id))}</td><td class="n">${money(netAfter(b.id))}</td></tr>`).join('')}
@@ -961,7 +980,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const printJR = () => {
     const list = entries.slice(0, 300);
-    const rows = list.map(e => `<tr><td class="n">${_xe(e.no ?? '')}</td><td class="n">${_xe(e.date ?? '')}</td><td>${_xe(e.title ?? '')}</td><td>${_xe(e.manual ? e.src : 'تلقائي · ' + e.src)}</td><td class="n">${money(e.debit)}</td></tr>`).join('');
+    const rows = list.map(e => `<tr><td class="n">${_xe(e.no ?? '')}</td><td class="n">${_xe(e.date ?? '')}</td><td>${_xe(e.title ?? '')}${JM.on && e.memo ? _xe(' — ' + e.memo) : ''}</td><td>${_xe(e.manual ? e.src : 'تلقائي · ' + e.src)}</td><td class="n">${money(e.debit)}</td></tr>`).join('');
     printA4(org, 'دفتر اليومية', periodSub + (month ? ' · شهر ' + month : '') + (q.trim() ? ' · بحث: ' + q.trim() : '') + ' · ' + list.length + ' قيدًا',
       `<table><thead><tr><th>رقم</th><th>التاريخ</th><th>البيان</th><th>المصدر</th><th>المبلغ</th></tr></thead><tbody>${rows}
       <tr class="tot"><td colspan="4">إجمالي القيود المعروضة</td><td class="n">${money(sum(list, e => e.debit))}</td></tr></tbody></table>
@@ -1125,16 +1144,21 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     jm.lines.every(l => !((Number(l.debit) || 0) && (Number(l.credit) || 0))) &&
     jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0).length >= 2;
   // v47.8 — نسخة مطابقة من قيد يدوي (تاريخ اليوم، تُراجع ثم تُحفظ كقيد جديد)
+  // v56.98 (§5.5، §11.1): النسخ والتعديل من القيد الفعّال (jeEffLines) فيحملان بيان السطر ومركزه — والقديم بلا الحقلين كما كان
+  const jmLn = (l) => ({ code: l.code, debit: l.debit ? String(l.debit) : '', credit: l.credit ? String(l.credit) : '', projectId: l.projectId || '', deptId: l.deptId || '', ...(l.memo ? { memo: l.memo } : {}), ...(l.branchId ? { branchId: String(l.branchId) } : {}) });
   const copyJm = (j) => setJm({ date: today(), title: j.title || '', opening: false, branchId: j.branchId || '', projectId: j.projectId || '', copyOf: j.id,
-    lines: (j.lines || []).map(l => ({ code: l.code, debit: l.debit ? String(l.debit) : '', credit: l.credit ? String(l.credit) : '', projectId: l.projectId || '', deptId: l.deptId || '' })) });
+    lines: jeEffLines(A, j).map(jmLn) });
   const jmMove = (a, b) => setJm(m => ({ ...m, lines: moveIdx(m.lines, a, b) }));
+  // v56.98: مركز سطر صريح ليس فرعًا معرّفًا ولا المركز الرئيسي ⇒ رقم السطر (يُمنع حفظه من النموذج)، وتنبيه الإخفاء حين يغيّر piiMask النص
+  const jmCcBad = (m) => { if (!m || m.opening) return 0; const ok = new Set([CC_HQ, ...(org.branches || []).map(b => b.id)]); const i = (m.lines || []).findIndex(l => l.branchId && !ok.has(String(l.branchId)) && l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0); return i < 0 ? 0 : i + 1; };
+  const piiHit = (t) => { const c = memoClean(t); return !!c && piiMask(c) !== c; };
   // v51.9 — تعديل القيد اليدوي بصلاحية شخصية يحددها المسؤول: المعلّق يُستبدل، والمرحّل يُصحَّح بقيد عكسي + قيد جديد (لا يُمسح أثره)
   const jeEditable = (j) => !!j && !j.vatClose && !j.vatPay && !j.vatUndo && !j.closing && !j.reverses && !j.recurTplOnly && j.status !== 'rejected'
     && !(ops.journalManual || []).some(x => x.reverses === j.id && x.status !== 'rejected') && canEditRec(me, 'je', j);
   const editJm = (j) => { if (!jeEditable(j)) return say('لا تملك صلاحية تعديل هذا القيد', 'no');
     const lockedDate = periodLocked(org, j.date);
     setJm({ date: lockedDate ? today() : j.date, title: j.title || '', opening: !!j.opening, branchId: j.branchId || '', projectId: j.projectId || '', editOf: j.id, editPosted: j.status === 'posted',
-      lines: (j.lines || []).map(l => ({ code: l.code, debit: l.debit ? String(l.debit) : '', credit: l.credit ? String(l.credit) : '', projectId: l.projectId || '', deptId: l.deptId || '' })) });
+      lines: jeEffLines(A, j).map(jmLn) });
     if (lockedDate) say('فترة القيد مقفلة — يُسجَّل التصحيح بتاريخ اليوم', 'no'); };
   // v47.8 — القيود الدورية: قالب يُكرَّر حسب الدورية؛ المستحق منها يُنشأ بضغطة (لا ترحيل خفي بلا علم المستخدم)
   const recurs = ops.jeRecurring || [];
@@ -1155,15 +1179,17 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
     if (jm.recur && jm.recurEnd && jm.recurEnd < (jm.date || today())) return say('تاريخ انتهاء التكرار قبل تاريخ القيد', 'no');
     if (!jmOk) return say('القيد غير مكتمل — اختر الحسابات وتأكد أن مجموع المدين يساوي الدائن', 'no');
+    { const bad = jmCcBad(jm); if (bad) return say('مركز تكلفة السطر ' + bad + ' غير معرّف — اختر فرعًا أو المركز الرئيسي', 'no'); }   // v56.98 (§5.1): لا يُحفظ مركز غير معرّف من النموذج
     { const ww = whtSettleWarn(org, { lines: (jm.lines || []).map(l => ({ code: l.code, debit: Number(l.debit) || 0 })) }); if (ww && !window.confirm(ww + '\n\nمتابعة حفظ القيد؟')) return; }   // v56.51 (2-ج) تحذير لا منع
     const direct = jeOwner(me);   // v47.1: قيد المالك يُرحَّل مباشرة، وغيره ينتظر اعتماد المحاسب أو المالك
     const rec = {
-      id: uid('jm'), date: jm.date || today(), title: jm.title.trim() || (jm.opening ? 'قيد افتتاحي' : 'قيد يدوي'),
+      id: uid('jm'), date: jm.date || today(), title: (JM.on ? memoFix(jm.title, 300) : jm.title.trim()) || (jm.opening ? 'قيد افتتاحي' : 'قيد يدوي'),   // v56.98 (§4.4): بيان القيد بالتنظيف والإخفاء والمفتاح مشغّل
       opening: !!jm.opening, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}),
       ...(jm.branchId ? { branchId: jm.branchId } : {}), ...(jm.projectId ? { projectId: jm.projectId } : {}),   // v47.4 مركز التكلفة (الفرع) والمشروع
       lines: jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0)
-        .map(l => ({ code: l.code, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, ...(l.projectId && l.projectId !== jm.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}) }))
+        .map(l => { const lm = l.memo ? memoFix(l.memo, 200) : ''; const lb = jm.opening ? '' : String(l.branchId || '');   // v56.98 (فئة أ): بيان السطر بعد التنظيف والإخفاء (≤ 200) ومركزه الصريح — الغياب = وراثة فرع القيد
+          return { code: l.code, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, ...(l.projectId && l.projectId !== jm.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(lb ? { branchId: lb } : {}) }; })
     };
     const tpl = jm.recur ? { id: uid('jr'), title: rec.title, every: jm.recurEvery || 'm', day: Number(rec.date.slice(8, 10)), next: recurNext(rec.date, jm.recurEvery || 'm', Number(rec.date.slice(8, 10))),
       ...(jm.recurEnd ? { end: jm.recurEnd } : {}), active: true, lines: rec.lines, ...(rec.branchId ? { branchId: rec.branchId } : {}), ...(rec.projectId ? { projectId: rec.projectId } : {}), by: me?.name || '', at: nowISO() } : null;
@@ -1335,10 +1361,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const kindAr = { asset: 'أصول', liab: 'خصوم', equity: 'حقوق ملكية', rev: 'إيرادات', exp: 'مصروفات' };
   const expTag = (from || to) ? ((from || 'البداية') + '_' + (to || today())) : ('حتى_' + today());
   const journalRows = () => {
-    const rows = [['رقم القيد', 'التاريخ', 'البيان', 'المصدر', 'رمز الحساب', 'اسم الحساب', 'مدين', 'دائن']];
+    // v56.98 (§11.3): والمفتاح مشغّل — البيان «العنوان — البيان»، وبعد «اسم الحساب» «بيان السطر» و«مركز التكلفة»؛ والمفتاح مطفأ: 8 أعمدة كما هي
+    const ex = JM.on;
+    const rows = [['رقم القيد', 'التاريخ', 'البيان', 'المصدر', 'رمز الحساب', 'اسم الحساب', ...(ex ? ['بيان السطر', 'مركز التكلفة'] : []), 'مدين', 'دائن']];
     tbEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || ''))
-      .forEach(e => e.lines.forEach(l => rows.push([e.no, e.date, e.title, e.src, l.code, l.name, l.debit || '', l.credit || ''])));
-    rows.push(['', '', '', '', '', 'الإجمالي', Math.round(tbD * 100) / 100, Math.round(tbC * 100) / 100]);
+      .forEach(e => e.lines.forEach(l => rows.push([e.no, e.date, dsc(e), e.src, l.code, l.name, ...(ex ? [l.memo || '', brNm(lnCc(e, l))] : []), l.debit || '', l.credit || ''])));
+    rows.push(['', '', '', '', '', 'الإجمالي', ...(ex ? ['', ''] : []), Math.round(tbD * 100) / 100, Math.round(tbC * 100) / 100]);
     return rows;
   };
   const tbRows = () => {
@@ -1393,8 +1421,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const rptPer = (from || to) ? ((from || '…') + ' ← ' + (to || '…')) : 'كل الفترات';
   const xlRpt = (base, spec) => { try { dlBlob(base + '_' + expTag + '.xlsx', makeRptXlsx(org, spec)); } catch (e) { say('تعذّر توليد Excel', 'no'); } };
   const xlJournal = () => xlRpt('دفتر_اليومية', { id: 'journal', title: 'دفتر اليومية', sub: rptPer, meta: rptMeta, filters: bfLabel ? [['الفرع', bfLabel]] : [],
-    columns: [{ key: 'no', label: 'رقم القيد', w: 10 }, { key: 'date', label: 'التاريخ', type: 'date' }, { key: 'title', label: 'البيان', w: 34 }, { key: 'src', label: 'المصدر', w: 16 }, { key: 'code', label: 'رمز الحساب', w: 10 }, { key: 'name', label: 'اسم الحساب', w: 26 }, { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }],
-    rows: tbEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || '')).flatMap(e => e.lines.map(l => ({ no: e.no, date: e.date, title: e.title, src: e.src, code: l.code, name: l.name, debit: l.debit || null, credit: l.credit || null }))) });
+    columns: [{ key: 'no', label: 'رقم القيد', w: 10 }, { key: 'date', label: 'التاريخ', type: 'date' }, { key: 'title', label: 'البيان', w: 34 }, { key: 'src', label: 'المصدر', w: 16 }, { key: 'code', label: 'رمز الحساب', w: 10 }, { key: 'name', label: 'اسم الحساب', w: 26 },
+      ...(JM.on ? [{ key: 'lmemo', label: 'بيان السطر', w: 28 }, { key: 'cc', label: 'مركز التكلفة', w: 16 }] : []), { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }],
+    rows: tbEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || '')).flatMap(e => e.lines.map(l => ({ no: e.no, date: e.date, title: dsc(e), src: e.src, code: l.code, name: l.name, ...(JM.on ? { lmemo: l.memo || '', cc: brNm(lnCc(e, l)) } : {}), debit: l.debit || null, credit: l.credit || null }))) });
   const xlTB = () => xlRpt('ميزان_المراجعة', { id: 'tb', title: 'ميزان المراجعة', sub: rptPer, meta: rptMeta, filters: bfLabel ? [['الفرع', bfLabel]] : [],
     columns: [{ key: 'code', label: 'رمز الحساب', w: 10 }, { key: 'name', label: 'اسم الحساب', w: 32 }, { key: 'kind', label: 'النوع', w: 12 }, { key: 'open', label: 'رصيد أول المدة', type: 'money' }, { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }, { key: 'close', label: 'رصيد آخر المدة', type: 'money' }],
     rows: A.accounts.filter(tbShow).map(a => { const x = tbMov(a); return { code: a.code, name: a.name, kind: kindAr[a.kind] || a.kind, open: Math.round(tbOpen(a) * 100) / 100, debit: Math.round(x.debit * 100) / 100, credit: Math.round(x.credit * 100) / 100, close: tbClose(a) }; }),
@@ -1624,7 +1653,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         <div className="card"><div className="empty">لا توجد أقسام محاسبة متاحة لحسابك حاليًا — تواصل مع مدير النظام لتخصيص الأقسام من «ظهور التطبيقات للمستخدمين».</div></div>
       )}
 
-      {shellRec && viewOK('jm') && <JeApp me={me} pulse={pulse} list={ops.journalManual || []} noOf={(j) => jeNo[j.id]} accName={(c) => accNm[c]} brName={(id) => ((org.branches || []).find(b => b.id === id) || {}).name}
+      {shellRec && viewOK('jm') && <JeApp jm={JM} me={me} pulse={pulse} list={ops.journalManual || []} noOf={(j) => jeNo[j.id]} accName={(c) => accNm[c]} brName={(id) => ((org.branches || []).find(b => b.id === id) || {}).name}
         locked={(d) => periodLocked(org, d)} wfOf={(j) => (jeWfOn ? wfState(org, 'je', j, jeAmt(j)) : null)} acts={jeActs} onNew={canPost ? newJm : null} canAudit={canAudit}
         more={canPost ? [pendJe.length > 0 && { ar: 'قيود بانتظار الاعتماد (' + pendJe.length + ')', en: 'Entries awaiting approval (' + pendJe.length + ')', icon: ClipboardCheck, onClick: () => setJePend(true), data: 'data-shv-jepend' },
           recDue.length > 0 && { ar: 'إنشاء القيود الدورية المستحقة (' + sum(recDue, x => x.dates.length) + ')', en: 'Create due recurring entries (' + sum(recDue, x => x.dates.length) + ')', icon: RotateCcw, onClick: runRecurring, data: 'data-shv-recdue' },
@@ -1649,7 +1678,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     <tr onClick={() => setOpen(o => ({ ...o, [e.id]: !o[e.id] }))} style={{ cursor: 'pointer' }}>
                       <td className="num" style={{ fontSize: 11, whiteSpace: 'nowrap' }}><DocLink to={{ e: e.id }} title="استعراض القيد">{e.no}</DocLink>{e.fix && <div data-fixno style={{ fontSize: 9.5, color: 'var(--gold, #B8862B)' }}>{e.fix}</div>}</td>
                       <td className="num" style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{e.date}{periodLocked(org, e.date) ? ' 🔒' : ''}</td>
-                      <td style={{ fontSize: 12.5 }}>{e.title}
+                      <td style={{ fontSize: 12.5 }}>{JM.on ? <bdi data-je-desc>{dsc(e)}</bdi> : e.title}
                         {!e.balanced && <span className="badge b-rose" style={{ marginInlineStart: 6 }}>غير متوازن!</span>}</td>
                       <td><span className={'badge ' + srcBadge(e.src)} style={{ fontSize: 9.5 }}>{e.manual ? '' : 'تلقائي · '}{e.src}</span></td>
                       <td className="num" style={{ textAlign: 'end', fontWeight: 600 }}>{money(e.debit)}</td>
@@ -1657,23 +1686,26 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     {open[e.id] && (
                       <tr><td colSpan={5} style={{ padding: 0 }}>
                         <div style={{ background: 'var(--ink)', border: '1px solid var(--line-g)', borderRadius: 10, margin: '4px 2px 10px', padding: 12 }}>
-                          <table className="tb" style={{ fontSize: 12 }}>
-                            <thead><tr><th>الحساب</th><th style={{ textAlign: 'end' }}>مدين</th><th style={{ textAlign: 'end' }}>دائن</th></tr></thead>
+                          {(() => { const mC = JM.on && e.lines.some(l => l.memo), cC = (JM.on || JM.lineCc) && e.lines.some(l => lnCc(e, l) !== String(e.branchId || ''));   // v56.98 (§11.1): «البيان» و«المركز» (الثاني إن اختلف مركز سطر عن فرع القيد)
+                            return <table className="tb" style={{ fontSize: 12 }}>
+                            <thead><tr><th>الحساب</th>{mC && <th>بيان السطر</th>}{cC && <th>مركز التكلفة</th>}<th style={{ textAlign: 'end' }}>مدين</th><th style={{ textAlign: 'end' }}>دائن</th></tr></thead>
                             <tbody>
                               {e.lines.map((l, i) => (
                                 <tr key={i}>
                                   <td>{codeChip(l.code)} <span style={{ marginInlineStart: 4 }}>{l.name}</span></td>
+                                  {mC && <td data-je-lmemo data-noi18n style={{ fontSize: 11.5 }}>{l.memo ? <bdi>{l.memo}</bdi> : '—'}</td>}
+                                  {cC && <td data-je-lcc style={{ fontSize: 11.5 }}><bdi>{brNm(lnCc(e, l))}</bdi></td>}
                                   <td className="num" style={{ textAlign: 'end' }}>{l.debit ? money(l.debit) : '—'}</td>
                                   <td className="num" style={{ textAlign: 'end' }}>{l.credit ? money(l.credit) : '—'}</td>
                                 </tr>
                               ))}
                               <tr style={{ fontWeight: 700 }}>
-                                <td>الإجمالي {e.balanced ? '— متوازن ✓' : ''}</td>
+                                <td colSpan={1 + (mC ? 1 : 0) + (cC ? 1 : 0)}>الإجمالي {e.balanced ? '— متوازن ✓' : ''}</td>
                                 <td className="num" style={{ textAlign: 'end', color: 'var(--brass-t)' }}>{money(e.debit)}</td>
                                 <td className="num" style={{ textAlign: 'end', color: 'var(--brass-t)' }}>{money(e.credit)}</td>
                               </tr>
                             </tbody>
-                          </table>
+                          </table>; })()}
                           <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 6 }}>
                             {e.manual
                               ? <>قيد {e.src === 'قيد افتتاحي' ? 'افتتاحي' : 'يدوي'} أدخله: {e.ref || '—'} — التصحيح يكون بقيد عكسي، لا حذف حفاظًا على سلامة السجل.
@@ -1822,6 +1854,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
 
       {(view === 'gl' || view === 'actmv') && <>{!pbMoved && <div className="card" style={{ padding: '10px 14px' }}>{periodBar}</div>}
         <GeneralLedger me={me} org={org} ops={ops} A={A} mode={view === 'actmv' ? 'act' : 'gl'} code={glCode} setCode={setGlCode} from={from} to={to} bf={bf} setBf={setBf} onMode={(m) => setView(m === 'gl' ? 'gl' : 'actmv')} /></>}
+      {(view === 'tb' || view === 'fs' || view === 'cc') && ccShiftNote}
       {(view === 'tb' || view === 'fs') && flSrcNote && <div data-flsrc className="card" style={{ padding: '8px 12px', fontSize: 12, borderInlineStart: '3px solid ' + (flSrcNote.ok ? 'var(--mint)' : 'var(--amber)'), color: flSrcNote.ok ? 'var(--mint)' : 'var(--amber)' }}>{flSrcNote.t}</div>}
       {view === 'tb' && (
         <div className="card">
@@ -2607,7 +2640,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           </div>
           <div className="card">
             <div className="card-h">
-              <div className="card-t"><BarChart3 size={15} color="var(--brass)" />مراكز التكلفة — أرقام مباشرة من القيود الموسومة بالفرع</div>
+              <div className="card-t"><BarChart3 size={15} color="var(--brass)" />{JM.on || JM.lineCc ? 'مراكز التكلفة — أرقام مباشرة من سطور القيود الموسومة بالفرع' : 'مراكز التكلفة — أرقام مباشرة من القيود الموسومة بالفرع'}</div>
               <button className="btn sm" onClick={printCC}><Printer size={13} />طباعة</button>
             </div>
             <div className="tw">
@@ -2634,6 +2667,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 </tbody>
               </table>
             </div>
+            {ccUnkN > 0 && <div className="note" data-cc-unk style={{ marginTop: 10, color: 'var(--rose)' }}>{'سطور بفرع غير معرّف: ' + ccUnkN + ' — راجعها'}</div>}
             <InfoNote t="مراكز التكلفة" className="note" style={{ marginTop: 10 }}>
               💡 عمود «المركز الرئيسي» يضم ما لا يخص فرعًا بعينه (رواتب الكشف المركزي، أوامر صرف الخزينة، فواتير المركز، الإهلاك…).
             </InfoNote>
@@ -4013,6 +4047,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             </Field>
             <Field label="بيان القيد" style={{ flex: 1, minWidth: 200 }}>
               <input className="inp" placeholder="مثال: استلام مستحقات جاهز في البنك · رصيد افتتاحي للصندوق…" value={jm.title} onChange={e => setJm(m => ({ ...m, title: e.target.value }))} />
+              {JM.on && piiHit(jm.title) && <div className="hint" data-jm-pii="title" style={{ color: 'var(--amber)' }}>سيُخفى رقم شخصي في هذا البيان عند الحفظ (يبقى آخر 4 أرقام)</div>}
             </Field>
             <label className="row" style={{ gap: 6, fontSize: 12, color: 'var(--dim)', alignItems: 'center', cursor: 'pointer', paddingTop: 16 }}>
               <input type="checkbox" checked={jm.opening} onChange={e => setJm(m => ({ ...m, opening: e.target.checked }))} />
@@ -4026,7 +4061,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               <span className="hint">القادم: {recurNext(jm.date || today(), jm.recurEvery || 'm')} — تظهر المستحقة بزر «إنشاء القيود الدورية المستحقة»</span></>}
           </div>}
           <div className="row" style={{ gap: 9, flexWrap: 'wrap', marginBottom: 8 }}>
-            <Field label="مركز التكلفة (الفرع)" style={{ minWidth: 180 }}><select className="sel" aria-label="فرع القيد" value={jm.branchId || ''} onChange={e => setJm(m => ({ ...m, branchId: e.target.value }))}><option value="">المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+            <Field label={JM.lineCc && !jm.opening ? 'مركز التكلفة الافتراضي للقيد' : 'مركز التكلفة (الفرع)'} style={{ minWidth: 180 }}><select className="sel" aria-label="فرع القيد" value={jm.branchId || ''} onChange={e => setJm(m => ({ ...m, branchId: e.target.value }))}><option value="">المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
             {projList(org).length > 0 && <Field label="المشروع (للقيد كله)" style={{ minWidth: 180 }}><select className="sel" aria-label="مشروع القيد" value={jm.projectId || ''} onChange={e => setJm(m => ({ ...m, projectId: e.target.value }))}><option value="">—</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></Field>}
           </div>
           {jm.lines.map((l, i) => (
@@ -4046,9 +4081,16 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 onChange={e => jmUp(i, 'credit', e.target.value.replace(/[^\d.]/g, ''))} />
               {projList(org).length > 0 && <select className="sel jm-prj" style={{ flex: 1, minWidth: 120 }} aria-label="مشروع السطر" value={l.projectId || ''} onChange={e => jmUp(i, 'projectId', e.target.value)}><option value="">{jm.projectId ? 'مشروع القيد' : 'بلا مشروع'}</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select>}
               {deptOn(org) && <select className="sel jm-dept" style={{ flex: 1, minWidth: 110 }} aria-label="قسم السطر" data-jm-dept value={l.deptId || ''} onChange={e => jmUp(i, 'deptId', e.target.value)}><option value="">بلا قسم</option>{deptList(org, true).filter(d => d.active !== false || d.id === l.deptId).map(d => <option key={d.id} value={d.id}>{d.name}{d.active === false ? ' (موقوف)' : ''}</option>)}<option value={DEPT_SHARED}>مشترك</option></select>}
+              {JM.lineCc && !jm.opening && <select className="sel jm-br" style={{ flex: 1, minWidth: 140 }} aria-label="مركز تكلفة السطر" value={l.branchId || ''} onChange={e => jmUp(i, 'branchId', e.target.value)}>
+                <option value="">فرع القيد (افتراضي)</option><option value={CC_HQ}>المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                {l.branchId && l.branchId !== CC_HQ && !(org.branches || []).some(b => b.id === l.branchId) && <option value={l.branchId}>فرع غير معرّف</option>}</select>}
+              {JM.on && <input className="inp jm-memo" style={{ flex: 2, minWidth: 160 }} aria-label="بيان السطر" placeholder="بيان السطر (اختياري)" maxLength={200} value={l.memo || ''} onChange={e => jmUp(i, 'memo', e.target.value)} />}
               {jm.lines.length > 2 && <button className="btn sm gh" onClick={() => setJm(m => ({ ...m, lines: m.lines.filter((_, x) => x !== i) }))}><X size={13} /></button>}
+              {JM.on && piiHit(l.memo) && <div className="hint" data-jm-pii={i} style={{ flexBasis: '100%', color: 'var(--amber)' }}>سيُخفى رقم شخصي في بيان هذا السطر عند الحفظ (يبقى آخر 4 أرقام)</div>}
             </div>
           ))}
+          {JM.on && <div className="hint" data-jm-piinote style={{ marginBottom: 8 }}>لا تكتب بيانات شخصية (هوية، آيبان، جوال، بطاقة) — تُخفى آليًا</div>}
+          {jmCcBad(jm) > 0 && <div className="hint" data-jm-ccbad style={{ marginBottom: 8, color: 'var(--rose)' }}>{'مركز تكلفة السطر ' + jmCcBad(jm) + ' غير معرّف — اختر فرعًا أو المركز الرئيسي'}</div>}
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <button className="btn sm" onClick={() => setJm(m => ({ ...m, lines: [...m.lines, { code: '', debit: '', credit: '', projectId: '', deptId: '' }] }))}><Plus size={13} />سطر إضافي</button>
             <div className="row" style={{ gap: 10, fontSize: 12.5 }}>

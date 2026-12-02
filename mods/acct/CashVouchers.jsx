@@ -9,6 +9,7 @@ import { rcmSupOf, rcmApply, rcmRate, whtSettleWarn } from '../../App.jsx';   //
 import { Receipt, Plus, Printer, Download, Check, Scale, X } from 'lucide-react';
 import { DocLink, CV_KIND, cvNextNo, projList, partyOpenDocs, applyCashVoucher, cashVoucherHtml, buildAccounting, buildPartners, branchBanks, Field, Modal, LOCK_MSG, makeXlsx, money, nowISO, periodLocked, printA4, today, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
+import { jeMemoOf, memoFix, memoClean, piiMask, CC_HQ } from '../../App.jsx';   // v56.98 (§11.1): بيان السند بالإخفاء ومركز التكلفة لسندي القبض والصرف — org.jeMemo (معطّل افتراضيًا)
 import { CvApp } from '../shell/CvApp.jsx';   // v56.92 «واجهة العمل v2» الدفعة 2 — لا يُرسم إلا مع shell
 import { L as shvL } from '../shell/ShellV2.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -31,6 +32,11 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
   const cashBal = (code) => r2(ACC.entries.reduce((t, e) => t + (e.lines || []).reduce((s, l) => s + (String(l.code) === String(code) ? (l.debit || 0) - (l.credit || 0) : 0), 0), 0));   // v47.3 رصيد الحساب النقدي قبل التحويل
   const funds = [{ code: '1101', name: 'الخزينة (نقدًا)' }, { code: '1201', name: 'البنك التجميعي' }, ...branchBanks(org).map(b => ({ code: b.code, name: b.name }))];
   const fname = (c) => (funds.find(x => x.code === c) || {}).name || c;
+  const JM = jeMemoOf(org);
+  const ccName = (id) => (!id || id === CC_HQ ? 'المركز الرئيسي' : ((org.branches || []).find(b => b.id === id) || {}).name || 'فرع غير معرّف');
+  // مركز التكلفة لسندي القبض والصرف وحدهما (س11) — لا لسلفة موظف: مبلغ قيد السند صفر وتُقيَّد من سجل السلف (لا يُنقل فرع إليه)
+  const ccOk = !!(f && JM.lineCc && (f.kind === 'rv' || f.kind === 'pv') && !(f.pt === 'emp' && f.kind === 'pv' && f.empPurpose === 'advance'));
+  const piiHit = (t) => { const c = memoClean(t); return !!c && piiMask(c) !== c; };
   const list = (ops.cashVouchers || []).filter(v => (!kind || v.kind === kind) && (!q || [v.no, (v.party || {}).name, v.supName, v.custName, v.note].some(x => String(x || '').includes(q))))
     .sort((a, b) => String(b.date + b.at).localeCompare(String(a.date + a.at)));
   const parties = (t) => t === 'sup' ? P.filter(p => p.type === 'supplier') : t === 'cust' ? P.filter(p => p.type === 'customer') : t === 'emp' ? P.filter(p => p.type === 'employee') : [];
@@ -53,7 +59,8 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
   const autoAlloc = () => { let left = r2(f.amount); const al = {}; docs.forEach(d => { if (left <= 0) return; const a = Math.min(left, d.rem); al[d.id] = String(r2(a)); left = r2(left - a); }); setF(x => ({ ...x, alloc: al })); };
 
   const print = (v) => printA4(org, CV_KIND[v.kind].ar + ' — ' + v.no, '', cashVoucherHtml(org, v));
-  const xlsx = () => { const rows = [['رقم السند', 'النوع', 'التاريخ', 'الجهة', 'نوع الجهة', 'المبلغ', 'الحساب', 'طريقة الدفع', 'المرجع', 'البيان', 'أعدّه'], ...list.map(v => [v.no, CV_KIND[v.kind].ar, v.date, v.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : v.kind === 'ov' ? v.supName + ' / ' + v.custName : (v.party || {}).name, v.kind === 'tv' ? 'تحويل بين الحسابات' : v.kind === 'ov' ? 'مقاصّة' : PT[(v.party || {}).t] || '', v.amount, v.kind === 'tv' ? v.fund + ' ← ' + v.toFund : v.fund || '', v.pm || '', v.ref || '', v.note || '', v.by || ''])];
+  const xc = JM.lineCc;   // v56.98 (§11.3): عمود «مركز التكلفة» والمفتاح مشغّل — ومطفأ: الأعمدة كما هي
+  const xlsx = () => { const rows = [['رقم السند', 'النوع', 'التاريخ', 'الجهة', 'نوع الجهة', 'المبلغ', 'الحساب', 'طريقة الدفع', 'المرجع', 'البيان', ...(xc ? ['مركز التكلفة'] : []), 'أعدّه'], ...list.map(v => [v.no, CV_KIND[v.kind].ar, v.date, v.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : v.kind === 'ov' ? v.supName + ' / ' + v.custName : (v.party || {}).name, v.kind === 'tv' ? 'تحويل بين الحسابات' : v.kind === 'ov' ? 'مقاصّة' : PT[(v.party || {}).t] || '', v.amount, v.kind === 'tv' ? v.fund + ' ← ' + v.toFund : v.fund || '', v.pm || '', v.ref || '', v.note || '', ...(xc ? [v.kind === 'rv' || v.kind === 'pv' ? ccName(v.branchId) : ''] : []), v.by || ''])];
     try { const blob = makeXlsx([{ name: 'سندات القبض والصرف', rows }]); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'سندات_القبض_والصرف.xlsx'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 4000); } catch (e) { console.warn(e); } };
 
   const save = async () => {
@@ -61,7 +68,8 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
     if (!(a > 0)) return say('أدخل المبلغ', 'no');
     if (periodLocked(org, f.date)) return say(LOCK_MSG(f.date), 'no');
     const st0 = f.kind === 'pv' ? cvApprOpenFrom(org) : ''; if (st0 && String(f.date) < st0) return say('تاريخ السند يسبق بداية اعتماد سندات الصرف (' + st0 + ')', 'no');   // v56.32
-    let v = { id: uid('cv'), kind: f.kind, date: f.date, amount: a, note: String(f.note || '').trim(), by: me.name, at: nowISO(), ...(f.projectId && f.kind !== 'tv' ? { projectId: f.projectId } : {}), ...(deptOk && f.deptId ? { deptId: f.deptId } : {}) };   // v47.4 المشروع
+    if (ccOk && f.branchId && f.branchId !== CC_HQ && !(org.branches || []).some(b => b.id === f.branchId)) return say('مركز التكلفة غير معرّف — اختر فرعًا أو المركز الرئيسي', 'no');   // v56.98
+    let v = { id: uid('cv'), kind: f.kind, date: f.date, amount: a, note: JM.on ? memoFix(f.note, 300) : String(f.note || '').trim(), ...(ccOk && f.branchId && f.branchId !== CC_HQ ? { branchId: f.branchId } : {}), by: me.name, at: nowISO(), ...(f.projectId && f.kind !== 'tv' ? { projectId: f.projectId } : {}), ...(deptOk && f.deptId ? { deptId: f.deptId } : {}) };   // v47.4 المشروع
     if (f.kind === 'tv') {   // v47.3 تحويل بين حسابين نقديين
       if (!f.fund || !f.toFund || f.fund === f.toFund) return say('اختر حسابين مختلفين للتحويل', 'no');
       v = { ...v, fund: f.fund, toFund: f.toFund, ...(String(f.ref || '').trim() ? { ref: String(f.ref).trim() } : {}) };
@@ -164,7 +172,10 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
             {f.kind !== 'ov' && f.kind !== 'tv' && f.pm !== 'cash' && <Field label={f.kind === 'rv' ? 'إلى حساب' : 'من حساب'}><select className="sel" aria-label="حساب الصندوق أو البنك" value={f.fund} onChange={e => setF(x => ({ ...x, fund: e.target.value }))}>{funds.filter(x => x.code !== '1101').map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</select></Field>}
             {f.kind !== 'ov' && f.kind !== 'tv' && f.pm !== 'cash' && <Field label={f.pm === 'cheque' ? 'رقم الشيك *' : 'مرجع التحويل'}><input className="inp" aria-label="مرجع السند" value={f.ref} onChange={e => setF(x => ({ ...x, ref: e.target.value }))} /></Field>}
           </div>
-          <Field label="البيان"><input className="inp" aria-label="بيان السند" value={f.note} onChange={e => setF(x => ({ ...x, note: e.target.value }))} /></Field>
+          <Field label="البيان"><input className="inp" aria-label="بيان السند" value={f.note} {...(JM.on ? { maxLength: 300 } : {})} onChange={e => setF(x => ({ ...x, note: e.target.value }))} />
+            {JM.on && <div className="hint" data-cv-piinote>لا تكتب بيانات شخصية (هوية، آيبان، جوال، بطاقة) — تُخفى آليًا</div>}
+            {JM.on && piiHit(f.note) && <div className="hint" data-cv-pii style={{ color: 'var(--amber)' }}>سيُخفى رقم شخصي في هذا البيان عند الحفظ (يبقى آخر 4 أرقام)</div>}</Field>
+          {ccOk && <Field label="مركز التكلفة"><select className="sel" aria-label="مركز تكلفة السند" data-cv-cc value={f.branchId || ''} onChange={e => setF(x => ({ ...x, branchId: e.target.value }))}><option value="">المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
           {deptOk && <Field label="القسم (اختياري)"><select className="sel" aria-label="قسم سند الصرف" data-cv-dept value={f.deptId || ''} onChange={e => setF(x => ({ ...x, deptId: e.target.value }))}><option value="">بلا قسم</option>{deptList(org).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}<option value={DEPT_SHARED}>مشترك</option></select></Field>}
           {f.kind !== 'tv' && f.kind !== 'ov' && projList(org).length > 0 && <Field label="المشروع (اختياري)"><select className="sel" aria-label="مشروع السند" value={f.projectId || ''} onChange={e => setF(x => ({ ...x, projectId: e.target.value }))}><option value="">—</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></Field>}
           {docs.length > 0 && <div style={{ marginTop: 8 }} data-cvalloc>
@@ -188,6 +199,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
   const newTv = () => setF({ kind: 'tv', date: today(), amount: '', fund: '1101', toFund: '1201', ref: '', note: '' });
   if (shell) return (<>
     <CvApp me={me} pulse={pulse} list={ops.cashVouchers || []} fname={(c) => (c === '1101' ? shvL('الخزينة (نقدًا)', 'Treasury (cash)') : c === '1201' ? shvL('البنك التجميعي', 'Pooled bank') : fname(c))} acts={cvActs} onXlsx={xlsx} canAudit={canAudit}
+      ccOf={JM.lineCc ? (v) => ((v.kind === 'rv' || v.kind === 'pv') ? { id: v.branchId || '', name: ccName(v.branchId) } : null) : null}
       dims={{ dept: (id) => id === DEPT_SHARED ? shvL('مشترك', 'Shared') : ((deptList(org, true).find(d => d.id === id) || {}).name || id), proj: (id) => { const p = projList(org).find(x => x.id === id); return p ? p.code + ' · ' + p.name : id; } }}
       newMenu={[{ ar: 'سند قبض', en: 'Receipt voucher', icon: Plus, onClick: () => open('rv'), data: 'data-shv-new-rv' }, { ar: 'سند صرف', en: 'Payment voucher', icon: Plus, onClick: () => open('pv'), data: 'data-shv-new-pv' },
         { ar: 'سند مقاصّة', en: 'Offset voucher', icon: Scale, onClick: () => open('ov'), data: 'data-shv-new-ov' }, { ar: 'سند تحويل', en: 'Transfer voucher', icon: Receipt, onClick: newTv, data: 'data-shv-new-tv' }]} />

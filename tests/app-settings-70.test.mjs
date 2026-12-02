@@ -79,7 +79,7 @@ test('الدفعة الأولى: ثلاثة تطبيقات، كل بند صال�
   const keys = (a) => E.appSettingsOf(a).map(x => x.key);
   assert.deepEqual(keys('pos'), ['posCfg', 'posGl', 'posRecords']);
   assert.deepEqual(keys('closing'), ['closeAlerts', 'closingRecords']);
-  assert.deepEqual(keys('acct'), ['taxCfg', 'ccAlloc', 'periodLock', 'openingBalances', 'budgetV', 'prepaid', 'ecl', 'impair', 'cvAppr', 'dsRoute', 'finStrict', 'ledger', 'finRecords', 'depBranch']);
+  assert.deepEqual(keys('acct'), ['taxCfg', 'ccAlloc', 'periodLock', 'openingBalances', 'budgetV', 'prepaid', 'ecl', 'impair', 'cvAppr', 'dsRoute', 'finStrict', 'ledger', 'finRecords', 'depBranch', 'jeMemo']);   // v56.98: بطاقة org.jeMemo
   for (const a of ['pos', 'closing', 'acct']) for (const it of E.appSettingsOf(a)) { assert.equal(E.apsItemErr(it), '', a + '/' + it.key); assert.equal(it.editAdminOnly, true); }
   assert.deepEqual(E.apsGroup(E.appSettingsOf('acct')).map(s => s.id), ['general', 'accounts', 'approvals', 'advanced']);
   // البطاقات تعرض المكوّنات القائمة نفسها (لا منطق مكرر)

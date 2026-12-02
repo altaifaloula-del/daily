@@ -15,14 +15,19 @@ const noL = (n) => (n && isEn() ? (trWord(String(n)) || n) : n);
 
 /** list = ops.journalManual · noOf(j) رقم القيد في دفتر اليومية (المرحّل فقط) · accName(code) · brName(id) · locked(date) ⇒ فترة مقفلة
     wfOf(j) ⇒ wfState القائم أو null · acts(j) ⇒ [{ k, ar, en, pri, on }] · onNew: نافذة القيد القائمة · more: [{ ar, en, onClick }] (القيود الدورية والمعلّقة) */
-export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, acts, onNew, more, canAudit }) {
+/* v56.98 (§11.2): jm = jeMemoOf(org) — on: البحث يشمل بيانات السطور وعمود «البيان» في أطراف القيد؛ on أو lineCc: عمود «المركز» إن اختلف مركز سطر عن فرع القيد.
+   بلا jm أو والمفتاح مطفأ: كما كان حرفيًا. التجميع بالفرع يبقى بفرع القيد. */
+export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, acts, onNew, more, canAudit, jm }) {
+  const jmOn = !!(jm && jm.on), jmCc = !!(jm && (jm.on || jm.lineCc));
+  const lnBr = (r, l) => (l.branchId === 'central' ? '' : String(l.branchId || r.branchId || ''));   // = lnCc في المحرك
+  const ccNm = (id) => (!id ? L('المركز الرئيسي', 'Head office') : <bdi>{brName(id) || L('فرع غير معرّف', 'Undefined branch')}</bdi>);
   const td = today();
   const rows = useMemo(() => (list || []).map(j => ({ ...j, _st: finState(j), _k: jeKind(j), _t: jeTotals(j), _no: noL(noOf(j)) || '', _no0: noOf(j) || '', _rev: jeReversalOf(list, j) }))
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))), [list, noOf]);
   const kL = (k) => L(JE_KIND[k].ar, JE_KIND[k].en);
   const titleOf = (r) => r.title || (r.opening ? L('قيد افتتاحي', 'Opening entry') : L('قيد يدوي', 'Manual entry'));
   const defs = useMemo(() => ({
-    fields: { title: r => r.title, no: r => [r._no, r._no0].join(' '), acc: r => (r.lines || []).map(l => l.code + ' ' + (accName(l.code) || '') + ' ' + TX(accName(l.code) || '')).join(' '), by: r => [r.by, r.approvedBy].filter(Boolean).join(' ') },
+    fields: { title: r => [r.title, ...(jmOn ? (r.lines || []).map(l => l.memo || '') : [])].filter(Boolean).join(' '), no: r => [r._no, r._no0].join(' '), acc: r => (r.lines || []).map(l => l.code + ' ' + (accName(l.code) || '') + ' ' + TX(accName(l.code) || '')).join(' '), by: r => [r.by, r.approvedBy].filter(Boolean).join(' ') },
     fieldsMeta: { title: { ar: 'البيان', en: 'Description' }, no: { ar: 'رقم القيد', en: 'Entry no.' }, acc: { ar: 'الحساب', en: 'Account' }, by: { ar: 'المُدخل أو المعتمد', en: 'Entered or approved by' } },
     filters: [
       { id: 'recent', grp: 'dt', ar: 'آخر 30 يومًا', en: 'Last 30 days', test: r => withinDays(r.date, td, 30) },
@@ -38,7 +43,7 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
       { id: 'unbal', grp: 'fl', ar: 'غير متوازنة', en: 'Unbalanced', test: r => !r._t.ok },
     ],
     groups: [{ id: 'kd', ar: 'النوع', en: 'Type' }, { id: 'st', ar: 'الحالة', en: 'Status' }, { id: 'br', ar: 'مركز التكلفة (الفرع)', en: 'Cost center (branch)' }, { id: 'mo', ar: 'الشهر', en: 'Month' }],
-  }), [td, accName]);
+  }), [td, accName, jmOn]);
   const groupBy = {
     kd: r => ({ k: r._k, ...JE_KIND[r._k] }),
     st: r => ({ k: r._st, ...FIN_ST[r._st] }),
@@ -118,10 +123,12 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
             { ar: 'الحالة', en: 'Status', v: stB(rec) },
           ]} />
         </div>
-        <div className="shv-lines"><h3>{L('أطراف القيد', 'Entry lines')}</h3><div className="tw"><table className="shv-tb sm">
-          <thead><tr><th scope="col">{L('الحساب', 'Account')}</th><th scope="col" className="num">{L('مدين', 'Debit')}</th><th scope="col" className="num">{L('دائن', 'Credit')}</th></tr></thead>
+        {(() => { const mC = jmOn && (rec.lines || []).some(l => l.memo), cC = jmCc && (rec.lines || []).some(l => lnBr(rec, l) !== String(rec.branchId || ''));
+          return <div className="shv-lines"><h3>{L('أطراف القيد', 'Entry lines')}</h3><div className="tw"><table className="shv-tb sm">
+          <thead><tr><th scope="col">{L('الحساب', 'Account')}</th>{mC && <th scope="col">{L('البيان', 'Description')}</th>}{cC && <th scope="col">{L('المركز', 'Cost center')}</th>}<th scope="col" className="num">{L('مدين', 'Debit')}</th><th scope="col" className="num">{L('دائن', 'Credit')}</th></tr></thead>
           <tbody>{(rec.lines || []).map((l, k) => <tr key={k} data-shv-line><td><span className="num"><Ltr>{l.code}</Ltr></span> <bdi>{TX(accName(l.code) || '')}</bdi></td>
-            <td className="num">{l.debit ? money(l.debit) : '—'}</td><td className="num">{l.credit ? money(l.credit) : '—'}</td></tr>)}</tbody></table></div></div>
+            {mC && <td data-shv-lmemo data-noi18n>{l.memo ? <bdi>{l.memo}</bdi> : '—'}</td>}{cC && <td data-shv-lcc>{ccNm(lnBr(rec, l))}</td>}
+            <td className="num">{l.debit ? money(l.debit) : '—'}</td><td className="num">{l.credit ? money(l.credit) : '—'}</td></tr>)}</tbody></table></div></div>; })()}
         <dl className="shv-tot">
           <div><dt>{L('مجموع المدين', 'Total debit')}</dt><dd className="num">{money(rec._t.d)}</dd></div>
           <div><dt>{L('مجموع الدائن', 'Total credit')}</dt><dd className="num">{money(rec._t.c)}</dd></div>

@@ -9949,6 +9949,8 @@ function DocPeekHost({ org, ops }) {
     : R.entries.length === 1 ? 'قيد ' + R.entries[0].no : 'استعراض';
   const brn = (id) => (((org.branches || []).find(b => b.id === id)) || {}).name;
   const prj = (id) => (((org.projects || []).find(p => p.id === id)) || {}).name;
+  const JM = jeMemoOf(org);   // v56.98 (§11.1): «العنوان — البيان» وبيان كل سطر وشارة المركز إن اختلف — org.jeMemo (معطّل افتراضيًا)
+  const ccNm = (id) => (!id ? 'المركز الرئيسي' : brn(id) || 'فرع غير معرّف');
   return (
     <Modal title={ttl} icon={FileText} onClose={() => { setBack(null); setSp(null); }}
       foot={<>{back && <button className="btn gh" data-peek-back onClick={() => { setSp(back); setBack(null); }}>رجوع لقيود الحساب</button>}{(R.kind === 'si' || R.kind === 'cv') && <button className="btn pri" data-peek-print onClick={prn}><Printer size={14} />عرض المستند / طباعة</button>}<button className="btn gh" onClick={() => { setBack(null); setSp(null); }}>إغلاق</button></>}>
@@ -9979,6 +9981,7 @@ function DocPeekHost({ org, ops }) {
           <div className="mono-b"><span>المبلغ</span><b className="num">{money(d.amount)}</b></div>
           <div className="mono-b"><span>{d.kind === 'tv' ? 'من ← إلى' : 'الطرف'}</span><b>{d.kind === 'tv' ? d.fund + ' ← ' + d.toFund : d.kind === 'ov' ? d.supName + ' / ' + d.custName : (d.party || {}).name}</b></div>
           {d.note && <div className="mono-b"><span>البيان</span><b>{d.note}</b></div>}
+          {d.branchId && d.kind !== 'tv' && d.kind !== 'ov' && <div className="mono-b" data-peek-cvcc><span>مركز التكلفة</span><b><bdi>{ccNm(d.branchId)}</bdi></b></div>}
         </div>}
         {R.kind === 'acc' && R.accTotal > R.entries.length && <div className="hint" data-peek-acc style={{ marginBottom: 6 }}>تُعرض أحدث {R.entries.length} من {R.accTotal} قيدًا — للكامل افتح دفتر الأستاذ في المالية والمحاسبة.</div>}
         {R.entries.map(e => (
@@ -9989,9 +9992,11 @@ function DocPeekHost({ org, ops }) {
               {!e.balanced && <span className="badge b-rose">غير متوازن</span>}
               {R.kind === 'acc' && /^(si|inv|cv):/.test(String(e.id)) && <button className="btn sm" data-peek-doc style={{ marginInlineStart: 'auto' }} onClick={() => { setBack(sp); setSp({ e: e.id }); }}><FileText size={13} />المستند المصدر</button>}
             </div>
-            <div style={{ fontSize: 12.5, marginBottom: 6 }}>{e.title}</div>
+            <div style={{ fontSize: 12.5, marginBottom: 6 }}>{JM.on ? <bdi data-peek-desc>{jeDesc(e)}</bdi> : e.title}</div>
             <table className="tb" style={{ fontSize: 12 }}><thead><tr><th>الحساب</th><th style={{ textAlign: 'end' }}>مدين</th><th style={{ textAlign: 'end' }}>دائن</th></tr></thead>
-              <tbody>{(e.lines || []).map((l, i) => <tr key={i}><td><span className="num" style={{ fontSize: 11, color: 'var(--faint)' }}>{l.code}</span> {l.name}{l.projectId ? <span className="badge b-amber" style={{ marginInlineStart: 4, fontSize: 9 }}>{prj(l.projectId)}</span> : null}</td><td className="num" style={{ textAlign: 'end' }}>{l.debit ? money(l.debit) : '—'}</td><td className="num" style={{ textAlign: 'end' }}>{l.credit ? money(l.credit) : '—'}</td></tr>)}
+              <tbody>{(e.lines || []).map((l, i) => <tr key={i}><td><span className="num" style={{ fontSize: 11, color: 'var(--faint)' }}>{l.code}</span> {l.name}{l.projectId ? <span className="badge b-amber" style={{ marginInlineStart: 4, fontSize: 9 }}>{prj(l.projectId)}</span> : null}
+                {(JM.on || JM.lineCc) && lnCc(e, l) !== String(e.branchId || '') ? <span className="badge b-sky" data-peek-lcc style={{ marginInlineStart: 4, fontSize: 9 }}><bdi>{ccNm(lnCc(e, l))}</bdi></span> : null}
+                {JM.on && l.memo ? <div data-peek-lmemo data-noi18n style={{ fontSize: 10.5, color: 'var(--dim)' }}><bdi>{l.memo}</bdi></div> : null}</td><td className="num" style={{ textAlign: 'end' }}>{l.debit ? money(l.debit) : '—'}</td><td className="num" style={{ textAlign: 'end' }}>{l.credit ? money(l.credit) : '—'}</td></tr>)}
                 <tr style={{ fontWeight: 700 }}><td>الإجمالي</td><td className="num" style={{ textAlign: 'end' }}>{money(e.debit)}</td><td className="num" style={{ textAlign: 'end' }}>{money(e.credit)}</td></tr></tbody></table>
           </div>))}
         {!R.doc && !R.entries.length && <div className="empty">لم يُعثر على المستند أو القيد.</div>}
@@ -14658,6 +14663,7 @@ function cashVoucherHtml(org, v) {
   <tr><td>الصافي المدفوع</td><td class="n"><b>${money(Math.round((Number(v.amount) - Number(v.whtAmt)) * 100) / 100)} ر.س</b> — ${_xe(tafqeet(Math.round((Number(v.amount) - Number(v.whtAmt)) * 100) / 100))}</td></tr>` : ''}
   ${v.kind !== 'ov' ? `<tr><td>${v.kind === 'rv' ? 'إلى' : 'من'}</td><td>${_xe(fundN(v.fund))}${v.pm === 'cheque' ? ' · شيك رقم ' + _xe(v.ref || '') : v.ref ? ' · مرجع ' + _xe(v.ref) : ''}</td></tr>` : ''}
   ${p.t === 'emp' && v.kind === 'pv' ? `<tr><td>الغرض</td><td>${v.empPurpose === 'advance' ? 'سلفة تُستقطع من الراتب' : 'عهدة'}</td></tr>` : ''}
+  ${v.branchId && v.kind !== 'ov' ? `<tr><td>مركز التكلفة</td><td>${_xe(v.branchId === CC_HQ ? 'المركز الرئيسي' : (((org && org.branches) || []).find(b => b && b.id === v.branchId) || {}).name || 'فرع غير معرّف')}</td></tr>` : ''}
   <tr><td>البيان</td><td>${_xe(v.note || '')}</td></tr></tbody></table>${al}
   <div style="display:flex;gap:24px;margin-top:40px">${sig('أعدّه')}${sig(v.kind === 'rv' ? 'المستلم (أمين الصندوق)' : v.kind === 'pv' ? 'المستلم' : 'المحاسب')}${sig('المعتمد')}</div>`;
 }

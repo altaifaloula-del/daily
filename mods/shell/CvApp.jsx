@@ -11,7 +11,8 @@ const ym = (d) => String(d || '').slice(0, 7);
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 /** list = ops.cashVouchers · fname(code) اسم الحساب النقدي · acts(v) ⇒ [{ k, ar, en, pri, on }] · newMenu ⇒ بنود «جديد» · onXlsx: تصدير Excel القائم · dims: { dept(id), proj(id) } */
-export function CvApp({ me, pulse, list, fname, acts, newMenu, onXlsx, canAudit, dims }) {
+/* v56.98 (§11.2): ccOf(v) ⇒ { id, name } مركز التكلفة لسندي القبض والصرف أو null — يُمرَّر فقط والمفتاح org.jeMemo.lineCc مشغّل (وإلا كما كان حرفيًا) */
+export function CvApp({ me, pulse, list, fname, acts, newMenu, onXlsx, canAudit, dims, ccOf }) {
   const td = today();
   const rows = useMemo(() => (list || []).map(v => ({ ...v, _st: finState(v), _pt: cvPtOf(v), _al: cvAllocSum(v) }))
     .sort((a, b) => String(b.date + b.at).localeCompare(String(a.date + a.at))), [list]);   // ترتيب الشاشة القائمة
@@ -34,13 +35,15 @@ export function CvApp({ me, pulse, list, fname, acts, newMenu, onXlsx, canAudit,
       { id: 'alloc', grp: 'fl', ar: 'موزّعة على فواتير', en: 'Allocated to invoices', test: r => (r.alloc || []).length > 0 },
       { id: 'wht', grp: 'fl', ar: 'عليها استقطاع', en: 'With withholding tax', test: r => (Number(r.whtAmt) || 0) > 0 },
     ],
-    groups: [{ id: 'kd', ar: 'النوع', en: 'Type' }, { id: 'pt', ar: 'نوع الجهة', en: 'Party type' }, { id: 'st', ar: 'الحالة', en: 'Status' }, { id: 'mo', ar: 'الشهر', en: 'Month' }],
-  }), [td, fname]);
+    groups: [{ id: 'kd', ar: 'النوع', en: 'Type' }, { id: 'pt', ar: 'نوع الجهة', en: 'Party type' }, { id: 'st', ar: 'الحالة', en: 'Status' }, { id: 'mo', ar: 'الشهر', en: 'Month' },
+      ...(ccOf ? [{ id: 'cc', ar: 'مركز التكلفة', en: 'Cost center' }] : [])],
+  }), [td, fname, !!ccOf]);
   const groupBy = {
     kd: r => ({ k: r.kind, ar: (CV_KINDS[r.kind] || {}).ar || r.kind, en: (CV_KINDS[r.kind] || {}).en || r.kind }),
     pt: r => ({ k: r._pt || '_', ar: (CV_PT[r._pt] || ['—'])[0], en: (CV_PT[r._pt] || ['—', '—'])[1] }),
     st: r => ({ k: r._st, ...FIN_ST[r._st] }),
     mo: r => ({ k: ym(r.date), ar: ym(r.date) || '—', en: ym(r.date) || '—' }),
+    ...(ccOf ? { cc: r => { const c = ccOf(r); return c ? { k: c.id || '_hq', ar: c.name, en: c.id ? c.name : 'Head office' } : { k: '_na', ar: 'بلا مركز (تحويل أو مقاصّة)', en: 'No cost center (transfer or offset)' }; } } : {}),
   };
   // س4: الافتراضي «آخر 30 يومًا» (الشاشة القائمة بلا حد تاريخ) — والمفضلة الافتراضية على الجهاز تغلبه (س5)
   const ws = useShellWs({ uid: me && (me.id || me.email), app: 'cv', defs, initSt: { facets: [], flt: ['recent'], gb: '' } });
@@ -108,6 +111,7 @@ export function CvApp({ me, pulse, list, fname, acts, newMenu, onXlsx, canAudit,
             { ar: 'أعدّه', en: 'Prepared by', v: rec.by ? <bdi>{rec.by}</bdi> : null },
             { ar: 'الحالة', en: 'Status', v: stB(rec) },
             rec.note && { ar: 'البيان', en: 'Description', v: <bdi>{rec.note}</bdi> },
+            ccOf && ccOf(rec) && { ar: 'مركز التكلفة', en: 'Cost center', v: ccOf(rec).id ? <bdi data-shv-cvcc>{ccOf(rec).name}</bdi> : <span data-shv-cvcc>{L('المركز الرئيسي', 'Head office')}</span> },
             rec.empPurpose && { ar: 'الغرض', en: 'Purpose', v: rec.empPurpose === 'advance' ? L('سلفة تُستقطع من الراتب', 'Advance deducted from salary') : L('عهدة', 'Custody') },
             rec.deptId && dims && dims.dept && { ar: 'القسم', en: 'Department', v: <bdi>{dims.dept(rec.deptId)}</bdi> },
             rec.projectId && dims && dims.proj && { ar: 'المشروع', en: 'Project', v: <bdi>{dims.proj(rec.projectId)}</bdi> },
