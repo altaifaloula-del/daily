@@ -5842,6 +5842,8 @@ test('v56.96 درج «مهامي»: زر الإغلاق تحت شريط الحا
     const ctx = await browser.newContext(opt); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: ins });
     await p.goto(base + 'comp/Launcher'); await p.waitForTimeout(400); await settle(p); await p.waitForSelector('.lh-top');
+    // الدرج يُرسم في body عبر portal؛ المنصة تنسخ أصناف السمة إلى body (PlatformApp) والـ fixture لا يفعل — ننسخها هنا كي تطابق اللقطة ما يراه المستخدم
+    await p.evaluate(() => { const r = document.querySelector('.rms'); if (r) document.body.classList.add(...r.className.split(' ').filter(c => c === 'rms' || /^(mode|thm)-/.test(c))); });
     await p.click('[data-tasksbtn]'); await p.waitForSelector('.lh-drawer [data-mywork-drawer]'); await p.waitForTimeout(300);
     const cb = await p.locator('.lh-drawer button[aria-label="إغلاق"]').boundingBox();
     assert.ok(cb.y >= ins.top, dev + ': زر الإغلاق تحت شريط الحالة (' + cb.y + ')');
