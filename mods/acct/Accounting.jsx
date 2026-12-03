@@ -31,7 +31,7 @@ import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope 
 import { DEP_METHODS, depMethod, deprSchedule, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
-import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG, jaLockExpiredAudit } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
+import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG, jaExpireDue } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
 import { equityStatement, EQS_ROWS, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, fxRevalOn, fxRevalRows } from '../../App.jsx';
 import { fiPayVoidBlock, fiRaw } from '../../App.jsx';   // v56.79 (مجلس): رواتب شهر ملغاة لم يُعَد ترحيلها تمنع القفل
 import { trCloseBlock } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض وفرق بانتظار استرداد يمنعان القفل دائمًا   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
@@ -876,10 +876,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       if (!okA) return say('لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق — تحقق من الاتصال وأعد المحاولة', 'no');
     }
     { const jw = jaLockWarn(A, plCfg.lockedThrough, m); if (jw && !window.confirm('تنبيه قبل القفل: ' + jw + '\nهل تقفل رغم ذلك؟')) return; }   // v56.99 (§7.2): تحذير لا منع
-    const expLogs = jaLockExpiredAudit(A, plCfg.lockedThrough, m);   // v56.99: طلبات مراكز معلّقة يُنهيها هذا القفل (تُحسب قبله)
     const okL = await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
       'أقفل الفترات المحاسبية حتى ' + m, 'قفل تراكمي — كل ما قبله وضمنه محمي من التعديل');
-    if (okL !== false) for (const lg of expLogs) await logAudit({ ...lg, userName: me.name });   // «انتهت مهلة طلب مركز تكلفة» بعد نجاح القفل وحده
+    // v56.99 (قرار المالك 2026-12-03 — انتهاء الطلب نهائي): بعد نجاح القفل وحده تُكتب «منتهية» في الطلبات المعلّقة لأشهره (st 'expired' بالسبب والوقت)،
+    //   فلا يعيدها فتح استثنائي؛ و«انتهت مهلة طلب مركز تكلفة» يكتبه commit لكل طلب
+    if (okL !== false && (ops.jeAnnots || []).some(a => (a.cc || []).some(r => r && r.st === 'pending'))) { const orgL = { ...org, periodLocks: { ...(org.periodLocks || {}), lockedThrough: m } };
+      await commit(d => jaExpireDue(orgL, d, today(), nowISO()).ops, null); }
     // v32.1: تجميد ميزان كل شهر مقفل لم يُجمَّد بعد (أو أُعيد قفله بعد فتح) مع بصمة قيوده
     const AA = buildAccounting(org, ops);
     const todo = snapMonths(AA, m, (ops.ledgerSnaps || []).filter(x => !x.reopened));

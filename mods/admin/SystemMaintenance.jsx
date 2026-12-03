@@ -1074,7 +1074,7 @@ export function JaHealthCard({ org, ops, pulse }) {
   const base = useMemo(() => { if (!J.postEdit && !L.length) return null; try { const A = buildAccounting(org, ops); const core = {}; CORE_COLS.forEach(k => { if (ops[k] !== undefined) core[k] = ops[k]; });
     return { A, bytes: new TextEncoder().encode(JSON.stringify(core)).length }; } catch (e) { return { err: String((e && e.message) || e) }; } }, [J.postEdit, L, org, ops]);   // eslint-disable-line react-hooks/exhaustive-deps
   const H0 = useMemo(() => (base && !base.err ? jaHealth(ops, audit, base.A, base.bytes) : null), [base, audit, ops]);
-  const sus = H0 ? [...new Set([...H0.bad, ...H0.noApprLog].map(r => r.eid))] : [];
+  const sus = H0 ? [...new Set([...H0.bad, ...H0.noApprLog, ...(H0.noReqLog || [])].map(r => r.eid))] : [];   // v56.99 (المراجعة الأمنية 3): وطلبات بلا إدخال «طلب»
   const todo = sus.filter(eid => !(eid in srv)).slice(0, JA_SRV_MAX);
   useEffect(() => { if (!todo.length) return; let dead = false;
     (async () => { const got = {}; for (const eid of todo) { const r = await auditFetchFor(eid + ' @ '); got[eid] = Array.isArray(r) ? r : { fail: r && r.denied ? 'denied' : 'na' }; }
@@ -1089,10 +1089,11 @@ export function JaHealthCard({ org, ops, pulse }) {
   if (base.err) return <div className="card" data-jahealth><div className="note">تعذّر فحص تعديلات القيود: <bdi>{base.err}</bdi></div></div>;
   // الحكم: المخالف مؤكَّد فقط بعد جلب سجل القيد من الخادم؛ وقبله «جارٍ التحقق»، وإن تعذّر الجلب «غير محسوم» — لا تنبيه خاطئ
   const st = (eid) => (Array.isArray(srv[eid]) ? 'ok' : srv[eid] ? 'fail' : 'wait');
-  const bad = H.bad.filter(r => st(r.eid) === 'ok'), noAp = H.noApprLog.filter(r => st(r.eid) === 'ok');
-  const unres = [...new Set([...H.bad, ...H.noApprLog].filter(r => st(r.eid) === 'fail').map(r => r.eid))], wait = [...new Set([...H.bad, ...H.noApprLog].filter(r => st(r.eid) === 'wait').map(r => r.eid))];
+  const bad = H.bad.filter(r => st(r.eid) === 'ok'), noAp = H.noApprLog.filter(r => st(r.eid) === 'ok'), noRq = (H.noReqLog || []).filter(r => st(r.eid) === 'ok');
+  const susR = [...H.bad, ...H.noApprLog, ...(H.noReqLog || [])];
+  const unres = [...new Set(susR.filter(r => st(r.eid) === 'fail').map(r => r.eid))], wait = [...new Set(susR.filter(r => st(r.eid) === 'wait').map(r => r.eid))];
   const nSrv = Object.keys(srv).length, nRead = Object.values(srv).reduce((t, v) => t + (Array.isArray(v) ? Math.max(1, v.length) : 0), 0);
-  const nBad = bad.length + noAp.length + H.orphans.length;
+  const nBad = bad.length + noAp.length + noRq.length + H.orphans.length;
   return (<div className="card" data-jahealth>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />سلامة تعديلات القيود بعد الترحيل</div>
       <span className={'badge ' + (nBad ? 'b-rose' : unres.length || wait.length ? 'b-amber' : 'b-mint')} data-jahealth-st>{nBad ? 'تحتاج مراجعة: ' + nBad : wait.length ? 'جارٍ التحقق من الخادم' : unres.length ? 'غير محسوم: ' + unres.length : 'سليمة'}</span></div>
@@ -1103,6 +1104,8 @@ export function JaHealthCard({ org, ops, pulse }) {
     {H.warn && <div className="note warn" data-jahealth-warn style={{ fontSize: 12, marginBottom: 6 }}>حجم تعديلات القيود تجاوز 5% من المستند المركزي — راجع الحاجة إلى نقلها لمجموعة مستقلة (المرحلة 3).</div>}
     {bad.length > 0 && <div style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-bad><b>عدّاد التعديلات لا يطابق سجل التدقيق (مخالف):</b>
       {bad.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span>{'العدّاد ' + r.n + ' · إدخالات السجل ' + r.logs}</span></div>)}</div>}
+    {noRq.length > 0 && <div style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-noreq><b>طلبات مراكز بلا إدخال «طلب» موثّق باسم الطالب في سجل التدقيق:</b>
+      {noRq.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span className="num">{r.noReqLog.join('، ')}</span></div>)}</div>}
     {noAp.length > 0 && <div style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-noappr><b>طلبات معتمدة بلا إدخال «اعتمد» في سجل التدقيق:</b>
       {noAp.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span className="num">{r.noApprLog.join('، ')}</span></div>)}</div>}
     {unres.length > 0 && <div className="note" style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-unres>{'تعذّر جلب سجل التدقيق من الخادم لـ ' + unres.length + ' قيد — لا حكم عليها الآن؛ راجعها في سجل التدقيق.'}</div>}
