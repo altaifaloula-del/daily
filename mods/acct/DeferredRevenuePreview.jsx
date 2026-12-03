@@ -1,8 +1,19 @@
 import React, { useState } from 'react';
 import { isEn } from '../../i18n';
 
-export function DeferredRevenuePreview({ preview, money }) {
+export function DeferredRevenuePreview({ preview, money, getAccounts }) {
   const [open, setOpen] = useState(false);
+  const [accounts, setAccounts] = useState(null);
+  const [selected, setSelected] = useState('');
+  const liability = accounts?.liabilities.find(account => String(account.code) === selected);
+  const toggle = () => {
+    if (!open && !preview.reason) {
+      setAccounts(getAccounts?.() || null);
+      setSelected('');
+    }
+    setOpen(!open);
+  };
+  const accountText = (account, fallback) => account ? <><bdi className="num">{account.code}</bdi> · {account.name}</> : fallback;
   const lang = (ar, en) => isEn() ? en : ar;
   const reason = {
     invoice: lang('المعاينة لفاتورة مبيعات مستقلة فقط.', 'The preview is for standalone sales invoices.'),
@@ -12,7 +23,7 @@ export function DeferredRevenuePreview({ preview, money }) {
     onePeriod: lang('المعاينة تتطلب توزيع المبلغ على فترتين على الأقل.', 'Allocate the amount across at least two periods.'),
   }[preview.reason];
   return <section data-deferred-preview style={{ marginBlock: 12 }}>
-    <button className="btn sm" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <button className="btn sm" type="button" aria-expanded={open} onClick={toggle}>
       {lang('معاينة قيود الإيراد المؤجل', 'Preview deferred revenue entries')}
     </button>
     {open && <>
@@ -20,6 +31,17 @@ export function DeferredRevenuePreview({ preview, money }) {
         'مسودة للمراجعة لخدمة يُعترف بإيرادها على مدى الزمن ويعبّر عدد الأيام عن التقدم فيها. تعتمد على صافي الفاتورة قبل الضريبة. لا تُرحّل هذه المسودة إلى الدفتر.',
         'Review draft for a time-based service whose progress is represented by elapsed days. Uses the invoice net of VAT. This draft does not post to the ledger.'
       )}</p>
+      {!reason && accounts && <div className="grid g2" style={{ marginBlock: 10 }}>
+        <div className="mono-b"><span>{lang('حساب الإيراد من قيد الفاتورة', 'Revenue account from invoice entry')}</span>
+          <b>{accountText(accounts.revenue, lang('تعذّرت مطابقة حساب إيراد واحد بصافي الفاتورة', 'No single revenue account matches the net amount'))}</b>
+        </div>
+        <label className="fld"><span className="lbl">{lang('حساب التزام الإيراد المؤجل', 'Deferred revenue liability account')}</span>
+          <select className="sel" value={selected} onChange={e => setSelected(e.target.value)} disabled={!accounts.revenue || !accounts.liabilities.length}>
+            <option value="">{lang('اختر حسابًا مخصّصًا من دليل الحسابات', 'Choose a custom liability account')}</option>
+            {accounts.liabilities.map(account => <option key={account.code} value={String(account.code)}>{account.code} · {account.name}</option>)}
+          </select>
+        </label>
+      </div>}
       {reason ? <p className="note" role="status">{reason}</p> :
         <div className="tw" style={{ maxHeight: 260, overflow: 'auto' }}><table className="tb">
           <thead><tr>
@@ -28,8 +50,8 @@ export function DeferredRevenuePreview({ preview, money }) {
           </tr></thead>
           <tbody>{preview.entries.map(entry => <tr key={entry.kind + entry.date} data-deferred-entry>
             <td><bdi>{entry.date}</bdi>{entry.locked && <div><span className="badge b-amber">{lang('فترة مقفلة', 'Locked period')}</span></div>}</td>
-            <td>{entry.kind === 'defer' ? lang('إيراد الخدمة', 'Service revenue') : lang('إيراد مؤجل', 'Deferred revenue')}</td>
-            <td>{entry.kind === 'defer' ? lang('إيراد مؤجل', 'Deferred revenue') : lang('إيراد الخدمة', 'Service revenue')}</td>
+            <td>{entry.kind === 'defer' ? accountText(accounts?.revenue, lang('إيراد الخدمة', 'Service revenue')) : accountText(liability, lang('إيراد مؤجل', 'Deferred revenue'))}</td>
+            <td>{entry.kind === 'defer' ? accountText(liability, lang('إيراد مؤجل', 'Deferred revenue')) : accountText(accounts?.revenue, lang('إيراد الخدمة', 'Service revenue'))}</td>
             <td className="num">{money(entry.amount / 100)}</td><td className="num">{money(entry.remaining / 100)}</td>
           </tr>)}</tbody>
         </table></div>}

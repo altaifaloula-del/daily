@@ -22,3 +22,14 @@ export function deferredRevenuePreview(invoice, related, isLocked) {
     })
   ] };
 }
+
+// Bind the proposal to the source invoice's single net revenue line.
+export function deferredRevenueAccounts(ledger, invoiceId, total) {
+  const byCode = new Map(ledger.accounts.map(account => [String(account.code), account]));
+  const entry = ledger.entries.find(item => item.id === 'si:' + invoiceId);
+  const revenueLines = (entry?.lines || []).filter(line => byCode.get(String(line.code))?.kind === 'rev');
+  const line = revenueLines.length === 1 ? revenueLines[0] : null;
+  const revenue = line && !line.debit && Math.round(Number(line.credit) * 100) === total ? byCode.get(String(line.code)) : null;
+  const liabilities = ledger.accounts.filter(account => account.kind === 'liab' && account.custom && !account.cash);
+  return { revenue, liabilities };
+}

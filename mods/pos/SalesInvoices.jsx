@@ -1,11 +1,11 @@
 import { DeferredRevenuePreview } from '../acct/DeferredRevenuePreview.jsx';
-import { deferredRevenuePreview } from '../acct/deferred-revenue-preview.mjs';
+import { deferredRevenueAccounts, deferredRevenuePreview } from '../acct/deferred-revenue-preview.mjs';
 import { PeriodDistribution } from '../acct/PeriodDistribution.jsx';
 import { distributeMonths } from '../acct/period-distribution.mjs';
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useMemo, useState } from 'react';
 import { FileText, Wallet, AlertTriangle, ShieldCheck, Plus, Printer, Check, X, Banknote } from 'lucide-react';
-import { DocLink, RowGrip, moveIdx, projList, Field, Kpi, LOCK_MSG, Modal, Num, ROLES, branchBanks, buildPartners, entityList, isoD, money, naMissing, nowISO, periodLocked, printSalesInvoice, rolePost, siCredited, siRem, siSorted, siStamp, siVerify, sum, today, uid } from '../../App.jsx';
+import { DocLink, RowGrip, moveIdx, projList, Field, Kpi, LOCK_MSG, Modal, Num, ROLES, branchBanks, buildAccounting, buildPartners, entityList, isoD, money, naMissing, nowISO, periodLocked, printSalesInvoice, roleHasTab, rolePost, siCredited, siRem, siSorted, siStamp, siVerify, sum, today, uid } from '../../App.jsx';
 import { eclWoOf } from '../../App.jsx';   // v56.40
 import { arDocs, posCreditExceptionsApi } from '../../App.jsx';   // v56.46 ذمم الكاشير (للاطلاع) وفحص التفويض
 import { siConvOn, siConvOf, siConvCheck, siConvert, SI_CONV_REASON } from '../../App.jsx';   // v56.51 (3) تحويل المبسّطة إلى ضريبية
@@ -157,6 +157,10 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
       x.refId === trace.id || x.convFrom === trace.id || x.convTo === trace.id))) : [];
   const traceSchedule = trace?.serviceAllocation
     ? distributeMonths(trace.serviceAllocation.from, trace.serviceAllocation.to, trace.net).periods : null;
+  const deferredDraft = trace?.serviceAllocation
+    ? deferredRevenuePreview(trace, related, date => periodLocked(org, date)) : null;
+  const getDeferredAccounts = () => roleHasTab(me, 'acct')
+    ? deferredRevenueAccounts(buildAccounting(org, ops), trace.id, deferredDraft.total) : null;
   const T = f ? totals(f.lines || []) : null;
   const invoicePlan = f?.distribution ? distributeMonths(f.distribution.from, f.distribution.to,
     totals(f.lines.filter(l => (l.desc || '').trim() && Number(l.qty) > 0 && Number(l.price) > 0)).net) : null;
@@ -251,7 +255,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
             <tbody>{related.map(x => <tr key={x.id}><td><DocLink to={{ si: x.id }} title="فتح المستند المرتبط" style={{ minHeight: 44 }}><bdi>{x.no}</bdi></DocLink></td>
               <td><bdi>{x.date}</bdi></td><td className="num">{money(x.total)}</td></tr>)}</tbody></table></div> : <p className="hint">لا مستندات مرتبطة.</p>}
           {trace.serviceAllocation && <DeferredRevenuePreview key={trace.id} money={money}
-            preview={deferredRevenuePreview(trace, related, date => periodLocked(org, date))} />}
+            preview={deferredDraft} getAccounts={getDeferredAccounts} />}
           {traceSchedule && <>
             <h3>جدول التغطية لصافي الفاتورة</h3>
             <p className="hint">جدول داخلي للتغطية حسب تاريخ الخدمة. لا ينشئ قيود اعتراف بالإيراد.</p>
