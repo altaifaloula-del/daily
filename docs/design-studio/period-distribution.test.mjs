@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { distributeJournal, distributeMonths } from '../../mods/acct/period-distribution.mjs';
+import { distributeJournal, distributeMonths, durationEnd } from '../../mods/acct/period-distribution.mjs';
 
 test('daily proration respects inclusive dates, February and cent rounding', () => {
   const { periods } = distributeMonths('2028-01-31', '2028-03-01', 310);
@@ -32,4 +32,15 @@ test('each period balances and each original account line retains its exact tota
     assert.equal(matching.reduce((sum, row) => sum + Math.round(row[side] * 100), 0), Math.round(line[side] * 100));
   }
   assert.equal(distributeJournal('2027-01-01', '2027-02-01', [{ debit: 1 }, { code: 'b', credit: 1 }]).error, 'amount');
+});
+
+test('duration covers the start date and handles month-end and leap-year transitions', () => {
+  assert.equal(durationEnd('2027-01-01', 3, 'months'), '2027-03-31');
+  assert.equal(durationEnd('2027-01-31', 1, 'months'), '2027-02-28');
+  assert.equal(durationEnd('2028-02-29', 1, 'years'), '2029-02-28');
+  assert.equal(durationEnd('2028-02-28', 2, 'days'), '2028-02-29');
+  assert.equal(durationEnd('2027-01-01', 1, 'days'), '2027-01-01');
+  assert.equal(durationEnd('2027-01-01', '1.5', 'months'), '');
+  assert.equal(durationEnd('2027-01-01', 0, 'days'), '');
+  assert.equal(durationEnd('2027-01-01', 1, 'weeks'), '');
 });
