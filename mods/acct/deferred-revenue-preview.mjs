@@ -90,3 +90,31 @@ export function nextDeferredJournal({ invoice, draft, accounts, code, ops, today
   const error = deferredJournalApprovalError(record, ops, today);
   return error ? { error } : { record };
 }
+
+export function deferredJournalProgress(invoiceId, draft, journal, today) {
+  const records = new Map(journal.filter(item => item.deferredRevenue?.invoiceId === invoiceId)
+    .map(item => [item.deferredRevenue.index, item]));
+  const reversed = new Set(journal.filter(item => item.status === 'posted' && item.reverses).map(item => item.reverses));
+  const entries = draft.entries || [...records].sort(([a], [b]) => a - b).map(([index, record]) => ({
+    index, date: record.date, kind: index ? 'recognize' : 'defer', amount: Math.round(Number(record.lines?.[0]?.debit || 0) * 100)
+  }));
+  let priorPosted = true;
+  const rows = entries.map((entry, i) => {
+    const index = entry.index ?? i;
+    const record = records.get(index);
+    let status;
+    if (record) status = reversed.has(record.id) ? 'reversed' : record.status;
+    else if (!priorPosted) status = 'waiting';
+    else if (entry.locked) status = 'locked';
+    else status = entry.date > today ? 'future' : 'due';
+    priorPosted = priorPosted && status === 'posted';
+    return { ...entry, status, id: record?.id };
+  });
+  const posted = rows.filter(row => row.status === 'posted');
+  return {
+    rows, next: draft.reason ? null : rows.find(row => row.status !== 'posted') || null,
+    liability: records.get(0)?.deferredRevenue.liability || '',
+    deferred: posted.reduce((total, row) => total + (row.kind === 'defer' ? row.amount : 0), 0),
+    recognized: posted.reduce((total, row) => total + (row.kind === 'recognize' ? row.amount : 0), 0),
+  };
+}
