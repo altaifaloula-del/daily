@@ -15,7 +15,8 @@
 9. المستودع **عام**: لا بيانات منشأة ولا أسرار في أي ملف.
 
 ## فريق الوكلاء
-- 20 وكيلًا في `.claude/agents/` و24 مهارة في `.claude/skills/`. الدليل: `docs/AI_TEAM_USAGE_GUIDE.md`، والبنية: `docs/AI_TEAM_ARCHITECTURE.md`.
+- **المجلس الاستشاري V2.0:** 50 وكيلًا في `.claude/agents/` (20 قائمًا + 30 جديدًا بحالة «مسودة» حتى ينجحوا في اختبارات القدرة) و43 مهارة في `.claude/skills/`. المصدر الوحيد للأسماء والحدود: `docs/council/COUNCIL_REGISTRY.md`؛ المسؤوليات: `docs/council/RACI_MATRIX.md`؛ الميثاق: `docs/council/COUNCIL_CHARTER.md`. الدليل الأصلي: `docs/AI_TEAM_USAGE_GUIDE.md`، والبنية: `docs/AI_TEAM_ARCHITECTURE.md`.
+- **الصلاحيات مفروضة تقنيًا** بحارس `PreToolUse` (`.claude/hooks/council-guard.mjs`) وسياسة `.claude/council-policy.json`. الحارس والسياسة والإعدادات ومفاتيح اختبارات القدرة **لا يعدّلها إلا المالك**؛ لا تحاول تعديلها أو الالتفاف عليها.
 - ابدأ أي مهمة متعددة التخصصات بالمنسق: `claude --agent mithqal-orchestrator`.
 - دورة العمل الإلزامية: `ANALYZE → PLAN → DEVELOP → TEST → VALIDATE → AUDIT → APPROVE → RELEASE`.
 - **لا يعتمد وكيل عمله بنفسه.** نجاح البرمجة ليس نجاحًا محاسبيًا، ونجاح البناء ليس نجاحًا تصميميًا.
@@ -36,6 +37,7 @@
 | `npm run test:rules` | قواعد Firestore على المحاكي (Java) |
 | `npm run test:ui` | Playwright |
 | `node --test tests/validation/*.test.mjs tests/ai-team/*.test.mjs` | التحقق المحاسبي المستقل وسلامة الإطار (بلا اعتماديات) |
+| `node tests/council/evals/score.mjs <answersDir>` | تصحيح اختبارات القدرة للخبراء (التشغيل الحي في G3) |
 | `node scripts/quality-gate.mjs --dashboard` | البوابة + تحديث `docs/QUALITY_DASHBOARD.md` |
 
 ## مراجع لا تُخالف
