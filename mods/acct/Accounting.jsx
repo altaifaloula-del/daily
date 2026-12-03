@@ -4195,7 +4195,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           foot={<>
             <button className="btn gh" onClick={() => setJm(null)}>إلغاء</button>
             <button className="btn pri" disabled={!jmOk} onClick={saveJm}><Check size={14} />تسجيل القيد</button>
+            <div className="row enterprise-je-summary" role="status" style={{ gap: 10, fontSize: 12.5 }}>
+              <span>مدين: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmD)}</b></span>
+              <span>دائن: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmC)}</b></span>
+              <span className={'badge ' + (jmOk ? 'b-mint' : 'b-rose')}>{jmOk ? 'متوازن ✓' : Math.abs(jmD - jmC) < 0.005 ? 'أكمل البيانات' : 'فرق ' + money(Math.abs(jmD - jmC))}</span>
+            </div>
           </>}>
+          <h3 className="enterprise-je-section">{isEn() ? 'Entry details' : 'بيانات القيد'}</h3>
           <div className="row" style={{ gap: 9, flexWrap: 'wrap' }}>
             <Field label="التاريخ" style={{ width: 160 }}>
               <input type="date" className="inp" value={jm.date} onChange={e => setJm(m => ({ ...m, date: e.target.value }))} />
@@ -4219,6 +4225,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <Field label={JM.lineCc && !jm.opening ? 'مركز التكلفة الافتراضي للقيد' : 'مركز التكلفة (الفرع)'} style={{ minWidth: 180 }}><select className="sel" aria-label="فرع القيد" value={jm.branchId || ''} onChange={e => setJm(m => ({ ...m, branchId: e.target.value }))}><option value="">المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
             {projList(org).length > 0 && <Field label="المشروع (للقيد كله)" style={{ minWidth: 180 }}><select className="sel" aria-label="مشروع القيد" value={jm.projectId || ''} onChange={e => setJm(m => ({ ...m, projectId: e.target.value }))}><option value="">—</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></Field>}
           </div>
+          <div className="enterprise-je-section enterprise-je-lines">
+            <h3 style={{ margin: 0, font: 'inherit' }}>{isEn() ? 'Journal lines' : 'سطور القيد'}</h3>
+            <small>{isEn() ? 'SAR' : 'ريال سعودي'}</small>
+          </div>
           {jm.lines.map((l, i) => (
             <div key={i} className="row" style={{ gap: 8, marginBottom: 8, flexWrap: 'wrap', alignItems: 'center' }} data-rowgrp="jm" data-rowi={i}>
               <RowGrip grp="jm" i={i} n={jm.lines.length} onMove={jmMove} />
@@ -4230,10 +4240,16 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </optgroup>
                 ))}
               </select>
-              <input className="inp n jm-d" inputMode="decimal" style={{ flex: 1, minWidth: 110 }} placeholder="مدين 0.00" value={l.debit}
-                onChange={e => jmUp(i, 'debit', e.target.value.replace(/[^\d.]/g, ''))} />
-              <input className="inp n jm-c" inputMode="decimal" style={{ flex: 1, minWidth: 110 }} placeholder="دائن 0.00" value={l.credit}
-                onChange={e => jmUp(i, 'credit', e.target.value.replace(/[^\d.]/g, ''))} />
+              <label className="enterprise-je-amount">
+                {isEn() ? 'Debit' : 'مدين'}
+                <input className="inp n jm-d" inputMode="decimal" placeholder="0.00" value={l.debit}
+                  onChange={e => jmUp(i, 'debit', e.target.value.replace(/[^\d.]/g, ''))} />
+              </label>
+              <label className="enterprise-je-amount">
+                {isEn() ? 'Credit' : 'دائن'}
+                <input className="inp n jm-c" inputMode="decimal" placeholder="0.00" value={l.credit}
+                  onChange={e => jmUp(i, 'credit', e.target.value.replace(/[^\d.]/g, ''))} />
+              </label>
               {projList(org).length > 0 && <select className="sel jm-prj" style={{ flex: 1, minWidth: 120 }} aria-label="مشروع السطر" value={l.projectId || ''} onChange={e => jmUp(i, 'projectId', e.target.value)}><option value="">{jm.projectId ? 'مشروع القيد' : 'بلا مشروع'}</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select>}
               {deptOn(org) && <select className="sel jm-dept" style={{ flex: 1, minWidth: 110 }} aria-label="قسم السطر" data-jm-dept value={l.deptId || ''} onChange={e => jmUp(i, 'deptId', e.target.value)}><option value="">بلا قسم</option>{deptList(org, true).filter(d => d.active !== false || d.id === l.deptId).map(d => <option key={d.id} value={d.id}>{d.name}{d.active === false ? ' (موقوف)' : ''}</option>)}<option value={DEPT_SHARED}>مشترك</option></select>}
               {jm.lines.length > 2 && <button className="btn sm gh" onClick={() => setJm(m => ({ ...m, lines: m.lines.filter((_, x) => x !== i) }))}><X size={13} /></button>}
@@ -4249,13 +4265,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           ))}
           {JM.on && <div className="hint" data-jm-piinote style={{ marginBottom: 8 }}>لا تكتب بيانات شخصية (هوية، آيبان، جوال، بطاقة) — تُخفى آليًا</div>}
           {jmCcBad(jm) > 0 && <div className="hint" data-jm-ccbad style={{ marginBottom: 8, color: 'var(--rose)' }}>{'مركز تكلفة السطر ' + jmCcBad(jm) + ' غير معرّف — اختر فرعًا أو المركز الرئيسي'}</div>}
-          <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <div className="row enterprise-je-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <button className="btn sm" onClick={() => setJm(m => ({ ...m, lines: [...m.lines, { code: '', debit: '', credit: '', projectId: '', deptId: '' }] }))}><Plus size={13} />سطر إضافي</button>
-            <div className="row" style={{ gap: 10, fontSize: 12.5 }}>
-              <span>مدين: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmD)}</b></span>
-              <span>دائن: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmC)}</b></span>
-              <span className={'badge ' + (jmOk ? 'b-mint' : 'b-rose')}>{jmOk ? 'متوازن ✓' : Math.abs(jmD - jmC) < 0.005 ? 'أكمل البيانات' : 'فرق ' + money(Math.abs(jmD - jmC))}</span>
-            </div>
           </div>
         </Modal>
       )}

@@ -9,7 +9,9 @@ const source = readFileSync(suite, 'utf8');
 const checkpoint = '    // النافذة: قيد موزّع ببيان وتنبيه إخفاء';
 if (source.split(checkpoint).length !== 2) throw Error('Journal screenshot checkpoint changed');
 const styled = source.replace(checkpoint, checkpoint +
-  "\n    await p.addStyleTag({ path: path.join(root, 'docs/design-studio/journal.css') });");
+  "\n    await p.addStyleTag({ path: path.join(root, 'docs/design-studio/journal.css') });" +
+  "\n    await p.addStyleTag({ content: fs.readFileSync(path.join(root, 'brand/enterprise-workspace.css'), 'utf8').replace(/^@import.*$/gm, '') });" +
+  "");
 const executable = process.env.CHROMIUM_EXECUTABLE;
 const review = executable ? styled.replace('browser = await chromium.launch();',
   'browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });') : styled;
