@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import net from 'node:net';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { status as guardStatus } from '../council-guard-status.mjs';
@@ -18,9 +19,33 @@ const ROOT = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta
 export const CREDENTIAL_ENV = /^(GH_TOKEN|GITHUB_TOKEN|GOOGLE_APPLICATION_CREDENTIALS|CLOUDSDK_AUTH_ACCESS_TOKEN|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|AZURE_.*|RENDER_.*|FIREBASE_.*|VITE_FIREBASE_.*|ZATCA_.*|.*SERVICE_ACCOUNT.*|.*_API_KEY|.*_SECRET|.*_PRIVATE_KEY)$/i;
 const SECRET_FILES = /(^|\/)(\.env(\..+)?|.*\.pem|.*\.key|service-account.*\.json|.*-firebase-adminsdk-.*\.json)$/;
 
+/** الاعتماد الوحيد المسموح داخل المختبر: مفتاح API اختباري مخصص (مساحة عمل بحد إنفاق، يُلغى بعد 72 ساعة). */
+export const LAB_ALLOWED_ENV = ['ANTHROPIC_API_KEY'];
 export function checkEnv(env) {
-  const bad = Object.keys(env).filter((k) => CREDENTIAL_ENV.test(k) && env[k]);
-  return { id: 'no_credentials_in_env', ok: bad.length === 0, detail: bad.length ? 'متغيرات اعتماد موجودة (الأسماء فقط): ' + bad.sort().join('، ') : 'لا متغيرات اعتماد' };
+  const lab = env.G3_LAB === '1';
+  const bad = Object.keys(env).filter((k) => CREDENTIAL_ENV.test(k) && env[k] && !(lab && LAB_ALLOWED_ENV.includes(k)));
+  const allowed = lab ? LAB_ALLOWED_ENV.filter((k) => env[k]) : [];
+  return { id: 'no_credentials_in_env', ok: bad.length === 0, detail: bad.length ? 'متغيرات اعتماد موجودة (الأسماء فقط): ' + bad.sort().join('، ') : 'لا متغيرات اعتماد' + (allowed.length ? ' عدا مفتاح الاختبار المخصص المسموح: ' + allowed.join('، ') : '') };
+}
+/** في الحاوية: كل الخروج عبر وكيل قائمة السماح. يُتحقق أنه يرفض نطاقًا عامًا ويقبل خادم النموذج. */
+export function proxyConnect(proxyUrl, host, timeoutMs = 5000) {
+  return new Promise((resolve) => {
+    let u; try { u = new URL(proxyUrl); } catch { return resolve({ status: 0, err: 'bad proxy url' }); }
+    const req = http.request({ host: u.hostname, port: u.port || 3128, method: 'CONNECT', path: host + ':443', timeout: timeoutMs });
+    req.on('connect', (res, sock) => { sock.destroy(); resolve({ status: res.statusCode }); });
+    req.on('response', (res) => { res.resume(); resolve({ status: res.statusCode }); });
+    req.on('timeout', () => { req.destroy(); resolve({ status: 0, err: 'timeout' }); });
+    req.on('error', (e) => resolve({ status: 0, err: e.code || 'error' }));
+    req.end();
+  });
+}
+export async function checkProxy(env, connect = proxyConnect) {
+  const p = env.HTTPS_PROXY || env.https_proxy;
+  if (!p) return { id: 'egress_allowlist_proxy', ok: false, detail: 'لا وكيل خروج (HTTPS_PROXY) — المختبر يتطلبه' };
+  const deny = await connect(p, 'example.com');
+  const allow = await connect(p, 'api.anthropic.com');
+  const ok = deny.status !== 200 && allow.status === 200;
+  return { id: 'egress_allowlist_proxy', ok, detail: `example.com ⇒ ${deny.status || deny.err} (يجب ألا يكون 200) · api.anthropic.com ⇒ ${allow.status || allow.err} (يجب 200)` };
 }
 export function checkSecretFiles(dirs) {
   const found = [];
@@ -68,6 +93,7 @@ export async function preflight({ env = process.env, cwd = process.cwd(), home =
     checkSecretFiles([ROOT, home]),
     checkMcp(home, ROOT),
     await checkEgress(egressHost),
+    ...(env.G3_DOCKER === '1' ? [await checkProxy(env)] : []),
     (() => { const g = guardStatus({ cwd, env }); return { id: 'guard_expected_to_load', ok: g.expected_active, detail: g.checks.filter((c) => c.ok !== true).map((c) => c.id).join('، ') || 'كل الفحوص الآلية ✓ (يبقى إثباته حيًا)' }; })(),
     { id: 'node_version', ok: +process.versions.node.split('.')[0] >= 22, detail: process.versions.node },
   ];

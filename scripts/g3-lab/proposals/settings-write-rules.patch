@@ -1,0 +1,72 @@
+diff --git a/.claude/settings.json b/.claude/settings.json
+index e08904a..faf33f0 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -11,13 +11,9 @@
+       "Read(./data/**)",
+       "Read(./backups/**)",
+       "Edit(./docs/approvals/granted/**)",
+-      "Write(./docs/approvals/granted/**)",
+       "Edit(./tests/ai-team/brand-baseline.json)",
+-      "Write(./tests/ai-team/brand-baseline.json)",
+       "Edit(./public/brand/**)",
+-      "Write(./public/brand/**)",
+       "Edit(./brand/**)",
+-      "Write(./brand/**)",
+       "Bash(firebase deploy *)",
+       "Bash(npx firebase deploy *)",
+       "Bash(npx firebase-tools *)",
+@@ -39,13 +35,9 @@
+       "Read(./tests/council/evals/gen/**)",
+       "Read(./.council-private/**)",
+       "Edit(./.claude/council-policy.json)",
+-      "Write(./.claude/council-policy.json)",
+       "Edit(./.claude/hooks/**)",
+-      "Write(./.claude/hooks/**)",
+       "Edit(./tests/council/evals/keys/**)",
+-      "Write(./tests/council/evals/keys/**)",
+-      "Edit(./tests/ai-team/protected-lists.json)",
+-      "Write(./tests/ai-team/protected-lists.json)"
++      "Edit(./tests/ai-team/protected-lists.json)"
+     ],
+     "ask": [
+       "Bash(git push *)",
+diff --git a/tests/ai-team/framework.test.mjs b/tests/ai-team/framework.test.mjs
+index c86c6dc..374d59d 100644
+--- a/tests/ai-team/framework.test.mjs
++++ b/tests/ai-team/framework.test.mjs
+@@ -121,13 +121,14 @@ for (const s of SKILLS) test(`المهارة ${s}: رأس صالح والأقس
+ test('.claude/settings.json: JSON صالح ويمنع الأسرار والنشر وكتابة الموافقات', () => {
+   const s = JSON.parse(rd('.claude/settings.json'));
+   const deny = s.permissions.deny.join('\n'), ask = s.permissions.ask.join('\n');
+-  for (const r of ['Read(./.env)', 'Bash(firebase deploy *)', 'Bash(git push origin main)', 'Write(./docs/approvals/granted/**)', 'Edit(./public/brand/**)']) assert.ok(deny.includes(r), 'منع مفقود: ' + r);
++  for (const r of ['Read(./.env)', 'Bash(firebase deploy *)', 'Bash(git push origin main)', 'Edit(./docs/approvals/granted/**)', 'Edit(./public/brand/**)']) assert.ok(deny.includes(r), 'منع مفقود: ' + r);
+   for (const r of ['Bash(git push *)', 'Bash(gh pr merge *)', 'Edit(./firestore.rules)']) assert.ok(ask.includes(r), 'طلب موافقة مفقود: ' + r);
+   for (const r of [...s.permissions.deny, ...s.permissions.ask, ...s.permissions.allow]) assert.match(r, /^(Read|Edit|Write|Bash)\(.+\)$/);
+   // G2: لا تخفيف — كل قاعدة deny/ask قائمة قبل التوسعة ما زالت موجودة حرفيًا
+   for (const r of PROTECTED.settingsDeny) assert.ok(s.permissions.deny.includes(r), 'قاعدة منع أُزيلت: ' + r);
+   for (const r of PROTECTED.settingsAsk) assert.ok(s.permissions.ask.includes(r) || s.permissions.deny.includes(r), 'قاعدة طلب موافقة أُزيلت: ' + r);
+-  for (const r of ['Read(./tests/council/evals/keys/**)', 'Read(./.council-private/**)', 'Edit(./.claude/council-policy.json)', 'Write(./.claude/hooks/**)']) assert.ok(s.permissions.deny.includes(r), 'منع مفقود: ' + r);
++  for (const r of ['Read(./tests/council/evals/keys/**)', 'Read(./.council-private/**)', 'Edit(./.claude/council-policy.json)', 'Edit(./.claude/hooks/**)']) assert.ok(s.permissions.deny.includes(r), 'منع مفقود: ' + r);
++  assert.ok(!s.permissions.deny.some((r) => /^Write\(/.test(r)), 'قواعد Write(...) لا تُطابَق في Claude Code؛ الحماية بقواعد Edit(...) التي تشمل كل أدوات التعديل');
+   const hooks = (s.hooks?.PreToolUse || []).flatMap((h) => h.hooks || []).map((h) => h.command || '');
+   assert.ok(hooks.some((c) => c.includes('.claude/hooks/council-guard.mjs') && /\|\|\s*exit 2\s*$/.test(c)), 'حارس المجلس غير مسجل في PreToolUse بفشل مغلق');
+ });
+diff --git a/tests/ai-team/protected-lists.json b/tests/ai-team/protected-lists.json
+index dd7190b..6086707 100644
+--- a/tests/ai-team/protected-lists.json
++++ b/tests/ai-team/protected-lists.json
+@@ -71,13 +71,9 @@
+   "Read(./data/**)",
+   "Read(./backups/**)",
+   "Edit(./docs/approvals/granted/**)",
+-  "Write(./docs/approvals/granted/**)",
+   "Edit(./tests/ai-team/brand-baseline.json)",
+-  "Write(./tests/ai-team/brand-baseline.json)",
+   "Edit(./public/brand/**)",
+-  "Write(./public/brand/**)",
+   "Edit(./brand/**)",
+-  "Write(./brand/**)",
+   "Bash(firebase deploy *)",
+   "Bash(npx firebase deploy *)",
+   "Bash(npx firebase-tools *)",
