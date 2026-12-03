@@ -10,7 +10,7 @@ import { Building2, Users, Receipt, Truck, ShieldCheck, Grid3x3, Settings, Plus,
 import { EDIT_KINDS, editPermOf, usersApi, ALL_TABS, AppPermsPanel, BranchForm, CategoriesPanel, DeliveryAppsPanel, ROLES, SystemPanel, TAB_AR, UserForm, clr, money, newBranchDraft, sha, today, uid, domCfgOf, catListOf, CAT_FOR, DomainChips, Field } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
-export function Admin({ org, ops, me, commit, commitOrg, say }) {
+export function Admin({ org, ops, me, commit, commitOrg, say, pulse }) {
   const [tab, setTab] = useState('branches');
   // v51.5 (S6): «لوحة مُكتسَب» تظهر لمزوّد المنصة فقط — الخادم يقرر (والمسارات تفحصه من جديد)
   const [isProv, setIsProv] = useState(false);
@@ -263,7 +263,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
       {tab === 'appperms' && <AppPermsPanel org={org} commitOrg={commitOrg} say={say} />}
       {tab === 'provider' && isProv && <ProviderConsole say={say} />}
       {tab === 'claude' && <ClaudeLink org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
-      {tab === 'maint' && <SystemMaintenance org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
+      {tab === 'maint' && <SystemMaintenance org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} pulse={pulse} />}
       {tab === 'system' && <SystemPanel org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
       {tab === 'perms' && (() => {
         const roleIds = ['system_admin', 'general_management', 'head_office', 'finance_department', 'cost_controller', 'regional_manager', 'branch_manager', 'cashier'];

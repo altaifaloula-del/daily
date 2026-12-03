@@ -4765,6 +4765,11 @@ const capOK = (role, need) => !need || (need === 'post' ? rolePost(role) : need 
    own: ما أدخله هو فقط · days: خلال آخر N يومًا من تاريخ السجل (0 = بلا حد). المنح لمن يملك الإدخال أصلًا (rolePost) — لا يرفع صلاحية من لا يُدخل.
    الإدارة (admin) مسموح لها دائمًا. التحقق في الواجهة + في بوابة الحفظ المركزية (commit) + الحذف في قواعد الخادم (fin_*) عند «ممنوع». */
 const EDIT_KINDS = { je: 'تعديل القيود اليدوية', inv: 'تعديل وحذف فواتير الموردين' };
+/* v56.99 (§7.1، ن3): نوع الصلاحية الشخصية «البيان والمركز بعد الترحيل» (JA_EDIT_KIND = jeAnn) — يقيّد فقط ولا يمنح (jaPermOk)، ويظهر صفًّا
+   في «صلاحيات التعديل» والمفتاح org.jeMemo.postEdit مشغّل وحده. لا يدخل EDIT_KINDS ولا editDeny لعضوية الخادم أبدًا (تبقى je/inv كما هي:
+   قواعد Firestore لا تعرف jeAnn، والحماية رقابة تطبيق §10.1) — فلا يتغير شيء والمفتاح مطفأ. */
+const editKindsOf = (org) => (jeMemoOf(org).on && jeMemoOf(org).postEdit ? { ...EDIT_KINDS, [JA_EDIT_KIND]: 'البيان ومركز التكلفة بعد الترحيل' } : EDIT_KINDS);
+export { editKindsOf };
 function editPermOf(u, kind) { const p = ((u && u.editPerms) || {})[kind] || {}; return { mode: ['allow', 'deny'].includes(p.mode) ? p.mode : 'role', own: !!p.own, days: Math.max(0, Math.min(3650, parseInt(p.days, 10) || 0)) }; }
 function canEditRec(u, kind, rec, td) {
   if (!u) return false;
@@ -6656,7 +6661,7 @@ function PlatformApp() {
     <div className={themeCls(theme, mode) + (sideCol ? ' rp-collapsed' : '') + (lang === 'en' ? ' lang-en' : '')} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
       <style dangerouslySetInnerHTML={{ __html: CSS + '.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}' }} />
       {needUpdate && <UpdateGate rel={needUpdate} />}
-      <DocPeekHost org={org} ops={ops} />
+      <DocPeekHost org={org} ops={ops} me={me} commit={commit} say={say} />
       <VoiceSearchHost lang={lang} />
       <WelcomeFx name={me && me.name} />
       <div className="shell" key={'lang-' + lang}
@@ -10340,8 +10345,12 @@ function peekResolve(org, ops, A, sp) {
   if (!out.doc && !out.entries.length && sp.ref) out.entries = E.filter(e => String(e.ref) === String(sp.ref) || String(e.id).endsWith(':' + sp.ref)).slice(0, 6);
   return out;
 }
-function DocPeekHost({ org, ops }) {
+/* v56.99 (§11.1): me/commit/say (اختيارية) ⇒ زر «البيان والمركز» في الاستعراض حسب jaCanEdit (والمفتاح postEdit مشغّل وحده)،
+   وشارتا «عُدّل بعد الترحيل ×n» و«طلب مركز معلّق». النافذة نفسها (mods/acct/JeAnnotModal.jsx) بتحميل كسول */
+const JeAnnotModalL = lazyComp(() => import('./mods/acct/JeAnnotModal.jsx'), 'JeAnnotModal');
+function DocPeekHost({ org, ops, me, commit, say }) {
   const [sp, setSp] = useState(null);
+  const [jaE, setJaE] = useState(null);
   const [back, setBack] = useState(null);   // v56.26 (التنقيب الموحّد): الرجوع من مستند القيد إلى قيود الحساب
   useEffect(() => { const on = (ev) => { setBack(null); setSp(ev.detail || {}); }; window.addEventListener('mz-peek', on); return () => window.removeEventListener('mz-peek', on); }, []);
   const A = useMemo(() => (sp && org && ops ? buildAccounting(org, ops) : null), [sp, org, ops]);
@@ -10359,6 +10368,9 @@ function DocPeekHost({ org, ops }) {
   const prj = (id) => (((org.projects || []).find(p => p.id === id)) || {}).name;
   const JM = jeMemoOf(org);   // v56.98 (§11.1): «العنوان — البيان» وبيان كل سطر وشارة المركز إن اختلف — org.jeMemo (معطّل افتراضيًا)
   const ccNm = (id) => (!id ? 'المركز الرئيسي' : brn(id) || 'فرع غير معرّف');
+  const jaC = JM.on && JM.postEdit && me && commit && A ? jaCtxA(org, ops, A, today()) : null;
+  const jaCan = (e) => { if (!jaC) return false; const cx = { org, ops, C: jaC, td: jaC.td }; return jaCanEdit(me, e, 'memo', cx).ok || jaCanEdit(me, e, 'ccReq', cx).ok; };
+  if (jaE && jaC) return <JeAnnotModalL org={org} ops={ops} me={me} eid={jaE} commit={commit} say={say || (() => {})} onClose={() => setJaE(null)} />;
   return (
     <Modal title={ttl} icon={FileText} onClose={() => { setBack(null); setSp(null); }}
       foot={<>{back && <button className="btn gh" data-peek-back onClick={() => { setSp(back); setBack(null); }}>رجوع لقيود الحساب</button>}{(R.kind === 'si' || R.kind === 'cv') && <button className="btn pri" data-peek-print onClick={prn}><Printer size={14} />عرض المستند / طباعة</button>}<button className="btn gh" onClick={() => { setBack(null); setSp(null); }}>إغلاق</button></>}>
@@ -10398,6 +10410,9 @@ function DocPeekHost({ org, ops }) {
               <b className="num">قيد {e.no}</b>{e.fix && <span className="badge b-gold num" data-fixno>{e.fix}</span>}<span className="badge b-dim num">{e.date}</span><span className="badge b-sky" style={{ fontSize: 10 }}>{e.manual ? '' : 'تلقائي · '}{e.src}</span>
               {e.branchId && <span className="badge b-dim">{brn(e.branchId) || e.branchId}</span>}{e.projectId && <span className="badge b-amber">{prj(e.projectId) || 'مشروع'}</span>}
               {!e.balanced && <span className="badge b-rose">غير متوازن</span>}
+              {JM.on && e.annot && e.annot.n ? <span className="badge b-gold" data-peek-ja>{'عُدّل بعد الترحيل ×' + e.annot.n}</span> : null}
+              {(JM.on || JM.lineCc) && e.annot && e.annot.pend ? <span className="badge b-amber" data-peek-japend>طلب مركز معلّق</span> : null}
+              {jaCan(e) && <button className="btn sm" data-peek-ja-open style={{ marginInlineStart: 'auto' }} onClick={() => setJaE(e.id)}>✎ البيان والمركز</button>}
               {R.kind === 'acc' && /^(si|inv|cv):/.test(String(e.id)) && <button className="btn sm" data-peek-doc style={{ marginInlineStart: 'auto' }} onClick={() => { setBack(sp); setSp({ e: e.id }); }}><FileText size={13} />المستند المصدر</button>}
             </div>
             <div style={{ fontSize: 12.5, marginBottom: 6 }}>{JM.on ? <bdi data-peek-desc>{jeDesc(e)}</bdi> : e.title}</div>
