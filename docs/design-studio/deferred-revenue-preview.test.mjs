@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deferredRevenueAccounts, deferredRevenuePreview } from '../../mods/acct/deferred-revenue-preview.mjs';
+import { deferredRevenueAccounts, deferredRevenuePreview, deferredJournalApprovalError, nextDeferredJournal } from '../../mods/acct/deferred-revenue-preview.mjs';
 
 const invoice = { kind: 'invoice', date: '2027-01-01', net: 9000, total: 10350,
   serviceAllocation: { from: '2027-01-01', to: '2027-03-31' } };
@@ -34,4 +34,27 @@ test('account binding uses the source credit and excludes system liabilities', (
   assert.deepEqual(deferredRevenueAccounts(ledger, 'invoice', 900000), { revenue, liabilities: [customLiability] });
   assert.equal(deferredRevenueAccounts(ledger, 'invoice', 1035000).revenue, null);
   assert.equal(deferredRevenueAccounts(ledger, 'other', 900000).revenue, null);
+});
+
+test('only the next due entry can enter approval, with stable IDs and a fixed liability', () => {
+  const source = { ...invoice, id:'invoice', no:'SI-1', branchId:'b1' };
+  const draft = deferredRevenuePreview(source, [], () => false);
+  const accounts = { revenue:{code:'4102'}, liabilities:[{code:'2191'},{code:'2192'}] };
+  const data = { salesInvoices:[source], journalManual:[] };
+  const params = { invoice:source, draft, accounts, code:'2191', ops:data, today:'2027-01-01', me:{id:'u1'}, createdAt:'2027-01-01T08:00:00Z' };
+  const first = nextDeferredJournal(params).record;
+  assert.equal(first.status,'pending');
+  assert.equal(first.branchId,'b1');
+  assert.equal(first.lines[1].code,'2191');
+  assert.equal(nextDeferredJournal(params).record.id,first.id);
+  data.journalManual = [first];
+  assert.match(nextDeferredJournal(params).error,/يوجد قيد/);
+  first.status='posted';
+  assert.match(nextDeferredJournal(params).error,/لم يستحق/);
+  const second = nextDeferredJournal({...params,code:'2192',today:'2027-01-31'}).record;
+  assert.equal(second.lines[0].code,'2191');
+  assert.equal(second.lines[0].debit,3100);
+  assert.equal(deferredJournalApprovalError(second,data,'2027-01-31'),'');
+  data.salesInvoices.push({id:'credit',refId:'invoice',kind:'credit'});
+  assert.match(deferredJournalApprovalError(second,data,'2027-01-31'),/تغيّر مستند/);
 });

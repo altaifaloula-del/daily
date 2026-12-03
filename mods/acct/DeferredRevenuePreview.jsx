@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { isEn } from '../../i18n';
 
-export function DeferredRevenuePreview({ preview, money, getAccounts }) {
+export function DeferredRevenuePreview({ preview, money, getAccounts, onSubmit, pending }) {
   const [open, setOpen] = useState(false);
   const [accounts, setAccounts] = useState(null);
   const [selected, setSelected] = useState('');
@@ -41,6 +41,12 @@ export function DeferredRevenuePreview({ preview, money, getAccounts }) {
             {accounts.liabilities.map(account => <option key={account.code} value={String(account.code)}>{account.code} · {account.name}</option>)}
           </select>
         </label>
+      </div>}
+      {!reason && onSubmit && <div className="row" style={{ gap: 8, marginBlock: 10, flexWrap: 'wrap' }}>
+        <button className="btn sm" type="button" disabled={pending || !liability || !accounts?.revenue} onClick={() => onSubmit(selected)}>
+          {pending ? lang('قيد بانتظار الاعتماد', 'Entry awaiting approval') : lang('إرسال القيد المستحق للاعتماد', 'Submit next due entry for approval')}
+        </button>
+        <span className="hint">{lang('يُرسل قيد واحد بحسب ترتيب الفترات.', 'One entry is submitted in period order.')}</span>
       </div>}
       {reason ? <p className="note" role="status">{reason}</p> :
         <div className="tw" style={{ maxHeight: 260, overflow: 'auto' }}><table className="tb">
