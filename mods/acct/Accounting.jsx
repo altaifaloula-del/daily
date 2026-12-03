@@ -1,6 +1,8 @@
+import { distributeJournal } from './period-distribution.mjs';
+import { PeriodDistribution } from './PeriodDistribution.jsx';
 import journalWorkspaceStyle from '../../brand/enterprise-journal.css?inline';
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { isEn, TX } from '../../i18n';
 import { EInvoiceOnboard } from './EInvoiceOnboard.jsx';
 import { RotateCcw, Scale, FileBarChart, ChevronDown, Printer, Settings, Receipt, BarChart3, Lock, Landmark, FileText, TrendingUp, ArrowLeftRight, Store, Users, QrCode, Building2, Truck, ClipboardCheck, ShieldCheck, CalendarDays, Download, Upload, Plus, Grid3x3, Check, Trash2, RefreshCw, Wallet, TrendingDown, AlertTriangle, ChevronRight, ShieldAlert, Eye, ChevronLeft, CircleDollarSign, X } from 'lucide-react';
@@ -1177,8 +1179,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const setRecur = async (t, patch) => { await commit(d => ({ ...d, jeRecurring: patch === null ? (d.jeRecurring || []).filter(x => x.id !== t.id) : (d.jeRecurring || []).map(x => x.id === t.id ? { ...x, ...patch } : x) }),
     { actionType: patch === null ? 'delete' : 'update', targetType: 'journal_entry', targetId: t.id, need: 'post', title: patch === null ? 'حذف قيدًا دوريًا' : 'عدّل قيدًا دوريًا', details: t.title }); };
+  const jmSaving = useRef(false);
+  const jmPlan = jm?.distribution ? distributeJournal(jm.distribution.from, jm.distribution.to, jm.lines) : null;
   const saveJm = async () => {
-    if (periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
+    if (jmSaving.current) return;
+    if (!jm.distribution && periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
     if (jm.recur && jm.recurEnd && jm.recurEnd < (jm.date || today())) return say('تاريخ انتهاء التكرار قبل تاريخ القيد', 'no');
     if (!jmOk) return say('القيد غير مكتمل — اختر الحسابات وتأكد أن مجموع المدين يساوي الدائن', 'no');
     { const bad = jmCcBad(jm); if (bad) return say('مركز تكلفة السطر ' + bad + ' غير معرّف — اختر فرعًا أو المركز الرئيسي', 'no'); }   // v56.98 (§5.1): لا يُحفظ مركز غير معرّف من النموذج
@@ -1193,6 +1198,29 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         .map(l => { const lm = l.memo ? memoFix(l.memo, 200) : ''; const lb = jm.opening || !ccPL(l.code) ? '' : String(l.branchId || '');   // قرار المالك 2026-12-02: مركز السطر للإيراد والمصروف وحدهما   // v56.98 (فئة أ): بيان السطر بعد التنظيف والإخفاء (≤ 200) ومركزه الصريح — الغياب = وراثة فرع القيد
           return { code: l.code, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, ...(l.projectId && l.projectId !== jm.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(lb ? { branchId: lb } : {}) }; })
     };
+    if (jm.distribution) {
+      if (jm.opening || jm.editOf || jm.recur || jmPlan?.error || !jmPlan?.periods?.length)
+        return say(isEn() ? 'Complete the date range for a new manual entry.' : 'أكمل نطاق التوزيع لقيد يدوي جديد.', 'no');
+      const locked = jmPlan.periods.find(period => periodLocked(org, period.date));
+      if (locked) return say(LOCK_MSG(locked.date), 'no');
+      if (!direct && jmPlan.periods.some(period => wfRequired(org, 'je', period.cents / 100).length !== wfRequired(org, 'je', jmD).length))
+        return say(isEn() ? 'The split changes the required approval levels.' : 'يغيّر التوزيع مستويات الاعتماد المطلوبة للمبلغ الإجمالي.', 'no');
+      const records = distributeJournal(jm.distribution.from, jm.distribution.to, rec.lines).periods.map((period, index) => ({
+        ...rec, id: rec.id + '_' + (index + 1), date: period.date, lines: period.lines,
+        title: rec.title + ' · ' + period.date.slice(0, 7)
+      }));
+      jmSaving.current = true;
+      try {
+        const ok = await commit(d => ({ ...d, journalManual: [...records, ...(d.journalManual || [])] }), {
+          actionType: 'create', targetType: 'journal_entry', targetId: records.map(record => record.id).join(','),
+          need: 'post', title: 'وزّع قيدًا على فترات', details: rec.title + ' · ' + money(jmD) + ' ر.س'
+        });
+        if (!ok) return;
+        setJm(null);
+        say(isEn() ? records.length + ' period entries created' : 'سُجّل ' + records.length + ' قيد حسب الفترات' + (direct ? '' : ' — بانتظار الاعتماد'));
+      } finally { jmSaving.current = false; }
+      return;
+    }
     const tpl = jm.recur ? { id: uid('jr'), title: rec.title, every: jm.recurEvery || 'm', day: Number(rec.date.slice(8, 10)), next: recurNext(rec.date, jm.recurEvery || 'm', Number(rec.date.slice(8, 10))),
       ...(jm.recurEnd ? { end: jm.recurEnd } : {}), active: true, lines: rec.lines, ...(rec.branchId ? { branchId: rec.branchId } : {}), ...(rec.projectId ? { projectId: rec.projectId } : {}), by: me?.name || '', at: nowISO() } : null;
     if (tpl) rec.recurId = tpl.id;
@@ -4041,7 +4069,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           icon={FileText} onClose={() => setJm(null)} wide
           foot={<>
             <button className="btn gh" onClick={() => setJm(null)}>إلغاء</button>
-            <button className="btn pri" disabled={!jmOk} onClick={saveJm}><Check size={14} />تسجيل القيد</button>
+            <button className="btn pri" disabled={!jmOk || !!jmPlan?.error} onClick={saveJm}><Check size={14} />تسجيل القيد</button>
             <div className="row enterprise-je-summary" role="status" style={{ gap: 10, fontSize: 12.5 }}>
               <span>مدين: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmD)}</b></span>
               <span>دائن: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmC)}</b></span>
@@ -4063,11 +4091,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           </div>
           <div className="enterprise-je-options">
             <label className="row" style={{ gap: 6, fontSize: 12, color: 'var(--dim)', alignItems: 'center', cursor: 'pointer' }}>
-              <input type="checkbox" checked={jm.opening} onChange={e => setJm(m => ({ ...m, opening: e.target.checked }))} />
+              <input type="checkbox" checked={jm.opening} onChange={e => setJm(m => ({ ...m, opening: e.target.checked, distribution: null }))} />
               قيد افتتاحي (أرصدة بداية المدة)
             </label>
             {!jm.opening && <div className="row" style={{ gap: 9, flexWrap: 'wrap', alignItems: 'center' }} data-jmrecur>
-              {!jm.editOf && <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}><input type="checkbox" aria-label="قيد دوري" checked={!!jm.recur} onChange={e => setJm(m => ({ ...m, recur: e.target.checked, recurEvery: m.recurEvery || 'm' }))} />قيد دوري — يتكرر تلقائيًا كقالب</label>}
+              {!jm.editOf && <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}><input type="checkbox" aria-label="قيد دوري" checked={!!jm.recur} onChange={e => setJm(m => ({ ...m, recur: e.target.checked, distribution: null, recurEvery: m.recurEvery || 'm' }))} />قيد دوري — يتكرر تلقائيًا كقالب</label>}
               {jm.recur && <><select className="sel" style={{ width: 130 }} aria-label="دورية القيد" value={jm.recurEvery || 'm'} onChange={e => setJm(m => ({ ...m, recurEvery: e.target.value }))}>{Object.entries(RECUR_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
                 <span style={{ fontSize: 12 }}>حتى</span><input type="date" className="inp" style={{ width: 160 }} aria-label="نهاية التكرار" value={jm.recurEnd || ''} onChange={e => setJm(m => ({ ...m, recurEnd: e.target.value }))} />
                 <span className="hint">القادم: {recurNext(jm.date || today(), jm.recurEvery || 'm')} — تظهر المستحقة بزر «إنشاء القيود الدورية المستحقة»</span></>}
@@ -4113,6 +4141,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               </div>}
             </div>
           ))}
+          {!jm.opening && !jm.editOf && !jm.recur && <PeriodDistribution value={jm.distribution} plan={jmPlan} money={money}
+            onChange={distribution => setJm(m => ({ ...m, distribution }))} />}
           {JM.on && <div className="hint" data-jm-piinote style={{ marginBottom: 8 }}>لا تكتب بيانات شخصية (هوية، آيبان، جوال، بطاقة) — تُخفى آليًا</div>}
           {jmCcBad(jm) > 0 && <div className="hint" data-jm-ccbad style={{ marginBottom: 8, color: 'var(--rose)' }}>{'مركز تكلفة السطر ' + jmCcBad(jm) + ' غير معرّف — اختر فرعًا أو المركز الرئيسي'}</div>}
         </Modal>

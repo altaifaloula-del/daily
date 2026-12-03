@@ -1,3 +1,5 @@
+import { PeriodDistribution } from '../acct/PeriodDistribution.jsx';
+import { distributeMonths } from '../acct/period-distribution.mjs';
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useMemo, useState } from 'react';
 import { FileText, Wallet, AlertTriangle, ShieldCheck, Plus, Printer, Check, X, Banknote } from 'lucide-react';
@@ -59,12 +61,15 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
     if (x.terms === 'credit' && x.inClosing) return say('البيع الآجل لا يكون ضمن إغلاق وردية نقدي', 'no');
     const L = lines.map(l => { const k = lineCalc(l); return { desc: l.desc.trim(), qty: Number(l.qty), price: r2(l.price), vatRate: Number(l.vatRate) || 0, net: k.net, vat: k.vat }; });
     const T = totals(lines);
+    if (x.distribution && distributeMonths(x.distribution.from, x.distribution.to, T.net).error)
+      return say('أكمل نطاق تواريخ التوزيع وصافي الفاتورة.', 'no');
     if (x.terms === 'credit') { const lim = Number(c.creditLimit) || 0; const owed = custOwed(c.key);
       if (lim > 0 && owed + T.total > lim + 0.004) { if (!ROLES[me.role]?.admin) return say('تتجاوز حد ائتمان العميل (' + money(lim) + ') — المستحق الحالي ' + money(owed) + '. يلزم اعتماد مسؤول النظام', 'no');
         if (!window.confirm('الفاتورة تتجاوز حد ائتمان العميل ' + money(lim) + ' (المستحق ' + money(owed) + '). تجاوز الحد باعتمادك؟')) return; } }
     const due = (() => { const dd = new Date(x.date + 'T12:00:00'); dd.setDate(dd.getDate() + (Number(c && c.terms) || 0)); return isoD(dd); })();
     const base = { id: uid('si'), kind: 'invoice', type: x.type, entityId: x.entityId || 'primary', branchId: x.branchId || '', date: x.date, time: x.time || '',
       customerKey: c ? c.key : '', buyer: c ? { name: c.name, vat: c.tax || '', address: c.address || '', crNo: c.crNo || '' } : { name: (x.buyerName || '').trim() },
+      ...(x.distribution ? { serviceAllocation: { ...x.distribution } } : {}),
       lines: L, net: T.net, vat: T.vat, total: T.total, terms: x.terms, ...(x.terms === 'cash' ? { fund: x.fund || '1101' } : { dueDate: due }), inClosing: !!x.inClosing, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by: me.name, at: nowISO() };
     let made = null;
     const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec] }; },
@@ -144,6 +149,8 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
   const shown = siSorted(list).reverse().filter(x => (FLT[flt] || FLT.all)(x)
     && (!q.trim() || [x.no, (x.buyer || {}).name, (x.buyer || {}).vat].some(v => v && String(v).includes(q.trim()))));
   const T = f ? totals(f.lines || []) : null;
+  const invoicePlan = f?.distribution ? distributeMonths(f.distribution.from, f.distribution.to,
+    totals(f.lines.filter(l => (l.desc || '').trim() && Number(l.qty) > 0 && Number(l.price) > 0)).net) : null;
   const fc = f && f.customerKey ? custOf(f.customerKey) : null;
 
   return (
@@ -188,7 +195,10 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
               <td><DocLink to={{ si: x.id }} title="استعراض الفاتورة"><span className="num" style={{ fontSize: 11.5, fontWeight: 700 }}>{x.no}</span></DocLink><div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{x.date} · {x.by}</div></td>
               <td style={{ fontSize: 12.5 }}>{(x.buyer || {}).name || <span style={{ color: 'var(--faint)' }}>عميل نقدي</span>}{(x.buyer || {}).vat ? <div className="num" style={{ fontSize: 9.5, color: 'var(--faint)' }}>{x.buyer.vat}</div> : null}</td>
               <td>{(x.convFrom || x.convTo || siConvOf(all, x.id)) && <div><span className="badge b-sky" data-siconv-tag style={{ marginBottom: 3 }}>{x.convFrom ? 'ضريبية بدل ' + ((byId(x.convFrom) || {}).no || '') : x.convTo ? 'إلغاء للتحويل إلى ' + ((byId(x.convTo) || {}).no || '') : 'حُوّلت إلى ' + (siConvOf(all, x.id).no || '')}</span></div>}<span className="badge b-dim">{x.kind === 'credit' ? 'إشعار دائن' + (o ? ' عن ' + o.no : '') : x.kind === 'debit' ? 'إشعار مدين' + (o ? ' عن ' + o.no : '') + (x.terms === 'credit' ? ' · آجل' : ' · نقدي') : (x.type === 'standard' ? 'ضريبية' : 'مبسّطة') + ' · ' + (x.terms === 'credit' ? 'آجل' : 'نقدي')}</span>{x.inClosing && <div><span className="badge b-dim" style={{ marginTop: 3 }}>ضمن إغلاق وردية</span></div>}</td>
-              <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.kind === 'credit' ? 'var(--rose)' : undefined }}>{x.kind === 'credit' ? '−' : ''}{money(x.total)}</td>
+              <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.kind === 'credit' ? 'var(--rose)' : undefined }}>{x.kind === 'credit' ? '−' : ''}{money(x.total)}{x.serviceAllocation && <details style={{ fontWeight: 400 }}><summary>جدول التوزيع الداخلي</summary>
+                {(distributeMonths(x.serviceAllocation.from, x.serviceAllocation.to, x.net).periods || []).map(period =>
+                  <div key={period.date}><bdi>{period.date}</bdi> · {money(period.cents / 100)}</div>)}
+              </details>}</td>
               <td className="num" style={{ textAlign: 'end' }}>{x.kind !== 'credit' && x.terms === 'credit' ? money(rem) : '—'}</td>
               <td>{x.kind === 'credit' ? <span className="badge b-amber">{x.reason || 'مرتجع'}</span>
                 : x.kind === 'debit' && x.terms !== 'credit' ? <span className="badge b-mint">{x.reason || 'زيادة'} ✓</span>
@@ -212,7 +222,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
 
       {f && (
         <Modal title="فاتورة مبيعات جديدة" icon={FileText} wide onClose={() => setF(null)}
-          foot={<><button className="btn gh" onClick={() => setF(null)}>إلغاء</button><button className="btn pri" onClick={save}><Check size={14} />إصدار وطباعة</button></>}>
+          foot={<><button className="btn gh" onClick={() => setF(null)}>إلغاء</button><button className="btn pri" disabled={!!invoicePlan?.error} onClick={save}><Check size={14} />إصدار وطباعة</button></>}>
           <div className="grid g4">
             <Field label="النوع"><select className="sel" value={f.type} onChange={e => setF(x => ({ ...x, type: e.target.value }))}><option value="simplified">مبسّطة (أفراد)</option><option value="standard">ضريبية (منشآت)</option></select></Field>
             {ents.length > 1 && <Field label="المنشأة البائعة"><select className="sel" value={f.entityId} onChange={e => setF(x => ({ ...x, entityId: e.target.value }))}>{ents.map(en => <option key={en.id} value={en.id}>{en.name}</option>)}</select></Field>}
@@ -255,6 +265,8 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
             <button className="btn sm" onClick={() => setF(x => ({ ...x, lines: [...x.lines, { desc: '', qty: '1', price: '', vatRate: String(vatRate) }] }))}><Plus size={13} />بند</button>
             <span className="badge b-brass">قبل الضريبة {money(T.net)} · الضريبة {money(T.vat)} · الإجمالي {money(T.total)}</span>
           </div>
+          <PeriodDistribution invoice value={f.distribution} plan={invoicePlan} money={money}
+            onChange={distribution => setF(x => ({ ...x, distribution }))} />
           {!tax.enabled && <div className="note" style={{ marginTop: 8 }}>ضريبة القيمة المضافة غير مفعّلة في المنصة — تُصدر الفاتورة بنسبة 0% ما لم تختر نسبة للبند.</div>}
         </Modal>
       )}
