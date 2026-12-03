@@ -7,7 +7,7 @@ import { money, today, invCls, INV_CLS, DocLink } from '../../App.jsx';
 import { isEn } from '../../i18n.js';
 import { facetMatch } from '../../ui-shell.js';   // v56.95 بطاقة رصيد المورد: وسم «المورد» يحدد موردًا واحدًا
 import { supInvState, SUP_INV_ST, supInvStepsOf, applySearch, groupRows, pageOf, favKey, readFavs, writeFavs, addFav, delFav, favState, chatterOf, attachmentsOf } from '../../ui-shell.js';
-import { L, ControlPanel, MoreMenu, SearchFacets, ViewSwitcher, Pager, ListView, KanbanView, StatusBar, FieldGrid, Chatter, InfoTip, KpiStrip, Ltr } from './ShellV2.jsx';
+import { L, ControlPanel, ResultContext, MoreMenu, SearchFacets, ViewSwitcher, Pager, ListView, KanbanView, StatusBar, FieldGrid, Chatter, InfoTip, KpiStrip, Ltr } from './ShellV2.jsx';
 
 const CLS_EN = { pur: 'Purchases', exp: 'Expenses', asset: 'Fixed assets' };
 const ST_ORDER = ['open', 'partial', 'overdue', 'paid'];
@@ -203,6 +203,7 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
       {supBal && sbBal && kStrip ? <p className="sbal-scope" data-sbal-all>{L('كل الموردين', 'All suppliers')}</p> : null}
       {kStrip}
       {supBal && sbBal && supBal.card(sbBal)}
+      <ResultContext total={rows.length} matching={found.length} st={st} setSt={setSt} />
       {view === 'list'
         ? <ListView cols={cols} rows={page} groups={groups} onOpen={r => setRecId(r.id)} keyOf={r => r.id} nameOf={nameOf} empty={rows.length ? emptyQ : emptyAll} />
         : <KanbanView groups={kbGroups} card={card} onOpen={r => setRecId(r.id)} keyOf={r => r.id} nameOf={nameOf} head={g => money(g.rows.reduce((t, r) => t + (Number(r._rem) || 0), 0))} empty={rows.length ? emptyQ : emptyAll} />}
