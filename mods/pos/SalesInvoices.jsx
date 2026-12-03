@@ -1,3 +1,5 @@
+import { DeferredRevenuePreview } from '../acct/DeferredRevenuePreview.jsx';
+import { deferredRevenuePreview } from '../acct/deferred-revenue-preview.mjs';
 import { PeriodDistribution } from '../acct/PeriodDistribution.jsx';
 import { distributeMonths } from '../acct/period-distribution.mjs';
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
@@ -248,6 +250,8 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
           {related.length ? <div className="tw"><table className="tb"><thead><tr><th>المستند</th><th>التاريخ</th><th>الإجمالي (ر.س)</th></tr></thead>
             <tbody>{related.map(x => <tr key={x.id}><td><DocLink to={{ si: x.id }} title="فتح المستند المرتبط" style={{ minHeight: 44 }}><bdi>{x.no}</bdi></DocLink></td>
               <td><bdi>{x.date}</bdi></td><td className="num">{money(x.total)}</td></tr>)}</tbody></table></div> : <p className="hint">لا مستندات مرتبطة.</p>}
+          {trace.serviceAllocation && <DeferredRevenuePreview key={trace.id} money={money}
+            preview={deferredRevenuePreview(trace, related, date => periodLocked(org, date))} />}
           {traceSchedule && <>
             <h3>جدول التغطية لصافي الفاتورة</h3>
             <p className="hint">جدول داخلي للتغطية حسب تاريخ الخدمة. لا ينشئ قيود اعتراف بالإيراد.</p>
