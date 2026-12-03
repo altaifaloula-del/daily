@@ -1,3 +1,4 @@
+import { DeferredRevenueRegister } from '../acct/DeferredRevenueRegister.jsx';
 import { DeferredRevenuePreview } from '../acct/DeferredRevenuePreview.jsx';
 import { deferredRevenueAccounts, deferredRevenuePreview, deferredJournalProgress, nextDeferredJournal } from '../acct/deferred-revenue-preview.mjs';
 import { PeriodDistribution } from '../acct/PeriodDistribution.jsx';
@@ -35,6 +36,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
   const [q, setQ] = useState(''); const [flt, setFlt] = useState('all');
   const [f, setF] = useState(null); const [rc, setRc] = useState(null); const [cn, setCn] = useState(null); const [dn, setDn] = useState(null);
   const [traceId, setTraceId] = useState(null);
+  const [registerOpen, setRegisterOpen] = useState(false);
   const deferredBusy = useRef(false);
   const [cv, setCv] = useState(null);   // v56.51 (3) { id, key, date }
   const [cvDone, setCvDone] = useState(null);   // (مراجعة المجلس 5) طباعة الإشعار والفاتورة بعد التحويل
@@ -225,6 +227,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
         {[['all', 'الكل'], ['open', 'مفتوحة'], ['credit', 'آجلة'], ['cash', 'نقدية'], ['cn', 'إشعارات دائنة'], ['dn', 'إشعارات مدينة']].map(([k, t]) => (
           <button key={k} className={'btn sm' + (flt === k ? ' pri' : ' gh')} onClick={() => setFlt(k)}>{t}</button>))}
         <input className="inp" style={{ width: 220, marginInlineStart: 'auto' }} placeholder="ابحث بالرقم أو العميل أو الرقم الضريبي…" value={q} onChange={e => setQ(e.target.value)} />
+        {roleHasTab(me, 'acct') && <button type="button" className="btn sm" onClick={() => setRegisterOpen(true)}>سجل الإيراد المؤجل</button>}
         {canIssue && <button className="btn sm pri" onClick={newInv}><Plus size={14} />فاتورة مبيعات</button>}
       </div>
       <div className="card"><div className="tw"><table className="tb">
@@ -257,6 +260,12 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
         </tbody>
       </table></div></div>
       <div className="note">سجل دائم: الترقيم متسلسل لكل سنة («فاتورة-السنة-الرقم» للفواتير و«إشعار-السنة-الرقم» للإشعارات الدائنة)، ولكل مستند بصمة مرتبطة بسابقه فيُكشف أي تعديل أو حذف. الفاتورة الآجلة تُقيَّد على ذمم العملاء وتظهر في كشف العميل وأعمار الذمم، والنقدية على الصندوق أو البنك؛ أما المسجّلة ضمن إغلاق وردية فتُرقَّم وتُطبع فقط دون قيد ثانٍ.</div>
+
+      {registerOpen && roleHasTab(me, 'acct') && <Modal title="سجل الإيراد المؤجل" icon={Wallet} wide onClose={() => setRegisterOpen(false)}
+        foot={<button type="button" className="btn gh" onClick={() => setRegisterOpen(false)}>إغلاق</button>}>
+        <DeferredRevenueRegister invoices={list} journal={ops.journalManual || []} branches={org.branches || []} today={today()}
+          isLocked={date => periodLocked(org, date)} money={money} onOpen={id => { setRegisterOpen(false); setTraceId(id); }} />
+      </Modal>}
 
       {trace && <Modal title={'تتبّع المستند · ' + trace.no} icon={FileText} wide onClose={() => setTraceId(null)}
         foot={<button type="button" className="btn gh" onClick={() => setTraceId(null)}>إغلاق</button>}>

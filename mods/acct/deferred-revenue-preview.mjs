@@ -118,3 +118,34 @@ export function deferredJournalProgress(invoiceId, draft, journal, today) {
     recognized: posted.reduce((total, row) => total + (row.kind === 'recognize' ? row.amount : 0), 0),
   };
 }
+
+export function deferredRevenueRegister(invoices, journal, today, isLocked) {
+  const relatedById = new Map();
+  const journalByInvoice = new Map();
+  const reversals = new Map();
+  const add = (map, key, value) => {
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(value);
+  };
+  for (const invoice of invoices) {
+    for (const id of new Set([invoice.refId, invoice.convFrom, invoice.convTo])) {
+      if (id && id !== invoice.id) add(relatedById, id, invoice);
+    }
+  }
+  for (const entry of journal) {
+    if (entry.deferredRevenue?.invoiceId) add(journalByInvoice, entry.deferredRevenue.invoiceId, entry);
+    if (entry.reverses && entry.status === 'posted') add(reversals, entry.reverses, entry);
+  }
+  return invoices.filter(invoice => invoice.kind === 'invoice' && (invoice.serviceAllocation || journalByInvoice.has(invoice.id)))
+    .map(invoice => {
+      const entries = journalByInvoice.get(invoice.id) || [];
+      const draft = deferredRevenuePreview(invoice, relatedById.get(invoice.id) || [], isLocked);
+      const progress = deferredJournalProgress(invoice.id, draft, [
+        ...entries, ...entries.flatMap(entry => reversals.get(entry.id) || [])
+      ], today);
+      const next = progress.next;
+      const status = draft.reason || (next && ['rejected', 'reversed', 'waiting'].includes(next.status)) ?
+        'review' : next?.status || 'complete';
+      return { invoice, status, date: next?.date || '', net: progress.deferred - progress.recognized };
+    }).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || String(a.invoice.no).localeCompare(String(b.invoice.no)));
+}

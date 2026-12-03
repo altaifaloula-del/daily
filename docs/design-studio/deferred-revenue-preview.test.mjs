@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deferredRevenueAccounts, deferredRevenuePreview, deferredJournalApprovalError, deferredJournalProgress, nextDeferredJournal } from '../../mods/acct/deferred-revenue-preview.mjs';
+import { deferredRevenueAccounts, deferredRevenuePreview, deferredJournalApprovalError, deferredJournalProgress, deferredRevenueRegister, nextDeferredJournal } from '../../mods/acct/deferred-revenue-preview.mjs';
 
 const invoice = { kind: 'invoice', date: '2027-01-01', net: 9000, total: 10350,
   serviceAllocation: { from: '2027-01-01', to: '2027-03-31' } };
@@ -74,4 +74,16 @@ test('progress separates posted, pending and blocked periods and excludes revers
   assert.equal(reversed.next.status,'reversed');
   assert.equal(reversed.deferred,0);
   assert.equal(deferredJournalProgress(source.id,{reason:'adjusted'},[defer],'2027-02-01').rows.length,1);
+});
+
+test('register identifies due invoices and adjustments without including unrelated journal records', () => {
+  const billed = { ...invoice, id:'a', no:'SI-1' };
+  const other = { ...invoice, id:'b', no:'SI-2' };
+  const note = { id:'cn', refId:'b', kind:'credit' };
+  const records = [{ id:'defrev_a_0', date:invoice.date, status:'posted', deferredRevenue:{invoiceId:'a',index:0,liability:'2191'} },
+    { id:'defrev_hidden_0', status:'posted', deferredRevenue:{invoiceId:'hidden',index:0} }];
+  const rows = deferredRevenueRegister([billed,other,note],records,'2027-02-01',()=>false);
+  assert.deepEqual(rows.map(row=>[row.invoice.id,row.status,row.date,row.net]),[
+    ['a','due','2027-01-31',900000],['b','review','',0],
+  ]);
 });
