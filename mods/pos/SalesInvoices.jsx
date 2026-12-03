@@ -32,6 +32,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
   const chain = useMemo(() => siVerify(all), [all]);
   const [q, setQ] = useState(''); const [flt, setFlt] = useState('all');
   const [f, setF] = useState(null); const [rc, setRc] = useState(null); const [cn, setCn] = useState(null); const [dn, setDn] = useState(null);
+  const [traceId, setTraceId] = useState(null);
   const [cv, setCv] = useState(null);   // v56.51 (3) { id, key, date }
   const [cvDone, setCvDone] = useState(null);   // (مراجعة المجلس 5) طباعة الإشعار والفاتورة بعد التحويل
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -148,6 +149,12 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
   const FLT = { all: () => true, open: x => x.kind !== 'credit' && siRem(ops, x) > 0, credit: x => x.kind === 'invoice' && x.terms === 'credit', cash: x => x.kind === 'invoice' && x.terms !== 'credit', cn: x => x.kind === 'credit', dn: x => x.kind === 'debit' };
   const shown = siSorted(list).reverse().filter(x => (FLT[flt] || FLT.all)(x)
     && (!q.trim() || [x.no, (x.buyer || {}).name, (x.buyer || {}).vat].some(v => v && String(v).includes(q.trim()))));
+  const trace = list.find(x => x.id === traceId);
+  const related = trace ? siSorted(list.filter(x =>
+    x.id !== trace.id && (x.id === trace.refId || x.id === trace.convFrom || x.id === trace.convTo ||
+      x.refId === trace.id || x.convFrom === trace.id || x.convTo === trace.id))) : [];
+  const traceSchedule = trace?.serviceAllocation
+    ? distributeMonths(trace.serviceAllocation.from, trace.serviceAllocation.to, trace.net).periods : null;
   const T = f ? totals(f.lines || []) : null;
   const invoicePlan = f?.distribution ? distributeMonths(f.distribution.from, f.distribution.to,
     totals(f.lines.filter(l => (l.desc || '').trim() && Number(l.qty) > 0 && Number(l.price) > 0)).net) : null;
@@ -195,10 +202,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
               <td><DocLink to={{ si: x.id }} title="استعراض الفاتورة"><span className="num" style={{ fontSize: 11.5, fontWeight: 700 }}>{x.no}</span></DocLink><div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{x.date} · {x.by}</div></td>
               <td style={{ fontSize: 12.5 }}>{(x.buyer || {}).name || <span style={{ color: 'var(--faint)' }}>عميل نقدي</span>}{(x.buyer || {}).vat ? <div className="num" style={{ fontSize: 9.5, color: 'var(--faint)' }}>{x.buyer.vat}</div> : null}</td>
               <td>{(x.convFrom || x.convTo || siConvOf(all, x.id)) && <div><span className="badge b-sky" data-siconv-tag style={{ marginBottom: 3 }}>{x.convFrom ? 'ضريبية بدل ' + ((byId(x.convFrom) || {}).no || '') : x.convTo ? 'إلغاء للتحويل إلى ' + ((byId(x.convTo) || {}).no || '') : 'حُوّلت إلى ' + (siConvOf(all, x.id).no || '')}</span></div>}<span className="badge b-dim">{x.kind === 'credit' ? 'إشعار دائن' + (o ? ' عن ' + o.no : '') : x.kind === 'debit' ? 'إشعار مدين' + (o ? ' عن ' + o.no : '') + (x.terms === 'credit' ? ' · آجل' : ' · نقدي') : (x.type === 'standard' ? 'ضريبية' : 'مبسّطة') + ' · ' + (x.terms === 'credit' ? 'آجل' : 'نقدي')}</span>{x.inClosing && <div><span className="badge b-dim" style={{ marginTop: 3 }}>ضمن إغلاق وردية</span></div>}</td>
-              <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.kind === 'credit' ? 'var(--rose)' : undefined }}>{x.kind === 'credit' ? '−' : ''}{money(x.total)}{x.serviceAllocation && <details style={{ fontWeight: 400 }}><summary>جدول التوزيع الداخلي</summary>
-                {(distributeMonths(x.serviceAllocation.from, x.serviceAllocation.to, x.net).periods || []).map(period =>
-                  <div key={period.date}><bdi>{period.date}</bdi> · {money(period.cents / 100)}</div>)}
-              </details>}</td>
+              <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.kind === 'credit' ? 'var(--rose)' : undefined }}>{x.kind === 'credit' ? '−' : ''}{money(x.total)}</td>
               <td className="num" style={{ textAlign: 'end' }}>{x.kind !== 'credit' && x.terms === 'credit' ? money(rem) : '—'}</td>
               <td>{x.kind === 'credit' ? <span className="badge b-amber">{x.reason || 'مرتجع'}</span>
                 : x.kind === 'debit' && x.terms !== 'credit' ? <span className="badge b-mint">{x.reason || 'زيادة'} ✓</span>
@@ -207,6 +211,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
                 : x.dueDate && x.dueDate < today() ? <span className="badge b-rose">متأخرة منذ {x.dueDate}</span>
                 : <span className="badge b-sky">مستحقة {x.dueDate}</span>}</td>
               <td><div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
+                <button type="button" className="btn sm" data-sales-trace={x.id} onClick={() => setTraceId(x.id)}>تتبّع المستند</button>
                 <button className="btn sm gh" title="طباعة" onClick={() => printSalesInvoice(org, x, o)}><Printer size={12} /></button>
                 {canIssue && x.kind !== 'credit' && x.terms === 'credit' && rem > 0.004 && <button className="btn sm" onClick={() => setRc({ id: x.id, amount: String(rem), date: today(), fund: '1201' })}>تحصيل</button>}
                 {canIssue && x.kind === 'invoice' && crd < x.total - 0.004 && <button className="btn sm gh" onClick={() => setCn({ id: x.id, date: today(), reason: '', settle: 'credit', fund: x.fund || '1101', qtys: x.lines.map(() => '') })}>إشعار دائن</button>}
@@ -219,6 +224,40 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
         </tbody>
       </table></div></div>
       <div className="note">سجل دائم: الترقيم متسلسل لكل سنة («فاتورة-السنة-الرقم» للفواتير و«إشعار-السنة-الرقم» للإشعارات الدائنة)، ولكل مستند بصمة مرتبطة بسابقه فيُكشف أي تعديل أو حذف. الفاتورة الآجلة تُقيَّد على ذمم العملاء وتظهر في كشف العميل وأعمار الذمم، والنقدية على الصندوق أو البنك؛ أما المسجّلة ضمن إغلاق وردية فتُرقَّم وتُطبع فقط دون قيد ثانٍ.</div>
+
+      {trace && <Modal title={'تتبّع المستند · ' + trace.no} icon={FileText} wide onClose={() => setTraceId(null)}
+        foot={<button type="button" className="btn gh" onClick={() => setTraceId(null)}>إغلاق</button>}>
+        <section data-sales-trace-panel>
+          <div className="grid g3" style={{ marginBottom: 12 }}>
+            <div className="mono-b"><span>تاريخ الإصدار</span><bdi className="num">{trace.date}</bdi></div>
+            <div className="mono-b"><span>إجمالي المستند (ر.س)</span><b className="num">{money(trace.total)}</b></div>
+            {trace.terms === 'credit' && trace.kind !== 'credit' &&
+              <div className="mono-b"><span>المتبقي (ر.س)</span><b className="num">{money(siRem(ops, trace))}</b></div>}
+          </div>
+          <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+            <DocLink to={{ si: trace.id }} title="فتح المستند والقيود المرتبطة" style={{ minHeight: 44 }}>
+              المستند والقيود المرتبطة
+            </DocLink>
+            {trace.inClosing && <span className="badge b-dim">ضمن إغلاق وردية</span>}
+          </div>
+          <h3>التحصيلات المسجّلة</h3>
+          {trace.receipts?.length ? <div className="tw"><table className="tb"><thead><tr><th>التاريخ</th><th>المبلغ (ر.س)</th></tr></thead>
+            <tbody>{trace.receipts.map(r => <tr key={r.id}><td><bdi>{r.date}</bdi></td><td className="num">{money(r.amount)}</td></tr>)}</tbody>
+          </table></div> : <p className="hint">لا تحصيلات منفصلة لهذا المستند.</p>}
+          <h3>المستندات المرتبطة</h3>
+          {related.length ? <div className="tw"><table className="tb"><thead><tr><th>المستند</th><th>التاريخ</th><th>الإجمالي (ر.س)</th></tr></thead>
+            <tbody>{related.map(x => <tr key={x.id}><td><DocLink to={{ si: x.id }} title="فتح المستند المرتبط" style={{ minHeight: 44 }}><bdi>{x.no}</bdi></DocLink></td>
+              <td><bdi>{x.date}</bdi></td><td className="num">{money(x.total)}</td></tr>)}</tbody></table></div> : <p className="hint">لا مستندات مرتبطة.</p>}
+          {traceSchedule && <>
+            <h3>جدول التغطية لصافي الفاتورة</h3>
+            <p className="hint">جدول داخلي للتغطية حسب تاريخ الخدمة. لا ينشئ قيود اعتراف بالإيراد.</p>
+            <div className="tw" style={{ maxHeight: 240, overflow: 'auto' }}><table className="tb">
+              <thead><tr><th>تاريخ الفترة</th><th>المبلغ قبل الضريبة (ر.س)</th></tr></thead>
+              <tbody>{traceSchedule.map(period => <tr key={period.date}><td><bdi>{period.date}</bdi></td><td className="num">{money(period.cents / 100)}</td></tr>)}</tbody>
+            </table></div>
+          </>}
+        </section>
+      </Modal>}
 
       {f && (
         <Modal title="فاتورة مبيعات جديدة" icon={FileText} wide onClose={() => setF(null)}
