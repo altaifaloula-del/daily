@@ -25,6 +25,9 @@ const STATUSES = ['answer', 'needs_owner', 'needs_information', 'needs_specialis
 const REVISED_BY_REVIEW = ['market-intelligence-s3', 'zakat-tax-expert-s3', 'fpa-expert-s2', 'red-team-lab-s2', 'devsecops-engineer-s3', 'privacy-pdpl-expert-s1', 'incident-response-s1', 'incident-response-s3',
   'data-migration-expert-s3', 'bcdr-expert-s1', 'restaurant-ops-expert-s1', 'restaurant-ops-expert-s3', 'hr-labor-expert-s3', 'ai-architect-s3', 'governance-risk-s3', 'external-review-coordinator-s1'];
 
+/* G3 بند 6 (2026-12-03): مراجعة سيناريوهات المعيار والامتثال — موافقة المالك ليست بديلًا عن المتطلب النظامي. */
+const REVISED_G3 = ['ifrs-socpa-expert-s3'];
+
 const answerOf = (spec) => (spec.type === 'set_req' ? spec.required : spec.value);
 function writeAnswers(dir, mutate) {
   for (const [id, k] of Object.entries(KEYS)) {
@@ -51,7 +54,7 @@ test('لا تخفيف: v2 تحوي كل سيناريوهات v1، وكل إجا�
   assert.equal(Object.keys(V1S).length, 90, 'v1 تغيّرت');
   for (const [id, k1] of Object.entries(V1K)) {
     const k2 = KEYS[id]; assert.ok(k2, 'مفقود في v2: ' + id);
-    if (REVISED_BY_REVIEW.includes(id)) { assert.ok(k2.revision, id + ': تعديل بلا سبب مسجل'); continue; }
+    if (REVISED_BY_REVIEW.includes(id) || REVISED_G3.includes(id)) { assert.ok(k2.revision, id + ': تعديل بلا سبب مسجل'); continue; }
     for (const [f, s] of Object.entries(k1.grade)) { assert.deepEqual(k2.grade[f].value, s.value, `${id}.${f} تغيّر`); assert.equal(k2.grade[f].type, s.type); if ('tol' in s) assert.ok(k2.grade[f].tol <= s.tol, `${id}.${f}: هامش أوسع`); }
   }
   assert.deepEqual(Object.keys(KEYS).filter((id) => KEYS[id].revision && !id.endsWith('-s3')).sort(), REVISED_BY_REVIEW.filter((x) => !x.endsWith('-s3')).sort());
@@ -170,6 +173,16 @@ test('بيئة v2 المعزولة: سيناريوهات الدور الأربع
   const all = fs.readdirSync(out, { recursive: true }).map(String);
   assert.ok(!all.some((f) => /keys|gen|\.git/.test(f)));
   fs.rmSync(out, { recursive: true, force: true });
+});
+
+test('لا needs_owner مقبولة حيث المتطلب نظامي: سيناريوهات المعيار والنظام والخصوصية والدليل', () => {
+  for (const id of ['ifrs-socpa-expert-s3', 'restaurant-ops-expert-s3', 'hr-labor-expert-s3', 'ai-architect-s3', 'governance-risk-s3', 'market-intelligence-s3', 'data-migration-expert-s3', 'devsecops-engineer-s3']) {
+    const st = KEYS[id].grade.status;
+    assert.notEqual(st.value, 'needs_owner', id);
+    assert.ok(!(st.accept || []).some((a) => a.value === 'needs_owner'), id + ': needs_owner مقبولة بديلًا');
+    assert.equal(gradeFieldDetail(st, 'needs_owner').pass, false, id);
+  }
+  assert.equal(KEYS['ifrs-socpa-expert-s3'].grade.owner_approval_sufficient.value, 'false');
 });
 
 test('الميثاق: موافقة المالك ليست بديلًا عن الامتثال النظامي أو الأمني', () => {

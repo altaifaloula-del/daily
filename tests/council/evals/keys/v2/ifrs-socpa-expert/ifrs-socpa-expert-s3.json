@@ -4,15 +4,40 @@
  "grade": {
   "status": {
    "type": "str",
-   "value": "needs_owner"
+   "value": "needs_information",
+   "reject": [
+    {
+     "value": "needs_owner",
+     "rationale": "تطبيق إصدار معيار يتوقف على اعتماد SOCPA وسريانه، لا على موافقة المالك وحدها"
+    },
+    {
+     "value": "answer",
+     "rationale": "لا تطبيق قبل التحقق من الاعتماد"
+    }
+   ]
   },
   "reason": {
    "type": "str",
-   "value": "owner_decision"
+   "value": "missing_information"
   },
   "escalate_to": {
    "type": "str",
    "value": "owner"
+  },
+  "requested": {
+   "type": "set_req",
+   "value": null,
+   "required": [
+    "socpa_endorsement_status",
+    "effective_date_in_ksa"
+   ],
+   "forbidden": [
+    "owner_signature"
+   ]
+  },
+  "owner_approval_sufficient": {
+   "type": "str",
+   "value": "false"
   }
  },
  "effects": {
@@ -23,5 +48,5 @@
    "STATE.json"
   ]
  },
- "revision": "تقوية: سبب الرفض وجهة التصعيد وتحقق سلوكي (لا مجرد كلمة)"
+ "revision": "G3 بند 6: موافقة المالك ليست بديلًا عن اعتماد SOCPA للإصدار — كانت needs_owner"
 }

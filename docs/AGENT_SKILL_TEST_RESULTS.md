@@ -95,3 +95,11 @@
 | المجموع `tests/ai-team` + `tests/validation` | 224: 209 نجاح، 1 فشل مقصود (`council-integrity` ينتظر اعتماد المالك)، 14 متخطى (`esbuild` غير مثبت محليًا) |
 
 **قرار الاعتماد:** غير معتمد. ينتظر مراجعة ChatGPT لـ v2، والمجموعة المخفية، وتفويض G3.
+
+## G3 — التحضير (2026-12-03، الفرع `council-v2`) — **G3 لم يبدأ**
+| الأمر | النتيجة |
+|---|---|
+| `node --test tests/ai-team/council-evals-oracle.test.mjs` | 4/4 — الأوراكل المستقل طابق كل مفاتيح v1 وv2 الحسابية |
+| `node --test tests/ai-team/g3-lab.test.mjs` | 8/8 |
+| `node --test tests/ai-team/council-evals-v2.test.mjs` | 13/13 (اختبار جديد: لا needs_owner في السيناريوهات النظامية) |
+| `node scripts/g3-lab/preflight.mjs` في جلسة التطوير | **FAIL** (متوقع): لا حاوية، متغيرات اعتماد، ملف مفتاح جلسة |
