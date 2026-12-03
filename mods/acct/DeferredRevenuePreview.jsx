@@ -18,6 +18,7 @@ export function DeferredRevenuePreview({ preview, money, getAccounts, onSubmit, 
   const accountText = (account, fallback) => account ? <><bdi className="num">{account.code}</bdi> · {account.name}</> : fallback;
   const lang = (ar, en) => isEn() ? en : ar;
   const statuses = {
+    mismatch: [lang('فرق مع القيد المحفوظ', 'Saved entry differs'), 'b-rose'],
     posted: [lang('مرحّل', 'Posted'), 'b-mint'],
     pending: [lang('بانتظار الاعتماد', 'Awaiting approval'), 'b-amber'],
     rejected: [lang('مرفوض', 'Rejected'), 'b-rose'],
@@ -31,7 +32,7 @@ export function DeferredRevenuePreview({ preview, money, getAccounts, onSubmit, 
     const [label, tone] = statuses[row.status] || [lang('تحتاج مراجعة', 'Review needed'), 'b-amber'];
     return <span className={'badge ' + tone} data-deferred-status={row.status}>{label}</span>;
   };
-  const journalLink = row => row.status === 'posted' && row.id && <DocLink to={{ e: 'man:' + row.id }}
+  const journalLink = row => row.posted && row.id && <DocLink to={{ e: 'man:' + row.id }}
     title={lang('استعراض القيد المرحّل', 'View posted journal entry')} style={{ minHeight: 44 }}>
     {lang('عرض القيد', 'View entry')}
   </DocLink>;
@@ -87,7 +88,9 @@ export function DeferredRevenuePreview({ preview, money, getAccounts, onSubmit, 
             <td><bdi>{entry.date}</bdi>{entry.locked && <div><span className="badge b-amber">{lang('فترة مقفلة', 'Locked period')}</span></div>}</td>
             <td>{entry.kind === 'defer' ? accountText(accounts?.revenue, lang('إيراد الخدمة', 'Service revenue')) : accountText(liability, lang('إيراد مؤجل', 'Deferred revenue'))}</td>
             <td>{entry.kind === 'defer' ? accountText(liability, lang('إيراد مؤجل', 'Deferred revenue')) : accountText(accounts?.revenue, lang('إيراد الخدمة', 'Service revenue'))}</td>
-            <td className="num">{money(entry.amount / 100)}</td><td className="num">{money(entry.remaining / 100)}</td>{progress && <td>{status(entry)} {journalLink(entry)}</td>}
+            <td className="num">{money(entry.amount / 100)}</td><td className="num">{money(entry.remaining / 100)}</td>{progress && <td>{status(entry)} {entry.status === 'mismatch' && <div className="hint">
+              {lang('المحفوظ', 'Saved')} <bdi>{entry.actualDate}</bdi> · <bdi>{money(entry.actualAmount / 100)}</bdi>
+            </div>} {journalLink(entry)}</td>}
           </tr>)}</tbody>
         </table></div>}
     </>}

@@ -38,6 +38,23 @@ export function deferredJournalKey(invoiceId, index) {
   return 'defrev_' + invoiceId + '_' + index;
 }
 
+function journalAmounts(record, liability) {
+  return (record.lines || []).reduce((amounts, line) => {
+    const debit = Math.round(Number(line.debit || 0) * 100);
+    const credit = Math.round(Number(line.credit || 0) * 100);
+    amounts.debit += debit;
+    amounts.credit += credit;
+    if (String(line.code) === liability) amounts.liability += credit - debit;
+    return amounts;
+  }, { debit: 0, credit: 0, liability: 0 });
+}
+
+function differsFromPlan(entry, record, liability) {
+  const amounts = journalAmounts(record, liability);
+  return entry.date !== record.date || entry.amount !== amounts.debit || entry.amount !== amounts.credit ||
+    amounts.liability !== (entry.kind === 'defer' ? entry.amount : -entry.amount);
+}
+
 export function deferredJournalApprovalError(record, ops, today) {
   const meta = record.deferredRevenue;
   if (!meta) return '';
@@ -48,8 +65,7 @@ export function deferredJournalApprovalError(record, ops, today) {
     return 'تغيّر مستند الإيراد المؤجل. راجع الفاتورة والإشعارات المرتبطة.';
   const draft = deferredRevenuePreview(source, [], () => false);
   const planned = draft.entries?.[meta.index];
-  if (draft.total !== meta.total || planned?.date !== record.date ||
-      planned?.amount !== Math.round(Number(record.lines?.[0]?.debit) * 100))
+  if (draft.total !== meta.total || !planned || differsFromPlan(planned, record, meta.liability))
     return 'تغيّر جدول الإيراد المؤجل. راجع القيد قبل الترحيل.';
   if (record.date > today) return 'قيد الإيراد المؤجل لم يستحق بعد.';
   if (meta.index > 0) {
@@ -68,6 +84,8 @@ export function nextDeferredJournal({ invoice, draft, accounts, code, ops, today
   const liability = accounts.liabilities.find(account => String(account.code) === selected);
   if (!liability || (first && first.deferredRevenue?.liability !== selected))
     return { error: 'اختر حساب التزام مخصّصًا صالحًا.' };
+  if (deferredJournalProgress(invoice.id, draft, journal, today).rows.some(row => row.status === 'mismatch'))
+    return { error: 'يوجد قيد مختلف عن الجدول. راجع الفروقات أولًا.' };
   const index = draft.entries.findIndex((_, i) => !journal.some(item =>
     item.id === deferredJournalKey(invoice.id, i) && item.status === 'posted'));
   if (index < 0) return { error: 'رُحّلت جميع قيود الفاتورة.' };
@@ -94,7 +112,13 @@ export function nextDeferredJournal({ invoice, draft, accounts, code, ops, today
 export function deferredJournalProgress(invoiceId, draft, journal, today) {
   const records = new Map(journal.filter(item => item.deferredRevenue?.invoiceId === invoiceId)
     .map(item => [item.deferredRevenue.index, item]));
-  const reversed = new Set(journal.filter(item => item.status === 'posted' && item.reverses).map(item => item.reverses));
+  const reversals = new Map();
+  for (const item of journal) {
+    if (item.status !== 'posted' || !item.reverses) continue;
+    if (!reversals.has(item.reverses)) reversals.set(item.reverses, []);
+    reversals.get(item.reverses).push(item);
+  }
+  const liability = records.get(0)?.deferredRevenue.liability || '';
   const entries = draft.entries || [...records].sort(([a], [b]) => a - b).map(([index, record]) => ({
     index, date: record.date, kind: index ? 'recognize' : 'defer', amount: Math.round(Number(record.lines?.[0]?.debit || 0) * 100)
   }));
@@ -103,19 +127,25 @@ export function deferredJournalProgress(invoiceId, draft, journal, today) {
     const index = entry.index ?? i;
     const record = records.get(index);
     let status;
-    if (record) status = reversed.has(record.id) ? 'reversed' : record.status;
+    const linkedReversals = record ? reversals.get(record.id) || [] : [];
+    const posted = record?.status === 'posted';
+    const amounts = record ? journalAmounts(record, liability || record.deferredRevenue.liability) : null;
+    if (record) status = linkedReversals.length ? 'reversed' :
+      draft.entries && ['posted','pending'].includes(record.status) && differsFromPlan(entry, record, liability || record.deferredRevenue.liability) ?
+        'mismatch' : record.status;
     else if (!priorPosted) status = 'waiting';
     else if (entry.locked) status = 'locked';
     else status = entry.date > today ? 'future' : 'due';
     priorPosted = priorPosted && status === 'posted';
-    return { ...entry, status, id: record?.id };
+    const movement = posted ? amounts.liability + linkedReversals.reduce((sum, reversal) =>
+      sum + journalAmounts(reversal, liability || record.deferredRevenue.liability).liability, 0) : 0;
+    return { ...entry, status, posted, id: record?.id, movement, actualDate: record?.date, actualAmount: amounts?.debit };
   });
-  const posted = rows.filter(row => row.status === 'posted');
   return {
-    rows, next: draft.reason ? null : rows.find(row => row.status !== 'posted') || null,
-    liability: records.get(0)?.deferredRevenue.liability || '',
-    deferred: posted.reduce((total, row) => total + (row.kind === 'defer' ? row.amount : 0), 0),
-    recognized: posted.reduce((total, row) => total + (row.kind === 'recognize' ? row.amount : 0), 0),
+    rows, next: draft.reason ? null : rows.find(row => row.status === 'mismatch') || rows.find(row => row.status !== 'posted') || null,
+    liability,
+    deferred: rows.reduce((total, row) => total + (row.kind === 'defer' ? row.movement : 0), 0),
+    recognized: rows.reduce((total, row) => total - (row.kind === 'recognize' ? row.movement : 0), 0),
   };
 }
 
@@ -144,7 +174,7 @@ export function deferredRevenueRegister(invoices, journal, today, isLocked) {
         ...entries, ...entries.flatMap(entry => reversals.get(entry.id) || [])
       ], today);
       const next = progress.next;
-      const status = draft.reason || (next && ['rejected', 'reversed', 'waiting'].includes(next.status)) ?
+      const status = draft.reason || (next && ['rejected', 'reversed', 'waiting', 'mismatch'].includes(next.status)) ?
         'review' : next?.status || 'complete';
       return { invoice, status, date: next?.date || '', net: progress.deferred - progress.recognized };
     }).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || String(a.invoice.no).localeCompare(String(b.invoice.no)));

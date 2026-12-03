@@ -62,15 +62,15 @@ test('only the next due entry can enter approval, with stable IDs and a fixed li
 test('progress separates posted, pending and blocked periods and excludes reversals', () => {
   const source = { ...invoice, id:'track' };
   const draft = deferredRevenuePreview(source, [], () => false);
-  const defer = { id:'defrev_track_0', status:'posted', deferredRevenue:{invoiceId:'track', index:0, liability:'2191'} };
-  const pending = { id:'defrev_track_1', status:'pending', deferredRevenue:{invoiceId:'track', index:1, liability:'2191'} };
+  const defer = { id:'defrev_track_0', date:'2027-01-01', status:'posted', lines:[{ code:'4102',debit:9000 },{code:'2191',credit:9000}], deferredRevenue:{invoiceId:'track', index:0, liability:'2191'} };
+  const pending = { id:'defrev_track_1', date:'2027-01-31', status:'pending', lines:[{code:'2191',debit:3100},{code:'4102',credit:3100}], deferredRevenue:{invoiceId:'track', index:1, liability:'2191'} };
   const result = deferredJournalProgress(source.id, draft, [defer, pending], '2027-02-01');
   assert.deepEqual(result.rows.map(row => row.status), ['posted','pending','waiting','waiting']);
   assert.equal(result.next.id,pending.id);
   assert.equal(result.deferred,900000);
   assert.equal(result.recognized,0);
   assert.equal(result.liability,'2191');
-  const reversed = deferredJournalProgress(source.id, draft, [defer,{status:'posted',reverses:defer.id}], '2027-02-01');
+  const reversed = deferredJournalProgress(source.id, draft, [defer,{status:'posted',reverses:defer.id,lines:[{code:'2191',debit:9000},{code:'4102',credit:9000}]}], '2027-02-01');
   assert.equal(reversed.next.status,'reversed');
   assert.equal(reversed.deferred,0);
   assert.equal(deferredJournalProgress(source.id,{reason:'adjusted'},[defer],'2027-02-01').rows.length,1);
@@ -80,10 +80,27 @@ test('register identifies due invoices and adjustments without including unrelat
   const billed = { ...invoice, id:'a', no:'SI-1' };
   const other = { ...invoice, id:'b', no:'SI-2' };
   const note = { id:'cn', refId:'b', kind:'credit' };
-  const records = [{ id:'defrev_a_0', date:invoice.date, status:'posted', deferredRevenue:{invoiceId:'a',index:0,liability:'2191'} },
+  const records = [{ id:'defrev_a_0', date:invoice.date, status:'posted', lines:[{code:'4102',debit:9000},{code:'2191',credit:9000}], deferredRevenue:{invoiceId:'a',index:0,liability:'2191'} },
     { id:'defrev_hidden_0', status:'posted', deferredRevenue:{invoiceId:'hidden',index:0} }];
   const rows = deferredRevenueRegister([billed,other,note],records,'2027-02-01',()=>false);
   assert.deepEqual(rows.map(row=>[row.invoice.id,row.status,row.date,row.net]),[
     ['a','due','2027-01-31',900000],['b','review','',0],
   ]);
+});
+
+test('reconciliation flags differences and uses the posted liability movement', () => {
+  const source = { ...invoice, id:'diff', no:'SI-DIFF' };
+  const draft = deferredRevenuePreview(source, [], () => false);
+  const defer = { id:'defrev_diff_0', date:'2027-01-01', status:'posted',
+    deferredRevenue:{invoiceId:'diff',index:0,liability:'2191',total:900000},
+    lines:[{code:'4102',debit:8500},{code:'2191',credit:8500}] };
+  const progress = deferredJournalProgress(source.id,draft,[defer],'2027-02-01');
+  assert.equal(progress.next.status,'mismatch');
+  assert.equal(progress.next.amount,900000);
+  assert.equal(progress.next.actualAmount,850000);
+  assert.equal(progress.deferred,850000);
+  assert.equal(deferredRevenueRegister([source],[defer],'2027-02-01',()=>false)[0].status,'review');
+  assert.match(deferredJournalApprovalError(defer,{salesInvoices:[source]},'2027-02-01'),/تغيّر جدول/);
+  const wrongSide = {...defer,lines:[{code:'4102',debit:9000},{code:'2301',credit:9000}]};
+  assert.equal(deferredJournalProgress(source.id,draft,[wrongSide],'2027-02-01').deferred,0);
 });
