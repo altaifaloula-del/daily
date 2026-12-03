@@ -116,6 +116,22 @@ const EN_ = {
 "صافي بعد التحميل": "Net after allocation",
 "معاينة تقريرية — لا تُطبَّق قبل الاعتماد.": "Indicative preview — nothing applies before approval.",
 "جارٍ التحقق من الخادم": "Verifying with the server",
+// مراجعة التصميم v56.99: التاريخ معزول في عقدة مستقلة، وبنود قائمة الإقفال وبطاقة السلامة، وعناوين سجل التدقيق
+"البيان والمركز": "Description & cost center",
+"عُدّل بعد الترحيل": "Edited after posting",
+"أثر الطلب على صافي المراكز (": "Effect of the request on center net results (",
+"تغيّرت مراكز تكلفة بعد نهاية الفترة — آخر اعتماد": "Cost centers changed after the period end — last approval",
+"طلبات مراكز تكلفة معلّقة لهذا الشهر — القفل يُنهيها دون تطبيق (اعتمدها أو ارفضها أولًا)": "Pending cost-center requests this month — locking ends them without applying them (approve or reject them first)",
+"طلبات مراكز بلا إدخال «طلب» موثّق باسم الطالب في سجل التدقيق:": "Cost-center requests with no «request» audit-log entry recorded under the requester's name:",
+"حصة الفرع من مصروفات المركز": "Branch share of head-office expenses",
+"عدّل بيان قيد مرحّل": "Edited a posted entry's description",
+"طلب تغيير مركز تكلفة": "Requested a cost-center change",
+"اعتمد تغيير مركز تكلفة": "Approved a cost-center change",
+"رفض تغيير مركز تكلفة": "Rejected a cost-center change",
+"انتهت مهلة طلب مركز تكلفة": "A cost-center request expired",
+"تعليق أصبح يتيمًا": "An edit became orphaned",
+"مركز «من» لا يطابق المركز الفعّال للسطر الآن — أعد الفتح": "The «from» center no longer matches the line's effective center — reopen it",
+"طلبات مراكز معلّقة": "Pending cost-center requests",
 };
 const T = (s) => EN_[s] || s;
 export const RX = [
@@ -137,6 +153,7 @@ export const RX = [
   [/^المقارنة بإدخالات سجل التدقيق المحمّلة على هذا الجهاز \((\d+) إدخالًا\) — تعديل أقدم من نافذة التحميل قد يظهر مخالفًا؛ تحقق منه في سجل التدقيق\.$/,
     'Compared with the audit-log entries loaded on this device ($1 entries) — an edit older than the loaded window may show as a violation; verify it in the audit log.'],
   [/^(\d+) تغييرًا$/, '$1 changes'],
+  [/^سيتبعه الإشعار رقم (\S+) \($/, (_, n) => 'Note no. ' + n.replace(/^ق-/, 'JV-') + ' will follow it ('],   // v56.99: التاريخ في عقدة معزولة بعده
   [/^سيتبعه الإشعار رقم (.+) \((\d{4}-\d{2}-\d{2})\)$/, (_, n, d) => 'Note no. ' + n.replace(/^ق-/, 'JV-') + ' (' + d + ') will follow it'],
   [/^أثر الطلب على صافي المراكز \((\S+) ← (\S+)\)$/, 'Effect of the request on center net results ($1 ← $2)'],
   [/^يشمل أثر الإشعارات التابعة: (\d+)$/, 'Includes the effect of following notes: $1'],

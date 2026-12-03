@@ -18,6 +18,8 @@ const sideOf = (l) => ((Number(l.debit) || 0) ? 'مدين' : 'دائن');
 const lnHead = (l) => <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
   <span style={{ minWidth: 0 }}><span className="num" style={{ fontSize: 11, color: 'var(--faint)' }}>{l.code}</span> {l.name}</span>
   <span style={{ whiteSpace: 'nowrap' }}><span className="num">{amtOf(l)}</span> <small style={{ color: 'var(--faint)' }}>{sideOf(l)}</small></span></div>;
+/** تاريخ معزول الاتجاه (v56.99 مراجعة التصميم): «2026-12-03» لا يُقلب بجوار النص العربي ولا مع .num في جداول البطاقات */
+const Dt = ({ v }) => <bdi dir="ltr" className="num" data-ja-date>{v || ''}</bdi>;
 const PII_NOTE = 'لا تكتب بيانات شخصية (هوية، آيبان، جوال، بطاقة) — تُخفى آليًا';
 const EXP_AR = { window: 'خرج شهره من النافذة', reversed: 'عُكس القيد', line: 'تغيّر السطر', gone: 'القيد لم يعد موجودًا', date: 'تغيّر تاريخ القيد', changed: 'تغيّرت مبالغ القيد أو حساباته' };
 
@@ -71,7 +73,7 @@ export function JeAnnotModal({ org, ops, me, eid, commit, say, onClose }) {
   const tabs = [['memo', 'البيان'], ['cc', 'مركز التكلفة']];
   return (
     <Modal title="البيان ومركز التكلفة بعد الترحيل" icon={FileText} onClose={onClose} wide
-      sub={<span className="num" data-ja-sub>{'قيد ' + (e.no || '') + ' · ' + (e.date || '')}</span>}
+      sub={<span data-ja-sub><span className="num">{'قيد ' + (e.no || '')}</span>{' · '}<Dt v={e.date} /></span>}
       foot={<>
         <button className="btn gh" onClick={onClose}>إلغاء</button>
         <button className="btn pri" data-ja-save disabled={busy || !can.ok || !changed || !whyOk(why)} onClick={save}><Check size={14} />{tab === 'memo' ? 'حفظ البيان' : 'إرسال الطلب للاعتماد'}</button></>}>
@@ -79,7 +81,7 @@ export function JeAnnotModal({ org, ops, me, eid, commit, say, onClose }) {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           <span className="lbl">العنوان الأصلي</span><b style={{ fontSize: 13, minWidth: 0, overflowWrap: 'anywhere' }}><bdi data-ja-title>{e.title || ''}</bdi></b>
           <span className="badge b-sky" style={{ fontSize: 10 }}>{e.manual ? '' : 'تلقائي · '}{e.src}</span>
-          {e.annot && e.annot.n ? <span className="badge b-gold" data-ja-n>{'عُدّل بعد الترحيل ×' + e.annot.n}</span> : null}
+          {e.annot && e.annot.n ? <span className="badge b-brass" data-ja-n>{'عُدّل بعد الترحيل ×' + e.annot.n}</span> : null}
         </div>
         <div className="note" data-ja-nomoney style={{ marginBottom: 8, fontSize: 12 }}>لا يغيّر المبالغ أو الحسابات — للتصحيح المالي استعمل العكس.</div>
         <div className="vtabs" role="tablist" aria-label="نوع التعديل">
@@ -112,9 +114,9 @@ export function JeAnnotModal({ org, ops, me, eid, commit, say, onClose }) {
                 {cc[i] && cc[i] !== CC_HQ && !brs.some(b => b.id === cc[i]) ? <option value={cc[i]} disabled>{jaCcName(org, cc[i])}</option> : null}
               </select></div>
             {!ok && <div className="hint" style={{ marginTop: 4, fontSize: 11.5, color: 'var(--dim)' }} data-ja-lineno>{JA_MSG.line}</div>}</div>; })}</div>
-          {fol.length > 0 && <div className="note" data-ja-followers style={{ fontSize: 12, marginTop: 8 }}>{fol.map(f => <div key={f.id} data-ja-follower={f.id}>{'سيتبعه الإشعار رقم ' + f.no + ' (' + f.date + ')'}</div>)}</div>}
+          {fol.length > 0 && <div className="note" data-ja-followers style={{ fontSize: 12, marginTop: 8 }}>{fol.map(f => <div key={f.id} data-ja-follower={f.id}>{'سيتبعه الإشعار رقم ' + f.no + ' ('}<Dt v={f.date} />{')'}</div>)}</div>}
           {pv && <div className="card" data-ja-preview style={{ marginTop: 10, padding: 10 }}>
-            <div className="lbl" style={{ marginBottom: 6 }}>{'أثر الطلب على صافي المراكز (' + pv.from + ' ← ' + pv.to + ')'}</div>
+            <div className="lbl" style={{ marginBottom: 6 }} data-ja-pv-range>{'أثر الطلب على صافي المراكز ('}<Dt v={pv.from} />{' ← '}<Dt v={pv.to} />{')'}</div>
             {!pv.rows.length && <div className="hint" style={{ fontSize: 11.5, color: 'var(--dim)' }} data-ja-pv-none>لا أثر على صافي المراكز في الفترة.</div>}
             {pv.rows.map(r => <div key={r.cid} data-ja-pv-row={r.cid} style={{ borderTop: '1px solid var(--line)', padding: '6px 0', fontSize: 12 }}>
               <b><bdi>{r.name}</bdi></b>
@@ -167,7 +169,7 @@ export function JaInbox({ org, ops, me, commit, say }) {
       return <div key={k} className="card" style={{ marginBottom: 8, padding: 12 }} data-ja-req={x.rid} data-ja-eid={x.eid}>
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
           <b style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{e ? <><span className="num">{'قيد ' + (e.no || '')}</span>{' — '}<bdi>{jeDesc(e)}</bdi></> : <span className="num">{x.eid}</span>}</b>
-          <span className="num" style={{ fontSize: 12, color: 'var(--dim)' }}>{x.date}</span></div>
+          <span style={{ fontSize: 12, color: 'var(--dim)' }}><Dt v={x.date} /></span></div>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', fontSize: 12, marginTop: 4 }}>
           <span className={'badge ' + (x.st === 'live' ? 'b-amber' : 'b-dim')} data-ja-st={x.st}>{x.st === 'live' ? 'بانتظار الاعتماد' : 'منتهٍ — قدّم طلبًا جديدًا إن كان الشهر ما زال مسموحًا'}</span>
           {x.st !== 'live' && x.exp ? <span className="badge b-dim">{EXP_AR[x.exp] || x.exp}</span> : null}
@@ -177,7 +179,7 @@ export function JaInbox({ org, ops, me, commit, say }) {
         <div className="tw" style={{ marginTop: 6 }}><table className="tb" style={{ fontSize: 12 }}><thead><tr><th>السطر</th><th style={{ textAlign: 'end' }}>المبلغ</th></tr></thead>
           <tbody>{x.lines.map(t => { const l = ((e && e.lines) || [])[t.i] || {}; return <tr key={t.i}><td><span className="num" style={{ fontSize: 11, color: 'var(--faint)' }}>{l.code || ''}</span> {l.name || ''}
             <div style={{ fontSize: 12, marginTop: 2 }} data-ja-move><span style={{ color: 'var(--dim)' }}>مركز التكلفة:</span> <bdi>{jaCcName(org, t.from)}</bdi>{' ← '}<b><bdi data-ja-to-name>{jaCcName(org, t.to)}</bdi></b></div></td>
-            <td className="num" style={{ textAlign: 'end', verticalAlign: 'top' }}>{l.code ? amtOf(l) : '—'}</td></tr>; })}</tbody></table></div>
+            <td style={{ textAlign: 'end', verticalAlign: 'top', whiteSpace: 'nowrap' }} data-ja-amt><span className="num">{l.code ? amtOf(l) : '—'}</span></td></tr>; })}</tbody></table></div>
         {ce && ce.ok && <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
           <input className="inp" style={{ flex: '1 1 200px', minWidth: 0 }} data-ja-dwhy aria-label="سبب القرار" maxLength={300} placeholder="سبب القرار (إلزامي للرفض)" value={wh[k] || ''} onChange={v => { const s = v.target.value; setWh(o => ({ ...o, [k]: s })); }} />
           <button className="btn sm pri" data-ja-approve disabled={!!busy} onClick={() => decide(x, req, 'approved')}><Check size={13} />اعتماد</button>
@@ -233,15 +235,15 @@ export function JaReport({ org, ops, say, onClose }) {
         </div>
         <div className="hint" style={{ marginBottom: 8 }}>الحالة الحالية لكل قيد عُدّل بعد الترحيل — التاريخ الكامل لكل تعديل في سجل التدقيق. طلب المركز لا يدخل التقارير قبل اعتماده.</div>
         {!rows.length ? <div className="empty" data-ja-rep-empty>لا تغييرات بعد الترحيل في هذه الفترة.</div>
-          : <div className="tw"><table className="tb" style={{ fontSize: 12 }}>
-            <thead><tr>{cols.map(([k, l]) => <th key={k} style={k === 'n' ? { textAlign: 'end' } : undefined}>{l}</th>)}</tr></thead>
+          : <div className="tw"><table className="tb ja-rep-tb" style={{ fontSize: 12 }}>
+            <thead><tr>{cols.map(([k, l], ci) => <th key={k} className={ci ? undefined : 'tb-stk'} style={k === 'n' ? { textAlign: 'end' } : undefined}>{l}</th>)}</tr></thead>
             <tbody>{rows.map((r, i) => <tr key={i} data-ja-rep-row>
-              <td className="num" style={{ whiteSpace: 'nowrap' }}>{r.no || '—'}</td><td className="num" style={{ whiteSpace: 'nowrap' }}>{r.date}</td>
-              <td><span className={'badge ' + (r.kind === 'البيان' ? 'b-sky' : 'b-gold')}>{r.kind}</span></td>
+              <td className="tb-stk" style={{ whiteSpace: 'nowrap' }} data-ja-rep-no><span className="num">{r.no || '—'}</span></td><td style={{ whiteSpace: 'nowrap' }} data-ja-rep-date><Dt v={r.date} /></td>
+              <td><span className={'badge ' + (r.kind === 'البيان' ? 'b-sky' : 'b-brass')}>{r.kind}</span></td>
               <td style={{ minWidth: 180 }} data-ja-rep-detail>{r.parts.map((p, k) => <div key={k}><span>{p.lb}</span>{': '}{p.u ? <bdi data-noi18n>{p.v}</bdi> : <><bdi>{p.f}</bdi>{' ← '}<bdi>{p.t}</bdi></>}</div>)}</td>
               <td><bdi>{r.by || '—'}</bdi></td><td><bdi>{r.dBy || '—'}</bdi></td><td style={{ minWidth: 140 }} data-noi18n><bdi>{r.why || '—'}</bdi></td>
               <td><span className={'badge ' + (/معتمد|نافذ/.test(r.st) ? 'b-mint' : /مرفوض|يتيم/.test(r.st) ? 'b-rose' : /بانتظار/.test(r.st) ? 'b-amber' : 'b-dim')} data-ja-rep-st>{r.st}</span></td>
-              <td className="num" style={{ textAlign: 'end' }}>{r.n}</td></tr>)}</tbody></table></div>}
+              <td style={{ textAlign: 'end' }}><span className="num">{r.n}</span></td></tr>)}</tbody></table></div>}
       </div>
     </Modal>);
 }

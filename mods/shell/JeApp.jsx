@@ -72,7 +72,7 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
     {r.replaces ? <span className="badge b-sky" data-shv-flag="replaces">{L('يحل محل قيد عُدّل', 'Replaces an edited entry')}</span> : null}
     {r.recurId ? <span className="badge b-sky" data-shv-flag="recur">{L('من قيد دوري', 'From a recurring entry')}</span> : null}
     {locked && locked(r.date) ? <span className="badge b-dim" data-shv-flag="locked"><Lock size={11} aria-hidden="true" /> {L('فترة مقفلة', 'Locked period')}</span> : null}
-    {jmOn && r._ef && r._ef.annot.n ? <span className="badge b-gold" data-shv-flag="jaedit">{L('عُدّل بعد الترحيل ×', 'Edited after posting ×')}<Ltr>{r._ef.annot.n}</Ltr></span> : null}
+    {jmOn && r._ef && r._ef.annot.n ? <span className="badge b-brass" data-shv-flag="jaedit">{L('عُدّل بعد الترحيل ×', 'Edited after posting ×')}<Ltr>{r._ef.annot.n}</Ltr></span> : null}
     {jaPend && jaPend.has(r.id) ? <span className="badge b-amber" data-shv-flag="japend">{L('طلب مركز معلّق', 'Cost-center request pending')}</span> : null}
   </>;
   const hasFlags = (r) => !r._t.ok || r.reverses || r._rev || r.replaces || r.recurId || (locked && locked(r.date)) || (jmOn && r._ef && r._ef.annot.n) || (jaPend && jaPend.has(r.id));

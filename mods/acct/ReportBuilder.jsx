@@ -19,7 +19,8 @@ export function ReportBuilder({ org, ops, me, myBranches, scoped, commitOrg, say
 
   const A = useMemo(() => buildAccounting(org, ops), [org, ops]);
   // v56.99 (§6.7): تقرير من القيود بفرع ⇒ الشارة إن اعتُمد تغيير مركز لقيد داخل الفترة بعد نهايتها
-  const jaB = !['closings', 'expenses'].includes(cfg.source) && cfg.branch ? jaCcBadgeTxt(jaCcBadge(A, cfg.from || '', cfg.to || rbToday())) : '';
+  const jaBD = !['closings', 'expenses'].includes(cfg.source) && cfg.branch ? jaCcBadge(A, cfg.from || '', cfg.to || rbToday()) : '', jaB = jaBD ? jaCcBadgeTxt(jaBD) : '';
+  const jaBH = jaB ? jaB.slice(0, jaB.length - String(jaBD).length).trimEnd() : '';   // v56.99 (مراجعة التصميم): التاريخ يُعزل LTR
   const counted = useMemo(() => (scoped.closings || []).filter(countedClosing), [scoped]);
   const inP = (d) => (!cfg.from || d >= cfg.from) && (!cfg.to || d <= cfg.to);
   const brOk = (bid) => !cfg.branch ? true : cfg.branch === 'central' ? !bid : bid === cfg.branch;
@@ -113,7 +114,7 @@ export function ReportBuilder({ org, ops, me, myBranches, scoped, commitOrg, say
     const th = head.map(h => `<th>${_xe(h)}</th>`).join('');
     const trs = body.map(r => '<tr>' + r.map((v, i) => `<td class="${visCols[i].num ? 'n' : ''}">${visCols[i].num ? money(v) : _xe(v)}</td>`).join('') + '</tr>').join('');
     const trTot = '<tr class="tot">' + tot.map((v, i) => `<td class="${visCols[i].num ? 'n' : ''}">${visCols[i].num ? money(v) : _xe(v)}</td>`).join('') + '</tr>';
-    printA4(org, 'تقرير مخصّص — ' + S.ar, subLine(), `<table><thead><tr>${th}</tr></thead><tbody>${trs}${trTot}</tbody></table>${jaB ? '<div class="box">' + _xe(jaB) + '</div>' : ''}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+    printA4(org, 'تقرير مخصّص — ' + S.ar, subLine(), `<table><thead><tr>${th}</tr></thead><tbody>${trs}${trTot}</tbody></table>${jaB ? '<div class="box">' + _xe(jaBH) + ' <bdi dir="ltr">' + _xe(jaBD) + '</bdi></div>' : ''}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
 
   const branchOpts = [{ v: '', ar: 'كل الفروع' }, { v: 'central', ar: 'المركز الرئيسي' }, ...myBranches.map(b => ({ v: b.id, ar: b.name }))];
@@ -127,7 +128,7 @@ export function ReportBuilder({ org, ops, me, myBranches, scoped, commitOrg, say
         </div>
       </div>
 
-      {jaB && <div className="note warn" data-ja-ccbadge style={{ fontSize: 12 }}>⚠ {jaB}</div>}
+      {jaB && <div className="note warn" data-ja-ccbadge style={{ fontSize: 12 }}>⚠ {jaBH}{' '}<bdi dir="ltr" className="num" data-ja-date>{jaBD}</bdi></div>}
       <div className="card">
         <div className="card-t" style={{ marginBottom: 10 }}><Settings size={15} color="var(--brass)" />إعداد التقرير</div>
 

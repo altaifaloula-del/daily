@@ -9407,7 +9407,7 @@ test('v56.99 قرارات المالك: معاينة صافي بعد التحم�
   // (3) Excel تقرير مراكز التكلفة: المصفوفة وصافي كل مركز وسطر ملاحظة §6.7 (اعتماد بعد نهاية الفترة — مُدخل مباشرة للاختبار)
   { const { p, errs, ctx } = await jaOpen({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true }, { view: 'cc', who: 'fin' }); await jaSeed(p); await p.waitForTimeout(200);
     assert.equal(await jaReq(p), '');
-    await p.evaluate(() => window.setOps(o => ({ ...o, jeAnnots: o.jeAnnots.map(a => ({ ...a, cc: a.cc.map(r => ({ ...r, st: 'approved', dBy: 'ليلى', dById: 'u10', dAt: '2099-01-01T00:00:00Z' })) })) }))); await p.waitForTimeout(300);
+    await p.evaluate(() => window.setOps(o => ({ ...o, jeAnnots: o.jeAnnots.map(a => ({ ...a, cc: a.cc.map(r => ({ ...r, st: 'approved', dBy: 'ليلى', dById: 'u10', dAt: '2099-01-01T00:00:00Z', dk: window.__M.jaReqK(r) })) })) })));   // dk: بصمة الطلب لحظة القرار (المراجعة الأمنية 2) await p.waitForTimeout(300);
     assert.equal((await p.locator('[data-ja-ccbadge]').innerText()).replace('⚠', '').trim(), 'تغيّرت مراكز تكلفة بعد نهاية الفترة — آخر اعتماد 2099-01-01');
     const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('[data-cc-xl]').click()]); const buf = fs.readFileSync(await dl.path());
     assert.ok(buf.length > 800, 'Excel'); const tx = buf.toString('utf8');
@@ -9425,5 +9425,88 @@ test('v56.99 قرارات المالك: معاينة صافي بعد التحم�
     assert.equal(await p.locator('[data-jahealth-unres]').count(), mode === 'fail' ? 1 : 0, mode);
     if (mode === 'match') assert.match(await p.locator('[data-jahealth-src]').innerText(), /1 قيد، 1 قراءة/);
     assert.deepEqual(errs, [], mode); await ctx.close();
+  }
+});
+
+/* v56.99 مراجعة التصميم (FAIL ⇒ إصلاح): التاريخ معزول LTR (<bdi dir="ltr" class="num">) فلا يُقلب بجوار العربي — يُقاس بالترتيب المرئي لكل حرف (كل حرف يمين سابقه)،
+   والشارات b-brass لها خلفية فعلية (b-gold لم يكن معرّفًا)، وعمود «المبلغ» محاذى لعنوانه، وعمود التقرير الأول ثابت على 390، وزر Excel المراكز للجميع بلا المفتاح */
+const jaDtVis = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].map(el => { const t = el.firstChild; const n = t && t.nodeValue ? t.nodeValue.length : 0; const r = document.createRange();
+  const xs = [...Array(n).keys()].map(i => { r.setStart(t, i); r.setEnd(t, i + 1); const b = r.getBoundingClientRect(); return b.left + b.width / 2; }); const cs = getComputedStyle(el);
+  return { txt: el.innerText.trim(), dir: cs.direction, ub: cs.unicodeBidi, ordered: n > 1 && xs.every((x, i) => !i || x > xs[i - 1]) }; }), sel);
+const jaBg = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].map(el => getComputedStyle(el).backgroundColor), sel);
+const jaOkDate = (L, want, tag) => { assert.ok(L.length > 0, tag + ': لا تاريخ'); for (const x of L) { assert.equal(x.txt, want, tag); assert.equal(x.dir, 'ltr', tag); assert.equal(x.ub, 'isolate', tag); assert.ok(x.ordered, tag + ': الترتيب المرئي مقلوب'); } };
+const jaOkBg = (L, tag) => { assert.ok(L.length > 0, tag + ': لا شارة'); for (const c of L) assert.ok(c && c !== 'transparent' && !/^rgba\(\d+, \d+, \d+, 0\)$/.test(c), tag + ': خلفية شفافة ' + c); };
+
+test('v56.99 مراجعة التصميم: التاريخ لا يُقلب (النافذة والإشعار التابع والمعاينة والصندوق والتقرير وشارة §6.7 والطباعة)، والشارات بخلفية، ومحاذاة المبلغ، وعمود التقرير الثابت، وExcel المراكز بلا المفتاح', { timeout: 300000 }, async () => {
+  const D = jaShots();
+  for (const lang of ['ar', 'en']) {
+    // (1) النافذة من الاستعراض: العنوان الفرعي، و«سيتبعه الإشعار رقم … (تاريخ)»، ونطاق المعاينة
+    { const { p, errs, ctx } = await jaOpen({ viewport: { width: 1440, height: 1000 } }, { lang });
+      const td = await p.evaluate(() => { const d = new Date(); const td = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        window.setOrg(o => ({ ...o, taxCfg: { enabled: false } }));
+        window.setOps(o => ({ ...o, jeAnnots: [], invoices: [{ id: 'iv9', supplierId: 's1', supplierName: 'مورد الصيانة', invoiceNo: 'F-9', amount: 500, accCode: '5901', date: td, dueDate: td, paidAmount: 0, branchId: 'b1', by: 'سالم', byId: 'u99' },
+          { id: 'cn9', creditNote: true, appliesTo: 'iv9', supplierId: 's1', supplierName: 'مورد الصيانة', invoiceNo: 'CN-9', amount: -100, accCode: '5901', date: td, paidAmount: 0, branchId: 'b1' }] })); return td; });
+      await p.waitForTimeout(300);
+      await p.evaluate(() => window.dispatchEvent(new CustomEvent('mz-peek', { detail: { e: 'inv:iv9' } }))); await p.waitForSelector('[data-peek-ja-open]');
+      assert.equal(await p.locator('[data-peek-ja-open] svg').count(), 1, 'زر «البيان والمركز» بأيقونة lucide'); assert.ok(!(await p.locator('[data-peek-ja-open]').innerText()).includes('✎'));
+      await p.locator('[data-peek-ja-open]').first().click(); await p.waitForSelector('[data-ja-modal]');
+      jaOkDate(await jaDtVis(p, '[data-ja-sub] [data-ja-date]'), td, lang + ' العنوان الفرعي');
+      await p.locator('[data-ja-tab="cc"]').click(); await p.waitForSelector('[data-ja-cc]'); await p.selectOption('[data-ja-to="0"]', 'b2'); await p.waitForTimeout(250);
+      jaOkDate(await jaDtVis(p, '[data-ja-follower] [data-ja-date]'), td, lang + ' الإشعار التابع');
+      const fo = (await p.locator('[data-ja-follower]').first().innerText()).trim();
+      if (lang === 'ar') assert.match(fo, /^سيتبعه الإشعار رقم ق-\d+ \(\d{4}-\d{2}-\d{2}\)$/); else assert.match(fo, /^Note no\. JV-\d+ will follow it \(\d{4}-\d{2}-\d{2}\)$/);
+      const pr = await jaDtVis(p, '[data-ja-pv-range] [data-ja-date]'); assert.equal(pr.length, 2, 'من ← إلى');
+      for (const x of pr) { assert.match(x.txt, /^\d{4}-\d{2}-\d{2}$/); assert.ok(x.ordered && x.dir === 'ltr', lang + ' نطاق المعاينة'); }
+      if (lang === 'en') assert.ok(!/[؀-ۿ]/.test(await p.locator('[data-ja-pv-range]').innerText()), 'نطاق المعاينة مترجم');
+      await p.screenshot({ path: path.join(D, 'date-follower-desktop-1440-' + lang + '-light.png') });
+      assert.deepEqual(errs, [], lang); await ctx.close(); }
+    // (2) الصندوق (ليلى): التاريخ، والمبلغ محاذى لعنوانه — ثم التقرير على 390 بعمود أول ثابت
+    for (const [dev, opt] of [['desktop-1440', { viewport: { width: 1440, height: 1000 } }], ['mobile-390', { ...devices['iPhone 13'], viewport: { width: 390, height: 1400 } }]]) {
+      const { p, errs, ctx } = await jaOpen(opt, { lang }); const { td } = await jaSeed(p); await p.waitForTimeout(250);
+      await p.evaluate(() => { const M = window.__M; const r = M.jaPut(window.cur, M.buildAccounting(window.curOrg, window.cur), window.curOrg, { id: 'u7', name: 'منى', role: 'accountant' }, 'man:ja99', { kind: 'memo', why: 'تصحيح البيان بعد مراجعة العقد', memo: 'مرجع العقد 77' }, 0); window.setOps(r.d); });
+      assert.equal(await jaReq(p), ''); await p.evaluate(() => window.as('fin')); await p.waitForTimeout(350);
+      await p.evaluate(() => { const r = document.querySelector('.rms'); if (r) document.body.classList.add(...r.className.split(' ').filter(c => c === 'rms' || /^(mode|thm)-/.test(c))); });
+      await jaRow(p); jaOkBg(await jaBg(p, '[data-ja-badge]'), lang + ' شارة اليومية');
+      await p.locator('[data-ja-inbox-btn]').click(); await p.waitForSelector('[data-ja-approve]'); await p.waitForTimeout(150);
+      jaOkDate(await jaDtVis(p, '[data-ja-req] [data-ja-date]'), td, lang + ' ' + dev + ' تاريخ الصندوق');
+      const al = await p.evaluate(() => { const t = document.querySelector('[data-ja-req] table'); const th = t.querySelectorAll('thead th')[1]; const r = document.createRange(); r.selectNodeContents(th); const a = r.getBoundingClientRect();
+        const b = t.querySelector('[data-ja-amt] .num').getBoundingClientRect(); const rtl = getComputedStyle(th).direction === 'rtl'; return { rtl, d: rtl ? Math.abs(a.left - b.left) : Math.abs(a.right - b.right) }; });
+      assert.ok(al.d <= 2, lang + ' ' + dev + ' المبلغ غير محاذى لعنوانه: ' + al.d);
+      await p.screenshot({ path: path.join(D, 'ja-inbox-align-' + dev + '-' + lang + '-light.png') });
+      await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+      const ops = await p.evaluate(() => window.cur); assert.deepEqual(errs, [], lang + dev); await ctx.close();
+      const c = await jaOpen(opt, { lang, view: 'cc', who: 'fin' }); await c.p.evaluate((o) => window.setOps(o), ops); await c.p.waitForTimeout(250);
+      await c.p.locator('[data-ja-rep-open]').click(); await c.p.waitForSelector('[data-ja-report]'); await c.p.waitForTimeout(150);
+      jaOkDate(await jaDtVis(c.p, '[data-ja-rep-date] [data-ja-date]'), td, lang + ' ' + dev + ' تاريخ التقرير');
+      jaOkBg(await jaBg(c.p, '[data-ja-rep-row] .badge'), lang + ' شارات التقرير');
+      const st = await c.p.evaluate(() => { const tw = document.querySelector('[data-ja-report] .tw'); const rtl = getComputedStyle(tw).direction === 'rtl'; tw.scrollLeft = rtl ? -99999 : 99999;
+        const td = document.querySelector('[data-ja-rep-no]'); const a = td.getBoundingClientRect(), w = tw.getBoundingClientRect();
+        return { pos: getComputedStyle(td).position, scr: tw.scrollWidth > tw.clientWidth + 1, moved: Math.abs(tw.scrollLeft) > 0, edge: rtl ? Math.abs(a.right - w.right) : Math.abs(a.left - w.left), bg: getComputedStyle(td).backgroundColor }; });
+      assert.equal(st.pos, 'sticky', 'العمود الأول ثابت');
+      if (dev === 'mobile-390') { assert.ok(st.scr && st.moved, '390: الجدول يُمرَّر أفقيًا داخل حاويته'); assert.ok(st.edge <= 2, lang + ' 390: العمود الأول باقٍ عند بداية الحاوية بعد التمرير: ' + st.edge); }
+      jaOkBg([st.bg], 'خلفية العمود الثابت');
+      await c.p.screenshot({ path: path.join(D, 'ja-report-sticky-' + dev + '-' + lang + '-light.png') });
+      await c.p.evaluate(() => { const tw = document.querySelector('[data-ja-report] .tw'); tw.scrollLeft = 0; });
+      assert.deepEqual(c.errs, [], lang + dev); await c.ctx.close();
+    }
+    // (3) شارة §6.7 في تقرير المراكز (اعتماد بعد نهاية الفترة) — الشاشة والطباعة
+    { const { p, errs, ctx } = await jaOpen({ viewport: { width: 1440, height: 1000 } }, { lang, view: 'cc', who: 'fin' }); await jaSeed(p); await p.waitForTimeout(200);
+      assert.equal(await jaReq(p), '');
+      await p.evaluate(() => window.setOps(o => ({ ...o, jeAnnots: o.jeAnnots.map(a => ({ ...a, cc: a.cc.map(r => ({ ...r, st: 'approved', dBy: 'ليلى', dById: 'u10', dAt: '2099-01-01T00:00:00Z', dk: window.__M.jaReqK(r) })) })) })));   // dk: بصمة الطلب لحظة القرار (المراجعة الأمنية 2) await p.waitForTimeout(300);
+      jaOkDate(await jaDtVis(p, '[data-ja-ccbadge] [data-ja-date]'), '2099-01-01', lang + ' شارة §6.7');
+      const bt = (await p.locator('[data-ja-ccbadge]').innerText()).replace('⚠', '').trim();
+      assert.equal(bt, lang === 'ar' ? 'تغيّرت مراكز تكلفة بعد نهاية الفترة — آخر اعتماد 2099-01-01' : 'Cost centers changed after the period end — last approval 2099-01-01');
+      await p.locator('[data-ja-ccbadge]').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(D, 'cc-badge-desktop-1440-' + lang + '-light.png') });
+      if (lang === 'ar') { await p.locator('[data-cc-xl] + button').click(); await p.waitForSelector('.mz-docv iframe'); await p.waitForTimeout(400);
+        const b = await p.evaluate(() => { const x = document.querySelector('.mz-docv iframe').contentDocument; return [...x.querySelectorAll('bdi[dir="ltr"]')].map(e => e.textContent); });
+        assert.ok(b.includes('2099-01-01'), 'الطباعة: التاريخ معزول ' + JSON.stringify(b)); await p.evaluate(() => document.querySelectorAll('.mz-docv').forEach(x => x.remove())); }
+      assert.deepEqual(errs, [], lang); await ctx.close(); }
+  }
+  // (4) قرار المالك: زر Excel تقرير مراكز التكلفة ظاهر للجميع دائمًا ويعمل بلا المفتاح (org.jeMemo غير موجود أو مطفأ)
+  for (const [jm, who] of [[null, 'fin'], [null, 'admin'], [{ on: false, lineCc: false, postEdit: false }, 'fin']]) {
+    const { p, errs, ctx } = await jaOpen({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true }, { jm, view: 'cc', who }); await p.waitForTimeout(200);
+    assert.equal(await p.locator('[data-cc-xl]').count(), 1, 'Excel ظاهر ' + who + ' ' + JSON.stringify(jm));
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('[data-cc-xl]').click()]); assert.ok(fs.statSync(await dl.path()).size > 800, 'Excel يعمل بلا المفتاح');
+    assert.deepEqual(errs, []); await ctx.close();
   }
 });

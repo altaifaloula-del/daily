@@ -14,7 +14,7 @@ import { Target,
   CreditCard, Coins, ChevronDown, ChevronRight,
   Crop, RotateCw, RotateCcw, EyeOff, Sun, Wand2, Delete, Scale, Home, Star, QrCode, Signature, PenLine,
   UtensilsCrossed, PiggyBank, Wrench,
-  Smartphone, Mail, Languages,
+  Smartphone, Mail, Languages, PencilLine,
 } from 'lucide-react';
 import {
   ResponsiveContainer, AreaChart, Area, BarChart, Bar, XAxis, YAxis,
@@ -10546,12 +10546,12 @@ function DocPeekHost({ org, ops, me, commit, say }) {
         {R.entries.map(e => (
           <div key={e.id} className="card" style={{ padding: 12, marginBottom: 8 }} data-peek-je>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
-              <b className="num">قيد {e.no}</b>{e.fix && <span className="badge b-gold num" data-fixno>{e.fix}</span>}<span className="badge b-dim num">{e.date}</span><span className="badge b-sky" style={{ fontSize: 10 }}>{e.manual ? '' : 'تلقائي · '}{e.src}</span>
+              <b className="num">قيد {e.no}</b>{e.fix && <span className="badge b-brass num" data-fixno>{e.fix}</span>}<span className="badge b-dim num">{e.date}</span><span className="badge b-sky" style={{ fontSize: 10 }}>{e.manual ? '' : 'تلقائي · '}{e.src}</span>
               {e.branchId && <span className="badge b-dim">{brn(e.branchId) || e.branchId}</span>}{e.projectId && <span className="badge b-amber">{prj(e.projectId) || 'مشروع'}</span>}
               {!e.balanced && <span className="badge b-rose">غير متوازن</span>}
-              {JM.on && e.annot && e.annot.n ? <span className="badge b-gold" data-peek-ja>{'عُدّل بعد الترحيل ×' + e.annot.n}</span> : null}
+              {JM.on && e.annot && e.annot.n ? <span className="badge b-brass" data-peek-ja>{'عُدّل بعد الترحيل ×' + e.annot.n}</span> : null}
               {(JM.on || JM.lineCc) && e.annot && e.annot.pend ? <span className="badge b-amber" data-peek-japend>طلب مركز معلّق</span> : null}
-              {jaCan(e) && <button className="btn sm" data-peek-ja-open style={{ marginInlineStart: 'auto' }} onClick={() => setJaE(e.id)}>✎ البيان والمركز</button>}
+              {jaCan(e) && <button className="btn sm" data-peek-ja-open style={{ marginInlineStart: 'auto' }} onClick={() => setJaE(e.id)}><PencilLine size={13} />البيان والمركز</button>}
               {R.kind === 'acc' && /^(si|inv|cv):/.test(String(e.id)) && <button className="btn sm" data-peek-doc style={{ marginInlineStart: 'auto' }} onClick={() => { setBack(sp); setSp({ e: e.id }); }}><FileText size={13} />المستند المصدر</button>}
             </div>
             <div style={{ fontSize: 12.5, marginBottom: 6 }}>{JM.on ? <bdi data-peek-desc>{jeDesc(e)}</bdi> : e.title}</div>

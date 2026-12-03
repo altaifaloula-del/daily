@@ -489,6 +489,8 @@ table.tb{width:100%;border-collapse:collapse;font-size:12.5px;min-width:520px}
   letter-spacing:.06em;border-bottom:1px solid var(--line);white-space:nowrap
 }
 .tb td{padding:10px;border-bottom:1px solid rgba(51,44,38,.55);vertical-align:middle}
+/* v56.99: عمود أول ثابت عند التمرير الأفقي للجداول العريضة (الجوال) — منطقي يعمل في RTL وLTR */
+.tb .tb-stk{position:sticky;inset-inline-start:0;z-index:1;background:var(--ink2)}
 .tb tr:last-child td{border-bottom:none}
 .tb tbody tr:hover{background:rgba(255,255,255,.018)}
 

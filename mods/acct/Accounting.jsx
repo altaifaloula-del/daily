@@ -1,8 +1,8 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect, useMemo } from 'react';
-import { isEn, TX } from '../../i18n';
+import { isEn, TX, trWord } from '../../i18n';
 import { EInvoiceOnboard } from './EInvoiceOnboard.jsx';
-import { RotateCcw, Scale, FileBarChart, ChevronDown, Printer, Settings, Receipt, BarChart3, Lock, Landmark, FileText, TrendingUp, ArrowLeftRight, Store, Users, QrCode, Building2, Truck, ClipboardCheck, ShieldCheck, CalendarDays, Download, Upload, Plus, Grid3x3, Check, Trash2, RefreshCw, Wallet, TrendingDown, AlertTriangle, ChevronRight, ShieldAlert, Eye, ChevronLeft, CircleDollarSign, X } from 'lucide-react';
+import { RotateCcw, Scale, FileBarChart, ChevronDown, Printer, Settings, Receipt, BarChart3, Lock, Landmark, FileText, TrendingUp, ArrowLeftRight, Store, Users, QrCode, Building2, Truck, ClipboardCheck, ShieldCheck, CalendarDays, Download, Upload, Plus, Grid3x3, Check, Trash2, RefreshCw, Wallet, TrendingDown, AlertTriangle, ChevronRight, ShieldAlert, Eye, ChevronLeft, CircleDollarSign, X, PencilLine } from 'lucide-react';
 import { VatRegisters, SupplierPurchReport } from './TaxPurchReports.jsx';   // v39.1
 import { Suppliers } from '../inv/Suppliers.jsx';   // v44.0 «مستلم لم يُفوتر»
 import { DeptCard } from './DeptCard.jsx';   // v56.27 E4
@@ -875,7 +875,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       // (مراجعة ثانية ج) التأكيد وعدٌ بإقرار مسجَّل — تعذّر التسجيل ⇒ لا قفل
       if (!okA) return say('لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق — تحقق من الاتصال وأعد المحاولة', 'no');
     }
-    { const jw = jaLockWarn(A, plCfg.lockedThrough, m); if (jw && !window.confirm('تنبيه قبل القفل: ' + jw + '\nهل تقفل رغم ذلك؟')) return; }   // v56.99 (§7.2): تحذير لا منع
+    { const jw = jaLockWarn(A, plCfg.lockedThrough, m); if (jw && !window.confirm(isEn() ? 'Warning before locking: ' + (trWord(jw) || jw) + '\nLock anyway?' : 'تنبيه قبل القفل: ' + jw + '\nهل تقفل رغم ذلك؟')) return; }   // v56.99 (§7.2): تحذير لا منع
     const okL = await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
       'أقفل الفترات المحاسبية حتى ' + m, 'قفل تراكمي — كل ما قبله وضمنه محمي من التعديل');
     // v56.99 (قرار المالك 2026-12-03 — انتهاء الطلب نهائي): بعد نجاح القفل وحده تُكتب «منتهية» في الطلبات المعلّقة لأشهره (st 'expired' بالسبب والوقت)،
@@ -909,7 +909,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   // v56.98 (§6.3): عدد سطور الفروع غير المعرّفة للتنبيه تحت التقرير · (§6.4): فرق التوزيع لكل مركز بين فرع السطر وفرع القيد (الإيراد والمصروف)
   const ccUnkN = ccUnkOn ? ccA.unk : 0;
   // v56.99 (§6.7، س13): «تغيّرت مراكز تكلفة بعد نهاية الفترة — آخر اعتماد …» إن اعتُمد تغيير مركز لقيد داخل الفترة بعد نهايتها (لا يظهر بلا اعتماد)
-  const jaBadgeTxt = jaCcBadgeTxt(jaCcBadge(A, from, to || today()));
+  const jaBadgeD = jaCcBadge(A, from, to || today()), jaBadgeTxt = jaCcBadgeTxt(jaBadgeD);
+  const jaBadgeHead = jaBadgeTxt ? jaBadgeTxt.slice(0, jaBadgeTxt.length - String(jaBadgeD).length).trimEnd() : '';   // v56.99 (مراجعة التصميم): التاريخ يُعزل LTR في الشاشة والطباعة
   const ccShift = useMemo(() => { const kd = {}; A.accounts.forEach(a => { kd[a.code] = a.kind; }); return ccShiftOf(fsEntries, (c) => kd[c]); }, [fsEntries, A.accounts]);
   // عزل LTR (LRI…PDI) حول المبلغ بإشارته فلا تنقلب في RTL
   const ccShiftTxt = (() => { const ks = Object.keys(ccShift); if (!ks.length) return '';
@@ -981,7 +982,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       <tr class="tot"><td colspan="${centers.length + 2}">الإيرادات</td></tr>${revRows}
       <tr class="tot"><td colspan="${centers.length + 2}">المصروفات</td></tr>${expRows}
       <tr class="tot"><td>صافي كل مركز</td>${centers.map(c => `<td class="n ${ccNet(c.id) < 0 ? 'neg' : ''}">${ccNet(c.id) < 0 ? '(' + money(-ccNet(c.id)) + ')' : money(ccNet(c.id))}</td>`).join('')}<td class="n">${money(sum(centers, c => ccNet(c.id)))}</td></tr></tbody></table>
-      ${ccUnkN ? '<div class="box">سطور بفرع غير معرّف: ' + _xe(ccUnkN) + ' — راجعها</div>' : ''}${jaBadgeTxt ? '<div class="box">' + _xe(jaBadgeTxt) + '</div>' : ''}${ccShiftTxt ? '<div class="box">قيود موزّعة على أكثر من مركز — ' + _xe(ccShiftTxt) + '. الميزان بفرع القيد، وقائمة الدخل ومراكز التكلفة بفرع السطر.</div>' : ''}
+      ${ccUnkN ? '<div class="box">سطور بفرع غير معرّف: ' + _xe(ccUnkN) + ' — راجعها</div>' : ''}${jaBadgeTxt ? '<div class="box">' + _xe(jaBadgeHead) + ' <bdi dir="ltr">' + _xe(jaBadgeD) + '</bdi></div>' : ''}${ccShiftTxt ? '<div class="box">قيود موزّعة على أكثر من مركز — ' + _xe(ccShiftTxt) + '. الميزان بفرع القيد، وقائمة الدخل ومراكز التكلفة بفرع السطر.</div>' : ''}
       ${ccCfg.enabled && ccReady ? `<h1 style="font-size:14px;margin:14px 0 4px">توزيع مصروفات المركز على الفروع — ${ccBasis === 'manual' ? 'نسب يدوية' : 'بنسبة المبيعات'}</h1>
       <table><thead><tr><th>الفرع</th><th>مبيعاته</th><th>نسبته</th><th>حصته من مصروفات المركز</th><th>صافيه المباشر</th><th>صافيه بعد التحميل</th></tr></thead><tbody>
       ${(org.branches || []).map(b => `<tr><td>${_xe(b.name)}</td><td class="n">${money(branchRev[b.id] || 0)}</td><td class="n">${shareOf(b.id)}%</td><td class="n neg">(${money(allocOf[b.id] || 0)})</td><td class="n">${money(ccNet(b.id))}</td><td class="n">${money(netAfter(b.id))}</td></tr>`).join('')}
@@ -1712,7 +1713,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                       <td className="num" style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{e.date}{periodLocked(org, e.date) ? ' 🔒' : ''}</td>
                       <td style={{ fontSize: 12.5 }}>{JM.on ? <bdi data-je-desc>{dsc(e)}</bdi> : e.title}
                         {!e.balanced && <span className="badge b-rose" style={{ marginInlineStart: 6 }}>غير متوازن!</span>}
-                        {JM.on && jaN(e) > 0 && <span className="badge b-gold" data-ja-badge style={{ marginInlineStart: 6, fontSize: 9.5 }}>{'عُدّل بعد الترحيل ×' + jaN(e)}</span>}
+                        {JM.on && jaN(e) > 0 && <span className="badge b-brass" data-ja-badge style={{ marginInlineStart: 6, fontSize: 9.5 }}>{'عُدّل بعد الترحيل ×' + jaN(e)}</span>}
                         {(JM.on || JM.lineCc) && e.annot && e.annot.pend ? <span className="badge b-amber" data-ja-pendb style={{ marginInlineStart: 6, fontSize: 9.5 }}>طلب مركز معلّق</span> : null}</td>
                       <td><span className={'badge ' + srcBadge(e.src)} style={{ fontSize: 9.5 }}>{e.manual ? '' : 'تلقائي · '}{e.src}</span></td>
                       <td className="num" style={{ textAlign: 'end', fontWeight: 600 }}>{money(e.debit)}</td>
@@ -1740,7 +1741,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                               </tr>
                             </tbody>
                           </table>; })()}
-                          {jaCan(e) && <div style={{ marginTop: 6 }}><button className="btn sm" data-ja-open={e.id} onClick={() => setJaE(e.id)}>✎ البيان والمركز</button></div>}
+                          {jaCan(e) && <div style={{ marginTop: 6 }}><button className="btn sm" data-ja-open={e.id} onClick={() => setJaE(e.id)}><PencilLine size={13} />البيان والمركز</button></div>}
                           <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 6 }}>
                             {e.manual
                               ? <>قيد {e.src === 'قيد افتتاحي' ? 'افتتاحي' : 'يدوي'} أدخله: {e.ref || '—'} — التصحيح يكون بقيد عكسي، لا حذف حفاظًا على سلامة السجل.
@@ -1890,7 +1891,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       {(view === 'gl' || view === 'actmv') && <>{!pbMoved && <div className="card" style={{ padding: '10px 14px' }}>{periodBar}</div>}
         <GeneralLedger me={me} org={org} ops={ops} A={A} mode={view === 'actmv' ? 'act' : 'gl'} code={glCode} setCode={setGlCode} from={from} to={to} bf={bf} setBf={setBf} onMode={(m) => setView(m === 'gl' ? 'gl' : 'actmv')} /></>}
       {(view === 'tb' || view === 'fs' || view === 'cc') && ccShiftNote}
-      {(view === 'cc' || (view === 'fs' && bf)) && jaBadgeTxt && <div className="card" data-ja-ccbadge style={{ padding: '8px 12px', fontSize: 12, borderInlineStart: '3px solid var(--amber)', color: 'var(--amber)' }}>⚠ {jaBadgeTxt}</div>}
+      {(view === 'cc' || (view === 'fs' && bf)) && jaBadgeTxt && <div className="card" data-ja-ccbadge style={{ padding: '8px 12px', fontSize: 12, borderInlineStart: '3px solid var(--amber)', color: 'var(--amber)' }}>⚠ {jaBadgeHead}{' '}<bdi dir="ltr" className="num" data-ja-date>{jaBadgeD}</bdi></div>}
       {(view === 'tb' || view === 'fs') && flSrcNote && <div data-flsrc className="card" style={{ padding: '8px 12px', fontSize: 12, borderInlineStart: '3px solid ' + (flSrcNote.ok ? 'var(--mint)' : 'var(--amber)'), color: flSrcNote.ok ? 'var(--mint)' : 'var(--amber)' }}>{flSrcNote.t}</div>}
       {view === 'tb' && (
         <div className="card">
