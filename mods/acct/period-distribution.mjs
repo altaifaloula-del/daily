@@ -6,6 +6,27 @@ function dateMs(value) {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value ? ms : NaN;
 }
 
+export function durationEnd(from, quantity, unit) {
+  const first = dateMs(from);
+  const count = Number(quantity);
+  if (!Number.isFinite(first) || !/^\d+$/.test(String(quantity)) || !Number.isSafeInteger(count) || count < 1) return '';
+  let last;
+  if (unit === 'days') {
+    last = new Date(first + (count - 1) * dayMs);
+  } else if (unit === 'months' || unit === 'years') {
+    const start = new Date(first);
+    const day = start.getUTCDate();
+    const target = new Date(first);
+    target.setUTCDate(1);
+    target.setUTCMonth(target.getUTCMonth() + count * (unit === 'years' ? 12 : 1) + 1, 0);
+    // If the anniversary day is absent, the target month's last day is inclusive.
+    if (day <= target.getUTCDate()) target.setUTCDate(day - 1);
+    last = target;
+  }
+  if (!last || !Number.isFinite(last.getTime()) || last.getUTCFullYear() > 9999) return '';
+  return last.toISOString().slice(0, 10);
+}
+
 function cents(value) {
   const number = Number(value || 0);
   const rounded = Math.round(number * 100);
