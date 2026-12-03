@@ -3231,8 +3231,7 @@ const PII_RX = [
   [/(?<!\d)[12](?:\d{9}| \d{3} \d{3} \d{3}|\d{3} \d{3} \d{3}|-\d{3}-\d{3}-\d{3})(?!\d)/g],               // الهوية/الإقامة (والسجل التجاري)
   [/(?<!\d)(?:\d{13,19}|\d{4}(?:[ .\-]\d{4}){2}[ .\-]\d{1,7}|\d{4}[ .\-]\d{6}[ .\-]\d{5}|(?:\d{3}[ .\-]){4}\d{4})(?!\d)/g, (d) => /^3\d{13}3$/.test(d) && !(/^3[47]/.test(d) && _luhn(d))]   // لا يُستثنى ما يشبه أمريكان إكسبريس (34/37 ويجتاز Luhn)   // البطاقات — عدا الرقم الضريبي
 ];
-const piiMask = (s) => {
-  let t = String(s == null ? '' : s);
+const _pmOnce = (t) => {
   for (const [rx, skip] of PII_RX) {
     const n = _pmDig(t); let out = '', last = 0, m; rx.lastIndex = 0;
     while ((m = rx.exec(n))) { const d = m[0].replace(/\D/g, ''); if (skip && skip(d)) continue;
@@ -3241,6 +3240,12 @@ const piiMask = (s) => {
     t = out + t.slice(last);
   }
   return t;
+};
+/** v56.99 (المراجعة الأمنية ل-1): الإخفاء ثابت عند تكراره — piiMask(piiMask(x)) === piiMask(x). تمريرة واحدة قد تكشف بعد الاستبدال تسلسلًا
+    جديدًا (مثل «12 05120551231567 890 123»)، فيُكرَّر حتى الثبات. ينتهي حتمًا: كل استبدال يزيل ≥ 10 أرقام ويضع 4 فقط، فعدد الأرقام يتناقص */
+const piiMask = (s) => {
+  let t = _pmOnce(String(s == null ? '' : s));
+  for (;;) { const u = _pmOnce(t); if (u === t) return t; t = u; }
 };
 const _clipCh = (s, n) => { const a = Array.from(s); return a.length > n ? a.slice(0, n).join('') : s; };
 /** نص بيان جاهز للحفظ أو للمحرك: تنظيف ثم إخفاء ثم اقتطاع (200 للسطر والمشتق، 300 لبيان القيد) */
@@ -3318,7 +3323,7 @@ export { CC_HQ, CC_EXCL, ccExcluded, jeMemoOf, lnCc, jeDesc, ccKey, memoClean, p
    • البيان (memo/lmemo) بلا اعتماد ويُطبَّق فورًا؛ مركز التكلفة طلب cc[] لا يدخل التقارير إلا بعد اعتماد شخص ثانٍ (س1).
    • «منتهٍ» (expired) يُحسب في المحرك ولا يُكتب أبدًا (ش-4). لا مبالغ ولا حسابات في السجل غير البصمات.
    ============================================================ */
-/** مجموعات يقرؤها المحرك — تغيّر إحداها مع وجود jeAnnots يستدعي فحص التعليقات اليتيمة بعد الحفظ (§5.6) */
+/** مجموعات يقرؤها المحرك (مرجع). منذ قرار المالك 2026-12-03 (م-2) فحص اليُتم يعمل في كل حفظ مركزي لا عند تغيّر إحداها فقط */
 const JA_SRC_COLS = ['closings', 'invoices', 'cashVouchers', 'journalManual', 'salesInvoices', 'disbursements', 'appSettlements', 'ledgerEntries', 'closingInvPays', 'eclDocs', 'prepaids', 'impairDocs', 'advances', 'transfers', 'stockMoves', 'whMoves', 'whTransfers', 'posOrders'];
 const JA_EDIT_KIND = 'jeAnn';   // نوع صلاحية التعديل الشخصية (editPerms.jeAnn) — يقيّد فقط ولا يمنح (§7.1، ن3)
 const JA_FIN_ROLE = ['general_management', 'head_office', 'finance_department', 'accountant'];   // + الإدارة (admin) — مطابق finRole (firestore.rules)
@@ -3328,13 +3333,15 @@ const jaRoleAppr = (role) => !!(ROLES[role] || {}).admin || JA_FIN_APPR.includes
 const JA_WHY_MIN = 5, JA_WHY_MAX = 300, JA_MEMO_E = 300, JA_MEMO_L = 200;
 const JA_KEYS = ['id', 'eid', 'edate', 'ek', 'memo', 'lmemo', 'cc', 'n', 'hist', 'g', 'orphan'];   // g/orphan: اليُتم المسجَّل (قرار المالك 2026-12-03)
 const JA_MEMO_KEYS = ['v', 'by', 'byId', 'at', 'why'];
-const JA_REQ_KEYS = ['rid', 'ek', 'g', 'dk', 'xWhy', 'xAt', 'lines', 'why', 'by', 'byId', 'at', 'st', 'dBy', 'dById', 'dAt', 'dWhy'];   // ek: بصمة القيد عند الطلب (قرار المالك: اليتيم يتوقف — لا يعود طلب قديم بعد تغيّر القيد)
-const JA_DEC_KEYS = ['st', 'dBy', 'dById', 'dAt', 'dWhy', 'dk', 'xWhy', 'xAt'];   // dk: بصمة الطلب لحظة القرار · xWhy/xAt: الانتهاء المخزّن (قرار المالك 2026-12-03)
+const JA_REQ_KEYS = ['rid', 'ek', 'g', 'dk', 'xWhy', 'xAt', 'lines', 'why', 'by', 'byId', 'byEmail', 'at', 'st', 'dBy', 'dById', 'dByEmail', 'dAt', 'dWhy'];   // byEmail/dByEmail: بريد الطالب والمعتمِد (قرار المالك 2026-12-03 — المطابقة بالبريد المتحقق)   // ek: بصمة القيد عند الطلب (قرار المالك: اليتيم يتوقف — لا يعود طلب قديم بعد تغيّر القيد)
+const JA_DEC_KEYS = ['st', 'dBy', 'dById', 'dByEmail', 'dAt', 'dWhy', 'dk', 'xWhy', 'xAt'];   // dk: بصمة الطلب لحظة القرار · xWhy/xAt: الانتهاء المخزّن (قرار المالك 2026-12-03)
 /** بصمة الطلب (المراجعة الأمنية 2): تُكتب مع القرار وتُفحص عند التطبيق — تغيير «to» أو السطور أو الطالب بعد القرار يوقف تطبيقه.
     ليست توقيعًا: من يكتب rms8_core مباشرة يستطيع إعادة حسابها (حد §10.1) */
-const jaReqK = (r) => sha256Hex(JSON.stringify([String((r && r.rid) || ''), String((r && r.ek) || ''), Number(r && r.g) || 0, ((r && r.lines) || []).map(t => [t && t.i, t && t.k, t && t.from, t && t.to]), (r && r.by) || '', (r && r.byId) || '', (r && r.at) || '', (r && r.why) || '']));
+const jaReqK = (r) => sha256Hex(JSON.stringify([String((r && r.rid) || ''), String((r && r.ek) || ''), Number(r && r.g) || 0, ((r && r.lines) || []).map(t => [t && t.i, t && t.k, t && t.from, t && t.to]), (r && r.by) || '', (r && r.byId) || '', (r && r.at) || '', (r && r.why) || '', ...(r && r.byEmail ? [String(r.byEmail)] : [])]));   // البريد يدخل البصمة متى وُجد (طلب بلا بريد: البصمة كما كانت)
 const JA_CLOCK_MS = 10 * 60 * 1000;   // سماح الساعات بين الجهاز ووقت الحارس (المراجعة الأمنية 5)
 const _jaTxtOk = (x) => typeof x === 'string' && x === piiMask(memoClean(x));   // السبب مخزّن منظّفًا ومُخفى (المراجعة الأمنية 6)
+/** البريد بصيغة المقارنة (قرار المالك 2026-12-03): البريد المفروض بالقواعد في audit_log هو بريد الحساب — يُقارن بحروف صغيرة */
+const jaEmail = (x) => String((x && typeof x === 'object' ? x.email : x) || '').trim().toLowerCase();
 const JA_T = { memo: 'عدّل بيان قيد مرحّل', ccReq: 'طلب تغيير مركز تكلفة', approved: 'اعتمد تغيير مركز تكلفة', rejected: 'رفض تغيير مركز تكلفة', expired: 'انتهت مهلة طلب مركز تكلفة', orphan: 'تعليق أصبح يتيمًا' };
 /** معرّف السجل: 'ja_' + المعرّف بترميز عكوس (لا يتصادم معرّفان) */
 const jaId = (eid) => 'ja_' + String(eid == null ? '' : eid).replace(/[^A-Za-z0-9_.-]/g, c => '~' + c.charCodeAt(0).toString(16) + '~');
@@ -3417,7 +3424,7 @@ function jaApply(entries, annots, C) {
     const reqOk = (r) => r.ek === a.ek && (Number(r.g) || 0) === (Number(a.g) || 0);   // g: جيل السجل — طلبات ما قبل اليُتم لا تعود
     // تحقق دفاعي عند التطبيق (المراجعة الأمنية 2): فصل المهام (المعتمِد ليس الطالب ولا منشئ القيد)، وبصمة الطلب dk لحظة القرار
     const cr = jaCreatorOf(C.ops, e.id);
-    const sodOk = (r) => !!r.dById && !!r.dBy && r.dById !== r.byId && r.dBy !== r.by && !jaSame({ id: r.dById, name: r.dBy }, cr) && r.dk === jaReqK(r);
+    const sodOk = (r) => !!r.dById && !!r.dBy && r.dById !== r.byId && r.dBy !== r.by && !(r.byEmail && r.dByEmail && jaEmail(r.byEmail) === jaEmail(r.dByEmail)) && !jaSame({ id: r.dById, name: r.dBy }, cr) && r.dk === jaReqK(r);
     ccs.filter(r => r.st === 'approved' && reqOk(r) && sodOk(r)).sort((p, q) => String(p.dAt || '').localeCompare(String(q.dAt || ''))).forEach(r => {
       let any = false;
       (Array.isArray(r.lines) ? r.lines : []).forEach(t => { if (!t || !jaLineAt(e, t.i, t.k) || !jaLineOk(e, t.i, C, true) || !t.to) return; own(); lines[t.i] = { ...lines[t.i], branchId: String(t.to) }; any = true; });
@@ -3492,7 +3499,7 @@ function jaCanEdit(me, e, kind, ctx) {
   if (jaReversed(e, C)) return jaNo('reversed');
   if (kind === 'ccReq') { const idx = c.i != null ? [c.i] : (e.lines || []).map((_, i) => i); return idx.some(i => jaLineOk(e, i, C)) ? { ok: true, why: '', msg: '' } : jaNo('line'); }
   const r = c.req; if (!r || r.st !== 'pending') return jaNo('decided');
-  if (jaSame(me, { id: String(r.byId || ''), name: String(r.by || '') })) return jaNo('self');
+  if (jaSame(me, { id: String(r.byId || ''), name: String(r.by || '') }) || (!!r.byEmail && jaEmail(me) === jaEmail(r.byEmail))) return jaNo('self');
   if (jaSame(me, cr)) return jaNo('owner');
   return { ok: true, why: '', msg: '' };
 }
@@ -3501,8 +3508,10 @@ const jaCcName = (org, id) => { const s = String(id || ''); if (!s || s === CC_H
 const _jaClip = (s, n) => { const t = piiMask(memoClean(s)); const a = Array.from(t); return a.length > n ? a.slice(0, n - 1).join('') + '…' : t; };
 /* §9 — إدخالات سجل التدقيق: targetId = eid @ date (لا e.no)، وكل إدخال ≤ 8 أسطر تغيير و≤ 1000 حرف، والزائد في إدخالات متتالية «(جزء k/m)».
    كل قيمة تُقتطع إلى 120 حرفًا مع «…»، و piiMask على كل نص. changes = [[label, before, after], …] */
+/** رأس الإدخال الثابت: «السبب: … · طلب rN» — يتكرر في كل جزء. jaHealth يطابقه حرفيًا في أول التفاصيل (المراجعة الأمنية ل-3)، فلا يُخدع بـ«طلب rN» داخل نص السبب */
+const jaAuditHead = (why, rid) => 'السبب: ' + _jaClip(why, 120) + (rid ? ' · طلب ' + _jaClip(rid, 40) : '');
 function jaAuditOf(eid, date, title, why, changes, n, rid) {
-  const head = 'السبب: ' + _jaClip(why, 120) + (rid ? ' · طلب ' + _jaClip(rid, 40) : '');
+  const head = jaAuditHead(why, rid);
   const ls = (changes || []).map(([lb, b, a]) => _jaClip(lb, 60) + ': ' + (_jaClip(b, 120) || '—') + ' → ' + (_jaClip(a, 120) || '—'));
   const parts = []; let cur = [];
   const len = (arr) => [head, ...arr, 'n=' + n + ' (جزء 99/99)'].join(' · ').length;
@@ -3518,20 +3527,43 @@ function jaNewStale(Abefore, Aafter) {
 }
 /** قرار المالك 2026-12-03 (العودة إلى القيم الأصلية لا تُحيي التعليق): داخل دالة الحفظ — كل تعليق غير موسوم صار يتيمًا في «بعد» يُوسم
     orphan {why, at} ويرتفع جيله g، فيبقى متوقفًا حتى حفظ جديد صريح (jaPut) حتى لو عادت القيم. يعيد { ops, list } (list لسجل التدقيق) */
-function jaMarkOrphans(org, before, after, at) {
-  const L = Array.isArray(after && after.jeAnnots) ? after.jeAnnots : []; if (!L.length) return { ops: after, list: [] };
-  const A1 = buildAccounting(org || {}, after || {}), st = new Map(); (A1.annotStale || []).forEach(x => { if (!st.has(x.id)) st.set(x.id, x); });
+/* المراجعة الأمنية ل-7 (الأداء): بناء المحرك مرة واحدة في الحفظ — خانة واحدة لآخر بناء ومفتاحه: org نفسه وكل مجموعات ops عدا jeAnnots بالمرجع نفسه.
+   معرّف القيد وتاريخه وفرعه وبصمته ek لا تتأثر بـjeAnnots (jaApply لا يغيّر التاريخ ولا الرمز ولا المبالغ ولا فرع القيد)، فيصلح للوسم وللحارس
+   أي بناء على المصادر نفسها (ومنه بناء jaPut). مرجع مختلف لأي مجموعة ⇒ بناء جديد (لا خطأ صامت، تكلفة فقط) */
+let _jaSlot = null;
+const _jaSameRef = (x, y) => x === y || (Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((v, i) => v === y[i]));   // مصفوفة نُسخت بالعناصر نفسها (map بلا تغيير) = نفسها
+const _jaSlotOk = (org, ops, s) => { if (!s || s.org !== org || !ops) return false; const ks = Object.keys(ops).filter(k => k !== 'jeAnnots');
+  return ks.length === s.v.size && ks.every(k => s.v.has(k) && _jaSameRef(s.v.get(k), ops[k])); };
+const jaSeedA = (org, ops, A) => { if (A && ops && typeof ops === 'object') { const v = new Map(); Object.keys(ops).forEach(k => { if (k !== 'jeAnnots') v.set(k, ops[k]); }); _jaSlot = { org, v, A }; } return A; };
+/** القيود كما يبنيها المحرك لمصادر ops (بلا اعتبار لـjeAnnots) — من الخانة إن طابقت، وإلا بناء واحد يُحفظ فيها */
+const jaSrcA = (org, ops) => (_jaSlotOk(org, ops, _jaSlot) ? _jaSlot.A : jaSeedA(org, ops, buildAccounting(org || {}, { ...(ops || {}), jeAnnots: [] })));
+/** سبب يُتم التعليق a مقابل القيد e الآن ('' = سليم): غائب أو إقفال سنوي ⇒ gone، تاريخ ⇒ date، بصمة ⇒ changed (كشروط jaApply عدا الوسم) */
+const jaOrphWhy = (a, e, C) => (!e || e.closing ? 'gone' : String(a.edate || '') !== String(e.date || '') ? 'date' : a.ek !== jaEk(e, C) ? 'changed' : '');
+function jaMarkOrphans(org, before, after, at, A) {
+  const L = Array.isArray(after && after.jeAnnots) ? after.jeAnnots : [];
+  const live = (a) => !!a && typeof a === 'object' && a.eid != null && !a.orphan;
+  if (!L.some(live)) return { ops: after, list: [] };   // لا تعليق غير موسوم ⇒ لا بناء
+  // قرار المالك 2026-12-03 (م-2): يعمل في كل حفظ مركزي — جهاز الفرع لا يحمّل core فلا يسم، فيكشف المركز ما غيّره الفرع في أول حفظ له
+  const R = A || jaSrcA(org, after), C = jaCtx(org, after), ix = new Map(); ((R && R.entries) || []).forEach(e => { if (!ix.has(e.id)) ix.set(e.id, e); });
   const list = []; const t = at || nowISO();
-  const nl = L.map(a => { const x = a && !a.orphan && st.get(a.id); if (!x) return a; list.push(x); return { ...a, g: (Number(a.g) || 0) + 1, orphan: { why: String(x.why), at: t } }; });
+  const nl = L.map(a => { if (!live(a)) return a; const why = jaOrphWhy(a, ix.get(String(a.eid)), C); if (!why) return a;
+    list.push({ id: a.id, eid: String(a.eid), why }); return { ...a, g: (Number(a.g) || 0) + 1, orphan: { why, at: t } }; });
   return list.length ? { ops: { ...after, jeAnnots: nl }, list } : { ops: after, list };
 }
-/** قرار المالك 2026-12-03 (انتهاء الطلب نهائي): داخل دالة الحفظ — كل طلب معلّق خرج شهر قيده من النافذة أو قُفل يُكتب فيه st 'expired'
-    بالسبب xWhy ('window' | 'locked') والوقت xAt، فلا يعيده فتح استثنائي. لا يمس n ولا hist ولا غير الطلب. يعيد { ops, list } */
+/** قرار المالك 2026-12-03 (ل-4: الانتهاء النهائي بالقفل فقط): داخل دالة الحفظ — كل طلب معلّق قُفل شهر قيده يُكتب فيه st 'expired' بالسبب
+    xWhy 'locked' والوقت xAt، فلا يعيده فتح استثنائي. خروج الشهر من النافذة دون قفل يوقف الطلب حسابًا فقط (jaApply ⇒ expired/window، لا يُعتمد)
+    ولا يُكتب. التعليق اليتيم يُتخطّى (يُوسم وحده — م-1). لا يمس n ولا hist ولا غير الطلب. يعيد { ops, list } */
 function jaExpireDue(org, ops, td, at) {
   const L = Array.isArray(ops && ops.jeAnnots) ? ops.jeAnnots : []; const list = []; const t = at || nowISO(), day = td || today();
-  const nl = L.map(a => { if (!a || a.orphan || !(a.cc || []).some(r => r && r.st === 'pending')) return a; const w = jaWin(org, a.edate, day); if (w.ok) return a;
+  const nl = L.map(a => { if (!a || a.orphan || !(a.cc || []).some(r => r && r.st === 'pending')) return a; const w = jaWin(org, a.edate, day); if (w.ok || w.why !== 'locked') return a;
     return { ...a, cc: a.cc.map(r => { if (!r || r.st !== 'pending') return r; list.push({ eid: String(a.eid), edate: a.edate, rid: r.rid, by: r.by || '', why: w.why, n: Number(a.n) || 0 }); return { ...r, st: 'expired', xWhy: w.why, xAt: t }; }) }; });
   return list.length ? { ops: { ...ops, jeAnnots: nl }, list } : { ops, list };
+}
+/** خطوة النظام داخل دالة الحفظ المركزية (commit): الوسم أولًا ثم الانتهاء بالقفل — فلا يجتمع الوسم والانتهاء على تعليق واحد (م-1)،
+    وبناء واحد للمحرك على الأكثر (يُعاد استعماله في jaBlock). يعيد { ops, orph: لسجل «تعليق أصبح يتيمًا»، exp: لسجل «انتهت مهلة» } */
+function jaOnSave(org, before, after, td, at) {
+  const t = at || nowISO(); const M = jaMarkOrphans(org, before, after, t); const X = jaExpireDue(org, M.ops, td, t);
+  return { ops: X.ops, orph: M.list, exp: X.list.length ? jaExpDiff(before && before.jeAnnots, X.ops.jeAnnots) : [] };
 }
 /** الطلبات التي صارت «منتهية» بين نسختين (لسجل التدقيق بعد الحفظ) */
 const jaExpDiff = (bL, aL) => { const was = new Set(); (bL || []).forEach(a => ((a && a.cc) || []).forEach(r => { if (r && r.st === 'expired') was.add(a.id + '|' + r.rid); }));
@@ -3555,6 +3587,7 @@ function jaPut(d, A, org, me, eid, act, n0, at, td) {
   const e = ((A && A.entries) || []).find(x => x.id === eid); if (!e) return fail('gone');
   const list = Array.isArray(d && d.jeAnnots) ? d.jeAnnots : [], cur = list.find(x => x && String(x.eid) === String(eid)) || null;
   const nCur = cur ? (Number(cur.n) || 0) : 0; if (n0 != null && Number(n0) !== nCur) return fail('conc');
+  jaSeedA(org, d, A);   // ل-7: الوسم والحارس في الحفظ نفسه يعيدان استعمال هذا البناء (المصادر نفسها)
   const C = jaCtxA(org, d, A, day);
   const req = a0.kind === 'ccDecide' ? ((cur && cur.cc) || []).find(r => r && r.rid === a0.rid) : null;
   const ce = jaCanEdit(me, e, a0.kind, { org, ops: d, C, td: day, ...(req ? { req } : {}) }); if (!ce.ok) return fail(ce.why);
@@ -3565,6 +3598,7 @@ function jaPut(d, A, org, me, eid, act, n0, at, td) {
   if (cur && (cur.orphan || cur.edate !== e.date || cur.ek !== ek)) { delete rec.memo; delete rec.lmemo; delete rec.orphan; }   // اليُتم المسجَّل يُزال بهذا الحفظ الصريح وحده
   rec.edate = e.date; rec.ek = ek; const gen = Number(rec.g) || 0;
   const who = { by: String(me.name || ''), byId: String(me.id || '') }; const ch = []; let title = '', dd = '', rid = '';
+  const em = jaEmail(me);   // قرار المالك 2026-12-03 (ل-2): بريد الحساب في الطلب والقرار — يطابقه فحص الصيانة ببريد إدخال التدقيق المفروض بالقواعد
   if (a0.kind === 'memo') {
     if (!_jaWhyOk(why)) return fail('why');
     const hasV = a0.memo !== undefined, v = hasV ? memoFix(a0.memo, JA_MEMO_E) : undefined;
@@ -3585,7 +3619,7 @@ function jaPut(d, A, org, me, eid, act, n0, at, td) {
       ls.push({ i, k: jaLineK(l), from, to }); ch.push(['مركز سطر ' + (i + 1) + ' (' + l.code + ')', jaCcName(org, from), jaCcName(org, to)]); }
     if (!ls.length) return fail('nochange');
     rid = 'r' + (((rec.cc) || []).length + 1);
-    rec.cc = [...(rec.cc || []), { rid, ek, ...(gen ? { g: gen } : {}), lines: ls, why, ...who, at: t, st: 'pending' }];
+    rec.cc = [...(rec.cc || []), { rid, ek, ...(gen ? { g: gen } : {}), lines: ls, why, ...who, ...(em ? { byEmail: em } : {}), at: t, st: 'pending' }];
     title = JA_T.ccReq; dd = 'ccReq:' + rid;
   } else if (a0.kind === 'ccDecide') {
     const st = a0.st; if (st !== 'approved' && st !== 'rejected') return fail('st');
@@ -3593,7 +3627,7 @@ function jaPut(d, A, org, me, eid, act, n0, at, td) {
     if (cur.orphan || req.ek !== ek || (Number(req.g) || 0) !== gen) return fail('stale');   // طلب سابق لتغيّر القيد أو لليُتم: منتهٍ — لا قرار عليه
     if (st === 'approved') for (const x of (req.lines || [])) { if (!x || !jaLineAt(e, x.i, x.k) || !jaLineOk(e, x.i, C)) return fail('line'); if (!jaToOk(org, x.to)) return fail('to'); }
     rid = req.rid;
-    rec.cc = rec.cc.map(r => r.rid === rid ? { ...r, st, dBy: who.by, dById: who.byId, dAt: t, ...(why ? { dWhy: why } : {}), dk: jaReqK(r) } : r);
+    rec.cc = rec.cc.map(r => r.rid === rid ? { ...r, st, dBy: who.by, dById: who.byId, ...(em ? { dByEmail: em } : {}), dAt: t, ...(why ? { dWhy: why } : {}), dk: jaReqK(r) } : r);
     (req.lines || []).forEach(x => { const l = (e.lines || [])[x.i] || {}; ch.push(['مركز سطر ' + (x.i + 1) + ' (' + (l.code || '') + ')', jaCcName(org, x.from), jaCcName(org, x.to)]); });
     title = JA_T[st]; dd = st + ':' + rid;
   } else return fail('st');
@@ -3611,6 +3645,7 @@ function _jaShapeOk(a) {
   if (a.memo !== undefined && (!_jaOnly(a.memo, JA_MEMO_KEYS) || ('v' in a.memo && typeof a.memo.v !== 'string'))) return false;
   if (a.lmemo !== undefined && (!Array.isArray(a.lmemo) || !a.lmemo.every(m => _jaOnly(m, ['i', 'k', 'v']) && Number.isInteger(m.i) && typeof m.k === 'string' && typeof m.v === 'string'))) return false;
   if (a.cc !== undefined && (!Array.isArray(a.cc) || !a.cc.every(r => _jaOnly(r, JA_REQ_KEYS) && _jaStr(r.rid, 40) && !!r.rid && ['pending', 'approved', 'rejected', 'expired'].includes(r.st)
+    && (r.byEmail === undefined || (_jaStr(r.byEmail, 200) && !!r.byEmail)) && (r.dByEmail === undefined || (_jaStr(r.dByEmail, 200) && !!r.dByEmail))
     && Array.isArray(r.lines) && r.lines.every(t => _jaOnly(t, ['i', 'k', 'from', 'to']) && Number.isInteger(t.i) && typeof t.k === 'string' && typeof t.from === 'string' && typeof t.to === 'string')))) return false;
   return true;
 }
@@ -3628,27 +3663,30 @@ function jaBlock(org, role, me, before, after, A, td, nowMs) {
   // وسم اليُتم (قرار المالك 2026-12-03): يكتبه مسار الحفظ نفسه حين يتيتّم تعليق بسبب الحفظ — مسموح والمفتاح مطفأ أيضًا (لا يمنع حفظ المستندات)،
   //   بشرط أن يكون التعليق يتيمًا فعلًا في «بعد» (القيد غائب، أو تاريخه أو بصمته تغيّرا عن المسجَّل)
   const bM = new Map(); B0.forEach(p => { if (p && p.id != null) bM.set(p.id, p); });
-  let Ar = null; const rawA = () => Ar || (Ar = buildAccounting(org || {}, { ...(after || {}), jeAnnots: [] }));
+  let Ar = null, Cr = null; const rawA = () => Ar || (Ar = jaSrcA(org, after));   // ل-7: بناء الوسم نفسه في دالة الحفظ (لا بناء ثانٍ)
   const markOk = (p, a) => { if (!p || !a || p.orphan || !a.orphan || (Number(a.g) || 0) !== (Number(p.g) || 0) + 1 || !_jaShapeOk(a)) return false;
     const strip = (x) => { const o = { ...x }; delete o.orphan; delete o.g; return _jaJ(o); }; if (strip(p) !== strip(a)) return false;
-    const R = rawA(), e = (R.entries || []).find(x => x.id === String(p.eid));
-    return !e || !!e.closing || p.edate !== e.date || p.ek !== jaEk(e, jaCtxA(org, after, R, day)); };
+    const R = rawA(), e = (R.entries || []).find(x => x.id === String(p.eid)); Cr = Cr || jaCtx(org, after);
+    const why = jaOrphWhy(p, e, Cr); return !!why && a.orphan.why === why; };
   const now = Number.isFinite(nowMs) ? nowMs : Date.now(), tOk = (x) => typeof x === 'string' && Math.abs(Date.parse(x) - now) <= JA_CLOCK_MS;
-  // انتهاء الطلب المخزّن (قرار المالك 2026-12-03): pending ⇒ expired بالسبب والوقت فقط، وحين يكون منتهيًا فعلًا (خرج شهره من النافذة أو قُفل)
+  // انتهاء الطلب المخزّن (قرار المالك 2026-12-03، ل-4): pending ⇒ expired بالسبب 'locked' والوقت فقط، وحين يكون شهره مقفلًا فعلًا — الخروج من النافذة لا يُكتب
   const expOk = (p, a) => { if (!p || !a || p.orphan || a.orphan || !_jaShapeOk(a)) return false;
     const strip = (x) => { const o = { ...x }; delete o.cc; return _jaJ(o); }; if (strip(p) !== strip(a)) return false;
     const pc = p.cc || [], ac = a.cc || []; if (pc.length !== ac.length) return false; const w = jaWin(org, p.edate, day); let k = 0;
     for (let i = 0; i < ac.length; i++) { const q = pc[i], r = ac[i]; if (_jaJ(q) === _jaJ(r)) continue;
       const o = { ...r }; delete o.st; delete o.xWhy; delete o.xAt; const q2 = { ...q }; delete q2.st;
-      if (!q || q.st !== 'pending' || r.st !== 'expired' || _jaJ(o) !== _jaJ(q2) || w.ok || r.xWhy !== w.why || !tOk(r.xAt)) return false; k++; }
+      if (!q || q.st !== 'pending' || r.st !== 'expired' || _jaJ(o) !== _jaJ(q2) || w.ok || w.why !== 'locked' || r.xWhy !== 'locked' || !tOk(r.xAt)) return false; k++; }
     return k > 0; };
   const chg = N0.filter(a => !(a && bM.has(a.id) && _jaJ(bM.get(a.id)) === _jaJ(a)));
   const marks = new Set(chg.filter(a => a && (markOk(bM.get(a.id), a) || expOk(bM.get(a.id), a))).map(a => a.id));   // تغييرات النظام: وسم اليُتم أو الانتهاء — لا تمس غيرهما
-  const J = jeMemoOf(org); if ((!J.on || !J.postEdit) && !(chg.length && chg.every(a => marks.has(a.id)) && B0.every(p => !p || N0.some(a => a && a.id === p.id)))) { bad(null, 'off'); return out; }
+  const sysOnly = chg.length > 0 && chg.every(a => marks.has(a.id)) && B0.every(p => !p || N0.some(a => a && a.id === p.id)) && new Set(N0.map(a => a && a.id)).size === N0.length;
+  if (sysOnly) return out;   // تغييرات النظام وحدها (وسم/انتهاء صحيح، بلا حذف ولا تكرار) ⇒ مقبولة في الوضعين دون بناء المحرك على «قبل» (ل-7)
+  const J = jeMemoOf(org); if (!J.on || !J.postEdit) { bad(null, 'off'); return out; }
   const AA = A || buildAccounting(org || {}, before || {}), C = jaCtxA(org, before, AA, day);
   const eix = new Map(); (AA.entries || []).forEach(e => { if (!eix.has(e.id)) eix.set(e.id, e); });
   const usr = { ...(me || {}), id: String((me && me.id) || ''), name: String((me && me.name) || ''), role };   // me كاملًا: editPerms تصل إلى jaPermOk (المراجعة الأمنية 1)
   const mine = (by, byId) => !!me && by === usr.name && byId === usr.id;
+  const myEm = jaEmail(me), emOk = (x) => (x === undefined ? '' : x) === myEm;   // ل-2: بريد الطلب/القرار = بريد المستخدم الحالي (وغيابه حين لا بريد له)
   const bMap = new Map(); B0.forEach(p => { if (p && p.id != null) bMap.set(p.id, p); });
   const nIds = new Set(), nE = new Set();
   N0.forEach(a => { if (!a || typeof a !== 'object') return bad(a, 'shape'); if (nIds.has(a.id) || nE.has(a.eid)) bad(a, 'shape'); nIds.add(a.id); nE.add(a.eid); });
@@ -3701,17 +3739,17 @@ function jaBlock(org, role, me, before, after, A, td, nowMs) {
           if (strip(q) !== strip(r) || JA_DEC_KEYS.some(k => k !== 'st' && k in q)) return bad(a, 'edit');
           if (q.ek !== a.ek || (Number(q.g) || 0) !== (Number(a.g) || 0)) return bad(a, 'stale');   // طلب سابق لتغيّر القيد أو لليُتم لا يُقرَّر
           if (r.st !== 'approved' && r.st !== 'rejected') return bad(a, 'st');
-          if (!mine(r.dBy, r.dById) || !_jaStr(r.dAt, 40) || !r.dAt || !tOk(r.dAt)) return bad(a, 'who');
+          if (!mine(r.dBy, r.dById) || !emOk(r.dByEmail) || !_jaStr(r.dAt, 40) || !r.dAt || !tOk(r.dAt)) return bad(a, 'who');
           if ('xWhy' in r || 'xAt' in r || r.dk !== jaReqK(q)) return bad(a, 'edit');
           if (r.st === 'rejected' ? !(_jaTxtOk(r.dWhy) && _jaWhyOk(r.dWhy)) : (r.dWhy !== undefined && !(_jaTxtOk(r.dWhy) && _jaWhyOk(r.dWhy)))) return bad(a, 'why');
-          if (jaSame(usr, { id: String(q.byId || ''), name: String(q.by || '') })) return bad(a, 'self');
+          if (jaSame(usr, { id: String(q.byId || ''), name: String(q.by || '') }) || (!!q.byEmail && jaEmail(q.byEmail) === myEm)) return bad(a, 'self');
           if (jaSame(usr, cr)) return bad(a, 'owner');
           if (jaReversed(e, C)) return bad(a, 'reversed');
           if (r.st === 'approved') for (const x of r.lines) { if (!jaLineAt(e, x.i, x.k)) return bad(a, 'ek'); if (!jaLineOk(e, x.i, C)) return bad(a, 'line'); if (!jaToOk(org, x.to)) return bad(a, 'to'); }
         } else {   // طلب جديد
           if (r.st !== 'pending' || JA_DEC_KEYS.some(k => k !== 'st' && k in r)) return bad(a, 'st');
           if (r.ek !== a.ek || (Number(r.g) || 0) !== (Number(a.g) || 0)) return bad(a, 'ek');
-          if (!mine(r.by, r.byId) || !_jaStr(r.at, 40) || !r.at || !tOk(r.at)) return bad(a, 'who');
+          if (!mine(r.by, r.byId) || !emOk(r.byEmail) || !_jaStr(r.at, 40) || !r.at || !tOk(r.at)) return bad(a, 'who');
           if (typeof r.why !== 'string' || !_jaWhyOk(r.why) || !_jaTxtOk(r.why)) return bad(a, 'why');
           if (jaReversed(e, C)) return bad(a, 'reversed');
           if (!r.lines.length) return bad(a, 'shape');
@@ -3732,26 +3770,33 @@ function jaBlockMsg(list) {
 /* §10.2 — فحص الصيانة «سلامة تعديلات القيود»: لكل تعليق n مقابل عدد إدخالات audit_log (targetType journal_entry وtargetId يبدأ بـ eid @؛
    الإدخال المقسّم يُعدّ مرة واحدة، وإدخالات «يتيم/انتهت المهلة» لا تُعدّ)، والطلبات بلا إدخال «طلب»، والمعتمدة بلا إدخال «اعتمد»، وتكرار rid، واليتيمة، والحجم.
    المراجعة الأمنية 3: لا يُعدّ إلا الموثّق من السجل المحصّن (verified، لا legacy ولا ما بقي في النبض) — وإن لم يحمل أي إدخال الحقل verified
-   (الوضع المحلي بلا Firestore) يُعدّ غير legacy. «طلب rN» بحد كلمة (r1 لا يطابق r10)، واسم الكاتب في الإدخال = الطالب/المعتمِد. */
+   (الوضع المحلي بلا Firestore) يُعدّ غير legacy. «طلب rN» في الرأس الثابت للإدخال (r1 لا يطابق r10، ولا يخدعه السبب)، وبريد الإدخال
+   المفروض بالقواعد = بريد الطالب/المعتمِد المحفوظ في الطلب (الاسم في الوضع المحلي فقط)؛ وطلب بلا بريد ⇒ noEmail «غير محسوم». */
 function jaHealth(ops, audit, A, coreBytes) {
   const L = Array.isArray(ops && ops.jeAnnots) ? ops.jeAnnots : [];
   const anyV = (audit || []).some(x => x && 'verified' in x);
   const lg = (audit || []).filter(x => x && x.targetType === 'journal_entry' && !x.legacy && (anyV ? x.verified === true : true));
   const counted = new Set([JA_T.memo, JA_T.ccReq, JA_T.approved, JA_T.rejected]);
   const first = (x) => { const m = /\(جزء (\d+)\/\d+\)/.exec(String(x.details || '')); return !m || m[1] === '1'; };
-  const ridIn = (d, rid) => { const t = String(d || ''), k = 'طلب ' + String(rid); let i = t.indexOf(k); while (i >= 0) { const c = t.charAt(i + k.length); if (!/[0-9A-Za-z_]/.test(c)) return true; i = t.indexOf(k, i + 1); } return false; };
-  const hasLog = (mine, title, r, who) => mine.some(x => x.title === title && ridIn(x.details, r.rid) && String(x.userName || '') === String(who || ''));
+  // ل-3: «طلب rN» يُطابق في الرأس الثابت للإدخال (السبب المخزّن في الطلب ثم «· طلب rN ·») لا في أي موضع — فلا يخدعه نص السبب
+  const ridIn = (d, why, rid) => String(d || '').startsWith(jaAuditHead(why, rid) + ' · ');
+  // ل-2 (قرار المالك 2026-12-03): في السجل المحصّن الكاتب = بريد الإدخال (تفرضه القواعد = بريد الحساب)، لا userName (نص حر).
+  //   الوضع المحلي بلا Firestore (لا verified) لا بريد فيه ⇒ الاسم كما كان. طلب/قرار بلا بريد في السجل المحصّن ⇒ «غير محسوم» (noEmail) لا «سليم»
+  const hasLog = (mine, title, why, rid, em, who) => mine.some(x => x.title === title && ridIn(x.details, why, rid)
+    && (anyV ? (!!em && jaEmail(x.email) === jaEmail(em)) : String(x.userName || '') === String(who || '')));
   const rows = L.filter(a => a && a.eid != null).map(a => { const pre = String(a.eid) + ' @ ';
     const mine = lg.filter(x => String(x.targetId || '').startsWith(pre));
     const logs = mine.filter(x => counted.has(x.title) && first(x)).length, n = Number(a.n) || 0;
     const cc = (a.cc || []).filter(r => r && r.rid);
-    const noApprLog = cc.filter(r => r.st === 'approved' && !hasLog(mine, JA_T.approved, r, r.dBy)).map(r => r.rid);
-    const noReqLog = cc.filter(r => !hasLog(mine, JA_T.ccReq, r, r.by)).map(r => r.rid);
+    const reqEm = (r) => !anyV || !!r.byEmail, decEm = (r) => !anyV || !!r.dByEmail;
+    const noEmail = cc.filter(r => !reqEm(r) || (r.st === 'approved' && !decEm(r))).map(r => r.rid);
+    const noApprLog = cc.filter(r => r.st === 'approved' && decEm(r) && !hasLog(mine, JA_T.approved, r.dWhy || '(بلا سبب)', r.rid, r.dByEmail, r.dBy)).map(r => r.rid);
+    const noReqLog = cc.filter(r => reqEm(r) && !hasLog(mine, JA_T.ccReq, r.why, r.rid, r.byEmail, r.by)).map(r => r.rid);
     const dupRid = cc.length !== new Set(cc.map(r => r.rid)).size;
-    return { id: a.id, eid: String(a.eid), n, logs, ok: logs === n && !noApprLog.length && !noReqLog.length && !dupRid, noApprLog, noReqLog, dupRid }; });
+    return { id: a.id, eid: String(a.eid), n, logs, ok: logs === n && !noApprLog.length && !noReqLog.length && !dupRid && !noEmail.length, noApprLog, noReqLog, noEmail, dupRid }; });
   const bytes = new TextEncoder().encode(JSON.stringify(L)).length, kb = Math.round(bytes / 102.4) / 10;
   const pct = coreBytes > 0 ? Math.round(bytes / coreBytes * 1000) / 10 : null;
-  return { rows, bad: rows.filter(r => r.logs !== r.n || r.dupRid), noApprLog: rows.filter(r => r.noApprLog.length), noReqLog: rows.filter(r => r.noReqLog.length), orphans: (A && A.annotStale) || [], kb, pct, warn: pct != null && pct > 5 };
+  return { rows, bad: rows.filter(r => r.logs !== r.n || r.dupRid), noApprLog: rows.filter(r => r.noApprLog.length), noReqLog: rows.filter(r => r.noReqLog.length), noEmail: rows.filter(r => r.noEmail.length), orphans: (A && A.annotStale) || [], kb, pct, warn: pct != null && pct > 5 };
 }
 /* v56.99 (§11.1، قرار المالك 2026-12-03) — «سيتبعه الإشعار رقم …» و«صافي الفرع بعد التحميل قبل/بعد» في نافذة طلب المركز */
 /** توزيع مصروفات المركز الرئيسي على الفروع (تقريري، لا يولّد قيودًا) — منقول حرفيًا من تقرير مراكز التكلفة (Accounting.jsx «v8.3»):
@@ -3810,7 +3855,7 @@ function jaPreview(A, org, eid, lines, opts) {
   const rows = Object.keys(B).filter(c => !same(B[c], N[c])).map(c => ({ cid: c, name: c === '_unk' ? 'فرع غير معرّف' : jaCcName(org, c), before: B[c], after: N[c] }));
   return { from, to, rows, followers: fol.filter(f => sub.get(f.id) !== f).map(f => f.id) };
 }
-export { ccLinksOf, ccAllocOf, jaFollowers, jaPreview, JA_EDIT_KIND, JA_FIN_ROLE, JA_FIN_APPR, JA_T, JA_MSG, jaId, jaLineK, jaEk, jaWin, jaCtx, jaCtxA, jaLineOk, jaToOk, jaCreatorOf, jaApply, jaCcBadge, jaCcBadgeTxt, jaLockExpiredAudit, jaPendIn, jaLockWarn, jaCanEdit, jaCcName, jaAuditOf, jaNewStale, jaMarkOrphans, jaExpireDue, jaExpDiff, jaExpiredAudit, jaReqK, jaStaleAudit, jaPut, jaBlock, jaBlockMsg, jaHealth };
+export { ccLinksOf, ccAllocOf, jaFollowers, jaPreview, JA_EDIT_KIND, JA_FIN_ROLE, JA_FIN_APPR, JA_T, JA_MSG, jaId, jaLineK, jaEk, jaWin, jaCtx, jaCtxA, jaLineOk, jaToOk, jaCreatorOf, jaApply, jaCcBadge, jaCcBadgeTxt, jaLockExpiredAudit, jaPendIn, jaLockWarn, jaCanEdit, jaCcName, jaAuditOf, jaNewStale, jaMarkOrphans, jaExpireDue, jaExpDiff, jaExpiredAudit, jaReqK, jaStaleAudit, jaPut, jaBlock, jaBlockMsg, jaHealth, jaOnSave, jaAuditHead, jaEmail, jaSrcA };
 
 function buildAccounting(org, ops) {
   ops = fiLive(acctSafeOps(ops));   // v56.79 (O1): الملغى (status void) لا يدخل الدفاتر — بلا ملغى المرجع نفسه
@@ -6470,10 +6515,10 @@ function PlatformApp() {
       opB = {}; opA = {}; OPSR_KINDS.forEach(k => { opB[k] = d[k]; opA[k] = r ? r[k] : undefined; });   // v56.76 المخزون → ops_rec
       otB = {}; otA = {}; OPST_KINDS.forEach(k => { otB[k] = d[k]; otA[k] = r ? r[k] : undefined; });   // v56.78 الخزينة والرواتب → ops_rec
       ohB = {}; ohA = {}; OPSH_KINDS.forEach(k => { ohB[k] = d[k]; ohA[k] = r ? r[k] : undefined; });   // v56.83 الموارد البشرية → ops_rec
-      jaNew = []; jaExp = []; if (r && Array.isArray(r.jeAnnots) && r.jeAnnots.length && dataCtx.current && dataCtx.current.central && orgNow.current) {   // v56.99: الانتهاء النهائي (قرار المالك 2026-12-03) — بلا بناء المحرك
-        try { const X = jaExpireDue(orgNow.current, r, today(), nowISO()); r = X.ops; jaExp = jaExpDiff(d.jeAnnots, r.jeAnnots); jaAnn = r.jeAnnots; } catch (e) { console.warn('jaExpire', e); } }
-      if (r && Array.isArray(r.jeAnnots) && r.jeAnnots.length && JA_SRC_COLS.some(k => r[k] !== d[k]) && orgNow.current) {   // v56.99 (§5.6): وسم اليُتم في الحفظ نفسه (قرار المالك 2026-12-03)
-        try { const M = jaMarkOrphans(orgNow.current, d, r, nowISO()); r = M.ops; jaNew = M.list; jaAnn = r.jeAnnots; } catch (e) { console.warn('jaMark', e); } }
+      // v56.99 (§5.6، قرارات المالك 2026-12-03): في كل حفظ مركزي وjeAnnots غير فارغة — وسم اليُتم أولًا (ولو لم يغيّر هذا الحفظ مصدرًا: جهاز الفرع لا يسم — م-2)
+      //   ثم الانتهاء النهائي بالقفل وحده (ل-4) متخطيًا اليتيم (م-1). بناء واحد للمحرك على الأكثر، يعيد الحارس jaBlock استعماله (ل-7)
+      jaNew = []; jaExp = []; if (r && Array.isArray(r.jeAnnots) && r.jeAnnots.length && dataCtx.current && dataCtx.current.central && orgNow.current) {
+        try { const S = jaOnSave(orgNow.current, d, r, today(), nowISO()); r = S.ops; jaNew = S.orph; jaExp = S.exp; jaAnn = r.jeAnnots; } catch (e) { console.warn('jaOnSave', e); } }
       return r; });
     if (ok && clAfter && clAfter !== clBefore && clrOn(orgNow.current)) clrQueue(clBefore, clAfter);   // بالخلفية وبالترتيب — لا يؤخر الحفظ
     if (ok && poAfter && poAfter !== poBefore && posrOn(orgNow.current)) posrQueue(poBefore, poAfter);

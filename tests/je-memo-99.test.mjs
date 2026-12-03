@@ -527,24 +527,71 @@ test('المراجعة الأمنية 2 — jaApply دفاعي: لا تطبيق 
   assert.equal(br([{ ...R, dk: undefined }]), '', 'بلا بصمة قرار');
 });
 
-test('المراجعة الأمنية 3 — jaHealth: الموثّق وحده، و«طلب r1» لا يطابق r10، واسم الكاتب = الطالب/المعتمِد', () => {
+test('المراجعة الأمنية 3 (+ ل-2، ل-3) — jaHealth: الموثّق وحده، و«طلب r1» لا يطابق r10، وبريد الإدخال = بريد الطالب/المعتمِد', () => {
   const org = org0(); let o = { cashVouchers: [pv('v1', CUR + '-05', 500)] }; const eid = 'cv:v1', tid = eid + ' @ ' + CUR + '-05';
-  o = ok(step(org, o, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
-  o = ok(step(org, o, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
-  const L = (title, rid, who, x = {}) => ({ targetType: 'journal_entry', targetId: tid, title, details: 'السبب: س · طلب ' + rid + ' · n=1 (جزء 1/1)', userName: who, verified: true, ...x });
-  const good = [L('طلب تغيير مركز تكلفة', 'r1', U.a1.name), L('اعتمد تغيير مركز تكلفة', 'r1', U.a2.name)];
+  const A1 = { ...U.a1, email: 'a1@example.test' }, A2 = { ...U.a2, email: 'a2@example.test' };
+  o = ok(step(org, o, A1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  o = ok(step(org, o, A2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  const L = (title, why, rid, em, x = {}) => ({ targetType: 'journal_entry', targetId: tid, title, details: E.jaAuditHead(why, rid) + ' · مركز سطر 1 · n=1 (جزء 1/1)', userName: 'أي اسم', email: em, verified: true, ...x });
+  const RQ = 'طلب تغيير مركز تكلفة', AP = 'اعتمد تغيير مركز تكلفة', W = 'نقل للفرع الصحيح', N = '(بلا سبب)';
+  const good = [L(RQ, W, 'r1', A1.email), L(AP, N, 'r1', A2.email)];
   assert.equal(E.jaHealth(o, good, null, 0).rows[0].ok, true);
-  const r10 = [good[0], L('اعتمد تغيير مركز تكلفة', 'r10', U.a2.name)];
-  assert.deepEqual(E.jaHealth(o, r10, null, 0).rows[0].noApprLog, ['r1'], 'r1 لا يطابق r10');
-  const leg = [good[0], L('اعتمد تغيير مركز تكلفة', 'r1', U.a2.name, { verified: undefined, legacy: true })];
-  assert.deepEqual(E.jaHealth(o, leg, null, 0).rows[0].noApprLog, ['r1'], 'إدخال legacy مزوّر لا يُعدّ');
-  const unv = [good[0], L('اعتمد تغيير مركز تكلفة', 'r1', U.a2.name, { verified: false })];
-  assert.deepEqual(E.jaHealth(o, unv, null, 0).rows[0].noApprLog, ['r1'], 'غير موثّق');
-  const who = [good[0], L('اعتمد تغيير مركز تكلفة', 'r1', U.fd.name)];
-  assert.deepEqual(E.jaHealth(o, who, null, 0).rows[0].noApprLog, ['r1'], 'باسم غير المعتمِد');
+  assert.equal(E.jaHealth(o, good.map(x => ({ ...x, email: x.email.toUpperCase() })), null, 0).rows[0].ok, true, 'البريد بلا حساسية لحالة الأحرف');
+  assert.deepEqual(E.jaHealth(o, [good[0], L(AP, N, 'r10', A2.email)], null, 0).rows[0].noApprLog, ['r1'], 'r1 لا يطابق r10');
+  assert.deepEqual(E.jaHealth(o, [good[0], L(AP, N, 'r1', A2.email, { verified: undefined, legacy: true })], null, 0).rows[0].noApprLog, ['r1'], 'إدخال legacy مزوّر لا يُعدّ');
+  assert.deepEqual(E.jaHealth(o, [good[0], L(AP, N, 'r1', A2.email, { verified: false })], null, 0).rows[0].noApprLog, ['r1'], 'غير موثّق');
+  // ل-2: الاسم حر — إدخال باسم المعتمِد وبريد غيره لا يُعدّ، وبريده باسم آخر يُعدّ
+  assert.deepEqual(E.jaHealth(o, [good[0], L(AP, N, 'r1', 'fd@example.test', { userName: A2.name })], null, 0).rows[0].noApprLog, ['r1'], 'بريد غير المعتمِد');
+  assert.equal(E.jaHealth(o, [good[0], { ...good[1], userName: 'اسم مختلف' }], null, 0).rows[0].ok, true, 'الاسم لا يحكم');
   assert.deepEqual(E.jaHealth(o, [good[1]], null, 0).rows[0].noReqLog, ['r1'], 'طلب بلا إدخال «طلب»');
+  // ل-3: «طلب r1» داخل نص السبب لا يُعدّ — الرأس الثابت وحده
+  const fake = { ...good[1], details: 'السبب: انظر · طلب r1 · مركز سطر 1 · n=1 (جزء 1/1)' };
+  assert.deepEqual(E.jaHealth(o, [good[0], fake], null, 0).rows[0].noApprLog, ['r1'], 'سبب يحوي «· طلب r1 ·»');
+  const fake2 = { ...good[1], details: E.jaAuditHead('x · طلب r1', 'r9') + ' · n=1 (جزء 1/1)' };
+  assert.deepEqual(E.jaHealth(o, [good[0], fake2], null, 0).rows[0].noApprLog, ['r1'], 'إدخال r9 بسبب يحوي «طلب r1»');
+  // سجل jaPut الفعلي يطابق نفسه
+  const s = step(org, o, A1, eid, { kind: 'ccReq', why: 'سبب فيه طلب r1 للتمويه', lines: [{ i: 0, to: 'b1' }] }, 2); const o2 = ok(s);
+  const logs2 = [...good, L(AP, N, 'r1', A2.email), ...s.logs.map(x => ({ ...x, email: A1.email, verified: true }))];
+  const h2 = E.jaHealth(o2, logs2, null, 0).rows[0]; assert.deepEqual([h2.noReqLog, h2.noApprLog], [[], []]);
   const dup = { ...o, jeAnnots: [{ ...o.jeAnnots[0], cc: [...o.jeAnnots[0].cc, o.jeAnnots[0].cc[0]] }] };
   assert.equal(E.jaHealth(dup, good, null, 0).rows[0].dupRid, true);
+  // التوافق: طلب بلا بريد (قبل القرار) ⇒ «غير محسوم» لا «سليم» في السجل المحصّن، وبالاسم في الوضع المحلي (بلا verified)
+  let p = { cashVouchers: [pv('v1', CUR + '-05', 500)] };
+  p = ok(step(org, p, U.a1, eid, { kind: 'ccReq', why: W, lines: [{ i: 0, to: 'b2' }] }, 0)); p = ok(step(org, p, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  assert.ok(!('byEmail' in p.jeAnnots[0].cc[0]) && !('dByEmail' in p.jeAnnots[0].cc[0]), 'بلا بريد للمستخدم ⇒ لا حقل');
+  const hv = E.jaHealth(p, [L(RQ, W, 'r1', 'x@example.test', { userName: U.a1.name }), L(AP, N, 'r1', 'y@example.test', { userName: U.a2.name })], null, 0);
+  assert.deepEqual([hv.rows[0].ok, hv.rows[0].noEmail, hv.noEmail.length, hv.rows[0].noReqLog, hv.rows[0].noApprLog], [false, ['r1'], 1, [], []]);
+  const loc = (t, w, who) => ({ targetType: 'journal_entry', targetId: tid, title: t, details: E.jaAuditHead(w, 'r1') + ' · n=1 (جزء 1/1)', userName: who });
+  const hl = E.jaHealth(p, [loc(RQ, W, U.a1.name), loc(AP, N, U.a2.name)], null, 0).rows[0];
+  assert.deepEqual([hl.ok, hl.noEmail], [true, []], 'الوضع المحلي: بالاسم كما كان');
+  assert.deepEqual(E.jaHealth(p, [loc(RQ, W, U.a1.name), loc(AP, N, U.fd.name)], null, 0).rows[0].noApprLog, ['r1']);
+});
+
+test('ل-2 (قرار المالك) — byEmail/dByEmail في الطلب والقرار، والحارس يطابقهما ببريد المستخدم الحالي، والبريد يمنع اعتماد الطالب لنفسه', () => {
+  const org = org0(); const eid = 'cv:v1'; let o = { cashVouchers: [pv('v1', CUR + '-05', 500)] };
+  const A1 = { ...U.a1, email: 'A1@Example.test' }, A2 = { ...U.a2, email: 'a2@example.test' };
+  const o1 = ok(step(org, o, A1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  assert.equal(o1.jeAnnots[0].cc[0].byEmail, 'a1@example.test', 'بحروف صغيرة');
+  const blk = (me, af, bf) => E.jaBlock(org, me.role, me, bf, af, null, TD).map(x => x.why);
+  const mod = (x, f) => { const r = JSON.parse(JSON.stringify(x.jeAnnots[0])); f(r); return { ...x, jeAnnots: [r] }; };
+  assert.deepEqual(blk(A1, mod(o1, r => { r.cc[0].byEmail = 'other@example.test'; }), o), ['who'], 'بريد غير بريدي');
+  assert.deepEqual(blk(A1, mod(o1, r => { delete r.cc[0].byEmail; }), o), ['who'], 'حذف البريد ولي بريد');
+  assert.deepEqual(blk(U.a1, o1, o), ['who'], 'مستخدم بلا بريد لا يكتب بريدًا');
+  const o2 = ok(step(org, o1, A2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  assert.equal(o2.jeAnnots[0].cc[0].dByEmail, 'a2@example.test');
+  assert.deepEqual(blk(A2, mod(o2, r => { r.cc[0].dByEmail = 'z@example.test'; }), o1), ['who']);
+  // الطالب نفسه بمعرّف واسم آخرين وبريده نفسه ⇒ self (في jaPut وفي الحارس)
+  const twin = { id: 'u99', name: 'حساب آخر', role: 'accountant', email: 'a1@example.test' };
+  assert.equal(step(org, o1, twin, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1).err, 'self');
+  const forged = mod(o2, r => { const c = r.cc[0]; c.dBy = twin.name; c.dById = twin.id; c.dByEmail = twin.email; r.hist[0].by = twin.name; });
+  assert.deepEqual(blk(twin, forged, o1), ['self']);
+  // المحرك: معتمِد ببريد الطالب لا يُطبَّق
+  const A = E.buildAccounting(org, { ...o2, jeAnnots: [{ ...o2.jeAnnots[0], cc: [{ ...o2.jeAnnots[0].cc[0], dByEmail: 'a1@example.test' }] }] });
+  assert.equal(E.lnCc(A.entries[0], A.entries[0].lines[0]), '', 'البريد نفسه ⇒ لا تطبيق');
+  // تغيير بريد الطالب بعد القرار يغيّر البصمة ⇒ لا تطبيق
+  const B = E.buildAccounting(org, { ...o2, jeAnnots: [{ ...o2.jeAnnots[0], cc: [{ ...o2.jeAnnots[0].cc[0], byEmail: 'q@example.test' }] }] });
+  assert.equal(E.lnCc(B.entries[0], B.entries[0].lines[0]), '');
+  const C = E.buildAccounting(org, o2); assert.equal(E.lnCc(C.entries[0], C.entries[0].lines[0]), 'b2', 'السليم يُطبَّق');
 });
 
 test('المراجعة الأمنية 7 (قرار المالك) — انتهاء الطلب نهائي: يُكتب في الطلب عند القفل وعند خروج شهره من النافذة، ولا يعيده الفتح الاستثنائي', () => {
@@ -567,8 +614,96 @@ test('المراجعة الأمنية 7 (قرار المالك) — انتهاء
   const m = ok(step(org, X.ops, U.a2, eid, { kind: 'memo', why: 'بيان بعد الفتح', memo: 'م' }, 1)); assert.equal(m.jeAnnots[0].cc[0].st, 'expired');
   const back = JSON.parse(JSON.stringify(X.ops)); back.jeAnnots[0].cc[0].st = 'pending'; delete back.jeAnnots[0].cc[0].xWhy; delete back.jeAnnots[0].cc[0].xAt;
   assert.notDeepEqual(E.jaBlock(org, 'accountant', U.a1, X.ops, back, null, TD), [], 'لا عودة إلى «معلّق»');
-  // الخروج من النافذة
-  const W = E.jaExpireDue(org, o, ymAdd(CUR, 1) + '-02', AT()); assert.equal(W.ops.jeAnnots[0].cc[0].xWhy, 'window');
+  // ل-4 (قرار المالك 2026-12-03): الخروج من النافذة دون قفل يوقف الطلب حسابًا ولا يُكتب «منتهٍ»
+  const TD2 = ymAdd(CUR, 1) + '-02'; const W = E.jaExpireDue(org, o, TD2, AT());
+  assert.deepEqual(W.list, []); assert.equal(W.ops, o, 'لا كتابة'); assert.equal(o.jeAnnots[0].cc[0].st, 'pending');
+  const AW = E.buildAccounting(org, o); assert.ok(AW.ccPending.length);
+  const forcedW = JSON.parse(JSON.stringify(o)); Object.assign(forcedW.jeAnnots[0].cc[0], { st: 'expired', xWhy: 'window', xAt: AT() });
+  assert.notDeepEqual(E.jaBlock(org, 'accountant', U.a1, o, forcedW, null, TD2), [], 'كتابة «منتهٍ/window» مرفوضة');
+});
+
+test('ل-4 (قرار المالك) — الخروج من النافذة محسوب لا يُعتمد ولا يُكتب، والقفل وحده يكتب الانتهاء النهائي', () => {
+  const org = org0(); const eid = 'cv:v1'; let o = { cashVouchers: [pv('v1', PREV + '-20', 500)] };
+  o = ok(step(org, o, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  const TD2 = ymAdd(CUR, 1) + '-02';   // PREV صار قبل السابق ⇒ خارج النافذة، وغير مقفل
+  const A = E.buildAccounting(org, o); E.jaCtx(org, o); const pend = E.jaApply(A.entries, o.jeAnnots, E.jaCtxA(org, o, A, TD2)).pending;
+  assert.deepEqual(pend.map(x => [x.st, x.exp]), [['expired', 'window']], 'محسوب: متوقف');
+  const r = E.jaPut(o, A, org, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1, AT(), TD2); assert.equal(r.err, 'window', 'لا يُعتمد');
+  const S = E.jaOnSave(org, o, o, TD2, AT()); assert.equal(S.ops, o); assert.deepEqual([S.exp, S.orph], [[], []], 'حفظ مركزي لا يكتب شيئًا');
+  // القفل ⇒ نهائي مع إدخال التدقيق
+  const L = org0({ periodLocks: { lockedThrough: PREV } }); const S2 = E.jaOnSave(L, o, o, TD2, AT());
+  assert.deepEqual([S2.ops.jeAnnots[0].cc[0].st, S2.ops.jeAnnots[0].cc[0].xWhy], ['expired', 'locked']);
+  assert.equal(S2.exp.length, 1); assert.match(E.jaExpiredAudit(S2.exp)[0].details, /قُفل شهر القيد/);
+  assert.deepEqual(E.jaBlock(L, 'cashier', U.ca, o, S2.ops, null, TD2), []);
+});
+
+test('م-1 — الحالة H: يُتم وانتهاء بالقفل في الحفظ نفسه ⇒ الوسم وحده، والحارس [] والمفتاح مشغّل أو مطفأ', () => {
+  const org = org0(); const eid = 'cv:v1'; let o = { cashVouchers: [pv('v1', PREV + '-20', 500)] };
+  o = ok(step(org, o, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  const changed = { ...o, cashVouchers: [pv('v1', PREV + '-20', 510)] };
+  for (const jm of [ON, { on: false }]) {
+    const L = org0({ jeMemo: jm, periodLocks: { lockedThrough: PREV } }); const S = E.jaOnSave(L, o, changed, TD, AT());
+    const a = S.ops.jeAnnots[0]; assert.deepEqual([a.orphan.why, a.g, a.cc[0].st], ['changed', 1, 'pending'], 'يُوسم ولا يُكتب الانتهاء');
+    assert.deepEqual([S.orph.length, S.exp.length], [1, 0]);
+    assert.deepEqual(E.jaBlock(L, 'cashier', U.ca, o, S.ops, null, TD), [], 'الحارس: ' + JSON.stringify(jm));
+    assert.deepEqual(E.jaBlock(L, 'accountant', U.a1, o, S.ops, null, TD), []);
+    // والترتيب القديم (انتهاء ثم وسم) كان يُرفض
+    const old = E.jaMarkOrphans(L, o, E.jaExpireDue(L, changed, TD, AT()).ops, AT()).ops;
+    assert.notDeepEqual(E.jaBlock(L, 'cashier', U.ca, o, old, null, TD), [], 'الترتيب القديم مرفوض');
+  }
+  // تعليقان: أحدهما يتيم والآخر ينتهي بالقفل ⇒ مقبول
+  let q = { cashVouchers: [pv('v1', PREV + '-20', 500), pv('v2', PREV + '-21', 300)] };
+  q = ok(step(org, q, U.a1, 'cv:v1', { kind: 'memo', why: 'توضيح البيان', memo: 'أ' }, 0));
+  q = ok(step(org, q, U.a1, 'cv:v2', { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  const q2 = { ...q, cashVouchers: [pv('v1', PREV + '-20', 510), q.cashVouchers[1]] };
+  const L = org0({ periodLocks: { lockedThrough: PREV } }); const S = E.jaOnSave(L, q, q2, TD, AT());
+  assert.deepEqual([S.orph.map(x => x.eid), S.exp.map(x => x.eid)], [['cv:v1'], ['cv:v2']]);
+  assert.deepEqual(E.jaBlock(L, 'cashier', U.ca, q, S.ops, null, TD), []);
+});
+
+test('م-2 — الوسم في كل حفظ مركزي: تغيير من الفرع (لم يغيّره هذا الحفظ) يُوسم في أول حفظ مركزي، فلا تُحيي العودة إلى القيم الأصلية التعليق', () => {
+  const org = org0(); const eid = 'cv:v1'; let o = { cashVouchers: [pv('v1', CUR + '-05', 500)] };
+  o = ok(step(org, o, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  o = ok(step(org, o, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  // الفرع غيّر السند إلى 510 (بلا وسم — لا يحمّل core). المحرك قبل الوسم لا يطبّق (ek مختلف)
+  const br = { ...o, cashVouchers: [pv('v1', CUR + '-05', 510)] };
+  const A1 = E.buildAccounting(org, br); assert.equal(E.lnCc(A1.entries[0], A1.entries[0].lines[0]), '', 'قبل الوسم: لا تطبيق');
+  assert.deepEqual(A1.annotStale.map(x => x.why), ['changed']);
+  // حفظ مركزي لا يمس المصادر (d === r في المصادر) — يسم
+  const other = { ...br, notes: [{ id: 'n1' }] }; const S = E.jaOnSave(org, br, other, TD, AT());
+  assert.deepEqual(S.orph.map(x => x.why), ['changed']); assert.equal(S.ops.jeAnnots[0].orphan.why, 'changed');
+  assert.deepEqual(E.jaBlock(org, 'cashier', U.ca, br, S.ops, null, TD), []);
+  // ثم عاد الفرع إلى 500 ⇒ يبقى متوقفًا
+  const back = { ...S.ops, cashVouchers: [pv('v1', CUR + '-05', 500)] }; const A2 = E.buildAccounting(org, back);
+  assert.equal(E.lnCc(A2.entries[0], A2.entries[0].lines[0]), '', 'العودة لا تحيي');
+  // سجل سليم ⇒ لا وسم، ولا تعليق غير موسوم ⇒ لا بناء (يُعاد المدخل نفسه)
+  const S0 = E.jaOnSave(org, o, o, TD, AT()); assert.equal(S0.ops, o); assert.deepEqual(S0.orph, []);
+});
+
+test('ل-1 — piiMask ثابتة عند التكرار (20000 نص عشوائي)، والمثال المبلَّغ عنه، و_jaTxtOk يقبل ما كتبته jaPut', () => {
+  const ex = 'سبب 12 05120551231567 890 123'; const m1 = E.piiMask(ex);
+  assert.equal(E.piiMask(m1), m1, 'المثال');
+  let seed = 20261203; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const parts = ['0', '1', '2', '3', '5', '9', '05', '966', '+966', '00966', 'SA', 'sa', ' ', ' ', '-', '.', '٠', '٥', '۹', '０', '٣', 'سبب', 'x', '•••', '\n', '  ', '3', '34', '37'];
+  for (let k = 0; k < 20000; k++) {
+    let s = ''; const n = 1 + Math.floor(rnd() * 40); for (let i = 0; i < n; i++) s += rnd() < 0.55 ? String(Math.floor(rnd() * 10)).repeat(1 + Math.floor(rnd() * 4)) : parts[Math.floor(rnd() * parts.length)];
+    const m = E.piiMask(s); if (E.piiMask(m) !== m) assert.fail('غير ثابتة: ' + JSON.stringify(s));
+    const w = E.piiMask(E.memoClean(s)); if (w !== E.piiMask(E.memoClean(w))) assert.fail('_jaTxtOk يرفض: ' + JSON.stringify(s));
+  }
+  // jaPut ⇒ الحارس يقبل السبب
+  const org = org0(); const o = { cashVouchers: [pv('v1', CUR + '-05', 500)] };
+  const r = ok(step(org, o, U.a1, 'cv:v1', { kind: 'memo', why: ex, memo: 'بيان' }, 0)); assert.equal(r.jeAnnots[0].memo.why, m1);
+});
+
+test('ل-7 — بناء واحد للمحرك في الحفظ: jaOnSave يبني مرة، والحارس يعيد استعمالها (وبناء jaPut يُعاد استعماله)', () => {
+  const org = org0(); const eid = 'cv:v1'; let o = { cashVouchers: [pv('v1', CUR + '-05', 500)], journalManual: [] };
+  o = ok(step(org, o, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  const changed = { ...o, cashVouchers: [pv('v1', CUR + '-05', 510)] };
+  const A = E.jaSrcA(org, changed); assert.equal(E.jaSrcA(org, changed), A, 'الخانة نفسها');
+  assert.equal(E.jaSrcA(org, { ...changed, jeAnnots: [] }), A, 'jeAnnots لا تدخل المفتاح');
+  assert.equal(E.jaSrcA(org, { ...changed, cashVouchers: changed.cashVouchers.map(x => x) }), A, 'مصفوفة بالعناصر نفسها');
+  assert.notEqual(E.jaSrcA(org, { ...changed, cashVouchers: [pv('v1', CUR + '-05', 520)] }), A, 'مصدر مختلف ⇒ بناء جديد');
+  assert.notEqual(E.jaSrcA(org0(), changed), E.jaSrcA(org, changed), 'منشأة أخرى ⇒ بناء جديد');
 });
 
 test('المراجعة الأمنية 9 — وسم اليُتم لا يغيّر غير orphan/g ولا يمس الطلبات المعتمدة، ولا يُقبل لتعليق سليم', () => {

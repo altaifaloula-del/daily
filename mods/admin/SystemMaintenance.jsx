@@ -1094,6 +1094,8 @@ export function JaHealthCard({ org, ops, pulse }) {
   const unres = [...new Set(susR.filter(r => st(r.eid) === 'fail').map(r => r.eid))], wait = [...new Set(susR.filter(r => st(r.eid) === 'wait').map(r => r.eid))];
   const nSrv = Object.keys(srv).length, nRead = Object.values(srv).reduce((t, v) => t + (Array.isArray(v) ? Math.max(1, v.length) : 0), 0);
   const nBad = bad.length + noAp.length + noRq.length + H.orphans.length;
+  const noEm = (H.noEmail || []).filter(r => !unres.includes(r.eid));   // v56.99 (ل-2): طلب/قرار بلا بريد في السجل المحصّن — «غير محسوم» لا «سليم»
+  if (noEm.length) unres.push(...noEm.map(r => r.eid));
   return (<div className="card" data-jahealth>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />سلامة تعديلات القيود بعد الترحيل</div>
       <span className={'badge ' + (nBad ? 'b-rose' : unres.length || wait.length ? 'b-amber' : 'b-mint')} data-jahealth-st>{nBad ? 'تحتاج مراجعة: ' + nBad : wait.length ? 'جارٍ التحقق من الخادم' : unres.length ? 'غير محسوم: ' + unres.length : 'سليمة'}</span></div>
@@ -1108,7 +1110,8 @@ export function JaHealthCard({ org, ops, pulse }) {
       {noRq.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span className="num">{r.noReqLog.join('، ')}</span></div>)}</div>}
     {noAp.length > 0 && <div style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-noappr><b>طلبات معتمدة بلا إدخال «اعتمد» في سجل التدقيق:</b>
       {noAp.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span className="num">{r.noApprLog.join('، ')}</span></div>)}</div>}
-    {unres.length > 0 && <div className="note" style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-unres>{'تعذّر جلب سجل التدقيق من الخادم لـ ' + unres.length + ' قيد — لا حكم عليها الآن؛ راجعها في سجل التدقيق.'}</div>}
+    {unres.length > noEm.length && <div className="note" style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-unres>{'تعذّر جلب سجل التدقيق من الخادم لـ ' + (unres.length - noEm.length) + ' قيد — لا حكم عليها الآن؛ راجعها في سجل التدقيق.'}</div>}
+    {noEm.length > 0 && <div className="note" style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-noemail>{'طلبات مراكز بلا بريد الطالب أو المعتمِد (سُجّلت قبل المطابقة بالبريد) في ' + noEm.length + ' قيد — لا تُطابَق بالاسم؛ راجعها في سجل التدقيق.'}</div>}
     {H.orphans.length > 0 && <div style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-orphan><b>تعليقات يتيمة (توقفت ولا تُطبَّق — قدّم بيانًا أو طلبًا جديدًا بعد المراجعة):</b>
       {H.orphans.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span>{JA_ORPH_AR[r.why] || r.why}</span></div>)}</div>}
     {!nBad && !unres.length && !wait.length && <div className="hint">كل عدّاد يطابق إدخالات سجل التدقيق، ولا طلب معتمد بلا إدخال، ولا تعليق يتيم.</div>}
