@@ -736,7 +736,18 @@ test('إعادة المراجعة الأمنية (b2f8557) — بريد صاحب
   const sw = (f) => { const x = JSON.parse(JSON.stringify(o)); f(x.jeAnnots[0].cc[0]); return x; };
   assert.deepEqual(E.jaHealth(sw(c => { c.dById = U.fd.id; c.dBy = U.fd.name; }), logs, null, 0, { fs: true, users }).rows[0].noApprLog, ['r1'], 'dById لشخص آخر');
   assert.deepEqual(E.jaHealth(sw(c => { c.byId = U.fd.id; }), logs, null, 0, { fs: true, users }).rows[0].noReqLog, ['r1'], 'byId لشخص آخر');
-  assert.equal(E.jaHealth(sw(c => { c.byId = 'u-غير-معروف'; }), logs, null, 0, { fs: true, users }).rows[0].noReqLog.length, 0, 'معرّف غير موجود في المستخدمين ⇒ لا حكم به');
+  // قرار المالك 2026-12-03: في Firestore المعرّف غير الموجود، أو الاسم غير المطابق لصاحب المعرّف، أو صاحب بلا بريد ⇒ مخالف
+  assert.deepEqual(E.jaHealth(sw(c => { c.byId = 'u-غير-معروف'; }), logs, null, 0, { fs: true, users }).rows[0].noReqLog, ['r1'], 'byId غير موجود');
+  assert.deepEqual(E.jaHealth(sw(c => { c.dById = 'u-غير-معروف'; }), logs, null, 0, { fs: true, users }).rows[0].noApprLog, ['r1'], 'dById غير موجود');
+  assert.deepEqual(E.jaHealth(sw(c => { c.by = 'اسم منتحل'; }), logs, null, 0, { fs: true, users }).rows[0].noReqLog, ['r1'], 'by لا يطابق اسم صاحب byId');
+  assert.deepEqual(E.jaHealth(sw(c => { c.dBy = U.fd.name; }), logs, null, 0, { fs: true, users }).rows[0].noApprLog, ['r1'], 'dBy لا يطابق اسم صاحب dById');
+  assert.deepEqual(E.jaHealth(o, logs, null, 0, { fs: true, users: [A1, { ...A2, email: '' }] }).rows[0].noApprLog, ['r1'], 'صاحب المعرّف بلا بريد');
+  const hp = E.jaHealth(sw(c => { c.st = 'pending'; delete c.dBy; delete c.dById; delete c.dByEmail; delete c.dAt; delete c.dk; c.byId = 'u-غير-معروف'; }), logs, null, 0, { fs: true, users }).rows[0];
+  assert.deepEqual([hp.noReqLog, hp.ok], [['r1'], false], 'المعلّق أيضًا');
+  // الوضع المحلي كما هو: المعرّف والاسم لا يُفحصان مقابل المستخدمين (المطابقة بالاسم في السجل)
+  const loc = logs.map(x => { const y = { ...x, userName: x.email === A1.email ? A1.name : A2.name }; delete y.verified; delete y.email; return y; });
+  const hl = E.jaHealth(sw(c => { c.byId = 'u-غير-معروف'; }), loc, null, 0, { users }).rows[0];
+  assert.deepEqual([hl.noReqLog, hl.noApprLog, hl.noEmail], [[], [], []], 'محليًا لا حكم بالمعرّف');
   assert.equal(E.jaHealth(o, logs, null, 0, { fs: true, users: [{ ...A1, email: 'A1@EXAMPLE.TEST' }, A2] }).rows[0].ok, true, 'حالة الأحرف');
   // (2) Firestore صراحةً: بلا بريد ⇒ مخالف حتى لو لم يحمل أي إدخال verified
   const nb = sw(c => { delete c.dByEmail; });

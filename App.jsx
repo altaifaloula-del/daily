@@ -3776,7 +3776,8 @@ function jaBlockMsg(list) {
    (الوضع المحلي بلا Firestore) يُعدّ غير legacy. «طلب rN» في الرأس الثابت للإدخال (r1 لا يطابق r10، ولا يخدعه السبب)، وبريد الإدخال
    المفروض بالقواعد = بريد الطالب/المعتمِد المحفوظ في الطلب (الاسم في الوضع المحلي فقط).
    opt = { fs: وضع Firestore (الافتراضي: وُجد إدخال يحمل verified)، users: org.users }. في وضع Firestore: طلب أو قرار معتمد بلا بريد،
-   أو ببريد لا يطابق بريد صاحب byId/dById في org.users (إن وُجد) ⇒ «مخالف» (noReqLog/noApprLog). في الوضع المحلي: بلا بريد ⇒ noEmail «غير محسوم». */
+   أو بمعرّف byId/dById غير موجود في org.users، أو ببريد لا يطابق بريد صاحبه، أو باسم by/dBy لا يطابق اسمه ⇒ «مخالف» (noReqLog/noApprLog)
+   (قرار المالك 2026-12-03). في الوضع المحلي: المطابقة بالاسم، وبلا بريد ⇒ noEmail «غير محسوم». */
 /** السجل كما يُعرض (إعادة المراجعة الأمنية): المحصّن (لقرّائه) + ما بقي في النبض. في وضع Firestore إدخالات النبض legacy دائمًا — يكتبها أي جهاز
     بلا تحقق من القواعد — فلا تُعدّ موثّقة حتى قبل وصول السجل المحصّن؛ ولا يُعرض شيء لغير قرّائه. خارج Firestore النبض كما هو */
 function auditView(pulse, feed, fs, reader) {
@@ -3791,7 +3792,9 @@ function jaHealth(ops, audit, A, coreBytes, opt) {
   const o = opt || {}, anyV = typeof o.fs === 'boolean' ? o.fs : (audit || []).some(x => x && 'verified' in x);
   const users = Array.isArray(o.users) ? o.users : null;
   // إعادة المراجعة: البريد الصحيح لا يكفي مع معرّف شخص آخر — بريد الطلب = بريد صاحب المعرّف في org.users متى وُجد له بريد
-  const idEmOk = (id, em) => { if (!users || !id) return true; const u = users.find(x => x && String(x.id) === String(id)); return !u || !jaEmail(u) || jaEmail(u) === jaEmail(em); };
+  // قرار المالك 2026-12-03 (وضع Firestore): المعرّف يجب أن يوجد في org.users، وبريد الطلب = بريد صاحبه، والاسم by/dBy = اسمه — وإلا «مخالف»
+  const idEmOk = (id, em, nm) => { if (!users) return true; const u = id ? users.find(x => x && String(x.id) === String(id)) : null;
+    return !!u && !!jaEmail(u) && jaEmail(u) === jaEmail(em) && String(u.name || '') === String(nm || ''); };
   const lg = (audit || []).filter(x => x && x.targetType === 'journal_entry' && !x.legacy && (anyV ? x.verified === true : true));
   const counted = new Set([JA_T.memo, JA_T.ccReq, JA_T.approved, JA_T.rejected]);
   const first = (x) => { const m = /\(جزء (\d+)\/\d+\)/.exec(String(x.details || '')); return !m || m[1] === '1'; };
@@ -3807,8 +3810,8 @@ function jaHealth(ops, audit, A, coreBytes, opt) {
     const cc = (a.cc || []).filter(r => r && r.rid);
     // وضع Firestore: البريد شرط للمطابقة ⇒ غيابه أو تعارضه مع صاحب المعرّف «مخالف». الوضع المحلي: المطابقة بالاسم، وغياب البريد «غير محسوم»
     const noEmail = anyV ? [] : cc.filter(r => !r.byEmail || (r.st === 'approved' && !r.dByEmail)).map(r => r.rid);
-    const noApprLog = cc.filter(r => r.st === 'approved' && ((anyV && !idEmOk(r.dById, r.dByEmail)) || !hasLog(mine, JA_T.approved, r.dWhy || '(بلا سبب)', r.rid, r.dByEmail, r.dBy))).map(r => r.rid);
-    const noReqLog = cc.filter(r => (anyV && !idEmOk(r.byId, r.byEmail)) || !hasLog(mine, JA_T.ccReq, r.why, r.rid, r.byEmail, r.by)).map(r => r.rid);
+    const noApprLog = cc.filter(r => r.st === 'approved' && ((anyV && !idEmOk(r.dById, r.dByEmail, r.dBy)) || !hasLog(mine, JA_T.approved, r.dWhy || '(بلا سبب)', r.rid, r.dByEmail, r.dBy))).map(r => r.rid);
+    const noReqLog = cc.filter(r => (anyV && !idEmOk(r.byId, r.byEmail, r.by)) || !hasLog(mine, JA_T.ccReq, r.why, r.rid, r.byEmail, r.by)).map(r => r.rid);
     const dupRid = cc.length !== new Set(cc.map(r => r.rid)).size;
     return { id: a.id, eid: String(a.eid), n, logs, ok: logs === n && !noApprLog.length && !noReqLog.length && !dupRid && !noEmail.length, noApprLog, noReqLog, noEmail, dupRid }; });
   const bytes = new TextEncoder().encode(JSON.stringify(L)).length, kb = Math.round(bytes / 102.4) / 10;
