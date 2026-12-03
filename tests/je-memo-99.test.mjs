@@ -281,7 +281,7 @@ test('ت15 — سجل التدقيق: 11 سطر تغيير ⇒ إدخالان (8
   // كما يكتبها commit: اسم الكاتب من الجلسة
   const lgReq = s.logs.map(x => ({ ...x, userName: U.a1.name })), lgAp = s2.logs.map(x => ({ ...x, userName: U.a2.name }));
   const H = E.jaHealth(o2, [...lgReq, ...lgAp, { ...lgReq[0], title: 'تعليق أصبح يتيمًا' }], E.buildAccounting(org, o2), 4000);
-  assert.deepEqual(H.rows.map(r => [r.eid, r.n, r.logs, r.ok]), [['cv:v1', 2, 2, true]]); assert.equal(H.bad.length, 0); assert.ok(H.kb > 0); assert.equal(typeof H.pct, 'number');
+  assert.deepEqual(H.rows.map(r => [r.eid, r.n, r.logs, r.ok, r.noEmail]), [['cv:v1', 2, 2, false, ['r1']]], 'الوضع المحلي وطلب بلا بريد ⇒ «غير محسوم» (إعادة المراجعة)'); assert.equal(H.bad.length, 0); assert.ok(H.kb > 0); assert.equal(typeof H.pct, 'number');
   const H2 = E.jaHealth(o2, lgReq, null, 0); assert.deepEqual(H2.bad.map(r => r.eid), ['cv:v1']); assert.deepEqual(H2.noApprLog[0].noApprLog, ['r1']);
   const H3 = E.jaHealth(o2, [...L.map(x => ({ ...x, targetId: 'cv:v1 @ ' + CUR + '-05', title: 'عدّل بيان قيد مرحّل' })), lgReq[0]], null, 0);
   assert.equal(H3.rows[0].logs, 2, 'إدخال مقسّم (جزء 1/2، 2/2) يُعدّ مرة واحدة');
@@ -452,9 +452,9 @@ test('المراجعة 2 (قرار المالك): العودة إلى القيم
   o = ok(step(org, o, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 1));
   o = ok(step(org, o, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 2));
   // الحفظ الذي سبّب اليُتم (500→510) يسِم السجل — كما يفعل commit
-  const M = E.jaMarkOrphans(org, o, amt(o, 510), 'T1');
+  const T1 = AT(); const M = E.jaMarkOrphans(org, o, amt(o, 510), T1);
   assert.deepEqual(M.list.map(x => [x.eid, x.why]), [[eid, 'changed']]); const R = M.ops.jeAnnots[0];
-  assert.deepEqual([R.g, R.orphan, R.n], [1, { why: 'changed', at: 'T1' }, 3], 'n لا يتغير (ليس تعديل مستخدم)');
+  assert.deepEqual([R.g, R.orphan, R.n], [1, { why: 'changed', at: T1 }, 3], 'n لا يتغير (ليس تعديل مستخدم)');
   assert.deepEqual(E.jaBlock(org, 'cashier', U.ca, o, M.ops, null, TD), [], 'الوسم مسموح لأي حفظ');
   assert.deepEqual(E.jaBlock(org0({ jeMemo: { on: false } }), 'accountant', U.a1, o, M.ops, null, TD), [], 'والمفتاح مطفأ');
   assert.equal(E.jaStaleAudit(M.list, M.ops.jeAnnots)[0].title, 'تعليق أصبح يتيمًا');
@@ -560,10 +560,13 @@ test('المراجعة الأمنية 3 (+ ل-2، ل-3) — jaHealth: الموث
   p = ok(step(org, p, U.a1, eid, { kind: 'ccReq', why: W, lines: [{ i: 0, to: 'b2' }] }, 0)); p = ok(step(org, p, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
   assert.ok(!('byEmail' in p.jeAnnots[0].cc[0]) && !('dByEmail' in p.jeAnnots[0].cc[0]), 'بلا بريد للمستخدم ⇒ لا حقل');
   const hv = E.jaHealth(p, [L(RQ, W, 'r1', 'x@example.test', { userName: U.a1.name }), L(AP, N, 'r1', 'y@example.test', { userName: U.a2.name })], null, 0);
-  assert.deepEqual([hv.rows[0].ok, hv.rows[0].noEmail, hv.noEmail.length, hv.rows[0].noReqLog, hv.rows[0].noApprLog], [false, ['r1'], 1, [], []]);
+  // إعادة المراجعة (بند 2): في وضع Firestore بلا بريد ⇒ «مخالف» (noReqLog/noApprLog) لا «غير محسوم»
+  assert.deepEqual([hv.rows[0].ok, hv.rows[0].noEmail, hv.noEmail.length, hv.rows[0].noReqLog, hv.rows[0].noApprLog], [false, [], 0, ['r1'], ['r1']]);
   const loc = (t, w, who) => ({ targetType: 'journal_entry', targetId: tid, title: t, details: E.jaAuditHead(w, 'r1') + ' · n=1 (جزء 1/1)', userName: who });
   const hl = E.jaHealth(p, [loc(RQ, W, U.a1.name), loc(AP, N, U.a2.name)], null, 0).rows[0];
-  assert.deepEqual([hl.ok, hl.noEmail], [true, []], 'الوضع المحلي: بالاسم كما كان');
+  assert.deepEqual([hl.ok, hl.noEmail, hl.noReqLog, hl.noApprLog], [false, ['r1'], [], []], 'الوضع المحلي: بالاسم، وبلا بريد «غير محسوم»');
+  const hlo = E.jaHealth(o, [loc(RQ, W, U.a1.name), loc(AP, N, U.a2.name)], null, 0).rows[0];
+  assert.deepEqual([hlo.ok, hlo.noEmail], [true, []], 'الوضع المحلي ومعه البريد ⇒ سليم بالاسم');
   assert.deepEqual(E.jaHealth(p, [loc(RQ, W, U.a1.name), loc(AP, N, U.fd.name)], null, 0).rows[0].noApprLog, ['r1']);
 });
 
@@ -718,4 +721,41 @@ test('المراجعة الأمنية 9 — وسم اليُتم لا يغيّر 
   assert.notDeepEqual(E.jaBlock(org0({ jeMemo: { on: false } }), 'cashier', U.ca, o, t2, null, TD), [], 'قفز الجيل');
   const t3 = { ...o, jeAnnots: [{ ...M.ops.jeAnnots[0] }] };
   assert.notDeepEqual(E.jaBlock(org0({ jeMemo: { on: false } }), 'cashier', U.ca, o, t3, null, TD), [], 'السند لم يتغير ⇒ الوسم مرفوض');
+});
+
+test('إعادة المراجعة الأمنية (b2f8557) — بريد صاحب المعرّف، و«مخالف» في Firestore، ووقت الوسم، والنبض legacy في Firestore', () => {
+  const org = org0(); const eid = 'cv:v1', tid = eid + ' @ ' + CUR + '-05'; let o = { cashVouchers: [pv('v1', CUR + '-05', 500)] };
+  const A1 = { ...U.a1, email: 'a1@example.test' }, A2 = { ...U.a2, email: 'a2@example.test' };
+  o = ok(step(org, o, A1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  o = ok(step(org, o, A2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  const L = (title, why, em) => ({ targetType: 'journal_entry', targetId: tid, title, details: E.jaAuditHead(why, 'r1') + ' · n=1 (جزء 1/1)', email: em, verified: true });
+  const logs = [L('طلب تغيير مركز تكلفة', 'نقل للفرع الصحيح', A1.email), L('اعتمد تغيير مركز تكلفة', '(بلا سبب)', A2.email)];
+  const users = [A1, A2, { ...U.fd, email: 'fd@example.test' }];
+  assert.equal(E.jaHealth(o, logs, null, 0, { fs: true, users }).rows[0].ok, true, 'السليم');
+  // (1) معرّف/اسم شخص آخر مع بريد صحيح ⇒ مخالف
+  const sw = (f) => { const x = JSON.parse(JSON.stringify(o)); f(x.jeAnnots[0].cc[0]); return x; };
+  assert.deepEqual(E.jaHealth(sw(c => { c.dById = U.fd.id; c.dBy = U.fd.name; }), logs, null, 0, { fs: true, users }).rows[0].noApprLog, ['r1'], 'dById لشخص آخر');
+  assert.deepEqual(E.jaHealth(sw(c => { c.byId = U.fd.id; }), logs, null, 0, { fs: true, users }).rows[0].noReqLog, ['r1'], 'byId لشخص آخر');
+  assert.equal(E.jaHealth(sw(c => { c.byId = 'u-غير-معروف'; }), logs, null, 0, { fs: true, users }).rows[0].noReqLog.length, 0, 'معرّف غير موجود في المستخدمين ⇒ لا حكم به');
+  assert.equal(E.jaHealth(o, logs, null, 0, { fs: true, users: [{ ...A1, email: 'A1@EXAMPLE.TEST' }, A2] }).rows[0].ok, true, 'حالة الأحرف');
+  // (2) Firestore صراحةً: بلا بريد ⇒ مخالف حتى لو لم يحمل أي إدخال verified
+  const nb = sw(c => { delete c.dByEmail; });
+  const h2 = E.jaHealth(nb, logs.map(x => { const y = { ...x }; delete y.verified; return y; }), null, 0, { fs: true, users }).rows[0];
+  assert.deepEqual([h2.noApprLog, h2.noEmail], [['r1'], []]);
+  // (3) وقت الوسم خارج سماح الساعة ⇒ الوسم مرفوض
+  const changed = { ...o, cashVouchers: [pv('v1', CUR + '-05', 510)] };
+  const M = E.jaMarkOrphans(org, o, changed, new Date().toISOString());
+  const off = org0({ jeMemo: { on: false } });
+  assert.deepEqual(E.jaBlock(off, 'cashier', U.ca, o, M.ops, null, TD), [], 'وقت حاضر');
+  const M2 = E.jaMarkOrphans(org, o, changed, new Date(Date.now() - 3600e3).toISOString());
+  assert.notDeepEqual(E.jaBlock(off, 'cashier', U.ca, o, M2.ops, null, TD), [], 'قبل ساعة');
+  const M3 = E.jaMarkOrphans(org, o, changed, 'ليس وقتًا');
+  assert.notDeepEqual(E.jaBlock(off, 'cashier', U.ca, o, M3.ops, null, TD), [], 'وقت غير صالح');
+  // (4) النبض في Firestore legacy دائمًا — قبل وصول السجل المحصّن وبعده؛ ولغير القارئ لا شيء؛ وخارج Firestore كما هو
+  const pulse = { presence: {}, audit: [{ ...logs[1], verified: undefined, email: undefined, userName: U.a2.name }] };
+  const v0 = E.auditView(pulse, null, true, true); assert.equal(v0.audit[0].legacy, true);
+  assert.deepEqual(E.jaHealth(o, [logs[0], ...v0.audit], null, 0, { fs: true, users }).rows[0].noApprLog, ['r1'], 'إدخال نبض لا يُعدّ');
+  assert.deepEqual(E.auditView(pulse, null, true, false).audit, []);
+  const v1 = E.auditView(pulse, [logs[0]], true, true); assert.deepEqual(v1.audit.map(x => !!x.legacy), [false, true]);
+  assert.equal(E.auditView(pulse, null, false, false), pulse, 'خارج Firestore كما هو');
 });

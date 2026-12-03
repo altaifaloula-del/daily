@@ -3530,6 +3530,8 @@ function jaNewStale(Abefore, Aafter) {
 /* المراجعة الأمنية ل-7 (الأداء): بناء المحرك مرة واحدة في الحفظ — خانة واحدة لآخر بناء ومفتاحه: org نفسه وكل مجموعات ops عدا jeAnnots بالمرجع نفسه.
    معرّف القيد وتاريخه وفرعه وبصمته ek لا تتأثر بـjeAnnots (jaApply لا يغيّر التاريخ ولا الرمز ولا المبالغ ولا فرع القيد)، فيصلح للوسم وللحارس
    أي بناء على المصادر نفسها (ومنه بناء jaPut). مرجع مختلف لأي مجموعة ⇒ بناء جديد (لا خطأ صامت، تكلفة فقط) */
+/* افتراض الخانة: المجموعات لا تُعدَّل في مكانها بين البناء والاستعمال (نقارن المراجع لا المحتوى). يصح في مسار الحفظ لأن writeOpsRaw يمرّر
+   إلى دالة الحفظ نسخة عميقة جديدة في كل محاولة (JSON.parse(JSON.stringify(latest)))، والدوال بعده تعيد مصفوفات جديدة. تعديلٌ في المكان ⇒ قراءة قديمة */
 let _jaSlot = null;
 const _jaSameRef = (x, y) => x === y || (Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((v, i) => v === y[i]));   // مصفوفة نُسخت بالعناصر نفسها (map بلا تغيير) = نفسها
 const _jaSlotOk = (org, ops, s) => { if (!s || s.org !== org || !ops) return false; const ks = Object.keys(ops).filter(k => k !== 'jeAnnots');
@@ -3666,6 +3668,7 @@ function jaBlock(org, role, me, before, after, A, td, nowMs) {
   let Ar = null, Cr = null; const rawA = () => Ar || (Ar = jaSrcA(org, after));   // ل-7: بناء الوسم نفسه في دالة الحفظ (لا بناء ثانٍ)
   const markOk = (p, a) => { if (!p || !a || p.orphan || !a.orphan || (Number(a.g) || 0) !== (Number(p.g) || 0) + 1 || !_jaShapeOk(a)) return false;
     const strip = (x) => { const o = { ...x }; delete o.orphan; delete o.g; return _jaJ(o); }; if (strip(p) !== strip(a)) return false;
+    if (!tOk(a.orphan.at)) return false;   // إعادة المراجعة: وقت الوسم ضمن سماح الساعة كبقية الأوقات
     const R = rawA(), e = (R.entries || []).find(x => x.id === String(p.eid)); Cr = Cr || jaCtx(org, after);
     const why = jaOrphWhy(p, e, Cr); return !!why && a.orphan.why === why; };
   const now = Number.isFinite(nowMs) ? nowMs : Date.now(), tOk = (x) => typeof x === 'string' && Math.abs(Date.parse(x) - now) <= JA_CLOCK_MS;
@@ -3771,27 +3774,41 @@ function jaBlockMsg(list) {
    الإدخال المقسّم يُعدّ مرة واحدة، وإدخالات «يتيم/انتهت المهلة» لا تُعدّ)، والطلبات بلا إدخال «طلب»، والمعتمدة بلا إدخال «اعتمد»، وتكرار rid، واليتيمة، والحجم.
    المراجعة الأمنية 3: لا يُعدّ إلا الموثّق من السجل المحصّن (verified، لا legacy ولا ما بقي في النبض) — وإن لم يحمل أي إدخال الحقل verified
    (الوضع المحلي بلا Firestore) يُعدّ غير legacy. «طلب rN» في الرأس الثابت للإدخال (r1 لا يطابق r10، ولا يخدعه السبب)، وبريد الإدخال
-   المفروض بالقواعد = بريد الطالب/المعتمِد المحفوظ في الطلب (الاسم في الوضع المحلي فقط)؛ وطلب بلا بريد ⇒ noEmail «غير محسوم». */
-function jaHealth(ops, audit, A, coreBytes) {
+   المفروض بالقواعد = بريد الطالب/المعتمِد المحفوظ في الطلب (الاسم في الوضع المحلي فقط).
+   opt = { fs: وضع Firestore (الافتراضي: وُجد إدخال يحمل verified)، users: org.users }. في وضع Firestore: طلب أو قرار معتمد بلا بريد،
+   أو ببريد لا يطابق بريد صاحب byId/dById في org.users (إن وُجد) ⇒ «مخالف» (noReqLog/noApprLog). في الوضع المحلي: بلا بريد ⇒ noEmail «غير محسوم». */
+/** السجل كما يُعرض (إعادة المراجعة الأمنية): المحصّن (لقرّائه) + ما بقي في النبض. في وضع Firestore إدخالات النبض legacy دائمًا — يكتبها أي جهاز
+    بلا تحقق من القواعد — فلا تُعدّ موثّقة حتى قبل وصول السجل المحصّن؛ ولا يُعرض شيء لغير قرّائه. خارج Firestore النبض كما هو */
+function auditView(pulse, feed, fs, reader) {
+  const p = pulse || {}, pa = p.audit || [];
+  if (feed) return { ...p, audit: [...feed, ...pa.map(x => ({ ...x, legacy: true }))].sort((a, b) => (b.at || Date.parse(b.timestamp) || 0) - (a.at || Date.parse(a.timestamp) || 0)) };
+  if (fs && !reader) return { ...p, audit: [] };
+  if (fs) return { ...p, audit: pa.map(x => ({ ...x, legacy: true })) };
+  return pulse;
+}
+function jaHealth(ops, audit, A, coreBytes, opt) {
   const L = Array.isArray(ops && ops.jeAnnots) ? ops.jeAnnots : [];
-  const anyV = (audit || []).some(x => x && 'verified' in x);
+  const o = opt || {}, anyV = typeof o.fs === 'boolean' ? o.fs : (audit || []).some(x => x && 'verified' in x);
+  const users = Array.isArray(o.users) ? o.users : null;
+  // إعادة المراجعة: البريد الصحيح لا يكفي مع معرّف شخص آخر — بريد الطلب = بريد صاحب المعرّف في org.users متى وُجد له بريد
+  const idEmOk = (id, em) => { if (!users || !id) return true; const u = users.find(x => x && String(x.id) === String(id)); return !u || !jaEmail(u) || jaEmail(u) === jaEmail(em); };
   const lg = (audit || []).filter(x => x && x.targetType === 'journal_entry' && !x.legacy && (anyV ? x.verified === true : true));
   const counted = new Set([JA_T.memo, JA_T.ccReq, JA_T.approved, JA_T.rejected]);
   const first = (x) => { const m = /\(جزء (\d+)\/\d+\)/.exec(String(x.details || '')); return !m || m[1] === '1'; };
   // ل-3: «طلب rN» يُطابق في الرأس الثابت للإدخال (السبب المخزّن في الطلب ثم «· طلب rN ·») لا في أي موضع — فلا يخدعه نص السبب
   const ridIn = (d, why, rid) => String(d || '').startsWith(jaAuditHead(why, rid) + ' · ');
   // ل-2 (قرار المالك 2026-12-03): في السجل المحصّن الكاتب = بريد الإدخال (تفرضه القواعد = بريد الحساب)، لا userName (نص حر).
-  //   الوضع المحلي بلا Firestore (لا verified) لا بريد فيه ⇒ الاسم كما كان. طلب/قرار بلا بريد في السجل المحصّن ⇒ «غير محسوم» (noEmail) لا «سليم»
+  //   الوضع المحلي بلا Firestore (لا verified) لا بريد فيه ⇒ الاسم كما كان. طلب/قرار بلا بريد: «مخالف» في Firestore، و«غير محسوم» (noEmail) محليًا
   const hasLog = (mine, title, why, rid, em, who) => mine.some(x => x.title === title && ridIn(x.details, why, rid)
     && (anyV ? (!!em && jaEmail(x.email) === jaEmail(em)) : String(x.userName || '') === String(who || '')));
   const rows = L.filter(a => a && a.eid != null).map(a => { const pre = String(a.eid) + ' @ ';
     const mine = lg.filter(x => String(x.targetId || '').startsWith(pre));
     const logs = mine.filter(x => counted.has(x.title) && first(x)).length, n = Number(a.n) || 0;
     const cc = (a.cc || []).filter(r => r && r.rid);
-    const reqEm = (r) => !anyV || !!r.byEmail, decEm = (r) => !anyV || !!r.dByEmail;
-    const noEmail = cc.filter(r => !reqEm(r) || (r.st === 'approved' && !decEm(r))).map(r => r.rid);
-    const noApprLog = cc.filter(r => r.st === 'approved' && decEm(r) && !hasLog(mine, JA_T.approved, r.dWhy || '(بلا سبب)', r.rid, r.dByEmail, r.dBy)).map(r => r.rid);
-    const noReqLog = cc.filter(r => reqEm(r) && !hasLog(mine, JA_T.ccReq, r.why, r.rid, r.byEmail, r.by)).map(r => r.rid);
+    // وضع Firestore: البريد شرط للمطابقة ⇒ غيابه أو تعارضه مع صاحب المعرّف «مخالف». الوضع المحلي: المطابقة بالاسم، وغياب البريد «غير محسوم»
+    const noEmail = anyV ? [] : cc.filter(r => !r.byEmail || (r.st === 'approved' && !r.dByEmail)).map(r => r.rid);
+    const noApprLog = cc.filter(r => r.st === 'approved' && ((anyV && !idEmOk(r.dById, r.dByEmail)) || !hasLog(mine, JA_T.approved, r.dWhy || '(بلا سبب)', r.rid, r.dByEmail, r.dBy))).map(r => r.rid);
+    const noReqLog = cc.filter(r => (anyV && !idEmOk(r.byId, r.byEmail)) || !hasLog(mine, JA_T.ccReq, r.why, r.rid, r.byEmail, r.by)).map(r => r.rid);
     const dupRid = cc.length !== new Set(cc.map(r => r.rid)).size;
     return { id: a.id, eid: String(a.eid), n, logs, ok: logs === n && !noApprLog.length && !noReqLog.length && !dupRid && !noEmail.length, noApprLog, noReqLog, noEmail, dupRid }; });
   const bytes = new TextEncoder().encode(JSON.stringify(L)).length, kb = Math.round(bytes / 102.4) / 10;
@@ -3855,7 +3872,7 @@ function jaPreview(A, org, eid, lines, opts) {
   const rows = Object.keys(B).filter(c => !same(B[c], N[c])).map(c => ({ cid: c, name: c === '_unk' ? 'فرع غير معرّف' : jaCcName(org, c), before: B[c], after: N[c] }));
   return { from, to, rows, followers: fol.filter(f => sub.get(f.id) !== f).map(f => f.id) };
 }
-export { ccLinksOf, ccAllocOf, jaFollowers, jaPreview, JA_EDIT_KIND, JA_FIN_ROLE, JA_FIN_APPR, JA_T, JA_MSG, jaId, jaLineK, jaEk, jaWin, jaCtx, jaCtxA, jaLineOk, jaToOk, jaCreatorOf, jaApply, jaCcBadge, jaCcBadgeTxt, jaLockExpiredAudit, jaPendIn, jaLockWarn, jaCanEdit, jaCcName, jaAuditOf, jaNewStale, jaMarkOrphans, jaExpireDue, jaExpDiff, jaExpiredAudit, jaReqK, jaStaleAudit, jaPut, jaBlock, jaBlockMsg, jaHealth, jaOnSave, jaAuditHead, jaEmail, jaSrcA };
+export { ccLinksOf, ccAllocOf, jaFollowers, jaPreview, JA_EDIT_KIND, JA_FIN_ROLE, JA_FIN_APPR, JA_T, JA_MSG, jaId, jaLineK, jaEk, jaWin, jaCtx, jaCtxA, jaLineOk, jaToOk, jaCreatorOf, jaApply, jaCcBadge, jaCcBadgeTxt, jaLockExpiredAudit, jaPendIn, jaLockWarn, jaCanEdit, jaCcName, jaAuditOf, jaNewStale, jaMarkOrphans, jaExpireDue, jaExpDiff, jaExpiredAudit, jaReqK, jaStaleAudit, jaPut, jaBlock, jaBlockMsg, jaHealth, jaOnSave, jaAuditHead, jaEmail, jaSrcA, auditView };
 
 function buildAccounting(org, ops) {
   ops = fiLive(acctSafeOps(ops));   // v56.79 (O1): الملغى (status void) لا يدخل الدفاتر — بلا ملغى المرجع نفسه
@@ -5717,11 +5734,7 @@ function PlatformApp() {
     return () => { P.stop(); auditGo.current = null; document.removeEventListener('visibilitychange', P.onVis); }; }, [me, auditReader]);
   useEffect(() => { if (!auditTick) return; const h = setTimeout(() => { if (auditGo.current) auditGo.current(); }, 1500); return () => clearTimeout(h); }, [auditTick]);   // حفظ من هذا الجهاز ⇒ الجديد فقط
   // السجل كما يُعرض: المحصّن (لقرّائه) + ما بقي في النبض قبل الترحيل؛ وفي وضع Firestore لا يُعرض لغير قرّائه
-  const pulseA = useMemo(() => {
-    if (auditFeed) return { ...pulse, audit: [...auditFeed, ...(pulse.audit || []).map(x => ({ ...x, legacy: true }))].sort((a, b) => (b.at || Date.parse(b.timestamp) || 0) - (a.at || Date.parse(a.timestamp) || 0)) };
-    if (cloud.mode === 'firestore' && !auditReader) return { ...pulse, audit: [] };
-    return pulse;
-  }, [pulse, auditFeed, auditReader]);
+  const pulseA = useMemo(() => auditView(pulse, auditFeed, cloud.mode === 'firestore', auditReader), [pulse, auditFeed, auditReader]);   // v56.99: النبض legacy دائمًا في Firestore
   const [theme, setTheme] = useState(() => { try { localStorage.setItem('rms8:themeV35', '1'); if (localStorage.getItem('rms8:themeRP') !== '1') { localStorage.setItem('rms8:themeRP', '1'); localStorage.setItem('rms8:theme', 'restpro'); return 'restpro'; } return normTheme(localStorage.getItem('rms8:theme') || 'restpro'); } catch { return 'restpro'; } });
   // v42.1: طيّ القائمة الجانبية (هوية RESTAURANT PRO) — تفضيل محلي لكل جهاز
   const [sideCol, setSideCol] = useState(() => { try { return localStorage.getItem('rms8:sideCol') === '1'; } catch { return false; } });
