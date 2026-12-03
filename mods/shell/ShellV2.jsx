@@ -4,6 +4,7 @@
    المواصفة: docs/design/ERP_SHELL_V2_SPEC.md */
 import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
 import { LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, Search, X, Filter, Layers, Star, List, SquareKanban, Menu, Paperclip, History, StickyNote, ShieldCheck, Plus, Ellipsis, AlertTriangle } from 'lucide-react';
+import resultContextStyle from './result-context.css?inline';
 import { isEn } from '../../i18n.js';
 import { initials, favKey, readFavs, writeFavs, addFav, delFav, favState, defaultView, groupRows, pageOf } from '../../ui-shell.js';
 import { InfoTip } from '../ui/InfoTip.jsx';   // مكوّن v56.86 الموحّد — لا نسخة ثانية
@@ -342,6 +343,29 @@ export const StBadge = ({ m, k }) => (m && m[k] ? <span className={'badge ' + m[
 
 /* ============ v56.90: مساحة القائمة/البطاقات المشتركة (لوحة التحكم + المؤشرات + تنبيهات ظاهرة + القائمة أو البطاقات) ============
    ws من useShellWs · found = نتيجة applySearch · groupBy: { id: row => {k, ar, en} } · stOrder/stMeta: أعمدة الحالة في البطاقات */
+/** Summarize the current authorized list and clear its filters without changing saved favourites. */
+export function ResultContext({ total, matching, st, setSt }) {
+  const bar = useRef(null);
+  const filtering = !!(st.facets?.length || st.flt?.length);
+  const grouping = !!st.gb;
+  const active = filtering || grouping;
+  const reset = () => {
+    setSt({ facets: [], flt: [], gb: '' });
+    bar.current?.focus();
+  };
+  return <div className="shv-result-context" tabIndex={-1} ref={bar} data-shv-results>
+    <style>{resultContextStyle}</style>
+    <span role="status" aria-atomic="true">
+      {filtering ? L('نتائج مطابقة', 'Matching records') : L('السجلات المتاحة', 'Available records')}{' '}
+      <bdi className="num">{matching}</bdi>
+      {filtering && <span className="shv-muted">{L('من أصل', 'of')} <bdi className="num">{total}</bdi></span>}
+    </span>
+    {active && <button type="button" className="btn sm gh shv-44" onClick={reset} data-shv-reset-context>
+      <X size={14} aria-hidden="true" />{L('مسح المرشحات والتجميع', 'Clear filters and grouping')}
+    </button>}
+  </div>;
+}
+
 export function ListWorkspace({ ws, crumb, info, onNew, newLabel, newMenu, more, defs, kpis, notices, cols, card, found, rowsN, groupBy, kbBy = 'st', stOrder, stMeta, nameOf, headSum, emptyAll, emptyQ, page: PAGE = 80 }) {
   const { st, setSt, off, setOff, favs, saveFav, rmFav, view, setView, setRecId, wsRef } = ws;
   const pg = pageOf(found.length, off, PAGE);
@@ -367,6 +391,7 @@ export function ListWorkspace({ ws, crumb, info, onNew, newLabel, newMenu, more,
         switcher={<ViewSwitcher views={['list', 'kanban']} cur={view} onPick={setView} />} />
       {kpis}
       {notices ? <div className="shv-notices" data-shv-notices>{notices}</div> : null}
+      <ResultContext total={rowsN} matching={found.length} st={st} setSt={setSt} />
       {view === 'list'
         ? <ListView cols={cols} rows={page} groups={groups} onOpen={open} keyOf={r => r.id} nameOf={nameOf} empty={empty} />
         : <KanbanView groups={kbGroups} card={card} onOpen={open} keyOf={r => r.id} nameOf={nameOf} head={headSum} empty={empty} />}
