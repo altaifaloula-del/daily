@@ -1,0 +1,47 @@
+/* Enterprise Design Studio — the production fixture is styled only when this
+   stylesheet is explicitly attached to a review session. */
+.modal:has([data-rowgrp="jm"]) {
+  border-radius: 18px;
+  border: 1px solid var(--line);
+}
+.modal:has([data-rowgrp="jm"]) .modal-h {
+  background: #10294a;
+  color: #fff;
+  border-block-end: 3px solid #d9a83e;
+  padding: 18px 24px;
+}
+.modal:has([data-rowgrp="jm"]) .modal-h :is(.modal-h-t, .modal-h-s, button) {
+  color: #fff;
+}
+.modal:has([data-rowgrp="jm"]) .modal-b {
+  padding: clamp(12px, 2vw, 24px);
+}
+.modal [data-rowgrp="jm"] {
+  position: relative;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid #2671b9;
+  border-radius: 10px;
+  background: var(--ink3);
+}
+.modal:has([data-rowgrp="jm"]) :is(.jm-acc, .jm-br, .jm-d, .jm-c, .jm-memo) {
+  min-height: 38px;
+  max-inline-size: 100%;
+  border-radius: 7px;
+  background: var(--ink2);
+}
+.modal:has([data-rowgrp="jm"]) .modal-f {
+  padding-inline: clamp(12px, 2vw, 24px);
+}
+.modal:has([data-rowgrp="jm"]) .modal-f .btn.pri:not(:disabled) {
+  background: #185d99;
+  border-color: #185d99;
+  color: #fff;
+}
+@media (max-width: 560px) {
+  .modal:has([data-rowgrp="jm"]) .modal-h { padding: 14px 12px; }
+  .modal [data-rowgrp="jm"] { padding: 8px; }
+  .modal [data-rowgrp="jm"] :is(.jm-acc, .jm-br, .jm-memo) {
+    min-inline-size: min(100%, 165px) !important;
+  }
+}
