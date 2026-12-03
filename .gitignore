@@ -16,3 +16,7 @@ service-account*.json
 *-firebase-adminsdk-*.json
 backups/
 .esb
+
+# مجلس مكتسب: نتائج الأمن الحساسة (نص واضح) وسجل كتابة الحارس المحلي — لا تُرفع أبدًا
+.council-private/
+.council-ledger/

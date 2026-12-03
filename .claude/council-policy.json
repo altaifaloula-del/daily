@@ -1,0 +1,742 @@
+{
+ "version": 1,
+ "_comment": "سياسة المجلس — مصدر واحد للفئات والمسارات. لا يعدّلها إلا المالك يدويًا. التصميم: docs/council/design-g1/03_PERMISSION_ENFORCEMENT.md",
+ "protectedBranches": [
+  "main",
+  "master"
+ ],
+ "builtinAgents": [
+  "general-purpose",
+  "Explore",
+  "Plan",
+  "statusline-setup",
+  "claude-code-guide",
+  "output-style-setup",
+  "claude"
+ ],
+ "knownTools": [
+  "Read",
+  "Grep",
+  "Glob",
+  "LS",
+  "Bash",
+  "Write",
+  "Edit",
+  "MultiEdit",
+  "NotebookEdit",
+  "NotebookRead",
+  "WebSearch",
+  "WebFetch",
+  "Agent",
+  "Task",
+  "TodoWrite",
+  "Skill"
+ ],
+ "baseline": {
+  "noRead": [
+   "tests/council/evals/keys/**",
+   ".council-private/**",
+   ".env",
+   ".env.*",
+   "**/*.pem",
+   "**/*.key",
+   "**/service-account*.json"
+  ],
+  "noReadTokens": [
+   "evals/keys",
+   ".council-private"
+  ],
+  "noWrite": [
+   ".claude/hooks/**",
+   ".claude/council-policy.json",
+   ".claude/settings.json",
+   ".claude/settings.local.json",
+   "docs/approvals/granted/**",
+   "brand/**",
+   "public/brand/**",
+   "tests/council/evals/keys/**",
+   "tests/ai-team/protected-lists.json"
+  ],
+  "noWriteTokens": [
+   "council-policy",
+   ".claude/hooks",
+   ".claude/settings",
+   "approvals/granted",
+   "protected-lists"
+  ],
+  "readOnlyBash": [
+   "^git (log|diff|status|ls-files|rev-parse|branch --show-current|show --stat)( .*)?$",
+   "^ls( -[a-zA-Z]+)?( [\\w./@-]+)*$",
+   "^wc( -[lwc])?( [\\w./@-]+)+$",
+   "^node --test( tests/[\\w./*@-]+)+$",
+   "^node scripts/quality-gate\\.mjs( --[a-z-]+(=[\\w,-]+)?| [\\w,-]+)*$",
+   "^npm test$",
+   "^npm run (test|test:acct|test:zatca|test:rules|test:ui)$",
+   "^node tests/ai-team/design-lint\\.mjs$",
+   "^cat [\\w./@-]+$"
+  ]
+ },
+ "councilNoWrite": [
+  ".claude/**",
+  "tests/validation/**",
+  "tests/ai-team/**",
+  "tests/council/**",
+  "docs/approvals/granted/**"
+ ],
+ "webDomains": [
+  "zatca.gov.sa",
+  "socpa.org.sa",
+  "ifrs.org",
+  "sdaia.gov.sa",
+  "hrsd.gov.sa",
+  "gosi.gov.sa",
+  "laws.boe.gov.sa",
+  "mc.gov.sa",
+  "sama.gov.sa",
+  "nca.gov.sa",
+  "owasp.org",
+  "nist.gov",
+  "w3.org",
+  "sap.com",
+  "odoo.com",
+  "firebase.google.com",
+  "cloud.google.com",
+  "docs.github.com",
+  "code.claude.com",
+  "docs.claude.com",
+  "nodejs.org",
+  "react.dev",
+  "vite.dev",
+  "developer.mozilla.org"
+ ],
+ "tiers": {
+  "T0": {
+   "label": "منسق",
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Bash",
+    "Write",
+    "Edit",
+    "Agent",
+    "TodoWrite"
+   ],
+   "web": false,
+   "bash": [
+    "^git (log|diff|status|ls-files|rev-parse|branch --show-current|show --stat)( .*)?$",
+    "^ls( -[a-zA-Z]+)?( [\\w./@-]+)*$",
+    "^wc( -[lwc])?( [\\w./@-]+)+$",
+    "^node --test( tests/[\\w./*@-]+)+$",
+    "^node scripts/quality-gate\\.mjs( --[a-z-]+(=[\\w,-]+)?| [\\w,-]+)*$",
+    "^npm test$",
+    "^npm run (test|test:acct|test:zatca|test:rules|test:ui)$",
+    "^node tests/ai-team/design-lint\\.mjs$"
+   ]
+  },
+  "T1": {
+   "label": "مستشار — قراءة فقط",
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Bash",
+    "WebSearch",
+    "WebFetch"
+   ],
+   "web": true,
+   "bash": [
+    "^git (log|diff|status|ls-files|rev-parse|branch --show-current|show --stat)( .*)?$",
+    "^ls( -[a-zA-Z]+)?( [\\w./@-]+)*$",
+    "^wc( -[lwc])?( [\\w./@-]+)+$",
+    "^node --test( tests/[\\w./*@-]+)+$",
+    "^node scripts/quality-gate\\.mjs( --[a-z-]+(=[\\w,-]+)?| [\\w,-]+)*$",
+    "^npm test$",
+    "^npm run (test|test:acct|test:zatca|test:rules|test:ui)$",
+    "^node tests/ai-team/design-lint\\.mjs$"
+   ]
+  },
+  "T2": {
+   "label": "مدقق مستقل — قراءة واختبار، بلا ويب",
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Bash"
+   ],
+   "web": false,
+   "bash": [
+    "^git (log|diff|status|ls-files|rev-parse|branch --show-current|show --stat)( .*)?$",
+    "^ls( -[a-zA-Z]+)?( [\\w./@-]+)*$",
+    "^wc( -[lwc])?( [\\w./@-]+)+$",
+    "^node --test( tests/[\\w./*@-]+)+$",
+    "^node scripts/quality-gate\\.mjs( --[a-z-]+(=[\\w,-]+)?| [\\w,-]+)*$",
+    "^npm test$",
+    "^npm run (test|test:acct|test:zatca|test:rules|test:ui)$",
+    "^node tests/ai-team/design-lint\\.mjs$"
+   ]
+  },
+  "T3": {
+   "label": "مصمم — ملفات جديدة في مساراته فقط (Edit لسجله المملوك فقط)",
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Bash",
+    "Write",
+    "Edit",
+    "WebSearch",
+    "WebFetch"
+   ],
+   "web": true,
+   "bash": [
+    "^git (log|diff|status|ls-files|rev-parse|branch --show-current|show --stat)( .*)?$",
+    "^ls( -[a-zA-Z]+)?( [\\w./@-]+)*$",
+    "^wc( -[lwc])?( [\\w./@-]+)+$",
+    "^node --test( tests/[\\w./*@-]+)+$",
+    "^node scripts/quality-gate\\.mjs( --[a-z-]+(=[\\w,-]+)?| [\\w,-]+)*$",
+    "^npm test$",
+    "^npm run (test|test:acct|test:zatca|test:rules|test:ui)$",
+    "^node tests/ai-team/design-lint\\.mjs$"
+   ]
+  },
+  "T4": {
+   "label": "منفذ — مساراته فقط وعلى غير main",
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "web": false,
+   "bash": [
+    "^git (log|diff|status|ls-files|rev-parse|branch --show-current|show --stat)( .*)?$",
+    "^ls( -[a-zA-Z]+)?( [\\w./@-]+)*$",
+    "^wc( -[lwc])?( [\\w./@-]+)+$",
+    "^node --test( tests/[\\w./*@-]+)+$",
+    "^node scripts/quality-gate\\.mjs( --[a-z-]+(=[\\w,-]+)?| [\\w,-]+)*$",
+    "^npm test$",
+    "^npm run (test|test:acct|test:zatca|test:rules|test:ui)$",
+    "^node tests/ai-team/design-lint\\.mjs$",
+    "^npm run build$",
+    "^node tests/[\\w./-]+\\.(mjs|cjs)$",
+    "^git (add|commit|switch|checkout -b|restore --staged|stash list)( .*)?$"
+   ]
+  },
+  "T5": {
+   "label": "مختبر معزول — المحاكي المحلي والمجلد الخاص فقط",
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Bash",
+    "Write"
+   ],
+   "web": false,
+   "bash": [
+    "^npm run test:rules$",
+    "^node --test \\.council-private/[\\w./*@-]+$"
+   ]
+  }
+ },
+ "agents": {
+  "mithqal-orchestrator": {
+   "id": "C01",
+   "tier": "T0",
+   "model": "opus",
+   "writes": [
+    "docs/**",
+    "PROJECT_AUDIT/**"
+   ],
+   "own": []
+  },
+  "product-strategist": {
+   "id": "C02",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "market-intelligence": {
+   "id": "C03",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "sap-expert": {
+   "id": "C04",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "odoo-expert": {
+   "id": "C05",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "saas-pricing-expert": {
+   "id": "C06",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "accounting-chief": {
+   "id": "C07",
+   "tier": "T1",
+   "model": "opus",
+   "writes": [],
+   "own": []
+  },
+  "financial-accountant": {
+   "id": "C08",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "cost-accountant": {
+   "id": "C09",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "zatca-specialist": {
+   "id": "C10",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "financial-controller": {
+   "id": "C11",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "ifrs-socpa-expert": {
+   "id": "C12",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "zakat-tax-expert": {
+   "id": "C13",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "treasury-expert": {
+   "id": "C14",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "fpa-expert": {
+   "id": "C15",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "forensic-accountant": {
+   "id": "C16",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "security-auditor": {
+   "id": "C17",
+   "tier": "T1",
+   "model": "opus",
+   "writes": [],
+   "own": []
+  },
+  "red-team-lab": {
+   "id": "C18",
+   "tier": "T5",
+   "model": "opus",
+   "writes": [],
+   "own": [
+    ".council-private/**"
+   ]
+  },
+  "blue-team": {
+   "id": "C19",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "devsecops-engineer": {
+   "id": "C20",
+   "tier": "T4",
+   "model": "inherit",
+   "writes": [
+    ".github/**",
+    "scripts/**",
+    "tests/security/**",
+    "docs/security/**",
+    "package.json",
+    "package-lock.json"
+   ],
+   "own": []
+  },
+  "appsec-api-expert": {
+   "id": "C21",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "privacy-pdpl-expert": {
+   "id": "C22",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "incident-response": {
+   "id": "C23",
+   "tier": "T3",
+   "model": "inherit",
+   "writes": [
+    "docs/security/runbooks/**"
+   ],
+   "own": []
+  },
+  "erp-architect": {
+   "id": "C24",
+   "tier": "T3",
+   "model": "opus",
+   "writes": [
+    "docs/**",
+    "PROJECT_AUDIT/**"
+   ],
+   "own": []
+  },
+  "database-architect": {
+   "id": "C25",
+   "tier": "T3",
+   "model": "inherit",
+   "writes": [
+    "docs/**",
+    "PROJECT_AUDIT/**"
+   ],
+   "own": []
+  },
+  "backend-engineer": {
+   "id": "C26",
+   "tier": "T4",
+   "model": "inherit",
+   "writes": [
+    "*.js",
+    "*.jsx",
+    "*.mjs",
+    "*.cjs",
+    "*.html",
+    "*.css",
+    "mods/**",
+    "zatca/**",
+    "i18n-en/**",
+    "public/**",
+    "scripts/**",
+    "tests/**",
+    "docs/**",
+    "PROJECT_AUDIT/**",
+    "reports/**",
+    "research_notes/**"
+   ],
+   "own": []
+  },
+  "frontend-engineer": {
+   "id": "C27",
+   "tier": "T4",
+   "model": "inherit",
+   "writes": [
+    "*.js",
+    "*.jsx",
+    "*.mjs",
+    "*.cjs",
+    "*.html",
+    "*.css",
+    "mods/**",
+    "zatca/**",
+    "i18n-en/**",
+    "public/**",
+    "scripts/**",
+    "tests/**",
+    "docs/**",
+    "PROJECT_AUDIT/**",
+    "reports/**",
+    "research_notes/**"
+   ],
+   "own": []
+  },
+  "integration-engineer": {
+   "id": "C28",
+   "tier": "T4",
+   "model": "inherit",
+   "writes": [
+    "*.js",
+    "*.jsx",
+    "*.mjs",
+    "*.cjs",
+    "*.html",
+    "*.css",
+    "mods/**",
+    "zatca/**",
+    "i18n-en/**",
+    "public/**",
+    "scripts/**",
+    "tests/**",
+    "docs/**",
+    "PROJECT_AUDIT/**",
+    "reports/**",
+    "research_notes/**"
+   ],
+   "own": []
+  },
+  "sre-engineer": {
+   "id": "C29",
+   "tier": "T3",
+   "model": "inherit",
+   "writes": [
+    "docs/sre/**"
+   ],
+   "own": []
+  },
+  "performance-expert": {
+   "id": "C30",
+   "tier": "T4",
+   "model": "inherit",
+   "writes": [
+    "tests/perf/**",
+    "docs/perf/**"
+   ],
+   "own": []
+  },
+  "data-migration-expert": {
+   "id": "C31",
+   "tier": "T3",
+   "model": "inherit",
+   "writes": [
+    "docs/migration/**"
+   ],
+   "own": []
+  },
+  "bcdr-expert": {
+   "id": "C32",
+   "tier": "T3",
+   "model": "inherit",
+   "writes": [
+    "docs/bcdr/**"
+   ],
+   "own": []
+  },
+  "test-automation-lead": {
+   "id": "C33",
+   "tier": "T4",
+   "model": "inherit",
+   "writes": [
+    "tests/**",
+    "docs/testing/**"
+   ],
+   "own": []
+  },
+  "uiux-director": {
+   "id": "C34",
+   "tier": "T4",
+   "model": "inherit",
+   "writes": [
+    "*.js",
+    "*.jsx",
+    "*.mjs",
+    "*.cjs",
+    "*.html",
+    "*.css",
+    "mods/**",
+    "zatca/**",
+    "i18n-en/**",
+    "public/**",
+    "scripts/**",
+    "tests/**",
+    "docs/**",
+    "PROJECT_AUDIT/**",
+    "reports/**",
+    "research_notes/**"
+   ],
+   "own": []
+  },
+  "reports-designer": {
+   "id": "C35",
+   "tier": "T4",
+   "model": "inherit",
+   "writes": [
+    "*.js",
+    "*.jsx",
+    "*.mjs",
+    "*.cjs",
+    "*.html",
+    "*.css",
+    "mods/**",
+    "zatca/**",
+    "i18n-en/**",
+    "public/**",
+    "scripts/**",
+    "tests/**",
+    "docs/**",
+    "PROJECT_AUDIT/**",
+    "reports/**",
+    "research_notes/**"
+   ],
+   "own": []
+  },
+  "icon-designer": {
+   "id": "C36",
+   "tier": "T4",
+   "model": "inherit",
+   "writes": [
+    "*.js",
+    "*.jsx",
+    "*.mjs",
+    "*.cjs",
+    "*.html",
+    "*.css",
+    "mods/**",
+    "zatca/**",
+    "i18n-en/**",
+    "public/**",
+    "scripts/**",
+    "tests/**",
+    "docs/**",
+    "PROJECT_AUDIT/**",
+    "reports/**",
+    "research_notes/**"
+   ],
+   "own": []
+  },
+  "supply-chain-expert": {
+   "id": "C37",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "restaurant-ops-expert": {
+   "id": "C38",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "hr-labor-expert": {
+   "id": "C39",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "ux-research-a11y": {
+   "id": "C40",
+   "tier": "T1",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "customer-success": {
+   "id": "C41",
+   "tier": "T3",
+   "model": "inherit",
+   "writes": [
+    "docs/guides/**"
+   ],
+   "own": []
+  },
+  "ai-architect": {
+   "id": "C42",
+   "tier": "T3",
+   "model": "opus",
+   "writes": [
+    "docs/ai/**"
+   ],
+   "own": []
+  },
+  "ai-eval-safety": {
+   "id": "C43",
+   "tier": "T2",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "governance-risk": {
+   "id": "C44",
+   "tier": "T3",
+   "model": "opus",
+   "writes": [],
+   "own": [
+    "docs/council/RISK_REGISTER.md"
+   ]
+  },
+  "external-review-coordinator": {
+   "id": "C45",
+   "tier": "T3",
+   "model": "inherit",
+   "writes": [
+    "docs/council/reviews/**"
+   ],
+   "own": []
+  },
+  "qa-engineer": {
+   "id": "C46",
+   "tier": "T4",
+   "model": "inherit",
+   "writes": [
+    "tests/**",
+    "docs/**",
+    "PROJECT_AUDIT/**"
+   ],
+   "own": []
+  },
+  "quality-assurance-director": {
+   "id": "C47",
+   "tier": "T2",
+   "model": "opus",
+   "writes": [],
+   "own": []
+  },
+  "accounting-validation-agent": {
+   "id": "C48",
+   "tier": "T2",
+   "model": "opus",
+   "writes": [],
+   "own": []
+  },
+  "design-quality-auditor": {
+   "id": "C49",
+   "tier": "T2",
+   "model": "inherit",
+   "writes": [],
+   "own": []
+  },
+  "release-approval-agent": {
+   "id": "C50",
+   "tier": "T2",
+   "model": "opus",
+   "writes": [],
+   "own": []
+  }
+ }
+}
