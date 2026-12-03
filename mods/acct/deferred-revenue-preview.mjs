@@ -33,3 +33,60 @@ export function deferredRevenueAccounts(ledger, invoiceId, total) {
   const liabilities = ledger.accounts.filter(account => account.kind === 'liab' && account.custom && !account.cash);
   return { revenue, liabilities };
 }
+
+export function deferredJournalKey(invoiceId, index) {
+  return 'defrev_' + invoiceId + '_' + index;
+}
+
+export function deferredJournalApprovalError(record, ops, today) {
+  const meta = record.deferredRevenue;
+  if (!meta) return '';
+  const invoices = ops.salesInvoices || [];
+  const source = invoices.find(invoice => invoice.id === meta.invoiceId);
+  if (!source || source.status === 'void' || source.convTo ||
+    invoices.some(invoice => invoice.id !== source.id && (invoice.refId === source.id || invoice.convFrom === source.id)))
+    return 'تغيّر مستند الإيراد المؤجل. راجع الفاتورة والإشعارات المرتبطة.';
+  const draft = deferredRevenuePreview(source, [], () => false);
+  const planned = draft.entries?.[meta.index];
+  if (draft.total !== meta.total || planned?.date !== record.date ||
+      planned?.amount !== Math.round(Number(record.lines?.[0]?.debit) * 100))
+    return 'تغيّر جدول الإيراد المؤجل. راجع القيد قبل الترحيل.';
+  if (record.date > today) return 'قيد الإيراد المؤجل لم يستحق بعد.';
+  if (meta.index > 0) {
+    const previous = (ops.journalManual || []).find(item => item.id === deferredJournalKey(meta.invoiceId, meta.index - 1));
+    if (previous?.status !== 'posted' || (ops.journalManual || []).some(item => item.reverses === previous.id && item.status !== 'rejected'))
+      return 'رحّل قيد الفترة السابقة أولًا.';
+  }
+  return '';
+}
+
+export function nextDeferredJournal({ invoice, draft, accounts, code, ops, today, me, createdAt }) {
+  if (!draft?.entries || !accounts?.revenue || !me?.id) return { error: 'تعذّر مطابقة الفاتورة وحساباتها.' };
+  const journal = ops.journalManual || [];
+  const first = journal.find(item => item.id === deferredJournalKey(invoice.id, 0));
+  const selected = String(first?.deferredRevenue?.liability || code || '');
+  const liability = accounts.liabilities.find(account => String(account.code) === selected);
+  if (!liability || (first && first.deferredRevenue?.liability !== selected))
+    return { error: 'اختر حساب التزام مخصّصًا صالحًا.' };
+  const index = draft.entries.findIndex((_, i) => !journal.some(item =>
+    item.id === deferredJournalKey(invoice.id, i) && item.status === 'posted'));
+  if (index < 0) return { error: 'رُحّلت جميع قيود الفاتورة.' };
+  const id = deferredJournalKey(invoice.id, index);
+  if (journal.some(item => item.id === id)) return { error: 'يوجد قيد لهذه الفترة. راجع حالته في القيود اليومية.' };
+  const entry = draft.entries[index];
+  if (entry.locked) return { error: 'فترة القيد المستحق مقفلة.' };
+  const amount = entry.amount / 100;
+  const revenue = String(accounts.revenue.code);
+  const record = {
+    id, date: entry.date, title: (index === 0 ? 'تأجيل إيراد · ' : 'اعتراف بإيراد مؤجل · ') + invoice.no,
+    status: 'pending', opening: false, byId: me.id, by: me.name || '', createdAt,
+    ...(invoice.branchId ? { branchId: invoice.branchId } : {}), ...(invoice.projectId ? { projectId: invoice.projectId } : {}),
+    deferredRevenue: { invoiceId: invoice.id, index, liability: selected, total: draft.total },
+    lines: [
+      { code: index === 0 ? revenue : selected, debit: amount, credit: 0 },
+      { code: index === 0 ? selected : revenue, debit: 0, credit: amount }
+    ],
+  };
+  const error = deferredJournalApprovalError(record, ops, today);
+  return error ? { error } : { record };
+}

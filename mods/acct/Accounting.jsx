@@ -1,3 +1,4 @@
+import { deferredJournalApprovalError } from './deferred-revenue-preview.mjs';
 import { distributeJournal } from './period-distribution.mjs';
 import { PeriodDistribution } from './PeriodDistribution.jsx';
 import journalWorkspaceStyle from '../../brand/enterprise-journal.css?inline';
@@ -1157,7 +1158,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const jmCcBad = (m) => { if (!m || m.opening) return 0; const ok = new Set([CC_HQ, ...(org.branches || []).map(b => b.id)]); const i = (m.lines || []).findIndex(l => l.branchId && ccPL(l.code) && !ok.has(String(l.branchId)) && l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0); return i < 0 ? 0 : i + 1; };
   const piiHit = (t) => { const c = memoClean(t); return !!c && piiMask(c) !== c; };
   // v51.9 — تعديل القيد اليدوي بصلاحية شخصية يحددها المسؤول: المعلّق يُستبدل، والمرحّل يُصحَّح بقيد عكسي + قيد جديد (لا يُمسح أثره)
-  const jeEditable = (j) => !!j && !j.vatClose && !j.vatPay && !j.vatUndo && !j.closing && !j.reverses && !j.recurTplOnly && j.status !== 'rejected'
+  const jeEditable = (j) => !!j && !j.deferredRevenue && !j.vatClose && !j.vatPay && !j.vatUndo && !j.closing && !j.reverses && !j.recurTplOnly && j.status !== 'rejected'
     && !(ops.journalManual || []).some(x => x.reverses === j.id && x.status !== 'rejected') && canEditRec(me, 'je', j);
   const editJm = (j) => { if (!jeEditable(j)) return say('لا تملك صلاحية تعديل هذا القيد', 'no');
     const lockedDate = periodLocked(org, j.date);
@@ -1249,28 +1250,56 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const pendJe = (ops.journalManual || []).filter(j => j.status === 'pending');
   // v49.5 — مسار اعتماد القيود المهيّأ: يعتمد كل مستوى دوره، والقيد يُرحَّل بعد آخر مستوى
   const jeAmt = (j) => Math.round(sum(j.lines || [], l => Number(l.debit) || 0) * 100) / 100;
+  const jeApprovalAmount = j => j.deferredRevenue ? j.deferredRevenue.total / 100 : jeAmt(j);
   const jeWfOn = wfOn(org, 'je');
-  const canDecideJe = (j) => jeWfOn ? wfCanAct(org, 'je', j, jeAmt(j), me).ok || (canApproveJe(me, j) && !wfRequired(org, 'je', jeAmt(j)).length) : canApproveJe(me, j);
+  const canDecideJe = (j) => jeWfOn ? wfCanAct(org, 'je', j, jeApprovalAmount(j), me).ok || (canApproveJe(me, j) && !wfRequired(org, 'je', jeApprovalAmount(j)).length) : canApproveJe(me, j);
   const decideJe = async (j, ok) => {
-    const W = ok && jeWfOn && wfRequired(org, 'je', jeAmt(j)).length ? wfCanAct(org, 'je', j, jeAmt(j), me) : null;
+    const W = ok && jeWfOn && wfRequired(org, 'je', jeApprovalAmount(j)).length ? wfCanAct(org, 'je', j, jeApprovalAmount(j), me) : null;
+    const checkDeferred = (record, data) => {
+      if (record.deferredRevenue && !(org.customAccounts || []).some(account =>
+        String(account.code) === record.deferredRevenue.liability && account.kind === 'liab' && !account.cash))
+        return 'حساب الالتزام لم يعد صالحًا. راجع دليل الحسابات.';
+      return deferredJournalApprovalError(record, data, today());
+    };
+    const deferredError = ok && checkDeferred(j, ops);
+    if (deferredError) return say(deferredError, 'no');
+    const commitDecision = async (update, log) => {
+      if (!ok || !j.deferredRevenue) return commit(update, log);
+      let error;
+      const done = await commit(data => {
+        const latest = (data.journalManual || []).find(record => record.id === j.id);
+        const currentTier = latest && W ? wfCanAct(org, 'je', latest, jeApprovalAmount(latest), me) : null;
+        error = !latest || latest.status !== 'pending' || !canDecideJe(latest) ||
+          (W && (!currentTier?.ok || currentTier.tier.id !== W.tier.id))
+          ? 'تغيّرت حالة القيد أو الاعتماد. أعد فتح السجل.'
+          : checkDeferred(latest, data);
+        return error ? data : update(data);
+      }, Object.assign(() => error ? null : log, { need: log.need }));
+      if (error) say(error, 'no');
+      return done && !error;
+    };
     if (W && !W.ok) return say(W.why, 'no');
     if (W && !W.last) {
       if (periodLocked(org, j.date)) return say(LOCK_MSG(j.date), 'no');
-      const done = await commit(d => ({ ...d, journalManual: (d.journalManual || []).map(x => x.id === j.id && x.status === 'pending' ? wfApprove(x, W.tier, me) : x) }),
-        { actionType: 'approve', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'اعتمد مستوى من قيد — ' + W.tier.label, details: (j.title || '') + ' · ' + money(jeAmt(j)) });
-      if (done) { const n = wfState(org, 'je', wfApprove(j, W.tier, me), jeAmt(j)).next; say('اعتُمد «' + W.tier.label + '» ✓ — بانتظار «' + (n ? n.label : '') + '» قبل الترحيل'); } return;
+      const done = await commitDecision(d => ({ ...d, journalManual: (d.journalManual || []).map(x => x.id === j.id && x.status === 'pending' ? wfApprove(x, W.tier, me) : x) }),
+        { actionType: 'approve', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'اعتمد مستوى من قيد — ' + W.tier.label, details: (j.title || '') + ' · ' + money(jeApprovalAmount(j)) });
+      if (done) { const n = wfState(org, 'je', wfApprove(j, W.tier, me), jeApprovalAmount(j)).next; say('اعتُمد «' + W.tier.label + '» ✓ — بانتظار «' + (n ? n.label : '') + '» قبل الترحيل'); } return;
     }
     if (!W && !canDecideJe(j)) return say(j.byId === me?.id || j.by === me?.name ? 'لا تعتمد قيدًا أدخلته بنفسك — يعتمده محاسب آخر أو المالك' : 'اعتماد القيود للمحاسب أو المالك', 'no');
     if (ok && periodLocked(org, j.date)) return say(LOCK_MSG(j.date), 'no');
     let reason = '';
     if (!ok) { reason = (window.prompt('سبب رفض القيد «' + (j.title || '') + '»:') || '').trim(); if (!reason) return; }
-    const done = await commit(d => ({ ...d, journalManual: (d.journalManual || []).map(x => x.id === j.id && x.status === 'pending' ? { ...(W ? wfApprove(x, W.tier, me) : x), status: ok ? 'posted' : 'rejected', ...(ok ? { approvedBy: me?.name || '', approvedAt: nowISO() } : { rejectedBy: me?.name || '', rejectedAt: nowISO(), rejectReason: reason }) } : x) }),
+    const done = await commitDecision(d => ({ ...d, journalManual: (d.journalManual || []).map(x => x.id === j.id && x.status === 'pending' ? { ...(W ? wfApprove(x, W.tier, me) : x), status: ok ? 'posted' : 'rejected', ...(ok ? { approvedBy: me?.name || '', approvedAt: nowISO() } : { rejectedBy: me?.name || '', rejectedAt: nowISO(), rejectReason: reason }) } : x) }),
       { actionType: ok ? 'approve' : 'reject', targetType: 'journal_entry', targetId: j.id, need: 'post', title: (ok ? 'اعتمد' : 'رفض') + ' قيدًا يدويًا — ' + (j.title || ''), details: money(sum(j.lines || [], l => l.debit || 0)) + ' ر.س · أدخله ' + (j.by || '') + (reason ? ' · السبب: ' + reason : '') });
     if (done) say(ok ? 'اعتُمد القيد ورُحّل للدفاتر ✓' : 'رُفض القيد');
   };
   // v47.2 — عكس القيد اليدوي: قيد جديد بأطراف معكوسة بتاريخ اليوم، يمر بالاعتماد نفسه، ومرة واحدة لكل قيد
   const reverseJe = async (srcId) => {
     const j = (ops.journalManual || []).find(x => x.id === srcId); if (!j) return;
+    if (j.deferredRevenue && (ops.journalManual || []).some(record =>
+      record.deferredRevenue?.invoiceId === j.deferredRevenue.invoiceId && record.deferredRevenue.index > j.deferredRevenue.index &&
+      record.status !== 'rejected' && !(ops.journalManual || []).some(reverse => reverse.reverses === record.id && reverse.status === 'posted')))
+      return say('اعكس القيود اللاحقة للإيراد المؤجل أولًا.', 'no');
     if ((ops.journalManual || []).some(x => x.reverses === j.id && x.status !== 'rejected')) return say('هذا القيد عُكس مسبقًا', 'no');
     const d0 = today(); if (periodLocked(org, d0)) return say(LOCK_MSG(d0), 'no');
     if (!window.confirm('إنشاء قيد عكسي للقيد «' + (j.title || '') + '» بتاريخ اليوم؟')) return;
@@ -1684,7 +1713,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       )}
 
       {shellRec && viewOK('jm') && <JeApp jm={JM} me={me} pulse={pulse} list={ops.journalManual || []} noOf={(j) => jeNo[j.id]} accName={(c) => accNm[c]} brName={(id) => ((org.branches || []).find(b => b.id === id) || {}).name}
-        locked={(d) => periodLocked(org, d)} wfOf={(j) => (jeWfOn ? wfState(org, 'je', j, jeAmt(j)) : null)} acts={jeActs} onNew={canPost ? newJm : null} canAudit={canAudit}
+        locked={(d) => periodLocked(org, d)} wfOf={(j) => (jeWfOn ? wfState(org, 'je', j, jeApprovalAmount(j)) : null)} acts={jeActs} onNew={canPost ? newJm : null} canAudit={canAudit}
         more={canPost ? [pendJe.length > 0 && { ar: 'قيود بانتظار الاعتماد (' + pendJe.length + ')', en: 'Entries awaiting approval (' + pendJe.length + ')', icon: ClipboardCheck, onClick: () => setJePend(true), data: 'data-shv-jepend' },
           recDue.length > 0 && { ar: 'إنشاء القيود الدورية المستحقة (' + sum(recDue, x => x.dates.length) + ')', en: 'Create due recurring entries (' + sum(recDue, x => x.dates.length) + ')', icon: RotateCcw, onClick: runRecurring, data: 'data-shv-recdue' },
           recurs.length > 0 && { ar: 'القيود الدورية (' + recurs.length + ')', en: 'Recurring entries (' + recurs.length + ')', icon: RefreshCw, onClick: () => setRecMng(true), data: 'data-shv-recmng' }] : []} />}
@@ -4054,7 +4083,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               {(j.lines || []).map((l, i) => <tr key={i}><td>{l.code} · {(A.accounts.find(a => a.code === l.code) || {}).name || ''}</td><td className="num" style={{ textAlign: 'end' }}>{l.debit ? money(l.debit) : ''}</td><td className="num" style={{ textAlign: 'end' }}>{l.credit ? money(l.credit) : ''}</td></tr>)}
             </tbody></table></div>
             <div className="row" style={{ gap: 6, marginTop: 6 }}>
-              {jeWfOn && (() => { const S = wfState(org, 'je', j, jeAmt(j)); return S.req.length ? <span className="badge b-amber" style={{ alignSelf: 'center' }} data-wfstep>المستوى {S.done.length + 1}/{S.req.length}: {S.next ? S.next.label : ''}</span> : null; })()}
+              {jeWfOn && (() => { const S = wfState(org, 'je', j, jeApprovalAmount(j)); return S.req.length ? <span className="badge b-amber" style={{ alignSelf: 'center' }} data-wfstep>المستوى {S.done.length + 1}/{S.req.length}: {S.next ? S.next.label : ''}</span> : null; })()}
               {canDecideJe(j) && <button className="btn sm pri" onClick={() => decideJe(j, true)}><Check size={13} />اعتماد وترحيل</button>}
               {canDecideJe(j) && <button className="btn sm gh" style={{ color: 'var(--rose)' }} onClick={() => decideJe(j, false)}>رفض</button>}
               {jeEditable(j) && <button className="btn sm gh" data-editje onClick={() => { setJePend(false); editJm(j); }}>✎ تعديل</button>}

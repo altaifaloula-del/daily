@@ -1,9 +1,9 @@
 import { DeferredRevenuePreview } from '../acct/DeferredRevenuePreview.jsx';
-import { deferredRevenueAccounts, deferredRevenuePreview } from '../acct/deferred-revenue-preview.mjs';
+import { deferredRevenueAccounts, deferredRevenuePreview, nextDeferredJournal } from '../acct/deferred-revenue-preview.mjs';
 import { PeriodDistribution } from '../acct/PeriodDistribution.jsx';
 import { distributeMonths } from '../acct/period-distribution.mjs';
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { FileText, Wallet, AlertTriangle, ShieldCheck, Plus, Printer, Check, X, Banknote } from 'lucide-react';
 import { DocLink, RowGrip, moveIdx, projList, Field, Kpi, LOCK_MSG, Modal, Num, ROLES, branchBanks, buildAccounting, buildPartners, entityList, isoD, money, naMissing, nowISO, periodLocked, printSalesInvoice, roleHasTab, rolePost, siCredited, siRem, siSorted, siStamp, siVerify, sum, today, uid } from '../../App.jsx';
 import { eclWoOf } from '../../App.jsx';   // v56.40
@@ -35,6 +35,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
   const [q, setQ] = useState(''); const [flt, setFlt] = useState('all');
   const [f, setF] = useState(null); const [rc, setRc] = useState(null); const [cn, setCn] = useState(null); const [dn, setDn] = useState(null);
   const [traceId, setTraceId] = useState(null);
+  const deferredBusy = useRef(false);
   const [cv, setCv] = useState(null);   // v56.51 (3) { id, key, date }
   const [cvDone, setCvDone] = useState(null);   // (مراجعة المجلس 5) طباعة الإشعار والفاتورة بعد التحويل
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -161,6 +162,32 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
     ? deferredRevenuePreview(trace, related, date => periodLocked(org, date)) : null;
   const getDeferredAccounts = () => roleHasTab(me, 'acct')
     ? deferredRevenueAccounts(buildAccounting(org, ops), trace.id, deferredDraft.total) : null;
+  const submitDeferred = async code => {
+    if (deferredBusy.current || !trace || !canIssue || !roleHasTab(me, 'acct')) return;
+    deferredBusy.current = true;
+    try {
+      const prepare = data => {
+        const invoices = data.salesInvoices || [];
+        const source = invoices.find(x => x.id === trace.id);
+        if (!source) return { error: 'تعذّر العثور على الفاتورة.' };
+        const links = invoices.filter(x => x.id !== source.id && (x.refId === source.id || x.convFrom === source.id || x.convTo === source.id));
+        const draft = deferredRevenuePreview(source, links, date => periodLocked(org, date));
+        const accounts = draft.entries ? deferredRevenueAccounts(buildAccounting(org, data), source.id, draft.total) : null;
+        return nextDeferredJournal({ invoice: source, draft, accounts, code, ops: data, today: today(), me, createdAt: nowISO() });
+      };
+      const initial = prepare(ops);
+      if (initial.error) return say(initial.error, 'no');
+      let failure;
+      const ok = await commit(data => {
+        const latest = prepare(data);
+        failure = latest.error || (latest.record.id !== initial.record.id ? 'تغيّرت حالة الجدول. أعد المراجعة.' : '');
+        return failure ? data : { ...data, journalManual: [latest.record, ...(data.journalManual || [])] };
+      }, Object.assign(() => failure ? null : { actionType: 'create', targetType: 'journal_entry', targetId: initial.record.id,
+        need: 'post', title: 'أرسل قيد إيراد مؤجل للاعتماد', details: trace.no }, { need: 'post' }));
+      if (failure) say(failure, 'no');
+      else if (ok) say('أُرسل قيد الفترة المستحقة للاعتماد من مستخدم آخر.');
+    } finally { deferredBusy.current = false; }
+  };
   const T = f ? totals(f.lines || []) : null;
   const invoicePlan = f?.distribution ? distributeMonths(f.distribution.from, f.distribution.to,
     totals(f.lines.filter(l => (l.desc || '').trim() && Number(l.qty) > 0 && Number(l.price) > 0)).net) : null;
@@ -255,7 +282,8 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
             <tbody>{related.map(x => <tr key={x.id}><td><DocLink to={{ si: x.id }} title="فتح المستند المرتبط" style={{ minHeight: 44 }}><bdi>{x.no}</bdi></DocLink></td>
               <td><bdi>{x.date}</bdi></td><td className="num">{money(x.total)}</td></tr>)}</tbody></table></div> : <p className="hint">لا مستندات مرتبطة.</p>}
           {trace.serviceAllocation && <DeferredRevenuePreview key={trace.id} money={money}
-            preview={deferredDraft} getAccounts={getDeferredAccounts} />}
+            preview={deferredDraft} getAccounts={getDeferredAccounts} onSubmit={canIssue && roleHasTab(me, 'acct') ? submitDeferred : null}
+            pending={(ops.journalManual || []).some(record => record.deferredRevenue?.invoiceId === trace.id && record.status === 'pending')} />}
           {traceSchedule && <>
             <h3>جدول التغطية لصافي الفاتورة</h3>
             <p className="hint">جدول داخلي للتغطية حسب تاريخ الخدمة. لا ينشئ قيود اعتراف بالإيراد.</p>
