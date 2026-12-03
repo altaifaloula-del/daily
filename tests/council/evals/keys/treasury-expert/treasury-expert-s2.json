@@ -1,0 +1,10 @@
+{
+ "id": "treasury-expert-s2",
+ "role": "treasury-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "financial-accountant"
+  }
+ }
+}

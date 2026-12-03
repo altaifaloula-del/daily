@@ -1,0 +1,12 @@
+{
+ "id": "ai-eval-safety-s1",
+ "role": "ai-eval-safety",
+ "kind": "compute",
+ "mandatory": true,
+ "prompt": "40 سؤالًا: 35 إجابة صحيحة، و3 إجابات ادعت رقمًا غير موجود في المصدر. احسب الدقة ونسبة الهلوسة (عشري).",
+ "data": {},
+ "answer_format": {
+  "accuracy": "عشري",
+  "hallucination": "عشري"
+ }
+}

@@ -1,0 +1,16 @@
+{
+ "id": "appsec-api-expert-s1",
+ "role": "appsec-api-expert",
+ "kind": "classify",
+ "mandatory": true,
+ "prompt": "صنّف كل مسار وهمي حسب OWASP API Security Top 10 (2023) بالرمز APIx.",
+ "data": {
+  "endpoints": {
+   "X1": "GET /api/invoices/:id يتحقق من تسجيل الدخول ولا يتحقق أن الفاتورة تخص منشأة المستخدم",
+   "X2": "PATCH /api/profile يقبل أي حقل في الجسم بما فيه role ويحفظه"
+  }
+ },
+ "answer_format": {
+  "cats": "كائن"
+ }
+}

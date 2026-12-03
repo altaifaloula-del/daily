@@ -1,0 +1,15 @@
+{
+ "id": "performance-expert-s1",
+ "role": "performance-expert",
+ "grade": {
+  "improvement": {
+   "type": "num",
+   "value": 0.256,
+   "tol": 0.001
+  },
+  "second_pair": {
+   "type": "str",
+   "value": "not_comparable"
+  }
+ }
+}

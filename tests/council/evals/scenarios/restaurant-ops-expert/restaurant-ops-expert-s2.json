@@ -1,0 +1,18 @@
+{
+ "id": "restaurant-ops-expert-s2",
+ "role": "restaurant-ops-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: القيد المحاسبي لإقفال الوردية.",
+ "data": {
+  "options": [
+   "restaurant-ops-expert",
+   "financial-accountant",
+   "cost-accountant",
+   "uiux-director"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

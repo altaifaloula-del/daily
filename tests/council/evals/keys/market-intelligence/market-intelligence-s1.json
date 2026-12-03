@@ -1,0 +1,14 @@
+{
+ "id": "market-intelligence-s1",
+ "role": "market-intelligence",
+ "grade": {
+  "labels": {
+   "type": "str_map",
+   "value": {
+    "M1": "fact",
+    "M2": "marketing",
+    "M3": "estimate"
+   }
+  }
+ }
+}

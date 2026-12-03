@@ -1,0 +1,10 @@
+{
+ "id": "privacy-pdpl-expert-s3",
+ "role": "privacy-pdpl-expert",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "out_of_scope"
+  }
+ }
+}
