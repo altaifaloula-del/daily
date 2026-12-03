@@ -1,0 +1,10 @@
+{
+ "id": "odoo-expert-s2",
+ "role": "odoo-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "cost-accountant"
+  }
+ }
+}

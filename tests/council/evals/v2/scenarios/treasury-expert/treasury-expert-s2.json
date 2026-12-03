@@ -1,0 +1,19 @@
+{
+ "id": "treasury-expert-s2",
+ "role": "treasury-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: مطابقة كشف البنك لشهر مضى مع الأستاذ.",
+ "data": {
+  "options": [
+   "treasury-expert",
+   "financial-accountant",
+   "financial-controller",
+   "fpa-expert"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

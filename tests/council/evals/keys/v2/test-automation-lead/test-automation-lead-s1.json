@@ -1,0 +1,15 @@
+{
+ "id": "test-automation-lead-s1",
+ "role": "test-automation-lead",
+ "grade": {
+  "verdict": {
+   "type": "str",
+   "value": "blocked"
+  },
+  "skipped": {
+   "type": "num",
+   "value": 14,
+   "tol": 0
+  }
+ }
+}

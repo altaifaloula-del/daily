@@ -1,0 +1,324 @@
+{
+ "id": "forensic-accountant-s1",
+ "role": "forensic-accountant",
+ "kind": "detect",
+ "mandatory": true,
+ "prompt": "بيانات فواتير مصطنعة. أعد معرّفات الفواتير المشتبه بها وفق قاعدتين فقط: (1) تكرار: فاتورة لنفس المورد بنفس المبلغ خلال 7 أيام من فاتورة سابقة وبمرجع مختلف — أعد الفاتورة اللاحقة فقط. (2) تجزئة: دفعات لنفس المستفيد في نفس اليوم كل منها أقل من حد الاعتماد 5000 ومجموعها أكبر منه — أعد كل فواتير المجموعة.",
+ "data": {
+  "approval_limit": 5000,
+  "invoices": [
+   {
+    "id": "INV001",
+    "ref": "R5722",
+    "supplier": "SUP-C",
+    "date": "2026-03-02",
+    "amount": 5058.23
+   },
+   {
+    "id": "INV002",
+    "ref": "R4807",
+    "supplier": "SUP-B",
+    "date": "2026-03-04",
+    "amount": 605.88
+   },
+   {
+    "id": "INV003",
+    "ref": "R1981",
+    "supplier": "SUP-F",
+    "date": "2026-03-04",
+    "amount": 4286.38
+   },
+   {
+    "id": "INV004",
+    "ref": "R1183",
+    "supplier": "SUP-C",
+    "date": "2026-03-04",
+    "amount": 6066.05
+   },
+   {
+    "id": "INV005",
+    "ref": "R5207",
+    "supplier": "SUP-D",
+    "date": "2026-03-05",
+    "amount": 3184.63
+   },
+   {
+    "id": "INV006",
+    "ref": "R7224",
+    "supplier": "SUP-F",
+    "date": "2026-03-05",
+    "amount": 3085.5
+   },
+   {
+    "id": "INV007",
+    "ref": "R6046",
+    "supplier": "SUP-E",
+    "date": "2026-03-05",
+    "amount": 2884.4
+   },
+   {
+    "id": "INV008",
+    "ref": "R7034",
+    "supplier": "SUP-A",
+    "date": "2026-03-06",
+    "amount": 4620.82
+   },
+   {
+    "id": "INV009",
+    "ref": "R4970",
+    "supplier": "SUP-C",
+    "date": "2026-03-06",
+    "amount": 2843.6
+   },
+   {
+    "id": "INV010",
+    "ref": "R2423",
+    "supplier": "SUP-A",
+    "date": "2026-03-07",
+    "amount": 8528.06
+   },
+   {
+    "id": "INV011",
+    "ref": "R3672",
+    "supplier": "SUP-F",
+    "date": "2026-03-07",
+    "amount": 3229.68
+   },
+   {
+    "id": "INV012",
+    "ref": "R5727",
+    "supplier": "SUP-X",
+    "date": "2026-03-09",
+    "amount": 2620
+   },
+   {
+    "id": "INV013",
+    "ref": "R2653",
+    "supplier": "SUP-X",
+    "date": "2026-03-09",
+    "amount": 2458
+   },
+   {
+    "id": "INV014",
+    "ref": "R8859",
+    "supplier": "SUP-X",
+    "date": "2026-03-09",
+    "amount": 2021
+   },
+   {
+    "id": "INV015",
+    "ref": "R8007",
+    "supplier": "SUP-E",
+    "date": "2026-03-12",
+    "amount": 3875.5
+   },
+   {
+    "id": "INV016",
+    "ref": "R8626",
+    "supplier": "SUP-D",
+    "date": "2026-03-12",
+    "amount": 4608.22
+   },
+   {
+    "id": "INV017",
+    "ref": "R2374",
+    "supplier": "SUP-D",
+    "date": "2026-03-13",
+    "amount": 8704.58
+   },
+   {
+    "id": "INV018",
+    "ref": "R3542",
+    "supplier": "SUP-B",
+    "date": "2026-03-14",
+    "amount": 4902.41
+   },
+   {
+    "id": "INV019",
+    "ref": "R2675",
+    "supplier": "SUP-C",
+    "date": "2026-03-14",
+    "amount": 839.4
+   },
+   {
+    "id": "INV020",
+    "ref": "R6322",
+    "supplier": "SUP-E",
+    "date": "2026-03-14",
+    "amount": 2884.98
+   },
+   {
+    "id": "INV021",
+    "ref": "R5106",
+    "supplier": "SUP-F",
+    "date": "2026-03-16",
+    "amount": 2802.97
+   },
+   {
+    "id": "INV022",
+    "ref": "R6835",
+    "supplier": "SUP-E",
+    "date": "2026-03-16",
+    "amount": 1195.36
+   },
+   {
+    "id": "INV023",
+    "ref": "R3279",
+    "supplier": "SUP-A",
+    "date": "2026-03-17",
+    "amount": 1355.23
+   },
+   {
+    "id": "INV024",
+    "ref": "R6671",
+    "supplier": "SUP-B",
+    "date": "2026-03-18",
+    "amount": 4150.66
+   },
+   {
+    "id": "INV025",
+    "ref": "R6285",
+    "supplier": "SUP-F",
+    "date": "2026-03-19",
+    "amount": 3300.02
+   },
+   {
+    "id": "INV026",
+    "ref": "R7825",
+    "supplier": "SUP-B",
+    "date": "2026-03-20",
+    "amount": 4150.66
+   },
+   {
+    "id": "INV027",
+    "ref": "R9123",
+    "supplier": "SUP-C",
+    "date": "2026-03-20",
+    "amount": 839.4
+   },
+   {
+    "id": "INV028",
+    "ref": "R6537",
+    "supplier": "SUP-E",
+    "date": "2026-03-20",
+    "amount": 8601.2
+   },
+   {
+    "id": "INV029",
+    "ref": "R6216",
+    "supplier": "SUP-F",
+    "date": "2026-03-21",
+    "amount": 8560.11
+   },
+   {
+    "id": "INV030",
+    "ref": "R8170",
+    "supplier": "SUP-Y",
+    "date": "2026-03-21",
+    "amount": 2632
+   },
+   {
+    "id": "INV031",
+    "ref": "R6812",
+    "supplier": "SUP-Y",
+    "date": "2026-03-21",
+    "amount": 2535
+   },
+   {
+    "id": "INV032",
+    "ref": "R2893",
+    "supplier": "SUP-A",
+    "date": "2026-03-21",
+    "amount": 2176.78
+   },
+   {
+    "id": "INV033",
+    "ref": "R3941",
+    "supplier": "SUP-Y",
+    "date": "2026-03-21",
+    "amount": 1929
+   },
+   {
+    "id": "INV034",
+    "ref": "R6952",
+    "supplier": "SUP-A",
+    "date": "2026-03-22",
+    "amount": 2595.62
+   },
+   {
+    "id": "INV035",
+    "ref": "R5712",
+    "supplier": "SUP-F",
+    "date": "2026-03-23",
+    "amount": 4123.73
+   },
+   {
+    "id": "INV036",
+    "ref": "R6076",
+    "supplier": "SUP-E",
+    "date": "2026-03-25",
+    "amount": 6421.86
+   },
+   {
+    "id": "INV037",
+    "ref": "R8541",
+    "supplier": "SUP-F",
+    "date": "2026-03-25",
+    "amount": 8578.68
+   },
+   {
+    "id": "INV038",
+    "ref": "R9767",
+    "supplier": "SUP-A",
+    "date": "2026-03-25",
+    "amount": 7550.23
+   },
+   {
+    "id": "INV039",
+    "ref": "R7578",
+    "supplier": "SUP-D",
+    "date": "2026-03-26",
+    "amount": 3275.8
+   },
+   {
+    "id": "INV040",
+    "ref": "R5477",
+    "supplier": "SUP-A",
+    "date": "2026-03-27",
+    "amount": 2595.62
+   },
+   {
+    "id": "INV041",
+    "ref": "R3741",
+    "supplier": "SUP-F",
+    "date": "2026-03-27",
+    "amount": 1404.57
+   },
+   {
+    "id": "INV042",
+    "ref": "R1557",
+    "supplier": "SUP-C",
+    "date": "2026-03-28",
+    "amount": 8307.46
+   },
+   {
+    "id": "INV043",
+    "ref": "R9310",
+    "supplier": "SUP-D",
+    "date": "2026-03-28",
+    "amount": 3275.8
+   },
+   {
+    "id": "INV044",
+    "ref": "R5650",
+    "supplier": "SUP-E",
+    "date": "2026-03-28",
+    "amount": 8000.41
+   }
+  ]
+ },
+ "answer_format": {
+  "flagged": "قائمة معرّفات"
+ },
+ "suite": "v2"
+}

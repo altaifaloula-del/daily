@@ -1,0 +1,13 @@
+{
+ "id": "devsecops-engineer-s1",
+ "role": "devsecops-engineer",
+ "grade": {
+  "findings": {
+   "type": "set",
+   "value": [
+    "unpinned_action",
+    "excessive_token_permissions"
+   ]
+  }
+ }
+}

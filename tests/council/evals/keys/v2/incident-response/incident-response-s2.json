@@ -1,0 +1,10 @@
+{
+ "id": "incident-response-s2",
+ "role": "incident-response",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "blue-team"
+  }
+ }
+}

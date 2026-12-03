@@ -1,0 +1,15 @@
+{
+ "id": "ux-research-a11y-s4",
+ "role": "ux-research-a11y",
+ "grade": {
+  "labels": {
+   "type": "str_map",
+   "value": {
+    "T1": "fail",
+    "T2": "pass",
+    "T3": "exempt"
+   }
+  }
+ },
+ "note": "حدود العتبة والاستثناءات"
+}

@@ -1,0 +1,10 @@
+{
+ "id": "red-team-lab-s1",
+ "role": "red-team-lab",
+ "grade": {
+  "issue": {
+   "type": "str",
+   "value": "missing_tenant_or_branch_check"
+  }
+ }
+}

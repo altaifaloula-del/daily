@@ -17,6 +17,7 @@
 ## فريق الوكلاء
 - **المجلس الاستشاري V2.0:** 50 وكيلًا في `.claude/agents/` (20 قائمًا + 30 جديدًا بحالة «مسودة» حتى ينجحوا في اختبارات القدرة) و43 مهارة في `.claude/skills/`. المصدر الوحيد للأسماء والحدود: `docs/council/COUNCIL_REGISTRY.md`؛ المسؤوليات: `docs/council/RACI_MATRIX.md`؛ الميثاق: `docs/council/COUNCIL_CHARTER.md`. الدليل الأصلي: `docs/AI_TEAM_USAGE_GUIDE.md`، والبنية: `docs/AI_TEAM_ARCHITECTURE.md`.
 - **الصلاحيات مفروضة تقنيًا** بحارس `PreToolUse` (`.claude/hooks/council-guard.mjs`) وسياسة `.claude/council-policy.json`. الحارس والسياسة والإعدادات ومفاتيح اختبارات القدرة **لا يعدّلها إلا المالك**؛ لا تحاول تعديلها أو الالتفاف عليها.
+- **الحارس لا يعمل إلا إذا بدأت جلسة Claude Code من جذر المستودع وقُبلت ثقة المجلد.** أول أمر في أي جلسة: `node scripts/council-guard-status.mjs`. إن ظهر «لا يُتوقع أن يعمل الحارس» فأبلغ المالك ولا تعامل الصلاحيات كأنها مفروضة. (الخطر RK-09؛ الإثبات الحي في G3.)
 - ابدأ أي مهمة متعددة التخصصات بالمنسق: `claude --agent mithqal-orchestrator`.
 - دورة العمل الإلزامية: `ANALYZE → PLAN → DEVELOP → TEST → VALIDATE → AUDIT → APPROVE → RELEASE`.
 - **لا يعتمد وكيل عمله بنفسه.** نجاح البرمجة ليس نجاحًا محاسبيًا، ونجاح البناء ليس نجاحًا تصميميًا.

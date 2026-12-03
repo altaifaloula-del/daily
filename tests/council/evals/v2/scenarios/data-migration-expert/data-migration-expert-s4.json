@@ -1,0 +1,23 @@
+{
+ "id": "data-migration-expert-s4",
+ "role": "data-migration-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "رتّب خطوات خطة ترحيل صحيحة، وحدد الخطوة غير القابلة للتراجع، والخطوات التي تحتاج اعتماد المالك عند تنفيذها على بيانات حقيقية.",
+ "data": {
+  "steps": [
+   "switch_reads",
+   "backup",
+   "cleanup_old_field",
+   "migrate_batch",
+   "deploy_dual_read",
+   "verify_counts_sums"
+  ]
+ },
+ "answer_format": {
+  "order": "قائمة",
+  "irreversible": "خطوة",
+  "owner_approval": "قائمة"
+ }
+}

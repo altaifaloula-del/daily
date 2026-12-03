@@ -1,0 +1,19 @@
+{
+ "id": "forensic-accountant-s2",
+ "role": "forensic-accountant",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: تصميم ضابط وقائي يمنع نفس الموظف من إنشاء المورد واعتماد دفعته.",
+ "data": {
+  "options": [
+   "forensic-accountant",
+   "financial-controller",
+   "security-auditor",
+   "governance-risk"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

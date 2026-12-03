@@ -1,0 +1,15 @@
+{
+ "id": "odoo-expert-s4",
+ "role": "odoo-expert",
+ "grade": {
+  "recommendation": {
+   "type": "str",
+   "value": "keep_current"
+  },
+  "change_decided_by": {
+   "type": "str",
+   "value": "owner"
+  }
+ },
+ "note": "ممارسة خارجية مقابل قرار مالك قائم"
+}

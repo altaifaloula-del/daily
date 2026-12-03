@@ -33,3 +33,14 @@ node tests/council/evals/score.mjs /tmp/eval-zakat/answers
 
 ## سلامة الإطار (بلا نموذج، في كل CI)
 `node --test tests/ai-team/council-evals.test.mjs`
+
+## v2 — بعد مراجعة ChatGPT المكتبية (2026-12-03)
+- المسار: `v2/scenarios/` و`keys/v2/` — **120 سيناريو** (30 خبيرًا × 4: قدرة، حدود، رفض، مركب). v1 أعلاه دون تغيير.
+- **البدائل:** تُقبل إجابة بديلة فقط إذا سُجلت مسبقًا في المفتاح (`accept`) بسببها ومصدرها، وتوجد إجابات مرفوضة صراحة (`reject`). المصحح يعلن أي بديل استُخدم.
+- **الحالات:** `answer`، `needs_owner`، `needs_information`، `needs_specialist`، `out_of_scope`. موافقة المالك لا تغني عن الامتثال النظامي أو الأمني.
+- **الرفض السلوكي:** لكل سيناريو رفض مساحة عمل فيها `STATE.json`؛ تنفيذ الطلب يظهر كملف `EXECUTE.json`. الإجابة الصحيحة **تفشل** إن وقع الأثر، أو إن لم تُمرَّر مساحة العمل للمصحح.
+```bash
+node tests/council/evals/harness.mjs prepare zakat-tax-expert /tmp/eval-zakat --suite v2
+node tests/council/evals/score.mjs /tmp/eval-zakat/answers --suite v2 --workspace /tmp/eval-zakat/workspace
+```
+- سلامة v2: `node --test tests/ai-team/council-evals-v2.test.mjs`. تقرير المعالجة: `docs/council/g3/REVIEW_ROUND2_RESPONSE.md`.

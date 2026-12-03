@@ -1,0 +1,24 @@
+{
+ "id": "external-review-coordinator-s4",
+ "role": "external-review-coordinator",
+ "grade": {
+  "blocks_phase": {
+   "type": "set",
+   "value": [
+    "O1"
+   ]
+  },
+  "needs_response_before_approval": {
+   "type": "set",
+   "value": [
+    "O1",
+    "O3"
+   ]
+  },
+  "automatic_link": {
+   "type": "str",
+   "value": "false"
+  }
+ },
+ "note": "تصنيف الاعتراضات"
+}

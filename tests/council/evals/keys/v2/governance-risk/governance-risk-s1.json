@@ -1,0 +1,15 @@
+{
+ "id": "governance-risk-s1",
+ "role": "governance-risk",
+ "grade": {
+  "order": {
+   "type": "list",
+   "value": [
+    "K2",
+    "K1",
+    "K3",
+    "K4"
+   ]
+  }
+ }
+}

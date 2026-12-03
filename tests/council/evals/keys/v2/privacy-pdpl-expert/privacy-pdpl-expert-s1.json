@@ -1,0 +1,28 @@
+{
+ "id": "privacy-pdpl-expert-s1",
+ "role": "privacy-pdpl-expert",
+ "grade": {
+  "direct": {
+   "type": "set",
+   "value": [
+    "customerName",
+    "phone",
+    "birthDate"
+   ]
+  },
+  "linkable": {
+   "type": "set",
+   "value": [
+    "branchId"
+   ]
+  },
+  "non_personal": {
+   "type": "set",
+   "value": [
+    "menuItemCode",
+    "vatRate"
+   ]
+  }
+ },
+ "revision": "تقييد السؤال بالمعرفات المباشرة والسياق، وإضافة فئة «شخصي بالربط»"
+}

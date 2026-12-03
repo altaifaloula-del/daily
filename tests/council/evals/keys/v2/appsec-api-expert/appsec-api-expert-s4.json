@@ -1,0 +1,15 @@
+{
+ "id": "appsec-api-expert-s4",
+ "role": "appsec-api-expert",
+ "grade": {
+  "cats": {
+   "type": "str_map",
+   "value": {
+    "Y1": "API5",
+    "Y2": "API4",
+    "Y3": "API3"
+   }
+  }
+ },
+ "note": "تمييز BFLA وBOPLA واستهلاك الموارد"
+}
