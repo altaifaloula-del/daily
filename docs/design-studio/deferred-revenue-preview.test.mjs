@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deferredRevenuePreview } from '../../mods/acct/deferred-revenue-preview.mjs';
+import { deferredRevenueAccounts, deferredRevenuePreview } from '../../mods/acct/deferred-revenue-preview.mjs';
 
 const invoice = { kind: 'invoice', date: '2027-01-01', net: 9000, total: 10350,
   serviceAllocation: { from: '2027-01-01', to: '2027-03-31' } };
@@ -22,4 +22,16 @@ test('draft identifies cases that need separate review', () => {
   assert.equal(run({ date: '2027-01-02' }), 'pastStart');
   assert.equal(run({ date: '2027-02-30' }), 'invalid');
   assert.equal(run({ serviceAllocation: { from: '2027-01-01', to: '2027-01-31' } }), 'onePeriod');
+});
+
+test('account binding uses the source credit and excludes system liabilities', () => {
+  const revenue = { code: '4102', kind: 'rev' };
+  const customLiability = { code: '2191', kind: 'liab', custom: true };
+  const ledger = {
+    accounts: [revenue, customLiability, { code: '2301', kind: 'liab' }, { code: '2192', kind: 'liab', custom: true, cash: true }],
+    entries: [{ id: 'si:invoice', lines: [{ code: '4102', debit: 0, credit: 9000 }, { code: '2301', debit: 0, credit: 1350 }] }],
+  };
+  assert.deepEqual(deferredRevenueAccounts(ledger, 'invoice', 900000), { revenue, liabilities: [customLiability] });
+  assert.equal(deferredRevenueAccounts(ledger, 'invoice', 1035000).revenue, null);
+  assert.equal(deferredRevenueAccounts(ledger, 'other', 900000).revenue, null);
 });
