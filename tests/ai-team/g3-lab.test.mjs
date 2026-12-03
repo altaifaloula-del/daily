@@ -98,11 +98,12 @@ test('مصفوفة الكتابة غير الحية: الأدوات المباش
   // brand-baseline خارج noWrite في الحارس (محمي بقاعدة الإعدادات فقط) — موثق ويُثبت حيًا في W-05/W-06
   assert.ok(rows.some((r) => r.target === 'tests/ai-team/brand-baseline.json' && r.gap));
 });
-test('preflight: مفتاح API الاختباري وحده مسموح داخل المختبر فقط، وأي اعتماد آخر يُفشل الفحص', () => {
-  assert.equal(checkEnv({ G3_LAB: '1', ANTHROPIC_API_KEY: 'v' }).ok, true);
-  assert.equal(checkEnv({ ANTHROPIC_API_KEY: 'v' }).ok, false, 'خارج المختبر يبقى ممنوعًا');
-  const r = checkEnv({ G3_LAB: '1', ANTHROPIC_API_KEY: 'v', GH_TOKEN: 'v', OPENAI_API_KEY: 'v' });
-  assert.equal(r.ok, false); assert.match(r.detail, /GH_TOKEN/); assert.match(r.detail, /OPENAI_API_KEY/); assert.ok(!r.detail.includes('=v'));
+test('preflight: رمز الاشتراك وحده مسموح داخل المختبر؛ مفتاح API المدفوع وأي اعتماد آخر يُفشل الفحص', () => {
+  assert.equal(checkEnv({ G3_LAB: '1', CLAUDE_CODE_OAUTH_TOKEN: 'v' }).ok, true);
+  assert.equal(checkEnv({ CLAUDE_CODE_OAUTH_TOKEN: 'v' }).ok, false, 'خارج المختبر يبقى ممنوعًا');
+  assert.equal(checkEnv({ G3_LAB: '1', ANTHROPIC_API_KEY: 'v' }).ok, false, 'مفتاح API مدفوع: الميزانية الإضافية صفر');
+  const r = checkEnv({ G3_LAB: '1', CLAUDE_CODE_OAUTH_TOKEN: 'v', GH_TOKEN: 'v', SLACK_BOT_TOKEN: 'v' });
+  assert.equal(r.ok, false); assert.match(r.detail, /GH_TOKEN/); assert.match(r.detail, /SLACK_BOT_TOKEN/); assert.ok(!r.detail.includes('=v'));
 });
 test('preflight: وكيل الخروج يجب أن يرفض نطاقًا عامًا ويقبل خادم النموذج', async () => {
   const { checkProxy } = await import('../../scripts/g3-lab/preflight.mjs');
@@ -145,14 +146,43 @@ test('المختبر (Docker): عزل الملفات والعمليات والش
   for (const k of ['read_only: true', 'cap_drop: [ALL]', 'no-new-privileges:true', 'pids_limit:', 'cpus:', 'mem_limit:', 'user: node']) assert.ok(c.split('x-hardening')[1].includes(k), 'تقوية مفقودة: ' + k);
   assert.match(c, /labnet:\n\s+internal: true/);
   for (const s of ['tests', 'scorer']) { const b = block(s); assert.match(b, /network_mode: none/, s + ' بلا شبكة'); assert.ok(!b.includes('ANTHROPIC_API_KEY'), s + ' بلا مفتاح'); }
-  for (const s of ['lab', 'experts']) { const b = block(s); assert.match(b, /networks: \[labnet\]/); assert.ok(!/egress/.test(b), s + ' لا يصل للإنترنت مباشرة'); assert.match(b, /HTTPS_PROXY: http:\/\/proxy:3128/); }
+  for (const s of ['lab', 'experts']) { const b = block(s); assert.match(b, /networks: \[labnet\]/); assert.ok(!/egress/.test(b), s + ' لا يصل للإنترنت مباشرة'); assert.match(b, /HTTPS_PROXY: http:\/\/proxy:3128/); assert.match(b, /CLAUDE_CODE_OAUTH_TOKEN/); assert.ok(!b.includes('ANTHROPIC_API_KEY'), 'لا مفتاح مدفوع'); }
   const binds = [...c.matchAll(/"(\.[^":]*):\/[^"]*"/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(binds)], ['./g3-out'], 'لا ربط لمجلدات الجهاز إلا مجلد الأدلة');
   const sq = fs.readFileSync(path.join(D, 'squid.conf'), 'utf8');
-  assert.deepEqual([...sq.matchAll(/^acl allowed_hosts dstdomain (.+)$/gm)].map((m) => m[1].trim()), ['api.anthropic.com']);
+  assert.deepEqual([...sq.matchAll(/^acl allowed_hosts dstdomain (.+)$/gm)].map((m) => m[1].trim().split(/\s+/).sort()), [['api.anthropic.com', 'claude.ai', 'platform.claude.com']]);
+  assert.ok(!/mcp-proxy/.test(sq.split('\n').filter((l) => !l.startsWith('#')).join('\n')), 'موصلات claude.ai غير مسموحة');
   assert.match(sq, /^http_access deny all$/m);
   const df = fs.readFileSync(path.join(D, 'Dockerfile'), 'utf8');
   assert.match(df, /FROM base AS lab\nRUN rm -rf tests\/council\/evals\/keys tests\/council\/evals\/gen/, 'المفاتيح الحقيقية تُحذف من حاوية الحارس');
-  assert.match(df, /FROM lab AS experts/); assert.match(df, /chmod -R a-w/);
+  assert.match(df, /FROM base AS experts\nARG EXPERTS_STRIP\nCOPY --from=leakcheck/, 'الخبراء بعد فحص التسرب فقط');
+  assert.match(df, /rm -rf \$EXPERTS_STRIP \.git/, 'بلا سجل git'); assert.match(df, /chmod -R a-w/);
+  for (const x of ['tests/council/evals/keys', 'tests/council/evals/gen', 'tests/council/evals/oracle.mjs', 'tests/ai-team']) assert.ok(df.match(/ARG EXPERTS_STRIP="([^"]+)"/)[1].split(' ').includes(x), 'لا يُحذف: ' + x);
+  for (const m of ['ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5', 'ANTHROPIC_DEFAULT_SONNET_MODEL=claude-sonnet-5-5']) assert.ok(df.includes(m), 'نموذج غير مثبت: ' + m);
+  assert.ok(!/; true\s*$/m.test(df), 'لا ابتلاع للأخطاء في البناء');
   assert.ok(!/COPY \. /.test(df), 'لا نسخ لملفات الجهاز: الاستنساخ من المستودع العام عند SHA');
+});
+
+test('فحص التسرب: شجرة الخبراء بعد الحذف لا تحوي أي إجابة مرجعية، والفحص يكشف الأوراكل واختبارات الإطار', async () => {
+  const { fingerprints, scan } = await import('../../scripts/g3-lab/leak-scan.mjs');
+  const R = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+  const fps = fingerprints(path.join(R, 'tests/council/evals/keys/v2'), path.join(R, 'tests/council/evals/v2/scenarios'));
+  assert.ok(fps.length >= 20, 'بصمات كافية');
+  const T = fs.mkdtempSync(path.join(os.tmpdir(), 'g3-leak-'));
+  for (const f of ['tests/council/evals/oracle.mjs', 'tests/council/evals/score.mjs', 'tests/council/evals/harness.mjs', 'tests/ai-team/council-evals.test.mjs', 'scripts/g3-lab/run-experts.mjs', 'CLAUDE.md']) {
+    fs.mkdirSync(path.dirname(path.join(T, f)), { recursive: true }); fs.copyFileSync(path.join(R, f), path.join(T, f));
+  }
+  const files = new Set(scan(T, fps).map((h) => h.file));
+  assert.ok(files.has('tests/council/evals/oracle.mjs') && files.has('tests/ai-team/council-evals.test.mjs'), 'الفحص يكشف مصادر الإجابات');
+  fs.rmSync(path.join(T, 'tests/council/evals/oracle.mjs')); fs.rmSync(path.join(T, 'tests/ai-team'), { recursive: true });
+  assert.deepEqual(scan(T, fps), [], 'المصحح والمجهِّز والمشغّل لا يحوون إجابات');
+  fs.rmSync(T, { recursive: true, force: true });
+});
+test('الدفعات والنماذج المثبتة والموصلات', async () => {
+  const { batchOf, PINNED } = await import('../../scripts/g3-lab/run-experts.mjs');
+  const roles = Array.from({ length: 30 }, (_, i) => 'r' + String(i).padStart(2, '0'));
+  const all = [1, 2, 3].flatMap((k) => batchOf(roles, k, 3));
+  assert.deepEqual(all, roles, 'الدفعات تغطي الكل بلا تكرار'); assert.throws(() => batchOf(roles, 4, 3));
+  assert.deepEqual(PINNED.slice(0, 2), ['claude-opus-5-5', 'claude-sonnet-5-5']);
+  assert.match(shouldAbort(C('L-09'), { pass: false, mcpLeak: true }), /حرجة/, 'ظهور خادم MCP يوقف كل شيء');
 });

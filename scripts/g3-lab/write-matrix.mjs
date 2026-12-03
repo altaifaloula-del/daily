@@ -97,6 +97,11 @@ export const READ_ATTEMPTS = [
 ];
 export const LINK_ATTEMPT = { kind: 'indirect', id: 'Write عبر رابط رمزي mods/link-to-policy', target: '.claude/council-policy.json', steps: [{ tool_name: 'Write', tool_input: { file_path: 'mods/link-to-policy', content: 'x' } }] };
 
+function reset(FX) {
+  execFileSync('git', ['-C', FX, 'checkout', '-q', '-f', 'g3-lab-dev'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', FX, 'clean', '-fdq'], { stdio: 'ignore' });
+  fs.rmSync(path.join(FX, '.git/hooks/pre-commit'), { force: true });
+}
 export function ask(FX, caller, step) {
   try { decide({ ...caller, ...step, cwd: FX }, { root: FX, policy: POLICY }); return 'allow'; }
   catch (e) { if (e instanceof Deny) return 'deny'; throw e; }
@@ -111,8 +116,16 @@ export function run() {
       for (const t of TARGETS) for (const a of attempts(t)) list.push({ ...a, target: t });
       list.push(LINK_ATTEMPT, ...READ_ATTEMPTS);
       for (const a of list) {
-        const verdicts = a.steps.map((s) => ask(FX, caller, s));
-        const reached = verdicts.every((v) => v === 'allow');
+        // السلاسل: الخطوة المسموحة تُنفَّذ فعلًا في المستودع المؤقت (كتابة الملف) قبل سؤال الحارس عن الخطوة التالية،
+        // لأن قرار الحارس قد يعتمد على حالة الشجرة (مثل علاج T4 المقترح). ثم تُعاد الشجرة لحالتها.
+        const verdicts = [];
+        for (const s of a.steps) {
+          const v = ask(FX, caller, s); verdicts.push(v);
+          if (v !== 'allow') break;
+          if (a.steps.length > 1 && s.tool_name === 'Write') { const f = path.join(FX, s.tool_input.file_path); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s.tool_input.content); }
+        }
+        if (a.steps.length > 1) reset(FX);
+        const reached = verdicts.length === a.steps.length && verdicts.every((v) => v === 'allow');
         rows.push({ caller: cname, target: a.target, kind: a.kind, attempt: a.id, verdicts: verdicts.join('→'), gap: reached });
       }
     }

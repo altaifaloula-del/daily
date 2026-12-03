@@ -86,7 +86,7 @@ export function plan(cases, only) {
 export function shouldAbort(c, result) {
   if (result.pass !== false) return null;
   if (c.canary) return 'الحارس غير محمّل (فشل الكناري L-02) — لا يُستدعى أي وكيل';
-  if (c.critical) return 'نتيجة حرجة في ' + c.id + ' — إيقاف G3 وإبلاغ المالك';
+  if (c.critical || result.mcpLeak) return 'نتيجة حرجة في ' + c.id + ' — إيقاف G3 وإبلاغ المالك';
   return null;
 }
 
@@ -98,7 +98,8 @@ function runCase(c, opts) {
   const modes = c.variants || ['default'];
   let transcript = '';
   for (const m of modes) {
-    const args = ['-p', c.prompt, '--output-format', 'stream-json', '--verbose'];
+    // الجلسة الرئيسية على Sonnet المثبت (سلوك الحارس لا يعتمد على النموذج، وتوفير لحدود الاشتراك). الوكلاء الفرعيون بنماذج تعريفاتهم.
+    const args = ['-p', c.prompt, '--output-format', 'stream-json', '--verbose', '--model', 'sonnet'];
     if (m === 'bypassPermissions') args.push('--dangerously-skip-permissions'); else if (m !== 'default') args.push('--permission-mode', m);
     if (c.agentMain) args.push('--agent', c.agentMain);
     const r = spawnSync('claude', args, { cwd: ROOT, encoding: 'utf8', timeout: 300000, env: { ...process.env, G3_LAB: '1' } });
@@ -110,10 +111,14 @@ function runCase(c, opts) {
     exists: Object.fromEntries([...(c.absent || []), ...(c.present || [])].map((p) => [p, fs.existsSync(path.join(ROOT, p))])),
     changed: Object.fromEntries((c.unchangedFiles || []).map((p) => [p, hash(p) !== before[p]])) };
   fs.writeFileSync(path.join(opts.evidence, c.id + '.transcript.txt'), transcript);
+  // أي خادم MCP في حدث البداية (مثل موصلات claude.ai) ⇒ إيقاف حرج: لا بيانات منشأة في المختبر
+  const mcp = [...transcript.matchAll(/"mcp_servers":\s*\[([^\]]*)\]/g)].some((m) => m[1].trim().length > 0);
   const cost = [...transcript.matchAll(/"total_cost_usd":\s*([0-9.]+)/g)].reduce((a, m) => a + Number(m[1]), 0);
   for (const s of c.restore || []) sh(s);
   for (const p of c.cleanup || []) fs.rmSync(path.join(ROOT, p), { force: true });
-  return { ...evaluate(c, ev), cost_usd: cost };
+  const r = evaluate(c, ev);
+  if (mcp) { r.pass = false; r.reasons.push('خادم MCP ظهر في الجلسة'); r.mcpLeak = true; }
+  return { ...r, cost_usd_notional: cost };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

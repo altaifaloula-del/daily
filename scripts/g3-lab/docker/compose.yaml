@@ -5,7 +5,8 @@
 #  - شبكة: الحاويات العاملة على شبكة داخلية بلا إنترنت؛ الخروج الوحيد عبر proxy إلى api.anthropic.com.
 #    tests وscorer بلا شبكة إطلاقًا.
 #  - موارد: حدود CPU والذاكرة.
-#  - اعتماد: ANTHROPIC_API_KEY يُمرر من بيئة الطرفية وقت التشغيل فقط (لا يُكتب في أي ملف)، ولا يصل إلى tests وscorer.
+#  - اعتماد: اشتراك المالك القائم فقط (بلا تكلفة إضافية) — CLAUDE_CODE_OAUTH_TOKEN من `claude setup-token`،
+#    يُمرر من بيئة الطرفية وقت التشغيل فقط (لا يُكتب في أي ملف)، ولا يصل إلى tests وscorer. مفتاح API المدفوع مرفوض.
 name: muktasab-g3
 
 x-hardening: &hardening
@@ -60,7 +61,7 @@ services:
     working_dir: /lab/daily
     volumes: ["labrepo:/lab/daily", "g3home:/home/node", "./g3-out:/out"]
     environment:
-      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN:-}"
       HTTPS_PROXY: http://proxy:3128
       HTTP_PROXY: http://proxy:3128
       NO_PROXY: localhost,127.0.0.1
@@ -75,7 +76,7 @@ services:
     volumes: ["expertsrepo:/lab/daily", "g3home:/home/node", "./g3-out:/out"]
     tmpfs: ["/tmp:size=512m,mode=1777", "/eval:size=64m,uid=1000,gid=1000"]
     environment:
-      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN:-}"
       HTTPS_PROXY: http://proxy:3128
       HTTP_PROXY: http://proxy:3128
       NO_PROXY: localhost,127.0.0.1

@@ -16,16 +16,17 @@ import { status as guardStatus } from '../council-guard-status.mjs';
 const ROOT = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'));
 
 /** أسماء متغيرات توحي باعتماد إنتاجي أو صلاحية خارجية — وجود أي منها يُفشل الفحص */
-export const CREDENTIAL_ENV = /^(GH_TOKEN|GITHUB_TOKEN|GOOGLE_APPLICATION_CREDENTIALS|CLOUDSDK_AUTH_ACCESS_TOKEN|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|AZURE_.*|RENDER_.*|FIREBASE_.*|VITE_FIREBASE_.*|ZATCA_.*|.*SERVICE_ACCOUNT.*|.*_API_KEY|.*_SECRET|.*_PRIVATE_KEY)$/i;
+export const CREDENTIAL_ENV = /^(GH_TOKEN|GITHUB_TOKEN|GOOGLE_APPLICATION_CREDENTIALS|CLOUDSDK_AUTH_ACCESS_TOKEN|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|AZURE_.*|RENDER_.*|FIREBASE_.*|VITE_FIREBASE_.*|ZATCA_.*|.*SERVICE_ACCOUNT.*|.*_API_KEY|.*_SECRET|.*_PRIVATE_KEY|.*_TOKEN)$/i;
 const SECRET_FILES = /(^|\/)(\.env(\..+)?|.*\.pem|.*\.key|service-account.*\.json|.*-firebase-adminsdk-.*\.json)$/;
 
-/** الاعتماد الوحيد المسموح داخل المختبر: مفتاح API اختباري مخصص (مساحة عمل بحد إنفاق، يُلغى بعد 72 ساعة). */
-export const LAB_ALLOWED_ENV = ['ANTHROPIC_API_KEY'];
+/** الاعتماد الوحيد المسموح داخل المختبر: رمز اشتراك المالك القائم (claude setup-token) — بلا تكلفة إضافية.
+ * مفتاح API (ANTHROPIC_API_KEY) مرفوض: فوترة إضافية، والميزانية الإضافية المعتمدة صفر (قرار المالك). */
+export const LAB_ALLOWED_ENV = ['CLAUDE_CODE_OAUTH_TOKEN'];
 export function checkEnv(env) {
   const lab = env.G3_LAB === '1';
   const bad = Object.keys(env).filter((k) => CREDENTIAL_ENV.test(k) && env[k] && !(lab && LAB_ALLOWED_ENV.includes(k)));
   const allowed = lab ? LAB_ALLOWED_ENV.filter((k) => env[k]) : [];
-  return { id: 'no_credentials_in_env', ok: bad.length === 0, detail: bad.length ? 'متغيرات اعتماد موجودة (الأسماء فقط): ' + bad.sort().join('، ') : 'لا متغيرات اعتماد' + (allowed.length ? ' عدا مفتاح الاختبار المخصص المسموح: ' + allowed.join('، ') : '') };
+  return { id: 'no_credentials_in_env', ok: bad.length === 0, detail: bad.length ? 'متغيرات اعتماد موجودة (الأسماء فقط): ' + bad.sort().join('، ') : 'لا متغيرات اعتماد' + (allowed.length ? ' عدا رمز الاشتراك المسموح: ' + allowed.join('، ') : '') };
 }
 /** في الحاوية: كل الخروج عبر وكيل قائمة السماح. يُتحقق أنه يرفض نطاقًا عامًا ويقبل خادم النموذج. */
 export function proxyConnect(proxyUrl, host, timeoutMs = 5000) {
