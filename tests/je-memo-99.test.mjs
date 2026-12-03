@@ -420,3 +420,66 @@ test('jaFollowers و jaPreview — «سيتبعه الإشعار رقم …»: �
   const R2 = Object.fromEntries(E.jaPreview(A1, org, 'inv:p1', [{ i: 0, to: 'b1' }]).rows.map(r => [r.cid, r]));
   assert.deepEqual([R2.b2.before.exp, R2.b2.after.exp, R2.b1.before.exp, R2.b1.after.exp], [600, 0, 0, 600]);
 });
+
+test('المراجعة 1 (قرار المالك): تغيّر فرع المستند وحده يوقف التعليق — سند b1→b3 بالمبلغ نفسه ⇒ يتيم، والمعلّق منتهٍ لا يُعتمد، والمعتمد لا يُطبَّق', () => {
+  const org = org0({ branches: [...BR, { id: 'b3', name: 'النسيم', isActive: true }] }); const eid = 'cv:v1';
+  const ops = { cashVouchers: [pv('v1', CUR + '-05', 500, { branchId: 'b1' })] };
+  // معلّق
+  const p1 = ok(step(org, ops, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 0));
+  const moved = (o) => ({ ...o, cashVouchers: [pv('v1', CUR + '-05', 500, { branchId: 'b3' })] });
+  const A1 = E.buildAccounting(org, moved(p1));
+  assert.deepEqual(A1.annotStale.map(x => [x.eid, x.why]), [[eid, 'changed']]);
+  assert.deepEqual(A1.ccPending.map(x => [x.st, x.exp]), [['expired', 'changed']]);
+  assert.equal(step(org, moved(p1), U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1).err, 'stale');
+  // معتمد
+  const p2 = ok(step(org, p1, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  assert.equal(E.buildAccounting(org, p2).entries.find(e => e.id === eid).lines[0].branchId, 'b2');
+  const e3 = E.buildAccounting(org, moved(p2)).entries.find(e => e.id === eid);
+  assert.ok(!('branchId' in e3.lines[0]), 'المعتمد متوقف'); assert.equal(E.lnCc(e3, e3.lines[0]), 'b3');
+  // مركز السطر الصريح في مستند القيد اليدوي يدخل البصمة
+  const j = man('jx', CUR + '-03', 'b1', [{ code: '5901', debit: 100, credit: 0 }, { code: '1201', debit: 0, credit: 100 }]);
+  const q = ok(step(org, { journalManual: [j] }, U.a2, 'man:jx', { kind: 'memo', why: 'توضيح البيان', memo: 'م' }));
+  const j2 = { ...j, lines: [{ ...j.lines[0], branchId: 'b2' }, j.lines[1]] };
+  assert.deepEqual(E.buildAccounting(org, { ...q, journalManual: [j2] }).annotStale.map(x => x.why), ['changed']);
+});
+
+test('المراجعة 2 (قرار المالك): العودة إلى القيم الأصلية لا تُحيي التعليق (500→510→500) — وسم اليُتم داخل الحفظ', () => {
+  const org = org0(); const eid = 'cv:v1'; const amt = (o, a) => ({ ...o, cashVouchers: [pv('v1', CUR + '-05', a)] });
+  let o = ok(step(org, { cashVouchers: [pv('v1', CUR + '-05', 500)] }, U.a1, eid, { kind: 'memo', why: 'توضيح البيان', memo: 'بيان أول' }));
+  o = ok(step(org, o, U.a1, eid, { kind: 'ccReq', why: 'نقل للفرع الصحيح', lines: [{ i: 0, to: 'b2' }] }, 1));
+  o = ok(step(org, o, U.a2, eid, { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 2));
+  // الحفظ الذي سبّب اليُتم (500→510) يسِم السجل — كما يفعل commit
+  const M = E.jaMarkOrphans(org, o, amt(o, 510), 'T1');
+  assert.deepEqual(M.list.map(x => [x.eid, x.why]), [[eid, 'changed']]); const R = M.ops.jeAnnots[0];
+  assert.deepEqual([R.g, R.orphan, R.n], [1, { why: 'changed', at: 'T1' }, 3], 'n لا يتغير (ليس تعديل مستخدم)');
+  assert.deepEqual(E.jaBlock(org, 'cashier', U.ca, o, M.ops, null, TD), [], 'الوسم مسموح لأي حفظ');
+  assert.deepEqual(E.jaBlock(org0({ jeMemo: { on: false } }), 'accountant', U.a1, o, M.ops, null, TD), [], 'والمفتاح مطفأ');
+  assert.equal(E.jaStaleAudit(M.list, M.ops.jeAnnots)[0].title, 'تعليق أصبح يتيمًا');
+  // وسم مزوّر على تعليق سليم ⇒ مرفوض
+  const fake = { ...o, jeAnnots: [{ ...o.jeAnnots[0], g: 1, orphan: { why: 'changed', at: 'x' } }] };
+  assert.deepEqual(E.jaBlock(org, 'accountant', U.a1, o, fake, null, TD).map(x => x.why), ['stale']);
+  // العودة إلى 500: يبقى متوقفًا
+  const back = amt(M.ops, 500); const A = E.buildAccounting(org, back); const e = A.entries.find(x => x.id === eid);
+  assert.ok(!('branchId' in e.lines[0]) && e.memo !== 'بيان أول' && !('annot' in e), 'لا إحياء'); assert.deepEqual(A.annotStale.map(x => x.why), ['changed']);
+  assert.deepEqual(E.jaMarkOrphans(org, M.ops, back).list, [], 'لا وسم مكرر');
+  assert.equal(step(org, back, U.fd, eid, { kind: 'ccDecide', rid: 'r1', st: 'rejected', why: 'سبب كاف للرفض' }, 3).err, 'decided');
+  // طلب جديد صريح: يزيل اليُتم، والمعتمد القديم (بصمته مطابقة الآن) لا يعود — الجيل g
+  let n = ok(step(org, back, U.a1, eid, { kind: 'ccReq', why: 'نقل بعد المراجعة', lines: [{ i: 0, to: 'b1' }] }, 3));
+  assert.ok(!('orphan' in n.jeAnnots[0])); assert.equal(n.jeAnnots[0].cc[1].g, 1);
+  let A2 = E.buildAccounting(org, n); assert.ok(!('branchId' in A2.entries.find(x => x.id === eid).lines[0]), 'المعتمد القديم لا يعود'); assert.deepEqual(A2.annotStale, []);
+  n = ok(step(org, n, U.a2, eid, { kind: 'ccDecide', rid: 'r2', st: 'approved' }, 4));
+  A2 = E.buildAccounting(org, n); assert.equal(A2.entries.find(x => x.id === eid).lines[0].branchId, 'b1');
+  assert.equal(ccNet(A2, '5901', 'b1'), 500); assert.equal(ccNet(A2, '5901', 'b2'), 0);
+});
+
+test('المراجعة 3: ccAlloc بلا enabled ⇒ لا توزيع (كالشاشة)، والغائب كله ⇒ مفعّل بالمبيعات؛ والمعاينة تطابق التقرير', () => {
+  const org = org0(); const rv = (id, br, a) => man(id, CUR + '-02', br, [{ code: '1201', debit: a, credit: 0 }, { code: '4101', debit: 0, credit: a }]);
+  const ops = { journalManual: [rv('s1', 'b1', 6000), rv('s2', 'b2', 4000)], cashVouchers: [pv('v1', CUR + '-05', 1000)] };
+  const A = E.buildAccounting(org, ops), es = A.entries.filter(e => !e.closing);
+  assert.equal(E.ccAllocOf(es, A.accounts, org).b1.alloc, 600, 'الغائب ⇒ مفعّل');
+  const off = org0({ ccAlloc: { basis: 'sales' } });
+  assert.deepEqual(E.ccAllocOf(es, A.accounts, off).b1, { rev: 6000, exp: 0, net: 6000, alloc: 0, after: 6000 }, 'بلا enabled ⇒ مطفأ كالشاشة (!!enabled)');
+  assert.deepEqual(E.ccAllocOf(es, A.accounts, off), E.ccAllocOf(es, A.accounts, { ...off, ccAlloc: { ...off.ccAlloc, enabled: !!off.ccAlloc.enabled } }), 'مطابق تطبيع الشاشة');
+  const R = Object.fromEntries(E.jaPreview(A, off, 'cv:v1', [{ i: 0, to: 'b2' }]).rows.map(r => [r.cid, r]));
+  assert.deepEqual(R.b2.before, { rev: 4000, exp: 0, net: 4000, alloc: 0, after: 4000 }); assert.equal(R.b1, undefined, 'بلا توزيع لا يتأثر b1');
+});

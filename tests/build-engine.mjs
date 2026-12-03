@@ -93,7 +93,7 @@ export const ENGINE_EXPORTS = ['invDelUnlink', 'invDelUnlinkTxt', 'invHasStockLi
   // v56.98 — البيان ومركز التكلفة لكل سطر (المرحلة 1)
   'CC_HQ', 'CC_EXCL', 'ccExcluded', 'jeMemoOf', 'lnCc', 'jeDesc', 'ccKey', 'memoClean', 'piiMask', 'memoFix', 'jeEffLines', 'jeRevLines', 'ccInherit', 'ccAggOf', 'ccShiftOf', 'lnCcPL', 'budActualOf',
   // v56.99 — المرحلة 2: تعليقات القيود بعد الترحيل (jeAnnots) والاعتماد والحارس
-  'JA_EDIT_KIND', 'JA_FIN_ROLE', 'JA_FIN_APPR', 'JA_T', 'JA_MSG', 'jaId', 'jaLineK', 'jaEk', 'jaWin', 'jaCtx', 'jaCtxA', 'jaLineOk', 'jaToOk', 'jaCreatorOf', 'jaApply', 'jaCcBadge', 'jaCcBadgeTxt', 'jaLockExpiredAudit', 'jaPendIn', 'jaLockWarn', 'jaCanEdit', 'jaCcName', 'jaAuditOf', 'jaNewStale', 'jaStaleAudit', 'jaPut', 'jaBlock', 'jaBlockMsg', 'jaHealth', 'ccLinksOf', 'ccAllocOf', 'jaFollowers', 'jaPreview'];
+  'JA_EDIT_KIND', 'JA_FIN_ROLE', 'JA_FIN_APPR', 'JA_T', 'JA_MSG', 'jaId', 'jaLineK', 'jaEk', 'jaWin', 'jaCtx', 'jaCtxA', 'jaLineOk', 'jaToOk', 'jaCreatorOf', 'jaApply', 'jaCcBadge', 'jaCcBadgeTxt', 'jaLockExpiredAudit', 'jaPendIn', 'jaLockWarn', 'jaCanEdit', 'jaCcName', 'jaAuditOf', 'jaNewStale', 'jaMarkOrphans', 'jaStaleAudit', 'jaPut', 'jaBlock', 'jaBlockMsg', 'jaHealth', 'ccLinksOf', 'ccAllocOf', 'jaFollowers', 'jaPreview'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

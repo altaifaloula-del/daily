@@ -1220,7 +1220,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       rec.replaces = orig.id;
       const rev = orig.status === 'posted' ? { id: uid('jm'), date: rec.date, title: 'عكس للتصحيح: ' + (orig.title || 'قيد يدوي'), reverses: orig.id, opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
         status: rec.status, ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}), ...revDims(orig), lines: revLines(orig.lines, orig) } : null;
-      const ok = await commit(d => ({ ...d, journalManual: [...(rev ? [rec, rev] : [rec]), ...(d.journalManual || []).filter(x => rev || !(x.id === orig.id && x.status === 'pending'))] }), {
+      const ok = await commit(d => ({ ...d, journalManual: [...(rev ? [rec, { ...rev, lines: revLinesAt(d, orig) }] : [rec]), ...(d.journalManual || []).filter(x => rev || !(x.id === orig.id && x.status === 'pending'))] }), {
         actionType: 'update', targetType: 'journal_entry', targetId: orig.id + ' → ' + rec.id, need: 'post', perm: { kind: 'je', rec: orig },
         title: orig.status === 'posted' ? 'صحّح قيدًا مرحّلًا (عكس + قيد مصحّح)' : 'عدّل قيدًا قبل اعتماده', details: (orig.title || '') + ' · ' + money(sum(orig.lines, l => l.debit)) + ' ← ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' });
       if (ok === false) return;
@@ -1268,7 +1268,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const rec = { id: uid('jm'), date: d0, title: 'عكس: ' + (j.title || 'قيد يدوي'), reverses: j.id, opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}),
       ...revDims(j), lines: revLines(j.lines, j) };
-    const ok = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post',
+    const ok = await commit(d => ({ ...d, journalManual: [{ ...rec, lines: revLinesAt(d, j) }, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post',
       title: 'عكس قيدًا يدويًا' + (direct ? '' : ' (بانتظار الاعتماد)'), details: (j.title || '') + ' · ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' });
     if (ok) say(direct ? 'سُجّل القيد العكسي ✓' : 'أُرسل القيد العكسي للاعتماد ✓');
   };
@@ -1513,6 +1513,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   // v56.27 (E4 — مراجعة رئيس المحاسبين): القيد العكسي يحمل أبعاد الأصل (الفرع والمشروع على القيد، والمشروع والقسم على كل سطر) فيصفّرها
   // v56.98 (§5.5): السطور المعكوسة من القيد الفعّال في المحرك فتحمل المركز الصريح والبيان (jeEffLines) — والقديم بلا الحقلين كما هو
   const revLines = (ls, j) => jeRevLines(j ? jeEffLines(A, j) : ls);
+  // v56.99 (المراجعة المحاسبية 4): داخل دالة الحفظ من أحدث نسخة d — طلب مركز اعتُمد على جهاز آخر بعد فتح الشاشة يُحمل في العكس.
+  //   بلا jeAnnots في d فالقيد الفعّال = المستند نفسه (القيد المرحّل ثابت) فلا حاجة لإعادة بناء المحرك
+  const revLinesAt = (d, j) => { const jj = ((d && d.journalManual) || []).find(x => x.id === j.id) || j;
+    return jeRevLines(jeEffLines(((d && d.jeAnnots) || []).length ? buildAccounting(org, d) : A, jj)); };
   const revDims = (o) => ({ ...(o.branchId ? { branchId: o.branchId } : {}), ...(o.projectId ? { projectId: o.projectId } : {}) });
   // v56.24 (G2 المرحلة 2): مع شريط التحكم تنتقل مرشحات الفترة/الفرع من داخل البطاقة إلى الشريط (مرة واحدة، لا تكرار)
   const ctlOn = ctlBarOn(org);
