@@ -369,3 +369,54 @@ test('ت7ب (بالطلب المعتمد) — فاتورة مورد 5901 بـ1,0
   assert.equal(A.entries.find(e => e.id === 'inv:n1').lines.find(l => l.code === '5901').branchId, 'b2', 'الإرث حي من القيد الفعّال');
   assert.equal(A.balanced, true);
 });
+
+test('jaPreview (§11.1) — صافي الفرع بعد التحميل قبل/بعد بأرقام محسوبة يدويًا: نقل مصروف المركز الرئيسي 1,000.00 إلى b2', () => {
+  // المبيعات: b1 = 6,000.00، b2 = 4,000.00 ⇒ النسب 60% / 40%. مصروف المركز 1,000.00 ⇒ التحميل b1 600.00، b2 400.00
+  const org = org0(); const rv = (id, br, amt) => man(id, CUR + '-02', br, [{ code: '1201', debit: amt, credit: 0 }, { code: '4101', debit: 0, credit: amt }]);
+  const ops = { journalManual: [rv('s1', 'b1', 6000), rv('s2', 'b2', 4000)], cashVouchers: [pv('v1', CUR + '-05', 1000)] };
+  const A = E.buildAccounting(org, ops); const snap = JSON.stringify(A);
+  const P = E.jaPreview(A, org, 'cv:v1', [{ i: 0, to: 'b2' }]);
+  assert.equal(JSON.stringify(A), snap, 'نقية: لا تعدّل A');
+  assert.equal(P.from, CUR + '-01'); assert.equal(P.to, CUR + '-31');
+  const R = Object.fromEntries(P.rows.map(r => [r.cid, r]));
+  assert.deepEqual(Object.keys(R).sort(), ['b1', 'b2', 'central']);
+  assert.deepEqual(R.b1.before, { rev: 6000, exp: 0, net: 6000, alloc: 600, after: 5400 });
+  assert.deepEqual(R.b1.after, { rev: 6000, exp: 0, net: 6000, alloc: 0, after: 6000 }, 'أثر مزدوج: لم يعد للمركز مصروف يُحمَّل');
+  assert.deepEqual(R.b2.before, { rev: 4000, exp: 0, net: 4000, alloc: 400, after: 3600 });
+  assert.deepEqual(R.b2.after, { rev: 4000, exp: 1000, net: 3000, alloc: 0, after: 3000 });
+  assert.deepEqual(R.central.before, { rev: 0, exp: 1000, net: -1000, alloc: 1000, after: 0 });
+  assert.deepEqual(R.central.after, { rev: 0, exp: 0, net: 0, alloc: 0, after: 0 });
+  assert.equal(R.b2.name, 'الملز'); assert.equal(R.central.name, 'المركز الرئيسي');
+  // Σ صافي بعد التحميل محفوظ = 9,000.00 قبل وبعد
+  const tot = (k) => P.rows.reduce((t, r) => t + r[k].after, 0); assert.equal(tot('before'), 9000); assert.equal(tot('after'), 9000);
+  // نقل إيراد يغيّر نسب التوزيع: 1,000.00 من مبيعات b1 إلى b2 ⇒ 50% / 50% ⇒ التحميل 500.00 لكل فرع
+  const Q2 = E.jaPreview(E.buildAccounting(org, { ...ops, journalManual: [man('s1', CUR + '-02', 'b1', [{ code: '1201', debit: 6000, credit: 0 }, { code: '4101', debit: 0, credit: 5000 }, { code: '4101', debit: 0, credit: 1000 }]), rv('s2', 'b2', 4000)] }), org, 'man:s1', [{ i: 2, to: 'b2' }]);
+  const W = Object.fromEntries(Q2.rows.map(r => [r.cid, r]));
+  assert.deepEqual(W.b1.after, { rev: 5000, exp: 0, net: 5000, alloc: 500, after: 4500 }); assert.deepEqual(W.b2.after, { rev: 5000, exp: 0, net: 5000, alloc: 500, after: 4500 });
+  assert.equal(W.central, undefined, 'المركز لم يتغير');
+  // الأساس اليدوي (70/30): نقل المصروف إلى b1 ⇒ لا تحميل
+  const M = Object.fromEntries(E.jaPreview(A, org0({ ccAlloc: { enabled: true, basis: 'manual', manual: { b1: 70, b2: 30 } } }), 'cv:v1', [{ i: 0, to: 'b1' }]).rows.map(r => [r.cid, r]));
+  assert.deepEqual([M.b1.before.alloc, M.b1.before.after, M.b1.after.after, M.b2.before.after, M.b2.after.after], [700, 5300, 5000, 3700, 4000]);
+  assert.equal(E.jaPreview(A, org, 'cv:none', []), null);
+});
+
+test('jaFollowers و jaPreview — «سيتبعه الإشعار رقم …»: الإشعار يرث المركز الجديد حيًّا (§5.5)', () => {
+  const org = org0(); const inv = { id: 'p1', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'F-1', amount: 1000, date: CUR + '-04', branchId: 'b1', accCode: '5901', by: U.vc.name, byId: U.vc.id };
+  const cn = { id: 'n1', creditNote: true, supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'CN-1', amount: -400, date: CUR + '-06', branchId: 'b1', appliesTo: 'p1', accCode: '5901' };
+  let o = { invoices: [inv, cn] };
+  const A0 = E.buildAccounting(org, o); assert.equal(JSON.stringify(A0), JSON.stringify(JSON.parse(JSON.stringify(A0))), '_ccLinks غير قابلة للعدّ');
+  assert.ok(!Object.keys(A0).includes('_ccLinks'));
+  const F = E.jaFollowers(A0, 'inv:p1'); const nE = A0.entries.find(e => e.id === 'inv:n1');
+  assert.deepEqual(F.map(f => [f.id, f.no, f.ref]), [['inv:n1', nE.no, 'CN-1']]); assert.deepEqual(F[0].lines, [{ i: 1, code: '5901', cc: 'b1' }]);
+  assert.deepEqual(E.jaFollowers(A0, 'inv:n1'), []); assert.deepEqual(E.jaFollowers({ ...A0 }, 'inv:p1', o).map(f => f.id), ['inv:n1'], 'نسخة منشورة + ops');
+  // قبل أي طلب: نقل الفاتورة إلى b2 ⇒ الإشعار يتبعها: b1 مصروف 600.00 ⇒ 0، وb2 0 ⇒ 600.00 (لا 1,000.00 و−400.00)
+  const P = E.jaPreview(A0, org, 'inv:p1', [{ i: 0, to: 'b2' }]); const R = Object.fromEntries(P.rows.map(r => [r.cid, r]));
+  assert.deepEqual(P.followers, ['inv:n1']);
+  assert.deepEqual([R.b1.before.exp, R.b1.after.exp, R.b2.before.exp, R.b2.after.exp], [600, 0, 0, 600]);
+  // بعد اعتماد النقل إلى b2: الإرجاع إلى b1 ⇒ الإشعار الموروث b2 يعود معها
+  o = ok(step(org, o, U.a1, 'inv:p1', { kind: 'ccReq', why: 'الصيانة تخص الملز', lines: [{ i: 0, to: 'b2' }] }, 0));
+  o = ok(step(org, o, U.a2, 'inv:p1', { kind: 'ccDecide', rid: 'r1', st: 'approved' }, 1));
+  const A1 = E.buildAccounting(org, o); assert.equal(E.jaFollowers(A1, 'inv:p1')[0].lines[0].cc, 'b2');
+  const R2 = Object.fromEntries(E.jaPreview(A1, org, 'inv:p1', [{ i: 0, to: 'b1' }]).rows.map(r => [r.cid, r]));
+  assert.deepEqual([R2.b2.before.exp, R2.b2.after.exp, R2.b1.before.exp, R2.b1.after.exp], [600, 0, 0, 600]);
+});

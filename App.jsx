@@ -3257,10 +3257,15 @@ const jeRevLines = (ls) => (ls || []).map(l => ({ code: l.code, debit: Number(l.
 /** §5.5 — وراثة مركز الإشعار من المركز الصريح لسطر الأصل الفعّال (مورد appliesTo، مبيعات refId). لا يمس البيانات القديمة:
     سطر الإشعار إيراد/مصروف بلا مركز صريح، وفي الأصل سطر على الحساب نفسه (4103 كـ4102) بمركز صريح، وكل سطور الأصل على
     ذلك الحساب بمركز واحد (وإلا لا وراثة + تنبيه)، ولا يُكتب إن ساوى الموروث مركز الإشعار. يعيد { entries, warn } دون تعديل المدخل. */
-function ccInherit(entries, ops, kindOf) {
+/** روابط الإشعار بأصله (§5.5): معرّف قيد الإشعار ⇒ { o: معرّف قيد الأصل، si: إشعار مبيعات } */
+function ccLinksOf(ops) {
   const link = {};
   ((ops && ops.invoices) || []).forEach(i => { if (i && i.appliesTo && (Number(i.amount) || 0) < 0) link['inv:' + i.id] = { o: 'inv:' + i.appliesTo, si: false }; });
   ((ops && ops.salesInvoices) || []).forEach(x => { if (x && x.refId && (x.kind === 'credit' || x.kind === 'debit')) link['si:' + x.id] = { o: 'si:' + x.refId, si: true }; });
+  return link;
+}
+function ccInherit(entries, ops, kindOf) {
+  const link = ccLinksOf(ops);
   const warn = []; if (!Object.keys(link).length) return { entries, warn };
   const byId = {}; (entries || []).forEach(e => { byId[e.id] = e; });
   const out = (entries || []).map(e => {
@@ -3678,7 +3683,64 @@ function jaHealth(ops, audit, A, coreBytes) {
   const pct = coreBytes > 0 ? Math.round(bytes / coreBytes * 1000) / 10 : null;
   return { rows, bad: rows.filter(r => r.logs !== r.n), noApprLog: rows.filter(r => r.noApprLog.length), orphans: (A && A.annotStale) || [], kb, pct, warn: pct != null && pct > 5 };
 }
-export { JA_EDIT_KIND, JA_FIN_ROLE, JA_FIN_APPR, JA_T, JA_MSG, jaId, jaLineK, jaEk, jaWin, jaCtx, jaCtxA, jaLineOk, jaToOk, jaCreatorOf, jaApply, jaCcBadge, jaCcBadgeTxt, jaLockExpiredAudit, jaPendIn, jaLockWarn, jaCanEdit, jaCcName, jaAuditOf, jaNewStale, jaStaleAudit, jaPut, jaBlock, jaBlockMsg, jaHealth };
+/* v56.99 (§11.1، قرار المالك 2026-12-03) — «سيتبعه الإشعار رقم …» و«صافي الفرع بعد التحميل قبل/بعد» في نافذة طلب المركز */
+/** توزيع مصروفات المركز الرئيسي على الفروع (تقريري، لا يولّد قيودًا) — منقول حرفيًا من تقرير مراكز التكلفة (Accounting.jsx «v8.3»):
+    الأساس org.ccAlloc (الافتراضي: مفعّل بنسبة المبيعات)، والفرع الأخير يأخذ باقي التقريب. يعيد لكل مركز rev وexp وnet، وalloc للفروع،
+    وafter = صافي الفرع بعد التحميل (net − alloc)، وللمركز الرئيسي after = net + المحمَّل على الفروع (الباقي غير الموزّع) */
+function ccAllocOf(entries, accounts, org) {
+  const r2 = (n) => Math.round(n * 100) / 100, bs = (org && org.branches) || [];
+  const { m } = ccAggOf(entries, bs.map(b => b.id)); const cids = [...bs.map(b => b.id), CC_HQ, '_unk'];
+  const S = {}; cids.forEach(c => { S[c] = { rev: 0, exp: 0 }; });
+  ((accounts || []).filter(a => a.kind === 'rev' || a.kind === 'exp')).forEach(a => { const x = m[a.code] || {};
+    cids.forEach(c => { const y = x[c]; if (!y) return; S[c][a.kind] = r2(S[c][a.kind] + r2(a.kind === 'rev' ? y.credit - y.debit : y.debit - y.credit)); }); });
+  const cfg = (org && org.ccAlloc) || { enabled: true, basis: 'sales' }, basis = cfg.basis || 'sales', man = cfg.manual || {};
+  const centralExp = S[CC_HQ].exp, alloc = {};
+  const totRev = r2(bs.reduce((t, b) => t + S[b.id].rev, 0)), manTot = Math.round(bs.reduce((t, b) => t + (Number(man[b.id]) || 0), 0) * 10) / 10;
+  if (cfg.enabled !== false && centralExp > 0) {
+    let acc = 0;
+    if (basis === 'manual') bs.forEach((b, i) => { let v = Math.round(centralExp * (Number(man[b.id]) || 0)) / 100; if (Math.abs(manTot - 100) < 0.05 && i === bs.length - 1) v = r2(centralExp - acc); alloc[b.id] = v; acc = r2(acc + v); });
+    else if (totRev > 0) bs.forEach((b, i) => { const v = i === bs.length - 1 ? r2(centralExp - acc) : r2(centralExp * (S[b.id].rev / totRev)); alloc[b.id] = v; acc = r2(acc + v); });
+  }
+  const allocTot = r2(bs.reduce((t, b) => t + (alloc[b.id] || 0), 0)), out = {};
+  cids.forEach(c => { const net = r2(S[c].rev - S[c].exp), al = c === CC_HQ ? allocTot : c === '_unk' ? 0 : (alloc[c] || 0);
+    out[c] = { rev: S[c].rev, exp: S[c].exp, net, alloc: al, after: r2(c === CC_HQ ? net + al : net - al) }; });
+  return out;
+}
+/** §5.5 — الإشعارات التابعة لقيد (مورد appliesTo، مبيعات refId) من A._ccLinks: [{ id, no, ref, date, title, lines: [{ i, code, cc }] }]
+    lines = سطور الإيراد/المصروف في الإشعار ومركزها الفعّال الآن. ops اختياري إن فقد A الروابط (نسخة منشورة {...A}) */
+function jaFollowers(A, eid, ops) {
+  const link = (A && A._ccLinks) || (ops ? ccLinksOf(ops) : {}), K = {}; ((A && A.accounts) || []).forEach(a => { K[a.code] = a.kind; });
+  return ((A && A.entries) || []).filter(e => link[e.id] && link[e.id].o === String(eid)).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.no || '').localeCompare(String(b.no || '')))
+    .map(e => ({ id: e.id, no: e.no || '', ref: e.ref || '', date: e.date || '', title: e.title || '', lines: (e.lines || []).map((l, i) => ({ i, code: String(l.code), kd: K[l.code] })).filter(x => x.kd === 'rev' || x.kd === 'exp').map(x => ({ i: x.i, code: x.code, cc: lnCc(e, e.lines[x.i]) || CC_HQ })) }));
+}
+/* jaPreview(A, org, eid, lines, opts) — معاينة أثر طلب تغيير المركز قبل إرساله (§11.1، ش8): لكل مركز تأثّر، الإيراد والمصروف والصافي
+   والمحمَّل وصافي بعد التحميل (ccAllocOf) قبل وبعد. الفترة: شهر القيد (opts.from/opts.to لغيره)، بلا قيد الإقفال السنوي — كتقرير المراكز.
+   «بعد» يطبّق lines = [{ i, to }] على القيد، ويحاكي الوراثة الحية للإشعارات التابعة (§5.5: سطر بلا مركز صريح أو موروث، ومركز صريح
+   واحد للحساب في الأصل وإلا لا وراثة). نقية: لا تكتب شيئًا. يعيد { from, to, rows: [{ cid, name, before, after }], followers } أو null */
+function jaPreview(A, org, eid, lines, opts) {
+  const e = ((A && A.entries) || []).find(x => x.id === eid); if (!e) return null;
+  const o = opts || {}, ym = String(e.date || '').slice(0, 7), from = o.from || ym + '-01', to = o.to || ym + '-31';
+  const K = {}; ((A && A.accounts) || []).forEach(a => { K[a.code] = a.kind; });
+  const e2 = { ...e, lines: (e.lines || []).map((l, i) => { const c = (lines || []).find(x => x && Number(x.i) === i); return c && c.to ? { ...l, branchId: String(c.to) } : l; }) };
+  const ch = A.ccChangedAfter || {}, link = A._ccLinks || (o.ops ? ccLinksOf(o.ops) : {});
+  const fol = (A.entries || []).filter(f => link[f.id] && link[f.id].o === eid);
+  const inh = (f) => { const si = link[f.id].si; let any = false;
+    const ls = f.lines.map(l => { const kd = K[l.code]; if (kd !== 'rev' && kd !== 'exp') return l;
+      if (l.branchId && ch[f.id]) return l;   // مركز صريح على الإشعار نفسه (طلب معتمد عليه) لا يُستبدل — تقريب: يُعامل كل سطوره صريحة
+      const base = { ...l }; delete base.branchId;
+      const code = si && String(l.code) === '4103' ? '4102' : String(l.code); const ol = e2.lines.filter(x => String(x.code) === code);
+      let nl = base; if (ol.some(x => x.branchId)) { const cs = new Set(ol.map(x => lnCc(e2, x))); if (cs.size === 1) { const c = [...cs][0]; if (c !== lnCc(f, base)) nl = { ...base, branchId: c || CC_HQ }; } }
+      if ((nl.branchId || '') !== (l.branchId || '')) any = true; return nl; });
+    return any ? { ...f, lines: ls } : f; };
+  const sub = new Map([[eid, e2], ...fol.map(f => [f.id, inh(f)])]);
+  const inP = (x) => !x.closing && String(x.date || '') >= from && String(x.date || '') <= to;
+  const E0 = (A.entries || []).filter(inP), E1 = E0.map(x => sub.get(x.id) || x);
+  const B = ccAllocOf(E0, A.accounts, org), N = ccAllocOf(E1, A.accounts, org);
+  const same = (p, q) => ['rev', 'exp', 'net', 'alloc', 'after'].every(k => Math.abs(p[k] - q[k]) < 0.005);
+  const rows = Object.keys(B).filter(c => !same(B[c], N[c])).map(c => ({ cid: c, name: c === '_unk' ? 'فرع غير معرّف' : jaCcName(org, c), before: B[c], after: N[c] }));
+  return { from, to, rows, followers: fol.filter(f => sub.get(f.id) !== f).map(f => f.id) };
+}
+export { ccLinksOf, ccAllocOf, jaFollowers, jaPreview, JA_EDIT_KIND, JA_FIN_ROLE, JA_FIN_APPR, JA_T, JA_MSG, jaId, jaLineK, jaEk, jaWin, jaCtx, jaCtxA, jaLineOk, jaToOk, jaCreatorOf, jaApply, jaCcBadge, jaCcBadgeTxt, jaLockExpiredAudit, jaPendIn, jaLockWarn, jaCanEdit, jaCcName, jaAuditOf, jaNewStale, jaStaleAudit, jaPut, jaBlock, jaBlockMsg, jaHealth };
 
 function buildAccounting(org, ops) {
   ops = fiLive(acctSafeOps(ops));   // v56.79 (O1): الملغى (status void) لا يدخل الدفاتر — بلا ملغى المرجع نفسه
@@ -4521,13 +4583,16 @@ function buildAccounting(org, ops) {
   // v56.98 (ش2): سطور بمركز صريح غير معرّف (ليس فرعًا ولا central) — تُحمل ولا تُسقط، وتُعدّ للتنبيه
   const brSet = new Set((org.branches || []).map(b => b && b.id).filter(Boolean));
   const ccBad = entries.reduce((n, e) => n + e.lines.filter(l => l.branchId && l.branchId !== CC_HQ && !brSet.has(String(l.branchId))).length, 0);
-  return {
+  const res = {
     accounts, entries: entries.slice().reverse(), cashCode, assetRows, ...(ccBad ? { ccBad } : {}), ...(ccIgnored ? { ccIgnored } : {}), ...(CI.warn.length ? { ccInheritWarn: CI.warn } : {}),
     ...(JA ? { annotStale: JA.stale, ccPending: JA.pending, ccChangedAfter: JA.changedAt } : {}),   // v56.99 (§4.3)
     totalDebit, totalCredit, unknownCodes: [...unknownCodes],
     balanced: (strictHal ? sum(entries, e => e.halDiff) === 0 : Math.abs(totalDebit - totalCredit) < 0.01) && entries.every(e => e.balanced),
     strictHal, halIssues: entries.filter(e => e.halDiff !== 0 || e.subHal > 0).length
   };
+  // v56.99 (§11.1): روابط الإشعارات بأصولها لـ jaFollowers/jaPreview — غير قابلة للعدّ فلا تغيّر المخرجات ولا JSON ولا البصمات
+  Object.defineProperty(res, '_ccLinks', { value: ccLinksOf(ops), enumerable: false });
+  return res;
 }
 /* v56.7 (C4 — A2): التطابق التام بالهللات. السطر يُقرَّب إلى هللة صحيحة، والقيد متوازن فقط إذا تساوى
    مجموع الهللات في الجانبين ولم يحمل أي سطر كسرًا أدق من الهللة. بدل سماح 0.01 لكل قيد الذي قد يخفي
