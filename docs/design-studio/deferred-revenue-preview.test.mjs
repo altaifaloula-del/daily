@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deferredRevenueAccounts, deferredRevenuePreview, deferredJournalApprovalError, nextDeferredJournal } from '../../mods/acct/deferred-revenue-preview.mjs';
+import { deferredRevenueAccounts, deferredRevenuePreview, deferredJournalApprovalError, deferredJournalProgress, nextDeferredJournal } from '../../mods/acct/deferred-revenue-preview.mjs';
 
 const invoice = { kind: 'invoice', date: '2027-01-01', net: 9000, total: 10350,
   serviceAllocation: { from: '2027-01-01', to: '2027-03-31' } };
@@ -57,4 +57,21 @@ test('only the next due entry can enter approval, with stable IDs and a fixed li
   assert.equal(deferredJournalApprovalError(second,data,'2027-01-31'),'');
   data.salesInvoices.push({id:'credit',refId:'invoice',kind:'credit'});
   assert.match(deferredJournalApprovalError(second,data,'2027-01-31'),/تغيّر مستند/);
+});
+
+test('progress separates posted, pending and blocked periods and excludes reversals', () => {
+  const source = { ...invoice, id:'track' };
+  const draft = deferredRevenuePreview(source, [], () => false);
+  const defer = { id:'defrev_track_0', status:'posted', deferredRevenue:{invoiceId:'track', index:0, liability:'2191'} };
+  const pending = { id:'defrev_track_1', status:'pending', deferredRevenue:{invoiceId:'track', index:1, liability:'2191'} };
+  const result = deferredJournalProgress(source.id, draft, [defer, pending], '2027-02-01');
+  assert.deepEqual(result.rows.map(row => row.status), ['posted','pending','waiting','waiting']);
+  assert.equal(result.next.id,pending.id);
+  assert.equal(result.deferred,900000);
+  assert.equal(result.recognized,0);
+  assert.equal(result.liability,'2191');
+  const reversed = deferredJournalProgress(source.id, draft, [defer,{status:'posted',reverses:defer.id}], '2027-02-01');
+  assert.equal(reversed.next.status,'reversed');
+  assert.equal(reversed.deferred,0);
+  assert.equal(deferredJournalProgress(source.id,{reason:'adjusted'},[defer],'2027-02-01').rows.length,1);
 });

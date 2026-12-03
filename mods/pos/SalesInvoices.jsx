@@ -1,5 +1,5 @@
 import { DeferredRevenuePreview } from '../acct/DeferredRevenuePreview.jsx';
-import { deferredRevenueAccounts, deferredRevenuePreview, nextDeferredJournal } from '../acct/deferred-revenue-preview.mjs';
+import { deferredRevenueAccounts, deferredRevenuePreview, deferredJournalProgress, nextDeferredJournal } from '../acct/deferred-revenue-preview.mjs';
 import { PeriodDistribution } from '../acct/PeriodDistribution.jsx';
 import { distributeMonths } from '../acct/period-distribution.mjs';
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
@@ -283,7 +283,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
               <td><bdi>{x.date}</bdi></td><td className="num">{money(x.total)}</td></tr>)}</tbody></table></div> : <p className="hint">لا مستندات مرتبطة.</p>}
           {trace.serviceAllocation && <DeferredRevenuePreview key={trace.id} money={money}
             preview={deferredDraft} getAccounts={getDeferredAccounts} onSubmit={canIssue && roleHasTab(me, 'acct') ? submitDeferred : null}
-            pending={(ops.journalManual || []).some(record => record.deferredRevenue?.invoiceId === trace.id && record.status === 'pending')} />}
+            progress={roleHasTab(me, 'acct') ? deferredJournalProgress(trace.id, deferredDraft, ops.journalManual || [], today()) : null} />}
           {traceSchedule && <>
             <h3>جدول التغطية لصافي الفاتورة</h3>
             <p className="hint">جدول داخلي للتغطية حسب تاريخ الخدمة. لا ينشئ قيود اعتراف بالإيراد.</p>
