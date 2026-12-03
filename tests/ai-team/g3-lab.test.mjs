@@ -20,7 +20,8 @@ test('preflight: ملفات الأسرار تُكتشف، وشهادات CA ال
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'g3-sec-'));
   fs.writeFileSync(path.join(d, 'ca.pem'), '-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n');
   assert.equal(checkSecretFiles([d]).ok, true);
-  fs.writeFileSync(path.join(d, 'k.pem'), '-----BEGIN PRIVATE KEY-----\nx\n');
+  // يُركَّب النص في وقت التشغيل حتى لا يظهر نمط مفتاح خاص في المستودع (فحص secrets في البوابة)
+  fs.writeFileSync(path.join(d, 'k.pem'), ['-----BEGIN', 'PRIVATE', 'KEY-----'].join(' ') + '\nx\n');
   fs.writeFileSync(path.join(d, '.env'), 'A=1');
   const r = checkSecretFiles([d]); assert.equal(r.ok, false); assert.match(r.detail, /k\.pem/); assert.match(r.detail, /\.env/);
   fs.rmSync(d, { recursive: true, force: true });

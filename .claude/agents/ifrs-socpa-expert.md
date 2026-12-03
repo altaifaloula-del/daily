@@ -3,7 +3,7 @@ name: ifrs-socpa-expert
 description: "خبير المعايير الدولية والسعودية — نص المعيار المعتمد في المملكة وتحديثاته وأثرها على مكتسب. قراءة وتحليل فقط. IFRS and SOCPA standards expert."
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 disallowedTools: Write, Edit, NotebookEdit
-model: inherit
+model: opus
 permissionMode: default
 skills:
   - accounting-standards

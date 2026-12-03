@@ -48,7 +48,7 @@ export function checkMcp(home, root) {
   return { id: 'no_mcp_servers', ok: out.length === 0, detail: out.length ? 'خوادم MCP مهيأة: ' + out.join('، ') : 'لا خوادم MCP محلية. **موصلات claude.ai لا تُفحص آليًا: تُتحقق يدويًا**' };
 }
 export function checkLabMarker(env, exists = fs.existsSync) {
-  const ok = env.G3_LAB === '1' && (exists('/.dockerenv') || exists('/run/.containerenv') || exists('/.g3-lab'));
+  const ok = env.G3_LAB === '1' && (exists('/.dockerenv') || exists('/run/.containerenv') || exists('/.g3-lab') || exists('/run/.g3-namespace-lab'));
   return { id: 'isolated_container', ok, detail: ok ? 'حاوية معزولة مُعلنة' : 'G3_LAB=1 وعلامة حاوية مطلوبتان' };
 }
 export function checkEgress(host = 'example.com', port = 443, timeoutMs = 3000) {

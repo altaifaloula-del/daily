@@ -3,7 +3,7 @@ name: governance-risk
 description: "خبير الحوكمة وإدارة المخاطر المؤسسية — سجل المخاطر المؤسسية والقرارات وإطار الحوكمة. يكتب وثائق جديدة في مساره فقط. Governance and enterprise risk expert."
 tools: Read, Grep, Glob, Bash, Write, Edit, WebSearch, WebFetch
 disallowedTools: NotebookEdit
-model: opus
+model: inherit
 permissionMode: default
 skills:
   - council-review-protocol
