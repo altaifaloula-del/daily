@@ -42,7 +42,7 @@ import { shellApp } from '../../ui-shell.js';   // v56.92 «واجهة العم�
 import { AcctTopMenu } from '../shell/ShellHub.jsx';
 import { JeApp } from '../shell/JeApp.jsx';
 import { roleHasTab } from '../../App.jsx';
-import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
+import { lnCcPL, ccAggOf, jeEffLines, jeRevLines, ccAllocOf } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
 import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';
 import { jaCanEdit, jaCtxA, jaCcBadge, jaCcBadgeTxt, jaLockWarn, JA_FIN_ROLE, JA_FIN_APPR } from '../../App.jsx';   // v56.99 واجهة المرحلة 2 (org.jeMemo.postEdit، معطّل افتراضيًا)
 // v56.99 (§11.1): نافذة «البيان والمركز» وصندوق «طلبات مراكز التكلفة» وتقرير «تغييرات البيان ومراكز التكلفة» — تحميل كسول عند الفتح فقط
@@ -931,31 +931,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const ccCfg = org.ccAlloc || { enabled: true, basis: 'sales' };
   const ccBasis = ccCfg.basis || 'sales';
   const ccManual = ccCfg.manual || {};
-  const branchRev = {}; let totBranchRev = 0;
-  (org.branches || []).forEach(b => { const r = ccSum('rev', b.id); branchRev[b.id] = r; totBranchRev = Math.round((totBranchRev + r) * 100) / 100; });
-  const centralExp = ccSum('exp', 'central');
+  // v56.99 (قرار المالك 2026-12-03): التوزيع من ccAllocOf في المحرك (المصدر نفسه لمعاينة «صافي بعد التحميل» في نافذة طلب المركز) بدل المنطق المكرر هنا.
+  //   enabled يُطبَّع كما كان هنا (truthy) — ccAllocOf يعدّ الغائب مفعّلًا، والشاشة كانت تعدّه مطفأ؛ التطبيع يُبقي الأرقام حرفيًا (اختبار v56.99)
+  const CCA = useMemo(() => ccAllocOf(fsEntries, A.accounts, { ...org, ccAlloc: { ...ccCfg, enabled: !!ccCfg.enabled } }), [fsEntries, A.accounts, org]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const branchRev = {}; (org.branches || []).forEach(b => { branchRev[b.id] = (CCA[b.id] || {}).rev || 0; });
+  const totBranchRev = Math.round(sum(org.branches || [], b => branchRev[b.id]) * 100) / 100;
+  const centralExp = (CCA.central || {}).exp || 0;
   const manualTot = Math.round(sum(org.branches || [], b => Number(ccManual[b.id]) || 0) * 10) / 10;
-  const allocOf = {};
-  if (ccCfg.enabled && centralExp > 0) {
-    const bs2 = org.branches || [];
-    if (ccBasis === 'manual') {
-      let accum2 = 0;
-      bs2.forEach((b, i) => {
-        const pct = Number(ccManual[b.id]) || 0;
-        let v = Math.round(centralExp * pct) / 100;
-        if (Math.abs(manualTot - 100) < 0.05 && i === bs2.length - 1) v = Math.round((centralExp - accum2) * 100) / 100;
-        allocOf[b.id] = v; accum2 = Math.round((accum2 + v) * 100) / 100;
-      });
-    } else if (totBranchRev > 0) {
-      let accum2 = 0;
-      bs2.forEach((b, i) => {
-        const v = i === bs2.length - 1
-          ? Math.round((centralExp - accum2) * 100) / 100
-          : Math.round(centralExp * (branchRev[b.id] / totBranchRev) * 100) / 100;
-        allocOf[b.id] = v; accum2 = Math.round((accum2 + v) * 100) / 100;
-      });
-    }
-  }
+  const allocOf = {}; (org.branches || []).forEach(b => { if ((CCA[b.id] || {}).alloc) allocOf[b.id] = CCA[b.id].alloc; });
   const allocTot = Math.round(sum(org.branches || [], b => allocOf[b.id] || 0) * 100) / 100;
   const unalloc = Math.round((centralExp - allocTot) * 100) / 100;
   const shareOf = (bid) => ccBasis === 'manual'
@@ -1003,6 +986,18 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       <tr class="tot"><td>الإجمالي</td><td class="n">${money(totBranchRev)}</td><td class="n">100%</td><td class="n">(${money(centralExp)})</td><td class="n">${money(sum(org.branches || [], b => ccNet(b.id)))}</td><td class="n">${money(sum(org.branches || [], b => netAfter(b.id)))}</td></tr></tbody></table>
       <div class="box">${ccBasis === 'manual' ? 'الأساس: نسب يدوية حددها صاحب المنشأة (المجموع ' + manualTot + '%)' : 'القاعدة: حصة الفرع = مصروفات المركز × (مبيعاته ÷ إجمالي مبيعات الفروع)'} — توزيع تقريري لا يولّد قيودًا.</div>` : '<div class="box">عمود «المركز الرئيسي» يضم ما لا يخص فرعًا بعينه.</div>'}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
+  // v56.99 (قرار المالك 2026-12-03): Excel تقرير مراكز التكلفة بالقالب الموحّد — المصفوفة وصافي كل مركز، والتوزيع إن وُجد، وسطر ملاحظة §6.7 وتنبيهات التقرير
+  const xlCC = () => { const cc = centers.map(c => ({ key: 'c_' + c.id, label: c.ar, type: 'money' }));
+    const row = (a) => ({ acc: a.code + ' · ' + a.name, ...Object.fromEntries(centers.map(c => ['c_' + c.id, ccVal(a, c.id) || null])), tot: Math.round(sum(centers, c => ccVal(a, c.id)) * 100) / 100 });
+    const lbl = (t) => ({ acc: t });
+    const rows = [lbl('الإيرادات'), ...A.accounts.filter(a => a.kind === 'rev' && ccAgg[a.code]).map(row), lbl('المصروفات'), ...A.accounts.filter(a => a.kind === 'exp' && ccAgg[a.code]).map(row),
+      { acc: 'صافي كل مركز', ...Object.fromEntries(centers.map(c => ['c_' + c.id, ccNet(c.id)])), tot: Math.round(sum(centers, c => ccNet(c.id)) * 100) / 100, _bold: true }];
+    if (ccCfg.enabled && ccReady) rows.push(lbl('توزيع مصروفات المركز على الفروع — ' + (ccBasis === 'manual' ? 'نسب يدوية' : 'بنسبة المبيعات')),
+      { acc: 'حصة الفرع من مصروفات المركز', ...Object.fromEntries((org.branches || []).map(b => ['c_' + b.id, -(allocOf[b.id] || 0)])) },
+      { acc: 'صافي الفرع بعد التحميل', ...Object.fromEntries((org.branches || []).map(b => ['c_' + b.id, netAfter(b.id)])), _bold: true });
+    [jaBadgeTxt, ccUnkN ? 'سطور بفرع غير معرّف: ' + ccUnkN + ' — راجعها' : '', ccShiftTxt ? 'قيود موزّعة على أكثر من مركز — ' + ccShiftTxt + '. الميزان بفرع القيد، وقائمة الدخل ومراكز التكلفة بفرع السطر.' : ''].filter(Boolean).forEach(t => rows.push(lbl(t)));
+    xlRpt('مراكز_التكلفة', { id: 'cc', title: 'مراكز التكلفة والربحية', sub: rptPer, meta: rptMeta, filters: [],
+      columns: [{ key: 'acc', label: 'الحساب', w: 34 }, ...cc, { key: 'tot', label: 'الإجمالي', type: 'money' }], rows }); };
   const printJR = () => {
     const list = entries.slice(0, 300);
     const rows = list.map(e => `<tr><td class="n">${_xe(e.no ?? '')}</td><td class="n">${_xe(e.date ?? '')}</td><td>${_xe(e.title ?? '')}${JM.on && e.memo ? _xe(' — ' + e.memo) : ''}${JM.on && jaN(e) ? _xe(' [عُدّل ×' + jaN(e) + ']') : ''}</td><td>${_xe(e.manual ? e.src : 'تلقائي · ' + e.src)}</td><td class="n">${money(e.debit)}</td></tr>`).join('');
@@ -2678,6 +2673,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               <div className="card-t"><BarChart3 size={15} color="var(--brass)" />{JM.on || JM.lineCc ? 'مراكز التكلفة — أرقام مباشرة من سطور القيود الموسومة بالفرع' : 'مراكز التكلفة — أرقام مباشرة من القيود الموسومة بالفرع'}</div>
               <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                 {(jaOn || (ops.jeAnnots || []).length > 0) && jaFin && <button className="btn sm gh" data-ja-rep-open onClick={() => setJaRep(true)}><ClipboardCheck size={13} />تغييرات البيان والمراكز</button>}
+                <button className="btn sm" data-cc-xl onClick={xlCC}><Download size={13} />Excel</button>
                 <button className="btn sm" onClick={printCC}><Printer size={13} />طباعة</button></div>
             </div>
             <div className="tw">

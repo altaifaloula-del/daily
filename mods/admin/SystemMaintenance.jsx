@@ -25,7 +25,7 @@ import { shellOn } from '../../ui-shell.js';   // v56.87 «واجهة العمل
 import { isEn } from '../../i18n.js';
 import { DS_BLOCKED, dsRanges, dsRouteOpen, dsLive, dsMapOf, dsAccOk } from '../../App.jsx';
 import { cvApprRanges } from '../../App.jsx';
-import { jaHealth, CORE_COLS } from '../../App.jsx';   // v56.99 بطاقة «سلامة تعديلات القيود» (§10.2)
+import { jaHealth, CORE_COLS, auditFetchFor } from '../../App.jsx';   // v56.99 بطاقة «سلامة تعديلات القيود» (§10.2)
 import { jeMemoOf } from '../../App.jsx';   // v56.98 البيان ومركز التكلفة لكل سطر (org.jeMemo، معطّل افتراضيًا)
 import { mktCtlOn } from '../../App.jsx';   // v56.35 ضوابط التسويق   // v56.32 اعتماد سندات الصرف   // v56.29 أوامر الصرف   // v56.23 (G2) شريط التحكم   // v56.18 (POS 6a) أثر فواتير نقطة البيع في قيد الإغلاق   // v56.17 (GROWTH 2) سجلات الموافقة والولاء المحمية   // v56.12 (GROWTH G1) سجلات التسويق في الفروع
 import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الدفعة 11
@@ -1065,31 +1065,51 @@ export function JeMemoCard({ org, commitOrg, say, isAdm, me }) {
    والتعليقات اليتيمة (توقفت ولا تُطبَّق)، وحجم jeAnnots ونسبته من المجموعات المركزية (غير مضغوطة) مع تنبيه فوق 5%. قراءة فقط.
    تظهر والمفتاح postEdit مشغّل أو وُجدت تعليقات (تكشف الكتابة المباشرة على المستند المركزي — حد §10.1) — وإلا لا شيء. */
 const JA_NO_AUDIT = [];
+const JA_SRV_MAX = 10;   // حد القيود التي يُجلب سجلها في الفتحة الواحدة (كل قيد ≤ 60 قراءة)
 const JA_ORPH_AR = { gone: 'القيد لم يعد موجودًا', date: 'تغيّر تاريخ القيد', changed: 'تغيّرت مبالغ القيد أو حساباته' };
 export function JaHealthCard({ org, ops, pulse }) {
   const J = jeMemoOf(org); const L = (ops && ops.jeAnnots) || [];
   const audit = (pulse && pulse.audit) || JA_NO_AUDIT;
-  const H = useMemo(() => { if (!J.postEdit && !L.length) return null; try { const A = buildAccounting(org, ops); const core = {}; CORE_COLS.forEach(k => { if (ops[k] !== undefined) core[k] = ops[k]; });
-    return jaHealth(ops, audit, A, new TextEncoder().encode(JSON.stringify(core)).length); } catch (e) { return { err: String((e && e.message) || e) }; } }, [J.postEdit, L, org, ops, audit]);   // eslint-disable-line react-hooks/exhaustive-deps
-  if (!H) return null;
-  if (H.err) return <div className="card" data-jahealth><div className="note">تعذّر فحص تعديلات القيود: <bdi>{H.err}</bdi></div></div>;
-  const nBad = H.bad.length + H.noApprLog.length + H.orphans.length;
+  const [srv, setSrv] = useState({});   // eid ⇒ إدخالات السجل من الخادم لهذا القيد | { fail } — «جلب السجل عند الشك» (قرار المالك 2026-12-03)
+  const base = useMemo(() => { if (!J.postEdit && !L.length) return null; try { const A = buildAccounting(org, ops); const core = {}; CORE_COLS.forEach(k => { if (ops[k] !== undefined) core[k] = ops[k]; });
+    return { A, bytes: new TextEncoder().encode(JSON.stringify(core)).length }; } catch (e) { return { err: String((e && e.message) || e) }; } }, [J.postEdit, L, org, ops]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const H0 = useMemo(() => (base && !base.err ? jaHealth(ops, audit, base.A, base.bytes) : null), [base, audit, ops]);
+  const sus = H0 ? [...new Set([...H0.bad, ...H0.noApprLog].map(r => r.eid))] : [];
+  const todo = sus.filter(eid => !(eid in srv)).slice(0, JA_SRV_MAX);
+  useEffect(() => { if (!todo.length) return; let dead = false;
+    (async () => { const got = {}; for (const eid of todo) { const r = await auditFetchFor(eid + ' @ '); got[eid] = Array.isArray(r) ? r : { fail: r && r.denied ? 'denied' : 'na' }; }
+      if (!dead) setSrv(o => ({ ...o, ...got })); })();
+    return () => { dead = true; }; }, [todo.join('|')]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // لقيد جُلب سجله من الخادم: إدخالات الخادم وحدها هي المرجع (تحل محل المحمّل لذلك القيد — لا عدّ مزدوج)
+  const merged = useMemo(() => { const got = Object.keys(srv).filter(k => Array.isArray(srv[k]) && sus.includes(k)); if (!got.length) return audit;
+    const mine = (x) => got.some(eid => String((x && x.targetId) || '').startsWith(eid + ' @ '));
+    return [...audit.filter(x => !mine(x)), ...got.flatMap(k => srv[k])]; }, [audit, srv, sus.join('|')]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const H = useMemo(() => (base && !base.err ? jaHealth(ops, merged, base.A, base.bytes) : null), [base, merged, ops]);
+  if (!base) return null;
+  if (base.err) return <div className="card" data-jahealth><div className="note">تعذّر فحص تعديلات القيود: <bdi>{base.err}</bdi></div></div>;
+  // الحكم: المخالف مؤكَّد فقط بعد جلب سجل القيد من الخادم؛ وقبله «جارٍ التحقق»، وإن تعذّر الجلب «غير محسوم» — لا تنبيه خاطئ
+  const st = (eid) => (Array.isArray(srv[eid]) ? 'ok' : srv[eid] ? 'fail' : 'wait');
+  const bad = H.bad.filter(r => st(r.eid) === 'ok'), noAp = H.noApprLog.filter(r => st(r.eid) === 'ok');
+  const unres = [...new Set([...H.bad, ...H.noApprLog].filter(r => st(r.eid) === 'fail').map(r => r.eid))], wait = [...new Set([...H.bad, ...H.noApprLog].filter(r => st(r.eid) === 'wait').map(r => r.eid))];
+  const nSrv = Object.keys(srv).length, nRead = Object.values(srv).reduce((t, v) => t + (Array.isArray(v) ? Math.max(1, v.length) : 0), 0);
+  const nBad = bad.length + noAp.length + H.orphans.length;
   return (<div className="card" data-jahealth>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />سلامة تعديلات القيود بعد الترحيل</div>
-      <span className={'badge ' + (nBad ? 'b-rose' : 'b-mint')} data-jahealth-st>{nBad ? 'تحتاج مراجعة: ' + nBad : 'سليمة'}</span></div>
+      <span className={'badge ' + (nBad ? 'b-rose' : unres.length || wait.length ? 'b-amber' : 'b-mint')} data-jahealth-st>{nBad ? 'تحتاج مراجعة: ' + nBad : wait.length ? 'جارٍ التحقق من الخادم' : unres.length ? 'غير محسوم: ' + unres.length : 'سليمة'}</span></div>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap', fontSize: 12, marginBottom: 6 }}>
       <span className="badge b-dim">{'قيود معدّلة: ' + H.rows.length}</span>
       <span className={'badge ' + (H.warn ? 'b-amber' : 'b-dim')} data-jahealth-size>{'الحجم: ' + H.kb + ' ك.ب' + (H.pct != null ? ' · ' + H.pct + '% من المستند المركزي' : '')}</span>
     </div>
     {H.warn && <div className="note warn" data-jahealth-warn style={{ fontSize: 12, marginBottom: 6 }}>حجم تعديلات القيود تجاوز 5% من المستند المركزي — راجع الحاجة إلى نقلها لمجموعة مستقلة (المرحلة 3).</div>}
-    {H.bad.length > 0 && <div style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-bad><b>عدّاد التعديلات لا يطابق سجل التدقيق (مخالف):</b>
-      {H.bad.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span>{'العدّاد ' + r.n + ' · إدخالات السجل ' + r.logs}</span></div>)}</div>}
-    {H.noApprLog.length > 0 && <div style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-noappr><b>طلبات معتمدة بلا إدخال «اعتمد» في سجل التدقيق:</b>
-      {H.noApprLog.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span className="num">{r.noApprLog.join('، ')}</span></div>)}</div>}
+    {bad.length > 0 && <div style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-bad><b>عدّاد التعديلات لا يطابق سجل التدقيق (مخالف):</b>
+      {bad.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span>{'العدّاد ' + r.n + ' · إدخالات السجل ' + r.logs}</span></div>)}</div>}
+    {noAp.length > 0 && <div style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-noappr><b>طلبات معتمدة بلا إدخال «اعتمد» في سجل التدقيق:</b>
+      {noAp.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span className="num">{r.noApprLog.join('، ')}</span></div>)}</div>}
+    {unres.length > 0 && <div className="note" style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-unres>{'تعذّر جلب سجل التدقيق من الخادم لـ ' + unres.length + ' قيد — لا حكم عليها الآن؛ راجعها في سجل التدقيق.'}</div>}
     {H.orphans.length > 0 && <div style={{ fontSize: 12, marginBottom: 6 }} data-jahealth-orphan><b>تعليقات يتيمة (توقفت ولا تُطبَّق — قدّم بيانًا أو طلبًا جديدًا بعد المراجعة):</b>
       {H.orphans.map(r => <div key={r.id} className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="num"><bdi>{r.eid}</bdi></span><span>{JA_ORPH_AR[r.why] || r.why}</span></div>)}</div>}
-    {!nBad && <div className="hint">كل عدّاد يطابق إدخالات سجل التدقيق، ولا طلب معتمد بلا إدخال، ولا تعليق يتيم.</div>}
-    <div className="hint" style={{ marginTop: 6 }} data-jahealth-src>{'المقارنة بإدخالات سجل التدقيق المحمّلة على هذا الجهاز (' + audit.length + ' إدخالًا) — تعديل أقدم من نافذة التحميل قد يظهر مخالفًا؛ تحقق منه في سجل التدقيق.'}</div>
+    {!nBad && !unres.length && !wait.length && <div className="hint">كل عدّاد يطابق إدخالات سجل التدقيق، ولا طلب معتمد بلا إدخال، ولا تعليق يتيم.</div>}
+    <div className="hint" style={{ marginTop: 6 }} data-jahealth-src>{'المقارنة بإدخالات سجل التدقيق المحمّلة على هذا الجهاز (' + audit.length + ' إدخالًا)' + (nSrv ? '، وما لم يطابق جُلب سجله من الخادم (' + nSrv + ' قيد، ' + nRead + ' قراءة).' : '.')}</div>
   </div>);
 }
 

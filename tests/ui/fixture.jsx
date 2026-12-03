@@ -49,6 +49,8 @@ const css = document.createElement('style'); css.textContent = CSS; document.hea
 const dark = location.hash.includes('dark');
 document.body.innerHTML = '<div class="rms mode-' + (dark ? 'dark' : 'light') + ' thm-mizan' + (location.hash.includes('&rp') ? ' thm-restpro' : '') + (localStorage.getItem('rms8:lang') === 'en' ? ' lang-en" dir="ltr' : '') + '"><div class="page"><div class="page-inner" id=r></div></div></div>';
 if (localStorage.getItem('rms8:lang') === 'en') domI18n(true);
+// v56.99: «جلب السجل عند الشك» — خادم سجل التدقيق محاكى: window.__auditSrv (الإدخالات)، وwindow.__auditSrvFail (تعذّر)، والنداءات في window.__auditForCalls
+M.setAuditForFetcher(async (pre, max) => { (window.__auditForCalls = window.__auditForCalls || []).push(pre); if (window.__auditSrvFail) return null; return (window.__auditSrv || []).filter(x => String(x.targetId || '').startsWith(pre)).slice(0, max); });
 window.__M = M;   // v45.6: لاختبار دوال الطباعة
 const ME = { admin: { id: 'u1', name: 'مجاهد', role: 'system_admin' }, ho: { id: 'u5', name: 'سارة', role: 'head_office' }, bm: { id: 'u3', name: 'خالد', role: 'branch_manager', branchId: 'b1' },
   bm2: { id: 'u4', name: 'سعد', role: 'branch_manager', branchId: 'b1' }, ctl: { id: 'u9', name: 'ريم', role: 'cost_controller' }, acc: { id: 'u7', name: 'منى', role: 'accountant' }, cs: { id: 'u8', name: 'نورة', role: 'cashier', branchId: 'b1' }, gm: { id: 'u6', name: 'فهد', role: 'general_management' },

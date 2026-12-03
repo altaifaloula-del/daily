@@ -109,6 +109,13 @@ const EN_ = {
 "لا يُعدَّل طلب إلا بقراره": "A request can only be changed by deciding it",
 "حالة طلب غير مسموحة": "Request status not allowed",
 "«منتهٍ» لا يُكتب — يُحسب آليًا": "«Expired» is not written — it is computed automatically",
+// معاينة الأثر والإشعارات التابعة (قرار المالك 2026-12-03)
+"لا أثر على صافي المراكز في الفترة.": "No effect on center net results in the period.",
+"الصافي المباشر": "Direct net",
+"المحمَّل على الفروع": "Allocated to branches",
+"صافي بعد التحميل": "Net after allocation",
+"معاينة تقريرية — لا تُطبَّق قبل الاعتماد.": "Indicative preview — nothing applies before approval.",
+"جارٍ التحقق من الخادم": "Verifying with the server",
 };
 const T = (s) => EN_[s] || s;
 export const RX = [
@@ -130,6 +137,14 @@ export const RX = [
   [/^المقارنة بإدخالات سجل التدقيق المحمّلة على هذا الجهاز \((\d+) إدخالًا\) — تعديل أقدم من نافذة التحميل قد يظهر مخالفًا؛ تحقق منه في سجل التدقيق\.$/,
     'Compared with the audit-log entries loaded on this device ($1 entries) — an edit older than the loaded window may show as a violation; verify it in the audit log.'],
   [/^(\d+) تغييرًا$/, '$1 changes'],
+  [/^سيتبعه الإشعار رقم (.+) \((\d{4}-\d{2}-\d{2})\)$/, (_, n, d) => 'Note no. ' + n.replace(/^ق-/, 'JV-') + ' (' + d + ') will follow it'],
+  [/^أثر الطلب على صافي المراكز \((\S+) ← (\S+)\)$/, 'Effect of the request on center net results ($1 ← $2)'],
+  [/^يشمل أثر الإشعارات التابعة: (\d+)$/, 'Includes the effect of following notes: $1'],
+  [/^غير محسوم: (\d+)$/, 'Unresolved: $1'],
+  [/^تعذّر جلب سجل التدقيق من الخادم لـ (\d+) قيد — لا حكم عليها الآن؛ راجعها في سجل التدقيق\.$/, 'Could not fetch the audit log from the server for $1 entr(ies) — no verdict now; review them in the audit log.'],
+  [/^المقارنة بإدخالات سجل التدقيق المحمّلة على هذا الجهاز \((\d+) إدخالًا\)، وما لم يطابق جُلب سجله من الخادم \((\d+) قيد، (\d+) قراءة\)\.$/,
+    'Compared with the audit-log entries loaded on this device ($1 entries); mismatches were fetched from the server ($2 entries, $3 reads).'],
+  [/^المقارنة بإدخالات سجل التدقيق المحمّلة على هذا الجهاز \((\d+) إدخالًا\)\.$/, 'Compared with the audit-log entries loaded on this device ($1 entries).'],
   [/^لم يُحفظ — تعديل البيان والمركز بعد الترحيل(?: \(([^)]+)\))?: (.+?)(?: \(\+(\d+) أخرى\))?$/, (_, id, m, k) => 'Not saved — editing description and cost center after posting' + (id ? ' (' + id + ')' : '') + ': ' + T(m) + (k ? ' (+' + k + ' more)' : '')],
 ];
 export default EN_;

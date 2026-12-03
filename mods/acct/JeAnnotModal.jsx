@@ -7,7 +7,7 @@
 import React, { useMemo, useState } from 'react';
 import { FileText, Check, X, Printer, Download, ClipboardCheck } from 'lucide-react';
 import { Modal, Field, money, today, nowISO, buildAccounting, printA4, _xe, makeRptXlsx, csvCell, jeDesc, lnCc, memoClean, piiMask, CC_HQ,
-  jaCanEdit, jaPut, jaLineOk, jaCtxA, jaCcName, JA_MSG } from '../../App.jsx';
+  jaCanEdit, jaPut, jaLineOk, jaCtxA, jaCcName, JA_MSG, jaPreview, jaFollowers } from '../../App.jsx';
 
 const piiHit = (t) => { const c = memoClean(t); return !!c && piiMask(c) !== c; };
 const whyLen = (s) => Array.from(memoClean(s)).length;
@@ -53,6 +53,9 @@ export function JeAnnotModal({ org, ops, me, eid, commit, say, onClose }) {
   const ccCh = cc.map((to, i) => ({ i, to })).filter(x => (x.to === CC_HQ ? '' : x.to) !== lnCc(e, lines[x.i]) && jaLineOk(e, x.i, C));
   const can = tab === 'memo' ? cM : cC, changed = tab === 'memo' ? memoCh : ccCh.length > 0;
   const pend = ((A.ccPending) || []).filter(x => x.eid === e.id);
+  // §11.1 (قرار المالك 2026-12-03): الإشعارات التابعة، ومعاينة «صافي بعد التحميل» قبل/بعد — من المحرك (jaFollowers/jaPreview)، تتحدّث مع كل اختيار
+  const fol = tab === 'cc' ? jaFollowers(A, e.id, ops) : [];
+  const pv = tab === 'cc' && ccCh.length ? jaPreview(A, org, e.id, ccCh, { ops }) : null;
   const save = async () => {
     if (!can.ok) return say(can.msg, 'no');
     if (!changed) return say(JA_MSG.nochange, 'no');
@@ -109,6 +112,19 @@ export function JeAnnotModal({ org, ops, me, eid, commit, say, onClose }) {
                 {cc[i] && cc[i] !== CC_HQ && !brs.some(b => b.id === cc[i]) ? <option value={cc[i]} disabled>{jaCcName(org, cc[i])}</option> : null}
               </select></div>
             {!ok && <div className="hint" style={{ marginTop: 4, fontSize: 11.5, color: 'var(--dim)' }} data-ja-lineno>{JA_MSG.line}</div>}</div>; })}</div>
+          {fol.length > 0 && <div className="note" data-ja-followers style={{ fontSize: 12, marginTop: 8 }}>{fol.map(f => <div key={f.id} data-ja-follower={f.id}>{'سيتبعه الإشعار رقم ' + f.no + ' (' + f.date + ')'}</div>)}</div>}
+          {pv && <div className="card" data-ja-preview style={{ marginTop: 10, padding: 10 }}>
+            <div className="lbl" style={{ marginBottom: 6 }}>{'أثر الطلب على صافي المراكز (' + pv.from + ' ← ' + pv.to + ')'}</div>
+            {!pv.rows.length && <div className="hint" style={{ fontSize: 11.5, color: 'var(--dim)' }} data-ja-pv-none>لا أثر على صافي المراكز في الفترة.</div>}
+            {pv.rows.map(r => <div key={r.cid} data-ja-pv-row={r.cid} style={{ borderTop: '1px solid var(--line)', padding: '6px 0', fontSize: 12 }}>
+              <b><bdi>{r.name}</bdi></b>
+              {[['net', 'الصافي المباشر'], ['alloc', r.cid === CC_HQ ? 'المحمَّل على الفروع' : 'حصته من مصروفات المركز'], ['after', 'صافي بعد التحميل']].map(([k, lb]) =>
+                <div key={k} className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }} data-ja-pv={k}><span style={{ color: 'var(--dim)' }}>{lb}</span>
+                  <span style={{ whiteSpace: 'nowrap' }}><span className="num">{money(r.before[k])}</span>{' ← '}<b className="num">{money(r.after[k])}</b></span></div>)}
+            </div>)}
+            {pv.followers.length > 0 && <div className="hint" style={{ marginTop: 4, fontSize: 11.5, color: 'var(--dim)' }} data-ja-pv-fol>{'يشمل أثر الإشعارات التابعة: ' + pv.followers.length}</div>}
+            <div className="hint" style={{ marginTop: 4, fontSize: 11.5, color: 'var(--dim)' }}>معاينة تقريرية — لا تُطبَّق قبل الاعتماد.</div>
+          </div>}
           {!lines.some((_, i) => jaLineOk(e, i, C)) && <div className="hint" data-ja-noline style={{ marginTop: 6 }}>{JA_MSG.line}</div>}
           {pend.length > 0 && <div style={{ marginTop: 10 }} data-ja-pend>
             <div className="lbl" style={{ marginBottom: 4 }}>طلبات على هذا القيد</div>

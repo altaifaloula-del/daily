@@ -18251,6 +18251,22 @@ async function auditFetch(max = 300, sinceMs = 0) {
         actionType: d.actionType || '', targetType: d.targetType || '', targetId: d.targetId || '', title: d.title, details: d.details || '', legacy: !!d.legacy, verified: !d.legacy }; });
   } catch (e) { cloud.noteQuota(e); return e && (e.code === 'permission-denied' || e.code === 'PERMISSION_DENIED') ? { denied: true } : null; }   // v56.78.1: الرفض وحده يوقف التحديث؛ المهلة/الشبكة/الحصة ⇒ إعادة في الموعد
 }
+/* v56.99 (§10.2، قرار المالك 2026-12-03): «جلب السجل عند الشك» لبطاقة سلامة تعديلات القيود — إدخالات audit_log لقيد واحد بالبادئة
+   «eid @ » (استعلام نطاق على targetId، حتى max إدخالًا) — لا قراءة واسعة: يُستدعى فقط لقيد لا يطابق عدّاده السجلَّ المحمّل.
+   التكلفة: قراءة لكل إدخال مُعاد (وقراءة واحدة إن لم يوجد). null خارج Firestore، و{ denied } عند رفض القواعد. */
+let _auditForFn = null;
+const setAuditForFetcher = (fn) => { _auditForFn = typeof fn === 'function' ? fn : null; };   // للاختبار (المثبّت) وحده
+async function auditFetchFor(prefix, max = 60) {
+  const pre = String(prefix || ''); if (!pre) return [];
+  if (_auditForFn) return _auditForFn(pre, max);
+  const c = await ctlIdentity(); if (!c) return null;
+  try {
+    const q = c.f.query(c.f.collection(c.f.db, 'audit_log'), c.f.where('targetId', '>=', pre), c.f.where('targetId', '<', pre + '\uf8ff'), c.f.orderBy('targetId'), c.f.limit(max));
+    const s = await ctlTimeout(c.f.getDocs(q)); meterAdd('audit', Math.max(1, s.docs.length));
+    return s.docs.map(x => { const d = x.data() || {}; return { id: x.id, targetType: d.targetType || '', targetId: d.targetId || '', title: d.title, details: d.details || '', userName: d.userName || d.email }; });
+  } catch (e) { cloud.noteQuota(e); return e && (e.code === 'permission-denied' || e.code === 'PERMISSION_DENIED') ? { denied: true } : null; }
+}
+export { auditFetchFor, setAuditForFetcher };
 /** بصمة أرقام السجل لحظة التوقيع — أي تعديل لاحق على الأرقام يغيّرها */
 function sigDigest(kind, x) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100, q = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
