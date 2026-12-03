@@ -1,3 +1,4 @@
+import journalWorkspaceStyle from '../../brand/enterprise-journal.css?inline';
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { isEn, TX } from '../../i18n';
@@ -4201,38 +4202,42 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               <span className={'badge ' + (jmOk ? 'b-mint' : 'b-rose')}>{jmOk ? 'متوازن ✓' : Math.abs(jmD - jmC) < 0.005 ? 'أكمل البيانات' : 'فرق ' + money(Math.abs(jmD - jmC))}</span>
             </div>
           </>}>
+          <style>{journalWorkspaceStyle}</style>
           <h3 className="enterprise-je-section">{isEn() ? 'Entry details' : 'بيانات القيد'}</h3>
-          <div className="row" style={{ gap: 9, flexWrap: 'wrap' }}>
-            <Field label="التاريخ" style={{ width: 160 }}>
+          <div className="enterprise-je-fields">
+            <Field label="التاريخ">
               <input type="date" className="inp" value={jm.date} onChange={e => setJm(m => ({ ...m, date: e.target.value }))} />
             </Field>
-            <Field label="بيان القيد" style={{ flex: 1, minWidth: 200 }}>
+            <Field label="بيان القيد" style={{ gridArea: 'memo' }}>
               <input className="inp" placeholder="مثال: استلام مستحقات جاهز في البنك · رصيد افتتاحي للصندوق…" value={jm.title} onChange={e => setJm(m => ({ ...m, title: e.target.value }))} />
               {JM.on && piiHit(jm.title) && <div className="hint" data-jm-pii="title" style={{ color: 'var(--amber)' }}>سيُخفى رقم شخصي في هذا البيان عند الحفظ (يبقى آخر 4 أرقام)</div>}
             </Field>
-            <label className="row" style={{ gap: 6, fontSize: 12, color: 'var(--dim)', alignItems: 'center', cursor: 'pointer', paddingTop: 16 }}>
+            <Field label={JM.lineCc && !jm.opening ? 'مركز التكلفة الافتراضي للقيد' : 'مركز التكلفة (الفرع)'} style={{ gridArea: 'center' }}><select className="sel" aria-label="فرع القيد" value={jm.branchId || ''} onChange={e => setJm(m => ({ ...m, branchId: e.target.value }))}><option value="">المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+            {projList(org).length > 0 && <Field label="المشروع (للقيد كله)" style={{ gridColumn: '1 / -1' }}><select className="sel" aria-label="مشروع القيد" value={jm.projectId || ''} onChange={e => setJm(m => ({ ...m, projectId: e.target.value }))}><option value="">—</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></Field>}
+          </div>
+          <div className="enterprise-je-options">
+            <label className="row" style={{ gap: 6, fontSize: 12, color: 'var(--dim)', alignItems: 'center', cursor: 'pointer' }}>
               <input type="checkbox" checked={jm.opening} onChange={e => setJm(m => ({ ...m, opening: e.target.checked }))} />
               قيد افتتاحي (أرصدة بداية المدة)
             </label>
-          </div>
-          {!jm.opening && <div className="row" style={{ gap: 9, flexWrap: 'wrap', marginBottom: 8, alignItems: 'center' }} data-jmrecur>
-            {!jm.editOf && <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}><input type="checkbox" aria-label="قيد دوري" checked={!!jm.recur} onChange={e => setJm(m => ({ ...m, recur: e.target.checked, recurEvery: m.recurEvery || 'm' }))} />قيد دوري — يتكرر تلقائيًا كقالب</label>}
-            {jm.recur && <><select className="sel" style={{ width: 130 }} aria-label="دورية القيد" value={jm.recurEvery || 'm'} onChange={e => setJm(m => ({ ...m, recurEvery: e.target.value }))}>{Object.entries(RECUR_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-              <span style={{ fontSize: 12 }}>حتى</span><input type="date" className="inp" style={{ width: 160 }} aria-label="نهاية التكرار" value={jm.recurEnd || ''} onChange={e => setJm(m => ({ ...m, recurEnd: e.target.value }))} />
-              <span className="hint">القادم: {recurNext(jm.date || today(), jm.recurEvery || 'm')} — تظهر المستحقة بزر «إنشاء القيود الدورية المستحقة»</span></>}
-          </div>}
-          <div className="row" style={{ gap: 9, flexWrap: 'wrap', marginBottom: 8 }}>
-            <Field label={JM.lineCc && !jm.opening ? 'مركز التكلفة الافتراضي للقيد' : 'مركز التكلفة (الفرع)'} style={{ minWidth: 180 }}><select className="sel" aria-label="فرع القيد" value={jm.branchId || ''} onChange={e => setJm(m => ({ ...m, branchId: e.target.value }))}><option value="">المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-            {projList(org).length > 0 && <Field label="المشروع (للقيد كله)" style={{ minWidth: 180 }}><select className="sel" aria-label="مشروع القيد" value={jm.projectId || ''} onChange={e => setJm(m => ({ ...m, projectId: e.target.value }))}><option value="">—</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></Field>}
+            {!jm.opening && <div className="row" style={{ gap: 9, flexWrap: 'wrap', alignItems: 'center' }} data-jmrecur>
+              {!jm.editOf && <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}><input type="checkbox" aria-label="قيد دوري" checked={!!jm.recur} onChange={e => setJm(m => ({ ...m, recur: e.target.checked, recurEvery: m.recurEvery || 'm' }))} />قيد دوري — يتكرر تلقائيًا كقالب</label>}
+              {jm.recur && <><select className="sel" style={{ width: 130 }} aria-label="دورية القيد" value={jm.recurEvery || 'm'} onChange={e => setJm(m => ({ ...m, recurEvery: e.target.value }))}>{Object.entries(RECUR_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                <span style={{ fontSize: 12 }}>حتى</span><input type="date" className="inp" style={{ width: 160 }} aria-label="نهاية التكرار" value={jm.recurEnd || ''} onChange={e => setJm(m => ({ ...m, recurEnd: e.target.value }))} />
+                <span className="hint">القادم: {recurNext(jm.date || today(), jm.recurEvery || 'm')} — تظهر المستحقة بزر «إنشاء القيود الدورية المستحقة»</span></>}
+            </div>}
           </div>
           <div className="enterprise-je-section enterprise-je-lines">
             <h3 style={{ margin: 0, font: 'inherit' }}>{isEn() ? 'Journal lines' : 'سطور القيد'}</h3>
-            <small>{isEn() ? 'SAR' : 'ريال سعودي'}</small>
+            <div className="row enterprise-je-line-actions">
+              <small>{isEn() ? 'SAR' : 'ريال سعودي'}</small>
+              <button className="btn sm" onClick={() => setJm(m => ({ ...m, lines: [...m.lines, { code: '', debit: '', credit: '', projectId: '', deptId: '' }] }))}><Plus size={13} />سطر إضافي</button>
+            </div>
           </div>
           {jm.lines.map((l, i) => (
-            <div key={i} className="row" style={{ gap: 8, marginBottom: 8, flexWrap: 'wrap', alignItems: 'center' }} data-rowgrp="jm" data-rowi={i}>
+            <div key={i} className="enterprise-je-line" data-rowgrp="jm" data-rowi={i}>
               <RowGrip grp="jm" i={i} n={jm.lines.length} onMove={jmMove} />
-              <select className="sel jm-acc" style={{ flex: 2, minWidth: 190 }} value={l.code} onChange={e => jmUp(i, 'code', e.target.value)}>
+              <select className="sel jm-acc" aria-label={isEn() ? 'Account' : 'الحساب'} value={l.code} onChange={e => jmUp(i, 'code', e.target.value)}>
                 <option value="">— اختر الحساب —</option>
                 {kinds.map(k => (
                   <optgroup key={k} label={ACC_KIND[k].ar}>
@@ -4250,24 +4255,20 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <input className="inp n jm-c" inputMode="decimal" placeholder="0.00" value={l.credit}
                   onChange={e => jmUp(i, 'credit', e.target.value.replace(/[^\d.]/g, ''))} />
               </label>
-              {projList(org).length > 0 && <select className="sel jm-prj" style={{ flex: 1, minWidth: 120 }} aria-label="مشروع السطر" value={l.projectId || ''} onChange={e => jmUp(i, 'projectId', e.target.value)}><option value="">{jm.projectId ? 'مشروع القيد' : 'بلا مشروع'}</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select>}
-              {deptOn(org) && <select className="sel jm-dept" style={{ flex: 1, minWidth: 110 }} aria-label="قسم السطر" data-jm-dept value={l.deptId || ''} onChange={e => jmUp(i, 'deptId', e.target.value)}><option value="">بلا قسم</option>{deptList(org, true).filter(d => d.active !== false || d.id === l.deptId).map(d => <option key={d.id} value={d.id}>{d.name}{d.active === false ? ' (موقوف)' : ''}</option>)}<option value={DEPT_SHARED}>مشترك</option></select>}
-              {jm.lines.length > 2 && <button className="btn sm gh" onClick={() => setJm(m => ({ ...m, lines: m.lines.filter((_, x) => x !== i) }))}><X size={13} /></button>}
-              {/* v56.98 (مراجعة التصميم): المركز والبيان في سطر ثانٍ تحت السطر فيبقى للحساب عرضه — والمفتاح مطفأ لا سطر ثانٍ (مطابق للأساس) */}
-              {((JM.lineCc && !jm.opening) || JM.on) && <div data-jm-l2 aria-hidden="true" style={{ flexBasis: '100%', height: 0 }} />}
-              {((JM.lineCc && !jm.opening) || JM.on) && <span style={{ inlineSize: 22, flex: '0 0 auto' }} aria-hidden="true" />}
-              {JM.lineCc && !jm.opening && <select className="sel jm-br" style={{ flex: 1, minWidth: 210 }} aria-label="مركز تكلفة السطر" disabled={!ccPL(l.code)} title={ccPL(l.code) ? undefined : 'سطور الأصول والالتزامات وحقوق الملكية تتبع فرع القيد'} value={ccPL(l.code) ? (l.branchId || '') : ''} onChange={e => jmUp(i, 'branchId', e.target.value)}>
+              {projList(org).length > 0 && <select className="sel jm-prj" aria-label="مشروع السطر" value={l.projectId || ''} onChange={e => jmUp(i, 'projectId', e.target.value)}><option value="">{jm.projectId ? 'مشروع القيد' : 'بلا مشروع'}</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select>}
+              {deptOn(org) && <select className="sel jm-dept" aria-label="قسم السطر" data-jm-dept value={l.deptId || ''} onChange={e => jmUp(i, 'deptId', e.target.value)}><option value="">بلا قسم</option>{deptList(org, true).filter(d => d.active !== false || d.id === l.deptId).map(d => <option key={d.id} value={d.id}>{d.name}{d.active === false ? ' (موقوف)' : ''}</option>)}<option value={DEPT_SHARED}>مشترك</option></select>}
+              {jm.lines.length > 2 && <button className="btn sm gh enterprise-je-remove" aria-label={isEn() ? 'Remove line' : 'حذف السطر'} onClick={() => setJm(m => ({ ...m, lines: m.lines.filter((_, x) => x !== i) }))}><X size={13} /></button>}
+              {((JM.lineCc && !jm.opening) || JM.on) && <div data-jm-l2 className="enterprise-je-dimensions">
+              {JM.lineCc && !jm.opening && <select className="sel jm-br" aria-label="مركز تكلفة السطر" disabled={!ccPL(l.code)} title={ccPL(l.code) ? undefined : 'سطور الأصول والالتزامات وحقوق الملكية تتبع فرع القيد'} value={ccPL(l.code) ? (l.branchId || '') : ''} onChange={e => jmUp(i, 'branchId', e.target.value)}>
                 <option value="">فرع القيد (افتراضي)</option><option value={CC_HQ}>المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                 {l.branchId && l.branchId !== CC_HQ && !(org.branches || []).some(b => b.id === l.branchId) && <option value={l.branchId}>فرع غير معرّف</option>}</select>}
-              {JM.on && <input className="inp jm-memo" style={{ flex: 3, minWidth: 180 }} aria-label="بيان السطر" placeholder="بيان السطر (اختياري)" maxLength={200} value={l.memo || ''} onChange={e => jmUp(i, 'memo', e.target.value)} />}
-              {JM.on && piiHit(l.memo) && <div className="hint" data-jm-pii={i} style={{ flexBasis: '100%', color: 'var(--amber)' }}>سيُخفى رقم شخصي في بيان هذا السطر عند الحفظ (يبقى آخر 4 أرقام)</div>}
+              {JM.on && <input className="inp jm-memo" aria-label="بيان السطر" placeholder="بيان السطر (اختياري)" maxLength={200} value={l.memo || ''} onChange={e => jmUp(i, 'memo', e.target.value)} />}
+              {JM.on && piiHit(l.memo) && <div className="hint" data-jm-pii={i} style={{ gridColumn: '1 / -1', color: 'var(--amber)' }}>سيُخفى رقم شخصي في بيان هذا السطر عند الحفظ (يبقى آخر 4 أرقام)</div>}
+              </div>}
             </div>
           ))}
           {JM.on && <div className="hint" data-jm-piinote style={{ marginBottom: 8 }}>لا تكتب بيانات شخصية (هوية، آيبان، جوال، بطاقة) — تُخفى آليًا</div>}
           {jmCcBad(jm) > 0 && <div className="hint" data-jm-ccbad style={{ marginBottom: 8, color: 'var(--rose)' }}>{'مركز تكلفة السطر ' + jmCcBad(jm) + ' غير معرّف — اختر فرعًا أو المركز الرئيسي'}</div>}
-          <div className="row enterprise-je-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <button className="btn sm" onClick={() => setJm(m => ({ ...m, lines: [...m.lines, { code: '', debit: '', credit: '', projectId: '', deptId: '' }] }))}><Plus size={13} />سطر إضافي</button>
-          </div>
         </Modal>
       )}
     </div>
