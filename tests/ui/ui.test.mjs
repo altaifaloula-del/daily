@@ -9510,3 +9510,27 @@ test('v56.99 مراجعة التصميم: التاريخ لا يُقلب (الن
     assert.deepEqual(errs, []); await ctx.close();
   }
 });
+
+/* v56.99 (ل-2، قرار المالك 2026-12-03): بطاقة السلامة بحالة «طلبات مراكز بلا بريد» (data-jahealth-noemail) — طلب قبل المطابقة بالبريد (بلا byEmail)
+   وسجل تدقيق محصّن (verified) ⇒ «غير محسوم» لا «سليم»، مترجمة بالإنجليزية، داخل الشاشة — ولقطات (عربي/إنجليزي × فاتح/داكن × 1440/390) */
+test('v56.99 بطاقة السلامة: طلب بلا بريد في السجل المحصّن ⇒ data-jahealth-noemail «غير محسوم» مترجمة وبلا تجاوز — ولقطات', { timeout: 300000 }, async () => {
+  const D = jaShots(); const bad = [];
+  for (const lang of ['ar', 'en']) for (const [dev, opt] of [['desktop-1440', { viewport: { width: 1440, height: 1000 } }], ['mobile-390', { ...devices['iPhone 13'], viewport: { width: 390, height: 1400 } }]]) for (const mode of ['light', 'dark']) {
+    const tag = dev + '-' + lang + '-' + mode;
+    const { p, errs, ctx } = await jaOpen(opt, { lang, dark: mode === 'dark', hash: 'live/Admin/admin' }); await jaSeed(p); await p.waitForTimeout(200);
+    assert.equal(await jaReq(p), '');
+    assert.equal(await p.evaluate(() => 'byEmail' in window.cur.jeAnnots[0].cc[0]), false, 'طلب قبل المطابقة بالبريد');
+    await p.evaluate(() => window.setPulse({ audit: (window.__opsLog || []).map(x => ({ ...x, email: 'acc@example.test', verified: true })) })); await p.waitForTimeout(200);
+    await p.locator('button', { hasText: /صيانة النظام|System maintenance/ }).first().click(); await p.waitForSelector('[data-jahealth-noemail]'); await p.waitForTimeout(300);
+    await p.locator('[data-jahealth]').scrollIntoViewIfNeeded();
+    const t = (await p.locator('[data-jahealth-noemail]').innerText()).trim();
+    if (lang === 'ar') assert.match(t, /^طلبات مراكز بلا بريد الطالب أو المعتمِد \(سُجّلت قبل المطابقة بالبريد\) في 1 قيد/);
+    else { assert.match(t, /^Cost-center requests without the requester's or approver's email/); assert.ok(!/[؀-ۿ]/.test(t), t); }
+    assert.equal(await p.locator('[data-jahealth-st]').innerText().then(s => s.trim()), lang === 'ar' ? 'غير محسوم: 1' : 'Unresolved: 1', 'غير محسوم لا سليم');
+    assert.equal(await p.locator('[data-jahealth-unres]').count(), 0, 'لا يُعدّ «تعذّر الجلب»');
+    bad.push(...(await p.evaluate(() => { const W = window.innerWidth; const r = document.querySelector('[data-jahealth]').getBoundingClientRect(); return r.right > W + 1 || r.left < -1 || document.scrollingElement.scrollWidth > W + 1 ? ['خارج الشاشة'] : []; })).map(x => tag + ' ' + x));
+    await p.screenshot({ path: path.join(D, 'health-card-noemail-' + tag + '.png') });
+    assert.deepEqual(errs, [], tag); await ctx.close();
+  }
+  assert.deepEqual(bad, []);
+});

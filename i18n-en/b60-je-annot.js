@@ -158,6 +158,8 @@ export const RX = [
   [/^أثر الطلب على صافي المراكز \((\S+) ← (\S+)\)$/, 'Effect of the request on center net results ($1 ← $2)'],
   [/^يشمل أثر الإشعارات التابعة: (\d+)$/, 'Includes the effect of following notes: $1'],
   [/^غير محسوم: (\d+)$/, 'Unresolved: $1'],
+  [/^طلبات مراكز بلا بريد الطالب أو المعتمِد \(سُجّلت قبل المطابقة بالبريد\) في (\d+) قيد — لا تُطابَق بالاسم؛ راجعها في سجل التدقيق\.$/,
+    'Cost-center requests without the requester\'s or approver\'s email (recorded before email matching) in $1 entr(ies) — they are not matched by name; review them in the audit log.'],   // v56.99 (ل-2) data-jahealth-noemail
   [/^تعذّر جلب سجل التدقيق من الخادم لـ (\d+) قيد — لا حكم عليها الآن؛ راجعها في سجل التدقيق\.$/, 'Could not fetch the audit log from the server for $1 entr(ies) — no verdict now; review them in the audit log.'],
   [/^المقارنة بإدخالات سجل التدقيق المحمّلة على هذا الجهاز \((\d+) إدخالًا\)، وما لم يطابق جُلب سجله من الخادم \((\d+) قيد، (\d+) قراءة\)\.$/,
     'Compared with the audit-log entries loaded on this device ($1 entries); mismatches were fetched from the server ($2 entries, $3 reads).'],
