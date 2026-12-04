@@ -17658,6 +17658,23 @@ function printIncomeA4(org, data, meta) {
   setTimeout(() => { w.focus(); w.print(); }, 500);
 }
 
+/* إصلاح الفحص A-5/A-4 — قائمة الدخل من الدفاتر في «التقارير المالية»: صفوف واحدة للشاشة والطباعة وExcel وCSV.
+   المبلغ بإشارته من isLayout (أثره على الربح: الإيراد موجب والمصروف سالب)، فالحساب العكسي (بضاعة آخر المدة 5150 الدائن،
+   خصم المبيعات المدين) يظهر بإشارته ومجموع بنود كل قسم = إجماليه — كما في قائمة الدخل بالمحاسبة (isRowsOf). لا يغيّر أي مجموع. */
+const glPnlRows = (Y) => {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const ln = (l) => ({ t: 'line', k: l.code, label: l.code + ' ' + l.name, amt: l.amt, ind: true });
+  return [{ t: 'sub', k: 'NS', label: 'صافي المبيعات', amt: Y.netSales }, ...Y.sales.map(ln),
+    { t: 'sub', k: 'CG', label: 'تكلفة المبيعات', amt: Y.cogsT }, ...Y.cogs.map(ln),
+    { t: 'total', k: 'GP', label: 'مجمل الربح', amt: Y.gross },
+    ...(Y.opexG || []).flatMap(g => [{ t: 'grp', k: 'G' + g.k, label: g.t, amt: r2(g.lines.reduce((a, l) => a + l.amt, 0)) }, ...g.lines.map(ln)]),
+    { t: 'sub', k: 'OX', label: 'إجمالي مصروفات التشغيل', amt: Y.opexT },
+    { t: 'total', k: 'OP', label: 'الربح التشغيلي', amt: Y.oper }, { t: 'sub', k: 'OT', label: 'بنود أخرى', amt: Y.otherT }, { t: 'net', k: 'NP', label: 'صافي الربح', amt: Y.net }];
+};
+/** صفوف التصدير [البند، المبلغ] — البند الفرعي بإزاحة مسافتين (كما كان) */
+const glPnlXRows = (Y) => glPnlRows(Y).map(r => [(r.ind ? '  ' : '') + r.label, +(+r.amt || 0).toFixed(2)]);
+export { glPnlRows, glPnlXRows };
+
 /* ================= التقارير المالية الموحّدة (يومي/شهري/سنوي) ================= */
 /* FinancialReports: نُقل إلى mods/acct/FinancialReports.jsx (تحميل كسول) */
 

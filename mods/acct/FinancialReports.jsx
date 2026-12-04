@@ -5,6 +5,7 @@ import { Kpi, NUM_FACE, arDate, computeIncome, exportExcel, money, openDocWin, p
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
+import { glPnlXRows } from '../../App.jsx';   // إصلاح الفحص A-5: صفوف قائمة الدفاتر الموحدة للشاشة والتصدير
 
 export function FinancialReports({ org, ops, myBranches, scoped, say }) {
   const [period, setPeriod] = useState('monthly');
@@ -238,12 +239,11 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
 
 /* v53.9 — قائمة الدخل من الدفاتر المحاسبية (نفس تخطيط قائمة الدخل في المحاسبة: تكلفة المبيعات حسب تصنيف الحساب) */
 function GlPnl({ Y, range, scopeLabel, L, bf }) {
-  const ab = (v) => Math.abs(Number(v) || 0);
-  const costs = ab(Y.cogsT) + ab(Y.opexT);
-  const rows = [['صافي المبيعات', Y.netSales], ...Y.sales.map(l => ['  ' + l.code + ' ' + l.name, ab(l.amt)]), ['تكلفة المبيعات', -ab(Y.cogsT)], ...Y.cogs.map(l => ['  ' + l.code + ' ' + l.name, -ab(l.amt)]),
-    ['مجمل الربح', Y.gross], ...(Y.opexG || []).flatMap(g => [[g.t, -ab(g.lines.reduce((a, l) => a + l.amt, 0))], ...g.lines.map(l => ['  ' + l.code + ' ' + l.name, -ab(l.amt)])]), ['الربح التشغيلي', Y.oper], ['بنود أخرى', Y.otherT], ['صافي الربح', Y.net]];
-  const xls = () => exportExcel('قائمة-الدخل-الدفاتر-' + range.label, 'قائمة الدخل (الدفاتر) — ' + range.label, ['البند', 'المبلغ (ر.س)'], rows.map(r => [r[0], +(+r[1]).toFixed(2)]), { meta: [['النطاق', scopeLabel], ['الفترة', range.from + ' — ' + range.to]] });
-  const Acc = ({ l, neg }) => <L k={<DocLink to={{ acc: l.code, from: range.from, to: range.to, ...(bf ? { bf } : {}) }} title="قيود الحساب في الفترة">{l.code} · {l.name}</DocLink>} v={neg ? -ab(l.amt) : ab(l.amt)} c={neg ? 'var(--rose)' : 'var(--brass)'} ind />;
+  /* إصلاح الفحص A-5: المبلغ بإشارته من isLayout (أثره على الربح) لا بالقيمة المطلقة — الحساب العكسي (بضاعة آخر المدة الدائن،
+     خصم المبيعات المدين) يظهر بإشارته، ومجموع بنود كل قسم = إجماليه. اللون حسب القسم كما كان. */
+  const costs = 0 - (Y.cogsT + Y.opexT);   // 0 − … لا سالب صفر
+  const xls = () => exportExcel('قائمة-الدخل-الدفاتر-' + range.label, 'قائمة الدخل (الدفاتر) — ' + range.label, ['البند', 'المبلغ (ر.س)'], glPnlXRows(Y), { meta: [['النطاق', scopeLabel], ['الفترة', range.from + ' — ' + range.to]] });
+  const Acc = ({ l, neg }) => <L k={<DocLink to={{ acc: l.code, from: range.from, to: range.to, ...(bf ? { bf } : {}) }} title="قيود الحساب في الفترة">{l.code} · {l.name}</DocLink>} v={l.amt} c={neg ? 'var(--rose)' : 'var(--brass)'} ind />;
   return (<>
     <div className="grid g3" data-glpnl>
       <Kpi label="صافي المبيعات" value={money(Y.netSales)} sub="من القيود" icon={TrendingUp} color="#D9A83E" />
@@ -258,10 +258,10 @@ function GlPnl({ Y, range, scopeLabel, L, bf }) {
       {Y.sales.map(l => <Acc key={l.code} l={l} />)}
       <L k="صافي المبيعات" v={Y.netSales} c="var(--brass)" bold sub />
       {Y.cogs.map(l => <Acc key={l.code} l={l} neg />)}
-      <L k="تكلفة المبيعات" v={-ab(Y.cogsT)} c="var(--rose)" bold sub />
+      <L k="تكلفة المبيعات" v={Y.cogsT} c="var(--rose)" bold sub />
       <L k="مجمل الربح" v={Y.gross} c={Y.gross >= 0 ? 'var(--mint)' : 'var(--rose)'} bold />
       {(Y.opexG || []).map(g => <React.Fragment key={g.t}><div style={{ fontSize: 12, color: 'var(--dim)', marginTop: 8 }}>{g.t}</div>{g.lines.map(l => <Acc key={l.code} l={l} neg />)}</React.Fragment>)}
-      <L k="مصروفات التشغيل" v={-ab(Y.opexT)} c="var(--rose)" bold sub />
+      <L k="مصروفات التشغيل" v={Y.opexT} c="var(--rose)" bold sub />
       <L k="الربح التشغيلي" v={Y.oper} c={Y.oper >= 0 ? 'var(--mint)' : 'var(--rose)'} bold />
       {Math.abs(Y.otherT) > 0.004 && <L k="بنود أخرى" v={Y.otherT} ind />}
       <div style={{ marginTop: 8, padding: '14px 16px', background: Y.net >= 0 ? 'rgba(79,178,134,.12)' : 'rgba(217,84,77,.12)', borderRadius: 12 }}>

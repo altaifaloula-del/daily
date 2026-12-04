@@ -74,3 +74,42 @@ test('A-3: التوافق — البيانات نفسها لا تُعدّ «مت
   // دفتر بلا قيود مقفلة: البصمة كما كانت (فارغة)
   assert.equal(E.lockedLedgerSig(base(LK), {}, '2026-03'), '');
 });
+
+/* ===================== A-5 ===================== */
+// مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن)، ومبيعات 2,000 يقابلها خصم مبيعات 50 (حساب إيراد مدين)، ومصروف تشغيل 300
+const ORG5 = base({ customAccounts: [{ code: '4190', name: 'خصم مسموح به', kind: 'rev' }, { code: '6100', name: 'إيجار', kind: 'exp' }] });
+const OPS5 = { journalManual: [
+  je('s1', '2026-03-05', [['1201', 2000, 0], ['4101', 0, 2000]]), je('s2', '2026-03-06', [['4190', 50, 0], ['1201', 0, 50]]),
+  je('p1', '2026-03-10', [['5198', 1000, 0], ['1201', 0, 1000]]), je('p2', '2026-03-31', [['1601', 400, 0], ['5150', 0, 400]]),
+  je('x1', '2026-03-15', [['6100', 300, 0], ['1201', 0, 300]])] };
+const Y5 = () => { const A = E.buildAccounting(ORG5, OPS5); return E.isLayout(A.accounts, a => a.balance); };
+const amtOf = (rows, k) => rows.find(r => r.k === k).amt;
+
+test('A-5: بنود قائمة الدفاتر بإشارتها — بضاعة آخر المدة موجبة وخصم المبيعات سالب، ومجموع بنود كل قسم = إجماليه', () => {
+  const Y = Y5(), R = E.glPnlRows(Y);
+  assert.equal(amtOf(R, '5198'), -1000); assert.equal(amtOf(R, '5150'), 400, 'كانت تُعرض −400 (قيمة مطلقة سالبة)');
+  assert.equal(amtOf(R, '4101'), 2000); assert.equal(amtOf(R, '4190'), -50, 'كان يُعرض +50 كأنه مبيعات');
+  assert.equal(amtOf(R, '6100'), -300);
+  const sumOf = (codes) => r2(codes.reduce((t, c) => t + amtOf(R, c), 0));
+  assert.equal(sumOf(['4101', '4190']), amtOf(R, 'NS')); assert.equal(amtOf(R, 'NS'), 1950);
+  assert.equal(sumOf(['5198', '5150']), amtOf(R, 'CG')); assert.equal(amtOf(R, 'CG'), -600);
+  assert.equal(sumOf(['6100']), amtOf(R, 'OX')); assert.equal(amtOf(R, 'OX'), -300);
+  assert.equal(r2(amtOf(R, 'NS') + amtOf(R, 'CG')), amtOf(R, 'GP')); assert.equal(amtOf(R, 'GP'), 1350);
+  assert.equal(r2(amtOf(R, 'GP') + amtOf(R, 'OX')), amtOf(R, 'OP')); assert.equal(amtOf(R, 'NP'), 1050);
+});
+
+test('A-5: الإجماليات لم تتغير، والبنود تطابق قائمة الدخل في المحاسبة (isRowsOf) حسابًا حسابًا', () => {
+  const Y = Y5(), R = E.glPnlRows(Y);
+  assert.deepEqual([amtOf(R, 'NS'), amtOf(R, 'CG'), amtOf(R, 'GP'), amtOf(R, 'OX'), amtOf(R, 'OP'), amtOf(R, 'OT'), amtOf(R, 'NP')], [Y.netSales, Y.cogsT, Y.gross, Y.opexT, Y.oper, Y.otherT, Y.net]);
+  const acc = (rows) => Object.fromEntries(rows.filter(r => r.t === 'line').map(r => [r.k, r.amt]));
+  assert.deepEqual(acc(R), acc(E.isRowsOf(Y)));
+  assert.equal(Object.keys(acc(R)).length, 5);
+});
+
+test('A-5: صفوف Excel تحمل الإشارة نفسها (كان الملف يحمل البنود بالقيمة المطلقة)', () => {
+  const X = Object.fromEntries(E.glPnlXRows(Y5()));
+  assert.equal(X['  5150 بضاعة آخر المدة (تُخفّض تكلفة المشتريات)'], 400);
+  assert.equal(X['  5198 مشتريات فواتير التوريد الآجلة'], -1000);
+  assert.equal(X['  4190 خصم مسموح به'], -50);
+  assert.equal(X['تكلفة المبيعات'], -600); assert.equal(X['صافي المبيعات'], 1950); assert.equal(X['صافي الربح'], 1050);
+});
