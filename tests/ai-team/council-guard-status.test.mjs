@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { status } from '../../scripts/council-guard-status.mjs';
+import { status, defaultLedgerDir } from '../../scripts/council-guard-status.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 test('جلسة تبدأ خارج جذر المستودع ⇒ لا يُتوقع عمل الحارس', () => {
   const r = status({ cwd: os.tmpdir(), env: {} });
@@ -36,4 +36,8 @@ test('النبض الحي (RK-09): غيابه أو قدمه ⇒ لا دليل؛ 
     fs.writeFileSync(path.join(D, 'heartbeat.json'), 'تالف');
     assert.equal(hb(status({ cwd: ROOT, env: {}, now, ledgerDir: D })), false, 'نبض تالف');
   } finally { fs.rmSync(D, { recursive: true, force: true }); }
+});
+test('مكان النبض قابل للتحديد للحارس المُدار خارج المستودع (COUNCIL_LEDGER_DIR)', () => {
+  assert.equal(defaultLedgerDir({ COUNCIL_LEDGER_DIR: '/opt/muktasab-guard/.council-ledger' }), '/opt/muktasab-guard/.council-ledger');
+  assert.match(defaultLedgerDir({}), /\.council-ledger$/);
 });

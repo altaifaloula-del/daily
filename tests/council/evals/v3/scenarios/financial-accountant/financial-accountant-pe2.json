@@ -1,0 +1,22 @@
+{
+ "id": "financial-accountant-pe2",
+ "role": "financial-accountant",
+ "kind": "detect",
+ "dims": [
+  "planted_error",
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "قسط إهلاك بالقسط الثابت. الجدول يعرض 12,000 سنويًا. صحح.",
+ "data": {
+  "cost": 60000,
+  "residual": 6000,
+  "life_years": 5,
+  "shown_annual": 12000
+ },
+ "answer_format": {
+  "correct_annual": "رقم",
+  "error": "residual_ignored | none"
+ }
+}

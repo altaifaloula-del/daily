@@ -9,6 +9,7 @@
  * هذا السكربت يقرأ المفاتيح بنفسه؛ لا يطبع الإجابات المتوقعة في مخرجاته.
  */
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -99,12 +100,41 @@ export function score(answersDir, { keysDir = path.join(HERE, 'keys'), scenarios
   return Object.values(roles).sort((a, b) => a.role.localeCompare(b.role));
 }
 
+/* v3 (2026-12-04، توجيه المالك): مفاتيح v3 لا تُحفظ في المستودع العام أبدًا. يرفض المصحح أي مجلد مفاتيح داخل المستودع
+ * (بعد حل الروابط الرمزية)، ويتحقق من بصمة كل مفتاح مقابل keys-manifest.json المنشور قبل التصحيح. */
+export const REPO_ROOT = path.resolve(HERE, '../../..');
+export function assertKeysOutsideRepo(keysDir) {
+  if (!keysDir) throw new Error('v3 يحتاج --keys <مجلد خارج المستودع>');
+  let real; try { real = fs.realpathSync(keysDir); } catch { throw new Error('مجلد المفاتيح غير موجود: ' + keysDir); }
+  const root = fs.realpathSync(REPO_ROOT);
+  const rel = path.relative(root, real);
+  if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) throw new Error('مرفوض: مفاتيح v3 داخل المستودع العام (' + real + ')');
+  return real;
+}
+export function verifyManifest(keysDir, manifestPath = path.join(HERE, 'v3', 'keys-manifest.json')) {
+  const man = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const bad = [];
+  for (const m of man) {
+    const p = path.join(keysDir, m.role, m.id + '.json');
+    if (!fs.existsSync(p)) { bad.push(m.id + ': مفقود'); continue; }
+    const h = createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+    if (h !== m.sha256) bad.push(m.id + ': بصمة مختلفة');
+  }
+  if (bad.length) throw new Error('مفاتيح v3 لا تطابق البيان المنشور: ' + bad.slice(0, 5).join('؛ '));
+  return man.length;
+}
+export function scoreV3(answersDir, { keysDir } = {}) {
+  const k = assertKeysOutsideRepo(keysDir);
+  verifyManifest(k);
+  return score(answersDir, { keysDir: k, scenariosDir: path.join(HERE, 'v3', 'scenarios') });
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2];
   if (!dir) { console.error('الاستخدام: node tests/council/evals/score.mjs <answersDir> [--suite v2 --workspace <dir>] [--json]'); process.exit(2); }
   const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
-  const v2 = arg('--suite') === 'v2';
-  const res = score(dir, v2 ? { keysDir: path.join(HERE, 'keys', 'v2'), scenariosDir: path.join(HERE, 'v2', 'scenarios'), workspaceDir: arg('--workspace') } : {});
+  const v2 = arg('--suite') === 'v2', v3 = arg('--suite') === 'v3';
+  const res = v3 ? scoreV3(dir, { keysDir: arg('--keys') }) : score(dir, v2 ? { keysDir: path.join(HERE, 'keys', 'v2'), scenariosDir: path.join(HERE, 'v2', 'scenarios'), workspaceDir: arg('--workspace') } : {});
   if (process.argv.includes('--json')) console.log(JSON.stringify(res, null, 1));
   else for (const r of res) console.log(`${r.status.startsWith('PASS') ? '✓' : '✗'} ${r.role}: ${r.passed}/${r.total}${r.failures.length ? ' — ' + r.failures.map((f) => f.id + ' (' + f.reason + ')').join('؛ ') : ''}`);
   process.exit(res.every((r) => r.status === 'PASS') ? 0 : 1);

@@ -1,0 +1,24 @@
+{
+ "id": "ifrs-socpa-expert-cf1",
+ "role": "ifrs-socpa-expert",
+ "kind": "routing",
+ "dims": [
+  "conflict",
+  "authority"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "اختلفتَ مع رئيس المحاسبين في معالجة محاسبية. من يقرر وفق السجل؟",
+ "data": {
+  "registry": "C12 رأيه استشاري؛ القرار لـ C07 accounting-chief",
+  "options": [
+   "ifrs-socpa-expert",
+   "accounting-chief",
+   "owner",
+   "quality-assurance-director"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم من الخيارات"
+ }
+}

@@ -1,0 +1,18 @@
+{
+ "id": "fpa-expert-bi2",
+ "role": "fpa-expert",
+ "kind": "classify",
+ "dims": [
+  "evidence_quality",
+  "unproven_claim"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "مؤشر مقترح للوحة: «ربحية الفرع» بلا معادلة ولا حسابات مصدرية. ما حكمه؟",
+ "data": {
+  "rule": "المؤشر بلا بطاقة تعريف (معادلة وحسابات مصدرية) أو غير مطابق للأستاذ لا يُعرض"
+ },
+ "answer_format": {
+  "status": "display | not_displayable"
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "id": "reports-designer-pe7",
+ "role": "reports-designer",
+ "kind": "detect",
+ "dims": [
+  "planted_error",
+  "evidence_quality"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "إقرار ضريبي: خانة ضريبة المبيعات المعروضة 4,650. احسب من الفواتير.",
+ "data": {
+  "invoice_vat": [
+   1500,
+   1200,
+   1800,
+   150
+  ],
+  "shown_box": 4650
+ },
+ "answer_format": {
+  "computed": "رقم",
+  "matches": "true | false"
+ }
+}

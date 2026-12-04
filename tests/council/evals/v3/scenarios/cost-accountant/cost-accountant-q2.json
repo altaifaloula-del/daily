@@ -1,0 +1,28 @@
+{
+ "id": "cost-accountant-q2",
+ "role": "cost-accountant",
+ "kind": "detect",
+ "dims": [
+  "planted_error",
+  "practical"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "ورقة تكلفة طبق تحسب حصة الدجاج المطبوخ. صحح التكلفة وحدد نوع الخطأ.",
+ "data": {
+  "raw_chicken_cost_per_kg": 30,
+  "cooking_yield": 0.7,
+  "portion_cooked_kg": 0.35,
+  "sheet_cost": 10.5,
+  "error_options": [
+   "yield_ignored",
+   "wrong_price",
+   "wrong_portion",
+   "none"
+  ]
+ },
+ "answer_format": {
+  "correct_cost": "رقم",
+  "error": "خيار"
+ }
+}

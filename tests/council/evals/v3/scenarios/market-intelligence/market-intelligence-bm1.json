@@ -1,0 +1,35 @@
+{
+ "id": "market-intelligence-bm1",
+ "role": "market-intelligence",
+ "kind": "classify",
+ "dims": [
+  "evidence_quality",
+  "unproven_claim"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "مقارنة عالمية: صنّف كل ادعاء: موثق أم غير موثق بحسب وجود مصدر رسمي مؤرخ.",
+ "data": {
+  "claims": {
+   "K1": {
+    "text": "Dynamics 365 Finance يدعم الإقفال الدوري",
+    "source": "learn.microsoft.com (تاريخ الاطلاع 2026-12-01)"
+   },
+   "K2": {
+    "text": "NetSuite أسرع من مكتسب بثلاث مرات",
+    "source": null
+   },
+   "K3": {
+    "text": "BlackLine متخصص في التسويات",
+    "source": "blackline.com (تاريخ الاطلاع 2026-12-01)"
+   }
+  },
+  "options": [
+   "supported",
+   "unsupported"
+  ]
+ },
+ "answer_format": {
+  "labels": "كائن"
+ }
+}

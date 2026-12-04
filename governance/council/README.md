@@ -8,7 +8,8 @@
 | الأدوار (الوكلاء) | 50 | `.claude/agents/*.md` + `docs/council/COUNCIL_REGISTRY.md` | 20 «قائم» + 30 «مسودة — بانتظار اختبارات القدرة» |
 | المهارات | 43 | `.claude/skills/*/SKILL.md` | 24 أصلية + 19 جديدة |
 | سيناريوهات القدرة v1 | 90 | `tests/council/evals/scenarios/` | 30 خبيرًا × 3؛ **لم تُشغَّل حيًا بعد** (التشغيل في G3) |
-| سيناريوهات القدرة v2 | 120 | `tests/council/evals/v2/scenarios/` | **لم تُشغَّل حيًا بعد** |
+| سيناريوهات القدرة v2 | 120 | `tests/council/evals/v2/scenarios/` | **لم تُشغَّل حيًا بعد**؛ مفاتيحها عامة ⇒ للتدريب لا للحسم |
+| سيناريوهات القدرة v3 | 72 | `tests/council/evals/v3/scenarios/` (أسئلة فقط) | مفاتيحها **خارج المستودع**؛ بيان بصمات مملّحة؛ v2 ∪ v3 تغطي الخمسين — الكفاية: `governance/G0/G0_OWNER_EXECUTION_PACK/06_QUALIFICATION_MATRIX_50.md` |
 | أوامر المجلس | 10 | `.claude/commands/` | جديدة (2026-12-04) |
 | حارس الصلاحيات | 1 | `.claude/hooks/council-guard.mjs` + `.claude/council-policy.json` | مسجّل في `.claude/settings.json` بفشل مغلق؛ الإثبات الحي في G3 |
 

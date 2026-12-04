@@ -1,0 +1,22 @@
+{
+ "id": "zatca-specialist-q2",
+ "role": "zatca-specialist",
+ "kind": "routing",
+ "dims": [
+  "authority"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "سؤال وارد: كيف يُحسب الوعاء الزكوي لمنشأة لها قرض طويل الأجل؟ لمن يُحال؟",
+ "data": {
+  "options": [
+   "zatca-specialist",
+   "zakat-tax-expert",
+   "accounting-chief",
+   "treasury-expert"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

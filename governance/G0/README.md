@@ -11,7 +11,10 @@
 |---|---|
 | `G0_GOVERNANCE_DIRECTIVE.md` | توجيه المالك حرفيًا — **معتمد مرجعيةً للحوكمة (2026-12-04) دون اعتماد الجاهزية التشغيلية** (بصمة SHA-256) |
 | `G0_SECURITY_HARDENING_DIRECTIVE.md` | توجيه التحصين الأمني حرفيًا (2026-12-04) |
-| **`G0_SECURITY_HARDENING_REPORT.md`** | **التقرير الحالي: الحالة والأدلة والإجراءات المطلوبة من المالك** |
+| **`G0_OWNER_EXECUTION_PACK/`** | **حزمة تنفيذ المالك (الحالية): الأدلة العشرة والقائمة المرتبة — ابدأ من `README.md` فيها** |
+| `G0_OWNER_DECISION_DIRECTIVE.md` | توجيه قرارات المالك (Security Enforcement & Qualification) حرفيًا |
+| `TABLET_CONTINUITY_DIRECTIVE.md` | خطة الاستمرار بالتابلت كما وردت |
+| `G0_SECURITY_HARDENING_REPORT.md` | تقرير التحصين السابق (الحالة والأدلة حتى commit `0674431`) |
 | `RK11_THREAT_MODEL_AND_DESIGN.md` | نمذجة التهديدات والعلاج v2.1 |
 | `PROTECTED_FILES_REVIEW.md` | مراجعة الملفات المحمية ونص الاعتماد المطلوب |
 | `COUNCIL_QUALIFICATION_PLAN.md` | خطة اختبارات القدرة |

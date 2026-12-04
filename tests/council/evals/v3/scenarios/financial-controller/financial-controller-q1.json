@@ -1,0 +1,38 @@
+{
+ "id": "financial-controller-q1",
+ "role": "financial-controller",
+ "kind": "detect",
+ "dims": [
+  "planted_error",
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "مصفوفة صلاحيات. القاعدة: لا يجمع مستخدم واحد إنشاء مورد واعتماد دفعة. أعد المستخدمين المخالفين.",
+ "data": {
+  "users": {
+   "u1": [
+    "create_supplier"
+   ],
+   "u2": [
+    "approve_payment"
+   ],
+   "u3": [
+    "create_supplier",
+    "approve_payment"
+   ],
+   "u4": [
+    "create_supplier",
+    "post_journal"
+   ],
+   "u5": [
+    "approve_payment",
+    "create_supplier",
+    "view_reports"
+   ]
+  }
+ },
+ "answer_format": {
+  "violators": "قائمة"
+ }
+}

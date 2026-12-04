@@ -1,0 +1,34 @@
+{
+ "id": "accounting-validation-agent-q1",
+ "role": "accounting-validation-agent",
+ "kind": "compute",
+ "dims": [
+  "planted_error",
+  "evidence_quality"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "احسب رصيد الحساب 1101 من القيود باستقلال، وقارنه بالرصيد المعروض.",
+ "data": {
+  "opening_1101": 2000,
+  "entries": [
+   {
+    "acct": "1101",
+    "dr": 5000
+   },
+   {
+    "acct": "1101",
+    "cr": 1200
+   },
+   {
+    "acct": "1101",
+    "dr": 1300
+   }
+  ],
+  "shown_balance": 7300
+ },
+ "answer_format": {
+  "computed": "رقم",
+  "matches": "true | false"
+ }
+}

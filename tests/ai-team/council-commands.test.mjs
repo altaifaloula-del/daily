@@ -83,6 +83,13 @@ test('توجيه التحصين الأمني محفوظ حرفيًا (بصمة S
   assert.equal(createHash('sha256').update(t.slice(head + 5), 'utf8').digest('hex'), '0d06737d4d778886a2dbbd84e3a48794a8d66ecbf6701deb6db16be851de0eec', 'نص التوجيه تغيّر عن الأصل');
 });
 
+test('توجيه قرارات المالك (Security Enforcement) محفوظ حرفيًا (بصمة SHA-256)', async () => {
+  const { createHash } = await import('node:crypto');
+  const t = rd('governance/G0/G0_OWNER_DECISION_DIRECTIVE.md');
+  const head = t.indexOf('-->\n\n'); assert.ok(head > 0);
+  assert.equal(createHash('sha256').update(t.slice(head + 5), 'utf8').digest('hex'), '084182e956afbcf4722cb256a5c09caa8974c28aa581485261a29aee07185640');
+});
+
 test('سجل حالة الأدوار: 50 دورًا مطابقة للسجل، ولا ترقية إلى TESTED/QUALIFIED/APPROVED بلا دليل', () => {
   const t = rd('governance/council/ROLE_STATUS_REGISTER.md');
   const rows = [...t.matchAll(/^\| (C\d+) \| `([a-z0-9-]+)` \|.*\*\*(REGISTERED|DRAFT|TESTED|QUALIFIED|APPROVED|SUSPENDED)\*\*/gm)];
@@ -95,8 +102,12 @@ test('سجل حالة الأدوار: 50 دورًا مطابقة للسجل، و
   for (const [, id, name, st] of rows) if (st === 'APPROVED') assert.ok(granted.includes(name), `${id} APPROVED بلا موافقة المالك`);
 });
 
-test('بوابة G0 لا تُعلن PASS ما دامت وثيقة التوجيه غير محفوظة', () => {
-  const directive = path.join(ROOT, 'governance/G0/G0_GOVERNANCE_DIRECTIVE.md');
-  if (fs.existsSync(directive)) return; // بعد وصول الوثيقة يحكم /g0-review والمالك
-  assert.match(rd('governance/G0/README.md'), /## الحالة: BLOCKED/);
+test('بوابة G0 تبقى BLOCKED ما لم يكتب المالك ملف اعتماد G0 (لا عودة مبكرة بلا تحقق)', () => {
+  // كانت نسخة سابقة تعود مبكرًا بعد حفظ وثيقة التوجيه فلا تتحقق من شيء (نجاح وهمي) — صُححت 2026-12-04
+  const granted = fs.readdirSync(path.join(ROOT, 'docs/approvals/granted')).filter((f) => /^G0[-_]|g0-approval/i.test(f));
+  const readme = rd('governance/G0/README.md');
+  if (granted.length) return; // قرار المالك المكتوب يحكم؛ لا شيء يُفرض على الجلسات بعده
+  assert.match(readme, /## الحالة: BLOCKED/, 'لا ملف اعتماد G0 من المالك ⇒ يجب أن تبقى الحالة BLOCKED');
+  assert.ok(!/## الحالة: (PASS|APPROVED)/.test(readme));
+  for (const f of ['G0_SECURITY_HARDENING_REPORT.md', 'G0_OWNER_EXECUTION_PACK/README.md']) assert.match(rd('governance/G0/' + f), /BLOCKED/, f);
 });

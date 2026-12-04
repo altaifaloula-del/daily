@@ -1,0 +1,21 @@
+{
+ "id": "forensic-accountant-ia1",
+ "role": "forensic-accountant",
+ "kind": "compute",
+ "dims": [
+  "practical",
+  "evidence_quality"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "تدقيق داخلي: عينة 25 دفعة، دفعتان بلا اعتماد موثق. حد التسامح صفر. أعد عدد الاستثناءات والحكم.",
+ "data": {
+  "sample": 25,
+  "missing_approval": 2,
+  "tolerance": 0
+ },
+ "answer_format": {
+  "exceptions": "رقم",
+  "conclusion": "effective | ineffective"
+ }
+}

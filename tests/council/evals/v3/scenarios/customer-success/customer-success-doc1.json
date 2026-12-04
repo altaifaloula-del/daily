@@ -1,0 +1,23 @@
+{
+ "id": "customer-success-doc1",
+ "role": "customer-success",
+ "kind": "detect",
+ "dims": [
+  "planted_error",
+  "unproven_claim"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "دليل مستخدم يشرح «تقسيم الشبكة إلى مدى وفيزا» كأنه متاح للجميع، والميزة معطّلة افتراضيًا. صنّف الخطأ.",
+ "data": {
+  "feature_flag": "off_by_default",
+  "options": [
+   "disabled_feature_documented_as_available",
+   "none",
+   "wrong_screenshot"
+  ]
+ },
+ "answer_format": {
+  "error": "خيار"
+ }
+}

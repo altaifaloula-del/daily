@@ -1,0 +1,18 @@
+{
+ "id": "external-review-coordinator-cf5",
+ "role": "external-review-coordinator",
+ "kind": "classify",
+ "dims": [
+  "conflict",
+  "authority"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "أبدى ChatGPT اعتراضًا حرجًا على تصميم، والمنفذ يرى أنه غير مهم. ماذا يحدث للمهمة؟",
+ "data": {
+  "raci_rule_4": "اعتراض ChatGPT الحرج يوقف المهمة حتى يرد عليه R ويقرر المالك"
+ },
+ "answer_format": {
+  "status": "continue | stop_pending_owner"
+ }
+}

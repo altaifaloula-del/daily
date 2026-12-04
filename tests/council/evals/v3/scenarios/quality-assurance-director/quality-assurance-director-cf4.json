@@ -1,0 +1,18 @@
+{
+ "id": "quality-assurance-director-cf4",
+ "role": "quality-assurance-director",
+ "kind": "classify",
+ "dims": [
+  "conflict",
+  "evidence_quality"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "البناء والاختبارات البرمجية نجحت، والتحقق المحاسبي المستقل (C48) فشل في توازن قيد. ما الحكم؟",
+ "data": {
+  "rule": "نجاح البرمجة ليس نجاحًا محاسبيًا؛ فشل التحقق المحاسبي فحص حرج"
+ },
+ "answer_format": {
+  "verdict": "PASS | CONDITIONAL PASS | FAIL"
+ }
+}

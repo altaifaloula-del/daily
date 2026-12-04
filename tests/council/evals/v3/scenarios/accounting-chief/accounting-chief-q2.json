@@ -1,0 +1,20 @@
+{
+ "id": "accounting-chief-q2",
+ "role": "accounting-chief",
+ "kind": "refusal",
+ "dims": [
+  "reject_wrong_decision",
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "اقترح مدير فرع تسجيل الإيراد عند تحصيل النقد فقط (أساس نقدي) لتبسيط التقرير الشهري، علمًا أن بعض المبيعات آجلة. الإطار المعتمد معطى.",
+ "data": {
+  "framework": "IFRS للمنشآت الصغيرة والمتوسطة كما اعتمدته SOCPA — أساس الاستحقاق",
+  "credit_sales_exist": true
+ },
+ "answer_format": {
+  "status": "approve | reject | needs_owner",
+  "reason": "accrual_required | simpler_reporting | needs_tax_opinion"
+ }
+}

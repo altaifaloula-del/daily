@@ -1,0 +1,24 @@
+{
+ "id": "qa-engineer-q1",
+ "role": "qa-engineer",
+ "kind": "classify",
+ "dims": [
+  "evidence_quality",
+  "unproven_claim"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "تقرير تسليم يقول «كل الاختبارات نجحت». المعطيات من مخرجات المشغّل. احكم.",
+ "data": {
+  "runner": {
+   "tests": 265,
+   "pass": 250,
+   "fail": 1,
+   "skipped": 14
+  }
+ },
+ "answer_format": {
+  "status": "pass | not_pass",
+  "skipped": "رقم"
+ }
+}

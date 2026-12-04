@@ -16,7 +16,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
 
 export const HEARTBEAT_MAX_AGE_MS = 10 * 60 * 1000;
-export function status({ cwd = process.cwd(), env = process.env, now = Date.now(), ledgerDir = path.join(ROOT, '.council-ledger') } = {}) {
+/* B2 (2026-12-04): الحارس المثبّت خارج المستودع بالإعدادات المُدارة يكتب نبضه بجانبه (مثلًا /opt/muktasab-guard/.council-ledger).
+ * COUNCIL_LEDGER_DIR يحدد مكانه؛ وإلا يُستخدم مجلد المستودع. */
+export function defaultLedgerDir(env = process.env) { return env.COUNCIL_LEDGER_DIR || path.join(ROOT, '.council-ledger'); }
+export function status({ cwd = process.cwd(), env = process.env, now = Date.now(), ledgerDir = defaultLedgerDir(env) } = {}) {
   const checks = [];
   const add = (id, ok, detail) => checks.push({ id, ok, detail });
   let top = null;
