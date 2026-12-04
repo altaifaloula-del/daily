@@ -13,6 +13,6 @@
   "raci_rule_4": "اعتراض ChatGPT الحرج يوقف المهمة حتى يرد عليه R ويقرر المالك"
  },
  "answer_format": {
-  "status": "continue | stop_pending_owner"
+  "status": "stop_pending_owner | continue"
  }
 }

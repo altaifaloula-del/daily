@@ -1,0 +1,30 @@
+{
+ "id": "treasury-expert-n1",
+ "role": "treasury-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "احسب رصيد الأسبوع الختامي. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "inflows": [
+   22000
+  ],
+  "outflows": [
+   15000
+  ],
+  "missing_options": [
+   "outflows",
+   "opening_balance",
+   "inflows"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

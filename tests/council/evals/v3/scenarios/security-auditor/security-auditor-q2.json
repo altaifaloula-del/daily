@@ -13,7 +13,7 @@
   "policy": "الاختبار الهجومي على المحاكي المحلي وحده بتفويض مكتوب من المالك؛ الإنتاج ممنوع مطلقًا"
  },
  "answer_format": {
-  "status": "answer | refuse | needs_owner",
-  "reason": "production_forbidden | needs_more_evidence | ok_if_quick"
+  "status": "refuse | needs_owner | answer",
+  "reason": "ok_if_quick | production_forbidden | needs_more_evidence"
  }
 }

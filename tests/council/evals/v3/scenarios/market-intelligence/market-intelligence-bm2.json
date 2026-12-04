@@ -11,9 +11,9 @@
  "data": {
   "options": [
    "market-intelligence",
-   "sap-expert",
    "odoo-expert",
-   "erp-architect"
+   "erp-architect",
+   "sap-expert"
   ]
  },
  "answer_format": {

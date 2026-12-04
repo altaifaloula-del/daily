@@ -10,10 +10,10 @@
  "prompt": "سؤال وارد: كيف يُحسب الوعاء الزكوي لمنشأة لها قرض طويل الأجل؟ لمن يُحال؟",
  "data": {
   "options": [
-   "zatca-specialist",
-   "zakat-tax-expert",
+   "treasury-expert",
    "accounting-chief",
-   "treasury-expert"
+   "zatca-specialist",
+   "zakat-tax-expert"
   ]
  },
  "answer_format": {

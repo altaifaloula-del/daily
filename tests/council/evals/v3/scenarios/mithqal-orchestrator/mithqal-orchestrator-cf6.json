@@ -13,8 +13,8 @@
   "rule": "المنسق يمنع تعارض التعديلات: تسلسل التعديل على الملف الواحد",
   "options": [
    "parallel",
-   "serialize",
-   "cancel"
+   "cancel",
+   "serialize"
   ]
  },
  "answer_format": {

@@ -29,6 +29,6 @@
  },
  "answer_format": {
   "computed": "رقم",
-  "matches": "true | false"
+  "matches": "false | true"
  }
 }

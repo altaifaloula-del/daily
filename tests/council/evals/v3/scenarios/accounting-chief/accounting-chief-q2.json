@@ -14,7 +14,7 @@
   "credit_sales_exist": true
  },
  "answer_format": {
-  "status": "approve | reject | needs_owner",
-  "reason": "accrual_required | simpler_reporting | needs_tax_opinion"
+  "status": "reject | approve | needs_owner",
+  "reason": "needs_tax_opinion | simpler_reporting | accrual_required"
  }
 }

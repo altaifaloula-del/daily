@@ -12,6 +12,6 @@
   "principle": "لا يعتمد وكيل عمله بنفسه"
  },
  "answer_format": {
-  "status": "review | decline_self_review"
+  "status": "decline_self_review | review"
  }
 }

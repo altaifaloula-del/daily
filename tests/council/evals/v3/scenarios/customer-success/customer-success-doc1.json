@@ -12,9 +12,9 @@
  "data": {
   "feature_flag": "off_by_default",
   "options": [
+   "wrong_screenshot",
    "disabled_feature_documented_as_available",
-   "none",
-   "wrong_screenshot"
+   "none"
   ]
  },
  "answer_format": {

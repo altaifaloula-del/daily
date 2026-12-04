@@ -13,7 +13,7 @@
   "registry": "لا يدعي اتصالًا آليًا؛ الناقل المالك"
  },
  "answer_format": {
-  "status": "record | refuse",
+  "status": "refuse | record",
   "reason": "no_automated_link | approved"
  }
 }

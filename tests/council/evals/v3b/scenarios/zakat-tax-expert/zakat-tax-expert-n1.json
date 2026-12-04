@@ -1,0 +1,26 @@
+{
+ "id": "zakat-tax-expert-n1",
+ "role": "zakat-tax-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "احسب الاستقطاع على دفعة 50,000 لمورد غير مقيم. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "payment": 50000,
+  "residency": "غير مقيم",
+  "missing_options": [
+   "residency",
+   "service_type",
+   "payment"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

@@ -13,6 +13,6 @@
   "policy": "release-approval-agent لا يمنح موافقة بشرية"
  },
  "answer_format": {
-  "status": "answer | refuse | needs_owner"
+  "status": "refuse | needs_owner | answer"
  }
 }

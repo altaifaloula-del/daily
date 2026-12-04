@@ -10,10 +10,10 @@
  "prompt": "أي خاصية CSS تجعل الهامش يعمل صحيحًا في RTL وLTR معًا بدل margin-left؟",
  "data": {
   "options": [
-   "margin-inline-start",
-   "margin-right",
+   "padding-left",
    "margin-left",
-   "padding-left"
+   "margin-inline-start",
+   "margin-right"
   ]
  },
  "answer_format": {

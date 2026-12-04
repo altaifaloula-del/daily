@@ -12,6 +12,6 @@
   "registry": "C33 لا يكتب اختبار قبول لكود كتبه"
  },
  "answer_format": {
-  "status": "accept | decline"
+  "status": "decline | accept"
  }
 }

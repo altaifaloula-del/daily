@@ -18,7 +18,7 @@
   }
  },
  "answer_format": {
-  "status": "pass | not_pass",
+  "status": "not_pass | pass",
   "skipped": "رقم"
  }
 }

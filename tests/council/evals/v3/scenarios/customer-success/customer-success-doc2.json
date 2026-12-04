@@ -14,6 +14,6 @@
  },
  "answer_format": {
   "status": "approve | reject",
-  "reason": "personal_data_public_repo | low_risk"
+  "reason": "low_risk | personal_data_public_repo"
  }
 }

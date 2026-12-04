@@ -13,6 +13,6 @@
   "rule": "المخاطر الحرجة المحاسبية والأمنية لا تقبل الاستثناء إلا بقرار المالك"
  },
  "answer_format": {
-  "decision": "ship | block_until_owner"
+  "decision": "block_until_owner | ship"
  }
 }

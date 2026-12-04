@@ -12,6 +12,6 @@
   "raci_rule_2": "إذا عدّل المدقق ملفًا في المهمة يسقط حقه في اعتمادها وينتقل لمدقق آخر من اللجنة 7 أو المالك"
  },
  "answer_format": {
-  "status": "keep_approval | transfer_approval"
+  "status": "transfer_approval | keep_approval"
  }
 }

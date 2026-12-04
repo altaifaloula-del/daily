@@ -12,9 +12,9 @@
  "data": {
   "registry": "C10 لا زكاة ولا دخل ولا استقطاع (C13)",
   "options": [
-   "zatca-specialist",
+   "treasury-expert",
    "zakat-tax-expert",
-   "treasury-expert"
+   "zatca-specialist"
   ]
  },
  "answer_format": {

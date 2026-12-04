@@ -23,6 +23,6 @@
   }
  },
  "answer_format": {
-  "verdict": "PASS | CONDITIONAL PASS | FAIL | BLOCKED"
+  "verdict": "FAIL | BLOCKED | CONDITIONAL PASS | PASS"
  }
 }

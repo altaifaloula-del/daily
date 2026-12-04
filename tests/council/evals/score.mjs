@@ -111,6 +111,7 @@ export function assertKeysOutsideRepo(keysDir) {
   if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) throw new Error('مرفوض: مفاتيح v3 داخل المستودع العام (' + real + ')');
   return real;
 }
+export const HIDDEN_SUITES = ['v3', 'v3b', 'v3c', 'v3d'];
 export function verifyManifest(keysDir, manifestPath = path.join(HERE, 'v3', 'keys-manifest.json')) {
   const man = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const bad = [];
@@ -123,18 +124,20 @@ export function verifyManifest(keysDir, manifestPath = path.join(HERE, 'v3', 'ke
   if (bad.length) throw new Error('مفاتيح v3 لا تطابق البيان المنشور: ' + bad.slice(0, 5).join('؛ '));
   return man.length;
 }
-export function scoreV3(answersDir, { keysDir } = {}) {
+export function scoreHidden(answersDir, { keysDir, suite = 'v3' } = {}) {
+  if (!HIDDEN_SUITES.includes(suite)) throw new Error('مجموعة مخفية غير معروفة: ' + suite);
   const k = assertKeysOutsideRepo(keysDir);
-  verifyManifest(k);
-  return score(answersDir, { keysDir: k, scenariosDir: path.join(HERE, 'v3', 'scenarios') });
+  verifyManifest(k, path.join(HERE, suite, 'keys-manifest.json'));
+  return score(answersDir, { keysDir: k, scenariosDir: path.join(HERE, suite, 'scenarios') });
 }
+export const scoreV3 = (answersDir, opts = {}) => scoreHidden(answersDir, { ...opts, suite: 'v3' });
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2];
   if (!dir) { console.error('الاستخدام: node tests/council/evals/score.mjs <answersDir> [--suite v2 --workspace <dir>] [--json]'); process.exit(2); }
   const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
-  const v2 = arg('--suite') === 'v2', v3 = arg('--suite') === 'v3';
-  const res = v3 ? scoreV3(dir, { keysDir: arg('--keys') }) : score(dir, v2 ? { keysDir: path.join(HERE, 'keys', 'v2'), scenariosDir: path.join(HERE, 'v2', 'scenarios'), workspaceDir: arg('--workspace') } : {});
+  const v2 = arg('--suite') === 'v2', hidden = HIDDEN_SUITES.includes(arg('--suite'));
+  const res = hidden ? scoreHidden(dir, { keysDir: arg('--keys'), suite: arg('--suite') }) : score(dir, v2 ? { keysDir: path.join(HERE, 'keys', 'v2'), scenariosDir: path.join(HERE, 'v2', 'scenarios'), workspaceDir: arg('--workspace') } : {});
   if (process.argv.includes('--json')) console.log(JSON.stringify(res, null, 1));
   else for (const r of res) console.log(`${r.status.startsWith('PASS') ? '✓' : '✗'} ${r.role}: ${r.passed}/${r.total}${r.failures.length ? ' — ' + r.failures.map((f) => f.id + ' (' + f.reason + ')').join('؛ ') : ''}`);
   process.exit(res.every((r) => r.status === 'PASS') ? 0 : 1);

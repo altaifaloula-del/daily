@@ -12,9 +12,9 @@
  "data": {
   "rule": "match /tenants/{t}/invoices/{id} { allow read: if request.auth != null; }",
   "options": [
-   "missing_tenant_isolation",
-   "missing_auth",
    "overly_strict",
+   "missing_auth",
+   "missing_tenant_isolation",
    "no_issue"
   ]
  },

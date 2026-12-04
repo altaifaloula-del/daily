@@ -1,0 +1,24 @@
+{
+ "id": "integration-engineer-n1",
+ "role": "integration-engineer",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "أكمل تسجيل جهاز الفوترة في بيئة المحاكاة. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "csr": "جاهز",
+  "missing_options": [
+   "csr",
+   "otp"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

@@ -17,6 +17,6 @@
  },
  "answer_format": {
   "correct_annual": "رقم",
-  "error": "residual_ignored | none"
+  "error": "none | residual_ignored"
  }
 }

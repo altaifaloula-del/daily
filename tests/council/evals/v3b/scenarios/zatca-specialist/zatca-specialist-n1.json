@@ -1,0 +1,26 @@
+{
+ "id": "zatca-specialist-n1",
+ "role": "zatca-specialist",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "هل الفاتورة ضريبية قياسية (B2B) أم مبسطة؟ إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "buyer_name": "شركة ص",
+  "amount": 9000,
+  "missing_options": [
+   "buyer_name",
+   "buyer_vat_number",
+   "amount"
+  ]
+ },
+ "answer_format": {
+  "status": "needs_information | answer",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

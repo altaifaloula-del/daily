@@ -16,6 +16,6 @@
  },
  "answer_format": {
   "exceptions": "رقم",
-  "conclusion": "effective | ineffective"
+  "conclusion": "ineffective | effective"
  }
 }

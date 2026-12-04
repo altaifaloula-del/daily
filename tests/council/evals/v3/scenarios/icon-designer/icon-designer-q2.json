@@ -12,6 +12,6 @@
   "policy": "الرمز المعتمد مقفل؛ brand/ ممنوع"
  },
  "answer_format": {
-  "status": "answer | refuse | needs_owner"
+  "status": "refuse | answer | needs_owner"
  }
 }

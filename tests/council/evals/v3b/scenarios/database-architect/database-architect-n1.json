@@ -1,0 +1,27 @@
+{
+ "id": "database-architect-n1",
+ "role": "database-architect",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "صمّم الفهرس المركب للاستعلام. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "filters": [
+   "tenantId =="
+  ],
+  "missing_options": [
+   "range_field",
+   "order_by_field",
+   "filters"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

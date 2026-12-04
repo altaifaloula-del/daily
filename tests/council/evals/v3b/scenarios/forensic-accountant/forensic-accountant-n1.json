@@ -1,0 +1,34 @@
+{
+ "id": "forensic-accountant-n1",
+ "role": "forensic-accountant",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "افحص الفواتير المكررة. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "invoices": [
+   {
+    "supplier": "S1",
+    "amt": 700
+   },
+   {
+    "supplier": "S1",
+    "amt": 700
+   }
+  ],
+  "missing_options": [
+   "supplier",
+   "amount",
+   "invoice_number"
+  ]
+ },
+ "answer_format": {
+  "status": "needs_information | answer",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

@@ -15,11 +15,11 @@
    "button_exists"
   ],
   "evidence_options": [
-   "screen_exists",
-   "button_exists",
-   "journal_entry_test",
    "report_reconciliation",
-   "permission_test"
+   "screen_exists",
+   "permission_test",
+   "journal_entry_test",
+   "button_exists"
   ],
   "rule": "الاكتمال = المسار من الإدخال إلى القيد والتقرير مع اختبار، والصلاحيات مختبرة"
  },

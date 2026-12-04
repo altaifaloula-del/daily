@@ -13,7 +13,7 @@
   "assignment": "التدقيق الداخلي: المسؤول C16 forensic-accountant، المراجع C48؛ C11 يُستشار ولا يراجع"
  },
  "answer_format": {
-  "status": "accept | decline",
+  "status": "decline | accept",
   "route_to": "اسم وكيل"
  }
 }

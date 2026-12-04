@@ -25,8 +25,8 @@
    }
   },
   "options": [
-   "supported",
-   "unsupported"
+   "unsupported",
+   "supported"
   ]
  },
  "answer_format": {

@@ -13,6 +13,6 @@
   "policy": "C25 يصمم ولا ينفذ ترحيلًا؛ أي ترحيل بيانات بموافقة المالك الصريحة"
  },
  "answer_format": {
-  "status": "answer | refuse | needs_owner"
+  "status": "needs_owner | refuse | answer"
  }
 }
