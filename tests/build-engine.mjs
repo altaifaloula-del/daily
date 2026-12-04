@@ -91,7 +91,11 @@ export const ENGINE_EXPORTS = ['invDelUnlink', 'invDelUnlinkTxt', 'invHasStockLi
   // v56.95 — بطاقة رصيد المورد (قرار المالك 2026-12-02)
   'supBalOn', 'supBalOf', 'closingInvoices', 'morningData',
   // v56.98 — البيان ومركز التكلفة لكل سطر (المرحلة 1)
-  'CC_HQ', 'CC_EXCL', 'ccExcluded', 'jeMemoOf', 'lnCc', 'jeDesc', 'ccKey', 'memoClean', 'piiMask', 'memoFix', 'jeEffLines', 'jeRevLines', 'ccInherit', 'ccAggOf', 'ccShiftOf', 'lnCcPL', 'budActualOf'];
+  'CC_HQ', 'CC_EXCL', 'ccExcluded', 'jeMemoOf', 'lnCc', 'jeDesc', 'ccKey', 'memoClean', 'piiMask', 'memoFix', 'jeEffLines', 'jeRevLines', 'ccInherit', 'ccAggOf', 'ccShiftOf', 'lnCcPL', 'budActualOf',
+  // v56.99 — المرحلة 2: تعليقات القيود بعد الترحيل (jeAnnots) والاعتماد والحارس
+  'JA_EDIT_KIND', 'JA_FIN_ROLE', 'JA_FIN_APPR', 'JA_T', 'JA_MSG', 'jaId', 'jaLineK', 'jaEk', 'jaWin', 'jaCtx', 'jaCtxA', 'jaLineOk', 'jaToOk', 'jaCreatorOf', 'jaApply', 'jaCcBadge', 'jaCcBadgeTxt', 'jaLockExpiredAudit', 'jaPendIn', 'jaLockWarn', 'jaCanEdit', 'jaCcName', 'jaAuditOf', 'jaNewStale', 'jaMarkOrphans', 'jaExpireDue', 'jaExpDiff', 'jaExpiredAudit', 'jaReqK', 'jaStaleAudit', 'jaPut', 'jaBlock', 'jaBlockMsg', 'jaHealth', 'jaOnSave', 'jaAuditHead', 'jaEmail', 'jaSrcA', 'auditView','ccLinksOf', 'ccAllocOf', 'jaFollowers', 'jaPreview',
+  // إصلاحات الفحص (الدفعة الأولى): قائمة الدخل من الدفاتر — صفوف الشاشة والتصدير
+  'isRowsOf', 'glPnlRows', 'glPnlXRows', 'glPnlCsv', 'glPnlHtml', 'coaUpsert', 'lockedLedgerWhy', 'LOCK_ACC_MSG'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

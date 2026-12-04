@@ -10,7 +10,7 @@ import { Building2, Users, Receipt, Truck, ShieldCheck, Grid3x3, Settings, Plus,
 import { EDIT_KINDS, editPermOf, usersApi, ALL_TABS, AppPermsPanel, BranchForm, CategoriesPanel, DeliveryAppsPanel, ROLES, SystemPanel, TAB_AR, UserForm, clr, money, newBranchDraft, sha, today, uid, domCfgOf, catListOf, CAT_FOR, DomainChips, Field } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
-export function Admin({ org, ops, me, commit, commitOrg, say }) {
+export function Admin({ org, ops, me, commit, commitOrg, say, pulse }) {
   const [tab, setTab] = useState('branches');
   // v51.5 (S6): «لوحة مُكتسَب» تظهر لمزوّد المنصة فقط — الخادم يقرر (والمسارات تفحصه من جديد)
   const [isProv, setIsProv] = useState(false);
@@ -28,12 +28,14 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     const put = (d) => ({ ...d, branches: isNew ? [...d.branches, b] : d.branches.map(x => x.id === b.id ? b : x) });
     let lr = null;
     if (braWillAlloc(put(org))) { lr = await braLedgerLoad(org); if (braSyncWith(put(org), ops, lr).err) return say('لم يُحفظ الفرع: ' + BRA_FL_MSG, 'no'); }
+    let ok;
     try {
-      await commitOrg(d => { const r = braSyncWith(put(d), ops, lr); if (r.err) throw new Error(r.err); return r.org; }, {
+      ok = await commitOrg(d => { const r = braSyncWith(put(d), ops, lr); if (r.err) throw new Error(r.err); return r.org; }, {
       actionType: isNew ? 'create' : 'update', targetType: 'branch', targetId: b.id, branchName: b.name,
       title: isNew ? 'أضاف فرعاً جديداً' : 'عدّل بيانات فرع', details: `${b.name} — ${b.city}`
     });
     } catch (e) { return say('لم يُحفظ الفرع: ' + ((e && e.message) || BRA_FL_MSG), 'no'); }
+    if (ok === false) return;   // رُفض الحفظ (مثل ربط بنك يبدّل شهرًا مقفلًا): رسالة الرفض ظاهرة والنافذة تبقى — لا رسالة نجاح
     say(isNew ? 'تمت إضافة الفرع' : 'تم تحديث بيانات الفرع'); setBEdit(null);
   };
   const saveUser = async (u) => {
@@ -263,7 +265,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
       {tab === 'appperms' && <AppPermsPanel org={org} commitOrg={commitOrg} say={say} />}
       {tab === 'provider' && isProv && <ProviderConsole say={say} />}
       {tab === 'claude' && <ClaudeLink org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
-      {tab === 'maint' && <SystemMaintenance org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
+      {tab === 'maint' && <SystemMaintenance org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} pulse={pulse} />}
       {tab === 'system' && <SystemPanel org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
       {tab === 'perms' && (() => {
         const roleIds = ['system_admin', 'general_management', 'head_office', 'finance_department', 'cost_controller', 'regional_manager', 'branch_manager', 'cashier'];

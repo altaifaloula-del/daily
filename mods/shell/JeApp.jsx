@@ -17,17 +17,22 @@ const noL = (n) => (n && isEn() ? (trWord(String(n)) || n) : n);
     wfOf(j) ⇒ wfState القائم أو null · acts(j) ⇒ [{ k, ar, en, pri, on }] · onNew: نافذة القيد القائمة · more: [{ ar, en, onClick }] (القيود الدورية والمعلّقة) */
 /* v56.98 (§11.2): jm = jeMemoOf(org) — on: البحث يشمل بيانات السطور وعمود «البيان» في أطراف القيد؛ on أو lineCc: عمود «المركز» إن اختلف مركز سطر عن فرع القيد.
    بلا jm أو والمفتاح مطفأ: كما كان حرفيًا. التجميع بالفرع يبقى بفرع القيد. */
-export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, acts, onNew, more, canAudit, jm }) {
+/* v56.99 (§11.2): eff(jid) ⇒ القيد الفعّال من المحرك (بعد تعديل البيان/المركز بعد الترحيل) — يُستعمل للقيد المعدَّل وحده (e.annot):
+   «العنوان — البيان» والبيان والمركز لكل سطر وشارة «عُدّل بعد الترحيل ×n». jaPend: Set معرّفات القيود اليدوية التي عليها طلب مركز حي
+   (مرشح «طلبات مراكز معلّقة» وشارتها). بلا eff/jaPend (المفتاح postEdit مطفأ): كما كان حرفيًا. */
+export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, acts, onNew, more, canAudit, jm, eff, jaPend }) {
   const jmOn = !!(jm && jm.on), jmCc = !!(jm && (jm.on || jm.lineCc));
   const lnBr = (r, l) => (l.branchId === 'central' ? '' : String(l.branchId || r.branchId || ''));   // = lnCc في المحرك
   const ccNm = (id) => (!id ? L('المركز الرئيسي', 'Head office') : <bdi>{brName(id) || L('فرع غير معرّف', 'Undefined branch')}</bdi>);
   const td = today();
-  const rows = useMemo(() => (list || []).map(j => ({ ...j, _st: finState(j), _k: jeKind(j), _t: jeTotals(j), _no: noL(noOf(j)) || '', _no0: noOf(j) || '', _rev: jeReversalOf(list, j) }))
-    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))), [list, noOf]);
+  const efOf = (j) => { const f = eff ? eff(j.id) : null; return f && f.annot && (f.lines || []).length === (j.lines || []).length ? f : null; };
+  const rows = useMemo(() => (list || []).map(j => ({ ...j, _st: finState(j), _k: jeKind(j), _t: jeTotals(j), _no: noL(noOf(j)) || '', _no0: noOf(j) || '', _rev: jeReversalOf(list, j), _ef: efOf(j) }))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))), [list, noOf, eff]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const linesOf = (r) => (r._ef ? r._ef.lines : (r.lines || []));   // السطور الفعّالة للقيد المعدَّل بعد الترحيل (المبالغ والرموز نفسها)
   const kL = (k) => L(JE_KIND[k].ar, JE_KIND[k].en);
-  const titleOf = (r) => r.title || (r.opening ? L('قيد افتتاحي', 'Opening entry') : L('قيد يدوي', 'Manual entry'));
+  const titleOf = (r) => (r.title || (r.opening ? L('قيد افتتاحي', 'Opening entry') : L('قيد يدوي', 'Manual entry'))) + (jmOn && r._ef && r._ef.memo ? ' — ' + r._ef.memo : '');
   const defs = useMemo(() => ({
-    fields: { title: r => [r.title, ...(jmOn ? (r.lines || []).map(l => l.memo || '') : [])].filter(Boolean).join(' '), no: r => [r._no, r._no0].join(' '), acc: r => (r.lines || []).map(l => l.code + ' ' + (accName(l.code) || '') + ' ' + TX(accName(l.code) || '')).join(' '), by: r => [r.by, r.approvedBy].filter(Boolean).join(' ') },
+    fields: { title: r => [r.title, ...(jmOn ? [(r._ef && r._ef.memo) || '', ...linesOf(r).map(l => l.memo || '')] : [])].filter(Boolean).join(' '), no: r => [r._no, r._no0].join(' '), acc: r => (r.lines || []).map(l => l.code + ' ' + (accName(l.code) || '') + ' ' + TX(accName(l.code) || '')).join(' '), by: r => [r.by, r.approvedBy].filter(Boolean).join(' ') },
     fieldsMeta: { title: { ar: 'البيان', en: 'Description' }, no: { ar: 'رقم القيد', en: 'Entry no.' }, acc: { ar: 'الحساب', en: 'Account' }, by: { ar: 'المُدخل أو المعتمد', en: 'Entered or approved by' } },
     filters: [
       { id: 'recent', grp: 'dt', ar: 'آخر 30 يومًا', en: 'Last 30 days', test: r => withinDays(r.date, td, 30) },
@@ -41,9 +46,10 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
       { id: 'rev', grp: 'fl', ar: 'قيود عكسية مرحّلة', en: 'Posted reversing entries', test: r => r._st === 'posted' && !!r.reverses },
       { id: 'recur', grp: 'fl', ar: 'من قيد دوري', en: 'From a recurring entry', test: r => !!r.recurId },
       { id: 'unbal', grp: 'fl', ar: 'غير متوازنة', en: 'Unbalanced', test: r => !r._t.ok },
+      ...(jaPend ? [{ id: 'japend', grp: 'fl', ar: 'طلبات مراكز معلّقة', en: 'Pending cost-center requests', test: r => jaPend.has(r.id) }] : []),
     ],
     groups: [{ id: 'kd', ar: 'النوع', en: 'Type' }, { id: 'st', ar: 'الحالة', en: 'Status' }, { id: 'br', ar: 'مركز التكلفة (الفرع)', en: 'Cost center (branch)' }, { id: 'mo', ar: 'الشهر', en: 'Month' }],
-  }), [td, accName, jmOn]);
+  }), [td, accName, jmOn, jaPend && [...jaPend].join(',')]);   // eslint-disable-line react-hooks/exhaustive-deps
   const groupBy = {
     kd: r => ({ k: r._k, ...JE_KIND[r._k] }),
     st: r => ({ k: r._st, ...FIN_ST[r._st] }),
@@ -66,8 +72,10 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
     {r.replaces ? <span className="badge b-sky" data-shv-flag="replaces">{L('يحل محل قيد عُدّل', 'Replaces an edited entry')}</span> : null}
     {r.recurId ? <span className="badge b-sky" data-shv-flag="recur">{L('من قيد دوري', 'From a recurring entry')}</span> : null}
     {locked && locked(r.date) ? <span className="badge b-dim" data-shv-flag="locked"><Lock size={11} aria-hidden="true" /> {L('فترة مقفلة', 'Locked period')}</span> : null}
+    {jmOn && r._ef && r._ef.annot.n ? <span className="badge b-brass" data-shv-flag="jaedit">{L('عُدّل بعد الترحيل ×', 'Edited after posting ×')}<Ltr>{r._ef.annot.n}</Ltr></span> : null}
+    {jaPend && jaPend.has(r.id) ? <span className="badge b-amber" data-shv-flag="japend">{L('طلب مركز معلّق', 'Cost-center request pending')}</span> : null}
   </>;
-  const hasFlags = (r) => !r._t.ok || r.reverses || r._rev || r.replaces || r.recurId || (locked && locked(r.date));
+  const hasFlags = (r) => !r._t.ok || r.reverses || r._rev || r.replaces || r.recurId || (locked && locked(r.date)) || (jmOn && r._ef && r._ef.annot.n) || (jaPend && jaPend.has(r.id));
   const cols = [
     { k: 'no', ar: 'رقم القيد', en: 'Entry no.', render: r => <span className="shv-no"><span className="shv-code"><Ltr>{r._no || '—'}</Ltr></span><small className="shv-code"><Ltr data-shv-date>{r.date || '—'}</Ltr></small></span> },
     { k: 'title', ar: 'البيان', en: 'Description', render: r => <span><bdi>{titleOf(r)}</bdi><small className="shv-dim shv-sub">{kL(r._k)}{!r._t.ok ? <> · <span className="shv-late">{L('غير متوازن!', 'Unbalanced!')}</span></> : null}</small></span> },
@@ -126,7 +134,7 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
         {/* v56.98 (مراجعة التصميم): البيان والمركز تحت اسم الحساب (كما في الاستعراض) — لا أعمدة إضافية، فيبقى المدين والدائن كاملين على الجوال بلا تمرير ولا قص */}
         <div className="shv-lines"><h3>{L('أطراف القيد', 'Entry lines')}</h3><div className="tw"><table className="shv-tb sm">
           <thead><tr><th scope="col">{L('الحساب', 'Account')}</th><th scope="col" className="num">{L('مدين', 'Debit')}</th><th scope="col" className="num">{L('دائن', 'Credit')}</th></tr></thead>
-          <tbody>{(rec.lines || []).map((l, k) => { const cc = jmCc && lnBr(rec, l) !== String(rec.branchId || '');
+          <tbody>{linesOf(rec).map((l, k) => { const cc = jmCc && lnBr(rec, l) !== String(rec.branchId || '');
             return <tr key={k} data-shv-line><td><span className="num"><Ltr>{l.code}</Ltr></span> <bdi>{TX(accName(l.code) || '')}</bdi>
               {jmOn && l.memo ? <small className="shv-dim shv-sub" data-shv-lmemo data-noi18n><bdi>{l.memo}</bdi></small> : null}
               {cc ? <small className="shv-dim shv-sub" data-shv-lcc>{L('المركز: ', 'Cost center: ')}{ccNm(lnBr(rec, l))}</small> : null}</td>

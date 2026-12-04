@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { Target, Check, X, Plus, Send, Download } from 'lucide-react';
 import { budActualOf } from '../../App.jsx';   // v56.98
+import { jaCcBadge, jaCcBadgeTxt } from '../../App.jsx';   // v56.99 (§6.7) شارة «تغيّرت مراكز تكلفة بعد نهاية الفترة»
 import { BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, money, nowISO, makeXlsx } from '../../App.jsx';
 
 const MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -20,6 +21,7 @@ export function BudgetV({ org, ops, A, me, commit, say, canPost }) {
   const ym = year + '-' + String(mon).padStart(2, '0');
   // v56.98 (§6.2، ش3): الفعلي بفرع السطر (lnCc) وبلا قيد الإقفال السنوي — كان فلتر الفرع داخل تعليق فلا يُطبَّق (الفعلي للكل مهما اختير الفرع)
   const act = useMemo(() => budActualOf(A, ym, bf), [A, ym, bf]);
+  const jaBD = jaCcBadge(A, ym + '-01', ym + '-' + String(new Date(Number(year), mon, 0).getDate()).padStart(2, '0')); const jaB = jaCcBadgeTxt(jaBD);   // v56.99 (§6.7): لا يظهر بلا اعتماد بعد نهاية الشهر
   const rows = accs.map(a => { const budget = r2(BM[a.code] || 0); const actual = r2(a.kind === 'exp' ? (act[a.code] || 0) : -(act[a.code] || 0)); const v = r2(actual - budget);
     return { a, budget, actual, v, over: a.kind === 'exp' ? v > 0.005 : v < -0.005 }; }).filter(r => r.budget || Math.abs(r.actual) > 0.004);
   const save = (fn, log) => commit(fn, { actionType: 'update', targetType: 'budget', targetId: 'budget-' + year, need: 'post', ...log });
@@ -53,6 +55,7 @@ export function BudgetV({ org, ops, A, me, commit, say, canPost }) {
       <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
         الموازنة السارية: {B ? (B.legacy ? <b>الموازنة السابقة (إصدار صفري — المبلغ نفسه كل شهر)</b> : <b>الإصدار {B.ver} المعتمد{B.apprBy ? ' — اعتمدها ' + B.apprBy : ''}</b>) : <b>لا موازنة معتمدة لهذه السنة</b>}.
         التجاوز يُنبَّه إليه ولا يمنع الصرف.</div>
+      {jaB && <div className="note warn" data-ja-ccbadge style={{ fontSize: 12, marginBottom: 8 }}>⚠ {jaB.slice(0, jaB.length - String(jaBD).length).trimEnd()}{' '}<bdi dir="ltr" className="num" data-ja-date>{jaBD}</bdi></div>}
       <div className="tw"><table className="tb" data-budv-table><thead><tr><th>الحساب</th><th style={{ textAlign: 'end' }}>الموازنة</th><th style={{ textAlign: 'end' }}>الفعلي</th><th style={{ textAlign: 'end' }}>الانحراف</th><th>الحالة</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.a.code}><td>{r.a.code} · {r.a.name}</td><td className="num" style={{ textAlign: 'end' }}>{r.budget ? money(r.budget) : '—'}</td><td className="num" style={{ textAlign: 'end' }}>{money(r.actual)}</td>
           <td className={'num' + (r.over ? ' neg' : '')} style={{ textAlign: 'end' }}>{money(r.v)}</td><td><span className={'badge ' + (r.over ? 'b-rose' : 'b-mint')}>{r.a.kind === 'exp' ? (r.over ? 'تجاوز' : 'ضمن الموازنة') : (r.over ? 'دون الهدف' : 'تحقّق الهدف')}</span></td></tr>)}

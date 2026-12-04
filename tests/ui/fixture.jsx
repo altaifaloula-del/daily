@@ -49,6 +49,8 @@ const css = document.createElement('style'); css.textContent = CSS; document.hea
 const dark = location.hash.includes('dark');
 document.body.innerHTML = '<div class="rms mode-' + (dark ? 'dark' : 'light') + ' thm-mizan' + (location.hash.includes('&rp') ? ' thm-restpro' : '') + (localStorage.getItem('rms8:lang') === 'en' ? ' lang-en" dir="ltr' : '') + '"><div class="page"><div class="page-inner" id=r></div></div></div>';
 if (localStorage.getItem('rms8:lang') === 'en') domI18n(true);
+// v56.99: «جلب السجل عند الشك» — خادم سجل التدقيق محاكى: window.__auditSrv (الإدخالات)، وwindow.__auditSrvFail (تعذّر)، والنداءات في window.__auditForCalls
+M.setAuditForFetcher(async (pre, max) => { (window.__auditForCalls = window.__auditForCalls || []).push(pre); if (window.__auditSrvFail) return null; return (window.__auditSrv || []).filter(x => String(x.targetId || '').startsWith(pre)).slice(0, max); });
 window.__M = M;   // v45.6: لاختبار دوال الطباعة
 const ME = { admin: { id: 'u1', name: 'مجاهد', role: 'system_admin' }, ho: { id: 'u5', name: 'سارة', role: 'head_office' }, bm: { id: 'u3', name: 'خالد', role: 'branch_manager', branchId: 'b1' },
   bm2: { id: 'u4', name: 'سعد', role: 'branch_manager', branchId: 'b1' }, ctl: { id: 'u9', name: 'ريم', role: 'cost_controller' }, acc: { id: 'u7', name: 'منى', role: 'accountant' }, cs: { id: 'u8', name: 'نورة', role: 'cashier', branchId: 'b1' }, gm: { id: 'u6', name: 'فهد', role: 'general_management' },
@@ -68,20 +70,25 @@ function Live() {
   const itOn = infoTipsOn(g); React.useLayoutEffect(() => { if (itOn || !location.hash.includes('&itip')) setInfoTips(itOn); }, [itOn]);   // v56.86 كما في PlatformApp
   const [hv, setHv] = React.useState(c); window.hub = setHv;   // تنقّل بين المراكز مع بقاء البيانات
   // v56.0 (GAP-018): window.__cloudDown يحاكي تعذّر الوصول للسحابة (الحفظ يفشل بصدق كما في writeOps دون اتصال)
-  const commit = async (fn) => { if (window.__cloudDown) { window.__downTries = (window.__downTries || 0) + 1; return false; } const o = oRef.current; try { const nx0 = fn(JSON.parse(JSON.stringify(o))); const nx1 = ME[who].branchId ? nx0 : M.syncHrMarks(g, o, M.syncPoInbox(g, nx0));   /* v56.83: علامة شهر الرواتب كما writeOpsRaw */ const nx = M.dedupeSameId(o, M.assignVouchers(g, o, M.syncSaleMoves(g, o, nx1)));
+  const commit = async (fn, log) => { if (window.__cloudDown) { window.__downTries = (window.__downTries || 0) + 1; return false; } const o = oRef.current; try { const nx0 = fn(JSON.parse(JSON.stringify(o))); const nx1 = ME[who].branchId ? nx0 : M.syncHrMarks(g, o, M.syncPoInbox(g, nx0));   /* v56.83: علامة شهر الرواتب كما writeOpsRaw */ const nx = M.dedupeSameId(o, M.assignVouchers(g, o, M.syncSaleMoves(g, o, nx1)));
     // v49.1: الحارسان المركزيان كما في writeOps — الرصيد السالب والتكرار
     const ng = M.negStockChanges(g, o, nx); if (ng.length) { window.lastSay = 'لم يُحفظ — ' + M.negStockMsg(g, ng); return false; }
     if (M.opsrVoidBlock(ME[who].role, o, nx).length) { window.lastSay = 'لم يُحفظ — ' + M.OPSR_VOID_MSG; return false; }   // v56.76 قرار المالك (ب) كما writeOpsRaw
     { const fb = M.fiBlock(g, ME[who].role, o, nx); if (fb.length) { window.lastSay = 'لم يُحفظ — ' + M.fiBlockMsg(fb); return false; } }   // v56.79 قرار المالك O1 كما writeOpsRaw
     { const hb = M.hrDelBlock(g, o, nx, !ME[who].branchId); if (hb.length) { window.lastSay = 'لم يُحفظ — ' + M.hrDelMsg(hb); return false; } }   // v56.83 قرار المالك (4) كما writeOpsRaw
+    { const jb = M.jaBlock(g, ME[who].role, ME[who], o, nx, null, M.today()); if (jb.length) { window.lastSay = 'لم يُحفظ — ' + M.jaBlockMsg(jb); return false; } }   // v56.99 (§8.1) كما writeOpsRaw
     const dp = M.findRecentDups(o, nx); if (dp.length) { window.lastSay = 'لم يُحفظ — ' + dp[0].msg; return false; }
-    setO2(nx); return true; } catch (e) { window.lastErr = e.message; return false; } };
-  const commitOrg = async (fn, log) => { try { const nx = fn(JSON.parse(JSON.stringify(g))); setG(nx); if (log) (window.__orgLog = window.__orgLog || []).push(log); return true; } catch (e) { window.lastErr = e.message; return false; } };
+    setO2(nx); { const lg = typeof log === 'function' ? log() : log; if (lg) (window.__opsLog = window.__opsLog || []).push(...(Array.isArray(lg) ? lg : [lg])); }   // v56.99: سجل التدقيق كما commit (مصفوفة إدخالات «جزء k/m»)
+    return true; } catch (e) { window.lastErr = e.message; return false; } };
+  // window.__orgLockGuard: الحارس المركزي للإقفال كما في commitOrg الحقيقي (يُفعَّل في الاختبار الذي يحتاجه فقط)
+  const commitOrg = async (fn, log) => { try { const nx = fn(JSON.parse(JSON.stringify(g)));
+    if (window.__orgLockGuard) { const why = M.lockedLedgerWhy(g, oRef.current, nx, oRef.current); if (why) { window.lastSay = why === 'accounts' ? M.LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال'; return false; } }
+    setG(nx); if (log) (window.__orgLog = window.__orgLog || []).push(log); return true; } catch (e) { window.lastErr = e.message; return false; } };
   const myB = ME[who].branchId ? B.filter(x => x.id === ME[who].branchId) : B;   // فريق الفرع يرى فرعه فقط
   const ov = window.__rawOps ? o : M.fiLive(o);   // v56.95: window.__rawOps يمرّر الملف كاملًا (بالملغى) لاختبار أن الشاشة نفسها تستبعده · v56.79: كما ops في PlatformApp — الملغى خارج الشاشات (بلا ملغى المرجع نفسه)
   const P = { ...base, pulse: pu, myBranches: myB, branches: myB, org: g, ops: ov, scoped: ov, me: ME[who], commit, commitOrg, invIntent: hv ? { v: hv, ts: 1 } : null, acctIntent: a === 'Accounting' && hv ? { v: hv, ts: 1 } : null };
   return React.createElement(React.Fragment, null, React.createElement(M[a], { key: who, ...P, ...(a === 'Hub' ? { hubId: hv.split(':')[0], view: hv.split(':')[1] } : {}) }),
-    React.createElement(M.DocPeekHost, { org: g, ops: o }), React.createElement(M.VoiceSearchHost, { lang: 'ar' }));   // v47.5 المضيفان العامّان كما في القشرة
+    React.createElement(M.DocPeekHost, { org: g, ops: o, me: ME[who], commit, say: base.say }), React.createElement(M.VoiceSearchHost, { lang: 'ar' }));   // v47.5 المضيفان العامّان كما في القشرة
 }
 let el;
 // v51.4: بطاقة الاشتراك لمنشأة مشتركة (الخادم يُحاكى في الاختبار بالتقاط طلبات /api/billing)

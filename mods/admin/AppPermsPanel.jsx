@@ -1,27 +1,29 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { UserCog, Check, Scale, Lock } from 'lucide-react';
-import { ACCT_SECTIONS, ACCT_SEC_AR, LAUNCH_APPS, ROLES, acctSecKey, EDIT_KINDS, editPermOf, rolePost, roleEdit } from '../../App.jsx';
+import { ACCT_SECTIONS, ACCT_SEC_AR, LAUNCH_APPS, ROLES, acctSecKey, EDIT_KINDS, editPermOf, rolePost, roleEdit, editKindsOf } from '../../App.jsx';   // v56.99: editKindsOf (jeAnn خلف org.jeMemo.postEdit)
 import { authApi, ACCESS_MFA_MSG } from '../../storage';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 /* v51.9 — صلاحيات التعديل لكل مستخدم (طلب المالك): القيود اليدوية وفواتير الموردين — اختيارية يحددها المسؤول */
 const MODE_AR = { role: 'حسب الدور', allow: 'مسموح', deny: 'ممنوع' };
-function EditPermsCard({ u, commitOrg, say }) {
-  const init = () => Object.fromEntries(Object.keys(EDIT_KINDS).map(k => [k, editPermOf(u, k)]));
+function EditPermsCard({ u, commitOrg, say, org }) {
+  const EK = editKindsOf(org);   // v56.99: + «البيان ومركز التكلفة بعد الترحيل» (jeAnn) والمفتاح postEdit مشغّل وحده — مطفأ ⇒ je/inv كما كانا
+  const init = () => Object.fromEntries(Object.keys(EK).map(k => [k, editPermOf(u, k)]));
   const [f, setF] = useState(init);
-  useEffect(() => { setF(init()); }, [u.id]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setF(init()); }, [u.id, Object.keys(EK).length]);   // eslint-disable-line react-hooks/exhaustive-deps
   const canPostRole = rolePost(u.role), roleCan = roleEdit(u.role);
   const set = (k, patch) => setF(x => ({ ...x, [k]: { ...x[k], ...patch } }));
   const save = async () => {
-    const ep = Object.fromEntries(Object.entries(f).filter(([, v]) => v.mode !== 'role' || v.own || v.days).map(([k, v]) => [k, { mode: v.mode, ...(v.own ? { own: true } : {}), ...(v.days ? { days: v.days } : {}) }]));
+    const keep = Object.fromEntries(Object.entries(u.editPerms || {}).filter(([k]) => !(k in EK)));   // v56.99: نوع غير معروض الآن (jeAnn والمفتاح مطفأ) يبقى كما هو
+    const ep = { ...keep, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v.mode !== 'role' || v.own || v.days).map(([k, v]) => [k, { mode: v.mode, ...(v.own ? { own: true } : {}), ...(v.days ? { days: v.days } : {}) }])) };
     if (u.email && authApi.enabled && await authApi.accessMfaBlocked()) return say(ACCESS_MFA_MSG + ' — من «حسابي ← التحقق بخطوتين» ثم ادخل بالرمز (لم يُحفَظ شيء)', 'no');   // v56.63 (م-1)
     const ok = await commitOrg(d => ({ ...d, users: (d.users || []).map(x => x.id === u.id ? (Object.keys(ep).length ? { ...x, editPerms: ep } : (({ editPerms, ...rest }) => rest)(x)) : x) }), {
       actionType: 'update', targetType: 'user_perms', targetId: u.id, need: 'edit', title: 'حدّد صلاحيات التعديل لمستخدم',
-      details: u.name + ' · ' + Object.keys(EDIT_KINDS).map(k => EDIT_KINDS[k] + ': ' + MODE_AR[f[k].mode] + (f[k].own ? ' (ما أدخله فقط)' : '') + (f[k].days ? ' (آخر ' + f[k].days + ' يوم)' : '')).join(' · ') });
+      details: u.name + ' · ' + Object.keys(EK).map(k => EK[k] + ': ' + MODE_AR[f[k].mode] + (f[k].own ? ' (ما أدخله فقط)' : '') + (f[k].days ? ' (آخر ' + f[k].days + ' يوم)' : '')).join(' · ') });
     if (ok === false) return;
     // «ممنوع» يُنسخ لعضوية الخادم فترفض قواعد Firestore الحذف للسجلات المالية المستقلة أيضًا
-    if (u.email && authApi.enabled) { try { await authApi.upsertMember(u.email, { editDeny: Object.keys(f).filter(k => f[k].mode === 'deny') }); } catch { } }
+    if (u.email && authApi.enabled) { try { await authApi.upsertMember(u.email, { editDeny: Object.keys(f).filter(k => k in EDIT_KINDS && f[k].mode === 'deny') }); } catch { } }   // v56.99: jeAnn رقابة تطبيق لا تُنسخ لعضوية الخادم
     say('حُفظت صلاحيات التعديل لـ ' + u.name);
   };
   return (
@@ -33,9 +35,9 @@ function EditPermsCard({ u, commitOrg, say }) {
       </div>
       {!canPostRole ? <div className="note">دور هذا المستخدم لا يُدخل قيودًا ولا فواتير — لا تُمنح له صلاحية تعديل. غيّر دوره أولًا إن لزم.</div> : <>
         <div className="note" style={{ marginBottom: 10 }}>«حسب الدور» يبقي الصلاحية كما هي. «مسموح» يمنحه التعديل ولو كان دوره بلا تعديل، و«ممنوع» يسحبه حتى لو كان دوره يعدّل. ويمكن حصرها فيما أدخله هو، أو في آخر أيام محددة. القيد المرحّل يُعدَّل بقيد عكسي وقيد مصحَّح (لا يُمسح أثره)، والفترة المقفلة تبقى مقفلة.</div>
-        {Object.keys(EDIT_KINDS).map(k => <div key={k} className="row" data-perm={k} style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--line)' }}>
-          <b style={{ minWidth: 190, fontSize: 12.5 }}>{EDIT_KINDS[k]}</b>
-          <select className="sel" aria-label={EDIT_KINDS[k]} value={f[k].mode} onChange={e => set(k, { mode: e.target.value })}>
+        {Object.keys(EK).map(k => <div key={k} className="row" data-perm={k} style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--line)' }}>
+          <b style={{ minWidth: 190, fontSize: 12.5 }}>{EK[k]}</b>
+          <select className="sel" aria-label={EK[k]} value={f[k].mode} onChange={e => set(k, { mode: e.target.value })}>
             {['role', 'allow', 'deny'].map(m => <option key={m} value={m}>{MODE_AR[m]}{m === 'role' ? (roleCan ? ' (يعدّل)' : ' (لا يعدّل)') : ''}</option>)}
           </select>
           {f[k].mode !== 'deny' && <>
@@ -131,7 +133,7 @@ export function AppPermsPanel({ org, commitOrg, say }) {
         </div>
       )}
 
-      <EditPermsCard u={u} commitOrg={commitOrg} say={say} />
+      <EditPermsCard u={u} commitOrg={commitOrg} say={say} org={org} />
 
       <div className="card" style={{ background: 'rgba(200,162,74,.04)', borderStyle: 'dashed' }}>
         <InfoNote t="دلالة ألوان الظهور" style={{ fontSize: 11.5, color: 'var(--dim)', lineHeight: 2 }}>

@@ -17,13 +17,14 @@ export function CategoriesPanel({ org, ops, commitOrg, say }) {
 
   const save = async (c) => {
     const isNew = !cats.some(x => x.id === c.id);
-    await commitOrg(d => ({
+    const ok = await commitOrg(d => ({
       ...d, expenseCats: isNew ? [...(d.expenseCats || []), c] : (d.expenseCats || []).map(x => x.id === c.id ? c : x)
     }), {
       actionType: isNew ? 'create' : 'update', targetType: 'system_settings', targetId: c.id,
       title: isNew ? 'أضاف بند مصروف' : 'عدّل بند مصروف وميزانيته',
       details: `${c.n} · حد شهري ${money(c.budgetLimitMonthly || 0)} ر.س`
     });
+    if (ok === false) return;   // رُفض الحفظ (شهر مقفل/صلاحية/تعذّر سحابي): رسالة الرفض ظاهرة والنافذة تبقى — لا رسالة نجاح
     say('تم حفظ البند'); setEdit(null);
   };
 
