@@ -5912,6 +5912,36 @@ test('v56.96 درج «مهامي»: زر الإغلاق تحت شريط الحا
   }
 });
 
+/* audit-b1 D-13 — معاينة صورة الإغلاق (ClosingView): زر «إغلاق المعاينة» كان مثبّتًا عند top:16 بلا مسافة المنطقة الآمنة فيقع تحت شريط حالة الآيفون في التطبيق المثبّت (نفس سبب خلل v56.96).
+   نحاكي شريط الحالة (47) وشريط الرجوع (34) عبر CDP: الزر تحت الشريط وهو العنصر عند نقطة الضغط والضغط يغلق المعاينة فقط؛ وعلى الحاسوب (بلا منطقة آمنة) موضعه كما كان. */
+test('audit-b1 D-13 معاينة صورة الإغلاق: زر «إغلاق المعاينة» تحت شريط الحالة على الآيفون وقابل للضغط، وبلا أثر على الحاسوب', async () => {
+  for (const [dev, opt, ins] of [['آيفون', { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, { top: 47, bottom: 34 }], ['حاسوب', { viewport: { width: 1440, height: 900 } }, null]]) {
+    const ctx = await browser.newContext(opt); const p = await ctx.newPage(); const errs = [];
+    p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+    if (ins) { const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: ins }); }
+    await p.goto(base + 'live/Hub/admin/closehub:approve'); await p.waitForTimeout(400); await settle(p);
+    // صورة توثيق وهمية تُرسم في الصفحة (لا بيانات منشأة)
+    const img = await p.evaluate(() => { const cv = document.createElement('canvas'); cv.width = 600; cv.height = 800; const x = cv.getContext('2d'); x.fillStyle = '#e9e4d8'; x.fillRect(0, 0, 600, 800);
+      x.fillStyle = '#10294A'; for (let i = 0; i < 12; i++) x.fillRect(60, 80 + i * 55, 480 - (i % 3) * 90, 14); return cv.toDataURL('image/jpeg', .7); });
+    await p.evaluate((img) => window.setOps(o => ({ ...o, closings: [{ id: 'cd13', branchId: 'b1', branchName: 'فرع تجريبي', date: '2026-11-15', status: 'submitted', managerName: 'مدير تجريبي', createdAt: '2026-11-15T20:00:00Z',
+      totalRevenue: 100, totalExpenses: 0, variance: 0, transferredToMainTreasury: 100, sessionPhoto: img, sessionPhotos: [img], expenses: [] }] })), img);
+    await p.waitForTimeout(400);
+    await p.locator('button:has-text("تفاصيل")').first().click(); await p.waitForSelector('img[alt="صورة توثيق 1"]');
+    await p.locator('img[alt="صورة توثيق 1"]').click(); await p.waitForSelector('[role="dialog"][aria-label="معاينة الصورة"]'); await p.waitForTimeout(300);
+    const zb = p.locator('[aria-label="معاينة الصورة"] button:has-text("إغلاق المعاينة")'); const cb = await zb.boundingBox();
+    const hint = await p.locator('[aria-label="معاينة الصورة"] > div').last().evaluate(el => innerHeight - el.getBoundingClientRect().bottom);
+    if (ins) { assert.ok(cb.y >= ins.top, dev + ': زر «إغلاق المعاينة» تحت شريط الحالة (' + cb.y + ')'); assert.ok(hint >= 14 + ins.bottom - .5, dev + ': النص الإرشادي فوق شريط الرجوع (' + hint + ')'); }
+    else { assert.equal(Math.round(cb.y), 16, dev + ': موضع الزر كما كان'); assert.equal(Math.round(hint), 14, dev + ': موضع النص الإرشادي كما كان'); }
+    const hit = await p.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); const b = el && el.closest('button'); return !!(b && /إغلاق المعاينة/.test(b.textContent)); }, [cb.x + cb.width / 2, cb.y + cb.height / 2]);
+    assert.ok(hit, dev + ': نقطة الضغط على زر «إغلاق المعاينة» نفسه');
+    await apsShot(p, 'd13-closing-zoom-' + (ins ? 'iphone-safearea' : 'desktop-1440') + '-ar');
+    if (ins) await zb.tap(); else await zb.click(); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[aria-label="معاينة الصورة"]').count(), 0, dev + ': المعاينة أُغلقت');
+    assert.equal(await p.locator('img[alt="صورة توثيق 1"]').count(), 1, dev + ': نافذة استعراض الإغلاق باقية خلفها');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
 /* v56.72 — تفويض تعديل «إعدادات التطبيق»: مسؤول النظام يضع صلاحية لمن أراد؛ المفوَّض يعدّل المفاتيح المسموحة عبر الخادم فقط */
 const apsDlgOrg = (p, editors) => p.evaluate((ed) => window.setOrg(g => ({ ...g, appSettingsUi: { on: true, at: '2026-11-28T10:00:00Z', ...(ed ? { editors: ed } : {}) },
   users: [...(g.users || []).filter(u => u.id !== 'u12'), { id: 'u12', name: 'هالة', email: 'Dlg@x.sa', role: 'accountant', isActive: true }] })), editors);

@@ -169,8 +169,8 @@ export function ClosingView({ c, org, onClose }) {
             : <img src={zoom} alt="معاينة مكبّرة" onError={() => setZoomErr(true)}
               style={{ maxWidth: '96vw', maxHeight: '90vh', objectFit: 'contain', borderRadius: 10, boxShadow: '0 24px 70px rgba(0,0,0,.6)' }} />}
           <button className="btn sm" onClick={() => setZoom(null)}
-            style={{ position: 'fixed', top: 16, insetInlineStart: 16, zIndex: 97 }}><X size={14} />إغلاق المعاينة</button>
-          <div style={{ position: 'fixed', bottom: 14, insetInline: 0, textAlign: 'center', color: 'rgba(255,255,255,.55)', fontSize: 11.5, pointerEvents: 'none' }}>
+            style={{ position: 'fixed', top: 'calc(16px + env(safe-area-inset-top, 0px))', insetInlineStart: 16, zIndex: 97 }}><X size={14} />إغلاق المعاينة</button>{/* audit-b1 D-13: كان تحت شريط حالة الآيفون في التطبيق المثبّت */}
+          <div style={{ position: 'fixed', bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))', insetInline: 0, textAlign: 'center', color: 'rgba(255,255,255,.55)', fontSize: 11.5, pointerEvents: 'none' }}>
             اضغط في أي مكان للإغلاق
           </div>
         </div>

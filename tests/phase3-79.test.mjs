@@ -425,6 +425,6 @@ test('(قرار المالك) لا بند خصم/مكافأة/إضافي جدي�
 });
 
 test('الإصدار v56.79 أو أحدث في App.jsx وpackage.json معًا (متطابقان)', () => {
-  const pv = JSON.parse(fs.readFileSync('package.json', 'utf8')).version; assert.match(E.APP_VER, /^v56\.(79|[89]\d)/);
+  const pv = JSON.parse(fs.readFileSync('package.json', 'utf8')).version; assert.match(E.APP_VER, /^v56\.(79|[89]\d|\d{3,})/);
   assert.equal(pv, E.APP_VER.slice(1) + '.0');   // v56.80: الإصدار التالي لا يكسر هذا الاختبار، والتطابق بين الملفين باقٍ
 });
