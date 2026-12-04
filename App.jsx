@@ -744,10 +744,18 @@ const periodLocked = (org, dateStr) => {
    فإجراء الفتح الموثّق نفسه (الذي يخفّض القفل) لا يُمنع. */
 function lockedLedgerSig(org, ops, lt) {
   try {
-    return buildAccounting(org || {}, ops || {}).entries
-      .filter(e => e.date && String(e.date).slice(0, 7) <= lt)
-      .map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
+    const A = buildAccounting(org || {}, ops || {});
+    const es = A.entries.filter(e => e.date && String(e.date).slice(0, 7) <= lt);
+    /* إصلاح الفحص A-3: القيود وحدها لا تكفي — نوع الحساب (أصل/خصم/ملكية/إيراد/مصروف) وموضع المصروف في قائمة الدخل
+       (تكلفة مبيعات أم تشغيل: isCogsAcc) يحددان قوائم الشهر المقفل. تُضاف للبصمة للحسابات التي لها حركة حتى الشهر المقفل فقط،
+       وبالموضع «الفعلي» لا بالحقل الخام: تصنيف حساب بما هو عليه أصلًا لا يُعدّ تغييرًا. البصمة لا تُخزَّن — طرفا المقارنة
+       يُحسبان بالصيغة نفسها في الحفظ نفسه، فلا يُعدّ شهر مقفل «متغيّرًا» بالترقية. */
+    const ix = {}; A.accounts.forEach(a => { ix[a.code] = a; });
+    const used = new Set(); es.forEach(e => e.lines.forEach(l => used.add(String(l.code))));
+    const accSig = [...used].sort().map(c => { const a = ix[c]; return '#' + c + '=' + (a ? a.kind + (a.kind === 'exp' ? (isCogsAcc(a) ? '/cogs' : '/opex') : '') : '?'); });
+    const sig = es.map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
       .sort().join('\n');
+    return accSig.length ? sig + '\n' + accSig.join('\n') : sig;
   } catch (e) { console.warn('lockedLedgerSig', e); return null; }
 }
 function lockedLedgerChanged(orgA, opsA, orgB, opsB) {
