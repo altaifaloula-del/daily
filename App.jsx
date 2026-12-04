@@ -749,10 +749,12 @@ function lockedLedgerSig(org, ops, lt) {
     /* إصلاح الفحص A-3: القيود وحدها لا تكفي — نوع الحساب (أصل/خصم/ملكية/إيراد/مصروف) وموضع المصروف في قائمة الدخل
        (تكلفة مبيعات أم تشغيل: isCogsAcc) يحددان قوائم الشهر المقفل. تُضاف للبصمة للحسابات التي لها حركة حتى الشهر المقفل فقط،
        وبالموضع «الفعلي» لا بالحقل الخام: تصنيف حساب بما هو عليه أصلًا لا يُعدّ تغييرًا. البصمة لا تُخزَّن — طرفا المقارنة
-       يُحسبان بالصيغة نفسها في الحفظ نفسه، فلا يُعدّ شهر مقفل «متغيّرًا» بالترقية. */
+       يُحسبان بالصيغة نفسها في الحفظ نفسه، فلا يُعدّ شهر مقفل «متغيّرًا» بالترقية.
+       وعلامة «نقد وما في حكمه» الفعلية (a.cash كما تقرؤها قائمة التدفقات النقدية: الخزائن والبنوك وبنك الفرع المربوط والحساب
+       المخصّص الموسوم) بالمبدأ نفسه: تغييرها لحساب له حركة مقفلة يبدّل قائمة التدفقات للشهر المقفل. */
     const ix = {}; A.accounts.forEach(a => { ix[a.code] = a; });
     const used = new Set(); es.forEach(e => e.lines.forEach(l => used.add(String(l.code))));
-    const accSig = [...used].sort().map(c => { const a = ix[c]; return '#' + c + '=' + (a ? a.kind + (a.kind === 'exp' ? (isCogsAcc(a) ? '/cogs' : '/opex') : '') : '?'); });
+    const accSig = [...used].sort().map(c => { const a = ix[c]; return '#' + c + '=' + (a ? a.kind + (a.kind === 'exp' ? (isCogsAcc(a) ? '/cogs' : '/opex') : '') + (a.cash ? '/cash' : '') : '?'); });
     const sig = es.map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
       .sort().join('\n');
     return accSig.length ? sig + '\n' + accSig.join('\n') : sig;
@@ -765,6 +767,13 @@ function lockedLedgerChanged(orgA, opsA, orgB, opsB) {
   const x = lockedLedgerSig(orgA, opsA, lt), y = lockedLedgerSig(orgB, opsB, lt);
   return x !== null && y !== null && x !== y;
 }
+/* حفظ حساب مخصّص في الدليل (إضافة أو تعديل): التعديل يُبقي حقول الحساب القائمة كما هي (cash، mizanBatch…) —
+   كان يُكتب { code, name, kind } وحدها فتسقط علامة «نقد» بصمت عند تعديل اسم حساب مستورد من ميزان. */
+const coaUpsert = (list, origCode, acc) => {
+  const L = list || [], old = origCode ? L.find(x => x && String(x.code) === String(origCode)) : null;
+  return [...L.filter(x => x.code !== origCode), { ...(old || {}), code: acc.code, name: acc.name, kind: acc.kind || 'exp' }];
+};
+export { coaUpsert };
 // v34.16: نفاد حصة Firestore اليومية (الخطة المجانية): تتجدد منتصف الليل بتوقيت المحيط الهادئ (11:00 صباحًا بتوقيت السعودية شتاءً)
 const QUOTA_MSG = () => { const u = cloud.quotaUntil(); return 'لم يُحفظ: نفدت حصة الكتابة في قاعدة البيانات (Firestore) لهذا اليوم — البيانات محفوظة على الجهاز. تتجدد الحصة الساعة 11:00 صباحًا بتوقيت السعودية (أو بترقية مشروع Firebase إلى خطة Blaze)' + (u ? '؛ إعادة المحاولة تلقائيًا بعد ' + new Date(u).toTimeString().slice(0, 5) : ''); };
 const LOCK_MSG = (d) => 'شهر ' + (d || '').slice(0, 7) + ' مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال';

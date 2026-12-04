@@ -18,7 +18,7 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
-import { braAssignedCodes } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
+import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
 import { budVOn, ppOn } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
@@ -238,7 +238,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (braHit && code !== f.origCode) return say('الرمز ' + code + ' مخصّص لـ ' + braHit + ' في «ربط حسابات الفروع» — اختر رمزًا آخر', 'no');
     try {
       await commitOrg(d => { const h = braAssignedCodes(d).get(code); if (h && code !== f.origCode) throw new Error('الرمز ' + code + ' مخصّص لـ ' + h + ' في «ربط حسابات الفروع» — اختر رمزًا آخر');
-        const list = (d.customAccounts || []).filter(x => x.code !== f.origCode); return { ...d, customAccounts: [...list, { code, name, kind: f.kind || 'exp' }] }; },
+        return { ...d, customAccounts: coaUpsert(d.customAccounts, f.origCode, { code, name, kind: f.kind }) }; },   // يُبقي cash/mizanBatch القائمة
       { actionType: f.origCode ? 'update' : 'create', targetType: 'tax_settings', targetId: code, need: f.origCode ? 'edit' : 'post', title: (f.origCode ? 'تعديل' : 'إضافة') + ' حساب في الدليل', details: code + ' · ' + name });
     } catch (e) { return say((e && e.message) || 'تعذّر الحفظ', 'no'); }
     setCoaF(null); say('حُفظ الحساب ✓');

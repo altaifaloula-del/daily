@@ -68,11 +68,49 @@ test('A-3: التوافق — البيانات نفسها لا تُعدّ «مت
     .map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + Math.round((l.debit || 0) * 100) + ':' + Math.round((l.credit || 0) * 100) + (l.branchId ? '@' + l.branchId : '')).join(',')).sort().join('\n');
   assert.ok(old.length > 0);
   assert.ok(sig.startsWith(old + '\n#'), 'القيود أولًا بالصيغة القديمة ثم أسطر الحسابات');
-  assert.deepEqual(sig.slice(old.length + 1).split('\n'), ['#1201=asset', '#6100=exp/opex'], 'حسابات الحركة المقفلة فقط');
+  assert.deepEqual(sig.slice(old.length + 1).split('\n'), ['#1201=asset/cash', '#6100=exp/opex'], 'حسابات الحركة المقفلة فقط');
   // حذف قيد مقفل ما زال يُكشف (السلوك القائم)
   assert.equal(E.lockedLedgerChanged(o1, OPS3, o1, { journalManual: [] }), true);
   // دفتر بلا قيود مقفلة: البصمة كما كانت (فارغة)
   assert.equal(E.lockedLedgerSig(base(LK), {}, '2026-03'), '');
+});
+
+/* ============ A-3 (تكملة التحقق المستقل): علامة «نقد» وحفظ حساب الدليل ============ */
+// حساب بنكي مخصّص موسوم «نقد» (كالمستورد من ميزان) له حركة في مارس المقفل: إيداع 500 من الصندوق الرئيسي
+const BANKA = (x = {}, o = {}) => base({ customAccounts: [{ code: '1250', name: 'بنك تجريبي', kind: 'asset', cash: true, mizanBatch: 'mz1', ...x }], ...LK, ...o });
+const OPSC = { journalManual: [je('c1', '2026-03-12', [['1250', 500, 0], ['6100', 0, 500]])] };
+const cashNet = (o) => { const A = E.buildAccounting(o, OPSC); const cs = new Set(A.accounts.filter(a => a.cash).map(a => a.code));
+  return r2(A.entries.reduce((t, e) => t + e.lines.filter(l => cs.has(l.code)).reduce((x, l) => x + l.debit - l.credit, 0), 0)); };
+
+test('A-3/نقد: إزالة علامة «نقد» (أو إضافتها) عن حساب له حركة في شهر مقفل تُكشف — كانت تبدّل قائمة التدفقات للشهر المقفل', () => {
+  const on = BANKA(), off = BANKA({ cash: false });
+  assert.equal(cashNet(on), 500); assert.equal(cashNet(off), 0);   // الأثر: صافي التدفق النقدي لمارس المقفل 500 ← 0 والقيود نفسها
+  assert.equal(E.lockedLedgerChanged(on, OPSC, off, OPSC), true);
+  assert.equal(E.lockedLedgerChanged(off, OPSC, on, OPSC), true);
+  assert.match(E.lockedLedgerSig(on, OPSC, '2026-03'), /\n#1250=asset\/cash(\n|$)/);
+  assert.match(E.lockedLedgerSig(off, OPSC, '2026-03'), /\n#1250=asset(\n|$)/);
+});
+
+test('A-3/نقد: لا رفض كاذب — حركة بعد الإقفال، أو حساب بلا حركة، أو البيانات نفسها', () => {
+  const on = BANKA(), off = BANKA({ cash: false });
+  const open = { journalManual: [je('c1', '2026-04-12', [['1250', 500, 0], ['6100', 0, 500]])] };
+  assert.equal(E.lockedLedgerChanged(on, open, off, open), false, 'حركته كلها في شهر مفتوح');
+  assert.equal(E.lockedLedgerChanged(on, OPS3, off, OPS3), false, 'لا حركة له، وحركة مقفلة لحساب آخر');
+  assert.equal(E.lockedLedgerChanged(on, OPSC, JSON.parse(JSON.stringify(on)), OPSC), false);
+  assert.equal(E.lockedLedgerChanged(on, OPSC, BANKA({ name: 'بنك تجريبي — جارٍ' }), OPSC), false, 'تعديل الاسم وحده');
+});
+
+test('A-3/نقد: تعديل اسم حساب مستورد لا يُسقط علامة «نقد» ولا رقم دفعة الاستيراد (كان يُحفظ الرمز والاسم والنوع فقط)', () => {
+  const on = BANKA();
+  const list = E.coaUpsert(on.customAccounts, '1250', { code: '1250', name: 'بنك تجريبي — جارٍ', kind: 'asset' });
+  assert.deepEqual(list, [{ code: '1250', name: 'بنك تجريبي — جارٍ', kind: 'asset', cash: true, mizanBatch: 'mz1' }]);
+  // فالحفظ لا يبدّل قائمة شهر مقفل ولا يُرفض؛ والصيغة القديمة ({code,name,kind}) كانت تُسقط العلامة
+  assert.equal(E.lockedLedgerChanged(on, OPSC, { ...on, customAccounts: list }, OPSC), false);
+  assert.equal(E.lockedLedgerChanged(on, OPSC, { ...on, customAccounts: [{ code: '1250', name: 'بنك تجريبي — جارٍ', kind: 'asset' }] }, OPSC), true);
+  // إضافة حساب جديد، وحساب بلا حقول إضافية: كما كان حرفيًا
+  assert.deepEqual(E.coaUpsert([{ code: '6100', name: 'إيجار', kind: 'exp' }], '', { code: '6200', name: 'صيانة', kind: '' }), [{ code: '6100', name: 'إيجار', kind: 'exp' }, { code: '6200', name: 'صيانة', kind: 'exp' }]);
+  assert.deepEqual(E.coaUpsert([{ code: '6100', name: 'إيجار', kind: 'exp' }, { code: '6200', name: 'ص', kind: 'exp' }], '6100', { code: '6100', name: 'إيجار المحل', kind: 'exp' }), [{ code: '6200', name: 'ص', kind: 'exp' }, { code: '6100', name: 'إيجار المحل', kind: 'exp' }]);
+  assert.deepEqual(E.coaUpsert(undefined, '', { code: '6200', name: 'صيانة', kind: 'liab' }), [{ code: '6200', name: 'صيانة', kind: 'liab' }]);
 });
 
 /* ===================== A-5 ===================== */
