@@ -66,6 +66,28 @@ test('فهارس الحوكمة موجودة ولا تكرر وثائق المج
   for (const f of fs.readdirSync(path.join(ROOT, 'governance/council'))) assert.ok(f === 'README.md' || !docs.has(f), 'تكرار لوثيقة المجلس: ' + f);
 });
 
+test('وثيقة توجيه G0 محفوظة حرفيًا كما سلّمها المالك (بصمة SHA-256) وموسومة بأنها مسودة', async () => {
+  const { createHash } = await import('node:crypto');
+  const t = rd('governance/G0/G0_GOVERNANCE_DIRECTIVE.md');
+  const head = t.indexOf('-->\n\n');
+  assert.ok(head > 0, 'ترويسة الحالة مفقودة');
+  assert.match(t.slice(0, head), /مسودة توجيه حوكمة قيد المراجعة/);
+  const body = t.slice(head + 5);
+  assert.equal(createHash('sha256').update(body, 'utf8').digest('hex'), '833c76ba324d8451deff77f9647f8a227f2c2d9a21ae0cc1f26aa355671d5af8', 'نص التوجيه تغيّر عن الأصل');
+});
+
+test('سجل حالة الأدوار: 50 دورًا مطابقة للسجل، ولا ترقية إلى TESTED/QUALIFIED/APPROVED بلا دليل', () => {
+  const t = rd('governance/council/ROLE_STATUS_REGISTER.md');
+  const rows = [...t.matchAll(/^\| (C\d+) \| `([a-z0-9-]+)` \|.*\*\*(REGISTERED|DRAFT|TESTED|QUALIFIED|APPROVED|SUSPENDED)\*\*/gm)];
+  assert.equal(rows.length, 50);
+  for (const [, , name] of rows) assert.ok(AGENTS.has(name), name);
+  const ev = fs.readdirSync(path.join(ROOT, 'governance/evidence')).join(' ');
+  for (const [, id, name, st] of rows)
+    if (['TESTED', 'QUALIFIED', 'APPROVED'].includes(st)) assert.ok(ev.includes(name), `${id} ${st} بلا دليل في governance/evidence`);
+  const granted = fs.readdirSync(path.join(ROOT, 'docs/approvals/granted')).join(' ');
+  for (const [, id, name, st] of rows) if (st === 'APPROVED') assert.ok(granted.includes(name), `${id} APPROVED بلا موافقة المالك`);
+});
+
 test('بوابة G0 لا تُعلن PASS ما دامت وثيقة التوجيه غير محفوظة', () => {
   const directive = path.join(ROOT, 'governance/G0/G0_GOVERNANCE_DIRECTIVE.md');
   if (fs.existsSync(directive)) return; // بعد وصول الوثيقة يحكم /g0-review والمالك
