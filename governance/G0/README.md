@@ -11,7 +11,11 @@
 |---|---|
 | `G0_GOVERNANCE_DIRECTIVE.md` | توجيه المالك حرفيًا — **معتمد مرجعيةً للحوكمة (2026-12-04) دون اعتماد الجاهزية التشغيلية** (بصمة SHA-256) |
 | `G0_SECURITY_HARDENING_DIRECTIVE.md` | توجيه التحصين الأمني حرفيًا (2026-12-04) |
-| **`EXTERNAL_ASSURANCE_FINDINGS.md`** | **الحالي (2026-12-05): عيوب محرك التأهيل وإصلاحها — ابدأ منه** |
+| **`G0_FINAL_READINESS_AND_BLOCKERS_AR.md`** | **التقرير الموحد الحالي (2026-12-05) — ابدأ منه** |
+| **`OWNER_APPROVAL_REGISTER_AR.md`** | **السجل الوحيد لقراراتك المعلقة** |
+| `GOVERNANCE_HARDENING_PROPOSAL.md` · `SECURITY_ENFORCEMENT_TEST_PLAN.md` · `REPOSITORY_PRIVACY_DECISION_REPORT.md` · `PROFESSIONAL_COMPETENCY_GAP_PLAN.md` · `SYSTEM_MUTATION_FAULT_INJECTION_PLAN.md` · `PHASE_EXIT_CRITERIA.md` · `SCORING_ENGINE_REFERENCE.json` | مخرجات إغلاق الحوكمة |
+| `G0_GOVERNANCE_CLOSURE_DIRECTIVE.md` | التوجيه حرفيًا |
+| `EXTERNAL_ASSURANCE_FINDINGS.md` | عيوب محرك التأهيل وإصلاحها |
 | `SCORING_ENGINE_SECURITY_AUDIT.md` · `SCORING_REGRESSION_REPORT.md` · `REVIEWER_IDENTITY_CONTROL_DESIGN.md` · `QUALIFICATION_BYPASS_TEST_REPORT.md` · `UPDATED_COMPETENCY_GAP_MATRIX.csv` | مخرجات المعالجة |
 | `SIX_GATE_QUALIFICATION_STANDARD.md` · `INDEPENDENT_GRADING_PROTOCOL.md` | المعيار ذو البوابات الست وبروتوكول التصحيح المستقل |
 | `G0_EXTERNAL_ASSURANCE_REMEDIATION_DIRECTIVE.md` · `G0_GOVERNANCE_HARDENING_DIRECTIVE.md` | التوجيهان حرفيًا |

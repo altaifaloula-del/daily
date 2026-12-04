@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """فحص مستقل لسجل git كاملًا بحثًا عن أسرار أو بيانات حساسة — لا يطبع أي قيمة (توجيه 2026-12-05، ثالثًا).
-الاستخدام:  python3 -I scripts/g3-lab/history-secret-scan.py <repoDir> [--json]
+الاستخدام:  python3 -I scripts/g3-lab/history-secret-scan.py <repoDir> [--json] [--fail-on-find]
+--fail-on-find: رمز خروج 1 إن وُجد نمط سر عالي الثقة (مفتاح خاص، AWS، GitHub، Slack، Stripe، OpenAI/Anthropic) — لاستخدامه فحصًا مانعًا.
 يمسح كل blob فريد في كل الفروع والوسوم (حتى 2 ميغابايت للملف)، ويطبع لكل نمط: عدد الملفات المطابقة، وأسماء المسارات،
 وبصمة SHA-256 مختصرة للقيمة (للتمييز بين القيم دون كشفها). ليس بديلًا عن gitleaks؛ هو فاحص ثانٍ مستقل.
 """
@@ -53,3 +54,6 @@ else:
     print(f"ملفات (blobs) ممسوحة: {scanned}")
     print(f"مسارات بأسماء حساسة في السجل: {len(sens_paths)} {sorted(sens_paths)[:10]}")
     for k, v in res['patterns'].items(): print(f"{k}: قيم مختلفة {v['distinct_values']} في {v['files_total']} مسار — مثال: {v['files'][:5]}")
+HIGH = ['private_key_block', 'gcp_service_account_key', 'aws_access_key_id', 'github_token', 'slack_token', 'stripe_live_key', 'openai_or_anthropic_key']
+if '--fail-on-find' in sys.argv and any(res['patterns'].get(k, {}).get('distinct_values') for k in HIGH): sys.exit(1)
+
