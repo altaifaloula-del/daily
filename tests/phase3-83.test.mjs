@@ -283,7 +283,7 @@ test('النسخ والبذر والمطابقة بالمكتبة نفسها: د
   assert.equal(E.opsrDiagRows(diag)[0][0], 'حركات النقاط اليدوية');
 });
 test('الإصدار ≥ v56.83 في App.jsx وpackage.json معًا', () => {
-  assert.match(E.APP_VER, /^v56\.(8[3-9]|9\d)/);   // الإصدار التالي لا يكسر هذا الاختبار، والتطابق بين الملفين باقٍ
+  assert.match(E.APP_VER, /^v56\.(8[3-9]|9\d|\d{3,})/);   // الإصدار التالي لا يكسر هذا الاختبار، والتطابق بين الملفين باقٍ
   assert.equal(JSON.parse(fs.readFileSync('package.json', 'utf8')).version, E.APP_VER.slice(1) + '.0');
 });
 

@@ -7,7 +7,7 @@
  *   • HTML مبنيًا من قوالب/دوال فُحصت هي نفسها (متغير قيمته قالب آمن، map(…).join على قالب آمن)؛
  *   • نداء دالة HTML مساعدة: كل وسيط يصل إلى مُخرَج خام داخلها يجب أن يكون آمنًا (يُفحص في كل موضع نداء).
  * الاستثناء الوحيد تعليق صريح قبل التعبير: /* html-safe: السبب *\/ — يُعدّ ويُراجع في الاختبار.
- * يعتمد على @babel/parser و@babel/traverse (يثبَّتان مع @vitejs/plugin-react في devDependencies).
+ * يعتمد على @babel/parser و@babel/traverse (معلنتان صراحةً في devDependencies بنسخة مثبّتة — audit-b1 D-7؛ كانتا تأتيان عابرتين مع @vitejs/plugin-react).
  */
 import fs from 'node:fs';
 import path from 'node:path';
