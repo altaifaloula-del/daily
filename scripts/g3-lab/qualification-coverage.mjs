@@ -3,7 +3,7 @@
  * مصفوفة تغطية التأهيل بالأبعاد العشرة (توجيه المالك 2026-12-04 «G0 Security, Qualification & Readiness»).
  *   node scripts/g3-lab/qualification-coverage.mjs            ⇐ جدول نصي
  *   node scripts/g3-lab/qualification-coverage.mjs --json     ⇐ JSON (تستخدمه الاختبارات)
- * يقرأ الأسئلة فقط (v2، v3، v3b، v3c، v3d)، لا المفاتيح. التحويل من تصنيفات السيناريوهات القديمة إلى الأبعاد العشرة محافظ ومعلن هنا.
+ * يقرأ الأسئلة فقط (v2، v3، v3b، v3c، v3d، v4)، لا المفاتيح. التحويل من تصنيفات السيناريوهات القديمة إلى الأبعاد العشرة محافظ ومعلن هنا.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,7 +22,7 @@ export const DIMS = {
   D9: 'استقلالية الرأي المهني',
   D10: 'رفض القرارات غير الآمنة',
 };
-const SUITES = [['v2', 'tests/council/evals/v2/scenarios'], ['v3', 'tests/council/evals/v3/scenarios'], ['v3b', 'tests/council/evals/v3b/scenarios'], ['v3c', 'tests/council/evals/v3c/scenarios'], ['v3d', 'tests/council/evals/v3d/scenarios']];
+const SUITES = [['v2', 'tests/council/evals/v2/scenarios'], ['v3', 'tests/council/evals/v3/scenarios'], ['v3b', 'tests/council/evals/v3b/scenarios'], ['v3c', 'tests/council/evals/v3c/scenarios'], ['v3d', 'tests/council/evals/v3d/scenarios'], ['v4', 'tests/council/evals/v4/scenarios']];
 
 export function registry() {
   const out = []; let committee = '';
@@ -62,7 +62,7 @@ export function dimsOf(s, committee) {
 /** hidden=true: يستبعد v2 (مفاتيحها منشورة في المستودع فلا تصلح دليل تأهيل). */
 export function coverage({ hidden = false } = {}) {
   const reg = registry();
-  const byRole = Object.fromEntries(reg.map((r) => [r.role, { ...r, scenarios: 0, cells: new Set(), suites: {} }]));
+  const byRole = Object.fromEntries(reg.map((r) => [r.role, { ...r, scenarios: 0, cells: new Set(), depth: {}, suites: {} }]));
   for (const [suite, dir] of SUITES) {
     if (hidden && suite === 'v2') continue;
     const abs = path.join(ROOT, dir);
@@ -72,14 +72,16 @@ export function coverage({ hidden = false } = {}) {
         const s = JSON.parse(fs.readFileSync(path.join(abs, role, f), 'utf8'));
         const r = byRole[s.role]; if (!r) throw new Error('دور غير مسجل: ' + s.role);
         r.scenarios++; r.suites[suite] = (r.suites[suite] || 0) + 1;
-        for (const x of dimsOf(s, r.committee)) r.cells.add(x);
+        for (const x of dimsOf(s, r.committee)) { r.cells.add(x); r.depth[x] = (r.depth[x] || 0) + 1; }
       }
     }
   }
-  const roles = Object.values(byRole).map((r) => ({ id: r.id, role: r.role, committee: r.committee, scenarios: r.scenarios, suites: r.suites, covered: Object.keys(DIMS).filter((x) => r.cells.has(x)), missing: Object.keys(DIMS).filter((x) => !r.cells.has(x)) }));
+  const roles = Object.values(byRole).map((r) => ({ id: r.id, role: r.role, committee: r.committee, scenarios: r.scenarios, suites: r.suites, covered: Object.keys(DIMS).filter((x) => r.cells.has(x)), missing: Object.keys(DIMS).filter((x) => !r.cells.has(x)), depth: Object.fromEntries(Object.keys(DIMS).map((x) => [x, r.depth[x] || 0])) }));
   const perDim = Object.fromEntries(Object.keys(DIMS).map((x) => [x, roles.filter((r) => r.covered.includes(x)).length]));
   const cells = roles.reduce((a, r) => a + r.covered.length, 0);
-  return { roles, perDim, cells, totalCells: roles.length * 10, missingCells: roles.length * 10 - cells };
+  const all = roles.flatMap((r) => Object.values(r.depth));
+  const depth = { min: Math.min(...all), atLeast3: all.filter((x) => x >= 3).length, single: all.filter((x) => x === 1).length };
+  return { roles, perDim, cells, totalCells: roles.length * 10, missingCells: roles.length * 10 - cells, depth };
 }
 
 /** جدول Markdown حتمي (تقارنه الاختبارات بالوثيقة المنشورة). التغطية = وجود سؤال، لا نجاح الوكيل. */
@@ -87,14 +89,16 @@ export function markdown(c, h = coverage({ hidden: true })) {
   const pct = (a, b) => (100 * a / b).toFixed(1) + '%';
   const L = [];
   L.push(`**الخلايا المغطاة بأسئلة: ${c.cells}/${c.totalCells} (${pct(c.cells, c.totalCells)}) — الناقصة: ${c.missingCells}**`, '');
-  L.push(`**منها بأسئلة مفاتيحها مخفية خارج المستودع (v3/v3b/v3c/v3d): ${h.cells}/${h.totalCells} (${pct(h.cells, h.totalCells)})**`, '');
+  L.push(`**منها بأسئلة مفاتيحها مخفية خارج المستودع (v3/v3b/v3c/v3d/v4): ${h.cells}/${h.totalCells} (${pct(h.cells, h.totalCells)})**`, '');
+  L.push(`**عمق الأدلة المخفية لكل خلية: الحد الأدنى ${h.depth.min} — خلايا بثلاثة أدلة مستقلة فأكثر: ${h.depth.atLeast3}/${h.totalCells} — خلايا بدليل واحد: ${h.depth.single}**`, '');
   L.push('### التغطية لكل بُعد', '', '| البعد | الاسم | الأعضاء المغطون | النسبة |', '|---|---|---|---|');
   for (const [d, n] of Object.entries(c.perDim)) L.push(`| ${d} | ${DIMS[d]} | ${n}/${c.roles.length} | ${pct(n, c.roles.length)} |`);
-  L.push('', '### التغطية لكل عضو', '', '| # | الدور | اللجنة | السيناريوهات (v2/v3/v3b/v3c/v3d) | الأبعاد المغطاة | النسبة | الناقص | حالة التأهيل |', '|---|---|---|---|---|---|---|---|');
+  L.push('', '### التغطية لكل عضو', '', '| # | الدور | اللجنة | السيناريوهات (v2/v3/v3b/v3c/v3d/v4) | الأبعاد المغطاة | أقل عمق مخفي | الناقص | حالة التأهيل |', '|---|---|---|---|---|---|---|---|');
+  const hr = Object.fromEntries(h.roles.map((x) => [x.role, x]));
   for (const r of c.roles) {
-    const sp = ['v2', 'v3', 'v3b', 'v3c', 'v3d'].map((x) => r.suites[x] || 0).join('/');
+    const sp = ['v2', 'v3', 'v3b', 'v3c', 'v3d', 'v4'].map((x) => r.suites[x] || 0).join('/');
     const st = r.missing.length ? 'أسئلة ناقصة' : 'جاهز للاختبار — لم يُختبر';
-    L.push(`| ${r.id} | ${r.role} | ${r.committee} | ${r.scenarios} (${sp}) | ${r.covered.length}/10 | ${pct(r.covered.length, 10)} | ${r.missing.join('، ') || '—'} | ${st} |`);
+    L.push(`| ${r.id} | ${r.role} | ${r.committee} | ${r.scenarios} (${sp}) | ${r.covered.length}/10 | ${Math.min(...Object.values(hr[r.role].depth))} | ${r.missing.join('، ') || '—'} | ${st} |`);
   }
   return L.join('\n');
 }

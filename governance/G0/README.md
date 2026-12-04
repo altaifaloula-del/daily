@@ -11,7 +11,10 @@
 |---|---|
 | `G0_GOVERNANCE_DIRECTIVE.md` | توجيه المالك حرفيًا — **معتمد مرجعيةً للحوكمة (2026-12-04) دون اعتماد الجاهزية التشغيلية** (بصمة SHA-256) |
 | `G0_SECURITY_HARDENING_DIRECTIVE.md` | توجيه التحصين الأمني حرفيًا (2026-12-04) |
-| **`G0_READINESS_FINAL_REPORT.md`** | **التقرير الحالي (توجيه الجاهزية 20:35): ابدأ منه** |
+| **`G0_QUALIFICATION_STATUS_REPORT.md`** | **التقرير الحالي (2026-12-05): المستويات الستة — ابدأ منه** |
+| `G0_INDEPENDENT_QUALIFICATION_DIRECTIVE.md` | توجيه التأهيل المستقل ومصفوفة التفويض حرفيًا (بصمة SHA-256) |
+| `../../docs/council/delegation/DELEGATION_MATRIX.md` | مصفوفة التفويض المؤسسية المقترحة (50 عضوًا، 57 قرارًا) |
+| `G0_READINESS_FINAL_REPORT.md` | تقرير توجيه الجاهزية (2026-12-04 20:35) |
 | `G0_READINESS_DIRECTIVE.md` | توجيه الجاهزية والتأهيل حرفيًا (بصمة SHA-256) — تعليق G3، حماية main مبدئيًا، تجربة Codespaces واحدة |
 | `G0_QUALIFICATION_READINESS_MATRIX.md` | مصفوفة التأهيل 10×50 (مولّدة آليًا) |
 | `B2_RK11_GUARD_VERIFICATION_PLAN.md` | خطة التحقق الحي من الحارس (8 ضوابط، 26 حالة) |

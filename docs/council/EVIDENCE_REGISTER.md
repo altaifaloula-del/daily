@@ -41,3 +41,7 @@
 | صعوبة الاختبارات | `answer-position-bias.mjs`: الخيار الأول صحيح 45.0% مقابل 46.0% بالصدفة | Claude | يعاد بمفاتيح المالك |
 | خطة التحقق الحي من الحارس | `live-checklist.json` 8 ضوابط/26 حالة؛ `guard-verification-plan.test.mjs` | Claude | الخطة لا تثبت الفعالية؛ التنفيذ الحي معلّق (B2) |
 | آلية C47 | `benchmark-claims.test.mjs` | Claude | السجل فارغ |
+| مصفوفة التفويض المؤسسية | `delegation-matrix.mjs` سليمة (50 عضوًا، 57 قرارًا، 17 للمالك)؛ `council-delegation.test.mjs` | Claude | **مقترحة** — اعتمادها للمالك (O05) |
+| v4: 100 حالة عملية وعمق ≥ 3 أدلة لكل خلية | `qualification-coverage.mjs --hidden` (عمق أدنى 3)؛ تحقق مستقل بإعادة الحساب وتشغيل الكود 100/100 | Claude | تحتاج مراجعة خارجية (RK-17) |
+| إحصاءات التخمين والاستقلال | `qualification-statistics.mjs`: 42.7% مقابل 41.8%؛ أعلى خلية 0.0347% | Claude | يعاد بمفاتيح المالك |
+| حالة حماية main | واجهة GitHub العامة 2026-12-05: غير محمي، لا قواعد، لا CODEOWNERS | Claude | التنفيذ للمالك |

@@ -9,12 +9,14 @@
 | X2 | رقعة RK-11 v2.1 مطبقة بيدك وبصماتها مطابقة | `01_RK11_APPLY_GUIDE.md` + `node --test tests/ai-team/rk11-proposal.test.mjs` | **مفتوح** (بيدك) |
 | X3 | حماية `main` مفعّلة (قاعدة + 4 فحوص إلزامية + CODEOWNERS) | صفحة Rulesets + محاولة دفع مباشر مرفوضة | **مقبول مبدئيًا — التنفيذ بيدك** |
 | X4 | الالتزامات المحمية الأربعة (7ee6a63، c540945، 975fc0f، a23d24f) مراجعة ومعتمدة منك أو مرفوضة | سطر `council-protected-approved-through` في `docs/approvals/granted/` | **مفتوح** (بيدك) |
-| X5 | مراجعة مفاتيح الاختبار من مراجع مستقل (GQ-04) | تقرير مراجعة مؤرخ | **مفتوح** |
+| X5 | مراجعة مفاتيح الاختبار من مراجع مستقل (GQ-04) | انظر X13 | **مفتوح** — الحزمة جاهزة |
 | X6 | قرارات #344 السبعة عشر معلَّمة منك | `ISSUE_344_ITEM_REVIEW.md` معبأ | **مفتوح** (بيدك) |
-| X7 | تغطية الأبعاد العشرة لكل عضو بأسئلة مخفية = 500/500 | `node scripts/g3-lab/qualification-coverage.mjs --hidden` | **مستوفى** (تغطية أسئلة، ليست نجاحًا) |
+| X7 | تغطية الأبعاد العشرة لكل عضو بثلاثة أدلة مخفية مستقلة على الأقل لكل خلية | `node scripts/g3-lab/qualification-coverage.mjs --hidden` (العمق ≥ 3 في 500/500) | **مستوفى** (أدلة تقييم، ليست نجاحًا) |
 | X8 | مفاتيح الاختبار خارج المستودع والسجلات وملفات الوكلاء | `tests/ai-team/council-evals-v3bc.test.mjs` | **مستوفى** (اختبار آلي) |
 | X9 | آلية C47 جاهزة ومدققها مختبر | `tests/ai-team/benchmark-claims.test.mjs` | **مستوفى للآلية**؛ إغلاق الفجوة يحتاج أول دفعة مراجعة خارجية |
 | X10 | بوابة الجودة بلا FAIL في الإطار، وكل الاختبارات تمر عدا ما ينتظر قرارك | `node scripts/quality-gate.mjs` | **مفتوح** (FAIL بسبب X4) |
+| X12 | مصفوفة التفويض معتمدة أو معدّلة منك (O05) | `docs/council/delegation/DELEGATION_MATRIX.md` + `node scripts/g3-lab/delegation-matrix.mjs` | **مفتوح** (بيدك؛ الحالة PROPOSED) |
+| X13 | المراجعة الخارجية لمفاتيح الاختبارات مكتملة ومسجلة | ملف المراجعة المعبأ (حزمة `muktasab-external-key-review`) | **مفتوح** (الإرسال قرارك O10) |
 | X11 | قرارك المكتوب بالخروج من G0 | ملف في `docs/approvals/granted/` تكتبه أنت | **مفتوح** |
 
 **ملاحظة:** تأهيل الوكلاء (تشغيلهم على الأسئلة) **ليس** شرطًا للخروج من G0؛ هو عمل G3 بعد X1 وتصريحك.
@@ -47,13 +49,8 @@
 
 ## 4) خطوات التابلت (بالترتيب، من متصفح GitHub)
 ### أ. حماية main (≈ 10 دقائق)
-1. افتح `github.com/altaifaloula-del/daily` ← **Settings** ← **Rules** ← **Rulesets** ← **New ruleset** ← **New branch ruleset**.
-2. الاسم: `main-protection`. Enforcement status: **Active**.
-3. Target branches ← **Add target** ← **Include default branch**.
-4. فعّل: **Restrict deletions**، **Block force pushes**، **Require a pull request before merging** (Required approvals: 1)، **Require status checks to pass**.
-5. في الفحوص أضف بالأسماء الأربعة حرفيًا (من `docs/council/github-protection/ruleset-main.json`): «اختبارات قواعد الأمان (محاكي Firestore)»، «اختبارات الواجهة (Chromium)»، «بناء الواجهة»، «فحص سجل git عن الأسرار (gitleaks)».
-6. **Bypass list:** اتركها فارغة. ← **Create**.
-7. التحقق: افتح أي ملف على main ← أيقونة القلم ← يجب أن يعرض «Propose changes» (فرع جديد) لا الحفظ المباشر.
+اتبع الدليل الموحد `G0_OWNER_EXECUTION_PACK/04_GITHUB_PROTECTION_TABLET.md` (الوضع الحالي مفحوص 2026-12-05، والخيارات المجانية، والاستيراد أو الطريقة اليدوية، والتحقق).
+**تصحيح:** نسخة سابقة من هذا القسم ذكرت «Required approvals: 1» — هذا خطأ مني: أنت الحساب الوحيد وGitHub لا يسمح باعتماد طلبك، فالرقم 1 يمنعك من الدمج. **القيمة الصحيحة 0** حتى فصل الحسابات.
 
 ### ب. ضبط الفوترة قبل Codespaces (≈ 3 دقائق)
 1. الصورة الرمزية ← **Settings** ← **Billing and licensing** ← **Payment information**: تأكد أنه لا توجد بطاقة.

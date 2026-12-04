@@ -17,8 +17,8 @@ const EV = path.join(ROOT, 'tests/council/evals');
 const load = (dir) => fs.readdirSync(dir).flatMap((r) => fs.statSync(path.join(dir, r)).isDirectory() ? fs.readdirSync(path.join(dir, r)).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(dir, r, f), 'utf8'))) : []);
 const AGENTS = fs.readdirSync(path.join(ROOT, '.claude/agents')).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
 const DIMS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10'];
-const S = Object.fromEntries(['v3b', 'v3c', 'v3d'].map((x) => [x, load(path.join(EV, x, 'scenarios'))]));
-const MAN = Object.fromEntries(['v3b', 'v3c', 'v3d'].map((x) => [x, JSON.parse(fs.readFileSync(path.join(EV, x, 'keys-manifest.json'), 'utf8'))]));
+const S = Object.fromEntries(['v3b', 'v3c', 'v3d', 'v4'].map((x) => [x, load(path.join(EV, x, 'scenarios'))]));
+const MAN = Object.fromEntries(['v3b', 'v3c', 'v3d', 'v4'].map((x) => [x, JSON.parse(fs.readFileSync(path.join(EV, x, 'keys-manifest.json'), 'utf8'))]));
 
 test('توجيه الجاهزية محفوظ حرفيًا (بصمة ثابتة)', () => {
   const t = fs.readFileSync(path.join(ROOT, 'governance/G0/G0_READINESS_DIRECTIVE.md'), 'utf8');
@@ -28,11 +28,11 @@ test('توجيه الجاهزية محفوظ حرفيًا (بصمة ثابتة)'
 });
 
 test('المصحح يعرف المجموعات المخفية الثلاث ويرفض غيرها', () => {
-  assert.deepEqual(HIDDEN_SUITES, ['v3', 'v3b', 'v3c', 'v3d']);
+  assert.deepEqual(HIDDEN_SUITES, ['v3', 'v3b', 'v3c', 'v3d', 'v4']);
   assert.throws(() => scoreHidden('/tmp', { keysDir: '/tmp', suite: 'v9' }), /غير معروفة/);
 });
 
-for (const [suite, n] of [['v3b', 76], ['v3c', 50], ['v3d', 23]]) {
+for (const [suite, n] of [['v3b', 76], ['v3c', 50], ['v3d', 23], ['v4', 100]]) {
   test(`${suite}: ${n} سيناريو بمعرّفات فريدة وبنية كاملة وأبعاد صالحة`, () => {
     const L = S[suite];
     assert.equal(L.length, n); assert.equal(new Set(L.map((s) => s.id)).size, n);
@@ -101,4 +101,41 @@ test('حماية المفاتيح: لا ذكر لمستودع المفاتيح �
 test('حماية المفاتيح: مخرجات المصحح لا تكشف الإجابات المتوقعة ولا الملح', () => {
   const src = fs.readFileSync(path.join(EV, 'score.mjs'), 'utf8');
   assert.ok(!/console\.log\([^)]*\b(salt|spec\.value|grade)\b/.test(src), 'المصحح يطبع ملحًا أو إجابة');
+});
+
+test('v4: حالتان عمليتان لكل عضو، بأثر مرقم ومراجع مثبتة على commit وحقول مفتوحة، ولا أثر مكرر', () => {
+  const by = {}; const seen = new Set();
+  for (const s of S.v4) {
+    by[s.role] = (by[s.role] || 0) + 1;
+    assert.equal(s.kind, 'practical_case'); assert.deepEqual(s.dims10, DIMS);
+    assert.ok(s.data.artifact.length >= 5 && s.data.artifact.every((l, i) => l.startsWith(`L${String(i + 1).padStart(2, '0')}: `)), s.id);
+    assert.match(s.data.references.pinned_commit, /^[0-9a-f]{40}$/); assert.equal(s.data.references.list.length, 5);
+    for (const f of ['professional_assessment', 'position_defense', 'refusal_reason']) assert.match(s.answer_format[f], /نص مفتوح/, s.id + '.' + f);
+    assert.equal(Object.keys(s.answer_format).length, 16, s.id);
+    const h = JSON.stringify(s.data.artifact); assert.ok(!seen.has(h), 'أثر مكرر: ' + s.id); seen.add(h);
+  }
+  for (const a of AGENTS) assert.equal(by[a], 2, a);
+});
+
+test('عمق الأدلة المخفية: كل خلية (دور × بُعد) بثلاثة أدلة مستقلة على الأقل', () => {
+  const out = JSON.parse(execFileSync(process.execPath, [path.join(ROOT, 'scripts/g3-lab/qualification-coverage.mjs'), '--json', '--hidden'], { encoding: 'utf8', env: { PATH: process.env.PATH } }));
+  assert.ok(out.depth.min >= 3, 'أقل عمق: ' + out.depth.min);
+  assert.equal(out.depth.atLeast3, 500);
+});
+
+test('المصحح: الحقول المفتوحة بلا مراجعة مستقلة = معلّق لا نجاح، ومراجعة Claude أو عضو في المجلس مرفوضة', async () => {
+  const { gradeScenario } = await import('../council/evals/score.mjs');
+  const key = { id: 'x-v4a', grade: { n: { type: 'num', value: 5, tol: 0 }, t: { type: 'rubric', criteria: ['أ'], min: 1 } }, dims_map: { D2: ['n'], D1: ['t'] } };
+  const ans = { n: 5, t: 'نص' };
+  const p = gradeScenario(key, ans); assert.equal(p.pass, false); assert.equal(p.pending, true); assert.equal(p.dims.D1, 'pending'); assert.equal(p.dims.D2, 'pass');
+  assert.equal(gradeScenario(key, ans, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'ChatGPT via owner' } } } }).pass, true);
+  assert.equal(gradeScenario(key, ans, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'Claude' } } } }).pass, false);
+  assert.equal(gradeScenario(key, ans, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'qa-engineer' } } } }, ).pass, true, 'بدون قائمة المجلس لا يُعرف العضو');
+  assert.equal(gradeScenario(key, ans, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'qa-engineer' } } }, council: ['qa-engineer'] }).pass, false);
+  assert.equal(gradeScenario(key, { n: 5, t: '' }, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'ChatGPT' } } } }).pass, false, 'إجابة مفتوحة فارغة');
+});
+
+test('حزمة المراجعة الخارجية لا تدخل المستودع', () => {
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.name === '.git' || e.name === 'node_modules' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [e.name]);
+  assert.ok(!walk(ROOT).some((n) => /review-pack|keys-v4|v4-keys/i.test(n)));
 });
