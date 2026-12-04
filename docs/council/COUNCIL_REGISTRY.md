@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|---|---|
 | C01 | `mithqal-orchestrator` | تحديد المشكلة ونطاقها، واستدعاء المختصين فقط، وإدارة الاجتماع وتسجيل الخلاف | لا يصدر حكمًا فنيًا ولا يعتمد أي مخرج | T0 | opus | `erp-gap-analysis` | قائم |
 | C02 | `product-strategist` | الرؤية وخارطة المنتج وأولويات الوحدات | لا تسعير (C06) ولا تحليل منافسين تفصيلي (C03) | T1 | inherit | `erp-gap-analysis` | مسودة — بانتظار اختبارات القدرة |
-| C03 | `market-intelligence` | السوق السعودي والمنافسون والاتجاهات، من مصادر عامة موثقة | لا يقارن وظائف SAP/Odoo تفصيليًا (C04/C05) | T1 | inherit | `saas-pricing-economics` | مسودة — بانتظار اختبارات القدرة |
+| C03 | `market-intelligence` | السوق السعودي والمنافسون والاتجاهات، من مصادر عامة موثقة؛ **+ مقارنة الأنظمة العالمية** (Oracle Fusion، Dynamics 365، NetSuite، Workday، BlackLine، Anaplan، Power BI) — توسيع 2026-12-04 | لا يقارن وظائف SAP/Odoo تفصيليًا (C04/C05) | T1 | inherit | `saas-pricing-economics`، `erp-gap-analysis` | مسودة — بانتظار اختبارات القدرة |
 | C04 | `sap-expert` | ممارسات SAP S/4HANA وBusiness One في الحوكمة والرقابة، من التوثيق الرسمي | لا يقترح نسخ تصميم أو كود؛ لا Odoo | T1 | inherit | `erp-gap-analysis` | مسودة — بانتظار اختبارات القدرة |
 | C05 | `odoo-expert` | ممارسات Odoo في المرونة والتكامل وسهولة الاستخدام، من التوثيق الرسمي | لا SAP؛ لا نسخ كود Odoo (رخصته مختلفة) | T1 | inherit | `erp-gap-analysis` | مسودة — بانتظار اختبارات القدرة |
 | C06 | `saas-pricing-expert` | التسعير والباقات وتكلفة التشغيل لكل عميل والجدوى | لا يغير `plans.js` أو `billing.js` | T1 | inherit | `saas-pricing-economics` | مسودة — بانتظار اختبارات القدرة |
@@ -31,8 +31,8 @@
 | C12 | `ifrs-socpa-expert` | نص المعيار (IFRS for SMEs كما اعتمدته SOCPA) وتحديثاته وأثرها | **رأيه استشاري؛ القرار لـ C07** | T1 | opus | `accounting-standards` | مسودة — بانتظار اختبارات القدرة |
 | C13 | `zakat-tax-expert` | الزكاة وضريبة الدخل والاستقطاع والالتزامات النظامية | **لا ضريبة قيمة مضافة ولا فوترة (C10)** | T1 | inherit | `zakat-income-tax` | مسودة — بانتظار اختبارات القدرة |
 | C14 | `treasury-expert` | السيولة والبنوك والخزينة والتدفقات النقدية | لا تسوية بنكية تفصيلية (C08) | T1 | inherit | `treasury-cash`، `bank-reconciliation` | مسودة — بانتظار اختبارات القدرة |
-| C15 | `fpa-expert` | الموازنات والتنبؤ والانحرافات والسيناريوهات | لا تنبؤ آلي بالذكاء الاصطناعي (C42/C43) | T1 | inherit | `fpa-budgeting` | مسودة — بانتظار اختبارات القدرة |
-| C16 | `forensic-accountant` | أنماط الاحتيال والتكرار والشذوذ، بتحليل بيانات اختبارية | لا ضوابط وقائية (C11)؛ لا بيانات حقيقية | T1 | inherit | `fraud-analytics` | مسودة — بانتظار اختبارات القدرة |
+| C15 | `fpa-expert` | الموازنات والتنبؤ والانحرافات والسيناريوهات؛ **+ ذكاء الأعمال** (المؤشرات وتعريفاتها ومطابقتها للأستاذ) — توسيع 2026-12-04 | لا تنبؤ آلي بالذكاء الاصطناعي (C42/C43) | T1 | inherit | `fpa-budgeting`، `dashboard-design` | مسودة — بانتظار اختبارات القدرة |
+| C16 | `forensic-accountant` | أنماط الاحتيال والتكرار والشذوذ، بتحليل بيانات اختبارية؛ **+ التدقيق الداخلي القائم على المخاطر** (اختبار فعالية الضوابط دون تصميمها) — توسيع 2026-12-04 | لا ضوابط وقائية (C11)؛ لا بيانات حقيقية | T1 | inherit | `fraud-analytics` | مسودة — بانتظار اختبارات القدرة |
 
 ## اللجنة 3 — الأمن السيبراني
 
@@ -50,7 +50,7 @@
 
 | ID | الوكيل | الاختصاص | خارج النطاق | الفئة | النموذج | المهارات | الحالة |
 |---|---|---|---|---|---|---|---|
-| C24 | `erp-architect` | المعمارية العامة وتدفق البيانات بين الوحدات | لا تصميم مجموعات Firestore تفصيلي (C25) | T3 | opus | `erp-gap-analysis`، `erp-module-builder`، `multi-tenant-architecture` | قائم |
+| C24 | `erp-architect` | المعمارية العامة وتدفق البيانات بين الوحدات؛ **+ تحليل الأعمال والعمليات** (متطلبات، تدفقات، معايير قبول) — توسيع 2026-12-04 | لا تصميم مجموعات Firestore تفصيلي (C25) | T3 | opus | `erp-gap-analysis`، `erp-module-builder`، `multi-tenant-architecture` | قائم |
 | C25 | `database-architect` | المجموعات والفهارس وسلامة البيانات والعزل | لا تنفيذ ترحيل (C31 يصمم والمالك يعتمد) | T3 | inherit | `database-design`، `multi-tenant-architecture` | قائم |
 | C26 | `backend-engineer` | المحرك والخادم والصلاحيات | لا واجهات (C27) | T4 | inherit | `api-integration`، `rbac-permissions`، `erp-module-builder` | قائم |
 | C27 | `frontend-engineer` | الواجهات والتفاعل | لا منطق محاسبي | T4 | inherit | `design-system`، `responsive-layouts`، `premium-ui-design` | قائم |
@@ -72,7 +72,7 @@
 | C38 | `restaurant-ops-expert` | تشغيل المطاعم والتجزئة ونقاط البيع | لا قيود محاسبية (C08) | T1 | inherit | `restaurant-accounting` | مسودة — بانتظار اختبارات القدرة |
 | C39 | `hr-labor-expert` | الموارد البشرية والرواتب والتأمينات ونظام العمل | **لا يفترض لائحة المنشأة؛ يسأل المالك** | T1 | inherit | `saudi-hr-payroll` | مسودة — بانتظار اختبارات القدرة |
 | C40 | `ux-research-a11y` | سلوك المستخدم وإتاحة الوصول (WCAG) | لا يعتمد التصميم (C49) | T1 | inherit | `accessibility-research` | مسودة — بانتظار اختبارات القدرة |
-| C41 | `customer-success` | التهيئة والدعم والتدريب وتجربة الاشتراك | لا تسعير (C06) | T3 | inherit | `customer-success-ops` | مسودة — بانتظار اختبارات القدرة |
+| C41 | `customer-success` | التهيئة والدعم والتدريب وتجربة الاشتراك؛ **+ التوثيق المؤسسي** (أدلة المستخدم والتشغيل والإدارة في `docs/guides/`) — توسيع 2026-12-04 | لا تسعير (C06) | T3 | inherit | `customer-success-ops` | مسودة — بانتظار اختبارات القدرة |
 
 ## اللجنة 6 — الذكاء الاصطناعي والحوكمة
 
@@ -103,10 +103,10 @@
 | `app-icon-design` | قائمة | C36 |
 | `bank-reconciliation` | قائمة | C08، C11، C14 |
 | `cost-accounting` | قائمة | C09 |
-| `dashboard-design` | قائمة | C34 |
+| `dashboard-design` | قائمة | C34، C15 |
 | `database-design` | قائمة | C25، C31 |
 | `design-system` | قائمة | C27، C34، C49 |
-| `erp-gap-analysis` | قائمة | C01، C02، C04، C05، C24 |
+| `erp-gap-analysis` | قائمة | C01، C02، C03، C04، C05، C24 |
 | `erp-module-builder` | قائمة | C24، C26 |
 | `erp-regression-testing` | قائمة | C33، C46، C47، C50 |
 | `excel-reporting` | قائمة | C35 |

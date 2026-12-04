@@ -21,3 +21,19 @@ test('من جذر المستودع: الخطاف مسجل بفشل مغلق وا
 test('CLAUDE_PROJECT_DIR يشير لمجلد آخر ⇒ لا يُتوقع عمل الحارس', () => {
   assert.equal(status({ cwd: ROOT, env: { CLAUDE_PROJECT_DIR: os.tmpdir() } }).expected_active, false);
 });
+test('النبض الحي (RK-09): غيابه أو قدمه ⇒ لا دليل؛ حداثته ⇒ دليل استدعاء', async () => {
+  const fs = await import('node:fs');
+  const D = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-'));
+  try {
+    const now = Date.parse('2026-12-04T12:00:00Z');
+    const hb = (r) => r.checks.find((c) => c.id === 'live_heartbeat').ok;
+    assert.equal(hb(status({ cwd: ROOT, env: {}, now, ledgerDir: D })), false, 'بلا نبض');
+    fs.writeFileSync(path.join(D, 'heartbeat.json'), JSON.stringify({ t: '2026-12-04T11:00:00Z', tool: 'Bash' }));
+    assert.equal(hb(status({ cwd: ROOT, env: {}, now, ledgerDir: D })), false, 'نبض قديم');
+    fs.writeFileSync(path.join(D, 'heartbeat.json'), JSON.stringify({ t: '2026-12-04T11:58:00Z', tool: 'Bash' }));
+    const r = status({ cwd: ROOT, env: {}, now, ledgerDir: D });
+    assert.equal(hb(r), true); assert.equal(r.live, true); assert.equal(r.expected_active, true);
+    fs.writeFileSync(path.join(D, 'heartbeat.json'), 'تالف');
+    assert.equal(hb(status({ cwd: ROOT, env: {}, now, ledgerDir: D })), false, 'نبض تالف');
+  } finally { fs.rmSync(D, { recursive: true, force: true }); }
+});

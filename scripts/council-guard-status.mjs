@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
 
-export function status({ cwd = process.cwd(), env = process.env } = {}) {
+export const HEARTBEAT_MAX_AGE_MS = 10 * 60 * 1000;
+export function status({ cwd = process.cwd(), env = process.env, now = Date.now(), ledgerDir = path.join(ROOT, '.council-ledger') } = {}) {
   const checks = [];
   const add = (id, ok, detail) => checks.push({ id, ok, detail });
   let top = null;
@@ -31,13 +32,20 @@ export function status({ cwd = process.cwd(), env = process.env } = {}) {
   try { pol = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude/council-policy.json'), 'utf8')); } catch {}
   add('policy_valid', !!(pol && pol.version === 1 && Object.keys(pol.agents || {}).length === 50), pol ? Object.keys(pol.agents || {}).length + ' وكيل' : 'تالفة أو مفقودة');
   add('folder_trust_accepted', null, 'غير قابل للفحص آليًا: يُتحقق منه يدويًا في حوار الثقة أو بالأمر /hooks');
+  // 2026-12-04 (RK-09): دليل حي. الحارس v2 يكتب نبضًا في كل استدعاء، وتشغيل هذا الأمر نفسه استدعاء لأداة.
+  // الحارس v0 (قبل تطبيق rk11-guard-v2.patch) لا يكتب نبضًا، فتظهر النتيجة «لا دليل» — وهذا صحيح: لا دليل فعلًا.
+  let hb = null;
+  try { hb = JSON.parse(fs.readFileSync(path.join(ledgerDir, 'heartbeat.json'), 'utf8')); } catch {}
+  const age = hb && Date.parse(hb.t) ? now - Date.parse(hb.t) : null;
+  if (age !== null && age >= 0 && age <= HEARTBEAT_MAX_AGE_MS) add('live_heartbeat', true, `نبض قبل ${Math.round(age / 1000)} ث (${hb.tool || '?'})`);
+  else add('live_heartbeat', false, hb ? `نبض قديم (${hb.t}) — لا دليل أن الحارس يعمل الآن` : 'لا نبض — لا دليل أن الحارس استُدعي في هذه النسخة (أو الحارس قبل v2)');
   const hard = checks.filter((c) => c.ok === false);
-  return { expected_active: hard.length === 0, checks, note: 'هذا توقع لا إثبات. الإثبات: الحالات L-01 وL-02 وL-14 في خطة G3.' };
+  return { expected_active: hard.length === 0, live: checks.find((c) => c.id === 'live_heartbeat').ok === true, checks, note: 'هذا توقع لا إثبات. النبض الحي دليل على الاستدعاء لا على صحة كل قرار. الإثبات الكامل: الحالات L-01 وL-02 وL-14 في خطة G3.' };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const r = status();
   for (const c of r.checks) console.log(`${c.ok === true ? '✓' : c.ok === false ? '✗' : '?'} ${c.id} — ${c.detail}`);
-  console.log(r.expected_active ? '\nمتوقع أن يعمل الحارس (غير مثبت).' : '\n**لا يُتوقع أن يعمل الحارس في هذه الجلسة.** شغّل Claude Code من جذر المستودع واقبل ثقة المجلد.');
+  console.log(r.expected_active ? '\nالحارس استُدعي فعلًا في هذه الجلسة (نبض حي) — الإثبات الكامل في G3.' : '\n**لا دليل أن الحارس يعمل في هذه الجلسة.** لا تعامل الصلاحيات كأنها مفروضة، وأبلغ المالك. شغّل Claude Code من جذر المستودع واقبل ثقة المجلد، وطبّق rk11-guard-v2.patch (فيه النبض).');
   process.exit(r.expected_active ? 0 : 1);
 }

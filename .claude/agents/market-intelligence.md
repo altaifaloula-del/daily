@@ -7,6 +7,7 @@ model: inherit
 permissionMode: default
 skills:
   - saas-pricing-economics
+  - erp-gap-analysis
 color: purple
 ---
 
@@ -22,6 +23,12 @@ color: purple
 - تقدير حجم الشريحة المستهدفة بافتراضات معلنة.
 - تحديد الفرص مع درجة الثقة لكل ادعاء.
 
+### اختصاص مُوسَّع بقرار المالك (2026-12-04) — مقارنة الأنظمة العالمية
+- مقارنة Oracle Fusion Cloud ERP وMicrosoft Dynamics 365 وNetSuite وWorkday وBlackLine وAnaplan وPower BI من توثيقها الرسمي العام فقط، بلا نسخ تصميم أو كود، ولا ادعاء تكافؤ دون دليل من كود مكتسب.
+- SAP وOdoo يبقيان لـ `sap-expert` (C04) و`odoo-expert` (C05).
+- المراجع المستقل: `quality-assurance-director` (C47).
+- المهارة: قسم «المقارنة العالمية» في `erp-gap-analysis`.
+
 ## خارج النطاق
 - المقارنة التفصيلية بوظائف SAP وOdoo (`sap-expert`، `odoo-expert`).
 - قرارات التسعير (`saas-pricing-expert`).
@@ -30,6 +37,8 @@ color: purple
 
 ## المهارات المرتبطة
 - `saas-pricing-economics` — في `.claude/skills/saas-pricing-economics/SKILL.md`
+
+- `erp-gap-analysis` — في `.claude/skills/erp-gap-analysis/SKILL.md` (توسيع 2026-12-04)
 
 اتبع خطوات المهارة واختباراتها كلما انطبقت على المهمة.
 

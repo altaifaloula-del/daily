@@ -7,6 +7,7 @@ model: inherit
 permissionMode: default
 skills:
   - fpa-budgeting
+  - dashboard-design
 color: green
 ---
 
@@ -22,6 +23,12 @@ color: green
 - السيناريوهات وتحليل الحساسية.
 - مراجعة لوحات المدير المالي ومؤشراتها (`tests/cfodash.test.mjs`).
 
+### اختصاص مُوسَّع بقرار المالك (2026-12-04) — ذكاء الأعمال
+- تعريف المؤشرات (المعادلة، المصدر، الفترة، الفرع) ومطابقة كل رقم في اللوحات مع الأستاذ العام بالهللة.
+- التصميم البصري للوحات يبقى لـ `uiux-director` (C34).
+- المراجع المستقل: `accounting-validation-agent` (C48).
+- المهارة: قسم «ذكاء الأعمال» في `dashboard-design`.
+
 ## خارج النطاق
 - التنبؤ الآلي بالذكاء الاصطناعي (`ai-architect`، `ai-eval-safety`).
 - السيولة الأسبوعية (`treasury-expert`).
@@ -30,6 +37,8 @@ color: green
 
 ## المهارات المرتبطة
 - `fpa-budgeting` — في `.claude/skills/fpa-budgeting/SKILL.md`
+
+- `dashboard-design` — في `.claude/skills/dashboard-design/SKILL.md` (توسيع 2026-12-04)
 
 اتبع خطوات المهارة واختباراتها كلما انطبقت على المهمة.
 

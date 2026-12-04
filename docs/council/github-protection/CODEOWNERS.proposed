@@ -10,3 +10,8 @@
 /firestore.tenant.rules        @altaifaloula-del
 /firestore.control.rules       @altaifaloula-del
 /.github/                      @altaifaloula-del
+/governance/                   @altaifaloula-del
+/docs/council/                 @altaifaloula-del
+/scripts/g3-lab/               @altaifaloula-del
+/CLAUDE.md                     @altaifaloula-del
+/AGENTS.md                     @altaifaloula-del

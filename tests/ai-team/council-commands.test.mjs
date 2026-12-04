@@ -66,14 +66,21 @@ test('فهارس الحوكمة موجودة ولا تكرر وثائق المج
   for (const f of fs.readdirSync(path.join(ROOT, 'governance/council'))) assert.ok(f === 'README.md' || !docs.has(f), 'تكرار لوثيقة المجلس: ' + f);
 });
 
-test('وثيقة توجيه G0 محفوظة حرفيًا كما سلّمها المالك (بصمة SHA-256) وموسومة بأنها مسودة', async () => {
+test('وثيقة توجيه G0 محفوظة حرفيًا كما سلّمها المالك (بصمة SHA-256) وحالتها المرجعية موسومة بحدودها', async () => {
   const { createHash } = await import('node:crypto');
   const t = rd('governance/G0/G0_GOVERNANCE_DIRECTIVE.md');
   const head = t.indexOf('-->\n\n');
   assert.ok(head > 0, 'ترويسة الحالة مفقودة');
-  assert.match(t.slice(0, head), /مسودة توجيه حوكمة قيد المراجعة/);
+  assert.match(t.slice(0, head), /معتمدة من المالك مرجعيةً رسمية للحوكمة.*دون اعتماد الجاهزية التشغيلية/s, 'حالة الوثيقة يجب أن تذكر الاعتماد المرجعي وحدوده');
   const body = t.slice(head + 5);
   assert.equal(createHash('sha256').update(body, 'utf8').digest('hex'), '833c76ba324d8451deff77f9647f8a227f2c2d9a21ae0cc1f26aa355671d5af8', 'نص التوجيه تغيّر عن الأصل');
+});
+
+test('توجيه التحصين الأمني محفوظ حرفيًا (بصمة SHA-256)', async () => {
+  const { createHash } = await import('node:crypto');
+  const t = rd('governance/G0/G0_SECURITY_HARDENING_DIRECTIVE.md');
+  const head = t.indexOf('-->\n\n'); assert.ok(head > 0);
+  assert.equal(createHash('sha256').update(t.slice(head + 5), 'utf8').digest('hex'), '0d06737d4d778886a2dbbd84e3a48794a8d66ecbf6701deb6db16be851de0eec', 'نص التوجيه تغيّر عن الأصل');
 });
 
 test('سجل حالة الأدوار: 50 دورًا مطابقة للسجل، ولا ترقية إلى TESTED/QUALIFIED/APPROVED بلا دليل', () => {

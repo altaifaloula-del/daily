@@ -10,4 +10,6 @@
 - `PROJECT_AUDIT/ERP_V48/DECISION_LOG.md` — قرارات المالك — المرجع الذي لا يُخالف
 - `docs/council/COUNCIL_DECISIONS_2026-11-26.md` — جدول قرارات المجلس السابق
 - `GitHub Issue #344` — قرارات المالك بشأن توسعة المجلس (G0، G1، G2)
-- `governance/G0/G0_GOVERNANCE_DIRECTIVE.md` — توجيه حوكمة المجلس الدائم من المالك (2026-12-04) — **مسودة قيد المراجعة**؛ مصفوفة قراراته في بنده السابع، وسجل القرارات في `governance/G0/G0_REGISTER.md`
+- `governance/G0/G0_GOVERNANCE_DIRECTIVE.md` — توجيه حوكمة المجلس الدائم من المالك (2026-12-04) — **اعتمده المالك مرجعيةً رسمية للحوكمة (2026-12-04) دون اعتماد الجاهزية التشغيلية**؛ مصفوفة قراراته في بنده السابع، وسجل القرارات في `governance/G0/G0_REGISTER.md`
+- `governance/G0/G0_SECURITY_HARDENING_DIRECTIVE.md` — توجيه المالك للتحصين الأمني (2026-12-04): G0 = BLOCKED، علاج RK-11 وRK-01، **توسيع اختصاصات خمسة أدوار قائمة** لتغطية الفجوات الخمس دون وكلاء جدد
+- `governance/G0/ISSUE_344_DECISIONS.md` — قرارات المهمة #344 مستعادة من GitHub ومطابقة بالمستودع
