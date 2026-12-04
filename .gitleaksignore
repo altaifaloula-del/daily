@@ -1,0 +1,11 @@
+# استثناءات gitleaks — بصمات محددة فقط (commit:file:rule:line)، لا أنماط ولا مسارات عامة.
+# كل سطر مبرر في governance/G0/GITLEAKS_ENFORCEMENT_REPORT.md (القسم 3): قيم اختبار اصطناعية، لا أسرار حقيقية.
+# أي تعديل هنا يغيّر بصمة الملف فيفشل فحص الأسرار حتى تُحدَّث البصمة في .github/workflows/security-scan.yml (ملف محمي).
+1076260fd818fb08fbb53bb609a1db183c1bbfee:tests/billing.test.mjs:stripe-access-token:10
+4df64d5e378425d959d483bc4ee386f7b47f5bf3:tests/billing.test.mjs:stripe-access-token:10
+2bd21e2db3f60a3b2075d4838f53dd2fa5e76db1:tests/tenant.test.mjs:generic-api-key:6
+3b2d0b14f9548ef2ca90812e1d0ca46bd1ceee6f:tests/tenant.test.mjs:generic-api-key:6
+b1cf7350e0cf90ea59e059b3062e80dcd4989f2e:tests/tenant.test.mjs:generic-api-key:6
+f48e5af8d97e6a71a34dea9157a6ecb9d17ac5de:tests/tenant.test.mjs:generic-api-key:6
+3908c76cd18bbc07bc0859178bd5413428b1e42e:tests/ai-team/brand-baseline.json:generic-api-key:4
+a7ec7d22e5c2267bad76a35b0530d823379a1590:tests/ai-team/brand-baseline.json:generic-api-key:4
