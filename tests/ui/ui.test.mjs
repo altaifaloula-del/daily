@@ -3334,6 +3334,63 @@ test('v53.9 قائمة الدخل في مركز التقارير: من الدف�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('فحص A-3 دليل الحسابات: تغيير نوع حساب له حركة في شهر مقفل يُرفض بلا رسالة نجاح والنموذج يبقى، وتعديل الاسم لا يُسقط علامة النقد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/coa');
+  // إيجار 1,000 من بنك مخصّص موسوم «نقد» في مارس 2025 المقفل — أرقام وهمية
+  await p.evaluate(() => { window.__orgLockGuard = true;
+    window.setOrg(g => ({ ...g, periodLocks: { ...(g.periodLocks || {}), lockedThrough: '2025-03' }, customAccounts: [...(g.customAccounts || []), { code: '6177', name: 'إيجار تجريبي', kind: 'exp' }, { code: '1277', name: 'بنك تجريبي', kind: 'asset', cash: true, mizanBatch: 'mz1' }] }));
+    window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'a3j', date: '2025-03-10', title: 'إيجار', status: 'posted', lines: [{ code: '6177', debit: 1000, credit: 0 }, { code: '1277', debit: 0, credit: 1000 }] }] })); });
+  await p.waitForTimeout(400);
+  const form = p.locator('.card:has(button:has-text("حفظ التعديل"))').last(), formN = () => p.locator('button:has-text("حفظ التعديل")').count();
+  const edit = async (code) => { await p.locator('tr:has(td:first-child:has-text("' + code + '")) button:has-text("تعديل")').click(); await p.waitForTimeout(200); assert.equal(await form.locator('input.inp.n').inputValue(), code); };
+  // 1) مصروف ← أصل: يُرفض بالرسالة الدقيقة، لا «حُفظ الحساب ✓»، والنموذج مفتوح، والبيانات كما هي
+  await edit('6177'); await form.locator('select').selectOption('asset'); await p.evaluate(() => { window.lastSay = ''; });
+  await form.locator('button:has-text("حفظ التعديل")').click(); await p.waitForTimeout(400);
+  assert.equal(await say(p), 'لم يُحفظ: هذا التعديل يغيّر تبويب حساب له حركة في شهر مقفل محاسبيًا 🔒 — افتح الشهر أولًا من المحاسبة ← الإقفال');
+  assert.equal(await formN(), 1, 'النموذج يبقى مفتوحًا بعد الرفض');
+  assert.equal(await p.evaluate(() => window.curOrg.customAccounts.find(a => a.code === '6177').kind), 'exp', 'البيانات لم تتغير');
+  await form.locator('button:has-text("إلغاء")').click();
+  // 2) تعديل اسم الحساب البنكي المستورد: يُحفظ، وعلامة «نقد» ورقم الدفعة باقيان (كان الحفظ يُسقطهما)
+  await edit('1277'); await form.locator('input.inp:not(.n)').fill('بنك تجريبي — جارٍ'); await form.locator('button:has-text("حفظ التعديل")').click(); await p.waitForTimeout(400);
+  assert.equal(await say(p), 'حُفظ الحساب ✓'); assert.equal(await formN(), 0);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.customAccounts.find(a => a.code === '1277')), { code: '1277', name: 'بنك تجريبي — جارٍ', kind: 'asset', cash: true, mizanBatch: 'mz1' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
+  // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
+  await p.evaluate(() => window.setOps(o => ({ ...o, closings: [], invoices: [], journalManual: [
+    { id: 'a5p', date: '2025-03-10', title: 'مشتريات', status: 'posted', lines: [{ code: '5198', debit: 1000, credit: 0 }, { code: '1201', debit: 0, credit: 1000 }] },
+    { id: 'a5i', date: '2025-03-31', title: 'بضاعة آخر المدة', status: 'posted', lines: [{ code: '1601', debit: 400, credit: 0 }, { code: '5150', debit: 0, credit: 400 }] }] })));
+  await p.locator('button:has-text("قائمة الدخل (يومي/شهري/سنوي)")').click();
+  await p.locator('button:text-is("سنوي")').click(); await p.selectOption('select.sel:has(option[value="2025"]):visible', '2025'); await p.waitForTimeout(400);
+  await p.waitForSelector('[data-glpnl]');
+  // A-5 (الشاشة): صف 5150 موجب 400 (كان −400)، وصف 5198 سالب، والإجمالي −600 = مجموع البندين
+  const rowOf = async (code) => (await p.locator('.card .row:has([data-doclink]:has-text("' + code + '"))').first().innerText()).replace(/\s+/g, ' ');
+  assert.match(await rowOf('5150'), /(^| )400\.00$/); assert.match(await rowOf('5198'), /-1,000\.00$/);
+  assert.match((await p.locator('.card .row:has-text("تكلفة المبيعات")').last().innerText()).replace(/\s+/g, ' '), /-600\.00$/);
+  // A-4: الشاشة تعرض الدفاتر ⇒ الأزرار العلوية تُخرج قائمة الدفاتر نفسها
+  const [dc] = await Promise.all([p.waitForEvent('download'), p.click('[data-fr-csv]')]);
+  const csv = fs.readFileSync(await dc.path(), 'utf8');
+  assert.match(csv, /^\uFEFFقائمة الدخل من الدفاتر,سنوية,2025,/); assert.match(csv, /\n {2}5150 [^\n]*,400\n/); assert.match(csv, /\n {2}5198 [^\n]*,-1000\n/); assert.match(csv, /\nتكلفة المبيعات,-600\n/);
+  assert.doesNotMatch(csv, /مبيعات نقدية/, 'ليست قائمة الإغلاقات');
+  const [dx] = await Promise.all([p.waitForEvent('download'), p.click('[data-fr-xlsx]')]);
+  const xb = fs.readFileSync(await dx.path()).toString('utf8'); assert.match(xb, /قائمة الدخل \(الدفاتر\)/); assert.match(xb, /5150[^<]*<\/td><td class="n">400<\/td>/); assert.doesNotMatch(xb, /مبيعات نقدية/);
+  await p.click('[data-fr-print]'); await p.waitForSelector('.mz-docv iframe');
+  const doc = await p.evaluate(() => document.querySelector('.mz-docv iframe').srcdoc || '');
+  assert.match(doc, /قائمة الدخل من الدفاتر \(سنوية\)/); assert.match(doc, /5150 [^<]*<\/td><td class="num">400\.00<\/td>/); assert.match(doc, /تكلفة المبيعات<\/td><td class="num">\(600\.00\)<\/td>/);   // المطبوع: السالب بين قوسين
+  assert.doesNotMatch(doc, /عدد الإغلاقات/);
+  await p.locator('.mz-docv button:has-text("إغلاق")').first().click(); await p.waitForTimeout(200);
+  // المصدر «الإغلاقات اليومية» ⇒ الأزرار نفسها تُخرج قائمة الإغلاقات كما كانت
+  await p.click('[data-src="closing"]'); assert.equal(await p.locator('[data-glpnl]').count(), 0);
+  const [dc2] = await Promise.all([p.waitForEvent('download'), p.click('[data-fr-csv]')]);
+  const csv2 = fs.readFileSync(await dc2.path(), 'utf8'); assert.match(csv2, /^\uFEFFقائمة الدخل,سنوية,2025,/); assert.match(csv2, /\nمبيعات نقدية,0\n/); assert.doesNotMatch(csv2, /5150/);
+  await p.click('[data-fr-print]'); await p.waitForSelector('.mz-docv iframe');
+  assert.match(await p.evaluate(() => document.querySelector('.mz-docv iframe').srcdoc || ''), /عدد الإغلاقات: 0/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v54.0 التحليل المالي المتقدم: اكتمال البيانات، نسب متتبَّعة بمعادلتها، ورفض النسبة عند نقص البيانات', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Hub/admin/analytics:finintel');
   const J = (id, date, lines, extra = {}) => ({ id, date, title: id, status: 'posted', lines: lines.map(([code, debit, credit]) => ({ code, debit, credit })), ...extra });
@@ -5851,6 +5908,36 @@ test('v56.96 درج «مهامي»: زر الإغلاق تحت شريط الحا
     if (dev === 'آيفون') { const pt = await p.locator('.lh-drawer').evaluate(el => parseFloat(getComputedStyle(el).paddingTop)); assert.equal(pt, 18, 'اللوح السفلي لا يضيف مسافة شريط الحالة'); }
     await apsShot(p, 'tasks-drawer-' + (dev === 'آيفون' ? 'iphone' : 'ipad-portrait') + '-safearea-ar');
     await p.click('.lh-drawer button[aria-label="إغلاق"]'); assert.equal(await p.locator('.lh-drawer').count(), 0);
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
+/* audit-b1 D-13 — معاينة صورة الإغلاق (ClosingView): زر «إغلاق المعاينة» كان مثبّتًا عند top:16 بلا مسافة المنطقة الآمنة فيقع تحت شريط حالة الآيفون في التطبيق المثبّت (نفس سبب خلل v56.96).
+   نحاكي شريط الحالة (47) وشريط الرجوع (34) عبر CDP: الزر تحت الشريط وهو العنصر عند نقطة الضغط والضغط يغلق المعاينة فقط؛ وعلى الحاسوب (بلا منطقة آمنة) موضعه كما كان. */
+test('audit-b1 D-13 معاينة صورة الإغلاق: زر «إغلاق المعاينة» تحت شريط الحالة على الآيفون وقابل للضغط، وبلا أثر على الحاسوب', async () => {
+  for (const [dev, opt, ins] of [['آيفون', { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, { top: 47, bottom: 34 }], ['حاسوب', { viewport: { width: 1440, height: 900 } }, null]]) {
+    const ctx = await browser.newContext(opt); const p = await ctx.newPage(); const errs = [];
+    p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+    if (ins) { const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: ins }); }
+    await p.goto(base + 'live/Hub/admin/closehub:approve'); await p.waitForTimeout(400); await settle(p);
+    // صورة توثيق وهمية تُرسم في الصفحة (لا بيانات منشأة)
+    const img = await p.evaluate(() => { const cv = document.createElement('canvas'); cv.width = 600; cv.height = 800; const x = cv.getContext('2d'); x.fillStyle = '#e9e4d8'; x.fillRect(0, 0, 600, 800);
+      x.fillStyle = '#10294A'; for (let i = 0; i < 12; i++) x.fillRect(60, 80 + i * 55, 480 - (i % 3) * 90, 14); return cv.toDataURL('image/jpeg', .7); });
+    await p.evaluate((img) => window.setOps(o => ({ ...o, closings: [{ id: 'cd13', branchId: 'b1', branchName: 'فرع تجريبي', date: '2026-11-15', status: 'submitted', managerName: 'مدير تجريبي', createdAt: '2026-11-15T20:00:00Z',
+      totalRevenue: 100, totalExpenses: 0, variance: 0, transferredToMainTreasury: 100, sessionPhoto: img, sessionPhotos: [img], expenses: [] }] })), img);
+    await p.waitForTimeout(400);
+    await p.locator('button:has-text("تفاصيل")').first().click(); await p.waitForSelector('img[alt="صورة توثيق 1"]');
+    await p.locator('img[alt="صورة توثيق 1"]').click(); await p.waitForSelector('[role="dialog"][aria-label="معاينة الصورة"]'); await p.waitForTimeout(300);
+    const zb = p.locator('[aria-label="معاينة الصورة"] button:has-text("إغلاق المعاينة")'); const cb = await zb.boundingBox();
+    const hint = await p.locator('[aria-label="معاينة الصورة"] > div').last().evaluate(el => innerHeight - el.getBoundingClientRect().bottom);
+    if (ins) { assert.ok(cb.y >= ins.top, dev + ': زر «إغلاق المعاينة» تحت شريط الحالة (' + cb.y + ')'); assert.ok(hint >= 14 + ins.bottom - .5, dev + ': النص الإرشادي فوق شريط الرجوع (' + hint + ')'); }
+    else { assert.equal(Math.round(cb.y), 16, dev + ': موضع الزر كما كان'); assert.equal(Math.round(hint), 14, dev + ': موضع النص الإرشادي كما كان'); }
+    const hit = await p.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); const b = el && el.closest('button'); return !!(b && /إغلاق المعاينة/.test(b.textContent)); }, [cb.x + cb.width / 2, cb.y + cb.height / 2]);
+    assert.ok(hit, dev + ': نقطة الضغط على زر «إغلاق المعاينة» نفسه');
+    await apsShot(p, 'd13-closing-zoom-' + (ins ? 'iphone-safearea' : 'desktop-1440') + '-ar');
+    if (ins) await zb.tap(); else await zb.click(); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[aria-label="معاينة الصورة"]').count(), 0, dev + ': المعاينة أُغلقت');
+    assert.equal(await p.locator('img[alt="صورة توثيق 1"]').count(), 1, dev + ': نافذة استعراض الإغلاق باقية خلفها');
     assert.deepEqual(errs, []); await ctx.close();
   }
 });

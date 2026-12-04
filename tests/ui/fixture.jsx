@@ -80,7 +80,10 @@ function Live() {
     const dp = M.findRecentDups(o, nx); if (dp.length) { window.lastSay = 'لم يُحفظ — ' + dp[0].msg; return false; }
     setO2(nx); { const lg = typeof log === 'function' ? log() : log; if (lg) (window.__opsLog = window.__opsLog || []).push(...(Array.isArray(lg) ? lg : [lg])); }   // v56.99: سجل التدقيق كما commit (مصفوفة إدخالات «جزء k/m»)
     return true; } catch (e) { window.lastErr = e.message; return false; } };
-  const commitOrg = async (fn, log) => { try { const nx = fn(JSON.parse(JSON.stringify(g))); setG(nx); if (log) (window.__orgLog = window.__orgLog || []).push(log); return true; } catch (e) { window.lastErr = e.message; return false; } };
+  // window.__orgLockGuard: الحارس المركزي للإقفال كما في commitOrg الحقيقي (يُفعَّل في الاختبار الذي يحتاجه فقط)
+  const commitOrg = async (fn, log) => { try { const nx = fn(JSON.parse(JSON.stringify(g)));
+    if (window.__orgLockGuard) { const why = M.lockedLedgerWhy(g, oRef.current, nx, oRef.current); if (why) { window.lastSay = why === 'accounts' ? M.LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال'; return false; } }
+    setG(nx); if (log) (window.__orgLog = window.__orgLog || []).push(log); return true; } catch (e) { window.lastErr = e.message; return false; } };
   const myB = ME[who].branchId ? B.filter(x => x.id === ME[who].branchId) : B;   // فريق الفرع يرى فرعه فقط
   const ov = window.__rawOps ? o : M.fiLive(o);   // v56.95: window.__rawOps يمرّر الملف كاملًا (بالملغى) لاختبار أن الشاشة نفسها تستبعده · v56.79: كما ops في PlatformApp — الملغى خارج الشاشات (بلا ملغى المرجع نفسه)
   const P = { ...base, pulse: pu, myBranches: myB, branches: myB, org: g, ops: ov, scoped: ov, me: ME[who], commit, commitOrg, invIntent: hv ? { v: hv, ts: 1 } : null, acctIntent: a === 'Accounting' && hv ? { v: hv, ts: 1 } : null };

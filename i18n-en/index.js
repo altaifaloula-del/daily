@@ -69,6 +69,8 @@ import * as P63 from './b59-je-memo.js';   // v56.98 البيان ومركز ا�
 parts.push(P63);   // v56.98 البيان ومركز التكلفة لكل سطر (المرحلة 1)
 import * as P64 from './b60-je-annot.js';   // v56.99 البيان ومركز التكلفة بعد الترحيل (المرحلة 2)
 parts.push(P64);   // v56.99 البيان ومركز التكلفة بعد الترحيل (المرحلة 2)
+import * as P65 from './b61-audit-b1.js';   // إصلاحات فحص النواة المحاسبية (الدفعة الأولى)
+parts.push(P65);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

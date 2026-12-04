@@ -5,6 +5,7 @@ import { Kpi, NUM_FACE, arDate, computeIncome, exportExcel, money, openDocWin, p
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
+import { glPnlXRows, glPnlCsv, printGlPnlA4 } from '../../App.jsx';   // إصلاح الفحص A-4/A-5: صفوف قائمة الدفاتر الموحدة للشاشة والتصدير
 
 export function FinancialReports({ org, ops, myBranches, scoped, say }) {
   const [period, setPeriod] = useState('monthly');
@@ -38,11 +39,21 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
   const scopeLabel = bid === 'all' ? 'كل الفروع' : (branches[0]?.name || '');
   const branchLogo = bid !== 'all' ? branches[0]?.logoUrl : '';
 
-  const doPrint = () => printIncomeA4(org, data, {
+  /* إصلاح الفحص A-4: أزرار الطباعة وExcel وCSV تتبع المصدر المعروض فعلًا — حين تعرض الشاشة قائمة الدفاتر تُخرج قائمة الدفاتر
+     نفسها (الصفوف نفسها رقمًا برقم) لا قائمة الإغلاقات. قائمة الإغلاقات نفسها بلا أي تغيير. */
+  const doPrint = () => useGl ? printGlPnlA4(org, gl, { periodType: range.type, periodLabel: range.label, scopeLabel, branchLogo }) : printIncomeA4(org, data, {
     periodType: range.type, periodLabel: range.label, scopeLabel, branchLogo
   });
+  const saveCsv = (csv, name) => {
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+    URL.revokeObjectURL(url);
+    say('تم تنزيل قائمة الدخل');
+  };
+  const glXlsx = () => exportExcel('قائمة-الدخل-الدفاتر-' + range.label, 'قائمة الدخل (الدفاتر) — ' + range.label, ['البند', 'المبلغ (ر.س)'], glPnlXRows(gl), { meta: [['النطاق', scopeLabel], ['الفترة', range.from + ' — ' + range.to]] });
 
   const exportCsv = () => {
+    if (useGl) return saveCsv(glPnlCsv(gl, ['قائمة الدخل من الدفاتر', range.type, range.label, scopeLabel]), `قائمة-الدخل-الدفاتر-${range.type}-${range.label}.csv`);
     const rows = [
       ['قائمة الدخل', range.type, range.label, scopeLabel],
       ['مبيعات نقدية', data.R.cash], ['مبيعات الشبكة', data.R.card], ['تحويل بنكي', data.R.bank],
@@ -55,13 +66,11 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
       ['فروقات الصندوق', data.cashVariance]
     ];
     const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\n');   // v56.94: csvSafe — حقن الصيغ
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = `قائمة-الدخل-${range.type}-${range.label}.csv`; a.click();
-    URL.revokeObjectURL(url);
-    say('تم تنزيل قائمة الدخل');
+    saveCsv(csv, `قائمة-الدخل-${range.type}-${range.label}.csv`);
   };
 
   const exportXlsx = () => {
+    if (useGl) { glXlsx(); return say('تم تنزيل قائمة الدخل بصيغة Excel'); }
     const rows = [
       ['مبيعات نقدية', +data.R.cash.toFixed(2)], ['مبيعات الشبكة', +data.R.card.toFixed(2)], ['تحويل بنكي', +data.R.bank.toFixed(2)],
       ['تطبيقات التوصيل', +data.R.del.toFixed(2)], ...(data.R.credit ? [['مبيعات آجلة من نقطة البيع', +data.R.credit.toFixed(2)]] : []), ['إجمالي الإيراد', +data.grossRevenue.toFixed(2)],
@@ -179,9 +188,9 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
             </select></div>
         </div>
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn pri" onClick={doPrint}><FileText size={14} />طباعة قائمة الدخل (PDF)</button>
-          <button className="btn" onClick={exportCsv}><Download size={14} />تصدير CSV</button>
-          <button className="btn ok" onClick={exportXlsx}><FileBarChart size={14} />تصدير Excel</button>
+          <button className="btn pri" data-fr-print onClick={doPrint}><FileText size={14} />طباعة قائمة الدخل (PDF)</button>
+          <button className="btn" data-fr-csv onClick={exportCsv}><Download size={14} />تصدير CSV</button>
+          <button className="btn ok" data-fr-xlsx onClick={exportXlsx}><FileBarChart size={14} />تصدير Excel</button>
           <button className="btn" onClick={exportVatDeclaration}><Receipt size={14} />إقرار ض.ق.م</button>
         </div>
       </div>
@@ -192,7 +201,7 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
         <button className={'btn sm ' + (useGl ? 'pri' : 'gh')} data-src="gl" disabled={!glOk} title={glOk ? '' : 'اختر فرعًا — الدفاتر لكل الفروع لمن يرى كل الفروع'} onClick={() => setSrc('gl')}>الدفاتر المحاسبية (كل القيود)</button>
         {useGl && !src && <span className="hint" data-pnlauto>لا إغلاقات يومية في الفترة — عُرضت القائمة من الدفاتر المحاسبية تلقائيًا</span>}
       </div>
-      {useGl ? <GlPnl Y={gl} range={range} scopeLabel={scopeLabel} L={L} bf={bid === 'all' ? '' : bid} /> : <>
+      {useGl ? <GlPnl Y={gl} range={range} scopeLabel={scopeLabel} L={L} bf={bid === 'all' ? '' : bid} xls={glXlsx} /> : <>
       <div className="grid g3">
         <Kpi label="صافي الإيراد" value={money(data.netRevenue)} sub={`${data.n} إغلاق`} icon={TrendingUp} color="#D9A83E" />
         <Kpi label="إجمالي التكاليف" value={money(data.totalCost)} icon={TrendingDown} color="#D9544D" />
@@ -237,13 +246,11 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
 }
 
 /* v53.9 — قائمة الدخل من الدفاتر المحاسبية (نفس تخطيط قائمة الدخل في المحاسبة: تكلفة المبيعات حسب تصنيف الحساب) */
-function GlPnl({ Y, range, scopeLabel, L, bf }) {
-  const ab = (v) => Math.abs(Number(v) || 0);
-  const costs = ab(Y.cogsT) + ab(Y.opexT);
-  const rows = [['صافي المبيعات', Y.netSales], ...Y.sales.map(l => ['  ' + l.code + ' ' + l.name, ab(l.amt)]), ['تكلفة المبيعات', -ab(Y.cogsT)], ...Y.cogs.map(l => ['  ' + l.code + ' ' + l.name, -ab(l.amt)]),
-    ['مجمل الربح', Y.gross], ...(Y.opexG || []).flatMap(g => [[g.t, -ab(g.lines.reduce((a, l) => a + l.amt, 0))], ...g.lines.map(l => ['  ' + l.code + ' ' + l.name, -ab(l.amt)])]), ['الربح التشغيلي', Y.oper], ['بنود أخرى', Y.otherT], ['صافي الربح', Y.net]];
-  const xls = () => exportExcel('قائمة-الدخل-الدفاتر-' + range.label, 'قائمة الدخل (الدفاتر) — ' + range.label, ['البند', 'المبلغ (ر.س)'], rows.map(r => [r[0], +(+r[1]).toFixed(2)]), { meta: [['النطاق', scopeLabel], ['الفترة', range.from + ' — ' + range.to]] });
-  const Acc = ({ l, neg }) => <L k={<DocLink to={{ acc: l.code, from: range.from, to: range.to, ...(bf ? { bf } : {}) }} title="قيود الحساب في الفترة">{l.code} · {l.name}</DocLink>} v={neg ? -ab(l.amt) : ab(l.amt)} c={neg ? 'var(--rose)' : 'var(--brass)'} ind />;
+function GlPnl({ Y, range, scopeLabel, L, bf, xls }) {
+  /* إصلاح الفحص A-5: المبلغ بإشارته من isLayout (أثره على الربح) لا بالقيمة المطلقة — الحساب العكسي (بضاعة آخر المدة الدائن،
+     خصم المبيعات المدين) يظهر بإشارته، ومجموع بنود كل قسم = إجماليه. اللون حسب القسم كما كان. */
+  const costs = 0 - (Y.cogsT + Y.opexT);   // 0 − … لا سالب صفر
+  const Acc = ({ l, neg }) => <L k={<DocLink to={{ acc: l.code, from: range.from, to: range.to, ...(bf ? { bf } : {}) }} title="قيود الحساب في الفترة">{l.code} · {l.name}</DocLink>} v={l.amt} c={neg ? 'var(--rose)' : 'var(--brass)'} ind />;
   return (<>
     <div className="grid g3" data-glpnl>
       <Kpi label="صافي المبيعات" value={money(Y.netSales)} sub="من القيود" icon={TrendingUp} color="#D9A83E" />
@@ -258,10 +265,10 @@ function GlPnl({ Y, range, scopeLabel, L, bf }) {
       {Y.sales.map(l => <Acc key={l.code} l={l} />)}
       <L k="صافي المبيعات" v={Y.netSales} c="var(--brass)" bold sub />
       {Y.cogs.map(l => <Acc key={l.code} l={l} neg />)}
-      <L k="تكلفة المبيعات" v={-ab(Y.cogsT)} c="var(--rose)" bold sub />
+      <L k="تكلفة المبيعات" v={Y.cogsT} c="var(--rose)" bold sub />
       <L k="مجمل الربح" v={Y.gross} c={Y.gross >= 0 ? 'var(--mint)' : 'var(--rose)'} bold />
       {(Y.opexG || []).map(g => <React.Fragment key={g.t}><div style={{ fontSize: 12, color: 'var(--dim)', marginTop: 8 }}>{g.t}</div>{g.lines.map(l => <Acc key={l.code} l={l} neg />)}</React.Fragment>)}
-      <L k="مصروفات التشغيل" v={-ab(Y.opexT)} c="var(--rose)" bold sub />
+      <L k="مصروفات التشغيل" v={Y.opexT} c="var(--rose)" bold sub />
       <L k="الربح التشغيلي" v={Y.oper} c={Y.oper >= 0 ? 'var(--mint)' : 'var(--rose)'} bold />
       {Math.abs(Y.otherT) > 0.004 && <L k="بنود أخرى" v={Y.otherT} ind />}
       <div style={{ marginTop: 8, padding: '14px 16px', background: Y.net >= 0 ? 'rgba(79,178,134,.12)' : 'rgba(217,84,77,.12)', borderRadius: 12 }}>
