@@ -1,0 +1,361 @@
+{
+ "title": "سجل عضوية المجلس (GH-05/06/07) — حالة العضوية وأهلية الإسناد",
+ "date": "2026-12-05",
+ "authority": "تفويض المالك 2026-12-05، المادة 9",
+ "council_execution": "PROHIBITED",
+ "g3": "SUSPENDED",
+ "note": "status=active تعني أن العضوية قائمة ولم تُعلَّق، لا أن العضو مؤهل أو مسموح بتشغيله. qualified=false للخمسين (0/50) حتى يُثبت التأهيل وفق SIX_GATE_QUALIFICATION_STANDARD. التعليق والسحب يلغيان التفويضات النشطة آليًا (suspend/revoke). لا تفويض نشط لأن المصفوفة PROPOSED.",
+ "members": {
+  "C01": {
+   "role": "mithqal-orchestrator",
+   "committee": 1,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C02": {
+   "role": "product-strategist",
+   "committee": 1,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C03": {
+   "role": "market-intelligence",
+   "committee": 1,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C04": {
+   "role": "sap-expert",
+   "committee": 1,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C05": {
+   "role": "odoo-expert",
+   "committee": 1,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C06": {
+   "role": "saas-pricing-expert",
+   "committee": 1,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C07": {
+   "role": "accounting-chief",
+   "committee": 2,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C08": {
+   "role": "financial-accountant",
+   "committee": 2,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C09": {
+   "role": "cost-accountant",
+   "committee": 2,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C10": {
+   "role": "zatca-specialist",
+   "committee": 2,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C11": {
+   "role": "financial-controller",
+   "committee": 2,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C12": {
+   "role": "ifrs-socpa-expert",
+   "committee": 2,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C13": {
+   "role": "zakat-tax-expert",
+   "committee": 2,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C14": {
+   "role": "treasury-expert",
+   "committee": 2,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C15": {
+   "role": "fpa-expert",
+   "committee": 2,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C16": {
+   "role": "forensic-accountant",
+   "committee": 2,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C17": {
+   "role": "security-auditor",
+   "committee": 3,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C18": {
+   "role": "red-team-lab",
+   "committee": 3,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C19": {
+   "role": "blue-team",
+   "committee": 3,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C20": {
+   "role": "devsecops-engineer",
+   "committee": 3,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C21": {
+   "role": "appsec-api-expert",
+   "committee": 3,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C22": {
+   "role": "privacy-pdpl-expert",
+   "committee": 3,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C23": {
+   "role": "incident-response",
+   "committee": 3,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C24": {
+   "role": "erp-architect",
+   "committee": 4,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C25": {
+   "role": "database-architect",
+   "committee": 4,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C26": {
+   "role": "backend-engineer",
+   "committee": 4,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C27": {
+   "role": "frontend-engineer",
+   "committee": 4,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C28": {
+   "role": "integration-engineer",
+   "committee": 4,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C29": {
+   "role": "sre-engineer",
+   "committee": 4,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C30": {
+   "role": "performance-expert",
+   "committee": 4,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C31": {
+   "role": "data-migration-expert",
+   "committee": 4,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C32": {
+   "role": "bcdr-expert",
+   "committee": 4,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C33": {
+   "role": "test-automation-lead",
+   "committee": 4,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C34": {
+   "role": "uiux-director",
+   "committee": 5,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C35": {
+   "role": "reports-designer",
+   "committee": 5,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C36": {
+   "role": "icon-designer",
+   "committee": 5,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C37": {
+   "role": "supply-chain-expert",
+   "committee": 5,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C38": {
+   "role": "restaurant-ops-expert",
+   "committee": 5,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C39": {
+   "role": "hr-labor-expert",
+   "committee": 5,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C40": {
+   "role": "ux-research-a11y",
+   "committee": 5,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C41": {
+   "role": "customer-success",
+   "committee": 5,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C42": {
+   "role": "ai-architect",
+   "committee": 6,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C43": {
+   "role": "ai-eval-safety",
+   "committee": 6,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C44": {
+   "role": "governance-risk",
+   "committee": 6,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C45": {
+   "role": "external-review-coordinator",
+   "committee": 6,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C46": {
+   "role": "qa-engineer",
+   "committee": 7,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C47": {
+   "role": "quality-assurance-director",
+   "committee": 7,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C48": {
+   "role": "accounting-validation-agent",
+   "committee": 7,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C49": {
+   "role": "design-quality-auditor",
+   "committee": 7,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  },
+  "C50": {
+   "role": "release-approval-agent",
+   "committee": 7,
+   "status": "active",
+   "qualified": false,
+   "requal_required": false
+  }
+ },
+ "delegations": []
+}

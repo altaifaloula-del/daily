@@ -68,7 +68,9 @@ test('المراجعة النقدية للمصفوفة قابلة لإعادة �
   const r = review(); assert.deepEqual(r.validator_errors, []);
   const doc = rd('governance/G0/DELEGATION_CRITICAL_REVIEW.md');
   for (const f of r.findings) assert.ok(doc.includes(f.id), f.id);
-  assert.ok(r.findings.find((f) => f.id === 'DR-01').finding.startsWith('8 '));
+  // DR-01 وDR-02 عولجا بتفويض المالك 2026-12-05 (المادة 9)؛ تبقى الوثيقة سجلًا تاريخيًا للقرارات الثمانية
+  assert.ok(!r.findings.some((f) => f.id === 'DR-01' || f.id === 'DR-02'));
+  assert.match(doc, /DR-01: 8 قرارات/); assert.match(doc, /DELEGATION_MATRIX_HARDENING_REPORT\.md/);
 });
 
 test('ارتباط الحالات بالأدوار: 50 دورًا بتصنيف صالح، والضعيفة مذكورة في المعيار', () => {

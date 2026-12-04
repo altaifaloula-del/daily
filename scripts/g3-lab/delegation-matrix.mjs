@@ -29,6 +29,9 @@ export function validate(m) {
     for (const v of d.independent_review) if (d.responsible.includes(v)) e.push(`${d.id}: المراجع هو المنفذ`);
     if (d.independent_review.includes(d.accountable)) e.push(`${d.id}: المعتمد يراجع نفسه`);
   }
+  // GH-03/04 (تفويض المالك 2026-12-05، المادة 9): كل قرار — مفوَّضًا أو محجوزًا — له مراجع مستقل من لجنة غير لجان منفذيه.
+  const com = Object.fromEntries(m.members.map((x) => [x.id, x.committee]));
+  for (const d of m.decisions) if (!d.independent_review.some((v) => v === 'external-reviewer' || !d.responsible.some((r) => com[r] === com[v]))) e.push(`${d.id}: لا مراجع مستقل من خارج لجنة المنفذ`);
   const own = m.decisions.filter((d) => d.accountable === 'owner').length;
   if (own / m.decisions.length >= 0.5) e.push(`المالك معتمد ${own} من ${m.decisions.length} قرارًا (يجب أقل من النصف)`);
   for (const x of m.members) {

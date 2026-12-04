@@ -1,5 +1,7 @@
 # المراجعة النقدية لمصفوفة التفويض — القرارات الـ57
 
+> **تحديث 2026-12-05 (تفويض المالك، المادة 9):** عولج DR-01 وDR-02 في المصفوفة بإضافة مراجع من لجنة أخرى (ومعهما O02 وO16). ولـ DR-08 وDR-09 وDR-10 الآن أدوات وسجلات خارج المصفوفة: `checkEscalation`، `MEMBERSHIP_REGISTRY.json`، `GOVERNANCE_AUDIT_LOG.jsonl`. التفاصيل في `DELEGATION_MATRIX_HARDENING_REPORT.md`. ما يلي سجل تاريخي للمراجعة كما كُتبت.
+
 التوجيه: `G0_INDEPENDENT_ASSURANCE_DIRECTIVE.md` (ثانيًا). التاريخ: 2026-12-05. المصفوفة: `docs/council/delegation/DELEGATION_MATRIX.json` (**مقترحة**، لم تُعدَّل في هذه المراجعة؛ تعديلها بعد قرارك O05).
 النتائج قابلة لإعادة الحساب: `node scripts/g3-lab/delegation-review.mjs`. **المراجِع هو Claude الذي أعدّ المصفوفة؛ فهذه مراجعة ذاتية لا تُعد مستقلة** — تُرسل ضمن حزمة المراجعة الخارجية.
 

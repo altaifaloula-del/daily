@@ -59,4 +59,7 @@
 | قواعد تحصين الحوكمة GH-01..09 | `governance-closure.test.mjs` | Claude | مقترحة |
 | طفرات شيفرة المنتج | ZATCA 49.0% (بعد استبعاد مكافئتين)؛ عزل المنشآت 77.7% خام | Claude | المواقع عند المالك فقط |
 | الفحص المانع للأسرار | سجل نظيف 0 / سر مزروع 1 / بعد الحذف 1 | Claude | محلي؛ الإثبات على GitHub مخطط (AT-2) |
-
+| تفويض المالك التنفيذي المحدود (2026-12-05) | `governance/G0/G0_AUTHORIZED_EXECUTION_FINAL_REPORT_AR.md` + `owner-authorized-execution.test.mjs` | Claude | غير متحقق منه مستقلًا |
+| gitleaks مانع على council-v2 | تشغيل CI 47444857242 على `533029b`: 1140 commit، 0 نتائج، فشل آمن؛ والتشغيلات السابقة أخفت 8 نتائج بـ exit 1 | GitHub Actions | غير نافذ على main |
+| تحصين المصفوفة وسجل العضوية وسجل التدقيق | `governance-rules.mjs --check`: 0 مخالفات من 57، 0/50 مؤهل | Claude | المصفوفة PROPOSED |
+| الحالات التخصصية v7 | 108 حالة + 3 BLOCKED BY SOURCE؛ `v7-check.mjs`: 0 أخطاء، لا عضو تجتازه استراتيجية سطحية | Claude | المفاتيح خارج GitHub، غير مراجعة مستقلًا |

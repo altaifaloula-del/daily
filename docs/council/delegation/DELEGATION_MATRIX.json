@@ -43,10 +43,10 @@
    "accountable": "owner",
    "independent_review": [
     "C47",
-    "C48"
+    "C48",
+    "C17"
    ],
    "consulted": [
-    "C17",
     "C29"
    ],
    "informed": [
@@ -320,11 +320,10 @@
    "accountable": "owner",
    "independent_review": [
     "C22",
-    "C17"
-   ],
-   "consulted": [
+    "C17",
     "C44"
    ],
+   "consulted": [],
    "informed": [
     "C41"
    ]
@@ -415,11 +414,10 @@
    ],
    "accountable": "C33",
    "independent_review": [
-    "C47"
-   ],
-   "consulted": [
+    "C47",
     "C24"
    ],
+   "consulted": [],
    "informed": [
     "C26"
    ]
@@ -435,7 +433,8 @@
    "accountable": "C47",
    "independent_review": [
     "C48",
-    "C49"
+    "C49",
+    "C44"
    ],
    "consulted": [
     "C33"
@@ -587,11 +586,10 @@
    ],
    "accountable": "C23",
    "independent_review": [
-    "C17"
-   ],
-   "consulted": [
+    "C17",
     "C29"
    ],
+   "consulted": [],
    "informed": [
     "C44"
    ]
@@ -606,14 +604,13 @@
    ],
    "accountable": "C23",
    "independent_review": [
-    "C17"
+    "C17",
+    "C29"
    ],
    "consulted": [
     "C20"
    ],
-   "informed": [
-    "C29"
-   ]
+   "informed": []
   },
   {
    "id": "P15",
@@ -625,7 +622,8 @@
    ],
    "accountable": "C24",
    "independent_review": [
-    "C30"
+    "C30",
+    "C47"
    ],
    "consulted": [
     "C32"
@@ -644,7 +642,8 @@
    ],
    "accountable": "C47",
    "independent_review": [
-    "C29"
+    "C29",
+    "C46"
    ],
    "consulted": [
     "C25"
@@ -1006,11 +1005,10 @@
    ],
    "accountable": "C50",
    "independent_review": [
-    "C48"
-   ],
-   "consulted": [
+    "C48",
     "C17"
    ],
+   "consulted": [],
    "informed": [
     "C01"
    ]
@@ -1101,14 +1099,13 @@
    ],
    "accountable": "C17",
    "independent_review": [
-    "C23"
+    "C23",
+    "C44"
    ],
    "consulted": [
     "C21"
    ],
-   "informed": [
-    "C44"
-   ]
+   "informed": []
   }
  ],
  "members": [
@@ -1858,6 +1855,7 @@
     "P40"
    ],
    "independent_review": [
+    "O02",
     "O04",
     "O06",
     "O10",
@@ -1867,12 +1865,11 @@
     "P14",
     "P18",
     "P26",
-    "P27"
+    "P27",
+    "P35"
    ],
    "consulted": [
     "O01",
-    "O02",
-    "P35",
     "P36"
    ],
    "informed": [],
@@ -2190,10 +2187,11 @@
     "P15",
     "P31"
    ],
-   "independent_review": [],
+   "independent_review": [
+    "P04"
+   ],
    "consulted": [
     "O12",
-    "P04",
     "P12",
     "P17",
     "P34"
@@ -2480,16 +2478,16 @@
     "P18"
    ],
    "independent_review": [
+    "P13",
+    "P14",
     "P16"
    ],
    "consulted": [
     "O02",
-    "P11",
-    "P13"
+    "P11"
    ],
    "informed": [
     "O09",
-    "P14",
     "P17"
    ],
    "authority_limits": {
@@ -3144,19 +3142,20 @@
     "O04",
     "O12",
     "O14",
-    "P34"
+    "O16",
+    "P05",
+    "P34",
+    "P40"
    ],
    "consulted": [
-    "O10",
-    "O16"
+    "O10"
    ],
    "informed": [
     "O07",
     "P13",
     "P25",
     "P26",
-    "P28",
-    "P40"
+    "P28"
    ],
    "authority_limits": {
     "scope": "سجل المخاطر المؤسسية والقرارات والحوكمة",
@@ -3259,7 +3258,8 @@
    ],
    "accountable": [],
    "independent_review": [
-    "P12"
+    "P12",
+    "P16"
    ],
    "consulted": [],
    "informed": [
@@ -3324,6 +3324,7 @@
     "P06",
     "P10",
     "P11",
+    "P15",
     "P28",
     "P30",
     "P32",
@@ -3501,5 +3502,23 @@
     }
    ]
   }
- ]
+ ],
+ "hardening": {
+  "applied": "2026-12-05",
+  "authority": "تفويض المالك 2026-12-05 المادة التاسعة (القرار C2؛ وأجزاء C3 المذكورة نصًا)",
+  "rules": "GH-01..GH-09 — governance/G0/GOVERNANCE_HARDENING_PROPOSAL.md",
+  "cross_committee_added": {
+   "P04": "C24",
+   "P05": "C44",
+   "P13": "C29",
+   "P14": "C29",
+   "P15": "C47",
+   "P16": "C46",
+   "P35": "C17",
+   "P40": "C44",
+   "O02": "C17",
+   "O16": "C44"
+  },
+  "note": "إضافة مراجع مستقل من لجنة أخرى فقط؛ لم يُحذف مراجع ولم يتغير منفذ أو معتمد. اختيار المراجع المضاف مقترح من Claude منسقًا ويحتاج تأكيد المالك ضمن C1. المصفوفة نفسها تبقى PROPOSED."
+ }
 }

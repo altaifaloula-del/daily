@@ -48,5 +48,18 @@
 | `G0_READINESS_REPORT.md` | حكم `/g0-review` المقترح والقرارات المطلوبة |
 | `../council/ROLE_STATUS_REGISTER.md` | حالة الأدوار الخمسين وفق السلّم الستة |
 
+## تفويض المالك التنفيذي المحدود (2026-12-05، 02:05)
+| الملف | المحتوى |
+|---|---|
+| `G0_OWNER_AUTHORIZED_EXECUTION_DIRECTIVE.md` | نص التفويض حرفيًا |
+| `G0_AUTHORIZED_EXECUTION_FINAL_REPORT_AR.md` | **ابدأ هنا** — التقرير الموحد والعوائق وما يحتاجه المالك |
+| `UPDATED_OWNER_APPROVAL_REGISTER_AR.md` | **المرجع الوحيد للقرارات** (يحل محل `OWNER_APPROVAL_REGISTER_AR.md`) |
+| `OWNER_AUTHORIZATION_SCOPE_AR.md` | نطاق التفويض والصلاحيات الفعلية للجلسة |
+| `MAIN_BRANCH_PROTECTION_EVIDENCE.md`، `GITLEAKS_ENFORCEMENT_REPORT.md`، `SECURITY_LAB_LIVE_TEST_REPORT.md`، `DEPENDABOT_SECURITY_STATUS.md` | الأمن |
+| `DELEGATION_MATRIX_HARDENING_REPORT.md` | تحصين التفويض وسجل العضوية وسجل التدقيق |
+| `ESBUILD_INSTALLATION_SECURITY_REPORT.md`، `ACCOUNTING_ENGINE_MUTATION_REPORT.md` | esbuild وقياس المحرك المحاسبي (متعذران) |
+| `SPECIALIST_111_COMPLETION_REPORT.md`، `V7_REFERENCE_REGISTER.json` | الحالات التخصصية ومراجعها (السجل يُستبعد من مساحة الخبراء) |
+| `INDEPENDENT_REVIEW_HANDOVER.md` | تسليم حزمة المراجعة الخارجية |
+
 ## ملاحظة على التسمية
 «G0» في `PROJECT_AUDIT/ERP_V48/PROJECT_MASTER_PLAN.md` هي بوابة خط الأساس للمرحلة 00 من مشروع v48 (اعتمدها المالك في نوفمبر 2026). أما هذا المجلد فبوابة G0 لحوكمة المجلس الدائم. لا يُخلط بينهما.

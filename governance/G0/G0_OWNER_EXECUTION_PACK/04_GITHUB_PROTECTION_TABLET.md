@@ -1,5 +1,7 @@
 # 04 — حماية الفرع `main` من متصفح التابلت
 
+> **تحديث 2026-12-05 (تفويض المالك، S1):** القاعدة صارت 5 فحوص مربوطة بمصدر GitHub Actions، مع حل المحادثات. الجلسة لا تملك تطبيقها (403)؛ الدليل والخطوات في `../MAIN_BRANCH_PROTECTION_EVIDENCE.md`.
+
 **المستودع:** `altaifaloula-del/daily` · **فرع المجلس:** `council-v2` · **طلب الدمج:** PR #345 (مسودة، لا دمج).
 **قرارك (توجيه الجاهزية):** «اعتماد حماية main من حيث المبدأ، مع ترك التنفيذ الفعلي للمالك». لم أنفذ شيئًا ولا أستطيع.
 
@@ -12,7 +14,7 @@
 | CODEOWNERS على `main` | **غير موجود** | `…/contents/.github/CODEOWNERS` |
 | الدمج التلقائي | معطّل | `allow_auto_merge: false` |
 | الإجراءات المستخدمة في CI | كلها من GitHub نفسه (`actions/*`)، وكل سير عمل يحدد صلاحياته صراحة | قراءة ملفات `.github/workflows` على `main` |
-| أسماء الفحوص الأربعة المطلوبة | موجودة وناجحة على آخر commit في `main` | `…/commits/<sha>/check-runs` |
+| أسماء الفحوص المطلوبة (5 بعد تحديث 2026-12-05) | موجودة وناجحة على آخر commit في `main` | `…/commits/<sha>/check-runs` |
 
 ## 0-ب) خيارات الحماية المتاحة دون أي اشتراك (المستودع عام على GitHub Free)
 | الخيار | متاح مجانًا؟ | التوصية |
@@ -21,7 +23,7 @@
 | Branch protection rules (الطريقة القديمة) | نعم | بديل إن لم تظهر Rulesets؛ نفس الخيارات |
 | منع الحذف والدفع القسري | نعم | ✓ |
 | إلزام طلب دمج | نعم | ✓ مع **Required approvals = 0** — لأنك الحساب الوحيد، وGitHub لا يسمح لك باعتماد طلبك؛ رقم 1 سيمنعك أنت من الدمج |
-| إلزام نجاح الفحوص | نعم | ✓ الفحوص الأربعة |
+| إلزام نجاح الفحوص | نعم | ✓ الفحوص الخمسة |
 | CODEOWNERS | نعم | تنبيه الآن، ومانع بعد فصل الحسابات (#344 بند 10) |
 | قواعد الوسوم وبيئات النشر | لم أتحقق من شروط إتاحتها | ليست مطلوبة الآن |
 | اعتماد إلزامي من مراجع (approvals ≥ 1) | نعم، لكنه يحتاج حسابًا ثانيًا | بعد قرار فصل الحسابات |
@@ -64,7 +66,8 @@
    | Restrict deletions | ✓ |
    | Block force pushes | ✓ |
    | Require a pull request before merging | ✓ (Required approvals = 0) |
-   | Require status checks to pass | ✓ وفيها 4 فحوص: «اختبارات قواعد الأمان (محاكي Firestore)»، «اختبارات الواجهة (Chromium)»، «بناء الواجهة»، «فحص سجل git عن الأسرار (gitleaks)» |
+   | Require status checks to pass | ✓ وفيها 5 فحوص (المصدر GitHub Actions): «اختبارات قواعد الأمان (محاكي Firestore)»، «اختبارات الواجهة (Chromium)»، «بناء الواجهة»، «فحص سجل git عن الأسرار (gitleaks)»، «فحص ثغرات الاعتماديات (npm audit)» |
+   | Require conversation resolution before merging | ✓ |
 4. اضغط **Create**.
 5. **يجب أن ترى:** القاعدة في القائمة بشارة **Active**.
 
@@ -73,7 +76,7 @@
 1. Ruleset name: `muktasab-protect-main`
 2. Enforcement status: **Active**
 3. Target branches ← **Add target** ← **Include default branch**
-4. فعّل: **Restrict deletions**، **Block force pushes**، **Require a pull request before merging** (اترك Required approvals = 0)، **Require status checks to pass** ← **Add checks** ← اكتب الأسماء الأربعة أعلاه حرفيًا واخترها.
+4. فعّل: **Restrict deletions**، **Block force pushes**، **Require a pull request before merging** (اترك Required approvals = 0)، **Require status checks to pass** ← **Add checks** ← اكتب الأسماء الخمسة أعلاه حرفيًا واخترها، ومصدرها GitHub Actions؛ وفعّل **Require conversation resolution before merging**.
 5. لا تضف أحدًا في **Bypass list**.
 6. **Create**.
 

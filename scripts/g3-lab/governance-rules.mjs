@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * قواعد تحصين الحوكمة القابلة للاختبار (GOVERNANCE_HARDENING_PROPOSAL.md) — **مقترحة**: لا تُطبق على المصفوفة
- * ولا على أي ملف محمي حتى يعتمدها المالك. تعمل على بيانات تُمرَّر إليها، وتعيد مخالفات صريحة.
- *   node scripts/g3-lab/governance-rules.mjs   ⇐ يفحص المصفوفة المقترحة الحالية بقاعدة المراجعة من خارج اللجنة
+ * قواعد تحصين الحوكمة القابلة للاختبار (GOVERNANCE_HARDENING_PROPOSAL.md).
+ * طُبّقت على المصفوفة المقترحة وسجل العضوية وسجل التدقيق بتفويض المالك (2026-12-05، المادة 9، القرار C2).
+ * لا تمس أي ملف محمي، ولا تمنح أي عضو صلاحية تشغيلية؛ فرضها على أفعال الوكلاء الحية يحتاج الحارس مثبتًا (B2).
+ *   node scripts/g3-lab/governance-rules.mjs           ⇐ قاعدة المراجعة من خارج اللجنة على المصفوفة
+ *   node scripts/g3-lab/governance-rules.mjs --check   ⇐ المصفوفة + سجل العضوية + سجل التدقيق (رمز 1 عند أي خلل)
  */
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -64,8 +66,52 @@ export function verifyAudit(log) {
   return errs;
 }
 
+/** منع التصعيد غير المصرح به: أي زيادة في فئة عضو أو مسارات كتابته أو تغيير نموذجه تحتاج طلب تغيير سليمًا (GH-01) يعتمده المالك يدويًا. */
+const TIER = { T0: 0, T1: 1, T2: 2, T3: 3, T4: 4 };
+export function checkEscalation(before, after, change, committeeOf = {}) {
+  const v = [];
+  for (const [role, a] of Object.entries(after)) {
+    const b = before[role];
+    const grew = !b || (TIER[a.tier] ?? 9) > (TIER[b.tier] ?? -1) || (a.writes || []).some((w) => !(b.writes || []).includes(w)) || a.model !== b.model;
+    if (!grew) continue;
+    if (!change) { v.push(`${role}: زيادة صلاحية بلا طلب تغيير`); continue; }
+    if (!(change.targets || []).includes(a.id || role)) v.push(`${role}: زيادة صلاحية غير مذكورة في طلب التغيير`);
+    for (const x of checkPermissionChange(change, committeeOf)) v.push(`${role}: ${x}`);
+    if (!change.owner_manual) v.push(`${role}: زيادة الصلاحية ليست تعديلًا يدويًا من المالك`);
+  }
+  return [...new Set(v)];
+}
+/** سجل العضوية: 50 عضوًا يطابقون المصفوفة؛ لا تأهيل بلا دليل؛ لا تفويض نشط لمعلّق أو مسحوب؛ كل تفويض نشط يجتاز GH-09. */
+export function validateRegistry(reg, matrix) {
+  const e = []; const ids = matrix.members.map((m) => m.id);
+  const rids = Object.keys(reg.members || {});
+  if (rids.length !== 50 || ids.some((id) => !reg.members[id])) e.push('سجل العضوية لا يطابق أعضاء المصفوفة الخمسين');
+  for (const [id, m] of Object.entries(reg.members || {})) {
+    if (!['active', 'suspended', 'revoked'].includes(m.status)) e.push(`${id}: حالة غير معروفة`);
+    if (m.qualified === true && !m.qualification_evidence) e.push(`${id}: مؤهل بلا دليل تأهيل`);
+    if (m.status !== 'active' && !m.reason) e.push(`${id}: تعليق أو سحب بلا سبب`);
+  }
+  for (const d of reg.delegations || []) if (d.active) {
+    const st = reg.members[d.delegate]?.status, sf = reg.members[d.delegator]?.status;
+    if (st !== 'active' || (sf && sf !== 'active')) e.push(`${d.id}: تفويض نشط لعضو غير نشط`);
+    for (const x of checkDelegation(d, matrix, reg, reg.delegations.filter((y) => y !== d))) e.push(`${d.id}: ${x}`);
+  }
+  if (reg.council_execution !== 'PROHIBITED') e.push('تشغيل المجلس يجب أن يبقى PROHIBITED');
+  return e;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { load } = await import('./delegation-matrix.mjs');
+  const { load, validate } = await import('./delegation-matrix.mjs');
+  const fs = await import('node:fs');
+  const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const m = load(); const x = crossCommitteeViolations(m, (d) => !d.owner_reserved);
   console.log(`قرارات مفوضة بلا مراجع من خارج لجنة المنفذ: ${x.length} — ${x.join('، ')}`);
+  if (process.argv.includes('--check')) {
+    const reg = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/council/delegation/MEMBERSHIP_REGISTRY.json'), 'utf8'));
+    const log = fs.readFileSync(path.join(ROOT, 'docs/council/delegation/GOVERNANCE_AUDIT_LOG.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    const errs = [...validate(m), ...crossCommitteeViolations(m).map((id) => id + ': بلا مراجع من خارج اللجنة'), ...validateRegistry(reg, m), ...verifyAudit(log)];
+    const q = Object.values(reg.members).filter((y) => y.qualified === true).length;
+    console.log(errs.length ? errs.map((y) => '✗ ' + y).join('\n') : `سليمة: المصفوفة، سجل العضوية (${q}/50 مؤهل)، سجل التدقيق (${log.length} حدثًا متسلسلًا)`);
+    process.exit(errs.length ? 1 : 0);
+  }
 }

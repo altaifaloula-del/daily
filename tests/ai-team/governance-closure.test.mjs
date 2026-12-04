@@ -34,8 +34,11 @@ test('GH-01: منع تعديل العضو لصلاحياته مباشرة أو �
   assert.ok(checkPermissionChange({ ...ok, files: ['.claude/agents/x.md'] }, COM).some((e) => /يدويًا من المالك/.test(e)));
   assert.ok(checkPermissionChange({ ...ok, targets: [] }, COM).length);
 });
-test('GH-03/04: المراجعة من خارج لجنة المنفذ — المصفوفة المقترحة فيها 8 قرارات مخالفة (DR-01)', () => {
-  assert.deepEqual(crossCommitteeViolations(load(), (d) => !d.owner_reserved), ['P04', 'P05', 'P13', 'P14', 'P15', 'P16', 'P35', 'P40']);
+test('GH-03/04: المراجعة من خارج لجنة المنفذ — القرارات الثمانية (DR-01) عولجت بتفويض المالك 2026-12-05 ولا مخالفة متبقية', () => {
+  const m = load();
+  assert.deepEqual(crossCommitteeViolations(m, (d) => !d.owner_reserved), []);
+  assert.deepEqual(Object.keys(m.hardening.cross_committee_added).filter((x) => x.startsWith('P')), ['P04', 'P05', 'P13', 'P14', 'P15', 'P16', 'P35', 'P40']);
+  for (const [id, v] of Object.entries(m.hardening.cross_committee_added)) { const x = structuredClone(m); const d = x.decisions.find((y) => y.id === id); d.independent_review = d.independent_review.filter((y) => y !== v); assert.ok(crossCommitteeViolations(x).includes(id), id + ': إزالة المراجع المضاف تعيد المخالفة'); }
 });
 const REG = () => ({ members: { C20: { status: 'active', qualified: true }, C17: { status: 'active', qualified: true }, C44: { status: 'active', qualified: false } },
   delegations: [{ id: 'G1', decision: 'P10', delegator: 'C20', delegate: 'C17', active: true }, { id: 'G2', decision: 'P29', delegator: 'C44', delegate: 'C20', active: true }, { id: 'G3', decision: 'P27', delegator: 'C21', delegate: 'C17', active: true }] });
