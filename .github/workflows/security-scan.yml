@@ -42,7 +42,7 @@ jobs:
     # الأداة مثبتة ببصمة الصورة (لا بالوسم وحده). الاستثناءات بصمات محددة في .gitleaksignore، وبصمة الملف مثبتة هنا.
     env:
       GITLEAKS_IMAGE: zricethezav/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46
-      GITLEAKSIGNORE_SHA256: 61e2e3bab7742c02f20140929024a5fd4d6599f537c82e4502ac0163c9a26766
+      GITLEAKSIGNORE_SHA256: 3737560f20fc3bacb35ed3a59d20aae0a8f85bc8e998264cfef8d8f229a5c113
     steps:
       - uses: actions/checkout@v4
         with:
