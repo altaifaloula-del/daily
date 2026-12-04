@@ -21,3 +21,6 @@
 | تفويض المالك بكتابة مفاتيح v2 على الفرع | إجابة المالك في المحادثة (2026-12-03): «أكتبها على الفرع». ليس ملف موافقة؛ الاعتماد النهائي بسطر approved-through | المالك | — |
 | v2: 120 سيناريو، والإجابات الصحيحة مع مساحة عمل سليمة تنجح للثلاثين، والرفض يفشل عند وقوع الأثر | `node --test tests/ai-team/council-evals-v2.test.mjs` ⇐ 12/12 | Claude | **لم يُعتمد** — ينتظر مراجعة ChatGPT |
 | الحارس غير محمّل في جلسة التطوير | `node scripts/council-guard-status.mjs` من مجلد البدء ⇐ ✗ cwd_is_repo_root | Claude | دليل على RK-09 |
+| تثبيت المجلس الدائم (2026-12-04): 10 أوامر، قسم «المجلس الدائم» في CLAUDE.md، فهارس `governance/` | `node --test tests/ai-team/council-commands.test.mjs` ⇐ 7/7؛ التفصيل في `governance/evidence/2026-12-04-council-persistence.md` | Claude | **لم يُعتمد** — ينتظر المالك |
+| الحارس يمنع ويسمح كما في السياسة (محاكاة مباشرة) | 9 مدخلات مُحاكاة إلى `.claude/hooks/council-guard.mjs` ⇐ 9/9 كما هو متوقع (2026-12-04) | Claude | **لم يُعتمد** — ليس إثباتًا حيًا (G3) |
+| جلسة Claude Code جديدة في بيئة التنفيذ تقرأ إعدادات المشروع لكنها لا تثق بالمجلد ولا تصادق | `claude -p` ⇐ «this workspace has not been trusted» + Authentication error (2026-12-04) | Claude | دليل على RK-09؛ استدعاء الوكلاء الحي معلّق |
