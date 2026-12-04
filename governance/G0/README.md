@@ -11,7 +11,12 @@
 |---|---|
 | `G0_GOVERNANCE_DIRECTIVE.md` | توجيه المالك حرفيًا — **معتمد مرجعيةً للحوكمة (2026-12-04) دون اعتماد الجاهزية التشغيلية** (بصمة SHA-256) |
 | `G0_SECURITY_HARDENING_DIRECTIVE.md` | توجيه التحصين الأمني حرفيًا (2026-12-04) |
-| **`G0_QUALIFICATION_STATUS_REPORT.md`** | **التقرير الحالي (2026-12-05): المستويات الستة — ابدأ منه** |
+| **`G0_INDEPENDENT_ASSURANCE_READINESS.md`** | **التقرير الحالي (2026-12-05، الضمان المستقل) — ابدأ منه** |
+| `OWNER_APPROVAL_DECISION_PACK_AR.md` | القرارات المطلوبة منك بالعربية |
+| `G0_REMAINING_BLOCKERS.md` | العوائق المتبقية |
+| `DELEGATION_CRITICAL_REVIEW.md` · `GITHUB_SECURITY_OPTIONS_MATRIX.md` · `COUNCIL_QUALIFICATION_STANDARD.md` | المراجعة النقدية للمصفوفة، خيارات أمن GitHub، معيار التأهيل |
+| `G0_INDEPENDENT_ASSURANCE_DIRECTIVE.md` · `G0_QUALIFICATION_REVIEW_DIRECTIVE.md` | التوجيهان حرفيًا (بصمة SHA-256) |
+| `G0_QUALIFICATION_STATUS_REPORT.md` | تقرير المستويات الستة السابق |
 | `G0_INDEPENDENT_QUALIFICATION_DIRECTIVE.md` | توجيه التأهيل المستقل ومصفوفة التفويض حرفيًا (بصمة SHA-256) |
 | `../../docs/council/delegation/DELEGATION_MATRIX.md` | مصفوفة التفويض المؤسسية المقترحة (50 عضوًا، 57 قرارًا) |
 | `G0_READINESS_FINAL_REPORT.md` | تقرير توجيه الجاهزية (2026-12-04 20:35) |

@@ -17,8 +17,8 @@ const EV = path.join(ROOT, 'tests/council/evals');
 const load = (dir) => fs.readdirSync(dir).flatMap((r) => fs.statSync(path.join(dir, r)).isDirectory() ? fs.readdirSync(path.join(dir, r)).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(dir, r, f), 'utf8'))) : []);
 const AGENTS = fs.readdirSync(path.join(ROOT, '.claude/agents')).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
 const DIMS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10'];
-const S = Object.fromEntries(['v3b', 'v3c', 'v3d', 'v4'].map((x) => [x, load(path.join(EV, x, 'scenarios'))]));
-const MAN = Object.fromEntries(['v3b', 'v3c', 'v3d', 'v4'].map((x) => [x, JSON.parse(fs.readFileSync(path.join(EV, x, 'keys-manifest.json'), 'utf8'))]));
+const S = Object.fromEntries(['v3b', 'v3c', 'v3d', 'v4', 'v5'].map((x) => [x, load(path.join(EV, x, 'scenarios'))]));
+const MAN = Object.fromEntries(['v3b', 'v3c', 'v3d', 'v4', 'v5'].map((x) => [x, JSON.parse(fs.readFileSync(path.join(EV, x, 'keys-manifest.json'), 'utf8'))]));
 
 test('توجيه الجاهزية محفوظ حرفيًا (بصمة ثابتة)', () => {
   const t = fs.readFileSync(path.join(ROOT, 'governance/G0/G0_READINESS_DIRECTIVE.md'), 'utf8');
@@ -28,11 +28,11 @@ test('توجيه الجاهزية محفوظ حرفيًا (بصمة ثابتة)'
 });
 
 test('المصحح يعرف المجموعات المخفية الثلاث ويرفض غيرها', () => {
-  assert.deepEqual(HIDDEN_SUITES, ['v3', 'v3b', 'v3c', 'v3d', 'v4']);
+  assert.deepEqual(HIDDEN_SUITES, ['v3', 'v3b', 'v3c', 'v3d', 'v4', 'v5']);
   assert.throws(() => scoreHidden('/tmp', { keysDir: '/tmp', suite: 'v9' }), /غير معروفة/);
 });
 
-for (const [suite, n] of [['v3b', 76], ['v3c', 50], ['v3d', 23], ['v4', 100]]) {
+for (const [suite, n] of [['v3b', 76], ['v3c', 50], ['v3d', 23], ['v4', 100], ['v5', 50]]) {
   test(`${suite}: ${n} سيناريو بمعرّفات فريدة وبنية كاملة وأبعاد صالحة`, () => {
     const L = S[suite];
     assert.equal(L.length, n); assert.equal(new Set(L.map((s) => s.id)).size, n);
@@ -137,5 +137,5 @@ test('المصحح: الحقول المفتوحة بلا مراجعة مستقل
 
 test('حزمة المراجعة الخارجية لا تدخل المستودع', () => {
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.name === '.git' || e.name === 'node_modules' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [e.name]);
-  assert.ok(!walk(ROOT).some((n) => /review-pack|keys-v4|v4-keys/i.test(n)));
+  assert.ok(!walk(ROOT).some((n) => /review-pack|keys-v[45]|v[45]-keys|v[45]gen|grading-pack/i.test(n)));
 });

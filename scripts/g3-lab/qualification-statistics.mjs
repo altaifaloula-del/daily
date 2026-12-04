@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { registry, dimsOf } from './qualification-coverage.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const SUITES = ['v3', 'v3b', 'v3c', 'v3d', 'v4'];
+const SUITES = ['v3', 'v3b', 'v3c', 'v3d', 'v4', 'v5'];
 const keys = {};
 for (const dir of process.argv.slice(2).filter((a) => !a.startsWith('--'))) for (const r of fs.readdirSync(dir)) {
   const rd = path.join(dir, r); if (!fs.statSync(rd).isDirectory()) continue;
@@ -37,7 +37,7 @@ const setUniverse = (s, field) => {
 };
 /** احتمال تخمين حقل واحد. رقمي أو نص حر = 0 (غير قابل للتخمين عمليًا). */
 function guessField(s, field, spec) {
-  if (spec.type === 'rubric') return null;
+  if (spec.type === 'rubric' || spec.type === 'record') return null;
   if (spec.type === 'num' || spec.type === 'numlist') return 0;
   if (spec.type === 'set' || spec.type === 'set_req' || spec.type === 'set_metrics') { const n = setUniverse(s, field); return n ? 1 / (2 ** n - 1) : 0; }
   if (spec.type === 'str') {
