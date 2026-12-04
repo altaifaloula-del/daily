@@ -742,7 +742,8 @@ const periodLocked = (org, dateStr) => {
 /* v29.5 — حارس مركزي للإقفال: بصمة قيود الأشهر المقفلة قبل الحفظ وبعده. أي اختلاف (من أي شاشة أو إعداد:
    تعديل إغلاق، ربط بنك فرع، تغيير تصنيف، قيد يدوي…) يُرفض — كما في أي نظام محاسبي. الحد = الأدنى بين القفل قبل وبعد،
    فإجراء الفتح الموثّق نفسه (الذي يخفّض القفل) لا يُمنع. */
-function lockedLedgerSig(org, ops, lt) {
+/** جزءا البصمة: [القيود، تبويب الحسابات] — ليُعرف سبب الرفض (قيد تغيّر أم تبويب حساب) */
+function lockedLedgerParts(org, ops, lt) {
   try {
     const A = buildAccounting(org || {}, ops || {});
     const es = A.entries.filter(e => e.date && String(e.date).slice(0, 7) <= lt);
@@ -757,16 +758,22 @@ function lockedLedgerSig(org, ops, lt) {
     const accSig = [...used].sort().map(c => { const a = ix[c]; return '#' + c + '=' + (a ? a.kind + (a.kind === 'exp' ? (isCogsAcc(a) ? '/cogs' : '/opex') : '') + (a.cash ? '/cash' : '') : '?'); });
     const sig = es.map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
       .sort().join('\n');
-    return accSig.length ? sig + '\n' + accSig.join('\n') : sig;
+    return [sig, accSig.join('\n')];
   } catch (e) { console.warn('lockedLedgerSig', e); return null; }
 }
-function lockedLedgerChanged(orgA, opsA, orgB, opsB) {
+function lockedLedgerSig(org, ops, lt) { const p = lockedLedgerParts(org, ops, lt); return p && (p[1] ? p[0] + '\n' + p[1] : p[0]); }
+/** سبب الرفض: 'entries' قيد في شهر مقفل تغيّر · 'accounts' القيود كما هي وتبويب حساب له حركة مقفلة تغيّر (نوع/موضع/نقد) · '' لا تغيير */
+function lockedLedgerWhy(orgA, opsA, orgB, opsB) {
   const a = lockedThru(orgA), b = lockedThru(orgB);
-  if (!a || !b) return false;
+  if (!a || !b) return '';
   const lt = a < b ? a : b;
-  const x = lockedLedgerSig(orgA, opsA, lt), y = lockedLedgerSig(orgB, opsB, lt);
-  return x !== null && y !== null && x !== y;
+  const x = lockedLedgerParts(orgA, opsA, lt), y = lockedLedgerParts(orgB, opsB, lt);
+  if (x === null || y === null) return '';
+  return x[0] !== y[0] ? 'entries' : x[1] !== y[1] ? 'accounts' : '';
 }
+const LOCK_ACC_MSG = 'لم يُحفظ: هذا التعديل يغيّر تبويب حساب له حركة في شهر مقفل محاسبيًا 🔒 — افتح الشهر أولًا من المحاسبة ← الإقفال';
+export { lockedLedgerWhy, LOCK_ACC_MSG };
+function lockedLedgerChanged(orgA, opsA, orgB, opsB) { return !!lockedLedgerWhy(orgA, opsA, orgB, opsB); }
 /* حفظ حساب مخصّص في الدليل (إضافة أو تعديل): التعديل يُبقي حقول الحساب القائمة كما هي (cash، mizanBatch…) —
    كان يُكتب { code, name, kind } وحدها فتسقط علامة «نقد» بصمت عند تعديل اسم حساب مستورد من ميزان. */
 const coaUpsert = (list, origCode, acc) => {
@@ -6053,7 +6060,8 @@ function PlatformApp() {
       //   «مستعمل أبدًا» يشمل قيود التاريخ، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger قبل التخصيص وإلا يُرفض الحفظ (ضمان كامل)
       if (braWillAlloc(next)) { const r = braSyncWith(next, opsNow.current, await braLedgerLoad(next)); if (r.err) { say('لم يُحفظ: ' + r.err, 'no'); return false; } next = r.org; }
       // الحارس المركزي للإقفال: إعداد يغيّر قيود شهر مقفل (ربط بنك، تصنيف، تطبيق…) يُرفض
-      if (lockedLedgerChanged(latest, opsNow.current, next, opsNow.current)) { say('لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
+      const lkWhy = lockedLedgerWhy(latest, opsNow.current, next, opsNow.current);   // القيود كما هي وتبويب حساب تغيّر ⇒ رسالة تسمّي السبب
+      if (lkWhy) { say(lkWhy === 'accounts' ? LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
       const r = await cloud.setIfUnchanged(KEYS.org, next);
       if (r === 'ok') saved = true;
       else if (r === 'fail') { failErr = cloud.lastError; break; }

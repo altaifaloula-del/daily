@@ -113,6 +113,36 @@ test('A-3/نقد: تعديل اسم حساب مستورد لا يُسقط علا
   assert.deepEqual(E.coaUpsert(undefined, '', { code: '6200', name: 'صيانة', kind: 'liab' }), [{ code: '6200', name: 'صيانة', kind: 'liab' }]);
 });
 
+/* ============ A-3 (تكملة التحقق المستقل): سبب الرفض ورسالته، ولا رسالة نجاح بعد الرفض ============ */
+test('A-3/رسالة: سبب الرفض — قيد تغيّر (entries) أم تبويب حساب والقيود كما هي (accounts)', () => {
+  const o1 = RENT('exp');
+  assert.equal(E.lockedLedgerWhy(o1, OPS3, RENT('asset'), OPS3), 'accounts');
+  assert.equal(E.lockedLedgerWhy(o1, OPS3, RENT('exp', { accCls: { '6100': 'pur' } }), OPS3), 'accounts');
+  assert.equal(E.lockedLedgerWhy(BANKA(), OPSC, BANKA({ cash: false }), OPSC), 'accounts');
+  assert.equal(E.lockedLedgerWhy(o1, OPS3, o1, { journalManual: [] }), 'entries');
+  // القيد والتبويب معًا: السبب القيد (الرسالة القائمة)
+  assert.equal(E.lockedLedgerWhy(o1, OPS3, RENT('asset'), { journalManual: [] }), 'entries');
+  assert.equal(E.lockedLedgerWhy(o1, OPS3, o1, OPS3), '');
+  assert.equal(E.lockedLedgerWhy(base(), OPS3, base(), { journalManual: [] }), '', 'بلا إقفال');
+  // lockedLedgerChanged = وجود سبب
+  for (const [a, b, c, d] of [[o1, OPS3, RENT('asset'), OPS3], [o1, OPS3, o1, { journalManual: [] }], [o1, OPS3, o1, OPS3]]) assert.equal(E.lockedLedgerChanged(a, b, c, d), !!E.lockedLedgerWhy(a, b, c, d));
+  assert.match(E.LOCK_ACC_MSG, /^لم يُحفظ: هذا التعديل يغيّر تبويب حساب له حركة في شهر مقفل/);
+});
+
+test('A-3/رسالة: commitOrg يسمّي السبب، والرسالة مترجمة، والمستدعون لا يعرضون نجاحًا بعد الرفض', async () => {
+  const rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  assert.match(rd('App.jsx'), /if \(lkWhy\) \{ say\(lkWhy === 'accounts' \? LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا[^']*', 'no'\); return false; \}/);
+  const D = (await import('../i18n-en/index.js')).default;
+  assert.match(D[E.LOCK_ACC_MSG], /classification of an account/);
+  assert.match(D['لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال'], /alters entries/, 'المفتاح القائم لم يُستبدل');
+  // بند المصروف، وحساب الدليل (حفظ وحذف)، وكرت الفرع: قيمة commitOrg تُفحص قبل رسالة النجاح
+  assert.match(rd('mods/admin/CategoriesPanel.jsx'), /const ok = await commitOrg\([\s\S]{0,600}?if \(ok === false\) return;[^\n]*\n\s*say\('تم حفظ البند'\)/);
+  const acc = rd('mods/acct/Accounting.jsx');
+  assert.match(acc, /ok = await commitOrg\([\s\S]{0,900}?if \(ok === false\) return;[^\n]*\n\s*setCoaF\(null\); say\('حُفظ الحساب ✓'\)/);
+  assert.match(acc, /if \(ok !== false\) say\('حُذف الحساب ✓'\)/);
+  assert.match(rd('mods/admin/Admin.jsx'), /ok = await commitOrg\([\s\S]{0,700}?if \(ok === false\) return;[^\n]*\n\s*say\(isNew \? 'تمت إضافة الفرع'/);
+});
+
 /* ===================== A-5 ===================== */
 // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن)، ومبيعات 2,000 يقابلها خصم مبيعات 50 (حساب إيراد مدين)، ومصروف تشغيل 300
 const ORG5 = base({ customAccounts: [{ code: '4190', name: 'خصم مسموح به', kind: 'rev' }, { code: '6100', name: 'إيجار', kind: 'exp' }] });

@@ -28,12 +28,14 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     const put = (d) => ({ ...d, branches: isNew ? [...d.branches, b] : d.branches.map(x => x.id === b.id ? b : x) });
     let lr = null;
     if (braWillAlloc(put(org))) { lr = await braLedgerLoad(org); if (braSyncWith(put(org), ops, lr).err) return say('لم يُحفظ الفرع: ' + BRA_FL_MSG, 'no'); }
+    let ok;
     try {
-      await commitOrg(d => { const r = braSyncWith(put(d), ops, lr); if (r.err) throw new Error(r.err); return r.org; }, {
+      ok = await commitOrg(d => { const r = braSyncWith(put(d), ops, lr); if (r.err) throw new Error(r.err); return r.org; }, {
       actionType: isNew ? 'create' : 'update', targetType: 'branch', targetId: b.id, branchName: b.name,
       title: isNew ? 'أضاف فرعاً جديداً' : 'عدّل بيانات فرع', details: `${b.name} — ${b.city}`
     });
     } catch (e) { return say('لم يُحفظ الفرع: ' + ((e && e.message) || BRA_FL_MSG), 'no'); }
+    if (ok === false) return;   // رُفض الحفظ (مثل ربط بنك يبدّل شهرًا مقفلًا): رسالة الرفض ظاهرة والنافذة تبقى — لا رسالة نجاح
     say(isNew ? 'تمت إضافة الفرع' : 'تم تحديث بيانات الفرع'); setBEdit(null);
   };
   const saveUser = async (u) => {

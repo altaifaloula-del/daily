@@ -3334,6 +3334,29 @@ test('v53.9 قائمة الدخل في مركز التقارير: من الدف�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('فحص A-3 دليل الحسابات: تغيير نوع حساب له حركة في شهر مقفل يُرفض بلا رسالة نجاح والنموذج يبقى، وتعديل الاسم لا يُسقط علامة النقد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/coa');
+  // إيجار 1,000 من بنك مخصّص موسوم «نقد» في مارس 2025 المقفل — أرقام وهمية
+  await p.evaluate(() => { window.__orgLockGuard = true;
+    window.setOrg(g => ({ ...g, periodLocks: { ...(g.periodLocks || {}), lockedThrough: '2025-03' }, customAccounts: [...(g.customAccounts || []), { code: '6177', name: 'إيجار تجريبي', kind: 'exp' }, { code: '1277', name: 'بنك تجريبي', kind: 'asset', cash: true, mizanBatch: 'mz1' }] }));
+    window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'a3j', date: '2025-03-10', title: 'إيجار', status: 'posted', lines: [{ code: '6177', debit: 1000, credit: 0 }, { code: '1277', debit: 0, credit: 1000 }] }] })); });
+  await p.waitForTimeout(400);
+  const form = p.locator('.card:has(button:has-text("حفظ التعديل"))').last(), formN = () => p.locator('button:has-text("حفظ التعديل")').count();
+  const edit = async (code) => { await p.locator('tr:has(td:first-child:has-text("' + code + '")) button:has-text("تعديل")').click(); await p.waitForTimeout(200); assert.equal(await form.locator('input.inp.n').inputValue(), code); };
+  // 1) مصروف ← أصل: يُرفض بالرسالة الدقيقة، لا «حُفظ الحساب ✓»، والنموذج مفتوح، والبيانات كما هي
+  await edit('6177'); await form.locator('select').selectOption('asset'); await p.evaluate(() => { window.lastSay = ''; });
+  await form.locator('button:has-text("حفظ التعديل")').click(); await p.waitForTimeout(400);
+  assert.equal(await say(p), 'لم يُحفظ: هذا التعديل يغيّر تبويب حساب له حركة في شهر مقفل محاسبيًا 🔒 — افتح الشهر أولًا من المحاسبة ← الإقفال');
+  assert.equal(await formN(), 1, 'النموذج يبقى مفتوحًا بعد الرفض');
+  assert.equal(await p.evaluate(() => window.curOrg.customAccounts.find(a => a.code === '6177').kind), 'exp', 'البيانات لم تتغير');
+  await form.locator('button:has-text("إلغاء")').click();
+  // 2) تعديل اسم الحساب البنكي المستورد: يُحفظ، وعلامة «نقد» ورقم الدفعة باقيان (كان الحفظ يُسقطهما)
+  await edit('1277'); await form.locator('input.inp:not(.n)').fill('بنك تجريبي — جارٍ'); await form.locator('button:has-text("حفظ التعديل")').click(); await p.waitForTimeout(400);
+  assert.equal(await say(p), 'حُفظ الحساب ✓'); assert.equal(await formN(), 0);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.customAccounts.find(a => a.code === '1277')), { code: '1277', name: 'بنك تجريبي — جارٍ', kind: 'asset', cash: true, mizanBatch: 'mz1' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
