@@ -93,7 +93,7 @@ export const ENGINE_EXPORTS = ['invDelUnlink', 'invDelUnlinkTxt', 'invHasStockLi
   // v56.98 — البيان ومركز التكلفة لكل سطر (المرحلة 1)
   'CC_HQ', 'CC_EXCL', 'ccExcluded', 'jeMemoOf', 'lnCc', 'jeDesc', 'ccKey', 'memoClean', 'piiMask', 'memoFix', 'jeEffLines', 'jeRevLines', 'ccInherit', 'ccAggOf', 'ccShiftOf', 'lnCcPL', 'budActualOf',
   // إصلاحات الفحص (الدفعة الأولى): قائمة الدخل من الدفاتر — صفوف الشاشة والتصدير
-  'isRowsOf', 'glPnlRows', 'glPnlXRows'];
+  'isRowsOf', 'glPnlRows', 'glPnlXRows', 'glPnlCsv', 'glPnlHtml'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

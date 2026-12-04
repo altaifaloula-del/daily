@@ -113,3 +113,38 @@ test('A-5: صفوف Excel تحمل الإشارة نفسها (كان الملف 
   assert.equal(X['  4190 خصم مسموح به'], -50);
   assert.equal(X['تكلفة المبيعات'], -600); assert.equal(X['صافي المبيعات'], 1950); assert.equal(X['صافي الربح'], 1050);
 });
+
+/* ===================== A-4 ===================== */
+test('A-4: CSV والمطبوع لقائمة الدفاتر يحملان صفوف الشاشة نفسها رقمًا برقم', () => {
+  const Y = Y5(), R = E.glPnlRows(Y);
+  const csv = E.glPnlCsv(Y, ['قائمة الدخل من الدفاتر', 'شهرية', '2026-03', 'كل الفروع']);
+  assert.ok(csv.startsWith('﻿'), 'BOM ليقرأ Excel العربية');
+  const L = csv.slice(1).split('\n');
+  assert.equal(L[0], 'قائمة الدخل من الدفاتر,شهرية,2026-03,كل الفروع');
+  assert.equal(L.length, R.length + 1);
+  R.forEach((r, i) => assert.equal(L[i + 1], (r.ind ? '  ' : '') + r.label + ',' + r.amt, 'الصف ' + r.k));
+  const html = E.glPnlHtml(ORG5, Y, { periodType: 'شهرية', periodLabel: '2026-03', scopeLabel: 'كل الفروع' });
+  assert.match(html, /قائمة الدخل من الدفاتر \(شهرية\)/); assert.match(html, /المصدر: الدفاتر المحاسبية/);
+  assert.doesNotMatch(html, /عدد الإغلاقات/, 'ليست قائمة الإغلاقات');
+  const m = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  R.forEach(r => assert.ok(html.includes('>' + r.label + '</td><td class="num">' + m(r.amt) + '</td>'), 'صف المطبوع ' + r.k));
+});
+
+test('A-4: نصوص المطبوع وCSV مهرَّبة (اسم حساب يحمل HTML أو صيغة)', () => {
+  const org = base({ customAccounts: [{ code: '6100', name: '<img src=x onerror=alert(1)>', kind: 'exp' }, { code: '6200', name: '=HYPERLINK("http://x")', kind: 'exp' }] });
+  const A = E.buildAccounting(org, { journalManual: [je('x1', '2026-03-15', [['6100', 300, 0], ['6200', 20, 0], ['1201', 0, 320]])] });
+  const Y = E.isLayout(A.accounts, a => a.balance);
+  const html = E.glPnlHtml(org, Y, { periodType: '<b>', periodLabel: '"><script>', scopeLabel: '<i>' });
+  assert.doesNotMatch(html, /<img src=x|<script>|<b>\)|<i> ·/); assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  const csv = E.glPnlCsv(Y, ['=1+1']);
+  assert.doesNotMatch(csv, /(^|\n|,)\s*=/, 'لا خلية تبدأ بصيغة');
+});
+
+test('A-4: أزرار «التقارير المالية» مربوطة بالمصدر المعروض (useGl) لا بقائمة الإغلاقات دائمًا', () => {
+  const s = fs.readFileSync(path.join(root, 'mods/acct/FinancialReports.jsx'), 'utf8');
+  assert.match(s, /const doPrint = \(\) => useGl \? printGlPnlA4\(org, gl,/);
+  assert.match(s, /const exportCsv = \(\) => \{\s*if \(useGl\) return saveCsv\(glPnlCsv\(gl,/);
+  assert.match(s, /const exportXlsx = \(\) => \{\s*if \(useGl\) \{ glXlsx\(\);/);
+  // زر Excel داخل قائمة الدفاتر والزر العلوي يخرجان الملف نفسه
+  assert.match(s, /<GlPnl [^>]*xls=\{glXlsx\}/);
+});

@@ -17673,7 +17673,52 @@ const glPnlRows = (Y) => {
 };
 /** صفوف التصدير [البند، المبلغ] — البند الفرعي بإزاحة مسافتين (كما كان) */
 const glPnlXRows = (Y) => glPnlRows(Y).map(r => [(r.ind ? '  ' : '') + r.label, +(+r.amt || 0).toFixed(2)]);
-export { glPnlRows, glPnlXRows };
+const glPnlCsv = (Y, head) => '﻿' + [head || [], ...glPnlXRows(Y)].map(r => r.map(csvCell).join(',')).join('\n');
+function glPnlHtml(org, Y, meta) {
+  const co = org.company || {};
+  const logo = tbImg(meta.branchLogo) || tbLogo(org);
+  const m = (n) => (Math.round((n || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const body = glPnlRows(Y).map(r => `<tr class="${r.t === 'line' ? '' : r.t !== 'net' ? 'sub' : r.amt >= 0 ? 'pos' : 'neg'}"><td style="${r.ind ? 'padding-inline-start:22px;color:#777' : ''}">${_xe(r.label)}</td><td class="num">${m(r.amt)}</td></tr>`).join('');
+  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
+  <title>قائمة الدخل من الدفاتر - ${_xe(meta.periodLabel ?? '')}</title><style>${tbCss(tenantBrand(org))}${A4_CSS}
+    .is-t { width:100%; border-collapse:collapse; font-size:11.5px; margin-top:8px }
+    .is-t td { padding:8px 10px; border-bottom:1px solid #eee }
+    .is-t td.num { text-align:left; direction:ltr; font-variant-numeric:tabular-nums; font-weight:500 }
+    .is-t tr.sub td { background:#F7F8FA; font-weight:700; border-top:1.5px solid #ddd }
+    .is-t tr.pos td { background:#eef8f2; font-weight:700; color:#2E8B62; font-size:13px; border-top:2px solid #2E8B62 }
+    .is-t tr.neg td { background:#fdeeed; font-weight:700; color:#C0392B; font-size:13px; border-top:2px solid #C0392B }
+  </style></head><body><div class="page">
+    <div class="head">
+      <div class="co">${logo ? `<img class="logo" src="${_xe(logo)}">` : MZ_LOGO_HTML}
+        <div><div class="co-n">${_xe(co.name || 'المنشأة')}</div>
+        <div class="co-m">الرقم الضريبي: ${_xe(co.taxNumber || '—')} · السجل التجاري: ${_xe(co.commercialReg || '—')}</div></div>
+      </div>
+      <div class="doc-title">قائمة الدخل من الدفاتر (${_xe(meta.periodType ?? '')})</div>
+      <div class="doc-sub">${_xe(meta.scopeLabel ?? '')} · ${_xe(meta.periodLabel ?? '')}</div>
+      <div class="doc-sub dim">المصدر: الدفاتر المحاسبية (كل القيود) · تاريخ التصدير: ${arDT(new Date())}</div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span>صافي المبيعات</span><b class="brass">${m(Y.netSales)} ر.س</b></div>
+      <div class="kpi"><span>إجمالي التكاليف</span><b class="rose">${m(0 - (Y.cogsT + Y.opexT))} ر.س</b></div>
+      <div class="kpi ${Y.net >= 0 ? 'ok' : 'bad'}"><span>صافي الربح</span><b>${m(Y.net)} ر.س</b></div>
+    </div>
+    <table class="is-t" data-glpnl-print>${body}</table>
+    <div class="sigs">
+      <div class="sig"><div class="sig-t">إعداد المحاسب</div><div class="sig-line"></div><div class="sig-ok dim">التوقيع</div></div>
+      <div class="sig"><div class="sig-t">مراجعة الإدارة المالية</div><div class="sig-line"></div><div class="sig-ok dim">التوقيع والختم</div></div>
+      <div class="sig"><div class="sig-t">اعتماد المدير العام</div><div class="sig-line"></div><div class="sig-ok dim">الاعتماد النهائي</div></div>
+    </div>
+    <div class="foot dim">قائمة استرشادية لأغراض الإدارة · ${_xe(co.name || '')} · لا تحل محل القوائم المعتمدة من المحاسب القانوني</div>
+  </div></body></html>`;
+}
+function printGlPnlA4(org, Y, meta) {
+  const w = openDocWin('width=880,height=1000');
+  if (!w) return;
+  w.document.write(glPnlHtml(org, Y, meta));
+  w.document.close();
+  setTimeout(() => { w.focus(); w.print(); }, 500);
+}
+export { glPnlRows, glPnlXRows, glPnlCsv, glPnlHtml, printGlPnlA4 };
 
 /* ================= التقارير المالية الموحّدة (يومي/شهري/سنوي) ================= */
 /* FinancialReports: نُقل إلى mods/acct/FinancialReports.jsx (تحميل كسول) */
