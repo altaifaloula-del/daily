@@ -9259,3 +9259,23 @@ test('v56.103 قائمة الدخل بفلتر الفرع بعد توزيع: ا�
   assert.equal((await t.p.locator('[data-ccshift]').innerText()).replace(/[⁦⁩]/g, ''), sh, 'نص التنبيه واحد في الشاشتين');
   assert.deepEqual(t.errs, []); await t.ctx.close();
 });
+
+/* v56.103 (قرار المالك 2026-12-04): تنبيه فرق التوزيع في التقارير المالية — من يرى b1 وحده يرى مبلغ فرعه وحده.
+   قيد مركزي 500 إلى b2 · قيد b1 فيه 70 إلى b2 ⇒ b1 −70 · b2 +570 · المركز الرئيسي −500 — أرقام وهمية */
+test('v56.103 تنبيه فرق التوزيع لمن لا يرى كل الفروع في التقارير المالية: مبلغ فرعه فقط، بلا فرع آخر ولا المركز الرئيسي', async () => {
+  const JM = [
+    { id: 'p4s', date: '2025-03-05', title: 'مبيعات', status: 'posted', branchId: 'b1', lines: [{ code: '1201', debit: 2000, credit: 0 }, { code: '4101', debit: 0, credit: 2000 }] },
+    { id: 'p4v', date: '2025-03-08', title: 'مصروف موزّع', status: 'posted', lines: [{ code: '5901', debit: 500, credit: 0, branchId: 'b2' }, { code: '1201', debit: 0, credit: 500 }] },
+    { id: 'p4x', date: '2025-03-09', title: 'مصروف الفرع موزّع', status: 'posted', branchId: 'b1', lines: [{ code: '5901', debit: 70, credit: 0, branchId: 'b2' }, { code: '1201', debit: 0, credit: 70 }] }];
+  const go = async (who) => { const o = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/' + who + '/reporting:reports');
+    await o.p.evaluate((jm) => { window.setOrg(x => ({ ...x, jeMemo: { on: true, lineCc: true } })); window.setOps(() => ({ ...window.__M.emptyOps(), journalManual: jm })); }, JM); await o.p.waitForTimeout(350);
+    await o.p.locator('button:has-text("قائمة الدخل (يومي/شهري/سنوي)")').click();
+    await o.p.locator('button:text-is("سنوي")').click(); await o.p.selectOption('select.sel:has(option[value="2025"]):visible', '2025'); await o.p.waitForTimeout(300);
+    await o.p.selectOption('select.sel:has(option[value="all"]):visible', 'b1'); await o.p.waitForTimeout(300); await o.p.click('[data-src="gl"]'); await o.p.waitForSelector('[data-glpnl]');
+    const sh = (await o.p.locator('[data-ccshift]').innerText()).replace(/[⁦⁩]/g, ''); assert.deepEqual(o.errs, []); await o.ctx.close(); return sh; };
+  const bm = await go('rm');   // المدير الإقليمي المسند إليه b1 وحده (مدير الفرع لا يملك تبويب التقارير)
+  assert.ok(bm.includes('عم قاسم طيبة −70.00'), bm);
+  assert.ok(!bm.includes('النسيم') && !bm.includes('المركز الرئيسي') && !bm.includes('570') && !bm.includes('500'), 'لا مبالغ فرع آخر: ' + bm);
+  const ad = await go('admin');
+  assert.ok(ad.includes('عم قاسم طيبة −70.00') && ad.includes('عم قاسم النسيم +570.00') && ad.includes('المركز الرئيسي −500.00'), ad);
+});

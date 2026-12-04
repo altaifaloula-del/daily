@@ -97,7 +97,7 @@ test('التوافق الرجعي: بلا مراكز على السطور (الم
   }
 });
 
-test('«كل الفروع» لا يتغير بعد التوزيع، وفترة بلا حركة فارغة', () => {
+test('«كل الفروع» لا يتغير بعد التوزيع (بلا قيد إقفال في الفترة)، وفترة بلا حركة فارغة', () => {
   const A = E.buildAccounting(org0({ jeMemo: { on: true, lineCc: true } }), auditOps());
   assert.deepEqual(core(E.glPnlOf(A, { ...P })), core(oldGl(A, { ...P })));
   assert.deepEqual(core(E.glPnlOf(A, { ...P, bf: '' })), core(oldGl(A, { ...P, bf: '' })));
@@ -115,11 +115,38 @@ test('الطباعة وExcel وCSV من المصدر نفسه: صافي الرب
   assert.ok(html.includes('(800.00)'), 'المطبوع: السالب بين قوسين'); assert.ok(!html.includes('(300.00)</bdi>'), 'لا يظهر الرقم القديم −300 صافيًا');
 });
 
-test('قيد الإقفال السنوي: بفلتر الفرع كتبويب المحاسبة (مستثنى)، و«كل الفروع» كما كان', () => {
+/* قرار المالك 2026-12-04 (2): قائمة الدخل من الدفاتر تستثني قيد الإقفال السنوي لكل الفلاتر ومنها «كل الفروع» — كتبويب المحاسبة.
+   الإقفال بتاريخ 2026-11-30 يُصفّر: 4101 (2,000) و4103 (50) و5101 (300) و5901 (500) ويرحّل 1,150 إلى 3201.
+   قبل القرار: «كل الفروع» لشهر نوفمبر = 0 (القيد يمحو الإيراد والمصروف). بعده: 1,150 كما في التبويب. */
+test('قيد الإقفال السنوي مستثنى من قائمة الدخل لكل الفلاتر: «كل الفروع» 1,150 (كان 0) = تبويب المحاسبة، وacctActivity بلا تغيير', () => {
   const org = org0({ jeMemo: { on: true, lineCc: true }, yearEnd: { enabled: true, closeDate: '2026-11-30' } });
   const A = E.buildAccounting(org, auditOps());
-  assert.ok(A.entries.some(e => e.closing), 'قيد الإقفال موجود');
-  for (const bf of ['b1', 'b2', 'central']) assert.deepEqual(core(E.glPnlOf(A, { ...P, bf })), core(tabPl(A, bf)), bf);
+  const cl = A.entries.filter(e => e.closing); assert.equal(cl.length, 1, 'قيد إقفال واحد');
+  assert.deepEqual(cl[0].lines.filter(l => l.code === '3201').map(l => [l.debit, l.credit]), [[0, 1150]], 'الربح المدوّر 1,150');
+  for (const bf of ['', 'b1', 'b2', 'central']) assert.deepEqual(core(E.glPnlOf(A, { ...P, bf })), core(tabPl(A, bf)), 'التقارير = التبويب — ' + (bf || 'كل الفروع'));
+  const all = E.glPnlOf(A, { ...P });
+  assert.equal(all.netSales, 1950); assert.equal(all.net, 1150); assert.equal(all._any, true);
   assert.equal(E.glPnlOf(A, { ...P, bf: 'b2' }).net, -800); assert.equal(E.glPnlOf(A, { ...P, bf: 'b1' }).net, 1950); assert.equal(E.glPnlOf(A, { ...P, bf: 'central' }).net, 0);
-  assert.deepEqual(core(E.glPnlOf(A, { ...P })), core(oldGl(A, { ...P })), 'كل الفروع: بلا أي تغيير عن السابق');
+  // الحساب السابق كان يُظهر صفرًا لكل الفروع في فترة تحوي تاريخ الإقفال
+  assert.equal(oldGl(A, { ...P }).net, 0); assert.equal(oldGl(A, { ...P }).netSales, 0);
+  // حركة الحسابات والميزان كما هما: يشملان قيد الإقفال ويتوازنان
+  const T = E.acctActivity(A, { ...P }); assert.equal(T.balanced, true);
+  const r = (c) => T.rows.find(x => x.code === c);
+  assert.deepEqual([r('4101').debit, r('4101').credit, r('4101').close], [2000, 2000, 0]); assert.equal(r('3201').close, 1150);
+  // فترة بلا تاريخ الإقفال: لا فرق عن السابق
+  const Q = { from: '2026-11-01', to: '2026-11-29' }; assert.deepEqual(core(E.glPnlOf(A, { ...Q })), core(oldGl(A, { ...Q })));
+});
+
+/* قرار المالك 2026-12-04 (1): من لا يرى كل الفروع يرى في تنبيه فرق التوزيع مبالغ فروعه فقط.
+   القيد المركزي: 500 إلى b2 · وقيد b1: 70 إلى b2 ⇒ b1 −70 · b2 +570 · المركز الرئيسي −500 */
+test('تنبيه فرق التوزيع لمستخدم الفرع: مبالغ فرعه فقط — لا فرع آخر ولا المركز الرئيسي', () => {
+  const ops = auditOps(); ops.journalManual.push(man('x1', 'b1', [{ code: '5901', debit: 70, credit: 0, branchId: 'b2' }, { code: '1201', debit: 0, credit: 70 }]));
+  const S = E.glPnlOf(E.buildAccounting(org0({ jeMemo: { on: true, lineCc: true } }), ops), { ...P, bf: 'b1' }).shift;
+  assert.deepEqual(S, { b2: { rev: 0, exp: 570 }, '': { rev: 0, exp: -500 }, b1: { rev: 0, exp: -70 } });
+  assert.deepEqual(E.ccShiftFor(S, null), S, 'من يرى كل الفروع: التنبيه كاملًا');
+  assert.deepEqual(E.ccShiftFor(S, ['b1']), { b1: { rev: 0, exp: -70 } });
+  assert.deepEqual(E.ccShiftFor(S, ['b2']), { b2: { rev: 0, exp: 570 } });
+  assert.deepEqual(E.ccShiftFor(S, []), {}, 'بلا فروع: لا شيء');
+  assert.deepEqual(E.ccShiftFor(S, ['']), {}, 'المعرّف الفارغ لا يكشف المركز الرئيسي');
+  assert.deepEqual(E.ccShiftFor(null, ['b1']), {});
 });

@@ -17739,19 +17739,23 @@ function glPnlHtml(org, Y, meta) {
     <div class="foot dim">قائمة استرشادية لأغراض الإدارة · ${_xe(co.name || '')} · لا تحل محل القوائم المعتمدة من المحاسب القانوني</div>
   </div></body></html>`;
 }
-/** v56.103 (قرار المالك 2026-12-04) — قائمة الدخل «من الدفاتر» في التقارير المالية: تخطيط isLayout لحركة الفترة.
-   • كل الفروع (bf فارغ): حركة الحسابات acctActivity كما كانت حرفيًا.
-   • فرع أو 'central': بمركز السطر عبر plAggOf — الدالة نفسها التي يستعملها تبويب المحاسبة (وبلا قيد الإقفال السنوي مثله)،
-     فتطابق القائمتان للفرع نفسه. بلا مراكز صريحة على السطور = الأرقام السابقة حرفيًا.
-   shift = فرق التوزيع لكل مركز (ccShiftOf، §6.4) لقيود الفترة كلها بلا قيد الإقفال — كما في تنبيه تبويب المحاسبة. */
+/** v56.103 (قرارات المالك 2026-12-04) — قائمة الدخل «من الدفاتر» في التقارير المالية: تخطيط isLayout لحركة الفترة، بالدالة نفسها التي
+   يستعملها تبويب المحاسبة (plAggOf) وبلا قيد الإقفال السنوي مثله — لكل الفلاتر ومنها «كل الفروع» — فتتطابق القائمتان.
+   بفلتر فرع أو 'central': بمركز السطر. بلا مراكز صريحة على السطور وبلا قيد إقفال في الفترة = الأرقام السابقة حرفيًا.
+   (acctActivity نفسها بلا تغيير: الميزان وحركة الحسابات يشملان قيد الإقفال كما كانا.)
+   shift = فرق التوزيع لكل مركز (ccShiftOf، §6.4) لقيود الفترة كلها — كما في تنبيه تبويب المحاسبة. */
 function glPnlOf(A, opts = {}) {
   const from = opts.from || '', to = opts.to || '', bf = opts.bf || '', acs = (A && A.accounts) || [], mv = {};
   const kd = {}; acs.forEach(a => { kd[a.code] = a.kind; }); const kindOf = (c) => kd[c];
   const ents = ((A && A.entries) || []).filter(e => { const d = String(e.date || ''); return (!from || d >= from) && (!to || d <= to) && !e.closing; });
-  if (!bf) acctActivity(A, { from, to }).rows.forEach(r => { mv[r.code] = glNat(r.kind) * (r.debit - r.credit); });
-  else { const m = plAggOf(ents, kindOf, bf); acs.forEach(a => { const x = m[a.code]; if (x) mv[a.code] = glNat(a.kind) * (glR(x.debit) - glR(x.credit)); }); }
+  const m = plAggOf(ents, kindOf, bf); acs.forEach(a => { const x = m[a.code]; if (x) mv[a.code] = glNat(a.kind) * (glR(x.debit) - glR(x.credit)); });
   const Y = isLayout(acs, a => mv[a.code] || 0); Y._any = Object.values(mv).some(v => Math.abs(v) > 0.004); Y.shift = ccShiftOf(ents, kindOf);
   return Y;
+}
+/** تنبيه فرق التوزيع لمن لا يرى كل الفروع (قرار المالك 2026-12-04): مبالغ فروعه فقط — لا فرع آخر ولا المركز الرئيسي. ids = null ⇒ الكل */
+function ccShiftFor(shift, ids) {
+  const S = shift || {}; if (ids == null) return S; const ok = new Set((ids || []).map(String).filter(Boolean));
+  return Object.fromEntries(Object.entries(S).filter(([k]) => ok.has(k)));
 }
 function printGlPnlA4(org, Y, meta) {
   const w = openDocWin('width=880,height=1000');
@@ -17760,7 +17764,7 @@ function printGlPnlA4(org, Y, meta) {
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 500);
 }
-export { glPnlRows, glPnlXRows, glPnlCsv, glPnlHtml, printGlPnlA4, glPnlOf };
+export { glPnlRows, glPnlXRows, glPnlCsv, glPnlHtml, printGlPnlA4, glPnlOf, ccShiftFor };
 
 /* ================= التقارير المالية الموحّدة (يومي/شهري/سنوي) ================= */
 /* FinancialReports: نُقل إلى mods/acct/FinancialReports.jsx (تحميل كسول) */

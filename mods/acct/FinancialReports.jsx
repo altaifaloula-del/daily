@@ -5,7 +5,7 @@ import { Kpi, NUM_FACE, arDate, computeIncome, exportExcel, money, openDocWin, p
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
-import { glPnlXRows, glPnlCsv, printGlPnlA4, glPnlOf } from '../../App.jsx';   // إصلاح الفحص A-4/A-5: صفوف قائمة الدفاتر الموحدة للشاشة والتصدير
+import { glPnlXRows, glPnlCsv, printGlPnlA4, glPnlOf, ccShiftFor } from '../../App.jsx';   // إصلاح الفحص A-4/A-5: صفوف قائمة الدفاتر الموحدة للشاشة والتصدير
 import { CcShiftNote } from './CcShiftNote.jsx';   // v56.103 تنبيه فرق التوزيع المشترك مع تبويب المحاسبة
 
 export function FinancialReports({ org, ops, myBranches, scoped, say }) {
@@ -31,12 +31,12 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
   const allBr = myBranches.length >= (org.branches || []).length;
   const glOk = bid !== 'all' || allBr;
   /* v56.103 (قرار المالك 2026-12-04): بفلتر الفرع تتبع القائمة مركز السطر عبر glPnlOf — الدالة نفسها التي يحسب بها تبويب المحاسبة
-     قائمة دخله (plAggOf)، فتتطابق القائمتان للفرع نفسه. «كل الفروع» والبيانات بلا مراكز سطور كما كانت حرفيًا. */
+     قائمة دخله (plAggOf)، فتتطابق القائمتان للفرع نفسه. وقيد الإقفال السنوي مستثنى لكل الفلاتر كالتبويب. البيانات بلا مراكز سطور وبلا قيد إقفال في الفترة كما كانت حرفيًا. */
   const gl = useMemo(() => { if (!glOk) return null; try {
     return glPnlOf(buildAccounting(org, ops), { from: range.from, to: range.to, bf: bid === 'all' ? '' : bid }); } catch { return null; } },
     [org, ops, glOk, bid, range.from, range.to]);
-  // تنبيه فرق التوزيع (§6.4) كما في تبويب المحاسبة — ومن لا يرى كل الفروع يرى فروعه وحدها
-  const glShift = useMemo(() => { const S = (gl && gl.shift) || {}; if (allBr) return S; const ok = new Set(myBranches.map(b => b.id)); return Object.fromEntries(Object.entries(S).filter(([k]) => ok.has(k))); }, [gl, allBr, myBranches]);
+  // تنبيه فرق التوزيع (§6.4) كما في تبويب المحاسبة — ومن لا يرى كل الفروع يرى مبالغ فروعه وحدها (قرار المالك 2026-12-04)
+  const glShift = useMemo(() => ccShiftFor(gl && gl.shift, allBr ? null : myBranches.map(b => b.id)), [gl, allBr, myBranches]);
   const useGl = !!gl && (src ? src === 'gl' : (data.n === 0 && gl._any));
   const m = (n) => money(n);
   const scopeLabel = bid === 'all' ? 'كل الفروع' : (branches[0]?.name || '');
