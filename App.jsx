@@ -3323,13 +3323,23 @@ function ccShiftOf(entries, kindOf) {
 }
 /** فرع السطر لتقارير الربح والخسارة (§6.2، ش3): الإيراد والمصروف بفرع السطر، وغيرهما بفرع القيد */
 const lnCcPL = (e, l, kind) => (kind === 'rev' || kind === 'exp') ? lnCc(e, l) : String((e && e.branchId) || '');
+/** v56.103 (قرار المالك 2026-12-04) — تجميع قائمة الدخل بفلتر الفرع (§6.2)، مصدر واحد لتبويب المحاسبة والتقارير المالية:
+   code → {debit, credit} للسطور التي مركزها (lnCcPL: الإيراد والمصروف بفرع السطر، وغيرهما بفرع القيد) = الفلتر.
+   bf: '' = كل الفروع (كل السطور) · 'central' = المركز الرئيسي · معرّف فرع. بلا مراكز صريحة على السطور = فلتر القيد حرفيًا. */
+function plAggOf(entries, kindOf, bf) {
+  const f = String(bf || ''), m = {};
+  (entries || []).forEach(e => (e.lines || []).forEach(l => {
+    if (f) { const c = lnCcPL(e, l, kindOf(l.code)); if (f === CC_HQ ? c : c !== f) return; }
+    const a = m[l.code] || (m[l.code] = { debit: 0, credit: 0 }); a.debit += Number(l.debit) || 0; a.credit += Number(l.credit) || 0; }));
+  return m;
+}
 /** الفعلي للموازنة (§6.2، ش3): مدين−دائن لكل حساب في الشهر، بلا قيد الإقفال السنوي، ومع الفرع بفرع السطر (bf: undefined = الكل، '' = المركز الرئيسي) */
 function budActualOf(A, ym, bf) {
   const M = {}; ((A && A.entries) || []).forEach(e => { if (e.closing || String(e.date || '').slice(0, 7) !== ym) return;
     (e.lines || []).forEach(l => { if (bf !== undefined && lnCc(e, l) !== String(bf || '')) return; M[l.code] = (M[l.code] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0); }); });
   return M;
 }
-export { CC_HQ, CC_EXCL, ccExcluded, jeMemoOf, lnCc, jeDesc, ccKey, memoClean, piiMask, memoFix, jeEffLines, jeRevLines, ccInherit, ccAggOf, ccShiftOf, lnCcPL, budActualOf };
+export { CC_HQ, CC_EXCL, ccExcluded, jeMemoOf, lnCc, jeDesc, ccKey, memoClean, piiMask, memoFix, jeEffLines, jeRevLines, ccInherit, ccAggOf, ccShiftOf, lnCcPL, plAggOf, budActualOf };
 
 function buildAccounting(org, ops) {
   ops = fiLive(acctSafeOps(ops));   // v56.79 (O1): الملغى (status void) لا يدخل الدفاتر — بلا ملغى المرجع نفسه
@@ -17729,6 +17739,20 @@ function glPnlHtml(org, Y, meta) {
     <div class="foot dim">قائمة استرشادية لأغراض الإدارة · ${_xe(co.name || '')} · لا تحل محل القوائم المعتمدة من المحاسب القانوني</div>
   </div></body></html>`;
 }
+/** v56.103 (قرار المالك 2026-12-04) — قائمة الدخل «من الدفاتر» في التقارير المالية: تخطيط isLayout لحركة الفترة.
+   • كل الفروع (bf فارغ): حركة الحسابات acctActivity كما كانت حرفيًا.
+   • فرع أو 'central': بمركز السطر عبر plAggOf — الدالة نفسها التي يستعملها تبويب المحاسبة (وبلا قيد الإقفال السنوي مثله)،
+     فتطابق القائمتان للفرع نفسه. بلا مراكز صريحة على السطور = الأرقام السابقة حرفيًا.
+   shift = فرق التوزيع لكل مركز (ccShiftOf، §6.4) لقيود الفترة كلها بلا قيد الإقفال — كما في تنبيه تبويب المحاسبة. */
+function glPnlOf(A, opts = {}) {
+  const from = opts.from || '', to = opts.to || '', bf = opts.bf || '', acs = (A && A.accounts) || [], mv = {};
+  const kd = {}; acs.forEach(a => { kd[a.code] = a.kind; }); const kindOf = (c) => kd[c];
+  const ents = ((A && A.entries) || []).filter(e => { const d = String(e.date || ''); return (!from || d >= from) && (!to || d <= to) && !e.closing; });
+  if (!bf) acctActivity(A, { from, to }).rows.forEach(r => { mv[r.code] = glNat(r.kind) * (r.debit - r.credit); });
+  else { const m = plAggOf(ents, kindOf, bf); acs.forEach(a => { const x = m[a.code]; if (x) mv[a.code] = glNat(a.kind) * (glR(x.debit) - glR(x.credit)); }); }
+  const Y = isLayout(acs, a => mv[a.code] || 0); Y._any = Object.values(mv).some(v => Math.abs(v) > 0.004); Y.shift = ccShiftOf(ents, kindOf);
+  return Y;
+}
 function printGlPnlA4(org, Y, meta) {
   const w = openDocWin('width=880,height=1000');
   if (!w) return;
@@ -17736,7 +17760,7 @@ function printGlPnlA4(org, Y, meta) {
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 500);
 }
-export { glPnlRows, glPnlXRows, glPnlCsv, glPnlHtml, printGlPnlA4 };
+export { glPnlRows, glPnlXRows, glPnlCsv, glPnlHtml, printGlPnlA4, glPnlOf };
 
 /* ================= التقارير المالية الموحّدة (يومي/شهري/سنوي) ================= */
 /* FinancialReports: نُقل إلى mods/acct/FinancialReports.jsx (تحميل كسول) */

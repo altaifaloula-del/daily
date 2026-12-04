@@ -1,11 +1,12 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo } from 'react';
 import { FileText, Download, FileBarChart, Receipt, TrendingUp, TrendingDown, Wallet } from 'lucide-react';
-import { Kpi, NUM_FACE, arDate, computeIncome, exportExcel, money, openDocWin, printIncomeA4, sum, today, buildAccounting, acctActivity, isLayout, DocLink } from '../../App.jsx';
+import { Kpi, NUM_FACE, arDate, computeIncome, exportExcel, money, openDocWin, printIncomeA4, sum, today, buildAccounting, DocLink } from '../../App.jsx';
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
-import { glPnlXRows, glPnlCsv, printGlPnlA4 } from '../../App.jsx';   // إصلاح الفحص A-4/A-5: صفوف قائمة الدفاتر الموحدة للشاشة والتصدير
+import { glPnlXRows, glPnlCsv, printGlPnlA4, glPnlOf } from '../../App.jsx';   // إصلاح الفحص A-4/A-5: صفوف قائمة الدفاتر الموحدة للشاشة والتصدير
+import { CcShiftNote } from './CcShiftNote.jsx';   // v56.103 تنبيه فرق التوزيع المشترك مع تبويب المحاسبة
 
 export function FinancialReports({ org, ops, myBranches, scoped, say }) {
   const [period, setPeriod] = useState('monthly');
@@ -29,11 +30,13 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
   const [src, setSrc] = useState('');
   const allBr = myBranches.length >= (org.branches || []).length;
   const glOk = bid !== 'all' || allBr;
+  /* v56.103 (قرار المالك 2026-12-04): بفلتر الفرع تتبع القائمة مركز السطر عبر glPnlOf — الدالة نفسها التي يحسب بها تبويب المحاسبة
+     قائمة دخله (plAggOf)، فتتطابق القائمتان للفرع نفسه. «كل الفروع» والبيانات بلا مراكز سطور كما كانت حرفيًا. */
   const gl = useMemo(() => { if (!glOk) return null; try {
-    const A = buildAccounting(org, ops); const T = acctActivity(A, { from: range.from, to: range.to, bf: bid === 'all' ? '' : bid }); const mv = {};
-    T.rows.forEach(r => { const n = (r.kind === 'asset' || r.kind === 'exp') ? 1 : -1; mv[r.code] = n * (r.debit - r.credit); });
-    const Y = isLayout(A.accounts, a => mv[a.code] || 0); Y._any = Object.values(mv).some(v => Math.abs(v) > 0.004); return Y; } catch { return null; } },
+    return glPnlOf(buildAccounting(org, ops), { from: range.from, to: range.to, bf: bid === 'all' ? '' : bid }); } catch { return null; } },
     [org, ops, glOk, bid, range.from, range.to]);
+  // تنبيه فرق التوزيع (§6.4) كما في تبويب المحاسبة — ومن لا يرى كل الفروع يرى فروعه وحدها
+  const glShift = useMemo(() => { const S = (gl && gl.shift) || {}; if (allBr) return S; const ok = new Set(myBranches.map(b => b.id)); return Object.fromEntries(Object.entries(S).filter(([k]) => ok.has(k))); }, [gl, allBr, myBranches]);
   const useGl = !!gl && (src ? src === 'gl' : (data.n === 0 && gl._any));
   const m = (n) => money(n);
   const scopeLabel = bid === 'all' ? 'كل الفروع' : (branches[0]?.name || '');
@@ -201,6 +204,7 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
         <button className={'btn sm ' + (useGl ? 'pri' : 'gh')} data-src="gl" disabled={!glOk} title={glOk ? '' : 'اختر فرعًا — الدفاتر لكل الفروع لمن يرى كل الفروع'} onClick={() => setSrc('gl')}>الدفاتر المحاسبية (كل القيود)</button>
         {useGl && !src && <span className="hint" data-pnlauto>لا إغلاقات يومية في الفترة — عُرضت القائمة من الدفاتر المحاسبية تلقائيًا</span>}
       </div>
+      {useGl && <CcShiftNote shift={glShift} branches={org.branches} />}
       {useGl ? <GlPnl Y={gl} range={range} scopeLabel={scopeLabel} L={L} bf={bid === 'all' ? '' : bid} xls={glXlsx} /> : <>
       <div className="grid g3">
         <Kpi label="صافي الإيراد" value={money(data.netRevenue)} sub={`${data.n} إغلاق`} icon={TrendingUp} color="#D9A83E" />

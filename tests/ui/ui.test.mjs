@@ -9220,3 +9220,42 @@ test('v56.98 مراجعة التصميم: أطراف القيد في واجهة 
     assert.deepEqual(errs, []); await ctx.close(); }
   assert.deepEqual(bad, [], bad.join('\n'));
 });
+
+/* ===== v56.103 — توحيد قائمة الدخل بفلتر الفرع (قرار المالك 2026-12-04): «التقارير المالية ← من الدفاتر» تتبع مركز السطر كتبويب المحاسبة — أرقام وهمية =====
+   مبيعات 2,000 (b1) · خصم مسموح به 50 (4103 مدين، b1) · مصروف 300 (b2) · قيد مصروف 500 على المركز الرئيسي وسطره موزّع إلى b2
+   ⇒ b1 = 1,950 · b2 = −800 (كان −300 في التقارير المالية) · الإجمالي 1,150 */
+test('v56.103 قائمة الدخل بفلتر الفرع بعد توزيع: التقارير المالية (من الدفاتر) وتبويب المحاسبة تعرضان الرقم نفسه للفرع نفسه، مع تنبيه فرق التوزيع', async () => {
+  const JM = [
+    { id: 'p3s', date: '2025-03-05', title: 'مبيعات', status: 'posted', branchId: 'b1', lines: [{ code: '1201', debit: 2000, credit: 0 }, { code: '4101', debit: 0, credit: 2000 }] },
+    { id: 'p3d', date: '2025-03-06', title: 'خصم مسموح به', status: 'posted', branchId: 'b1', lines: [{ code: '4103', debit: 50, credit: 0 }, { code: '1201', debit: 0, credit: 50 }] },
+    { id: 'p3r', date: '2025-03-07', title: 'مصروف الفرع', status: 'posted', branchId: 'b2', lines: [{ code: '5198', debit: 300, credit: 0 }, { code: '1201', debit: 0, credit: 300 }] },
+    { id: 'p3v', date: '2025-03-08', title: 'مصروف موزّع', status: 'posted', lines: [{ code: '5901', debit: 500, credit: 0, branchId: 'b2' }, { code: '1201', debit: 0, credit: 500 }] }];
+  const num = (t) => { const s = String(t).replace(/[⁦-⁩‎‏,\s]/g, ''); const m = s.match(/\(?[-−]?\d+(\.\d+)?\)?/); if (!m) return NaN; const v = parseFloat(m[0].replace(/[()−-]/g, '')); return /[(−-]/.test(m[0]) ? -v : v; };
+  const seed = async (p) => { await p.evaluate((jm) => { window.setOrg(o => ({ ...o, jeMemo: { on: true, lineCc: true } })); window.setOps(() => ({ ...window.__M.emptyOps(), journalManual: jm })); }, JM); await p.waitForTimeout(350); };
+  // 1) التقارير المالية ← قائمة الدخل من الدفاتر
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
+  await seed(p);
+  await p.locator('button:has-text("قائمة الدخل (يومي/شهري/سنوي)")').click();
+  await p.locator('button:text-is("سنوي")').click(); await p.selectOption('select.sel:has(option[value="2025"]):visible', '2025'); await p.waitForTimeout(300);
+  const frNet = async (b) => { await p.selectOption('select.sel:has(option[value="all"]):visible', b); await p.waitForTimeout(300); await p.click('[data-src="gl"]'); await p.waitForSelector('[data-glpnl]');
+    return num(await p.locator('.card .row:has-text("صافي الربح") .num').last().innerText()); };
+  const fr = { all: await frNet('all'), b1: await frNet('b1'), b2: await frNet('b2') };
+  assert.deepEqual(fr, { all: 1150, b1: 1950, b2: -800 }, 'التقارير المالية: بمركز السطر');
+  const sh = (await p.locator('[data-ccshift]').innerText()).replace(/[⁦⁩]/g, '');
+  assert.ok(sh.includes('قيود موزّعة على أكثر من مركز') && sh.includes('المصروفات:') && sh.includes('عم قاسم النسيم +500.00') && sh.includes('المركز الرئيسي −500.00'), sh);
+  // التصدير من المصدر نفسه
+  const [dc] = await Promise.all([p.waitForEvent('download'), p.click('[data-fr-csv]')]);
+  const csv = fs.readFileSync(await dc.path(), 'utf8'); assert.match(csv, /\nصافي الربح,-800\s*$/); assert.match(csv, /\n {2}5901 [^\n]*,-500\n/);
+  await p.click('[data-fr-print]'); await p.waitForSelector('.mz-docv iframe');
+  assert.match(await p.evaluate(() => document.querySelector('.mz-docv iframe').srcdoc || ''), /صافي الربح<\/td><td class="num">\(800\.00\)<\/td>/);
+  assert.deepEqual(errs, []); await ctx.close();
+  // 2) تبويب المحاسبة ← قائمة الدخل بالفلتر نفسه
+  const t = await jmOpen({ viewport: { width: 1440, height: 1100 } }, { view: 'fs' }); await seed(t.p);
+  const tabNet = async (b) => { await t.p.selectOption('select.sel:has(option[value="central"]):visible', b); await t.p.waitForTimeout(300); return num(await t.p.locator('.is-kpis > div').nth(2).locator('b').innerText()); };
+  const tab = { all: await tabNet(''), b1: await tabNet('b1'), b2: await tabNet('b2') };
+  assert.deepEqual(tab, fr, 'القائمتان متطابقتان لكل فلتر');
+  assert.equal(await tabNet('central'), 0, 'المركز الرئيسي: سطر المصروف خرج منه');
+  assert.equal(await t.p.locator('[data-ccshift]').count(), 1, 'التنبيه نفسه في تبويب المحاسبة');
+  assert.equal((await t.p.locator('[data-ccshift]').innerText()).replace(/[⁦⁩]/g, ''), sh, 'نص التنبيه واحد في الشاشتين');
+  assert.deepEqual(t.errs, []); await t.ctx.close();
+});

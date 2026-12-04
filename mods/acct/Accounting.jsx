@@ -42,7 +42,8 @@ import { shellApp } from '../../ui-shell.js';   // v56.92 «واجهة العم�
 import { AcctTopMenu } from '../shell/ShellHub.jsx';
 import { JeApp } from '../shell/JeApp.jsx';
 import { roleHasTab } from '../../App.jsx';
-import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
+import { plAggOf, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
+import { CcShiftNote } from './CcShiftNote.jsx';   // v56.103
 import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';   // v56.98 واجهة المرحلة 1 (org.jeMemo، معطّل افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctIntent, pulse, shellNav }) {
@@ -187,8 +188,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   // v56.98 (§6.2): قائمة الدخل بفلتر الفرع تجمع السطور — الإيراد والمصروف بفرع السطر (lnCc)، وغيرهما بفرع القيد. القديم = فلتر القيد حرفيًا
   const accKind = {}; A.accounts.forEach(a => { accKind[a.code] = a.kind; });
   const ccPL = (code) => accKind[code] === 'rev' || accKind[code] === 'exp';   // v56.98 (قرار المالك 2026-12-02): مركز السطر للإيراد والمصروف وحدهما
-  const plLnOk = (e, l) => { const c = lnCcPL(e, l, accKind[l.code]); return bf === 'central' ? !c : c === bf; };
-  const aggPL = (ents) => { const m = {}; ents.forEach(e => e.lines.forEach(l => { if (!plLnOk(e, l)) return; const a = m[l.code] || (m[l.code] = { debit: 0, credit: 0 }); a.debit += l.debit; a.credit += l.credit; })); return m; };
+  const aggPL = (ents) => plAggOf(ents, (c) => accKind[c], bf);   // v56.103: الدالة المشتركة مع «التقارير المالية ← قائمة الدخل من الدفاتر» (قرار المالك 2026-12-04)
   const isAgg = bf ? aggPL(fsEntries) : aggOf(fsEntries);
   const bfLabel = !bf ? '' : bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || '');
   const revP = sum(A.accounts.filter(a => a.kind === 'rev'), a => balOf(a, isAgg));
@@ -891,11 +891,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const ccShiftTxt = (() => { const ks = Object.keys(ccShift); if (!ks.length) return '';
     const sg = (v) => '\u2066' + (v < 0 ? '−' : '+') + money(Math.abs(v)) + '\u2069'; const seg = (kd, lb) => { const xs = ks.filter(b => Math.abs(ccShift[b][kd]) >= 0.005); return xs.length ? lb + ': ' + xs.map(b => brNm(b) + ' ' + sg(ccShift[b][kd])).join('، ') : ''; };
     return [seg('rev', 'الإيرادات'), seg('exp', 'المصروفات')].filter(Boolean).join(' · '); })();
-  const ccShiftNote = ccShiftTxt ? <div className="card" data-ccshift style={{ padding: '8px 12px', fontSize: 12, borderInlineStart: '3px solid var(--amber)', color: 'var(--amber)' }}>
-    <span>قيود موزّعة على أكثر من مركز —</span>{' '}
-    {[['rev', 'الإيرادات'], ['exp', 'المصروفات']].filter(([kd]) => Object.keys(ccShift).some(b => Math.abs(ccShift[b][kd]) >= 0.005)).map(([kd, lb], si) => { const xs = Object.keys(ccShift).filter(b => Math.abs(ccShift[b][kd]) >= 0.005);
-      return <span key={kd} data-ccshift-k={kd}>{si ? ' · ' : ''}<span>{lb}</span>{': '}{xs.map((b, i) => <React.Fragment key={b}>{i ? (isEn() ? ', ' : '، ') : ''}<bdi>{brNm(b)}</bdi>{' '}<bdi dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }} data-ccshift-v={b}>{(ccShift[b][kd] < 0 ? '−' : '+') + money(Math.abs(ccShift[b][kd]))}</bdi></React.Fragment>)}</span>; })}
-    <span data-ccshift-sep>.</span>{' '}<span>الميزان بفرع القيد، وقائمة الدخل ومراكز التكلفة بفرع السطر.</span></div> : null;   // أجزاء نصية مستقلة (ترجمة بالقاموس) والمبلغ بإشارته معزول LTR
+  const ccShiftNote = <CcShiftNote shift={ccShift} branches={org.branches} />;   // v56.103: المكوّن المشترك مع التقارير المالية (النص نفسه)
   const ccVal = (a, cid) => {
     const x = (ccAgg[a.code] || {})[cid] || { debit: 0, credit: 0 };
     return Math.round(((a.kind === 'asset' || a.kind === 'exp') ? x.debit - x.credit : x.credit - x.debit) * 100) / 100;
