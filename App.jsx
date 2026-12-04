@@ -742,21 +742,45 @@ const periodLocked = (org, dateStr) => {
 /* v29.5 — حارس مركزي للإقفال: بصمة قيود الأشهر المقفلة قبل الحفظ وبعده. أي اختلاف (من أي شاشة أو إعداد:
    تعديل إغلاق، ربط بنك فرع، تغيير تصنيف، قيد يدوي…) يُرفض — كما في أي نظام محاسبي. الحد = الأدنى بين القفل قبل وبعد،
    فإجراء الفتح الموثّق نفسه (الذي يخفّض القفل) لا يُمنع. */
-function lockedLedgerSig(org, ops, lt) {
+/** جزءا البصمة: [القيود، تبويب الحسابات] — ليُعرف سبب الرفض (قيد تغيّر أم تبويب حساب) */
+function lockedLedgerParts(org, ops, lt) {
   try {
-    return buildAccounting(org || {}, ops || {}).entries
-      .filter(e => e.date && String(e.date).slice(0, 7) <= lt)
-      .map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
+    const A = buildAccounting(org || {}, ops || {});
+    const es = A.entries.filter(e => e.date && String(e.date).slice(0, 7) <= lt);
+    /* إصلاح الفحص A-3: القيود وحدها لا تكفي — نوع الحساب (أصل/خصم/ملكية/إيراد/مصروف) وموضع المصروف في قائمة الدخل
+       (تكلفة مبيعات أم تشغيل: isCogsAcc) يحددان قوائم الشهر المقفل. تُضاف للبصمة للحسابات التي لها حركة حتى الشهر المقفل فقط،
+       وبالموضع «الفعلي» لا بالحقل الخام: تصنيف حساب بما هو عليه أصلًا لا يُعدّ تغييرًا. البصمة لا تُخزَّن — طرفا المقارنة
+       يُحسبان بالصيغة نفسها في الحفظ نفسه، فلا يُعدّ شهر مقفل «متغيّرًا» بالترقية.
+       وعلامة «نقد وما في حكمه» الفعلية (a.cash كما تقرؤها قائمة التدفقات النقدية: الخزائن والبنوك وبنك الفرع المربوط والحساب
+       المخصّص الموسوم) بالمبدأ نفسه: تغييرها لحساب له حركة مقفلة يبدّل قائمة التدفقات للشهر المقفل. */
+    const ix = {}; A.accounts.forEach(a => { ix[a.code] = a; });
+    const used = new Set(); es.forEach(e => e.lines.forEach(l => used.add(String(l.code))));
+    const accSig = [...used].sort().map(c => { const a = ix[c]; return '#' + c + '=' + (a ? a.kind + (a.kind === 'exp' ? (isCogsAcc(a) ? '/cogs' : '/opex') : '') + (a.cash ? '/cash' : '') : '?'); });
+    const sig = es.map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
       .sort().join('\n');
+    return [sig, accSig.join('\n')];
   } catch (e) { console.warn('lockedLedgerSig', e); return null; }
 }
-function lockedLedgerChanged(orgA, opsA, orgB, opsB) {
+function lockedLedgerSig(org, ops, lt) { const p = lockedLedgerParts(org, ops, lt); return p && (p[1] ? p[0] + '\n' + p[1] : p[0]); }
+/** سبب الرفض: 'entries' قيد في شهر مقفل تغيّر · 'accounts' القيود كما هي وتبويب حساب له حركة مقفلة تغيّر (نوع/موضع/نقد) · '' لا تغيير */
+function lockedLedgerWhy(orgA, opsA, orgB, opsB) {
   const a = lockedThru(orgA), b = lockedThru(orgB);
-  if (!a || !b) return false;
+  if (!a || !b) return '';
   const lt = a < b ? a : b;
-  const x = lockedLedgerSig(orgA, opsA, lt), y = lockedLedgerSig(orgB, opsB, lt);
-  return x !== null && y !== null && x !== y;
+  const x = lockedLedgerParts(orgA, opsA, lt), y = lockedLedgerParts(orgB, opsB, lt);
+  if (x === null || y === null) return '';
+  return x[0] !== y[0] ? 'entries' : x[1] !== y[1] ? 'accounts' : '';
 }
+const LOCK_ACC_MSG = 'لم يُحفظ: هذا التعديل يغيّر تبويب حساب له حركة في شهر مقفل محاسبيًا 🔒 — افتح الشهر أولًا من المحاسبة ← الإقفال';
+export { lockedLedgerWhy, LOCK_ACC_MSG };
+function lockedLedgerChanged(orgA, opsA, orgB, opsB) { return !!lockedLedgerWhy(orgA, opsA, orgB, opsB); }
+/* حفظ حساب مخصّص في الدليل (إضافة أو تعديل): التعديل يُبقي حقول الحساب القائمة كما هي (cash، mizanBatch…) —
+   كان يُكتب { code, name, kind } وحدها فتسقط علامة «نقد» بصمت عند تعديل اسم حساب مستورد من ميزان. */
+const coaUpsert = (list, origCode, acc) => {
+  const L = list || [], old = origCode ? L.find(x => x && String(x.code) === String(origCode)) : null;
+  return [...L.filter(x => x.code !== origCode), { ...(old || {}), code: acc.code, name: acc.name, kind: acc.kind || 'exp' }];
+};
+export { coaUpsert };
 // v34.16: نفاد حصة Firestore اليومية (الخطة المجانية): تتجدد منتصف الليل بتوقيت المحيط الهادئ (11:00 صباحًا بتوقيت السعودية شتاءً)
 const QUOTA_MSG = () => { const u = cloud.quotaUntil(); return 'لم يُحفظ: نفدت حصة الكتابة في قاعدة البيانات (Firestore) لهذا اليوم — البيانات محفوظة على الجهاز. تتجدد الحصة الساعة 11:00 صباحًا بتوقيت السعودية (أو بترقية مشروع Firebase إلى خطة Blaze)' + (u ? '؛ إعادة المحاولة تلقائيًا بعد ' + new Date(u).toTimeString().slice(0, 5) : ''); };
 const LOCK_MSG = (d) => 'شهر ' + (d || '').slice(0, 7) + ' مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال';
@@ -4878,7 +4902,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.100';
+const APP_VER = 'v56.101';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6036,7 +6060,8 @@ function PlatformApp() {
       //   «مستعمل أبدًا» يشمل قيود التاريخ، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger قبل التخصيص وإلا يُرفض الحفظ (ضمان كامل)
       if (braWillAlloc(next)) { const r = braSyncWith(next, opsNow.current, await braLedgerLoad(next)); if (r.err) { say('لم يُحفظ: ' + r.err, 'no'); return false; } next = r.org; }
       // الحارس المركزي للإقفال: إعداد يغيّر قيود شهر مقفل (ربط بنك، تصنيف، تطبيق…) يُرفض
-      if (lockedLedgerChanged(latest, opsNow.current, next, opsNow.current)) { say('لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
+      const lkWhy = lockedLedgerWhy(latest, opsNow.current, next, opsNow.current);   // القيود كما هي وتبويب حساب تغيّر ⇒ رسالة تسمّي السبب
+      if (lkWhy) { say(lkWhy === 'accounts' ? LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
       const r = await cloud.setIfUnchanged(KEYS.org, next);
       if (r === 'ok') saved = true;
       else if (r === 'fail') { failErr = cloud.lastError; break; }
@@ -17649,6 +17674,69 @@ function printIncomeA4(org, data, meta) {
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 500);
 }
+
+/* إصلاح الفحص A-5/A-4 — قائمة الدخل من الدفاتر في «التقارير المالية»: صفوف واحدة للشاشة والطباعة وExcel وCSV.
+   المبلغ بإشارته من isLayout (أثره على الربح: الإيراد موجب والمصروف سالب)، فالحساب العكسي (بضاعة آخر المدة 5150 الدائن،
+   خصم المبيعات المدين) يظهر بإشارته ومجموع بنود كل قسم = إجماليه — كما في قائمة الدخل بالمحاسبة (isRowsOf). لا يغيّر أي مجموع. */
+const glPnlRows = (Y) => {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const ln = (l) => ({ t: 'line', k: l.code, label: l.code + ' ' + l.name, amt: l.amt, ind: true });
+  return [{ t: 'sub', k: 'NS', label: 'صافي المبيعات', amt: Y.netSales }, ...Y.sales.map(ln),
+    { t: 'sub', k: 'CG', label: 'تكلفة المبيعات', amt: Y.cogsT }, ...Y.cogs.map(ln),
+    { t: 'total', k: 'GP', label: 'مجمل الربح', amt: Y.gross },
+    ...(Y.opexG || []).flatMap(g => [{ t: 'grp', k: 'G' + g.k, label: g.t, amt: r2(g.lines.reduce((a, l) => a + l.amt, 0)) }, ...g.lines.map(ln)]),
+    { t: 'sub', k: 'OX', label: 'إجمالي مصروفات التشغيل', amt: Y.opexT },
+    { t: 'total', k: 'OP', label: 'الربح التشغيلي', amt: Y.oper }, { t: 'sub', k: 'OT', label: 'بنود أخرى', amt: Y.otherT }, { t: 'net', k: 'NP', label: 'صافي الربح', amt: Y.net }];
+};
+/** صفوف التصدير [البند، المبلغ] — البند الفرعي بإزاحة مسافتين (كما كان) */
+const glPnlXRows = (Y) => glPnlRows(Y).map(r => [(r.ind ? '  ' : '') + r.label, +(+r.amt || 0).toFixed(2)]);
+const glPnlCsv = (Y, head) => '﻿' + [head || [], ...glPnlXRows(Y)].map(r => r.map(csvCell).join(',')).join('\n');
+function glPnlHtml(org, Y, meta) {
+  const co = org.company || {};
+  const logo = tbImg(meta.branchLogo) || tbLogo(org);
+  // قرار المالك 2026-12-04 (docs/REPORTING_STANDARDS.md §5): السالب بين قوسين في هذا المطبوع — «|| 0» يمنع سالب الصفر
+  const m = (n) => moneyP(Math.round((Number(n) || 0) * 100) / 100 || 0);
+  const body = glPnlRows(Y).map(r => `<tr class="${r.t === 'line' ? '' : r.t !== 'net' ? 'sub' : r.amt >= 0 ? 'pos' : 'neg'}"><td style="${r.ind ? 'padding-inline-start:22px;color:#777' : ''}">${_xe(r.label)}</td><td class="num">${m(r.amt)}</td></tr>`).join('');
+  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
+  <title>قائمة الدخل من الدفاتر - ${_xe(meta.periodLabel ?? '')}</title><style>${tbCss(tenantBrand(org))}${A4_CSS}
+    .is-t { width:100%; border-collapse:collapse; font-size:11.5px; margin-top:8px }
+    .is-t td { padding:8px 10px; border-bottom:1px solid #eee }
+    .is-t td.num { text-align:left; direction:ltr; font-variant-numeric:tabular-nums; font-weight:500 }
+    .is-t tr.sub td { background:#F7F8FA; font-weight:700; border-top:1.5px solid #ddd }
+    .is-t tr.pos td { background:#eef8f2; font-weight:700; color:#2E8B62; font-size:13px; border-top:2px solid #2E8B62 }
+    .is-t tr.neg td { background:#fdeeed; font-weight:700; color:#C0392B; font-size:13px; border-top:2px solid #C0392B }
+  </style></head><body><div class="page">
+    <div class="head">
+      <div class="co">${logo ? `<img class="logo" src="${_xe(logo)}">` : MZ_LOGO_HTML}
+        <div><div class="co-n">${_xe(co.name || 'المنشأة')}</div>
+        <div class="co-m">الرقم الضريبي: ${_xe(co.taxNumber || '—')} · السجل التجاري: ${_xe(co.commercialReg || '—')}</div></div>
+      </div>
+      <div class="doc-title">قائمة الدخل من الدفاتر (${_xe(meta.periodType ?? '')})</div>
+      <div class="doc-sub">${_xe(meta.scopeLabel ?? '')} · ${_xe(meta.periodLabel ?? '')}</div>
+      <div class="doc-sub dim">المصدر: الدفاتر المحاسبية (كل القيود) · تاريخ التصدير: ${arDT(new Date())}</div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span>صافي المبيعات</span><b class="brass"><bdi dir="ltr">${m(Y.netSales)}</bdi> ر.س</b></div>
+      <div class="kpi"><span>إجمالي التكاليف</span><b class="rose"><bdi dir="ltr">${m(0 - (Y.cogsT + Y.opexT))}</bdi> ر.س</b></div>
+      <div class="kpi ${Y.net >= 0 ? 'ok' : 'bad'}"><span>صافي الربح</span><b><bdi dir="ltr">${m(Y.net)}</bdi> ر.س</b></div>
+    </div>
+    <table class="is-t" data-glpnl-print>${body}</table>
+    <div class="sigs">
+      <div class="sig"><div class="sig-t">إعداد المحاسب</div><div class="sig-line"></div><div class="sig-ok dim">التوقيع</div></div>
+      <div class="sig"><div class="sig-t">مراجعة الإدارة المالية</div><div class="sig-line"></div><div class="sig-ok dim">التوقيع والختم</div></div>
+      <div class="sig"><div class="sig-t">اعتماد المدير العام</div><div class="sig-line"></div><div class="sig-ok dim">الاعتماد النهائي</div></div>
+    </div>
+    <div class="foot dim">قائمة استرشادية لأغراض الإدارة · ${_xe(co.name || '')} · لا تحل محل القوائم المعتمدة من المحاسب القانوني</div>
+  </div></body></html>`;
+}
+function printGlPnlA4(org, Y, meta) {
+  const w = openDocWin('width=880,height=1000');
+  if (!w) return;
+  w.document.write(glPnlHtml(org, Y, meta));
+  w.document.close();
+  setTimeout(() => { w.focus(); w.print(); }, 500);
+}
+export { glPnlRows, glPnlXRows, glPnlCsv, glPnlHtml, printGlPnlA4 };
 
 /* ================= التقارير المالية الموحّدة (يومي/شهري/سنوي) ================= */
 /* FinancialReports: نُقل إلى mods/acct/FinancialReports.jsx (تحميل كسول) */

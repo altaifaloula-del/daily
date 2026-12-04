@@ -3334,6 +3334,63 @@ test('v53.9 قائمة الدخل في مركز التقارير: من الدف�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('فحص A-3 دليل الحسابات: تغيير نوع حساب له حركة في شهر مقفل يُرفض بلا رسالة نجاح والنموذج يبقى، وتعديل الاسم لا يُسقط علامة النقد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/coa');
+  // إيجار 1,000 من بنك مخصّص موسوم «نقد» في مارس 2025 المقفل — أرقام وهمية
+  await p.evaluate(() => { window.__orgLockGuard = true;
+    window.setOrg(g => ({ ...g, periodLocks: { ...(g.periodLocks || {}), lockedThrough: '2025-03' }, customAccounts: [...(g.customAccounts || []), { code: '6177', name: 'إيجار تجريبي', kind: 'exp' }, { code: '1277', name: 'بنك تجريبي', kind: 'asset', cash: true, mizanBatch: 'mz1' }] }));
+    window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'a3j', date: '2025-03-10', title: 'إيجار', status: 'posted', lines: [{ code: '6177', debit: 1000, credit: 0 }, { code: '1277', debit: 0, credit: 1000 }] }] })); });
+  await p.waitForTimeout(400);
+  const form = p.locator('.card:has(button:has-text("حفظ التعديل"))').last(), formN = () => p.locator('button:has-text("حفظ التعديل")').count();
+  const edit = async (code) => { await p.locator('tr:has(td:first-child:has-text("' + code + '")) button:has-text("تعديل")').click(); await p.waitForTimeout(200); assert.equal(await form.locator('input.inp.n').inputValue(), code); };
+  // 1) مصروف ← أصل: يُرفض بالرسالة الدقيقة، لا «حُفظ الحساب ✓»، والنموذج مفتوح، والبيانات كما هي
+  await edit('6177'); await form.locator('select').selectOption('asset'); await p.evaluate(() => { window.lastSay = ''; });
+  await form.locator('button:has-text("حفظ التعديل")').click(); await p.waitForTimeout(400);
+  assert.equal(await say(p), 'لم يُحفظ: هذا التعديل يغيّر تبويب حساب له حركة في شهر مقفل محاسبيًا 🔒 — افتح الشهر أولًا من المحاسبة ← الإقفال');
+  assert.equal(await formN(), 1, 'النموذج يبقى مفتوحًا بعد الرفض');
+  assert.equal(await p.evaluate(() => window.curOrg.customAccounts.find(a => a.code === '6177').kind), 'exp', 'البيانات لم تتغير');
+  await form.locator('button:has-text("إلغاء")').click();
+  // 2) تعديل اسم الحساب البنكي المستورد: يُحفظ، وعلامة «نقد» ورقم الدفعة باقيان (كان الحفظ يُسقطهما)
+  await edit('1277'); await form.locator('input.inp:not(.n)').fill('بنك تجريبي — جارٍ'); await form.locator('button:has-text("حفظ التعديل")').click(); await p.waitForTimeout(400);
+  assert.equal(await say(p), 'حُفظ الحساب ✓'); assert.equal(await formN(), 0);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.customAccounts.find(a => a.code === '1277')), { code: '1277', name: 'بنك تجريبي — جارٍ', kind: 'asset', cash: true, mizanBatch: 'mz1' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
+  // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
+  await p.evaluate(() => window.setOps(o => ({ ...o, closings: [], invoices: [], journalManual: [
+    { id: 'a5p', date: '2025-03-10', title: 'مشتريات', status: 'posted', lines: [{ code: '5198', debit: 1000, credit: 0 }, { code: '1201', debit: 0, credit: 1000 }] },
+    { id: 'a5i', date: '2025-03-31', title: 'بضاعة آخر المدة', status: 'posted', lines: [{ code: '1601', debit: 400, credit: 0 }, { code: '5150', debit: 0, credit: 400 }] }] })));
+  await p.locator('button:has-text("قائمة الدخل (يومي/شهري/سنوي)")').click();
+  await p.locator('button:text-is("سنوي")').click(); await p.selectOption('select.sel:has(option[value="2025"]):visible', '2025'); await p.waitForTimeout(400);
+  await p.waitForSelector('[data-glpnl]');
+  // A-5 (الشاشة): صف 5150 موجب 400 (كان −400)، وصف 5198 سالب، والإجمالي −600 = مجموع البندين
+  const rowOf = async (code) => (await p.locator('.card .row:has([data-doclink]:has-text("' + code + '"))').first().innerText()).replace(/\s+/g, ' ');
+  assert.match(await rowOf('5150'), /(^| )400\.00$/); assert.match(await rowOf('5198'), /-1,000\.00$/);
+  assert.match((await p.locator('.card .row:has-text("تكلفة المبيعات")').last().innerText()).replace(/\s+/g, ' '), /-600\.00$/);
+  // A-4: الشاشة تعرض الدفاتر ⇒ الأزرار العلوية تُخرج قائمة الدفاتر نفسها
+  const [dc] = await Promise.all([p.waitForEvent('download'), p.click('[data-fr-csv]')]);
+  const csv = fs.readFileSync(await dc.path(), 'utf8');
+  assert.match(csv, /^\uFEFFقائمة الدخل من الدفاتر,سنوية,2025,/); assert.match(csv, /\n {2}5150 [^\n]*,400\n/); assert.match(csv, /\n {2}5198 [^\n]*,-1000\n/); assert.match(csv, /\nتكلفة المبيعات,-600\n/);
+  assert.doesNotMatch(csv, /مبيعات نقدية/, 'ليست قائمة الإغلاقات');
+  const [dx] = await Promise.all([p.waitForEvent('download'), p.click('[data-fr-xlsx]')]);
+  const xb = fs.readFileSync(await dx.path()).toString('utf8'); assert.match(xb, /قائمة الدخل \(الدفاتر\)/); assert.match(xb, /5150[^<]*<\/td><td class="n">400<\/td>/); assert.doesNotMatch(xb, /مبيعات نقدية/);
+  await p.click('[data-fr-print]'); await p.waitForSelector('.mz-docv iframe');
+  const doc = await p.evaluate(() => document.querySelector('.mz-docv iframe').srcdoc || '');
+  assert.match(doc, /قائمة الدخل من الدفاتر \(سنوية\)/); assert.match(doc, /5150 [^<]*<\/td><td class="num">400\.00<\/td>/); assert.match(doc, /تكلفة المبيعات<\/td><td class="num">\(600\.00\)<\/td>/);   // المطبوع: السالب بين قوسين
+  assert.doesNotMatch(doc, /عدد الإغلاقات/);
+  await p.locator('.mz-docv button:has-text("إغلاق")').first().click(); await p.waitForTimeout(200);
+  // المصدر «الإغلاقات اليومية» ⇒ الأزرار نفسها تُخرج قائمة الإغلاقات كما كانت
+  await p.click('[data-src="closing"]'); assert.equal(await p.locator('[data-glpnl]').count(), 0);
+  const [dc2] = await Promise.all([p.waitForEvent('download'), p.click('[data-fr-csv]')]);
+  const csv2 = fs.readFileSync(await dc2.path(), 'utf8'); assert.match(csv2, /^\uFEFFقائمة الدخل,سنوية,2025,/); assert.match(csv2, /\nمبيعات نقدية,0\n/); assert.doesNotMatch(csv2, /5150/);
+  await p.click('[data-fr-print]'); await p.waitForSelector('.mz-docv iframe');
+  assert.match(await p.evaluate(() => document.querySelector('.mz-docv iframe').srcdoc || ''), /عدد الإغلاقات: 0/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v54.0 التحليل المالي المتقدم: اكتمال البيانات، نسب متتبَّعة بمعادلتها، ورفض النسبة عند نقص البيانات', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Hub/admin/analytics:finintel');
   const J = (id, date, lines, extra = {}) => ({ id, date, title: id, status: 'posted', lines: lines.map(([code, debit, credit]) => ({ code, debit, credit })), ...extra });

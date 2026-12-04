@@ -91,7 +91,9 @@ export const ENGINE_EXPORTS = ['invDelUnlink', 'invDelUnlinkTxt', 'invHasStockLi
   // v56.95 — بطاقة رصيد المورد (قرار المالك 2026-12-02)
   'supBalOn', 'supBalOf', 'closingInvoices', 'morningData',
   // v56.98 — البيان ومركز التكلفة لكل سطر (المرحلة 1)
-  'CC_HQ', 'CC_EXCL', 'ccExcluded', 'jeMemoOf', 'lnCc', 'jeDesc', 'ccKey', 'memoClean', 'piiMask', 'memoFix', 'jeEffLines', 'jeRevLines', 'ccInherit', 'ccAggOf', 'ccShiftOf', 'lnCcPL', 'budActualOf'];
+  'CC_HQ', 'CC_EXCL', 'ccExcluded', 'jeMemoOf', 'lnCc', 'jeDesc', 'ccKey', 'memoClean', 'piiMask', 'memoFix', 'jeEffLines', 'jeRevLines', 'ccInherit', 'ccAggOf', 'ccShiftOf', 'lnCcPL', 'budActualOf',
+  // إصلاحات الفحص (الدفعة الأولى): قائمة الدخل من الدفاتر — صفوف الشاشة والتصدير
+  'isRowsOf', 'glPnlRows', 'glPnlXRows', 'glPnlCsv', 'glPnlHtml', 'coaUpsert', 'lockedLedgerWhy', 'LOCK_ACC_MSG'];
 
 export async function buildEngine() {
   fs.mkdirSync(cache, { recursive: true });

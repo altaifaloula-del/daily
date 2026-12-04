@@ -18,7 +18,7 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
-import { braAssignedCodes } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
+import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
 import { budVOn, ppOn } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
@@ -236,19 +236,21 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     // v56.73 (قرار المجلس): رمز مخصّص لفرع في «ربط حسابات الفروع» (صندوق/بنك/وسيط) لا يُستعمل لحساب مخصّص ولو كان الربط مطفأً
     const braHit = braAssignedCodes(org).get(code);
     if (braHit && code !== f.origCode) return say('الرمز ' + code + ' مخصّص لـ ' + braHit + ' في «ربط حسابات الفروع» — اختر رمزًا آخر', 'no');
+    let ok;
     try {
-      await commitOrg(d => { const h = braAssignedCodes(d).get(code); if (h && code !== f.origCode) throw new Error('الرمز ' + code + ' مخصّص لـ ' + h + ' في «ربط حسابات الفروع» — اختر رمزًا آخر');
-        const list = (d.customAccounts || []).filter(x => x.code !== f.origCode); return { ...d, customAccounts: [...list, { code, name, kind: f.kind || 'exp' }] }; },
+      ok = await commitOrg(d => { const h = braAssignedCodes(d).get(code); if (h && code !== f.origCode) throw new Error('الرمز ' + code + ' مخصّص لـ ' + h + ' في «ربط حسابات الفروع» — اختر رمزًا آخر');
+        return { ...d, customAccounts: coaUpsert(d.customAccounts, f.origCode, { code, name, kind: f.kind }) }; },   // يُبقي cash/mizanBatch القائمة
       { actionType: f.origCode ? 'update' : 'create', targetType: 'tax_settings', targetId: code, need: f.origCode ? 'edit' : 'post', title: (f.origCode ? 'تعديل' : 'إضافة') + ' حساب في الدليل', details: code + ' · ' + name });
     } catch (e) { return say((e && e.message) || 'تعذّر الحفظ', 'no'); }
+    if (ok === false) return;   // رُفض الحفظ: رسالة الرفض ظاهرة والنموذج يبقى مفتوحًا — لا رسالة نجاح
     setCoaF(null); say('حُفظ الحساب ✓');
   };
   const delAcct = async (a) => {
     if (!a.custom) return say('لا يمكن حذف حساب نظامي', 'no');
     if ((a.debit || 0) !== 0 || (a.credit || 0) !== 0) return say('لا يُحذف حساب عليه حركة — انقل قيوده أولًا', 'no');
-    await commitOrg(d => ({ ...d, customAccounts: (d.customAccounts || []).filter(x => x.code !== a.code) }),
+    const ok = await commitOrg(d => ({ ...d, customAccounts: (d.customAccounts || []).filter(x => x.code !== a.code) }),
       { actionType: 'delete', targetType: 'tax_settings', targetId: a.code, need: 'edit', title: 'حذف حساب من الدليل', details: a.code + ' · ' + a.name });
-    say('حُذف الحساب ✓');
+    if (ok !== false) say('حُذف الحساب ✓');
   };
   const cashDelta = (e) => sum(e.lines.filter(l => cashSet.has(l.code)), l => l.debit - l.credit);
   const cashBalOver = (ents) => { const m = aggOf(ents); return sum(A.accounts.filter(a => a.cash), a => balOf(a, m)); };
