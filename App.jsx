@@ -17694,7 +17694,8 @@ const glPnlCsv = (Y, head) => '﻿' + [head || [], ...glPnlXRows(Y)].map(r => r.
 function glPnlHtml(org, Y, meta) {
   const co = org.company || {};
   const logo = tbImg(meta.branchLogo) || tbLogo(org);
-  const m = (n) => (Math.round((n || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // قرار المالك 2026-12-04 (docs/REPORTING_STANDARDS.md §5): السالب بين قوسين في هذا المطبوع — «|| 0» يمنع سالب الصفر
+  const m = (n) => moneyP(Math.round((Number(n) || 0) * 100) / 100 || 0);
   const body = glPnlRows(Y).map(r => `<tr class="${r.t === 'line' ? '' : r.t !== 'net' ? 'sub' : r.amt >= 0 ? 'pos' : 'neg'}"><td style="${r.ind ? 'padding-inline-start:22px;color:#777' : ''}">${_xe(r.label)}</td><td class="num">${m(r.amt)}</td></tr>`).join('');
   return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
   <title>قائمة الدخل من الدفاتر - ${_xe(meta.periodLabel ?? '')}</title><style>${tbCss(tenantBrand(org))}${A4_CSS}
@@ -17715,9 +17716,9 @@ function glPnlHtml(org, Y, meta) {
       <div class="doc-sub dim">المصدر: الدفاتر المحاسبية (كل القيود) · تاريخ التصدير: ${arDT(new Date())}</div>
     </div>
     <div class="kpis">
-      <div class="kpi"><span>صافي المبيعات</span><b class="brass">${m(Y.netSales)} ر.س</b></div>
-      <div class="kpi"><span>إجمالي التكاليف</span><b class="rose">${m(0 - (Y.cogsT + Y.opexT))} ر.س</b></div>
-      <div class="kpi ${Y.net >= 0 ? 'ok' : 'bad'}"><span>صافي الربح</span><b>${m(Y.net)} ر.س</b></div>
+      <div class="kpi"><span>صافي المبيعات</span><b class="brass"><bdi dir="ltr">${m(Y.netSales)}</bdi> ر.س</b></div>
+      <div class="kpi"><span>إجمالي التكاليف</span><b class="rose"><bdi dir="ltr">${m(0 - (Y.cogsT + Y.opexT))}</bdi> ر.س</b></div>
+      <div class="kpi ${Y.net >= 0 ? 'ok' : 'bad'}"><span>صافي الربح</span><b><bdi dir="ltr">${m(Y.net)}</bdi> ر.س</b></div>
     </div>
     <table class="is-t" data-glpnl-print>${body}</table>
     <div class="sigs">

@@ -194,8 +194,31 @@ test('A-4: CSV والمطبوع لقائمة الدفاتر يحملان صفو�
   const html = E.glPnlHtml(ORG5, Y, { periodType: 'شهرية', periodLabel: '2026-03', scopeLabel: 'كل الفروع' });
   assert.match(html, /قائمة الدخل من الدفاتر \(شهرية\)/); assert.match(html, /المصدر: الدفاتر المحاسبية/);
   assert.doesNotMatch(html, /عدد الإغلاقات/, 'ليست قائمة الإغلاقات');
-  const m = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const f = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), m = (n) => n < 0 ? '(' + f(-n) + ')' : f(n);   // المطبوع: السالب بين قوسين
   R.forEach(r => assert.ok(html.includes('>' + r.label + '</td><td class="num">' + m(r.amt) + '</td>'), 'صف المطبوع ' + r.k));
+});
+
+test('A-4/مطبوع: السالب بين قوسين (قرار المالك 2026-12-04) وأرقام بطاقات المؤشرات معزولة LTR — حالة خسارة، والقيم نفسها', () => {
+  // مبيعات 100,000.00 ومشتريات 1,000,000.00 ومصروف 347,068.39 ⇒ صافي خسارة 1,247,068.39 — أرقام وهمية
+  const org = base({ customAccounts: [{ code: '6100', name: 'إيجار', kind: 'exp' }] });
+  const A = E.buildAccounting(org, { journalManual: [je('s', '2026-03-05', [['1201', 100000, 0], ['4101', 0, 100000]]), je('p', '2026-03-06', [['5198', 1000000, 0], ['1201', 0, 1000000]]), je('x', '2026-03-07', [['6100', 347068.39, 0], ['1201', 0, 347068.39]])] });
+  const Y = E.isLayout(A.accounts, a => a.balance); assert.equal(Y.net, -1247068.39);
+  const html = E.glPnlHtml(org, Y, { periodType: 'شهرية', periodLabel: '2026-03', scopeLabel: 'كل الفروع' });
+  assert.ok(html.includes('<span>صافي الربح</span><b><bdi dir="ltr">(1,247,068.39)</bdi> ر.س</b>'), 'بطاقة صافي الربح: قوسان وعزل LTR');
+  assert.ok(html.includes('<span>صافي المبيعات</span><b class="brass"><bdi dir="ltr">100,000.00</bdi> ر.س</b>'));
+  assert.ok(html.includes('<span>إجمالي التكاليف</span><b class="rose"><bdi dir="ltr">1,347,068.39</bdi> ر.س</b>'));
+  assert.ok(html.includes('>صافي الربح</td><td class="num">(1,247,068.39)</td>')); assert.ok(html.includes('<td class="num">(1,000,000.00)</td>')); assert.ok(html.includes('<td class="num">(347,068.39)</td>'));
+  const nums = [...html.matchAll(/<td class="num">([^<]*)<\/td>|<bdi dir="ltr">([^<]*)<\/bdi>/g)].map(x => x[1] ?? x[2]);
+  assert.ok(nums.length >= 12); nums.forEach(n => assert.match(n, /^(\(\d[\d,]*\.\d\d\)|\d[\d,]*\.\d\d)$/, 'لا علامة سالب: ' + n));
+  // القيم نفسها: المطبوع = صفوف الشاشة بعد نزع القوسين
+  const val = (t) => (t.startsWith('(') ? -1 : 1) * Number(t.replace(/[(),]/g, ''));
+  const R = E.glPnlRows(Y); const tds = [...html.matchAll(/<td class="num">([^<]*)<\/td>/g)].map(x => val(x[1]));
+  assert.deepEqual(tds, R.map(r => r.amt));
+  // CSV وExcel بلا تغيير: رقم خام بإشارته
+  assert.match(E.glPnlCsv(Y, []), /\nصافي الربح,-1247068\.39$/); assert.equal(Object.fromEntries(E.glPnlXRows(Y))['صافي الربح'], -1247068.39);
+  // صفر لا يظهر سالبًا
+  const Z = E.isLayout(E.buildAccounting(org, {}).accounts, a => a.balance); const hz = E.glPnlHtml(org, Z, {});
+  assert.doesNotMatch(hz, /-0\.00|\(0\.00\)/);
 });
 
 test('A-4: نصوص المطبوع وCSV مهرَّبة (اسم حساب يحمل HTML أو صيغة)', () => {

@@ -3379,7 +3379,7 @@ test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب ا�
   const xb = fs.readFileSync(await dx.path()).toString('utf8'); assert.match(xb, /قائمة الدخل \(الدفاتر\)/); assert.match(xb, /5150[^<]*<\/td><td class="n">400<\/td>/); assert.doesNotMatch(xb, /مبيعات نقدية/);
   await p.click('[data-fr-print]'); await p.waitForSelector('.mz-docv iframe');
   const doc = await p.evaluate(() => document.querySelector('.mz-docv iframe').srcdoc || '');
-  assert.match(doc, /قائمة الدخل من الدفاتر \(سنوية\)/); assert.match(doc, /5150 [^<]*<\/td><td class="num">400\.00<\/td>/); assert.match(doc, /تكلفة المبيعات<\/td><td class="num">-600\.00<\/td>/);
+  assert.match(doc, /قائمة الدخل من الدفاتر \(سنوية\)/); assert.match(doc, /5150 [^<]*<\/td><td class="num">400\.00<\/td>/); assert.match(doc, /تكلفة المبيعات<\/td><td class="num">\(600\.00\)<\/td>/);   // المطبوع: السالب بين قوسين
   assert.doesNotMatch(doc, /عدد الإغلاقات/);
   await p.locator('.mz-docv button:has-text("إغلاق")').first().click(); await p.waitForTimeout(200);
   // المصدر «الإغلاقات اليومية» ⇒ الأزرار نفسها تُخرج قائمة الإغلاقات كما كانت
