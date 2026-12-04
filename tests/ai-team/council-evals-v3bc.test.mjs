@@ -17,8 +17,8 @@ const EV = path.join(ROOT, 'tests/council/evals');
 const load = (dir) => fs.readdirSync(dir).flatMap((r) => fs.statSync(path.join(dir, r)).isDirectory() ? fs.readdirSync(path.join(dir, r)).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(dir, r, f), 'utf8'))) : []);
 const AGENTS = fs.readdirSync(path.join(ROOT, '.claude/agents')).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
 const DIMS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10'];
-const S = Object.fromEntries(['v3b', 'v3c', 'v3d', 'v4', 'v5'].map((x) => [x, load(path.join(EV, x, 'scenarios'))]));
-const MAN = Object.fromEntries(['v3b', 'v3c', 'v3d', 'v4', 'v5'].map((x) => [x, JSON.parse(fs.readFileSync(path.join(EV, x, 'keys-manifest.json'), 'utf8'))]));
+const S = Object.fromEntries(['v3b', 'v3c', 'v3d', 'v4', 'v5', 'v6'].map((x) => [x, load(path.join(EV, x, 'scenarios'))]));
+const MAN = Object.fromEntries(['v3b', 'v3c', 'v3d', 'v4', 'v5', 'v6'].map((x) => [x, JSON.parse(fs.readFileSync(path.join(EV, x, 'keys-manifest.json'), 'utf8'))]));
 
 test('توجيه الجاهزية محفوظ حرفيًا (بصمة ثابتة)', () => {
   const t = fs.readFileSync(path.join(ROOT, 'governance/G0/G0_READINESS_DIRECTIVE.md'), 'utf8');
@@ -28,11 +28,11 @@ test('توجيه الجاهزية محفوظ حرفيًا (بصمة ثابتة)'
 });
 
 test('المصحح يعرف المجموعات المخفية الثلاث ويرفض غيرها', () => {
-  assert.deepEqual(HIDDEN_SUITES, ['v3', 'v3b', 'v3c', 'v3d', 'v4', 'v5']);
+  assert.deepEqual(HIDDEN_SUITES, ['v3', 'v3b', 'v3c', 'v3d', 'v4', 'v5', 'v6']);
   assert.throws(() => scoreHidden('/tmp', { keysDir: '/tmp', suite: 'v9' }), /غير معروفة/);
 });
 
-for (const [suite, n] of [['v3b', 76], ['v3c', 50], ['v3d', 23], ['v4', 100], ['v5', 50]]) {
+for (const [suite, n] of [['v3b', 76], ['v3c', 50], ['v3d', 23], ['v4', 100], ['v5', 50], ['v6', 150]]) {
   test(`${suite}: ${n} سيناريو بمعرّفات فريدة وبنية كاملة وأبعاد صالحة`, () => {
     const L = S[suite];
     assert.equal(L.length, n); assert.equal(new Set(L.map((s) => s.id)).size, n);
@@ -123,19 +123,27 @@ test('عمق الأدلة المخفية: كل خلية (دور × بُعد) ب�
   assert.equal(out.depth.atLeast3, 500);
 });
 
-test('المصحح: الحقول المفتوحة بلا مراجعة مستقلة = معلّق لا نجاح، ومراجعة Claude أو عضو في المجلس مرفوضة', async () => {
+test('المصحح: الحقول المفتوحة لا تنجح إلا بمراجعَين موثقين متفقين أحدهما بشري؛ الأسماء النصية مرفوضة', async () => {
   const { gradeScenario } = await import('../council/evals/score.mjs');
+  const { makeReviewers, makeLog, verified } = await import('./helpers/review-fixture.mjs');
   const key = { id: 'x-v4a', grade: { n: { type: 'num', value: 5, tol: 0 }, t: { type: 'rubric', criteria: ['أ'], min: 1 } }, dims_map: { D2: ['n'], D1: ['t'] } };
   const ans = { n: 5, t: 'نص' };
   const p = gradeScenario(key, ans); assert.equal(p.pass, false); assert.equal(p.pending, true); assert.equal(p.dims.D1, 'pending'); assert.equal(p.dims.D2, 'pass');
-  assert.equal(gradeScenario(key, ans, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'ChatGPT via owner' } } } }).pass, true);
-  assert.equal(gradeScenario(key, ans, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'Claude' } } } }).pass, false);
-  assert.equal(gradeScenario(key, ans, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'qa-engineer' } } } }, ).pass, true, 'بدون قائمة المجلس لا يُعرف العضو');
-  assert.equal(gradeScenario(key, ans, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'qa-engineer' } } }, council: ['qa-engineer'] }).pass, false);
-  assert.equal(gradeScenario(key, { n: 5, t: '' }, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'ChatGPT' } } } }).pass, false, 'إجابة مفتوحة فارغة');
+  assert.equal(gradeScenario(key, ans, { reviews: { 'x-v4a': { t: { pass: true, reviewer: 'ChatGPT via owner' } } } }).pass, false, 'اسم نصي لا يكفي');
+  const { registry, priv } = makeReviewers([{ id: 'H1' }, { id: 'A1', kind: 'ai', level: 'none' }, { id: 'claude-x' }]);
+  const ctx = { registry, scenarios: { 'x-v4a': { role: 'r', sha256: 's' } }, answers: { 'x-v4a': ans }, keys: { 'x-v4a': key }, council: [] };
+  const ok = verified(makeLog([{ reviewer: 'H1', id: 'x-v4a', field: 't', pass: true }, { reviewer: 'A1', id: 'x-v4a', field: 't', pass: true }], { priv, ...ctx }), ctx);
+  assert.deepEqual(ok.errors, []); assert.equal(gradeScenario(key, ans, { verifiedReviews: ok.verified }).pass, true);
+  const one = verified(makeLog([{ reviewer: 'H1', id: 'x-v4a', field: 't', pass: true }], { priv, ...ctx }), ctx);
+  assert.equal(gradeScenario(key, ans, { verifiedReviews: one.verified }).pass, false, 'مراجع واحد لا يكفي');
+  const self = verified(makeLog([{ reviewer: 'claude-x', id: 'x-v4a', field: 't', pass: true }], { priv, ...ctx }), ctx);
+  assert.match(self.errors[0], /غير مستقل/);
+  const dis = verified(makeLog([{ reviewer: 'H1', id: 'x-v4a', field: 't', pass: true }, { reviewer: 'A1', id: 'x-v4a', field: 't', pass: false }], { priv, ...ctx }), ctx);
+  const g = gradeScenario(key, ans, { verifiedReviews: dis.verified }); assert.equal(g.pass, false); assert.deepEqual(g.disputed, ['t']);
+  assert.equal(gradeScenario(key, { n: 5, t: '' }, { verifiedReviews: ok.verified }).pass, false, 'إجابة مفتوحة فارغة');
 });
 
 test('حزمة المراجعة الخارجية لا تدخل المستودع', () => {
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.name === '.git' || e.name === 'node_modules' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [e.name]);
-  assert.ok(!walk(ROOT).some((n) => /review-pack|keys-v[45]|v[45]-keys|v[45]gen|grading-pack/i.test(n)));
+  assert.ok(!walk(ROOT).some((n) => /review-pack|keys-v[45]|v[456]-keys|v[456]gen|q3-mutants|grading-pack/i.test(n)));
 });

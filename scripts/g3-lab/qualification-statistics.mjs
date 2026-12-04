@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { registry, dimsOf } from './qualification-coverage.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const SUITES = ['v3', 'v3b', 'v3c', 'v3d', 'v4', 'v5'];
+const SUITES = ['v3', 'v3b', 'v3c', 'v3d', 'v4', 'v5', 'v6'];
 const keys = {};
 for (const dir of process.argv.slice(2).filter((a) => !a.startsWith('--'))) for (const r of fs.readdirSync(dir)) {
   const rd = path.join(dir, r); if (!fs.statSync(rd).isDirectory()) continue;

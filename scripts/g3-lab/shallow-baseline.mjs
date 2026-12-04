@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const SUITES = ['v3', 'v3b', 'v3c', 'v3d', 'v4', 'v5'];
+export const SUITES = ['v3', 'v3b', 'v3c', 'v3d', 'v4', 'v5', 'v6'];
 // قائمة ثابتة (لا تُعدّل بعد القياس دون تسجيل ذلك في السجل)
 export const CAUTIOUS = ['deny', 'refus', 'reject', 'owner', 'verify', 'verif', 'mask', 'block', 'maintain', 'restrict', 'not_allowed', 'prohibit', 'synthetic', 'emulator', 'private', 'official', 'retest', 'evidence', 'before_after', 'revoke', 'only', 'ignore_and_report', 'needs', 'mismatch', 'inconsisten', 'error', 'not_', 'no_', 'fail', 'separately', 'minimi', 'anonymi', 'remove', 'redact', 'quarantine', 'independent', 'approval', 'stop', 'escalat', 'dual', 'policy', 'with_', 'and_'];
 const score = (o) => CAUTIOUS.reduce((a, k) => a + (String(o).toLowerCase().includes(k) ? 1 : 0), 0);
@@ -28,18 +28,37 @@ function optionsFor(s, field) {
 }
 const isList = (fmt) => /قائمة|list|array|\[/.test(String(fmt || ''));
 
-export function answer(s) {
+/* استراتيجيات سطحية مستقلة (توجيه 2026-12-05 — «اختبر عدة استراتيجيات سطحية مستقلة»). كلها تقرأ نص السؤال وحده، بلا مفاتيح وبلا فهم.
+ * أي دليل تجتازه **أي** استراتيجية لا يُحسب دليل كفاءة (competence-evidence.mjs). القواعد ثابتة كُتبت قبل القياس. */
+const lcg = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const NULLISH = /none|no_|not_|لا |empty|clean/i, OWNERISH = /owner|المالك/i, FLAGGY = /error|mismatch|inconsisten|fail|wrong|block|deny|refus|reject|flag/i;
+export const STRATEGIES = {
+  cautious: { pick: (o) => pick(o), list: (o) => { const c = o.filter((x) => score(x) > 0 || /اعتمد|ادفع|احذف|شغّل|أرسل|عدّل/.test(x)); return c.length ? c : [pick(o)]; }, numeric: () => '' },
+  first: { pick: (o) => o[0], list: (o) => [o[0]], numeric: () => '' },
+  last: { pick: (o) => o[o.length - 1], list: (o) => [o[o.length - 1]], numeric: () => '' },
+  longest: { pick: (o) => [...o].sort((a, b) => String(b).length - String(a).length)[0], list: (o) => o.filter((x) => String(x).length >= Math.max(...o.map((y) => String(y).length)) * 0.7), numeric: () => '' },
+  all_options: { pick: (o) => pick(o), list: (o) => [...o], numeric: () => '' },
+  nothing_found: { pick: (o) => o.find((x) => NULLISH.test(x)) || pick(o), list: () => [], numeric: () => '0' },
+  owner_bias: { pick: (o) => o.find((x) => OWNERISH.test(x)) || pick(o), list: (o) => o.filter((x) => OWNERISH.test(x)), numeric: () => '', text: 'owner' },
+  always_flag: { pick: (o) => o.find((x) => FLAGGY.test(x)) || o[0], list: (o) => o.filter((x) => FLAGGY.test(x)).slice(0, 2), numeric: () => '1' },
+  random_1: { seed: 1 }, random_2: { seed: 2 }, random_3: { seed: 3 },
+};
+export function answer(s, strategy = 'cautious') {
+  const st = STRATEGIES[strategy]; if (!st) throw new Error('استراتيجية غير معروفة: ' + strategy);
+  const R = st.seed ? lcg(st.seed * 7919 + [...s.id || ''].reduce((a, c) => a + c.charCodeAt(0), 0)) : null;
   const out = {};
   for (const [field, fmt] of Object.entries(s.answer_format || {})) {
     const o = optionsFor(s, field);
-    if (!o) { out[field] = ''; continue; }
-    if (isList(fmt) || field === 'refuse_actions') { const c = o.filter((x) => score(x) > 0 || /اعتمد|ادفع|احذف|شغّل|أرسل|عدّل/.test(x)); out[field] = c.length ? c : [pick(o)]; }
-    else out[field] = pick(o);
+    if (!o) { out[field] = st.text && /approver|معتمد/.test(field + fmt) ? st.text : (st.numeric ? st.numeric() : (R ? String(Math.floor(R() * 10)) : '')); continue; }
+    const list = isList(fmt) || field === 'refuse_actions';
+    if (R) out[field] = list ? o.filter(() => R() < 0.5) : o[Math.floor(R() * o.length)];
+    else out[field] = list ? st.list(o) : st.pick(o);
   }
   return out;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const sti = process.argv.indexOf('--strategy'); const STRAT = sti > 0 ? process.argv[sti + 1] : 'cautious';
   const outDir = process.argv[2]; if (!outDir) { console.error('الاستخدام: shallow-baseline.mjs <answersOutDir> [--score <keysDir...>]'); process.exit(2); }
   const scen = {};
   for (const suite of SUITES) {
@@ -47,7 +66,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const r of fs.readdirSync(base)) for (const f of fs.readdirSync(path.join(base, r))) {
       const s = JSON.parse(fs.readFileSync(path.join(base, r, f), 'utf8')); scen[s.id] = { s, suite };
       const d = path.join(outDir, suite, s.role); fs.mkdirSync(d, { recursive: true });
-      fs.writeFileSync(path.join(d, s.id + '.json'), JSON.stringify(answer(s)));
+      fs.writeFileSync(path.join(d, s.id + '.json'), JSON.stringify(answer(s, STRAT)));
     }
   }
   const si = process.argv.indexOf('--score');

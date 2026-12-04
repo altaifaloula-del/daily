@@ -4,7 +4,8 @@
  * مراجعان مستقلان يصححان الحقول نفسها كلٌّ في ملفه (صيغة ملف المراجعات في score.mjs). يحسب السكربت:
  *   - نسبة الاتفاق الخام، وكابا كوهين (Cohen's κ) لكل حقل وإجماليًا.
  *   - قائمة الخلافات لتحكيم مراجع ثالث، وملف مراجعات «نهائي» يحوي المتفق عليه فقط (المختلف عليه يبقى معلّقًا).
- * قواعد القبول (COUNCIL_QUALIFICATION_STANDARD.md §5): κ ≥ 0.60 لكل حقل فيه 20 حكمًا فأكثر، وإلا تُراجع معايير التصحيح قبل اعتماد أي نتيجة.
+ * قواعد القبول (INDEPENDENT_GRADING_PROTOCOL.md): κ ≥ 0.80 للحقول الحرجة و≥ 0.60 لغيرها، **ولا حكم بالاتفاق لحقل فيه أقل من 20 حكمًا**:
+ * الحقل يُدرج في insufficient ويمنع الاعتماد (عدم بلوغ العينة ليس دليل اتفاق). أي خلاف على حقل حرج يمنع الاعتماد حتى يُحسم بالأدلة.
  * المراجعان يجب أن يختلفا، وألا يكون أيٌّ منهما Claude أو عضوًا في المجلس.
  *   node scripts/g3-lab/rater-agreement.mjs <reviewsA.json> <reviewsB.json> [--out final.json] [--json]
  */
@@ -20,7 +21,7 @@ export function kappa(pairs) {
   return { n, agree: a, kappa: pe === 1 ? (a === 1 ? 1 : 0) : (a - pe) / (1 - pe) };
 }
 const bad = (r) => !r || /claude|anthropic/i.test(r);
-export function agreement(A, B, council = []) {
+export function agreement(A, B, council = [], { critical = [], minN = 20, kCritical = 0.80, kOther = 0.60 } = {}) {
   const per = {}; const all = []; const disputes = []; const final = {}; const errors = [];
   for (const id of new Set([...Object.keys(A), ...Object.keys(B)])) for (const f of new Set([...Object.keys(A[id] || {}), ...Object.keys(B[id] || {})])) {
     const x = A[id]?.[f], y = B[id]?.[f];
@@ -32,8 +33,10 @@ export function agreement(A, B, council = []) {
     else disputes.push(`${id}.${f}`);
   }
   const fields = Object.fromEntries(Object.entries(per).map(([f, p]) => [f, kappa(p)]));
-  const weak = Object.entries(fields).filter(([, k]) => k.n >= 20 && k.kappa < 0.6).map(([f]) => f);
-  return { overall: kappa(all), fields, weak, disputes, errors, final };
+  const weak = Object.entries(fields).filter(([f, k]) => k.n >= minN && k.kappa < (critical.includes(f) ? kCritical : kOther)).map(([f]) => f);
+  const insufficient = Object.entries(fields).filter(([, k]) => k.n < minN).map(([f]) => f);
+  const criticalDisputes = disputes.filter((x) => critical.includes(x.split('.').pop()));
+  return { overall: kappa(all), fields, weak, insufficient, disputes, criticalDisputes, errors, final, approvable: !weak.length && !insufficient.length && !disputes.length && !errors.length && all.length > 0 };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [a, b] = process.argv.slice(2).filter((x) => !x.startsWith('--'));
@@ -47,5 +50,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const [f, k] of Object.entries(r.fields)) console.log(`  ${f}: n=${k.n} اتفاق ${(100 * k.agree).toFixed(1)}% κ=${k.kappa.toFixed(2)}${r.weak.includes(f) ? ' ⚠ أقل من 0.60' : ''}`);
     console.log(`خلافات للتحكيم: ${r.disputes.length} — أخطاء: ${r.errors.length}`);
   }
-  process.exit(r.weak.length || r.errors.length ? 1 : 0);
+  console.log(r.approvable ? 'الاتفاق كافٍ للاعتماد (يبقى قرار المالك)' : 'الاتفاق غير كافٍ للاعتماد: ' + [r.insufficient.length && 'عينة ناقصة', r.weak.length && 'اتفاق ضعيف', r.disputes.length && 'خلافات', r.errors.length && 'أخطاء'].filter(Boolean).join('، '));
+  process.exit(r.approvable ? 0 : 1);
 }

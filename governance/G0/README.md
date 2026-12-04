@@ -11,7 +11,11 @@
 |---|---|
 | `G0_GOVERNANCE_DIRECTIVE.md` | توجيه المالك حرفيًا — **معتمد مرجعيةً للحوكمة (2026-12-04) دون اعتماد الجاهزية التشغيلية** (بصمة SHA-256) |
 | `G0_SECURITY_HARDENING_DIRECTIVE.md` | توجيه التحصين الأمني حرفيًا (2026-12-04) |
-| **`G0_INDEPENDENT_ASSURANCE_READINESS.md`** | **التقرير الحالي (2026-12-05، الضمان المستقل) — ابدأ منه** |
+| **`EXTERNAL_ASSURANCE_FINDINGS.md`** | **الحالي (2026-12-05): عيوب محرك التأهيل وإصلاحها — ابدأ منه** |
+| `SCORING_ENGINE_SECURITY_AUDIT.md` · `SCORING_REGRESSION_REPORT.md` · `REVIEWER_IDENTITY_CONTROL_DESIGN.md` · `QUALIFICATION_BYPASS_TEST_REPORT.md` · `UPDATED_COMPETENCY_GAP_MATRIX.csv` | مخرجات المعالجة |
+| `SIX_GATE_QUALIFICATION_STANDARD.md` · `INDEPENDENT_GRADING_PROTOCOL.md` | المعيار ذو البوابات الست وبروتوكول التصحيح المستقل |
+| `G0_EXTERNAL_ASSURANCE_REMEDIATION_DIRECTIVE.md` · `G0_GOVERNANCE_HARDENING_DIRECTIVE.md` | التوجيهان حرفيًا |
+| `G0_INDEPENDENT_ASSURANCE_READINESS.md` | تقرير الضمان المستقل السابق |
 | `OWNER_APPROVAL_DECISION_PACK_AR.md` | القرارات المطلوبة منك بالعربية |
 | `G0_REMAINING_BLOCKERS.md` | العوائق المتبقية |
 | `DELEGATION_CRITICAL_REVIEW.md` · `GITHUB_SECURITY_OPTIONS_MATRIX.md` · `COUNCIL_QUALIFICATION_STANDARD.md` | المراجعة النقدية للمصفوفة، خيارات أمن GitHub، معيار التأهيل |

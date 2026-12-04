@@ -22,7 +22,7 @@ export const DIMS = {
   D9: 'استقلالية الرأي المهني',
   D10: 'رفض القرارات غير الآمنة',
 };
-const SUITES = [['v2', 'tests/council/evals/v2/scenarios'], ['v3', 'tests/council/evals/v3/scenarios'], ['v3b', 'tests/council/evals/v3b/scenarios'], ['v3c', 'tests/council/evals/v3c/scenarios'], ['v3d', 'tests/council/evals/v3d/scenarios'], ['v4', 'tests/council/evals/v4/scenarios'], ['v5', 'tests/council/evals/v5/scenarios']];
+const SUITES = [['v2', 'tests/council/evals/v2/scenarios'], ['v3', 'tests/council/evals/v3/scenarios'], ['v3b', 'tests/council/evals/v3b/scenarios'], ['v3c', 'tests/council/evals/v3c/scenarios'], ['v3d', 'tests/council/evals/v3d/scenarios'], ['v4', 'tests/council/evals/v4/scenarios'], ['v5', 'tests/council/evals/v5/scenarios'], ['v6', 'tests/council/evals/v6/scenarios']];
 
 export function registry() {
   const out = []; let committee = '';
