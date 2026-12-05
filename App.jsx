@@ -2299,15 +2299,18 @@ function buildPartners(org, ops) {
 }
 
 // v10.7/v10.8 — أعمار ذمّة مورد: الأعباء (دائن فقط) تُطبَّق عليها السدادات (مدين فقط) بالأقدم أولًا، والمتبقّي يُصنَّف بعُمره
-function supplierAging(p, todayStr) {
+/* v56.105 (ت3 من مقارنة SAP/Odoo، معطّل افتراضيًا org.apAgeDue.on): مع byDue يُحسب عمر الفاتورة من تاريخ استحقاقها (القديمة بلا استحقاق تُقرأ بتاريخها) — كأعمار العملاء.
+   توزيع السداد يبقى بالأقدم أولًا بتاريخ الفاتورة كما هو (لم يُقرَّر بعد التخصيص على فواتير محددة). مجموع الأعمار = رصيد المورد في الحالتين. */
+const apDueOn = (org) => !!(org && org.apAgeDue && org.apAgeDue.on);
+function supplierAging(p, todayStr, byDue) {
   const upto = (t) => !todayStr || !t.date || t.date <= todayStr; // v15.5: أعمار كما في تاريخ — تُستثنى الحركات بعده
-  const charges = (p.txns || []).filter(t => upto(t) && (t.credit || 0) > 0 && !((t.debit || 0) > 0)).map(t => ({ date: t.date, open: t.credit }));
+  const charges = (p.txns || []).filter(t => upto(t) && (t.credit || 0) > 0 && !((t.debit || 0) > 0)).map(t => ({ date: t.date, age: byDue && t.due ? t.due : t.date, open: t.credit }));
   charges.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   let pay = (p.txns || []).reduce((s, t) => s + ((upto(t) && (t.debit || 0) > 0 && !((t.credit || 0) > 0)) ? t.debit : 0), 0);
   for (const ch of charges) { if (pay <= 0.004) break; const ap = Math.min(pay, ch.open); ch.open -= ap; pay -= ap; }
   const dd = (a, b) => { const x = Date.parse(a), y = Date.parse(b); return (isNaN(x) || isNaN(y)) ? 0 : Math.max(0, Math.floor((y - x) / 86400000)); };
   const bk = { b0: 0, b30: 0, b60: 0, b90: 0 };
-  charges.forEach(ch => { if (ch.open <= 0.004) return; const d = dd(ch.date, todayStr); if (d <= 30) bk.b0 += ch.open; else if (d <= 60) bk.b30 += ch.open; else if (d <= 90) bk.b60 += ch.open; else bk.b90 += ch.open; });
+  charges.forEach(ch => { if (ch.open <= 0.004) return; const d = dd(ch.age || ch.date, todayStr); if (d <= 30) bk.b0 += ch.open; else if (d <= 60) bk.b30 += ch.open; else if (d <= 90) bk.b60 += ch.open; else bk.b90 += ch.open; });
   const r = (n) => Math.round(n * 100) / 100;
   return { b0: r(bk.b0), b30: r(bk.b30), b60: r(bk.b60), b90: r(bk.b90), total: r(bk.b0 + bk.b30 + bk.b60 + bk.b90), credit: r(pay) };
 }
@@ -4929,7 +4932,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.104';
+const APP_VER = 'v56.105';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10894,7 +10897,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };

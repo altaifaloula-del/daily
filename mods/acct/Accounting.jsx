@@ -21,7 +21,7 @@ import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.
 import { impOn } from '../../App.jsx';
 import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
-import { budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
+import { apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
 import { OdooBar , ctlBarOn, SecPager, recurApply, canEditRec, dtLocal, yearEndNext } from '../../App.jsx';
@@ -331,7 +331,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   // الفواتير/الآجل (دائن فقط) أعباء مؤرّخة، والسدادات (مدين فقط) تُطبَّق على الأقدم أولًا (FIFO)، والباقي المفتوح يُصنَّف بعُمره.
   // المصروفات المسدّدة فورًا (مدين=دائن) تُستثنى — ليست ذمّة قائمة. المجموع المفتوح = رصيد المورد دائمًا.
   const [apToday, setApToday] = useState(today()); // v15.5: أعمار الموردين كما في تاريخ (قابل للاختيار)
-  const apAgingOf = (p) => supplierAging(p, apToday);
+  const apAgingOf = (p) => supplierAging(p, apToday, apDueOn(org));   // v56.105 ت3: بالاستحقاق عند التفعيل
   const apSuppliers = buildPartners(org, ops).filter(p => p.type === 'supplier');
   const apRows = apSuppliers.map(p => ({ p, ...apAgingOf(p) })).filter(r => r.total > 0.004 || r.credit > 0.004);
   const apTot = { owed: r2(sum(apRows, r => r.total)), b0: r2(sum(apRows, r => r.b0)), b30: r2(sum(apRows, r => r.b30)), b60: r2(sum(apRows, r => r.b60)), b90: r2(sum(apRows, r => r.b90)), credit: r2(sum(apRows, r => r.credit)), debtors: apRows.filter(r => r.total > 0.004).length };

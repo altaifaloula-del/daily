@@ -64,5 +64,7 @@ export default {
 "مقيَّد بقيد": "Posted to an entry",
 "فحوص السجل الفرعي عند الإقفال": "Subledger checks at close",
 "تنبيه (لا يمنع القفل) إن اختلف رصيد الموردين أو الأصول في الأستاذ عن سجلاتها الفرعية، ويعرض الفرق.": "A warning (does not block the close) if the suppliers or fixed-assets balance in the ledger differs from its subledger; shows the difference.",
+"أعمار الموردين بتاريخ الاستحقاق": "Supplier aging by due date",
+"يحسب عمر فاتورة المورد من تاريخ استحقاقها بدل تاريخ الفاتورة (كأعمار العملاء). مجموع الأعمار لا يتغير.": "Ages a supplier invoice from its due date instead of the invoice date (like customer aging). The aging total does not change.",
 "من إعدادات التطبيق": "from App settings",
 };
