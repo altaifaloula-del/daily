@@ -839,7 +839,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -4921,7 +4921,7 @@ function emptyOrg(company) {
 }
 
 function emptyOps() {
-  return { cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
+  return { revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
     attendanceEvents: [], hrPins: [], shiftTemplates: [], shiftAssignments: [], shiftSwapRequests: [], branchTransferRequests: [], taskTemplates: [], taskAssignments: [], taskCompletions: [], pointsEntries: [], qualityReviews: [], rewardRequests: [], hrSignDocs: [], hrPayMonths: [], hrCorrective: [], hrPips: [], hrTraining: [], hrKpiEntries: [], hrScoreSnapshots: [], purchaseReqs: [], poInbox: [], poReceipts: [] };
 }
 
@@ -4932,7 +4932,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.105';
+const APP_VER = 'v56.106';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -9837,6 +9837,31 @@ function recurNext(date, every, day) {
     const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(want, last)); }
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
+/* v56.106 (ت5 من مقارنة SAP/Odoo — «عكس مجدول» للقيد اليدوي، معطّل افتراضيًا org.autoRev.on): جدولة تاريخ عكس لقيد مرحَّل دون تعديله (السجل ops.revSched).
+   عند حلول التاريخ يُنشأ بزر المحاسب قيد عكسي واحد **بانتظار الاعتماد دائمًا** (افتراض متحفظ: لم يُقرَّر بعد أيمرّ العكس التلقائي بالاعتماد أم يُرحَّل)،
+   بمعرّف ثابت يمنع التكرار، ويُرفض في الفترة المقفلة، ومرة واحدة لكل قيد (مع «عكس القيد» اليدوي القائم: reverses). */
+const autoRevOn = (org) => !!(org && org.autoRev && org.autoRev.on);
+function revSchedOk(j, date, jm, sched) {
+  if (!j || (j.status && j.status !== 'posted')) return 'الجدولة للقيد المرحَّل فقط';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) || isNaN(Date.parse(date))) return 'تاريخ العكس غير صالح (YYYY-MM-DD)';
+  if (String(date) <= String(j.date || '')) return 'تاريخ العكس يجب أن يكون بعد تاريخ القيد';
+  if ((jm || []).some(x => x.reverses === j.id && x.status !== 'rejected')) return 'هذا القيد عُكس مسبقًا';
+  if ((sched || []).some(s => s.jeId === j.id)) return 'للقيد عكس مجدول مسبقًا — ألغِه أولًا';
+  return '';
+}
+function revDueList(d, td) {
+  const jm = d.journalManual || [];
+  return (d.revSched || []).filter(s => s && s.revOn && s.revOn <= td).map(s => ({ s, j: jm.find(x => x.id === s.jeId) }))
+    .filter(({ j }) => j && (!j.status || j.status === 'posted') && !j.reverses && !jm.some(x => x.reverses === j.id && x.status !== 'rejected'));
+}
+function revApply(d, me, org, td, linesOf) {
+  const due = revDueList(d, td); if (!due.length) return { next: d, recs: [] };
+  const have = new Set((d.journalManual || []).map(x => x.id)), recs = [];
+  due.forEach(({ s, j }) => { if (periodLocked(org, s.revOn)) return; const id = 'jmv_' + j.id; if (have.has(id)) return;
+    recs.push({ id, date: s.revOn, title: 'عكس مجدول: ' + (j.title || 'قيد يدوي'), reverses: j.id, revSchedId: s.id, opening: false, by: (me && me.name) || '', byId: (me && me.id) || '', createdAt: nowISO(), status: 'pending',
+      ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), lines: (linesOf ? linesOf(j) : jeRevLines(j.lines)) }); });
+  return { recs, next: recs.length ? { ...d, journalManual: [...recs, ...(d.journalManual || [])] } : d };
+}
 /** v51.8 — تطبيق القيود الدورية المستحقة على بيانات التشغيل (للزر وللتشغيل التلقائي معًا).
    المعرّف ثابت لكل (قالب، تاريخ) ويُتجاهل الموجود — فلا يتكرر القيد مهما تعددت الأجهزة أو المحاولات. */
 function recurApply(d, me, org, td) {
@@ -10897,7 +10922,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };

@@ -66,5 +66,7 @@ export default {
 "تنبيه (لا يمنع القفل) إن اختلف رصيد الموردين أو الأصول في الأستاذ عن سجلاتها الفرعية، ويعرض الفرق.": "A warning (does not block the close) if the suppliers or fixed-assets balance in the ledger differs from its subledger; shows the difference.",
 "أعمار الموردين بتاريخ الاستحقاق": "Supplier aging by due date",
 "يحسب عمر فاتورة المورد من تاريخ استحقاقها بدل تاريخ الفاتورة (كأعمار العملاء). مجموع الأعمار لا يتغير.": "Ages a supplier invoice from its due date instead of the invoice date (like customer aging). The aging total does not change.",
+"عكس القيد اليدوي المجدول": "Scheduled reversal of manual entries",
+"جدولة تاريخ عكس لقيد مرحَّل؛ يُنشأ القيد العكسي بزر المحاسب بانتظار الاعتماد دائمًا ولا يُرحَّل تلقائيًا.": "Schedule a reversal date for a posted entry; the reversing entry is created by the accountant with a button, always awaiting approval, and is never posted automatically.",
 "من إعدادات التطبيق": "from App settings",
 };

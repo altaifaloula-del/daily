@@ -21,7 +21,7 @@ import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.
 import { impOn } from '../../App.jsx';
 import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
-import { apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
+import { autoRevOn, revSchedOk, revDueList, revApply, apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
 import { OdooBar , ctlBarOn, SecPager, recurApply, canEditRec, dtLocal, yearEndNext } from '../../App.jsx';
@@ -1180,6 +1180,32 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       { actionType: 'create', targetType: 'journal_entry', targetId: pre.map(r => r.id).join(','), need: 'post', title: 'أنشأ القيود الدورية المستحقة', details: pre.length + ' قيد · ' + money(sum(pre, r => sum(r.lines, l => l.debit || 0))) + ' ر.س' });
     if (ok) say('أُنشئ ' + (made.length || pre.length) + ' قيد دوري' + (direct ? ' ورُحّل ✓' : ' — بانتظار الاعتماد ✓'));
   };
+  // v56.106 ت5: عكس مجدول للقيد اليدوي (org.autoRev.on) — الجدولة في ops.revSched بلا تعديل القيد المرحَّل، والعكس بزر ينشئ قيدًا بانتظار الاعتماد دائمًا
+  const revDue = autoRevOn(org) ? revDueList(ops, today()) : [];
+  const schedRev = async (srcId) => {
+    const j = (ops.journalManual || []).find(x => x.id === srcId); if (!j) return;
+    const v = (window.prompt('تاريخ العكس (YYYY-MM-DD) للقيد «' + (j.title || '') + '» — يُنشأ القيد العكسي بانتظار الاعتماد:') || '').trim(); if (!v) return;
+    const er = revSchedOk(j, v, ops.journalManual, ops.revSched); if (er) return say(er, 'no');
+    if (periodLocked(org, v)) return say(LOCK_MSG(v), 'no');
+    const rec = { id: uid('rvs'), jeId: j.id, revOn: v, by: me?.name || '', byId: me?.id || '', at: nowISO() };
+    const ok = await commit(d => (revSchedOk((d.journalManual || []).find(x => x.id === j.id), v, d.journalManual, d.revSched) ? d : { ...d, revSched: [...(d.revSched || []), rec] }),
+      { actionType: 'create', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'جدولة عكس قيد يدوي', details: (j.title || '') + ' · العكس في ' + v });
+    if (ok) say('جُدول العكس في ' + v + ' ✓ — يظهر زر الإنشاء عند حلول التاريخ');
+  };
+  const unschedRev = async (srcId) => {
+    const s = (ops.revSched || []).find(x => x.jeId === srcId); if (!s) return;
+    if (!window.confirm('إلغاء العكس المجدول في ' + s.revOn + '؟')) return;
+    const ok = await commit(d => ({ ...d, revSched: (d.revSched || []).filter(x => x.jeId !== srcId) }), { actionType: 'delete', targetType: 'journal_entry', targetId: srcId, need: 'post', title: 'إلغاء عكس مجدول', details: s.revOn });
+    if (ok) say('أُلغيت الجدولة');
+  };
+  const runRev = async () => {
+    const pre = revApply(ops, me, org, today(), (j) => revLines(j.lines, j)).recs;
+    if (!pre.length) return say('لا عكس مجدول مستحق (أو أن فتراته مقفلة)', 'no');
+    let made = [];
+    const ok = await commit(d => { const r = revApply(d, me, org, today(), (j) => revLines(j.lines, j)); made = r.recs; return r.next; },
+      { actionType: 'create', targetType: 'journal_entry', targetId: pre.map(r => r.id).join(','), need: 'post', title: 'أنشأ القيود العكسية المجدولة المستحقة', details: pre.length + ' قيد · بانتظار الاعتماد' });
+    if (ok) say('أُنشئ ' + (made.length || pre.length) + ' قيد عكسي — بانتظار الاعتماد ✓');
+  };
   const setRecur = async (t, patch) => { await commit(d => ({ ...d, jeRecurring: patch === null ? (d.jeRecurring || []).filter(x => x.id !== t.id) : (d.jeRecurring || []).map(x => x.id === t.id ? { ...x, ...patch } : x) }),
     { actionType: patch === null ? 'delete' : 'update', targetType: 'journal_entry', targetId: t.id, need: 'post', title: patch === null ? 'حذف قيدًا دوريًا' : 'عدّل قيدًا دوريًا', details: t.title }); };
   const saveJm = async () => {
@@ -1277,6 +1303,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const base = canPost && jj && !jj.vatClose && !jj.vatPay && !jj.vatUndo;
     return [
       base && !rv && !jj.reverses && { k: 'rev', ar: 'عكس القيد', en: 'Reverse the entry', icon: RotateCcw, on: () => reverseJe(jid) },
+      autoRevOn(org) && base && !rv && !jj.reverses && ((ops.revSched || []).some(x => x.jeId === jid) ? { k: 'unsched', ar: 'إلغاء العكس المجدول', en: 'Cancel scheduled reversal', on: () => unschedRev(jid) } : { k: 'sched', ar: 'جدولة عكس', en: 'Schedule a reversal', on: () => schedRev(jid) }),
       base && !rv && !jj.reverses && jeEditable(jj) && { k: 'edit', ar: 'تعديل', en: 'Edit', on: () => editJm(jj) },
       canPost && jj && !jj.vatClose && !jj.vatPay && !jj.vatUndo && !jj.closing && { k: 'copy', ar: 'نسخ القيد', en: 'Copy the entry', on: () => copyJm(jj) }];
   };
@@ -1601,6 +1628,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const ok = (v) => viewOK(v) && (v !== 'mizan' || canPost);
         const manualBtn = canPost && ACCT_SECTIONS.some(s => viewOK(s.v)) && <>
           {pendJe.length > 0 && <button className="btn sm" style={{ marginInlineStart: 'auto', color: 'var(--amber)' }} onClick={() => setJePend(true)}><ClipboardCheck size={14} />قيود بانتظار الاعتماد ({pendJe.length})</button>}
+          {revDue.length > 0 && canPost && <button className="btn sm" data-revdue style={{ color: 'var(--amber)' }} onClick={runRev}><RotateCcw size={14} />إنشاء القيود العكسية المستحقة ({revDue.length})</button>}
           {recDue.length > 0 && <button className="btn sm" data-recdue style={{ color: 'var(--amber)', ...(pendJe.length ? {} : { marginInlineStart: 'auto' }) }} onClick={runRecurring}><RotateCcw size={14} />إنشاء القيود الدورية المستحقة ({sum(recDue, x => x.dates.length)})</button>}
           {recurs.length > 0 && <button className="btn sm gh" data-recmng onClick={() => setRecMng(true)}>القيود الدورية ({recurs.length})</button>}
           <button className="btn sm" style={pendJe.length || recDue.length ? undefined : { marginInlineStart: 'auto' }} onClick={newJm}><Plus size={14} />قيد يدوي / افتتاحي</button></>;
@@ -1663,6 +1691,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       {shellRec && viewOK('jm') && <JeApp jm={JM} me={me} pulse={pulse} list={ops.journalManual || []} noOf={(j) => jeNo[j.id]} accName={(c) => accNm[c]} brName={(id) => ((org.branches || []).find(b => b.id === id) || {}).name}
         locked={(d) => periodLocked(org, d)} wfOf={(j) => (jeWfOn ? wfState(org, 'je', j, jeAmt(j)) : null)} acts={jeActs} onNew={canPost ? newJm : null} canAudit={canAudit}
         more={canPost ? [pendJe.length > 0 && { ar: 'قيود بانتظار الاعتماد (' + pendJe.length + ')', en: 'Entries awaiting approval (' + pendJe.length + ')', icon: ClipboardCheck, onClick: () => setJePend(true), data: 'data-shv-jepend' },
+          revDue.length > 0 && canPost && { ar: 'إنشاء القيود العكسية المستحقة (' + revDue.length + ')', en: 'Create due scheduled reversals (' + revDue.length + ')', icon: RotateCcw, onClick: runRev, data: 'data-shv-revdue' },
           recDue.length > 0 && { ar: 'إنشاء القيود الدورية المستحقة (' + sum(recDue, x => x.dates.length) + ')', en: 'Create due recurring entries (' + sum(recDue, x => x.dates.length) + ')', icon: RotateCcw, onClick: runRecurring, data: 'data-shv-recdue' },
           recurs.length > 0 && { ar: 'القيود الدورية (' + recurs.length + ')', en: 'Recurring entries (' + recurs.length + ')', icon: RefreshCw, onClick: () => setRecMng(true), data: 'data-shv-recmng' }] : []} />}
       {view === 'jr' && viewOK('jr') && (
@@ -1720,6 +1749,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                                   const rv = (ops.journalManual || []).find(x => x.reverses === jid && x.status !== 'rejected');
                                   return rv ? <span className="badge b-dim" style={{ marginInlineStart: 8 }}>{rv.status === 'pending' ? 'عكسه بانتظار الاعتماد' : 'معكوس'}</span>
                                     : jj.reverses ? null : <><button className="btn sm gh" style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => reverseJe(jid)}>↺ عكس القيد</button>
+                                      {autoRevOn(org) && ((ops.revSched || []).some(x => x.jeId === jid) ? <button className="btn sm gh" data-unschedrev style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => unschedRev(jid)}>⏱ إلغاء العكس المجدول ({(ops.revSched.find(x => x.jeId === jid) || {}).revOn})</button> : <button className="btn sm gh" data-schedrev style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => schedRev(jid)}>⏱ جدولة عكس</button>)}
                                       {jeEditable(jj) && <button className="btn sm gh" data-editje style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => editJm(jj)}>✎ تعديل</button>}</>; })()}
                                 {(() => { const jid = String(e.id || '').replace(/^man:/, ''); const jj = (ops.journalManual || []).find(x => x.id === jid); return canPost && jj && !jj.vatClose && !jj.vatPay && !jj.vatUndo && !jj.closing
                                   ? <button className="btn sm gh" data-copyje style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => copyJm(jj)}>⧉ نسخ القيد</button> : null; })()}</>
