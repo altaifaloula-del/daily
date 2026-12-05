@@ -40,12 +40,12 @@ test('الإقلاع: الافتراضي بلا تغيير، والمنشأة ت
   assert.match(tenantErrorHtml('not-found', 'x<y'), /المنشأة غير موجودة/); assert.doesNotMatch(tenantErrorHtml('not-found', 'x<y'), /x<y/);
 });
 test('عزل التخزين المحلي على الجهاز لغير الطيف', () => {
-  const w = mkWin('https://x/'); w.localStorage.setItem('rms8:org', 'ALTAIF'); w.localStorage.setItem('mizan:posQueue', 'Q-ALTAIF');
+  const w = mkWin('https://x/'); w.localStorage.setItem('rms8:org', 'LEGACY-ORG'); w.localStorage.setItem('mizan:posQueue', 'Q-LEGACY-ORG');
   assert.equal(nsStorage(w, 'default'), false);
   assert.equal(nsStorage(w, 'client2'), true);
   assert.equal(w.localStorage.getItem('rms8:org'), null, 'بيانات الطيف المحلية لا تظهر للمنشأة الأخرى');
   w.localStorage.setItem('mizan:posQueue', 'Q-C2'); assert.equal(w.localStorage.m.get('mq@client2:mizan:posQueue'), 'Q-C2');
-  assert.equal(w.localStorage.m.get('mizan:posQueue'), 'Q-ALTAIF', 'طابور الطيف لم يُمس');
+  assert.equal(w.localStorage.m.get('mizan:posQueue'), 'Q-LEGACY-ORG', 'طابور الطيف لم يُمس');
   w.localStorage.setItem('mq:tenant', 'client2'); assert.equal(w.localStorage.m.get('mq:tenant'), 'client2');
   assert.equal(nsStorage(w, 'client2'), false, 'لا يُطبَّق مرتين');
 });

@@ -92,8 +92,8 @@ test('server.js يرفض الجلسة المحجوبة بخطوتين في requi
 test('خزنة الفوترة لكل منشأة: الطيف على اشتقاقه القديم، ولا يُفك جهاز منشأة بمفتاح أخرى', () => {
   const sec = crypto.randomBytes(32).toString('base64');
   const k0 = process.env.ZATCA_ENC_KEY; process.env.ZATCA_ENC_KEY = sec;
-  const legacy = seal({ k: 'PEM-ALTAIF' }, 'egs|simulation|b1');   // كما كانت تُشفَّر قبل S3
-  assert.equal(open(legacy, 'egs|simulation|b1', { secret: sec, tenant: 'default' }).k, 'PEM-ALTAIF', 'أجهزة الطيف المسجّلة سابقًا تبقى تُفك');
+  const legacy = seal({ k: 'PEM-LEGACY' }, 'egs|simulation|b1');   // كما كانت تُشفَّر قبل S3
+  assert.equal(open(legacy, 'egs|simulation|b1', { secret: sec, tenant: 'default' }).k, 'PEM-LEGACY', 'أجهزة الطيف المسجّلة سابقًا تبقى تُفك');
   const c2 = seal({ k: 'PEM-C2' }, 'egs|simulation|b1', { secret: sec, tenant: 'client2' });
   assert.throws(() => open(c2, 'egs|simulation|b1', { secret: sec, tenant: 'default' }), 'حتى بالسر نفسه لا يُفك باسم منشأة أخرى');
   assert.throws(() => open(c2, 'egs|simulation|b1', { secret: sec, tenant: 'client3' }));

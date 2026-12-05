@@ -2145,9 +2145,9 @@ test('v50.2 المرحلة 06: تنظيم المحاسبة في خمس مجمو�
 
 test('v50.3 الهوية: المطبوعات تحمل شعار المنشأة (الطيف) فقط — لا رمز لمُكتسَب، وخط IBM Plex Sans Arabic', () => {
   assert.equal(E.MZ_LOGO_HTML, '', 'لا شعار بديل لمُكتسَب عند غياب شعار المنشأة');
-  const withLogo = E.rptShell({ company: { name: 'شركة الطيف الأولى', logoUrl: 'data:image/png;base64,AAAA' } }, 'كشف', '', '<p>x</p>');
+  const withLogo = E.rptShell({ company: { name: 'شركة الاختبار الأولى', logoUrl: 'data:image/png;base64,AAAA' } }, 'كشف', '', '<p>x</p>');
   assert.match(withLogo, /<img class="lg" src="data:image\/png;base64,AAAA"/);
-  const noLogo = E.rptShell({ company: { name: 'شركة الطيف الأولى' } }, 'كشف', '', '<p>x</p>');
+  const noLogo = E.rptShell({ company: { name: 'شركة الاختبار الأولى' } }, 'كشف', '', '<p>x</p>');
   for (const h of [withLogo, noLogo]) {
     assert.doesNotMatch(h, /M18 82 L18 24|M86 22\.6|data-mq-symbol/, 'لا رمز لمُكتسَب في المطبوع');
     assert.match(h, /IBM Plex Sans Arabic/);
