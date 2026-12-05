@@ -8,7 +8,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings, X, ExternalLink, UserPlus, Trash2 } from 'lucide-react';
 import { isEn, TX } from '../../i18n';
-import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, apDueOn, autoRevOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
+import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, apDueOn, autoRevOn, payRunOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
@@ -62,6 +62,7 @@ registerAppSettings('acct', [
   b6('subledgerChk', 'فحوص السجل الفرعي عند الإقفال', 'Subledger checks at close', 'تنبيه (لا يمنع القفل) إن اختلف رصيد الموردين أو الأصول في الأستاذ عن سجلاتها الفرعية، ويعرض الفرق.', subChkOn),
   b6('apAgeDue', 'أعمار الموردين بتاريخ الاستحقاق', 'Supplier aging by due date', 'يحسب عمر فاتورة المورد من تاريخ استحقاقها بدل تاريخ الفاتورة (كأعمار العملاء). مجموع الأعمار لا يتغير.', apDueOn),
   b6('autoRev', 'عكس القيد اليدوي المجدول', 'Scheduled reversal of manual entries', 'جدولة تاريخ عكس لقيد مرحَّل؛ يُنشأ القيد العكسي بزر المحاسب بانتظار الاعتماد دائمًا ولا يُرحَّل تلقائيًا.', autoRevOn),
+  b6('payRun', 'جولة سداد الموردين', 'Supplier payment run', 'اقتراح بالفواتير المستحقة حتى تاريخ، وإنشاء سندات صرف بانتظار الاعتماد دائمًا (لا أثر قبل اعتماد غير المنشئ). بلا ملف بنكي.', payRunOn),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'مخصص الخسائر الائتمانية للذمم المدينة', en: 'Expected credit loss allowance',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,

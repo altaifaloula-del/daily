@@ -7,6 +7,7 @@ import { cvLegacyBlock } from '../../App.jsx';   // v56.67 (قرار المجل�
 import { whtNonRes, whtOkTypes, whtApply, whtAmtOf } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { rcmSupOf, rcmApply, rcmRate, whtSettleWarn } from '../../App.jsx';   // v56.51 الاحتساب العكسي وتحذير التسوية
 import { Receipt, Plus, Printer, Download, Check, Scale, X } from 'lucide-react';
+import { PayRun } from './PayRun.jsx';   // v56.107 ت4
 import { DocLink, CV_KIND, cvNextNo, projList, partyOpenDocs, applyCashVoucher, cashVoucherHtml, buildAccounting, buildPartners, branchBanks, Field, Modal, LOCK_MSG, makeXlsx, money, nowISO, periodLocked, printA4, today, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { jeMemoOf, memoFix, memoClean, piiMask, CC_HQ } from '../../App.jsx';   // v56.98 (§11.1): بيان السند بالإخفاء ومركز التكلفة لسندي القبض والصرف — org.jeMemo (معطّل افتراضيًا)
@@ -203,6 +204,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
       dims={{ dept: (id) => id === DEPT_SHARED ? shvL('مشترك', 'Shared') : ((deptList(org, true).find(d => d.id === id) || {}).name || id), proj: (id) => { const p = projList(org).find(x => x.id === id); return p ? p.code + ' · ' + p.name : id; } }}
       newMenu={[{ ar: 'سند قبض', en: 'Receipt voucher', icon: Plus, onClick: () => open('rv'), data: 'data-shv-new-rv' }, { ar: 'سند صرف', en: 'Payment voucher', icon: Plus, onClick: () => open('pv'), data: 'data-shv-new-pv' },
         { ar: 'سند مقاصّة', en: 'Offset voucher', icon: Scale, onClick: () => open('ov'), data: 'data-shv-new-ov' }, { ar: 'سند تحويل', en: 'Transfer voucher', icon: Receipt, onClick: newTv, data: 'data-shv-new-tv' }]} />
+    <div style={{ margin: '8px 0' }}><PayRun org={org} ops={ops} me={me} commit={commit} say={say} /></div>
     {cvModal}
   </>);
 
@@ -214,6 +216,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
         <button className="btn sm pri" data-newcv="pv" onClick={() => open('pv')}><Plus size={14} />سند صرف</button>
         <button className="btn sm" data-newcv="ov" onClick={() => open('ov')}><Scale size={14} />سند مقاصّة</button>
         <button className="btn sm" data-newcv="tv" onClick={() => setF({ kind: 'tv', date: today(), amount: '', fund: '1101', toFund: '1201', ref: '', note: '' })}><Receipt size={14} />سند تحويل</button>
+        <PayRun org={org} ops={ops} me={me} commit={commit} say={say} />
         <button className="btn sm gh" onClick={xlsx}><Download size={13} />Excel</button>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 10 }}>
