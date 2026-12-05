@@ -839,7 +839,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -4590,7 +4590,7 @@ const ACCT_SECTIONS = [
   { v: 'vat', ar: 'الضريبة (ق.م)' }, { v: 'vatreg', ar: 'سجلات الضريبة المفصلة' }, { v: 'einv', ar: 'الفوترة (زاتكا)' }, { v: 'zakat', ar: 'الزكاة وضريبة الدخل' }, { v: 'suprep', ar: 'مشتريات الموردين بطرق الدفع' },
   { v: 'ast', ar: 'الأصول والإهلاك' }, { v: 'bank', ar: 'التسوية البنكية' }, { v: 'mclose', ar: 'حزمة الإقفال' },
   { v: 'ctrl', ar: 'الضوابط والتدقيق' }, { v: 'lock', ar: 'الإقفال الشهري' }, { v: 'astl', ar: 'تسوية التطبيقات' },
-  { v: 'ob', ar: 'الأرصدة الافتتاحية' }, { v: 'yend', ar: 'إقفال السنة' },
+  { v: 'ob', ar: 'الأرصدة الافتتاحية' }, { v: 'yend', ar: 'إقفال السنة' }, { v: 'chq', ar: 'الشيكات' },
   { v: 'mizan', ar: 'استيراد البيانات التاريخية' }   // v28.2
 ];
 const acctSecKey = (v) => 'acctsec:' + v;
@@ -4690,7 +4690,7 @@ function closeLockBlock(org, A, ops, m, lockedThrough) {
 }
 const EQS_ROWS = [['open', 'الرصيد في بداية الفترة'], ['profit', 'ربح (خسارة) الفترة'], ['yclose', 'إقفال السنة إلى الأرباح المبقاة'], ['cap', 'رأس المال والأرصدة الافتتاحية'], ['draw', 'مسحوبات المالك وتوزيعات الأرباح'], ['other', 'حركات أخرى على حقوق الملكية'], ['close', 'الرصيد في نهاية الفترة']];
 const ACCT_GROUPS = [
-  { id: 'daily', ar: 'العمليات اليومية', items: ['jr', 'bank', 'astl', 'unbilled', 'ast'] },
+  { id: 'daily', ar: 'العمليات اليومية', items: ['jr', 'bank', 'chq', 'astl', 'unbilled', 'ast'] },
   { id: 'books', ar: 'الدفاتر', items: ['coa', 'tb', 'gl', 'actmv', 'ob', 'cc', 'prj'] },
   { id: 'reports', ar: 'التقارير', items: ['fs', 'eqs', 'cf', 'fcast', 'bud', 'anl', 'food', 'apage', 'arage', 'suprep'] },
   { id: 'close', ar: 'الإقفال والضريبة', items: ['vat', 'vatreg', 'einv', 'zakat', 'mclose', 'ctrl', 'lock', 'yend'] },
@@ -4891,7 +4891,7 @@ function emptyOrg(company) {
 }
 
 function emptyOps() {
-  return { impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
+  return { cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
     attendanceEvents: [], hrPins: [], shiftTemplates: [], shiftAssignments: [], shiftSwapRequests: [], branchTransferRequests: [], taskTemplates: [], taskAssignments: [], taskCompletions: [], pointsEntries: [], qualityReviews: [], rewardRequests: [], hrSignDocs: [], hrPayMonths: [], hrCorrective: [], hrPips: [], hrTraining: [], hrKpiEntries: [], hrScoreSnapshots: [], purchaseReqs: [], poInbox: [], poReceipts: [] };
 }
 
@@ -4902,7 +4902,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.101';
+const APP_VER = 'v56.102';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10795,6 +10795,7 @@ async function loyPiiStrip() {
    المعتمد لا يُعدَّل (التعديل إصدار جديد)، واعتماد إصدار يستبدل المعتمد قبله للسنة نفسها. التجاوز ينبّه ولا يمنع (E5.3).
    org.budget القديمة تُقرأ «إصدارًا صفريًا» كما هي بلا نقل (E5.4). */
 const budVOn = (org) => !!(org && org.budgetV && org.budgetV.on);
+const chqOn = (org) => !!(org && org.chequeV && org.chequeV.on);   // v56.102 دورة حياة الشيك — معطّلة افتراضيًا
 const BUD_ST = { draft: 'مسودة', submitted: 'بانتظار الاعتماد', approved: 'معتمدة', superseded: 'مُستبدلة', rejected: 'مرفوضة' };
 const budR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 /** الإصدار المعتمد الساري للسنة، أو القديمة إصدارًا صفريًا (المبلغ الشهري نفسه لكل شهر، بلا فرع) */
@@ -10866,7 +10867,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { budVOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };

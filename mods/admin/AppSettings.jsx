@@ -8,7 +8,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings, X, ExternalLink, UserPlus, Trash2 } from 'lucide-react';
 import { isEn, TX } from '../../i18n';
-import { ROLES, apsFlipApi, PosSettings, budVOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
+import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
@@ -57,6 +57,7 @@ registerAppSettings('acct', [
   acctLink('periodLock', 'lock', 'الإقفال الشهري', 'Monthly close', 'إقفال الأشهر ومنع التعديل فيها — تُفتح شاشة المحاسبة نفسها.', 'general'),
   acctLink('openingBalances', 'ob', 'الأرصدة الافتتاحية', 'Opening balances', 'أرصدة بداية التشغيل لكل حساب — تُفتح شاشة المحاسبة نفسها.', 'general'),
   b6('budgetV', 'الموازنات بالإصدارات', 'Versioned budgets', 'موازنة لكل سنة بإصدارات يعدّها المحاسب ويعتمدها غيره، والتعديل إصدار جديد.', budVOn),
+  b6('chequeV', 'دورة حياة الشيك', 'Cheque lifecycle', 'سجل تتبّع حالة الشيكات المقبوضة والمصدَرة (مسجَّل ← مودَع ← محصَّل/مرتجع) دون قيود محاسبية.', chqOn),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'مخصص الخسائر الائتمانية للذمم المدينة', en: 'Expected credit loss allowance',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
