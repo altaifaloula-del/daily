@@ -8,7 +8,7 @@ import { loadTenants } from '../tenants.js';
 
 const DOCS = [{ id: 'd15', title: 'IFRS 15 — الإيراد من العقود مع العملاء', family: 'IFRS 15', cat: 'ifrs', authority: 'official', status: 'active', verified: true, effFrom: '2018-01-01' },
   { id: 'd15old', title: 'IAS 18 الإيراد (ملغى)', family: 'IAS 18', cat: 'ias', authority: 'official', status: 'superseded' },
-  { id: 'pol', title: 'سياسة الاعتراف بالإيراد — شركة الطيف', family: '', cat: 'policy', authority: 'internal', status: 'active', verified: false }];
+  { id: 'pol', title: 'سياسة الاعتراف بالإيراد — شركة الاختبار', family: '', cat: 'policy', authority: 'internal', status: 'active', verified: false }];
 const PAGES15 = [{ page: 31, text: 'الفقرة 31: تعترف المنشأة بالإيراد عندما (أو كلما) تفي بالتزام أداء بتحويل سلعة أو خدمة متعهد بها إلى العميل.\n\nالفقرة 32: لكل التزام أداء تحدد المنشأة ما إذا كانت تفي به على مدى زمني أو في نقطة زمنية.' },
   { page: 12, text: 'نطاق المعيار: ينطبق على جميع العقود مع العملاء باستثناء عقود الإيجار.' }];
 const CH = [...refChunk(PAGES15).map(c => ({ ...c, doc: 'd15' })), { doc: 'd15old', page: 4, para: 1, text: 'يعترف بالإيراد عند تحويل المخاطر والمنافع' }, { doc: 'pol', page: 2, para: 1, text: 'تعترف الشركة بإيراد المطعم عند تسليم الطلب للعميل.' }];

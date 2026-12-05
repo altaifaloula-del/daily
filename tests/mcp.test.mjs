@@ -15,7 +15,7 @@ await buildMcpEngine(out); const E = await import(out); fs.unlinkSync(out);
 const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 });
 const SA = JSON.stringify({ client_email: 'ops@demo-prod.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), project_id: 'demo-prod' });
 const ENV = { FIREBASE_API_KEY: 'AIzaSy' + 'a'.repeat(33), FIREBASE_PROJECT_ID: 'demo-prod', FIREBASE_SERVICE_ACCOUNT: SA };
-const ORG = { company: { name: 'شركة الطيف الأولى', taxNumber: '312703692100003' }, taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'طيبة' }, { id: 'b2', name: 'النسيم' }],
+const ORG = { company: { name: 'شركة الاختبار الأولى', taxNumber: '300000004400003' }, taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'طيبة' }, { id: 'b2', name: 'النسيم' }],
   suppliers: [{ id: 's1', name: 'مكين' }], accCls: { 5198: 'pur' } };
 const OPS = { invoices: [
   { id: 'i1', kind: 'svc', supplierId: 's1', supplierName: 'مكين', invoiceNo: 'F-1', amount: 1150, vatAmt: 150, taxable: true, date: '2026-01-05', dueDate: '2026-01-05', branchId: 'b1', jeNo: 'PJ-000001', importNo: 'IMP-0001', expLines: [{ accCode: '5198', net: 1000, vat: 150 }], cls: 'pur' },
@@ -76,8 +76,8 @@ test('البروتوكول: تهيئة، إشعار بلا رد، قائمة أ�
   assert.equal(L.json.result.tools.length, MCP_TOOLS.length + MCP_WRITE_TOOLS.length); assert.ok(L.json.result.tools.filter(t => !/^propose_/.test(t.name)).every(t => t.annotations.readOnlyHint === true && t.inputSchema.type === 'object'));
   assert.ok(L.json.result.tools.filter(t => /^propose_/.test(t.name)).every(t => t.annotations.readOnlyHint === false && t.annotations.destructiveHint === false));
   const o = await rpc(H, tok, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mithqal_overview', arguments: {} } });
-  const ov = o.json.result.structuredContent; assert.equal(ov.company, 'شركة الطيف الأولى'); assert.deepEqual(ov.branches.map(b => b.name), ['طيبة', 'النسيم']); assert.equal(ov.counts.supplier_invoices, 2);
-  assert.equal(JSON.parse(o.json.result.content[0].text).company, 'شركة الطيف الأولى');
+  const ov = o.json.result.structuredContent; assert.equal(ov.company, 'شركة الاختبار الأولى'); assert.deepEqual(ov.branches.map(b => b.name), ['طيبة', 'النسيم']); assert.equal(ov.counts.supplier_invoices, 2);
+  assert.equal(JSON.parse(o.json.result.content[0].text).company, 'شركة الاختبار الأولى');
   const u = await rpc(H, tok, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'delete_everything', arguments: {} } }); assert.equal(u.json.error.code, -32602);
   const bad = await rpc(H, tok, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'income_statement', arguments: { from: '2026/01/01', to: '2026-01-31' } } }); assert.equal(bad.json.result.isError, true);
   assert.equal((await rpc(H, tok, { jsonrpc: '2.0', id: 6, method: 'nope' })).json.error.code, -32601);
@@ -143,7 +143,7 @@ test('v53.7 المقترحات: التحقق عند الاقتراح، الحف�
 test('v53.7 دوال المقترحات في المحرك: القيد، إعادة التصنيف، والفواتير بنفس تحقق الاستيراد', () => {
   const D = { org: ORG, ops: OPS };
   const fx = proposeTool(E, D, 'propose_expense_invoices', { invoices: [
-    { date: '2026-01-10', supplier: 'مكين', vat_number: '311135091100003', invoice_no: 'NEW-1', account: '5198', net: 100, vat: 15, payment: 'cash' },
+    { date: '2026-01-10', supplier: 'مكين', vat_number: '300000001100003', invoice_no: 'NEW-1', account: '5198', net: 100, vat: 15, payment: 'cash' },
     { date: '2026-01-05', supplier: 'مكين', invoice_no: 'F-1', account: '5198', net: 1000, vat: 150 },
     { date: '2026-01-11', supplier: 'مورد جديد', invoice_no: 'Z-9', account: '5199', total: 50 }] });
   assert.equal(fx.summary.count, 2); assert.equal(fx.summary.rejected, 1); assert.match(fx.summary.rejected_rows[0].why, /سابق|مسجل/); assert.deepEqual(fx.summary.new_suppliers, ['مورد جديد']);

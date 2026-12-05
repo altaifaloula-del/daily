@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';
 const E = await buildEngine();
-const org = { taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'طيبة' }], suppliers: [{ id: 's1', name: 'مكين', vatNo: '311135091100003' }, { id: 's2', name: 'بلا رقم', vatNo: '' }] };
+const org = { taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'طيبة' }], suppliers: [{ id: 's1', name: 'مكين', vatNo: '300000001100003' }, { id: 's2', name: 'بلا رقم', vatNo: '' }] };
 const inv = (id, x) => ({ id, kind: 'svc', supplierId: 's1', supplierName: 'مكين', invoiceNo: id, amount: 115, vatAmt: 15, taxable: true, date: '2026-02-01', dueDate: '2026-02-01', expLines: [{ accCode: '5198', net: 100, vat: 15 }], createdAt: '2026-02-01T0' + id.length + ':00:00Z', ...x });
 const ops = { invoices: [
   inv('A1'), inv('A1b', { invoiceNo: 'A1', createdAt: '2026-02-02T00:00:00Z' }),           // مكررة
