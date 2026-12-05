@@ -8371,7 +8371,7 @@ const b2Seed = (p, on, en) => p.evaluate(([on, en]) => {
     { id: 'b2a2', at: Date.parse(at(-2, '10')), timestamp: at(-2, '10'), userName: who[2], actionType: 'cash_transfer', targetType: 'cash_transfer', targetId: 'bds2', title: T('اعتمد أمر صرف من الخزينة', 'Approved a treasury disbursement order'), details: '1,200.00', verified: true },
     { id: 'b2a3', at: Date.parse(at(-3, '11')), timestamp: at(-3, '11'), userName: who[2], actionType: 'approve', targetType: 'journal_entry', targetId: 'bje2', title: T('اعتمد قيدًا يدويًا', 'Approved a manual entry'), details: '45.00', verified: true }] });
 }, [on, !!en]);
-/* v56.101 (إصلاح الاختبار): ساعة جهاز ثابتة لكل اختبارات batch2 — بيانات b2Seed نسبية إلى «اليوم» (iso(-n)) فكانت النتيجة تتبدّل بتبدّل ساعة المشغّل وحدود الشهر.
+/* إصلاح الاختبار (بلا تغيير في المنتج): ساعة جهاز ثابتة لكل اختبارات batch2 — بيانات b2Seed نسبية إلى «اليوم» (iso(-n)) فكانت النتيجة تتبدّل بتبدّل ساعة المشغّل وحدود الشهر.
    الافتراضي: 2026-12-02 12:00 بالرياض (تاريخ كتابة الاختبارات) على جهاز بتوقيت الرياض. للتجربة: B2_CLOCK_AT (ISO) وB2_CLOCK_TZ، أو الخيار clk. لا يمسّ المنتج. */
 const B2_CLOCK = { at: process.env.B2_CLOCK_AT || '2026-12-02T09:00:00Z', tz: process.env.B2_CLOCK_TZ || 'Asia/Riyadh' };
 const b2Open = async (opt, hash, { on = true, lang = 'ar', dark = false, enData = false, theme = '&rp', clk = B2_CLOCK } = {}) => {
@@ -8526,7 +8526,7 @@ test('shell-batch2-92 قرار المالك: مؤشر الصرف بالإجما�
   }
 });
 
-/* v56.101: اختبارات حدودية — مؤشر «مرحّلة هذا الشهر» يبقى 2,620.00 / 4 أوامر تحت أي مرجع تاريخ ومنطقة جهاز (المرجع ثابت عبر ساعة السياق لا ساعة المشغّل) */
+/* اختبارات حدودية — مؤشر «مرحّلة هذا الشهر» يبقى 2,620.00 / 4 أوامر تحت أي مرجع تاريخ ومنطقة جهاز (المرجع ثابت عبر ساعة السياق لا ساعة المشغّل) */
 const B2_BOUNDS = [
   ['أول الشهر (2026-12-01 12:00 رياض)', '2026-12-01T09:00:00Z', 'Asia/Riyadh'], ['اليوم 4 (2026-12-04)', '2026-12-04T09:00:00Z', 'Asia/Riyadh'], ['اليوم 5 (2026-12-05)', '2026-12-05T09:00:00Z', 'Asia/Riyadh'],
   ['آخر يوم من الشهر (2026-11-30)', '2026-11-30T09:00:00Z', 'Asia/Riyadh'], ['31 ديسمبر', '2026-12-31T09:00:00Z', 'Asia/Riyadh'], ['1 يناير (انتقال سنة)', '2027-01-01T09:00:00Z', 'Asia/Riyadh'],
