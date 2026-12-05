@@ -68,5 +68,7 @@ export default {
 "يحسب عمر فاتورة المورد من تاريخ استحقاقها بدل تاريخ الفاتورة (كأعمار العملاء). مجموع الأعمار لا يتغير.": "Ages a supplier invoice from its due date instead of the invoice date (like customer aging). The aging total does not change.",
 "عكس القيد اليدوي المجدول": "Scheduled reversal of manual entries",
 "جدولة تاريخ عكس لقيد مرحَّل؛ يُنشأ القيد العكسي بزر المحاسب بانتظار الاعتماد دائمًا ولا يُرحَّل تلقائيًا.": "Schedule a reversal date for a posted entry; the reversing entry is created by the accountant with a button, always awaiting approval, and is never posted automatically.",
+"جولة سداد الموردين": "Supplier payment run",
+"اقتراح بالفواتير المستحقة حتى تاريخ، وإنشاء سندات صرف بانتظار الاعتماد دائمًا (لا أثر قبل اعتماد غير المنشئ). بلا ملف بنكي.": "A proposal of invoices due up to a date, creating payment vouchers that always await approval (no effect before approval by someone other than the creator). No bank file.",
 "من إعدادات التطبيق": "from App settings",
 };
