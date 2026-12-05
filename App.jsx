@@ -4632,6 +4632,22 @@ function equityStatement(A, from, to) {
    السجلات في ops.closeTasks: { id, month, key, doneBy, doneById, doneAt, note, apBy, apById, apAt } — إلحاق/تحديث بلا حذف. */
 const CLOSE_TASKS_DEF = [['cash', 'جرد الصناديق ومطابقة النقد'], ['bank', 'مطابقة كشف البنك'], ['apps', 'مطابقة كشوف تطبيقات التوصيل والشبكة'], ['stock', 'الجرد ومطابقة المخزون'], ['vat', 'مراجعة الضريبة (الإقرار عند نهاية الفترة)']];
 const closeListOn = (org) => !!(org && org.closeList && org.closeList.on);
+/* v56.104 (ت2 من مقارنة SAP/Odoo — قرار المالك: تنبيه فقط ولا منع للقفل): فحوص «السجل الفرعي = حساب الرقابة» عند الإقفال، معطّلة افتراضيًا org.subledgerChk.on.
+   الموردون: رصيد 2101 في الأستاذ ⇄ مجموع كشوف الموردين؛ الأصول: رصيد 1701 ⇄ تكلفة الأصول القائمة في السجل. قراءة فقط — لا تغيّر قيدًا ولا رصيدًا، وتعرض الفرق بالهللة.
+   لم تُنفَّذ بعد: المخزون 1601 ⇄ تقييم المخزون (لا صيغة مطابقة معتمدة بعد). التنبيه لا يدخل شرط قفل الشهر (soft). */
+const subChkOn = (org) => !!(org && org.subledgerChk && org.subledgerChk.on);
+function subledgerChecks(A, org, ops, month) {
+  const end = month + '-31', r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const gl = (code) => r2((A.entries || []).filter(e => String(e.date || '') <= end).reduce((t, e) => t + (e.lines || []).filter(l => l.code === code).reduce((a, l) => a + l.debit - l.credit, 0), 0));
+  const apGl = r2(-gl('2101'));
+  const apSub = r2(buildPartners(org, ops).filter(p => p.type === 'supplier' || /^sup/.test(String(p.key || p.id))).reduce((a, p) => a + (p.txns || []).filter(t => !t.date || String(t.date) <= end).reduce((x, t) => x + (t.credit || 0) - (t.debit || 0), 0), 0));
+  const apD = r2(apGl - apSub);
+  const astReg = r2((org.assets || []).filter(a => a && String(a.buyDate || '') <= end && !(a.disposedDate && String(a.disposedDate) <= end)).reduce((s, a) => s + (Number(a.cost) || 0), 0));
+  const astGl = gl('1701'), astD = r2(astGl - astReg);
+  return [
+    { k: 'apsub', ar: 'تنبيه: ذمم الموردين 2101 في الأستاذ (' + apGl + ') = مجموع كشوف الموردين (' + apSub + ')', n: Math.abs(apD) > 0.004 ? 1 : 0, amt: apD, soft: true },
+    { k: 'astsub', ar: 'تنبيه: تكلفة الأصول 1701 في الأستاذ (' + astGl + ') = تكلفة الأصول القائمة في السجل (' + astReg + ')', n: Math.abs(astD) > 0.004 ? 1 : 0, amt: astD, soft: true }];
+}
 function closeAutoChecks(A, ops, month, org) {
   const end = month + '-31', inM = (d) => String(d || '').slice(0, 7) === month; const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const cls = (ops.closings || []).filter(c => String(c.date || '') <= end);
@@ -4672,6 +4688,7 @@ function closeAutoChecks(A, ops, month, org) {
     ...(arChk ? [{ k: 'arsub', ar: 'ذمم العملاء 1380 في الأستاذ (' + arChk.gl + ') = مجموع أرصدة العملاء في السجل الفرعي (' + arChk.sub + ')', n: Math.abs(arChk.d) > 0.004 ? 1 : 0, amt: arChk.d }] : []),
     ...(org && whtDueDay(org) ? (() => { const pm = t4PrevYm(month), u = whtUnpaidAt(A, pm + '-31', end);   // v56.51 (2-أ): بموعد يُدخله المالك ويؤكّده المختص فقط
       return [{ k: 'whtdue', ar: 'ضريبة الاستقطاع المستحقة عن ' + pm + ' وما قبله مُورَّدة (مدين 2107) — الموعد يوم ' + whtDueDay(org) + ' من ' + month, n: u > 0.004 ? 1 : 0, amt: u }]; })() : []),
+    ...(org && subChkOn(org) ? subledgerChecks(A, org, ops, month) : []),   // v56.104 ت2: تنبيه فقط (soft)
     { k: 'unb', ar: 'كل قيود الشهر متوازنة', n: unb.length },
     { k: 'susp', ar: 'الحساب المعلّق 9999 رصيده صفر', n: Math.abs(susp) > 0.004 ? 1 : 0, amt: susp },
     // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد — يمنعان القفل دائمًا أيضًا (trCloseBlock في doLock)
@@ -4692,8 +4709,8 @@ function closeLockBlock(org, A, ops, m, lockedThrough) {
   const months = []; let y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7));
   for (let i = 0; i < 24; i++) { const ym = y + '-' + String(mo).padStart(2, '0'); if (lockedThrough && ym <= lockedThrough) break; months.unshift(ym); mo--; if (!mo) { mo = 12; y--; } }
   const from = (org.closeList || {}).from || ''; const scope = months.filter(x => !from || x >= from);
-  for (const ym of scope) {
-    const bad = closeAutoChecks(A, ops, ym, org).filter(c => !c.ok); if (bad.length) return ym + ': ' + bad.map(c => c.ar).join('، ');
+  for (const ym of scope) {   // v56.104: فحوص التنبيه (soft) لا تمنع القفل
+    const bad = closeAutoChecks(A, ops, ym, org).filter(c => !c.ok && !c.soft); if (bad.length) return ym + ': ' + bad.map(c => c.ar).join('، ');
     const todo = closeManualState(ops, ym, org).filter(x => x.st !== 'approved'); if (todo.length) return ym + ': مهام غير معتمدة — ' + todo.map(x => x.ar).join('، ');
   }
   return '';
@@ -4912,7 +4929,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.103';
+const APP_VER = 'v56.104';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10877,7 +10894,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };

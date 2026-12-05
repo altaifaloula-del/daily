@@ -62,5 +62,7 @@ export default {
 "يمنع قيد سطر الكشف مرتين: السطر الذي له قيد قائم أو بانتظار الاعتماد يظهر في المطابقة بحالته ولا يُقيَّد ثانيةً.": "Prevents posting a statement line twice: a line that already has an entry, or one awaiting approval, shows its state in the reconciliation and cannot be posted again.",
 "قيد بانتظار الاعتماد": "Entry awaiting approval",
 "مقيَّد بقيد": "Posted to an entry",
+"فحوص السجل الفرعي عند الإقفال": "Subledger checks at close",
+"تنبيه (لا يمنع القفل) إن اختلف رصيد الموردين أو الأصول في الأستاذ عن سجلاتها الفرعية، ويعرض الفرق.": "A warning (does not block the close) if the suppliers or fixed-assets balance in the ledger differs from its subledger; shows the difference.",
 "من إعدادات التطبيق": "from App settings",
 };
