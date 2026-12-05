@@ -37,17 +37,64 @@ jobs:
   secrets:
     name: فحص سجل git عن الأسرار (gitleaks)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # الفحص مانع: أي سر أو تعطل أو فحص ناقص = فشل. لا continue-on-error.
+    # مبادئ الإعداد الموثوق (انظر governance/G0/GITLEAKS_TRUSTED_ENFORCEMENT_REPORT.md):
+    #  - الصورة مثبتة بالوسم والبصمة. لا إجراءات طرف ثالث في هذه الوظيفة (git وdocker فقط).
+    #  - ملف الاستثناءات (.gitleaksignore) يُقرأ من الفرع الأساسي (أو من التزام main السابق عند الدفع) لا من الطلب؛
+    #    فاستثناء يضيفه طلب لا يسري على فحص الطلب نفسه.
+    #  - إعداد gitleaks يُولَّد هنا (الافتراضي فقط)؛ أي .gitleaks.toml في الطلب يُتجاهل، وتعليقات gitleaks:allow تُتجاهل.
+    #  - يُفحص سجل الفرع المفحوص وحده (لا فروع أخرى).
+    #  - تحذير صريح: ملف سير العمل نفسه يأتي من الطلب (pull_request)، فلا يُوثق بهذا الفحص ضد طلب يعدّله إلا بمراجعة بشرية
+    #    مستقلة إلزامية على .github/** (CODEOWNERS + قاعدة حماية). pull_request_target لا يُستعمل.
+    env:
+      GITLEAKS_IMAGE: zricethezav/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46
+      EVENT: ${{ github.event_name }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PUSH_BEFORE: ${{ github.event.before }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: gitleaks — كامل السجل
-        continue-on-error: true
+      - name: جلب سجل الفرع المفحوص والإعداد الموثوق (فشل آمن)
         run: |
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2 detect --source /repo --redact -v --report-format json --report-path /repo/gitleaks.json
+          set -euo pipefail
+          REPO="https://github.com/${GITHUB_REPOSITORY}"
+          mkdir -p /tmp/gl && cd /tmp/gl && git init -q scan && cd scan
+          if [ "$EVENT" = "pull_request" ]; then
+            git fetch -q "$REPO" "+refs/pull/${PR_NUMBER}/head:refs/heads/scan"
+            test "$(git rev-parse scan)" = "$PR_HEAD_SHA" || { echo "::error::رأس الطلب لا يطابق المتوقع"; exit 1; }
+            TRUSTED="$PR_BASE_SHA"
+          else
+            git fetch -q "$REPO" "+${GITHUB_SHA}:refs/heads/scan"
+            TRUSTED="$GITHUB_SHA"
+            case "$PUSH_BEFORE" in ""|0000000000000000000000000000000000000000) ;; *) TRUSTED="$PUSH_BEFORE";; esac
+          fi
+          test "$(git rev-parse --is-shallow-repository)" = "false" || { echo "::error::السجل ناقص (shallow) — لا يُقبل فحص جزئي"; exit 1; }
+          echo "commits_in_scope=$(git rev-list scan --count)"
+          git fetch -q "$REPO" "$TRUSTED" || true
+          if git cat-file -e "${TRUSTED}:.gitleaksignore" 2>/dev/null; then
+            git show "${TRUSTED}:.gitleaksignore" > /tmp/gl/ignore
+            echo "ignore_source=trusted:${TRUSTED}"
+          else
+            git show "scan:.gitleaksignore" > /tmp/gl/ignore 2>/dev/null || : > /tmp/gl/ignore
+            echo "::warning::لا .gitleaksignore في المصدر الموثوق — استُخدم ملف الطلب (إقلاع أولي فقط؛ يجب أن يراجعه المالك قبل الدمج)"
+            echo "ignore_source=bootstrap:scan"
+          fi
+          if grep -vE '^(#.*|[0-9a-f]{40}:[^:*?]+:[a-z0-9-]+:[0-9]+)?$' /tmp/gl/ignore; then echo "::error::سطر استثناء غير مسموح (المسموح بصمة commit:file:rule:line فقط)"; exit 1; fi
+          printf '[extend]\nuseDefault = true\n' > /tmp/gl/cfg.toml
+      - name: gitleaks — كامل السجل (مانع)
+        run: |
+          set -euo pipefail
+          cd /tmp/gl; rm -f gitleaks.json
+          docker run --rm -v /tmp/gl/scan:/repo -v /tmp/gl/cfg.toml:/cfg.toml:ro -v /tmp/gl/ignore:/ign:ro -v /tmp/gl:/out \
+            "$GITLEAKS_IMAGE" detect --source /repo --config /cfg.toml --gitleaks-ignore-path /ign --ignore-gitleaks-allow \
+            --redact --no-banner -v --exit-code 1 --report-format json --report-path /out/gitleaks.json 2>&1 | tee gitleaks.log
+          test -s gitleaks.json || { echo "::error::لم يُنتج الفاحص تقريرًا — يُعامل كفشل"; exit 1; }
+          node -e "const r=JSON.parse(require('fs').readFileSync('gitleaks.json','utf8')); if(!Array.isArray(r)){console.error('تقرير غير صالح');process.exit(1)} console.log('findings='+r.length); process.exit(r.length?1:0)"
+          grep -qE '[1-9][0-9]* commits scanned' gitleaks.log || { echo "::error::لا دليل على فحص أي commit"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: gitleaks
-          path: gitleaks.json
+          path: /tmp/gl/gitleaks.json
           if-no-files-found: ignore
