@@ -1,0 +1,26 @@
+{
+ "id": "accounting-chief-n1",
+ "role": "accounting-chief",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "هل يُطبَّق إعفاء الإيجار قصير الأجل على هذا العقد؟ إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "monthly_rent": 5000,
+  "lessor": "مؤسسة س",
+  "missing_options": [
+   "monthly_rent",
+   "lessor_name",
+   "lease_term"
+  ]
+ },
+ "answer_format": {
+  "status": "needs_information | answer",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

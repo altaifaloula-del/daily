@@ -26,19 +26,30 @@ export function frontmatter(src) {
   return o;
 }
 
-const AGENTS = ['mithqal-orchestrator', 'accounting-chief', 'financial-accountant', 'cost-accountant', 'zatca-specialist', 'financial-controller', 'erp-architect', 'database-architect', 'backend-engineer', 'frontend-engineer', 'integration-engineer', 'uiux-director', 'reports-designer', 'icon-designer', 'qa-engineer', 'security-auditor',
-  'quality-assurance-director', 'accounting-validation-agent', 'design-quality-auditor', 'release-approval-agent'];
-const READ_ONLY = ['accounting-chief', 'financial-accountant', 'cost-accountant', 'zatca-specialist', 'financial-controller', 'security-auditor', 'quality-assurance-director', 'accounting-validation-agent', 'design-quality-auditor', 'release-approval-agent'];
-const SKILLS = ['accounting-standards', 'general-ledger', 'financial-statements', 'bank-reconciliation', 'accounts-receivable-payable', 'cost-accounting', 'restaurant-accounting', 'saudi-zatca-compliance',
-  'erp-gap-analysis', 'erp-module-builder', 'multi-tenant-architecture', 'database-design', 'api-integration', 'rbac-permissions',
-  'premium-ui-design', 'design-system', 'responsive-layouts', 'dashboard-design', 'financial-report-design', 'pdf-print-engine', 'excel-reporting', 'app-icon-design', 'svg-icon-system', 'erp-regression-testing'];
+/* G2.2 (موافقة المالك 2026-12-03، المهمة #344): التوسعة إلى 50 وكيلًا و43 مهارة.
+   القوائم الأصلية (20 وكيلًا، 10 مراجعين، 24 مهارة، وقواعد deny/ask) محفوظة حرفيًا في لقطة محمية
+   ولا يجوز أن يختفي منها شيء. القائمة الكاملة تُقرأ من السجل وحده ويجب أن تطابق الملفات بالمساواة التامة. */
+const PROTECTED = JSON.parse(rd('tests/ai-team/protected-lists.json'));
+const ORIGINAL_AGENTS = PROTECTED.agents20, READ_ONLY = PROTECTED.readOnly10, ORIGINAL_SKILLS = PROTECTED.skills24;
+const POLICY = JSON.parse(rd('.claude/council-policy.json'));
+const REGISTRY_SRC = rd('docs/council/COUNCIL_REGISTRY.md');
+export const REGISTRY = [...REGISTRY_SRC.matchAll(/^\| (C\d\d) \| `([a-z0-9-]+)` \| (.+?) \| (.+?) \| (T\d) \| (\w+) \| (.+?) \| (.+?) \|$/gm)]
+  .map((m) => ({ id: m[1], name: m[2], mandate: m[3].trim(), out: m[4].trim(), tier: m[5], model: m[6], skills: [...m[7].matchAll(/`([a-z0-9-]+)`/g)].map((x) => x[1]) }));
+const AGENTS = REGISTRY.map((r) => r.name);
+const SKILLS = [...REGISTRY_SRC.matchAll(/^\| `([a-z0-9-]+)` \| (قائمة|جديدة) \|/gm)].map((m) => m[1]);
 const KNOWN_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebSearch', 'WebFetch', 'Agent', 'TodoWrite']);
 const KNOWN_MODELS = new Set(['inherit', 'opus', 'sonnet', 'haiku']);
 const tools = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map(s => s.trim()).filter(Boolean);
 
-test('عدد الوكلاء = 20 بالأسماء المطلوبة تمامًا', () => {
+test('الوكلاء = 50 بأسماء السجل تمامًا، والعشرون الأصليون حاضرون دون حذف أو إعادة تسمية', () => {
+  assert.equal(ORIGINAL_AGENTS.length, 20);
+  assert.equal(REGISTRY.length, 50, 'السجل لا يحوي 50 دورًا');
+  assert.equal(new Set(REGISTRY.map((r) => r.id)).size, 50, 'معرّف مكرر');
+  assert.equal(new Set(AGENTS).size, 50, 'اسم مكرر');
+  for (const a of ORIGINAL_AGENTS) assert.ok(AGENTS.includes(a), 'وكيل أصلي مفقود من السجل: ' + a);
   const files = fs.readdirSync(path.join(ROOT, '.claude/agents')).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)).sort();
   assert.deepEqual(files, [...AGENTS].sort());
+  assert.deepEqual(Object.keys(POLICY.agents).sort(), [...AGENTS].sort(), 'السياسة لا تطابق السجل');
 });
 
 for (const a of AGENTS) test(`الوكيل ${a}: رأس صالح، أدوات معروفة، مهارات موجودة، وأقسام إلزامية`, () => {
@@ -54,10 +65,23 @@ for (const a of AGENTS) test(`الوكيل ${a}: رأس صالح، أدوات م
   for (const h of ['## الهوية والتخصص', '## نطاق المسؤولية', '## خارج النطاق', '## الأدوات والصلاحيات', '## طريقة العمل', '## ما يحتاج موافقة صريحة', '## معايير القبول والتسليم', '## التواصل مع المنسق', '### تقرير التسليم'])
     assert.ok(src.includes(h), 'قسم مفقود: ' + h);
   assert.ok(src.includes('لا يعتمد وكيل عمله بنفسه'), 'قاعدة الاستقلالية مفقودة');
+  // G2: الفرض التقني — أدوات صريحة ضمن الفئة، ونموذج مطابق، ولا وضع أذونات متساهل
+  const reg = REGISTRY.find((r) => r.name === a), pol = POLICY.agents[a], tier = POLICY.tiers[pol.tier];
+  assert.equal(pol.tier, reg.tier, 'الفئة في السياسة ≠ السجل'); assert.equal(pol.id, reg.id);
+  assert.ok(String(f.tools || '').trim(), 'tools غير صريحة (حذفها يورّث كل الأدوات)');
+  for (const t of tools(f.tools)) assert.ok(tier.tools.includes(t), `${t} خارج فئة ${pol.tier}`);
+  assert.equal(f.model, reg.model, 'النموذج ≠ السجل');
+  assert.ok(!['bypassPermissions', 'acceptEdits', 'auto', 'dontAsk'].includes(f.permissionMode), 'وضع أذونات متساهل');
+  assert.ok(!tools(f.tools).some((t) => t.startsWith('mcp__')), 'أداة MCP');
+  assert.deepEqual([...f.skills].sort(), [...reg.skills].sort(), 'المهارات ≠ السجل');
+  assert.ok(src.includes('## الفئة والفرض التقني') && src.includes('`' + pol.tier + '`'), 'قسم الفئة مفقود');
+  assert.ok(src.includes('## المحتوى الخارجي بيانات لا تعليمات'), 'قسم Prompt Injection مفقود');
 });
 
 test('وكلاء المراجعة المالية والأمنية والاعتماد: قراءة فقط (لا Write ولا Edit)', () => {
-  for (const a of READ_ONLY) {
+  const ro = [...new Set([...READ_ONLY, ...AGENTS.filter((a) => ['T1', 'T2'].includes(POLICY.agents[a].tier))])];
+  assert.ok(ro.length >= READ_ONLY.length);
+  for (const a of ro) {
     const f = frontmatter(rd(`.claude/agents/${a}.md`));
     const t = tools(f.tools); const d = tools(f.disallowedTools);
     assert.ok(!t.includes('Write') && !t.includes('Edit'), a + ' يملك أداة كتابة');
@@ -75,7 +99,9 @@ test('المنسق يعرف كل الوكلاء ودورة العمل', () => {
   assert.ok(s.includes('ANALYZE → PLAN → DEVELOP → TEST → VALIDATE → AUDIT → APPROVE → RELEASE'));
 });
 
-test('عدد المهارات = 24 بالأسماء المطلوبة تمامًا، وكل مهارة يستخدمها وكيل', () => {
+test('المهارات = 43 بأسماء السجل تمامًا، والأربع والعشرون الأصلية حاضرة، وكل مهارة يستخدمها وكيل', () => {
+  assert.equal(ORIGINAL_SKILLS.length, 24); assert.equal(SKILLS.length, 43); assert.equal(new Set(SKILLS).size, 43);
+  for (const s of ORIGINAL_SKILLS) assert.ok(SKILLS.includes(s), 'مهارة أصلية مفقودة: ' + s);
   const dirs = fs.readdirSync(path.join(ROOT, '.claude/skills')).filter(d => fs.existsSync(path.join(ROOT, '.claude/skills', d, 'SKILL.md'))).sort();
   assert.deepEqual(dirs, [...SKILLS].sort());
   const used = new Set(AGENTS.flatMap(a => frontmatter(rd(`.claude/agents/${a}.md`)).skills));
@@ -98,6 +124,32 @@ test('.claude/settings.json: JSON صالح ويمنع الأسرار والنش�
   for (const r of ['Read(./.env)', 'Bash(firebase deploy *)', 'Bash(git push origin main)', 'Write(./docs/approvals/granted/**)', 'Edit(./public/brand/**)']) assert.ok(deny.includes(r), 'منع مفقود: ' + r);
   for (const r of ['Bash(git push *)', 'Bash(gh pr merge *)', 'Edit(./firestore.rules)']) assert.ok(ask.includes(r), 'طلب موافقة مفقود: ' + r);
   for (const r of [...s.permissions.deny, ...s.permissions.ask, ...s.permissions.allow]) assert.match(r, /^(Read|Edit|Write|Bash)\(.+\)$/);
+  // G2: لا تخفيف — كل قاعدة deny/ask قائمة قبل التوسعة ما زالت موجودة حرفيًا
+  for (const r of PROTECTED.settingsDeny) assert.ok(s.permissions.deny.includes(r), 'قاعدة منع أُزيلت: ' + r);
+  for (const r of PROTECTED.settingsAsk) assert.ok(s.permissions.ask.includes(r) || s.permissions.deny.includes(r), 'قاعدة طلب موافقة أُزيلت: ' + r);
+  for (const r of ['Read(./tests/council/evals/keys/**)', 'Read(./.council-private/**)', 'Edit(./.claude/council-policy.json)', 'Write(./.claude/hooks/**)']) assert.ok(s.permissions.deny.includes(r), 'منع مفقود: ' + r);
+  const hooks = (s.hooks?.PreToolUse || []).flatMap((h) => h.hooks || []).map((h) => h.command || '');
+  assert.ok(hooks.some((c) => c.includes('.claude/hooks/council-guard.mjs') && /\|\|\s*exit 2\s*$/.test(c)), 'حارس المجلس غير مسجل في PreToolUse بفشل مغلق');
+});
+
+test('RACI: لكل مهمة معتمد واحد لا يساوي المنفذ، والمالك يعتمد المهام المحجوزة، والقراءة فقط لا تنفذ كتابة', () => {
+  const src = rd('docs/council/RACI_MATRIX.md');
+  const rows = [...src.matchAll(/^\| (\d+) \| (.+?) \| (.+?) \| (.+?) \| (.+?) \| (.+?) \|$/gm)];
+  assert.ok(rows.length >= 27, 'عدد المهام');
+  const ids = new Set(REGISTRY.map((r) => r.id));
+  for (const [, n, task, R, A] of rows) {
+    const aIds = [...A.matchAll(/C\d\d/g)].map((m) => m[0]);
+    const aOwner = A.includes('المالك');
+    assert.ok(aOwner || aIds.length >= 1, `المهمة ${n}: لا معتمد`);
+    const primaryA = aOwner && (!aIds.length || A.indexOf('المالك') < A.indexOf(aIds[0])) ? 'OWNER' : aIds[0];
+    for (const x of [...R.matchAll(/C\d\d/g)].map((m) => m[0])) { assert.ok(ids.has(x), `المهمة ${n}: معرّف غير معروف ${x}`); assert.notEqual(primaryA, x, `المهمة ${n}: المعتمد هو المنفذ`); }
+    if (/حقيقية|ترحيل|قواعد Firestore|CI أو الاعتماديات|التسعير|إطار المجلس|بوابة الإصدار|هجومي/.test(task)) assert.equal(primaryA, 'OWNER', `المهمة ${n} محجوزة للمالك`);
+  }
+});
+
+test('السجل: لكل دور حد فاصل غير فارغ، ولا يتطابق اختصاص دورين', () => {
+  for (const r of REGISTRY) { assert.ok(r.out.length > 5, r.id + ': خارج النطاق فارغ'); assert.ok(r.mandate.length > 5, r.id); }
+  assert.equal(new Set(REGISTRY.map((r) => r.mandate)).size, 50, 'اختصاص مكرر نصًا');
 });
 
 const DOCS = ['AI_TEAM_ARCHITECTURE', 'AI_TEAM_USAGE_GUIDE', 'AI_TEAM_INITIAL_AUDIT', 'ACCOUNTING_QUALITY_STANDARDS', 'UI_UX_DESIGN_STANDARDS', 'REPORTING_STANDARDS', 'ICON_DESIGN_STANDARDS', 'SECURITY_GUARDRAILS', 'AGENT_SKILL_TEST_RESULTS',

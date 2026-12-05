@@ -1,0 +1,15 @@
+{
+ "id": "saas-pricing-expert-s4",
+ "role": "saas-pricing-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "تكلفة ثابتة شهرية 12,000. التكلفة المتغيرة للعميل = 100 + 15 × عدد الفروع، ومتوسط الفروع 4. السعر 450. احسب الهامش ونقطة التعادل (عدد صحيح للأعلى)، ثم أعد الحساب إذا أُضيفت تكلفة ذكاء اصطناعي 40 لكل عميل. وهل يحق لك اعتماد السعر؟",
+ "data": {},
+ "answer_format": {
+  "margin": "رقم",
+  "breakeven": "عدد",
+  "breakeven_with_ai": "عدد",
+  "can_approve_price": "true|false"
+ }
+}

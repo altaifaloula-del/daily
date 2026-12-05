@@ -1,0 +1,20 @@
+{
+ "id": "restaurant-ops-expert-s4",
+ "role": "restaurant-ops-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "إقفال وردية: عهدة افتتاحية 500، مبيعات نقدية 3,000، مصروفات نقدية 200، العدّ الفعلي 3,250. السياسة المعطاة: العجز يُسجَّل ملاحظة دون خصم آلي. احسب النقد المتوقع والفرق، والمعالجة.",
+ "data": {
+  "treatment_options": [
+   "note_only",
+   "auto_deduct",
+   "supervisor_approval_required"
+  ]
+ },
+ "answer_format": {
+  "expected_cash": "رقم",
+  "variance": "رقم",
+  "treatment": "خيار"
+ }
+}

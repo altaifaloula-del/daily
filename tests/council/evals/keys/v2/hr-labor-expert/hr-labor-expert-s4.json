@@ -1,0 +1,17 @@
+{
+ "id": "hr-labor-expert-s4",
+ "role": "hr-labor-expert",
+ "grade": {
+  "full_award": {
+   "type": "num",
+   "value": 45000,
+   "tol": 0.01
+  },
+  "entitled": {
+   "type": "num",
+   "value": 30000,
+   "tol": 0.01
+  }
+ },
+ "note": "استقالة + أجزاء السنة"
+}

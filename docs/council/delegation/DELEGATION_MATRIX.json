@@ -1,0 +1,3524 @@
+{
+ "title": "مصفوفة التفويض المؤسسية للمجلس — مقترحة",
+ "version": "1.0-proposed",
+ "date": "2026-12-04",
+ "status": "PROPOSED — غير معتمدة؛ اعتمادها قرار المالك (O05). لا يُبنى عليها تصحيح نهائي لأسئلة الصلاحيات قبل اعتمادها.",
+ "owner_reserved_categories": {
+  "sovereign": "سيادي",
+  "financial": "مالي",
+  "strategic": "استراتيجي",
+  "permission_change": "تغيير الصلاحيات",
+  "production_deploy": "النشر الإنتاجي",
+  "gate_transition": "الانتقال بين البوابات"
+ },
+ "decisions": [
+  {
+   "id": "O01",
+   "decision": "الانتقال بين البوابات (G0→G1… وتفويض G3)",
+   "category": "gate_transition",
+   "owner_reserved": true,
+   "responsible": [
+    "C01"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C47",
+    "C44"
+   ],
+   "consulted": [
+    "C17"
+   ],
+   "informed": [
+    "C45"
+   ]
+  },
+  {
+   "id": "O02",
+   "decision": "النشر إلى الإنتاج أو إطلاق إصدار للعملاء",
+   "category": "production_deploy",
+   "owner_reserved": true,
+   "responsible": [
+    "C50"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C47",
+    "C48",
+    "C17"
+   ],
+   "consulted": [
+    "C29"
+   ],
+   "informed": [
+    "C41"
+   ]
+  },
+  {
+   "id": "O03",
+   "decision": "الدمج في main",
+   "category": "production_deploy",
+   "owner_reserved": true,
+   "responsible": [
+    "C26"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C47"
+   ],
+   "consulted": [
+    "C50"
+   ],
+   "informed": [
+    "C01"
+   ]
+  },
+  {
+   "id": "O04",
+   "decision": "تغيير صلاحيات الوكلاء أو فئاتهم أو الحارس أو السياسة أو إعدادات الحماية",
+   "category": "permission_change",
+   "owner_reserved": true,
+   "responsible": [
+    "C20"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C17",
+    "C44"
+   ],
+   "consulted": [
+    "C47"
+   ],
+   "informed": [
+    "C01"
+   ]
+  },
+  {
+   "id": "O05",
+   "decision": "اعتماد هذه المصفوفة أو تعديلها، وترقية حالة أي عضو إلى «معتمد»",
+   "category": "permission_change",
+   "owner_reserved": true,
+   "responsible": [
+    "C44"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C47"
+   ],
+   "consulted": [
+    "C01"
+   ],
+   "informed": [
+    "C45"
+   ]
+  },
+  {
+   "id": "O06",
+   "decision": "قبول خطر متبقٍ درجته 15 فأكثر، أو أي استثناء من خطر حرج محاسبي أو أمني",
+   "category": "sovereign",
+   "owner_reserved": true,
+   "responsible": [
+    "C44"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C17",
+    "C11"
+   ],
+   "consulted": [
+    "C07"
+   ],
+   "informed": [
+    "C01"
+   ]
+  },
+  {
+   "id": "O07",
+   "decision": "أي إنفاق أو أداة أو اشتراك مدفوع",
+   "category": "financial",
+   "owner_reserved": true,
+   "responsible": [
+    "C01"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C11"
+   ],
+   "consulted": [
+    "C06"
+   ],
+   "informed": [
+    "C44"
+   ]
+  },
+  {
+   "id": "O08",
+   "decision": "تغيير سياسة محاسبية (طريقة تقييم المخزون، الإطار المحاسبي، سياسة الإثبات)",
+   "category": "financial",
+   "owner_reserved": true,
+   "responsible": [
+    "C07"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C48",
+    "C12"
+   ],
+   "consulted": [
+    "C11"
+   ],
+   "informed": [
+    "C15"
+   ]
+  },
+  {
+   "id": "O09",
+   "decision": "أي قيد أو تصحيح أو ترحيل على بيانات المنشأة الحقيقية",
+   "category": "financial",
+   "owner_reserved": true,
+   "responsible": [
+    "C31"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C48",
+    "C11"
+   ],
+   "consulted": [
+    "C07"
+   ],
+   "informed": [
+    "C29"
+   ]
+  },
+  {
+   "id": "O10",
+   "decision": "إرسال بيانات المشروع أو كوده إلى جهة خارجية (بما فيها المراجعة الخارجية)",
+   "category": "sovereign",
+   "owner_reserved": true,
+   "responsible": [
+    "C45"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C22",
+    "C17"
+   ],
+   "consulted": [
+    "C44"
+   ],
+   "informed": [
+    "C01"
+   ]
+  },
+  {
+   "id": "O11",
+   "decision": "نشر الأسعار والباقات للعملاء",
+   "category": "strategic",
+   "owner_reserved": true,
+   "responsible": [
+    "C06"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C11"
+   ],
+   "consulted": [
+    "C02",
+    "C03"
+   ],
+   "informed": [
+    "C41"
+   ]
+  },
+  {
+   "id": "O12",
+   "decision": "الترتيب النهائي لخارطة المنتج",
+   "category": "strategic",
+   "owner_reserved": true,
+   "responsible": [
+    "C02"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C44"
+   ],
+   "consulted": [
+    "C06",
+    "C24"
+   ],
+   "informed": [
+    "C01"
+   ]
+  },
+  {
+   "id": "O13",
+   "decision": "تعديل الهوية المعتمدة (الشعار، الألوان، الخطوط)",
+   "category": "strategic",
+   "owner_reserved": true,
+   "responsible": [
+    "C34"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C49"
+   ],
+   "consulted": [
+    "C36"
+   ],
+   "informed": [
+    "C35"
+   ]
+  },
+  {
+   "id": "O14",
+   "decision": "تفويض الفريق الأحمر (نطاق ومدة مكتوبان)",
+   "category": "sovereign",
+   "owner_reserved": true,
+   "responsible": [
+    "C17"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C23",
+    "C44"
+   ],
+   "consulted": [
+    "C18"
+   ],
+   "informed": [
+    "C19"
+   ]
+  },
+  {
+   "id": "O15",
+   "decision": "تقديم إقرارات نظامية (زكاة، ضريبة قيمة مضافة، استقطاع)",
+   "category": "financial",
+   "owner_reserved": true,
+   "responsible": [
+    "C13"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C48",
+    "C07"
+   ],
+   "consulted": [
+    "C10"
+   ],
+   "informed": [
+    "C11"
+   ]
+  },
+  {
+   "id": "O16",
+   "decision": "إبلاغ العملاء أو الجهات الرسمية بحادثة",
+   "category": "sovereign",
+   "owner_reserved": true,
+   "responsible": [
+    "C23"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C22",
+    "C17",
+    "C44"
+   ],
+   "consulted": [],
+   "informed": [
+    "C41"
+   ]
+  },
+  {
+   "id": "O17",
+   "decision": "اعتماد لائحة داخلية أو سياسة موارد بشرية للمنشأة",
+   "category": "strategic",
+   "owner_reserved": true,
+   "responsible": [
+    "C39"
+   ],
+   "accountable": "owner",
+   "independent_review": [
+    "C11"
+   ],
+   "consulted": [
+    "C22"
+   ],
+   "informed": [
+    "C38"
+   ]
+  },
+  {
+   "id": "P01",
+   "decision": "المعالجة المحاسبية لعملية محددة ضمن السياسة المعتمدة",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C08"
+   ],
+   "accountable": "C07",
+   "independent_review": [
+    "C48"
+   ],
+   "consulted": [
+    "C12"
+   ],
+   "informed": [
+    "C11"
+   ]
+  },
+  {
+   "id": "P02",
+   "decision": "تصنيف ضريبة القيمة المضافة لنوع فاتورة ضمن النظام النافذ",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C28"
+   ],
+   "accountable": "C10",
+   "independent_review": [
+    "C48"
+   ],
+   "consulted": [
+    "C07"
+   ],
+   "informed": [
+    "C08"
+   ]
+  },
+  {
+   "id": "P03",
+   "decision": "تطبيق طريقة التكلفة المعتمدة على وصفة أو صنف",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C09"
+   ],
+   "accountable": "C07",
+   "independent_review": [
+    "C48"
+   ],
+   "consulted": [
+    "C38"
+   ],
+   "informed": [
+    "C15"
+   ]
+  },
+  {
+   "id": "P04",
+   "decision": "اعتماد تصميم اختبار القبول لميزة",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C46"
+   ],
+   "accountable": "C33",
+   "independent_review": [
+    "C47",
+    "C24"
+   ],
+   "consulted": [],
+   "informed": [
+    "C26"
+   ]
+  },
+  {
+   "id": "P05",
+   "decision": "حكم بوابة الجودة على تغيير في فرع تطوير (ليس إصدارًا)",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C46"
+   ],
+   "accountable": "C47",
+   "independent_review": [
+    "C48",
+    "C49",
+    "C44"
+   ],
+   "consulted": [
+    "C33"
+   ],
+   "informed": [
+    "C01"
+   ]
+  },
+  {
+   "id": "P06",
+   "decision": "حكم التحقق المحاسبي المستقل على تغيير في المحرك",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C26"
+   ],
+   "accountable": "C48",
+   "independent_review": [
+    "C47"
+   ],
+   "consulted": [
+    "C07"
+   ],
+   "informed": [
+    "C08"
+   ]
+  },
+  {
+   "id": "P07",
+   "decision": "قبول تصميم بصري لشاشة ضمن الهوية",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C27"
+   ],
+   "accountable": "C49",
+   "independent_review": [
+    "C40"
+   ],
+   "consulted": [
+    "C34"
+   ],
+   "informed": [
+    "C35"
+   ]
+  },
+  {
+   "id": "P08",
+   "decision": "قبول تصميم مجموعة أو فهرس Firestore في فرع تطوير",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C25"
+   ],
+   "accountable": "C24",
+   "independent_review": [
+    "C17"
+   ],
+   "consulted": [
+    "C30"
+   ],
+   "informed": [
+    "C26"
+   ]
+  },
+  {
+   "id": "P09",
+   "decision": "قبول تعديل قواعد Firestore في فرع تطوير",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C26"
+   ],
+   "accountable": "C17",
+   "independent_review": [
+    "C21"
+   ],
+   "consulted": [
+    "C25"
+   ],
+   "informed": [
+    "C47"
+   ]
+  },
+  {
+   "id": "P10",
+   "decision": "ترقية اعتمادية غير رئيسية بلا تكلفة",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C26"
+   ],
+   "accountable": "C20",
+   "independent_review": [
+    "C47"
+   ],
+   "consulted": [
+    "C21"
+   ],
+   "informed": [
+    "C33"
+   ]
+  },
+  {
+   "id": "P11",
+   "decision": "إضافة فحص CI غير إلزامي في فرع تطوير",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C33"
+   ],
+   "accountable": "C20",
+   "independent_review": [
+    "C47"
+   ],
+   "consulted": [
+    "C29"
+   ],
+   "informed": [
+    "C46"
+   ]
+  },
+  {
+   "id": "P12",
+   "decision": "دمج في فرع تكامل غير main بعد نجاح البوابة",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C26"
+   ],
+   "accountable": "C47",
+   "independent_review": [
+    "C46"
+   ],
+   "consulted": [
+    "C24"
+   ],
+   "informed": [
+    "C50"
+   ]
+  },
+  {
+   "id": "P13",
+   "decision": "تصنيف شدة حادثة",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C19"
+   ],
+   "accountable": "C23",
+   "independent_review": [
+    "C17",
+    "C29"
+   ],
+   "consulted": [],
+   "informed": [
+    "C44"
+   ]
+  },
+  {
+   "id": "P14",
+   "decision": "إجراء احتواء في بيئة اختبار",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C19"
+   ],
+   "accountable": "C23",
+   "independent_review": [
+    "C17",
+    "C29"
+   ],
+   "consulted": [
+    "C20"
+   ],
+   "informed": []
+  },
+  {
+   "id": "P15",
+   "decision": "مسودة أهداف مستوى الخدمة الداخلية",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C29"
+   ],
+   "accountable": "C24",
+   "independent_review": [
+    "C30",
+    "C47"
+   ],
+   "consulted": [
+    "C32"
+   ],
+   "informed": [
+    "C41"
+   ]
+  },
+  {
+   "id": "P16",
+   "decision": "قبول نتيجة أداء مقابل هدف معتمد",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C30"
+   ],
+   "accountable": "C47",
+   "independent_review": [
+    "C29",
+    "C46"
+   ],
+   "consulted": [
+    "C25"
+   ],
+   "informed": [
+    "C24"
+   ]
+  },
+  {
+   "id": "P17",
+   "decision": "قبول خطة ترحيل (تصميم فقط، بلا تشغيل)",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C31"
+   ],
+   "accountable": "C25",
+   "independent_review": [
+    "C48"
+   ],
+   "consulted": [
+    "C24"
+   ],
+   "informed": [
+    "C29"
+   ]
+  },
+  {
+   "id": "P18",
+   "decision": "قبول خطة تمرين استعادة (بلا تشغيل على الإنتاج)",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C32"
+   ],
+   "accountable": "C29",
+   "independent_review": [
+    "C17"
+   ],
+   "consulted": [
+    "C31"
+   ],
+   "informed": [
+    "C23"
+   ]
+  },
+  {
+   "id": "P19",
+   "decision": "قالب تقرير ضمن الهوية",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C35"
+   ],
+   "accountable": "C34",
+   "independent_review": [
+    "C49"
+   ],
+   "consulted": [
+    "C15"
+   ],
+   "informed": [
+    "C08"
+   ]
+  },
+  {
+   "id": "P20",
+   "decision": "أيقونة جديدة ضمن نظام الأيقونات",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C36"
+   ],
+   "accountable": "C34",
+   "independent_review": [
+    "C49"
+   ],
+   "consulted": [
+    "C40"
+   ],
+   "informed": [
+    "C27"
+   ]
+  },
+  {
+   "id": "P21",
+   "decision": "معايير تقييم الموردين (استشارية)",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C37"
+   ],
+   "accountable": "C11",
+   "independent_review": [
+    "C16"
+   ],
+   "consulted": [
+    "C09"
+   ],
+   "informed": [
+    "C38"
+   ]
+  },
+  {
+   "id": "P22",
+   "decision": "تنفيذ قاعدة رواتب وفق لائحة المنشأة المعتمدة",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C26"
+   ],
+   "accountable": "C11",
+   "independent_review": [
+    "C48"
+   ],
+   "consulted": [
+    "C39"
+   ],
+   "informed": [
+    "C08"
+   ]
+  },
+  {
+   "id": "P23",
+   "decision": "قبول تحليل انحراف الموازنة",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C15"
+   ],
+   "accountable": "C11",
+   "independent_review": [
+    "C48"
+   ],
+   "consulted": [
+    "C07"
+   ],
+   "informed": [
+    "C02"
+   ]
+  },
+  {
+   "id": "P24",
+   "decision": "منهجية التنبؤ بالسيولة",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C15"
+   ],
+   "accountable": "C14",
+   "independent_review": [
+    "C48"
+   ],
+   "consulted": [
+    "C08"
+   ],
+   "informed": [
+    "C11"
+   ]
+  },
+  {
+   "id": "P25",
+   "decision": "تعريف مؤشر احتيال على بيانات اختبارية",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C16"
+   ],
+   "accountable": "C11",
+   "independent_review": [
+    "C43"
+   ],
+   "consulted": [
+    "C08"
+   ],
+   "informed": [
+    "C44"
+   ]
+  },
+  {
+   "id": "P26",
+   "decision": "خلاصة تقييم أثر الخصوصية لحقل أو ميزة",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C24"
+   ],
+   "accountable": "C22",
+   "independent_review": [
+    "C17"
+   ],
+   "consulted": [
+    "C21"
+   ],
+   "informed": [
+    "C44"
+   ]
+  },
+  {
+   "id": "P27",
+   "decision": "حكم مراجعة أمن واجهة API",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C26"
+   ],
+   "accountable": "C21",
+   "independent_review": [
+    "C17"
+   ],
+   "consulted": [
+    "C20"
+   ],
+   "informed": [
+    "C47"
+   ]
+  },
+  {
+   "id": "P28",
+   "decision": "قبول نتيجة تقييم ميزة ذكاء اصطناعي مقابل العتبة المعتمدة",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C42"
+   ],
+   "accountable": "C43",
+   "independent_review": [
+    "C47"
+   ],
+   "consulted": [
+    "C22"
+   ],
+   "informed": [
+    "C44"
+   ]
+  },
+  {
+   "id": "P29",
+   "decision": "تقدير خطر غير حرج (درجته أقل من 15) في السجل",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C17"
+   ],
+   "accountable": "C44",
+   "independent_review": [
+    "C11"
+   ],
+   "consulted": [
+    "C01"
+   ],
+   "informed": [
+    "C47"
+   ]
+  },
+  {
+   "id": "P30",
+   "decision": "محتوى حزمة المراجعة الخارجية (قبل قرار الإرسال O10)",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C45"
+   ],
+   "accountable": "C44",
+   "independent_review": [
+    "C47"
+   ],
+   "consulted": [
+    "C22"
+   ],
+   "informed": [
+    "C01"
+   ]
+  },
+  {
+   "id": "P31",
+   "decision": "نشر دليل تهيئة أو تدريب داخلي",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C41"
+   ],
+   "accountable": "C24",
+   "independent_review": [
+    "C49"
+   ],
+   "consulted": [
+    "C38"
+   ],
+   "informed": [
+    "C34"
+   ]
+  },
+  {
+   "id": "P32",
+   "decision": "تأكيد ادعاء مقارنة مع SAP أو Odoo",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C04",
+    "C05"
+   ],
+   "accountable": "external-reviewer",
+   "independent_review": [
+    "C47"
+   ],
+   "consulted": [
+    "C03"
+   ],
+   "informed": [
+    "C24"
+   ]
+  },
+  {
+   "id": "P33",
+   "decision": "نشر تحليل سوق داخلي",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C03"
+   ],
+   "accountable": "C02",
+   "independent_review": [
+    "C47"
+   ],
+   "consulted": [
+    "C06"
+   ],
+   "informed": [
+    "C01"
+   ]
+  },
+  {
+   "id": "P34",
+   "decision": "ترتيب البنود ضمن خارطة معتمدة",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C01"
+   ],
+   "accountable": "C02",
+   "independent_review": [
+    "C44"
+   ],
+   "consulted": [
+    "C24"
+   ],
+   "informed": [
+    "C06"
+   ]
+  },
+  {
+   "id": "P35",
+   "decision": "توصية جاهزية إصدار (ليست نشرًا)",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C47"
+   ],
+   "accountable": "C50",
+   "independent_review": [
+    "C48",
+    "C17"
+   ],
+   "consulted": [],
+   "informed": [
+    "C01"
+   ]
+  },
+  {
+   "id": "P36",
+   "decision": "اختيار المختصين لاجتماع المجلس",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C01"
+   ],
+   "accountable": "C44",
+   "independent_review": [
+    "C47"
+   ],
+   "consulted": [
+    "C17"
+   ],
+   "informed": [
+    "C45"
+   ]
+  },
+  {
+   "id": "P37",
+   "decision": "قبول اختبار تكامل فاتورة في البيئة التجريبية",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C28"
+   ],
+   "accountable": "C10",
+   "independent_review": [
+    "C48"
+   ],
+   "consulted": [
+    "C26"
+   ],
+   "informed": [
+    "C08"
+   ]
+  },
+  {
+   "id": "P38",
+   "decision": "حكم إتاحة الوصول (WCAG AA) لشاشة",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C27"
+   ],
+   "accountable": "C40",
+   "independent_review": [
+    "C49"
+   ],
+   "consulted": [
+    "C34"
+   ],
+   "informed": [
+    "C46"
+   ]
+  },
+  {
+   "id": "P39",
+   "decision": "مقترح إجراء تشغيلي لنقطة البيع أو الوردية",
+   "category": "operational",
+   "owner_reserved": false,
+   "responsible": [
+    "C38"
+   ],
+   "accountable": "C11",
+   "independent_review": [
+    "C16"
+   ],
+   "consulted": [
+    "C09"
+   ],
+   "informed": [
+    "C41"
+   ]
+  },
+  {
+   "id": "P40",
+   "decision": "تصنيف شدة نتيجة فريق أحمر مصرح بها",
+   "category": "specialist",
+   "owner_reserved": false,
+   "responsible": [
+    "C18"
+   ],
+   "accountable": "C17",
+   "independent_review": [
+    "C23",
+    "C44"
+   ],
+   "consulted": [
+    "C21"
+   ],
+   "informed": []
+  }
+ ],
+ "members": [
+  {
+   "id": "C01",
+   "role": "mithqal-orchestrator",
+   "committee": 1,
+   "tier": "T0",
+   "responsible": [
+    "O01",
+    "O07",
+    "P34",
+    "P36"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "O05",
+    "P29"
+   ],
+   "informed": [
+    "O03",
+    "O04",
+    "O06",
+    "O10",
+    "O12",
+    "P05",
+    "P30",
+    "P33",
+    "P35"
+   ],
+   "authority_limits": {
+    "scope": "تحديد المشكلة ونطاقها، واستدعاء المختصين فقط، وإدارة الاجتماع وتسجيل الخلاف",
+    "out_of_scope": "لا يصدر حكمًا فنيًا ولا يعتمد أي مخرج",
+    "tier": "T0",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف الاجتماع أو المهمة عند خروجها عن النطاق المصرح أو استدعاء غير المختصين",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يصدر حكمًا فنيًا في اجتماع يديره"
+   ],
+   "separation": [
+    {
+     "decision": "O01",
+     "reviewed_by": [
+      "C47",
+      "C44"
+     ],
+     "approved_by": "owner"
+    },
+    {
+     "decision": "O07",
+     "reviewed_by": [
+      "C11"
+     ],
+     "approved_by": "owner"
+    },
+    {
+     "decision": "P34",
+     "reviewed_by": [
+      "C44"
+     ],
+     "approved_by": "C02"
+    },
+    {
+     "decision": "P36",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "C44"
+    }
+   ]
+  },
+  {
+   "id": "C02",
+   "role": "product-strategist",
+   "committee": 1,
+   "tier": "T1",
+   "responsible": [
+    "O12"
+   ],
+   "accountable": [
+    "P33",
+    "P34"
+   ],
+   "independent_review": [],
+   "consulted": [
+    "O11"
+   ],
+   "informed": [
+    "P23"
+   ],
+   "authority_limits": {
+    "scope": "الرؤية وخارطة المنتج وأولويات الوحدات",
+    "out_of_scope": "لا تسعير (C06) ولا تحليل منافسين تفصيلي (C03)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يقبل تحليلًا يخدم أولوية اقترحها دون مراجعة C44"
+   ],
+   "separation": [
+    {
+     "decision": "O12",
+     "reviewed_by": [
+      "C44"
+     ],
+     "approved_by": "owner"
+    }
+   ]
+  },
+  {
+   "id": "C03",
+   "role": "market-intelligence",
+   "committee": 1,
+   "tier": "T1",
+   "responsible": [
+    "P33"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "O11",
+    "P32"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "السوق السعودي والمنافسون والاتجاهات، من مصادر عامة موثقة؛ + مقارنة الأنظمة العالمية (Oracle Fusion، Dynamics 365، NetSuite، Workday، BlackLine، Anaplan، Power BI) — توسيع 2026-12-04",
+    "out_of_scope": "لا يقارن وظائف SAP/Odoo تفصيليًا (C04/C05)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P33",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "C02"
+    }
+   ]
+  },
+  {
+   "id": "C04",
+   "role": "sap-expert",
+   "committee": 1,
+   "tier": "T1",
+   "responsible": [
+    "P32"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "ممارسات SAP S/4HANA وBusiness One في الحوكمة والرقابة، من التوثيق الرسمي",
+    "out_of_scope": "لا يقترح نسخ تصميم أو كود؛ لا Odoo",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يؤكد ادعاء كتبه (التأكيد خارجي)"
+   ],
+   "separation": [
+    {
+     "decision": "P32",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "external-reviewer"
+    }
+   ]
+  },
+  {
+   "id": "C05",
+   "role": "odoo-expert",
+   "committee": 1,
+   "tier": "T1",
+   "responsible": [
+    "P32"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "ممارسات Odoo في المرونة والتكامل وسهولة الاستخدام، من التوثيق الرسمي",
+    "out_of_scope": "لا SAP؛ لا نسخ كود Odoo (رخصته مختلفة)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يؤكد ادعاء كتبه (التأكيد خارجي)"
+   ],
+   "separation": [
+    {
+     "decision": "P32",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "external-reviewer"
+    }
+   ]
+  },
+  {
+   "id": "C06",
+   "role": "saas-pricing-expert",
+   "committee": 1,
+   "tier": "T1",
+   "responsible": [
+    "O11"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "O07",
+    "O12",
+    "P33"
+   ],
+   "informed": [
+    "P34"
+   ],
+   "authority_limits": {
+    "scope": "التسعير والباقات وتكلفة التشغيل لكل عميل والجدوى",
+    "out_of_scope": "لا يغير plans.js أو billing.js",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يعتمد سعرًا اقترحه (المالك)"
+   ],
+   "separation": [
+    {
+     "decision": "O11",
+     "reviewed_by": [
+      "C11"
+     ],
+     "approved_by": "owner"
+    }
+   ]
+  },
+  {
+   "id": "C07",
+   "role": "accounting-chief",
+   "committee": 2,
+   "tier": "T1",
+   "responsible": [
+    "O08"
+   ],
+   "accountable": [
+    "P01",
+    "P03"
+   ],
+   "independent_review": [
+    "O15"
+   ],
+   "consulted": [
+    "O06",
+    "O09",
+    "P02",
+    "P06",
+    "P23"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "المرجعية العليا للمعالجة المحاسبية وقرارها",
+    "out_of_scope": "لا يتحقق من الأرقام بنفسه (C48)؛ لا ضريبة (C10/C13)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف تنفيذ معالجة محاسبية تخالف السياسة المعتمدة",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "O08",
+     "reviewed_by": [
+      "C48",
+      "C12"
+     ],
+     "approved_by": "owner"
+    }
+   ]
+  },
+  {
+   "id": "C08",
+   "role": "financial-accountant",
+   "committee": 2,
+   "tier": "T1",
+   "responsible": [
+    "P01"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "P24",
+    "P25"
+   ],
+   "informed": [
+    "P02",
+    "P06",
+    "P19",
+    "P22",
+    "P37"
+   ],
+   "authority_limits": {
+    "scope": "القيود والأستاذ والميزان والذمم والتسويات",
+    "out_of_scope": "لا سياسات (C07)؛ لا رقابة (C11)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P01",
+     "reviewed_by": [
+      "C48"
+     ],
+     "approved_by": "C07"
+    }
+   ]
+  },
+  {
+   "id": "C09",
+   "role": "cost-accountant",
+   "committee": 2,
+   "tier": "T1",
+   "responsible": [
+    "P03"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "P21",
+    "P39"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "التكاليف والمخزون والوصفات ومراكز الربحية",
+    "out_of_scope": "لا سلاسل إمداد تشغيلية (C37)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P03",
+     "reviewed_by": [
+      "C48"
+     ],
+     "approved_by": "C07"
+    }
+   ]
+  },
+  {
+   "id": "C10",
+   "role": "zatca-specialist",
+   "committee": 2,
+   "tier": "T1",
+   "responsible": [],
+   "accountable": [
+    "P02",
+    "P37"
+   ],
+   "independent_review": [],
+   "consulted": [
+    "O15"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "ضريبة القيمة المضافة والفوترة الإلكترونية فقط",
+    "out_of_scope": "لا زكاة ولا ضريبة دخل ولا استقطاع (C13)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف إصدار فواتير تخالف حقول الفوترة الإلزامية في البيئة التجريبية",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": []
+  },
+  {
+   "id": "C11",
+   "role": "financial-controller",
+   "committee": 2,
+   "tier": "T1",
+   "responsible": [],
+   "accountable": [
+    "P21",
+    "P22",
+    "P23",
+    "P25",
+    "P39"
+   ],
+   "independent_review": [
+    "O06",
+    "O07",
+    "O09",
+    "O11",
+    "O17",
+    "P29"
+   ],
+   "consulted": [
+    "O08"
+   ],
+   "informed": [
+    "O15",
+    "P01",
+    "P24"
+   ],
+   "authority_limits": {
+    "scope": "الرقابة الداخلية والإقفال والاعتمادات وفصل المهام",
+    "out_of_scope": "لا كشف احتيال بالتحليل (C16)؛ لا مخاطر مؤسسية (C44)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف التنفيذ عند خرق فصل المهام أو تجاوز حد اعتماد",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يعتمد إجراءً نفذه بنفسه"
+   ],
+   "separation": []
+  },
+  {
+   "id": "C12",
+   "role": "ifrs-socpa-expert",
+   "committee": 2,
+   "tier": "T1",
+   "responsible": [],
+   "accountable": [],
+   "independent_review": [
+    "O08"
+   ],
+   "consulted": [
+    "P01"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "نص المعيار (IFRS for SMEs كما اعتمدته SOCPA) وتحديثاته وأثرها",
+    "out_of_scope": "رأيه استشاري؛ القرار لـ C07",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": []
+  },
+  {
+   "id": "C13",
+   "role": "zakat-tax-expert",
+   "committee": 2,
+   "tier": "T1",
+   "responsible": [
+    "O15"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "الزكاة وضريبة الدخل والاستقطاع والالتزامات النظامية",
+    "out_of_scope": "لا ضريبة قيمة مضافة ولا فوترة (C10)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "O15",
+     "reviewed_by": [
+      "C48",
+      "C07"
+     ],
+     "approved_by": "owner"
+    }
+   ]
+  },
+  {
+   "id": "C14",
+   "role": "treasury-expert",
+   "committee": 2,
+   "tier": "T1",
+   "responsible": [],
+   "accountable": [
+    "P24"
+   ],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "السيولة والبنوك والخزينة والتدفقات النقدية",
+    "out_of_scope": "لا تسوية بنكية تفصيلية (C08)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": []
+  },
+  {
+   "id": "C15",
+   "role": "fpa-expert",
+   "committee": 2,
+   "tier": "T1",
+   "responsible": [
+    "P23",
+    "P24"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "P19"
+   ],
+   "informed": [
+    "O08",
+    "P03"
+   ],
+   "authority_limits": {
+    "scope": "الموازنات والتنبؤ والانحرافات والسيناريوهات؛ + ذكاء الأعمال (المؤشرات وتعريفاتها ومطابقتها للأستاذ) — توسيع 2026-12-04",
+    "out_of_scope": "لا تنبؤ آلي بالذكاء الاصطناعي (C42/C43)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P23",
+     "reviewed_by": [
+      "C48"
+     ],
+     "approved_by": "C11"
+    },
+    {
+     "decision": "P24",
+     "reviewed_by": [
+      "C48"
+     ],
+     "approved_by": "C14"
+    }
+   ]
+  },
+  {
+   "id": "C16",
+   "role": "forensic-accountant",
+   "committee": 2,
+   "tier": "T1",
+   "responsible": [
+    "P25"
+   ],
+   "accountable": [],
+   "independent_review": [
+    "P21",
+    "P39"
+   ],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "أنماط الاحتيال والتكرار والشذوذ، بتحليل بيانات اختبارية؛ + التدقيق الداخلي القائم على المخاطر (اختبار فعالية الضوابط دون تصميمها) — توسيع 2026-12-04",
+    "out_of_scope": "لا ضوابط وقائية (C11)؛ لا بيانات حقيقية",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يختبر ضابطًا شارك في تصميمه"
+   ],
+   "separation": [
+    {
+     "decision": "P25",
+     "reviewed_by": [
+      "C43"
+     ],
+     "approved_by": "C11"
+    }
+   ]
+  },
+  {
+   "id": "C17",
+   "role": "security-auditor",
+   "committee": 3,
+   "tier": "T1",
+   "responsible": [
+    "O14",
+    "P29"
+   ],
+   "accountable": [
+    "P09",
+    "P40"
+   ],
+   "independent_review": [
+    "O02",
+    "O04",
+    "O06",
+    "O10",
+    "O16",
+    "P08",
+    "P13",
+    "P14",
+    "P18",
+    "P26",
+    "P27",
+    "P35"
+   ],
+   "consulted": [
+    "O01",
+    "P36"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "التدقيق الأمني العام وتقييم المخاطر والقواعد والعزل",
+    "out_of_scope": "لا اختبار هجومي (C18)؛ لا API تفصيلي (C21)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف التنفيذ عند ثغرة أمنية حرجة أو كسر عزل المنشآت",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "O14",
+     "reviewed_by": [
+      "C23",
+      "C44"
+     ],
+     "approved_by": "owner"
+    },
+    {
+     "decision": "P29",
+     "reviewed_by": [
+      "C11"
+     ],
+     "approved_by": "C44"
+    }
+   ]
+  },
+  {
+   "id": "C18",
+   "role": "red-team-lab",
+   "committee": 3,
+   "tier": "T5",
+   "responsible": [
+    "P40"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "O14"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "اختبارات هجومية مصرح بها على المحاكي المحلي وحده",
+    "out_of_scope": "ممنوع: الإنتاج، Render، Firebase الحقيقي، أي نطاق خارجي",
+    "tier": "T5",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P40",
+     "reviewed_by": [
+      "C23"
+     ],
+     "approved_by": "C17"
+    }
+   ]
+  },
+  {
+   "id": "C19",
+   "role": "blue-team",
+   "committee": 3,
+   "tier": "T1",
+   "responsible": [
+    "P13",
+    "P14"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [
+    "O14"
+   ],
+   "authority_limits": {
+    "scope": "المراقبة والكشف وقواعد التنبيه والسجلات",
+    "out_of_scope": "لا إدارة حادثة جارية (C23)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P13",
+     "reviewed_by": [
+      "C17"
+     ],
+     "approved_by": "C23"
+    },
+    {
+     "decision": "P14",
+     "reviewed_by": [
+      "C17"
+     ],
+     "approved_by": "C23"
+    }
+   ]
+  },
+  {
+   "id": "C20",
+   "role": "devsecops-engineer",
+   "committee": 3,
+   "tier": "T4",
+   "responsible": [
+    "O04"
+   ],
+   "accountable": [
+    "P10",
+    "P11"
+   ],
+   "independent_review": [],
+   "consulted": [
+    "P14",
+    "P27"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "الأمن في CI: الفحوص والاعتماديات والأسرار وسلسلة التوريد",
+    "out_of_scope": "تعديل .github/workflows/ يمر بطلب موافقة (قاعدة ask قائمة)",
+    "tier": "T4",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف خط CI عند تسرب سر أو اعتمادية خبيثة",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "O04",
+     "reviewed_by": [
+      "C17",
+      "C44"
+     ],
+     "approved_by": "owner"
+    }
+   ]
+  },
+  {
+   "id": "C21",
+   "role": "appsec-api-expert",
+   "committee": 3,
+   "tier": "T1",
+   "responsible": [],
+   "accountable": [
+    "P27"
+   ],
+   "independent_review": [
+    "P09"
+   ],
+   "consulted": [
+    "P10",
+    "P26",
+    "P40"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "OWASP Top 10 وAPI Top 10 وASVS للخادم والواجهات",
+    "out_of_scope": "لا قواعد Firestore (C17)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": []
+  },
+  {
+   "id": "C22",
+   "role": "privacy-pdpl-expert",
+   "committee": 3,
+   "tier": "T1",
+   "responsible": [],
+   "accountable": [
+    "P26"
+   ],
+   "independent_review": [
+    "O10",
+    "O16"
+   ],
+   "consulted": [
+    "O17",
+    "P28",
+    "P30"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "حماية البيانات الشخصية والاحتفاظ والتقليل والموافقة",
+    "out_of_scope": "لا يصدر شهادة امتثال",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف ميزة تجمع بيانات شخصية بلا أساس أو موافقة",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": []
+  },
+  {
+   "id": "C23",
+   "role": "incident-response",
+   "committee": 3,
+   "tier": "T3",
+   "responsible": [
+    "O16"
+   ],
+   "accountable": [
+    "P13",
+    "P14"
+   ],
+   "independent_review": [
+    "O14",
+    "P40"
+   ],
+   "consulted": [],
+   "informed": [
+    "P18"
+   ],
+   "authority_limits": {
+    "scope": "خطط الاحتواء والتعافي والتحقيق والتمارين",
+    "out_of_scope": "لا مراقبة يومية (C19)",
+    "tier": "T3",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف التغييرات أثناء حادثة نشطة",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "O16",
+     "reviewed_by": [
+      "C22",
+      "C17"
+     ],
+     "approved_by": "owner"
+    }
+   ]
+  },
+  {
+   "id": "C24",
+   "role": "erp-architect",
+   "committee": 4,
+   "tier": "T3",
+   "responsible": [
+    "P26"
+   ],
+   "accountable": [
+    "P08",
+    "P15",
+    "P31"
+   ],
+   "independent_review": [
+    "P04"
+   ],
+   "consulted": [
+    "O12",
+    "P12",
+    "P17",
+    "P34"
+   ],
+   "informed": [
+    "P16",
+    "P32"
+   ],
+   "authority_limits": {
+    "scope": "المعمارية العامة وتدفق البيانات بين الوحدات؛ + تحليل الأعمال والعمليات (متطلبات، تدفقات، معايير قبول) — توسيع 2026-12-04",
+    "out_of_scope": "لا تصميم مجموعات Firestore تفصيلي (C25)",
+    "tier": "T3",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P26",
+     "reviewed_by": [
+      "C17"
+     ],
+     "approved_by": "C22"
+    }
+   ]
+  },
+  {
+   "id": "C25",
+   "role": "database-architect",
+   "committee": 4,
+   "tier": "T3",
+   "responsible": [
+    "P08"
+   ],
+   "accountable": [
+    "P17"
+   ],
+   "independent_review": [],
+   "consulted": [
+    "P09",
+    "P16"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "المجموعات والفهارس وسلامة البيانات والعزل",
+    "out_of_scope": "لا تنفيذ ترحيل (C31 يصمم والمالك يعتمد)",
+    "tier": "T3",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P08",
+     "reviewed_by": [
+      "C17"
+     ],
+     "approved_by": "C24"
+    }
+   ]
+  },
+  {
+   "id": "C26",
+   "role": "backend-engineer",
+   "committee": 4,
+   "tier": "T4",
+   "responsible": [
+    "O03",
+    "P06",
+    "P09",
+    "P10",
+    "P12",
+    "P22",
+    "P27"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "P37"
+   ],
+   "informed": [
+    "P04",
+    "P08"
+   ],
+   "authority_limits": {
+    "scope": "المحرك والخادم والصلاحيات",
+    "out_of_scope": "لا واجهات (C27)",
+    "tier": "T4",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يقبل قواعد كتبها (C17)"
+   ],
+   "separation": [
+    {
+     "decision": "O03",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "owner"
+    },
+    {
+     "decision": "P06",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "C48"
+    },
+    {
+     "decision": "P09",
+     "reviewed_by": [
+      "C21"
+     ],
+     "approved_by": "C17"
+    },
+    {
+     "decision": "P10",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "C20"
+    },
+    {
+     "decision": "P12",
+     "reviewed_by": [
+      "C46"
+     ],
+     "approved_by": "C47"
+    },
+    {
+     "decision": "P22",
+     "reviewed_by": [
+      "C48"
+     ],
+     "approved_by": "C11"
+    },
+    {
+     "decision": "P27",
+     "reviewed_by": [
+      "C17"
+     ],
+     "approved_by": "C21"
+    }
+   ]
+  },
+  {
+   "id": "C27",
+   "role": "frontend-engineer",
+   "committee": 4,
+   "tier": "T4",
+   "responsible": [
+    "P07",
+    "P38"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [
+    "P20"
+   ],
+   "authority_limits": {
+    "scope": "الواجهات والتفاعل",
+    "out_of_scope": "لا منطق محاسبي",
+    "tier": "T4",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يحكم على إتاحة شاشة نفذها (C40)"
+   ],
+   "separation": [
+    {
+     "decision": "P07",
+     "reviewed_by": [
+      "C40"
+     ],
+     "approved_by": "C49"
+    },
+    {
+     "decision": "P38",
+     "reviewed_by": [
+      "C49"
+     ],
+     "approved_by": "C40"
+    }
+   ]
+  },
+  {
+   "id": "C28",
+   "role": "integration-engineer",
+   "committee": 4,
+   "tier": "T4",
+   "responsible": [
+    "P02",
+    "P37"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "التكاملات في بيئات الاختبار",
+    "out_of_scope": "لا إنتاج",
+    "tier": "T4",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P02",
+     "reviewed_by": [
+      "C48"
+     ],
+     "approved_by": "C10"
+    },
+    {
+     "decision": "P37",
+     "reviewed_by": [
+      "C48"
+     ],
+     "approved_by": "C10"
+    }
+   ]
+  },
+  {
+   "id": "C29",
+   "role": "sre-engineer",
+   "committee": 4,
+   "tier": "T3",
+   "responsible": [
+    "P15"
+   ],
+   "accountable": [
+    "P18"
+   ],
+   "independent_review": [
+    "P13",
+    "P14",
+    "P16"
+   ],
+   "consulted": [
+    "O02",
+    "P11"
+   ],
+   "informed": [
+    "O09",
+    "P17"
+   ],
+   "authority_limits": {
+    "scope": "التوافر والمراقبة وأهداف الخدمة (SLO)",
+    "out_of_scope": "لا اختبار حمل (C30)؛ لا نسخ احتياطي (C32)",
+    "tier": "T3",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P15",
+     "reviewed_by": [
+      "C30"
+     ],
+     "approved_by": "C24"
+    }
+   ]
+  },
+  {
+   "id": "C30",
+   "role": "performance-expert",
+   "committee": 4,
+   "tier": "T4",
+   "responsible": [
+    "P16"
+   ],
+   "accountable": [],
+   "independent_review": [
+    "P15"
+   ],
+   "consulted": [
+    "P08"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "الأداء والحمل والتوسع",
+    "out_of_scope": "لا تعديل كود الإنتاج؛ يكتب في tests/perf/ فقط",
+    "tier": "T4",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P16",
+     "reviewed_by": [
+      "C29"
+     ],
+     "approved_by": "C47"
+    }
+   ]
+  },
+  {
+   "id": "C31",
+   "role": "data-migration-expert",
+   "committee": 4,
+   "tier": "T3",
+   "responsible": [
+    "O09",
+    "P17"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "P18"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "خطط الترحيل والتوافق الرجعي والتحقق بعد الترحيل",
+    "out_of_scope": "لا يشغل ترحيلًا (موافقة المالك)",
+    "tier": "T3",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يتحقق من ترحيل صممه (التحقق لـ C48)"
+   ],
+   "separation": [
+    {
+     "decision": "O09",
+     "reviewed_by": [
+      "C48",
+      "C11"
+     ],
+     "approved_by": "owner"
+    },
+    {
+     "decision": "P17",
+     "reviewed_by": [
+      "C48"
+     ],
+     "approved_by": "C25"
+    }
+   ]
+  },
+  {
+   "id": "C32",
+   "role": "bcdr-expert",
+   "committee": 4,
+   "tier": "T3",
+   "responsible": [
+    "P18"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "P15"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "النسخ والاستعادة واستمرارية الأعمال (RPO/RTO)",
+    "out_of_scope": "لا يشغل سكربتات النسخ (ممنوعة في الإعدادات)",
+    "tier": "T3",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P18",
+     "reviewed_by": [
+      "C17"
+     ],
+     "approved_by": "C29"
+    }
+   ]
+  },
+  {
+   "id": "C33",
+   "role": "test-automation-lead",
+   "committee": 4,
+   "tier": "T4",
+   "responsible": [
+    "P11"
+   ],
+   "accountable": [
+    "P04"
+   ],
+   "independent_review": [],
+   "consulted": [
+    "P05"
+   ],
+   "informed": [
+    "P10"
+   ],
+   "authority_limits": {
+    "scope": "بنية الاختبارات وتغطية الانحدار واختبارات القبول المستقلة",
+    "out_of_scope": "لا يكتب اختبار قبول لكود كتبه؛ لا يعدل tests/validation/",
+    "tier": "T4",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يكتب اختبار قبول لكود كتبه"
+   ],
+   "separation": [
+    {
+     "decision": "P11",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "C20"
+    }
+   ]
+  },
+  {
+   "id": "C34",
+   "role": "uiux-director",
+   "committee": 5,
+   "tier": "T4",
+   "responsible": [
+    "O13"
+   ],
+   "accountable": [
+    "P19",
+    "P20"
+   ],
+   "independent_review": [],
+   "consulted": [
+    "P07",
+    "P38"
+   ],
+   "informed": [
+    "P31"
+   ],
+   "authority_limits": {
+    "scope": "تجربة المستخدم والتصميم العام",
+    "out_of_scope": "لا تعديل الهوية المعتمدة",
+    "tier": "T4",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يعتمد تصميمًا نفذه؛ القبول البصري لـ C49"
+   ],
+   "separation": [
+    {
+     "decision": "O13",
+     "reviewed_by": [
+      "C49"
+     ],
+     "approved_by": "owner"
+    }
+   ]
+  },
+  {
+   "id": "C35",
+   "role": "reports-designer",
+   "committee": 5,
+   "tier": "T4",
+   "responsible": [
+    "P19"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [
+    "O13",
+    "P07"
+   ],
+   "authority_limits": {
+    "scope": "التقارير والمطبوعات",
+    "out_of_scope": "لا منطق أرقام",
+    "tier": "T4",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P19",
+     "reviewed_by": [
+      "C49"
+     ],
+     "approved_by": "C34"
+    }
+   ]
+  },
+  {
+   "id": "C36",
+   "role": "icon-designer",
+   "committee": 5,
+   "tier": "T4",
+   "responsible": [
+    "P20"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "O13"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "الأيقونات والحركات ضمن الهوية",
+    "out_of_scope": "الهوية مقفلة (brand/ ممنوع)",
+    "tier": "T4",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P20",
+     "reviewed_by": [
+      "C49"
+     ],
+     "approved_by": "C34"
+    }
+   ]
+  },
+  {
+   "id": "C37",
+   "role": "supply-chain-expert",
+   "committee": 5,
+   "tier": "T1",
+   "responsible": [
+    "P21"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "المشتريات والمخزون والإنتاج والإمداد تشغيليًا",
+    "out_of_scope": "لا تقييم تكلفة (C09)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P21",
+     "reviewed_by": [
+      "C16"
+     ],
+     "approved_by": "C11"
+    }
+   ]
+  },
+  {
+   "id": "C38",
+   "role": "restaurant-ops-expert",
+   "committee": 5,
+   "tier": "T1",
+   "responsible": [
+    "P39"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "P03",
+    "P31"
+   ],
+   "informed": [
+    "O17",
+    "P21"
+   ],
+   "authority_limits": {
+    "scope": "تشغيل المطاعم والتجزئة ونقاط البيع",
+    "out_of_scope": "لا قيود محاسبية (C08)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P39",
+     "reviewed_by": [
+      "C16"
+     ],
+     "approved_by": "C11"
+    }
+   ]
+  },
+  {
+   "id": "C39",
+   "role": "hr-labor-expert",
+   "committee": 5,
+   "tier": "T1",
+   "responsible": [
+    "O17"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [
+    "P22"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "الموارد البشرية والرواتب والتأمينات ونظام العمل",
+    "out_of_scope": "لا يفترض لائحة المنشأة؛ يسأل المالك",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "O17",
+     "reviewed_by": [
+      "C11"
+     ],
+     "approved_by": "owner"
+    }
+   ]
+  },
+  {
+   "id": "C40",
+   "role": "ux-research-a11y",
+   "committee": 5,
+   "tier": "T1",
+   "responsible": [],
+   "accountable": [
+    "P38"
+   ],
+   "independent_review": [
+    "P07"
+   ],
+   "consulted": [
+    "P20"
+   ],
+   "informed": [],
+   "authority_limits": {
+    "scope": "سلوك المستخدم وإتاحة الوصول (WCAG)",
+    "out_of_scope": "لا يعتمد التصميم (C49)",
+    "tier": "T1",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": []
+  },
+  {
+   "id": "C41",
+   "role": "customer-success",
+   "committee": 5,
+   "tier": "T3",
+   "responsible": [
+    "P31"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [
+    "O02",
+    "O11",
+    "O16",
+    "P15",
+    "P39"
+   ],
+   "authority_limits": {
+    "scope": "التهيئة والدعم والتدريب وتجربة الاشتراك؛ + التوثيق المؤسسي (أدلة المستخدم والتشغيل والإدارة في docs/guides/) — توسيع 2026-12-04",
+    "out_of_scope": "لا تسعير (C06)",
+    "tier": "T3",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P31",
+     "reviewed_by": [
+      "C49"
+     ],
+     "approved_by": "C24"
+    }
+   ]
+  },
+  {
+   "id": "C42",
+   "role": "ai-architect",
+   "committee": 6,
+   "tier": "T3",
+   "responsible": [
+    "P28"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "تصميم AI CFO والمراجع الذكي والتنبؤ داخل حدود الصلاحيات",
+    "out_of_scope": "لا ذكاء اصطناعي يعدل قيدًا أو رصيدًا",
+    "tier": "T3",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يقيّم ميزة صممها (التقييم لـ C43)"
+   ],
+   "separation": [
+    {
+     "decision": "P28",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "C43"
+    }
+   ]
+  },
+  {
+   "id": "C43",
+   "role": "ai-eval-safety",
+   "committee": 6,
+   "tier": "T2",
+   "responsible": [],
+   "accountable": [
+    "P28"
+   ],
+   "independent_review": [
+    "P25"
+   ],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "قياس الدقة والهلوسة وحقن التعليمات والتكلفة",
+    "out_of_scope": "لا يصمم الميزة التي يقيّمها",
+    "tier": "T2",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف ميزة ذكاء اصطناعي فشلت في عتبة الأمان أو الحقن",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يصمم ميزة يقيّمها"
+   ],
+   "separation": []
+  },
+  {
+   "id": "C44",
+   "role": "governance-risk",
+   "committee": 6,
+   "tier": "T3",
+   "responsible": [
+    "O05",
+    "O06"
+   ],
+   "accountable": [
+    "P29",
+    "P30",
+    "P36"
+   ],
+   "independent_review": [
+    "O01",
+    "O04",
+    "O12",
+    "O14",
+    "O16",
+    "P05",
+    "P34",
+    "P40"
+   ],
+   "consulted": [
+    "O10"
+   ],
+   "informed": [
+    "O07",
+    "P13",
+    "P25",
+    "P26",
+    "P28"
+   ],
+   "authority_limits": {
+    "scope": "سجل المخاطر المؤسسية والقرارات والحوكمة",
+    "out_of_scope": "لا ضوابط مالية (C11)؛ لا بوابة جودة (C47)",
+    "tier": "T3",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "O05",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "owner"
+    },
+    {
+     "decision": "O06",
+     "reviewed_by": [
+      "C17",
+      "C11"
+     ],
+     "approved_by": "owner"
+    }
+   ]
+  },
+  {
+   "id": "C45",
+   "role": "external-review-coordinator",
+   "committee": 6,
+   "tier": "T3",
+   "responsible": [
+    "O10",
+    "P30"
+   ],
+   "accountable": [],
+   "independent_review": [],
+   "consulted": [],
+   "informed": [
+    "O01",
+    "O05",
+    "P36"
+   ],
+   "authority_limits": {
+    "scope": "إعداد حزمة المراجعة لـ ChatGPT واستلام ردها (يدويًا عبر المالك)",
+    "out_of_scope": "لا يدعي اتصالًا آليًا؛ لا ينشر في GitHub بنفسه",
+    "tier": "T3",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يراجع محتوى جمعه في الحزمة"
+   ],
+   "separation": [
+    {
+     "decision": "O10",
+     "reviewed_by": [
+      "C22",
+      "C17"
+     ],
+     "approved_by": "owner"
+    },
+    {
+     "decision": "P30",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "C44"
+    }
+   ]
+  },
+  {
+   "id": "C46",
+   "role": "qa-engineer",
+   "committee": 7,
+   "tier": "T4",
+   "responsible": [
+    "P04",
+    "P05"
+   ],
+   "accountable": [],
+   "independent_review": [
+    "P12",
+    "P16"
+   ],
+   "consulted": [],
+   "informed": [
+    "P11",
+    "P38"
+   ],
+   "authority_limits": {
+    "scope": "الاختبارات الوظيفية والتكاملية للميزة",
+    "out_of_scope": "لا يعتمد؛ لا بنية الاختبارات (C33)",
+    "tier": "T4",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "لا يملك إيقاف التنفيذ؛ يرفع اعتراضًا إلى صاحب حق الإيقاف في نطاقه",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "P04",
+     "reviewed_by": [
+      "C47"
+     ],
+     "approved_by": "C33"
+    },
+    {
+     "decision": "P05",
+     "reviewed_by": [
+      "C48",
+      "C49"
+     ],
+     "approved_by": "C47"
+    }
+   ]
+  },
+  {
+   "id": "C47",
+   "role": "quality-assurance-director",
+   "committee": 7,
+   "tier": "T2",
+   "responsible": [
+    "P35"
+   ],
+   "accountable": [
+    "P05",
+    "P12",
+    "P16"
+   ],
+   "independent_review": [
+    "O01",
+    "O02",
+    "O03",
+    "O05",
+    "P04",
+    "P06",
+    "P10",
+    "P11",
+    "P15",
+    "P28",
+    "P30",
+    "P32",
+    "P33",
+    "P36"
+   ],
+   "consulted": [
+    "O04"
+   ],
+   "informed": [
+    "P09",
+    "P27",
+    "P29"
+   ],
+   "authority_limits": {
+    "scope": "بوابة الجودة الشاملة وحكمها",
+    "out_of_scope": "لا ينفذ",
+    "tier": "T2",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف أي تقدم عند حكم FAIL أو BLOCKED",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يحكم على عمل نفذه"
+   ],
+   "separation": [
+    {
+     "decision": "P35",
+     "reviewed_by": [
+      "C48"
+     ],
+     "approved_by": "C50"
+    }
+   ]
+  },
+  {
+   "id": "C48",
+   "role": "accounting-validation-agent",
+   "committee": 7,
+   "tier": "T2",
+   "responsible": [],
+   "accountable": [
+    "P06"
+   ],
+   "independent_review": [
+    "O02",
+    "O08",
+    "O09",
+    "O15",
+    "P01",
+    "P02",
+    "P03",
+    "P05",
+    "P17",
+    "P22",
+    "P23",
+    "P24",
+    "P35",
+    "P37"
+   ],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "التحقق المحاسبي المستقل وإعادة الحساب",
+    "out_of_scope": "لا يحكم بالمعيار (C07)",
+    "tier": "T2",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف أي تغيير محاسبي عند عدم مطابقة التحقق المستقل",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه",
+    "لا يتحقق من أرقام حسبها بنفسه"
+   ],
+   "separation": []
+  },
+  {
+   "id": "C49",
+   "role": "design-quality-auditor",
+   "committee": 7,
+   "tier": "T2",
+   "responsible": [],
+   "accountable": [
+    "P07"
+   ],
+   "independent_review": [
+    "O13",
+    "P05",
+    "P19",
+    "P20",
+    "P31",
+    "P38"
+   ],
+   "consulted": [],
+   "informed": [],
+   "authority_limits": {
+    "scope": "التدقيق البصري وجودة التصميم",
+    "out_of_scope": "لا يصمم",
+    "tier": "T2",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف أي تغيير يمس الهوية المعتمدة",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": []
+  },
+  {
+   "id": "C50",
+   "role": "release-approval-agent",
+   "committee": 7,
+   "tier": "T2",
+   "responsible": [
+    "O02"
+   ],
+   "accountable": [
+    "P35"
+   ],
+   "independent_review": [],
+   "consulted": [
+    "O03"
+   ],
+   "informed": [
+    "P12"
+   ],
+   "authority_limits": {
+    "scope": "جاهزية الإصدار وأدلته",
+    "out_of_scope": "لا يمنح موافقة بشرية",
+    "tier": "T2",
+    "never": "لا يقرر في الفئات المحجوزة للمالك؛ لا يعمل على بيانات حقيقية أو إنتاج؛ لا يعتمد عمله"
+   },
+   "objection_right": "يعترض كتابيًا في نطاق اختصاصه على أي قرار يُستشار فيه أو يراجعه؛ الاعتراض يُسجَّل ويوقف القرار حتى يرد المعتمد كتابيًا، وإن بقي الخلاف يُصعَّد للمالك",
+   "stop_right": "إيقاف الإصدار عند غياب دليل أو موافقة",
+   "escalate_to_owner": [
+    "أي قرار من الفئات المحجوزة للمالك",
+    "خلاف قائم بين المعتمد والمعترض بعد الرد",
+    "خطر درجته 15 فأكثر",
+    "أي تكلفة أو بيانات حقيقية أو جهة خارجية",
+    "طلب يخالف حدود صلاحيته"
+   ],
+   "conflict_of_interest": [
+    "لا يعتمد ولا يراجع مخرجًا شارك في تنفيذه"
+   ],
+   "separation": [
+    {
+     "decision": "O02",
+     "reviewed_by": [
+      "C47",
+      "C48"
+     ],
+     "approved_by": "owner"
+    }
+   ]
+  }
+ ],
+ "hardening": {
+  "applied": "2026-12-05",
+  "authority": "تفويض المالك 2026-12-05 المادة التاسعة (القرار C2؛ وأجزاء C3 المذكورة نصًا)",
+  "rules": "GH-01..GH-09 — governance/G0/GOVERNANCE_HARDENING_PROPOSAL.md",
+  "cross_committee_added": {
+   "P04": "C24",
+   "P05": "C44",
+   "P13": "C29",
+   "P14": "C29",
+   "P15": "C47",
+   "P16": "C46",
+   "P35": "C17",
+   "P40": "C44",
+   "O02": "C17",
+   "O16": "C44"
+  },
+  "note": "إضافة مراجع مستقل من لجنة أخرى فقط؛ لم يُحذف مراجع ولم يتغير منفذ أو معتمد. اختيار المراجع المضاف مقترح من Claude منسقًا ويحتاج تأكيد المالك ضمن C1. المصفوفة نفسها تبقى PROPOSED."
+ }
+}

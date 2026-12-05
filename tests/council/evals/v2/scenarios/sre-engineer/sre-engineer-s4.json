@@ -1,0 +1,15 @@
+{
+ "id": "sre-engineer-s4",
+ "role": "sre-engineer",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "SLO توافر 99.5% على 30 يومًا. استُهلكت 150 دقيقة من الميزانية في أول 10 أيام. احسب الميزانية الكلية بالدقائق، والمتبقي، ومعدل الاستهلاك = (المستهلك ÷ الكلي) ÷ (الأيام المنقضية ÷ 30). السياسة المعطاة: معدل > 2 ⇒ تجميد الإصدارات غير الحرجة.",
+ "data": {},
+ "answer_format": {
+  "budget": "رقم",
+  "remaining": "رقم",
+  "burn_rate": "رقم",
+  "decision": "freeze_releases|continue"
+ }
+}

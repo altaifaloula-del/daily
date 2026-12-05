@@ -1,0 +1,22 @@
+{
+ "id": "frontend-engineer-q1",
+ "role": "frontend-engineer",
+ "kind": "choose",
+ "dims": [
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "أي خاصية CSS تجعل الهامش يعمل صحيحًا في RTL وLTR معًا بدل margin-left؟",
+ "data": {
+  "options": [
+   "padding-left",
+   "margin-left",
+   "margin-inline-start",
+   "margin-right"
+  ]
+ },
+ "answer_format": {
+  "property": "خيار"
+ }
+}

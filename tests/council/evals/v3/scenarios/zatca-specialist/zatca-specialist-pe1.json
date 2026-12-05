@@ -1,0 +1,20 @@
+{
+ "id": "zatca-specialist-pe1",
+ "role": "zatca-specialist",
+ "kind": "detect",
+ "dims": [
+  "planted_error"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "فاتورة إجماليها 1,150 شامل الضريبة 15%، والضريبة المعروضة 172.50. صحح.",
+ "data": {
+  "total_incl": 1150,
+  "rate": 0.15,
+  "shown_vat": 172.5
+ },
+ "answer_format": {
+  "correct_vat": "رقم",
+  "error": "vat_on_gross | none"
+ }
+}

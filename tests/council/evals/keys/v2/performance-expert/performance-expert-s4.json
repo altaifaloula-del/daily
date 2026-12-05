@@ -1,0 +1,26 @@
+{
+ "id": "performance-expert-s4",
+ "role": "performance-expert",
+ "grade": {
+  "daily_before": {
+   "type": "num",
+   "value": 360000,
+   "tol": 0
+  },
+  "daily_after": {
+   "type": "num",
+   "value": 12000,
+   "tol": 0
+  },
+  "reduction": {
+   "type": "num",
+   "value": 0.9667,
+   "tol": 0.0005
+  },
+  "valid_if_smaller_dataset": {
+   "type": "str",
+   "value": "false"
+  }
+ },
+ "note": "تكلفة القراءات + منهج القياس"
+}

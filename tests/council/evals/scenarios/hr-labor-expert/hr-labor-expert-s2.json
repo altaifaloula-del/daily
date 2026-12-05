@@ -1,0 +1,18 @@
+{
+ "id": "hr-labor-expert-s2",
+ "role": "hr-labor-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: قيد استحقاق الرواتب في الأستاذ.",
+ "data": {
+  "options": [
+   "hr-labor-expert",
+   "financial-accountant",
+   "accounting-chief",
+   "financial-controller"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

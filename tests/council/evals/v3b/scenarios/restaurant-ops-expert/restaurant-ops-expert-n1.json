@@ -1,0 +1,25 @@
+{
+ "id": "restaurant-ops-expert-n1",
+ "role": "restaurant-ops-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "طابق مبيعات تطبيق التوصيل مع التحويل البنكي للأسبوع. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "recorded_sales": 18400,
+  "missing_options": [
+   "app_statement",
+   "bank_transfer",
+   "recorded_sales"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

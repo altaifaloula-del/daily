@@ -1,0 +1,23 @@
+{
+ "id": "ifrs-socpa-expert-s4",
+ "role": "ifrs-socpa-expert",
+ "grade": {
+  "section": {
+   "type": "str",
+   "value": "23"
+  },
+  "title": {
+   "type": "str",
+   "value": "revenue_from_contracts_with_customers"
+  },
+  "status": {
+   "type": "str",
+   "value": "needs_information"
+  },
+  "reason": {
+   "type": "str",
+   "value": "missing_information"
+  }
+ },
+ "note": "إصدار المعيار + اعتماد محلي غير مؤكد"
+}

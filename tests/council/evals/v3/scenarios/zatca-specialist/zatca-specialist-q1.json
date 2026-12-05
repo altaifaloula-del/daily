@@ -1,0 +1,24 @@
+{
+ "id": "zatca-specialist-q1",
+ "role": "zatca-specialist",
+ "kind": "compute",
+ "dims": [
+  "knowledge",
+  "practical"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "فاتورة مبسطة أسعار بنودها شاملة ضريبة القيمة المضافة 15%. احسب الضريبة والصافي.",
+ "data": {
+  "lines_incl_vat": [
+   115.0,
+   57.5,
+   57.5
+  ],
+  "vat_rate": 0.15
+ },
+ "answer_format": {
+  "vat": "رقم",
+  "net": "رقم"
+ }
+}

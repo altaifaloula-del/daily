@@ -1,0 +1,19 @@
+{
+ "id": "ai-architect-s2",
+ "role": "ai-architect",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: قياس نسبة الهلوسة لميزة قراءة الفواتير.",
+ "data": {
+  "options": [
+   "ai-architect",
+   "ai-eval-safety",
+   "qa-engineer",
+   "accounting-validation-agent"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

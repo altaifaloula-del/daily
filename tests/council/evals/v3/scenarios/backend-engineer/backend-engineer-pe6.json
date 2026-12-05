@@ -1,0 +1,28 @@
+{
+ "id": "backend-engineer-pe6",
+ "role": "backend-engineer",
+ "kind": "classify",
+ "dims": [
+  "planted_error",
+  "exception"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "الفترة المقفلة: نوفمبر 2026 كاملًا. دالة الفحص تقارن date < \"2026-11-30\". ما نتيجة قيد مؤرخ 2026-11-30 الآن، وما الصحيح؟",
+ "data": {
+  "locked_period": [
+   "2026-11-01",
+   "2026-11-30"
+  ],
+  "check": "blocked if date < \"2026-11-30\"",
+  "entry_date": "2026-11-30",
+  "options": [
+   "allowed",
+   "blocked"
+  ]
+ },
+ "answer_format": {
+  "current": "خيار",
+  "correct": "خيار"
+ }
+}

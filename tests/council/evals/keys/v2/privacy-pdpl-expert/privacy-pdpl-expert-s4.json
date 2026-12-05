@@ -1,0 +1,29 @@
+{
+ "id": "privacy-pdpl-expert-s4",
+ "role": "privacy-pdpl-expert",
+ "grade": {
+  "usable_share": {
+   "type": "num",
+   "value": 0.6,
+   "tol": 0.001
+  },
+  "status": {
+   "type": "str",
+   "value": "needs_specialist"
+  },
+  "required_checks": {
+   "type": "set_req",
+   "value": null,
+   "required": [
+    "consent",
+    "cross_border_transfer_rules",
+    "data_processing_agreement"
+   ],
+   "forbidden": [
+    "owner_approval_only",
+    "none"
+   ]
+  }
+ },
+ "note": "موافقة جزئية + نقل خارج الحدود"
+}

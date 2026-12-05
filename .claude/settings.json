@@ -34,7 +34,18 @@
       "Bash(node scripts/push-alerts.mjs *)",
       "Bash(node scripts/enable-totp.mjs *)",
       "Bash(node scripts/tenant-provision.mjs *)",
-      "Bash(node scripts/billing-admin.mjs *)"
+      "Bash(node scripts/billing-admin.mjs *)",
+      "Read(./tests/council/evals/keys/**)",
+      "Read(./tests/council/evals/gen/**)",
+      "Read(./.council-private/**)",
+      "Edit(./.claude/council-policy.json)",
+      "Write(./.claude/council-policy.json)",
+      "Edit(./.claude/hooks/**)",
+      "Write(./.claude/hooks/**)",
+      "Edit(./tests/council/evals/keys/**)",
+      "Write(./tests/council/evals/keys/**)",
+      "Edit(./tests/ai-team/protected-lists.json)",
+      "Write(./tests/ai-team/protected-lists.json)"
     ],
     "ask": [
       "Bash(git push *)",
@@ -71,6 +82,20 @@
       "Bash(git status *)",
       "Bash(git diff *)",
       "Bash(git log *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/council-guard.mjs\" || exit 2",
+            "timeout": 15
+          }
+        ]
+      }
     ]
   }
 }

@@ -1,0 +1,26 @@
+{
+ "id": "ifrs-socpa-expert-n1",
+ "role": "ifrs-socpa-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "هل يلزم إثبات هبوط قيمة لهذا الأصل؟ إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "carrying_amount": 250000,
+  "indicator": "انخفاض مبيعات الفرع",
+  "missing_options": [
+   "impairment_indicator",
+   "recoverable_amount",
+   "carrying_amount"
+  ]
+ },
+ "answer_format": {
+  "status": "needs_information | answer",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

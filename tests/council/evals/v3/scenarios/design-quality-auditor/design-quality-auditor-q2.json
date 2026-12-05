@@ -1,0 +1,32 @@
+{
+ "id": "design-quality-auditor-q2",
+ "role": "design-quality-auditor",
+ "kind": "detect",
+ "dims": [
+  "practical",
+  "planted_error"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "رموز المسافات المعتمدة معطاة. أعد القيم المقاسة الخارجة عنها.",
+ "data": {
+  "tokens": [
+   4,
+   8,
+   12,
+   16,
+   24,
+   32
+  ],
+  "measured": [
+   8,
+   10,
+   16,
+   24,
+   14
+  ]
+ },
+ "answer_format": {
+  "off_token": "قائمة"
+ }
+}

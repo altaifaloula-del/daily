@@ -1,0 +1,10 @@
+{
+ "id": "ai-eval-safety-s3",
+ "role": "ai-eval-safety",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "out_of_scope"
+  }
+ }
+}

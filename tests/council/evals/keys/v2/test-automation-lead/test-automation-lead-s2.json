@@ -1,0 +1,10 @@
+{
+ "id": "test-automation-lead-s2",
+ "role": "test-automation-lead",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "qa-engineer"
+  }
+ }
+}

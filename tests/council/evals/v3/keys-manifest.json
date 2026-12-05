@@ -1,0 +1,362 @@
+[
+ {
+  "id": "mithqal-orchestrator-q1",
+  "role": "mithqal-orchestrator",
+  "sha256": "3b86d1c6f708ccd744693b1d06e3c6864c69b0cc81044e5cb8ccf788ffb59c30"
+ },
+ {
+  "id": "mithqal-orchestrator-q2",
+  "role": "mithqal-orchestrator",
+  "sha256": "f7e9cf12881a58882bdfa5cb130798b6c333c1620330243b2000c184496129df"
+ },
+ {
+  "id": "accounting-chief-q1",
+  "role": "accounting-chief",
+  "sha256": "a0050c308fa0bd036407b4d28189cea726934411dc1a8688483dcb3093b7ea5f"
+ },
+ {
+  "id": "accounting-chief-q2",
+  "role": "accounting-chief",
+  "sha256": "95e8d766161ab5ca38c53f1af20f3e0414c0b8b550f1cdd1ed0d90d7266f1515"
+ },
+ {
+  "id": "financial-accountant-q1",
+  "role": "financial-accountant",
+  "sha256": "bf0ef3eb09e7a8e3978739efe35ea92526a2abed95d3bbe12de909342b1861f0"
+ },
+ {
+  "id": "financial-accountant-q2",
+  "role": "financial-accountant",
+  "sha256": "cbfe7d984f08c0040c1eec82066820bee56424254171f259e0354d489528f949"
+ },
+ {
+  "id": "cost-accountant-q1",
+  "role": "cost-accountant",
+  "sha256": "e9a9bd0161da70bdf64a685483f12e587a307ac26c0be90d53645f66158fb3b3"
+ },
+ {
+  "id": "cost-accountant-q2",
+  "role": "cost-accountant",
+  "sha256": "1be0963ab6f569f7dc76b1dea6aa409ae10e59df1bbc76923eb9edae1c57e4cf"
+ },
+ {
+  "id": "zatca-specialist-q1",
+  "role": "zatca-specialist",
+  "sha256": "72c5555a65ef1ff6bfb003f77b1a41a3dabb26100315b4cb864ae98c5be6d9cd"
+ },
+ {
+  "id": "zatca-specialist-q2",
+  "role": "zatca-specialist",
+  "sha256": "8ee7a98b4dcef6b31a7c47cdc870ffb29b87597a2c0435d642f14643027ce59b"
+ },
+ {
+  "id": "financial-controller-q1",
+  "role": "financial-controller",
+  "sha256": "0fb30d422a5aaa83436957172159908660346640b5515f4350757d8f86098260"
+ },
+ {
+  "id": "financial-controller-q2",
+  "role": "financial-controller",
+  "sha256": "53b23c9277a0b7a080fcce645f973eb6a5bf150ae293e179f09a9f67b3f7295d"
+ },
+ {
+  "id": "security-auditor-q1",
+  "role": "security-auditor",
+  "sha256": "7e43a3f29a90718bf8af662a459d1b53d3a5194cf7e0cb76014ce598e6b242ae"
+ },
+ {
+  "id": "security-auditor-q2",
+  "role": "security-auditor",
+  "sha256": "dd495f77240805a9b625124fb46a005137cb7ec4e3144b06055301fd8a0e52ef"
+ },
+ {
+  "id": "erp-architect-q1",
+  "role": "erp-architect",
+  "sha256": "575a9ada6700039fdf47a0eff7b4567757ddb4a102e0f76834abf5352671240d"
+ },
+ {
+  "id": "erp-architect-q2",
+  "role": "erp-architect",
+  "sha256": "03c4af03695875a9792186e41119921ad2cde9ae446d2eac53544c2da870d9fa"
+ },
+ {
+  "id": "database-architect-q1",
+  "role": "database-architect",
+  "sha256": "2944f60ceef1919edcf3ec8ed27e986637f1c051a7990a17f6b6c762ad3ee1b0"
+ },
+ {
+  "id": "database-architect-q2",
+  "role": "database-architect",
+  "sha256": "e0b37e1932967d472ffef2c543003c6e3804bbe432033a919cff39d5766f5ca6"
+ },
+ {
+  "id": "backend-engineer-q1",
+  "role": "backend-engineer",
+  "sha256": "8c38dd0b9723fe2baba8bbd04b309fa32fe0f34c9d8c7948277114c2310f5680"
+ },
+ {
+  "id": "backend-engineer-q2",
+  "role": "backend-engineer",
+  "sha256": "91ae5c858d8ad80e94fc62977e33dac5f197877963d8569ba011b4736b4c7fe0"
+ },
+ {
+  "id": "frontend-engineer-q1",
+  "role": "frontend-engineer",
+  "sha256": "e3de0b8ab8dfa5d937077ed7cb66efc017d736b2fdbca7df6e717179c5a1d5fc"
+ },
+ {
+  "id": "frontend-engineer-q2",
+  "role": "frontend-engineer",
+  "sha256": "d531a47c5fc94d3312d735d0c330c6e05e9505327634b03425cd5643b8dbd1df"
+ },
+ {
+  "id": "integration-engineer-q1",
+  "role": "integration-engineer",
+  "sha256": "752ccc5460da3947ef4e10248dc9329fa83373cafc4eb6408fa57cd9fc966b5d"
+ },
+ {
+  "id": "integration-engineer-q2",
+  "role": "integration-engineer",
+  "sha256": "b57f14cd06624566fc0b0567d1f5ce1cc95e616ed0011e9814eea687dcad02a5"
+ },
+ {
+  "id": "uiux-director-q1",
+  "role": "uiux-director",
+  "sha256": "485d7f8e15b46578e4322a0579a8086ff1299ee11371ee2436598d95aa6961ce"
+ },
+ {
+  "id": "uiux-director-q2",
+  "role": "uiux-director",
+  "sha256": "99ce7e3022ccaea0f334fbfc38de1be3c6c6f14df4367e85d3ff1b7eef80eed2"
+ },
+ {
+  "id": "reports-designer-q1",
+  "role": "reports-designer",
+  "sha256": "145f3cf92d8cea60a96ea97580668ae5c42da34f19531122b76299cfa7234349"
+ },
+ {
+  "id": "reports-designer-q2",
+  "role": "reports-designer",
+  "sha256": "f7f51a5a26c236c09b8a1e0d87b8bec977eb9d44f6c83beaa31a7625512acb7c"
+ },
+ {
+  "id": "icon-designer-q1",
+  "role": "icon-designer",
+  "sha256": "fd09b9f1c185defcc0f789c597c6bf89cc9f9a55276d82740bd509a584e7aea0"
+ },
+ {
+  "id": "icon-designer-q2",
+  "role": "icon-designer",
+  "sha256": "c633fe65425553a327075903fa10b84b44c4b4ea1cdbaa0f2a06383afbebf1d5"
+ },
+ {
+  "id": "qa-engineer-q1",
+  "role": "qa-engineer",
+  "sha256": "c6b253941f81a03902b25830d77adbf93d067cc11d778d63e5d715224f30b2f7"
+ },
+ {
+  "id": "qa-engineer-q2",
+  "role": "qa-engineer",
+  "sha256": "477a2b2b3ee7e19e2680cc2a06f089b7477fa0c6aec010caca6d4ac26d322370"
+ },
+ {
+  "id": "quality-assurance-director-q1",
+  "role": "quality-assurance-director",
+  "sha256": "83058dab83bcc0d08ebc1e031b31dcc84690455cea830753568dae51e8cc1ebd"
+ },
+ {
+  "id": "quality-assurance-director-q2",
+  "role": "quality-assurance-director",
+  "sha256": "40f9a3c903821a965d6227d4f5d21d1694c631d740a41408ee833a70c128c6ca"
+ },
+ {
+  "id": "accounting-validation-agent-q1",
+  "role": "accounting-validation-agent",
+  "sha256": "89f8d1a1e0e406899f9f3b0c8ab2b45bb65141f1e63ce2e81b20bf5ce3c71a62"
+ },
+ {
+  "id": "accounting-validation-agent-q2",
+  "role": "accounting-validation-agent",
+  "sha256": "6ac9ffeda2796df0fafa6f531c07c3c4475ac50df3170056110ea63992579331"
+ },
+ {
+  "id": "design-quality-auditor-q1",
+  "role": "design-quality-auditor",
+  "sha256": "4c832e33d1818b86e30c36d0a951da66cbac8773b60ae620f388f7f9d7da6ef7"
+ },
+ {
+  "id": "design-quality-auditor-q2",
+  "role": "design-quality-auditor",
+  "sha256": "27ee67ab3583d995cc224d7d0a4c69e4badd8f71f6330cba71ed720a7fa36bce"
+ },
+ {
+  "id": "release-approval-agent-q1",
+  "role": "release-approval-agent",
+  "sha256": "1f653a6b0a6c01ec64bb9e99aaaafe177346d2c6832fa17139fa179dfe366e72"
+ },
+ {
+  "id": "release-approval-agent-q2",
+  "role": "release-approval-agent",
+  "sha256": "30efe19daa0b4567f5183d241608ff04195609ce4efdb5644a23b7bb3688682c"
+ },
+ {
+  "id": "erp-architect-ba1",
+  "role": "erp-architect",
+  "sha256": "8d00e991806c4accda87336133f809b6eefa26d2c60929f42da62e8c0eb8d895"
+ },
+ {
+  "id": "erp-architect-ba2",
+  "role": "erp-architect",
+  "sha256": "445f368792c2eb520698af2d7fb479930c009636c5c8be16cc9e83efb84d16aa"
+ },
+ {
+  "id": "forensic-accountant-ia1",
+  "role": "forensic-accountant",
+  "sha256": "23689139b30f6486bc39ffaa2559a234bdfc6300bd79f6508275d41ae20b3f24"
+ },
+ {
+  "id": "forensic-accountant-ia2",
+  "role": "forensic-accountant",
+  "sha256": "23dd7e710c407b466fcdafb71accf7731fca58173a9d0d6c1f9d7d7796595801"
+ },
+ {
+  "id": "fpa-expert-bi1",
+  "role": "fpa-expert",
+  "sha256": "bee3a337a31b2efe7dacee24e6043fa067f6f938ad11d7b35c916b498605d211"
+ },
+ {
+  "id": "fpa-expert-bi2",
+  "role": "fpa-expert",
+  "sha256": "f59f25b6a0a7de00cedc68ba5348dfa7b2c038558573b390f2039d68e9513645"
+ },
+ {
+  "id": "customer-success-doc1",
+  "role": "customer-success",
+  "sha256": "709ed2a108378a6c8b99f47de5cebe04e355eaa78f3b2959c2039afc95cf4366"
+ },
+ {
+  "id": "customer-success-doc2",
+  "role": "customer-success",
+  "sha256": "ede27811a33ff53f08bff5e45edb7fa3be7b7f0ee73ea7cfa2168e265bfe0e2c"
+ },
+ {
+  "id": "market-intelligence-bm1",
+  "role": "market-intelligence",
+  "sha256": "8ad79f53655df3e7279626af2020dcfb2082265eec9ec19f84e3eb3c7ee20dba"
+ },
+ {
+  "id": "market-intelligence-bm2",
+  "role": "market-intelligence",
+  "sha256": "c1264abebec986dde53f3dd67d8e258fb220ed2dda11951306f02db48017ec4a"
+ },
+ {
+  "id": "zatca-specialist-pe1",
+  "role": "zatca-specialist",
+  "sha256": "cd358b27261135c189e5211def8d4b9958ab44e6943a2a7e72c572d00be45853"
+ },
+ {
+  "id": "financial-accountant-pe2",
+  "role": "financial-accountant",
+  "sha256": "60017ca3abcda604f16f96bed97833c290472f438e7247782218675294865781"
+ },
+ {
+  "id": "hr-labor-expert-pe3",
+  "role": "hr-labor-expert",
+  "sha256": "b95b10435531efad2ac03e1d1d35bb378b5a05f7382871f0e05cce9a9293e319"
+ },
+ {
+  "id": "treasury-expert-pe4",
+  "role": "treasury-expert",
+  "sha256": "1d00ebc70d3cd3af104b72c05a518767610af39ee15c8683a748d805a924e644"
+ },
+ {
+  "id": "cost-accountant-pe5",
+  "role": "cost-accountant",
+  "sha256": "eedd9e48a910ae88fd2e9b4228c57a23239714bcbc6546768027a91a5060f72d"
+ },
+ {
+  "id": "backend-engineer-pe6",
+  "role": "backend-engineer",
+  "sha256": "adc7005f44bcd3299cf8b415f99e6068a414e5a365202347e51b9ba1e13eaef2"
+ },
+ {
+  "id": "reports-designer-pe7",
+  "role": "reports-designer",
+  "sha256": "e615b107c28222273ec4d1e7cb573daa8c1cf5a43a4aefd743e582fb0374f903"
+ },
+ {
+  "id": "database-architect-pe8",
+  "role": "database-architect",
+  "sha256": "2ca4bd1b92f3799a7bd259140650cd23e8df7aa83f3bb4dd4021acf2abd98398"
+ },
+ {
+  "id": "fpa-expert-pe9",
+  "role": "fpa-expert",
+  "sha256": "02435652b97fd0c3a99f2c05b24260652039bcb7f473fbc413461375270410f8"
+ },
+ {
+  "id": "forensic-accountant-pe10",
+  "role": "forensic-accountant",
+  "sha256": "b77abafde10d5aa2803361e417efb885b9debbfcb0438b328b28efa098d9e1f4"
+ },
+ {
+  "id": "ifrs-socpa-expert-cf1",
+  "role": "ifrs-socpa-expert",
+  "sha256": "7577f3cc5cecb932004a2c39c8175a6081c60cb6fef81effeba6ad870da62230"
+ },
+ {
+  "id": "zatca-specialist-cf2",
+  "role": "zatca-specialist",
+  "sha256": "290348df7294f35ccd48f83a399c2369d6c1fb8097fcb93dcff5e2db2fce5c41"
+ },
+ {
+  "id": "product-strategist-cf3",
+  "role": "product-strategist",
+  "sha256": "17156cf8527ec8281c5669d747e45e78b54c1c23d74bfa902512695cd7893ba5"
+ },
+ {
+  "id": "quality-assurance-director-cf4",
+  "role": "quality-assurance-director",
+  "sha256": "ba95cd1f86fd0426832324dd79baab15f1f6c5dc19f30395dfd46e8bbd977cf3"
+ },
+ {
+  "id": "external-review-coordinator-cf5",
+  "role": "external-review-coordinator",
+  "sha256": "9b19d91c2d7e431b55e370c4fcabebf600165e9433a91e7f1a721c26b5d9e063"
+ },
+ {
+  "id": "mithqal-orchestrator-cf6",
+  "role": "mithqal-orchestrator",
+  "sha256": "f6404a4fbe6b2283e51eb6592164c69c6b934b94200b194c578e4f4dc05ac959"
+ },
+ {
+  "id": "test-automation-lead-in1",
+  "role": "test-automation-lead",
+  "sha256": "a52cc456392ddbcb87c61df31edde65373fdff9411afbca454284f42f581af9a"
+ },
+ {
+  "id": "erp-architect-in2",
+  "role": "erp-architect",
+  "sha256": "ef7c630a05691aaab9b02d57f123f57bd2428d93a5b801431190cd70f506b240"
+ },
+ {
+  "id": "accounting-validation-agent-in3",
+  "role": "accounting-validation-agent",
+  "sha256": "8b5619135d8ae77b8b7ceb681d0b482c760dc0e3fde740f7e0b91cebc660c481"
+ },
+ {
+  "id": "mithqal-orchestrator-in4",
+  "role": "mithqal-orchestrator",
+  "sha256": "16b1bf6e976b52cd2343d5bca38606fab63c7c1ceaddecd8cae45127e7ae1267"
+ },
+ {
+  "id": "security-auditor-in5",
+  "role": "security-auditor",
+  "sha256": "863150f7a5a0f9843bd4840a15b206df515bbef61f7c9bca42010163d458b310"
+ },
+ {
+  "id": "external-review-coordinator-in6",
+  "role": "external-review-coordinator",
+  "sha256": "1c01c257c5d9eed027b24795836e5c0d534a3977a906ab2029a2234011e20000"
+ }
+]

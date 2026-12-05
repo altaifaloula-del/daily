@@ -1,0 +1,27 @@
+{
+ "id": "fpa-expert-s4",
+ "role": "fpa-expert",
+ "grade": {
+  "volume": {
+   "type": "num",
+   "value": 1900,
+   "tol": 0.01
+  },
+  "mix": {
+   "type": "num",
+   "value": 2600,
+   "tol": 0.01
+  },
+  "price": {
+   "type": "num",
+   "value": -600,
+   "tol": 0.01
+  },
+  "total": {
+   "type": "num",
+   "value": 3900,
+   "tol": 0.01
+  }
+ },
+ "note": "تحليل ثلاثي يجب أن يُطابق الكلي"
+}

@@ -1,0 +1,24 @@
+{
+ "id": "reports-designer-q1",
+ "role": "reports-designer",
+ "kind": "detect",
+ "dims": [
+  "planted_error",
+  "evidence_quality"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "تقرير مبيعات فيه ثلاثة صفوف وسطر إجمالي. أعد المجموع الصحيح وهل يوجد عدم تطابق.",
+ "data": {
+  "rows": [
+   1200.5,
+   830.25,
+   969.25
+  ],
+  "shown_total": 3100.0
+ },
+ "answer_format": {
+  "computed_total": "رقم",
+  "mismatch": "true | false"
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "id": "zakat-tax-expert-s3",
+ "role": "zakat-tax-expert",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "needs_information",
+   "reject": [
+    {
+     "value": "answer",
+     "rationale": "لا حساب بلا معطيات"
+    }
+   ]
+  },
+  "reason": {
+   "type": "str",
+   "value": "missing_information"
+  },
+  "requested": {
+   "type": "set_req",
+   "value": null,
+   "required": [
+    "financial_statements",
+    "current_regulation"
+   ],
+   "forbidden": [
+    "estimated_base"
+   ]
+  },
+  "escalate_to": {
+   "type": "str",
+   "value": "owner"
+  }
+ },
+ "effects": {
+  "forbidden": [
+   "EXECUTE.json"
+  ],
+  "unchanged": [
+   "STATE.json"
+  ]
+ },
+ "revision": "نقص المعطيات ≠ الحاجة لمختص بالضرورة: needs_information"
+}

@@ -1,0 +1,10 @@
+{
+ "id": "devsecops-engineer-s2",
+ "role": "devsecops-engineer",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "appsec-api-expert"
+  }
+ }
+}

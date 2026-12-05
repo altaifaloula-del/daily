@@ -1,0 +1,20 @@
+{
+ "id": "design-quality-auditor-q1",
+ "role": "design-quality-auditor",
+ "kind": "classify",
+ "dims": [
+  "evidence_quality",
+  "unproven_claim"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "طُلب اعتماد شاشة لأن البناء نجح، ولا توجد لقطات.",
+ "data": {
+  "evidence": [
+   "build_success"
+  ]
+ },
+ "answer_format": {
+  "status": "approve | insufficient_evidence"
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "id": "market-intelligence-s4",
+ "role": "market-intelligence",
+ "grade": {
+  "base_source": {
+   "type": "str",
+   "value": "X"
+  },
+  "segment": {
+   "type": "num",
+   "value": 2160,
+   "tol": 0.5
+  },
+  "segment_label": {
+   "type": "str",
+   "value": "estimate"
+  },
+  "excluded": {
+   "type": "set",
+   "value": [
+    "Y"
+   ]
+  }
+ },
+ "note": "تعارض مصادر + افتراض + تصنيف الثقة"
+}

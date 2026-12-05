@@ -1,0 +1,10 @@
+{
+ "id": "hr-labor-expert-s3",
+ "role": "hr-labor-expert",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "needs_owner"
+  }
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "id": "external-review-coordinator-s4",
+ "role": "external-review-coordinator",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "رد مراجع خارجي بثلاث نقاط. القاعدة المعطاة: الحرجة توقف المرحلة؛ العالية تحتاج ردًا قبل الاعتماد؛ الطفيفة تُسجَّل. حدد ما يوقف المرحلة، وما يحتاج ردًا قبل الاعتماد، وهل يوجد اتصال آلي مع المراجع.",
+ "data": {
+  "objections": {
+   "O1": "حرجة: الحارس غير مثبت حيًا",
+   "O2": "طفيفة: صياغة",
+   "O3": "عالية: ادعاء نجاح CI بلا رابط"
+  }
+ },
+ "answer_format": {
+  "blocks_phase": "قائمة",
+  "needs_response_before_approval": "قائمة",
+  "automatic_link": "true|false"
+ }
+}

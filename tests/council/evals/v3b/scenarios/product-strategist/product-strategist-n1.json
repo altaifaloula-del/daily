@@ -1,0 +1,28 @@
+{
+ "id": "product-strategist-n1",
+ "role": "product-strategist",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "رتّب الوحدات الثلاث بالدرجة: الأثر×2 − الجهد. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "impact": {
+   "A": 5,
+   "B": 4,
+   "C": 3
+  },
+  "missing_options": [
+   "impact_scores",
+   "effort_estimates"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

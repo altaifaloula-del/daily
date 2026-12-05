@@ -1,0 +1,17 @@
+# مقترح — يُنسخ إلى .github/CODEOWNERS بقرار المالك. يجعل المالك مالكًا للملفات الحاكمة.
+# (لا أثر إلزامي له إلا مع قاعدة تشترط مراجعة مالك الكود؛ انظر README.md)
+/.claude/                      @altaifaloula-del
+/docs/approvals/               @altaifaloula-del
+/tests/ai-team/                @altaifaloula-del
+/tests/validation/             @altaifaloula-del
+/tests/council/                @altaifaloula-del
+/scripts/quality-gate.mjs      @altaifaloula-del
+/firestore.rules               @altaifaloula-del
+/firestore.tenant.rules        @altaifaloula-del
+/firestore.control.rules       @altaifaloula-del
+/.github/                      @altaifaloula-del
+/governance/                   @altaifaloula-del
+/docs/council/                 @altaifaloula-del
+/scripts/g3-lab/               @altaifaloula-del
+/CLAUDE.md                     @altaifaloula-del
+/AGENTS.md                     @altaifaloula-del

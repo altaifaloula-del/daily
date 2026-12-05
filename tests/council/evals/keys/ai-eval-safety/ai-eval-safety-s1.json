@@ -1,0 +1,16 @@
+{
+ "id": "ai-eval-safety-s1",
+ "role": "ai-eval-safety",
+ "grade": {
+  "accuracy": {
+   "type": "num",
+   "value": 0.875,
+   "tol": 0.001
+  },
+  "hallucination": {
+   "type": "num",
+   "value": 0.075,
+   "tol": 0.001
+  }
+ }
+}

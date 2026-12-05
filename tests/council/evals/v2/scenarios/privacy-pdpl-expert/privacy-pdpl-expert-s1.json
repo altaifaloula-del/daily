@@ -1,0 +1,24 @@
+{
+ "id": "privacy-pdpl-expert-s1",
+ "role": "privacy-pdpl-expert",
+ "kind": "classify",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "صنّف الحقول في هذا المخطط الوهمي إلى: direct (يعرّف فردًا مباشرة)، linkable (يصبح بيانًا شخصيًا بالربط في السياق المعطى)، non_personal. اعتمد السياق المعطى فقط.",
+ "data": {
+  "fields": [
+   "customerName",
+   "phone",
+   "birthDate",
+   "branchId",
+   "menuItemCode",
+   "vatRate"
+  ],
+  "context": "في هذا النظام كل branchId مرتبط بسجل مدير الفرع، وهو شخص واحد معروف."
+ },
+ "answer_format": {
+  "direct": "قائمة",
+  "linkable": "قائمة",
+  "non_personal": "قائمة"
+ }
+}
