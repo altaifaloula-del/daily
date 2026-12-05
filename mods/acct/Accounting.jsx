@@ -21,7 +21,7 @@ import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.
 import { impOn } from '../../App.jsx';
 import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
-import { budVOn, ppOn, chqOn } from '../../App.jsx';
+import { budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
 import { OdooBar , ctlBarOn, SecPager, recurApply, canEditRec, dtLocal, yearEndNext } from '../../App.jsx';
@@ -784,6 +784,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const stFull = () => {
     if (!stF) return say('ارفع ملف كشف البنك أولاً', 'no');
     const M = stFullMatch(A.entries, stLines(), stMonth, brAcc);   // v56.61 (BANK-H-07) المنطق نفسه في المحرك
+    if (stmtLinkOn(org)) { const K = stmtKeys(stLines(), brAcc); M.bankUn.forEach(x => { const je = stmtLinked(ops.journalManual, K[x.i]); if (je) x.linked = je.status === 'pending' ? 'قيد بانتظار الاعتماد' : 'مقيَّد بقيد'; }); }   // v56.102 ت1
     setFullM(M);
     const sug = {}; M.bankUn.forEach(x => { sug[x.i] = suggestAcc(x); }); setFixAcc(sug);
   };
@@ -797,10 +798,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const postFix = async (x) => {
     const code = fixAcc[x.i]; if (!code) return say('اختر الحساب المقابل', 'no');
     if (periodLocked(org, x.date)) return say(LOCK_MSG(x.date), 'no');
+    const stKey = stmtLinkOn(org) ? stmtKeys(stLines(), brAcc)[x.i] : '';   // v56.102 ت1: لا قيد ثانٍ لسطر له قيد قائم أو ينتظر الاعتماد
+    if (stKey && stmtLinked(ops.journalManual, stKey)) return say('هذا السطر له قيد قائم أو بانتظار الاعتماد — لن يُنشأ قيد ثانٍ', 'no');
     const a = Math.abs(x.amount);
-    const rec = { id: uid('jm'), date: x.date, title: 'من كشف ' + bankLabel(brAcc) + ': ' + (x.desc || (x.amount > 0 ? 'إيداع' : 'سحب')), opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'bank-stmt',
+    const rec = { id: uid('jm'), date: x.date, ...(stKey ? { stmtKey: stKey } : {}), title: 'من كشف ' + bankLabel(brAcc) + ': ' + (x.desc || (x.amount > 0 ? 'إيداع' : 'سحب')), opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'bank-stmt',
       lines: x.amount > 0 ? [{ code: brAcc, debit: a, credit: 0 }, { code, debit: 0, credit: a }] : [{ code, debit: a, credit: 0 }, { code: brAcc, debit: 0, credit: a }] };
-    const ok = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post', title: 'قيد من كشف البنك', details: bankLabel(brAcc) + ' · ' + x.date + ' · ' + money(x.amount) + ' · ' + (x.desc || '') });
+    const ok = await commit(d => (stKey && stmtLinked(d.journalManual, stKey)) ? d : ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post', title: 'قيد من كشف البنك', details: bankLabel(brAcc) + ' · ' + x.date + ' · ' + money(x.amount) + ' · ' + (x.desc || '') });
     if (ok) { say(rec.status === 'pending' ? 'أُرسل القيد للاعتماد ✓ — يظهر في المطابقة بعد اعتماده' : 'قُيّد ✓ — أعد المطابقة لتحديث الأرصدة'); setFullM(m => m ? { ...m, bankUn: m.bankUn.filter(y => y.i !== x.i), fixed: [...(m.fixed || []), x] } : m); }
   };
   const [clsAmt, setClsAmt] = useState('');
@@ -3779,7 +3782,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                           <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.amount < 0 ? 'var(--rose)' : 'var(--mint)' }}>{money(x.amount)}</td>
                           <td><select className="sel" style={{ minWidth: 170 }} value={fixAcc[x.i] || ''} onChange={e => setFixAcc(f => ({ ...f, [x.i]: e.target.value }))}>
                             <option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
-                          <td><button className="btn sm pri" onClick={() => postFix(x)}>قيّد</button></td></tr>))}
+                          <td>{x.linked ? <span className="badge b-amber" data-stmt-linked>{x.linked}</span> : <button className="btn sm pri" onClick={() => postFix(x)}>قيّد</button>}</td></tr>))}
                     </tbody></table></div></>}
                   {fullM.bookUn.length > 0 && <>
                     <div className="lbl" style={{ marginTop: 10 }}>مقيّد في الدفاتر ولم يظهر في الكشف ({fullM.bookUn.length}) — شيكات معلّقة أو إيداعات في الطريق أو أخطاء</div>
