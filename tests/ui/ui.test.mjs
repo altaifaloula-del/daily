@@ -8371,8 +8371,11 @@ const b2Seed = (p, on, en) => p.evaluate(([on, en]) => {
     { id: 'b2a2', at: Date.parse(at(-2, '10')), timestamp: at(-2, '10'), userName: who[2], actionType: 'cash_transfer', targetType: 'cash_transfer', targetId: 'bds2', title: T('اعتمد أمر صرف من الخزينة', 'Approved a treasury disbursement order'), details: '1,200.00', verified: true },
     { id: 'b2a3', at: Date.parse(at(-3, '11')), timestamp: at(-3, '11'), userName: who[2], actionType: 'approve', targetType: 'journal_entry', targetId: 'bje2', title: T('اعتمد قيدًا يدويًا', 'Approved a manual entry'), details: '45.00', verified: true }] });
 }, [on, !!en]);
-const b2Open = async (opt, hash, { on = true, lang = 'ar', dark = false, enData = false, theme = '&rp' } = {}) => {
-  const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+/* إصلاح الاختبار (بلا تغيير في المنتج): ساعة جهاز ثابتة لكل اختبارات batch2 — بيانات b2Seed نسبية إلى «اليوم» (iso(-n)) فكانت النتيجة تتبدّل بتبدّل ساعة المشغّل وحدود الشهر.
+   الافتراضي: 2026-12-02 12:00 بالرياض (تاريخ كتابة الاختبارات) على جهاز بتوقيت الرياض. للتجربة: B2_CLOCK_AT (ISO) وB2_CLOCK_TZ، أو الخيار clk. لا يمسّ المنتج. */
+const B2_CLOCK = { at: process.env.B2_CLOCK_AT || '2026-12-02T09:00:00Z', tz: process.env.B2_CLOCK_TZ || 'Asia/Riyadh' };
+const b2Open = async (opt, hash, { on = true, lang = 'ar', dark = false, enData = false, theme = '&rp', clk = B2_CLOCK } = {}) => {
+  const ctx = await clockCtx(opt, clk); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
   await p.goto(base + hash + theme + (dark ? '&dark' : '')); await p.waitForTimeout(400); await settle(p);
   await b2Seed(p, on, enData); await p.waitForTimeout(400); await settle(p); return { p, errs, ctx };
@@ -8487,6 +8490,22 @@ test('shell-batch2-92 أوامر الصرف: المراحل من status القا
 
 /* قرار المالك 2026-12-01: «صرف مرحّل هذا الشهر» الرقم الكبير إجمالي قبل الاستقطاع وتحته «الصافي المدفوع» (cvPayMonth = whtRows القائمة)؛
    و«مرحّلة هذا الشهر» في أوامر الصرف لكل طرق الصرف صراحةً، ورصيد الخزينة منفصل كما هو. التواريخ تُنقل لليوم ليثبت الاختبار في أول الشهر وآخره. */
+async function b2DsPostedKpi(lang, clk) {
+  const en = lang === 'en';
+  { const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'ds', { lang, enData: en, clk });
+    // مرحّل بتاريخ قيد اليوم بالطرق الثلاث: تحويل 900 + نقدًا 1,200 + شيك 300 + نقدًا 220 = 2,620.00 (4 أوامر)
+    // بقية الأوامر (bds3 وbds6 وbds7 المرحّل 140 …) تُنقل صراحةً إلى آخر يوم من الشهر السابق (خارج الشهر مهما كان المرجع) فلا يعتمد العدد على «اليوم−n» وحدود الشهر
+    await p.evaluate(() => { const x = new Date(), d = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+      const pm = new Date(x.getFullYear(), x.getMonth(), 0), prev = pm.getFullYear() + '-' + String(pm.getMonth() + 1).padStart(2, '0') + '-' + String(pm.getDate()).padStart(2, '0');
+      window.setOps(o => ({ ...o, disbursements: o.disbursements.map(v => (['bds1', 'bds2', 'bds4', 'bds5'].includes(v.id) ? { ...v, date: d, status: 'posted' } : { ...v, date: prev, ...(v.postDate ? { postDate: prev } : {}) })) })); });
+    await p.waitForTimeout(250); await settle(p);
+    const k = p.locator('[data-shv-kpi="postm"]'); const t = await k.innerText();
+    if (en) assert.match(t, /^Posted this month\s*2,620\.00\s*4 orders with an entry date this month\s*all payment methods: cash, transfer, cheque$/, t);
+    else assert.match(t, /^مرحّلة هذا الشهر\s*2,620\.00\s*4 أمر بتاريخ قيد هذا الشهر\s*كل طرق الصرف: نقدًا وتحويل وشيك$/, t);
+    assert.equal(await p.locator('[data-shv-kpi="bal"]').count(), 1, 'رصيد الخزينة مؤشر منفصل كما هو'); assert.equal(await p.locator('[data-shv-kpi="bal"] [data-shv-kpi-sub2]').count(), 0);
+    assert.match(await p.locator('[data-shv-kpi="bal"]').innerText(), en ? /^Main treasury balance/ : /^رصيد الخزينة الرئيسية/);
+    assert.deepEqual(errs, []); await ctx.close(); }
+}
 test('shell-batch2-92 قرار المالك: مؤشر الصرف بالإجمالي + الصافي المدفوع، ومؤشر أوامر الصرف «كل طرق الصرف» (عربي/إنجليزي)', { timeout: 120000 }, async () => {
   for (const lang of ['ar', 'en']) {
     const en = lang === 'en';
@@ -8503,18 +8522,21 @@ test('shell-batch2-92 قرار المالك: مؤشر الصرف بالإجما�
       assert.ok(!/[؀-ۿ]/.test(en ? t : ''), 'لا عربية في الواجهة الإنجليزية');
       await k.click(); await p.waitForTimeout(100); assert.deepEqual((await p.locator('[data-shv-row]').evaluateAll(L => L.map(x => x.getAttribute('data-shv-row')))).sort(), ['bcv3', 'bcv7'], 'المرشح يطابق المؤشر');
       assert.deepEqual(errs, []); await ctx.close(); }
-    { const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'ds', { lang, enData: en });
-      // مرحّل بتاريخ قيد اليوم بالطرق الثلاث: تحويل 900 + نقدًا 1,200 + شيك 300 + نقدًا 220 = 2,620.00 (4 أوامر)
-      await p.evaluate(() => { const x = new Date(), d = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
-        window.setOps(o => ({ ...o, disbursements: o.disbursements.map(v => (['bds1', 'bds2', 'bds4', 'bds5'].includes(v.id) ? { ...v, date: d, status: 'posted' } : v)) })); });
-      await p.waitForTimeout(250); await settle(p);
-      const k = p.locator('[data-shv-kpi="postm"]'); const t = await k.innerText();
-      if (en) assert.match(t, /^Posted this month\s*2,620\.00\s*4 orders with an entry date this month\s*all payment methods: cash, transfer, cheque$/, t);
-      else assert.match(t, /^مرحّلة هذا الشهر\s*2,620\.00\s*4 أمر بتاريخ قيد هذا الشهر\s*كل طرق الصرف: نقدًا وتحويل وشيك$/, t);
-      assert.equal(await p.locator('[data-shv-kpi="bal"]').count(), 1, 'رصيد الخزينة مؤشر منفصل كما هو'); assert.equal(await p.locator('[data-shv-kpi="bal"] [data-shv-kpi-sub2]').count(), 0);
-      assert.match(await p.locator('[data-shv-kpi="bal"]').innerText(), en ? /^Main treasury balance/ : /^رصيد الخزينة الرئيسية/);
-      assert.deepEqual(errs, []); await ctx.close(); }
+    await b2DsPostedKpi(lang, undefined);
   }
+});
+
+/* اختبارات حدودية — مؤشر «مرحّلة هذا الشهر» يبقى 2,620.00 / 4 أوامر تحت أي مرجع تاريخ ومنطقة جهاز (المرجع ثابت عبر ساعة السياق لا ساعة المشغّل) */
+const B2_BOUNDS = [
+  ['أول الشهر (2026-12-01 12:00 رياض)', '2026-12-01T09:00:00Z', 'Asia/Riyadh'], ['اليوم 4 (2026-12-04)', '2026-12-04T09:00:00Z', 'Asia/Riyadh'], ['اليوم 5 (2026-12-05)', '2026-12-05T09:00:00Z', 'Asia/Riyadh'],
+  ['آخر يوم من الشهر (2026-11-30)', '2026-11-30T09:00:00Z', 'Asia/Riyadh'], ['31 ديسمبر', '2026-12-31T09:00:00Z', 'Asia/Riyadh'], ['1 يناير (انتقال سنة)', '2027-01-01T09:00:00Z', 'Asia/Riyadh'],
+  ['29 فبراير كبيسة 2028', '2028-02-29T09:00:00Z', 'Asia/Riyadh'], ['28 فبراير غير كبيسة 2027', '2027-02-28T09:00:00Z', 'Asia/Riyadh'], ['1 مارس 2028 (بعد كبيسة)', '2028-03-01T09:00:00Z', 'Asia/Riyadh'],
+  ['منتصف الليل قبل: 23:59:59 رياض (12-04)', '2026-12-04T20:59:59Z', 'Asia/Riyadh'], ['منتصف الليل بعد: 00:00:01 رياض (12-05)', '2026-12-04T21:00:01Z', 'Asia/Riyadh'],
+  ['جهاز UTC (2026-12-05)', '2026-12-05T09:00:00Z', 'UTC'], ['جهاز America/Los_Angeles (2026-12-05)', '2026-12-05T09:00:00Z', 'America/Los_Angeles'], ['جهاز Pacific/Kiritimati (2026-12-05)', '2026-12-05T09:00:00Z', 'Pacific/Kiritimati'],
+  ['جهاز Kiritimati 00:00:01 رياض (12-05)', '2026-12-04T21:00:01Z', 'Pacific/Kiritimati'], ['جهاز Los_Angeles، رياض 23:59:59 (12-04)', '2026-12-04T20:59:59Z', 'America/Los_Angeles'],
+];
+test('shell-batch2-92 حدودي: مؤشر أوامر الصرف الشهري 2,620.00 / 4 ثابت تحت مراجع تاريخ ومناطق جهاز مختلفة (عربي/إنجليزي)', { timeout: 600000 }, async () => {
+  for (const [name, at, tz] of B2_BOUNDS) { try { for (const lang of ['ar', 'en']) await b2DsPostedKpi(lang, { at, tz }); } catch (e) { e.message = '[' + name + ' ' + at + ' ' + tz + '] ' + e.message; throw e; } }
 });
 
 /* مراجعة التصميم (منخفضة) وقرارات المالك 1 و3 بالإنجليزية: رقم المستند/المرجع بـ .shv-code يبدأ من بداية الخلية (لا end كـ .num)،

@@ -7,7 +7,8 @@ import { VatRegisters, SupplierPurchReport } from './TaxPurchReports.jsx';   // 
 import { Suppliers } from '../inv/Suppliers.jsx';   // v44.0 «مستلم لم يُفوتر»
 import { DeptCard } from './DeptCard.jsx';   // v56.27 E4
 import { EclCard } from './EclCard.jsx';   // v56.40 الدفعة 7 (E6)
-import { BudgetV } from './BudgetV.jsx';   // v56.41 الدفعة 6 (E5)
+import { BudgetV } from './BudgetV.jsx';
+import { Cheques } from './Cheques.jsx';   // v56.102   // v56.41 الدفعة 6 (E5)
 import { VatRateField } from './VatRateField.jsx';   // v56.85
 import { PrepaidCard } from './PrepaidCard.jsx';   // v56.41 الدفعة 6 (T4)
 import { DeptShiftMap } from './DeptShiftMap.jsx';   // v56.42 الدفعة 8 (U3)
@@ -20,7 +21,7 @@ import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.
 import { impOn } from '../../App.jsx';
 import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
-import { budVOn, ppOn } from '../../App.jsx';
+import { budVOn, ppOn, chqOn } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
 import { OdooBar , ctlBarOn, SecPager, recurApply, canEditRec, dtLocal, yearEndNext } from '../../App.jsx';
@@ -132,7 +133,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const canPost = rolePost(me?.role);            // إدخال/ترحيل (قيود، أرصدة افتتاحية، إضافة حساب/أصل…)
   const canEdit = roleEdit(me?.role);            // v15.9: تعديل/حذف موجود (يُمنع على «محاسب — إدخال بلا تعديل»)
   // v15.10: تخصيص أقسام المحاسبة لكل مستخدم — يُخفى القسم إن أُخفي من «الإعدادات ← ظهور التطبيقات للمستخدمين ← أقسام المحاسبة»
-  const acctDeny = useMemo(() => new Set((me && me.appDeny) || []), [me]);
+  const acctDeny = useMemo(() => { const d = new Set((me && me.appDeny) || []); if (!chqOn(org)) d.add(acctSecKey('chq')); return d; }, [me, org]);   // v56.102: «الشيكات» مخفية ما لم يُفعَّل المفتاح (صلاحيتها acctsec:chq كبقية الأقسام)
   // v56.92: «القيود اليدوية» (jm) قسم الواجهة الجديدة وحدها، بصلاحية «القيود اليومية» نفسها (لا صلاحية جديدة)
   const viewOK = (v) => (v === 'jm' ? shell && !acctDeny.has(acctSecKey('jr')) : !acctDeny.has(acctSecKey(v)));
   useEffect(() => { if (!viewOK(view)) setView(ACCT_SECTIONS.map(s => s.v).find(viewOK) || 'jr'); }, [view, acctDeny]);
@@ -1524,7 +1525,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     fs: ['القوائم المالية', FileBarChart], eqs: ['التغيرات في حقوق الملكية', Scale], cf: ['التدفقات النقدية', ArrowLeftRight], fcast: ['التوقّع النقدي', TrendingUp], bud: ['الموازنة', BarChart3], anl: ['التحليل والنِسَب', TrendingUp], cc: ['مراكز التكلفة', BarChart3],
     prj: ['المشاريع', Grid3x3], food: ['تكلفة الطعام بالفروع', Store], apage: ['أعمار الموردين', Users], arage: ['أعمار العملاء', Users], unbilled: ['مستلم لم يُفوتر', Truck],
     vat: ['الضريبة (ق.م)', Receipt], vatreg: ['سجلات الضريبة المفصلة', FileText], suprep: ['مشتريات الموردين بطرق الدفع', Truck], einv: ['الفوترة (زاتكا)', QrCode], zakat: ['الزكاة وضريبة الدخل', Landmark],
-    bank: ['التسوية البنكية', Landmark], ast: ['الأصول والإهلاك', Building2], astl: ['تسوية التطبيقات', Truck],
+    bank: ['التسوية البنكية', Landmark], chq: ['الشيكات', Receipt], ast: ['الأصول والإهلاك', Building2], astl: ['تسوية التطبيقات', Truck],
     mclose: ['حزمة الإقفال', ClipboardCheck], ctrl: ['الضوابط والتدقيق', ShieldCheck], lock: ['الإقفال الشهري', Lock], yend: ['إقفال السنة', CalendarDays],
     export: ['تصدير للمحاسب', Download], mizan: ['استيراد البيانات التاريخية', Upload]
   };
@@ -2140,6 +2141,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         );
       })()}
 
+      {view === 'chq' && chqOn(org) && <Cheques org={org} ops={ops} me={me} commit={commit} say={say} canPost={canPost} />}
       {view === 'bud' && budVOn(org) && <BudgetV org={org} ops={ops} A={A} me={me} commit={commit} say={say} canPost={canPost} />}
       {view === 'bud' && !budVOn(org) && (() => {
         const setB = (code, v) => setBudD(s => ({ ...s, map: { ...s.map, [code]: v.replace(/[^\d.]/g, '') } }));
