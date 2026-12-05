@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Sparkles, ChevronLeft, RefreshCw, FileText, TrendingDown, AlertTriangle, Store } from 'lucide-react';
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
-import { newAction, aiHeaders, buildAccounting, buildPartners, countedClosing, customerAging, isoD, money, stockByWh, sum, supplierAging, today } from '../../App.jsx';
+import { newAction, aiHeaders, buildAccounting, buildPartners, countedClosing, customerAging, isoD, money, stockByWh, sum, supplierAging, apDueOn, today } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function AiCenter({ org, ops, me, myBranches, scoped, say, setTab, commit }) {
@@ -78,7 +78,7 @@ export function AiCenter({ org, ops, me, myBranches, scoped, say, setTab, commit
     const arOver = r2(sum(custs, p => { const a = customerAging(p, today()); return a.b30 + a.b60 + a.b90; }));
     if (arOver > 0.004) P('mid', 'عملاء', 'ذمم مدينة متأخرة', 'لديك ' + money(arOver) + ' متأخرة على العملاء.', 'حصّل الأقدم أولًا لتحسين نقدك.', () => setTab('acct'));
     const sups = buildPartners(org, ops).filter(p => p.type === 'supplier');
-    const apOver = r2(sum(sups, p => { const a = supplierAging(p, today()); return a.b60 + a.b90; }));
+    const apOver = r2(sum(sups, p => { const a = supplierAging(p, today(), apDueOn(org)); return a.b60 + a.b90; }));
     if (apOver > 0.004) P('mid', 'موردون', 'ذمم موردين متأخرة', money(apOver) + ' متأخرة عليك لموردين.', 'سدّد أو فاوض جدولة لتجنّب توقف التوريد.', () => setTab('acct'));
     const totRev = r2(sum(A.accounts.filter(a => a.kind === 'rev'), a => a.balance));
     const totLabor = r2((accByCode['5201'] ? accByCode['5201'].balance : 0) + (accByCode['5202'] ? accByCode['5202'].balance : 0));
