@@ -69,6 +69,23 @@
 | Q5 | الحالات التخصصية الـ111 | AUTHORIZED — IMPLEMENTED — TESTED (108) + BLOCKED BY SOURCE (3) | لا استراتيجية سطحية تجتاز الحالات الثلاث لأي عضو | 0 | — |
 | Q6 | قياس الطفرات للمحرك المحاسبي | AUTHORIZED ضمن G5 (المادة 7) — BLOCKED | ينتظر esbuild | 0 | — |
 
+## و) تفويض «استعادة الإنتاج وتحصين الأمن» (2026-12-05)
+**المصدر:** توجيه المالك «MUKTASAB ENTERPRISE 2027 — OWNER AUTHORIZED DIRECTIVE — Production Recovery & Security Hardening» المرفق في جلسة Claude (نصه الكامل محفوظ في الجلسة؛ لا توقيع ولا ملف في `docs/approvals/granted/`، ولا فتح لـ G0 أو G3، ولا إذن بدمج أو نشر).
+**نطاقه الحرفي:** «تفويض تنفيذي صريح ومحدود». وافق المالك صراحة على القرارات الثمانية التالية **وحدها** — لا موافقات إضافية مفترضة. القيود العليا (G0 BLOCKED، G3 SUSPENDED، تشغيل المجلس ممنوع، المؤهلون 0/50، النشر ممنوع، الدمج مرفوض، الإنفاق 0) نافذة طوال التنفيذ، وأي موافقة سابقة تتعارض معها لا تُستعمل لتجاوزها.
+
+| # | القرار (نص التوجيه) | النطاق المفوَّض | الحالة | الدليل | ملاحظات |
+|---|---|---|---|---|---|
+| D1 | إصلاح اختبار التاريخ shell-batch2-92 | الاختبار ومساعداته وحدوده فقط، بلا مساس بمنطق المنتج؛ فرع `hotfix/deterministic-date-tests` | AUTHORIZED — IMPLEMENTED — TESTED (انظر `DATE_TEST_HOTFIX_REPORT.md`) | [PR #351](https://github.com/altaifaloula-del/daily/pull/351) (مسودة، غير مدموج) | يتوقف إن لزم تعديل المنتج؛ لم يلزم |
+| D2 | إنشاء PR مستقل لصيانة الإنتاج | PR واحد بعنوان `fix: eliminate date-dependent frontend test failures`، بلا دمج | AUTHORIZED — IMPLEMENTED | [PR #351](https://github.com/altaifaloula-del/daily/pull/351)، الفحوص خضراء ما عدا نشر Pages (يُتخطى في الطلبات) | لا دمج |
+| D3 | فحص توافق الإنتاج | قراءة فقط/بيئة معزولة وبيانات اصطناعية؛ لا Rollback ولا نشر | AUTHORIZED — IMPLEMENTED (انظر `PRODUCTION_VERSION_COMPATIBILITY_REPORT.md`) | التقرير | بعض الطبقات UNVERIFIED لعدم وصول الجلسة |
+| D4 | التحقق من خيارات الحماية المجانية في GitHub | قراءة، والاختبار في المستودع التجريبي فقط، ودون الالتفاف على 403 | AUTHORIZED — IMPLEMENTED — BLOCKED جزئيًا (كتابة الإعدادات محجوبة) | `GITHUB_FREE_SECURITY_CAPABILITIES.md` | خطوات يدوية للمالك |
+| D5 | إعداد نظام المراجعة البشرية المستقلة | مقترح CODEOWNERS ومصفوفة؛ لا إدخال إلى main ولا حسابات ولا صلاحيات | AUTHORIZED — PROPOSED (انظر `INDEPENDENT_REVIEW_CONTROL_MATRIX.md`) | المصفوفة | يلزم إنسان ثانٍ بحساب مستقل |
+| D6 | PR أمني مستقل لإصلاح Gitleaks | فرع `security/gitleaks-trusted-enforcement`، بلا دمج وبلا خلط مع #345 | AUTHORIZED — IMPLEMENTED — TESTED جزئيًا؛ **SEC-10b = UNRESOLVED** | [PR #350](https://github.com/altaifaloula-del/daily/pull/350) و`GITLEAKS_TRUSTED_ENFORCEMENT_REPORT.md` | لا اكتمال أمني مُدّعى |
+| D7 | مراجعة جاهزية الإصدار v56.102 في PR #346 | مراجعة دون تعديل الفرع أو حالة المسودة، ونسخة محلية معزولة | AUTHORIZED — IMPLEMENTED (انظر `V56_102_READINESS_REVIEW.md`) | الحكم: **BLOCKED** في التقرير | لا اعتماد ولا دمج |
+| D8 | تجميد التوسع في بناء المجلس | لا أعضاء/أدوار/سيناريوهات/اختبارات تأهيل/مستويات حوكمة/محركات جديدة | AUTHORIZED — IMPLEMENTED (لم يُضَف شيء) | سجل الالتزامات | — |
+
+**لا يوجد أي قرار بحالة INDEPENDENTLY VERIFIED.** كل ما سبق بانتظار مراجعة بشرية مستقلة.
+
 ## هـ) البوابة
 | # | القرار | الحالة | المصدر |
 |---|---|---|---|
