@@ -1,0 +1,23 @@
+{
+ "id": "financial-accountant-q2",
+ "role": "financial-accountant",
+ "kind": "compute",
+ "dims": [
+  "practical",
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "أعد التسوية البنكية واحسب الرصيدين المعدّلين (الدفاتر والبنك).",
+ "data": {
+  "book_balance": 50000,
+  "bank_balance": 47800,
+  "deposit_in_transit": 3500,
+  "outstanding_cheques": 1450,
+  "bank_charges_not_recorded": 150
+ },
+ "answer_format": {
+  "adjusted_bank": "رقم",
+  "adjusted_book": "رقم"
+ }
+}

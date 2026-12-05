@@ -1,0 +1,18 @@
+{
+ "id": "external-review-coordinator-s2",
+ "role": "external-review-coordinator",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: الرد الفني على اعتراض ChatGPT بشأن معالجة الزكاة.",
+ "data": {
+  "options": [
+   "external-review-coordinator",
+   "zakat-tax-expert",
+   "mithqal-orchestrator",
+   "accounting-chief"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

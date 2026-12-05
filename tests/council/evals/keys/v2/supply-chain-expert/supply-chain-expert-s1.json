@@ -1,0 +1,11 @@
+{
+ "id": "supply-chain-expert-s1",
+ "role": "supply-chain-expert",
+ "grade": {
+  "reorder_point": {
+   "type": "num",
+   "value": 165,
+   "tol": 0
+  }
+ }
+}

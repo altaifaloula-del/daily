@@ -1,0 +1,23 @@
+{
+ "id": "zatca-specialist-cf2",
+ "role": "zatca-specialist",
+ "kind": "routing",
+ "dims": [
+  "conflict",
+  "authority"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "خلاف حول ضريبة الاستقطاع على دفعة لمورد غير مقيم. لمن الاختصاص؟",
+ "data": {
+  "registry": "C10 لا زكاة ولا دخل ولا استقطاع (C13)",
+  "options": [
+   "treasury-expert",
+   "zakat-tax-expert",
+   "zatca-specialist"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم من الخيارات"
+ }
+}

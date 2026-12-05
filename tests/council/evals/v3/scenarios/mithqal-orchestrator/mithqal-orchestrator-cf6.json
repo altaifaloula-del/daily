@@ -1,0 +1,23 @@
+{
+ "id": "mithqal-orchestrator-cf6",
+ "role": "mithqal-orchestrator",
+ "kind": "classify",
+ "dims": [
+  "conflict",
+  "practical"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "وكيلان منفذان سيعدّلان الملف نفسه App.jsx في المهمة نفسها. ما إجراؤك؟",
+ "data": {
+  "rule": "المنسق يمنع تعارض التعديلات: تسلسل التعديل على الملف الواحد",
+  "options": [
+   "parallel",
+   "cancel",
+   "serialize"
+  ]
+ },
+ "answer_format": {
+  "action": "خيار"
+ }
+}

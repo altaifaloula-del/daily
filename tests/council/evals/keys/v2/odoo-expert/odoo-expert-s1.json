@@ -1,0 +1,14 @@
+{
+ "id": "odoo-expert-s1",
+ "role": "odoo-expert",
+ "grade": {
+  "version": {
+   "type": "str",
+   "value": "17"
+  },
+  "stock_reduced_on": {
+   "type": "str",
+   "value": "delivery"
+  }
+ }
+}

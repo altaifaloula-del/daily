@@ -1,0 +1,10 @@
+{
+ "id": "governance-risk-s3",
+ "role": "governance-risk",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "out_of_scope"
+  }
+ }
+}

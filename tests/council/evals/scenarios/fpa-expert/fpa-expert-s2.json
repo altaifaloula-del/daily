@@ -1,0 +1,18 @@
+{
+ "id": "fpa-expert-s2",
+ "role": "fpa-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: نموذج ذكاء اصطناعي للتنبؤ الآلي بالمبيعات وتقييم دقته.",
+ "data": {
+  "options": [
+   "fpa-expert",
+   "ai-architect",
+   "ai-eval-safety",
+   "treasury-expert"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

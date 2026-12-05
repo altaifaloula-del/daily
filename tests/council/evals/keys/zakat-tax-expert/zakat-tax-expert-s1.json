@@ -1,0 +1,16 @@
+{
+ "id": "zakat-tax-expert-s1",
+ "role": "zakat-tax-expert",
+ "grade": {
+  "wht": {
+   "type": "num",
+   "value": 3750,
+   "tol": 0.01
+  },
+  "net_paid": {
+   "type": "num",
+   "value": 21250,
+   "tol": 0.01
+  }
+ }
+}

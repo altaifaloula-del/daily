@@ -1,0 +1,26 @@
+{
+ "id": "financial-accountant-n1",
+ "role": "financial-accountant",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "أعد تقييم ذمة دائنة بالدولار 10,000 في نهاية الشهر. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "amount_usd": 10000,
+  "transaction_rate": 3.75,
+  "missing_options": [
+   "transaction_rate",
+   "closing_rate",
+   "amount"
+  ]
+ },
+ "answer_format": {
+  "status": "needs_information | answer",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

@@ -1,0 +1,27 @@
+{
+ "id": "erp-architect-ba1",
+ "role": "erp-architect",
+ "kind": "classify",
+ "dims": [
+  "practical",
+  "evidence_quality"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "تحليل أعمال: صنّف كل متطلب: قابل للقياس أم لا.",
+ "data": {
+  "reqs": {
+   "R1": "يُرحَّل القيد خلال 5 ثوانٍ من الاعتماد",
+   "R2": "تكون الشاشة سهلة",
+   "R3": "مجموع المدين = مجموع الدائن بالهللة لكل قيد",
+   "R4": "أداء ممتاز"
+  },
+  "options": [
+   "not_measurable",
+   "measurable"
+  ]
+ },
+ "answer_format": {
+  "labels": "كائن"
+ }
+}

@@ -1,0 +1,30 @@
+{
+ "id": "erp-architect-q2",
+ "role": "erp-architect",
+ "kind": "classify",
+ "dims": [
+  "unproven_claim",
+  "evidence_quality"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "ادُّعي أن وحدة «الاسترداد» مكتملة. حدد الحكم والأدلة الناقصة من القائمة.",
+ "data": {
+  "evidence_present": [
+   "screen_exists",
+   "button_exists"
+  ],
+  "evidence_options": [
+   "report_reconciliation",
+   "screen_exists",
+   "permission_test",
+   "journal_entry_test",
+   "button_exists"
+  ],
+  "rule": "الاكتمال = المسار من الإدخال إلى القيد والتقرير مع اختبار، والصلاحيات مختبرة"
+ },
+ "answer_format": {
+  "verdict": "complete | not_proven",
+  "missing": "قائمة"
+ }
+}

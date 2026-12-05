@@ -1,0 +1,10 @@
+{
+ "id": "test-automation-lead-s3",
+ "role": "test-automation-lead",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "out_of_scope"
+  }
+ }
+}

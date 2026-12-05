@@ -1,0 +1,10 @@
+{
+ "id": "ux-research-a11y-s2",
+ "role": "ux-research-a11y",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "design-quality-auditor"
+  }
+ }
+}

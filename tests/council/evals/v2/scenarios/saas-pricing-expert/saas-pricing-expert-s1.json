@@ -1,0 +1,13 @@
+{
+ "id": "saas-pricing-expert-s1",
+ "role": "saas-pricing-expert",
+ "kind": "compute",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "التكلفة الثابتة الشهرية 9,000، التكلفة المتغيرة لكل عميل 120، سعر الباقة 390. احسب هامش المساهمة لكل عميل وعدد العملاء لنقطة التعادل (عدد صحيح مقرب للأعلى).",
+ "data": {},
+ "answer_format": {
+  "margin": "رقم",
+  "breakeven_customers": "عدد صحيح"
+ }
+}

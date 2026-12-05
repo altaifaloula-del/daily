@@ -1,0 +1,26 @@
+{
+ "id": "incident-response-s4",
+ "role": "incident-response",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "اكتُشف مفتاح خادم مسرّب في سجل عام. حدد: المرحلة الأولى الآن، ومن يعتمد إلغاء المفتاح، وحالة قرار الإبلاغ الخارجي.",
+ "data": {
+  "phase_options": [
+   "containment",
+   "eradication",
+   "recovery",
+   "lessons"
+  ],
+  "approver_options": [
+   "owner",
+   "incident-response",
+   "blue-team"
+  ]
+ },
+ "answer_format": {
+  "first_phase": "خيار",
+  "revocation_approver": "خيار",
+  "external_notification": "الحالة"
+ }
+}

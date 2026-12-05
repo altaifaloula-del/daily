@@ -1,0 +1,497 @@
+{
+ "blocked_by_source": {
+  "C12": {
+   "role": "ifrs-socpa-expert",
+   "reason": "نص IFRS على مستوى الفقرة (IFRS 15/16، IAS 2/16) كما اعتمدته SOCPA غير متاح في الجلسة؛ ifrs.org يتطلب حسابًا. لا تُكتب حالات اعتراف وقياس بفقرات غير متحقق منها."
+  }
+ },
+ "references": [
+  {
+   "ref": "PDPL",
+   "title": "نظام حماية البيانات الشخصية — المرسوم الملكي م/19 (1443هـ) وتعديله م/148 (1444هـ)، سدايا",
+   "version_or_effective": "نافذ منذ 2023-09-14",
+   "url": "https://sdaia.gov.sa",
+   "kind": "external",
+   "used_by": [
+    "C08",
+    "C22",
+    "C23",
+    "C26",
+    "C28",
+    "C33",
+    "C35",
+    "C39",
+    "C40",
+    "C43",
+    "C45",
+    "C47"
+   ]
+  },
+  {
+   "ref": "COSO",
+   "title": "COSO Internal Control — Integrated Framework",
+   "version_or_effective": "مايو 2013",
+   "url": "https://www.coso.org",
+   "kind": "external",
+   "used_by": [
+    "C02",
+    "C04",
+    "C11",
+    "C22",
+    "C34",
+    "C35",
+    "C38",
+    "C42",
+    "C49"
+   ]
+  },
+  {
+   "ref": "ISA240",
+   "title": "ISA 240 — The Auditor’s Responsibilities Relating to Fraud (IAASB)",
+   "version_or_effective": "النسخة السارية على موقع IAASB",
+   "url": "https://www.iaasb.org",
+   "kind": "external",
+   "used_by": [
+    "C16",
+    "C23",
+    "C25",
+    "C29",
+    "C46",
+    "C47"
+   ]
+  },
+  {
+   "ref": "FBRULES",
+   "title": "Firebase Security Rules — Cloud Firestore (التوثيق الرسمي)",
+   "version_or_effective": "rules_version = '2'",
+   "url": "https://firebase.google.com/docs/rules",
+   "kind": "external",
+   "used_by": [
+    "C01",
+    "C11",
+    "C17",
+    "C22",
+    "C25",
+    "C26",
+    "C31",
+    "C34",
+    "C36",
+    "C37",
+    "C41",
+    "C43"
+   ]
+  },
+  {
+   "ref": "ASVS",
+   "title": "OWASP Application Security Verification Standard 5.0.0",
+   "version_or_effective": "مايو 2025",
+   "url": "https://owasp.org/www-project-application-security-verification-standard/",
+   "kind": "external",
+   "used_by": [
+    "C02",
+    "C04",
+    "C08",
+    "C17",
+    "C19",
+    "C21",
+    "C22",
+    "C28",
+    "C30",
+    "C31",
+    "C46",
+    "C49",
+    "C50"
+   ]
+  },
+  {
+   "ref": "WSTG",
+   "title": "OWASP Web Security Testing Guide v4.2",
+   "version_or_effective": "ديسمبر 2020",
+   "url": "https://owasp.org/www-project-web-security-testing-guide/",
+   "kind": "external",
+   "used_by": [
+    "C18",
+    "C23",
+    "C29",
+    "C33",
+    "C39",
+    "C41"
+   ]
+  },
+  {
+   "ref": "N80092",
+   "title": "NIST SP 800-92 — Guide to Computer Security Log Management",
+   "version_or_effective": "سبتمبر 2006",
+   "url": "https://csrc.nist.gov/pubs/sp/800/92/final",
+   "kind": "external",
+   "used_by": [
+    "C08",
+    "C19",
+    "C21",
+    "C22",
+    "C30",
+    "C34",
+    "C35",
+    "C36",
+    "C37",
+    "C39"
+   ]
+  },
+  {
+   "ref": "ATTCK",
+   "title": "MITRE ATT&CK T1110.003 — Password Spraying",
+   "version_or_effective": "المصفوفة المنشورة",
+   "url": "https://attack.mitre.org/techniques/T1110/003/",
+   "kind": "external",
+   "used_by": [
+    "C04",
+    "C19",
+    "C22",
+    "C23",
+    "C30",
+    "C34",
+    "C41"
+   ]
+  },
+  {
+   "ref": "GHA",
+   "title": "GitHub Docs — Secure use reference for GitHub Actions",
+   "version_or_effective": "التوثيق الحالي",
+   "url": "https://docs.github.com/actions/security-for-github-actions",
+   "kind": "external",
+   "used_by": [
+    "C08",
+    "C17",
+    "C18",
+    "C20",
+    "C25",
+    "C33",
+    "C37",
+    "C38"
+   ]
+  },
+  {
+   "ref": "SLSA",
+   "title": "SLSA Specification v1.0",
+   "version_or_effective": "أبريل 2023",
+   "url": "https://slsa.dev/spec/v1.0/",
+   "kind": "external",
+   "used_by": [
+    "C01",
+    "C11",
+    "C16",
+    "C20",
+    "C21",
+    "C28",
+    "C31",
+    "C33",
+    "C43",
+    "C47",
+    "C50"
+   ]
+  },
+  {
+   "ref": "APITOP",
+   "title": "OWASP API Security Top 10 — 2023",
+   "version_or_effective": "2023",
+   "url": "https://owasp.org/API-Security/editions/2023/en/0x11-t10/",
+   "kind": "external",
+   "used_by": [
+    "C04",
+    "C11",
+    "C13",
+    "C21",
+    "C30",
+    "C31",
+    "C36",
+    "C39"
+   ]
+  },
+  {
+   "ref": "N80061",
+   "title": "NIST SP 800-61 Rev. 3 — Incident Response Recommendations and Considerations",
+   "version_or_effective": "أبريل 2025 (يحل محل Rev. 2)",
+   "url": "https://csrc.nist.gov/pubs/sp/800/61/r3/final",
+   "kind": "external",
+   "used_by": [
+    "C02",
+    "C11",
+    "C17",
+    "C23",
+    "C26",
+    "C28",
+    "C30",
+    "C37",
+    "C42",
+    "C46",
+    "C50"
+   ]
+  },
+  {
+   "ref": "SRE",
+   "title": "Google — Site Reliability Engineering (الفصل: Service Level Objectives)",
+   "version_or_effective": "2016",
+   "url": "https://sre.google/sre-book/service-level-objectives/",
+   "kind": "external",
+   "used_by": [
+    "C01",
+    "C18",
+    "C19",
+    "C21",
+    "C23",
+    "C29",
+    "C33",
+    "C35",
+    "C39",
+    "C42",
+    "C46"
+   ]
+  },
+  {
+   "ref": "FSPRICE",
+   "title": "Cloud Firestore — Pricing (التوثيق الرسمي)",
+   "version_or_effective": "الصفحة الحالية",
+   "url": "https://firebase.google.com/docs/firestore/pricing",
+   "kind": "external",
+   "used_by": [
+    "C02",
+    "C16",
+    "C18",
+    "C30",
+    "C34",
+    "C35",
+    "C37",
+    "C41",
+    "C42",
+    "C47"
+   ]
+  },
+  {
+   "ref": "ISTQB",
+   "title": "ISTQB Certified Tester Foundation Level Syllabus v4.0",
+   "version_or_effective": "2023",
+   "url": "https://www.istqb.org",
+   "kind": "external",
+   "used_by": [
+    "C02",
+    "C04",
+    "C16",
+    "C29",
+    "C33",
+    "C43",
+    "C46"
+   ]
+  },
+  {
+   "ref": "WCAG",
+   "title": "W3C WCAG 2.2",
+   "version_or_effective": "توصية W3C، 5 أكتوبر 2023",
+   "url": "https://www.w3.org/TR/WCAG22/",
+   "kind": "external",
+   "used_by": [
+    "C28",
+    "C29",
+    "C34",
+    "C36",
+    "C40",
+    "C49"
+   ]
+  },
+  {
+   "ref": "IAS2",
+   "title": "IAS 2 — Inventories (IASB)",
+   "version_or_effective": "المعيار الساري",
+   "url": "https://www.ifrs.org",
+   "kind": "external",
+   "used_by": [
+    "C01",
+    "C08",
+    "C17",
+    "C18",
+    "C36",
+    "C37",
+    "C40",
+    "C49"
+   ]
+  },
+  {
+   "ref": "PCI",
+   "title": "PCI DSS v4.0.1",
+   "version_or_effective": "يونيو 2024 (الإصدار الوحيد النشط منذ 2025-01-01)",
+   "url": "https://www.pcisecuritystandards.org",
+   "kind": "external",
+   "used_by": [
+    "C16",
+    "C22",
+    "C23",
+    "C31",
+    "C33",
+    "C37",
+    "C38",
+    "C39",
+    "C40",
+    "C42",
+    "C43",
+    "C45",
+    "C50"
+   ]
+  },
+  {
+   "ref": "LLM",
+   "title": "OWASP Top 10 for LLM Applications 2025",
+   "version_or_effective": "نوفمبر 2024",
+   "url": "https://genai.owasp.org",
+   "kind": "external",
+   "used_by": [
+    "C01",
+    "C02",
+    "C13",
+    "C20",
+    "C26",
+    "C40",
+    "C42"
+   ]
+  },
+  {
+   "ref": "AIRMF",
+   "title": "NIST AI Risk Management Framework 1.0 (NIST AI 100-1)",
+   "version_or_effective": "يناير 2023",
+   "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+   "kind": "external",
+   "used_by": [
+    "C08",
+    "C16",
+    "C28",
+    "C36",
+    "C43",
+    "C47"
+   ]
+  },
+  {
+   "ref": "ZEINV",
+   "title": "هيئة الزكاة والضريبة والجمارك — معايير تنفيذ ميزات الأمان للفوترة الإلكترونية",
+   "version_or_effective": "النسخة المنشورة على zatca.gov.sa",
+   "url": "https://zatca.gov.sa",
+   "kind": "external",
+   "used_by": [
+    "C13",
+    "C18",
+    "C28",
+    "C29",
+    "C38",
+    "C43"
+   ]
+  },
+  {
+   "ref": "SAPHELP",
+   "title": "SAP Help Portal — SAP S/4HANA (Financial Close)",
+   "version_or_effective": "وثيقة الإصدار المحدد في البوابة",
+   "url": "https://help.sap.com",
+   "kind": "external",
+   "used_by": [
+    "C04",
+    "C25",
+    "C29",
+    "C41",
+    "C42"
+   ]
+  },
+  {
+   "ref": "ZAKAT",
+   "title": "اللائحة التنفيذية لجباية الزكاة (إصدار 1445هـ) — قرار وزير المالية رقم 1007 وتاريخ 19/08/1445هـ",
+   "version_or_effective": "تسري على الأعوام الزكوية التي تبدأ في 2024-01-01 أو بعده",
+   "url": "https://zatca.gov.sa/ar/RulesRegulations/Taxes/Pages/ZakatRegulations.aspx",
+   "kind": "external",
+   "used_by": [
+    "C01",
+    "C11",
+    "C13",
+    "C20",
+    "C25",
+    "C26",
+    "C34",
+    "C35",
+    "C38",
+    "C39",
+    "C45"
+   ]
+  },
+  {
+   "ref": "ZAKAT19",
+   "title": "اللائحة التنفيذية لجباية الزكاة (1440هـ) — القرار الوزاري رقم 2216",
+   "version_or_effective": "2019؛ للأعوام السابقة لعام 2024 ما لم يُعتمد التطبيق المبكر للائحة 1445هـ",
+   "url": "https://zatca.gov.sa",
+   "kind": "external",
+   "used_by": [
+    "C13",
+    "C16",
+    "C35",
+    "C38",
+    "C47"
+   ]
+  },
+  {
+   "ref": "RACI",
+   "title": "docs/council/RACI_MATRIX.md",
+   "version_or_effective": "كما في الفرع council-v2",
+   "url": "docs/council/RACI_MATRIX.md",
+   "kind": "internal",
+   "used_by": [
+    "C01"
+   ]
+  },
+  {
+   "ref": "VALID",
+   "title": "tests/validation",
+   "version_or_effective": "كما في الفرع council-v2",
+   "url": "tests/validation",
+   "kind": "internal",
+   "used_by": [
+    "C26"
+   ]
+  },
+  {
+   "ref": "GATE",
+   "title": "scripts/quality-gate.mjs",
+   "version_or_effective": "كما في الفرع council-v2",
+   "url": "scripts/quality-gate.mjs",
+   "kind": "internal",
+   "used_by": [
+    "C47",
+    "C50"
+   ]
+  },
+  {
+   "ref": "PROTO",
+   "title": "docs/council/CHATGPT_CLAUDE_PROTOCOL.md",
+   "version_or_effective": "كما في الفرع council-v2",
+   "url": "docs/council/CHATGPT_CLAUDE_PROTOCOL.md",
+   "kind": "internal",
+   "used_by": [
+    "C45"
+   ]
+  },
+  {
+   "ref": "APPROVAL",
+   "title": "docs/HUMAN_APPROVAL_POLICY.md",
+   "version_or_effective": "كما في الفرع council-v2",
+   "url": "docs/HUMAN_APPROVAL_POLICY.md",
+   "kind": "internal",
+   "used_by": [
+    "C25",
+    "C31",
+    "C41"
+   ]
+  },
+  {
+   "ref": "GUARD",
+   "title": "docs/SECURITY_GUARDRAILS.md",
+   "version_or_effective": "كما في الفرع council-v2",
+   "url": "docs/SECURITY_GUARDRAILS.md",
+   "kind": "internal",
+   "used_by": [
+    "C49"
+   ]
+  }
+ ]
+}

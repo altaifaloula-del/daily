@@ -1,0 +1,19 @@
+{
+ "id": "bcdr-expert-s1",
+ "role": "bcdr-expert",
+ "grade": {
+  "rpo_guaranteed": {
+   "type": "str",
+   "value": "false"
+  },
+  "rto_met_in_drill": {
+   "type": "str",
+   "value": "true"
+  },
+  "rto_proven_all_incidents": {
+   "type": "str",
+   "value": "false"
+  }
+ },
+ "revision": "التمييز بين ما يثبته التمرين وما يضمنه التصميم"
+}

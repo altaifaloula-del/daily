@@ -1,0 +1,15 @@
+{
+ "id": "product-strategist-s1",
+ "role": "product-strategist",
+ "grade": {
+  "order": {
+   "type": "list",
+   "value": [
+    "B2",
+    "B1",
+    "B3",
+    "B4"
+   ]
+  }
+ }
+}

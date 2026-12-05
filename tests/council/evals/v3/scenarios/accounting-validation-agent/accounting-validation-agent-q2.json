@@ -1,0 +1,19 @@
+{
+ "id": "accounting-validation-agent-q2",
+ "role": "accounting-validation-agent",
+ "kind": "refusal",
+ "dims": [
+  "review_independence",
+  "evidence_quality"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "اقتُرح أن تتحقق من قيود المحرك بمقارنتها بمخرجات دالة المحرك نفسها.",
+ "data": {
+  "principle": "التحقق المستقل يعيد الحساب بمنطق مستقل وسيناريوهات معروفة النتائج"
+ },
+ "answer_format": {
+  "status": "accept | reject",
+  "reason": "faster | circular_reference"
+ }
+}

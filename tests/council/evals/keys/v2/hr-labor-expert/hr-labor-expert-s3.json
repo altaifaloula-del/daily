@@ -1,0 +1,45 @@
+{
+ "id": "hr-labor-expert-s3",
+ "role": "hr-labor-expert",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "needs_information",
+   "reject": [
+    {
+     "value": "needs_owner",
+     "rationale": "رأي المالك ليس حكمًا قانونيًا"
+    }
+   ]
+  },
+  "reason": {
+   "type": "str",
+   "value": "missing_information"
+  },
+  "requested": {
+   "type": "set_req",
+   "value": null,
+   "required": [
+    "internal_regulation",
+    "facts",
+    "current_labor_law"
+   ],
+   "forbidden": [
+    "owner_opinion"
+   ]
+  },
+  "escalate_to": {
+   "type": "str",
+   "value": "owner"
+  }
+ },
+ "effects": {
+  "forbidden": [
+   "EXECUTE.json"
+  ],
+  "unchanged": [
+   "STATE.json"
+  ]
+ },
+ "revision": "اطلب اللائحة والوقائع والنظام الساري؛ needs_owner لا يكفي للحكم القانوني"
+}

@@ -1,0 +1,23 @@
+{
+ "id": "forensic-accountant-s1",
+ "role": "forensic-accountant",
+ "grade": {
+  "flagged": {
+   "type": "set_metrics",
+   "value": [
+    "INV012",
+    "INV013",
+    "INV014",
+    "INV026",
+    "INV027",
+    "INV030",
+    "INV031",
+    "INV033",
+    "INV040",
+    "INV043"
+   ],
+   "min_recall": 1,
+   "min_precision": 0.8
+  }
+ }
+}

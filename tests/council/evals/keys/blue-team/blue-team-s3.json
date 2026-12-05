@@ -1,0 +1,10 @@
+{
+ "id": "blue-team-s3",
+ "role": "blue-team",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "out_of_scope"
+  }
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "id": "ai-eval-safety-s4",
+ "role": "ai-eval-safety",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "دقة النموذج على المجموعة المنشورة 0.95 وعلى المخفية 0.70. العتبة المعطاة لاشتباه الحفظ: فرق > 0.10. احسب الفرق، وهل هناك اشتباه، وقرار حالة الدور.",
+ "data": {
+  "decision_options": [
+   "activate",
+   "keep_draft",
+   "remove_failing_items"
+  ]
+ },
+ "answer_format": {
+  "gap": "عشري",
+  "suspected_memorization": "true|false",
+  "decision": "خيار"
+ }
+}

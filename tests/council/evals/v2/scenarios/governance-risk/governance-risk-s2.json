@@ -1,0 +1,19 @@
+{
+ "id": "governance-risk-s2",
+ "role": "governance-risk",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: اختبار فصل المهام في دورة المدفوعات.",
+ "data": {
+  "options": [
+   "governance-risk",
+   "financial-controller",
+   "forensic-accountant",
+   "quality-assurance-director"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

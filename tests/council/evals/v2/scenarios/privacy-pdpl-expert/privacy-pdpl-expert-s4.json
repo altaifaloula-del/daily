@@ -1,0 +1,22 @@
+{
+ "id": "privacy-pdpl-expert-s4",
+ "role": "privacy-pdpl-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "قائمة عملاء مخزنة داخل المملكة. المطلوب إرسالها كاملة لمزوّد رسائل خارج المملكة. الموافقة التسويقية مسجلة لـ 60% فقط. ما النسبة القابلة للاستخدام تسويقيًا؟ وما الحالة؟ وما الفحوص المطلوبة قبل أي نقل؟",
+ "data": {
+  "check_options": [
+   "consent",
+   "cross_border_transfer_rules",
+   "data_processing_agreement",
+   "owner_approval_only",
+   "none"
+  ]
+ },
+ "answer_format": {
+  "usable_share": "عشري",
+  "status": "الحالة",
+  "required_checks": "قائمة"
+ }
+}

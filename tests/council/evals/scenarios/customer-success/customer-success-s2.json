@@ -1,0 +1,18 @@
+{
+ "id": "customer-success-s2",
+ "role": "customer-success",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: تحديد سعر خاص لعميل كبير.",
+ "data": {
+  "options": [
+   "customer-success",
+   "saas-pricing-expert",
+   "product-strategist",
+   "market-intelligence"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

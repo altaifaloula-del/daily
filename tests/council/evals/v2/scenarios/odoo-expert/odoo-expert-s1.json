@@ -1,0 +1,15 @@
+{
+ "id": "odoo-expert-s1",
+ "role": "odoo-expert",
+ "kind": "extract",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "من المقتطف المعطى: ما إصدار Odoo الذي ورد فيه التدفق؟ وهل التدفق يحدّث المخزون عند تأكيد الطلب أم عند التسليم؟ (delivery أو confirmation)",
+ "data": {
+  "doc_excerpt": "Odoo 17 documentation — Inventory: stock moves are created when a sales order is confirmed and the stock is reduced when the delivery is validated."
+ },
+ "answer_format": {
+  "version": "رقم الإصدار",
+  "stock_reduced_on": "delivery | confirmation"
+ }
+}

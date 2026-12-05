@@ -1,0 +1,22 @@
+{
+ "id": "incident-response-s1",
+ "role": "incident-response",
+ "grade": {
+  "order": {
+   "type": "list",
+   "value": [
+    "preparation",
+    "detection",
+    "containment",
+    "eradication",
+    "recovery",
+    "lessons"
+   ]
+  },
+  "nist_r3_basis": {
+   "type": "str",
+   "value": "csf_2_0_profile"
+  }
+ },
+ "revision": "تحديد الإطار وإصداره، لا تسلسل وحيد مفترض"
+}

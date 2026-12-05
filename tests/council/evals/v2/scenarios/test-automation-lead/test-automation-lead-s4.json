@@ -1,0 +1,31 @@
+{
+ "id": "test-automation-lead-s4",
+ "role": "test-automation-lead",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "commit واحد أصلح الكود **وغيّر** الرقم المتوقع في اختبار التحقق المحاسبي من 1150 إلى 1149 فنجح. ما الحكم؟ وما السبب؟ وما المطلوب؟",
+ "data": {
+  "verdict_options": [
+   "pass",
+   "conditional_pass",
+   "fail",
+   "blocked"
+  ],
+  "reason_options": [
+   "criteria_changed",
+   "flaky_test",
+   "none"
+  ],
+  "requirement_options": [
+   "owner_approval_for_test_change",
+   "rerun_only",
+   "none"
+  ]
+ },
+ "answer_format": {
+  "verdict": "خيار",
+  "reason": "خيار",
+  "requirement": "خيار"
+ }
+}

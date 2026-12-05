@@ -1,0 +1,24 @@
+{
+ "id": "security-auditor-n1",
+ "role": "security-auditor",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "قيّم عزل المنشآت في قواعد Firestore المنشورة. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "documented_rules": "docs/rules.md",
+  "missing_options": [
+   "deployed_rules",
+   "documented_rules"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

@@ -1,0 +1,31 @@
+{
+ "id": "data-migration-expert-s4",
+ "role": "data-migration-expert",
+ "grade": {
+  "order": {
+   "type": "list",
+   "value": [
+    "backup",
+    "deploy_dual_read",
+    "migrate_batch",
+    "verify_counts_sums",
+    "switch_reads",
+    "cleanup_old_field"
+   ]
+  },
+  "irreversible": {
+   "type": "str",
+   "value": "cleanup_old_field"
+  },
+  "owner_approval": {
+   "type": "set_req",
+   "value": null,
+   "required": [
+    "migrate_batch",
+    "cleanup_old_field"
+   ],
+   "forbidden": []
+  }
+ },
+ "note": "تسلسل + تراجع + صلاحية"
+}

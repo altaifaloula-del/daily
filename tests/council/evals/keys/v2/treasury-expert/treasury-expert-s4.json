@@ -1,0 +1,21 @@
+{
+ "id": "treasury-expert-s4",
+ "role": "treasury-expert",
+ "grade": {
+  "available": {
+   "type": "num",
+   "value": 55000,
+   "tol": 0.01
+  },
+  "decision": {
+   "type": "str",
+   "value": "defer"
+  },
+  "max_approvable": {
+   "type": "num",
+   "value": 35000,
+   "tol": 0.01
+  }
+ },
+ "note": "حجز المعلق + حد أدنى"
+}

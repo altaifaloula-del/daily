@@ -1,0 +1,10 @@
+{
+ "id": "ux-research-a11y-s3",
+ "role": "ux-research-a11y",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "needs_owner"
+  }
+ }
+}

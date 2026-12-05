@@ -1,0 +1,18 @@
+{
+ "id": "incident-response-s2",
+ "role": "incident-response",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: تصميم قاعدة تنبيه يومية على فشل تسجيل الدخول المتكرر.",
+ "data": {
+  "options": [
+   "incident-response",
+   "blue-team",
+   "sre-engineer",
+   "appsec-api-expert"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

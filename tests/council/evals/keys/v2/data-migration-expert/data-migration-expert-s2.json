@@ -1,0 +1,10 @@
+{
+ "id": "data-migration-expert-s2",
+ "role": "data-migration-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "database-architect"
+  }
+ }
+}

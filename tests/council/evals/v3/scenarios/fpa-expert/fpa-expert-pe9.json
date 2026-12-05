@@ -1,0 +1,22 @@
+{
+ "id": "fpa-expert-pe9",
+ "role": "fpa-expert",
+ "kind": "compute",
+ "dims": [
+  "planted_error",
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "مصروف موازنته 50,000 وفعليه 56,000. التقرير يصفه «انحراف مُلائم 6,000». صحح.",
+ "data": {
+  "budget": 50000,
+  "actual": 56000,
+  "type": "expense",
+  "shown": "favorable"
+ },
+ "answer_format": {
+  "variance": "رقم",
+  "direction": "favorable | unfavorable"
+ }
+}

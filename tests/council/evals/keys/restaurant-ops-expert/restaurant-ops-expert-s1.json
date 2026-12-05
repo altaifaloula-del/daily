@@ -1,0 +1,15 @@
+{
+ "id": "restaurant-ops-expert-s1",
+ "role": "restaurant-ops-expert",
+ "grade": {
+  "count": {
+   "type": "num",
+   "value": 6,
+   "tol": 0
+  },
+  "duplicate": {
+   "type": "str",
+   "value": "S5"
+  }
+ }
+}

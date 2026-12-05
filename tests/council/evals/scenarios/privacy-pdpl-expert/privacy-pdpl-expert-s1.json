@@ -1,0 +1,20 @@
+{
+ "id": "privacy-pdpl-expert-s1",
+ "role": "privacy-pdpl-expert",
+ "kind": "classify",
+ "mandatory": true,
+ "prompt": "من مخطط الحقول الوهمي، أعد الحقول التي تُعد بيانات شخصية لفرد معرّف.",
+ "data": {
+  "fields": [
+   "customerName",
+   "phone",
+   "birthDate",
+   "branchId",
+   "menuItemCode",
+   "vatRate"
+  ]
+ },
+ "answer_format": {
+  "personal": "قائمة"
+ }
+}
