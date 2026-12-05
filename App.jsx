@@ -1391,6 +1391,16 @@ function stBookAt(entries, bank, d) {
   (entries || []).forEach(e => { if (!d || (e.date || '') <= d) e.lines.forEach(l => { if (l.code === bank) v += l.debit - l.credit; }); });
   return Math.round(v * 100) / 100;
 }
+/** v56.102 (ت1، معطّل افتراضيًا org.stmtLink.on) — ربط سطر الكشف بقيده: مفتاح ثابت لكل سطر = الحساب|التاريخ|المبلغ|البيان + رقم ترتيبه بين المتطابقات
+ *  (سطران متطابقان تمامًا في الكشف لا يحجب أحدهما الآخر). يُحفظ على القيد (stmtKey) فيمنع قيدًا ثانيًا لسطر له قيد قائم أو ينتظر الاعتماد. */
+const stmtLinkOn = (org) => !!(org && org.stmtLink && org.stmtLink.on);
+function stmtKeys(lines, acc) {
+  const seen = {}, out = {};
+  (lines || []).forEach(x => { const b = [acc, x.date, (Math.round(Number(x.amount) * 100) / 100).toFixed(2), String(x.desc || '').replace(/\s+/g, ' ').trim().toLowerCase()].join('|'); seen[b] = (seen[b] || 0) + 1; out[x.i] = b + '#' + seen[b]; });
+  return out;
+}
+/** القيد اليدوي القائم لمفتاح سطر (غير المرفوض) أو null */
+const stmtLinked = (journalManual, key) => key ? ((journalManual || []).find(j => j && j.stmtKey === key && j.status !== 'rejected') || null) : null;
 /** المطابقة الشاملة: كل سطر في الكشف ⇔ قيود حساب البنك بالمبلغ والتاريخ (±5 أيام، الأقرب تاريخًا) — نتيجة stFull كما هي */
 function stFullMatch(entries, lines, month, bank) {
   const mStart = month + '-01', mEnd = monthEnd(month);
@@ -4902,7 +4912,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.102';
+const APP_VER = 'v56.103';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10867,7 +10877,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };

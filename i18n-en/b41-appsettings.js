@@ -58,5 +58,9 @@ export default {
 "أظهر زر «إعدادات التطبيق»: مُطفأ ← مُفعّل": "Showed the \"App settings\" button: off → on",
 "أُخفي زر «إعدادات التطبيق»": "The \"App settings\" button is hidden",
 "ظهر زر «إعدادات التطبيق» داخل التطبيقات ✓": "The \"App settings\" button now appears inside the apps ✓",
+"ربط سطر الكشف بقيده": "Statement line ↔ entry link",
+"يمنع قيد سطر الكشف مرتين: السطر الذي له قيد قائم أو بانتظار الاعتماد يظهر في المطابقة بحالته ولا يُقيَّد ثانيةً.": "Prevents posting a statement line twice: a line that already has an entry, or one awaiting approval, shows its state in the reconciliation and cannot be posted again.",
+"قيد بانتظار الاعتماد": "Entry awaiting approval",
+"مقيَّد بقيد": "Posted to an entry",
 "من إعدادات التطبيق": "from App settings",
 };

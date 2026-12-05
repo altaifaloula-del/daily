@@ -35,7 +35,7 @@ test('التطبيقات الجديدة في APS_APPS بأسماء عربية و
   for (const a of NEW) { assert.ok(E.APS_APPS[a].ar && E.APS_APPS[a].en, a); assert.match(a, /^[a-z][a-z0-9_-]{0,30}$/); assert.ok(('app_settings:' + a).length <= 40, 'حد القواعد لـ targetType'); }
   assert.deepEqual(keys('pos'), ['posCfg', 'posGl', 'posRecords']);
   assert.deepEqual(keys('closing'), ['closeAlerts', 'closingRecords']);
-  assert.equal(keys('acct').length, 16);   // v56.98: + jeMemo؛ v56.102: + chequeV
+  assert.equal(keys('acct').length, 17);   // v56.98: + jeMemo؛ v56.102: + chequeV؛ v56.103: + stmtLink
 });
 
 test('سلامة السجلّ: كل بند جديد صالح، والتعديل لمسؤول النظام، والبطاقة تعرض مكوّنًا والرابط له وجهة', () => {
