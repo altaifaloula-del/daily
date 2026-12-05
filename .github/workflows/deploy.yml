@@ -7,10 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# أقل صلاحية: القراءة فقط لكل الوظائف؛ pages/id-token للنشر وحده (وظيفة deploy أدناه) فلا تحملها وظائف الاختبار والطلبات.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # طابور لكل فرع/طلب: فحص طلب لا يحل محل فحص طلب آخر (كان الطابور المشترك «pages» يُبقي فحصًا منتظرًا واحدًا فقط
 # لكل المستودع، فيُلغى فحص جلسة حين ترفع جلسة أخرى). النشر وحده يبقى في الطابور المشترك تحت.
@@ -87,7 +86,15 @@ jobs:
       - name: تثبيت الحزم
         run: npm ci
 
+      # الطلبات (pull_request) تُبنى بلا أي سر: التحقق من سلامة البناء فقط. الدفع إلى main والتشغيل اليدوي يُبنيان بإعدادات الإنتاج.
+      - name: بناء الواجهة (طلب — بلا أسرار)
+        if: github.event_name == 'pull_request'
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+        run: npm run build
+
       - name: بناء الواجهة
+        if: github.event_name != 'pull_request'
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
@@ -104,8 +111,10 @@ jobs:
       - name: التحقق من مخرجات البناء
         run: |
           test -f dist/index.html || { echo "::error::لم تُبنَ الواجهة"; exit 1; }
-          grep -q "firebaseapp.com" dist/assets/*.js \
-            || { echo "::error::إعدادات Firebase لم تُدمج — تحقق من أسرار المستودع"; exit 1; }
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            grep -q "firebaseapp.com" dist/assets/*.js \
+              || { echo "::error::إعدادات Firebase لم تُدمج — تحقق من أسرار المستودع"; exit 1; }
+          fi
           cp dist/index.html dist/404.html   # حتى تعمل الروابط المباشرة على GitHub Pages
           echo "✅ البناء سليم" && du -sh dist
 
@@ -120,6 +129,10 @@ jobs:
     needs: build
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     concurrency:
       group: pages
       cancel-in-progress: false
