@@ -4709,6 +4709,10 @@ function closeAutoChecks(A, ops, month, org) {
     { k: 'drafts', ar: 'لا إغلاقات مسودة أو مرفوضة حتى نهاية الشهر', n: cls.filter(c => c.status === 'draft' || c.status === 'rejected').length },
     { k: 'pending', ar: 'كل الإغلاقات المرفوعة مدقَّقة (لا شيء بانتظار التدقيق)', n: cls.filter(c => c.status === 'submitted').length },
     { k: 'pj', ar: 'لا قيود يدوية بانتظار الاعتماد', n: pj.length },
+    // v56.111: تنبيه (لا يمنع القفل) — عكس مجدول رُحِّل مباشرة بتاريخ الشهر، حتى يراه من يراجع الإقفال (بند pj يعدّ المعلّق فقط)
+    ...(org && autoRevOn(org) ? (() => { const ar = (ops.journalManual || []).filter(j => j.autoPosted && j.reverses && j.status === 'posted' && inM(j.date)); if (!ar.length) return [];
+      const amt = r2(ar.reduce((t, j) => t + (j.lines || []).reduce((a, l) => a + (Number(l.debit) || 0), 0), 0));
+      return [{ k: 'revauto', ar: 'تنبيه: عكس مجدول رُحِّل مباشرة بتاريخ ' + month + ' — العدد ' + ar.length + '، المبلغ ' + amt + ' (راجعها قبل القفل)', n: ar.length, amt, soft: true, noDiff: true }]; })() : []),
     ...(pmis.length ? [{ k: 'posmis', ar: 'كل إغلاق لا يطابق فواتير نقطة البيع مصحَّح أو مشروح بمستند (صيانة النظام ← قيد الإيراد من نقطة البيع)', n: pmis.length }] : []),
     ...(pcv.length || pds.length ? [{ k: 'pdocs', ar: 'لا سندات صرف ولا أوامر صرف بانتظار الاعتماد (المعلّق في شهر مقفل لا يُعتمد)', n: pcv.length + pds.length }] : []),
     ...(dsUnrec.length ? [{ k: 'dsunrec', ar: 'لا نقد سُلِّم على أمر صرف مرفوض أو مسحوب دون استرداده (الحساب 1402)', n: dsUnrec.length }] : []),
@@ -4963,7 +4967,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.110';
+const APP_VER = 'v56.111';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -9869,7 +9873,8 @@ function recurNext(date, every, day) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 /* v56.106 (ت5 من مقارنة SAP/Odoo — «عكس مجدول» للقيد اليدوي، معطّل افتراضيًا org.autoRev.on): جدولة تاريخ عكس لقيد مرحَّل دون تعديله (السجل ops.revSched).
-   عند حلول التاريخ يُنشأ بزر المحاسب قيد عكسي واحد **بانتظار الاعتماد دائمًا** (افتراض متحفظ: لم يُقرَّر بعد أيمرّ العكس التلقائي بالاعتماد أم يُرحَّل)،
+   عند حلول التاريخ يُنشأ بزر المحاسب قيد عكسي واحد. v56.111 (قرار المالك 2026-12-06 بعد توصية المجلس): **يُرحَّل مباشرة إن كان الضاغط مالكًا (jeOwner)** —
+   كقيود التكرار recurApply — **وإلا يبقى بانتظار الاعتماد**؛ بتاريخ الجدولة لا الضغط (مع نافذة تأكيد في الواجهة)،
    بمعرّف ثابت يمنع التكرار، ويُرفض في الفترة المقفلة، ومرة واحدة لكل قيد (مع «عكس القيد» اليدوي القائم: reverses). */
 const autoRevOn = (org) => !!(org && org.autoRev && org.autoRev.on);
 function revSchedOk(j, date, jm, sched) {
@@ -9887,9 +9892,10 @@ function revDueList(d, td) {
 }
 function revApply(d, me, org, td, linesOf) {
   const due = revDueList(d, td); if (!due.length) return { next: d, recs: [] };
-  const have = new Set((d.journalManual || []).map(x => x.id)), recs = [];
+  const direct = jeOwner(me), have = new Set((d.journalManual || []).map(x => x.id)), recs = [];
   due.forEach(({ s, j }) => { if (periodLocked(org, s.revOn)) return; const id = 'jmv_' + j.id; if (have.has(id)) return;
-    recs.push({ id, date: s.revOn, title: 'عكس مجدول: ' + (j.title || 'قيد يدوي'), reverses: j.id, revSchedId: s.id, opening: false, by: (me && me.name) || '', byId: (me && me.id) || '', createdAt: nowISO(), status: 'pending',
+    recs.push({ id, date: s.revOn, title: 'عكس مجدول: ' + (j.title || 'قيد يدوي'), reverses: j.id, revSchedId: s.id, opening: false, by: (me && me.name) || '', byId: (me && me.id) || '', createdAt: nowISO(),
+      status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO(), autoPosted: true } : {}),
       ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), lines: (linesOf ? linesOf(j) : jeRevLines(j.lines)) }); });
   return { recs, next: recs.length ? { ...d, journalManual: [...recs, ...(d.journalManual || [])] } : d };
 }

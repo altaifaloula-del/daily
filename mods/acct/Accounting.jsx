@@ -1181,11 +1181,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       { actionType: 'create', targetType: 'journal_entry', targetId: pre.map(r => r.id).join(','), need: 'post', title: 'أنشأ القيود الدورية المستحقة', details: pre.length + ' قيد · ' + money(sum(pre, r => sum(r.lines, l => l.debit || 0))) + ' ر.س' });
     if (ok) say('أُنشئ ' + (made.length || pre.length) + ' قيد دوري' + (direct ? ' ورُحّل ✓' : ' — بانتظار الاعتماد ✓'));
   };
-  // v56.106 ت5: عكس مجدول للقيد اليدوي (org.autoRev.on) — الجدولة في ops.revSched بلا تعديل القيد المرحَّل، والعكس بزر ينشئ قيدًا بانتظار الاعتماد دائمًا
+  // v56.106 ت5: عكس مجدول للقيد اليدوي (org.autoRev.on) — الجدولة في ops.revSched بلا تعديل القيد المرحَّل، والعكس بزر ينشئ قيدًا — v56.111: يُرحَّل مباشرة للمالك (jeOwner) وإلا بانتظار الاعتماد، بتاريخ الجدولة، بعد نافذة تأكيد
   const revDue = autoRevOn(org) ? revDueList(ops, today()) : [];
   const schedRev = async (srcId) => {
     const j = (ops.journalManual || []).find(x => x.id === srcId); if (!j) return;
-    const v = (window.prompt('تاريخ العكس (YYYY-MM-DD) للقيد «' + (j.title || '') + '» — يُنشأ القيد العكسي بانتظار الاعتماد:') || '').trim(); if (!v) return;
+    const v = (window.prompt('تاريخ العكس (YYYY-MM-DD) للقيد «' + (j.title || '') + '» — يُنشأ القيد العكسي بهذا التاريخ (يُرحَّل مباشرة للمالك، وإلا بانتظار الاعتماد):') || '').trim(); if (!v) return;
     const er = revSchedOk(j, v, ops.journalManual, ops.revSched); if (er) return say(er, 'no');
     if (periodLocked(org, v)) return say(LOCK_MSG(v), 'no');
     const rec = { id: uid('rvs'), jeId: j.id, revOn: v, by: me?.name || '', byId: me?.id || '', at: nowISO() };
@@ -1202,10 +1202,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const runRev = async () => {
     const pre = revApply(ops, me, org, today(), (j) => revLines(j.lines, j)).recs;
     if (!pre.length) return say('لا عكس مجدول مستحق (أو أن فتراته مقفلة)', 'no');
+    const direct = pre.length > 0 && pre[0].status === 'posted', cur = today().slice(0, 7);
+    const amt = (r) => money(sum(r.lines, l => l.debit)), past = pre.filter(r => String(r.date).slice(0, 7) < cur);
+    if (!window.confirm((direct ? 'سيُرحَّل مباشرة في الدفاتر' : 'سيُنشأ بانتظار الاعتماد') + ' ' + pre.length + ' قيد عكسي بتاريخ الجدولة:\n\n' + pre.map(r => '• ' + r.date + ' · ' + r.title + ' · ' + amt(r) + ' ر.س').join('\n')
+      + (past.length ? '\n\n⚠ ' + past.length + ' منها بتاريخ شهر سابق — سيدخل في ذلك الشهر وقد يغيّر تقارير أُعدّت (الفترة غير مقفلة).' : '') + '\n\nمتابعة؟')) return;
     let made = [];
     const ok = await commit(d => { const r = revApply(d, me, org, today(), (j) => revLines(j.lines, j)); made = r.recs; return r.next; },
-      { actionType: 'create', targetType: 'journal_entry', targetId: pre.map(r => r.id).join(','), need: 'post', title: 'أنشأ القيود العكسية المجدولة المستحقة', details: pre.length + ' قيد · بانتظار الاعتماد' });
-    if (ok) say('أُنشئ ' + (made.length || pre.length) + ' قيد عكسي — بانتظار الاعتماد ✓');
+      { actionType: 'create', targetType: 'journal_entry', targetId: pre.map(r => r.id).join(','), need: 'post', title: 'أنشأ القيود العكسية المجدولة المستحقة', details: pre.length + ' قيد · ' + (direct ? 'رُحِّل مباشرة' : 'بانتظار الاعتماد') });
+    if (ok) say('أُنشئ ' + (made.length || pre.length) + ' قيد عكسي — ' + (direct ? 'رُحِّل مباشرة' : 'بانتظار الاعتماد') + ' ✓');
   };
   const setRecur = async (t, patch) => { await commit(d => ({ ...d, jeRecurring: patch === null ? (d.jeRecurring || []).filter(x => x.id !== t.id) : (d.jeRecurring || []).map(x => x.id === t.id ? { ...x, ...patch } : x) }),
     { actionType: patch === null ? 'delete' : 'update', targetType: 'journal_entry', targetId: t.id, need: 'post', title: patch === null ? 'حذف قيدًا دوريًا' : 'عدّل قيدًا دوريًا', details: t.title }); };
@@ -3144,7 +3148,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   return <div className="card" style={{ marginTop: 10, padding: 10 }} data-closelist>
                     <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}><b style={{ fontSize: 13 }}>قائمة مهام الإقفال — {mm}</b>
                       <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'شرط للقفل منذ ' + ((org.closeList || {}).from || mm) : 'غير مفعّلة'}</span></div>
-                    {AC.map(c => <div key={c.k} className="row" style={{ gap: 6, fontSize: 12, marginBottom: 3 }} data-cl-auto={c.k}><span className={'badge ' + (c.ok ? 'b-mint' : c.soft ? 'b-amber' : 'b-rose')}>{c.ok ? '✓' : c.soft ? '⚠' : '✕'}</span><span>{c.ar}{!c.ok ? ' — ' + (c.k === 'susp' || c.soft ? 'الفرق ' + fmtBal(c.amt) : c.n) : ''}{!c.ok && c.soft ? ' (تنبيه — لا يمنع القفل)' : ''}</span></div>)}
+                    {AC.map(c => <div key={c.k} className="row" style={{ gap: 6, fontSize: 12, marginBottom: 3 }} data-cl-auto={c.k}><span className={'badge ' + (c.ok ? 'b-mint' : c.soft ? 'b-amber' : 'b-rose')}>{c.ok ? '✓' : c.soft ? '⚠' : '✕'}</span><span>{c.ar}{!c.ok && !c.noDiff ? ' — ' + (c.k === 'susp' || c.soft ? 'الفرق ' + fmtBal(c.amt) : c.n) : ''}{!c.ok && c.soft ? ' (تنبيه — لا يمنع القفل)' : ''}</span></div>)}
                     {MS.map(x => <div key={x.k} className="row" style={{ gap: 6, fontSize: 12, marginBottom: 3, flexWrap: 'wrap' }} data-cl-task={x.k}><span className={'badge ' + (x.st === 'approved' ? 'b-mint' : x.st === 'done' ? 'b-amber' : 'b-dim')}>{x.st === 'approved' ? 'معتمدة' : x.st === 'done' ? 'منجزة' : 'لم تبدأ'}</span><span style={{ flex: 1 }}>{x.ar}{x.t ? ' · ' + x.t.doneBy + (x.t.note ? ' (' + x.t.note + ')' : '') + (x.t.apBy ? ' · اعتمدها ' + x.t.apBy : '') : ''}</span>
                       {x.st === 'todo' && <button className="btn sm gh" onClick={() => mark(x.k, false)} data-cl-done>تم</button>}{x.st === 'done' && <button className="btn sm gh" onClick={() => mark(x.k, true)} data-cl-ap>اعتماد</button>}</div>)}
                     <button className={'btn sm ' + (on ? 'gh' : 'pri')} style={{ marginTop: 6 }} onClick={tog} data-cl-toggle>{on ? 'إيقاف شرط القائمة' : 'تفعيل: لا قفل قبل اكتمال القائمة'}</button>
