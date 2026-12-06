@@ -1401,6 +1401,26 @@ function stmtKeys(lines, acc) {
 }
 /** القيد اليدوي القائم لمفتاح سطر (غير المرفوض) أو null */
 const stmtLinked = (journalManual, key) => key ? ((journalManual || []).find(j => j && j.stmtKey === key && j.status !== 'rejected') || null) : null;
+/* v56.108 (ت6 من مقارنة SAP/Odoo — «نماذج المطابقة»/«قواعد معالجة الكشف»، معطّلة افتراضيًا org.stmtRulesV.on): قواعد يعرّفها المحاسب بالترتيب تقترح الحساب المقابل لسطر كشف غير مقيَّد
+   (نص يحتويه البيان + الاتجاه + الحساب). أول قاعدة مطابقة تُطبَّق؛ **تقترح ولا ترحّل**: القيد يُنشأ بضغط المستخدم ويمر بالاعتماد القائم. بلا مطابقة ⇒ الاقتراح القديم. */
+const stmtRulesOn = (org) => !!(org && org.stmtRulesV && org.stmtRulesV.on);
+const stmtRuleNorm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+function stmtRuleMatch(rules, x) {
+  const t = stmtRuleNorm(x && x.desc), a = Number(x && x.amount) || 0;
+  for (const r of (rules || [])) { if (!r || !r.acc) continue; const k = stmtRuleNorm(r.text); if (!k || !t.includes(k)) continue;
+    if (r.dir === 'in' && !(a > 0)) continue; if (r.dir === 'out' && !(a < 0)) continue; return String(r.acc); }
+  return '';
+}
+/** تحقق من قاعدة جديدة؛ يعيد نص الخطأ أو '' */
+function stmtRuleCheck(rule, validCodes, rules) {
+  const k = stmtRuleNorm(rule && rule.text);
+  if (k.length < 2 || k.length > 60) return 'نص القاعدة من حرفين إلى 60 حرفًا';
+  if (!['in', 'out', 'any'].includes(rule.dir)) return 'اتجاه غير صالح';
+  if (!rule.acc || !(validCodes || []).map(String).includes(String(rule.acc))) return 'اختر حسابًا مقابلًا من الدليل';
+  if ((rules || []).length >= 50) return 'حد القواعد 50';
+  if ((rules || []).some(r => stmtRuleNorm(r.text) === k && r.dir === rule.dir)) return 'قاعدة بالنص والاتجاه نفسيهما موجودة';
+  return '';
+}
 /** المطابقة الشاملة: كل سطر في الكشف ⇔ قيود حساب البنك بالمبلغ والتاريخ (±5 أيام، الأقرب تاريخًا) — نتيجة stFull كما هي */
 function stFullMatch(entries, lines, month, bank) {
   const mStart = month + '-01', mEnd = monthEnd(month);
@@ -4932,7 +4952,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.107';
+const APP_VER = 'v56.108';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10922,7 +10942,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { payRunOn, payRunPropose, payRunMake, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
