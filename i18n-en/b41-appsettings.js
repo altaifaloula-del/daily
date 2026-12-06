@@ -63,7 +63,7 @@ export default {
 "قيد بانتظار الاعتماد": "Entry awaiting approval",
 "مقيَّد بقيد": "Posted to an entry",
 "فحوص السجل الفرعي عند الإقفال": "Subledger checks at close",
-"تنبيه (لا يمنع القفل) إن اختلف رصيد الموردين أو الأصول في الأستاذ عن سجلاتها الفرعية، ويعرض الفرق.": "A warning (does not block the close) if the suppliers or fixed-assets balance in the ledger differs from its subledger; shows the difference.",
+"تنبيه (لا يمنع القفل) إن اختلف رصيد الموردين أو الأصول أو المخزون (مع الجرد المستمر) في الأستاذ عن سجلاتها الفرعية، ويعرض الفرق.": "A warning (does not block the close) if the suppliers, fixed-assets or inventory (with perpetual inventory) balance in the ledger differs from its subledger; shows the difference.",
 "أعمار الموردين بتاريخ الاستحقاق": "Supplier aging by due date",
 "يحسب عمر فاتورة المورد من تاريخ استحقاقها بدل تاريخ الفاتورة (كأعمار العملاء). مجموع الأعمار لا يتغير.": "Ages a supplier invoice from its due date instead of the invoice date (like customer aging). The aging total does not change.",
 "عكس القيد اليدوي المجدول": "Scheduled reversal of manual entries",

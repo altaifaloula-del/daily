@@ -43,3 +43,37 @@ test('تنبيه فقط: الفرق لا يمنع قفل الشهر (قائمة 
   assert.equal(chk(o, ops).apsub.ok, false, 'الفرق ظاهر');
   assert.equal(E.closeLockBlock(o, A, ops, '2026-03', '2026-02'), '', 'لا منع');
 });
+
+// ——— v56.109: المخزون (الجرد المستمر) ———
+const orgP = (x = {}) => ({ company: { name: 'ت' }, branches: [{ id: 'b1', name: 'ف', isActive: true }], taxCfg: { enabled: true, rate: 15 }, suppliers: [{ id: 's1', name: 'أ' }],
+  items: [{ id: 'i1', name: 'زيت', unit: 'لتر', type: 'stock' }], purchaseCfg: { perpetualFrom: '2026-01' },
+  warehouses: [{ id: 'wh-main', name: 'الرئيسي', kind: 'main', accCode: '160101' }, { id: 'wh-b1', name: 'العليا', kind: 'branch', branchId: 'b1', parentId: 'wh-main', accCode: '160102' }], ...x });
+const opsP = (extra = {}) => ({
+  invoices: [{ id: 'inv1', supplierId: 's1', supplierName: 'أ', amount: 690, vatAmt: 90, taxable: true, date: '2026-03-02', paidAmount: 0, branchId: 'b1', whId: 'wh-b1', lines: [{ itemId: 'i1', qty: 60, unitCost: 10, net: 600, stock: true }] }],
+  whMoves: [{ id: 'm1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'purchase', qty: 60, unitCost: 10, invoiceId: 'inv1', date: '2026-03-02', at: '2026-03-02T08:00:00Z' },
+    { id: 'm2', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'out', qty: -6, date: '2026-03-03', at: '2026-03-03T08:00:00Z' }], stockMoves: [], whTransfers: [], ...extra });
+
+test('المخزون: الجرد المستمر — الأستاذ = التقييم بالمتوسط المرجّح (فرق صفر) بعد شراء وصرف', () => {
+  const m = chk(orgP({ ...ON }), opsP(), '2026-03');
+  assert.ok(m.stksub, 'الفحص مضاف'); assert.equal(m.stksub.ok, true, m.stksub.ar); assert.equal(m.stksub.amt, 0); assert.equal(m.stksub.soft, true);
+  assert.match(m.stksub.ar, /540/, '60−6 = 54 × 10');
+});
+
+test('المخزون: قيد يدوي على حساب مستودع يظهر فرقًا مساويًا له تمامًا، ولا يمنع القفل', () => {
+  const ops = opsP({ journalManual: [{ id: 'jm', date: '2026-03-10', status: 'posted', title: 'تسوية', lines: [{ code: '160102', debit: 123.45, credit: 0 }, { code: '3101', debit: 0, credit: 123.45 }] }],
+    closeTasks: ['cash', 'bank', 'apps', 'stock', 'vat'].map(k => ({ id: k, month: '2026-03', key: k, doneBy: 'أ', doneById: 'u1', doneAt: 'x', apBy: 'ب', apById: 'u2', apAt: 'x' })) });
+  const o = orgP({ ...ON, closeList: { on: true, from: '2026-03' } }); const m = chk(o, ops, '2026-03');
+  assert.equal(m.stksub.ok, false); assert.equal(m.stksub.amt, 123.45); assert.equal(m.stksub.n, 1);
+  assert.equal(E.closeLockBlock(o, E.buildAccounting(o, ops), ops, '2026-03', '2026-02'), '', 'تنبيه فقط');
+});
+
+test('المخزون: بلا جرد مستمر أو قبل بدايته أو بلا المفتاح ⇒ لا فحص', () => {
+  assert.equal(chk(orgP({ ...ON, purchaseCfg: {} }), opsP(), '2026-03').stksub, undefined, 'الطريقة الدورية');
+  assert.equal(chk(orgP({ ...ON, purchaseCfg: { perpetualFrom: '2026-06' } }), opsP(), '2026-03').stksub, undefined, 'قبل البداية');
+  assert.equal(chk(orgP(), opsP(), '2026-03').stksub, undefined, 'المفتاح مطفأ');
+});
+
+test('المخزون: الكمية السالبة تُذكر في النص ولا تُحسب في التقييم', () => {
+  const ops = opsP(); ops.whMoves = [...ops.whMoves, { id: 'm3', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'out', qty: -70, date: '2026-03-20', at: '2026-03-20T08:00:00Z' }];
+  const m = chk(orgP({ ...ON }), ops, '2026-03'); assert.ok(m.stksub); assert.match(m.stksub.ar, /كميات سالبة/);
+});
