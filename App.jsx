@@ -4967,7 +4967,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.113';
+const APP_VER = 'v56.114';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10959,7 +10959,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, payRunStale, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -14579,6 +14579,16 @@ function payRunStale(d, v) {
   for (const x of ((v && v.alloc) || [])) { const i = (d.invoices || []).find(y => y.id === x.id);
     if (!i || i.creditNote || !((Number(i.amount) || 0) > 0)) return 'الفاتورة ' + (x.no || x.id) + ' لم تعد قائمة';
     if (Number(x.amount) > rem(i) + 0.004) return 'تغيّر متبقي الفاتورة ' + (x.no || x.id); }
+  return '';
+}
+/** v56.114: إعادة فحص زر «سدّد» (شاشة الموردين) على **أحدث نسخة** قبل إضافة الدفعة — المبلغ حُسب من متبقي الشاشة، فمن شاشة أو جهاز لم يتزامن يُسدَّد الفاتورة مرتين.
+   need = ما سيُخفَض من الذمة (المدفوع + خصم التعجيل، أو ap لفاتورة العملة)؛ fxFc = المبلغ بالعملة الأجنبية (إن وُجد). يعيد نص الخطأ أو ''. */
+function supPayStale(d, invId, need, fxFc) {
+  const li = (d.invoices || []).find(x => x.id === invId); if (!li) return 'الفاتورة لم تعد قائمة';
+  const no = li.invoiceNo || invId;
+  if (Number(need) > invOpenRem(li, invRemCtx(d)) + 0.004) return 'تغيّر متبقي الفاتورة ' + no;
+  if (fxFc != null) { const paidFc = (Array.isArray(li.payments) ? li.payments : []).reduce((t, p) => t + (Number(p.fc) || 0), 0), remFc = Math.max(0, Math.round(((Number(li.fcAmount) || 0) - paidFc) * 100) / 100);
+    if (Number(fxFc) > remFc + 0.005) return 'تغيّر متبقي الفاتورة ' + no + ' بالعملة الأجنبية'; }
   return '';
 }
 function cvApprove(d, id, me) {
