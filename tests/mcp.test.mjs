@@ -112,12 +112,14 @@ test('الرابط الملغى أو صاحب الدور المتغير أو ا�
   assert.equal((await handleRpc({ jsonrpc: '1.0', id: 1, method: 'ping' })).error.code, -32600);
 });
 
-test('v53.6 مشروع البيانات من ملف حساب الخدمة دون FIREBASE_PROJECT_ID — ولا يمس توجيه التحقق من الدخول', () => {
+test('v53.6 مشروع البيانات من ملف حساب الخدمة دون FIREBASE_PROJECT_ID — وv56.102: مشروع المصادقة من FIREBASE_PROJECT_ID الصريح فقط (قرار المالك)', () => {
   const T = loadTenants({ ...ENV, FIREBASE_PROJECT_ID: '' });
-  assert.equal(T.def.projectId, '', 'التحقق من الدخول كما كان');
+  assert.equal(T.def.projectId, '', 'المتغير نفسه لم يُضبط (لا تغيير في semantic projectId)');
+  assert.equal(T.def.authProject, '', 'لا استنتاج من حساب الخدمة: غياب المتغير ⇒ رفض الدخول');
   assert.equal(T.def.dataProject, 'demo-prod'); assert.ok(T.def.sa && T.def.sa.private_key);
-  const T2 = loadTenants(ENV); assert.equal(T2.def.dataProject, 'demo-prod');
+  const T2 = loadTenants(ENV); assert.equal(T2.def.dataProject, 'demo-prod'); assert.equal(T2.def.authProject, 'demo-prod');
   const T3 = loadTenants({ ...ENV, FIREBASE_PROJECT_ID: 'other-proj' }); assert.equal(T3.def.sa, null, 'ملف من مشروع آخر يُرفض');
+  assert.equal(T3.def.authProject, 'other-proj', 'المصادقة تتبع المتغير الصريح، والتعارض تنبيه فقط');
 });
 
 

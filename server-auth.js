@@ -1,6 +1,6 @@
 /**
  * v51.2 — المرحلة 07 / S3: التحقق من هوية العضو لكل المنشآت (خادم واحد، مشروع Firebase لكل منشأة).
- * 1) يُقرأ مشروع الرمز (aud) ⇒ تُختار المنشأة من السجل. مشروع غير مسجَّل ⇒ رفض (لا يُجرَّب بمفتاح الطيف إلا إذا لم يُضبط مشروع الطيف — السلوك القديم).
+ * 1) يُقرأ مشروع الرمز (aud) ⇒ تُختار المنشأة من السجل. مشروع غير مسجَّل ⇒ رفض دائمًا (v56.102: أُلغي السلوك القديم الذي كان يجرّبه بمفتاح الطيف).
  * 2) Google تتحقق من الرمز **بمفتاح تلك المنشأة نفسها** — رمز مشروع آخر يُرفض.
  * 3) يجب أن يطابق مشروع الرمز مشروع المنشأة، ثم تُقرأ العضوية النشطة من قاعدة **تلك المنشأة** برمز المستخدم نفسه.
  * لا يُقبل معرّف منشأة من ترويسة أو جسم الطلب أبدًا.
@@ -20,13 +20,12 @@ export function secondFactor(idToken) {
   } catch { return false; }
 }
 
-/** المنشأة المسؤولة عن رمز ما — قبل التحقق منه (التحقق يتم بمفتاحها بعد ذلك) */
+/** المنشأة المسؤولة عن رمز ما — قبل التحقق منه (التحقق يتم بمفتاحها بعد ذلك).
+ *  v56.102 (D2-02) Fail-Closed: لا رجوع إلى المنشأة الرئيسية أبدًا. مشروع غير مسجَّل ⇒ null. aud هنا مجرد مفتاح بحث بين المنشآت المسجَّلة؛ لا يُثبت هوية ولا يُستعمل في أي رابط. */
 export function tenantForToken(T, idToken) {
   const aud = tokenProject(idToken);
   if (!aud) return null;
-  const t = T.byProject(aud);
-  if (t) return t;
-  return T.def.projectId ? null : T.def;   // الطيف بلا FIREBASE_PROJECT_ID: مفتاحه هو الحَكَم كما كان
+  return T.byProject(aud) || null;
 }
 
 export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {}, ttlMs = 120000, now = Date.now }) {
@@ -51,8 +50,9 @@ export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {},
     const email = String((u && u.email) || '').toLowerCase();
     if (!email || u.disabled) return no('disabled');
 
-    const project = tokenProject(idToken);
-    if (!project || (t.projectId && project !== t.projectId)) return no('project');
+    // v56.102: مشروع المصادقة يُؤخذ من إعداد المنشأة الموثوق لا من الرمز؛ والرمز يجب أن يطابقه (بعد أن تحقق Google من توقيعه وصلاحيته)
+    const project = t.authProject;
+    if (!project || tokenProject(idToken) !== project) return no('project');
 
     const docUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(project)
       + '/databases/(default)/documents/members/' + encodeURIComponent(email);
