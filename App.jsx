@@ -4967,7 +4967,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.111';
+const APP_VER = 'v56.112';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10959,7 +10959,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, payRunStale, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -14536,7 +14536,8 @@ const cvNeedsAppr = (org, v) => v && v.kind === 'pv' && cvApprAt(org, v.date);
 /** اعتماد سند معلّق: يُطبَّق أثره (السداد/السلفة) على أحدث نسخة، مع التحقق من متبقي الفواتير. يعيد { next } أو { err }. */
 /* v56.107 (ت4 من مقارنة SAP/Odoo — «جولة سداد الموردين» بمعالج السداد/الدفعات المجمّعة، معطّلة افتراضيًا org.payRun.on):
    اقتراح بالفواتير المستحقة (تاريخ الاستحقاق ≤ التاريخ المختار) لكل الموردين بعد خصم ما بانتظار الاعتماد، ثم **سندات صرف بانتظار الاعتماد دائمًا** بالمسار القائم
-   (لا ترحيل ولا أثر قبل اعتماد غير المنشئ). المورد غير المقيم (استقطاع/احتساب عكسي) يُستثنى ويُسدَّد بسند صرف يدوي. بلا ملف بنكي. */
+   (لا ترحيل ولا أثر قبل اعتماد غير المنشئ). v56.111 (قرار المالك 2026-12-06): **تتبع الجولة قاعدة سند الصرف اليدوي القائمة نفسها** (CashVouchers: cvNeedsAppr) —
+   حيث يلزم الاعتماد: المالك (jeOwner) يُرحَّل سنده مباشرة (selfPosted) وغيره بانتظار الاعتماد؛ وحيث لا يلزم: يُرحَّل كالسند اليدوي. المورد غير المقيم (استقطاع/احتساب عكسي) يُستثنى ويُسدَّد بسند صرف يدوي. بلا ملف بنكي. */
 const payRunOn = (org) => !!(org && org.payRun && org.payRun.on);
 function payRunPropose(org, ops, upto) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -14565,10 +14566,20 @@ function payRunMake(org, ops, me, picks, o) {
     const bad = alloc.find(x => !rem.has(x.id) || rem.get(x.id).skipped || x.amount > rem.get(x.id).rem + 0.004);
     if (bad) { errs.push(pk.name + ': المبلغ على ' + bad.no + ' يتجاوز المتبقي المتاح أو الفاتورة لم تعد قائمة'); return; }
     const v = { id: o.runId + '_' + String(pk.key).replace(/[^a-z0-9]/gi, ''), kind: 'pv', date: o.date, amount: r2(alloc.reduce((s, x) => s + x.amount, 0)), note: ('جولة سداد ' + (o.note || '')).trim(), by: (me && me.name) || '', byId: (me && me.id) || '', at: o.at,
-      fund: o.pm === 'cash' ? '1101' : (o.fund && o.fund !== '1101' ? o.fund : '1201'), pm: o.pm, ...(String(o.ref || '').trim() ? { ref: String(o.ref).trim() } : {}), party: { t: 'sup', key: pk.key, name: pk.name }, alloc, payRun: o.runId, status: 'pending' };
+      fund: o.pm === 'cash' ? '1101' : (o.fund && o.fund !== '1101' ? o.fund : '1201'), pm: o.pm, ...(String(o.ref || '').trim() ? { ref: String(o.ref).trim() } : {}), party: { t: 'sup', key: pk.key, name: pk.name }, alloc, payRun: o.runId };
+    if (cvNeedsAppr(org, v)) { if (jeOwner(me)) Object.assign(v, { status: 'posted', approvedBy: (me && me.name) || '', approvedAt: o.at, selfPosted: true }); else Object.assign(v, { status: 'pending' }); }   // v56.111: كما في CashVouchers (v56.32 T9)
     const lb = cvLegacyBlock(ops, v); if (lb) { errs.push(pk.name + ': ' + lb); return; }
     vouchers.push(v); });
   return { vouchers, errs };
+}
+/** v56.111 (مراجعة مستقلة): إعادة فحص سند الجولة على **أحدث نسخة** قبل الترحيل المباشر — بالمعادلة نفسها في cvApprove (المتبقي الموحّد، والفاتورة قائمة وليست إشعارًا دائنًا).
+   كان الفحص في الجولة على نسخة الشاشة فقط، وبعد أن صار الترحيل مباشرًا (بلا اعتماد لاحق) صار تبويبان أو جولتان متتاليتان يسدّدان الفاتورة مرتين. يعيد نص الخطأ أو ''. */
+function payRunStale(d, v) {
+  const rc = invRemCtx(d), rem = (i) => invOpenRem(i, rc);
+  for (const x of ((v && v.alloc) || [])) { const i = (d.invoices || []).find(y => y.id === x.id);
+    if (!i || i.creditNote || !((Number(i.amount) || 0) > 0)) return 'الفاتورة ' + (x.no || x.id) + ' لم تعد قائمة';
+    if (Number(x.amount) > rem(i) + 0.004) return 'تغيّر متبقي الفاتورة ' + (x.no || x.id); }
+  return '';
 }
 function cvApprove(d, id, me) {
   const v = (d.cashVouchers || []).find(x => x.id === id); if (!v || v.status !== 'pending') return { err: 'تغيّرت حالة السند قبل الحفظ — حدّث الشاشة' };

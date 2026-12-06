@@ -1,7 +1,7 @@
 /* v56.107 — جولة سداد الموردين (معطّلة افتراضيًا org.payRun.on): اقتراح بالمستحق حتى تاريخ، وسندات صرف **بانتظار الاعتماد** بالمسار القائم؛ تصدير Excel بقائمة السداد. المنطق في App.jsx (payRunPropose/payRunMake). */
 import React, { useMemo, useState } from 'react';
 import { Wallet, Download, Check } from 'lucide-react';
-import { Modal, Field, money, makeXlsx, nowISO, today, uid, branchBanks, payRunOn, payRunPropose, payRunMake, applyCashVoucher, cvNextNo, cvLegacyBlock } from '../../App.jsx';
+import { Modal, Field, money, makeXlsx, nowISO, today, uid, branchBanks, payRunOn, payRunPropose, payRunMake, applyCashVoucher, cvNextNo, cvLegacyBlock, payRunStale } from '../../App.jsx';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 export function PayRun({ org, ops, me, commit, say }) {
@@ -17,19 +17,21 @@ export function PayRun({ org, ops, me, commit, say }) {
   const make = async () => {
     if (busy || !picked.length) return; const runId = uid('pr'), at = nowISO();
     const R = payRunMake(org, ops, me, picked, { date, pm, fund, note, runId, at }); if (R.errs.length && !R.vouchers.length) return say(R.errs[0], 'no');
+    const direct = R.vouchers.length > 0 && R.vouchers[0].status !== 'pending', ttl = r2(R.vouchers.reduce((s, v) => s + v.amount, 0));   // v56.111: الحالة من قاعدة السند اليدوي القائمة
+    if (!window.confirm((direct ? 'سيُرحَّل مباشرة في الدفاتر (خروج ' + (pm === 'cash' ? 'نقد' : 'من البنك') + ')' : 'سيُنشأ بانتظار الاعتماد') + ' ' + R.vouchers.length + ' سند صرف بإجمالي ' + money(ttl) + ' ر.س بتاريخ ' + date + ':\n\n' + R.vouchers.map(v => '• ' + v.party.name + ' · ' + money(v.amount) + ' ر.س').join('\n') + '\n\nمتابعة؟')) return;
     setBusy(true); let made = 0, skipped = [];
     const ok = await commit(d => { let x = d; made = 0; skipped = [];
-      R.vouchers.forEach(v => { const lb = cvLegacyBlock(x, v); if (lb) { skipped.push(v.party.name); return; } x = applyCashVoucher(x, { ...v, no: cvNextNo(x, 'pv') }, me); made++; }); return x; },
-      { actionType: 'create', targetType: 'cash_voucher', targetId: runId, need: 'post', title: 'أنشأ جولة سداد موردين (سندات صرف بانتظار الاعتماد)', details: R.vouchers.length + ' سند · ' + money(total) + ' ر.س · حتى استحقاق ' + upto });
+      R.vouchers.forEach(v => { const lb = cvLegacyBlock(x, v) || payRunStale(x, v); if (lb) { skipped.push(v.party.name); return; } x = applyCashVoucher(x, { ...v, no: cvNextNo(x, 'pv') }, me); made++; }); return x; },
+      { actionType: 'create', targetType: 'cash_voucher', targetId: runId, need: 'post', title: 'أنشأ جولة سداد موردين (' + (direct ? 'سندات صرف رُحِّلت مباشرة' : 'سندات صرف بانتظار الاعتماد') + ')', details: 'المخطط: ' + R.vouchers.length + ' سند · ' + money(ttl) + ' ر.س · حتى استحقاق ' + upto + ' (يُعاد فحص المتبقي على أحدث نسخة قبل كل سند)' });
     setBusy(false);
     if (ok === false) return;
-    setOpen(false); say('أُنشئ ' + made + ' سند صرف بانتظار الاعتماد ✓ — لا أثر لها قبل اعتماد غير المنشئ' + (R.errs.length || skipped.length ? ' · تعذّر ' + (R.errs.length + skipped.length) + ' مورد (راجع المتبقي)' : ''));
+    setOpen(false); say('أُنشئ ' + made + ' سند صرف ' + (direct ? 'ورُحِّل مباشرة ✓' : 'بانتظار الاعتماد ✓ — لا أثر لها قبل اعتماد غير المنشئ') + (R.errs.length || skipped.length ? ' · تعذّر ' + (R.errs.length + skipped.length) + ' مورد (راجع المتبقي)' : ''));
   };
   return (<>
     <button className="btn sm" data-payrun-open onClick={() => { setOff({}); setOpen(true); }}><Wallet size={14} />جولة سداد الموردين</button>
     {open && <Modal title="جولة سداد الموردين" icon={Wallet} onClose={() => setOpen(false)} wide>
       <div data-payrun>
-        <div className="hint" style={{ marginBottom: 8 }}>تقترح فواتير الموردين المستحقة حتى التاريخ المختار. السندات تُنشأ <b>بانتظار الاعتماد دائمًا</b> ولا أثر لها قبل اعتماد شخص غير المنشئ. لا ملف بنكي.</div>
+        <div className="hint" style={{ marginBottom: 8 }}>تقترح فواتير الموردين المستحقة حتى التاريخ المختار. السندات تتبع قاعدة سند الصرف اليدوي: حيث يلزم الاعتماد <b>يُرحَّل سند المالك مباشرة وغيره بانتظار الاعتماد</b>، وحيث لا يلزم تُرحَّل كالسند اليدوي. تظهر نافذة تأكيد قبل الإنشاء. لا ملف بنكي.</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8, marginBottom: 8 }}>
           <Field label="المستحق حتى"><input className="inp" type="date" aria-label="المستحق حتى" value={upto} onChange={e => { setUpto(e.target.value); setOff({}); }} /></Field>
           <Field label="تاريخ السندات"><input className="inp" type="date" aria-label="تاريخ السندات" value={date} onChange={e => setDate(e.target.value)} /></Field>
@@ -44,7 +46,7 @@ export function PayRun({ org, ops, me, commit, say }) {
         <div className="row" style={{ justifyContent: 'space-between', marginTop: 10, flexWrap: 'wrap', gap: 6 }}>
           <b>المحدَّد: {picked.length} مورد · {money(total)} ر.س</b>
           <span className="row" style={{ gap: 6 }}><button className="btn sm gh" onClick={xl}><Download size={13} />Excel</button>
-            <button className="btn sm pri" data-payrun-make disabled={busy || !picked.length} onClick={make}><Check size={13} />إنشاء سندات صرف بانتظار الاعتماد ({picked.length})</button></span></div>
+            <button className="btn sm pri" data-payrun-make disabled={busy || !picked.length} onClick={make}><Check size={13} />إنشاء سندات الصرف ({picked.length})</button></span></div>
       </div></Modal>}
   </>);
 }
