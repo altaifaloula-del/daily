@@ -7,7 +7,7 @@ import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7) المورد غي�
 import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
 import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
-import { invRemCtx, invOpenRem, invLegacyBlockMsg } from '../../App.jsx';   // v56.67 (قرار المجلس 9) المتبقي الموحّد
+import { invRemCtx, invOpenRem, invLegacyBlockMsg, supPayStale } from '../../App.jsx';   // v56.67 (قرار المجلس 9) المتبقي الموحّد
 import { finImmutOn, FI_MSG, fiReallocApply, fiCanVoid, FI_ROLE_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي ثابت بعد إنشائه
 import { invDelUnlink, invDelUnlinkTxt, invHasStockLink, invStockLinkMsg } from '../../App.jsx';   // v56.91 حذف فاتورة مربوطة باستلام يفك الربط
 import { invPaidSum } from '../../App.jsx';   // v56.66 كل الدفعات (ومنها سند الصرف) لا paidAmount وحده   // v56.57 قراءة فاتورة الخدمات والمصروفات كمقترح
@@ -953,7 +953,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       return pdnMk(inv, { dir: 'red', date: today(), no: '', reason: 'خصم تعجيل سداد مكتسب', net, taxable: tx, acc: '4202', disc: true }, me); })() : null;
     if (dRec) dRec.amount = -dsc, dRec.vatAmt = -Math.round((dsc - Math.round((dsc / (1 + (taxOf(inv) ? vRate() : 0) / 100)) * 100) / 100) * 100) / 100;   // الإجمالي كما اتُّفق تمامًا
     let lbErr = '';
-    await commit(d => { const li = (d.invoices || []).find(x => x.id === inv.id); const lb = li ? invLegacyBlockMsg(li) : ''; if (lb) { lbErr = lb; return d; } return ({   // v56.67 وعلى أحدث نسخة
+    await commit(d => { const li = (d.invoices || []).find(x => x.id === inv.id); const lb = li ? invLegacyBlockMsg(li) : ''; if (lb) { lbErr = lb; return d; }   // v56.67 وعلى أحدث نسخة
+      const st = supPayStale(d, inv.id, fxp ? fxp.ap : v + dsc, fxp ? fxp.fc : null); if (st) { lbErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.114: المتبقي على أحدث نسخة
+      return ({
       ...d,
       // v29.4: الدفعة تُحفظ بتاريخها ومصدرها؛ paidAmount يبقى مجموع المسدَّد (تعتمد عليه شاشات المتبقي)
       invoices: (dRec ? [dRec, ...(d.invoices || [])] : (d.invoices || [])).map(i => i.id === inv.id && v > 0 ? { ...i, paidAmount: Math.round(((i.paidAmount || 0) + v) * 100) / 100,
