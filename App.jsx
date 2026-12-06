@@ -4657,7 +4657,8 @@ const CLOSE_TASKS_DEF = [['cash', 'جرد الصناديق ومطابقة الن
 const closeListOn = (org) => !!(org && org.closeList && org.closeList.on);
 /* v56.104 (ت2 من مقارنة SAP/Odoo — قرار المالك: تنبيه فقط ولا منع للقفل): فحوص «السجل الفرعي = حساب الرقابة» عند الإقفال، معطّلة افتراضيًا org.subledgerChk.on.
    الموردون: رصيد 2101 في الأستاذ ⇄ مجموع كشوف الموردين؛ الأصول: رصيد 1701 ⇄ تكلفة الأصول القائمة في السجل. قراءة فقط — لا تغيّر قيدًا ولا رصيدًا، وتعرض الفرق بالهللة.
-   لم تُنفَّذ بعد: المخزون 1601 ⇄ تقييم المخزون (لا صيغة مطابقة معتمدة بعد). التنبيه لا يدخل شرط قفل الشهر (soft). */
+   v56.109: المخزون (1601 ومستودعاته 1601NN + 1609 في الطريق) ⇄ تقييم المخزون بالمتوسط المرجّح (stockByWh × itemAvgCosts) في **الجرد المستمر فقط** (perpetualFrom) — في الطريقة الدورية القيد نفسه مشتق من التقييم فلا معنى للمطابقة.
+   الكميات السالبة غير مشمولة في التقييم وتُذكر في النص. التنبيه لا يدخل شرط قفل الشهر (soft). */
 const subChkOn = (org) => !!(org && org.subledgerChk && org.subledgerChk.on);
 function subledgerChecks(A, org, ops, month) {
   const end = month + '-31', r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -4667,9 +4668,19 @@ function subledgerChecks(A, org, ops, month) {
   const apD = r2(apGl - apSub);
   const astReg = r2((org.assets || []).filter(a => a && String(a.buyDate || '') <= end && !(a.disposedDate && String(a.disposedDate) <= end)).reduce((s, a) => s + (Number(a.cost) || 0), 0));
   const astGl = gl('1701'), astD = r2(astGl - astReg);
-  return [
+  const out = [
     { k: 'apsub', ar: 'تنبيه: ذمم الموردين 2101 في الأستاذ (' + apGl + ') = مجموع كشوف الموردين (' + apSub + ')', n: Math.abs(apD) > 0.004 ? 1 : 0, amt: apD, soft: true },
     { k: 'astsub', ar: 'تنبيه: تكلفة الأصول 1701 في الأستاذ (' + astGl + ') = تكلفة الأصول القائمة في السجل (' + astReg + ')', n: Math.abs(astD) > 0.004 ? 1 : 0, amt: astD, soft: true }];
+  const perpFrom = String(((org.purchaseCfg || {}).perpetualFrom) || '').slice(0, 7);
+  if (perpFrom && month >= perpFrom) {   // v56.109: المخزون — الجرد المستمر فقط
+    const me = monthEnd(month), glS = r2((A.entries || []).filter(e => String(e.date || '') <= me).reduce((t, e) => t + (e.lines || []).filter(l => /^1601/.test(String(l.code)) || String(l.code) === '1609').reduce((a, l) => a + l.debit - l.credit, 0), 0));
+    const SB = stockByWh(org, ops, me), AV = itemAvgCosts(org, ops, me); let val = 0, neg = 0;
+    Object.values(SB.byWh || {}).forEach(m => Object.entries(m).forEach(([id, q]) => { const v = q * (AV[id] || 0); if (q > 0) val += v; else neg += v; }));
+    Object.entries(SB.transit || {}).forEach(([id, q]) => { val += q * (AV[id] || 0); });
+    val = r2(val); neg = r2(neg); const d = r2(glS - val);
+    out.push({ k: 'stksub', ar: 'تنبيه: المخزون (1601 ومستودعاته و1609) في الأستاذ (' + glS + ') = تقييمه بالمتوسط المرجّح (' + val + ')' + (neg < -0.004 ? ' — كميات سالبة بقيمة ' + neg + ' غير مشمولة' : ''), n: Math.abs(d) >= 0.01 ? 1 : 0, amt: d, soft: true });
+  }
+  return out;
 }
 function closeAutoChecks(A, ops, month, org) {
   const end = month + '-31', inM = (d) => String(d || '').slice(0, 7) === month; const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -4952,7 +4963,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.108';
+const APP_VER = 'v56.109';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
