@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
 import { cvLive, cvNeedsAppr, cvApprOpenFrom, cvApprove, jeOwner, canApproveJe } from '../../App.jsx';   // v56.32 اعتماد سندات الصرف (T9)   // v56.28 E4: قسم سند الصرف على حساب مصروف (توصية المجلس)
-import { cvLegacyBlock } from '../../App.jsx';   // v56.67 (قرار المجلس ب) منع السداد الجديد لفاتورة متأثرة بخلل السداد القديم
+import { cvLegacyBlock, payRunStale } from '../../App.jsx';   // v56.113: payRunStale = إعادة فحص متبقي فواتير المورد على أحدث نسخة   // v56.67 (قرار المجلس ب) منع السداد الجديد لفاتورة متأثرة بخلل السداد القديم
 import { whtNonRes, whtOkTypes, whtApply, whtAmtOf } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { rcmSupOf, rcmApply, rcmRate, whtSettleWarn } from '../../App.jsx';   // v56.51 الاحتساب العكسي وتحذير التسوية
 import { Receipt, Plus, Printer, Download, Check, Scale, X } from 'lucide-react';
@@ -95,7 +95,9 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
     if (cvNeedsAppr(org, v)) v = jeOwner(me) ? { ...v, status: 'posted', approvedBy: me.name, approvedAt: nowISO(), selfPosted: true } : { ...v, status: 'pending', byId: me.id || '' };   // v56.32 T9
     { const lb = cvLegacyBlock(ops, v); if (lb) return say(lb, 'no'); }   // v56.67 (ب)
     let no = '', lbErr = '';
-    const ok = await commit(d => { const lb = cvLegacyBlock(d, v); if (lb) { lbErr = lb; return d; } no = cvNextNo(d, f.kind); return applyCashVoucher(d, { ...v, no }, me); },
+    const ok = await commit(d => { const lb = cvLegacyBlock(d, v); if (lb) { lbErr = lb; return d; }
+      const st = v.party && v.party.t === 'sup' && (v.alloc || []).length ? payRunStale(d, v) : ''; if (st) { lbErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.113: إعادة فحص المتبقي على أحدث نسخة قبل الترحيل
+      no = cvNextNo(d, f.kind); return applyCashVoucher(d, { ...v, no }, me); },
       { actionType: 'create', targetType: 'cash_voucher', targetId: v.id, need: 'post', title: 'أصدر ' + CV_KIND[f.kind].ar, details: money(a) + (v.deptId ? ' · القسم: ' + ((deptList(org, true).find(d => d.id === v.deptId) || {}).name || (v.deptId === DEPT_SHARED ? 'مشترك' : v.deptId)) : '') + ' · ' + (f.kind === 'ov' ? v.supName + ' / ' + v.custName : f.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : party.name) });
     if (lbErr) return say(lbErr, 'no');
     if (ok === false) return;
