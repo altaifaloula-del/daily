@@ -46,13 +46,17 @@ test('الهوية: كل منشأة تتحقق بمفتاحها، ورمز من�
   assert.equal(await v('not-a-jwt'), null);
 });
 
-test('الطيف بلا FIREBASE_PROJECT_ID: يبقى السلوك القديم (مفتاح الطيف هو الحَكَم)', async () => {
+// v56.102 (D2-02): استُبدل اختبار «السلوك القديم» (كان يثبّت رجوعًا صامتًا إلى الطيف لأي مشروع) بتوقع Fail-Closed. التفاصيل الكاملة في tests/auth-failclosed.test.mjs
+test('الطيف بلا FIREBASE_PROJECT_ID وبلا حساب خدمة: لا رجوع صامت — يُرفض رمز الطيف والمجهول، وتبقى المنشأة المسجَّلة تعمل', async () => {
   const { FIREBASE_PROJECT_ID, ...env } = ENV; const T = loadTenants(env);
-  assert.equal(tenantForToken(T, tok('demo-prod', 'x')).id, 'default');
+  assert.equal(T.def.authProject, '', 'لا مشروع مصادقة موثوق');
+  assert.equal(tenantForToken(T, tok('demo-prod', 'x')), null, 'لا رجوع إلى الطيف');
   assert.equal(tenantForToken(T, tok('mithqal-client2', 'x')).id, 'client2');
   const v = createVerifier({ T, fetchImpl: fakeFetch });
-  assert.equal((await v(tok('demo-prod', 'a@example.sa'))).tenant, 'default');
-  assert.equal(await v(tok('evil-project', 'a@example.sa')), null, 'Google ترفض رمز مشروع آخر بمفتاح الطيف');
+  assert.equal(await v(tok('demo-prod', 'a@example.sa')), null, 'مدير الطيف مرفوض لغياب مشروع المصادقة');
+  assert.equal(await v(tok('evil-project', 'a@example.sa')), null);
+  assert.equal((await v(tok('mithqal-client2', 'b@c2.sa'))).tenant, 'client2', 'منشأة مسجَّلة لا تتأثر');
+  assert.match(T.errors.join(), /fail-closed/);
   assert.equal(tokenProject(tok('A_B', 'x')), '');
 });
 

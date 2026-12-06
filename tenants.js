@@ -16,12 +16,22 @@ const okEnvName = (v) => /^[A-Z][A-Z0-9_]{2,60}$/.test(v);
 function defSa(env) { try { const o = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT || ''); const p = clean(env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID);
   if (o && o.client_email && o.private_key && (!o.project_id || !p || o.project_id === p)) return { client_email: o.client_email, private_key: o.private_key, ...(okProject(clean(o.project_id)) ? { project_id: clean(o.project_id) } : {}) }; } catch { } return null; }
 
+// v56.102 (D2-02): معرّف المشروع المعلن داخل ملف حساب الخدمة (للكشف عن التعارض فقط — لا يُعتمد وحده)
+function saRawProject(env) { try { const o = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT || ''); const p = clean(o && o.project_id); return okProject(p) ? p : ''; } catch { return ''; } }
+
 export function loadTenants(env = process.env) {
   const def = { id: 'default', projectId: clean(env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID), apiKey: clean(env.FIREBASE_API_KEY || env.VITE_FIREBASE_API_KEY), zatcaKey: String(env.ZATCA_ENC_KEY || '').trim(), plan: 'enterprise', sa: defSa(env) };
   // v53.6: مشروع البيانات لأدوات حساب الخدمة (إدارة كلمات السر، موصل Claude) — من FIREBASE_PROJECT_ID وإلا من project_id داخل ملف حساب الخدمة.
   // لا يمس توجيه التحقق من الدخول (projectId): إضافة FIREBASE_PROJECT_ID لم تعد شرطًا، وخطؤها كان يرفض كل الأعضاء.
   def.dataProject = def.projectId || (def.sa && def.sa.project_id) || '';
   const list = [def], errors = [];
+  // v56.102 (D2-02) — Fail-Closed: مشروع المصادقة للمنشأة الرئيسية لا يوجد له رجوع صامت.
+  //  المصدر الوحيد: FIREBASE_PROJECT_ID / VITE_FIREBASE_PROJECT_ID. غيابه ⇒ لا مشروع مصادقة ⇒ يُرفض كل دخول للمنشأة الرئيسية.
+  const saRaw = saRawProject(env);
+  // قرار المالك: معرّف مشروع المصادقة صريح فقط (FIREBASE_PROJECT_ID) — لا استنتاج من حساب الخدمة.
+  def.authProject = def.projectId || '';
+  if (def.projectId && saRaw && def.projectId !== saRaw) errors.push('default: معرّف مشروع المصادقة يختلف عن مشروع حساب الخدمة — للتنبيه فقط؛ المصادقة تعتمد FIREBASE_PROJECT_ID');
+  if (!def.authProject && def.apiKey) errors.push('default: FIREBASE_PROJECT_ID غير مضبوط — الدخول مرفوض (fail-closed)');
   if (env.MQ_TENANTS_JSON) {
     let arr = [];
     try { arr = JSON.parse(env.MQ_TENANTS_JSON); if (!Array.isArray(arr)) throw new Error('not array'); } catch { errors.push('MQ_TENANTS_JSON غير صالح'); arr = []; }
@@ -29,7 +39,7 @@ export function loadTenants(env = process.env) {
       const id = clean(t && t.id), projectId = clean(t && t.projectId);
       if (!okId(id) || id === 'default') { errors.push('معرّف غير صالح: ' + id); continue; }
       if (!okProject(projectId)) { errors.push(id + ': مشروع غير صالح'); continue; }
-      if (list.some(x => x.id === id || (x.projectId && x.projectId === projectId))) { errors.push(id + ': مكرر'); continue; }
+      if (list.some(x => x.id === id || (x.projectId && x.projectId === projectId) || (x.authProject && x.authProject === projectId))) { errors.push(id + ': مكرر'); continue; }
       if (!okEnvName(t.apiKeyEnv || '')) { errors.push(id + ': اسم متغير المفتاح غير صالح'); continue; }
       const zatcaKey = okEnvName(t.zatcaKeyEnv || '') ? String(env[t.zatcaKeyEnv] || '').trim() : '';
       // v51.2 (S3): مفتاح تشفير الفوترة لا يُشارك بين المنشآت — يُرفض تكراره (يعمل المستأجر بلا فوترة حتى يُضبط مفتاحه)
@@ -42,8 +52,8 @@ export function loadTenants(env = process.env) {
       // v51.5 (S6): حساب خدمة تشغيلي اختياري للمنشأة (تغيير حالة الاشتراك من لوحة مِثقال) — اسم المتغير فقط في JSON
       let sa = null;
       if (okEnvName(t.saEnv || '')) { try { const o = JSON.parse(env[t.saEnv] || ''); if (o && o.client_email && o.private_key && (!o.project_id || o.project_id === projectId)) sa = { client_email: o.client_email, private_key: o.private_key }; else errors.push(id + ': حساب الخدمة لا يطابق المشروع'); } catch { errors.push(id + ': ' + t.saEnv + ' غير صالح'); } }
-      list.push({ id, projectId, apiKey: clean(env[t.apiKeyEnv]), zatcaKey: dupKey ? '' : zatcaKey, plan, sa });
+      list.push({ id, projectId, authProject: projectId, apiKey: clean(env[t.apiKeyEnv]), zatcaKey: dupKey ? '' : zatcaKey, plan, sa });
     }
   }
-  return { list, errors, byProject: (p) => list.find(t => t.projectId && t.projectId === p) || null, byId: (id) => list.find(t => t.id === id) || null, def };
+  return { list, errors, byProject: (p) => list.find(t => t.authProject && t.authProject === p) || null, byId: (id) => list.find(t => t.id === id) || null, def };
 }
