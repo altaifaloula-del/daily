@@ -70,5 +70,7 @@ export default {
 "جدولة تاريخ عكس لقيد مرحَّل؛ يُنشأ القيد العكسي بزر المحاسب بانتظار الاعتماد دائمًا ولا يُرحَّل تلقائيًا.": "Schedule a reversal date for a posted entry; the reversing entry is created by the accountant with a button, always awaiting approval, and is never posted automatically.",
 "جولة سداد الموردين": "Supplier payment run",
 "اقتراح بالفواتير المستحقة حتى تاريخ، وإنشاء سندات صرف بانتظار الاعتماد دائمًا (لا أثر قبل اعتماد غير المنشئ). بلا ملف بنكي.": "A proposal of invoices due up to a date, creating payment vouchers that always await approval (no effect before approval by someone other than the creator). No bank file.",
+"قواعد اقتراح حساب سطر الكشف": "Statement line suggestion rules",
+"قواعد يعرّفها المحاسب (نص في البيان + الاتجاه ← حساب مقابل) تقترح الحساب في المطابقة البنكية؛ تقترح ولا ترحّل والقيد يمر بالاعتماد.": "Rules defined by the accountant (text in the description + direction → counter account) that suggest the account in bank reconciliation; they only suggest, never post, and the entry still goes through approval.",
 "من إعدادات التطبيق": "from App settings",
 };

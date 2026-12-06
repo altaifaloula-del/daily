@@ -8,6 +8,7 @@ import { Suppliers } from '../inv/Suppliers.jsx';   // v44.0 «مستلم لم �
 import { DeptCard } from './DeptCard.jsx';   // v56.27 E4
 import { EclCard } from './EclCard.jsx';   // v56.40 الدفعة 7 (E6)
 import { BudgetV } from './BudgetV.jsx';
+import { StmtRules } from './StmtRules.jsx';   // v56.108 ت6
 import { Cheques } from './Cheques.jsx';   // v56.102   // v56.41 الدفعة 6 (E5)
 import { VatRateField } from './VatRateField.jsx';   // v56.85
 import { PrepaidCard } from './PrepaidCard.jsx';   // v56.41 الدفعة 6 (T4)
@@ -21,7 +22,7 @@ import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.
 import { impOn } from '../../App.jsx';
 import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
-import { autoRevOn, revSchedOk, revDueList, revApply, apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
+import { stmtRulesOn, stmtRuleMatch, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
 import { OdooBar , ctlBarOn, SecPager, recurApply, canEditRec, dtLocal, yearEndNext } from '../../App.jsx';
@@ -786,7 +787,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const M = stFullMatch(A.entries, stLines(), stMonth, brAcc);   // v56.61 (BANK-H-07) المنطق نفسه في المحرك
     if (stmtLinkOn(org)) { const K = stmtKeys(stLines(), brAcc); M.bankUn.forEach(x => { const je = stmtLinked(ops.journalManual, K[x.i]); if (je) x.linked = je.status === 'pending' ? 'قيد بانتظار الاعتماد' : 'مقيَّد بقيد'; }); }   // v56.102 ت1
     setFullM(M);
-    const sug = {}; M.bankUn.forEach(x => { sug[x.i] = suggestAcc(x); }); setFixAcc(sug);
+    const sug = {}; M.bankUn.forEach(x => { sug[x.i] = (stmtRulesOn(org) && stmtRuleMatch(org.stmtRules, x)) || suggestAcc(x); }); setFixAcc(sug);   // v56.108 ت6: قواعد المحاسب أولًا ثم الاقتراح القديم
   };
   const accOpts = A.accounts.filter(a => a.code !== brAcc && !a.cash && a.kind !== 'equity');
   const suggestAcc = (x) => { const t = String(x.desc || ''); const find = (re) => (A.accounts.find(a => re.test(a.name || '')) || {}).code;
@@ -3705,6 +3706,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       {view === 'mizan' && viewOK('mizan') && <MizanMerge org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} A={A} />}
       {view === 'bank' && (
         <div className="grid" style={{ gap: 12 }}>
+          {stmtRulesOn(org) && canPost && <StmtRules org={org} accs={accOpts} commitOrg={commitOrg} say={say} />}
           {brBanks.length > 0 && (
             <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <span className="lbl" style={{ margin: 0 }}>البنك محل التسوية:</span>
