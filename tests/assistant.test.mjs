@@ -27,7 +27,7 @@ test('تنظيف رد المساعد: حقول وحدود ثابتة، ورد ن
 test('إعدادات التواصل: افتراضيات، الإرسال دائمًا غير مفعّل، والقوالب والمتغيرات وأجزاء SMS وساعات الهدوء', () => {
   const c = E.commsCfgOf({});
   assert.equal(c.provider, ''); assert.equal(c.sendingEnabled, false); assert.equal(c.quietFrom, '22:00'); assert.equal(c.maxPerMonth, 4);
-  const c2 = E.commsCfgOf({ mkt: { comms: { provider: 'hack', sendingEnabled: true, quietFrom: '25:99', senderName: 'AlTaifRestaurant', maxPerMonth: 99 } } });
+  const c2 = E.commsCfgOf({ mkt: { comms: { provider: 'hack', sendingEnabled: true, quietFrom: '25:99', senderName: 'TestRestaurantCo', maxPerMonth: 99 } } });
   assert.equal(c2.provider, ''); assert.equal(c2.sendingEnabled, false); assert.equal(c2.quietFrom, '22:00'); assert.equal(c2.senderName.length, 11); assert.equal(c2.maxPerMonth, 30);
   assert.deepEqual(E.commsRender('أهلًا {name}، رصيدك {points} نقطة {x}', { name: 'سارة', points: 120 }), { text: 'أهلًا سارة، رصيدك 120 نقطة {x}', unknown: ['x'] });
   assert.equal(E.commsTplErr({ name: 'ت', ch: 'sms', body: 'مرحبا {foo}' }), 'متغير غير معروف: {foo}');
