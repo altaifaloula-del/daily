@@ -1,4 +1,4 @@
-/** v56.107 (ت4) — جولة سداد الموردين: معطّلة افتراضيًا، الاقتراح بالمستحق، خصم المعلّق، سندات pending دائمًا بلا أثر، واستثناء غير المقيم. */
+/** v56.107 (ت4) — جولة سداد الموردين: معطّلة افتراضيًا، الاقتراح بالمستحق، خصم المعلّق، سندات تتبع قاعدة سند الصرف اليدوي (v56.111: مالك ⇒ مباشرة، غيره ⇒ معلّق)، واستثناء غير المقيم. */
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';
@@ -30,19 +30,60 @@ test('ما بانتظار الاعتماد يُخصم من الاقتراح (ل�
   const P = E.payRunPropose(org(), ops, '2026-03-31'); assert.equal(P.rows.find(r => r.name === 'أ').total, 600);
 });
 
-test('الإنشاء: سندات pending دائمًا (حتى لمالك)، بتوزيع على الفواتير، وبلا ترحيل ولا أثر', () => {
-  const ops = { invoices: inv, cashVouchers: [] }; const o = org(); const P = E.payRunPropose(o, ops, '2026-03-31');
-  const R = E.payRunMake(o, ops, { id: 'o1', name: 'المالك', role: 'owner' }, picksOf(P), O());
-  assert.deepEqual(R.errs, []); assert.equal(R.vouchers.length, 3);
-  const v = R.vouchers.find(x => x.party.name === 'أ');
+const OWN = { id: 'o1', name: 'المالك', role: 'system_admin' }, APPR = { cvAppr: { ranges: [{ from: '2026-01-01' }] } };
+test('الإنشاء (v56.111): حيث يلزم اعتماد السند — المالك يُرحَّل سنده مباشرة (selfPosted) وغيره بانتظار الاعتماد بلا أثر؛ بتوزيع على الفواتير', () => {
+  const ops = { invoices: inv, cashVouchers: [] }; const o = org(APPR); const P = E.payRunPropose(o, ops, '2026-03-31');
+  const RA = E.payRunMake(o, ops, me, picksOf(P), O()); assert.deepEqual(RA.errs, []); assert.equal(RA.vouchers.length, 3);
+  const v = RA.vouchers.find(x => x.party.name === 'أ');
   assert.equal(v.status, 'pending'); assert.equal(v.kind, 'pv'); assert.equal(v.amount, 1000); assert.equal(v.fund, '1201'); assert.equal(v.pm, 'bank_transfer'); assert.equal(v.payRun, 'pr-1'); assert.deepEqual(v.alloc, [{ id: 'i1', no: 'A-1', amount: 1000 }]);
-  assert.equal(v.approvedBy, undefined);
+  assert.equal(v.approvedBy, undefined); assert.equal(v.selfPosted, undefined);
   assert.equal(E.payRunMake(o, ops, me, picksOf(P), O({ pm: 'cash' })).vouchers[0].fund, '1101');
-  // التطبيق بالمسار القائم لا يغيّر الفواتير ولا الدفاتر (معلّق)
-  let d = ops; R.vouchers.forEach(x => { d = E.applyCashVoucher(d, { ...x, no: E.cvNextNo(d, 'pv') }, me); });
-  assert.equal(d.cashVouchers.length, 3); assert.deepEqual(d.invoices, ops.invoices, 'الفواتير كما هي');
-  assert.equal(JSON.stringify(E.buildAccounting(o, d).entries), JSON.stringify(E.buildAccounting(o, ops).entries), 'لا قيد ولا أثر قبل الاعتماد');
+  let d = ops; RA.vouchers.forEach(x => { d = E.applyCashVoucher(d, { ...x, no: E.cvNextNo(d, 'pv') }, me); });
+  assert.equal(d.cashVouchers.length, 3); assert.deepEqual(d.invoices, ops.invoices, 'المعلَّق: الفواتير كما هي');
+  assert.equal(JSON.stringify(E.buildAccounting(o, d).entries), JSON.stringify(E.buildAccounting(o, ops).entries), 'المعلَّق: لا قيد ولا أثر');
   assert.equal(E.payRunPropose(o, d, '2026-03-31').rows.length, 0, 'لا اقتراح مزدوج بعد إنشاء السندات');
+  const RO = E.payRunMake(o, ops, OWN, picksOf(P), O()); assert.equal(RO.vouchers.length, 3);
+  RO.vouchers.forEach(x => { assert.equal(x.status, 'posted'); assert.equal(x.approvedBy, 'المالك'); assert.equal(x.approvedAt, '2026-03-31T09:00:00Z'); assert.equal(x.selfPosted, true); });
+});
+
+test('الترحيل المباشر (v56.111): أثره الفعلي — الفواتير تُسدَّد بالتوزيع، وقيد الدفاتر يخرج من البنك، ولا اقتراح مزدوج بعدها', () => {
+  const ops = { invoices: inv, cashVouchers: [] }; const o = org(APPR); const P = E.payRunPropose(o, ops, '2026-03-31');
+  const R = E.payRunMake(o, ops, OWN, picksOf(P), O()); let d = ops; R.vouchers.forEach(x => { d = E.applyCashVoucher(d, { ...x, no: E.cvNextNo(d, 'pv') }, OWN); });
+  assert.notDeepEqual(d.invoices, ops.invoices, 'الفواتير تغيّرت (سُدِّدت)');
+  const paid = (i) => i.payments.reduce((t, p) => t + p.amount, 0);
+  assert.equal(paid(d.invoices.find(i => i.id === 'i1')), 1150, 'أ: 150 سابقة + 1000 = السداد الكامل لـA-1'); assert.equal(paid(d.invoices.find(i => i.id === 'i3')), 690); assert.equal(paid(d.invoices.find(i => i.id === 'i4')), 575);
+  assert.ok(d.invoices.find(i => i.id === 'i1').payments.some(p => p.cv && p.amount === 1000 && p.fund === '1201'), 'الدفعة مربوطة برقم السند');
+  const bank = (x) => E.buildAccounting(o, x).entries.reduce((t, e) => t + (e.lines || []).filter(l => l.code === '1201').reduce((a, l) => a + l.debit - l.credit, 0), 0);
+  assert.equal(Math.round((bank(d) - bank(ops)) * 100) / 100, -2265, 'خرج 2265 من البنك (1000 + 690 + 575 لثلاثة موردين)'); assert.equal(E.payRunPropose(o, d, '2026-03-31').rows.length, 0);
+});
+
+test('حيث لا يلزم اعتماد (بلا cvAppr): تُرحَّل كالسند اليدوي لأي مستخدم، بلا حقول اعتماد', () => {
+  const ops = { invoices: inv, cashVouchers: [] }; const o = org(); const P = E.payRunPropose(o, ops, '2026-03-31');
+  const R = E.payRunMake(o, ops, me, picksOf(P), O()); R.vouchers.forEach(x => { assert.equal(x.status, undefined); assert.equal(x.approvedBy, undefined); });
+  let d = ops; R.vouchers.forEach(x => { d = E.applyCashVoucher(d, { ...x, no: E.cvNextNo(d, 'pv') }, me); });
+  assert.equal(d.invoices.find(i => i.id === 'i1').payments.reduce((t, p) => t + p.amount, 0), 1150);
+});
+
+test('التزامن (مراجعة مستقلة): جولتان من النسخة نفسها — الثانية تُرفض بإعادة الفحص على أحدث نسخة فلا سداد زائد ولا خروج نقد مضاعف', () => {
+  const ops = { invoices: inv, cashVouchers: [] }; const o = org(APPR); const P = E.payRunPropose(o, ops, '2026-03-31');
+  const R1 = E.payRunMake(o, ops, OWN, picksOf(P), O()), R2 = E.payRunMake(o, ops, OWN, picksOf(P), O({ runId: 'pr-2' }));   // الشاشتان قرأتا النسخة نفسها
+  const run = (d, R) => { let x = d, made = 0; R.vouchers.forEach(v => { const lb = E.cvLegacyBlock(x, v) || E.payRunStale(x, v); if (lb) return; x = E.applyCashVoucher(x, { ...v, no: E.cvNextNo(x, 'pv') }, OWN); made++; }); return { x, made }; };
+  const a = run(ops, R1); assert.equal(a.made, 3);
+  const b = run(a.x, R2); assert.equal(b.made, 0, 'الجولة الثانية: كلها تُتخطّى'); assert.deepEqual(b.x.invoices, a.x.invoices);
+  const paid = (i) => i.payments.reduce((t, p) => t + p.amount, 0);
+  assert.equal(paid(b.x.invoices.find(i => i.id === 'i1')), 1150, 'لا سداد زائد');
+  assert.equal(E.payRunStale(ops, R1.vouchers[0]), '', 'النسخة الأصلية سليمة');
+  assert.match(E.payRunStale(a.x, R2.vouchers.find(v => v.party.name === 'أ')), /تغيّر متبقي|لم تعد قائمة/);
+  // سداد يدوي جزئي بين الشاشتين: يُرفض ما يتجاوز المتبقي الجديد
+  const manual = E.applyCashVoucher(ops, { id: 'mv1', kind: 'pv', date: '2026-03-20', amount: 600, fund: '1201', pm: 'bank_transfer', party: { t: 'sup', key: R1.vouchers.find(v => v.party.name === 'أ').party.key, name: 'أ' }, alloc: [{ id: 'i1', no: 'A-1', amount: 600 }], by: 'م', byId: 'u9', at: '2026-03-20T09:00:00Z', no: 'PV-X' }, OWN);
+  assert.match(E.payRunStale(manual, R1.vouchers.find(v => v.party.name === 'أ')), /تغيّر متبقي/);
+});
+
+test('المالك: فترة مقفلة أو تاريخ قبل بداية الاعتماد يُرفضان قبل أي ترحيل مباشر', () => {
+  const ops = { invoices: inv, cashVouchers: [] }; const o = org(APPR); const P = E.payRunPropose(o, ops, '2026-03-31');
+  assert.match(E.payRunMake({ ...o, periodLocks: { lockedThrough: '2026-03' } }, ops, OWN, picksOf(P), O()).errs[0], /مقفل|الإقفال|مغلق/);
+  const o2 = org({ cvAppr: { ranges: [{ from: '2026-04-01' }] } });
+  assert.match(E.payRunMake(o2, ops, OWN, picksOf(P), O()).errs[0], /يسبق بداية اعتماد/);
 });
 
 test('الرفض: مبلغ فوق المتبقي، فاتورة لغير المقيم المستثنى، فترة مقفلة، تاريخ سيئ، طريقة غير مسموحة', () => {
