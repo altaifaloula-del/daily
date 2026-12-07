@@ -5199,7 +5199,7 @@ function PlatformApp() {
   const [tabHist, setTabHist] = useState([]); const tabPrev = useRef('home'), tabViaBack = useRef(false);
   useEffect(() => { if (tabPrev.current !== tab) { const from = tabPrev.current; if (!tabViaBack.current) setTabHist(h => [...h, from].slice(-30)); tabViaBack.current = false; tabPrev.current = tab; } }, [tab]);
   // v56.122: حفظ التطبيق المفتوح لاستعادته بعد تحديث الصفحة — مع المفتاح فقط (غير ذلك يمسح أي أثر قديم)؛ لا شيء في قاعدة البيانات
-  useEffect(() => { try { if (!me) return; if (keepTabOn(org)) saveTab(window.sessionStorage, me.id, tab); else clearTab(window.sessionStorage, me.id); } catch { } }, [tab, me, org && org.uiCfg]);
+  useEffect(() => { try { if (!me || !org) return; if (keepTabOn(org)) saveTab(window.sessionStorage, me.id, tab); else clearTab(window.sessionStorage, me.id); } catch { } }, [tab, me, org && org.uiCfg]);
   const goBackTab = () => { const h = [...tabHist]; while (h.length) { const t = h.pop(); if (t && t !== tab) { tabViaBack.current = true; setTabHist(h); setTab(t); return; } } setTabHist([]); };
   const [acctIntent, setAcctIntent] = useState(null);          // فتح المحاسبة على شاشة محددة من مركز التطبيقات
   const openAcctView = useCallback((v) => setAcctIntent({ v, ts: Date.now() }), []);

@@ -51,7 +51,7 @@ test('حراسة المصدر: الإقلاع يستعيد، الدخول الي
   assert.match(A, /import \{ keepTabOn, saveTab, readTab, clearTab \} from '\.\/tab-keep\.js'/);
   assert.match(A, /if \(keepTabOn\(o2\)\) t0 = readTab\(window\.sessionStorage, uu\.id\) \|\| 'home'[\s\S]{0,40}setMe\(uu\); setTab\(t0\)/, 'الإقلاع بجلسة قائمة يقرأ التبويب المحفوظ');
   assert.match(A, /if \(u\) \{\s*setMe\(u\); setTab\('home'\);/, 'الدخول اليدوي (finishFb) يبقى من الرئيسية');
-  assert.match(A, /if \(keepTabOn\(org\)\) saveTab\(window\.sessionStorage, me\.id, tab\); else clearTab\(window\.sessionStorage, me\.id\)/, 'الحفظ مع المفتاح فقط ومسح الأثر بدونه');
+  assert.match(A, /if \(!me \|\| !org\) return; if \(keepTabOn\(org\)\) saveTab\(window\.sessionStorage, me\.id, tab\); else clearTab\(window\.sessionStorage, me\.id\)/, 'الحفظ مع المفتاح فقط ومسح الأثر بدونه، ولا مسح قبل تحميل المنشأة (!org)');
   assert.match(A, /if \(me\) clearTab\(window\.sessionStorage, me\.id\)/, 'الخروج الصريح يمسح');
   assert.match(A, /uiCfg: uiCfgDir\(org\)/, 'المفتاح يصل أجهزة الفروع بالطريقة نفسها');
   const S = fs.readFileSync(new URL('../mods/admin/AppSettings.jsx', import.meta.url), 'utf8');
