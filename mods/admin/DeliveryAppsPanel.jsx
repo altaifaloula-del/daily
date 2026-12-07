@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Plus, Truck, Trash2 } from 'lucide-react';
 import { APPS, Field, uid } from '../../App.jsx';
 import { appsFrozen, freezeAppCodes, nextAppCode, appAccCode } from '../../delivery-core.js';   // v56.120 أكواد ذمم ثابتة (اختياري بزر)
+import { TX } from '../../i18n';   // ترجمة رسالة التأكيد (خارج الصفحة فلا تلتقطها ترجمة الواجهة)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
@@ -33,6 +34,8 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
   };
 
   const freezeCodes = async () => {
+    // v56.121 (مراجعة التصميم، قرار المالك 2026-12-07): التثبيت نهائي من الواجهة — تأكيد صريح قبل الحفظ
+    if (!window.confirm(TX('تثبيت أكواد الذمم؟\nسيُحفظ كود كل تطبيق كما هو الآن، ولا يتغير أي رقم أو رصيد. لا يمكن إلغاء التثبيت من هذه الشاشة.'))) return;
     await commitOrg(d => ({ ...d, deliveryApps: freezeAppCodes(d.deliveryApps || APPS) }), {
       actionType: 'update', targetType: 'delivery_app', targetId: 'codes', title: 'ثبّت أكواد ذمم تطبيقات التوصيل', details: 'لا تغيير في أي كود فعّال حاليًا'
     });

@@ -15,22 +15,23 @@ const bases = { before: await mk(BEFORE, 'before'), after: await mk(AFTER, 'afte
 const browser = await chromium.launch(); const report = [];
 const VPS = { m390: { width: 390, height: 844 }, d1440: { width: 1440, height: 900 } };
 for (const ver of ['before', 'after']) for (const lang of ['ar', 'en']) for (const theme of ['light', 'dark']) for (const [vn, vp] of Object.entries(VPS))
-  for (const state of ver === 'before' ? ['legacy'] : ['legacy', 'frozen']) {
+  for (const state of ver === 'before' ? ['legacy'] : ['legacy', 'frozen', 'cancel']) {
     const tag = `${ver}-${state}-${vn}-${lang}-${theme}`;
     const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, locale: lang === 'en' ? 'en-US' : 'ar-SA', timezoneId: 'Asia/Riyadh' });
     if (lang === 'en') await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
-    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); const dialogs = []; p.on('dialog', d => { dialogs.push(d.message()); d.accept().catch(() => { }); });
     await p.route(/fonts\.googleapis|fonts\.gstatic/, x => x.abort());
     await p.goto(bases[ver] + 'live/Admin/admin' + (theme === 'dark' ? '&dark' : '')); await p.waitForTimeout(900);
     await p.waitForFunction(() => !document.querySelector('.mod-loading'), null, { timeout: 15000 }).catch(() => { });
     await p.locator('button.btn.sm').filter({ hasText: /تطبيقات التوصيل|Delivery apps|Delivery/ }).first().click(); await p.waitForTimeout(700);
+    if (state === 'cancel') { p.removeAllListeners('dialog'); p.on('dialog', d => { dialogs.push('CANCEL: ' + d.message()); d.dismiss().catch(() => { }); }); await p.locator('button').filter({ hasText: /تثبيت أكواد الذمم|Lock receivable codes/ }).first().click(); await p.waitForTimeout(600); }
     if (state === 'frozen') { await p.locator('button').filter({ hasText: /تثبيت أكواد الذمم|Fix|Lock/ }).first().click(); await p.waitForTimeout(600); }
     const info = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
       codes: (document.body.textContent.match(/13[0-7]\d/g) || []).slice(0, 12),
       frozenNote: !!document.body.textContent.match(/أكواد الذمم ثابتة|Receivable codes are locked/), btn: !!document.body.textContent.match(/تثبيت أكواد الذمم|Lock receivable codes/),
       accs: (window.curOrg.deliveryApps || []).map(a => a.acc || '').join(',') }));
     await p.screenshot({ path: path.join(OUT, tag + '.png'), fullPage: true });
-    report.push({ tag, errs, hScroll: info.sw > info.cw, ...info }); await ctx.close();
+    report.push({ tag, errs, dialogs, hScroll: info.sw > info.cw, ...info }); await ctx.close();
   }
 fs.writeFileSync(path.join(OUT, 'capture-report.json'), JSON.stringify(report, null, 1)); await browser.close();
-console.log(report.map(r => `${r.tag}: errs=${r.errs.length} hScroll=${r.hScroll} btn=${r.btn} frozenNote=${r.frozenNote} codes=[${r.codes.join(' ')}] accs=${r.accs}`).join('\n')); process.exit(0);
+console.log(report.map(r => `${r.tag}: errs=${r.errs.length} dialogs=${r.dialogs.length} hScroll=${r.hScroll} btn=${r.btn} frozenNote=${r.frozenNote} codes=[${r.codes.join(' ')}] accs=${r.accs}`).join('\n')); process.exit(0);

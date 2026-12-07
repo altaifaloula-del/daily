@@ -2,6 +2,7 @@
  {
   "tag": "before-legacy-m390-ar-light",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -13,6 +14,7 @@
  {
   "tag": "before-legacy-d1440-ar-light",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -24,6 +26,7 @@
  {
   "tag": "before-legacy-m390-ar-dark",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -35,6 +38,7 @@
  {
   "tag": "before-legacy-d1440-ar-dark",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -46,6 +50,7 @@
  {
   "tag": "before-legacy-m390-en-light",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -57,6 +62,7 @@
  {
   "tag": "before-legacy-d1440-en-light",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -68,6 +74,7 @@
  {
   "tag": "before-legacy-m390-en-dark",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -79,6 +86,7 @@
  {
   "tag": "before-legacy-d1440-en-dark",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -90,6 +98,7 @@
  {
   "tag": "after-legacy-m390-ar-light",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -113,6 +122,9 @@
  {
   "tag": "after-frozen-m390-ar-light",
   "errs": [],
+  "dialogs": [
+   "تثبيت أكواد الذمم؟\nسيُحفظ كود كل تطبيق كما هو الآن، ولا يتغير أي رقم أو رصيد. لا يمكن إلغاء التثبيت من هذه الشاشة."
+  ],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -134,8 +146,35 @@
   "accs": "1301,1302,1303,1304,1305,1306,1307,1308,1309,1310,1311"
  },
  {
+  "tag": "after-cancel-m390-ar-light",
+  "errs": [],
+  "dialogs": [
+   "CANCEL: تثبيت أكواد الذمم؟\nسيُحفظ كود كل تطبيق كما هو الآن، ولا يتغير أي رقم أو رصيد. لا يمكن إلغاء التثبيت من هذه الشاشة."
+  ],
+  "hScroll": false,
+  "sw": 390,
+  "cw": 390,
+  "codes": [
+   "1301",
+   "1302",
+   "1303",
+   "1304",
+   "1305",
+   "1306",
+   "1307",
+   "1308",
+   "1309",
+   "1310",
+   "1311"
+  ],
+  "frozenNote": false,
+  "btn": true,
+  "accs": ",,,,,,,,,,"
+ },
+ {
   "tag": "after-legacy-d1440-ar-light",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -159,6 +198,9 @@
  {
   "tag": "after-frozen-d1440-ar-light",
   "errs": [],
+  "dialogs": [
+   "تثبيت أكواد الذمم؟\nسيُحفظ كود كل تطبيق كما هو الآن، ولا يتغير أي رقم أو رصيد. لا يمكن إلغاء التثبيت من هذه الشاشة."
+  ],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -180,8 +222,35 @@
   "accs": "1301,1302,1303,1304,1305,1306,1307,1308,1309,1310,1311"
  },
  {
+  "tag": "after-cancel-d1440-ar-light",
+  "errs": [],
+  "dialogs": [
+   "CANCEL: تثبيت أكواد الذمم؟\nسيُحفظ كود كل تطبيق كما هو الآن، ولا يتغير أي رقم أو رصيد. لا يمكن إلغاء التثبيت من هذه الشاشة."
+  ],
+  "hScroll": false,
+  "sw": 1440,
+  "cw": 1440,
+  "codes": [
+   "1301",
+   "1302",
+   "1303",
+   "1304",
+   "1305",
+   "1306",
+   "1307",
+   "1308",
+   "1309",
+   "1310",
+   "1311"
+  ],
+  "frozenNote": false,
+  "btn": true,
+  "accs": ",,,,,,,,,,"
+ },
+ {
   "tag": "after-legacy-m390-ar-dark",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -205,6 +274,9 @@
  {
   "tag": "after-frozen-m390-ar-dark",
   "errs": [],
+  "dialogs": [
+   "تثبيت أكواد الذمم؟\nسيُحفظ كود كل تطبيق كما هو الآن، ولا يتغير أي رقم أو رصيد. لا يمكن إلغاء التثبيت من هذه الشاشة."
+  ],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -226,8 +298,35 @@
   "accs": "1301,1302,1303,1304,1305,1306,1307,1308,1309,1310,1311"
  },
  {
+  "tag": "after-cancel-m390-ar-dark",
+  "errs": [],
+  "dialogs": [
+   "CANCEL: تثبيت أكواد الذمم؟\nسيُحفظ كود كل تطبيق كما هو الآن، ولا يتغير أي رقم أو رصيد. لا يمكن إلغاء التثبيت من هذه الشاشة."
+  ],
+  "hScroll": false,
+  "sw": 390,
+  "cw": 390,
+  "codes": [
+   "1301",
+   "1302",
+   "1303",
+   "1304",
+   "1305",
+   "1306",
+   "1307",
+   "1308",
+   "1309",
+   "1310",
+   "1311"
+  ],
+  "frozenNote": false,
+  "btn": true,
+  "accs": ",,,,,,,,,,"
+ },
+ {
   "tag": "after-legacy-d1440-ar-dark",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -251,6 +350,9 @@
  {
   "tag": "after-frozen-d1440-ar-dark",
   "errs": [],
+  "dialogs": [
+   "تثبيت أكواد الذمم؟\nسيُحفظ كود كل تطبيق كما هو الآن، ولا يتغير أي رقم أو رصيد. لا يمكن إلغاء التثبيت من هذه الشاشة."
+  ],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -272,8 +374,35 @@
   "accs": "1301,1302,1303,1304,1305,1306,1307,1308,1309,1310,1311"
  },
  {
+  "tag": "after-cancel-d1440-ar-dark",
+  "errs": [],
+  "dialogs": [
+   "CANCEL: تثبيت أكواد الذمم؟\nسيُحفظ كود كل تطبيق كما هو الآن، ولا يتغير أي رقم أو رصيد. لا يمكن إلغاء التثبيت من هذه الشاشة."
+  ],
+  "hScroll": false,
+  "sw": 1440,
+  "cw": 1440,
+  "codes": [
+   "1301",
+   "1302",
+   "1303",
+   "1304",
+   "1305",
+   "1306",
+   "1307",
+   "1308",
+   "1309",
+   "1310",
+   "1311"
+  ],
+  "frozenNote": false,
+  "btn": true,
+  "accs": ",,,,,,,,,,"
+ },
+ {
   "tag": "after-legacy-m390-en-light",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -297,6 +426,9 @@
  {
   "tag": "after-frozen-m390-en-light",
   "errs": [],
+  "dialogs": [
+   "Lock receivable codes?\nEach app's code is saved as it is now; no amount or balance changes. Locking can't be undone from this screen."
+  ],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -318,8 +450,35 @@
   "accs": "1301,1302,1303,1304,1305,1306,1307,1308,1309,1310,1311"
  },
  {
+  "tag": "after-cancel-m390-en-light",
+  "errs": [],
+  "dialogs": [
+   "CANCEL: Lock receivable codes?\nEach app's code is saved as it is now; no amount or balance changes. Locking can't be undone from this screen."
+  ],
+  "hScroll": false,
+  "sw": 390,
+  "cw": 390,
+  "codes": [
+   "1301",
+   "1302",
+   "1303",
+   "1304",
+   "1305",
+   "1306",
+   "1307",
+   "1308",
+   "1309",
+   "1310",
+   "1311"
+  ],
+  "frozenNote": false,
+  "btn": true,
+  "accs": ",,,,,,,,,,"
+ },
+ {
   "tag": "after-legacy-d1440-en-light",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -343,6 +502,9 @@
  {
   "tag": "after-frozen-d1440-en-light",
   "errs": [],
+  "dialogs": [
+   "Lock receivable codes?\nEach app's code is saved as it is now; no amount or balance changes. Locking can't be undone from this screen."
+  ],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -364,8 +526,35 @@
   "accs": "1301,1302,1303,1304,1305,1306,1307,1308,1309,1310,1311"
  },
  {
+  "tag": "after-cancel-d1440-en-light",
+  "errs": [],
+  "dialogs": [
+   "CANCEL: Lock receivable codes?\nEach app's code is saved as it is now; no amount or balance changes. Locking can't be undone from this screen."
+  ],
+  "hScroll": false,
+  "sw": 1440,
+  "cw": 1440,
+  "codes": [
+   "1301",
+   "1302",
+   "1303",
+   "1304",
+   "1305",
+   "1306",
+   "1307",
+   "1308",
+   "1309",
+   "1310",
+   "1311"
+  ],
+  "frozenNote": false,
+  "btn": true,
+  "accs": ",,,,,,,,,,"
+ },
+ {
   "tag": "after-legacy-m390-en-dark",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -389,6 +578,9 @@
  {
   "tag": "after-frozen-m390-en-dark",
   "errs": [],
+  "dialogs": [
+   "Lock receivable codes?\nEach app's code is saved as it is now; no amount or balance changes. Locking can't be undone from this screen."
+  ],
   "hScroll": false,
   "sw": 390,
   "cw": 390,
@@ -410,8 +602,35 @@
   "accs": "1301,1302,1303,1304,1305,1306,1307,1308,1309,1310,1311"
  },
  {
+  "tag": "after-cancel-m390-en-dark",
+  "errs": [],
+  "dialogs": [
+   "CANCEL: Lock receivable codes?\nEach app's code is saved as it is now; no amount or balance changes. Locking can't be undone from this screen."
+  ],
+  "hScroll": false,
+  "sw": 390,
+  "cw": 390,
+  "codes": [
+   "1301",
+   "1302",
+   "1303",
+   "1304",
+   "1305",
+   "1306",
+   "1307",
+   "1308",
+   "1309",
+   "1310",
+   "1311"
+  ],
+  "frozenNote": false,
+  "btn": true,
+  "accs": ",,,,,,,,,,"
+ },
+ {
   "tag": "after-legacy-d1440-en-dark",
   "errs": [],
+  "dialogs": [],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -435,6 +654,9 @@
  {
   "tag": "after-frozen-d1440-en-dark",
   "errs": [],
+  "dialogs": [
+   "Lock receivable codes?\nEach app's code is saved as it is now; no amount or balance changes. Locking can't be undone from this screen."
+  ],
   "hScroll": false,
   "sw": 1440,
   "cw": 1440,
@@ -454,5 +676,31 @@
   "frozenNote": true,
   "btn": false,
   "accs": "1301,1302,1303,1304,1305,1306,1307,1308,1309,1310,1311"
+ },
+ {
+  "tag": "after-cancel-d1440-en-dark",
+  "errs": [],
+  "dialogs": [
+   "CANCEL: Lock receivable codes?\nEach app's code is saved as it is now; no amount or balance changes. Locking can't be undone from this screen."
+  ],
+  "hScroll": false,
+  "sw": 1440,
+  "cw": 1440,
+  "codes": [
+   "1301",
+   "1302",
+   "1303",
+   "1304",
+   "1305",
+   "1306",
+   "1307",
+   "1308",
+   "1309",
+   "1310",
+   "1311"
+  ],
+  "frozenNote": false,
+  "btn": true,
+  "accs": ",,,,,,,,,,"
  }
 ]
