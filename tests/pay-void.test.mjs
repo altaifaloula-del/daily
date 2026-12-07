@@ -83,3 +83,23 @@ test('مراجعة مستقلة 2: التاريخ والحساب الفعليا�
   assert.match(E.payVoidCheck(org(), ghost, 'i1', 'p1', OWN, 'خطأ إدخال'), /تسوية بنكية معتمدة للحساب 1201/, 'حساب 9999 غير موجود ⇒ القيد على 1201 فيُفحص عليه');
   assert.match(E.payVoidCheck(org(), { invoices: [inv({ date: '', createdAt: '', dueDate: '', payments: [pay({ date: undefined })] })] }, 'i1', 'p1', OWN, 'خطأ إدخال'), /تاريخ الدفعة غير معروف/);
 });
+
+test('v56.118 تاريخ الدفعة المختار: يُفحص (صيغة، قفل، قبل الفاتورة، تسوية بنكية بحساب القيد)، والافتراضي لا يُفحص', () => {
+  const o = org(), i = inv({ date: '2026-11-01', payments: [] }), chk = (d, fund, date, org2 = o) => E.payDateCheck(org2, d, i, fund, date);
+  const d0 = { invoices: [i] };
+  assert.equal(chk(d0, '1201', '2026-11-20'), '', 'تاريخ سليم');
+  assert.match(chk(d0, '1201', '20/11/2026'), /غير صالح/); assert.match(chk(d0, '1201', ''), /غير صالح/); assert.match(chk(d0, '1201', '2026-02-31'), /غير صالح/, 'يوم غير موجود'); assert.match(chk(d0, '1201', '2026-13-01'), /غير صالح/);
+  assert.match(chk(d0, '1201', '2026-10-31'), /قبل تاريخ الفاتورة/, 'قبل الفاتورة 11-01'); assert.equal(chk(d0, '1201', '2026-11-01'), '', 'يوم الفاتورة نفسه مسموح');
+  assert.match(chk(d0, '1201', '2026-11-20', org({ periodLocks: { lockedThrough: '2026-11' } })), /مقفل/);
+  const rec = (date, acc) => ({ invoices: [i], bankRecs: [{ id: 'r1', date, ...(acc ? { acc } : {}) }] });
+  assert.match(chk(rec('2026-11-30'), '1201', '2026-11-20'), /تسوية بنكية معتمدة/); assert.match(chk(rec('2026-11-20'), '1201', '2026-11-20'), /تسوية بنكية معتمدة/, 'يوم التسوية نفسه');
+  assert.equal(chk(rec('2026-11-30'), '1201', '2026-12-01'), '', 'بعد آخر تسوية'); assert.equal(chk(rec('2026-11-30', '1202'), '1201', '2026-11-20'), '', 'تسوية حساب آخر لا تمنع');
+  assert.match(chk(rec('2026-11-30'), '9999', '2026-11-20'), /للحساب 1201/, 'مصدر غير موجود في الدليل ⇒ 1201');
+  assert.equal(chk(d0, '1101', '2026-12-30'), '', 'تاريخ مستقبلي: لا قاعدة (كسندات الصرف)');
+});
+test('v56.118 الربط في Suppliers.jsx: الحقل بالمفتاح فقط، الفحص على النسخة الأحدث داخل commit، و«تعديل» يحمل تاريخ الدفعة الأصلي', () => {
+  const src = fs.readFileSync(new URL('../mods/inv/Suppliers.jsx', import.meta.url), 'utf8');
+  assert.match(src, /payVoidOn\(org\) && <Field label="تاريخ الدفعة">/); assert.match(src, /const pdate0 = payVoidOn\(org\) && payDate \? payDate : today\(\)/);
+  assert.match(src, /payVoidOn\(org\) && payDate \? payDateCheck\(org, d, li, payFund, payDate\) : ''/); assert.match(src, /date: String\(p\.date \|\| ''\)\.slice\(0, 10\) \}\);/); assert.match(src, /setPayDate\(copyReq\.date \|\| ''\)/);
+  const j = src.indexOf('let cpErr = \'\';'); const cb = src.slice(j, j + 900); assert.match(cb, /payDateCheck\(org, d, inv, payFund, payDate\)/); assert.ok(cb.indexOf('payDateCheck(org, d') < cb.indexOf('closingPayStale(org, d'), 'السداد المركزي: فحص التاريخ على أحدث نسخة داخل commit');
+});

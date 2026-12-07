@@ -4967,7 +4967,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.117';
+const APP_VER = 'v56.118';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10959,7 +10959,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -14651,6 +14651,19 @@ function cvCopyForm(v, blank, td, ok) {   // ok = { projects, depts, funds } ا�
   return { ...f, fund: live(ok && ok.funds, v.fund) ? (v.fund || blank.fund) : blank.fund, pm: v.pm || blank.pm, pt: pa.t || blank.pt, key: pa.key || '', acc: pa.acc || '',
     ...(pa.t === 'emp' && v.kind === 'pv' && v.empPurpose ? { empPurpose: v.empPurpose } : {}),
     ...(v.branchId ? { branchId: v.branchId } : {}), ...(v.projectId && live(ok && ok.projects, v.projectId) ? { projectId: v.projectId } : {}), ...(v.deptId && live(ok && ok.depts, v.deptId) ? { deptId: v.deptId } : {}) };
+}
+/* v56.118 (طلب المالك 2026-12-07 «نفس التاريخ»): تاريخ الدفعة المختار يدويًا في نافذة السداد (يظهر مع org.payVoid.on) — تعديل الدفعة يحتفظ بتاريخها الأصلي.
+   الفحص يُجرى فقط حين يُحدَّد تاريخ صراحةً (الافتراضي = اليوم كما كان بلا فحص): تاريخ صالح، خارج فترة مقفلة، ليس قبل تاريخ الفاتورة، وخارج تسوية بنكية معتمدة للحساب
+   (بالحساب الذي يُرحَّل عليه القيد: مصدر الدفعة إن وُجد في الدليل وإلا 1201). لا قاعدة للتواريخ المستقبلية (كسندات الصرف). يعيد نص الخطأ أو ''. */
+function payDateCheck(org, d, inv, fund, date) {
+  const dt = String(date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dt) || isNaN(Date.parse(dt)) || new Date(dt + 'T00:00:00Z').toISOString().slice(0, 10) !== dt) return 'تاريخ الدفعة غير صالح';   // الذهاب والإياب يرفض 2026-02-31
+  if (periodLocked(org, dt)) return LOCK_MSG(dt);
+  const invDate = String((inv && (inv.date || inv.createdAt || inv.dueDate)) || '').slice(0, 10);
+  if (invDate && dt < invDate) return 'تاريخ الدفعة قبل تاريخ الفاتورة (' + invDate + ')';
+  const acc = (fund && buildAccounting(org, d).accounts.some(a => String(a.code) === String(fund))) ? fund : '1201', rd = fiRecDate(d, acc);
+  if (rd && dt <= rd) return 'تاريخ الدفعة ' + dt + ' داخل تسوية بنكية معتمدة للحساب ' + acc + ' حتى ' + rd + ' — اختر تاريخًا بعدها';
+  return '';
 }
 function cvApprove(d, id, me) {
   const v = (d.cashVouchers || []).find(x => x.id === id); if (!v || v.status !== 'pending') return { err: 'تغيّرت حالة السند قبل الحفظ — حدّث الشاشة' };
