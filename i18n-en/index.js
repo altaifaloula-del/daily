@@ -69,6 +69,8 @@ import * as P63 from './b59-je-memo.js';   // v56.98 البيان ومركز ا�
 parts.push(P63);   // v56.98 البيان ومركز التكلفة لكل سطر (المرحلة 1)
 import * as P65 from './b61-audit-b1.js';   // إصلاحات فحص النواة المحاسبية (الدفعة الأولى)
 parts.push(P65);
+import * as P66 from './b62-delivery-codes.js';   // v56.121 أكواد ذمم تطبيقات التوصيل الثابتة
+parts.push(P66);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
