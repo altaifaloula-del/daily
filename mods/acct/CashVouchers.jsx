@@ -6,7 +6,8 @@ import { cvLive, cvNeedsAppr, cvApprOpenFrom, cvApprove, jeOwner, canApproveJe }
 import { cvLegacyBlock, payRunStale, offsetStale } from '../../App.jsx';   // v56.113: payRunStale = إعادة فحص متبقي فواتير المورد على أحدث نسخة   // v56.67 (قرار المجلس ب) منع السداد الجديد لفاتورة متأثرة بخلل السداد القديم
 import { whtNonRes, whtOkTypes, whtApply, whtAmtOf } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { rcmSupOf, rcmApply, rcmRate, whtSettleWarn } from '../../App.jsx';   // v56.51 الاحتساب العكسي وتحذير التسوية
-import { Receipt, Plus, Printer, Download, Check, Scale, X } from 'lucide-react';
+import { Receipt, Plus, Printer, Download, Check, Scale, X, Copy } from 'lucide-react';
+import { cvCopyOn, cvCopyForm } from '../../App.jsx';   // v56.117 نسخ سند مطابق (معطّل افتراضيًا)
 import { PayRun } from './PayRun.jsx';   // v56.107 ت4
 import { DocLink, CV_KIND, cvNextNo, projList, partyOpenDocs, applyCashVoucher, cashVoucherHtml, buildAccounting, buildPartners, branchBanks, Field, Modal, LOCK_MSG, makeXlsx, money, nowISO, periodLocked, printA4, today, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
@@ -44,6 +45,8 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
   const linked = P.filter(p => p.type === 'supplier' && p.linkKey && P.some(c => c.key === p.linkKey));
 
   const open = (k) => setF(cvBlank(k));
+  const copyCv = (v) => { const nf = cvCopyForm(v, cvBlank(v.kind), today(), { projects: projList(org).map(p => p.id), depts: [DEPT_SHARED, ...deptList(org).map(d => d.id)], funds: funds.map(x => x.code) });
+    if (nf) { setF(nf); const dropped = (v.projectId && !nf.projectId ? ' (أُسقط المشروع: لم يعد نشطًا)' : '') + (v.deptId && !nf.deptId ? ' (أُسقط القسم)' : '') + (v.fund && v.fund !== nf.fund && v.kind !== 'tv' ? ' (استُبدل مصدر الدفع: لم يعد موجودًا)' : ''); say('نُسخ السند بتاريخه نفسه — راجع التاريخ والمبلغ والتوزيع ومرجع الشيك قبل الحفظ' + dropped); } };   // v56.117: يفتح النموذج فقط — الحفظ بالمسار القائم نفسه
   const party = f && f.kind !== 'ov' ? (f.pt === 'acc' ? (f.acc ? { t: 'acc', acc: f.acc, name: (accs.find(a => a.code === f.acc) || {}).name || f.acc } : null) : (f.key ? { t: f.pt, key: f.key, name: (P.find(p => p.key === f.key) || {}).name || '' } : null)) : null;
   const docs = f && party && ((f.kind === 'pv' && party.t === 'sup') || (f.kind === 'rv' && party.t === 'cust')) ? partyOpenDocs(org, ops, party) : [];
   const allocSum = r2(Object.values((f && f.alloc) || {}).reduce((a, x) => a + (Number(x) || 0), 0));
@@ -195,6 +198,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
   /* v56.92 «واجهة العمل v2» (org.uiShell.v2 فقط): إجراءات السند بشروط الجدول القديم حرفيًا — نفس الدوال (print/decideCv)، لا مسار كتابة جديد */
   const cvActs = (v) => [
     cvLive(v) && { k: 'print', pri: true, ar: 'طباعة', en: 'Print', icon: Printer, on: () => print(v) },
+    cvCopyOn(org) && { k: 'copy', ar: 'نسخ', en: 'Duplicate', icon: Copy, on: () => copyCv(v) },
     v.status === 'pending' && canApproveJe(me, v) && { k: 'ok', pri: true, ar: 'اعتماد', en: 'Approve', icon: Check, on: () => decideCv(v, 'ok') },
     v.status === 'pending' && canApproveJe(me, v) && { k: 'no', ar: 'رفض', en: 'Reject', icon: X, on: () => decideCv(v, 'no') },
     v.status === 'pending' && (v.byId ? v.byId === me.id : v.by === me.name) && { k: 'wd', ar: 'سحب', en: 'Withdraw', on: () => decideCv(v, 'wd') },
@@ -238,6 +242,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
                 <td style={{ fontSize: 12 }}>{v.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : v.kind === 'ov' ? v.supName + ' ⇄ ' + v.custName : (v.party || {}).name}<div style={{ fontSize: 10, color: 'var(--faint)' }}>{v.kind === 'tv' ? 'تحويل بين الحسابات' : v.kind === 'ov' ? 'مقاصّة' : PT[(v.party || {}).t]}{(v.alloc || []).length ? ' · ' + v.alloc.map(x => x.no).join('، ') : ''}</div></td>
                 <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(v.amount)}{(Number(v.whtAmt) || 0) > 0 && <div style={{ fontSize: 10, fontWeight: 400, color: 'var(--faint)' }} data-cv-wht>استقطاع {money(v.whtAmt)} · صافٍ {money(r2(v.amount - v.whtAmt))}</div>}</td>
                 <td>{cvLive(v) && <button className="btn sm gh" data-cvprint onClick={() => print(v)}><Printer size={13} />طباعة</button>}
+                  {cvCopyOn(org) && <button className="btn sm gh" data-cvcopy onClick={() => copyCv(v)}><Copy size={13} />نسخ</button>}
                   {v.status === 'pending' && <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }} data-cv-pending><span className="badge b-amber">بانتظار الاعتماد</span>
                     {canApproveJe(me, v) && <><button className="btn sm" data-cv-ok onClick={() => decideCv(v, 'ok')}><Check size={12} />اعتماد</button><button className="btn sm gh" data-cv-no onClick={() => decideCv(v, 'no')}><X size={12} />رفض</button></>}
                     {(v.byId ? v.byId === me.id : v.by === me.name) && <button className="btn sm gh" data-cv-wd onClick={() => decideCv(v, 'wd')}>سحب</button>}</div>}
