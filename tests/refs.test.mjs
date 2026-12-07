@@ -113,3 +113,14 @@ test('v54.8 نفاد رصيد Anthropic: المراجعة تتوقف عند أو
   const s = await H.call('POST /api/refs/search', { body: { q: 'الإيراد العقود', rerank: true } }); assert.equal(s.status, 200); assert.ok(s.json.hits.length > 1); assert.equal(s.json.ranked, false); assert.match(s.json.rerankError, /رصيد/);
   assert.equal(isNoCredit(new Error('rate limit')), false);
 });
+
+test('v56.124 SEC: حالة مهمة الرفع لمنشأتها فقط — منشأة أخرى تحصل على 404، والرد لا يكشف المنشأة', async () => {
+  const H = harness();
+  const up = await H.call('POST /api/refs/upload', { body: { meta: { title: 'IFRS 15', family: 'IFRS 15', cat: 'ifrs', authority: 'official', version: '2014', effFrom: '2018-01-01' }, pages: PAGES15 } });
+  await new Promise(r => setTimeout(r, 30));
+  const own = await H.call('GET /api/refs/job/:id', { params: { id: up.json.job } });
+  assert.equal(own.status, 200); assert.equal(own.json.state, 'done'); assert.equal('tid' in JSON.parse(JSON.stringify(own.json)), false, 'المنشأة لا تظهر في الرد');
+  const foreign = { id: 'rf-aaaaaaaaaaaa', state: 'done', at: 0 }; Object.defineProperty(foreign, 'tid', { value: 'client2' }); H.M.jobs.set(foreign.id, foreign);
+  const x = await H.call('GET /api/refs/job/:id', { params: { id: foreign.id } });
+  assert.equal(x.status, 404, 'مهمة منشأة أخرى غير مرئية');
+});

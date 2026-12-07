@@ -73,7 +73,7 @@ export function mountRefs(app, { express, requireMember, rateLimit, T, fetchImpl
   app.post('/api/refs/upload', ipUpLim, requireMember, upLim, (req, res, next) => isAdmin(req) ? next() : res.status(403).json({ error: 'رفع المراجع لمسؤول النظام فقط' }), express.json({ limit: '40mb' }), async (req, res) => { const t = tenantOf(req, res); if (!t) return;
     if (!isAdmin(req)) return res.status(403).json({ error: 'رفع المراجع لمسؤول النظام فقط' });
     let meta; try { meta = refMetaClean((req.body || {}).meta); } catch (e) { return res.status(400).json({ error: e.message }); }
-    const b = req.body || {}; const id = 'rf-' + crypto.randomBytes(6).toString('hex'); const job = { id, state: 'running', at: now() }; jobs.set(id, job);
+    const b = req.body || {}; const id = 'rf-' + crypto.randomBytes(6).toString('hex'); const job = { id, state: 'running', at: now() }; Object.defineProperty(job, 'tid', { value: t.id }); jobs.set(id, job);   // v56.124 SEC: المهمة لمنشأتها فقط (حقل غير معدود ⇒ لا يظهر في الرد)
     res.json({ job: id });
     (async () => {
       let pages = Array.isArray(b.pages) ? b.pages.slice(0, 5000).map(p => ({ page: Number(p.page) || 1, text: String(p.text || '').slice(0, 200000) })) : null;
@@ -85,7 +85,7 @@ export function mountRefs(app, { express, requireMember, rateLimit, T, fetchImpl
       await commit(t, writes); cache.delete(t.id); job.state = 'done'; job.pages = pages.length; job.chunks = ch.length; log.log('refs: رفع', t.id, id, pages.length + 'ص');
     })().catch(e => { job.state = 'error'; job.error = isNoCredit(e) ? AI_NO_CREDIT : e.message; job.code = isNoCredit(e) ? 'no-credit' : ''; log.error('refs upload', e.message); });
   });
-  app.get('/api/refs/job/:id', requireMember, (req, res) => { const j = jobs.get(String(req.params.id)); if (!j) return res.status(404).json({ error: 'غير موجود' }); res.json(j); });
+  app.get('/api/refs/job/:id', requireMember, (req, res) => { const t = tenantOf(req, res); if (!t) return; const j = jobs.get(String(req.params.id)); if (!j || j.tid !== t.id) return res.status(404).json({ error: 'غير موجود' }); res.json(j); });   // v56.124 SEC: لا حالة مهمة لمنشأة أخرى
   app.post('/api/refs/update', requireMember, lim, express.json({ limit: '16kb' }), async (req, res) => { const t = tenantOf(req, res); if (!t) return;
     if (!isAdmin(req)) return res.status(403).json({ error: 'لمسؤول النظام فقط' });
     const b = req.body || {}; const id = String(b.id || ''); if (!/^rf-[a-f0-9]{12}$/.test(id)) return res.status(400).json({ error: 'معرّف غير صالح' });

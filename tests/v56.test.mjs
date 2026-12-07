@@ -71,6 +71,7 @@ test('GAP-003: قفل الخادم يُنسخ في التشغيل الافترا
   assert.equal(E.fpOn({}), true, 'المنشأة الافتراضية');
   assert.equal(E.fpOn({ closingRecords: { on: false } }), false, 'كلاهما مطفأ صراحةً');
   assert.equal(E.fpOn({ closingRecords: { on: false }, finRecords: { on: true } }), true);
+  assert.equal(E.fpOn({ closingRecords: { on: false }, ledger: { on: true } }), true, 'v56.124: الدفتر المخزّن وحده يكفي لنسخ القفل إلى الخادم');
   assert.equal(E.fpLockedTo({ periodLocks: { lockedThrough: '2026-02' } }), '2026-02-28');
 });
 
