@@ -2540,7 +2540,7 @@ table.tb.tb-fp{min-width:520px}
 .mtl-t{flex:1;min-width:0;font-weight:600;font-size:13.5px;line-height:1.5}
 .mtl-chev{flex:none;color:var(--dim);transition:transform var(--t-fast)}
 .mtl-row.open .mtl-chev{transform:rotate(180deg)}
-.mtl-body{padding:0 12px 12px;border-top:1px solid var(--line-g);min-inline-size:0}
+.mtl-body{padding:0 12px 12px;border-top:1px solid var(--line-g);min-inline-size:0;overflow-x:auto}   /* الجداول العريضة تُمرَّر داخل البطاقة بدل القص */
 .mtl-body[hidden]{display:none}
 .mtl-body>div>.card,.mtl-body>div>.aps-it{box-shadow:none;border:0;background:transparent;padding:10px 0 0;margin:0}
 .mtl-body>div>.card>.card-h>.card-t{display:none}
@@ -2551,6 +2551,6 @@ table.tb.tb-fp{min-width:520px}
 .mtl-tools .btn{min-height:44px}
 .mtl-pill:hover,.mtl-hd:hover,.mtl-chip:hover{border-color:var(--brass)}
 .mtl-hd:hover{background:var(--ink3)}
-.mtl-pills{scrollbar-width:thin;mask-image:linear-gradient(to right,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%)}
+.mtl-pills{scrollbar-width:thin;mask-image:linear-gradient(to right,transparent 0,black 14px,black calc(100% - 14px),transparent 100%)}
 @media(prefers-reduced-motion:reduce){.mtl-chev{transition:none}}
 `;

@@ -35,5 +35,25 @@ for (const lang of ['ar', 'en']) for (const theme of ['light', 'dark']) for (con
   await p.locator('[data-mtl]').screenshot({ path: path.join(OUT, tag + '.png') });
   report.push({ tag, errs, hScroll: info.sw > info.cw, rows: info.rows, open: info.open }); await ctx.close();
 }
+
+
+/* v56.124 (بعد مراجعة التصميم): «فتح الكل» لكل قسم — بطاقات حقيقية بجداولها وأزرارها على 390px و1440px */
+for (const [lang, theme] of [['ar', 'light'], ['en', 'dark']]) for (const [vn, vp] of Object.entries(VPS)) {
+  const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, locale: lang === 'en' ? 'en-US' : 'ar-SA', timezoneId: 'Asia/Riyadh' });
+  await ctx.addInitScript(() => { try { sessionStorage.removeItem('mq:mt:expand'); sessionStorage.removeItem('mq:mt:sec'); } catch { } });
+  if (lang === 'en') await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); await go(p, theme);
+  await p.setViewportSize({ width: vp.width, height: 6000 }); await p.waitForTimeout(400);   // المحتوى يتمرر داخل حاوية الصفحة: نرفع الارتفاع ليظهر كاملًا في اللقطة
+  for (const sec of ['status', 'ui', 'acct', 'trs', 'prot', 'hrmkt']) {
+    await p.locator(`[data-mtl-sec="${sec}"]`).click(); await p.waitForTimeout(200);
+    if (await p.locator('[data-mtl-all]').innerText().then(t => /فتح الكل|Open all|Expand all/i.test(t)).catch(() => true)) await p.locator('[data-mtl-all]').click();
+    await p.waitForTimeout(900);
+    const info = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, open: document.querySelectorAll('.mtl-hd[aria-expanded=true]').length }));
+    const tag = `all-${sec}-${vn}-${lang}-${theme}`;
+    await p.locator('[data-mtl]').screenshot({ path: path.join(OUT, tag + '.png') });
+    report.push({ tag, errs: [...errs], hScroll: info.sw > info.cw, rows: 0, open: info.open });
+  }
+  await ctx.close();
+}
 fs.writeFileSync(path.join(OUT, 'capture-report.json'), JSON.stringify(report, null, 1)); await browser.close();
 console.log(report.map(r => r.measure ? `قياس ${r.measure}: قديم ${r.legacyH}px ← جديد (القسم الأول) ${r.newSection1H}px` : `${r.tag}: errs=${r.errs.length} hScroll=${r.hScroll} rows=${r.rows} open=${r.open}`).join('\n')); process.exit(0);
