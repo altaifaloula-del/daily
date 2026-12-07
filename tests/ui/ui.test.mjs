@@ -9278,3 +9278,30 @@ test('v56.116 (مفعّل): إلغاء دفعة بسبب — تبقى ظاهرة
   assert.deepEqual(b.pays, [2000], 'دفعة جديدة مطابقة واحدة'); assert.equal(b.voided, 1, 'والأصلية ملغاة'); assert.notEqual(b.ids[0], 'p4', 'بمعرّف جديد');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* ===== v56.117 — نسخ سند مطابق (معطّل افتراضيًا org.cvCopy.on): يفتح النموذج معبّأً فقط، والحفظ بالمسار القائم ===== */
+const cvcOpen = async (on) => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/finhub:treasury');
+  await p.evaluate((on) => { window.setOrg(g => ({ ...g, taxCfg: { enabled: false }, ...(on ? { cvCopy: { on: true } } : {}) }));
+    window.setOps(o => ({ ...o, invoices: [], cashVouchers: [{ id: 'cvx1', no: 'PV-000001', kind: 'pv', date: '2026-11-03', amount: 150, fund: '1101', pm: 'cash', note: 'دفعة شهرية', ref: 'R-9', by: 'م', at: '2026-11-03T09:00:00Z',
+      party: { t: 'sup', key: 'sup:s1', name: 'مؤسسة اللحوم الطازجة للتجارة' } }] })); }, on);
+  await p.waitForTimeout(300); await p.locator('[data-tabcv]').click(); await p.waitForTimeout(300); return { p, errs, ctx };
+};
+test('v56.117 (مطفأ): لا زر نسخ للسند — الشاشة كما كانت', async () => {
+  const { p, errs, ctx } = await cvcOpen(false); assert.equal(await p.locator('[data-cvcopy]').count(), 0); assert.ok(await p.locator('[data-cvprint]').count() >= 1, 'زر الطباعة كما هو'); assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.117 (مفعّل): «نسخ» يفتح نموذج سند صرف معبّأً بالمورد والمبلغ والبيان دون إنشاء شيء، ويُحفظ بالمسار القائم سندًا جديدًا برقم جديد والأصل كما هو', async () => {
+  const { p, errs, ctx } = await cvcOpen(true);
+  assert.equal(await p.locator('[data-cvcopy]').count(), 1);
+  await p.locator('[data-cvcopy]').click(); await p.waitForTimeout(400);
+  assert.ok(await p.locator('.modal').count() >= 1, 'النموذج مفتوح');
+  assert.equal(await p.evaluate(() => window.cur.cashVouchers.length), 1, 'لم يُنشأ شيء بعد');
+  assert.equal(Number(String(await p.inputValue('input[aria-label="مبلغ السند"]')).replace(/,/g, '')), 150, 'المبلغ نفسه');
+  assert.equal(await p.inputValue('input[aria-label="بيان السند"]'), 'دفعة شهرية', 'البيان نفسه');
+  assert.equal(await p.locator('select[aria-label="جهة السند"]').inputValue(), 'sup:s1', 'المورد نفسه');
+  await p.locator('[data-cvsave]').click(); await p.waitForTimeout(600);
+  const r = await p.evaluate(() => window.cur.cashVouchers.map(v => [v.no, v.kind, v.amount, v.ref || '', (v.alloc || []).length]));
+  assert.equal(r.length, 2, 'سند جديد'); const nv = r.find(x => x[0] !== 'PV-000001'); assert.ok(nv, 'برقم جديد'); assert.deepEqual([nv[1], nv[2], nv[3]], ['pv', 150, ''], 'مرجع التحويل لا يُنسخ');
+  assert.deepEqual(r.find(x => x[0] === 'PV-000001'), ['PV-000001', 'pv', 150, 'R-9', 0], 'الأصل كما هو');
+  assert.deepEqual(errs, []); await ctx.close();
+});

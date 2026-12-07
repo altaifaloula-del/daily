@@ -4967,7 +4967,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.116';
+const APP_VER = 'v56.117';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10959,7 +10959,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -14636,6 +14636,21 @@ function payVoidApply(org, d, invId, payId, me, reason, at) {
     return { ...i, payments: i.payments.filter(x => x !== pay), paidAmount: Math.max(0, r2((Number(i.paidAmount) || 0) - (Number(pay.amount) || 0))),   // كتابة الحقل نفسه (معناه الحقل لا «المسدَّد»): ينقص بمبلغ الدفعة المباشرة
       voidedPayments: [...(Array.isArray(i.voidedPayments) ? i.voidedPayments : []), { ...pay, voidedBy: (me && me.name) || '', voidedById: (me && me.id) || '', voidedAt: t, voidReason: String(reason).trim() }] }; });
   return { next: { ...d, invoices }, pay };
+}
+/* v56.117 (طلب المالك 2026-12-07): «نسخ» سند صرف/قبض/مقاصّة/تحويل مطابق لإصدار سند مشابه متكرر — معطّل افتراضيًا org.cvCopy.on.
+   يفتح نموذج السند معبّأً من السند المنسوخ (النوع، الجهة/الحساب، المبلغ، المصدر، طريقة الدفع، البيان، الفرع/المشروع/القسم) **بتاريخ السند نفسه** (قرار المالك؛ يمكن تغييره، ويرفضه الحفظ في فترة مقفلة)؛ **لا ينشئ شيئًا**:
+   الحفظ بالمسار القائم نفسه بكل فحوصه (المتبقي، الفترة المقفلة، الاعتماد). لا يُنسخ: التوزيع على الفواتير (يُعاد على المتبقي الحالي)، مرجع الشيك/التحويل (فريد)، واستقطاع/احتساب عكسي (يُختاران من جديد). */
+const cvCopyOn = (org) => !!(org && org.cvCopy && org.cvCopy.on);
+function cvCopyForm(v, blank, td, ok) {   // ok = { projects, depts, funds } القوائم الحالية الصالحة (مراجعة مستقلة): ما لم يعد صالحًا يُسقط بدل أن يُحفظ صامتًا
+  if (!v || !blank) return null;
+  const live = (list, x) => !ok || !Array.isArray(list) || list.includes(x);
+  const f = { ...blank, date: v.date || td || blank.date, amount: v.amount != null ? String(v.amount) : '', note: String(v.note || '') };
+  if (v.kind === 'tv') return { ...f, fund: live(ok && ok.funds, v.fund) ? (v.fund || blank.fund) : blank.fund, toFund: live(ok && ok.funds, v.toFund) ? (v.toFund || blank.toFund) : blank.toFund };
+  if (v.kind === 'ov') return { ...f, supKey: v.supKey || '', custKey: v.custKey || '' };
+  const pa = v.party || {};
+  return { ...f, fund: live(ok && ok.funds, v.fund) ? (v.fund || blank.fund) : blank.fund, pm: v.pm || blank.pm, pt: pa.t || blank.pt, key: pa.key || '', acc: pa.acc || '',
+    ...(pa.t === 'emp' && v.kind === 'pv' && v.empPurpose ? { empPurpose: v.empPurpose } : {}),
+    ...(v.branchId ? { branchId: v.branchId } : {}), ...(v.projectId && live(ok && ok.projects, v.projectId) ? { projectId: v.projectId } : {}), ...(v.deptId && live(ok && ok.depts, v.deptId) ? { deptId: v.deptId } : {}) };
 }
 function cvApprove(d, id, me) {
   const v = (d.cashVouchers || []).find(x => x.id === id); if (!v || v.status !== 'pending') return { err: 'تغيّرت حالة السند قبل الحفظ — حدّث الشاشة' };
