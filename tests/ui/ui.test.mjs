@@ -9272,10 +9272,13 @@ test('v56.116 (مفعّل): إلغاء دفعة بسبب — تبقى ظاهرة
   // التعديل على فاتورة أخرى: INV-2004 (دفعة 2000)
   await p.locator('.shv-bcl').first().click(); await p.waitForTimeout(300); await open('INV-2004');
   await p.locator('[data-shv-editpay]').click(); await p.waitForTimeout(700);
-  assert.ok(await p.locator('.modal').count() >= 1, 'نافذة السداد المطابقة'); const amt = await p.locator('.modal input[inputmode="decimal"]').first().inputValue(); assert.equal(Number(String(amt).replace(/,/g, '')), 2000, 'المبلغ نفسه');
+  assert.ok(await p.locator('.modal').count() >= 1, 'نافذة السداد المطابقة'); assert.equal(await p.locator('.modal [data-paydate]').count(), 1, 'حقل تاريخ الدفعة ظاهر مع المفتاح'); const amt = await p.locator('.modal input[inputmode="decimal"]').first().inputValue(); assert.equal(Number(String(amt).replace(/,/g, '')), 2000, 'المبلغ نفسه');
   await p.locator('.modal button', { hasText: 'تسجيل السداد' }).click(); await p.waitForTimeout(600);
   const b = await p.evaluate(() => { const i = window.cur.invoices.find(x => x.id === 'shv4'); return { pays: (i.payments || []).map(x => x.amount), voided: (i.voidedPayments || []).length, ids: (i.payments || []).map(x => x.id) }; });
   assert.deepEqual(b.pays, [2000], 'دفعة جديدة مطابقة واحدة'); assert.equal(b.voided, 1, 'والأصلية ملغاة'); assert.notEqual(b.ids[0], 'p4', 'بمعرّف جديد');
+  // v56.118: «تعديل» يحتفظ بتاريخ الدفعة الأصلي (لا تاريخ اليوم) ويعرضه حقل «تاريخ الدفعة»
+  const dts = await p.evaluate(() => { const i = window.cur.invoices.find(x => x.id === 'shv4'); return { now: i.payments[0].date, was: i.voidedPayments[0].date }; });
+  assert.equal(dts.now, dts.was, 'تاريخ الدفعة المطابقة = تاريخ الأصلية'); assert.notEqual(dts.now, new Date().toISOString().slice(0, 10), 'ليس تاريخ اليوم (الأصلية قبل أيام)');
   assert.deepEqual(errs, []); await ctx.close();
 });
 
@@ -9304,4 +9307,9 @@ test('v56.117 (مفعّل): «نسخ» يفتح نموذج سند صرف معب�
   assert.equal(r.length, 2, 'سند جديد'); const nv = r.find(x => x[0] !== 'PV-000001'); assert.ok(nv, 'برقم جديد'); assert.deepEqual([nv[1], nv[2], nv[3]], ['pv', 150, ''], 'مرجع التحويل لا يُنسخ');
   assert.deepEqual(r.find(x => x[0] === 'PV-000001'), ['PV-000001', 'pv', 150, 'R-9', 0], 'الأصل كما هو');
   assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.118 (مطفأ): لا حقل تاريخ في نافذة السداد — الدفعة بتاريخ اليوم كما كانت', async () => {
+  const { p, errs, ctx, open } = await pvOpen(false); await open('INV-2002');
+  await p.locator('[data-shv-act="pay"]').click(); await p.waitForTimeout(300); assert.ok(await p.locator('.modal').count() >= 1);
+  assert.equal(await p.locator('.modal [data-paydate]').count(), 0); assert.deepEqual(errs, []); await ctx.close();
 });

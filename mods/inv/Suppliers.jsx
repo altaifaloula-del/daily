@@ -8,7 +8,7 @@ import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
 import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
 import { invRemCtx, invOpenRem, invLegacyBlockMsg, supPayStale, closingPayStale } from '../../App.jsx';
-import { payVoidOn, payVoidCheck, payVoidApply, jeOwner } from '../../App.jsx';   // v56.116 إلغاء دفعة مورد وتعديلها (معطّل افتراضيًا)   // v56.67 (قرار المجلس 9) المتبقي الموحّد
+import { payVoidOn, payVoidCheck, payVoidApply, payDateCheck, jeOwner } from '../../App.jsx';   // v56.116 إلغاء دفعة مورد وتعديلها (معطّل افتراضيًا)   // v56.67 (قرار المجلس 9) المتبقي الموحّد
 import { finImmutOn, FI_MSG, fiReallocApply, fiCanVoid, FI_ROLE_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي ثابت بعد إنشائه
 import { invDelUnlink, invDelUnlinkTxt, invHasStockLink, invStockLinkMsg } from '../../App.jsx';   // v56.91 حذف فاتورة مربوطة باستلام يفك الربط
 import { invPaidSum } from '../../App.jsx';   // v56.66 كل الدفعات (ومنها سند الصرف) لا paidAmount وحده   // v56.57 قراءة فاتورة الخدمات والمصروفات كمقترح
@@ -39,6 +39,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [pay, setPay] = useState(null); const [pdn, setPdn] = useState(null); const [disc, setDisc] = useState('');   // v47.4 الإشعار المدين للمشتريات والخصم المكتسب
   const [amt, setAmt] = useState(0);
+  const [payDate, setPayDate] = useState('');   // v56.118: تاريخ الدفعة (فارغ = اليوم كما كان) — يظهر مع org.payVoid.on
   const [payFund, setPayFund] = useState('1201');   // v15.19: مصدر السداد — بنك (افتراضي) أو خزينة رئيسية
   const [newInv, setNewInv] = useState(null);        // نموذج فاتورة توريد (م4)
   const [poF, setPoF] = useState(null);              // نموذج أمر شراء
@@ -84,7 +85,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const remOf = (x) => x.source === 'closing' ? cRem(x) : invRem(x);
   // v56.116: «تعديل» الدفعة = إلغاؤها ثم فتح نافذة السداد معبّأة بمبلغها ومصدرها على أحدث نسخة من الفاتورة (التاريخ تاريخ اليوم كأي سداد)
   const [copyReq, setCopyReq] = useState(null);
-  useEffect(() => { if (!copyReq) return; const fresh = allInvs.find(i => i.id === copyReq.invId); if (fresh && !(fresh.payments || []).some(x => x && x.id === copyReq.payId)) { setPay(fresh); setAmt(copyReq.amount); setPayFund(copyReq.fund || '1201'); setCopyReq(null); } }, [ops, copyReq]);   // eslint-disable-line
+  useEffect(() => { if (!pay) setPayDate(''); }, [pay]);   // v56.118
+  useEffect(() => { if (!copyReq) return; const fresh = allInvs.find(i => i.id === copyReq.invId); if (fresh && !(fresh.payments || []).some(x => x && x.id === copyReq.payId)) { setPay(fresh); setAmt(copyReq.amount); setPayFund(copyReq.fund || '1201'); setPayDate(copyReq.date || ''); setCopyReq(null); } }, [ops, copyReq]);   // eslint-disable-line
   const paidOf = (x) => x.source === 'closing' ? cPaid(x.id) : invPaid(x);
 
   const outstanding = sum(invoices, invRem) + sum(clInvs, cRem);
@@ -934,9 +936,11 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (inv.source === 'closing') {
       const v = Math.min(amt, cRem(inv));
       if (v <= 0) return say('أدخل مبلغ سداد صحيح', 'no');
-      const rec = { id: uid('cip'), refId: inv.id, supplierId: inv.supplierId, amount: v, date: today(), by: me.name, at: nowISO(), fund: payFund };
+      const pdate = payVoidOn(org) && payDate ? payDate : today(); const dErr = payVoidOn(org) && payDate ? payDateCheck(org, ops, inv, payFund, payDate) : ''; if (dErr) return say(dErr, 'no');   // v56.118
+      const rec = { id: uid('cip'), refId: inv.id, supplierId: inv.supplierId, amount: v, date: pdate, by: me.name, at: nowISO(), fund: payFund };
       let cpErr = '';
-      await commit(d => { const st = closingPayStale(org, d, inv.id, v); if (st) { cpErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.115: المتبقي على أحدث نسخة
+      await commit(d => { { const de = payVoidOn(org) && payDate ? payDateCheck(org, d, inv, payFund, payDate) : ''; if (de) { cpErr = de; return d; } }   // v56.118 (مراجعة مستقلة): التاريخ على أحدث نسخة
+        const st = closingPayStale(org, d, inv.id, v); if (st) { cpErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.115: المتبقي على أحدث نسخة
         return { ...d, closingInvPays: [rec, ...(d.closingInvPays || [])] }; }, {
         actionType: 'create', targetType: 'expense', targetId: rec.id, branchName: inv.branchName,
         title: 'سدّد مركزياً مشتريات وردية آجلة', details: `${inv.supplierName} · ${inv.invoiceNo} · ${money(v)} ر.س` + (payFund === '1101' ? ' · نقداً من الخزينة' : ' · من البنك')
@@ -953,22 +957,24 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       const ap = fc >= fxRemFc(inv) - 0.005 ? invRem(inv) : Math.round(fc * (Number(inv.fxRate) || 0) * 100) / 100;
       fxp = { fc, rate, paid: Math.round(fc * rate * 100) / 100, ap };
     }
+    const pdate0 = payVoidOn(org) && payDate ? payDate : today(); { const dErr = payVoidOn(org) && payDate ? payDateCheck(org, ops, inv, payFund, payDate) : ''; if (dErr) return say(dErr, 'no'); }   // v56.118: تاريخ الدفعة المختار
     const dsc = fxp ? 0 : Math.round((Number(disc) || 0) * 100) / 100;   // v47.4 خصم تعجيل سداد مكتسب (بإجماليه شامل الضريبة)
     const v = fxp ? fxp.ap : Math.min(amt, Math.max(0, Math.round((invRem(inv) - dsc) * 100) / 100));
     if (dsc < 0 || dsc > invRem(inv) + 0.004) return say('الخصم أكبر من المتبقي', 'no');
     if (v <= 0 && !(dsc > 0)) return say('أدخل مبلغ سداد صحيح', 'no');
     const dRec = dsc > 0 ? (() => { const tx = taxOf(inv); const net = tx ? Math.round(dsc / (1 + vRate() / 100) * 100) / 100 : dsc;
-      return pdnMk(inv, { dir: 'red', date: today(), no: '', reason: 'خصم تعجيل سداد مكتسب', net, taxable: tx, acc: '4202', disc: true }, me); })() : null;
+      return pdnMk(inv, { dir: 'red', date: pdate0, no: '', reason: 'خصم تعجيل سداد مكتسب', net, taxable: tx, acc: '4202', disc: true }, me); })() : null;
     if (dRec) dRec.amount = -dsc, dRec.vatAmt = -Math.round((dsc - Math.round((dsc / (1 + (taxOf(inv) ? vRate() : 0) / 100)) * 100) / 100) * 100) / 100;   // الإجمالي كما اتُّفق تمامًا
     let lbErr = '';
     await commit(d => { const li = (d.invoices || []).find(x => x.id === inv.id); const lb = li ? invLegacyBlockMsg(li) : ''; if (lb) { lbErr = lb; return d; }   // v56.67 وعلى أحدث نسخة
+      { const dErr = payVoidOn(org) && payDate ? payDateCheck(org, d, li, payFund, payDate) : ''; if (dErr) { lbErr = dErr; return d; } }   // v56.118 على أحدث نسخة
       const st = supPayStale(d, inv.id, fxp ? fxp.ap : v + dsc, fxp ? fxp.fc : null); if (st) { lbErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.114: المتبقي على أحدث نسخة
       return ({
       ...d,
       // v29.4: الدفعة تُحفظ بتاريخها ومصدرها؛ paidAmount يبقى مجموع المسدَّد (تعتمد عليه شاشات المتبقي)
       invoices: (dRec ? [dRec, ...(d.invoices || [])] : (d.invoices || [])).map(i => i.id === inv.id && v > 0 ? { ...i, paidAmount: Math.round(((i.paidAmount || 0) + v) * 100) / 100,
         payments: [...(Array.isArray(i.payments) ? i.payments : (i.paidAmount > 0 ? [{ id: 'legacy', amount: i.paidAmount, date: (i.paidDate || i.date || '').slice(0, 10), fund: i.payFund || '' }] : [])),
-          { id: uid('ipay'), amount: v, date: today(), fund: payFund, by: me.name, at: nowISO(), ...(fxp ? { fc: fxp.fc, rate: fxp.rate, paid: fxp.paid } : {}) }] } : i)
+          { id: uid('ipay'), amount: v, date: pdate0, fund: payFund, by: me.name, at: nowISO(), ...(fxp ? { fc: fxp.fc, rate: fxp.rate, paid: fxp.paid } : {}) }] } : i)
     }); }, {
       actionType: 'update', targetType: 'expense', targetId: inv.id, branchName: inv.branchName,
       title: 'سدّد دفعة لمورد', details: `${inv.supplierName} · فاتورة ${inv.invoiceNo} · ${money(v)} ر.س` + (fxp ? ` (${fxp.fc} ${inv.cur} @ ${fxp.rate} = ${money(fxp.paid)} ر.س)` : '') + (payFund === '1101' ? ' · نقداً من الخزينة' : ' · من البنك')
@@ -991,7 +997,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (err) return say(err + ' — حدّث الشاشة وأعد المحاولة', 'no');
     if (ok === false) return;
     say(thenCopy ? 'أُلغيت الدفعة — أكمل بنافذة السداد المطابقة ✓' : 'أُلغيت الدفعة وبقي سجلها ظاهرًا بسببها ✓');
-    if (thenCopy) setCopyReq({ invId: rec.id, payId: p.id, amount: p.amount, fund: p.fund });
+    if (thenCopy) setCopyReq({ invId: rec.id, payId: p.id, amount: p.amount, fund: p.fund, date: String(p.date || '').slice(0, 10) });
   };
   const togglePaid = async (f) => {
     await commit(d => ({
@@ -1658,6 +1664,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           <><Num label="مبلغ السداد" value={amt} onChange={setAmt} hint="يمكن السداد جزئياً على دفعات" />
             {pay.source === 'stored' && <Field label="خصم تعجيل سداد مكتسب (اختياري، شامل الضريبة)"><input className="inp n" inputMode="decimal" aria-label="خصم مكتسب" value={disc} onChange={e => { const x = e.target.value.replace(/[^\d.]/g, ''); setDisc(x); setAmt(Math.max(0, Math.round((invRem(pay) - (Number(x) || 0)) * 100) / 100)); }} />
               {Number(disc) > 0 && <div className="hint" data-discnote>يُسجَّل إشعار مدين للمورد بالخصم{taxOf(pay) ? ' ويُخفَّض من ضريبة المدخلات ' + money(Number(disc) - Number(disc) / (1 + vRate() / 100)) : ''} — اطلب من المورد إشعارًا دائنًا ضريبيًا مقابله.</div>}</Field>}</>}
+          {payVoidOn(org) && <Field label="تاريخ الدفعة"><input type="date" className="inp" aria-label="تاريخ الدفعة" data-paydate value={payDate || today()} onChange={e => setPayDate(e.target.value)} /></Field>}
           <Field label="مصدر السداد">
             <select className="sel" value={payFund} onChange={e => setPayFund(e.target.value)}>
               <option value="1201">من البنك التجميعي</option>
