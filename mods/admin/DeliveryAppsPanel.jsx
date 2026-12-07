@@ -78,12 +78,12 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
         </div>
         <div className="tw">
           <table className="tb">
-            <thead><tr><th>التطبيق</th><th>كود الذمة</th><th>نسبة العمولة %</th><th></th></tr></thead>
+            <thead><tr><th>التطبيق</th><th>نسبة العمولة %</th><th></th></tr></thead>
             <tbody>
               {apps.map(a => (
                 <tr key={a.id}>
-                  <td style={{ fontWeight: 600 }}>{a.n}</td>
-                  <td className="num">{appAccCode(a, apps.indexOf(a))}</td>
+                  <td style={{ fontWeight: 600 }}>{a.n}
+                    <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--dim)', marginTop: 2 }}><span>كود الذمة</span> <span className="num">{appAccCode(a, apps.indexOf(a))}</span></div></td>
                   <td>
                     <input className="inp n" style={{ width: 90 }} inputMode="decimal" defaultValue={a.c}
                       onBlur={e => updateComm(a.id, e.target.value.replace(/[^\d.]/g, ''))} />
@@ -93,7 +93,7 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
                   </td>
                 </tr>
               ))}
-              {apps.length === 0 && <tr><td colSpan={4}><div className="empty">لا توجد تطبيقات. أضف تطبيقاً من الأعلى.</div></td></tr>}
+              {apps.length === 0 && <tr><td colSpan={3}><div className="empty">لا توجد تطبيقات. أضف تطبيقاً من الأعلى.</div></td></tr>}
             </tbody>
           </table>
         </div>
