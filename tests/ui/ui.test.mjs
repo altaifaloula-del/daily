@@ -29,6 +29,9 @@ before(async () => {
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
   base = 'http://127.0.0.1:' + server.address().port + '/tests/ui/fixture.html#';
   browser = await chromium.launch();
+  // v56.124: «صيانة النظام» صارت أقسامًا بصفوف مطويّة؛ الاختبارات القائمة (40 اختبارًا تفتحها) تعمل بالعرض القديم المفتوح بالكامل
+  // عبر sessionStorage['mq:mt:expand']='1' — واختبار التخطيط الجديد يزيل المفتاح بـ addInitScript لاحق (الأوامر تُنفَّذ بترتيب إضافتها).
+  { const nc = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await nc(o); await c.addInitScript(() => { try { sessionStorage.setItem('mq:mt:expand', '1'); } catch { } }); return c; }; }
 });
 after(async () => { await browser?.close(); server?.close(); });
 
@@ -7713,6 +7716,51 @@ test('v56.123 بطاقة «البقاء في التطبيق بعد تحديث ا
   { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/acc');
     const b = p.locator('button:has-text("صيانة النظام")'); if (await b.count()) { await b.click(); await p.waitForTimeout(300); const t2 = p.locator('[data-keeptab-toggle]'); if (await t2.count()) assert.equal(await t2.isDisabled(), true, 'غير المسؤول: المفتاح معطّل'); }
     assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.124 صيانة النظام: ستة أقسام (قسم واحد في كل مرة) وبحث وصفوف مطويّة تُحمَّل عند الفتح، بلا تغيير في البطاقات نفسها', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); await ctx.addInitScript(() => { try { sessionStorage.removeItem('mq:mt:expand'); sessionStorage.removeItem('mq:mt:sec'); } catch { } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.dismiss().catch(() => {}));
+  await p.goto(base + 'live/Admin/admin'); await p.waitForTimeout(500); await settle(p);
+  await p.click('button:has-text("صيانة النظام")'); await p.waitForSelector('[data-mtl]');
+  assert.equal(await p.locator('[data-mtl-sec]').count(), 6, 'ستة أقسام');
+  assert.equal(await p.locator('[data-mtl-sec="status"]').getAttribute('aria-pressed'), 'true', 'القسم الأول افتراضيًا');
+  assert.equal(await p.locator('[data-mtl-item]').count(), 6, 'صفوف القسم الأول فقط');
+  assert.equal(await p.locator('.mtl-body').count(), 0, 'لا بطاقة محمّلة قبل الفتح (كلها مطويّة)');
+  assert.equal(await p.locator('[data-keeptab-card]').count(), 0);
+  // شريط «تحتاج انتباهًا» (في هذا الوضع لا وضع Firestore ⇒ «أساس الرقابة» يحتاج مراجعة) يفتح الصف في قسمه
+  assert.equal(await p.locator('[data-mtl-att]').count(), 1);
+  await p.locator('[data-mtl-att] button').first().click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-mtl-item="base"] .mtl-hd').getAttribute('aria-expanded'), 'true'); assert.equal(await p.locator('[data-mtl-item="base"] .mtl-body').count(), 1);
+  // انتقال إلى «واجهة المنصة» وفتح «البقاء في التطبيق» — البطاقة نفسها بمفتاحها وسجل تدقيقها
+  await p.click('[data-mtl-sec="ui"]'); assert.equal(await p.locator('[data-mtl-item]').count(), 5);
+  await p.click('[data-mtl-item="keeptab"] .mtl-hd'); await p.waitForSelector('[data-keeptab-card]');
+  assert.equal(await p.locator('[data-mtl-item="keeptab"] .mtl-hd').getAttribute('aria-expanded'), 'true');
+  assert.equal(await p.locator('[data-keeptab-card] .card-t').first().isVisible(), false, 'عنوان البطاقة الداخلي مخفي لأن عنوان الصف يكفي');
+  await p.locator('[data-keeptab-toggle]').click(); await p.waitForTimeout(250);
+  assert.equal(await p.evaluate(() => window.curOrg.uiCfg.keepTab), true); assert.equal((await p.evaluate(() => window.__orgLog.at(-1))).targetId, 'uiCfg.keepTab');
+  assert.match(await p.locator('[data-mtl-item="keeptab"] .mtl-hd .badge').innerText(), /مفعّل/, 'شارة الحالة في رأس الصف');
+  await p.click('[data-mtl-item="keeptab"] .mtl-hd'); assert.equal(await p.locator('[data-mtl-item="keeptab"] .mtl-body').isHidden(), true, 'الطيّ يخفي ولا يمحو الحالة');
+  assert.equal(await p.locator('[data-keeptab-toggle]').count(), 1, 'يبقى محمَّلًا (حالته محفوظة)');
+  // بحث عبر كل الأقسام
+  await p.fill('[data-mtl-search]', 'الإهلاك'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-mtl-item]').count(), 1); assert.match(await p.locator('[data-mtl-section]').innerText(), /المحاسبة والقيود/);
+  await p.fill('[data-mtl-search]', 'لا_يوجد_أبدًا'); await p.waitForTimeout(150); assert.equal(await p.locator('[data-mtl-item]').count(), 0);
+  await p.fill('[data-mtl-search]', ''); await p.waitForTimeout(150);
+  // فتح الكل / طيّ الكل لقسم واحد
+  await p.click('[data-mtl-sec="acct"]'); const n = await p.locator('[data-mtl-item]').count(); assert.equal(n, 9);
+  await p.click('[data-mtl-all]'); await p.waitForTimeout(400); assert.equal(await p.locator('[data-mtl-item] .mtl-hd[aria-expanded="true"]').count(), n);
+  await p.click('[data-mtl-all]'); assert.equal(await p.locator('[data-mtl-item] .mtl-hd[aria-expanded="true"]').count(), 0);
+  // حفظ القسم الأخير للجلسة
+  assert.equal(await p.evaluate(() => sessionStorage.getItem('mq:mt:sec')), 'acct');
+  assert.deepEqual(errs, []); await ctx.close();
+  // الجوال: بلا تمرير أفقي للصفحة
+  const c2 = await browser.newContext(devices['iPhone 13']); await c2.addInitScript(() => { try { sessionStorage.removeItem('mq:mt:expand'); } catch { } });
+  const m = await c2.newPage(); const e2 = []; m.on('pageerror', e => e2.push(e.message));
+  await m.goto(base + 'live/Admin/admin'); await m.waitForTimeout(500); await settle(m); await m.click('button:has-text("صيانة النظام")'); await m.waitForSelector('[data-mtl]');
+  await m.click('[data-mtl-item="services"] .mtl-hd'); await m.waitForTimeout(300);
+  assert.ok((await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 2, 'لا تجاوز أفقي على الجوال');
+  assert.deepEqual(e2, []); await c2.close();
 });
 
 test('v56.86 الشرح خلف «i» مُفعّلًا: كل الشاشات على الجوال بلا انهيار ولا أخطاء ولا تجاوز أفقي', { timeout: 600000, skip: !!process.env.UI_QUICK }, async () => {

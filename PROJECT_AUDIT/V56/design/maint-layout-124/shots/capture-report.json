@@ -1,0 +1,180 @@
+[
+ {
+  "measure": "m390",
+  "legacyH": 18627,
+  "newSection1H": 608
+ },
+ {
+  "measure": "d1440",
+  "legacyH": 11848,
+  "newSection1H": 558
+ },
+ {
+  "tag": "section-m390-ar-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 6,
+  "open": 0
+ },
+ {
+  "tag": "open-m390-ar-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 5,
+  "open": 1
+ },
+ {
+  "tag": "search-m390-ar-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 1,
+  "open": 0
+ },
+ {
+  "tag": "section-d1440-ar-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 6,
+  "open": 0
+ },
+ {
+  "tag": "open-d1440-ar-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 5,
+  "open": 1
+ },
+ {
+  "tag": "search-d1440-ar-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 1,
+  "open": 0
+ },
+ {
+  "tag": "section-m390-ar-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 6,
+  "open": 0
+ },
+ {
+  "tag": "open-m390-ar-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 5,
+  "open": 1
+ },
+ {
+  "tag": "search-m390-ar-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 1,
+  "open": 0
+ },
+ {
+  "tag": "section-d1440-ar-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 6,
+  "open": 0
+ },
+ {
+  "tag": "open-d1440-ar-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 5,
+  "open": 1
+ },
+ {
+  "tag": "search-d1440-ar-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 1,
+  "open": 0
+ },
+ {
+  "tag": "section-m390-en-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 6,
+  "open": 0
+ },
+ {
+  "tag": "open-m390-en-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 5,
+  "open": 1
+ },
+ {
+  "tag": "search-m390-en-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 1,
+  "open": 0
+ },
+ {
+  "tag": "section-d1440-en-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 6,
+  "open": 0
+ },
+ {
+  "tag": "open-d1440-en-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 5,
+  "open": 1
+ },
+ {
+  "tag": "search-d1440-en-light",
+  "errs": [],
+  "hScroll": false,
+  "rows": 1,
+  "open": 0
+ },
+ {
+  "tag": "section-m390-en-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 6,
+  "open": 0
+ },
+ {
+  "tag": "open-m390-en-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 5,
+  "open": 1
+ },
+ {
+  "tag": "search-m390-en-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 1,
+  "open": 0
+ },
+ {
+  "tag": "section-d1440-en-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 6,
+  "open": 0
+ },
+ {
+  "tag": "open-d1440-en-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 5,
+  "open": 1
+ },
+ {
+  "tag": "search-d1440-en-dark",
+  "errs": [],
+  "hScroll": false,
+  "rows": 1,
+  "open": 0
+ }
+]
