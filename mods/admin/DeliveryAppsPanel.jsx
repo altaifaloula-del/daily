@@ -72,9 +72,9 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
         <div className="card-h"><div className="card-t"><Truck size={15} />التطبيقات المفعّلة ({apps.length})</div></div>
         <div className="row" style={{ gap: 9, alignItems: 'center', marginBottom: 10 }}>
           {appsFrozen(apps)
-            ? <span className="note" style={{ fontSize: 12 }}>أكواد الذمم ثابتة — لا تتحرك بحذف تطبيق.</span>
+            ? <span style={{ fontSize: 12, color: 'var(--dim)' }}>أكواد الذمم ثابتة — لا تتحرك بحذف تطبيق.</span>
             : <><button className="btn sm" onClick={freezeCodes} disabled={apps.length === 0}>تثبيت أكواد الذمم</button>
-              <span className="note" style={{ fontSize: 12 }}>يحفظ كود كل تطبيق كما هو الآن (لا يغيّر شيئًا) ويمنع انتقال الأرصدة بين التطبيقات إذا حُذف تطبيق.</span></>}
+              <span style={{ fontSize: 12, color: 'var(--dim)' }}>يحفظ كود كل تطبيق كما هو الآن (لا يغيّر شيئًا) ويمنع انتقال الأرصدة بين التطبيقات إذا حُذف تطبيق.</span></>}
         </div>
         <div className="tw">
           <table className="tb">

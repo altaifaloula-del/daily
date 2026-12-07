@@ -26,8 +26,8 @@ for (const ver of ['before', 'after']) for (const lang of ['ar', 'en']) for (con
     await p.locator('button.btn.sm').filter({ hasText: /تطبيقات التوصيل|Delivery apps|Delivery/ }).first().click(); await p.waitForTimeout(700);
     if (state === 'frozen') { await p.locator('button').filter({ hasText: /تثبيت أكواد الذمم|Fix|Lock/ }).first().click(); await p.waitForTimeout(600); }
     const info = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
-      codes: [...document.querySelectorAll('table.tb tbody tr td:nth-child(2)')].map(t => t.textContent.trim()).slice(0, 12),
-      frozenNote: !!document.body.textContent.match(/أكواد الذمم ثابتة|codes are fixed/i), btn: !!document.body.textContent.match(/تثبيت أكواد الذمم/),
+      codes: (document.body.textContent.match(/13[0-7]\d/g) || []).slice(0, 12),
+      frozenNote: !!document.body.textContent.match(/أكواد الذمم ثابتة|Receivable codes are locked/), btn: !!document.body.textContent.match(/تثبيت أكواد الذمم|Lock receivable codes/),
       accs: (window.curOrg.deliveryApps || []).map(a => a.acc || '').join(',') }));
     await p.screenshot({ path: path.join(OUT, tag + '.png'), fullPage: true });
     report.push({ tag, errs, hScroll: info.sw > info.cw, ...info }); await ctx.close();
