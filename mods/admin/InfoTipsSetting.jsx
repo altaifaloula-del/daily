@@ -46,12 +46,19 @@ export async function keepTabFlip({ commitOrg, say, isAdm, audit }, on) {
   if (ok && say) say(on ? 'عاد التحديث إلى «الرئيسية» كما كان' : 'فُعّل — تبقى في تطبيقك بعد تحديث الصفحة ✓');
   return ok;
 }
-export function KeepTabSwitch({ org, commitOrg, say, isAdm, audit }) {
+export function KeepTabSwitch({ org, commitOrg, say, isAdm, audit, card }) {
   const on = keepTabOn(org); const [busy, setBusy] = useState(false);
   const flip = async () => { if (!isAdm || busy) return; setBusy(true); try { await keepTabFlip({ commitOrg, say, isAdm, audit }, on); } finally { setBusy(false); } };
-  return (<div className="aps-it" data-keeptab-item><div className="aps-row" data-keeptab-row>
-    <div className="aps-tx"><b id="keeptab-set-t">{KEEPTAB_AR}</b><small>{KEEPTAB_HELP}</small>
+  const row = (<div className="aps-row" data-keeptab-row>
+    <div className="aps-tx"><b id={'keeptab-set-t' + (card ? '-c' : '')}>{KEEPTAB_AR}</b><small>{KEEPTAB_HELP}</small>
       <span className="aps-def">الافتراضي: مُطفأ</span></div>
-    <label className="aps-sw" title={KEEPTAB_AR}><input type="checkbox" role="switch" aria-labelledby="keeptab-set-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-keeptab-toggle /></label>
-  </div></div>);
+    <label className="aps-sw" title={KEEPTAB_AR}><input type="checkbox" role="switch" aria-labelledby={'keeptab-set-t' + (card ? '-c' : '')} checked={on} disabled={!isAdm || busy} onChange={flip} data-keeptab-toggle /></label>
+  </div>);
+  if (!card) return <div className="aps-it" data-keeptab-item>{row}</div>;
+  // v56.123: بطاقة في «صيانة النظام» بجوار بطاقة «شرح الأقسام خلف i» — الوصول من دون إظهار زر الترس أولًا
+  return (<div className="card" data-keeptab-card>
+    <div className="card-h"><div className="card-t"><Info size={15} color="var(--brass)" />{KEEPTAB_AR}</div>
+      <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
+    {row}
+  </div>);
 }
