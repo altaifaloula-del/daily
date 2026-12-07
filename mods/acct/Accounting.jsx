@@ -20,6 +20,7 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
+import { asvSplit, sarFrom, sarReport } from '../../App.jsx';   // v56.123 FA-01 ضريبة بيع الأصل
 import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
 import { stmtRulesOn, stmtRuleMatch, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
@@ -666,7 +667,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (f.disposedDate > today()) return say('لا يمكن استبعاد أصل بتاريخ مستقبلي', 'no');
     if (periodLocked(org, f.disposedDate)) return say('تاريخ الاستبعاد في شهر مقفل — ' + LOCK_MSG(f.disposedDate), 'no');
     const salePrice = Number(f.salePrice) || 0;
-    const rec = { ...a, disposedDate: f.disposedDate, salePrice, saleFund: f.saleFund || '1201' };
+    const rec = { ...a, disposedDate: f.disposedDate, salePrice, saleFund: f.saleFund || '1201', ...(f.saleVatIncl === false ? { saleVatIncl: false } : {}) };   // v56.123 FA-01
     await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === f.id ? rec : x) }), {
       actionType: 'update', targetType: 'fixed_asset', targetId: a.id,
       need: 'edit', title: 'سجّل بيع/استبعاد أصل ثابت', details: a.name + ' · سعر البيع ' + money(salePrice) + ' · ' + f.disposedDate
@@ -680,7 +681,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const undoDispose = async (id) => {
     const a = (org.assets || []).find(x => x.id === id); if (!a) return;
-    const rec = { ...a }; delete rec.disposedDate; delete rec.salePrice; delete rec.saleFund;
+    const rec = { ...a }; delete rec.disposedDate; delete rec.salePrice; delete rec.saleFund; delete rec.saleVatIncl;
     await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === id ? rec : x) }), {
       actionType: 'update', targetType: 'fixed_asset', targetId: id,
       need: 'edit', title: 'ألغى بيع/استبعاد أصل ثابت', details: a.name
@@ -1255,6 +1256,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   // v47.1 — القيود اليدوية بانتظار الاعتماد
   const [jePend, setJePend] = useState(false);
   const pendJe = (ops.journalManual || []).filter(j => j.status === 'pending');
+  // v56.123 المرحلة ب (GOV-02، قرار المالك): تقرير شهري لقيود «اعتماد ذاتي» — يظهر والمفتاح مشغّل فقط
+  const [sarOpen, setSarOpen] = useState(false);
+  const sarOn = !!sarFrom(org);
+  const sarRep = useMemo(() => sarOn ? sarReport(org, ops.journalManual) : [], [sarOn, org, ops.journalManual]);
   // v49.5 — مسار اعتماد القيود المهيّأ: يعتمد كل مستوى دوره، والقيد يُرحَّل بعد آخر مستوى
   const jeAmt = (j) => Math.round(sum(j.lines || [], l => Number(l.debit) || 0) * 100) / 100;
   const jeWfOn = wfOn(org, 'je');
@@ -1635,6 +1640,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           {pendJe.length > 0 && <button className="btn sm" style={{ marginInlineStart: 'auto', color: 'var(--amber)' }} onClick={() => setJePend(true)}><ClipboardCheck size={14} />قيود بانتظار الاعتماد ({pendJe.length})</button>}
           {revDue.length > 0 && canPost && <button className="btn sm" data-revdue style={{ color: 'var(--amber)' }} onClick={runRev}><RotateCcw size={14} />إنشاء القيود العكسية المستحقة ({revDue.length})</button>}
           {recDue.length > 0 && <button className="btn sm" data-recdue style={{ color: 'var(--amber)', ...(pendJe.length ? {} : { marginInlineStart: 'auto' }) }} onClick={runRecurring}><RotateCcw size={14} />إنشاء القيود الدورية المستحقة ({sum(recDue, x => x.dates.length)})</button>}
+          {sarOn && <button className="btn sm gh" data-sar-btn onClick={() => setSarOpen(true)}><ShieldCheck size={14} />{isEn() ? 'Self-approved' : 'اعتماد ذاتي'} ({(sarRep[0] && sarRep[0].ym === today().slice(0, 7) ? sarRep[0].n : 0)} {isEn() ? 'this month' : 'هذا الشهر'})</button>}
           {recurs.length > 0 && <button className="btn sm gh" data-recmng onClick={() => setRecMng(true)}>القيود الدورية ({recurs.length})</button>}
           <button className="btn sm" style={pendJe.length || recDue.length ? undefined : { marginInlineStart: 'auto' }} onClick={newJm}><Plus size={14} />قيد يدوي / افتتاحي</button></>;
         const modeSw = (
@@ -3977,7 +3983,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const raw = (org.assets || []).find(x => x.id === dspF.id) || {};
         const pv = assetBookAt(raw, dspF.disposedDate);
         const salePrice = Number(dspF.salePrice) || 0;
-        const gain = Math.round((salePrice - pv.book) * 100) / 100;
+        const tx0 = org.taxCfg || {}; const sv = asvSplit(org, { disposedDate: dspF.disposedDate, saleVatIncl: dspF.saleVatIncl }, salePrice, !!tx0.enabled, tx0.enabled ? (Number(tx0.rate) || 15) / 100 : 0);   // v56.123 FA-01
+        const gain = Math.round(((sv ? sv.net : salePrice) - pv.book) * 100) / 100;
         return (
           <Modal title={'بيع/استبعاد أصل — ' + dspF.name} icon={TrendingDown} onClose={() => setDspF(null)}
             foot={<><button className="btn gh" onClick={() => setDspF(null)}>إلغاء</button>
@@ -3986,6 +3993,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               <Field label="تاريخ البيع/الاستبعاد"><input type="date" className="inp" value={dspF.disposedDate} onChange={e => setDspF(f => ({ ...f, disposedDate: e.target.value }))} /></Field>
               <Field label="سعر البيع (اتركه صفرًا للاستبعاد/التخريد بلا مقابل)"><input className="inp n" inputMode="decimal" value={dspF.salePrice} onChange={e => setDspF(f => ({ ...f, salePrice: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             </div>
+            {asvSplit(org, { disposedDate: dspF.disposedDate }, 1, !!(org.taxCfg || {}).enabled, 0.15) && <Field label="سعر البيع المُدخل">
+              <select className="sel" aria-label="هل سعر البيع شامل الضريبة" value={dspF.saleVatIncl === false ? 'ex' : 'in'} onChange={e => setDspF(f => ({ ...f, saleVatIncl: e.target.value !== 'ex' }))} data-asv-incl>
+                <option value="in">شامل ضريبة القيمة المضافة (تُفصل منه)</option>
+                <option value="ex">قبل الضريبة (تُضاف عليه)</option>
+              </select>
+            </Field>}
             <Field label="أين دخل مبلغ البيع؟">
               <select className="sel" value={dspF.saleFund} onChange={e => setDspF(f => ({ ...f, saleFund: e.target.value }))}>
                 <option value="1201">دخل إلى البنك (1201)</option>
@@ -3995,6 +4008,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <div className="card" style={{ background: 'rgba(200,162,74,.05)', marginTop: 4 }}>
               <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5 }}><span style={{ color: 'var(--dim)' }}>القيمة الدفترية عند {dspF.disposedDate || '—'}</span><b className="num">{money(pv.book)}</b></div>
               <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, marginTop: 5 }}><span style={{ color: 'var(--dim)' }}>سعر البيع</span><b className="num">{money(salePrice)}</b></div>
+              {sv && sv.vat > 0 && <><div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, marginTop: 5 }} data-asv-vat><span style={{ color: 'var(--dim)' }}>ضريبة المخرجات (2301)</span><b className="num">{money(sv.vat)}</b></div>
+                <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, marginTop: 5 }}><span style={{ color: 'var(--dim)' }}>المقبوض</span><b className="num">{money(sv.gross)}</b></div></>}
               <div className="row" style={{ justifyContent: 'space-between', fontSize: 13.5, marginTop: 7, paddingTop: 7, borderTop: '1px solid var(--line)', fontWeight: 800 }}>
                 <span>{Math.abs(gain) < 0.005 ? 'بلا ربح أو خسارة' : gain > 0 ? 'ربح البيع (4201)' : 'خسارة البيع/الاستبعاد (5801)'}</span>
                 <b className="num" style={{ color: Math.abs(gain) < 0.005 ? 'var(--dim)' : gain > 0 ? 'var(--mint)' : 'var(--rose)' }}>{money(Math.abs(gain))}</b>
@@ -4057,6 +4072,19 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               <td style={{ whiteSpace: 'nowrap' }}>{canPost && <><button className="btn sm gh" onClick={() => setRecur(t, { active: t.active === false })}>{t.active === false ? 'استئناف' : 'إيقاف'}</button>
                 <button className="btn sm gh" onClick={() => { setRecMng(false); copyJm(t); }}>⧉ نسخ</button>
                 <button className="btn sm gh" style={{ color: 'var(--rose)' }} onClick={() => { if (window.confirm('حذف القالب الدوري «' + t.title + '»؟ القيود المنشأة منه تبقى.')) setRecur(t, null); }}>حذف</button></>}</td></tr>)}</tbody></table>
+        </Modal>)}
+      {sarOpen && (
+        <Modal title={isEn() ? 'Self-approved entries — monthly report' : 'تقرير قيود «اعتماد ذاتي» الشهري'} icon={ShieldCheck} onClose={() => setSarOpen(false)} wide>
+          <div className="note" style={{ marginBottom: 8 }}>{isEn() ? 'Owner decision: the owner\'s entries post directly without a second approver and are listed here for monthly review. A tagged entry was created and approved by the same person, from the month the setting was turned on.' : 'بقرار المالك: قيد المالك يُرحَّل مباشرة بلا معتمد ثانٍ، ويُدرج هنا للمراجعة الشهرية. القيد الموسوم هو ما أدخله واعتمده الشخص نفسه، من شهر التفعيل.'}</div>
+          {!sarRep.length && <div className="empty">{isEn() ? 'No self-approved entries since it was turned on.' : 'لا قيود «اعتماد ذاتي» منذ التفعيل.'}</div>}
+          {sarRep.map(g => <div key={g.ym} className="card" style={{ marginBottom: 8 }} data-sar-month={g.ym}>
+            <div className="card-h"><div className="card-t">{g.ym}</div><div className="row"><span className="badge b-amber">{g.n} {isEn() ? 'entries' : 'قيد'}</span><span className="num">{money(g.total)} {isEn() ? 'SAR' : 'ر.س'}</span></div></div>
+            {g.rows.map(r => <div key={r.id} data-sar-row style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)' }}>
+              <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600 }}>{r.title}{r.reverses ? (isEn() ? ' (reversal)' : ' (قيد عكسي)') : ''}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--dim)' }}><span className="dt">{r.date}</span> · {isEn() ? 'Created & approved by ' : 'أدخله واعتمده '}{r.by}</div></div>
+              <span className="num" style={{ whiteSpace: 'nowrap' }}>{money(r.amount)}</span>
+              <span className="badge b-amber" data-sar-tag style={{ whiteSpace: 'nowrap' }}>{isEn() ? 'Self-approved' : 'اعتماد ذاتي'}</span></div>)}
+          </div>)}
         </Modal>)}
       {jePend && (
         <Modal title={'قيود بانتظار الاعتماد (' + pendJe.length + ')'} icon={ClipboardCheck} onClose={() => setJePend(false)} wide>

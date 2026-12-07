@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { authApi, cloud, bfKey } from '../../storage';
 import { Check, ChevronDown, ClipboardCheck, FileText, Send, Banknote, CreditCard, Truck, Plus, Trash2, Receipt, Coins, Minus, Stamp, Landmark, ArrowLeftRight, Wallet, Lock, X, ScanFace, Users, CheckCircle2 } from 'lucide-react';
 import { APPS, CameraModal, DENOMS, EXP_CATS, Field, LOCK_MSG, Modal, MoneyField, Num, OutputDialog, PT_TYPE, PhotoField, ROLES, SignaturePad, arDate, buildPartners, businessDay, countDenoms, countedClosing, deficitCfg, deficitPatterns, emptyDenoms, isoD, money, nextPartnerCode, normalizeSupPays, nowISO, payCashPart, paySplits, payTotal, periodLocked, posR2, salesDaySource, sum, uid, signoff, sigFailMsg } from '../../App.jsx';
+import { pdgNeed, pdgCloserBlock } from '../../App.jsx';   // v56.123 المرحلة ب (POS-03)
 
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7)
 import { TR_KEPT_MSG, TR_SHORT_MSG, trReceivedOf, trResubmitPlan } from '../../App.jsx';   // v56.78 (إصلاح — قرار المالك): التوريد المستلم يبقى
@@ -223,13 +224,17 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
         return null;
       }
       if (variance !== 0 && !f.varianceReason.trim()) { say('وثّق سبب العجز أو الفائض قبل الترحيل', 'no'); return null; }
+      // v56.123 المرحلة ب (POS-03، قرار المالك): فرق عن نقطة البيع بلا سبب مكتوب يمنع الترحيل (والمفتاح مطفأ لا أثر)
+      { const pb = pdgCloserBlock(org, { ...f, totalDeliverySales: totalDelivery }, salesDaySource({ posOrders, posImports }, f.branchId, f.date));
+        if (pb) { say('فرق عن نقطة البيع (نقدي ' + money(pb.cash) + ' · شبكة ' + money(pb.card) + ' · تطبيقات ' + money(pb.apps) + ') — اكتب سببه في قسم «النقد والمبيعات» قبل الترحيل', 'no'); return null; } }
       if (f.transferredToMainTreasury > actual) { say('المرحّل للخزينة يتجاوز النقد المعدود', 'no'); return null; }
       // v15.18: صورة التوثيق إجبارية لكل الأدوار عدا الكاشير (بطلب صريح من المالك) — تبقى متاحة له اختيارياً
       if (me.role !== 'cashier' && sPhotos.length === 0) { say('التقط صورة توثيق المسؤول قبل الترحيل — إجباري', 'no'); return null; }
     }
     const id = initial?.id || 'cl-' + f.branchId + '-' + f.date + '-' + Math.random().toString(36).slice(2, 5);
     const ref = 'TR-' + f.date.replace(/-/g, '') + '-' + f.branchId.slice(-2);
-    const { cardSplit: _spl, creditSales: _cs, creditRows: _cr, ...fNoSplit } = f;
+    const { cardSplit: _spl, creditSales: _cs, creditRows: _cr, posDiffReason: _pdr, ...fNoSplit } = f;
+    const pdN = pdgNeed(org, { ...f, totalDeliverySales: totalDelivery }, salesDaySource({ posOrders, posImports }, f.branchId, f.date));   // v56.123: يُحفظ السبب واللقطة عند الحاجة فقط
     // الحقل يُحفظ فقط إن وُجد آجل (أو كان في الإغلاق أصلًا) — فلا تتغير بصمة الإغلاقات بلا آجل
     const hasCredit = f.creditSales != null && (creditSales !== 0 || (initial && initial.creditSales != null));
     const rec = {
@@ -245,7 +250,8 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
       rejectionReason: status === 'submitted' ? '' : (f.rejectionReason || ''),
       // v16.9: عند العودة مسودةً تُمسح آثار التدقيق السابقة — دورة اعتماد جديدة نظيفة
       ...(status === 'draft' ? { auditedBy: '', auditNote: '' } : {}),
-      createdBy: me.name, createdAt: initial?.createdAt || nowISO(), updatedAt: nowISO()
+      createdBy: me.name, createdAt: initial?.createdAt || nowISO(), updatedAt: nowISO(),
+      ...(pdN ? { posDiffReason: String(f.posDiffReason || '').trim(), posDiff: { cash: pdN.cash, card: pdN.card, apps: pdN.apps } } : {})
     };
     return { rec: { ...rec, closingNo: ref }, id, ref };
   };
@@ -419,6 +425,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
       if (Math.abs(dCr) >= 0.01) add('block', 'الآجل على العملاء لا يطابق نقطة البيع (الفرق ' + money(dCr) + ') — اضغط «تعبئة من نقطة البيع»', ['sales']);
       else if (ps.credit) add('ok', 'الآجل على العملاء مطابق لنقطة البيع (' + money(ps.credit) + ')', ['sales']);
       if (Math.abs(dCash) < 0.01 && Math.abs(dCard) < 0.01 && Math.abs(dApps) < 0.01) add('ok', 'المبيعات مطابقة لنقطة البيع' + (ps.n ? ' (' + ps.n + ' فاتورة)' : ''), ['sales']);
+      else if (pdgNeed(org, { ...f, totalDeliverySales: totalDelivery }, ps)) add(String(f.posDiffReason || '').trim() ? 'warn' : 'block', 'فرق عن نقطة البيع —' + (Math.abs(dCash) >= 0.01 ? ' نقدي ' + money(dCash) : '') + (Math.abs(dCard) >= 0.01 ? ' شبكة ' + money(dCard) : '') + (Math.abs(dApps) >= 0.01 ? ' تطبيقات ' + money(dApps) : '') + (String(f.posDiffReason || '').trim() ? ' — السبب مكتوب، ويعتمده المدقق' : ' — اكتب السبب (إلزامي)'), ['sales', 'network', 'delivery']);
       else add('warn', 'فرق عن نقطة البيع —' + (Math.abs(dCash) >= 0.01 ? ' نقدي ' + money(dCash) : '') + (Math.abs(dCard) >= 0.01 ? ' شبكة ' + money(dCard) : '') + (Math.abs(dApps) >= 0.01 ? ' تطبيقات ' + money(dApps) : ''), ['sales', 'network', 'delivery']);
     }
     { const sp = f.cardSplit || {}; const sm = r2c((Number(sp.mada) || 0) + (Number(sp.visa) || 0) + (Number(sp.mc) || 0));
@@ -561,6 +568,11 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
                     {(f.creditRows || []).length > 0 && <div style={{ fontSize: 12, marginTop: 4 }}>{f.creditRows.map((r, i) => <span key={i} className="badge b-dim" style={{ marginInlineEnd: 6 }}>{r.name || r.customerKey}: <span className="num">{money(r.amount)}</span></span>)}</div>}
                   </div>}
                 </div>
+                {(() => { const pd = pdgNeed(org, { ...f, totalDeliverySales: totalDelivery }, f.branchId ? salesDaySource({ posOrders, posImports }, f.branchId, f.date) : null); return pd ? (
+                  <Field label={'سبب الفرق عن نقطة البيع (إلزامي) — نقدي ' + money(pd.cash) + ' · شبكة ' + money(pd.card) + ' · تطبيقات ' + money(pd.apps)}>
+                    <textarea className="inp" data-pdg-reason value={f.posDiffReason || ''} placeholder="مثال: فاتورة سُجّلت شبكة ودُفعت نقدًا — يعتمد المدقق هذا التفسير"
+                      onChange={e => set('posDiffReason', e.target.value)} />
+                  </Field>) : null; })()}
               </>
             ))}
 

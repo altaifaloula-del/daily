@@ -15,7 +15,8 @@ import { loyPiiOn, loyPiiPlan, loyPiiCopy, loyPiiStrip, lypReleaseOk } from '../
 import { eclOn, eclAccs, eclAllowOk } from '../../App.jsx';
 import { budVOn, ppOn } from '../../App.jsx';   // v56.41 الدفعة 6
 import { impOn, impAccOk, impLossOk } from '../../App.jsx';   // v56.43 الدفعة 10
-import { depBrRanges, depBrFrom, depBrToggle } from '../../App.jsx';   // v56.48 توزيع الإهلاك على الفروع
+import { depBrRanges, depBrFrom, depBrToggle } from '../../App.jsx';
+import { asvFrom, payGlFrom, periodLocked, pdgFrom, sarFrom } from '../../App.jsx';   // v56.123 المرحلة ب   // v56.48 توزيع الإهلاك على الفروع
 import { lrUnpaidOn } from '../../App.jsx';   // v56.44 الدفعة 9   // v56.40 الدفعة 7 (E6)   // v56.37 فصل أسماء عملاء الولاء
 import { grrOn, mkcCompare, lytCompare, grrLoad, grrSeed, grrState, mkmOn, mkmCompare, mkmViolations, mkmSeed, mkmSrcOn } from '../../App.jsx';
 import { posGlOpen, posGlRanges, posGlCheck } from '../../App.jsx';
@@ -368,6 +369,10 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
       <Batch6Card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <ImpairCfgCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <DepBrCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <AssetSaleVatCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <PayrollGlCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <PosDiffGateCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+      <SelfApprCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <LateRetCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <DsRouteCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <DsPreCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
@@ -1955,3 +1960,37 @@ function PosSplitCard({ org, ops, me, say, isAdm, commit }) {
   </div>);
 }
 
+/* v56.123 — المرحلة ب (قرارات المالك 2026-12-07): مفتاحان مطفآن افتراضيًا، يسريان من الشهر الجاري غير المقفل فما بعده.
+   الإيقاف يحذف تاريخ البدء فتعود القيود إلى سلوكها السابق كاملًا (ولا يُفعَّل ولا يُوقف في شهر مقفل). */
+function PhaseBFlag({ org, commitOrg, say, isAdm, k, get, title, body, tag, enT, enB }) {
+  const from = get(org); const en = isEn();
+  const flip = async () => { if (!isAdm) return; const m0 = today().slice(0, 7);
+    if (periodLocked(org, m0 + '-01')) return say('الشهر الجاري مقفل — لا يُغيَّر الإعداد في فترة مقفلة', 'no');
+    if (from && periodLocked(org, from + '-01')) return say('بدأ التفعيل في شهر مقفل الآن — لا يمكن الإيقاف دون فتح الفترة', 'no');
+    if (!from && !window.confirm(title + ' من شهر ' + m0 + '.\n\n' + body + '\n\nالأشهر قبل ' + m0 + ' لا تتغير. متابعة؟')) return;
+    const ok = await commitOrg(o => ({ ...o, [k]: from ? { ...(o[k] || {}), from: '', offAt: nowISO() } : { ...(o[k] || {}), from: m0, at: nowISO() } }),
+      { actionType: 'settings', targetType: 'system_settings', targetId: k + '.from', title: (from ? 'أوقف: ' : 'فعّل: ') + title, details: from ? 'كان من ' + from : 'من ' + m0 });
+    if (ok) say(from ? 'أُوقف ✓' : 'فُعّل من ' + m0 + ' ✓'); };
+  return (<div className="card" data-phaseb={tag}>
+    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />{en ? enT : title}</div>
+      <span className={'badge ' + (from ? 'b-sky' : 'b-dim')} data-phaseb-b={tag}>{from ? (en ? 'On from ' : 'مفعّل من ') + from : (en ? 'Off' : 'غير مفعّل')}</span></div>
+    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>{en ? enB : body}</div>
+    {isAdm && <button className={'btn sm ' + (from ? 'gh' : 'pri')} onClick={flip} data-phaseb-toggle={tag}>{from ? (en ? 'Turn off' : 'إيقاف') : (en ? 'Turn on' : 'تفعيل')}</button>}
+  </div>);
+}
+export function AssetSaleVatCard(p) {
+  return <PhaseBFlag {...p} k="assetSaleVat" get={asvFrom} tag="asv" enT="Output VAT on fixed asset sales" enB="Owner decision: 15% output VAT on the sale price of a fixed asset, included in the VAT return. The accountant chooses per sale whether the price includes VAT (default: included). Gain or loss is on the net amount. Applies from the month it is turned on; earlier months are unchanged." title="ضريبة المخرجات على بيع الأصول الثابتة"
+    body="بقرار المالك: عند بيع أصل ثابت يُفصل من سعر البيع (أو يُضاف عليه، بحسب ما يختاره المحاسب في نموذج البيع) ضريبة قيمة مضافة إلى حساب 2301، وتظهر في الإقرار، ويُحسب الربح أو الخسارة على صافي السعر. يتطلب تفعيل الضريبة." />;
+}
+export function PosDiffGateCard(p) {
+  return <PhaseBFlag {...p} k="posDiffGate" get={pdgFrom} tag="pdg" enT="POS difference blocks the closing" enB="Owner decision: any cash, card or app difference of 0.01 or more against the POS blocks submission until the closer writes the reason, and the audit cannot be approved until someone other than the closer explicitly approves that explanation. Applies to closing days from the month it is turned on." title="فرق الإغلاق عن نقطة البيع يمنع الترحيل"
+    body="بقرار المالك: إذا اختلف نقدي أو شبكة أو تطبيقات الإغلاق عن نقطة البيع بهللة واحدة فأكثر، لا يُرحَّل الإغلاق حتى يكتب المُغلِق السبب، ولا يُعتمد تدقيقه حتى يعتمد شخص آخر غير المُغلِق هذا التفسير صراحةً. يسري على إغلاقات الأيام من شهر التفعيل؛ الأيام السابقة بلا تغيير." />;
+}
+export function SelfApprCard(p) {
+  return <PhaseBFlag {...p} k="selfApprRpt" get={sarFrom} tag="sar" enT="Self-approval tag and monthly report" enB="Owner decision: the owner's entries stay posted directly without a second approver; every entry created and approved by the same person is listed with a Self-approved tag in a monthly report (Finance, Journal). Display only: no entry or balance changes." title="وسم «اعتماد ذاتي» وتقريره الشهري"
+    body="بقرار المالك: قيد المالك يبقى مرحّلًا مباشرة بلا معتمد ثانٍ، ويُدرج كل قيد أدخله واعتمده الشخص نفسه في تقرير شهري بوسم «اعتماد ذاتي» (المالية ← القيود اليومية). للعرض والمراجعة فقط؛ لا يغيّر أي قيد ولا رصيد." />;
+}
+export function PayrollGlCard(p) {
+  return <PhaseBFlag {...p} k="payrollGl" get={payGlFrom} tag="paygl" enT="Payroll by branch, employer GOSI on accrual" enB="Owner decision: the payroll accrual is split by the branch in each employee file (no branch = head office), and the employer GOSI share is booked with the accrual on the 28th, not at payout. Applies to accruals posted after it is turned on." title="الرواتب لكل فرع والتأمينات عند الاستحقاق"
+    body="بقرار المالك: قيد استحقاق الرواتب يُقسَم على الفروع بحسب فرع الموظف في ملفه (ومن لا فرع له على المركز الرئيسي)، فتظهر الرواتب في ربحية كل فرع. وحصة صاحب العمل من التأمينات تُقيَّد مع الاستحقاق يوم 28 من الشهر، لا عند الصرف. يسري على الاستحقاقات المرحّلة بعد التفعيل؛ ما رُحّل قبله يبقى على الطريقة السابقة للتأمينات." />;
+}
