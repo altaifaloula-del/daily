@@ -71,6 +71,8 @@ import * as P65 from './b61-audit-b1.js';   // إصلاحات فحص النوا�
 parts.push(P65);
 import * as P66 from './b62-delivery-codes.js';   // v56.121 أكواد ذمم تطبيقات التوصيل الثابتة
 parts.push(P66);
+import * as P67 from './b63-keep-tab.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة
+parts.push(P67);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

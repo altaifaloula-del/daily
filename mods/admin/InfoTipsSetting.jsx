@@ -4,6 +4,7 @@
 import React, { useState } from 'react';
 import { Info } from 'lucide-react';
 import { infoTipsOn, infoTipsSet } from '../../infotips.js';
+import { keepTabOn, keepTabSet } from '../../tab-keep.js';   // v56.122
 import { InfoTip } from '../ui/InfoTip.jsx';
 
 export const INFOTIPS_AR = 'شرح الأقسام خلف زر «i»';
@@ -33,4 +34,24 @@ export function InfoTipsSwitch({ org, commitOrg, say, isAdm, audit, card }) {
       <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
     {row}
   </div>);
+}
+
+/* ——— v56.122: «البقاء في التطبيق بعد تحديث الصفحة» (org.uiCfg.keepTab، معطّل افتراضيًا) — طلب المالك 2026-12-07 ——— */
+export const KEEPTAB_AR = 'البقاء في التطبيق بعد تحديث الصفحة';
+export const KEEPTAB_HELP = 'عند تحديث الصفحة تبقى في التطبيق المفتوح بدل العودة إلى «الرئيسية». يُحفظ التطبيق في متصفحك أنت فقط (لكل مستخدم ولكل تبويب)، ولا يُكتب شيء في قاعدة البيانات. الدخول الجديد والتبويب الجديد يبدآن من «الرئيسية»، ولا يُفتح تطبيق ليست لك صلاحيته. التطبيق نفسه فقط، لا القسم الداخلي.';
+export async function keepTabFlip({ commitOrg, say, isAdm, audit }, on) {
+  if (!isAdm) { if (say) say('لا تملك صلاحية التعديل', 'no'); return false; }
+  const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.keepTab', title: KEEPTAB_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+  const ok = await commitOrg(o => keepTabSet(o, !on), audit ? audit(log) : log);
+  if (ok && say) say(on ? 'عاد التحديث إلى «الرئيسية» كما كان' : 'فُعّل — تبقى في تطبيقك بعد تحديث الصفحة ✓');
+  return ok;
+}
+export function KeepTabSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = keepTabOn(org); const [busy, setBusy] = useState(false);
+  const flip = async () => { if (!isAdm || busy) return; setBusy(true); try { await keepTabFlip({ commitOrg, say, isAdm, audit }, on); } finally { setBusy(false); } };
+  return (<div className="aps-it" data-keeptab-item><div className="aps-row" data-keeptab-row>
+    <div className="aps-tx"><b id="keeptab-set-t">{KEEPTAB_AR}</b><small>{KEEPTAB_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ</span></div>
+    <label className="aps-sw" title={KEEPTAB_AR}><input type="checkbox" role="switch" aria-labelledby="keeptab-set-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-keeptab-toggle /></label>
+  </div></div>);
 }

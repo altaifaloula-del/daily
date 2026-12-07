@@ -15,7 +15,7 @@ import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCar
 import { JeMemoCard } from './SystemMaintenance.jsx';   // v56.98 البيان ومركز التكلفة لكل سطر
 import { jeMemoOf } from '../../App.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
-import { InfoTipsSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» — مفتاح واحد للمنصة
+import { InfoTipsSwitch, KeepTabSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» — مفتاح واحد للمنصة
 import './AppSettingsB2.jsx';   // v56.74 الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق
 
 const openNow = (rs) => (rs || []).some(r => r && !r.to);
@@ -204,7 +204,8 @@ export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit,
           : groups.map(g => <section key={g.id} className="aps-sec" data-aps-sec={g.id}><h3>{T(g.ar, g.en)}</h3>
             {g.items.map(it => <ApsItem key={appId + ':' + it.key} it={it} ctx={ctx} R={R} />)}</section>)}
         {canEdit && <section className="aps-sec" data-aps-platform><h3>{T('المنصة — كل التطبيقات', 'Platform — all apps')}</h3>
-          <InfoTipsSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'infoTips', log)} /></section>}   {/* v56.86 */}
+          <InfoTipsSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'infoTips', log)} />
+          <KeepTabSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'keepTab', log)} /></section>}   {/* v56.86 + v56.122 */}
         {canEdit && <ApsEditors key={appId} appId={appId} org={org} commitOrg={commitOrg} say={say} />}
       </div>
     </div>

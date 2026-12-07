@@ -28,6 +28,7 @@ import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.
 import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
+import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
 import { appAccCode } from './delivery-core.js';   // v56.120 أكواد ذمم التطبيقات الثابتة (اختياري)
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
 import { shellOn, shellHub, shellApp } from './ui-shell.js';   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
@@ -4968,7 +4969,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.121';
+const APP_VER = 'v56.122';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5197,6 +5198,8 @@ function PlatformApp() {
   // v51.8: «رجوع» للشاشة السابقة بين التطبيقات (سجل داخل المنصة — آخر 30 شاشة)
   const [tabHist, setTabHist] = useState([]); const tabPrev = useRef('home'), tabViaBack = useRef(false);
   useEffect(() => { if (tabPrev.current !== tab) { const from = tabPrev.current; if (!tabViaBack.current) setTabHist(h => [...h, from].slice(-30)); tabViaBack.current = false; tabPrev.current = tab; } }, [tab]);
+  // v56.122: حفظ التطبيق المفتوح لاستعادته بعد تحديث الصفحة — مع المفتاح فقط (غير ذلك يمسح أي أثر قديم)؛ لا شيء في قاعدة البيانات
+  useEffect(() => { try { if (!me) return; if (keepTabOn(org)) saveTab(window.sessionStorage, me.id, tab); else clearTab(window.sessionStorage, me.id); } catch { } }, [tab, me, org && org.uiCfg]);
   const goBackTab = () => { const h = [...tabHist]; while (h.length) { const t = h.pop(); if (t && t !== tab) { tabViaBack.current = true; setTabHist(h); setTab(t); return; } } setTabHist([]); };
   const [acctIntent, setAcctIntent] = useState(null);          // فتح المحاسبة على شاشة محددة من مركز التطبيقات
   const openAcctView = useCallback((v) => setAcctIntent({ v, ts: Date.now() }), []);
@@ -5423,7 +5426,9 @@ function PlatformApp() {
         // finishFb حرفيًا بعد الدخول اليدوي.
         const uu = ((o2 && o2.users) || []).find(x => (x.email || '').toLowerCase() === u.email && x.isActive);
         if (uu) {
-          setMe(uu); setTab('home');
+          // v56.122: تحديث الصفحة بجلسة قائمة يبقيك في التطبيق المفتوح (مفتاح uiCfg.keepTab، معطّل افتراضيًا) — الصلاحيات تفحصها safeTab عند العرض
+          let t0 = 'home'; try { if (keepTabOn(o2)) t0 = readTab(window.sessionStorage, uu.id) || 'home'; } catch { }
+          setMe(uu); setTab(t0);
           try { if (localStorage.getItem('rms8:noRemember') !== '1') localStorage.setItem('rms8:lastEmail', uu.email || ''); } catch { }
         } else if (((o2 && o2.users) || []).length > 0) {
           // جلسة موثّقة لبريد لم يعد مسجّلًا/نشطًا بالمنصة (حساب حُذف مثلاً): خروج وبوابة
@@ -5821,10 +5826,11 @@ function PlatformApp() {
   }, []);
   const sessLogout = useCallback(async () => {
     setSessWarnLeft(null); setLocked(false);
+    try { if (me) clearTab(window.sessionStorage, me.id); } catch { }   // v56.122: خروج صريح ⇒ لا استعادة للمستخدم التالي
     // خروج سحابي صحيح: إنهاء جلسة المصادقة أيضاً حتى تظهر بوابة الدخول الحقيقية لا بوابة محلية
     if (authApi.enabled) { try { await authApi.signOutAll(); } catch { } setNeedAuth(true); }
     lynReset(); setMe(null);   // v56.37
-  }, []);
+  }, [me]);
   useEffect(() => {
     const cfg = (org && org.sessionCfg) || {};
     if (!me || !cfg.enabled || locked) { setSessWarnLeft(null); return; }
