@@ -2794,7 +2794,7 @@ test('v51.6 طباعة تقرير الإغلاق PDF: المستند وحده ب
   await p.goto(base + 'comp/Launcher'); await p.waitForTimeout(1200);
   const open = () => p.evaluate(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; };
     window.__M.printClosingA4({ id: 'c1', branchId: 'b1', branchName: 'طيبة', date: '2026-11-18', status: 'approved', totalRevenue: 9420, cashSales: 5000, cardSales: 3000, deliverySales: [], expenses: [{ id: 'x', categoryName: 'خضار', amount: 120, paymentMethod: 'cash' }], totalExpenses: 120, variance: 0, actualCashCount: 1000, expectedCashInSafe: 1000, createdBy: 'أحمد علي' },
-      { company: { name: 'شركة الطيف الأولى' }, branches: [{ id: 'b1', name: 'طيبة' }] }); });
+      { company: { name: 'شركة الاختبار الأولى' }, branches: [{ id: 'b1', name: 'طيبة' }] }); });
   const state = () => p.evaluate(() => { const h = document.getElementById('mz-print'), r = h && (h.shadowRoot || h);
     const kids = r ? [...r.querySelectorAll('.page > *')] : [];
     return { docv: getComputedStyle(document.querySelector('.mz-docv')).display, host: h ? getComputedStyle(h).display : 'none', text: r ? r.textContent : '',
@@ -3122,9 +3122,9 @@ test('v52.5 المساعد الذكي: يرسل ملخصًا بلا بيانات
   // إعدادات التواصل
   await p.click('[data-mktv="com"]'); await p.waitForSelector('[data-com]');
   assert.match(await p.locator('[data-comoff]').innerText(), /غير مفعّل/);
-  await p.selectOption('[data-comcfg] select[aria-label="المزوّد"]', 'unifonic'); await p.fill('[data-comcfg] input[aria-label="اسم المرسل"]', 'ALTAIF');
+  await p.selectOption('[data-comcfg] select[aria-label="المزوّد"]', 'unifonic'); await p.fill('[data-comcfg] input[aria-label="اسم المرسل"]', 'TESTCO');
   await p.locator('[data-comcfg] input[aria-label="قناة رسائل SMS"]').check(); await p.click('[data-comsave]'); await p.waitForTimeout(300);
-  let c = await p.evaluate(() => window.curOrg.mkt.comms); assert.equal(c.provider, 'unifonic'); assert.equal(c.senderName, 'ALTAIF'); assert.equal(c.channels.sms, true); assert.equal('sendingEnabled' in c, false);
+  let c = await p.evaluate(() => window.curOrg.mkt.comms); assert.equal(c.provider, 'unifonic'); assert.equal(c.senderName, 'TESTCO'); assert.equal(c.channels.sms, true); assert.equal('sendingEnabled' in c, false);
   await p.click('[data-comtpl] button:has-text("قالب جديد")');
   await p.fill('.modal input[aria-label="اسم القالب"]', 'تذكير النقاط'); await p.selectOption('.modal select[aria-label="القناة"]', 'sms');
   await p.fill('.modal textarea[aria-label="نص القالب"]', 'أهلًا {name}، رصيدك {points} نقطة في {company}');
@@ -3248,12 +3248,12 @@ test('v53.3 رقم القيد الثابت للفواتير والرقم الم�
 
 test('v53.4 تفنيد المشتريات من المصروفات: عمود التصنيف، تطبيق تصنيف ملف مستورد سابقًا، وتصفية القائمة', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1200 } }, 'live/Hub/admin/purchasing:suppliers');
-  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, customAccounts: [...(g.customAccounts || []), { code: '5134', name: 'مواد البناء', kind: 'exp' }, { code: '5111', name: 'مواد تنظيف', kind: 'exp' }], suppliers: [{ id: 'sM', name: 'مكين', vatNo: '311135091100003' }] }));
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, customAccounts: [...(g.customAccounts || []), { code: '5134', name: 'مواد البناء', kind: 'exp' }, { code: '5111', name: 'مواد تنظيف', kind: 'exp' }], suppliers: [{ id: 'sM', name: 'مكين', vatNo: '300000001100003' }] }));
     window.setOps(o => ({ ...o, invoices: [
       { id: 'q1', kind: 'svc', supplierId: 'sM', supplierName: 'مكين', invoiceNo: 'F1', amount: 230, vatAmt: 30, date: '2026-01-02', dueDate: '2026-12-30', branchId: '', expLines: [{ accCode: '5134', net: 200, vat: 30 }], importBatch: 'xb1' },
       { id: 'q2', kind: 'svc', supplierId: 'sM', supplierName: 'مكين', invoiceNo: 'F2', amount: 115, vatAmt: 15, date: '2026-01-03', dueDate: '2026-12-30', branchId: '', expLines: [{ accCode: '5111', net: 100, vat: 15 }], importBatch: 'xb1' }] })); });
   await p.waitForTimeout(300); await p.click('[data-xiopen]'); await p.waitForSelector('.modal input[aria-label="ملف الكشف"]', { state: 'attached' });
-  const csv = 'رقم القيد,التاريخ,المورد,الرقم الضريبي,رقم فاتورة المورد,البيان,التصنيف,رمز حساب المدين,قبل الضريبة,ضريبة المدخلات,الإجمالي\nPUR-1,2026-01-02,مكين,311135091100003,F1,x,مصروف,5134,200,30,230\nPUR-2,2026-01-03,مكين,311135091100003,F2,x,منتجات (مخزون),5111,100,15,115\n';
+  const csv = 'رقم القيد,التاريخ,المورد,الرقم الضريبي,رقم فاتورة المورد,البيان,التصنيف,رمز حساب المدين,قبل الضريبة,ضريبة المدخلات,الإجمالي\nPUR-1,2026-01-02,مكين,300000001100003,F1,x,مصروف,5134,200,30,230\nPUR-2,2026-01-03,مكين,300000001100003,F2,x,منتجات (مخزون),5111,100,15,115\n';
   await p.setInputFiles('.modal input[aria-label="ملف الكشف"]', { name: 'كشف.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
   await p.waitForSelector('[data-xiclsnote]');
   assert.match(await p.locator('[data-ximap]').innerText(), /التصنيف/);
@@ -3412,7 +3412,7 @@ test('v54.0 التحليل المالي المتقدم: اكتمال البيا�
 test('v54.1 سجل حالات الرقابة: الفحص يكتشف ويسجّل دون تكرار، الإسناد، دورة الحياة، وإعادة التحقق', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Hub/admin/analytics:cases');
   const inv = (id, x) => ({ id, kind: 'svc', supplierId: 's1', supplierName: 'مكين', invoiceNo: id, amount: 115, vatAmt: 15, taxable: true, date: '2024-02-01', dueDate: '2024-02-01', expLines: [{ accCode: '5198', net: 100, vat: 15 }], ...x });
-  await p.evaluate((L) => { window.setOrg(g => ({ ...g, suppliers: [{ id: 's1', name: 'مكين', vatNo: '311135091100003' }] })); window.setOps(o => ({ ...o, closings: [], ctlCases: [], journalManual: [], invoices: L })); },
+  await p.evaluate((L) => { window.setOrg(g => ({ ...g, suppliers: [{ id: 's1', name: 'مكين', vatNo: '300000001100003' }] })); window.setOps(o => ({ ...o, closings: [], ctlCases: [], journalManual: [], invoices: L })); },
     [inv('A1'), inv('A1b', { invoiceNo: 'A1' })]);
   await p.waitForSelector('[data-ctlsync]'); await p.waitForTimeout(300);
   await p.click('[data-ctlsync]'); await p.waitForTimeout(600);
@@ -3431,7 +3431,7 @@ test('v54.1 سجل حالات الرقابة: الفحص يكتشف ويسجّل
 test('v54.2 التوصيات المالية: توصية بدليل وطريقة حساب، تبنّيها إجراءً بلا تكرار، والمتوقع منفصل عن الفعلي', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Hub/admin/analytics:recs');
   const d = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return x.toISOString().slice(0, 10); };
-  await p.evaluate((L) => { window.setOrg(g => ({ ...g, suppliers: [{ id: 's1', name: 'مكين', vatNo: '311135091100003' }] })); window.setOps(o => ({ ...o, actions: [], journalManual: [], invoices: L })); },
+  await p.evaluate((L) => { window.setOrg(g => ({ ...g, suppliers: [{ id: 's1', name: 'مكين', vatNo: '300000001100003' }] })); window.setOps(o => ({ ...o, actions: [], journalManual: [], invoices: L })); },
     [{ id: 'r1', kind: 'svc', supplierId: 's1', supplierName: 'مكين', invoiceNo: 'R1', amount: 90000, vatAmt: 0, date: d(5), dueDate: d(5), expLines: [{ accCode: '5198', net: 90000, vat: 0 }] }]);
   await p.waitForSelector('[data-rec="supplier_concentration"]');
   assert.match(await p.locator('[data-rec="supplier_concentration"]').innerText(), /مكين[\s\S]*الدليل[\s\S]*الأثر المتوقع[\s\S]*تقدير لا نتيجة/);

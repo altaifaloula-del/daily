@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';
 const E = await buildEngine();
 const J = (id, date, lines, extra = {}) => ({ id, date, title: id, status: 'posted', lines: lines.map(([code, debit, credit]) => ({ code, debit, credit })), ...extra });
-const org = { taxCfg: { enabled: true, rate: 15 }, suppliers: [{ id: 's1', name: 'مكين', vatNo: '311135091100003' }, { id: 's2', name: 'صغير', vatNo: '' }] };
+const org = { taxCfg: { enabled: true, rate: 15 }, suppliers: [{ id: 's1', name: 'مكين', vatNo: '300000001100003' }, { id: 's2', name: 'صغير', vatNo: '' }] };
 const inv = (id, sid, name, amt, date, x) => ({ id, kind: 'svc', supplierId: sid, supplierName: name, invoiceNo: id, amount: amt, vatAmt: Math.round(amt / 1.15 * 0.15 * 100) / 100, date, dueDate: date, expLines: [{ accCode: '5198', net: amt, vat: 0 }], ...x });
 const ops = { invoices: [inv('i1', 's1', 'مكين', 80000, '2026-03-05'), inv('i2', 's2', 'صغير', 11500, '2026-03-06')],
   journalManual: [J('u1', '2026-02-10', [['5201', 4000, 0], ['1101', 0, 4000]]), J('u2', '2026-03-10', [['5201', 9000, 0], ['1101', 0, 9000]])] };
