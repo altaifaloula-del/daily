@@ -7,7 +7,7 @@ import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7) المورد غي�
 import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
 import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
-import { invRemCtx, invOpenRem, invLegacyBlockMsg, supPayStale } from '../../App.jsx';   // v56.67 (قرار المجلس 9) المتبقي الموحّد
+import { invRemCtx, invOpenRem, invLegacyBlockMsg, supPayStale, closingPayStale } from '../../App.jsx';   // v56.67 (قرار المجلس 9) المتبقي الموحّد
 import { finImmutOn, FI_MSG, fiReallocApply, fiCanVoid, FI_ROLE_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي ثابت بعد إنشائه
 import { invDelUnlink, invDelUnlinkTxt, invHasStockLink, invStockLinkMsg } from '../../App.jsx';   // v56.91 حذف فاتورة مربوطة باستلام يفك الربط
 import { invPaidSum } from '../../App.jsx';   // v56.66 كل الدفعات (ومنها سند الصرف) لا paidAmount وحده   // v56.57 قراءة فاتورة الخدمات والمصروفات كمقترح
@@ -930,10 +930,13 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       const v = Math.min(amt, cRem(inv));
       if (v <= 0) return say('أدخل مبلغ سداد صحيح', 'no');
       const rec = { id: uid('cip'), refId: inv.id, supplierId: inv.supplierId, amount: v, date: today(), by: me.name, at: nowISO(), fund: payFund };
-      await commit(d => ({ ...d, closingInvPays: [rec, ...(d.closingInvPays || [])] }), {
+      let cpErr = '';
+      await commit(d => { const st = closingPayStale(org, d, inv.id, v); if (st) { cpErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.115: المتبقي على أحدث نسخة
+        return { ...d, closingInvPays: [rec, ...(d.closingInvPays || [])] }; }, {
         actionType: 'create', targetType: 'expense', targetId: rec.id, branchName: inv.branchName,
         title: 'سدّد مركزياً مشتريات وردية آجلة', details: `${inv.supplierName} · ${inv.invoiceNo} · ${money(v)} ر.س` + (payFund === '1101' ? ' · نقداً من الخزينة' : ' · من البنك')
       });
+      if (cpErr) return say(cpErr, 'no');
       setPay(null); setAmt(0); say('سُجّل السداد وتولد قيده تلقائياً ✓');
       return;
     }
