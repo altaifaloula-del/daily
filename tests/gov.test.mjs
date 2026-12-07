@@ -29,7 +29,7 @@ test('الكتابة بحساب الخدمة دون محتوى الطلب، ال
   // الوسيط: طلب مراجعة ينتهي ⇒ سطر بلا محتوى الحالات
   const mw = uses[0][1]; let fin; const req = { method: 'POST', baseUrl: '/api', path: '/refs/review', body: { cases: [{ title: 'سر', evidence: 'مبلغ 999' }] } }; const res = { statusCode: 200, on: (e, f) => { fin = f; } };
   mw(req, res, () => { }); req.user = { email: 'a@x.sa', role: 'accountant', tenant: 'default' }; fin(); await new Promise(r => setTimeout(r, 20));
-  const rows = Object.values(store); assert.equal(rows.length, 1); assert.equal(rows[0].kind.stringValue, 'review'); assert.equal(rows[0].detail.stringValue, '1 حالة'); assert.ok(!JSON.stringify(rows).includes('999'), 'لا محتوى مالي');
+  const rows = Object.values(store); assert.equal(rows.length, 1); assert.equal(rows[0].kind.stringValue, 'review'); assert.equal(rows[0].detail.stringValue, '1 حالة'); assert.ok(!JSON.stringify(rows).includes('مبلغ 999') && !JSON.stringify(rows).includes('سر'), 'لا محتوى مالي');   // v56.119: كان يبحث عن «999» فيطابق طابعًا زمنيًا بالملّي ثانية صدفة
   await L.write('default', { by: 'mcp', kind: 'mcp', name: 'trial_balance', ok: true, ms: 12 });
   const call = async () => { const o = { status: 200 }; const r = { status(c) { o.status = c; return this; }, json(j) { o.json = j; return this; } }; const q = {}; for (const h of routes['GET /api/ai/log']) { let go = false; await h(q, r, () => { go = true; }); if (!go) break; } return o; };
   assert.equal((await call()).status, 403); role = 'system_admin'; const G = await call(); assert.equal(G.json.log.length, 2); assert.ok(G.json.log.some(x => x.name === 'trial_balance' && x.ok === true));
