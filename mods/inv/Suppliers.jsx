@@ -7,7 +7,8 @@ import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7) المورد غي�
 import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
 import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
-import { invRemCtx, invOpenRem, invLegacyBlockMsg, supPayStale, closingPayStale } from '../../App.jsx';   // v56.67 (قرار المجلس 9) المتبقي الموحّد
+import { invRemCtx, invOpenRem, invLegacyBlockMsg, supPayStale, closingPayStale } from '../../App.jsx';
+import { payVoidOn, payVoidCheck, payVoidApply, jeOwner } from '../../App.jsx';   // v56.116 إلغاء دفعة مورد وتعديلها (معطّل افتراضيًا)   // v56.67 (قرار المجلس 9) المتبقي الموحّد
 import { finImmutOn, FI_MSG, fiReallocApply, fiCanVoid, FI_ROLE_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي ثابت بعد إنشائه
 import { invDelUnlink, invDelUnlinkTxt, invHasStockLink, invStockLinkMsg } from '../../App.jsx';   // v56.91 حذف فاتورة مربوطة باستلام يفك الربط
 import { invPaidSum } from '../../App.jsx';   // v56.66 كل الدفعات (ومنها سند الصرف) لا paidAmount وحده   // v56.57 قراءة فاتورة الخدمات والمصروفات كمقترح
@@ -81,6 +82,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     ...clInvs
   ].sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
   const remOf = (x) => x.source === 'closing' ? cRem(x) : invRem(x);
+  // v56.116: «تعديل» الدفعة = إلغاؤها ثم فتح نافذة السداد معبّأة بمبلغها ومصدرها على أحدث نسخة من الفاتورة (التاريخ تاريخ اليوم كأي سداد)
+  const [copyReq, setCopyReq] = useState(null);
+  useEffect(() => { if (!copyReq) return; const fresh = allInvs.find(i => i.id === copyReq.invId); if (fresh && !(fresh.payments || []).some(x => x && x.id === copyReq.payId)) { setPay(fresh); setAmt(copyReq.amount); setPayFund(copyReq.fund || '1201'); setCopyReq(null); } }, [ops, copyReq]);   // eslint-disable-line
   const paidOf = (x) => x.source === 'closing' ? cPaid(x.id) : invPaid(x);
 
   const outstanding = sum(invoices, invRem) + sum(clInvs, cRem);
@@ -137,6 +141,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (!canDelInv(inv)) return say('لا تملك صلاحية حذف هذه الفاتورة — يحددها مسؤول النظام لكل مستخدم', 'no');
     if (invPaidSum(inv) > 0 || branchPaid(inv.id) > 0) return say(   // v56.66: والمسدَّدة بسند صرف (payments) لا تُحذف
       'على الفاتورة سداد مسجّل من المنصة — لا تُحذف. صحّحها بإشعار دائن أو قيد يدوي', 'no');
+    if ((inv.voidedPayments || []).length) return say('على الفاتورة دفعات ملغاة يبقى سجلها ظاهرًا — لا تُحذف الفاتورة. صحّحها بإشعار دائن أو قيد يدوي', 'no');   // v56.116: قرار المالك «يبقى السجل ظاهرًا»
     const d0 = (inv.date || inv.createdAt || inv.dueDate || '').slice(0, 10);
     if (periodLocked(org, d0)) return say(LOCK_MSG(d0), 'no');
     // v56.79 (O1): نقل التخصيص يعدّل سدادًا مركزيًا ثابتًا — مفعّلًا لا تُحذف فاتورة موزَّع عليها سداد مركزي (ألغِ السداد أو صحّحها بإشعار دائن)
@@ -974,6 +979,20 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     setPay(null); setAmt(0); setDisc('');
   };
 
+  const voidPay = async (rec, p, thenCopy) => {   // v56.116: إلغاء دفعة (أو تعديلها = إلغاء + دفعة مطابقة) — للمالك، بسبب إلزامي
+    if (!payVoidOn(org)) return say('الميزة غير مفعّلة', 'no');
+    const reason = (window.prompt((thenCopy ? 'تعديل الدفعة: تُلغى أولًا ثم تُفتح نافذة سداد مطابقة.\n' : '') + 'سبب إلغاء الدفعة ' + money(p.amount) + ' ر.س بتاريخ ' + (p.date || '') + ' (إلزامي):') || '').trim(); if (!reason) return;
+    const pre = payVoidCheck(org, ops, rec.id, p.id, me, reason); if (pre) return say(pre, 'no');
+    if (!window.confirm('ستُلغى دفعة ' + money(p.amount) + ' ر.س على الفاتورة ' + (rec.invoiceNo || '') + ' (' + (rec.supplierName || '') + ').\nيبقى سجلها ظاهرًا بسببها، ويعود المبلغ إلى المتبقي ويُزال أثرها من القيود.\n\nمتابعة؟')) return;
+    let err = '';
+    const ok = await commit(d => { const r = payVoidApply(org, d, rec.id, p.id, me, reason); if (r.err) { err = r.err; return d; } return r.next; },
+      { actionType: 'update', targetType: 'expense', targetId: rec.id, branchName: rec.branchName, title: thenCopy ? 'عدّل دفعة مورد (إلغاء + مطابقة)' : 'ألغى دفعة مورد',
+        details: (rec.supplierName || '') + ' · فاتورة ' + (rec.invoiceNo || '') + ' · ' + money(p.amount) + ' ر.س (' + (p.date || '') + ') · السبب: ' + reason });
+    if (err) return say(err + ' — حدّث الشاشة وأعد المحاولة', 'no');
+    if (ok === false) return;
+    say(thenCopy ? 'أُلغيت الدفعة — أكمل بنافذة السداد المطابقة ✓' : 'أُلغيت الدفعة وبقي سجلها ظاهرًا بسببها ✓');
+    if (thenCopy) setCopyReq({ invId: rec.id, payId: p.id, amount: p.amount, fund: p.fund });
+  };
   const togglePaid = async (f) => {
     await commit(d => ({
       ...d,
@@ -1150,6 +1169,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         onPay={(i) => { const rem = remOf(i); setPay(i); setAmt(rem); if (i.cur) setFxPay({ fc: String(fxRemFc(i)), rate: lastRate(i.cur) || String(i.fxRate || '') }); }}
         onPdn={(i) => setPdn({ inv: i, dir: 'red', date: today(), no: '', reason: '', net: '', taxable: taxOf(i), acc: i.accCode || '5198' })}
         onEdit={editInv} onCopy={copyInv} goTab={goTab}
+        canVoidPay={(i) => payVoidOn(org) && jeOwner(me) && i.source === 'stored'} onVoidPay={voidPay}
         kpis={{ outstanding, openN: allInvs.filter(i => remOf(i) > 0).length, overdue: sum(overdue, remOf), overdueN: overdue.length, fixed: sum(fixed, fxTotal), fixedN: fixed.length,
           fixedUnpaid: sum(fixed.filter(f => !f.isPaid), fxTotal), onFixed: () => setTab('fx') }} canPartners={!!(goTab && roleHasTab(me, 'partners'))} canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))}
         supBal={sbView ? { of: (sid) => supBalOf(org, ops, sid, today()), card: sbCard } : null} />}

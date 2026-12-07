@@ -9242,3 +9242,39 @@ test('v56.98 مراجعة التصميم: أطراف القيد في واجهة 
     assert.deepEqual(errs, []); await ctx.close(); }
   assert.deepEqual(bad, [], bad.join('\n'));
 });
+
+/* ===== v56.116 — إلغاء دفعة مورد وتعديلها (المرحلة 1): معطّل افتراضيًا، للمالك، بسبب إلزامي، والسجل يبقى ظاهرًا ===== */
+const pvOpen = async (on) => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); const p = await ctx.newPage(); const errs = [], dlg = [];
+  p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => { dlg.push(d.type() + ': ' + d.message()); d.type() === 'prompt' ? d.accept('دُفعت بالخطأ').catch(() => {}) : d.accept().catch(() => {}); });
+  await p.goto(base + 'live/Hub/admin/purchasing:suppliers&rp'); await p.waitForTimeout(400); await settle(p);
+  await shvSeed(p, true, false); await p.evaluate((on) => window.setOrg(o => ({ ...o, ...(on ? { payVoid: { on: true } } : {}) })), on); await p.waitForTimeout(300); await settle(p);
+  const open = async (no) => { await p.locator('[data-shv-view="list"]').click(); await p.evaluate(() => { [...document.querySelectorAll('[data-shv-chip] button')].forEach(x => x.click()); }); await p.waitForTimeout(150);
+    await p.getByRole('button', { name: new RegExp('فتح فاتورة ' + no) }).click(); await p.waitForSelector('[data-shv-status]'); };
+  return { p, errs, dlg, ctx, open };
+};
+test('v56.116 (مطفأ): لا جدول دفعات ولا أزرار إلغاء/تعديل — الشاشة كما كانت', async () => {
+  const { p, errs, ctx, open } = await pvOpen(false); await open('INV-2003');
+  assert.equal(await p.locator('[data-shv-pays]').count(), 0); assert.equal(await p.locator('[data-shv-voidpay], [data-shv-editpay]').count(), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.116 (مفعّل): إلغاء دفعة بسبب — تبقى ظاهرة «ملغاة»، المتبقي يعود، ثم «تعديل» = إلغاء + نافذة سداد مطابقة تُنتج دفعة جديدة', async () => {
+  const { p, errs, dlg, ctx, open } = await pvOpen(true); await open('INV-2003');
+  assert.equal(await p.locator('[data-shv-pays] [data-shv-pay="p3"]').count(), 1, 'الدفعة الحالية ظاهرة'); assert.equal(await p.locator('[data-shv-voidpay]').count(), 1);
+  const inv = () => p.evaluate(() => { const i = window.cur.invoices.find(x => x.id === 'shv3'); return { pays: (i.payments || []).map(x => [x.id, x.amount]), paid: i.paidAmount, voided: (i.voidedPayments || []).map(x => [x.id, x.amount, x.voidReason, x.voidedBy]) }; });
+  const before = await inv(); assert.deepEqual(before.pays, [['p3', 600]]); assert.equal(before.paid, 0, 'بيانات الاختبار: paidAmount صفر والدفعة في payments');
+  // الإلغاء
+  await p.locator('[data-shv-voidpay]').click(); await p.waitForTimeout(500);
+  const a = await inv(); assert.deepEqual(a.pays, []); assert.equal(a.voided.length, 1); assert.equal(a.voided[0][0], 'p3'); assert.equal(a.voided[0][1], 600); assert.equal(a.voided[0][2], 'دُفعت بالخطأ'); assert.ok(a.voided[0][3]);
+  assert.equal(await p.locator('[data-shv-voided="p3"]').count(), 1, 'الملغاة تبقى ظاهرة'); assert.match(await p.locator('[data-shv-voided="p3"]').innerText(), /ملغاة[\s\S]*دُفعت بالخطأ/);
+  assert.equal(await p.locator('[data-shv-pays] [data-shv-pay]').count(), 0, 'لا دفعات قائمة'); assert.ok(dlg.some(m => /^prompt: .*سبب إلغاء الدفعة/.test(m)) && dlg.some(m => /^confirm: .*ستُلغى دفعة/.test(m)), 'طُلب السبب والتأكيد');
+  assert.equal(await p.evaluate(() => { const i = window.cur.invoices.find(x => x.id === 'shv3'); return i.amount; }), 1610);
+  // التعديل على فاتورة أخرى: INV-2004 (دفعة 2000)
+  await p.locator('.shv-bcl').first().click(); await p.waitForTimeout(300); await open('INV-2004');
+  await p.locator('[data-shv-editpay]').click(); await p.waitForTimeout(700);
+  assert.ok(await p.locator('.modal').count() >= 1, 'نافذة السداد المطابقة'); const amt = await p.locator('.modal input[inputmode="decimal"]').first().inputValue(); assert.equal(Number(String(amt).replace(/,/g, '')), 2000, 'المبلغ نفسه');
+  await p.locator('.modal button', { hasText: 'تسجيل السداد' }).click(); await p.waitForTimeout(600);
+  const b = await p.evaluate(() => { const i = window.cur.invoices.find(x => x.id === 'shv4'); return { pays: (i.payments || []).map(x => x.amount), voided: (i.voidedPayments || []).length, ids: (i.payments || []).map(x => x.id) }; });
+  assert.deepEqual(b.pays, [2000], 'دفعة جديدة مطابقة واحدة'); assert.equal(b.voided, 1, 'والأصلية ملغاة'); assert.notEqual(b.ids[0], 'p4', 'بمعرّف جديد');
+  assert.deepEqual(errs, []); await ctx.close();
+});

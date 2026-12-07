@@ -3,7 +3,7 @@
    لا كتابة جديدة ولا حقل جديد؛ «جديد» و«سداد» و«تعديل»… تفتح النوافذ القائمة نفسها. معطّل افتراضيًا (org.uiShell.v2). */
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Plus, Upload, Printer, Banknote, Pencil, Copy, FileMinus, Users, Ellipsis } from 'lucide-react';
-import { money, today, invCls, INV_CLS, DocLink } from '../../App.jsx';
+import { money, today, invCls, INV_CLS, DocLink, payVoidOn } from '../../App.jsx';
 import { isEn } from '../../i18n.js';
 import { facetMatch } from '../../ui-shell.js';   // v56.95 بطاقة رصيد المورد: وسم «المورد» يحدد موردًا واحدًا
 import { supInvState, SUP_INV_ST, supInvStepsOf, applySearch, groupRows, pageOf, favKey, readFavs, writeFavs, addFav, delFav, favState, chatterOf, attachmentsOf } from '../../ui-shell.js';
@@ -15,7 +15,7 @@ const ym = (d) => String(d || '').slice(0, 7);
 const PAGE = 80;
 const VIEW_KEY = (uid) => 'mizan:shellView:' + String(uid || 'anon').replace(/[^\w@.-]/g, '').slice(0, 80) + ':supinv';
 
-export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmLabel, canPay, canEdit, canCopy, canPdn, onNew, onNewSvc, onImport, onPrintOpen, onPay, onPdn, onEdit, onCopy, goTab, canPartners, canAudit, kpis, supBal }) {
+export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmLabel, canPay, canEdit, canCopy, canPdn, canVoidPay, onVoidPay, onNew, onNewSvc, onImport, onPrintOpen, onPay, onPdn, onEdit, onCopy, goTab, canPartners, canAudit, kpis, supBal }) {
   // supBal (v56.95، org.purchaseCfg.supBal فقط): { of(supplierId) ⇒ supBalOf، card(bal) ⇒ البطاقة } — بدونه كما كان حرفيًا
   const td = today();
   const rows = useMemo(() => (rows0 || []).map(i => { const rem = remOf(i), paid = paidOf(i); return { ...i, _rem: rem, _paid: paid, _st: supInvState(i, rem, paid, td), _cls: invCls(org, i) }; }), [rows0, td]);
@@ -174,6 +174,15 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
                 <div><dt>{L('المسدد', 'Paid')}</dt><dd className="num">{money(rec._paid)}</dd></div>
                 <div className="r"><dt>{L('المتبقي', 'Balance due')}</dt><dd className="num">{money(rec._rem)}</dd></div>
               </dl>
+              {stored && (() => { const pays = (Array.isArray(rec.payments) ? rec.payments : []).filter(p => p && p.id), vps = Array.isArray(rec.voidedPayments) ? rec.voidedPayments : [];   // v56.116 سجل الدفعات + الملغاة (قراءة دائمًا؛ الإلغاء والتعديل للمالك مع المفتاح)
+                if (!(payVoidOn(org) || vps.length) || (!pays.length && !vps.length)) return null; const can = !!(canVoidPay && onVoidPay && canVoidPay(rec));
+                const src = (p) => p.cv ? L('سند صرف ' + p.cv, 'Voucher ' + p.cv) : p.fund === '1101' ? L('الخزينة', 'Cash') : L('البنك', 'Bank');
+                return <div className="shv-lines" data-shv-pays><h3>{L('سجل الدفعات', 'Payments')}</h3><div className="tw"><table className="shv-tb sm">
+                  <thead><tr><th scope="col">{L('التاريخ', 'Date')}</th><th scope="col" className="num">{L('المبلغ', 'Amount')}</th><th scope="col">{L('المصدر', 'Source')}</th><th scope="col">{L('الحالة', 'Status')}</th>{can && <th scope="col"><span className="sr-only">{L('إجراءات', 'Actions')}</span></th>}</tr></thead>
+                  <tbody>{pays.map(p => <tr key={p.id} data-shv-pay={p.id}><td className="num"><Ltr>{String(p.date || '').slice(0, 10)}</Ltr></td><td className="num">{money(p.amount)}</td><td>{src(p)}</td><td>{L('قائمة', 'Active')}</td>
+                    {can && <td><button type="button" className="btn sm shv-44" onClick={() => onVoidPay(rec, p, false)} data-shv-voidpay>{L('إلغاء', 'Cancel')}</button>{' '}<button type="button" className="btn sm shv-44" onClick={() => onVoidPay(rec, p, true)} data-shv-editpay>{L('تعديل', 'Edit')}</button></td>}</tr>)}
+                    {vps.map(p => <tr key={'v' + p.id} data-shv-voided={p.id} style={{ opacity: 0.75 }}><td className="num"><Ltr>{String(p.date || '').slice(0, 10)}</Ltr></td><td className="num" style={{ textDecoration: 'line-through' }}>{money(p.amount)}</td><td>{src(p)}</td>
+                      <td><span className="badge b-rose">{L('ملغاة', 'Voided')}</span> <small>{p.voidReason} · {p.voidedBy} · <Ltr>{String(p.voidedAt || '').slice(0, 10)}</Ltr></small></td>{can && <td />}</tr>)}</tbody></table></div></div>; })()}
               {!stored && <p className="shv-muted">{L('فاتورة مشتقة من وردية: تُعدَّل من الإغلاق اليومي، وتُسدَّد من هنا.', 'Derived from a shift: edit it from the daily closing; pay it here.')}</p>}
             </article>
           </div>
