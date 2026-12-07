@@ -7696,6 +7696,25 @@ test('v56.122 مفتاح «البقاء في التطبيق بعد تحديث ا
     assert.deepEqual(errs, []); await ctx.close(); }
 });
 
+test('v56.123 بطاقة «البقاء في التطبيق بعد تحديث الصفحة» في صيانة النظام: بجوار شرح الأقسام، مطفأة افتراضيًا، تكتب org.uiCfg.keepTab بسجل تدقيق، ولا تظهر لغير مسؤول النظام', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: true } }))); await p.waitForTimeout(200);
+  await p.click('button:has-text("صيانة النظام")'); await p.waitForSelector('[data-keeptab-card]');
+  const card = p.locator('[data-keeptab-card]'); const tg = card.locator('[data-keeptab-toggle]');
+  assert.equal(await p.locator('[data-keeptab-card]').count(), 1); assert.equal(await p.locator('[data-infotips-card]').count(), 1, 'بجوار بطاقة شرح الأقسام');
+  assert.equal(await tg.isChecked(), false, 'مطفأ افتراضيًا'); assert.match(await card.innerText(), /البقاء في التطبيق بعد تحديث الصفحة[\s\S]*غير مفعّل[\s\S]*الافتراضي: مُطفأ/);
+  await tg.click(); await p.waitForTimeout(250);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.uiCfg), { infoTips: true, keepTab: true }, 'يكتب المفتاح ولا يمحو infoTips');
+  const lg = await p.evaluate(() => window.__orgLog.at(-1));
+  assert.equal(lg.targetType, 'system_settings'); assert.equal(lg.targetId, 'uiCfg.keepTab'); assert.equal(lg.title, 'البقاء في التطبيق بعد تحديث الصفحة: مُطفأ ← مُفعّل');
+  assert.match(await card.innerText(), /مفعّل/); assert.equal(await tg.isChecked(), true);
+  await tg.click(); await p.waitForTimeout(250); assert.equal(await p.evaluate(() => window.curOrg.uiCfg.keepTab), false);
+  assert.deepEqual(errs, []); await ctx.close();
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/acc');
+    const b = p.locator('button:has-text("صيانة النظام")'); if (await b.count()) { await b.click(); await p.waitForTimeout(300); const t2 = p.locator('[data-keeptab-toggle]'); if (await t2.count()) assert.equal(await t2.isDisabled(), true, 'غير المسؤول: المفتاح معطّل'); }
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
 test('v56.86 الشرح خلف «i» مُفعّلًا: كل الشاشات على الجوال بلا انهيار ولا أخطاء ولا تجاوز أفقي', { timeout: 600000, skip: !!process.env.UI_QUICK }, async () => {
   const { p: p0, ctx: c0 } = await open({}, 'comp/Launcher'); const routes = await p0.evaluate(() => window.routes); await c0.close();
   const bad = []; const ctx = await browser.newContext(devices['iPhone 13']); let tips = 0;

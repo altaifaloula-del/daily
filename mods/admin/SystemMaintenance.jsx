@@ -44,7 +44,7 @@ import { fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, exportExcel } from 
 import { legacyPayScan, LEGACY_SCAN_HEAD, legacyScanRows } from '../../App.jsx';   // v56.67 فحص السداد القديم المتقلّص (قراءة فقط)
 import { dataFootprint, recipeRaw, APP_CV, APP_VER, CloudHealth, ERRLOG_KEY, MAIN_WH, ROLES, SIG_BADGE, SIG_NAME, buildAccounting, finStrictOn, loadRelease, loadSignoffs, sigVerify, branchBanks, cashForecast, complianceItems, entityList, vatStatus, countedClosing, isoD, money, purKey, q3, qrFs, snapAll, stockByWh, today, whName, whOf } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
-import { InfoTipsSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoTipsSwitch, KeepTabSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const ST = { ok: ['b-mint', 'سليم'], warn: ['b-amber', 'تنبيه'], bad: ['b-rose', 'خلل'] };
 const daysAgo = (d) => { const x = new Date(); x.setDate(x.getDate() - d); return isoD(x); };
@@ -350,6 +350,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
       <AppSettingsUiCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <UiShellCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <InfoTipsSwitch card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />   {/* v56.86 شرح الأقسام خلف «i» */}
+      <KeepTabSwitch card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />   {/* v56.123 البقاء في التطبيق بعد تحديث الصفحة */}
       <OpsRecordsCard org={org} ops={ops} />
       <BranchAcctCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
       <ClosingRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />

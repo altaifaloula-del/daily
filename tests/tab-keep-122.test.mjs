@@ -56,4 +56,6 @@ test('حراسة المصدر: الإقلاع يستعيد، الدخول الي
   assert.match(A, /uiCfg: uiCfgDir\(org\)/, 'المفتاح يصل أجهزة الفروع بالطريقة نفسها');
   const S = fs.readFileSync(new URL('../mods/admin/AppSettings.jsx', import.meta.url), 'utf8');
   assert.match(S, /<KeepTabSwitch org=\{org\} commitOrg=\{commitOrg\} say=\{say\} isAdm=\{canEdit\}/, 'المفتاح لمسؤول النظام وحده (canEdit)');
+  const M = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
+  assert.match(M, /<KeepTabSwitch card org=\{org\} commitOrg=\{commitOrg\} say=\{say\} isAdm=\{isAdm\} \/>/, 'v56.123: بطاقة في صيانة النظام (isAdm)');
 });
