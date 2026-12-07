@@ -138,3 +138,25 @@ export function contributionH(priceH, { costH, feeRatePpm, fixedH = 0, vatOnFeeP
   const vatFee = feeVatRecoverable ? 0 : mulPpm(fee, vatOnFeePpm);
   return priceH - fee - vatFee - costH;
 }
+
+/* ——— أكواد ذمم التطبيقات الثابتة (v56.120، اختياري بزر صريح) ———
+ * الوضع القديم: الكود '13'+(ترتيب+1) فيتحرك عند حذف تطبيق. الوضع الثابت: حقل app.acc يُعطى مرة واحدة ولا يتغير.
+ * التوافق: تطبيق بلا acc يبقى على كوده القديم حرفيًا. المدى الصالح للحقل 1301–1379 (لا يصطدم بـ1380 ذمم العملاء ولا 1399). */
+export const derivedAppCode = (i) => '13' + String(i + 1).padStart(2, '0');
+const ACC_OK = /^13(0[1-9]|[1-6]\d|7\d)$/;
+export const appAccCode = (app, i) => (app && ACC_OK.test(String(app.acc || '')) ? String(app.acc) : derivedAppCode(i));
+export const appsFrozen = (apps) => (apps || []).length > 0 && apps.every(a => a && ACC_OK.test(String(a.acc || '')));
+/** يثبّت أكواد التطبيقات الحالية كما هي الآن (لا يغيّر أي كود فعّال) — idempotent */
+export const freezeAppCodes = (apps) => (apps || []).map((a, i) => (a && ACC_OK.test(String(a.acc || '')) ? a : { ...a, acc: derivedAppCode(i) }));
+/** أول كود حر في 1301–1379 (أو '' إن امتلأ) */
+export function nextAppCode(apps) {
+  const used = new Set((apps || []).map((a, i) => appAccCode(a, i)));
+  for (let n = 1301; n <= 1379; n++) if (!used.has(String(n))) return String(n);
+  return '';
+}
+/** هل تتكرر الأكواد الفعّالة؟ يعيد قائمة الأكواد المكررة */
+export function dupAppCodes(apps) {
+  const seen = new Set(), dup = new Set();
+  (apps || []).forEach((a, i) => { const c = appAccCode(a, i); if (seen.has(c)) dup.add(c); seen.add(c); });
+  return [...dup];
+}

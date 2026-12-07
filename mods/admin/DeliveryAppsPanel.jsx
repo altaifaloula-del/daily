@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Plus, Truck, Trash2 } from 'lucide-react';
 import { APPS, Field, uid } from '../../App.jsx';
+import { appsFrozen, freezeAppCodes, nextAppCode, appAccCode } from '../../delivery-core.js';   // v56.120 أكواد ذمم ثابتة (اختياري بزر)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
@@ -15,7 +16,10 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
     const c = Number(comm) || 0;
     if (c < 0 || c > 100) return say('نسبة العمولة يجب أن تكون بين 0 و 100', 'no');
     if (apps.some(a => a.n === name)) return say('هذا التطبيق مضاف مسبقاً', 'no');
-    const app = { id: uid('app'), n: name, c };
+    const frozen = appsFrozen(apps);   // وضع الأكواد الثابتة: التطبيق الجديد يأخذ أول كود حر ولا يتغير بعد ذلك
+    const acc = frozen ? nextAppCode(apps) : '';
+    if (frozen && !acc) return say('لا كود ذمة حر متاح (1301–1379)', 'no');
+    const app = { id: uid('app'), n: name, c, ...(frozen ? { acc } : {}) };
     await commitOrg(d => ({ ...d, deliveryApps: [...(d.deliveryApps || APPS), app] }), {
       actionType: 'create', targetType: 'delivery_app', targetId: app.id, title: 'أضاف تطبيق توصيل', details: `${name} — عمولة ${c}%`
     });
@@ -26,6 +30,13 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
     await commitOrg(d => ({ ...d, deliveryApps: (d.deliveryApps || APPS).map(a => a.id === id ? { ...a, c: Number(c) || 0 } : a) }), {
       actionType: 'update', targetType: 'delivery_app', targetId: id, title: 'عدّل عمولة تطبيق توصيل', details: `عمولة ${c}%`
     });
+  };
+
+  const freezeCodes = async () => {
+    await commitOrg(d => ({ ...d, deliveryApps: freezeAppCodes(d.deliveryApps || APPS) }), {
+      actionType: 'update', targetType: 'delivery_app', targetId: 'codes', title: 'ثبّت أكواد ذمم تطبيقات التوصيل', details: 'لا تغيير في أي كود فعّال حاليًا'
+    });
+    say('ثُبّتت أكواد الذمم — لا يتغير أي كود حاليًا، ولن يتحرك بعد حذف تطبيق');
   };
 
   const removeApp = async (app) => {
@@ -59,13 +70,20 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
 
       <div className="card">
         <div className="card-h"><div className="card-t"><Truck size={15} />التطبيقات المفعّلة ({apps.length})</div></div>
+        <div className="row" style={{ gap: 9, alignItems: 'center', marginBottom: 10 }}>
+          {appsFrozen(apps)
+            ? <span className="note" style={{ fontSize: 12 }}>أكواد الذمم ثابتة — لا تتحرك بحذف تطبيق.</span>
+            : <><button className="btn sm" onClick={freezeCodes} disabled={apps.length === 0}>تثبيت أكواد الذمم</button>
+              <span className="note" style={{ fontSize: 12 }}>يحفظ كود كل تطبيق كما هو الآن (لا يغيّر شيئًا) ويمنع انتقال الأرصدة بين التطبيقات إذا حُذف تطبيق.</span></>}
+        </div>
         <div className="tw">
           <table className="tb">
-            <thead><tr><th>التطبيق</th><th>نسبة العمولة %</th><th></th></tr></thead>
+            <thead><tr><th>التطبيق</th><th>كود الذمة</th><th>نسبة العمولة %</th><th></th></tr></thead>
             <tbody>
               {apps.map(a => (
                 <tr key={a.id}>
                   <td style={{ fontWeight: 600 }}>{a.n}</td>
+                  <td className="num">{appAccCode(a, apps.indexOf(a))}</td>
                   <td>
                     <input className="inp n" style={{ width: 90 }} inputMode="decimal" defaultValue={a.c}
                       onBlur={e => updateComm(a.id, e.target.value.replace(/[^\d.]/g, ''))} />
@@ -75,7 +93,7 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
                   </td>
                 </tr>
               ))}
-              {apps.length === 0 && <tr><td colSpan={3}><div className="empty">لا توجد تطبيقات. أضف تطبيقاً من الأعلى.</div></td></tr>}
+              {apps.length === 0 && <tr><td colSpan={4}><div className="empty">لا توجد تطبيقات. أضف تطبيقاً من الأعلى.</div></td></tr>}
             </tbody>
           </table>
         </div>
