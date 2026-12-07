@@ -9352,3 +9352,91 @@ test('v56.118 (مطفأ): لا حقل تاريخ في نافذة السداد �
   await p.locator('[data-shv-act="pay"]').click(); await p.waitForTimeout(300); assert.ok(await p.locator('.modal').count() >= 1);
   assert.equal(await p.locator('.modal [data-paydate]').count(), 0); assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* ===== v56.124 المرحلة ب (قرارات المالك 2026-12-07) — أربع بطاقات مطفأة افتراضيًا، وفرق نقطة البيع في الإغلاق والتدقيق، وتقرير «اعتماد ذاتي» — بيانات وهمية فقط ===== */
+const pbShots = () => { const d = process.env.PHASEB99_SHOTS ? path.resolve(root, process.env.PHASEB99_SHOTS) : path.join(cache, 'phaseb99'); fs.mkdirSync(d, { recursive: true }); return d; };
+const pbOpen = async (opt, hash, lang = 'ar') => {
+  const ctx = await browser.newContext(opt); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + hash); await p.waitForTimeout(500); await settle(p); return { p, errs, ctx };
+};
+const pbYm = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+
+test('v56.124 المرحلة ب: البطاقات الأربع مطفأة افتراضيًا، والتفعيل يكتب شهر التفعيل بسجل تدقيق، وبالإنجليزية بلا عربية', { timeout: 300000 }, async () => {
+  const D = pbShots(); const TAGS = { asv: 'assetSaleVat', paygl: 'payrollGl', pdg: 'posDiffGate', sar: 'selfApprRpt' };
+  for (const lang of ['ar', 'en']) { const opt = lang === 'en' ? { ...devices['iPhone 13'], viewport: { width: 390, height: 1400 } } : { viewport: { width: 1440, height: 1000 } };
+    const { p, errs, ctx } = await pbOpen(opt, 'live/Admin/admin', lang);
+    await p.locator('button', { hasText: /صيانة النظام|System maintenance/ }).first().click(); await p.waitForSelector('[data-phaseb="asv"]');
+    for (const t of Object.keys(TAGS)) assert.equal(await p.locator('[data-phaseb-b="' + t + '"]').innerText(), lang === 'en' ? 'Off' : 'غير مفعّل', t);
+    await p.locator('[data-phaseb="asv"]').scrollIntoViewIfNeeded();
+    await p.screenshot({ path: path.join(D, 'cards-off-' + (lang === 'en' ? 'mobile-390-en' : 'desktop-1440-ar') + '.png'), fullPage: false });
+    for (const [t, k] of Object.entries(TAGS)) { await p.locator('[data-phaseb-toggle="' + t + '"]').click(); await p.waitForTimeout(200);
+      assert.equal(await p.evaluate((k) => window.curOrg[k].from, k), pbYm(), k);
+      const lg = await p.evaluate(() => (window.__orgLog || []).slice(-1)[0]); assert.equal(lg.targetId, k + '.from'); }
+    for (const t of Object.keys(TAGS)) assert.match(await p.locator('[data-phaseb-b="' + t + '"]').innerText(), lang === 'en' ? /^On from / : /^مفعّل من /);
+    if (lang === 'en') { const T = await p.evaluate(() => [...document.querySelectorAll('[data-phaseb]')].map(x => x.innerText).join('\n')); assert.ok(!/[؀-ۿ]{2}/.test(T.replace(/\d{4}-\d{2}/g, '')), 'نص عربي في البطاقات الإنجليزية'); }
+    const off = await p.evaluate(() => { const W = window.innerWidth; return [...document.querySelectorAll('[data-phaseb]')].filter(x => { const r = x.getBoundingClientRect(); return r.right > W + 1 || r.left < -1; }).length; });
+    assert.equal(off, 0, 'بطاقة خارج الشاشة');
+    await p.locator('[data-phaseb="asv"]').scrollIntoViewIfNeeded();
+    await p.screenshot({ path: path.join(D, 'cards-on-' + (lang === 'en' ? 'mobile-390-en' : 'desktop-1440-ar') + '.png'), fullPage: false });
+    // الإيقاف يعيد الحالة
+    await p.locator('[data-phaseb-toggle="sar"]').click(); await p.waitForTimeout(200); assert.equal(await p.evaluate(() => window.curOrg.selfApprRpt.from), '');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.124 POS-03: فرق نقطة البيع يمنع الترحيل بلا سبب (والمفتاح مطفأ تنبيه فقط)، والمدقق يعتمد التفسير صراحةً', { timeout: 300000 }, async () => {
+  const D = pbShots();
+  for (const on of [false, true]) {
+    const { p, errs, ctx } = await pbOpen({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/bm/closehub:closing');   // من شاشة الإغلاق كما في التطبيق (تمرّر فواتير نقطة البيع)
+    await p.locator('.newclosing-btn').first().click(); await p.waitForSelector('input[type=date]'); await p.waitForTimeout(300);
+    const dt = await p.evaluate(() => (document.querySelector('input[type=date]') || {}).value || '');
+    assert.match(dt, /^\d{4}-\d{2}-\d{2}$/);
+    await p.evaluate(([dt, on]) => { window.setOps(o => ({ ...o, posImports: [{ id: 'pi99', branchId: 'b1', date: dt, n: 4, total: 500, vat: 0, cash: 500, card: 0, transfer: 0, apps: {} }] }));
+      if (on) window.setOrg(o => ({ ...o, posDiffGate: { from: dt.slice(0, 7) } })); }, [dt, on]); await p.waitForTimeout(300);
+    const row = p.locator('.eaudit-i:has-text("فرق عن نقطة البيع")').first(); await row.waitFor({ state: 'attached' });
+    assert.equal(await row.evaluate(x => x.classList.contains('block')), on, on ? 'مانع والمفتاح مشغّل' : 'تنبيه والمفتاح مطفأ');
+    assert.equal(await p.locator('[data-pdg-reason]').count(), on ? 1 : 0);
+    if (on) { await p.locator('[data-pdg-reason]').scrollIntoViewIfNeeded();
+      await p.screenshot({ path: path.join(D, 'closing-pos-diff-block-desktop-1440-ar.png'), fullPage: false });
+      await p.locator('[data-pdg-reason]').fill('فواتير نقدية لم تُدخل في الإغلاق — اختبار'); await p.waitForTimeout(200);
+      assert.equal(await p.locator('.eaudit-i:has-text("فرق عن نقطة البيع")').first().evaluate(x => x.classList.contains('block')), false, 'السبب يرفع المنع عن المُغلِق'); }
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+  // المدقق: إغلاق مُرحَّل بسبب مكتوب — لا اعتماد بلا علامة «أعتمد تفسير…»
+  const { p, errs, ctx } = await pbOpen({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/closehub:approve');
+  await p.evaluate(() => { const d = new Date(); const td = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    window.setOrg(o => ({ ...o, posDiffGate: { from: td.slice(0, 7) } }));
+    window.setOps(o => ({ ...o, posImports: [{ id: 'pi99', branchId: 'b2', date: td, n: 4, total: 500, vat: 0, cash: 500, card: 0, transfer: 0, apps: {} }],
+      closings: [{ id: 'c99', branchId: 'b2', branchName: 'فرع اختبار', date: td, status: 'submitted', gmApprovalStatus: 'pending', totalRevenue: 480, totalExpenses: 0, transferredToMainTreasury: 480, variance: 0,
+        cashSales: 480, cardSales: 0, bankTransferSales: 0, totalDeliverySales: 0, expenses: [], createdBy: 'خالد', managerName: 'خالد', posDiffReason: 'فاتورة 20 ر.س أُلغيت بعد الطباعة — اختبار' }, ...(o.closings || [])] })); });
+  await p.waitForTimeout(400); await settle(p);
+  const box = p.locator('[data-pdg-audit]').first(); await box.waitFor(); await box.scrollIntoViewIfNeeded();
+  assert.match(await box.innerText(), /نقدي\s*-20\.00/);
+  await p.screenshot({ path: path.join(D, 'approvals-pos-diff-desktop-1440-ar.png'), fullPage: false });
+  const card = p.locator('.card:has([data-pdg-audit])').first();
+  await card.locator('button:has-text("اعتماد التدقيق")').click(); await p.waitForTimeout(250);
+  assert.match(String(await say(p)), /أعتمد تفسير/);
+  assert.equal(await p.evaluate(() => window.cur.closings.find(c => c.id === 'c99').status), 'submitted');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.124 GOV-02: تقرير «اعتماد ذاتي» الشهري — مطفأ لا زر، ومشغّل يعرض قيد المالك بوسمه ولا يعرض قيدًا اعتمده غيره', { timeout: 300000 }, async () => {
+  const D = pbShots();
+  for (const lang of ['ar', 'en']) { const opt = lang === 'en' ? { ...devices['iPhone 13'], viewport: { width: 390, height: 1400 } } : { viewport: { width: 1440, height: 1000 } };
+    const { p, errs, ctx } = await pbOpen(opt, 'live/Accounting/admin/jr', lang);
+    await p.evaluate(() => { const d = new Date(); const td = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const L = (a) => [{ code: '5901', debit: a, credit: 0 }, { code: '1201', debit: 0, credit: a }];
+      window.setOps(o => ({ ...o, journalManual: [{ id: 'sar1', date: td, title: 'تسوية مالك اختبار', by: 'مجاهد', byId: 'u1', status: 'posted', approvedBy: 'مجاهد', lines: L(750) },
+        { id: 'sar2', date: td, title: 'قيد محاسب اختبار', by: 'منى', byId: 'u7', status: 'posted', approvedBy: 'مجاهد', approvedById: 'u1', lines: L(300) }, ...(o.journalManual || [])] })); });
+    await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-sar-btn]').count(), 0, 'مطفأ: لا زر');
+    await p.evaluate(() => window.setOrg(o => ({ ...o, selfApprRpt: { from: new Date().toISOString().slice(0, 7) } }))); await p.waitForTimeout(300);
+    await p.locator('[data-sar-btn]').click(); await p.waitForSelector('[data-sar-month]');
+    const T = await p.locator('[data-sar-month]').first().innerText();
+    assert.match(T, /تسوية مالك اختبار/); assert.ok(!/قيد محاسب اختبار/.test(T), 'قيد اعتمده غير منشئه لا يُدرج');
+    assert.equal(await p.locator('[data-sar-tag]').count(), 1);
+    const ov = await p.evaluate(() => { const W = window.innerWidth; return [...document.querySelectorAll('[data-sar-month]')].filter(x => { const r = x.getBoundingClientRect(); return r.right > W + 1 || r.left < -1; }).length; });
+    assert.equal(ov, 0, 'التقرير خارج الشاشة');
+    await p.screenshot({ path: path.join(D, 'self-approval-report-' + (lang === 'en' ? 'mobile-390-en' : 'desktop-1440-ar') + '.png'), fullPage: false });
+    assert.deepEqual(errs, []); await ctx.close(); }
+});

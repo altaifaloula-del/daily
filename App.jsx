@@ -3366,6 +3366,71 @@ function budActualOf(A, ym, bf) {
 }
 export { CC_HQ, CC_EXCL, ccExcluded, jeMemoOf, lnCc, jeDesc, ccKey, memoClean, piiMask, memoFix, jeEffLines, jeRevLines, ccInherit, ccAggOf, ccShiftOf, lnCcPL, budActualOf };
 
+/* v56.124 HR-01/HR-02 — قيد الرواتب لكل فرع وحصة صاحب العمل من التأمينات عند الاستحقاق (قرار المالك 2026-12-07).
+   مطفأ افتراضيًا؛ يسري من شهر org.payrollGl.from فما بعده، والأشهر قبله لا تتغير. الفرع = brId المسجّل على قيد الاستحقاق
+   (فرع الموظف في ملفه وقت الترحيل)، وإلا فرعه الحالي في ملفه، وإلا المركز الرئيسي (بلا فرع). */
+function payGlFrom(org) { const f = org && org.payrollGl && org.payrollGl.from; return /^\d{4}-\d{2}$/.test(String(f || '')) ? f : ''; }
+function payGlSplit(org, accs) {
+  const brs = new Set((org.branches || []).map(b => b.id)), emps = {}; (org.employees || []).forEach(e => { emps[e.id] = e; });
+  const G = {}; let hasEr = false;
+  (accs || []).forEach(x => { const eid = String(x.partnerKey || '').replace(/^emp:/, ''); const e = emps[eid] || {};
+    const br = brs.has(x.brId) ? x.brId : (brs.has(e.branchId) ? e.branchId : '');
+    const g = G[br] || (G[br] = { br, gross: 0, gosiEr: 0 }); g.gross += Number(x.credit) || 0;
+    if (x.gosiEr != null) { hasEr = true; g.gosiEr += Number(x.gosiEr) || 0; } });
+  const out = Object.values(G).map(g => ({ br: g.br, gross: Math.round(g.gross * 100) / 100, gosiEr: Math.round(g.gosiEr * 100) / 100 })).sort((a, b) => a.br < b.br ? -1 : a.br > b.br ? 1 : 0);
+  out.hasEr = hasEr; return out;
+}
+/* v56.124 FA-01 — ضريبة بيع الأصل الثابت (قرار المالك 2026-12-07): مطفأة افتراضيًا؛ تسري على ما يُستبعد من شهر org.assetSaleVat.from.
+   تُرجع null حين لا تنطبق (المفتاح مطفأ، أو الضريبة غير مفعّلة، أو البيع قبل شهر التفعيل، أو بلا سعر) فيبقى القيد كما كان حرفيًا. */
+// v56.124 المرحلة ب (POS-03، قرار المالك): فرق الإغلاق عن نقطة البيع يمنع الترحيل حتى يُكتب السبب ويعتمده شخص آخر — org.posDiffGate.from (معطّل افتراضيًا)
+function pdgFrom(org) { const f = org && org.posDiffGate && org.posDiffGate.from; return /^\d{4}-\d{2}$/.test(String(f || '')) ? f : ''; }
+function pdgDiff(c, ps) {
+  if (!c || !ps || !(ps.n || ps.total)) return null;
+  const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+  const dl = c.totalDeliverySales != null ? Number(c.totalDeliverySales) || 0 : (c.deliverySales || []).reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  const d = { cash: r2((Number(c.cashSales) || 0) - (Number(ps.cash) || 0)),
+    card: r2((Number(c.cardSales) || 0) + (Number(c.bankTransferSales) || 0) - (Number(ps.card) || 0) - (Number(ps.transfer) || 0)),
+    apps: r2(dl - Object.values(ps.apps || {}).reduce((a, x) => a + (Number(x.amount) || 0), 0)) };
+  d.any = Math.abs(d.cash) >= 0.01 || Math.abs(d.card) >= 0.01 || Math.abs(d.apps) >= 0.01;
+  return d;
+}
+function pdgNeed(org, c, ps) {
+  const from = pdgFrom(org); if (!from || !c || !c.date || String(c.date).slice(0, 7) < from) return null;
+  const d = pdgDiff(c, ps); return d && d.any ? d : null;
+}
+// يمنع من المُغلِق: فرق بلا سبب. يمنع من المدقق: فرق بلا اعتماد صريح للتفسير، أو المدقق هو المُغلِق نفسه
+function pdgCloserBlock(org, c, ps) { const d = pdgNeed(org, c, ps); return d && !String(c.posDiffReason || '').trim() ? d : null; }
+function pdgAuditBlock(org, c, ps, me, ack) {
+  const d = pdgNeed(org, c, ps); if (!d) return '';
+  if (!String(c.posDiffReason || '').trim()) return 'فرق عن نقطة البيع بلا سبب مكتوب من المُغلِق — أرجعه ليكتب السبب';
+  if (me && (c.createdBy || c.managerName) && [c.createdBy, c.managerName].includes(me.name)) return 'تفسير فرق نقطة البيع يعتمده شخص غير من أغلق الوردية';
+  if (!ack) return 'علّم «أعتمد تفسير فرق نقطة البيع» قبل اعتماد التدقيق';
+  return '';
+}
+// v56.124 المرحلة ب (GOV-02، قرار المالك): قيد المالك يبقى مباشرًا بلا معتمد ثانٍ، ويوسَم «اعتماد ذاتي» ويُعرض في تقرير شهري — org.selfApprRpt.from (معطّل افتراضيًا؛ قراءة فقط، لا يغيّر القيود)
+function sarFrom(org) { const f = org && org.selfApprRpt && org.selfApprRpt.from; return /^\d{4}-\d{2}$/.test(String(f || '')) ? f : ''; }
+function jeSelfAppr(j) {
+  if (!j || j.status !== 'posted' || !j.approvedBy) return false;
+  if (j.selfPosted) return true;
+  if (j.approvedById && j.byId) return j.approvedById === j.byId;
+  return !!j.by && j.by === j.approvedBy;
+}
+function sarReport(org, list) {
+  const from = sarFrom(org); if (!from) return [];
+  const M = {};
+  (list || []).forEach(j => { const ym = String((j && j.date) || '').slice(0, 7); if (!/^\d{4}-\d{2}$/.test(ym) || ym < from || !jeSelfAppr(j)) return;
+    const amt = Math.round((j.lines || []).reduce((a, l) => a + (Number(l.debit) || 0), 0) * 100) / 100;
+    const g = M[ym] || (M[ym] = { ym, n: 0, total: 0, rows: [] }); g.n++; g.total = Math.round((g.total + amt) * 100) / 100;
+    g.rows.push({ id: j.id, date: j.date, title: j.title || '', by: j.by || j.approvedBy || '', amount: amt, reverses: j.reverses || '' }); });
+  return Object.values(M).sort((a, b) => b.ym.localeCompare(a.ym)).map(g => ({ ...g, rows: g.rows.sort((a, b) => String(a.date).localeCompare(String(b.date))) }));
+}
+function asvFrom(org) { const f = org && org.assetSaleVat && org.assetSaleVat.from; return /^\d{4}-\d{2}$/.test(String(f || '')) ? f : ''; }
+function asvSplit(org, a, price, taxOn, trate) {
+  const from = asvFrom(org); if (!from || !taxOn || !(trate > 0) || !(price > 0) || !a || !a.disposedDate || String(a.disposedDate).slice(0, 7) < from) return null;
+  const r2 = (x) => Math.round(x * 100) / 100;
+  if (a.saleVatIncl === false) { const vat = r2(price * trate); return { net: r2(price), vat, gross: r2(price + vat) }; }
+  const net = r2(price / (1 + trate)); return { net, vat: r2(price - net), gross: r2(price) };
+}
 function buildAccounting(org, ops) {
   ops = fiLive(acctSafeOps(ops));   // v56.79 (O1): الملغى (status void) لا يدخل الدفاتر — بلا ملغى المرجع نفسه
   // م3: الضريبة — تُفعّل صراحةً من شاشة الضريبة (org.taxCfg)، والمبالغ المسجلة تُعامل شاملةً للضريبة
@@ -3873,10 +3938,21 @@ function buildAccounting(org, ops) {
     if (lines.length >= 2) push({ id: 'eos-pay:' + x.id, date: x.date, ...(x.branchId ? { branchId: x.branchId } : {}), title: 'صرف مخالصة نهاية الخدمة — ' + (x.name || '') + (rel > paid + 0.004 ? ' (رد الفائض من المخصص)' : ''), src: 'نهاية الخدمة', ref: 'eos-pay', lines });
   });
   const salMonths = [...new Set(led.filter(x => x.kind === 'salary_accrual' || x.kind === 'salary_payout').map(x => x.month))].sort();
+  const pgFrom = payGlFrom(org);   // v56.124 HR-01/HR-02 (قرار المالك 2026-12-07) — مطفأ افتراضيًا
   salMonths.forEach(m => {
     const acc = sum(led.filter(x => x.kind === 'salary_accrual' && x.month === m), x => x.credit || 0);
     const pay = sum(led.filter(x => x.kind === 'salary_payout' && x.month === m), x => x.debit || 0);
-    if (acc > 0) push({
+    const pg = pgFrom && m >= pgFrom ? payGlSplit(org, led.filter(x => x.kind === 'salary_accrual' && x.month === m)) : null;
+    if (pg) {
+      // HR-01: الاستحقاق لكل فرع حسب فرع الموظف في ملفه (المسجّل على قيد الاستحقاق)، ومن لا فرع له على المركز الرئيسي
+      pg.forEach(g => { if (g.gross > 0.004) push({
+        id: 'sal-acc:' + m + (g.br ? ':' + g.br : ''), date: m + '-28', ...(g.br ? { branchId: g.br } : {}), title: 'استحقاق رواتب شهر ' + m + (g.br ? ' — ' + ((org.branches || []).find(b => b.id === g.br) || {}).name : ''),
+        src: 'كشف الرواتب', ref: 'payroll-' + m, lines: [L('5201', g.gross, 0), L('2201', 0, g.gross)] });
+      // HR-02: حصة صاحب العمل من التأمينات تُستحق مع الرواتب (أساس الاستحقاق) لا عند الصرف
+        if (g.gosiEr > 0.004) push({
+        id: 'gosi-er:' + m + (g.br ? ':' + g.br : ''), date: m + '-28', ...(g.br ? { branchId: g.br } : {}), title: 'تأمينات اجتماعية — حصة صاحب العمل ' + m,
+        src: 'كشف الرواتب', ref: 'gosi-' + m, lines: [L('5202', g.gosiEr, 0), L('2202', 0, g.gosiEr)] }); });
+    } else if (acc > 0) push({
       id: 'sal-acc:' + m, date: m + '-28', title: 'استحقاق رواتب شهر ' + m,
       src: 'كشف الرواتب', ref: 'payroll-' + m,
       lines: [L('5201', acc, 0), L('2201', 0, acc)]
@@ -3916,7 +3992,7 @@ function buildAccounting(org, ops) {
         });
       }
       // حصة صاحب العمل من التأمينات: مصروف إضافي (5202) والتزام مستحق (2202)
-      if (gosiEr > 0.004) push({
+      if (gosiEr > 0.004 && !(pg && pg.hasEr)) push({   // v56.124: مع HR-02 تُقيَّد عند الاستحقاق
         id: 'gosi-er:' + m, date: payDate, title: 'تأمينات اجتماعية — حصة صاحب العمل ' + m,
         src: 'كشف الرواتب', ref: 'gosi-' + m, lines: [L('5202', gosiEr, 0), L('2202', 0, gosiEr)]
       });
@@ -3987,8 +4063,14 @@ function buildAccounting(org, ops) {
       salePrice = Number(a.salePrice) || 0;
       gain = Math.round((salePrice - book) * 100) / 100;
       const saleFund = a.saleFund && accIx[a.saleFund] ? a.saleFund : '1201';
+      // v56.124 FA-01 (قرار المالك 2026-12-07): ضريبة مخرجات على بيع الأصل من شهر التفعيل (org.assetSaleVat.from — مطفأ افتراضيًا).
+      // المحاسب يحدد لكل بيع: السعر شامل الضريبة (الافتراضي) أو قبلها (saleVatIncl === false). الربح/الخسارة على صافي السعر.
+      const sv = asvSplit(org, a, salePrice, taxOn, trate);
+      const proceeds = sv ? sv.gross : salePrice;
+      if (sv) gain = Math.round((sv.net - book) * 100) / 100;   // السعر المُدخل يبقى كما هو للعرض، والربح على الصافي
       const lines = [];
-      if (salePrice > 0) lines.push(L(saleFund, salePrice, 0));   // المقبوض من البيع (بنك/خزينة)
+      if (proceeds > 0) lines.push(L(saleFund, proceeds, 0));   // المقبوض من البيع (بنك/خزينة)
+      if (sv && sv.vat > 0) lines.push(L('2301', 0, sv.vat));    // v56.124: ضريبة المخرجات على البيع
       if (accum > 0) lines.push(L('1791', accum, 0));            // إقفال مجمّع الإهلاك
       Object.entries(impBy).forEach(([c, v]) => { if (v > 0.004) lines.push(L(c, v, 0)); });   // v56.43: إقفال مجمع الهبوط
       lines.push(L('1701', 0, cost));                           // إخراج الأصل بتكلفته
@@ -3997,7 +4079,7 @@ function buildAccounting(org, ops) {
       push({
         id: 'disp:' + a.id, date: a.disposedDate.slice(0, 10), ...(depBrOf(org, a, a.disposedDate) ? { branchId: depBrOf(org, a, a.disposedDate) } : {}),   // v56.48
         title: 'بيع/استبعاد أصل — ' + (a.name || '') + (gain > 0.005 ? ' (ربح ' + money(gain) + ')' : gain < -0.005 ? ' (خسارة ' + money(-gain) + ')' : ' (بلا ربح/خسارة)'),
-        src: 'الأصول الثابتة', ref: a.id, lines
+        src: 'الأصول الثابتة', ref: a.id, ...(sv && sv.vat > 0 ? { vat: { out: sv.vat, inn: 0, netSales: sv.net, netPurch: 0 } } : {}), lines
       });
     }
     return { ...a, cost, nM, monthly: Math.floor(cost / nM * 100) / 100, accum, impBal, book, monthsDone, done: monthsDone >= nM, disposed, gain, salePrice };
@@ -4969,7 +5051,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.123';
+const APP_VER = 'v56.124';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -8178,7 +8260,7 @@ function payrollAccrualApply(d, org, month) {
   { const nb = payNatBlock(org, rows, !!(org.gosiCfg || {}).enabled); if (nb.length) return { next: d, entries: [], natBlock: nb, msg: payNatBlockMsg(nb) }; }   // v56.85: منع الترحيل بلا جنسية (org.payrollCfg.blockUnknownNat — مطفأ افتراضيًا)
   const taken = new Set((d.ledgerEntries || []).map(x => x && x.id)), freeId = (k) => { if (!taken.has(k)) return k; let i = 2; while (taken.has(k + '_v' + i)) i++; return k + '_v' + i; };   // v56.79: بعد إلغاء استحقاق — معرّف جديد لا يصطدم بالملغى
   const entries = rows.filter(r => r.gross > 0).map(r => ({ id: freeId('le_acc_' + r.e.id + '_' + month), partnerKey: 'emp:' + r.e.id, date: month + '-28', month, kind: 'salary_accrual',
-    desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross, auto: true }));
+    desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross, auto: true, brId: r.e.branchId || '', gosiEr: r.gEr || 0 }));   // v56.124: الفرع وحصة صاحب العمل للاستحقاق (يُقرآن فقط مع org.payrollGl)
   return entries.length ? { entries, next: { ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])] } } : { next: d, entries: [] };
 }
 /** أوامر الشراء المقترحة من النفاد: لكل مورد ومستودع — الكمية حتى ضعف الحد الأدنى، بآخر سعر شراء، وبلا ما في أمر مفتوح */
@@ -15694,6 +15776,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
+export { asvFrom, asvSplit, payGlFrom, payGlSplit, pdgFrom, pdgDiff, pdgNeed, pdgCloserBlock, pdgAuditBlock, sarFrom, jeSelfAppr, sarReport };   // v56.124 المرحلة ب
 export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).

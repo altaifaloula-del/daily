@@ -11,7 +11,8 @@ import { isEn, TX } from '../../i18n';
 import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, apDueOn, autoRevOn, payRunOn, payVoidOn, cvCopyOn, stmtRulesOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
-import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
+import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard, AssetSaleVatCard, PayrollGlCard, PosDiffGateCard, SelfApprCard } from './SystemMaintenance.jsx';
+import { asvFrom, payGlFrom, pdgFrom, sarFrom } from '../../App.jsx';   // v56.124
 import { JeMemoCard } from './SystemMaintenance.jsx';   // v56.98 البيان ومركز التكلفة لكل سطر
 import { jeMemoOf } from '../../App.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
@@ -91,6 +92,18 @@ registerAppSettings('acct', [
   { key: 'depBranch', type: 'card', section: 'advanced', ar: 'توزيع الإهلاك على الفروع', en: 'Depreciation by branch',
     help: 'إهلاك الأصل الذي له مركز تكلفة فرع يُقيَّد في قيد لفرعه من شهر التفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: (o) => !!depBrFrom(o), viewFor: isAdmR,
     render: (c) => <DepBrCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
+  { key: 'assetSaleVat', type: 'card', section: 'advanced', ar: 'ضريبة المخرجات على بيع الأصول', en: 'Output VAT on asset sales',
+    help: 'ضريبة القيمة المضافة على سعر بيع الأصل الثابت — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: (o) => !!asvFrom(o), viewFor: isAdmR,
+    render: (c) => <AssetSaleVatCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
+  { key: 'payrollGl', type: 'card', section: 'advanced', ar: 'الرواتب لكل فرع والتأمينات عند الاستحقاق', en: 'Payroll by branch, GOSI on accrual',
+    help: 'قيد الرواتب يُقسَم على الفروع، وحصة صاحب العمل من التأمينات تُقيَّد مع الاستحقاق — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: (o) => !!payGlFrom(o), viewFor: isAdmR,
+    render: (c) => <PayrollGlCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
+  { key: 'posDiffGate', type: 'card', section: 'advanced', ar: 'فرق الإغلاق عن نقطة البيع يمنع الترحيل', en: 'POS difference blocks closing',
+    help: 'فرق الإغلاق عن نقطة البيع يحتاج سببًا مكتوبًا واعتمادًا من شخص آخر — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: (o) => !!pdgFrom(o), viewFor: isAdmR,
+    render: (c) => <PosDiffGateCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
+  { key: 'selfApprRpt', type: 'card', section: 'advanced', ar: 'وسم «اعتماد ذاتي» وتقريره الشهري', en: 'Self-approval tag and monthly report',
+    help: 'قيود أدخلها واعتمدها الشخص نفسه في تقرير شهري — للعرض فقط. الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: (o) => !!sarFrom(o), viewFor: isAdmR,
+    render: (c) => <SelfApprCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
   { key: 'jeMemo', type: 'card', section: 'advanced', ar: 'البيان ومركز التكلفة لكل سطر في القيود', en: 'Description and cost center per entry line',
     help: 'بيان لكل سطر ونقل النص القائم إلى القيد بإخفاء البيانات الشخصية، ومركز تكلفة لكل سطر في القيد اليدوي والسند — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: (o) => { const j = jeMemoOf(o); return j.on || j.lineCc; }, viewFor: isAdmR,
     render: (c) => <JeMemoCard org={c.org} me={c.me} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },

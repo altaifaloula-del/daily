@@ -1,11 +1,13 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useEffect, useState } from 'react';
 import { ClipboardCheck, ShieldCheck, AlertTriangle, Eye, Check, X, Lock } from 'lucide-react';
+import { pdgNeed, pdgAuditBlock, salesDaySource } from '../../App.jsx';   // v56.124 المرحلة ب (POS-03)
 import { TR_KEPT_MSG, trReceivedOf, trRejectPlan } from '../../App.jsx';   // v56.78 (إصلاح — قرار المالك): التوريد المستلم يبقى
 import { Badge, ClosingView, Kpi, LOCK_MSG, ROLES, arDate, arTime, money, nowISO, periodLocked, uid, signDecision, sigFailMsg, loadRelease, loadSignoffs, sigVerify, SIG_BADGE, closingImgs, closingArchiveOne, closingStripImgs, flOn, flAutoPost, posDaySummary } from '../../App.jsx';
 
 export function Approvals({ org, ops, me, scoped, commit, say }) {
   const [note, setNote] = useState({});
+  const [pdAck, setPdAck] = useState({});   // v56.124 (POS-03): اعتماد المدقق الصريح لتفسير فرق نقطة البيع
   const [view, setView] = useState(null);
   const isGM = !!ROLES[me.role]?.approver;
   // v40.0: حالة التوقيع الموثّق لكل إغلاق في القائمة
@@ -21,6 +23,10 @@ export function Approvals({ org, ops, me, scoped, commit, say }) {
     // v56.46 (قرار المجلس 11): التدقيق لا يمر إن كان الآجل في الإغلاق لا يطابق آجل نقطة البيع لليوم (فواتير وصلت بعد الترحيل مثلًا)
     if (kind === 'audit') { const psC = Math.round(((posDaySummary((ops && ops.posOrders) || [], c.branchId, c.date) || {}).credit || 0) * 100) / 100, cC = Math.round((Number(c.creditSales) || 0) * 100) / 100;
       if (Math.abs(cC - psC) >= 0.01) return say('الآجل على العملاء في الإغلاق (' + money(cC) + ') لا يطابق نقطة البيع (' + money(psC) + ') — ارفضه ليعيد الفرع «تعبئة من نقطة البيع»', 'no'); }
+    // v56.124 المرحلة ب (POS-03، قرار المالك): فرق نقطة البيع لا يُدقَّق إلا بتفسير مكتوب يعتمده شخص غير المُغلِق صراحةً
+    const pdPs = kind === 'audit' ? salesDaySource({ posOrders: (ops && ops.posOrders) || [], posImports: (ops && ops.posImports) || [] }, c.branchId, c.date) : null;
+    if (kind === 'audit') { const m = pdgAuditBlock(org, c, pdPs, me, !!pdAck[c.id]); if (m) return say(m, 'no'); }
+    const pdOk = kind === 'audit' && !!pdgNeed(org, c, pdPs);
     // v40.0: توقيع موثّق قبل الحفظ — القواعد ترفض غير المؤهل، ومن قدّم الإغلاق لا يدققه (قرار المالك)
     const sg = await signDecision('closing', kind, c);
     if (!sg.ok) return say(sigFailMsg(sg, kind === 'audit' ? 'التدقيق' : kind === 'gm' ? 'الاعتماد النهائي' : 'الرفض'), 'no');
@@ -35,7 +41,7 @@ export function Approvals({ org, ops, me, scoped, commit, say }) {
       transfers: kind === 'reject' ? trRejectPlan(d.transfers, c.id) : d.transfers,
       closings: d.closings.map(x => {
         if (x.id !== c.id) return x;
-        if (kind === 'audit') return { ...x, ...sigF, status: 'approved', auditedBy: me.name, auditedAt: nowISO(), updatedAt: nowISO() };
+        if (kind === 'audit') return { ...x, ...sigF, status: 'approved', auditedBy: me.name, auditedAt: nowISO(), updatedAt: nowISO(), ...(pdOk ? { posDiffAppr: { by: me.name, at: nowISO() } } : {}) };
         if (kind === 'gm') return { ...(strip ? closingStripImgs(x) : x), ...sigF, gmApprovalStatus: 'approved', gmApprovedBy: me.name, gmApprovedAt: nowISO(), gmNotes: reason, updatedAt: nowISO() };
         return { ...x, ...sigF, status: 'rejected', rejectionReason: reason, updatedAt: nowISO() };
       }),
@@ -106,6 +112,12 @@ export function Approvals({ org, ops, me, scoped, commit, say }) {
             </div>
             {noSub && <div className="note" data-nosub style={{ marginTop: 10, borderColor: 'rgba(217,84,77,.4)' }}>رُحّل هذا الإغلاق دون توقيع تقديم موثّق، فلا يمكن اعتماد تدقيقه. اكتب السبب (مثل «يرجى إعادة الترحيل للتوثيق») واضغط «إرجاع» — يعيد {c.managerName || 'مدير الفرع'} ترحيله فيُوقَّع تلقائيًا، ثم تعتمده.</div>}
             {c.varianceReason && <div style={{ fontSize: 11.5, color: 'var(--amber)', marginTop: 10 }}>تبرير الفرق: {c.varianceReason}</div>}
+            {needAudit && (() => { const pd = pdgNeed(org, c, salesDaySource({ posOrders: (ops && ops.posOrders) || [], posImports: (ops && ops.posImports) || [] }, c.branchId, c.date)); return pd ? (
+              <div className="note" data-pdg-audit style={{ marginTop: 10, borderColor: 'rgba(224,164,88,.45)' }}>
+                <div>فرق عن نقطة البيع: نقدي <span className="num">{money(pd.cash)}</span> · شبكة <span className="num">{money(pd.card)}</span> · تطبيقات <span className="num">{money(pd.apps)}</span></div>
+                <div style={{ marginTop: 4 }}>سبب المُغلِق: {c.posDiffReason ? c.posDiffReason : <b style={{ color: 'var(--rose)' }}>لم يُكتب — أرجعه</b>}</div>
+                {c.posDiffReason && <label className="row" style={{ marginTop: 6, gap: 6 }}><input type="checkbox" checked={!!pdAck[c.id]} onChange={e => setPdAck(p => ({ ...p, [c.id]: e.target.checked }))} />أعتمد تفسير فرق نقطة البيع</label>}
+              </div>) : null; })()}
             {trReceivedOf(ops.transfers, c.id).length > 0 && <div className="note" data-trkept style={{ marginTop: 10 }}>{TR_KEPT_MSG}</div>}
             <div className="row" style={{ marginTop: 12 }}>
               <input className="inp" style={{ flex: 1, minWidth: 180 }} placeholder="ملاحظة التدقيق أو سبب الإرجاع"

@@ -239,7 +239,8 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     { const nb = payNatBlock(org, rows, gosiOn); if (nb.length) return say(payNatBlockMsg(nb), 'no'); }   // v56.85 (قرار المالك): منع الترحيل بلا جنسية — بمفتاح مطفأ افتراضيًا
     const entries = rows.filter(r => r.gross > 0).map(r => ({
       id: uid('le'), partnerKey: 'emp:' + r.e.id, date: month + '-28', month, kind: 'salary_accrual',
-      desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross
+      desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross,
+      brId: r.e.branchId || '', gosiEr: r.gEr || 0   // v56.124: الفرع وحصة صاحب العمل (تُقرأ فقط مع org.payrollGl — مطفأ افتراضيًا)
     }));
     if (!entries.length) return say('لا رواتب لترحيلها هذا الشهر', 'no');
     await commit(d => ({ ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])] }), {
