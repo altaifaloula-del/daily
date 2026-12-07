@@ -4967,7 +4967,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.115';
+const APP_VER = 'v56.116';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10959,7 +10959,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -14603,6 +14603,39 @@ function offsetStale(org, d, v) {
   const P = buildPartners(org, d), bal = (key) => { const p = P.find(x => x.key === key); return p ? Math.round((p.txns || []).reduce((a, t) => a + (t.debit || 0) - (t.credit || 0), 0) * 100) / 100 : 0; };
   const owe = -bal(v.supKey), due = bal(v.custKey);
   return Number(v.amount) > Math.min(owe, due) + 0.004 ? 'تغيّرت الأرصدة: علينا للمورد ' + Math.max(0, owe) + ' · لنا على العميل ' + Math.max(0, due) : '';
+}
+/* v56.116 (قرار المالك 2026-12-07، المرحلة 1): إلغاء دفعة مورد وتعديلها (= إلغاء + دفعة مطابقة) — معطّل افتراضيًا org.payVoid.on.
+   • للمالك (jeOwner) فقط، بسبب إلزامي، وتُرفض في فترة مقفلة (تاريخ الدفعة).
+   • الدفعة الملغاة **تبقى ظاهرة**: تُنقل إلى invoice.voidedPayments (بالسبب ومن ألغاها ومتى) فلا تُحتسب في المتبقي ولا في القيد (invPayments لا يقرؤها) ولا ترحيل بيانات.
+   • paidAmount: كل دفعة بلا cv زادت paidAmount عند تسجيلها (زر «سداد» والإنشاء الأولي) فيُنقَص بمبلغها؛ دفعة السند (cv) لا تغيّره.
+   • المرحلة 1: الدفعات البسيطة فقط (زر «سداد» المباشر) — الدفعة بسند صرف أو بعملة أجنبية أو باستقطاع أو لفاتورة عليها خصم تعجيل تُرفض برسالة (فشل آمن) حتى المرحلة 2. */
+const payVoidOn = (org) => !!(org && org.payVoid && org.payVoid.on);
+function payVoidCheck(org, d, invId, payId, me, reason) {
+  if (!jeOwner(me)) return 'إلغاء الدفعة أو تعديلها للمالك (مسؤول النظام) فقط';
+  if (String(reason || '').trim().length < 3) return 'سبب الإلغاء إلزامي (3 أحرف على الأقل)';
+  if (!payId || payId === 'legacy') return payId === 'legacy' ? 'سداد قديم مجمّع — يتطلب معالجة خاصة (المرحلة التالية)' : 'الدفعة غير محدَّدة';
+  const inv = (d.invoices || []).find(x => x.id === invId); if (!inv) return 'الفاتورة غير موجودة';
+  if (inv.creditNote) return 'لا إلغاء دفعة على إشعار دائن';
+  const p = (Array.isArray(inv.payments) ? inv.payments : []).find(x => x && x.id === payId); if (!p) return 'الدفعة غير موجودة أو أُلغيت مسبقًا';
+  if (p.cv) return 'دفعة بسند صرف — تتطلب معالجة خاصة (المرحلة التالية)';
+  if (inv.cur || p.fc || p.rate || (Number(p.wht) || 0) > 0 || (p.paid != null && Math.abs(Number(p.paid) - Number(p.amount)) > 0.004)) return 'دفعة بعملة أجنبية أو باستقطاع — تتطلب معالجة خاصة (المرحلة التالية)';
+  if ((d.invoices || []).some(x => x && x.disc && x.appliesTo === invId)) return 'على الفاتورة خصم تعجيل مرتبط — يتطلب معالجة خاصة (المرحلة التالية)';
+  // التاريخ والحساب الفعليان كما يُرحَّل القيد (invPayments: تاريخ الفاتورة إن غاب تاريخ الدفعة؛ وL(...): حساب المصدر إن وُجد في الدليل وإلا 1201) — مراجعة مستقلة
+  const np = invPayments(inv).find(x => x.id === payId) || p, pd = String(np.date || '').slice(0, 10);
+  if (!pd) return 'تاريخ الدفعة غير معروف — يتطلب معالجة خاصة';
+  if (periodLocked(org, pd)) return LOCK_MSG(pd);
+  { const acc = (np.fund && buildAccounting(org, d).accounts.some(a => String(a.code) === String(np.fund))) ? np.fund : '1201', rd = fiRecDate(d, acc);
+    if (rd && pd <= rd) return 'الدفعة بتاريخ ' + pd + ' داخل تسوية بنكية معتمدة للحساب ' + acc + ' حتى ' + rd + ' — لا تُلغى؛ صحّحها بحركة جديدة بعد التسوية'; }   // كقاعدة الإلغاء القائمة (fiRecMsg)
+  return '';
+}
+function payVoidApply(org, d, invId, payId, me, reason, at) {
+  const er = payVoidCheck(org, d, invId, payId, me, reason); if (er) return { err: er };
+  const t = at || nowISO(), r2 = (n) => Math.round((Number(n) || 0) * 100) / 100; let pay = null;
+  const invoices = (d.invoices || []).map(i => { if (i.id !== invId) return i;
+    pay = i.payments.find(x => x && x.id === payId);
+    return { ...i, payments: i.payments.filter(x => x !== pay), paidAmount: Math.max(0, r2((Number(i.paidAmount) || 0) - (Number(pay.amount) || 0))),   // كتابة الحقل نفسه (معناه الحقل لا «المسدَّد»): ينقص بمبلغ الدفعة المباشرة
+      voidedPayments: [...(Array.isArray(i.voidedPayments) ? i.voidedPayments : []), { ...pay, voidedBy: (me && me.name) || '', voidedById: (me && me.id) || '', voidedAt: t, voidReason: String(reason).trim() }] }; });
+  return { next: { ...d, invoices }, pay };
 }
 function cvApprove(d, id, me) {
   const v = (d.cashVouchers || []).find(x => x.id === id); if (!v || v.status !== 'pending') return { err: 'تغيّرت حالة السند قبل الحفظ — حدّث الشاشة' };

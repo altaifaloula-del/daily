@@ -8,7 +8,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings, X, ExternalLink, UserPlus, Trash2 } from 'lucide-react';
 import { isEn, TX } from '../../i18n';
-import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, apDueOn, autoRevOn, payRunOn, stmtRulesOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
+import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, apDueOn, autoRevOn, payRunOn, payVoidOn, stmtRulesOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
@@ -62,6 +62,7 @@ registerAppSettings('acct', [
   b6('subledgerChk', 'فحوص السجل الفرعي عند الإقفال', 'Subledger checks at close', 'تنبيه (لا يمنع القفل) إن اختلف رصيد الموردين أو الأصول أو المخزون (مع الجرد المستمر) في الأستاذ عن سجلاتها الفرعية، ويعرض الفرق.', subChkOn),
   b6('apAgeDue', 'أعمار الموردين بتاريخ الاستحقاق', 'Supplier aging by due date', 'يحسب عمر فاتورة المورد من تاريخ استحقاقها بدل تاريخ الفاتورة (كأعمار العملاء). مجموع الأعمار لا يتغير.', apDueOn),
   b6('autoRev', 'عكس القيد اليدوي المجدول', 'Scheduled reversal of manual entries', 'جدولة تاريخ عكس لقيد مرحَّل؛ يُنشأ القيد العكسي بزر المحاسب بعد نافذة تأكيد، ويُرحَّل مباشرة إن كان المستخدم المالك وإلا بانتظار الاعتماد، ولا يُرحَّل تلقائيًا.', autoRevOn),
+  b6('payVoid', 'إلغاء دفعة مورد وتعديلها', 'Cancel / edit a supplier payment', 'للمالك فقط وبسبب إلزامي: إلغاء دفعة مورد مباشرة (زر «سداد») مع بقاء سجلها ظاهرًا في الفاتورة، وتعديلها (إلغاء ثم دفعة مطابقة). تُرفض في فترة مقفلة وللدفعات بسند صرف أو عملة أجنبية أو استقطاع أو خصم تعجيل (المرحلة 1).', payVoidOn),
   b6('payRun', 'جولة سداد الموردين', 'Supplier payment run', 'اقتراح بالفواتير المستحقة حتى تاريخ، وإنشاء سندات صرف تتبع قاعدة سند الصرف اليدوي: حيث يلزم الاعتماد يُرحَّل سند المالك مباشرة (خروج نقد فعلي) وغيره بانتظار الاعتماد. بلا ملف بنكي.', payRunOn),
   b6('stmtRulesV', 'قواعد اقتراح حساب سطر الكشف', 'Statement line suggestion rules', 'قواعد يعرّفها المحاسب (نص في البيان + الاتجاه ← حساب مقابل) تقترح الحساب في المطابقة البنكية؛ تقترح ولا ترحّل والقيد يمر بالاعتماد.', stmtRulesOn),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
