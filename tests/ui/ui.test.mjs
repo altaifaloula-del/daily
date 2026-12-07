@@ -7676,6 +7676,26 @@ test('v56.86 مفتاح «شرح الأقسام خلف i» في إعدادات �
     assert.deepEqual(errs, []); await ctx.close(); }
 });
 
+test('v56.122 مفتاح «البقاء في التطبيق بعد تحديث الصفحة»: لمسؤول النظام، مطفأ افتراضيًا، يكتب org.uiCfg.keepTab بسجل تدقيق ولا يمحو infoTips، وغير المسؤول لا يراه', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
+  await apsOnOrg(p); await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: true } }))); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+  const pn = p.locator('[data-aps-panel="acct"]');
+  const tg = pn.locator('[data-keeptab-toggle]'); assert.equal(await tg.count(), 1); assert.equal(await tg.isChecked(), false, 'مطفأ افتراضيًا');
+  assert.match(await pn.locator('[data-aps-platform]').innerText(), /البقاء في التطبيق بعد تحديث الصفحة[\s\S]*الافتراضي: مُطفأ/);
+  await tg.click(); await p.waitForTimeout(250);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.uiCfg), { infoTips: true, keepTab: true }, 'يكتب المفتاح ولا يمحو infoTips');
+  const lg = await p.evaluate(() => window.__orgLog.at(-1));
+  assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'uiCfg.keepTab'); assert.equal(lg.title, 'البقاء في التطبيق بعد تحديث الصفحة: مُطفأ ← مُفعّل');
+  assert.equal(await tg.isChecked(), true);
+  await tg.click(); await p.waitForTimeout(250); assert.equal(await p.evaluate(() => window.curOrg.uiCfg.keepTab), false);
+  assert.deepEqual(errs, []); await ctx.close();
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/acc/finhub:acct');
+    await apsOnOrg(p); await p.waitForTimeout(300);
+    const b = p.locator('[data-aps-btn="acct"]'); if (await b.count()) { await b.click(); await p.waitForTimeout(200); assert.equal(await p.locator('[data-keeptab-toggle]').count(), 0, 'المحاسب: لا مفتاح'); }
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
 test('v56.86 الشرح خلف «i» مُفعّلًا: كل الشاشات على الجوال بلا انهيار ولا أخطاء ولا تجاوز أفقي', { timeout: 600000, skip: !!process.env.UI_QUICK }, async () => {
   const { p: p0, ctx: c0 } = await open({}, 'comp/Launcher'); const routes = await p0.evaluate(() => window.routes); await c0.close();
   const bad = []; const ctx = await browser.newContext(devices['iPhone 13']); let tips = 0;
