@@ -92,3 +92,11 @@ test('مكان الحفظ الفعلي: storage.js يسجّل lastWhere عند �
   assert.match(st, /await fsWriteIf\(f, key, val, loadedStamp\.get\(key\) \|\| null\); local\.set\(key, val\); cloud\.lastWhere = 'firestore'; return 'ok';/);
   assert.match(src('App.jsx'), /where: saveWhere\(cloud\.lastWhere\)/);
 });
+
+test('دفعة الترجمة b64 لا تستبدل أي ترجمة موجودة (القاموس الأساسي والدفعات السابقة)', async () => {
+  const mine = (await import('../i18n-en/b64-ui-motion.js')).default;
+  const base = src('i18n.js'); const idx = src('i18n-en/index.js');
+  const prev = {}; for (const f of [...idx.matchAll(/from '\.\/(b[^']+)'/g)].map(m => m[1]).filter(f => f !== 'b64-ui-motion.js')) Object.assign(prev, (await import('../i18n-en/' + f)).default || {});
+  for (const k of Object.keys(mine)) { assert.ok(!(k in prev), 'مكرر في دفعة سابقة: ' + k); assert.ok(!base.includes(JSON.stringify(k) + ':'), 'مكرر في القاموس الأساسي: ' + k); }
+  assert.ok(idx.indexOf("from './b64-ui-motion.js'") < idx.indexOf('const D = {}'), 'تُستورد قبل الدمج');
+});
