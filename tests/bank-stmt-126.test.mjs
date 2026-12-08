@@ -46,7 +46,7 @@ test('تعرّف الأعمدة: «تاريخ القيمة» ليست مبلغً
   const dc3 = E.detectStmtMap([['Date', 'Narration', 'Dr.', 'Cr.', 'Balance']]); assert.deepEqual([dc3.debit, dc3.credit], [2, 3], 'نقطة بعد الاختصار');
   assert.equal(E.detectStmtMap([['Date', 'Amount', 'Dr/Cr']]).credit, -1, 'مؤشر اتجاه (Dr/Cr معًا) ليس عمود إيداع');
   assert.equal(E.detectStmtMap([['Date', 'Amount', 'Dr/Cr']]).debit, -1);
-  // v56.128 (توصية رئيس المحاسبين): مقبوضات/مدفوعات تُعرَّف لكن بعلامة ambig فتطلب الشاشة تأكيد الربط قبل المطابقة
+  // v56.133 (توصية رئيس المحاسبين): مقبوضات/مدفوعات تُعرَّف لكن بعلامة ambig فتطلب الشاشة تأكيد الربط قبل المطابقة
   const rc = E.detectStmtMap([['التاريخ', 'البيان', 'مقبوضات', 'مدفوعات']]); assert.deepEqual([rc.credit, rc.debit, rc.ambig], [2, 3, ['credit', 'debit']]);
   const rc2 = E.detectStmtMap([['Date', 'Description', 'Receipts', 'Payments']]); assert.deepEqual([rc2.credit, rc2.debit, rc2.ambig], [2, 3, ['credit', 'debit']]);
   assert.equal(E.detectStmtMap([['التاريخ', 'مدين', 'دائن']]).ambig, undefined, 'الصريحة بلا علامة');

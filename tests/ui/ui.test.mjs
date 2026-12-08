@@ -350,7 +350,7 @@ test('v56.126 كشف البنك: كشف يناير–يونيو والشهر د�
   p.on('dialog', d => d.dismiss().catch(() => {}));
   const month = p.locator('.card:has(#stfile) input[type="month"]'); await month.fill('2026-12');
   await p.setInputFiles('#stfile', { name: 'st.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer }); await p.waitForTimeout(700);
-  assert.equal(await month.inputValue(), '2026-12', 'v56.128: لا تبديل تلقائي للشهر');
+  assert.equal(await month.inputValue(), '2026-12', 'v56.133: لا تبديل تلقائي للشهر');
   assert.match(await p.evaluate(() => window.lastSay), /يغطي الكشف من 2026-01-02 إلى 2026-06-30؛ لا حركات في شهر المطابقة المختار \(2026-12\)/);
   assert.match(await p.locator('[data-st-month-warn]').innerText(), /لا توجد حركات في الكشف لشهر 2026-12/);
   await p.click('[data-st-month-go]'); await p.waitForTimeout(300); assert.equal(await month.inputValue(), '2026-06', 'الزر ينقل لآخر شهر في الكشف'); assert.equal(await p.locator('[data-st-month-warn]').count(), 0);
@@ -398,7 +398,7 @@ test('v56.127 تصنيف حركات الكشف: مُطفأ افتراضيًا؛ 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.128 كشف البنك: «مقبوضات/مدفوعات» تُعرَّف بعلامة غموض فتطلب تأكيد الربط قبل المطابقة، ثم تعمل', async () => {
+test('v56.133 كشف البنك: «مقبوضات/مدفوعات» تُعرَّف بعلامة غموض فتطلب تأكيد الربط قبل المطابقة، ثم تعمل', async () => {
   const csv = ['التاريخ,البيان,مقبوضات,مدفوعات', '2026-10-03,تحصيل ما,500.00,', '2026-10-04,سداد ما,,200.00'].join('\n');
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Accounting/admin/bank');
   p.on('dialog', d => d.dismiss().catch(() => {}));

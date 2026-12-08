@@ -763,7 +763,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       setStMatch(null); setFullM(null);
       setStF({ name: f.name, grid, map: map || { date: 0, credit: -1, debit: -1, amount: 1, desc: -1, start: 1 }, auto: !!map });
       // v56.126: شهر الكشف — إن لم يكن في الشهر المختار حركات يُختار آخر شهر في الملف (والرسالة تقول ذلك)
-      // v56.128 (توصية رئيس المحاسبين): لا تبديل تلقائي لشهر المطابقة — تحذير بنطاق الكشف وزر للانتقال، فلا مطابقة لفترة لم تُقصد
+      // v56.133 (توصية رئيس المحاسبين): لا تبديل تلقائي لشهر المطابقة — تحذير بنطاق الكشف وزر للانتقال، فلا مطابقة لفترة لم تُقصد
       let monthNote = '';
       if (map) { const rg = stRange(grid, { ...map, order: stDateScan(grid, map).order }); if (rg.n) monthNote = ' — يغطي الكشف من ' + rg.min + ' إلى ' + rg.max + (rg.months[stMonth] ? '' : '؛ لا حركات في شهر المطابقة المختار (' + stMonth + ') — اختر شهرًا ضمن الكشف'); }
       const scn = map ? stDateScan(grid, map) : null, nBad = scn ? scn.bad.length : 0, nSum = scn && scn.other ? scn.other.length : 0;
@@ -862,7 +862,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const tot = Math.round(use.reduce((t, y) => t + y.amount, 0) * 100) / 100;
     const kinds = [...new Set(use.map(y => String(y.desc || '').replace(/\s+/g, ' ').trim()))];   // أوصاف مختلفة داخل المجموعة (الأرقام قد تخفي جهات مختلفة) — تُعرض للتأكيد
     if (!window.confirm(TX('تجهيز ' + use.length + ' قيدًا من كشف البنك بمجموع ' + money(tot) + ' ر.س على الحساب ' + code + '؟\nأوصاف مختلفة في المجموعة: ' + kinds.length + (kinds.length > 1 ? ' — أمثلة:\n• ' + kinds.slice(0, 5).map(k => k.slice(0, 70)).join('\n• ') : '') + '\nتمر بالاعتماد القائم كأي قيد من الكشف ولا يُعدَّل الكشف.' + (skipped ? '\nسيُتخطّى ' + skipped + ' سطرًا (مقفل/له قيد/فوق ' + GRP_MAX + ').' : '')))) return;
-    const batchId = uid('bt');   // v56.128: معرّف دفعة مشترك يتيح تقرير الدفعة ومراجعتها كوحدة
+    const batchId = uid('bt');   // v56.133: معرّف دفعة مشترك يتيح تقرير الدفعة ومراجعتها كوحدة
     const recs = use.map(x => { const a = Math.abs(x.amount), stKey = keys[x.i] || '';
       return { id: uid('jm'), batchId, date: x.date, ...(stKey ? { stmtKey: stKey } : {}), title: 'من كشف ' + bankLabel(brAcc) + ': ' + (x.desc || (x.amount > 0 ? 'إيداع' : 'سحب')), opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'bank-stmt',
         lines: x.amount > 0 ? [{ code: brAcc, debit: a, credit: 0 }, { code, debit: 0, credit: a }] : [{ code, debit: a, credit: 0 }, { code: brAcc, debit: 0, credit: a }] }; });

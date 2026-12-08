@@ -1296,7 +1296,7 @@ const detectStmtMap = (grid) => {
     amount: ['مبلغ', 'المبلغ', 'قيمة', 'amount'],
     desc: ['وصف', 'بيان', 'البيان', 'تفاصيل', 'description', 'details', 'narration', 'narrative', 'particulars', 'remarks']
   };
-  const AMB = { credit: ['مقبوضات', 'receipts'], debit: ['مدفوعات', 'payments'] };   // v56.128: اتجاهها غامض بين منظور البنك والعميل ⇒ تُعرَّف مع علامة ambig ويطلب التأكيد
+  const AMB = { credit: ['مقبوضات', 'receipts'], debit: ['مدفوعات', 'payments'] };   // v56.133: اتجاهها غامض بين منظور البنك والعميل ⇒ تُعرَّف مع علامة ambig ويطلب التأكيد
   kw.debit.push('سحوبات');   // مرادف واضح الاتجاه. (Dr/Cr بالتطابق التام أدناه؛ مقبوضات/مدفوعات بعلامة ambig أعلاه)
   // v56.61 (BANK-H-06): مطابقة بالكلمة بعد التطبيع لا بجزء من النص — «Last Updated» ليس تاريخًا، و«Narrative» بيان.
   // التطبيع: حروف صغيرة، بلا تشكيل ولا تطويل، توحيد الألف والياء والتاء المربوطة، ونزع «ال/بال/وال/لل» والجمع («ات» و«s»)
@@ -1484,7 +1484,7 @@ function stmtLearn(journalManual, bank, minN = 3, minDays = 2) {
     const desc = String(j.title || '').replace(/^من كشف [^:]*:\s*/, ''); if (!desc || desc === 'إيداع' || desc === 'سحب') return;
     const k = (bl.debit > 0 ? 'in' : 'out') + '|' + stmtDescKey(desc); const e = m[k] || (m[k] = { n: 0, accs: {}, days: {} }); e.n++; e.accs[ol.code] = (e.accs[ol.code] || 0) + 1; e.days[String(j.createdAt || j.date || '').slice(0, 10)] = 1; });
   const out = {};
-  Object.entries(m).forEach(([k, e]) => { const accs = Object.keys(e.accs); if (accs.length === 1 && e.n >= minN && Object.keys(e.days).length >= minDays) out[k] = { acc: accs[0], n: e.n }; });   // v56.128: 3 قيود على الأقل من يومي إنشاء مختلفين (لا من دفعة واحدة)
+  Object.entries(m).forEach(([k, e]) => { const accs = Object.keys(e.accs); if (accs.length === 1 && e.n >= minN && Object.keys(e.days).length >= minDays) out[k] = { acc: accs[0], n: e.n }; });   // v56.133: 3 قيود على الأقل من يومي إنشاء مختلفين (لا من دفعة واحدة)
   return out;
 }
 /** اقتراح سطر: قاعدة المحاسب أولًا (حساب + نوع)، ثم التعلّم من قيود سابقة، وإلا فارغ. src: 'rule' | 'learn' | '' */
@@ -5050,7 +5050,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.128';
+const APP_VER = 'v56.133';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
