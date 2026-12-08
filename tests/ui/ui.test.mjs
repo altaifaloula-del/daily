@@ -9749,3 +9749,33 @@ test('شكوى العميل ← مهمة: مُطفأ افتراضيًا؛ عند
     if (process.env.QR_SHOTS) await k.p.screenshot({ path: process.env.QR_SHOTS + '/form-' + o.n + '.png' }); assert.deepEqual(k.errs, []); await k.ctx.close();
   }
 });
+
+test('مؤشرات الأداء من البيانات: مُطفأ افتراضيًا؛ يقترح ولا يحفظ إلا بعد «حفظ القياسات»؛ ومدير الفرع لا يرى نسبة الهدر', { timeout: 120000 }, async () => {
+  const run = async (vp, who, o = {}) => {
+    const ctx = await browser.newContext({ viewport: vp }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript((en) => { if (en) localStorage.setItem('rms8:lang', 'en'); const mk = (n) => ({ ratings: Object.fromEntries(['quality', 'taste', 'temp', 'size', 'staff', 'speed', 'pro', 'clean', 'vibe', 'comfort'].map(k => [k, n])) });
+      window.__kpiLoad = async (b, r) => { window.__kpiArgs = [b, r]; if (window.__kpiFail) throw new Error('x'); return [mk(5), mk(4), mk(4), mk(2)]; }; }, !!o.en);
+    await p.goto(base + 'live/Hub/' + who + '/hr:rolekpi' + (o.dark ? '&dark' : '')); await p.waitForTimeout(700); await settle(p); return { p, ctx, errs };
+  };
+  const on = async (p) => { await p.evaluate(() => { const ym = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date()).slice(0, 7);
+    window.setOrg(g => ({ ...g, kpiAuto: { on: true }, roleKpis: [{ id: 'csat', jobTitles: [], title: 'رضا العملاء', unit: '%', direction: 'higher', target: 90, weight: 30 }, { id: 'waste', jobTitles: [], title: 'نسبة الهدر', unit: '%', direction: 'lower', target: 5, weight: 30 }] }));
+    window.setOps(o => ({ ...o, closings: [{ id: 'k1', branchId: 'b1', date: ym + '-01', status: 'approved', totalRevenue: 10000, expenses: [] }], whMoves: [...(o.whMoves || []), { id: 'kw', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'waste', qty: -1, wasteVal: 250, date: ym + '-01' }] })); }); await p.waitForTimeout(400); };
+  const { p, ctx, errs } = await run({ width: 1200, height: 900 }, 'admin');
+  assert.equal(await p.locator('[data-kpiauto-calc]').count(), 0, 'مُطفأ ⇒ لا زر');
+  await on(p); assert.equal(await p.locator('[data-kpiauto-calc]').count(), 2);
+  const n0 = await p.evaluate(() => (window.cur.hrKpiEntries || []).length);
+  await p.evaluate(() => { window.__kpiFail = true; }); await p.click('[data-kpiauto-calc="csat"]'); await p.waitForTimeout(300);
+  assert.match(await p.locator('[data-kpiauto-err="csat"]').innerText(), /تعذّرت/); assert.equal(await p.locator('[data-kpiauto-use="csat"]').count(), 0);
+  const M = p.locator('input[type="month"]'), ym = await M.inputValue(); await M.fill('2026-01'); await p.waitForTimeout(200); await M.fill(ym); await p.waitForTimeout(200);
+  await p.evaluate(() => { window.__kpiFail = false; }); await p.click('[data-kpiauto-calc="csat"]'); await p.click('[data-kpiauto-calc="waste"]'); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-kpiauto="csat"]').innerText(), /75%/); assert.match(await p.locator('[data-kpiauto="waste"]').innerText(), /2\.5%/);
+  assert.equal(await p.evaluate(() => window.__kpiArgs[0]), 'b1');
+  if (process.env.QR_SHOTS) await p.screenshot({ path: process.env.QR_SHOTS + '/kpi-ar-desktop.png' });
+  await p.click('[data-kpiauto-use="csat"]'); await p.click('[data-kpiauto-use="waste"]'); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => (window.cur.hrKpiEntries || []).length), n0, '«استخدام» لا يحفظ');
+  await p.click('button:has-text("حفظ القياسات")'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.hrKpiEntries[0].values), { csat: 75, waste: 2.5 }); assert.deepEqual(errs, []); await ctx.close();
+  { const k = await run({ width: 900, height: 800 }, 'bm2'); await on(k.p); assert.equal(await k.p.locator('[data-kpiauto-calc="csat"]').count(), 1); assert.equal(await k.p.locator('[data-kpiauto-calc="waste"]').count(), 0, 'الفرع لا يرى التكلفة'); await k.ctx.close(); }
+  { const k = await run({ width: 390, height: 844 }, 'admin', { en: true, dark: true }); await on(k.p); await k.p.click('[data-kpiauto-calc="csat"]'); await k.p.waitForTimeout(700);
+    assert.ok(await k.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); if (process.env.QR_SHOTS) { await k.p.locator('[data-kpiauto="csat"]').scrollIntoViewIfNeeded(); await k.p.screenshot({ path: process.env.QR_SHOTS + '/kpi-en-mobile-dark.png' }); } assert.deepEqual(k.errs, []); await k.ctx.close(); }
+});

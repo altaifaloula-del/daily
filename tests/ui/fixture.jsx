@@ -87,7 +87,7 @@ function Live() {
   // شكاوى QR: بيانات مصطنعة، وupd بديل يسجّل ما يُكتب على الشكوى (لا Firestore في الاختبار)
   const QF = a === 'QrComplaints' ? { scopeFb: window.__qrFb || [], nb: (id) => (B.find(x => x.id === id) || {}).name || id, ro: false, loading: false,
     upd: async (it, build, ok) => { (window.__qrUpd = window.__qrUpd || []).push({ id: it.id, ...build({ arrayUnion: (v) => v, serverTimestamp: () => 0 }) }); window.lastSay = ok; return true; } } : {};
-  return React.createElement(React.Fragment, null, React.createElement(M[a], { key: who, ...P, ...QF, ...(a === 'Hub' ? { hubId: hv.split(':')[0], view: hv.split(':')[1] } : {}) }),
+  return React.createElement(React.Fragment, null, React.createElement(M[a], { key: who, ...P, ...QF, ...(a === 'Hub' ? { hubId: hv.split(':')[0], view: hv.split(':')[1], kpiLoad: window.__kpiLoad } : {}) }),
     React.createElement(M.DocPeekHost, { org: g, ops: o }), React.createElement(M.VoiceSearchHost, { lang: 'ar' }));   // v47.5 المضيفان العامّان كما في القشرة
 }
 let el;

@@ -11,5 +11,15 @@ const EN_ = {
 "تاريخ الاستحقاق في الماضي": "Due date is in the past",
 "تاريخ الاستحقاق غير صالح": "Invalid due date",
 "لا تملك صلاحية تكليف الموظفين": "You don't have permission to assign tasks",
+"اقتراح مؤشرات الأداء من البيانات": "Suggest KPIs from data",
+"يقترح «رضا العملاء» من تقييمات QR و«نسبة الهدر» من الهدر والمبيعات. الرقم للفرع كله، ولا يُحفظ إلا بعد مراجعتك.": "Suggests customer satisfaction from QR ratings and waste % from waste and sales. The figure is for the whole branch and is saved only after you review it.",
+"اقترح": "Suggest", "المقترح للفرع": "Suggested for branch", "حتى اليوم": "to date", "عدد التقييمات": "Ratings", "استخدام": "Use",
+"لا تقييمات لهذا الفرع في هذا الشهر": "No ratings for this branch this month",
+"لا هدر مسجّل لهذا الفرع في هذا الشهر": "No waste recorded for this branch this month",
+"لا مبيعات مسجّلة لهذا الفرع في هذا الشهر": "No sales recorded for this branch this month",
+"تعذّرت قراءة التقييمات": "Could not read ratings",
+"التقييمات غير متاحة في هذا الوضع": "Ratings are unavailable in this mode",
+"عدد التقييمات تجاوز حد القراءة — أدخل القيمة يدويًا": "Too many ratings to read — enter the value manually",
+"أُوقف — القياسات المحفوظة تبقى كما هي": "Turned off — saved measurements stay as they are",
 };
 export default EN_;
