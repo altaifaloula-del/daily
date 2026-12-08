@@ -8,6 +8,7 @@ import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7)
 import { TR_KEPT_MSG, TR_SHORT_MSG, trReceivedOf, trResubmitPlan } from '../../App.jsx';   // v56.78 (إصلاح — قرار المالك): التوريد المستلم يبقى
 import { invRemCtx, invOpenRem, invLegacyBlockMsg } from '../../App.jsx';   // v56.67 (قرار المجلس 3) المتبقي بعد الإشعارات الدائنة المطبّقة
 import { posChainGapsDay, posConflictBlock, pcrLoad, pcfLoad, posOffOn, pcfGate, pcfNeedRes, PCF_READ_MSG } from '../../App.jsx';   // v56.56 قرارا المالك: فحص فجوات السلسلة دائمًا (تنبيه)، وتعارضات دون اتصال تمنع الإغلاق حتى يحسمها مدير الفرع
+import { motionOn } from '../../ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], invPays = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [], transfers: trAll = [] }) {
   // v56.56 (قرار المجلس E): حسم التعارضات من السجل المحمي pos_conflict_res وحده — لا يُحمَّل إلا إن وُجدت تعارضات؛ تعذّر القراءة ⇒ تبقى غير محسومة (فشل مغلق)
@@ -313,6 +314,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
     }, {
       actionType: initial ? 'update' : 'create', targetType: 'daily_closing', targetId: id,
       branchId: f.branchId, branchName: rec.branchName,
+      ms: status === 'submitted' ? 'posted' : 'draft',   // v56.132 حالة رسالة الحفظ (عرض فقط — تُنزع قبل سجل التدقيق)
       title: status === 'submitted' ? 'إتمام وترحيل إغلاق وردية'
         : (demoteMode ? 'أعادت الإدارة إغلاقاً مرحّلاً إلى مسودة للمراجعة' : 'حفظ مسودة إغلاق'),
       details: `${rec.branchName} — ${arDate(f.date)} · إيراد ${money(totalRevenue)} · فرق ${money(variance)}`
@@ -390,6 +392,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
         ? { c: 'var(--rose)', bg: 'rgba(217,84,77,.12)', bd: 'rgba(217,84,77,.45)', ic: '⚠', t: `عجز ${money(Math.abs(variance))} ر.س — التوثيق إلزامي قبل الترحيل` }
         : { c: 'var(--amber)', bg: 'rgba(224,164,88,.12)', bd: 'rgba(224,164,88,.45)', ic: '▲', t: `فائض ${money(variance)} ر.س — راجع إدخالات المبيعات والمصروفات` };
   // v35.2 — فحوص المدقق قبل الترحيل: «يمنع» = يرفضه الترحيل نفسه، «تنبيه» = يُراجع ولا يمنع، «سليم» = مطابق
+  const mOn = motionOn(org); const [stepCur, setStepCur] = useState('');   // v56.132 مؤشر الخطوات (عرض فقط)
   const goSec = (keys) => { setSecs(p => { const n = { ...p }; keys.forEach(k => { n[k] = true; }); return n; });
     setTimeout(() => { try { document.getElementById('esec-' + keys[0])?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { } }, 60); };
   // v38.0 — أرقام غير معتادة مقابل تاريخ الفرع (آخر 30 إغلاقًا مرحّلًا): تكشف الصفر الزائد/الناقص قبل الترحيل
@@ -515,9 +518,12 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
               {[['sales', 'المبيعات', ['sales', 'network', 'delivery'], totalRevenue > 0],
                 ['exp', 'المصروفات والموردون', ['expenses', 'supplierPay'], f.expenses.length > 0 || supPays.length > 0, true],
                 ['cash', 'النقد والترحيل', ['inventory', 'transfer'], counted && (variance === 0 || !!String(f.varianceReason || '').trim())],
-                ['doc', 'التوثيق والترحيل', ['notes'], me.role === 'cashier' || sPhotos.length > 0]].map(([id, t, keys, ok, optional], i) =>
-                <button key={id} type="button" className={'estep' + (ok ? ' ok' : '')} onClick={() => goSec(keys)}>
-                  <span className="estep-n">{ok ? '✓' : <span className="num">{i + 1}</span>}</span><span className="estep-t">{t}{optional && !ok ? <small>اختياري</small> : null}</span></button>)}
+                ['doc', 'التوثيق والترحيل', ['notes'], me.role === 'cashier' || sPhotos.length > 0]].map(([id, t, keys, ok, optional], i) => !mOn
+                ? <button key={id} type="button" className={'estep' + (ok ? ' ok' : '')} onClick={() => goSec(keys)}>
+                  <span className="estep-n">{ok ? '✓' : <span className="num">{i + 1}</span>}</span><span className="estep-t">{t}{optional && !ok ? <small>اختياري</small> : null}</span></button>
+                /* v56.132 «حركات الواجهة»: الترتيب والشروط نفسها حرفيًا — يضاف فقط: الخطوة التي فتحها المستخدم (aria-current)، وحالتها نصًا لقارئ الشاشة */
+                : <button key={id} type="button" className={'estep' + (ok ? ' ok' : '') + (stepCur === id ? ' cur' : '')} aria-current={stepCur === id ? 'step' : undefined} data-estep={id} data-estep-ok={ok ? '1' : '0'} onClick={() => { setStepCur(id); goSec(keys); }}>
+                  <span className="estep-n" aria-hidden="true">{ok ? '✓' : <span className="num">{i + 1}</span>}</span><span className="estep-t"><span><span className="sr-only">{'الخطوة ' + (i + 1) + ' من 4: '}</span>{t}</span>{optional && !ok ? <small>اختياري</small> : null}<span className="sr-only">{ok ? ' — مكتملة' : ' — غير مكتملة'}</span></span></button>)}
             </nav>
             <div className="eclose-tools">
               <InfoNote t="الملخص والتدقيق الفوري" as="span" className="hint">الملخّص وفحوص المدقق تتحدّث فورًا مع كل إدخال</InfoNote>

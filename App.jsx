@@ -28,6 +28,7 @@ import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.
 import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
+import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
 import { appAccCode } from './delivery-core.js';   // v56.120 أكواد ذمم التطبيقات الثابتة (اختياري)
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
@@ -5388,8 +5389,17 @@ function PlatformApp() {
   // v15.14: نلغي أي مؤقّت إخفاء سابق قبل جدولة مؤقّت جديد — وإلا فرسالة سريعة تالية لأخرى
   // خلال أقل من 3.2 ثانية (كإضافة شريك ثم ترقيته مباشرة) قد تُخفى قبل أن يراها المستخدم،
   // لأن مؤقّت الرسالة الأقدم كان سيبقى يعمل ويُخفي الرسالة الأحدث دون علاقة بها.
+  const saveCtx = useRef(null);   // v56.132: نتيجة آخر حفظ موسوم (log.ms) — لربط رسالة الشاشة بحالته ومكانه حين «حركات الواجهة» مفعّلة
   const say = useCallback((msg, kind) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
+    // v56.132: «حركات الواجهة» مفعّلة — الرسالة تحمل حالة الحفظ ومكانه، ورسالة الفشل تبقى حتى يغلقها المستخدم، ولا نجاح بعد حفظ فشل
+    if (motionOn(orgNow.current)) {
+      const pl = motionSayPlan(saveCtx.current, kind || 'ok', Date.now());
+      if (!pl.show) return;
+      setToast({ msg, kind: kind || 'ok', ms: pl.state || '', where: pl.where || '', sticky: pl.sticky });
+      if (!pl.sticky) toastTimer.current = setTimeout(() => setToast(null), 3200);
+      return;
+    }
     setToast({ msg, kind: kind || 'ok' });
     // v37.1: رسائل التنبيه/الخطأ تبقى أطول (تحتاج قراءة)، والنجاح قصيرة؛ والضغط يُغلقها
     toastTimer.current = setTimeout(() => setToast(null), kind === 'no' ? 6500 : 3200);
@@ -5613,6 +5623,9 @@ function PlatformApp() {
     document.body.classList.add(...cs);
     return () => document.body.classList.remove(...cs);
   }, [theme, mode]);
+  // v56.132: صنف «حركات الواجهة» على body أيضًا (للنوافذ المرسومة خارج الغلاف) — لا شيء حين المفتاح مطفأ
+  const motionCls = motionOn(org);
+  useEffect(() => { if (!motionCls) return; document.body.classList.add('mz-motion'); return () => document.body.classList.remove('mz-motion'); }, [motionCls]);
 
   useEffect(() => {
     const bip = (e) => { e.preventDefault(); setInstallPrompt(e); };
@@ -6132,6 +6145,11 @@ function PlatformApp() {
     // v41.9: نلتقط قائمة الإغلاقات قبل/بعد آخر تطبيق للتعديل لنسخ الفرق إلى السجلات المستقلة (إن فُعّلت)
     let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null, opB = {}, opA = {}, otB = {}, otA = {}, ohB = {}, ohA = {};
     // v42.2: علامات العرض (_clr*) لا تُحفظ أبدًا — تُنزع من أي إغلاق قبل الكتابة
+    // v56.132: log.ms إشارة عرض من موضع الحفظ (draft|pending|posted|saved) — لا تُكتب في سجل التدقيق، ولا أثر لها والمفتاح مطفأ
+    const msTag = log && typeof log === 'object' && typeof log.ms === 'string' ? log.ms : '';
+    const msOn = !!msTag && motionOn(orgNow.current);
+    if (msTag) log = stripMs(log);
+    if (msOn) { saveCtx.current = null; cloud.lastWhere = ''; if (toastTimer.current) clearTimeout(toastTimer.current); setToast({ msg: '', kind: 'busy', ms: 'busy', where: '', sticky: true }); }
     const unflag = (c) => { if (!c || typeof c !== 'object' || !Object.keys(c).some(k => k.startsWith('_clr'))) return c; const o = {}; Object.keys(c).forEach(k => { if (!k.startsWith('_clr')) o[k] = c[k]; }); return o; };
     const ok = await writeOps(d => { let r = mutator(d); if (r && Array.isArray(r.invoices) && r.invoices !== d.invoices) { const st = pjStamp(d.invoices, r.invoices); if (st !== r.invoices) r = { ...r, invoices: st }; } if (r && Array.isArray(r.closings)) r.closings = r.closings.map(unflag); if (r) P3_COLS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.75: علامات العرض لا تُحفظ */ if (r) OPSR_KINDS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.77: ولا علامات المخزون (_opsr*) — قبل النسخ إلى ops_rec أيضًا */ clBefore = d.closings; clAfter = r && r.closings; poBefore = d.posOrders; poAfter = r && r.posOrders; mcBefore = d.mktConsents; mcAfter = r && r.mktConsents; mmBefore = d.mktMerges; mmAfter = r && r.mktMerges; jmBefore = d.journalManual; jmAfter = r && r.journalManual;
       fdB = { pi: d.invoices, si: d.salesInvoices, cv: d.cashVouchers }; fdA = r ? { pi: r.invoices, si: r.salesInvoices, cv: r.cashVouchers } : {};
@@ -6147,6 +6165,7 @@ function PlatformApp() {
     if (ok && opsrHook(orgNow.current, opB, opA)) opsrQueue(opB, opA);
     if (ok && opshHook(orgNow.current, ohB, ohA)) opshQueue(ohB, ohA);   // v56.83 المرحلة 3 الأولوية 5: الموارد البشرية → ops_rec (مطفأ افتراضيًا — بالخلفية)
     if (ok && opstHook(orgNow.current, otB, otA)) opstQueue(otB, otA);   // v56.78 المرحلة 3: الخزينة والرواتب → ops_rec (مطفأ افتراضيًا — بالخلفية)   // v56.76 المرحلة 3: سجلات المخزون → ops_rec (مطفأ افتراضيًا — بالخلفية)
+    if (msOn) saveCtx.current = ok ? { fail: false, state: saveToastState({ ok: true, ms: msTag }), where: saveWhere(cloud.lastWhere), at: Date.now() } : { fail: true, at: Date.now() };
     if (!ok) {
       // v27.1: رسالة تُسمّي السبب — رفض صلاحيات الخادم (عضوية الحساب لا تحمل فرعه) يختلف تمامًا عن انقطاع الشبكة
       const k = lastWriteErr.current;
@@ -6177,6 +6196,7 @@ function PlatformApp() {
       userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...logNow
     });
     setLastSync(new Date());
+    if (msOn) say(SAVE_STATE_AR[saveCtx.current.state] || SAVE_STATE_AR.saved);   // v56.132: النجاح بعد تأكيد الحفظ فقط — وتستبدله رسالة موضع الحفظ إن تبعته
     return true;
   }, [writeOps, me, say, appendAudit]);
   // v51.8 (أتمتة — قرار المالك): القيود الدورية المستحقة تُنشأ تلقائيًا عند دخول من يملك الترحيل (مرة يوميًا لكل جهاز)،
@@ -6455,7 +6475,7 @@ function PlatformApp() {
   const safeTab = allowedTabs.includes(tab) ? tab : (allowedTabs[0] || 'closing');
 
   return (
-    <div className={themeCls(theme, mode) + (sideCol ? ' rp-collapsed' : '') + (lang === 'en' ? ' lang-en' : '')} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
+    <div className={themeCls(theme, mode) + (sideCol ? ' rp-collapsed' : '') + (lang === 'en' ? ' lang-en' : '') + (motionOn(org) ? ' mz-motion' : '')} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
       <style dangerouslySetInnerHTML={{ __html: CSS + '.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}' }} />
       {needUpdate && <UpdateGate rel={needUpdate} />}
       <DocPeekHost org={org} ops={ops} />
@@ -6864,11 +6884,30 @@ function PlatformApp() {
           </div>
         </Modal>
       )}
-      {toast && (
+      {toast && toast.ms !== undefined ? <MsToast t={toast} onClose={() => { if (toastTimer.current) clearTimeout(toastTimer.current); setToast(null); }} />   /* v56.132 حركات الواجهة */
+        : toast && (
         <div className={'mz-toast ' + (toast.kind === 'no' ? 'no' : 'ok')} role="status" aria-live="polite" onClick={() => setToast(null)}>
           <span className="mz-toast-i" aria-hidden="true">{toast.kind === 'no' ? '!' : '✓'}</span><span>{toast.msg}</span>
         </div>
       )}
+    </div>
+  );
+}
+
+/* v56.132 — رسالة الحفظ وحركات الواجهة مفعّلة: الحالة نصًا ورمزًا (لا باللون وحده)، ومكان الحفظ، وزر إغلاق بلوحة المفاتيح.
+   الفشل role=alert ويبقى حتى الإغلاق؛ «جارٍ الحفظ» لا يُغلق تلقائيًا ويُستبدل بالنتيجة بعد تأكيد الحفظ. */
+const MS_ICON = { busy: '…', draft: '✎', pending: '⧗', posted: '✓', saved: '✓', fail: '!' };
+function MsToast({ t, onClose }) {
+  const st = t.ms || (t.kind === 'no' ? 'fail' : '');
+  const fail = st === 'fail' || t.kind === 'no';
+  const lbl = st ? SAVE_STATE_AR[st] : '';
+  const msg = t.msg && t.msg !== lbl ? t.msg : '';
+  return (
+    <div className={'mz-toast mz-ms ' + (fail ? 'no' : st === 'busy' ? 'busy' : 'ok')} role={fail ? 'alert' : 'status'} aria-live={fail ? 'assertive' : 'polite'} aria-atomic="true" aria-busy={st === 'busy' ? 'true' : undefined} data-ms-state={st || 'msg'} data-ms-where={t.where || undefined}>
+      <span className="mz-toast-i" aria-hidden="true">{MS_ICON[st] || (fail ? '!' : '✓')}</span>
+      <span className="mz-ms-tx">{lbl && <b className="mz-ms-st">{lbl}</b>}{msg && <span>{msg}</span>}
+        {t.where && <small className={'mz-ms-wh ' + t.where} data-ms-wh={t.where}>{t.where === 'cloud' ? '☁ ' : '⌂ '}{SAVE_WHERE_AR[t.where]}</small>}</span>
+      {st !== 'busy' && <button type="button" className="mz-ms-x" onClick={onClose} aria-label="إغلاق الرسالة" data-ms-close>×</button>}
     </div>
   );
 }
