@@ -38,6 +38,7 @@ import { equityStatement, EQS_ROWS, closeListOn, closeAutoChecks, closeManualSta
 import { fiPayVoidBlock, fiRaw } from '../../App.jsx';   // v56.79 (مجلس): رواتب شهر ملغاة لم يُعَد ترحيلها تمنع القفل
 import { trCloseBlock } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض وفرق بانتظار استرداد يمنعان القفل دائمًا   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
 import { ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
+import { stMonthOk, stRange, stSuggestMonth, stFileKind, stBinaryText } from '../../App.jsx';   // v56.126
 import { stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo } from '../../App.jsx';   // v56.61 (BANK-H-04/07) المطابقة البنكية في المحرك
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { shellApp } from '../../ui-shell.js';   // v56.92 «واجهة العمل v2» الدفعة 2 — المفتاح نفسه org.uiShell.v2 (معطّل افتراضيًا)
@@ -737,8 +738,17 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (!f) return;
     try {
       let grid;
-      if (!/\.(xlsx)$/i.test(f.name)) {
-        const txt = await f.text(); const mt = parseMt940(txt);
+      // v56.126: نوع الملف من بايتاته لا من امتداده — PDF وxls القديم والملف الثنائي تُرفض برسالة واضحة بدل رموز مشوّهة
+      const kind = stFileKind(new Uint8Array(await f.slice(0, 8).arrayBuffer()));
+      if (kind === 'pdf') return say('ملف PDF لا يمكن قراءته هنا — صدّر الكشف من بنكك بصيغة Excel (xlsx) أو CSV أو MT940 وارفعه', 'no');
+      if (kind === 'ole') return say('هذا Excel قديم (.xls) — احفظه بصيغة xlsx أو CSV وأعد رفعه', 'no');
+      if (kind === 'zip' && !/\.xlsx$/i.test(f.name)) return say('الملف مضغوط وليس xlsx صريحًا — غيّر امتداده إلى .xlsx إن كان Excel، أو صدّر الكشف CSV', 'no');
+      if (/\.xlsx$/i.test(f.name) && kind !== 'zip') return say('الملف بامتداد xlsx لكنه ليس Excel حقيقيًا — صدّره من البنك مرة أخرى', 'no');
+      if (kind !== 'zip' && !/\.(csv|txt|sta|mt940|940)$/i.test(f.name)) return say('صيغة غير مدعومة — المدعوم: xlsx وCSV وMT940 (.sta/.txt)', 'no');
+      if (kind !== 'zip') {
+        const txt = await f.text();
+        if (stBinaryText(txt)) return say('الملف ثنائي وليس نصًا (CSV/MT940) — تأكد من نوعه وصدّره من بنكك بصيغة Excel أو CSV', 'no');
+        const mt = parseMt940(txt);
         if (mt) {   // v32.2: كشف MT940 — يُحوَّل لجدول بأعمدة معروفة مع الرصيدين الافتتاحي والختامي من البنك نفسه
           grid = [['التاريخ', 'البيان', 'مدين', 'دائن', 'المرجع'], ...mt.lines.map(l => [l.date, l.desc, l.amount < 0 ? -l.amount : '', l.amount > 0 ? l.amount : '', l.ref])];
           setStMatch(null); setFullM(null);
@@ -749,19 +759,36 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       } else grid = await parseXlsxGrid(await f.arrayBuffer());
       if (!grid || grid.length < 2) return say('الملف فارغ أو غير مقروء — جرّب تصديره CSV من بنكك', 'no');
       const map = detectStmtMap(grid);
-      setStMatch(null);
+      setStMatch(null); setFullM(null);
       setStF({ name: f.name, grid, map: map || { date: 0, credit: -1, debit: -1, amount: 1, desc: -1, start: 1 }, auto: !!map });
-      const bad = map ? stDateScan(grid, map).bad.length : 0;
-      say(map ? 'قُرئ الكشف (' + (grid.length - map.start) + ' سطراً) وتعرّفت على أعمدته تلقائياً ✓' + (bad ? ' — ' + bad + ' سطر بتاريخ غير صالح أو هجري لم يُقرأ (التفاصيل تحت الملف)' : '') : 'قُرئ الكشف — حدّد الأعمدة يدوياً ثم اضغط «طابق»', bad ? 'no' : undefined);
+      // v56.126: شهر الكشف — إن لم يكن في الشهر المختار حركات يُختار آخر شهر في الملف (والرسالة تقول ذلك)
+      let monthNote = '';
+      if (map) { const rg = stRange(grid, { ...map, order: stDateScan(grid, map).order }); if (rg.n) { const pick = stSuggestMonth(rg, stMonth); if (pick !== stMonth) { setStMonth(pick); monthNote = ' — يغطي الكشف من ' + rg.min + ' إلى ' + rg.max + '؛ ضُبط شهر المطابقة على ' + pick + ' (غيّره من «شهر المطابقة»)'; } else monthNote = ' — يغطي الكشف من ' + rg.min + ' إلى ' + rg.max; } }
+      const bad = map ? (() => { const sc = stDateScan(grid, map); return sc.bad.length + (sc.other ? sc.other.length : 0); })() : 0;
+      say(map ? 'قُرئ الكشف (' + (grid.length - map.start) + ' سطراً) وتعرّفت على أعمدته تلقائياً ✓' + monthNote + (bad ? ' — ' + bad + ' سطر لم يُقرأ كحركة (التفاصيل تحت الملف)' : '') : 'قُرئ الكشف — حدّد الأعمدة يدوياً ثم اضغط «طابق»', bad ? 'no' : undefined);
     } catch (err) {
+      console.error('[كشف البنك] تعذّرت قراءة الملف', f.name, err);   // v56.126: لا فشل صامت
       say('تعذّرت قراءة الملف — إن كان Excel قديماً (.xls) فاحفظه بصيغة CSV أو xlsx وأعد رفعه', 'no');
     }
   };
+  // v56.126: حراسة مشتركة للزرين — الأعمدة محدّدة والشهر صالح، وكل فشل يظهر للمستخدم ويُسجَّل (كان استثناء الشهر الفارغ صامتًا)
+  const stGuard = () => {
+    if (!stF) { say('ارفع ملف كشف البنك أولاً', 'no'); return false; }
+    const mp = stF.map || {};
+    if (!(mp.date >= 0) || !(mp.credit >= 0 || mp.debit >= 0 || mp.amount >= 0)) { say('حدّد عمود التاريخ وعمود المبلغ (أو الإيداع/السحب) من الخانات أسفل الملف أولًا', 'no'); return false; }
+    if (!stMonthOk(stMonth)) { say('اختر «شهر المطابقة» أولًا (شهر وسنة صالحان)', 'no'); return false; }
+    return true;
+  };
+  const stRng = useMemo(() => (stF && stScan ? stRange(stF.grid, stMapO) : null), [stF, stScan]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const stEmptyMsg = () => stRng && stRng.n ? ('لا توجد حركات في الكشف لشهر ' + stMonth + ' — الكشف يغطي من ' + stRng.min + ' إلى ' + stRng.max + '؛ اختر شهرًا ضمنه') : ('لم تُقرأ أي حركة من الكشف — راجع أعمدة التاريخ والمبلغ وصيغة التواريخ');
   const stRun = () => {
-    if (!stF) return say('ارفع ملف كشف البنك أولاً', 'no');
-    const res = stNetMatch(org, ops, stF.grid, stMapO, stMonth, brAcc);   // v56.61 (BANK-H-07) المنطق نفسه في المحرك
-    setStMatch(res);
-    setClsAmt(String(res.matchedTotal || ''));
+    if (!stGuard()) return;
+    try {
+      const res = stNetMatch(org, ops, stF.grid, stMapO, stMonth, brAcc);   // v56.61 (BANK-H-07) المنطق نفسه في المحرك
+      setStMatch(res);
+      setClsAmt(String(res.matchedTotal || ''));
+      if (!res.depCount) say(stEmptyMsg(), 'no');
+    } catch (err) { console.error('[مطابقة الشبكة] فشلت', err); say('تعذّرت مطابقة الشبكة: ' + (err && err.message ? err.message : 'خطأ غير معروف'), 'no'); }
   };
   // v31.4 — مطابقة شاملة: كل سطر في الكشف (إيداع/سحب) مقابل قيود هذا البنك بالمبلغ والتاريخ (±5 أيام)
   const [fullM, setFullM] = useState(null);
@@ -783,11 +810,15 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const [fixAcc, setFixAcc] = useState({});
   const stLines = () => stLinesOf(stF.grid, stMapO);   // v56.61 (BANK-H-07)
   const stFull = () => {
-    if (!stF) return say('ارفع ملف كشف البنك أولاً', 'no');
+    if (!stGuard()) return;
+    try { stFullRun(); } catch (err) { console.error('[المطابقة الشاملة] فشلت', err); say('تعذّرت المطابقة الشاملة: ' + (err && err.message ? err.message : 'خطأ غير معروف'), 'no'); }
+  };
+  const stFullRun = () => {
     const M = stFullMatch(A.entries, stLines(), stMonth, brAcc);   // v56.61 (BANK-H-07) المنطق نفسه في المحرك
     if (stmtLinkOn(org)) { const K = stmtKeys(stLines(), brAcc); M.bankUn.forEach(x => { const je = stmtLinked(ops.journalManual, K[x.i]); if (je) x.linked = je.status === 'pending' ? 'قيد بانتظار الاعتماد' : 'مقيَّد بقيد'; }); }   // v56.102 ت1
     setFullM(M);
     const sug = {}; M.bankUn.forEach(x => { sug[x.i] = (stmtRulesOn(org) && stmtRuleMatch(org.stmtRules, x)) || suggestAcc(x); }); setFixAcc(sug);   // v56.108 ت6: قواعد المحاسب أولًا ثم الاقتراح القديم
+    if (!M.bank) say(stEmptyMsg(), 'no');
   };
   const accOpts = A.accounts.filter(a => a.code !== brAcc && !a.cash && a.kind !== 'equity');
   const suggestAcc = (x) => { const t = String(x.desc || ''); const find = (re) => (A.accounts.find(a => re.test(a.name || '')) || {}).code;
@@ -3825,7 +3856,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     <div className="tw"><table className="tb"><tbody>
                       {fullM.bookUn.map(b => <tr key={b.id}><td className="num" style={{ fontSize: 11.5 }}>{b.date}</td><td style={{ fontSize: 12 }}>{b.title}</td><td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(b.amount)}</td></tr>)}
                     </tbody></table></div></>}
-                  {!fullM.bankUn.length && !fullM.bookUn.length && <div className="note" style={{ color: 'var(--mint)', marginTop: 8 }}>✓ كل حركات الكشف تطابقت مع الدفاتر.</div>}
+                  {!fullM.bank && <div className="note" style={{ color: 'var(--amber)', marginTop: 8 }} data-st-empty>⚠ {stEmptyMsg()}</div>}
+                  {!!fullM.bank && !fullM.bankUn.length && !fullM.bookUn.length && <div className="note" style={{ color: 'var(--mint)', marginTop: 8 }}>✓ كل حركات الكشف تطابقت مع الدفاتر.</div>}
                 </div>
               )}
               {stMatch && (
@@ -3836,7 +3868,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     <div className="mono-b"><span style={{ fontSize: 11 }}>تطابق تلقائيًا</span><span className="num" style={{ color: 'var(--mint)' }}>{money(stMatch.matchedTotal)}</span></div>
                     <div className="mono-b" style={{ borderColor: Math.abs(stMatch.diff) < 0.01 ? 'rgba(79,178,134,.4)' : 'rgba(217,84,77,.4)' }}>
                       <span style={{ fontSize: 11 }}>الفارق</span>
-                      <span className="num" style={{ color: Math.abs(stMatch.diff) < 0.01 ? 'var(--mint)' : 'var(--rose)' }}>{Math.abs(stMatch.diff) < 0.01 ? 'مطابق ✓' : money(stMatch.diff)}</span>
+                      <span className="num" style={{ color: Math.abs(stMatch.diff) < 0.01 ? 'var(--mint)' : 'var(--rose)' }}>{!stMatch.depCount && !stMatch.sysTotal ? '—' : Math.abs(stMatch.diff) < 0.01 ? 'مطابق ✓' : money(stMatch.diff)}</span>
                     </div>
                   </div>
                   {(stMatch.sysUn.length > 0 || stMatch.bankUn.length > 0) ? (
@@ -3860,6 +3892,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                         ) : <div className="empty" style={{ padding: 12 }}>لا شيء — كل إيداعات الكشف وجدت مقابلها ✓</div>}
                       </div>
                     </div>
+                  ) : !stMatch.depCount && !stMatch.sysTotal ? (
+                    <div className="note" style={{ marginTop: 10, color: 'var(--amber)' }} data-st-empty>⚠ {stEmptyMsg()}</div>
                   ) : (
                     <div className="note" style={{ marginTop: 10 }}>🎉 مطابقة كاملة — كل أيام شبكة النظام وجدت إيداعاتها في الكشف والعكس.</div>
                   )}

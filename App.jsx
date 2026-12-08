@@ -1145,12 +1145,19 @@ function parseMt940(text) {
 // order = 'mdy' ⇒ شهر/يوم/سنة (يحدده stDateScan من كل سطور الملف)؛ الافتراضي يوم/شهر/سنة كما كان
 const stDateOk = (y, m, d) => y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
 const stDateYmd = (y, m, d) => stDateOk(+y, +m, +d) ? y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0') : '';
+/* v56.126 — اسم الشهر الميلادي (إنجليزي مختصر/كامل أو عربي) في «يوم شهر سنة» أو «يوم-شهر-سنة». السنة بأربع خانات فقط (لا سنة بخانتين: ترتيبها غامض). */
+const ST_MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
+  'يناير': 1, 'فبراير': 2, 'مارس': 3, 'ابريل': 4, 'أبريل': 4, 'مايو': 5, 'يونيو': 6, 'يونيه': 6, 'يوليو': 7, 'يوليه': 7, 'اغسطس': 8, 'أغسطس': 8, 'سبتمبر': 9, 'اكتوبر': 10, 'أكتوبر': 10, 'نوفمبر': 11, 'ديسمبر': 12 };
+const stMonthName = (s) => { const m = String(s).match(/^(\d{1,2})[\s\-\/.]+([A-Za-z\u0621-\u064A]+)\.?[\s\-\/.,]+(\d{4})(?!\d)/); if (!m) return null;
+  const k = m[2].toLowerCase(); const mo = ST_MON[k] || ST_MON[k.slice(0, 3)]; return mo ? { d: +m[1], m: mo, y: +m[3] } : null; };
 const stDate = (v, order) => {
   if (v == null) return '';
-  const s = String(v).trim().replace(/[٠-٩]/g, ch => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch)));
-  let m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  const s = String(v).trim().replace(/[٠-٩]/g, ch => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch))).replace(/^\d{1,2}:\d{2}(?::\d{2})?\s+(?=\d)/, '');   // v56.126: وقت قبل التاريخ يُهمَل
+  let m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);   // v56.126: النقطة فاصلًا
   if (m) return stDateYmd(m[1], m[2], m[3]);
-  m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+  m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+  if (!m) { const mn = stMonthName(s); if (mn) return stDateYmd(mn.y, mn.m, mn.d); }   // v56.126: 01-Jan-2026 · 1 يناير 2026
+
   if (m) return order === 'mdy' ? stDateYmd(m[3], m[1], m[2]) : stDateYmd(m[3], m[2], m[1]);
   const n = parseFloat(s);
   if (isFinite(n) && n > 25569 && n < 80000) {   // تاريخ إكسل تسلسلي
@@ -1287,16 +1294,19 @@ const detectStmtMap = (grid) => {
     credit: ['دائن', 'إيداع', 'ايداع', 'وارد', 'credit', 'deposit'],
     debit: ['مدين', 'خصم', 'سحب', 'المسحوبات', 'صادر', 'debit', 'withdraw', 'withdrawal'],
     amount: ['مبلغ', 'المبلغ', 'قيمة', 'amount'],
-    desc: ['وصف', 'بيان', 'البيان', 'تفاصيل', 'description', 'details', 'narration', 'narrative']
+    desc: ['وصف', 'بيان', 'البيان', 'تفاصيل', 'description', 'details', 'narration', 'narrative', 'particulars', 'remarks']
   };
+  kw.credit.push('مقبوضات', 'receipts', 'cr'); kw.debit.push('سحوبات', 'مدفوعات', 'payments', 'dr');   // v56.126: مرادفات شائعة في كشوف البنوك
   // v56.61 (BANK-H-06): مطابقة بالكلمة بعد التطبيع لا بجزء من النص — «Last Updated» ليس تاريخًا، و«Narrative» بيان.
   // التطبيع: حروف صغيرة، بلا تشكيل ولا تطويل، توحيد الألف والياء والتاء المربوطة، ونزع «ال/بال/وال/لل» والجمع («ات» و«s»)
   const hit = (cell, list) => { const ws = stHdrWords(cell); return list.some(k => { const kw = stHdrWords(k); return kw.length && ws.some((w, i) => kw.every((x, j) => ws[i + j] === x)); }); };
-  for (let r = 0; r < Math.min(grid.length, 12); r++) {
+  for (let r = 0; r < Math.min(grid.length, 30); r++) {   // v56.126: 30 صفًا (ترويسة البنك قد تسبقها سطور تعريف)
     const row = grid[r] || [];
     const m = { date: -1, credit: -1, debit: -1, amount: -1, desc: -1 };
     row.forEach((cell, ci) => {
-      Object.keys(kw).forEach(k => { if (m[k] < 0 && hit(cell, kw[k])) m[k] = ci; });
+      // v56.126: «تاريخ القيمة» تاريخٌ لا مبلغ
+      // (عمود الدين/الإيداع قد يكون هو عمود المبلغ نفسه كما كان — يحفظ الأرقام السالبة في عمود السحب؛ المنع للتاريخ وحده)
+      Object.keys(kw).forEach(k => { if (m[k] < 0 && !(k !== 'date' && ci === m.date) && hit(cell, kw[k])) m[k] = ci; });
     });
     if (m.date >= 0 && (m.credit >= 0 || m.amount >= 0)) return { ...m, start: r + 1 };
   }
@@ -1308,7 +1318,7 @@ const detectStmtMap = (grid) => {
    السطر الذي فيه تاريخ غير صالح أو هجري (وفيه مبلغ أو شكل تاريخ) يُرفض ويُذكر رقمه (bad) — لا يُتجاوز صامتًا. */
 const ST_DATE_BAD = 'التاريخ غير صالح أو هجري — الكشوف بالتاريخ الميلادي فقط';
 function stDateScan(grid, map) {
-  const out = { order: 'dmy', ambiguous: false, mixed: false, bad: [], dmy: 0, mdy: 0, amb: 0 };
+  const out = { order: 'dmy', ambiguous: false, mixed: false, bad: [], other: [], dmy: 0, mdy: 0, amb: 0 };
   if (!grid || !map || !(map.date >= 0)) return out;
   const norm = (v) => String(v ?? '').trim().replace(/[٠-٩]/g, ch => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch)));
   for (let r = map.start || 0; r < grid.length; r++) {
@@ -1323,8 +1333,9 @@ function stDateScan(grid, map) {
   for (let r = map.start || 0; r < grid.length; r++) {
     const g = grid[r] || []; const raw = g[map.date]; const s = norm(raw);
     if (!s || stDate(raw, out.order)) continue;
-    const looksDate = /^\d{1,4}[-\/.]\d{1,2}[-\/.]\d{1,4}/.test(s), hasAmt = amtCols.some(c => stNum(g[c]) !== 0);
-    if (looksDate || hasAmt) out.bad.push({ row: r + 1, value: String(raw ?? '').trim().slice(0, 30) });
+    const looksDate = /^\d{1,4}[-\/.]\d{1,2}[-\/.]\d{1,4}/.test(s) || !!stMonthName(s), hasAmt = amtCols.some(c => stNum(g[c]) !== 0);
+    if (looksDate) out.bad.push({ row: r + 1, value: String(raw ?? '').trim().slice(0, 30) });
+    else if (hasAmt) out.other.push({ row: r + 1, value: String(raw ?? '').trim().slice(0, 30) });   // v56.126: «الرصيد الافتتاحي/الإجمالي» ليس تاريخًا فاسدًا — يُذكر لكن بصيغة أدق
   }
   return out;
 }
@@ -1332,11 +1343,33 @@ function stDateScan(grid, map) {
 function stDateNotes(sc) {
   const out = []; if (!sc) return out;
   if (sc.bad.length) out.push({ kind: 'bad', msg: sc.bad.slice(0, 8).map(b => 'السطر ' + b.row + ' («' + b.value + '»)').join('، ') + (sc.bad.length > 8 ? ' و' + (sc.bad.length - 8) + ' سطرًا آخر' : '') + ': ' + ST_DATE_BAD + ' — لم يُقرأ ' + (sc.bad.length === 1 ? 'هذا السطر' : 'هذه السطور') + '؛ صحّحه في ملف البنك أو صدّر الكشف بالتاريخ الميلادي ثم أعد رفعه' });
+  if (sc.other && sc.other.length) out.push({ kind: 'other', msg: sc.other.slice(0, 8).map(b => 'السطر ' + b.row + ' («' + (b.value || 'بلا تاريخ') + '»)').join('، ') + (sc.other.length > 8 ? ' و' + (sc.other.length - 8) + ' سطرًا آخر' : '') + ': سطر يحمل مبلغًا بلا تاريخ مقروء (رصيد افتتاحي أو إجمالي أو سطر ختام غالبًا) — لم يُحتسب كحركة؛ تأكد أنه ليس حركة فعلية' });
   if (sc.order === 'mdy') out.push({ kind: 'order', msg: 'قُرئت تواريخ الكشف بترتيب شهر/يوم/سنة لأن فيه يومًا أكبر من 12 في الخانة الثانية (' + sc.mdy + ' سطرًا) — راجع أن الحركات في شهرها الصحيح' });
   if (sc.mixed) out.push({ kind: 'mixed', msg: 'الكشف يخلط ترتيبي يوم/شهر وشهر/يوم (' + sc.dmy + ' سطرًا بيوم/شهر و' + sc.mdy + ' بشهر/يوم) — قُرئ يوم/شهر/سنة (السائد في الكشوف السعودية) ورُفض ما يخالفه' });
   if (sc.ambiguous) out.push({ kind: 'ambiguous', msg: 'تواريخ الكشف تحتمل يوم/شهر وشهر/يوم ولا يوجد سطر يحسمها (لا يوم أكبر من 12) — قُرئت يوم/شهر/سنة (السائد في الكشوف السعودية)؛ تأكد من ترتيب التاريخ في بنكك' });
   return out;
 }
+/* v56.126 — حراسة الكشف البنكي (بعد مراجعة 2026-12-08): شهر صالح، نطاق الكشف، نوع الملف من بايتاته الأولى */
+const stMonthOk = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m || '')) && +String(m).slice(0, 4) >= 1900 && +String(m).slice(0, 4) <= 2100;
+/** نطاق حركات الكشف: {n, min, max, months:{'YYYY-MM': عدد}} — من السطور المقروءة فعلًا (تاريخ صالح ومبلغ) */
+function stRange(grid, map) {
+  const out = { n: 0, min: '', max: '', months: {} };
+  if (!grid || !map || !(map.date >= 0)) return out;
+  for (const x of stLinesOf(grid, map)) { out.n++; if (!out.min || x.date < out.min) out.min = x.date; if (!out.max || x.date > out.max) out.max = x.date; const ym = x.date.slice(0, 7); out.months[ym] = (out.months[ym] || 0) + 1; }
+  return out;
+}
+/** الشهر المختار إن كان فيه حركات، وإلا آخر شهر في الكشف، وإلا الشهر الحالي كما هو */
+function stSuggestMonth(rng, cur) { if (rng && rng.n) { if (rng.months[cur]) return cur; const ks = Object.keys(rng.months).sort(); return ks[ks.length - 1]; } return cur; }
+/** نوع الملف من أول بايتاته: pdf | zip (xlsx) | ole (xls قديم) | text — ولا يُوثَق بالامتداد */
+function stFileKind(u8) {
+  const b = u8 || [];
+  if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return 'pdf';
+  if (b[0] === 0x50 && b[1] === 0x4B && (b[2] === 0x03 || b[2] === 0x05)) return 'zip';
+  if (b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0) return 'ole';
+  return 'text';
+}
+/** نص «ثنائي»؟ (حروف استبدال أو NUL كثيرة) — يمنع عرض رموز مشوّهة كأنها سطور */
+const stBinaryText = (t) => { const s = String(t || '').slice(0, 4000); if (!s) return false; let bad = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c === 0 || c === 0xFFFD || (c < 9) ) bad++; } return bad / s.length > 0.02; };
 /* v56.61 (BANK-H-07) — منطق «مطابقة الشبكة» و«المطابقة الشاملة» ومذكرة التسوية البنكية نُقل من mods/acct/Accounting.jsx (stRun/stLines/stFull/recStmt)
    إلى دوال نقية بالسلوك نفسه حرفيًا (اختبار تطابق قديم ⇔ جديد في tests/bank-fixes-61.test.mjs). map.order اختياري (من stDateScan). */
 /** إيداعات الكشف ⇔ مبيعات الشبكة في الإغلاقات (لكل يوم، بنافذة 0–4 أيام) — نتيجة stRun كما هي */
@@ -4969,7 +5002,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.125';
+const APP_VER = 'v56.126';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -20795,4 +20828,4 @@ export { piHour, piCutoff, posRecon, salesDays, importDraftClosing };
 // v40.0 — أساس الرقابة
 export { PROFIT_OPTS, profitMissing, profitDays, menuEngineering, MENU_CLS, SAV_KIND, savingsMeasure, savingsOpps, savingsTrack, CR_TYPE, cardStmtLines, cardRecon, cardSettlePlan, CRS_ST, FS_KIND, fsInRange, fsStatus, CC_KIND, CC_SRC, ccOpenShifts, cashCountStatus, MT_TYPE, maintStatus, archKey, archivePlan, recipeRaw, recipeCost, prepUnitCost, dataFootprint, kcalUnitFactor, kcalPerUnit, recipeKcal, productKcal, prepMix, prepPlan, ibanNorm, ibanMask, IBAN_APPROVERS, IBAN_ST, loadIbanSigs, ibanPayees, ibanStatus, requestIban, ibanApply };
 export { UpdateGate, APP_CV, auditWrite, logAudit, auditFetch, sigDigest, signoff, signDecision, sigFailMsg, loadSignoffs, loadRelease, raiseRelease, sigVerify, SIG_BADGE, SIG_NAME };
-export { ST_DATE_BAD, stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo, crLineKey, CRS_OVER_TOL, csvDelim, stHdrWords, bpIndex, posArCustMap, cvPosSplit, cvPosAllocOk, eclR2, partnerCode, acctCloseDate, acctSafeOps };   // v56.61 كشوف البنوك (BANK-H) وفهرس كشوف الجهات (PERF-H-02)
+export { ST_DATE_BAD, stMonthOk, stRange, stSuggestMonth, stFileKind, stBinaryText, stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo, crLineKey, CRS_OVER_TOL, csvDelim, stHdrWords, bpIndex, posArCustMap, cvPosSplit, cvPosAllocOk, eclR2, partnerCode, acctCloseDate, acctSafeOps };   // v56.61 كشوف البنوك (BANK-H) وفهرس كشوف الجهات (PERF-H-02)
