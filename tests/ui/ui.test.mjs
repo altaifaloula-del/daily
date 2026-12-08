@@ -9739,3 +9739,70 @@ test('v56.132 هيكل تحميل الميزان والقوائم: بشكل ال
     assert.deepEqual(errs, []); await ctx.close();
   }
 });
+
+test('شكوى العميل ← مهمة: مُطفأ افتراضيًا؛ عند التفعيل تُسند مهمة واحدة مع الضغط المزدوج، وتظهر حالتها، ولا زر للكاشير، وفشل الحفظ لا يُظهر نجاحًا', { timeout: 120000 }, async () => {
+  const run = async (vp, who, shot, opt = {}) => {
+    const ctx = await browser.newContext({ viewport: vp, ...(opt.ctx || {}) }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript((en) => { if (en) localStorage.setItem('rms8:lang', 'en');
+      window.__qrFb = [{ id: 'abc123xyz', branchId: 'b1', ratings: { quality: 2, taste: 1, temp: 2, size: 3, staff: 2, speed: 1, pro: 2, clean: 3, vibe: 3, comfort: 3 }, comment: 'تأخر الطلب', createdAt: Date.now() - 3600e3 }]; }, !!opt.en);
+    await p.goto(base + 'live/QrComplaints/' + who + (opt.dark ? '&dark' : '')); await p.waitForTimeout(600); await settle(p); await p.waitForSelector('.card');
+    return { p, ctx, errs, shot };
+  };
+  const on = (p) => p.evaluate(() => window.setOrg(g => ({ ...g, qrTasks: { on: true } }))).then(() => p.waitForTimeout(300));
+  const { p, ctx, errs } = await run({ width: 1200, height: 900 }, 'admin');
+  assert.equal(await p.locator('[data-qrtask-open]').count(), 0, 'مُطفأ ⇒ لا زر');
+  await p.click('[data-qrtask-switch]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-qrtask-open]').count(), 1, 'المفتاح يُظهر الزر');
+  await p.click('[data-qrtask-open]'); await p.click('[data-qrtask-save]'); await p.waitForTimeout(200);
+  assert.match(await p.evaluate(() => window.lastSay), /موظفًا نشطًا/);
+  assert.deepEqual(await p.locator('[data-qrtask-emp] option').evaluateAll(x => x.map(o => o.value)), ['', 'e1'], 'موظفو فرع الشكوى فقط');
+  await p.selectOption('[data-qrtask-emp]', 'e1');
+  await p.evaluate(() => { window.__cloudDown = true; window.lastSay = ''; }); await p.click('[data-qrtask-save]'); await p.waitForTimeout(300);
+  assert.notEqual(await p.evaluate(() => window.lastSay), 'أُسندت المهمة ✓', 'فشل الحفظ لا يُظهر نجاحًا'); assert.equal(await p.evaluate(() => (window.__qrUpd || []).length), 0);
+  await p.evaluate(() => { window.__cloudDown = false; }); if (process.env.QR_SHOTS) await p.screenshot({ path: process.env.QR_SHOTS + '/form-ar-desktop.png' });
+  await p.evaluate(() => { const b = document.querySelector('[data-qrtask-save]'); b.click(); b.click(); }); await p.waitForTimeout(500);
+  const T = await p.evaluate(() => window.cur.taskAssignments.filter(t => t.complaintId === 'abc123xyz'));
+  assert.equal(T.length, 1, 'ضغط مزدوج ⇒ مهمة واحدة'); assert.equal(T[0].employeeId, 'e1'); assert.ok(!JSON.stringify(T[0]).includes('تأخر الطلب'));
+  const U = await p.evaluate(() => window.__qrUpd); assert.equal(U.length, 1); assert.equal(U[0].status, 'in_progress');
+  assert.equal(await p.locator('[data-qrtask-open]').count(), 0); assert.match(await p.locator('[data-qrtask-list]').innerText(), /أحمد علي/);
+  if (process.env.QR_SHOTS) await p.screenshot({ path: process.env.QR_SHOTS + '/assigned-ar-desktop.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+  { const k = await run({ width: 900, height: 800 }, 'admin'); await on(k.p); await k.p.evaluate(() => { window.__qrUpdFail = true; }); await k.p.click('[data-qrtask-open]'); await k.p.selectOption('[data-qrtask-emp]', 'e1'); await k.p.click('[data-qrtask-save]'); await k.p.waitForTimeout(400);
+    assert.match(await k.p.evaluate(() => window.lastSay), /أُسندت المهمة، لكن لم تُحدَّث الشكوى/); assert.equal(await k.p.evaluate(() => window.cur.taskAssignments.filter(t => t.complaintId).length), 1); await k.ctx.close(); }
+  for (const who of ['cs', 'rm']) { const k = await run({ width: 900, height: 700 }, who); await on(k.p); assert.equal(await k.p.locator('[data-qrtask-open]').count(), 0, who); assert.equal(await k.p.locator('[data-qrtask-switch]').count(), 0, who); await k.ctx.close(); }
+  for (const o of [{ n: 'ar-mobile' }, { n: 'en-mobile-dark', en: true, dark: true }]) {
+    const k = await run({ width: 390, height: 844 }, 'admin', '', o); await on(k.p); await k.p.click('[data-qrtask-open]'); await k.p.waitForTimeout(900);
+    assert.ok(await k.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'لا تجاوز أفقي ' + o.n);
+    if (process.env.QR_SHOTS) await k.p.screenshot({ path: process.env.QR_SHOTS + '/form-' + o.n + '.png' }); assert.deepEqual(k.errs, []); await k.ctx.close();
+  }
+});
+
+test('مؤشرات الأداء من البيانات: مُطفأ افتراضيًا؛ يقترح ولا يحفظ إلا بعد «حفظ القياسات»؛ ومدير الفرع لا يرى نسبة الهدر', { timeout: 120000 }, async () => {
+  const run = async (vp, who, o = {}) => {
+    const ctx = await browser.newContext({ viewport: vp }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript((en) => { if (en) localStorage.setItem('rms8:lang', 'en'); const mk = (n) => ({ ratings: Object.fromEntries(['quality', 'taste', 'temp', 'size', 'staff', 'speed', 'pro', 'clean', 'vibe', 'comfort'].map(k => [k, n])) });
+      window.__kpiLoad = async (b, r) => { window.__kpiArgs = [b, r]; if (window.__kpiFail) throw new Error('x'); return [mk(5), mk(4), mk(4), mk(2)]; }; }, !!o.en);
+    await p.goto(base + 'live/Hub/' + who + '/hr:rolekpi' + (o.dark ? '&dark' : '')); await p.waitForTimeout(700); await settle(p); return { p, ctx, errs };
+  };
+  const on = async (p) => { await p.evaluate(() => { const ym = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date()).slice(0, 7);
+    window.setOrg(g => ({ ...g, kpiAuto: { on: true }, roleKpis: [{ id: 'csat', jobTitles: [], title: 'رضا العملاء', unit: '%', direction: 'higher', target: 90, weight: 30 }, { id: 'waste', jobTitles: [], title: 'نسبة الهدر', unit: '%', direction: 'lower', target: 5, weight: 30 }] }));
+    window.setOps(o => ({ ...o, closings: [{ id: 'k1', branchId: 'b1', date: ym + '-01', status: 'approved', totalRevenue: 10000, expenses: [] }], whMoves: [...(o.whMoves || []), { id: 'kw', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'waste', qty: -1, wasteVal: 250, date: ym + '-01' }] })); }); await p.waitForTimeout(400); };
+  const { p, ctx, errs } = await run({ width: 1200, height: 900 }, 'admin');
+  assert.equal(await p.locator('[data-kpiauto-calc]').count(), 0, 'مُطفأ ⇒ لا زر');
+  await on(p); assert.equal(await p.locator('[data-kpiauto-calc]').count(), 2);
+  const n0 = await p.evaluate(() => (window.cur.hrKpiEntries || []).length);
+  await p.evaluate(() => { window.__kpiFail = true; }); await p.click('[data-kpiauto-calc="csat"]'); await p.waitForTimeout(300);
+  assert.match(await p.locator('[data-kpiauto-err="csat"]').innerText(), /تعذّرت/); assert.equal(await p.locator('[data-kpiauto-use="csat"]').count(), 0);
+  await p.evaluate(() => { window.__kpiFail = false; }); await p.click('[data-kpiauto-err="csat"] button'); await p.waitForSelector('[data-kpiauto="csat"]');   // إعادة المحاولة بلا تغيير الشهر
+  await p.click('[data-kpiauto-calc="waste"]'); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-kpiauto="csat"]').innerText(), /75%/); assert.match(await p.locator('[data-kpiauto="waste"]').innerText(), /2\.5%/);
+  assert.equal(await p.evaluate(() => window.__kpiArgs[0]), 'b1');
+  if (process.env.QR_SHOTS) await p.screenshot({ path: process.env.QR_SHOTS + '/kpi-ar-desktop.png' });
+  await p.click('[data-kpiauto-use="csat"]'); await p.click('[data-kpiauto-use="waste"]'); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => (window.cur.hrKpiEntries || []).length), n0, '«استخدام» لا يحفظ');
+  await p.click('button:has-text("حفظ القياسات")'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.hrKpiEntries[0].values), { csat: 75, waste: 2.5 }); assert.deepEqual(errs, []); await ctx.close();
+  { const k = await run({ width: 900, height: 800 }, 'bm2'); await on(k.p); assert.equal(await k.p.locator('[data-kpiauto-calc="csat"]').count(), 1); assert.equal(await k.p.locator('[data-kpiauto-calc="waste"]').count(), 0, 'الفرع لا يرى التكلفة'); await k.ctx.close(); }
+  { const k = await run({ width: 390, height: 844 }, 'admin', { en: true, dark: true }); await on(k.p); await k.p.click('[data-kpiauto-calc="csat"]'); await k.p.waitForTimeout(700);
+    assert.ok(await k.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); if (process.env.QR_SHOTS) { await k.p.locator('[data-kpiauto="csat"]').scrollIntoViewIfNeeded(); await k.p.screenshot({ path: process.env.QR_SHOTS + '/kpi-en-mobile-dark.png' }); } assert.deepEqual(k.errs, []); await k.ctx.close(); }
+});
