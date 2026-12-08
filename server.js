@@ -30,8 +30,8 @@ import { mountPosDevices } from './server-posdev.js';
 import { mountAppSettings } from './server-appsettings.js';   // v56.72 تفويض تعديل إعدادات التطبيق (مفاتيح بعينها عبر الخادم)   // v56.54 سجل أجهزة نقطة البيع بأرقام فريدة
 import { mountAiInvoice } from './server-aiinv.js';   // v56.55 قراءة فاتورة المورد بالذكاء الاصطناعي كمقترح
 import { mountAiRoutes } from './server-ai.js';   // v56.59 مسارات التحليل والتعليقات والنمو
-import { healthAdmin, healthRedact } from './server-health.js';   // v56.59 deep لمدير المنصة وحده، وبلا معرّف المشروع للعامة
-import { createRateLimiter } from './server-ratelimit.js';   // v56.59 مفتاح مستقل لكل محدِّد
+import { healthAdmin, healthRedact, mountHealthConfig } from './server-health.js';   // v56.59 deep لمدير المنصة وحده، وبلا معرّف المشروع للعامة
+import { createRateLimiter, apiIpLimiter, trustProxyValue, listenHost } from './server-ratelimit.js';   // v56.59 مفتاح مستقل لكل محدِّد
 import { mountMcp } from './server-mcp.js';
 import { mountRefs } from './server-refs.js';   // v54.4 مكتبة المراجع
 import { mountAiLog } from './server-ailog.js';   // v54.6 سجل الذكاء الاصطناعي
@@ -73,7 +73,8 @@ const googleHeaders = (extra) => ({ ...(FB_REFERER ? { referer: FB_REFERER } : {
 const app = express();
 app.disable('x-powered-by');
 app.set('query parser', 'simple');   // لا نستخدم الاستعلامات المتداخلة — يتجنب ثغرات qs المعروفة
-app.set('trust proxy', 1);   // خلف موازن Render/Heroku — لحساب عنوان العميل الحقيقي في حد المعدل
+// خلف موازن Render/Heroku — لحساب عنوان العميل الحقيقي في حد المعدل. v56.130 (S-08): قابل للضبط بـ TRUST_PROXY (الافتراضي 1 كما كان)
+app.set('trust proxy', trustProxyValue(process.env.TRUST_PROXY));
 
 /* ---- ترويسات أمان أساسية ---- */
 app.use((req, res, next) => {
@@ -102,6 +103,9 @@ app.use('/api', (req, res, next) => {
 /* ---- حد معدل بسيط في الذاكرة (server-ratelimit.js) — v56.59: عدّاد مستقل لكل محدِّد ---- */
 const { rateLimit, sweep: rlSweep } = createRateLimiter();
 setInterval(rlSweep, 600000).unref();
+// v56.130 (S-01): حد عام لكل عنوان IP على كل /api قبل أي تحقق من الهوية — سخيّ (API_IP_PER_MIN، افتراضيًا 300 في الدقيقة) فلا يمس مستخدمًا شرعيًا،
+// ويمنع إغراق التحقق الخارجي (accounts:lookup) برموز مزوّرة متغيرة. فحص الصحة /api/health وإشعار الدفع /api/billing/webhook مستثنيان (لهما حدودهما).
+app.use('/api', apiIpLimiter(rateLimit, process.env));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, at: new Date().toISOString() }));
 
@@ -275,17 +279,19 @@ function readRegistry() {
   regCache = { t: Date.now(), v }; return v;
 }
 mountProvider(app, { express, requireMember, rateLimit, T: TENANTS, cfg: providerConfig(process.env), store: CONTROL, controlReady: BILLING.controlReady, registry: readRegistry, onPaid, runAuto: BILLING.controlReady ? () => runAuto() : null });
-// v52.9: إدارة حسابات الدخول (الحالة وتعيين كلمة السر) لمسؤول النظام — بحساب خدمة المنشأة
-mountUserAdmin(app, { express, requireMember, rateLimit, T: TENANTS });
-// v56.15 (D5): الترحيل إلى دفتر القيود المخزّن من الخادم وحده — يجمع السطور بالهللات ويتحقق من الدور والفترة قبل الكتابة
 const SERVER_CV = (() => { try { const v = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'package.json'), 'utf8')).version.split('.').map(Number); return v[0] * 10000 + v[1] * 100 + (v[2] || 0); } catch { return 0; } })();
+// v52.9: إدارة حسابات الدخول (الحالة وتعيين كلمة السر) لمسؤول النظام — بحساب خدمة المنشأة. v56.130 (L4): cv لسجل التدقيق
+mountUserAdmin(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });
+// v56.15 (D5): الترحيل إلى دفتر القيود المخزّن من الخادم وحده — يجمع السطور بالهللات ويتحقق من الدور والفترة قبل الكتابة
 mountLedger(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });
 mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
 mountPosDevices(app, { express, requireMember, rateLimit, T: TENANTS });
 mountAppSettings(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });   // v56.72 — يعمل فقط حين يفعّل مسؤول النظام org.appSettingsUi.on ويضع مفوَّضين   // v56.54 — يعمل فقط حين يفعّل مسؤول النظام org.posCfg.devReg
 mountComms(app, { express, requireMember, rateLimit, T: TENANTS });   // v56.50 — يعمل فقط حين يفعّل مسؤول النظام org.mkt.comms.sendOn، والمحوّل dryrun لا يرسل شيئًا   // v56.46 — يعمل فقط حين يفعّل المالك org.posCfg.credit
 const AILOG = mountAiLog(app, { requireMember, rateLimit, T: TENANTS });   // v54.6 — قبل مسارات /api/ai و/api/refs و/api/mcp
-const REFS = mountRefs(app, { express, requireMember, rateLimit, T: TENANTS, aiClient: ANTHROPIC_KEY ? aiClient : null, refModel: process.env.REF_MODEL || 'claude-haiku-5-5' });
+// v56.130 (S-02): حد المنشأة مجتمعة على الذكاء الاصطناعي (AI_TENANT_PER_HOUR) محدِّد واحد مشترك بين /api/ai/* وترتيب المراجع ووكيل المراجعة
+const aiTenantCap = rateLimit({ windowMs: 3600000, max: Number(process.env.AI_TENANT_PER_HOUR) || 120, keyFn: (r) => r.user && ('ait:' + tenantOf(r).id), name: 'ai-tenant' });
+const REFS = mountRefs(app, { express, requireMember, requireFeature, aiCap: aiTenantCap, rateLimit, T: TENANTS, aiClient: ANTHROPIC_KEY ? aiClient : null, refModel: process.env.REF_MODEL || 'claude-haiku-5-5' });
 mountMcp(app, { audit: AILOG.write, refs: { search: async (t, a) => { const L = await REFS.lib(t); return refSearch(L.chunks, L.docs, String(a.q || ''), { cat: a.cat, family: a.family, includeInactive: !!a.include_inactive, limit: 15 }); } }, express, requireMember, requireFeature, rateLimit, T: TENANTS, publicBase: String(process.env.MCP_PUBLIC_BASE || '').replace(/\/+$/, ''),
   // v53.9: حسابات الموصل في عامل معزول بحد ذاكرة — نفاد ذاكرته لا يُسقط الخادم
   isolate: IS_PROD ? { heapMb: Number(process.env.MCP_WORKER_MB) || 200, timeoutMs: 100000, hardMs: 600000 } : null });
@@ -347,8 +353,9 @@ async function callClaude({ system, user, maxTokens }) {
 
 /* ---- فحص الإعدادات: هل مفتاحا Firebase وAnthropic صالحان؟ (لا يكشف أي قيمة سرية) ---- */
 let deepCache = null;   // نتيجة اختبار الطلب الحقيقي تُحفظ 10 دقائق — لا تكلفة متكررة
-app.get('/api/health/config', rateLimit({ windowMs: 3600000, max: 20 }), async (req, res) => {
-  const admin = await healthAdmin(req, { verify: verifyMember, adminCheck: tenantAdminCheck });   // v56.59
+// v56.130 (S-06): التشخيص التفصيلي (النموذج، عدد المنشآت، فحص المفاتيح، الفوترة، نص خطأ Firebase) لمدير المنصة الموثّق وحده (healthAdmin)؛
+// الطالب المجهول يتلقى { ok } فقط (حالة 200 كما كانت) ولا تُشغَّل له أي فحوص خارجية. انظر mountHealthConfig في server-health.js.
+async function healthDetails(req, admin) {
   const out = { ok: true, model: AI_MODEL, tenants: { count: TENANTS.list.length, errors: TENANTS.errors.length }, billing: { enabled: BILLING.enabled }, control: { ready: BILLING.controlReady }, firebase: { configured: !!FB_API_KEY }, anthropic: { configured: !!ANTHROPIC_KEY } };
   if (FB_API_KEY) {
     try {
@@ -395,15 +402,16 @@ app.get('/api/health/config', rateLimit({ windowMs: 3600000, max: 20 }), async (
     out.anthropic.valid = out.anthropic.valid && deepCache.r.ok;
   }
   out.ok = !!(out.firebase.valid && out.anthropic.valid);
-  res.json(healthRedact(out, admin));
-});
+  return healthRedact(out, admin);
+}
+mountHealthConfig(app, { rateLimit, isAdmin: (req) => healthAdmin(req, { verify: verifyMember, adminCheck: tenantAdminCheck }), configured: () => !!(FB_API_KEY && ANTHROPIC_KEY), details: healthDetails });
 
 
 /* v56.55 — البند F: قراءة فاتورة المورد كمقترح (server-aiinv.js) — يعمل فقط حين يفعّل المسؤول org.purchaseCfg.aiRead، ولا يحفظ الصورة ولا المحتوى */
 mountAiInvoice(app, { express, requireMember, requireFeature, rateLimit, T: TENANTS, ai: (o) => callClaude(o) });
 
 // v56.59 — مسارات التحليل والتعليقات والنمو (server-ai.js): الهوية قبل الجسم، حد للمنشأة مجتمعة، والتحليل والنمو للأدوار المركزية
-mountAiRoutes(app, { express, requireMember, requireFeature, rateLimit, tenantOf, ai: (o) => callClaude(o), adminCheck: tenantAdminCheck, open: !FB_READY });
+mountAiRoutes(app, { express, requireMember, requireFeature, rateLimit, tenantOf, ai: (o) => callClaude(o), adminCheck: tenantAdminCheck, open: !FB_READY, limT: aiTenantCap });
 
 /* ---- مسارات /api غير المعروفة ---- */
 app.use('/api', (_req, res) => res.status(404).json({ error: 'غير موجود' }));
@@ -428,4 +436,7 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'خطأ في الخادم' });
 });
 
-app.listen(PORT, () => console.log(`✅ خادم المنصة يعمل على http://localhost:${PORT}`));
+// v56.130 (S-09): التطوير يستمع على 127.0.0.1 وحده (لا يُكشف خادم بلا مصادقة على الشبكة المحلية) ما لم يُضبط HOST؛ الإنتاج كما كان (كل الواجهات)
+const HOST = listenHost(process.env, IS_PROD);
+if (HOST) app.listen(PORT, HOST, () => console.log(`✅ خادم المنصة يعمل على http://${HOST}:${PORT}`));
+else app.listen(PORT, () => console.log(`✅ خادم المنصة يعمل على http://localhost:${PORT}`));

@@ -23,11 +23,11 @@ export function Shifts({ org, ops, me, myBranches, commitOrg, say }) {
   };
 
   const save = async (b) => {
-    await commitOrg(d => ({ ...d, branches: d.branches.map(x => x.id === b.id ? b : x) }), {
+    if (await commitOrg(d => ({ ...d, branches: d.branches.map(x => x.id === b.id ? b : x) }), {
       actionType: 'update', targetType: 'branch', targetId: b.id, branchName: b.name,
       title: 'عدّل إعدادات وردية فرع',
       details: `${b.name} · نهاية الوردية ${b.shiftEndTime} · تنبيه قبل ${b.reminderBeforeMinutes} دقيقة`
-    });
+    }) === false) return;
     say('تم حفظ إعدادات الوردية'); setEdit(null);
   };
 

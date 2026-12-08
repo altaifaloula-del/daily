@@ -31,8 +31,8 @@ export function FoodSafety({ org, ops, me, myBranches, commit, commitOrg, say })
     const r = await commitOrg(d => ({ ...d, fsUnits: f.id ? (d.fsUnits || []).map(x => x.id === f.id ? rec : x) : [...(d.fsUnits || []), rec] }), { actionType: f.id ? 'update' : 'create', targetType: 'settings', targetId: rec.id, title: 'جهاز سلامة الغذاء', details: rec.name + ' · ' + rng(rec) });
     if (r !== false) { setUF(null); say('حُفظ ✓'); } };
   const delUnit = async (u) => { if (!window.confirm('حذف «' + u.name + '» من قائمة المعدات؟ (قراءاته السابقة تبقى في السجل)')) return;
-    await commitOrg(d => ({ ...d, fsUnits: (d.fsUnits || []).filter(x => x.id !== u.id) }), { actionType: 'delete', targetType: 'settings', targetId: u.id, title: 'حذف جهاز سلامة الغذاء', details: u.name }); };
-  const savePer = async (v) => { const n = Math.max(1, Math.min(6, Number(v) || 2)); await commitOrg(d => ({ ...d, fsCfg: { ...(d.fsCfg || {}), perDay: n } }), { actionType: 'update', targetType: 'settings', targetId: 'fsCfg', title: 'عدد قراءات الحرارة اليومية', details: String(n) }); };
+    if (await commitOrg(d => ({ ...d, fsUnits: (d.fsUnits || []).filter(x => x.id !== u.id) }), { actionType: 'delete', targetType: 'settings', targetId: u.id, title: 'حذف جهاز سلامة الغذاء', details: u.name }) === false) return; };
+  const savePer = async (v) => { const n = Math.max(1, Math.min(6, Number(v) || 2)); if (await commitOrg(d => ({ ...d, fsCfg: { ...(d.fsCfg || {}), perDay: n } }), { actionType: 'update', targetType: 'settings', targetId: 'fsCfg', title: 'عدد قراءات الحرارة اليومية', details: String(n) }) === false) return; };
   const print = () => { const from = addD(td, -(per7 - 1)); const L = (ops.fsLogs || []).filter(l => l.date >= from && l.date <= td && (central || l.branchId === br)).sort((a, c) => String(a.at).localeCompare(String(c.at)));
     const bn = (id) => ((org.branches || []).find(b => b.id === id) || {}).name || id;
     printA4(org, 'سجل درجات حرارة سلامة الغذاء', from + ' — ' + td + (central ? '' : ' · ' + bn(br)),
