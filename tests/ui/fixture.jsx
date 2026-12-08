@@ -77,7 +77,7 @@ function Live() {
     const dp = M.findRecentDups(o, nx); if (dp.length) { window.lastSay = 'لم يُحفظ — ' + dp[0].msg; return false; }
     setO2(nx); return true; } catch (e) { window.lastErr = e.message; return false; } };
   // window.__orgLockGuard: الحارس المركزي للإقفال كما في commitOrg الحقيقي (يُفعَّل في الاختبار الذي يحتاجه فقط)
-  const commitOrg = async (fn, log) => { try { const nx = fn(JSON.parse(JSON.stringify(g)));
+  const commitOrg = async (fn, log) => { if (window.__orgDown) { window.__orgDownTries = (window.__orgDownTries || 0) + 1; return false; }   /* v56.129: فشل حفظ إعدادات المنشأة (اختبار «لا نجاح زائف») */ try { const nx = fn(JSON.parse(JSON.stringify(g)));
     if (window.__orgLockGuard) { const why = M.lockedLedgerWhy(g, oRef.current, nx, oRef.current); if (why) { window.lastSay = why === 'accounts' ? M.LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال'; return false; } }
     setG(nx); if (log) (window.__orgLog = window.__orgLog || []).push(log); return true; } catch (e) { window.lastErr = e.message; return false; } };
   const myB = ME[who].branchId ? B.filter(x => x.id === ME[who].branchId) : B;   // فريق الفرع يرى فرعه فقط

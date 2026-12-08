@@ -42,7 +42,19 @@ export async function refPdfPages(ai, model, b64, { maxPages = 100, batch = 15 }
   return pages.sort((x, y) => x.page - y.page);
 }
 
-export function mountRefs(app, { express, requireMember, rateLimit, T, fetchImpl = fetch, aiClient, refModel = 'claude-haiku-5-5', log = console, now = Date.now }) {
+/** v56.130 (S-02): هل يجتاز الطلب وسيطًا (requireFeature/rateLimit) دون أن يُرسل ردًّا؟ — لاستعماله «بلا رفض» في ترتيب البحث:
+ *  البحث النصي يعمل دائمًا، والترتيب بـ Claude وحده يتطلب خاصية ai وحصة المنشأة. */
+export function mwPasses(mw, req) {
+  return new Promise((resolve) => {
+    let done = false; const fin = (v) => { if (!done) { done = true; resolve(v); } };
+    const sink = { setHeader() {}, status() { return sink; }, json() { fin(false); return sink; }, end() { fin(false); return sink; }, send() { fin(false); return sink; }, sendStatus() { fin(false); return sink; } };
+    try { const r = mw(req, sink, (err) => fin(!err)); if (r && typeof r.then === 'function') r.then(() => {}, () => fin(false)); } catch { fin(false); }
+  });
+}
+export const REF_JOB_TTL_MS = 60 * 60 * 1000;   // v56.130 (S-05): تُحذف مهام الرفع الأقدم من ساعة
+
+export function mountRefs(app, { express, requireMember, rateLimit, T, fetchImpl = fetch, aiClient, refModel = 'claude-haiku-5-5', log = console, now = Date.now,
+  requireFeature = () => (q, r, n) => n(), aiCap = (q, r, n) => n() }) {
   const toks = new Map(); const tok = (t) => { if (!toks.has(t.id)) toks.set(t.id, saTokenSource(t.sa, { fetchImpl })); return toks.get(t.id)(); };
   const base = (t) => 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(t.dataProject || t.projectId) + '/databases/(default)/documents';
   const fs = async (t, url, init = {}) => { const r = await fetchImpl(url, { ...init, headers: { authorization: 'Bearer ' + await tok(t), 'content-type': 'application/json', ...(init.headers || {}) } }); const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, j }; };
@@ -53,8 +65,13 @@ export function mountRefs(app, { express, requireMember, rateLimit, T, fetchImpl
   const cache = new Map(); const lib = async (t) => { const c = cache.get(t.id); if (c && c.exp > now()) return c.v; const v = { docs: await list(t, 'ref_docs'), chunks: await list(t, 'ref_chunks') }; cache.set(t.id, { v, exp: now() + 10 * 60000 }); return v; };
   const commit = async (t, writes) => { for (let i = 0; i < writes.length; i += 400) { const r = await fs(t, base(t) + ':commit', { method: 'POST', body: JSON.stringify({ writes: writes.slice(i, i + 400) }) }); if (!r.ok) throw new Error('تعذّر الحفظ (' + r.status + ')'); } };
   const docPath = (t, col, id) => base(t).replace('https://firestore.googleapis.com/v1/', '') + '/' + col + '/' + id;
-  const lim = rateLimit({ windowMs: 60 * 1000, max: 60 }); const upLim = rateLimit({ windowMs: 60 * 60 * 1000, max: 30 });
+  // v56.130 (S-02): الحدود لكل مستخدم في منشأته (لا لعنوان IP وحده — مستخدمو مكتب واحد يتشاركون العنوان، والمهاجم يغيّره)
+  const uKey = (r) => r.user && r.user.email ? String(r.user.tenant || 'default') + ':' + String(r.user.email).toLowerCase() : '';
+  const lim = rateLimit({ windowMs: 60 * 1000, max: 60, keyFn: (r) => uKey(r) && 'refs:' + uKey(r) }); const upLim = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, keyFn: (r) => uKey(r) && 'refup:' + uKey(r) });
+  const aiFeat = requireFeature('ai');   // خاصية الذكاء الاصطناعي في خطة المنشأة — كمسارات /api/ai/*
+  // v56.130 (S-05): كل مهمة رفع تحمل منشأتها؛ والأقدم من ساعة تُحذف
   const jobs = new Map();
+  const pruneJobs = () => { const lim0 = now() - REF_JOB_TTL_MS; for (const [k, j] of jobs) if (!(j.at > lim0)) jobs.delete(k); };
   // v56.59 — الهوية قبل قراءة أي جسم (طلب بلا هوية بجسم 40MB ⇒ 401 دون تحليله)، ويسبقها حد لكل عنوان IP على مسار الرفع الكبير
   const ipUpLim = rateLimit({ windowMs: 10 * 60 * 1000, max: 20, keyFn: (r) => 'refup-ip:' + (r.ip || 'anon') });
 
@@ -64,16 +81,21 @@ export function mountRefs(app, { express, requireMember, rateLimit, T, fetchImpl
     const b = req.body || {}; const q = String(b.q || '').slice(0, 500); if (q.trim().length < 2) return res.status(400).json({ error: 'اكتب عبارة البحث' });
     try { const L = await lib(t); let hits = refSearch(L.chunks, L.docs, q, { cat: b.cat, authority: b.authority, family: b.family, year: b.year, includeInactive: !!b.includeInactive, limit: 20 });
       let ranked = false, rkNote = '';
-      if (b.rerank && hits.length > 1 && aiClient) { try {
+      let rkCode = '';
+      // v56.130 (S-02): الترتيب بـ Claude يتطلب خاصية ai في الخطة ويُحتسب في حد المنشأة المشترك مع /api/ai/* — وإلا تعود النتائج النصية مع السبب
+      if (b.rerank && hits.length > 1 && aiClient && !(await mwPasses(aiFeat, req))) { rkNote = 'الترتيب بـ Claude غير مشمول في خطة المنشأة'; rkCode = 'plan'; }
+      else if (b.rerank && hits.length > 1 && aiClient && !(await mwPasses(aiCap, req))) { rkNote = 'بلغت المنشأة حد الذكاء الاصطناعي في الساعة — أعد المحاولة لاحقًا'; rkCode = 'ai-cap'; }
+      else if (b.rerank && hits.length > 1 && aiClient) { try {
         const ai = aiClient(); const r = await ai.messages.create({ model: refModel, max_tokens: 800, messages: [{ role: 'user', content: 'رتّب المقاطع التالية حسب صلتها بالسؤال. أعد JSON فقط: {"order":[أرقام المقاطع]} ولا تضف مقاطع.\nالسؤال: ' + q + '\n\n' + hits.map((h, i) => '[' + i + '] ' + h.excerpt).join('\n\n') }] });
         const m = ((r.content || []).find(c => c.type === 'text') || {}).text || ''; const o = (JSON.parse((m.match(/\{[\s\S]*\}/) || ['{}'])[0]).order || []).map(Number).filter(i => i >= 0 && i < hits.length);
         if (o.length) { const seen = new Set(o); hits = [...o.map(i => hits[i]), ...hits.filter((_, i) => !seen.has(i))]; ranked = true; } } catch (e) { log.error('refs rerank', e.message); if (isNoCredit(e)) rkNote = AI_NO_CREDIT; } }
-      res.json({ q, ranked, hits, ...(rkNote ? { rerankError: rkNote } : {}), note: 'المقتطفات حرفية من الملفات المرفوعة. «غير موثّق» = لم يتحقق مسؤول النظام من إصداره ونفاذه.' }); } catch (e) { res.status(502).json({ error: e.message }); } });
+      res.json({ q, ranked, hits, ...(rkNote ? { rerankError: rkNote } : {}), ...(rkCode ? { rerankCode: rkCode } : {}), note: 'المقتطفات حرفية من الملفات المرفوعة. «غير موثّق» = لم يتحقق مسؤول النظام من إصداره ونفاذه.' }); } catch (e) { res.status(502).json({ error: e.message }); } });
   // رفع: {meta, pages:[{page,text}]} أو {meta, pdf: base64}
   app.post('/api/refs/upload', ipUpLim, requireMember, upLim, (req, res, next) => isAdmin(req) ? next() : res.status(403).json({ error: 'رفع المراجع لمسؤول النظام فقط' }), express.json({ limit: '40mb' }), async (req, res) => { const t = tenantOf(req, res); if (!t) return;
     if (!isAdmin(req)) return res.status(403).json({ error: 'رفع المراجع لمسؤول النظام فقط' });
     let meta; try { meta = refMetaClean((req.body || {}).meta); } catch (e) { return res.status(400).json({ error: e.message }); }
-    const b = req.body || {}; const id = 'rf-' + crypto.randomBytes(6).toString('hex'); const job = { id, state: 'running', at: now() }; jobs.set(id, job);
+    const b = req.body || {}; const id = 'rf-' + crypto.randomBytes(6).toString('hex'); const job = { id, state: 'running', at: now() };
+    pruneJobs(); job.tenant = t.id; jobs.set(id, job);
     res.json({ job: id });
     (async () => {
       let pages = Array.isArray(b.pages) ? b.pages.slice(0, 5000).map(p => ({ page: Number(p.page) || 1, text: String(p.text || '').slice(0, 200000) })) : null;
@@ -85,7 +107,11 @@ export function mountRefs(app, { express, requireMember, rateLimit, T, fetchImpl
       await commit(t, writes); cache.delete(t.id); job.state = 'done'; job.pages = pages.length; job.chunks = ch.length; log.log('refs: رفع', t.id, id, pages.length + 'ص');
     })().catch(e => { job.state = 'error'; job.error = isNoCredit(e) ? AI_NO_CREDIT : e.message; job.code = isNoCredit(e) ? 'no-credit' : ''; log.error('refs upload', e.message); });
   });
-  app.get('/api/refs/job/:id', requireMember, (req, res) => { const j = jobs.get(String(req.params.id)); if (!j) return res.status(404).json({ error: 'غير موجود' }); res.json(j); });
+  // v56.130 (S-05): مهمة منشأة أخرى ⇒ 404 (كغير الموجودة)، وبحد لكل مستخدم
+  app.get('/api/refs/job/:id', requireMember, lim, (req, res) => { pruneJobs(); const j = jobs.get(String(req.params.id));
+    const tid = String((req.user && req.user.tenant) || 'default');
+    if (!j || j.tenant !== tid) return res.status(404).json({ error: 'غير موجود' });
+    const { tenant, ...pub } = j; res.json(pub); });   // eslint-disable-line no-unused-vars
   app.post('/api/refs/update', requireMember, lim, express.json({ limit: '16kb' }), async (req, res) => { const t = tenantOf(req, res); if (!t) return;
     if (!isAdmin(req)) return res.status(403).json({ error: 'لمسؤول النظام فقط' });
     const b = req.body || {}; const id = String(b.id || ''); if (!/^rf-[a-f0-9]{12}$/.test(id)) return res.status(400).json({ error: 'معرّف غير صالح' });
@@ -96,8 +122,11 @@ export function mountRefs(app, { express, requireMember, rateLimit, T, fetchImpl
       const w = await fs(t, base(t) + '/ref_docs/' + id + '?' + mask + '&currentDocument.exists=true', { method: 'PATCH', body: JSON.stringify({ fields: f }) }); if (!w.ok) throw new Error('تعذّر الحفظ');
       cache.delete(t.id); log.log('refs: تحديث', t.id, id, req.user.email); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: e.message }); } });
   // v54.5 — المرحلة 6: وكيل المراجعة: لكل حالة رقابية ⇐ بحث في المراجع ⇐ Claude مقيَّد بالمقاطع ⇐ تحقق حتمي (revValidate). لا يكتب شيئًا في بيانات المنشأة.
-  const revLim = rateLimit({ windowMs: 60 * 60 * 1000, max: 60 });
-  app.post('/api/refs/review', requireMember, revLim, express.json({ limit: '128kb' }), async (req, res) => { const t = tenantOf(req, res); if (!t) return;
+  // v56.130 (S-02): خاصية ai في الخطة، والدور قبل حد المنشأة (رفض غير المخوَّل لا يستهلك حصتها)، ثم حد المنشأة المشترك مع /api/ai/* — كلها قبل قراءة الجسم
+  const revLim = rateLimit({ windowMs: 60 * 60 * 1000, max: 60, keyFn: (r) => uKey(r) && 'refrev:' + uKey(r) });
+  const revRole = (req, res, next) => REVIEW_ROLES.has(req.user && req.user.role) ? next() : res.status(403).json({ error: 'المراجعة المحاسبية للمالية والإدارة فقط' });
+  const aiReady = (req, res, next) => aiClient ? next() : res.status(503).json({ error: 'وكيل المراجعة يتطلب ANTHROPIC_API_KEY على الخادم', code: 'no-ai' });
+  app.post('/api/refs/review', requireMember, revLim, aiFeat, revRole, aiReady, aiCap, express.json({ limit: '128kb' }), async (req, res) => { const t = tenantOf(req, res); if (!t) return;
     if (!REVIEW_ROLES.has(req.user && req.user.role)) return res.status(403).json({ error: 'المراجعة المحاسبية للمالية والإدارة فقط' });
     if (!aiClient) return res.status(503).json({ error: 'وكيل المراجعة يتطلب ANTHROPIC_API_KEY على الخادم', code: 'no-ai' });
     const cases = (Array.isArray((req.body || {}).cases) ? req.body.cases : []).slice(0, 10).map(c => ({ no: String(c.no || '').slice(0, 20), key: String(c.key || '').slice(0, 300), cat: String(c.cat || '').slice(0, 30), sev: String(c.sev || '').slice(0, 12),

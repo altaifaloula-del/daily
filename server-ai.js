@@ -12,11 +12,12 @@ const ISSUES = ['وقت الخدمة', 'جودة الطعام', 'الأسعار'
 /** الأدوار المركزية = كل دور نطاقه «all» في ROLES (App.jsx) عدا دور العرض فقط readOnly (قرار المجلس: لا إجراء بكلفة لدور العرض) — مطابقة AI_CENTRAL_ROLES في App.jsx، واختبار انجراف في tests/security-59.test.mjs */
 export const AI_CENTRAL_ROLES = Object.freeze(['head_office', 'system_admin', 'cost_controller', 'general_management', 'finance_department', 'accountant']);
 
-export function mountAiRoutes(app, { express, requireMember, requireFeature, rateLimit, ai, tenantOf, adminCheck = async () => false, open = false, env = process.env }) {
+export function mountAiRoutes(app, { express, requireMember, requireFeature, rateLimit, ai, tenantOf, adminCheck = async () => false, open = false, env = process.env, limT: sharedLimT = null }) {
   const aiJson = express.json({ limit: '1mb' });
   const ipLim = rateLimit({ windowMs: 600000, max: Number(env.AI_IP_PER_10MIN) || 120, keyFn: (r) => 'aiip:' + (r.ip || 'anon') });   // قبل الهوية: لا استنزاف للتحقق من الرموز
   const aiLimit = rateLimit({ windowMs: 3600000, max: Number(env.AI_RATE_LIMIT_PER_HOUR) || 30, keyFn: req => req.user && (tenantOf(req).id + ':' + req.user.email) });
-  const limT = rateLimit({ windowMs: 3600000, max: Number(env.AI_TENANT_PER_HOUR) || 120, keyFn: (r) => r.user && ('ait:' + tenantOf(r).id) });
+  // v56.130 (S-02): limT يُمرَّر من server.js محدِّدًا واحدًا مشتركًا مع ترتيب المراجع ووكيل المراجعة (server-refs.js)؛ بلا تمرير يُنشأ محليًا كما كان
+  const limT = sharedLimT || rateLimit({ windowMs: 3600000, max: Number(env.AI_TENANT_PER_HOUR) || 120, keyFn: (r) => r.user && ('ait:' + tenantOf(r).id) });
   const central = async (req, res, next) => {
     if (open || AI_CENTRAL_ROLES.includes(String((req.user && req.user.role) || ''))) return next();
     let adm = false; try { adm = await adminCheck(req); } catch { adm = false; }

@@ -41,14 +41,14 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
     if (!tplF.name || !tplF.startTime || !tplF.endTime) return say('أدخل الاسم ووقتي البداية والنهاية', 'no');
     const rec = { id: tplF.id || uid('shtpl'), branchId: branch.id, name: tplF.name, startTime: tplF.startTime, endTime: tplF.endTime, breakMinutes: Number(tplF.breakMinutes) || 0, days: tplF.days && tplF.days.length ? tplF.days : [0, 1, 2, 3, 4, 5, 6] };
     const exists = (ops.shiftTemplates || []).some(t => t.id === rec.id);
-    await commit(d => ({ ...d, shiftTemplates: exists ? (d.shiftTemplates || []).map(t => t.id === rec.id ? rec : t) : [...(d.shiftTemplates || []), rec] }),
-      { actionType: exists ? 'update' : 'create', targetType: 'shift_template', targetId: rec.id, branchName: branch.name, title: exists ? 'عدّل قالب وردية' : 'أضاف قالب وردية', details: branch.name + ' — ' + rec.name });
+    if (await commit(d => ({ ...d, shiftTemplates: exists ? (d.shiftTemplates || []).map(t => t.id === rec.id ? rec : t) : [...(d.shiftTemplates || []), rec] }),
+      { actionType: exists ? 'update' : 'create', targetType: 'shift_template', targetId: rec.id, branchName: branch.name, title: exists ? 'عدّل قالب وردية' : 'أضاف قالب وردية', details: branch.name + ' — ' + rec.name }) === false) return;
     say('حُفظ قالب الوردية ✓'); setTplF(null);
   };
   const delTpl = async (t) => {
     if (!window.confirm('حذف قالب «' + t.name + '»؟ التعيينات القائمة عليه ستظهر بلا قالب (لن تُحذف بياناتها).')) return;
-    await commit(d => ({ ...d, shiftTemplates: (d.shiftTemplates || []).filter(x => x.id !== t.id) }),
-      { actionType: 'delete', targetType: 'shift_template', targetId: t.id, branchName: branch.name, title: 'حذف قالب وردية', details: t.name });
+    if (await commit(d => ({ ...d, shiftTemplates: (d.shiftTemplates || []).filter(x => x.id !== t.id) }),
+      { actionType: 'delete', targetType: 'shift_template', targetId: t.id, branchName: branch.name, title: 'حذف قالب وردية', details: t.name }) === false) return;
     say('حُذف القالب ✓');
   };
 
@@ -66,8 +66,8 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
   const saveAssign = async () => {
     if (!branch) return;
     const recs = emps.map(e => ({ id: (assignRecs.find(a => a.empId === e.id) || {}).id || uid('shas'), weekStart, empId: e.id, branchId: branch.id, shiftIds: shiftIdsOf(e.id) }));
-    await commit(d => ({ ...d, shiftAssignments: [...(d.shiftAssignments || []).filter(a => !(a.weekStart === weekStart && a.branchId === branch.id)), ...recs] }),
-      { actionType: 'update', targetType: 'shift_assignment', targetId: weekStart, branchName: branch.name, title: 'حفظ تعيين ورديات الأسبوع', details: branch.name + ' — أسبوع ' + weekStart });
+    if (await commit(d => ({ ...d, shiftAssignments: [...(d.shiftAssignments || []).filter(a => !(a.weekStart === weekStart && a.branchId === branch.id)), ...recs] }),
+      { actionType: 'update', targetType: 'shift_assignment', targetId: weekStart, branchName: branch.name, title: 'حفظ تعيين ورديات الأسبوع', details: branch.name + ' — أسبوع ' + weekStart }) === false) return;
     setDraftAssign({}); say('حُفظ تعيين الأسبوع ✓');
   };
   const coverage = (di) => {
@@ -109,21 +109,21 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
   const requestSwap = async () => {
     if (!branch || !swapF.empA || !swapF.empB || swapF.empA === swapF.empB) return say('اختر موظفين مختلفين', 'no');
     const rec = { id: uid('swap'), weekStart, day: Number(swapF.di), branchId: branch.id, branchName: branch.name, empFromId: swapF.empA, empFromName: emps.find(e => e.id === swapF.empA)?.name || '', empToId: swapF.empB, empToName: emps.find(e => e.id === swapF.empB)?.name || '', status: 'pending', requestedBy: me.id, requestedByName: me.name, requestedAt: nowISO() };
-    await commit(d => ({ ...d, shiftSwapRequests: [rec, ...(d.shiftSwapRequests || [])] }),
-      { actionType: 'create', targetType: 'shift_swap', targetId: rec.id, branchName: branch.name, title: 'طلب تبديل وردية', details: rec.empFromName + ' ↔ ' + rec.empToName + ' — ' + HR_WEEK_DAYS[rec.day].ar });
+    if (await commit(d => ({ ...d, shiftSwapRequests: [rec, ...(d.shiftSwapRequests || [])] }),
+      { actionType: 'create', targetType: 'shift_swap', targetId: rec.id, branchName: branch.name, title: 'طلب تبديل وردية', details: rec.empFromName + ' ↔ ' + rec.empToName + ' — ' + HR_WEEK_DAYS[rec.day].ar }) === false) return;
     say('أُرسل طلب التبديل ✓'); setSwapF({ di: 0, empA: '', empB: '' });
   };
   // v26.1 — إلغاء طلب معلّق (تبديل/نقل) قبل البتّ فيه
   const cancelSwap = async (r) => {
     if (r.status !== 'pending' || !window.confirm('إلغاء طلب التبديل بين ' + r.empFromName + ' و' + r.empToName + '؟')) return;
-    await commit(d => ({ ...d, shiftSwapRequests: (d.shiftSwapRequests || []).filter(x => x.id !== r.id) }),
-      { actionType: 'delete', targetType: 'shift_swap', targetId: r.id, branchName: r.branchName, title: 'إلغاء طلب تبديل وردية', details: r.empFromName + ' ↔ ' + r.empToName });
+    if (await commit(d => ({ ...d, shiftSwapRequests: (d.shiftSwapRequests || []).filter(x => x.id !== r.id) }),
+      { actionType: 'delete', targetType: 'shift_swap', targetId: r.id, branchName: r.branchName, title: 'إلغاء طلب تبديل وردية', details: r.empFromName + ' ↔ ' + r.empToName }) === false) return;
     say('أُلغي الطلب');
   };
   const cancelTransfer = async (r) => {
     if (r.status !== 'pending' || !window.confirm('إلغاء طلب نقل «' + r.employeeName + '» إلى ' + r.toBranchName + '؟')) return;
-    await commit(d => ({ ...d, branchTransferRequests: (d.branchTransferRequests || []).filter(x => x.id !== r.id) }),
-      { actionType: 'delete', targetType: 'branch_transfer', targetId: r.id, branchName: r.fromBranchName, title: 'إلغاء طلب نقل موظف', details: r.employeeName });
+    if (await commit(d => ({ ...d, branchTransferRequests: (d.branchTransferRequests || []).filter(x => x.id !== r.id) }),
+      { actionType: 'delete', targetType: 'branch_transfer', targetId: r.id, branchName: r.fromBranchName, title: 'إلغاء طلب نقل موظف', details: r.employeeName }) === false) return;
     say('أُلغي الطلب');
   };
   const decideSwap = async (r, approve) => {
@@ -134,7 +134,7 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
       const arrB = (recB && recB.shiftIds) || Array(7).fill('');
       const newArrA = [...arrA]; const newArrB = [...arrB];
       const tmp = newArrA[r.day]; newArrA[r.day] = newArrB[r.day]; newArrB[r.day] = tmp;
-      await commit(d => {
+      if (await commit(d => {
         let list = (d.shiftAssignments || []).slice();
         const upsert = (empId, arr) => {
           const idx = list.findIndex(a => a.weekStart === r.weekStart && a.branchId === r.branchId && a.empId === empId);
@@ -143,11 +143,11 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
         };
         upsert(r.empFromId, newArrA); upsert(r.empToId, newArrB);
         return { ...d, shiftAssignments: list, shiftSwapRequests: (d.shiftSwapRequests || []).map(x => x.id === r.id ? { ...x, status: 'approved', decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO() } : x) };
-      }, { actionType: 'update', targetType: 'shift_swap', targetId: r.id, branchName: r.branchName, title: 'اعتماد تبديل وردية', details: r.empFromName + ' ↔ ' + r.empToName });
+      }, { actionType: 'update', targetType: 'shift_swap', targetId: r.id, branchName: r.branchName, title: 'اعتماد تبديل وردية', details: r.empFromName + ' ↔ ' + r.empToName }) === false) return;
       say('اعتُمد التبديل وطُبِّق على الجدول ✓');
     } else {
-      await commit(d => ({ ...d, shiftSwapRequests: (d.shiftSwapRequests || []).map(x => x.id === r.id ? { ...x, status: 'rejected', decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO() } : x) }),
-        { actionType: 'update', targetType: 'shift_swap', targetId: r.id, branchName: r.branchName, title: 'رفض تبديل وردية', details: r.empFromName + ' ↔ ' + r.empToName });
+      if (await commit(d => ({ ...d, shiftSwapRequests: (d.shiftSwapRequests || []).map(x => x.id === r.id ? { ...x, status: 'rejected', decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO() } : x) }),
+        { actionType: 'update', targetType: 'shift_swap', targetId: r.id, branchName: r.branchName, title: 'رفض تبديل وردية', details: r.empFromName + ' ↔ ' + r.empToName }) === false) return;
       say('رُفض الطلب');
     }
   };
@@ -160,8 +160,8 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
     const emp = (org.employees || []).find(x => x.id === trF.empId);
     const toB = (org.branches || []).find(x => x.id === trF.toBranchId);
     const rec = { id: uid('trreq'), branchId: branch.id, employeeId: emp.id, employeeName: emp.name, fromBranchId: branch.id, fromBranchName: branch.name, toBranchId: toB.id, toBranchName: toB.name, note: trF.note || '', status: 'pending', requestedBy: me.id, requestedByName: me.name, requestedAt: nowISO() };
-    await commit(d => ({ ...d, branchTransferRequests: [rec, ...(d.branchTransferRequests || [])] }),
-      { actionType: 'create', targetType: 'branch_transfer', targetId: rec.id, branchName: branch.name, title: 'طلب نقل موظف بين الفروع', details: emp.name + ': ' + branch.name + ' ← ' + toB.name });
+    if (await commit(d => ({ ...d, branchTransferRequests: [rec, ...(d.branchTransferRequests || [])] }),
+      { actionType: 'create', targetType: 'branch_transfer', targetId: rec.id, branchName: branch.name, title: 'طلب نقل موظف بين الفروع', details: emp.name + ': ' + branch.name + ' ← ' + toB.name }) === false) return;
     say('أُرسل طلب النقل ✓'); setTrF({ empId: '', toBranchId: '', note: '' });
   };
   const decideTransfer = async (r, approve) => {
@@ -170,11 +170,11 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
       const ok1 = await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === r.employeeId ? { ...x, branchId: r.toBranchId } : x) }),
         { actionType: 'update', targetType: 'branch_transfer', targetId: r.id, branchName: r.toBranchName, title: 'اعتماد نقل موظف بين الفروع', details: r.employeeName + ': ' + r.fromBranchName + ' ← ' + r.toBranchName });
       if (!ok1) return;
-      await commit(d => ({ ...d, branchTransferRequests: (d.branchTransferRequests || []).map(x => x.id === r.id ? { ...x, status: 'approved', decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO() } : x) }));
+      if (await commit(d => ({ ...d, branchTransferRequests: (d.branchTransferRequests || []).map(x => x.id === r.id ? { ...x, status: 'approved', decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO() } : x) })) === false) return;
       say('اعتُمد النقل — الموظف الآن ضمن ' + r.toBranchName + ' ✓');
     } else {
-      await commit(d => ({ ...d, branchTransferRequests: (d.branchTransferRequests || []).map(x => x.id === r.id ? { ...x, status: 'rejected', decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO() } : x) }),
-        { actionType: 'update', targetType: 'branch_transfer', targetId: r.id, branchName: r.fromBranchName, title: 'رفض نقل موظف بين الفروع', details: r.employeeName });
+      if (await commit(d => ({ ...d, branchTransferRequests: (d.branchTransferRequests || []).map(x => x.id === r.id ? { ...x, status: 'rejected', decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO() } : x) }),
+        { actionType: 'update', targetType: 'branch_transfer', targetId: r.id, branchName: r.fromBranchName, title: 'رفض نقل موظف بين الفروع', details: r.employeeName }) === false) return;
       say('رُفض الطلب');
     }
   };

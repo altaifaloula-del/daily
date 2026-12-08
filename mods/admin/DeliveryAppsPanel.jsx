@@ -21,24 +21,24 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
     const acc = frozen ? nextAppCode(apps) : '';
     if (frozen && !acc) return say('لا كود ذمة حر متاح (1301–1379)', 'no');
     const app = { id: uid('app'), n: name, c, ...(frozen ? { acc } : {}) };
-    await commitOrg(d => ({ ...d, deliveryApps: [...(d.deliveryApps || APPS), app] }), {
+    if (await commitOrg(d => ({ ...d, deliveryApps: [...(d.deliveryApps || APPS), app] }), {
       actionType: 'create', targetType: 'delivery_app', targetId: app.id, title: 'أضاف تطبيق توصيل', details: `${name} — عمولة ${c}%`
-    });
+    }) === false) return;
     setNm(''); setComm(''); say('تمت إضافة التطبيق — سيظهر في الإغلاقات الجديدة');
   };
 
   const updateComm = async (id, c) => {
-    await commitOrg(d => ({ ...d, deliveryApps: (d.deliveryApps || APPS).map(a => a.id === id ? { ...a, c: Number(c) || 0 } : a) }), {
+    if (await commitOrg(d => ({ ...d, deliveryApps: (d.deliveryApps || APPS).map(a => a.id === id ? { ...a, c: Number(c) || 0 } : a) }), {
       actionType: 'update', targetType: 'delivery_app', targetId: id, title: 'عدّل عمولة تطبيق توصيل', details: `عمولة ${c}%`
-    });
+    }) === false) return;
   };
 
   const freezeCodes = async () => {
     // v56.121 (مراجعة التصميم، قرار المالك 2026-12-07): التثبيت نهائي من الواجهة — تأكيد صريح قبل الحفظ
     if (!window.confirm(TX('تثبيت أكواد الذمم؟\nسيُحفظ كود كل تطبيق كما هو الآن، ولا يتغير أي رقم أو رصيد. لا يمكن إلغاء التثبيت من هذه الشاشة.'))) return;
-    await commitOrg(d => ({ ...d, deliveryApps: freezeAppCodes(d.deliveryApps || APPS) }), {
+    if (await commitOrg(d => ({ ...d, deliveryApps: freezeAppCodes(d.deliveryApps || APPS) }), {
       actionType: 'update', targetType: 'delivery_app', targetId: 'codes', title: 'ثبّت أكواد ذمم تطبيقات التوصيل', details: 'لا تغيير في أي كود فعّال حاليًا'
-    });
+    }) === false) return;
     say('ثُبّتت أكواد الذمم — لا يتغير أي كود حاليًا، ولن يتحرك بعد حذف تطبيق');
   };
 
@@ -47,9 +47,9 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
     const used = (ops.closings || []).some(c => (c.deliverySales || []).some(s => s.appId === app.id && (s.amount || 0) > 0))
       || (ops.appSettlements || []).some(s => s.appId === app.id);
     if (used) return say('لا يُحذف تطبيق عليه مبيعات أو تسويات مسجّلة — اضبط عمولته أو اتركه دون استخدام', 'no');
-    await commitOrg(d => ({ ...d, deliveryApps: (d.deliveryApps || APPS).filter(a => a.id !== app.id) }), {
+    if (await commitOrg(d => ({ ...d, deliveryApps: (d.deliveryApps || APPS).filter(a => a.id !== app.id) }), {
       actionType: 'delete', targetType: 'delivery_app', targetId: app.id, title: 'حذف تطبيق توصيل', details: app.n
-    });
+    }) === false) return;
     say('تم حذف التطبيق');
   };
 
