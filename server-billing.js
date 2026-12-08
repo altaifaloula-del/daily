@@ -104,6 +104,7 @@ export function saTokenSource(sa, { fetchImpl = fetch, now = Date.now, scope = '
   };
 }
 
+export const SIGNUP_MAX_PAGES = 20;   // v56.128 (S-07): 20 × 300 = 6000 طلب تسجيل كحد أعلى للقراءة
 /** السجل في Firestore (REST): billing_invoices/<no> · billing_subs/<tenant> · billing_meta/seq — كل مستند حقل JSON واحد */
 export function firestoreStore({ project, token, fetchImpl = fetch }) {
   const root = 'https://firestore.googleapis.com/v1/projects/' + project + '/databases/(default)/documents';
@@ -120,9 +121,15 @@ export function firestoreStore({ project, token, fetchImpl = fetch }) {
     async nextSignupSeq() { return this.nextSeq('signup'); },
     async getSignup(id) { return dec(await req('GET', root + '/signups/' + encodeURIComponent(id))); },
     async putSignup(v) { await req('PATCH', root + '/signups/' + encodeURIComponent(v.id), enc(v, { status: { stringValue: v.status } })); return v; },
+    // v56.128 (S-07): كل الصفحات (nextPageToken) بحد أقصى SIGNUP_MAX_PAGES صفحة — كي يرى فحص التكرار ولوحة المزوّد كل الطلبات لا أول 300
     async listSignups() {
-      const r = await req('GET', root + '/signups?pageSize=300');
-      return ((r && r.documents) || []).map(dec).filter(Boolean).sort((a, b) => b.seq - a.seq);
+      const out = []; let pt = '';
+      for (let i = 0; i < SIGNUP_MAX_PAGES; i++) {
+        const r = await req('GET', root + '/signups?pageSize=300' + (pt ? '&pageToken=' + encodeURIComponent(pt) : ''));
+        ((r && r.documents) || []).forEach(d => out.push(d));
+        pt = (r && r.nextPageToken) || ''; if (!pt) break;
+      }
+      return out.map(dec).filter(Boolean).sort((a, b) => b.seq - a.seq);
     },
     async nextSeq(name = 'seq') {
       for (let i = 0; i < 6; i++) {
