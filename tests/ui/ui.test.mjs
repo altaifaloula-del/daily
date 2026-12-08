@@ -9767,6 +9767,8 @@ test('شكوى العميل ← مهمة: مُطفأ افتراضيًا؛ عند
   assert.equal(await p.locator('[data-qrtask-open]').count(), 0); assert.match(await p.locator('[data-qrtask-list]').innerText(), /أحمد علي/);
   if (process.env.QR_SHOTS) await p.screenshot({ path: process.env.QR_SHOTS + '/assigned-ar-desktop.png' });
   assert.deepEqual(errs, []); await ctx.close();
+  { const k = await run({ width: 900, height: 800 }, 'admin'); await on(k.p); await k.p.evaluate(() => { window.__qrUpdFail = true; }); await k.p.click('[data-qrtask-open]'); await k.p.selectOption('[data-qrtask-emp]', 'e1'); await k.p.click('[data-qrtask-save]'); await k.p.waitForTimeout(400);
+    assert.match(await k.p.evaluate(() => window.lastSay), /أُسندت المهمة، لكن لم تُحدَّث الشكوى/); assert.equal(await k.p.evaluate(() => window.cur.taskAssignments.filter(t => t.complaintId).length), 1); await k.ctx.close(); }
   for (const who of ['cs', 'rm']) { const k = await run({ width: 900, height: 700 }, who); await on(k.p); assert.equal(await k.p.locator('[data-qrtask-open]').count(), 0, who); assert.equal(await k.p.locator('[data-qrtask-switch]').count(), 0, who); await k.ctx.close(); }
   for (const o of [{ n: 'ar-mobile' }, { n: 'en-mobile-dark', en: true, dark: true }]) {
     const k = await run({ width: 390, height: 844 }, 'admin', '', o); await on(k.p); await k.p.click('[data-qrtask-open]'); await k.p.waitForTimeout(900);
@@ -9791,8 +9793,8 @@ test('مؤشرات الأداء من البيانات: مُطفأ افتراضي
   const n0 = await p.evaluate(() => (window.cur.hrKpiEntries || []).length);
   await p.evaluate(() => { window.__kpiFail = true; }); await p.click('[data-kpiauto-calc="csat"]'); await p.waitForTimeout(300);
   assert.match(await p.locator('[data-kpiauto-err="csat"]').innerText(), /تعذّرت/); assert.equal(await p.locator('[data-kpiauto-use="csat"]').count(), 0);
-  const M = p.locator('input[type="month"]'), ym = await M.inputValue(); await M.fill('2026-01'); await p.waitForTimeout(200); await M.fill(ym); await p.waitForTimeout(200);
-  await p.evaluate(() => { window.__kpiFail = false; }); await p.click('[data-kpiauto-calc="csat"]'); await p.click('[data-kpiauto-calc="waste"]'); await p.waitForTimeout(400);
+  await p.evaluate(() => { window.__kpiFail = false; }); await p.click('[data-kpiauto-err="csat"] button'); await p.waitForSelector('[data-kpiauto="csat"]');   // إعادة المحاولة بلا تغيير الشهر
+  await p.click('[data-kpiauto-calc="waste"]'); await p.waitForTimeout(400);
   assert.match(await p.locator('[data-kpiauto="csat"]').innerText(), /75%/); assert.match(await p.locator('[data-kpiauto="waste"]').innerText(), /2\.5%/);
   assert.equal(await p.evaluate(() => window.__kpiArgs[0]), 'b1');
   if (process.env.QR_SHOTS) await p.screenshot({ path: process.env.QR_SHOTS + '/kpi-ar-desktop.png' });

@@ -13,7 +13,7 @@ const EN_ = {
 "لا تملك صلاحية تكليف الموظفين": "You don't have permission to assign tasks",
 "اقتراح مؤشرات الأداء من البيانات": "Suggest KPIs from data",
 "يقترح «رضا العملاء» من تقييمات QR و«نسبة الهدر» من الهدر والمبيعات. الرقم للفرع كله، ولا يُحفظ إلا بعد مراجعتك.": "Suggests customer satisfaction from QR ratings and waste % from waste and sales. The figure is for the whole branch and is saved only after you review it.",
-"اقترح": "Suggest", "المقترح للفرع": "Suggested for branch", "حتى اليوم": "to date", "عدد التقييمات": "Ratings", "استخدام": "Use",
+"اقترح": "Suggest", "المقترح": "Suggested", "حتى اليوم": "to date", "عدد التقييمات": "Ratings", "استخدام": "Use",
 "لا تقييمات لهذا الفرع في هذا الشهر": "No ratings for this branch this month",
 "لا هدر مسجّل لهذا الفرع في هذا الشهر": "No waste recorded for this branch this month",
 "لا مبيعات مسجّلة لهذا الفرع في هذا الشهر": "No sales recorded for this branch this month",
@@ -21,5 +21,14 @@ const EN_ = {
 "التقييمات غير متاحة في هذا الوضع": "Ratings are unavailable in this mode",
 "عدد التقييمات تجاوز حد القراءة — أدخل القيمة يدويًا": "Too many ratings to read — enter the value manually",
 "أُوقف — القياسات المحفوظة تبقى كما هي": "Turned off — saved measurements stay as they are",
+"معالجة شكوى عميل رقم": "Handle customer complaint no.", "تستحق": "due", "مهمة": "Task",
+"أُسندت المهمة، لكن لم تُحدَّث الشكوى — غيّر حالتها يدويًا": "Task assigned, but the complaint was not updated — change its status manually",
+"رقم الفرع كله، لا الموظف وحده": "Whole-branch figure, not this employee alone",
+"التقييمات مفتوحة للجميع وغير موثّقة": "Ratings are open to anyone and unverified",
+"هدر": "Waste", "مبيعات": "Sales",
+"لا تملك صلاحية تقييمات هذا الفرع": "You don't have access to this branch's ratings",
+"الفرع أو الشهر غير صالح": "Invalid branch or month", "الميزة غير مفعّلة": "Feature is off", "الشكوى غير صالحة": "Invalid complaint",
+"الشكوى محلولة": "Complaint is already resolved", "الشكوى تخص فرعًا آخر": "The complaint belongs to another branch", "عنوان المهمة مطلوب": "Task title is required",
 };
+export const RX = [[/^لهذه الشكوى مهمة مفتوحة لدى (.+)$/, 'This complaint already has an open task with $1']];
 export default EN_;
