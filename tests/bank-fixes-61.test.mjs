@@ -69,7 +69,8 @@ test('stDateScan: السطر بتاريخ هجري أو مستحيل يُرفض 
     ['الإجمالي', '', '20', '150'], ['', 'سطر وصف بلا تاريخ', '', ''], ['ملاحظة', 'نص', '', ''], ['31/02/2026', 'فبراير', '', '']];
   const map = E.detectStmtMap(g); assert.equal(map.start, 2);
   const sc = E.stDateScan(g, map);
-  assert.deepEqual(sc.bad, [{ row: 4, value: '1447/05/14' }, { row: 5, value: '2026-13-40' }, { row: 6, value: 'الإجمالي' }, { row: 9, value: '31/02/2026' }]);
+  assert.deepEqual(sc.bad, [{ row: 4, value: '1447/05/14' }, { row: 5, value: '2026-13-40' }, { row: 9, value: '31/02/2026' }]);
+  assert.deepEqual(sc.other, [{ row: 6, value: 'الإجمالي' }], 'v56.126: سطر الإجمالي بمبلغ وبلا تاريخ ⇒ يُذكر بصيغة أدق (other) لا «تاريخ فاسد»');
   assert.equal(E.ST_DATE_BAD, 'التاريخ غير صالح أو هجري — الكشوف بالتاريخ الميلادي فقط');
   const msg = E.stDateNotes(sc)[0].msg;
   assert.ok(msg.includes('السطر 4 («1447/05/14»)') && msg.includes('السطر 5') && msg.includes(E.ST_DATE_BAD), msg);
