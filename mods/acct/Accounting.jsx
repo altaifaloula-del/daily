@@ -763,10 +763,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       setStMatch(null); setFullM(null);
       setStF({ name: f.name, grid, map: map || { date: 0, credit: -1, debit: -1, amount: 1, desc: -1, start: 1 }, auto: !!map });
       // v56.126: شهر الكشف — إن لم يكن في الشهر المختار حركات يُختار آخر شهر في الملف (والرسالة تقول ذلك)
+      // v56.128 (توصية رئيس المحاسبين): لا تبديل تلقائي لشهر المطابقة — تحذير بنطاق الكشف وزر للانتقال، فلا مطابقة لفترة لم تُقصد
       let monthNote = '';
-      if (map) { const rg = stRange(grid, { ...map, order: stDateScan(grid, map).order }); if (rg.n) { const pick = stSuggestMonth(rg, stMonth); if (pick !== stMonth) { setStMonth(pick); monthNote = ' — يغطي الكشف من ' + rg.min + ' إلى ' + rg.max + '؛ ضُبط شهر المطابقة على ' + pick + ' (غيّره من «شهر المطابقة»)'; } else monthNote = ' — يغطي الكشف من ' + rg.min + ' إلى ' + rg.max; } }
-      const bad = map ? (() => { const sc = stDateScan(grid, map); return sc.bad.length + (sc.other ? sc.other.length : 0); })() : 0;
-      say(map ? 'قُرئ الكشف (' + (grid.length - map.start) + ' سطراً) وتعرّفت على أعمدته تلقائياً ✓' + monthNote + (bad ? ' — ' + bad + ' سطر لم يُقرأ كحركة (التفاصيل تحت الملف)' : '') : 'قُرئ الكشف — حدّد الأعمدة يدوياً ثم اضغط «طابق»', bad ? 'no' : undefined);
+      if (map) { const rg = stRange(grid, { ...map, order: stDateScan(grid, map).order }); if (rg.n) monthNote = ' — يغطي الكشف من ' + rg.min + ' إلى ' + rg.max + (rg.months[stMonth] ? '' : '؛ لا حركات في شهر المطابقة المختار (' + stMonth + ') — اختر شهرًا ضمن الكشف'); }
+      const scn = map ? stDateScan(grid, map) : null, nBad = scn ? scn.bad.length : 0, nSum = scn && scn.other ? scn.other.length : 0;
+      say(map ? 'قُرئ الكشف (' + (grid.length - map.start) + ' سطراً) وتعرّفت على أعمدته تلقائياً ✓' + monthNote + (nBad ? ' — ' + nBad + ' سطر بتاريخ غير صالح لم يُقرأ' : '') + (nSum ? ' — ' + nSum + ' سطر ملخّص مستبعد (رصيد افتتاحي/إجمالي)' : '') + (nBad || nSum ? ' (التفاصيل تحت الملف)' : '') : 'قُرئ الكشف — حدّد الأعمدة يدوياً ثم اضغط «طابق»', (nBad || nSum || (map && map.ambig && map.ambig.length)) ? 'no' : undefined);
     } catch (err) {
       console.error('[كشف البنك] تعذّرت قراءة الملف', f.name, err);   // v56.126: لا فشل صامت
       say('تعذّرت قراءة الملف — إن كان Excel قديماً (.xls) فاحفظه بصيغة CSV أو xlsx وأعد رفعه', 'no');
@@ -777,6 +778,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (!stF) { say('ارفع ملف كشف البنك أولاً', 'no'); return false; }
     const mp = stF.map || {};
     if (!(mp.date >= 0) || !(mp.credit >= 0 || mp.debit >= 0 || mp.amount >= 0)) { say('حدّد عمود التاريخ وعمود المبلغ (أو الإيداع/السحب) من الخانات أسفل الملف أولًا', 'no'); return false; }
+    if (mp.ambig && mp.ambig.length && !stF.confirmed) { say('أكّد ربط أعمدة الإيداع/السحب المستنتج من الترويسة أولًا (البطاقة تحت الملف)', 'no'); return false; }
     if (!stMonthOk(stMonth)) { say('اختر «شهر المطابقة» أولًا (شهر وسنة صالحان)', 'no'); return false; }
     return true;
   };
@@ -860,16 +862,19 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const tot = Math.round(use.reduce((t, y) => t + y.amount, 0) * 100) / 100;
     const kinds = [...new Set(use.map(y => String(y.desc || '').replace(/\s+/g, ' ').trim()))];   // أوصاف مختلفة داخل المجموعة (الأرقام قد تخفي جهات مختلفة) — تُعرض للتأكيد
     if (!window.confirm(TX('تجهيز ' + use.length + ' قيدًا من كشف البنك بمجموع ' + money(tot) + ' ر.س على الحساب ' + code + '؟\nأوصاف مختلفة في المجموعة: ' + kinds.length + (kinds.length > 1 ? ' — أمثلة:\n• ' + kinds.slice(0, 5).map(k => k.slice(0, 70)).join('\n• ') : '') + '\nتمر بالاعتماد القائم كأي قيد من الكشف ولا يُعدَّل الكشف.' + (skipped ? '\nسيُتخطّى ' + skipped + ' سطرًا (مقفل/له قيد/فوق ' + GRP_MAX + ').' : '')))) return;
+    const batchId = uid('bt');   // v56.128: معرّف دفعة مشترك يتيح تقرير الدفعة ومراجعتها كوحدة
     const recs = use.map(x => { const a = Math.abs(x.amount), stKey = keys[x.i] || '';
-      return { id: uid('jm'), date: x.date, ...(stKey ? { stmtKey: stKey } : {}), title: 'من كشف ' + bankLabel(brAcc) + ': ' + (x.desc || (x.amount > 0 ? 'إيداع' : 'سحب')), opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'bank-stmt',
+      return { id: uid('jm'), batchId, date: x.date, ...(stKey ? { stmtKey: stKey } : {}), title: 'من كشف ' + bankLabel(brAcc) + ': ' + (x.desc || (x.amount > 0 ? 'إيداع' : 'سحب')), opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'bank-stmt',
         lines: x.amount > 0 ? [{ code: brAcc, debit: a, credit: 0 }, { code, debit: 0, credit: a }] : [{ code, debit: a, credit: 0 }, { code: brAcc, debit: 0, credit: a }] }; });
     const done = new Set(use.map(y => y.i));
     grpBusy.current = true;
-    const src = (() => { const f = fullM.bankUn.find(y => y.i === use[0].i); const S = (f && stKinds[f.i]) || {}; return grpAcc[g.key] !== undefined ? 'يدوي' : (S.src === 'rule' ? 'قاعدة' : S.src === 'learn' ? 'تعلّم' : 'اقتراح قديم'); })();
+    const srcCnt = {}; use.forEach(y => { const S = stKinds[y.i] || {}; const k = grpAcc[g.key] !== undefined ? 'يدوي' : (S.src === 'rule' ? 'قاعدة' : S.src === 'learn' ? 'تعلّم' : 'اقتراح قديم'); srcCnt[k] = (srcCnt[k] || 0) + 1; });
+    const src = Object.entries(srcCnt).map(([k, v]) => k + ' ×' + v).join('، ');   // المصدر لكل سطر لا لأول سطر فقط
+    const amts = use.map(y => Math.abs(y.amount)), idsTxt = (() => { const t = recs.map(r => r.id).join('،'); return t.length > 2800 ? t.slice(0, 2800) + ' … (+' + recs.length + ' قيدًا، راجع batchId)' : t; })();
     let res; try {
       // يُعاد فحص التكرار داخل المحوّل على أحدث الحالة (سطر صار له قيد في الأثناء لا يُكرَّر)
       res = await commit(d => { const fresh = recs.filter(r => !(r.stmtKey && stmtLinked(d.journalManual, r.stmtKey)) && !(d.journalManual || []).some(j => j.id === r.id)); return fresh.length ? { ...d, journalManual: [...fresh, ...(d.journalManual || [])] } : d; },
-        { actionType: 'create', targetType: 'journal_entry', targetId: recs[0].id, need: 'post', title: 'قيود جماعية من كشف البنك (' + recs.length + ')', details: bankLabel(brAcc) + ' · ' + g.sample + ' · ' + money(tot) + ' · ← ' + code + ' · المصدر: ' + src + ' · من ' + use[0].date + ' إلى ' + use[use.length - 1].date + (skipped ? ' · تُخطّي ' + skipped : '') + ' · القيود: ' + recs.slice(0, 20).map(r => r.id).join('،') + (recs.length > 20 ? ' …' : '') });
+        { actionType: 'create', targetType: 'journal_entry', targetId: recs[0].id, need: 'post', title: 'قيود جماعية من كشف البنك (' + recs.length + ')', details: 'batchId ' + batchId + ' · ' + bankLabel(brAcc) + ' (' + brAcc + ') · ' + g.sample + ' · المجموع ' + money(tot) + ' (أصغر ' + money(Math.min(...amts)) + ' · أكبر ' + money(Math.max(...amts)) + ') · ← ' + code + ' · المصدر: ' + src + ' · من ' + use[0].date + ' إلى ' + use[use.length - 1].date + ' · الدور: ' + (me?.role || '') + ' · الحالة: ' + (recs[0].status === 'pending' ? 'بانتظار الاعتماد' : 'مرحَّل مباشرة') + (skipped ? ' · تُخطّي ' + skipped + ' (مقفل/له قيد/فوق ' + GRP_MAX + ')' : '') + ' · القيود: ' + idsTxt });
     } finally { grpBusy.current = false; }
     if (res !== false) { say('جُهّز ' + recs.length + ' قيدًا' + (recs[0].status === 'pending' ? ' — بانتظار الاعتماد، لا تدخل الدفاتر قبله' : ' ✓') + ' — أعد المطابقة لتحديث الأرصدة'); setFullM(m => m ? { ...m, bankUn: m.bankUn.filter(y => !done.has(y.i)), fixed: [...(m.fixed || []), ...use] } : m); }
   };
@@ -3835,6 +3840,15 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 {stF && <button className="btn" onClick={stFull}><Scale size={14} />مطابقة شاملة لكل الحركات</button>}
               </div>
               {stScan && stDateNotes(stScan).length > 0 && <div className="cf-notes" style={{ marginTop: 8 }} data-st-notes="1">{stDateNotes(stScan).map((n, i) => <div key={i} className="cf-note warn"><span className={'badge ' + (n.kind === 'bad' ? 'b-rose' : 'b-amber')}>{n.kind === 'bad' ? 'سطور مرفوضة' : 'تنبيه'}</span><span>{n.msg}</span></div>)}</div>}
+              {stF && stRng && stRng.n > 0 && stMonthOk(stMonth) && !stRng.months[stMonth] && (() => { const ks = Object.keys(stRng.months).sort(), last = ks[ks.length - 1]; return (
+                <div className="note" style={{ marginTop: 8, color: 'var(--amber)' }} data-st-month-warn>⚠ لا توجد حركات في الكشف لشهر {stMonth} — الكشف يغطي من {stRng.min} إلى {stRng.max}.
+                  <button className="btn sm" style={{ marginInlineStart: 8, minHeight: 36 }} onClick={() => { setStMonth(last); setStMatch(null); setFullM(null); }} data-st-month-go>انتقل إلى {last}</button></div>); })()}
+              {stF && stF.map && stF.map.ambig && stF.map.ambig.length > 0 && !stF.confirmed && (
+                <div className="note" style={{ marginTop: 8, border: '1px solid var(--amber)', padding: 10, borderRadius: 10 }} data-st-ambig>
+                  <b>أكّد ربط الأعمدة المستنتج من الترويسة:</b>
+                  {stF.map.ambig.map(k => <div key={k} style={{ marginTop: 4 }}>«{String((stF.grid[stF.map.start - 1] || [])[stF.map[k]] ?? '')}» (العمود {stF.map[k] + 1}) ← <b>{k === 'credit' ? 'إيداع (دائن: يزيد الرصيد)' : 'سحب (مدين: ينقص الرصيد)'}</b></div>)}
+                  <div className="hint">قد يختلف الاتجاه بين منظور البنك ومنظورك؛ إن كان معكوسًا فلا تؤكّد وحدّد الأعمدة يدويًا. التأكيد لهذا الملف فقط.</div>
+                  <button className="btn sm pri" style={{ marginTop: 6, minHeight: 36 }} onClick={() => setStF(f => ({ ...f, confirmed: true }))} data-st-ambig-ok>أؤكد الربط</button></div>)}
               {stF && !stF.auto && (
                 <div style={{ marginTop: 10, padding: 10, borderRadius: 10, border: '1px dashed var(--line-g)' }}>
                   <div className="lbl">لم أتعرّف على أعمدة الكشف تلقائيًا — حدّدها يدويًا (رقم العمود يبدأ من 1 يمينًا في الملف):</div>
