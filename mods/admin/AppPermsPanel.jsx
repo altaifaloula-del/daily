@@ -64,18 +64,18 @@ export function AppPermsPanel({ org, commitOrg, say }) {
     const target = !isOn(a);
     if (target && !role) nAllow = [...nAllow, a.id];
     if (!target && role) nDeny = [...nDeny, a.id];
-    await commitOrg(d => ({ ...d, users: (d.users || []).map(x => x.id === u.id ? { ...x, appAllow: nAllow, appDeny: nDeny } : x) }), {
+    if (await commitOrg(d => ({ ...d, users: (d.users || []).map(x => x.id === u.id ? { ...x, appAllow: nAllow, appDeny: nDeny } : x) }), {
       actionType: 'update', targetType: 'user_apps', targetId: u.id, need: 'edit', title: 'خصّص ظهور تطبيقات لمستخدم', details: u.name + ' · ' + a.ar
-    });
+    }) === false) return;
     say('حُدِّث ظهور «' + a.ar + '» لـ ' + u.name);
   };
   // v15.10: تخصيص أقسام شاشة المحاسبة لكل مستخدم (تُخزَّن كـ acctsec:<view> في appDeny)
   const toggleSec = async (v) => {
     const key = acctSecKey(v); const was = deny.includes(key);
     const nDeny = was ? deny.filter(x => x !== key) : [...deny, key];
-    await commitOrg(d => ({ ...d, users: (d.users || []).map(x => x.id === u.id ? { ...x, appDeny: nDeny } : x) }), {
+    if (await commitOrg(d => ({ ...d, users: (d.users || []).map(x => x.id === u.id ? { ...x, appDeny: nDeny } : x) }), {
       actionType: 'update', targetType: 'user_apps', targetId: u.id, need: 'edit', title: 'خصّص أقسام المحاسبة لمستخدم', details: u.name + ' · ' + ACCT_SEC_AR[v] + ' · ' + (was ? 'إظهار' : 'إخفاء')
-    });
+    }) === false) return;
     say((was ? 'أُظهر' : 'أُخفي') + ' قسم «' + ACCT_SEC_AR[v] + '» لـ ' + u.name);
   };
   const acctUser = (ROLES[u.role]?.tabs || []).includes('acct');

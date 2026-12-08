@@ -28,6 +28,7 @@ import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.
 import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
+import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
 import { appAccCode } from './delivery-core.js';   // v56.120 أكواد ذمم التطبيقات الثابتة (اختياري)
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
@@ -4159,6 +4160,18 @@ function buildAccounting(org, ops) {
     };
     (ops.stockMoves || []).forEach(m => moveEntry(m, 'sm:' + m.id, m.whId || MAIN_WH));
     (ops.whMoves || []).forEach(m => moveEntry(m, 'wm:' + m.id, m.whId));
+    // v56.131 — التكاليف الإضافية (مطفأ ⇒ لا شيء): نقل المبلغ من حساب فاتورة الشحن إلى المستودع (الباقي) و5501 (المستهلك) — بتاريخ الفاتورة
+    landedLive(org, ops).forEach(i => {
+      const dd = lndDate(i); if (!perpOn(dd)) return;
+      const r2 = (n) => Math.round(n * 100) / 100, dr = {}; let tot = 0;
+      i.landed.rows.forEach((r, j) => { const a = r2(Number(r && r.amt) || 0); if (!(r && r.itemId && a > 0)) return;
+        const rem = Math.min(a, r2(((SC.lnd || {})['lnd:' + i.id + ':' + j]) || 0)), con = r2(a - rem), wa = whAccOf(r.whId);
+        if (rem > 0) dr[wa] = r2((dr[wa] || 0) + rem); if (con > 0) dr[LANDED_ACC_CONS] = r2((dr[LANDED_ACC_CONS] || 0) + con); tot = r2(tot + a); });
+      if (!(tot > 0)) return;
+      const cr = (i.landed.acc && accIx[i.landed.acc]) ? String(i.landed.acc) : ((i.accCode && accIx[i.accCode]) ? String(i.accCode) : '5198');
+      push({ id: 'lnd:' + i.id, date: dd, branchId: i.branchId, title: 'تكاليف إضافية محمّلة على المخزون — ' + (i.supplierName || 'مورد') + ' · ' + (LANDED_BY[i.landed.by] || LANDED_BY.value),
+        src: 'تكاليف إضافية', ref: i.invoiceNo || i.id, lines: [...Object.entries(dr).map(([c, v]) => L(c, v, 0)), L(cr, 0, tot)] });
+    });
     (ops.whTransfers || []).forEach(t => {
       if (t.status !== 'sent' && t.status !== 'received') return;
       const lines = t.lines || [];
@@ -5046,7 +5059,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.127';
+const APP_VER = 'v56.132';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5371,8 +5384,17 @@ function PlatformApp() {
   // v15.14: نلغي أي مؤقّت إخفاء سابق قبل جدولة مؤقّت جديد — وإلا فرسالة سريعة تالية لأخرى
   // خلال أقل من 3.2 ثانية (كإضافة شريك ثم ترقيته مباشرة) قد تُخفى قبل أن يراها المستخدم،
   // لأن مؤقّت الرسالة الأقدم كان سيبقى يعمل ويُخفي الرسالة الأحدث دون علاقة بها.
+  const saveCtx = useRef(null);   // v56.132: نتيجة آخر حفظ موسوم (log.ms) — لربط رسالة الشاشة بحالته ومكانه حين «حركات الواجهة» مفعّلة
   const say = useCallback((msg, kind) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
+    // v56.132: «حركات الواجهة» مفعّلة — الرسالة تحمل حالة الحفظ ومكانه، ورسالة الفشل تبقى حتى يغلقها المستخدم، ولا نجاح بعد حفظ فشل
+    if (motionOn(orgNow.current)) {
+      const pl = motionSayPlan(saveCtx.current, kind || 'ok', Date.now());
+      if (!pl.show) return;
+      setToast({ msg, kind: kind || 'ok', ms: pl.state || '', where: pl.where || '', sticky: pl.sticky });
+      if (!pl.sticky) toastTimer.current = setTimeout(() => setToast(null), 3200);
+      return;
+    }
     setToast({ msg, kind: kind || 'ok' });
     // v37.1: رسائل التنبيه/الخطأ تبقى أطول (تحتاج قراءة)، والنجاح قصيرة؛ والضغط يُغلقها
     toastTimer.current = setTimeout(() => setToast(null), kind === 'no' ? 6500 : 3200);
@@ -5596,6 +5618,9 @@ function PlatformApp() {
     document.body.classList.add(...cs);
     return () => document.body.classList.remove(...cs);
   }, [theme, mode]);
+  // v56.132: صنف «حركات الواجهة» على body أيضًا (للنوافذ المرسومة خارج الغلاف) — لا شيء حين المفتاح مطفأ
+  const motionCls = motionOn(org);
+  useEffect(() => { if (!motionCls) return; document.body.classList.add('mz-motion'); return () => document.body.classList.remove('mz-motion'); }, [motionCls]);
 
   useEffect(() => {
     const bip = (e) => { e.preventDefault(); setInstallPrompt(e); };
@@ -6115,6 +6140,11 @@ function PlatformApp() {
     // v41.9: نلتقط قائمة الإغلاقات قبل/بعد آخر تطبيق للتعديل لنسخ الفرق إلى السجلات المستقلة (إن فُعّلت)
     let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null, opB = {}, opA = {}, otB = {}, otA = {}, ohB = {}, ohA = {};
     // v42.2: علامات العرض (_clr*) لا تُحفظ أبدًا — تُنزع من أي إغلاق قبل الكتابة
+    // v56.132: log.ms إشارة عرض من موضع الحفظ (draft|pending|posted|saved) — لا تُكتب في سجل التدقيق، ولا أثر لها والمفتاح مطفأ
+    const msTag = log && typeof log === 'object' && typeof log.ms === 'string' ? log.ms : '';
+    const msOn = !!msTag && motionOn(orgNow.current);
+    if (msTag) log = stripMs(log);
+    if (msOn) { saveCtx.current = null; cloud.lastWhere = ''; if (toastTimer.current) clearTimeout(toastTimer.current); setToast({ msg: '', kind: 'busy', ms: 'busy', where: '', sticky: true }); }
     const unflag = (c) => { if (!c || typeof c !== 'object' || !Object.keys(c).some(k => k.startsWith('_clr'))) return c; const o = {}; Object.keys(c).forEach(k => { if (!k.startsWith('_clr')) o[k] = c[k]; }); return o; };
     const ok = await writeOps(d => { let r = mutator(d); if (r && Array.isArray(r.invoices) && r.invoices !== d.invoices) { const st = pjStamp(d.invoices, r.invoices); if (st !== r.invoices) r = { ...r, invoices: st }; } if (r && Array.isArray(r.closings)) r.closings = r.closings.map(unflag); if (r) P3_COLS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.75: علامات العرض لا تُحفظ */ if (r) OPSR_KINDS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.77: ولا علامات المخزون (_opsr*) — قبل النسخ إلى ops_rec أيضًا */ clBefore = d.closings; clAfter = r && r.closings; poBefore = d.posOrders; poAfter = r && r.posOrders; mcBefore = d.mktConsents; mcAfter = r && r.mktConsents; mmBefore = d.mktMerges; mmAfter = r && r.mktMerges; jmBefore = d.journalManual; jmAfter = r && r.journalManual;
       fdB = { pi: d.invoices, si: d.salesInvoices, cv: d.cashVouchers }; fdA = r ? { pi: r.invoices, si: r.salesInvoices, cv: r.cashVouchers } : {};
@@ -6130,6 +6160,7 @@ function PlatformApp() {
     if (ok && opsrHook(orgNow.current, opB, opA)) opsrQueue(opB, opA);
     if (ok && opshHook(orgNow.current, ohB, ohA)) opshQueue(ohB, ohA);   // v56.83 المرحلة 3 الأولوية 5: الموارد البشرية → ops_rec (مطفأ افتراضيًا — بالخلفية)
     if (ok && opstHook(orgNow.current, otB, otA)) opstQueue(otB, otA);   // v56.78 المرحلة 3: الخزينة والرواتب → ops_rec (مطفأ افتراضيًا — بالخلفية)   // v56.76 المرحلة 3: سجلات المخزون → ops_rec (مطفأ افتراضيًا — بالخلفية)
+    if (msOn) saveCtx.current = ok ? { fail: false, state: saveToastState({ ok: true, ms: msTag }), where: saveWhere(cloud.lastWhere), at: Date.now() } : { fail: true, at: Date.now() };
     if (!ok) {
       // v27.1: رسالة تُسمّي السبب — رفض صلاحيات الخادم (عضوية الحساب لا تحمل فرعه) يختلف تمامًا عن انقطاع الشبكة
       const k = lastWriteErr.current;
@@ -6160,6 +6191,7 @@ function PlatformApp() {
       userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...logNow
     });
     setLastSync(new Date());
+    if (msOn) say(SAVE_STATE_AR[saveCtx.current.state] || SAVE_STATE_AR.saved);   // v56.132: النجاح بعد تأكيد الحفظ فقط — وتستبدله رسالة موضع الحفظ إن تبعته
     return true;
   }, [writeOps, me, say, appendAudit]);
   // v51.8 (أتمتة — قرار المالك): القيود الدورية المستحقة تُنشأ تلقائيًا عند دخول من يملك الترحيل (مرة يوميًا لكل جهاز)،
@@ -6438,7 +6470,7 @@ function PlatformApp() {
   const safeTab = allowedTabs.includes(tab) ? tab : (allowedTabs[0] || 'closing');
 
   return (
-    <div className={themeCls(theme, mode) + (sideCol ? ' rp-collapsed' : '') + (lang === 'en' ? ' lang-en' : '')} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
+    <div className={themeCls(theme, mode) + (sideCol ? ' rp-collapsed' : '') + (lang === 'en' ? ' lang-en' : '') + (motionOn(org) ? ' mz-motion' : '')} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
       <style dangerouslySetInnerHTML={{ __html: CSS + '.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}' }} />
       {needUpdate && <UpdateGate rel={needUpdate} />}
       <DocPeekHost org={org} ops={ops} />
@@ -6847,11 +6879,30 @@ function PlatformApp() {
           </div>
         </Modal>
       )}
-      {toast && (
+      {toast && toast.ms !== undefined ? <MsToast t={toast} onClose={() => { if (toastTimer.current) clearTimeout(toastTimer.current); setToast(null); }} />   /* v56.132 حركات الواجهة */
+        : toast && (
         <div className={'mz-toast ' + (toast.kind === 'no' ? 'no' : 'ok')} role="status" aria-live="polite" onClick={() => setToast(null)}>
           <span className="mz-toast-i" aria-hidden="true">{toast.kind === 'no' ? '!' : '✓'}</span><span>{toast.msg}</span>
         </div>
       )}
+    </div>
+  );
+}
+
+/* v56.132 — رسالة الحفظ وحركات الواجهة مفعّلة: الحالة نصًا ورمزًا (لا باللون وحده)، ومكان الحفظ، وزر إغلاق بلوحة المفاتيح.
+   الفشل role=alert ويبقى حتى الإغلاق؛ «جارٍ الحفظ» لا يُغلق تلقائيًا ويُستبدل بالنتيجة بعد تأكيد الحفظ. */
+const MS_ICON = { busy: '…', draft: '✎', pending: '⧗', posted: '✓', saved: '✓', fail: '!' };
+function MsToast({ t, onClose }) {
+  const st = t.ms || (t.kind === 'no' ? 'fail' : '');
+  const fail = st === 'fail' || t.kind === 'no';
+  const lbl = st ? SAVE_STATE_AR[st] : '';
+  const msg = t.msg && t.msg !== lbl ? t.msg : '';
+  return (
+    <div className={'mz-toast mz-ms ' + (fail ? 'no' : st === 'busy' ? 'busy' : 'ok')} role={fail ? 'alert' : 'status'} aria-live={fail ? 'assertive' : 'polite'} aria-atomic="true" aria-busy={st === 'busy' ? 'true' : undefined} data-ms-state={st || 'msg'} data-ms-where={t.where || undefined}>
+      <span className="mz-toast-i" aria-hidden="true">{MS_ICON[st] || (fail ? '!' : '✓')}</span>
+      <span className="mz-ms-tx">{lbl && <b className="mz-ms-st">{lbl}</b>}{msg && <span>{msg}</span>}
+        {t.where && <small className={'mz-ms-wh ' + t.where} data-ms-wh={t.where}>{t.where === 'cloud' ? '☁ ' : '⌂ '}{SAVE_WHERE_AR[t.where]}</small>}</span>
+      {st !== 'busy' && <button type="button" className="mz-ms-x" onClick={onClose} aria-label="إغلاق الرسالة" data-ms-close>×</button>}
     </div>
   );
 }
@@ -6998,12 +7049,12 @@ function FirstRun({ css, theme, commitOrg, say, onDone }) {
       id: uid('u'), name: f.name.trim(), email: f.email.trim().toLowerCase(),
       role: 'system_admin', ...(passHash ? { passHash } : {}), isActive: true, createdAt: today()
     };
-    await commitOrg(d => ({
+    if (await commitOrg(d => ({
       ...d,
       company: { ...d.company, name: f.company.trim(), taxNumber: f.taxNumber.trim() },
       users: [owner],
       setupComplete: true
-    }), { actionType: 'create', targetType: 'user_account', targetId: owner.id, title: 'أنشأ حساب المالك وهيّأ المنصة', details: f.company.trim() });
+    }), { actionType: 'create', targetType: 'user_account', targetId: owner.id, title: 'أنشأ حساب المالك وهيّأ المنصة', details: f.company.trim() }) === false) { setBusy(false); return; }   // v56.129 لا نجاح زائف
     setBusy(false);
     say('تم إنشاء المنصة — أضف الآن فروعك ومستخدميك');
     onDone(owner);
@@ -9989,7 +10040,9 @@ function recurApply(d, me, org, td) {
   const due = recurDue(d.jeRecurring, td); if (!due.length) return { next: d, recs: [] };
   const direct = jeOwner(me), have = new Set((d.journalManual || []).map(x => x.id)), recs = [], upd = {};
   due.forEach(({ t, dates, next }) => { dates.forEach(dt => { if (periodLocked(org, dt)) return; const id = 'jmr_' + t.id + '_' + dt; if (have.has(id)) return;
-      recs.push({ id, date: dt, title: t.title + ' — ' + dt.slice(0, 7), opening: false, by: (me && me.name) || '', byId: (me && me.id) || '', createdAt: nowISO(), recurId: t.id,
+      recs.push({ id, date: dt, title: t.title + ' — ' + dt.slice(0, 7), opening: false,
+        // v56.130 (فصل المهام): منشئ القيد الدوري = صاحب القالب لا أول من يفتح المنصة ذلك اليوم — فلا يعتمد صاحب القالب قيده. القوالب القديمة بلا by ⇒ السلوك السابق
+        by: t.by || (me && me.name) || '', byId: t.by ? (t.byId || '') : ((me && me.id) || ''), ...(t.by && me && me.name !== t.by ? { runBy: me.name } : {}), createdAt: nowISO(), recurId: t.id,
         status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO() } : {}),
         ...(t.branchId ? { branchId: t.branchId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), lines: (t.lines || []).map(l => ({ ...l })) }); });
     upd[t.id] = next; });
@@ -11805,11 +11858,11 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
     const rec = { ...f0, ...(hand ? { cashAt: f.cashAt || today(), cashBy: me.name, cashById: me.id || '', cashRecAt: nowISO() } : {}), id: uid('ds'), by: me.name, byId: me.id || '', createdAt: nowISO(), ...(mAcc ? { acc: mAcc } : {}), ...(bank ? { fundAcc: bank } : { fundAcc: undefined }),
       ...(route ? { status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me.name, approvedAt: nowISO(), postDate: today(), ...(jeOwner(me) ? { selfPosted: true } : {}) } : {}) } : {}) };
     if (!rec.fundAcc) delete rec.fundAcc;
-    await commit(d => ({ ...d, disbursements: [rec, ...(d.disbursements || [])] }), {
+    if (await commit(d => ({ ...d, disbursements: [rec, ...(d.disbursements || [])] }), {
       actionType: 'cash_transfer', targetType: 'cash_transfer', targetId: rec.id,
       title: 'أصدر أمر صرف من الخزينة',
       details: `${f.category} · ${f.beneficiary} · ${money(f.amount)} ر.س`
-    });
+    }) === false) return;
     say(rec.status === 'pending' ? 'أُرسل أمر الصرف للاعتماد — لا يُخصم قبل اعتماده' : 'تم تسجيل أمر الصرف وخصمه من رصيد الخزينة');
     onClose();
   };
@@ -12576,11 +12629,11 @@ function AdvanceForm({ emps, org, ops, me, commit, say, onClose }) {
       ...f, date: dt, id: uid('ad'), employeeName: emp.name, branchId: emp.branchId, branchName: b?.name || '',
       month: mo, createdByName: me.name, createdAt: nowISO()
     };
-    await commit(d => ({ ...d, advances: [rec, ...(d.advances || [])] }), {
+    if (await commit(d => ({ ...d, advances: [rec, ...(d.advances || [])] }), {
       actionType: 'payroll_record', targetType: 'payroll', targetId: rec.id, branchName: rec.branchName,
       title: 'سجّل سلفة/خصماً على موظف',
       details: `${emp.name} · ${money(f.amount)} ر.س · ${f.reason}`
-    });
+    }) === false) return;
     say('تم تسجيل الحركة على كشف الراتب');
     onClose();
   };
@@ -13606,11 +13659,17 @@ function stockCostingAvg(org, ops, asOf) {
     if (t.kind !== 'b2b-in') (t.lines || []).forEach((l, i) => add('tx:' + (t.kind === 'b2b' ? t.id : t.id) + ':' + i, { itemId: l.itemId, qty: 0, date: t.sentDate, at: t.sentAt || t.approvedAt || '' }));   // مسبار: متوسط لحظة الصرف
     if (t.status === 'received' && t.kind !== 'b2b') (t.lines || []).forEach(l => { const lost = (Number(l.qtySent) || 0) - (Number(l.qtyRecv) || 0); if (Math.abs(lost) > 0.0005) add('', { itemId: l.itemId, qty: -lost, date: t.receivedDate, at: t.receivedAt || '' }); });
   });
+  const LE = landedEvents(org, ops, asOf); LE.forEach(e => ev.push(e));   // v56.131 (مطفأ ⇒ لا أحداث)
   ev.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
-  const st = {}, at = {};
+  const st = {}, at = {}, lnd = {};
   ev.forEach(e => {
     const s = st[e.itemId] || (st[e.itemId] = { q: 0, a: null });
     const ref = Number((byId[e.itemId] || {}).cost) || 0;
+    if (e.kind === 'lnd') {   // v56.131: الباقي من كمية الاستلام = min(الرصيد، كمية الاستلام) يرفع المتوسط، والمستهلك لا يمسّه (يذهب لـ5501 في القيد)
+      const H = Math.max(0, s.q); let rem = e.rq > 0 ? Math.round(e.amt * Math.min(1, H / e.rq) * 100) / 100 : 0;
+      if (H > 0.0005 && rem > 0) s.a = ((s.a != null ? s.a : ref) * H + rem) / H; else rem = 0;
+      lnd[e.key] = rem; return;
+    }
     let c = e.unitCost != null && e.unitCost !== '' && Number.isFinite(Number(e.unitCost)) ? Number(e.unitCost) : null;
     if (c == null && e.qty > 0 && (e.kind === 'purchase' || e.kind === 'in')) c = ref;   // حركات قديمة بلا تكلفة
     if (e.qty > 0 && c != null) { s.a = (s.q <= 0 || s.a == null) ? c : (s.q * s.a + e.qty * c) / (s.q + e.qty); s.q += e.qty; if (e.key) at[e.key] = c; }
@@ -13620,7 +13679,7 @@ function stockCostingAvg(org, ops, asOf) {
   });
   const avg = {};
   items.forEach(it => { const s = st[it.id]; avg[it.id] = (s && s.a != null) ? Math.round(s.a * 10000) / 10000 : (Number(it.cost) || 0); });
-  return { avg, at };
+  return LE.length ? { avg, at, lnd } : { avg, at };
 }
 /* ============================================================
    v49.3 — سياسة تكلفة المخزون (قرار المالك: كل الخيارات، والمتوسط المرجّح الأبرز والافتراضي)
@@ -13643,8 +13702,9 @@ function stockCostingFifo(org, ops, asOf) {
     if (t.kind !== 'b2b-in') (t.lines || []).forEach((l, i) => add('tx:' + t.id + ':' + i, { itemId: l.itemId, qty: 0, date: t.sentDate, at: t.sentAt || t.approvedAt || '' }, Number(l.qtySent) || 0));
     if (t.status === 'received' && t.kind !== 'b2b') (t.lines || []).forEach(l => { const lost = (Number(l.qtySent) || 0) - (Number(l.qtyRecv) || 0); if (Math.abs(lost) > 0.0005) add('', { itemId: l.itemId, qty: -lost, date: t.receivedDate, at: t.receivedAt || '' }); });
   });
+  const LE = landedEvents(org, ops, asOf); LE.forEach(e => ev.push(e));   // v56.131 (مطفأ ⇒ لا أحداث)
   ev.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
-  const L = {}, last = {}, at = {};
+  const L = {}, last = {}, at = {}, lnd = {};
   const layers = (id) => L[id] || (L[id] = []);
   const qOf = (id) => layers(id).reduce((a, x) => a + x.q, 0);
   const avgOf = (id) => { const ls = layers(id), q = qOf(id); return q > 0.0005 ? ls.reduce((a, x) => a + x.q * x.c, 0) / q : (last[id] != null ? last[id] : Number((byId[id] || {}).cost) || 0); };
@@ -13654,10 +13714,16 @@ function stockCostingFifo(org, ops, asOf) {
     if (need > 0.0005) val += need * (last[id] != null ? last[id] : Number((byId[id] || {}).cost) || 0);   // تجاوز الرصيد: آخر تكلفة معروفة
     return qty > 0 ? val / qty : avgOf(id); };
   ev.forEach(e => {
+    if (e.kind === 'lnd') {   // v56.131: يُضاف لطبقة الاستلام نفسها بقدر ما بقي منها، والمستهلك منها يذهب لـ5501 في القيد
+      const mine = layers(e.itemId).filter(x => x.k === e.src), rq = mine.reduce((a, x) => a + x.q, 0);
+      let rem = e.rq > 0 ? Math.round(e.amt * Math.min(1, Math.max(0, rq) / e.rq) * 100) / 100 : 0;
+      if (rq > 0.0005 && rem > 0) mine.forEach(x => { x.c += rem / rq; }); else rem = 0;
+      lnd[e.key] = rem; return;
+    }
     const ref = Number((byId[e.itemId] || {}).cost) || 0;
     let c = e.unitCost != null && e.unitCost !== '' && Number.isFinite(Number(e.unitCost)) ? Number(e.unitCost) : null;
     if (c == null && e.qty > 0 && (e.kind === 'purchase' || e.kind === 'in')) c = ref;
-    if (e.qty > 0) { const u = c != null ? c : avgOf(e.itemId); layers(e.itemId).push({ q: e.qty, c: u }); last[e.itemId] = u; if (e.key) at[e.key] = u; }
+    if (e.qty > 0) { const u = c != null ? c : avgOf(e.itemId); layers(e.itemId).push(LE.length ? { q: e.qty, c: u, k: e.key } : { q: e.qty, c: u }); last[e.itemId] = u; if (e.key) at[e.key] = u; }
     else if (e.qty < 0 && e.kind === 'purchase' && c != null) {   // مرتجع لمورد: يُخرج من طبقة شرائه إن وُجدت، وإلا من الأقدم
       const ls = layers(e.itemId); let need = -e.qty; for (let i = ls.length - 1; i >= 0 && need > 0.0005; i--) if (Math.abs(ls[i].c - c) < 0.00005) { const u = Math.min(ls[i].q, need); ls[i].q -= u; need -= u; if (ls[i].q <= 0.0005) ls.splice(i, 1); }
       if (need > 0.0005) take(e.itemId, need, true); if (e.key) at[e.key] = c; }
@@ -13666,7 +13732,7 @@ function stockCostingFifo(org, ops, asOf) {
   });
   const avg = {};
   items.forEach(it => { avg[it.id] = Math.round(avgOf(it.id) * 10000) / 10000; });   // «متوسط» قيمة الرصيد القائم بطبقاته — للتقييم والتقارير
-  return { avg, at, method: 'fifo' };
+  return LE.length ? { avg, at, lnd, method: 'fifo' } : { avg, at, method: 'fifo' };
 }
 function stockCosting(org, ops, asOf, method) {
   const m = method || costMethod(org);
@@ -13686,6 +13752,74 @@ function costCompare(org, ops, opts = {}) {
   return { rows, tot: { avgV: S('avgV'), fifoV: S('fifoV'), avgOut: S('avgOut'), fifoOut: S('fifoOut') }, from, to, current: costMethod(org) };
 }
 function itemAvgCosts(org, ops, asOf) { return stockCosting(org, ops, asOf).avg; }
+/* ============================================================
+   v56.131 — التكاليف الإضافية للمشتريات (شحن، جمارك، تخليص) — الموجة 1 من مقارنة الأنظمة السبعة (تحليل وظيفي من الوثائق العامة فقط)
+   قرار المالك 2026-12-08: معطّلة افتراضيًا (org.landedCfg.on) · في الجرد المستمر فقط · الأثر بتاريخ فاتورة الشحن (يُرفض في فترة مقفلة)
+   · نصيب الكمية المستهلكة قبل وصول الفاتورة إلى تكلفة الاستهلاك 5501 ونصيب الباقي إلى حساب المستودع فيرفع تكلفته
+   · التوزيع بالقيمة افتراضيًا، والكمية أو الوزن اختيارًا.
+   الحقل على فاتورة الشحن: i.landed = { acc, amt, by, refs:[فواتير الشراء], rows:[{ key:'sm:'|'wm:'+id, itemId, whId, qty, base, amt }], at, byName, byId }
+   قيد مستقل 'lnd:'+id بتاريخ الفاتورة: مدين المستودع (الباقي) + مدين 5501 (المستهلك) / دائن الحساب الذي قُيّدت عليه الفاتورة. قيد الفاتورة نفسه لا يتغير.
+   المطفأ: لا حدث تكلفة ولا قيد — الدفاتر والتكلفة كما هي حرفيًا.
+   ============================================================ */
+const LANDED_BY = { value: 'بالقيمة', qty: 'بالكمية', weight: 'بالوزن' };
+const LANDED_ACC_CONS = '5501';
+const landedOn = (org) => !!(org && org.landedCfg && org.landedCfg.on === true);
+const landedBy = (org) => { const b = ((org && org.landedCfg) || {}).by; return LANDED_BY[b] ? b : 'value'; };
+const lndDate = (i) => String((i && (i.date || i.createdAt || i.dueDate)) || '').slice(0, 10);
+const lndPerpFrom = (org) => String((((org || {}).purchaseCfg || {}).perpetualFrom) || '').slice(0, 7);
+/** فواتير الشحن السارية: المفتاح مفعّل + الجرد المستمر بتاريخها + غير ملغاة + موجبة — قائمة فارغة إذا المفتاح مطفأ */
+function landedLive(org, ops) {
+  if (!landedOn(org)) return [];
+  const pf = lndPerpFrom(org); if (!pf) return [];
+  return ((ops && ops.invoices) || []).filter(i => i && !fiVoided(i) && (Number(i.amount) || 0) > 0 && !i.creditNote && i.landed && Array.isArray(i.landed.rows) && i.landed.rows.length
+    && lndDate(i) && lndDate(i).slice(0, 7) >= pf);
+}
+/** حركات استلام فاتورة شراء (المرتبطة بها مباشرة أو عبر مسار الفحص) — الكمية الموجبة فقط */
+function landedReceipts(ops, inv) {
+  const g = new Set(Array.isArray(inv && inv.grnRefs) ? inv.grnRefs : []); const out = [];
+  if (!inv) return out;
+  [['sm:', (ops && ops.stockMoves) || []], ['wm:', (ops && ops.whMoves) || []]].forEach(([p, arr]) => arr.forEach(m => {
+    if (!m || m.kind !== 'purchase' || !((Number(m.qty) || 0) > 0) || !m.itemId) return;
+    if (m.invoiceId === inv.id || (m.grnRef && g.has(m.grnRef))) out.push({ key: p + m.id, itemId: m.itemId, whId: p === 'sm:' ? (m.whId || MAIN_WH) : (m.whId || ''), qty: Number(m.qty) || 0, unitCost: Number(m.unitCost) || 0, date: String(m.date || '').slice(0, 10), invId: inv.id });
+  }));
+  return out;
+}
+/** الحسابات التي قُيّدت عليها فاتورة الشحن وصافي كل منها (المصدر الذي يُنقل منه المبلغ) — كمنطق قيد الفاتورة في buildAccounting */
+function landedSrcAccs(org, inv) {
+  if (!inv || !((Number(inv.amount) || 0) > 0)) return [];
+  const r2 = (n) => Math.round(n * 100) / 100, tx = (org && org.taxCfg) || {};
+  const rate = tx.enabled ? (Number(tx.rate) || 15) / 100 : 0;
+  const net = typeof inv.vatAmt === 'number' ? r2(inv.amount - inv.vatAmt) : (inv.taxable === true && rate) ? r2(inv.amount / (1 + rate)) : r2(inv.amount);
+  const m = {};
+  const xl = Array.isArray(inv.expLines) ? inv.expLines.filter(l => Math.abs(Number(l.net) || 0) > 0.004) : [];
+  xl.forEach(l => { const c = String(l.accCode || '5199'); m[c] = r2((m[c] || 0) + (Number(l.net) || 0)); });
+  const stk = Array.isArray(inv.lines) ? r2(inv.lines.filter(l => l.stock).reduce((a, l) => a + (Number(l.net) || 0), 0)) : 0;
+  const rest = r2(net - stk - r2(xl.reduce((a, l) => a + (Number(l.net) || 0), 0)));
+  if (rest > 0.004) { const c = String(inv.accCode || '5198'); m[c] = r2((m[c] || 0) + rest); }
+  return Object.entries(m).filter(([, v]) => v > 0.004).map(([acc, v]) => ({ acc, net: v }));
+}
+/** توزيع مبلغ على حركات الاستلام: value = الكمية × تكلفة الوحدة · qty = الكمية · weight = الوزن المُدخل لكل سطر. فرق التقريب على أكبر سطر */
+function landedAlloc(recs, amt, by, weights) {
+  const r2 = (n) => Math.round(n * 100) / 100, A = r2(Number(amt) || 0);
+  const list = recs || [];
+  if (!list.length) return { err: 'اختر فاتورة شراء لها استلام مخزني', rows: [] };
+  if (!(A > 0)) return { err: 'أدخل مبلغًا موجبًا للتحميل', rows: [] };
+  const base = list.map(r => by === 'qty' ? r.qty : by === 'weight' ? Math.max(0, Number((weights || {})[r.key]) || 0) : r.qty * r.unitCost);
+  if (by === 'weight' && base.some(b => !(b > 0))) return { err: 'أدخل وزنًا موجبًا لكل سطر', rows: [] };
+  const tot = base.reduce((a, b) => a + b, 0);
+  if (!(tot > 0)) return { err: by === 'value' ? 'قيمة الاستلام صفر — اختر التوزيع بالكمية أو الوزن' : 'أساس التوزيع صفر', rows: [] };
+  const rows = list.map((r, j) => ({ key: r.key, itemId: r.itemId, whId: r.whId, qty: r.qty, base: Math.round(base[j] * 10000) / 10000, amt: r2(A * base[j] / tot) }));
+  const diff = r2(A - rows.reduce((a, r) => a + r.amt, 0));
+  if (Math.abs(diff) > 0.0001) { let k = 0; base.forEach((b, j) => { if (b > base[k]) k = j; }); rows[k].amt = r2(rows[k].amt + diff); }
+  return { rows };
+}
+/** أحداث التكلفة: حدث قيمة بلا كمية في آخر يوم فاتورة الشحن — يُدخل في دفتر التكلفة (المتوسط والوارد أولًا) */
+function landedEvents(org, ops, asOf) {
+  const ev = [];
+  landedLive(org, ops).forEach(i => { const d = lndDate(i); if (asOf && d > asOf) return;
+    i.landed.rows.forEach((r, j) => { const a = Math.round((Number(r && r.amt) || 0) * 100) / 100; if (r && r.itemId && a > 0) ev.push({ key: 'lnd:' + i.id + ':' + j, k: d + '|~', itemId: r.itemId, qty: 0, kind: 'lnd', amt: a, rq: Number(r.qty) || 0, src: String(r.key || '') }); }); });
+  return ev;
+}
 
 // v30.5 — أسعار الموردين: من بنود أوامر الشراء المستلمة (تكلفة الوحدة الأساسية) — مشتقة بلا تخزين
 function supplierPrices(ops) {
@@ -17216,7 +17350,9 @@ function mizanPlan(org, ops, pkg, map, withSales) {
     const fromJr = sum(journals.flatMap(j => j.lines).filter(l => l.code === code), l => l.debit - l.credit);
     return { mid: b.mid, name: b.name, code, close: b.close, asOf: b.asOf, pkgNet: mzR2(fromPays + fromJr) };
   });
-  return { supMap, newSups, supByVat, supByName, newAccs, missing, invoices, payments, journals, lockedMonths, noSup, bankCheck, salesAll, salesSkip, salesJr,
+  // v56.130 (ضابط): قيد غير متوازن في الحزمة (مدين ≠ دائن) يوقف الدمج — لا يُرحَّل قيد غير متوازن
+  const unbalanced = journals.filter(j => Math.abs(sum(j.lines, l => l.debit) - sum(j.lines, l => l.credit)) >= 0.005).map(j => j.mizanId || j.id);
+  return { supMap, newSups, supByVat, supByName, newAccs, missing, invoices, payments, journals, lockedMonths, noSup, bankCheck, salesAll, salesSkip, salesJr, unbalanced,
     dup: { inv: (pkg.invoices || []).length - invoices.length, pay: (pkg.payments || []).length - payments.length, jr: (pkg.journals || []).length - (journals.length - salesJr.length) } };
 }
 
@@ -20844,6 +20980,7 @@ export { mktUnmergeBlock, splitOps, composeOps, outOfScopeRecords, MKT_RW_KEY, r
 export { moveIdx, RowGrip, RECUR_AR, recurNext, recurDue };
 export { peekDoc, DocLink, DocPeekHost, VoiceSearchHost, voiceNorm };
 export { fefoPick, lotsFor, projList, projectPL, projNextCode };
+export { LANDED_BY, LANDED_ACC_CONS, landedOn, landedBy, lndDate, landedLive, landedReceipts, landedSrcAccs, landedAlloc, landedEvents };   // v56.131 التكاليف الإضافية
 export { finPicture, fxRevalOn, fxRevalRows, CLOSE_TASKS_DEF, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, equityStatement, EQS_ROWS, posGlOpen, posGlAt, posGlRanges, posGlFrom, posGlPv, posGlOn, posGlDay, posGlIndex, posGlLines, posGlCheck, lvReturnPlan, lvTrack, leaveSignDoc, appOfTab, appTaskBadges, homeKpis, isLateWork, HUB_BASE, hubTabs, HR_TABS, refsApi, docxPages, textPages, xlsxPages, cfoDash, REC_PRI, REC_DEPT, finRecs, recRealized, CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, FA_RATIOS, faSnap, faQuality, finAnalyze, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, MCP_XI_HEAD, mcpApi, invPayments, INV_CLS, XI_CLS, accClsOf, invCls, PJ_PRE, IMP_PRE, pjNumber, pjStamp, pjBackfill, pjMissing, XI_KW, XI_AR, XI_TEMPLATE, xiDetect, xiPlan, xiRecords, xiNum, CAT_FOR, catListOf, catsFor, catOf, recDomains, DOMAIN_DEF, domCfgOf, domOk, domFilter, userBrIds, DomainChips, usersApi, closingImgs, closingArchiveOne, closingStripImgs, posKey, posYmOf, posSplitOn, posSplitDoc, posJoin, brRead, brWrite, posSplitBranch, posUnsplitBranch, LOY_AUDIT_WHY, loyAudit, AI_GROWTH_PRESETS, growthDigest, aiGrowthClean, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, COMMS_DEF, commsCfgOf, commsRender, smsParts, commsQuiet, commsTplErr, BRR_CH, brReport, dtLocal, REC_DEF, recCfgOf, recIndex, recFor, recStats, CAMP_ST, campNextNo, campStatusOf, campStats, campSpend, AUTO_DEFAULTS, autoCfgOf, payrollAccrualApply, poSuggestions, autoAlerts, prevMonthOf, SecPager, recurApply, EDIT_KINDS, editPermOf, canEditRec, BrandSymbol, BrandLockup, ACCT_GROUPS, MYWORK_CATS, myWorkGroups, MyWork, rptShell, RPT_TEMPLATES, rptFmt, rptFlat, rptTotals, rptHtml, printReport, rptXlsxRows, makeRptXlsx, rptCsv, rptDownload, DEP_METHODS, depMethod, deprSchedule, glLedger, acctActivity, COST_METHODS, costMethod, stockCostingAvg, stockCostingFifo, costCompare, itemBin, binSort, binOrder, pmPeriod, profitMatrix, RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, DLV_ST, DLV_NEXT, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary, posAreas, tableArea, areasErr, salesByArea, computeSmartAlerts, stockShortages, CV_KIND, cvNextNo, partyOpenDocs, applyCashVoucher, cashVoucherHtml, VCH_T, VCH_TRF, vchTypeOf, assignVouchers, voucherList, voucherHtml, saleDeductFrom, saleDeductOn, saleUse, saleRecipeItems, saleDayUse, syncSaleMoves, itemLedger, UOM_LIST, UOM_GROUPS, uomOf, uomConv, uomOk, uomNeeded, lineUnits, lineFac, UomSelect, Notifications, closeAlertsCfg, closeAlertEvents, closeAlertFor, shiftSumText, waShare, CLOSE_ALERT_ROLES, posDocView, printScreen, cutoutPixels, productThumb, prepWasteStats, normDigits, normScan, posPaper, posPaperDev, setPosPaperDev, prepShelfH, prepBatchState, PREP_ST, canBrPurchase, brSigCheck, BR_PURCHASERS, poWhOf, syncPoInbox, INV_BILLERS, ITEM_NEW_TYPES, itemsSeq, nextItemCode, vatNoOk, supVatOf, ItemPick, A4_CSS, posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim, restCfg, coversOf, posWaiters, coversEff, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, tabSplitEqual, tabPartTotals, tabPayWhole, posConflicts, POS_CONFLICT_ROLES, posConflictResolve, posConflictBulkKeep, AI_CENTRAL_ROLES, aiCentralOk, tabConflictMark, posConflictBlock, tabCouponMove, EQ_LINE_NAME, posDiscOf, posItemLines, posRetEqItems, posRetItemLines, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posConflictOn, posConflictLate, pcrWrite, pcrLoad, pcrCached, pcfRec, pcfWrite, pcfPut, pcfLoad, pcfCached, pcfMissing, pcfGate, pcfNeedRes, PCF_READ_MSG, tabPartVoid, tabPaidParts, tabReOpen, tabRemainFree, tabRemainPay, tabCpHeldCarry, tabPartHasCp, kdsStations, kdsStationOf, kdsStationsErr, kdsSplit, kdsPrepReport, kdsPrepSheets, prepItemId, prepItemOf, prodNeeds, prodCheck, prodMoves, clrMerge, clrRead, clrViewStats, ppvReport, invTurnover, dirOf, isMzbk, mzbkDecrypt, clrData, clrRecord, clrSigRef, clrDiff, clrCompare, clrOn, clrState, clrMirror, clrLoad, clrSeed, fjData, fjStatus, fjRecord, fjDiff, fjCompare, fjOn, fjState, fjMirror, fjLoad, fpLockedTo, fpOn, fpLoad, fmLoad, fmSet, fjSeed, fjLegacyRecord, dedupeSameId, findRecentDups, negStockChanges, negStockMsg, FD_KINDS, fdDate, fdData, fdProg, fdPaid, fdRecord, fdDiff, fdCompare, fdLoad, fdSeed, OdooBar, ACCT_SECTIONS, ACCT_SEC_AR, ACC_KIND, ALL_TABS, APPS, AdvanceForm, AppPermsPanel, AppsStrip, BR_COLS, Badge, BalCell, BlindCount, BranchForm, COUNT_FREQ, COUNT_ST, CameraModal, CategoriesPanel, ClosingView, CloudHealth, CountScheduleCard, DAYS_AR, DENOMS, DOC_LABEL, DOC_TYPES, DailyBranchReport, DeliveryAppsPanel, DisbursementForm, DupInvHint, EXP_CATS, FILE_CATS, Field, FinancialReports, GROWTH_MONTHS, HR_WEEK_DAYS, HrSignPad, ITEM_TYPES, Kpi, LAUNCH_APPS, LEAVE_TYPES, LOCK_MSG, MAIN_WH, MFA_DEFAULT_ROLES, MOVE_KINDS, MZ_FIXED, MZ_KIND_AR, MZ_LOGO_HTML, MZ_SUGGEST, MfaPolicyCard, MizanMerge, Modal, MoneyField, NUM_FACE, NUM_LOCALE, NationalAddressFields, Num, OutputDialog, PAY_ADD_TYPES, PAY_GUESS, PEN_TYPES, POS_DEV_KEY, POS_SH_KEY, PROMO_IDEAS, PROMO_T, PT_SRC, PT_TYPE, PartnerChip, PdfTile, PhotoField, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, PriceAlerts, QR_ITEMS, QR_STATUS, QUOTA_MSG, QrBranchesView, QrComplaints, QrDashboard, RB_KIND_AR, RB_PM_AR, RB_SOURCES, REG_APPS, REG_CATS, REG_IX, ROLES, SC_KPIS, SIGN_DOC_AR, SIG_H, SIG_W, SectionNav, SigView, SignDocsModal, SignaturePad, SystemPanel, TAB_AR, TRAIN_STATUS_AR, UsageVariance, UserForm, WASTE_REASONS, WH_KIND, WH_MOVE, WH_ST, WarehousesPanel, WasteControl, WasteFields, WastePending, WhLines, _normName, _xe, aCountDone, aItemsOf, acctSecKey, activePriorCorrectives, activeTrainingRecord, aiHeaders, appCanSee, appOpenNow, appUseGet, appUseSet, arDT, arDate, arTime, bankOfBranch, bioEnroll, bookHidden, branchBanks, branchEntityId, browserName, bsLayout, bsRowsOf, buildAccounting, buildClosingA4, buildPartners, buildPayslipSignDocs, businessDay, canApproveCount, canApproveWaste, capOK, chartTone, closingInvoices, clr, compressImage, computeIncome, contactFields, contactOf, correctiveExpiry, correctiveSignDoc, countCfgOf, countDenoms, countFocus, countSchedule, countedClosing, customerAging, daysBetween, defaultHrPolicies, defaultPenaltySchedule, defaultPointsRules, defaultRewardTiers, defaultRoleKpis, defaultTrainingPrograms, deficitCfg, deficitPatterns, detectStmtMap, deviceType, emptyDenoms, entityById, entityList, eosAccrualLines, eosCumAt, eosState, eosYears, escH, expiringTraining, expiryLots, exportExcel, fineSuggest, fmtBalP, fmtNA, frozenSnapshotFor, gosiRatesFor, haversineMeters, hrAttendanceDetail, hrEmpStats, hrQrWindowCode, hrScoreFor, isCostCtl, isLayout, isPdfData, isRowsOf, isStocked, isoD, itemAvgCosts, itemType, kpiAchievement, leaveBalance, leaveDeductPlan, lockedThru, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, makeXlsx, missingRequiredTraining, mizanPlan, money, moneyP, monthEnd, monthLabel, monthLedger, multiEntityOn, mzNewCode, mzR2, naClean, naErr, naHas, naMissing, newBranchDraft, nextPartnerCode, nextWhAcc, normPhone, normalizeSupPays, nowISO, onLeave, openDocWin, openPdfData, otFromAttendance, otRateOf, overdueSignDocs, pFactor, parseCsvGrid, parseMt940, parseXlsxGrid, partGross, partYield, payCashPart, payLabel, paySplits, payTotal, payrollRowsOf, penTypeAr, pendShiftsGet, pendShiftsSet, periodLocked, piAggregate, piDetect, piNorm, pipTriggered, posCashNet, posClrOf, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posShiftHtml, posTotals, posZHtml, positionJdHtml, printA4, printClosingA4, printIncomeA4, printPartnerStatement, printReceipt, printSalesInvoice, programRequiredFor, promoActive, promoDesc, promoHits, purKey, pwStrength, q3, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrFs, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrPrintReport, qrRateUrl, qrSentBadge, qrStatusOf, qrSvg, rewardSignDoc, roleEdit, roleHasTab, roleKpisFor, rolePost, salesDaySource, sha, sha256Hex, short, siCredited, siRem, siSorted, siStamp, siVerify, sigBlockHtml, sigPoints, sigSvg, signDeclaration, signDocHtml, simplifySig, slimBranchDoc, snapAll, snapMonths, snapPut, stAddDays, stDate, stNum, stockByWh, submitWaste, suggestNextLevel, sum, supplierAging, supplierPrices, today, trainingExpiryOf, trainingStatusNow, uid, usageReport, useSecNav, verifyBackup, waNum, wasteCfg, wasteDaily, wasteReasonAr, wasteRows, webauthnSupported, whForBranch, whName, whOf, whOn, zatcaTLV };
 export { ClosingForm };
 // v38.3 — للاختبارات الآلية (tests/): دوال المحرك والشاشات تُستورد من النواة مباشرة

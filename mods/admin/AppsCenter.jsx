@@ -38,9 +38,9 @@ export function AppsCenter({ org, me, commitOrg, say, setTab, openAcctView, open
     .map(([id]) => REG_IX[id]).filter(a => a && mine.includes(a)).slice(0, 6);
 
   const saveCfg = async (next, title, details) => {
-    await commitOrg(d => ({ ...d, appsCfg: next }), {
+    if (await commitOrg(d => ({ ...d, appsCfg: next }), {
       actionType: 'update', targetType: 'apps_center', targetId: 'appsCfg', title, details
-    });
+    }) === false) return;
   };
   const toggleHidden = (id) => {
     const h = hidden.includes(id) ? hidden.filter(x => x !== id) : [...hidden, id];

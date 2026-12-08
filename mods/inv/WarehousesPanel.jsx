@@ -34,7 +34,7 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
 
   const setup = async () => {
     if (!canW) return say('لا تملك صلاحية الإعداد', 'no');
-    await commitOrg(d => {
+    if (await commitOrg(d => {
       const list = [...(d.warehouses || [])];
       if (!list.some(w => w.id === MAIN_WH)) list.push({ id: MAIN_WH, name: 'المستودع الرئيسي', kind: 'main', branchId: '', parentId: '', accCode: nextWhAcc(list), active: true, at: nowISO() });
       (d.branches || []).filter(b => b.isActive !== false).forEach(b => {
@@ -42,13 +42,13 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
         list.push({ id: 'wh-' + b.id, name: 'مستودع ' + (b.name || 'فرع'), kind: 'branch', branchId: b.id, parentId: MAIN_WH, accCode: nextWhAcc(list), active: true, at: nowISO() });
       });
       return { ...d, warehouses: list };
-    }, { actionType: 'create', targetType: 'inventory', targetId: 'warehouses', need: 'post', title: 'إنشاء المستودعات وربطها بالفروع', details: 'رئيسي + ' + (missing.length || branches.length) + ' مستودع فرع' });
+    }, { actionType: 'create', targetType: 'inventory', targetId: 'warehouses', need: 'post', title: 'إنشاء المستودعات وربطها بالفروع', details: 'رئيسي + ' + (missing.length || branches.length) + ' مستودع فرع' }) === false) return;
     say('أُنشئت المستودعات ورُبطت بالفروع ✓ — لكل مستودع حساب مخزون في الدليل');
   };
   const rename = async () => {
     const nm = String(ren.name || '').trim(); if (!nm) return say('أدخل الاسم', 'no');
-    await commitOrg(d => ({ ...d, warehouses: (d.warehouses || []).map(w => w.id === ren.id ? { ...w, name: nm } : w) }),
-      { actionType: 'update', targetType: 'inventory', targetId: ren.id, need: 'post', title: 'تعديل اسم مستودع', details: nm });
+    if (await commitOrg(d => ({ ...d, warehouses: (d.warehouses || []).map(w => w.id === ren.id ? { ...w, name: nm } : w) }),
+      { actionType: 'update', targetType: 'inventory', targetId: ren.id, need: 'post', title: 'تعديل اسم مستودع', details: nm }) === false) return;
     setRen(null); say('حُفظ ✓');
   };
 
@@ -92,8 +92,8 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   };
   const rejectT = async (t) => {
     const why = window.prompt('سبب رفض التحويل ' + (t.no || '') + ':'); if (why === null) return;
-    await commit(d => ({ ...d, whTransfers: (d.whTransfers || []).map(x => x.id === t.id && x.status === 'proposed' ? { ...x, status: 'rejected', rejectedBy: me.name, rejectedAt: nowISO(), rejectNote: why } : x) }),
-      { actionType: 'update', targetType: 'stock_move', targetId: t.id, title: 'رفض تحويل مخزني', details: (t.no || '') + ' · ' + why });
+    if (await commit(d => ({ ...d, whTransfers: (d.whTransfers || []).map(x => x.id === t.id && x.status === 'proposed' ? { ...x, status: 'rejected', rejectedBy: me.name, rejectedAt: nowISO(), rejectNote: why } : x) }),
+      { actionType: 'update', targetType: 'stock_move', targetId: t.id, title: 'رفض تحويل مخزني', details: (t.no || '') + ' · ' + why }) === false) return;
   };
   // إرجاع من فرع: يستلمه المستودع الرئيسي بالكميات الفعلية
   const [retF, setRetF] = useState(null);
@@ -105,8 +105,8 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   };
   const cancelT = async (t) => {
     if (t.status !== 'requested') return;
-    await commit(d => ({ ...d, whTransfers: (d.whTransfers || []).map(x => x.id === t.id && x.status === 'requested' ? { ...x, status: 'cancelled', cancelledBy: me.name, cancelledAt: nowISO() } : x) }),
-      { actionType: 'update', targetType: 'stock_move', targetId: t.id, title: 'إلغاء طلب تحويل', details: t.no || '' });
+    if (await commit(d => ({ ...d, whTransfers: (d.whTransfers || []).map(x => x.id === t.id && x.status === 'requested' ? { ...x, status: 'cancelled', cancelledBy: me.name, cancelledAt: nowISO() } : x) }),
+      { actionType: 'update', targetType: 'stock_move', targetId: t.id, title: 'إلغاء طلب تحويل', details: t.no || '' }) === false) return;
   };
 
   if (!whOn(org)) return (

@@ -15,6 +15,9 @@ import { eosSettle, eosLegacySettle, eosAccrualCompare, eosTrueUpPlan, eosCtx, e
 import { EosBreakdown, eosbSlipHtml } from './EosBreakdown.jsx';
 import { AdvanceForm, Field, Kpi, LOCK_MSG, MZ_LOGO_HTML, Modal, NUM_FACE, PAY_ADD_TYPES, ROLES, SignDocsModal, arDT, arDate, branchBanks, buildPayslipSignDocs, eosAccrualLines, eosCumAt, eosState, isoD, leaveBalance, lockedThru, makeXlsx, money, monthEnd, nowISO, openDocWin, payrollRowsOf, periodLocked, printA4, rolePost, sigBlockHtml, sigSvg, sum, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 فصل المهام
+const SAL_KEYS = ['baseSalary', 'housingAllowance', 'transportAllowance', 'otherAllowance'];   // v56.130 مبالغ الراتب التي يشملها اعتماد التعديل
+const SAL_AR = { baseSalary: 'الأساسي', housingAllowance: 'بدل السكن', transportAllowance: 'بدل النقل', otherAllowance: 'بدلات أخرى' };
 
 export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
   const [month, setMonth] = useState(attToday().slice(0, 7));
@@ -136,6 +139,8 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     // v40.9: الملف يحمل الآيبان الموثّق فقط (آخر اعتماد موقّع أو المعتمد غير المطبَّق) — وإلا يُمنع
     const sigs = await loadIbanSigs();
     if (sigs === 'err') return say('تعذّر التحقق من توثيق الآيبانات — تحقق من الاتصال وأعد المحاولة (لم يُصدَر الملف)', 'no');
+    // v56.130 (قرار المالك): بلا هوية سحابية لا يمكن التحقق من التوثيق ⇒ لا يُصدَر الملف (كان يُصدَر بالآيبان كما هو دون تحقق)
+    if (sigs === null) return say('لا يُصدَر ملف حماية الأجور: تعذّر التحقق من توثيق الآيبانات (لا اتصال سحابي موثّق) — سجّل الدخول بحساب المنشأة وأعد المحاولة', 'no');
     const IS = ibanStatus(org, sigs); const effOf = (e) => { const p = IS.payees.find(x => x.ent === 'emp:' + e.id); return sigs === null ? ibanNorm(e.iban) : (p && p.effective) || ''; };
     const blocked = sigs === null ? [] : rows.filter(r => r.e.iban && !effOf(r.e));
     if (blocked.length) return say('لا يُصدَر ملف حماية الأجور: ' + blocked.length + ' موظف بآيبان غير موثّق (' + blocked.slice(0, 4).map(r => r.e.name).join('، ') + (blocked.length > 4 ? '…' : '') + ') — وثّقه من «المالية والمحاسبة ← ضبط حسابات الدفع»', 'no');
@@ -239,19 +244,22 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     { const nb = payNatBlock(org, rows, gosiOn); if (nb.length) return say(payNatBlockMsg(nb), 'no'); }   // v56.85 (قرار المالك): منع الترحيل بلا جنسية — بمفتاح مطفأ افتراضيًا
     const entries = rows.filter(r => r.gross > 0).map(r => ({
       id: uid('le'), partnerKey: 'emp:' + r.e.id, date: month + '-28', month, kind: 'salary_accrual',
-      desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross
+      desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross,
+      ...(sodOn(org, 'payroll') ? { postedBy: me.name } : {})   // v56.130 فصل المهام: يُعرف مرحّل الاستحقاق (مطفأً لا حقل جديد)
     }));
     if (!entries.length) return say('لا رواتب لترحيلها هذا الشهر', 'no');
-    await commit(d => ({ ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])] }), {
+    if (await commit(d => ({ ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])] }), {
       actionType: 'create', targetType: 'daily_closing', targetId: 'payroll-' + month,
       title: 'رحّل استحقاق رواتب الشهر للدفتر', details: month + ' · ' + entries.length + ' موظف · إجمالي ' + money(sum(rows.filter(r => r.gross > 0), r => r.gross))
-    });
+    }) === false) return;
     say('رُحّل استحقاق ' + month + ' إلى دفتر الشركاء ✓');
   };
   const postPayout = async () => {
     if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
     if (!accrualPosted) return say('رحّل استحقاق الشهر أولاً', 'no');
     if (payoutPosted) return say('صرف هذا الشهر مسجّل مسبقاً', 'no');
+    if (sodOn(org, 'payroll') && (ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === month && x.postedBy && x.postedBy === me.name))
+      return say('فصل المهام مفعّل: رحّلت استحقاق هذا الشهر بنفسك — يسجّل الصرف مستخدم آخر', 'no');   // v56.130
     // v56.79 (مجلس): إعادة الصرف بعد إلغاء الشهر بتاريخ الصرف الأصلي ما دام مفتوحًا، وإلا تاريخ مفتوح يختاره المستخدم مع السبب
     const RP = fiRepostDate(org, ops, month); let payD = attToday();
     if (RP.orig) { const v = (window.prompt('إعادة صرف رواتب ' + month + ' بعد إلغائها' + (RP.why ? '\n' + RP.why : ' — التاريخ المقترح = تاريخ الصرف الأصلي') + ':', RP.date || attToday()) || '').trim();
@@ -311,17 +319,47 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     // v40.9: آيبان الموظف لا يتغيّر مباشرة — طلب يعتمده شخص آخر (الإزالة مباشرة)
     const empOld = ibanNorm(((org.employees || []).find(x => x.id === f.id) || {}).iban), empNew = ibanNorm(patch.iban);
     const empReq = empNew && empNew !== empOld; if (empReq) patch.iban = empOld;
-    await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === f.id ? { ...x, ...patch } : x) }), {
+    // v56.130 (أثر تدقيقي): كل حقل تغيّر بقيمته قبل وبعد — لا الأساسي الجديد وحده
+    const prevE = (org.employees || []).find(x => x.id === f.id) || {};
+    // v56.130 (قرار المالك): مع «تعديل الراتب يتطلب شخصًا آخر» تُحفظ مبالغ الراتب طلبًا معلّقًا، وباقي الحقول مباشرة
+    const salKeys = sodOn(org, 'salary') ? SAL_KEYS.filter(k => Number(prevE[k] || 0) !== Number(patch[k] || 0)) : [];
+    const salReq = salKeys.length ? { id: 'sr' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), empId: f.id, name: f.name, patch: Object.fromEntries(salKeys.map(k => [k, patch[k]])), old: Object.fromEntries(salKeys.map(k => [k, Number(prevE[k] || 0)])), by: me.name, byId: me.id || '', at: new Date().toISOString() } : null;
+    if (salReq) salKeys.forEach(k => { patch[k] = Number(prevE[k] || 0); });
+    const chg = Object.keys(patch).filter(k => k !== 'iban' && String(prevE[k] ?? '') !== String(patch[k] ?? '')).map(k => k + ': ' + (prevE[k] ?? '—') + ' ← ' + (patch[k] ?? '—'))
+      .concat(salReq ? salKeys.map(k => k + ': ' + salReq.old[k] + ' ← ' + salReq.patch[k] + ' (بانتظار الاعتماد)') : []);
+    if (await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === f.id ? { ...x, ...patch } : x), ...(salReq ? { salaryReqs: [...(d.salaryReqs || []).filter(r => r.empId !== f.id), salReq] } : {}) }), {
       actionType: 'update', targetType: 'user_account', targetId: f.id,
-      title: 'حدّث راتب/بدلات موظف', details: f.name + ' · أساسي ' + money(patch.baseSalary)
-    });
+      title: 'حدّث راتب/بدلات موظف', details: f.name + ' · أساسي ' + money(patch.baseSalary) + (chg.length ? ' · التغييرات: ' + chg.join('، ') : ' · بلا تغيير')
+    }) === false) return;
     if (empReq) { const r = await requestIban(me, commitOrg, { ent: 'emp:' + f.id, name: f.name, iban: empOld }, empNew); setCompF(null); return say(r.ok ? 'حُفظ راتب ' + f.name + ' ✓ — وتغيير الآيبان أُرسل للاعتماد (يعتمده شخص آخر من المالية/الإدارة)' : (r.msg || 'تعذّر طلب الآيبان'), r.ok ? undefined : 'no'); }
+    if (salReq) { setCompF(null); return say('حُفظت بيانات ' + f.name + ' — وتعديل الراتب أُرسل للاعتماد (يعتمده مسؤول آخر) ✓'); }
     setCompF(null); say('حُفظ راتب ' + f.name + ' ✓');
   };
+  // v56.130: اعتماد/رفض طلب تعديل الراتب — من مسؤول غير مقدّم الطلب، وعلى القيم نفسها التي قُدّم عليها
+  const salDecide = async (r, ok) => {
+    if (!ROLES[me.role]?.admin) return say('اعتماد تعديل الراتب لمسؤول النظام', 'no');
+    if (r.byId ? r.byId === me.id : r.by === me.name) return say('لا تعتمد طلبًا قدّمته — يعتمده مسؤول آخر', 'no');
+    let stale = false;
+    if (await commitOrg(d => { const e = (d.employees || []).find(x => x.id === r.empId); const live = (d.salaryReqs || []).some(x => x.id === r.id);
+      stale = !live || !e || (ok && Object.keys(r.old).some(k => Number(e[k] || 0) !== Number(r.old[k])));
+      if (stale) return d;
+      return { ...d, salaryReqs: (d.salaryReqs || []).filter(x => x.id !== r.id), employees: ok ? d.employees.map(x => x.id === r.empId ? { ...x, ...r.patch } : x) : d.employees }; },
+      { actionType: 'update', targetType: 'user_account', targetId: r.empId, title: ok ? 'اعتمد تعديل راتب موظف' : 'رفض تعديل راتب موظف',
+        details: r.name + ' · ' + Object.keys(r.patch).map(k => k + ': ' + r.old[k] + ' ← ' + r.patch[k]).join('، ') + ' · قدّمه ' + r.by }) === false) return;
+    if (stale) return say('تغيّر الطلب أو راتب الموظف منذ تقديمه — لم يُطبَّق شيء؛ حدّث الشاشة', 'no');
+    say((ok ? 'اعتُمد تعديل راتب ' : 'رُفض تعديل راتب ') + r.name + ' ✓');
+  };
+  const salReqs = org.salaryReqs || [];
 
   return (
     <div className="grid" style={{ gap: 14 }}>
       <PayNatWarn rows={rows} org={org} gosiOn={gosiOn} month={month} />
+      {salReqs.length > 0 && ROLES[me.role]?.admin && <div className="card" data-sal-reqs style={{ borderColor: 'var(--amber)' }}>
+        <div className="card-t" style={{ marginBottom: 8 }}><ShieldCheck size={15} color="var(--brass)" />تعديلات رواتب بانتظار الاعتماد ({salReqs.length})</div>
+        <table className="tb"><thead><tr><th>الموظف</th><th>التغيير</th><th>قدّمه</th><th></th></tr></thead>
+          <tbody>{salReqs.map(r => <tr key={r.id}><td>{r.name}</td><td>{Object.keys(r.patch).map(k => <div key={k}>{SAL_AR[k] || k}: <span className="num">{money(r.old[k])}</span> ← <span className="num">{money(r.patch[k])}</span></div>)}</td><td>{r.by}</td>
+            <td className="row" style={{ gap: 6 }}>{(r.byId ? r.byId !== me.id : r.by !== me.name) ? <><button className="btn sm pri" data-sal-ok onClick={() => salDecide(r, true)}><Check size={13} />اعتماد</button><button className="btn sm gh" data-sal-no onClick={() => salDecide(r, false)}>رفض</button></> : <span className="hint">يعتمده مسؤول آخر</span>}</td></tr>)}</tbody></table>
+      </div>}
       {(() => { const R = ROLES[(me || {}).role] || {}; const U = lvUnpaidFor(ops, month, R.scope === 'all' || R.admin ? null : (myBranches || []).map(b => b.id)); return U.length > 0 && <div className="note" data-pay-unpaid style={{ borderColor: 'var(--amber)' }}>غياب بلا أجر في {month} (من التأخر عن المباشرة بعد استنفاد الرصيد) — راجعه وطبّق الخصم يدويًا إن انطبق، فلا خصم آلي: {U.map(x => x.employeeName + ' ' + x.daysInMonth + ' يوم هذا الشهر').join('، ')}</div>; })()}
       {/* شريط التطبيق — v9.5 */}
       <div className="abar">
@@ -750,7 +788,7 @@ export function GosiCfgCard({ org, commitOrg, say }) {
   });
   // v11.0 — حفظ إعداد التأمينات الاجتماعية
   const saveGosi = async () => {
-    await commitOrg(d => ({ ...d, gosiCfg: {
+    if (await commitOrg(d => ({ ...d, gosiCfg: {
       enabled: !!gosiD.enabled,
       empRate: Number(gosiD.saudiOldEmp) || 0, erRate: Number(gosiD.saudiOldEr) || 0,
       saudiOldEmp: Number(gosiD.saudiOldEmp) || 0, saudiOldEr: Number(gosiD.saudiOldEr) || 0,
@@ -761,7 +799,7 @@ export function GosiCfgCard({ org, commitOrg, say }) {
       actionType: 'update', targetType: 'year_end', targetId: 'gosi',
       title: gosiD.enabled ? 'فعّل/حدّث التأمينات الاجتماعية' : 'أوقف التأمينات الاجتماعية',
       details: gosiD.enabled ? ('سعودي قديم ' + gosiD.saudiOldEr + '% · جديد ' + gosiD.saudiNewEr + '% · غير سعودي ' + gosiD.nonSaudiEr + '%') : 'موقوفة'
-    });
+    }) === false) return;
     say(gosiD.enabled ? 'حُفظ إعداد التأمينات — تُحتسب لكل موظف مشمول ✓' : 'أُوقفت التأمينات');
   };
   return (

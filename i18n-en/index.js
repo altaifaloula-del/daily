@@ -77,8 +77,10 @@ import * as P68 from './b64-maint-layout.js';   // v56.124 ترتيب «صيان
 parts.push(P68);
 import * as P69 from './b65-swipe.js';   // v56.125 السحب للتفعيل/الإلغاء
 parts.push(P69);
-import * as P70 from './b66-qr-task.js';   // شكوى العميل ← مهمة موظف
+import * as P70 from './b66-ui-motion.js';   // v56.132 حركات الواجهة (كان v56.125)
 parts.push(P70);
+import * as P71 from './b67-qr-task.js';   // الربط بين الأنظمة: شكوى ← مهمة، ومؤشرات الأداء من البيانات
+parts.push(P71);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

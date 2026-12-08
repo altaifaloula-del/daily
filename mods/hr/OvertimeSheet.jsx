@@ -36,7 +36,7 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
   const dirty = rows.some(r => !r.isPosted ? r.hours > 0 : (Math.abs(r.hours - r.postedH) > 0.001 || Math.abs(r.amount - r.postedAmt) > 0.005));
   const brName = (id) => ((org.branches || []).find(b => b.id === id) || {}).name || '';
   const setBasis = async (v) => {
-    await commitOrg(d => ({ ...d, hrPolicies: { ...defaultHrPolicies(), ...(d.hrPolicies || {}), otBasis: v } }), { actionType: 'update', targetType: 'hr_policy', targetId: 'overtimeBasis', need: 'edit', title: 'عدّل أساس احتساب الإضافي', details: v === 'basic' ? 'الأساسي فقط' : 'الأجر الفعلي' });
+    if (await commitOrg(d => ({ ...d, hrPolicies: { ...defaultHrPolicies(), ...(d.hrPolicies || {}), otBasis: v } }), { actionType: 'update', targetType: 'hr_policy', targetId: 'overtimeBasis', need: 'edit', title: 'عدّل أساس احتساب الإضافي', details: v === 'basic' ? 'الأساسي فقط' : 'الأجر الفعلي' }) === false) return;
   };
   const post = async () => {
     if (!canPost) return say('اعتماد الإضافي صلاحية الإدارة/المحاسبة', 'no');

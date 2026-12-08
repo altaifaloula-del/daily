@@ -1476,6 +1476,30 @@ html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @keyframes mzt{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
 @media(max-width:900px){.mz-toast{inset-inline:12px;max-width:none;bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
 @media (prefers-reduced-motion: reduce){.mz-toast{animation:none}}
+/* v56.132 «حركات الواجهة» (org.uiCfg.motion، معطّل افتراضيًا): كل ما يلي لا يعمل إلا تحت .mz-motion أو بعناصر لا تُرسم والمفتاح مطفأ.
+   مدة 150–250ms، بلا توهج ولا ارتداد ولا عدّاد أرقام؛ الحالة بالنص والرمز لا باللون وحده؛ تتوقف مع «تقليل الحركة» ولا تُطبع. */
+.mz-toast.mz-ms{cursor:default;align-items:center;animation-duration:.2s}
+.mz-toast.mz-ms.busy{border-color:color-mix(in srgb,var(--brass) 55%,var(--line))}
+.mz-toast.mz-ms.busy .mz-toast-i{background:var(--brass)}
+.mz-ms-tx{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.mz-ms-st{font-weight:700}
+.mz-ms-wh{font-size:11.5px;color:var(--dim)}
+.mz-ms-wh.local{color:var(--amber)}
+.mz-ms-x{flex-shrink:0;min-width:32px;min-height:32px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-size:18px;line-height:1;cursor:pointer}
+.mz-ms-x:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.mz-motion .estep{transition:border-color .18s ease,background-color .18s ease}
+.mz-motion .estep-n{transition:background-color .18s ease,border-color .18s ease,color .18s ease}
+.mz-motion .estep.cur{border-color:var(--brass);border-width:2px;padding:7px 9px}
+.mz-motion .estep.cur .estep-t{text-decoration:underline;text-underline-offset:4px}
+.mz-motion .estep:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.mz-skel-bar{display:inline-block;height:10px;border-radius:5px;background:color-mix(in srgb,var(--txt) 12%,transparent);vertical-align:middle;animation:mzsk 1.2s ease-in-out infinite alternate}
+@keyframes mzsk{from{opacity:.55}to{opacity:1}}
+.mz-skel-tag{font-size:11.5px;color:var(--dim)}
+.mz-flerr{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px;font-size:12.5px;border-inline-start:3px solid var(--rose)}
+.mz-flerr b{color:var(--rose)}
+.mz-flerr span{flex:1 1 260px;color:var(--txt)}
+@media (prefers-reduced-motion: reduce){.mz-toast.mz-ms{animation:none}.mz-skel-bar{animation:none;opacity:.8}.mz-motion .estep,.mz-motion .estep-n{transition:none}}
+@media print{.mz-toast,.mz-skel-wrap,.mz-flerr{display:none!important}.mz-skel-bar{animation:none}}
 
 /* v37.2 — تباين النص في الوضع النهاري: ألوان قديمة مكتوبة مباشرة في الشاشات (فاتحة صُممت للخلفية الداكنة) تُستبدل كلون نص بنظيرها الداكن المقروء على الأبيض */
 .rms.thm-mizan.mode-light [style^="color: rgb(224, 164, 88)"],.rms.thm-mizan.mode-light [style*="; color: rgb(224, 164, 88)"]{color:#8F5E0E !important}

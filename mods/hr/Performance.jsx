@@ -30,8 +30,8 @@ export function Performance({ org, ops, me, myBranches, commit, commitOrg, say }
     const sum = (Number(w.attendance) || 0) + (Number(w.quality) || 0) + (Number(w.tasks) || 0) + (Number(w.discipline) || 0);
     if (wf.scoreWeightsEnabled && sum !== 100) return say('مجموع الأوزان يجب أن يساوي 100 (الحالي ' + sum + ')', 'no');
     const patch = { scoreWeightsEnabled: !!wf.scoreWeightsEnabled, scoreWeights: { attendance: Number(w.attendance) || 0, quality: Number(w.quality) || 0, tasks: Number(w.tasks) || 0, discipline: Number(w.discipline) || 0 }, disciplineBase: Number(wf.disciplineBase) || 0, disciplinePointValue: Number(wf.disciplinePointValue) || 0 };
-    await commitOrg(d => ({ ...d, hrPolicies: { ...defaultHrPolicies(), ...(d.hrPolicies || {}), ...patch } }),
-      { actionType: 'update', targetType: 'settings', targetId: 'hrPolicies', title: 'ضبط أوزان درجة الأداء', details: (patch.scoreWeightsEnabled ? 'مفعَّلة' : 'مُعطَّلة') + ' — حضور ' + patch.scoreWeights.attendance + ' / جودة ' + patch.scoreWeights.quality + ' / مهام ' + patch.scoreWeights.tasks + ' / انضباط ' + patch.scoreWeights.discipline });
+    if (await commitOrg(d => ({ ...d, hrPolicies: { ...defaultHrPolicies(), ...(d.hrPolicies || {}), ...patch } }),
+      { actionType: 'update', targetType: 'settings', targetId: 'hrPolicies', title: 'ضبط أوزان درجة الأداء', details: (patch.scoreWeightsEnabled ? 'مفعَّلة' : 'مُعطَّلة') + ' — حضور ' + patch.scoreWeights.attendance + ' / جودة ' + patch.scoreWeights.quality + ' / مهام ' + patch.scoreWeights.tasks + ' / انضباط ' + patch.scoreWeights.discipline }) === false) return;
     say('حُفظت أوزان الدرجة ✓');
   };
   const [showW, setShowW] = useState(false);
@@ -45,16 +45,16 @@ export function Performance({ org, ops, me, myBranches, commit, commitOrg, say }
     const emp = emps.find(e => e.id === rvEmp);
     if (!emp || !branch) return say('اختر الموظف', 'no');
     const rec = { id: existing ? existing.id : uid('qr'), branchId: branch.id, employeeId: emp.id, employeeName: emp.name, ym, workQuality: Number(rvF.workQuality), customerService: Number(rvF.customerService), teamwork: Number(rvF.teamwork), note: rvF.note || '', reviewedBy: me.id, reviewedByName: me.name, reviewedAt: nowISO() };
-    await commit(d => ({ ...d, qualityReviews: existing ? (d.qualityReviews || []).map(r => r.id === rec.id ? rec : r) : [rec, ...(d.qualityReviews || [])] }),
-      { actionType: existing ? 'update' : 'create', targetType: 'quality_review', targetId: rec.id, branchName: branch.name, title: 'تقييم المدير الشهري', details: emp.name + ' — ' + ym + ' (' + rec.workQuality + '/' + rec.customerService + '/' + rec.teamwork + ')' });
+    if (await commit(d => ({ ...d, qualityReviews: existing ? (d.qualityReviews || []).map(r => r.id === rec.id ? rec : r) : [rec, ...(d.qualityReviews || [])] }),
+      { actionType: existing ? 'update' : 'create', targetType: 'quality_review', targetId: rec.id, branchName: branch.name, title: 'تقييم المدير الشهري', details: emp.name + ' — ' + ym + ' (' + rec.workQuality + '/' + rec.customerService + '/' + rec.teamwork + ')' }) === false) return;
     say('حُفظ التقييم ✓');
   };
   const monthReviews = (ops.qualityReviews || []).filter(r => r.ym === ym && branch && r.branchId === branch.id);
   // v26.1 — حذف تقييم شهري
   const delReview = async (r) => {
     if (!window.confirm('حذف تقييم «' + r.employeeName + '» لشهر ' + r.ym + '؟ سيُستبعد محور الجودة من درجته.')) return;
-    await commit(d => ({ ...d, qualityReviews: (d.qualityReviews || []).filter(x => x.id !== r.id) }),
-      { actionType: 'delete', targetType: 'quality_review', targetId: r.id, branchName: r.branchName || (branch ? branch.name : ''), title: 'حذف تقييم المدير الشهري', details: r.employeeName + ' — ' + r.ym });
+    if (await commit(d => ({ ...d, qualityReviews: (d.qualityReviews || []).filter(x => x.id !== r.id) }),
+      { actionType: 'delete', targetType: 'quality_review', targetId: r.id, branchName: r.branchName || (branch ? branch.name : ''), title: 'حذف تقييم المدير الشهري', details: r.employeeName + ' — ' + r.ym }) === false) return;
     say('حُذف التقييم');
   };
   const RATE = [1, 2, 3, 4, 5];
@@ -73,8 +73,8 @@ export function Performance({ org, ops, me, myBranches, commit, commitOrg, say }
   const saveTargets = async () => {
     if (!branch) return;
     const rec = { onTimePct: Number(tgF.onTimePct) || 0, taskPct: Number(tgF.taskPct) || 0, avgScore: Number(tgF.avgScore) || 0 };
-    await commitOrg(d => ({ ...d, kpiTargets: { ...(d.kpiTargets || {}), [branch.id]: rec } }),
-      { actionType: 'update', targetType: 'settings', targetId: 'kpiTargets:' + branch.id, branchName: branch.name, title: 'ضبط أهداف KPI للفرع', details: branch.name + ' — حضور ' + rec.onTimePct + '% / مهام ' + rec.taskPct + '% / درجة ' + rec.avgScore });
+    if (await commitOrg(d => ({ ...d, kpiTargets: { ...(d.kpiTargets || {}), [branch.id]: rec } }),
+      { actionType: 'update', targetType: 'settings', targetId: 'kpiTargets:' + branch.id, branchName: branch.name, title: 'ضبط أهداف KPI للفرع', details: branch.name + ' — حضور ' + rec.onTimePct + '% / مهام ' + rec.taskPct + '% / درجة ' + rec.avgScore }) === false) return;
     say('حُفظت أهداف الفرع ✓');
   };
   const branchActual = (() => {

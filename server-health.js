@@ -22,3 +22,14 @@ export function healthRedact(out, admin) {
   const { project, projectIdEnv, ...sa } = out.serviceAccount;   // eslint-disable-line no-unused-vars
   return { ...out, serviceAccount: sa };
 }
+
+/** v56.130 (S-06): /api/health/config — المجهول (أو غير مدير المنصة) يتلقى { ok } وحده بحالة 200 كما كانت، ولا تُشغَّل له أي فحوص خارجية
+ *  (ok هنا = المفتاحان مضبوطان على الخادم، بلا فحص صلاحيتهما). التفاصيل والفحوص (details) لمدير المنصة الموثّق وحده (isAdmin = healthAdmin).
+ *  أي خطأ في التحقق ⇒ مخرج المجهول. */
+export function mountHealthConfig(app, { rateLimit, isAdmin, configured, details }) {
+  app.get('/api/health/config', rateLimit({ windowMs: 3600000, max: 20 }), async (req, res) => {
+    let admin = false; try { admin = (await isAdmin(req)) === true; } catch { admin = false; }
+    if (!admin) return res.json({ ok: !!configured() });
+    try { res.json(await details(req, true)); } catch { res.status(500).json({ ok: false, error: 'تعذّر الفحص' }); }
+  });
+}

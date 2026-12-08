@@ -47,7 +47,7 @@ export function ActionsBoard({ org, ops, me, myBranches, commit, say }) {
     if (ok) setNt(null);
   };
   const reassign = async (a, assignee, due) => {
-    await commit(d => ({ ...d, actions: (d.actions || []).map(x => x.id !== a.id ? x : { ...x, assignee, ...(due ? { due } : {}) }) }), meta(a, 'عدّل مسؤول/موعد إجراء', (assignee || '—') + (due ? ' · ' + due : '')));
+    if (await commit(d => ({ ...d, actions: (d.actions || []).map(x => x.id !== a.id ? x : { ...x, assignee, ...(due ? { due } : {}) }) }), meta(a, 'عدّل مسؤول/موعد إجراء', (assignee || '—') + (due ? ' · ' + due : ''))) === false) return;
   };
 
   const cnt = (s) => all.filter(a => a.status === s).length;

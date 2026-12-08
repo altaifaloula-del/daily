@@ -21,19 +21,19 @@ export function DocsCenter({ org, ops, me, myBranches, commitOrg, say }) {
   const stCls = { expired: 'b-rose', soon: 'b-amber', valid: 'b-mint', perm: 'b-dim' };
   const stTx = (d) => { const s = stOf(d); return s === 'expired' ? 'منتهية منذ ' + Math.abs(d.dl) + ' يومًا' : s === 'soon' ? 'تنتهي خلال ' + d.dl + ' يومًا' : s === 'valid' ? 'سارية (' + d.dl + ' يومًا)' : 'دائمة'; };
 
-  const saveCfg = async () => { await commitOrg(d => ({ ...d, docCfg: { remindDays: Number(remD) || 45 } }), { actionType: 'update', targetType: 'year_end', targetId: 'doccfg', title: 'حدّث مهلة تنبيه الوثائق', details: (Number(remD) || 45) + ' يومًا' }); say('حُفظت مهلة التنبيه ✓'); };
+  const saveCfg = async () => { if (await commitOrg(d => ({ ...d, docCfg: { remindDays: Number(remD) || 45 } }), { actionType: 'update', targetType: 'year_end', targetId: 'doccfg', title: 'حدّث مهلة تنبيه الوثائق', details: (Number(remD) || 45) + ' يومًا' }) === false) return; say('حُفظت مهلة التنبيه ✓'); };
   const save = async () => {
     if (!f.type) return say('اختر نوع الوثيقة', 'no');
     const rec = { id: f.id || uid('doc'), type: f.type, number: (f.number || '').trim(), branchId: f.branchId || '', issueDate: f.issueDate || '', expiryDate: f.expiryDate || '', notes: (f.notes || '').trim(),
       ...(f.type === 'lease' ? { landlord: (f.landlord || '').trim(), rent: Number(f.rent) || 0, payEvery: f.payEvery || '', firstPay: f.firstPay || '', noticeDays: Number(f.noticeDays) || 0 } : {}) };
     if (f.type === 'lease' && (Number(f.rent) > 0) !== !!(f.payEvery && f.firstPay)) return say('لجدولة دفعات الإيجار أكمل: قيمة الدفعة والدورية وتاريخ أول دفعة', 'no');
-    await commitOrg(d => ({ ...d, documents: f.id ? (d.documents || []).map(x => x.id === f.id ? rec : x) : [...(d.documents || []), rec] }), {
+    if (await commitOrg(d => ({ ...d, documents: f.id ? (d.documents || []).map(x => x.id === f.id ? rec : x) : [...(d.documents || []), rec] }), {
       actionType: f.id ? 'update' : 'create', targetType: 'official_doc', targetId: rec.id, title: f.id ? 'عدّل وثيقة' : 'أضاف وثيقة', details: DOC_LABEL(rec.type) + (rec.number ? ' · ' + rec.number : '')
-    });
+    }) === false) return;
     setF(null); say('حُفظت الوثيقة ✓');
   };
   const del = async (id) => {
-    await commitOrg(d => ({ ...d, documents: (d.documents || []).filter(x => x.id !== id) }), { actionType: 'delete', targetType: 'official_doc', targetId: id, title: 'حذف وثيقة', details: id });
+    if (await commitOrg(d => ({ ...d, documents: (d.documents || []).filter(x => x.id !== id) }), { actionType: 'delete', targetType: 'official_doc', targetId: id, title: 'حذف وثيقة', details: id }) === false) return;
     say('حُذفت الوثيقة');
   };
 

@@ -53,7 +53,7 @@ export function Rfq({ org, ops, me, commit, say, shell, pulse }) {
   };
   const cancel = async () => {
     const why = (window.prompt('سبب إلغاء ' + cur.no + ':') || '').trim(); if (!why) return;
-    await commit(d => ({ ...d, rfqs: (d.rfqs || []).map(x => x.id === cur.id ? { ...x, status: 'cancelled', cancelReason: why, cancelledBy: me.name, cancelledAt: nowISO() } : x) }), { actionType: 'update', targetType: 'rfq', targetId: cur.id, title: 'ألغى طلب عروض أسعار', details: cur.no + ' · ' + why });
+    if (await commit(d => ({ ...d, rfqs: (d.rfqs || []).map(x => x.id === cur.id ? { ...x, status: 'cancelled', cancelReason: why, cancelledBy: me.name, cancelledAt: nowISO() } : x) }), { actionType: 'update', targetType: 'rfq', targetId: cur.id, title: 'ألغى طلب عروض أسعار', details: cur.no + ' · ' + why }) === false) return;
   };
 
   const C = cur ? rfqCompare(org, ops, cur) : null;

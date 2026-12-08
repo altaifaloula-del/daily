@@ -43,7 +43,7 @@ export function Scorecard({ org, ops, me, scoped, commitOrg, say, setTab }) {
   const withTarget = rows.filter(r => r.target != null);
   const achieved = withTarget.filter(r => r.st.s === 'ok').length;
 
-  const save = async () => { await commitOrg(d => ({ ...d, scorecard: { targets: tg, enabled } }), { actionType: 'update', targetType: 'tax_settings', targetId: 'scorecard', title: 'حفظ لوحة الأهداف', details: withTarget.length + ' هدف' }); say('حُفظت اللوحة ✓'); };
+  const save = async () => { if (await commitOrg(d => ({ ...d, scorecard: { targets: tg, enabled } }), { actionType: 'update', targetType: 'tax_settings', targetId: 'scorecard', title: 'حفظ لوحة الأهداف', details: withTarget.length + ' هدف' }) === false) return; say('حُفظت اللوحة ✓'); };
   const toggleKpi = (k) => setEnabled(e => e.includes(k) ? e.filter(x => x !== k) : [...e, k]);
   const exportSC = () => { try { const head = ['المؤشر', 'القيمة الحالية', 'الهدف', 'الحالة']; const body = rows.map(r => [r.kpi.ar, r.kpi.unit === 'pct' ? r2(r.actual) : r.actual, r.target == null ? '' : r.target, r.st.ar]); const blob = makeXlsx([{ name: 'لوحة الأهداف ' + month, rows: [head, ...body] }]); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'لوحة_الأهداف_' + month + '.xlsx'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 1500); say('نُزّلت اللوحة (Excel) ✓'); } catch (e) { say('تعذّر توليد Excel', 'no'); } };
 
