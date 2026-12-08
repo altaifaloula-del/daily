@@ -7,8 +7,8 @@ const root = new URL('..', import.meta.url).pathname;
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const files = ['App.jsx', ...walk(path.join(root, 'mods')).map(f => path.relative(root, f))]
   .filter(f => f.endsWith('.jsx') && !f.startsWith('mods/pos/'));
-// استثناءات مقصودة: نسخة الاحتياط نُزّلت فعلًا قبل الحفظ (الرسالة صادقة)، وإعادة القفل داخل finally بلا رسالة نجاح.
-const ALLOW = [['mods/admin/SystemPanel.jsx', 'backupMeta'], ['mods/acct/MizanMerge.jsx', 'lockedThrough: prevLock']];
+// استثناء مقصود: نسخة الاحتياط نُزّلت فعلًا قبل الحفظ (الرسالة صادقة).
+const ALLOW = [['mods/admin/SystemPanel.jsx', 'backupMeta']];   // v56.128: إعادة القفل في دمج ميزان صارت تفحص نتيجتها
 test('لا حفظ في بداية سطر يُتجاهل ناتجه (خارج نقطة البيع والاستثناءات الموثّقة)', () => {
   const bad = [];
   for (const f of files) {
@@ -38,7 +38,7 @@ test('أمثلة محددة: الصرف من الخزينة والسُّلف و�
 test('نقطة البيع لم تُمس في هذا الإصدار', () => {
   for (const f of walk(path.join(root, 'mods/pos'))) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /v56\.127/, f);
 });
-test('الإصدار v56.127 في App.jsx وpackage.json معًا', () => {
-  assert.match(fs.readFileSync(path.join(root, 'App.jsx'), 'utf8'), /const APP_VER = 'v56\.127';/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version, '56.127.0');
+test('الإصدار v56.127 أو أحدث في App.jsx وpackage.json معًا', () => {
+  const m = fs.readFileSync(path.join(root, 'App.jsx'), 'utf8').match(/const APP_VER = 'v56\.(\d+)';/); assert.ok(m && +m[1] >= 127);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version, `56.${m[1]}.0`);
 });

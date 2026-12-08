@@ -27,6 +27,7 @@ import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «وا
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { supBalOn, supBalOf, buildPartners, printPartnerStatement, fiLive } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (org.purchaseCfg.supBal، معطّلة افتراضيًا)
 import { SupBalCard } from './SupBalCard.jsx';
+import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.128 فصل المهام
 const CashVouchersLazy = React.lazy(() => import('../acct/CashVouchers.jsx').then(m => ({ default: m.CashVouchers })));   // v56.95 نافذة سند الصرف القائمة نفسها — تُحمَّل عند طلبها فقط
 
 export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, setTab: goTab, billOnly, shell, pulse }) {
@@ -610,6 +611,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const payOf = (f, gross, grossSar, fxR, date, supplierId) => {
     if (!f.pm || !PM_AR[f.pm]) return { err: 'اختر طريقة الدفع: آجل أو نقدًا أو تحويل بنكي أو شيك' };
     if (f.pm === 'credit') return { pm: 'credit', payments: [], paidAmount: 0 };
+    if (sodOn(org, 'supPay')) return { err: 'فصل المهام مفعّل: سجّل الفاتورة «آجل» ويسددها مستخدم آخر' };   // v56.128
     const wb = supplierId ? whtPayBlock(org, supplierId) : ''; if (wb) return { err: wb + ' — سجّل الفاتورة آجلة' };   // v56.47 (E7)
     if (f.pm === 'cheque' && !String(f.payRef || '').trim()) return { err: 'أدخل رقم الشيك' };
     const fc = f.payAmt === '' || f.payAmt == null ? gross : Number(f.payAmt) || 0;
@@ -930,6 +932,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
 
   const settle = async () => {
     const inv = pay;
+    if (sodOn(org, 'supPay') && inv.by && inv.by === me.name) return say('فصل المهام مفعّل: لا تسدد فاتورة أنشأتها — يسددها مستخدم آخر', 'no');   // v56.128
     const wb = whtPayBlock(org, inv.supplierId); if (wb) return say(wb, 'no');   // v56.47 (E7): لا سداد مركزي ولا لمشتريات الوردية لمورد غير مقيم — لا توجيه صامت
     if (inv.source !== 'closing') { const lb = invLegacyBlockMsg(inv); if (lb) return say(lb, 'no'); }   // v56.67 (قرار المجلس): فاتورة متأثرة بخلل السداد القديم لا تُسدَّد قبل تصحيح معتمد
     // v8.1: فاتورة مشتقة من وردية → السداد يُسجل في سجل مستقل وقيده (ذمم/بنك) يتولد تلقائياً

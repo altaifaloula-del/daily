@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Upload, Check, BarChart3, AlertTriangle, Trash2, ClipboardCheck, FileText, TrendingUp, Landmark, Scale, Lock } from 'lucide-react';
 import { MZ_FIXED, MZ_KIND_AR, MZ_SUGGEST, ROLES, lockedThru, mizanPlan, money, mzNewCode, mzR2, nowISO, periodLocked, rolePost, sum, uid } from '../../App.jsx';
-import { finImmutOn, fiCanVoid, fiVoidApply, FI_ROLE_MSG, fiAddNew, fiRecMsg } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي يُلغى ولا يُحذف
+import { finImmutOn, fiCanVoid, fiVoidApply, FI_ROLE_MSG, fiAddNew, fiRecMsg, invPaidSum, fiVoided } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي يُلغى ولا يُحذف
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
@@ -46,6 +46,7 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
     if (tmpUnlock && !unlockWhy.trim()) return say('اكتب سبب الفتح المؤقت — إلزامي للتوثيق', 'no');
     if (plan.missing.length) return say('حسابات مربوطة بأكواد غير موجودة: ' + plan.missing.join('، '), 'no');
     if (plan.noSup) return say('سجلات بلا مورد مطابق — راجع الحزمة', 'no');
+    if ((plan.unbalanced || []).length) return say('قيود غير متوازنة في الحزمة (المدين ≠ الدائن): ' + plan.unbalanced.slice(0, 10).join('، ') + (plan.unbalanced.length > 10 ? ' …' : '') + ' — صحّح الحزمة أولًا', 'no');   // v56.128
     setBusy(true);
     try {
       const rec = { batch: pkg.batch, at: nowISO(), by: me?.name || '', counts: { suppliers: plan.newSups.length, accounts: plan.newAccs.length, invoices: plan.invoices.length, payments: plan.payments.length, journals: plan.journals.length }, map };
@@ -70,13 +71,20 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
     } finally {
       // v28.3: إعادة القفل كما كان دائمًا — نجح الدمج أو فشل
       if (tmpUnlock && prevLock) {
-        await commitOrg(d => { const pl = d.periodLocks || {}; return { ...d, periodLocks: { ...pl, lockedThrough: prevLock, log: [{ id: uid('pl'), at: nowISO(), by: me?.name || '', action: 'lock', month: prevLock, reason: 'إعادة القفل تلقائيًا بعد دمج ميزان' }, ...(pl.log || [])].slice(0, 60) } }; },
+        const okRl = await commitOrg(d => { const pl = d.periodLocks || {}; return { ...d, periodLocks: { ...pl, lockedThrough: prevLock, log: [{ id: uid('pl'), at: nowISO(), by: me?.name || '', action: 'lock', month: prevLock, reason: 'إعادة القفل تلقائيًا بعد دمج ميزان' }, ...(pl.log || [])].slice(0, 60) } }; },
           { actionType: 'update', targetType: 'period_lock', targetId: 'periodLocks', need: 'edit', title: 'إعادة قفل الفترات بعد دمج ميزان', details: 'حتى ' + prevLock });
+        // v56.128: فشل إعادة القفل يترك كل الفترات مفتوحة — تنبيه صريح لا يُستبدل
+        if (okRl === false) say('⚠ تعذّرت إعادة قفل الفترات حتى ' + prevLock + ' — الفترات مفتوحة الآن؛ أعد القفل يدويًا من المحاسبة ← الإقفال فورًا', 'no');
       }
       setBusy(false);
     }
   };
   const undo = async (batch) => {
+    // v56.128 (قرار المالك): إلغاء الدفعة لمسؤول النظام فقط، ويُمنع إن سُدِّد شيء من فواتيرها من داخل المنصة
+    if (!canUnlock) return say('إلغاء دفعة ميزان لمسؤول النظام فقط', 'no');
+    const paidIn = (ops.invoices || []).filter(x => x.mizanBatch === batch && invPaidSum(x) > 0).length
+      + (ops.closingInvPays || []).filter(p => p.mizanBatch !== batch && !fiVoided(p) && (p.alloc || []).some(a => String(a[0] || '').startsWith('mz-') && (ops.invoices || []).some(i => i.id === a[0] && i.mizanBatch === batch))).length;
+    if (paidIn) return say('لا يُلغى: ' + paidIn + ' سداد مسجَّل من المنصة على فواتير هذه الدفعة — ألغِ السداد أولًا', 'no');
     // v28.3: الإلغاء يحذف قيودًا — يحترم الإقفال الشهري (يُفتح من المحاسبة ← الإقفال عند الحاجة)
     const bDates = [...(ops.invoices || []), ...(ops.closingInvPays || []), ...(ops.journalManual || [])].filter(x => x.mizanBatch === batch).map(x => x.date);
     const lk = [...new Set(bDates.filter(d => periodLocked(org, d)).map(d => d.slice(0, 7)))].sort();
@@ -169,7 +177,7 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
           <table className="tb"><thead><tr><th>الدفعة</th><th>التاريخ</th><th>بواسطة</th><th>فواتير</th><th>سدادات</th><th>قيود</th><th></th></tr></thead>
             <tbody>{live.map(b => (
               <tr key={b.batch}><td>{b.batch}</td><td>{(b.at || '').slice(0, 10)}</td><td>{b.by}</td><td className="n">{b.counts?.invoices}</td><td className="n">{b.counts?.payments}</td><td className="n">{b.counts?.journals}</td>
-                <td><button className={'btn sm ' + (confirmUndo === b.batch ? 'pri' : 'gh')} onClick={() => undo(b.batch)}><Trash2 size={13} />{confirmUndo === b.batch ? 'تأكيد الإلغاء' : 'إلغاء الدفعة'}</button></td></tr>))}</tbody></table>
+                <td>{canUnlock && <button className={'btn sm ' + (confirmUndo === b.batch ? 'pri' : 'gh')} onClick={() => undo(b.batch)}><Trash2 size={13} />{confirmUndo === b.batch ? 'تأكيد الإلغاء' : 'إلغاء الدفعة'}</button>}</td></tr>))}</tbody></table>
           {(() => { const lm = live[live.length - 1].map || {}; const banks = [['519192', '111104'], ['534779', '111105'], ['534886', '111106']];
             return <div style={{ marginTop: 10 }}><div className="lbl">أرصدة البنوك المربوطة الآن (كل الحركات في المنصة)</div>
               <table className="tb"><thead><tr><th>حساب الراجحي</th><th>الحساب في الدليل</th><th style={{ textAlign: 'end' }}>الرصيد الدفتري الآن</th></tr></thead>

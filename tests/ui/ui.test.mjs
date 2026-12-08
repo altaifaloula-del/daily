@@ -9424,3 +9424,45 @@ test('v56.127 إضافة جهة اتصال: فشل الحفظ لا يُعلن ا
   assert.equal(await p.evaluate(() => (window.curOrg.partners || []).filter(x => x.name === 'جهة فشل الحفظ').length), 1, 'مرة واحدة');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* ══════ v56.128 — الرقابة الصارمة (قرارات المالك 2026-12-08) ══════ */
+test('v56.128 فصل المهام: البطاقة لمسؤول النظام مطفأة افتراضيًا، والتفعيل بسجل تدقيق', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/SystemPanel/admin');
+  const c = p.locator('[data-sod-card]'); assert.equal(await c.count(), 1);
+  assert.equal(await p.locator('[data-sod="supPay"]').isChecked(), false); assert.equal(await p.locator('[data-sod="payroll"]').isChecked(), false);
+  await p.locator('[data-sod="supPay"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.sodCtl.supPay), true);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.deepEqual([lg.targetType, lg.targetId, lg.details], ['system_settings', 'sodCtl.supPay', 'مُطفأ ← مُفعّل']);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.128 فصل المهام — سداد الموردين: مطفأً كما كان؛ مفعّلًا لا يسدد منشئ الفاتورة، ويسددها غيره', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const inv = (id, no, by) => ({ id, supplierId: 's1', supplierName: 'مورد', invoiceNo: no, amount: 1000, date: '2026-01-05', dueDate: '2026-01-05', paidAmount: 0, branchId: 'b1', by, lines: [{ itemId: 'i1', qty: 1, price: 1000, net: 1000 }] });
+  await p.evaluate(([a, b]) => { window.setOrg(g => ({ ...g, taxCfg: { enabled: false }, sodCtl: { supPay: true } })); window.setOps(o => ({ ...o, cashVouchers: [], invoices: [a, b] })); }, [inv('sx1', 'SOD-1', 'مجاهد'), inv('sx2', 'SOD-2', 'منى')]);
+  await p.waitForTimeout(400);
+  await p.locator('tr', { hasText: 'SOD-1' }).first().locator('button', { hasText: 'سداد' }).click(); await p.waitForTimeout(200);
+  await p.locator('.modal button', { hasText: 'تسجيل السداد' }).click(); await p.waitForTimeout(400);
+  assert.match(await say(p), /فصل المهام مفعّل: لا تسدد فاتورة أنشأتها/);
+  assert.equal(await p.evaluate(() => (window.cur.invoices.find(i => i.id === 'sx1').payments || []).length), 0, 'لم يُسدَّد');
+  await p.keyboard.press('Escape').catch(() => {}); await p.locator('.modal button', { hasText: 'إلغاء' }).click().catch(() => {}); await p.waitForTimeout(200);
+  await p.locator('tr', { hasText: 'SOD-2' }).first().locator('button', { hasText: 'سداد' }).click(); await p.waitForTimeout(200);
+  await p.locator('.modal button', { hasText: 'تسجيل السداد' }).click(); await p.waitForTimeout(400);
+  assert.ok(await p.evaluate(() => (window.cur.invoices.find(i => i.id === 'sx2').payments || []).length > 0), 'فاتورة أنشأها غيره تُسدَّد');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.128 فصل المهام — الرواتب: مرحّل الاستحقاق لا يسجّل الصرف، ومستخدم آخر يسجّله؛ ومطفأً لا حقل جديد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll');
+  await p.locator('[data-pay-accrual]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && 'postedBy' in x).length), 0, 'مطفأً: لا حقل postedBy');
+  await p.evaluate(() => { window.setOps(o => ({ ...o, ledgerEntries: (o.ledgerEntries || []).filter(x => x.kind !== 'salary_accrual') })); window.setOrg(g => ({ ...g, sodCtl: { payroll: true } })); }); await p.waitForTimeout(300);
+  await p.locator('[data-pay-accrual]').click(); await p.waitForTimeout(300);
+  assert.ok(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual').every(x => x.postedBy === 'مجاهد')));
+  await p.locator('button', { hasText: 'تسجيل صرف الرواتب' }).click(); await p.waitForTimeout(400);
+  assert.match(await say(p), /فصل المهام مفعّل: رحّلت استحقاق هذا الشهر بنفسك/);
+  assert.equal(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout').length), 0, 'لا صرف');
+  await p.evaluate(() => window.as('fin')); await p.waitForTimeout(300); await settle(p);
+  await p.locator('button', { hasText: 'تسجيل صرف الرواتب' }).click(); await p.waitForTimeout(400);
+  assert.doesNotMatch(await say(p) || '', /فصل المهام/);
+  assert.ok(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout').length > 0), 'مستخدم آخر يسجّل الصرف');
+  assert.deepEqual(errs, []); await ctx.close();
+});
