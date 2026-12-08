@@ -340,6 +340,34 @@ test('v56.61 التسوية البنكية (BANK-H-04/07): كشف بترتيب �
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.126 كشف البنك: كشف يناير–يونيو والشهر ديسمبر ⇒ يُضبط الشهر برسالة، والصفر يُنبَّه عنه (لا ✓ كاذبة)، والشهر الفارغ برسالة، وPDF يُرفض', async () => {
+  const { buildEngine } = await import('../build-engine.mjs'); const E = await buildEngine();
+  const rows = [['التاريخ', 'الوصف', 'مدين', 'دائن', 'الرصيد']]; let bal = 10000;
+  for (let d = new Date(Date.UTC(2026, 0, 1)); d <= new Date(Date.UTC(2026, 5, 30)); d.setUTCDate(d.getUTCDate() + 1)) { const day = d.getUTCDate(), cr = day % 2 === 0 ? 1000 + day : '', dr = day % 7 === 0 ? 250 : ''; bal += (cr || 0) - (dr || 0);
+    rows.push([Math.round(d.getTime() / 86400000) + 25569, 'حركة ' + d.toISOString().slice(0, 10), dr, cr, bal]); }   // تاريخ Excel تسلسلي
+  const raw = await E.makeXlsx([{ name: 'كشف', rows }]); const buffer = Buffer.from(await (raw instanceof Blob ? raw.arrayBuffer() : raw));
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Accounting/admin/bank');
+  p.on('dialog', d => d.dismiss().catch(() => {}));
+  const month = p.locator('.card:has(#stfile) input[type="month"]'); await month.fill('2026-12');
+  await p.setInputFiles('#stfile', { name: 'st.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer }); await p.waitForTimeout(700);
+  assert.equal(await month.inputValue(), '2026-06', 'الشهر خارج الكشف ⇒ يُضبط على آخر شهر فيه');
+  assert.match(await p.evaluate(() => window.lastSay), /يغطي الكشف من 2026-01-02 إلى 2026-06-30؛ ضُبط شهر المطابقة على 2026-06/);
+  assert.equal(await p.locator('[data-st-notes]').count(), 0, 'لا سطور مرفوضة في هذا الملف');
+  await month.fill('2026-12'); await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-st-empty]').first().innerText(), /لا توجد حركات في الكشف لشهر 2026-12 — الكشف يغطي من 2026-01-02 إلى 2026-06-30/);
+  assert.doesNotMatch(await p.locator('#r').innerText(), /كل حركات الكشف تطابقت/, 'لا نجاح كاذب عند الصفر');
+  await p.click('button:has-text("مطابقة الشبكة")'); await p.waitForTimeout(400);
+  assert.ok(await p.locator('[data-st-empty]').count() >= 1); assert.doesNotMatch(await p.locator('#r').innerText(), /🎉 مطابقة كاملة|مطابق ✓/, 'لا «مطابقة كاملة» عند الصفر');
+  await month.fill('2026-03'); await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(400);
+  assert.match(await p.locator('#r').innerText(), /حركات الكشف — 2026-03\s*17/);
+  await month.fill(''); await p.click('button:has-text("مطابقة الشبكة")'); await p.waitForTimeout(300);
+  assert.match(await p.evaluate(() => window.lastSay), /اختر «شهر المطابقة» أولًا/);
+  await p.evaluate(() => { window.lastSay = ''; }); await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(300); assert.match(await p.evaluate(() => window.lastSay), /اختر «شهر المطابقة» أولًا/);
+  await p.setInputFiles('#stfile', { name: 'st.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n1 0 obj<<>>endobj') }); await p.waitForTimeout(400);
+  assert.match(await p.evaluate(() => window.lastSay), /ملف PDF لا يمكن قراءته/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v41.3 تصدير أي تقرير مطبوع: Excel وCSV من جداول التقرير نفسه في العارض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Inventory/admin/recipes');
   await p.click('button:has-text("بطاقة السعرات")'); await p.waitForTimeout(600);
