@@ -9493,3 +9493,38 @@ test('v56.118 (مطفأ): لا حقل تاريخ في نافذة السداد �
   await p.locator('[data-shv-act="pay"]').click(); await p.waitForTimeout(300); assert.ok(await p.locator('.modal').count() >= 1);
   assert.equal(await p.locator('.modal [data-paydate]').count(), 0); assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('شكوى العميل ← مهمة: مُطفأ افتراضيًا؛ عند التفعيل تُسند مهمة واحدة مع الضغط المزدوج، وتظهر حالتها، ولا زر للكاشير، وفشل الحفظ لا يُظهر نجاحًا', { timeout: 120000 }, async () => {
+  const run = async (vp, who, shot, opt = {}) => {
+    const ctx = await browser.newContext({ viewport: vp, ...(opt.ctx || {}) }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript((en) => { if (en) localStorage.setItem('rms8:lang', 'en');
+      window.__qrFb = [{ id: 'abc123xyz', branchId: 'b1', ratings: { quality: 2, taste: 1, temp: 2, size: 3, staff: 2, speed: 1, pro: 2, clean: 3, vibe: 3, comfort: 3 }, comment: 'تأخر الطلب', createdAt: Date.now() - 3600e3 }]; }, !!opt.en);
+    await p.goto(base + 'live/QrComplaints/' + who + (opt.dark ? '&dark' : '')); await p.waitForTimeout(600); await settle(p); await p.waitForSelector('.card');
+    return { p, ctx, errs, shot };
+  };
+  const on = (p) => p.evaluate(() => window.setOrg(g => ({ ...g, qrTasks: { on: true } }))).then(() => p.waitForTimeout(300));
+  const { p, ctx, errs } = await run({ width: 1200, height: 900 }, 'admin');
+  assert.equal(await p.locator('[data-qrtask-open]').count(), 0, 'مُطفأ ⇒ لا زر');
+  await p.click('[data-qrtask-switch]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-qrtask-open]').count(), 1, 'المفتاح يُظهر الزر');
+  await p.click('[data-qrtask-open]'); await p.click('[data-qrtask-save]'); await p.waitForTimeout(200);
+  assert.match(await p.evaluate(() => window.lastSay), /موظفًا نشطًا/);
+  assert.deepEqual(await p.locator('[data-qrtask-emp] option').evaluateAll(x => x.map(o => o.value)), ['', 'e1'], 'موظفو فرع الشكوى فقط');
+  await p.selectOption('[data-qrtask-emp]', 'e1');
+  await p.evaluate(() => { window.__cloudDown = true; window.lastSay = ''; }); await p.click('[data-qrtask-save]'); await p.waitForTimeout(300);
+  assert.notEqual(await p.evaluate(() => window.lastSay), 'أُسندت المهمة ✓', 'فشل الحفظ لا يُظهر نجاحًا'); assert.equal(await p.evaluate(() => (window.__qrUpd || []).length), 0);
+  await p.evaluate(() => { window.__cloudDown = false; }); if (process.env.QR_SHOTS) await p.screenshot({ path: process.env.QR_SHOTS + '/form-ar-desktop.png' });
+  await p.evaluate(() => { const b = document.querySelector('[data-qrtask-save]'); b.click(); b.click(); }); await p.waitForTimeout(500);
+  const T = await p.evaluate(() => window.cur.taskAssignments.filter(t => t.complaintId === 'abc123xyz'));
+  assert.equal(T.length, 1, 'ضغط مزدوج ⇒ مهمة واحدة'); assert.equal(T[0].employeeId, 'e1'); assert.ok(!JSON.stringify(T[0]).includes('تأخر الطلب'));
+  const U = await p.evaluate(() => window.__qrUpd); assert.equal(U.length, 1); assert.equal(U[0].status, 'in_progress');
+  assert.equal(await p.locator('[data-qrtask-open]').count(), 0); assert.match(await p.locator('[data-qrtask-list]').innerText(), /أحمد علي/);
+  if (process.env.QR_SHOTS) await p.screenshot({ path: process.env.QR_SHOTS + '/assigned-ar-desktop.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+  for (const who of ['cs', 'rm']) { const k = await run({ width: 900, height: 700 }, who); await on(k.p); assert.equal(await k.p.locator('[data-qrtask-open]').count(), 0, who); assert.equal(await k.p.locator('[data-qrtask-switch]').count(), 0, who); await k.ctx.close(); }
+  for (const o of [{ n: 'ar-mobile' }, { n: 'en-mobile-dark', en: true, dark: true }]) {
+    const k = await run({ width: 390, height: 844 }, 'admin', '', o); await on(k.p); await k.p.click('[data-qrtask-open]'); await k.p.waitForTimeout(900);
+    assert.ok(await k.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'لا تجاوز أفقي ' + o.n);
+    if (process.env.QR_SHOTS) await k.p.screenshot({ path: process.env.QR_SHOTS + '/form-' + o.n + '.png' }); assert.deepEqual(k.errs, []); await k.ctx.close();
+  }
+});
