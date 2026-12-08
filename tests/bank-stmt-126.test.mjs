@@ -40,8 +40,14 @@ test('تعرّف الأعمدة: «تاريخ القيمة» ليست مبلغً
   const m3 = E.detectStmtMap([['التاريخ', 'البيان', 'سحوبات', 'إيداعات']]); assert.deepEqual([m3.debit, m3.credit], [2, 3]);
   const m4 = E.detectStmtMap([['Date', 'Remarks', 'Debit', 'Credit']]); assert.deepEqual([m4.desc, m4.debit, m4.credit], [1, 2, 3]);
   // مراجعة المحاسب: Dr/Cr ومقبوضات/مدفوعات/Receipts/Payments غامضة الاتجاه ⇒ لا تُعرَّف تلقائيًا (والرصيد لا يُقرأ حركة أبدًا)
-  for (const h of ['Dr', 'Cr', 'مقبوضات', 'مدفوعات', 'Receipts', 'Payments']) { const mm = E.detectStmtMap([['Date', 'Amount', h]]); assert.deepEqual([mm.credit, mm.debit], [-1, -1], h); }
-  const bal = E.detectStmtMap([['Date', 'Description', 'Amount', 'Balance Cr/Dr']]); assert.deepEqual([bal.amount, bal.credit, bal.debit], [2, -1, -1], 'عمود الرصيد لا يصير إيداعًا/سحبًا');
+  // قرار المالك: Cr = دائن (إيداع) وDr = مدين (سحب) بالتطابق التام للخلية، ولا يُقرأ الرصيد أبدًا
+  const dc = E.detectStmtMap([['Date', 'Description', 'Dr', 'Cr', 'Balance']]); assert.deepEqual([dc.debit, dc.credit], [2, 3]);
+  const dc2 = E.detectStmtMap([['التاريخ', 'البيان', 'DR', 'CR']]); assert.deepEqual([dc2.debit, dc2.credit], [2, 3]);
+  const dc3 = E.detectStmtMap([['Date', 'Narration', 'Dr.', 'Cr.', 'Balance']]); assert.deepEqual([dc3.debit, dc3.credit], [2, 3], 'نقطة بعد الاختصار');
+  assert.equal(E.detectStmtMap([['Date', 'Amount', 'Dr/Cr']]).credit, -1, 'مؤشر اتجاه (Dr/Cr معًا) ليس عمود إيداع');
+  assert.equal(E.detectStmtMap([['Date', 'Amount', 'Dr/Cr']]).debit, -1);
+  for (const h of ['مقبوضات', 'مدفوعات', 'Receipts', 'Payments']) { const mm = E.detectStmtMap([['Date', 'Amount', h]]); assert.deepEqual([mm.credit, mm.debit], [-1, -1], h); }
+  const bal = E.detectStmtMap([['Date', 'Description', 'Amount', 'Balance Cr/Dr']]);   // وكذلك «Balance Cr» أدناه assert.deepEqual([bal.amount, bal.credit, bal.debit], [2, -1, -1], 'عمود الرصيد لا يصير إيداعًا/سحبًا');
   const bal2 = E.detectStmtMap([['Date', 'Description', 'Balance Cr', 'Debit', 'Credit']]); assert.deepEqual([bal2.debit, bal2.credit], [3, 4]);
   const vd = E.detectStmtMap([['التاريخ', 'تاريخ القيمة', 'البيان', 'مدين', 'دائن']]); assert.equal(vd.amount, -1, 'تاريخ القيمة بعد التاريخ لا يصير مبلغًا'); assert.deepEqual([vd.debit, vd.credit], [3, 4]);
   const vd2 = E.detectStmtMap([['التاريخ', 'تاريخ القيمة', 'المبلغ']]); assert.equal(vd2.amount, 2, 'عمود مبلغ واحد صحيح بعد تاريخ القيمة');

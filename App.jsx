@@ -1296,7 +1296,7 @@ const detectStmtMap = (grid) => {
     amount: ['مبلغ', 'المبلغ', 'قيمة', 'amount'],
     desc: ['وصف', 'بيان', 'البيان', 'تفاصيل', 'description', 'details', 'narration', 'narrative', 'particulars', 'remarks']
   };
-  kw.debit.push('سحوبات');   // v56.126: مرادف واضح الاتجاه فقط. «Dr/Cr» و«مقبوضات/مدفوعات/Receipts/Payments» غامضة بين منظور البنك والعميل — لا تُعتمد دون قرار المالك
+  kw.debit.push('سحوبات');   // v56.126: مرادف واضح الاتجاه. «مقبوضات/مدفوعات/Receipts/Payments» غامضة بين منظور البنك والعميل — لا تُعتمد دون قرار المالك (Dr/Cr اعتُمدتا بالتطابق التام أدناه)
   // v56.61 (BANK-H-06): مطابقة بالكلمة بعد التطبيع لا بجزء من النص — «Last Updated» ليس تاريخًا، و«Narrative» بيان.
   // التطبيع: حروف صغيرة، بلا تشكيل ولا تطويل، توحيد الألف والياء والتاء المربوطة، ونزع «ال/بال/وال/لل» والجمع («ات» و«s»)
   const hit = (cell, list) => { const ws = stHdrWords(cell); return list.some(k => { const kw = stHdrWords(k); return kw.length && ws.some((w, i) => kw.every((x, j) => ws[i + j] === x)); }); };
@@ -1308,6 +1308,10 @@ const detectStmtMap = (grid) => {
       // (عمود الدين/الإيداع قد يكون هو عمود المبلغ نفسه كما كان — يحفظ الأرقام السالبة في عمود السحب؛ المنع للتاريخ وحده)
       const isDate = hit(cell, kw.date);   // خلية تاريخ («تاريخ القيمة») لا تُسنَد لمبلغ/إيداع/سحب/وصف ولو طابقت كلمة «قيمة»
       Object.keys(kw).forEach(k => { if (m[k] < 0 && (k === 'date' || !isDate) && hit(cell, kw[k])) m[k] = ci; });
+      // v56.126 (قرار المالك 2026-12-08): ترويسة «Cr» وحدها = دائن (إيداع) و«Dr» وحدها = مدين (سحب)، كما «دائن/مدين». بالتطابق التام للخلية فقط،
+      // وأي خلية فيها balance/رصيد أو فيها Dr وCr معًا (مؤشر اتجاه) لا تُعرَّف، فلا يصير الرصيد حركة.
+      const cl = String(cell == null ? '' : cell).trim().toLowerCase().replace(/[.\s]/g, '');
+      if (!/balance|رصيد/.test(cl) && !Object.values(m).includes(ci)) { if (cl === 'cr' && m.credit < 0) m.credit = ci; else if (cl === 'dr' && m.debit < 0) m.debit = ci; }
     });
     if (m.date >= 0 && (m.credit >= 0 || m.amount >= 0)) return { ...m, start: r + 1 };
   }
