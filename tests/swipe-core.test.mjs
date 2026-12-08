@@ -15,6 +15,10 @@ test('الإلغاء بالسحب نحو بداية السطر فقط، والم
   assert.equal(swipeDecision(SWIPE_MIN, true, false), null);
   assert.equal(swipeDecision(-SWIPE_MIN, true, true), null);
 });
+test('السحب الرأسي أو القطري (|dy| ≥ |dx|) تمرير لا تبديل', () => {
+  assert.equal(swipeDecision(60, false, false, SWIPE_MIN, 60), null); assert.equal(swipeDecision(60, false, false, SWIPE_MIN, 80), null);
+  assert.equal(swipeDecision(60, false, false, SWIPE_MIN, 20), 'toggle');
+});
 test('قيم غير سليمة لا تُنتج قرارًا', () => {
   for (const v of [NaN, Infinity, undefined, null, '60']) assert.equal(swipeDecision(v, false, false), v === '60' ? null : null);
   assert.equal(swipeClamp(NaN, false, false), 0);

@@ -5,8 +5,9 @@ export const SWIPE_MIN = 48, SWIPE_MAX = 72, SWIPE_TAP = 6;
 
 /** dx = الإزاحة الفعلية بالبكسل (يمين موجب)، rtl = اتجاه الزر، on = الحالة الحالية.
  *  تُرجع 'toggle' عند بلوغ العتبة في الاتجاه الصحيح فقط، وإلا null. */
-export function swipeDecision(dx, on, rtl, min = SWIPE_MIN) {
-  if (!Number.isFinite(dx)) return null;
+export function swipeDecision(dx, on, rtl, min = SWIPE_MIN, dy = 0) {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
+  if (Math.abs(dy) >= Math.abs(dx)) return null;   // سحب رأسي/قطري = تمرير لا تبديل
   const ldx = rtl ? -dx : dx;                 // الإزاحة نحو نهاية السطر موجبة
   if (!on && ldx >= min) return 'toggle';
   if (on && ldx <= -min) return 'toggle';

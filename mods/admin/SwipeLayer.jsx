@@ -25,12 +25,12 @@ export function SwipeLayer({ enabled, children }) {
   const down = (e) => {
     if (!enabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const b = e.target.closest && e.target.closest('button[data-mtl-sw]'); if (!b || b.disabled) return;
-    st.current = { b, x: e.clientX, id: e.pointerId, on: b.getAttribute('data-mtl-sw') === 'on', rtl: getComputedStyle(b).direction === 'rtl', dx: 0 };
+    st.current = { b, x: e.clientX, y: e.clientY, dy: 0, id: e.pointerId, on: b.getAttribute('data-mtl-sw') === 'on', rtl: getComputedStyle(b).direction === 'rtl', dx: 0 };
     try { b.setPointerCapture(e.pointerId); } catch { /* */ }
   };
   const move = (e) => {
     const s = st.current; if (!s || e.pointerId !== s.id) return;
-    s.dx = e.clientX - s.x;
+    s.dx = e.clientX - s.x; s.dy = e.clientY - s.y;
     if (isDrag(s.dx)) s.b.style.setProperty('--sw-dx', swipeClamp(s.dx, s.on, s.rtl) + 'px');
   };
   const end = (e, cancel) => {
@@ -39,7 +39,7 @@ export function SwipeLayer({ enabled, children }) {
     try { s.b.releasePointerCapture(s.id); } catch { /* */ }
     if (isDrag(s.dx)) {
       swallow.current = true; setTimeout(() => { swallow.current = false; }, 0);   // لا نقرة تلي السحب
-      if (!cancel && swipeDecision(s.dx, s.on, s.rtl) === 'toggle') s.b.click();
+      if (!cancel && swipeDecision(s.dx, s.on, s.rtl, undefined, s.dy) === 'toggle') s.b.click();
     }
   };
   const clickCap = (e) => { if (swallow.current && e.target.closest && e.target.closest('button[data-mtl-sw]') && e.isTrusted) { e.preventDefault(); e.stopPropagation(); swallow.current = false; } };
