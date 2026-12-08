@@ -9466,3 +9466,33 @@ test('v56.128 فصل المهام — الرواتب: مرحّل الاستحق�
   assert.ok(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout').length > 0), 'مستخدم آخر يسجّل الصرف');
   assert.deepEqual(errs, []); await ctx.close();
 });
+test('v56.128 تعديل الراتب يتطلب شخصًا آخر: مطفأً يُطبَّق مباشرة؛ مفعّلًا طلب معلّق لا يعتمده مقدّمه ويعتمده مسؤول آخر', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll');
+  const base = () => p.evaluate(() => window.curOrg.employees.find(e => e.id === 'e1').baseSalary);
+  const edit = async (v) => {
+    await p.locator('tr', { hasText: 'أحمد علي' }).first().locator('button', { hasText: 'تعديل الراتب' }).click(); await p.waitForTimeout(200);
+    const inp = p.locator('.modal').getByText('الراتب الأساسي', { exact: true }).locator('xpath=..').locator('input').first();
+    await inp.fill(String(v)); await p.locator('.modal button', { hasText: 'حفظ' }).click(); await p.waitForTimeout(400);
+  };
+  await edit(3100); assert.equal(await base(), 3100, 'مطفأً: يُطبَّق مباشرة كما كان');
+  assert.equal(await p.evaluate(() => (window.curOrg.salaryReqs || []).length), 0);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, sodCtl: { salary: true } }))); await p.waitForTimeout(300);
+  await edit(3500);
+  assert.equal(await base(), 3100, 'مفعّلًا: لا يُطبَّق قبل الاعتماد');
+  assert.match(await say(p), /تعديل الراتب أُرسل للاعتماد/);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.salaryReqs.map(r => [r.empId, r.patch.baseSalary, r.old.baseSalary, r.by])), [['e1', 3500, 3100, 'مجاهد']]);
+  assert.equal(await p.locator('[data-sal-reqs] [data-sal-ok]').count(), 0, 'مقدّم الطلب لا يرى زر الاعتماد');
+  await p.evaluate(() => window.as('gm')); await p.waitForTimeout(300); await settle(p);
+  await p.locator('[data-sal-reqs] [data-sal-ok]').click(); await p.waitForTimeout(400);
+  assert.equal(await base(), 3500, 'اعتمده مسؤول آخر'); assert.equal(await p.evaluate(() => window.curOrg.salaryReqs.length), 0);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.match(lg.title, /اعتمد تعديل راتب موظف/); assert.match(lg.details, /baseSalary: 3100 ← 3500 · قدّمه مجاهد/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.128 منع القيد اليدوي بعد نهاية الشهر الحالي: الخيار في البطاقة مطفأ افتراضيًا، ومصدره في saveJm', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/SystemPanel/admin');
+  assert.equal(await p.locator('[data-sod="jeFuture"]').isChecked(), false);
+  assert.equal(await p.locator('[data-sod="salary"]').isChecked(), false);
+  await p.locator('[data-sod="jeFuture"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.sodCtl.jeFuture), true);
+  assert.deepEqual(errs, []); await ctx.close();
+});

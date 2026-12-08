@@ -53,3 +53,13 @@ test('الإصدار v56.128 في App.jsx وpackage.json معًا', () => {
   assert.match(rd('App.jsx'), /const APP_VER = 'v56\.128';/);
   assert.equal(JSON.parse(rd('package.json')).version, '56.128.0');
 });
+test('القيد اليدوي (مصدر): ضابط التاريخ المستقبلي قبل أي حفظ، وبالمفتاح وحده', () => {
+  const s = rd('mods/acct/Accounting.jsx'); const i = s.indexOf('const saveJm = async');
+  const t = s.slice(i, i + 700); assert.match(t, /sodOn\(org, 'jeFuture'\) && String\(jm\.date \|\| today\(\)\)\.slice\(0, 7\) > me0\) return say\(/);
+});
+test('اعتماد تعديل الراتب (مصدر): لا يعتمد المقدّم طلبه، ويُرفض إن تغيّر الراتب منذ التقديم', () => {
+  const s = rd('mods/hr/Payroll.jsx'); const i = s.indexOf('const salDecide');
+  const t = s.slice(i, i + 1200);
+  assert.match(t, /r\.byId \? r\.byId === me\.id : r\.by === me\.name\) return say\('لا تعتمد طلبًا قدّمته/);
+  assert.match(t, /Number\(e\[k\] \|\| 0\) !== Number\(r\.old\[k\]\)/);
+});
