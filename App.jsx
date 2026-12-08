@@ -1307,7 +1307,8 @@ const detectStmtMap = (grid) => {
       // v56.126: «تاريخ القيمة» تاريخٌ لا مبلغ
       // (عمود الدين/الإيداع قد يكون هو عمود المبلغ نفسه كما كان — يحفظ الأرقام السالبة في عمود السحب؛ المنع للتاريخ وحده)
       const isDate = hit(cell, kw.date);   // خلية تاريخ («تاريخ القيمة») لا تُسنَد لمبلغ/إيداع/سحب/وصف ولو طابقت كلمة «قيمة»
-      Object.keys(kw).forEach(k => { if (m[k] < 0 && (k === 'date' || !isDate) && hit(cell, kw[k])) m[k] = ci; });
+      const isBal = /balance|رصيد/i.test(String(cell == null ? '' : cell));   // «الرصيد دائن»/«Balance Cr» عمود رصيد لا إيداع (مراجعة المحاسب)
+      Object.keys(kw).forEach(k => { if (m[k] < 0 && (k === 'date' || !isDate) && !(isBal && (k === 'credit' || k === 'debit' || k === 'amount')) && hit(cell, kw[k])) m[k] = ci; });
       // v56.126 (قرار المالك 2026-12-08): ترويسة «Cr» وحدها = دائن (إيداع) و«Dr» وحدها = مدين (سحب)، كما «دائن/مدين». بالتطابق التام للخلية فقط،
       // وأي خلية فيها balance/رصيد أو فيها Dr وCr معًا (مؤشر اتجاه) لا تُعرَّف، فلا يصير الرصيد حركة.
       const cl = String(cell == null ? '' : cell).trim().toLowerCase().replace(/[.\s]/g, '');
