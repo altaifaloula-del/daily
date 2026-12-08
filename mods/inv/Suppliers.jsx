@@ -28,6 +28,8 @@ import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام 
 import { supBalOn, supBalOf, buildPartners, printPartnerStatement, fiLive } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (org.purchaseCfg.supBal، معطّلة افتراضيًا)
 import { SupBalCard } from './SupBalCard.jsx';
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.128 فصل المهام
+import { landedOn } from '../../App.jsx';   // v56.129 التكاليف الإضافية للمشتريات (org.landedCfg.on، معطّلة افتراضيًا)
+import { LandedModal } from './LandedCost.jsx';
 const CashVouchersLazy = React.lazy(() => import('../acct/CashVouchers.jsx').then(m => ({ default: m.CashVouchers })));   // v56.95 نافذة سند الصرف القائمة نفسها — تُحمَّل عند طلبها فقط
 
 export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, setTab: goTab, billOnly, shell, pulse }) {
@@ -38,6 +40,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const expl = (title, children, style) => { const pk = (x) => (x && typeof x === 'object' && !React.isValidElement(x) && 'ar' in x ? x : { ar: x, en: x });
     const T = pk(title), B = pk(children); return shell ? <ExplainRow title={shvL(T.ar, T.en)}>{shvL(B.ar, B.en)}</ExplainRow> : <div className="note" style={style}>{B.ar}</div>; };
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
+  const [lnd, setLnd] = useState(null); const lndPerpFrom0 = String(((org.purchaseCfg || {}).perpetualFrom) || '').slice(0, 7);   // v56.129
   const [pay, setPay] = useState(null); const [pdn, setPdn] = useState(null); const [disc, setDisc] = useState('');   // v47.4 الإشعار المدين للمشتريات والخصم المكتسب
   const [amt, setAmt] = useState(0);
   const [payDate, setPayDate] = useState('');   // v56.118: تاريخ الدفعة (فارغ = اليوم كما كان) — يظهر مع org.payVoid.on
@@ -1236,6 +1239,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
                         <button className="btn sm" onClick={() => { setPay(i); setAmt(rem); if (i.cur) setFxPay({ fc: String(fxRemFc(i)), rate: lastRate(i.cur) || String(i.fxRate || '') }); }}>سداد</button>}
                         {i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.supDebit && <button className="btn sm gh" data-copyinv style={{ marginInlineStart: 4 }} title="نسخة مطابقة بتاريخ اليوم" onClick={() => copyInv(i)}>⧉ نسخ</button>}
                         {i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.cur && <button className="btn sm gh" data-pdn style={{ marginInlineStart: 4 }} onClick={() => setPdn({ inv: i, dir: 'red', date: today(), no: '', reason: '', net: '', taxable: taxOf(i), acc: i.accCode || '5198' })}>إشعار مدين</button>}
+                        {landedOn(org) && lndPerpFrom0 && i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.supDebit && !(i.lines || []).some(l => l.stock) && <button className={'btn sm' + (i.landed ? '' : ' gh')} data-landed-btn={i.id} style={{ marginInlineStart: 4 }} title={i.landed ? 'محمّلة على تكلفة المخزون ' + money(i.landed.amt) : 'تحميل فاتورة الشحن أو الجمارك على تكلفة بضاعة مستلمة'} onClick={() => setLnd((ops.invoices || []).find(x => x.id === i.id) || null)}>{i.landed ? '✓ تكاليف إضافية' : 'تكاليف إضافية'}</button>}
                         {invEditable(i) && <button className="btn sm gh" data-editinv style={{ marginInlineStart: 4 }} title="تعديل الفاتورة (غير مسددة وفترتها مفتوحة)" onClick={() => editInv(i)}>✎ تعديل</button>}
                         {i.source === 'stored' && fiCanVoid(me.role) && finImmutOn(org) && invAllocPaid(i) && <button className="btn sm gh" data-fi-realloc style={{ marginInlineStart: 4 }} title="نقل السداد المركزي الموزَّع عليها إلى فاتورة أخرى للمورد نفسه" onClick={() => reallocInv(i)}>إعادة تخصيص</button>}
                         {i.source === 'stored' && canDelInv(i) && <button className="btn sm gh" title="حذف فاتورة مكررة أو مستوردة خطأً" style={{ color: 'var(--rose)', marginInlineStart: 4 }} onClick={() => delInv(i)}><Trash2 size={12} /></button>}</td>
@@ -1624,6 +1628,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         </Modal>
       )}
 
+      {lnd && <LandedModal org={org} ops={ops} me={me} inv={lnd} commit={commit} say={say} onClose={() => setLnd(null)} />}
       {pdn && (() => { const f = pdn, inv = f.inv, net = Number(f.net) || 0, vat = f.taxable ? Math.round(net * vRate() / 100 * 100) / 100 : 0; const R = [['فرق سعر', 'red'], ['خصم مكتسب', 'red'], ['نقص أو تلف مطالَب به', 'red'], ['رسوم غير مستحقة', 'red']]; return (
         <Modal title={'إشعار مدين — فاتورة ' + inv.invoiceNo} icon={FileText} onClose={() => setPdn(null)}
           foot={<><button className="btn pri" data-pdn-save onClick={savePdn}><Check size={14} />{f.dir === 'inc' ? 'تسجيل إشعار المورد' : 'إصدار وطباعة'}</button><button className="btn gh" onClick={() => setPdn(null)}>إلغاء</button></>}>

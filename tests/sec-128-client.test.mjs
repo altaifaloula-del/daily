@@ -49,9 +49,9 @@ test('فصل المهام: معطّل افتراضيًا، ويُفعَّل با
   const s = rd('mods/admin/SodCtlCard.jsx');
   assert.match(s, /export const sodOn = \(org, k\) => !!\(org && org\.sodCtl && org\.sodCtl\[k\] === true\);/);
 });
-test('الإصدار v56.128 في App.jsx وpackage.json معًا', () => {
-  assert.match(rd('App.jsx'), /const APP_VER = 'v56\.128';/);
-  assert.equal(JSON.parse(rd('package.json')).version, '56.128.0');
+test('الإصدار ≥ v56.128 في App.jsx وpackage.json معًا (متطابقان)', () => {   // v56.129: يقبل الإصدارات اللاحقة
+  const m = rd('App.jsx').match(/const APP_VER = 'v56\.(\d+)';/); assert.ok(m && +m[1] >= 128);
+  assert.equal(JSON.parse(rd('package.json')).version, '56.' + m[1] + '.0');
 });
 test('القيد اليدوي (مصدر): ضابط التاريخ المستقبلي قبل أي حفظ، وبالمفتاح وحده', () => {
   const s = rd('mods/acct/Accounting.jsx'); const i = s.indexOf('const saveJm = async');

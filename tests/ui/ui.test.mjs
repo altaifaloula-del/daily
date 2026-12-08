@@ -9496,3 +9496,30 @@ test('v56.128 منع القيد اليدوي بعد نهاية الشهر الح
   assert.equal(await p.evaluate(() => window.curOrg.sodCtl.jeFuture), true);
   assert.deepEqual(errs, []); await ctx.close();
 });
+test('v56.129 التكاليف الإضافية: مطفأة لا زر؛ مفعّلة في الجرد المستمر تُحمَّل فاتورة الشحن بالقيمة ويُحفظ التوزيع على الفاتورة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const P = { id: 'lp1', supplierId: 's1', supplierName: 'مورد الدقيق', invoiceNo: 'LC-P1', amount: 1250, date: '2026-01-05', dueDate: '2026-01-05', paidAmount: 0, branchId: '', lines: [{ stock: true, itemId: 'lci1', qty: 100, net: 1000 }, { stock: true, itemId: 'lci2', qty: 50, net: 250 }] };
+  const F = { id: 'lf1', kind: 'svc', supplierId: 's1', supplierName: 'شركة الشحن', invoiceNo: 'LC-F1', amount: 200, vatAmt: 0, date: '2026-01-10', dueDate: '2026-01-10', paidAmount: 0, branchId: '', expLines: [{ desc: 'شحن', accCode: '5199', net: 200 }] };
+  const mv = [{ id: 'lm1', date: '2026-01-05', at: '2026-01-05T09:00:00Z', itemId: 'lci1', kind: 'purchase', qty: 100, unitCost: 10, invoiceId: 'lp1' },
+    { id: 'lm2', date: '2026-01-05', at: '2026-01-05T09:00:01Z', itemId: 'lci2', kind: 'purchase', qty: 50, unitCost: 5, invoiceId: 'lp1' },
+    { id: 'lo1', date: '2026-01-07', at: '2026-01-07T09:00:00Z', itemId: 'lci1', kind: 'out', qty: -40 }];
+  await p.evaluate(([P, F, mv]) => { window.setOrg(g => ({ ...g, taxCfg: { enabled: false }, purchaseCfg: { ...(g.purchaseCfg || {}), perpetualFrom: '2026-01' },
+    items: [...(g.items || []), { id: 'lci1', name: 'دقيق تجربة', unit: 'كيلو', cost: 10, type: 'stock' }, { id: 'lci2', name: 'زيت تجربة', unit: 'لتر', cost: 5, type: 'stock' }] }));
+    window.setOps(o => ({ ...o, invoices: [F, P], stockMoves: [...mv, ...(o.stockMoves || [])] })); }, [P, F, mv]);
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-landed-btn]').count(), 0, 'مطفأة: لا زر');
+  assert.equal(await p.evaluate(() => 'landedCfg' in window.curOrg), false);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, landedCfg: { on: true, by: 'value' } }))); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-landed-btn="lp1"]').count(), 0, 'فاتورة الشراء المخزنية نفسها بلا زر');
+  await p.locator('[data-landed-btn="lf1"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-landed-save]').click(); await p.waitForTimeout(200);
+  assert.match(await say(p), /اختر فاتورة شراء واحدة على الأقل/);
+  await p.locator('[data-landed-ref="lp1"]').check(); await p.waitForTimeout(200);
+  assert.deepEqual(await p.locator('[data-landed-amtrow]').allTextContents().then(a => a.map(x => x.replace(/[^\d.]/g, ''))), ['160.00', '40.00']);
+  await shot(p, 'v129-landed-modal');
+  await p.locator('[data-landed-save]').click(); await p.waitForTimeout(500);
+  const L = await p.evaluate(() => window.cur.invoices.find(i => i.id === 'lf1').landed);
+  assert.equal(L.by, 'value'); assert.equal(L.amt, 200); assert.deepEqual(L.rows.map(r => r.amt), [160, 40]); assert.deepEqual(L.refs, ['lp1']);
+  assert.equal(await p.locator('[data-landed-btn="lf1"]').textContent().then(t => /✓/.test(t)), true, 'الزر يُظهر أنها محمّلة');
+  assert.deepEqual(errs, []); await ctx.close();
+});

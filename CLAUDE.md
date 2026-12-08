@@ -15,7 +15,7 @@
 9. المستودع **عام**: لا بيانات منشأة ولا أسرار في أي ملف.
 
 ## فريق الوكلاء
-- 20 وكيلًا في `.claude/agents/` و24 مهارة في `.claude/skills/`. الدليل: `docs/AI_TEAM_USAGE_GUIDE.md`، والبنية: `docs/AI_TEAM_ARCHITECTURE.md`.
+- 20 وكيلًا في `.claude/agents/` و25 مهارة في `.claude/skills/`. الدليل: `docs/AI_TEAM_USAGE_GUIDE.md`، والبنية: `docs/AI_TEAM_ARCHITECTURE.md`.
 - ابدأ أي مهمة متعددة التخصصات بالمنسق: `claude --agent mithqal-orchestrator`.
 - دورة العمل الإلزامية: `ANALYZE → PLAN → DEVELOP → TEST → VALIDATE → AUDIT → APPROVE → RELEASE`.
 - **لا يعتمد وكيل عمله بنفسه.** نجاح البرمجة ليس نجاحًا محاسبيًا، ونجاح البناء ليس نجاحًا تصميميًا.

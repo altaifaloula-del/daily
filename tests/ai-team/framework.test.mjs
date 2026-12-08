@@ -31,7 +31,7 @@ const AGENTS = ['mithqal-orchestrator', 'accounting-chief', 'financial-accountan
 const READ_ONLY = ['accounting-chief', 'financial-accountant', 'cost-accountant', 'zatca-specialist', 'financial-controller', 'security-auditor', 'quality-assurance-director', 'accounting-validation-agent', 'design-quality-auditor', 'release-approval-agent'];
 const SKILLS = ['accounting-standards', 'general-ledger', 'financial-statements', 'bank-reconciliation', 'accounts-receivable-payable', 'cost-accounting', 'restaurant-accounting', 'saudi-zatca-compliance',
   'erp-gap-analysis', 'erp-module-builder', 'multi-tenant-architecture', 'database-design', 'api-integration', 'rbac-permissions',
-  'premium-ui-design', 'design-system', 'responsive-layouts', 'dashboard-design', 'financial-report-design', 'pdf-print-engine', 'excel-reporting', 'app-icon-design', 'svg-icon-system', 'erp-regression-testing'];
+  'premium-ui-design', 'design-system', 'responsive-layouts', 'dashboard-design', 'financial-report-design', 'pdf-print-engine', 'excel-reporting', 'app-icon-design', 'svg-icon-system', 'erp-regression-testing', 'competitive-parity'];
 const KNOWN_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'WebSearch', 'WebFetch', 'Agent', 'TodoWrite']);
 const KNOWN_MODELS = new Set(['inherit', 'opus', 'sonnet', 'haiku']);
 const tools = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map(s => s.trim()).filter(Boolean);
@@ -75,7 +75,7 @@ test('المنسق يعرف كل الوكلاء ودورة العمل', () => {
   assert.ok(s.includes('ANALYZE → PLAN → DEVELOP → TEST → VALIDATE → AUDIT → APPROVE → RELEASE'));
 });
 
-test('عدد المهارات = 24 بالأسماء المطلوبة تمامًا، وكل مهارة يستخدمها وكيل', () => {
+test('عدد المهارات = 25 بالأسماء المطلوبة تمامًا، وكل مهارة يستخدمها وكيل', () => {
   const dirs = fs.readdirSync(path.join(ROOT, '.claude/skills')).filter(d => fs.existsSync(path.join(ROOT, '.claude/skills', d, 'SKILL.md'))).sort();
   assert.deepEqual(dirs, [...SKILLS].sort());
   const used = new Set(AGENTS.flatMap(a => frontmatter(rd(`.claude/agents/${a}.md`)).skills));
