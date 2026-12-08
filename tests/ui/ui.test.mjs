@@ -350,8 +350,10 @@ test('v56.126 كشف البنك: كشف يناير–يونيو والشهر د�
   p.on('dialog', d => d.dismiss().catch(() => {}));
   const month = p.locator('.card:has(#stfile) input[type="month"]'); await month.fill('2026-12');
   await p.setInputFiles('#stfile', { name: 'st.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer }); await p.waitForTimeout(700);
-  assert.equal(await month.inputValue(), '2026-06', 'الشهر خارج الكشف ⇒ يُضبط على آخر شهر فيه');
-  assert.match(await p.evaluate(() => window.lastSay), /يغطي الكشف من 2026-01-02 إلى 2026-06-30؛ ضُبط شهر المطابقة على 2026-06/);
+  assert.equal(await month.inputValue(), '2026-12', 'v56.133: لا تبديل تلقائي للشهر');
+  assert.match(await p.evaluate(() => window.lastSay), /يغطي الكشف من 2026-01-02 إلى 2026-06-30؛ لا حركات في شهر المطابقة المختار \(2026-12\)/);
+  assert.match(await p.locator('[data-st-month-warn]').innerText(), /لا توجد حركات في الكشف لشهر 2026-12/);
+  await p.click('[data-st-month-go]'); await p.waitForTimeout(300); assert.equal(await month.inputValue(), '2026-06', 'الزر ينقل لآخر شهر في الكشف'); assert.equal(await p.locator('[data-st-month-warn]').count(), 0);
   assert.equal(await p.locator('[data-st-notes]').count(), 0, 'لا سطور مرفوضة في هذا الملف');
   await month.fill('2026-12'); await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(400);
   assert.match(await p.locator('[data-st-empty]').first().innerText(), /لا توجد حركات في الكشف لشهر 2026-12 — الكشف يغطي من 2026-01-02 إلى 2026-06-30/);
@@ -369,7 +371,7 @@ test('v56.126 كشف البنك: كشف يناير–يونيو والشهر د�
 });
 
 test('v56.127 تصنيف حركات الكشف: مُطفأ افتراضيًا؛ عند التفعيل تُجمَع الأسطر بنمط البيان ويُقترح النوع والحساب من القاعدة، ويُجهَّز النوع كاملًا بتأكيد واحد', async () => {
-  const csv = ['Date,Description,Debit,Credit', '2026-10-03,رسوم شهرية 11,5.00,', '2026-10-04,رسوم شهرية 12,6.00,', '2026-10-05,رسوم شهرية 13,7.00,', '2026-10-06,حوالة غير معروفة 1,,100.00', '2026-10-07,حوالة غير معروفة 2,,200.00', '2026-10-08,حركة فريدة,,9.00'].join('\n');
+  const csv = ['Date,Description,Debit,Credit', '2026-10-03,رسوم شهرية 11011011,5.00,', '2026-10-04,رسوم شهرية 12012012,6.00,', '2026-10-05,رسوم شهرية 13013013,7.00,', '2026-10-06,حوالة غير معروفة 12345,,100.00', '2026-10-07,حوالة غير معروفة 67890,,200.00', '2026-10-08,حركة فريدة,,9.00'].join('\n');
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1500 } }, 'live/Accounting/admin/bank');
   p.on('dialog', d => d.accept().catch(() => {}));
   const month = p.locator('.card:has(#stfile) input[type="month"]'); await month.fill('2026-10');
@@ -393,6 +395,29 @@ test('v56.127 تصنيف حركات الكشف: مُطفأ افتراضيًا؛ 
   await p.evaluate(() => window.setOrg(g => g));   // لا شيء يتكرر إن أُعيد الضغط على المجموعة نفسها (اختفت)
   assert.equal(await p.locator('[data-stmt-group]', { hasText: 'رسوم شهرية' }).count(), 0);
   assert.equal(await panel.locator('[data-stmt-group]', { hasText: 'رسوم شهرية' }).count(), 0, 'اختفت المجموعة بعد التجهيز');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.133 كشف البنك: «مقبوضات/مدفوعات» تُعرَّف بعلامة غموض فتطلب تأكيد الربط قبل المطابقة، ثم تعمل', async () => {
+  const csv = ['التاريخ,البيان,مقبوضات,مدفوعات', '2026-10-03,تحصيل ما,500.00,', '2026-10-04,سداد ما,,200.00'].join('\n');
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Accounting/admin/bank');
+  p.on('dialog', d => d.dismiss().catch(() => {}));
+  const month = p.locator('.card:has(#stfile) input[type="month"]'); await month.fill('2026-10');
+  await p.setInputFiles('#stfile', { name: 'r.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }); await p.waitForTimeout(500);
+  const box = p.locator('[data-st-ambig]'); assert.equal(await box.count(), 1); const tx = await box.innerText();
+  assert.match(tx, /«مقبوضات»[\s\S]*إيداع/); assert.match(tx, /«مدفوعات»[\s\S]*سحب/);
+  await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(300);
+  assert.match(await p.evaluate(() => window.lastSay), /أكّد ربط أعمدة الإيداع\/السحب/, 'لا مطابقة قبل التأكيد');
+  // اتجاه معكوس: البطاقة اليدوية متاحة، وتعديل عمود يسقط الغموض وتأكيده فلا حاجز بعده
+  const sel = p.locator('select:near(:text("عمود الإيداع (دائن)"))').first(); assert.ok(await p.locator('text=عمود الإيداع (دائن)').count() >= 1, 'بطاقة التحديد اليدوي ظاهرة مع الغموض');
+  await p.locator('.card:has(#stfile) select').nth(1).selectOption('3'); await p.locator('.card:has(#stfile) select').nth(2).selectOption('2'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-st-ambig]').count(), 0, 'التعديل اليدوي يرفع الغموض');
+  await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(500); assert.match(await p.locator('#r').innerText(), /حركات الكشف — 2026-10\s*2/, 'المطابقة تعمل بعد التحديد اليدوي');
+  // رفع جديد يعيد الاستنتاج الغامض ويعيد طلب التأكيد
+  await p.setInputFiles('#stfile', { name: 'r2.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }); await p.waitForTimeout(500); assert.equal(await p.locator('[data-st-ambig]').count(), 1);
+  await p.click('[data-st-ambig-ok]'); await p.waitForTimeout(300); assert.equal(await p.locator('[data-st-ambig]').count(), 0);
+  await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(500);
+  assert.match(await p.locator('#r').innerText(), /حركات الكشف — 2026-10\s*2/);
   assert.deepEqual(errs, []); await ctx.close();
 });
 

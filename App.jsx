@@ -1299,13 +1299,14 @@ const detectStmtMap = (grid) => {
     amount: ['مبلغ', 'المبلغ', 'قيمة', 'amount'],
     desc: ['وصف', 'بيان', 'البيان', 'تفاصيل', 'description', 'details', 'narration', 'narrative', 'particulars', 'remarks']
   };
-  kw.debit.push('سحوبات');   // v56.126: مرادف واضح الاتجاه. «مقبوضات/مدفوعات/Receipts/Payments» غامضة بين منظور البنك والعميل — لا تُعتمد دون قرار المالك (Dr/Cr اعتُمدتا بالتطابق التام أدناه)
+  const AMB = { credit: ['مقبوضات', 'receipts'], debit: ['مدفوعات', 'payments'] };   // v56.133: اتجاهها غامض بين منظور البنك والعميل ⇒ تُعرَّف مع علامة ambig ويطلب التأكيد
+  kw.debit.push('سحوبات');   // مرادف واضح الاتجاه. (Dr/Cr بالتطابق التام أدناه؛ مقبوضات/مدفوعات بعلامة ambig أعلاه)
   // v56.61 (BANK-H-06): مطابقة بالكلمة بعد التطبيع لا بجزء من النص — «Last Updated» ليس تاريخًا، و«Narrative» بيان.
   // التطبيع: حروف صغيرة، بلا تشكيل ولا تطويل، توحيد الألف والياء والتاء المربوطة، ونزع «ال/بال/وال/لل» والجمع («ات» و«s»)
   const hit = (cell, list) => { const ws = stHdrWords(cell); return list.some(k => { const kw = stHdrWords(k); return kw.length && ws.some((w, i) => kw.every((x, j) => ws[i + j] === x)); }); };
   for (let r = 0; r < Math.min(grid.length, 30); r++) {   // v56.126: 30 صفًا (ترويسة البنك قد تسبقها سطور تعريف)
     const row = grid[r] || [];
-    const m = { date: -1, credit: -1, debit: -1, amount: -1, desc: -1 };
+    const m = { date: -1, credit: -1, debit: -1, amount: -1, desc: -1 }; const amb = [];
     row.forEach((cell, ci) => {
       // v56.126: «تاريخ القيمة» تاريخٌ لا مبلغ
       // (عمود الدين/الإيداع قد يكون هو عمود المبلغ نفسه كما كان — يحفظ الأرقام السالبة في عمود السحب؛ المنع للتاريخ وحده)
@@ -1315,9 +1316,10 @@ const detectStmtMap = (grid) => {
       // v56.126 (قرار المالك 2026-12-08): ترويسة «Cr» وحدها = دائن (إيداع) و«Dr» وحدها = مدين (سحب)، كما «دائن/مدين». بالتطابق التام للخلية فقط،
       // وأي خلية فيها balance/رصيد أو فيها Dr وCr معًا (مؤشر اتجاه) لا تُعرَّف، فلا يصير الرصيد حركة.
       const cl = String(cell == null ? '' : cell).trim().toLowerCase().replace(/[.\s]/g, '');
-      if (!/balance|رصيد/.test(cl) && !Object.values(m).includes(ci)) { if (cl === 'cr' && m.credit < 0) m.credit = ci; else if (cl === 'dr' && m.debit < 0) m.debit = ci; }
+      if (!/balance|رصيد/.test(cl) && !Object.values(m).includes(ci)) { if (cl === 'cr' && m.credit < 0) m.credit = ci; else if (cl === 'dr' && m.debit < 0) m.debit = ci;
+        else if (!isDate && !isBal) { if (m.credit < 0 && hit(cell, AMB.credit)) { m.credit = ci; amb.push('credit'); } else if (m.debit < 0 && hit(cell, AMB.debit)) { m.debit = ci; amb.push('debit'); } } }
     });
-    if (m.date >= 0 && (m.credit >= 0 || m.amount >= 0)) return { ...m, start: r + 1 };
+    if (m.date >= 0 && (m.credit >= 0 || m.amount >= 0)) return { ...m, start: r + 1, ...(amb.length ? { ambig: amb } : {}) };
   }
   return null;
 };
@@ -1465,7 +1467,11 @@ function stmtRuleFind(rules, x) {
   return null;
 }
 /** مفتاح نمط البيان: حروف صغيرة، الأرقام (عربية وهندية) ⇒ #، المسافات موحَّدة — يجمع «نقاط بيع - دائنة التاجر | P1 Term 123 …» في نمط واحد */
-const stmtDescKey = (d) => String(d || '').toLowerCase().replace(/[0-9٠-٩۰-۹]+/g, '#').replace(/\s+/g, ' ').replace(/[\s|\-–—,.:;]+$/g, '').trim().slice(0, 90);
+const stmtDescKey = (d) => String(d || '').toLowerCase().replace(/[٠-٩۰-۹]/g, ch => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch) >= 0 ? '٠١٢٣٤٥٦٧٨٩'.indexOf(ch) : '۰۱۲۳۴۵۶۷۸۹'.indexOf(ch)))
+  .replace(/\d{1,3}(?:[,٬]\d{3})+(?:[.٫]\d+)?/g, '#')   // مبالغ بفاصل آلاف (1,250.00) ضجيج لا تفتّت المجموعات
+  .replace(/\d{1,4}(?:[:\/.\-]\d{1,4}){1,2}/g, '#')   // تواريخ وأوقات (13/3 · 12:55:36) ضجيج
+  .replace(/\d{4,}/g, '#')                              // أرقام طويلة (مراجع، أجهزة، آيبان، مبالغ) ضجيج
+  .replace(/\s+/g, ' ').replace(/[\s|\-–—,.:;]+$/g, '').trim().slice(0, 90);
 /** مجموعات الأسطر غير المقيّدة بالنمط والاتجاه: [{key, dir:'in'|'out', n, total, sample, idx:[i…]}] مرتبة بالمبلغ المطلق */
 function stmtGroups(lines) {
   const m = {};
@@ -1474,15 +1480,15 @@ function stmtGroups(lines) {
   return Object.values(m).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
 }
 /** ما قُيِّد سابقًا من كشف هذا البنك: مفتاح (اتجاه|نمط) ⇒ {acc, n} فقط إن كان كل ما قُيِّد لنمطٍ على حساب واحد (وn ≥ 2). الأرقام: لا شيء مفترض. */
-function stmtLearn(journalManual, bank, minN = 2) {
+function stmtLearn(journalManual, bank, minN = 3, minDays = 2) {
   const m = {};
   const reversed = new Set((journalManual || []).filter(x => x && x.reverses).map(x => x.reverses));   // الأصل المعكوس لا يُتعلَّم منه
   (journalManual || []).forEach(j => { if (!j || j.src !== 'bank-stmt' || !jeLive(j) || j.reverses || reversed.has(j.id) || j.reversedBy || !Array.isArray(j.lines)) return;   // المرحَّل غير المعكوس فقط (لا pending ولا rejected)
     const bl = j.lines.find(l => l.code === bank), ol = j.lines.find(l => l.code !== bank); if (!bl || !ol) return;
     const desc = String(j.title || '').replace(/^من كشف [^:]*:\s*/, ''); if (!desc || desc === 'إيداع' || desc === 'سحب') return;
-    const k = (bl.debit > 0 ? 'in' : 'out') + '|' + stmtDescKey(desc); const e = m[k] || (m[k] = { n: 0, accs: {} }); e.n++; e.accs[ol.code] = (e.accs[ol.code] || 0) + 1; });
+    const k = (bl.debit > 0 ? 'in' : 'out') + '|' + stmtDescKey(desc); const e = m[k] || (m[k] = { n: 0, accs: {}, days: {} }); e.n++; e.accs[ol.code] = (e.accs[ol.code] || 0) + 1; e.days[String(j.createdAt || j.date || '').slice(0, 10)] = 1; });
   const out = {};
-  Object.entries(m).forEach(([k, e]) => { const accs = Object.keys(e.accs); if (accs.length === 1 && e.n >= minN) out[k] = { acc: accs[0], n: e.n }; });
+  Object.entries(m).forEach(([k, e]) => { const accs = Object.keys(e.accs); if (accs.length === 1 && e.n >= minN && Object.keys(e.days).length >= minDays) out[k] = { acc: accs[0], n: e.n }; });   // v56.133: 3 قيود على الأقل من يومي إنشاء مختلفين (لا من دفعة واحدة)
   return out;
 }
 /** اقتراح سطر: قاعدة المحاسب أولًا (حساب + نوع)، ثم التعلّم من قيود سابقة، وإلا فارغ. src: 'rule' | 'learn' | '' */
@@ -5060,7 +5066,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.132';
+const APP_VER = 'v56.133';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
