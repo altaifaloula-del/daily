@@ -655,7 +655,7 @@ export const cloud = {
         if (r.ok) { local.set(key, val); cloud.lastWhere = 'server'; return true; }
       } catch { useApi = false; }
     }
-    const lok = local.set(key, val); if (lok) cloud.lastWhere = 'local'; return lok;   // v56.125: مكان آخر كتابة ناجحة فعلًا (عرض فقط)
+    const lok = local.set(key, val); if (lok) cloud.lastWhere = 'local'; return lok;   // v56.132: مكان آخر كتابة ناجحة فعلًا (عرض فقط)
   },
 
   /** استماع لحظي — يعيد دالة إلغاء الاشتراك، أو null إذا لم تكن الطبقة تدعمه */
@@ -766,7 +766,7 @@ export const cloud = {
     catch (e) { return String((e && e.code) || 'fail'); }
   },
 
-  lastWhere: '',   // v56.125: أين نجحت آخر كتابة فعلًا: 'firestore' | 'server' | 'local' (لرسالة الحفظ — لا يؤثر في الحفظ)
+  lastWhere: '',   // v56.132: أين نجحت آخر كتابة فعلًا: 'firestore' | 'server' | 'local' (لرسالة الحفظ — لا يؤثر في الحفظ)
   lastError: null,   // v27.1: آخر خطأ سحابي {key, op, code, at}
   get mode() { return FB_READY ? 'firestore' : (useApi ? 'server' : 'local'); },
   get live() { return FB_READY; }

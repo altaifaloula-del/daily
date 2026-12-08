@@ -157,15 +157,15 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
     if (!/^\d{4,6}$/.test(np1)) return say('رقم PIN يجب أن يكون 4 إلى 6 أرقام', 'no');
     if (np1 !== np2) return say('رقما PIN غير متطابقين', 'no');
     const hash = await sha(np1);
-    await commit(d => { const prev = (d.hrPins || []).find(p => p.employeeId === pinSetFor.id) || {}; return { ...d, hrPins: [...(d.hrPins || []).filter(p => p.employeeId !== pinSetFor.id), { id: prev.id || uid('pin'), branchId: pinSetFor.branchId, employeeId: pinSetFor.id, badgeHash: prev.badgeHash || '', pinHash: hash, updatedAt: nowISO() }] }; },
-      { actionType: 'update', targetType: 'user_account', targetId: pinSetFor.id, title: 'ضبط رقم PIN للحضور', details: pinSetFor.name });
+    if (await commit(d => { const prev = (d.hrPins || []).find(p => p.employeeId === pinSetFor.id) || {}; return { ...d, hrPins: [...(d.hrPins || []).filter(p => p.employeeId !== pinSetFor.id), { id: prev.id || uid('pin'), branchId: pinSetFor.branchId, employeeId: pinSetFor.id, badgeHash: prev.badgeHash || '', pinHash: hash, updatedAt: nowISO() }] }; },
+      { actionType: 'update', targetType: 'user_account', targetId: pinSetFor.id, title: 'ضبط رقم PIN للحضور', details: pinSetFor.name }) === false) return;
     say('حُفظ رقم PIN ✓');
     setPinSetFor(null); setNp1(''); setNp2('');
   };
   const clearPin = async (e) => {
     if (!window.confirm('إلغاء رقم PIN الحالي لـ«' + e.name + '»؟ لن يستطيع تسجيل حضوره حتى يُضبط رقم جديد.')) return;
-    await commit(d => ({ ...d, hrPins: (d.hrPins || []).map(p => p.employeeId === e.id ? { ...p, pinHash: '', updatedAt: nowISO() } : p).filter(p => p.pinHash || p.badgeHash) }),
-      { actionType: 'update', targetType: 'user_account', targetId: e.id, title: 'إلغاء رقم PIN للحضور', details: e.name });
+    if (await commit(d => ({ ...d, hrPins: (d.hrPins || []).map(p => p.employeeId === e.id ? { ...p, pinHash: '', updatedAt: nowISO() } : p).filter(p => p.pinHash || p.badgeHash) }),
+      { actionType: 'update', targetType: 'user_account', targetId: e.id, title: 'إلغاء رقم PIN للحضور', details: e.name }) === false) return;
     say('أُلغي رقم PIN ✓');
   };
   // v24.1: إصدار/تجديد بطاقة QR — السرّ يُطبع مرة واحدة على البطاقة ولا يُخزَّن إلا مُجزَّأً في مستند الفرع؛ التجديد يُلغي البطاقة السابقة

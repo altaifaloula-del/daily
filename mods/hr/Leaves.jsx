@@ -77,8 +77,8 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
     } else if (r.requestedBy !== me.name && !canDecide) return say('يلغي الطلب صاحبه أو المعتمد', 'no');
     if ((ops.advances || []).some(a => a.leaveId === r.id && fiHeld(org, ops, 'advances', a))) return say(FI_MONTH_MSG, 'no');   // v56.79 (O1)
     if (!window.confirm('إلغاء إجازة ' + r.employeeName + ' (' + r.from + ' ← ' + r.to + ')؟')) return;
-    await commit(d => ({ ...d, leaveRequests: (d.leaveRequests || []).map(x => x.id === r.id ? { ...x, status: 'cancelled', cancelledBy: me.name, cancelledAt: nowISO() } : x), advances: (d.advances || []).filter(a => a.leaveId !== r.id || fiVoided(a)) }),
-      { actionType: 'update', targetType: 'leave', targetId: r.id, branchName: r.branchName, title: 'ألغى إجازة', details: r.employeeName + ' · ' + r.from + ' ← ' + r.to });
+    if (await commit(d => ({ ...d, leaveRequests: (d.leaveRequests || []).map(x => x.id === r.id ? { ...x, status: 'cancelled', cancelledBy: me.name, cancelledAt: nowISO() } : x), advances: (d.advances || []).filter(a => a.leaveId !== r.id || fiVoided(a)) }),
+      { actionType: 'update', targetType: 'leave', targetId: r.id, branchName: r.branchName, title: 'ألغى إجازة', details: r.employeeName + ' · ' + r.from + ' ← ' + r.to }) === false) return;
     say('أُلغيت الإجازة' + (r.deduct ? ' وأُزيل خصمها' : '') + ' ✓');
   };
   const endEarly = async (r) => {
@@ -136,8 +136,8 @@ export function Leaves({ org, ops, me, myBranches, commit, commitOrg, say }) {
   };
   const saveOpening = async () => {
     const x = opF; if (!/^\d{4}-\d{2}-\d{2}$/.test(x.date)) return say('التاريخ غير صحيح', 'no');
-    await commitOrg(d => ({ ...d, employees: (d.employees || []).map(e => e.id === x.id ? { ...e, leaveOpening: { date: x.date, days: Number(x.days) || 0 } } : e) }),
-      { actionType: 'update', targetType: 'user_account', targetId: x.id, need: 'edit', title: 'رصيد إجازات افتتاحي', details: empOf(x.id).name + ' · ' + x.days + ' يوم في ' + x.date });
+    if (await commitOrg(d => ({ ...d, employees: (d.employees || []).map(e => e.id === x.id ? { ...e, leaveOpening: { date: x.date, days: Number(x.days) || 0 } } : e) }),
+      { actionType: 'update', targetType: 'user_account', targetId: x.id, need: 'edit', title: 'رصيد إجازات افتتاحي', details: empOf(x.id).name + ' · ' + x.days + ' يوم في ' + x.date }) === false) return;
     setOpF(null); say('حُفظ الرصيد الافتتاحي ✓');
   };
   const startLv = async () => {

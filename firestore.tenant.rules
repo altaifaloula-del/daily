@@ -109,7 +109,10 @@ service cloud.firestore {
       allow read: if realUser() && (resource == null || isMember() || isAdmin());
       allow create: if subOk() && (realUser() && request.resource.data.emails == [userEmail()]);
       // v56.63 (م-1): تعديل قائمة المدراء أو حذفها بجلسة بخطوتين متى وُجدت سياسة غير فارغة — كلمة سر مسروقة وحدها لا تضيف مديرًا
-      allow update, delete: if subOk() && (isAdmin() && accessMfaOk());
+      // v56.130 (تدقيق L2): لا حذف للقائمة أبدًا (حذفها يعيد فتح تمهيد «أول مالك» لأي حساب)، ولا تُفرَّغ
+      allow update: if subOk() && (isAdmin() && accessMfaOk()
+        && request.resource.data.emails is list && request.resource.data.emails.size() > 0);
+      allow delete: if false;
     }
 
     // السياسة يقرؤها كل عضو (لتعرض الواجهة ما يلزمه)، ويكتبها المدير فقط — ولا يُفعّلها على نفسه دون جلسة بخطوتين (منع قفل نفسه)
@@ -251,7 +254,9 @@ service cloud.firestore {
       return okUser(m, adm) && auditFields(d) && cvOkRel(d, relOf())
         && ((d.get('legacy', false) == false && d.email == userEmail() && d.role == roleOf(m)
              && (d.get('branchId', '') == '' || branchOf(m, adm, d.get('branchId', ''))))
-          || (d.get('legacy', false) == true && adm && shortStr(d.email, 120)));
+          // v56.130 (تدقيق L1): الإدخال القديم بهوية غير موثّقة 'legacy' (ترحيل سجل النبض في صيانة النظام) كما كان؛
+          //   ونسبته لبريد بعينه داخل نافذة الترحيل وحدها (fin_periods/migration) — لا تزوير إدخال باسم موظف خارجها
+          || (d.get('legacy', false) == true && adm && shortStr(d.email, 120) && (d.email == 'legacy' || finMigOpen())));
     }
     function auditRead() {
       let m = memOf();
@@ -274,6 +279,9 @@ service cloud.firestore {
     }
     // سجل سابق لبدء التوقيع (قبل cutover): بلا توقيع تقديم، ويُكشف لاحقًا في فحوص السلامة
     function preCutover(d, rel) { return d.get('nosub', false) == true && rel != null && d.get('edate', '9999-99-99') < rel.cutover; }
+    // v56.130 (تدقيق H1): nosub/edate يختارهما الموقّع نفسه — للإغلاق يُربط edate بتاريخ الإغلاق نفسه عند الكتابة (clSigned)؛
+    //   أما الهدر والجرد وأمر الشراء فلا سجل على الخادم يُربط به التاريخ ⇒ مسار «قبل البدء» داخل نافذة الترحيل وحدها
+    function preCutoverMig(d, rel) { return preCutover(d, rel) && finMigOpen(); }
     function sigShape(d, role, rel) {
       return d.keys().hasOnly(['kind', 'stage', 'entityId', 'branchId', 'digest', 'email', 'role', 'at', 'cv', 'subRef', 'recountRef', 'nosub', 'edate', 'alert'])
         && d.keys().hasAll(['kind', 'stage', 'entityId', 'branchId', 'digest', 'email', 'role', 'at', 'cv'])
@@ -293,14 +301,15 @@ service cloud.firestore {
       let sub = refOf(d, 'subRef', ['submit']);
       let rc = ('recountRef' in d) ? refOf(d, 'recountRef', ['recount']) : null;
       return d.kind == 'closing'
-        ? (d.stage == 'audit' ? roleIn(closingAuditors(), role, adm) && ((sub != null && other(sub, adm, false)) || preCutover(d, rel))
+        // v56.130 (تدقيق M1): التدقيق ببصمة الأرقام المقدَّمة نفسها (لا يعتمد المدقق أرقامًا لم يوقّعها المقدّم)
+        ? (d.stage == 'audit' ? roleIn(closingAuditors(), role, adm) && ((sub != null && other(sub, adm, false) && d.digest == sub.digest) || preCutover(d, rel))
           : d.stage == 'gm' ? roleIn(closingGms(), role, adm)
           : d.stage == 'reject' && (roleIn(closingAuditors(), role, adm) || roleIn(closingGms(), role, adm)))
         : d.kind == 'waste'
-        ? d.stage in ['approve', 'reject'] && roleIn(wasteApprovers(), role, adm) && ((sub != null && other(sub, adm, false)) || preCutover(d, rel))   // v56.76 قرار المالك (أ): لا يعتمد مقدّم طلب الهدر طلبه — المدير أيضًا
+        ? d.stage in ['approve', 'reject'] && roleIn(wasteApprovers(), role, adm) && ((sub != null && other(sub, adm, false)) || preCutoverMig(d, rel))   // v56.76 قرار المالك (أ): لا يعتمد مقدّم طلب الهدر طلبه — المدير أيضًا
         : d.kind == 'count'
         ? d.stage in ['approve', 'reject'] && roleIn(countApprovers(), role, adm)
-          && ((sub != null && other(sub, adm, false) && (!('recountRef' in d) || (rc != null && other(rc, adm, false)))) || preCutover(d, rel))
+          && ((sub != null && other(sub, adm, false) && (!('recountRef' in d) || (rc != null && other(rc, adm, false)))) || preCutoverMig(d, rel))
         : d.kind == 'iban'
         // ثابت 21: تغيير حساب الدفع يعتمده شخص آخر غير طالبه (بلا استثناء للمدير) وبالآيبان نفسه المقدَّم (البصمة ذاتها)، ولا مسار «قبل البدء»
         ? d.stage in ['approve', 'reject'] && roleIn(ibanApprovers(), role, adm) && sub != null && other(sub, adm, false) && d.digest == sub.digest && d.branchId == ''
@@ -311,7 +320,7 @@ service cloud.firestore {
         // ث32 (v43.5): فاتورة مورد بفرق سعر يتجاوز التسامح يعتمدها/يرفضها معتمد أوامر الشراء غير مسجّلها
         ? d.stage in ['approve', 'reject'] && roleIn(poApprovers(), role, adm) && sub != null && sub.get('alert', false) == true && other(sub, adm, true) && d.branchId == ''
         : d.stage in ['approve', 'reject'] && roleIn(poApprovers(), role, adm)
-          && ((sub != null && (sub.get('alert', false) == false || other(sub, adm, true))) || preCutover(d, rel));
+          && ((sub != null && (sub.get('alert', false) == false || other(sub, adm, true))) || preCutoverMig(d, rel));
     }
     function sigCreate(d) {
       let m = memOf();
@@ -359,7 +368,9 @@ service cloud.firestore {
     function clSigned(d, id, stage) {
       let r = ('sigRef' in d) ? get(sigPath(d.sigRef)).data : null;
       return r != null && r.kind == 'closing' && r.entityId == id && r.stage == stage
-        && r.email == userEmail() && r.digest == d.digest && r.branchId == d.branchId;
+        && r.email == userEmail() && r.digest == d.digest && r.branchId == d.branchId
+        // v56.130 (تدقيق H1): توقيع يحمل تاريخًا (edate — إلزامي لمسار «قبل البدء» nosub) يصلح لإغلاق بتاريخه المعلَن نفسه فقط
+        && r.get('edate', d.date) == d.date;
     }
     // كتابة تشغيلية (بلا قرار): مسودة أو ترحيل، ولا اعتماد نهائي
     function clWorking(d) { return d.status in ['draft', 'submitted'] && d.gm in ['', 'pending']; }
@@ -393,7 +404,8 @@ service cloud.firestore {
         // تشغيل: لا يلمس سجلًا معتمدًا، ولا يكتب حالة قرار
         || (clWorking(d) && (old == null || old.status in ['draft', 'submitted', 'rejected']))
         // تدقيق: مرحّل ← معتمد (بانتظار النهائي)
-        || (old != null && old.status == 'submitted' && d.status == 'approved' && d.gm in ['', 'pending'] && clSigned(d, id, 'audit'))
+        // v56.130 (تدقيق H1/M1): التاريخ والأرقام (البصمة) كما رُحّلت — المدقق لا يغيّرهما في خطوة الاعتماد
+        || (old != null && old.status == 'submitted' && d.status == 'approved' && d.gm in ['', 'pending'] && d.date == old.date && d.digest == old.digest && clSigned(d, id, 'audit'))
         // اعتماد نهائي: معتمد ← معتمد نهائيًا (البصمة لا تتغير)
         || (old != null && old.status == 'approved' && d.status == 'approved' && d.gm == 'approved' && d.digest == old.digest && clSigned(d, id, 'gm'))
         // رفض: مرحّل أو معتمد ← مرفوض
@@ -837,12 +849,16 @@ service cloud.firestore {
       return fdWriter(m, adm) && fdShape(d, id) && o.kind != 'cv'
         && d.kind == o.kind && d.date == o.date && d.digest == o.digest && d.data == o.data && d.by == o.by && d.at == o.at
         && d.get('legacy', false) == o.get('legacy', false)
-        && d.updBy == userEmail() && d.updAt == request.time;
+        && d.updBy == userEmail() && d.updAt == request.time
+        // v56.130 (تدقيق M3): فاتورة المورد — المسدَّد لا ينقص إلا للمدير (إلغاء الدفعة). «ممنوع» من تعديل الفواتير يبقى قادرًا على تسجيل السداد كما كان
+        //   (إلغاء الدفعة في التطبيق للمالك وحده: payVoidCheck/jeOwner)
+        && (o.kind != 'pi' || adm || d.paid >= o.paid);
     }
     function fdDelete(o) {
       let m = memOf();
       let adm = admOf(m);
-      return fdWriter(m, adm) && o.kind == 'pi' && o.paid == 0 && finOpen(o.date)
+      // v56.130 (تدقيق M3): ولا تُحذف فاتورة حُدِّث تقدّمها (السدادات) يومًا — updBy لا يُكتب إلا بتحديث prog/paid
+      return fdWriter(m, adm) && o.kind == 'pi' && o.paid == 0 && !('updBy' in o) && finOpen(o.date)
         && (adm || !('inv' in m.get('editDeny', [])));   // v51.9: «ممنوع» من تعديل الفواتير يمنع حذفها على الخادم
     }
     match /fin_docs/{id} {

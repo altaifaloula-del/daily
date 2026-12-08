@@ -1,4 +1,4 @@
-/* دفعة الترجمة b64 (P68) — v56.125 «حركات الواجهة» (org.uiCfg.motion، معطّل افتراضيًا). لا مفتاح موجود سابقًا يُستبدل. */
+/* دفعة الترجمة b64 (P68) — v56.132 «حركات الواجهة» (org.uiCfg.motion، معطّل افتراضيًا). لا مفتاح موجود سابقًا يُستبدل. */
 const EN_ = {
 "حركات الواجهة": "Interface motion",
 "حركات هادئة توضّح الحالة فقط: هيكل بشكل الجدول أثناء تحميل الدفتر المخزّن، ورسالة حفظ بحالاتها (جارٍ الحفظ، مسودة، رُحِّل، فشل) تميّز الحفظ السحابي عن المحلي، والخطوة الحالية في الإغلاق اليومي. لا تظهر في الطباعة، وتتوقف عند تفعيل «تقليل الحركة» في الجهاز.": "Calm motion that only clarifies status: a table-shaped placeholder while the stored ledger loads, a save message with its states (saving, draft, posted, failed) that tells cloud saves from device-only saves, and the current step in the daily closing. It never prints and stops when the device has “reduce motion” on.",

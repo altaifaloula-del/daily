@@ -44,7 +44,10 @@ import { fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, exportExcel } from 
 import { legacyPayScan, LEGACY_SCAN_HEAD, legacyScanRows } from '../../App.jsx';   // v56.67 فحص السداد القديم المتقلّص (قراءة فقط)
 import { dataFootprint, recipeRaw, APP_CV, APP_VER, CloudHealth, ERRLOG_KEY, MAIN_WH, ROLES, SIG_BADGE, SIG_NAME, buildAccounting, finStrictOn, loadRelease, loadSignoffs, sigVerify, branchBanks, cashForecast, complianceItems, entityList, vatStatus, countedClosing, isoD, money, purKey, q3, qrFs, snapAll, stockByWh, today, whName, whOf } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
-import { InfoTipsSwitch, KeepTabSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoTipsSwitch, KeepTabSwitch } from './InfoTipsSetting.jsx';
+import { MaintLayout } from './MaintLayout.jsx';   // v56.124 ترتيب الصفحة: أقسام + بحث + صفوف مطويّة
+import { infoTipsOn } from '../../infotips.js';   // v56.124 شارة حالة المفتاح
+import { keepTabOn } from '../../tab-keep.js';   // v56.124 شارة حالة المفتاح في صف «البقاء في التطبيق»   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 const ST = { ok: ['b-mint', 'سليم'], warn: ['b-amber', 'تنبيه'], bad: ['b-rose', 'خلل'] };
 const daysAgo = (d) => { const x = new Date(); x.setDate(x.getDate() - d); return isoD(x); };
@@ -302,6 +305,200 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
     { k: 'اللقطة اليومية (هذا الجهاز)', st: snapOk == null ? 'run' : snapOk ? 'ok' : 'warn', t: snapOk == null ? '…' : snapOk ? 'محفوظة اليوم' : 'لم تُحفظ اليوم بعد' },
     { k: 'أخطاء الأجهزة (آخر 7 أيام)', st: errN == null ? 'run' : errN ? 'warn' : 'ok', t: errN == null ? '…' : errN ? errN + ' نوع خطأ' : 'لا أخطاء' }
   ];
+  // v56.124: كل بطاقة عنصر في «MaintLayout» (أقسام + بحث + صفوف مطويّة)؛ المحتوى والمنطق كما كانا حرفيًا.
+  const MT_SECTIONS = [{ id: 'status', ar: 'الحالة والفحوص' }, { id: 'ui', ar: 'واجهة المنصة' }, { id: 'acct', ar: 'المحاسبة والقيود' }, { id: 'trs', ar: 'الخزينة والاعتماد' }, { id: 'prot', ar: 'حماية السجلات' }, { id: 'hrmkt', ar: 'الموارد البشرية والتسويق' }];
+  const MT_ITEMS = [
+    { id: 'base', sec: 'status', seq: 0, title: 'أساس الرقابة', badge: (rel == null || legacyN) ? { k: 'warn', t: 'يحتاج مراجعة' } : null, node: () => (
+      <div className="card">
+          <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />أساس الرقابة</div></div>
+          <div className="mt-list">
+            <div className={'mt-row ' + (rel && rel.minCv ? 'ok' : 'warn')}><span className={'mt-dot ' + (rel && rel.minCv ? 'ok' : 'warn')} /><span className="mt-k">التحديث الإجباري</span>
+              <span className="mt-t">{rel == null ? 'غير متاح (ليس وضع Firestore)' : rel.minCv ? 'الحد الأدنى v' + Math.floor(rel.minCv / 10000) + '.' + Math.floor(rel.minCv % 10000 / 100) + (rel.minCv % 100 ? '.' + (rel.minCv % 100) : '') + ' · هذا الجهاز ' + APP_VER + ' — الأجهزة الأقدم لا تحفظ' : 'لم يُفعَّل بعد — يُفعَّل تلقائيًا عند دخول المدير بهذا الإصدار'}</span></div>
+            <div className={'mt-row ' + (rel && rel.cutover ? 'ok' : 'warn')}><span className={'mt-dot ' + (rel && rel.cutover ? 'ok' : 'warn')} /><span className="mt-k">بدء التوقيع الموثّق</span>
+              <span className="mt-t">{rel && rel.cutover ? 'منذ ' + rel.cutover + ' — كل اعتماد بعده يحمل توقيعًا ببصمة الأرقام' : '—'}</span></div>
+            <div className={'mt-row ' + (rel == null || legacyN ? 'warn' : 'ok')}><span className={'mt-dot ' + (rel == null || legacyN ? 'warn' : 'ok')} /><span className="mt-k">سجل التدقيق</span>
+              <span className="mt-t">{rel == null ? 'غير متاح (ليس وضع Firestore) — السجل محلي غير محصّن' : legacyN ? legacyN + ' إدخال في السجل القديم (قابل للعبث ومقروء للفروع) — رحّله' : 'محصّن: لا يُعدَّل ولا يُحذف، ولا يقرؤه موظفو الفروع'}</span>
+              {legacyN > 0 && isAdm && <button className="btn sm pri" disabled={busy} onClick={migrate}>ترحيل وتفريغ</button>}</div>
+          </div>
+        </div>
+    ) },
+    { id: 'services', sec: 'status', seq: 1, title: 'حالة الخدمات', badge: svc.some(s => s.st === 'bad') ? { k: 'bad', t: 'خلل' } : svc.some(s => s.st === 'warn') ? { k: 'warn', t: 'تنبيه' } : svc.some(s => s.st === 'run') ? null : { k: 'ok', t: 'سليمة' }, node: () => (
+      <div className="card">
+          <div className="card-h"><div className="card-t"><Server size={15} color="var(--brass)" />حالة الخدمات</div></div>
+          <div className="mt-list">{svc.map(s => <div key={s.k} className={'mt-row ' + s.st}><span className={'mt-dot ' + s.st} /><span className="mt-k">{s.k}</span><span className="mt-t">{s.t}</span>{s.act || null}</div>)}</div>
+        </div>
+    ) },
+    { id: 'readmeter', sec: 'status', seq: 2, title: 'قراءات قاعدة البيانات من هذا الجهاز', node: () => (
+      <ReadMeterCard me={me} />
+    ) },
+    { id: 'integrity', sec: 'status', seq: 3, title: 'فحوص سلامة البيانات', badge: bad ? { k: 'bad', t: bad + ' خلل' } : warn ? { k: 'warn', t: warn + ' تنبيه' } : { k: 'ok', t: 'سليمة' }, node: () => (
+      <>
+        <div className="card">
+          <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />فحوص سلامة البيانات</div>
+            <span className={'badge ' + (bad ? 'b-rose' : warn ? 'b-amber' : 'b-mint')}>{bad ? bad + ' خلل' : warn ? warn + ' تنبيه' : 'كل الفحوص سليمة'}</span></div>
+          <div className="mt-list">{checks.map(c => (
+            <div key={c.id} className={'mt-check ' + c.st}>
+              <button type="button" className="mt-ch" onClick={() => setOpen(open === c.id ? null : c.id)}>
+                <span className={'badge ' + ST[c.st][0]}>{ST[c.st][1]}</span><b>{c.title}</b><span className="mt-t">{c.detail}</span>
+              </button>
+              {open === c.id && c.st !== 'ok' && <div className="mt-det">
+                {c.items.length > 0 && <ul>{c.items.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+                {c.fix && <div className="note">العلاج: {c.fix}</div>}
+              </div>}
+            </div>))}</div>
+          <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <button className="btn sm" onClick={() => setShowDocs(v => !v)}><HardDrive size={13} />{showDocs ? 'إخفاء' : 'فحص مستندات قاعدة البيانات وأحجامها'}</button>
+          </div>
+        </div>
+        {showDocs && <CloudHealth org={org} say={say} commit={commit} me={me} auto />}
+        </>
+    ) },
+    { id: 'apsui', dup: true, sec: 'ui', seq: 4, title: 'إظهار زر «إعدادات التطبيق» داخل كل تطبيق', badge: apsOn(org) ? { k: 'on', t: 'مفعّل' } : { k: 'off', t: 'غير مفعّل' }, node: () => (
+      <AppSettingsUiCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'shell', dup: true, sec: 'ui', seq: 5, title: 'واجهة العمل الجديدة (تجربة)', badge: shellOn(org) ? { k: 'on', t: 'مفعّل' } : { k: 'off', t: 'غير مفعّل' }, node: () => (
+      <UiShellCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'infotips', dup: true, sec: 'ui', seq: 6, title: 'شرح الأقسام خلف زر «i»', badge: infoTipsOn(org) ? { k: 'on', t: 'مفعّل' } : { k: 'off', t: 'غير مفعّل' }, node: () => (
+      <InfoTipsSwitch card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'keeptab', dup: true, sec: 'ui', seq: 7, title: 'البقاء في التطبيق بعد تحديث الصفحة', badge: keepTabOn(org) ? { k: 'on', t: 'مفعّل' } : { k: 'off', t: 'غير مفعّل' }, node: () => (
+      <KeepTabSwitch card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'opsrec', sec: 'prot', seq: 8, title: 'سجلات العمليات — المرحلة 3', node: () => (
+      <OpsRecordsCard org={org} ops={ops} />
+    ) },
+    { id: 'branchacct', sec: 'prot', seq: 9, title: 'ربط حسابات الفروع', node: () => (
+      <BranchAcctCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'closingrec', sec: 'prot', seq: 10, title: 'الإغلاقات سجلات مستقلة', node: () => (
+      <ClosingRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'posrec', sec: 'prot', seq: 11, title: 'فواتير نقطة البيع سجلات مستقلة', node: () => (
+      <PosRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'invrec', sec: 'prot', seq: 12, title: 'سجلات المخزون المحمية', node: () => (
+      <InvRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'finimmut', sec: 'prot', seq: 13, title: 'ثبات السجلات المالية بعد إنشائها', node: () => (
+      <FinImmutCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'trsrec', sec: 'prot', seq: 14, title: 'سجلات الخزينة والرواتب المحمية', node: () => (
+      <TrsRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'hrrec', sec: 'hrmkt', seq: 15, title: 'سجلات الموارد البشرية المحمية', node: () => (
+      <HrRecordsCard org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'trflip', sec: 'prot', seq: 16, title: 'توريدات مرفوضة بعد استلامها (تشخيص قراءة فقط)', node: () => (
+      <TrFlippedCard ops={ops} isAdm={isAdm} />
+    ) },
+    { id: 'mktbranch', sec: 'hrmkt', seq: 17, title: 'سجلات التسويق في الفروع', node: () => (
+      <MktBranchCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'growthrec', sec: 'hrmkt', seq: 18, title: 'الموافقات التسويقية وحركات الولاء', node: () => (
+      <GrowthRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'loypii', sec: 'hrmkt', seq: 19, title: 'أسماء عملاء الولاء في سجل كل فرع', node: () => (
+      <LoyPiiCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'posgl', sec: 'acct', seq: 20, title: 'قيد إيراد الوردية من فواتير نقطة البيع', node: () => (
+      <PosGlCard org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'ctlbar', sec: 'ui', seq: 21, title: 'شريط التحكم في التطبيقات', node: () => (
+      <CtlBarCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'ecl', sec: 'acct', seq: 22, title: 'مخصص الخسائر الائتمانية للذمم المدينة', node: () => (
+      <EclCfgCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'batch6', sec: 'acct', seq: 23, title: 'الموازنات بالإصدارات · المصروفات المدفوعة مقدمًا', node: () => (
+      <Batch6Card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'impair', sec: 'acct', seq: 24, title: 'هبوط قيمة الأصول الثابتة', node: () => (
+      <ImpairCfgCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'depbr', sec: 'acct', seq: 25, title: 'توزيع الإهلاك وهبوط القيمة على الفروع', node: () => (
+      <DepBrCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'lateret', sec: 'hrmkt', seq: 26, title: 'التأخر عن المباشرة بعد الإجازة', node: () => (
+      <LateRetCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'dsroute', sec: 'trs', seq: 27, title: 'ضوابط أوامر الصرف من الخزينة الرئيسية', node: () => (
+      <DsRouteCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'dspre', sec: 'trs', seq: 28, title: 'النقد المسلَّم قبل اعتماد أمر الصرف', node: () => (
+      <DsPreCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'dsdup', sec: 'trs', seq: 29, title: 'مراجعة أوامر الصرف المكررة مع شاشاتها', node: () => (
+      <DsDupCard org={org} ops={ops} me={me} commit={commit} say={say} canPost={jeOwner(me) || ['accountant', 'finance_department'].includes(me && me.role)} />
+    ) },
+    { id: 'cvappr', sec: 'trs', seq: 30, title: 'اعتماد سندات الصرف', node: () => (
+      <CvApprCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'jememo', sec: 'acct', seq: 31, title: 'البيان ومركز التكلفة لكل سطر في القيود', node: () => (
+      <JeMemoCard org={org} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'legacypay', sec: 'trs', seq: 32, title: 'فحص السداد القديم مع سندات الصرف', node: () => (
+      <LegacyPayCard org={org} ops={ops} />
+    ) },
+    { id: 'wht', sec: 'acct', seq: 33, title: 'ضريبة الاستقطاع — المدفوعات لغير المقيمين', node: () => (
+      <WhtCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />
+    ) },
+    { id: 'mktctl', sec: 'hrmkt', seq: 34, title: 'ضوابط التسويق (حماية بيانات العملاء)', node: () => (
+      <MktCtlCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'finstrict', sec: 'acct', seq: 35, title: 'التطابق التام بالهللات في القيود', node: () => (
+      <FinStrictCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'ledger', sec: 'acct', seq: 36, title: 'دفتر القيود المخزّن (أرقام ثابتة)', node: () => (
+      <LedgerCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'jrec', sec: 'prot', seq: 37, title: 'القيود والفواتير والسندات سجلات مستقلة', node: () => (
+      <JournalRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'workflows', sec: 'trs', seq: 38, title: 'مسارات الاعتماد', node: () => (
+      <WorkflowsCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'possplit', sec: 'prot', seq: 39, title: 'فصل فواتير نقطة البيع شهريًا (G3)', node: () => (
+      <PosSplitCard org={org} ops={ops} me={me} say={say} isAdm={isAdm} commit={commit} />
+    ) },
+    { id: 'archive', sec: 'prot', seq: 40, title: 'أرشفة فواتير نقطة البيع القديمة', node: () => (
+      <div className="card">
+          <div className="card-h"><div className="card-t"><HardDrive size={15} color="var(--brass)" />أرشفة فواتير نقطة البيع القديمة</div>{isAdm && AP.n > 0 && <button className="btn sm pri" disabled={arcBusy} onClick={doArchive}>{arcBusy ? 'جارٍ الأرشفة…' : 'أرشفة ' + AP.n + ' فاتورة'}</button>}</div>
+          <div style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 6 }}>قرارك: الفواتير التفصيلية الأقدم من 12 شهرًا (قبل {AP.cutoff}) وفي أشهر مقفلة محاسبيًا فقط. الإغلاقات والقيود لا تُمس.{AP.unlocked ? ' · ' + AP.unlocked + ' فاتورة قديمة في أشهر غير مقفلة لا تُؤرشَف حتى تُقفل.' : ''}</div>
+          {AP.groups.length ? <div className="me-list">{AP.groups.map(g => <div key={g.key} className="me-row"><span className="me-a"><b>{g.branch} — {g.year}</b><small>{g.from} إلى {g.to} · {money(g.total)}</small></span><span className="me-b"><b className="num">{g.n}</b><small>فاتورة</small></span></div>)}</div> : <div className="empty">لا فواتير مستحقة للأرشفة الآن.</div>}
+          {(ops.archLog || []).length > 0 && <><div className="lbl" style={{ margin: '8px 0 4px' }}>الأرشيف</div><div className="me-list">{(ops.archLog || []).slice(0, 12).map(l => <div key={l.id} className="me-row"><span className="me-a"><b>{l.branch || l.branchId} — {l.year}</b><small>{l.n} فاتورة · {l.from} إلى {l.to} · {l.by} · {String(l.at).slice(0, 10)}</small></span><span className="me-b"><button className="btn sm gh" onClick={() => viewArch(l)}>عرض</button></span></div>)}</div></>}
+        </div>
+    ) },
+    { id: 'footprint', sec: 'status', seq: 41, title: 'حجم البيانات ونموها', node: () => (
+      (() => { const F = dataFootprint(ops); const kb = (b) => (b >= 1048576 ? (Math.round(b / 104857.6) / 10) + ' MB' : Math.round(b / 1024) + ' KB');
+          const AR = { notifications: 'التنبيهات', hrSignDocs: 'مستندات التوقيع (الموارد البشرية)', branchPartners: 'شركاء الفروع', hrCorrective: 'الإجراءات التصحيحية', mktCampaigns: 'الحملات التسويقية', commsJobs: 'دفعات الرسائل', closings: 'الإغلاقات اليومية', posOrders: 'فواتير نقطة البيع', stockMoves: 'حركات المخزون (الرئيسي)', whMoves: 'حركات مستودعات الفروع', ledgerEntries: 'قيود الحسابات الجارية', invoices: 'فواتير الموردين',
+            purchaseOrders: 'أوامر الشراء', attendanceEvents: 'سجل الحضور', productSales: 'مبيعات المنتجات المستوردة', posImports: 'أيام نقطة البيع المستوردة', transfers: 'التحويلات', actions: 'الإجراءات', posShifts: 'ورديات نقطة البيع', salesInvoices: 'فواتير المبيعات', journalEntries: 'القيود اليدوية' };
+          return <div className="card">
+            <div className="card-h"><div className="card-t"><HardDrive size={15} color="var(--brass)" />حجم البيانات ونموها</div></div>
+            <div style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 6 }}>الإجمالي المحمَّل على الأجهزة <b className="num">{kb(F.tot.bytes)}</b> · ينمو <b className="num">{kb(F.tot.growth)}</b> شهريًا (متوسط {F.months.slice().reverse().join('، ')}) · بعد 12 شهرًا بالمعدل الحالي ≈ <b className="num">{kb(F.tot.proj12)}</b></div>
+            <div className="tbl-wrap"><table className="tb tb-fp"><thead><tr><th>المجموعة</th><th>السجلات</th><th>الحجم</th><th>نمو شهري</th><th>بعد 12 شهرًا</th><th>أقدم سجل</th></tr></thead>
+              <tbody>{F.rows.slice(0, 12).map(r => <tr key={r.key}><td>{AR[r.key] || r.key}</td><td className="num">{r.n.toLocaleString('en-US')}</td><td className="num">{kb(r.bytes)}</td><td className="num">{r.growth ? kb(r.growth) : '—'}</td><td className="num">{kb(r.proj12)}</td><td className="num">{r.oldest || '—'}</td></tr>)}</tbody></table></div>
+            <InfoNote t="حجم البيانات ونموها" className="note" style={{ marginTop: 8 }}>قياس فعلي لما تحمله الأجهزة من بيانات التشغيل؛ النمو من تواريخ السجلات نفسها. الأرشفة (نقل القديم إلى أرشيف لا يُحمَّل يوميًا) قرارٌ يحدّد: ما يُؤرشَف، ومن أي عمر، ومدة الاحتفاظ النظامية — ولا تُنفَّذ قبل اعتماده.</InfoNote>
+          </div>; })()
+    ) },
+    { id: 'errors', sec: 'status', seq: 42, title: 'سجل أخطاء الأجهزة', badge: errN ? { k: 'warn', t: errN + ' نوع خطأ' } : errN === 0 ? { k: 'ok', t: 'لا أخطاء' } : null, node: () => (
+      <div className="card">
+          <div className="card-h"><div className="card-t"><Bug size={15} color="var(--brass)" />سجل أخطاء الأجهزة</div>
+            <button className="btn sm gh" disabled={errs && errs.loading} onClick={loadErrors}><RefreshCw size={12} />تحديث</button></div>
+          {!errs || errs.loading ? <div className="empty">جارٍ التحميل…</div> : errs.err ? <div className="note">{errs.err}</div>
+            : !errs.groups.length ? <div className="empty">لا أخطاء مسجّلة من أي جهاز ✓</div> : <div className="mt-list">{errs.groups.map(g => (
+              <div key={g.sig} className="mt-err">
+                <div className="mt-err-h"><b className="mt-msg" dir="ltr">{g.msg}</b><span className="badge b-amber num">×{g.n}</span></div>
+                <small>{g.where ? 'في: ' + g.where + ' · ' : ''}آخر مرة <span className="dt">{dtLocal(g.last)}</span> · {g.users.length} مستخدم{g.branches.length ? ' · ' + g.branches.map(brName).join('، ') : ''} · {g.vers.join('، ')}</small>
+                <details><summary>التفاصيل التقنية</summary><pre dir="ltr">{(g.stack || '').slice(0, 1500)}</pre><small dir="ltr">{g.devices.join(' | ')}</small></details>
+                <div className="row" style={{ gap: 6, marginTop: 4 }}><button className="btn sm gh" disabled={busy} onClick={() => delGroup(g)}><Trash2 size={12} />حذف بعد المعالجة</button></div>
+              </div>))}</div>}
+          <div className="note" style={{ marginTop: 8 }}>تصل هنا أخطاء كل الأجهزة بعد تسجيل الدخول — مجمّعة حسب نوعها، بلا أي بيانات مالية. أخطاء الشبكة المؤقتة لا تُسجَّل. أرسل نوع الخطأ للدعم الفني لإصلاحه.</div>
+          {local.length > 0 && <details style={{ marginTop: 8 }}><summary style={{ cursor: 'pointer', fontSize: 12.5 }}>أخطاء هذا الجهاز ({local.length})</summary>
+            <div className="mt-list" style={{ marginTop: 6 }}>{local.slice(0, 10).map((x, i) => <div key={i} className="mt-err"><b dir="ltr" className="mt-msg">{x.msg}</b><small>{dtLocal(x.at || '')} · {x.where} · {x.v}</small></div>)}</div></details>}
+        </div>
+    ) },
+  ];
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="grid g4">
@@ -309,112 +506,8 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
           <div key={l} className="kpi" style={{ borderInlineStartColor: c }}><div className="kpi-l">{l}</div><div className="kpi-v num">{v}</div></div>))}
       </div>
 
-      {/* v40.0 — أساس الرقابة: الإصدار الإلزامي وسجل التدقيق */}
-      <div className="card">
-        <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />أساس الرقابة</div></div>
-        <div className="mt-list">
-          <div className={'mt-row ' + (rel && rel.minCv ? 'ok' : 'warn')}><span className={'mt-dot ' + (rel && rel.minCv ? 'ok' : 'warn')} /><span className="mt-k">التحديث الإجباري</span>
-            <span className="mt-t">{rel == null ? 'غير متاح (ليس وضع Firestore)' : rel.minCv ? 'الحد الأدنى v' + Math.floor(rel.minCv / 10000) + '.' + Math.floor(rel.minCv % 10000 / 100) + (rel.minCv % 100 ? '.' + (rel.minCv % 100) : '') + ' · هذا الجهاز ' + APP_VER + ' — الأجهزة الأقدم لا تحفظ' : 'لم يُفعَّل بعد — يُفعَّل تلقائيًا عند دخول المدير بهذا الإصدار'}</span></div>
-          <div className={'mt-row ' + (rel && rel.cutover ? 'ok' : 'warn')}><span className={'mt-dot ' + (rel && rel.cutover ? 'ok' : 'warn')} /><span className="mt-k">بدء التوقيع الموثّق</span>
-            <span className="mt-t">{rel && rel.cutover ? 'منذ ' + rel.cutover + ' — كل اعتماد بعده يحمل توقيعًا ببصمة الأرقام' : '—'}</span></div>
-          <div className={'mt-row ' + (rel == null || legacyN ? 'warn' : 'ok')}><span className={'mt-dot ' + (rel == null || legacyN ? 'warn' : 'ok')} /><span className="mt-k">سجل التدقيق</span>
-            <span className="mt-t">{rel == null ? 'غير متاح (ليس وضع Firestore) — السجل محلي غير محصّن' : legacyN ? legacyN + ' إدخال في السجل القديم (قابل للعبث ومقروء للفروع) — رحّله' : 'محصّن: لا يُعدَّل ولا يُحذف، ولا يقرؤه موظفو الفروع'}</span>
-            {legacyN > 0 && isAdm && <button className="btn sm pri" disabled={busy} onClick={migrate}>ترحيل وتفريغ</button>}</div>
-        </div>
-      </div>
 
-      <div className="card">
-        <div className="card-h"><div className="card-t"><Server size={15} color="var(--brass)" />حالة الخدمات</div></div>
-        <div className="mt-list">{svc.map(s => <div key={s.k} className={'mt-row ' + s.st}><span className={'mt-dot ' + s.st} /><span className="mt-k">{s.k}</span><span className="mt-t">{s.t}</span>{s.act || null}</div>)}</div>
-      </div>
-      <ReadMeterCard me={me} />
-
-      <div className="card">
-        <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />فحوص سلامة البيانات</div>
-          <span className={'badge ' + (bad ? 'b-rose' : warn ? 'b-amber' : 'b-mint')}>{bad ? bad + ' خلل' : warn ? warn + ' تنبيه' : 'كل الفحوص سليمة'}</span></div>
-        <div className="mt-list">{checks.map(c => (
-          <div key={c.id} className={'mt-check ' + c.st}>
-            <button type="button" className="mt-ch" onClick={() => setOpen(open === c.id ? null : c.id)}>
-              <span className={'badge ' + ST[c.st][0]}>{ST[c.st][1]}</span><b>{c.title}</b><span className="mt-t">{c.detail}</span>
-            </button>
-            {open === c.id && c.st !== 'ok' && <div className="mt-det">
-              {c.items.length > 0 && <ul>{c.items.map((x, i) => <li key={i}>{x}</li>)}</ul>}
-              {c.fix && <div className="note">العلاج: {c.fix}</div>}
-            </div>}
-          </div>))}</div>
-        <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          <button className="btn sm" onClick={() => setShowDocs(v => !v)}><HardDrive size={13} />{showDocs ? 'إخفاء' : 'فحص مستندات قاعدة البيانات وأحجامها'}</button>
-        </div>
-      </div>
-      {showDocs && <CloudHealth org={org} say={say} commit={commit} me={me} auto />}
-      <AppSettingsUiCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <UiShellCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <InfoTipsSwitch card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />   {/* v56.86 شرح الأقسام خلف «i» */}
-      <KeepTabSwitch card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />   {/* v56.123 البقاء في التطبيق بعد تحديث الصفحة */}
-      <OpsRecordsCard org={org} ops={ops} />
-      <BranchAcctCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <ClosingRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <PosRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <InvRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <FinImmutCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <TrsRecordsCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <HrRecordsCard org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <TrFlippedCard ops={ops} isAdm={isAdm} />
-      <MktBranchCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <GrowthRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <LoyPiiCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <PosGlCard org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <CtlBarCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <EclCfgCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <Batch6Card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <ImpairCfgCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <DepBrCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <LateRetCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <DsRouteCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <DsPreCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <DsDupCard org={org} ops={ops} me={me} commit={commit} say={say} canPost={jeOwner(me) || ['accountant', 'finance_department'].includes(me && me.role)} />
-      <CvApprCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <JeMemoCard org={org} me={me} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <LegacyPayCard org={org} ops={ops} />
-      <WhtCard org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />
-      <MktCtlCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <FinStrictCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <LedgerCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <JournalRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <WorkflowsCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
-      <PosSplitCard org={org} ops={ops} me={me} say={say} isAdm={isAdm} commit={commit} />
-      <div className="card">
-        <div className="card-h"><div className="card-t"><HardDrive size={15} color="var(--brass)" />أرشفة فواتير نقطة البيع القديمة</div>{isAdm && AP.n > 0 && <button className="btn sm pri" disabled={arcBusy} onClick={doArchive}>{arcBusy ? 'جارٍ الأرشفة…' : 'أرشفة ' + AP.n + ' فاتورة'}</button>}</div>
-        <div style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 6 }}>قرارك: الفواتير التفصيلية الأقدم من 12 شهرًا (قبل {AP.cutoff}) وفي أشهر مقفلة محاسبيًا فقط. الإغلاقات والقيود لا تُمس.{AP.unlocked ? ' · ' + AP.unlocked + ' فاتورة قديمة في أشهر غير مقفلة لا تُؤرشَف حتى تُقفل.' : ''}</div>
-        {AP.groups.length ? <div className="me-list">{AP.groups.map(g => <div key={g.key} className="me-row"><span className="me-a"><b>{g.branch} — {g.year}</b><small>{g.from} إلى {g.to} · {money(g.total)}</small></span><span className="me-b"><b className="num">{g.n}</b><small>فاتورة</small></span></div>)}</div> : <div className="empty">لا فواتير مستحقة للأرشفة الآن.</div>}
-        {(ops.archLog || []).length > 0 && <><div className="lbl" style={{ margin: '8px 0 4px' }}>الأرشيف</div><div className="me-list">{(ops.archLog || []).slice(0, 12).map(l => <div key={l.id} className="me-row"><span className="me-a"><b>{l.branch || l.branchId} — {l.year}</b><small>{l.n} فاتورة · {l.from} إلى {l.to} · {l.by} · {String(l.at).slice(0, 10)}</small></span><span className="me-b"><button className="btn sm gh" onClick={() => viewArch(l)}>عرض</button></span></div>)}</div></>}
-      </div>
-      {(() => { const F = dataFootprint(ops); const kb = (b) => (b >= 1048576 ? (Math.round(b / 104857.6) / 10) + ' MB' : Math.round(b / 1024) + ' KB');
-        const AR = { notifications: 'التنبيهات', hrSignDocs: 'مستندات التوقيع (الموارد البشرية)', branchPartners: 'شركاء الفروع', hrCorrective: 'الإجراءات التصحيحية', mktCampaigns: 'الحملات التسويقية', commsJobs: 'دفعات الرسائل', closings: 'الإغلاقات اليومية', posOrders: 'فواتير نقطة البيع', stockMoves: 'حركات المخزون (الرئيسي)', whMoves: 'حركات مستودعات الفروع', ledgerEntries: 'قيود الحسابات الجارية', invoices: 'فواتير الموردين',
-          purchaseOrders: 'أوامر الشراء', attendanceEvents: 'سجل الحضور', productSales: 'مبيعات المنتجات المستوردة', posImports: 'أيام نقطة البيع المستوردة', transfers: 'التحويلات', actions: 'الإجراءات', posShifts: 'ورديات نقطة البيع', salesInvoices: 'فواتير المبيعات', journalEntries: 'القيود اليدوية' };
-        return <div className="card">
-          <div className="card-h"><div className="card-t"><HardDrive size={15} color="var(--brass)" />حجم البيانات ونموها</div></div>
-          <div style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 6 }}>الإجمالي المحمَّل على الأجهزة <b className="num">{kb(F.tot.bytes)}</b> · ينمو <b className="num">{kb(F.tot.growth)}</b> شهريًا (متوسط {F.months.slice().reverse().join('، ')}) · بعد 12 شهرًا بالمعدل الحالي ≈ <b className="num">{kb(F.tot.proj12)}</b></div>
-          <div className="tbl-wrap"><table className="tb tb-fp"><thead><tr><th>المجموعة</th><th>السجلات</th><th>الحجم</th><th>نمو شهري</th><th>بعد 12 شهرًا</th><th>أقدم سجل</th></tr></thead>
-            <tbody>{F.rows.slice(0, 12).map(r => <tr key={r.key}><td>{AR[r.key] || r.key}</td><td className="num">{r.n.toLocaleString('en-US')}</td><td className="num">{kb(r.bytes)}</td><td className="num">{r.growth ? kb(r.growth) : '—'}</td><td className="num">{kb(r.proj12)}</td><td className="num">{r.oldest || '—'}</td></tr>)}</tbody></table></div>
-          <InfoNote t="حجم البيانات ونموها" className="note" style={{ marginTop: 8 }}>قياس فعلي لما تحمله الأجهزة من بيانات التشغيل؛ النمو من تواريخ السجلات نفسها. الأرشفة (نقل القديم إلى أرشيف لا يُحمَّل يوميًا) قرارٌ يحدّد: ما يُؤرشَف، ومن أي عمر، ومدة الاحتفاظ النظامية — ولا تُنفَّذ قبل اعتماده.</InfoNote>
-        </div>; })()}
-
-      <div className="card">
-        <div className="card-h"><div className="card-t"><Bug size={15} color="var(--brass)" />سجل أخطاء الأجهزة</div>
-          <button className="btn sm gh" disabled={errs && errs.loading} onClick={loadErrors}><RefreshCw size={12} />تحديث</button></div>
-        {!errs || errs.loading ? <div className="empty">جارٍ التحميل…</div> : errs.err ? <div className="note">{errs.err}</div>
-          : !errs.groups.length ? <div className="empty">لا أخطاء مسجّلة من أي جهاز ✓</div> : <div className="mt-list">{errs.groups.map(g => (
-            <div key={g.sig} className="mt-err">
-              <div className="mt-err-h"><b className="mt-msg" dir="ltr">{g.msg}</b><span className="badge b-amber num">×{g.n}</span></div>
-              <small>{g.where ? 'في: ' + g.where + ' · ' : ''}آخر مرة <span className="dt">{dtLocal(g.last)}</span> · {g.users.length} مستخدم{g.branches.length ? ' · ' + g.branches.map(brName).join('، ') : ''} · {g.vers.join('، ')}</small>
-              <details><summary>التفاصيل التقنية</summary><pre dir="ltr">{(g.stack || '').slice(0, 1500)}</pre><small dir="ltr">{g.devices.join(' | ')}</small></details>
-              <div className="row" style={{ gap: 6, marginTop: 4 }}><button className="btn sm gh" disabled={busy} onClick={() => delGroup(g)}><Trash2 size={12} />حذف بعد المعالجة</button></div>
-            </div>))}</div>}
-        <div className="note" style={{ marginTop: 8 }}>تصل هنا أخطاء كل الأجهزة بعد تسجيل الدخول — مجمّعة حسب نوعها، بلا أي بيانات مالية. أخطاء الشبكة المؤقتة لا تُسجَّل. أرسل نوع الخطأ للدعم الفني لإصلاحه.</div>
-        {local.length > 0 && <details style={{ marginTop: 8 }}><summary style={{ cursor: 'pointer', fontSize: 12.5 }}>أخطاء هذا الجهاز ({local.length})</summary>
-          <div className="mt-list" style={{ marginTop: 6 }}>{local.slice(0, 10).map((x, i) => <div key={i} className="mt-err"><b dir="ltr" className="mt-msg">{x.msg}</b><small>{dtLocal(x.at || '')} · {x.where} · {x.v}</small></div>)}</div></details>}
-      </div>
+      <MaintLayout sections={MT_SECTIONS} items={MT_ITEMS} />
     </div>);
 }
 
@@ -1142,7 +1235,7 @@ export function LoyPiiCard({ org, commitOrg, say, isAdm }) {
     if (!(await lypReleaseOk())) return say('ارفع الإصدار الإلزامي أولًا: افتح المنصة بحساب المدير بهذا الإصدار ليُحدَّث كل جهاز — وإلا أعاد جهاز قديم الأسماء إلى الدفتر المشترك', 'no');
     if (!window.confirm('حذف ' + (plan ? plan.nMem + plan.nTx : '') + ' اسمًا من الدفتر المشترك؟\nالأسماء محفوظة في سجلات الفروع، والنقاط لا تتغير. بعد الحذف لا يُوقف الفصل.')) return;
     setBusy('strip'); const r = await loyPiiStrip(); setBusy(''); if (r.err) return say(r.err, 'no');
-    await commitOrg(o => ({ ...o, loyPii: { ...(o.loyPii || {}), strippedAt: nowISO() } }), { actionType: 'migrate', targetType: 'system_settings', targetId: 'loyPii', title: 'حذف أسماء عملاء الولاء من الدفتر المشترك', details: r.n + ' اسمًا' });
+    if (await commitOrg(o => ({ ...o, loyPii: { ...(o.loyPii || {}), strippedAt: nowISO() } }), { actionType: 'migrate', targetType: 'system_settings', targetId: 'loyPii', title: 'حذف أسماء عملاء الولاء من الدفتر المشترك', details: r.n + ' اسمًا' }) === false) return;
     say('حُذفت الأسماء من الدفتر المشترك ✓'); preview(); };
   return (<div className="card" data-lypii>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />أسماء عملاء الولاء في سجل كل فرع</div>

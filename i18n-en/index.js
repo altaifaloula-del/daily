@@ -73,8 +73,12 @@ import * as P66 from './b62-delivery-codes.js';   // v56.121 أكواد ذمم �
 parts.push(P66);
 import * as P67 from './b63-keep-tab.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة
 parts.push(P67);
-import * as P68 from './b64-ui-motion.js';   // v56.125 حركات الواجهة
+import * as P68 from './b64-maint-layout.js';   // v56.124 ترتيب «صيانة النظام»
 parts.push(P68);
+import * as P69 from './b65-swipe.js';   // v56.125 السحب للتفعيل/الإلغاء
+parts.push(P69);
+import * as P70 from './b66-ui-motion.js';   // v56.132 حركات الواجهة (كان v56.125)
+parts.push(P70);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

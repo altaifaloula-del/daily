@@ -1,4 +1,4 @@
-/* v56.125 — «حركات الواجهة» (org.uiCfg.motion، معطّل افتراضيًا): الدوال النقية + حراسة ربط المصدر (المفتاح مطفأ ⇒ المسارات القديمة حرفيًا). بيانات اصطناعية. */
+/* v56.132 — «حركات الواجهة» (org.uiCfg.motion، معطّل افتراضيًا): الدوال النقية + حراسة ربط المصدر (المفتاح مطفأ ⇒ المسارات القديمة حرفيًا). بيانات اصطناعية. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -80,9 +80,9 @@ test('ربط المصدر: المسار القديم للرسالة والخطو
   assert.match(css, /@media print\{\.mz-toast,\.mz-skel-wrap,\.mz-flerr\{display:none!important\}/);
 });
 
-test('الإصدار v56.125 في App.jsx وpackage.json معًا', () => {
-  assert.match(src('App.jsx'), /const APP_VER = 'v56\.125';/);
-  assert.equal(JSON.parse(src('package.json')).version, '56.125.0');
+test('الإصدار v56.132 في App.jsx وpackage.json معًا', () => {
+  const vm = src('App.jsx').match(/const APP_VER = 'v56\.(\d+)';/); assert.ok(vm && +vm[1] >= 132);   // v56.132 (كان v56.125): يقبل اللاحق
+  assert.equal(JSON.parse(src('package.json')).version, '56.' + vm[1] + '.0');
 });
 
 test('مكان الحفظ الفعلي: storage.js يسجّل lastWhere عند كل نجاح، والسقوط المحلي يُسجَّل «local» لا «server»', () => {
@@ -94,9 +94,9 @@ test('مكان الحفظ الفعلي: storage.js يسجّل lastWhere عند �
 });
 
 test('دفعة الترجمة b64 لا تستبدل أي ترجمة موجودة (القاموس الأساسي والدفعات السابقة)', async () => {
-  const mine = (await import('../i18n-en/b64-ui-motion.js')).default;
+  const mine = (await import('../i18n-en/b66-ui-motion.js')).default;
   const base = src('i18n.js'); const idx = src('i18n-en/index.js');
-  const prev = {}; for (const f of [...idx.matchAll(/from '\.\/(b[^']+)'/g)].map(m => m[1]).filter(f => f !== 'b64-ui-motion.js')) Object.assign(prev, (await import('../i18n-en/' + f)).default || {});
+  const prev = {}; for (const f of [...idx.matchAll(/from '\.\/(b[^']+)'/g)].map(m => m[1]).filter(f => f !== 'b66-ui-motion.js')) Object.assign(prev, (await import('../i18n-en/' + f)).default || {});
   for (const k of Object.keys(mine)) { assert.ok(!(k in prev), 'مكرر في دفعة سابقة: ' + k); assert.ok(!base.includes(JSON.stringify(k) + ':'), 'مكرر في القاموس الأساسي: ' + k); }
-  assert.ok(idx.indexOf("from './b64-ui-motion.js'") < idx.indexOf('const D = {}'), 'تُستورد قبل الدمج');
+  assert.ok(idx.indexOf("from './b66-ui-motion.js'") < idx.indexOf('const D = {}'), 'تُستورد قبل الدمج');
 });

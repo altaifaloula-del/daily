@@ -194,7 +194,7 @@ export function AlertsCenter({ org, ops, me, myBranches, scoped, setTab, openAcc
             <button className="btn pri" onClick={async () => {
               const mx = Number(String(dEdit.max).replace(/[^\d.]/g, '')), rp = parseInt(dEdit.repeat, 10), dy = parseInt(dEdit.days, 10);
               if (!(mx >= 0) || !(rp >= 2 && rp <= 20) || !(dy >= 2 && dy <= 60)) return say && say('الحد ≥ 0، التكرار بين 2 و20، والأيام بين 2 و60', 'no');
-              await commitOrg(d => ({ ...d, alertCfg: { ...(d.alertCfg || {}), deficitMax: mx, deficitRepeat: rp, deficitDays: dy } }), { actionType: 'update', targetType: 'alert_settings', targetId: 'deficit', need: 'edit', title: 'عدّل إعداد تنبيه العجز', details: 'الحد ' + mx + ' · التكرار ' + rp + ' خلال ' + dy + ' أيام' });
+              if (await commitOrg(d => ({ ...d, alertCfg: { ...(d.alertCfg || {}), deficitMax: mx, deficitRepeat: rp, deficitDays: dy } }), { actionType: 'update', targetType: 'alert_settings', targetId: 'deficit', need: 'edit', title: 'عدّل إعداد تنبيه العجز', details: 'الحد ' + mx + ' · التكرار ' + rp + ' خلال ' + dy + ' أيام' }) === false) return;
               setDEdit(null); say && say('حُفظ إعداد تنبيه العجز ✓');
             }}><Check size={14} />حفظ</button>
             <button className="btn gh" onClick={() => setDEdit(null)}>إلغاء</button>

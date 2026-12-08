@@ -47,8 +47,8 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const cancelReq = async (r) => {
     if (r.status !== 'pending') return;
     if (!window.confirm('إلغاء طلب ' + kindAr(r.kind) + ' لـ«' + r.employeeName + '»؟')) return;
-    await commit(d => ({ ...d, rewardRequests: (d.rewardRequests || []).filter(x => x.id !== r.id) }),
-      { actionType: 'delete', targetType: 'reward_request', targetId: r.id, branchName: r.branchName, title: 'إلغاء طلب ' + kindAr(r.kind), details: r.employeeName + ' · ' + money(r.amount) });
+    if (await commit(d => ({ ...d, rewardRequests: (d.rewardRequests || []).filter(x => x.id !== r.id) }),
+      { actionType: 'delete', targetType: 'reward_request', targetId: r.id, branchName: r.branchName, title: 'إلغاء طلب ' + kindAr(r.kind), details: r.employeeName + ' · ' + money(r.amount) }) === false) return;
     say('أُلغي الطلب');
   };
 

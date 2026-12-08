@@ -27,6 +27,9 @@ import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «وا
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { supBalOn, supBalOf, buildPartners, printPartnerStatement, fiLive } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (org.purchaseCfg.supBal، معطّلة افتراضيًا)
 import { SupBalCard } from './SupBalCard.jsx';
+import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 فصل المهام
+import { landedOn } from '../../App.jsx';   // v56.131 التكاليف الإضافية للمشتريات (org.landedCfg.on، معطّلة افتراضيًا)
+import { LandedModal } from './LandedCost.jsx';
 const CashVouchersLazy = React.lazy(() => import('../acct/CashVouchers.jsx').then(m => ({ default: m.CashVouchers })));   // v56.95 نافذة سند الصرف القائمة نفسها — تُحمَّل عند طلبها فقط
 
 export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, setTab: goTab, billOnly, shell, pulse }) {
@@ -37,6 +40,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const expl = (title, children, style) => { const pk = (x) => (x && typeof x === 'object' && !React.isValidElement(x) && 'ar' in x ? x : { ar: x, en: x });
     const T = pk(title), B = pk(children); return shell ? <ExplainRow title={shvL(T.ar, T.en)}>{shvL(B.ar, B.en)}</ExplainRow> : <div className="note" style={style}>{B.ar}</div>; };
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
+  const [lnd, setLnd] = useState(null); const lndPerpFrom0 = String(((org.purchaseCfg || {}).perpetualFrom) || '').slice(0, 7);   // v56.131
   const [pay, setPay] = useState(null); const [pdn, setPdn] = useState(null); const [disc, setDisc] = useState('');   // v47.4 الإشعار المدين للمشتريات والخصم المكتسب
   const [amt, setAmt] = useState(0);
   const [payDate, setPayDate] = useState('');   // v56.118: تاريخ الدفعة (فارغ = اليوم كما كان) — يظهر مع org.payVoid.on
@@ -200,8 +204,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         { actionType: 'approve', targetType: 'purchase_order', targetId: p2.id, need: 'post', title: 'اعتمد مستوى من أمر شراء — ' + W.tier.label, details: p2.poNo + ' · ' + money(poTotal(p2)) });
       if (ok) { const n = wfState(org, 'po', wfApprove(p2, W.tier, me), poTotal(p2)).next; say('اعتُمد «' + W.tier.label + '» ✓ — بانتظار «' + (n ? n.label : '') + '»'); } return;
     }
-    await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => x.id === p2.id && x.status === 'pending' ? { ...(W ? wfApprove(x, W.tier, me) : x), ...(sg.id ? { sigDecide: sg.id } : {}), status: approve ? 'open' : 'rejected', decidedBy: me.name, decidedAt: nowISO(), ...(note ? { rejectNote: note } : {}) } : x) }),
-      { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, need: 'post', title: (approve ? 'اعتمد' : 'رفض') + ' أمر شراء', details: p2.poNo + ' · ' + money(poTotal(p2)) + (note ? ' · ' + note : '') });
+    if (await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => x.id === p2.id && x.status === 'pending' ? { ...(W ? wfApprove(x, W.tier, me) : x), ...(sg.id ? { sigDecide: sg.id } : {}), status: approve ? 'open' : 'rejected', decidedBy: me.name, decidedAt: nowISO(), ...(note ? { rejectNote: note } : {}) } : x) }),
+      { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, need: 'post', title: (approve ? 'اعتمد' : 'رفض') + ' أمر شراء', details: p2.poNo + ' · ' + money(poTotal(p2)) + (note ? ' · ' + note : '') }) === false) return;
     say(approve ? 'اعتُمد أمر الشراء ✓' : 'رُفض أمر الشراء');
   };
   const items = org.items || [];
@@ -304,7 +308,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (orig) rec.replaces = orig.id;
     const dropOld = (arr) => orig ? (arr || []).filter(x => x.id !== orig.id && x.invoiceId !== orig.id) : (arr || []);
     const ok = await commit(d => ({ ...d, invoices: [rec, ...dropOld(d.invoices)], whMoves: [...brMoves, ...dropOld(d.whMoves)], stockMoves: [...mainMoves, ...dropOld(d.stockMoves)] }), {
-      actionType: orig ? 'update' : 'create', targetType: 'expense', targetId: rec.id, branchName: rec.branchName, ms: 'saved',   // v56.125 حالة رسالة الحفظ (عرض فقط)
+      actionType: orig ? 'update' : 'create', targetType: 'expense', targetId: rec.id, branchName: rec.branchName, ms: 'saved',   // v56.132 حالة رسالة الحفظ (عرض فقط)
       title: 'سجّل فاتورة توريد آجلة', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + lines.length + ' بند · ' + money(v) + (rec.cur ? ' (' + rec.fcAmount + ' ' + rec.cur + ' @ ' + k.fxR + ')' : '') + (rec.taxable ? ' · خاضعة للضريبة' : '') + (moves.length ? ' · دخل المخزون' : '') + ' · ' + PM_AR[py.pm] + (py.paidAmount ? ' ' + money(py.paidAmount) : '') + aiTxt,
       // v51.9: التعديل — العنوان والتفاصيل بنسخة من الأصل
       ...(orig ? { perm: { kind: 'inv', rec: orig }, actionType: 'update', title: 'عدّل فاتورة مورد', details: (orig.invoiceNo || '') + ' · ' + money(orig.amount) + ' ← ' + money(v) + ' · الأصل: ' + JSON.stringify({ id: orig.id, invoiceNo: orig.invoiceNo, amount: orig.amount, vatAmt: orig.vatAmt, date: orig.date, lines: (orig.lines || []).length }) + aiTxt } : {}),
@@ -417,7 +421,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (gRec) gRec.qc = { by: me.name, at: nowISO(), date: rDate, direct: true, lines: gRec.lines.map(l => ({ acc: l.qty, rej: 0, why: '' })) };
     const moves2 = matched ? moves : moves.map(({ invoiceId, ...m }) => ({ ...m, grnRef: gid }));
     const brMoves = moves2.filter(m => m.branchId), mainMoves = moves2.filter(m => !m.branchId);
-    await commit(d => ({
+    if (await commit(d => ({
       ...d,
       invoices: invRec && !(d.invoices || []).some(x => x.id === invRec.id) ? [invRec, ...(d.invoices || [])] : (d.invoices || []),
       whMoves: [...brMoves.filter(m => !(d.whMoves || []).some(x => x.id === m.id)), ...(d.whMoves || [])],
@@ -430,14 +434,14 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     }), {
       actionType: 'update', targetType: 'purchase_order', targetId: p2.id,
       title: 'سجّل استلام أمر شراء', details: p2.poNo + ' · ' + takes.filter(q => q > 0).length + ' بند' + (moves.length ? ' · غُذّي المخزون' : '')
-    });
+    }) === false) return;
     // تحديث تكلفة الأصناف المرتبطة بآخر سعر شراء
     // v30.4: التكلفة تُحتسب بالمتوسط المرجّح من الحركات — يُحفظ آخر سعر شراء للمرجعية فقط (بالوحدة الأساسية)
     const costUp = p2.lines.map((l, i) => (takes[i] > 0 && l.itemId && l.price > 0) ? { id: l.itemId, lastPrice: Math.round(l.price / (Number(l.factor) || 1) * 10000) / 10000, lastSupplier: p2.supplierName, lastAt: today() } : null).filter(Boolean);
-    if (costUp.length) await commitOrg(d => ({
+    const okCp = !costUp.length || await commitOrg(d => ({
       ...d, items: (d.items || []).map(it => { const u = costUp.find(c => c.id === it.id); return u ? { ...it, lastPrice: u.lastPrice, lastSupplier: u.lastSupplier, lastAt: u.lastAt } : it; })
     }), { actionType: 'update', targetType: 'stock_item', targetId: p2.id, title: 'سجّل آخر سعر شراء للأصناف', details: p2.poNo });
-    setRecv(null); say('سُجّل الاستلام' + (moves.length ? ' في ' + (wid ? whName(org, wid) : 'المخزون') : '') + (invRec ? ' — مطابق: أُنشئت فاتورة المورد ' + invRec.invoiceNo + ' بـ ' + money(invRec.amount) : ' — غير مطابق آليًا (' + whyNot + '): يحوّله المحاسب أو مدير النظام لفاتورة') + ' ✓');
+    setRecv(null); say('سُجّل الاستلام' + (moves.length ? ' في ' + (wid ? whName(org, wid) : 'المخزون') : '') + (invRec ? ' — مطابق: أُنشئت فاتورة المورد ' + invRec.invoiceNo + ' بـ ' + money(invRec.amount) : ' — غير مطابق آليًا (' + whyNot + '): يحوّله المحاسب أو مدير النظام لفاتورة') + ' ✓' + (okCp === false ? ' — ⚠ لم يُحفظ آخر سعر شراء للأصناف (مرجعي فقط؛ لا يؤثر في التكلفة)' : ''), okCp === false ? 'no' : undefined);
   };
 
   // ===== v44.3 — استلام مدير الفرع لأمر شراء موجّه لمستودع فرعه (poReceipts في مستند الفرع) =====
@@ -610,6 +614,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const payOf = (f, gross, grossSar, fxR, date, supplierId) => {
     if (!f.pm || !PM_AR[f.pm]) return { err: 'اختر طريقة الدفع: آجل أو نقدًا أو تحويل بنكي أو شيك' };
     if (f.pm === 'credit') return { pm: 'credit', payments: [], paidAmount: 0 };
+    if (sodOn(org, 'supPay')) return { err: 'فصل المهام مفعّل: سجّل الفاتورة «آجل» ويسددها مستخدم آخر' };   // v56.130
     const wb = supplierId ? whtPayBlock(org, supplierId) : ''; if (wb) return { err: wb + ' — سجّل الفاتورة آجلة' };   // v56.47 (E7)
     if (f.pm === 'cheque' && !String(f.payRef || '').trim()) return { err: 'أدخل رقم الشيك' };
     const fc = f.payAmt === '' || f.payAmt == null ? gross : Number(f.payAmt) || 0;
@@ -671,16 +676,16 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       details: p2.poNo + ' · ' + g.grn + ' · مقبول ' + sum(acc, x => x) + ' · مرفوض ' + sum(rej, x => x) + (moves.length ? ' · دخل المخزون' : '') });
     if (ok === false) return;
     const costUp = g.lines.map((l, k) => (acc[k] > 0 && l.itemId && l.price > 0) ? { id: l.itemId, lastPrice: Math.round(l.price / (Number(l.factor) || 1) * 10000) / 10000 } : null).filter(Boolean);
-    if (costUp.length) await commitOrg(d => ({ ...d, items: (d.items || []).map(it => { const u = costUp.find(c => c.id === it.id); return u ? { ...it, lastPrice: u.lastPrice, lastSupplier: p2.supplierName, lastAt: qDate } : it; }) }),
+    const okCp = !costUp.length || await commitOrg(d => ({ ...d, items: (d.items || []).map(it => { const u = costUp.find(c => c.id === it.id); return u ? { ...it, lastPrice: u.lastPrice, lastSupplier: p2.supplierName, lastAt: qDate } : it; }) }),
       { actionType: 'update', targetType: 'stock_item', targetId: p2.id, title: 'سجّل آخر سعر شراء للأصناف', details: p2.poNo });
-    setQc(null); say('اعتُمد الفحص ' + g.grn + (moves.length ? ' — دخل المقبول ' + (wid ? whName(org, wid) : 'المخزون') : '') + (sum(rej, x => x) > 0 ? ' · المرفوض يبقى مطلوبًا من المورد' : '') + (autoInv ? ' · مطابق: أُنشئت الفاتورة ' + autoInv.invoiceNo + ' تلقائيًا' : ' · غير مطابق آليًا: يحوّله المحاسب أو مدير النظام لفاتورة') + ' ✓');
+    setQc(null); say('اعتُمد الفحص ' + g.grn + (moves.length ? ' — دخل المقبول ' + (wid ? whName(org, wid) : 'المخزون') : '') + (sum(rej, x => x) > 0 ? ' · المرفوض يبقى مطلوبًا من المورد' : '') + (autoInv ? ' · مطابق: أُنشئت الفاتورة ' + autoInv.invoiceNo + ' تلقائيًا' : ' · غير مطابق آليًا: يحوّله المحاسب أو مدير النظام لفاتورة') + ' ✓' + (okCp === false ? ' — ⚠ لم يُحفظ آخر سعر شراء للأصناف (مرجعي فقط؛ لا يؤثر في التكلفة)' : ''), okCp === false ? 'no' : undefined);
   };
   const closeRest = async (p2) => {
     if (!canInspect) return say('للأدوار المركزية المخوّلة', 'no');
     if ((p2.lines || []).some(l => (Number(l.inQc) || 0) > 0)) return say('افحص الاستلامات المعلّقة أولًا', 'no');
     const why = window.prompt('إقفال المتبقي من ' + p2.poNo + ' (لن يُورَّد) — السبب:'); if (why === null) return; if (!why.trim()) return say('اكتب السبب', 'no');
-    await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => x.id === p2.id ? { ...x, status: 'closed', closeNote: why.trim(), closedBy: me.name, closedAt: nowISO() } : x) }),
-      { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, title: 'أقفل المتبقي من أمر شراء', details: p2.poNo + ' · ' + why.trim() });
+    if (await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => x.id === p2.id ? { ...x, status: 'closed', closeNote: why.trim(), closedBy: me.name, closedAt: nowISO() } : x) }),
+      { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, title: 'أقفل المتبقي من أمر شراء', details: p2.poNo + ' · ' + why.trim() }) === false) return;
     say('أُقفل المتبقي من ' + p2.poNo + ' ✓');
   };
   // التحويل لفاتورة: الاستلامات المفحوصة غير المفوترة — بأسعار فاتورة المورد
@@ -930,6 +935,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
 
   const settle = async () => {
     const inv = pay;
+    if (sodOn(org, 'supPay') && inv.by && inv.by === me.name) return say('فصل المهام مفعّل: لا تسدد فاتورة أنشأتها — يسددها مستخدم آخر', 'no');   // v56.130
     const wb = whtPayBlock(org, inv.supplierId); if (wb) return say(wb, 'no');   // v56.47 (E7): لا سداد مركزي ولا لمشتريات الوردية لمورد غير مقيم — لا توجيه صامت
     if (inv.source !== 'closing') { const lb = invLegacyBlockMsg(inv); if (lb) return say(lb, 'no'); }   // v56.67 (قرار المجلس): فاتورة متأثرة بخلل السداد القديم لا تُسدَّد قبل تصحيح معتمد
     // v8.1: فاتورة مشتقة من وردية → السداد يُسجل في سجل مستقل وقيده (ذمم/بنك) يتولد تلقائياً
@@ -939,12 +945,12 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       const pdate = payVoidOn(org) && payDate ? payDate : today(); const dErr = payVoidOn(org) && payDate ? payDateCheck(org, ops, inv, payFund, payDate) : ''; if (dErr) return say(dErr, 'no');   // v56.118
       const rec = { id: uid('cip'), refId: inv.id, supplierId: inv.supplierId, amount: v, date: pdate, by: me.name, at: nowISO(), fund: payFund };
       let cpErr = '';
-      await commit(d => { { const de = payVoidOn(org) && payDate ? payDateCheck(org, d, inv, payFund, payDate) : ''; if (de) { cpErr = de; return d; } }   // v56.118 (مراجعة مستقلة): التاريخ على أحدث نسخة
+      if (await commit(d => { { const de = payVoidOn(org) && payDate ? payDateCheck(org, d, inv, payFund, payDate) : ''; if (de) { cpErr = de; return d; } }   // v56.118 (مراجعة مستقلة): التاريخ على أحدث نسخة
         const st = closingPayStale(org, d, inv.id, v); if (st) { cpErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.115: المتبقي على أحدث نسخة
         return { ...d, closingInvPays: [rec, ...(d.closingInvPays || [])] }; }, {
         actionType: 'create', targetType: 'expense', targetId: rec.id, branchName: inv.branchName,
         title: 'سدّد مركزياً مشتريات وردية آجلة', details: `${inv.supplierName} · ${inv.invoiceNo} · ${money(v)} ر.س` + (payFund === '1101' ? ' · نقداً من الخزينة' : ' · من البنك')
-      });
+      }) === false) return;
       if (cpErr) return say(cpErr, 'no');
       setPay(null); setAmt(0); say('سُجّل السداد وتولد قيده تلقائياً ✓');
       return;
@@ -966,7 +972,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       return pdnMk(inv, { dir: 'red', date: pdate0, no: '', reason: 'خصم تعجيل سداد مكتسب', net, taxable: tx, acc: '4202', disc: true }, me); })() : null;
     if (dRec) dRec.amount = -dsc, dRec.vatAmt = -Math.round((dsc - Math.round((dsc / (1 + (taxOf(inv) ? vRate() : 0) / 100)) * 100) / 100) * 100) / 100;   // الإجمالي كما اتُّفق تمامًا
     let lbErr = '';
-    await commit(d => { const li = (d.invoices || []).find(x => x.id === inv.id); const lb = li ? invLegacyBlockMsg(li) : ''; if (lb) { lbErr = lb; return d; }   // v56.67 وعلى أحدث نسخة
+    if (await commit(d => { const li = (d.invoices || []).find(x => x.id === inv.id); const lb = li ? invLegacyBlockMsg(li) : ''; if (lb) { lbErr = lb; return d; }   // v56.67 وعلى أحدث نسخة
       { const dErr = payVoidOn(org) && payDate ? payDateCheck(org, d, li, payFund, payDate) : ''; if (dErr) { lbErr = dErr; return d; } }   // v56.118 على أحدث نسخة
       const st = supPayStale(d, inv.id, fxp ? fxp.ap : v + dsc, fxp ? fxp.fc : null); if (st) { lbErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.114: المتبقي على أحدث نسخة
       return ({
@@ -978,7 +984,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     }); }, {
       actionType: 'update', targetType: 'expense', targetId: inv.id, branchName: inv.branchName,
       title: 'سدّد دفعة لمورد', details: `${inv.supplierName} · فاتورة ${inv.invoiceNo} · ${money(v)} ر.س` + (fxp ? ` (${fxp.fc} ${inv.cur} @ ${fxp.rate} = ${money(fxp.paid)} ر.س)` : '') + (payFund === '1101' ? ' · نقداً من الخزينة' : ' · من البنك')
-    });
+    }) === false) return;
     if (lbErr) return say(lbErr, 'no');
     say(fxp ? `تم تسجيل سداد ${fxp.fc} ${inv.cur} = ${money(fxp.paid)} ر.س` + (Math.abs(fxp.paid - v) > 0.004 ? ` · فرق صرف ${fxp.paid > v ? 'خسارة' : 'ربح'} ${money(Math.abs(fxp.paid - v))} ر.س` : '') : `تم تسجيل سداد ${money(v)} ر.س لـ${inv.supplierName}`);
     if (dRec) say('سُجّل السداد' + (v > 0 ? ' ' + money(v) : '') + ' وخصم مكتسب ' + money(dsc) + ' بإشعار مدين ' + dRec.invoiceNo + ' (يخفض ضريبة المدخلات ' + money(-dRec.vatAmt) + ') ✓');
@@ -1000,7 +1006,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (thenCopy) setCopyReq({ invId: rec.id, payId: p.id, amount: p.amount, fund: p.fund, date: String(p.date || '').slice(0, 10) });
   };
   const togglePaid = async (f) => {
-    await commit(d => ({
+    if (await commit(d => ({
       ...d,
       fixedExpenses: (d.fixedExpenses || []).map(x => x.id === f.id
         ? { ...x, isPaid: !x.isPaid, paidDate: !x.isPaid ? today() : '' } : x)
@@ -1008,7 +1014,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       actionType: 'update', targetType: 'expense', targetId: f.id, branchName: f.branchName,
       title: f.isPaid ? 'ألغى سداد التزامات فرع' : 'اعتمد سداد التزامات فرع',
       details: `${f.branchName} — ${f.month}`
-    });
+    }) === false) return;
     say('تم تحديث حالة السداد');
   };
 
@@ -1233,6 +1239,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
                         <button className="btn sm" onClick={() => { setPay(i); setAmt(rem); if (i.cur) setFxPay({ fc: String(fxRemFc(i)), rate: lastRate(i.cur) || String(i.fxRate || '') }); }}>سداد</button>}
                         {i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.supDebit && <button className="btn sm gh" data-copyinv style={{ marginInlineStart: 4 }} title="نسخة مطابقة بتاريخ اليوم" onClick={() => copyInv(i)}>⧉ نسخ</button>}
                         {i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.cur && <button className="btn sm gh" data-pdn style={{ marginInlineStart: 4 }} onClick={() => setPdn({ inv: i, dir: 'red', date: today(), no: '', reason: '', net: '', taxable: taxOf(i), acc: i.accCode || '5198' })}>إشعار مدين</button>}
+                        {landedOn(org) && lndPerpFrom0 && i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.supDebit && !(i.lines || []).some(l => l.stock) && <button className={'btn sm' + (i.landed ? '' : ' gh')} data-landed-btn={i.id} style={{ marginInlineStart: 4 }} title={i.landed ? 'محمّلة على تكلفة المخزون ' + money(i.landed.amt) : 'تحميل فاتورة الشحن أو الجمارك على تكلفة بضاعة مستلمة'} onClick={() => setLnd((ops.invoices || []).find(x => x.id === i.id) || null)}>{i.landed ? '✓ تكاليف إضافية' : 'تكاليف إضافية'}</button>}
                         {invEditable(i) && <button className="btn sm gh" data-editinv style={{ marginInlineStart: 4 }} title="تعديل الفاتورة (غير مسددة وفترتها مفتوحة)" onClick={() => editInv(i)}>✎ تعديل</button>}
                         {i.source === 'stored' && fiCanVoid(me.role) && finImmutOn(org) && invAllocPaid(i) && <button className="btn sm gh" data-fi-realloc style={{ marginInlineStart: 4 }} title="نقل السداد المركزي الموزَّع عليها إلى فاتورة أخرى للمورد نفسه" onClick={() => reallocInv(i)}>إعادة تخصيص</button>}
                         {i.source === 'stored' && canDelInv(i) && <button className="btn sm gh" title="حذف فاتورة مكررة أو مستوردة خطأً" style={{ color: 'var(--rose)', marginInlineStart: 4 }} onClick={() => delInv(i)}><Trash2 size={12} /></button>}</td>
@@ -1621,6 +1628,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         </Modal>
       )}
 
+      {lnd && <LandedModal org={org} ops={ops} me={me} inv={lnd} commit={commit} say={say} onClose={() => setLnd(null)} />}
       {pdn && (() => { const f = pdn, inv = f.inv, net = Number(f.net) || 0, vat = f.taxable ? Math.round(net * vRate() / 100 * 100) / 100 : 0; const R = [['فرق سعر', 'red'], ['خصم مكتسب', 'red'], ['نقص أو تلف مطالَب به', 'red'], ['رسوم غير مستحقة', 'red']]; return (
         <Modal title={'إشعار مدين — فاتورة ' + inv.invoiceNo} icon={FileText} onClose={() => setPdn(null)}
           foot={<><button className="btn pri" data-pdn-save onClick={savePdn}><Check size={14} />{f.dir === 'inc' ? 'تسجيل إشعار المورد' : 'إصدار وطباعة'}</button><button className="btn gh" onClick={() => setPdn(null)}>إلغاء</button></>}>

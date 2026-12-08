@@ -1,5 +1,5 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { isEn, TX } from '../../i18n';
 import { EInvoiceOnboard } from './EInvoiceOnboard.jsx';
 import { RotateCcw, Scale, FileBarChart, ChevronDown, Printer, Settings, Receipt, BarChart3, Lock, Landmark, FileText, TrendingUp, ArrowLeftRight, Store, Users, QrCode, Building2, Truck, ClipboardCheck, ShieldCheck, CalendarDays, Download, Upload, Plus, Grid3x3, Check, Trash2, RefreshCw, Wallet, TrendingDown, AlertTriangle, ChevronRight, ShieldAlert, Eye, ChevronLeft, CircleDollarSign, X } from 'lucide-react';
@@ -22,6 +22,7 @@ import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.
 import { impOn } from '../../App.jsx';
 import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
+import { stmtSuggest, stmtGroups, stmtLearn } from '../../App.jsx';   // v56.127
 import { stmtRulesOn, stmtRuleMatch, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
@@ -38,16 +39,18 @@ import { equityStatement, EQS_ROWS, closeListOn, closeAutoChecks, closeManualSta
 import { fiPayVoidBlock, fiRaw } from '../../App.jsx';   // v56.79 (مجلس): رواتب شهر ملغاة لم يُعَد ترحيلها تمنع القفل
 import { trCloseBlock } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض وفرق بانتظار استرداد يمنعان القفل دائمًا   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
 import { ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
+import { stMonthOk, stRange, stSuggestMonth, stFileKind, stBinaryText } from '../../App.jsx';   // v56.126
 import { stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo } from '../../App.jsx';   // v56.61 (BANK-H-04/07) المطابقة البنكية في المحرك
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { shellApp } from '../../ui-shell.js';   // v56.92 «واجهة العمل v2» الدفعة 2 — المفتاح نفسه org.uiShell.v2 (معطّل افتراضيًا)
 import { AcctTopMenu } from '../shell/ShellHub.jsx';
 import { JeApp } from '../shell/JeApp.jsx';
 import { roleHasTab } from '../../App.jsx';
-import { motionOn } from '../../ui-motion.js';   // v56.125 حركات الواجهة (معطّل افتراضيًا)
-import { AcctSkel } from '../ui/AcctSkel.jsx';   // v56.125 هيكل التحميل
+import { motionOn } from '../../ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
+import { AcctSkel } from '../ui/AcctSkel.jsx';   // v56.132 هيكل التحميل
 import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
 import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';   // v56.98 واجهة المرحلة 1 (org.jeMemo، معطّل افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 ضابط تاريخ القيد
 
 export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctIntent, pulse, shellNav }) {
   // v56.92: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + «القيود اليدوية» بالواجهة الجديدة (قسم jm)؛ وإلا كما كان حرفيًا
@@ -126,11 +129,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const lnMemoTxt = (e) => (e.lines || []).map(l => l.memo || '').filter(Boolean).join(' ');
   // v56.14 (D4 — قرار المالك): ميزان المراجعة والقوائم المالية من الدفتر المخزّن متى فُعّلت القراءة وكانت الفترة من بداية الدفتر فما بعد
   const flRead = flReadOn(org); const [flRecs, setFlRecs] = useState(null);
-  const [flTry, setFlTry] = useState(0);   // v56.125: «أعد المحاولة» بعد فشل تحميل الدفتر (حركات الواجهة) — 0 = التحميل الأول كما كان
+  const [flTry, setFlTry] = useState(0);   // v56.132: «أعد المحاولة» بعد فشل تحميل الدفتر (حركات الواجهة) — 0 = التحميل الأول كما كان
   useEffect(() => { if (!flRead) { setFlRecs(null); return; } let dead = false; if (flTry) setFlRecs(null); flLoad().then(r => { if (!dead) setFlRecs(r == null ? { err: 'خارج Firestore' } : r); }, e => { if (!dead && flTry) setFlRecs({ err: String((e && e.code) || 'تعذّر الاتصال') }); }); return () => { dead = true; }; }, [flRead, flTry]);
   const flEnts = useMemo(() => Array.isArray(flRecs) ? flEntriesOf(flRecs) : null, [flRecs]);
   const useFl = !!(flRead && flEnts && from && from >= FL_START);
-  // v56.125 «حركات الواجهة»: الفترة ستُقرأ من الدفتر المخزّن وهو لم يُحمَّل بعد ⇒ هيكل بشكل الجدول بدل أرقام مؤقتة تتبدل (المفتاح مطفأ ⇒ كما كان)
+  // v56.132 «حركات الواجهة»: الفترة ستُقرأ من الدفتر المخزّن وهو لم يُحمَّل بعد ⇒ هيكل بشكل الجدول بدل أرقام مؤقتة تتبدل (المفتاح مطفأ ⇒ كما كان)
   const mOn = motionOn(org);
   const flWait = !!(mOn && flRead && flRecs == null && from && from >= FL_START);
   const flFail = !!(mOn && flRead && flRecs && !Array.isArray(flRecs) && flRecs.err && from && from >= FL_START);
@@ -354,7 +357,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const arStmt = (p) => { let run = 0; return (p.txns || []).filter(t => !t.date || t.date <= arToday).map(t => { run = r2(run + (t.debit || 0) - (t.credit || 0)); return { ...t, run }; }); };
   const saveArLimit = async () => {
     const f = arLimitF; const lim = Number(String(f.limit).replace(/[^\d.]/g, '')) || 0;
-    await commitOrg(d => ({ ...d, partners: (d.partners || []).map(pt => pt.id === f.id ? { ...pt, creditLimit: lim } : pt) }), { actionType: 'update', targetType: 'customer', targetId: f.id, need: 'edit', title: 'تعديل حد ائتمان عميل', details: f.name + ' — ' + money(lim) });
+    if (await commitOrg(d => ({ ...d, partners: (d.partners || []).map(pt => pt.id === f.id ? { ...pt, creditLimit: lim } : pt) }), { actionType: 'update', targetType: 'customer', targetId: f.id, need: 'edit', title: 'تعديل حد ائتمان عميل', details: f.name + ' — ' + money(lim) }) === false) return;
     setArLimitF(null);
   };
 
@@ -563,9 +566,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const saveTax = async (next, title, details) => {
     if (lockedThru(org)) return say('توجد فترات مقفلة حتى ' + lockedThru(org) + ' — تغيير الضريبة يعيد احتساب قيودها؛ افتح الإقفال أولًا', 'no');
-    await commitOrg(d => ({ ...d, taxCfg: next }), {
+    if (await commitOrg(d => ({ ...d, taxCfg: next }), {
       actionType: 'update', targetType: 'tax_settings', targetId: 'taxCfg', need: 'edit', title, details
-    });
+    }) === false) return;
   };
 
   // ===== v11.8: الفوترة الإلكترونية المبسّطة (زاتكا — رمز QR للمرحلة الأولى) =====
@@ -636,12 +639,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     // v56.48 (قرار المالك): نقل الأصل بين مراكز التكلفة «من شهر النقل فصاعدًا» — سجل brHist يُحفظ ولا يُمحى
     const prevA = f.id ? (org.assets || []).find(x => x.id === f.id) : null; const bh0 = assetBrSave(org, prevA, rec.branchId, today().slice(0, 7)); if (bh0.err) return say(bh0.err, 'no');
     let bhErr = '';
-    await commitOrg(d => { let r2 = rec; if (f.id) { const bh = assetBrSave(d, (d.assets || []).find(x => x.id === f.id), rec.branchId, today().slice(0, 7)); if (bh.err) { bhErr = bh.err; return d; } if (bh.brHist) r2 = { ...rec, brHist: bh.brHist }; }
+    if (await commitOrg(d => { let r2 = rec; if (f.id) { const bh = assetBrSave(d, (d.assets || []).find(x => x.id === f.id), rec.branchId, today().slice(0, 7)); if (bh.err) { bhErr = bh.err; return d; } if (bh.brHist) r2 = { ...rec, brHist: bh.brHist }; }
       return { ...d, assets: f.id ? (d.assets || []).map(x => x.id === f.id ? r2 : x) : [...(d.assets || []), r2] }; }, {
       actionType: f.id ? 'update' : 'create', targetType: 'fixed_asset', targetId: rec.id,
       need: f.id ? 'edit' : 'post', title: f.id ? 'عدّل أصلاً ثابتاً (أُعيد اشتقاق إهلاكه)' : 'سجّل أصلاً ثابتاً',
       details: rec.name + ' · ' + money(cost) + ' · ' + rec.lifeYears + ' سنة'
-    });
+    }) === false) return;
     if (bhErr) return say(bhErr, 'no');
     setAstF(null); say('حُفظ الأصل — قيود الشراء والإهلاك تولّدت تلقائياً ✓');
   };
@@ -674,10 +677,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (periodLocked(org, f.disposedDate)) return say('تاريخ الاستبعاد في شهر مقفل — ' + LOCK_MSG(f.disposedDate), 'no');
     const salePrice = Number(f.salePrice) || 0;
     const rec = { ...a, disposedDate: f.disposedDate, salePrice, saleFund: f.saleFund || '1201' };
-    await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === f.id ? rec : x) }), {
+    if (await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === f.id ? rec : x) }), {
       actionType: 'update', targetType: 'fixed_asset', targetId: a.id,
       need: 'edit', title: 'سجّل بيع/استبعاد أصل ثابت', details: a.name + ' · سعر البيع ' + money(salePrice) + ' · ' + f.disposedDate
-    });
+    }) === false) return;
     setDspF(null);
     // v15.12: الأصل «بلا قيد شراء» (none) لا تكلفةَ له في الدفاتر، فلا يُولَّد قيد بيع تلقائي — ننبّه المحاسب لتسجيله يدويًا (اتساقًا مع سياسة v15.11).
     const autoJournal = a.fund && a.fund !== 'none' && (Number(a.cost) || 0) > 0;
@@ -688,10 +691,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const undoDispose = async (id) => {
     const a = (org.assets || []).find(x => x.id === id); if (!a) return;
     const rec = { ...a }; delete rec.disposedDate; delete rec.salePrice; delete rec.saleFund;
-    await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === id ? rec : x) }), {
+    if (await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === id ? rec : x) }), {
       actionType: 'update', targetType: 'fixed_asset', targetId: id,
       need: 'edit', title: 'ألغى بيع/استبعاد أصل ثابت', details: a.name
-    });
+    }) === false) return;
     say('أُلغي الاستبعاد — عاد الأصل نشطاً وأُعيد احتساب إهلاكه ✓');
   };
 
@@ -708,10 +711,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const book = bankBookAt(brF.date);
     const rec = { id: uid('br'), date: brF.date || today(), acc: brAcc, stmtBalance: stmt, bookBalance: book,
       diff: Math.round((stmt - book) * 100) / 100, note: brF.note || '', by: me?.name || '', at: nowISO() };
-    await commit(d => ({ ...d, bankRecs: [rec, ...(d.bankRecs || [])] }), {
+    if (await commit(d => ({ ...d, bankRecs: [rec, ...(d.bankRecs || [])] }), {
       actionType: 'create', targetType: 'bank_rec', targetId: rec.id,
       need: 'post', title: 'وثّق تسوية بنكية', details: bankLabel(brAcc) + ' · ' + rec.date + ' · كشف ' + money(stmt) + ' · دفتر ' + money(book) + ' · فرق ' + money(rec.diff)
-    });
+    }) === false) return;
     setBrF({ date: today(), stmt: '', note: '' }); say('وُثّقت تسوية ' + bankLabel(brAcc) + ' — عالج الفرق بقيد يدوي إن لزم ✓');
   };
   // آخر تسوية للبنك المختار نفسه (سجلات قديمة بلا acc تُعامل كتجميعي)
@@ -744,8 +747,17 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (!f) return;
     try {
       let grid;
-      if (!/\.(xlsx)$/i.test(f.name)) {
-        const txt = await f.text(); const mt = parseMt940(txt);
+      // v56.126: نوع الملف من بايتاته لا من امتداده — PDF وxls القديم والملف الثنائي تُرفض برسالة واضحة بدل رموز مشوّهة
+      const kind = stFileKind(new Uint8Array(await f.slice(0, 8).arrayBuffer()));
+      if (kind === 'pdf') return say('ملف PDF لا يمكن قراءته هنا — صدّر الكشف من بنكك بصيغة Excel (xlsx) أو CSV أو MT940 وارفعه', 'no');
+      if (kind === 'ole') return say('هذا Excel قديم (.xls) — احفظه بصيغة xlsx أو CSV وأعد رفعه', 'no');
+      if (kind === 'zip' && !/\.xlsx$/i.test(f.name)) return say('الملف مضغوط وليس xlsx صريحًا — غيّر امتداده إلى .xlsx إن كان Excel، أو صدّر الكشف CSV', 'no');
+      if (/\.xlsx$/i.test(f.name) && kind !== 'zip') return say('الملف بامتداد xlsx لكنه ليس Excel حقيقيًا — صدّره من البنك مرة أخرى', 'no');
+      if (kind !== 'zip' && !/\.(csv|txt|sta|mt940|940)$/i.test(f.name)) return say('صيغة غير مدعومة — المدعوم: xlsx وCSV وMT940 (.sta/.txt)', 'no');
+      if (kind !== 'zip') {
+        const txt = await f.text();
+        if (stBinaryText(txt)) return say('الملف ثنائي وليس نصًا (CSV/MT940) — تأكد من نوعه وصدّره من بنكك بصيغة Excel أو CSV', 'no');
+        const mt = parseMt940(txt);
         if (mt) {   // v32.2: كشف MT940 — يُحوَّل لجدول بأعمدة معروفة مع الرصيدين الافتتاحي والختامي من البنك نفسه
           grid = [['التاريخ', 'البيان', 'مدين', 'دائن', 'المرجع'], ...mt.lines.map(l => [l.date, l.desc, l.amount < 0 ? -l.amount : '', l.amount > 0 ? l.amount : '', l.ref])];
           setStMatch(null); setFullM(null);
@@ -756,19 +768,36 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       } else grid = await parseXlsxGrid(await f.arrayBuffer());
       if (!grid || grid.length < 2) return say('الملف فارغ أو غير مقروء — جرّب تصديره CSV من بنكك', 'no');
       const map = detectStmtMap(grid);
-      setStMatch(null);
+      setStMatch(null); setFullM(null);
       setStF({ name: f.name, grid, map: map || { date: 0, credit: -1, debit: -1, amount: 1, desc: -1, start: 1 }, auto: !!map });
-      const bad = map ? stDateScan(grid, map).bad.length : 0;
-      say(map ? 'قُرئ الكشف (' + (grid.length - map.start) + ' سطراً) وتعرّفت على أعمدته تلقائياً ✓' + (bad ? ' — ' + bad + ' سطر بتاريخ غير صالح أو هجري لم يُقرأ (التفاصيل تحت الملف)' : '') : 'قُرئ الكشف — حدّد الأعمدة يدوياً ثم اضغط «طابق»', bad ? 'no' : undefined);
+      // v56.126: شهر الكشف — إن لم يكن في الشهر المختار حركات يُختار آخر شهر في الملف (والرسالة تقول ذلك)
+      let monthNote = '';
+      if (map) { const rg = stRange(grid, { ...map, order: stDateScan(grid, map).order }); if (rg.n) { const pick = stSuggestMonth(rg, stMonth); if (pick !== stMonth) { setStMonth(pick); monthNote = ' — يغطي الكشف من ' + rg.min + ' إلى ' + rg.max + '؛ ضُبط شهر المطابقة على ' + pick + ' (غيّره من «شهر المطابقة»)'; } else monthNote = ' — يغطي الكشف من ' + rg.min + ' إلى ' + rg.max; } }
+      const bad = map ? (() => { const sc = stDateScan(grid, map); return sc.bad.length + (sc.other ? sc.other.length : 0); })() : 0;
+      say(map ? 'قُرئ الكشف (' + (grid.length - map.start) + ' سطراً) وتعرّفت على أعمدته تلقائياً ✓' + monthNote + (bad ? ' — ' + bad + ' سطر لم يُقرأ كحركة (التفاصيل تحت الملف)' : '') : 'قُرئ الكشف — حدّد الأعمدة يدوياً ثم اضغط «طابق»', bad ? 'no' : undefined);
     } catch (err) {
+      console.error('[كشف البنك] تعذّرت قراءة الملف', f.name, err);   // v56.126: لا فشل صامت
       say('تعذّرت قراءة الملف — إن كان Excel قديماً (.xls) فاحفظه بصيغة CSV أو xlsx وأعد رفعه', 'no');
     }
   };
+  // v56.126: حراسة مشتركة للزرين — الأعمدة محدّدة والشهر صالح، وكل فشل يظهر للمستخدم ويُسجَّل (كان استثناء الشهر الفارغ صامتًا)
+  const stGuard = () => {
+    if (!stF) { say('ارفع ملف كشف البنك أولاً', 'no'); return false; }
+    const mp = stF.map || {};
+    if (!(mp.date >= 0) || !(mp.credit >= 0 || mp.debit >= 0 || mp.amount >= 0)) { say('حدّد عمود التاريخ وعمود المبلغ (أو الإيداع/السحب) من الخانات أسفل الملف أولًا', 'no'); return false; }
+    if (!stMonthOk(stMonth)) { say('اختر «شهر المطابقة» أولًا (شهر وسنة صالحان)', 'no'); return false; }
+    return true;
+  };
+  const stRng = useMemo(() => (stF && stScan ? stRange(stF.grid, stMapO) : null), [stF, stScan]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const stEmptyMsg = () => stRng && stRng.n ? ('لا توجد حركات في الكشف لشهر ' + stMonth + ' — الكشف يغطي من ' + stRng.min + ' إلى ' + stRng.max + '؛ اختر شهرًا ضمنه') : ('لم تُقرأ أي حركة من الكشف — راجع أعمدة التاريخ والمبلغ وصيغة التواريخ');
   const stRun = () => {
-    if (!stF) return say('ارفع ملف كشف البنك أولاً', 'no');
-    const res = stNetMatch(org, ops, stF.grid, stMapO, stMonth, brAcc);   // v56.61 (BANK-H-07) المنطق نفسه في المحرك
-    setStMatch(res);
-    setClsAmt(String(res.matchedTotal || ''));
+    if (!stGuard()) return;
+    try {
+      const res = stNetMatch(org, ops, stF.grid, stMapO, stMonth, brAcc);   // v56.61 (BANK-H-07) المنطق نفسه في المحرك
+      setStMatch(res);
+      setClsAmt(String(res.matchedTotal || ''));
+      if (!res.depCount) say(stEmptyMsg(), 'no');
+    } catch (err) { console.error('[مطابقة الشبكة] فشلت', err); say('تعذّرت مطابقة الشبكة: ' + (err && err.message ? err.message : 'خطأ غير معروف'), 'no'); }
   };
   // v31.4 — مطابقة شاملة: كل سطر في الكشف (إيداع/سحب) مقابل قيود هذا البنك بالمبلغ والتاريخ (±5 أيام)
   const [fullM, setFullM] = useState(null);
@@ -788,13 +817,21 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const ok = await commit(d => ({ ...d, bankRecs: [rec, ...(d.bankRecs || [])] }), { actionType: 'create', targetType: 'bank_rec', targetId: rec.id, need: 'post', title: 'اعتمد مذكرة تسوية بنكية', details: bankLabel(brAcc) + ' · ' + fullM.month + ' · فرق ' + money(R.diff) });
     if (ok !== false) say('حُفظت مذكرة التسوية لشهر ' + fullM.month + ' ✓'); };
   const [fixAcc, setFixAcc] = useState({});
+  const [stKinds, setStKinds] = useState({});   // v56.127: {i: {acc, kind, src}} اقتراح القاعدة أو التعلّم لكل سطر
+  const [grpAcc, setGrpAcc] = useState({});     // v56.127: حساب كل مجموعة (يُملأ من اقتراح أول سطر فيها)
   const stLines = () => stLinesOf(stF.grid, stMapO);   // v56.61 (BANK-H-07)
   const stFull = () => {
-    if (!stF) return say('ارفع ملف كشف البنك أولاً', 'no');
+    if (!stGuard()) return;
+    try { stFullRun(); } catch (err) { console.error('[المطابقة الشاملة] فشلت', err); say('تعذّرت المطابقة الشاملة: ' + (err && err.message ? err.message : 'خطأ غير معروف'), 'no'); }
+  };
+  const stFullRun = () => {
     const M = stFullMatch(A.entries, stLines(), stMonth, brAcc);   // v56.61 (BANK-H-07) المنطق نفسه في المحرك
     if (stmtLinkOn(org)) { const K = stmtKeys(stLines(), brAcc); M.bankUn.forEach(x => { const je = stmtLinked(ops.journalManual, K[x.i]); if (je) x.linked = je.status === 'pending' ? 'قيد بانتظار الاعتماد' : 'مقيَّد بقيد'; }); }   // v56.102 ت1
     setFullM(M);
-    const sug = {}; M.bankUn.forEach(x => { sug[x.i] = (stmtRulesOn(org) && stmtRuleMatch(org.stmtRules, x)) || suggestAcc(x); }); setFixAcc(sug);   // v56.108 ت6: قواعد المحاسب أولًا ثم الاقتراح القديم
+    const sug = {}; const kinds = {}; const learned = stmtRulesOn(org) ? stmtLearn(ops.journalManual, brAcc) : {};   // v56.127: التعلّم من قيود الكشف السابقة (تحت مفتاح القواعد نفسه)
+    M.bankUn.forEach(x => { if (stmtRulesOn(org)) { const S = stmtSuggest(x, org.stmtRules, learned); kinds[x.i] = S; sug[x.i] = S.acc || suggestAcc(x); } else sug[x.i] = suggestAcc(x); });
+    setStKinds(kinds); setGrpAcc({}); setFixAcc(sug);   // v56.108 ت6: قواعد المحاسب أولًا ثم الاقتراح القديم
+    if (!M.bank) say(stEmptyMsg(), 'no');
   };
   const accOpts = A.accounts.filter(a => a.code !== brAcc && !a.cash && a.kind !== 'equity');
   const suggestAcc = (x) => { const t = String(x.desc || ''); const find = (re) => (A.accounts.find(a => re.test(a.name || '')) || {}).code;
@@ -813,6 +850,36 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       lines: x.amount > 0 ? [{ code: brAcc, debit: a, credit: 0 }, { code, debit: 0, credit: a }] : [{ code, debit: a, credit: 0 }, { code: brAcc, debit: 0, credit: a }] };
     const ok = await commit(d => (stKey && stmtLinked(d.journalManual, stKey)) ? d : ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post', title: 'قيد من كشف البنك', details: bankLabel(brAcc) + ' · ' + x.date + ' · ' + money(x.amount) + ' · ' + (x.desc || '') });
     if (ok) { say(rec.status === 'pending' ? 'أُرسل القيد للاعتماد ✓ — يظهر في المطابقة بعد اعتماده' : 'قُيّد ✓ — أعد المطابقة لتحديث الأرصدة'); setFullM(m => m ? { ...m, bankUn: m.bankUn.filter(y => y.i !== x.i), fixed: [...(m.fixed || []), x] } : m); }
+  };
+  // v56.127 — تجهيز قيود مجموعة أسطر بنمط واحد بضغطة وتأكيد: القيد نفسه كزر «قيّد» لكل سطر (يمر بالاعتماد القائم jeAutoSt) في عملية حفظ واحدة. لا يُرحَّل شيء بلا هذا التأكيد.
+  const GRP_MAX = 200;
+  const grpBusy = useRef(false);   // لا ضغط مزدوج أثناء الحفظ
+  const grpCode = (g) => { if (grpAcc[g.key] !== undefined) return grpAcc[g.key]; const s = new Set(fullM.bankUn.filter(y => g.idx.includes(y.i)).map(y => fixAcc[y.i] || '')); return s.size === 1 ? [...s][0] : ''; };   // اقتراحات متباينة داخل المجموعة ⇒ لا حساب مفترض
+  const postGroup = async (g) => {
+    if (grpBusy.current) return;
+    const code = grpCode(g);
+    if (!code) return say('اختر الحساب المقابل للمجموعة', 'no');
+    if (!accOpts.some(a => String(a.code) === String(code))) return say('الحساب المختار غير صالح للقيد من الكشف — اختر حسابًا من القائمة', 'no');
+    const all = fullM.bankUn.filter(y => g.idx.includes(y.i));
+    const keys = stmtLinkOn(org) ? stmtKeys(stLines(), brAcc) : {};
+    const ok1 = all.filter(y => !periodLocked(org, y.date) && !(keys[y.i] && stmtLinked(ops.journalManual, keys[y.i])) && !y.linked);
+    const use = ok1.slice(0, GRP_MAX), skipped = all.length - use.length;
+    if (!use.length) return say('لا أسطر صالحة للتجهيز في هذه المجموعة (فترة مقفلة أو لها قيد قائم)', 'no');
+    const tot = Math.round(use.reduce((t, y) => t + y.amount, 0) * 100) / 100;
+    const kinds = [...new Set(use.map(y => String(y.desc || '').replace(/\s+/g, ' ').trim()))];   // أوصاف مختلفة داخل المجموعة (الأرقام قد تخفي جهات مختلفة) — تُعرض للتأكيد
+    if (!window.confirm(TX('تجهيز ' + use.length + ' قيدًا من كشف البنك بمجموع ' + money(tot) + ' ر.س على الحساب ' + code + '؟\nأوصاف مختلفة في المجموعة: ' + kinds.length + (kinds.length > 1 ? ' — أمثلة:\n• ' + kinds.slice(0, 5).map(k => k.slice(0, 70)).join('\n• ') : '') + '\nتمر بالاعتماد القائم كأي قيد من الكشف ولا يُعدَّل الكشف.' + (skipped ? '\nسيُتخطّى ' + skipped + ' سطرًا (مقفل/له قيد/فوق ' + GRP_MAX + ').' : '')))) return;
+    const recs = use.map(x => { const a = Math.abs(x.amount), stKey = keys[x.i] || '';
+      return { id: uid('jm'), date: x.date, ...(stKey ? { stmtKey: stKey } : {}), title: 'من كشف ' + bankLabel(brAcc) + ': ' + (x.desc || (x.amount > 0 ? 'إيداع' : 'سحب')), opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'bank-stmt',
+        lines: x.amount > 0 ? [{ code: brAcc, debit: a, credit: 0 }, { code, debit: 0, credit: a }] : [{ code, debit: a, credit: 0 }, { code: brAcc, debit: 0, credit: a }] }; });
+    const done = new Set(use.map(y => y.i));
+    grpBusy.current = true;
+    const src = (() => { const f = fullM.bankUn.find(y => y.i === use[0].i); const S = (f && stKinds[f.i]) || {}; return grpAcc[g.key] !== undefined ? 'يدوي' : (S.src === 'rule' ? 'قاعدة' : S.src === 'learn' ? 'تعلّم' : 'اقتراح قديم'); })();
+    let res; try {
+      // يُعاد فحص التكرار داخل المحوّل على أحدث الحالة (سطر صار له قيد في الأثناء لا يُكرَّر)
+      res = await commit(d => { const fresh = recs.filter(r => !(r.stmtKey && stmtLinked(d.journalManual, r.stmtKey)) && !(d.journalManual || []).some(j => j.id === r.id)); return fresh.length ? { ...d, journalManual: [...fresh, ...(d.journalManual || [])] } : d; },
+        { actionType: 'create', targetType: 'journal_entry', targetId: recs[0].id, need: 'post', title: 'قيود جماعية من كشف البنك (' + recs.length + ')', details: bankLabel(brAcc) + ' · ' + g.sample + ' · ' + money(tot) + ' · ← ' + code + ' · المصدر: ' + src + ' · من ' + use[0].date + ' إلى ' + use[use.length - 1].date + (skipped ? ' · تُخطّي ' + skipped : '') + ' · القيود: ' + recs.slice(0, 20).map(r => r.id).join('،') + (recs.length > 20 ? ' …' : '') });
+    } finally { grpBusy.current = false; }
+    if (res !== false) { say('جُهّز ' + recs.length + ' قيدًا' + (recs[0].status === 'pending' ? ' — بانتظار الاعتماد، لا تدخل الدفاتر قبله' : ' ✓') + ' — أعد المطابقة لتحديث الأرصدة'); setFullM(m => m ? { ...m, bankUn: m.bankUn.filter(y => !done.has(y.i)), fixed: [...(m.fixed || []), ...use] } : m); }
   };
   const [clsAmt, setClsAmt] = useState('');
   const [clsDate, setClsDate] = useState(() => today());
@@ -846,8 +913,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       pending: cls.filter(c => c.status === 'submitted').length
     };
   };
-  const savePl = async (patch, title, details) => {
-    await commitOrg(d => {
+  const savePl = async (patch, title, details) => {   // v56.129: يعيد نتيجة الحفظ — القفل/الفتح لا يُعلن قبل نجاحه
+    return commitOrg(d => {
       const cur = d.periodLocks || {};
       const log = [{ id: uid('pl'), at: nowISO(), by: me.name, ...patch.logEntry }, ...(cur.log || [])].slice(0, 60);
       return { ...d, periodLocks: { ...cur, lockedThrough: patch.lockedThrough, log } };
@@ -870,24 +937,24 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       // (مراجعة ثانية ج) التأكيد وعدٌ بإقرار مسجَّل — تعذّر التسجيل ⇒ لا قفل
       if (!okA) return say('لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق — تحقق من الاتصال وأعد المحاولة', 'no');
     }
-    await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
-      'أقفل الفترات المحاسبية حتى ' + m, 'قفل تراكمي — كل ما قبله وضمنه محمي من التعديل');
+    if (await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
+      'أقفل الفترات المحاسبية حتى ' + m, 'قفل تراكمي — كل ما قبله وضمنه محمي من التعديل') === false) return;
     // v32.1: تجميد ميزان كل شهر مقفل لم يُجمَّد بعد (أو أُعيد قفله بعد فتح) مع بصمة قيوده
     const AA = buildAccounting(org, ops);
     const todo = snapMonths(AA, m, (ops.ledgerSnaps || []).filter(x => !x.reopened));
-    if (todo.length) await commit(d => ({ ...d, ledgerSnaps: [...(d.ledgerSnaps || []).filter(x => !todo.includes(x.month)), ...todo.map(mm => ({ ...monthLedger(AA, mm), id: uid('ls'), at: nowISO(), by: me.name }))] }),
+    const okSn = !todo.length || await commit(d => ({ ...d, ledgerSnaps: [...(d.ledgerSnaps || []).filter(x => !todo.includes(x.month)), ...todo.map(mm => ({ ...monthLedger(AA, mm), id: uid('ls'), at: nowISO(), by: me.name }))] }),
       { actionType: 'create', targetType: 'period_lock', targetId: 'ledgerSnaps', need: 'edit', title: 'جمّد الدفتر المُرحَّل', details: todo.join('، ') });
-    setLockTo(''); say('أُقفلت الفترات حتى نهاية ' + m + ' 🔒' + (todo.length ? ' — وجُمّد دفتر ' + todo.length + ' شهر' : ''));
+    setLockTo(''); say('أُقفلت الفترات حتى نهاية ' + m + ' 🔒' + (okSn === false ? ' — ⚠ لكن تعذّر تجميد دفتر ' + todo.length + ' شهر؛ أعد القفل لاحقًا لتجميده' : todo.length ? ' — وجُمّد دفتر ' + todo.length + ' شهر' : ''), okSn === false ? 'no' : undefined);   // v56.129
   };
   const doUnlock = async () => {
     if (!unReason.trim()) return say('اكتب سبب الفتح الاستثنائي — إلزامي للتوثيق', 'no');
     if (unTo && plCfg.lockedThrough && unTo >= plCfg.lockedThrough) return say('اختر حدًّا أسبق من المقفل الحالي أو اتركه فارغًا لفتح الكل', 'no');
-    await savePl({ lockedThrough: unTo || '', logEntry: { action: 'unlock', month: unTo || 'فتح كامل', reason: unReason.trim() } },
-      'فتح استثنائي للفترات المقفلة', 'السبب: ' + unReason.trim() + (unTo ? ' · الحد الجديد ' + unTo : ' · فُتح الكل'));
+    if (await savePl({ lockedThrough: unTo || '', logEntry: { action: 'unlock', month: unTo || 'فتح كامل', reason: unReason.trim() } },
+      'فتح استثنائي للفترات المقفلة', 'السبب: ' + unReason.trim() + (unTo ? ' · الحد الجديد ' + unTo : ' · فُتح الكل')) === false) return;
     // الأشهر المفتوحة تُعلَّم «مفتوحة للتصحيح» — تُجمَّد من جديد عند إعادة القفل، وتبقى الصورة السابقة للمقارنة
-    await commit(d => ({ ...d, ledgerSnaps: (d.ledgerSnaps || []).map(x => (!unTo || x.month > unTo) ? { ...x, reopened: nowISO(), reopenReason: unReason.trim() } : x) }),
+    const okRo = await commit(d => ({ ...d, ledgerSnaps: (d.ledgerSnaps || []).map(x => (!unTo || x.month > unTo) ? { ...x, reopened: nowISO(), reopenReason: unReason.trim() } : x) }),
       { actionType: 'update', targetType: 'period_lock', targetId: 'ledgerSnaps', need: 'edit', title: 'علّم الدفاتر المجمّدة المفتوحة', details: unTo || 'الكل' });
-    setUnReason(''); setUnTo(''); say('نُفّذ الفتح الاستثنائي ووُثّق السبب ✓');
+    setUnReason(''); setUnTo(''); say(okRo === false ? 'نُفّذ الفتح الاستثنائي ووُثّق السبب — ⚠ لكن تعذّر تعليم الدفاتر المجمّدة «مفتوحة»' : 'نُفّذ الفتح الاستثنائي ووُثّق السبب ✓', okRo === false ? 'no' : undefined);   // v56.129
   };
 
   // ===== v8.0: مراكز التكلفة — كل فرع مركز + «المركز الرئيسي» لغير الموسوم بفرع =====
@@ -954,9 +1021,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const netAfter = (bid) => Math.round((ccNet(bid) - (allocOf[bid] || 0)) * 100) / 100;
   const ccReady = ccBasis === 'manual' ? manualTot > 0 : totBranchRev > 0;
   const saveCcAlloc = async (patch, title, details) => {
-    await commitOrg(d => ({ ...d, ccAlloc: { enabled: true, basis: 'sales', ...(d.ccAlloc || {}), ...patch } }), {
+    if (await commitOrg(d => ({ ...d, ccAlloc: { enabled: true, basis: 'sales', ...(d.ccAlloc || {}), ...patch } }), {
       actionType: 'update', targetType: 'tax_settings', targetId: 'ccAlloc', need: 'post', title, details: details || ''
-    });
+    }) === false) return;
   };
 
   // ===== v8.2: طباعة موحّدة لكل تقارير المحاسبة =====
@@ -1222,6 +1289,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     { actionType: patch === null ? 'delete' : 'update', targetType: 'journal_entry', targetId: t.id, need: 'post', title: patch === null ? 'حذف قيدًا دوريًا' : 'عدّل قيدًا دوريًا', details: t.title }); };
   const saveJm = async () => {
     if (periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
+    { const me0 = today().slice(0, 7); if (sodOn(org, 'jeFuture') && String(jm.date || today()).slice(0, 7) > me0) return say('تاريخ القيد بعد نهاية الشهر الحالي — الضابط مفعّل من صيانة النظام', 'no'); }   // v56.130 (قرار المالك)
     if (jm.recur && jm.recurEnd && jm.recurEnd < (jm.date || today())) return say('تاريخ انتهاء التكرار قبل تاريخ القيد', 'no');
     if (!jmOk) return say('القيد غير مكتمل — اختر الحسابات وتأكد أن مجموع المدين يساوي الدائن', 'no');
     { const bad = jmCcBad(jm); if (bad) return say('مركز تكلفة السطر ' + bad + ' غير معرّف — اختر فرعًا أو المركز الرئيسي', 'no'); }   // v56.98 (§5.1): لا يُحفظ مركز غير معرّف من النموذج
@@ -1237,7 +1305,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           return { code: l.code, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, ...(l.projectId && l.projectId !== jm.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(lb ? { branchId: lb } : {}) }; })
     };
     const tpl = jm.recur ? { id: uid('jr'), title: rec.title, every: jm.recurEvery || 'm', day: Number(rec.date.slice(8, 10)), next: recurNext(rec.date, jm.recurEvery || 'm', Number(rec.date.slice(8, 10))),
-      ...(jm.recurEnd ? { end: jm.recurEnd } : {}), active: true, lines: rec.lines, ...(rec.branchId ? { branchId: rec.branchId } : {}), ...(rec.projectId ? { projectId: rec.projectId } : {}), by: me?.name || '', at: nowISO() } : null;
+      ...(jm.recurEnd ? { end: jm.recurEnd } : {}), active: true, lines: rec.lines, ...(rec.branchId ? { branchId: rec.branchId } : {}), ...(rec.projectId ? { projectId: rec.projectId } : {}), by: me?.name || '', byId: me?.id || '', at: nowISO() } : null;   // v56.130: byId لفصل المهام في القيود المولّدة
     if (tpl) rec.recurId = tpl.id;
     if (jm.editOf) {
       const orig = (ops.journalManual || []).find(x => x.id === jm.editOf);
@@ -1246,16 +1314,18 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       const rev = orig.status === 'posted' ? { id: uid('jm'), date: rec.date, title: 'عكس للتصحيح: ' + (orig.title || 'قيد يدوي'), reverses: orig.id, opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
         status: rec.status, ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}), ...revDims(orig), lines: revLines(orig.lines, orig) } : null;
       const ok = await commit(d => ({ ...d, journalManual: [...(rev ? [rec, rev] : [rec]), ...(d.journalManual || []).filter(x => rev || !(x.id === orig.id && x.status === 'pending'))] }), {
-        actionType: 'update', targetType: 'journal_entry', targetId: orig.id + ' → ' + rec.id, need: 'post', perm: { kind: 'je', rec: orig }, ms: rec.status === 'posted' ? 'posted' : 'pending',   // v56.125 عرض فقط
+        actionType: 'update', targetType: 'journal_entry', targetId: orig.id + ' → ' + rec.id, need: 'post', perm: { kind: 'je', rec: orig }, ms: rec.status === 'posted' ? 'posted' : 'pending',   // v56.132 عرض فقط
         title: orig.status === 'posted' ? 'صحّح قيدًا مرحّلًا (عكس + قيد مصحّح)' : 'عدّل قيدًا قبل اعتماده', details: (orig.title || '') + ' · ' + money(sum(orig.lines, l => l.debit)) + ' ← ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' });
       if (ok === false) return;
       setJm(null); return say(orig.status === 'posted' ? 'سُجّل التصحيح: قيد عكسي + قيد مصحّح' + (direct ? ' ✓' : ' — بانتظار الاعتماد') : 'عُدّل القيد ✓' + (direct ? '' : ' — بانتظار الاعتماد'));
     }
-    await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])], ...(tpl ? { jeRecurring: [...(d.jeRecurring || []), tpl] } : {}) }), {
-      actionType: 'create', targetType: 'journal_entry', targetId: rec.id, ms: rec.status === 'posted' ? 'posted' : 'pending',   // v56.125 حالة رسالة الحفظ (عرض فقط)
+    // v56.128 (إصلاح — قرار المالك 2026-12-08): لا نجاح زائف — فشل الحفظ يُبقي النموذج مفتوحًا ببياناته (رسالة الفشل يعرضها commit)
+    const okJe = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])], ...(tpl ? { jeRecurring: [...(d.jeRecurring || []), tpl] } : {}) }), {
+      actionType: 'create', targetType: 'journal_entry', targetId: rec.id, ms: rec.status === 'posted' ? 'posted' : 'pending',   // v56.132 حالة رسالة الحفظ (عرض فقط)
       need: 'post', title: (rec.opening ? 'أضاف قيدًا افتتاحيًا' : 'أضاف قيدًا محاسبيًا يدويًا') + (direct ? '' : ' (بانتظار الاعتماد)'),
       details: rec.title + ' · ' + money(sum(rec.lines, l => l.debit)) + ' ر.س'
     });
+    if (okJe === false) return;
     if (tpl) say('سُجّل القيد وأُنشئ قيد دوري ' + RECUR_AR[tpl.every] + ' — القادم ' + tpl.next + ' ✓');
     setJm(null); if (!tpl) say(direct ? 'سُجّل القيد ✓ — التصحيح لاحقًا يكون بقيد عكسي لا بالحذف' : 'أُرسل القيد للاعتماد ✓ — يعتمده المحاسب أو المالك، ولا يدخل الدفاتر قبل ذلك');
   };
@@ -1300,7 +1370,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const delPendJe = async (j) => {
     if (!(j.byId === me?.id || j.by === me?.name || canApproveJe(me))) return say('الحذف لمن أدخل القيد أو للمعتمِد', 'no');
     if (!window.confirm('حذف القيد «' + (j.title || '') + '» قبل اعتماده؟')) return;
-    await commit(d => ({ ...d, journalManual: (d.journalManual || []).filter(x => !(x.id === j.id && x.status === 'pending')) }), { actionType: 'delete', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'حذف قيدًا يدويًا قبل اعتماده — ' + (j.title || '') });
+    if (await commit(d => ({ ...d, journalManual: (d.journalManual || []).filter(x => !(x.id === j.id && x.status === 'pending')) }), { actionType: 'delete', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'حذف قيدًا يدويًا قبل اعتماده — ' + (j.title || '') }) === false) return;
   };
   /* v56.92 «واجهة العمل v2» (org.uiShell.v2 فقط): إجراءات القيد بشروط الشكل القديم حرفيًا — نافذة «قيود بانتظار الاعتماد» للمعلّق، وتفاصيل «القيود اليومية» للمرحّل
      (والنافذة لا تُفتح إلا لمن له canPost). نفس الدوال (decideJe/editJm/delPendJe/reverseJe/copyJm) — لا مسار كتابة جديد */
@@ -1330,10 +1400,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       if (!amt) return null;
       return a.kind === 'asset' ? { code: a.code, debit: amt, credit: 0 } : { code: a.code, debit: 0, credit: amt };
     }).filter(Boolean);
-    await commitOrg(d => ({ ...d, openingBalances: { asOf, enabled: obD.enabled !== false, lines } }), {
+    if (await commitOrg(d => ({ ...d, openingBalances: { asOf, enabled: obD.enabled !== false, lines } }), {
       actionType: 'update', targetType: 'opening_balances', targetId: 'ob',
       need: 'post', title: 'حدّث الأرصدة الافتتاحية', details: lines.length + ' حساب · بتاريخ ' + asOf
-    });
+    }) === false) return;
     say('حُفظت الأرصدة الافتتاحية — يظهر القيد الافتتاحي في اليومية والميزان');
   };
 
@@ -1342,40 +1412,40 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const cd = (yeD.closeDate || '').slice(0, 10);
     if (yeD.enabled && !cd) return say('اختر تاريخ إقفال السنة', 'no');
     if (yeD.enabled && cd > today()) return say('تاريخ الإقفال في المستقبل — اختر تاريخًا منتهيًا', 'no');
-    await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
+    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
       actionType: 'update', targetType: 'year_end', targetId: 'yearend',
       need: 'edit', title: yeD.enabled ? 'فعّل إقفال السنة المالية' : 'أوقف إقفال السنة المالية',
       details: yeD.enabled ? ('حتى ' + cd) : 'موقوف'
-    });
+    }) === false) return;
     say(yeD.enabled ? 'فُعّل الإقفال — تولّد قيد إقفال السنة وحُوّل الصافي إلى الأرباح المبقاة ✓' : 'أُوقف إقفال السنة');
   };
 
   // v10.5 — حفظ الموازنة التقديرية (مبالغ شهرية لكل حساب إيراد/مصروف)
   const saveBudget = async () => {
     const lines = Object.keys(budD.map).map(code => { const amount = Math.round((Number(budD.map[code]) || 0) * 100) / 100; return amount > 0 ? { code, amount } : null; }).filter(Boolean);
-    await commitOrg(d => ({ ...d, budget: { enabled: !!budD.enabled, lines } }), {
+    if (await commitOrg(d => ({ ...d, budget: { enabled: !!budD.enabled, lines } }), {
       actionType: 'update', targetType: 'budget', targetId: 'budget',
       need: 'post', title: budD.enabled ? 'حدّث/فعّل الموازنة التقديرية' : 'أوقف الموازنة التقديرية',
       details: lines.length + ' بند'
-    });
+    }) === false) return;
     say(budD.enabled ? 'حُفظت الموازنة — قارِن الفعلي بالمخطّط شهريًا ✓' : 'حُفظت الموازنة (موقوفة)');
   };
 
   // v11.4 — حفظ افتراضات التوقّع النقدي (فارغ = يستخدم المتوسط التاريخي تلقائيًا)
   const saveForecast = async () => {
     const num = (s) => s === '' ? null : (Math.round((Number(s) || 0) * 100) / 100);
-    await commitOrg(d => ({ ...d, forecastCfg: { monthlySales: num(fcD.monthlySales), monthlyOpex: num(fcD.monthlyOpex), safetyBuffer: num(fcD.buffer), horizon: Number(fcD.horizon) || 6 } }), {
+    if (await commitOrg(d => ({ ...d, forecastCfg: { monthlySales: num(fcD.monthlySales), monthlyOpex: num(fcD.monthlyOpex), safetyBuffer: num(fcD.buffer), horizon: Number(fcD.horizon) || 6 } }), {
       actionType: 'update', targetType: 'year_end', targetId: 'forecast',
       need: 'post', title: 'حدّث افتراضات التوقّع النقدي', details: 'أفق ' + (fcD.horizon || 6) + ' أشهر'
-    });
+    }) === false) return;
     say('حُفظت افتراضات التوقّع ✓');
   };
 
   // v11.6 — حفظ عتبة التدقيق
   const saveAudit = async () => {
-    await commitOrg(d => ({ ...d, auditCfg: { largeAmount: Math.round((Number(audD.largeAmount) || 0) * 100) / 100 } }), {
+    if (await commitOrg(d => ({ ...d, auditCfg: { largeAmount: Math.round((Number(audD.largeAmount) || 0) * 100) / 100 } }), {
       actionType: 'update', targetType: 'year_end', targetId: 'audit', need: 'edit', title: 'حدّث عتبة التدقيق الداخلي', details: 'حد المبلغ الكبير ' + money(Number(audD.largeAmount) || 0)
-    });
+    }) === false) return;
     say('حُفظت عتبة التدقيق ✓');
   };
 
@@ -1389,10 +1459,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (dep + ded <= 0) return say('أدخل مبلغ الإيداع', 'no');
     const appNm = ((org.deliveryApps || []).find(a => a.id === stlF.appId) || {}).n || 'تطبيق';
     const rec = { id: uid('astl'), appId: stlF.appId, date: stlF.date || today(), deposit: dep, deductions: ded, note: stlF.note || '', by: me?.name || '', createdAt: nowISO() };
-    await commit(d => ({ ...d, appSettlements: [rec, ...(d.appSettlements || [])] }), {
+    if (await commit(d => ({ ...d, appSettlements: [rec, ...(d.appSettlements || [])] }), {
       actionType: 'create', targetType: 'app_settlement', targetId: rec.id,
       need: 'post', title: 'سجّل تسوية كشف تطبيق', details: appNm + ' · إيداع ' + money(dep) + (ded ? ' · خصم ' + money(ded) : '')
-    });
+    }) === false) return;
     setStlF(null); say('سُجّلت التسوية — أُقفلت ذمة ' + appNm + ' بمقدار ' + money(dep + ded));
   };
 
@@ -2302,7 +2372,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const cell = (es) => fcOf(es);
         const saveTgt = async (v) => {
           const n = Number(String(v).replace(/[^\d.]/g, '')); if (!(n > 0 && n < 100)) return say('أدخل نسبة بين 1 و99', 'no');
-          await commitOrg(d => ({ ...d, scorecard: { ...(d.scorecard || {}), targets: { ...((d.scorecard || {}).targets || {}), food: n } } }), { actionType: 'update', targetType: 'scorecard', targetId: 'food', need: 'edit', title: 'عدّل هدف تكلفة الطعام', details: n + '%' });
+          if (await commitOrg(d => ({ ...d, scorecard: { ...(d.scorecard || {}), targets: { ...((d.scorecard || {}).targets || {}), food: n } } }), { actionType: 'update', targetType: 'scorecard', targetId: 'food', need: 'edit', title: 'عدّل هدف تكلفة الطعام', details: n + '%' }) === false) return;
           say('هدف تكلفة الطعام الآن ' + n + '%');
         };
         const pctTxt = (p) => p == null ? '—' : p.toFixed(1) + '%';
@@ -2650,7 +2720,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           if (P.some(p => p.name === nm)) return say('يوجد مشروع بهذا الاسم', 'no');
           const rec = { id: uid('prj'), code: projNextCode(org), name: nm, ...(prjF.branchId ? { branchId: prjF.branchId } : {}), ...(prjF.budget ? { budget: Number(prjF.budget) || 0 } : {}), active: true, by: me.name, at: nowISO() };
           const ok = await commitOrg(g => ({ ...g, projects: [...(g.projects || []), rec] })); if (ok !== false) { setPrjF({ name: '', branchId: '', budget: '' }); say('أُضيف المشروع ' + rec.code + ' ✓'); } };
-        const togP = async (p) => { await commitOrg(g => ({ ...g, projects: (g.projects || []).map(x => x.id === p.id ? { ...x, active: x.active === false } : x) })); };
+        const togP = async (p) => { if (await commitOrg(g => ({ ...g, projects: (g.projects || []).map(x => x.id === p.id ? { ...x, active: x.active === false } : x) })) === false) return; };
         const rows = P.map(p => ({ p, R: projectPL(A, p.id, from, to) }));
         return (
         <div className="grid" style={{ gap: 12 }} data-prjview>
@@ -3594,7 +3664,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const periodSub2 = (from || to) ? ((from || 'البداية') + ' ← ' + (to || today())) : 'كامل المدة حتى ' + today();
         const zkAdd = [['رأس المال (3101)', capital], ['الأرباح المبقاة (3201)', retained], ['المخصصات والاحتياطيات', provisions], ['القروض والالتزامات طويلة الأجل', ltLoans], ['صافي ربح الفترة (غير المقفل)', netProfit]];
         const zkDed = [['صافي الأصول الثابتة (1701/1791)', netFixed], ['الاستثمارات طويلة الأجل', ltInvest]];
-        const saveZakat = async () => { await commitOrg(d => ({ ...d, zakatCfg: { rate, provisions, ltLoans, ltInvest, ownerType: zkD.ownerType, saudiPct: num(zkD.saudiPct), incomeTaxRate: incTaxRate } }), { actionType: 'update', targetType: 'tax_settings', targetId: 'zakatCfg', need: 'edit', title: 'حفظ إعداد الزكاة والضريبة', details: ownerLabel + ' · زكاة ' + rate + '% · دخل ' + incTaxRate + '%' }); say('حُفظ الإعداد ✓'); };
+        const saveZakat = async () => { if (await commitOrg(d => ({ ...d, zakatCfg: { rate, provisions, ltLoans, ltInvest, ownerType: zkD.ownerType, saudiPct: num(zkD.saudiPct), incomeTaxRate: incTaxRate } }), { actionType: 'update', targetType: 'tax_settings', targetId: 'zakatCfg', need: 'edit', title: 'حفظ إعداد الزكاة والضريبة', details: ownerLabel + ' · زكاة ' + rate + '% · دخل ' + incTaxRate + '%' }) === false) return; say('حُفظ الإعداد ✓'); };
         const zkTable = () => [['البند', 'المبلغ'], ['الإضافات (مصادر التمويل)', ''], ...zkAdd, ['إجمالي الإضافات', additions], ['المخصومات', ''], ...zkDed, ['إجمالي المخصومات', deductions], ['وعاء الزكاة', base], ['نسبة الزكاة %', rate], ['الزكاة على كامل الوعاء', zakat], ['نوع الملكية', ownerLabel], ['الحصة السعودية %', saudiShare], ['الزكاة المستحقة (حصة سعودية)', zakatDue], ['الحصة الأجنبية %', foreignShare], ['نسبة ضريبة الدخل %', incTaxRate], ['ضريبة الدخل المستحقة', incomeTax], ['الإجمالي المستحق (زكاة + دخل)', dueTotal]];
         const exportZakatXlsx = () => { try { const blob = makeXlsx([{ name: 'حاسبة الزكاة', rows: zkTable() }]); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'حاسبة_الزكاة.xlsx'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 1500); say('نُزّلت حاسبة الزكاة (Excel) ✓'); } catch (e) { say('تعذّر توليد Excel', 'no'); } };
         const printZakat = () => {
@@ -3819,11 +3889,26 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                         {ln('الرصيد حسب الدفاتر', fullM.bookEnd)}{ln('يضاف: إيداعات في الكشف غير مقيدة', R.bin)}{ln('يطرح: سحوبات ورسوم في الكشف غير مقيدة', R.bout)}{ln('الرصيد المعدّل حسب الدفاتر', R.adjBook, 1)}
                         <div className={'rp-box tot'} style={{ color: R.diff == null ? 'inherit' : Math.abs(R.diff) < 0.01 ? 'var(--mint)' : 'var(--rose)' }}><span className="rp-l">الفرق</span><span className="rp-v"><b className="num" dir="ltr">{R.diff == null ? 'أدخل رصيد الكشف' : Math.abs(R.diff) < 0.01 ? 'صفر — التسوية مكتملة ✓' : money(R.diff)}</b></span></div></div>
                     </div>); })()}
+                  {stmtRulesOn(org) && canPost && fullM.bankUn.length > 1 && (() => { const G = stmtGroups(fullM.bankUn).filter(g => g.n > 1); return G.length ? (
+                    <div className="card" style={{ marginTop: 10 }} data-stmt-groups>
+                      <div className="card-h"><div className="card-t">أنواع الحركات غير المقيّدة ({G.length}) — جهّز قيود النوع كاملًا بتأكيد واحد</div></div>
+                      <div className="hint">يُجمَع ما له بيان متشابه (الأرقام تُتجاهل). الحساب المقترح من قواعدك أو من قيودك السابقة؛ بلا اقتراح تختاره أنت. لا يُرحَّل شيء قبل تأكيدك، وتمر القيود بالاعتماد القائم.</div>
+                      <div data-stmt-groups-list>
+                        {G.slice(0, 40).map(g => { const first = fullM.bankUn.find(y => y.i === g.idx[0]); const S = (first && stKinds[first.i]) || {}; const val = grpCode(g); const nDesc = new Set(fullM.bankUn.filter(y => g.idx.includes(y.i)).map(y => String(y.desc || '').replace(/\s+/g, ' ').trim())).size;
+                          return (<div key={g.key} data-stmt-group={g.key} className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--line-g)' }}>
+                            <span style={{ flex: '1 1 180px', minWidth: 0, fontSize: 12 }}>{g.sample}{S.kind && <span className="badge b-sky" style={{ marginInlineStart: 6 }}>{S.kind}</span>}{S.src === 'learn' && <span className="badge b-dim" style={{ marginInlineStart: 6 }} title="من قيود سابقة من الكشف نفسه">تعلّم ×{S.n}</span>}</span>
+                            <span className="num" style={{ minWidth: 28, textAlign: 'center' }} title={nDesc + ' أوصاف مختلفة'}>{g.n}{nDesc > 1 && <small style={{ display: 'block', fontSize: 10, color: 'var(--dim)' }}>{nDesc} أوصاف</small>}</span>
+                            <b className="num" style={{ minWidth: 80, textAlign: 'end', color: g.total < 0 ? 'var(--rose)' : 'var(--mint)' }}>{money(g.total)}</b>
+                            <select className="sel" style={{ flex: '1 1 170px', minWidth: 0 }} aria-label="الحساب المقابل للمجموعة" value={val} onChange={e => setGrpAcc(f => ({ ...f, [g.key]: e.target.value }))}><option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+                            <button className="btn sm pri" style={{ minHeight: 44 }} onClick={() => postGroup(g)} data-stmt-group-post>جهّز ({Math.min(g.n, GRP_MAX)})</button></div>); })}
+                      </div>
+                      {G.length > 40 && <div className="note">يظهر أكبر 40 نوعًا؛ الباقي بالأسطر أدناه.</div>}
+                    </div>) : null; })()}
                   {fullM.bankUn.length > 0 && <>
                     <div className="lbl" style={{ marginTop: 10 }}>في الكشف وغير مقيّد في الدفاتر ({fullM.bankUn.length}) — قيّده بضغطة</div>
                     <div className="tw"><table className="tb"><tbody>
                       {fullM.bankUn.map(x => (
-                        <tr key={x.i}><td className="num" style={{ fontSize: 11.5 }}>{x.date}</td><td style={{ fontSize: 12 }}>{x.desc || '—'}</td>
+                        <tr key={x.i}><td className="num" style={{ fontSize: 11.5 }}>{x.date}</td><td style={{ fontSize: 12 }}>{x.desc || '—'}{stKinds[x.i] && stKinds[x.i].kind && <span className="badge b-sky" style={{ marginInlineStart: 6 }}>{stKinds[x.i].kind}</span>}{stKinds[x.i] && stKinds[x.i].src === 'learn' && <span className="badge b-dim" style={{ marginInlineStart: 6 }}>تعلّم</span>}</td>
                           <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.amount < 0 ? 'var(--rose)' : 'var(--mint)' }}>{money(x.amount)}</td>
                           <td><select className="sel" style={{ minWidth: 170 }} value={fixAcc[x.i] || ''} onChange={e => setFixAcc(f => ({ ...f, [x.i]: e.target.value }))}>
                             <option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
@@ -3834,7 +3919,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     <div className="tw"><table className="tb"><tbody>
                       {fullM.bookUn.map(b => <tr key={b.id}><td className="num" style={{ fontSize: 11.5 }}>{b.date}</td><td style={{ fontSize: 12 }}>{b.title}</td><td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(b.amount)}</td></tr>)}
                     </tbody></table></div></>}
-                  {!fullM.bankUn.length && !fullM.bookUn.length && <div className="note" style={{ color: 'var(--mint)', marginTop: 8 }}>✓ كل حركات الكشف تطابقت مع الدفاتر.</div>}
+                  {!fullM.bank && <div className="note" style={{ color: 'var(--amber)', marginTop: 8 }} data-st-empty>⚠ {stEmptyMsg()}</div>}
+                  {!!fullM.bank && !fullM.bankUn.length && !fullM.bookUn.length && <div className="note" style={{ color: 'var(--mint)', marginTop: 8 }}>✓ كل حركات الكشف تطابقت مع الدفاتر.</div>}
                 </div>
               )}
               {stMatch && (
@@ -3845,7 +3931,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     <div className="mono-b"><span style={{ fontSize: 11 }}>تطابق تلقائيًا</span><span className="num" style={{ color: 'var(--mint)' }}>{money(stMatch.matchedTotal)}</span></div>
                     <div className="mono-b" style={{ borderColor: Math.abs(stMatch.diff) < 0.01 ? 'rgba(79,178,134,.4)' : 'rgba(217,84,77,.4)' }}>
                       <span style={{ fontSize: 11 }}>الفارق</span>
-                      <span className="num" style={{ color: Math.abs(stMatch.diff) < 0.01 ? 'var(--mint)' : 'var(--rose)' }}>{Math.abs(stMatch.diff) < 0.01 ? 'مطابق ✓' : money(stMatch.diff)}</span>
+                      <span className="num" style={{ color: Math.abs(stMatch.diff) < 0.01 ? 'var(--mint)' : 'var(--rose)' }}>{!stMatch.depCount && !stMatch.sysTotal ? '—' : Math.abs(stMatch.diff) < 0.01 ? 'مطابق ✓' : money(stMatch.diff)}</span>
                     </div>
                   </div>
                   {(stMatch.sysUn.length > 0 || stMatch.bankUn.length > 0) ? (
@@ -3869,6 +3955,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                         ) : <div className="empty" style={{ padding: 12 }}>لا شيء — كل إيداعات الكشف وجدت مقابلها ✓</div>}
                       </div>
                     </div>
+                  ) : !stMatch.depCount && !stMatch.sysTotal ? (
+                    <div className="note" style={{ marginTop: 10, color: 'var(--amber)' }} data-st-empty>⚠ {stEmptyMsg()}</div>
                   ) : (
                     <div className="note" style={{ marginTop: 10 }}>🎉 مطابقة كاملة — كل أيام شبكة النظام وجدت إيداعاتها في الكشف والعكس.</div>
                   )}
