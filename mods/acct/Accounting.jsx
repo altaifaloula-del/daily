@@ -3849,20 +3849,20 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   {stF.map.ambig.map(k => <div key={k} style={{ marginTop: 4 }}>«{String((stF.grid[stF.map.start - 1] || [])[stF.map[k]] ?? '')}» (العمود {stF.map[k] + 1}) ← <b>{k === 'credit' ? 'إيداع (دائن: يزيد الرصيد)' : 'سحب (مدين: ينقص الرصيد)'}</b></div>)}
                   <div className="hint">قد يختلف الاتجاه بين منظور البنك ومنظورك؛ إن كان معكوسًا فلا تؤكّد وحدّد الأعمدة يدويًا. التأكيد لهذا الملف فقط.</div>
                   <button className="btn sm pri" style={{ marginTop: 6, minHeight: 36 }} onClick={() => setStF(f => ({ ...f, confirmed: true }))} data-st-ambig-ok>أؤكد الربط</button></div>)}
-              {stF && !stF.auto && (
+              {stF && (!stF.auto || stF.manual || (stF.map && stF.map.ambig && stF.map.ambig.length > 0)) && (
                 <div style={{ marginTop: 10, padding: 10, borderRadius: 10, border: '1px dashed var(--line-g)' }}>
                   <div className="lbl">لم أتعرّف على أعمدة الكشف تلقائيًا — حدّدها يدويًا (رقم العمود يبدأ من 1 يمينًا في الملف):</div>
                   <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                     {[['date', 'عمود التاريخ'], ['credit', 'عمود الإيداع (دائن)'], ['debit', 'عمود السحب (مدين)'], ['amount', 'أو عمود المبلغ'], ['desc', 'عمود الوصف (اختياري)']].map(([k, lb]) => (
                       <Field key={k} label={lb} style={{ width: 140, marginBottom: 0 }}>
-                        <select className="sel" value={stF.map[k]} onChange={e => setStF(s => ({ ...s, map: { ...s.map, [k]: Number(e.target.value) } }))}>
+                        <select className="sel" value={stF.map[k]} onChange={e => setStF(s => { const { ambig, ...rest } = s.map; return { ...s, manual: true, confirmed: false, map: { ...rest, [k]: Number(e.target.value) } }; })}   /* تعديل يدوي ⇒ يسقط الاستنتاج الغامض وتأكيده */>
                           <option value={-1}>—</option>
                           {(stF.grid[0] || []).map((_, ci) => <option key={ci} value={ci}>عمود {ci + 1}{stF.grid[stF.map.start] ? ' · ' + String(stF.grid[stF.map.start][ci] ?? '').slice(0, 14) : ''}</option>)}
                         </select>
                       </Field>
                     ))}
                     <Field label="أول صف بيانات" style={{ width: 110, marginBottom: 0 }}>
-                      <input className="inp n" inputMode="numeric" value={stF.map.start + 1} onChange={e => setStF(s => ({ ...s, map: { ...s.map, start: Math.max(0, (Number(e.target.value) || 1) - 1) } }))} />
+                      <input className="inp n" inputMode="numeric" value={stF.map.start + 1} onChange={e => setStF(s => { const { ambig, ...rest } = s.map; return { ...s, manual: true, confirmed: false, map: { ...rest, start: Math.max(0, (Number(e.target.value) || 1) - 1) } }; })} />
                     </Field>
                   </div>
                 </div>

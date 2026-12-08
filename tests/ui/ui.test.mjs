@@ -408,6 +408,13 @@ test('v56.133 كشف البنك: «مقبوضات/مدفوعات» تُعرَّ�
   assert.match(tx, /«مقبوضات»[\s\S]*إيداع/); assert.match(tx, /«مدفوعات»[\s\S]*سحب/);
   await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(300);
   assert.match(await p.evaluate(() => window.lastSay), /أكّد ربط أعمدة الإيداع\/السحب/, 'لا مطابقة قبل التأكيد');
+  // اتجاه معكوس: البطاقة اليدوية متاحة، وتعديل عمود يسقط الغموض وتأكيده فلا حاجز بعده
+  const sel = p.locator('select:near(:text("عمود الإيداع (دائن)"))').first(); assert.ok(await p.locator('text=عمود الإيداع (دائن)').count() >= 1, 'بطاقة التحديد اليدوي ظاهرة مع الغموض');
+  await p.locator('.card:has(#stfile) select').nth(1).selectOption('3'); await p.locator('.card:has(#stfile) select').nth(2).selectOption('2'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-st-ambig]').count(), 0, 'التعديل اليدوي يرفع الغموض');
+  await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(500); assert.match(await p.locator('#r').innerText(), /حركات الكشف — 2026-10\s*2/, 'المطابقة تعمل بعد التحديد اليدوي');
+  // رفع جديد يعيد الاستنتاج الغامض ويعيد طلب التأكيد
+  await p.setInputFiles('#stfile', { name: 'r2.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }); await p.waitForTimeout(500); assert.equal(await p.locator('[data-st-ambig]').count(), 1);
   await p.click('[data-st-ambig-ok]'); await p.waitForTimeout(300); assert.equal(await p.locator('[data-st-ambig]').count(), 0);
   await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(500);
   assert.match(await p.locator('#r').innerText(), /حركات الكشف — 2026-10\s*2/);

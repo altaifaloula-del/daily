@@ -15,6 +15,7 @@ test('نمط البيان: الأرقام الطويلة والتواريخ/ال
   assert.notEqual(E.stmtDescKey('تحويل إلى فرع 1 إيجار'), E.stmtDescKey('تحويل إلى فرع 2 إيجار'));
   assert.equal(E.stmtDescKey('تحويل SA0380000000608010167519 Ali'), E.stmtDescKey('تحويل SA9980000000608010167518 Ali'), 'آيبانات مختلفة ⇒ نمط واحد (ضجيج)');
   assert.equal(E.stmtDescKey('رسوم ١٢٣  شهرية'), 'رسوم 123 شهرية'); assert.equal(E.stmtDescKey('مرجع ١٢٣٤٥'), 'مرجع #');
+  assert.equal(E.stmtDescKey('تحويل 1,250.00 ر.س'), E.stmtDescKey('تحويل 12,500.50 ر.س'), 'المبالغ بفاصل آلاف لا تفتّت المجموعات'); assert.equal(E.stmtDescKey('تحويل ١٬٢٥٠٫٠٠ ر.س'), E.stmtDescKey('تحويل 99,999.00 ر.س'));
   assert.equal(E.stmtDescKey(null), ''); assert.equal(E.stmtDescKey('  A  B  '), 'a b');
   assert.notEqual(E.stmtDescKey('رسوم نقاط البيع'), E.stmtDescKey('رسوم الصراف'));
 });
