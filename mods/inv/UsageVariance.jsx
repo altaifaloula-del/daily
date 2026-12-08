@@ -51,7 +51,7 @@ export function UsageVariance({ org, ops, me, commit, say }) {
   };
   const delPs = async (r) => {
     if (!window.confirm('حذف مبيعات ' + r.from + ' ← ' + r.to + '؟')) return;
-    await commit(d => ({ ...d, productSales: (d.productSales || []).filter(x => x.id !== r.id) }), { actionType: 'delete', targetType: 'product', targetId: r.id, title: 'حذف مبيعات منتجات', details: r.from + ' ← ' + r.to });
+    if (await commit(d => ({ ...d, productSales: (d.productSales || []).filter(x => x.id !== r.id) }), { actionType: 'delete', targetType: 'product', targetId: r.id, title: 'حذف مبيعات منتجات', details: r.from + ' ← ' + r.to }) === false) return;
   };
   const exportX = () => { try {
     const head = ['الصنف', 'الوحدة', 'النظري', 'صرف للمطبخ', 'هدر مسجّل', 'عجز الجرد', 'الفعلي', 'الفرق (كمية)', 'الفرق %', 'الفرق (قيمة)'];

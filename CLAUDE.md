@@ -8,14 +8,14 @@
 2. **لا افتراض لقواعد العمل المحاسبية أو التشغيلية أو النظامية** — اسأل عند الجهل.
 3. التطوير على مراحل ببوابات موافقة (G0–G5). **لا دمج ولا نشر ولا ترحيل بيانات ولا تعديل إنتاج دون موافقة صريحة من المالك.** لا يُسقط أي بند دون موافقته.
 4. الميزات الجديدة **معطّلة افتراضيًا** مع توافق رجعي إلزامي.
-5. رفع رقم الإصدار (`APP_VER` في `App.jsx` و`package.json` معًا) في كل إصدار، وتسجيله في `PROJECT_AUDIT/RELEASE_NOTES.md`.
+5. رفع رقم الإصدار (`APP_VER` في `App.jsx` و`package.json` معًا) في كل إصدار، وتسجيله في `PROJECT_AUDIT/RELEASE_NOTES.md`. الرقم التالي من `node scripts/next-version.mjs` بعد `git fetch origin main`، ويُحجز في `docs/VERSION_LEDGER.md` قبل بدء العمل حتى لا تتصادم الجلسات المتوازية.
 6. التحقق البصري بلقطات Playwright حقيقية بلا تخمين.
 7. تفضيل Excel للمخرجات الجدولية.
 8. الهوية المعتمدة (`brand/`، `public/brand/`) لا تُعدَّل، والمطبوعات تحمل شعار المنشأة فقط.
 9. المستودع **عام**: لا بيانات منشأة ولا أسرار في أي ملف.
 
 ## فريق الوكلاء
-- 20 وكيلًا في `.claude/agents/` و24 مهارة في `.claude/skills/`. الدليل: `docs/AI_TEAM_USAGE_GUIDE.md`، والبنية: `docs/AI_TEAM_ARCHITECTURE.md`.
+- 20 وكيلًا في `.claude/agents/` و25 مهارة في `.claude/skills/`. الدليل: `docs/AI_TEAM_USAGE_GUIDE.md`، والبنية: `docs/AI_TEAM_ARCHITECTURE.md`.
 - ابدأ أي مهمة متعددة التخصصات بالمنسق: `claude --agent mithqal-orchestrator`.
 - دورة العمل الإلزامية: `ANALYZE → PLAN → DEVELOP → TEST → VALIDATE → AUDIT → APPROVE → RELEASE`.
 - **لا يعتمد وكيل عمله بنفسه.** نجاح البرمجة ليس نجاحًا محاسبيًا، ونجاح البناء ليس نجاحًا تصميميًا.

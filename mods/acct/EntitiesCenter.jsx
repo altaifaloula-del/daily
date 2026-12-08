@@ -35,21 +35,21 @@ export function EntitiesCenter({ org, ops, me, myBranches, scoped, commitOrg, sa
     if (naErr(f.na)) return say('العنوان الوطني: ' + naErr(f.na), 'no');
     const na = naClean(f.na), adr = naHas(na) ? { na, address: fmtNA(na) } : { na, address: (f.address || '').trim() };
     if (f.primary) {
-      await commitOrg(d => ({ ...d, company: { ...(d.company || {}), name: f.name.trim(), taxNumber: (f.taxNumber || '').trim(), commercialReg: (f.commercialReg || '').trim(), activity: (f.activity || '').trim(), ...adr } }), { actionType: 'update', targetType: 'entity', targetId: 'primary', title: 'تعديل المنشأة الرئيسية', details: f.name.trim() });
+      if (await commitOrg(d => ({ ...d, company: { ...(d.company || {}), name: f.name.trim(), taxNumber: (f.taxNumber || '').trim(), commercialReg: (f.commercialReg || '').trim(), activity: (f.activity || '').trim(), ...adr } }), { actionType: 'update', targetType: 'entity', targetId: 'primary', title: 'تعديل المنشأة الرئيسية', details: f.name.trim() }) === false) return;
     } else if (f.id) {
-      await commitOrg(d => ({ ...d, entities: (d.entities || []).map(e => e.id === f.id ? { ...e, name: f.name.trim(), taxNumber: (f.taxNumber || '').trim(), commercialReg: (f.commercialReg || '').trim(), activity: (f.activity || '').trim(), ...adr } : e) }), { actionType: 'update', targetType: 'entity', targetId: f.id, title: 'تعديل منشأة', details: f.name.trim() });
+      if (await commitOrg(d => ({ ...d, entities: (d.entities || []).map(e => e.id === f.id ? { ...e, name: f.name.trim(), taxNumber: (f.taxNumber || '').trim(), commercialReg: (f.commercialReg || '').trim(), activity: (f.activity || '').trim(), ...adr } : e) }), { actionType: 'update', targetType: 'entity', targetId: f.id, title: 'تعديل منشأة', details: f.name.trim() }) === false) return;
     } else {
       const id = 'ent' + Date.now().toString(36);
-      await commitOrg(d => ({ ...d, entities: [...(d.entities || []), { id, name: f.name.trim(), taxNumber: (f.taxNumber || '').trim(), commercialReg: (f.commercialReg || '').trim(), activity: (f.activity || '').trim(), ...adr }] }), { actionType: 'create', targetType: 'entity', targetId: id, title: 'إضافة منشأة', details: f.name.trim() });
+      if (await commitOrg(d => ({ ...d, entities: [...(d.entities || []), { id, name: f.name.trim(), taxNumber: (f.taxNumber || '').trim(), commercialReg: (f.commercialReg || '').trim(), activity: (f.activity || '').trim(), ...adr }] }), { actionType: 'create', targetType: 'entity', targetId: id, title: 'إضافة منشأة', details: f.name.trim() }) === false) return;
     }
     setEf(null);
   };
   const delEnt = async (e) => {
     if (e.primary) return;
-    await commitOrg(d => ({ ...d, entities: (d.entities || []).filter(x => x.id !== e.id), branches: (d.branches || []).map(b => branchEntityId(b) === e.id ? { ...b, entityId: '' } : b) }), { actionType: 'delete', targetType: 'entity', targetId: e.id, title: 'حذف منشأة', details: e.name });
+    if (await commitOrg(d => ({ ...d, entities: (d.entities || []).filter(x => x.id !== e.id), branches: (d.branches || []).map(b => branchEntityId(b) === e.id ? { ...b, entityId: '' } : b) }), { actionType: 'delete', targetType: 'entity', targetId: e.id, title: 'حذف منشأة', details: e.name }) === false) return;
   };
   const assignBranch = async (bId, eid) => {
-    await commitOrg(d => ({ ...d, branches: (d.branches || []).map(b => b.id === bId ? { ...b, entityId: eid === 'primary' ? '' : eid } : b) }), { actionType: 'update', targetType: 'branch', targetId: bId, title: 'إسناد فرع لمنشأة', details: entityById(org, eid).name });
+    if (await commitOrg(d => ({ ...d, branches: (d.branches || []).map(b => b.id === bId ? { ...b, entityId: eid === 'primary' ? '' : eid } : b) }), { actionType: 'update', targetType: 'branch', targetId: bId, title: 'إسناد فرع لمنشأة', details: entityById(org, eid).name }) === false) return;
   };
 
   return (

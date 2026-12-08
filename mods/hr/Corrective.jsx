@@ -73,8 +73,8 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
   const cancelReq = async (r) => {
     if (r.status !== 'pending') return;
     if (!window.confirm('إلغاء إجراء «' + r.employeeName + '»؟')) return;
-    await commit(d => ({ ...d, hrCorrective: (d.hrCorrective || []).filter(x => x.id !== r.id) }),
-      { actionType: 'delete', targetType: 'corrective_action', targetId: r.id, branchName: r.branchName, title: 'إلغاء إجراء تأديبي', details: r.employeeName + ' · ' + (r.title || '') });
+    if (await commit(d => ({ ...d, hrCorrective: (d.hrCorrective || []).filter(x => x.id !== r.id) }),
+      { actionType: 'delete', targetType: 'corrective_action', targetId: r.id, branchName: r.branchName, title: 'إلغاء إجراء تأديبي', details: r.employeeName + ' · ' + (r.title || '') }) === false) return;
     say('أُلغي الإجراء');
   };
 
