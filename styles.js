@@ -2542,10 +2542,17 @@ table.tb.tb-fp{min-width:520px}
 .mtl-row.open .mtl-chev{transform:rotate(180deg)}
 .mtl-body{padding:0 12px 12px;border-top:1px solid var(--line-g);min-inline-size:0;overflow-x:auto}   /* الجداول العريضة تُمرَّر داخل البطاقة بدل القص */
 .mtl-body[hidden]{display:none}
-.mtl-body>div>.card,.mtl-body>div>.aps-it{box-shadow:none;border:0;background:transparent;padding:10px 0 0;margin:0}
-.mtl-body>div>.card>.card-h>.card-t{display:none}
-.mtl-body>div>.card>.card-h:not(:has(button,.badge,input,select)){display:none}
-.mtl-row.dup .mtl-body>div>.card>.card-h{display:none}   /* البطاقات التي تكرر شارة حالتها في رأس الصف */
+.mtl-bd>.card,.mtl-bd>.aps-it{box-shadow:none;border:0;background:transparent;padding:10px 0 0;margin:0}
+.mtl-bd>.card>.card-h>.card-t{display:none}
+.mtl-bd>.card>.card-h:not(:has(button,.badge,input,select)){display:none}
+.mtl-row.dup .mtl-bd>.card>.card-h{display:none}   /* البطاقات التي تكرر شارة حالتها في رأس الصف */
+.mtl-tools{flex-wrap:wrap}
+/* v56.125 — السحب للتفعيل/الإلغاء: مقبض يتحرك على الزر نفسه (النص كما هو). الاتجاه منطقي فينعكس في العربية */
+button.btn[data-mtl-sw]{touch-action:pan-y;user-select:none;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.btn[data-mtl-sw]::before{content:"";flex:none;width:22px;height:22px;border-radius:50%;background:currentColor;opacity:.85;translate:var(--sw-dx,0px) 0;transition:translate var(--t-fast)}   /* المقبض ضمن السطر فلا يتراكب مع النص: مُطفأ في بداية السطر */
+button.btn[data-mtl-sw=on]::before{order:2}   /* مفعّل: في نهاية السطر */
+button.btn[data-mtl-sw]:active::before{transition:none}
+@media(prefers-reduced-motion:reduce){button.btn[data-mtl-sw]::before{transition:none}}
 .mtl-empty{padding-top:10px}
 .mtl-sec[hidden],.mtl-sec>div[hidden]{display:none}
 .mtl-tools .btn{min-height:44px}
