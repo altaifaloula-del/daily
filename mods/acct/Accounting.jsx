@@ -1244,11 +1244,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       if (ok === false) return;
       setJm(null); return say(orig.status === 'posted' ? 'سُجّل التصحيح: قيد عكسي + قيد مصحّح' + (direct ? ' ✓' : ' — بانتظار الاعتماد') : 'عُدّل القيد ✓' + (direct ? '' : ' — بانتظار الاعتماد'));
     }
-    await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])], ...(tpl ? { jeRecurring: [...(d.jeRecurring || []), tpl] } : {}) }), {
+    // v56.126 (إصلاح — قرار المالك 2026-12-08): لا نجاح زائف — فشل الحفظ يُبقي النموذج مفتوحًا ببياناته (رسالة الفشل يعرضها commit)
+    const okJe = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])], ...(tpl ? { jeRecurring: [...(d.jeRecurring || []), tpl] } : {}) }), {
       actionType: 'create', targetType: 'journal_entry', targetId: rec.id,
       need: 'post', title: (rec.opening ? 'أضاف قيدًا افتتاحيًا' : 'أضاف قيدًا محاسبيًا يدويًا') + (direct ? '' : ' (بانتظار الاعتماد)'),
       details: rec.title + ' · ' + money(sum(rec.lines, l => l.debit)) + ' ر.س'
     });
+    if (okJe === false) return;
     if (tpl) say('سُجّل القيد وأُنشئ قيد دوري ' + RECUR_AR[tpl.every] + ' — القادم ' + tpl.next + ' ✓');
     setJm(null); if (!tpl) say(direct ? 'سُجّل القيد ✓ — التصحيح لاحقًا يكون بقيد عكسي لا بالحذف' : 'أُرسل القيد للاعتماد ✓ — يعتمده المحاسب أو المالك، ولا يدخل الدفاتر قبل ذلك');
   };

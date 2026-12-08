@@ -9352,3 +9352,26 @@ test('v56.118 (مطفأ): لا حقل تاريخ في نافذة السداد �
   await p.locator('[data-shv-act="pay"]').click(); await p.waitForTimeout(300); assert.ok(await p.locator('.modal').count() >= 1);
   assert.equal(await p.locator('.modal [data-paydate]').count(), 0); assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.126 القيد اليدوي: فشل الحفظ لا يُظهر «سُجّل القيد ✓» ولا يغلق النموذج — والبيانات باقية لإعادة المحاولة؛ وعند عودة الاتصال يُحفظ مرة واحدة', async () => {
+  for (const who of ['admin', 'acc']) {
+    const { p, errs, ctx } = await open({ viewport: { width: 1280, height: 900 } }, 'live/Accounting/' + who + '/jr');
+    const n0 = await p.evaluate(() => (window.cur.journalManual || []).length);
+    await p.click('button:has-text("قيد يدوي / افتتاحي")'); await p.waitForTimeout(300);
+    await p.fill('.modal input[placeholder^="مثال: استلام"]', 'قيد فشل الحفظ');
+    await p.locator('.modal select.jm-acc').nth(0).selectOption('5901'); await p.locator('.modal input.jm-d').nth(0).fill('120');
+    await p.locator('.modal select.jm-acc').nth(1).selectOption('1201'); await p.locator('.modal input.jm-c').nth(1).fill('120');
+    await p.evaluate(() => { window.lastSay = ''; window.__cloudDown = true; });
+    await p.click('.modal button:has-text("تسجيل القيد")'); await p.waitForTimeout(500);
+    assert.doesNotMatch(await p.evaluate(() => window.lastSay || ''), /سُجّل القيد|أُرسل القيد للاعتماد/, who + ': لا نجاح زائف');
+    assert.equal(await p.locator('.modal').count(), 1, who + ': النموذج باقٍ');
+    assert.equal(await p.inputValue('.modal input[placeholder^="مثال: استلام"]'), 'قيد فشل الحفظ', who + ': البيانات باقية');
+    assert.equal(await p.evaluate(() => (window.cur.journalManual || []).length), n0, who + ': لم يُكتب شيء');
+    await p.evaluate(() => { window.__cloudDown = false; });
+    await p.click('.modal button:has-text("تسجيل القيد")'); await p.waitForTimeout(500);
+    assert.match(await p.evaluate(() => window.lastSay || ''), who === 'admin' ? /سُجّل القيد ✓/ : /أُرسل القيد للاعتماد ✓/);
+    assert.equal(await p.locator('.modal').count(), 0, who + ': يُغلق بعد النجاح');
+    assert.equal(await p.evaluate(() => (window.cur.journalManual || []).filter(j => j.title === 'قيد فشل الحفظ').length), 1, who + ': قيد واحد فقط');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
