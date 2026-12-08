@@ -44,7 +44,7 @@
 | CMP-E-004 | الجرد المجدول | PARTIAL | 4 | 1 | YES | YES | YES | YES | NO-EVIDENCE | NOT_SEARCHED | NOT_SEARCHED |
 | CMP-E-006 | الدفعات (Lots) | PARTIAL | 5 | 1 | YES | YES | YES | YES | YES | NOT_SEARCHED | NOT_SEARCHED |
 | CMP-E-007 | الأرقام التسلسلية | MISSING | 5 | 1 | YES | YES | YES | YES | YES | NOT_SEARCHED | NOT_SEARCHED |
-| CMP-E-012 | التكاليف الإضافية (Landed) | MISSING | 5 | 1 | YES | YES | YES | YES | YES | PARTIAL | NOT_SEARCHED |
+| CMP-E-012 | التكاليف الإضافية (Landed) — v56.129 معطّلة افتراضيًا: `mods/inv/LandedCost.jsx`، `tests/landed-cost-129.test.mjs` | IMPLEMENTED (OFF) | 5 | 1 | YES | YES | YES | YES | YES | PARTIAL | NOT_SEARCHED |
 | CMP-E-015 | الشحن والتوصيل (للمخزون) | MISSING | 3 | 2 | YES | NO-EVIDENCE | YES | YES | NO-EVIDENCE | NOT_SEARCHED | NOT_SEARCHED |
 | CMP-E-016 | المخزون الراكد | PARTIAL | 1 | — | PARTIAL | NO-EVIDENCE | PARTIAL | YES | NO-EVIDENCE | NOT_SEARCHED | NOT_SEARCHED |
 | CMP-E-019 | منع الرصيد السالب | PARTIAL | 4 | — | NO-EVIDENCE | YES | YES | YES | YES | NO-EVIDENCE | NOT_SEARCHED |
