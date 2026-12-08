@@ -1,0 +1,15 @@
+{
+ "commit": "7fb71bf2a38e049f803f5bffa7c7bcd68f787b25",
+ "by": "design-quality-auditor",
+ "author": "frontend-engineer",
+ "date": "2026-12-08",
+ "verdict": "PASS",
+ "issues": [
+  "مغلقة — شرط |dy|<|dx| لمنع التبديل بالسحب القطري/الرأسي",
+  "منخفضة — المقبض يمر فوق النص أثناء السحب فقط (جمالي مؤقت)",
+  "منخفضة كامنة — data-comsend-toggle صنفه gh دائمًا؛ غير مستورد في صفحة الصيانة"
+ ],
+ "evidence": [
+  "PASS مشروط (مراجعة مستقلة) — السحب يستدعي click() الزر نفسه فيبقى التأكيد والتدقيق؛ لقطات Playwright PROJECT_AUDIT/V56/design/swipe-125/shots؛ لم يُجرَّب لمس حقيقي ولا شُوهدت كل اللقطات (3 من 24)"
+ ]
+}
