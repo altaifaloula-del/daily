@@ -1473,7 +1473,8 @@ function stmtGroups(lines) {
 /** ما قُيِّد سابقًا من كشف هذا البنك: مفتاح (اتجاه|نمط) ⇒ {acc, n} فقط إن كان كل ما قُيِّد لنمطٍ على حساب واحد (وn ≥ 2). الأرقام: لا شيء مفترض. */
 function stmtLearn(journalManual, bank, minN = 2) {
   const m = {};
-  (journalManual || []).forEach(j => { if (!j || j.src !== 'bank-stmt' || j.status === 'rejected' || !Array.isArray(j.lines)) return;
+  const reversed = new Set((journalManual || []).filter(x => x && x.reverses).map(x => x.reverses));   // الأصل المعكوس لا يُتعلَّم منه
+  (journalManual || []).forEach(j => { if (!j || j.src !== 'bank-stmt' || !jeLive(j) || j.reverses || reversed.has(j.id) || j.reversedBy || !Array.isArray(j.lines)) return;   // المرحَّل غير المعكوس فقط (لا pending ولا rejected)
     const bl = j.lines.find(l => l.code === bank), ol = j.lines.find(l => l.code !== bank); if (!bl || !ol) return;
     const desc = String(j.title || '').replace(/^من كشف [^:]*:\s*/, ''); if (!desc || desc === 'إيداع' || desc === 'سحب') return;
     const k = (bl.debit > 0 ? 'in' : 'out') + '|' + stmtDescKey(desc); const e = m[k] || (m[k] = { n: 0, accs: {} }); e.n++; e.accs[ol.code] = (e.accs[ol.code] || 0) + 1; });

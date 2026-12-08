@@ -1,5 +1,5 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { isEn, TX } from '../../i18n';
 import { EInvoiceOnboard } from './EInvoiceOnboard.jsx';
 import { RotateCcw, Scale, FileBarChart, ChevronDown, Printer, Settings, Receipt, BarChart3, Lock, Landmark, FileText, TrendingUp, ArrowLeftRight, Store, Users, QrCode, Building2, Truck, ClipboardCheck, ShieldCheck, CalendarDays, Download, Upload, Plus, Grid3x3, Check, Trash2, RefreshCw, Wallet, TrendingDown, AlertTriangle, ChevronRight, ShieldAlert, Eye, ChevronLeft, CircleDollarSign, X } from 'lucide-react';
@@ -845,21 +845,32 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   // v56.127 — تجهيز قيود مجموعة أسطر بنمط واحد بضغطة وتأكيد: القيد نفسه كزر «قيّد» لكل سطر (يمر بالاعتماد القائم jeAutoSt) في عملية حفظ واحدة. لا يُرحَّل شيء بلا هذا التأكيد.
   const GRP_MAX = 200;
+  const grpBusy = useRef(false);   // لا ضغط مزدوج أثناء الحفظ
+  const grpCode = (g) => { if (grpAcc[g.key] !== undefined) return grpAcc[g.key]; const s = new Set(fullM.bankUn.filter(y => g.idx.includes(y.i)).map(y => fixAcc[y.i] || '')); return s.size === 1 ? [...s][0] : ''; };   // اقتراحات متباينة داخل المجموعة ⇒ لا حساب مفترض
   const postGroup = async (g) => {
-    const first = fullM.bankUn.find(y => g.idx.includes(y.i)); const code = grpAcc[g.key] !== undefined ? grpAcc[g.key] : (first ? fixAcc[first.i] : '');
+    if (grpBusy.current) return;
+    const code = grpCode(g);
     if (!code) return say('اختر الحساب المقابل للمجموعة', 'no');
+    if (!accOpts.some(a => String(a.code) === String(code))) return say('الحساب المختار غير صالح للقيد من الكشف — اختر حسابًا من القائمة', 'no');
     const all = fullM.bankUn.filter(y => g.idx.includes(y.i));
     const keys = stmtLinkOn(org) ? stmtKeys(stLines(), brAcc) : {};
     const ok1 = all.filter(y => !periodLocked(org, y.date) && !(keys[y.i] && stmtLinked(ops.journalManual, keys[y.i])) && !y.linked);
     const use = ok1.slice(0, GRP_MAX), skipped = all.length - use.length;
     if (!use.length) return say('لا أسطر صالحة للتجهيز في هذه المجموعة (فترة مقفلة أو لها قيد قائم)', 'no');
     const tot = Math.round(use.reduce((t, y) => t + y.amount, 0) * 100) / 100;
-    if (!window.confirm(TX('تجهيز ' + use.length + ' قيدًا من كشف البنك بمجموع ' + money(tot) + ' ر.س على الحساب ' + code + '؟\nتمر بالاعتماد القائم كأي قيد من الكشف ولا يُعدَّل الكشف.' + (skipped ? '\nسيُتخطّى ' + skipped + ' سطرًا (مقفل/له قيد/فوق ' + GRP_MAX + ').' : '')))) return;
+    const kinds = [...new Set(use.map(y => String(y.desc || '').replace(/\s+/g, ' ').trim()))];   // أوصاف مختلفة داخل المجموعة (الأرقام قد تخفي جهات مختلفة) — تُعرض للتأكيد
+    if (!window.confirm(TX('تجهيز ' + use.length + ' قيدًا من كشف البنك بمجموع ' + money(tot) + ' ر.س على الحساب ' + code + '؟\nأوصاف مختلفة في المجموعة: ' + kinds.length + (kinds.length > 1 ? ' — أمثلة:\n• ' + kinds.slice(0, 5).map(k => k.slice(0, 70)).join('\n• ') : '') + '\nتمر بالاعتماد القائم كأي قيد من الكشف ولا يُعدَّل الكشف.' + (skipped ? '\nسيُتخطّى ' + skipped + ' سطرًا (مقفل/له قيد/فوق ' + GRP_MAX + ').' : '')))) return;
     const recs = use.map(x => { const a = Math.abs(x.amount), stKey = keys[x.i] || '';
       return { id: uid('jm'), date: x.date, ...(stKey ? { stmtKey: stKey } : {}), title: 'من كشف ' + bankLabel(brAcc) + ': ' + (x.desc || (x.amount > 0 ? 'إيداع' : 'سحب')), opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'bank-stmt',
         lines: x.amount > 0 ? [{ code: brAcc, debit: a, credit: 0 }, { code, debit: 0, credit: a }] : [{ code, debit: a, credit: 0 }, { code: brAcc, debit: 0, credit: a }] }; });
     const done = new Set(use.map(y => y.i));
-    const res = await commit(d => ({ ...d, journalManual: [...recs, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: recs[0].id, need: 'post', title: 'قيود جماعية من كشف البنك (' + recs.length + ')', details: bankLabel(brAcc) + ' · ' + g.sample + ' · ' + money(tot) + ' · ← ' + code });
+    grpBusy.current = true;
+    const src = (() => { const f = fullM.bankUn.find(y => y.i === use[0].i); const S = (f && stKinds[f.i]) || {}; return grpAcc[g.key] !== undefined ? 'يدوي' : (S.src === 'rule' ? 'قاعدة' : S.src === 'learn' ? 'تعلّم' : 'اقتراح قديم'); })();
+    let res; try {
+      // يُعاد فحص التكرار داخل المحوّل على أحدث الحالة (سطر صار له قيد في الأثناء لا يُكرَّر)
+      res = await commit(d => { const fresh = recs.filter(r => !(r.stmtKey && stmtLinked(d.journalManual, r.stmtKey)) && !(d.journalManual || []).some(j => j.id === r.id)); return fresh.length ? { ...d, journalManual: [...fresh, ...(d.journalManual || [])] } : d; },
+        { actionType: 'create', targetType: 'journal_entry', targetId: recs[0].id, need: 'post', title: 'قيود جماعية من كشف البنك (' + recs.length + ')', details: bankLabel(brAcc) + ' · ' + g.sample + ' · ' + money(tot) + ' · ← ' + code + ' · المصدر: ' + src + ' · من ' + use[0].date + ' إلى ' + use[use.length - 1].date + (skipped ? ' · تُخطّي ' + skipped : '') + ' · القيود: ' + recs.slice(0, 20).map(r => r.id).join('،') + (recs.length > 20 ? ' …' : '') });
+    } finally { grpBusy.current = false; }
     if (res !== false) { say('جُهّز ' + recs.length + ' قيدًا' + (recs[0].status === 'pending' ? ' — بانتظار الاعتماد، لا تدخل الدفاتر قبله' : ' ✓') + ' — أعد المطابقة لتحديث الأرصدة'); setFullM(m => m ? { ...m, bankUn: m.bankUn.filter(y => !done.has(y.i)), fixed: [...(m.fixed || []), ...use] } : m); }
   };
   const [clsAmt, setClsAmt] = useState('');
@@ -3870,10 +3881,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                       <div className="card-h"><div className="card-t">أنواع الحركات غير المقيّدة ({G.length}) — جهّز قيود النوع كاملًا بتأكيد واحد</div></div>
                       <div className="hint">يُجمَع ما له بيان متشابه (الأرقام تُتجاهل). الحساب المقترح من قواعدك أو من قيودك السابقة؛ بلا اقتراح تختاره أنت. لا يُرحَّل شيء قبل تأكيدك، وتمر القيود بالاعتماد القائم.</div>
                       <div data-stmt-groups-list>
-                        {G.slice(0, 40).map(g => { const first = fullM.bankUn.find(y => y.i === g.idx[0]); const S = (first && stKinds[first.i]) || {}; const val = grpAcc[g.key] !== undefined ? grpAcc[g.key] : (first ? fixAcc[first.i] || '' : '');
+                        {G.slice(0, 40).map(g => { const first = fullM.bankUn.find(y => y.i === g.idx[0]); const S = (first && stKinds[first.i]) || {}; const val = grpCode(g); const nDesc = new Set(fullM.bankUn.filter(y => g.idx.includes(y.i)).map(y => String(y.desc || '').replace(/\s+/g, ' ').trim())).size;
                           return (<div key={g.key} data-stmt-group={g.key} className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--line-g)' }}>
                             <span style={{ flex: '1 1 180px', minWidth: 0, fontSize: 12 }}>{g.sample}{S.kind && <span className="badge b-sky" style={{ marginInlineStart: 6 }}>{S.kind}</span>}{S.src === 'learn' && <span className="badge b-dim" style={{ marginInlineStart: 6 }} title="من قيود سابقة من الكشف نفسه">تعلّم ×{S.n}</span>}</span>
-                            <span className="num" style={{ minWidth: 28, textAlign: 'center' }}>{g.n}</span>
+                            <span className="num" style={{ minWidth: 28, textAlign: 'center' }} title={nDesc + ' أوصاف مختلفة'}>{g.n}{nDesc > 1 && <small style={{ display: 'block', fontSize: 10, color: 'var(--dim)' }}>{nDesc} أوصاف</small>}</span>
                             <b className="num" style={{ minWidth: 80, textAlign: 'end', color: g.total < 0 ? 'var(--rose)' : 'var(--mint)' }}>{money(g.total)}</b>
                             <select className="sel" style={{ flex: '1 1 170px', minWidth: 0 }} aria-label="الحساب المقابل للمجموعة" value={val} onChange={e => setGrpAcc(f => ({ ...f, [g.key]: e.target.value }))}><option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
                             <button className="btn sm pri" style={{ minHeight: 44 }} onClick={() => postGroup(g)} data-stmt-group-post>جهّز ({Math.min(g.n, GRP_MAX)})</button></div>); })}

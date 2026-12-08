@@ -385,11 +385,13 @@ test('v56.127 تصنيف حركات الكشف: مُطفأ افتراضيًا؛ 
   const unk = panel.locator('[data-stmt-group]', { hasText: 'حوالة غير معروفة' }); assert.equal(await unk.locator('select').inputValue(), '', 'بلا قاعدة ولا تعلّم ⇒ لا حساب مفترض');
   await unk.locator('button[data-stmt-group-post]').click(); await p.waitForTimeout(300); assert.match(await p.evaluate(() => window.lastSay), /اختر الحساب المقابل للمجموعة/);
   const before = await p.evaluate(() => window.cur.journalManual.length);
-  await fee.locator('button[data-stmt-group-post]').click(); await p.waitForTimeout(700);
+  await fee.locator('button[data-stmt-group-post]').click({ clickCount: 2, delay: 20 }); await p.waitForTimeout(900);   // ضغط مزدوج: لا تكرار
   const recs = await p.evaluate(() => window.cur.journalManual.filter(j => j.src === 'bank-stmt'));
   assert.equal(recs.length, 3); assert.equal(await p.evaluate(() => window.cur.journalManual.length), before + 3);
   for (const r of recs) { assert.ok(r.lines.some(l => l.code === '5901' && l.debit > 0), 'مدين المصروف'); assert.ok(r.lines.some(l => l.code !== '5901' && l.credit > 0), 'دائن البنك'); assert.equal(r.lines.reduce((t, l) => t + l.debit - l.credit, 0), 0, 'قيد متوازن'); assert.ok(r.status === 'posted' || r.status === 'pending'); }
   assert.match(await p.evaluate(() => window.lastSay), /جُهّز 3 قيدًا/);
+  await p.evaluate(() => window.setOrg(g => g));   // لا شيء يتكرر إن أُعيد الضغط على المجموعة نفسها (اختفت)
+  assert.equal(await p.locator('[data-stmt-group]', { hasText: 'رسوم شهرية' }).count(), 0);
   assert.equal(await panel.locator('[data-stmt-group]', { hasText: 'رسوم شهرية' }).count(), 0, 'اختفت المجموعة بعد التجهيز');
   assert.deepEqual(errs, []); await ctx.close();
 });

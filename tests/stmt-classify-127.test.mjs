@@ -31,6 +31,16 @@ test('التعلّم: نمطٌ قُيِّد مرتين فأكثر على حسا�
   assert.deepEqual(E.stmtLearn(null, '1201'), {});
 });
 
+test('التعلّم (بعد المراجعة): المرحَّل غير المعكوس فقط — لا pending ولا rejected ولا الأصل المعكوس ولا القيد العاكس', () => {
+  const J = [{ ...je('رسوم 1', '5304', '1201', 'out'), status: 'pending' }, { ...je('رسوم 2', '5304', '1201', 'out'), status: 'pending' }];
+  assert.deepEqual(E.stmtLearn(J, '1201'), {}, 'قيدان معلّقان لا يُتعلَّم منهما');
+  const P = [{ ...je('رسوم 1', '5304', '1201', 'out'), id: 'a', status: 'posted' }, { ...je('رسوم 2', '5304', '1201', 'out'), id: 'b', status: 'posted' }];
+  assert.deepEqual(E.stmtLearn(P, '1201'), { 'out|رسوم #': { acc: '5304', n: 2 } }, 'مرحَّلان ⇒ يُتعلَّم');
+  const R = [...P, { ...je('رسوم 2', '5304', '1201', 'out'), id: 'rev', status: 'posted', reverses: 'b' }];
+  assert.deepEqual(E.stmtLearn(R, '1201'), {}, 'b معكوس وrev عاكس ⇒ يبقى a وحده (أقل من عتبة 2)');
+  assert.deepEqual(E.stmtLearn([{ ...P[0], reversedBy: 'x' }, P[1]], '1201'), {}, 'reversedBy يُستثنى');
+});
+
 test('الاقتراح: قاعدة المحاسب (حساب + نوع) أولًا، ثم التعلّم، وإلا فارغ — والاتجاه يُحترم', () => {
   const rules = [{ text: 'رسوم', dir: 'out', acc: '5304', kind: 'رسوم بنكية' }, { text: 'سداد', dir: 'any', acc: '2101' }];
   const learned = { 'in|تحويل #': { acc: '4101', n: 3 } };
