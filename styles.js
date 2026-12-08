@@ -453,7 +453,7 @@ html,body{margin:0;padding:0;width:100%;max-width:100%;overflow-x:hidden;positio
 .btn:active:not(:disabled){transform:translateY(1px) scale(.985);box-shadow:var(--sh-1)}
 .btn:focus-visible{outline:none;box-shadow:var(--ring)}
 .btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
-.btn.pri{background:linear-gradient(135deg,var(--brass-l),var(--brass));color:#1a1410;border-color:transparent;font-weight:700;box-shadow:var(--sh-brass)}
+.btn.pri,.mtl-pill[aria-pressed=true]{background:linear-gradient(135deg,var(--brass-l),var(--brass));color:#1a1410;border-color:transparent;font-weight:700;box-shadow:var(--sh-brass)}
 .btn.pri:hover:not(:disabled){filter:brightness(1.05);box-shadow:0 12px 26px -8px rgba(200,162,74,.6)}
 .btn.ok{background:rgba(79,178,134,.14);border-color:rgba(79,178,134,.4);color:var(--mint)}
 .btn.no{background:rgba(217,84,77,.13);border-color:rgba(217,84,77,.38);color:var(--rose)}
@@ -2515,4 +2515,42 @@ table.tb.tb-fp{min-width:520px}
 .shv-mcol-i{color:var(--amber);flex:none}.shv-mcol-t{flex:1 1 auto;min-inline-size:0}.shv-mcol-b .shv-car{flex:none}.shv-up{transform:rotate(180deg)}
 .shv-detail{margin-top:16px;min-inline-size:0}
 @media(prefers-reduced-motion:reduce){.shv-car,.shv-card{transition:none}}
+
+/* v56.124 — ترتيب «صيانة النظام»: أقسام + بحث + صفوف مطويّة (عرض فقط). */
+.mtl{display:flex;flex-direction:column;gap:10px;min-inline-size:0}
+.mtl-bar{position:sticky;top:0;z-index:4;background:var(--bg,var(--ink));padding:6px 0 8px;display:flex;flex-direction:column;gap:8px}
+.mtl-sr{position:relative;display:flex;align-items:center}
+.mtl-sr svg{position:absolute;inset-inline-start:11px;color:var(--dim);pointer-events:none}
+.mtl-sr .inp{width:100%;padding-inline-start:34px;min-height:44px}
+.mtl-pills{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.mtl-pill{white-space:nowrap;min-height:44px;padding:0 14px;border-radius:var(--r-full,22px);border:1px solid var(--line-g);background:var(--ink2);color:var(--txt);font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.mtl-pill[aria-pressed=true]{border-color:transparent;font-weight:700}   /* مثل .btn.pri: يظهر في كل الثيمات والوضعين */
+.mtl-pill[aria-pressed=true] .mtl-n{opacity:.8}
+.mtl-pill:focus-visible,.mtl-hd:focus-visible,.mtl-chip:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.mtl-n{opacity:.7;font-size:12px}
+.mtl-att{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border-radius:var(--r-md);background:var(--note-bg);border:1px solid var(--line-g)}
+.mtl-chip{min-height:44px;padding:0 10px;border-radius:var(--r-full,18px);border:1px solid var(--amber);background:transparent;color:var(--txt);font:inherit;font-size:12.5px;cursor:pointer}
+.mtl-chip.bad{border-color:var(--rose)}
+.mtl-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mtl-cnt{font-size:12px;color:var(--dim)}
+.mtl-sec{display:flex;flex-direction:column;gap:6px}
+.mtl-h{font-size:13px;color:var(--dim);margin:10px 0 2px;font-weight:600}
+.mtl-row{background:var(--ink2);border:1px solid var(--line-g);border-radius:var(--r-md);box-shadow:var(--sh-1);min-inline-size:0}
+.mtl-hd{width:100%;min-height:48px;display:flex;align-items:center;gap:10px;padding:8px 12px;background:transparent;border:0;color:var(--txt);font:inherit;text-align:start;cursor:pointer}
+.mtl-t{flex:1;min-width:0;font-weight:600;font-size:13.5px;line-height:1.5}
+.mtl-chev{flex:none;color:var(--dim);transition:transform var(--t-fast)}
+.mtl-row.open .mtl-chev{transform:rotate(180deg)}
+.mtl-body{padding:0 12px 12px;border-top:1px solid var(--line-g);min-inline-size:0;overflow-x:auto}   /* الجداول العريضة تُمرَّر داخل البطاقة بدل القص */
+.mtl-body[hidden]{display:none}
+.mtl-body>div>.card,.mtl-body>div>.aps-it{box-shadow:none;border:0;background:transparent;padding:10px 0 0;margin:0}
+.mtl-body>div>.card>.card-h>.card-t{display:none}
+.mtl-body>div>.card>.card-h:not(:has(button,.badge,input,select)){display:none}
+.mtl-row.dup .mtl-body>div>.card>.card-h{display:none}   /* البطاقات التي تكرر شارة حالتها في رأس الصف */
+.mtl-empty{padding-top:10px}
+.mtl-sec[hidden],.mtl-sec>div[hidden]{display:none}
+.mtl-tools .btn{min-height:44px}
+.mtl-pill:hover,.mtl-hd:hover,.mtl-chip:hover{border-color:var(--brass)}
+.mtl-hd:hover{background:var(--ink3)}
+.mtl-pills{scrollbar-width:thin;mask-image:linear-gradient(to right,transparent 0,black 14px,black calc(100% - 14px),transparent 100%)}
+@media(prefers-reduced-motion:reduce){.mtl-chev{transition:none}}
 `;
