@@ -8,7 +8,8 @@ import * as M0 from '../../App.jsx'; import { TenantBranding } from '../../mods/
 const M = { ...M0, TenantBranding };   /* v56.0: شاشة هوية المنشأة */
 import { CSS } from '../../styles.js'; import { domI18n, setLangGlobal } from '../../i18n.js';
 import { setInfoTips, infoTipsOn } from '../../infotips.js';
-import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
+import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';
+import { AcctSkel } from '../../mods/ui/AcctSkel.jsx';   // v56.125 #skel/<tb|fs>[/from] — هيكل التحميل وحده (لقطات ووصولية)   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
 // تاريخ محلي (مثل today() في المنصة) — toISOString يعطي تاريخ UTC فيختلف اليوم بين منتصف الليل و3 فجرًا بتوقيت الرياض
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const dA = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return iso(x); };
 const m = iso(new Date()).slice(0, 7);
@@ -116,6 +117,7 @@ function ItipHost() {
       React.createElement(InfoTip, { title: 'قائمة الدخل' }, 'الإيرادات والمصروفات وصافي الربح/الخسارة بأرقام الفترة المحددة.')));
 }
 if (kind === 'itip') el = React.createElement(ItipHost);
+else if (kind === 'skel') el = React.createElement('div', { className: 'mz-motion', style: { padding: 16 } }, React.createElement(AcctSkel, { kind: a || 'tb', hasFrom: b === 'from', head: React.createElement('span', { className: 'hint' }, 'من 2026-01-01 إلى 2026-11-30') }));
 else if (kind === 'gate') el = React.createElement(GateHost);
 else if (kind === 'live') el = React.createElement(Live);
 else if (kind === 'provider') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(ProvC, { say: (m) => { window.lastSay = m; } }));

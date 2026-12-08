@@ -44,6 +44,8 @@ import { shellApp } from '../../ui-shell.js';   // v56.92 «واجهة العم�
 import { AcctTopMenu } from '../shell/ShellHub.jsx';
 import { JeApp } from '../shell/JeApp.jsx';
 import { roleHasTab } from '../../App.jsx';
+import { motionOn } from '../../ui-motion.js';   // v56.125 حركات الواجهة (معطّل افتراضيًا)
+import { AcctSkel } from '../ui/AcctSkel.jsx';   // v56.125 هيكل التحميل
 import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
 import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';   // v56.98 واجهة المرحلة 1 (org.jeMemo، معطّل افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -124,9 +126,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const lnMemoTxt = (e) => (e.lines || []).map(l => l.memo || '').filter(Boolean).join(' ');
   // v56.14 (D4 — قرار المالك): ميزان المراجعة والقوائم المالية من الدفتر المخزّن متى فُعّلت القراءة وكانت الفترة من بداية الدفتر فما بعد
   const flRead = flReadOn(org); const [flRecs, setFlRecs] = useState(null);
-  useEffect(() => { if (!flRead) { setFlRecs(null); return; } let dead = false; flLoad().then(r => { if (!dead) setFlRecs(r == null ? { err: 'خارج Firestore' } : r); }); return () => { dead = true; }; }, [flRead]);
+  const [flTry, setFlTry] = useState(0);   // v56.125: «أعد المحاولة» بعد فشل تحميل الدفتر (حركات الواجهة) — 0 = التحميل الأول كما كان
+  useEffect(() => { if (!flRead) { setFlRecs(null); return; } let dead = false; if (flTry) setFlRecs(null); flLoad().then(r => { if (!dead) setFlRecs(r == null ? { err: 'خارج Firestore' } : r); }, e => { if (!dead && flTry) setFlRecs({ err: String((e && e.code) || 'تعذّر الاتصال') }); }); return () => { dead = true; }; }, [flRead, flTry]);
   const flEnts = useMemo(() => Array.isArray(flRecs) ? flEntriesOf(flRecs) : null, [flRecs]);
   const useFl = !!(flRead && flEnts && from && from >= FL_START);
+  // v56.125 «حركات الواجهة»: الفترة ستُقرأ من الدفتر المخزّن وهو لم يُحمَّل بعد ⇒ هيكل بشكل الجدول بدل أرقام مؤقتة تتبدل (المفتاح مطفأ ⇒ كما كان)
+  const mOn = motionOn(org);
+  const flWait = !!(mOn && flRead && flRecs == null && from && from >= FL_START);
+  const flFail = !!(mOn && flRead && flRecs && !Array.isArray(flRecs) && flRecs.err && from && from >= FL_START);
   const LE = useFl ? flEnts : A.entries;
   const flDiff = useMemo(() => useFl ? flBalDiff(flScope(ops, A, FL_GROUPS.length), flEnts, to) : [], [useFl, ops, A, flEnts, to]);
   const flSrcNote = !flRead ? null : useFl ? { ok: !flDiff.length, t: 'المصدر: الدفتر المخزّن (' + flEnts.length + ' قيدًا بأرقام ثابتة)' + (flDiff.length ? ' — ⚠ يختلف عن المحرك في ' + flDiff.length + ' حسابًا: ' + flDiff.slice(0, 3).map(d => d.code).join('، ') + ' — راجع «صيانة النظام ← مطابقة»' : ' — مطابق للمحرك ✓') }
@@ -1239,13 +1246,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       const rev = orig.status === 'posted' ? { id: uid('jm'), date: rec.date, title: 'عكس للتصحيح: ' + (orig.title || 'قيد يدوي'), reverses: orig.id, opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
         status: rec.status, ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}), ...revDims(orig), lines: revLines(orig.lines, orig) } : null;
       const ok = await commit(d => ({ ...d, journalManual: [...(rev ? [rec, rev] : [rec]), ...(d.journalManual || []).filter(x => rev || !(x.id === orig.id && x.status === 'pending'))] }), {
-        actionType: 'update', targetType: 'journal_entry', targetId: orig.id + ' → ' + rec.id, need: 'post', perm: { kind: 'je', rec: orig },
+        actionType: 'update', targetType: 'journal_entry', targetId: orig.id + ' → ' + rec.id, need: 'post', perm: { kind: 'je', rec: orig }, ms: rec.status === 'posted' ? 'posted' : 'pending',   // v56.125 عرض فقط
         title: orig.status === 'posted' ? 'صحّح قيدًا مرحّلًا (عكس + قيد مصحّح)' : 'عدّل قيدًا قبل اعتماده', details: (orig.title || '') + ' · ' + money(sum(orig.lines, l => l.debit)) + ' ← ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' });
       if (ok === false) return;
       setJm(null); return say(orig.status === 'posted' ? 'سُجّل التصحيح: قيد عكسي + قيد مصحّح' + (direct ? ' ✓' : ' — بانتظار الاعتماد') : 'عُدّل القيد ✓' + (direct ? '' : ' — بانتظار الاعتماد'));
     }
     await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])], ...(tpl ? { jeRecurring: [...(d.jeRecurring || []), tpl] } : {}) }), {
-      actionType: 'create', targetType: 'journal_entry', targetId: rec.id,
+      actionType: 'create', targetType: 'journal_entry', targetId: rec.id, ms: rec.status === 'posted' ? 'posted' : 'pending',   // v56.125 حالة رسالة الحفظ (عرض فقط)
       need: 'post', title: (rec.opening ? 'أضاف قيدًا افتتاحيًا' : 'أضاف قيدًا محاسبيًا يدويًا') + (direct ? '' : ' (بانتظار الاعتماد)'),
       details: rec.title + ' · ' + money(sum(rec.lines, l => l.debit)) + ' ر.س'
     });
@@ -1897,8 +1904,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       {(view === 'gl' || view === 'actmv') && <>{!pbMoved && <div className="card" style={{ padding: '10px 14px' }}>{periodBar}</div>}
         <GeneralLedger me={me} org={org} ops={ops} A={A} mode={view === 'actmv' ? 'act' : 'gl'} code={glCode} setCode={setGlCode} from={from} to={to} bf={bf} setBf={setBf} onMode={(m) => setView(m === 'gl' ? 'gl' : 'actmv')} /></>}
       {(view === 'tb' || view === 'fs' || view === 'cc') && ccShiftNote}
-      {(view === 'tb' || view === 'fs') && flSrcNote && <div data-flsrc className="card" style={{ padding: '8px 12px', fontSize: 12, borderInlineStart: '3px solid ' + (flSrcNote.ok ? 'var(--mint)' : 'var(--amber)'), color: flSrcNote.ok ? 'var(--mint)' : 'var(--amber)' }}>{flSrcNote.t}</div>}
-      {view === 'tb' && (
+      {(view === 'tb' || view === 'fs') && flFail && <div className="card mz-flerr" role="alert" data-flerr><b>⚠ تعذّر تحميل الدفتر المخزّن</b><span>{'السبب: ' + flRecs.err + ' — الأرقام المعروضة الآن من المحرك المحاسبي (لم تتغير). أعد المحاولة، وإن تكرر راجع «صيانة النظام ← مطابقة».'}</span><button type="button" className="btn sm" onClick={() => setFlTry(n => n + 1)} data-flretry>إعادة المحاولة</button></div>}
+      {(view === 'tb' || view === 'fs') && flSrcNote && !flFail && <div data-flsrc className="card" style={{ padding: '8px 12px', fontSize: 12, borderInlineStart: '3px solid ' + (flSrcNote.ok ? 'var(--mint)' : 'var(--amber)'), color: flSrcNote.ok ? 'var(--mint)' : 'var(--amber)' }}>{flSrcNote.t}</div>}
+      {(view === 'tb' || view === 'fs') && flWait && <AcctSkel kind={view} head={<>{pbMoved ? null : periodBar}</>} hasFrom={!!from} />}
+      {view === 'tb' && !flWait && (
         <div className="card">
           <div className="card-h">
             <div className="card-t"><Scale size={15} color="var(--brass)" />ميزان المراجعة</div>
@@ -1935,7 +1944,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         </div>
       )}
 
-      {view === 'tb' && vatRec && (
+      {view === 'tb' && !flWait && vatRec && (
         <div className={'card vrec' + (vatRec.ok ? '' : ' bad')}>
           <div className="card-h">
             <div className="card-t"><Receipt size={15} color="var(--brass)" />مطابقة حسابات الضريبة مع الإقرار {from || to ? <span className="badge b-dim">من <span className="num">{from || 'البداية'}</span> إلى <span className="num">{to || today()}</span></span> : <span className="badge b-dim">كامل المدة</span>}</div>
@@ -1990,7 +1999,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           {tie != null && <div className={'note'} style={{ marginTop: 8, color: tie ? 'var(--mint)' : 'var(--rose)' }} data-eqs-tie>{tie ? 'مطابق للمركز المالي ✓ (حقوق الملكية + أرباح الفترة غير المقفلة = ' + fmtBal(bsEq) + ')' : 'غير مطابق للمركز المالي: ' + fmtBal(bsEq) + ' مقابل ' + fmtBal(S.total.close)}</div>}
           <div className="hint" style={{ marginTop: 6 }}>إقفال السنة ينقل الربح من «أرباح الفترة غير المقفلة» إلى «الأرباح المبقاة» فمجموعه صفر — لا يُحسب الربح مرتين. المسحوبات والتوزيعات تُسجَّل بقيد يدوي على الحساب 3301.</div>
         </div>; })()}
-      {view === 'fs' && (
+      {view === 'fs' && !flWait && (
         <div className="grid g2" style={{ alignItems: 'start' }}>
           <div className="card">
             <div className="card-h">

@@ -73,6 +73,8 @@ import * as P66 from './b62-delivery-codes.js';   // v56.121 أكواد ذمم �
 parts.push(P66);
 import * as P67 from './b63-keep-tab.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة
 parts.push(P67);
+import * as P68 from './b64-ui-motion.js';   // v56.125 حركات الواجهة
+parts.push(P68);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
