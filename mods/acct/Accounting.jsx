@@ -22,6 +22,7 @@ import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.
 import { impOn } from '../../App.jsx';
 import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
+import { stmtSuggest, stmtGroups, stmtLearn } from '../../App.jsx';   // v56.127
 import { stmtRulesOn, stmtRuleMatch, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
@@ -808,6 +809,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const ok = await commit(d => ({ ...d, bankRecs: [rec, ...(d.bankRecs || [])] }), { actionType: 'create', targetType: 'bank_rec', targetId: rec.id, need: 'post', title: 'اعتمد مذكرة تسوية بنكية', details: bankLabel(brAcc) + ' · ' + fullM.month + ' · فرق ' + money(R.diff) });
     if (ok !== false) say('حُفظت مذكرة التسوية لشهر ' + fullM.month + ' ✓'); };
   const [fixAcc, setFixAcc] = useState({});
+  const [stKinds, setStKinds] = useState({});   // v56.127: {i: {acc, kind, src}} اقتراح القاعدة أو التعلّم لكل سطر
+  const [grpAcc, setGrpAcc] = useState({});     // v56.127: حساب كل مجموعة (يُملأ من اقتراح أول سطر فيها)
   const stLines = () => stLinesOf(stF.grid, stMapO);   // v56.61 (BANK-H-07)
   const stFull = () => {
     if (!stGuard()) return;
@@ -817,7 +820,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const M = stFullMatch(A.entries, stLines(), stMonth, brAcc);   // v56.61 (BANK-H-07) المنطق نفسه في المحرك
     if (stmtLinkOn(org)) { const K = stmtKeys(stLines(), brAcc); M.bankUn.forEach(x => { const je = stmtLinked(ops.journalManual, K[x.i]); if (je) x.linked = je.status === 'pending' ? 'قيد بانتظار الاعتماد' : 'مقيَّد بقيد'; }); }   // v56.102 ت1
     setFullM(M);
-    const sug = {}; M.bankUn.forEach(x => { sug[x.i] = (stmtRulesOn(org) && stmtRuleMatch(org.stmtRules, x)) || suggestAcc(x); }); setFixAcc(sug);   // v56.108 ت6: قواعد المحاسب أولًا ثم الاقتراح القديم
+    const sug = {}; const kinds = {}; const learned = stmtRulesOn(org) ? stmtLearn(ops.journalManual, brAcc) : {};   // v56.127: التعلّم من قيود الكشف السابقة (تحت مفتاح القواعد نفسه)
+    M.bankUn.forEach(x => { if (stmtRulesOn(org)) { const S = stmtSuggest(x, org.stmtRules, learned); kinds[x.i] = S; sug[x.i] = S.acc || suggestAcc(x); } else sug[x.i] = suggestAcc(x); });
+    setStKinds(kinds); setGrpAcc({}); setFixAcc(sug);   // v56.108 ت6: قواعد المحاسب أولًا ثم الاقتراح القديم
     if (!M.bank) say(stEmptyMsg(), 'no');
   };
   const accOpts = A.accounts.filter(a => a.code !== brAcc && !a.cash && a.kind !== 'equity');
@@ -837,6 +842,25 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       lines: x.amount > 0 ? [{ code: brAcc, debit: a, credit: 0 }, { code, debit: 0, credit: a }] : [{ code, debit: a, credit: 0 }, { code: brAcc, debit: 0, credit: a }] };
     const ok = await commit(d => (stKey && stmtLinked(d.journalManual, stKey)) ? d : ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post', title: 'قيد من كشف البنك', details: bankLabel(brAcc) + ' · ' + x.date + ' · ' + money(x.amount) + ' · ' + (x.desc || '') });
     if (ok) { say(rec.status === 'pending' ? 'أُرسل القيد للاعتماد ✓ — يظهر في المطابقة بعد اعتماده' : 'قُيّد ✓ — أعد المطابقة لتحديث الأرصدة'); setFullM(m => m ? { ...m, bankUn: m.bankUn.filter(y => y.i !== x.i), fixed: [...(m.fixed || []), x] } : m); }
+  };
+  // v56.127 — تجهيز قيود مجموعة أسطر بنمط واحد بضغطة وتأكيد: القيد نفسه كزر «قيّد» لكل سطر (يمر بالاعتماد القائم jeAutoSt) في عملية حفظ واحدة. لا يُرحَّل شيء بلا هذا التأكيد.
+  const GRP_MAX = 200;
+  const postGroup = async (g) => {
+    const first = fullM.bankUn.find(y => g.idx.includes(y.i)); const code = grpAcc[g.key] !== undefined ? grpAcc[g.key] : (first ? fixAcc[first.i] : '');
+    if (!code) return say('اختر الحساب المقابل للمجموعة', 'no');
+    const all = fullM.bankUn.filter(y => g.idx.includes(y.i));
+    const keys = stmtLinkOn(org) ? stmtKeys(stLines(), brAcc) : {};
+    const ok1 = all.filter(y => !periodLocked(org, y.date) && !(keys[y.i] && stmtLinked(ops.journalManual, keys[y.i])) && !y.linked);
+    const use = ok1.slice(0, GRP_MAX), skipped = all.length - use.length;
+    if (!use.length) return say('لا أسطر صالحة للتجهيز في هذه المجموعة (فترة مقفلة أو لها قيد قائم)', 'no');
+    const tot = Math.round(use.reduce((t, y) => t + y.amount, 0) * 100) / 100;
+    if (!window.confirm(TX('تجهيز ' + use.length + ' قيدًا من كشف البنك بمجموع ' + money(tot) + ' ر.س على الحساب ' + code + '؟\nتمر بالاعتماد القائم كأي قيد من الكشف ولا يُعدَّل الكشف.' + (skipped ? '\nسيُتخطّى ' + skipped + ' سطرًا (مقفل/له قيد/فوق ' + GRP_MAX + ').' : '')))) return;
+    const recs = use.map(x => { const a = Math.abs(x.amount), stKey = keys[x.i] || '';
+      return { id: uid('jm'), date: x.date, ...(stKey ? { stmtKey: stKey } : {}), title: 'من كشف ' + bankLabel(brAcc) + ': ' + (x.desc || (x.amount > 0 ? 'إيداع' : 'سحب')), opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'bank-stmt',
+        lines: x.amount > 0 ? [{ code: brAcc, debit: a, credit: 0 }, { code, debit: 0, credit: a }] : [{ code, debit: a, credit: 0 }, { code: brAcc, debit: 0, credit: a }] }; });
+    const done = new Set(use.map(y => y.i));
+    const res = await commit(d => ({ ...d, journalManual: [...recs, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: recs[0].id, need: 'post', title: 'قيود جماعية من كشف البنك (' + recs.length + ')', details: bankLabel(brAcc) + ' · ' + g.sample + ' · ' + money(tot) + ' · ← ' + code });
+    if (res !== false) { say('جُهّز ' + recs.length + ' قيدًا' + (recs[0].status === 'pending' ? ' — بانتظار الاعتماد، لا تدخل الدفاتر قبله' : ' ✓') + ' — أعد المطابقة لتحديث الأرصدة'); setFullM(m => m ? { ...m, bankUn: m.bankUn.filter(y => !done.has(y.i)), fixed: [...(m.fixed || []), ...use] } : m); }
   };
   const [clsAmt, setClsAmt] = useState('');
   const [clsDate, setClsDate] = useState(() => today());
@@ -3841,11 +3865,26 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                         {ln('الرصيد حسب الدفاتر', fullM.bookEnd)}{ln('يضاف: إيداعات في الكشف غير مقيدة', R.bin)}{ln('يطرح: سحوبات ورسوم في الكشف غير مقيدة', R.bout)}{ln('الرصيد المعدّل حسب الدفاتر', R.adjBook, 1)}
                         <div className={'rp-box tot'} style={{ color: R.diff == null ? 'inherit' : Math.abs(R.diff) < 0.01 ? 'var(--mint)' : 'var(--rose)' }}><span className="rp-l">الفرق</span><span className="rp-v"><b className="num" dir="ltr">{R.diff == null ? 'أدخل رصيد الكشف' : Math.abs(R.diff) < 0.01 ? 'صفر — التسوية مكتملة ✓' : money(R.diff)}</b></span></div></div>
                     </div>); })()}
+                  {stmtRulesOn(org) && canPost && fullM.bankUn.length > 1 && (() => { const G = stmtGroups(fullM.bankUn).filter(g => g.n > 1); return G.length ? (
+                    <div className="card" style={{ marginTop: 10 }} data-stmt-groups>
+                      <div className="card-h"><div className="card-t">أنواع الحركات غير المقيّدة ({G.length}) — جهّز قيود النوع كاملًا بتأكيد واحد</div></div>
+                      <div className="hint">يُجمَع ما له بيان متشابه (الأرقام تُتجاهل). الحساب المقترح من قواعدك أو من قيودك السابقة؛ بلا اقتراح تختاره أنت. لا يُرحَّل شيء قبل تأكيدك، وتمر القيود بالاعتماد القائم.</div>
+                      <div data-stmt-groups-list>
+                        {G.slice(0, 40).map(g => { const first = fullM.bankUn.find(y => y.i === g.idx[0]); const S = (first && stKinds[first.i]) || {}; const val = grpAcc[g.key] !== undefined ? grpAcc[g.key] : (first ? fixAcc[first.i] || '' : '');
+                          return (<div key={g.key} data-stmt-group={g.key} className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--line-g)' }}>
+                            <span style={{ flex: '1 1 180px', minWidth: 0, fontSize: 12 }}>{g.sample}{S.kind && <span className="badge b-sky" style={{ marginInlineStart: 6 }}>{S.kind}</span>}{S.src === 'learn' && <span className="badge b-dim" style={{ marginInlineStart: 6 }} title="من قيود سابقة من الكشف نفسه">تعلّم ×{S.n}</span>}</span>
+                            <span className="num" style={{ minWidth: 28, textAlign: 'center' }}>{g.n}</span>
+                            <b className="num" style={{ minWidth: 80, textAlign: 'end', color: g.total < 0 ? 'var(--rose)' : 'var(--mint)' }}>{money(g.total)}</b>
+                            <select className="sel" style={{ flex: '1 1 170px', minWidth: 0 }} aria-label="الحساب المقابل للمجموعة" value={val} onChange={e => setGrpAcc(f => ({ ...f, [g.key]: e.target.value }))}><option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+                            <button className="btn sm pri" style={{ minHeight: 44 }} onClick={() => postGroup(g)} data-stmt-group-post>جهّز ({Math.min(g.n, GRP_MAX)})</button></div>); })}
+                      </div>
+                      {G.length > 40 && <div className="note">يظهر أكبر 40 نوعًا؛ الباقي بالأسطر أدناه.</div>}
+                    </div>) : null; })()}
                   {fullM.bankUn.length > 0 && <>
                     <div className="lbl" style={{ marginTop: 10 }}>في الكشف وغير مقيّد في الدفاتر ({fullM.bankUn.length}) — قيّده بضغطة</div>
                     <div className="tw"><table className="tb"><tbody>
                       {fullM.bankUn.map(x => (
-                        <tr key={x.i}><td className="num" style={{ fontSize: 11.5 }}>{x.date}</td><td style={{ fontSize: 12 }}>{x.desc || '—'}</td>
+                        <tr key={x.i}><td className="num" style={{ fontSize: 11.5 }}>{x.date}</td><td style={{ fontSize: 12 }}>{x.desc || '—'}{stKinds[x.i] && stKinds[x.i].kind && <span className="badge b-sky" style={{ marginInlineStart: 6 }}>{stKinds[x.i].kind}</span>}{stKinds[x.i] && stKinds[x.i].src === 'learn' && <span className="badge b-dim" style={{ marginInlineStart: 6 }}>تعلّم</span>}</td>
                           <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.amount < 0 ? 'var(--rose)' : 'var(--mint)' }}>{money(x.amount)}</td>
                           <td><select className="sel" style={{ minWidth: 170 }} value={fixAcc[x.i] || ''} onChange={e => setFixAcc(f => ({ ...f, [x.i]: e.target.value }))}>
                             <option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>

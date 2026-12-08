@@ -368,6 +368,32 @@ test('v56.126 كشف البنك: كشف يناير–يونيو والشهر د�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.127 تصنيف حركات الكشف: مُطفأ افتراضيًا؛ عند التفعيل تُجمَع الأسطر بنمط البيان ويُقترح النوع والحساب من القاعدة، ويُجهَّز النوع كاملًا بتأكيد واحد', async () => {
+  const csv = ['Date,Description,Debit,Credit', '2026-10-03,رسوم شهرية 11,5.00,', '2026-10-04,رسوم شهرية 12,6.00,', '2026-10-05,رسوم شهرية 13,7.00,', '2026-10-06,حوالة غير معروفة 1,,100.00', '2026-10-07,حوالة غير معروفة 2,,200.00', '2026-10-08,حركة فريدة,,9.00'].join('\n');
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1500 } }, 'live/Accounting/admin/bank');
+  p.on('dialog', d => d.accept().catch(() => {}));
+  const month = p.locator('.card:has(#stfile) input[type="month"]'); await month.fill('2026-10');
+  await p.setInputFiles('#stfile', { name: 'k.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }); await p.waitForTimeout(500);
+  await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(500);
+  assert.equal(await p.locator('[data-stmt-groups]').count(), 0, 'مُطفأ افتراضيًا ⇒ لا لوحة أنواع');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, stmtRulesV: { on: true }, stmtRules: [{ id: 'sr1', text: 'رسوم', dir: 'out', acc: '5901', kind: 'رسوم بنكية' }] }))); await p.waitForTimeout(300);
+  await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(600);
+  const panel = p.locator('[data-stmt-groups]'); assert.equal(await panel.count(), 1);
+  const txt = await panel.innerText(); assert.match(txt, /رسوم شهرية/); assert.match(txt, /رسوم بنكية/); assert.match(txt, /حوالة غير معروفة/);
+  assert.equal(await panel.locator('[data-stmt-group]').count(), 2, 'مجموعتان فقط (الفريد لا يُجمَّع)');
+  const fee = panel.locator('[data-stmt-group]', { hasText: 'رسوم شهرية' }); assert.equal(await fee.locator('select').inputValue(), '5901', 'الحساب من القاعدة');
+  const unk = panel.locator('[data-stmt-group]', { hasText: 'حوالة غير معروفة' }); assert.equal(await unk.locator('select').inputValue(), '', 'بلا قاعدة ولا تعلّم ⇒ لا حساب مفترض');
+  await unk.locator('button[data-stmt-group-post]').click(); await p.waitForTimeout(300); assert.match(await p.evaluate(() => window.lastSay), /اختر الحساب المقابل للمجموعة/);
+  const before = await p.evaluate(() => window.cur.journalManual.length);
+  await fee.locator('button[data-stmt-group-post]').click(); await p.waitForTimeout(700);
+  const recs = await p.evaluate(() => window.cur.journalManual.filter(j => j.src === 'bank-stmt'));
+  assert.equal(recs.length, 3); assert.equal(await p.evaluate(() => window.cur.journalManual.length), before + 3);
+  for (const r of recs) { assert.ok(r.lines.some(l => l.code === '5901' && l.debit > 0), 'مدين المصروف'); assert.ok(r.lines.some(l => l.code !== '5901' && l.credit > 0), 'دائن البنك'); assert.equal(r.lines.reduce((t, l) => t + l.debit - l.credit, 0), 0, 'قيد متوازن'); assert.ok(r.status === 'posted' || r.status === 'pending'); }
+  assert.match(await p.evaluate(() => window.lastSay), /جُهّز 3 قيدًا/);
+  assert.equal(await panel.locator('[data-stmt-group]', { hasText: 'رسوم شهرية' }).count(), 0, 'اختفت المجموعة بعد التجهيز');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v41.3 تصدير أي تقرير مطبوع: Excel وCSV من جداول التقرير نفسه في العارض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Inventory/admin/recipes');
   await p.click('button:has-text("بطاقة السعرات")'); await p.waitForTimeout(600);

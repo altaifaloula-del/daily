@@ -1452,12 +1452,48 @@ function stmtRuleMatch(rules, x) {
     if (r.dir === 'in' && !(a > 0)) continue; if (r.dir === 'out' && !(a < 0)) continue; return String(r.acc); }
   return '';
 }
+/* v56.127 — تصنيف حركات الكشف (تحت مفتاح stmtRulesV نفسه، معطّل افتراضيًا): نوع الحركة من قاعدة المحاسب (حقل «النوع» الاختياري) أو مما قُيِّد سابقًا من الكشف نفسه.
+   لا حساب يُفترض: الاقتراح من قواعدك أو من قيودك السابقة فقط. **يقترح ولا يرحّل**: التجهيز الجماعي بضغطك وتأكيدك ويمر بالاعتماد القائم (jeAutoSt). */
+/** أول قاعدة مطابقة (القاعدة نفسها لا الحساب فقط) — stmtRuleMatch يرجع حسابها كما كان */
+function stmtRuleFind(rules, x) {
+  const t = stmtRuleNorm(x && x.desc), a = Number(x && x.amount) || 0;
+  for (const r of (rules || [])) { if (!r || !r.acc) continue; const k = stmtRuleNorm(r.text); if (!k || !t.includes(k)) continue;
+    if (r.dir === 'in' && !(a > 0)) continue; if (r.dir === 'out' && !(a < 0)) continue; return r; }
+  return null;
+}
+/** مفتاح نمط البيان: حروف صغيرة، الأرقام (عربية وهندية) ⇒ #، المسافات موحَّدة — يجمع «نقاط بيع - دائنة التاجر | P1 Term 123 …» في نمط واحد */
+const stmtDescKey = (d) => String(d || '').toLowerCase().replace(/[0-9٠-٩۰-۹]+/g, '#').replace(/\s+/g, ' ').replace(/[\s|\-–—,.:;]+$/g, '').trim().slice(0, 90);
+/** مجموعات الأسطر غير المقيّدة بالنمط والاتجاه: [{key, dir:'in'|'out', n, total, sample, idx:[i…]}] مرتبة بالمبلغ المطلق */
+function stmtGroups(lines) {
+  const m = {};
+  (lines || []).forEach(x => { const dir = x.amount > 0 ? 'in' : 'out', k = dir + '|' + stmtDescKey(x.desc); const g = m[k] || (m[k] = { key: k, dir, n: 0, total: 0, sample: String(x.desc || '').slice(0, 80), idx: [] });
+    g.n++; g.total = Math.round((g.total + x.amount) * 100) / 100; g.idx.push(x.i); });
+  return Object.values(m).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+}
+/** ما قُيِّد سابقًا من كشف هذا البنك: مفتاح (اتجاه|نمط) ⇒ {acc, n} فقط إن كان كل ما قُيِّد لنمطٍ على حساب واحد (وn ≥ 2). الأرقام: لا شيء مفترض. */
+function stmtLearn(journalManual, bank, minN = 2) {
+  const m = {};
+  (journalManual || []).forEach(j => { if (!j || j.src !== 'bank-stmt' || j.status === 'rejected' || !Array.isArray(j.lines)) return;
+    const bl = j.lines.find(l => l.code === bank), ol = j.lines.find(l => l.code !== bank); if (!bl || !ol) return;
+    const desc = String(j.title || '').replace(/^من كشف [^:]*:\s*/, ''); if (!desc || desc === 'إيداع' || desc === 'سحب') return;
+    const k = (bl.debit > 0 ? 'in' : 'out') + '|' + stmtDescKey(desc); const e = m[k] || (m[k] = { n: 0, accs: {} }); e.n++; e.accs[ol.code] = (e.accs[ol.code] || 0) + 1; });
+  const out = {};
+  Object.entries(m).forEach(([k, e]) => { const accs = Object.keys(e.accs); if (accs.length === 1 && e.n >= minN) out[k] = { acc: accs[0], n: e.n }; });
+  return out;
+}
+/** اقتراح سطر: قاعدة المحاسب أولًا (حساب + نوع)، ثم التعلّم من قيود سابقة، وإلا فارغ. src: 'rule' | 'learn' | '' */
+function stmtSuggest(x, rules, learned) {
+  const r = stmtRuleFind(rules, x); if (r) return { acc: String(r.acc), kind: String(r.kind || ''), src: 'rule' };
+  const l = (learned || {})[(x.amount > 0 ? 'in' : 'out') + '|' + stmtDescKey(x.desc)]; if (l) return { acc: String(l.acc), kind: '', src: 'learn', n: l.n };
+  return { acc: '', kind: '', src: '' };
+}
 /** تحقق من قاعدة جديدة؛ يعيد نص الخطأ أو '' */
 function stmtRuleCheck(rule, validCodes, rules) {
   const k = stmtRuleNorm(rule && rule.text);
   if (k.length < 2 || k.length > 60) return 'نص القاعدة من حرفين إلى 60 حرفًا';
   if (!['in', 'out', 'any'].includes(rule.dir)) return 'اتجاه غير صالح';
   if (!rule.acc || !(validCodes || []).map(String).includes(String(rule.acc))) return 'اختر حسابًا مقابلًا من الدليل';
+  if (rule.kind != null && String(rule.kind).length > 40) return 'نوع الحركة حتى 40 حرفًا';   // v56.127
   if ((rules || []).length >= 50) return 'حد القواعد 50';
   if ((rules || []).some(r => stmtRuleNorm(r.text) === k && r.dir === rule.dir)) return 'قاعدة بالنص والاتجاه نفسيهما موجودة';
   return '';
@@ -5008,7 +5044,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.126';
+const APP_VER = 'v56.127';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11005,7 +11041,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
