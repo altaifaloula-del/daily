@@ -428,8 +428,8 @@ function Cmp({ org, ops, list, canApp, me, commit, commitOrg, say, brName }) {
       budget: Math.max(0, Number(f.budget) || 0), ...(f.acc ? { acc: f.acc } : {}), status: canApp ? 'active' : 'pending', createdBy: me.name, createdById: me.id, createdAt: nowISO(), ...(canApp ? { apprBy: me.name, apprAt: nowISO() } : {}) };
     const ok = await commit(d => ({ ...d, mktCampaigns: [rec, ...(d.mktCampaigns || [])] }), { actionType: 'create', targetType: 'settings', targetId: rec.id, title: 'أنشأ حملة تسويقية', details: rec.no + ' · ' + rec.name + (canApp ? ' · نشطة' : ' · بانتظار الاعتماد') });
     if (ok === false) return;
-    if (rec.promoIds.length) await commitOrg(d => ({ ...d, posPromos: (d.posPromos || []).map(p => rec.promoIds.includes(p.id) ? { ...p, campaignId: rec.id } : p) }), { actionType: 'update', targetType: 'settings', targetId: rec.id, title: 'ربط كوبونات بحملة', details: rec.no });
-    setF(null); say(canApp ? 'أُطلقت الحملة ' + rec.no : 'أُرسلت الحملة ' + rec.no + ' للاعتماد');
+    const okPr = !rec.promoIds.length || await commitOrg(d => ({ ...d, posPromos: (d.posPromos || []).map(p => rec.promoIds.includes(p.id) ? { ...p, campaignId: rec.id } : p) }), { actionType: 'update', targetType: 'settings', targetId: rec.id, title: 'ربط كوبونات بحملة', details: rec.no });
+    setF(null); say((canApp ? 'أُطلقت الحملة ' + rec.no : 'أُرسلت الحملة ' + rec.no + ' للاعتماد') + (okPr === false ? ' — ⚠ لكن تعذّر ربط الكوبونات بها' : ''), okPr === false ? 'no' : undefined);   // v56.127
   };
   const setSt = (c, status, title) => commit(d => ({ ...d, mktCampaigns: (d.mktCampaigns || []).map(x => x.id === c.id ? { ...x, status, ...(status === 'active' ? { apprBy: me.name, apprAt: nowISO() } : { closedBy: me.name, closedAt: nowISO() }) } : x) }),
     { actionType: status === 'active' ? 'approve' : 'update', targetType: 'settings', targetId: c.id, title, details: c.no + ' · ' + c.name }).then(ok => { if (ok !== false) say(title + ' — ' + c.no); });

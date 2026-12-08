@@ -1142,7 +1142,7 @@ export function LoyPiiCard({ org, commitOrg, say, isAdm }) {
     if (!(await lypReleaseOk())) return say('ارفع الإصدار الإلزامي أولًا: افتح المنصة بحساب المدير بهذا الإصدار ليُحدَّث كل جهاز — وإلا أعاد جهاز قديم الأسماء إلى الدفتر المشترك', 'no');
     if (!window.confirm('حذف ' + (plan ? plan.nMem + plan.nTx : '') + ' اسمًا من الدفتر المشترك؟\nالأسماء محفوظة في سجلات الفروع، والنقاط لا تتغير. بعد الحذف لا يُوقف الفصل.')) return;
     setBusy('strip'); const r = await loyPiiStrip(); setBusy(''); if (r.err) return say(r.err, 'no');
-    await commitOrg(o => ({ ...o, loyPii: { ...(o.loyPii || {}), strippedAt: nowISO() } }), { actionType: 'migrate', targetType: 'system_settings', targetId: 'loyPii', title: 'حذف أسماء عملاء الولاء من الدفتر المشترك', details: r.n + ' اسمًا' });
+    if (await commitOrg(o => ({ ...o, loyPii: { ...(o.loyPii || {}), strippedAt: nowISO() } }), { actionType: 'migrate', targetType: 'system_settings', targetId: 'loyPii', title: 'حذف أسماء عملاء الولاء من الدفتر المشترك', details: r.n + ' اسمًا' }) === false) return;
     say('حُذفت الأسماء من الدفتر المشترك ✓'); preview(); };
   return (<div className="card" data-lypii>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />أسماء عملاء الولاء في سجل كل فرع</div>

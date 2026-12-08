@@ -78,8 +78,8 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
   };
   const cancelOut = async (t) => {
     if (t.status !== 'proposed') return;
-    await commit(d => ({ ...d, whTransfers: (d.whTransfers || []).map(x => x.id === t.id && x.status === 'proposed' ? { ...x, status: 'cancelled', cancelledBy: me.name, cancelledAt: nowISO() } : x) }),
-      { actionType: 'update', targetType: 'stock_move', targetId: t.id, branchName: whName(org, wh.id), title: 'إلغاء طلب تحويل صادر', details: t.no || '' });
+    if (await commit(d => ({ ...d, whTransfers: (d.whTransfers || []).map(x => x.id === t.id && x.status === 'proposed' ? { ...x, status: 'cancelled', cancelledBy: me.name, cancelledAt: nowISO() } : x) }),
+      { actionType: 'update', targetType: 'stock_move', targetId: t.id, branchName: whName(org, wh.id), title: 'إلغاء طلب تحويل صادر', details: t.no || '' }) === false) return;
   };
   const receive = async () => {
     const t = recvF;

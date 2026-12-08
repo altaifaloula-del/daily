@@ -9,7 +9,7 @@ test('إنشاء القيد اليدوي: لا رسالة نجاح ولا إغل
   const chk = tail.indexOf('if (okJe === false) return;'); assert.ok(chk > 0, 'فحص النتيجة موجود');
   assert.ok(chk < tail.indexOf("say('سُجّل القيد وأُنشئ قيد دوري") && chk < tail.indexOf('setJm(null);'), 'الفحص قبل رسالة النجاح والإغلاق');
 });
-test('الإصدار v56.126 في App.jsx وpackage.json معًا', () => {
-  assert.match(fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8'), /const APP_VER = 'v56\.126';/);
-  assert.equal(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version, '56.126.0');
+test('الإصدار v56.126 أو أحدث في App.jsx وpackage.json معًا', () => {
+  const m = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8').match(/const APP_VER = 'v56\.(\d+)';/); assert.ok(m && +m[1] >= 126);
+  assert.equal(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version, `56.${m[1]}.0`);
 });

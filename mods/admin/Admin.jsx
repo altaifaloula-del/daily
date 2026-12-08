@@ -81,10 +81,10 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     }
     if (u.newPin) { rec.pinHash = await sha('pin:' + u.newPin); }
     delete rec.newPass; delete rec.newPin; delete rec.pin;
-    await commitOrg(d => ({ ...d, users: isNew ? [...d.users, rec] : d.users.map(x => x.id === rec.id ? rec : x) }), {
+    if (await commitOrg(d => ({ ...d, users: isNew ? [...d.users, rec] : d.users.map(x => x.id === rec.id ? rec : x) }), {
       actionType: isNew ? 'create' : 'permission_change', targetType: 'user_account', targetId: rec.id,
       title: isNew ? 'أنشأ مستخدماً جديداً' : 'عدّل بيانات مستخدم', details: `${rec.name} — ${ROLES[rec.role].ar}`
-    });
+    }) === false) return;
     // مزامنة العضوية وصفة المدير حسب الدور
     // v27.2: فشل المزامنة كان يُبتلع بصمت (upsertMember تعيد false) فيُحفظ المستخدم بلا عضوية خادمية صحيحة
     // ⇒ جهاز فرعه لا يستطيع قراءة/كتابة بياناته. نُبلغ صراحةً.
@@ -115,9 +115,9 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     }
     if (authApi.enabled && await authApi.accessMfaBlocked()) return say(ACCESS_MFA_MSG + ' — من «حسابي ← التحقق بخطوتين» ثم ادخل بالرمز (لم يُحذف شيء)', 'no');   // v56.63
     if (!window.confirm(`سيُحذف حساب «${u.name}» (${u.email}) نهائياً من المنصة، ويصبح بريده متاحاً لإنشاء حساب جديد به. إغلاقاته وسجلاته السابقة تبقى محفوظة في فرعها. هل أنت متأكد؟`)) return;
-    await commitOrg(d => ({ ...d, users: d.users.filter(x => x.id !== u.id) }), {
+    if (await commitOrg(d => ({ ...d, users: d.users.filter(x => x.id !== u.id) }), {
       actionType: 'delete', targetType: 'user_account', targetId: u.id, title: 'حذف مستخدماً', details: `${u.name} — ${u.email}`
-    });
+    }) === false) return;
     if (authApi.enabled) {
       try { await authApi.upsertMember(u.email, { active: false }); } catch { }
       // v28.1: المحذوف يخرج من قائمة المدراء على الخادم — وإلا بقي قادرًا على إعادة تفعيل عضويته بنفسه

@@ -4969,7 +4969,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.126';
+const APP_VER = 'v56.127';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6921,12 +6921,12 @@ function FirstRun({ css, theme, commitOrg, say, onDone }) {
       id: uid('u'), name: f.name.trim(), email: f.email.trim().toLowerCase(),
       role: 'system_admin', ...(passHash ? { passHash } : {}), isActive: true, createdAt: today()
     };
-    await commitOrg(d => ({
+    if (await commitOrg(d => ({
       ...d,
       company: { ...d.company, name: f.company.trim(), taxNumber: f.taxNumber.trim() },
       users: [owner],
       setupComplete: true
-    }), { actionType: 'create', targetType: 'user_account', targetId: owner.id, title: 'أنشأ حساب المالك وهيّأ المنصة', details: f.company.trim() });
+    }), { actionType: 'create', targetType: 'user_account', targetId: owner.id, title: 'أنشأ حساب المالك وهيّأ المنصة', details: f.company.trim() }) === false) { setBusy(false); return; }   // v56.127 لا نجاح زائف
     setBusy(false);
     say('تم إنشاء المنصة — أضف الآن فروعك ومستخدميك');
     onDone(owner);
@@ -11728,11 +11728,11 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
     const rec = { ...f0, ...(hand ? { cashAt: f.cashAt || today(), cashBy: me.name, cashById: me.id || '', cashRecAt: nowISO() } : {}), id: uid('ds'), by: me.name, byId: me.id || '', createdAt: nowISO(), ...(mAcc ? { acc: mAcc } : {}), ...(bank ? { fundAcc: bank } : { fundAcc: undefined }),
       ...(route ? { status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me.name, approvedAt: nowISO(), postDate: today(), ...(jeOwner(me) ? { selfPosted: true } : {}) } : {}) } : {}) };
     if (!rec.fundAcc) delete rec.fundAcc;
-    await commit(d => ({ ...d, disbursements: [rec, ...(d.disbursements || [])] }), {
+    if (await commit(d => ({ ...d, disbursements: [rec, ...(d.disbursements || [])] }), {
       actionType: 'cash_transfer', targetType: 'cash_transfer', targetId: rec.id,
       title: 'أصدر أمر صرف من الخزينة',
       details: `${f.category} · ${f.beneficiary} · ${money(f.amount)} ر.س`
-    });
+    }) === false) return;
     say(rec.status === 'pending' ? 'أُرسل أمر الصرف للاعتماد — لا يُخصم قبل اعتماده' : 'تم تسجيل أمر الصرف وخصمه من رصيد الخزينة');
     onClose();
   };
@@ -12499,11 +12499,11 @@ function AdvanceForm({ emps, org, ops, me, commit, say, onClose }) {
       ...f, date: dt, id: uid('ad'), employeeName: emp.name, branchId: emp.branchId, branchName: b?.name || '',
       month: mo, createdByName: me.name, createdAt: nowISO()
     };
-    await commit(d => ({ ...d, advances: [rec, ...(d.advances || [])] }), {
+    if (await commit(d => ({ ...d, advances: [rec, ...(d.advances || [])] }), {
       actionType: 'payroll_record', targetType: 'payroll', targetId: rec.id, branchName: rec.branchName,
       title: 'سجّل سلفة/خصماً على موظف',
       details: `${emp.name} · ${money(f.amount)} ر.س · ${f.reason}`
-    });
+    }) === false) return;
     say('تم تسجيل الحركة على كشف الراتب');
     onClose();
   };

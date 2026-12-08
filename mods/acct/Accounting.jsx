@@ -347,7 +347,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const arStmt = (p) => { let run = 0; return (p.txns || []).filter(t => !t.date || t.date <= arToday).map(t => { run = r2(run + (t.debit || 0) - (t.credit || 0)); return { ...t, run }; }); };
   const saveArLimit = async () => {
     const f = arLimitF; const lim = Number(String(f.limit).replace(/[^\d.]/g, '')) || 0;
-    await commitOrg(d => ({ ...d, partners: (d.partners || []).map(pt => pt.id === f.id ? { ...pt, creditLimit: lim } : pt) }), { actionType: 'update', targetType: 'customer', targetId: f.id, need: 'edit', title: 'تعديل حد ائتمان عميل', details: f.name + ' — ' + money(lim) });
+    if (await commitOrg(d => ({ ...d, partners: (d.partners || []).map(pt => pt.id === f.id ? { ...pt, creditLimit: lim } : pt) }), { actionType: 'update', targetType: 'customer', targetId: f.id, need: 'edit', title: 'تعديل حد ائتمان عميل', details: f.name + ' — ' + money(lim) }) === false) return;
     setArLimitF(null);
   };
 
@@ -556,9 +556,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const saveTax = async (next, title, details) => {
     if (lockedThru(org)) return say('توجد فترات مقفلة حتى ' + lockedThru(org) + ' — تغيير الضريبة يعيد احتساب قيودها؛ افتح الإقفال أولًا', 'no');
-    await commitOrg(d => ({ ...d, taxCfg: next }), {
+    if (await commitOrg(d => ({ ...d, taxCfg: next }), {
       actionType: 'update', targetType: 'tax_settings', targetId: 'taxCfg', need: 'edit', title, details
-    });
+    }) === false) return;
   };
 
   // ===== v11.8: الفوترة الإلكترونية المبسّطة (زاتكا — رمز QR للمرحلة الأولى) =====
@@ -629,12 +629,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     // v56.48 (قرار المالك): نقل الأصل بين مراكز التكلفة «من شهر النقل فصاعدًا» — سجل brHist يُحفظ ولا يُمحى
     const prevA = f.id ? (org.assets || []).find(x => x.id === f.id) : null; const bh0 = assetBrSave(org, prevA, rec.branchId, today().slice(0, 7)); if (bh0.err) return say(bh0.err, 'no');
     let bhErr = '';
-    await commitOrg(d => { let r2 = rec; if (f.id) { const bh = assetBrSave(d, (d.assets || []).find(x => x.id === f.id), rec.branchId, today().slice(0, 7)); if (bh.err) { bhErr = bh.err; return d; } if (bh.brHist) r2 = { ...rec, brHist: bh.brHist }; }
+    if (await commitOrg(d => { let r2 = rec; if (f.id) { const bh = assetBrSave(d, (d.assets || []).find(x => x.id === f.id), rec.branchId, today().slice(0, 7)); if (bh.err) { bhErr = bh.err; return d; } if (bh.brHist) r2 = { ...rec, brHist: bh.brHist }; }
       return { ...d, assets: f.id ? (d.assets || []).map(x => x.id === f.id ? r2 : x) : [...(d.assets || []), r2] }; }, {
       actionType: f.id ? 'update' : 'create', targetType: 'fixed_asset', targetId: rec.id,
       need: f.id ? 'edit' : 'post', title: f.id ? 'عدّل أصلاً ثابتاً (أُعيد اشتقاق إهلاكه)' : 'سجّل أصلاً ثابتاً',
       details: rec.name + ' · ' + money(cost) + ' · ' + rec.lifeYears + ' سنة'
-    });
+    }) === false) return;
     if (bhErr) return say(bhErr, 'no');
     setAstF(null); say('حُفظ الأصل — قيود الشراء والإهلاك تولّدت تلقائياً ✓');
   };
@@ -667,10 +667,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (periodLocked(org, f.disposedDate)) return say('تاريخ الاستبعاد في شهر مقفل — ' + LOCK_MSG(f.disposedDate), 'no');
     const salePrice = Number(f.salePrice) || 0;
     const rec = { ...a, disposedDate: f.disposedDate, salePrice, saleFund: f.saleFund || '1201' };
-    await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === f.id ? rec : x) }), {
+    if (await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === f.id ? rec : x) }), {
       actionType: 'update', targetType: 'fixed_asset', targetId: a.id,
       need: 'edit', title: 'سجّل بيع/استبعاد أصل ثابت', details: a.name + ' · سعر البيع ' + money(salePrice) + ' · ' + f.disposedDate
-    });
+    }) === false) return;
     setDspF(null);
     // v15.12: الأصل «بلا قيد شراء» (none) لا تكلفةَ له في الدفاتر، فلا يُولَّد قيد بيع تلقائي — ننبّه المحاسب لتسجيله يدويًا (اتساقًا مع سياسة v15.11).
     const autoJournal = a.fund && a.fund !== 'none' && (Number(a.cost) || 0) > 0;
@@ -681,10 +681,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const undoDispose = async (id) => {
     const a = (org.assets || []).find(x => x.id === id); if (!a) return;
     const rec = { ...a }; delete rec.disposedDate; delete rec.salePrice; delete rec.saleFund;
-    await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === id ? rec : x) }), {
+    if (await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === id ? rec : x) }), {
       actionType: 'update', targetType: 'fixed_asset', targetId: id,
       need: 'edit', title: 'ألغى بيع/استبعاد أصل ثابت', details: a.name
-    });
+    }) === false) return;
     say('أُلغي الاستبعاد — عاد الأصل نشطاً وأُعيد احتساب إهلاكه ✓');
   };
 
@@ -701,10 +701,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const book = bankBookAt(brF.date);
     const rec = { id: uid('br'), date: brF.date || today(), acc: brAcc, stmtBalance: stmt, bookBalance: book,
       diff: Math.round((stmt - book) * 100) / 100, note: brF.note || '', by: me?.name || '', at: nowISO() };
-    await commit(d => ({ ...d, bankRecs: [rec, ...(d.bankRecs || [])] }), {
+    if (await commit(d => ({ ...d, bankRecs: [rec, ...(d.bankRecs || [])] }), {
       actionType: 'create', targetType: 'bank_rec', targetId: rec.id,
       need: 'post', title: 'وثّق تسوية بنكية', details: bankLabel(brAcc) + ' · ' + rec.date + ' · كشف ' + money(stmt) + ' · دفتر ' + money(book) + ' · فرق ' + money(rec.diff)
-    });
+    }) === false) return;
     setBrF({ date: today(), stmt: '', note: '' }); say('وُثّقت تسوية ' + bankLabel(brAcc) + ' — عالج الفرق بقيد يدوي إن لزم ✓');
   };
   // آخر تسوية للبنك المختار نفسه (سجلات قديمة بلا acc تُعامل كتجميعي)
@@ -839,8 +839,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       pending: cls.filter(c => c.status === 'submitted').length
     };
   };
-  const savePl = async (patch, title, details) => {
-    await commitOrg(d => {
+  const savePl = async (patch, title, details) => {   // v56.127: يعيد نتيجة الحفظ — القفل/الفتح لا يُعلن قبل نجاحه
+    return commitOrg(d => {
       const cur = d.periodLocks || {};
       const log = [{ id: uid('pl'), at: nowISO(), by: me.name, ...patch.logEntry }, ...(cur.log || [])].slice(0, 60);
       return { ...d, periodLocks: { ...cur, lockedThrough: patch.lockedThrough, log } };
@@ -863,24 +863,24 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       // (مراجعة ثانية ج) التأكيد وعدٌ بإقرار مسجَّل — تعذّر التسجيل ⇒ لا قفل
       if (!okA) return say('لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق — تحقق من الاتصال وأعد المحاولة', 'no');
     }
-    await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
-      'أقفل الفترات المحاسبية حتى ' + m, 'قفل تراكمي — كل ما قبله وضمنه محمي من التعديل');
+    if (await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
+      'أقفل الفترات المحاسبية حتى ' + m, 'قفل تراكمي — كل ما قبله وضمنه محمي من التعديل') === false) return;
     // v32.1: تجميد ميزان كل شهر مقفل لم يُجمَّد بعد (أو أُعيد قفله بعد فتح) مع بصمة قيوده
     const AA = buildAccounting(org, ops);
     const todo = snapMonths(AA, m, (ops.ledgerSnaps || []).filter(x => !x.reopened));
-    if (todo.length) await commit(d => ({ ...d, ledgerSnaps: [...(d.ledgerSnaps || []).filter(x => !todo.includes(x.month)), ...todo.map(mm => ({ ...monthLedger(AA, mm), id: uid('ls'), at: nowISO(), by: me.name }))] }),
+    const okSn = !todo.length || await commit(d => ({ ...d, ledgerSnaps: [...(d.ledgerSnaps || []).filter(x => !todo.includes(x.month)), ...todo.map(mm => ({ ...monthLedger(AA, mm), id: uid('ls'), at: nowISO(), by: me.name }))] }),
       { actionType: 'create', targetType: 'period_lock', targetId: 'ledgerSnaps', need: 'edit', title: 'جمّد الدفتر المُرحَّل', details: todo.join('، ') });
-    setLockTo(''); say('أُقفلت الفترات حتى نهاية ' + m + ' 🔒' + (todo.length ? ' — وجُمّد دفتر ' + todo.length + ' شهر' : ''));
+    setLockTo(''); say('أُقفلت الفترات حتى نهاية ' + m + ' 🔒' + (okSn === false ? ' — ⚠ لكن تعذّر تجميد دفتر ' + todo.length + ' شهر؛ أعد القفل لاحقًا لتجميده' : todo.length ? ' — وجُمّد دفتر ' + todo.length + ' شهر' : ''), okSn === false ? 'no' : undefined);   // v56.127
   };
   const doUnlock = async () => {
     if (!unReason.trim()) return say('اكتب سبب الفتح الاستثنائي — إلزامي للتوثيق', 'no');
     if (unTo && plCfg.lockedThrough && unTo >= plCfg.lockedThrough) return say('اختر حدًّا أسبق من المقفل الحالي أو اتركه فارغًا لفتح الكل', 'no');
-    await savePl({ lockedThrough: unTo || '', logEntry: { action: 'unlock', month: unTo || 'فتح كامل', reason: unReason.trim() } },
-      'فتح استثنائي للفترات المقفلة', 'السبب: ' + unReason.trim() + (unTo ? ' · الحد الجديد ' + unTo : ' · فُتح الكل'));
+    if (await savePl({ lockedThrough: unTo || '', logEntry: { action: 'unlock', month: unTo || 'فتح كامل', reason: unReason.trim() } },
+      'فتح استثنائي للفترات المقفلة', 'السبب: ' + unReason.trim() + (unTo ? ' · الحد الجديد ' + unTo : ' · فُتح الكل')) === false) return;
     // الأشهر المفتوحة تُعلَّم «مفتوحة للتصحيح» — تُجمَّد من جديد عند إعادة القفل، وتبقى الصورة السابقة للمقارنة
-    await commit(d => ({ ...d, ledgerSnaps: (d.ledgerSnaps || []).map(x => (!unTo || x.month > unTo) ? { ...x, reopened: nowISO(), reopenReason: unReason.trim() } : x) }),
+    const okRo = await commit(d => ({ ...d, ledgerSnaps: (d.ledgerSnaps || []).map(x => (!unTo || x.month > unTo) ? { ...x, reopened: nowISO(), reopenReason: unReason.trim() } : x) }),
       { actionType: 'update', targetType: 'period_lock', targetId: 'ledgerSnaps', need: 'edit', title: 'علّم الدفاتر المجمّدة المفتوحة', details: unTo || 'الكل' });
-    setUnReason(''); setUnTo(''); say('نُفّذ الفتح الاستثنائي ووُثّق السبب ✓');
+    setUnReason(''); setUnTo(''); say(okRo === false ? 'نُفّذ الفتح الاستثنائي ووُثّق السبب — ⚠ لكن تعذّر تعليم الدفاتر المجمّدة «مفتوحة»' : 'نُفّذ الفتح الاستثنائي ووُثّق السبب ✓', okRo === false ? 'no' : undefined);   // v56.127
   };
 
   // ===== v8.0: مراكز التكلفة — كل فرع مركز + «المركز الرئيسي» لغير الموسوم بفرع =====
@@ -947,9 +947,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const netAfter = (bid) => Math.round((ccNet(bid) - (allocOf[bid] || 0)) * 100) / 100;
   const ccReady = ccBasis === 'manual' ? manualTot > 0 : totBranchRev > 0;
   const saveCcAlloc = async (patch, title, details) => {
-    await commitOrg(d => ({ ...d, ccAlloc: { enabled: true, basis: 'sales', ...(d.ccAlloc || {}), ...patch } }), {
+    if (await commitOrg(d => ({ ...d, ccAlloc: { enabled: true, basis: 'sales', ...(d.ccAlloc || {}), ...patch } }), {
       actionType: 'update', targetType: 'tax_settings', targetId: 'ccAlloc', need: 'post', title, details: details || ''
-    });
+    }) === false) return;
   };
 
   // ===== v8.2: طباعة موحّدة لكل تقارير المحاسبة =====
@@ -1295,7 +1295,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const delPendJe = async (j) => {
     if (!(j.byId === me?.id || j.by === me?.name || canApproveJe(me))) return say('الحذف لمن أدخل القيد أو للمعتمِد', 'no');
     if (!window.confirm('حذف القيد «' + (j.title || '') + '» قبل اعتماده؟')) return;
-    await commit(d => ({ ...d, journalManual: (d.journalManual || []).filter(x => !(x.id === j.id && x.status === 'pending')) }), { actionType: 'delete', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'حذف قيدًا يدويًا قبل اعتماده — ' + (j.title || '') });
+    if (await commit(d => ({ ...d, journalManual: (d.journalManual || []).filter(x => !(x.id === j.id && x.status === 'pending')) }), { actionType: 'delete', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'حذف قيدًا يدويًا قبل اعتماده — ' + (j.title || '') }) === false) return;
   };
   /* v56.92 «واجهة العمل v2» (org.uiShell.v2 فقط): إجراءات القيد بشروط الشكل القديم حرفيًا — نافذة «قيود بانتظار الاعتماد» للمعلّق، وتفاصيل «القيود اليومية» للمرحّل
      (والنافذة لا تُفتح إلا لمن له canPost). نفس الدوال (decideJe/editJm/delPendJe/reverseJe/copyJm) — لا مسار كتابة جديد */
@@ -1325,10 +1325,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       if (!amt) return null;
       return a.kind === 'asset' ? { code: a.code, debit: amt, credit: 0 } : { code: a.code, debit: 0, credit: amt };
     }).filter(Boolean);
-    await commitOrg(d => ({ ...d, openingBalances: { asOf, enabled: obD.enabled !== false, lines } }), {
+    if (await commitOrg(d => ({ ...d, openingBalances: { asOf, enabled: obD.enabled !== false, lines } }), {
       actionType: 'update', targetType: 'opening_balances', targetId: 'ob',
       need: 'post', title: 'حدّث الأرصدة الافتتاحية', details: lines.length + ' حساب · بتاريخ ' + asOf
-    });
+    }) === false) return;
     say('حُفظت الأرصدة الافتتاحية — يظهر القيد الافتتاحي في اليومية والميزان');
   };
 
@@ -1337,40 +1337,40 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const cd = (yeD.closeDate || '').slice(0, 10);
     if (yeD.enabled && !cd) return say('اختر تاريخ إقفال السنة', 'no');
     if (yeD.enabled && cd > today()) return say('تاريخ الإقفال في المستقبل — اختر تاريخًا منتهيًا', 'no');
-    await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
+    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
       actionType: 'update', targetType: 'year_end', targetId: 'yearend',
       need: 'edit', title: yeD.enabled ? 'فعّل إقفال السنة المالية' : 'أوقف إقفال السنة المالية',
       details: yeD.enabled ? ('حتى ' + cd) : 'موقوف'
-    });
+    }) === false) return;
     say(yeD.enabled ? 'فُعّل الإقفال — تولّد قيد إقفال السنة وحُوّل الصافي إلى الأرباح المبقاة ✓' : 'أُوقف إقفال السنة');
   };
 
   // v10.5 — حفظ الموازنة التقديرية (مبالغ شهرية لكل حساب إيراد/مصروف)
   const saveBudget = async () => {
     const lines = Object.keys(budD.map).map(code => { const amount = Math.round((Number(budD.map[code]) || 0) * 100) / 100; return amount > 0 ? { code, amount } : null; }).filter(Boolean);
-    await commitOrg(d => ({ ...d, budget: { enabled: !!budD.enabled, lines } }), {
+    if (await commitOrg(d => ({ ...d, budget: { enabled: !!budD.enabled, lines } }), {
       actionType: 'update', targetType: 'budget', targetId: 'budget',
       need: 'post', title: budD.enabled ? 'حدّث/فعّل الموازنة التقديرية' : 'أوقف الموازنة التقديرية',
       details: lines.length + ' بند'
-    });
+    }) === false) return;
     say(budD.enabled ? 'حُفظت الموازنة — قارِن الفعلي بالمخطّط شهريًا ✓' : 'حُفظت الموازنة (موقوفة)');
   };
 
   // v11.4 — حفظ افتراضات التوقّع النقدي (فارغ = يستخدم المتوسط التاريخي تلقائيًا)
   const saveForecast = async () => {
     const num = (s) => s === '' ? null : (Math.round((Number(s) || 0) * 100) / 100);
-    await commitOrg(d => ({ ...d, forecastCfg: { monthlySales: num(fcD.monthlySales), monthlyOpex: num(fcD.monthlyOpex), safetyBuffer: num(fcD.buffer), horizon: Number(fcD.horizon) || 6 } }), {
+    if (await commitOrg(d => ({ ...d, forecastCfg: { monthlySales: num(fcD.monthlySales), monthlyOpex: num(fcD.monthlyOpex), safetyBuffer: num(fcD.buffer), horizon: Number(fcD.horizon) || 6 } }), {
       actionType: 'update', targetType: 'year_end', targetId: 'forecast',
       need: 'post', title: 'حدّث افتراضات التوقّع النقدي', details: 'أفق ' + (fcD.horizon || 6) + ' أشهر'
-    });
+    }) === false) return;
     say('حُفظت افتراضات التوقّع ✓');
   };
 
   // v11.6 — حفظ عتبة التدقيق
   const saveAudit = async () => {
-    await commitOrg(d => ({ ...d, auditCfg: { largeAmount: Math.round((Number(audD.largeAmount) || 0) * 100) / 100 } }), {
+    if (await commitOrg(d => ({ ...d, auditCfg: { largeAmount: Math.round((Number(audD.largeAmount) || 0) * 100) / 100 } }), {
       actionType: 'update', targetType: 'year_end', targetId: 'audit', need: 'edit', title: 'حدّث عتبة التدقيق الداخلي', details: 'حد المبلغ الكبير ' + money(Number(audD.largeAmount) || 0)
-    });
+    }) === false) return;
     say('حُفظت عتبة التدقيق ✓');
   };
 
@@ -1384,10 +1384,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (dep + ded <= 0) return say('أدخل مبلغ الإيداع', 'no');
     const appNm = ((org.deliveryApps || []).find(a => a.id === stlF.appId) || {}).n || 'تطبيق';
     const rec = { id: uid('astl'), appId: stlF.appId, date: stlF.date || today(), deposit: dep, deductions: ded, note: stlF.note || '', by: me?.name || '', createdAt: nowISO() };
-    await commit(d => ({ ...d, appSettlements: [rec, ...(d.appSettlements || [])] }), {
+    if (await commit(d => ({ ...d, appSettlements: [rec, ...(d.appSettlements || [])] }), {
       actionType: 'create', targetType: 'app_settlement', targetId: rec.id,
       need: 'post', title: 'سجّل تسوية كشف تطبيق', details: appNm + ' · إيداع ' + money(dep) + (ded ? ' · خصم ' + money(ded) : '')
-    });
+    }) === false) return;
     setStlF(null); say('سُجّلت التسوية — أُقفلت ذمة ' + appNm + ' بمقدار ' + money(dep + ded));
   };
 
@@ -2295,7 +2295,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const cell = (es) => fcOf(es);
         const saveTgt = async (v) => {
           const n = Number(String(v).replace(/[^\d.]/g, '')); if (!(n > 0 && n < 100)) return say('أدخل نسبة بين 1 و99', 'no');
-          await commitOrg(d => ({ ...d, scorecard: { ...(d.scorecard || {}), targets: { ...((d.scorecard || {}).targets || {}), food: n } } }), { actionType: 'update', targetType: 'scorecard', targetId: 'food', need: 'edit', title: 'عدّل هدف تكلفة الطعام', details: n + '%' });
+          if (await commitOrg(d => ({ ...d, scorecard: { ...(d.scorecard || {}), targets: { ...((d.scorecard || {}).targets || {}), food: n } } }), { actionType: 'update', targetType: 'scorecard', targetId: 'food', need: 'edit', title: 'عدّل هدف تكلفة الطعام', details: n + '%' }) === false) return;
           say('هدف تكلفة الطعام الآن ' + n + '%');
         };
         const pctTxt = (p) => p == null ? '—' : p.toFixed(1) + '%';
@@ -2643,7 +2643,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           if (P.some(p => p.name === nm)) return say('يوجد مشروع بهذا الاسم', 'no');
           const rec = { id: uid('prj'), code: projNextCode(org), name: nm, ...(prjF.branchId ? { branchId: prjF.branchId } : {}), ...(prjF.budget ? { budget: Number(prjF.budget) || 0 } : {}), active: true, by: me.name, at: nowISO() };
           const ok = await commitOrg(g => ({ ...g, projects: [...(g.projects || []), rec] })); if (ok !== false) { setPrjF({ name: '', branchId: '', budget: '' }); say('أُضيف المشروع ' + rec.code + ' ✓'); } };
-        const togP = async (p) => { await commitOrg(g => ({ ...g, projects: (g.projects || []).map(x => x.id === p.id ? { ...x, active: x.active === false } : x) })); };
+        const togP = async (p) => { if (await commitOrg(g => ({ ...g, projects: (g.projects || []).map(x => x.id === p.id ? { ...x, active: x.active === false } : x) })) === false) return; };
         const rows = P.map(p => ({ p, R: projectPL(A, p.id, from, to) }));
         return (
         <div className="grid" style={{ gap: 12 }} data-prjview>
@@ -3587,7 +3587,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const periodSub2 = (from || to) ? ((from || 'البداية') + ' ← ' + (to || today())) : 'كامل المدة حتى ' + today();
         const zkAdd = [['رأس المال (3101)', capital], ['الأرباح المبقاة (3201)', retained], ['المخصصات والاحتياطيات', provisions], ['القروض والالتزامات طويلة الأجل', ltLoans], ['صافي ربح الفترة (غير المقفل)', netProfit]];
         const zkDed = [['صافي الأصول الثابتة (1701/1791)', netFixed], ['الاستثمارات طويلة الأجل', ltInvest]];
-        const saveZakat = async () => { await commitOrg(d => ({ ...d, zakatCfg: { rate, provisions, ltLoans, ltInvest, ownerType: zkD.ownerType, saudiPct: num(zkD.saudiPct), incomeTaxRate: incTaxRate } }), { actionType: 'update', targetType: 'tax_settings', targetId: 'zakatCfg', need: 'edit', title: 'حفظ إعداد الزكاة والضريبة', details: ownerLabel + ' · زكاة ' + rate + '% · دخل ' + incTaxRate + '%' }); say('حُفظ الإعداد ✓'); };
+        const saveZakat = async () => { if (await commitOrg(d => ({ ...d, zakatCfg: { rate, provisions, ltLoans, ltInvest, ownerType: zkD.ownerType, saudiPct: num(zkD.saudiPct), incomeTaxRate: incTaxRate } }), { actionType: 'update', targetType: 'tax_settings', targetId: 'zakatCfg', need: 'edit', title: 'حفظ إعداد الزكاة والضريبة', details: ownerLabel + ' · زكاة ' + rate + '% · دخل ' + incTaxRate + '%' }) === false) return; say('حُفظ الإعداد ✓'); };
         const zkTable = () => [['البند', 'المبلغ'], ['الإضافات (مصادر التمويل)', ''], ...zkAdd, ['إجمالي الإضافات', additions], ['المخصومات', ''], ...zkDed, ['إجمالي المخصومات', deductions], ['وعاء الزكاة', base], ['نسبة الزكاة %', rate], ['الزكاة على كامل الوعاء', zakat], ['نوع الملكية', ownerLabel], ['الحصة السعودية %', saudiShare], ['الزكاة المستحقة (حصة سعودية)', zakatDue], ['الحصة الأجنبية %', foreignShare], ['نسبة ضريبة الدخل %', incTaxRate], ['ضريبة الدخل المستحقة', incomeTax], ['الإجمالي المستحق (زكاة + دخل)', dueTotal]];
         const exportZakatXlsx = () => { try { const blob = makeXlsx([{ name: 'حاسبة الزكاة', rows: zkTable() }]); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'حاسبة_الزكاة.xlsx'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 1500); say('نُزّلت حاسبة الزكاة (Excel) ✓'); } catch (e) { say('تعذّر توليد Excel', 'no'); } };
         const printZakat = () => {

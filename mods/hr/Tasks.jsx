@@ -30,14 +30,14 @@ export function Tasks({ org, ops, me, myBranches, commit, say }) {
     if (!tplF.title) return say('أدخل عنوان المهمة', 'no');
     const rec = { id: tplF.id || uid('ttpl'), branchId: branch.id, title: tplF.title, freq: tplF.freq || 'daily', weekdays: tplF.freq === 'weekly' ? (tplF.weekdays || []) : [0, 1, 2, 3, 4, 5, 6], note: tplF.note || '', isActive: true };
     const exists = (ops.taskTemplates || []).some(t => t.id === rec.id);
-    await commit(d => ({ ...d, taskTemplates: exists ? (d.taskTemplates || []).map(t => t.id === rec.id ? rec : t) : [...(d.taskTemplates || []), rec] }),
-      { actionType: exists ? 'update' : 'create', targetType: 'task_template', targetId: rec.id, branchName: branch.name, title: exists ? 'عدّل قالب مهمة' : 'أضاف قالب مهمة', details: branch.name + ' — ' + rec.title });
+    if (await commit(d => ({ ...d, taskTemplates: exists ? (d.taskTemplates || []).map(t => t.id === rec.id ? rec : t) : [...(d.taskTemplates || []), rec] }),
+      { actionType: exists ? 'update' : 'create', targetType: 'task_template', targetId: rec.id, branchName: branch.name, title: exists ? 'عدّل قالب مهمة' : 'أضاف قالب مهمة', details: branch.name + ' — ' + rec.title }) === false) return;
     say('حُفظ قالب المهمة ✓'); setTplF(null);
   };
   const delTpl = async (t) => {
     if (!window.confirm('حذف قالب مهمة «' + t.title + '»؟')) return;
-    await commit(d => ({ ...d, taskTemplates: (d.taskTemplates || []).filter(x => x.id !== t.id) }),
-      { actionType: 'delete', targetType: 'task_template', targetId: t.id, branchName: branch.name, title: 'حذف قالب مهمة', details: t.title });
+    if (await commit(d => ({ ...d, taskTemplates: (d.taskTemplates || []).filter(x => x.id !== t.id) }),
+      { actionType: 'delete', targetType: 'task_template', targetId: t.id, branchName: branch.name, title: 'حذف قالب مهمة', details: t.title }) === false) return;
     say('حُذف القالب ✓');
   };
 
@@ -49,8 +49,8 @@ export function Tasks({ org, ops, me, myBranches, commit, say }) {
     const emp = emps.find(e => e.id === assignF.empId);
     if (!emp || !assignF.title) return say('اختر الموظف وأدخل عنوان المهمة', 'no');
     const rec = { id: uid('task'), branchId: branch.id, employeeId: emp.id, employeeName: emp.name, title: assignF.title, note: assignF.note || '', dueDate: assignF.dueDate || attToday(), priority: assignF.priority || 'normal', status: 'open', createdBy: me.id, createdByName: me.name, createdAt: nowISO() };
-    await commit(d => ({ ...d, taskAssignments: [rec, ...(d.taskAssignments || [])] }),
-      { actionType: 'create', targetType: 'task_assignment', targetId: rec.id, branchName: branch.name, title: 'تكليف مهمة فردية', details: emp.name + ' — ' + rec.title });
+    if (await commit(d => ({ ...d, taskAssignments: [rec, ...(d.taskAssignments || [])] }),
+      { actionType: 'create', targetType: 'task_assignment', targetId: rec.id, branchName: branch.name, title: 'تكليف مهمة فردية', details: emp.name + ' — ' + rec.title }) === false) return;
     say('أُسندت المهمة ✓'); setAssignF({ empId: '', title: '', dueDate: attToday(), priority: 'normal', note: '' });
   };
   // v26.1 — تعديل مهمة فردية مفتوحة
@@ -58,14 +58,14 @@ export function Tasks({ org, ops, me, myBranches, commit, say }) {
   const saveEditA = async () => {
     const f = editA; if (!f) return;
     if (!String(f.title || '').trim()) return say('عنوان المهمة مطلوب', 'no');
-    await commit(d => ({ ...d, taskAssignments: (d.taskAssignments || []).map(x => x.id === f.id ? { ...x, title: f.title.trim(), dueDate: f.dueDate || x.dueDate, priority: f.priority || 'normal', note: f.note || '', updatedAt: nowISO(), updatedByName: me.name } : x) }),
-      { actionType: 'update', targetType: 'task_assignment', targetId: f.id, branchName: branch ? branch.name : '', title: 'عدّل مهمة فردية', details: f.title });
+    if (await commit(d => ({ ...d, taskAssignments: (d.taskAssignments || []).map(x => x.id === f.id ? { ...x, title: f.title.trim(), dueDate: f.dueDate || x.dueDate, priority: f.priority || 'normal', note: f.note || '', updatedAt: nowISO(), updatedByName: me.name } : x) }),
+      { actionType: 'update', targetType: 'task_assignment', targetId: f.id, branchName: branch ? branch.name : '', title: 'عدّل مهمة فردية', details: f.title }) === false) return;
     setEditA(null); say('حُدِّثت المهمة ✓');
   };
   const cancelAssign = async (a) => {
     if (!window.confirm('إلغاء المهمة «' + a.title + '»؟')) return;
-    await commit(d => ({ ...d, taskAssignments: (d.taskAssignments || []).filter(x => x.id !== a.id) }),
-      { actionType: 'delete', targetType: 'task_assignment', targetId: a.id, branchName: branch.name, title: 'إلغاء مهمة فردية', details: a.title });
+    if (await commit(d => ({ ...d, taskAssignments: (d.taskAssignments || []).filter(x => x.id !== a.id) }),
+      { actionType: 'delete', targetType: 'task_assignment', targetId: a.id, branchName: branch.name, title: 'إلغاء مهمة فردية', details: a.title }) === false) return;
     say('أُلغيت المهمة');
   };
 
@@ -80,18 +80,18 @@ export function Tasks({ org, ops, me, myBranches, commit, say }) {
   const toggleTpl = async (t) => {
     if (!chkEmp || !branch) return;
     if (isTplDone(t.id)) {
-      await commit(d => ({ ...d, taskCompletions: (d.taskCompletions || []).filter(c => !(c.templateId === t.id && c.employeeId === chkEmp.id && c.date === attToday())) }),
-        { actionType: 'update', targetType: 'task_completion', targetId: t.id, branchName: branch.name, title: 'إلغاء إنجاز مهمة متكررة', details: chkEmp.name + ' — ' + t.title });
+      if (await commit(d => ({ ...d, taskCompletions: (d.taskCompletions || []).filter(c => !(c.templateId === t.id && c.employeeId === chkEmp.id && c.date === attToday())) }),
+        { actionType: 'update', targetType: 'task_completion', targetId: t.id, branchName: branch.name, title: 'إلغاء إنجاز مهمة متكررة', details: chkEmp.name + ' — ' + t.title }) === false) return;
     } else {
       const rec = { id: uid('tcomp'), templateId: t.id, branchId: branch.id, employeeId: chkEmp.id, employeeName: chkEmp.name, date: attToday(), doneAt: nowISO(), doneBy: me.id, doneByName: me.name };
-      await commit(d => ({ ...d, taskCompletions: [rec, ...(d.taskCompletions || [])] }),
-        { actionType: 'create', targetType: 'task_completion', targetId: rec.id, branchName: branch.name, title: 'إنجاز مهمة متكررة', details: chkEmp.name + ' — ' + t.title });
+      if (await commit(d => ({ ...d, taskCompletions: [rec, ...(d.taskCompletions || [])] }),
+        { actionType: 'create', targetType: 'task_completion', targetId: rec.id, branchName: branch.name, title: 'إنجاز مهمة متكررة', details: chkEmp.name + ' — ' + t.title }) === false) return;
     }
   };
   const doneIndiv = async (a) => {
     if (!branch) return;
-    await commit(d => ({ ...d, taskAssignments: (d.taskAssignments || []).map(x => x.id === a.id ? { ...x, status: 'done', doneAt: nowISO(), doneBy: me.id, doneByName: me.name } : x) }),
-      { actionType: 'update', targetType: 'task_assignment', targetId: a.id, branchName: branch.name, title: 'إنجاز مهمة فردية', details: a.employeeName + ' — ' + a.title });
+    if (await commit(d => ({ ...d, taskAssignments: (d.taskAssignments || []).map(x => x.id === a.id ? { ...x, status: 'done', doneAt: nowISO(), doneBy: me.id, doneByName: me.name } : x) }),
+      { actionType: 'update', targetType: 'task_assignment', targetId: a.id, branchName: branch.name, title: 'إنجاز مهمة فردية', details: a.employeeName + ' — ' + a.title }) === false) return;
     say('أُنجزت المهمة ✓');
   };
 

@@ -92,16 +92,16 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
     const ok = await commitOrg(mut, { actionType: 'create', targetType: 'user_account', targetId: id, title: 'اعتمد طلب إضافة شريك', details: `${r.name} · ${code} · طلب من ${r.requestedBy || '—'}` });
     if (!ok) return;
     const openAmt = Number((r.opening || '').toString().replace(/,/g, '')) || 0;
-    await commit(d => ({
+    const okR = await commit(d => ({   // v56.127: الشريك أُضيف فعلًا — فشل إغلاق الطلب/الرصيد الافتتاحي تحذير لا إعادة (وإلا تكرر الشريك)
       ...d,
       partnerRequests: (d.partnerRequests || []).filter(x => x.id !== r.id),
       ...(openAmt > 0 ? { ledgerEntries: [{ id: uid('le'), partnerKey: key, date: today(), desc: 'رصيد افتتاحي', src: 'open', ...(r.openingSide === 'debit' ? { debit: openAmt, credit: 0 } : { credit: openAmt, debit: 0 }) }, ...(d.ledgerEntries || [])] } : {})
     }), { actionType: 'update', targetType: 'user_account', targetId: r.id, title: 'إغلاق طلب إضافة شريك', details: r.name });
-    say('اعتُمد الشريك ' + code + ' ✓');
+    say(okR === false ? 'اعتُمد الشريك ' + code + ' — ⚠ لكن تعذّر إغلاق الطلب' + (openAmt > 0 ? ' وتسجيل رصيده الافتتاحي' : '') + ' — لا تعتمده مرة أخرى؛ أكمل يدويًا' : 'اعتُمد الشريك ' + code + ' ✓', okR === false ? 'no' : undefined);
   };
   const rejectReq = async (r) => {
-    await commit(d => ({ ...d, partnerRequests: (d.partnerRequests || []).filter(x => x.id !== r.id) }),
-      { actionType: 'delete', targetType: 'user_account', targetId: r.id, title: 'رفض طلب إضافة شريك', details: r.name });
+    if (await commit(d => ({ ...d, partnerRequests: (d.partnerRequests || []).filter(x => x.id !== r.id) }),
+      { actionType: 'delete', targetType: 'user_account', targetId: r.id, title: 'رفض طلب إضافة شريك', details: r.name }) === false) return;
     say('رُفض الطلب');
   };
 
@@ -116,10 +116,10 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
     else mut = d => ({ ...d, partners: [...(d.partners || []), { id, key: p.key, code: p.code, name: p.name, type: p.type, cat: p.cat || '', phone: p.phone || '', tax: '', terms: 0 }] });
     const ok = await commitOrg(mut, { actionType: 'update', targetType: 'user_account', targetId: id, need: 'edit', title: 'رقّى شريك فرع إلى السجل المركزي', details: p.name + ' — من فرع ' + (p.branchOriginName || '') });
     if (!ok) return;
-    await commit(d => ({ ...d, branchPartners: (d.branchPartners || []).filter(x => x.id !== p.id) }),
+    const okB = await commit(d => ({ ...d, branchPartners: (d.branchPartners || []).filter(x => x.id !== p.id) }),
       { actionType: 'delete', targetType: 'user_account', targetId: p.id, title: 'إزالة شريك من دفتر الفرع بعد الترقية', details: p.name });
-    setOpenKey(null);
-    say('رُقّي «' + p.name + '» إلى السجل المركزي الرسمي ✓ — وكل حركاته السابقة بقيت مربوطة');
+    setOpenKey(null);   // v56.127: الترقية تمت — فشل إزالته من دفتر الفرع تحذير لا إعادة
+    say(okB === false ? 'رُقّي «' + p.name + '» إلى السجل المركزي — ⚠ لكن تعذّرت إزالته من دفتر الفرع؛ لا تكرر الترقية' : 'رُقّي «' + p.name + '» إلى السجل المركزي الرسمي ✓ — وكل حركاته السابقة بقيت مربوطة', okB === false ? 'no' : undefined);
   };
 
   const saveCustomer = async () => {
@@ -155,8 +155,9 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
       const supOld = c.isSup ? ibanNorm(((org.suppliers || []).find(s => s.id === c.id) || {}).iban) : '';
       const supNew = c.isSup ? ibanNorm(c.iban) : '';
       const supReq = c.isSup && supNew && supNew !== supOld; if (supReq) patch.iban = supOld;
-      if (c.isSup) await commitOrg(d => ({ ...d, suppliers: (d.suppliers || []).map(s => s.id === c.id ? { ...((c.nonResident || s.nonResident) ? whtStrip(s) : s), ...patch, category: c.cat || '', vatNo: c.tax || '', ...whtPatch(c) } : s) }), { actionType: 'update', targetType: 'user_account', targetId: c.id, title: 'حدّث بيانات كرت مورد', details: c.name });
-      else await commitOrg(d => ({ ...d, partners: (d.partners || []).map(p => { if (p.id !== c.id) return p; const { posCredit: _pc, ...p0 } = p; return { ...p0, ...patch, tax: c.tax || '', vatNo: c.tax || '', ...(pcFlag(c, p) ? { posCredit: true } : {}) }; }) }), { actionType: 'update', targetType: 'user_account', targetId: c.id, title: 'حدّث بيانات كرت عميل', details: c.name });
+      const okU = c.isSup ? await commitOrg(d => ({ ...d, suppliers: (d.suppliers || []).map(s => s.id === c.id ? { ...((c.nonResident || s.nonResident) ? whtStrip(s) : s), ...patch, category: c.cat || '', vatNo: c.tax || '', ...whtPatch(c) } : s) }), { actionType: 'update', targetType: 'user_account', targetId: c.id, title: 'حدّث بيانات كرت مورد', details: c.name })
+        : await commitOrg(d => ({ ...d, partners: (d.partners || []).map(p => { if (p.id !== c.id) return p; const { posCredit: _pc, ...p0 } = p; return { ...p0, ...patch, tax: c.tax || '', vatNo: c.tax || '', ...(pcFlag(c, p) ? { posCredit: true } : {}) }; }) }), { actionType: 'update', targetType: 'user_account', targetId: c.id, title: 'حدّث بيانات كرت عميل', details: c.name });
+      if (okU === false) return;   // v56.127 لا «حُدّثت بيانات الكرت ✓» قبل نجاح الحفظ
       if (supReq) { const r = await requestIban(me, commitOrg, { ent: 'sup:' + c.id, name: c.name.trim(), iban: supOld }, supNew); say(r.ok ? 'حُدّثت بيانات الكرت ✓ — وتغيير الآيبان أُرسل للاعتماد (يعتمده شخص آخر من المالية/الإدارة)' : (r.msg || 'تعذّر طلب الآيبان'), r.ok ? undefined : 'no'); setAddP(null); return; }
       say('حُدّثت بيانات الكرت ✓'); setAddP(null); return;
     }
@@ -183,16 +184,17 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
     const rec = isSupNew
       ? { id, code, name: c.name.trim(), category: c.cat || '', phone: c.phone || '', vatNo: c.tax || '', address: c.address || '', taxable: !!c.taxable, terms: Number(c.terms) || 0, ...contactFields(c), iban: '', ...whtPatch(c) }   // v40.9: الآيبان بطلب اعتماد
       : { id, key, code, name: c.name.trim(), type: c.type || 'customer', cat: c.cat || '', phone: c.phone || '', tax: c.tax || '', vatNo: c.tax || '', address: c.address || '', taxable: !!c.taxable, terms: Number(c.terms) || 0, ...contactFields(c), ...(pcFlag(c, null) ? { posCredit: true } : {}) };
-    await commitOrg(d => (isSupNew ? { ...d, suppliers: [...(d.suppliers || []), rec] } : { ...d, partners: [...(d.partners || []), rec] }),
-      { actionType: 'create', targetType: 'user_account', targetId: id, title: 'أضاف جهة اتصال', details: rec.name + ' — ' + (PT_TYPE[c.type || 'customer']?.ar || '') });
+    if (await commitOrg(d => (isSupNew ? { ...d, suppliers: [...(d.suppliers || []), rec] } : { ...d, partners: [...(d.partners || []), rec] }),
+      { actionType: 'create', targetType: 'user_account', targetId: id, title: 'أضاف جهة اتصال', details: rec.name + ' — ' + (PT_TYPE[c.type || 'customer']?.ar || '') }) === false) return;
     if (isSupNew && ibanNorm(c.iban)) { const r = await requestIban(me, commitOrg, { ent: 'sup:' + id, name: rec.name, iban: '' }, c.iban); if (!r.ok) say(r.msg || 'تعذّر طلب الآيبان', 'no'); }
     const openAmt = Number((c.opening || '').toString().replace(/,/g, '')) || 0;
+    let okOp = true;   // v56.127: الجهة أُضيفت فعلًا — فشل رصيدها الافتتاحي تحذير لا إعادة (وإلا تكررت)
     if (openAmt > 0) {
       const side = c.openingSide === 'debit' ? { debit: openAmt, credit: 0 } : { credit: openAmt, debit: 0 };
-      await commit(d => ({ ...d, ledgerEntries: [{ id: uid('le'), partnerKey: key, date: today(), desc: 'رصيد افتتاحي', src: 'open', ...side }, ...(d.ledgerEntries || [])] }),
+      okOp = await commit(d => ({ ...d, ledgerEntries: [{ id: uid('le'), partnerKey: key, date: today(), desc: 'رصيد افتتاحي', src: 'open', ...side }, ...(d.ledgerEntries || [])] }),
         { actionType: 'create', targetType: 'daily_closing', targetId: key, title: 'رصيد افتتاحي لشريك', details: rec.name });
     }
-    say('تمت إضافة الشريك ✓'); setAddP(null);
+    say(okOp === false ? 'أُضيفت الجهة — ⚠ لكن تعذّر تسجيل رصيدها الافتتاحي؛ سجّله من كشف حسابها ولا تُضفها مرة أخرى' : 'تمت إضافة الشريك ✓', okOp === false ? 'no' : undefined); setAddP(null);
   };
 
   const addEntry = async () => {
@@ -201,8 +203,8 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
     const side = tx.side === 'debit' ? { debit: amt, credit: 0 } : { credit: amt, debit: 0 };
     if (periodLocked(org, tx.date || today())) return say(LOCK_MSG(tx.date || today()), 'no');
     const entry = { id: uid('le'), partnerKey: cur.key, date: tx.date || today(), desc: tx.desc?.trim() || 'حركة يدوية', src: 'manual', ...side };
-    await commit(d => ({ ...d, ledgerEntries: [entry, ...(d.ledgerEntries || [])] }),
-      { actionType: 'create', targetType: 'daily_closing', targetId: cur.key, title: 'حركة يدوية في كشف حساب', details: `${cur.name} · ${tx.side === 'debit' ? 'مدين' : 'دائن'} ${money(amt)}` });
+    if (await commit(d => ({ ...d, ledgerEntries: [entry, ...(d.ledgerEntries || [])] }),
+      { actionType: 'create', targetType: 'daily_closing', targetId: cur.key, title: 'حركة يدوية في كشف حساب', details: `${cur.name} · ${tx.side === 'debit' ? 'مدين' : 'دائن'} ${money(amt)}` }) === false) return;
     say('تم تسجيل الحركة ✓'); setTx(null);
   };
 
@@ -226,8 +228,8 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
     if (ok) say('سُجّل القيد العكسي بتاريخ ' + td + ' ✓');
   };
   const delEntry = async (entryId) => {
-    await commit(d => ({ ...d, ledgerEntries: (d.ledgerEntries || []).filter(e => e.id !== entryId) }),
-      { actionType: 'delete', targetType: 'daily_closing', targetId: cur.key, title: 'حذف حركة يدوية', details: cur.name });
+    if (await commit(d => ({ ...d, ledgerEntries: (d.ledgerEntries || []).filter(e => e.id !== entryId) }),
+      { actionType: 'delete', targetType: 'daily_closing', targetId: cur.key, title: 'حذف حركة يدوية', details: cur.name }) === false) return;
     say('حُذفت الحركة');
   };
 

@@ -36,7 +36,7 @@ export function SmartPurchasing({ org, ops, me, commit, commitOrg, say }) {
   const lowCount = rows.filter(r => r.status !== 'ok').length;
 
   const saveLevels = async () => {
-    await commitOrg(d => ({ ...d, items: (d.items || []).map(it => lvl[it.id] ? { ...it, minQty: minOf(it), maxQty: maxOf(it) } : it) }), { actionType: 'update', targetType: 'stock_item', targetId: 'levels', title: 'حفظ حدود إعادة الطلب', details: Object.keys(lvl).length + ' صنف' });
+    if (await commitOrg(d => ({ ...d, items: (d.items || []).map(it => lvl[it.id] ? { ...it, minQty: minOf(it), maxQty: maxOf(it) } : it) }), { actionType: 'update', targetType: 'stock_item', targetId: 'levels', title: 'حفظ حدود إعادة الطلب', details: Object.keys(lvl).length + ' صنف' }) === false) return;
     setLvl({}); say('حُفظت الحدود ✓');
   };
   const createPO = async () => {
@@ -48,7 +48,7 @@ export function SmartPurchasing({ org, ops, me, commit, commitOrg, say }) {
     const lim = Number((org.purchaseCfg || {}).approvalLimit) || 0, tot = sum(lines, l => l.qty * l.price);   // v39.0: يمر بحد الاعتماد كأي أمر شراء
     const rec = { id: uid('po'), poNo, supplierId: sp.id, supplierName: sp.name, branchId: '', note: 'إعادة طلب تلقائي', lines, status: poNeedsAppr(org, tot) ? 'pending' : 'open', by: me.name, at: nowISO(), date: today() };
     if (rec.status === 'pending') { const sg = await signoff('po', 'submit', rec, { branchId: '', alert: false }); if (!sg.ok) return say(sigFailMsg(sg, 'أمر الشراء'), 'no'); if (sg.id) rec.sigSubmit = sg.id; }   // v40.0
-    await commit(d => ({ ...d, purchaseOrders: [rec, ...(d.purchaseOrders || [])] }), { actionType: 'create', targetType: 'purchase_order', targetId: rec.id, title: 'أنشأ أمر شراء (إعادة طلب)', details: poNo + ' · ' + sp.name + ' · ' + lines.length + ' صنف' });
+    if (await commit(d => ({ ...d, purchaseOrders: [rec, ...(d.purchaseOrders || [])] }), { actionType: 'create', targetType: 'purchase_order', targetId: rec.id, title: 'أنشأ أمر شراء (إعادة طلب)', details: poNo + ' · ' + sp.name + ' · ' + lines.length + ' صنف' }) === false) return;
     say('أُنشئ أمر الشراء ' + poNo + ' ✓' + (rec.status === 'pending' ? ' — بانتظار الاعتماد (فوق حد ' + money(lim) + ')' : ' — تابعه من «الموردون ← أوامر الشراء»'));
   };
   const exportReq = () => { try { const head = ['الصنف', 'الوحدة', 'المخزون', 'حد الطلب', 'الكمية المقترحة', 'آخر سعر', 'القيمة']; const body = toOrder.map(r => [r.it.name, r.it.unit || '', r.stock, r.min, r.suggested, r.price, r2(r.suggested * r.price)]); const blob = makeXlsx([{ name: 'طلب شراء مقترح', rows: [head, ...body] }]); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'طلب_شراء_مقترح.xlsx'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 1500); say('نُزّل الطلب (Excel) ✓'); } catch (e) { say('تعذّر توليد Excel', 'no'); } };

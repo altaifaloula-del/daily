@@ -40,14 +40,14 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
       const ids = oldOnes.map(x => x.id);
       const okStore = await cloud.set(KEYS.hist, { closings: [...oldOnes, ...prev].slice(0, 800), updatedAt: nowISO() });
       if (!okStore) { setWorking(false); return say('تعذّر حفظ الأرشيف — أعد المحاولة', 'no'); }
-      await commit(d => ({
+      if (await commit(d => ({
         ...d,
         closings: (d.closings || []).filter(x => x.date >= cutoff),
         transfers: (d.transfers || []).filter(t => !ids.includes(t.closingId))
       }), {
         actionType: 'update', targetType: 'system_settings', targetId: 'archive',
         title: 'أرشف إغلاقات قديمة', details: `${oldOnes.length} إغلاق أقدم من ${cutoff}`
-      });
+      }) === false) { setWorking(false); return; }   // v56.127: الأرشيف حُفظ لكن الإغلاقات لم تُزل من الملف — لا «تمت الأرشفة»
       const after = await cloud.get(KEYS.hist, { closings: [] });
       setHist(after && Array.isArray(after.closings) ? after : { closings: [] });
       say(`تمت أرشفة ${oldOnes.length} إغلاق — بيانات التشغيل أصبحت أخف`);
@@ -204,10 +204,10 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
   const saveCompany = async () => {
     if (naErr(c.na)) return say('العنوان الوطني: ' + naErr(c.na), 'no');
     const na = naClean(c.na);
-    await commitOrg(d => ({ ...d, company: { ...c, na, ...(naHas(na) ? { address: fmtNA(na) } : {}) } }), {
+    if (await commitOrg(d => ({ ...d, company: { ...c, na, ...(naHas(na) ? { address: fmtNA(na) } : {}) } }), {
       actionType: 'update', targetType: 'system_settings', targetId: 'company',
       title: 'حدّث بيانات الشركة', details: c.name
-    });
+    }) === false) return;
     say('تم حفظ بيانات الشركة');
   };
 

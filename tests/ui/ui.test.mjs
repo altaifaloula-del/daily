@@ -9375,3 +9375,52 @@ test('v56.126 القيد اليدوي: فشل الحفظ لا يُظهر «سُ�
     assert.deepEqual(errs, []); await ctx.close();
   }
 });
+
+/* ——— v56.127 «لا نجاح زائف» في كل مواضع الحفظ: عينات حقيقية من كل مجال، والحفظ مقطوع (window.__cloudDown للعمليات، window.__orgDown لإعدادات المنشأة) ——— */
+test('v56.127 قفل الفترات: فشل الحفظ لا يُعلن «أُقفلت الفترات» ولا يغيّر القفل؛ وعند عودة الاتصال يُقفل', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
+  const lk0 = await p.evaluate(() => JSON.stringify((window.curOrg.periodLocks || {}).lockedThrough || ''));
+  await p.evaluate(() => { window.lastSay = ''; window.__orgDown = true; });
+  await p.click('button:has-text("قفل الفترات")'); await p.waitForTimeout(600);
+  assert.doesNotMatch(await p.evaluate(() => window.lastSay || ''), /أُقفلت الفترات/, 'لا نجاح زائف');
+  assert.equal(await p.evaluate(() => JSON.stringify((window.curOrg.periodLocks || {}).lockedThrough || '')), lk0, 'القفل لم يتغير');
+  assert.ok(await p.evaluate(() => window.__orgDownTries > 0), 'حاول الحفظ فعلًا');
+  await p.evaluate(() => { window.__orgDown = false; });
+  await p.click('button:has-text("قفل الفترات")'); await p.waitForFunction(() => /أُقفلت الفترات/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.notEqual(await p.evaluate(() => JSON.stringify((window.curOrg.periodLocks || {}).lockedThrough || '')), lk0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.127 أمر صرف من الخزينة: فشل الحفظ لا يُعلن التسجيل ولا يغلق النافذة ولا يُكتب شيء', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/finhub:treasury');
+  const td = await p.evaluate(() => new Date().toISOString().slice(0, 10));
+  await p.evaluate((td) => window.setOps(o => ({ ...o, transfers: [...(o.transfers || []), { id: 'tin127', date: td, status: 'received', amount: 5000, branchName: 'العليا', referenceNo: 'T127' }] })), td); await p.waitForTimeout(250);
+  await p.locator('button:has-text("أوامر الصرف")').first().click(); await p.locator('button:has-text("أمر صرف جديد")').click();
+  const n0 = await p.evaluate(() => (window.cur.disbursements || []).length);
+  await p.locator('.modal input.inp.n').first().fill('50'); await p.locator('.modal input[placeholder="اسم الجهة أو المورد"]').fill('ورشة اختبار');
+  await p.evaluate(() => { window.lastSay = ''; window.__cloudDown = true; });
+  await p.click('[data-ds-save]'); await p.waitForTimeout(500);
+  assert.doesNotMatch(await p.evaluate(() => window.lastSay || ''), /تم تسجيل أمر الصرف|أُرسل أمر الصرف/);
+  assert.ok(await p.evaluate(() => window.__downTries > 0), 'حاول الحفظ فعلًا');
+  assert.equal(await p.locator('.modal').count(), 1, 'النافذة باقية ببياناتها');
+  assert.equal(await p.evaluate(() => (window.cur.disbursements || []).length), n0);
+  await p.evaluate(() => { window.__cloudDown = false; });
+  await p.click('[data-ds-save]'); await p.waitForFunction(() => /تم تسجيل أمر الصرف|أُرسل أمر الصرف/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => (window.cur.disbursements || []).length), n0 + 1, 'سجل واحد فقط');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.127 إضافة جهة اتصال: فشل الحفظ لا يُعلن الإضافة ولا يغلق النموذج', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Partners/admin');
+  await p.locator('button', { hasText: /إضافة جهة|جهة جديدة|إضافة شريك/ }).first().click(); await p.waitForTimeout(300);
+  const nm = p.locator('.modal input').first(); await nm.fill('جهة فشل الحفظ');
+  const n0 = await p.evaluate(() => (window.curOrg.partners || []).length + (window.curOrg.suppliers || []).length);
+  await p.evaluate(() => { window.lastSay = ''; window.__orgDown = true; });
+  await p.locator('.modal button', { hasText: /حفظ|إضافة/ }).last().click(); await p.waitForTimeout(500);
+  assert.doesNotMatch(await p.evaluate(() => window.lastSay || ''), /تمت إضافة الشريك/);
+  assert.ok(await p.evaluate(() => window.__orgDownTries > 0), 'حاول الحفظ فعلًا');
+  assert.equal(await p.locator('.modal').count(), 1, 'النموذج باقٍ');
+  assert.equal(await p.evaluate(() => (window.curOrg.partners || []).length + (window.curOrg.suppliers || []).length), n0);
+  await p.evaluate(() => { window.__orgDown = false; });
+  await p.locator('.modal button', { hasText: /حفظ|إضافة/ }).last().click(); await p.waitForFunction(() => /تمت إضافة الشريك/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => (window.curOrg.partners || []).filter(x => x.name === 'جهة فشل الحفظ').length), 1, 'مرة واحدة');
+  assert.deepEqual(errs, []); await ctx.close();
+});

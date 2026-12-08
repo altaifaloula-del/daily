@@ -17,8 +17,9 @@ export function MfaPolicyCard({ org, me, commitOrg, say }) {
     if (selfIn && !(info && info.enrolled && info.used)) return say('فعّل التحقق بخطوتين لحسابك أولًا وادخل بالرمز (من قائمة حسابي) — حتى لا تُقفل المنصة عليك', 'no');
     setBusy(true); const ok = await authApi.setPolicy(next); setBusy(false);
     if (!ok) return say('رفض الخادم حفظ السياسة — تأكد أن دخولك الحالي تم بالرمز', 'no');
-    await commitOrg(d => ({ ...d, securityCfg: { ...(d.securityCfg || {}), mfa: { ...next, at: nowISO(), by: me.name } } }), { actionType: 'update', targetType: 'system_settings', targetId: 'mfa-policy', need: 'edit', title: enable ? 'ألزم أدوارًا بالتحقق بخطوتين' : 'أوقف إلزام التحقق بخطوتين', details: enable ? ((next.admins ? 'المدراء، ' : '') + (next.roles || []).map(r => ((ROLES[r] || {}).ar || r).split('—')[0].trim()).join('، ')) : '—' });
-    setPol({ ...next, at: Date.now() }); say(enable ? 'فُعّل الإلزام — يُطلب من الأدوار المحددة التسجيل عند دخولها ✓' : 'أُوقف الإلزام');
+    const okO = await commitOrg(d => ({ ...d, securityCfg: { ...(d.securityCfg || {}), mfa: { ...next, at: nowISO(), by: me.name } } }), { actionType: 'update', targetType: 'system_settings', targetId: 'mfa-policy', need: 'edit', title: enable ? 'ألزم أدوارًا بالتحقق بخطوتين' : 'أوقف إلزام التحقق بخطوتين', details: enable ? ((next.admins ? 'المدراء، ' : '') + (next.roles || []).map(r => ((ROLES[r] || {}).ar || r).split('—')[0].trim()).join('، ')) : '—' });
+    setPol({ ...next, at: Date.now() });   // v56.127: السياسة حُفظت على الخادم — فشل نسختها في المنشأة تحذير
+    say((enable ? 'فُعّل الإلزام — يُطلب من الأدوار المحددة التسجيل عند دخولها' : 'أُوقف الإلزام') + (okO === false ? ' — ⚠ على الخادم، لكن تعذّر تسجيله في إعدادات المنشأة' : enable ? ' ✓' : ''), okO === false ? 'no' : undefined);
   };
   const roleKeys = Object.keys(ROLES).filter(k => !(ROLES[k] || {}).admin);
   return (

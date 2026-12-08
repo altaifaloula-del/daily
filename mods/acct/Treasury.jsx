@@ -39,7 +39,7 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say, pulse,
 
   const receive = async (t, ok) => {
     if (periodLocked(org, t.date)) return say(LOCK_MSG(t.date), 'no');
-    await commit(d => ({
+    if (await commit(d => ({
       ...d,
       transfers: d.transfers.map(x => x.id === t.id ? {
         ...x, status: ok ? 'received' : 'rejected', receivedBy: me.name, receivedAt: nowISO()
@@ -49,7 +49,7 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say, pulse,
       actionType: 'cash_transfer', targetType: 'cash_transfer', targetId: t.id, branchName: t.branchName,
       title: ok ? 'استلم تحويلاً نقدياً بالخزينة' : 'رفض سند تحويل',
       details: `${t.branchName} · ${money(t.amount)} ر.س · سند ${t.referenceNo}`
-    });
+    }) === false) return;
     say(ok ? 'تم تأكيد استلام المبلغ في الخزينة الرئيسية' : 'تم رفض السند وإبلاغ الفرع');
   };
 

@@ -65,10 +65,10 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   const saveIv = async () => {
     if (periodLocked(org, ivD.asOf)) return say(LOCK_MSG(ivD.asOf), 'no');
     const val = ivD.auto ? stockValue : (Math.round((Number(ivD.value) || 0) * 100) / 100);
-    await commitOrg(d => ({ ...d, invValuation: { enabled: ivD.enabled, auto: ivD.auto, asOf: ivD.asOf || today(), value: val } }), {
+    if (await commitOrg(d => ({ ...d, invValuation: { enabled: ivD.enabled, auto: ivD.auto, asOf: ivD.asOf || today(), value: val } }), {
       actionType: 'update', targetType: 'inventory_valuation', targetId: 'iv',
       title: 'حدّث رسملة المخزون', details: (ivD.enabled ? 'مُفعّلة · ' : 'موقوفة · ') + money(val)
-    });
+    }) === false) return;
     say(ivD.enabled ? 'فُعّلت رسملة المخزون — يظهر قيد بضاعة آخر المدة في المحاسبة' : 'أُوقفت رسملة المخزون');
   };
   // v46.1 — الحذف أو الإيقاف حسب الحالة: صنف بلا أي أثر يُحذف نهائيًا، وما عليه حركات أو فواتير أو رصيد أو يدخل في وصفة يُوقَف فقط (يبقى في التقارير)
@@ -208,10 +208,10 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
     if (f.kcal && f.kcal.v !== '' && f.kcal.v != null && Number(f.kcal.v) >= 0) rec.kcal = { basis: f.kcal.basis === 'unit' || kcalUnitFactor(rec.unit) == null ? 'unit' : '100', v: Number(f.kcal.v) }; else delete rec.kcal;
     // الأصناف القديمة بلا رمز تأخذ رموزها التسلسلية الآن بترتيب إضافتها (ثابتة بعد ذلك)
     const withCodes = (list) => { const seq = itemsSeq(list.filter(x => x.id !== rec.id)); return list.map(x => x.code ? x : { ...x, code: (seq.find(y => y.id === x.id) || {}).code }); };
-    await commitOrg(d => ({ ...d, items: withCodes(f.id ? (d.items || []).map(x => x.id === f.id ? rec : x) : [...(d.items || []), rec]) }), {
+    if (await commitOrg(d => ({ ...d, items: withCodes(f.id ? (d.items || []).map(x => x.id === f.id ? rec : x) : [...(d.items || []), rec]) }), {
       actionType: f.id ? 'update' : 'create', targetType: 'stock_item', targetId: rec.id,
       title: f.id ? 'عدّل صنف مخزون' : 'أضاف صنف مخزون', details: rec.code + ' · ' + rec.name + ' · ' + ITEM_TYPES[rec.type].short + ' · ' + money(rec.cost) + '/' + rec.unit
-    });
+    }) === false) return;
     setItemF(null); say('حُفظ الصنف ✓');
   };
 
@@ -237,10 +237,10 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
     }
     const rec = { id: uid('sm'), date: today(), itemId: it.id, kind: f.kind, qty: sign * qBase, note: f.note || '', by: me.name, at: nowISO(),
       ...(uc != null ? { unitCost: uc } : {}), ...(whOn(org) ? { whId: MAIN_WH } : {}) };
-    await commit(d => ({ ...d, stockMoves: [rec, ...(d.stockMoves || [])] }), {
+    if (await commit(d => ({ ...d, stockMoves: [rec, ...(d.stockMoves || [])] }), {
       actionType: 'create', targetType: 'stock_move', targetId: rec.id,
       title: 'سجّل حركة مخزون — ' + (MOVE_KINDS[f.kind]?.ar || ''), details: it.name + ' · ' + q + ' ' + it.unit + (f.note ? ' · ' + f.note : '')
-    });
+    }) === false) return;
     setMoveF(null); say('سُجّلت الحركة ✓');
   };
 
@@ -302,16 +302,16 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
     // v42.8: «تُخزَّن صنفًا» ⇒ صنف مخزني مرتبط بالتحضيرة (prepId) يستقبل ناتج أوامر الإنتاج؛ لا يُحذف عند الإلغاء (قد تكون عليه حركات)
     const withItem = (d) => { if (!rec.stocked) return d.items; const its = d.items || []; const cur = its.find(x => x.prepId === rec.id);
       return cur ? its.map(x => x.prepId === rec.id ? { ...x, name: rec.name, unit: rec.unit, isActive: true } : x) : [...its, { id: prepItemId(rec.id), name: rec.name, unit: rec.unit, type: 'stock', prepId: rec.id, cost: prepUnitCost({ ...d, preps: [...(d.preps || []).filter(x => x.id !== rec.id), rec] }, rec, AVG).cost || 0, minQty: 0, isActive: true }]; };
-    await commitOrg(d => ({ ...d, items: withItem(d), preps: f.id ? (d.preps || []).map(x => x.id === f.id ? rec : x) : [...(d.preps || []), rec] }), { actionType: f.id ? 'update' : 'create', targetType: 'product', targetId: rec.id,
-      title: f.id ? 'عدّل تحضيرة (وصفة فرعية)' : 'أضاف تحضيرة (وصفة فرعية)', details: rec.name + ' · ' + rec.batch + ' ' + rec.unit + ' · ' + money(prepUnitCost(trial, rec, AVG).cost) + '/' + rec.unit });
+    if (await commitOrg(d => ({ ...d, items: withItem(d), preps: f.id ? (d.preps || []).map(x => x.id === f.id ? rec : x) : [...(d.preps || []), rec] }), { actionType: f.id ? 'update' : 'create', targetType: 'product', targetId: rec.id,
+      title: f.id ? 'عدّل تحضيرة (وصفة فرعية)' : 'أضاف تحضيرة (وصفة فرعية)', details: rec.name + ' · ' + rec.batch + ' ' + rec.unit + ' · ' + money(prepUnitCost(trial, rec, AVG).cost) + '/' + rec.unit }) === false) return;
     setPrepF(null); say('حُفظت التحضيرة ✓'); };
   const delPrep = async (pr) => { const u = prepUses(pr.id); if (u.length) return say('مستخدمة في: ' + u.join('، ') + ' — أزلها منها أولًا', 'no');
-    await commitOrg(d => ({ ...d, preps: (d.preps || []).filter(x => x.id !== pr.id) }), { actionType: 'delete', targetType: 'product', targetId: pr.id, title: 'حذف تحضيرة', details: pr.name });
+    if (await commitOrg(d => ({ ...d, preps: (d.preps || []).filter(x => x.id !== pr.id) }), { actionType: 'delete', targetType: 'product', targetId: pr.id, title: 'حذف تحضيرة', details: pr.name }) === false) return;
     setPrepF(null); say('حُذفت التحضيرة'); };
   // v12.4 — هندسة القائمة: كمية البيع الشهرية (يدخلها المستخدم) × هامش الوصفة
   const menuQtyOf = (p) => { const raw = menuQty[p.id]; return Number(String(raw != null ? raw : (p.salesQty || 0)).replace(/[^\d.]/g, '')) || 0; };
   const saveMenuQty = async () => {
-    await commitOrg(d => ({ ...d, products: (d.products || []).map(p => ({ ...p, salesQty: menuQtyOf(p) })) }), { actionType: 'update', targetType: 'inventory', targetId: 'menuQty', title: 'حفظ كميات البيع الشهرية (هندسة القائمة)', details: products.length + ' منتج' });
+    if (await commitOrg(d => ({ ...d, products: (d.products || []).map(p => ({ ...p, salesQty: menuQtyOf(p) })) }), { actionType: 'update', targetType: 'inventory', targetId: 'menuQty', title: 'حفظ كميات البيع الشهرية (هندسة القائمة)', details: products.length + ' منتج' }) === false) return;
     say('حُفظت الكميات ✓');
   };
   const exportMenuXlsx = () => {
@@ -350,10 +350,10 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
     // v56.47 (P4): سعر لكل تطبيق توصيل (اختياري — فارغ = سعر المطعم)؛ يُحفظ فقط إن وُجد
     const apx = {}; Object.entries(f.appPrices || {}).forEach(([k, v]) => { const n = Math.round((Number(v) || 0) * 100) / 100; if (n > 0) apx[k] = n; });
     if (Object.keys(apx).length) rec.appPrices = apx;
-    await commitOrg(d => ({ ...d, products: f.id ? (d.products || []).map(x => x.id === f.id ? rec : x) : [...(d.products || []), rec] }), {
+    if (await commitOrg(d => ({ ...d, products: f.id ? (d.products || []).map(x => x.id === f.id ? rec : x) : [...(d.products || []), rec] }), {
       actionType: f.id ? 'update' : 'create', targetType: 'product', targetId: rec.id,
       title: f.id ? 'عدّل وصفة منتج' : 'أضاف منتجًا بوصفته', details: rec.name + ' · تكلفة ' + money(prodCost(rec))
-    });
+    }) === false) return;
     setProdF(null); say('حُفظ المنتج ✓');
   };
 

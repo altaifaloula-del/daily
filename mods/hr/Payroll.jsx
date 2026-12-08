@@ -242,10 +242,10 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
       desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross
     }));
     if (!entries.length) return say('لا رواتب لترحيلها هذا الشهر', 'no');
-    await commit(d => ({ ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])] }), {
+    if (await commit(d => ({ ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])] }), {
       actionType: 'create', targetType: 'daily_closing', targetId: 'payroll-' + month,
       title: 'رحّل استحقاق رواتب الشهر للدفتر', details: month + ' · ' + entries.length + ' موظف · إجمالي ' + money(sum(rows.filter(r => r.gross > 0), r => r.gross))
-    });
+    }) === false) return;
     say('رُحّل استحقاق ' + month + ' إلى دفتر الشركاء ✓');
   };
   const postPayout = async () => {
@@ -311,10 +311,10 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     // v40.9: آيبان الموظف لا يتغيّر مباشرة — طلب يعتمده شخص آخر (الإزالة مباشرة)
     const empOld = ibanNorm(((org.employees || []).find(x => x.id === f.id) || {}).iban), empNew = ibanNorm(patch.iban);
     const empReq = empNew && empNew !== empOld; if (empReq) patch.iban = empOld;
-    await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === f.id ? { ...x, ...patch } : x) }), {
+    if (await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === f.id ? { ...x, ...patch } : x) }), {
       actionType: 'update', targetType: 'user_account', targetId: f.id,
       title: 'حدّث راتب/بدلات موظف', details: f.name + ' · أساسي ' + money(patch.baseSalary)
-    });
+    }) === false) return;
     if (empReq) { const r = await requestIban(me, commitOrg, { ent: 'emp:' + f.id, name: f.name, iban: empOld }, empNew); setCompF(null); return say(r.ok ? 'حُفظ راتب ' + f.name + ' ✓ — وتغيير الآيبان أُرسل للاعتماد (يعتمده شخص آخر من المالية/الإدارة)' : (r.msg || 'تعذّر طلب الآيبان'), r.ok ? undefined : 'no'); }
     setCompF(null); say('حُفظ راتب ' + f.name + ' ✓');
   };
@@ -750,7 +750,7 @@ export function GosiCfgCard({ org, commitOrg, say }) {
   });
   // v11.0 — حفظ إعداد التأمينات الاجتماعية
   const saveGosi = async () => {
-    await commitOrg(d => ({ ...d, gosiCfg: {
+    if (await commitOrg(d => ({ ...d, gosiCfg: {
       enabled: !!gosiD.enabled,
       empRate: Number(gosiD.saudiOldEmp) || 0, erRate: Number(gosiD.saudiOldEr) || 0,
       saudiOldEmp: Number(gosiD.saudiOldEmp) || 0, saudiOldEr: Number(gosiD.saudiOldEr) || 0,
@@ -761,7 +761,7 @@ export function GosiCfgCard({ org, commitOrg, say }) {
       actionType: 'update', targetType: 'year_end', targetId: 'gosi',
       title: gosiD.enabled ? 'فعّل/حدّث التأمينات الاجتماعية' : 'أوقف التأمينات الاجتماعية',
       details: gosiD.enabled ? ('سعودي قديم ' + gosiD.saudiOldEr + '% · جديد ' + gosiD.saudiNewEr + '% · غير سعودي ' + gosiD.nonSaudiEr + '%') : 'موقوفة'
-    });
+    }) === false) return;
     say(gosiD.enabled ? 'حُفظ إعداد التأمينات — تُحتسب لكل موظف مشمول ✓' : 'أُوقفت التأمينات');
   };
   return (

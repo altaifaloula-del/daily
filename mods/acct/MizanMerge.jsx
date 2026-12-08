@@ -33,8 +33,8 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
   const plan = useMemo(() => pkg ? mizanPlan(org, ops, pkg, map, withSales) : null, [org, ops, pkg, map, withSales]);
   const accOpts = useMemo(() => A.accounts.slice().sort((a, b) => a.code.localeCompare(b.code)), [A]);
   const enable = async (on) => {
-    await commitOrg(d => ({ ...d, mizanCfg: { ...(d.mizanCfg || {}), enabled: on } }),
-      { actionType: 'update', targetType: 'tax_settings', targetId: 'mizanCfg', need: 'post', title: on ? 'تفعيل دمج بيانات ميزان' : 'إيقاف دمج بيانات ميزان', details: '' });
+    if (await commitOrg(d => ({ ...d, mizanCfg: { ...(d.mizanCfg || {}), enabled: on } }),
+      { actionType: 'update', targetType: 'tax_settings', targetId: 'mizanCfg', need: 'post', title: on ? 'تفعيل دمج بيانات ميزان' : 'إيقاف دمج بيانات ميزان', details: '' }) === false) return;
   };
   const doImport = async (viaUnlock) => {
     if (!plan || busy) return;
@@ -93,9 +93,9 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
       journalManual: (d.journalManual || []).filter(x => x.mizanBatch !== batch) }),
       { actionType: 'delete', targetType: 'journal_entry', targetId: batch, need: 'edit', title: 'إلغاء دفعة دمج ميزان', details: batch });
     if (ok) {
-      await commitOrg(d => ({ ...d, mizanCfg: { ...(d.mizanCfg || {}), batches: ((d.mizanCfg || {}).batches || []).map(b => b.batch === batch ? { ...b, undoneAt: nowISO(), undoneBy: me?.name || '' } : b) } }),
+      const okU = await commitOrg(d => ({ ...d, mizanCfg: { ...(d.mizanCfg || {}), batches: ((d.mizanCfg || {}).batches || []).map(b => b.batch === batch ? { ...b, undoneAt: nowISO(), undoneBy: me?.name || '' } : b) } }),
         { actionType: 'update', targetType: 'tax_settings', targetId: batch, need: 'edit', title: 'تعليم دفعة ميزان كملغاة', details: batch });
-      say('أُلغيت سجلات الدفعة ✓ (الموردون والحسابات المضافة باقية بلا حركة)');
+      say(okU === false ? 'أُلغيت سجلات الدفعة — ⚠ لكن تعذّر تعليمها «ملغاة» في سجل الدفعات' : 'أُلغيت سجلات الدفعة ✓ (الموردون والحسابات المضافة باقية بلا حركة)', okU === false ? 'no' : undefined);   // v56.127
     }
   };
   // v28.4: كشف وإزالة النسخ المكررة من سجلات ميزان (نتيجة إعادة محاولة الحفظ في v28.2/v28.3) — يُبقي نسخة واحدة لكل معرّف
