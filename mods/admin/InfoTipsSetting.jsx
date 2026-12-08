@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { Info } from 'lucide-react';
 import { infoTipsOn, infoTipsSet } from '../../infotips.js';
 import { keepTabOn, keepTabSet } from '../../tab-keep.js';   // v56.122
+import { motionOn, motionSet, MOTION_AR, MOTION_HELP } from '../../ui-motion.js';   // v56.132
 import { InfoTip } from '../ui/InfoTip.jsx';
 
 export const INFOTIPS_AR = 'شرح الأقسام خلف زر «i»';
@@ -58,6 +59,31 @@ export function KeepTabSwitch({ org, commitOrg, say, isAdm, audit, card }) {
   // v56.123: بطاقة في «صيانة النظام» بجوار بطاقة «شرح الأقسام خلف i» — الوصول من دون إظهار زر الترس أولًا
   return (<div className="card" data-keeptab-card>
     <div className="card-h"><div className="card-t"><Info size={15} color="var(--brass)" />{KEEPTAB_AR}</div>
+      <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
+    {row}
+  </div>);
+}
+
+/* ——— v56.132: «حركات الواجهة» (org.uiCfg.motion، معطّل افتراضيًا) — طلب المالك 2026-12-08. حركات توضح الحالة فقط ولا تمس أي رقم ——— */
+export async function motionFlip({ commitOrg, say, isAdm, audit }, on) {
+  if (!isAdm) { if (say) say('لا تملك صلاحية التعديل', 'no'); return false; }
+  const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.motion', title: MOTION_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+  const ok = await commitOrg(o => motionSet(o, !on), audit ? audit(log) : log);
+  if (ok && say) say(on ? 'أُطفئت حركات الواجهة — المنصة كما كانت' : 'فُعّلت حركات الواجهة ✓');
+  return ok;
+}
+export function MotionSwitch({ org, commitOrg, say, isAdm, audit, card }) {
+  const on = motionOn(org); const [busy, setBusy] = useState(false);
+  const flip = async () => { if (!isAdm || busy) return; setBusy(true); try { await motionFlip({ commitOrg, say, isAdm, audit }, on); } finally { setBusy(false); } };
+  const tid = 'motion-set-t' + (card ? '-c' : '');
+  const row = (<div className="aps-row" data-motion-row>
+    <div className="aps-tx"><b id={tid}>{MOTION_AR}</b><small>{MOTION_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · مفتاح واحد لكل التطبيقات</span></div>
+    <label className="aps-sw" title={MOTION_AR}><input type="checkbox" role="switch" aria-labelledby={tid} checked={on} disabled={!isAdm || busy} onChange={flip} data-motion-toggle /></label>
+  </div>);
+  if (!card) return <div className="aps-it" data-motion-item>{row}</div>;
+  return (<div className="card" data-motion-card>
+    <div className="card-h"><div className="card-t"><Info size={15} color="var(--brass)" />{MOTION_AR}</div>
       <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
     {row}
   </div>);

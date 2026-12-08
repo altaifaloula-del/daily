@@ -9664,3 +9664,53 @@ test('v56.131 التكاليف الإضافية: مطفأة لا زر؛ مفعّ
   assert.equal(await p.locator('[data-landed-btn="lf1"]').textContent().then(t => /✓/.test(t)), true, 'الزر يُظهر أنها محمّلة');
   assert.deepEqual(errs, []); await ctx.close();
 });
+/* ——— v56.132 «حركات الواجهة» (org.uiCfg.motion، معطّل افتراضيًا) ——— */
+const m125Shot = async (p, n) => { const d = process.env.M125_SHOTS ? path.resolve(root, process.env.M125_SHOTS) : path.join(cache, 'm125'); fs.mkdirSync(d, { recursive: true }); await p.screenshot({ path: path.join(d, n + '.png') }); };
+test('v56.132 مفتاح «حركات الواجهة»: في «المنصة — كل التطبيقات»، مطفأ افتراضيًا، يكتب org.uiCfg.motion بسجل تدقيق ولا يمحو باقي uiCfg', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
+  await apsOnOrg(p); await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: true, keepTab: true } }))); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+  const pn = p.locator('[data-aps-panel="acct"]'); const tg = pn.locator('[data-motion-toggle]');
+  assert.equal(await tg.count(), 1); assert.equal(await tg.isChecked(), false, 'مطفأ افتراضيًا');
+  assert.match(await pn.locator('[data-aps-platform]').innerText(), /حركات الواجهة[\s\S]*الافتراضي: مُطفأ/);
+  await tg.click(); await p.waitForTimeout(250);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.uiCfg), { infoTips: true, keepTab: true, motion: true });
+  const lg = await p.evaluate(() => window.__orgLog.at(-1));
+  assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'uiCfg.motion'); assert.equal(lg.title, 'حركات الواجهة: مُطفأ ← مُفعّل');
+  await tg.click(); await p.waitForTimeout(250); assert.equal(await p.evaluate(() => window.curOrg.uiCfg.motion), false);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.132 مؤشر خطوات الإغلاق: المفتاح مطفأ ⇒ الشكل القديم حرفيًا؛ مفعّل ⇒ الترتيب نفسه + الخطوة الحالية (aria-current) وحالتها نصًا، بالفأرة ولوحة المفاتيح', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/ClosingForm/bm');
+  const names = () => p.evaluate(() => [...document.querySelectorAll('.esteps .estep')].map(b => [...b.querySelectorAll('.estep-t')].map(x => x.innerText.replace(/\s+/g, ' ').trim()).join('')));
+  const offHtml = await p.evaluate(() => document.querySelector('.esteps').innerHTML);
+  assert.equal(await p.locator('.esteps [aria-current], .esteps .sr-only').count(), 0, 'مطفأ: لا إضافات');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { motion: true } }))); await p.waitForTimeout(300);
+  const ids = await p.evaluate(() => [...document.querySelectorAll('.esteps .estep')].map(b => b.getAttribute('data-estep')));
+  assert.deepEqual(ids, ['sales', 'exp', 'cash', 'doc'], 'الترتيب كما هو');
+  assert.equal(await p.locator('.esteps .sr-only').count(), 8);
+  await p.locator('.esteps .estep').nth(2).click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.esteps .estep').nth(2).getAttribute('aria-current'), 'step');
+  await p.locator('.esteps .estep').nth(0).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.esteps [aria-current="step"]').getAttribute('data-estep'), 'sales');
+  await m125Shot(p, 'steps-on-1440');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { motion: false } }))); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => document.querySelector('.esteps').innerHTML), offHtml, 'إطفاء المفتاح يعيد الشكل القديم حرفيًا');
+  assert.ok((await names()).length === 4);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.132 هيكل تحميل الميزان والقوائم: بشكل الجدول، بلا أي رقم، aria-busy، ويختفي في الطباعة؛ لقطات 390/820/1440', async () => {
+  for (const [kind, cols] of [['tb', 6], ['fs', 2]]) for (const w of [390, 820, 1440]) {
+    const { p, errs, ctx } = await open({ viewport: { width: w, height: w < 500 ? 844 : w < 1000 ? 1180 : 1000 } }, 'skel/' + kind + '/from');
+    const wrap = p.locator('[data-acct-skel="' + kind + '"]'); assert.equal(await wrap.count(), 1);
+    assert.equal(await wrap.getAttribute('aria-busy'), 'true');
+    assert.equal(await p.locator('table.mz-skel thead th').first().evaluate((th) => th.closest('tr').children.length), cols);
+    const body = await p.evaluate(() => [...document.querySelectorAll('table.mz-skel tbody')].map(t => t.innerText).join(''));
+    assert.doesNotMatch(body, /[0-9٠-٩]/, 'لا أرقام في جسم الهيكل');
+    assert.match(await p.locator('[role=status]').first().textContent(), /جارٍ تحميل الدفتر المخزّن/);
+    await m125Shot(p, 'skel-' + kind + '-' + w);
+    await p.emulateMedia({ media: 'print' }); assert.equal(await wrap.evaluate(e => getComputedStyle(e).display), 'none', 'لا يُطبع');
+    await p.emulateMedia({ media: 'screen', reducedMotion: 'reduce' }); assert.equal(await p.locator('.mz-skel-bar').first().evaluate(e => getComputedStyle(e).animationName), 'none', 'تقليل الحركة يوقف النبض');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});

@@ -77,6 +77,8 @@ import * as P68 from './b64-maint-layout.js';   // v56.124 ترتيب «صيان
 parts.push(P68);
 import * as P69 from './b65-swipe.js';   // v56.125 السحب للتفعيل/الإلغاء
 parts.push(P69);
+import * as P70 from './b66-ui-motion.js';   // v56.132 حركات الواجهة (كان v56.125)
+parts.push(P70);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
