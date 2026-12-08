@@ -75,6 +75,8 @@ import * as P67 from './b63-keep-tab.js';   // v56.122 البقاء في الت�
 parts.push(P67);
 import * as P68 from './b64-maint-layout.js';   // v56.124 ترتيب «صيانة النظام»
 parts.push(P68);
+import * as P69 from './b65-swipe.js';   // v56.125 السحب للتفعيل/الإلغاء
+parts.push(P69);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

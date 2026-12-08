@@ -7763,6 +7763,43 @@ test('v56.124 صيانة النظام: ستة أقسام (قسم واحد في �
   assert.deepEqual(e2, []); await c2.close();
 });
 
+test('v56.125 السحب للتفعيل/الإلغاء: مُطفأ افتراضيًا، وعند تفعيله يبدّل المفتاح بالسحب نحو نهاية السطر فقط، والضغط يعمل', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); await ctx.addInitScript(() => { try { sessionStorage.removeItem('mq:mt:expand'); localStorage.removeItem('mq:swipe'); } catch { } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + 'live/Admin/admin'); await p.waitForTimeout(500); await settle(p);
+  await p.click('button:has-text("صيانة النظام")'); await p.waitForSelector('[data-mtl]');
+  assert.equal(await p.locator('[data-mtl-swipe]').getAttribute('aria-checked'), 'false', 'مُطفأ افتراضيًا');
+  for (const sec of ['ui', 'acct', 'trs', 'prot', 'hrmkt']) { await p.click(`[data-mtl-sec="${sec}"]`); await p.click('[data-mtl-all]'); await p.waitForTimeout(500); }
+  const tg = 'button[data-lrcfg-toggle],button[data-impcfg-toggle],button[data-eclcfg-toggle],button[data-mktctl-toggle],button[data-lypii-toggle],button[data-grr-toggle],button[data-posgl-toggle],button[data-depbr-toggle],button[data-mktbr-toggle]';
+  const sw = () => p.locator('[data-mtl-sw]:visible');
+  assert.equal(await sw().count(), 0, 'بلا تعليم السحب ما دام مُطفأً');
+  await p.click('[data-mtl-swipe]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-mtl-swipe]').getAttribute('aria-checked'), 'true');
+  assert.equal(await p.evaluate(() => localStorage.getItem('mq:swipe')), '1', 'تفضيل هذا الجهاز');
+  const n = await sw().count(); assert.ok(n >= 3, 'أزرار التبديل معلَّمة: ' + n);
+  const b = p.locator(`:is(${tg})[data-mtl-sw]:visible`).first(); assert.ok(await b.count() === 1, 'زر تبديل مرئي');
+  const state = () => b.getAttribute('data-mtl-sw'); const was = await state(); const txt0 = await b.innerText();
+  await b.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); const box = await b.boundingBox(); const cy = box.y + box.height / 2, cx = box.x + box.width / 2;
+  const rtl = await b.evaluate(el => getComputedStyle(el).direction === 'rtl');
+  const toEnd = rtl ? -1 : 1, toToggle = was === 'off' ? toEnd : -toEnd;
+  // عكس الاتجاه: لا يبدّل
+  await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx - toToggle * 30, cy, { steps: 4 }); await p.mouse.move(cx - toToggle * 70, cy, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(500);
+  assert.equal(await b.innerText(), txt0, 'السحب عكس الاتجاه لا يبدّل'); assert.equal(await state(), was);
+  // قصير: لا يبدّل
+  await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + toToggle * 20, cy, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(500);
+  assert.equal(await b.innerText(), txt0, 'سحب قصير لا يبدّل');
+  // صحيح: يبدّل
+  await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + toToggle * 30, cy, { steps: 4 }); await p.mouse.move(cx + toToggle * 80, cy, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(1200);
+  const b2 = p.locator(`:is(${tg})[data-mtl-sw]:visible`).first();
+  assert.notEqual(await b2.getAttribute('data-mtl-sw'), was, 'تبدّلت الحالة بالسحب');
+  // الضغط العادي يعمل ويعيدها
+  await b2.click(); await p.waitForTimeout(1200);
+  assert.equal(await p.locator(`:is(${tg})[data-mtl-sw]:visible`).first().getAttribute('data-mtl-sw'), was, 'الضغط يعمل كما كان');
+  // إطفاء السحب يزيل التعليم
+  await p.click('[data-mtl-swipe]'); await p.waitForTimeout(300); assert.equal(await sw().count(), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v56.86 الشرح خلف «i» مُفعّلًا: كل الشاشات على الجوال بلا انهيار ولا أخطاء ولا تجاوز أفقي', { timeout: 600000, skip: !!process.env.UI_QUICK }, async () => {
   const { p: p0, ctx: c0 } = await open({}, 'comp/Launcher'); const routes = await p0.evaluate(() => window.routes); await c0.close();
   const bad = []; const ctx = await browser.newContext(devices['iPhone 13']); let tips = 0;
