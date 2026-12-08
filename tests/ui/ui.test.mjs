@@ -9424,3 +9424,102 @@ test('v56.127 إضافة جهة اتصال: فشل الحفظ لا يُعلن ا
   assert.equal(await p.evaluate(() => (window.curOrg.partners || []).filter(x => x.name === 'جهة فشل الحفظ').length), 1, 'مرة واحدة');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* ══════ v56.128 — الرقابة الصارمة (قرارات المالك 2026-12-08) ══════ */
+test('v56.128 فصل المهام: البطاقة لمسؤول النظام مطفأة افتراضيًا، والتفعيل بسجل تدقيق', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/SystemPanel/admin');
+  const c = p.locator('[data-sod-card]'); assert.equal(await c.count(), 1);
+  assert.equal(await p.locator('[data-sod="supPay"]').isChecked(), false); assert.equal(await p.locator('[data-sod="payroll"]').isChecked(), false);
+  await p.locator('[data-sod="supPay"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.sodCtl.supPay), true);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.deepEqual([lg.targetType, lg.targetId, lg.details], ['system_settings', 'sodCtl.supPay', 'مُطفأ ← مُفعّل']);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.128 فصل المهام — سداد الموردين: مطفأً كما كان؛ مفعّلًا لا يسدد منشئ الفاتورة، ويسددها غيره', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const inv = (id, no, by) => ({ id, supplierId: 's1', supplierName: 'مورد', invoiceNo: no, amount: 1000, date: '2026-01-05', dueDate: '2026-01-05', paidAmount: 0, branchId: 'b1', by, lines: [{ itemId: 'i1', qty: 1, price: 1000, net: 1000 }] });
+  await p.evaluate(([a, b]) => { window.setOrg(g => ({ ...g, taxCfg: { enabled: false }, sodCtl: { supPay: true } })); window.setOps(o => ({ ...o, cashVouchers: [], invoices: [a, b] })); }, [inv('sx1', 'SOD-1', 'مجاهد'), inv('sx2', 'SOD-2', 'منى')]);
+  await p.waitForTimeout(400);
+  await p.locator('tr', { hasText: 'SOD-1' }).first().locator('button', { hasText: 'سداد' }).click(); await p.waitForTimeout(200);
+  await p.locator('.modal button', { hasText: 'تسجيل السداد' }).click(); await p.waitForTimeout(400);
+  assert.match(await say(p), /فصل المهام مفعّل: لا تسدد فاتورة أنشأتها/);
+  assert.equal(await p.evaluate(() => (window.cur.invoices.find(i => i.id === 'sx1').payments || []).length), 0, 'لم يُسدَّد');
+  await p.keyboard.press('Escape').catch(() => {}); await p.locator('.modal button', { hasText: 'إلغاء' }).click().catch(() => {}); await p.waitForTimeout(200);
+  await p.locator('tr', { hasText: 'SOD-2' }).first().locator('button', { hasText: 'سداد' }).click(); await p.waitForTimeout(200);
+  await p.locator('.modal button', { hasText: 'تسجيل السداد' }).click(); await p.waitForTimeout(400);
+  assert.ok(await p.evaluate(() => (window.cur.invoices.find(i => i.id === 'sx2').payments || []).length > 0), 'فاتورة أنشأها غيره تُسدَّد');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.128 فصل المهام — الرواتب: مرحّل الاستحقاق لا يسجّل الصرف، ومستخدم آخر يسجّله؛ ومطفأً لا حقل جديد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll');
+  await p.locator('[data-pay-accrual]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && 'postedBy' in x).length), 0, 'مطفأً: لا حقل postedBy');
+  await p.evaluate(() => { window.setOps(o => ({ ...o, ledgerEntries: (o.ledgerEntries || []).filter(x => x.kind !== 'salary_accrual') })); window.setOrg(g => ({ ...g, sodCtl: { payroll: true } })); }); await p.waitForTimeout(300);
+  await p.locator('[data-pay-accrual]').click(); await p.waitForTimeout(300);
+  assert.ok(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual').every(x => x.postedBy === 'مجاهد')));
+  await p.locator('button', { hasText: 'تسجيل صرف الرواتب' }).click(); await p.waitForTimeout(400);
+  assert.match(await say(p), /فصل المهام مفعّل: رحّلت استحقاق هذا الشهر بنفسك/);
+  assert.equal(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout').length), 0, 'لا صرف');
+  await p.evaluate(() => window.as('fin')); await p.waitForTimeout(300); await settle(p);
+  await p.locator('button', { hasText: 'تسجيل صرف الرواتب' }).click(); await p.waitForTimeout(400);
+  assert.doesNotMatch(await say(p) || '', /فصل المهام/);
+  assert.ok(await p.evaluate(() => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout').length > 0), 'مستخدم آخر يسجّل الصرف');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.128 تعديل الراتب يتطلب شخصًا آخر: مطفأً يُطبَّق مباشرة؛ مفعّلًا طلب معلّق لا يعتمده مقدّمه ويعتمده مسؤول آخر', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:payroll');
+  const base = () => p.evaluate(() => window.curOrg.employees.find(e => e.id === 'e1').baseSalary);
+  const edit = async (v) => {
+    await p.locator('tr', { hasText: 'أحمد علي' }).first().locator('button', { hasText: 'تعديل الراتب' }).click(); await p.waitForTimeout(200);
+    const inp = p.locator('.modal').getByText('الراتب الأساسي', { exact: true }).locator('xpath=..').locator('input').first();
+    await inp.fill(String(v)); await p.locator('.modal button', { hasText: 'حفظ' }).click(); await p.waitForTimeout(400);
+  };
+  await edit(3100); assert.equal(await base(), 3100, 'مطفأً: يُطبَّق مباشرة كما كان');
+  assert.equal(await p.evaluate(() => (window.curOrg.salaryReqs || []).length), 0);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, sodCtl: { salary: true } }))); await p.waitForTimeout(300);
+  await edit(3500);
+  assert.equal(await base(), 3100, 'مفعّلًا: لا يُطبَّق قبل الاعتماد');
+  assert.match(await say(p), /تعديل الراتب أُرسل للاعتماد/);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.salaryReqs.map(r => [r.empId, r.patch.baseSalary, r.old.baseSalary, r.by])), [['e1', 3500, 3100, 'مجاهد']]);
+  assert.equal(await p.locator('[data-sal-reqs] [data-sal-ok]').count(), 0, 'مقدّم الطلب لا يرى زر الاعتماد');
+  await p.evaluate(() => window.as('gm')); await p.waitForTimeout(300); await settle(p);
+  await p.locator('[data-sal-reqs] [data-sal-ok]').click(); await p.waitForTimeout(400);
+  assert.equal(await base(), 3500, 'اعتمده مسؤول آخر'); assert.equal(await p.evaluate(() => window.curOrg.salaryReqs.length), 0);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.match(lg.title, /اعتمد تعديل راتب موظف/); assert.match(lg.details, /baseSalary: 3100 ← 3500 · قدّمه مجاهد/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.128 منع القيد اليدوي بعد نهاية الشهر الحالي: الخيار في البطاقة مطفأ افتراضيًا، ومصدره في saveJm', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/SystemPanel/admin');
+  assert.equal(await p.locator('[data-sod="jeFuture"]').isChecked(), false);
+  assert.equal(await p.locator('[data-sod="salary"]').isChecked(), false);
+  await p.locator('[data-sod="jeFuture"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.sodCtl.jeFuture), true);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.129 التكاليف الإضافية: مطفأة لا زر؛ مفعّلة في الجرد المستمر تُحمَّل فاتورة الشحن بالقيمة ويُحفظ التوزيع على الفاتورة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const P = { id: 'lp1', supplierId: 's1', supplierName: 'مورد الدقيق', invoiceNo: 'LC-P1', amount: 1250, date: '2026-01-05', dueDate: '2026-01-05', paidAmount: 0, branchId: '', lines: [{ stock: true, itemId: 'lci1', qty: 100, net: 1000 }, { stock: true, itemId: 'lci2', qty: 50, net: 250 }] };
+  const F = { id: 'lf1', kind: 'svc', supplierId: 's1', supplierName: 'شركة الشحن', invoiceNo: 'LC-F1', amount: 200, vatAmt: 0, date: '2026-01-10', dueDate: '2026-01-10', paidAmount: 0, branchId: '', expLines: [{ desc: 'شحن', accCode: '5199', net: 200 }] };
+  const mv = [{ id: 'lm1', date: '2026-01-05', at: '2026-01-05T09:00:00Z', itemId: 'lci1', kind: 'purchase', qty: 100, unitCost: 10, invoiceId: 'lp1' },
+    { id: 'lm2', date: '2026-01-05', at: '2026-01-05T09:00:01Z', itemId: 'lci2', kind: 'purchase', qty: 50, unitCost: 5, invoiceId: 'lp1' },
+    { id: 'lo1', date: '2026-01-07', at: '2026-01-07T09:00:00Z', itemId: 'lci1', kind: 'out', qty: -40 }];
+  await p.evaluate(([P, F, mv]) => { window.setOrg(g => ({ ...g, taxCfg: { enabled: false }, purchaseCfg: { ...(g.purchaseCfg || {}), perpetualFrom: '2026-01' },
+    items: [...(g.items || []), { id: 'lci1', name: 'دقيق تجربة', unit: 'كيلو', cost: 10, type: 'stock' }, { id: 'lci2', name: 'زيت تجربة', unit: 'لتر', cost: 5, type: 'stock' }] }));
+    window.setOps(o => ({ ...o, invoices: [F, P], stockMoves: [...mv, ...(o.stockMoves || [])] })); }, [P, F, mv]);
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-landed-btn]').count(), 0, 'مطفأة: لا زر');
+  assert.equal(await p.evaluate(() => 'landedCfg' in window.curOrg), false);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, landedCfg: { on: true, by: 'value' } }))); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-landed-btn="lp1"]').count(), 0, 'فاتورة الشراء المخزنية نفسها بلا زر');
+  await p.locator('[data-landed-btn="lf1"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-landed-save]').click(); await p.waitForTimeout(200);
+  assert.match(await say(p), /اختر فاتورة شراء واحدة على الأقل/);
+  await p.locator('[data-landed-ref="lp1"]').check(); await p.waitForTimeout(200);
+  assert.deepEqual(await p.locator('[data-landed-amtrow]').allTextContents().then(a => a.map(x => x.replace(/[^\d.]/g, ''))), ['160.00', '40.00']);
+  await shot(p, 'v129-landed-modal');
+  await p.locator('[data-landed-save]').click(); await p.waitForTimeout(500);
+  const L = await p.evaluate(() => window.cur.invoices.find(i => i.id === 'lf1').landed);
+  assert.equal(L.by, 'value'); assert.equal(L.amt, 200); assert.deepEqual(L.rows.map(r => r.amt), [160, 40]); assert.deepEqual(L.refs, ['lp1']);
+  assert.equal(await p.locator('[data-landed-btn="lf1"]').textContent().then(t => /✓/.test(t)), true, 'الزر يُظهر أنها محمّلة');
+  assert.deepEqual(errs, []); await ctx.close();
+});

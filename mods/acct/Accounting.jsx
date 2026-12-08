@@ -46,6 +46,7 @@ import { JeApp } from '../shell/JeApp.jsx';
 import { roleHasTab } from '../../App.jsx';
 import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
 import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';   // v56.98 واجهة المرحلة 1 (org.jeMemo، معطّل افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.128 ضابط تاريخ القيد
 
 export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctIntent, pulse, shellNav }) {
   // v56.92: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + «القيود اليدوية» بالواجهة الجديدة (قسم jm)؛ وإلا كما كان حرفيًا
@@ -1215,6 +1216,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     { actionType: patch === null ? 'delete' : 'update', targetType: 'journal_entry', targetId: t.id, need: 'post', title: patch === null ? 'حذف قيدًا دوريًا' : 'عدّل قيدًا دوريًا', details: t.title }); };
   const saveJm = async () => {
     if (periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
+    { const me0 = today().slice(0, 7); if (sodOn(org, 'jeFuture') && String(jm.date || today()).slice(0, 7) > me0) return say('تاريخ القيد بعد نهاية الشهر الحالي — الضابط مفعّل من صيانة النظام', 'no'); }   // v56.128 (قرار المالك)
     if (jm.recur && jm.recurEnd && jm.recurEnd < (jm.date || today())) return say('تاريخ انتهاء التكرار قبل تاريخ القيد', 'no');
     if (!jmOk) return say('القيد غير مكتمل — اختر الحسابات وتأكد أن مجموع المدين يساوي الدائن', 'no');
     { const bad = jmCcBad(jm); if (bad) return say('مركز تكلفة السطر ' + bad + ' غير معرّف — اختر فرعًا أو المركز الرئيسي', 'no'); }   // v56.98 (§5.1): لا يُحفظ مركز غير معرّف من النموذج
@@ -1230,7 +1232,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           return { code: l.code, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, ...(l.projectId && l.projectId !== jm.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(lb ? { branchId: lb } : {}) }; })
     };
     const tpl = jm.recur ? { id: uid('jr'), title: rec.title, every: jm.recurEvery || 'm', day: Number(rec.date.slice(8, 10)), next: recurNext(rec.date, jm.recurEvery || 'm', Number(rec.date.slice(8, 10))),
-      ...(jm.recurEnd ? { end: jm.recurEnd } : {}), active: true, lines: rec.lines, ...(rec.branchId ? { branchId: rec.branchId } : {}), ...(rec.projectId ? { projectId: rec.projectId } : {}), by: me?.name || '', at: nowISO() } : null;
+      ...(jm.recurEnd ? { end: jm.recurEnd } : {}), active: true, lines: rec.lines, ...(rec.branchId ? { branchId: rec.branchId } : {}), ...(rec.projectId ? { projectId: rec.projectId } : {}), by: me?.name || '', byId: me?.id || '', at: nowISO() } : null;   // v56.128: byId لفصل المهام في القيود المولّدة
     if (tpl) rec.recurId = tpl.id;
     if (jm.editOf) {
       const orig = (ops.journalManual || []).find(x => x.id === jm.editOf);

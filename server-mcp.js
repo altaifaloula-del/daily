@@ -382,7 +382,9 @@ export function mountMcp(app, { audit = null, refs = null, express, requireMembe
     return (r.j.documents || []).map(d => { const f = decodeFields(d.fields); let payload = null, summary = null; try { payload = JSON.parse(f.payload || 'null'); summary = JSON.parse(f.summary || 'null'); } catch { }
       return { id: d.name.split('/').pop(), kind: f.kind, status: f.status, title: f.title || '', reason: f.reason || '', by: f.by || '', link: f.link || '', createdAt: f.createdAt || '', decidedAt: f.decidedAt || '', decidedBy: f.decidedBy || '', note: f.note || '', payload, summary }; })
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))); };
-  const listProposals = async (t, status) => ({ proposals: (await propList(t)).filter(p => !status || p.status === status).slice(0, 100).map(({ payload, ...p }) => p) });
+  // v56.128 (S-04): رابط مقيّد بفروع يرى المقترحات التي أُنشئت عبره هو وحده (link = أول 12 من بصمته) — لا مقترحات المركز أو فروع خارج نطاقه؛ الرابط غير المقيّد كما كان
+  const listProposals = async (t, status, v = null) => { const own = v && (v.scope || []).length ? String(v.h || '').slice(0, 12) : '';
+    return { proposals: (await propList(t)).filter(p => (!own || p.link === own) && (!status || p.status === status)).slice(0, 100).map(({ payload, ...p }) => p) }; };
   const storeProposal = async (v, P) => {
     const L = await propList(v.t); if (L.filter(p => p.status === 'pending').length >= MAX_PENDING) throw new Error('يوجد ' + MAX_PENDING + ' مقترحًا بانتظار الاعتماد — اطلب من المستخدم مراجعتها أولًا');
     const body = JSON.stringify(P.payload); if (body.length > 900000) throw new Error('المقترح كبير جدًا — قسّمه');
@@ -507,7 +509,7 @@ export function mountMcp(app, { audit = null, refs = null, express, requireMembe
     const call0 = async (name, args) => { touch(v); const sc = v.scope || [];
       log.log('mcp:', v.t.id, v.email, name);
       if (name === 'search_references') { if (!refs) throw new Error('مكتبة المراجع غير متاحة'); const hits = await refs.search(v.t, args); return { hits, count: hits.length, note: hits.length ? 'مقتطفات حرفية — استشهد بالعنوان والصفحة' : 'لا نتائج في المراجع المرفوعة — لا تستشهد بمراجع غير موجودة' }; }
-      if (name === 'list_proposals') return listProposals(v.t, args.status);
+      if (name === 'list_proposals') return listProposals(v.t, args.status, v);
       if (isolate) return WRITE_NAMES.has(name) ? storeProposal(v, await inWorker(v.t, 'propose', name, args, sc)) : inWorker(v.t, 'run', name, args, sc);
       if (!D) D = mcpScope(await loadData(v.t), sc); const En = await loadEngine();
       if (WRITE_NAMES.has(name)) return storeProposal(v, proposeTool(En, D, name, args));

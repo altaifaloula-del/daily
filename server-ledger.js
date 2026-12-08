@@ -45,6 +45,20 @@ export function ledgerValidate(item) {
   return { rec: { date: r.date, src: r.src, title: r.title || '', lines: r.lines, drH: dr, crH: cr, digest, ver, ...(r.reversalOf ? { reversalOf: r.reversalOf } : {}), ...(r.br != null ? { br: r.br } : {}) } };
 }
 
+/** v56.128 (S-03): هل العكس مرآة الأصل؟ — السطور نفسها بالترتيب نفسه (الحساب والفرع)، والمدين والدائن متبادلان، وفرع القيد br نفسه.
+ *  دالة نقية: orig = حقول الأصل المخزّن (lines نص JSON، br اختياري)، rec = السجل الذي سيُكتب (من ledgerValidate). */
+export function ledgerIsMirror(orig, rec) {
+  let O, L; try { O = JSON.parse(String((orig && orig.lines) || '')); L = JSON.parse(String((rec && rec.lines) || '')); } catch { return false; }
+  if (!Array.isArray(O) || !Array.isArray(L) || O.length !== L.length || !O.length) return false;
+  for (let i = 0; i < O.length; i++) {
+    const o = O[i], l = L[i];
+    if (!Array.isArray(o) || !Array.isArray(l) || o.length !== 4 || l.length !== 4) return false;
+    if (o[0] !== l[0] || o[3] !== l[3] || o[1] !== l[2] || o[2] !== l[1]) return false;
+  }
+  const ob = orig.br == null ? null : String(orig.br), rb = rec.br == null ? null : String(rec.br);
+  return ob === rb;
+}
+
 /** هل يُسمح بتاريخ القيد؟ دالة نقية */
 export function ledgerPeriodOk(date, { lockedTo = '0000-00-00', legacy = false, admin = false, migOpen = false } = {}) {
   if (date > lockedTo) return true;
@@ -90,11 +104,18 @@ export function mountLedger(app, { express, requireMember, rateLimit, T, cv = 0,
     for (let attempt = 0; attempt < 4; attempt++) {
       const { transaction: tx } = await call(t, '/documents:beginTransaction', { options: { readWrite: {} } });
       const [ex, sq, og] = await Promise.all([getDoc(t, 'fin_ledger/' + key, tx), getDoc(t, 'fin_ledger_meta/seq_' + y, tx), reverseId ? getDoc(t, 'fin_ledger/' + reverseId, tx) : null]);
-      if (ex) { await call(t, '/documents:rollback', { transaction: tx }).catch(() => {}); return { key, skip: 'exists' }; }
+      if (ex) {
+        await call(t, '/documents:rollback', { transaction: tx }).catch(() => {});
+        // v56.128 (S-03): مفتاح موجود ببصمة مختلفة ليس تكرارًا آمنًا — محتوى آخر بالمفتاح نفسه ⇒ خطأ لا «موجود»
+        if (String(fieldsOf(ex).digest || '') !== rec.digest) return { key, err: 'المفتاح مستعمل لقيد بمحتوى مختلف — لم يُرحَّل', code: 'digest-mismatch' };
+        return { key, skip: 'exists' };
+      }
       if (reverseId) {
         const o = fieldsOf(og);
         if (!og || o.status !== 'posted') { await call(t, '/documents:rollback', { transaction: tx }).catch(() => {}); return { key, err: 'الأصل غير موجود أو ليس مرحّلًا' }; }
         if (!(String(o.date) > ctx.lockedTo)) { await call(t, '/documents:rollback', { transaction: tx }).catch(() => {}); return { key, err: 'لا عكس لقيد في فترة مقفلة (قرار المالك)' }; }
+        // v56.128 (S-03): العكس يجب أن يكون مرآة الأصل المخزّن (المدين والدائن متبادلان) — وإلا يُرفض ولا يُعلَّم الأصل «معكوسًا»
+        if (!ledgerIsMirror(o, rec)) { await call(t, '/documents:rollback', { transaction: tx }).catch(() => {}); return { key, err: 'العكس لا يطابق سطور الأصل معكوسة', code: 'not-mirror' }; }
       }
       const n = (Number(fieldsOf(sq).n) || 0) + 1, no = 'JV-' + y + '-' + String(n).padStart(6, '0');
       const F = { no: S(no), year: I(y), seq: I(n), date: S(rec.date), src: S(rec.src), title: S(rec.title), lines: S(rec.lines), drH: I(rec.drH), crH: I(rec.crH),

@@ -5,6 +5,7 @@
  * • (v56.59) ولا يُمس حساب أي بريد في platform/admins (مدير المنصة) — قراءة متعذّرة ⇒ رفض (فشل مغلق).
  * • يعمل بحساب خدمة المنشأة (الرئيسية: FIREBASE_SERVICE_ACCOUNT على الخادم) — كلمة السر لا تُسجَّل ولا تُخزَّن ولا تعود في الرد.
  */
+import crypto from 'node:crypto';
 import { saTokenSource } from './server-billing.js';
 import { providerConfig } from './server-provider.js';
 
@@ -27,7 +28,18 @@ export function validatePassword(p) {
   return '';
 }
 
-export function mountUserAdmin(app, { express, requireMember, rateLimit, T, fetchImpl = fetch, log = console, env = process.env }) {
+/** v56.128 (L4): مستند سجل التدقيق (audit_log) لتعيين كلمة السر — بشكل auditFields في firestore.rules نفسه (حساب الخدمة يتجاوز القواعد،
+ *  لكن الشكل يُلتزم به كي يقرأه التطبيق كبقية السجل): email/role للفاعل، targetId بريد الهدف، at وقت الخادم (تحويل REQUEST_TIME)، وcv.
+ *  لا كلمة سر ولا أي جزء منها. دالة نقية تعيد حقول Firestore REST. */
+export function passwordAuditFields({ actorEmail, actorRole, target, created, enable, cv = 0 }) {
+  const S = (v) => ({ stringValue: String(v) });
+  const title = (created ? 'أنشأ حساب دخول بكلمة سر لـ ' : 'عيّن كلمة سر حساب الدخول لـ ') + target;
+  return { email: S(String(actorEmail || '').toLowerCase().slice(0, 120)), role: S(String(actorRole || '').slice(0, 40)), title: S(title.slice(0, 200)), cv: { integerValue: String(Math.max(0, Math.floor(Number(cv) || 0))) },
+    actionType: S(created ? 'create' : 'update'), targetType: S('user_account'), targetId: S(String(target).slice(0, 300)),
+    details: S(('إدارة حسابات الدخول · عبر الخادم' + (enable ? ' · مع تفعيل الحساب' : '')).slice(0, 1000)) };
+}
+
+export function mountUserAdmin(app, { express, requireMember, rateLimit, T, fetchImpl = fetch, log = console, env = process.env, cv = 0 }) {
   const providerAdmins = providerConfig(env).admins;   // v56.59: مدراء لوحة مزوّد المنصة (MQ_PROVIDER_ADMINS) محميون كذلك
   const json = express.json({ limit: '4kb' });
   const lim = rateLimit({ windowMs: 10 * 60 * 1000, max: 30 });
@@ -60,6 +72,12 @@ export function mountUserAdmin(app, { express, requireMember, rateLimit, T, fetc
     const vals = f.emails.arrayValue.values || [];
     return vals.some(v => String((v && v.stringValue) || '').trim().toLowerCase() === email);
   };
+  const writeAudit = async (t, fields) => {
+    const root = 'projects/' + (t.dataProject || t.projectId) + '/databases/(default)/documents';
+    const r = await fetchImpl('https://firestore.googleapis.com/v1/' + root + ':commit', { method: 'POST', headers: { authorization: 'Bearer ' + await tokenForFs(t), 'content-type': 'application/json' },
+      body: JSON.stringify({ writes: [{ update: { name: root + '/audit_log/' + crypto.randomBytes(15).toString('base64url'), fields }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }] }) });
+    if (!r.ok) throw new Error('audit_log ' + r.status);
+  };
   const fsTokens = new Map();
   const tokenForFs = (t) => { if (!fsTokens.has(t.id)) fsTokens.set(t.id, saTokenSource(t.sa, { fetchImpl })); return fsTokens.get(t.id)(); };
 
@@ -90,8 +108,13 @@ export function mountUserAdmin(app, { express, requireMember, rateLimit, T, fetc
     const g = await gate(req, res); if (!g) return;
     const pw = String((req.body && req.body.password) || ''); const bad = validatePassword(pw);
     if (bad) return res.status(400).json({ error: bad });
+    let u;
+    try { const j = await call(g.t, '/accounts:lookup', { email: [g.email] }); u = (j.users || [])[0]; }
+    catch (e) { log.error('users/password', g.t.id, e.message); return res.status(502).json({ error: 'تعذّر تعيين كلمة السر (' + e.message + ')' }); }
+    // v56.128 (L4): سجل التدقيق قبل التغيير (فشل مغلق) — لا تعيين كلمة سر بلا أثر في audit_log: من عيّن، لمن، ومتى
+    try { await writeAudit(g.t, passwordAuditFields({ actorEmail: req.user.email, actorRole: req.user.role, target: g.email, created: !u, enable: !!req.body.enable, cv })); }
+    catch (e) { log.error('users/password audit', g.t.id, e.message); return res.status(502).json({ error: 'تعذّر تسجيل العملية في سجل التدقيق — لم تُغيَّر كلمة السر' }); }
     try {
-      const j = await call(g.t, '/accounts:lookup', { email: [g.email] }); const u = (j.users || [])[0];
       if (u) await call(g.t, '/accounts:update', { localId: u.localId, password: pw, ...(req.body.enable ? { disableUser: false } : {}) });
       else await call(g.t, '/accounts', { email: g.email, password: pw });   // حساب مفقود من خدمة الدخول ⇒ يُنشأ بالبريد نفسه
       log.log('users/password', g.t.id, 'by', req.user.email, u ? 'updated' : 'created');   // بلا كلمة السر
