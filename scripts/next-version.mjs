@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// الرقم التالي المتاح للإصدار: أعلى رقم في origin/main (APP_VER) وفي الفرع الحالي وفي docs/VERSION_LEDGER.md، زائد واحد.
-// قراءة فقط — لا يكتب شيئًا. شغّل `git fetch origin main` قبله.
+// الرقم التالي المتاح للإصدار: أعلى رقم في origin/main وفي كل فرع مجلوب من origin (APP_VER وسجل الحجز) وفي الفرع الحالي، زائد واحد.
+// قراءة فقط — لا يكتب شيئًا. شغّل قبله: git fetch origin '+refs/heads/*:refs/remotes/origin/*'
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 const nums = [];
@@ -8,5 +8,13 @@ const grab = (txt) => { for (const m of String(txt || '').matchAll(/v56\.(\d+)/g
 try { const s = execSync('git show origin/main:App.jsx', { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).toString(); const m = s.match(/const APP_VER = 'v56\.(\d+)'/); if (m) nums.push(+m[1]); } catch { console.error('تنبيه: تعذّر قراءة origin/main — شغّل git fetch origin main'); }
 try { const m = fs.readFileSync('App.jsx', 'utf8').match(/const APP_VER = 'v56\.(\d+)'/); if (m) nums.push(+m[1]); } catch { }
 try { fs.readFileSync('docs/VERSION_LEDGER.md', 'utf8').split('\n').filter(l => /^\| v56\.\d+ \|/.test(l)).forEach(grab); } catch { }
+// v56.134: الفروع المفتوحة على GitHub (جلسات متوازية لم تُدمج بعد) — رقمها في App.jsx وسجل الحجز فيها
+try {
+  const refs = execSync("git for-each-ref --format=%(refname:short) refs/remotes/origin/", { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n').filter(Boolean);
+  for (const r of refs) {
+    try { const m = execSync('git show ' + r + ':App.jsx', { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).toString().match(/const APP_VER = 'v56\.(\d+)'/); if (m) nums.push(+m[1]); } catch { }
+    try { execSync('git show ' + r + ':docs/VERSION_LEDGER.md', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n').filter(l => /^\| v56\.\d+ \|/.test(l)).forEach(grab); } catch { }
+  }
+} catch { }
 const next = Math.max(0, ...nums) + 1;
 console.log('v56.' + next);
