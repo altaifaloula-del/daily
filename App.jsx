@@ -5005,6 +5005,19 @@ function cfParts(e, acc, isCash) {
   const fin = r2(Math.sign(delta) * Math.min(Math.abs(ln), Math.abs(delta))), rest = r2(delta - fin);
   return [{ cls: 'fin', amt: fin, loan: true }, ...(Math.abs(rest) > 0.004 ? [{ cls: legacy(non.filter(l => !acctLoan(acc[l.code]))), amt: rest }] : [])];
 }
+/** v56.137 — مطابقة الالتزامات الناتجة عن التمويل (IFRS for SMEs الطبعة الثالثة، القسم 7، من 1/1/2027): لكل حساب قرض
+    افتتاحي + متحصلات نقدية − سداد نقدي + تغيرات غير نقدية = ختامي. تحتاج الدليل المتقدم (النوع الفرعي). */
+function finLiabRecon(A, from, to) {
+  const r2 = (n) => Math.round(n * 100) / 100, acc = {}; A.accounts.forEach(a => { acc[a.code] = a; }); const isCash = (c) => !!(acc[c] || {}).cash, R = {};
+  A.accounts.filter(acctLoan).forEach(a => { R[a.code] = { code: a.code, name: a.name, open: 0, inn: 0, out: 0, non: 0, close: 0 }; });
+  A.entries.forEach(e => { const d = String(e.date || ''); if (to && d > to) return; const ls = e.lines.filter(l => R[l.code]); if (!ls.length) return;
+    const tot = ls.reduce((t, l) => t + l.credit - l.debit, 0), fin = cfParts(e, acc, isCash).filter(p => p.loan).reduce((t, p) => t + p.amt, 0);
+    ls.forEach(l => { const o = R[l.code], amt = l.credit - l.debit; if (from && d < from) { o.open += amt; return; }
+      const c = e.src === 'قيد افتتاحي' || !tot ? 0 : amt * fin / tot; if (c >= 0) o.inn += c; else o.out += c; o.non += amt - c; }); });
+  const rows = Object.values(R).map(o => ({ ...o, open: r2(o.open), inn: r2(o.inn), out: r2(o.out), non: r2(o.non), close: r2(o.open + o.inn + o.out + o.non) })).filter(o => o.open || o.inn || o.out || o.non);
+  return { rows, total: ['open', 'inn', 'out', 'non', 'close'].reduce((t, k) => ({ ...t, [k]: r2(rows.reduce((s, o) => s + o[k], 0)) }), {}) };
+}
+export { finLiabRecon };
 /** حسابات الرقابة: يحرّكها سجلها الفرعي (موردون، عملاء، مخزون) — القيد اليدوي عليها استثناء لمسؤول النظام */
 const coaCtlCodes = (org) => new Set(['2101', '1380', '1601', '1609', '2105', ...((org && org.warehouses) || []).map(w => w && w.accCode).filter(Boolean).map(String)]);
 export { COA_SUBS, coaSubsOf, coaV2On, coaDefSub, cfParts, coaCtlCodes };
@@ -5146,7 +5159,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.136';
+const APP_VER = 'v56.137';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

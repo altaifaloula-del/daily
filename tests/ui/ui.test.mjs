@@ -3479,6 +3479,17 @@ test('v56.136 الدليل المتقدم: مطفأ افتراضيًا، الم�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.137 الزكاة 1445هـ: تنبيه على الحاسبة القديمة، تفعيل، طلب الفترة، ثم النسبة الميلادية والوعاء', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/zakat');
+  assert.match(await p.locator('[data-zknotice]').innerText(), /لا تطبّق لائحة 1445هـ/);
+  await p.click('button:has-text("استخدام حاسبة 1445هـ")'); await p.waitForTimeout(300);
+  const has = async () => /2\.5777%/.test(await p.locator('[data-zk1445]').innerText());
+  await p.locator('[data-zk1445] input[type="date"]').nth(0).fill('2025-01-01'); await p.locator('[data-zk1445] input[type="date"]').nth(1).fill('2025-12-31'); await p.waitForTimeout(300);
+  assert.equal(await has(), true); assert.match(await p.locator('[data-zk1445]').innerText(), /365 يومًا/);
+  await p.click('button:has-text("العودة إلى الحاسبة السابقة")'); await p.waitForTimeout(300); assert.equal(await p.locator('[data-zk1445]').count(), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

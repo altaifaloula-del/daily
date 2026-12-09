@@ -24,7 +24,8 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
-import { coaV2On, cfParts, coaCtlCodes } from '../../App.jsx';
+import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
+import { Zakat1445, ZakatNotice } from './Zakat1445.jsx';   // v56.137 لائحة 1445هـ (org.zakatV2.on، معطّلة افتراضيًا)
 import { CoaReview, CoaTree } from './CoaPlus.jsx';   // v56.136 الدليل المتقدم (org.coaV2.on، معطّل افتراضيًا)
 import { braAssignedCodes, coaUpsert, acctRefs } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
@@ -2228,6 +2229,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         </div>
       )}
 
+      {view === 'cf' && coaV2On(org) && !bf && (() => { const F = finLiabRecon(A, from, to); if (!F.rows.length) return null;   /* v56.137 (القسم 7) */
+        const c = (n) => <td className="num" style={{ textAlign: 'end' }}>{fmtBal(n)}</td>;
+        return <div className="card" data-finliab><div className="card-t">مطابقة الالتزامات الناتجة عن التمويل</div><div className="tw"><table className="tb"><thead><tr><th>الحساب</th>{['أول المدة', 'متحصلات نقدية', 'سداد نقدي', 'تغيرات غير نقدية', 'آخر المدة'].map(h => <th key={h} style={{ textAlign: 'end' }}>{h}</th>)}</tr></thead>
+          <tbody>{F.rows.map(o => <tr key={o.code}><td>{o.code} · {o.name}</td>{c(o.open)}{c(o.inn)}{c(o.out)}{c(o.non)}{c(o.close)}</tr>)}<tr style={{ fontWeight: 800 }}><td>الإجمالي</td>{c(F.total.open)}{c(F.total.inn)}{c(F.total.out)}{c(F.total.non)}{c(F.total.close)}</tr></tbody></table></div></div>; })()}
       {view === 'cf' && (() => {
         const Section = (cls, title, sub) => (
           <React.Fragment>
@@ -3725,7 +3730,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       {view === 'vatreg' && <VatRegisters org={org} ops={ops} say={say} />}
       {view === 'suprep' && <SupplierPurchReport org={org} ops={ops} say={say} />}
       {view === 'unbilled' && <Suppliers org={org} ops={ops} me={me} myBranches={org.branches || []} commit={commit} commitOrg={commitOrg} say={say} billOnly />}
-      {view === 'zakat' && (() => {
+      {view === 'zakat' && org.zakatV2 && org.zakatV2.on && <Zakat1445 org={org} me={me} commitOrg={commitOrg} say={say} periodBar={pbMoved ? null : periodBar} from={from} to={to}
+        fig={{ equity: bsY.eqT, profit: Math.round((sum(A.accounts.filter(a => a.kind === 'rev'), a => balOf(a, fsAgg)) - sum(A.accounts.filter(a => a.kind === 'exp'), a => balOf(a, fsAgg))) * 100) / 100, ncl: bsY.nclT, cl: bsY.clT, ca: bsY.caT, nca: bsY.ncaT }} />}
+      {view === 'zakat' && !(org.zakatV2 && org.zakatV2.on) && <ZakatNotice org={org} me={me} commitOrg={commitOrg} say={say} />}
+      {view === 'zakat' && !(org.zakatV2 && org.zakatV2.on) && (() => {
         const num = (s) => Number(String(s).replace(/[^\d.-]/g, '')) || 0;
         const capital = r2(accByCode['3101'] ? accByCode['3101'].balance : 0);
         const retained = r2(accByCode['3201'] ? accByCode['3201'].balance : 0);
