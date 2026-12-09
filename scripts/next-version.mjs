@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // الرقم التالي المتاح للإصدار: أعلى رقم في origin/main وفي كل فرع مجلوب من origin (APP_VER وسجل الحجز) وفي الفرع الحالي، زائد واحد.
-// قراءة فقط — لا يكتب شيئًا. شغّل قبله: git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+// لا يكتب في المستودع (يجلب الفروع فقط). للحجز الفعلي: node scripts/reserve-version.mjs "موضوع العمل"
 import { execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+// قرار المالك 2026-12-10: الجلب جزء من الأداة — كان الاعتماد على تذكّر الجلب سبب تصادمات 2026-12-09 (جُلب main وحده)
+try { execFileSync('git', ['fetch', '-q', 'origin', '+refs/heads/*:refs/remotes/origin/*'], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 60000 }); } catch (e) { console.error('تنبيه: تعذّر جلب الفروع — الرقم قد لا يرى حجوزات الجلسات الأخرى: ' + ((e && e.message) || e).split('\n')[0]); }
 const nums = [];
 const grab = (txt) => { for (const m of String(txt || '').matchAll(/v56\.(\d+)/g)) nums.push(+m[1]); };
 try { const s = execSync('git show origin/main:App.jsx', { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).toString(); const m = s.match(/const APP_VER = 'v56\.(\d+)'/); if (m) nums.push(+m[1]); } catch { console.error('تنبيه: تعذّر قراءة origin/main — شغّل git fetch origin main'); }
