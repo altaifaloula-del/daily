@@ -2158,7 +2158,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{pbMoved ? null : periodBar}<button className="btn sm" onClick={printTB}><Printer size={13} />طباعة</button>
               <label className="row" style={{ gap: 6, minHeight: 44, fontSize: 12.5 }}><input type="checkbox" checked={tbWide} onChange={e => setTbWide(e.target.checked)} aria-label="العرض الموسّع" />العرض الموسّع</label></div>
           </div>
-          {tbWide && <TbPlus A={A} LE={LE} from={from} to={to} lnOk={tbLnOk3} plFromOf={tbPlOf} />}
+          {tbWide && <TbPlus A={A} LE={LE} from={from} to={to} lnOk={tbLnOk3} plFromOf={tbPlOf} jm={ops.journalManual} />}
           <div className="tw" style={tbWide ? { display: 'none' } : undefined}>
             <table className="tb">
               <thead><tr><th>الرمز</th><th>الحساب</th>{from && <th style={{ textAlign: 'end' }}>رصيد أول المدة</th>}<th style={{ textAlign: 'end' }}>مدين الفترة</th><th style={{ textAlign: 'end' }}>دائن الفترة</th><th style={{ textAlign: 'end' }}>{from ? 'رصيد آخر المدة' : 'الرصيد'}</th></tr></thead>

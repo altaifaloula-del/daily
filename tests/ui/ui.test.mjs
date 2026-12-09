@@ -3625,6 +3625,22 @@ test('v56.147 الميزان الموسّع: معطّل افتراضيًا، و�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.148 الميزان مع غير المرحّل (معاينة) وأستاذ كل الحسابات في ملف واحد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Accounting/admin/tb');
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'pend148', date: '2026-06-10', title: 'قيد معلّق للمعاينة', status: 'pending', lines: [{ code: '5199', debit: 333, credit: 0 }, { code: '1201', debit: 0, credit: 333 }] }] }))); await p.waitForTimeout(300);
+  const d = p.locator('input[type="date"]:visible'); await d.nth(0).fill('2026-01-01'); await d.nth(1).fill('2026-12-31'); await p.waitForTimeout(300);
+  await p.check('[aria-label="العرض الموسّع"]'); await p.waitForTimeout(200); const t0 = await p.locator('[data-tbplus]').innerText(); assert.equal(await p.locator('[data-tbpend]').count(), 0);
+  await p.check('[aria-label="مع غير المرحّل"]'); await p.waitForTimeout(300);
+  assert.match(await p.locator('[data-tbpend]').innerText(), /معاينة وليست دفاتر.*1 قيدًا.*333/s); assert.match(await p.locator('[data-tbplus-ok]').innerText(), /متوازنة/);
+  const t1 = await p.locator('[data-tbplus]').innerText(); assert.notEqual(t0, t1); assert.match(t1, /333\.00 م/);
+  if (process.env.SHOT148) await p.locator('[data-tbplus]').screenshot({ path: process.env.SHOT148 });
+  assert.deepEqual(errs, []); await ctx.close();
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Accounting/admin/actmv');
+    const [dx] = await Promise.all([p.waitForEvent('download'), p.click('[data-glbook]')]);
+    const fs = await import('node:fs'); const buf = fs.readFileSync(await dx.path()); assert.equal(buf.slice(0, 2).toString(), 'PK', 'ملف xlsx'); assert.ok(buf.length > 2000, 'ملف غير فارغ');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

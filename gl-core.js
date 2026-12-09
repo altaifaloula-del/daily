@@ -25,3 +25,24 @@ export function tbGroups(rows, subOf) {
     R.forEach(r => { const s = subOf(r); (g[s] = g[s] || []).push(r); });
     return { kind, tot: tbSum(R), groups: Object.entries(g).map(([sub, rs]) => ({ sub, rows: rs, tot: tbSum(rs) })) }; }).filter(Boolean);
 }
+
+/* v56.148 (GL-07) — القيود اليدوية «بانتظار الاعتماد» بصيغة قيود المحرك، للمعاينة فقط (لا تدخل الدفاتر) */
+export function jePendEnts(journalManual) {
+  return (journalManual || []).filter(j => j && j.status === 'pending' && Array.isArray(j.lines)).map(j => ({ id: 'pend:' + j.id, date: String(j.date || '').slice(0, 10), title: j.title || 'قيد يدوي', pending: true,
+    ...(j.branchId ? { branchId: j.branchId } : {}), lines: j.lines.filter(l => l && l.code).map(l => ({ code: String(l.code), debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, ...(l.branchId ? { branchId: String(l.branchId) } : {}) })) }));
+}
+/** أثر غير المرحّل على رصيد كل حساب حتى to (مدين − دائن) */
+export function tbPendNet(pend, { to = '', lnOk = () => true, kindOf = () => '' } = {}) {
+  const m = {}; (pend || []).forEach(e => { if (to && e.date > to) return; e.lines.forEach(l => { if (!lnOk(e, l, kindOf(l.code))) return; m[l.code] = r2((m[l.code] || 0) + l.debit - l.credit); }); }); return m;
+}
+
+/* v56.148 (GL-06) — أستاذ عدة حسابات في ورقة واحدة: لكل حساب رأس، ورصيد أول المدة، والسطور برصيد جارٍ، والإجمالي.
+   ledgerOf(code) يعيد ناتج glLedger { acc, open, rows, debit, credit, close } */
+export function glBook(codes, ledgerOf, { desc = (r) => r.title || '', brName = (id) => id || '' } = {}) {
+  const head = ['التاريخ', 'رقم القيد', 'البيان', 'المصدر', 'الفرع', 'مدين', 'دائن', 'الرصيد'], rows = [head]; let n = 0, D = 0, C = 0;
+  (codes || []).forEach(c => { const L = ledgerOf(c); if (!L || (!L.rows.length && !L.open)) return; n++; D += L.debit; C += L.credit;
+    rows.push([L.acc.code + ' — ' + L.acc.name, '', '', '', '', '', '', ''], ['', '', 'رصيد أول المدة', '', '', '', '', L.open]);
+    L.rows.forEach(r => rows.push([r.date, (r.no || r.id) + (r.fix ? ' · ' + r.fix : ''), desc(r), r.src || '', brName(r.branchId), r.debit, r.credit, r.bal]));
+    rows.push(['', '', 'إجمالي ' + L.acc.code, '', '', L.debit, L.credit, L.close], ['', '', '', '', '', '', '', '']); });
+  return { rows, n, debit: r2(D), credit: r2(C) };
+}
