@@ -34,6 +34,7 @@ import { TbPlus } from './TbPlus.jsx';   // v56.147 العرض الموسّع ل
 import { brOn, brLive, brContext, brMatch, brStale, brOpenGap, brSaveErr, brSame, brStatus, BR_ST, brMonth, brChqHint } from '../../bank-core.js';   // v56.149 التسوية البنكية المتقدمة
 import { fiRecDate } from '../../App.jsx';
 import { CHQ_ST } from '../../cheque-core.js';   // v56.150 (BK-08)
+import { vatLockOn, vatReturn, VAT_CORR_LIMIT } from '../../vat-core.js';   // v56.151 (TX-01..03)
 import { coaNewErr, coaReqState } from '../../coa-core.js';   // v56.139 (COA-08)
 import { CfPolicy, cfCompare } from './CfPolicy.jsx';
 import { cfPolicyOn, cfResolve, CF_STD, CF_CLS } from '../../cf-policy.js';   // v56.138 سياسة الفوائد المدفوعة (org.cfPolicy، معطّلة افتراضيًا)
@@ -533,8 +534,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       { n: '11', t: 'المشتريات المعفاة', ...Z, na: 1 },
       { n: '12', t: 'إجمالي المشتريات', a: r2x(F.p + F.rc), adj: F.pAdj, v: r2x(F.pV + F.pVAdj + F.rcIn), tot: 1 },   // v56.51: + الاحتساب العكسي القابل للاسترداد (صفر بلا احتساب عكسي)
       { n: '13', t: 'إجمالي ضريبة القيمة المضافة المستحقة عن الفترة', v: vatDue, tot: 1, only: 1 },
-      { n: '14', t: 'تصحيحات من الفترات السابقة (بحد ±5,000 ر.س)', v: 0, only: 1, na: 1 },
-      { n: '15', t: 'رصيد الضريبة المرحّل من الفترة/الفترات السابقة', v: 0, only: 1, na: 1 },
+      VR ? { n: '14', t: 'تصحيحات من الفترات السابقة (بحد ±5,000 ر.س)', v: VR.b14, only: 1 } : { n: '14', t: 'تصحيحات من الفترات السابقة (بحد ±5,000 ر.س)', v: 0, only: 1, na: 1 },
+      VR ? { n: '15', t: 'رصيد الضريبة المرحّل من الفترة/الفترات السابقة', v: VR.b15, only: 1 } : { n: '15', t: 'رصيد الضريبة المرحّل من الفترة/الفترات السابقة', v: 0, only: 1, na: 1 },
+      VR ? { n: '16', t: VR.b16 >= 0 ? 'صافي الضريبة المستحقة للسداد' : 'صافي رصيد دائن لصالح المنشأة', v: VR.b16, net: 1, only: 1 } :
       { n: '', t: vatDue >= 0 ? 'صافي الضريبة المستحقة للسداد' : 'صافي رصيد دائن لصالح المنشأة', v: vatDue, net: 1, only: 1 }
     ];
   };
@@ -543,13 +545,20 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   // قيد السداد: من 2302 إلى حساب نقدي. القيود تُخزَّن في journalManual بوسم vatClose/vatPay ولا تحمل أثرًا ضريبيًا فلا تغيّر الإقرار.
   const vatCloses = (ops.journalManual || []).filter(j => j.vatClose && vatCloseLive(ops.journalManual, j)).sort((a, b) => (b.vatClose.to || '').localeCompare(a.vatClose.to || ''));
   const vatPays = (ops.journalManual || []).filter(j => j.vatPay && j.status !== 'rejected');
+  /* v56.151 (TX-01..03، قرارات المالك): المتأخر في فترة مقفلة يدخل البند 14 لأول إقرار مفتوح، والرصيد الدائن يُرحَّل إلى البند 15 ما لم يُطلب استرداده */
+  const vatV2 = vatLockOn(org), vatRefunds = (org.vatRefunds || []);
+  const VR = vatV2 && from && to ? vatReturn(LE.filter(e => !e.closing), vatCloses, from, to, vatRefunds) : null;
+  const vrUsedBy = (id) => vatCloses.find(c => c.vatClose.carryUsed && c.vatClose.carryUsed[id]);
+  const vatRefundAsk = async (c) => { if (!canTax) return say('طلب الاسترداد لمسؤول النظام', 'no');
+    if (!window.confirm('تسجيل أن رصيد فترة ' + c.vatClose.from + ' ← ' + c.vatClose.to + ' (' + money(-c.vatClose.net) + ') طُلب استرداده من الهيئة؟\nلن يُرحَّل بعدها إلى الإقرارات التالية، ويُقيَّد الاسترداد عند استلامه بقيد يدوي (من البنك إلى 2302).')) return;
+    const ok = await commitOrg(d => ({ ...d, vatRefunds: [...new Set([...(d.vatRefunds || []), c.id])] }), { actionType: 'update', targetType: 'settings', targetId: 'vatRefunds', need: 'edit', title: 'سجّل طلب استرداد رصيد ضريبي', details: c.vatClose.from + ' ← ' + c.vatClose.to + ' · ' + money(-c.vatClose.net) }); if (ok) say('سُجّل طلب الاسترداد — لن يُرحَّل هذا الرصيد ✓'); };
   const vcPaid = (id) => r2x(sum(vatPays.filter(p => p.vatPay.closeId === id), p => p.vatPay.amount));
   const vcOverlap = (f, t) => vatCloses.find(c => !(t < c.vatClose.from || f > c.vatClose.to));
   const vcNextFrom = vatCloses.length ? (() => { const d = new Date(vatCloses[0].vatClose.to + 'T00:00:00'); d.setDate(d.getDate() + 1); return isoD(d); })() : '';
   const vcBlock = !taxOn ? 'الضريبة غير مفعّلة' : !(from && to) ? 'حدّد فترة الإقرار (من/إلى) أولًا — مثل «الربع الحالي»'
     : !canPost ? 'الإقفال صلاحية المحاسب/الإدارة المالية' : periodLocked(org, to) ? LOCK_MSG(to)
       : vcOverlap(from, to) ? 'الفترة تتداخل مع إقفال سابق: من ' + vcOverlap(from, to).vatClose.from + ' إلى ' + vcOverlap(from, to).vatClose.to
-        : (Math.abs(vsum.out) < 0.005 && Math.abs(vsum.inn) < 0.005) ? 'لا حركة ضريبية في الفترة' : '';
+        : (Math.abs(vsum.out) < 0.005 && Math.abs(vsum.inn) < 0.005 && !(VR && (Math.abs(VR.b14) > 0.004 || VR.b15 > 0.004))) ? 'لا حركة ضريبية في الفترة' : '';
   // أرصدة الحسابين حتى نهاية الفترة — بعد الإقفال يجب أن تساوي صفرًا لكل الفترات المقفلة (أي باقٍ = قيد مباشر على الحسابين خارج الإقرار)
   const balTo = (code, kind, t) => { let d = 0, c = 0; A.entries.forEach(e => { if (t && (e.date || '') > t) return; e.lines.forEach(l => { if (l.code === code) { d += l.debit; c += l.credit; } }); }); return r2x(kind === 'asset' ? d - c : c - d); };
   const vat2302 = balTo('2302', 'liab', '');
@@ -557,6 +566,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const vcResid = lastCloseTo ? { out: balTo('2301', 'liab', lastCloseTo), inn: balTo('1501', 'asset', lastCloseTo) } : null;
   const postVatClose = async () => {
     if (vcBlock) return say(vcBlock, 'no');
+    if (VR) return postVatCloseV2();
     const out = r2x(vsum.out), inn = r2x(vsum.inn), net = r2x(out - inn);
     const lines = [
       ...(out ? [{ code: '2301', debit: out > 0 ? out : 0, credit: out < 0 ? -out : 0 }] : []),
@@ -567,6 +577,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'vat-close', vatClose: { from, to, out, inn, net, rate: taxRate }, lines };
     const ok = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post', title: 'إقفال فترة ضريبية', details: from + ' ← ' + to + ' · مخرجات ' + money(out) + ' · مدخلات ' + money(inn) + ' · صافي ' + money(net) });
     if (ok) say('أُقفلت الفترة الضريبية ✓ — الصافي ' + money(Math.abs(net)) + (net >= 0 ? ' مستحق للهيئة في 2302' : ' رصيد دائن لصالحك') + (rec.status === 'pending' ? ' — بانتظار الاعتماد، لا يدخل الدفاتر قبله' : ''));
+  };
+  const postVatCloseV2 = async () => {   // v56.151: القيد يصفّر 2301/1501 للفترة وللتصحيحات، والصافي 16 هو المستحق أو الرصيد الدائن الجديد
+    if (VR.C.over && !window.confirm('تصحيحات الفترات السابقة ' + money(VR.b14) + ' تتجاوز ' + money(VAT_CORR_LIMIT) + ' — قد يلزم تعديل الإقرار السابق نفسه بدل إدراجها هنا (تحقق من تعليمات الهيئة).\n\nمتابعة الإقفال بإدراجها في البند 14؟')) return;
+    const rec = { id: uid('jm'), date: to, title: 'إقفال الفترة الضريبية ' + from + ' ← ' + to + (VR.b16 >= 0 ? ' — مستحق للهيئة' : ' — رصيد دائن مرحّل'),
+      opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'vat-close', vatClose: { from, to, rate: taxRate, ...VR.save }, lines: VR.lines };
+    const ok = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post', title: 'إقفال فترة ضريبية', details: from + ' ← ' + to + ' · 13: ' + money(VR.b13) + ' · 14: ' + money(VR.b14) + ' · 15: ' + money(VR.b15) + ' · 16: ' + money(VR.b16) });
+    if (ok) say('أُقفلت الفترة الضريبية ✓ — البند 16: ' + money(Math.abs(VR.b16)) + (VR.b16 >= 0 ? ' مستحق للهيئة' : ' رصيد دائن يُرحَّل') + (rec.status === 'pending' ? ' — بانتظار الاعتماد' : ''));
   };
   const cashAccts = A.accounts.filter(a => a.cash);
   const postVatPay = async () => {
@@ -3573,7 +3590,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <div className="grid g3">
               <Kpi label="ضريبة المخرجات (على مبيعاتك)" value={money(vsum.out)} sub={'من مبيعات صافية ' + money(vsum.netSales)} icon={TrendingUp} color="#4FB286" />
               <Kpi label="ضريبة المدخلات (على مشترياتك)" value={money(vsum.inn)} sub={'من مشتريات خاضعة صافية ' + money(vsum.netPurch)} icon={TrendingDown} color="#5B93C4" />
-              <Kpi label={vatDue >= 0 ? 'صافي المستحق للهيئة' : 'صافي رصيد لصالحك'} value={money(Math.abs(vatDue))} sub={from || to ? 'للفترة المحددة' : 'كامل المدة'} icon={Receipt} color="#E0A458" />
+              <Kpi label={(VR ? VR.b16 : vatDue) >= 0 ? 'صافي المستحق للهيئة' : 'صافي رصيد لصالحك'} value={money(Math.abs(VR ? VR.b16 : vatDue))} sub={VR ? 'البند 16 (بعد التصحيحات والمرحّل)' : from || to ? 'للفترة المحددة' : 'كامل المدة'} icon={Receipt} color="#E0A458" />
             </div>
             <div className="card vcl">
               <div className="card-h">
@@ -3582,9 +3599,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               </div>
               <div className="vcl-je">
                 <div className="vcl-jh">قيد الإقفال للفترة {from && to ? <b>من <span className="num">{from}</span> إلى <span className="num">{to}</span></b> : <i>— حدّد الفترة</i>}</div>
+                {VR && <div data-vr style={{ fontSize: 12.5, margin: '4px 0 8px' }}>
+                  {VR.C.list.length > 0 && <div className="note" data-vr-corr style={{ color: VR.C.over ? 'var(--rose)' : 'var(--amber)' }}>البند 14: قيود متأخرة بتاريخ فترات مقفلة تُدرج هنا ولا تغيّر الإقرار المقدَّم — {VR.C.list.map(x => x.from + ' ← ' + x.to + ': ' + money(x.net)).join('، ')}{VR.C.over ? ' · تتجاوز ' + money(VAT_CORR_LIMIT) + ': قد يلزم تعديل الإقرار السابق (تحقق من الهيئة)' : ''}</div>}
+                  {VR.K.list.length > 0 && <div className="note" data-vr-carry style={{ color: 'var(--mint)' }}>البند 15: رصيد دائن مرحّل {money(VR.b15)} من {VR.K.list.map(x => x.from + ' ← ' + x.to).join('، ')}</div>}
+                  <div>البند 13: <b className="num">{money(VR.b13)}</b> · 14: <b className="num">{money(VR.b14)}</b> · 15: <b className="num">{money(VR.b15)}</b> · 16: <b className="num" data-vr-16>{money(VR.b16)}</b></div></div>}
+                {VR ? VR.lines.map(l => <div key={l.code} className={'vcl-ln' + (l.credit ? ' cr' : '')}><span>{l.credit ? 'إلى' : 'من'} ح/ {l.code}</span>{l.debit ? <b className="num">{money(l.debit)}</b> : <b />}{l.credit ? <b className="num">{money(l.credit)}</b> : <b />}</div>) : <>
                 <div className="vcl-ln"><span>من ح/ 2301 ضريبة المخرجات</span><b className="num">{money(vsum.out)}</b><b /></div>
                 <div className="vcl-ln cr"><span>إلى ح/ 1501 ضريبة المدخلات</span><b /><b className="num">{money(vsum.inn)}</b></div>
-                <div className="vcl-ln cr"><span>إلى ح/ 2302 الضريبة المستحقة {vatDue < 0 ? '(مدين — رصيد مرحّل)' : ''}</span>{vatDue < 0 ? <b className="num">{money(-vatDue)}</b> : <b />}{vatDue >= 0 ? <b className="num">{money(vatDue)}</b> : <b />}</div>
+                <div className="vcl-ln cr"><span>إلى ح/ 2302 الضريبة المستحقة {vatDue < 0 ? '(مدين — رصيد مرحّل)' : ''}</span>{vatDue < 0 ? <b className="num">{money(-vatDue)}</b> : <b />}{vatDue >= 0 ? <b className="num">{money(vatDue)}</b> : <b />}</div></>}
               </div>
               <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                 <button className="btn pri" disabled={!!vcBlock} onClick={postVatClose}><Lock size={14} />إقفال الفترة وترحيل الصافي</button>
@@ -3597,7 +3619,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     <thead><tr><th>الفترة</th><th style={{ textAlign: 'end' }}>مخرجات</th><th style={{ textAlign: 'end' }}>مدخلات</th><th style={{ textAlign: 'end' }}>الصافي</th><th style={{ textAlign: 'end' }}>المسدد</th><th>الحالة</th><th /></tr></thead>
                     <tbody>
                       {vatCloses.map((c, i) => { const v = c.vatClose; const paid = vcPaid(c.id); const rem = r2x(v.net - paid);
-                        const st = v.net < 0 ? ['b-mint', 'رصيد دائن مرحّل'] : rem <= 0.004 ? ['b-mint', 'مسددة ✓'] : paid > 0 ? ['b-amber', 'مسددة جزئيًا'] : ['b-amber', 'بانتظار السداد'];
+                        const st = v.net < 0 ? (vatV2 && vatRefunds.includes(c.id) ? ['b-sky', 'طُلب استرداده'] : vatV2 && vrUsedBy(c.id) ? ['b-dim', 'رُحّل إلى ' + vrUsedBy(c.id).vatClose.from] : ['b-mint', 'رصيد دائن مرحّل']) : rem <= 0.004 ? ['b-mint', 'مسددة ✓'] : paid > 0 ? ['b-amber', 'مسددة جزئيًا'] : ['b-amber', 'بانتظار السداد'];
                         return (<tr key={c.id} className="is-line">
                           <td>من <span className="num">{v.from}</span> إلى <span className="num">{v.to}</span><div style={{ fontSize: 11, color: 'var(--faint)' }}>{c.by}</div></td>
                           <td className="is-amt"><span className="num">{fmtBal(v.out)}</span></td>
@@ -3607,7 +3629,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                           <td><span className={'badge ' + st[0]}>{st[1]}</span></td>
                           <td style={{ whiteSpace: 'nowrap' }}>
                             {canPost && v.net > 0 && rem > 0.004 && <button className="btn sm" onClick={() => setVpay({ closeId: c.id, amount: String(rem), date: today(), acc: (cashAccts.find(a => a.code === '1201') || cashAccts[0] || {}).code || '', ref: '' })}>تسجيل السداد</button>}
-                            {canPost && i === 0 && paid <= 0 && <button className="btn sm gh" onClick={() => undoVatClose(c)}>إلغاء الإقفال</button>}
+                            {canPost && i === 0 && paid <= 0 && <button className="btn sm gh" onClick={() => undoVatClose(c)}>إلغاء الإقفال</button>}{vatV2 && canTax && v.net < -0.004 && !vatRefunds.includes(c.id) && !vrUsedBy(c.id) && <button className="btn sm gh" data-vr-refund onClick={() => vatRefundAsk(c)}>طلبتُ استرداده</button>}
                           </td>
                         </tr>); })}
                     </tbody>
@@ -3626,7 +3648,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   <div style={{ fontSize: 11.5, color: 'var(--faint)' }}>القيد: من ح/ 2302 الضريبة المستحقة — إلى ح/ {vpay.acc || '…'}</div>
                 </div>); })()}
               {vcResid && (Math.abs(vcResid.out) > 0.009 || Math.abs(vcResid.inn) > 0.009) && (
-                <div className="vck-i bad" style={{ marginTop: 10 }}><span>✗</span>بعد آخر إقفال ({lastCloseTo}) بقي في 2301 رصيد {fmtBal(vcResid.out)} وفي 1501 رصيد {fmtBal(vcResid.inn)} حتى ذلك التاريخ — يعني وجود قيود مباشرة على الحسابين خارج الإقرار (مثل سداد قديم قُيّد على 2301). صحّحها بقيد يدوي إلى 2302.</div>)}
+                VR && Math.abs(vcResid.out - VR.C.out) < 0.01 && Math.abs(vcResid.inn - VR.C.inn) < 0.01 ? <div className="vck-i" data-vr-resid style={{ marginTop: 10 }}><span>ℹ</span>بقي بعد آخر إقفال ({lastCloseTo}) في 2301 {fmtBal(vcResid.out)} وفي 1501 {fmtBal(vcResid.inn)} — وهو أثر القيود المتأخرة نفسه في البند 14، ويُصفّى بإقفال هذه الفترة.</div> : <div className="vck-i bad" style={{ marginTop: 10 }}><span>✗</span>بعد آخر إقفال ({lastCloseTo}) بقي في 2301 رصيد {fmtBal(vcResid.out)} وفي 1501 رصيد {fmtBal(vcResid.inn)} حتى ذلك التاريخ — يعني وجود قيود مباشرة على الحسابين خارج الإقرار (مثل سداد قديم قُيّد على 2301). صحّحها بقيد يدوي إلى 2302.</div>)}
               {vcResid && Math.abs(vcResid.out) <= 0.009 && Math.abs(vcResid.inn) <= 0.009 && (
                 <div className="vck-i ok" style={{ marginTop: 10 }}><span>✓</span>حسابا المخرجات والمدخلات صفريان حتى آخر فترة مقفلة ({lastCloseTo}) — رصيدهما الحالي يخص الفترة الجارية فقط.</div>)}
             </div>

@@ -3671,6 +3671,30 @@ test('v56.149 التسوية البنكية المتقدمة: المعلّق ي�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.151 الإقرار المتقدم: المتأخر يدخل البند 14، والدائن يُرحَّل للبند 15، ولا يُصحَّح ولا يُرحَّل مرتين، وطلب الاسترداد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Accounting/admin/vat');
+  const inv = (id, date, net) => ({ id, supplierId: 's1', supplierName: 'مورد', amount: net * 1.15, vatAmt: net * 0.15, taxable: true, date, invoiceNo: id, branchId: 'b1', paidAmount: 0, lines: [] });
+  await p.evaluate((a) => { window.setOrg(o => ({ ...o, taxCfg: { enabled: true, rate: 15 }, vatLockV2: { on: true } })); window.setOps(o => ({ ...o, invoices: [...(o.invoices || []), a] })); }, inv('va', '2024-02-10', 1000));
+  await p.waitForTimeout(400); const d = p.locator('input[type="date"]:visible');
+  const per = async (f, t) => { await d.nth(0).fill(f); await d.nth(1).fill(t); await p.waitForTimeout(400); };
+  await per('2024-01-01', '2024-03-31'); assert.match(await p.locator('[data-vr-16]').innerText(), /150\.00/);
+  await p.click('button:has-text("إقفال الفترة وترحيل الصافي")'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.journalManual.filter(j => j.vatClose).map(j => [j.vatClose.net, j.vatClose.v])), [[-150, 2]]);
+  await p.evaluate((a) => window.setOps(o => ({ ...o, invoices: [...o.invoices, a] })), inv('late', '2024-03-20', 2000)); await p.waitForTimeout(300);
+  await per('2024-04-01', '2024-06-30');
+  assert.match(await p.locator('[data-vr-corr]').innerText(), /2024-01-01 ← 2024-03-31: -300\.00|2024-01-01 ← 2024-03-31: \(300\.00\)|300\.00/); assert.match(await p.locator('[data-vr-carry]').innerText(), /150\.00/);
+  assert.match(await p.locator('[data-vr-16]').innerText(), /450\.00/);
+  if (process.env.SHOT151) await p.locator('.card.vcl').screenshot({ path: process.env.SHOT151 });
+  await p.click('button:has-text("إقفال الفترة وترحيل الصافي")'); await p.waitForTimeout(400);
+  const cl = await p.evaluate(() => window.cur.journalManual.filter(j => j.vatClose).map(j => [j.vatClose.from, j.vatClose.net, j.vatClose.b14, j.vatClose.b15]).sort());
+  assert.deepEqual(cl, [['2024-01-01', -150, 0, 0], ['2024-04-01', -450, -300, 150]]);
+  assert.match(await p.locator('.card.vcl').innerText(), /رُحّل إلى 2024-04-01/);
+  await per('2024-07-01', '2024-09-30'); assert.match(await p.locator('[data-vr-16]').innerText(), /450\.00/); assert.equal(await p.locator('[data-vr-corr]').count(), 0, 'لا تصحيح مكرر');
+  await p.locator('[data-vr-refund]').first().click(); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => (window.curOrg.vatRefunds || []).length), 1); assert.equal(await p.locator('[data-vr-carry]').count(), 0, 'المطلوب استرداده لا يُرحَّل');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
