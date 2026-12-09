@@ -3526,6 +3526,29 @@ test('v56.139 طلب حساب: المحاسب يطلب ولا يكتب الدل�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.140 JE-01: سطر بمبلغ بلا حساب يعطّل التسجيل ويُسمّى، وبحسابه يُحفظ متوازنًا', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/jr');
+  await p.click('button:has-text("قيد يدوي / افتتاحي")'); await p.waitForTimeout(300); while (await p.locator('.jm-acc').count() < 3) await p.click('button:has-text("سطر إضافي")');
+  await p.locator('.jm-acc').nth(0).selectOption('5199'); await p.locator('.jm-d').nth(0).fill('100'); await p.locator('.jm-acc').nth(1).selectOption('1201'); await p.locator('.jm-c').nth(1).fill('60'); await p.locator('.jm-c').nth(2).fill('40');
+  const b = p.locator('button:has-text("تسجيل القيد")'); assert.equal(await b.isDisabled(), true); assert.match(await p.innerText('body'), /السطر 3: مبلغ بلا حساب/);
+  await p.locator('.jm-acc').nth(2).selectOption('1101'); assert.equal(await b.isDisabled(), false); await b.click(); await p.waitForTimeout(400); assert.match(await say(p), /سُجّل القيد/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.141 JE-05 وJE-08: الافتتاحي لا يتجاوز حسابات الرقابة للمحاسب، وتعديل قيد اعتُمد أثناء التعديل يُرفض', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/jr');
+  const L = [{ code: '5199', debit: 100, credit: 0 }, { code: '1201', debit: 0, credit: 100 }];
+  await p.evaluate((L) => { window.setOrg(g => ({ ...g, coaV2: { on: true, meta: {} } })); window.setOps(o => ({ ...o, journalManual: [{ id: 'race1', date: '2026-12-01', title: 'سباق', status: 'pending', by: 'منى', byId: 'u7', lines: L }] })); window.as('admin'); }, L); await p.waitForTimeout(400);
+  await p.locator('button:has-text("بانتظار")').first().click(); await p.waitForTimeout(300); await p.locator('[data-je-pending="race1"] button:has-text("تعديل")').click(); await p.waitForTimeout(400);
+  await p.locator('.jm-d').first().fill('90'); await p.locator('.jm-c').nth(1).fill('90'); await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: o.journalManual.map(j => j.id === 'race1' ? { ...j, status: 'posted' } : j) })));
+  await p.waitForTimeout(200); await p.click('button:has-text("تسجيل القيد")'); await p.waitForTimeout(400);
+  const st = await p.evaluate(() => new Promise(r => window.setOps(o => { r(o.journalManual.map(j => [j.id, j.status, j.reverses || '', j.replaces || ''])); return o; })));
+  assert.ok(/تغيّرت حالة القيد/.test(await say(p)) ? st.length === 1 : st.some(x => x[2] === 'race1'), 'إما يُرفض، أو يُصحَّح بعكس لأن الشاشة رأت الاعتماد: ' + JSON.stringify(st));
+  await p.evaluate(() => window.as('acc')); await p.waitForTimeout(500); await p.click('button:has-text("قيد يدوي / افتتاحي")'); await p.waitForTimeout(300);
+  await p.locator('label:has-text("قيد افتتاحي") input').check(); await p.locator('.jm-acc').nth(0).selectOption('2101'); await p.locator('.jm-d').nth(0).fill('50'); await p.locator('.jm-acc').nth(1).selectOption('1201'); await p.locator('.jm-c').nth(1).fill('50');
+  await p.click('button:has-text("تسجيل القيد")'); await p.waitForTimeout(300); assert.match(await say(p), /حساب رقابة/); assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

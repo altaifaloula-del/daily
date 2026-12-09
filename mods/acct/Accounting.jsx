@@ -24,6 +24,7 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
+import { jeLinesErr, jeEditRace } from '../../je-core.js';
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
 import { CoaReqs } from './CoaReqs.jsx';
 import { coaNewErr, coaReqState } from '../../coa-core.js';   // v56.139 (COA-08)
@@ -1266,9 +1267,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const jmUp = (i, k, v) => setJm(m => ({ ...m, lines: m.lines.map((l, x) => x === i ? { ...l, [k]: v } : l) }));
   const jmD = jm ? sum(jm.lines, l => Number(l.debit) || 0) : 0;
   const jmC = jm ? sum(jm.lines, l => Number(l.credit) || 0) : 0;
-  const jmOk = jm && jmD > 0 && Math.abs(jmD - jmC) < 0.005 &&
-    jm.lines.every(l => !((Number(l.debit) || 0) && (Number(l.credit) || 0))) &&
-    jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0).length >= 2;
+  const jmErr = jm ? jeLinesErr(jm.lines) : '';   // v56.140 (JE-01): الفحص على ما سيُحفظ فعلًا — سطر بمبلغ بلا حساب يُرفض
+  const jmOk = !!jm && !jmErr;
   // v47.8 — نسخة مطابقة من قيد يدوي (تاريخ اليوم، تُراجع ثم تُحفظ كقيد جديد)
   // v56.98 (§5.5، §11.1): النسخ والتعديل من القيد الفعّال (jeEffLines) فيحملان بيان السطر ومركزه — والقديم بلا الحقلين كما كان
   const jmLn = (l) => ({ code: l.code, debit: l.debit ? String(l.debit) : '', credit: l.credit ? String(l.credit) : '', projectId: l.projectId || '', deptId: l.deptId || '', ...(l.memo ? { memo: l.memo } : {}), ...(l.branchId ? { branchId: String(l.branchId) } : {}) });
@@ -1338,13 +1338,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (!jm.distribution && periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
     { const me0 = today().slice(0, 7); if (!jm.distribution && sodOn(org, 'jeFuture') && String(jm.date || today()).slice(0, 7) > me0) return say('تاريخ القيد بعد نهاية الشهر الحالي — الضابط مفعّل من صيانة النظام', 'no'); }   // v56.130 (قرار المالك)
     if (jm.recur && jm.recurEnd && jm.recurEnd < (jm.date || today())) return say('تاريخ انتهاء التكرار قبل تاريخ القيد', 'no');
-    if (!jmOk) return say('القيد غير مكتمل — اختر الحسابات وتأكد أن مجموع المدين يساوي الدائن', 'no');
+    if (!jmOk) return say(/^السطر/.test(jmErr) ? jmErr : 'القيد غير مكتمل — اختر الحسابات وتأكد أن مجموع المدين يساوي الدائن', 'no');
     if (coaV2On(org)) {   // v56.136 (COA-07، COA-11)
       const used = jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0).map(l => String(l.code));
       const off = used.find(c => (accByCode[c] || {}).off); if (off) return say('الحساب ' + off + ' موقوف — اختر حسابًا نشطًا', 'no');
-      const CT = coaCtlCodes(org), ct = jm.opening ? [] : [...new Set(used.filter(c => CT.has(c)))];
+      const CT = coaCtlCodes(org), ct = [...new Set(used.filter(c => CT.has(c)))];   // v56.141 (JE-05): الافتتاحي لا يتجاوز المنع
       if (ct.length && !jeOwner(me)) return say('الحساب ' + ct.join('، ') + ' حساب رقابة يتحرك من سجله الفرعي — القيد اليدوي عليه لمسؤول النظام فقط', 'no');
-      if (ct.length && !window.confirm('الحساب ' + ct.join('، ') + ' حساب رقابة، والقيد اليدوي عليه قد يُخلّ بمطابقته مع السجل الفرعي.\n\nمتابعة كاستثناء؟')) return;
+      if (ct.length && !jm.opening && !window.confirm('الحساب ' + ct.join('، ') + ' حساب رقابة، والقيد اليدوي عليه قد يُخلّ بمطابقته مع السجل الفرعي.\n\nمتابعة كاستثناء؟')) return;
     }
     { const bad = jmCcBad(jm); if (bad) return say('مركز تكلفة السطر ' + bad + ' غير معرّف — اختر فرعًا أو المركز الرئيسي', 'no'); }   // v56.98 (§5.1): لا يُحفظ مركز غير معرّف من النموذج
     { const ww = whtSettleWarn(org, { lines: (jm.lines || []).map(l => ({ code: l.code, debit: Number(l.debit) || 0 })) }); if (ww && !window.confirm(ww + '\n\nمتابعة حفظ القيد؟')) return; }   // v56.51 (2-ج) تحذير لا منع
@@ -1391,9 +1391,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       rec.replaces = orig.id;
       const rev = orig.status === 'posted' ? { id: uid('jm'), date: rec.date, title: 'عكس للتصحيح: ' + (orig.title || 'قيد يدوي'), reverses: orig.id, opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
         status: rec.status, ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}), ...revDims(orig), lines: revLines(orig.lines, orig) } : null;
-      const ok = await commit(d => ({ ...d, journalManual: [...(rev ? [rec, rev] : [rec]), ...(d.journalManual || []).filter(x => rev || !(x.id === orig.id && x.status === 'pending'))] }), {
+      let race = ''; const elog = {
         actionType: 'update', targetType: 'journal_entry', targetId: orig.id + ' → ' + rec.id, need: 'post', perm: { kind: 'je', rec: orig }, ms: rec.status === 'posted' ? 'posted' : 'pending',   // v56.132 عرض فقط
-        title: orig.status === 'posted' ? 'صحّح قيدًا مرحّلًا (عكس + قيد مصحّح)' : 'عدّل قيدًا قبل اعتماده', details: (orig.title || '') + ' · ' + money(sum(orig.lines, l => l.debit)) + ' ← ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' });
+        title: orig.status === 'posted' ? 'صحّح قيدًا مرحّلًا (عكس + قيد مصحّح)' : 'عدّل قيدًا قبل اعتماده', details: (orig.title || '') + ' · ' + money(sum(orig.lines, l => l.debit)) + ' ← ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' };
+      const ok = await commit(d => { race = jeEditRace(d.journalManual, orig.id, orig.status); return race ? d : { ...d, journalManual: [...(rev ? [rec, rev] : [rec]), ...(d.journalManual || []).filter(x => rev || x.id !== orig.id)] }; },
+        Object.assign(() => race ? null : elog, { need: elog.need, perm: elog.perm }));   // v56.141 (JE-08)
+      if (race) return say(race, 'no');
       if (ok === false) return;
       setJm(null); return say(orig.status === 'posted' ? 'سُجّل التصحيح: قيد عكسي + قيد مصحّح' + (direct ? ' ✓' : ' — بانتظار الاعتماد') : 'عُدّل القيد ✓' + (direct ? '' : ' — بانتظار الاعتماد'));
     }
@@ -1469,8 +1472,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const rec = { id: uid('jm'), date: d0, title: 'عكس: ' + (j.title || 'قيد يدوي'), reverses: j.id, opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}),
       ...revDims(j), lines: revLines(j.lines, j) };
-    const ok = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post',
-      title: 'عكس قيدًا يدويًا' + (direct ? '' : ' (بانتظار الاعتماد)'), details: (j.title || '') + ' · ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' });
+    let race = ''; const rlog = { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post',
+      title: 'عكس قيدًا يدويًا' + (direct ? '' : ' (بانتظار الاعتماد)'), details: (j.title || '') + ' · ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' };
+    const ok = await commit(d => { race = jeEditRace(d.journalManual, j.id, j.status); return race ? d : { ...d, journalManual: [rec, ...(d.journalManual || [])] }; }, Object.assign(() => race ? null : rlog, { need: rlog.need }));   // v56.141
+    if (race) return say(race, 'no');
     if (ok) say(direct ? 'سُجّل القيد العكسي ✓' : 'أُرسل القيد العكسي للاعتماد ✓');
   };
   const delPendJe = async (j) => {
@@ -4278,7 +4283,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <table className="tb" data-rectable><thead><tr><th>القيد</th><th>الدورية</th><th>القادم</th><th>حتى</th><th style={{ textAlign: 'end' }}>المبلغ</th><th /></tr></thead>
             <tbody>{recurs.map(t => <tr key={t.id} style={{ opacity: t.active === false ? .55 : 1 }}>
               <td>{t.title}{t.active === false && <span className="badge b-dim" style={{ marginInlineStart: 6 }}>موقوف</span>}</td><td>{RECUR_AR[t.every] || t.every}</td>
-              <td className="num">{t.next}</td><td className="num">{t.end || '—'}</td><td className="num" style={{ textAlign: 'end' }}>{money(sum(t.lines || [], l => l.debit || 0))}</td>
+              <td className="num">{t.next}{(t.missed || []).length > 0 && <div data-recmissed style={{ color: 'var(--amber)', fontSize: 12 }}>فترات مقفلة لم يُنشأ قيدها: {t.missed.join('، ')}{canPost && <button className="btn sm gh" onClick={() => { if (window.confirm('تجاهل القيود المؤجلة ' + t.missed.join('، ') + '؟ لن تُنشأ.')) setRecur(t, { missed: [] }); }}>تجاهل</button>}</div>}</td><td className="num">{t.end || '—'}</td><td className="num" style={{ textAlign: 'end' }}>{money(sum(t.lines || [], l => l.debit || 0))}</td>
               <td style={{ whiteSpace: 'nowrap' }}>{canPost && <><button className="btn sm gh" onClick={() => setRecur(t, { active: t.active === false })}>{t.active === false ? 'استئناف' : 'إيقاف'}</button>
                 <button className="btn sm gh" onClick={() => { setRecMng(false); copyJm(t); }}>⧉ نسخ</button>
                 <button className="btn sm gh" style={{ color: 'var(--rose)' }} onClick={() => { if (window.confirm('حذف القالب الدوري «' + t.title + '»؟ القيود المنشأة منه تبقى.')) setRecur(t, null); }}>حذف</button></>}</td></tr>)}</tbody></table>
@@ -4312,7 +4317,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <div className="row enterprise-je-summary" role="status" style={{ gap: 10, fontSize: 12.5 }}>
               <span>مدين: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmD)}</b></span>
               <span>دائن: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmC)}</b></span>
-              <span className={'badge ' + (jmOk ? 'b-mint' : 'b-rose')}>{jmOk ? 'متوازن ✓' : Math.abs(jmD - jmC) < 0.005 ? 'أكمل البيانات' : 'فرق ' + money(Math.abs(jmD - jmC))}</span>
+              <span className={'badge ' + (jmOk ? 'b-mint' : 'b-rose')}>{jmOk ? 'متوازن ✓' : jmErr}</span>
             </div>
           </>}>
           <style>{journalWorkspaceStyle}</style>
