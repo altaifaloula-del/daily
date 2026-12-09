@@ -3549,6 +3549,25 @@ test('v56.141 JE-05 وJE-08: الافتتاحي لا يتجاوز حسابات �
   await p.click('button:has-text("تسجيل القيد")'); await p.waitForTimeout(300); assert.match(await say(p), /حساب رقابة/); assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.142 ضوابط القيود: معطّلة افتراضيًا؛ مفعّلة: بيان إلزامي ورقم ثابت، وعكس بسبب وتاريخ، وتصحيح المحاسب يُعتمد قيداه معًا', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Accounting/admin/jr');
+  assert.match(await p.locator('[data-jectl]').innerText(), /معطّلة/); await p.click('[data-jectl]'); await p.waitForTimeout(300); assert.match(await p.locator('[data-jectl]').innerText(), /مفعّلة/);
+  const fill = async (t) => { await p.click('button:has-text("قيد يدوي / افتتاحي")'); await p.waitForTimeout(300); if (t != null) await p.fill('input[placeholder^="مثال: استلام مستحقات"]', t);
+    await p.locator('.jm-acc').nth(0).selectOption('5199'); await p.locator('.jm-d').nth(0).fill('100'); await p.locator('.jm-acc').nth(1).selectOption('1201'); await p.locator('.jm-c').nth(1).fill('100'); await p.click('button:has-text("تسجيل القيد")'); await p.waitForTimeout(400); };
+  await fill(null); assert.match(await say(p), /اكتب بيان القيد/); await p.click('button:has-text("إلغاء")'); await fill('إيجار ديسمبر');
+  const J = () => p.evaluate(() => new Promise(r => window.setOps(o => { r(o.journalManual); return o; })));
+  let L = await J(); const a = L.find(j => j.title === 'إيجار ديسمبر'); assert.match(a.jeNo, /^ي-\d{6}$/);
+  const answers = ['تسجيل في حساب خاطئ', a.date]; p.removeAllListeners('dialog'); p.on('dialog', d => d.accept(answers.length ? answers.shift() : undefined).catch(() => {}));
+  await p.fill('input[placeholder="بحث في القيود…"]', 'إيجار ديسمبر'); await p.waitForTimeout(200); await p.locator('td', { hasText: 'إيجار ديسمبر' }).first().click(); await p.waitForTimeout(250); await p.click('button:has-text("↺ عكس القيد")'); await p.waitForTimeout(500);
+  L = await J(); const r = L.find(j => j.reverses === a.id); assert.ok(r, 'أُنشئ العكس: ' + await say(p) + ' / ' + answers.length + ' / ' + JSON.stringify(L.slice(0,3).map(j => [j.title, j.status, j.date]))); assert.deepEqual([r.date, r.revReason], [a.date, 'تسجيل في حساب خاطئ']); assert.ok(r.jeNo > a.jeNo);
+  await p.evaluate(() => { const L = (n) => [{ code: '5199', debit: n, credit: 0 }, { code: '1201', debit: 0, credit: n }], R = (n) => [{ code: '1201', debit: n, credit: 0 }, { code: '5199', debit: 0, credit: n }], d = new Date().toISOString().slice(0, 10);
+    window.setOps(o => ({ ...o, journalManual: [{ id: 'fx', date: d, title: 'مصحح', status: 'pending', by: 'منى', byId: 'u7', replaces: 'po' }, { id: 'rv', date: d, title: 'عكس للتصحيح: أصل', status: 'pending', by: 'منى', byId: 'u7', reverses: 'po' }, { id: 'po', date: d, title: 'أصل', status: 'posted', by: 'منى', byId: 'u7' }].map((j, i) => ({ ...j, lines: i === 1 ? R(50) : L(i ? 50 : 40) })).concat(o.journalManual) })); });
+  const pr = [{ id: 'fx' }];
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(400); await p.locator('button:has-text("بانتظار")').first().click(); await p.waitForTimeout(300);
+  await p.locator(`[data-je-pending="${pr[0].id}"] button:has-text("اعتماد وترحيل")`).click(); await p.waitForTimeout(400); assert.match(await say(p), /مع قيد التصحيح المرتبط/);
+  L = await J(); assert.deepEqual(L.filter(j => ['fx', 'rv'].includes(j.id)).map(j => j.status), ['posted', 'posted'], 'قديم بلا حقل pair يُعتمد مع عكسه'); assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

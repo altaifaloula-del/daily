@@ -30,3 +30,4 @@
 | v56.139 | محجوز | muktasab-erp-2027 | COA-06/08/10 |
 | v56.140 | محجوز | hotfix-je-integrity | إصلاح JE-01 وJE-02 (135–139 محجوزة لفرع muktasab-erp-2027) |
 | v56.141 | محجوز | muktasab-erp-2027 | JE-05/08/10 |
+| v56.142 | محجوز | muktasab-erp-2027 | JE-03/04/09/14 |

@@ -24,7 +24,7 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
-import { jeLinesErr, jeEditRace } from '../../je-core.js';
+import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, jePairIds, jeRevErr } from '../../je-core.js';
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
 import { CoaReqs } from './CoaReqs.jsx';
 import { coaNewErr, coaReqState } from '../../coa-core.js';   // v56.139 (COA-08)
@@ -1333,11 +1333,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     { actionType: patch === null ? 'delete' : 'update', targetType: 'journal_entry', targetId: t.id, need: 'post', title: patch === null ? 'حذف قيدًا دوريًا' : 'عدّل قيدًا دوريًا', details: t.title }); };
   const jmSaving = useRef(false);
   const jmPlan = jm?.distribution ? distributeJournal(jm.distribution.from, jm.distribution.to, jm.lines) : null;
+  const jeCtl = jeCtlOn(org), stamp = (d, rs) => jeCtl ? jeStamp(d.journalManual, rs) : rs;   // v56.142
   const saveJm = async () => {
     if (jmSaving.current) return;
     if (!jm.distribution && periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
     { const me0 = today().slice(0, 7); if (!jm.distribution && sodOn(org, 'jeFuture') && String(jm.date || today()).slice(0, 7) > me0) return say('تاريخ القيد بعد نهاية الشهر الحالي — الضابط مفعّل من صيانة النظام', 'no'); }   // v56.130 (قرار المالك)
     if (jm.recur && jm.recurEnd && jm.recurEnd < (jm.date || today())) return say('تاريخ انتهاء التكرار قبل تاريخ القيد', 'no');
+    if (jeCtl && String(jm.title || '').trim().length < 3) return say('اكتب بيان القيد (3 أحرف على الأقل)', 'no');   // v56.142 (JE-09)
     if (!jmOk) return say(/^السطر/.test(jmErr) ? jmErr : 'القيد غير مكتمل — اختر الحسابات وتأكد أن مجموع المدين يساوي الدائن', 'no');
     if (coaV2On(org)) {   // v56.136 (COA-07، COA-11)
       const used = jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0).map(l => String(l.code));
@@ -1372,7 +1374,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       }));
       jmSaving.current = true;
       try {
-        const ok = await commit(d => ({ ...d, journalManual: [...records, ...(d.journalManual || [])] }), {
+        const ok = await commit(d => ({ ...d, journalManual: [...stamp(d, records), ...(d.journalManual || [])] }), {
           actionType: 'create', targetType: 'journal_entry', targetId: records.map(record => record.id).join(','),
           need: 'post', title: 'وزّع قيدًا على فترات', details: rec.title + ' · ' + money(jmD) + ' ر.س'
         });
@@ -1389,19 +1391,21 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       const orig = (ops.journalManual || []).find(x => x.id === jm.editOf);
       if (!jeEditable(orig)) return say('لا تملك صلاحية تعديل هذا القيد', 'no');
       rec.replaces = orig.id;
+      if (orig.pair) rec.pair = orig.pair;   // v56.142 (JE-04): تعديل المصحّح المعلّق يبقيه مرتبطًا بعكسه
       const rev = orig.status === 'posted' ? { id: uid('jm'), date: rec.date, title: 'عكس للتصحيح: ' + (orig.title || 'قيد يدوي'), reverses: orig.id, opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
         status: rec.status, ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}), ...revDims(orig), lines: revLines(orig.lines, orig) } : null;
+      if (rev && !direct) { rec.pair = rev.pair = uid('jp'); }   // v56.142 (JE-04): العكس والمصحّح يُعتمدان معًا
       let race = ''; const elog = {
         actionType: 'update', targetType: 'journal_entry', targetId: orig.id + ' → ' + rec.id, need: 'post', perm: { kind: 'je', rec: orig }, ms: rec.status === 'posted' ? 'posted' : 'pending',   // v56.132 عرض فقط
         title: orig.status === 'posted' ? 'صحّح قيدًا مرحّلًا (عكس + قيد مصحّح)' : 'عدّل قيدًا قبل اعتماده', details: (orig.title || '') + ' · ' + money(sum(orig.lines, l => l.debit)) + ' ← ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' };
-      const ok = await commit(d => { race = jeEditRace(d.journalManual, orig.id, orig.status); return race ? d : { ...d, journalManual: [...(rev ? [rec, rev] : [rec]), ...(d.journalManual || []).filter(x => rev || x.id !== orig.id)] }; },
+      const ok = await commit(d => { race = jeEditRace(d.journalManual, orig.id, orig.status); return race ? d : { ...d, journalManual: [...stamp(d, rev ? [rev, rec] : [rec]), ...(d.journalManual || []).filter(x => rev || x.id !== orig.id)] }; },
         Object.assign(() => race ? null : elog, { need: elog.need, perm: elog.perm }));   // v56.141 (JE-08)
       if (race) return say(race, 'no');
       if (ok === false) return;
       setJm(null); return say(orig.status === 'posted' ? 'سُجّل التصحيح: قيد عكسي + قيد مصحّح' + (direct ? ' ✓' : ' — بانتظار الاعتماد') : 'عُدّل القيد ✓' + (direct ? '' : ' — بانتظار الاعتماد'));
     }
     // v56.128 (إصلاح — قرار المالك 2026-12-08): لا نجاح زائف — فشل الحفظ يُبقي النموذج مفتوحًا ببياناته (رسالة الفشل يعرضها commit)
-    const okJe = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])], ...(tpl ? { jeRecurring: [...(d.jeRecurring || []), tpl] } : {}) }), {
+    const okJe = await commit(d => ({ ...d, journalManual: [...stamp(d, [rec]), ...(d.journalManual || [])], ...(tpl ? { jeRecurring: [...(d.jeRecurring || []), tpl] } : {}) }), {
       actionType: 'create', targetType: 'journal_entry', targetId: rec.id, ms: rec.status === 'posted' ? 'posted' : 'pending',   // v56.132 حالة رسالة الحفظ (عرض فقط)
       need: 'post', title: (rec.opening ? 'أضاف قيدًا افتتاحيًا' : 'أضاف قيدًا محاسبيًا يدويًا') + (direct ? '' : ' (بانتظار الاعتماد)'),
       details: rec.title + ' · ' + money(sum(rec.lines, l => l.debit)) + ' ر.س'
@@ -1419,6 +1423,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const jeWfOn = wfOn(org, 'je');
   const canDecideJe = (j) => jeWfOn ? wfCanAct(org, 'je', j, jeApprovalAmount(j), me).ok || (canApproveJe(me, j) && !wfRequired(org, 'je', jeApprovalAmount(j)).length) : canApproveJe(me, j);
   const decideJe = async (j, ok) => {
+    const P = jePairIds(ops.journalManual, j), inP = (x) => P.has(x.id) && x.status === 'pending';   // v56.142 (JE-04)
     const W = ok && jeWfOn && wfRequired(org, 'je', jeApprovalAmount(j)).length ? wfCanAct(org, 'je', j, jeApprovalAmount(j), me) : null;
     const checkDeferred = (record, data) => {
       if (record.deferredRevenue && !(org.customAccounts || []).some(account =>
@@ -1446,17 +1451,20 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (W && !W.ok) return say(W.why, 'no');
     if (W && !W.last) {
       if (periodLocked(org, j.date)) return say(LOCK_MSG(j.date), 'no');
-      const done = await commitDecision(d => ({ ...d, journalManual: (d.journalManual || []).map(x => x.id === j.id && x.status === 'pending' ? wfApprove(x, W.tier, me) : x) }),
+      const done = await commitDecision(d => ({ ...d, journalManual: (d.journalManual || []).map(x => inP(x) ? wfApprove(x, W.tier, me) : x) }),
         { actionType: 'approve', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'اعتمد مستوى من قيد — ' + W.tier.label, details: (j.title || '') + ' · ' + money(jeApprovalAmount(j)) });
       if (done) { const n = wfState(org, 'je', wfApprove(j, W.tier, me), jeApprovalAmount(j)).next; say('اعتُمد «' + W.tier.label + '» ✓ — بانتظار «' + (n ? n.label : '') + '» قبل الترحيل'); } return;
     }
     if (!W && !canDecideJe(j)) return say(j.byId === me?.id || j.by === me?.name ? 'لا تعتمد قيدًا أدخلته بنفسك — يعتمده محاسب آخر أو المالك' : 'اعتماد القيود للمحاسب أو المالك', 'no');
+    if (P.size > 1) { const mates = (ops.journalManual || []).filter(x => P.has(x.id) && x.id !== j.id);
+      if (mates.some(x => !canDecideJe(x))) return say('القيد مرتبط بقيد تصحيح آخر لا تملك اعتماده', 'no');
+      const lk = mates.find(x => ok && periodLocked(org, x.date)); if (lk) return say(LOCK_MSG(lk.date), 'no'); }
     if (ok && periodLocked(org, j.date)) return say(LOCK_MSG(j.date), 'no');
     let reason = '';
     if (!ok) { reason = (window.prompt('سبب رفض القيد «' + (j.title || '') + '»:') || '').trim(); if (!reason) return; }
-    const done = await commitDecision(d => ({ ...d, journalManual: (d.journalManual || []).map(x => x.id === j.id && x.status === 'pending' ? { ...(W ? wfApprove(x, W.tier, me) : x), status: ok ? 'posted' : 'rejected', ...(ok ? { approvedBy: me?.name || '', approvedAt: nowISO() } : { rejectedBy: me?.name || '', rejectedAt: nowISO(), rejectReason: reason }) } : x) }),
+    const done = await commitDecision(d => ({ ...d, journalManual: (d.journalManual || []).map(x => inP(x) ? { ...(W ? wfApprove(x, W.tier, me) : x), status: ok ? 'posted' : 'rejected', ...(ok ? { approvedBy: me?.name || '', approvedAt: nowISO() } : { rejectedBy: me?.name || '', rejectedAt: nowISO(), rejectReason: reason }) } : x) }),
       { actionType: ok ? 'approve' : 'reject', targetType: 'journal_entry', targetId: j.id, need: 'post', title: (ok ? 'اعتمد' : 'رفض') + ' قيدًا يدويًا — ' + (j.title || ''), details: money(sum(j.lines || [], l => l.debit || 0)) + ' ر.س · أدخله ' + (j.by || '') + (reason ? ' · السبب: ' + reason : '') });
-    if (done) say(ok ? 'اعتُمد القيد ورُحّل للدفاتر ✓' : 'رُفض القيد');
+    if (done) say((ok ? 'اعتُمد القيد ورُحّل للدفاتر ✓' : 'رُفض القيد') + (P.size > 1 ? ' — مع قيد التصحيح المرتبط به' : ''));
   };
   // v47.2 — عكس القيد اليدوي: قيد جديد بأطراف معكوسة بتاريخ اليوم، يمر بالاعتماد نفسه، ومرة واحدة لكل قيد
   const reverseJe = async (srcId) => {
@@ -1466,22 +1474,30 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       record.status !== 'rejected' && !(ops.journalManual || []).some(reverse => reverse.reverses === record.id && reverse.status === 'posted')))
       return say('اعكس القيود اللاحقة للإيراد المؤجل أولًا.', 'no');
     if ((ops.journalManual || []).some(x => x.reverses === j.id && x.status !== 'rejected')) return say('هذا القيد عُكس مسبقًا', 'no');
-    const d0 = today(); if (periodLocked(org, d0)) return say(LOCK_MSG(d0), 'no');
-    if (!window.confirm('إنشاء قيد عكسي للقيد «' + (j.title || '') + '» بتاريخ اليوم؟')) return;
+    let d0 = today(), why = '';
+    if (jeCtl) {   // v56.142 (JE-09): سبب إلزامي وتاريخ يُختار (افتراضه اليوم)
+      why = (window.prompt('سبب عكس القيد «' + (j.title || '') + '»:') || '').trim(); if (!why) return;
+      const dd = window.prompt('تاريخ القيد العكسي (سنة-شهر-يوم):', d0); if (dd == null) return; d0 = dd.trim();
+      const er = jeRevErr(why, d0, j); if (er) return say(er, 'no');
+      if (sodOn(org, 'jeFuture') && d0.slice(0, 7) > today().slice(0, 7)) return say('تاريخ القيد بعد نهاية الشهر الحالي — الضابط مفعّل من صيانة النظام', 'no');
+    }
+    if (periodLocked(org, d0)) return say(LOCK_MSG(d0), 'no');
+    if (!jeCtl && !window.confirm('إنشاء قيد عكسي للقيد «' + (j.title || '') + '» بتاريخ اليوم؟')) return;
     const direct = jeOwner(me);
-    const rec = { id: uid('jm'), date: d0, title: 'عكس: ' + (j.title || 'قيد يدوي'), reverses: j.id, opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
+    const rec = { id: uid('jm'), date: d0, title: 'عكس: ' + (j.title || 'قيد يدوي') + (why ? ' — ' + why.slice(0, 200) : ''), reverses: j.id, ...(why ? { revReason: why.slice(0, 300) } : {}), opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}),
       ...revDims(j), lines: revLines(j.lines, j) };
     let race = ''; const rlog = { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post',
-      title: 'عكس قيدًا يدويًا' + (direct ? '' : ' (بانتظار الاعتماد)'), details: (j.title || '') + ' · ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' };
-    const ok = await commit(d => { race = jeEditRace(d.journalManual, j.id, j.status); return race ? d : { ...d, journalManual: [rec, ...(d.journalManual || [])] }; }, Object.assign(() => race ? null : rlog, { need: rlog.need }));   // v56.141
+      title: 'عكس قيدًا يدويًا' + (direct ? '' : ' (بانتظار الاعتماد)'), details: (j.title || '') + ' · ' + money(sum(rec.lines, l => l.debit)) + ' ر.س' + (why ? ' · بتاريخ ' + d0 + ' · السبب: ' + why : '') };
+    const ok = await commit(d => { race = jeEditRace(d.journalManual, j.id, j.status); return race ? d : { ...d, journalManual: [...stamp(d, [rec]), ...(d.journalManual || [])] }; }, Object.assign(() => race ? null : rlog, { need: rlog.need }));   // v56.141
     if (race) return say(race, 'no');
     if (ok) say(direct ? 'سُجّل القيد العكسي ✓' : 'أُرسل القيد العكسي للاعتماد ✓');
   };
+  const flipJeCtl = async () => { const on = !jeCtl; if (await commitOrg(g => ({ ...g, jeCtl: { ...(g.jeCtl || {}), on } }), { actionType: 'update', targetType: 'accounting_policy', targetId: 'jeCtl', need: 'edit', title: (on ? 'فعّل' : 'أوقف') + ' ضوابط القيود اليدوية', details: 'رقم ثابت، بيان إلزامي، سبب العكس وتاريخه' }) !== false) say(on ? 'فُعّلت ضوابط القيود ✓' : 'أُوقفت ضوابط القيود'); };
   const delPendJe = async (j) => {
     if (!(j.byId === me?.id || j.by === me?.name || canApproveJe(me))) return say('الحذف لمن أدخل القيد أو للمعتمِد', 'no');
     if (!window.confirm('حذف القيد «' + (j.title || '') + '» قبل اعتماده؟')) return;
-    if (await commit(d => ({ ...d, journalManual: (d.journalManual || []).filter(x => !(x.id === j.id && x.status === 'pending')) }), { actionType: 'delete', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'حذف قيدًا يدويًا قبل اعتماده — ' + (j.title || '') }) === false) return;
+    if (await commit(d => ({ ...d, journalManual: (d.journalManual || []).filter(x => !(jePairIds(ops.journalManual, j).has(x.id) && x.status === 'pending')) }), { actionType: 'delete', targetType: 'journal_entry', targetId: j.id, need: 'post', title: 'حذف قيدًا يدويًا قبل اعتماده — ' + (j.title || '') }) === false) return;
   };
   /* v56.92 «واجهة العمل v2» (org.uiShell.v2 فقط): إجراءات القيد بشروط الشكل القديم حرفيًا — نافذة «قيود بانتظار الاعتماد» للمعلّق، وتفاصيل «القيود اليومية» للمرحّل
      (والنافذة لا تُفتح إلا لمن له canPost). نفس الدوال (decideJe/editJm/delPendJe/reverseJe/copyJm) — لا مسار كتابة جديد */
@@ -1824,7 +1840,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           {revDue.length > 0 && canPost && <button className="btn sm" data-revdue style={{ color: 'var(--amber)' }} onClick={runRev}><RotateCcw size={14} />إنشاء القيود العكسية المستحقة ({revDue.length})</button>}
           {recDue.length > 0 && <button className="btn sm" data-recdue style={{ color: 'var(--amber)', ...(pendJe.length ? {} : { marginInlineStart: 'auto' }) }} onClick={runRecurring}><RotateCcw size={14} />إنشاء القيود الدورية المستحقة ({sum(recDue, x => x.dates.length)})</button>}
           {recurs.length > 0 && <button className="btn sm gh" data-recmng onClick={() => setRecMng(true)}>القيود الدورية ({recurs.length})</button>}
-          <button className="btn sm" style={pendJe.length || recDue.length ? undefined : { marginInlineStart: 'auto' }} onClick={newJm}><Plus size={14} />قيد يدوي / افتتاحي</button></>;
+          <button className="btn sm" style={pendJe.length || recDue.length ? undefined : { marginInlineStart: 'auto' }} onClick={newJm}><Plus size={14} />قيد يدوي / افتتاحي</button>
+          {(ROLES[me?.role] || {}).admin && <button className="btn sm gh" data-jectl onClick={flipJeCtl} title="رقم ثابت للقيد، وبيان إلزامي، وسبب وتاريخ للعكس">ضوابط القيود: {jeCtl ? 'مفعّلة' : 'معطّلة'}</button>}</>;
         const modeSw = (
           <div className="acct-mode" role="group" aria-label="طريقة عرض الأقسام">
             <button className={acctNavMode === 'dd' ? 'on' : ''} onClick={() => switchAcctNav('menu')} title="شريط قوائم"><ChevronDown size={14} /><span>قوائم</span></button>
@@ -1908,7 +1925,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                       <td className="num" style={{ fontSize: 11, whiteSpace: 'nowrap' }}><DocLink to={{ e: e.id }} title="استعراض القيد">{e.no}</DocLink>{e.fix && <div data-fixno style={{ fontSize: 9.5, color: 'var(--gold, #B8862B)' }}>{e.fix}</div>}</td>
                       <td className="num" style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{e.date}{periodLocked(org, e.date) ? ' 🔒' : ''}</td>
                       <td style={{ fontSize: 12.5 }}>{JM.on ? <bdi data-je-desc>{dsc(e)}</bdi> : e.title}
-                        {!e.balanced && <span className="badge b-rose" style={{ marginInlineStart: 6 }}>غير متوازن!</span>}</td>
+                        {!e.balanced && <span className="badge b-rose" style={{ marginInlineStart: 6 }}>غير متوازن!</span>}
+                        {e.auto && <span className="badge b-dim" data-jeauto style={{ marginInlineStart: 6 }} title="أنشأه قالب دوري ورُحّل دون مراجعة">{e.auto}</span>}</td>
                       <td><span className={'badge ' + srcBadge(e.src)} style={{ fontSize: 9.5 }}>{e.manual ? '' : 'تلقائي · '}{e.src}</span></td>
                       <td className="num" style={{ textAlign: 'end', fontWeight: 600 }}>{money(e.debit)}</td>
                     </tr>

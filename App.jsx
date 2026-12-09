@@ -30,7 +30,8 @@ import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eo
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
-import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
+import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';
+import { jeStamp } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
 import { appAccCode } from './delivery-core.js';   // v56.120 أكواد ذمم التطبيقات الثابتة (اختياري)
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
 import { shellOn, shellHub, shellApp } from './ui-shell.js';   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
@@ -4273,7 +4274,7 @@ function buildAccounting(org, ops) {
     push({
       id: 'man:' + j.id, date: (j.date || '').slice(0, 10),
       title: j.title || 'قيد يدوي', src: j.opening ? 'قيد افتتاحي' : j.vatClose ? 'إقفال ضريبي' : j.vatPay ? 'سداد ضريبة' : (j.mizanSales ? 'مبيعات مستوردة' : 'قيد يدوي'),
-      ref: j.by || '', manual: true, ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), ...(j.vat ? { vat: j.vat, reg: { k: j.vat.out || j.vat.netSales ? 's' : 'p', doc: 'مستورد من نظام سابق', party: j.title || '', net: (j.vat.netSales || 0) + (j.vat.netPurch || 0), vat: (j.vat.out || 0) + (j.vat.inn || 0), gross: (j.vat.netSales || 0) + (j.vat.netPurch || 0) + (j.vat.out || 0) + (j.vat.inn || 0) } } : {}),   // v28.5: قيد مبيعات مستورد يحمل أثره الضريبي لشاشة الضريبة
+      ref: j.by || '', manual: true, ...(j.jeNo ? { fix: j.jeNo } : {}), ...(j.recurId && j.autoPosted ? { auto: 'دوري آلي' } : {}), ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), ...(j.vat ? { vat: j.vat, reg: { k: j.vat.out || j.vat.netSales ? 's' : 'p', doc: 'مستورد من نظام سابق', party: j.title || '', net: (j.vat.netSales || 0) + (j.vat.netPurch || 0), vat: (j.vat.out || 0) + (j.vat.inn || 0), gross: (j.vat.netSales || 0) + (j.vat.netPurch || 0) + (j.vat.out || 0) + (j.vat.inn || 0) } } : {}),   // v28.5: قيد مبيعات مستورد يحمل أثره الضريبي لشاشة الضريبة
       lines: (j.lines || []).map(l => { const lm = l.memo ? memoFix(l.memo, 200) : '';
         // قرار المالك 2026-12-02: مركز السطر للإيراد والمصروف وحدهما — branchId على سطر أصل/التزام/حقوق ملكية يُتجاهل (يتبع فرع القيد) ويُعدّ في A.ccIgnored
         const kd = l.branchId ? (accIx[l.code] || {}).kind : ''; if (l.branchId && kd !== 'rev' && kd !== 'exp') ccIgnored++;   // v56.98 (فئة أ): بيان السطر ومركزه الصريح متى وُجدا — الفرع يُحمل كما هو بلا إسقاط (ش2)
@@ -5170,7 +5171,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.141';
+const APP_VER = 'v56.142';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10155,11 +10156,12 @@ function recurApply(d, me, org, td) {
       recs.push({ id, date: dt, title: t.title + ' — ' + dt.slice(0, 7), opening: false,
         // v56.130 (فصل المهام): منشئ القيد الدوري = صاحب القالب لا أول من يفتح المنصة ذلك اليوم — فلا يعتمد صاحب القالب قيده. القوالب القديمة بلا by ⇒ السلوك السابق
         by: t.by || (me && me.name) || '', byId: t.by ? (t.byId || '') : ((me && me.id) || ''), ...(t.by && me && me.name !== t.by ? { runBy: me.name } : {}), createdAt: nowISO(), recurId: t.id,
-        status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO() } : {}),
+        status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO(), autoPosted: true } : {}),   // v56.142 (JE-14)
         ...(t.branchId ? { branchId: t.branchId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), lines: (t.lines || []).map(l => ({ ...l })) }); });
     upd[t.id] = { next, ...(late.length || t.missed ? { missed: late } : {}) }; });
   if (!recs.length) return { next: d, recs };   // كل المستحق مقفل: لا يتقدم الموعد
-  return { recs, next: { ...d, journalManual: [...recs, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, ...upd[t.id], lastRun: td } : t) } };
+  const R = org && org.jeCtl && org.jeCtl.on === true ? jeStamp(d.journalManual, recs) : recs;   // v56.142 (JE-03)
+  return { recs: R, next: { ...d, journalManual: [...R, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, ...upd[t.id], lastRun: td } : t) } };
 }
 function recurDue(tpls, td) {
   td = td || today(); const out = [];

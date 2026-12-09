@@ -21,3 +21,25 @@ export function jeEditRace(list, id, was) {
   if ((j.status || 'posted') !== (was || 'posted')) return 'تغيّرت حالة القيد أثناء التعديل — أعد فتح السجل';
   return (list || []).some(x => x && x.reverses === id && x.status !== 'rejected') ? 'عُكس القيد أثناء التعديل — أعد فتح السجل' : '';
 }
+/* v56.142 — دفعة الرقابة. org.jeCtl.on (معطّل افتراضيًا): رقم ثابت للقيد اليدوي (JE-03)، وبيان إلزامي، وسبب العكس وتاريخه (JE-09). */
+export const jeCtlOn = (org) => !!(org && org.jeCtl && org.jeCtl.on === true);
+const JNO = /^ي-(\d{1,9})$/;
+/** يرقّم القيود الجديدة بعد أعلى رقم محفوظ — يُستدعى داخل الحفظ على أحدث نسخة */
+export function jeStamp(list, recs) {
+  let n = (list || []).reduce((m, j) => { const x = JNO.exec(String((j && j.jeNo) || '')); return x ? Math.max(m, +x[1]) : m; }, 0);
+  return recs.map(r => r.jeNo ? r : { ...r, jeNo: 'ي-' + String(++n).padStart(6, '0') });
+}
+/** JE-04: معرّفات القيود المعلّقة المرتبطة (تصحيح = عكس + مصحّح) تُعتمد أو تُرفض أو تُحذف معًا. يدعم القديم بلا حقل pair */
+export function jePairIds(list, j) {
+  const L = (list || []).filter(x => x && x.status === 'pending'), ids = new Set([j.id]);
+  if (j.pair) L.forEach(x => { if (x.pair === j.pair) ids.add(x.id); });
+  else if (j.replaces) L.forEach(x => { if (x.reverses === j.replaces && /^عكس للتصحيح/.test(x.title || '')) ids.add(x.id); });
+  else if (j.reverses && /^عكس للتصحيح/.test(j.title || '')) L.forEach(x => { if (x.replaces === j.reverses) ids.add(x.id); });
+  return ids;
+}
+/** JE-09: خطأ سبب العكس أو تاريخه، أو '' */
+export function jeRevErr(reason, date, orig) {
+  if (String(reason || '').trim().length < 5) return 'اكتب سبب العكس (5 أحرف على الأقل)';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || isNaN(Date.parse(date))) return 'تاريخ العكس غير صالح (سنة-شهر-يوم)';
+  return orig && date < String(orig.date || '') ? 'تاريخ العكس قبل تاريخ القيد الأصلي' : '';
+}
