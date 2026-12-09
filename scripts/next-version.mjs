@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // الرقم التالي المتاح للإصدار: أعلى رقم في origin/main وفي كل فرع مجلوب من origin (APP_VER وسجل الحجز) وفي الفرع الحالي، زائد واحد.
 // قراءة فقط — لا يكتب شيئًا. شغّل قبله: git fetch origin '+refs/heads/*:refs/remotes/origin/*'
-import { execSync } from 'node:child_process';
+import { execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 const nums = [];
 const grab = (txt) => { for (const m of String(txt || '').matchAll(/v56\.(\d+)/g)) nums.push(+m[1]); };
@@ -10,11 +10,12 @@ try { const m = fs.readFileSync('App.jsx', 'utf8').match(/const APP_VER = 'v56\.
 try { fs.readFileSync('docs/VERSION_LEDGER.md', 'utf8').split('\n').filter(l => /^\| v56\.\d+ \|/.test(l)).forEach(grab); } catch { }
 // v56.134: الفروع المفتوحة على GitHub (جلسات متوازية لم تُدمج بعد) — رقمها في App.jsx وسجل الحجز فيها
 try {
-  const refs = execSync("git for-each-ref --format=%(refname:short) refs/remotes/origin/", { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n').filter(Boolean);
+  // إصلاح: الأقواس في --format دون علامات اقتباس كانت خطأ صياغة في الصدفة فيُتخطّى فحص الفروع بصمت — execFileSync بلا صدفة
+  const refs = execFileSync('git', ['for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin/'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n').filter(Boolean);
   for (const r of refs) {
     try { const m = execSync('git show ' + r + ':App.jsx', { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).toString().match(/const APP_VER = 'v56\.(\d+)'/); if (m) nums.push(+m[1]); } catch { }
     try { execSync('git show ' + r + ':docs/VERSION_LEDGER.md', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n').filter(l => /^\| v56\.\d+ \|/.test(l)).forEach(grab); } catch { }
   }
-} catch { }
+} catch (e) { console.error('تنبيه: تعذّر فحص الفروع المجلوبة — ' + (e && e.message || e)); }
 const next = Math.max(0, ...nums) + 1;
 console.log('v56.' + next);
