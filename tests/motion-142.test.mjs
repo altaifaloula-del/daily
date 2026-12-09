@@ -1,9 +1,9 @@
-/* v56.156 — حزمة الحركات التفاعلية: حراسة ساكنة على كتلة CSS (كل شيء تحت .mz-motion، transform/opacity فقط، ≤250ms، تقليل الحركة والطباعة، بلا ألوان جديدة) */
+/* v56.158 — حزمة الحركات التفاعلية: حراسة ساكنة على كتلة CSS (كل شيء تحت .mz-motion، transform/opacity فقط، ≤250ms، تقليل الحركة والطباعة، بلا ألوان جديدة) */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const css = fs.readFileSync('styles.js', 'utf8');
-const i = css.indexOf('/* ═══ v56.156 — حزمة الحركات التفاعلية'); assert.ok(i > 0, 'الكتلة موجودة');
+const i = css.indexOf('/* ═══ v56.158 — حزمة الحركات التفاعلية'); assert.ok(i > 0, 'الكتلة موجودة');
 const blk = css.slice(i, css.lastIndexOf('`;'));
 // مستويات: نزيل التعليقات ثم نفصل القواعد الجذرية
 const clean = blk.replace(/\/\*[\s\S]*?\*\//g, '');
