@@ -45,7 +45,7 @@ import { Zakat1445, ZakatNotice } from './Zakat1445.jsx';   // v56.137 لائح�
 import { CoaReview, CoaTree } from './CoaPlus.jsx';   // v56.136 الدليل المتقدم (org.coaV2.on، معطّل افتراضيًا)
 import { braAssignedCodes, coaUpsert, acctRefs } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
-import { stmtSuggest, stmtGroups, stmtLearn } from '../../App.jsx';   // v56.127
+import { stmtSuggest, stmtGroups, stmtLearn, stmtBatchCfg, stmtBatchPlan } from '../../App.jsx';   // v56.127
 import { stmtRulesOn, stmtRuleMatch, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
@@ -952,7 +952,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const M = brV ? brRun(brMan) : stFullMatch(A.entries, stLines(), stMonth, brAcc);   // v56.61 (BANK-H-07) المنطق نفسه في المحرك · v56.149 بالمحمول والمطابقة اليدوية
     if (stmtLinkOn(org)) { const K = stmtKeys(stLines(), brAcc); M.bankUn.forEach(x => { const je = stmtLinked(ops.journalManual, K[x.i]); if (je) x.linked = je.status === 'pending' ? 'قيد بانتظار الاعتماد' : 'مقيَّد بقيد'; }); }   // v56.102 ت1
     setFullM(M);
-    const sug = {}; const kinds = {}; const learned = stmtRulesOn(org) ? stmtLearn(ops.journalManual, brAcc) : {};   // v56.127: التعلّم من قيود الكشف السابقة (تحت مفتاح القواعد نفسه)
+    const sug = {}; const kinds = {}; const learned = stmtRulesOn(org) ? stmtLearn(ops.journalManual, brAcc, 3, 2, stmtBatchCfg(org).learnIndependent) : {};   // v56.127: التعلّم من قيود الكشف السابقة (تحت مفتاح القواعد نفسه)
     M.bankUn.forEach(x => { if (stmtRulesOn(org)) { const S = stmtSuggest(x, org.stmtRules, learned); kinds[x.i] = S; sug[x.i] = S.acc || suggestAcc(x); } else sug[x.i] = suggestAcc(x); });
     setStKinds(kinds); setGrpAcc({}); setFixAcc(sug);   // v56.108 ت6: قواعد المحاسب أولًا ثم الاقتراح القديم
     if (!M.bank) say(stEmptyMsg(), 'no');
@@ -987,14 +987,15 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const all = fullM.bankUn.filter(y => g.idx.includes(y.i));
     const keys = stmtLinkOn(org) ? stmtKeys(stLines(), brAcc) : {};
     const ok1 = all.filter(y => !periodLocked(org, y.date) && !(keys[y.i] && stmtLinked(ops.journalManual, keys[y.i])) && !y.linked);
-    const use = ok1.slice(0, GRP_MAX), skipped = all.length - use.length;
+    const bcfg = stmtBatchCfg(org), plan = stmtBatchPlan(bcfg, jeOwner(me), GRP_MAX, ok1.map(y => y.amount));   // v56.141: سقف العدد لغير المالك + تجهيز معلّق قسرًا (دائمًا/فوق حد المبلغ) — مُطفأة افتراضيًا
+    const use = ok1.slice(0, plan.n), skipped = all.length - use.length;
     if (!use.length) return say('لا أسطر صالحة للتجهيز في هذه المجموعة (فترة مقفلة أو لها قيد قائم)', 'no');
     const tot = Math.round(use.reduce((t, y) => t + y.amount, 0) * 100) / 100;
     const kinds = [...new Set(use.map(y => String(y.desc || '').replace(/\s+/g, ' ').trim()))];   // أوصاف مختلفة داخل المجموعة (الأرقام قد تخفي جهات مختلفة) — تُعرض للتأكيد
-    if (!window.confirm(TX('تجهيز ' + use.length + ' قيدًا من كشف البنك بمجموع ' + money(tot) + ' ر.س على الحساب ' + code + '؟\nأوصاف مختلفة في المجموعة: ' + kinds.length + (kinds.length > 1 ? ' — أمثلة:\n• ' + kinds.slice(0, 5).map(k => k.slice(0, 70)).join('\n• ') : '') + '\nتمر بالاعتماد القائم كأي قيد من الكشف ولا يُعدَّل الكشف.' + (skipped ? '\nسيُتخطّى ' + skipped + ' سطرًا (مقفل/له قيد/فوق ' + GRP_MAX + ').' : '')))) return;
+    if (!window.confirm(TX('تجهيز ' + use.length + ' قيدًا من كشف البنك بمجموع ' + money(tot) + ' ر.س على الحساب ' + code + '؟\nأوصاف مختلفة في المجموعة: ' + kinds.length + (kinds.length > 1 ? ' — أمثلة:\n• ' + kinds.slice(0, 5).map(k => k.slice(0, 70)).join('\n• ') : '') + '\n' + (plan.forcePending ? (plan.why === 'always' ? 'إعداد المنشأة: الدفعة الجماعية تُجهَّز بانتظار اعتماد شخص آخر ولو كنت المالك.' : 'المجموع ' + money(plan.total) + ' فوق حد الدفعة ' + money(bcfg.maxAmount) + ' ⇒ تُجهَّز بانتظار اعتماد شخص آخر.') + ' يلزم وجود معتمد آخر.' : 'تمر بالاعتماد القائم كأي قيد من الكشف ولا يُعدَّل الكشف.') + (skipped ? '\nسيُتخطّى ' + skipped + ' سطرًا (مقفل/له قيد/فوق ' + GRP_MAX + ').' : '')))) return;
     const batchId = uid('bt');   // v56.133: معرّف دفعة مشترك يتيح تقرير الدفعة ومراجعتها كوحدة
     const recs = use.map(x => { const a = Math.abs(x.amount), stKey = keys[x.i] || '';
-      return { id: uid('jm'), batchId, date: x.date, ...(stKey ? { stmtKey: stKey } : {}), title: 'من كشف ' + bankLabel(brAcc) + ': ' + (x.desc || (x.amount > 0 ? 'إيداع' : 'سحب')), opening: false, by: me?.name || '', createdAt: nowISO(), ...jeAutoSt(me), src: 'bank-stmt',
+      return { id: uid('jm'), batchId, date: x.date, ...(stKey ? { stmtKey: stKey } : {}), title: 'من كشف ' + bankLabel(brAcc) + ': ' + (x.desc || (x.amount > 0 ? 'إيداع' : 'سحب')), opening: false, by: me?.name || '', createdAt: nowISO(), ...(plan.forcePending ? { status: 'pending', byId: me?.id || '' } : jeAutoSt(me)), src: 'bank-stmt', bank: brAcc,
         lines: x.amount > 0 ? [{ code: brAcc, debit: a, credit: 0 }, { code, debit: 0, credit: a }] : [{ code, debit: a, credit: 0 }, { code: brAcc, debit: 0, credit: a }] }; });
     const done = new Set(use.map(y => y.i));
     grpBusy.current = true;
@@ -1004,7 +1005,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     let res; try {
       // يُعاد فحص التكرار داخل المحوّل على أحدث الحالة (سطر صار له قيد في الأثناء لا يُكرَّر)
       res = await commit(d => { const fresh = recs.filter(r => !(r.stmtKey && stmtLinked(d.journalManual, r.stmtKey)) && !(d.journalManual || []).some(j => j.id === r.id)); return fresh.length ? { ...d, journalManual: [...fresh, ...(d.journalManual || [])] } : d; },
-        { actionType: 'create', targetType: 'journal_entry', targetId: recs[0].id, need: 'post', title: 'قيود جماعية من كشف البنك (' + recs.length + ')', details: 'batchId ' + batchId + ' · ' + bankLabel(brAcc) + ' (' + brAcc + ') · ' + g.sample + ' · المجموع ' + money(tot) + ' (أصغر ' + money(Math.min(...amts)) + ' · أكبر ' + money(Math.max(...amts)) + ') · ← ' + code + ' · المصدر: ' + src + ' · من ' + use[0].date + ' إلى ' + use[use.length - 1].date + ' · الدور: ' + (me?.role || '') + ' · الحالة: ' + (recs[0].status === 'pending' ? 'بانتظار الاعتماد' : 'مرحَّل مباشرة') + (skipped ? ' · تُخطّي ' + skipped + ' (مقفل/له قيد/فوق ' + GRP_MAX + ')' : '') + ' · القيود: ' + idsTxt });
+        { actionType: 'create', targetType: 'journal_entry', targetId: recs[0].id, need: 'post', title: 'قيود جماعية من كشف البنك (' + recs.length + ')', details: 'batchId ' + batchId + ' · ' + bankLabel(brAcc) + ' (' + brAcc + ') · ' + g.sample + ' · المجموع ' + money(tot) + ' (أصغر ' + money(Math.min(...amts)) + ' · أكبر ' + money(Math.max(...amts)) + ') · ← ' + code + ' · المصدر: ' + src + ' · من ' + use[0].date + ' إلى ' + use[use.length - 1].date + ' · الدور: ' + (me?.role || '') + ' · الحالة: ' + (recs[0].status === 'pending' ? 'بانتظار الاعتماد' + (plan.forcePending ? ' (إجبار: ' + (plan.why === 'always' ? 'إعداد «معلّقة دائمًا»' : 'المجموع فوق الحد ' + money(bcfg.maxAmount)) + ')' : '') : 'مرحَّل مباشرة') + (skipped ? ' · تُخطّي ' + skipped + ' (مقفل/له قيد/فوق ' + GRP_MAX + ')' : '') + ' · القيود: ' + idsTxt });
     } finally { grpBusy.current = false; }
     if (res !== false) { say('جُهّز ' + recs.length + ' قيدًا' + (recs[0].status === 'pending' ? ' — بانتظار الاعتماد، لا تدخل الدفاتر قبله' : ' ✓') + ' — أعد المطابقة لتحديث الأرصدة'); setFullM(m => m ? { ...m, bankUn: m.bankUn.filter(y => !done.has(y.i)), fixed: [...(m.fixed || []), ...use] } : m); }
   };
@@ -4056,7 +4057,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       {view === 'mizan' && viewOK('mizan') && <MizanMerge org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} A={A} />}
       {view === 'bank' && (
         <div className="grid" style={{ gap: 12 }}>
-          {stmtRulesOn(org) && canPost && <StmtRules org={org} accs={accOpts} commitOrg={commitOrg} say={say} />}
+          {stmtRulesOn(org) && canPost && <StmtRules org={org} accs={accOpts} commitOrg={commitOrg} say={say} isOwner={jeOwner(me)} journal={ops.journalManual} />}
           {brBanks.length > 0 && (
             <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <span className="lbl" style={{ margin: 0 }}>البنك محل التسوية:</span>

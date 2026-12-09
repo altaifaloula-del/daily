@@ -1499,11 +1499,37 @@ function stmtGroups(lines) {
     g.n++; g.total = Math.round((g.total + x.amount) * 100) / 100; g.idx.push(x.i); });
   return Object.values(m).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
 }
+/* v56.141 — ضوابط التجهيز الجماعي من كشف البنك (قرار المالك «حسب الترتيب» + توصية المراقب المالي). كلها **مُطفأة افتراضيًا**: بلا إعداد يبقى السلوك v56.133 حرفيًا (قرار v49.0: المالك يرحّل مباشرة).
+   org.stmtBatchCfg = { pendingAlways, maxAmount, maxCount, learnIndependent } — التعديل للمالك فقط ويُسجَّل في سجل التدقيق. */
+function stmtBatchCfg(org) {
+  const c = (org && org.stmtBatchCfg) || {}; const num = (v) => { const n = Math.round((Number(v) || 0) * 100) / 100; return n > 0 && Number.isFinite(n) ? n : 0; };
+  return { pendingAlways: c.pendingAlways === true, maxAmount: num(c.maxAmount), maxCount: Math.floor(num(c.maxCount)), learnIndependent: c.learnIndependent === true };
+}
+/** خطة دفعة: سقف العدد (لغير المالك فقط)، وهل تُجهَّز معلّقة قسرًا (دائمًا، أو لأن المجموع المطلق فوق الحد). amounts = مبالغ الأسطر المرشّحة بالترتيب. */
+function stmtBatchPlan(cfg, isOwner, cap, amounts) {
+  const capN = !isOwner && cfg.maxCount > 0 ? Math.min(cap, cfg.maxCount) : cap;
+  const take = (amounts || []).slice(0, capN);
+  const total = Math.round(take.reduce((t, a) => t + Math.abs(Number(a) || 0), 0) * 100) / 100;
+  const over = cfg.maxAmount > 0 && total > cfg.maxAmount;
+  return { n: take.length, total, capN, forcePending: cfg.pendingAlways || over, why: cfg.pendingAlways ? 'always' : over ? 'amount' : '' };
+}
+/** تقرير الدفعات من القيود التي تحمل batchId: [{batchId, from, to, n, total, acc, by, statuses, selfPosted}] — selfPosted: مرحَّلة بيد منشئها دون اعتماد مستقل */
+function stmtBatchReport(journalManual) {
+  const m = {};
+  (journalManual || []).forEach(j => { if (!j || !j.batchId || j.src !== 'bank-stmt' || !Array.isArray(j.lines)) return;
+    const b = m[j.batchId] || (m[j.batchId] = { batchId: j.batchId, from: '', to: '', n: 0, total: 0, accs: {}, by: j.by || '', statuses: {}, selfPosted: 0 });
+    b.n++; const bl = j.lines.reduce((t, l) => t + (Number(l.debit) || 0), 0); b.total = Math.round((b.total + bl) * 100) / 100;
+    const ocs = j.lines.filter(l => l.code !== (j.bank || '')).map(l => String(l.code)); const st = j.status || 'posted'; b.statuses[st] = (b.statuses[st] || 0) + 1;
+    if (j.date && (!b.from || j.date < b.from)) b.from = j.date; if (j.date && (!b.to || j.date > b.to)) b.to = j.date;
+    if (st === 'posted' && j.approvedBy && j.by && j.approvedBy === j.by) b.selfPosted++; ocs.forEach(c => { b.accs[c] = 1; }); });
+  return Object.values(m).map(b => ({ batchId: b.batchId, from: b.from, to: b.to, n: b.n, total: b.total, acc: Object.keys(b.accs).join('،'), by: b.by, statuses: Object.entries(b.statuses).map(([k, v]) => k + ' ×' + v).join('، '), selfPosted: b.selfPosted > 0 })).sort((a, b) => (b.to || '').localeCompare(a.to || ''));
+}
 /** ما قُيِّد سابقًا من كشف هذا البنك: مفتاح (اتجاه|نمط) ⇒ {acc, n} فقط إن كان كل ما قُيِّد لنمطٍ على حساب واحد (وn ≥ 2). الأرقام: لا شيء مفترض. */
-function stmtLearn(journalManual, bank, minN = 3, minDays = 2) {
+function stmtLearn(journalManual, bank, minN = 3, minDays = 2, independentOnly = false) {
   const m = {};
   const reversed = new Set((journalManual || []).filter(x => x && x.reverses).map(x => x.reverses));   // الأصل المعكوس لا يُتعلَّم منه
   (journalManual || []).forEach(j => { if (!j || j.src !== 'bank-stmt' || !jeLive(j) || j.reverses || reversed.has(j.id) || j.reversedBy || !Array.isArray(j.lines)) return;   // المرحَّل غير المعكوس فقط (لا pending ولا rejected)
+    if (independentOnly && !(j.approvedBy && j.by && j.approvedBy !== j.by)) return;   // v56.141 (اختياري): لا يُتعلَّم من قيد رحّله منشئه بنفسه
     const bl = j.lines.find(l => l.code === bank), ol = j.lines.find(l => l.code !== bank); if (!bl || !ol) return;
     const desc = String(j.title || '').replace(/^من كشف [^:]*:\s*/, ''); if (!desc || desc === 'إيداع' || desc === 'سحب') return;
     const k = (bl.debit > 0 ? 'in' : 'out') + '|' + stmtDescKey(desc); const e = m[k] || (m[k] = { n: 0, accs: {}, days: {} }); e.n++; e.accs[ol.code] = (e.accs[ol.code] || 0) + 1; e.days[String(j.createdAt || j.date || '').slice(0, 10)] = 1; });
@@ -5171,7 +5197,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.154';
+const APP_VER = 'v56.155';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11213,7 +11239,7 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
