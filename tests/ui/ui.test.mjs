@@ -421,6 +421,33 @@ test('v56.133 كشف البنك: «مقبوضات/مدفوعات» تُعرَّ�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.135 ضوابط التجهيز الجماعي: مُطفأة ⇒ مرحَّل مباشرة للمالك؛ «معلّقة دائمًا» أو فوق حد المبلغ ⇒ pending؛ والتقرير يُصدَّر Excel', async () => {
+  const csv = ['Date,Description,Debit,Credit', '2026-10-03,رسوم شهرية 11011,5.00,', '2026-10-04,رسوم شهرية 12012,6.00,', '2026-10-05,رسوم شهرية 13013,7.00,'].join('\n');
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1500 } }, 'live/Accounting/admin/bank');
+  p.on('dialog', d => d.accept().catch(() => {}));
+  const run = async (cfg) => {
+    await p.evaluate((cfg) => window.setOrg(g => ({ ...g, stmtRulesV: { on: true }, stmtRules: [{ id: 'sr1', text: 'رسوم', dir: 'out', acc: '5901', kind: 'رسوم بنكية' }], stmtBatchCfg: cfg })), cfg); await p.waitForTimeout(250);
+    await p.locator('.card:has(#stfile) input[type="month"]').fill('2026-10');
+    await p.setInputFiles('#stfile', { name: 'k.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }); await p.waitForTimeout(400);
+    await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(500);
+    const before = await p.evaluate(() => window.cur.journalManual.length);
+    await p.locator('[data-stmt-group]', { hasText: 'رسوم شهرية' }).locator('button[data-stmt-group-post]').click(); await p.waitForTimeout(700);
+    return p.evaluate((b) => window.cur.journalManual.slice(0, window.cur.journalManual.length - b).filter(j => j.src === 'bank-stmt').map(j => [j.status, !!j.batchId, j.bank]), before);
+  };
+  const d0 = await run({}); assert.equal(d0.length, 3); assert.ok(d0.every(x => x[0] === 'posted' && x[1] && x[2]), 'الافتراضي: المالك يرحّل مباشرة وعلى القيد batchId والبنك');
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: (o.journalManual || []).filter(j => j.src !== 'bank-stmt') })));
+  const d1 = await run({ pendingAlways: true }); assert.equal(d1.length, 3); assert.ok(d1.every(x => x[0] === 'pending'), 'معلّقة دائمًا');
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: (o.journalManual || []).filter(j => j.src !== 'bank-stmt') })));
+  const d2 = await run({ maxAmount: 10 }); assert.ok(d2.every(x => x[0] === 'pending'), 'المجموع 18 > 10 ⇒ معلّقة');
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: (o.journalManual || []).filter(j => j.src !== 'bank-stmt') })));
+  const d3 = await run({ maxAmount: 100 }); assert.ok(d3.every(x => x[0] === 'posted'), 'تحت الحد ⇒ كالمعتاد');
+  // التقرير
+  await p.locator('[data-stmtrules] button:has-text("عرض وتعديل")').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-bc-pending]').isEnabled(), true, 'المالك يعدّل');
+  const dl = p.waitForEvent('download', { timeout: 5000 }); await p.click('[data-bc-report]'); const f = await dl; const bytes = fs.readFileSync(await f.path()); assert.equal(bytes.subarray(0, 2).toString(), 'PK', 'ملف xlsx حقيقي'); assert.ok(bytes.length > 500);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v41.3 تصدير أي تقرير مطبوع: Excel وCSV من جداول التقرير نفسه في العارض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Inventory/admin/recipes');
   await p.click('button:has-text("بطاقة السعرات")'); await p.waitForTimeout(600);
