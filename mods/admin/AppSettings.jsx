@@ -12,6 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
+import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
@@ -72,6 +73,7 @@ registerAppSettings('acct', [
   b6('bankRecV2', 'التسوية البنكية المتقدمة', 'Advanced bank reconciliation', 'المعلّق يُحمل للشهر التالي حتى يُطابق، ومطابقة يدوية بمجموع متساوٍ، وسبب إلزامي للفرق، واعتماد من غير المُعدّ، وإلغاء بسبب، وتنبيه عند قيد داخل فترة مسوّاة مع شارة «تحتاج إعادة».', brOn),
   b6('vatLockV2', 'الإقرار الضريبي المتقدم', 'Advanced VAT return', 'المعاملة المتأخرة بتاريخ فترة أُقفل إقرارها تدخل أول إقرار مفتوح في البند 14 دون تغيير الإقرار المقدَّم، والرصيد الدائن يُرحَّل إلى البند 15 ما لم يُسجَّل طلب استرداده.', vatLockOn),
   b6('taxPlus', 'أدوات ضريبية إضافية', 'Additional tax tools', 'أدوات جاهزة عند الحاجة في شاشة الضريبة: تصنيف ما بلا ضريبة (صفرية ومعفاة وصادرات وخارج النطاق) للبنود 3 و4 و5 و10 و11، ومستند ضريبة الاستيراد في الجمارك للبند 8، ومطابقة الإقرار مع ملف «فاتورة»، وفحص سجل ضريبة الاستقطاع مع الدفتر.', taxPlusOn),
+  b6('loyV2', 'نقاط الولاء بالتوزيع النسبي', 'Loyalty points — relative allocation', 'قياس نقاط الولاء الممنوحة مع الشراء بالتوزيع النسبي على سعر الفاتورة (القسم 23 وIFRS 15)، وإطفاء الالتزام بالقيمة الدفترية عند الاستبدال والانتهاء، وإعادة تصنيف استبدال النقاط المجانية من الإيراد إلى المصروف الترويجي (عدا الإحالة) — في التسوية الشهرية.', loyV2On),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
