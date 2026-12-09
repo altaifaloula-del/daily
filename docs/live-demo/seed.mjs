@@ -27,6 +27,7 @@ export function seed(M) {
   /* v56.149: التسوية البنكية المتقدمة مفعّلة في النموذج، وتسوية الشهر الماضي محفوظة بانتظار الاعتماد وفيها شيك معلّق يُحمل للشهر الجاري */
   org.bankRecV2 = { on: true };
   org.vatLockV2 = { on: true };   // v56.151
+  org.taxPlus = { on: true };   // v56.152
   { const d = new Date(); d.setDate(1); d.setDate(0); const pe = iso(d), pm = pe.slice(0, 7);
     const A = M.buildAccounting(org, ops), E = A.entries.filter(e => String(e.date) <= pe && (e.lines || []).some(l => l.code === '1201'));
     const amt = (e) => Math.round(e.lines.filter(l => l.code === '1201').reduce((t, l) => t + l.debit - l.credit, 0) * 100) / 100;
