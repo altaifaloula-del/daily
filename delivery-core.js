@@ -149,8 +149,8 @@ export const appsFrozen = (apps) => (apps || []).length > 0 && apps.every(a => a
 /** يثبّت أكواد التطبيقات الحالية كما هي الآن (لا يغيّر أي كود فعّال) — idempotent */
 export const freezeAppCodes = (apps) => (apps || []).map((a, i) => (a && ACC_OK.test(String(a.acc || '')) ? a : { ...a, acc: derivedAppCode(i) }));
 /** أول كود حر في 1301–1379 (أو '' إن امتلأ) */
-export function nextAppCode(apps) {
-  const used = new Set((apps || []).map((a, i) => appAccCode(a, i)));
+export function nextAppCode(apps, taken) {   // v56.139: taken = رموز الدليل
+  const used = new Set([...(taken || []).map(String), ...(apps || []).map((a, i) => appAccCode(a, i))]);
   for (let n = 1301; n <= 1379; n++) if (!used.has(String(n))) return String(n);
   return '';
 }

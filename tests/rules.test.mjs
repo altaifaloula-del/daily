@@ -456,6 +456,18 @@ test('v49.0 fin_journal: الاعتماد انتقال واحد بمعتمِد �
   await assertFails(getDoc(doc(brA(), 'fin_journal', 'a1')), 'الفروع لا تقرأ القيود');
 });
 
+test('v56.153 fin_journal: الرقم الثابت jeNo للمرحّل وحده وبصيغته، يُعطى عند الاعتماد ثم لا يتغير', async () => {
+  await finSeed('2026-10-31');
+  await assertFails(setDoc(doc(acct(), 'fin_journal', 'n1'), fj(ACCT, { jeNo: 'JV-2026-000001' })), 'المعلّق بلا رقم');
+  await assertSucceeds(setDoc(doc(owner(), 'fin_journal', 'n2'), fj(OWNER, { status: 'posted', jeNo: 'JV-2026-000002' })), 'المرحّل مباشرة برقمه');
+  await assertFails(setDoc(doc(owner(), 'fin_journal', 'n3'), fj(OWNER, { status: 'posted', jeNo: 'jv 2' })), 'صيغة الرقم');
+  await assertSucceeds(setDoc(doc(acct(), 'fin_journal', 'n4'), fj(ACCT)));
+  await assertFails(updateDoc(doc(acct2(), 'fin_journal', 'n4'), { status: 'rejected', decidedBy: ACCT2, decidedAt: serverTimestamp(), jeNo: 'JV-2026-000003' }), 'المرفوض بلا رقم');
+  await assertSucceeds(updateDoc(doc(acct2(), 'fin_journal', 'n4'), { status: 'posted', decidedBy: ACCT2, decidedAt: serverTimestamp(), jeNo: 'JV-2026-05-0003' }), 'الرقم عند الاعتماد (شهري)');
+  await assertFails(updateDoc(doc(owner(), 'fin_journal', 'n4'), { jeNo: 'JV-2026-05-0009' }), 'الرقم لا يتغير بعد الترحيل حتى للمدير');
+  await assertFails(updateDoc(doc(owner(), 'fin_journal', 'n2'), { jeNo: 'JV-2026-000099' }));
+});
+
 test('v49.0 fin_journal: حذف القيد قبل اعتماده لمنشئه أو للمعتمِد فقط، ولا حذف بعد القرار', async () => {
   await finSeed('2026-10-31');
   await assertSucceeds(setDoc(doc(acct(), 'fin_journal', 'd1'), fj(ACCT)));

@@ -2584,7 +2584,7 @@ button.btn[data-mtl-sw]:active::before{transition:none}
 .mtl-hd:hover{background:var(--ink3)}
 .mtl-pills{scrollbar-width:thin;mask-image:linear-gradient(to right,transparent 0,black 14px,black calc(100% - 14px),transparent 100%)}
 @media(prefers-reduced-motion:reduce){.mtl-chev{transition:none}}
-/* ═══ v56.142 — حزمة الحركات التفاعلية (Motion 2027 — الخطوة 1): تحت .mz-motion فقط (org.uiCfg.motion، مُطفأ افتراضيًا) ═══
+/* ═══ v56.156 — حزمة الحركات التفاعلية (Motion 2027 — الخطوة 1): تحت .mz-motion فقط (org.uiCfg.motion، مُطفأ افتراضيًا) ═══
    transform/opacity فقط (لا أبعاد ولا مواضع)، مدة ≤250ms، بلا ارتداد ولا توهج ولا عدّاد أرقام، وتتوقف مع «تقليل الحركة» وفي الطباعة.
    الأنماط مبنية على مبادئ عامة للحركة الوظيفية (ضغط، استجابة، دخول منظم) — **ليست منقولة من UI Movement/Dribbble** (لم يُتح الاطلاع عليهما). */
 .mz-motion{--mo-fast:.12s;--mo-base:.2s;--mo-slow:.25s;--mo-ease:var(--ease-out)}

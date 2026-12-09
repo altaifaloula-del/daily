@@ -34,7 +34,7 @@ export default {
 "سجل تتبّع حالة الشيكات المقبوضة والمصدَرة (مسجَّل ← مودَع ← محصَّل/مرتجع) دون قيود محاسبية.": "A register tracking the status of received and issued cheques (registered → deposited → cleared/bounced) with no accounting entries.",
 "الشيكات": "Cheques",
 "الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.": "Rent and similar for several months: a current asset amortized monthly after approval by someone other than the creator.",
-"مخصص الخسائر الائتمانية للذمم المدينة": "Expected credit loss allowance for receivables",
+"هبوط قيمة الذمم المدينة (مخصص محدد)": "Impairment of trade receivables (specific allowance)",
 "حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».": "The expense and allowance accounts from the chart, and activation — the same screen as in \"System maintenance\".",
 "هبوط قيمة الأصول": "Asset impairment",
 "حسابا خسارة الهبوط ومجمّعه من الدليل، والتفعيل — الشاشة نفسها في «صيانة النظام».": "The impairment loss and accumulated impairment accounts from the chart, and activation — the same screen as in \"System maintenance\".",
@@ -77,4 +77,7 @@ export default {
 "قواعد اقتراح حساب سطر الكشف": "Statement line suggestion rules",
 "قواعد يعرّفها المحاسب (نص في البيان + الاتجاه ← حساب مقابل) تقترح الحساب في المطابقة البنكية؛ تقترح ولا ترحّل والقيد يمر بالاعتماد.": "Rules defined by the accountant (text in the description + direction → counter account) that suggest the account in bank reconciliation; they only suggest, never post, and the entry still goes through approval.",
 "من إعدادات التطبيق": "from App settings",
+"أدوات جاهزة عند الحاجة في شاشة الضريبة: تصنيف ما بلا ضريبة (صفرية ومعفاة وصادرات وخارج النطاق) للبنود 3 و4 و5 و10 و11، ومستند ضريبة الاستيراد في الجمارك للبند 8، ومطابقة الإقرار مع ملف «فاتورة»، وفحص سجل ضريبة الاستقطاع مع الدفتر.": "Tools ready when needed on the tax screen: classify non-taxed items (zero-rated, exempt, exports, out of scope) for boxes 3, 4, 5, 10 and 11; a customs import VAT document for box 8; reconcile the return with a Fatoora export file; and check the withholding tax register against the ledger.",
+"المعاملة المتأخرة بتاريخ فترة أُقفل إقرارها تدخل أول إقرار مفتوح في البند 14 دون تغيير الإقرار المقدَّم، والرصيد الدائن يُرحَّل إلى البند 15 ما لم يُسجَّل طلب استرداده.": "A late transaction dated in a period whose return is closed goes into the first open return in box 14 without changing the filed return, and a credit balance carries to box 15 unless a refund request is recorded.",
+"المعلّق يُحمل للشهر التالي حتى يُطابق، ومطابقة يدوية بمجموع متساوٍ، وسبب إلزامي للفرق، واعتماد من غير المُعدّ، وإلغاء بسبب، وتنبيه عند قيد داخل فترة مسوّاة مع شارة «تحتاج إعادة».": "Outstanding items carry to the next month until matched; manual matching with equal totals; a mandatory reason for any difference; approval by someone other than the preparer; cancellation with a reason; and a warning when an entry falls in a reconciled period, with a \"needs redo\" badge.",
 };

@@ -7,7 +7,7 @@ import { money, today, invCls, INV_CLS, DocLink, payVoidOn } from '../../App.jsx
 import { isEn } from '../../i18n.js';
 import { facetMatch } from '../../ui-shell.js';   // v56.95 بطاقة رصيد المورد: وسم «المورد» يحدد موردًا واحدًا
 import { supInvState, SUP_INV_ST, supInvStepsOf, applySearch, groupRows, pageOf, favKey, readFavs, writeFavs, addFav, delFav, favState, chatterOf, attachmentsOf } from '../../ui-shell.js';
-import { L, ControlPanel, MoreMenu, SearchFacets, ViewSwitcher, Pager, ListView, KanbanView, StatusBar, FieldGrid, Chatter, InfoTip, KpiStrip, Ltr } from './ShellV2.jsx';
+import { L, ControlPanel, ResultContext, MoreMenu, SearchFacets, ViewSwitcher, Pager, ListView, KanbanView, StatusBar, FieldGrid, Chatter, InfoTip, KpiStrip, Ltr } from './ShellV2.jsx';
 
 const CLS_EN = { pur: 'Purchases', exp: 'Expenses', asset: 'Fixed assets' };
 const ST_ORDER = ['open', 'partial', 'overdue', 'paid'];
@@ -21,8 +21,8 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
   const rows = useMemo(() => (rows0 || []).map(i => { const rem = remOf(i), paid = paidOf(i); return { ...i, _rem: rem, _paid: paid, _st: supInvState(i, rem, paid, td), _cls: invCls(org, i) }; }), [rows0, td]);
   const clsAr = (k) => L(INV_CLS[k] || k, CLS_EN[k] || k);
   const defs = useMemo(() => ({
-    fields: { no: r => [r.invoiceNo, r.jeNo, r.importNo, r.mizanId].filter(Boolean).join(' '), sup: r => r.supplierName, br: r => r.branchName },
-    fieldsMeta: { no: { ar: 'رقم الفاتورة أو القيد', en: 'Bill or entry no.' }, sup: { ar: 'المورد', en: 'Supplier' }, br: { ar: 'الفرع', en: 'Branch' } },
+    fields: { no: r => [r.invoiceNo, r.jeNo, r.importNo, r.mizanId, r.poNo, r.grn].filter(Boolean).join(' '), sup: r => r.supplierName, br: r => r.branchName },
+    fieldsMeta: { no: { ar: 'رقم الفاتورة أو المرجع', en: 'Bill or reference no.' }, sup: { ar: 'المورد', en: 'Supplier' }, br: { ar: 'الفرع', en: 'Branch' } },
     filters: [
       { id: 'open', grp: 'st', ar: 'غير مسددة', en: 'Unpaid', test: r => r._rem > 0 },
       { id: 'overdue', grp: 'st', ar: 'متأخرة', en: 'Overdue', test: r => r._st === 'overdue' },
@@ -118,6 +118,14 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
     const S = supInvStepsOf(rec, rec._rem, rec._paid, td);
     const stored = rec.source === 'stored';
     const vat = typeof rec.vatAmt === 'number' ? rec.vatAmt : null; const net = vat != null ? Math.round((rec.amount - vat) * 100) / 100 : null;
+    const order = rec.poId && (ops.purchaseOrders || []).find(p =>
+      p.id === rec.poId && p.supplierId === rec.supplierId &&
+      String(p.branchId || '') === String(rec.branchId || ''));
+    const receiptIds = new Set((rec.grnRefs || []).filter(Boolean));
+    const receipts = (order?.grns || []).filter(g => g.grn && (receiptIds.has(g.id) || g.invoiceId === rec.id));
+    const receiptNumbers = [...new Set([...String(rec.grn || '').split(/[,،]/).map(n => n.trim()).filter(Boolean),
+      ...receipts.map(g => g.grn)])];
+    const hasPurchaseSource = !!(rec.poId || rec.poNo || receiptNumbers.length);
     const kindAr = rec.creditNote ? L('إشعار دائن من مورد', 'Supplier credit note') : rec.kind === 'svc' ? L('فاتورة خدمات ومصروفات', 'Services & expenses bill') : rec.source === 'closing' ? L('فاتورة من وردية', 'Bill from a shift') : L('فاتورة توريد', 'Supply bill');
     const days = rec.dueDate ? Math.round((new Date(rec.dueDate) - new Date(td)) / 864e5) : null;
     const term = rec._rem <= 0 || days == null ? '—' : days < 0 ? (isEn() ? <><Ltr>{Math.abs(days)}</Ltr> days late</> : <>متأخر <Ltr>{Math.abs(days)}</Ltr> يوم</>) : days === 0 ? L('اليوم', 'Today') : <><Ltr>{days}</Ltr>{L(' يوم', ' days')}</>;
@@ -161,6 +169,19 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
                   rec.cur && { ar: 'العملة', en: 'Currency', v: <span className="num"><Ltr>{money(rec.fcAmount) + ' ' + rec.cur + ' @ ' + rec.fxRate}</Ltr></span> },
                 ]} />
               </div>
+              {hasPurchaseSource && <section className="shv-lines" aria-label={L('مستندات دورة الشراء', 'Purchase documents')} data-shv-purchase-trace>
+                <h3>{L('مستندات دورة الشراء', 'Purchase documents')}</h3>
+                <FieldGrid fields={[
+                  { ar: 'أمر الشراء', en: 'Purchase order', v: <Ltr>{rec.poNo || order?.poNo || '—'}</Ltr> },
+                  { ar: 'مستندات الاستلام', en: 'Goods receipts', v: receiptNumbers.length ? receiptNumbers.map(no => {
+                    const receipt = receipts.find(g => g.grn === no);
+                    return <div key={no} data-shv-bill-receipt><Ltr>{no}</Ltr>{receipt?.date && <> · <Ltr>{receipt.date}</Ltr></>}</div>;
+                  }) : L('لا رقم استلام مرتبط', 'No linked receipt number') },
+                  rec.poNet != null && { ar: 'صافي المقابل في أمر الشراء', en: 'Purchase order net', v: <Ltr>{money(rec.poNet)}</Ltr> },
+                  rec.varPct != null && { ar: 'فرق السعر المسجّل', en: 'Recorded price variance', v: <Ltr>{rec.varPct + '%'}</Ltr> },
+                  stored && !!rec.jeNo && { ar: 'الأثر المحاسبي', en: 'Accounting entries', v: <DocLink to={{ inv: rec.id }} style={{ minHeight: 44, minWidth: 44 }} title={L('استعراض قيود الفاتورة والسداد', 'View bill and payment entries')}><Ltr>{rec.jeNo}</Ltr></DocLink> },
+                ]} />
+              </section>}
               {(rec.lines || []).length > 0 && <div className="shv-lines"><h3>{L('البنود', 'Lines')}</h3><div className="tw"><table className="shv-tb sm">
                 <thead><tr><th scope="col">{L('الصنف', 'Item')}</th><th scope="col" className="num">{L('الكمية', 'Qty')}</th><th scope="col" className="num">{L('تكلفة الوحدة', 'Unit cost')}</th><th scope="col" className="num">{L('الصافي', 'Net')}</th></tr></thead>
                 <tbody>{rec.lines.map((l, k) => <tr key={k}><td>{l.desc || l.name || '—'}</td><td className="num">{l.uomQty != null ? l.uomQty + ' ' + (l.uomName || '') : l.qty}</td><td className="num">{money(l.unitCost)}</td><td className="num">{money(l.net != null ? l.net : (Number(l.qty) || 0) * (Number(l.unitCost) || 0))}</td></tr>)}</tbody></table></div></div>}
@@ -212,6 +233,7 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
       {supBal && sbBal && kStrip ? <p className="sbal-scope" data-sbal-all>{L('كل الموردين', 'All suppliers')}</p> : null}
       {kStrip}
       {supBal && sbBal && supBal.card(sbBal)}
+      <ResultContext total={rows.length} matching={found.length} st={st} setSt={setSt} />
       {view === 'list'
         ? <ListView cols={cols} rows={page} groups={groups} onOpen={r => setRecId(r.id)} keyOf={r => r.id} nameOf={nameOf} empty={rows.length ? emptyQ : emptyAll} />
         : <KanbanView groups={kbGroups} card={card} onOpen={r => setRecId(r.id)} keyOf={r => r.id} nameOf={nameOf} head={g => money(g.rows.reduce((t, r) => t + (Number(r._rem) || 0), 0))} empty={rows.length ? emptyQ : emptyAll} />}

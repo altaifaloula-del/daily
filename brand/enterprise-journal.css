@@ -1,0 +1,100 @@
+@import '../docs/design-studio/journal.css';
+
+.modal .enterprise-je-section {
+  margin: 0 0 12px;
+  padding: 0 0 8px;
+  border-block-end: 1px solid var(--line);
+  color: var(--txt);
+  font-size: 15px;
+  font-weight: 700;
+}
+.modal .enterprise-je-lines {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-block-start: 18px;
+}
+.modal .enterprise-je-line-actions { align-items: center; gap: 8px; flex-wrap: wrap; }
+.modal .enterprise-je-lines small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.modal .enterprise-je-amount {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 110px;
+  min-inline-size: 110px;
+  color: var(--dim);
+  font-weight: 650;
+  font-size: 12px;
+}
+.modal .enterprise-je-amount .inp { inline-size: 100%; }
+.modal .enterprise-je-summary { align-items: center; flex-wrap: wrap; }
+.modal .enterprise-je-summary .num { font-variant-numeric: tabular-nums; }
+.modal .enterprise-je-summary { margin-inline-start: auto; }
+@media (max-width: 560px) {
+  .modal .enterprise-je-summary { flex-basis: 100%; margin-inline-start: 0; }
+}
+
+.modal .enterprise-je-fields {
+  display: grid;
+  grid-template-columns: minmax(140px, .7fr) minmax(220px, 2fr) minmax(200px, 1fr);
+  grid-template-areas: "date memo center";
+  align-items: start;
+  gap: 10px;
+}
+.modal .enterprise-je-fields > :first-child { grid-area: date; }
+.modal .enterprise-je-fields > * { min-width: 0; }
+.modal .enterprise-je-fields select { width: 100%; }
+.modal .enterprise-je-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding-block: 6px;
+}
+.modal .enterprise-je-options > * { min-width: 0; }
+.modal .enterprise-je-line {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 3fr) repeat(2, minmax(0, 1fr)) 32px;
+  gap: 8px;
+  align-items: end;
+  margin-block-end: 8px;
+}
+.modal .enterprise-je-line .jm-acc { grid-column: 2; }
+.modal .enterprise-je-line .enterprise-je-amount { min-inline-size: 0; }
+.modal .enterprise-je-line .jm-prj,
+.modal .enterprise-je-line .jm-dept { grid-row: 2; }
+.modal .enterprise-je-line .jm-prj { grid-column: 2; }
+.modal .enterprise-je-line .jm-dept { grid-column: 3 / 5; }
+.modal .enterprise-je-line .enterprise-je-remove { grid-column: 5; grid-row: 1; }
+.modal .enterprise-je-dimensions {
+  display: grid;
+  grid-template-columns: minmax(205px, 1fr) minmax(0, 2fr);
+  grid-column: 2 / 5;
+  gap: 8px;
+}
+.modal .enterprise-je-dimensions > :only-child { grid-column: 1 / -1; }
+.modal .enterprise-je-line :is(input, select) { width: 100%; min-width: 0; }
+@media (max-width: 760px) {
+  .modal .enterprise-je-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "date center" "memo memo";
+  }
+  .modal .enterprise-je-line {
+    grid-template-columns: 26px repeat(2, minmax(0, 1fr)) 32px;
+  }
+  .modal .enterprise-je-line .jm-acc { grid-column: 2 / 4; }
+  .modal .enterprise-je-line .enterprise-je-amount { grid-row: 2; }
+  .modal .enterprise-je-line .enterprise-je-amount:first-of-type { grid-column: 2; }
+  .modal .enterprise-je-line .enterprise-je-amount:last-of-type { grid-column: 3; }
+  .modal .enterprise-je-line .enterprise-je-remove { grid-column: 4; }
+  .modal .enterprise-je-line .jm-prj, .modal .enterprise-je-line .jm-dept {
+    grid-row: auto;
+    grid-column: 2 / 4;
+  }
+  .modal .enterprise-je-dimensions {
+    grid-column: 2 / 4;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
