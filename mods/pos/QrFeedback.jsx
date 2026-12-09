@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { QrCode, BarChart3, AlertTriangle, Printer, RefreshCw } from 'lucide-react';
 import { QrBranchesView, QrComplaints, QrDashboard, ROLES, qrFs, qrIsComplaint, qrMs, qrPrintReport, qrStatusOf } from '../../App.jsx';
 
-export function QrFeedback({ org, me, myBranches, say, commitOrg }) {
+export function QrFeedback({ org, ops, me, myBranches, say, commit, commitOrg }) {
   const R = ROLES[me.role] || {};
   const central = R.scope === 'all';
   const ro = !!R.readOnly;
@@ -132,7 +132,7 @@ export function QrFeedback({ org, me, myBranches, say, commitOrg }) {
       )}
 
       {view === 'dash' && err?.kind !== 'nofb' && <QrDashboard fb={fb} scopeFb={scopeFb} brs={brs} sel={sel} nb={nb} upd={upd} ro={ro} say={say} loading={loading} />}
-      {view === 'complaints' && err?.kind !== 'nofb' && <QrComplaints scopeFb={scopeFb} nb={nb} upd={upd} ro={ro} me={me} loading={loading} />}
+      {view === 'complaints' && err?.kind !== 'nofb' && <QrComplaints scopeFb={scopeFb} nb={nb} upd={upd} ro={ro} me={me} loading={loading} org={org} ops={ops} commit={commit} commitOrg={commitOrg} say={say} />}
       {view === 'branches' && err?.kind !== 'nofb' && <QrBranchesView org={org} brs={brs} fb={fb} pub={pub} canPublish={central && !ro} canAddBranch={!!R.admin} commitOrg={commitOrg} say={say} />}
     </div>
   );

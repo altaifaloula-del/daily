@@ -2,8 +2,9 @@
 import React, { useState } from 'react';
 import { Timer, Check, PenLine } from 'lucide-react';
 import { QR_ITEMS, QR_STATUS, qrDate, qrF1, qrIsComplaint, qrOverall, qrOverdue, qrStatusOf } from '../../App.jsx';
+import { QrTaskBadges, QrTaskButton, QrTaskSwitch } from './QrComplaintTask.jsx';   // شكوى ← مهمة (معطّل افتراضيًا)
 
-export function QrComplaints({ scopeFb, nb, upd, ro, me, loading }) {
+export function QrComplaints({ scopeFb, nb, upd, ro, me, loading, org, ops, commit, commitOrg, say }) {
   const [filter, setFilter] = useState('open');
   const all = scopeFb.filter(qrIsComplaint);
   const list = all.filter(c => filter === 'all' || (filter === 'open' ? qrStatusOf(c) !== 'resolved' : qrStatusOf(c) === 'resolved'));
@@ -24,6 +25,7 @@ export function QrComplaints({ scopeFb, nb, upd, ro, me, loading }) {
         {[['open', 'مفتوحة'], ['resolved', 'محلولة'], ['all', 'الكل']].map(([k, l]) => (
           <button key={k} className={'btn sm' + (filter === k ? ' pri' : ' gh')} onClick={() => setFilter(k)}>{l}</button>
         ))}
+        <QrTaskSwitch org={org} me={me} commitOrg={commitOrg} say={say} />
       </div>
       {!loading && !list.length && <div className="card"><div className="empty">لا توجد شكاوى هنا. تُفتح تذكرة تلقائيًا عند كل تقييم متوسطه أقل من 3 نجوم.</div></div>}
       {list.map(c => {
@@ -55,11 +57,13 @@ export function QrComplaints({ scopeFb, nb, upd, ro, me, loading }) {
                 ))}
               </div>
             )}
+            <QrTaskBadges org={org} ops={ops} c={c} />
             {!ro && st !== 'resolved' && (
               <div className="row" style={{ gap: 6, marginTop: 10 }}>
                 {st === 'new' && <button className="btn sm gh" onClick={() => setStatus(c, 'in_progress')}><Timer size={13} />بدء المعالجة</button>}
                 <button className="btn sm ok" onClick={() => setStatus(c, 'resolved')}><Check size={13} />تم الحل</button>
                 <button className="btn sm gh" onClick={() => addNote(c)}><PenLine size={13} />إضافة ملاحظة</button>
+                <QrTaskButton org={org} ops={ops} me={me} c={c} commit={commit} upd={upd} say={say} />
               </div>
             )}
           </div>
