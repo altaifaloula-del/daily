@@ -25,6 +25,8 @@ import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
+import { CoaReqs } from './CoaReqs.jsx';
+import { coaNewErr, coaReqState } from '../../coa-core.js';   // v56.139 (COA-08)
 import { CfPolicy, cfCompare } from './CfPolicy.jsx';
 import { cfPolicyOn, cfResolve, CF_STD, CF_CLS } from '../../cf-policy.js';   // v56.138 سياسة الفوائد المدفوعة (org.cfPolicy، معطّلة افتراضيًا)
 import { Zakat1445, ZakatNotice } from './Zakat1445.jsx';   // v56.137 لائحة 1445هـ (org.zakatV2.on، معطّلة افتراضيًا)
@@ -245,10 +247,19 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const cashSet = new Set(A.accounts.filter(a => a.cash).map(a => a.code));
   const accByCode = {}; A.accounts.forEach(a => { accByCode[a.code] = a; });
   // v15.3 — إضافة/تعديل/حذف حسابات مخصّصة في دليل الحسابات (الحسابات النظامية محميّة)
+  const coaAsk = coaV2On(org) && !(ROLES[me?.role] || {}).admin;
   const saveAcct = async () => {
     const f = coaF; const code = String(f.code || '').trim(); const name = String(f.name || '').trim();
     if (!code || !name) return say('أدخل رمز الحساب واسمه', 'no');
     if (!/^[0-9A-Za-z\-]{2,12}$/.test(code)) return say('الرمز: أرقام أو أحرف إنجليزية (2–12)', 'no');
+    if (coaAsk) {   // v56.139 (COA-08): الدليل يكتبه مسؤول النظام وحده — غيره يرسل طلبًا
+      const pend = (d) => (d.coaReqs || []).filter(r => coaReqState(org, r) === 'pending'), n = { code, name, kind: f.kind, reason: String(f.reason || '').trim().slice(0, 300) };
+      const er = coaNewErr(n, A.accounts, pend(ops), true); if (er) return say(er, 'no');
+      const h = braAssignedCodes(org).get(code); if (h) return say('الرمز ' + code + ' مخصّص لـ ' + h + ' — اختر رمزًا آخر', 'no');
+      let sent; try { sent = await commit(d => { if (pend(d).some(r => r.code === code)) throw new Error('يوجد طلب معلّق بهذا الرمز'); return { ...d, coaReqs: [{ ...n, id: uid('cq'), st: 'pending', by: me.name, byId: me.id, at: nowISO() }, ...(d.coaReqs || [])] }; },
+        { actionType: 'create', targetType: 'account', targetId: code, need: 'post', title: 'طلب إضافة حساب في الدليل', details: code + ' · ' + name + ' · ' + (ACC_KIND[f.kind] || {}).ar + ' · ' + n.reason }); } catch (e) { return say((e && e.message) || 'تعذّر الإرسال', 'no'); }
+      if (sent !== false) { setCoaF(null); say('أُرسل الطلب إلى مسؤول النظام ✓'); } return;
+    }
     const clash = A.accounts.find(a => !a.susp && a.code === code && a.code !== f.origCode);   // v56.135: رمز معلّق يُعرَّف من جديد لتصحيحه
     // v29.4: تغيير رمز حساب عليه حركة يفصل قيوده عنه (تشير للرمز القديم) — يُمنع
     const orig = f.origCode && A.accounts.find(a => a.code === f.origCode);
@@ -2008,9 +2019,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         <div className="card">
           <div className="card-h">
             <div className="card-t"><Landmark size={15} color="var(--brass)" />دليل الحسابات — أرصدة حيّة</div>
-            {canPost && <button className="btn pri" onClick={() => setCoaF({ code: '', name: '', kind: 'exp', origCode: '' })}><Plus size={15} />إضافة حساب جديد</button>}
+            {canPost && <button className="btn pri" onClick={() => setCoaF({ code: '', name: '', kind: 'exp', origCode: '' })}><Plus size={15} />{coaAsk ? 'طلب حساب جديد' : 'إضافة حساب جديد'}</button>}
           </div>
-          {canPost && !coaF && (
+          {canPost && !coaF && !coaAsk && (
             <div className="note" style={{ background: 'rgba(200,162,74,.07)', border: '1px solid var(--brass-d)', borderRadius: 10, padding: '9px 12px', marginBottom: 10 }}>
               💡 <b>تقدر تضيف حساباتك الخاصة:</b> اضغط «<b>إضافة حساب جديد</b>» بالأعلى. وأي حساب تضيفه يظهر موسومًا بـ«<b>مخصّص</b>» ويظهر تحته زرّا «<b>تعديل</b>» و«<b>حذف</b>». الحسابات النظامية محميّة (لا تُعدَّل ولا تُحذف) لأنها مرتبطة بالترحيل التلقائي. {(A.accounts.filter(a => a.custom).length > 0) && <span>— لديك حاليًا <b>{A.accounts.filter(a => a.custom).length}</b> حساب مخصّص.</span>}
             </div>
@@ -2022,15 +2033,17 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <Field label="اسم الحساب" style={{ gridColumn: 'span 2' }}><input className="inp" value={coaF.name} onChange={e => setCoaF(s => ({ ...s, name: e.target.value }))} placeholder="اسم الحساب" /></Field>
                 <Field label="النوع"><select className="inp sel" value={coaF.kind} onChange={e => setCoaF(s => ({ ...s, kind: e.target.value }))}>{Object.keys(ACC_KIND).map(k => <option key={k} value={k}>{ACC_KIND[k].ar}</option>)}</select></Field>
               </div>
+              {coaAsk && <Field label="سبب الحاجة إلى الحساب"><input className="inp" aria-label="سبب طلب الحساب" value={coaF.reason || ''} onChange={e => setCoaF(s => ({ ...s, reason: e.target.value }))} /></Field>}
               <div className="row" style={{ gap: 8, marginTop: 10 }}>
-                <button className="btn pri" onClick={saveAcct}><Check size={14} />{coaF.origCode ? 'حفظ التعديل' : 'إضافة الحساب'}</button>
+                <button className="btn pri" onClick={saveAcct}><Check size={14} />{coaAsk ? 'إرسال الطلب' : coaF.origCode ? 'حفظ التعديل' : 'إضافة الحساب'}</button>
                 <button className="btn gh" onClick={() => setCoaF(null)}>إلغاء</button>
               </div>
               <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8 }}>الحساب المخصّص يظهر في الدليل وميزان المراجعة، ويُستخدم في القيود اليدوية. الحسابات النظامية لا تُعدَّل ولا تُحذف.</div>
             </div>
           )}
+          {coaV2On(org) && <CoaReqs org={org} ops={ops} A={A} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
           <CoaReview org={org} ops={ops} A={A} me={me} commitOrg={commitOrg} say={say} />
-          {coaV2On(org) ? <CoaTree org={org} ops={ops} A={A} canEdit={canEdit} commitOrg={commitOrg} say={say} onEdit={a => setCoaF({ code: a.code, name: a.name, kind: a.kind, origCode: a.code })} onDelete={delAcct} /> :
+          {coaV2On(org) ? <CoaTree org={org} ops={ops} A={A} canEdit={canEdit && !coaAsk} commitOrg={commitOrg} say={say} onEdit={a => setCoaF({ code: a.code, name: a.name, kind: a.kind, origCode: a.code })} onDelete={delAcct} /> :
           <div className="tw">
             <table className="tb">
               <thead><tr><th>الرمز</th><th>الحساب</th><th style={{ textAlign: 'end' }}>مدين</th><th style={{ textAlign: 'end' }}>دائن</th><th style={{ textAlign: 'end' }}>الرصيد</th></tr></thead>

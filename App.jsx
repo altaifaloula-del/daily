@@ -30,6 +30,7 @@ import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eo
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
+import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
 import { appAccCode } from './delivery-core.js';   // v56.120 أكواد ذمم التطبيقات الثابتة (اختياري)
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
 import { shellOn, shellHub, shellApp } from './ui-shell.js';   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
@@ -862,7 +863,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -3607,10 +3608,9 @@ function buildAccounting(org, ops) {
   addAcc('5901', 'مصروفات الخزينة الرئيسية (أوامر الصرف)', 'exp', { link: 'شاشة الخزينة' });
   const catAcc = {};
   (org.expenseCats || []).forEach((c, i) => {
-    // «سلف ومسحوبات» طبيعتها ذمة على الموظف لا مصروف — تُوجَّه لحساب السلف
-    if (/سلف|مسحوبات/.test(c.n || '')) { catAcc[c.id] = '1401'; return; }
-    const code = '51' + String(i + 1).padStart(2, '0');
-    catAcc[c.id] = code;
+    // «سلف ومسحوبات» طبيعتها ذمة على الموظف لا مصروف — تُوجَّه لحساب السلف · v56.139: رمز c.acc الثابت إن وُجد
+    const code = catAccCode(c, i);
+    catAcc[c.id] = code; if (code === '1401') return;
     addAcc(code, c.n || 'مصروف', 'exp', { link: 'تصنيفات مصروفات الوردية' });
   });
   addAcc('5198', 'مشتريات فواتير التوريد الآجلة', 'exp', { link: 'شاشة الموردين' });
@@ -5024,6 +5024,11 @@ function finLiabRecon(A, from, to) {
   return { rows, total: ['open', 'inn', 'out', 'non', 'close'].reduce((t, k) => ({ ...t, [k]: r2(rows.reduce((s, o) => s + o[k], 0)) }), {}) };
 }
 export { finLiabRecon };
+/** v56.139 (COA-10): حفظ يُنشئ تعارض رموز جديدًا في الدليل ⇒ رسالة رفض. التعارض القائم قبل الحفظ لا يمنعه */
+function coaClashNew(prev, next) {
+  try { const of = (o) => coaClashes(o, buildAccounting(o, {}).accounts), n = of(next); return n.size ? coaClashMsg(of(prev || {}), n) : ''; } catch { return ''; }
+}
+export { coaClashNew };
 /** حسابات الرقابة: يحرّكها سجلها الفرعي (موردون، عملاء، مخزون) — القيد اليدوي عليها استثناء لمسؤول النظام */
 const coaCtlCodes = (org) => new Set(['2101', '1380', '1601', '1609', '2105', ...((org && org.warehouses) || []).map(w => w && w.accCode).filter(Boolean).map(String)]);
 export { COA_SUBS, coaSubsOf, coaV2On, coaDefSub, cfParts, coaCtlCodes };
@@ -5154,7 +5159,7 @@ function emptyOrg(company) {
 }
 
 function emptyOps() {
-  return { revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
+  return { coaReqs: [], revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
     attendanceEvents: [], hrPins: [], shiftTemplates: [], shiftAssignments: [], shiftSwapRequests: [], branchTransferRequests: [], taskTemplates: [], taskAssignments: [], taskCompletions: [], pointsEntries: [], qualityReviews: [], rewardRequests: [], hrSignDocs: [], hrPayMonths: [], hrCorrective: [], hrPips: [], hrTraining: [], hrKpiEntries: [], hrScoreSnapshots: [], purchaseReqs: [], poInbox: [], poReceipts: [] };
 }
 
@@ -5165,7 +5170,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.138';
+const APP_VER = 'v56.139';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6349,6 +6354,7 @@ function PlatformApp() {
       // الحارس المركزي للإقفال: إعداد يغيّر قيود شهر مقفل (ربط بنك، تصنيف، تطبيق…) يُرفض
       const lkWhy = lockedLedgerWhy(latest, opsNow.current, next, opsNow.current);   // القيود كما هي وتبويب حساب تغيّر ⇒ رسالة تسمّي السبب
       if (lkWhy) { say(lkWhy === 'accounts' ? LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
+      const cl = coaClashNew(latest, next); if (cl) { say(cl, 'no'); return false; }   // v56.139 (COA-10)
       const r = await cloud.setIfUnchanged(KEYS.org, next);
       if (r === 'ok') saved = true;
       else if (r === 'fail') { failErr = cloud.lastError; break; }
@@ -14075,7 +14081,7 @@ const DEPT_PICK = 'pick';
 /** (المراقب المالي) تصنيفات الوردية القابلة للتقسيم: لا السلف (1401) ولا تكلفة المبيعات (منفصلة خارج الأقسام) — بحسابها لا باسمها */
 function expCatsDeptable(org) {
   const A = buildAccounting(org || {}, {}); const byCode = {}; (A.accounts || []).forEach(a => { byCode[String(a.code)] = a; });
-  return ((org && org.expenseCats) || []).map((c, i) => { const code = /سلف|مسحوبات/.test(c.n || '') ? '1401' : '51' + String(i + 1).padStart(2, '0'); const a = byCode[code] || { code, name: c.n };
+  return ((org && org.expenseCats) || []).map((c, i) => { const code = catAccCode(c, i); const a = byCode[code] || { code, name: c.n };
     return { ...c, code, kind: code === '1401' ? 'adv' : isCogsAcc(a) ? 'cogs' : /رواتب|أجور/.test(c.n || '') ? 'payroll' : 'exp' }; });
 }
 function deptMapSuggest(org) {

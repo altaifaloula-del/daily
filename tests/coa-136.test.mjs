@@ -57,5 +57,5 @@ test('قرار المالك: 5506 ضمن تكلفة المبيعات', () => {
 });
 test('COA-12: تعديل الدليل يُسجَّل في التدقيق باسمه', () => {
   const s = fs.readFileSync('mods/acct/Accounting.jsx', 'utf8'); const b = s.slice(s.indexOf('const saveAcct'), s.indexOf('const cashDelta'));
-  assert.doesNotMatch(b, /tax_settings/); assert.equal((b.match(/targetType: 'account'/g) || []).length, 2);
+  assert.doesNotMatch(b, /tax_settings/); assert.equal((b.match(/targetType: 'account'/g) || []).length, 3);
 });

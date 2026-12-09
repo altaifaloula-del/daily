@@ -3511,6 +3511,21 @@ test('v56.138 سياسة الفوائد: اعتماد تشغيلية، ثم ال
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.139 طلب حساب: المحاسب يطلب ولا يكتب الدليل، والمسؤول يعتمد أو يرفض بسبب؛ ومطفأ كما كان', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/coa');
+  await p.evaluate(() => window.as('acc')); await p.waitForTimeout(400); assert.equal(await p.locator('button:has-text("إضافة حساب جديد")').count() > 0, true, 'مطفأ: كما كان');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, coaV2: { on: true, meta: {} } }))); await p.waitForTimeout(300);
+  const ask = async (c, n) => { await p.click('button:has-text("طلب حساب جديد")'); await p.fill('input[placeholder="مثال 5205"]', c); await p.fill('input[placeholder="اسم الحساب"]', n); await p.fill('[aria-label="سبب طلب الحساب"]', 'حاجة تشغيلية'); await p.click('button:has-text("إرسال الطلب")'); await p.waitForTimeout(300); };
+  const n0 = await p.evaluate(() => (window.curOrg.customAccounts || []).length);
+  await ask('6391', 'تسويق'); assert.match(await say(p), /أُرسل الطلب/); await ask('6392', 'ضيافة'); await ask('6391', 'مكرر'); assert.match(await say(p), /طلب معلّق/); await p.click('button:has-text("إلغاء")');
+  assert.equal(await p.evaluate(() => (window.curOrg.customAccounts || []).length), n0); assert.match(await p.locator('[data-req="6391"]').innerText(), /بانتظار/); assert.equal(await p.locator('[data-coareqs] button').count(), 0);
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(400); if (process.env.SHOT139) await p.screenshot({ path: process.env.SHOT139 });
+  await p.locator('[data-req="6391"] button:has-text("اعتماد")').click(); await p.waitForTimeout(400); assert.match(await say(p), /أُضيف الحساب/); assert.equal(await p.evaluate(() => window.curOrg.customAccounts.some(a => a.code === '6391' && a.req)), true);
+  await p.locator('[data-req="6392"] button:has-text("رفض")').click(); await p.click('button:has-text("تأكيد الرفض")'); await p.waitForTimeout(200); assert.match(await say(p), /سبب الرفض/); await p.fill('[aria-label="سبب الرفض"]', 'يوجد حساب مشابه'); await p.click('button:has-text("تأكيد الرفض")'); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-coareqs]').count(), 0); await p.evaluate(() => window.as('acc')); await p.waitForTimeout(400); assert.match(await p.locator('[data-req="6392"]').innerText(), /مرفوض[\s\S]*مشابه/); assert.match(await p.locator('[data-req="6391"]').innerText(), /معتمد/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
