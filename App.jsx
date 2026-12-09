@@ -5201,7 +5201,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.162';
+const APP_VER = 'v56.163';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16117,6 +16117,17 @@ function assetDepPlan(a, imps) {
   return out;
 }
 /** القيمة الدفترية في تاريخ (الإهلاك حتى الشهر السابق لشهر التاريخ + الهبوط المعتمد حتى التاريخ) — وبدون الهبوط للمقارنة (27.30) */
+/* v56.163 (FA-08): القيمة الدفترية في تاريخ البيع كما يحسبها قيد disp: في المحرك — الإهلاك حتى الشهر السابق لشهر البيع،
+   والهبوط المعتمد وعكسه قبل تاريخ البيع، مطروحًا من التكلفة. كانت المعاينة تتجاهل الهبوط فتُظهر خسارة أكبر من القيد. */
+function assetDispBook(a, ops, date) {
+  const cost = Number(a && a.cost) || 0; if (!(cost > 0 && Number(a.lifeYears) > 0 && a.buyDate)) return { accum: 0, impBal: 0, book: cost };
+  const d = String(date || ''); const ym = d.slice(0, 7);
+  const imps = impDocsOf(ops, a.id).filter(x => x.lossAcc && x.accAcc && (!d || String(x.date) < d.slice(0, 10)));
+  const nowYm = today().slice(0, 7); let accum = 0;
+  for (const p of assetDepPlan(a, imps)) { if (p.ym > nowYm || (ym && p.ym >= ym)) break; accum = impR2(accum + p.amt); }
+  const impBal = impR2(imps.reduce((t, x) => t + (x.kind === 'rev' ? -1 : 1) * (Number(x.amount) || 0), 0));
+  return { accum, impBal, book: impR2(cost - accum - impBal) };
+}
 function assetBookOn(a, ops, date, exceptId) {
   const cost = Number(a && a.cost) || 0; const imps = impDocsOf(ops, a.id, exceptId).filter(x => String(x.date) <= String(date)); const ym = String(date).slice(0, 7);
   const dep = (P) => impR2(P.filter(p => p.ym <= ym).reduce((t, p) => t + p.amt, 0));   // (التحقق المحاسبي) شهر المستند يُحمَّل بالقسط القديم، فيدخل في الدفتري
@@ -16149,7 +16160,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
-export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr };   // v56.43 الدفعة 10 (E8)
+export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).
    داخل النطاق: إهلاك الأصل الذي له مركز تكلفة فرع (asset.branchId) يُقيَّد في dep:<شهر>:<فرع> بفرعه، والأصول بلا فرع في dep:<شهر> كما هي؛

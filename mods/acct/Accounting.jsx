@@ -55,7 +55,7 @@ import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مست
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
 import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope } from '../../App.jsx';   // v56.14 D4 الميزان والقوائم من الدفتر المخزّن
-import { DEP_METHODS, depMethod, deprSchedule, assetDepPlan, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
+import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
 import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
@@ -742,20 +742,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
 
   // القيمة الدفترية عند تاريخ محدد (لمعاينة الربح/الخسارة قبل التأكيد) — يطابق منطق المحرك تمامًا
-  const assetBookAt = (a, dateStr) => {
-    const cost = Number(a.cost) || 0;
-    if (!(cost > 0 && Number(a.lifeYears) > 0 && a.buyDate)) return { accum: 0, book: cost };
-    const dispYm = dateStr ? dateStr.slice(0, 7) : '';
-    const plan = assetDepPlan(a, []);   // v56.162: نفس جدول المحرك (الطريقة، تاريخ الجاهزية، مراجعات التقدير)
-    let accum = 0;
-    for (let k = 0; k < plan.length; k++) {
-      const ym = plan[k].ym;
-      if (dispYm && ym >= dispYm) break;
-      const amt = plan[k].amt;
-      accum = Math.round((accum + amt) * 100) / 100;
-    }
-    return { accum, book: Math.round((cost - accum) * 100) / 100 };
-  };
+  const assetBookAt = (a, dateStr) => assetDispBook(a, ops, dateStr);   // v56.163 (FA-08): يطابق قيد البيع في المحرك (مع الهبوط)
   const saveDispose = async () => {
     const f = dspF;
     const a = (org.assets || []).find(x => x.id === f.id);
@@ -4392,7 +4379,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               </select>
             </Field>
             <div className="card" style={{ background: 'rgba(200,162,74,.05)', marginTop: 4 }}>
-              <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5 }}><span style={{ color: 'var(--dim)' }}>القيمة الدفترية عند {dspF.disposedDate || '—'}</span><b className="num">{money(pv.book)}</b></div>
+              <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5 }}><span style={{ color: 'var(--dim)' }}>القيمة الدفترية عند {dspF.disposedDate || '—'}</span><b className="num" data-dsp-book>{money(pv.book)}</b></div>
+              {pv.impBal > 0.004 && <div className="row" data-dsp-imp style={{ justifyContent: 'space-between', fontSize: 11.5, marginTop: 4 }}><span style={{ color: 'var(--faint)' }}>منها بعد طرح هبوط معتمد</span><b className="num">{money(pv.impBal)}</b></div>}
               <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, marginTop: 5 }}><span style={{ color: 'var(--dim)' }}>سعر البيع</span><b className="num">{money(salePrice)}</b></div>
               <div className="row" style={{ justifyContent: 'space-between', fontSize: 13.5, marginTop: 7, paddingTop: 7, borderTop: '1px solid var(--line)', fontWeight: 800 }}>
                 <span>{Math.abs(gain) < 0.005 ? 'بلا ربح أو خسارة' : gain > 0 ? 'ربح البيع (4201)' : 'خسارة البيع/الاستبعاد (5801)'}</span>

@@ -65,3 +65,12 @@ test('faEditErr: لا تعديل مباشر للتقدير بعد بدء الإ�
   assert.match(E.faEditErr(org, null, { ...base, inUse: '2025-12-01' }, now), /قبل تاريخ الشراء/);
   const fresh = { ...base, buyDate: '2026-12-01' }; assert.equal(E.faEditErr(org, fresh, { ...fresh, lifeYears: 3, inUse: '2027-01-05' }, now), '');
 });
+
+test('FA-08 (v56.163): معاينة البيع تطابق قيد البيع في المحرك مع هبوط معتمد', () => {
+  const a = { ...base, disposedDate: '2026-09-15', salePrice: 30000, saleFund: '1201' };
+  const ops = { impairDocs: [{ id: 'i1', status: 'approved', assetId: 'a1', kind: 'imp', amount: 5000, date: '2026-05-20', lossAcc: '5802', accAcc: '1792', reason: 'تلف' }] };
+  const pv = E.assetDispBook({ ...base }, ops, '2026-09-15');
+  const A = E.buildAccounting({ branches: [], company: {}, assets: [a] }, ops);
+  const r = A.assetRows.find(x => x.id === 'a1');
+  assert.equal(pv.impBal, 5000); assert.equal(pv.book, r.book); assert.equal(Math.round((30000 - pv.book) * 100) / 100, r.gain);
+});
