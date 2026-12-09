@@ -17,3 +17,13 @@ test('next-version: الناتج أكبر من رقم App.jsx ومن أعلى AP
   for (const r of refs) { try { const m = execFileSync('git', ['show', r + ':App.jsx'], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }).match(/const APP_VER = 'v56\.(\d+)'/); if (m) vs.push(+m[1]); } catch { } }
   assert.ok(n > Math.max(...vs), out + ' يجب أن يتجاوز v56.' + Math.max(...vs));
 });
+test('reserve-version: صف الحجز، وكشف الحجز نفسه في فرع آخر، ولا عمل على main، والأداة تجلب الفروع بنفسها', async () => {
+  const { ledgerRow, claimedElsewhere } = await import('../scripts/reserve-version.mjs');
+  assert.equal(ledgerRow('v56.200', 'feat-x', 'عمل | تجريبي'), '| v56.200 | محجوز | feat-x | عمل / تجريبي |');
+  const L = { 'origin/feat-x': '| v56.200 | محجوز | feat-x | أ |', 'origin/other': '| v56.200 | محجوز | other | ب |', 'origin/third': '| v56.199 | مدموج | x | ج |' };
+  assert.deepEqual(claimedElsewhere('v56.200', 'feat-x', Object.keys(L), (r) => L[r]), ['origin/other']);
+  assert.deepEqual(claimedElsewhere('v56.201', 'feat-x', Object.keys(L), (r) => L[r]), []);
+  const rs = fs.readFileSync(new URL('../scripts/reserve-version.mjs', import.meta.url), 'utf8');
+  assert.match(rs, /branch === 'main'/); assert.match(rs, /\+refs\/heads\/\*:refs\/remotes\/origin\/\*/);
+  assert.match(src, /'fetch', '-q', 'origin', '\+refs\/heads\/\*:refs\/remotes\/origin\/\*'/, 'next-version يجلب الفروع بنفسه');
+});
