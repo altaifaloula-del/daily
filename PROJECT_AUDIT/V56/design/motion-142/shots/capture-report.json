@@ -1,0 +1,38 @@
+[
+ {
+  "name": "accounting",
+  "motion": false,
+  "lcp": 448,
+  "cls": 0,
+  "inp": 27,
+  "errs": [],
+  "hScroll": false
+ },
+ {
+  "name": "accounting",
+  "motion": true,
+  "lcp": 312,
+  "cls": 0,
+  "inp": 16,
+  "errs": [],
+  "hScroll": false
+ },
+ {
+  "name": "admin",
+  "motion": false,
+  "lcp": 204,
+  "cls": 0,
+  "inp": 11,
+  "errs": [],
+  "hScroll": false
+ },
+ {
+  "name": "admin",
+  "motion": true,
+  "lcp": 216,
+  "cls": 0,
+  "inp": 14,
+  "errs": [],
+  "hScroll": false
+ }
+]

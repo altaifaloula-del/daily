@@ -2584,4 +2584,43 @@ button.btn[data-mtl-sw]:active::before{transition:none}
 .mtl-hd:hover{background:var(--ink3)}
 .mtl-pills{scrollbar-width:thin;mask-image:linear-gradient(to right,transparent 0,black 14px,black calc(100% - 14px),transparent 100%)}
 @media(prefers-reduced-motion:reduce){.mtl-chev{transition:none}}
+/* ═══ v56.158 — حزمة الحركات التفاعلية (Motion 2027 — الخطوة 1): تحت .mz-motion فقط (org.uiCfg.motion، مُطفأ افتراضيًا) ═══
+   transform/opacity فقط (لا أبعاد ولا مواضع)، مدة ≤250ms، بلا ارتداد ولا توهج ولا عدّاد أرقام، وتتوقف مع «تقليل الحركة» وفي الطباعة.
+   الأنماط مبنية على مبادئ عامة للحركة الوظيفية (ضغط، استجابة، دخول منظم) — **ليست منقولة من UI Movement/Dribbble** (لم يُتح الاطلاع عليهما). */
+.mz-motion{--mo-fast:.12s;--mo-base:.2s;--mo-slow:.25s;--mo-ease:var(--ease-out)}
+@keyframes moRowIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes moPop{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+/* ضغط وملمس: التبويبات والأقراص والبلاطات تنضغط قليلًا عند اللمس */
+.mz-motion .mtl-pill,.mz-motion .step,.mz-motion .icontile,.mz-motion .nav-i{transition:transform var(--mo-fast) var(--mo-ease),background-color var(--mo-base),border-color var(--mo-base),color var(--mo-base)}
+.mz-motion .mtl-pill:active,.mz-motion .step:active,.mz-motion .icontile:active,.mz-motion .nav-i:active{transform:scale(.97)}
+/* القائمة الجانبية: شريط يظهر عند المرور وأيقونة تستجيب */
+.mz-motion .nav-i::after{content:"";position:absolute;inset-inline-start:0;top:22%;bottom:22%;width:3px;border-radius:2px;background:var(--brass);opacity:0;transform:scaleY(.4);transition:transform var(--mo-base) var(--mo-ease),opacity var(--mo-base) var(--mo-ease);pointer-events:none}
+.mz-motion .nav-i:focus-visible::after{opacity:1;transform:scaleY(1)}
+.mz-motion .nav-i svg{transition:transform var(--mo-base) var(--mo-ease)}
+@media (hover:hover) and (pointer:fine){
+  .mz-motion .nav-i:not(.on):hover::after{opacity:.8;transform:scaleY(1)}
+  .mz-motion .nav-i:hover svg,.mz-motion .icontile:hover svg{transform:scale(1.08)}
+}
+/* الحقول: الإطار يتحول بنعومة عند التركيز */
+.mz-motion .inp,.mz-motion .sel{transition:border-color var(--mo-fast) var(--mo-ease),box-shadow var(--mo-fast) var(--mo-ease)}
+/* النوافذ المنبثقة: دخول هادئ (لا حركة عند الإغلاق) */
+:where(.mz-motion) .mask>.modal{animation:moPop var(--mo-base) var(--mo-ease) backwards}   /* خصوصية أدنى عمدًا: ثيم restpro يحتفظ بحركته rpModalIn */
+/* الجداول (اختياري بصنف .mo-rows على الجدول): أول عشرة صفوف تدخل متدرجة 18ms. ليست افتراضية لأن إعادة الفرز/البحث/الترقيم تعيد تشغيلها فتُحدث وميضًا (مراجعة التصميم المستقلة) */
+.mz-motion .tb.mo-rows tbody tr:nth-child(-n+10){animation:moRowIn var(--mo-slow) var(--mo-ease) backwards}
+.mz-motion .tb.mo-rows tbody tr:nth-child(2){animation-delay:18ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(3){animation-delay:36ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(4){animation-delay:54ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(5){animation-delay:72ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(6){animation-delay:90ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(7){animation-delay:108ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(8){animation-delay:126ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(9){animation-delay:144ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(10){animation-delay:162ms}
+@media (prefers-reduced-motion: reduce){
+  .mz-motion .mtl-pill:active,.mz-motion .step:active,.mz-motion .icontile:active,.mz-motion .nav-i:active,.mz-motion .nav-i:hover svg,.mz-motion .icontile:hover svg{transform:none}
+  .mz-motion .nav-i::after{transition:none}
+  :where(.mz-motion) .mask>.modal,.mz-motion .tb.mo-rows tbody tr:nth-child(-n+10){animation:none}
+}
+@media print{:where(.mz-motion) .mask>.modal,.mz-motion .tb.mo-rows tbody tr{animation:none!important}.mz-motion .nav-i::after{display:none}}
+
 `;
