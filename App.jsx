@@ -4082,8 +4082,10 @@ function buildAccounting(org, ops) {
   const assetRows = (org.assets || []).map(a => {
     const cost = Number(a.cost) || 0;
     const nM = Math.max(1, Math.round((Number(a.lifeYears) || 0) * 12));
-    const funded = cost > 0 && a.fund && a.fund !== 'none' && accIx[a.fund];
-    if (funded) push({
+    // v56.165 (FA-04): أصل مرتبط بفاتورة مورد (آجل) — الفاتورة تحمل قيد 1701 وضريبة المدخلات، فلا قيد شراء هنا، والإهلاك يعمل ما دامت الفاتورة قائمة
+    const invF = a.fund === 'inv' ? faInvOf(ops, a) : null;
+    const funded = cost > 0 && ((a.fund && a.fund !== 'none' && a.fund !== 'inv' && accIx[a.fund]) || !!invF);
+    if (funded && !invF) push({
       id: 'ast:' + a.id, date: (a.buyDate || '').slice(0, 10), ...(depBrOf(org, a, a.buyDate) ? { branchId: depBrOf(org, a, a.buyDate) } : {}),   // v56.49 (قرار المجلس): فرع الأصل في شهر الشراء داخل نطاق التوزيع، وإلا كما كان
       title: 'شراء أصل ثابت — ' + (a.name || '') + ' (' + (FUND_AR[a.fund] || '') + ')',
       src: 'الأصول الثابتة', ref: a.id,
@@ -4121,7 +4123,9 @@ function buildAccounting(org, ops) {
       gain = Math.round((salePrice - book) * 100) / 100;
       const saleFund = a.saleFund && accIx[a.saleFund] ? a.saleFund : '1201';
       const lines = [];
-      if (salePrice > 0) lines.push(L(saleFund, salePrice, 0));   // المقبوض من البيع (بنك/خزينة)
+      const sVat = Math.round((Number(a.saleVat) || 0) * 100) / 100;   // v56.165 (FA-05): ضريبة مخرجات البيع (سعر البيع صافٍ؛ القديم بلا الحقل كما هو)
+      if (salePrice > 0 || sVat > 0) lines.push(L(saleFund, Math.round((salePrice + sVat) * 100) / 100, 0));   // المقبوض من البيع (بنك/خزينة)
+      if (sVat > 0) lines.push(L('2301', 0, sVat));
       if (accum > 0) lines.push(L('1791', accum, 0));            // إقفال مجمّع الإهلاك
       Object.entries(impBy).forEach(([c, v]) => { if (v > 0.004) lines.push(L(c, v, 0)); });   // v56.43: إقفال مجمع الهبوط
       lines.push(L('1701', 0, cost));                           // إخراج الأصل بتكلفته
@@ -4130,8 +4134,14 @@ function buildAccounting(org, ops) {
       push({
         id: 'disp:' + a.id, date: a.disposedDate.slice(0, 10), ...(depBrOf(org, a, a.disposedDate) ? { branchId: depBrOf(org, a, a.disposedDate) } : {}),   // v56.48
         title: 'بيع/استبعاد أصل — ' + (a.name || '') + (gain > 0.005 ? ' (ربح ' + money(gain) + ')' : gain < -0.005 ? ' (خسارة ' + money(-gain) + ')' : ' (بلا ربح/خسارة)'),
-        src: 'الأصول الثابتة', ref: a.id, lines
+        src: 'الأصول الثابتة', ref: a.id, lines,
+        ...(sVat > 0 || a.saleTax === 'export' ? { vat: { out: sVat, inn: 0, netSales: salePrice, netPurch: 0 }, reg: { k: 's', doc: a.saleTax === 'export' ? 'تصدير أصل ثابت' : (a.buyerVat ? 'فاتورة ضريبية' : 'فاتورة مبسطة'), no: a.saleInvNo || '', party: a.buyer || '', pvat: a.buyerVat || '', net: salePrice, vat: sVat, gross: Math.round((salePrice + sVat) * 100) / 100 } } : {})
       });
+      // v56.165 (FA-05): التوريد المفترض (إهداء أو استخدام لغير النشاط بعد خصم مدخلاته — دليل الأصول الرأسمالية 4.4): ضريبة على تكلفة الشراء، مصروفًا في خسارة الاستبعاد
+      const dVat = Math.round((Number(a.deemedVat) || 0) * 100) / 100;
+      if (dVat > 0) push({ id: 'disp:' + a.id + ':vat', date: a.disposedDate.slice(0, 10), ...(depBrOf(org, a, a.disposedDate) ? { branchId: depBrOf(org, a, a.disposedDate) } : {}),
+        title: 'ضريبة توريد مفترض — ' + (a.name || ''), src: 'الأصول الثابتة', ref: a.id, lines: [L('5801', dVat, 0), L('2301', 0, dVat)],
+        vat: { out: dVat, inn: 0, netSales: cost, netPurch: 0 }, reg: { k: 's', doc: 'توريد مفترض', no: a.saleInvNo || '', party: a.name || '', pvat: '', net: cost, vat: dVat, gross: Math.round((cost + dVat) * 100) / 100 } });
     }
     const rvP = (a.revs && a.revs.length && funded) ? assetDepPlan(a, aImps) : null;   // v56.162: الأصل المُراجَع — عدد الأشهر والقسط الحالي من الجدول
     const nM2 = rvP ? rvP.length : nM, mo2 = rvP ? ((rvP.find(p => p.ym === nowYm) || rvP.filter(p => p.ym <= nowYm).pop() || rvP[0] || { amt: 0 }).amt) : Math.floor(cost / nM * 100) / 100;
@@ -5201,7 +5211,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.164';
+const APP_VER = 'v56.165';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16128,6 +16138,36 @@ function assetDispBook(a, ops, date) {
   const impBal = impR2(imps.reduce((t, x) => t + (x.kind === 'rev' ? -1 : 1) * (Number(x.amount) || 0), 0));
   return { accum, impBal, book: impR2(cost - accum - impBal) };
 }
+/* v56.165 (FA-04/FA-05، قرار المالك 2026-12-10 بعد رأي أخصائي الضريبة) */
+const faTradeOn = (org) => !!(org && org.faTrade && org.faTrade.on);
+/** صافي ما قُيّد على 1701 في فاتورة المورد (بنود الخدمات على 1701، أو حساب الفاتورة 1701 بلا بنود) */
+function faInvNet(inv) {
+  if (!inv || !(Number(inv.amount) > 0)) return 0; const r2 = impR2; const xl = Array.isArray(inv.expLines) ? inv.expLines : [];
+  if (xl.length) return r2(xl.filter(l => String(l.accCode) === '1701').reduce((t, l) => t + (Number(l.net) || 0), 0));
+  if (String(inv.accCode) !== '1701') return 0; const net = typeof inv.vatAmt === 'number' ? inv.amount - inv.vatAmt : inv.amount; return r2(net);
+}
+const faInvOf = (ops, a) => { const i = ((ops && ops.invoices) || []).find(x => x && x.id === (a && a.invId)); return i && faInvNet(i) > 0 ? i : null; };
+/** فواتير الموردين ذات المبلغ على 1701 والمتبقي منها بعد الأصول المرتبطة بها */
+function faInvChoices(org, ops, exceptAssetId) {
+  const used = {}; ((org && org.assets) || []).forEach(a => { if (a && a.fund === 'inv' && a.invId && a.id !== exceptAssetId) used[a.invId] = impR2((used[a.invId] || 0) + (Number(a.cost) || 0)); });
+  return ((ops && ops.invoices) || []).map(i => ({ i, net: faInvNet(i) })).filter(x => x.net > 0).map(x => ({ id: x.i.id, no: x.i.invoiceNo || x.i.id, supplier: x.i.supplierName || '', date: String(x.i.date || '').slice(0, 10), net: x.net, left: impR2(x.net - (used[x.i.id] || 0)) }));
+}
+function faInvErr(org, ops, rec) {
+  if (rec.fund !== 'inv') return ''; const c = faInvChoices(org, ops, rec.id).find(x => x.id === rec.invId);
+  if (!c) return 'اختر فاتورة المورد المقيّدة على حساب الأصول 1701';
+  if ((Number(rec.cost) || 0) > c.left + 0.004) return 'تكلفة الأصل تتجاوز المتبقي على 1701 في الفاتورة (' + money(c.left) + ')';
+  if (String(rec.buyDate) < c.date) return 'تاريخ الأصل قبل تاريخ الفاتورة';
+  return '';
+}
+const FA_SALE_TAX = { std: 'خاضع 15%', car: 'سيارة حُجبت ضريبة مدخلاتها عند الشراء', export: 'تصدير خارج المملكة (صفري)', togc: 'ضمن نقل نشاط قائم (ليس توريدًا)' };
+const FA_NOPAY = { scrap: 'إتلاف أو تخريد أو سرقة بسبب النشاط — بلا ضريبة', gift: 'إهداء أو استخدام لغير النشاط — توريد مفترض' };
+/** ضريبة البيع: { net, vat } من سعر مُدخل شامل أو غير شامل — النسبة من إعداد الضريبة */
+function faSaleVat(org, price, incl, mode) {
+  const p = impR2(price); if (!(p > 0) || mode !== 'std') return { net: p, vat: 0 };
+  const rate = (Number(((org && org.taxCfg) || {}).rate) || 15) / 100;
+  if (incl) { const net = impR2(p / (1 + rate)); return { net, vat: impR2(p - net) }; }
+  return { net: p, vat: impR2(p * rate) };
+}
 /* v56.164 (FA-02/FA-03، قرار المالك 2026-12-10): فئات الأصول في السجل فقط (لا حسابات جديدة ولا تغيير قيود)،
    والعمر الافتراضي يضبطه المسؤول لكل فئة، والأصل بلا فئة «غير مصنّف»، وتنبيه تحسينات المستأجَر إن تجاوز الإهلاك نهاية الإيجار (17.21). */
 const FA_CATS_DEF = [{ id: 'kit', ar: 'معدات مطبخ', en: 'Kitchen equipment' }, { id: 'fur', ar: 'أثاث وتجهيزات', en: 'Furniture & fittings' }, { id: 'veh', ar: 'سيارات', en: 'Vehicles' },
@@ -16146,7 +16186,7 @@ function faLeaseWarn(org, a) {
 function faRoll(org, ops, entries, from, to) {
   const nowYm = today().slice(0, 7); const cats = faCats(org); const by = {}; const Z = () => ({ cO: 0, add: 0, dsp: 0, cC: 0, aO: 0, dep: 0, imp: 0, aD: 0, aC: 0, n: 0 });
   const impAcc = new Set(); const r2 = impR2;
-  ((org && org.assets) || []).filter(a => Number(a.cost) > 0 && a.fund && a.fund !== 'none' && a.buyDate).forEach(a => {
+  ((org && org.assets) || []).filter(a => Number(a.cost) > 0 && a.fund && a.fund !== 'none' && (a.fund !== 'inv' || faInvOf(ops, a)) && a.buyDate).forEach(a => {
     const cost = Number(a.cost); const buy = String(a.buyDate).slice(0, 10); if (buy > to) return;
     const disp = a.disposedDate ? String(a.disposedDate).slice(0, 10) : ''; if (disp && disp < from) return;
     const k = cats.some(c => c.id === a.cat) ? a.cat : '_unc'; const R = by[k] || (by[k] = Z()); R.n++;
@@ -16196,7 +16236,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
-export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll };   // v56.43 الدفعة 10 (E8)
+export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).
    داخل النطاق: إهلاك الأصل الذي له مركز تكلفة فرع (asset.branchId) يُقيَّد في dep:<شهر>:<فرع> بفرعه، والأصول بلا فرع في dep:<شهر> كما هي؛

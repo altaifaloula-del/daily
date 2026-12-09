@@ -3815,6 +3815,32 @@ test('v56.164 فئات الأصول وإيضاح الحركة: يطابق الد
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.165 الأصول: الشراء الآجل من فاتورة المورد وضريبة بيع الأصل (معطّلان افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1800 } }, 'live/Accounting/admin/ast');
+  const y = new Date().getFullYear(), d0 = (y - 1) + '-01-15', td = new Date(), tday = td.getFullYear() + '-' + String(td.getMonth() + 1).padStart(2, '0') + '-' + String(td.getDate()).padStart(2, '0');
+  await p.evaluate(([d0]) => { window.setOrg(o => ({ ...o, assets: [{ id: 'v1', name: 'شاحنة', cost: 48000, buyDate: d0, lifeYears: 4, fund: '1201' }] }));
+    window.setOps(o => ({ ...o, invoices: [...(o.invoices || []), { id: 'iv9', supplierId: 's1', supplierName: 'مورد معدات', invoiceNo: 'S-77', date: d0, amount: 11500, vatAmt: 1500, taxable: true, paidAmount: 0, expLines: [{ desc: 'ثلاجة', accCode: '1701', net: 10000, vat: 1500 }] }] })); }, [d0]);
+  await p.waitForTimeout(400);
+  await p.getByRole('button', { name: 'بيع/استبعاد' }).first().click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-dsp-tax]').count(), 0, 'معطّل افتراضيًا'); await p.getByRole('button', { name: 'إلغاء' }).click();
+  await p.evaluate(() => window.setOrg(o => ({ ...o, faTrade: { on: true } }))); await p.waitForTimeout(300);
+  await p.getByRole('button', { name: 'بيع/استبعاد' }).first().click(); await p.locator('[aria-label="سعر البيع"], input.inp.n').first().waitFor();
+  await p.locator('.modal input[type="date"], [role="dialog"] input[type="date"]').first().fill(tday);
+  const price = p.locator('input.inp.n').first(); await price.fill('23000'); await p.waitForSelector('[data-dsp-tax]');
+  await p.getByRole('button', { name: 'تأكيد الاستبعاد' }).click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => !!window.curOrg.assets[0].disposedDate), false, 'يلزم تحديد الشمول');
+  await p.check('[aria-label="غير شامل الضريبة"]'); await p.waitForTimeout(150); assert.match(await p.locator('[data-dsp-vat]').innerText(), /3,450\.00/);
+  await p.fill('[aria-label="الرقم الضريبي للمشتري"]', '300000000000003'); await p.fill('[aria-label="رقم الفاتورة الصادرة"]', 'F-9');
+  if (process.env.SHOT165) await p.locator('[data-dsp-tax]').locator('xpath=ancestor::*[contains(@class,"modal") or @role="dialog"][1]').screenshot({ path: process.env.SHOT165 }).catch(() => p.screenshot({ path: process.env.SHOT165 }));
+  await p.getByRole('button', { name: 'تأكيد الاستبعاد' }).click(); await p.waitForTimeout(500);
+  assert.deepEqual(await p.evaluate(() => { const a = window.curOrg.assets[0]; return [a.salePrice, a.saleVat, a.saleTax, a.saleInvNo]; }), [23000, 3450, 'std', 'F-9']);
+  await p.getByRole('button', { name: 'أصل جديد' }).click(); await p.locator('.inp').first().fill('ثلاجة'); await p.locator('select.sel', { has: p.locator('option[value="inv"]') }).selectOption('inv');
+  await p.selectOption('[data-fa-inv]', 'iv9'); assert.equal(await p.locator('.inp.n').first().inputValue(), '10000', 'التكلفة من المتبقي على 1701');
+  await p.getByRole('button', { name: 'حفظ الأصل' }).click(); await p.waitForTimeout(500);
+  assert.deepEqual(await p.evaluate(() => { const a = window.curOrg.assets.find(x => x.name === 'ثلاجة'); return a && [a.fund, a.invId]; }), ['inv', 'iv9']);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
