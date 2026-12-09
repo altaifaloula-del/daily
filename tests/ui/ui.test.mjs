@@ -3758,6 +3758,23 @@ test('v56.154 إيضاح مكافأة نهاية الخدمة (28.41): يظهر 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.159 نقاط الولاء بالتوزيع النسبي: معطّل افتراضيًا، ومع التفعيل تعرض التسوية الشهرية القيمة الدفترية وإعادة تصنيف المجانية', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Admin/admin');
+  await p.evaluate(() => { try { localStorage.setItem('rms8:loy', JSON.stringify({ members: {}, tx: [{ id: 'po1:e', phone: '511111111', pts: 50, at: '2026-03-05T10:00:00' }, { id: 'bd:511111111:2026', phone: '511111111', pts: 20, at: '2026-03-04T10:00:00' }, { id: 'po9:r', phone: '511111111', pts: -20, at: '2026-03-20T10:00:00' }] })); } catch { } });
+  await p.reload(); await p.waitForTimeout(400);
+  await p.evaluate(() => { window.setOrg(o => ({ ...o, loyaltyCfg: { ...(o.loyaltyCfg || {}), ptValue: 0.1 }, posGl: { ...(o.posGl || {}), ranges: [{ from: '2026-01-01' }], pv: 0.1 } }));
+    window.setOps(o => ({ ...o, posOrders: [...(o.posOrders || []), { id: 'po1', branchId: 'b1', date: '2026-03-05', total: 115, vat: 15, loyalty: { earned: 50, pv: 0.1 } }] })); });
+  await p.click('button:has-text("صيانة النظام")'); await p.waitForSelector('[data-loymonth]');
+  await p.fill('[aria-label="شهر تسوية الولاء"]', '2026-03'); await p.click('[data-loymonth-prev]'); await p.waitForSelector('[data-loymonth-res]');
+  assert.equal(await p.locator('[data-loyv2-res]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, loyV2: { on: true } }))); await p.waitForTimeout(200);
+  await p.click('[data-loymonth-prev]'); await p.waitForSelector('[data-loyv2-res]');
+  const t = await p.locator('[data-loyv2-res]').innerText(); assert.match(t, /القيمة الدفترية للنقاط القائمة\s*4\.17/); assert.match(t, /إعادة تصنيف المجانية المستبدلة \(مدين 4101 \/ دائن الترويجي\)\s*1\.74/);
+  assert.match(await p.locator('[data-loyv2-note]').innerText(), /12 شهرًا — غير مضبوط بعد/);
+  if (process.env.SHOT157) await p.locator('[data-loymonth]').screenshot({ path: process.env.SHOT157 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
