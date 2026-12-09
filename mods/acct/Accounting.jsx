@@ -24,6 +24,9 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
+import { jeGridLines, jeRisk, JE_RISK, jeDraftKey } from '../../je-core.js';   // v56.145 دفعة الاستعمال
+import { cloud as jeCloud, bfKey as jeBfKey } from '../../storage';
+import { compressImage } from '../../App.jsx';
 import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, docStamp, jeNoPer, docNoOn, docNoPer, jePairIds, jeRevErr } from '../../je-core.js';
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
 import { CoaReqs } from './CoaReqs.jsx';
@@ -1260,10 +1263,28 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
 
   // ===== القيد اليدوي/الافتتاحي =====
-  const newJm = () => setJm({
+  const newJm = () => {
+    if (jeCtlOn(org)) { let dr = null; try { dr = JSON.parse(localStorage.getItem(jeDraftKey(me)) || 'null'); } catch { }   // v56.145 (JE-11): مسودة على هذا الجهاز
+      if (dr && Array.isArray(dr.lines)) { try { localStorage.removeItem(jeDraftKey(me)); } catch { } if (window.confirm('توجد مسودة قيد محفوظة (' + (dr.title || 'بلا بيان') + '). استعادتها؟')) return setJm({ ...dr, img: null, editOf: undefined }); } }
+    setJm({
     date: today(), title: '', opening: false, branchId: '', projectId: '',
     lines: [{ code: '', debit: '', credit: '', projectId: '', deptId: '' }, { code: '', debit: '', credit: '', projectId: '', deptId: '' }]
-  });
+  }); };
+  const closeJm = () => {   // v56.145 (JE-11): الإلغاء بعد إدخال بيانات يعرض حفظ مسودة
+    if (jeCtlOn(org) && jm && !jm.editOf && (String(jm.title || '').trim() || (jm.lines || []).some(l => l.code || Number(l.debit) || Number(l.credit))) && window.confirm('حفظ القيد مسودة على هذا الجهاز لاستعادته لاحقًا؟ (إلغاء = تجاهله)')) {
+      try { const { img, ...keep } = jm; localStorage.setItem(jeDraftKey(me), JSON.stringify(keep)); say('حُفظت المسودة — تُعرض عند فتح قيد جديد'); } catch { say('تعذّر حفظ المسودة', 'no'); } }
+    setJm(null); };
+  const jmImport = async (fl) => {   // v56.145 (JE-12): سطور من Excel أو CSV تُملأ في النموذج وتمر بالفحوص نفسها
+    try { const buf = await fl.arrayBuffer(); const grid = /\.csv$/i.test(fl.name) ? new TextDecoder().decode(buf).replace(/^\uFEFF/, '').split(/\r?\n/).map(r => r.split(/[,;\t]/)) : await parseXlsxGrid(buf);
+      const R = jeGridLines(grid, A.accounts); if (!R.lines.length) return say(R.errs[0] || 'لا سطور', 'no');
+      setJm(m => ({ ...m, lines: R.lines })); say('استُوردت ' + R.lines.length + ' سطور' + (R.errs.length ? ' — وتُرك ' + R.errs.length + ': ' + R.errs.slice(0, 3).join('؛ ') : ' ✓') + ' — راجعها ثم سجّل', R.errs.length ? 'no' : undefined);
+    } catch { say('تعذّرت قراءة الملف', 'no'); } };
+  const jmArchive = async (r) => {   // v56.145 (JE-06): صورة المستند المؤيد في «أرشيف المستندات»
+    const key = jeBfKey(r.branchId || 'hq'), d = (await jeCloud.get(key, { items: [] })) || { items: [] };
+    const it = { id: uid('fl'), title: 'مستند قيد — ' + (r.title || '') + (r.docRef ? ' · ' + r.docRef : ''), category: 'receipt', branchId: r.branchId || '', fileUrl: jm.img.url, fileType: 'image', fileName: jm.img.name || 'je.jpg', fileSizeKb: Math.round(jm.img.url.length * 0.75 / 1024), uploadDate: today(), uploadedBy: me.name, amount: Math.round(sum(r.lines, l => l.debit || 0) * 100) / 100, jeId: r.id };
+    return (await jeCloud.set(key, { ...d, items: [it, ...(d.items || [])] })) ? it.id : null; };
+  const jeDocOpen = async (j) => { const d = await jeCloud.get(jeBfKey(j.branchId || 'hq'), { items: [] }); const it = ((d && d.items) || []).find(x => x.id === j.docId);
+    if (!it) return say('المرفق غير موجود في الأرشيف', 'no'); const w = window.open('', '_blank'); if (!w) return say('اسمح بالنوافذ المنبثقة', 'no'); w.document.title = it.title; const im = w.document.createElement('img'); im.src = it.fileUrl; im.style.maxWidth = '100%'; w.document.body.appendChild(im); };
   const jmUp = (i, k, v) => setJm(m => ({ ...m, lines: m.lines.map((l, x) => x === i ? { ...l, [k]: v } : l) }));
   const jmD = jm ? sum(jm.lines, l => Number(l.debit) || 0) : 0;
   const jmC = jm ? sum(jm.lines, l => Number(l.credit) || 0) : 0;
@@ -1283,7 +1304,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     && !(ops.journalManual || []).some(x => x.reverses === j.id && x.status !== 'rejected') && canEditRec(me, 'je', j);
   const editJm = (j) => { if (!jeEditable(j)) return say('لا تملك صلاحية تعديل هذا القيد', 'no');
     const lockedDate = periodLocked(org, j.date);
-    setJm({ date: lockedDate ? today() : j.date, title: j.title || '', opening: !!j.opening, branchId: j.branchId || '', projectId: j.projectId || '', editOf: j.id, editPosted: j.status === 'posted',
+    setJm({ date: lockedDate ? today() : j.date, title: j.title || '', opening: !!j.opening, branchId: j.branchId || '', projectId: j.projectId || '', editOf: j.id, editPosted: j.status === 'posted', docRef: j.docRef || '', docId: j.docId || '',
       lines: jeEffLines(A, j).map(jmLn) });
     if (lockedDate) say('فترة القيد مقفلة — يُسجَّل التصحيح بتاريخ اليوم', 'no'); };
   // v47.8 — القيود الدورية: قالب يُكرَّر حسب الدورية؛ المستحق منها يُنشأ بضغطة (لا ترحيل خفي بلا علم المستخدم)
@@ -1355,11 +1376,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       id: uid('jm'), date: jm.date || today(), title: (JM.on ? memoFix(jm.title, 300) : jm.title.trim()) || (jm.opening ? 'قيد افتتاحي' : 'قيد يدوي'),   // v56.98 (§4.4): بيان القيد بالتنظيف والإخفاء والمفتاح مشغّل
       opening: !!jm.opening, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}),
+      ...(jeCtl && String(jm.docRef || '').trim() ? { docRef: String(jm.docRef).trim().slice(0, 120) } : {}), ...(jm.docId ? { docId: jm.docId } : {}),   // v56.145 (JE-06)
       ...(jm.branchId ? { branchId: jm.branchId } : {}), ...(jm.projectId ? { projectId: jm.projectId } : {}),   // v47.4 مركز التكلفة (الفرع) والمشروع
       lines: jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0)
         .map(l => { const lm = l.memo ? memoFix(l.memo, 200) : ''; const lb = jm.opening || !ccPL(l.code) ? '' : String(l.branchId || '');   // قرار المالك 2026-12-02: مركز السطر للإيراد والمصروف وحدهما   // v56.98 (فئة أ): بيان السطر بعد التنظيف والإخفاء (≤ 200) ومركزه الصريح — الغياب = وراثة فرع القيد
           return { code: l.code, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, ...(l.projectId && l.projectId !== jm.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(lb ? { branchId: lb } : {}) }; })
     };
+    if (jeCtl && jm.img) { const id = await jmArchive(rec); if (!id) return say('تعذّر حفظ صورة المستند في الأرشيف — لم يُسجَّل القيد', 'no'); rec.docId = id; }   // v56.145 (JE-06)
     if (jm.distribution) {
       if (jm.opening || jm.editOf || jm.recur || jmPlan?.error || !jmPlan?.periods?.length)
         return say(isEn() ? 'Complete the date range for a new manual entry.' : 'أكمل نطاق التوزيع لقيد يدوي جديد.', 'no');
@@ -1494,6 +1517,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (race) return say(race, 'no');
     if (ok) say(direct ? 'سُجّل القيد العكسي ✓' : 'أُرسل القيد العكسي للاعتماد ✓');
   };
+  const [riskOpen, setRiskOpen] = useState(false);   // v56.145 (JE-13)
   const flipJeCtl = async () => { const on = !jeCtl; if (await commitOrg(g => ({ ...g, jeCtl: { ...(g.jeCtl || {}), on } }), { actionType: 'update', targetType: 'accounting_policy', targetId: 'jeCtl', need: 'edit', title: (on ? 'فعّل' : 'أوقف') + ' ضوابط القيود اليدوية', details: 'رقم ثابت، بيان إلزامي، سبب العكس وتاريخه' }) !== false) say(on ? 'فُعّلت ضوابط القيود ✓' : 'أُوقفت ضوابط القيود'); };
   const flipJePer = async () => { const per = jeNoPer(org) === 'm' ? 'y' : 'm'; if (await commitOrg(g => ({ ...g, jeCtl: { ...(g.jeCtl || {}), per } }), { actionType: 'update', targetType: 'accounting_policy', targetId: 'jeCtl', need: 'edit', title: 'غيّر دورة ترقيم القيود', details: per === 'm' ? 'سنوي ← شهري (JV-سنة-شهر-0001)' : 'شهري ← سنوي (JV-سنة-000001)' }) !== false) say('دورة الترقيم: ' + (per === 'm' ? 'شهرية' : 'سنوية') + ' ✓ — الأرقام السابقة لا تتغير'); };
   const delPendJe = async (j) => {
@@ -1843,6 +1867,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           {recDue.length > 0 && <button className="btn sm" data-recdue style={{ color: 'var(--amber)', ...(pendJe.length ? {} : { marginInlineStart: 'auto' }) }} onClick={runRecurring}><RotateCcw size={14} />إنشاء القيود الدورية المستحقة ({sum(recDue, x => x.dates.length)})</button>}
           {recurs.length > 0 && <button className="btn sm gh" data-recmng onClick={() => setRecMng(true)}>القيود الدورية ({recurs.length})</button>}
           <button className="btn sm" style={pendJe.length || recDue.length ? undefined : { marginInlineStart: 'auto' }} onClick={newJm}><Plus size={14} />قيد يدوي / افتتاحي</button>
+          {jeCtl && (canAudit || canPost) && <button className="btn sm gh" data-jerisk onClick={() => setRiskOpen(true)}>القيود عالية المخاطر</button>}
           {(ROLES[me?.role] || {}).admin && <button className="btn sm gh" data-jectl onClick={flipJeCtl} title="رقم ثابت للقيد، وبيان إلزامي، وسبب وتاريخ للعكس">ضوابط القيود: {jeCtl ? 'مفعّلة' : 'معطّلة'}</button>}
           {(ROLES[me?.role] || {}).admin && jeCtl && !docNoOn(org) && <button className="btn sm gh" data-jeper onClick={flipJePer} title="يبدأ التسلسل من 1 كل سنة أو كل شهر">ترقيم القيود: {jeNoPer(org) === 'm' ? 'شهري' : 'سنوي'}</button>}</>;
         const modeSw = (
@@ -1962,7 +1987,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                                 {(() => { const jid = String(e.id || '').replace(/^man:/, ''); const jj = (ops.journalManual || []).find(x => x.id === jid); if (!canPost || !jj || jj.vatClose || jj.vatPay || jj.vatUndo) return null;
                                   const rv = (ops.journalManual || []).find(x => x.reverses === jid && x.status !== 'rejected');
                                   return rv ? <span className="badge b-dim" style={{ marginInlineStart: 8 }}>{rv.status === 'pending' ? 'عكسه بانتظار الاعتماد' : 'معكوس'}</span>
-                                    : jj.reverses ? null : <><button className="btn sm gh" style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => reverseJe(jid)}>↺ عكس القيد</button>
+                                    : jj.reverses ? null : <>{(jj.docRef || jj.docId) && <span data-jedoc style={{ marginInlineStart: 8, fontSize: 11 }}>📎 {jj.docRef || ''}{jj.docId && <button className="btn sm gh" style={{ padding: '3px 9px', fontSize: 10.5 }} onClick={() => jeDocOpen(jj)}>عرض المرفق</button>}</span>}<button className="btn sm gh" style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => reverseJe(jid)}>↺ عكس القيد</button>
                                       {autoRevOn(org) && ((ops.revSched || []).some(x => x.jeId === jid) ? <button className="btn sm gh" data-unschedrev style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => unschedRev(jid)}>⏱ إلغاء العكس المجدول ({(ops.revSched.find(x => x.jeId === jid) || {}).revOn})</button> : <button className="btn sm gh" data-schedrev style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => schedRev(jid)}>⏱ جدولة عكس</button>)}
                                       {jeEditable(jj) && <button className="btn sm gh" data-editje style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => editJm(jj)}>✎ تعديل</button>}</>; })()}
                                 {(() => { const jid = String(e.id || '').replace(/^man:/, ''); const jj = (ops.journalManual || []).find(x => x.id === jid); return canPost && jj && !jj.vatClose && !jj.vatPay && !jj.vatUndo && !jj.closing
@@ -4329,11 +4354,18 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           </div>)}
         </Modal>
       )}
+      {riskOpen && (() => { const R = jeRisk(ops.journalManual).slice(0, 300);   // v56.145 (JE-13): مؤشرات للمراجعة لا حكم
+        const xl = () => { try { const b = makeXlsx([{ name: 'قيود عالية المخاطر', rows: [['الرقم', 'التاريخ', 'البيان', 'المبلغ', 'أدخله', 'المؤشرات'], ...R.map(x => [x.j.jeNo || jeNo[x.j.id] || '', x.j.date, x.j.title || '', x.total, x.j.by || '', x.flags.map(f => JE_RISK[f]).join('، ')])] }]); const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'قيود_عالية_المخاطر.xlsx'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1500); } catch { say('تعذّر توليد Excel', 'no'); } };
+        return <Modal title={'القيود اليدوية عالية المخاطر (' + R.length + ')'} icon={ShieldCheck} onClose={() => setRiskOpen(false)} wide foot={<><button className="btn sm" onClick={xl}>Excel</button><button className="btn gh" onClick={() => setRiskOpen(false)}>إغلاق</button></>}>
+          <div className="note" style={{ marginBottom: 8 }}>مؤشرات المعيار الدولي للمراجعة 240 تستدعي المراجعة، ولا تعني خطأ أو احتيالًا.</div>
+          {!R.length ? <div className="empty">لا قيود يدوية عليها مؤشرات.</div> : <div className="tw"><table className="tb" data-jerisk-tb><thead><tr><th>التاريخ</th><th>البيان</th><th style={{ textAlign: 'end' }}>المبلغ</th><th>أدخله</th><th>المؤشرات</th></tr></thead>
+            <tbody>{R.map(x => <tr key={x.j.id}><td className="num">{x.j.date}</td><td>{x.j.title}</td><td className="num" style={{ textAlign: 'end' }}>{money(x.total)}</td><td>{x.j.by}</td><td>{x.flags.map(f => <span key={f} className="badge b-amber" style={{ marginInlineEnd: 4 }}>{JE_RISK[f]}</span>)}</td></tr>)}</tbody></table></div>}
+        </Modal>; })()}
       {jm && (
         <Modal title={jm.editOf ? (jm.editPosted ? 'تصحيح قيد مرحّل' : 'تعديل قيد بانتظار الاعتماد') : jm.opening ? 'قيد افتتاحي' : 'قيد محاسبي يدوي'} sub={jm.editPosted ? 'يُسجَّل قيد عكسي للقيد الأصلي وقيد جديد بالأرقام المصحّحة — السجل يبقى كاملًا' : 'مجموع المدين يجب أن يساوي مجموع الدائن — وكل سطر في جهة واحدة فقط'}
           icon={FileText} onClose={() => setJm(null)} wide
           foot={<>
-            <button className="btn gh" onClick={() => setJm(null)}>إلغاء</button>
+            <button className="btn gh" onClick={closeJm}>إلغاء</button>
             <button className="btn pri" disabled={!jmOk || !!jmPlan?.error} onClick={saveJm}><Check size={14} />تسجيل القيد</button>
             <div className="row enterprise-je-summary" role="status" style={{ gap: 10, fontSize: 12.5 }}>
               <span>مدين: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmD)}</b></span>
@@ -4366,6 +4398,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <span className="hint">القادم: {recurNext(jm.date || today(), jm.recurEvery || 'm')} — تظهر المستحقة بزر «إنشاء القيود الدورية المستحقة»</span></>}
             </div>}
           </div>
+          {jeCtl && <div className="row" data-jmdoc style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '6px 0' }}>
+            <input className="inp" style={{ flex: 1, minWidth: 180 }} aria-label="مرجع المستند" placeholder="مرجع المستند المؤيد (رقم فاتورة، عقد، كشف…)" value={jm.docRef || ''} onChange={e => setJm(m => ({ ...m, docRef: e.target.value }))} />
+            <label className="btn sm gh" style={{ cursor: 'pointer', minHeight: 44 }}>📎 صورة المستند<input type="file" accept="image/*" aria-label="صورة المستند" style={{ display: 'none' }} onChange={async e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (!fl) return; if (!fl.type.startsWith('image/')) return say('صورة فقط', 'no'); try { const url = await compressImage(fl, 1100, 0.6); setJm(m => ({ ...m, img: { url, name: fl.name } })); } catch { say('تعذّرت معالجة الصورة', 'no'); } }} /></label>
+            {jm.img ? <><img src={jm.img.url} alt="" style={{ height: 40, borderRadius: 6 }} /><button className="btn sm gh" onClick={() => setJm(m => ({ ...m, img: null }))}>إزالة</button></> : jm.docId ? <span className="hint">مرفق محفوظ</span> : null}
+            <label className="btn sm gh" style={{ cursor: 'pointer', minHeight: 44 }}>استيراد السطور من Excel<input type="file" accept=".xlsx,.csv" aria-label="استيراد سطور القيد" style={{ display: 'none' }} onChange={e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (fl) jmImport(fl); }} /></label>
+            <input className="inp" style={{ width: 200 }} aria-label="بحث في الحسابات" placeholder="بحث عن حساب برمزه أو اسمه" value={jm.accQ || ''} onChange={e => setJm(m => ({ ...m, accQ: e.target.value }))} />
+          </div>}
           <div className="enterprise-je-section enterprise-je-lines">
             <h3 style={{ margin: 0, font: 'inherit' }}>{isEn() ? 'Journal lines' : 'سطور القيد'}</h3>
             <div className="row enterprise-je-line-actions">
@@ -4380,7 +4419,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <option value="">— اختر الحساب —</option>
                 {kinds.map(k => (
                   <optgroup key={k} label={ACC_KIND[k].ar}>
-                    {A.accounts.filter(a => a.kind === k && !a.susp && !a.off).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
+                    {A.accounts.filter(a => a.kind === k && !a.susp && !a.off && (a.code === l.code || !String(jm.accQ || '').trim() || (a.code + ' ' + a.name).includes(String(jm.accQ).trim()))).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
                   </optgroup>
                 ))}
               </select>

@@ -67,3 +67,40 @@ export function docNoNext(list, field, p, date, per) {
 }
 export const posInvNo = (bi, dev, icv) => 'INV-' + bi + '-' + dev + '-' + String(icv).padStart(8, '0');
 export const posCrnNo = (bi, dev, icv) => 'CRN-' + bi + '-' + dev + '-' + String(icv).padStart(8, '0');
+/* v56.145 — دفعة الاستعمال (ضمن org.jeCtl.on): استيراد سطور من Excel (JE-12)، وفحص القيود عالية المخاطر (JE-13). */
+const HD = { code: /^(الحساب|رمز الحساب|رقم الحساب|account|code)$/i, debit: /^(مدين|debit)$/i, credit: /^(دائن|credit)$/i, memo: /^(البيان|بيان|الوصف|memo|description)$/i };
+/** شبكة Excel/CSV ← سطور القيد. accounts: حسابات الدليل. يرجع { lines, errs } ولا يحفظ شيئًا */
+export function jeGridLines(grid, accounts) {
+  const G = (grid || []).map(r => (r || []).map(c => String(c ?? '').trim())), errs = [], lines = [];
+  const h = G.findIndex(r => r.some(c => HD.code.test(c)) && r.some(c => HD.debit.test(c)) && r.some(c => HD.credit.test(c)));
+  if (h < 0) return { lines, errs: ['لم أجد صف العناوين: الحساب، مدين، دائن (والبيان اختياري)'] };
+  const col = (k) => G[h].findIndex(c => HD[k].test(c)), ci = { code: col('code'), debit: col('debit'), credit: col('credit'), memo: col('memo') };
+  const ok = new Set((accounts || []).filter(a => !a.susp && !a.off).map(a => String(a.code)));
+  G.slice(h + 1).forEach((r, k) => { const at = 'الصف ' + (h + k + 2) + ': ';
+    if (!r.some(Boolean)) return; if (lines.length >= 200) { if (errs.length < 20) errs.push(at + 'أكثر من 200 سطر'); return; }
+    const code = (/^[0-9A-Za-z-]+/.exec(r[ci.code] || '') || [''])[0], n = (v) => String(v || '').replace(/[,\s]/g, '');
+    const d = n(r[ci.debit]), c = n(r[ci.credit]);
+    if (!code || !ok.has(code)) { if (errs.length < 20) errs.push(at + 'حساب غير موجود «' + (r[ci.code] || '') + '»'); return; }
+    if ([d, c].some(v => v && !(Number.isFinite(+v) && +v >= 0))) { if (errs.length < 20) errs.push(at + 'مبلغ غير صالح'); return; }
+    lines.push({ code, debit: +d ? d : '', credit: +c ? c : '', projectId: '', deptId: '', ...(ci.memo >= 0 && r[ci.memo] ? { memo: r[ci.memo].slice(0, 200) } : {}) }); });
+  return { lines, errs };
+}
+export const JE_RISK = { noDesc: 'بلا بيان واضح', round: 'مبلغ مدوّر', monthEnd: 'آخر أيام الشهر', late: 'أُدخل بعد انتهاء شهره', weekend: 'أُدخل في عطلة نهاية الأسبوع', self: 'أدخله ورحّله الشخص نفسه', rare: 'منشئ نادر الإدخال', large: 'مبلغ أعلى من المعتاد' };
+/** مؤشرات ISA 240 للقيود اليدوية — للمراجعة لا للحكم. list: القيود اليدوية غير المرفوضة */
+export function jeRisk(list) {
+  const L = (list || []).filter(j => j && j.status !== 'rejected' && Array.isArray(j.lines)), tot = (j) => Math.round(j.lines.reduce((t, l) => t + (Number(l.debit) || 0), 0) * 100) / 100;
+  const by = {}; L.forEach(j => { by[j.by || ''] = (by[j.by || ''] || 0) + 1; });
+  const amts = L.map(tot).sort((a, b) => a - b), p95 = amts.length >= 20 ? amts[Math.floor(amts.length * 0.95) - 1] : Infinity;
+  const ksa = (iso) => { const t = Date.parse(iso || ''); return isNaN(t) ? null : new Date(t + 3 * 3600e3); };
+  return L.map(j => { const t = tot(j), f = [], d = String(j.date || ''), c = ksa(j.createdAt);
+    if (String(j.title || '').trim().length < 6 || /^قيد (يدوي|افتتاحي)$/.test(String(j.title || '').trim())) f.push('noDesc');
+    if (t >= 1000 && t % 1000 === 0) f.push('round');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && +d.slice(8) >= new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 0)).getUTCDate() - 2) f.push('monthEnd');
+    if (c && c.toISOString().slice(0, 7) > d.slice(0, 7)) f.push('late');
+    if (c && [5, 6].includes(c.getUTCDay())) f.push('weekend');
+    if (j.approvedBy && j.approvedBy === j.by && !j.recurId) f.push('self');
+    if (L.length >= 20 && by[j.by || ''] / L.length < 0.05) f.push('rare');
+    if (t > p95) f.push('large');
+    return { j, total: t, flags: f }; }).filter(x => x.flags.length).sort((a, b) => b.flags.length - a.flags.length || b.total - a.total);
+}
+export const jeDraftKey = (me) => 'mizan:jeDraft:' + ((me && (me.id || me.name)) || '');

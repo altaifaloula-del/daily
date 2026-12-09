@@ -3589,6 +3589,24 @@ test('v56.144 ترقيم المستندات: البطاقة معطّلة لمس�
     assert.deepEqual(errs, []); await ctx.close(); }
 });
 
+test('v56.145 أدوات القيود: استيراد السطور من ملف، ومرجع وصورة مستند تُؤرشف، ومسودة تُستعاد، وتقرير عالي المخاطر', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Accounting/admin/jr');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, jeCtl: { on: true } }))); await p.waitForTimeout(300);
+  await p.click('button:has-text("قيد يدوي / افتتاحي")'); await p.waitForTimeout(300);
+  await p.setInputFiles('[aria-label="استيراد سطور القيد"]', { name: 'je.csv', mimeType: 'text/csv', buffer: Buffer.from('الحساب,مدين,دائن\n5199,250,\n1201,,250\n') }); await p.waitForTimeout(400);
+  assert.match(await say(p), /استُوردت 2 سطور/); assert.deepEqual(await p.locator('.jm-acc').evaluateAll(e => e.map(x => x.value)), ['5199', '1201']);
+  await p.fill('[aria-label="بحث في الحسابات"]', '1201'); assert.equal(await p.locator('.jm-acc').nth(0).locator('option').count() < 6, true, 'التصفية تقلل الخيارات'); await p.fill('[aria-label="بحث في الحسابات"]', '');
+  await p.fill('input[placeholder^="مثال: استلام مستحقات"]', 'صيانة مكيفات الفرع'); await p.fill('[aria-label="مرجع المستند"]', 'فاتورة 5521');
+  await p.setInputFiles('[aria-label="صورة المستند"]', { name: 'doc.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') }); await p.waitForTimeout(500);
+  await p.click('button:has-text("تسجيل القيد")'); await p.waitForTimeout(600);
+  const j = await p.evaluate(() => new Promise(r => window.setOps(o => { r(o.journalManual.find(x => x.title === 'صيانة مكيفات الفرع')); return o; })));
+  assert.ok(j, 'حُفظ: ' + await say(p)); assert.equal(j.docRef, 'فاتورة 5521'); assert.match(j.docId || '', /^fl/);
+  await p.click('button:has-text("قيد يدوي / افتتاحي")'); await p.waitForTimeout(300); await p.fill('input[placeholder^="مثال: استلام مستحقات"]', 'مسودة اختبار'); await p.click('.modal button:has-text("إلغاء")'); await p.waitForTimeout(300);
+  assert.match(await say(p), /حُفظت المسودة/); await p.click('button:has-text("قيد يدوي / افتتاحي")'); await p.waitForTimeout(300); assert.equal(await p.inputValue('input[placeholder^="مثال: استلام مستحقات"]'), 'مسودة اختبار'); await p.click('.modal button:has-text("إلغاء")'); await p.waitForTimeout(200);
+  await p.click('[data-jerisk]'); await p.waitForTimeout(300); assert.equal(await p.locator('.modal').filter({ hasText: 'عالية المخاطر' }).count(), 1);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
