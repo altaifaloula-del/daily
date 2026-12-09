@@ -3758,7 +3758,7 @@ test('v56.154 إيضاح مكافأة نهاية الخدمة (28.41): يظهر 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.158 نقاط الولاء بالتوزيع النسبي: معطّل افتراضيًا، ومع التفعيل تعرض التسوية الشهرية القيمة الدفترية وإعادة تصنيف المجانية', async () => {
+test('v56.159 نقاط الولاء بالتوزيع النسبي: معطّل افتراضيًا، ومع التفعيل تعرض التسوية الشهرية القيمة الدفترية وإعادة تصنيف المجانية', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Admin/admin');
   await p.evaluate(() => { try { localStorage.setItem('rms8:loy', JSON.stringify({ members: {}, tx: [{ id: 'po1:e', phone: '511111111', pts: 50, at: '2026-03-05T10:00:00' }, { id: 'bd:511111111:2026', phone: '511111111', pts: 20, at: '2026-03-04T10:00:00' }, { id: 'po9:r', phone: '511111111', pts: -20, at: '2026-03-20T10:00:00' }] })); } catch { } });
   await p.reload(); await p.waitForTimeout(400);
