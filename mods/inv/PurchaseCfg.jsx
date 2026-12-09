@@ -5,7 +5,8 @@ import React, { useState } from 'react';
 import { Check, ClipboardCheck } from 'lucide-react';
 import { Field, Modal, Num, aiInvOn, money, today, whOf } from '../../App.jsx';
 import { supBalOn } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (معطّلة افتراضيًا)
-import { landedOn, landedBy, LANDED_BY } from '../../App.jsx';   // v56.131 التكاليف الإضافية (org.landedCfg، معطّلة افتراضيًا)
+import { landedOn, landedBy, LANDED_BY } from '../../App.jsx';
+import { costAdjOn } from '../../App.jsx';   // v56.134 مستند تعديل التكلفة (org.costAdjCfg، معطّل افتراضيًا)   // v56.131 التكاليف الإضافية (org.landedCfg، معطّلة افتراضيًا)
 
 /** قيم النموذج الابتدائية من المنشأة — الافتراضيات نفسها التي كانت في شاشة المشتريات */
 export function purchaseCfgForm(org) {
@@ -13,7 +14,7 @@ export function purchaseCfgForm(org) {
   const alertPct = pc.priceAlertPct != null ? Number(pc.priceAlertPct) || 0 : 5;
   const varTol = pc.invVarPct != null && pc.invVarPct !== '' ? Math.max(0, Number(pc.invVarPct) || 0) : 2;
   return { approvalLimit: String(Number(pc.approvalLimit) || ''), priceAlertPct: String(alertPct), saleDeduct: !!pc.saleDeductFrom, saleDeductFrom: pc.saleDeductFrom || '',
-    perpetual: !!pc.perpetualFrom, perpetualFrom: pc.perpetualFrom || today().slice(0, 7), inspect: !!pc.inspect, invVarPct: String(varTol), fx: !!pc.fx, aiRead: aiInvOn(org), supBal: supBalOn(org), landed: landedOn(org), landedBy: landedBy(org) };
+    perpetual: !!pc.perpetualFrom, perpetualFrom: pc.perpetualFrom || today().slice(0, 7), inspect: !!pc.inspect, invVarPct: String(varTol), fx: !!pc.fx, aiRead: aiInvOn(org), supBal: supBalOn(org), landed: landedOn(org), landedBy: landedBy(org), costAdj: costAdjOn(org) };
 }
 
 /** النموذج: نافذة في شاشة المشتريات (inline=false)، أو داخل بطاقة «إعدادات التطبيق» (inline) بزر حفظ تحته */
@@ -31,9 +32,12 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
     const lndW = !!f.landed || landedOn(org) || (org && org.landedCfg) != null;
     const lndNext = { on: !!f.landed && !!next.perpetualFrom, by: LANDED_BY[f.landedBy] ? f.landedBy : 'value' };
     const lndChg = lndW && (lndNext.on !== landedOn(org) || lndNext.by !== landedBy(org));
-    const ok = await commitOrg(d => ({ ...d, purchaseCfg: { ...(d.purchaseCfg || {}), ...next }, ...(lndW ? { landedCfg: { ...(d.landedCfg || {}), ...lndNext } } : {}) }), { actionType: 'update', targetType: 'purchase_settings', targetId: 'purchaseCfg', need: 'edit', title: 'إعدادات المشتريات والمخزون',
+    // v56.134: لا يُكتب org.costAdjCfg إلا إن فُعّل أو كان مكتوبًا من قبل
+    const caW = !!f.costAdj || costAdjOn(org) || (org && org.costAdjCfg) != null, caNext = !!f.costAdj && !!next.perpetualFrom, caChg = caW && caNext !== costAdjOn(org);
+    const ok = await commitOrg(d => ({ ...d, purchaseCfg: { ...(d.purchaseCfg || {}), ...next }, ...(lndW ? { landedCfg: { ...(d.landedCfg || {}), ...lndNext } } : {}), ...(caW ? { costAdjCfg: { ...(d.costAdjCfg || {}), on: caNext } } : {}) }), { actionType: 'update', targetType: 'purchase_settings', targetId: 'purchaseCfg', need: 'edit', title: 'إعدادات المشتريات والمخزون',
       details: 'حد الاعتماد ' + money(next.approvalLimit) + ' · تنبيه السعر ' + next.priceAlertPct + '% · الجرد المستمر ' + (next.perpetualFrom || 'موقوف') + ' · مسار الفحص ' + (next.inspect ? 'مفعّل (تسامح ' + next.invVarPct + '%)' : 'موقوف') + ' · خصم المبيعات من المخزون ' + (next.saleDeductFrom ? 'من ' + next.saleDeductFrom : 'موقوف') + ' · قراءة الفواتير بالذكاء الاصطناعي ' + (next.aiRead ? 'مفعّلة (مقترح فقط)' : 'موقوفة')
         + (next.supBal !== undefined && next.supBal !== supBalOn(org) ? ' · بطاقة رصيد المورد: ' + (next.supBal ? 'مُطفأة ← مُفعّلة' : 'مُفعّلة ← مُطفأة') : '')
+        + (caChg ? ' · مستند تعديل التكلفة: ' + (costAdjOn(org) ? 'مُفعّل' : 'مُطفأ') + ' ← ' + (caNext ? 'مُفعّل' : 'مُطفأ') : '')
         + (lndChg ? ' · التكاليف الإضافية: ' + (landedOn(org) ? 'مُفعّلة' : 'مُطفأة') + ' ← ' + (lndNext.on ? 'مُفعّلة (' + LANDED_BY[lndNext.by] + ')' : 'مُطفأة') : '') });
     if (ok) { say('حُفظت الإعدادات ✓'); onClose && onClose(); }
     return ok;
@@ -72,6 +76,11 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
         <input type="checkbox" aria-label="التكاليف الإضافية للمشتريات" checked={!!F.landed} onChange={e => setF(f => ({ ...f, landed: e.target.checked }))} />
         <span>التكاليف الإضافية للمشتريات (شحن، جمارك، تخليص) — تحميل فاتورة الخدمات على تكلفة بضاعة مستلمة
           <span className="hint" style={{ display: 'block' }}>بتاريخ فاتورة الشحن: نصيب الكمية الباقية يرفع تكلفة الصنف في المستودع، ونصيب ما استُهلك قبلها إلى تكلفة الاستهلاك (5501). يظهر زر «تكاليف إضافية» على فاتورة الخدمات.</span></span>
+      </label>}
+      {F.perpetual && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-costadjcfg>
+        <input type="checkbox" aria-label="مستند تعديل التكلفة" checked={!!F.costAdj} onChange={e => setF(f => ({ ...f, costAdj: e.target.checked }))} />
+        <span>مستند تعديل التكلفة — تغيير تكلفة وحدة صنف للرصيد الموجود دون تغيير كميته
+          <span className="hint" style={{ display: 'block' }}>بسبب مكتوب، ويعتمده شخص غير المنشئ. الفرق على «فروق إعادة تقييم المخزون» (5506)، وما صُرف قبل تاريخ المستند لا يتغير. يظهر في «المخزون».</span></span>
       </label>}
       {F.perpetual && F.landed && <Field label="طريقة التوزيع الافتراضية"><select className="inp" aria-label="طريقة توزيع التكاليف الإضافية" data-landedby value={F.landedBy} onChange={e => setF(f => ({ ...f, landedBy: e.target.value }))}>
         {Object.entries(LANDED_BY).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field>}

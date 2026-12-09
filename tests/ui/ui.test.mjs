@@ -9689,6 +9689,32 @@ test('v56.131 التكاليف الإضافية: مطفأة لا زر؛ مفعّ
   assert.equal(await p.locator('[data-landed-btn="lf1"]').textContent().then(t => /✓/.test(t)), true, 'الزر يُظهر أنها محمّلة');
   assert.deepEqual(errs, []); await ctx.close();
 });
+test('v56.134 مستند تعديل التكلفة: مطفأ لا بطاقة؛ مفعّل بمعاينة وسبب إلزامي، والمنشئ لا يعتمد، ويعتمده غيره', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Inventory/admin/items');
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { enabled: false }, warehouses: [], costCfg: undefined, purchaseCfg: { ...(g.purchaseCfg || {}), perpetualFrom: '2026-11' }, items: [{ id: 'z', code: 'Z1', name: 'زيت', unit: 'لتر', type: 'stock', cost: 10 }] }));
+    window.setOps(o => ({ ...o, costAdjs: [], whMoves: [], whTransfers: [], stockMoves: [
+      { id: 'a', itemId: 'z', kind: 'in', qty: 10, unitCost: 10, date: '2026-11-01', at: '2026-11-01T08:00:00Z' },
+      { id: 'c', itemId: 'z', kind: 'out', qty: -4, date: '2026-11-03', at: '2026-11-03T08:00:00Z' }] })); }); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-costadj]').count(), 0, 'مطفأ: لا بطاقة');
+  assert.equal(await p.evaluate(() => 'costAdjCfg' in window.curOrg), false);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, costAdjCfg: { on: true } }))); await p.waitForTimeout(400);
+  const card = p.locator('[data-costadj]'); await card.scrollIntoViewIfNeeded();
+  await card.locator('select[aria-label="صنف تعديل التكلفة"]').selectOption('z');
+  await card.locator('[data-costadj-date]').fill('2026-11-05'); await card.locator('[data-costadj-cost]').fill('12'); await p.waitForTimeout(250);
+  assert.match(await card.locator('[data-costadj-pv]').innerText(), /الرصيد بتاريخ المستند: 6[\s\S]*10[\s\S]*12[\s\S]*12\.00/);
+  await card.locator('[data-costadj-create]').click(); await p.waitForTimeout(200);
+  assert.match(await say(p), /اكتب سبب التعديل/);
+  await card.locator('[data-costadj-reason]').fill('تصحيح سعر الشراء'); await card.locator('[data-costadj-create]').click(); await p.waitForTimeout(400);
+  const d = await p.evaluate(() => window.cur.costAdjs[0]); assert.equal(d.status, 'pending'); assert.equal(d.newCost, 12); assert.equal(d.pv.delta, 12); assert.match(d.no, /^CA-\d{6}-001$/);
+  await shot(p, 'v134-costadj');
+  await card.locator('[data-costadj-ok]').click(); await p.waitForTimeout(300);
+  assert.match(await say(p), /لا تعتمد ولا ترفض مستندًا أنشأته/); assert.equal(await p.evaluate(() => window.cur.costAdjs[0].status), 'pending');
+  await p.evaluate(() => window.as('gm')); await p.waitForTimeout(300); await settle(p);
+  await p.locator('[data-costadj] [data-costadj-ok]').click(); await p.waitForTimeout(400);
+  const d2 = await p.evaluate(() => window.cur.costAdjs[0]); assert.equal(d2.status, 'posted'); assert.equal(d2.pvAp.delta, 12); assert.notEqual(d2.apBy, d2.by);
+  assert.match(await say(p), /اعتُمد CA-\d{6}-001 وقُيّد الفرق/);   // سجل التدقيق: commit بلا meta في الأداة؛ محروس بالمصدر في tests/cost-adjust-134
+  assert.deepEqual(errs, []); await ctx.close();
+});
 /* ——— v56.132 «حركات الواجهة» (org.uiCfg.motion، معطّل افتراضيًا) ——— */
 const m125Shot = async (p, n) => { const d = process.env.M125_SHOTS ? path.resolve(root, process.env.M125_SHOTS) : path.join(cache, 'm125'); fs.mkdirSync(d, { recursive: true }); await p.screenshot({ path: path.join(d, n + '.png') }); };
 test('v56.132 مفتاح «حركات الواجهة»: في «المنصة — كل التطبيقات»، مطفأ افتراضيًا، يكتب org.uiCfg.motion بسجل تدقيق ولا يمحو باقي uiCfg', async () => {

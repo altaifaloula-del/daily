@@ -842,7 +842,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -3533,6 +3533,7 @@ function buildAccounting(org, ops) {
     addAcc('5502', 'هدر وتالف المخزون', 'exp', { link: 'حركات الهدر في المستودعات' });
     addAcc('5505', 'تكلفة المبيعات — خصم المخزون من المبيعات', 'exp', { link: 'الخصم التلقائي لمواد الوصفات مع كل فاتورة بيع (بالمتوسط المرجّح)' });
     addAcc('5503', 'فروقات جرد وتحويلات المخزون', 'exp', { link: 'تسويات الجرد ونقص الاستلام' });
+    if (costAdjOn(org)) addAcc(COST_ADJ_ACC, 'فروق إعادة تقييم المخزون', 'exp', { link: 'مستندات تعديل التكلفة المعتمدة — الرصيد القائم بتاريخ المستند' });   // v56.134 (مطفأ ⇒ لا حساب)
   }
   // v43.5 — مسار الفحص: بضاعة فُحصت ودخلت المستودع ولم تُفوتر (قرار المالك: حساب وسيط بسعر الأمر) + فروق أسعار الشراء عند الفوترة
   const grnOn = perpFrom && (!!(org.purchaseCfg || {}).inspect || [...(ops.stockMoves || []), ...(ops.whMoves || [])].some(m => m.grnRef));
@@ -4165,6 +4166,23 @@ function buildAccounting(org, ops) {
     };
     (ops.stockMoves || []).forEach(m => moveEntry(m, 'sm:' + m.id, m.whId || MAIN_WH));
     (ops.whMoves || []).forEach(m => moveEntry(m, 'wm:' + m.id, m.whId));
+    // v56.134 — مستند تعديل التكلفة (مطفأ ⇒ لا شيء): الفرق موزّع على المستودعات بكمياتها بتاريخ المستند، مقابل 5506
+    costAdjLive(org, ops).forEach(x => {
+      if (!perpOn(x.date)) return;
+      const r = (SC.cadj || {})['cadj:' + x.id]; const delta = r ? r.delta : 0; if (!(Math.abs(delta) >= 0.005)) return;
+      const SB = stockByWh(org, ops, x.date), w = [];
+      Object.entries(SB.byWh || {}).forEach(([wid, m]) => { const q = Number((m || {})[x.itemId]) || 0; if (q > 0.0005) w.push([whAccOf(wid), q]); });
+      const tq = Number((SB.transit || {})[x.itemId]) || 0; if (tq > 0.0005) w.push(['1609', tq]);
+      if (!w.length) w.push([whAccOf(MAIN_WH), 1]);
+      const tw = w.reduce((a, [, q]) => a + q, 0), by = {};
+      w.forEach(([c, q]) => { by[c] = Math.round(((by[c] || 0) + delta * q / tw) * 100) / 100; });
+      const diff = Math.round((delta - Object.values(by).reduce((a, v) => a + v, 0)) * 100) / 100;
+      if (Math.abs(diff) > 0.0001) { const big = w.reduce((m, e2) => e2[1] > m[1] ? e2 : m)[0]; by[big] = Math.round((by[big] + diff) * 100) / 100; }
+      const inv = Object.entries(by).filter(([, v]) => Math.abs(v) >= 0.005), A = Math.abs(delta);
+      const lines = delta > 0 ? [...inv.map(([c, v]) => L(c, v, 0)), L(COST_ADJ_ACC, 0, A)] : [L(COST_ADJ_ACC, A, 0), ...inv.map(([c, v]) => L(c, 0, -v))];
+      const itn = ((org.items || []).find(it => it.id === x.itemId) || {}).name || 'صنف';
+      push({ id: 'cadj:' + x.id, date: x.date, title: 'تعديل تكلفة — ' + itn + ' (' + (Math.round(r.old * 10000) / 10000) + ' ← ' + Number(x.newCost) + ')', src: 'تعديل التكلفة', ref: x.no || x.id, lines });
+    });
     // v56.131 — التكاليف الإضافية (مطفأ ⇒ لا شيء): نقل المبلغ من حساب فاتورة الشحن إلى المستودع (الباقي) و5501 (المستهلك) — بتاريخ الفاتورة
     landedLive(org, ops).forEach(i => {
       const dd = lndDate(i); if (!perpOn(dd)) return;
@@ -5064,7 +5082,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.133';
+const APP_VER = 'v56.134';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -13665,8 +13683,9 @@ function stockCostingAvg(org, ops, asOf) {
     if (t.status === 'received' && t.kind !== 'b2b') (t.lines || []).forEach(l => { const lost = (Number(l.qtySent) || 0) - (Number(l.qtyRecv) || 0); if (Math.abs(lost) > 0.0005) add('', { itemId: l.itemId, qty: -lost, date: t.receivedDate, at: t.receivedAt || '' }); });
   });
   const LE = landedEvents(org, ops, asOf); LE.forEach(e => ev.push(e));   // v56.131 (مطفأ ⇒ لا أحداث)
+  const CE = costAdjEvents(org, ops, asOf); CE.forEach(e => ev.push(e));   // v56.134 (مطفأ ⇒ لا أحداث)
   ev.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
-  const st = {}, at = {}, lnd = {};
+  const st = {}, at = {}, lnd = {}, cadj = {};
   ev.forEach(e => {
     const s = st[e.itemId] || (st[e.itemId] = { q: 0, a: null });
     const ref = Number((byId[e.itemId] || {}).cost) || 0;
@@ -13674,6 +13693,11 @@ function stockCostingAvg(org, ops, asOf) {
       const H = Math.max(0, s.q); let rem = e.rq > 0 ? Math.round(e.amt * Math.min(1, H / e.rq) * 100) / 100 : 0;
       if (H > 0.0005 && rem > 0) s.a = ((s.a != null ? s.a : ref) * H + rem) / H; else rem = 0;
       lnd[e.key] = rem; return;
+    }
+    if (e.kind === 'cadj') {   // v56.134: الرصيد القائم وحده يُعاد تقييمه بالتكلفة الجديدة
+      const H = Math.max(0, s.q), old = s.a != null ? s.a : ref;
+      const delta = H > 0.0005 ? Math.round(H * (e.nc - old) * 100) / 100 : 0; if (H > 0.0005) s.a = e.nc;
+      cadj[e.key] = { delta, q: H, old }; return;
     }
     let c = e.unitCost != null && e.unitCost !== '' && Number.isFinite(Number(e.unitCost)) ? Number(e.unitCost) : null;
     if (c == null && e.qty > 0 && (e.kind === 'purchase' || e.kind === 'in')) c = ref;   // حركات قديمة بلا تكلفة
@@ -13684,7 +13708,7 @@ function stockCostingAvg(org, ops, asOf) {
   });
   const avg = {};
   items.forEach(it => { const s = st[it.id]; avg[it.id] = (s && s.a != null) ? Math.round(s.a * 10000) / 10000 : (Number(it.cost) || 0); });
-  return LE.length ? { avg, at, lnd } : { avg, at };
+  return (LE.length || CE.length) ? { avg, at, ...(LE.length ? { lnd } : {}), ...(CE.length ? { cadj } : {}) } : { avg, at };
 }
 /* ============================================================
    v49.3 — سياسة تكلفة المخزون (قرار المالك: كل الخيارات، والمتوسط المرجّح الأبرز والافتراضي)
@@ -13708,8 +13732,9 @@ function stockCostingFifo(org, ops, asOf) {
     if (t.status === 'received' && t.kind !== 'b2b') (t.lines || []).forEach(l => { const lost = (Number(l.qtySent) || 0) - (Number(l.qtyRecv) || 0); if (Math.abs(lost) > 0.0005) add('', { itemId: l.itemId, qty: -lost, date: t.receivedDate, at: t.receivedAt || '' }); });
   });
   const LE = landedEvents(org, ops, asOf); LE.forEach(e => ev.push(e));   // v56.131 (مطفأ ⇒ لا أحداث)
+  const CE = costAdjEvents(org, ops, asOf); CE.forEach(e => ev.push(e));   // v56.134 (مطفأ ⇒ لا أحداث)
   ev.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
-  const L = {}, last = {}, at = {}, lnd = {};
+  const L = {}, last = {}, at = {}, lnd = {}, cadj = {};
   const layers = (id) => L[id] || (L[id] = []);
   const qOf = (id) => layers(id).reduce((a, x) => a + x.q, 0);
   const avgOf = (id) => { const ls = layers(id), q = qOf(id); return q > 0.0005 ? ls.reduce((a, x) => a + x.q * x.c, 0) / q : (last[id] != null ? last[id] : Number((byId[id] || {}).cost) || 0); };
@@ -13725,6 +13750,12 @@ function stockCostingFifo(org, ops, asOf) {
       if (rq > 0.0005 && rem > 0) mine.forEach(x => { x.c += rem / rq; }); else rem = 0;
       lnd[e.key] = rem; return;
     }
+    if (e.kind === 'cadj') {   // v56.134: كل طبقات الرصيد القائم تأخذ التكلفة الجديدة
+      const ls = layers(e.itemId), q = ls.reduce((a, x) => a + x.q, 0), old = avgOf(e.itemId);
+      const delta = q > 0.0005 ? Math.round(ls.reduce((a, x) => a + x.q * (e.nc - x.c), 0) * 100) / 100 : 0;
+      if (q > 0.0005) { ls.forEach(x => { x.c = e.nc; }); last[e.itemId] = e.nc; }
+      cadj[e.key] = { delta, q: Math.max(0, q), old }; return;
+    }
     const ref = Number((byId[e.itemId] || {}).cost) || 0;
     let c = e.unitCost != null && e.unitCost !== '' && Number.isFinite(Number(e.unitCost)) ? Number(e.unitCost) : null;
     if (c == null && e.qty > 0 && (e.kind === 'purchase' || e.kind === 'in')) c = ref;
@@ -13737,7 +13768,7 @@ function stockCostingFifo(org, ops, asOf) {
   });
   const avg = {};
   items.forEach(it => { avg[it.id] = Math.round(avgOf(it.id) * 10000) / 10000; });   // «متوسط» قيمة الرصيد القائم بطبقاته — للتقييم والتقارير
-  return LE.length ? { avg, at, lnd, method: 'fifo' } : { avg, at, method: 'fifo' };
+  return (LE.length || CE.length) ? { avg, at, ...(LE.length ? { lnd } : {}), ...(CE.length ? { cadj } : {}), method: 'fifo' } : { avg, at, method: 'fifo' };
 }
 function stockCosting(org, ops, asOf, method) {
   const m = method || costMethod(org);
@@ -13819,6 +13850,34 @@ function landedAlloc(recs, amt, by, weights) {
   return { rows };
 }
 /** أحداث التكلفة: حدث قيمة بلا كمية في آخر يوم فاتورة الشحن — يُدخل في دفتر التكلفة (المتوسط والوارد أولًا) */
+/* ============================================================
+   v56.134 — مستند تعديل التكلفة (إعادة تقييم وحدة صنف دون تغيير كميته) — الموجة 1 من مقارنة الأنظمة السبعة
+   قرار المالك 2026-12-08: معطّل افتراضيًا (org.costAdjCfg.on) · في الجرد المستمر · يسري على الرصيد الموجود بتاريخ المستند فقط
+   (ما صُرف قبله لا يتغير) · الفرق في حساب مستقل 5506 «فروق إعادة تقييم المخزون» · يعتمده شخص غير المنشئ، بسبب مكتوب، ويُرفض في فترة مقفلة.
+   السجل: ops.costAdjs[] = { id, no, date, itemId, newCost, reason, status: 'pending'|'posted'|'rejected', by, byId, at, apBy, apById, apAt, rejNote }
+   القيد 'cadj:'+id بتاريخ المستند: الفرق = الرصيد × (التكلفة الجديدة − القائمة)، موزّعًا على المستودعات بكمياتها، مقابل 5506.
+   ============================================================ */
+const COST_ADJ_ACC = '5506';
+const costAdjOn = (org) => !!(org && org.costAdjCfg && org.costAdjCfg.on === true);
+/** المستندات المعتمدة السارية — قائمة فارغة إذا المفتاح مطفأ أو بلا جرد مستمر */
+function costAdjLive(org, ops) {
+  if (!costAdjOn(org)) return [];
+  const pf = lndPerpFrom(org); if (!pf) return [];
+  return ((ops && ops.costAdjs) || []).filter(x => x && x.status === 'posted' && x.itemId && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) && String(x.date).slice(0, 7) >= pf
+    && x.newCost !== '' && x.newCost != null && Number.isFinite(Number(x.newCost)) && Number(x.newCost) >= 0);
+}
+/** أحداث التكلفة: بعد كل حركات اليوم وبعد التكاليف الإضافية ('|~~') */
+function costAdjEvents(org, ops, asOf) {
+  return costAdjLive(org, ops).filter(x => !asOf || x.date <= asOf).map(x => ({ key: 'cadj:' + x.id, k: x.date + '|~~|' + String(x.at || ''), itemId: x.itemId, qty: 0, kind: 'cadj', nc: Math.round(Number(x.newCost) * 10000) / 10000 }));
+}
+/** معاينة قبل الإنشاء/الاعتماد: الرصيد بتاريخ المستند، والتكلفة القائمة، والفرق — من دفتر التكلفة نفسه */
+function costAdjPreview(org, ops, x) {
+  const one = { ...x, id: x.id || '__pv', status: 'posted' };
+  const o2 = { ...ops, costAdjs: [...((ops && ops.costAdjs) || []).filter(y => y.id !== one.id), one] };
+  const org2 = { ...org, costAdjCfg: { ...((org && org.costAdjCfg) || {}), on: true } };
+  const SC = stockCosting(org2, o2, x.date); const r = (SC.cadj || {})['cadj:' + one.id] || { delta: 0, q: 0, old: 0 };
+  return { qty: Math.round(r.q * 1000) / 1000, oldCost: Math.round(r.old * 10000) / 10000, newCost: Math.round(Number(x.newCost) * 10000) / 10000, delta: r.delta };
+}
 function landedEvents(org, ops, asOf) {
   const ev = [];
   landedLive(org, ops).forEach(i => { const d = lndDate(i); if (asOf && d > asOf) return;
@@ -20985,6 +21044,7 @@ export { mktUnmergeBlock, splitOps, composeOps, outOfScopeRecords, MKT_RW_KEY, r
 export { moveIdx, RowGrip, RECUR_AR, recurNext, recurDue };
 export { peekDoc, DocLink, DocPeekHost, VoiceSearchHost, voiceNorm };
 export { fefoPick, lotsFor, projList, projectPL, projNextCode };
+export { COST_ADJ_ACC, costAdjOn, costAdjLive, costAdjEvents, costAdjPreview };   // v56.134 مستند تعديل التكلفة
 export { LANDED_BY, LANDED_ACC_CONS, landedOn, landedBy, lndDate, landedLive, landedReceipts, landedSrcAccs, landedAlloc, landedEvents };   // v56.131 التكاليف الإضافية
 export { finPicture, fxRevalOn, fxRevalRows, CLOSE_TASKS_DEF, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, equityStatement, EQS_ROWS, posGlOpen, posGlAt, posGlRanges, posGlFrom, posGlPv, posGlOn, posGlDay, posGlIndex, posGlLines, posGlCheck, lvReturnPlan, lvTrack, leaveSignDoc, appOfTab, appTaskBadges, homeKpis, isLateWork, HUB_BASE, hubTabs, HR_TABS, refsApi, docxPages, textPages, xlsxPages, cfoDash, REC_PRI, REC_DEPT, finRecs, recRealized, CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, FA_RATIOS, faSnap, faQuality, finAnalyze, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, MCP_XI_HEAD, mcpApi, invPayments, INV_CLS, XI_CLS, accClsOf, invCls, PJ_PRE, IMP_PRE, pjNumber, pjStamp, pjBackfill, pjMissing, XI_KW, XI_AR, XI_TEMPLATE, xiDetect, xiPlan, xiRecords, xiNum, CAT_FOR, catListOf, catsFor, catOf, recDomains, DOMAIN_DEF, domCfgOf, domOk, domFilter, userBrIds, DomainChips, usersApi, closingImgs, closingArchiveOne, closingStripImgs, posKey, posYmOf, posSplitOn, posSplitDoc, posJoin, brRead, brWrite, posSplitBranch, posUnsplitBranch, LOY_AUDIT_WHY, loyAudit, AI_GROWTH_PRESETS, growthDigest, aiGrowthClean, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, COMMS_DEF, commsCfgOf, commsRender, smsParts, commsQuiet, commsTplErr, BRR_CH, brReport, dtLocal, REC_DEF, recCfgOf, recIndex, recFor, recStats, CAMP_ST, campNextNo, campStatusOf, campStats, campSpend, AUTO_DEFAULTS, autoCfgOf, payrollAccrualApply, poSuggestions, autoAlerts, prevMonthOf, SecPager, recurApply, EDIT_KINDS, editPermOf, canEditRec, BrandSymbol, BrandLockup, ACCT_GROUPS, MYWORK_CATS, myWorkGroups, MyWork, rptShell, RPT_TEMPLATES, rptFmt, rptFlat, rptTotals, rptHtml, printReport, rptXlsxRows, makeRptXlsx, rptCsv, rptDownload, DEP_METHODS, depMethod, deprSchedule, glLedger, acctActivity, COST_METHODS, costMethod, stockCostingAvg, stockCostingFifo, costCompare, itemBin, binSort, binOrder, pmPeriod, profitMatrix, RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, DLV_ST, DLV_NEXT, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary, posAreas, tableArea, areasErr, salesByArea, computeSmartAlerts, stockShortages, CV_KIND, cvNextNo, partyOpenDocs, applyCashVoucher, cashVoucherHtml, VCH_T, VCH_TRF, vchTypeOf, assignVouchers, voucherList, voucherHtml, saleDeductFrom, saleDeductOn, saleUse, saleRecipeItems, saleDayUse, syncSaleMoves, itemLedger, UOM_LIST, UOM_GROUPS, uomOf, uomConv, uomOk, uomNeeded, lineUnits, lineFac, UomSelect, Notifications, closeAlertsCfg, closeAlertEvents, closeAlertFor, shiftSumText, waShare, CLOSE_ALERT_ROLES, posDocView, printScreen, cutoutPixels, productThumb, prepWasteStats, normDigits, normScan, posPaper, posPaperDev, setPosPaperDev, prepShelfH, prepBatchState, PREP_ST, canBrPurchase, brSigCheck, BR_PURCHASERS, poWhOf, syncPoInbox, INV_BILLERS, ITEM_NEW_TYPES, itemsSeq, nextItemCode, vatNoOk, supVatOf, ItemPick, A4_CSS, posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim, restCfg, coversOf, posWaiters, coversEff, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, tabSplitEqual, tabPartTotals, tabPayWhole, posConflicts, POS_CONFLICT_ROLES, posConflictResolve, posConflictBulkKeep, AI_CENTRAL_ROLES, aiCentralOk, tabConflictMark, posConflictBlock, tabCouponMove, EQ_LINE_NAME, posDiscOf, posItemLines, posRetEqItems, posRetItemLines, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posConflictOn, posConflictLate, pcrWrite, pcrLoad, pcrCached, pcfRec, pcfWrite, pcfPut, pcfLoad, pcfCached, pcfMissing, pcfGate, pcfNeedRes, PCF_READ_MSG, tabPartVoid, tabPaidParts, tabReOpen, tabRemainFree, tabRemainPay, tabCpHeldCarry, tabPartHasCp, kdsStations, kdsStationOf, kdsStationsErr, kdsSplit, kdsPrepReport, kdsPrepSheets, prepItemId, prepItemOf, prodNeeds, prodCheck, prodMoves, clrMerge, clrRead, clrViewStats, ppvReport, invTurnover, dirOf, isMzbk, mzbkDecrypt, clrData, clrRecord, clrSigRef, clrDiff, clrCompare, clrOn, clrState, clrMirror, clrLoad, clrSeed, fjData, fjStatus, fjRecord, fjDiff, fjCompare, fjOn, fjState, fjMirror, fjLoad, fpLockedTo, fpOn, fpLoad, fmLoad, fmSet, fjSeed, fjLegacyRecord, dedupeSameId, findRecentDups, negStockChanges, negStockMsg, FD_KINDS, fdDate, fdData, fdProg, fdPaid, fdRecord, fdDiff, fdCompare, fdLoad, fdSeed, OdooBar, ACCT_SECTIONS, ACCT_SEC_AR, ACC_KIND, ALL_TABS, APPS, AdvanceForm, AppPermsPanel, AppsStrip, BR_COLS, Badge, BalCell, BlindCount, BranchForm, COUNT_FREQ, COUNT_ST, CameraModal, CategoriesPanel, ClosingView, CloudHealth, CountScheduleCard, DAYS_AR, DENOMS, DOC_LABEL, DOC_TYPES, DailyBranchReport, DeliveryAppsPanel, DisbursementForm, DupInvHint, EXP_CATS, FILE_CATS, Field, FinancialReports, GROWTH_MONTHS, HR_WEEK_DAYS, HrSignPad, ITEM_TYPES, Kpi, LAUNCH_APPS, LEAVE_TYPES, LOCK_MSG, MAIN_WH, MFA_DEFAULT_ROLES, MOVE_KINDS, MZ_FIXED, MZ_KIND_AR, MZ_LOGO_HTML, MZ_SUGGEST, MfaPolicyCard, MizanMerge, Modal, MoneyField, NUM_FACE, NUM_LOCALE, NationalAddressFields, Num, OutputDialog, PAY_ADD_TYPES, PAY_GUESS, PEN_TYPES, POS_DEV_KEY, POS_SH_KEY, PROMO_IDEAS, PROMO_T, PT_SRC, PT_TYPE, PartnerChip, PdfTile, PhotoField, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, PriceAlerts, QR_ITEMS, QR_STATUS, QUOTA_MSG, QrBranchesView, QrComplaints, QrDashboard, RB_KIND_AR, RB_PM_AR, RB_SOURCES, REG_APPS, REG_CATS, REG_IX, ROLES, SC_KPIS, SIGN_DOC_AR, SIG_H, SIG_W, SectionNav, SigView, SignDocsModal, SignaturePad, SystemPanel, TAB_AR, TRAIN_STATUS_AR, UsageVariance, UserForm, WASTE_REASONS, WH_KIND, WH_MOVE, WH_ST, WarehousesPanel, WasteControl, WasteFields, WastePending, WhLines, _normName, _xe, aCountDone, aItemsOf, acctSecKey, activePriorCorrectives, activeTrainingRecord, aiHeaders, appCanSee, appOpenNow, appUseGet, appUseSet, arDT, arDate, arTime, bankOfBranch, bioEnroll, bookHidden, branchBanks, branchEntityId, browserName, bsLayout, bsRowsOf, buildAccounting, buildClosingA4, buildPartners, buildPayslipSignDocs, businessDay, canApproveCount, canApproveWaste, capOK, chartTone, closingInvoices, clr, compressImage, computeIncome, contactFields, contactOf, correctiveExpiry, correctiveSignDoc, countCfgOf, countDenoms, countFocus, countSchedule, countedClosing, customerAging, daysBetween, defaultHrPolicies, defaultPenaltySchedule, defaultPointsRules, defaultRewardTiers, defaultRoleKpis, defaultTrainingPrograms, deficitCfg, deficitPatterns, detectStmtMap, deviceType, emptyDenoms, entityById, entityList, eosAccrualLines, eosCumAt, eosState, eosYears, escH, expiringTraining, expiryLots, exportExcel, fineSuggest, fmtBalP, fmtNA, frozenSnapshotFor, gosiRatesFor, haversineMeters, hrAttendanceDetail, hrEmpStats, hrQrWindowCode, hrScoreFor, isCostCtl, isLayout, isPdfData, isRowsOf, isStocked, isoD, itemAvgCosts, itemType, kpiAchievement, leaveBalance, leaveDeductPlan, lockedThru, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, makeXlsx, missingRequiredTraining, mizanPlan, money, moneyP, monthEnd, monthLabel, monthLedger, multiEntityOn, mzNewCode, mzR2, naClean, naErr, naHas, naMissing, newBranchDraft, nextPartnerCode, nextWhAcc, normPhone, normalizeSupPays, nowISO, onLeave, openDocWin, openPdfData, otFromAttendance, otRateOf, overdueSignDocs, pFactor, parseCsvGrid, parseMt940, parseXlsxGrid, partGross, partYield, payCashPart, payLabel, paySplits, payTotal, payrollRowsOf, penTypeAr, pendShiftsGet, pendShiftsSet, periodLocked, piAggregate, piDetect, piNorm, pipTriggered, posCashNet, posClrOf, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posShiftHtml, posTotals, posZHtml, positionJdHtml, printA4, printClosingA4, printIncomeA4, printPartnerStatement, printReceipt, printSalesInvoice, programRequiredFor, promoActive, promoDesc, promoHits, purKey, pwStrength, q3, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrFs, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrPrintReport, qrRateUrl, qrSentBadge, qrStatusOf, qrSvg, rewardSignDoc, roleEdit, roleHasTab, roleKpisFor, rolePost, salesDaySource, sha, sha256Hex, short, siCredited, siRem, siSorted, siStamp, siVerify, sigBlockHtml, sigPoints, sigSvg, signDeclaration, signDocHtml, simplifySig, slimBranchDoc, snapAll, snapMonths, snapPut, stAddDays, stDate, stNum, stockByWh, submitWaste, suggestNextLevel, sum, supplierAging, supplierPrices, today, trainingExpiryOf, trainingStatusNow, uid, usageReport, useSecNav, verifyBackup, waNum, wasteCfg, wasteDaily, wasteReasonAr, wasteRows, webauthnSupported, whForBranch, whName, whOf, whOn, zatcaTLV };
 export { ClosingForm };
