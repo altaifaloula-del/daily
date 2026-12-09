@@ -758,7 +758,7 @@ function lockedLedgerParts(org, ops, lt) {
        المخصّص الموسوم) بالمبدأ نفسه: تغييرها لحساب له حركة مقفلة يبدّل قائمة التدفقات للشهر المقفل. */
     const ix = {}; A.accounts.forEach(a => { ix[a.code] = a; });
     const used = new Set(); es.forEach(e => e.lines.forEach(l => used.add(String(l.code))));
-    const accSig = [...used].sort().map(c => { const a = ix[c]; return '#' + c + '=' + (a ? a.kind + (a.kind === 'exp' ? (isCogsAcc(a) ? '/cogs' : '/opex') : '') + (a.cash ? '/cash' : '') : '?'); });
+    const accSig = [...used].sort().map(c => { const a = ix[c]; return '#' + c + '=' + (a ? a.kind + (a.kind === 'exp' ? (isCogsAcc(a) ? '/cogs' : '/opex') : '') + (a.cash ? '/cash' : '') + (acctNc(a) ? '/nc' : '') + (acctOther(a) ? '/oth' : '') + (acctLoan(a) ? '/loan' : '') : '?'); });
     const sig = es.map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
       .sort().join('\n');
     return [sig, accSig.join('\n')];
@@ -4334,6 +4334,7 @@ function buildAccounting(org, ops) {
     a.balance = (a.kind === 'asset' || a.kind === 'exp') ? a.debit - a.credit : a.credit - a.debit;
     a.active = a.debit !== 0 || a.credit !== 0;
   });
+  coaApply(org, accounts);   // v56.136 (مطفأ ⇒ لا شيء)
   const totalDebit = sum(entries, e => e.debit);
   const totalCredit = sum(entries, e => e.credit);
   // v56.98 (ش2): سطور بمركز صريح غير معرّف (ليس فرعًا ولا central) — تُحمل ولا تُسقط، وتُعدّ للتنبيه
@@ -4968,14 +4969,52 @@ const appUseSet = (uid, v) => { try { localStorage.setItem('rms8:appuse:' + uid,
    amt بإشارة الأثر على الربح: الإيراد موجب والمصروف سالب (يظهر بين قوسين). لا يغيّر أي قيد — عرض فقط، والمجموع = revP − expP. */
 const IS_COGS_RX = /مواد|مشتريات|بضاعة|خامات|طعام|لحوم|خضار|دواجن|أسماك|مخبوزات|ألبان/;
 // v56.28: تصنيف «تكلفة المبيعات» نفسه لقائمة الدخل ولتقرير الأقسام (بلا تغيير في القائمة)
-const isCogsAcc = (a) => a.cls === 'pur' ? true : a.cls === 'exp' ? false : ['5501', '5502', '5503', '5504', '5505', '5198', '5150'].includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
+/* v56.136 — الدليل المتقدم (org.coaV2 = { on, meta: { <رمز>: { sub, off } } }، معطّل افتراضيًا): النوع الفرعي يحدد موضع الحساب في القوائم.
+   مطفأ ⇒ لا a.sub ⇒ كل القوائم كما كانت. مفعّل بلا تبويب صريح ⇒ التبويب الافتراضي = المواضع القائمة نفسها (اختبار). */
+const COA_SUBS = {
+  cash: { ar: 'نقد وما في حكمه', kind: 'asset' }, recv: { ar: 'ذمم مدينة', kind: 'asset' }, stock: { ar: 'مخزون', kind: 'asset' }, ca: { ar: 'أصول متداولة أخرى', kind: 'asset' }, fa: { ar: 'أصول ثابتة', kind: 'asset' }, nca: { ar: 'أصول غير متداولة أخرى', kind: 'asset' },
+  ap: { ar: 'ذمم دائنة', kind: 'liab' }, loanS: { ar: 'قروض قصيرة الأجل', kind: 'liab' }, cl: { ar: 'خصوم متداولة أخرى', kind: 'liab' }, loanL: { ar: 'قروض طويلة الأجل', kind: 'liab' }, ncl: { ar: 'خصوم غير متداولة أخرى', kind: 'liab' },
+  eq: { ar: 'حقوق الملكية', kind: 'equity' }, sales: { ar: 'إيرادات النشاط', kind: 'rev' }, revO: { ar: 'إيرادات أخرى', kind: 'rev' },
+  cogs: { ar: 'تكلفة المبيعات', kind: 'exp' }, opex: { ar: 'مصروفات التشغيل', kind: 'exp' }, fin: { ar: 'تكاليف التمويل', kind: 'exp' }, expO: { ar: 'مصروفات أخرى', kind: 'exp' }, zakat: { ar: 'زكاة وضريبة دخل', kind: 'exp' } };
+const coaSubsOf = (kind) => Object.keys(COA_SUBS).filter(k => COA_SUBS[k].kind === kind);
+const coaV2On = (org) => !!(org && org.coaV2 && org.coaV2.on === true);
+/** التبويب الافتراضي = المواضع القائمة قبل الدليل المتقدم حرفيًا */
+function coaDefSub(a) {
+  const c = String(a.code), k = a.kind;
+  if (k === 'asset') return /^17/.test(c) ? 'fa' : a.cash ? 'cash' : a.custom || a.susp ? 'ca' : /^13/.test(c) ? 'recv' : /^16/.test(c) ? 'stock' : 'ca';
+  if (k === 'liab') return c === '2101' ? 'ap' : c === '2203' ? 'ncl' : 'cl';
+  if (k === 'equity') return 'eq';
+  if (k === 'rev') return /^42/.test(c) ? 'revO' : 'sales';
+  return isCogsAcc({ ...a, sub: '' }) ? 'cogs' : /^58/.test(c) ? 'expO' : 'opex';
+}
+function coaApply(org, accounts) {
+  if (!coaV2On(org)) return; const meta = org.coaV2.meta || {};
+  accounts.forEach(a => { const m = meta[a.code] || {}, s = COA_SUBS[m.sub]; a.sub = s && s.kind === a.kind ? m.sub : coaDefSub(a); if (a.sub === 'cash') a.cash = true; if (m.off && a.custom) a.off = true; });
+}
+const acctNc = (a) => a.kind === 'asset' ? (a.sub ? a.sub === 'fa' || a.sub === 'nca' : /^17/.test(a.code)) : a.kind === 'liab' ? (a.sub ? a.sub === 'loanL' || a.sub === 'ncl' : a.code === '2203') : false;
+const acctOther = (a) => a.kind === 'rev' ? (a.sub ? a.sub === 'revO' : /^42/.test(a.code)) : a.kind === 'exp' ? (a.sub ? ['fin', 'zakat', 'expO'].includes(a.sub) : /^58/.test(a.code)) : false;
+const acctLoan = (a) => !!a && (a.sub === 'loanS' || a.sub === 'loanL');
+/** أجزاء أثر القيد على النقد: { cls, amt, loan? } — المجموع = صافي أثر القيد دائمًا.
+    أصل القرض تمويلي بقدر ما مرّ نقدًا منه (الجزء غير النقدي لا يدخل القائمة — القسم 7.18)، والباقي بالتصنيف القائم. */
+function cfParts(e, acc, isCash) {
+  const r2 = (n) => Math.round(n * 100) / 100, non = e.lines.filter(l => !isCash(l.code));
+  const delta = r2(e.lines.filter(l => isCash(l.code)).reduce((t, l) => t + l.debit - l.credit, 0));
+  const legacy = (ls) => ls.some(l => l.code === '1701' || l.code === '1791' || ['fa', 'nca'].includes((acc[l.code] || {}).sub)) ? 'inv' : ls.some(l => (acc[l.code] || {}).kind === 'equity') ? 'fin' : 'op';
+  const ln = r2(non.filter(l => acctLoan(acc[l.code])).reduce((t, l) => t + l.credit - l.debit, 0));
+  if (!ln || ln * delta <= 0) return [{ cls: legacy(non), amt: delta }];
+  const fin = r2(Math.sign(delta) * Math.min(Math.abs(ln), Math.abs(delta))), rest = r2(delta - fin);
+  return [{ cls: 'fin', amt: fin, loan: true }, ...(Math.abs(rest) > 0.004 ? [{ cls: legacy(non.filter(l => !acctLoan(acc[l.code]))), amt: rest }] : [])];
+}
+/** حسابات الرقابة: يحرّكها سجلها الفرعي (موردون، عملاء، مخزون) — القيد اليدوي عليها استثناء لمسؤول النظام */
+const coaCtlCodes = (org) => new Set(['2101', '1380', '1601', '1609', '2105', ...((org && org.warehouses) || []).map(w => w && w.accCode).filter(Boolean).map(String)]);
+export { COA_SUBS, coaSubsOf, coaV2On, coaDefSub, cfParts, coaCtlCodes };
+const isCogsAcc = (a) => a.sub ? a.sub === 'cogs' : a.cls === 'pur' ? true : a.cls === 'exp' ? false : ['5501', '5502', '5503', '5504', '5505', '5506', '5198', '5150'].includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
 const isLayout = (accounts, balFn, keep) => {
   const r2 = (n) => Math.round(n * 100) / 100;
   const L = (a, sg) => ({ code: a.code, name: a.name, amt: r2(sg * balFn(a)) });
   const nz = (l) => Math.abs(l.amt) > 0.004 || !!(keep && keep.has(l.code));
   const rev = accounts.filter(a => a.kind === 'rev'), exp = accounts.filter(a => a.kind === 'exp');
-  const otherRev = (a) => /^42/.test(a.code);
-  const otherExp = (a) => /^58/.test(a.code);
+  const otherRev = acctOther, otherExp = acctOther;   // v56.136: النوع الفرعي إن وُجد، وإلا 42xx و58xx كما كان
   const cogsOf = isCogsAcc;
   const grpOf = (a) => /^52/.test(a.code) ? 'pay' : /^53/.test(a.code) ? 'apps' : a.code === '5701' ? 'dep' : 'oth';
   const sales = rev.filter(a => !otherRev(a)).map(a => L(a, 1)).filter(nz);
@@ -4994,7 +5033,7 @@ const bsLayout = (accounts, balFn, profit) => {
   const L = (a) => ({ code: a.code, name: a.name, amt: r2(balFn(a)) });
   const nz = (l) => Math.abs(l.amt) > 0.004;
   const S = (ls) => r2(ls.reduce((t, l) => t + l.amt, 0));
-  const ncA = (a) => /^17/.test(a.code), ncL = (a) => a.code === '2203';
+  const ncA = acctNc, ncL = acctNc;   // v56.136
   const ca = accounts.filter(a => a.kind === 'asset' && !ncA(a)).map(L).filter(nz);
   const nca = accounts.filter(a => a.kind === 'asset' && ncA(a)).map(L).filter(nz);
   const cl = accounts.filter(a => a.kind === 'liab' && !ncL(a)).map(L).filter(nz);
@@ -5107,7 +5146,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.135';
+const APP_VER = 'v56.136';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

@@ -3458,6 +3458,27 @@ test('v56.135 COA-05 دليل الحسابات: حذف حساب مستعمل ف�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.136 الدليل المتقدم: مطفأ افتراضيًا، المراجعة بمعاينة الأثر، التفعيل، الشجرة، الإيقاف، ومنع تغيير النوع، وحساب الرقابة للمسؤول', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/coa');
+  await p.evaluate(() => {
+    window.setOrg(g => ({ ...g, customAccounts: [...(g.customAccounts || []), { code: '2501', name: 'قرض بنكي', kind: 'liab' }, { code: '6190', name: 'حر', kind: 'exp' }] }));
+    window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'lx', date: '2025-03-10', title: 'قرض', status: 'posted', lines: [{ code: '1201', debit: 1000, credit: 0 }, { code: '2501', debit: 0, credit: 1000 }] }] })); });
+  await p.waitForTimeout(300); assert.equal(await p.locator('[data-coatree]').count(), 0, 'مطفأ: الجدول القائم');
+  await p.click('button:has-text("مراجعة التبويب")'); assert.match(await p.locator('[data-coareview]').innerText(), /الاسم يوحي بأنه: قروض طويلة الأجل/);
+  const ncl = () => p.locator('[data-coaprev] tr:has-text("الخصوم غير المتداولة") td').allInnerTexts();
+  const b0 = await ncl(); assert.equal(b0[1], b0[2]); await p.selectOption('select[aria-label="تبويب 2501"]', 'loanL'); await p.waitForTimeout(200); const b1 = await ncl(); assert.notEqual(b1[1], b1[2]);
+  assert.equal(await p.evaluate(() => window.curOrg.coaV2), undefined, 'لا كتابة قبل الحفظ');
+  await p.click('button:has-text("حفظ وتفعيل")'); await p.waitForTimeout(400); assert.equal(await say(p), 'فُعّل الدليل المتقدم ✓');
+  assert.equal(await p.locator('select[aria-label="تبويب 2501"]').isDisabled(), true, 'مبوّب وعليه حركة');
+  await p.click('button:has-text("إخفاء المراجعة")'); assert.match(await p.locator('[data-sub="loanL"]').innerText(), /قروض طويلة الأجل \(1\)/);
+  if (process.env.SHOT136) await p.screenshot({ path: process.env.SHOT136 });
+  await p.locator('[data-acc="6190"] button:has-text("إيقاف")').click(); await p.waitForTimeout(300); assert.match(await p.locator('[data-acc="6190"]').innerText(), /موقوف/);
+  await p.locator('[data-acc="2501"] button:has-text("تعديل")').click(); const form = p.locator('.card:has(button:has-text("حفظ التعديل"))').last(); await form.locator('select').first().selectOption('asset'); await form.locator('button:has-text("حفظ التعديل")').click(); await p.waitForTimeout(300);
+  assert.match(await say(p), /لا يُغيَّر نوع حساب عليه حركة/); assert.equal(await p.evaluate(() => window.curOrg.customAccounts.find(a => a.code === '2501').kind), 'liab');
+  await p.evaluate(() => window.as('acc')); await p.waitForTimeout(400); assert.equal(await p.locator('[data-coareview]').count(), 0, 'المراجعة لمسؤول النظام وحده');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

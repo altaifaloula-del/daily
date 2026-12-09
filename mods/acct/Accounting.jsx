@@ -24,6 +24,8 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
+import { coaV2On, cfParts, coaCtlCodes } from '../../App.jsx';
+import { CoaReview, CoaTree } from './CoaPlus.jsx';   // v56.136 الدليل المتقدم (org.coaV2.on، معطّل افتراضيًا)
 import { braAssignedCodes, coaUpsert, acctRefs } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
 import { stmtSuggest, stmtGroups, stmtLearn } from '../../App.jsx';   // v56.127
@@ -249,6 +251,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const orig = f.origCode && A.accounts.find(a => a.code === f.origCode);
     if (orig && code !== f.origCode && ((orig.debit || 0) !== 0 || (orig.credit || 0) !== 0)) return say('لا يُغيَّر رمز حساب عليه حركة — يمكن تعديل اسمه فقط', 'no');
     if (orig && code !== f.origCode) { const rf = acctRefs(org, ops, f.origCode); if (rf.length) return say('لا يُغيَّر رمز حساب مستعمل في: ' + rf.join('، ') + ' — غيّر الربط أولًا', 'no'); }   // v56.135 (COA-05)
+    if (orig && coaV2On(org) && f.kind !== orig.kind && ((orig.debit || 0) !== 0 || (orig.credit || 0) !== 0)) return say('لا يُغيَّر نوع حساب عليه حركة — أنشئ حسابًا بالنوع الصحيح وانقل الرصيد بقيد', 'no');   // v56.136 (COA-04)
     if (clash) return say(clash.custom ? 'يوجد حساب مخصّص بهذا الرمز' : 'الرمز محجوز لحساب نظامي — اختر رمزًا آخر', 'no');
     // v56.73 (قرار المجلس): رمز مخصّص لفرع في «ربط حسابات الفروع» (صندوق/بنك/وسيط) لا يُستعمل لحساب مخصّص ولو كان الربط مطفأً
     const braHit = braAssignedCodes(org).get(code);
@@ -257,7 +260,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     try {
       ok = await commitOrg(d => { const h = braAssignedCodes(d).get(code); if (h && code !== f.origCode) throw new Error('الرمز ' + code + ' مخصّص لـ ' + h + ' في «ربط حسابات الفروع» — اختر رمزًا آخر');
         return { ...d, customAccounts: coaUpsert(d.customAccounts, f.origCode, { code, name, kind: f.kind }) }; },   // يُبقي cash/mizanBatch القائمة
-      { actionType: f.origCode ? 'update' : 'create', targetType: 'tax_settings', targetId: code, need: f.origCode ? 'edit' : 'post', title: (f.origCode ? 'تعديل' : 'إضافة') + ' حساب في الدليل', details: code + ' · ' + name });
+      { actionType: f.origCode ? 'update' : 'create', targetType: 'account', targetId: code, need: f.origCode ? 'edit' : 'post', title: (f.origCode ? 'تعديل' : 'إضافة') + ' حساب في الدليل', details: (orig ? orig.code + ' · ' + orig.name + ' · ' + (ACC_KIND[orig.kind] || {}).ar + ' ← ' : '') + code + ' · ' + name + ' · ' + (ACC_KIND[f.kind] || {}).ar });
     } catch (e) { return say((e && e.message) || 'تعذّر الحفظ', 'no'); }
     if (ok === false) return;   // رُفض الحفظ: رسالة الرفض ظاهرة والنموذج يبقى مفتوحًا — لا رسالة نجاح
     setCoaF(null); say('حُفظ الحساب ✓');
@@ -271,7 +274,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     let ok;
     try {
       ok = await commitOrg(d => { const rf = acctRefs(d, ops, a.code); if (rf.length) throw new Error(refMsg(rf)); return { ...d, customAccounts: (d.customAccounts || []).filter(x => x.code !== a.code) }; },
-        { actionType: 'delete', targetType: 'tax_settings', targetId: a.code, need: 'edit', title: 'حذف حساب من الدليل', details: a.code + ' · ' + a.name });
+        { actionType: 'delete', targetType: 'account', targetId: a.code, need: 'edit', title: 'حذف حساب من الدليل', details: a.code + ' · ' + a.name });
     } catch (e) { return say((e && e.message) || 'تعذّر الحذف', 'no'); }
     if (ok !== false) say('حُذف الحساب ✓');
   };
@@ -290,7 +293,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const cfPeriodEntries = A.entries.filter(e => inPeriod(e, from, to) && byBranch(e) && Math.abs(cashDelta(e)) > 0.004);
   const cfBuckets = { op: {}, inv: {}, fin: {} };
-  cfPeriodEntries.forEach(e => { const cls = cfClassOf(e); const lb = cfLabelOf(e, cls); cfBuckets[cls][lb] = Math.round(((cfBuckets[cls][lb] || 0) + cashDelta(e)) * 100) / 100; });
+  cfPeriodEntries.forEach(e => { (coaV2On(org) ? cfParts(e, accByCode, (c) => cashSet.has(c)) : [{ cls: cfClassOf(e), amt: cashDelta(e) }]).forEach(({ cls, amt, loan }) => {   // v56.136 (COA-03)
+    const lb = loan ? (amt >= 0 ? 'متحصّلات قروض' : 'سداد أصل القروض') : cfLabelOf(e, cls); cfBuckets[cls][lb] = Math.round(((cfBuckets[cls][lb] || 0) + amt) * 100) / 100; }); });
   const cfRows = (cls) => Object.entries(cfBuckets[cls]).map(([label, amt]) => ({ label, amt })).sort((a, b) => b.amt - a.amt);
   const cfNet = (cls) => Math.round(sum(Object.values(cfBuckets[cls]), v => v) * 100) / 100;
   const cfOp = cfNet('op'), cfInv = cfNet('inv'), cfFin = cfNet('fin');
@@ -346,6 +350,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     current: anDiv(anCurAssets, anTotLiab), quick: anDiv(anCurAssets - anInventory, anTotLiab), cashRatio: anDiv(anCash, anTotLiab), workingCap: r2(anCurAssets - anTotLiab),
     de: anDiv(anTotLiab, anTotEquity), da: anDiv(anTotLiab, anTotAssets), turnover: anDiv(revP, anTotAssets)
   };
+  if (coaV2On(org)) {   // v56.136 (COA-09): نسب السيولة على المتداول كما في المركز المالي
+    const stk = r2(sum(A.accounts.filter(a => a.sub === 'stock'), a => balOf(a, bsAgg)));
+    Object.assign(ratios, { current: anDiv(bsY.caT, bsY.clT), quick: anDiv(bsY.caT - stk, bsY.clT), cashRatio: anDiv(anCash, bsY.clT), workingCap: bsY.wc });
+  }
   const pctTxt = (x) => x == null ? '—' : (Math.round(x * 1000) / 10) + '%';
   const xTxt = (x) => x == null ? '—' : (Math.round(x * 100) / 100).toFixed(2) + '×';
 
@@ -846,7 +854,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     setStKinds(kinds); setGrpAcc({}); setFixAcc(sug);   // v56.108 ت6: قواعد المحاسب أولًا ثم الاقتراح القديم
     if (!M.bank) say(stEmptyMsg(), 'no');
   };
-  const accOpts = A.accounts.filter(a => !a.susp && a.code !== brAcc && !a.cash && a.kind !== 'equity');
+  const accOpts = A.accounts.filter(a => !a.susp && !a.off && a.code !== brAcc && !a.cash && a.kind !== 'equity');
   const suggestAcc = (x) => { const t = String(x.desc || ''); const find = (re) => (A.accounts.find(a => re.test(a.name || '')) || {}).code;
     if (/رسوم|عمولة|عمولات|fee|charge|commission/i.test(t)) return find(/رسوم بنك|عمولات بنك|مصاريف بنك/) || '5901';
     if (/رواتب|salary|payroll|wps/i.test(t)) return '2201';
@@ -1311,6 +1319,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     { const me0 = today().slice(0, 7); if (!jm.distribution && sodOn(org, 'jeFuture') && String(jm.date || today()).slice(0, 7) > me0) return say('تاريخ القيد بعد نهاية الشهر الحالي — الضابط مفعّل من صيانة النظام', 'no'); }   // v56.130 (قرار المالك)
     if (jm.recur && jm.recurEnd && jm.recurEnd < (jm.date || today())) return say('تاريخ انتهاء التكرار قبل تاريخ القيد', 'no');
     if (!jmOk) return say('القيد غير مكتمل — اختر الحسابات وتأكد أن مجموع المدين يساوي الدائن', 'no');
+    if (coaV2On(org)) {   // v56.136 (COA-07، COA-11)
+      const used = jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0).map(l => String(l.code));
+      const off = used.find(c => (accByCode[c] || {}).off); if (off) return say('الحساب ' + off + ' موقوف — اختر حسابًا نشطًا', 'no');
+      const CT = coaCtlCodes(org), ct = jm.opening ? [] : [...new Set(used.filter(c => CT.has(c)))];
+      if (ct.length && !jeOwner(me)) return say('الحساب ' + ct.join('، ') + ' حساب رقابة يتحرك من سجله الفرعي — القيد اليدوي عليه لمسؤول النظام فقط', 'no');
+      if (ct.length && !window.confirm('الحساب ' + ct.join('، ') + ' حساب رقابة، والقيد اليدوي عليه قد يُخلّ بمطابقته مع السجل الفرعي.\n\nمتابعة كاستثناء؟')) return;
+    }
     { const bad = jmCcBad(jm); if (bad) return say('مركز تكلفة السطر ' + bad + ' غير معرّف — اختر فرعًا أو المركز الرئيسي', 'no'); }   // v56.98 (§5.1): لا يُحفظ مركز غير معرّف من النموذج
     { const ww = whtSettleWarn(org, { lines: (jm.lines || []).map(l => ({ code: l.code, debit: Number(l.debit) || 0 })) }); if (ww && !window.confirm(ww + '\n\nمتابعة حفظ القيد؟')) return; }   // v56.51 (2-ج) تحذير لا منع
     const direct = jeOwner(me);   // v47.1: قيد المالك يُرحَّل مباشرة، وغيره ينتظر اعتماد المحاسب أو المالك
@@ -1759,7 +1774,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       {(A.unknownCodes || []).length > 0 && (
         <div className="card" style={{ borderColor: 'var(--rose)', background: 'rgba(217,84,77,.08)' }}>
           <b style={{ color: 'var(--rose)' }}>⚠ قيود تشير لحسابات غير موجودة في الدليل:</b> {A.unknownCodes.join('، ')}
-          <div style={{ fontSize: 12.5, marginTop: 4 }}>جُمعت مبالغها في «الحساب المعلّق 9999» حتى لا يختل ميزان المراجعة. صحّحها بقيد يدوي ينقلها للحساب الصحيح، أو أعِد إنشاء الحساب بالرمز نفسه.</div>
+          <div style={{ fontSize: 12.5, marginTop: 4 }}>تظهر مبالغها في الدليل والقوائم كحساب معلّق برمزها. صحّحها بقيد يدوي ينقلها للحساب الصحيح، أو أعِد إنشاء الحساب بالرمز نفسه.</div>
         </div>
       )}
       {!shellRec && <div className="grid g4 acct-sum" data-acct-sum>   {/* v56.0 (DESIGN-V56-009): مضغوطة على الجوال */}
@@ -2005,6 +2020,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 8 }}>الحساب المخصّص يظهر في الدليل وميزان المراجعة، ويُستخدم في القيود اليدوية. الحسابات النظامية لا تُعدَّل ولا تُحذف.</div>
             </div>
           )}
+          <CoaReview org={org} ops={ops} A={A} me={me} commitOrg={commitOrg} say={say} />
+          {coaV2On(org) ? <CoaTree org={org} ops={ops} A={A} canEdit={canEdit} commitOrg={commitOrg} say={say} onEdit={a => setCoaF({ code: a.code, name: a.name, kind: a.kind, origCode: a.code })} onDelete={delAcct} /> :
           <div className="tw">
             <table className="tb">
               <thead><tr><th>الرمز</th><th>الحساب</th><th style={{ textAlign: 'end' }}>مدين</th><th style={{ textAlign: 'end' }}>دائن</th><th style={{ textAlign: 'end' }}>الرصيد</th></tr></thead>
@@ -2038,7 +2055,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 </tr>
               </tbody>
             </table>
-          </div>
+          </div>}
         </div>
       )}
 
@@ -4306,7 +4323,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <option value="">— اختر الحساب —</option>
                 {kinds.map(k => (
                   <optgroup key={k} label={ACC_KIND[k].ar}>
-                    {A.accounts.filter(a => a.kind === k && !a.susp).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
+                    {A.accounts.filter(a => a.kind === k && !a.susp && !a.off).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
                   </optgroup>
                 ))}
               </select>
