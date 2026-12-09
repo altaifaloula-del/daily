@@ -3441,6 +3441,15 @@ test('فحص A-3 دليل الحسابات: تغيير نوع حساب له حر
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.140 JE-01: سطر بمبلغ بلا حساب يعطّل التسجيل ويُسمّى، وبحسابه يُحفظ متوازنًا', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/jr');
+  await p.click('button:has-text("قيد يدوي / افتتاحي")'); await p.waitForTimeout(300); while (await p.locator('.jm-acc').count() < 3) await p.click('button:has-text("سطر إضافي")');
+  await p.locator('.jm-acc').nth(0).selectOption('5199'); await p.locator('.jm-d').nth(0).fill('100'); await p.locator('.jm-acc').nth(1).selectOption('1201'); await p.locator('.jm-c').nth(1).fill('60'); await p.locator('.jm-c').nth(2).fill('40');
+  const b = p.locator('button:has-text("تسجيل القيد")'); assert.equal(await b.isDisabled(), true); assert.match(await p.innerText('body'), /السطر 3: مبلغ بلا حساب/);
+  await p.locator('.jm-acc').nth(2).selectOption('1101'); assert.equal(await b.isDisabled(), false); await b.click(); await p.waitForTimeout(400); assert.match(await say(p), /سُجّل القيد/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

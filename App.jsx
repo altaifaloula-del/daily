@@ -5082,7 +5082,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.134';
+const APP_VER = 'v56.140';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6237,7 +6237,7 @@ function PlatformApp() {
       } }
     if (!C.recurring) return;
     const k = 'mq:recur:' + td; try { if (sessionStorage.getItem(k)) return; } catch { }
-    if (!recurDue(ops.jeRecurring, td).length) return;
+    if (!recurDue(ops.jeRecurring, td).length || !recurApply(ops, me, orgNow.current, td).recs.length) return;
     try { sessionStorage.setItem(k, '1'); } catch { }
     let n = 0; const direct = jeOwner(me);
     commit(d => { const r = recurApply(d, me, orgNow.current, td); n = r.recs.length; return r.next; },
@@ -10062,20 +10062,22 @@ function revApply(d, me, org, td, linesOf) {
 function recurApply(d, me, org, td) {
   const due = recurDue(d.jeRecurring, td); if (!due.length) return { next: d, recs: [] };
   const direct = jeOwner(me), have = new Set((d.journalManual || []).map(x => x.id)), recs = [], upd = {};
-  due.forEach(({ t, dates, next }) => { dates.forEach(dt => { if (periodLocked(org, dt)) return; const id = 'jmr_' + t.id + '_' + dt; if (have.has(id)) return;
+  due.forEach(({ t, dates, next }) => { const late = []; dates.forEach(dt => { const id = 'jmr_' + t.id + '_' + dt; if (have.has(id)) return; if (periodLocked(org, dt)) { late.push(dt); return; }
       recs.push({ id, date: dt, title: t.title + ' — ' + dt.slice(0, 7), opening: false,
         // v56.130 (فصل المهام): منشئ القيد الدوري = صاحب القالب لا أول من يفتح المنصة ذلك اليوم — فلا يعتمد صاحب القالب قيده. القوالب القديمة بلا by ⇒ السلوك السابق
         by: t.by || (me && me.name) || '', byId: t.by ? (t.byId || '') : ((me && me.id) || ''), ...(t.by && me && me.name !== t.by ? { runBy: me.name } : {}), createdAt: nowISO(), recurId: t.id,
         status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO() } : {}),
         ...(t.branchId ? { branchId: t.branchId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), lines: (t.lines || []).map(l => ({ ...l })) }); });
-    upd[t.id] = next; });
-  return { recs, next: { ...d, journalManual: [...recs, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, next: upd[t.id], lastRun: td } : t) } };
+    upd[t.id] = { next, ...(late.length || t.missed ? { missed: late } : {}) }; });
+  if (!recs.length) return { next: d, recs };   // كل المستحق مقفل: لا يتقدم الموعد
+  return { recs, next: { ...d, journalManual: [...recs, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, ...upd[t.id], lastRun: td } : t) } };
 }
 function recurDue(tpls, td) {
   td = td || today(); const out = [];
   (tpls || []).filter(t => t.active !== false && t.next).forEach(t => { const ds = []; let n = t.next;
     while (n && n <= td && (!t.end || n <= t.end) && ds.length < 24) { ds.push(n); n = recurNext(n, t.every, t.day); }
-    if (ds.length) out.push({ t, dates: ds, next: n }); });
+    const all = [...new Set([...(t.missed || []), ...ds])].sort();   // v56.140 (JE-02): المؤجل لقفل فترته يبقى مستحقًا
+    if (all.length) out.push({ t, dates: all, next: n }); });
   return out;
 }
 
