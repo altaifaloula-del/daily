@@ -101,7 +101,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
     const ok = await commit(d => { const lb = cvLegacyBlock(d, v); if (lb) { lbErr = lb; return d; }
       const st = v.party && v.party.t === 'sup' && (v.alloc || []).length ? payRunStale(d, v) : ''; if (st) { lbErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.113: إعادة فحص المتبقي على أحدث نسخة قبل الترحيل
       const os = f.kind === 'ov' ? offsetStale(org, d, v) : ''; if (os) { lbErr = os + ' — حدّث الشاشة وأعد المحاولة'; return d; }   // v56.115: المقاصّة على أحدث نسخة
-      no = cvNextNo(d, f.kind); return applyCashVoucher(d, { ...v, no }, me); },
+      no = cvNextNo(d, f.kind, org, v.date); return applyCashVoucher(d, { ...v, no }, me); },
       { actionType: 'create', targetType: 'cash_voucher', targetId: v.id, need: 'post', title: 'أصدر ' + CV_KIND[f.kind].ar, details: money(a) + (v.deptId ? ' · القسم: ' + ((deptList(org, true).find(d => d.id === v.deptId) || {}).name || (v.deptId === DEPT_SHARED ? 'مشترك' : v.deptId)) : '') + ' · ' + (f.kind === 'ov' ? v.supName + ' / ' + v.custName : f.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : party.name) });
     if (lbErr) return say(lbErr, 'no');
     if (ok === false) return;

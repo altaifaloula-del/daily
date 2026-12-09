@@ -31,7 +31,7 @@ import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
 import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';
-import { jeStamp } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
+import { jeStamp, docStamp, docNoOn, docNoPer, docNoNext } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
 import { appAccCode } from './delivery-core.js';   // v56.120 أكواد ذمم التطبيقات الثابتة (اختياري)
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
 import { shellOn, shellHub, shellApp } from './ui-shell.js';   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
@@ -5171,7 +5171,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.143';
+const APP_VER = 'v56.144';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6258,7 +6258,7 @@ function PlatformApp() {
     if (msTag) log = stripMs(log);
     if (msOn) { saveCtx.current = null; cloud.lastWhere = ''; if (toastTimer.current) clearTimeout(toastTimer.current); setToast({ msg: '', kind: 'busy', ms: 'busy', where: '', sticky: true }); }
     const unflag = (c) => { if (!c || typeof c !== 'object' || !Object.keys(c).some(k => k.startsWith('_clr'))) return c; const o = {}; Object.keys(c).forEach(k => { if (!k.startsWith('_clr')) o[k] = c[k]; }); return o; };
-    const ok = await writeOps(d => { let r = mutator(d); if (r && Array.isArray(r.invoices) && r.invoices !== d.invoices) { const st = pjStamp(d.invoices, r.invoices); if (st !== r.invoices) r = { ...r, invoices: st }; } if (r && Array.isArray(r.closings)) r.closings = r.closings.map(unflag); if (r) P3_COLS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.75: علامات العرض لا تُحفظ */ if (r) OPSR_KINDS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.77: ولا علامات المخزون (_opsr*) — قبل النسخ إلى ops_rec أيضًا */ clBefore = d.closings; clAfter = r && r.closings; poBefore = d.posOrders; poAfter = r && r.posOrders; mcBefore = d.mktConsents; mcAfter = r && r.mktConsents; mmBefore = d.mktMerges; mmAfter = r && r.mktMerges; jmBefore = d.journalManual; jmAfter = r && r.journalManual;
+    const ok = await writeOps(d => { let r = mutator(d); if (r && Array.isArray(r.invoices) && r.invoices !== d.invoices) { const st = pjStamp(d.invoices, r.invoices, orgNow.current); if (st !== r.invoices) r = { ...r, invoices: st }; } if (r && Array.isArray(r.closings)) r.closings = r.closings.map(unflag); if (r) P3_COLS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.75: علامات العرض لا تُحفظ */ if (r) OPSR_KINDS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.77: ولا علامات المخزون (_opsr*) — قبل النسخ إلى ops_rec أيضًا */ clBefore = d.closings; clAfter = r && r.closings; poBefore = d.posOrders; poAfter = r && r.posOrders; mcBefore = d.mktConsents; mcAfter = r && r.mktConsents; mmBefore = d.mktMerges; mmAfter = r && r.mktMerges; jmBefore = d.journalManual; jmAfter = r && r.journalManual;
       fdB = { pi: d.invoices, si: d.salesInvoices, cv: d.cashVouchers }; fdA = r ? { pi: r.invoices, si: r.salesInvoices, cv: r.cashVouchers } : {};
       opB = {}; opA = {}; OPSR_KINDS.forEach(k => { opB[k] = d[k]; opA[k] = r ? r[k] : undefined; });   // v56.76 المخزون → ops_rec
       otB = {}; otA = {}; OPST_KINDS.forEach(k => { otB[k] = d[k]; otA[k] = r ? r[k] : undefined; });   // v56.78 الخزينة والرواتب → ops_rec
@@ -9679,8 +9679,9 @@ const PJ_PRE = 'PJ-', IMP_PRE = 'IMP-';
 const seqMax = (list, f, pre) => (list || []).reduce((m, x) => { const v = String((x && x[f]) || ''); return v.startsWith(pre) ? Math.max(m, parseInt(v.slice(pre.length), 10) || 0) : m; }, 0);
 const invOrd = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || (Number(a.importLine) || 0) - (Number(b.importLine) || 0) || String(a.id).localeCompare(String(b.id));
 /** يرقّم الفواتير المختارة (pick) التي لا تحمل رقمًا ثابتًا — يكمل التسلسل من أكبر رقم موجود. يُرجع القائمة نفسها إن لم يتغير شيء */
-function pjNumber(list, pick) {
+function pjNumber(list, pick, org) {
   if (!Array.isArray(list)) return list;
+  if (docNoOn(org)) { const ids = list.filter(i => i && pick(i) && !i.jeNo && !i.importBatch).map(i => i.id); if (ids.length) list = docStamp(list, ids, 'BILL', 'jeNo', docNoPer(org), true); }   // v56.144: الجديد بلا استيراد ← BILL-سنة-تسلسل
   const need = list.filter(i => i && pick(i) && (!i.jeNo || (i.importBatch && !i.importNo)));
   if (!need.length) return list;
   let n = seqMax(list, 'jeNo', PJ_PRE), b = seqMax(list, 'importNo', IMP_PRE); const bNo = {}, set = {};
@@ -9692,7 +9693,7 @@ function pjNumber(list, pick) {
   return list.map(i => (i && set[i.id]) ? { ...i, ...set[i.id] } : i);
 }
 /** عند الحفظ: الفواتير الجديدة فقط (غير الموجودة قبل التعديل) تأخذ رقمها الثابت — الفواتير القديمة لا تُمس إلا بأمر «الترقيم» الصريح */
-function pjStamp(prev, next) { const had = new Set((prev || []).map(i => i && i.id)); return pjNumber(next, i => !had.has(i.id)); }
+function pjStamp(prev, next, org) { const had = new Set((prev || []).map(i => i && i.id)); return pjNumber(next, i => !had.has(i.id), org); }
 /** ترقيم صريح لكل الفواتير القديمة بلا رقم ثابت (بأمر من المستخدم) */
 const pjBackfill = (list) => pjNumber(list, () => true);
 const pjMissing = (list) => (list || []).filter(i => i && (!i.jeNo || (i.importBatch && !i.importNo))).length;
@@ -10160,7 +10161,7 @@ function recurApply(d, me, org, td) {
         ...(t.branchId ? { branchId: t.branchId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), lines: (t.lines || []).map(l => ({ ...l })) }); });
     upd[t.id] = { next, ...(late.length || t.missed ? { missed: late } : {}) }; });
   if (!recs.length) return { next: d, recs };   // كل المستحق مقفل: لا يتقدم الموعد
-  const R = org && org.jeCtl && org.jeCtl.on === true ? jeStamp(d.journalManual, recs, org.jeCtl.per === 'm' ? 'm' : 'y') : recs;   // v56.142 (JE-03)
+  const R = docNoOn(org) ? jeStamp(d.journalManual, recs, docNoPer(org)) : org && org.jeCtl && org.jeCtl.on === true ? jeStamp(d.journalManual, recs, org.jeCtl.per === 'm' ? 'm' : 'y') : recs;   // v56.142 (JE-03)
   return { recs: R, next: { ...d, journalManual: [...R, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, ...upd[t.id], lastRun: td } : t) } };
 }
 function recurDue(tpls, td) {
@@ -11684,7 +11685,7 @@ function posReceiptHtml(org, o, br) {
   .tot td{font-weight:800;font-size:13px;border-bottom:2px solid #000} .qr{text-align:center;margin-top:8px} .qr svg{width:34mm;height:34mm}</style></head><body>
   <h1>${_xe(co.name || '')}</h1><div class="c s">${_xe(br ? br.name : '')}${svat ? '<br>الرقم الضريبي: ' + _xe(svat) : ''}</div>
   <div class="c" style="font-weight:800;margin-top:6px">فاتورة ضريبية مبسّطة</div>
-  <div class="c s">رقم: ${_xe(o.no)} · ${_xe((o.at || '').slice(0, 10))} ${_xe(new Date(o.at).toLocaleTimeString('ar-SA-u-ca-gregory-nu-latn', { hour: '2-digit', minute: '2-digit' }))}${o.channel === 'takeaway' ? ' · سفري' : o.channel === 'delivery' ? ' · توصيل' : o.channel === 'dinein' ? ' · محلي' : ''}</div>
+  <div class="c s">${o.invNo ? 'رقم الفاتورة: ' + _xe(o.invNo) + '<br>رقم الطلب: ' + _xe(o.no) : 'رقم: ' + _xe(o.no)} · ${_xe((o.at || '').slice(0, 10))} ${_xe(new Date(o.at).toLocaleTimeString('ar-SA-u-ca-gregory-nu-latn', { hour: '2-digit', minute: '2-digit' }))}${o.channel === 'takeaway' ? ' · سفري' : o.channel === 'delivery' ? ' · توصيل' : o.channel === 'dinein' ? ' · محلي' : ''}</div>
   <table>${L}
   ${o.orderDisc ? `<tr><td colspan="2">${_xe((o.orderPromo || {}).name || 'خصم الفاتورة')}</td><td class="n">−${m(o.orderDisc)}</td></tr>` : ''}
   ${(o.manualDisc != null ? o.manualDisc : (o.lines || []).some(l => l.disc) ? 0 : o.disc) ? `<tr><td colspan="2">خصم${o.discReason ? ' (' + _xe(o.discReason) + ')' : ''}</td><td class="n">−${m(o.manualDisc != null ? o.manualDisc : o.disc)}</td></tr>` : ''}
@@ -14890,7 +14891,7 @@ function saleDayUse(org, ops, bId, date) {
    ترقيم: RV قبض · PV صرف · OV مقاصّة — تسلسل واحد لكل نوع. الجهة التي هي عميل ومورد تُربط (linkKey) فيظهر كشف موحّد ويُقاصّ بينهما.
    ============================================================ */
 const CV_KIND = { rv: { ar: 'سند قبض', p: 'RV' }, pv: { ar: 'سند صرف', p: 'PV' }, ov: { ar: 'سند مقاصّة', p: 'OV' }, tv: { ar: 'سند تحويل', p: 'TV' } };   // v47.3 tv: تحويل بين حسابين نقديين
-const cvNextNo = (ops, kind) => { const p = CV_KIND[kind].p; let mx = 0; (ops.cashVouchers || []).forEach(v => { const g = new RegExp('^' + p + '-(\\d+)$').exec(v.no || ''); if (g) mx = Math.max(mx, +g[1]); }); return p + '-' + String(mx + 1).padStart(6, '0'); };
+const cvNextNo = (ops, kind, org, date) => { const p = CV_KIND[kind].p; if (docNoOn(org)) return docNoNext(ops.cashVouchers, 'no', p, date || today(), docNoPer(org)); /* v56.144 */ let mx = 0; (ops.cashVouchers || []).forEach(v => { const g = new RegExp('^' + p + '-(\\d+)$').exec(v.no || ''); if (g) mx = Math.max(mx, +g[1]); }); return p + '-' + String(mx + 1).padStart(6, '0'); };
 // الفواتير المفتوحة لجهة: فواتير المورد (المتبقي = المبلغ − المسدَّد) أو فواتير المبيعات الآجلة للعميل (siRem)
 function partyOpenDocs(org, ops, party) {
   if (!party) return [];

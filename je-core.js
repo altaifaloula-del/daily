@@ -29,10 +29,10 @@ export const jeCtlOn = (org) => !!(org && org.jeCtl && org.jeCtl.on === true);
 export const docNoRe = (p) => new RegExp('^' + p + '-(\\d{4})(?:-(\\d{2}))?-(\\d{4,9})$');
 export const docNoFmt = (p, key, n) => p + '-' + key + '-' + String(n).padStart(key.length > 4 ? 4 : 6, '0');
 /** يرقّم ids المرحّلة بلا رقم في list، بترتيب التاريخ، بعد أعلى رقم لدورة كل منها. يُستدعى داخل الحفظ على أحدث نسخة */
-export function docStamp(list, ids, p = 'JV', field = 'jeNo', per = 'y') {
+export function docStamp(list, ids, p = 'JV', field = 'jeNo', per = 'y', any = false) {
   const re = docNoRe(p), top = {}, L = list || [], want = new Set(ids || []), m = per === 'm';
   L.forEach(j => { const x = re.exec(String((j && j[field]) || '')); if (x && !!x[2] === m) { const k = x[1] + (x[2] ? '-' + x[2] : ''); top[k] = Math.max(top[k] || 0, +x[3]); } });
-  const go = L.filter(j => j && want.has(j.id) && j.status === 'posted' && !j[field] && /^\d{4}-\d{2}-/.test(String(j.date || ''))).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const go = L.filter(j => j && want.has(j.id) && (any || j.status === 'posted') && !j[field] && /^\d{4}-\d{2}-/.test(String(j.date || ''))).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   if (!go.length) return L;
   const no = {}; go.forEach(j => { const k = String(j.date).slice(0, m ? 7 : 4); top[k] = (top[k] || 0) + 1; no[j.id] = docNoFmt(p, k, top[k]); });
   return L.map(j => j && no[j.id] ? { ...j, [field]: no[j.id] } : j);
@@ -54,3 +54,16 @@ export function jeRevErr(reason, date, orig) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || isNaN(Date.parse(date))) return 'تاريخ العكس غير صالح (سنة-شهر-يوم)';
   return orig && date < String(orig.date || '') ? 'تاريخ العكس قبل تاريخ القيد الأصلي' : '';
 }
+/* v56.144 — تعميم سياسة الترقيم (قرار المالك 2026-12-09): org.docNo = { on, per } معطّل افتراضيًا.
+   السندات RV/PV/OV/TV، وقيد فاتورة المورد BILL، وأمر الشراء PO، والقيد اليدوي JV: رمز-السنة(-الشهر)-تسلسل.
+   نقطة البيع: رقم فاتورة متسلسل مستمر لكل جهاز من عدّاد الفواتير (ICV) INV-فرع-جهاز-00000001، ويبقى رقم الطلب اليومي. */
+export const docNoOn = (org) => !!(org && org.docNo && org.docNo.on === true);
+export const docNoPer = (org) => org && org.docNo && org.docNo.per === 'm' ? 'm' : 'y';
+/** الرقم التالي لمستند واحد بتاريخ date */
+export function docNoNext(list, field, p, date, per) {
+  const k = String(date || '').slice(0, per === 'm' ? 7 : 4), re = docNoRe(p); let top = 0;
+  (list || []).forEach(x => { const g = re.exec(String((x && x[field]) || '')); if (g && g[1] + (g[2] ? '-' + g[2] : '') === k) top = Math.max(top, +g[3]); });
+  return docNoFmt(p, k, top + 1);
+}
+export const posInvNo = (bi, dev, icv) => 'INV-' + bi + '-' + dev + '-' + String(icv).padStart(8, '0');
+export const posCrnNo = (bi, dev, icv) => 'CRN-' + bi + '-' + dev + '-' + String(icv).padStart(8, '0');

@@ -3568,6 +3568,27 @@ test('v56.142 ضوابط القيود: معطّلة افتراضيًا؛ مفع�
   L = await J(); assert.deepEqual(L.filter(j => ['fx', 'rv'].includes(j.id)).map(j => j.status), ['posted', 'posted'], 'قديم بلا حقل pair يُعتمد مع عكسه'); const nos = L.filter(j => ['fx', 'rv'].includes(j.id)).map(j => j.jeNo); assert.ok(nos.every(n => /^JV-\d{4}-\d{6}$/.test(n)) && nos[0] !== nos[1], 'رُقّما عند الاعتماد: ' + nos); assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.144 ترقيم المستندات: البطاقة معطّلة لمسؤول النظام، والتفعيل يرقّم سند القبض وفاتورة نقطة البيع بالصيغة الجديدة', async () => {
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/SystemPanel/admin');
+    assert.equal(await p.locator('[data-docno]').isChecked(), false); await p.locator('[data-docno]').click(); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.curOrg.docNo.on), true); assert.match(await say(p), /فُعّلت سياسة الترقيم/); assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/finhub:treasury');
+    await p.evaluate(() => { window.setOrg(g => ({ ...g, docNo: { on: true }, taxCfg: { enabled: false } })); window.setOps(o => ({ ...o, cashVouchers: [{ id: 'old', no: 'RV-000041', kind: 'rv', amount: 1, date: '2026-01-01' }] })); }); await p.waitForTimeout(300);
+    await p.locator('[data-tabcv]').click(); await p.waitForTimeout(200); await p.locator('[data-newcv="rv"]').click(); await p.waitForTimeout(150);
+    await p.locator('[data-cvpt="acc"]').click(); const acc = await p.evaluate(() => Array.from(document.querySelectorAll('select[aria-label="حساب السند"] option')).map(o => o.value).find(v => /^4/.test(v))); await p.selectOption('select[aria-label="حساب السند"]', acc);
+    await p.fill('input[aria-label="مبلغ السند"]', '50'); await p.fill('input[aria-label="بيان السند"]', 'قبض تجريبي'); await p.locator('[data-cvsave]').click(); await p.waitForTimeout(500);
+    const nos = await p.evaluate(() => window.cur.cashVouchers.map(v => v.no)); assert.ok(nos.some(n => /^RV-\d{4}-000001$/.test(n)), 'سند بالصيغة الجديدة: ' + nos + ' / ' + await say(p)); assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/PosApp/cs');
+    await p.evaluate(() => { localStorage.removeItem('mizan:posQueue'); localStorage.removeItem('mizan:posShiftLocal');
+      window.setOrg(g => ({ ...g, docNo: { on: true }, taxCfg: { enabled: false }, posCfg: { branches: ['b1'], autoPrint: false }, products: [{ id: 'k', name: 'كبسة', sellPrice: 100, cat: 'رئيسي' }] })); window.setOps(o => ({ ...o, posOrders: [], posShifts: [] })); }); await p.waitForTimeout(400);
+    await ctx.setOffline(true); await p.evaluate(() => { window.__cloudDown = true; });
+    const ob = p.locator('button:has-text("فتح الوردية")'); if (await ob.count()) { await ob.click(); await p.waitForTimeout(400); }
+    for (let i = 0; i < 2; i++) { await p.locator('.pos-tile:has-text("كبسة")').click(); await p.click('.pos-cart button:has-text("نقدي")'); await p.waitForTimeout(200); await p.locator('.modal').getByRole('button', { name: 'تأكيد', exact: true }).click(); await p.waitForTimeout(600); }
+    const q = await p.evaluate(() => JSON.parse(localStorage.getItem('mizan:posQueue') || '[]')); assert.equal(q.length, 2);
+    assert.match(q[0].invNo, /^INV-\d+-.+-\d{8}$/); assert.equal(+q[1].invNo.slice(-8), +q[0].invNo.slice(-8) + 1); assert.equal(+q[0].invNo.slice(-8), q[0].icv); assert.match(q[0].no, /^ف/, 'رقم الطلب اليومي باقٍ');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
