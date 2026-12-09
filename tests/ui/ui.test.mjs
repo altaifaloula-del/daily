@@ -3556,7 +3556,7 @@ test('v56.142 ضوابط القيود: معطّلة افتراضيًا؛ مفع�
     await p.locator('.jm-acc').nth(0).selectOption('5199'); await p.locator('.jm-d').nth(0).fill('100'); await p.locator('.jm-acc').nth(1).selectOption('1201'); await p.locator('.jm-c').nth(1).fill('100'); await p.click('button:has-text("تسجيل القيد")'); await p.waitForTimeout(400); };
   await fill(null); assert.match(await say(p), /اكتب بيان القيد/); await p.click('button:has-text("إلغاء")'); await fill('إيجار ديسمبر');
   const J = () => p.evaluate(() => new Promise(r => window.setOps(o => { r(o.journalManual); return o; })));
-  let L = await J(); const a = L.find(j => j.title === 'إيجار ديسمبر'); assert.match(a.jeNo, /^ي-\d{6}$/);
+  let L = await J(); const a = L.find(j => j.title === 'إيجار ديسمبر'); assert.match(a.jeNo, /^JV-\d{4}-\d{6}$/);
   const answers = ['تسجيل في حساب خاطئ', a.date]; p.removeAllListeners('dialog'); p.on('dialog', d => d.accept(answers.length ? answers.shift() : undefined).catch(() => {}));
   await p.fill('input[placeholder="بحث في القيود…"]', 'إيجار ديسمبر'); await p.waitForTimeout(200); await p.locator('td', { hasText: 'إيجار ديسمبر' }).first().click(); await p.waitForTimeout(250); await p.click('button:has-text("↺ عكس القيد")'); await p.waitForTimeout(500);
   L = await J(); const r = L.find(j => j.reverses === a.id); assert.ok(r, 'أُنشئ العكس: ' + await say(p) + ' / ' + answers.length + ' / ' + JSON.stringify(L.slice(0,3).map(j => [j.title, j.status, j.date]))); assert.deepEqual([r.date, r.revReason], [a.date, 'تسجيل في حساب خاطئ']); assert.ok(r.jeNo > a.jeNo);
@@ -3565,7 +3565,7 @@ test('v56.142 ضوابط القيود: معطّلة افتراضيًا؛ مفع�
   const pr = [{ id: 'fx' }];
   await p.evaluate(() => window.as('admin')); await p.waitForTimeout(400); await p.locator('button:has-text("بانتظار")').first().click(); await p.waitForTimeout(300);
   await p.locator(`[data-je-pending="${pr[0].id}"] button:has-text("اعتماد وترحيل")`).click(); await p.waitForTimeout(400); assert.match(await say(p), /مع قيد التصحيح المرتبط/);
-  L = await J(); assert.deepEqual(L.filter(j => ['fx', 'rv'].includes(j.id)).map(j => j.status), ['posted', 'posted'], 'قديم بلا حقل pair يُعتمد مع عكسه'); assert.deepEqual(errs, []); await ctx.close();
+  L = await J(); assert.deepEqual(L.filter(j => ['fx', 'rv'].includes(j.id)).map(j => j.status), ['posted', 'posted'], 'قديم بلا حقل pair يُعتمد مع عكسه'); const nos = L.filter(j => ['fx', 'rv'].includes(j.id)).map(j => j.jeNo); assert.ok(nos.every(n => /^JV-\d{4}-\d{6}$/.test(n)) && nos[0] !== nos[1], 'رُقّما عند الاعتماد: ' + nos); assert.deepEqual(errs, []); await ctx.close();
 });
 
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {

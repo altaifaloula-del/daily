@@ -5171,7 +5171,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.142';
+const APP_VER = 'v56.143';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10160,7 +10160,7 @@ function recurApply(d, me, org, td) {
         ...(t.branchId ? { branchId: t.branchId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), lines: (t.lines || []).map(l => ({ ...l })) }); });
     upd[t.id] = { next, ...(late.length || t.missed ? { missed: late } : {}) }; });
   if (!recs.length) return { next: d, recs };   // كل المستحق مقفل: لا يتقدم الموعد
-  const R = org && org.jeCtl && org.jeCtl.on === true ? jeStamp(d.journalManual, recs) : recs;   // v56.142 (JE-03)
+  const R = org && org.jeCtl && org.jeCtl.on === true ? jeStamp(d.journalManual, recs, org.jeCtl.per === 'm' ? 'm' : 'y') : recs;   // v56.142 (JE-03)
   return { recs: R, next: { ...d, journalManual: [...R, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, ...upd[t.id], lastRun: td } : t) } };
 }
 function recurDue(tpls, td) {

@@ -24,7 +24,7 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
-import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, jePairIds, jeRevErr } from '../../je-core.js';
+import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, docStamp, jeNoPer, jePairIds, jeRevErr } from '../../je-core.js';
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
 import { CoaReqs } from './CoaReqs.jsx';
 import { coaNewErr, coaReqState } from '../../coa-core.js';   // v56.139 (COA-08)
@@ -1333,7 +1333,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     { actionType: patch === null ? 'delete' : 'update', targetType: 'journal_entry', targetId: t.id, need: 'post', title: patch === null ? 'حذف قيدًا دوريًا' : 'عدّل قيدًا دوريًا', details: t.title }); };
   const jmSaving = useRef(false);
   const jmPlan = jm?.distribution ? distributeJournal(jm.distribution.from, jm.distribution.to, jm.lines) : null;
-  const jeCtl = jeCtlOn(org), stamp = (d, rs) => jeCtl ? jeStamp(d.journalManual, rs) : rs;   // v56.142
+  const jeCtl = jeCtlOn(org), stamp = (d, rs) => jeCtl ? jeStamp(d.journalManual, rs, jeNoPer(org)) : rs;   // v56.142
   const saveJm = async () => {
     if (jmSaving.current) return;
     if (!jm.distribution && periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
@@ -1424,6 +1424,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const canDecideJe = (j) => jeWfOn ? wfCanAct(org, 'je', j, jeApprovalAmount(j), me).ok || (canApproveJe(me, j) && !wfRequired(org, 'je', jeApprovalAmount(j)).length) : canApproveJe(me, j);
   const decideJe = async (j, ok) => {
     const P = jePairIds(ops.journalManual, j), inP = (x) => P.has(x.id) && x.status === 'pending';   // v56.142 (JE-04)
+    const numP = (d) => ok && jeCtl ? { ...d, journalManual: docStamp(d.journalManual, [...P], 'JV', 'jeNo', jeNoPer(org)) } : d;   // v56.143: الرقم عند الترحيل
     const W = ok && jeWfOn && wfRequired(org, 'je', jeApprovalAmount(j)).length ? wfCanAct(org, 'je', j, jeApprovalAmount(j), me) : null;
     const checkDeferred = (record, data) => {
       if (record.deferredRevenue && !(org.customAccounts || []).some(account =>
@@ -1462,7 +1463,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (ok && periodLocked(org, j.date)) return say(LOCK_MSG(j.date), 'no');
     let reason = '';
     if (!ok) { reason = (window.prompt('سبب رفض القيد «' + (j.title || '') + '»:') || '').trim(); if (!reason) return; }
-    const done = await commitDecision(d => ({ ...d, journalManual: (d.journalManual || []).map(x => inP(x) ? { ...(W ? wfApprove(x, W.tier, me) : x), status: ok ? 'posted' : 'rejected', ...(ok ? { approvedBy: me?.name || '', approvedAt: nowISO() } : { rejectedBy: me?.name || '', rejectedAt: nowISO(), rejectReason: reason }) } : x) }),
+    const done = await commitDecision(d => numP({ ...d, journalManual: (d.journalManual || []).map(x => inP(x) ? { ...(W ? wfApprove(x, W.tier, me) : x), status: ok ? 'posted' : 'rejected', ...(ok ? { approvedBy: me?.name || '', approvedAt: nowISO() } : { rejectedBy: me?.name || '', rejectedAt: nowISO(), rejectReason: reason }) } : x) }),
       { actionType: ok ? 'approve' : 'reject', targetType: 'journal_entry', targetId: j.id, need: 'post', title: (ok ? 'اعتمد' : 'رفض') + ' قيدًا يدويًا — ' + (j.title || ''), details: money(sum(j.lines || [], l => l.debit || 0)) + ' ر.س · أدخله ' + (j.by || '') + (reason ? ' · السبب: ' + reason : '') });
     if (done) say((ok ? 'اعتُمد القيد ورُحّل للدفاتر ✓' : 'رُفض القيد') + (P.size > 1 ? ' — مع قيد التصحيح المرتبط به' : ''));
   };
@@ -1494,6 +1495,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (ok) say(direct ? 'سُجّل القيد العكسي ✓' : 'أُرسل القيد العكسي للاعتماد ✓');
   };
   const flipJeCtl = async () => { const on = !jeCtl; if (await commitOrg(g => ({ ...g, jeCtl: { ...(g.jeCtl || {}), on } }), { actionType: 'update', targetType: 'accounting_policy', targetId: 'jeCtl', need: 'edit', title: (on ? 'فعّل' : 'أوقف') + ' ضوابط القيود اليدوية', details: 'رقم ثابت، بيان إلزامي، سبب العكس وتاريخه' }) !== false) say(on ? 'فُعّلت ضوابط القيود ✓' : 'أُوقفت ضوابط القيود'); };
+  const flipJePer = async () => { const per = jeNoPer(org) === 'm' ? 'y' : 'm'; if (await commitOrg(g => ({ ...g, jeCtl: { ...(g.jeCtl || {}), per } }), { actionType: 'update', targetType: 'accounting_policy', targetId: 'jeCtl', need: 'edit', title: 'غيّر دورة ترقيم القيود', details: per === 'm' ? 'سنوي ← شهري (JV-سنة-شهر-0001)' : 'شهري ← سنوي (JV-سنة-000001)' }) !== false) say('دورة الترقيم: ' + (per === 'm' ? 'شهرية' : 'سنوية') + ' ✓ — الأرقام السابقة لا تتغير'); };
   const delPendJe = async (j) => {
     if (!(j.byId === me?.id || j.by === me?.name || canApproveJe(me))) return say('الحذف لمن أدخل القيد أو للمعتمِد', 'no');
     if (!window.confirm('حذف القيد «' + (j.title || '') + '» قبل اعتماده؟')) return;
@@ -1841,7 +1843,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           {recDue.length > 0 && <button className="btn sm" data-recdue style={{ color: 'var(--amber)', ...(pendJe.length ? {} : { marginInlineStart: 'auto' }) }} onClick={runRecurring}><RotateCcw size={14} />إنشاء القيود الدورية المستحقة ({sum(recDue, x => x.dates.length)})</button>}
           {recurs.length > 0 && <button className="btn sm gh" data-recmng onClick={() => setRecMng(true)}>القيود الدورية ({recurs.length})</button>}
           <button className="btn sm" style={pendJe.length || recDue.length ? undefined : { marginInlineStart: 'auto' }} onClick={newJm}><Plus size={14} />قيد يدوي / افتتاحي</button>
-          {(ROLES[me?.role] || {}).admin && <button className="btn sm gh" data-jectl onClick={flipJeCtl} title="رقم ثابت للقيد، وبيان إلزامي، وسبب وتاريخ للعكس">ضوابط القيود: {jeCtl ? 'مفعّلة' : 'معطّلة'}</button>}</>;
+          {(ROLES[me?.role] || {}).admin && <button className="btn sm gh" data-jectl onClick={flipJeCtl} title="رقم ثابت للقيد، وبيان إلزامي، وسبب وتاريخ للعكس">ضوابط القيود: {jeCtl ? 'مفعّلة' : 'معطّلة'}</button>}
+          {(ROLES[me?.role] || {}).admin && jeCtl && <button className="btn sm gh" data-jeper onClick={flipJePer} title="يبدأ التسلسل من 1 كل سنة أو كل شهر">ترقيم القيود: {jeNoPer(org) === 'm' ? 'شهري' : 'سنوي'}</button>}</>;
         const modeSw = (
           <div className="acct-mode" role="group" aria-label="طريقة عرض الأقسام">
             <button className={acctNavMode === 'dd' ? 'on' : ''} onClick={() => switchAcctNav('menu')} title="شريط قوائم"><ChevronDown size={14} /><span>قوائم</span></button>

@@ -23,12 +23,23 @@ export function jeEditRace(list, id, was) {
 }
 /* v56.142 — دفعة الرقابة. org.jeCtl.on (معطّل افتراضيًا): رقم ثابت للقيد اليدوي (JE-03)، وبيان إلزامي، وسبب العكس وتاريخه (JE-09). */
 export const jeCtlOn = (org) => !!(org && org.jeCtl && org.jeCtl.on === true);
-const JNO = /^ي-(\d{1,9})$/;
-/** يرقّم القيود الجديدة بعد أعلى رقم محفوظ — يُستدعى داخل الحفظ على أحدث نسخة */
-export function jeStamp(list, recs) {
-  let n = (list || []).reduce((m, j) => { const x = JNO.exec(String((j && j.jeNo) || '')); return x ? Math.max(m, +x[1]) : m; }, 0);
-  return recs.map(r => r.jeNo ? r : { ...r, jeNo: 'ي-' + String(++n).padStart(6, '0') });
+/* v56.143 — سياسة الترقيم المعتمدة (قرار المالك 2026-12-09): رمز-سنة المستند-تسلسل من 6 خانات، يبدأ من 1 كل سنة،
+   ويُعطى عند الترحيل لا عند الإنشاء (فالمعلّق المحذوف لا يترك فجوة)، ولا يُعاد ترقيم القديم ولا استعمال رقم.
+   الدورة سنوية (y، الافتراض) أو شهرية (m): JV-2026-000123 أو JV-2026-03-0001. الصيغتان لا تتصادمان عند التحويل بينهما. */
+export const docNoRe = (p) => new RegExp('^' + p + '-(\\d{4})(?:-(\\d{2}))?-(\\d{4,9})$');
+export const docNoFmt = (p, key, n) => p + '-' + key + '-' + String(n).padStart(key.length > 4 ? 4 : 6, '0');
+/** يرقّم ids المرحّلة بلا رقم في list، بترتيب التاريخ، بعد أعلى رقم لدورة كل منها. يُستدعى داخل الحفظ على أحدث نسخة */
+export function docStamp(list, ids, p = 'JV', field = 'jeNo', per = 'y') {
+  const re = docNoRe(p), top = {}, L = list || [], want = new Set(ids || []), m = per === 'm';
+  L.forEach(j => { const x = re.exec(String((j && j[field]) || '')); if (x && !!x[2] === m) { const k = x[1] + (x[2] ? '-' + x[2] : ''); top[k] = Math.max(top[k] || 0, +x[3]); } });
+  const go = L.filter(j => j && want.has(j.id) && j.status === 'posted' && !j[field] && /^\d{4}-\d{2}-/.test(String(j.date || ''))).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  if (!go.length) return L;
+  const no = {}; go.forEach(j => { const k = String(j.date).slice(0, m ? 7 : 4); top[k] = (top[k] || 0) + 1; no[j.id] = docNoFmt(p, k, top[k]); });
+  return L.map(j => j && no[j.id] ? { ...j, [field]: no[j.id] } : j);
 }
+export const jeNoPer = (org) => org && org.jeCtl && org.jeCtl.per === 'm' ? 'm' : 'y';
+/** يضيف recs إلى أول القائمة ويرقّم المرحّل منها */
+export const jeStamp = (list, recs, per) => docStamp([...recs, ...(list || [])], recs.map(r => r.id), 'JV', 'jeNo', per).slice(0, recs.length);
 /** JE-04: معرّفات القيود المعلّقة المرتبطة (تصحيح = عكس + مصحّح) تُعتمد أو تُرفض أو تُحذف معًا. يدعم القديم بلا حقل pair */
 export function jePairIds(list, j) {
   const L = (list || []).filter(x => x && x.status === 'pending'), ids = new Set([j.id]);
