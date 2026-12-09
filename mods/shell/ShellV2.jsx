@@ -165,7 +165,7 @@ export function SearchFacets({ defs, st, setSt, favs, onSaveFav, onDelFav, onApp
           {(favs || []).length === 0 && <p className="shv-muted">{L('لا بحث محفوظ بعد.', 'No saved searches yet.')}</p>}
           {(favs || []).map(f => <div key={f.name} className="shv-fav"><button type="button" className="shv-favb" onClick={() => { onApplyFav(f); setPanel(false); }} data-shv-fav={f.name}>{f.def ? <Star size={13} aria-label={L('افتراضية', 'Default')} /> : null}<bdi>{f.name}</bdi></button>
             <button type="button" className="shv-x" aria-label={L('حذف المفضلة ', 'Delete favourite ') + f.name} onClick={() => onDelFav(f.name)}><X size={14} /></button></div>)}
-          <div className="shv-favf"><input className="inp" value={favName} onChange={e => setFavName(e.target.value)} placeholder={L('اسم البحث الحالي', 'Name this search')} aria-label={L('اسم البحث الحالي', 'Name this search')} data-shv-favname />
+          <div className="shv-favf"><input className="inp" style={{ minHeight: 44 }} value={favName} onChange={e => setFavName(e.target.value)} placeholder={L('اسم البحث الحالي', 'Name this search')} aria-label={L('اسم البحث الحالي', 'Name this search')} data-shv-favname />
             <label className="shv-opt"><input type="checkbox" checked={favDef} onChange={e => setFavDef(e.target.checked)} /><span>{L('افتراضي عند الفتح', 'Default on open')}</span></label>
             <button type="button" className="btn sm shv-44" disabled={!favName.trim()} onClick={() => { onSaveFav(favName, favDef); setFavName(''); setFavDef(false); }} data-shv-favsave>{L('حفظ البحث', 'Save search')}</button>
             <p className="shv-muted">{L('يُحفظ على هذا الجهاز فقط.', 'Saved on this device only.')}</p></div>

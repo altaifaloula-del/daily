@@ -5171,7 +5171,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.145';
+const APP_VER = 'v56.146';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -15959,6 +15959,14 @@ function profitMatrix(org, ops, opts = {}) {
 const glNat = (kind) => (kind === 'asset' || kind === 'exp') ? 1 : -1;
 const glR = (n) => (Math.round(n * 100) / 100) || 0;   // بلا «-0»
 function glMatch(code, opts) { const c = String(code), sub = opts.sub !== false; return (l) => l.code === c || (sub && String(l.code).startsWith(c)); }
+/** v56.146 (GL-02): أول السنة المالية التي يقع فيها التاريخ d — نهاية السنة من تاريخ «الإقفال السنوي» (شهر-يوم)، وإلا 31 ديسمبر */
+function fyStartOfOrg(org, d) {
+  const ce = String(((org || {}).yearEnd || {}).closeDate || ''), md = /^\d{4}-\d{2}-\d{2}/.test(ce) ? ce.slice(5, 10) : '12-31', y = Number(String(d).slice(0, 4));
+  if (!y) return ''; let end = y + '-' + md; if (end >= String(d).slice(0, 10)) end = (y - 1) + '-' + md;
+  const t = new Date(Date.UTC(+end.slice(0, 4), +end.slice(5, 7) - 1, +end.slice(8, 10) + 1)); return t.toISOString().slice(0, 10);
+}
+/** v56.146 (GL-01): فلتر الفرع على مستوى السطر كما في قائمة الدخل ودفتر الأستاذ — الإيراد والمصروف بمركز السطر، وغيرهما بفرع القيد */
+const glLnOk = (e, l, kind, bf) => { if (!bf) return true; const c = lnCcPL(e, l, kind); return bf === 'central' ? !c : c === bf; };
 function glEntryOk(e, opts) { const bf = opts.bf || ''; return !bf ? true : bf === 'central' ? !e.branchId : e.branchId === bf; }
 function glLedger(A, code, opts = {}) {
   const acc = ((A && A.accounts) || []).find(a => a.code === String(code)) || { code: String(code), name: String(code), kind: 'asset' };
@@ -15975,7 +15983,7 @@ function glLedger(A, code, opts = {}) {
     const grp = new Map(); ls0.forEach(l => { const c = lnCc(e, l); if (!grp.has(c)) grp.set(c, []); grp.get(c).push(l); });
     grp.forEach((ls, cc) => {
     const ld = ls.reduce((a, l) => a + (Number(l.debit) || 0), 0), lc = ls.reduce((a, l) => a + (Number(l.credit) || 0), 0);
-    if (from && d < from) { open += nat * (ld - lc); return; }
+    if (from && d < from) { if (!(opts.plFrom && d < opts.plFrom && (acc.kind === 'rev' || acc.kind === 'exp'))) open += nat * (ld - lc); return; }   // v56.146 (GL-02)
     if (!rows.length) bal = open;
     bal += nat * (ld - lc); dr += ld; cr += lc;
     const other = [...new Set((e.lines || []).filter(l => !lineOk(l) && ((Number(l.debit) || 0) > 0) !== (ld > lc)).map(l => l.code))];
@@ -15988,16 +15996,22 @@ function glLedger(A, code, opts = {}) {
 }
 /** حركة الحسابات: لكل حساب ورقي له رصيد أو حركة — الافتتاحي، المدين، الدائن، الختامي — مع الإجماليات وتحقق التوازن */
 function acctActivity(A, opts = {}) {
-  const from = opts.from || '', to = opts.to || '', op = {}, mv = {};
-  ((A && A.entries) || []).forEach(e => { if (!glEntryOk(e, opts)) return; const d = String(e.date || ''); if (to && d > to) return;
+  // v56.146: bf على السطر (GL-01)، وplFrom = أول السنة المالية: ما قبله من الإيراد والمصروف لا يدخل أول المدة ويظهر «نتيجة سنوات سابقة غير مقفلة» (GL-02)
+  const from = opts.from || '', to = opts.to || '', bf = opts.bf || '', plFrom = opts.plFrom || '', op = {}, mv = {}, kd = {}; let upl = 0;
+  ((A && A.accounts) || []).forEach(a => { kd[a.code] = a.kind; });
+  ((A && A.entries) || []).forEach(e => { const d = String(e.date || ''); if (to && d > to) return;
     const tgt = from && d < from ? op : mv;
-    (e.lines || []).forEach(l => { if (opts.projectId && l.projectId !== opts.projectId) return; const x = tgt[l.code] || (tgt[l.code] = { d: 0, c: 0 }); x.d += Number(l.debit) || 0; x.c += Number(l.credit) || 0; }); });
+    (e.lines || []).forEach(l => { if (opts.projectId && l.projectId !== opts.projectId) return; const k = kd[l.code]; if (!glLnOk(e, l, k, bf)) return;
+      if (tgt === op && plFrom && d < plFrom && (k === 'rev' || k === 'exp')) { upl += (Number(l.credit) || 0) - (Number(l.debit) || 0); return; }
+      const x = tgt[l.code] || (tgt[l.code] = { d: 0, c: 0 }); x.d += Number(l.debit) || 0; x.c += Number(l.credit) || 0; }); });
   const rows = ((A && A.accounts) || []).filter(a => op[a.code] || mv[a.code]).map(a => { const n = glNat(a.kind), o = op[a.code] || { d: 0, c: 0 }, m = mv[a.code] || { d: 0, c: 0 };
     const open = glR(n * (o.d - o.c)); return { code: a.code, name: a.name, kind: a.kind, open, debit: glR(m.d), credit: glR(m.c), close: glR(open + n * (m.d - m.c)) }; })
     .sort((x, y) => String(x.code).localeCompare(String(y.code)));
-  const debit = glR(rows.reduce((a, r) => a + r.debit, 0)), credit = glR(rows.reduce((a, r) => a + r.credit, 0));
-  return { rows, debit, credit, balanced: Math.abs(debit - credit) < 0.011, from, to };
+  if (Math.abs(upl) > 0.004) rows.push({ code: '', name: 'نتيجة سنوات سابقة غير مقفلة', kind: 'equity', open: glR(upl), debit: 0, credit: 0, close: glR(upl), upl: true });
+  const debit = glR(rows.reduce((a, r) => a + r.debit, 0)), credit = glR(rows.reduce((a, r) => a + r.credit, 0)), gap = bf ? glR(debit - credit) : 0;
+  return { rows, debit, credit, balanced: Math.abs(debit - credit) < 0.011, ccGap: Math.abs(gap) < 0.011 ? 0 : gap, from, to };
 }
+
 /* ============================================================
    v49.4 — MQ-048: طرق الإهلاك (IAS 16) — بنفس مبدأ قرار المالك في التكلفة: كل الطرق المسموحة، والقسط الثابت الأبرز والافتراضي
    • sl  القسط الثابت (الافتراضي والموصى) · ddb القسط المتناقص المضاعف (يتحول للثابت حين يصير أكبر) · syd مجموع أرقام السنين
@@ -18848,7 +18862,7 @@ export { mkmOn, mkmRecord, mkmDiff, mkmCompare, mkmViolations, mkmSeed, mkmSrcOn
    الوثيقة الحالية (journalManual) تبقى المصدر في هذه المرحلة؛ كل إنشاء/اعتماد/رفض/حذف قبل الاعتماد يُنسخ إلى سجل تحرسه القواعد
    على الخادم: الإنشاء لأدوار المحاسبة المركزية وبعد تاريخ الإقفال، «مرحّل مباشرة» للمدير فقط، والاعتماد لغير المنشئ،
    والمحتوى والبصمة ثابتان بعد الإنشاء. مُطفأ افتراضيًا — يُفعّله المدير من «صيانة النظام» (org.finRecords.on). */
-const FJ_STATE_KEYS = ['approvals', 'status', 'approvedBy', 'approvedAt', 'rejectedBy', 'rejectedAt', 'rejectReason', 'reason', 'decidedBy', 'decidedAt'];
+const FJ_STATE_KEYS = ['approvals', 'status', 'approvedBy', 'approvedAt', 'rejectedBy', 'rejectedAt', 'rejectReason', 'reason', 'decidedBy', 'decidedAt', 'jeNo'];   // v56.146: الرقم الثابت يُعطى عند الترحيل (v56.143) فهو حالة لا محتوى — وإلا اختلفت بصمة السجل المحمي عن الوثيقة بعد الاعتماد
 /** محتوى القيد الثابت (بلا حقول الحالة والقرار وعلامات العرض) — هو ما تُحسب عليه البصمة */
 const fjData = (x) => { const o = {}; Object.keys(x || {}).forEach(k => { if (!FJ_STATE_KEYS.includes(k) && !k.startsWith('_')) o[k] = x[k]; }); return clrData(o); };
 const fjStatus = (x) => ['pending', 'posted', 'rejected'].includes(x && x.status) ? x.status : 'posted';   // بلا حالة = مرحّل (كما في jeLive)
@@ -21135,7 +21149,7 @@ async function qrAnalyzeComments(items) {
 export { promoEligible, couponWhy, cpnKey, cpnReserve, cpnRelease, promoDiscPct, promoMarginCheck, LOY_DEF, loyX, loyTier, loyEarnX, loyExpiring, loyPeriodicTx, mktProfiles, rewardCoupon };
 export { siTabOk, CORE_SCOPE_MSG, accessMfaNeeded, ACCESS_MFA_MSG, CORE_COLS };   // v56.63
 export { mktUnmergeBlock, splitOps, composeOps, outOfScopeRecords, MKT_RW_KEY, rwPendSplit, rwUndoTx, MKT_BR_CV, mktBrOn, mktRecBranch, mktMergesLive, MKT_DEF, mktCfg, mktCanApprove, MKT_SEGS, MKT_SEG_ORDER, mktAlias, mktConsentOf, mktCanContact, crmBuild, crmSegment, crmDupes, mktNameKey, mktKpis };
-export { moveIdx, RowGrip, RECUR_AR, recurNext, recurDue };
+export { moveIdx, RowGrip, RECUR_AR, recurNext, recurDue, fyStartOfOrg };
 export { peekDoc, DocLink, DocPeekHost, VoiceSearchHost, voiceNorm };
 export { fefoPick, lotsFor, projList, projectPL, projNextCode };
 export { COST_ADJ_ACC, costAdjOn, costAdjLive, costAdjEvents, costAdjPreview };   // v56.134 مستند تعديل التكلفة

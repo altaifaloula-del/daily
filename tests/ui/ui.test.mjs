@@ -3607,6 +3607,14 @@ test('v56.145 أدوات القيود: استيراد السطور من ملف،
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.146 الميزان: فرع السطر كدفتر الأستاذ مع فرق التوزيع، وسنة غير مقفلة بسطر مستقل', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/tb');
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: [{ id: 'u1', date: '2024-03-01', title: 'إيراد قديم', status: 'posted', lines: [{ code: '1201', debit: 777, credit: 0 }, { code: '4101', debit: 0, credit: 777 }] }, ...(o.journalManual || [])] }))); await p.waitForTimeout(300);
+  const d = p.locator('input[type="date"]:visible'); await d.nth(0).fill('2025-01-01'); await d.nth(1).fill('2025-12-31'); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-tbupl]').count(), 1); assert.match(await p.locator('[data-tbupl]').innerText(), /777/); assert.match(await p.locator('[data-tbtot]').innerText(), /متوازن ✓/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

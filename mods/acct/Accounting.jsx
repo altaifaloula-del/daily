@@ -53,7 +53,7 @@ import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../Ap
 import { equityStatement, EQS_ROWS, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, fxRevalOn, fxRevalRows } from '../../App.jsx';
 import { fiPayVoidBlock, fiRaw } from '../../App.jsx';   // v56.79 (مجلس): رواتب شهر ملغاة لم يُعَد ترحيلها تمنع القفل
 import { trCloseBlock } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض وفرق بانتظار استرداد يمنعان القفل دائمًا   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
-import { ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
+import { fyStartOfOrg, ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
 import { stMonthOk, stRange, stSuggestMonth, stFileKind, stBinaryText } from '../../App.jsx';   // v56.126
 import { stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo } from '../../App.jsx';   // v56.61 (BANK-H-04/07) المطابقة البنكية في المحرك
 import { InfoNote } from '../ui/InfoTip.jsx';
@@ -192,11 +192,19 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     }));
     return m;
   };
-  const tbEntries = LE.filter(e => inPeriod(e, from, to) && byBranch(e));
-  const tbAgg = aggOf(tbEntries);
-  const tbD = sum(tbEntries, e => e.debit), tbC = sum(tbEntries, e => e.credit);
+  // v56.146 (GL-01): فلتر الفرع على السطر كدفتر الأستاذ وقائمة الدخل؛ (GL-02) الإيراد والمصروف قبل أول السنة المالية لا يدخل أول المدة
+  const tbKd = {}; A.accounts.forEach(a => { tbKd[a.code] = a.kind; });
+  const tbLnOk = (e, l) => { if (!bf) return true; const c = lnCcPL(e, l, tbKd[l.code]); return bf === 'central' ? !c : c === bf; };
+  const aggLn = (ents, skip) => { const m = {}; ents.forEach(e => e.lines.forEach(l => { if (!tbLnOk(e, l) || (skip && skip(e, l))) return; const a = m[l.code] || (m[l.code] = { debit: 0, credit: 0 }); a.debit += l.debit; a.credit += l.credit; })); return m; };
+  const tbEntries = LE.filter(e => inPeriod(e, from, to) && (!bf || e.lines.some(l => tbLnOk(e, l))));
+  const tbAgg = aggLn(tbEntries);
+  const tbD = Math.round(sum(Object.values(tbAgg), x => x.debit) * 100) / 100, tbC = Math.round(sum(Object.values(tbAgg), x => x.credit) * 100) / 100;
+  const tbPlFrom = from ? fyStartOfOrg(org, from) : '', tbPlOld = (e, l) => !!tbPlFrom && (e.date || '') < tbPlFrom && (tbKd[l.code] === 'rev' || tbKd[l.code] === 'exp');
+  const tbUpl = from ? Math.round(sum(LE.filter(e => (e.date || '') < from), e => sum(e.lines.filter(l => tbLnOk(e, l) && tbPlOld(e, l)), l => l.credit - l.debit)) * 100) / 100 : 0;
+  const tbGap = bf ? Math.round((tbD - tbC) * 100) / 100 : 0;
+  const tbBalTxt = Math.abs(tbD - tbC) < 0.01 ? '— متوازن ✓' : tbGap ? '— فرق توزيع المراكز ' + fmtBal(tbGap) + ' (سطور إيراد أو مصروف لهذا الفرع في قيود مركزية أو العكس)' : '— غير متوازن!';
   // v36.3: رصيد أول المدة (ما قبل «من») وآخرها — بنفس تصفية الفرع
-  const tbOpAgg = from ? aggOf(LE.filter(e => (e.date || '') < from && byBranch(e))) : {};
+  const tbOpAgg = from ? aggLn(LE.filter(e => (e.date || '') < from), tbPlOld) : {};
   const TB_VAT = ['1501', '2301', '2302'];
   const tbShow = (a) => !!(tbAgg[a.code] || tbOpAgg[a.code] || ((org.taxCfg || {}).enabled && TB_VAT.includes(a.code)));
   const tbOpen = (a) => tbOpAgg[a.code] ? balOf(a, tbOpAgg) : 0;
@@ -1084,7 +1092,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       ${vatRec.causes.length ? '<div class="box">القيود المسببة للفرق: ' + vatRec.causes.map(c => _xe(c.date + ' · ' + c.title + ' (' + c.why + ')')).join(' — ') + '</div>' : ''}` : '';
     printA4(org, 'ميزان المراجعة', periodSub + (bf ? ' · ' + (bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || '')) : ' · كل الفروع'),
       `<table><thead><tr><th>الحساب</th>${from ? '<th>أول المدة</th>' : ''}<th>مدين</th><th>دائن</th><th>${from ? 'آخر المدة' : 'الرصيد'}</th></tr></thead><tbody>${rows}
-      <tr class="tot"><td${from ? ' colspan="2"' : ''}>الإجمالي ${Math.abs(tbD - tbC) < 0.01 ? '— متوازن ✓' : ''}</td><td class="n">${money(tbD)}</td><td class="n">${money(tbC)}</td><td></td></tr></tbody></table>${rec}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+      ${Math.abs(tbUpl) > 0.004 ? `<tr><td>نتيجة سنوات سابقة غير مقفلة</td><td class="n">${fmtBal(tbUpl)}</td><td></td><td></td><td class="n">${fmtBal(tbUpl)}</td></tr>` : ''}
+      <tr class="tot"><td${from ? ' colspan="2"' : ''}>الإجمالي ${_xe(tbBalTxt)}</td><td class="n">${money(tbD)}</td><td class="n">${money(tbC)}</td><td></td></tr></tbody></table>${rec}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printCC = () => {
     const head = centers.map(c => `<th>${_xe(c.ar)}</th>`).join('');
@@ -1641,6 +1650,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const tbRows = () => {
     const rows = [['رمز الحساب', 'اسم الحساب', 'النوع', 'رصيد أول المدة', 'مدين', 'دائن', 'رصيد آخر المدة']];
     A.accounts.filter(tbShow).forEach(a => { const x = tbMov(a); rows.push([a.code, a.name, kindAr[a.kind] || a.kind, Math.round(tbOpen(a) * 100) / 100, Math.round(x.debit * 100) / 100, Math.round(x.credit * 100) / 100, tbClose(a)]); });
+    if (Math.abs(tbUpl) > 0.004) rows.push(['', 'نتيجة سنوات سابقة غير مقفلة', 'حقوق الملكية', tbUpl, 0, 0, tbUpl]);
     rows.push(['', 'الإجمالي', '', '', Math.round(tbD * 100) / 100, Math.round(tbC * 100) / 100, '']);
     if (vatRec) { rows.push(['', '', '', '', '', '', ''], ['', 'مطابقة الضريبة مع الإقرار', '', 'ميزان المراجعة', 'الإقرار', 'الفرق', ''],
       ['2301', 'ضريبة المخرجات', '', vatRec.tbOut, r2x(vsum.out), vatRec.dOut, ''], ['1501', 'ضريبة المدخلات', '', vatRec.tbIn, r2x(vsum.inn), vatRec.dIn, '']); }
@@ -1696,7 +1706,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const xlTB = () => xlRpt('ميزان_المراجعة', { id: 'tb', title: 'ميزان المراجعة', sub: rptPer, meta: rptMeta, filters: bfLabel ? [['الفرع', bfLabel]] : [],
     columns: [{ key: 'code', label: 'رمز الحساب', w: 10 }, { key: 'name', label: 'اسم الحساب', w: 32 }, { key: 'kind', label: 'النوع', w: 12 }, { key: 'open', label: 'رصيد أول المدة', type: 'money' }, { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }, { key: 'close', label: 'رصيد آخر المدة', type: 'money' }],
     rows: A.accounts.filter(tbShow).map(a => { const x = tbMov(a); return { code: a.code, name: a.name, kind: kindAr[a.kind] || a.kind, open: Math.round(tbOpen(a) * 100) / 100, debit: Math.round(x.debit * 100) / 100, credit: Math.round(x.credit * 100) / 100, close: tbClose(a) }; }),
-    notes: [Math.abs(tbD - tbC) < 0.01 ? 'المدين = الدائن — متوازن' : 'تنبيه: غير متوازن'] });
+    notes: [Math.abs(tbD - tbC) < 0.01 ? 'المدين = الدائن — متوازن' : 'تنبيه: ' + tbBalTxt.replace(/^— /, '')] });
   const xlIS = () => xlOne('قائمة_الدخل', isRows());
   const xlBS = () => xlOne('المركز_المالي', bsRows());
 
@@ -2161,9 +2171,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     </tr>
                   );
                 })}
+                {Math.abs(tbUpl) > 0.004 && <tr data-tbupl><td>—</td><td style={{ fontSize: 12.5 }}>نتيجة سنوات سابقة غير مقفلة</td><td className="num" style={{ textAlign: 'end' }}>{fmtBal(tbUpl)}</td><td className="num" style={{ textAlign: 'end' }}>—</td><td className="num" style={{ textAlign: 'end' }}>—</td><td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{fmtBal(tbUpl)}</td></tr>}
                 {tbEntries.length === 0 && <tr><td colSpan={5}><div className="empty">لا حركة في هذه الفترة/الفرع.</div></td></tr>}
                 <tr style={{ fontWeight: 800, background: 'rgba(200,162,74,.05)' }}>
-                  <td colSpan={from ? 3 : 2}>إجمالي الفترة {Math.abs(tbD - tbC) < 0.01 ? '— متوازن ✓' : '— غير متوازن!'}</td>
+                  <td colSpan={from ? 3 : 2} data-tbtot>إجمالي الفترة {tbBalTxt}</td>
                   <td className="num" style={{ textAlign: 'end', color: 'var(--brass-t)' }}>{money(tbD)}</td>
                   <td className="num" style={{ textAlign: 'end', color: 'var(--brass-t)' }}>{money(tbC)}</td>
                   <td />

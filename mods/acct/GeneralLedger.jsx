@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { FileText as BookOpen, Printer, Download, ArrowLeftRight } from 'lucide-react';
 import { glLedger, acctActivity, DocLink, money, printA4, makeXlsx, _xe, projList, peekDoc, APP_VER } from '../../App.jsx';
-import { jeMemoOf, jeDesc } from '../../App.jsx';   // v56.98 (§11.1، §11.3): البيان «العنوان — البيان» وبيان السطر — org.jeMemo.on (معطّل افتراضيًا)
+import { jeMemoOf, jeDesc, fyStartOfOrg } from '../../App.jsx';   // v56.98 (§11.1، §11.3): البيان «العنوان — البيان» وبيان السطر — org.jeMemo.on (معطّل افتراضيًا)
 import { RptTable } from '../rpt/RptTable.jsx';   // v50.0 نموذج منظومة التقارير الموحدة
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -16,8 +16,8 @@ export function GeneralLedger({ org, ops, A, mode, code, setCode, from, to, bf, 
   const accs = (A.accounts || []);
   const bfName = !bf ? 'كل الفروع والمركز' : bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || bf);
   const per = (from || to) ? ((from || '…') + ' ← ' + (to || '…')) : 'كل الفترات';
-  const L = useMemo(() => code ? glLedger(A, code, { from, to, bf, sub, projectId: prj }) : null, [A, code, from, to, bf, sub, prj]);
-  const M = useMemo(() => mode === 'act' ? acctActivity(A, { from, to, bf, projectId: prj }) : null, [A, mode, from, to, bf, prj]);
+  const L = useMemo(() => code ? glLedger(A, code, { from, to, bf, sub, projectId: prj, plFrom: from ? fyStartOfOrg(org, from) : '' }) : null, [A, code, from, to, bf, sub, prj]);
+  const M = useMemo(() => mode === 'act' ? acctActivity(A, { from, to, bf, projectId: prj, plFrom: from ? fyStartOfOrg(org, from) : '' }) : null, [A, mode, from, to, bf, prj]);
   const brName = (id) => !id ? 'مركزي' : (((org.branches || []).find(b => b.id === id) || {}).name || id);
   const accName = (c) => (accs.find(a => a.code === c) || {}).name || c;
   const JM = jeMemoOf(org);
@@ -37,7 +37,7 @@ export function GeneralLedger({ org, ops, A, mode, code, setCode, from, to, bf, 
     return (
       <div className="card" data-actmv>
         <div className="card-h"><div className="card-t"><ArrowLeftRight size={15} color="var(--brass)" />حركة الحسابات — {per}</div>
-          <div className="row" style={{ gap: 6 }}>{filters}<span className="badge b-mint" data-actbal>{M.balanced ? 'متوازن ✓' : 'غير متوازن!'}</span></div></div>
+          <div className="row" style={{ gap: 6 }}>{filters}<span className="badge b-mint" data-actbal>{M.balanced ? 'متوازن ✓' : M.ccGap ? 'فرق توزيع المراكز ' + fmt(M.ccGap) : 'غير متوازن!'}</span></div></div>
         <RptTable org={org} me={me} onRow={(r) => { setCode(r.code); onMode('gl'); }} spec={{ id: 'actmv', title: 'حركة الحسابات', sub: per, template: 'list', meta: { user: (me && me.name) || '', source: 'مُكتسَب ' + APP_VER + ' — المحاسبة' },
           filters: [['الفرع', bfName]], columns: [{ key: 'code', label: 'الرمز', en: 'Code', w: 10 }, { key: 'name', label: 'الحساب', en: 'Account', w: 34 }, { key: 'open', label: 'رصيد أول المدة', en: 'Opening', type: 'money' }, { key: 'debit', label: 'مدين', en: 'Debit', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', en: 'Credit', type: 'money', total: 'sum' }, { key: 'close', label: 'رصيد آخر المدة', en: 'Closing', type: 'money' }],
           rows: M.rows, notes: [M.balanced ? 'المدين = الدائن — متوازن ✓' : 'تنبيه: غير متوازن'] }} />
