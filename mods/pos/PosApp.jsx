@@ -10,6 +10,7 @@ import { posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, posRetur
 import { posDocView, APPS, CloudHealth, Field, Modal, Num, POS_SH_KEY, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, QUOTA_MSG, ROLES, businessDay, isoD, logClientError, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, makeXlsx, money, normPhone, nowISO, pendShiftsGet, pendShiftsSet, posCashNet, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posTotals, posZHtml, promoActive, promoHits, sha256Hex, uid, recCfgOf, recIndex, recFor } from '../../App.jsx';
 
 import { posAppPricesOn, posAppHasPrices, posPriceListErr } from '../../App.jsx';
+import { docNoOn, posInvNo, posCrnNo } from '../../je-core.js';   // v56.144 رقم فاتورة مستمر لكل جهاز
 import { AppSettingsButton } from '../../App.jsx';   // v56.70 إعدادات التطبيق (معطّل افتراضيًا)   // v56.47 (P4) قوائم أسعار التطبيقات
 import { posHolds, posHoldsSet, posHoldPut, posHoldRecall } from '../../App.jsx';   // v56.0 (GAP-007) تعليق الطلب واستدعاؤه
 import { posVoidBlock, posNextNo, posTabCuts, escH, POS_VOID_ROLES } from '../../App.jsx';   // v56.2 (POS دفعة 1) حراس الإلغاء والترقيم وحساب الطاولة
@@ -391,7 +392,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
       payments: pay.parts.filter(x => Number(x.amount) > 0).map(x => ({ m: x.m, amount: posR2(x.amount), ...(x.m === 'app' ? { appId: x.appId, appName: (apps.find(a => a.id === x.appId) || {}).n || 'تطبيق' } : {}), ...(x.pm ? { pm: x.pm, pmName: x.pmName } : {}), ...(x.m === 'credit' && ar ? { custKey: ar.key, custName: ar.name } : {}) })),
       ...(ar ? { ar } : {}),   // v56.46: العميل والاستحقاق ورقم التفويض — قبل البصمة
       ...(recSeen.length ? { recShown: recSeen.slice(0, 30) } : {}), ...(recDis.length ? { recDismissed: recDis.slice(0, 30) } : {}),
-      change, status: 'paid', icv: (prev.icv || 0) + 1, pih: prev.hash || '0', ...(channel === 'dinein' && tbl ? { table: tbl, ...((ar) => ar ? { areaId: ar.id, areaName: ar.name } : {})(tableArea(org, br.id, tbl)) } : {}), ...(payTab ? { tabId: payTab } : {}), ...(cuts.length ? { tabCuts: cuts, tabCutBy: me.name } : {}), ...restMeta };
+      change, status: 'paid', icv: (prev.icv || 0) + 1, pih: prev.hash || '0', ...(docNoOn(org) ? { invNo: posInvNo(bi, devTag, (prev.icv || 0) + 1) } : {}), ...(channel === 'dinein' && tbl ? { table: tbl, ...((ar) => ar ? { areaId: ar.id, areaName: ar.name } : {})(tableArea(org, br.id, tbl)) } : {}), ...(payTab ? { tabId: payTab } : {}), ...(cuts.length ? { tabCuts: cuts, tabCutBy: me.name } : {}), ...restMeta };
     o.hash = sha256Hex(JSON.stringify([o.no, o.at, o.lines, o.total, o.vat, o.payments, o.icv, o.pih, ...(o.ar ? [o.ar] : [])]));   // v56.46: الآجل ضمن البصمة متى وُجد
     try { localStorage.setItem(sk, String(seq)); localStorage.setItem(hk, JSON.stringify({ icv: o.icv, hash: o.hash })); } catch { }
     if (offOn) await OB.add('order', [o]); else { const qn = [...posQueue(), o]; posQueueSet(qn); setQueue(qn); }
@@ -428,7 +429,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     const { seq, prev } = posNextNo(ls, lp, [...(ops.posOrders || []), ...qNow()], br.id, devTag, today, 'م');
     const bi = (org.branches || []).findIndex(b => b.id === br.id) + 1;
     const at = nowISO();
-    const vn = { no: 'م' + bi + '-' + yy + '-' + devTag + '-' + String(seq).padStart(4, '0'), dev: devTag, date: today, at, by: me.name, total: -C.total, vat: -C.vat, net: -C.net, icv: (prev.icv || 0) + 1, pih: prev.hash || '0' };
+    const vn = { no: 'م' + bi + '-' + yy + '-' + devTag + '-' + String(seq).padStart(4, '0'), dev: devTag, date: today, at, by: me.name, total: -C.total, vat: -C.vat, net: -C.net, icv: (prev.icv || 0) + 1, pih: prev.hash || '0', ...(docNoOn(org) ? { invNo: posCrnNo(bi, devTag, (prev.icv || 0) + 1) } : {}) };
     vn.hash = sha256Hex(JSON.stringify([vn.no, vn.at, C.lines, vn.total, vn.vat, vn.icv, vn.pih, o.id]));
     let blocked = '', eqCp = null, pv = null;
     const ok = await commit(d => { blocked = ''; eqCp = null; pv = null; const cur = (d.posOrders || []).find(x => x.id === o.id); const why = posVoidBlock(d, cur); if (why) { blocked = why; return d; }

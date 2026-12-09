@@ -34,7 +34,7 @@ export function EclCard({ org, ops, A, me, commit, say, arRows, canPost }) {
     let err = ''; const ok = await commit(d => { const r = eclApprove(org, d, x.id, me, A); if (r.err) { err = r.err; return d; } return r.next; }, { actionType: 'approve', targetType: 'journal_entry', targetId: x.id, need: 'post', title: 'اعتماد ' + KIND[x.kind] + ' — ' + (x.custName || ''), details: money(x.amount) });
     if (err) return say(err, 'no'); if (ok) say('اعتُمد ورُحّل القيد ✓'); };
   return (<div className="card" data-ecl>
-    <div className="card-h"><div className="card-t"><ShieldAlert size={15} color="var(--brass)" />مخصص الخسائر الائتمانية (محدد لكل عميل)</div>
+    <div className="card-h"><div className="card-t"><ShieldAlert size={15} color="var(--brass)" />هبوط قيمة الذمم المدينة (مخصص محدد لكل عميل)</div>
       <span className="badge b-dim">رصيد المخصص <b className="num">{money(totAllow)}</b></span></div>
     <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
       الأعمار أعلاه من <b>تاريخ الاستحقاق</b>. عند دليل على تعثر عميل (تأخر طويل، نزاع، إفلاس) كوّن مخصصًا بقيمة المتوقع عدم تحصيله؛ والشطب يكون على المخصص وعلى فاتورة بعينها.
@@ -69,13 +69,13 @@ export function EclCard({ org, ops, A, me, commit, say, arRows, canPost }) {
         const from = mm && sd ? bdvAddMonths(bdvStartOf(org, sd), mm) : ''; const lb = bdvBasis(org) === 'due' ? 'تاريخ الاستحقاق ' : 'تاريخ الفاتورة '; const ok = !!from && f.date >= from; const v = bdvAmtOf(ops, org, { siId: f.siId, amount: amt });
         return (<div className="note" style={{ marginBottom: 6 }} data-ecl-bdv>
           <label className="row" style={{ gap: 6, fontSize: 12.5 }}><input type="checkbox" aria-label="تعديل ضريبة المخرجات" disabled={!ok} checked={!!f.bdvOn && ok} onChange={e => setF({ ...f, bdvOn: e.target.checked })} />تعديل ضريبة المخرجات = ضريبة الجزء المشطوب <b className="num">{money(v)}</b></label>
-          <div className="hint">{!mm ? 'المدة لم تُدخل أو لم يؤكّدها المختص — التعديل غير متاح' : ok ? 'مضت ' + mm + ' شهرًا من ' + lb + bdvStartOf(org, sd) : 'متاح من ' + from + ' (بعد ' + mm + ' شهرًا من ' + lb + ')'}. القيد الإضافي بعد الاعتماد: مدين 2301 / دائن مصروف الخسائر الائتمانية، ويُعكس بنسبته عند الاسترداد.</div>
+          <div className="hint">{!mm ? 'المدة لم تُدخل أو لم يؤكّدها المختص — التعديل غير متاح' : ok ? 'مضت ' + mm + ' شهرًا من ' + lb + bdvStartOf(org, sd) : 'متاح من ' + from + ' (بعد ' + mm + ' شهرًا من ' + lb + ')'}. القيد الإضافي بعد الاعتماد: مدين 2301 / دائن خسائر هبوط قيمة الذممية، ويُعكس بنسبته عند الاسترداد.</div>
           {f.bdvOn && ok && <Field label="مرجع شهادة المحاسب القانوني أو المستند البديل"><input className="inp" aria-label="مرجع شهادة الدين المعدوم" value={f.bdvRef || ''} onChange={e => setF({ ...f, bdvRef: e.target.value })} /></Field>}
         </div>); })()}
       {f.kind === 'rec' && f.siId && (() => { const amt = Math.round((Number(String(f.amount).replace(/[^\d.]/g, '')) || 0) * 100) / 100; const rv = amt > 0 ? bdvRecOf({ ...ops, eclDocs: [...(ops.eclDocs || []), { id: '_new', kind: 'rec', siId: f.siId, amount: amt, date: f.date, status: 'approved' }] }, { id: '_new', kind: 'rec', siId: f.siId }) : 0;
         return rv > 0 ? <div className="hint" data-ecl-bdvrec>يُعكس تلقائيًا تعديل ضريبة المخرجات بنسبته: <b className="num">{money(rv)}</b> (مدين المصروف / دائن 2301)</div> : null; })()}
       <Field label="الدليل أو السبب (إلزامي)"><input className="inp" aria-label="سبب المخصص" value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} placeholder="مثال: متأخر 6 أشهر ورفض السداد كتابيًا" /></Field>
-      <div className="note" style={{ marginTop: 8 }}>{f.kind === 'rec' ? 'القيد بعد الاعتماد: مدين ذمة العميل 1380 / دائن مصروف الخسائر الائتمانية (عكس الخسارة عبر الأرباح والخسائر)، فتعود الفاتورة مستحقة وتُحصَّل من «فواتير المبيعات».' : f.kind === 'prov' ? 'القيد بعد الاعتماد: مدين مصروف الخسائر الائتمانية / دائن المخصص.' : f.kind === 'rel' ? 'القيد بعد الاعتماد: مدين المخصص / دائن مصروف الخسائر الائتمانية (عند تحصيل أو زوال الدليل).' : 'القيد بعد الاعتماد: مدين المخصص / دائن ذمة العميل 1380 — لا يتجاوز رصيد مخصص العميل ولا متبقي الفاتورة. لا أثر ضريبي هنا.'}</div>
+      <div className="note" style={{ marginTop: 8 }}>{f.kind === 'rec' ? 'القيد بعد الاعتماد: مدين ذمة العميل 1380 / دائن خسائر هبوط قيمة الذممية (عكس الخسارة عبر الأرباح والخسائر)، فتعود الفاتورة مستحقة وتُحصَّل من «فواتير المبيعات».' : f.kind === 'prov' ? 'القيد بعد الاعتماد: مدين خسائر هبوط قيمة الذممية / دائن المخصص.' : f.kind === 'rel' ? 'القيد بعد الاعتماد: مدين المخصص / دائن خسائر هبوط قيمة الذممية (عند تحصيل أو زوال الدليل).' : 'القيد بعد الاعتماد: مدين المخصص / دائن ذمة العميل 1380 — لا يتجاوز رصيد مخصص العميل ولا متبقي الفاتورة. لا أثر ضريبي هنا.'}</div>
     </Modal>}
   </div>);
 }
