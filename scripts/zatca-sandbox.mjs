@@ -11,7 +11,7 @@ import { signInvoice, FIRST_PIH } from '../zatca/invoice.js';
 import { complianceCsid, complianceCheck, productionCsid, reportInvoice, clearInvoice, certFromToken } from '../zatca/api.js';
 
 const ENV = 'sandbox', VAT = '399999999900003';
-const seller = { name: 'مطاعم عم قاسم & شركاه', vat: VAT, idValue: '1010010000', idScheme: 'CRN', address: { street: 'طريق الملك فهد', building: '1234', plot: '1234', district: 'العليا', city: 'الرياض', postal: '12345' } };
+const seller = { name: 'مطاعم المثال & شركاه', vat: VAT, idValue: '1010010000', idScheme: 'CRN', address: { street: 'طريق الملك فهد', building: '1234', plot: '1234', district: 'العليا', city: 'الرياض', postal: '12345' } };
 const buyer = { name: 'شركة التموين <المتحدة>', vat: '399999999800003', address: { street: 'شارع التحلية', building: '5678', plot: '5678', district: 'السليمانية', city: 'الرياض', postal: '12245' } };
 let fails = 0;
 const show = (lbl, r, okSet) => { const v = r.json && r.json.validationResults; const st = r.json ? (r.json.reportingStatus || r.json.clearanceStatus || r.json.dispositionMessage) : r.text;

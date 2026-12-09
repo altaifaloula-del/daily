@@ -58,7 +58,7 @@ export function SupBalCard({ bal, rows, canPay, onPay, canPv, onPv, canStmt, onS
       {(canPay || canPv || canStmt) && <div className="sbal-acts">
         {canPay && opts.length > 0 && <div className="sbal-pay">
           <label className="sbal-lbl" htmlFor={pid}>{L('الفاتورة (المبلغ · الاستحقاق)', 'Bill (amount · due date)')}</label>
-          <select id={pid} className="sel sbal-sel" data-sbal-pick value={sel ? sel.id : ''} onChange={e => setPick(e.target.value)}>
+          <select id={pid} className="sel sbal-sel" style={{ minHeight: 44 }} data-sbal-pick value={sel ? sel.id : ''} onChange={e => setPick(e.target.value)}>
             {opts.map(r => <option key={r.id} value={r.id}>{optText(r)}</option>)}
           </select>
           <button type="button" className="btn sm pri sbal-44" data-sbal-pay onClick={() => sel && onPay(sel)}><Banknote size={15} aria-hidden="true" />{L('سداد فاتورة', 'Pay bill')}</button>

@@ -1,0 +1,45 @@
+/* Loaded only by the isolated design review. */
+.mq-login {
+  background: radial-gradient(ellipse at 15% 15%, #245282 0, #10294a 48%, #091a30 100%);
+}
+.mq-login .mq-card {
+  border: 1px solid var(--line);
+  border-block-start: 4px solid #d9a83e;
+  border-radius: 18px;
+  background: var(--ink2);
+  box-shadow: 0 24px 60px #06132356;
+}
+.mq-login .mq-card:hover { transform: none; }
+.mq-login .mq-btn:not(:disabled),
+.rms .lh .lh-tasks {
+  background: #185d99;
+  border: 1px solid #185d99;
+  color: #fff;
+}
+.rms .lh .lh-top {
+  background: #10294a;
+  border-radius: 14px;
+  border-inline-start: 4px solid #d9a83e;
+  padding: clamp(12px, 2vw, 24px);
+}
+.rms .lh-top :is(.lh-hi, .lh-hi b, .lh-hi span) { color: #fff; }
+.rms .lh-top .lh-role .pill { color: #f6d893; border-color: #b58c48; }
+.rms .lh-top .lh-search .inp { border-radius: 8px; }
+.rms .lh-top .lh-tasks .n { background: #fff; color: #10294a; }
+.rms .lh .lh-grid { gap: 10px; }
+.rms .lh .lh-tile {
+  background: var(--ink2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px #10294a0b;
+}
+.rms .lh .lh-tile:is(:hover, :focus-within) { border-color: #2671b9; }
+.rms .lh .lh-box { width: 54px; height: 54px; border-radius: 11px; box-shadow: none; }
+.rms .lh .lh-box svg { width: 27px; height: 27px; }
+.rms .lh .lh-sect { font-size: 14px; font-weight: 700; color: var(--txt); }
+.rms .lh .lh-kpi { min-height: 66px; border-radius: 12px; }
+@media (max-width: 560px) {
+  .rms .lh .lh-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .rms .lh .lh-nm { font-size: 12px; }
+  .rms .lh .lh-top .lh-search { flex-basis: 100%; }
+}

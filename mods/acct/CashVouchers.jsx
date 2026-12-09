@@ -27,7 +27,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
   useEffect(() => { if (preset && !f && onDone) onDone(); }, [f]); // eslint-disable-line
   const P = useMemo(() => buildPartners(org, ops), [org, ops]);
   const bal = (key) => { const p = P.find(x => x.key === key); return p ? r2(p.txns.reduce((a, t) => a + (t.debit || 0) - (t.credit || 0), 0)) : 0; };
-  const accs = useMemo(() => buildAccounting(org, {}).accounts.map(a => ({ code: String(a.code), name: a.name, kind: a.kind })).sort((x, y) => x.code.localeCompare(y.code)), [org]);
+  const accs = useMemo(() => buildAccounting(org, {}).accounts.filter(a => !a.off).map(a => ({ code: String(a.code), name: a.name, kind: a.kind })).sort((x, y) => x.code.localeCompare(y.code)), [org]);
   // v56.28 (توصية المجلس): القسم لسند الصرف على حساب مصروف فقط، بصلاحية الترحيل، ويُثبَّت لحظة الإنشاء (التصحيح بقيد يدوي معتمد)
   const deptOk = !!(f && deptOn(org) && f.kind === 'pv' && f.pt === 'acc' && f.acc && (accs.find(a => a.code === f.acc) || {}).kind === 'exp');
   const ACC = useMemo(() => buildAccounting(org, ops), [org, ops]);
@@ -101,7 +101,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
     const ok = await commit(d => { const lb = cvLegacyBlock(d, v); if (lb) { lbErr = lb; return d; }
       const st = v.party && v.party.t === 'sup' && (v.alloc || []).length ? payRunStale(d, v) : ''; if (st) { lbErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.113: إعادة فحص المتبقي على أحدث نسخة قبل الترحيل
       const os = f.kind === 'ov' ? offsetStale(org, d, v) : ''; if (os) { lbErr = os + ' — حدّث الشاشة وأعد المحاولة'; return d; }   // v56.115: المقاصّة على أحدث نسخة
-      no = cvNextNo(d, f.kind); return applyCashVoucher(d, { ...v, no }, me); },
+      no = cvNextNo(d, f.kind, org, v.date); return applyCashVoucher(d, { ...v, no }, me); },
       { actionType: 'create', targetType: 'cash_voucher', targetId: v.id, need: 'post', title: 'أصدر ' + CV_KIND[f.kind].ar, details: money(a) + (v.deptId ? ' · القسم: ' + ((deptList(org, true).find(d => d.id === v.deptId) || {}).name || (v.deptId === DEPT_SHARED ? 'مشترك' : v.deptId)) : '') + ' · ' + (f.kind === 'ov' ? v.supName + ' / ' + v.custName : f.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : party.name) });
     if (lbErr) return say(lbErr, 'no');
     if (ok === false) return;

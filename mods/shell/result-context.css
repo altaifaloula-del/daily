@@ -1,0 +1,18 @@
+.shv-result-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-height: 44px;
+  margin-block: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--shv-acc, #2671b9);
+  border-radius: 8px;
+  background: var(--ink2);
+  color: var(--txt);
+  font-size: 13px;
+}
+.shv-result-context .shv-muted { margin-inline-start: 8px; }
+.shv-result-context:focus-visible { outline: 2px solid var(--shv-acc, #2671b9); }

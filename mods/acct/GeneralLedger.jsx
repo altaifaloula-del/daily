@@ -1,8 +1,9 @@
 /* v49.4 — المرحلة 03: دفتر الأستاذ العام (كشف أي حساب برصيد جارٍ) وحركة الحسابات — كل سطر يُفتح على قيده (Drill-down) */
 import React, { useMemo, useState } from 'react';
+import { glBook } from '../../gl-core.js';
 import { FileText as BookOpen, Printer, Download, ArrowLeftRight } from 'lucide-react';
 import { glLedger, acctActivity, DocLink, money, printA4, makeXlsx, _xe, projList, peekDoc, APP_VER } from '../../App.jsx';
-import { jeMemoOf, jeDesc } from '../../App.jsx';   // v56.98 (§11.1، §11.3): البيان «العنوان — البيان» وبيان السطر — org.jeMemo.on (معطّل افتراضيًا)
+import { jeMemoOf, jeDesc, fyStartOfOrg } from '../../App.jsx';   // v56.98 (§11.1، §11.3): البيان «العنوان — البيان» وبيان السطر — org.jeMemo.on (معطّل افتراضيًا)
 import { RptTable } from '../rpt/RptTable.jsx';   // v50.0 نموذج منظومة التقارير الموحدة
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -16,8 +17,8 @@ export function GeneralLedger({ org, ops, A, mode, code, setCode, from, to, bf, 
   const accs = (A.accounts || []);
   const bfName = !bf ? 'كل الفروع والمركز' : bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || bf);
   const per = (from || to) ? ((from || '…') + ' ← ' + (to || '…')) : 'كل الفترات';
-  const L = useMemo(() => code ? glLedger(A, code, { from, to, bf, sub, projectId: prj }) : null, [A, code, from, to, bf, sub, prj]);
-  const M = useMemo(() => mode === 'act' ? acctActivity(A, { from, to, bf, projectId: prj }) : null, [A, mode, from, to, bf, prj]);
+  const L = useMemo(() => code ? glLedger(A, code, { from, to, bf, sub, projectId: prj, plFrom: from ? fyStartOfOrg(org, from) : '' }) : null, [A, code, from, to, bf, sub, prj]);
+  const M = useMemo(() => mode === 'act' ? acctActivity(A, { from, to, bf, projectId: prj, plFrom: from ? fyStartOfOrg(org, from) : '' }) : null, [A, mode, from, to, bf, prj]);
   const brName = (id) => !id ? 'مركزي' : (((org.branches || []).find(b => b.id === id) || {}).name || id);
   const accName = (c) => (accs.find(a => a.code === c) || {}).name || c;
   const JM = jeMemoOf(org);
@@ -32,12 +33,14 @@ export function GeneralLedger({ org, ops, A, mode, code, setCode, from, to, bf, 
 
   if (mode === 'act') {
     const rows = q ? M.rows.filter(r => r.code.includes(q) || String(r.name).includes(q)) : M.rows;
+    const book = () => { const B = glBook(rows.filter(r => r.code).map(r => r.code), (c) => glLedger(A, c, { from, to, bf, sub: false, projectId: prj, plFrom: from ? fyStartOfOrg(org, from) : '' }), { desc: rDesc, brName });   // v56.148 (GL-06)
+      dl(makeXlsx([{ name: 'دفتر الأستاذ', rows: [['دفتر الأستاذ — ' + per + ' · ' + bfName + (q ? ' · بحث: ' + q : '') + ' · ' + B.n + ' حسابًا'], ...B.rows, ['', '', 'إجمالي الحسابات', '', '', B.debit, B.credit, '']] }]), 'دفتر_الأستاذ_كل_الحسابات.xlsx'); };
     const xl = () => dl(makeXlsx([{ name: 'حركة الحسابات', rows: [['الرمز', 'الحساب', 'رصيد أول المدة', 'مدين', 'دائن', 'رصيد آخر المدة'], ...M.rows.map(r => [r.code, r.name, r.open, r.debit, r.credit, r.close]), ['', 'الإجمالي', '', M.debit, M.credit, '']] }]), 'حركة_الحسابات.xlsx');
     const pr = () => printA4(org, 'حركة الحسابات', per + ' · ' + bfName, `<table><thead><tr><th>الرمز</th><th>الحساب</th><th>أول المدة</th><th>مدين</th><th>دائن</th><th>آخر المدة</th></tr></thead><tbody>${M.rows.map(r => `<tr><td class="n">${_xe(r.code)}</td><td>${_xe(r.name)}</td><td class="n">${fmt(r.open)}</td><td class="n">${money(r.debit)}</td><td class="n">${money(r.credit)}</td><td class="n"><b>${fmt(r.close)}</b></td></tr>`).join('')}<tr><td></td><td><b>الإجمالي</b></td><td></td><td class="n"><b>${money(M.debit)}</b></td><td class="n"><b>${money(M.credit)}</b></td><td></td></tr></tbody></table>`);
     return (
       <div className="card" data-actmv>
         <div className="card-h"><div className="card-t"><ArrowLeftRight size={15} color="var(--brass)" />حركة الحسابات — {per}</div>
-          <div className="row" style={{ gap: 6 }}>{filters}<span className="badge b-mint" data-actbal>{M.balanced ? 'متوازن ✓' : 'غير متوازن!'}</span></div></div>
+          <div className="row" style={{ gap: 6 }}>{filters}<button className="btn sm" data-glbook onClick={book} title="دفتر أستاذ لكل الحسابات الظاهرة (أو نتيجة البحث) في ملف واحد">أستاذ الحسابات Excel</button><span className="badge b-mint" data-actbal>{M.balanced ? 'متوازن ✓' : M.ccGap ? 'فرق توزيع المراكز ' + fmt(M.ccGap) : 'غير متوازن!'}</span></div></div>
         <RptTable org={org} me={me} onRow={(r) => { setCode(r.code); onMode('gl'); }} spec={{ id: 'actmv', title: 'حركة الحسابات', sub: per, template: 'list', meta: { user: (me && me.name) || '', source: 'مُكتسَب ' + APP_VER + ' — المحاسبة' },
           filters: [['الفرع', bfName]], columns: [{ key: 'code', label: 'الرمز', en: 'Code', w: 10 }, { key: 'name', label: 'الحساب', en: 'Account', w: 34 }, { key: 'open', label: 'رصيد أول المدة', en: 'Opening', type: 'money' }, { key: 'debit', label: 'مدين', en: 'Debit', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', en: 'Credit', type: 'money', total: 'sum' }, { key: 'close', label: 'رصيد آخر المدة', en: 'Closing', type: 'money' }],
           rows: M.rows, notes: [M.balanced ? 'المدين = الدائن — متوازن ✓' : 'تنبيه: غير متوازن'] }} />

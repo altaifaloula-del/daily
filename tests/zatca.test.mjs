@@ -11,7 +11,7 @@ import { signInvoice, buildInvoice, computeTotals, certInfo, FIRST_PIH } from '.
 import { readTlv } from '../zatca/der.js';
 
 const CERT = JSON.parse(fs.readFileSync(new URL('./fixtures/zatca-sandbox-cert.json', import.meta.url), 'utf8')).certificate;
-const seller = { name: 'مطاعم عم قاسم & شركاه', vat: '399999999900003', idValue: '1010010000', address: { street: 'طريق الملك فهد', building: '1234', plot: '1234', district: 'العليا', city: 'الرياض', postal: '12345' } };
+const seller = { name: 'مطاعم المثال & شركاه', vat: '399999999900003', idValue: '1010010000', address: { street: 'طريق الملك فهد', building: '1234', plot: '1234', district: 'العليا', city: 'الرياض', postal: '12345' } };
 const base = (x = {}) => ({ kind: 'simplified', doc: 'invoice', id: 'T-1', uuid: '3cf5ee18-ee25-44ea-a444-2c37ba7f28be', issueDate: '2026-11-09', issueTime: '10:15:00', icv: 1, pih: FIRST_PIH, seller, lines: [{ name: 'برجر', qty: 2, price: 20 }, { name: 'عصير', qty: 1, price: 10.43 }], ...x });
 const qrTags = (b64) => { const b = Buffer.from(b64, 'base64'); const o = {}; for (let i = 0; i < b.length;) { const t = b[i], l = b[i + 1]; o[t] = b.subarray(i + 2, i + 2 + l); i += 2 + l; } return o; };
 
@@ -71,7 +71,7 @@ test('البنية: ترتيب العناصر، ورموز الأنواع، وا
   assert.ok(pos.every(p => p >= 0), 'كل العناصر موجودة');
   assert.deepEqual(pos.slice().sort((a, b) => a - b), pos, 'ترتيب العناصر وفق المخطط');
   assert.match(x, /<cbc:ID schemeAgencyID="6" schemeID="UN\/ECE 5305">S<\/cbc:ID>/, 'السمات بالترتيب القانوني');
-  assert.ok(x.includes('مطاعم عم قاسم &amp; شركاه'), 'ترميز الرموز الخاصة');
+  assert.ok(x.includes('مطاعم المثال &amp; شركاه'), 'ترميز الرموز الخاصة');
 });
 
 test('خزنة الأسرار: AES-256-GCM يُفك بمفتاح الخادم فقط ولحزمة الجهاز نفسه فقط', async () => {

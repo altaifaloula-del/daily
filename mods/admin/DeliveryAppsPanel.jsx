@@ -18,7 +18,7 @@ export function DeliveryAppsPanel({ org, ops = {}, commitOrg, say }) {
     if (c < 0 || c > 100) return say('نسبة العمولة يجب أن تكون بين 0 و 100', 'no');
     if (apps.some(a => a.n === name)) return say('هذا التطبيق مضاف مسبقاً', 'no');
     const frozen = appsFrozen(apps);   // وضع الأكواد الثابتة: التطبيق الجديد يأخذ أول كود حر ولا يتغير بعد ذلك
-    const acc = frozen ? nextAppCode(apps) : '';
+    const acc = frozen ? nextAppCode(apps, (org.customAccounts || []).map(a => a.code)) : '';
     if (frozen && !acc) return say('لا كود ذمة حر متاح (1301–1379)', 'no');
     const app = { id: uid('app'), n: name, c, ...(frozen ? { acc } : {}) };
     if (await commitOrg(d => ({ ...d, deliveryApps: [...(d.deliveryApps || APPS), app] }), {

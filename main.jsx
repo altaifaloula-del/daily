@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './brand/mithqal-brand-tokens.css';   // v50.3: ألوان الهوية الرسمية الموحّدة (--mithqal-*)
+import './brand/enterprise-workspace.css';
 import { bootTenant, tenantErrorHtml } from './tenant-boot.js';
 
 // v51.1 (S2): يُحدَّد المستأجر من السجل أولًا، ثم يُحمَّل التطبيق (طبقة التخزين تقرأ إعداده عند تحميلها).
