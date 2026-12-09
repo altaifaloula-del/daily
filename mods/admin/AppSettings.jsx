@@ -73,7 +73,7 @@ registerAppSettings('acct', [
   b6('vatLockV2', 'الإقرار الضريبي المتقدم', 'Advanced VAT return', 'المعاملة المتأخرة بتاريخ فترة أُقفل إقرارها تدخل أول إقرار مفتوح في البند 14 دون تغيير الإقرار المقدَّم، والرصيد الدائن يُرحَّل إلى البند 15 ما لم يُسجَّل طلب استرداده.', vatLockOn),
   b6('taxPlus', 'أدوات ضريبية إضافية', 'Additional tax tools', 'أدوات جاهزة عند الحاجة في شاشة الضريبة: تصنيف ما بلا ضريبة (صفرية ومعفاة وصادرات وخارج النطاق) للبنود 3 و4 و5 و10 و11، ومستند ضريبة الاستيراد في الجمارك للبند 8، ومطابقة الإقرار مع ملف «فاتورة»، وفحص سجل ضريبة الاستقطاع مع الدفتر.', taxPlusOn),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
-  { key: 'ecl', type: 'card', section: 'accounts', ar: 'مخصص الخسائر الائتمانية للذمم المدينة', en: 'Expected credit loss allowance',
+  { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
     render: (c) => <EclCfgCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
   { key: 'impair', type: 'card', section: 'accounts', ar: 'هبوط قيمة الأصول', en: 'Asset impairment',

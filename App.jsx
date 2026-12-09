@@ -2115,7 +2115,7 @@ function lvAccrualLines(org, ops, D) {
 const eosWageOf = (e) => Math.round(((Number(e.baseSalary) || 0) + (Number(e.housingAllowance) || 0) + (Number(e.transportAllowance) || 0) + (Number(e.otherAllowance) || 0)) * 100) / 100;
 const eosYears = (hire, end) => { if (!hire || !end) return 0; const h = Date.parse(hire + 'T00:00:00'), t = Date.parse(end + 'T00:00:00'); if (isNaN(h) || isNaN(t) || t < h) return 0; return (t - h) / (365.25 * 86400000); };
 const eosFullAmt = (wage, years) => years <= 5 ? wage * 0.5 * years : wage * (2.5 + (years - 5));
-const eosEntitledAmt = (wage, years, reason) => { const full = eosFullAmt(wage, years); if (reason === 'termination') return full; if (years < 2) return 0; if (years < 5) return full / 3; if (years < 10) return full * 2 / 3; return full; };
+const eosEntitledAmt = (wage, years, reason) => { const full = eosFullAmt(wage, years); if (reason === 'termination') return full; if (years < 2) return 0; if (years <= 5) return full / 3; if (years < 10) return full * 2 / 3; return full; };   // v56.154: المادة 85 «لا تزيد على خمس» ⇒ خمس سنوات بالضبط = الثلث (رأي المجلس)
 const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return isoD(new Date(y, mo, 0)); };
 // المخصص المطلوب للموظف في تاريخ D — الخدمة تتوقف عند تاريخ انتهائها
 // v56.81: ctx = { cfg: eosbCfg(org), ops } — المحرك المصحَّح (eosb-core.js) فقط إن فعّلت المنشأة org.eosCfg.prov81 (مطفأ افتراضيًا)؛
@@ -4858,7 +4858,7 @@ function closeAutoChecks(A, ops, month, org) {
     ...(pmis.length ? [{ k: 'posmis', ar: 'كل إغلاق لا يطابق فواتير نقطة البيع مصحَّح أو مشروح بمستند (صيانة النظام ← قيد الإيراد من نقطة البيع)', n: pmis.length }] : []),
     ...(pcv.length || pds.length ? [{ k: 'pdocs', ar: 'لا سندات صرف ولا أوامر صرف بانتظار الاعتماد (المعلّق في شهر مقفل لا يُعتمد)', n: pcv.length + pds.length }] : []),
     ...(dsUnrec.length ? [{ k: 'dsunrec', ar: 'لا نقد سُلِّم على أمر صرف مرفوض أو مسحوب دون استرداده (الحساب 1402)', n: dsUnrec.length }] : []),
-    ...(pecl.length || (org && eclOn(org)) ? [{ k: 'ecl', ar: 'مخصص الخسائر الائتمانية: رُوجعت ذمم العملاء المتأخرة ولا مستند مخصص أو شطب بانتظار الاعتماد', n: pecl.length }] : []),
+    ...(pecl.length || (org && eclOn(org)) ? [{ k: 'ecl', ar: 'هبوط قيمة الذمم المدينة: رُوجعت ذمم العملاء المتأخرة ولا مستند مخصص أو شطب بانتظار الاعتماد', n: pecl.length }] : []),
     ...(ppp.length || (org && ppOn(org)) ? [{ k: 'ppd', ar: 'المصروفات المدفوعة مقدمًا: لا مستند بانتظار الاعتماد (الإطفاء الشهري آلي بعد الاعتماد)', n: ppp.length }] : []),
     ...(pimp.length || impYear ? [{ k: 'impair', ar: 'هبوط قيمة الأصول: سُجّل اختبار مؤشرات السنة ولا مستند هبوط بانتظار الاعتماد', n: pimp.length + (impYear ? 1 : 0) }] : []),
     ...(offUnrev.length ? [{ k: 'posoffret', ar: 'كل مرتجعات نقطة البيع دون اتصال حتى نهاية الشهر رُوجعت واعتُمدت من المدير (نقطة البيع ← مرتجعات دون اتصال للمراجعة)', n: offUnrev.length, amt: posR2(offUnrev.reduce((a, o) => a + Math.abs(Number(o.total) || 0), 0)) }] : []),
@@ -5171,7 +5171,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.153';
+const APP_VER = 'v56.154';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

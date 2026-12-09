@@ -407,7 +407,7 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
     { id: 'ctlbar', sec: 'ui', seq: 21, title: 'شريط التحكم في التطبيقات', node: () => (
       <CtlBarCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
     ) },
-    { id: 'ecl', sec: 'acct', seq: 22, title: 'مخصص الخسائر الائتمانية للذمم المدينة', node: () => (
+    { id: 'ecl', sec: 'acct', seq: 22, title: 'هبوط قيمة الذمم المدينة (مخصص محدد)', node: () => (
       <EclCfgCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
     ) },
     { id: 'batch6', sec: 'acct', seq: 23, title: 'الموازنات بالإصدارات · المصروفات المدفوعة مقدمًا', node: () => (
@@ -1032,14 +1032,14 @@ export function EclCfgCard({ org, commitOrg, say, isAdm }) {
     const ok = await commitOrg(o => ({ ...o, ecl: { ...(o.ecl || {}), on: nextOn, expAcc: f.exp, allowAcc: f.allow, at: nowISO() } }), { actionType: 'settings', targetType: 'system_settings', targetId: 'ecl', title: nextOn ? 'فعّل مخصص الخسائر الائتمانية' : 'أوقف مخصص الخسائر الائتمانية', details: 'المصروف ' + f.exp + ' · المخصص ' + f.allow });
     if (ok) say(nextOn ? 'فُعّل — يظهر في «المحاسبة ← العملاء والذمم المدينة» ✓' : 'أُوقف — القيود المعتمدة تبقى كما هي'); };
   return (<div className="card" data-eclcfg>
-    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />مخصص الخسائر الائتمانية للذمم المدينة</div>
+    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />هبوط قيمة الذمم المدينة (مخصص محدد)</div>
       <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
-    <InfoNote t="مخصص الخسائر الائتمانية للذمم المدينة" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
+    <InfoNote t="هبوط قيمة الذمم المدينة (مخصص محدد)" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
       بقرار المجلس: مخصص محدد لكل عميل بدليل، يعتمده غير منشئه، والشطب على المخصص. أعمار الذمم من تاريخ الاستحقاق. اختر الحسابين من دليل الحسابات
       (إن لم يوجدا أضفهما من «دليل الحسابات»: حساب مقابل للذمم فرعي من 13xx غير 1380، ومصروف 5xxx). يُثبَّت الحسابان على كل مستند عند اعتماده، فتغييرهما لاحقًا لا يمس قيدًا سابقًا.</InfoNote>
     <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-      <select className="sel" aria-label="حساب مصروف الخسائر الائتمانية" value={f.exp} disabled={!isAdm} onChange={e => setF({ ...f, exp: e.target.value })} data-eclcfg-exp><option value="">— حساب المصروف —</option>{exps.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
-      <select className="sel" aria-label="حساب مخصص الخسائر الائتمانية" value={f.allow} disabled={!isAdm} onChange={e => setF({ ...f, allow: e.target.value })} data-eclcfg-allow><option value="">— حساب المخصص —</option>{allows.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+      <select className="sel" aria-label="حساب خسائر هبوط قيمة الذمم" value={f.exp} disabled={!isAdm} onChange={e => setF({ ...f, exp: e.target.value })} data-eclcfg-exp><option value="">— حساب المصروف —</option>{exps.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+      <select className="sel" aria-label="حساب مخصص هبوط قيمة الذمم" value={f.allow} disabled={!isAdm} onChange={e => setF({ ...f, allow: e.target.value })} data-eclcfg-allow><option value="">— حساب المخصص —</option>{allows.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
       {isAdm && on && <button className="btn sm gh" onClick={() => save()} data-eclcfg-save>حفظ الحسابين</button>}
       {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} onClick={() => save(!on)} data-eclcfg-toggle>{on ? 'إيقاف' : 'تفعيل'}</button>}
     </div>

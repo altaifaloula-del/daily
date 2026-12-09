@@ -13,6 +13,7 @@ import { payNatGaps, payNatBlock, payNatBlockMsg, payNatBlockOn } from '../../ib
 import { lvState, eosLeaveDaysAt, eosProvOffBlock, eosAgreeState, eosAgreeCanApprove } from '../../App.jsx';   // v56.81 ملاحظات المجلس
 import { eosSettle, eosLegacySettle, eosAccrualCompare, eosTrueUpPlan, eosCtx, eosbCfg, eosbYmdTxt, EOSB_REASONS, EOSB_WAGE_PARTS, EOSB_METHODS } from '../../App.jsx';   // v56.81 محرك نهاية الخدمة
 import { EosBreakdown, eosbSlipHtml } from './EosBreakdown.jsx';
+import { EosNote } from './EosNote.jsx';   // v56.154 إيضاح 28.41
 import { AdvanceForm, Field, Kpi, LOCK_MSG, MZ_LOGO_HTML, Modal, NUM_FACE, PAY_ADD_TYPES, ROLES, SignDocsModal, arDT, arDate, branchBanks, buildPayslipSignDocs, eosAccrualLines, eosCumAt, eosState, isoD, leaveBalance, lockedThru, makeXlsx, money, monthEnd, nowISO, openDocWin, payrollRowsOf, periodLocked, printA4, rolePost, sigBlockHtml, sigSvg, sum, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 فصل المهام
@@ -533,6 +534,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           <span className="badge b-dim">رصيد المخصص في الدفاتر: <span className="num">{money(eosTotalBal)}</span></span>
           {eosPending.length > 0 && <span className="badge b-amber">أشهر لم تُرحَّل: {eosPending.join('، ')} — اختر الشهر من أعلى الصفحة ثم رحّله</span>}
         </div>}
+        {EOS.open && eosCfgV.prov81 && eosCentral && <EosNote org={org} ops={ops} />}
         <div className="tw">
           <table className="tb">
             <thead><tr><th>الموظف</th><th>تاريخ التعيين</th><th>مدة الخدمة</th><th style={{ textAlign: 'end' }}>الأجر الشهري</th>{EOS.open && <th style={{ textAlign: 'end' }}>المخصص المسجّل</th>}<th style={{ textAlign: 'end' }}>مكافأة نهاية الخدمة (لو انتهت اليوم)</th><th /></tr></thead>

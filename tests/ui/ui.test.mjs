@@ -3718,6 +3718,19 @@ test('v56.152 الأدوات الضريبية: التصنيف للبنود 10–
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.154 إيضاح مكافأة نهاية الخدمة (28.41): يظهر مع المحرك المصحَّح فقط، والحركة تطابق الرصيد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate((x) => { window.setOrg(g => ({ ...g, employees: [x] }));
+    window.setOps(o => ({ ...o, ledgerEntries: [{ id: 'eo', kind: 'eos_open', month: '2025-01', date: '2025-01-01', asOf: '2024-12-31', lines: [{ empId: 'e9', name: x.name, branchId: 'b1', amt: 44991.79 }], total: 44991.79 }] })); },
+    { id: 'e9', name: 'موظف تجريبي', branchId: 'b1', jobTitle: 'محاسب', baseSalary: 5000, housingAllowance: 1000, hireDate: '2015-01-01', status: 'active' });
+  await p.waitForTimeout(300); assert.equal(await p.locator('[data-eos-note]').count(), 0, 'بلا المحرك المصحَّح لا إيضاح');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, eosCfg: { ...(g.eosCfg || {}), prov81: true } }))); await p.waitForTimeout(300);
+  await p.fill('[aria-label="بداية فترة الإيضاح"]', '2025-01-01'); await p.fill('[aria-label="نهاية فترة الإيضاح"]', '2025-12-31'); await p.waitForTimeout(300);
+  const t = await p.locator('[data-eos-note]').innerText(); assert.match(t, /28\.19/); assert.match(t, /المخصص آخر الفترة/); assert.doesNotMatch(t, /لا تطابق الرصيد/);
+  if (process.env.SHOT154) await p.locator('[data-eos-note]').screenshot({ path: process.env.SHOT154 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

@@ -34,7 +34,7 @@ export default {
 "سجل تتبّع حالة الشيكات المقبوضة والمصدَرة (مسجَّل ← مودَع ← محصَّل/مرتجع) دون قيود محاسبية.": "A register tracking the status of received and issued cheques (registered → deposited → cleared/bounced) with no accounting entries.",
 "الشيكات": "Cheques",
 "الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.": "Rent and similar for several months: a current asset amortized monthly after approval by someone other than the creator.",
-"مخصص الخسائر الائتمانية للذمم المدينة": "Expected credit loss allowance for receivables",
+"هبوط قيمة الذمم المدينة (مخصص محدد)": "Impairment of trade receivables (specific allowance)",
 "حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».": "The expense and allowance accounts from the chart, and activation — the same screen as in \"System maintenance\".",
 "هبوط قيمة الأصول": "Asset impairment",
 "حسابا خسارة الهبوط ومجمّعه من الدليل، والتفعيل — الشاشة نفسها في «صيانة النظام».": "The impairment loss and accumulated impairment accounts from the chart, and activation — the same screen as in \"System maintenance\".",
