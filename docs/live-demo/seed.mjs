@@ -24,5 +24,13 @@ export function seed(M) {
       { ...je('j5', 3, 'استحقاق إيجار الشهر (بانتظار الاعتماد)', [['5199', 6000, 0], ['2101', 0, 6000]]), status: 'pending', approvedBy: '' }],
     coaReqs: [{ id: 'cq1', code: '6103', name: 'مصروف تسويق رقمي', kind: 'exp', reason: 'حملة إعلانية جديدة', st: 'pending', by: 'محاسب النموذج', at: ago(1) }, { id: 'cq2', code: '6104', name: 'إيجار مكرر', kind: 'exp', reason: 'حساب للإيجار', st: 'pending', by: 'محاسب النموذج', at: ago(1) }],
     jeRecurring: [{ id: 'jr1', title: 'إيجار شهري', every: 'm', day: 1, next: '2099-01-01', active: true, lines: [{ code: '6101', debit: 5000, credit: 0 }, { code: '1201', debit: 0, credit: 5000 }], by: 'مستخدم النموذج' }] };
+  /* v56.149: التسوية البنكية المتقدمة مفعّلة في النموذج، وتسوية الشهر الماضي محفوظة بانتظار الاعتماد وفيها شيك معلّق يُحمل للشهر الجاري */
+  org.bankRecV2 = { on: true };
+  { const d = new Date(); d.setDate(1); d.setDate(0); const pe = iso(d), pm = pe.slice(0, 7);
+    const A = M.buildAccounting(org, ops), E = A.entries.filter(e => String(e.date) <= pe && (e.lines || []).some(l => l.code === '1201'));
+    const amt = (e) => Math.round(e.lines.filter(l => l.code === '1201').reduce((t, l) => t + l.debit - l.credit, 0) * 100) / 100;
+    const book = Math.round(E.reduce((t, e) => t + amt(e), 0) * 100) / 100, out = E.filter(e => amt(e) < 0).sort((x, y) => String(y.date).localeCompare(String(x.date)))[0];
+    if (out) ops.bankRecs = [{ id: 'brd1', v: 2, acc: '1201', month: pm, date: pe, stmtBalance: Math.round((book - amt(out)) * 100) / 100, bookBalance: book, diff: 0, method: 'full', cleared: [],
+      outstanding: { book: [{ id: out.id, date: out.date, title: out.title, amount: amt(out) }], bank: [] }, note: 'تسوية مكتملة', status: 'pending', by: 'محاسب النموذج', byId: 'u2', at: pe + 'T18:00:00' }]; }
   return { org, ops };
 }

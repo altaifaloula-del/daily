@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { Settings, X, ExternalLink, UserPlus, Trash2 } from 'lucide-react';
 import { isEn, TX } from '../../i18n';
 import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, apDueOn, autoRevOn, payRunOn, payVoidOn, cvCopyOn, stmtRulesOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
+import { brOn } from '../../bank-core.js';   // v56.149
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
@@ -66,6 +67,7 @@ registerAppSettings('acct', [
   b6('cvCopy', 'نسخ سند مطابق', 'Duplicate a voucher', 'زر «نسخ» لسند الصرف/القبض/المقاصّة/التحويل: يفتح نموذج سند جديد معبّأً من السند المنسوخ بتاريخ السند نفسه (دون إنشاء شيء). الحفظ بالمسار القائم بكل فحوصه (ويرفض فترة مقفلة)؛ لا يُنسخ التوزيع على الفواتير ولا مرجع الشيك.', cvCopyOn),
   b6('payRun', 'جولة سداد الموردين', 'Supplier payment run', 'اقتراح بالفواتير المستحقة حتى تاريخ، وإنشاء سندات صرف تتبع قاعدة سند الصرف اليدوي: حيث يلزم الاعتماد يُرحَّل سند المالك مباشرة (خروج نقد فعلي) وغيره بانتظار الاعتماد. بلا ملف بنكي.', payRunOn),
   b6('stmtRulesV', 'قواعد اقتراح حساب سطر الكشف', 'Statement line suggestion rules', 'قواعد يعرّفها المحاسب (نص في البيان + الاتجاه ← حساب مقابل) تقترح الحساب في المطابقة البنكية؛ تقترح ولا ترحّل والقيد يمر بالاعتماد.', stmtRulesOn),
+  b6('bankRecV2', 'التسوية البنكية المتقدمة', 'Advanced bank reconciliation', 'المعلّق يُحمل للشهر التالي حتى يُطابق، ومطابقة يدوية بمجموع متساوٍ، وسبب إلزامي للفرق، واعتماد من غير المُعدّ، وإلغاء بسبب، وتنبيه عند قيد داخل فترة مسوّاة مع شارة «تحتاج إعادة».', brOn),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'مخصص الخسائر الائتمانية للذمم المدينة', en: 'Expected credit loss allowance',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,

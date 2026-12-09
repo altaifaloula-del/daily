@@ -77,4 +77,5 @@ export default {
 "قواعد اقتراح حساب سطر الكشف": "Statement line suggestion rules",
 "قواعد يعرّفها المحاسب (نص في البيان + الاتجاه ← حساب مقابل) تقترح الحساب في المطابقة البنكية؛ تقترح ولا ترحّل والقيد يمر بالاعتماد.": "Rules defined by the accountant (text in the description + direction → counter account) that suggest the account in bank reconciliation; they only suggest, never post, and the entry still goes through approval.",
 "من إعدادات التطبيق": "from App settings",
+"المعلّق يُحمل للشهر التالي حتى يُطابق، ومطابقة يدوية بمجموع متساوٍ، وسبب إلزامي للفرق، واعتماد من غير المُعدّ، وإلغاء بسبب، وتنبيه عند قيد داخل فترة مسوّاة مع شارة «تحتاج إعادة».": "Outstanding items carry to the next month until matched; manual matching with equal totals; a mandatory reason for any difference; approval by someone other than the preparer; cancellation with a reason; and a warning when an entry falls in a reconciled period, with a \"needs redo\" badge.",
 };

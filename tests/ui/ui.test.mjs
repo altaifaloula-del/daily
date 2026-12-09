@@ -3641,6 +3641,36 @@ test('v56.148 الميزان مع غير المرحّل (معاينة) وأست�
     assert.deepEqual(errs, []); await ctx.close(); }
 });
 
+test('v56.149 التسوية البنكية المتقدمة: المعلّق يُحمل، ومطابقة يدوية، واعتماد غير المُعدّ، وتحتاج إعادة، وإلغاء بسبب', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Accounting/admin/bank');
+  const J = (id, date, lines) => ({ id, date, title: id, status: 'posted', by: 'x', lines: lines.map(([code, debit, credit]) => ({ code, debit, credit })) });
+  await p.evaluate((jm) => { window.setOrg(o => ({ ...o, bankRecV2: { on: true } })); window.setOps(o => ({ ...o, bankRecs: [], journalManual: [...(o.journalManual || []), ...jm] })); },
+    [J('cap', '2024-01-02', [['1201', 10000, 0], ['3101', 0, 10000]]), J('chq', '2024-01-28', [['5199', 3000, 0], ['1201', 0, 3000]]), J('d1', '2024-03-01', [['1201', 700, 0], ['4101', 0, 700]]), J('d2', '2024-03-02', [['1201', 300, 0], ['4101', 0, 300]])]);
+  await p.waitForTimeout(400); const month = p.locator('.card:has(#stfile) input[type="month"]');
+  const run = async (m, rows, end) => { await month.fill(m); await p.setInputFiles('#stfile', { name: m + '.csv', mimeType: 'text/csv', buffer: Buffer.from(['Date,Description,Debit,Credit', ...rows].join('\n')) }); await p.waitForTimeout(400);
+    await p.click('button:has-text("مطابقة شاملة لكل الحركات")'); await p.waitForTimeout(400); if (end != null) { await p.locator('input[placeholder="من آخر سطر في الكشف"]').fill(String(end)); await p.waitForTimeout(200); } };
+  await run('2024-01', ['2024-01-02,Capital,,10000.00'], 10000);
+  assert.match(await p.locator('#r').innerText(), /صفر — التسوية مكتملة/); await p.click('button:has-text("حفظ للاعتماد")'); await p.waitForTimeout(300);
+  let recs = await p.evaluate(() => window.cur.bankRecs.map(r => [r.month, r.status, r.outstanding.book.map(b => b.id)]));
+  assert.deepEqual(recs, [['2024-01', 'pending', ['man:chq']]]); assert.equal(await p.locator('[data-br-approve]').count(), 0, 'المُعدّ لا يعتمد');
+  await run('2024-02', ['2024-02-10,FEE,15.00,'], 9985);
+  const t = await p.locator('#r').innerText(); assert.match(t, /من شهر سابق/); assert.match(await p.locator('[data-br-carry]').innerText(), /بنود مقيدة معلقة 1/); assert.match(t, /صفر — التسوية مكتملة/);
+  await p.locator('input[aria-label="رصيد أول الكشف"]').fill('9990'); await p.waitForTimeout(200); assert.match(await p.locator('[data-br-open]').innerText(), /يختلف عن ختام تسوية 2024-01/);
+  await run('2024-03', ['2024-03-03,CASH DEP,,1000.00', '2024-03-06,CHQ 101,3000.00,'], null);
+  assert.equal(await p.locator('#r').innerText().then(x => /CHQ 101/.test(x.split('في الكشف وغير مقيّد')[1] || '')), false, 'الشيك المحمول طوبق تلقائيًا');
+  await p.check('[data-br-bank]'); for (const c of await p.locator('[data-br-book]').all()) await c.check(); await p.waitForTimeout(200);
+  if (process.env.SHOT149) await p.locator('[data-br-selbar]').screenshot({ path: process.env.SHOT149.replace('.png', '-sel.png') });
+  await p.click('[data-br-match]'); await p.waitForTimeout(300); assert.equal(await p.locator('[data-br-group]').count(), 1);
+  if (process.env.SHOT149) await p.locator('#r').screenshot({ path: process.env.SHOT149 });
+  await p.evaluate(() => window.as('acc')); await p.waitForTimeout(300); await p.click('[data-br-approve]'); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.cur.bankRecs.find(r => r.month === '2024-01').status), 'approved');
+  await p.evaluate((j) => window.setOps(o => ({ ...o, journalManual: [...o.journalManual, j] })), J('late', '2024-01-15', [['5199', 40, 0], ['1201', 0, 40]])); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-br-st="stale"]').count(), 1);
+  p.removeAllListeners('dialog'); p.on('dialog', d => d.accept('تسوية خاطئة للاختبار')); await p.locator('[data-br-void]').first().click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.cur.bankRecs.filter(r => r.void).length), 1);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

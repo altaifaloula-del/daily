@@ -5171,7 +5171,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.148';
+const APP_VER = 'v56.149';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -20219,7 +20219,7 @@ function fiCashAcc(kind, x) {
   return '';
 }
 /** آخر تسوية بنكية للحساب (bankRecs: acc افتراضيًا 1201) */
-const fiRecDate = (ops, acc) => { let d = ''; if (acc) ((ops && ops.bankRecs) || []).forEach(r => { if (r && (r.acc || '1201') === acc && String(r.date || '') > d) d = String(r.date || ''); }); return d; };
+const fiRecDate = (ops, acc) => { let d = ''; if (acc) ((ops && ops.bankRecs) || []).forEach(r => { if (r && !r.void && (r.acc || '1201') === acc && String(r.date || '') > d) d = String(r.date || ''); }); return d; };
 const fiDay = (kind, x) => String((x && (x.date || (x.month ? x.month + '-15' : ''))) || '').slice(0, 10);
 /** حركة نقدية مؤرخة في/قبل آخر تسوية بنكية لحسابها ⇒ رسالة (لا إلغاء) */
 const fiRecMsg = (ops, kind, x) => { const acc = fiCashAcc(kind, x), rd = fiRecDate(ops, acc), d = fiDay(kind, x);
