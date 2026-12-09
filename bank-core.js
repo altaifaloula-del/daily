@@ -68,3 +68,12 @@ export const brSaveErr = (diff, reason) => Math.abs(Number(diff) || 0) > 0.009 &
 /** حالة التسوية للعرض */
 export const brStatus = (r, entries) => r.void ? 'void' : brStale(entries, r) ? 'stale' : r.status === 'pending' ? 'pending' : r.status === 'approved' ? 'approved' : 'legacy';
 export const BR_ST = { void: 'ملغاة', stale: 'تحتاج إعادة', pending: 'بانتظار الاعتماد', approved: 'معتمدة', legacy: 'محفوظة' };
+
+/** v56.150 (BK-08): الشيكات المفتوحة في سجل الشيكات التي تطابق بند التسوية — مقبوض لإيداع، ومصدَر لسحب؛ رقم الشيك في بيان الكشف يرجّح. قراءة فقط. */
+const CHQ_OPEN = { in: ['registered', 'deposited'], out: ['issued'] };
+export function brChqHint(cheques, x) {
+  const a = Number(x && x.amount) || 0, dir = a > 0 ? 'in' : 'out', t = String((x && (x.desc || x.title)) || '');
+  const c = (cheques || []).filter(q => q && q.dir === dir && CHQ_OPEN[dir].includes(q.status) && Math.abs(r2(q.amount) - Math.abs(r2(a))) < 0.01);
+  const byNo = c.filter(q => q.no && t.includes(String(q.no)));
+  return byNo.length ? byNo : c;
+}

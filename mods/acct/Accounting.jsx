@@ -30,9 +30,10 @@ import { compressImage } from '../../App.jsx';
 import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, docStamp, jeNoPer, docNoOn, docNoPer, jePairIds, jeRevErr } from '../../je-core.js';
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
 import { CoaReqs } from './CoaReqs.jsx';
-import { TbPlus } from './TbPlus.jsx';
-import { brOn, brLive, brContext, brMatch, brStale, brOpenGap, brSaveErr, brSame, brStatus, BR_ST, brMonth } from '../../bank-core.js';   // v56.149 التسوية البنكية المتقدمة
-import { fiRecDate } from '../../App.jsx';   // v56.147 العرض الموسّع للميزان
+import { TbPlus } from './TbPlus.jsx';   // v56.147 العرض الموسّع للميزان
+import { brOn, brLive, brContext, brMatch, brStale, brOpenGap, brSaveErr, brSame, brStatus, BR_ST, brMonth, brChqHint } from '../../bank-core.js';   // v56.149 التسوية البنكية المتقدمة
+import { fiRecDate } from '../../App.jsx';
+import { CHQ_ST } from '../../cheque-core.js';   // v56.150 (BK-08)
 import { coaNewErr, coaReqState } from '../../coa-core.js';   // v56.139 (COA-08)
 import { CfPolicy, cfCompare } from './CfPolicy.jsx';
 import { cfPolicyOn, cfResolve, CF_STD, CF_CLS } from '../../cf-policy.js';   // v56.138 سياسة الفوائد المدفوعة (org.cfPolicy، معطّلة افتراضيًا)
@@ -908,6 +909,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const brSetMan = (man) => { setBrMan(man); setBrSel({ bank: [], book: [] }); if (!stGuard()) return; const M = brRun(man);
     if (stmtLinkOn(org)) { const K = stmtKeys(stLines(), brAcc); M.bankUn.forEach(x => { const je = stmtLinked(ops.journalManual, K[x.i]); if (je) x.linked = je.status === 'pending' ? 'قيد بانتظار الاعتماد' : 'مقيَّد بقيد'; }); }
     setFullM(M); if (M.bad.length) say('مطابقة يدوية لم تعد صالحة (تغيّر مبلغ أو طوبق البند) — أُسقطت', 'no'); };
+  const brChq = (x) => { if (!brV || !(org.chequeV && org.chequeV.on)) return null; const h = brChqHint(ops.cheques, x); if (!h.length) return null;   // v56.150 (BK-08)
+    return <span className="badge b-sky" data-br-chq style={{ marginInlineStart: 6 }} title={h.map(q => q.party).join('، ')}>{h.length > 1 ? h.length + ' شيكات بالمبلغ' : 'شيك ' + h[0].no + ' · ' + (CHQ_ST[h[0].status] || {}).ar}</span>; };
   const brPickT = (k, id) => setBrSel(s => ({ ...s, [k]: s[k].includes(id) ? s[k].filter(x => x !== id) : [...s[k], id] }));
   const brSelSum = (k) => Math.round((k === 'bank' ? (fullM ? fullM.bankUn : []).filter(x => brSel.bank.includes(x.key)) : (fullM ? fullM.bookUn : []).filter(b => brSel.book.includes(b.id))).reduce((t, x) => t + x.amount, 0) * 100) / 100;
   const stFullRun = () => {
@@ -4147,7 +4150,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     <div className="lbl" style={{ marginTop: 10 }}>في الكشف وغير مقيّد في الدفاتر ({fullM.bankUn.length}) — قيّده بضغطة</div>
                     <div className="tw"><table className="tb"><tbody>
                       {fullM.bankUn.map(x => (
-                        <tr key={x.i}>{fullM.groups && <td><input type="checkbox" aria-label={'تحديد سطر الكشف ' + x.date} data-br-bank checked={brSel.bank.includes(x.key)} onChange={() => brPickT('bank', x.key)} /></td>}<td className="num" style={{ fontSize: 11.5 }}>{x.date}</td><td style={{ fontSize: 12 }}>{x.desc || '—'}{x.carried && <span className="badge b-amber" style={{ marginInlineStart: 6 }}>من شهر سابق</span>}{stKinds[x.i] && stKinds[x.i].kind && <span className="badge b-sky" style={{ marginInlineStart: 6 }}>{stKinds[x.i].kind}</span>}{stKinds[x.i] && stKinds[x.i].src === 'learn' && <span className="badge b-dim" style={{ marginInlineStart: 6 }}>تعلّم</span>}</td>
+                        <tr key={x.i}>{fullM.groups && <td><input type="checkbox" aria-label={'تحديد سطر الكشف ' + x.date} data-br-bank checked={brSel.bank.includes(x.key)} onChange={() => brPickT('bank', x.key)} /></td>}<td className="num" style={{ fontSize: 11.5 }}>{x.date}</td><td style={{ fontSize: 12 }}>{x.desc || '—'}{x.carried && <span className="badge b-amber" style={{ marginInlineStart: 6 }}>من شهر سابق</span>}{brChq(x)}{stKinds[x.i] && stKinds[x.i].kind && <span className="badge b-sky" style={{ marginInlineStart: 6 }}>{stKinds[x.i].kind}</span>}{stKinds[x.i] && stKinds[x.i].src === 'learn' && <span className="badge b-dim" style={{ marginInlineStart: 6 }}>تعلّم</span>}</td>
                           <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.amount < 0 ? 'var(--rose)' : 'var(--mint)' }}>{money(x.amount)}</td>
                           <td><select className="sel" style={{ minWidth: 170 }} value={fixAcc[x.i] || ''} onChange={e => setFixAcc(f => ({ ...f, [x.i]: e.target.value }))}>
                             <option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
@@ -4156,7 +4159,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   {fullM.bookUn.length > 0 && <>
                     <div className="lbl" style={{ marginTop: 10 }}>مقيّد في الدفاتر ولم يظهر في الكشف ({fullM.bookUn.length}) — شيكات معلّقة أو إيداعات في الطريق أو أخطاء</div>
                     <div className="tw"><table className="tb"><tbody>
-                      {fullM.bookUn.map(b => <tr key={b.id}>{fullM.groups && <td><input type="checkbox" aria-label={'تحديد القيد ' + b.date} data-br-book checked={brSel.book.includes(b.id)} onChange={() => brPickT('book', b.id)} /></td>}<td className="num" style={{ fontSize: 11.5 }}>{b.date}</td><td style={{ fontSize: 12 }}>{b.title}{b.carried && <span className="badge b-amber" style={{ marginInlineStart: 6 }}>من شهر سابق</span>}</td><td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(b.amount)}</td></tr>)}
+                      {fullM.bookUn.map(b => <tr key={b.id}>{fullM.groups && <td><input type="checkbox" aria-label={'تحديد القيد ' + b.date} data-br-book checked={brSel.book.includes(b.id)} onChange={() => brPickT('book', b.id)} /></td>}<td className="num" style={{ fontSize: 11.5 }}>{b.date}</td><td style={{ fontSize: 12 }}>{b.title}{b.carried && <span className="badge b-amber" style={{ marginInlineStart: 6 }}>من شهر سابق</span>}{brChq(b)}</td><td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(b.amount)}</td></tr>)}
                     </tbody></table></div></>}
                   {fullM.groups && (brSel.bank.length > 0 || brSel.book.length > 0) && (() => { const a = brSelSum('bank'), b = brSelSum('book'), ok = brSel.bank.length && brSel.book.length && Math.abs(a - b) < 0.01; return (
                     <div className="row" data-br-selbar style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, padding: 8, border: '1px solid var(--line)', borderRadius: 8 }}>
