@@ -4972,8 +4972,8 @@ const IS_COGS_RX = /مواد|مشتريات|بضاعة|خامات|طعام|لح�
 /* v56.136 — الدليل المتقدم (org.coaV2 = { on, meta: { <رمز>: { sub, off } } }، معطّل افتراضيًا): النوع الفرعي يحدد موضع الحساب في القوائم.
    مطفأ ⇒ لا a.sub ⇒ كل القوائم كما كانت. مفعّل بلا تبويب صريح ⇒ التبويب الافتراضي = المواضع القائمة نفسها (اختبار). */
 const COA_SUBS = {
-  cash: { ar: 'نقد وما في حكمه', kind: 'asset' }, recv: { ar: 'ذمم مدينة', kind: 'asset' }, stock: { ar: 'مخزون', kind: 'asset' }, ca: { ar: 'أصول متداولة أخرى', kind: 'asset' }, fa: { ar: 'أصول ثابتة', kind: 'asset' }, nca: { ar: 'أصول غير متداولة أخرى', kind: 'asset' },
-  ap: { ar: 'ذمم دائنة', kind: 'liab' }, loanS: { ar: 'قروض قصيرة الأجل', kind: 'liab' }, cl: { ar: 'خصوم متداولة أخرى', kind: 'liab' }, loanL: { ar: 'قروض طويلة الأجل', kind: 'liab' }, ncl: { ar: 'خصوم غير متداولة أخرى', kind: 'liab' },
+  cash: { ar: 'نقد وما في حكمه', kind: 'asset' }, recv: { ar: 'ذمم مدينة', kind: 'asset' }, stock: { ar: 'مخزون', kind: 'asset' }, ca: { ar: 'أصول متداولة أخرى', kind: 'asset' }, fa: { ar: 'أصول ثابتة', kind: 'asset' }, capInt: { ar: 'فوائد مرسملة ضمن أصل', kind: 'asset' }, nca: { ar: 'أصول غير متداولة أخرى', kind: 'asset' },
+  ap: { ar: 'ذمم دائنة', kind: 'liab' }, loanS: { ar: 'قروض قصيرة الأجل', kind: 'liab' }, intp: { ar: 'فوائد مستحقة الدفع', kind: 'liab' }, cl: { ar: 'خصوم متداولة أخرى', kind: 'liab' }, loanL: { ar: 'قروض طويلة الأجل', kind: 'liab' }, ncl: { ar: 'خصوم غير متداولة أخرى', kind: 'liab' },
   eq: { ar: 'حقوق الملكية', kind: 'equity' }, sales: { ar: 'إيرادات النشاط', kind: 'rev' }, revO: { ar: 'إيرادات أخرى', kind: 'rev' },
   cogs: { ar: 'تكلفة المبيعات', kind: 'exp' }, opex: { ar: 'مصروفات التشغيل', kind: 'exp' }, fin: { ar: 'تكاليف التمويل', kind: 'exp' }, expO: { ar: 'مصروفات أخرى', kind: 'exp' }, zakat: { ar: 'زكاة وضريبة دخل', kind: 'exp' } };
 const coaSubsOf = (kind) => Object.keys(COA_SUBS).filter(k => COA_SUBS[k].kind === kind);
@@ -4991,19 +4991,25 @@ function coaApply(org, accounts) {
   if (!coaV2On(org)) return; const meta = org.coaV2.meta || {};
   accounts.forEach(a => { const m = meta[a.code] || {}, s = COA_SUBS[m.sub]; a.sub = s && s.kind === a.kind ? m.sub : coaDefSub(a); if (a.sub === 'cash') a.cash = true; if (m.off && a.custom) a.off = true; });
 }
-const acctNc = (a) => a.kind === 'asset' ? (a.sub ? a.sub === 'fa' || a.sub === 'nca' : /^17/.test(a.code)) : a.kind === 'liab' ? (a.sub ? a.sub === 'loanL' || a.sub === 'ncl' : a.code === '2203') : false;
+const acctNc = (a) => a.kind === 'asset' ? (a.sub ? a.sub === 'fa' || a.sub === 'nca' || a.sub === 'capInt' : /^17/.test(a.code)) : a.kind === 'liab' ? (a.sub ? a.sub === 'loanL' || a.sub === 'ncl' : a.code === '2203') : false;
 const acctOther = (a) => a.kind === 'rev' ? (a.sub ? a.sub === 'revO' : /^42/.test(a.code)) : a.kind === 'exp' ? (a.sub ? ['fin', 'zakat', 'expO'].includes(a.sub) : /^58/.test(a.code)) : false;
 const acctLoan = (a) => !!a && (a.sub === 'loanS' || a.sub === 'loanL');
 /** أجزاء أثر القيد على النقد: { cls, amt, loan? } — المجموع = صافي أثر القيد دائمًا.
     أصل القرض تمويلي بقدر ما مرّ نقدًا منه (الجزء غير النقدي لا يدخل القائمة — القسم 7.18)، والباقي بالتصنيف القائم. */
-function cfParts(e, acc, isCash) {
+/* v56.138: pol = { cls, cap } من cfResolve (سياسة الفوائد) أو بلا ⇒ السلوك السابق. الفائدة تُفصل بقدر ما مرّ نقدًا منها بعد أصل القرض، فلا تُحسب مرتين. */
+function cfParts(e, acc, isCash, pol) {
   const r2 = (n) => Math.round(n * 100) / 100, non = e.lines.filter(l => !isCash(l.code));
   const delta = r2(e.lines.filter(l => isCash(l.code)).reduce((t, l) => t + l.debit - l.credit, 0));
-  const legacy = (ls) => ls.some(l => l.code === '1701' || l.code === '1791' || ['fa', 'nca'].includes((acc[l.code] || {}).sub)) ? 'inv' : ls.some(l => (acc[l.code] || {}).kind === 'equity') ? 'fin' : 'op';
+  const legacy = (ls) => ls.some(l => l.code === '1701' || l.code === '1791' || ['fa', 'nca', 'capInt'].includes((acc[l.code] || {}).sub)) ? 'inv' : ls.some(l => (acc[l.code] || {}).kind === 'equity') ? 'fin' : 'op';
   const ln = r2(non.filter(l => acctLoan(acc[l.code])).reduce((t, l) => t + l.credit - l.debit, 0));
-  if (!ln || ln * delta <= 0) return [{ cls: legacy(non), amt: delta }];
-  const fin = r2(Math.sign(delta) * Math.min(Math.abs(ln), Math.abs(delta))), rest = r2(delta - fin);
-  return [{ cls: 'fin', amt: fin, loan: true }, ...(Math.abs(rest) > 0.004 ? [{ cls: legacy(non.filter(l => !acctLoan(acc[l.code]))), amt: rest }] : [])];
+  const fin = !ln || ln * delta <= 0 ? 0 : r2(Math.sign(delta) * Math.min(Math.abs(ln), Math.abs(delta)));
+  let rest = r2(delta - fin), left = fin ? non.filter(l => !acctLoan(acc[l.code])) : non; const out = fin ? [{ cls: 'fin', amt: fin, loan: true }] : [];
+  if (pol) [['int', ['fin', 'intp'], pol.cls], ['cap', ['capInt'], pol.cap]].forEach(([k, subs, cls]) => {
+    const is = (l) => subs.includes((acc[l.code] || {}).sub), amt = r2(left.filter(is).reduce((t, l) => t + l.credit - l.debit, 0));
+    if (!amt || amt * rest <= 0 || (k === 'cap' && rest > 0)) return;   // بيع أصل مرسمل ليس فائدة
+    const x = r2(Math.sign(rest) * Math.min(Math.abs(amt), Math.abs(rest))); out.push({ cls, amt: x, int: k }); rest = r2(rest - x); left = left.filter(l => !is(l)); });
+  if (Math.abs(rest) > 0.004 || !out.length) out.push({ cls: legacy(left), amt: rest });
+  return out;
 }
 /** v56.137 — مطابقة الالتزامات الناتجة عن التمويل (IFRS for SMEs الطبعة الثالثة، القسم 7، من 1/1/2027): لكل حساب قرض
     افتتاحي + متحصلات نقدية − سداد نقدي + تغيرات غير نقدية = ختامي. تحتاج الدليل المتقدم (النوع الفرعي). */
@@ -5159,7 +5165,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.137';
+const APP_VER = 'v56.138';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

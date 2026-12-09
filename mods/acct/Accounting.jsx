@@ -25,6 +25,8 @@ import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
+import { CfPolicy, cfCompare } from './CfPolicy.jsx';
+import { cfPolicyOn, cfResolve, CF_STD, CF_CLS } from '../../cf-policy.js';   // v56.138 سياسة الفوائد المدفوعة (org.cfPolicy، معطّلة افتراضيًا)
 import { Zakat1445, ZakatNotice } from './Zakat1445.jsx';   // v56.137 لائحة 1445هـ (org.zakatV2.on، معطّلة افتراضيًا)
 import { CoaReview, CoaTree } from './CoaPlus.jsx';   // v56.136 الدليل المتقدم (org.coaV2.on، معطّل افتراضيًا)
 import { braAssignedCodes, coaUpsert, acctRefs } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
@@ -293,9 +295,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     return ({ 'إغلاق وردية': 'مقبوضات المبيعات', 'مصروف وردية': 'مدفوعات المصروفات التشغيلية', 'سداد مورد بالوردية': 'مدفوعات الموردين', 'سداد مورد': 'مدفوعات الموردين', 'سداد مركزي': 'مدفوعات الموردين', 'كشف الرواتب': 'مدفوعات الرواتب', 'تسوية تطبيقات': 'تحصيل مستحقات تطبيقات التوصيل', 'الخزينة الرئيسية': 'أوامر صرف من الخزينة', 'قيد يدوي': 'حركات نقدية يدوية' })[e.src] || 'حركات تشغيلية أخرى';
   };
   const cfPeriodEntries = A.entries.filter(e => inPeriod(e, from, to) && byBranch(e) && Math.abs(cashDelta(e)) > 0.004);
+  const cfPol = coaV2On(org) && cfPolicyOn(org) ? cfResolve(org.cfPolicy, to || today()) : undefined;
   const cfBuckets = { op: {}, inv: {}, fin: {} };
-  cfPeriodEntries.forEach(e => { (coaV2On(org) ? cfParts(e, accByCode, (c) => cashSet.has(c)) : [{ cls: cfClassOf(e), amt: cashDelta(e) }]).forEach(({ cls, amt, loan }) => {   // v56.136 (COA-03)
-    const lb = loan ? (amt >= 0 ? 'متحصّلات قروض' : 'سداد أصل القروض') : cfLabelOf(e, cls); cfBuckets[cls][lb] = Math.round(((cfBuckets[cls][lb] || 0) + amt) * 100) / 100; }); });
+  cfPeriodEntries.forEach(e => { (coaV2On(org) ? cfParts(e, accByCode, (c) => cashSet.has(c), cfPol) : [{ cls: cfClassOf(e), amt: cashDelta(e) }]).forEach(({ cls, amt, loan, int }) => {   // v56.136 (COA-03)
+    const lb = int ? (int === 'cap' ? 'فوائد مدفوعة مرسملة ضمن أصل' : 'فوائد وتكاليف تمويل مدفوعة') : loan ? (amt >= 0 ? 'متحصّلات قروض' : 'سداد أصل القروض') : cfLabelOf(e, cls); cfBuckets[cls][lb] = Math.round(((cfBuckets[cls][lb] || 0) + amt) * 100) / 100; }); });
   const cfRows = (cls) => Object.entries(cfBuckets[cls]).map(([label, amt]) => ({ label, amt })).sort((a, b) => b.amt - a.amt);
   const cfNet = (cls) => Math.round(sum(Object.values(cfBuckets[cls]), v => v) * 100) / 100;
   const cfOp = cfNet('op'), cfInv = cfNet('inv'), cfFin = cfNet('fin');
@@ -1139,8 +1142,13 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         <tr class="tot"><td>صافي التغيّر في النقد</td><td class="n">${cfChange < 0 ? '(' + money(-cfChange) + ')' : money(cfChange)}</td></tr>
         <tr class="tot"><td>النقد في نهاية الفترة (محسوب)</td><td class="n">${money(cfEndComputed)}</td></tr>
         <tr class="tot"><td>مطابقة رصيد النقد الدفتري ${cfOk ? '✓' : '(لا يطابق)'}</td><td class="n">${money(cfEndBook)}</td></tr>
-      </tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+      </tbody></table>${cfPol ? cfPrintNote() : ''}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
+  const cfPrintNote = () => {   // v56.138
+    const C = cfCompare(org, A, byBranch, from, to), n = (x) => x < 0 ? '(' + money(-x) + ')' : money(x);
+    const rows = C ? [['فوائد مدفوعة', 'paid'], ['صافي التشغيلية', 'op'], ['صافي الاستثمارية', 'inv'], ['صافي التمويلية', 'fin'], ['صافي التغير', 'net']].map(([l, k]) => `<tr><td>${_xe(l)}</td><td class="n">${_xe(n(C.now[k]))}</td><td class="n">${_xe(n(C.rest[k]))}</td></tr>`).join('') : '';
+    const tbl = C ? `<table><tbody><tr class="sec"><td>أرقام المقارنة</td><td class="n">${_xe(from)} — ${_xe(to)}</td><td class="n">${_xe(C.pr.from)} — ${_xe(C.pr.to)}${C.changed ? ' (معاد عرضها)' : ''}</td></tr>${rows}</tbody></table>` : '';
+    return `<p>الفوائد المدفوعة: ${_xe(CF_CLS[cfPol.cls])} — ${_xe(CF_STD[cfPol.std])}. ${_xe(cfPol.why)}.</p>${tbl}`; };
 
   // ===== v10.5: طباعة الموازنة والانحرافات A4 =====
   const printBudget = () => {
@@ -2292,6 +2300,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           </div>
         );
       })()}
+
+      {view === 'cf' && <CfPolicy org={org} A={A} me={me} commitOrg={commitOrg} say={say} byBranch={byBranch} from={from} to={to} />}
 
       {view === 'fcast' && (() => {
         const f = fcastData();

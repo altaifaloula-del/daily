@@ -3490,6 +3490,27 @@ test('v56.137 الزكاة 1445هـ: تنبيه على الحاسبة القدي
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.138 سياسة الفوائد: اعتماد تشغيلية، ثم المعايير الكاملة 2027 تمويلية إلزامًا مع إعادة عرض المقارنة وسجل التدقيق، وليست للمحاسب', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1500 } }, 'live/Accounting/admin/cf');
+  assert.match(await p.locator('[data-cfpolicy]').innerText(), /يحتاج الدليل المتقدم/);
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, customAccounts: [...(g.customAccounts || []), { code: '5611', name: 'فوائد قرض', kind: 'exp' }], coaV2: { on: true, meta: { 5611: { sub: 'fin' } } } }));
+    const L = (n) => [{ code: '5611', debit: n, credit: 0 }, { code: '1201', debit: 0, credit: n }]; window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'i26', date: '2026-05-01', title: 'فائدة', status: 'posted', lines: L(321) }, { id: 'i27', date: '2027-05-01', title: 'فائدة', status: 'posted', lines: L(654) }] })); });
+  await p.waitForTimeout(300); await p.click('button:has-text("اعتماد سياسة")');
+  await p.fill('[aria-label="تسري من"]', '2026-01-01'); await p.click('button:has-text("حفظ السياسة")'); await p.waitForTimeout(200); assert.match(await say(p), /اكتب سبب/); assert.equal(await p.evaluate(() => window.curOrg.cfPolicy), undefined);
+  await p.fill('[aria-label="سبب السياسة"]', 'قرار المالك بالإبقاء على التشغيلي'); await p.click('button:has-text("حفظ السياسة")'); await p.waitForTimeout(400); assert.match(await say(p), /حُفظت السياسة/);
+  await p.locator('input[type="date"]:visible').nth(0).fill('2027-01-01'); await p.locator('input[type="date"]:visible').nth(1).fill('2027-12-31'); await p.waitForTimeout(300);
+  assert.match(await p.locator('[data-cfpolicy]').innerText(), /تشغيلية/); assert.equal(await p.locator('[data-cfcompare] th').count(), 3);
+  await p.click('button:has-text("تغيير السياسة")'); await p.selectOption('[aria-label="الإطار المحاسبي"]', 'full'); await p.fill('[aria-label="تسري من"]', '2027-01-01');
+  assert.equal(await p.locator('[aria-label="التصنيف"]').isDisabled(), true); assert.equal(await p.locator('[aria-label="التصنيف"]').inputValue(), 'fin');
+  await p.fill('[aria-label="سبب السياسة"]', 'الانتقال إلى المعايير الكاملة'); await p.click('button:has-text("حفظ السياسة")'); await p.waitForTimeout(400);
+  const t = (await p.locator('[data-cfcompare] tr:has-text("صافي التمويلية") td').allInnerTexts()); assert.equal(await p.locator('[data-cfcompare] th').count(), 5); assert.match(t[4], /321/);
+  assert.match(await p.locator('table.is-tb').innerText(), /الأنشطة التمويلية[\s\S]*فوائد وتكاليف تمويل مدفوعة[\s\S]*654/);
+  if (process.env.SHOT138) await p.locator('[data-cfpolicy]').screenshot({ path: process.env.SHOT138 });
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'accounting_policy'); assert.match(lg.details, /تشغيلية ← .*تمويلية · من 2027-01-01 · السبب: الانتقال/);
+  assert.equal(await p.evaluate(() => window.curOrg.cfPolicy.versions.length), 2); await p.evaluate(() => window.as('acc')); await p.waitForTimeout(400); assert.equal(await p.locator('button:has-text("تغيير السياسة")').count(), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
