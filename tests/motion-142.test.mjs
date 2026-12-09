@@ -9,9 +9,9 @@ const blk = css.slice(i, css.lastIndexOf('`;'));
 const clean = blk.replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('كل قاعدة تأثير تحت .mz-motion (أو @keyframes/@media)، فمُطفأ ⇒ لا أثر حرفيًا', () => {
-  const sel = [...clean.matchAll(/(?:^|\})\s*([^{}@]+)\{/g)].map(m => m[1].trim()).filter(Boolean);
+  const sel = [...clean.matchAll(/(?:^|[}{])\s*([^{}@;]+)\{/g)].map(m => m[1].trim()).filter(Boolean);
   assert.ok(sel.length > 10);
-  for (const group of sel) for (const one of group.split(',')) { const x = one.trim(); if (/^(from|to|\d+%)$/.test(x)) continue; assert.ok(x.startsWith('.mz-motion'), 'خارج النطاق: ' + x); }
+  for (const group of sel) for (const one of group.split(',')) { const x = one.trim(); if (/^(from|to|\d+%)$/.test(x)) continue; assert.ok(x.startsWith('.mz-motion') || x.startsWith(':where(.mz-motion)'), 'خارج النطاق: ' + x); }
 });
 
 test('الحركة بـ transform/opacity فقط داخل @keyframes (لا width/height/top/left/margin)', () => {
@@ -21,19 +21,19 @@ test('الحركة بـ transform/opacity فقط داخل @keyframes (لا width
 });
 
 test('المدد ≤ 250ms وبلا ارتداد (cubic-bezier برأس > 1) ولا تكرار لانهائي', () => {
-  const durs = [...clean.matchAll(/(?:--mo-(?:fast|base|slow):|animation-delay:)\s*(\.?\d*\.?\d+)(ms|s)/g)].map(m => (m[2] === 's' ? +m[1] * 1000 : +m[1]));
+  const durs = [...clean.matchAll(/(?:--mo-(?:fast|base|slow):|animation-delay:|transition:[^;}]*?|animation:\s*\w+\s+)\s*(\.?\d*\.?\d+)(ms|s)\b/g)].map(m => (m[2] === 's' ? +m[1] * 1000 : +m[1]));
   assert.ok(durs.length >= 3); for (const d of durs) assert.ok(d <= 250, 'مدة > 250ms: ' + d);
   assert.doesNotMatch(clean, /infinite/); assert.doesNotMatch(clean, /cubic-bezier\([^)]*,\s*(?:1\.\d|[2-9])/);
 });
 
 test('تقليل الحركة والطباعة يوقفان كل ما أُضيف، ولا ألوان hex جديدة', () => {
   assert.match(blk, /@media \(prefers-reduced-motion: reduce\)\{[\s\S]*animation:none[\s\S]*\}/);
-  const rm = blk.slice(blk.indexOf('@media (prefers-reduced-motion')); assert.match(rm, /\.mz-motion \.mask>\.modal/); assert.match(rm, /nth-child\(-n\+10\)/); assert.match(rm, /\.mz-motion \.nav-i::after\{transition:none\}/);
+  const rm = blk.slice(blk.indexOf('@media (prefers-reduced-motion')); assert.match(rm, /:where\(\.mz-motion\) \.mask>\.modal/); assert.match(rm, /\.tb\.mo-rows tbody tr:nth-child\(-n\+10\)/); assert.match(rm, /:active/); assert.match(rm, /svg/); assert.match(rm, /\.mz-motion \.nav-i::after\{transition:none\}/);
   assert.match(blk, /@media print\{[^}]*animation:none!important/);
   assert.doesNotMatch(clean, /#[0-9a-fA-F]{3,8}\b/);
 });
 
 test('لا حركة تمس نقطة البيع ولا صفوف الجداول بعد الأولى عشرة (أداء الجداول الكبيرة)', () => {
   assert.doesNotMatch(clean, /\.pos|\.kds|\.rcpt/i);
-  assert.match(clean, /\.tb tbody tr:nth-child\(-n\+10\)/); assert.doesNotMatch(clean.replace(/@media print\{[^}]*\}[^}]*\}/, ''), /\.tb tbody tr\{/);
+  assert.match(clean, /\.tb\.mo-rows tbody tr:nth-child\(-n\+10\)/); assert.doesNotMatch(clean.replace(/@media print\{[^}]*\}[^}]*\}/, ''), /\.tb(?!\.mo-rows) tbody tr/); assert.doesNotMatch(clean, /animation[^;}]*\bboth\b/, 'fill-mode both يترك سياق تكديس');
 });

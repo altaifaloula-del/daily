@@ -2604,23 +2604,23 @@ button.btn[data-mtl-sw]:active::before{transition:none}
 /* الحقول: الإطار يتحول بنعومة عند التركيز */
 .mz-motion .inp,.mz-motion .sel{transition:border-color var(--mo-fast) var(--mo-ease),box-shadow var(--mo-fast) var(--mo-ease)}
 /* النوافذ المنبثقة: دخول هادئ (لا حركة عند الإغلاق) */
-.mz-motion .mask>.modal{animation:moPop var(--mo-base) var(--mo-ease) both}
-/* الجداول: أول عشرة صفوف تدخل متدرجة 18ms (لا مساس بالباقي فلا أثر على الجداول الكبيرة) */
-.mz-motion .tb tbody tr:nth-child(-n+10){animation:moRowIn var(--mo-slow) var(--mo-ease) both}
-.mz-motion .tb tbody tr:nth-child(2){animation-delay:18ms}
-.mz-motion .tb tbody tr:nth-child(3){animation-delay:36ms}
-.mz-motion .tb tbody tr:nth-child(4){animation-delay:54ms}
-.mz-motion .tb tbody tr:nth-child(5){animation-delay:72ms}
-.mz-motion .tb tbody tr:nth-child(6){animation-delay:90ms}
-.mz-motion .tb tbody tr:nth-child(7){animation-delay:108ms}
-.mz-motion .tb tbody tr:nth-child(8){animation-delay:126ms}
-.mz-motion .tb tbody tr:nth-child(9){animation-delay:144ms}
-.mz-motion .tb tbody tr:nth-child(10){animation-delay:162ms}
+:where(.mz-motion) .mask>.modal{animation:moPop var(--mo-base) var(--mo-ease) backwards}   /* خصوصية أدنى عمدًا: ثيم restpro يحتفظ بحركته rpModalIn */
+/* الجداول (اختياري بصنف .mo-rows على الجدول): أول عشرة صفوف تدخل متدرجة 18ms. ليست افتراضية لأن إعادة الفرز/البحث/الترقيم تعيد تشغيلها فتُحدث وميضًا (مراجعة التصميم المستقلة) */
+.mz-motion .tb.mo-rows tbody tr:nth-child(-n+10){animation:moRowIn var(--mo-slow) var(--mo-ease) backwards}
+.mz-motion .tb.mo-rows tbody tr:nth-child(2){animation-delay:18ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(3){animation-delay:36ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(4){animation-delay:54ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(5){animation-delay:72ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(6){animation-delay:90ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(7){animation-delay:108ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(8){animation-delay:126ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(9){animation-delay:144ms}
+.mz-motion .tb.mo-rows tbody tr:nth-child(10){animation-delay:162ms}
 @media (prefers-reduced-motion: reduce){
   .mz-motion .mtl-pill:active,.mz-motion .step:active,.mz-motion .icontile:active,.mz-motion .nav-i:active,.mz-motion .nav-i:hover svg,.mz-motion .icontile:hover svg{transform:none}
   .mz-motion .nav-i::after{transition:none}
-  .mz-motion .mask>.modal,.mz-motion .tb tbody tr:nth-child(-n+10){animation:none}
+  :where(.mz-motion) .mask>.modal,.mz-motion .tb.mo-rows tbody tr:nth-child(-n+10){animation:none}
 }
-@media print{.mz-motion .mask>.modal,.mz-motion .tb tbody tr{animation:none!important}.mz-motion .nav-i::after{display:none}}
+@media print{:where(.mz-motion) .mask>.modal,.mz-motion .tb.mo-rows tbody tr{animation:none!important}.mz-motion .nav-i::after{display:none}}
 
 `;
