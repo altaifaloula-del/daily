@@ -11,3 +11,14 @@
 | ERPNext | [التجميد بعد فحص الإعدادات](https://docs.frappe.io/erpnext/freeze-account) | فحص الارتباطات |
 
 لم تُدرس بعد: Oracle Fusion، Xero، Zoho Books، Sage Intacct، دفترة، رواء.
+
+# المقارنة — القيود اليومية (2026-12-09)
+
+| النظام | الممارسة الموثقة | ما نأخذه |
+|---|---|---|
+| Odoo 19 | [بصمة متسلسلة للقيود المرحّلة](https://www.odoo.com/documentation/19.0/applications/finance/accounting/reporting/data_inalterability.html) | كشف أي تعديل لاحق (JE-07) |
+| Dynamics 365 | [لا حذف للمرحّل، واعتماد بحدود مبالغ، وإدخال من Excel](https://learn.microsoft.com/en-us/dynamics365/finance/general-ledger/general-journal-processing) | الاستيراد (JE-12)؛ الاعتماد بحدود موجود عندنا |
+| Dynamics 365 | [تسلسل مستمر بلا فجوات](https://learn.microsoft.com/en-us/training/modules/configure-ledgers-journals-dyn365-finance/implement-voucher) | رقم ثابت (JE-03) |
+| SAP S/4HANA | [سبب العكس شرط](https://userapps.support.sap.com/sap/support/knowledge/en/3244985) | JE-09 |
+
+**النظام السعودي:** [نظام الدفاتر التجارية](https://nezams.com/%D9%86%D8%B8%D8%A7%D9%85-%D8%A7%D9%84%D8%AF%D9%81%D8%A7%D8%AA%D8%B1-%D8%A7%D9%84%D8%AA%D8%AC%D8%A7%D8%B1%D9%8A%D8%A9/) (م1، م6، م8): دفتر يومية منتظم بالعربية، ومستندات تتيح مراجعة القيود، وحفظ عشر سنوات. نص لائحته (قواعد الحاسب الآلي) تعذّر فتحه. نظام جديد للمعاملات التجارية وافق عليه مجلس الوزراء 27/10/2026 ويُنقل أنه سيحل محله؛ لم يُتحقق من نصه.
