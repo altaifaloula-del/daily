@@ -1477,7 +1477,7 @@ function stmtGroups(lines) {
     g.n++; g.total = Math.round((g.total + x.amount) * 100) / 100; g.idx.push(x.i); });
   return Object.values(m).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
 }
-/* v56.135 — ضوابط التجهيز الجماعي من كشف البنك (قرار المالك «حسب الترتيب» + توصية المراقب المالي). كلها **مُطفأة افتراضيًا**: بلا إعداد يبقى السلوك v56.133 حرفيًا (قرار v49.0: المالك يرحّل مباشرة).
+/* v56.141 — ضوابط التجهيز الجماعي من كشف البنك (قرار المالك «حسب الترتيب» + توصية المراقب المالي). كلها **مُطفأة افتراضيًا**: بلا إعداد يبقى السلوك v56.133 حرفيًا (قرار v49.0: المالك يرحّل مباشرة).
    org.stmtBatchCfg = { pendingAlways, maxAmount, maxCount, learnIndependent } — التعديل للمالك فقط ويُسجَّل في سجل التدقيق. */
 function stmtBatchCfg(org) {
   const c = (org && org.stmtBatchCfg) || {}; const num = (v) => { const n = Math.round((Number(v) || 0) * 100) / 100; return n > 0 && Number.isFinite(n) ? n : 0; };
@@ -1507,7 +1507,7 @@ function stmtLearn(journalManual, bank, minN = 3, minDays = 2, independentOnly =
   const m = {};
   const reversed = new Set((journalManual || []).filter(x => x && x.reverses).map(x => x.reverses));   // الأصل المعكوس لا يُتعلَّم منه
   (journalManual || []).forEach(j => { if (!j || j.src !== 'bank-stmt' || !jeLive(j) || j.reverses || reversed.has(j.id) || j.reversedBy || !Array.isArray(j.lines)) return;   // المرحَّل غير المعكوس فقط (لا pending ولا rejected)
-    if (independentOnly && !(j.approvedBy && j.by && j.approvedBy !== j.by)) return;   // v56.135 (اختياري): لا يُتعلَّم من قيد رحّله منشئه بنفسه
+    if (independentOnly && !(j.approvedBy && j.by && j.approvedBy !== j.by)) return;   // v56.141 (اختياري): لا يُتعلَّم من قيد رحّله منشئه بنفسه
     const bl = j.lines.find(l => l.code === bank), ol = j.lines.find(l => l.code !== bank); if (!bl || !ol) return;
     const desc = String(j.title || '').replace(/^من كشف [^:]*:\s*/, ''); if (!desc || desc === 'إيداع' || desc === 'سحب') return;
     const k = (bl.debit > 0 ? 'in' : 'out') + '|' + stmtDescKey(desc); const e = m[k] || (m[k] = { n: 0, accs: {}, days: {} }); e.n++; e.accs[ol.code] = (e.accs[ol.code] || 0) + 1; e.days[String(j.createdAt || j.date || '').slice(0, 10)] = 1; });
@@ -5108,7 +5108,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.135';
+const APP_VER = 'v56.141';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6263,7 +6263,7 @@ function PlatformApp() {
       } }
     if (!C.recurring) return;
     const k = 'mq:recur:' + td; try { if (sessionStorage.getItem(k)) return; } catch { }
-    if (!recurDue(ops.jeRecurring, td).length) return;
+    if (!recurDue(ops.jeRecurring, td).length || !recurApply(ops, me, orgNow.current, td).recs.length) return;
     try { sessionStorage.setItem(k, '1'); } catch { }
     let n = 0; const direct = jeOwner(me);
     commit(d => { const r = recurApply(d, me, orgNow.current, td); n = r.recs.length; return r.next; },
@@ -10088,20 +10088,22 @@ function revApply(d, me, org, td, linesOf) {
 function recurApply(d, me, org, td) {
   const due = recurDue(d.jeRecurring, td); if (!due.length) return { next: d, recs: [] };
   const direct = jeOwner(me), have = new Set((d.journalManual || []).map(x => x.id)), recs = [], upd = {};
-  due.forEach(({ t, dates, next }) => { dates.forEach(dt => { if (periodLocked(org, dt)) return; const id = 'jmr_' + t.id + '_' + dt; if (have.has(id)) return;
+  due.forEach(({ t, dates, next }) => { const late = []; dates.forEach(dt => { const id = 'jmr_' + t.id + '_' + dt; if (have.has(id)) return; if (periodLocked(org, dt)) { late.push(dt); return; }
       recs.push({ id, date: dt, title: t.title + ' — ' + dt.slice(0, 7), opening: false,
         // v56.130 (فصل المهام): منشئ القيد الدوري = صاحب القالب لا أول من يفتح المنصة ذلك اليوم — فلا يعتمد صاحب القالب قيده. القوالب القديمة بلا by ⇒ السلوك السابق
         by: t.by || (me && me.name) || '', byId: t.by ? (t.byId || '') : ((me && me.id) || ''), ...(t.by && me && me.name !== t.by ? { runBy: me.name } : {}), createdAt: nowISO(), recurId: t.id,
         status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO() } : {}),
         ...(t.branchId ? { branchId: t.branchId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), lines: (t.lines || []).map(l => ({ ...l })) }); });
-    upd[t.id] = next; });
-  return { recs, next: { ...d, journalManual: [...recs, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, next: upd[t.id], lastRun: td } : t) } };
+    upd[t.id] = { next, ...(late.length || t.missed ? { missed: late } : {}) }; });
+  if (!recs.length) return { next: d, recs };   // كل المستحق مقفل: لا يتقدم الموعد
+  return { recs, next: { ...d, journalManual: [...recs, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, ...upd[t.id], lastRun: td } : t) } };
 }
 function recurDue(tpls, td) {
   td = td || today(); const out = [];
   (tpls || []).filter(t => t.active !== false && t.next).forEach(t => { const ds = []; let n = t.next;
     while (n && n <= td && (!t.end || n <= t.end) && ds.length < 24) { ds.push(n); n = recurNext(n, t.every, t.day); }
-    if (ds.length) out.push({ t, dates: ds, next: n }); });
+    const all = [...new Set([...(t.missed || []), ...ds])].sort();   // v56.140 (JE-02): المؤجل لقفل فترته يبقى مستحقًا
+    if (all.length) out.push({ t, dates: all, next: n }); });
   return out;
 }
 

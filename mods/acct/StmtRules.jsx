@@ -14,7 +14,7 @@ export function StmtRules({ org, accs, commitOrg, say, isOwner, journal }) {
     const ok = await save(l => [...l, r], 'أضاف قاعدة اقتراح لسطر الكشف', r.text + ' ← ' + r.acc); if (ok) { setF({ text: '', dir: 'any', acc: '', kind: '' }); say('أُضيفت القاعدة ✓'); } };
   const del = (r) => save(l => l.filter(x => x.id !== r.id), 'حذف قاعدة اقتراح لسطر الكشف', r.text);
   const mv = (i, d) => { const j = i + d; if (j < 0 || j >= rules.length) return; save(l => { const a = l.slice(); [a[i], a[j]] = [a[j], a[i]]; return a; }, 'أعاد ترتيب قواعد اقتراح الكشف', ''); };
-  // v56.135 — ضوابط التجهيز الجماعي (مُطفأة افتراضيًا؛ للمالك فقط؛ مسجَّلة في سجل التدقيق)
+  // v56.141 — ضوابط التجهيز الجماعي (مُطفأة افتراضيًا؛ للمالك فقط؛ مسجَّلة في سجل التدقيق)
   const saveBc = (patch, title) => commitOrg(o => ({ ...o, stmtBatchCfg: { ...stmtBatchCfg(o), ...patch } }), { actionType: 'settings', targetType: 'system_settings', targetId: 'stmtBatchCfg', need: 'post', title, details: JSON.stringify(patch) });
   const saveLimits = async () => { const ma = Number(bf.maxAmount) || 0, mc = Math.floor(Number(bf.maxCount) || 0); if (ma < 0 || mc < 0) return say('الحدّان رقمان موجبان أو فارغان', 'no');
     const ok = await saveBc({ maxAmount: ma, maxCount: mc }, 'عدّل حدود التجهيز الجماعي لقيود الكشف'); if (ok) say('حُفظت الحدود ✓'); };

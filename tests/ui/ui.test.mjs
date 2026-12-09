@@ -421,7 +421,7 @@ test('v56.133 كشف البنك: «مقبوضات/مدفوعات» تُعرَّ�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.135 ضوابط التجهيز الجماعي: مُطفأة ⇒ مرحَّل مباشرة للمالك؛ «معلّقة دائمًا» أو فوق حد المبلغ ⇒ pending؛ والتقرير يُصدَّر Excel', async () => {
+test('v56.141 ضوابط التجهيز الجماعي: مُطفأة ⇒ مرحَّل مباشرة للمالك؛ «معلّقة دائمًا» أو فوق حد المبلغ ⇒ pending؛ والتقرير يُصدَّر Excel', async () => {
   const csv = ['Date,Description,Debit,Credit', '2026-10-03,رسوم شهرية 11011,5.00,', '2026-10-04,رسوم شهرية 12012,6.00,', '2026-10-05,رسوم شهرية 13013,7.00,'].join('\n');
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1500 } }, 'live/Accounting/admin/bank');
   p.on('dialog', d => d.accept().catch(() => {}));
@@ -3465,6 +3465,15 @@ test('فحص A-3 دليل الحسابات: تغيير نوع حساب له حر
   await edit('1277'); await form.locator('input.inp:not(.n)').fill('بنك تجريبي — جارٍ'); await form.locator('button:has-text("حفظ التعديل")').click(); await p.waitForTimeout(400);
   assert.equal(await say(p), 'حُفظ الحساب ✓'); assert.equal(await formN(), 0);
   assert.deepEqual(await p.evaluate(() => window.curOrg.customAccounts.find(a => a.code === '1277')), { code: '1277', name: 'بنك تجريبي — جارٍ', kind: 'asset', cash: true, mizanBatch: 'mz1' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.140 JE-01: سطر بمبلغ بلا حساب يعطّل التسجيل ويُسمّى، وبحسابه يُحفظ متوازنًا', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/jr');
+  await p.click('button:has-text("قيد يدوي / افتتاحي")'); await p.waitForTimeout(300); while (await p.locator('.jm-acc').count() < 3) await p.click('button:has-text("سطر إضافي")');
+  await p.locator('.jm-acc').nth(0).selectOption('5199'); await p.locator('.jm-d').nth(0).fill('100'); await p.locator('.jm-acc').nth(1).selectOption('1201'); await p.locator('.jm-c').nth(1).fill('60'); await p.locator('.jm-c').nth(2).fill('40');
+  const b = p.locator('button:has-text("تسجيل القيد")'); assert.equal(await b.isDisabled(), true); assert.match(await p.innerText('body'), /السطر 3: مبلغ بلا حساب/);
+  await p.locator('.jm-acc').nth(2).selectOption('1101'); assert.equal(await b.isDisabled(), false); await b.click(); await p.waitForTimeout(400); assert.match(await say(p), /سُجّل القيد/);
   assert.deepEqual(errs, []); await ctx.close();
 });
 

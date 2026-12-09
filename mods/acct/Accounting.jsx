@@ -20,6 +20,7 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
+import { jeLinesErr } from '../../je-core.js';
 import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
 import { stmtSuggest, stmtGroups, stmtLearn, stmtBatchCfg, stmtBatchPlan } from '../../App.jsx';   // v56.127
@@ -865,7 +866,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const all = fullM.bankUn.filter(y => g.idx.includes(y.i));
     const keys = stmtLinkOn(org) ? stmtKeys(stLines(), brAcc) : {};
     const ok1 = all.filter(y => !periodLocked(org, y.date) && !(keys[y.i] && stmtLinked(ops.journalManual, keys[y.i])) && !y.linked);
-    const bcfg = stmtBatchCfg(org), plan = stmtBatchPlan(bcfg, jeOwner(me), GRP_MAX, ok1.map(y => y.amount));   // v56.135: سقف العدد لغير المالك + تجهيز معلّق قسرًا (دائمًا/فوق حد المبلغ) — مُطفأة افتراضيًا
+    const bcfg = stmtBatchCfg(org), plan = stmtBatchPlan(bcfg, jeOwner(me), GRP_MAX, ok1.map(y => y.amount));   // v56.141: سقف العدد لغير المالك + تجهيز معلّق قسرًا (دائمًا/فوق حد المبلغ) — مُطفأة افتراضيًا
     const use = ok1.slice(0, plan.n), skipped = all.length - use.length;
     if (!use.length) return say('لا أسطر صالحة للتجهيز في هذه المجموعة (فترة مقفلة أو لها قيد قائم)', 'no');
     const tot = Math.round(use.reduce((t, y) => t + y.amount, 0) * 100) / 100;
@@ -1228,9 +1229,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const jmUp = (i, k, v) => setJm(m => ({ ...m, lines: m.lines.map((l, x) => x === i ? { ...l, [k]: v } : l) }));
   const jmD = jm ? sum(jm.lines, l => Number(l.debit) || 0) : 0;
   const jmC = jm ? sum(jm.lines, l => Number(l.credit) || 0) : 0;
-  const jmOk = jm && jmD > 0 && Math.abs(jmD - jmC) < 0.005 &&
-    jm.lines.every(l => !((Number(l.debit) || 0) && (Number(l.credit) || 0))) &&
-    jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0).length >= 2;
+  const jmErr = jm ? jeLinesErr(jm.lines) : '';   // v56.140 (JE-01): الفحص على ما سيُحفظ فعلًا — سطر بمبلغ بلا حساب يُرفض
+  const jmOk = !!jm && !jmErr;
   // v47.8 — نسخة مطابقة من قيد يدوي (تاريخ اليوم، تُراجع ثم تُحفظ كقيد جديد)
   // v56.98 (§5.5، §11.1): النسخ والتعديل من القيد الفعّال (jeEffLines) فيحملان بيان السطر ومركزه — والقديم بلا الحقلين كما كان
   const jmLn = (l) => ({ code: l.code, debit: l.debit ? String(l.debit) : '', credit: l.credit ? String(l.credit) : '', projectId: l.projectId || '', deptId: l.deptId || '', ...(l.memo ? { memo: l.memo } : {}), ...(l.branchId ? { branchId: String(l.branchId) } : {}) });
@@ -1297,7 +1297,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
     { const me0 = today().slice(0, 7); if (sodOn(org, 'jeFuture') && String(jm.date || today()).slice(0, 7) > me0) return say('تاريخ القيد بعد نهاية الشهر الحالي — الضابط مفعّل من صيانة النظام', 'no'); }   // v56.130 (قرار المالك)
     if (jm.recur && jm.recurEnd && jm.recurEnd < (jm.date || today())) return say('تاريخ انتهاء التكرار قبل تاريخ القيد', 'no');
-    if (!jmOk) return say('القيد غير مكتمل — اختر الحسابات وتأكد أن مجموع المدين يساوي الدائن', 'no');
+    if (!jmOk) return say(/^السطر/.test(jmErr) ? jmErr : 'القيد غير مكتمل — اختر الحسابات وتأكد أن مجموع المدين يساوي الدائن', 'no');
     { const bad = jmCcBad(jm); if (bad) return say('مركز تكلفة السطر ' + bad + ' غير معرّف — اختر فرعًا أو المركز الرئيسي', 'no'); }   // v56.98 (§5.1): لا يُحفظ مركز غير معرّف من النموذج
     { const ww = whtSettleWarn(org, { lines: (jm.lines || []).map(l => ({ code: l.code, debit: Number(l.debit) || 0 })) }); if (ww && !window.confirm(ww + '\n\nمتابعة حفظ القيد؟')) return; }   // v56.51 (2-ج) تحذير لا منع
     const direct = jeOwner(me);   // v47.1: قيد المالك يُرحَّل مباشرة، وغيره ينتظر اعتماد المحاسب أو المالك
@@ -4165,7 +4165,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <table className="tb" data-rectable><thead><tr><th>القيد</th><th>الدورية</th><th>القادم</th><th>حتى</th><th style={{ textAlign: 'end' }}>المبلغ</th><th /></tr></thead>
             <tbody>{recurs.map(t => <tr key={t.id} style={{ opacity: t.active === false ? .55 : 1 }}>
               <td>{t.title}{t.active === false && <span className="badge b-dim" style={{ marginInlineStart: 6 }}>موقوف</span>}</td><td>{RECUR_AR[t.every] || t.every}</td>
-              <td className="num">{t.next}</td><td className="num">{t.end || '—'}</td><td className="num" style={{ textAlign: 'end' }}>{money(sum(t.lines || [], l => l.debit || 0))}</td>
+              <td className="num">{t.next}{(t.missed || []).length > 0 && <div data-recmissed style={{ color: 'var(--amber)', fontSize: 12 }}>فترات مقفلة لم يُنشأ قيدها: {t.missed.join('، ')}{canPost && <button className="btn sm gh" onClick={() => { if (window.confirm('تجاهل القيود المؤجلة ' + t.missed.join('، ') + '؟ لن تُنشأ.')) setRecur(t, { missed: [] }); }}>تجاهل</button>}</div>}</td><td className="num">{t.end || '—'}</td><td className="num" style={{ textAlign: 'end' }}>{money(sum(t.lines || [], l => l.debit || 0))}</td>
               <td style={{ whiteSpace: 'nowrap' }}>{canPost && <><button className="btn sm gh" onClick={() => setRecur(t, { active: t.active === false })}>{t.active === false ? 'استئناف' : 'إيقاف'}</button>
                 <button className="btn sm gh" onClick={() => { setRecMng(false); copyJm(t); }}>⧉ نسخ</button>
                 <button className="btn sm gh" style={{ color: 'var(--rose)' }} onClick={() => { if (window.confirm('حذف القالب الدوري «' + t.title + '»؟ القيود المنشأة منه تبقى.')) setRecur(t, null); }}>حذف</button></>}</td></tr>)}</tbody></table>
@@ -4255,7 +4255,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <div className="row" style={{ gap: 10, fontSize: 12.5 }}>
               <span>مدين: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmD)}</b></span>
               <span>دائن: <b className="num" style={{ color: 'var(--brass-t)' }}>{money(jmC)}</b></span>
-              <span className={'badge ' + (jmOk ? 'b-mint' : 'b-rose')}>{jmOk ? 'متوازن ✓' : Math.abs(jmD - jmC) < 0.005 ? 'أكمل البيانات' : 'فرق ' + money(Math.abs(jmD - jmC))}</span>
+              <span className={'badge ' + (jmOk ? 'b-mint' : 'b-rose')}>{jmOk ? 'متوازن ✓' : jmErr}</span>
             </div>
           </div>
         </Modal>
