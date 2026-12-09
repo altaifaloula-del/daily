@@ -3615,6 +3615,16 @@ test('v56.146 الميزان: فرع السطر كدفتر الأستاذ مع �
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.147 الميزان الموسّع: معطّل افتراضيًا، وستة أعمدة متوازنة، ومجموعات، ومقارنة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Accounting/admin/tb');
+  assert.equal(await p.locator('[data-tbplus]').count(), 0); const d = p.locator('input[type="date"]:visible'); await d.nth(0).fill('2026-01-01'); await d.nth(1).fill('2026-12-31'); await p.waitForTimeout(300);
+  await p.check('[aria-label="العرض الموسّع"]'); await p.waitForTimeout(300); assert.match(await p.locator('[data-tbplus-ok]').innerText(), /متوازنة/);
+  await p.check('[aria-label="مجاميع المجموعات"]'); await p.check('[aria-label="مقارنة بالسنة السابقة"]'); await p.waitForTimeout(300);
+  const t = await p.locator('[data-tbplus]').innerText(); assert.match(t, /مجموع أصول|مجموع الأصول|مجموع/); assert.match(t, /2025 صافي/);
+  if (process.env.SHOT147) await p.locator('[data-tbplus]').screenshot({ path: process.env.SHOT147 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

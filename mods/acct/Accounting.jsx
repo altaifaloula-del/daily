@@ -3,7 +3,7 @@ import { distributeJournal } from './period-distribution.mjs';
 import { PeriodDistribution } from './PeriodDistribution.jsx';
 import journalWorkspaceStyle from '../../brand/enterprise-journal.css?inline';
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { isEn, TX } from '../../i18n';
 import { EInvoiceOnboard } from './EInvoiceOnboard.jsx';
 import { RotateCcw, Scale, FileBarChart, ChevronDown, Printer, Settings, Receipt, BarChart3, Lock, Landmark, FileText, TrendingUp, ArrowLeftRight, Store, Users, QrCode, Building2, Truck, ClipboardCheck, ShieldCheck, CalendarDays, Download, Upload, Plus, Grid3x3, Check, Trash2, RefreshCw, Wallet, TrendingDown, AlertTriangle, ChevronRight, ShieldAlert, Eye, ChevronLeft, CircleDollarSign, X } from 'lucide-react';
@@ -30,6 +30,7 @@ import { compressImage } from '../../App.jsx';
 import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, docStamp, jeNoPer, docNoOn, docNoPer, jePairIds, jeRevErr } from '../../je-core.js';
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
 import { CoaReqs } from './CoaReqs.jsx';
+import { TbPlus } from './TbPlus.jsx';   // v56.147 العرض الموسّع للميزان
 import { coaNewErr, coaReqState } from '../../coa-core.js';   // v56.139 (COA-08)
 import { CfPolicy, cfCompare } from './CfPolicy.jsx';
 import { cfPolicyOn, cfResolve, CF_STD, CF_CLS } from '../../cf-policy.js';   // v56.138 سياسة الفوائد المدفوعة (org.cfPolicy، معطّلة افتراضيًا)
@@ -202,6 +203,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const tbPlFrom = from ? fyStartOfOrg(org, from) : '', tbPlOld = (e, l) => !!tbPlFrom && (e.date || '') < tbPlFrom && (tbKd[l.code] === 'rev' || tbKd[l.code] === 'exp');
   const tbUpl = from ? Math.round(sum(LE.filter(e => (e.date || '') < from), e => sum(e.lines.filter(l => tbLnOk(e, l) && tbPlOld(e, l)), l => l.credit - l.debit)) * 100) / 100 : 0;
   const tbGap = bf ? Math.round((tbD - tbC) * 100) / 100 : 0;
+  const [tbWide, setTbWide] = useState(false);   // v56.147: عرض اختياري، والافتراضي كما كان
+  const tbLnOk3 = useCallback((e, l) => tbLnOk(e, l), [bf, A]); const tbPlOf = useCallback((d) => fyStartOfOrg(org, d), [org]);
   const tbBalTxt = Math.abs(tbD - tbC) < 0.01 ? '— متوازن ✓' : tbGap ? '— فرق توزيع المراكز ' + fmtBal(tbGap) + ' (سطور إيراد أو مصروف لهذا الفرع في قيود مركزية أو العكس)' : '— غير متوازن!';
   // v36.3: رصيد أول المدة (ما قبل «من») وآخرها — بنفس تصفية الفرع
   const tbOpAgg = from ? aggLn(LE.filter(e => (e.date || '') < from), tbPlOld) : {};
@@ -2152,9 +2155,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         <div className="card">
           <div className="card-h">
             <div className="card-t"><Scale size={15} color="var(--brass)" />ميزان المراجعة</div>
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{pbMoved ? null : periodBar}<button className="btn sm" onClick={printTB}><Printer size={13} />طباعة</button></div>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{pbMoved ? null : periodBar}<button className="btn sm" onClick={printTB}><Printer size={13} />طباعة</button>
+              <label className="row" style={{ gap: 6, minHeight: 44, fontSize: 12.5 }}><input type="checkbox" checked={tbWide} onChange={e => setTbWide(e.target.checked)} aria-label="العرض الموسّع" />العرض الموسّع</label></div>
           </div>
-          <div className="tw">
+          {tbWide && <TbPlus A={A} LE={LE} from={from} to={to} lnOk={tbLnOk3} plFromOf={tbPlOf} />}
+          <div className="tw" style={tbWide ? { display: 'none' } : undefined}>
             <table className="tb">
               <thead><tr><th>الرمز</th><th>الحساب</th>{from && <th style={{ textAlign: 'end' }}>رصيد أول المدة</th>}<th style={{ textAlign: 'end' }}>مدين الفترة</th><th style={{ textAlign: 'end' }}>دائن الفترة</th><th style={{ textAlign: 'end' }}>{from ? 'رصيد آخر المدة' : 'الرصيد'}</th></tr></thead>
               <tbody>
