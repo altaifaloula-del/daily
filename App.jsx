@@ -784,6 +784,26 @@ const coaUpsert = (list, origCode, acc) => {
   return [...L.filter(x => x.code !== origCode), { ...(old || {}), code: acc.code, name: acc.name, kind: acc.kind || 'exp' }];
 };
 export { coaUpsert };
+/* v56.135 (COA-05): مواضع استعمال رمز حساب في الإعدادات والقيود المعلّقة والدورية — حساب بلا حركة قد يكون مربوطًا، وحذفه يترك رمزًا غير معرّف.
+   يُطابق الحقول المحاسبية وحدها (…Acc، accCode، fund، سطور مدين/دائن، الموازنة، توجيه أوامر الصرف)، فرمز صنف مطابق لا يُحسب. */
+const ACCT_REF_AR = { journalManual: 'قيود يدوية', jeRecurring: 'قيود دورية', budget: 'الموازنة', budgetV: 'الموازنة', dsRoute: 'توجيه أوامر الصرف', branches: 'الفروع', branchAccounts: 'ربط حسابات الفروع', warehouses: 'المستودعات', ecl: 'مخصص الخسائر الائتمانية', impair: 'هبوط الأصول', rcm: 'الاحتساب العكسي', cashVouchers: 'السندات', disbursements: 'أوامر الصرف', invoices: 'فواتير الموردين', stmtRules: 'قواعد كشف البنك', stmtRulesV: 'قواعد كشف البنك', prepaids: 'المصروفات المقدمة' };
+function acctRefs(org, ops, code) {
+  const want = String(code), out = new Set(), eq = (v) => (typeof v === 'string' || typeof v === 'number') && String(v) === want;
+  const dead = (o) => ['rejected', 'void', 'cancelled'].includes(o.status);
+  const walk = (o, top, path, depth) => {
+    if (!o || typeof o !== 'object' || depth > 8) return;
+    if (Array.isArray(o)) { o.forEach(x => (eq(x) && /acc/i.test(path) ? out.add(top) : walk(x, top, path, depth + 1))); return; }
+    if (dead(o)) return;
+    Object.entries(o).forEach(([k, v]) => {
+      if (eq(v)) { if (/^(acc|accCode|fund|toFund|liability)$|Acc$/.test(k) || (k === 'code' && ('debit' in o || 'credit' in o || /^budget/.test(top))) || /^(dsRoute|branchAccounts)$/.test(top)) out.add(top); }
+      else walk(v, top, k, depth + 1);
+      if (k === want && /^budget/.test(top)) out.add(top);
+    });
+  };
+  [org, ops].forEach(src => Object.entries(src || {}).forEach(([top, v]) => { if (!['customAccounts', 'accCls', 'posOrders'].includes(top)) walk(v, top, top, 0); }));
+  return [...new Set([...out].map(t => ACCT_REF_AR[t] || t))];
+}
+export { acctRefs };
 // v34.16: نفاد حصة Firestore اليومية (الخطة المجانية): تتجدد منتصف الليل بتوقيت المحيط الهادئ (11:00 صباحًا بتوقيت السعودية شتاءً)
 const QUOTA_MSG = () => { const u = cloud.quotaUntil(); return 'لم يُحفظ: نفدت حصة الكتابة في قاعدة البيانات (Firestore) لهذا اليوم — البيانات محفوظة على الجهاز. تتجدد الحصة الساعة 11:00 صباحًا بتوقيت السعودية (أو بترقية مشروع Firebase إلى خطة Blaze)' + (u ? '؛ إعادة المحاولة تلقائيًا بعد ' + new Date(u).toTimeString().slice(0, 5) : ''); };
 const LOCK_MSG = (d) => 'شهر ' + (d || '').slice(0, 7) + ' مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال';
@@ -4304,7 +4324,9 @@ function buildAccounting(org, ops) {
     let a = accIx[l.code];
     if (!a) {
       unknownCodes.add(String(l.code));
-      a = accIx['9999'] || addAcc('9999', 'حساب معلّق — رموز غير معرّفة في الدليل (يحتاج تصحيح)', 'asset', { link: 'قيود تشير لحساب محذوف أو رمز خاطئ' });
+      // v56.135 (COA-02): حساب معلّق برمز السطر نفسه — القوائم تجمع برمز السطر، فكان التجميع في 9999 يُسقطه من المركز المالي
+      const c0 = String(l.code);
+      a = addAcc(c0, c0 === '9999' ? 'حساب معلّق — رموز غير معرّفة في الدليل (يحتاج تصحيح)' : 'معلّق — رمز غير معرّف ' + c0 + ' (يحتاج تصحيح)', 'asset', { link: 'قيود تشير لحساب محذوف أو رمز خاطئ', susp: true });
     }
     a.debit += l.debit; a.credit += l.credit;
   }));
@@ -4801,7 +4823,10 @@ function closeAutoChecks(A, ops, month, org) {
   const end = month + '-31', inM = (d) => String(d || '').slice(0, 7) === month; const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const cls = (ops.closings || []).filter(c => String(c.date || '') <= end);
   const unb = (A.entries || []).filter(e => inM(e.date) && e.balanced === false);
-  const susp = r2((A.entries || []).filter(e => String(e.date || '') <= end).reduce((t, e) => t + (e.lines || []).filter(l => l.code === '9999').reduce((a, l) => a + l.debit - l.credit, 0), 0));
+  // v56.135 (COA-02): المعلّق = 9999 وكل رمز غير معرّف، ويُفحص كل رمز وحده (مدين رمز لا يُخفيه دائن آخر)
+  const suspC = new Set(['9999', ...(A.unknownCodes || [])]), suspB = {};
+  (A.entries || []).filter(e => String(e.date || '') <= end).forEach(e => (e.lines || []).forEach(l => { const c = String(l.code); if (suspC.has(c)) suspB[c] = (suspB[c] || 0) + l.debit - l.credit; }));
+  const suspBad = Object.values(suspB).filter(v => Math.abs(v) > 0.004), susp = r2(suspBad.reduce((t, v) => t + v, 0));
   const pj = (ops.journalManual || []).filter(j => j.status === 'pending' && String(j.date || '') <= end);
   const pcv = (ops.cashVouchers || []).filter(v => v.status === 'pending' && String(v.date || '') <= end);   // v56.32
   // v56.33 P2: غير المطابق وله فواتير، داخل نطاق «الإغلاق غير المطابق» فقط (معطّل افتراضيًا)، وبلا شرح
@@ -4843,7 +4868,7 @@ function closeAutoChecks(A, ops, month, org) {
       return [{ k: 'whtdue', ar: 'ضريبة الاستقطاع المستحقة عن ' + pm + ' وما قبله مُورَّدة (مدين 2107) — الموعد يوم ' + whtDueDay(org) + ' من ' + month, n: u > 0.004 ? 1 : 0, amt: u }]; })() : []),
     ...(org && subChkOn(org) ? subledgerChecks(A, org, ops, month) : []),   // v56.104 ت2: تنبيه فقط (soft)
     { k: 'unb', ar: 'كل قيود الشهر متوازنة', n: unb.length },
-    { k: 'susp', ar: 'الحساب المعلّق 9999 رصيده صفر', n: Math.abs(susp) > 0.004 ? 1 : 0, amt: susp },
+    { k: 'susp', ar: 'الحساب المعلّق 9999 والرموز غير المعرّفة رصيدها صفر', n: suspBad.length ? 1 : 0, amt: susp },
     // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد — يمنعان القفل دائمًا أيضًا (trCloseBlock في doLock)
     (() => { const rows = [...trHeldRows(ops, end), ...trShortRows(ops, end), ...trOrphanRows(ops, end, org)]; return { k: 'trheld', ar: 'لا ' + TR_HELD_LBL + ' ولا ' + TR_SHORT_LBL, n: rows.length, rows }; })(),
     // v56.79 (مجلس): رواتب شهر ملغاة لم يُعَد ترحيلها تمنع القفل دائمًا (fiPayVoidBlock في doLock)
@@ -4943,7 +4968,7 @@ const appUseSet = (uid, v) => { try { localStorage.setItem('rms8:appuse:' + uid,
    amt بإشارة الأثر على الربح: الإيراد موجب والمصروف سالب (يظهر بين قوسين). لا يغيّر أي قيد — عرض فقط، والمجموع = revP − expP. */
 const IS_COGS_RX = /مواد|مشتريات|بضاعة|خامات|طعام|لحوم|خضار|دواجن|أسماك|مخبوزات|ألبان/;
 // v56.28: تصنيف «تكلفة المبيعات» نفسه لقائمة الدخل ولتقرير الأقسام (بلا تغيير في القائمة)
-const isCogsAcc = (a) => a.cls === 'pur' ? true : a.cls === 'exp' ? false : ['5501', '5502', '5503', '5504', '5198', '5150'].includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
+const isCogsAcc = (a) => a.cls === 'pur' ? true : a.cls === 'exp' ? false : ['5501', '5502', '5503', '5504', '5505', '5198', '5150'].includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
 const isLayout = (accounts, balFn, keep) => {
   const r2 = (n) => Math.round(n * 100) / 100;
   const L = (a, sg) => ({ code: a.code, name: a.name, amt: r2(sg * balFn(a)) });
@@ -5082,7 +5107,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.134';
+const APP_VER = 'v56.135';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -14906,7 +14931,7 @@ function payVoidCheck(org, d, invId, payId, me, reason) {
   const np = invPayments(inv).find(x => x.id === payId) || p, pd = String(np.date || '').slice(0, 10);
   if (!pd) return 'تاريخ الدفعة غير معروف — يتطلب معالجة خاصة';
   if (periodLocked(org, pd)) return LOCK_MSG(pd);
-  { const acc = (np.fund && buildAccounting(org, d).accounts.some(a => String(a.code) === String(np.fund))) ? np.fund : '1201', rd = fiRecDate(d, acc);
+  { const acc = (np.fund && buildAccounting(org, d).accounts.some(a => !a.susp && String(a.code) === String(np.fund))) ? np.fund : '1201', rd = fiRecDate(d, acc);
     if (rd && pd <= rd) return 'الدفعة بتاريخ ' + pd + ' داخل تسوية بنكية معتمدة للحساب ' + acc + ' حتى ' + rd + ' — لا تُلغى؛ صحّحها بحركة جديدة بعد التسوية'; }   // كقاعدة الإلغاء القائمة (fiRecMsg)
   return '';
 }
@@ -14943,7 +14968,7 @@ function payDateCheck(org, d, inv, fund, date) {
   if (periodLocked(org, dt)) return LOCK_MSG(dt);
   const invDate = String((inv && (inv.date || inv.createdAt || inv.dueDate)) || '').slice(0, 10);
   if (invDate && dt < invDate) return 'تاريخ الدفعة قبل تاريخ الفاتورة (' + invDate + ')';
-  const acc = (fund && buildAccounting(org, d).accounts.some(a => String(a.code) === String(fund))) ? fund : '1201', rd = fiRecDate(d, acc);
+  const acc = (fund && buildAccounting(org, d).accounts.some(a => !a.susp && String(a.code) === String(fund))) ? fund : '1201', rd = fiRecDate(d, acc);
   if (rd && dt <= rd) return 'تاريخ الدفعة ' + dt + ' داخل تسوية بنكية معتمدة للحساب ' + acc + ' حتى ' + rd + ' — اختر تاريخًا بعدها';
   return '';
 }
@@ -17344,7 +17369,7 @@ const mzR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 function mizanPlan(org, ops, pkg, map, withSales) {
   const A = buildAccounting(org, ops);
-  const accSet = new Set(A.accounts.map(a => a.code));
+  const accSet = new Set(A.accounts.filter(a => !a.susp).map(a => a.code));
   const target = (code) => MZ_FIXED[code] || (map[code] === '__new' || !map[code] ? mzNewCode(code) : map[code]);
   // الموردون: الرقم الضريبي أولًا ثم الاسم بعد التطبيع — ولا مطابقة غير ذلك
   const exVat = {}; const exName = {};

@@ -24,7 +24,7 @@ import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خل
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
-import { braAssignedCodes, coaUpsert } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
+import { braAssignedCodes, coaUpsert, acctRefs } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { invRemCtx, invOpenRem } from '../../App.jsx';   // v56.67 (ج) المتبقي بعد الإشعارات الدائنة
 import { stmtSuggest, stmtGroups, stmtLearn } from '../../App.jsx';   // v56.127
 import { stmtRulesOn, stmtRuleMatch, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
@@ -244,10 +244,11 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const f = coaF; const code = String(f.code || '').trim(); const name = String(f.name || '').trim();
     if (!code || !name) return say('أدخل رمز الحساب واسمه', 'no');
     if (!/^[0-9A-Za-z\-]{2,12}$/.test(code)) return say('الرمز: أرقام أو أحرف إنجليزية (2–12)', 'no');
-    const clash = A.accounts.find(a => a.code === code && a.code !== f.origCode);
+    const clash = A.accounts.find(a => !a.susp && a.code === code && a.code !== f.origCode);   // v56.135: رمز معلّق يُعرَّف من جديد لتصحيحه
     // v29.4: تغيير رمز حساب عليه حركة يفصل قيوده عنه (تشير للرمز القديم) — يُمنع
     const orig = f.origCode && A.accounts.find(a => a.code === f.origCode);
     if (orig && code !== f.origCode && ((orig.debit || 0) !== 0 || (orig.credit || 0) !== 0)) return say('لا يُغيَّر رمز حساب عليه حركة — يمكن تعديل اسمه فقط', 'no');
+    if (orig && code !== f.origCode) { const rf = acctRefs(org, ops, f.origCode); if (rf.length) return say('لا يُغيَّر رمز حساب مستعمل في: ' + rf.join('، ') + ' — غيّر الربط أولًا', 'no'); }   // v56.135 (COA-05)
     if (clash) return say(clash.custom ? 'يوجد حساب مخصّص بهذا الرمز' : 'الرمز محجوز لحساب نظامي — اختر رمزًا آخر', 'no');
     // v56.73 (قرار المجلس): رمز مخصّص لفرع في «ربط حسابات الفروع» (صندوق/بنك/وسيط) لا يُستعمل لحساب مخصّص ولو كان الربط مطفأً
     const braHit = braAssignedCodes(org).get(code);
@@ -264,8 +265,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const delAcct = async (a) => {
     if (!a.custom) return say('لا يمكن حذف حساب نظامي', 'no');
     if ((a.debit || 0) !== 0 || (a.credit || 0) !== 0) return say('لا يُحذف حساب عليه حركة — انقل قيوده أولًا', 'no');
-    const ok = await commitOrg(d => ({ ...d, customAccounts: (d.customAccounts || []).filter(x => x.code !== a.code) }),
-      { actionType: 'delete', targetType: 'tax_settings', targetId: a.code, need: 'edit', title: 'حذف حساب من الدليل', details: a.code + ' · ' + a.name });
+    // v56.135 (COA-05): حساب بلا حركة قد يكون مربوطًا بإعداد أو قيد معلّق/دوري — يُفحص هنا وعلى أحدث نسخة عند الحفظ
+    const refMsg = (rf) => 'لا يُحذف الحساب — مستعمل في: ' + rf.join('، ') + '. غيّر الربط أولًا';
+    const rf0 = acctRefs(org, ops, a.code); if (rf0.length) return say(refMsg(rf0), 'no');
+    let ok;
+    try {
+      ok = await commitOrg(d => { const rf = acctRefs(d, ops, a.code); if (rf.length) throw new Error(refMsg(rf)); return { ...d, customAccounts: (d.customAccounts || []).filter(x => x.code !== a.code) }; },
+        { actionType: 'delete', targetType: 'tax_settings', targetId: a.code, need: 'edit', title: 'حذف حساب من الدليل', details: a.code + ' · ' + a.name });
+    } catch (e) { return say((e && e.message) || 'تعذّر الحذف', 'no'); }
     if (ok !== false) say('حُذف الحساب ✓');
   };
   const cashDelta = (e) => sum(e.lines.filter(l => cashSet.has(l.code)), l => l.debit - l.credit);
@@ -839,7 +846,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     setStKinds(kinds); setGrpAcc({}); setFixAcc(sug);   // v56.108 ت6: قواعد المحاسب أولًا ثم الاقتراح القديم
     if (!M.bank) say(stEmptyMsg(), 'no');
   };
-  const accOpts = A.accounts.filter(a => a.code !== brAcc && !a.cash && a.kind !== 'equity');
+  const accOpts = A.accounts.filter(a => !a.susp && a.code !== brAcc && !a.cash && a.kind !== 'equity');
   const suggestAcc = (x) => { const t = String(x.desc || ''); const find = (re) => (A.accounts.find(a => re.test(a.name || '')) || {}).code;
     if (/رسوم|عمولة|عمولات|fee|charge|commission/i.test(t)) return find(/رسوم بنك|عمولات بنك|مصاريف بنك/) || '5901';
     if (/رواتب|salary|payroll|wps/i.test(t)) return '2201';
@@ -1455,7 +1462,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
 
   // v9.7 — الحسابات القابلة لإدخال رصيد افتتاحي (أصول/خصوم، عدا ضريبة ومجمع إهلاك وأصول ثابتة ورأس المال المحسوب)
-  const obAccounts = A.accounts.filter(a => (a.kind === 'asset' || a.kind === 'liab') && !['1501', '2301', '1701', '1791'].includes(a.code));
+  const obAccounts = A.accounts.filter(a => !a.susp && (a.kind === 'asset' || a.kind === 'liab') && !['1501', '2301', '1701', '1791'].includes(a.code));
   const saveOB = async () => {
     const asOf = (obD.asOf || today()).slice(0, 10);
     if (periodLocked(org, asOf)) return say(LOCK_MSG(asOf), 'no');
@@ -4299,7 +4306,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <option value="">— اختر الحساب —</option>
                 {kinds.map(k => (
                   <optgroup key={k} label={ACC_KIND[k].ar}>
-                    {A.accounts.filter(a => a.kind === k).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
+                    {A.accounts.filter(a => a.kind === k && !a.susp).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
                   </optgroup>
                 ))}
               </select>

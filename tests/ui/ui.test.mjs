@@ -3441,6 +3441,23 @@ test('فحص A-3 دليل الحسابات: تغيير نوع حساب له حر
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.135 COA-05 دليل الحسابات: حذف حساب مستعمل في قيد دوري يُرفض بموضعه، وغير المستعمل يُحذف، والرمز غير المعرّف يظهر معلّقًا', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/coa');
+  await p.evaluate(() => {
+    window.setOrg(g => ({ ...g, customAccounts: [...(g.customAccounts || []), { code: '6188', name: 'مربوط تجريبي', kind: 'exp' }, { code: '6189', name: 'حر تجريبي', kind: 'exp' }] }));
+    window.setOps(o => ({ ...o, jeRecurring: [...(o.jeRecurring || []), { id: 'rx', title: 'دوري', every: 'm', next: '2099-01-01', active: true, lines: [{ code: '6188', debit: 10, credit: 0 }, { code: '1201', debit: 0, credit: 10 }] }],
+      journalManual: [...(o.journalManual || []), { id: 'gx', date: '2025-03-10', title: 'رمز خاطئ', status: 'posted', lines: [{ code: '7799', debit: 500, credit: 0 }, { code: '1101', debit: 0, credit: 500 }] }] })); });
+  await p.waitForTimeout(400);
+  const del = async (code) => { await p.evaluate(() => { window.lastSay = ''; }); await p.locator('tr:has(td:first-child:has-text("' + code + '")) button:has-text("حذف")').click(); await p.waitForTimeout(400); };
+  await del('6188'); assert.match(await say(p), /لا يُحذف الحساب — مستعمل في: قيود دورية/);
+  assert.equal(await p.evaluate(() => window.curOrg.customAccounts.some(a => a.code === '6188')), true);
+  await del('6189'); assert.equal(await say(p), 'حُذف الحساب ✓');
+  assert.equal(await p.evaluate(() => window.curOrg.customAccounts.some(a => a.code === '6189')), false);
+  assert.match(await p.locator('tr:has(td:first-child:has-text("7799"))').innerText(), /معلّق — رمز غير معرّف 7799/);
+  if (process.env.SHOT135) await p.screenshot({ path: process.env.SHOT135 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
