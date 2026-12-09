@@ -22,3 +22,12 @@
 | SAP S/4HANA | [سبب العكس شرط](https://userapps.support.sap.com/sap/support/knowledge/en/3244985) | JE-09 |
 
 **النظام السعودي:** [نظام الدفاتر التجارية](https://nezams.com/%D9%86%D8%B8%D8%A7%D9%85-%D8%A7%D9%84%D8%AF%D9%81%D8%A7%D8%AA%D8%B1-%D8%A7%D9%84%D8%AA%D8%AC%D8%A7%D8%B1%D9%8A%D8%A9/) (م1، م6، م8): دفتر يومية منتظم بالعربية، ومستندات تتيح مراجعة القيود، وحفظ عشر سنوات. نص لائحته (قواعد الحاسب الآلي) تعذّر فتحه. نظام جديد للمعاملات التجارية وافق عليه مجلس الوزراء 27/10/2026 ويُنقل أنه سيحل محله؛ لم يُتحقق من نصه.
+
+# المقارنة — الأستاذ العام وميزان المراجعة (2026-12-09)
+
+| النظام | الممارسة الموثقة | ما نأخذه |
+|---|---|---|
+| Dynamics 365 | [ميزان ملخص بأرصدة أول وآخر المدة والمدين والدائن، ونسخة مقارنة بالسنة الماضية](https://learn.microsoft.com/en-us/dynamics365/finance/general-ledger/trial-balance-financial-reports) | GL-03، GL-05 |
+| Business Central | [ميزان حسب الفترة بأرصدة 12 فترة](https://learn.microsoft.com/en-au/dynamics365/business-central/reports/report-38) | GL-05 |
+| Odoo 19 | ميزان بأول المدة والحركة وآخرها، ومقارنة، ومعاينة القيود المسودة ([Cybrosys](https://www.cybrosys.com/blog/how-the-trial-balance-report-in-odoo-19-ensures-accurate-financial-records)) | GL-05، GL-07 |
+
