@@ -3775,6 +3775,28 @@ test('v56.159 نقاط الولاء بالتوزيع النسبي: معطّل ا
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.162 الأصول الثابتة: مراجعة التقدير بأثر لاحق وتاريخ الجاهزية (معطّلة افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Accounting/admin/ast');
+  const d0 = new Date(); d0.setDate(15); d0.setMonth(d0.getMonth() - 10); const buy = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-15';
+  await p.evaluate((b) => window.setOrg(o => ({ ...o, assets: [{ id: 'fa1', name: 'فرن اختبار', cost: 60000, buyDate: b, lifeYears: 5, fund: '1201' }] })), buy);
+  await p.waitForTimeout(400); assert.equal(await p.locator('[data-fa-revbtn]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, faRev: { on: true } }))); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-fa-note]').count(), 1);
+  await p.click('[data-fa-revbtn]'); await p.waitForSelector('[data-farev]');
+  await p.locator('[data-farev] input.inp.n').first().fill('3'); await p.fill('[data-farev] input[placeholder^="تقرير فني"]', 'تقرير فني');
+  await p.waitForTimeout(300); const pv = await p.locator('[data-farev-prev]').innerText();
+  assert.match(pv, /انقضى 9 شهرًا/); assert.match(pv, /الدفترية 51,000\.00/); assert.match(await p.locator('[data-farev-amt]').innerText(), /1,888\.88/);   // 51,000 ÷ 27
+  if (process.env.SHOT162) await p.locator('[data-farev]').screenshot({ path: process.env.SHOT162 });
+  await p.click('[data-farev-save]'); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => window.curOrg.assets[0].revs.length), 1);
+  assert.match(await p.locator('[data-fa-revbtn]').innerText(), /\(1\)/);
+  await p.locator('tr', { hasText: 'فرن اختبار' }).getByRole('button', { name: 'تعديل' }).click();
+  await p.locator('.inp.n').nth(1).fill('7'); await p.getByRole('button', { name: 'حفظ الأصل' }).click(); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.curOrg.assets[0].lifeYears), 5, 'لا تعديل مباشر للعمر بعد بدء الإهلاك');
+  assert.equal(await p.evaluate(() => (window.curOrg.assets[0].revs || []).length), 1, 'الحفظ لا يُسقط المراجعات');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

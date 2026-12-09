@@ -18,6 +18,7 @@ import { VatRateField } from './VatRateField.jsx';   // v56.85
 import { PrepaidCard } from './PrepaidCard.jsx';   // v56.41 الدفعة 6 (T4)
 import { DeptShiftMap } from './DeptShiftMap.jsx';   // v56.42 الدفعة 8 (U3)
 import { ImpairCard } from './ImpairCard.jsx';   // v56.43 الدفعة 10 (E8)
+import { FaRevModal } from './FaRevModal.jsx';   // v56.162 (FA-01)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
@@ -54,7 +55,7 @@ import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مست
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
 import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope } from '../../App.jsx';   // v56.14 D4 الميزان والقوائم من الدفتر المخزّن
-import { DEP_METHODS, depMethod, deprSchedule, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
+import { DEP_METHODS, depMethod, deprSchedule, assetDepPlan, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
 import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
@@ -129,6 +130,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const [bf, setBf] = useState('');                 // فلتر الفرع: '' الكل · central مركزي · bId
   const [jm, setJm] = useState(null);               // نموذج القيد اليدوي
   const [astF, setAstF] = useState(null);           // نموذج أصل ثابت
+  const [revA, setRevA] = useState(null);           // v56.162: مراجعة تقدير أصل (FA-01)
   const [dspF, setDspF] = useState(null);           // نموذج بيع/استبعاد أصل
   const [brF, setBrF] = useState({ date: today(), stmt: '', note: '' }); // نموذج تسوية بنكية
   const [brAcc, setBrAcc] = useState('1201');   // v15.20: البنك محل التسوية — التجميعي أو أي بنك فرع معرّف
@@ -722,6 +724,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const salv = Number(f.salvage) || 0; if (salv < 0 || salv >= cost) return say('القيمة المتبقية يجب أن تكون أقل من التكلفة', 'no');
     const rec = { id: f.id || uid('as'), name: f.name.trim(), cost, buyDate: f.buyDate || today(), lifeYears: Number(f.lifeYears), fund: f.fund || 'none', note: f.note || '',
       ...(f.depMethod && f.depMethod !== 'sl' ? { depMethod: f.depMethod } : {}), ...(salv > 0 ? { salvage: salv } : {}), ...(f.branchId ? { branchId: f.branchId } : {}) };   // v56.43 (E8.1) مركز التكلفة اختياري   // v49.4 طريقة الإهلاك والقيمة المتبقية
+    // v56.162 (FA-01/FA-07): تُحفظ مراجعات التقدير كما هي، وتاريخ الجاهزية (حين المفتاح مفعّل؛ وإلا يبقى المحفوظ)
+    { const pv = f.id ? (org.assets || []).find(x => x.id === f.id) : null; if (pv && pv.revs && pv.revs.length) rec.revs = pv.revs;
+      const iu = faRevOn(org) ? String(f.inUse || '') : String((pv && pv.inUse) || ''); if (iu) rec.inUse = iu;
+      if (faRevOn(org)) { const fe = faEditErr(org, pv, rec, today().slice(0, 7)); if (fe) return say(fe, 'no'); } }
     // v56.48 (قرار المالك): نقل الأصل بين مراكز التكلفة «من شهر النقل فصاعدًا» — سجل brHist يُحفظ ولا يُمحى
     const prevA = f.id ? (org.assets || []).find(x => x.id === f.id) : null; const bh0 = assetBrSave(org, prevA, rec.branchId, today().slice(0, 7)); if (bh0.err) return say(bh0.err, 'no');
     let bhErr = '';
@@ -738,17 +744,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   // القيمة الدفترية عند تاريخ محدد (لمعاينة الربح/الخسارة قبل التأكيد) — يطابق منطق المحرك تمامًا
   const assetBookAt = (a, dateStr) => {
     const cost = Number(a.cost) || 0;
-    const nM = Math.max(1, Math.round((Number(a.lifeYears) || 0) * 12));
     if (!(cost > 0 && Number(a.lifeYears) > 0 && a.buyDate)) return { accum: 0, book: cost };
-    const ymAdd2 = (ym, k) => { const pr = ym.split('-').map(Number); const t = pr[0] * 12 + (pr[1] - 1) + k; return String(Math.floor(t / 12)).padStart(4, '0') + '-' + String((t % 12) + 1).padStart(2, '0'); };
     const dispYm = dateStr ? dateStr.slice(0, 7) : '';
-    const sched = deprSchedule(a);   // v49.4: نفس جدول المحرك (حسب طريقة الأصل)
-    const start = ymAdd2(a.buyDate.slice(0, 7), 1);
+    const plan = assetDepPlan(a, []);   // v56.162: نفس جدول المحرك (الطريقة، تاريخ الجاهزية، مراجعات التقدير)
     let accum = 0;
-    for (let k = 0; k < sched.length; k++) {
-      const ym = ymAdd2(start, k);
+    for (let k = 0; k < plan.length; k++) {
+      const ym = plan[k].ym;
       if (dispYm && ym >= dispYm) break;
-      const amt = sched[k];
+      const amt = plan[k].amt;
       accum = Math.round((accum + amt) * 100) / 100;
     }
     return { accum, book: Math.round((cost - accum) * 100) / 100 };
@@ -4041,6 +4044,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                         ? <button className="btn sm gh" onClick={() => undoDispose(a.id)}>تراجع</button>
                         : <>
                           <button className="btn sm gh" onClick={() => setAstF({ ...a, cost: String(a.cost), lifeYears: String(a.lifeYears) })}>تعديل</button>
+                          {faRevOn(org) && a.fund !== 'none' && Number(a.cost) > 0 && <button className="btn sm gh" data-fa-revbtn onClick={() => setRevA(a.id)}>مراجعة التقدير{a.revs && a.revs.length ? ' (' + a.revs.length + ')' : ''}</button>}
                           {a.fund !== 'none' && <button className="btn sm" onClick={() => setDspF({ id: a.id, name: a.name, disposedDate: today(), salePrice: '', saleFund: '1201' })}>بيع/استبعاد</button>}
                         </>)}</div></td>
                     </tr>
@@ -4049,7 +4053,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 </tbody>
               </table>
             </div>
-            <div className="note" style={{ marginTop: 10 }}>الإهلاك قسط ثابت يبدأ من الشهر التالي للشراء ويتوقف باكتمال العمر — قيد مجمّع واحد شهرياً في اليومية. تعديل الأصل يعيد اشتقاق إهلاكه كاملاً (القيود محسوبة لا مخزنة). <b style={{ color: 'var(--brass-t)' }}>البيع/الاستبعاد</b>: يتوقف الإهلاك عند شهر البيع، ويتولّد قيد إقفال متوازن يُخرج الأصل ومجمّعه ويحتسب الفرق مع سعر البيع ربحًا (4201) أو خسارة (5801) تلقائيًا.</div>
+            <div className="note" style={{ marginTop: 10 }}>{faRevOn(org) ? <span data-fa-note>يبدأ الإهلاك من شهر الجاهزية للاستخدام إن سُجّل، وإلا من الشهر التالي للشراء، ويتوقف باكتمال العمر — قيد مجمّع واحد شهرياً. تغيير العمر أو القيمة المتبقية أو الطريقة بعد بدء الإهلاك من «مراجعة التقدير» بأثر لاحق فلا تتغير الأشهر الماضية. </span> : 'الإهلاك قسط ثابت يبدأ من الشهر التالي للشراء ويتوقف باكتمال العمر — قيد مجمّع واحد شهرياً في اليومية. تعديل الأصل يعيد اشتقاق إهلاكه كاملاً (القيود محسوبة لا مخزنة). '}<b style={{ color: 'var(--brass-t)' }}>البيع/الاستبعاد</b>: يتوقف الإهلاك عند شهر البيع، ويتولّد قيد إقفال متوازن يُخرج الأصل ومجمّعه ويحتسب الفرق مع سعر البيع ربحًا (4201) أو خسارة (5801) تلقائيًا.</div>
           </div>
         </div>
       )}
@@ -4333,6 +4337,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         </div>
       )}
 
+      {revA && (org.assets || []).find(x => x.id === revA) && <FaRevModal org={org} ops={ops} asset={(org.assets || []).find(x => x.id === revA)} me={me} commitOrg={commitOrg} say={say} canEdit={canEdit} onClose={() => setRevA(null)} />}
       {astF && (
         <Modal title={astF.id ? 'تعديل أصل ثابت' : 'أصل ثابت جديد'} icon={Building2} onClose={() => setAstF(null)}
           foot={<><button className="btn gh" onClick={() => setAstF(null)}>إلغاء</button>
@@ -4341,6 +4346,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <div className="grid g3">
             <Field label="التكلفة"><input className="inp n" inputMode="decimal" value={astF.cost} onChange={e => setAstF(f => ({ ...f, cost: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             <Field label="تاريخ الشراء"><input type="date" className="inp" value={astF.buyDate} onChange={e => setAstF(f => ({ ...f, buyDate: e.target.value }))} /></Field>
+            {faRevOn(org) && <Field label="جاهز للاستخدام في (اختياري)"><input type="date" className="inp" data-fa-inuse aria-label="تاريخ الجاهزية للاستخدام" value={astF.inUse || ''} min={astF.buyDate} onChange={e => setAstF(f => ({ ...f, inUse: e.target.value }))} /><div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 2 }}>يبدأ الإهلاك من شهره؛ وبدونه من الشهر التالي للشراء</div></Field>}
             {(org.branches || []).filter(b => b.isActive !== false).length > 0 && <Field label="مركز التكلفة (اختياري)"><select className="sel" aria-label="فرع الأصل" value={astF.branchId || ''} onChange={e => setAstF(f => ({ ...f, branchId: e.target.value }))}><option value="">المركز الرئيسي</option>{(org.branches || []).filter(b => b.isActive !== false).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
             <Field label="العمر الإنتاجي (سنوات)"><input className="inp n" inputMode="decimal" value={astF.lifeYears} onChange={e => setAstF(f => ({ ...f, lifeYears: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             <Field label="القيمة المتبقية (خردة)"><input className="inp n" inputMode="decimal" aria-label="القيمة المتبقية" placeholder="0" value={astF.salvage ?? ''} onChange={e => setAstF(f => ({ ...f, salvage: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>

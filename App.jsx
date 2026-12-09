@@ -4133,7 +4133,9 @@ function buildAccounting(org, ops) {
         src: 'الأصول الثابتة', ref: a.id, lines
       });
     }
-    return { ...a, cost, nM, monthly: Math.floor(cost / nM * 100) / 100, accum, impBal, book, monthsDone, done: monthsDone >= nM, disposed, gain, salePrice };
+    const rvP = (a.revs && a.revs.length && funded) ? assetDepPlan(a, aImps) : null;   // v56.162: الأصل المُراجَع — عدد الأشهر والقسط الحالي من الجدول
+    const nM2 = rvP ? rvP.length : nM, mo2 = rvP ? ((rvP.find(p => p.ym === nowYm) || rvP.filter(p => p.ym <= nowYm).pop() || rvP[0] || { amt: 0 }).amt) : Math.floor(cost / nM * 100) / 100;
+    return { ...a, cost, nM: nM2, monthly: mo2, accum, impBal, book, monthsDone, done: monthsDone >= nM2, disposed, gain, salePrice };
   });
   [...new Set([...Object.keys(depByMonth), ...Object.keys(depByBr)])].sort().forEach(ym => {
     const split = depBrAt(org, ym);
@@ -5199,7 +5201,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.159';
+const APP_VER = 'v56.162';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16062,13 +16064,55 @@ const impLossOk = (c) => /^5\d+$/.test(String(c || '')) && !['5150', '5701'].inc
 const impDocsOf = (ops, assetId, exceptId) => ((ops && ops.impairDocs) || []).filter(x => x && x.status === 'approved' && x.assetId === assetId && x.id !== exceptId).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 const impYmAdd = (ym, k) => { const pr = String(ym).split('-').map(Number); const t = pr[0] * 12 + (pr[1] - 1) + k; return String(Math.floor(t / 12)).padStart(4, '0') + '-' + String((t % 12) + 1).padStart(2, '0'); };
 /** خطة الإهلاك الشهرية للأصل بعد الهبوط وعكسه: [{ ym, amt }] — قبل أي هبوط جدول الطريقة كما هو؛ بعد كل تغيير في رصيد الهبوط قسط ثابت على المتبقي */
+/* v56.162 (FA-07، قرار المالك): يبدأ الإهلاك من شهر «الجاهزية للاستخدام» إن سُجّل، وإلا من الشهر التالي للشراء كما كان */
+function assetDepStart(a) { const u = String((a && a.inUse) || ''); return /^\d{4}-\d\d/.test(u) ? u.slice(0, 7) : impYmAdd(String(a.buyDate).slice(0, 7), 1); }
+/* v56.162 (FA-01، القسم 10 و17): مراجعة تقدير العمر أو القيمة المتبقية أو الطريقة بأثر لاحق من شهر السريان.
+   lifeYears = العمر الكلي من بداية الإهلاك؛ القيمة الدفترية في السريان تُوزّع على الأشهر المتبقية بالطريقة الجديدة */
+const assetRevs = (a) => ((a && a.revs) || []).filter(r => r && /^\d{4}-\d\d$/.test(String(r.eff)) && Number(r.lifeYears) > 0).map((r, i) => [r, i]).sort((x, y) => String(x[0].eff) < String(y[0].eff) ? -1 : String(x[0].eff) > String(y[0].eff) ? 1 : x[1] - y[1]).map(x => x[0]);
+const faRevOn = (org) => !!(org && org.faRev);
+const ymDiff = (a, b) => { const p = String(a).split('-').map(Number), q = String(b).split('-').map(Number); return (q[0] * 12 + q[1]) - (p[0] * 12 + p[1]); };
+/** الوضع قبل شهر السريان: الأشهر المنقضية، المجمع، الهبوط، الدفترية */
+function faStateAt(a, ops, eff) {
+  const imps = impDocsOf(ops, a.id).filter(x => x.lossAcc && x.accAcc);
+  const plan = assetDepPlan(a, imps); const before = plan.filter(p => p.ym < eff);
+  const accum = impR2(before.reduce((t, p) => t + p.amt, 0)); const impBal = impR2(imps.filter(x => String(x.date) < eff + '-01').reduce((t, x) => t + (x.kind === 'rev' ? -1 : 1) * (Number(x.amount) || 0), 0));
+  const cost = Number(a.cost) || 0; return { done: Math.max(0, ymDiff(assetDepStart(a), eff)), accum, impBal, book: impR2(cost - accum - impBal), plan };
+}
+/** فحص مراجعة التقدير — يُرجع نص الخطأ أو '' */
+function faRevCheck(org, ops, a, r, nowYm) {
+  if (!a || !(Number(a.cost) > 0) || !a.fund || a.fund === 'none') return 'الأصل بلا قيد شراء — لا إهلاك تلقائي عليه';
+  if (a.disposedDate) return 'الأصل مستبعد';
+  const eff = String((r && r.eff) || ''); if (!/^\d{4}-\d\d$/.test(eff)) return 'حدد شهر السريان';
+  if (eff < nowYm) return 'المراجعة بأثر لاحق: شهر السريان من الشهر الجاري فصاعدًا';
+  if (periodLocked(org, eff + '-01')) return 'شهر السريان مقفل';
+  if (!String(r.reason || '').trim()) return 'اكتب سبب المراجعة (فحص فني، تغيّر الاستخدام…)';
+  if (!['sl', 'ddb', 'syd'].includes(r.depMethod || 'sl')) return 'طريقة غير معروفة';
+  const life = Number(r.lifeYears); if (!(life > 0)) return 'أدخل العمر الإنتاجي الكلي';
+  const S = faStateAt(a, ops, eff); if (Math.round(life * 12) <= S.done) return 'العمر الكلي يجب أن يتجاوز الأشهر المنقضية (' + S.done + ' شهرًا)';
+  const sv = Number(r.salvage) || 0; if (sv < 0 || sv > S.book) return 'القيمة المتبقية تتجاوز القيمة الدفترية في السريان (' + money(S.book) + ')';
+  return '';
+}
+/** فحص تاريخ الجاهزية وتعديل التقديرات مباشرة عند الحفظ (حين المفتاح مفعّل) */
+function faEditErr(org, prev, rec, nowYm) {
+  if (rec.inUse) { if (String(rec.inUse) < String(rec.buyDate)) return 'تاريخ الجاهزية قبل تاريخ الشراء'; if (periodLocked(org, rec.inUse)) return 'تاريخ الجاهزية في شهر مقفل'; }
+  if (!prev || !prev.fund || prev.fund === 'none' || !(Number(prev.cost) > 0)) return '';
+  const s0 = assetDepStart(prev), s1 = assetDepStart(rec);
+  if (s0 !== s1 && (s0 < nowYm || s1 < nowYm)) return 'لا يتغير تاريخ الجاهزية بعد بدء الإهلاك — صحّح بقيد أو راجع المالك';
+  const est = (x) => [Number(x.lifeYears) || 0, Number(x.salvage) || 0, depMethod(x)].join('|');
+  if (s0 < nowYm && est(prev) !== est(rec)) return 'بدأ إهلاك هذا الأصل: غيّر العمر أو القيمة المتبقية أو الطريقة من «مراجعة التقدير» حتى لا تتغير الأشهر الماضية';
+  return '';
+}
 function assetDepPlan(a, imps) {
-  const cost = Number(a && a.cost) || 0, salv = Math.min(cost, Math.max(0, Number(a && a.salvage) || 0)); const sched = deprSchedule(a); const n = sched.length; if (!n || !(a && a.buyDate)) return [];
-  const start = impYmAdd(String(a.buyDate).slice(0, 7), 1); const I = (imps || []).slice(); let ii = 0, impBal = 0, accum = 0, per = null; const out = [];
-  for (let k = 0; k < n; k++) { const ym = impYmAdd(start, k); let ch = false;
+  const cost = Number(a && a.cost) || 0; let salv = Math.min(cost, Math.max(0, Number(a && a.salvage) || 0)); let sched = deprSchedule(a); let n = sched.length; if (!n || !(a && a.buyDate)) return [];
+  const start = assetDepStart(a); const I = (imps || []).slice(); let ii = 0, impBal = 0, accum = 0, per = null, off = 0; const out = [];
+  const R = assetRevs(a); let ri = 0;   // v56.162 (FA-01): مراجعات التقدير بأثر لاحق — الأشهر قبل السريان كما هي
+  for (let k = 0; k < n; k++) { const ym = impYmAdd(start, k); let ch = false, rv = false;
     while (ii < I.length && String(I[ii].date).slice(0, 7) < ym) { impBal = impR2(impBal + (I[ii].kind === 'rev' ? -1 : 1) * (Number(I[ii].amount) || 0)); ii++; ch = true; }
-    if (ch) { const rem = impR2(cost - salv - accum - impBal); per = Math.max(0, Math.floor(rem / (n - k) * 100) / 100); }
-    let amt = per == null ? sched[k] : (k === n - 1 ? impR2(cost - salv - accum - impBal) : per); amt = Math.max(0, impR2(amt));
+    while (ri < R.length && String(R[ri].eff) <= ym) { const r = R[ri++]; const base = impR2(cost - accum - impBal);
+      salv = Math.min(base, Math.max(0, Number(r.salvage) || 0)); n = Math.max(k + 1, Math.round(Number(r.lifeYears) * 12));
+      sched = deprSchedule({ cost: base, salvage: salv, lifeYears: (n - k) / 12, depMethod: r.depMethod || 'sl' }); off = k; per = null; rv = true; }
+    if (ch && !rv) { const rem = impR2(cost - salv - accum - impBal); per = Math.max(0, Math.floor(rem / (n - k) * 100) / 100); }
+    let amt = per == null ? (sched[k - off] || 0) : (k === n - 1 ? impR2(cost - salv - accum - impBal) : per); amt = Math.max(0, impR2(amt));
     out.push({ ym, amt }); accum = impR2(accum + amt); }
   return out;
 }
@@ -16105,7 +16149,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
-export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove };   // v56.43 الدفعة 10 (E8)
+export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).
    داخل النطاق: إهلاك الأصل الذي له مركز تكلفة فرع (asset.branchId) يُقيَّد في dep:<شهر>:<فرع> بفرعه، والأصول بلا فرع في dep:<شهر> كما هي؛
