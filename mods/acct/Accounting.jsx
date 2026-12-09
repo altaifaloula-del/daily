@@ -19,6 +19,7 @@ import { PrepaidCard } from './PrepaidCard.jsx';   // v56.41 الدفعة 6 (T4)
 import { DeptShiftMap } from './DeptShiftMap.jsx';   // v56.42 الدفعة 8 (U3)
 import { ImpairCard } from './ImpairCard.jsx';   // v56.43 الدفعة 10 (E8)
 import { FaRevModal } from './FaRevModal.jsx';   // v56.162 (FA-01)
+import { FaRoll } from './FaRoll.jsx';   // v56.164 (FA-02/FA-03)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
@@ -55,7 +56,7 @@ import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مست
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
 import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope } from '../../App.jsx';   // v56.14 D4 الميزان والقوائم من الدفتر المخزّن
-import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
+import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
 import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
@@ -727,7 +728,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     // v56.162 (FA-01/FA-07): تُحفظ مراجعات التقدير كما هي، وتاريخ الجاهزية (حين المفتاح مفعّل؛ وإلا يبقى المحفوظ)
     { const pv = f.id ? (org.assets || []).find(x => x.id === f.id) : null; if (pv && pv.revs && pv.revs.length) rec.revs = pv.revs;
       const iu = faRevOn(org) ? String(f.inUse || '') : String((pv && pv.inUse) || ''); if (iu) rec.inUse = iu;
-      if (faRevOn(org)) { const fe = faEditErr(org, pv, rec, today().slice(0, 7)); if (fe) return say(fe, 'no'); } }
+      if (faRevOn(org)) { const fe = faEditErr(org, pv, rec, today().slice(0, 7)); if (fe) return say(fe, 'no'); }
+      // v56.164 (FA-02): الفئة وتاريخ نهاية الإيجار في السجل فقط — تُحفظ من النموذج حين المفتاح مفعّل، وإلا يبقى المحفوظ
+      const src = faCatOn(org) ? f : (pv || {}); if (src.cat && faCats(org).some(c => c.id === src.cat)) rec.cat = src.cat;
+      const le = String(src.leaseEnd || ''); if (rec.cat && (faCatOf(org, rec) || {}).lease && le) rec.leaseEnd = le; }
     // v56.48 (قرار المالك): نقل الأصل بين مراكز التكلفة «من شهر النقل فصاعدًا» — سجل brHist يُحفظ ولا يُمحى
     const prevA = f.id ? (org.assets || []).find(x => x.id === f.id) : null; const bh0 = assetBrSave(org, prevA, rec.branchId, today().slice(0, 7)); if (bh0.err) return say(bh0.err, 'no');
     let bhErr = '';
@@ -4011,6 +4015,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               {canPost && <button className="btn pri" onClick={() => setAstF({ name: '', cost: '', buyDate: today(), lifeYears: '5', fund: '1201', note: '' })}><Plus size={14} />أصل جديد</button>}
             </div>
           </div>
+          {faCatOn(org) && <FaRoll org={org} ops={ops} A={A} commitOrg={commitOrg} say={say} canEdit={canEdit} />}
           <div className="card">
             <div className="tw">
               <table className="tb">
@@ -4018,7 +4023,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <tbody>
                   {A.assetRows.map(a => (
                     <tr key={a.id} style={a.disposed ? { opacity: .62 } : null}>
-                      <td style={{ fontWeight: 600, fontSize: 12.5 }}>{a.name}<div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{a.lifeYears} سنة · {depMethod(a) !== 'sl' ? DEP_METHODS[depMethod(a)].ar + ' · ' : ''}{Number(a.salvage) > 0 ? 'متبقية ' + money(a.salvage) + ' · ' : ''}{a.fund === 'none' ? 'بلا قيد شراء (مسجل سابقاً)' : 'التمويل: ' + ((({ '1101': 'الخزينة', '1201': 'البنك', '3101': 'افتتاحي' })[a.fund]) || '')}</div></td>
+                      <td style={{ fontWeight: 600, fontSize: 12.5 }}>{a.name}<div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{faCatOn(org) ? <span data-fa-catlbl style={{ color: faCatOf(org, a) ? 'var(--dim)' : 'var(--amber)' }}>{(faCatOf(org, a) || { ar: 'غير مصنّف' }).ar} · </span> : null}{faCatOn(org) && faLeaseWarn(org, a) ? <span style={{ color: 'var(--amber)' }} title={faLeaseWarn(org, a)}>⚠ الإيجار · </span> : null}{a.lifeYears} سنة · {depMethod(a) !== 'sl' ? DEP_METHODS[depMethod(a)].ar + ' · ' : ''}{Number(a.salvage) > 0 ? 'متبقية ' + money(a.salvage) + ' · ' : ''}{a.fund === 'none' ? 'بلا قيد شراء (مسجل سابقاً)' : 'التمويل: ' + ((({ '1101': 'الخزينة', '1201': 'البنك', '3101': 'افتتاحي' })[a.fund]) || '')}</div></td>
                       <td className="num" style={{ fontSize: 11 }}>{a.buyDate}</td>
                       <td className="num" style={{ textAlign: 'end' }}>{money(a.cost)}</td>
                       <td className="num" style={{ textAlign: 'end' }}>{money(a.monthly)}</td>
@@ -4331,6 +4336,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <button className="btn pri" onClick={saveAst}><Check size={14} />حفظ الأصل</button></>}>
           <Field label="اسم الأصل"><input className="inp" value={astF.name} placeholder="فرن مطبخ · ثلاجة عرض · سيارة توصيل…" onChange={e => setAstF(f => ({ ...f, name: e.target.value }))} /></Field>
           <div className="grid g3">
+            {faCatOn(org) && <Field label="الفئة"><select className="sel" data-fa-cat aria-label="فئة الأصل" value={astF.cat || ''} onChange={e => { const v = e.target.value; const c = faCats(org).find(x => x.id === v); setAstF(f => ({ ...f, cat: v, ...(!f.id && c && c.life ? { lifeYears: String(c.life) } : {}) })); }}>
+              <option value="">— غير مصنّف —</option>{faCats(org).map(c => <option key={c.id} value={c.id}>{c.ar}{c.life ? ' (' + c.life + ' سنوات)' : ''}</option>)}</select></Field>}
+            {faCatOn(org) && (faCatOf(org, astF) || {}).lease && <Field label="نهاية عقد الإيجار"><input type="date" className="inp" data-fa-lease aria-label="نهاية عقد الإيجار" value={astF.leaseEnd || ''} onChange={e => setAstF(f => ({ ...f, leaseEnd: e.target.value }))} />
+              {(() => { const w = faLeaseWarn(org, { ...astF, cost: Number(astF.cost), lifeYears: Number(astF.lifeYears) }); return w ? <div data-fa-leasewarn style={{ fontSize: 11, color: 'var(--amber)', marginTop: 3 }}>{w}</div> : null; })()}</Field>}
             <Field label="التكلفة"><input className="inp n" inputMode="decimal" value={astF.cost} onChange={e => setAstF(f => ({ ...f, cost: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             <Field label="تاريخ الشراء"><input type="date" className="inp" value={astF.buyDate} onChange={e => setAstF(f => ({ ...f, buyDate: e.target.value }))} /></Field>
             {faRevOn(org) && <Field label="جاهز للاستخدام في (اختياري)"><input type="date" className="inp" data-fa-inuse aria-label="تاريخ الجاهزية للاستخدام" value={astF.inUse || ''} min={astF.buyDate} onChange={e => setAstF(f => ({ ...f, inUse: e.target.value }))} /><div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 2 }}>يبدأ الإهلاك من شهره؛ وبدونه من الشهر التالي للشراء</div></Field>}

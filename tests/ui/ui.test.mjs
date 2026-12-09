@@ -3797,6 +3797,24 @@ test('v56.162 الأصول الثابتة: مراجعة التقدير بأثر 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.164 فئات الأصول وإيضاح الحركة: يطابق الدفتر، وغير المصنّف ظاهر، والعمر الافتراضي يُقترح', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1800 } }, 'live/Accounting/admin/ast');
+  const y = new Date().getFullYear();
+  await p.evaluate((y) => window.setOrg(o => ({ ...o, assets: [{ id: 'k1', name: 'فرن', cat: 'kit', cost: 60000, buyDate: (y - 1) + '-01-10', lifeYears: 5, fund: '1201' }, { id: 'u1', name: 'شاشة', cost: 3600, buyDate: y + '-02-03', lifeYears: 3, fund: '1201' }] })), y);
+  await p.waitForTimeout(400); assert.equal(await p.locator('[data-faroll]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, faCat: { on: true } }))); await p.waitForSelector('[data-faroll]');
+  assert.match(await p.locator('[data-faroll-row="kit"]').innerText(), /معدات مطبخ/); assert.equal(await p.locator('[data-faroll-row="_unc"]').count(), 1);
+  assert.match(await p.locator('[data-faroll-gl]').innerText(), /✓ تطابق[\s\S]*✓ تطابق/); assert.match(await p.locator('[data-faroll-unc]').innerText(), /1 أصل غير مصنّف/);
+  if (process.env.SHOT164) await p.locator('[data-faroll]').screenshot({ path: process.env.SHOT164 });
+  await p.click('[data-facat-cfg]'); await p.fill('[aria-label="عمر معدات مطبخ"]', '7'); await p.click('[data-facat-save]'); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.curOrg.faCat.life.kit), 7);
+  await p.getByRole('button', { name: 'أصل جديد' }).click(); await p.selectOption('[data-fa-cat]', 'kit');
+  assert.equal(await p.locator('.inp.n').nth(1).inputValue(), '7', 'العمر الافتراضي للفئة');
+  await p.selectOption('[data-fa-cat]', 'lhi'); await p.fill('[data-fa-lease]', (y + 1) + '-06-30'); await p.locator('.inp.n').nth(0).fill('20000'); await p.waitForTimeout(200);
+  assert.match(await p.locator('[data-fa-leasewarn]').innerText(), /بعد نهاية الإيجار/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
