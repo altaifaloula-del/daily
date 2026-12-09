@@ -13,6 +13,7 @@ import { fdVoidSplit, fdVoidEntry } from '../../App.jsx';
 import { finReadOn, posrReadOn, finReadGate, posrReadGate, finViewStats, posrViewStats, p3RawOps, p3LoadErr } from '../../App.jsx';   // v56.75 المرحلة 3 الخطوة 2: تحويل القراءة   // v56.71 إلغاء السجل الزائد التجريبي بقرار المالك
 import { loyPiiOn, loyPiiPlan, loyPiiCopy, loyPiiStrip, lypReleaseOk } from '../../App.jsx';
 import { eclOn, eclAccs, eclAllowOk } from '../../App.jsx';
+import { loyV2On, loyLedger, loyV2Adj } from '../../loy-v2.js';   // v56.157 نقاط الولاء بالتوزيع النسبي
 import { budVOn, ppOn } from '../../App.jsx';   // v56.41 الدفعة 6
 import { impOn, impAccOk, impLossOk } from '../../App.jsx';   // v56.43 الدفعة 10
 import { depBrRanges, depBrFrom, depBrToggle } from '../../App.jsx';   // v56.48 توزيع الإهلاك على الفروع
@@ -871,7 +872,13 @@ export function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
   // v56.47 النقاط اليدوية (قرار المالك) — (التحقق المستقل) سجل نطاقات بالأشهر لا يُمحى: الإيقاف يغلق النطاق، فيبقى انتهاء ما قُيِّد مصروفًا عكسًا له
   const manR = ((org.posGl || {}).manLoyRanges) || []; const manOpen = manR.find(r => !r.to); const manFrom = manOpen ? manOpen.from : '';
   const manOn = manR.some(r => lm >= r.from && (!r.to || lm <= r.to)); const manLastTo = manR.reduce((a, r) => (r.to && r.to > a ? r.to : a), '');
-  const lmPrev = async () => { const doc = await cloud.get(KEYS.loy, null).catch(() => null); setLa(loyMonthAdj(org, doc || {}, lm, { orders: ops.posOrders || [], promos: org.posPromos || [], from: first6a, manOn, manRanges: manR })); };
+  const lmPrev = async () => { const doc = await cloud.get(KEYS.loy, null).catch(() => null); const a = loyMonthAdj(org, doc || {}, lm, { orders: ops.posOrders || [], promos: org.posPromos || [], from: first6a, manOn, manRanges: manR });
+    if (loyV2On(org)) {   // v56.157: رصيد 2106 آخر الشهر في الدفاتر بعد سطور التسوية القائمة، مقابل القيمة الدفترية للنقاط القائمة
+      const [y, m0] = lm.split('-').map(Number), ld = lm + '-' + String(new Date(y, m0, 0).getDate()).padStart(2, '0');
+      const bal = buildAccounting(org, ops).entries.filter(e => String(e.date || '') <= ld).reduce((t, e) => t + (e.lines || []).filter(l => l.code === '2106').reduce((s, l) => s + (Number(l.credit) || 0) - (Number(l.debit) || 0), 0), 0);
+      const after = bal - (a.exp || 0) - (a.rw || 0) + (a.occ || 0) - (a.expOcc || 0) + (a.man || 0);
+      a.v2 = loyV2Adj(loyLedger(doc || {}, ops.posOrders || [], { pv: a.pv, rate: a.rate, asOf: ld }), lm, after); }
+    setLa(a); };
   const manToggle = async () => { if (!isAdm) return; const m0 = today().slice(0, 7);
     if (!manFrom && manLastTo && m0 <= manLastTo) return say('أُوقف هذا الشهر — يُعاد التفعيل من الشهر التالي', 'no');
     if (!manFrom && !window.confirm('النقاط اليدوية (هدية أو تصحيح من شاشة الولاء) تُقيَّد في التسوية الشهرية من شهر ' + m0 + ': مدين الحساب الترويجي / دائن 2106، والتصحيح السالب يعكسه. الأشهر السابقة كما هي.')) return;
@@ -886,10 +893,11 @@ export function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
     if (!R.some(r => r.from <= lastD && (!r.to || r.to >= lm + '-01'))) return say('الشهر يقع في فجوة بين نطاقات قيد نقطة البيع — لا تسوية له', 'no');
     if (!opPosted) return say('سجّل أولًا قيد رصيد النقاط القائم (أعلاه) واعتمده — وإلا أطفأت التسوية التزامًا لم يُسجَّل', 'no');
     if (lmDone) return say('تسوية هذا الشهر مسجّلة سابقًا', 'no'); if (lk && lm <= lk) return say('الشهر مقفل', 'no');
-    if ((la.occ || la.expOcc || la.man) && !promoAcc) return say('اختر حساب المصروف الترويجي لنقاط المناسبات والنقاط اليدوية', 'no');
+    if ((la.occ || la.expOcc || la.man || (la.v2 && la.v2.freeRedeem)) && !promoAcc) return say('اختر حساب المصروف الترويجي لنقاط المناسبات والنقاط اليدوية', 'no');
     const L = []; const pair = (dr, cr, a) => { if (!a) return; if (a < 0) { [dr, cr] = [cr, dr]; a = -a; } L.push({ code: dr, debit: a, credit: 0 }, { code: cr, debit: 0, credit: a }); };   // بلا مبالغ سالبة
     pair('2106', '4101', la.exp); pair('2106', '4101', la.rw); pair(promoAcc, '2106', la.occ); pair('2106', promoAcc, la.expOcc);   // P5: انتهاء نقاط المناسبات يعكس المصروف
     pair(promoAcc, '2106', la.man || 0);   // v56.47: النقاط اليدوية مصروف تسويق (السالب يعكسه)
+    if (la.v2) { pair('2106', '4101', la.v2.trueUp); pair('4101', promoAcc, la.v2.freeRedeem); }   // v56.157: القيمة الدفترية، وإعادة تصنيف المجانية المستبدلة
     if (!L.length) return say('لا حركات تحتاج تسوية في هذا الشهر', 'no');
     const lastDay = (() => { const [y, m] = lm.split('-').map(Number); return lm + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0'); })();
     if (!window.confirm('قيد تسوية الولاء لشهر ' + lm + ' بتاريخ ' + lastDay + ':\nمنتهية ' + la.exp + ' · منتهية من المناسبات ' + la.expOcc + ' · جوائز ' + la.rw + ' · مناسبات ' + la.occ + (la.man ? ' · يدوية ' + la.man : ''))) return;
@@ -937,9 +945,11 @@ export function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
         <input className="inp" type="month" aria-label="شهر تسوية الولاء" value={lm} onChange={e => { setLm(e.target.value); setLa(null); }} />
         <button className="btn sm gh" onClick={lmPrev} data-loymonth-prev>معاينة</button>
         {la && <span data-loymonth-res>منتهية {la.expPts} = <b className="num">{la.exp}</b> · منتهية من المناسبات {la.expOccPts} = <b className="num">{la.expOcc}</b> · جوائز مُسلَّمة {la.rwPts} = <b className="num">{la.rw}</b> · مناسبات {la.occPts} = <b className="num">{la.occ}</b> ر.س{la.man != null ? <> · يدوية {la.manNetPts} = <b className="num" data-loymonth-man>{la.man}</b></> : la.manPts > 0 ? ' · ⚠ ' + la.manPts + ' تعديل يدوي للنقاط خارج التسوية' : ''}</span>}
+        {loyV2On(org) && <div className="note" data-loyv2-note style={{ width: '100%' }}>التوزيع النسبي مفعّل: أول تسوية بعده تشمل أثر الفترات السابقة كاملًا (تصحيح غير جوهري في الفترة الحالية). انتهاء النقاط بقرار المالك 12 شهرًا{Number((org.loyaltyCfg || {}).expireMonths) === 12 ? ' ✓' : ' — غير مضبوط بعد: اضبطه من إعداد الولاء بعد إعلان الشروط للعملاء كتابيًا'}.</div>}
+        {la && la.v2 && <span data-loyv2-res className="badge b-sky" style={{ whiteSpace: 'normal' }}>التوزيع النسبي: القيمة الدفترية للنقاط القائمة <b className="num">{la.v2.target}</b> · رصيد 2106 بعد التسوية <b className="num">{la.v2.bal}</b> · تسوية {la.v2.trueUp >= 0 ? 'مدين 2106 / دائن 4101' : 'مدين 4101 / دائن 2106'} <b className="num">{Math.abs(la.v2.trueUp)}</b> · إعادة تصنيف المجانية المستبدلة (مدين 4101 / دائن الترويجي) <b className="num">{la.v2.freeRedeem}</b></span>}
         {isAdm && <button className={'btn sm ' + (manFrom ? 'gh' : '')} data-loyman-toggle onClick={manToggle}>{manFrom ? 'إيقاف قيد النقاط اليدوية (مفعّل من ' + manFrom + ')' : 'تفعيل قيد النقاط اليدوية مصروف تسويق'}</button>}
         {lmDone && <span className="badge b-sky">مسجّلة</span>}
-        {la && isAdm && !lmDone && <>{(la.occ || la.expOcc || la.man) ? <select className="sel" aria-label="حساب المصروف الترويجي" value={promoAcc} onChange={e => setPromoAcc(e.target.value)} data-loymonth-acc><option value="">— حساب المصروف الترويجي —</option>{expAccs.map(a => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}</select> : null}
+        {la && isAdm && !lmDone && <>{(la.occ || la.expOcc || la.man || (la.v2 && la.v2.freeRedeem)) ? <select className="sel" aria-label="حساب المصروف الترويجي" value={promoAcc} onChange={e => setPromoAcc(e.target.value)} data-loymonth-acc><option value="">— حساب المصروف الترويجي —</option>{expAccs.map(a => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}</select> : null}
           <button className="btn sm pri" onClick={lmPost} data-loymonth-post>إنشاء قيد التسوية</button></>}</div></div>
   </div>);
 }
@@ -1005,7 +1015,7 @@ export function DepBrCard({ org, commitOrg, say, isAdm }) {
 /* v56.41 — الدفعة 6 (E5 وT4): الموازنات بالإصدارات، والمصروفات المدفوعة مقدمًا — مفتاحان مستقلان معطّلان افتراضيًا */
 /** v56.70: مفتاح الدفعة 6 (budgetV / prepaid) — دالة واحدة تستعملها هذه البطاقة و«إعدادات التطبيق» (المفتاح نفسه، والحارس نفسه) */
 export async function batch6Flip({ commitOrg, say, isAdm }, key, on, title, audit) {
-  if (!isAdm || !['budgetV', 'prepaid', 'chequeV', 'stmtLink', 'subledgerChk', 'apAgeDue', 'autoRev', 'payRun', 'payVoid', 'cvCopy', 'stmtRulesV', 'bankRecV2', 'vatLockV2', 'taxPlus'].includes(key)) return false;
+  if (!isAdm || !['budgetV', 'prepaid', 'chequeV', 'stmtLink', 'subledgerChk', 'apAgeDue', 'autoRev', 'payRun', 'payVoid', 'cvCopy', 'stmtRulesV', 'bankRecV2', 'vatLockV2', 'taxPlus', 'loyV2'].includes(key)) return false;
   const ok = await commitOrg(o => ({ ...o, [key]: { ...apsPlain(o[key]), on: !on, at: nowISO() } }),   // v56.72: قيمة غير كائن ⇒ {} (مطابق للخادم)
     { actionType: 'settings', targetType: 'system_settings', targetId: key, title: (on ? 'أوقف ' : 'فعّل ') + title, ...(audit || {}) });
   if (ok) say(on ? 'أُوقف — ما اعتُمد يبقى كما هو' : 'فُعّل ✓'); return ok;
