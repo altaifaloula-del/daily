@@ -864,7 +864,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -4274,7 +4274,7 @@ function buildAccounting(org, ops) {
     push({
       id: 'man:' + j.id, date: (j.date || '').slice(0, 10),
       title: j.title || 'قيد يدوي', src: j.opening ? 'قيد افتتاحي' : j.vatClose ? 'إقفال ضريبي' : j.vatPay ? 'سداد ضريبة' : (j.mizanSales ? 'مبيعات مستوردة' : 'قيد يدوي'),
-      ref: j.by || '', manual: true, ...(j.jeNo ? { fix: j.jeNo } : {}), ...(j.recurId && j.autoPosted ? { auto: 'دوري آلي' } : {}), ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), ...(j.vat ? { vat: j.vat, reg: { k: j.vat.out || j.vat.netSales ? 's' : 'p', doc: 'مستورد من نظام سابق', party: j.title || '', net: (j.vat.netSales || 0) + (j.vat.netPurch || 0), vat: (j.vat.out || 0) + (j.vat.inn || 0), gross: (j.vat.netSales || 0) + (j.vat.netPurch || 0) + (j.vat.out || 0) + (j.vat.inn || 0) } } : {}),   // v28.5: قيد مبيعات مستورد يحمل أثره الضريبي لشاشة الضريبة
+      ref: j.by || '', manual: true, ...(j.jeNo ? { fix: j.jeNo } : {}), ...(j.recurId && j.autoPosted ? { auto: 'دوري آلي' } : {}), ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), ...(j.vat ? { vat: j.vat, reg: { k: j.vat.out || j.vat.netSales ? 's' : 'p', doc: j.vat.imp ? 'استيراد — ضريبة مدفوعة في الجمارك' : 'مستورد من نظام سابق', ...(j.vat.imp ? { imp: true, no: String(j.vat.decl || '') } : {}), party: j.title || '', net: (j.vat.netSales || 0) + (j.vat.netPurch || 0), vat: (j.vat.out || 0) + (j.vat.inn || 0), gross: (j.vat.netSales || 0) + (j.vat.netPurch || 0) + (j.vat.out || 0) + (j.vat.inn || 0) } } : {}),   // v28.5: قيد مبيعات مستورد يحمل أثره الضريبي لشاشة الضريبة
       lines: (j.lines || []).map(l => { const lm = l.memo ? memoFix(l.memo, 200) : '';
         // قرار المالك 2026-12-02: مركز السطر للإيراد والمصروف وحدهما — branchId على سطر أصل/التزام/حقوق ملكية يُتجاهل (يتبع فرع القيد) ويُعدّ في A.ccIgnored
         const kd = l.branchId ? (accIx[l.code] || {}).kind : ''; if (l.branchId && kd !== 'rev' && kd !== 'exp') ccIgnored++;   // v56.98 (فئة أ): بيان السطر ومركزه الصريح متى وُجدا — الفرع يُحمل كما هو بلا إسقاط (ش2)
@@ -5160,7 +5160,7 @@ function emptyOrg(company) {
 }
 
 function emptyOps() {
-  return { coaReqs: [], revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
+  return { vatTags: [], coaReqs: [], revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
     attendanceEvents: [], hrPins: [], shiftTemplates: [], shiftAssignments: [], shiftSwapRequests: [], branchTransferRequests: [], taskTemplates: [], taskAssignments: [], taskCompletions: [], pointsEntries: [], qualityReviews: [], rewardRequests: [], hrSignDocs: [], hrPayMonths: [], hrCorrective: [], hrPips: [], hrTraining: [], hrKpiEntries: [], hrScoreSnapshots: [], purchaseReqs: [], poInbox: [], poReceipts: [] };
 }
 
@@ -5171,7 +5171,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.151';
+const APP_VER = 'v56.152';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -18039,7 +18039,7 @@ function vatRegister(org, ops, opts = {}) {
   const inP = (e) => (e.date || '') >= from && (e.date || '') <= to && inBr(e);
   const rows = A.entries.filter(e => e.reg && inP(e)).map(e => ({ id: e.id, date: e.date, k: e.reg.k, doc: e.reg.doc, no: e.reg.no || '', party: e.reg.party || '', pvat: e.reg.pvat || '',
     branchId: e.branchId || '', cat: e.reg.cat || '', pm: e.reg.pm || '', supplierId: e.reg.supplierId || '', net: anR(e.reg.net), vat: anR(e.reg.vat), gross: anR(e.reg.gross),
-    ...(e.reg.adj ? { adj: e.reg.adj } : {}), ...(e.reg.nr ? { nr: true } : {}), ...(e.reg.rc ? { rc: true } : {}) }))   // v56.51: تعديل الدين المعدوم والاحتساب العكسي غير القابل للاسترداد — يُضافان فقط إن وُجدا
+    ...(e.reg.adj ? { adj: e.reg.adj } : {}), ...(e.reg.nr ? { nr: true } : {}), ...(e.reg.rc ? { rc: true } : {}), ...(e.reg.imp ? { imp: true } : {}) }))   // v56.51: تعديل الدين المعدوم والاحتساب العكسي غير القابل للاسترداد — يُضافان فقط إن وُجدا
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const sales = rows.filter(r => r.k === 's'), purch = rows.filter(r => r.k === 'p'), rcm = rows.filter(r => r.k === 'rc');   // v56.51 (1) الاحتساب العكسي
   const t = (arr, f) => anR(sum(arr, f));

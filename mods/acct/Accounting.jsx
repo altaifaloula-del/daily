@@ -35,6 +35,9 @@ import { brOn, brLive, brContext, brMatch, brStale, brOpenGap, brSaveErr, brSame
 import { fiRecDate } from '../../App.jsx';
 import { CHQ_ST } from '../../cheque-core.js';   // v56.150 (BK-08)
 import { vatLockOn, vatReturn, VAT_CORR_LIMIT } from '../../vat-core.js';   // v56.151 (TX-01..03)
+import { taxPlusOn, vatCatBoxes, vatImpBox } from '../../tax-plus.js';   // v56.152 (TX-04..07)
+import { TaxPlus } from './TaxPlus.jsx';
+import { vatRegister } from '../../App.jsx';
 import { coaNewErr, coaReqState } from '../../coa-core.js';   // v56.139 (COA-08)
 import { CfPolicy, cfCompare } from './CfPolicy.jsx';
 import { cfPolicyOn, cfResolve, CF_STD, CF_CLS } from '../../cf-policy.js';   // v56.138 سياسة الفوائد المدفوعة (org.cfPolicy، معطّلة افتراضيًا)
@@ -521,6 +524,16 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const vatFormRows = () => {
     const F = vatX.F, Z = { a: 0, adj: 0, v: 0 };
     return [
+      ...(TPC ? (() => { const sTag = r2x(TPC.B[3] + TPC.B[4] + TPC.B[5] + TPC.outS), pTag = r2x(TPC.B[10] + TPC.B[11] + TPC.outP);   // v56.152 (TX-04/05)
+        return [{ n: '1', t: 'المبيعات الخاضعة للنسبة الأساسية', a: r2x(F.s - sTag), adj: F.sAdj, v: r2x(F.sV + F.sVAdj) },
+          { n: '2', t: 'المبيعات للمواطنين (خدمات صحية وتعليمية خاصة)', ...Z, na: 1 },
+          { n: '3', t: 'المبيعات المحلية الخاضعة للنسبة الصفرية', a: TPC.B[3], adj: 0, v: 0 }, { n: '4', t: 'الصادرات', a: TPC.B[4], adj: 0, v: 0 }, { n: '5', t: 'المبيعات المعفاة', a: TPC.B[5], adj: 0, v: 0 },
+          { n: '6', t: 'إجمالي المبيعات', a: r2x(F.s - TPC.outS), adj: F.sAdj, v: r2x(F.sV + F.sVAdj), tot: 1 },
+          { n: '7', t: 'المشتريات الخاضعة للنسبة الأساسية', a: r2x(F.p - pTag - TPI.net), adj: F.pAdj, v: r2x(F.pV + F.pVAdj - TPI.vat) },
+          { n: '8', t: 'الاستيرادات الخاضعة للضريبة المدفوعة في الجمارك', a: TPI.net, adj: 0, v: TPI.vat },
+          F.rc || F.rcV ? { n: '9', t: 'الاستيرادات الخاضعة لآلية الاحتساب العكسي', a: F.rc, adj: 0, v: F.rcV } : { n: '9', t: 'الاستيرادات الخاضعة لآلية الاحتساب العكسي', ...Z, na: 1 },
+          { n: '10', t: 'المشتريات الخاضعة للنسبة الصفرية', a: TPC.B[10], adj: 0, v: 0 }, { n: '11', t: 'المشتريات المعفاة', a: TPC.B[11], adj: 0, v: 0 },
+          { n: '12', t: 'إجمالي المشتريات', a: r2x(F.p + F.rc - TPC.outP), adj: F.pAdj, v: r2x(F.pV + F.pVAdj + F.rcIn), tot: 1 }]; })() : [
       { n: '1', t: 'المبيعات الخاضعة للنسبة الأساسية', a: F.s, adj: F.sAdj, v: r2x(F.sV + F.sVAdj) },
       { n: '2', t: 'المبيعات للمواطنين (خدمات صحية وتعليمية خاصة)', ...Z, na: 1 },
       { n: '3', t: 'المبيعات المحلية الخاضعة للنسبة الصفرية', ...Z, na: 1 },
@@ -533,6 +546,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       { n: '10', t: 'المشتريات الخاضعة للنسبة الصفرية', ...Z, na: 1 },
       { n: '11', t: 'المشتريات المعفاة', ...Z, na: 1 },
       { n: '12', t: 'إجمالي المشتريات', a: r2x(F.p + F.rc), adj: F.pAdj, v: r2x(F.pV + F.pVAdj + F.rcIn), tot: 1 },   // v56.51: + الاحتساب العكسي القابل للاسترداد (صفر بلا احتساب عكسي)
+      ]),
       { n: '13', t: 'إجمالي ضريبة القيمة المضافة المستحقة عن الفترة', v: vatDue, tot: 1, only: 1 },
       VR ? { n: '14', t: 'تصحيحات من الفترات السابقة (بحد ±5,000 ر.س)', v: VR.b14, only: 1 } : { n: '14', t: 'تصحيحات من الفترات السابقة (بحد ±5,000 ر.س)', v: 0, only: 1, na: 1 },
       VR ? { n: '15', t: 'رصيد الضريبة المرحّل من الفترة/الفترات السابقة', v: VR.b15, only: 1 } : { n: '15', t: 'رصيد الضريبة المرحّل من الفترة/الفترات السابقة', v: 0, only: 1, na: 1 },
@@ -548,6 +562,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   /* v56.151 (TX-01..03، قرارات المالك): المتأخر في فترة مقفلة يدخل البند 14 لأول إقرار مفتوح، والرصيد الدائن يُرحَّل إلى البند 15 ما لم يُطلب استرداده */
   const vatV2 = vatLockOn(org), vatRefunds = (org.vatRefunds || []);
   const VR = vatV2 && from && to ? vatReturn(LE.filter(e => !e.closing), vatCloses, from, to, vatRefunds) : null;
+  const tpOn = taxPlusOn(org);   // v56.152: البنود 3–5 و8 و10–11 من التصنيف ومستندات الاستيراد
+  const TPR = useMemo(() => tpOn && taxOn && from && to ? vatRegister(org, ops, { A, from, to }) : null, [tpOn, taxOn, org, ops, A, from, to]);
+  const TPC = TPR ? vatCatBoxes([...TPR.sales, ...TPR.purch], ops.vatTags) : null, TPI = TPR ? vatImpBox(TPR.purch) : null;
   const vrUsedBy = (id) => vatCloses.find(c => c.vatClose.carryUsed && c.vatClose.carryUsed[id]);
   const vatRefundAsk = async (c) => { if (!canTax) return say('طلب الاسترداد لمسؤول النظام', 'no');
     if (!window.confirm('تسجيل أن رصيد فترة ' + c.vatClose.from + ' ← ' + c.vatClose.to + ' (' + money(-c.vatClose.net) + ') طُلب استرداده من الهيئة؟\nلن يُرحَّل بعدها إلى الإقرارات التالية، ويُقيَّد الاسترداد عند استلامه بقيد يدوي (من البنك إلى 2302).')) return;
@@ -3581,6 +3598,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             ) : <div className="note">تفعيل الضريبة وتعديل نسبتها صلاحية للإدارة العليا/مسؤول النظام فقط.</div>}
           </div>
           {(whtCanEdit(me) || rcmOn(org) || siConvOn(org) || bdvOn(org)) && <TaxAdjCard org={org} me={me} commitOrg={commitOrg} say={say} can={whtCanEdit(me)} />}
+          {taxOn && tpOn && <TaxPlus org={org} ops={ops} A={A} me={me} commit={commit} say={say} canPost={canPost} R={TPR} from={from} to={to} cashAccts={A.accounts.filter(a => a.cash)} />}
 
           {taxOn && <>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

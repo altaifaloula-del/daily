@@ -3695,6 +3695,29 @@ test('v56.151 الإقرار المتقدم: المتأخر يدخل البند 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.152 الأدوات الضريبية: التصنيف للبنود 10–11، والاستيراد للبند 8، ومطابقة ملف فاتورة، وفحص الاستقطاع', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1700 } }, 'live/Accounting/admin/vat');
+  assert.equal(await p.locator('[data-taxplus]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => { window.setOrg(o => ({ ...o, taxCfg: { enabled: true, rate: 15 }, taxPlus: { on: true } }));
+    window.setOps(o => ({ ...o, vatTags: [], invoices: [...(o.invoices || []), { id: 'nx', supplierId: 's1', supplierName: 'مؤجر', amount: 800, vatAmt: 0, taxable: false, date: '2024-05-03', invoiceNo: 'R-1', branchId: 'b1', paidAmount: 0, lines: [] }],
+      closings: [...(o.closings || []), { id: 'fz1', branchId: 'b1', branchName: 'طيبة', date: '2024-05-04', status: 'approved', totalRevenue: 1150, cashSales: 1150, cardSales: 0, deliverySales: [], expenses: [], variance: 0 }] })); });
+  await p.waitForTimeout(400); const d = p.locator('input[type="date"]:visible'); await d.nth(0).fill('2024-05-01'); await d.nth(1).fill('2024-05-31'); await p.waitForTimeout(400);
+  await p.waitForSelector('[data-taxplus]');
+  const sel = p.locator('select[aria-label="تصنيف inv:nx"]'); await sel.selectOption('E'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.vatTags.map(t => [t.id, t.cat])), [['inv:nx', 'E']]);
+  assert.match(await p.locator('[data-tp-cat]').innerText(), /البند 11: 800\.00/);
+  await p.click('[data-tp-tab="imp"]'); await p.locator('[data-tp-imp] input[type="date"]').fill('2024-05-10'); await p.fill('[aria-label="رقم البيان الجمركي"]', 'D-55');
+  await p.fill('[aria-label="القيمة الخاضعة"]', '10000'); await p.fill('[aria-label="الضريبة المدفوعة"]', '1500'); await p.click('[data-tp-impsave]'); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-tp-box8]').innerText(), /10,000\.00/);
+  const body = await p.locator('#r').innerText(); assert.match(body, /الاستيرادات الخاضعة للضريبة المدفوعة في الجمارك/);
+  await p.click('[data-tp-tab="fz"]');
+  await p.setInputFiles('[data-tp-fzfile]', { name: 'fatoora.csv', mimeType: 'text/csv', buffer: Buffer.from('Invoice Number,Issue Date,Total,VAT Amount\n,2024-05-04,1150.00,150.00\n') }); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-tp-fzres]').innerText(), /ضريبة الملف: 150\.00/);
+  if (process.env.SHOT152) await p.locator('[data-taxplus]').screenshot({ path: process.env.SHOT152 });
+  await p.click('[data-tp-tab="wht"]'); await p.fill('[aria-label="شهر الاستقطاع"]', '2024-05'); await p.waitForTimeout(200); assert.match(await p.locator('[data-tp-whtok]').innerText(), /سليم/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
