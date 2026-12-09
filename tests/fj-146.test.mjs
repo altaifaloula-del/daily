@@ -16,4 +16,4 @@ test('الرقم الثابت عند الاعتماد لا يغيّر البصم
   assert.equal(E.fjRecord(posted).digest, E.fjRecord(base).digest); assert.equal(E.fjRecord(posted).data, E.fjRecord(base).data);
   const D = E.fjDiff({ journalManual: [base] }.journalManual, [posted]); assert.equal(D.create.length, 0); assert.deepEqual(D.decide.map(x => x.id), ['jm_1']);
 });
-test('القواعد لم تتغير في هذه الدفعة', () => { assert.match(fs.readFileSync('firestore.rules', 'utf8'), /d\.keys\(\)\.hasOnly\(\['date', 'status', 'digest', 'data', 'by', 'at', 'cv', 'reverses', 'decidedBy', 'decidedAt', 'reason', 'legacy', 'origBy'\]\)/); });
+test('القواعد: لم تتغير في v56.146، وv56.153 أضاف jeNo وحده بموافقة المالك', () => { assert.match(fs.readFileSync('firestore.rules', 'utf8'), /d\.keys\(\)\.hasOnly\(\['date', 'status', 'digest', 'data', 'by', 'at', 'cv', 'reverses', 'decidedBy', 'decidedAt', 'reason', 'legacy', 'origBy', 'jeNo'\]\)/); });

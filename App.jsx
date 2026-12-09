@@ -5171,7 +5171,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.152';
+const APP_VER = 'v56.153';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -18869,9 +18869,11 @@ const fjStatus = (x) => ['pending', 'posted', 'rejected'].includes(x && x.status
 const fjOkId = (id) => /^[A-Za-z0-9_-]{1,120}$/.test(String(id || ''));
 const fjOkDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
 /** حقول السجل عند الإنشاء كما تراها القواعد (بلا by/at/cv التي تضيفها طبقة الكتابة) */
+const fjNoOk = (n) => /^[A-Z]{1,6}-[0-9]{4}(-[0-9]{2})?-[0-9]{4,8}$/.test(String(n || ''));   // v56.153: مطابق لـ fjNoOk في القواعد
 function fjRecord(x) {
   const data = fjData(x);
-  return { date: String(x.date).slice(0, 10), status: fjStatus(x), digest: sha256Hex(data), data, ...(x.reverses ? { reverses: String(x.reverses).slice(0, 120) } : {}) };
+  const st = fjStatus(x);   // v56.153: الرقم الثابت للمرحّل وحده (القواعد تشترطه بصيغته)
+  return { date: String(x.date).slice(0, 10), status: st, digest: sha256Hex(data), data, ...(x.reverses ? { reverses: String(x.reverses).slice(0, 120) } : {}), ...(st === 'posted' && fjNoOk(x.jeNo) ? { jeNo: String(x.jeNo) } : {}) };
 }
 /** الفرق بين قائمتي قيود: إنشاء · قرار (بانتظار ← مرحّل/مرفوض) · حذف قبل الاعتماد · تغيير لا يقبله السجل (يظهر في المطابقة) */
 function fjDiff(before, after) {
@@ -18892,7 +18894,7 @@ function fjDiff(before, after) {
 function fjCompare(list, recs) {
   const R = new Map((recs || []).map(r => [r.id, r])), missing = [], differ = [], seen = new Set();
   (list || []).forEach(j => { if (!fjOkId(j.id)) return; const r = R.get(j.id); seen.add(j.id);
-    if (!r) missing.push(j); else { const d = fjData(j); if (r.data !== d || r.digest !== sha256Hex(d) || r.status !== fjStatus(j) || r.date !== String(j.date || '').slice(0, 10)) differ.push(j); } });
+    if (!r) missing.push(j); else { const d = fjData(j); if (r.data !== d || r.digest !== sha256Hex(d) || r.status !== fjStatus(j) || r.date !== String(j.date || '').slice(0, 10) || (r.jeNo && r.jeNo !== j.jeNo)) differ.push(j); } });   // v56.153: الرقم المحمي يخالف الوثيقة ⇒ مختلف
   const extra = (recs || []).filter(r => !seen.has(r.id));
   return { ok: !missing.length && !differ.length && !extra.length, missing, differ, extra, total: (list || []).length, recs: (recs || []).length };
 }
@@ -19113,7 +19115,7 @@ async function fjMirror(before, after) {
   const ref = (id) => c.f.doc(c.f.db, 'fin_journal', String(id));
   for (const x of create) await run(c.f.setDoc(ref(x.id), { ...fjRecord(x), by: c.email, at: c.f.serverTimestamp(), cv: APP_CV }));
   for (const x of decide) await run(c.f.updateDoc(ref(x.id), { status: fjStatus(x), decidedBy: c.email, decidedAt: c.f.serverTimestamp(), cv: APP_CV,
-    ...(x.rejectReason ? { reason: String(x.rejectReason).slice(0, 500) } : {}) }));
+    ...(x.rejectReason ? { reason: String(x.rejectReason).slice(0, 500) } : {}), ...(fjStatus(x) === 'posted' && fjNoOk(x.jeNo) ? { jeNo: String(x.jeNo) } : {}) }));
   for (const p of del) await run(c.f.deleteDoc(ref(p.id)));
   _fjState = { at: Date.now(), ok: _fjState.ok + ok, fail: _fjState.fail + fail, skip: _fjState.skip + skip.length, lastErr: lastErr || _fjState.lastErr };
   return { ok, fail, skip: skip.length, lastErr };
