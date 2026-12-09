@@ -21,7 +21,7 @@ export function PayRun({ org, ops, me, commit, say }) {
     if (!window.confirm((direct ? 'سيُرحَّل مباشرة في الدفاتر (خروج ' + (pm === 'cash' ? 'نقد' : 'من البنك') + ')' : 'سيُنشأ بانتظار الاعتماد') + ' ' + R.vouchers.length + ' سند صرف بإجمالي ' + money(ttl) + ' ر.س بتاريخ ' + date + ':\n\n' + R.vouchers.map(v => '• ' + v.party.name + ' · ' + money(v.amount) + ' ر.س').join('\n') + '\n\nمتابعة؟')) return;
     setBusy(true); let made = 0, skipped = [];
     const ok = await commit(d => { let x = d; made = 0; skipped = [];
-      R.vouchers.forEach(v => { const lb = cvLegacyBlock(x, v) || payRunStale(x, v); if (lb) { skipped.push(v.party.name); return; } x = applyCashVoucher(x, { ...v, no: cvNextNo(x, 'pv') }, me); made++; }); return x; },
+      R.vouchers.forEach(v => { const lb = cvLegacyBlock(x, v) || payRunStale(x, v); if (lb) { skipped.push(v.party.name); return; } x = applyCashVoucher(x, { ...v, no: cvNextNo(x, 'pv', org, v.date) }, me); made++; }); return x; },
       { actionType: 'create', targetType: 'cash_voucher', targetId: runId, need: 'post', title: 'أنشأ جولة سداد موردين (' + (direct ? 'سندات صرف رُحِّلت مباشرة' : 'سندات صرف بانتظار الاعتماد') + ')', details: 'المخطط: ' + R.vouchers.length + ' سند · ' + money(ttl) + ' ر.س · حتى استحقاق ' + upto + ' (يُعاد فحص المتبقي على أحدث نسخة قبل كل سند)' });
     setBusy(false);
     if (ok === false) return;

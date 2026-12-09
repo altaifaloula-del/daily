@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Upload, Truck, FileBarChart, ChevronDown, Printer, FileText, Building2, ClipboardCheck, Users, Plus, AlertTriangle, CalendarDays, Trash2, Check, X, Banknote, Sparkles } from 'lucide-react';
 import { poNeedsAppr, wfOn, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';   // v56.27 E4
+import { docNoOn, docNoPer, docNoNext } from '../../je-core.js';   // v56.144 سياسة الترقيم
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7) المورد غير المقيم يُسدَّد بسند الصرف فقط
 import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
@@ -228,6 +229,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const SIG_WHY = { bad: 'بلا توقيع موثّق من مدير الفرع', wait: 'جارٍ التحقق من توقيع مدير الفرع' };
   const poAllRecv = (p2) => (p2.lines || []).every(l => (Number(l.received) || 0) >= (Number(l.qty) || 0));
   const nextPoNo = () => {
+    if (docNoOn(org)) return docNoNext(ops.purchaseOrders, 'poNo', 'PO', today(), docNoPer(org));   // v56.144
     let mx = 0;
     (ops.purchaseOrders || []).forEach(x => { const m2 = /(\d+)$/.exec(x.poNo || ''); if (m2) mx = Math.max(mx, +m2[1]); });
     return 'PO-' + String(mx + 1).padStart(4, '0');

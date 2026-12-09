@@ -1,7 +1,12 @@
+import { DeferredRevenueRegister } from '../acct/DeferredRevenueRegister.jsx';
+import { DeferredRevenuePreview } from '../acct/DeferredRevenuePreview.jsx';
+import { deferredRevenueAccounts, deferredRevenuePreview, deferredJournalProgress, nextDeferredJournal } from '../acct/deferred-revenue-preview.mjs';
+import { PeriodDistribution } from '../acct/PeriodDistribution.jsx';
+import { distributeMonths } from '../acct/period-distribution.mjs';
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { FileText, Wallet, AlertTriangle, ShieldCheck, Plus, Printer, Check, X, Banknote } from 'lucide-react';
-import { DocLink, RowGrip, moveIdx, projList, Field, Kpi, LOCK_MSG, Modal, Num, ROLES, branchBanks, buildPartners, entityList, isoD, money, naMissing, nowISO, periodLocked, printSalesInvoice, rolePost, siCredited, siRem, siSorted, siStamp, siVerify, sum, today, uid } from '../../App.jsx';
+import { DocLink, RowGrip, moveIdx, projList, Field, Kpi, LOCK_MSG, Modal, Num, ROLES, branchBanks, buildAccounting, buildPartners, entityList, isoD, money, naMissing, nowISO, periodLocked, printSalesInvoice, roleHasTab, rolePost, siCredited, siRem, siSorted, siStamp, siVerify, sum, today, uid } from '../../App.jsx';
 import { eclWoOf } from '../../App.jsx';   // v56.40
 import { arDocs, posCreditExceptionsApi } from '../../App.jsx';   // v56.46 ذمم الكاشير (للاطلاع) وفحص التفويض
 import { siConvOn, siConvOf, siConvCheck, siConvert, SI_CONV_REASON } from '../../App.jsx';   // v56.51 (3) تحويل المبسّطة إلى ضريبية
@@ -30,6 +35,9 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
   const chain = useMemo(() => siVerify(all), [all]);
   const [q, setQ] = useState(''); const [flt, setFlt] = useState('all');
   const [f, setF] = useState(null); const [rc, setRc] = useState(null); const [cn, setCn] = useState(null); const [dn, setDn] = useState(null);
+  const [traceId, setTraceId] = useState(null);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const deferredBusy = useRef(false);
   const [cv, setCv] = useState(null);   // v56.51 (3) { id, key, date }
   const [cvDone, setCvDone] = useState(null);   // (مراجعة المجلس 5) طباعة الإشعار والفاتورة بعد التحويل
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -59,12 +67,15 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
     if (x.terms === 'credit' && x.inClosing) return say('البيع الآجل لا يكون ضمن إغلاق وردية نقدي', 'no');
     const L = lines.map(l => { const k = lineCalc(l); return { desc: l.desc.trim(), qty: Number(l.qty), price: r2(l.price), vatRate: Number(l.vatRate) || 0, net: k.net, vat: k.vat }; });
     const T = totals(lines);
+    if (x.distribution && distributeMonths(x.distribution.from, x.distribution.to, T.net).error)
+      return say('أكمل نطاق تواريخ التوزيع وصافي الفاتورة.', 'no');
     if (x.terms === 'credit') { const lim = Number(c.creditLimit) || 0; const owed = custOwed(c.key);
       if (lim > 0 && owed + T.total > lim + 0.004) { if (!ROLES[me.role]?.admin) return say('تتجاوز حد ائتمان العميل (' + money(lim) + ') — المستحق الحالي ' + money(owed) + '. يلزم اعتماد مسؤول النظام', 'no');
         if (!window.confirm('الفاتورة تتجاوز حد ائتمان العميل ' + money(lim) + ' (المستحق ' + money(owed) + '). تجاوز الحد باعتمادك؟')) return; } }
     const due = (() => { const dd = new Date(x.date + 'T12:00:00'); dd.setDate(dd.getDate() + (Number(c && c.terms) || 0)); return isoD(dd); })();
     const base = { id: uid('si'), kind: 'invoice', type: x.type, entityId: x.entityId || 'primary', branchId: x.branchId || '', date: x.date, time: x.time || '',
       customerKey: c ? c.key : '', buyer: c ? { name: c.name, vat: c.tax || '', address: c.address || '', crNo: c.crNo || '' } : { name: (x.buyerName || '').trim() },
+      ...(x.distribution ? { serviceAllocation: { ...x.distribution } } : {}),
       lines: L, net: T.net, vat: T.vat, total: T.total, terms: x.terms, ...(x.terms === 'cash' ? { fund: x.fund || '1101' } : { dueDate: due }), inClosing: !!x.inClosing, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by: me.name, at: nowISO() };
     let made = null;
     const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec] }; },
@@ -143,7 +154,45 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
   const FLT = { all: () => true, open: x => x.kind !== 'credit' && siRem(ops, x) > 0, credit: x => x.kind === 'invoice' && x.terms === 'credit', cash: x => x.kind === 'invoice' && x.terms !== 'credit', cn: x => x.kind === 'credit', dn: x => x.kind === 'debit' };
   const shown = siSorted(list).reverse().filter(x => (FLT[flt] || FLT.all)(x)
     && (!q.trim() || [x.no, (x.buyer || {}).name, (x.buyer || {}).vat].some(v => v && String(v).includes(q.trim()))));
+  const trace = list.find(x => x.id === traceId);
+  const related = trace ? siSorted(list.filter(x =>
+    x.id !== trace.id && (x.id === trace.refId || x.id === trace.convFrom || x.id === trace.convTo ||
+      x.refId === trace.id || x.convFrom === trace.id || x.convTo === trace.id))) : [];
+  const traceSchedule = trace?.serviceAllocation
+    ? distributeMonths(trace.serviceAllocation.from, trace.serviceAllocation.to, trace.net).periods : null;
+  const deferredDraft = trace?.serviceAllocation
+    ? deferredRevenuePreview(trace, related, date => periodLocked(org, date)) : null;
+  const getDeferredAccounts = () => roleHasTab(me, 'acct')
+    ? deferredRevenueAccounts(buildAccounting(org, ops), trace.id, deferredDraft.total) : null;
+  const submitDeferred = async code => {
+    if (deferredBusy.current || !trace || !canIssue || !roleHasTab(me, 'acct')) return;
+    deferredBusy.current = true;
+    try {
+      const prepare = data => {
+        const invoices = data.salesInvoices || [];
+        const source = invoices.find(x => x.id === trace.id);
+        if (!source) return { error: 'تعذّر العثور على الفاتورة.' };
+        const links = invoices.filter(x => x.id !== source.id && (x.refId === source.id || x.convFrom === source.id || x.convTo === source.id));
+        const draft = deferredRevenuePreview(source, links, date => periodLocked(org, date));
+        const accounts = draft.entries ? deferredRevenueAccounts(buildAccounting(org, data), source.id, draft.total) : null;
+        return nextDeferredJournal({ invoice: source, draft, accounts, code, ops: data, today: today(), me, createdAt: nowISO() });
+      };
+      const initial = prepare(ops);
+      if (initial.error) return say(initial.error, 'no');
+      let failure;
+      const ok = await commit(data => {
+        const latest = prepare(data);
+        failure = latest.error || (latest.record.id !== initial.record.id ? 'تغيّرت حالة الجدول. أعد المراجعة.' : '');
+        return failure ? data : { ...data, journalManual: [latest.record, ...(data.journalManual || [])] };
+      }, Object.assign(() => failure ? null : { actionType: 'create', targetType: 'journal_entry', targetId: initial.record.id,
+        need: 'post', title: 'أرسل قيد إيراد مؤجل للاعتماد', details: trace.no }, { need: 'post' }));
+      if (failure) say(failure, 'no');
+      else if (ok) say('أُرسل قيد الفترة المستحقة للاعتماد من مستخدم آخر.');
+    } finally { deferredBusy.current = false; }
+  };
   const T = f ? totals(f.lines || []) : null;
+  const invoicePlan = f?.distribution ? distributeMonths(f.distribution.from, f.distribution.to,
+    totals(f.lines.filter(l => (l.desc || '').trim() && Number(l.qty) > 0 && Number(l.price) > 0)).net) : null;
   const fc = f && f.customerKey ? custOf(f.customerKey) : null;
 
   return (
@@ -178,6 +227,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
         {[['all', 'الكل'], ['open', 'مفتوحة'], ['credit', 'آجلة'], ['cash', 'نقدية'], ['cn', 'إشعارات دائنة'], ['dn', 'إشعارات مدينة']].map(([k, t]) => (
           <button key={k} className={'btn sm' + (flt === k ? ' pri' : ' gh')} onClick={() => setFlt(k)}>{t}</button>))}
         <input className="inp" style={{ width: 220, marginInlineStart: 'auto' }} placeholder="ابحث بالرقم أو العميل أو الرقم الضريبي…" value={q} onChange={e => setQ(e.target.value)} />
+        {roleHasTab(me, 'acct') && <button type="button" className="btn sm" onClick={() => setRegisterOpen(true)}>سجل الإيراد المؤجل</button>}
         {canIssue && <button className="btn sm pri" onClick={newInv}><Plus size={14} />فاتورة مبيعات</button>}
       </div>
       <div className="card"><div className="tw"><table className="tb">
@@ -197,6 +247,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
                 : x.dueDate && x.dueDate < today() ? <span className="badge b-rose">متأخرة منذ {x.dueDate}</span>
                 : <span className="badge b-sky">مستحقة {x.dueDate}</span>}</td>
               <td><div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
+                <button type="button" className="btn sm" data-sales-trace={x.id} onClick={() => setTraceId(x.id)}>تتبّع المستند</button>
                 <button className="btn sm gh" title="طباعة" onClick={() => printSalesInvoice(org, x, o)}><Printer size={12} /></button>
                 {canIssue && x.kind !== 'credit' && x.terms === 'credit' && rem > 0.004 && <button className="btn sm" onClick={() => setRc({ id: x.id, amount: String(rem), date: today(), fund: '1201' })}>تحصيل</button>}
                 {canIssue && x.kind === 'invoice' && crd < x.total - 0.004 && <button className="btn sm gh" onClick={() => setCn({ id: x.id, date: today(), reason: '', settle: 'credit', fund: x.fund || '1101', qtys: x.lines.map(() => '') })}>إشعار دائن</button>}
@@ -210,9 +261,52 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
       </table></div></div>
       <div className="note">سجل دائم: الترقيم متسلسل لكل سنة («فاتورة-السنة-الرقم» للفواتير و«إشعار-السنة-الرقم» للإشعارات الدائنة)، ولكل مستند بصمة مرتبطة بسابقه فيُكشف أي تعديل أو حذف. الفاتورة الآجلة تُقيَّد على ذمم العملاء وتظهر في كشف العميل وأعمار الذمم، والنقدية على الصندوق أو البنك؛ أما المسجّلة ضمن إغلاق وردية فتُرقَّم وتُطبع فقط دون قيد ثانٍ.</div>
 
+      {registerOpen && roleHasTab(me, 'acct') && <Modal title="سجل الإيراد المؤجل" icon={Wallet} wide onClose={() => setRegisterOpen(false)}
+        foot={<button type="button" className="btn gh" onClick={() => setRegisterOpen(false)}>إغلاق</button>}>
+        <DeferredRevenueRegister invoices={list} journal={ops.journalManual || []} branches={org.branches || []} today={today()}
+          isLocked={date => periodLocked(org, date)} money={money} onOpen={id => { setRegisterOpen(false); setTraceId(id); }} />
+      </Modal>}
+
+      {trace && <Modal title={'تتبّع المستند · ' + trace.no} icon={FileText} wide onClose={() => setTraceId(null)}
+        foot={<button type="button" className="btn gh" onClick={() => setTraceId(null)}>إغلاق</button>}>
+        <section data-sales-trace-panel>
+          <div className="grid g3" style={{ marginBottom: 12 }}>
+            <div className="mono-b"><span>تاريخ الإصدار</span><bdi className="num">{trace.date}</bdi></div>
+            <div className="mono-b"><span>إجمالي المستند (ر.س)</span><b className="num">{money(trace.total)}</b></div>
+            {trace.terms === 'credit' && trace.kind !== 'credit' &&
+              <div className="mono-b"><span>المتبقي (ر.س)</span><b className="num">{money(siRem(ops, trace))}</b></div>}
+          </div>
+          <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+            <DocLink to={{ si: trace.id }} title="فتح المستند والقيود المرتبطة" style={{ minHeight: 44 }}>
+              المستند والقيود المرتبطة
+            </DocLink>
+            {trace.inClosing && <span className="badge b-dim">ضمن إغلاق وردية</span>}
+          </div>
+          <h3>التحصيلات المسجّلة</h3>
+          {trace.receipts?.length ? <div className="tw"><table className="tb"><thead><tr><th>التاريخ</th><th>المبلغ (ر.س)</th></tr></thead>
+            <tbody>{trace.receipts.map(r => <tr key={r.id}><td><bdi>{r.date}</bdi></td><td className="num">{money(r.amount)}</td></tr>)}</tbody>
+          </table></div> : <p className="hint">لا تحصيلات منفصلة لهذا المستند.</p>}
+          <h3>المستندات المرتبطة</h3>
+          {related.length ? <div className="tw"><table className="tb"><thead><tr><th>المستند</th><th>التاريخ</th><th>الإجمالي (ر.س)</th></tr></thead>
+            <tbody>{related.map(x => <tr key={x.id}><td><DocLink to={{ si: x.id }} title="فتح المستند المرتبط" style={{ minHeight: 44 }}><bdi>{x.no}</bdi></DocLink></td>
+              <td><bdi>{x.date}</bdi></td><td className="num">{money(x.total)}</td></tr>)}</tbody></table></div> : <p className="hint">لا مستندات مرتبطة.</p>}
+          {trace.serviceAllocation && <DeferredRevenuePreview key={trace.id} money={money}
+            preview={deferredDraft} getAccounts={getDeferredAccounts} onSubmit={canIssue && roleHasTab(me, 'acct') ? submitDeferred : null}
+            progress={roleHasTab(me, 'acct') ? deferredJournalProgress(trace.id, deferredDraft, ops.journalManual || [], today()) : null} />}
+          {traceSchedule && <>
+            <h3>جدول التغطية لصافي الفاتورة</h3>
+            <p className="hint">جدول داخلي للتغطية حسب تاريخ الخدمة. لا ينشئ قيود اعتراف بالإيراد.</p>
+            <div className="tw" style={{ maxHeight: 240, overflow: 'auto' }}><table className="tb">
+              <thead><tr><th>تاريخ الفترة</th><th>المبلغ قبل الضريبة (ر.س)</th></tr></thead>
+              <tbody>{traceSchedule.map(period => <tr key={period.date}><td><bdi>{period.date}</bdi></td><td className="num">{money(period.cents / 100)}</td></tr>)}</tbody>
+            </table></div>
+          </>}
+        </section>
+      </Modal>}
+
       {f && (
         <Modal title="فاتورة مبيعات جديدة" icon={FileText} wide onClose={() => setF(null)}
-          foot={<><button className="btn gh" onClick={() => setF(null)}>إلغاء</button><button className="btn pri" onClick={save}><Check size={14} />إصدار وطباعة</button></>}>
+          foot={<><button className="btn gh" onClick={() => setF(null)}>إلغاء</button><button className="btn pri" disabled={!!invoicePlan?.error} onClick={save}><Check size={14} />إصدار وطباعة</button></>}>
           <div className="grid g4">
             <Field label="النوع"><select className="sel" value={f.type} onChange={e => setF(x => ({ ...x, type: e.target.value }))}><option value="simplified">مبسّطة (أفراد)</option><option value="standard">ضريبية (منشآت)</option></select></Field>
             {ents.length > 1 && <Field label="المنشأة البائعة"><select className="sel" value={f.entityId} onChange={e => setF(x => ({ ...x, entityId: e.target.value }))}>{ents.map(en => <option key={en.id} value={en.id}>{en.name}</option>)}</select></Field>}
@@ -255,6 +349,8 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
             <button className="btn sm" onClick={() => setF(x => ({ ...x, lines: [...x.lines, { desc: '', qty: '1', price: '', vatRate: String(vatRate) }] }))}><Plus size={13} />بند</button>
             <span className="badge b-brass">قبل الضريبة {money(T.net)} · الضريبة {money(T.vat)} · الإجمالي {money(T.total)}</span>
           </div>
+          <PeriodDistribution invoice value={f.distribution} plan={invoicePlan} money={money}
+            onChange={distribution => setF(x => ({ ...x, distribution }))} />
           {!tax.enabled && <div className="note" style={{ marginTop: 8 }}>ضريبة القيمة المضافة غير مفعّلة في المنصة — تُصدر الفاتورة بنسبة 0% ما لم تختر نسبة للبند.</div>}
         </Modal>
       )}

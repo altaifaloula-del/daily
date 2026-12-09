@@ -8,6 +8,7 @@ import { AutomationCard } from './AutomationCard.jsx';
 import { TenantBranding } from './TenantBranding.jsx';   // v56.0 الهوية التجارية للمنشأة
 import { CloudHealth, Field, MfaPolicyCard, Modal, NationalAddressFields, PhotoField, ROLES, fmtNA, isoD, lockedThru, money, naClean, naErr, naHas, nowISO, periodLocked, snapAll, snapPut, today, uid, verifyBackup, logAudit, isMzbk, mzbkDecrypt, dtLocal } from '../../App.jsx';
 import { SodCtlCard } from './SodCtlCard.jsx';   // v56.130
+import { DocNoCard } from './DocNoCard.jsx';   // v56.144
 import { finImmutOn } from '../../App.jsx';   // v56.79 قرار المالك O1
 import { trReceivedOf, trDeleteBlock, TR_DEL_MSG } from '../../App.jsx';   // v56.78 (قرار المالك «ممنوع على الجميع»): لا حذف ولا أرشفة لإغلاق استُلم توريده
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
@@ -364,7 +365,8 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
         <AutomationCard org={org} commitOrg={commitOrg} say={say} />
 
         {authApi.enabled && <MfaPolicyCard org={org} me={me} commitOrg={commitOrg} say={say} />}
-        <SodCtlCard org={org} me={me} commitOrg={commitOrg} say={say} />   {/* v56.130 فصل المهام (معطّل افتراضيًا) */}
+        <SodCtlCard org={org} me={me} commitOrg={commitOrg} say={say} />
+        <DocNoCard org={org} me={me} commitOrg={commitOrg} say={say} />   {/* v56.130 فصل المهام (معطّل افتراضيًا) */}
         <CloseAlertsCard org={org} me={me} commitOrg={commitOrg} say={say} />
 
         {/* v15.24 — مهلة انتهاء الجلسة */}

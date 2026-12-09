@@ -11,6 +11,8 @@ import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهري
 import { itemBin, binOrder, costMethod } from '../../App.jsx';
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, catsFor, catOf } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013 · v49.3
 import { CostPolicy } from './CostPolicy.jsx';   // v49.3 سياسة التكلفة
+import { CostAdjust } from './CostAdjust.jsx';   // v56.134 مستند تعديل التكلفة (org.costAdjCfg.on، معطّل افتراضيًا)
+import { costAdjOn } from '../../App.jsx';
 import { netOfPrice, impQtyClash, fmtQty } from '../../ibm-core.js';   // v56.85 IBM B0: صافي السعر الموحّد + تأكيد الاستيراد فوق رصيد قائم
 import { AppSettingsButton } from '../../App.jsx';   // v56.74 إعدادات التطبيق (معطّل افتراضيًا)
 import { stockShortages, whOf, saleDeductOn, saleRecipeItems, uomOf, UomSelect, productThumb, normDigits, BlindCount, Field, ITEM_TYPES, ITEM_NEW_TYPES, itemsSeq, nextItemCode, Kpi, LOCK_MSG, MAIN_WH, MOVE_KINDS, Modal, PriceAlerts, ROLES, SectionNav, ctlBarOn, UsageVariance, WarehousesPanel, WasteControl, WasteFields, arDate, isCostCtl, isStocked, itemAvgCosts, itemType, makeXlsx, money, nowISO, pFactor, parseCsvGrid, parseXlsxGrid, partGross, partYield, periodLocked, prepUnitCost, kcalUnitFactor, productKcal, printA4, q3, recipeCost, stockByWh, submitWaste, sum, today, uid, wasteCfg, wasteReasonAr, whName, whOn, prepItemId } from '../../App.jsx';
@@ -638,6 +640,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
       })()}
 
       {canW && <CostPolicy org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />}
+      {canW && costAdjOn(org) && !!(org.purchaseCfg || {}).perpetualFrom && <CostAdjust org={org} ops={ops} me={me} commit={commit} say={say} />}
       <div className="card" style={{ background: 'rgba(200,162,74,.04)', borderStyle: 'dashed' }}>
         <div style={{ fontSize: 11.5, color: 'var(--dim)', lineHeight: 1.9 }}>
           {(() => { const pc = org.purchaseCfg || {}; return <>   {/* v46.5: الحالة الفعلية بدل ملاحظة المرحلة القديمة */}

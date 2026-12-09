@@ -25,6 +25,14 @@ export function einvSellerProblems(s = {}) {
 }
 const STEPS = ['المفاتيح وطلب الشهادة', 'شهادة الامتثال', 'امتثال: فاتورة ضريبية', 'امتثال: إشعار دائن ضريبي', 'امتثال: إشعار مدين ضريبي', 'امتثال: فاتورة مبسّطة', 'امتثال: إشعار دائن مبسّط', 'امتثال: إشعار مدين مبسّط', 'شهادة الإنتاج'];
 
+function deviceState(record, now) {
+  if (!record) return { key: 'missing', label: 'غير مسجّل', tone: 'b-dim' };
+  const expiry = Date.parse(record.cert?.validTo || '');
+  if (!Number.isFinite(expiry)) return { key: 'unknown', label: 'صلاحية غير موثّقة', tone: 'b-amber' };
+  if (expiry <= now) return { key: 'expired', label: 'شهادة منتهية', tone: 'b-rose' };
+  return { key: 'valid', label: 'شهادة سارية', tone: 'b-mint' };
+}
+
 export function EInvoiceOnboard({ org, me, commitOrg, say }) {
   const can = CAN_ROLES.includes(me?.role);
   const company = org.company || {}; const cfg = org.einvCfg || {};
@@ -68,6 +76,13 @@ export function EInvoiceOnboard({ org, me, commitOrg, say }) {
   };
 
   const vaultOk = srv && srv.vault;
+  const now = Date.now();
+  const devices = branches.map(branch => {
+    const record = egsAll[branch.id]?.[env];
+    return { branch, record, state: deviceState(record, now) };
+  });
+  const valid = devices.filter(device => device.state.key === 'valid').length;
+  const expired = devices.filter(device => device.state.key === 'expired').length;
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="card">
@@ -116,14 +131,18 @@ export function EInvoiceOnboard({ org, me, commitOrg, say }) {
 
       <div className="card">
         <div className="card-h"><div className="card-t"><QrCode size={15} color="var(--brass)" />أجهزة الإصدار — جهاز لكل فرع</div><span className="badge b-dim">{ENV_AR[env]}</span></div>
-        <div className="einv-devs">{branches.map(b => { const e = (egsAll[b.id] || {})[env]; return (
-          <div key={b.id} className={'einv-dev' + (e ? ' on' : '')}>
+        <p className="note" data-einv-device-summary>
+          شهادات سارية في هذه البيئة <b className="num">{valid} / {devices.length}</b> · شهادات منتهية <b className="num">{expired}</b>.
+          هذا الفحص يقرأ البيانات المحفوظة للبيئة المختارة.
+        </p>
+        <div className="einv-devs">{devices.map(({ branch: b, record: e, state }) => (
+          <div key={b.id} className={'einv-dev' + (state.key === 'valid' ? ' on' : '')} data-einv-device-state={state.key}>
             <div className="einv-dev-n"><b>{b.name}</b>
-              {e ? <small>شهادة <span className="num">…{String(e.cert.serial).slice(-8)}</span> · حتى <span className="dt">{e.cert.validTo ? arDate(new Date(e.cert.validTo).toISOString().slice(0, 10)) : '—'}</span> · سجّله {e.by}</small> : <small>لم يُسجَّل بعد</small>}</div>
-            {e ? <span className="badge b-mint">مسجّل ✓</span> : <span className="badge b-dim">غير مسجّل</span>}
+              {e ? <small>شهادة <span className="num">…{String(e.cert?.serial || '—').slice(-8)}</span> · حتى <span className="dt">{Number.isFinite(Date.parse(e.cert?.validTo)) ? arDate(new Date(e.cert.validTo).toISOString().slice(0, 10)) : '—'}</span> · سجّله {e.by}</small> : <small>لم يُسجَّل بعد</small>}</div>
+            <span className={'badge ' + state.tone}>{state.label}</span>
             {can && <button className="btn sm" disabled={!!problems.length || !vaultOk} title={problems.length ? 'أكمل بيانات المنشأة أولًا' : !vaultOk ? 'الخادم غير جاهز' : ''}
               onClick={() => setReg({ b, otp: env === 'sandbox' ? '123345' : '', busy: false, res: null })}><Lock size={12} />{e ? 'إعادة التسجيل' : 'تسجيل الجهاز'}</button>}
-          </div>); })}
+          </div>))}
           {!branches.length && <div className="empty">لا فروع.</div>}
         </div>
         {!can && <div className="note" style={{ marginTop: 8 }}>تسجيل الأجهزة للمفوَّضين: مسؤول النظام أو المكتب الرئيسي.</div>}
