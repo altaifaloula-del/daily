@@ -3841,6 +3841,21 @@ test('v56.165 الأصول: الشراء الآجل من فاتورة المور
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.166 قيد مخصص الزكاة: يُعدّه المحاسب ويعتمده غيره فيُقيَّد (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Accounting/admin/zakat');
+  await p.waitForTimeout(400); assert.equal(await p.locator('[data-zkje]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, zakatJe: { on: true } }))); await p.waitForSelector('[data-zkje]');
+  await p.click('[data-zk-new]'); await p.fill('[aria-label="سنة الزكاة"]', '2025'); await p.fill('[aria-label="تاريخ قيد الزكاة"]', '2025-12-31'); await p.fill('[aria-label="مبلغ الزكاة"]', '12500');
+  await p.click('[data-zk-save]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.zakatDocs.map(x => [x.no, x.status, x.amount])), [['ZK-0001', 'pending', 12500]]);
+  assert.equal(await p.locator('[data-zk-ok]').count(), 0, 'لا يعتمده معدّه');
+  await p.evaluate(() => window.setOps(o => ({ ...o, zakatDocs: o.zakatDocs.map(x => ({ ...x, by: 'محاسب آخر', byId: 'other' })) }))); await p.waitForTimeout(300);
+  await p.click('[data-zk-ok]'); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.cur.zakatDocs[0].status), 'approved'); assert.equal(await p.locator('[data-zk-row="approved"]').count(), 1);
+  if (process.env.SHOT166) await p.locator('[data-zkje]').screenshot({ path: process.env.SHOT166 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
