@@ -60,7 +60,7 @@ import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مست
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
 import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope } from '../../App.jsx';   // v56.14 D4 الميزان والقوائم من الدفتر المخزّن
-import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apAdvAt, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
+import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apAdvAt, arAdvOn, arAdvAt, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
 import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
@@ -269,7 +269,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     - sum(A.accounts.filter(a => a.kind === 'exp'), a => balOf(a, bsAgg))) * 100) / 100;
   const bsOk = Math.abs(bsAssets - (bsLiab + bsEquity + bsProfit)) < 0.01;
   const apAdvR = useMemo(() => apAdvOn(org) && !bf ? apAdvAt(org, ops, to || today()) : null, [org, ops, to, bf]);   // v56.172 (SP-01): على مستوى المنشأة فقط (دفتر الشركاء غير مفرّع)
-  const bsY = bsLayout(A.accounts, (a) => balOf(a, bsAgg), bsProfit, apAdvR ? apAdvR.adv : 0);   // v35.7: bsY.assets = bsAssets و bsY.le = الخصوم+الملكية+الربح
+  const arAdvR = useMemo(() => arAdvOn(org) && !bf ? arAdvAt(org, ops, to || today()) : null, [org, ops, to, bf]);   // v56.177 (AR-01)
+  const bsY = bsLayout(A.accounts, (a) => balOf(a, bsAgg), bsProfit, apAdvR ? apAdvR.adv : 0, arAdvR ? arAdvR.adv : 0);   // v35.7: bsY.assets = bsAssets و bsY.le = الخصوم+الملكية+الربح
 
   // ===== v10.4: قائمة التدفقات النقدية (الطريقة المباشرة على حسابات النقد) =====
   // النقد وما في حكمه = الحسابات المُعلَّمة cash:true (الخزائن + البنك). صافي أثر أي قيد على النقد = Σ(مدين−دائن) لأسطر النقد.
