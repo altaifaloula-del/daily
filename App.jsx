@@ -864,7 +864,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -3635,6 +3635,7 @@ function buildAccounting(org, ops) {
   if (fxRevalOn(org)) { addAcc('5804', 'فروق صرف غير محققة (إعادة تقييم شهرية)', 'exp', { link: 'ذمم الموردين بالعملات بسعر الإقفال — تنعكس أول الشهر التالي' }); addAcc('2109', 'تسوية تقييم ذمم الموردين بالعملات', 'liab', { link: 'مقابل 5804 — لا يمس 2101' }); }   // v56.21 (E3)
   if ((ops.invoices || []).some(i => i.cur && i.cur !== 'SAR')) addAcc('5803', 'أرباح/خسائر فروق العملة (محقّقة)', 'exp', { link: 'سداد فواتير الموردين بالعملات الأجنبية بسعر يوم السداد' });
   addAcc('5901', 'مصروفات الخزينة الرئيسية (أوامر الصرف)', 'exp', { link: 'شاشة الخزينة' });
+  if (zkJeOn(org) || (ops.zakatDocs || []).length) { addAcc(ZK_ACC, 'زكاة مستحقة', 'liab', { link: 'مخصص الزكاة المعتمد — v56.166' }); addAcc(ZK_EXP, 'مصروف الزكاة', 'exp', { link: 'مخصص الزكاة وفروق الربط' }); }   // v56.166 (CL-01)
   const catAcc = {};
   (org.expenseCats || []).forEach((c, i) => {
     // «سلف ومسحوبات» طبيعتها ذمة على الموظف لا مصروف — تُوجَّه لحساب السلف · v56.139: رمز c.acc الثابت إن وُجد
@@ -3922,6 +3923,10 @@ function buildAccounting(org, ops) {
   });
 
   // 6-ب2) v56.40 (E6) مخصص الخسائر الائتمانية — المعتمد وحده، بحسابيه المثبّتين عند الاعتماد
+  // v56.166 (CL-01، قرار المالك): مخصص الزكاة السنوي وفرق الربط النهائي — المعتمد فقط، مدين مصروف الزكاة / دائن زكاة مستحقة (والسالب بالعكس)
+  (ops.zakatDocs || []).forEach(x => { if (!x || x.status !== 'approved') return; const a = Math.round((Number(x.amount) || 0) * 100) / 100; if (Math.abs(a) < 0.005) return;
+    push({ id: 'zk:' + x.id, date: String(x.date).slice(0, 10), title: (x.kind === 'adj' ? 'فرق ربط الزكاة النهائي لسنة ' : 'مخصص الزكاة لسنة ') + (x.year || '') + (x.no ? ' — ' + x.no : ''),
+      src: 'الزكاة', ref: x.no || x.id, ...dmemo(x.reason), lines: a > 0 ? [L(ZK_EXP, a, 0), L(ZK_ACC, 0, a)] : [L(ZK_ACC, -a, 0), L(ZK_EXP, 0, -a)] }); });
   (ops.eclDocs || []).forEach(x => { if (!eclLive(x) || !x.expAcc || !x.allowAcc) return; const a = eclR2(x.amount); if (!(a > 0)) return;
     // الاسترداد (IFRS for SMEs 11.26 — عكس الخسارة عبر الربح والخسارة): مدين 1380 بطرف العميل / دائن مصروف الخسائر الائتمانية
     const lines = x.kind === 'prov' ? [L(x.expAcc, a, 0), L(x.allowAcc, 0, a)] : x.kind === 'rel' ? [L(x.allowAcc, a, 0), L(x.expAcc, 0, a)] : x.kind === 'rec' ? [L('1380', a, 0), L(x.expAcc, 0, a)] : [L(x.allowAcc, a, 0), L('1380', 0, a)];
@@ -5200,7 +5205,7 @@ function emptyOrg(company) {
 }
 
 function emptyOps() {
-  return { vatTags: [], coaReqs: [], revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
+  return { zakatDocs: [], vatTags: [], coaReqs: [], revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
     attendanceEvents: [], hrPins: [], shiftTemplates: [], shiftAssignments: [], shiftSwapRequests: [], branchTransferRequests: [], taskTemplates: [], taskAssignments: [], taskCompletions: [], pointsEntries: [], qualityReviews: [], rewardRequests: [], hrSignDocs: [], hrPayMonths: [], hrCorrective: [], hrPips: [], hrTraining: [], hrKpiEntries: [], hrScoreSnapshots: [], purchaseReqs: [], poInbox: [], poReceipts: [] };
 }
 
@@ -5211,7 +5216,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.165';
+const APP_VER = 'v56.166';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16138,6 +16143,33 @@ function assetDispBook(a, ops, date) {
   const impBal = impR2(imps.reduce((t, x) => t + (x.kind === 'rev' ? -1 : 1) * (Number(x.amount) || 0), 0));
   return { accum, impBal, book: impR2(cost - accum - impBal) };
 }
+/* v56.166 — الإقفال الدفعة أ (CL-01، قرار المالك 2026-12-10): قيد مخصص الزكاة.
+   مصروف في قائمة الدخل (5850، ضمن المصروفات الأخرى بعد ربح التشغيل) والتزام متداول (2401)، سنويًا مع الإقفال، بمستند يعتمده غير معدّه.
+   فرق الربط النهائي من الهيئة يُقيَّد في السنة الجارية «تغييرًا في التقدير» مع سبب. المبلغ يقترحه حاسبة الوعاء ويُعدَّل بسبب. */
+const ZK_ACC = '2401', ZK_EXP = '5850';
+const zkJeOn = (org) => !!(org && org.zakatJe && org.zakatJe.on);
+const ZK_KIND = { prov: 'مخصص السنة', adj: 'فرق الربط النهائي' };
+function zkCheck(org, ops, x, td) {
+  if (!x || !ZK_KIND[x.kind]) return 'نوع غير معروف';
+  if (!/^\d{4}$/.test(String(x.year || ''))) return 'حدد السنة المالية';
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(x.date || ''))) return 'حدد تاريخ القيد';
+  if (periodLocked(org, x.date)) return 'تاريخ القيد في شهر مقفل';
+  if (String(x.date) > (td || today())) return 'لا يُقبل تاريخ مستقبلي';
+  const a = Math.round((Number(x.amount) || 0) * 100) / 100;
+  if (x.kind === 'prov' && !(a > 0)) return 'أدخل مبلغ المخصص';
+  if (x.kind === 'adj' && !(Math.abs(a) >= 0.01)) return 'أدخل الفرق (موجب = زيادة، سالب = تخفيض)';
+  if (x.kind === 'adj' && !String(x.reason || '').trim()) return 'اكتب سبب الفرق ورقم الربط النهائي';
+  if (x.kind === 'prov' && x.suggest != null && Math.abs(a - Number(x.suggest)) >= 0.01 && !String(x.reason || '').trim()) return 'المبلغ يختلف عن الحاسبة (' + money(x.suggest) + ') — اكتب السبب';
+  if (x.kind === 'prov' && (ops.zakatDocs || []).some(y => y.id !== x.id && y.kind === 'prov' && String(y.year) === String(x.year) && (y.status === 'approved' || y.status === 'pending'))) return 'يوجد مخصص لهذه السنة — للفرق استخدم «فرق الربط النهائي»';
+  if (x.kind === 'adj' && !(ops.zakatDocs || []).some(y => y.kind === 'prov' && String(y.year) === String(x.year) && y.status === 'approved')) return 'لا مخصص معتمد لهذه السنة';
+  return '';
+}
+function zkApprove(org, d, id, me) {
+  const x = (d.zakatDocs || []).find(y => y.id === id); if (!x || x.status !== 'pending') return { err: 'تغيّرت حالة المستند — حدّث الشاشة' };
+  if (!canApproveJe(me, x)) return { err: 'لا يعتمده من أنشأه' };
+  const e = zkCheck(org, d, x); if (e) return { err: e };
+  return { next: { ...d, zakatDocs: (d.zakatDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
+}
 /* v56.165 (FA-04/FA-05، قرار المالك 2026-12-10 بعد رأي أخصائي الضريبة) */
 const faTradeOn = (org) => !!(org && org.faTrade && org.faTrade.on);
 /** صافي ما قُيّد على 1701 في فاتورة المورد (بنود الخدمات على 1701، أو حساب الفاتورة 1701 بلا بنود) */
@@ -16236,7 +16268,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
-export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat };   // v56.43 الدفعة 10 (E8)
+export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).
    داخل النطاق: إهلاك الأصل الذي له مركز تكلفة فرع (asset.branchId) يُقيَّد في dep:<شهر>:<فرع> بفرعه، والأصول بلا فرع في dep:<شهر> كما هي؛

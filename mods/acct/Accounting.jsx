@@ -20,6 +20,7 @@ import { DeptShiftMap } from './DeptShiftMap.jsx';   // v56.42 الدفعة 8 (U
 import { ImpairCard } from './ImpairCard.jsx';   // v56.43 الدفعة 10 (E8)
 import { FaRevModal } from './FaRevModal.jsx';   // v56.162 (FA-01)
 import { FaRoll } from './FaRoll.jsx';   // v56.164 (FA-02/FA-03)
+import { ZakatJeCard } from './ZakatJeCard.jsx';   // v56.166 (CL-01)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
@@ -56,7 +57,7 @@ import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مست
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
 import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope } from '../../App.jsx';   // v56.14 D4 الميزان والقوائم من الدفتر المخزّن
-import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
+import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, zkJeOn, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
 import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
@@ -3908,9 +3909,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       {view === 'vatreg' && <VatRegisters org={org} ops={ops} say={say} />}
       {view === 'suprep' && <SupplierPurchReport org={org} ops={ops} say={say} />}
       {view === 'unbilled' && <Suppliers org={org} ops={ops} me={me} myBranches={org.branches || []} commit={commit} commitOrg={commitOrg} say={say} billOnly />}
-      {view === 'zakat' && org.zakatV2 && org.zakatV2.on && <Zakat1445 org={org} me={me} commitOrg={commitOrg} say={say} periodBar={pbMoved ? null : periodBar} from={from} to={to}
+      {view === 'zakat' && org.zakatV2 && org.zakatV2.on && <Zakat1445 org={org} me={me} commitOrg={commitOrg} say={say} periodBar={pbMoved ? null : periodBar} from={from} to={to} jeCard={zkJeOn(org) ? (zk) => <ZakatJeCard org={org} ops={ops} me={me} commit={commit} say={say} canPost={canPost} suggest={zk} toDate={to} /> : null}
         fig={{ equity: bsY.eqT, profit: Math.round((sum(A.accounts.filter(a => a.kind === 'rev'), a => balOf(a, fsAgg)) - sum(A.accounts.filter(a => a.kind === 'exp'), a => balOf(a, fsAgg))) * 100) / 100, ncl: bsY.nclT, cl: bsY.clT, ca: bsY.caT, nca: bsY.ncaT }} />}
       {view === 'zakat' && !(org.zakatV2 && org.zakatV2.on) && <ZakatNotice org={org} me={me} commitOrg={commitOrg} say={say} />}
+      {view === 'zakat' && !(org.zakatV2 && org.zakatV2.on) && zkJeOn(org) && <ZakatJeCard org={org} ops={ops} me={me} commit={commit} say={say} canPost={canPost} suggest={null} toDate={to} />}   {/* v56.166: مع الحاسبة القديمة يُدخل المبلغ يدويًا */}
       {view === 'zakat' && !(org.zakatV2 && org.zakatV2.on) && (() => {
         const num = (s) => Number(String(s).replace(/[^\d.-]/g, '')) || 0;
         const capital = r2(accByCode['3101'] ? accByCode['3101'].balance : 0);
