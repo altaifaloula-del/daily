@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn } from '../../App.jsx';   // v56.162، v56.164
+import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -81,6 +81,7 @@ registerAppSettings('acct', [
   b6('zakatJe', 'قيد مخصص الزكاة', 'Zakat provision entry', 'قيد مخصص الزكاة السنوي بمستند يعتمده غير معدّه: مدين «مصروف الزكاة» 5850 / دائن «زكاة مستحقة» 2401، بمبلغ تقترحه حاسبة الوعاء واختلافه بسبب، وفرق الربط النهائي من الهيئة يُقيَّد في سنة صدوره مع سببه.', zkJeOn),
   b6('priorFix', 'تصحيح أخطاء فترات سابقة', 'Prior-period error corrections', 'تصحيح خطأ جوهري في سنة سابقة بقيد على الأرباح المبقاة أول المدة دون فتح الأشهر المقفلة (القسم 10.21): يُدخل جانب المركز المالي والفرق آليًا على 3201، بسبب وتأكيد الجوهرية واعتماد غير المعدّ، ويظهر سطرًا مستقلًا في قائمة التغيرات في حقوق الملكية.', ppfOn),
   b6('reserveV', 'الاحتياطي الاختياري', 'Optional reserve', 'احتياطي اختياري بنسبة يحددها المالك من صافي الربح، وبحد أعلى اختياري من رأس المال، لا يعمل حتى تُدخل النسبة ومرجع السند (قرار الشركاء أو النظام الأساسي)؛ التجنيب بمستند يعتمده غير معدّه: مدين الأرباح المبقاة / دائن الاحتياطي 3202.', rsvSwOn),
+  b6('fsNotesV', 'إيضاحات القوائم المالية', 'Notes to the financial statements', 'حزمة إيضاحات مرقّمة تُطبع مع القوائم وتُصدَّر إلى Excel: نصوص السياسات المحاسبية مسودة مما هو مفعّل في المنصة يعدّلها المحاسب ويعتمدها، والإيضاحات الرقمية (النقد، الذمم، المخزون، الأصول، المكافأة، الزكاة، الضريبة، حقوق الملكية) من الدفاتر وتُطابَق بالميزان.', fsNotesOn),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,

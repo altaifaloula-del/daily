@@ -3890,6 +3890,20 @@ test('v56.169 الاحتياطي الاختياري: لا يعمل بلا نسب
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.171 إيضاحات القوائم المالية: السياسات مسودة تُعتمد نصًا بنص، والأرقام تطابق الدفتر (معطّلة افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 2200 } }, 'live/Accounting/admin/fs');
+  await p.waitForTimeout(500); assert.equal(await p.locator('[data-fsnotes]').count(), 0, 'معطّلة افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, fsNotesV: { on: true } }))); await p.waitForSelector('[data-fsnotes]');
+  assert.match(await p.locator('[data-fsn-state]').innerText(), /مسودة/);
+  assert.ok(await p.locator('[data-fsn-note="cash"]').count() >= 1); assert.equal(await p.locator('[data-fsnotes] .badge.b-rose').count(), 0, 'كل الإيضاحات تطابق الدفتر');
+  const pol = p.locator('[data-fsn-pol="related"]'); await pol.locator('[data-fsn-edit]').click();
+  await p.click('[data-fsn-ok]'); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => !!((window.curOrg.fsNotes || {}).texts || {}).related), false, 'لا يُعتمد نص فيه [للمحاسب…]');
+  await p.fill('[aria-label="نص الأطراف ذات العلاقة"]', 'لا توجد معاملات مع أطراف ذات علاقة خلال الفترة.'); await p.click('[data-fsn-ok]'); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.curOrg.fsNotes.texts.related.ok), true);
+  if (process.env.SHOT171) await p.locator('[data-fsnotes]').screenshot({ path: process.env.SHOT171 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

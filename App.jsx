@@ -28,6 +28,7 @@ import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.
 import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
+import { eosbNote, EOSB_NOTE_DEF } from './eosb-note.js';   // v56.171 حزمة الإيضاحات
 import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
 import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';
@@ -5224,7 +5225,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.169';
+const APP_VER = 'v56.171';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16151,6 +16152,59 @@ function assetDispBook(a, ops, date) {
   const impBal = impR2(imps.reduce((t, x) => t + (x.kind === 'rev' ? -1 : 1) * (Number(x.amount) || 0), 0));
   return { accum, impBal, book: impR2(cost - accum - impBal) };
 }
+/* v56.171 — الإقفال الدفعة د (CL-02، قرار المالك 2026-12-10): حزمة إيضاحات القوائم المالية.
+   السياسات المحاسبية «مسودة» تُكتب مما هو مفعّل فعلًا في المنصة ويعدّلها المحاسب ويعتمدها نصًا بنص (org.fsNotes.texts)؛
+   الإيضاحات الرقمية مما تنتجه الدفاتر فقط، وكل منها يُطابَق بأرصدة الميزان، وما لا بيانات له (الأطراف ذات العلاقة، الأحداث اللاحقة، الاستمرارية) نص يدوي. */
+const fsNotesOn = (org) => !!(org && org.fsNotesV && org.fsNotesV.on);
+function fsBalances(entries, from, to) {
+  const o = {}, c = {}; (entries || []).forEach(e => { const d = String(e.date || ''); if (to && d > to) return; (e.lines || []).forEach(l => { const v = (Number(l.debit) || 0) - (Number(l.credit) || 0); c[l.code] = (c[l.code] || 0) + v; if (from && d < from) o[l.code] = (o[l.code] || 0) + v; }); });
+  const r = (m) => { Object.keys(m).forEach(k => { m[k] = Math.round(m[k] * 100) / 100; }); return m; }; return { open: r(o), close: r(c) };
+}
+function fsPolicyDrafts(org, ops) {
+  const D = []; const add = (key, title, text) => D.push({ key, title, draft: text });
+  const co = (org && org.company) || {};
+  add('general', 'معلومات عامة', (co.name || '[اسم المنشأة]') + ' منشأة تعمل في تشغيل المطاعم في المملكة العربية السعودية' + (co.taxNumber ? '، ورقمها الضريبي ' + co.taxNumber : '') + '. [للمحاسب: أضف الشكل النظامي ورقم السجل التجاري والنشاط الرئيس والفروع.]');
+  add('basis', 'أساس الإعداد', 'أُعدّت هذه القوائم المالية وفق المعيار الدولي للتقرير المالي للمنشآت الصغيرة والمتوسطة المعتمد في المملكة العربية السعودية والمعايير والإصدارات الأخرى المعتمدة من الهيئة السعودية للمراجعين والمحاسبين، على أساس التكلفة التاريخية، وتُعرض بالريال السعودي مقرّبة لأقرب هللة. [للمحاسب: أكّد أن المنشأة مؤهلة لتطبيق معيار المنشآت الصغيرة والمتوسطة.]');
+  add('going', 'الاستمرارية', '[للمحاسب: اكتب تقييم الإدارة لقدرة المنشأة على الاستمرار اثني عشر شهرًا على الأقل من تاريخ القوائم (3.8–3.9)، وأي شكوك جوهرية.]');
+  add('rev', 'الإيراد', 'يُعترف بإيراد المبيعات عند تسليم الطلب للعميل، ويُسجَّل من الإغلاق اليومي ونقاط البيع صافيًا من الخصومات والمرتجعات وضريبة القيمة المضافة.' + (org && org.loyV2 && org.loyV2.on ? ' نقاط الولاء الممنوحة مع الشراء التزامٌ يُقاس بالتوزيع النسبي على سعر الفاتورة، ويُعترف به إيرادًا عند الاستبدال أو الانتهاء (القسم 23).' : ''));
+  add('inv', 'المخزون', 'تُحدَّد تكلفة المخزون بطريقة المتوسط المرجّح. [للمحاسب: أكّد قياس المخزون بالتكلفة أو سعر البيع ناقصًا تكاليف الإتمام والبيع أيهما أقل (القسم 13) واذكر نتيجة الاختبار.]');
+  const A0 = (org && org.assets) || []; if (A0.length) { const ms = [...new Set(A0.map(a => depMethod(a)))].map(m => (DEP_METHODS[m] || {}).ar).filter(Boolean);
+    add('ppe', 'الممتلكات والآلات والمعدات', 'تُقاس بالتكلفة ناقصًا الإهلاك المتراكم وخسائر الهبوط. يُحسب الإهلاك شهريًا بطريقة ' + ms.join(' و') + ' على العمر الإنتاجي المقدّر بعد طرح القيمة المتبقية، ويبدأ ' + (faRevOn(org) ? 'من شهر الجاهزية للاستخدام إن سُجّل، وإلا ' : '') + 'من الشهر التالي للشراء.' + (faRevOn(org) ? ' تغييرات العمر أو القيمة المتبقية أو الطريقة تُعالج بأثر لاحق تغييرًا في التقدير (القسم 10).' : '') + (impOn(org) ? ' يُختبر وجود مؤشرات الهبوط سنويًا على الأقل (القسم 27).' : '') + ' ينتج ربح أو خسارة الاستبعاد من الفرق بين المقبوض والقيمة الدفترية.'); }
+  add('eosb', 'مكافأة نهاية الخدمة', org && org.eosCfg && org.eosCfg.prov81 ? EOSB_NOTE_DEF.plan + ' ' + EOSB_NOTE_DEF.method + ' ' + EOSB_NOTE_DEF.gains : 'يُكوَّن مخصص مكافأة نهاية الخدمة وفق نظام العمل السعودي. [للمحاسب: اذكر طريقة القياس (القسم 28).]');
+  add('vat', 'ضريبة القيمة المضافة', 'تُسجَّل ضريبة المخرجات والمدخلات في حسابين مستقلين وتُقفل مع كل إقرار إلى صافي المستحق للهيئة، وما لا يُسترد منها يُحمَّل على التكلفة أو المصروف.');
+  add('zakat', 'الزكاة', zkJeOn(org) ? 'يُجنَّب مخصص الزكاة سنويًا وفق اللائحة التنفيذية لجباية الزكاة ويُحمَّل على قائمة الدخل، وتُعالج الفروق عند الربط النهائي في السنة التي يصدر فيها تغييرًا في التقدير.' : '[للمحاسب: اذكر معالجة الزكاة.]');
+  add('related', 'الأطراف ذات العلاقة', '[للمحاسب: اذكر الأطراف ذات العلاقة وطبيعة العلاقة والمعاملات والأرصدة ومكافآت كبار الموظفين (القسم 33). لا تُستخرج هذه البيانات من الدفاتر.]');
+  add('events', 'الأحداث اللاحقة', '[للمحاسب: اذكر الأحداث بعد تاريخ القوائم وحتى تاريخ اعتمادها (القسم 32)، أو «لا توجد أحداث لاحقة جوهرية».]');
+  const T = ((org && org.fsNotes) || {}).texts || {};
+  return D.map(d => { const t = T[d.key]; return { ...d, text: t && String(t.text || '').trim() ? t.text : d.draft, ok: !!(t && t.ok && String(t.text || '').trim()), by: t && t.by, at: t && t.at, edited: !!(t && t.text && t.text !== d.draft) }; });
+}
+function notesPack(org, ops, A, from, to) {
+  const accs = A.accounts || []; const B = fsBalances(A.entries, from, to); const kind = {}, name = {}; accs.forEach(a => { kind[a.code] = a.kind; name[a.code] = a.name; });
+  const bal = (c, w) => { const v = (B[w] || {})[c] || 0; return kind[c] === 'asset' ? v : -v; };
+  const pick = (pred) => accs.filter(a => pred(a) && (Math.abs(bal(a.code, 'close')) > 0.004 || Math.abs(bal(a.code, 'open')) > 0.004));
+  const N = []; const used = new Set();
+  const balNote = (key, title, list, noTot) => { if (!list.length) return; list.forEach(a => used.add(a.code));
+    const rows = list.map(a => ({ label: a.code + ' ' + a.name, open: Math.round(bal(a.code, 'open') * 100) / 100, close: Math.round(bal(a.code, 'close') * 100) / 100 }));
+    const t = (k) => Math.round(rows.reduce((x, r) => x + r[k], 0) * 100) / 100; N.push({ key, title, kind: 'bal', rows, total: noTot ? null : { open: t('open'), close: t('close') }, ok: true }); };
+  balNote('cash', 'النقد وما في حكمه', pick(a => a.kind === 'asset' && (a.cash || a.sub === 'cash')));
+  balNote('recv', 'الذمم المدينة', pick(a => a.kind === 'asset' && !a.cash && /^13/.test(a.code)));
+  balNote('stock', 'المخزون', pick(a => a.kind === 'asset' && /^16/.test(a.code)));
+  const fa = pick(a => a.kind === 'asset' && /^17/.test(a.code));
+  if (fa.length) { fa.forEach(a => used.add(a.code)); const R = faRoll(org, ops, A.entries, from || '0000-01-01', to);
+    N.push({ key: 'ppe', title: 'الممتلكات والآلات والمعدات', kind: 'roll', roll: R, rows: fa.map(a => ({ label: a.code + ' ' + a.name, open: Math.round(bal(a.code, 'open') * 100) / 100, close: Math.round(bal(a.code, 'close') * 100) / 100 })), ok: R.gl.okCost && R.gl.okAcc }); }
+  const mv = (key, title, acc, exp) => { if (!kind[acc]) return; const m = eosbNote(A.entries, from, to, acc, exp); if (!(Math.abs(m.open) > 0.004 || Math.abs(m.close) > 0.004 || m.charge || m.paid)) return; used.add(acc);
+    N.push({ key, title, kind: 'mv', mv: m, ok: m.ok && Math.abs(m.close - Math.round(bal(acc, 'close') * 100) / 100) < 0.011 }); };
+  mv('eosb', 'مخصص مكافأة نهاية الخدمة', '2203', '5203');
+  mv('zakat', 'الزكاة', ZK_ACC, ZK_EXP);
+  balNote('vat', 'ضريبة القيمة المضافة', pick(a => ['2301', '2302', '1501'].includes(String(a.code))), true);   // أصل وخصم معًا — بلا إجمالي
+  balNote('ap', 'الذمم الدائنة والمستحقات', pick(a => a.kind === 'liab' && !used.has(a.code)));
+  const S = equityStatement(A, from, to); accs.filter(a => a.kind === 'equity').forEach(a => used.add(a.code));
+  N.push({ key: 'equity', title: 'حقوق الملكية', kind: 'eq', eq: S, ok: true });
+  const pf = (ops.priorFixes || []).filter(x => x.status === 'approved' && (!from || String(x.date) >= from) && String(x.date) <= to);
+  if (pf.length) N.push({ key: 'prior', title: 'تصحيح أخطاء فترات سابقة (10.23)', kind: 'list', rows: pf.map(x => ({ label: (x.no || '') + ' — سنة ' + x.year + ': ' + x.reason, close: ppfPlug(x) })), ok: true });
+  const rest = pick(a => (a.kind === 'asset' || a.kind === 'liab') && !used.has(a.code)); balNote('other', 'أرصدة أخرى', rest);
+  return { notes: N, policies: fsPolicyDrafts(org, ops) };
+}
 /* v56.169 — الإقفال الدفعة ج (CL-04، قرار المالك 2026-12-10): الاحتياطي اختياري بنسبة يحددها المالك (نظام الشركات يتركه للنظام الأساسي)،
    معطّل حتى تُدخل النسبة ومرجع السند (قرار الشركاء/النظام الأساسي). التجنيب بمستند سنوي يعتمده غير معدّه: مدين 3201 / دائن 3202،
    مقترحه = النسبة × صافي ربح الفترة (إن كان ربحًا)، وبحد أعلى اختياري من رأس المال إن أدخله المالك. */
@@ -16343,7 +16397,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
-export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove };   // v56.43 الدفعة 10 (E8)
+export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove, fsNotesOn, fsBalances, fsPolicyDrafts, notesPack };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).
    داخل النطاق: إهلاك الأصل الذي له مركز تكلفة فرع (asset.branchId) يُقيَّد في dep:<شهر>:<فرع> بفرعه، والأصول بلا فرع في dep:<شهر> كما هي؛
