@@ -17,6 +17,8 @@ import { EosNote } from './EosNote.jsx';   // v56.154 إيضاح 28.41
 import { AdvanceForm, Field, Kpi, LOCK_MSG, MZ_LOGO_HTML, Modal, NUM_FACE, PAY_ADD_TYPES, ROLES, SignDocsModal, arDT, arDate, branchBanks, buildPayslipSignDocs, eosAccrualLines, eosCumAt, eosState, isoD, leaveBalance, lockedThru, makeXlsx, money, monthEnd, nowISO, openDocWin, payrollRowsOf, periodLocked, printA4, rolePost, sigBlockHtml, sigSvg, sum, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 فصل المهام
+import { TicketsCard } from './TicketsCard.jsx';   // v56.175 (PY-01)
+import { tkOn } from '../../App.jsx';
 const SAL_KEYS = ['baseSalary', 'housingAllowance', 'transportAllowance', 'otherAllowance'];   // v56.130 مبالغ الراتب التي يشملها اعتماد التعديل
 const SAL_AR = { baseSalary: 'الأساسي', housingAllowance: 'بدل السكن', transportAllowance: 'بدل النقل', otherAllowance: 'بدلات أخرى' };
 
@@ -355,6 +357,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   return (
     <div className="grid" style={{ gap: 14 }}>
       <PayNatWarn rows={rows} org={org} gosiOn={gosiOn} month={month} />
+      {tkOn(org) && <TicketsCard org={org} ops={ops} me={me} commit={commit} say={say} />}   {/* v56.175 (PY-01) */}
       {salReqs.length > 0 && ROLES[me.role]?.admin && <div className="card" data-sal-reqs style={{ borderColor: 'var(--amber)' }}>
         <div className="card-t" style={{ marginBottom: 8 }}><ShieldCheck size={15} color="var(--brass)" />تعديلات رواتب بانتظار الاعتماد ({salReqs.length})</div>
         <table className="tb"><thead><tr><th>الموظف</th><th>التغيير</th><th>قدّمه</th><th></th></tr></thead>
