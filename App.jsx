@@ -3403,7 +3403,7 @@ const jeDesc = (e) => { const t = (e && e.title) || ''; return e && e.memo ? t +
 /** عمود التقرير: central | فرع معرّف | _unk (فرع غير معرّف) — branches: Set أو مصفوفة معرّفات */
 const ccKey = (id, branches) => { const s = String(id || ''); if (!s || s === CC_HQ) return CC_HQ; const has = branches instanceof Set ? branches.has(s) : Array.isArray(branches) ? branches.includes(s) : false; return has ? s : '_unk'; };
 /** قائمة الاستبعاد الثابتة (§5.2): لا يُغيَّر مركزها بعد الترحيل */
-const CC_EXCL = ['9999', '5150', '5401', '5501', '5502', '5503', '5504', '5505', '5701', '5201', '5202', '5203', '5204', '5803', '5804'];
+const CC_EXCL = ['9999', '5150', '5401', '5501', '5502', '5503', '5504', '5505', '5701', '5201', '5202', '5203', '5204', '5205', '5803', '5804'];
 const ccExcluded = (code) => CC_EXCL.includes(String(code || ''));
 /** تنظيف نص المستخدم (ش-2): محارف الاتجاه وصفرية العرض والتحكم والمحارف المخفية (وسوم Unicode، الشرطة اللينة، علامة الحرف العربي…)،
     والأسطر والمسافة غير الفاصلة مسافة، ثم ضغط المسافات */
@@ -3637,6 +3637,7 @@ function buildAccounting(org, ops) {
   if (fxRevalOn(org)) { addAcc('5804', 'فروق صرف غير محققة (إعادة تقييم شهرية)', 'exp', { link: 'ذمم الموردين بالعملات بسعر الإقفال — تنعكس أول الشهر التالي' }); addAcc('2109', 'تسوية تقييم ذمم الموردين بالعملات', 'liab', { link: 'مقابل 5804 — لا يمس 2101' }); }   // v56.21 (E3)
   if ((ops.invoices || []).some(i => i.cur && i.cur !== 'SAR')) addAcc('5803', 'أرباح/خسائر فروق العملة (محقّقة)', 'exp', { link: 'سداد فواتير الموردين بالعملات الأجنبية بسعر يوم السداد' });
   addAcc('5901', 'مصروفات الخزينة الرئيسية (أوامر الصرف)', 'exp', { link: 'شاشة الخزينة' });
+  if (tkOn(org) || (ops.ledgerEntries || []).some(x => x && x.kind === 'tk_accrual')) { addAcc(TK_ACC, 'مخصص تذاكر السفر', 'liab', { link: 'ترحيل شهري — v56.175' }); addAcc(TK_EXP, 'مصروف تذاكر السفر', 'exp', { link: 'منافع العقد المستحقة' }); }   // v56.175 (PY-01)
   if (nrvOn(org) || (ops.invWd || []).length) { addAcc(NRV_ACC, 'مخصص هبوط المخزون (يُطرح من المخزون)', 'asset', { link: 'تخفيض إلى صافي القيمة القابلة للتحقق — v56.174' }); addAcc(NRV_EXP, 'هبوط المخزون إلى صافي القيمة القابلة للتحقق', 'exp', { link: 'ضمن تكلفة المبيعات (13.21)' }); }   // v56.174 (CS-01)
   if (zkJeOn(org) || (ops.zakatDocs || []).length) { addAcc(ZK_ACC, 'زكاة مستحقة', 'liab', { link: 'مخصص الزكاة المعتمد — v56.166' }); addAcc(ZK_EXP, 'مصروف الزكاة', 'exp', { link: 'مخصص الزكاة وفروق الربط' }); }   // v56.166 (CL-01)
   const catAcc = {};
@@ -4002,6 +4003,10 @@ function buildAccounting(org, ops) {
       push({ id: 'eos:' + x.id + ':' + (br || 'hq'), date: x.date, ...(br ? { branchId: br } : {}), title: (x.kind === 'eos_open' ? 'مخصص نهاية الخدمة المتراكم حتى ' + (x.asOf || x.date) : x.final ? 'تسوية مخصص نهاية الخدمة حتى تاريخ انتهاء خدمة ' + (((x.lines || [])[0] || {}).name || '') : x.trueUp ? 'إعادة احتساب مخصص نهاية الخدمة (تصحيح v56.81) حتى ' + (x.asOf || x.date) : 'مخصص نهاية الخدمة — شهر ' + x.month),
         src: 'نهاية الخدمة', ref: 'eos-' + (x.month || ''), lines: v > 0 ? [L(dc, v, 0), L('2203', 0, v)] : [L('2203', -v, 0), L(dc, 0, -v)] }); });
   });
+  // v56.175 (PY-01): مخصص تذاكر السفر الشهري — بالفرع، مدين 5205 / دائن 2205
+  led.filter(x => x.kind === 'tk_accrual').forEach(x => { const byBr = {}; (x.lines || []).forEach(l => { byBr[l.branchId || ''] = (byBr[l.branchId || ''] || 0) + (Number(l.amt) || 0); });
+    Object.entries(byBr).forEach(([br, v]) => { v = Math.round(v * 100) / 100; if (!(v > 0.004)) return;
+      push({ id: 'tk:' + x.id + ':' + (br || 'hq'), date: x.date, ...(br ? { branchId: br } : {}), title: 'مخصص تذاكر السفر — ' + (x.month || ''), src: 'تذاكر السفر', ref: 'tk-' + (x.month || ''), lines: [L(TK_EXP, v, 0), L(TK_ACC, 0, v)] }); }); });
   // 7-ب) v31.2 مخصص الإجازات: افتتاحي (أرباح مبقاة) ثم ترحيل شهري بالفرق (يرتفع بالاستحقاق وينخفض بالأخذ)
   led.filter(x => x.kind === 'lv_open' || x.kind === 'lv_accrual').forEach(x => {
     if (x.kind === 'lv_open' && x.noPost) return;
@@ -5112,6 +5117,25 @@ const isLayout = (accounts, balFn, keep) => {
   return { sales, cogs, opexG: G, other, netSales, cogsT, gross, opexT, oper, otherT, net };
 };
 // v35.7 — المركز المالي بالتبويب المحاسبي: متداول/غير متداول للأصول والخصوم، ثم حقوق الملكية (عرض فقط — المجاميع = bsAssets و bsLiab+bsEquity+bsProfit)
+/* v56.175 — الرواتب الدفعة أ (PY-01، قرار المالك 2026-12-10؛ IFRS for SMEs 28.6 منافع قصيرة الأجل مستحقة):
+   مخصص شهري لتذاكر السفر (وما شابهها من منافع العقد) لكل موظف مستحق: قيمة التذكرة ÷ أشهر الاستحقاق، يُرحَّل بمستند شهري مجمّد القيم
+   (ledgerEntries kind 'tk_accrual') كمخصص الإجازات، فلا يتغير شهر سابق بتعديل ملف الموظف. الاستخدام: سند صرف على 2205. */
+const TK_ACC = '2205', TK_EXP = '5205';
+const tkOn = (org) => !!(org && org.ticketsV && org.ticketsV.on);
+function tkLines(org, month) {
+  const me = month + '-31', ms = month + '-01';
+  return ((org && org.employees) || []).filter(e => e && Number(e.ticketValue) > 0 && Number(e.ticketMonths) > 0 && String(e.hireDate || '') <= me && !(e.isActive === false && e.endDate && String(e.endDate) < ms))
+    .map(e => ({ empId: e.id, name: e.name || '', branchId: e.branchId || '', amt: Math.round(Number(e.ticketValue) / Number(e.ticketMonths) * 100) / 100 })).filter(l => l.amt > 0);
+}
+const tkPosted = (ops, month) => ((ops && ops.ledgerEntries) || []).find(x => x && x.kind === 'tk_accrual' && x.month === month) || null;
+function tkCheck(org, ops, month, td) {
+  if (!/^\d{4}-\d\d$/.test(String(month || ''))) return 'حدد الشهر';
+  if (month > String(td || today()).slice(0, 7)) return 'لا ترحيل لشهر مستقبلي';
+  if (periodLocked(org, month + '-01')) return 'الشهر مقفل';
+  if (tkPosted(ops, month)) return 'رُحّل مخصص هذا الشهر';
+  if (!tkLines(org, month).length) return 'لا موظفين مستحقين — أدخل قيمة التذكرة وأشهر الاستحقاق في ملف الموظف';
+  return '';
+}
 /* v56.174 — المخزون الدفعة أ (CS-01، قرار المالك 2026-12-10؛ IFRS for SMEs 13.19–13.21 و27.2–27.4): تخفيض المخزون إلى صافي القيمة القابلة للتحقق
    بمخصص مقابل (1690) لا يمس تكلفة الأصناف ولا متوسطها، بمستند يعتمده غير معدّه: مدين «هبوط المخزون» 5508 (ضمن تكلفة المبيعات) / دائن 1690،
    والعكس حين يزول السبب في حدود رصيد المخصص (27.4). */
@@ -13759,7 +13783,7 @@ const AI_SVC_INVIS = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;   // م
    بضاعة في الطريق 1609، مجمع الإهلاك 1791 وحساب مجمع الهبوط المضبوط، وحسابات المقابلة (CTL_CONTRA) و5150 «بضاعة آخر المدة».
    الاختيار اليدوي في النموذج يبقى على كل الحسابات كما هو (قرار v44.3). */
 const AI_SVC_CTL = ['1101', '1201', '1380', '1399', '1401', DS_PRE_ACC, '1501', '1601', '1609', '1791', '5150',
-  '5201', '5202', '5203', '5204', '5701', '5401', '5803', '5804', '5801'];   // + مصروفات يرحّلها النظام آليًا ولا تأتي من فاتورة مورد (قرار المجلس 2026-11-28): الرواتب، الإهلاك، عجز الصندوق، فروق العملة، خسائر الأصول
+  '5201', '5202', '5203', '5204', '5205', '5701', '5401', '5803', '5804', '5801'];   // + مصروفات يرحّلها النظام آليًا ولا تأتي من فاتورة مورد (قرار المجلس 2026-11-28): الرواتب، الإهلاك، عجز الصندوق، فروق العملة، خسائر الأصول
 const aiSvcCtl = (a, org) => { const c = String((a && a.code) || ''); const imp = String((((org || {}).impair) || {}).accAcc || ''), impL = String((((org || {}).impair) || {}).lossAcc || '');
   return !!(a && (a.cash || a.whId || a.appId)) || AI_SVC_CTL.includes(c) || CTL_CONTRA.has(c) || /^1[1-3]/.test(c) || /^1601/.test(c) || /^1[89]\d{2}$/.test(c) || (!!imp && c === imp) || (!!impL && c === impL); };   // ومصروف الهبوط المضبوط
 /** قائمة الحسابات المرسلة للخادم والمسموح باقتراحها: من حسابات الدليل (buildAccounting) — المصروفات ثم الأصول غير الرقابية — رمز واسم فقط، 300 على الأكثر */
@@ -16459,7 +16483,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
-export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove, fsNotesOn, fsBalances, fsPolicyDrafts, notesPack, apAdvOn, apAdvAt, AP_ADV_CODE, apApprOn, apApprLimit, apNeedsAppr, apDraftDup, apDraftApprove, NRV_ACC, NRV_EXP, nrvOn, NRV_KIND, nrvBal, nrvCheck, nrvApprove };   // v56.43 الدفعة 10 (E8)
+export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove, fsNotesOn, fsBalances, fsPolicyDrafts, notesPack, apAdvOn, apAdvAt, AP_ADV_CODE, apApprOn, apApprLimit, apNeedsAppr, apDraftDup, apDraftApprove, NRV_ACC, NRV_EXP, nrvOn, NRV_KIND, nrvBal, nrvCheck, nrvApprove, TK_ACC, TK_EXP, tkOn, tkLines, tkPosted, tkCheck };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).
    داخل النطاق: إهلاك الأصل الذي له مركز تكلفة فرع (asset.branchId) يُقيَّد في dep:<شهر>:<فرع> بفرعه، والأصول بلا فرع في dep:<شهر> كما هي؛

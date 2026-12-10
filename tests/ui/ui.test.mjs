@@ -3941,6 +3941,18 @@ test('v56.174 هبوط المخزون إلى صافي القيمة القابل�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.175 مخصص تذاكر السفر: الأسطر من ملف الموظف والترحيل مرة واحدة للشهر (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Hub/admin/hr:payroll');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, employees: [{ id: 'e9', name: 'موظف تذاكر', branchId: 'b1', jobTitle: 'طاهٍ', baseSalary: 4000, hireDate: '2024-01-01', status: 'active', ticketValue: 2400, ticketMonths: 24 }] })));
+  await p.waitForTimeout(400); assert.equal(await p.locator('[data-tickets]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, ticketsV: { on: true } }))); await p.waitForSelector('[data-tickets]');
+  assert.match(await p.locator('[data-tickets]').innerText(), /100\.00/);
+  await p.click('[data-tk-post]'); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => (window.cur.ledgerEntries || []).filter(x => x.kind === 'tk_accrual').length), 1); assert.match(await p.locator('[data-tk-state]').innerText(), /مُرحَّل/);
+  if (process.env.SHOT175) await p.locator('[data-tickets]').screenshot({ path: process.env.SHOT175 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
