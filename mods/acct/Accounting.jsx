@@ -23,6 +23,7 @@ import { FaRoll } from './FaRoll.jsx';   // v56.164 (FA-02/FA-03)
 import { ZakatJeCard } from './ZakatJeCard.jsx';   // v56.166 (CL-01)
 import { PriorFixCard } from './PriorFixCard.jsx';   // v56.168 (CL-03)
 import { ReserveCard } from './ReserveCard.jsx';   // v56.169 (CL-04)
+import { NotesPack } from './NotesPack.jsx';   // v56.171 (CL-02)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
@@ -59,7 +60,7 @@ import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مست
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
 import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope } from '../../App.jsx';   // v56.14 D4 الميزان والقوائم من الدفتر المخزّن
-import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, zkJeOn, ppfOn, rsvSwOn, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
+import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
 import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
@@ -2333,6 +2334,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         </div>; })()}
       {view === 'eqs' && rsvSwOn(org) && <ReserveCard org={org} ops={ops} A={A} me={me} commit={commit} commitOrg={commitOrg} say={say} canPost={canPost} canEdit={canEdit} />}   {/* v56.169 (CL-04) */}
       {view === 'eqs' && ppfOn(org) && <PriorFixCard org={org} ops={ops} A={A} me={me} commit={commit} say={say} canPost={canPost} />}   {/* v56.168 (CL-03) */}
+      {view === 'fs' && !flWait && fsNotesOn(org) && <NotesPack org={org} ops={ops} A={A} me={me} commitOrg={commitOrg} say={say} canEdit={canEdit} from={from} to={to} />}   {/* v56.171 (CL-02) — بعد القوائم */}
       {view === 'fs' && !flWait && (
         <div className="grid g2" style={{ alignItems: 'start' }}>
           <div className="card">
