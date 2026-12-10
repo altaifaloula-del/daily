@@ -2628,7 +2628,7 @@ button.btn[data-mtl-sw]:active::before{transition:none}
    مبنية على نماذج المالك التفاعلية المعتمدة للمراجعة (بطاقات تُبنى بتتابع، أشرطة تنمو، ارتفاع خفيف عند المرور). transform/opacity فقط، ≤250ms، بلا عدّاد أرقام. */
 @keyframes moUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes moGrow{from{transform:scaleX(0)}to{transform:none}}
-.mz-motion .exec-dash .kpi,.mz-motion .exec-dash .grid>.card{animation:moUp var(--mo-slow) var(--mo-ease) backwards;transition:transform var(--mo-base) var(--mo-ease)}
+.mz-motion .exec-dash .kpi,.mz-motion .exec-dash .grid>.card{animation:moUp var(--mo-slow) var(--mo-ease) backwards}   /* لا transition هنا ولا hover للمؤشر: القائمان (.kpi/.card وثيماتها) يبقيان كما هما */
 .mz-motion .exec-dash .grid.g4>.kpi:nth-child(2){animation-delay:60ms}
 .mz-motion .exec-dash .grid.g4>.kpi:nth-child(3){animation-delay:120ms}
 .mz-motion .exec-dash .grid.g4>.kpi:nth-child(4){animation-delay:180ms}
@@ -2641,14 +2641,14 @@ button.btn[data-mtl-sw]:active::before{transition:none}
 .mz-motion .exec-dash .mo-al:nth-child(4){animation-delay:150ms}
 .mz-motion .exec-dash .mo-al:nth-child(5){animation-delay:200ms}
 @media (hover:hover) and (pointer:fine){
-  .mz-motion .exec-dash .kpi:hover{transform:translateY(-2px)}
   .mz-motion .exec-dash .mo-al:hover{transform:translateX(-2px)}
   .mz-motion.lang-en .exec-dash .mo-al:hover,.mz-motion .lang-en .exec-dash .mo-al:hover{transform:translateX(2px)}
 }
 .mz-motion .exec-dash .mo-al:active{transform:scale(.99)}
 @media (prefers-reduced-motion: reduce){
-  .mz-motion .exec-dash .kpi,.mz-motion .exec-dash .grid>.card,.mz-motion .exec-dash .mo-grow,.mz-motion .exec-dash .mo-al{animation:none;transition:none}
-  .mz-motion .exec-dash .kpi:hover,.mz-motion .exec-dash .mo-al:hover,.mz-motion .exec-dash .mo-al:active{transform:none}
+  .mz-motion .exec-dash .kpi,.mz-motion .exec-dash .grid>.card,.mz-motion .exec-dash .mo-grow,.mz-motion .exec-dash .mo-al{animation:none}
+  .mz-motion .exec-dash .mo-al{transition:none}
+  .mz-motion .exec-dash .mo-al:hover,.mz-motion .exec-dash .mo-al:active{transform:none}
 }
 @media print{.mz-motion .exec-dash .kpi,.mz-motion .exec-dash .grid>.card,.mz-motion .exec-dash .mo-grow,.mz-motion .exec-dash .mo-al{animation:none!important}}
 

@@ -1,0 +1,50 @@
+[
+ {
+  "tag": "ar-budget",
+  "dir": "rtl",
+  "bars": [
+   "848.391px|moGrow",
+   "545.391px|moGrow"
+  ],
+  "hov": "none",
+  "restpro": false,
+  "errs": [],
+  "hScroll": false
+ },
+ {
+  "tag": "en-budget",
+  "dir": "ltr",
+  "bars": [
+   "0px|moGrow",
+   "0px|moGrow"
+  ],
+  "hov": "none",
+  "restpro": false,
+  "errs": [],
+  "hScroll": false
+ },
+ {
+  "tag": "restpro-budget",
+  "dir": "rtl",
+  "bars": [
+   "842.797px|moGrow",
+   "541.797px|moGrow"
+  ],
+  "hov": "none",
+  "restpro": true,
+  "errs": [],
+  "hScroll": false
+ },
+ {
+  "tag": "ar-dark",
+  "dir": "rtl",
+  "bars": [
+   "848.391px|moGrow",
+   "545.391px|moGrow"
+  ],
+  "hov": "none",
+  "restpro": false,
+  "errs": [],
+  "hScroll": false
+ }
+]

@@ -25,6 +25,11 @@ test('المدد ≤ 250ms، بلا تكرار لانهائي، بلا ارتد�
   assert.doesNotMatch(clean, /var\(--mo-(?!fast|base|slow|ease)/);
 });
 
+test('لا تعارض مع القائم: لا transition على .kpi/.card ولا :hover للمؤشر (الثيمات minimal/restpro تمنعه)', () => {
+  assert.doesNotMatch(clean, /\.(kpi|card)[^{]*\{[^}]*transition/);
+  assert.doesNotMatch(clean, /\.kpi:hover/);
+});
+
 test('تقليل الحركة والطباعة يوقفان كل ما أُضيف', () => {
   assert.match(blk, /@media \(prefers-reduced-motion: reduce\)\{[\s\S]*animation:none[\s\S]*transition:none/);
   assert.match(blk, /@media print\{[\s\S]*animation:none!important/);
