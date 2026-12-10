@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const css = fs.readFileSync('styles.js', 'utf8');
 const i = css.indexOf('/* ═══ v56.158 — حزمة الحركات التفاعلية'); assert.ok(i > 0, 'الكتلة موجودة');
-const blk = css.slice(i, css.lastIndexOf('`;'));
+const j176 = css.indexOf('/* ═══ v56.176', i);   // كتلة v56.176 (اللوحة التنفيذية) لها اختبارها (motion-176)
+const blk = css.slice(i, j176 > 0 ? j176 : css.lastIndexOf('`;'));
 // مستويات: نزيل التعليقات ثم نفصل القواعد الجذرية
 const clean = blk.replace(/\/\*[\s\S]*?\*\//g, '');
 

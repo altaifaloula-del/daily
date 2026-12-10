@@ -1,0 +1,37 @@
+[
+ {
+  "tag": "off",
+  "anims": 0,
+  "props": [
+   "opacity"
+  ],
+  "hov": "none",
+  "hov2": "none",
+  "bars": 0,
+  "errs": [],
+  "hScroll": false
+ },
+ {
+  "tag": "on",
+  "anims": 9,
+  "props": [
+   "opacity",
+   "transform"
+  ],
+  "hov": "none",
+  "hov2": "matrix(1, 0, 0, 1, 0, -2)",
+  "bars": 0,
+  "errs": [],
+  "hScroll": false
+ },
+ {
+  "tag": "reduced",
+  "anims": 0,
+  "props": [],
+  "hov": "none",
+  "hov2": "none",
+  "bars": 0,
+  "errs": [],
+  "hScroll": false
+ }
+]
