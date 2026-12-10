@@ -17,7 +17,7 @@ export function ZakatNotice({ org, me, commitOrg, say }) {
     {adm && <button className="btn sm" style={{ marginInlineStart: 8 }} onClick={flip}>{on ? 'العودة إلى الحاسبة السابقة' : 'استخدام حاسبة 1445هـ'}</button>}</div>;
 }
 
-export function Zakat1445({ org, me, commitOrg, say, periodBar, from, to, fig }) {
+export function Zakat1445({ org, me, commitOrg, say, periodBar, from, to, fig, jeCard }) {
   const cfg = org.zakatV2 || {}; const [f, setF] = useState(() => Object.fromEntries(INP.map(([k]) => [k, cfg[k] ? String(cfg[k]) : ''])));
   const zc = org.zakatCfg || {}, share = zc.ownerType === 'foreign' ? 0 : zc.ownerType === 'mixed' ? num(zc.saudiPct) : 100;
   const ready = !!(from && to && from <= to), days = ready ? zakatDays(from, to) : 0;
@@ -41,5 +41,6 @@ export function Zakat1445({ org, me, commitOrg, say, periodBar, from, to, fig })
         <div className="card"><div className="card-t">مدخلات المحاسب</div>{INP.map(([k, l]) => <Field key={k} label={l}><input className="inp n" aria-label={l} inputMode="decimal" value={f[k]} onChange={e => setF(s => ({ ...s, [k]: e.target.value }))} placeholder="0" /></Field>)}
           {roleEdit(me?.role) && <button className="btn pri" style={{ marginTop: 8 }} onClick={save}>حفظ المدخلات</button>}</div>
       </div></>}
+    {jeCard && jeCard(z ? z.zakat : null)}   {/* v56.166 (CL-01) */}
   </div>);
 }

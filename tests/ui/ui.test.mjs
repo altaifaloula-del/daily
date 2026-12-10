@@ -3841,6 +3841,55 @@ test('v56.165 الأصول: الشراء الآجل من فاتورة المور
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.166 قيد مخصص الزكاة: يُعدّه المحاسب ويعتمده غيره فيُقيَّد (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Accounting/admin/zakat');
+  await p.waitForTimeout(400); assert.equal(await p.locator('[data-zkje]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, zakatJe: { on: true } }))); await p.waitForSelector('[data-zkje]');
+  await p.click('[data-zk-new]'); await p.fill('[aria-label="سنة الزكاة"]', '2025'); await p.fill('[aria-label="تاريخ قيد الزكاة"]', '2025-12-31'); await p.fill('[aria-label="مبلغ الزكاة"]', '12500');
+  await p.click('[data-zk-save]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.zakatDocs.map(x => [x.no, x.status, x.amount])), [['ZK-0001', 'pending', 12500]]);
+  assert.equal(await p.locator('[data-zk-ok]').count(), 0, 'لا يعتمده معدّه');
+  await p.evaluate(() => window.setOps(o => ({ ...o, zakatDocs: o.zakatDocs.map(x => ({ ...x, by: 'محاسب آخر', byId: 'other' })) }))); await p.waitForTimeout(300);
+  await p.click('[data-zk-ok]'); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.cur.zakatDocs[0].status), 'approved'); assert.equal(await p.locator('[data-zk-row="approved"]').count(), 1);
+  if (process.env.SHOT166) await p.locator('[data-zkje]').screenshot({ path: process.env.SHOT166 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.168 تصحيح خطأ سنة سابقة: على الأرباح المبقاة بلا فتح المقفل، وسطر في قائمة التغيرات (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1700 } }, 'live/Accounting/admin/eqs');
+  const y = new Date().getFullYear(), td = new Date(), tday = td.getFullYear() + '-' + String(td.getMonth() + 1).padStart(2, '0') + '-' + String(td.getDate()).padStart(2, '0');
+  await p.waitForTimeout(400); assert.equal(await p.locator('[data-ppf]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, priorFix: { on: true } }))); await p.waitForSelector('[data-ppf]');
+  await p.click('[data-ppf-new]'); await p.fill('[aria-label="سنة الخطأ"]', String(y - 1)); await p.fill('[aria-label="تاريخ قيد التصحيح"]', tday);
+  await p.fill('[aria-label="طبيعة الخطأ"]', 'فاتورة صيانة لم تُسجَّل'); await p.selectOption('[aria-label="حساب السطر 1"]', '2101'); await p.fill('[aria-label="مبلغ السطر 1"]', '4000');
+  assert.match(await p.locator('[data-ppf-plug]').innerText(), /مدين 4,000\.00/);
+  await p.click('[data-ppf-save]'); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => (window.cur.priorFixes || []).length), 0, 'الجوهرية إلزامية');
+  await p.check('[aria-label="خطأ جوهري"]'); await p.click('[data-ppf-save]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.priorFixes.map(x => [x.no, x.status])), [['PPA-0001', 'pending']]);
+  await p.evaluate(() => window.setOps(o => ({ ...o, priorFixes: o.priorFixes.map(x => ({ ...x, by: 'محاسب آخر', byId: 'other' })) }))); await p.waitForTimeout(300);
+  await p.click('[data-ppf-ok]'); await p.waitForTimeout(500);
+  assert.equal(await p.locator('[data-eqs-row="prior"]').count(), 1);
+  if (process.env.SHOT168) await p.locator('[data-ppf]').screenshot({ path: process.env.SHOT168 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.169 الاحتياطي الاختياري: لا يعمل بلا نسبة وسند، والتجنيب بالمقترح ويعتمده غير معدّه (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1800 } }, 'live/Accounting/admin/eqs');
+  await p.waitForTimeout(400); assert.equal(await p.locator('[data-rsv]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, reserveV: { on: true } }))); await p.waitForSelector('[data-rsv]');
+  assert.match(await p.locator('[data-rsv-state]').innerText(), /غير مُفعَّل/); assert.equal(await p.locator('[data-rsv-new]').count(), 0);
+  await p.click('[data-rsv-cfg]'); await p.fill('[aria-label="نسبة الاحتياطي"]', '10'); await p.fill('[aria-label="مرجع السند"]', 'قرار الشركاء 1/2026'); await p.click('[data-rsv-cfgsave]'); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-rsv-state]').innerText(), /10%/);
+  await p.click('[data-rsv-new]'); await p.waitForSelector('[data-rsv-sg]'); await p.locator('[data-rsv-sg] button').click();
+  const amt = Number(await p.locator('[aria-label="مبلغ الاحتياطي"]').inputValue());
+  if (process.env.SHOT169) await p.locator('[data-rsv]').screenshot({ path: process.env.SHOT169 });
+  if (amt > 0) { await p.click('[data-rsv-save]'); await p.waitForTimeout(400); assert.equal(await p.evaluate(() => window.cur.reserveDocs[0].status), 'pending');
+    await p.evaluate(() => window.setOps(o => ({ ...o, reserveDocs: o.reserveDocs.map(x => ({ ...x, by: 'محاسب آخر', byId: 'other' })) }))); await p.waitForTimeout(300);
+    await p.click('[data-rsv-ok]'); await p.waitForTimeout(500); assert.equal(await p.locator('[data-eqs-row="resv"]').count(), 1); }
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

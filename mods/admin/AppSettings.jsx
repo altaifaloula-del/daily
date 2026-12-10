@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { faRevOn, faCatOn, faTradeOn } from '../../App.jsx';   // v56.162، v56.164
+import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -78,6 +78,9 @@ registerAppSettings('acct', [
   b6('faRev', 'مراجعة تقدير الأصول الثابتة', 'Fixed asset estimate revision', 'تعديل العمر الإنتاجي أو القيمة المتبقية أو الطريقة بعد بدء الإهلاك من «مراجعة التقدير» بأثر لاحق (القسم 10 و17): لا تتغير الأشهر الماضية والدفترية تُوزَّع على المتبقي، مع حقل اختياري «جاهز للاستخدام» يبدأ الإهلاك من شهره.', faRevOn),
   b6('faCat', 'فئات الأصول الثابتة وإيضاح الحركة', 'Fixed asset classes & movement note', 'فئات للأصول في السجل (معدات مطبخ، أثاث وتجهيزات، سيارات، تحسينات مبانٍ مستأجرة، أجهزة وبرامج) بعمر افتراضي يضبطه المسؤول، وإيضاح حركة الأصول بالفئة يطابق الدفتر (17.31)، وتنبيه إن تجاوز إهلاك تحسينات المستأجَر نهاية الإيجار. لا تتغير أي قيود.', faCatOn),
   b6('faTrade', 'الأصول: الشراء الآجل وضريبة البيع', 'Fixed assets: credit purchase & sale VAT', 'ربط الأصل بفاتورة مورد مقيّدة على 1701 (شراء آجل بضريبة مدخلاته) فيعمل إهلاكه دون قيد شراء مكرر، وضريبة مخرجات 15% على بيع الأصل مع استثناء مسبَّب (سيارة حُجبت مدخلاتها، تصدير، نقل نشاط)، والتوريد المفترض عند الإهداء بعد خصم المدخلات (دليل الأصول الرأسمالية).', faTradeOn),
+  b6('zakatJe', 'قيد مخصص الزكاة', 'Zakat provision entry', 'قيد مخصص الزكاة السنوي بمستند يعتمده غير معدّه: مدين «مصروف الزكاة» 5850 / دائن «زكاة مستحقة» 2401، بمبلغ تقترحه حاسبة الوعاء واختلافه بسبب، وفرق الربط النهائي من الهيئة يُقيَّد في سنة صدوره مع سببه.', zkJeOn),
+  b6('priorFix', 'تصحيح أخطاء فترات سابقة', 'Prior-period error corrections', 'تصحيح خطأ جوهري في سنة سابقة بقيد على الأرباح المبقاة أول المدة دون فتح الأشهر المقفلة (القسم 10.21): يُدخل جانب المركز المالي والفرق آليًا على 3201، بسبب وتأكيد الجوهرية واعتماد غير المعدّ، ويظهر سطرًا مستقلًا في قائمة التغيرات في حقوق الملكية.', ppfOn),
+  b6('reserveV', 'الاحتياطي الاختياري', 'Optional reserve', 'احتياطي اختياري بنسبة يحددها المالك من صافي الربح، وبحد أعلى اختياري من رأس المال، لا يعمل حتى تُدخل النسبة ومرجع السند (قرار الشركاء أو النظام الأساسي)؛ التجنيب بمستند يعتمده غير معدّه: مدين الأرباح المبقاة / دائن الاحتياطي 3202.', rsvSwOn),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,

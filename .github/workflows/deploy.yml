@@ -63,6 +63,11 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: تشغيل اختبارات الواجهة
         run: npm run test:ui
+      # v56.170: حارس ترتيب تحميل الحزم يحتاج متصفحًا — إلزامي هنا (ويُتخطّى في npm test بمهمة القواعد لعدم وجود متصفح)
+      - name: حارس ترتيب تحميل الحزم (Cannot access before initialization)
+        run: node --test tests/chunk-order-159.test.mjs
+        env:
+          CHUNK_ORDER_REQUIRED: '1'
       # v56.5: لقطات Playwright الحقيقية لشاشة الدخول (تحقق بصري بلا تخمين) — مرفق للتشغيل لا يُنشر
       - name: حفظ لقطات الواجهة
         if: always()
