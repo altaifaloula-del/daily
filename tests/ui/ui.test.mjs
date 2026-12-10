@@ -3874,6 +3874,22 @@ test('v56.168 تصحيح خطأ سنة سابقة: على الأرباح الم�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.169 الاحتياطي الاختياري: لا يعمل بلا نسبة وسند، والتجنيب بالمقترح ويعتمده غير معدّه (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1800 } }, 'live/Accounting/admin/eqs');
+  await p.waitForTimeout(400); assert.equal(await p.locator('[data-rsv]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, reserveV: { on: true } }))); await p.waitForSelector('[data-rsv]');
+  assert.match(await p.locator('[data-rsv-state]').innerText(), /غير مُفعَّل/); assert.equal(await p.locator('[data-rsv-new]').count(), 0);
+  await p.click('[data-rsv-cfg]'); await p.fill('[aria-label="نسبة الاحتياطي"]', '10'); await p.fill('[aria-label="مرجع السند"]', 'قرار الشركاء 1/2026'); await p.click('[data-rsv-cfgsave]'); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-rsv-state]').innerText(), /10%/);
+  await p.click('[data-rsv-new]'); await p.waitForSelector('[data-rsv-sg]'); await p.locator('[data-rsv-sg] button').click();
+  const amt = Number(await p.locator('[aria-label="مبلغ الاحتياطي"]').inputValue());
+  if (process.env.SHOT169) await p.locator('[data-rsv]').screenshot({ path: process.env.SHOT169 });
+  if (amt > 0) { await p.click('[data-rsv-save]'); await p.waitForTimeout(400); assert.equal(await p.evaluate(() => window.cur.reserveDocs[0].status), 'pending');
+    await p.evaluate(() => window.setOps(o => ({ ...o, reserveDocs: o.reserveDocs.map(x => ({ ...x, by: 'محاسب آخر', byId: 'other' })) }))); await p.waitForTimeout(300);
+    await p.click('[data-rsv-ok]'); await p.waitForTimeout(500); assert.equal(await p.locator('[data-eqs-row="resv"]').count(), 1); }
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
