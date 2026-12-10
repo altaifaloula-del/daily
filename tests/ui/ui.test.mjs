@@ -3963,6 +3963,27 @@ test('v56.177 دفعات مقدمة من العملاء: الرصيد الدائ
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.181 الإيجارات (LS-01): دفعة العقد السنوية تُقترح مستند إطفاء جاهزًا، يعتمده غير المعدّ وتختفي من القائمة (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1200 } }, 'live/Accounting/acc/ast');
+  const td = await p.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+  await p.evaluate((td) => window.setOrg(o => ({ ...o, prepaid: { on: true }, customAccounts: [...(o.customAccounts || []), { code: '1450', name: 'إيجار مدفوع مقدمًا', kind: 'asset' }],
+    documents: [...(o.documents || []), { id: 'L1', type: 'lease', landlord: 'مؤجر الاختبار', branchId: 'b1', rent: 24000, payEvery: 'yearly', firstPay: td, expiryDate: (Number(td.slice(0, 4)) + 3) + td.slice(4) }] })), td);
+  await p.waitForSelector('[data-prepaid]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-ls-due]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, leasePp: { on: true } }))); await p.waitForSelector('[data-ls-due]');
+  assert.match(await p.locator('[data-ls-due]').innerText(), /مؤجر الاختبار[\s\S]*24,000\.00[\s\S]*12 أشهر/);
+  await p.click('[data-ls-make]');
+  assert.equal(await p.getByLabel('مبلغ المدفوع مقدمًا').inputValue(), '24000'); assert.equal(await p.getByLabel('عدد أشهر الإطفاء').inputValue(), '12');
+  await p.getByLabel('حساب المدفوع مقدمًا').selectOption('1450');
+  const exp = await p.evaluate(() => [...document.querySelectorAll('select[aria-label="حساب المصروف"] option')].map(o => o.value).find(v => /^5/.test(v)));
+  await p.getByLabel('حساب المصروف').selectOption(exp);
+  await p.click('[data-pp-save]'); await p.waitForFunction(() => (window.cur.prepaids || []).length === 1);
+  assert.deepEqual(await p.evaluate(() => [window.cur.prepaids[0].leaseId, window.cur.prepaids[0].leasePay === window.cur.prepaids[0].date]), ['L1', true]);
+  await p.waitForTimeout(300); assert.equal(await p.locator('[data-ls-due]').count(), 0, 'الدفعة لها مستند الآن');
+  await p.screenshot({ path: 'test-results/v56181-lease-prepaid.png', fullPage: false });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
