@@ -22,6 +22,7 @@ import { FaRevModal } from './FaRevModal.jsx';   // v56.162 (FA-01)
 import { FaRoll } from './FaRoll.jsx';   // v56.164 (FA-02/FA-03)
 import { ZakatJeCard } from './ZakatJeCard.jsx';   // v56.166 (CL-01)
 import { PriorFixCard } from './PriorFixCard.jsx';   // v56.168 (CL-03)
+import { ReserveCard } from './ReserveCard.jsx';   // v56.169 (CL-04)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
@@ -58,7 +59,7 @@ import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مست
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
 import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope } from '../../App.jsx';   // v56.14 D4 الميزان والقوائم من الدفتر المخزّن
-import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, zkJeOn, ppfOn, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
+import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, zkJeOn, ppfOn, rsvSwOn, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
 import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
@@ -2317,19 +2318,20 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const S = equityStatement(A, from, to); const C = S.cols; const bsEq = Math.round((bsEquity + bsProfit) * 100) / 100;
         const tie = !bf ? Math.abs(S.total.close - bsEq) < 0.01 : null;
         const per = (from || 'البداية') + ' ← ' + (to || 'اليوم');
-        const rowsX = () => [['قائمة التغيرات في حقوق الملكية — ' + per], ['البيان', ...C.map(c => c.name), 'الإجمالي'], ...EQS_ROWS.filter(([k]) => k !== 'prior' || C.some(c => Math.abs(S.rows.prior[c.code]) > 0.004)).map(([k, t]) => [t, ...C.map(c => S.rows[k][c.code]), S.total[k]])];
+        const rowsX = () => [['قائمة التغيرات في حقوق الملكية — ' + per], ['البيان', ...C.map(c => c.name), 'الإجمالي'], ...EQS_ROWS.filter(([k]) => (k !== 'prior' && k !== 'resv') || C.some(c => Math.abs(S.rows[k][c.code]) > 0.004)).map(([k, t]) => [t, ...C.map(c => S.rows[k][c.code]), S.total[k]])];
         const xl = () => dlBlob('التغيرات_في_حقوق_الملكية.xlsx', makeXlsx([{ name: 'حقوق الملكية', rows: rowsX() }]));
-        const pr = () => printA4(org, 'قائمة التغيرات في حقوق الملكية', per, '<table><thead><tr><th>البيان</th>' + C.map(c => '<th>' + _xe(c.name) + '</th>').join('') + '<th>الإجمالي</th></tr></thead><tbody>' + EQS_ROWS.filter(([k]) => k !== 'prior' || C.some(c => Math.abs(S.rows.prior[c.code]) > 0.004)).map(([k, t]) => '<tr' + (k === 'open' || k === 'close' ? ' class="tot"' : '') + '><td>' + _xe(t) + '</td>' + C.map(c => '<td class="n">' + fmtBal(S.rows[k][c.code]) + '</td>').join('') + '<td class="n">' + fmtBal(S.total[k]) + '</td></tr>').join('') + '</tbody></table>') || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+        const pr = () => printA4(org, 'قائمة التغيرات في حقوق الملكية', per, '<table><thead><tr><th>البيان</th>' + C.map(c => '<th>' + _xe(c.name) + '</th>').join('') + '<th>الإجمالي</th></tr></thead><tbody>' + EQS_ROWS.filter(([k]) => (k !== 'prior' && k !== 'resv') || C.some(c => Math.abs(S.rows[k][c.code]) > 0.004)).map(([k, t]) => '<tr' + (k === 'open' || k === 'close' ? ' class="tot"' : '') + '><td>' + _xe(t) + '</td>' + C.map(c => '<td class="n">' + fmtBal(S.rows[k][c.code]) + '</td>').join('') + '<td class="n">' + fmtBal(S.total[k]) + '</td></tr>').join('') + '</tbody></table>') || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
         return <div className="card" data-eqs>
           <div className="card-h"><div className="card-t"><Scale size={15} color="var(--brass)" />قائمة التغيرات في حقوق الملكية · {per}</div>
             <div className="row" style={{ gap: 6 }}><button className="btn sm" onClick={xl} data-eqs-xl>Excel</button><button className="btn sm" onClick={pr}><Printer size={13} />طباعة A4</button></div></div>
           {bf && <div className="note" style={{ marginBottom: 8 }}>القائمة للمنشأة كلها — فلتر الفرع لا ينطبق على حقوق الملكية.</div>}
           <div className="tw"><table className="tb" data-eqs-table><thead><tr><th>البيان</th>{C.map(c => <th key={c.code} style={{ textAlign: 'end' }}>{c.name}</th>)}<th style={{ textAlign: 'end' }}>الإجمالي</th></tr></thead>
-            <tbody>{EQS_ROWS.filter(([k]) => k !== 'prior' || C.some(c => Math.abs(S.rows.prior[c.code]) > 0.004)).map(([k, t]) => <tr key={k} className={k === 'open' || k === 'close' ? 'is-sub' : 'is-line'} data-eqs-row={k}><td style={{ fontWeight: k === 'close' || k === 'open' ? 700 : 400 }}>{t}</td>
+            <tbody>{EQS_ROWS.filter(([k]) => (k !== 'prior' && k !== 'resv') || C.some(c => Math.abs(S.rows[k][c.code]) > 0.004)).map(([k, t]) => <tr key={k} className={k === 'open' || k === 'close' ? 'is-sub' : 'is-line'} data-eqs-row={k}><td style={{ fontWeight: k === 'close' || k === 'open' ? 700 : 400 }}>{t}</td>
               {C.map(c => <td key={c.code} className={'num' + (S.rows[k][c.code] < 0 ? ' neg' : '')} style={{ textAlign: 'end' }}>{fmtBal(S.rows[k][c.code])}</td>)}<td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{fmtBal(S.total[k])}</td></tr>)}</tbody></table></div>
           {tie != null && <div className={'note'} style={{ marginTop: 8, color: tie ? 'var(--mint)' : 'var(--rose)' }} data-eqs-tie>{tie ? 'مطابق للمركز المالي ✓ (حقوق الملكية + أرباح الفترة غير المقفلة = ' + fmtBal(bsEq) + ')' : 'غير مطابق للمركز المالي: ' + fmtBal(bsEq) + ' مقابل ' + fmtBal(S.total.close)}</div>}
           <div className="hint" style={{ marginTop: 6 }}>إقفال السنة ينقل الربح من «أرباح الفترة غير المقفلة» إلى «الأرباح المبقاة» فمجموعه صفر — لا يُحسب الربح مرتين. المسحوبات والتوزيعات تُسجَّل بقيد يدوي على الحساب 3301.</div>
         </div>; })()}
+      {view === 'eqs' && rsvSwOn(org) && <ReserveCard org={org} ops={ops} A={A} me={me} commit={commit} commitOrg={commitOrg} say={say} canPost={canPost} canEdit={canEdit} />}   {/* v56.169 (CL-04) */}
       {view === 'eqs' && ppfOn(org) && <PriorFixCard org={org} ops={ops} A={A} me={me} commit={commit} say={say} canPost={canPost} />}   {/* v56.168 (CL-03) */}
       {view === 'fs' && !flWait && (
         <div className="grid g2" style={{ alignItems: 'start' }}>
