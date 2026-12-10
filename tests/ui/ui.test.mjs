@@ -3929,6 +3929,18 @@ test('v56.173 اعتماد فاتورة المورد المباشرة: المس�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.174 هبوط المخزون إلى صافي القيمة القابلة للتحقق: مستند يعتمده غيره ومخصص لا يمس التكلفة (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Inventory/admin/items');
+  await p.waitForTimeout(500); assert.equal(await p.locator('[data-nrv]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, invNrv: { on: true } }))); await p.waitForSelector('[data-nrv]');
+  await p.click('[data-nrv-new]'); await p.fill('[aria-label="مبلغ الهبوط"]', '1200'); await p.fill('[aria-label="سبب الهبوط"]', 'زيت منتهي الصلاحية'); await p.click('[data-nrv-save]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.invWd.map(x => [x.no, x.status])), [['IWD-0001', 'pending']]); assert.equal(await p.locator('[data-nrv-ok]').count(), 0, 'لا يعتمده معدّه');
+  await p.evaluate(() => window.setOps(o => ({ ...o, invWd: o.invWd.map(x => ({ ...x, by: 'محاسب آخر', byId: 'other' })) }))); await p.waitForTimeout(300);
+  await p.click('[data-nrv-ok]'); await p.waitForTimeout(400); assert.match(await p.locator('[data-nrv-state]').innerText(), /1,200\.00/);
+  if (process.env.SHOT174) await p.locator('[data-nrv]').screenshot({ path: process.env.SHOT174 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

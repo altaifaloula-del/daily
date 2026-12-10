@@ -865,7 +865,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['apDrafts', 'reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['invWd', 'apDrafts', 'reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -3637,6 +3637,7 @@ function buildAccounting(org, ops) {
   if (fxRevalOn(org)) { addAcc('5804', 'فروق صرف غير محققة (إعادة تقييم شهرية)', 'exp', { link: 'ذمم الموردين بالعملات بسعر الإقفال — تنعكس أول الشهر التالي' }); addAcc('2109', 'تسوية تقييم ذمم الموردين بالعملات', 'liab', { link: 'مقابل 5804 — لا يمس 2101' }); }   // v56.21 (E3)
   if ((ops.invoices || []).some(i => i.cur && i.cur !== 'SAR')) addAcc('5803', 'أرباح/خسائر فروق العملة (محقّقة)', 'exp', { link: 'سداد فواتير الموردين بالعملات الأجنبية بسعر يوم السداد' });
   addAcc('5901', 'مصروفات الخزينة الرئيسية (أوامر الصرف)', 'exp', { link: 'شاشة الخزينة' });
+  if (nrvOn(org) || (ops.invWd || []).length) { addAcc(NRV_ACC, 'مخصص هبوط المخزون (يُطرح من المخزون)', 'asset', { link: 'تخفيض إلى صافي القيمة القابلة للتحقق — v56.174' }); addAcc(NRV_EXP, 'هبوط المخزون إلى صافي القيمة القابلة للتحقق', 'exp', { link: 'ضمن تكلفة المبيعات (13.21)' }); }   // v56.174 (CS-01)
   if (zkJeOn(org) || (ops.zakatDocs || []).length) { addAcc(ZK_ACC, 'زكاة مستحقة', 'liab', { link: 'مخصص الزكاة المعتمد — v56.166' }); addAcc(ZK_EXP, 'مصروف الزكاة', 'exp', { link: 'مخصص الزكاة وفروق الربط' }); }   // v56.166 (CL-01)
   const catAcc = {};
   (org.expenseCats || []).forEach((c, i) => {
@@ -3925,6 +3926,10 @@ function buildAccounting(org, ops) {
   });
 
   // 6-ب2) v56.40 (E6) مخصص الخسائر الائتمانية — المعتمد وحده، بحسابيه المثبّتين عند الاعتماد
+  // v56.174 (CS-01): تخفيض المخزون إلى صافي القيمة القابلة للتحقق وعكسه — المعتمد فقط
+  (ops.invWd || []).forEach(x => { if (!x || x.status !== 'approved') return; const a = Math.round((Number(x.amount) || 0) * 100) / 100; if (!(a > 0)) return;
+    push({ id: 'nrv:' + x.id, date: String(x.date).slice(0, 10), title: (x.kind === 'rev' ? 'عكس هبوط المخزون' : 'هبوط المخزون إلى صافي القيمة القابلة للتحقق') + (x.no ? ' — ' + x.no : ''), src: 'هبوط المخزون', ref: x.no || x.id, ...dmemo(x.reason),
+      lines: x.kind === 'rev' ? [L(NRV_ACC, a, 0), L(NRV_EXP, 0, a)] : [L(NRV_EXP, a, 0), L(NRV_ACC, 0, a)] }); });
   // v56.169 (CL-04): تجنيب الاحتياطي المعتمد — مدين الأرباح المبقاة / دائن الاحتياطي (resv لقائمة التغيرات)
   (ops.reserveDocs || []).forEach(x => { if (!x || x.status !== 'approved') return; const a = Math.round((Number(x.amount) || 0) * 100) / 100; if (!(a > 0)) return;
     push({ id: 'rsv:' + x.id, date: String(x.date).slice(0, 10), resv: true, title: 'تجنيب الاحتياطي عن ' + x.from + ' ← ' + x.to + (x.no ? ' — ' + x.no : ''), src: 'الاحتياطي', ref: x.no || x.id, ...dmemo(x.reason), lines: [L('3201', a, 0), L(RSV_ACC, 0, a)] }); });
@@ -5087,7 +5092,7 @@ export { coaClashNew };
 /** حسابات الرقابة: يحرّكها سجلها الفرعي (موردون، عملاء، مخزون) — القيد اليدوي عليها استثناء لمسؤول النظام */
 const coaCtlCodes = (org) => new Set(['2101', '1380', '1601', '1609', '2105', ...((org && org.warehouses) || []).map(w => w && w.accCode).filter(Boolean).map(String)]);
 export { COA_SUBS, coaSubsOf, coaV2On, coaDefSub, cfParts, coaCtlCodes };
-const isCogsAcc = (a) => a.sub ? a.sub === 'cogs' : a.cls === 'pur' ? true : a.cls === 'exp' ? false : ['5501', '5502', '5503', '5504', '5505', '5506', '5198', '5150'].includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
+const isCogsAcc = (a) => a.sub ? a.sub === 'cogs' : a.cls === 'pur' ? true : a.cls === 'exp' ? false : ['5501', '5502', '5503', '5504', '5505', '5506', '5508', '5198', '5150'].includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
 const isLayout = (accounts, balFn, keep) => {
   const r2 = (n) => Math.round(n * 100) / 100;
   const L = (a, sg) => ({ code: a.code, name: a.name, amt: r2(sg * balFn(a)) });
@@ -5107,6 +5112,29 @@ const isLayout = (accounts, balFn, keep) => {
   return { sales, cogs, opexG: G, other, netSales, cogsT, gross, opexT, oper, otherT, net };
 };
 // v35.7 — المركز المالي بالتبويب المحاسبي: متداول/غير متداول للأصول والخصوم، ثم حقوق الملكية (عرض فقط — المجاميع = bsAssets و bsLiab+bsEquity+bsProfit)
+/* v56.174 — المخزون الدفعة أ (CS-01، قرار المالك 2026-12-10؛ IFRS for SMEs 13.19–13.21 و27.2–27.4): تخفيض المخزون إلى صافي القيمة القابلة للتحقق
+   بمخصص مقابل (1690) لا يمس تكلفة الأصناف ولا متوسطها، بمستند يعتمده غير معدّه: مدين «هبوط المخزون» 5508 (ضمن تكلفة المبيعات) / دائن 1690،
+   والعكس حين يزول السبب في حدود رصيد المخصص (27.4). */
+const NRV_ACC = '1690', NRV_EXP = '5508';
+const nrvOn = (org) => !!(org && org.invNrv && org.invNrv.on);
+const NRV_KIND = { wd: 'تخفيض', rev: 'عكس تخفيض' };
+function nrvBal(ops, upTo, exceptId) { return Math.round((ops.invWd || []).filter(x => x && x.status === 'approved' && x.id !== exceptId && (!upTo || String(x.date) <= upTo)).reduce((t, x) => t + (x.kind === 'rev' ? -1 : 1) * (Number(x.amount) || 0), 0) * 100) / 100; }
+function nrvCheck(org, ops, x, td) {
+  if (!x || !NRV_KIND[x.kind]) return 'نوع غير معروف';
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(x.date || ''))) return 'حدد التاريخ';
+  if (periodLocked(org, x.date)) return 'التاريخ في شهر مقفل';
+  if (String(x.date) > (td || today())) return 'لا يُقبل تاريخ مستقبلي';
+  const a = Math.round((Number(x.amount) || 0) * 100) / 100; if (!(a > 0)) return 'أدخل المبلغ';
+  if (!String(x.reason || '').trim()) return x.kind === 'rev' ? 'اكتب سبب العكس (بيع بسعر أعلى، زوال التلف…)' : 'اكتب السبب والأصناف (تلف، انتهاء صلاحية، ركود، سعر بيع دون التكلفة)';
+  if (x.kind === 'rev' && a > nrvBal(ops, x.date, x.id) + 0.004) return 'العكس يتجاوز رصيد المخصص (' + money(nrvBal(ops, x.date, x.id)) + ')';
+  return '';
+}
+function nrvApprove(org, d, id, me) {
+  const x = (d.invWd || []).find(y => y.id === id); if (!x || x.status !== 'pending') return { err: 'تغيّرت حالة المستند — حدّث الشاشة' };
+  if (!canApproveJe(me, x)) return { err: 'لا يعتمده من أنشأه' };
+  const e = nrvCheck(org, d, x); if (e) return { err: e };
+  return { next: { ...d, invWd: (d.invWd || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
+}
 /* v56.173 — الموردون الدفعة ب (SP-02، قرار المالك 2026-12-10): فاتورة المورد المباشرة الجديدة (بلا أمر شراء: الخدمات والمشتريات المخزنية)
    التي يزيد مبلغها على حد يحدده المالك (الافتراضي صفر = كل فاتورة) تُحفظ «مسودة» في ops.apDrafts بالفاتورة وحركات مخزونها معًا،
    ولا يدخل شيء للفواتير أو الدفاتر أو المخزون حتى يعتمدها غير المسجّل. لا يمس أي موضع يقرأ الفواتير. تعديل فاتورة قائمة خارج النطاق. */
@@ -5248,7 +5276,7 @@ function emptyOrg(company) {
 }
 
 function emptyOps() {
-  return { apDrafts: [], reserveDocs: [], priorFixes: [], zakatDocs: [], vatTags: [], coaReqs: [], revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
+  return { invWd: [], apDrafts: [], reserveDocs: [], priorFixes: [], zakatDocs: [], vatTags: [], coaReqs: [], revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
     attendanceEvents: [], hrPins: [], shiftTemplates: [], shiftAssignments: [], shiftSwapRequests: [], branchTransferRequests: [], taskTemplates: [], taskAssignments: [], taskCompletions: [], pointsEntries: [], qualityReviews: [], rewardRequests: [], hrSignDocs: [], hrPayMonths: [], hrCorrective: [], hrPips: [], hrTraining: [], hrKpiEntries: [], hrScoreSnapshots: [], purchaseReqs: [], poInbox: [], poReceipts: [] };
 }
 
@@ -5259,7 +5287,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.173';
+const APP_VER = 'v56.174';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16431,7 +16459,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
-export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove, fsNotesOn, fsBalances, fsPolicyDrafts, notesPack, apAdvOn, apAdvAt, AP_ADV_CODE, apApprOn, apApprLimit, apNeedsAppr, apDraftDup, apDraftApprove };   // v56.43 الدفعة 10 (E8)
+export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove, fsNotesOn, fsBalances, fsPolicyDrafts, notesPack, apAdvOn, apAdvAt, AP_ADV_CODE, apApprOn, apApprLimit, apNeedsAppr, apDraftDup, apDraftApprove, NRV_ACC, NRV_EXP, nrvOn, NRV_KIND, nrvBal, nrvCheck, nrvApprove };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).
    داخل النطاق: إهلاك الأصل الذي له مركز تكلفة فرع (asset.branchId) يُقيَّد في dep:<شهر>:<فرع> بفرعه، والأصول بلا فرع في dep:<شهر> كما هي؛
