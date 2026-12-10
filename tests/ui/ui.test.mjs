@@ -3856,6 +3856,24 @@ test('v56.166 قيد مخصص الزكاة: يُعدّه المحاسب ويعت
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.168 تصحيح خطأ سنة سابقة: على الأرباح المبقاة بلا فتح المقفل، وسطر في قائمة التغيرات (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1700 } }, 'live/Accounting/admin/eqs');
+  const y = new Date().getFullYear(), td = new Date(), tday = td.getFullYear() + '-' + String(td.getMonth() + 1).padStart(2, '0') + '-' + String(td.getDate()).padStart(2, '0');
+  await p.waitForTimeout(400); assert.equal(await p.locator('[data-ppf]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, priorFix: { on: true } }))); await p.waitForSelector('[data-ppf]');
+  await p.click('[data-ppf-new]'); await p.fill('[aria-label="سنة الخطأ"]', String(y - 1)); await p.fill('[aria-label="تاريخ قيد التصحيح"]', tday);
+  await p.fill('[aria-label="طبيعة الخطأ"]', 'فاتورة صيانة لم تُسجَّل'); await p.selectOption('[aria-label="حساب السطر 1"]', '2101'); await p.fill('[aria-label="مبلغ السطر 1"]', '4000');
+  assert.match(await p.locator('[data-ppf-plug]').innerText(), /مدين 4,000\.00/);
+  await p.click('[data-ppf-save]'); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => (window.cur.priorFixes || []).length), 0, 'الجوهرية إلزامية');
+  await p.check('[aria-label="خطأ جوهري"]'); await p.click('[data-ppf-save]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate(() => window.cur.priorFixes.map(x => [x.no, x.status])), [['PPA-0001', 'pending']]);
+  await p.evaluate(() => window.setOps(o => ({ ...o, priorFixes: o.priorFixes.map(x => ({ ...x, by: 'محاسب آخر', byId: 'other' })) }))); await p.waitForTimeout(300);
+  await p.click('[data-ppf-ok]'); await p.waitForTimeout(500);
+  assert.equal(await p.locator('[data-eqs-row="prior"]').count(), 1);
+  if (process.env.SHOT168) await p.locator('[data-ppf]').screenshot({ path: process.env.SHOT168 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
