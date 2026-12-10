@@ -4923,6 +4923,8 @@ function closeAutoChecks(A, ops, month, org) {
     ...(pcv.length || pds.length ? [{ k: 'pdocs', ar: 'لا سندات صرف ولا أوامر صرف بانتظار الاعتماد (المعلّق في شهر مقفل لا يُعتمد)', n: pcv.length + pds.length }] : []),
     ...(dsUnrec.length ? [{ k: 'dsunrec', ar: 'لا نقد سُلِّم على أمر صرف مرفوض أو مسحوب دون استرداده (الحساب 1402)', n: dsUnrec.length }] : []),
     ...(pecl.length || (org && eclOn(org)) ? [{ k: 'ecl', ar: 'هبوط قيمة الذمم المدينة: رُوجعت ذمم العملاء المتأخرة ولا مستند مخصص أو شطب بانتظار الاعتماد', n: pecl.length }] : []),
+    // v56.181 (LS-01): تنبيه لا يمنع القفل — دفعة عقد إيجار لأكثر من شهر حتى نهاية الشهر بلا مستند إطفاء
+    ...(org && lsOn(org) ? (() => { const d = lsDue(org, ops, end); return d.length ? [{ k: 'lsdue', soft: true, ar: 'تنبيه: دفعات عقود الإيجار المقدمة لها مستند إطفاء (المحاسبة ← المصروفات المدفوعة مقدمًا)', n: d.length, amt: r2(d.reduce((t, x) => t + x.amount, 0)) }] : []; })() : []),
     ...(ppp.length || (org && ppOn(org)) ? [{ k: 'ppd', ar: 'المصروفات المدفوعة مقدمًا: لا مستند بانتظار الاعتماد (الإطفاء الشهري آلي بعد الاعتماد)', n: ppp.length }] : []),
     ...(pimp.length || impYear ? [{ k: 'impair', ar: 'هبوط قيمة الأصول: سُجّل اختبار مؤشرات السنة ولا مستند هبوط بانتظار الاعتماد', n: pimp.length + (impYear ? 1 : 0) }] : []),
     ...(offUnrev.length ? [{ k: 'posoffret', ar: 'كل مرتجعات نقطة البيع دون اتصال حتى نهاية الشهر رُوجعت واعتُمدت من المدير (نقطة البيع ← مرتجعات دون اتصال للمراجعة)', n: offUnrev.length, amt: posR2(offUnrev.reduce((a, o) => a + Math.abs(Number(o.total) || 0), 0)) }] : []),
@@ -5325,7 +5327,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.180';
+const APP_VER = 'v56.182';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11359,6 +11361,8 @@ function ppCheck(org, ops, x, A) {
   // (التحقق المحاسبي) لا مستندان للدفعة نفسها: الحساب والتاريخ والمبلغ والفرع
   const dup = ((ops && ops.prepaids) || []).find(y => y.id !== x.id && y.status !== 'rejected' && y.expAcc === x.expAcc && y.date === x.date && budR2(y.amount) === budR2(x.amount) && String(y.branchId || '') === String(x.branchId || ''));
   if (dup) return 'يوجد مستند للدفعة نفسها (' + (dup.no || dup.desc) + ')';
+  // v56.181: دفعة العقد نفسها لا يكون لها مستندان
+  if (x.leaseId) { const dl = ((ops && ops.prepaids) || []).find(y => y.id !== x.id && y.status !== 'rejected' && y.leaseId === x.leaseId && y.leasePay === x.leasePay); if (dl) return 'لهذه الدفعة من عقد الإيجار مستند (' + (dl.no || dl.desc) + ')'; }
   return '';
 }
 function ppApprove(org, d, id, me, A) {
@@ -11367,7 +11371,41 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+/* v56.181 — الإيجارات الدفعة أ (LS-01، LS-03؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 20 — الطبعة الثالثة لم تتوافق مع IFRS 16):
+   دفعة عقد الإيجار التي تغطي أكثر من شهر (ربع سنوي، نصف سنوي، سنوي) تُقترح من العقد مستند «مصروف مدفوع مقدمًا» جاهزًا بضغطة،
+   يعتمده غير المعدّ كالمعتاد (v56.41)، فيُحمَّل الإيجار على أشهره بدل شهر الدفع. ويظهر في قائمة الإقفال تنبيه لكل دفعة بلا مستند،
+   ويُضاف إلى حزمة الإيضاحات إيضاح التزامات الإيجار المستقبلية غير المخصومة (خلال سنة، من سنة إلى خمس، بعد خمس). معطّل افتراضيًا. */
+const lsOn = (org) => !!(org && org.leasePp && org.leasePp.on) && ppOn(org);   // يعمل فوق «المصروفات المدفوعة مقدمًا»
+const lsEvery = (dc) => { const st = LEASE_EVERY[dc && dc.payEvery]; return st ? st[1] : 0; };
+/** دفعات العقود حتى upTo (لأكثر من شهر) بلا مستند إطفاء غير مرفوض، خارج الأشهر المقفلة */
+function lsDue(org, ops, upTo) {
+  if (!lsOn(org)) return [];
+  const used = new Set(((ops && ops.prepaids) || []).filter(x => x && x.leaseId && x.status !== 'rejected').map(x => x.leaseId + '|' + x.leasePay));
+  const out = [];
+  ((org && org.documents) || []).filter(dc => dc && dc.type === 'lease' && Number(dc.rent) > 0 && lsEvery(dc) > 1 && dc.firstPay).forEach(dc => {
+    leaseSchedule(dc, String(dc.firstPay), upTo).forEach(p => { if (used.has(dc.id + '|' + p.date) || periodLocked(org, p.date)) return;
+      out.push({ doc: dc, date: p.date, amount: budR2(p.amount), months: lsEvery(dc) }); }); });
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+/** تعبئة نافذة المدفوع مقدمًا من الدفعة: الحسابان من آخر مستند إيجار ثم من الإعداد */
+function lsDraft(org, ops, due) {
+  const last = [...((ops && ops.prepaids) || [])].reverse().find(x => x && x.leaseId && x.status !== 'rejected'); const c = (org && org.leasePp) || {};
+  return { desc: 'إيجار' + (due.doc.landlord ? ' — ' + due.doc.landlord : '') + ' — دفعة ' + due.date, date: due.date, start: due.date.slice(0, 7), months: String(due.months), amount: String(due.amount),
+    assetAcc: (last && last.assetAcc) || c.assetAcc || '', expAcc: (last && last.expAcc) || c.expAcc || '', branchId: due.doc.branchId || '', leaseId: due.doc.id, leasePay: due.date };
+}
+const lsAddY = (iso, n) => (Number(String(iso).slice(0, 4)) + n) + String(iso).slice(4, 10);
+/** التزامات الإيجار المستقبلية غير المخصومة بعد asOf (20.16) — للعقود ذات تاريخ انتهاء؛ وما بلا تاريخ انتهاء يُعدّ ولا يُقدَّر */
+function lsCommit(org, asOf) {
+  const r = { y1: 0, y5: 0, more: 0, total: 0, noEnd: 0, n: 0 }; const from = anDay(asOf, 1), a1 = lsAddY(asOf, 1), a5 = lsAddY(asOf, 5);
+  ((org && org.documents) || []).filter(dc => dc && dc.type === 'lease' && Number(dc.rent) > 0 && LEASE_EVERY[dc.payEvery] && dc.firstPay).forEach(dc => {
+    if (!dc.expiryDate) { if (String(dc.firstPay) <= asOf || leaseSchedule(dc, from, '9999-12-31').length) r.noEnd++; return; }
+    if (dc.expiryDate <= asOf) return;
+    const ps = leaseSchedule(dc, from, dc.expiryDate); if (ps.length) r.n++;
+    ps.forEach(p => { const k = p.date <= a1 ? 'y1' : p.date <= a5 ? 'y5' : 'more'; r[k] += p.amount; }); });
+  ['y1', 'y5', 'more'].forEach(k => { r[k] = budR2(r[k]); }); r.total = budR2(r.y1 + r.y5 + r.more);
+  return r;
+}
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, lsOn, lsEvery, lsDue, lsDraft, lsCommit };   // v56.41 الدفعة 6 · v56.181 الإيجارات
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -16303,6 +16341,10 @@ function notesPack(org, ops, A, from, to) {
   N.push({ key: 'equity', title: 'حقوق الملكية', kind: 'eq', eq: S, ok: true });
   const pf = (ops.priorFixes || []).filter(x => x.status === 'approved' && (!from || String(x.date) >= from) && String(x.date) <= to);
   if (pf.length) N.push({ key: 'prior', title: 'تصحيح أخطاء فترات سابقة (10.23)', kind: 'list', rows: pf.map(x => ({ label: (x.no || '') + ' — سنة ' + x.year + ': ' + x.reason, close: ppfPlug(x) })), ok: true });
+  // v56.181 (LS-03، 20.16): التزامات الإيجار المستقبلية غير المخصومة — بالمفتاح وحده
+  if (lsOn(org)) { const L = lsCommit(org, to); if (L.total > 0 || L.noEnd) N.push({ key: 'lease', title: 'التزامات عقود الإيجار التشغيلي (20.16)', kind: 'list', col: 'الدفعات غير المخصومة',
+    rows: [{ label: 'خلال سنة', close: L.y1 }, { label: 'من سنة إلى خمس سنوات', close: L.y5 }, { label: 'بعد خمس سنوات', close: L.more }, { label: 'الإجمالي (' + L.n + ' عقد)', close: L.total }],
+    ...(L.noEnd ? { warn: L.noEnd + ' عقد بلا تاريخ انتهاء لم يُقدَّر — أكمل تاريخ الانتهاء في مركز المستندات' } : {}), ok: true }); }
   const rest = pick(a => (a.kind === 'asset' || a.kind === 'liab') && !used.has(a.code)); balNote('other', 'أرصدة أخرى', rest);
   return { notes: N, policies: fsPolicyDrafts(org, ops) };
 }
