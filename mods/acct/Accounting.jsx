@@ -19,6 +19,7 @@ import { PrepaidCard } from './PrepaidCard.jsx';   // v56.41 الدفعة 6 (T4)
 import { DeptShiftMap } from './DeptShiftMap.jsx';   // v56.42 الدفعة 8 (U3)
 import { ImpairCard } from './ImpairCard.jsx';   // v56.43 الدفعة 10 (E8)
 import { FaRevModal } from './FaRevModal.jsx';   // v56.162 (FA-01)
+import { FaRoll } from './FaRoll.jsx';   // v56.164 (FA-02/FA-03)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
@@ -55,7 +56,7 @@ import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مست
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
 import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope } from '../../App.jsx';   // v56.14 D4 الميزان والقوائم من الدفتر المخزّن
-import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
+import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
 import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
@@ -727,7 +728,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     // v56.162 (FA-01/FA-07): تُحفظ مراجعات التقدير كما هي، وتاريخ الجاهزية (حين المفتاح مفعّل؛ وإلا يبقى المحفوظ)
     { const pv = f.id ? (org.assets || []).find(x => x.id === f.id) : null; if (pv && pv.revs && pv.revs.length) rec.revs = pv.revs;
       const iu = faRevOn(org) ? String(f.inUse || '') : String((pv && pv.inUse) || ''); if (iu) rec.inUse = iu;
-      if (faRevOn(org)) { const fe = faEditErr(org, pv, rec, today().slice(0, 7)); if (fe) return say(fe, 'no'); } }
+      if (faRevOn(org)) { const fe = faEditErr(org, pv, rec, today().slice(0, 7)); if (fe) return say(fe, 'no'); }
+      // v56.164 (FA-02): الفئة وتاريخ نهاية الإيجار في السجل فقط — تُحفظ من النموذج حين المفتاح مفعّل، وإلا يبقى المحفوظ
+      const src = faCatOn(org) ? f : (pv || {}); if (src.cat && faCats(org).some(c => c.id === src.cat)) rec.cat = src.cat;
+      const le = String(src.leaseEnd || ''); if (rec.cat && (faCatOf(org, rec) || {}).lease && le) rec.leaseEnd = le; 
+      // v56.165 (FA-04): أصل من فاتورة مورد (آجل)
+      if (rec.fund === 'inv') { rec.invId = faTradeOn(org) ? (f.invId || '') : ((pv && pv.invId) || ''); const ie = faInvErr(org, ops, rec); if (ie) return say(ie, 'no'); } }
     // v56.48 (قرار المالك): نقل الأصل بين مراكز التكلفة «من شهر النقل فصاعدًا» — سجل brHist يُحفظ ولا يُمحى
     const prevA = f.id ? (org.assets || []).find(x => x.id === f.id) : null; const bh0 = assetBrSave(org, prevA, rec.branchId, today().slice(0, 7)); if (bh0.err) return say(bh0.err, 'no');
     let bhErr = '';
@@ -751,8 +757,18 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (f.disposedDate < a.buyDate) return say('تاريخ الاستبعاد قبل تاريخ الشراء', 'no');
     if (f.disposedDate > today()) return say('لا يمكن استبعاد أصل بتاريخ مستقبلي', 'no');
     if (periodLocked(org, f.disposedDate)) return say('تاريخ الاستبعاد في شهر مقفل — ' + LOCK_MSG(f.disposedDate), 'no');
-    const salePrice = Number(f.salePrice) || 0;
+    let salePrice = Number(f.salePrice) || 0;
     const rec = { ...a, disposedDate: f.disposedDate, salePrice, saleFund: f.saleFund || '1201' };
+    ['saleVat', 'saleTax', 'buyer', 'buyerVat', 'saleInvNo', 'deemedVat'].forEach(k => { delete rec[k]; });
+    // v56.165 (FA-05، قرار المالك بعد رأي أخصائي الضريبة): البيع بمقابل خاضع 15% ما لم يُختر استثناء مسبَّب؛ بلا مقابل: يُختار السبب
+    if (faTradeOn(org) && a.fund !== 'none') {
+      if (salePrice > 0) { const md = f.saleTax || 'std'; if (md === 'std' && f.incl !== 'y' && f.incl !== 'n') return say('حدد: هل سعر البيع شامل الضريبة؟', 'no');
+        const sv = faSaleVat(org, salePrice, f.incl === 'y', md); salePrice = sv.net; Object.assign(rec, { salePrice: sv.net, saleTax: md, ...(sv.vat > 0 ? { saleVat: sv.vat } : {}) });
+        if (String(f.buyer || '').trim()) rec.buyer = f.buyer.trim(); if (String(f.buyerVat || '').trim()) rec.buyerVat = f.buyerVat.trim(); if (String(f.saleInvNo || '').trim()) rec.saleInvNo = f.saleInvNo.trim();
+        if (md === 'std' && !rec.saleInvNo) return say('أدخل رقم الفاتورة الصادرة للمشتري', 'no'); }
+      else { if (!f.noPay) return say('اختر سبب الاستبعاد بلا مقابل', 'no'); rec.saleTax = f.noPay;
+        if (f.noPay === 'gift' && f.inDed === 'y') { const rate = (Number((org.taxCfg || {}).rate) || 15) / 100; rec.deemedVat = Math.round((Number(a.cost) || 0) * rate * 100) / 100; }
+        if (f.noPay === 'gift' && f.inDed !== 'y' && f.inDed !== 'n') return say('حدد: هل خُصمت ضريبة مدخلات الأصل عند شرائه؟', 'no'); } }
     if (await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === f.id ? rec : x) }), {
       actionType: 'update', targetType: 'fixed_asset', targetId: a.id,
       need: 'edit', title: 'سجّل بيع/استبعاد أصل ثابت', details: a.name + ' · سعر البيع ' + money(salePrice) + ' · ' + f.disposedDate
@@ -766,7 +782,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const undoDispose = async (id) => {
     const a = (org.assets || []).find(x => x.id === id); if (!a) return;
-    const rec = { ...a }; delete rec.disposedDate; delete rec.salePrice; delete rec.saleFund;
+    const rec = { ...a }; ['disposedDate', 'salePrice', 'saleFund', 'saleVat', 'saleTax', 'buyer', 'buyerVat', 'saleInvNo', 'deemedVat'].forEach(k => { delete rec[k]; });   // v56.165
     if (await commitOrg(d => ({ ...d, assets: (d.assets || []).map(x => x.id === id ? rec : x) }), {
       actionType: 'update', targetType: 'fixed_asset', targetId: id,
       need: 'edit', title: 'ألغى بيع/استبعاد أصل ثابت', details: a.name
@@ -4011,6 +4027,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               {canPost && <button className="btn pri" onClick={() => setAstF({ name: '', cost: '', buyDate: today(), lifeYears: '5', fund: '1201', note: '' })}><Plus size={14} />أصل جديد</button>}
             </div>
           </div>
+          {faCatOn(org) && <FaRoll org={org} ops={ops} A={A} commitOrg={commitOrg} say={say} canEdit={canEdit} />}
           <div className="card">
             <div className="tw">
               <table className="tb">
@@ -4018,7 +4035,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <tbody>
                   {A.assetRows.map(a => (
                     <tr key={a.id} style={a.disposed ? { opacity: .62 } : null}>
-                      <td style={{ fontWeight: 600, fontSize: 12.5 }}>{a.name}<div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{a.lifeYears} سنة · {depMethod(a) !== 'sl' ? DEP_METHODS[depMethod(a)].ar + ' · ' : ''}{Number(a.salvage) > 0 ? 'متبقية ' + money(a.salvage) + ' · ' : ''}{a.fund === 'none' ? 'بلا قيد شراء (مسجل سابقاً)' : 'التمويل: ' + ((({ '1101': 'الخزينة', '1201': 'البنك', '3101': 'افتتاحي' })[a.fund]) || '')}</div></td>
+                      <td style={{ fontWeight: 600, fontSize: 12.5 }}>{a.name}<div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{faCatOn(org) ? <span data-fa-catlbl style={{ color: faCatOf(org, a) ? 'var(--dim)' : 'var(--amber)' }}>{(faCatOf(org, a) || { ar: 'غير مصنّف' }).ar} · </span> : null}{faCatOn(org) && faLeaseWarn(org, a) ? <span style={{ color: 'var(--amber)' }} title={faLeaseWarn(org, a)}>⚠ الإيجار · </span> : null}{a.lifeYears} سنة · {depMethod(a) !== 'sl' ? DEP_METHODS[depMethod(a)].ar + ' · ' : ''}{Number(a.salvage) > 0 ? 'متبقية ' + money(a.salvage) + ' · ' : ''}{a.fund === 'none' ? 'بلا قيد شراء (مسجل سابقاً)' : 'التمويل: ' + ((({ '1101': 'الخزينة', '1201': 'البنك', '3101': 'افتتاحي' })[a.fund]) || '')}</div></td>
                       <td className="num" style={{ fontSize: 11 }}>{a.buyDate}</td>
                       <td className="num" style={{ textAlign: 'end' }}>{money(a.cost)}</td>
                       <td className="num" style={{ textAlign: 'end' }}>{money(a.monthly)}</td>
@@ -4331,6 +4348,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <button className="btn pri" onClick={saveAst}><Check size={14} />حفظ الأصل</button></>}>
           <Field label="اسم الأصل"><input className="inp" value={astF.name} placeholder="فرن مطبخ · ثلاجة عرض · سيارة توصيل…" onChange={e => setAstF(f => ({ ...f, name: e.target.value }))} /></Field>
           <div className="grid g3">
+            {faCatOn(org) && <Field label="الفئة"><select className="sel" data-fa-cat aria-label="فئة الأصل" value={astF.cat || ''} onChange={e => { const v = e.target.value; const c = faCats(org).find(x => x.id === v); setAstF(f => ({ ...f, cat: v, ...(!f.id && c && c.life ? { lifeYears: String(c.life) } : {}) })); }}>
+              <option value="">— غير مصنّف —</option>{faCats(org).map(c => <option key={c.id} value={c.id}>{c.ar}{c.life ? ' (' + c.life + ' سنوات)' : ''}</option>)}</select></Field>}
+            {faCatOn(org) && (faCatOf(org, astF) || {}).lease && <Field label="نهاية عقد الإيجار"><input type="date" className="inp" data-fa-lease aria-label="نهاية عقد الإيجار" value={astF.leaseEnd || ''} onChange={e => setAstF(f => ({ ...f, leaseEnd: e.target.value }))} />
+              {(() => { const w = faLeaseWarn(org, { ...astF, cost: Number(astF.cost), lifeYears: Number(astF.lifeYears) }); return w ? <div data-fa-leasewarn style={{ fontSize: 11, color: 'var(--amber)', marginTop: 3 }}>{w}</div> : null; })()}</Field>}
             <Field label="التكلفة"><input className="inp n" inputMode="decimal" value={astF.cost} onChange={e => setAstF(f => ({ ...f, cost: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             <Field label="تاريخ الشراء"><input type="date" className="inp" value={astF.buyDate} onChange={e => setAstF(f => ({ ...f, buyDate: e.target.value }))} /></Field>
             {faRevOn(org) && <Field label="جاهز للاستخدام في (اختياري)"><input type="date" className="inp" data-fa-inuse aria-label="تاريخ الجاهزية للاستخدام" value={astF.inUse || ''} min={astF.buyDate} onChange={e => setAstF(f => ({ ...f, inUse: e.target.value }))} /><div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 2 }}>يبدأ الإهلاك من شهره؛ وبدونه من الشهر التالي للشراء</div></Field>}
@@ -4352,8 +4373,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               <option value="1101">دُفع من الخزينة الرئيسية (1101)</option>
               <option value="3101">أصل قائم قبل النظام — قيد افتتاحي (3101)</option>
               <option value="none">بلا قيد شراء (سيسوّيه المحاسب يدوياً)</option>
+              {(faTradeOn(org) || astF.fund === 'inv') && <option value="inv">من فاتورة مورد — شراء آجل (الفاتورة تحمل القيد والضريبة)</option>}
             </select>
           </Field>
+          {astF.fund === 'inv' && <Field label="فاتورة المورد (مقيّدة على 1701)"><select className="sel" data-fa-inv aria-label="فاتورة المورد" value={astF.invId || ''} onChange={e => { const v = e.target.value; const c = faInvChoices(org, ops, astF.id).find(x => x.id === v); setAstF(f => ({ ...f, invId: v, ...(c && !f.id ? { buyDate: c.date, ...(!Number(f.cost) ? { cost: String(c.left) } : {}) } : {}) })); }}>
+            <option value="">— اختر —</option>{faInvChoices(org, ops, astF.id).map(c => <option key={c.id} value={c.id} disabled={c.left <= 0.004 && c.id !== astF.invId}>{c.no} · {c.supplier} · {c.date} · على 1701: {money(c.net)} · المتبقي {money(c.left)}</option>)}</select>
+            {faInvChoices(org, ops, astF.id).length === 0 && <div style={{ fontSize: 11, color: 'var(--amber)', marginTop: 3 }}>لا فاتورة مورد مقيّدة على حساب الأصول 1701 — سجّلها أولًا في الموردين ببند على 1701.</div>}</Field>}
           <Field label="ملاحظة (اختياري)"><input className="inp" value={astF.note} onChange={e => setAstF(f => ({ ...f, note: e.target.value }))} /></Field>
           <InfoNote t="وسيط الشبكة تحت التسوية" className="note">الإهلاك يبدأ من الشهر التالي للشراء بقسط ثابت شهري حتى نهاية العمر — ويُعاد اشتقاقه تلقائياً عند أي تعديل.</InfoNote>
         </Modal>
@@ -4362,7 +4387,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       {dspF && (() => {
         const raw = (org.assets || []).find(x => x.id === dspF.id) || {};
         const pv = assetBookAt(raw, dspF.disposedDate);
-        const salePrice = Number(dspF.salePrice) || 0;
+        const ftOn = faTradeOn(org) && raw.fund !== 'none';   // v56.165 (FA-05)
+        const sv = ftOn ? faSaleVat(org, Number(dspF.salePrice) || 0, dspF.incl === 'y', dspF.saleTax || 'std') : { net: Number(dspF.salePrice) || 0, vat: 0 };
+        const salePrice = sv.net;
         const gain = Math.round((salePrice - pv.book) * 100) / 100;
         return (
           <Modal title={'بيع/استبعاد أصل — ' + dspF.name} icon={TrendingDown} onClose={() => setDspF(null)}
@@ -4378,10 +4405,27 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <option value="1101">دخل إلى الخزينة الرئيسية (1101)</option>
               </select>
             </Field>
+            {ftOn && (Number(dspF.salePrice) || 0) > 0 && <div data-dsp-tax className="grid g2" style={{ marginBottom: 6 }}>
+              <Field label="المعاملة الضريبية للبيع"><select className="sel" aria-label="المعاملة الضريبية للبيع" value={dspF.saleTax || 'std'} onChange={e => setDspF(f => ({ ...f, saleTax: e.target.value }))}>{Object.entries(FA_SALE_TAX).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+              {(dspF.saleTax || 'std') === 'std' && <Field label="سعر البيع المُدخل"><div className="row" style={{ gap: 12, minHeight: 44 }}>
+                <label className="row" style={{ gap: 5 }}><input type="radio" name="dspincl" aria-label="شامل الضريبة" checked={dspF.incl === 'y'} onChange={() => setDspF(f => ({ ...f, incl: 'y' }))} />شامل الضريبة</label>
+                <label className="row" style={{ gap: 5 }}><input type="radio" name="dspincl" aria-label="غير شامل الضريبة" checked={dspF.incl === 'n'} onChange={() => setDspF(f => ({ ...f, incl: 'n' }))} />غير شامل</label></div></Field>}
+              <Field label="المشتري"><input className="inp" aria-label="المشتري" value={dspF.buyer || ''} onChange={e => setDspF(f => ({ ...f, buyer: e.target.value }))} /></Field>
+              <Field label="الرقم الضريبي للمشتري (إن كان مسجّلًا)"><input className="inp n" aria-label="الرقم الضريبي للمشتري" value={dspF.buyerVat || ''} onChange={e => setDspF(f => ({ ...f, buyerVat: e.target.value.replace(/\D/g, '') }))} /></Field>
+              <Field label="رقم الفاتورة الصادرة"><input className="inp" aria-label="رقم الفاتورة الصادرة" value={dspF.saleInvNo || ''} onChange={e => setDspF(f => ({ ...f, saleInvNo: e.target.value }))} /><div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 2 }}>تُصدر من حلّك المعتمد لـ«فاتورة» (قياسية لمشترٍ مسجّل، ومبسطة لغيره)</div></Field>
+            </div>}
+            {ftOn && !((Number(dspF.salePrice) || 0) > 0) && <div data-dsp-nopay className="grid g2" style={{ marginBottom: 6 }}>
+              <Field label="سبب الاستبعاد بلا مقابل"><select className="sel" aria-label="سبب الاستبعاد بلا مقابل" value={dspF.noPay || ''} onChange={e => setDspF(f => ({ ...f, noPay: e.target.value }))}><option value="">— اختر —</option>{Object.entries(FA_NOPAY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+              {dspF.noPay === 'gift' && <Field label="هل خُصمت ضريبة مدخلاته عند الشراء؟"><div className="row" style={{ gap: 12, minHeight: 44 }}>
+                <label className="row" style={{ gap: 5 }}><input type="radio" name="dspded" aria-label="خُصمت" checked={dspF.inDed === 'y'} onChange={() => setDspF(f => ({ ...f, inDed: 'y' }))} />نعم — ضريبة على التكلفة</label>
+                <label className="row" style={{ gap: 5 }}><input type="radio" name="dspded" aria-label="لم تُخصم" checked={dspF.inDed === 'n'} onChange={() => setDspF(f => ({ ...f, inDed: 'n' }))} />لا</label></div></Field>}
+            </div>}
             <div className="card" style={{ background: 'rgba(200,162,74,.05)', marginTop: 4 }}>
               <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5 }}><span style={{ color: 'var(--dim)' }}>القيمة الدفترية عند {dspF.disposedDate || '—'}</span><b className="num" data-dsp-book>{money(pv.book)}</b></div>
               {pv.impBal > 0.004 && <div className="row" data-dsp-imp style={{ justifyContent: 'space-between', fontSize: 11.5, marginTop: 4 }}><span style={{ color: 'var(--faint)' }}>منها بعد طرح هبوط معتمد</span><b className="num">{money(pv.impBal)}</b></div>}
               <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, marginTop: 5 }}><span style={{ color: 'var(--dim)' }}>سعر البيع</span><b className="num">{money(salePrice)}</b></div>
+              {sv.vat > 0 && <div className="row" data-dsp-vat style={{ justifyContent: 'space-between', fontSize: 12.5, marginTop: 5 }}><span style={{ color: 'var(--dim)' }}>ضريبة المخرجات 2301 (لا تدخل الربح/الخسارة)</span><b className="num">{money(sv.vat)}</b></div>}
+              {ftOn && dspF.noPay === 'gift' && dspF.inDed === 'y' && <div className="row" data-dsp-deemed style={{ justifyContent: 'space-between', fontSize: 12.5, marginTop: 5 }}><span style={{ color: 'var(--dim)' }}>ضريبة توريد مفترض على التكلفة (مصروف 5801)</span><b className="num">{money(Math.round((Number(raw.cost) || 0) * ((Number((org.taxCfg || {}).rate) || 15) / 100) * 100) / 100)}</b></div>}
               <div className="row" style={{ justifyContent: 'space-between', fontSize: 13.5, marginTop: 7, paddingTop: 7, borderTop: '1px solid var(--line)', fontWeight: 800 }}>
                 <span>{Math.abs(gain) < 0.005 ? 'بلا ربح أو خسارة' : gain > 0 ? 'ربح البيع (4201)' : 'خسارة البيع/الاستبعاد (5801)'}</span>
                 <b className="num" style={{ color: Math.abs(gain) < 0.005 ? 'var(--dim)' : gain > 0 ? 'var(--mint)' : 'var(--rose)' }}>{money(Math.abs(gain))}</b>
