@@ -865,7 +865,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['apDrafts', 'reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -5107,6 +5107,26 @@ const isLayout = (accounts, balFn, keep) => {
   return { sales, cogs, opexG: G, other, netSales, cogsT, gross, opexT, oper, otherT, net };
 };
 // v35.7 — المركز المالي بالتبويب المحاسبي: متداول/غير متداول للأصول والخصوم، ثم حقوق الملكية (عرض فقط — المجاميع = bsAssets و bsLiab+bsEquity+bsProfit)
+/* v56.173 — الموردون الدفعة ب (SP-02، قرار المالك 2026-12-10): فاتورة المورد المباشرة الجديدة (بلا أمر شراء: الخدمات والمشتريات المخزنية)
+   التي يزيد مبلغها على حد يحدده المالك (الافتراضي صفر = كل فاتورة) تُحفظ «مسودة» في ops.apDrafts بالفاتورة وحركات مخزونها معًا،
+   ولا يدخل شيء للفواتير أو الدفاتر أو المخزون حتى يعتمدها غير المسجّل. لا يمس أي موضع يقرأ الفواتير. تعديل فاتورة قائمة خارج النطاق. */
+const apApprOn = (org) => !!(org && org.apApprV && org.apApprV.on);
+const apApprLimit = (org) => Math.max(0, Number(((org && org.apApprV) || {}).limit) || 0);
+const apNeedsAppr = (org, amount) => apApprOn(org) && (Number(amount) || 0) > apApprLimit(org) + 0.004;   // الحد صفر ⇒ كل فاتورة
+function apDraftDup(ops, rec, exceptId) {
+  const no = String((rec && rec.invoiceNo) || '').trim(); if (!no) return false; const sid = rec.supplierId;
+  return ((ops.invoices || []).some(i => i.supplierId === sid && String(i.invoiceNo || '').trim() === no))
+    || ((ops.apDrafts || []).some(x => x.id !== exceptId && x.status === 'pending' && x.rec && x.rec.supplierId === sid && String(x.rec.invoiceNo || '').trim() === no));
+}
+function apDraftApprove(org, d, id, me) {
+  const x = (d.apDrafts || []).find(y => y.id === id); if (!x || x.status !== 'pending') return { err: 'تغيّرت حالة المسودة — حدّث الشاشة' };
+  if (!canApproveJe(me, x)) return { err: 'لا يعتمدها من سجّلها' };
+  if (periodLocked(org, x.rec && x.rec.date)) return { err: 'تاريخ الفاتورة في شهر مقفل — ارفضها ويُعاد تسجيلها بتاريخ مفتوح' };
+  if (apDraftDup(d, x.rec, x.id)) return { err: 'رقم الفاتورة مسجّل لهذا المورد' };
+  const at = nowISO(), rec = { ...x.rec, apprBy: me.name, apprById: me.id || '', apprAt: at, draftId: x.id };
+  return { next: { ...d, invoices: [rec, ...(d.invoices || [])], whMoves: [...(x.brMoves || []), ...(d.whMoves || [])], stockMoves: [...(x.mainMoves || []), ...(d.stockMoves || [])],
+    apDrafts: (d.apDrafts || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: at } : y) } };
+}
 /* v56.172 — الموردون الدفعة أ (SP-01، قرار المالك 2026-12-10؛ IFRS for SMEs 2.52 و4.2): المورد ذو الرصيد المدين (دفعة مقدمة أو زيادة سداد)
    يُعرض أصلًا متداولًا «دفعات مقدمة للموردين» ولا يُطرح من ذمم الموردين — إعادة تبويب في العرض فقط، مورّدًا مورّدًا من دفتر الشركاء، بلا أي قيد. */
 const apAdvOn = (org) => !!(org && org.apAdvV && org.apAdvV.on);
@@ -5228,7 +5248,7 @@ function emptyOrg(company) {
 }
 
 function emptyOps() {
-  return { reserveDocs: [], priorFixes: [], zakatDocs: [], vatTags: [], coaReqs: [], revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
+  return { apDrafts: [], reserveDocs: [], priorFixes: [], zakatDocs: [], vatTags: [], coaReqs: [], revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
     attendanceEvents: [], hrPins: [], shiftTemplates: [], shiftAssignments: [], shiftSwapRequests: [], branchTransferRequests: [], taskTemplates: [], taskAssignments: [], taskCompletions: [], pointsEntries: [], qualityReviews: [], rewardRequests: [], hrSignDocs: [], hrPayMonths: [], hrCorrective: [], hrPips: [], hrTraining: [], hrKpiEntries: [], hrScoreSnapshots: [], purchaseReqs: [], poInbox: [], poReceipts: [] };
 }
 
@@ -5239,7 +5259,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.172';
+const APP_VER = 'v56.173';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16411,7 +16431,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
-export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove, fsNotesOn, fsBalances, fsPolicyDrafts, notesPack, apAdvOn, apAdvAt, AP_ADV_CODE };   // v56.43 الدفعة 10 (E8)
+export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove, fsNotesOn, fsBalances, fsPolicyDrafts, notesPack, apAdvOn, apAdvAt, AP_ADV_CODE, apApprOn, apApprLimit, apNeedsAppr, apDraftDup, apDraftApprove };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).
    داخل النطاق: إهلاك الأصل الذي له مركز تكلفة فرع (asset.branchId) يُقيَّد في dep:<شهر>:<فرع> بفرعه، والأصول بلا فرع في dep:<شهر> كما هي؛

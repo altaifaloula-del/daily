@@ -3914,6 +3914,21 @@ test('v56.172 دفعات مقدمة للموردين: الرصيد المدين 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.173 اعتماد فاتورة المورد المباشرة: المسودة خارج الدفاتر حتى يعتمدها غير المسجّل (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.waitForTimeout(500); assert.equal(await p.locator('[data-apdrafts]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => { window.setOrg(o => ({ ...o, apApprV: { on: true } }));
+    const sp = (window.curOrg.suppliers || [])[0] || { id: 's1', name: 'مورد' };
+    window.setOps(o => ({ ...o, apDrafts: [{ id: 'dx', kind: 'svc', amount: 230, by: 'محاسب آخر', byId: 'other', at: new Date().toISOString(), status: 'pending',
+      rec: { id: 'invx', kind: 'svc', supplierId: sp.id, supplierName: sp.name, branchId: '', invoiceNo: 'SVC-T1', date: new Date().toISOString().slice(0, 10), amount: 230, vatAmt: 30, taxable: true, paidAmount: 0, expLines: [{ desc: 'صيانة', accCode: '5199', net: 200, vat: 30 }] } }] })); });
+  await p.waitForSelector('[data-apdrafts]'); const n0 = await p.evaluate(() => (window.cur.invoices || []).length);
+  assert.equal(await p.locator('[data-apd-row]').count(), 1);
+  if (process.env.SHOT173) await p.locator('[data-apdrafts]').screenshot({ path: process.env.SHOT173 });
+  await p.click('[data-apd-ok]'); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => (window.cur.invoices || []).length), n0 + 1); assert.equal(await p.evaluate(() => window.cur.apDrafts[0].status), 'approved');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
