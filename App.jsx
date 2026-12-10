@@ -5325,7 +5325,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.178';
+const APP_VER = 'v56.180';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16221,7 +16221,8 @@ function faEditErr(org, prev, rec, nowYm) {
   if (rec.inUse) { if (String(rec.inUse) < String(rec.buyDate)) return 'تاريخ الجاهزية قبل تاريخ الشراء'; if (periodLocked(org, rec.inUse)) return 'تاريخ الجاهزية في شهر مقفل'; }
   if (!prev || !prev.fund || prev.fund === 'none' || !(Number(prev.cost) > 0)) return '';
   const s0 = assetDepStart(prev), s1 = assetDepStart(rec);
-  if (s0 !== s1 && (s0 < nowYm || s1 < nowYm)) return 'لا يتغير تاريخ الجاهزية بعد بدء الإهلاك — صحّح بقيد أو راجع المالك';
+  // v56.179: يُمنع فقط ما بدأ إهلاكه فعلًا؛ تصحيح تاريخ أصل لم يبدأ إهلاكه مسموح (الأشهر المقفلة يحرسها قفل الفترة)
+  if (s0 !== s1 && s0 < nowYm) return 'لا يتغير تاريخ الجاهزية بعد بدء الإهلاك — صحّح بقيد أو راجع المالك';
   const est = (x) => [Number(x.lifeYears) || 0, Number(x.salvage) || 0, depMethod(x)].join('|');
   if (s0 < nowYm && est(prev) !== est(rec)) return 'بدأ إهلاك هذا الأصل: غيّر العمر أو القيمة المتبقية أو الطريقة من «مراجعة التقدير» حتى لا تتغير الأشهر الماضية';
   return '';

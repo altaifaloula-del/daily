@@ -63,6 +63,7 @@ test('faEditErr: لا تعديل مباشر للتقدير بعد بدء الإ�
   assert.equal(E.faEditErr(org, base, { ...base, name: 'فرن 2' }, now), '');
   assert.match(E.faEditErr(org, base, { ...base, inUse: '2026-05-01' }, now), /الجاهزية/);
   assert.match(E.faEditErr(org, null, { ...base, inUse: '2025-12-01' }, now), /قبل تاريخ الشراء/);
+  assert.equal(E.faEditErr(org, { ...base, buyDate: '2026-12-10' }, { ...base, buyDate: '2026-10-07' }, now), '', 'v56.179: أصل لم يبدأ إهلاكه يُصحَّح تاريخه');
   const fresh = { ...base, buyDate: '2026-12-01' }; assert.equal(E.faEditErr(org, fresh, { ...fresh, lifeYears: 3, inUse: '2027-01-05' }, now), '');
 });
 
