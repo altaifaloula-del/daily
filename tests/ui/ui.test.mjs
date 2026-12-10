@@ -3953,6 +3953,16 @@ test('v56.175 مخصص تذاكر السفر: الأسطر من ملف المو�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.177 دفعات مقدمة من العملاء: الرصيد الدائن للعميل التزامٌ في المركز المالي والتوازن قائم (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 2200 } }, 'live/Accounting/admin/fs');
+  await p.evaluate(() => { window.setOrg(o => ({ ...o, partners: [...(o.partners || []), { id: 'cx', name: 'عميل مقدَّم', type: 'customer' }] }));
+    window.setOps(o => ({ ...o, cashVouchers: [...(o.cashVouchers || []), { id: 'rx', kind: 'rv', no: 'RV-X', date: '2024-05-05', amount: 600, fund: '1201', party: { t: 'cust', key: 'cust:cx', name: 'عميل مقدَّم' }, status: 'posted' }] })); });
+  await p.waitForTimeout(500); assert.doesNotMatch(await p.locator('#r').innerText(), /دفعات مقدمة من العملاء/, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, arAdvV: { on: true } }))); await p.waitForTimeout(500);
+  const body = await p.locator('#r').innerText(); assert.match(body, /دفعات مقدمة من العملاء/); assert.doesNotMatch(body, /غير متوازن/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

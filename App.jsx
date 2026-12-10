@@ -5179,6 +5179,17 @@ function apDraftApprove(org, d, id, me) {
   return { next: { ...d, invoices: [rec, ...(d.invoices || [])], whMoves: [...(x.brMoves || []), ...(d.whMoves || [])], stockMoves: [...(x.mainMoves || []), ...(d.stockMoves || [])],
     apDrafts: (d.apDrafts || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: at } : y) } };
 }
+/* v56.177 — العملاء الدفعة أ (AR-01، قرار المالك 2026-12-10؛ IFRS for SMEs 2.52 و23): العميل ذو الرصيد الدائن (دفعة مقدمة أو زيادة سداد)
+   يُعرض التزامًا متداولًا «دفعات مقدمة من العملاء» ولا يُطرح من الذمم المدينة — عرض فقط، عميلًا عميلًا من دفتر الشركاء، بلا أي قيد. */
+const arAdvOn = (org) => !!(org && org.arAdvV && org.arAdvV.on);
+function arAdvAt(org, ops, to) {
+  let adv = 0; const list = [];
+  buildPartners(org, ops).filter(p => /^cust:/.test(String(p.key || '')) && (p.type || 'customer') === 'customer').forEach(p => {
+    const b = (p.txns || []).filter(t => !t.date || !to || String(t.date) <= to).reduce((x, t) => x + (t.debit || 0) - (t.credit || 0), 0);
+    if (b < -0.004) { adv += -b; list.push({ name: p.name || p.key, amt: Math.round(-b * 100) / 100 }); } });
+  return { adv: Math.round(adv * 100) / 100, list: list.sort((a, b) => b.amt - a.amt) };
+}
+const AR_ADV_CODE = '1380A';
 /* v56.172 — الموردون الدفعة أ (SP-01، قرار المالك 2026-12-10؛ IFRS for SMEs 2.52 و4.2): المورد ذو الرصيد المدين (دفعة مقدمة أو زيادة سداد)
    يُعرض أصلًا متداولًا «دفعات مقدمة للموردين» ولا يُطرح من ذمم الموردين — إعادة تبويب في العرض فقط، مورّدًا مورّدًا من دفتر الشركاء، بلا أي قيد. */
 const apAdvOn = (org) => !!(org && org.apAdvV && org.apAdvV.on);
@@ -5190,7 +5201,7 @@ function apAdvAt(org, ops, to) {
   return { adv: Math.round(adv * 100) / 100, list: list.sort((a, b) => b.amt - a.amt) };
 }
 const AP_ADV_CODE = '2101A';
-const bsLayout = (accounts, balFn, profit, apAdv) => {
+const bsLayout = (accounts, balFn, profit, apAdv, arAdv) => {
   const r2 = (n) => Math.round(n * 100) / 100;
   const L = (a) => ({ code: a.code, name: a.name, amt: r2(balFn(a)) });
   const nz = (l) => Math.abs(l.amt) > 0.004;
@@ -5203,6 +5214,9 @@ const bsLayout = (accounts, balFn, profit, apAdv) => {
   const adv = r2(Number(apAdv) || 0);   // v56.172 (SP-01): يرفع الأصول والخصوم بالمبلغ نفسه فيبقى التوازن
   if (adv > 0.004) { ca.push({ code: AP_ADV_CODE, name: 'دفعات مقدمة للموردين (أرصدة مدينة)', amt: adv }); const ap = cl.find(l => String(l.code) === '2101');
     if (ap) ap.amt = r2(ap.amt + adv); else cl.unshift({ code: '2101', name: 'ذمم الموردين', amt: adv }); }
+  const cadv = r2(Number(arAdv) || 0);   // v56.177 (AR-01)
+  if (cadv > 0.004) { cl.push({ code: AR_ADV_CODE, name: 'دفعات مقدمة من العملاء (أرصدة دائنة)', amt: cadv }); const ar = ca.find(l => String(l.code) === '1380');
+    if (ar) ar.amt = r2(ar.amt + cadv); else ca.push({ code: '1380', name: 'ذمم العملاء — مبيعات آجلة', amt: cadv }); }
   const eq = [...accounts.filter(a => a.kind === 'equity').map(L).filter(nz), ...(Math.abs(profit) > 0.004 ? [{ code: 'P', name: 'أرباح الفترة غير المقفلة', amt: r2(profit) }] : [])];
   const Y = { ca, nca, cl, ncl, eq, caT: S(ca), ncaT: S(nca), clT: S(cl), nclT: S(ncl), eqT: S(eq) };
   Y.assets = r2(Y.caT + Y.ncaT); Y.liab = r2(Y.clT + Y.nclT); Y.le = r2(Y.liab + Y.eqT);
@@ -5311,7 +5325,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.175';
+const APP_VER = 'v56.177';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16483,7 +16497,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
-export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove, fsNotesOn, fsBalances, fsPolicyDrafts, notesPack, apAdvOn, apAdvAt, AP_ADV_CODE, apApprOn, apApprLimit, apNeedsAppr, apDraftDup, apDraftApprove, NRV_ACC, NRV_EXP, nrvOn, NRV_KIND, nrvBal, nrvCheck, nrvApprove, TK_ACC, TK_EXP, tkOn, tkLines, tkPosted, tkCheck };   // v56.43 الدفعة 10 (E8)
+export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove, fsNotesOn, fsBalances, fsPolicyDrafts, notesPack, apAdvOn, apAdvAt, AP_ADV_CODE, arAdvOn, arAdvAt, AR_ADV_CODE, apApprOn, apApprLimit, apNeedsAppr, apDraftDup, apDraftApprove, NRV_ACC, NRV_EXP, nrvOn, NRV_KIND, nrvBal, nrvCheck, nrvApprove, TK_ACC, TK_EXP, tkOn, tkLines, tkPosted, tkCheck };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).
    داخل النطاق: إهلاك الأصل الذي له مركز تكلفة فرع (asset.branchId) يُقيَّد في dep:<شهر>:<فرع> بفرعه، والأصول بلا فرع في dep:<شهر> كما هي؛
