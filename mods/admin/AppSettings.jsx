@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { faRevOn } from '../../App.jsx';   // v56.162
+import { faRevOn, faCatOn, faTradeOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -76,6 +76,8 @@ registerAppSettings('acct', [
   b6('taxPlus', 'أدوات ضريبية إضافية', 'Additional tax tools', 'أدوات جاهزة عند الحاجة في شاشة الضريبة: تصنيف ما بلا ضريبة (صفرية ومعفاة وصادرات وخارج النطاق) للبنود 3 و4 و5 و10 و11، ومستند ضريبة الاستيراد في الجمارك للبند 8، ومطابقة الإقرار مع ملف «فاتورة»، وفحص سجل ضريبة الاستقطاع مع الدفتر.', (o) => taxPlusOn(o)),
   b6('loyV2', 'نقاط الولاء بالتوزيع النسبي', 'Loyalty points — relative allocation', 'قياس نقاط الولاء الممنوحة مع الشراء بالتوزيع النسبي على سعر الفاتورة (القسم 23 وIFRS 15)، وإطفاء الالتزام بالقيمة الدفترية عند الاستبدال والانتهاء، وإعادة تصنيف استبدال النقاط المجانية من الإيراد إلى المصروف الترويجي (عدا الإحالة) — في التسوية الشهرية.', (o) => loyV2On(o)),
   b6('faRev', 'مراجعة تقدير الأصول الثابتة', 'Fixed asset estimate revision', 'تعديل العمر الإنتاجي أو القيمة المتبقية أو الطريقة بعد بدء الإهلاك من «مراجعة التقدير» بأثر لاحق (القسم 10 و17): لا تتغير الأشهر الماضية والدفترية تُوزَّع على المتبقي، مع حقل اختياري «جاهز للاستخدام» يبدأ الإهلاك من شهره.', faRevOn),
+  b6('faCat', 'فئات الأصول الثابتة وإيضاح الحركة', 'Fixed asset classes & movement note', 'فئات للأصول في السجل (معدات مطبخ، أثاث وتجهيزات، سيارات، تحسينات مبانٍ مستأجرة، أجهزة وبرامج) بعمر افتراضي يضبطه المسؤول، وإيضاح حركة الأصول بالفئة يطابق الدفتر (17.31)، وتنبيه إن تجاوز إهلاك تحسينات المستأجَر نهاية الإيجار. لا تتغير أي قيود.', faCatOn),
+  b6('faTrade', 'الأصول: الشراء الآجل وضريبة البيع', 'Fixed assets: credit purchase & sale VAT', 'ربط الأصل بفاتورة مورد مقيّدة على 1701 (شراء آجل بضريبة مدخلاته) فيعمل إهلاكه دون قيد شراء مكرر، وضريبة مخرجات 15% على بيع الأصل مع استثناء مسبَّب (سيارة حُجبت مدخلاتها، تصدير، نقل نشاط)، والتوريد المفترض عند الإهداء بعد خصم المدخلات (دليل الأصول الرأسمالية).', faTradeOn),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
