@@ -1,6 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Building2, UserCog, FileText, Plus, Trash2, Users, Check, Printer } from 'lucide-react';
+import { tkOn } from '../../App.jsx';   // v56.175 (PY-01)
 import { Field, Modal, PhotoField, buildPartners, defaultTrainingPrograms, nextPartnerCode, nowISO, positionJdHtml, printA4, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -105,7 +106,8 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
       jobTitle: (f.jobTitle || '').trim() || (pos ? pos.title : ''), departmentId: f.departmentId || (pos ? pos.departmentId || '' : ''), positionId: f.positionId || '',
       phone: (f.phone || '').trim(), idNumber: (f.idNumber || '').trim(), nationality: f.nationality || '', hireDate: f.hireDate || '',
       baseSalary: Number(f.baseSalary) || 0, housingAllowance: Number(f.housingAllowance) || 0, transportAllowance: Number(f.transportAllowance) || 0,
-      gosiSubject: !!f.gosiSubject
+      gosiSubject: !!f.gosiSubject,
+      ...(tkOn(org) ? { ticketValue: Math.max(0, Number(f.ticketValue) || 0), ticketMonths: Math.max(0, Math.round(Number(f.ticketMonths) || 0)) } : {})   // v56.175 (PY-01)
     };
     if (f.id) {
       const prev = emps.find(x => x.id === f.id) || {};
@@ -403,6 +405,10 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
               <Field label="بدل النقل"><input className="inp n" inputMode="decimal" value={empF.transportAllowance} onChange={e => setEmpF(f => ({ ...f, transportAllowance: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
               <label className="row" style={{ gap: 8, alignSelf: 'end', cursor: 'pointer', paddingBottom: 8 }}><input type="checkbox" checked={!!empF.gosiSubject} onChange={e => setEmpF(f => ({ ...f, gosiSubject: e.target.checked }))} />مشمول بالتأمينات الاجتماعية</label>
             </div>
+            {tkOn(org) && <div className="grid g2" data-tk-emp>
+              <Field label="قيمة تذكرة السفر (حسب العقد)"><input className="inp n" inputMode="decimal" aria-label="قيمة التذكرة" value={empF.ticketValue ?? ''} onChange={e => setEmpF(f => ({ ...f, ticketValue: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+              <Field label="تُستحق كل (أشهر)"><input className="inp n" inputMode="numeric" aria-label="أشهر استحقاق التذكرة" placeholder="12 أو 24" value={empF.ticketMonths ?? ''} onChange={e => setEmpF(f => ({ ...f, ticketMonths: e.target.value.replace(/\D/g, '') }))} /></Field>
+            </div>}
             <div className="note">{empF.id ? 'تغيير الفرع يُبقي كل السجلات السابقة؛ PIN وبطاقة QR مرتبطان بالفرع القديم فأعد ضبطهما في الفرع الجديد.' : 'بعد الحفظ: اضبط رقم PIN أو أصدر بطاقة QR للموظف من «الحضور الموثَّق ← أرقام PIN» (مدير فرعه يستطيع ذلك أيضًا). الراتب والبدلات قابلة للتعديل لاحقًا من «الرواتب والسلف».'}</div>
           </div>
         </Modal>
