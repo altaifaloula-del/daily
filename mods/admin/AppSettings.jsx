@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn } from '../../App.jsx';   // v56.162، v56.164
+import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -84,6 +84,7 @@ registerAppSettings('acct', [
   b6('fsNotesV', 'إيضاحات القوائم المالية', 'Notes to the financial statements', 'حزمة إيضاحات مرقّمة تُطبع مع القوائم وتُصدَّر إلى Excel: نصوص السياسات المحاسبية مسودة مما هو مفعّل في المنصة يعدّلها المحاسب ويعتمدها، والإيضاحات الرقمية (النقد، الذمم، المخزون، الأصول، المكافأة، الزكاة، الضريبة، حقوق الملكية) من الدفاتر وتُطابَق بالميزان.', (o) => fsNotesOn(o)),   // v56.171: مغلّف (درس v56.170 — لا تمرير مباشر عند تحميل الحزمة)
   b6('apAdvV', 'دفعات مقدمة للموردين في المركز المالي', 'Supplier advances on the balance sheet', 'المورد الذي دُفع له أكثر من فواتيره يُعرض رصيده المدين أصلًا متداولًا «دفعات مقدمة للموردين» في المركز المالي بدل طرحه من ذمم الموردين (لا مقاصّة — 2.52)؛ إعادة تبويب في العرض فقط مورّدًا مورّدًا من دفتر الشركاء، بلا أي قيد.', (o) => apAdvOn(o)),
   b6('apApprV', 'اعتماد فاتورة المورد المباشرة', 'Direct supplier invoice approval', 'فاتورة المورد المباشرة الجديدة (الخدمات والمشتريات المخزنية بلا أمر شراء) التي يزيد مبلغها على حد يحدده المسؤول (صفر = كل فاتورة) تُحفظ مسودة بفاتورتها وحركات مخزونها، ولا تدخل الدفاتر أو المخزون أو كشف المورد حتى يعتمدها غير من سجّلها.', (o) => apApprOn(o)),
+  b6('invNrv', 'هبوط المخزون إلى صافي القيمة القابلة للتحقق', 'Inventory write-down to net realisable value', 'تخفيض المخزون إلى صافي القيمة القابلة للتحقق (التالف والمنتهي والراكد وما سعر بيعه دون تكلفته) بمخصص مقابل لا يمس تكلفة الأصناف: مستند يعتمده غير معدّه، مدين «هبوط المخزون» 5508 ضمن تكلفة المبيعات / دائن 1690، وعكسه في حدود المخصص (13.19).', (o) => nrvOn(o)),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,

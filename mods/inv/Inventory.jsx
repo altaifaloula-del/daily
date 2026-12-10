@@ -21,6 +21,8 @@ import { shellApp } from '../../ui-shell.js';
 import { roleHasTab } from '../../App.jsx';   // v56.90 «واجهة العمل v2» الدفعة 1 — المفتاح نفسه org.uiShell.v2 (معطّل افتراضيًا)
 import { InvTopMenu } from '../shell/ShellHub.jsx';
 import { ItemsApp } from '../shell/ItemsApp.jsx';
+import { NrvCard } from './NrvCard.jsx';   // v56.174 (CS-01)
+import { nrvOn, canApproveJe } from '../../App.jsx';
 
 export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView, pulse }) {
   // v56.90: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + الأصناف والسندات بالواجهة الجديدة؛ وإلا كما كان حرفيًا
@@ -421,6 +423,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
       </div>}
 
       {!shell && shortNote}
+      {view === 'items' && nrvOn(org) && <NrvCard org={org} ops={ops} me={me} commit={commit} say={say} canPost={canApproveJe(me)} stockValue={stockValue} />}   {/* v56.174 (CS-01) */}
       {shell && view === 'items' && <ItemsApp me={me} pulse={pulse} items={itemsSeq(vis(items))} stockValue={stockValue} costM={costMethod(org)} canW={canW}
         facts={(it) => { const st0 = isStocked(it); const ws0 = whOn(org) ? whOf(org).map(w => ({ id: w.id, name: w.name, qty: ((SBall.byWh || {})[w.id] || {})[it.id] || 0 })).filter(w => Math.abs(w.qty) > 0.0005) : [];
           return { bal: balOf(it.id), avg: avgOf(it.id), stocked: st0, type: itemType(it), typeAr: ITEM_TYPES[itemType(it)].short, typeC: ITEM_TYPES[itemType(it)].c, bin: itemBin(it), byWh: ws0 }; }}
