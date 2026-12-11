@@ -81,6 +81,8 @@ import * as P70 from './b66-ui-motion.js';   // v56.132 حركات الواجه�
 parts.push(P70);
 import * as P71 from './b67-qr-task.js';   // الربط بين الأنظمة: شكوى ← مهمة، ومؤشرات الأداء من البيانات
 parts.push(P71);
+import * as P72 from './b68-payroll-loans.js';   // v56.185/v56.186 نظام التأمينات لكل موظف والقرض بأقساط
+parts.push(P72);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

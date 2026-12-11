@@ -7,6 +7,7 @@ import { cvLegacyBlock, payRunStale, offsetStale } from '../../App.jsx';   // v5
 import { whtNonRes, whtOkTypes, whtApply, whtAmtOf } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { rcmSupOf, rcmApply, rcmRate, whtSettleWarn } from '../../App.jsx';   // v56.51 الاحتساب العكسي وتحذير التسوية
 import { Receipt, Plus, Printer, Download, Check, Scale, X, Copy } from 'lucide-react';
+import { loanLeft, isLoanInst } from '../../App.jsx';   // v56.186 سداد قرض الموظف نقدًا
 import { cvCopyOn, cvCopyForm } from '../../App.jsx';   // v56.117 نسخ سند مطابق (معطّل افتراضيًا)
 import { PayRun } from './PayRun.jsx';   // v56.107 ت4
 import { DocLink, CV_KIND, cvNextNo, projList, partyOpenDocs, applyCashVoucher, cashVoucherHtml, buildAccounting, buildPartners, branchBanks, Field, Modal, LOCK_MSG, makeXlsx, money, nowISO, periodLocked, printA4, today, uid } from '../../App.jsx';
@@ -47,6 +48,8 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
   const open = (k) => setF(cvBlank(k));
   const copyCv = (v) => { const nf = cvCopyForm(v, cvBlank(v.kind), today(), { projects: projList(org).map(p => p.id), depts: [DEPT_SHARED, ...deptList(org).map(d => d.id)], funds: funds.map(x => x.code) });
     if (nf) { setF(nf); const dropped = (v.projectId && !nf.projectId ? ' (أُسقط المشروع: لم يعد نشطًا)' : '') + (v.deptId && !nf.deptId ? ' (أُسقط القسم)' : '') + (v.fund && v.fund !== nf.fund && v.kind !== 'tv' ? ' (استُبدل مصدر الدفع: لم يعد موجودًا)' : ''); say('نُسخ السند بتاريخه نفسه — راجع التاريخ والمبلغ والتوزيع ومرجع الشيك قبل الحفظ' + dropped); } };   // v56.117: يفتح النموذج فقط — الحفظ بالمسار القائم نفسه
+  // v56.186 (قرار المالك): سند قبض من موظف مرتبط بقرضه يخفض الباقي ويوقف الاستقطاع عند السداد
+  const empLoanOpts = f && f.kind === 'rv' && f.pt === 'emp' && f.key ? (ops.advances || []).filter(a => isLoanInst(a) && 'emp:' + a.employeeId === f.key).map(a => ({ a, left: loanLeft(a, ops) })).filter(x => x.left > 0.004) : [];
   const party = f && f.kind !== 'ov' ? (f.pt === 'acc' ? (f.acc ? { t: 'acc', acc: f.acc, name: (accs.find(a => a.code === f.acc) || {}).name || f.acc } : null) : (f.key ? { t: f.pt, key: f.key, name: (P.find(p => p.key === f.key) || {}).name || '' } : null)) : null;
   const docs = f && party && ((f.kind === 'pv' && party.t === 'sup') || (f.kind === 'rv' && party.t === 'cust')) ? partyOpenDocs(org, ops, party) : [];
   const allocSum = r2(Object.values((f && f.alloc) || {}).reduce((a, x) => a + (Number(x) || 0), 0));
@@ -90,7 +93,9 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
       const over = alloc.find(x => x.amount > (docs.find(d => d.id === x.id) || {}).rem + 0.004);
       if (over) return say('المبلغ الموزَّع على ' + over.no + ' أكبر من المتبقي', 'no');
       if (r2(alloc.reduce((s2, x) => s2 + x.amount, 0)) > a + 0.004) return say('مجموع التوزيع أكبر من مبلغ السند', 'no');
-      v = { ...v, fund: f.pm === 'cash' ? '1101' : (f.fund && f.fund !== '1101' ? f.fund : '1201'), pm: f.pm, ...(String(f.ref || '').trim() ? { ref: String(f.ref).trim() } : {}), party, ...(alloc.length ? { alloc } : {}), ...(party.t === 'emp' && f.kind === 'pv' ? { empPurpose: f.empPurpose } : {}) };
+      v = { ...v, fund: f.pm === 'cash' ? '1101' : (f.fund && f.fund !== '1101' ? f.fund : '1201'), pm: f.pm, ...(String(f.ref || '').trim() ? { ref: String(f.ref).trim() } : {}), party, ...(alloc.length ? { alloc } : {}), ...(party.t === 'emp' && f.kind === 'pv' ? { empPurpose: f.empPurpose } : {}), ...(party.t === 'emp' && f.kind === 'rv' && f.loanId && f.loanId !== '__none' && empLoanOpts.some(x => x.a.id === f.loanId) ? { loanId: f.loanId } : {}) };
+      if (party.t === 'emp' && f.kind === 'rv' && empLoanOpts.length && !(f.loanId === '__none' || empLoanOpts.some(x => x.a.id === f.loanId))) return say('للموظف قرض قائم — حدّد في «سداد قرض» إن كان السند سدادًا للقرض أم لا', 'no');   // v56.186 (قرار المالك): اختيار إلزامي
+      { const lo = party.t === 'emp' && f.kind === 'rv' && f.loanId ? empLoanOpts.find(x => x.a.id === f.loanId) : null; if (lo && a > lo.left + 0.004) return say('المبلغ أكبر من باقي القرض (' + money(lo.left) + ')', 'no'); }   // v56.186
     }
     if (whtSup) { const w = whtApply(org, (whtT && whtT.treaty) ? { ...v, whtTreaty: { ref: f.trRef || '', cert: f.trCert || '', exp: f.trExp || '' } } : v, whtSel); if (w.err) return say(w.err, 'no'); v = w.v; }   // v56.47 (E7) · v56.51 (2-ب) مستند الاتفاقية
     if (rcmSup) { const rk = rcmApply(org, v, { goods: rcmGoods, on: rcmUse, nr: !!f.rcmNr, owed: rcmOwed }); if (rk.err) return say(rk.err, 'no'); v = rk.doc; }   // v56.51 (1)
@@ -101,6 +106,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
     const ok = await commit(d => { const lb = cvLegacyBlock(d, v); if (lb) { lbErr = lb; return d; }
       const st = v.party && v.party.t === 'sup' && (v.alloc || []).length ? payRunStale(d, v) : ''; if (st) { lbErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.113: إعادة فحص المتبقي على أحدث نسخة قبل الترحيل
       const os = f.kind === 'ov' ? offsetStale(org, d, v) : ''; if (os) { lbErr = os + ' — حدّث الشاشة وأعد المحاولة'; return d; }   // v56.115: المقاصّة على أحدث نسخة
+      if (v.loanId) { const la = (d.advances || []).find(x => x.id === v.loanId), lf = la ? loanLeft(la, d) : 0; if (!la || r2(v.amount) > lf + 0.004) { lbErr = 'المبلغ أكبر من باقي القرض على أحدث نسخة (' + money(lf) + ') — حدّث الشاشة وأعد المحاولة'; return d; } }   // v56.186
       no = cvNextNo(d, f.kind, org, v.date); return applyCashVoucher(d, { ...v, no }, me); },
       { actionType: 'create', targetType: 'cash_voucher', targetId: v.id, need: 'post', title: 'أصدر ' + CV_KIND[f.kind].ar, details: money(a) + (v.deptId ? ' · القسم: ' + ((deptList(org, true).find(d => d.id === v.deptId) || {}).name || (v.deptId === DEPT_SHARED ? 'مشترك' : v.deptId)) : '') + ' · ' + (f.kind === 'ov' ? v.supName + ' / ' + v.custName : f.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : party.name) });
     if (lbErr) return say(lbErr, 'no');
@@ -170,6 +176,8 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
               {rcmUse && <label className="row" style={{ gap: 6, fontSize: 12.5, marginTop: 4 }}><input type="checkbox" aria-label="ضريبة غير قابلة للاسترداد" checked={!!f.rcmNr} onChange={e => setF(x => ({ ...x, rcmNr: e.target.checked }))} />غير قابلة للاسترداد (تُحمَّل على المصروف)</label>}
               {rcmUse && <div className="hint" data-cv-rcmcalc>على الجزء «على الحساب» <b className="num">{money(rcmBase)}</b> × {rcmRate(org)}% = <b className="num">{money(r2(rcmBase * rcmRate(org) / 100))}</b> — مدين {f.rcmNr ? 'المصروف' : '1501'} / دائن 2301 بلا أثر نقدي{allocSum > 0 ? ' (الموزَّع على الفواتير احتُسب عند تسجيلها)' : ''}{rcmOwed - allocSum > 0.004 ? ' — بعد خصم المستحق للمورد غير الموزَّع ' + money(r2(rcmOwed - allocSum)) + ' (سداد لا دفعة مقدمة)' : ''}</div>}</>}
             </div>}
+            {empLoanOpts.length > 0 && <Field label="سداد قرض *"><select className="sel" aria-label="ربط السند بقرض الموظف" data-cv-loan value={f.loanId || ''} onChange={e => setF(x => ({ ...x, loanId: e.target.value }))}>
+              <option value="">— اختر —</option><option value="__none">ليس سدادًا للقرض</option>{empLoanOpts.map(x => <option key={x.a.id} value={x.a.id}>{'قرض ' + money(x.a.amount) + ' (' + (x.a.month || '') + ') — الباقي ' + money(x.left)}</option>)}</select></Field>}
             {f.pt === 'emp' && f.kind === 'pv' && <div className="row" style={{ gap: 6, margin: '6px 0' }}>{[['custody', 'عهدة'], ['advance', 'سلفة تُستقطع من الراتب']].map(([k, t]) => <button key={k} className={'btn sm' + (f.empPurpose === k ? ' pri' : ' gh')} data-emppurpose={k} onClick={() => setF(x => ({ ...x, empPurpose: k }))}>{t}</button>)}</div>}
             <div className="row" style={{ gap: 6, flexWrap: 'wrap', margin: '8px 0' }}>{[['cash', 'نقدًا'], ['bank', 'تحويل بنكي'], ['cheque', 'شيك']].map(([k, t]) => <button key={k} className={'btn sm' + (f.pm === k ? ' pri' : ' gh')} data-cvpm={k} onClick={() => setF(x => ({ ...x, pm: k, fund: k === 'cash' ? '1101' : (x.fund === '1101' ? '1201' : x.fund) }))}>{t}</button>)}</div>
           </>}
