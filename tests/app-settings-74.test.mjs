@@ -46,7 +46,7 @@ test('سلامة السجلّ: كل بند جديد صالح، والتعديل 
   assert.deepEqual(keys('purchases'), ['purchaseCfg']);
   assert.deepEqual(keys('inventory'), ['costCfg', 'countCfg', 'warehouses', 'wasteCfg']);
   assert.deepEqual(keys('treasury'), ['dsRouteRef', 'cvApprRef', 'dsPre']);
-  assert.deepEqual(keys('hr'), ['hrPolicies', 'laborCfg', 'gosiCfg', 'payrollCfg', 'lateRet']);   // v56.85 payrollCfg
+  assert.deepEqual(keys('hr'), ['hrPolicies', 'laborCfg', 'gosiCfg', 'payrollCfg', 'payrollNeg', 'lateRet']);   // v56.85 payrollCfg   // v56.186 payrollNeg (منع الصافي السالب، مطفأ)
   assert.deepEqual(keys('mkt'), ['mktCfg', 'mktComms', 'mktCtl', 'mktBranch', 'loyPii', 'growthRecords']);
 });
 
@@ -127,6 +127,7 @@ test('الظهور كما في الشاشات اليوم: بطاقات صيان�
     assert.equal(vis('purchases', 'purchaseCfg', r), E.roleEdit(r), 'purchaseCfg/' + r);
     assert.equal(vis('hr', 'gosiCfg', r), E.rolePost(r), 'gosiCfg/' + r);
     assert.equal(vis('hr', 'payrollCfg', r), E.rolePost(r), 'payrollCfg/' + r);   // v56.85
+    assert.equal(vis('hr', 'payrollNeg', r), E.rolePost(r), 'payrollNeg/' + r);   // v56.186
     assert.equal(vis('hr', 'laborCfg', r), R(r).scope === 'all', 'laborCfg/' + r);
   }
   assert.equal(vis('inventory', 'costCfg', 'cost_controller'), false, 'مراقب التكاليف اطّلاع فقط كما في المخزون');

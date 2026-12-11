@@ -13,8 +13,9 @@ import { PurchaseCfgEditor } from '../inv/PurchaseCfg.jsx';
 import { CostPolicy } from '../inv/CostPolicy.jsx';
 import { CountScheduleCard } from '../inv/CountScheduleCard.jsx';
 import { WasteRulesCard } from '../inv/WasteControl.jsx';
-import { GosiCfgCard, PayNatCard } from '../hr/Payroll.jsx';
+import { GosiCfgCard, PayNatCard, PayNegCard } from '../hr/Payroll.jsx';
 import { payNatBlockOn } from '../../ibm-core.js';   // v56.85
+import { payNegBlockOn } from '../../App.jsx';   // v56.186
 import { LaborCfgEditor } from '../hr/Workforce.jsx';
 
 const isAdmR = (R) => !!R.admin;
@@ -79,6 +80,11 @@ registerAppSettings('hr', [
     help: 'لا يُرحَّل استحقاق رواتب الشهر ما دام في الكشف موظف له استحقاق بلا جنسية محدّدة — البطاقة نفسها في «الرواتب والسلف». لا يغيّر حساب التأمينات.',
     defAr: 'مُطفأ', get: (o) => payNatBlockOn(o), viewFor: (R, me) => rolePost(me && me.role),
     render: (c) => <PayNatCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
+  // v56.186: منع ترحيل صافي راتب سالب — مطفأ افتراضيًا
+  { key: 'payrollNeg', type: 'card', section: 'general', ar: 'منع ترحيل صافي راتب سالب', en: 'Block posting negative net pay',
+    help: 'لا يُرحَّل استحقاق الشهر ولا صرفه ما دام في الكشف موظف صافيه سالب — البطاقة نفسها في «الرواتب والسلف».',
+    defAr: 'مُطفأ', get: (o) => payNegBlockOn(o), viewFor: (R, me) => rolePost(me && me.role),
+    render: (c) => <PayNegCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
   { key: 'lateRet', type: 'card', section: 'general', ar: 'التأخر عن المباشرة بعد الإجازة', en: 'Late return from leave',
     help: 'أيام التأخر بعد الإجازة غياب بلا أجر فيما زاد على رصيد السنوية، للمراجعة بلا خصم آلي — البطاقة نفسها في «صيانة النظام».',
     defAr: 'مُطفأ', get: lrUnpaidOn, viewFor: isAdmR,

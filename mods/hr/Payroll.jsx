@@ -5,11 +5,12 @@ import { ibanNorm, ibanStatus, loadIbanSigs, requestIban } from '../../App.jsx';
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { lvUnpaidFor } from '../../App.jsx';   // v56.44 H1
 import { fiVoidLbl } from '../../App.jsx';   // v56.83 (مراجعة التصميم 5): زر الإلغاء المالي بمفتاح ترجمة مستقل (Void)
-import { finImmutOn, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, fiAdvPaid, fiAdjItem, fiAdjMonth, fiRecMsg, fiPayMonthBlock, fiPayMonthVoid, FI_ADJ_HINT, FI_CASH_HINT, fiRepostDate } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء السلفة/الخصم الثابت
+import { finImmutOn, fiVoided, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, fiAdvPaid, fiAdjItem, fiAdjMonth, fiRecMsg, fiPayMonthBlock, fiPayMonthVoid, FI_ADJ_HINT, FI_CASH_HINT, fiRepostDate } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء السلفة/الخصم الثابت
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة   // v40.9
 import { gosiNewSched, gosiNewAuto } from '../../App.jsx';   // v47.2
 import { gosiSysAssumed } from '../../App.jsx';   // v56.185: نظام التأمينات لكل موظف
+import { loanVoidBlock, loanRemaining, loanAlloc, isLoanInst, payNegRows, payNegMsg, payNegBlockOn } from '../../App.jsx';   // v56.186: القرض بأقساط
 import { payNatGaps, payNatBlock, payNatBlockMsg, payNatBlockOn } from '../../ibm-core.js';   // v56.85 IBM B0: الجنسية غير المحدّدة (تنبيه + منع بمفتاح مطفأ افتراضيًا)
 import { lvState, eosLeaveDaysAt, eosProvOffBlock, eosAgreeState, eosAgreeCanApprove } from '../../App.jsx';   // v56.81 ملاحظات المجلس
 import { eosSettle, eosLegacySettle, eosAccrualCompare, eosTrueUpPlan, eosCtx, eosbCfg, eosbYmdTxt, EOSB_REASONS, EOSB_WAGE_PARTS, EOSB_METHODS } from '../../App.jsx';   // v56.81 محرك نهاية الخدمة
@@ -45,7 +46,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   const gosiEmpRate = Number(gosi.empRate != null ? gosi.empRate : 9.75) || 0;
   const gosiErRate = Number(gosi.erRate != null ? gosi.erRate : 11.75) || 0;
   const r2 = (n) => Math.round(n * 100) / 100;
-  const rows = payrollRowsOf(org, scoped.advances, emps, month);   // v36.9: حساب موحّد مع مسير الرواتب (يشمل الإضافي المعتمد)
+  const rows = payrollRowsOf(org, scoped.advances, emps, month, ops);   // v56.186: أقساط القروض من الدفتر   // v36.9: حساب موحّد مع مسير الرواتب (يشمل الإضافي المعتمد)
 
   const totalNet = sum(rows, r => r.net);
   const totalGross = sum(rows, r => r.gross);
@@ -129,11 +130,13 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     const topUp = r2(cumEnd - (EOS.bal[emp.id] || 0));
     const recs = [];
     if (Math.abs(topUp) > 0.004) recs.push({ id: uid('eos'), kind: 'eos_accrual', month: calc.endDate.slice(0, 7) + '~' + emp.id, date: calc.endDate, lines: [{ empId: emp.id, name: emp.name, branchId: emp.branchId || '', cum: cumEnd, amt: topUp }], total: topUp, final: true, ...(eosCfgV.prov81 ? { eng: 'v81' } : {}), by: me.name, at: nowISO() });
-    recs.push({ id: uid('eos'), kind: 'eos_pay', empId: emp.id, name: emp.name, branchId: emp.branchId || '', date: D, endDate: calc.endDate, reason: calc.reason, years: r2(calc.years), entitled: calc.entitled, leavePay: calc.leavePay, fund: f.fund || '1201',
+    const LR = loanRemaining(ops, emp.id), loanDed = r2(Math.min(LR.total, r2(calc.entitled + calc.leavePay))), loanIds = loanDed > 0.004 ? loanAlloc(LR.by, loanDed) : null;   // v56.186 (قرار المالك): باقي القرض المحصَّل فعلًا من المخالصة
+    const loanOver = r2(LR.total - loanDed);
+    recs.push({ id: uid('eos'), kind: 'eos_pay', empId: emp.id, name: emp.name, branchId: emp.branchId || '', date: D, endDate: calc.endDate, reason: calc.reason, years: r2(calc.years), entitled: calc.entitled, leavePay: calc.leavePay, fund: f.fund || '1201', ...(loanDed > 0.004 ? { loanDed, loanIds } : {}),
       ...(lvState(ops).open ? { lvProv: true, lvUse: r2(lvState(ops).bal[emp.id] || 0) } : {}),   // v56.81: بدل الإجازة من مخصص الإجازات 2204 والفرق 5204
       eosb: { ver: calc.c.ver, rule: calc.c.rule.id, method: calc.c.method, art: calc.c.reason.art, days: calc.c.service.days, excl: calc.c.service.excludedDays, wage: calc.c.wage, full: calc.c.full, frac: Math.round(calc.c.frac * 1e6) / 1e6, ...(calc.c.eventDate ? { ev: calc.c.eventDate } : {}), ...(calc.c.agreed ? { agreed: calc.c.agreed, computed: calc.c.computed } : {}) }, by: me.name, at: nowISO() });
     const lockedR = recs.find(r => periodLocked(org, r.date)); if (lockedR) return say(LOCK_MSG(lockedR.date), 'no');
-    if (!window.confirm('صرف مخالصة ' + emp.name + ' بـ ' + money(calc.total) + ' وإيقاف الموظف بتاريخ ' + calc.endDate + '؟')) return;
+    if (!window.confirm('صرف مخالصة ' + emp.name + ' بـ ' + money(calc.total) + (loanDed > 0.004 ? '\nيُخصم منها باقي القرض ' + money(loanDed) + ' — الصافي المصروف ' + money(r2(calc.total - loanDed)) : '') + (loanOver > 0.004 ? '\nتنبيه: يبقى من القرض ' + money(loanOver) + ' لا تغطيه المخالصة — يُحصَّل بسند قبض مرتبط بالقرض' : '') + ' وإيقاف الموظف بتاريخ ' + calc.endDate + '؟')) return;
     const ok1 = await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === emp.id ? { ...x, isActive: false, endDate: calc.endDate } : x) }), { actionType: 'update', targetType: 'user_account', targetId: emp.id, title: 'إنهاء خدمة موظف', details: emp.name + ' · ' + calc.endDate });
     if (!ok1) return;
     const ok = await commit(d => ({ ...d, ledgerEntries: [...recs, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-pay-' + emp.id, need: 'post', title: 'صرف مخالصة نهاية الخدمة', details: emp.name + ' · ' + money(calc.total) + (eosAgreeState(ops, emp.id, calc.c, org).appr ? ' · اعتماد ثانٍ: ' + eosAgreeState(ops, emp.id, calc.c, org).appr.byName : '') + (calc.c.agreed ? ' · مبلغ متفق عليه ' + money(calc.c.agreed.amt) + ' بدل المحسوب ' + money(calc.c.computed) + ' (مرجع: ' + calc.c.agreed.ref + ')' : '') });
@@ -158,7 +161,10 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     } catch (e) { say('تعذّر توليد ملف Excel', 'no'); }
   };
   const printEOSlip = (emp, calc) => {
-    printA4(org, 'مخالصة نهاية الخدمة — ' + emp.name, 'حتى ' + arDate(calc.endDate) + ' · ' + calc.c.reason.ar, eosbSlipHtml(calc.c)) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+    const pr = (ops.ledgerEntries || []).find(x => x.kind === 'eos_pay' && x.empId === emp.id && !fiVoided(x));   // v56.186: خصم القرض في المخالصة المطبوعة
+    const ld = pr ? r2(Math.min(Number(pr.loanDed) || 0, r2((Number(pr.entitled) || 0) + (Number(pr.leavePay) || 0)))) : r2(Math.min(loanRemaining(ops, emp.id).total, calc.total));
+    const lnH = ld > 0.004 ? `<table style="margin-top:8px"><tbody><tr><td>إجمالي المخالصة</td><td class="n">${money(calc.total)}</td></tr><tr><td>يُخصم: باقي قرض الموظف</td><td class="n">- ${money(ld)}</td></tr><tr class="tot"><td><b>الصافي المصروف للموظف</b></td><td class="n"><b>${money(r2(calc.total - ld))}</b></td></tr></tbody></table>` : '';
+    printA4(org, 'مخالصة نهاية الخدمة — ' + emp.name, 'حتى ' + arDate(calc.endDate) + ' · ' + calc.c.reason.ar, eosbSlipHtml(calc.c) + lnH) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
 
   const printPayslip = (r) => {
@@ -166,11 +172,12 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     const b = org.branches.find(x => x.id === r.e.branchId);
     const m = (n) => money(n);
     const monthName = new Date(month + '-01').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' });
-    const adRows = r.ads.map(a => `<tr>
+    const lnRows = Object.entries(r.loans || {}).map(([id, v]) => { const a = (ops.advances || []).find(x => x.id === id) || {}; return `<tr><td>${arDate(a.date)}</td><td>قسط قرض (${m(a.amount)})</td><td class="n">${m(v)}</td><td>${_xe(a.reason || '—')}</td></tr>`; }).join('');   // v56.186
+    const adRows = r.ads.filter(a => !isLoanInst(a)).map(a => `<tr>
       <td>${arDate(a.date)}</td>
       <td>${['advance', 'salary_draw'].includes(a.type) ? 'سلفة/سحب' : a.type === 'overtime' ? 'عمل إضافي' : a.type === 'bonus' ? 'مكافأة' : 'خصم/جزاء'}</td>
       <td class="n">${m(a.amount)}</td>
-      <td>${_xe(a.reason || '—')}</td></tr>`).join('') || '<tr><td colspan="4" class="ce">لا سلف أو خصومات هذا الشهر</td></tr>';
+      <td>${_xe(a.reason || '—')}</td></tr>`).join('') + lnRows || '<tr><td colspan="4" class="ce">لا سلف أو خصومات هذا الشهر</td></tr>';
     const w = openDocWin('width=850,height=1000');
     if (!w) return;
     w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
@@ -246,9 +253,11 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
     if (accrualPosted) return say('استحقاق هذا الشهر مُرحّل مسبقاً', 'no');
     { const nb = payNatBlock(org, rows, gosiOn); if (nb.length) return say(payNatBlockMsg(nb), 'no'); }   // v56.85 (قرار المالك): منع الترحيل بلا جنسية — بمفتاح مطفأ افتراضيًا
+    { const ng = payNegRows(org, rows); if (ng.length) return say(payNegMsg(ng), 'no'); }   // v56.186: منع الصافي السالب (org.payrollCfg.blockNegNet — مطفأ افتراضيًا)
     const entries = rows.filter(r => r.gross > 0).map(r => ({
       id: uid('le'), partnerKey: 'emp:' + r.e.id, date: month + '-28', month, kind: 'salary_accrual',
       desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross,
+      ...(r.loan > 0.004 ? { loans: r.loans } : {}),   // v56.186: قسط القرض يُثبَّت على قيد الاستحقاق ولا يتغير بعده
       ...(sodOn(org, 'payroll') ? { postedBy: me.name } : {})   // v56.130 فصل المهام: يُعرف مرحّل الاستحقاق (مطفأً لا حقل جديد)
     }));
     if (!entries.length) return say('لا رواتب لترحيلها هذا الشهر', 'no');
@@ -262,15 +271,17 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
     if (!accrualPosted) return say('رحّل استحقاق الشهر أولاً', 'no');
     if (payoutPosted) return say('صرف هذا الشهر مسجّل مسبقاً', 'no');
+    { const ng = payNegRows(org, rows); if (ng.length) return say(payNegMsg(ng), 'no'); }   // v56.186: منع الصافي السالب (org.payrollCfg.blockNegNet — مطفأ افتراضيًا)
     if (sodOn(org, 'payroll') && (ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === month && x.postedBy && x.postedBy === me.name))
       return say('فصل المهام مفعّل: رحّلت استحقاق هذا الشهر بنفسك — يسجّل الصرف مستخدم آخر', 'no');   // v56.130
     // v56.79 (مجلس): إعادة الصرف بعد إلغاء الشهر بتاريخ الصرف الأصلي ما دام مفتوحًا، وإلا تاريخ مفتوح يختاره المستخدم مع السبب
     const RP = fiRepostDate(org, ops, month); let payD = attToday();
     if (RP.orig) { const v = (window.prompt('إعادة صرف رواتب ' + month + ' بعد إلغائها' + (RP.why ? '\n' + RP.why : ' — التاريخ المقترح = تاريخ الصرف الأصلي') + ':', RP.date || attToday()) || '').trim();
       if (!v) return; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return say('تاريخ غير صالح (YYYY-MM-DD)', 'no'); if (periodLocked(org, v)) return say(LOCK_MSG(v), 'no'); payD = v; }
-    const entries = rows.filter(r => r.net > 0).map(r => ({
+    // v56.186: من استنفد القسط أو الخصم صافيه (صفر) يُسجَّل له صرف بصفر — لتُرحَّل تسويته (1401) وحصتا التأمينات
+    const entries = rows.filter(r => r.net > 0 || (r.gross > 0 && Math.abs(r.net) < 0.005)).map(r => ({
       id: uid('le'), partnerKey: 'emp:' + r.e.id, date: payD, month, kind: 'salary_payout',
-      desc: 'صرف راتب شهر ' + month + ' (صافي بعد السلف والخصوم' + (r.gEmp > 0.004 ? ' والتأمينات' : '') + ')', src: 'salary', debit: r.net, credit: 0,
+      desc: 'صرف راتب شهر ' + month + ' (صافي بعد السلف والخصوم' + (r.gEmp > 0.004 ? ' والتأمينات' : '') + ')', src: 'salary', debit: Math.max(0, r.net), credit: 0,
       gosi: r.gEmp || 0, gosiEr: r.gEr || 0,
       fund: payFund   // v15.19: مصدر صرف الرواتب المختار (بنك 1201 أو خزينة رئيسية 1101)
     }));
@@ -278,7 +289,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     // م10 (v27.0): مع قيد الصرف تُصدر قسيمة إقرار استلام لكل موظف (تُكتب في مستند فرعه كي يوقّعها من كشك الفرع)
     const ok = await commit(d => ({ ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])], hrSignDocs: [...buildPayslipSignDocs(rows, month, d.hrSignDocs || [], org.branches || [], me), ...(d.hrSignDocs || [])] }), {
       actionType: 'create', targetType: 'daily_closing', targetId: 'payout-' + month,
-      title: 'سجّل صرف رواتب الشهر', details: month + ' · صافي ' + money(sum(rows.filter(r => r.net > 0), r => r.net)) + (payFund === '1101' ? ' · نقداً من الخزينة' : ' · من البنك') + (totalGosi > 0.004 ? ' · تأمينات ' + money(totalGosi) : '') + ' · صدرت ' + entries.length + ' قسيمة للتوقيع الإلكتروني'
+      title: 'سجّل صرف رواتب الشهر', details: month + ' · صافي ' + money(sum(rows.filter(r => r.net > 0), r => r.net)) + (payFund === '1101' ? ' · نقداً من الخزينة' : ' · من البنك') + (totalGosi > 0.004 ? ' · تأمينات ' + money(totalGosi) : '') + ' · صدرت ' + entries.filter(x => x.debit > 0).length + ' قسيمة للتوقيع الإلكتروني'
     });
     if (!ok) return;
     say('سُجّل صرف رواتب ' + month + (payFund === '1101' ? ' نقداً من الخزينة الرئيسية' : ' من البنك') + ' — أُقفل استحقاق الشهر وصدرت قسائم الإقرار للتوقيع الإلكتروني ✓');
@@ -286,13 +297,16 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   // v56.79 (O1): إلغاء سلفة نقدية أو خصم ثبت بصرف رواتب شهره — يبقى أثره ولا يدخل الدفاتر ولا المسير (للمالك/المالية/الإدارة العليا، وفترة مفتوحة)
   const fiOn = finImmutOn(org);
   const voidAdv = async (a) => {
+    { const lb = loanVoidBlock(a, ops); if (lb) return say(lb, 'no'); }   // v56.186 (قرار المالك): لا إلغاء لقرض حُصّل منه شيء
     if (fiAdvPaid(ops, a)) return say(FI_ADJ_HINT, 'no');   // قرار المالك 1: لا إلغاء بأثر رجعي بعد صرف الشهر
     if (!fiCanVoid(me.role)) return say(FI_ROLE_MSG, 'no');
     { const rm = fiRecMsg(ops, 'advances', a); if (rm) return say(rm, 'no'); }
     const D = (a.date || '').slice(0, 10) || (a.month + '-15'); if (periodLocked(org, D)) return say(LOCK_MSG(D) + ' — التصحيح بقيد يدوي من المحاسبة', 'no');
     const why = fiAskReason('الحركة'); if (!why) return say(FI_REASON_MSG, 'no');
-    const ok = await commit(d => fiVoidApply(d, 'advances', [a.id], me.name, why),
+    let lbErr = '';
+    const ok = await commit(d => { const lb = loanVoidBlock(a, d); if (lb) { lbErr = lb; return d; } return fiVoidApply(d, 'advances', [a.id], me.name, why); },   // v56.186: إعادة الفحص على أحدث نسخة
       { actionType: 'update', targetType: 'payroll', targetId: a.id, branchName: a.branchName, title: 'ألغى سلفة/خصمًا ثابتًا', details: (a.employeeName || '') + ' · ' + money(a.amount) + ' · ' + why });
+    if (lbErr) return say(lbErr, 'no');
     if (ok) say('أُلغيت الحركة — يبقى أثرها ولا تدخل الدفاتر ولا المسير ✓');
   };
   // v56.79 (قرار المالك 1): تسوية بند شهر مصروف في مسير أول شهر تالٍ غير مصروف — إضافة (مكافأة) أو خصم، بمرجع البند الأصلي adjOf
@@ -421,6 +435,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
 
       {canPost && <GosiCfgCard org={org} commitOrg={commitOrg} say={say} />}
       {canPost && <PayNatCard org={org} commitOrg={commitOrg} say={say} isAdm={!!(ROLES[me.role] || {}).admin} />}
+      {canPost && <PayNegCard org={org} commitOrg={commitOrg} say={say} isAdm={!!(ROLES[me.role] || {}).admin} />}
 
       <div className="card">
         <div className="card-t" style={{ marginBottom: 12 }}><Users size={15} color="var(--brass)" />كشف رواتب {month}</div>
@@ -643,6 +658,8 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                     : <span data-eosb-agree-wait>بانتظار اعتماد شخص آخر من المالية أو الإدارة العليا أو مسؤول النظام</span>}
                 </div>; })()}
               {calc && <div className="row" style={{ justifyContent: 'space-between', fontWeight: 900, fontSize: 14, marginTop: 6 }} data-eosb-total><span>إجمالي المخالصة</span><b className="num" style={{ color: 'var(--brass-t)' }}>{money(calc.total)}</b></div>}
+              {calc && !EOS.paid[emp.id] && (() => { const lr = loanRemaining(ops, emp.id).total; if (!(lr > 0.004)) return null; const ld = r2(Math.min(lr, calc.total));
+                return <div className="note" data-eosb-loan style={{ marginTop: 6 }}>يُخصم باقي قرض الموظف <b className="num">{money(ld)}</b> — الصافي المصروف <b className="num">{money(r2(calc.total - ld))}</b>{lr - ld > 0.004 ? <span style={{ color: 'var(--amber)' }}> · يبقى {money(r2(lr - ld))} لا تغطيه المخالصة (يُحصَّل بسند قبض مرتبط بالقرض)</span> : null}</div>; })()}
               {eosCentral && EOS.open && !EOS.paid[emp.id] && <div className="grid g2" style={{ marginTop: 10 }}>
                 <Field label="تاريخ الصرف"><input className="inp" type="date" value={eosF.payDate || attToday()} onChange={e => setEosF(f => ({ ...f, payDate: e.target.value }))} /></Field>
                 <Field label="مصدر الصرف"><select className="sel" value={eosF.fund || '1201'} onChange={e => setEosF(f => ({ ...f, fund: e.target.value }))}>
@@ -776,6 +793,20 @@ export function PayNatWarn({ rows, org, gosiOn, month }) {
     <div style={{ fontSize: 11.5, marginTop: 4, color: 'var(--dim)' }} data-paynat-state>{on ? 'منع الترحيل مفعّل: لا يُرحَّل استحقاق الشهر حتى تُحدَّد الجنسية.' : 'منع الترحيل غير مفعّل — يفعّله مسؤول النظام من «منع ترحيل الرواتب بلا جنسية».'}</div>
   </div>);
 }
+/** v56.186 — مفتاح org.payrollCfg.blockNegNet (مطفأ افتراضيًا): منع ترحيل استحقاق أو صرف فيه صافي راتب سالب. التعديل لمسؤول النظام */
+export function PayNegCard({ org, commitOrg, say, isAdm }) {
+  const on = payNegBlockOn(org);
+  const flip = async () => { if (!isAdm) return;
+    const ok = await commitOrg(o => ({ ...o, payrollCfg: { ...(((o && o.payrollCfg) && typeof o.payrollCfg === 'object') ? o.payrollCfg : {}), blockNegNet: !on, at: nowISO() } }),
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'payrollCfg', title: on ? 'أوقف منع ترحيل صافي راتب سالب' : 'فعّل منع ترحيل صافي راتب سالب', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
+    if (ok !== false) say(on ? 'أُوقف المنع — يُرحَّل كما كان' : 'فُعّل المنع — لا يُرحَّل الشهر وفيه صافٍ سالب ✓'); };
+  return (<div className="card" data-payneg-card>
+    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />منع ترحيل صافي راتب سالب</div><span className={'badge ' + (on ? 'b-sky' : 'b-dim')} data-payneg-on>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
+    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>عند التفعيل لا يُرحَّل استحقاق الشهر ولا صرفه (يدويًا أو بالأتمتة) ما دام في الكشف موظف صافيه سالب. قيود الصافي السالب لا تظهر في الصرف، فتسقط معها سلفته وخصمه من الدفاتر. أقساط القروض لا تسبب صافيًا سالبًا لأنها تُحدّ بالمتاح.</div>
+    {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} style={{ minHeight: 44 }} onClick={flip} role="switch" aria-checked={on} aria-label="منع ترحيل صافي راتب سالب" data-payneg-toggle>{on ? 'إيقاف' : 'تفعيل'}</button>}
+  </div>);
+}
+
 /** v56.85 — مفتاح org.payrollCfg.blockUnknownNat (مطفأ افتراضيًا): التعديل لمسؤول النظام وحده (كمستند المنشأة في القواعد)، والبقية يرون الحالة */
 export function PayNatCard({ org, commitOrg, say, isAdm }) {
   const on = payNatBlockOn(org);
