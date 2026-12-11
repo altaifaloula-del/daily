@@ -9,7 +9,7 @@ export function PayrollMuster({ org, ops, me, myBranches, scoped, say }) {
   const [bf, setBf] = useState('');
   const brs = (myBranches || []).filter(b => b.isActive !== false);
   const emps = (org.employees || []).filter(e => brs.some(b => b.id === e.branchId) && (!bf || e.branchId === bf));
-  const rows = payrollRowsOf(org, scoped.advances, emps, month).filter(r => r.gross > 0 || r.net !== 0);
+  const rows = payrollRowsOf(org, scoped.advances, emps, month, ops).filter(r => r.gross > 0 || r.net !== 0);
   const gosiOn = !!(org.gosiCfg || {}).enabled;
   const accrual = (ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === month);
   const payout = (ops.ledgerEntries || []).some(x => x.kind === 'salary_payout' && x.month === month);
