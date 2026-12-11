@@ -2,7 +2,7 @@
    المعتمد لا يُعدَّل (التعديل إصدار جديد)، والتجاوز ينبّه ولا يمنع. الموازنة القديمة تُقرأ إصدارًا صفريًا. */
 import React, { useState, useMemo } from 'react';
 import { Target, Check, X, Plus, Send, Download } from 'lucide-react';
-import { budActualOf, budPlusOn, budCompare } from '../../App.jsx';   // v56.98 · v56.188
+import { budActualOf, budPlusOn, budCompare, budFlexOn, budIsPct } from '../../App.jsx';   // v56.98 · v56.188 · v56.190
 import { BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, money, nowISO, makeXlsx } from '../../App.jsx';
 
 const MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -22,17 +22,20 @@ export function BudgetV({ org, ops, A, me, commit, say, canPost }) {
   const act = useMemo(() => budActualOf(A, ym, bf), [A, ym, bf]);
   const rows = accs.map(a => { const budget = r2(BM[a.code] || 0); const actual = r2(a.kind === 'exp' ? (act[a.code] || 0) : -(act[a.code] || 0)); const v = r2(actual - budget);
     return { a, budget, actual, v, over: a.kind === 'exp' ? v > 0.005 : v < -0.005 }; }).filter(r => r.budget || Math.abs(r.actual) > 0.004);
+  const flexOn = budFlexOn(org);   // v56.190
   const plus = budPlusOn(org); const C = useMemo(() => plus ? budCompare(org, ops, A, year, mon, bf, mode) : null, [plus, org, ops, A, year, mon, bf, mode]);   // v56.188 (BU-01/02)
   const save = (fn, log) => commit(fn, { actionType: 'update', targetType: 'budget', targetId: 'budget-' + year, need: 'post', ...log });
   const newV = async () => { if (!canPost) return; if (draft) return say('يوجد إصدار مسودة أو مرفوع لهذه السنة', 'no');
     const x = budNewVersion(ops, year, me, B && !B.legacy ? B : null);
     if (await save(d => ({ ...d, budgets: [...(d.budgets || []), budNewVersion(d, year, me, B && !B.legacy ? B : null)] }), { title: 'إصدار موازنة جديد ' + year, details: 'الإصدار ' + x.ver })) say('أُنشئ الإصدار ' + x.ver + ' (مسودة) ✓'); };
   const openEd = (b) => { const map = {}; const bk = br === '*' ? '' : br;
-    (b.lines || []).filter(l => String(l.branchId || '') === bk).forEach(l => { const m = map[l.code] || (map[l.code] = Array(12).fill('')); m[Number(l.month) - 1] = String(l.amount); });
-    setEd({ id: b.id, br: bk, map }); };
-  const saveEd = async () => { const b = (ops.budgets || []).find(x => x.id === ed.id); if (!b || b.status !== 'draft') return say('الإصدار لم يعد مسودة', 'no');
+    const pct = {}; (b.lines || []).filter(l => String(l.branchId || '') === bk).forEach(l => { const m = map[l.code] || (map[l.code] = Array(12).fill('')); if (budIsPct(l)) { pct[l.code] = true; m[Number(l.month) - 1] = String(l.pct); } else m[Number(l.month) - 1] = String(l.amount); });
+    setEd({ id: b.id, br: bk, map, pct }); };
+  const saveEd = async () => { let badPct = ''; const b = (ops.budgets || []).find(x => x.id === ed.id); if (!b || b.status !== 'draft') return say('الإصدار لم يعد مسودة', 'no');
     const keep = (b.lines || []).filter(l => String(l.branchId || '') !== ed.br);
-    const add = []; Object.entries(ed.map).forEach(([code, arr]) => arr.forEach((v, i) => { const a = r2(String(v).replace(/[^\d.]/g, '')); if (a > 0) add.push({ code, month: i + 1, ...(ed.br ? { branchId: ed.br } : {}), amount: a }); }));
+    const add = []; Object.entries(ed.map).forEach(([code, arr]) => arr.forEach((v, i) => { const a = r2(String(v).replace(/[^\d.]/g, '')); if (!(a > 0)) return; const isP = flexOn && ed.pct && ed.pct[code];   // v56.190: سطر نسبة من المبيعات
+      if (isP && a > 100) { badPct = code; return; } add.push({ code, month: i + 1, ...(ed.br ? { branchId: ed.br } : {}), ...(isP ? { pct: a } : { amount: a }) }); }));
+    if (badPct) return say('النسبة لا تتجاوز 100% (الحساب ' + badPct + ')', 'no');
     if (await save(d => ({ ...d, budgets: (d.budgets || []).map(x => x.id === ed.id && x.status === 'draft' ? { ...x, lines: [...keep, ...add], editedAt: nowISO() } : x) }), { title: 'تعديل مسودة موازنة ' + year, details: add.length + ' سطر' })) { setEd(null); say('حُفظت المسودة ✓'); } };
   const submit = async (b) => { if (await save(d => ({ ...d, budgets: (d.budgets || []).map(x => x.id === b.id && x.status === 'draft' ? { ...x, status: 'submitted', submittedAt: nowISO() } : x) }), { title: 'رفع موازنة ' + year + ' للاعتماد', details: 'الإصدار ' + b.ver })) say('رُفعت للاعتماد ✓'); };
   const decide = async (b, ok) => { let err = '';
@@ -41,8 +44,8 @@ export function BudgetV({ org, ops, A, me, commit, say, canPost }) {
     const done = await save(d => { const r = budApprove(d, b.id, me); if (r.err) { err = r.err; return d; } return r.next; }, { actionType: 'approve', title: 'اعتماد موازنة ' + year, details: 'الإصدار ' + b.ver });
     if (err) return say(err, 'no'); if (done) say('اعتُمدت — صارت الموازنة السارية ✓'); };
   const MODE = { m: 'الشهر', ytd: 'من أول السنة', y: 'السنة كاملة' };
-  const xl = () => { if (C) { const head = ['الحساب', 'الموازنة', 'الفعلي', 'الانحراف', 'النسبة %', 'الموازنة السنوية', 'المتبقي للسنة'];
-      try { const blob = makeXlsx([{ name: 'الموازنة ' + ym, rows: [['الموازنة مقابل الفعلي — ' + MODE[mode] + ' — ' + ym], head, ...C.rows.map(r => [r.code + ' ' + r.name, r.budget, r.actual, r.v, r.pct == null ? '' : r.pct, r.annual, r.remain]), [], ...C.totals.map(t => [t.ar, t.budget, t.actual, t.v, '', t.annual, t.remain])] }]); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'الموازنة_' + ym + '_' + mode + '.xlsx'; a.click(); } catch { say('تعذّر التصدير', 'no'); } return; }
+  const xl = () => { if (C) { const F = C.flex; const head = ['الحساب', 'الموازنة', 'الفعلي', 'الانحراف', 'النسبة %', ...(F ? ['الموازنة المرنة', 'انحراف الحجم', 'انحراف الكفاءة'] : []), 'الموازنة السنوية', 'المتبقي للسنة'];
+      try { const blob = makeXlsx([{ name: 'الموازنة ' + ym, rows: [['الموازنة مقابل الفعلي — ' + MODE[mode] + ' — ' + ym], head, ...C.rows.map(r => [r.code + ' ' + r.name, r.budget, r.actual, r.v, r.pct == null ? '' : r.pct, ...(F ? (r.isFlex ? [r.flex, r.vol, r.eff] : ['', '', '']) : []), r.annual, r.remain]), [], ...C.totals.map(t => [t.ar, t.budget, t.actual, t.v, '', ...(F ? [t.flex, t.vol, t.eff] : []), t.annual, t.remain])] }]); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'الموازنة_' + ym + '_' + mode + '.xlsx'; a.click(); } catch { say('تعذّر التصدير', 'no'); } return; }
     const head = ['الحساب', 'الموازنة', 'الفعلي', 'الانحراف'];
     try { const blob = makeXlsx([{ name: 'الموازنة ' + ym, rows: [head, ...rows.map(r => [r.a.code + ' ' + r.a.name, r.budget, r.actual, r.v])] }]); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'الموازنة_' + ym + '.xlsx'; a.click(); } catch { say('تعذّر التصدير', 'no'); } };
   return (<div className="grid" style={{ gap: 12 }} data-budv>
@@ -58,12 +61,12 @@ export function BudgetV({ org, ops, A, me, commit, say, canPost }) {
       <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
         الموازنة السارية: {B ? (B.legacy ? <b>الموازنة السابقة (إصدار صفري — المبلغ نفسه كل شهر)</b> : <b>الإصدار {B.ver} المعتمد{B.apprBy ? ' — اعتمدها ' + B.apprBy : ''}</b>) : <b>لا موازنة معتمدة لهذه السنة</b>}.
         التجاوز يُنبَّه إليه ولا يمنع الصرف.</div>
-      {C ? <div className="tw"><table className="tb" data-budv-table data-budv-plus><thead><tr><th>الحساب</th><th style={{ textAlign: 'end' }}>الموازنة</th><th style={{ textAlign: 'end' }}>الفعلي</th><th style={{ textAlign: 'end' }}>الانحراف</th><th style={{ textAlign: 'end' }}>%</th><th style={{ textAlign: 'end' }}>الموازنة السنوية</th><th style={{ textAlign: 'end' }}>المتبقي للسنة</th></tr></thead>
+      {C ? <div className="tw"><table className="tb" data-budv-table data-budv-plus><thead><tr><th>الحساب</th><th style={{ textAlign: 'end' }}>الموازنة</th><th style={{ textAlign: 'end' }}>الفعلي</th><th style={{ textAlign: 'end' }}>الانحراف</th><th style={{ textAlign: 'end' }}>%</th>{C.flex && <><th style={{ textAlign: 'end' }}>الموازنة المرنة</th><th style={{ textAlign: 'end' }}>انحراف الحجم</th><th style={{ textAlign: 'end' }}>انحراف الكفاءة</th></>}<th style={{ textAlign: 'end' }}>الموازنة السنوية</th><th style={{ textAlign: 'end' }}>المتبقي للسنة</th></tr></thead>
         <tbody>{C.rows.map(r => <tr key={r.code}><td>{r.code} · {r.name}</td><td className="num" style={{ textAlign: 'end' }}>{r.budget ? money(r.budget) : '—'}</td><td className="num" style={{ textAlign: 'end' }}>{money(r.actual)}</td>
-          <td className={'num' + (r.over ? ' neg' : '')} style={{ textAlign: 'end' }}>{money(r.v)}</td><td className="num" style={{ textAlign: 'end' }}>{r.pct == null ? '—' : r.pct + '%'}</td><td className="num" style={{ textAlign: 'end' }}>{r.annual ? money(r.annual) : '—'}</td><td className={'num' + (r.kind === 'exp' && r.remain < -0.005 ? ' neg' : '')} style={{ textAlign: 'end' }}>{money(r.remain)}</td></tr>)}
-          {!C.rows.length && <tr><td colSpan={7}><div className="empty">لا موازنة ولا حركة لهذه الفترة</div></td></tr>}
+          <td className={'num' + (r.over ? ' neg' : '')} style={{ textAlign: 'end' }}>{money(r.v)}</td><td className="num" style={{ textAlign: 'end' }}>{r.pct == null ? '—' : r.pct + '%'}</td>{C.flex && <><td className="num" style={{ textAlign: 'end' }} data-budv-flex={r.code}>{r.isFlex ? money(r.flex) + ' (' + r.flexPct + '%)' : '—'}</td><td className="num" style={{ textAlign: 'end' }}>{r.isFlex ? money(r.vol) : '—'}</td><td className={'num' + (r.isFlex && r.eff > 0.005 ? ' neg' : '')} style={{ textAlign: 'end' }}>{r.isFlex ? money(r.eff) : '—'}</td></>}<td className="num" style={{ textAlign: 'end' }}>{r.annual ? money(r.annual) : '—'}</td><td className={'num' + (r.kind === 'exp' && r.remain < -0.005 ? ' neg' : '')} style={{ textAlign: 'end' }}>{money(r.remain)}</td></tr>)}
+          {!C.rows.length && <tr><td colSpan={C.flex ? 10 : 7}><div className="empty">لا موازنة ولا حركة لهذه الفترة</div></td></tr>}
           {C.rows.length > 0 && C.totals.map(t => <tr key={t.k} data-budv-tot={t.k} style={{ fontWeight: 800, background: t.plus ? 'var(--soft, #F3F5F8)' : undefined }}><td>{t.ar}</td><td className="num" style={{ textAlign: 'end' }}>{money(t.budget)}</td><td className="num" style={{ textAlign: 'end' }}>{money(t.actual)}</td>
-            <td className={'num' + ((t.plus ? t.v < -0.005 : t.v > 0.005) ? ' neg' : '')} style={{ textAlign: 'end' }}>{money(t.v)}</td><td></td><td className="num" style={{ textAlign: 'end' }}>{money(t.annual)}</td><td className="num" style={{ textAlign: 'end' }}>{money(t.remain)}</td></tr>)}</tbody></table></div>
+            <td className={'num' + ((t.plus ? t.v < -0.005 : t.v > 0.005) ? ' neg' : '')} style={{ textAlign: 'end' }}>{money(t.v)}</td><td></td>{C.flex && <><td className="num" style={{ textAlign: 'end' }}>{money(t.flex)}</td><td className="num" style={{ textAlign: 'end' }}>{money(t.vol)}</td><td className="num" style={{ textAlign: 'end' }}>{money(t.eff)}</td></>}<td className="num" style={{ textAlign: 'end' }}>{money(t.annual)}</td><td className="num" style={{ textAlign: 'end' }}>{money(t.remain)}</td></tr>)}</tbody></table></div>
       : <div className="tw"><table className="tb" data-budv-table><thead><tr><th>الحساب</th><th style={{ textAlign: 'end' }}>الموازنة</th><th style={{ textAlign: 'end' }}>الفعلي</th><th style={{ textAlign: 'end' }}>الانحراف</th><th>الحالة</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.a.code}><td>{r.a.code} · {r.a.name}</td><td className="num" style={{ textAlign: 'end' }}>{r.budget ? money(r.budget) : '—'}</td><td className="num" style={{ textAlign: 'end' }}>{money(r.actual)}</td>
           <td className={'num' + (r.over ? ' neg' : '')} style={{ textAlign: 'end' }}>{money(r.v)}</td><td><span className={'badge ' + (r.over ? 'b-rose' : 'b-mint')}>{r.a.kind === 'exp' ? (r.over ? 'تجاوز' : 'ضمن الموازنة') : (r.over ? 'دون الهدف' : 'تحقّق الهدف')}</span></td></tr>)}
@@ -83,7 +86,7 @@ export function BudgetV({ org, ops, A, me, commit, say, canPost }) {
       <div className="card-h"><div className="card-t">تعديل المسودة — {ed.br ? (brs.find(x => x.id === ed.br) || {}).name : 'المركز الرئيسي'}</div>
         <span className="row" style={{ gap: 4 }}><button className="btn sm gh" onClick={() => setEd(null)}>إلغاء</button><button className="btn sm pri" onClick={saveEd} data-budv-save><Check size={13} />حفظ المسودة</button></span></div>
       <div className="tw"><table className="tb"><thead><tr><th>الحساب</th>{MN.map(m => <th key={m} style={{ textAlign: 'end' }}>{m}</th>)}</tr></thead>
-        <tbody>{accs.map(a => <tr key={a.code}><td style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{a.code} · {a.name}</td>{MN.map((m, i) => <td key={m}><input className="inp n" style={{ width: 76 }} aria-label={'موازنة ' + a.code + ' ' + m} inputMode="decimal"
+        <tbody>{accs.map(a => <tr key={a.code}><td style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{a.code} · {a.name}{flexOn && a.kind === 'exp' && <label style={{ display: 'block', fontSize: 11, color: 'var(--dim)' }}><input type="checkbox" aria-label={'نسبة من المبيعات ' + a.code} data-budv-pct={a.code} checked={!!(ed.pct && ed.pct[a.code])} onChange={e => setEd(s => ({ ...s, pct: { ...(s.pct || {}), [a.code]: e.target.checked } }))} /> % من المبيعات</label>}</td>{MN.map((m, i) => <td key={m}><input className="inp n" style={{ width: 76 }} aria-label={'موازنة ' + a.code + ' ' + m} inputMode="decimal"
           value={((ed.map[a.code] || [])[i]) || ''} onChange={e => setEd(s => { const arr = (s.map[a.code] || Array(12).fill('')).slice(); arr[i] = e.target.value.replace(/[^\d.]/g, ''); return { ...s, map: { ...s.map, [a.code]: arr } }; })} /></td>)}</tr>)}</tbody></table></div>
     </div>}
   </div>);

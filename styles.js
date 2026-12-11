@@ -2624,7 +2624,7 @@ button.btn[data-mtl-sw]:active::before{transition:none}
 @media print{:where(.mz-motion) .mask>.modal,.mz-motion .tb.mo-rows tbody tr{animation:none!important}.mz-motion .nav-i::after{display:none}}
 
 
-/* ═══ v56.176 — حركات اللوحة التنفيذية (Motion 2027 — الخطوة 2): تحت .mz-motion وداخل .exec-dash فقط، مُطفأة افتراضيًا ═══
+/* ═══ حركات اللوحة التنفيذية (Motion 2027 — الخطوة 2): تحت .mz-motion وداخل .exec-dash فقط، مُطفأة افتراضيًا ═══
    مبنية على نماذج المالك التفاعلية المعتمدة للمراجعة (بطاقات تُبنى بتتابع، أشرطة تنمو، ارتفاع خفيف عند المرور). transform/opacity فقط، ≤250ms، بلا عدّاد أرقام. */
 @keyframes moUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes moGrow{from{transform:scaleX(0)}to{transform:none}}

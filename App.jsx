@@ -5368,7 +5368,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.189';
+const APP_VER = 'v56.190';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11352,6 +11352,7 @@ function budActive(org, ops, year) {
 /** { الحساب: المبلغ } لشهر (1..12)؛ branchId غير محدد = كل السطور، '' = السطور بلا فرع، وإلا سطور الفرع */
 function budMonthMap(B, month, branchId) {
   const M = {}; ((B && B.lines) || []).forEach(l => { if (Number(l.month) !== Number(month)) return; if (branchId !== undefined && String(l.branchId || '') !== String(branchId)) return;
+    if (budIsPct(l)) return;   // v56.190: سطر النسبة لا مبلغ ثابت له — يُحسب من المبيعات في budFlexLines
     M[l.code] = budR2((M[l.code] || 0) + (Number(l.amount) || 0)); }); return M;
 }
 const budCanApprove = (me, b) => !!me && (jeOwner(me) || me.role === 'finance_department') &&   // E5.2: المالك أو الإدارة المالية
@@ -11365,10 +11366,32 @@ function budNewVersion(ops, year, me, fromB) {
 function budApprove(d, id, me) {
   const b = (d.budgets || []).find(x => x.id === id); if (!b || b.status !== 'submitted') return { err: 'تغيّرت حالة الموازنة — حدّث الشاشة' };
   if (!budCanApprove(me, b)) return { err: 'يعتمدها المالك أو الإدارة المالية، وغير من أعدّها' };
-  if (!(b.lines || []).some(l => Number(l.amount) > 0)) return { err: 'الموازنة بلا مبالغ' };
+  if (!(b.lines || []).some(l => Number(l.amount) > 0 || Number(l.pct) > 0)) return { err: 'الموازنة بلا مبالغ' };
   const at = nowISO();
   return { next: { ...d, budgets: (d.budgets || []).map(x => x.id === id ? { ...x, status: 'approved', apprBy: me.name, apprById: me.id || '', apprAt: at }
     : (String(x.year) === String(b.year) && x.status === 'approved') ? { ...x, status: 'superseded', supAt: at, supBy: id } : x) } };
+}
+/* v56.190 — الموازنات الدفعة ب (BU-04؛ قرار المالك 2026-12-11): سطر موازنة بنسبة من مبيعات الفرع { code, month, branchId?, pct }.
+   الموازنة الثابتة للسطر = النسبة × المبيعات المُوازَنة، والمرنة = النسبة × المبيعات الفعلية، للشهر والفرع نفسيهما (السطر بلا فرع = مبيعات المنشأة كلها).
+   انحراف الحجم = المرنة − الثابتة (أثر تغيّر المبيعات)، وانحراف الكفاءة = الفعلي − المرنة (أثر الإنفاق). المبيعات = حسابات الإيراد من فئة المبيعات (صافية من الخصم المسموح). */
+const budIsPct = (l) => !!l && l.pct !== undefined && l.pct !== null && l.pct !== '';
+const budFlexOn = (org) => !!(org && org.budFlex && org.budFlex.on) && budPlusOn(org);
+function budFlexLines(org, ops, A, year, months, bf) {
+  const B = budActive(org, ops, year); const out = {}; if (!B) return out;
+  const S = new Set(((A && A.accounts) || []).filter(a => a.kind === 'rev' && coaDefSub(a) === 'sales').map(a => a.code));
+  const cache = {}; const actS = (m, b) => { const k = m + '|' + (b === undefined ? '*' : b); if (cache[k] === undefined) { const M = budActualOf(A, year + '-' + String(m).padStart(2, '0'), b); cache[k] = -[...S].reduce((t, c) => t + (M[c] || 0), 0); } return cache[k]; };
+  const budS = (m, b) => (B.lines || []).filter(l => !budIsPct(l) && S.has(String(l.code)) && Number(l.month) === m && (b === undefined || String(l.branchId || '') === b)).reduce((t, l) => t + (Number(l.amount) || 0), 0);
+  (B.lines || []).filter(l => budIsPct(l) && months.includes(Number(l.month)) && (bf === undefined || String(l.branchId || '') === String(bf))).forEach(l => {
+    const m = Number(l.month), b = l.branchId ? String(l.branchId) : undefined, p = (Number(l.pct) || 0) / 100;
+    const o = out[l.code] || (out[l.code] = { stat: 0, flex: 0, pct: Number(l.pct) || 0 });
+    o.stat += p * budS(m, b); o.flex += p * actS(m, b); o.pct = Number(l.pct) || 0; });
+  Object.values(out).forEach(o => { o.stat = budR2(o.stat); o.flex = budR2(o.flex); });
+  return out;
+}
+/** خريطة شهر للتنبيهات واللوحة: الثابت من budMonthMap + سطور النسبة بقيمتها المرنة (المبيعات الفعلية) */
+function budMonthFlexMap(org, ops, A, B, year, month, bf) {
+  const M = budMonthMap(B, month, bf); if (!budFlexOn(org)) return M;
+  Object.entries(budFlexLines(org, ops, A, year, [Number(month)], bf)).forEach(([c, o]) => { M[c] = budR2((M[c] || 0) + o.flex); }); return M;
 }
 /* v56.188 — الموازنات الدفعة أ (BU-01، BU-02؛ تحليل 2026-12-11): المقارنة لشهر أو تراكميًا من أول السنة أو للسنة كاملة،
    مع نسبة الانحراف والموازنة السنوية والمتبقي منها (الموازنة السنوية − الفعلي من يناير حتى الشهر المختار)، ومجاميع قائمة الدخل
@@ -11382,18 +11405,23 @@ function budCompare(org, ops, A, year, mon, bf, mode) {
   const sumB = (ms) => { const M = {}; if (B) ms.forEach(m => Object.entries(budMonthMap(B, m, bf)).forEach(([c, v]) => { M[c] = budR2((M[c] || 0) + v); })); return M; };
   const sumA = (ms) => { const M = {}; ms.forEach(m => Object.entries(budActualOf(A, year + '-' + String(m).padStart(2, '0'), bf)).forEach(([c, v]) => { M[c] = (M[c] || 0) + v; })); return M; };
   const Bp = sumB(months), By = sumB(span(1, 12)), Ap = sumA(months), Aytd = mode === 'ytd' ? Ap : sumA(span(1, m0));
+  const flexOn = budFlexOn(org); const Fp = flexOn ? budFlexLines(org, ops, A, year, months, bf) : {}, Fy = flexOn ? budFlexLines(org, ops, A, year, span(1, 12), bf) : {};   // v56.190
   const accs = ((A && A.accounts) || []).filter(a => (a.kind === 'rev' || a.kind === 'exp') && !BUD_EXCL.includes(a.code));
   const sg = (a, v) => budR2(a.kind === 'exp' ? (v || 0) : -(v || 0));
-  const rows = accs.map(a => { const budget = budR2(Bp[a.code] || 0), actual = sg(a, Ap[a.code]), annual = budR2(By[a.code] || 0), v = budR2(actual - budget);
+  const rows = accs.map(a => { const fx = Fp[a.code], fy = Fy[a.code];
+    const budget = budR2((Bp[a.code] || 0) + (fx ? fx.stat : 0)), actual = sg(a, Ap[a.code]), annual = budR2((By[a.code] || 0) + (fy ? fy.stat : 0)), v = budR2(actual - budget);
+    // المبيعات في الموازنة المرنة = الفعلية (مستوى النشاط الفعلي)، والمصروف الثابت مرنه = ثابته، وسطر النسبة مرنه = النسبة × المبيعات الفعلية
+    const flex = budR2(flexOn && a.kind === 'rev' && coaDefSub(a) === 'sales' ? actual : budget + (fx ? fx.flex - fx.stat : 0)), eff = budR2(actual - flex);
     return { code: a.code, name: a.name, kind: a.kind, cogs: a.kind === 'exp' && coaDefSub(a) === 'cogs', budget, actual, v, pct: budget ? budR2(v / budget * 100) : null,
-      annual, remain: budR2(annual - sg(a, Aytd[a.code])), over: a.kind === 'exp' ? v > 0.005 : v < -0.005 }; })
-    .filter(r => r.budget || r.annual || Math.abs(r.actual) > 0.004);
-  const tot = (f) => ['budget', 'actual', 'annual', 'remain'].reduce((o, k) => { o[k] = budR2(rows.filter(f).reduce((t, r) => t + r[k], 0)); return o; }, {});
+      annual, remain: budR2(annual - sg(a, Aytd[a.code])), flex, vol: budR2(flex - budget), eff, isFlex: !!(fx || fy), flexPct: fx ? fx.pct : (fy ? fy.pct : null),
+      over: a.kind === 'exp' ? ((fx ? eff : v) > 0.005) : v < -0.005 }; })
+    .filter(r => r.budget || r.annual || r.flex || Math.abs(r.actual) > 0.004);
+  const tot = (f) => ['budget', 'actual', 'annual', 'remain', 'flex'].reduce((o, k) => { o[k] = budR2(rows.filter(f).reduce((t, r) => t + r[k], 0)); return o; }, {});
   const rev = tot(r => r.kind === 'rev'), cogs = tot(r => r.cogs), opex = tot(r => r.kind === 'exp' && !r.cogs);
-  const mk = (k, ar, x, plus) => ({ k, ar, ...x, v: budR2(x.actual - x.budget), plus });
-  const comb = (a, b, sgn) => ['budget', 'actual', 'annual', 'remain'].reduce((o, k) => { o[k] = budR2(a[k] + sgn * b[k]); return o; }, {});
+  const mk = (k, ar, x, plus) => ({ k, ar, ...x, v: budR2(x.actual - x.budget), vol: budR2(x.flex - x.budget), eff: budR2(x.actual - x.flex), plus });
+  const comb = (a, b, sgn) => ['budget', 'actual', 'annual', 'remain', 'flex'].reduce((o, k) => { o[k] = budR2(a[k] + sgn * b[k]); return o; }, {});
   const gross = comb(rev, cogs, -1), net = comb(gross, opex, -1);
-  return { B, months, rows, totals: [mk('rev', 'إجمالي الإيرادات', rev, true), mk('cogs', 'تكلفة المبيعات', cogs, false), mk('gross', 'مجمل الربح', gross, true), mk('opex', 'المصروفات التشغيلية', opex, false), mk('net', 'صافي الربح', net, true)] };
+  return { B, months, rows, flex: flexOn && rows.some(r => r.isFlex), totals: [mk('rev', 'إجمالي الإيرادات', rev, true), mk('cogs', 'تكلفة المبيعات', cogs, false), mk('gross', 'مجمل الربح', gross, true), mk('opex', 'المصروفات التشغيلية', opex, false), mk('net', 'صافي الربح', net, true)] };
 }
 /* T4 المصروف المدفوع مقدمًا (ops.prepaids، معطّل افتراضيًا org.prepaid.on) — الإصدار الثاني من IFRS for SMEs، القسم 20 (الإيجار التشغيلي):
    الدفعة سُجّلت مصروفًا في شاشتها؛ المستند يعيد تصنيفها أصلًا متداولًا (مدين الأصل / دائن المصروف بتاريخ الدفعة) ثم يُطفأ شهريًا بآخر كل شهر (مدين المصروف / دائن الأصل).
@@ -11489,7 +11517,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };

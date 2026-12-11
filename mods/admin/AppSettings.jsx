@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn } from '../../App.jsx';   // v56.162، v56.164
+import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -90,6 +90,7 @@ registerAppSettings('acct', [
   b6('leasePp', 'دفعات الإيجار المقدمة من العقود', 'Prepaid rent from lease contracts', 'دفعة عقد الإيجار التي تغطي أكثر من شهر (ربع سنوي أو نصف سنوي أو سنوي) تظهر في «المصروفات المدفوعة مقدمًا» مقترحًا جاهزًا من العقد بضغطة، يعتمده غير المعدّ، فيُحمَّل الإيجار على أشهره بدل شهر الدفع (القسم 20)؛ مع تنبيه في قائمة الإقفال لكل دفعة بلا مستند، وإيضاح التزامات الإيجار المستقبلية في حزمة الإيضاحات. يتطلب تفعيل «المصروفات المدفوعة مقدمًا».', (o) => lsOn(o)),
   b6('relParty', 'الأطراف ذات العلاقة في الإيضاحات', 'Related parties in the notes', 'تعليم الجهات ذات العلاقة بالمنشأة في دفتر الشركاء (الشركاء وأقاربهم وشركاتهم) وطبيعة العلاقة، وتعليم كبار موظفي الإدارة؛ فيجمع إيضاح الأطراف ذات العلاقة من الدفاتر حركة الفترة والرصيد في آخرها لكل طرف (33.9)، ومكافآت كبار الإدارة قصيرة الأجل من استحقاقات الرواتب (33.7). بلا أي قيد. يظهر في حزمة إيضاحات القوائم.', (o) => rpOn(o)),
   b6('budPlus', 'الموازنة: المقارنة التراكمية والسنوية والمجاميع', 'Budget: cumulative, annual and totals', 'في شاشة الموازنة بالإصدارات: اختيار نطاق المقارنة (الشهر، أو من أول السنة حتى الشهر، أو السنة كاملة)، مع نسبة الانحراف والموازنة السنوية والمتبقي منها لكل حساب، وصفوف إجمالي الإيرادات وتكلفة المبيعات ومجمل الربح والمصروفات التشغيلية وصافي الربح، والتصدير إلى Excel. عرض فقط بلا قيود. يتطلب تفعيل «الموازنات بالإصدارات».', (o) => budPlusOn(o)),
+  b6('budFlex', 'الموازنة المرنة بنسبة من المبيعات', 'Flexible budget as % of sales', 'في محرر الموازنة: سطر مصروف بنسبة من مبيعات الفرع (مثال: تكلفة الطعام 32%) بدل المبلغ الثابت. الموازنة المرنة = النسبة × المبيعات الفعلية؛ ويُفصل انحراف الحجم (أثر تغيّر المبيعات) عن انحراف الكفاءة (أثر الإنفاق)، وتنبيه التجاوز يقيس الكفاءة. عرض فقط بلا قيود. يتطلب «الموازنة: المقارنة التراكمية والسنوية والمجاميع».', (o) => budFlexOn(o)),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,

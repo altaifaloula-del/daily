@@ -4017,6 +4017,25 @@ test('v56.188 الموازنات (BU-01/02): نطاق المقارنة (الشه
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.190 الموازنة المرنة (BU-04): سطر بنسبة من المبيعات في المحرر، وأعمدة المرنة وانحرافي الحجم والكفاءة (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1400 } }, 'live/Accounting/acc/bud');
+  const yr = await p.evaluate(() => String(new Date().getFullYear()));
+  await p.evaluate((yr) => { const lines = []; for (let m = 1; m <= 12; m++) lines.push({ code: '4101', month: m, amount: 1000 }, { code: '5198', month: m, pct: 30 });
+    window.setOps(o => ({ ...o, budgets: [{ id: 'budF', year: yr, ver: 1, status: 'approved', lines, by: 'ت', byId: 'x' }] })); window.setOrg(o => ({ ...o, budgetV: { on: true }, budPlus: { on: true } })); }, yr);
+  await p.waitForSelector('[data-budv-plus]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-budv-flex]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, budFlex: { on: true } }))); await p.getByLabel('نطاق المقارنة').selectOption('y');
+  await p.waitForSelector('[data-budv-flex="5198"]');
+  assert.match(await p.locator('[data-budv-flex="5198"]').innerText(), /\(30%\)/);
+  await p.locator('[data-budv-plus]').screenshot({ path: 'test-results/v56190-budget-flex.png' });
+  await p.click('[data-budv-new]'); await p.waitForFunction(() => (window.cur.budgets || []).length === 2);
+  await p.click('[data-budv-edit]'); await p.waitForSelector('[data-budv-editor]');
+  assert.equal(await p.locator('[data-budv-pct="5198"]').isChecked(), true, 'المسودة المنسوخة تحفظ سطر النسبة');
+  await p.click('[data-budv-save]'); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.cur.budgets.find(b => b.status === 'draft').lines.some(l => l.code === '5198' && l.pct === 30)), true);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
