@@ -9,6 +9,7 @@ import { finImmutOn, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG,
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة   // v40.9
 import { gosiNewSched, gosiNewAuto } from '../../App.jsx';   // v47.2
+import { gosiSysAssumed } from '../../App.jsx';   // v56.185: نظام التأمينات لكل موظف
 import { payNatGaps, payNatBlock, payNatBlockMsg, payNatBlockOn } from '../../ibm-core.js';   // v56.85 IBM B0: الجنسية غير المحدّدة (تنبيه + منع بمفتاح مطفأ افتراضيًا)
 import { lvState, eosLeaveDaysAt, eosProvOffBlock, eosAgreeState, eosAgreeCanApprove } from '../../App.jsx';   // v56.81 ملاحظات المجلس
 import { eosSettle, eosLegacySettle, eosAccrualCompare, eosTrueUpPlan, eosCtx, eosbCfg, eosbYmdTxt, EOSB_REASONS, EOSB_WAGE_PARTS, EOSB_METHODS } from '../../App.jsx';   // v56.81 محرك نهاية الخدمة
@@ -357,6 +358,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   return (
     <div className="grid" style={{ gap: 14 }}>
       <PayNatWarn rows={rows} org={org} gosiOn={gosiOn} month={month} />
+      <PayGosiSysWarn rows={rows} org={org} gosiOn={gosiOn} />
       {tkOn(org) && <TicketsCard org={org} ops={ops} me={me} commit={commit} say={say} />}   {/* v56.175 (PY-01) */}
       {salReqs.length > 0 && ROLES[me.role]?.admin && <div className="card" data-sal-reqs style={{ borderColor: 'var(--amber)' }}>
         <div className="card-t" style={{ marginBottom: 8 }}><ShieldCheck size={15} color="var(--brass)" />تعديلات رواتب بانتظار الاعتماد ({salReqs.length})</div>
@@ -751,6 +753,18 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
 
 /** v56.85 (IBM B0 — قرار المالك 2026-11-30): تنبيه بأسماء موظفي كشف الشهر بلا جنسية محدّدة (عرض فقط، يظهر دائمًا عند وجودهم).
  *  الجنسية غير المحدّدة تُعامَل اليوم في التأمينات بنِسَب السعودي وبلا سقف (gosiRatesFor) — لا تغيير في الحساب هنا. */
+/** v56.185: سعوديون عُيّنوا من 3-7-2024 بلا نظام تأمينات محدّد — يُحسبون «جددًا» بتاريخ التعيين وقد يكون لهم اشتراك سابق (قديم).
+ *  عرض فقط (قرار المالك: يبقى الحكم بتاريخ التعيين مع تنبيه حتى يُضبط الحقل من بطاقة الموظف). */
+export function PayGosiSysWarn({ rows, org, gosiOn }) {
+  if (!gosiOn) return null;
+  const G = rows.filter(r => gosiSysAssumed(r.e, org.gosiCfg)); if (!G.length) return null;
+  return (<div className="note" role="status" data-gosisys-warn style={{ borderColor: 'var(--amber)', lineHeight: 1.9 }}>
+    <div className="row" style={{ gap: 6, alignItems: 'flex-start', flexWrap: 'nowrap', fontWeight: 700 }}><AlertTriangle size={15} color="var(--amber)" style={{ flexShrink: 0, marginTop: 5 }} /><span>{'نظام التأمينات غير محدّد لـ ' + G.length + ' موظف سعودي — يُحسبون «مشتركين جددًا» بتاريخ التعيين'}</span></div>
+    <div style={{ fontSize: 12 }}>المشترك الجديد من لم يكن له اشتراك قبل 3-7-2024. إن كان للموظف اشتراك سابق عند جهة أخرى فهو «قديم» ونسبته أقل. حدّد النظام من «الموظفون ← تعديل» حسب منصة التأمينات.</div>
+    <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>{G.slice(0, 12).map(r => <span key={r.e.id} className="badge b-amber">{r.e.name}</span>)}{G.length > 12 && <span className="badge">+{G.length - 12}</span>}</div>
+  </div>);
+}
+
 export function PayNatWarn({ rows, org, gosiOn, month }) {
   const G = payNatGaps(rows, { gosiOn }); if (!G.length) return null; const on = payNatBlockOn(org);
   return (<div className="note" role="status" data-paynat-warn style={{ borderColor: 'var(--amber)', lineHeight: 1.9 }}>
