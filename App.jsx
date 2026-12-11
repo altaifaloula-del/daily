@@ -767,7 +767,14 @@ function yearEndDue(org, asOf) {
 /** v56.183: سنوات أُقفلت تلقائيًا (مؤقتًا) ولم تُعتمد بعد — من قيود الإقفال المشتقة */
 const yearEndPending = (org, A) => { const ye = (org || {}).yearEnd || {}; if (!ye.enabled || !ye.auto) return []; const pin = new Set(yearEndDates(ye)); return [...new Set(((A || {}).entries || []).filter(e => e.closing && !pin.has(e.date)).map(e => e.date))].sort(); };
 /** v56.183: لا يُقفل شهر نهاية سنة منتهية قبل اعتماد إقفالها — فيبقى الاعتماد حدثًا بشريًا مسجّلًا */
-const yeLockBlock = (org, m, asOf) => { const p = yearEndDue(org, asOf).filter(d => d.slice(0, 7) <= m); return p.length ? 'اعتمد إقفال السنة المنتهية في ' + p.join('، ') + ' أولًا من «إقفال السنة المالية»' : ''; };
+const yeLockBlock = (org, m, asOf) => {
+  const p = yearEndDue(org, asOf).filter(d => d.slice(0, 7) <= m); if (p.length) return 'اعتمد إقفال السنة المنتهية في ' + p.join('، ') + ' أولًا من «إقفال السنة المالية»';
+  // ولا يُقفل شهر نهاية سنة لم تنتهِ بعد (وإلا احتاج اعتمادها فتح الشهر لاحقًا)
+  const ye = (org || {}).yearEnd || {}, base = yearEndDates(ye); if (!ye.enabled || !ye.auto || !base.length) return '';
+  const now = yeNow(asOf), last = base[base.length - 1], md = last.slice(5, 10);
+  for (let y = Number(last.slice(0, 4)) + 1; y <= Number(String(m).slice(0, 4)) + 1; y++) { const end = yeEndOf(y, md); if (end <= last || end < now) continue; if (end.slice(0, 7) <= m) return 'السنة المالية تنتهي في ' + end + ' — لا يُقفل شهر نهايتها قبل انتهائها واعتماد إقفالها'; break; }
+  return '';
+};
 const periodLocked = (org, dateStr) => {
   const lt = lockedThru(org);
   return !!lt && !!(dateStr || '') && (dateStr || '').slice(0, 7) <= lt;

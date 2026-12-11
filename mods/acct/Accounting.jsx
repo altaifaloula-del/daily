@@ -169,7 +169,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const flFail = !!(mOn && flRead && flRecs && !Array.isArray(flRecs) && flRecs.err && from && from >= FL_START);
   const LE = useFl ? flEnts : A.entries;
   const flDiff = useMemo(() => useFl ? flBalDiff(flScope(ops, A, FL_GROUPS.length), flEnts, to) : [], [useFl, ops, A, flEnts, to]);
-  const flSrcNote = !flRead ? null : useFl ? { ok: !flDiff.length, t: 'المصدر: الدفتر المخزّن (' + flEnts.length + ' قيدًا بأرقام ثابتة)' + (flDiff.length ? ' — ⚠ يختلف عن المحرك في ' + flDiff.length + ' حسابًا: ' + flDiff.slice(0, 3).map(d => d.code).join('، ') + ' — راجع «صيانة النظام ← مطابقة»' : ' — مطابق للمحرك ✓') }
+  const flSrcNote = !flRead ? null : useFl ? { ok: !flDiff.length && !yearEndPending(org, A).length, t: 'المصدر: الدفتر المخزّن (' + flEnts.length + ' قيدًا بأرقام ثابتة)' + (yearEndPending(org, A).length ? ' — ⚠ إقفال سنة مؤقت غير معتمد (' + yearEndPending(org, A).join('، ') + ') لا يظهر هنا حتى يُعتمد' : '') + (flDiff.length ? ' — ⚠ يختلف عن المحرك في ' + flDiff.length + ' حسابًا: ' + flDiff.slice(0, 3).map(d => d.code).join('، ') + ' — راجع «صيانة النظام ← مطابقة»' : ' — مطابق للمحرك ✓') }
     : { ok: false, t: flRecs == null ? 'جارٍ تحميل الدفتر المخزّن…' : (flRecs && flRecs.err) ? 'تعذّر تحميل الدفتر (' + flRecs.err + ') — الأرقام من المحرك' : 'الفترة تبدأ قبل ' + FL_START + ' أو بلا «من» — الأرقام من المحرك (الدفتر يبدأ من ' + FL_START + ')' };
   const canPost = rolePost(me?.role);            // إدخال/ترحيل (قيود، أرصدة افتتاحية، إضافة حساب/أصل…)
   const canEdit = roleEdit(me?.role);            // v15.9: تعديل/حذف موجود (يُمنع على «محاسب — إدخال بلا تعديل»)
@@ -1685,7 +1685,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       need: 'edit', title: 'اعتمد إقفال السنة المالية', details: 'السنوات المنتهية في: ' + (yrs.length ? yrs.join('، ') : cd)
     }) === false) return;
     setYeD(s => ({ ...s, closeDate: cd }));
-    say('اعتُمد إقفال السنة حتى ' + cd + ' ✓');
+    say('اعتُمد إقفال السنة حتى ' + cd + ' ✓' + ((org.ledger || {}).on ? ' — رحّل قيد الإقفال إلى الدفتر المخزّن من «صيانة النظام ← ترحيل الناقص»' : ''));
   };
 
   // v10.5 — حفظ الموازنة التقديرية (مبالغ شهرية لكل حساب إيراد/مصروف)

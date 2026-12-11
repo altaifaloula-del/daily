@@ -71,6 +71,13 @@ test('YE-AUTO (ج-1): ديسمبر قُفل قبل أول قيد في السنة
   assert.equal(E.lockedLedgerChanged(legacy, ops25, org, ops25), false, 'تفعيل التلقائي على سنة مقفلة لا يغيّر شيئًا');
 });
 
+test('YE-AUTO (م-1): لا يُقفل شهر نهاية سنة لم تنتهِ بعد، والأشهر قبله تُقفل', () => {
+  const org = baseOrg({ yearEnd: { enabled: true, closeDate: '2024-12-31', history: ['2023-12-31'], auto: true } });
+  assert.match(E.yeLockBlock(org, '2025-12', '2025-12-20'), /تنتهي في 2025-12-31/);
+  assert.equal(E.yeLockBlock(org, '2025-11', '2025-12-20'), '');
+  assert.match(E.yeLockBlock(org, '2025-12', '2026-01-05'), /اعتمد إقفال السنة المنتهية في 2025-12-31/, 'بعد انتهائها: الاعتماد أولًا');
+});
+
 test('YE-AUTO (ج-2): مرور الزمن لا يُظهر قيدًا مؤقتًا داخل شهر مقفل', () => {
   const ye = { enabled: true, auto: true, closeDate: '2023-12-31' };
   assert.deepEqual(E.yearEndAutoDates(ye, ['2025-01-20'], '2025-02-01', '2024-12'), ['2023-12-31']);
