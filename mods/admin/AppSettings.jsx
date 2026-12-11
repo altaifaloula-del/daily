@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn } from '../../App.jsx';   // v56.162، v56.164
+import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn, faCwipOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -96,6 +96,7 @@ registerAppSettings('acct', [
   b6('hrProb', 'فترة التجربة (المادة 53)', 'Probation period (Article 53)', 'مدة فترة التجربة في ملف الموظف (لا تتجاوز 180 يومًا)، وتاريخ انتهائها محسوبًا من تاريخ التعيين بلا إجازتي العيدين واليوم الوطني ويوم التأسيس والإجازة المرضية المعتمدة (نظام العمل م53 المعدّلة)، وتنبيه قبل انتهائها بـ 14 يومًا. أيام العيدين يُدخلها المالك. عرض وتنبيه فقط.', (o) => prOn(o)),
   b6('hrSaudi', 'مؤشر نسبة السعوديين', 'Saudization ratio indicator', 'في بطاقة «امتثال الموارد البشرية»: عدد السعوديين وغيرهم ونسبتهم لكل فرع وللمنشأة من الموظفين النشطين حسب الجنسية في ملفاتهم. مؤشر داخلي للعرض، وليس حساب «نطاقات» الرسمي.', (o) => hsOn(o)),
   b6('hrHours', 'تحذير ساعات العمل الأسبوعية (م98)', 'Weekly working hours warning (Art. 98)', 'في تقويم التعيين الأسبوعي للورديات: ساعات كل موظف من قوالب الورديات مقابل الحد النظامي 48 ساعة أسبوعيًا و36 في رمضان (بالتناسب إن وقع جزء من الأسبوع فيه)، مع تحذير لا يمنع عند التجاوز. نطاق رمضان يُدخله المالك.', (o) => hhOn(o)),
+  b6('faCwip', 'الأصول تحت الإنشاء (مشروعات تحت التنفيذ)', 'Assets under construction (CWIP)', 'في الأصول الثابتة: مشروعات تُجمع تكاليفها على حساب 1790 بلا إهلاك — من البنك أو الخزينة أو بإعادة تصنيف فاتورة مورد مقيّدة على 1701 — ثم تُرسمل عند الجاهزية مقسّمة أصولًا حسب الفئة، ويبدأ الإهلاك من تاريخ الجاهزية.', (o) => faCwipOn(o)),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
