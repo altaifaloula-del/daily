@@ -1,8 +1,8 @@
 /* v56.41 — الدفعة 6 (قرارات المجلس E5): الموازنات بالإصدارات — حساب × شهر × فرع، يعدّها المحاسب ويعتمدها المالك أو الإدارة المالية غير المُعدّ.
    المعتمد لا يُعدَّل (التعديل إصدار جديد)، والتجاوز ينبّه ولا يمنع. الموازنة القديمة تُقرأ إصدارًا صفريًا. */
 import React, { useState, useMemo } from 'react';
-import { Target, Check, X, Plus, Send, Download } from 'lucide-react';
-import { budActualOf, budPlusOn, budCompare, budFlexOn, budIsPct } from '../../App.jsx';   // v56.98 · v56.188 · v56.190
+import { Target, Check, X, Plus, Send, Download, Upload } from 'lucide-react';
+import { budActualOf, budPlusOn, budCompare, budFlexOn, budIsPct, budXlOn, budXlRows, budXlParse, parseXlsxGrid, parseCsvGrid } from '../../App.jsx';   // v56.98 · v56.188 · v56.190 · v56.191
 import { BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, money, nowISO, makeXlsx } from '../../App.jsx';
 
 const MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -37,6 +37,14 @@ export function BudgetV({ org, ops, A, me, commit, say, canPost }) {
       if (isP && a > 100) { badPct = code; return; } add.push({ code, month: i + 1, ...(ed.br ? { branchId: ed.br } : {}), ...(isP ? { pct: a } : { amount: a }) }); }));
     if (badPct) return say('النسبة لا تتجاوز 100% (الحساب ' + badPct + ')', 'no');
     if (await save(d => ({ ...d, budgets: (d.budgets || []).map(x => x.id === ed.id && x.status === 'draft' ? { ...x, lines: [...keep, ...add], editedAt: nowISO() } : x) }), { title: 'تعديل مسودة موازنة ' + year, details: add.length + ' سطر' })) { setEd(null); say('حُفظت المسودة ✓'); } };
+  // v56.191 (BU-03): قالب Excel للمسودة — تصدير، واستيراد يستبدل سطورها كلها بعد التحقق (الملف كله أو لا شيء)
+  const xlOn = budXlOn(org); const [xlErr, setXlErr] = useState(null);
+  const xlOut = (b) => { try { const blob = makeXlsx([{ name: 'الموازنة', rows: budXlRows(org, A, b) }]); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'موازنة_' + year + '_إصدار' + b.ver + '.xlsx'; a.click(); } catch { say('تعذّر التصدير', 'no'); } };
+  const xlIn = async (b, file) => { setXlErr(null);
+    let grid; try { grid = /\.xlsx$/i.test(file.name) ? await parseXlsxGrid(await file.arrayBuffer()) : parseCsvGrid(await file.text()); } catch { return say('تعذّرت قراءة الملف', 'no'); }
+    const r = budXlParse(org, A, grid, flexOn); if (r.errs.length) { setXlErr(r.errs); return say('لم يُستورد شيء — ' + r.errs.length + ' خطأ في الملف', 'no'); }
+    if (!window.confirm('استبدال كل سطور مسودة الإصدار ' + b.ver + ' بـ ' + r.lines.length + ' سطرًا من الملف؟')) return;
+    if (await save(d => ({ ...d, budgets: (d.budgets || []).map(x => x.id === b.id && x.status === 'draft' ? { ...x, lines: r.lines, editedAt: nowISO(), importedAt: nowISO() } : x) }), { title: 'استيراد مسودة موازنة ' + year + ' من Excel', details: 'الإصدار ' + b.ver + ' · ' + r.lines.length + ' سطر' })) say('استُوردت المسودة ✓'); };
   const submit = async (b) => { if (await save(d => ({ ...d, budgets: (d.budgets || []).map(x => x.id === b.id && x.status === 'draft' ? { ...x, status: 'submitted', submittedAt: nowISO() } : x) }), { title: 'رفع موازنة ' + year + ' للاعتماد', details: 'الإصدار ' + b.ver })) say('رُفعت للاعتماد ✓'); };
   const decide = async (b, ok) => { let err = '';
     if (!ok) { const why = window.prompt('سبب الرفض (إلزامي):', ''); if (!why || !why.trim()) return; if (!budCanApprove(me, b)) return say('يرفضها المعتمد غير المُعدّ', 'no');
@@ -76,10 +84,13 @@ export function BudgetV({ org, ops, A, me, commit, say, canPost }) {
       <div className="card-h"><div className="card-t">إصدارات {year}</div>{canPost && !draft && <button className="btn sm pri" onClick={newV} data-budv-new><Plus size={13} />إصدار جديد</button>}</div>
       {vs.map(b => <div key={b.id} className="me-row" data-budv-ver={b.ver}><span className="me-a"><b>الإصدار {b.ver} · {BUD_ST[b.status] || b.status}</b><small>أعدّه {b.by}{b.apprBy ? ' · اعتمده ' + b.apprBy : ''}{b.rejWhy ? ' · أُعيد: ' + b.rejWhy : ''} · {(b.lines || []).length} سطر</small></span>
         <span className="row" style={{ gap: 4 }}>
+          {xlOn && <button className="btn sm gh" onClick={() => xlOut(b)} data-budv-xlout><Download size={13} />قالب Excel</button>}
+          {xlOn && b.status === 'draft' && canPost && <label className="btn sm gh" style={{ cursor: 'pointer' }}><Upload size={13} />استيراد<input type="file" accept=".xlsx,.csv,text/csv" style={{ display: 'none' }} aria-label={'استيراد مسودة الإصدار ' + b.ver} data-budv-xlin onChange={e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (fl) xlIn(b, fl); }} /></label>}
           {b.status === 'draft' && canPost && <><button className="btn sm gh" onClick={() => openEd(b)} data-budv-edit>تعديل ({br === '*' || br === '' ? 'المركز الرئيسي' : (brs.find(x => x.id === br) || {}).name})</button><button className="btn sm" onClick={() => submit(b)} data-budv-submit><Send size={13} />رفع للاعتماد</button></>}
           {b.status === 'submitted' && (budCanApprove(me, b) ? <><button className="btn sm pri" onClick={() => decide(b, true)} data-budv-ok><Check size={13} />اعتماد</button><button className="btn sm gh" onClick={() => decide(b, false)} data-budv-no><X size={13} />إعادة</button></>
             : <span className="badge b-amber" data-budv-wait>بانتظار اعتماد المالك أو الإدارة المالية</span>)}
         </span></div>)}
+      {xlErr && <div className="note" data-budv-xlerr style={{ borderColor: 'var(--rose)', marginTop: 8 }}><b>أخطاء الملف — لم يُستورد شيء:</b>{xlErr.slice(0, 20).map((x, i) => <div key={i} style={{ fontSize: 12 }}>{x}</div>)}{xlErr.length > 20 && <div style={{ fontSize: 12 }}>و{xlErr.length - 20} خطأ آخر</div>}</div>}
       {!vs.length && <div className="empty">لا إصدارات بعد — «إصدار جديد» يبدأ مسودة{B && !B.legacy ? ' منسوخة من المعتمد' : ''}.</div>}
     </div>
     {ed && <div className="card" data-budv-editor>

@@ -5368,7 +5368,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.190';
+const APP_VER = 'v56.191';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11393,6 +11393,39 @@ function budMonthFlexMap(org, ops, A, B, year, month, bf) {
   const M = budMonthMap(B, month, bf); if (!budFlexOn(org)) return M;
   Object.entries(budFlexLines(org, ops, A, year, [Number(month)], bf)).forEach(([c, o]) => { M[c] = budR2((M[c] || 0) + o.flex); }); return M;
 }
+/* v56.191 — الموازنات الدفعة ج (BU-03؛ قرار المالك 2026-12-11: استيراد وتصدير Excel وحده): قالب لكل سطور المسودة
+   [الحساب، اسم الحساب، الفرع، النوع (مبلغ | نسبة)، 12 شهرًا]. الاستيراد يستبدل سطور المسودة كلها بعد التحقق، ولا يُقبل أي خطأ (الملف كله أو لا شيء).
+   «نسبة» لحساب مصروف فقط وبمفتاح الموازنة المرنة، ولا تتجاوز 100. معطّل افتراضيًا (org.budXl.on) ويتطلب الموازنات بالإصدارات. */
+const budXlOn = (org) => !!(org && org.budXl && org.budXl.on) && budVOn(org);
+const BUD_XL_HEAD = ['الحساب', 'اسم الحساب', 'الفرع', 'النوع', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function budXlRows(org, A, B) {
+  const acc = {}; ((A && A.accounts) || []).forEach(a => { acc[a.code] = a; });
+  const brN = (id) => id ? (((org && org.branches) || []).find(b => b.id === id) || {}).name || id : '';
+  const G = {}; ((B && B.lines) || []).forEach(l => { const t = budIsPct(l) ? 'نسبة' : 'مبلغ'; const k = l.code + '|' + (l.branchId || '') + '|' + t;
+    const g = G[k] || (G[k] = { code: String(l.code), br: l.branchId || '', t, m: Array(12).fill('') }); g.m[Number(l.month) - 1] = budIsPct(l) ? Number(l.pct) : Number(l.amount); });
+  const rows = Object.values(G).sort((a, b) => (a.br + a.code < b.br + b.code ? -1 : 1)).map(g => [g.code, (acc[g.code] || {}).name || '', brN(g.br), g.t, ...g.m]);
+  return [BUD_XL_HEAD, ...rows];
+}
+function budXlParse(org, A, grid, flexOn) {
+  const acc = {}; ((A && A.accounts) || []).forEach(a => { acc[a.code] = a; });
+  const brs = (org && org.branches) || []; const errs = [], lines = [], seen = new Set();
+  const num = (v) => { const t = normDigits(String(v == null ? '' : v)).replace(/[,\s٬]/g, '').trim(); if (!t) return 0; const n = Number(t); return Number.isFinite(n) ? n : NaN; };
+  (grid || []).slice(1).forEach((r, i) => { const rn = i + 2; if (!r || !r.some(c => String(c == null ? '' : c).trim())) return;
+    const code = normDigits(String(r[0] == null ? '' : r[0])).trim(); const a = acc[code];
+    if (!a || !(a.kind === 'rev' || a.kind === 'exp') || BUD_EXCL.includes(code)) { errs.push('السطر ' + rn + ': الحساب «' + code + '» ليس حساب إيراد أو مصروف في الدليل'); return; }
+    const bt = String(r[2] == null ? '' : r[2]).trim(); let br = '';
+    if (bt && !/^المركز الرئيسي$/.test(bt)) { const b = brs.find(x => x.id === bt || String(x.name || '').trim() === bt); if (!b) { errs.push('السطر ' + rn + ': الفرع «' + bt + '» غير موجود'); return; } br = b.id; }
+    const tt = String(r[3] == null ? '' : r[3]).trim(); const isP = tt === 'نسبة';
+    if (tt && !isP && tt !== 'مبلغ') { errs.push('السطر ' + rn + ': النوع «' + tt + '» — اكتب «مبلغ» أو «نسبة»'); return; }
+    if (isP && (a.kind !== 'exp' || !flexOn)) { errs.push('السطر ' + rn + ': «نسبة» لحساب مصروف فقط وبمفتاح الموازنة المرنة'); return; }
+    const k = code + '|' + br + '|' + (isP ? 'p' : 'a'); if (seen.has(k)) { errs.push('السطر ' + rn + ': مكرر للحساب والفرع والنوع نفسها'); return; } seen.add(k);
+    for (let m = 1; m <= 12; m++) { const v = num(r[3 + m]);
+      if (Number.isNaN(v) || v < 0) { errs.push('السطر ' + rn + ' (' + BUD_XL_HEAD[3 + m] + '): قيمة غير صحيحة'); continue; }
+      if (isP && v > 100) { errs.push('السطر ' + rn + ' (' + BUD_XL_HEAD[3 + m] + '): النسبة تتجاوز 100'); continue; }
+      if (v > 0) lines.push({ code, month: m, ...(br ? { branchId: br } : {}), ...(isP ? { pct: budR2(v) } : { amount: budR2(v) }) }); } });
+  if (!errs.length && !lines.length) errs.push('الملف بلا مبالغ');
+  return { lines: errs.length ? [] : lines, errs };
+}
 /* v56.188 — الموازنات الدفعة أ (BU-01، BU-02؛ تحليل 2026-12-11): المقارنة لشهر أو تراكميًا من أول السنة أو للسنة كاملة،
    مع نسبة الانحراف والموازنة السنوية والمتبقي منها (الموازنة السنوية − الفعلي من يناير حتى الشهر المختار)، ومجاميع قائمة الدخل
    (الإيرادات، تكلفة المبيعات، مجمل الربح، المصروفات التشغيلية، صافي الربح). عرض فقط بلا قيود. معطّل افتراضيًا (org.budPlus.on) ويتطلب الموازنات بالإصدارات. */
@@ -11517,7 +11550,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
