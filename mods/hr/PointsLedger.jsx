@@ -67,8 +67,8 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
     const pts = Number(entF.points);
     if (!emp || !pts || !entF.reason) return say('اختر الموظف وأدخل عدد النقاط (موجب أو سالب) والسبب', 'no');
     const rec = { id: uid('pt'), branchId: branch.id, employeeId: emp.id, employeeName: emp.name, date: entF.date || attToday(), points: pts, reason: entF.reason, source: 'manual', createdBy: me.id, createdByName: me.name, createdAt: nowISO() };
-    await commit(d => ({ ...d, pointsEntries: [rec, ...(d.pointsEntries || [])] }),
-      { actionType: 'create', targetType: 'points_entry', targetId: rec.id, branchName: branch.name, title: pts > 0 ? 'إضافة نقاط لموظف' : 'خصم نقاط من موظف', details: emp.name + ': ' + (pts > 0 ? '+' : '') + pts + ' — ' + rec.reason });
+    if (await commit(d => ({ ...d, pointsEntries: [rec, ...(d.pointsEntries || [])] }),
+      { actionType: 'create', targetType: 'points_entry', targetId: rec.id, branchName: branch.name, title: pts > 0 ? 'إضافة نقاط لموظف' : 'خصم نقاط من موظف', details: emp.name + ': ' + (pts > 0 ? '+' : '') + pts + ' — ' + rec.reason }) === false) return;
     say('سُجِّلت الحركة ✓'); setEntF({ empId: '', points: '', reason: '', date: attToday() });
   };
   const heldOf = hrDelHeldFn(org, ops, hrCentralOf(org));   // v56.83: مخزّن بالشهر لصفوف الجدول
@@ -87,8 +87,8 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
   const [rulesF, setRulesF] = useState(rules);
   const saveRules = async () => {
     const rec = { enabled: !!rulesF.enabled, onTime: Number(rulesF.onTime) || 0, late: Number(rulesF.late) || 0, absent: Number(rulesF.absent) || 0, taskDone: Number(rulesF.taskDone) || 0 };
-    await commitOrg(d => ({ ...d, pointsRules: rec }),
-      { actionType: 'update', targetType: 'points_rules', targetId: 'pointsRules', title: 'تعديل قواعد النقاط التلقائية', details: (rec.enabled ? 'مفعَّلة' : 'مُعطَّلة') + ' — حضور ' + rec.onTime + ' / تأخير ' + rec.late + ' / غياب ' + rec.absent + ' / مهمة ' + rec.taskDone });
+    if (await commitOrg(d => ({ ...d, pointsRules: rec }),
+      { actionType: 'update', targetType: 'points_rules', targetId: 'pointsRules', title: 'تعديل قواعد النقاط التلقائية', details: (rec.enabled ? 'مفعَّلة' : 'مُعطَّلة') + ' — حضور ' + rec.onTime + ' / تأخير ' + rec.late + ' / غياب ' + rec.absent + ' / مهمة ' + rec.taskDone }) === false) return;
     say('حُفظت قواعد النقاط ✓');
   };
 

@@ -28,6 +28,12 @@ import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.
 import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
+import { eosbNote, EOSB_NOTE_DEF } from './eosb-note.js';   // v56.171 حزمة الإيضاحات
+import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
+import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
+import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';
+import { jeStamp, docStamp, docNoOn, docNoPer, docNoNext } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
+import { appAccCode } from './delivery-core.js';   // v56.120 أكواد ذمم التطبيقات الثابتة (اختياري)
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
 import { shellOn, shellHub, shellApp } from './ui-shell.js';   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
 import { GripVertical } from 'lucide-react';
@@ -731,10 +737,44 @@ const lockedThru = (org) => ((org || {}).periodLocks || {}).lockedThrough || '';
 /** v56.0 (ACC-V56-001): تواريخ إقفال السنوات المالية مرتبة (السابقة في history + الحالية closeDate) */
 const yearEndDates = (ye) => [...new Set([...(((ye || {}).history) || []), (ye || {}).closeDate].filter(d => /^\d{4}-\d{2}-\d{2}/.test(String(d || ''))).map(d => String(d).slice(0, 10)))].sort();
 /** v56.0: حفظ تاريخ إقفال جديد — تاريخ لاحق يحفظ السابق في السجل (لا يُمحى قيده)، وتاريخ أسبق يصحّح ويحذف ما بعده */
-function yearEndNext(prev, enabled, cd) {
-  const p = prev || {}, hist = yearEndDates({ history: p.history, closeDate: p.enabled ? p.closeDate : '' }).filter(d => d < cd);
-  return { enabled: !!enabled, closeDate: cd, ...(hist.length ? { history: hist } : {}) };
+function yearEndNext(prev, enabled, cd, auto, extra) {
+  const p = prev || {}, hist = yearEndDates({ history: [...(p.history || []), ...(extra || [])], closeDate: p.enabled ? p.closeDate : '' }).filter(d => d < cd);
+  return { enabled: !!enabled, closeDate: cd, ...(hist.length ? { history: hist } : {}), ...(auto ? { auto: true } : {}) };
 }
+/** v56.183 (YE-AUTO، معطّل افتراضيًا بـ org.yearEnd.auto): إقفال تلقائي (مؤقت) لكل سنة مالية تنتهي بعد آخر تاريخ إقفال محفوظ.
+ *  نهاية السنة بنفس شهر ويوم closeDate (آخر فبراير يتبع السنة الكبيسة). تظهر السنة مُقفلة مؤقتًا متى بدأت السنة التالية فعلًا:
+ *  قيد بتاريخ بعد نهايتها لا يتجاوز «اليوم» (asOf)، والتواريخ التالفة أو المستقبلية لا تُحتسب، والحلقة لا تتجاوز سنة اليوم.
+ *  ولا يتولد أبدًا قيد مؤقت داخل شهر مقفل (lockedThrough): فلا تتغير بصمة شهر مقفل بمرور الزمن ولا بقيد في السنة التالية.
+ *  الإقفال المؤقت يتعدل مع أي تسوية، ولا يصير دائمًا إلا باعتماد صريح يحفظه في history؛ ولا يُقفل شهر نهاية سنة منتهية قبل اعتمادها. */
+const YE_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const yeEndOf = (y, md) => { if (md === '02-28' || md === '02-29') { const lp = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; return y + '-02-' + (lp ? '29' : '28'); } return y + '-' + md; };
+const yeNow = (asOf) => YE_DATE.test(String(asOf || '')) ? String(asOf) : today();
+function yearEndAutoDates(ye, entryDates, asOf, lockedThrough) {
+  const base = yearEndDates(ye); if (!ye || !ye.enabled || !ye.auto || !base.length) return base;
+  const now = yeNow(asOf), lt = String(lockedThrough || ''), last = base[base.length - 1], md = last.slice(5, 10);
+  let maxD = ''; (entryDates || []).forEach(d => { const x = String(d || ''); if (YE_DATE.test(x) && x <= now && x > maxD) maxD = x; });
+  const out = base.slice(), lastY = Number(last.slice(0, 4)), nowY = Number(now.slice(0, 4));
+  for (let y = lastY + 1; y <= nowY; y++) { const end = yeEndOf(y, md); if (end <= last) continue; if (lt && end.slice(0, 7) <= lt) break; if (maxD > end) out.push(end); else break; }
+  return out;
+}
+/** v56.183: سنوات مالية انتهت بعد آخر تاريخ إقفال محفوظ ولم تُعتمد — تُعرض للاعتماد، ويمنع وجودها قفل شهر نهايتها */
+function yearEndDue(org, asOf) {
+  const ye = (org || {}).yearEnd || {}, base = yearEndDates(ye); if (!ye.enabled || !ye.auto || !base.length) return [];
+  const now = yeNow(asOf), last = base[base.length - 1], md = last.slice(5, 10), out = [];
+  for (let y = Number(last.slice(0, 4)) + 1; y <= Number(now.slice(0, 4)); y++) { const end = yeEndOf(y, md); if (end <= last) continue; if (end < now) out.push(end); else break; }
+  return out;
+}
+/** v56.183: سنوات أُقفلت تلقائيًا (مؤقتًا) ولم تُعتمد بعد — من قيود الإقفال المشتقة */
+const yearEndPending = (org, A) => { const ye = (org || {}).yearEnd || {}; if (!ye.enabled || !ye.auto) return []; const pin = new Set(yearEndDates(ye)); return [...new Set(((A || {}).entries || []).filter(e => e.closing && !pin.has(e.date)).map(e => e.date))].sort(); };
+/** v56.183: لا يُقفل شهر نهاية سنة منتهية قبل اعتماد إقفالها — فيبقى الاعتماد حدثًا بشريًا مسجّلًا */
+const yeLockBlock = (org, m, asOf) => {
+  const p = yearEndDue(org, asOf).filter(d => d.slice(0, 7) <= m); if (p.length) return 'اعتمد إقفال السنة المنتهية في ' + p.join('، ') + ' أولًا من «إقفال السنة المالية»';
+  // ولا يُقفل شهر نهاية سنة لم تنتهِ بعد (وإلا احتاج اعتمادها فتح الشهر لاحقًا)
+  const ye = (org || {}).yearEnd || {}, base = yearEndDates(ye); if (!ye.enabled || !ye.auto || !base.length) return '';
+  const now = yeNow(asOf), last = base[base.length - 1], md = last.slice(5, 10);
+  for (let y = Number(last.slice(0, 4)) + 1; y <= Number(String(m).slice(0, 4)) + 1; y++) { const end = yeEndOf(y, md); if (end <= last || end < now) continue; if (end.slice(0, 7) <= m) return 'السنة المالية تنتهي في ' + end + ' — لا يُقفل شهر نهايتها قبل انتهائها واعتماد إقفالها'; break; }
+  return '';
+};
 const periodLocked = (org, dateStr) => {
   const lt = lockedThru(org);
   return !!lt && !!(dateStr || '') && (dateStr || '').slice(0, 7) <= lt;
@@ -742,21 +782,65 @@ const periodLocked = (org, dateStr) => {
 /* v29.5 — حارس مركزي للإقفال: بصمة قيود الأشهر المقفلة قبل الحفظ وبعده. أي اختلاف (من أي شاشة أو إعداد:
    تعديل إغلاق، ربط بنك فرع، تغيير تصنيف، قيد يدوي…) يُرفض — كما في أي نظام محاسبي. الحد = الأدنى بين القفل قبل وبعد،
    فإجراء الفتح الموثّق نفسه (الذي يخفّض القفل) لا يُمنع. */
-function lockedLedgerSig(org, ops, lt) {
+/** جزءا البصمة: [القيود، تبويب الحسابات] — ليُعرف سبب الرفض (قيد تغيّر أم تبويب حساب) */
+function lockedLedgerParts(org, ops, lt) {
   try {
-    return buildAccounting(org || {}, ops || {}).entries
-      .filter(e => e.date && String(e.date).slice(0, 7) <= lt)
-      .map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
+    const A = buildAccounting(org || {}, ops || {});
+    const es = A.entries.filter(e => e.date && String(e.date).slice(0, 7) <= lt);
+    /* إصلاح الفحص A-3: القيود وحدها لا تكفي — نوع الحساب (أصل/خصم/ملكية/إيراد/مصروف) وموضع المصروف في قائمة الدخل
+       (تكلفة مبيعات أم تشغيل: isCogsAcc) يحددان قوائم الشهر المقفل. تُضاف للبصمة للحسابات التي لها حركة حتى الشهر المقفل فقط،
+       وبالموضع «الفعلي» لا بالحقل الخام: تصنيف حساب بما هو عليه أصلًا لا يُعدّ تغييرًا. البصمة لا تُخزَّن — طرفا المقارنة
+       يُحسبان بالصيغة نفسها في الحفظ نفسه، فلا يُعدّ شهر مقفل «متغيّرًا» بالترقية.
+       وعلامة «نقد وما في حكمه» الفعلية (a.cash كما تقرؤها قائمة التدفقات النقدية: الخزائن والبنوك وبنك الفرع المربوط والحساب
+       المخصّص الموسوم) بالمبدأ نفسه: تغييرها لحساب له حركة مقفلة يبدّل قائمة التدفقات للشهر المقفل. */
+    const ix = {}; A.accounts.forEach(a => { ix[a.code] = a; });
+    const used = new Set(); es.forEach(e => e.lines.forEach(l => used.add(String(l.code))));
+    const accSig = [...used].sort().map(c => { const a = ix[c]; return '#' + c + '=' + (a ? a.kind + (a.kind === 'exp' ? (isCogsAcc(a) ? '/cogs' : '/opex') : '') + (a.cash ? '/cash' : '') + (acctNc(a) ? '/nc' : '') + (acctOther(a) ? '/oth' : '') + (acctLoan(a) ? '/loan' : '') : '?'); });
+    const sig = es.map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
       .sort().join('\n');
+    return [sig, accSig.join('\n')];
   } catch (e) { console.warn('lockedLedgerSig', e); return null; }
 }
-function lockedLedgerChanged(orgA, opsA, orgB, opsB) {
+function lockedLedgerSig(org, ops, lt) { const p = lockedLedgerParts(org, ops, lt); return p && (p[1] ? p[0] + '\n' + p[1] : p[0]); }
+/** سبب الرفض: 'entries' قيد في شهر مقفل تغيّر · 'accounts' القيود كما هي وتبويب حساب له حركة مقفلة تغيّر (نوع/موضع/نقد) · '' لا تغيير */
+function lockedLedgerWhy(orgA, opsA, orgB, opsB) {
   const a = lockedThru(orgA), b = lockedThru(orgB);
-  if (!a || !b) return false;
+  if (!a || !b) return '';
   const lt = a < b ? a : b;
-  const x = lockedLedgerSig(orgA, opsA, lt), y = lockedLedgerSig(orgB, opsB, lt);
-  return x !== null && y !== null && x !== y;
+  const x = lockedLedgerParts(orgA, opsA, lt), y = lockedLedgerParts(orgB, opsB, lt);
+  if (x === null || y === null) return '';
+  return x[0] !== y[0] ? 'entries' : x[1] !== y[1] ? 'accounts' : '';
 }
+const LOCK_ACC_MSG = 'لم يُحفظ: هذا التعديل يغيّر تبويب حساب له حركة في شهر مقفل محاسبيًا 🔒 — افتح الشهر أولًا من المحاسبة ← الإقفال';
+export { lockedLedgerWhy, LOCK_ACC_MSG };
+function lockedLedgerChanged(orgA, opsA, orgB, opsB) { return !!lockedLedgerWhy(orgA, opsA, orgB, opsB); }
+/* حفظ حساب مخصّص في الدليل (إضافة أو تعديل): التعديل يُبقي حقول الحساب القائمة كما هي (cash، mizanBatch…) —
+   كان يُكتب { code, name, kind } وحدها فتسقط علامة «نقد» بصمت عند تعديل اسم حساب مستورد من ميزان. */
+const coaUpsert = (list, origCode, acc) => {
+  const L = list || [], old = origCode ? L.find(x => x && String(x.code) === String(origCode)) : null;
+  return [...L.filter(x => x.code !== origCode), { ...(old || {}), code: acc.code, name: acc.name, kind: acc.kind || 'exp' }];
+};
+export { coaUpsert };
+/* v56.135 (COA-05): مواضع استعمال رمز حساب في الإعدادات والقيود المعلّقة والدورية — حساب بلا حركة قد يكون مربوطًا، وحذفه يترك رمزًا غير معرّف.
+   يُطابق الحقول المحاسبية وحدها (…Acc، accCode، fund، سطور مدين/دائن، الموازنة، توجيه أوامر الصرف)، فرمز صنف مطابق لا يُحسب. */
+const ACCT_REF_AR = { journalManual: 'قيود يدوية', jeRecurring: 'قيود دورية', budget: 'الموازنة', budgetV: 'الموازنة', dsRoute: 'توجيه أوامر الصرف', branches: 'الفروع', branchAccounts: 'ربط حسابات الفروع', warehouses: 'المستودعات', ecl: 'مخصص الخسائر الائتمانية', impair: 'هبوط الأصول', rcm: 'الاحتساب العكسي', cashVouchers: 'السندات', disbursements: 'أوامر الصرف', invoices: 'فواتير الموردين', stmtRules: 'قواعد كشف البنك', stmtRulesV: 'قواعد كشف البنك', prepaids: 'المصروفات المقدمة' };
+function acctRefs(org, ops, code) {
+  const want = String(code), out = new Set(), eq = (v) => (typeof v === 'string' || typeof v === 'number') && String(v) === want;
+  const dead = (o) => ['rejected', 'void', 'cancelled'].includes(o.status);
+  const walk = (o, top, path, depth) => {
+    if (!o || typeof o !== 'object' || depth > 8) return;
+    if (Array.isArray(o)) { o.forEach(x => (eq(x) && /acc/i.test(path) ? out.add(top) : walk(x, top, path, depth + 1))); return; }
+    if (dead(o)) return;
+    Object.entries(o).forEach(([k, v]) => {
+      if (eq(v)) { if (/^(acc|accCode|fund|toFund|liability)$|Acc$/.test(k) || (k === 'code' && ('debit' in o || 'credit' in o || /^budget/.test(top))) || /^(dsRoute|branchAccounts)$/.test(top)) out.add(top); }
+      else walk(v, top, k, depth + 1);
+      if (k === want && /^budget/.test(top)) out.add(top);
+    });
+  };
+  [org, ops].forEach(src => Object.entries(src || {}).forEach(([top, v]) => { if (!['customAccounts', 'accCls', 'posOrders'].includes(top)) walk(v, top, top, 0); }));
+  return [...new Set([...out].map(t => ACCT_REF_AR[t] || t))];
+}
+export { acctRefs };
 // v34.16: نفاد حصة Firestore اليومية (الخطة المجانية): تتجدد منتصف الليل بتوقيت المحيط الهادئ (11:00 صباحًا بتوقيت السعودية شتاءً)
 const QUOTA_MSG = () => { const u = cloud.quotaUntil(); return 'لم يُحفظ: نفدت حصة الكتابة في قاعدة البيانات (Firestore) لهذا اليوم — البيانات محفوظة على الجهاز. تتجدد الحصة الساعة 11:00 صباحًا بتوقيت السعودية (أو بترقية مشروع Firebase إلى خطة Blaze)' + (u ? '؛ إعادة المحاولة تلقائيًا بعد ' + new Date(u).toTimeString().slice(0, 5) : ''); };
 const LOCK_MSG = (d) => 'شهر ' + (d || '').slice(0, 7) + ' مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال';
@@ -815,7 +899,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['invWd', 'apDrafts', 'reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -947,6 +1031,8 @@ function dirOf(org) {
     posCfg: org.posCfg || {}, posPromos: org.posPromos || [], loyaltyCfg: org.loyaltyCfg || {}, mkt: { loy: ((org.mkt || {}).loy) || {}, seg: ((org.mkt || {}).seg) || {}, approveDiscPct: (org.mkt || {}).approveDiscPct },   // v48.1 إعداد الولاء المتقدم وقواعد الشرائح (بلا أسرار)
     taxCfg: { enabled: !!(org.taxCfg || {}).enabled, rate: (org.taxCfg || {}).rate || 15 },
     branches: (org.branches || []).map(b => ({ id: b.id, name: b.name, defaultFloat: b.defaultFloat || 0, isActive: b.isActive !== false, logoUrl: b.logoUrl || '', brandColor: tbHex(b.brandColor), city: b.city || '', bankName: b.bankName || '', bankAcc: b.bankAcc || '', geofence: b.geofence || null })),   // v24.0: الجيوفنس لازم لكشك الحضور على جهاز الفرع
+    ...((org.kpiAuto || {}).on ? { kpiAuto: { on: true } } : {}),   // اقتراح مؤشرات الأداء (معطّل افتراضيًا)
+    ...((org.qrTasks || {}).on ? { qrTasks: { on: true } } : {}),   // شكوى العميل ← مهمة (معطّل افتراضيًا): مدير الفرع يقرأ المفتاح من هنا
     expenseCats: org.expenseCats || [],
     purchaseCfg: { inspect: !!(org.purchaseCfg || {}).inspect },   // v44.3: استلام الفرع لأوامر الشراء يتبع مسار الفحص إن فُعّل
     deliveryApps: org.deliveryApps || [],
@@ -1119,12 +1205,19 @@ function parseMt940(text) {
 // order = 'mdy' ⇒ شهر/يوم/سنة (يحدده stDateScan من كل سطور الملف)؛ الافتراضي يوم/شهر/سنة كما كان
 const stDateOk = (y, m, d) => y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
 const stDateYmd = (y, m, d) => stDateOk(+y, +m, +d) ? y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0') : '';
+/* v56.126 — اسم الشهر الميلادي (إنجليزي مختصر/كامل أو عربي) في «يوم شهر سنة» أو «يوم-شهر-سنة». السنة بأربع خانات فقط (لا سنة بخانتين: ترتيبها غامض). */
+const ST_MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
+  'يناير': 1, 'فبراير': 2, 'مارس': 3, 'ابريل': 4, 'أبريل': 4, 'مايو': 5, 'يونيو': 6, 'يونيه': 6, 'يوليو': 7, 'يوليه': 7, 'اغسطس': 8, 'أغسطس': 8, 'سبتمبر': 9, 'اكتوبر': 10, 'أكتوبر': 10, 'نوفمبر': 11, 'ديسمبر': 12 };
+const stMonthName = (s) => { const m = String(s).match(/^(\d{1,2})[\s\-\/.]+([A-Za-z\u0621-\u064A]+)\.?[\s\-\/.,]+(\d{4})(?!\d)/); if (!m) return null;
+  const k = m[2].toLowerCase(); const mo = ST_MON[k] || ST_MON[k.slice(0, 3)]; return mo ? { d: +m[1], m: mo, y: +m[3] } : null; };
 const stDate = (v, order) => {
   if (v == null) return '';
-  const s = String(v).trim().replace(/[٠-٩]/g, ch => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch)));
-  let m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  const s = String(v).trim().replace(/[٠-٩]/g, ch => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch))).replace(/^\d{1,2}:\d{2}(?::\d{2})?\s+(?=\d)/, '');   // v56.126: وقت قبل التاريخ يُهمَل
+  let m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);   // v56.126: النقطة فاصلًا
   if (m) return stDateYmd(m[1], m[2], m[3]);
-  m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+  m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+  if (!m) { const mn = stMonthName(s); if (mn) return stDateYmd(mn.y, mn.m, mn.d); }   // v56.126: 01-Jan-2026 · 1 يناير 2026
+
   if (m) return order === 'mdy' ? stDateYmd(m[3], m[1], m[2]) : stDateYmd(m[3], m[2], m[1]);
   const n = parseFloat(s);
   if (isFinite(n) && n > 25569 && n < 80000) {   // تاريخ إكسل تسلسلي
@@ -1261,18 +1354,29 @@ const detectStmtMap = (grid) => {
     credit: ['دائن', 'إيداع', 'ايداع', 'وارد', 'credit', 'deposit'],
     debit: ['مدين', 'خصم', 'سحب', 'المسحوبات', 'صادر', 'debit', 'withdraw', 'withdrawal'],
     amount: ['مبلغ', 'المبلغ', 'قيمة', 'amount'],
-    desc: ['وصف', 'بيان', 'البيان', 'تفاصيل', 'description', 'details', 'narration', 'narrative']
+    desc: ['وصف', 'بيان', 'البيان', 'تفاصيل', 'description', 'details', 'narration', 'narrative', 'particulars', 'remarks']
   };
+  const AMB = { credit: ['مقبوضات', 'receipts'], debit: ['مدفوعات', 'payments'] };   // v56.133: اتجاهها غامض بين منظور البنك والعميل ⇒ تُعرَّف مع علامة ambig ويطلب التأكيد
+  kw.debit.push('سحوبات');   // مرادف واضح الاتجاه. (Dr/Cr بالتطابق التام أدناه؛ مقبوضات/مدفوعات بعلامة ambig أعلاه)
   // v56.61 (BANK-H-06): مطابقة بالكلمة بعد التطبيع لا بجزء من النص — «Last Updated» ليس تاريخًا، و«Narrative» بيان.
   // التطبيع: حروف صغيرة، بلا تشكيل ولا تطويل، توحيد الألف والياء والتاء المربوطة، ونزع «ال/بال/وال/لل» والجمع («ات» و«s»)
   const hit = (cell, list) => { const ws = stHdrWords(cell); return list.some(k => { const kw = stHdrWords(k); return kw.length && ws.some((w, i) => kw.every((x, j) => ws[i + j] === x)); }); };
-  for (let r = 0; r < Math.min(grid.length, 12); r++) {
+  for (let r = 0; r < Math.min(grid.length, 30); r++) {   // v56.126: 30 صفًا (ترويسة البنك قد تسبقها سطور تعريف)
     const row = grid[r] || [];
-    const m = { date: -1, credit: -1, debit: -1, amount: -1, desc: -1 };
+    const m = { date: -1, credit: -1, debit: -1, amount: -1, desc: -1 }; const amb = [];
     row.forEach((cell, ci) => {
-      Object.keys(kw).forEach(k => { if (m[k] < 0 && hit(cell, kw[k])) m[k] = ci; });
+      // v56.126: «تاريخ القيمة» تاريخٌ لا مبلغ
+      // (عمود الدين/الإيداع قد يكون هو عمود المبلغ نفسه كما كان — يحفظ الأرقام السالبة في عمود السحب؛ المنع للتاريخ وحده)
+      const isDate = hit(cell, kw.date);   // خلية تاريخ («تاريخ القيمة») لا تُسنَد لمبلغ/إيداع/سحب/وصف ولو طابقت كلمة «قيمة»
+      const isBal = /balance|رصيد/i.test(String(cell == null ? '' : cell));   // «الرصيد دائن»/«Balance Cr» عمود رصيد لا إيداع (مراجعة المحاسب)
+      Object.keys(kw).forEach(k => { if (m[k] < 0 && (k === 'date' || !isDate) && !(isBal && (k === 'credit' || k === 'debit' || k === 'amount')) && hit(cell, kw[k])) m[k] = ci; });
+      // v56.126 (قرار المالك 2026-12-08): ترويسة «Cr» وحدها = دائن (إيداع) و«Dr» وحدها = مدين (سحب)، كما «دائن/مدين». بالتطابق التام للخلية فقط،
+      // وأي خلية فيها balance/رصيد أو فيها Dr وCr معًا (مؤشر اتجاه) لا تُعرَّف، فلا يصير الرصيد حركة.
+      const cl = String(cell == null ? '' : cell).trim().toLowerCase().replace(/[.\s]/g, '');
+      if (!/balance|رصيد/.test(cl) && !Object.values(m).includes(ci)) { if (cl === 'cr' && m.credit < 0) m.credit = ci; else if (cl === 'dr' && m.debit < 0) m.debit = ci;
+        else if (!isDate && !isBal) { if (m.credit < 0 && hit(cell, AMB.credit)) { m.credit = ci; amb.push('credit'); } else if (m.debit < 0 && hit(cell, AMB.debit)) { m.debit = ci; amb.push('debit'); } } }
     });
-    if (m.date >= 0 && (m.credit >= 0 || m.amount >= 0)) return { ...m, start: r + 1 };
+    if (m.date >= 0 && (m.credit >= 0 || m.amount >= 0)) return { ...m, start: r + 1, ...(amb.length ? { ambig: amb } : {}) };
   }
   return null;
 };
@@ -1282,7 +1386,7 @@ const detectStmtMap = (grid) => {
    السطر الذي فيه تاريخ غير صالح أو هجري (وفيه مبلغ أو شكل تاريخ) يُرفض ويُذكر رقمه (bad) — لا يُتجاوز صامتًا. */
 const ST_DATE_BAD = 'التاريخ غير صالح أو هجري — الكشوف بالتاريخ الميلادي فقط';
 function stDateScan(grid, map) {
-  const out = { order: 'dmy', ambiguous: false, mixed: false, bad: [], dmy: 0, mdy: 0, amb: 0 };
+  const out = { order: 'dmy', ambiguous: false, mixed: false, bad: [], other: [], dmy: 0, mdy: 0, amb: 0 };
   if (!grid || !map || !(map.date >= 0)) return out;
   const norm = (v) => String(v ?? '').trim().replace(/[٠-٩]/g, ch => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch)));
   for (let r = map.start || 0; r < grid.length; r++) {
@@ -1297,8 +1401,9 @@ function stDateScan(grid, map) {
   for (let r = map.start || 0; r < grid.length; r++) {
     const g = grid[r] || []; const raw = g[map.date]; const s = norm(raw);
     if (!s || stDate(raw, out.order)) continue;
-    const looksDate = /^\d{1,4}[-\/.]\d{1,2}[-\/.]\d{1,4}/.test(s), hasAmt = amtCols.some(c => stNum(g[c]) !== 0);
-    if (looksDate || hasAmt) out.bad.push({ row: r + 1, value: String(raw ?? '').trim().slice(0, 30) });
+    const looksDate = /^\d{1,4}[-\/.]\d{1,2}[-\/.]\d{1,4}/.test(s) || !!stMonthName(s), hasAmt = amtCols.some(c => stNum(g[c]) !== 0);
+    if (looksDate) out.bad.push({ row: r + 1, value: String(raw ?? '').trim().slice(0, 30) });
+    else if (hasAmt) out.other.push({ row: r + 1, value: String(raw ?? '').trim().slice(0, 30) });   // v56.126: «الرصيد الافتتاحي/الإجمالي» ليس تاريخًا فاسدًا — يُذكر لكن بصيغة أدق
   }
   return out;
 }
@@ -1306,11 +1411,33 @@ function stDateScan(grid, map) {
 function stDateNotes(sc) {
   const out = []; if (!sc) return out;
   if (sc.bad.length) out.push({ kind: 'bad', msg: sc.bad.slice(0, 8).map(b => 'السطر ' + b.row + ' («' + b.value + '»)').join('، ') + (sc.bad.length > 8 ? ' و' + (sc.bad.length - 8) + ' سطرًا آخر' : '') + ': ' + ST_DATE_BAD + ' — لم يُقرأ ' + (sc.bad.length === 1 ? 'هذا السطر' : 'هذه السطور') + '؛ صحّحه في ملف البنك أو صدّر الكشف بالتاريخ الميلادي ثم أعد رفعه' });
+  if (sc.other && sc.other.length) out.push({ kind: 'other', msg: sc.other.slice(0, 8).map(b => 'السطر ' + b.row + ' («' + (b.value || 'بلا تاريخ') + '»)').join('، ') + (sc.other.length > 8 ? ' و' + (sc.other.length - 8) + ' سطرًا آخر' : '') + ': سطر يحمل مبلغًا بلا تاريخ مقروء (رصيد افتتاحي أو إجمالي أو سطر ختام غالبًا) — لم يُحتسب كحركة؛ تأكد أنه ليس حركة فعلية' });
   if (sc.order === 'mdy') out.push({ kind: 'order', msg: 'قُرئت تواريخ الكشف بترتيب شهر/يوم/سنة لأن فيه يومًا أكبر من 12 في الخانة الثانية (' + sc.mdy + ' سطرًا) — راجع أن الحركات في شهرها الصحيح' });
   if (sc.mixed) out.push({ kind: 'mixed', msg: 'الكشف يخلط ترتيبي يوم/شهر وشهر/يوم (' + sc.dmy + ' سطرًا بيوم/شهر و' + sc.mdy + ' بشهر/يوم) — قُرئ يوم/شهر/سنة (السائد في الكشوف السعودية) ورُفض ما يخالفه' });
   if (sc.ambiguous) out.push({ kind: 'ambiguous', msg: 'تواريخ الكشف تحتمل يوم/شهر وشهر/يوم ولا يوجد سطر يحسمها (لا يوم أكبر من 12) — قُرئت يوم/شهر/سنة (السائد في الكشوف السعودية)؛ تأكد من ترتيب التاريخ في بنكك' });
   return out;
 }
+/* v56.126 — حراسة الكشف البنكي (بعد مراجعة 2026-12-08): شهر صالح، نطاق الكشف، نوع الملف من بايتاته الأولى */
+const stMonthOk = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m || '')) && +String(m).slice(0, 4) >= 1900 && +String(m).slice(0, 4) <= 2100;
+/** نطاق حركات الكشف: {n, min, max, months:{'YYYY-MM': عدد}} — من السطور المقروءة فعلًا (تاريخ صالح ومبلغ) */
+function stRange(grid, map) {
+  const out = { n: 0, min: '', max: '', months: {} };
+  if (!grid || !map || !(map.date >= 0)) return out;
+  for (const x of stLinesOf(grid, map)) { out.n++; if (!out.min || x.date < out.min) out.min = x.date; if (!out.max || x.date > out.max) out.max = x.date; const ym = x.date.slice(0, 7); out.months[ym] = (out.months[ym] || 0) + 1; }
+  return out;
+}
+/** الشهر المختار إن كان فيه حركات، وإلا آخر شهر في الكشف، وإلا الشهر الحالي كما هو */
+function stSuggestMonth(rng, cur) { if (rng && rng.n) { if (rng.months[cur]) return cur; const ks = Object.keys(rng.months).sort(); return ks[ks.length - 1]; } return cur; }
+/** نوع الملف من أول بايتاته: pdf | zip (xlsx) | ole (xls قديم) | text — ولا يُوثَق بالامتداد */
+function stFileKind(u8) {
+  const b = u8 || [];
+  if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return 'pdf';
+  if (b[0] === 0x50 && b[1] === 0x4B && (b[2] === 0x03 || b[2] === 0x05)) return 'zip';
+  if (b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0) return 'ole';
+  return 'text';
+}
+/** نص «ثنائي»؟ (حروف استبدال أو NUL كثيرة) — يمنع عرض رموز مشوّهة كأنها سطور */
+const stBinaryText = (t) => { const s = String(t || '').slice(0, 4000); if (!s) return false; let bad = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c === 0 || c === 0xFFFD || (c < 9) ) bad++; } return bad / s.length > 0.02; };
 /* v56.61 (BANK-H-07) — منطق «مطابقة الشبكة» و«المطابقة الشاملة» ومذكرة التسوية البنكية نُقل من mods/acct/Accounting.jsx (stRun/stLines/stFull/recStmt)
    إلى دوال نقية بالسلوك نفسه حرفيًا (اختبار تطابق قديم ⇔ جديد في tests/bank-fixes-61.test.mjs). map.order اختياري (من stDateScan). */
 /** إيداعات الكشف ⇔ مبيعات الشبكة في الإغلاقات (لكل يوم، بنافذة 0–4 أيام) — نتيجة stRun كما هي */
@@ -1366,6 +1493,103 @@ function stBookAt(entries, bank, d) {
   let v = 0;
   (entries || []).forEach(e => { if (!d || (e.date || '') <= d) e.lines.forEach(l => { if (l.code === bank) v += l.debit - l.credit; }); });
   return Math.round(v * 100) / 100;
+}
+/** v56.102 (ت1، معطّل افتراضيًا org.stmtLink.on) — ربط سطر الكشف بقيده: مفتاح ثابت لكل سطر = الحساب|التاريخ|المبلغ|البيان + رقم ترتيبه بين المتطابقات
+ *  (سطران متطابقان تمامًا في الكشف لا يحجب أحدهما الآخر). يُحفظ على القيد (stmtKey) فيمنع قيدًا ثانيًا لسطر له قيد قائم أو ينتظر الاعتماد. */
+const stmtLinkOn = (org) => !!(org && org.stmtLink && org.stmtLink.on);
+function stmtKeys(lines, acc) {
+  const seen = {}, out = {};
+  (lines || []).forEach(x => { const b = [acc, x.date, (Math.round(Number(x.amount) * 100) / 100).toFixed(2), String(x.desc || '').replace(/\s+/g, ' ').trim().toLowerCase()].join('|'); seen[b] = (seen[b] || 0) + 1; out[x.i] = b + '#' + seen[b]; });
+  return out;
+}
+/** القيد اليدوي القائم لمفتاح سطر (غير المرفوض) أو null */
+const stmtLinked = (journalManual, key) => key ? ((journalManual || []).find(j => j && j.stmtKey === key && j.status !== 'rejected') || null) : null;
+/* v56.108 (ت6 من مقارنة SAP/Odoo — «نماذج المطابقة»/«قواعد معالجة الكشف»، معطّلة افتراضيًا org.stmtRulesV.on): قواعد يعرّفها المحاسب بالترتيب تقترح الحساب المقابل لسطر كشف غير مقيَّد
+   (نص يحتويه البيان + الاتجاه + الحساب). أول قاعدة مطابقة تُطبَّق؛ **تقترح ولا ترحّل**: القيد يُنشأ بضغط المستخدم ويمر بالاعتماد القائم. بلا مطابقة ⇒ الاقتراح القديم. */
+const stmtRulesOn = (org) => !!(org && org.stmtRulesV && org.stmtRulesV.on);
+const stmtRuleNorm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+function stmtRuleMatch(rules, x) {
+  const t = stmtRuleNorm(x && x.desc), a = Number(x && x.amount) || 0;
+  for (const r of (rules || [])) { if (!r || !r.acc) continue; const k = stmtRuleNorm(r.text); if (!k || !t.includes(k)) continue;
+    if (r.dir === 'in' && !(a > 0)) continue; if (r.dir === 'out' && !(a < 0)) continue; return String(r.acc); }
+  return '';
+}
+/* v56.127 — تصنيف حركات الكشف (تحت مفتاح stmtRulesV نفسه، معطّل افتراضيًا): نوع الحركة من قاعدة المحاسب (حقل «النوع» الاختياري) أو مما قُيِّد سابقًا من الكشف نفسه.
+   لا حساب يُفترض: الاقتراح من قواعدك أو من قيودك السابقة فقط. **يقترح ولا يرحّل**: التجهيز الجماعي بضغطك وتأكيدك ويمر بالاعتماد القائم (jeAutoSt). */
+/** أول قاعدة مطابقة (القاعدة نفسها لا الحساب فقط) — stmtRuleMatch يرجع حسابها كما كان */
+function stmtRuleFind(rules, x) {
+  const t = stmtRuleNorm(x && x.desc), a = Number(x && x.amount) || 0;
+  for (const r of (rules || [])) { if (!r || !r.acc) continue; const k = stmtRuleNorm(r.text); if (!k || !t.includes(k)) continue;
+    if (r.dir === 'in' && !(a > 0)) continue; if (r.dir === 'out' && !(a < 0)) continue; return r; }
+  return null;
+}
+/** مفتاح نمط البيان: حروف صغيرة، الأرقام (عربية وهندية) ⇒ #، المسافات موحَّدة — يجمع «نقاط بيع - دائنة التاجر | P1 Term 123 …» في نمط واحد */
+const stmtDescKey = (d) => String(d || '').toLowerCase().replace(/[٠-٩۰-۹]/g, ch => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch) >= 0 ? '٠١٢٣٤٥٦٧٨٩'.indexOf(ch) : '۰۱۲۳۴۵۶۷۸۹'.indexOf(ch)))
+  .replace(/\d{1,3}(?:[,٬]\d{3})+(?:[.٫]\d+)?/g, '#')   // مبالغ بفاصل آلاف (1,250.00) ضجيج لا تفتّت المجموعات
+  .replace(/\d{1,4}(?:[:\/.\-]\d{1,4}){1,2}/g, '#')   // تواريخ وأوقات (13/3 · 12:55:36) ضجيج
+  .replace(/\d{4,}/g, '#')                              // أرقام طويلة (مراجع، أجهزة، آيبان، مبالغ) ضجيج
+  .replace(/\s+/g, ' ').replace(/[\s|\-–—,.:;]+$/g, '').trim().slice(0, 90);
+/** مجموعات الأسطر غير المقيّدة بالنمط والاتجاه: [{key, dir:'in'|'out', n, total, sample, idx:[i…]}] مرتبة بالمبلغ المطلق */
+function stmtGroups(lines) {
+  const m = {};
+  (lines || []).forEach(x => { const dir = x.amount > 0 ? 'in' : 'out', k = dir + '|' + stmtDescKey(x.desc); const g = m[k] || (m[k] = { key: k, dir, n: 0, total: 0, sample: String(x.desc || '').slice(0, 80), idx: [] });
+    g.n++; g.total = Math.round((g.total + x.amount) * 100) / 100; g.idx.push(x.i); });
+  return Object.values(m).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+}
+/* v56.141 — ضوابط التجهيز الجماعي من كشف البنك (قرار المالك «حسب الترتيب» + توصية المراقب المالي). كلها **مُطفأة افتراضيًا**: بلا إعداد يبقى السلوك v56.133 حرفيًا (قرار v49.0: المالك يرحّل مباشرة).
+   org.stmtBatchCfg = { pendingAlways, maxAmount, maxCount, learnIndependent } — التعديل للمالك فقط ويُسجَّل في سجل التدقيق. */
+function stmtBatchCfg(org) {
+  const c = (org && org.stmtBatchCfg) || {}; const num = (v) => { const n = Math.round((Number(v) || 0) * 100) / 100; return n > 0 && Number.isFinite(n) ? n : 0; };
+  return { pendingAlways: c.pendingAlways === true, maxAmount: num(c.maxAmount), maxCount: Math.floor(num(c.maxCount)), learnIndependent: c.learnIndependent === true };
+}
+/** خطة دفعة: سقف العدد (لغير المالك فقط)، وهل تُجهَّز معلّقة قسرًا (دائمًا، أو لأن المجموع المطلق فوق الحد). amounts = مبالغ الأسطر المرشّحة بالترتيب. */
+function stmtBatchPlan(cfg, isOwner, cap, amounts) {
+  const capN = !isOwner && cfg.maxCount > 0 ? Math.min(cap, cfg.maxCount) : cap;
+  const take = (amounts || []).slice(0, capN);
+  const total = Math.round(take.reduce((t, a) => t + Math.abs(Number(a) || 0), 0) * 100) / 100;
+  const over = cfg.maxAmount > 0 && total > cfg.maxAmount;
+  return { n: take.length, total, capN, forcePending: cfg.pendingAlways || over, why: cfg.pendingAlways ? 'always' : over ? 'amount' : '' };
+}
+/** تقرير الدفعات من القيود التي تحمل batchId: [{batchId, from, to, n, total, acc, by, statuses, selfPosted}] — selfPosted: مرحَّلة بيد منشئها دون اعتماد مستقل */
+function stmtBatchReport(journalManual) {
+  const m = {};
+  (journalManual || []).forEach(j => { if (!j || !j.batchId || j.src !== 'bank-stmt' || !Array.isArray(j.lines)) return;
+    const b = m[j.batchId] || (m[j.batchId] = { batchId: j.batchId, from: '', to: '', n: 0, total: 0, accs: {}, by: j.by || '', statuses: {}, selfPosted: 0 });
+    b.n++; const bl = j.lines.reduce((t, l) => t + (Number(l.debit) || 0), 0); b.total = Math.round((b.total + bl) * 100) / 100;
+    const ocs = j.lines.filter(l => l.code !== (j.bank || '')).map(l => String(l.code)); const st = j.status || 'posted'; b.statuses[st] = (b.statuses[st] || 0) + 1;
+    if (j.date && (!b.from || j.date < b.from)) b.from = j.date; if (j.date && (!b.to || j.date > b.to)) b.to = j.date;
+    if (st === 'posted' && j.approvedBy && j.by && j.approvedBy === j.by) b.selfPosted++; ocs.forEach(c => { b.accs[c] = 1; }); });
+  return Object.values(m).map(b => ({ batchId: b.batchId, from: b.from, to: b.to, n: b.n, total: b.total, acc: Object.keys(b.accs).join('،'), by: b.by, statuses: Object.entries(b.statuses).map(([k, v]) => k + ' ×' + v).join('، '), selfPosted: b.selfPosted > 0 })).sort((a, b) => (b.to || '').localeCompare(a.to || ''));
+}
+/** ما قُيِّد سابقًا من كشف هذا البنك: مفتاح (اتجاه|نمط) ⇒ {acc, n} فقط إن كان كل ما قُيِّد لنمطٍ على حساب واحد (وn ≥ 2). الأرقام: لا شيء مفترض. */
+function stmtLearn(journalManual, bank, minN = 3, minDays = 2, independentOnly = false) {
+  const m = {};
+  const reversed = new Set((journalManual || []).filter(x => x && x.reverses).map(x => x.reverses));   // الأصل المعكوس لا يُتعلَّم منه
+  (journalManual || []).forEach(j => { if (!j || j.src !== 'bank-stmt' || !jeLive(j) || j.reverses || reversed.has(j.id) || j.reversedBy || !Array.isArray(j.lines)) return;   // المرحَّل غير المعكوس فقط (لا pending ولا rejected)
+    if (independentOnly && !(j.approvedBy && j.by && j.approvedBy !== j.by)) return;   // v56.141 (اختياري): لا يُتعلَّم من قيد رحّله منشئه بنفسه
+    const bl = j.lines.find(l => l.code === bank), ol = j.lines.find(l => l.code !== bank); if (!bl || !ol) return;
+    const desc = String(j.title || '').replace(/^من كشف [^:]*:\s*/, ''); if (!desc || desc === 'إيداع' || desc === 'سحب') return;
+    const k = (bl.debit > 0 ? 'in' : 'out') + '|' + stmtDescKey(desc); const e = m[k] || (m[k] = { n: 0, accs: {}, days: {} }); e.n++; e.accs[ol.code] = (e.accs[ol.code] || 0) + 1; e.days[String(j.createdAt || j.date || '').slice(0, 10)] = 1; });
+  const out = {};
+  Object.entries(m).forEach(([k, e]) => { const accs = Object.keys(e.accs); if (accs.length === 1 && e.n >= minN && Object.keys(e.days).length >= minDays) out[k] = { acc: accs[0], n: e.n }; });   // v56.133: 3 قيود على الأقل من يومي إنشاء مختلفين (لا من دفعة واحدة)
+  return out;
+}
+/** اقتراح سطر: قاعدة المحاسب أولًا (حساب + نوع)، ثم التعلّم من قيود سابقة، وإلا فارغ. src: 'rule' | 'learn' | '' */
+function stmtSuggest(x, rules, learned) {
+  const r = stmtRuleFind(rules, x); if (r) return { acc: String(r.acc), kind: String(r.kind || ''), src: 'rule' };
+  const l = (learned || {})[(x.amount > 0 ? 'in' : 'out') + '|' + stmtDescKey(x.desc)]; if (l) return { acc: String(l.acc), kind: '', src: 'learn', n: l.n };
+  return { acc: '', kind: '', src: '' };
+}
+/** تحقق من قاعدة جديدة؛ يعيد نص الخطأ أو '' */
+function stmtRuleCheck(rule, validCodes, rules) {
+  const k = stmtRuleNorm(rule && rule.text);
+  if (k.length < 2 || k.length > 60) return 'نص القاعدة من حرفين إلى 60 حرفًا';
+  if (!['in', 'out', 'any'].includes(rule.dir)) return 'اتجاه غير صالح';
+  if (!rule.acc || !(validCodes || []).map(String).includes(String(rule.acc))) return 'اختر حسابًا مقابلًا من الدليل';
+  if (rule.kind != null && String(rule.kind).length > 40) return 'نوع الحركة حتى 40 حرفًا';   // v56.127
+  if ((rules || []).length >= 50) return 'حد القواعد 50';
+  if ((rules || []).some(r => stmtRuleNorm(r.text) === k && r.dir === rule.dir)) return 'قاعدة بالنص والاتجاه نفسيهما موجودة';
+  return '';
 }
 /** المطابقة الشاملة: كل سطر في الكشف ⇔ قيود حساب البنك بالمبلغ والتاريخ (±5 أيام، الأقرب تاريخًا) — نتيجة stFull كما هي */
 function stFullMatch(entries, lines, month, bank) {
@@ -1794,7 +2018,7 @@ function countFocus(org, ops, whId) {
 
 /* v31.2 — الإجازات وفق نظام العمل السعودي
    السنوية: 21 يومًا وتصبح 30 بعد 5 سنوات خدمة (م109) — تُستحق يوميًا بالتناسب. المرضية (م117): أول 30 يومًا بأجر كامل، ثم 60 بثلاثة أرباع، ثم 30 بلا أجر خلال السنة.
-   بدون راتب: خصم كامل. الزواج 5، الوفاة 5، المولود 3، الحج حتى 15 مرة واحدة، الوضع 10 أسابيع — مدفوعة ولا تخصم من الرصيد.
+   بدون راتب: خصم كامل. الزواج 5، الوفاة 5، المولود 3، الحج حتى 15 مرة واحدة، الوضع 12 أسبوعًا (84 يومًا، v56.185) — مدفوعة ولا تخصم من الرصيد.
    الخصومات تُكتب سلفًا من نوع خصم على شهرها فتدخل المسير والقيود تلقائيًا. والأيام المعتمدة لا تُحتسب غيابًا في الحضور. */
 const LEAVE_TYPES = {
   annual: { ar: 'سنوية', paid: true, bal: true },
@@ -1804,7 +2028,7 @@ const LEAVE_TYPES = {
   death: { ar: 'وفاة قريب', paid: true, max: 5 },
   birth: { ar: 'مولود', paid: true, max: 3 },
   hajj: { ar: 'حج', paid: true, max: 15, once: true, minYears: 2 },
-  maternity: { ar: 'وضع (أمومة)', paid: true, max: 70 },
+  maternity: { ar: 'وضع (أمومة)', paid: true, max: 84 },   // v56.185: 12 أسبوعًا — نظام العمل المعدّل النافذ من 19-2-2025 (كانت 70 يومًا)
   exam: { ar: 'امتحان', paid: false }
 };
 const lvDays = (from, to) => { const a = Date.parse(from + 'T12:00:00'), b = Date.parse(to + 'T12:00:00'); return (isNaN(a) || isNaN(b) || b < a) ? 0 : Math.round((b - a) / 86400000) + 1; };
@@ -1954,7 +2178,7 @@ function lvAccrualLines(org, ops, D) {
 const eosWageOf = (e) => Math.round(((Number(e.baseSalary) || 0) + (Number(e.housingAllowance) || 0) + (Number(e.transportAllowance) || 0) + (Number(e.otherAllowance) || 0)) * 100) / 100;
 const eosYears = (hire, end) => { if (!hire || !end) return 0; const h = Date.parse(hire + 'T00:00:00'), t = Date.parse(end + 'T00:00:00'); if (isNaN(h) || isNaN(t) || t < h) return 0; return (t - h) / (365.25 * 86400000); };
 const eosFullAmt = (wage, years) => years <= 5 ? wage * 0.5 * years : wage * (2.5 + (years - 5));
-const eosEntitledAmt = (wage, years, reason) => { const full = eosFullAmt(wage, years); if (reason === 'termination') return full; if (years < 2) return 0; if (years < 5) return full / 3; if (years < 10) return full * 2 / 3; return full; };
+const eosEntitledAmt = (wage, years, reason) => { const full = eosFullAmt(wage, years); if (reason === 'termination') return full; if (years < 2) return 0; if (years <= 5) return full / 3; if (years < 10) return full * 2 / 3; return full; };   // v56.154: المادة 85 «لا تزيد على خمس» ⇒ خمس سنوات بالضبط = الثلث (رأي المجلس)
 const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return isoD(new Date(y, mo, 0)); };
 // المخصص المطلوب للموظف في تاريخ D — الخدمة تتوقف عند تاريخ انتهائها
 // v56.81: ctx = { cfg: eosbCfg(org), ops } — المحرك المصحَّح (eosb-core.js) فقط إن فعّلت المنشأة org.eosCfg.prov81 (مطفأ افتراضيًا)؛
@@ -2265,15 +2489,18 @@ function buildPartners(org, ops) {
 }
 
 // v10.7/v10.8 — أعمار ذمّة مورد: الأعباء (دائن فقط) تُطبَّق عليها السدادات (مدين فقط) بالأقدم أولًا، والمتبقّي يُصنَّف بعُمره
-function supplierAging(p, todayStr) {
+/* v56.105 (ت3 من مقارنة SAP/Odoo، معطّل افتراضيًا org.apAgeDue.on): مع byDue يُحسب عمر الفاتورة من تاريخ استحقاقها (القديمة بلا استحقاق تُقرأ بتاريخها) — كأعمار العملاء.
+   توزيع السداد يبقى بالأقدم أولًا بتاريخ الفاتورة كما هو (لم يُقرَّر بعد التخصيص على فواتير محددة). مجموع الأعمار = رصيد المورد في الحالتين. */
+const apDueOn = (org) => !!(org && org.apAgeDue && org.apAgeDue.on);
+function supplierAging(p, todayStr, byDue) {
   const upto = (t) => !todayStr || !t.date || t.date <= todayStr; // v15.5: أعمار كما في تاريخ — تُستثنى الحركات بعده
-  const charges = (p.txns || []).filter(t => upto(t) && (t.credit || 0) > 0 && !((t.debit || 0) > 0)).map(t => ({ date: t.date, open: t.credit }));
+  const charges = (p.txns || []).filter(t => upto(t) && (t.credit || 0) > 0 && !((t.debit || 0) > 0)).map(t => ({ date: t.date, age: byDue && t.due ? t.due : t.date, open: t.credit }));
   charges.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   let pay = (p.txns || []).reduce((s, t) => s + ((upto(t) && (t.debit || 0) > 0 && !((t.credit || 0) > 0)) ? t.debit : 0), 0);
   for (const ch of charges) { if (pay <= 0.004) break; const ap = Math.min(pay, ch.open); ch.open -= ap; pay -= ap; }
   const dd = (a, b) => { const x = Date.parse(a), y = Date.parse(b); return (isNaN(x) || isNaN(y)) ? 0 : Math.max(0, Math.floor((y - x) / 86400000)); };
   const bk = { b0: 0, b30: 0, b60: 0, b90: 0 };
-  charges.forEach(ch => { if (ch.open <= 0.004) return; const d = dd(ch.date, todayStr); if (d <= 30) bk.b0 += ch.open; else if (d <= 60) bk.b30 += ch.open; else if (d <= 90) bk.b60 += ch.open; else bk.b90 += ch.open; });
+  charges.forEach(ch => { if (ch.open <= 0.004) return; const d = dd(ch.age || ch.date, todayStr); if (d <= 30) bk.b0 += ch.open; else if (d <= 60) bk.b30 += ch.open; else if (d <= 90) bk.b60 += ch.open; else bk.b90 += ch.open; });
   const r = (n) => Math.round(n * 100) / 100;
   return { b0: r(bk.b0), b30: r(bk.b30), b60: r(bk.b60), b90: r(bk.b90), total: r(bk.b0 + bk.b30 + bk.b60 + bk.b90), credit: r(pay) };
 }
@@ -2821,7 +3048,8 @@ function gosiRatesFor(e, gcfg, ym) {
   const pick = (k) => Number(gcfg[k] != null ? gcfg[k] : GOSI_DEF[k]) || 0;
   if (e.nationality === 'nonSaudi') return { emp: pick('nonSaudiEmp'), er: pick('nonSaudiEr'), base: Math.min(base0, cap), cat: 'غير سعودي' };
   if (e.nationality === 'saudi') {
-    const isNew = (e.hireDate || '') >= (gcfg.newFrom || GOSI_DEF.newFrom);
+    // v56.185: نظام التأمينات المسجّل على بطاقة الموظف (قديم/جديد من منصة التأمينات) يتقدّم؛ دونه يبقى الحكم بتاريخ التعيين كما كان (gosiSysAssumed للتنبيه)
+    const isNew = e.gosiSystem === 'new' ? true : e.gosiSystem === 'old' ? false : (e.hireDate || '') >= (gcfg.newFrom || GOSI_DEF.newFrom);
     if (isNew && gosiNewAuto(gcfg)) { const s = gosiNewSched(ym); return { emp: s.emp, er: s.er, base: Math.min(base0, cap), cat: 'سعودي (جديد)' }; }
     return isNew
       ? { emp: pick('saudiNewEmp'), er: pick('saudiNewEr'), base: Math.min(base0, cap), cat: 'سعودي (جديد)' }
@@ -2829,6 +3057,11 @@ function gosiRatesFor(e, gcfg, ym) {
   }
   return { emp: Number(gcfg.empRate != null ? gcfg.empRate : GOSI_DEF.saudiOldEmp) || 0, er: Number(gcfg.erRate != null ? gcfg.erRate : GOSI_DEF.saudiOldEr) || 0, base: base0, cat: 'عام' };
 }
+
+/** v56.185: سعودي مشمول بالتأمينات عُيّن من تاريخ النظام الجديد ولم يُحدَّد نظامه في التأمينات — يُفترض «جديد» بتاريخ التعيين وقد يكون له اشتراك سابق (قديم) */
+const gosiSysAssumed = (e, gcfg) => !!e && e.nationality === 'saudi' && !!e.gosiSubject && e.isActive !== false && e.gosiSystem !== 'old' && e.gosiSystem !== 'new'
+  && (e.hireDate || '') >= ((gcfg || {}).newFrom || GOSI_DEF.newFrom);
+export { gosiSysAssumed };   // v56.185
 
 /* ===== v56.18 — MUKTASAB POS المرحلة 6a: أثر فواتير نقطة البيع في قيد إيراد الوردية (قرارات المالك — DECISION_LOG 74–75) =====
    (1) الضريبة = مجموع ضريبة الفواتير لا نسبة ثابتة من الإجمالي · (2) المبيعات بالإجمالي، والخصومات (العروض واليدوي) في 4104 «خصومات نقاط البيع»
@@ -3210,7 +3443,7 @@ const jeDesc = (e) => { const t = (e && e.title) || ''; return e && e.memo ? t +
 /** عمود التقرير: central | فرع معرّف | _unk (فرع غير معرّف) — branches: Set أو مصفوفة معرّفات */
 const ccKey = (id, branches) => { const s = String(id || ''); if (!s || s === CC_HQ) return CC_HQ; const has = branches instanceof Set ? branches.has(s) : Array.isArray(branches) ? branches.includes(s) : false; return has ? s : '_unk'; };
 /** قائمة الاستبعاد الثابتة (§5.2): لا يُغيَّر مركزها بعد الترحيل */
-const CC_EXCL = ['9999', '5150', '5401', '5501', '5502', '5503', '5504', '5505', '5701', '5201', '5202', '5203', '5204', '5803', '5804'];
+const CC_EXCL = ['9999', '5150', '5401', '5501', '5502', '5503', '5504', '5505', '5701', '5201', '5202', '5203', '5204', '5205', '5803', '5804'];
 const ccExcluded = (code) => CC_EXCL.includes(String(code || ''));
 /** تنظيف نص المستخدم (ش-2): محارف الاتجاه وصفرية العرض والتحكم والمحارف المخفية (وسوم Unicode، الشرطة اللينة، علامة الحرف العربي…)،
     والأسطر والمسافة غير الفاصلة مسافة، ثم ضغط المسافات */
@@ -3373,7 +3606,7 @@ function buildAccounting(org, ops) {
   // ذمم مبوّبة: حساب مستقل لكل تطبيق توصيل — يُدمج بعمولته المعرّفة في الإعدادات
   const appAcc = {};
   (org.deliveryApps || []).forEach((a, i) => {
-    const code = '13' + String(i + 1).padStart(2, '0');
+    const code = appAccCode(a, i);   // v56.120: حقل acc الثابت إن وُجد، وإلا الكود القديم من الترتيب حرفيًا
     appAcc[a.id] = code;
     addAcc(code, 'ذمم تطبيق — ' + (a.n || 'توصيل'), 'asset', { link: 'مبيعات ' + (a.n || 'التطبيق') + (a.c ? ' · عمولة ' + a.c + '%' : ' · بلا عمولة'), appId: a.id });
   });
@@ -3391,6 +3624,7 @@ function buildAccounting(org, ops) {
     addAcc('5502', 'هدر وتالف المخزون', 'exp', { link: 'حركات الهدر في المستودعات' });
     addAcc('5505', 'تكلفة المبيعات — خصم المخزون من المبيعات', 'exp', { link: 'الخصم التلقائي لمواد الوصفات مع كل فاتورة بيع (بالمتوسط المرجّح)' });
     addAcc('5503', 'فروقات جرد وتحويلات المخزون', 'exp', { link: 'تسويات الجرد ونقص الاستلام' });
+    if (costAdjOn(org)) addAcc(COST_ADJ_ACC, 'فروق إعادة تقييم المخزون', 'exp', { link: 'مستندات تعديل التكلفة المعتمدة — الرصيد القائم بتاريخ المستند' });   // v56.134 (مطفأ ⇒ لا حساب)
   }
   // v43.5 — مسار الفحص: بضاعة فُحصت ودخلت المستودع ولم تُفوتر (قرار المالك: حساب وسيط بسعر الأمر) + فروق أسعار الشراء عند الفوترة
   const grnOn = perpFrom && (!!(org.purchaseCfg || {}).inspect || [...(ops.stockMoves || []), ...(ops.whMoves || [])].some(m => m.grnRef));
@@ -3419,6 +3653,7 @@ function buildAccounting(org, ops) {
   addAcc('3101', 'رأس المال والأرصدة الافتتاحية', 'equity', { link: 'الأرصدة الافتتاحية — من شاشة المحاسبة' });
   addAcc('3301', 'مسحوبات المالك وتوزيعات الأرباح', 'equity', { link: 'قيد يدوي — قرار المالك 2026-11-26 (رصيده مدين بطبيعته)' });   // v56.19 (E1)
   addAcc('3201', 'الأرباح المبقاة (المدوّرة)', 'equity', { link: 'قيد إقفال السنة المالية — من شاشة المحاسبة' });
+  if (rsvOn(org) || (ops.reserveDocs || []).length) addAcc(RSV_ACC, (((org.reserveV || {}).name) || 'الاحتياطي الاتفاقي'), 'equity', { link: 'تجنيب سنوي بنسبة يحددها المالك — v56.169' });
   // — الإيرادات —
   addAcc('4101', 'المبيعات (إجمالية)', 'rev', { link: 'إغلاقات الورديات المعتمدة' });
   addAcc('4102', 'مبيعات بالفواتير (عملاء ومؤسسات)', 'rev', { link: 'سجل فواتير المبيعات — غير المسجّلة في الإغلاقات' });
@@ -3442,12 +3677,14 @@ function buildAccounting(org, ops) {
   if (fxRevalOn(org)) { addAcc('5804', 'فروق صرف غير محققة (إعادة تقييم شهرية)', 'exp', { link: 'ذمم الموردين بالعملات بسعر الإقفال — تنعكس أول الشهر التالي' }); addAcc('2109', 'تسوية تقييم ذمم الموردين بالعملات', 'liab', { link: 'مقابل 5804 — لا يمس 2101' }); }   // v56.21 (E3)
   if ((ops.invoices || []).some(i => i.cur && i.cur !== 'SAR')) addAcc('5803', 'أرباح/خسائر فروق العملة (محقّقة)', 'exp', { link: 'سداد فواتير الموردين بالعملات الأجنبية بسعر يوم السداد' });
   addAcc('5901', 'مصروفات الخزينة الرئيسية (أوامر الصرف)', 'exp', { link: 'شاشة الخزينة' });
+  if (tkOn(org) || (ops.ledgerEntries || []).some(x => x && x.kind === 'tk_accrual')) { addAcc(TK_ACC, 'مخصص تذاكر السفر', 'liab', { link: 'ترحيل شهري — v56.175' }); addAcc(TK_EXP, 'مصروف تذاكر السفر', 'exp', { link: 'منافع العقد المستحقة' }); }   // v56.175 (PY-01)
+  if (nrvOn(org) || (ops.invWd || []).length) { addAcc(NRV_ACC, 'مخصص هبوط المخزون (يُطرح من المخزون)', 'asset', { link: 'تخفيض إلى صافي القيمة القابلة للتحقق — v56.174' }); addAcc(NRV_EXP, 'هبوط المخزون إلى صافي القيمة القابلة للتحقق', 'exp', { link: 'ضمن تكلفة المبيعات (13.21)' }); }   // v56.174 (CS-01)
+  if (zkJeOn(org) || (ops.zakatDocs || []).length) { addAcc(ZK_ACC, 'زكاة مستحقة', 'liab', { link: 'مخصص الزكاة المعتمد — v56.166' }); addAcc(ZK_EXP, 'مصروف الزكاة', 'exp', { link: 'مخصص الزكاة وفروق الربط' }); }   // v56.166 (CL-01)
   const catAcc = {};
   (org.expenseCats || []).forEach((c, i) => {
-    // «سلف ومسحوبات» طبيعتها ذمة على الموظف لا مصروف — تُوجَّه لحساب السلف
-    if (/سلف|مسحوبات/.test(c.n || '')) { catAcc[c.id] = '1401'; return; }
-    const code = '51' + String(i + 1).padStart(2, '0');
-    catAcc[c.id] = code;
+    // «سلف ومسحوبات» طبيعتها ذمة على الموظف لا مصروف — تُوجَّه لحساب السلف · v56.139: رمز c.acc الثابت إن وُجد
+    const code = catAccCode(c, i);
+    catAcc[c.id] = code; if (code === '1401') return;
     addAcc(code, c.n || 'مصروف', 'exp', { link: 'تصنيفات مصروفات الوردية' });
   });
   addAcc('5198', 'مشتريات فواتير التوريد الآجلة', 'exp', { link: 'شاشة الموردين' });
@@ -3730,6 +3967,21 @@ function buildAccounting(org, ops) {
   });
 
   // 6-ب2) v56.40 (E6) مخصص الخسائر الائتمانية — المعتمد وحده، بحسابيه المثبّتين عند الاعتماد
+  // v56.174 (CS-01): تخفيض المخزون إلى صافي القيمة القابلة للتحقق وعكسه — المعتمد فقط
+  (ops.invWd || []).forEach(x => { if (!x || x.status !== 'approved') return; const a = Math.round((Number(x.amount) || 0) * 100) / 100; if (!(a > 0)) return;
+    push({ id: 'nrv:' + x.id, date: String(x.date).slice(0, 10), title: (x.kind === 'rev' ? 'عكس هبوط المخزون' : 'هبوط المخزون إلى صافي القيمة القابلة للتحقق') + (x.no ? ' — ' + x.no : ''), src: 'هبوط المخزون', ref: x.no || x.id, ...dmemo(x.reason),
+      lines: x.kind === 'rev' ? [L(NRV_ACC, a, 0), L(NRV_EXP, 0, a)] : [L(NRV_EXP, a, 0), L(NRV_ACC, 0, a)] }); });
+  // v56.169 (CL-04): تجنيب الاحتياطي المعتمد — مدين الأرباح المبقاة / دائن الاحتياطي (resv لقائمة التغيرات)
+  (ops.reserveDocs || []).forEach(x => { if (!x || x.status !== 'approved') return; const a = Math.round((Number(x.amount) || 0) * 100) / 100; if (!(a > 0)) return;
+    push({ id: 'rsv:' + x.id, date: String(x.date).slice(0, 10), resv: true, title: 'تجنيب الاحتياطي عن ' + x.from + ' ← ' + x.to + (x.no ? ' — ' + x.no : ''), src: 'الاحتياطي', ref: x.no || x.id, ...dmemo(x.reason), lines: [L('3201', a, 0), L(RSV_ACC, 0, a)] }); });
+  // v56.168 (CL-03): تصحيح خطأ جوهري في سنة سابقة — المعتمد فقط، والفرق على الأرباح المبقاة 3201؛ prior:true لقائمة التغيرات في حقوق الملكية
+  (ops.priorFixes || []).forEach(x => { if (!x || x.status !== 'approved') return; const Ls = ppfLines(x).filter(l => accIx[l.code]); if (!Ls.length) return; const pl = ppfPlug({ lines: Ls }); if (Math.abs(pl) < 0.005) return;
+    push({ id: 'ppa:' + x.id, date: String(x.date).slice(0, 10), prior: true, title: 'تصحيح خطأ سنة ' + (x.year || '') + ' على الأرباح المبقاة' + (x.no ? ' — ' + x.no : ''), src: 'تصحيح فترات سابقة', ref: x.no || x.id, ...dmemo(x.reason),
+      lines: [...Ls.map(l => L(l.code, l.debit, l.credit)), pl > 0 ? L(PPF_ACC, 0, pl) : L(PPF_ACC, -pl, 0)] }); });
+  // v56.166 (CL-01، قرار المالك): مخصص الزكاة السنوي وفرق الربط النهائي — المعتمد فقط، مدين مصروف الزكاة / دائن زكاة مستحقة (والسالب بالعكس)
+  (ops.zakatDocs || []).forEach(x => { if (!x || x.status !== 'approved') return; const a = Math.round((Number(x.amount) || 0) * 100) / 100; if (Math.abs(a) < 0.005) return;
+    push({ id: 'zk:' + x.id, date: String(x.date).slice(0, 10), title: (x.kind === 'adj' ? 'فرق ربط الزكاة النهائي لسنة ' : 'مخصص الزكاة لسنة ') + (x.year || '') + (x.no ? ' — ' + x.no : ''),
+      src: 'الزكاة', ref: x.no || x.id, ...dmemo(x.reason), lines: a > 0 ? [L(ZK_EXP, a, 0), L(ZK_ACC, 0, a)] : [L(ZK_ACC, -a, 0), L(ZK_EXP, 0, -a)] }); });
   (ops.eclDocs || []).forEach(x => { if (!eclLive(x) || !x.expAcc || !x.allowAcc) return; const a = eclR2(x.amount); if (!(a > 0)) return;
     // الاسترداد (IFRS for SMEs 11.26 — عكس الخسارة عبر الربح والخسارة): مدين 1380 بطرف العميل / دائن مصروف الخسائر الائتمانية
     const lines = x.kind === 'prov' ? [L(x.expAcc, a, 0), L(x.allowAcc, 0, a)] : x.kind === 'rel' ? [L(x.allowAcc, a, 0), L(x.expAcc, 0, a)] : x.kind === 'rec' ? [L('1380', a, 0), L(x.expAcc, 0, a)] : [L(x.allowAcc, a, 0), L('1380', 0, a)];
@@ -3791,6 +4043,10 @@ function buildAccounting(org, ops) {
       push({ id: 'eos:' + x.id + ':' + (br || 'hq'), date: x.date, ...(br ? { branchId: br } : {}), title: (x.kind === 'eos_open' ? 'مخصص نهاية الخدمة المتراكم حتى ' + (x.asOf || x.date) : x.final ? 'تسوية مخصص نهاية الخدمة حتى تاريخ انتهاء خدمة ' + (((x.lines || [])[0] || {}).name || '') : x.trueUp ? 'إعادة احتساب مخصص نهاية الخدمة (تصحيح v56.81) حتى ' + (x.asOf || x.date) : 'مخصص نهاية الخدمة — شهر ' + x.month),
         src: 'نهاية الخدمة', ref: 'eos-' + (x.month || ''), lines: v > 0 ? [L(dc, v, 0), L('2203', 0, v)] : [L('2203', -v, 0), L(dc, 0, -v)] }); });
   });
+  // v56.175 (PY-01): مخصص تذاكر السفر الشهري — بالفرع، مدين 5205 / دائن 2205
+  led.filter(x => x.kind === 'tk_accrual').forEach(x => { const byBr = {}; (x.lines || []).forEach(l => { byBr[l.branchId || ''] = (byBr[l.branchId || ''] || 0) + (Number(l.amt) || 0); });
+    Object.entries(byBr).forEach(([br, v]) => { v = Math.round(v * 100) / 100; if (!(v > 0.004)) return;
+      push({ id: 'tk:' + x.id + ':' + (br || 'hq'), date: x.date, ...(br ? { branchId: br } : {}), title: 'مخصص تذاكر السفر — ' + (x.month || ''), src: 'تذاكر السفر', ref: 'tk-' + (x.month || ''), lines: [L(TK_EXP, v, 0), L(TK_ACC, 0, v)] }); }); });
   // 7-ب) v31.2 مخصص الإجازات: افتتاحي (أرباح مبقاة) ثم ترحيل شهري بالفرق (يرتفع بالاستحقاق وينخفض بالأخذ)
   led.filter(x => x.kind === 'lv_open' || x.kind === 'lv_accrual').forEach(x => {
     if (x.kind === 'lv_open' && x.noPost) return;
@@ -3890,8 +4146,10 @@ function buildAccounting(org, ops) {
   const assetRows = (org.assets || []).map(a => {
     const cost = Number(a.cost) || 0;
     const nM = Math.max(1, Math.round((Number(a.lifeYears) || 0) * 12));
-    const funded = cost > 0 && a.fund && a.fund !== 'none' && accIx[a.fund];
-    if (funded) push({
+    // v56.165 (FA-04): أصل مرتبط بفاتورة مورد (آجل) — الفاتورة تحمل قيد 1701 وضريبة المدخلات، فلا قيد شراء هنا، والإهلاك يعمل ما دامت الفاتورة قائمة
+    const invF = a.fund === 'inv' ? faInvOf(ops, a) : null;
+    const funded = cost > 0 && ((a.fund && a.fund !== 'none' && a.fund !== 'inv' && accIx[a.fund]) || !!invF);
+    if (funded && !invF) push({
       id: 'ast:' + a.id, date: (a.buyDate || '').slice(0, 10), ...(depBrOf(org, a, a.buyDate) ? { branchId: depBrOf(org, a, a.buyDate) } : {}),   // v56.49 (قرار المجلس): فرع الأصل في شهر الشراء داخل نطاق التوزيع، وإلا كما كان
       title: 'شراء أصل ثابت — ' + (a.name || '') + ' (' + (FUND_AR[a.fund] || '') + ')',
       src: 'الأصول الثابتة', ref: a.id,
@@ -3929,7 +4187,9 @@ function buildAccounting(org, ops) {
       gain = Math.round((salePrice - book) * 100) / 100;
       const saleFund = a.saleFund && accIx[a.saleFund] ? a.saleFund : '1201';
       const lines = [];
-      if (salePrice > 0) lines.push(L(saleFund, salePrice, 0));   // المقبوض من البيع (بنك/خزينة)
+      const sVat = Math.round((Number(a.saleVat) || 0) * 100) / 100;   // v56.165 (FA-05): ضريبة مخرجات البيع (سعر البيع صافٍ؛ القديم بلا الحقل كما هو)
+      if (salePrice > 0 || sVat > 0) lines.push(L(saleFund, Math.round((salePrice + sVat) * 100) / 100, 0));   // المقبوض من البيع (بنك/خزينة)
+      if (sVat > 0) lines.push(L('2301', 0, sVat));
       if (accum > 0) lines.push(L('1791', accum, 0));            // إقفال مجمّع الإهلاك
       Object.entries(impBy).forEach(([c, v]) => { if (v > 0.004) lines.push(L(c, v, 0)); });   // v56.43: إقفال مجمع الهبوط
       lines.push(L('1701', 0, cost));                           // إخراج الأصل بتكلفته
@@ -3938,10 +4198,18 @@ function buildAccounting(org, ops) {
       push({
         id: 'disp:' + a.id, date: a.disposedDate.slice(0, 10), ...(depBrOf(org, a, a.disposedDate) ? { branchId: depBrOf(org, a, a.disposedDate) } : {}),   // v56.48
         title: 'بيع/استبعاد أصل — ' + (a.name || '') + (gain > 0.005 ? ' (ربح ' + money(gain) + ')' : gain < -0.005 ? ' (خسارة ' + money(-gain) + ')' : ' (بلا ربح/خسارة)'),
-        src: 'الأصول الثابتة', ref: a.id, lines
+        src: 'الأصول الثابتة', ref: a.id, lines,
+        ...(sVat > 0 || a.saleTax === 'export' ? { vat: { out: sVat, inn: 0, netSales: salePrice, netPurch: 0 }, reg: { k: 's', doc: a.saleTax === 'export' ? 'تصدير أصل ثابت' : (a.buyerVat ? 'فاتورة ضريبية' : 'فاتورة مبسطة'), no: a.saleInvNo || '', party: a.buyer || '', pvat: a.buyerVat || '', net: salePrice, vat: sVat, gross: Math.round((salePrice + sVat) * 100) / 100 } } : {})
       });
+      // v56.165 (FA-05): التوريد المفترض (إهداء أو استخدام لغير النشاط بعد خصم مدخلاته — دليل الأصول الرأسمالية 4.4): ضريبة على تكلفة الشراء، مصروفًا في خسارة الاستبعاد
+      const dVat = Math.round((Number(a.deemedVat) || 0) * 100) / 100;
+      if (dVat > 0) push({ id: 'disp:' + a.id + ':vat', date: a.disposedDate.slice(0, 10), ...(depBrOf(org, a, a.disposedDate) ? { branchId: depBrOf(org, a, a.disposedDate) } : {}),
+        title: 'ضريبة توريد مفترض — ' + (a.name || ''), src: 'الأصول الثابتة', ref: a.id, lines: [L('5801', dVat, 0), L('2301', 0, dVat)],
+        vat: { out: dVat, inn: 0, netSales: cost, netPurch: 0 }, reg: { k: 's', doc: 'توريد مفترض', no: a.saleInvNo || '', party: a.name || '', pvat: '', net: cost, vat: dVat, gross: Math.round((cost + dVat) * 100) / 100 } });
     }
-    return { ...a, cost, nM, monthly: Math.floor(cost / nM * 100) / 100, accum, impBal, book, monthsDone, done: monthsDone >= nM, disposed, gain, salePrice };
+    const rvP = (a.revs && a.revs.length && funded) ? assetDepPlan(a, aImps) : null;   // v56.162: الأصل المُراجَع — عدد الأشهر والقسط الحالي من الجدول
+    const nM2 = rvP ? rvP.length : nM, mo2 = rvP ? ((rvP.find(p => p.ym === nowYm) || rvP.filter(p => p.ym <= nowYm).pop() || rvP[0] || { amt: 0 }).amt) : Math.floor(cost / nM * 100) / 100;
+    return { ...a, cost, nM: nM2, monthly: mo2, accum, impBal, book, monthsDone, done: monthsDone >= nM2, disposed, gain, salePrice };
   });
   [...new Set([...Object.keys(depByMonth), ...Object.keys(depByBr)])].sort().forEach(ym => {
     const split = depBrAt(org, ym);
@@ -4023,6 +4291,35 @@ function buildAccounting(org, ops) {
     };
     (ops.stockMoves || []).forEach(m => moveEntry(m, 'sm:' + m.id, m.whId || MAIN_WH));
     (ops.whMoves || []).forEach(m => moveEntry(m, 'wm:' + m.id, m.whId));
+    // v56.134 — مستند تعديل التكلفة (مطفأ ⇒ لا شيء): الفرق موزّع على المستودعات بكمياتها بتاريخ المستند، مقابل 5506
+    costAdjLive(org, ops).forEach(x => {
+      if (!perpOn(x.date)) return;
+      const r = (SC.cadj || {})['cadj:' + x.id]; const delta = r ? r.delta : 0; if (!(Math.abs(delta) >= 0.005)) return;
+      const SB = stockByWh(org, ops, x.date), w = [];
+      Object.entries(SB.byWh || {}).forEach(([wid, m]) => { const q = Number((m || {})[x.itemId]) || 0; if (q > 0.0005) w.push([whAccOf(wid), q]); });
+      const tq = Number((SB.transit || {})[x.itemId]) || 0; if (tq > 0.0005) w.push(['1609', tq]);
+      if (!w.length) w.push([whAccOf(MAIN_WH), 1]);
+      const tw = w.reduce((a, [, q]) => a + q, 0), by = {};
+      w.forEach(([c, q]) => { by[c] = Math.round(((by[c] || 0) + delta * q / tw) * 100) / 100; });
+      const diff = Math.round((delta - Object.values(by).reduce((a, v) => a + v, 0)) * 100) / 100;
+      if (Math.abs(diff) > 0.0001) { const big = w.reduce((m, e2) => e2[1] > m[1] ? e2 : m)[0]; by[big] = Math.round((by[big] + diff) * 100) / 100; }
+      const inv = Object.entries(by).filter(([, v]) => Math.abs(v) >= 0.005), A = Math.abs(delta);
+      const lines = delta > 0 ? [...inv.map(([c, v]) => L(c, v, 0)), L(COST_ADJ_ACC, 0, A)] : [L(COST_ADJ_ACC, A, 0), ...inv.map(([c, v]) => L(c, 0, -v))];
+      const itn = ((org.items || []).find(it => it.id === x.itemId) || {}).name || 'صنف';
+      push({ id: 'cadj:' + x.id, date: x.date, title: 'تعديل تكلفة — ' + itn + ' (' + (Math.round(r.old * 10000) / 10000) + ' ← ' + Number(x.newCost) + ')', src: 'تعديل التكلفة', ref: x.no || x.id, lines });
+    });
+    // v56.131 — التكاليف الإضافية (مطفأ ⇒ لا شيء): نقل المبلغ من حساب فاتورة الشحن إلى المستودع (الباقي) و5501 (المستهلك) — بتاريخ الفاتورة
+    landedLive(org, ops).forEach(i => {
+      const dd = lndDate(i); if (!perpOn(dd)) return;
+      const r2 = (n) => Math.round(n * 100) / 100, dr = {}; let tot = 0;
+      i.landed.rows.forEach((r, j) => { const a = r2(Number(r && r.amt) || 0); if (!(r && r.itemId && a > 0)) return;
+        const rem = Math.min(a, r2(((SC.lnd || {})['lnd:' + i.id + ':' + j]) || 0)), con = r2(a - rem), wa = whAccOf(r.whId);
+        if (rem > 0) dr[wa] = r2((dr[wa] || 0) + rem); if (con > 0) dr[LANDED_ACC_CONS] = r2((dr[LANDED_ACC_CONS] || 0) + con); tot = r2(tot + a); });
+      if (!(tot > 0)) return;
+      const cr = (i.landed.acc && accIx[i.landed.acc]) ? String(i.landed.acc) : ((i.accCode && accIx[i.accCode]) ? String(i.accCode) : '5198');
+      push({ id: 'lnd:' + i.id, date: dd, branchId: i.branchId, title: 'تكاليف إضافية محمّلة على المخزون — ' + (i.supplierName || 'مورد') + ' · ' + (LANDED_BY[i.landed.by] || LANDED_BY.value),
+        src: 'تكاليف إضافية', ref: i.invoiceNo || i.id, lines: [...Object.entries(dr).map(([c, v]) => L(c, v, 0)), L(cr, 0, tot)] });
+    });
     (ops.whTransfers || []).forEach(t => {
       if (t.status !== 'sent' && t.status !== 'received') return;
       const lines = t.lines || [];
@@ -4081,7 +4378,7 @@ function buildAccounting(org, ops) {
     push({
       id: 'man:' + j.id, date: (j.date || '').slice(0, 10),
       title: j.title || 'قيد يدوي', src: j.opening ? 'قيد افتتاحي' : j.vatClose ? 'إقفال ضريبي' : j.vatPay ? 'سداد ضريبة' : (j.mizanSales ? 'مبيعات مستوردة' : 'قيد يدوي'),
-      ref: j.by || '', manual: true, ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), ...(j.vat ? { vat: j.vat, reg: { k: j.vat.out || j.vat.netSales ? 's' : 'p', doc: 'مستورد من نظام سابق', party: j.title || '', net: (j.vat.netSales || 0) + (j.vat.netPurch || 0), vat: (j.vat.out || 0) + (j.vat.inn || 0), gross: (j.vat.netSales || 0) + (j.vat.netPurch || 0) + (j.vat.out || 0) + (j.vat.inn || 0) } } : {}),   // v28.5: قيد مبيعات مستورد يحمل أثره الضريبي لشاشة الضريبة
+      ref: j.by || '', manual: true, ...(j.jeNo ? { fix: j.jeNo } : {}), ...(j.recurId && j.autoPosted ? { auto: 'دوري آلي' } : {}), ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), ...(j.vat ? { vat: j.vat, reg: { k: j.vat.out || j.vat.netSales ? 's' : 'p', doc: j.vat.imp ? 'استيراد — ضريبة مدفوعة في الجمارك' : 'مستورد من نظام سابق', ...(j.vat.imp ? { imp: true, no: String(j.vat.decl || '') } : {}), party: j.title || '', net: (j.vat.netSales || 0) + (j.vat.netPurch || 0), vat: (j.vat.out || 0) + (j.vat.inn || 0), gross: (j.vat.netSales || 0) + (j.vat.netPurch || 0) + (j.vat.out || 0) + (j.vat.inn || 0) } } : {}),   // v28.5: قيد مبيعات مستورد يحمل أثره الضريبي لشاشة الضريبة
       lines: (j.lines || []).map(l => { const lm = l.memo ? memoFix(l.memo, 200) : '';
         // قرار المالك 2026-12-02: مركز السطر للإيراد والمصروف وحدهما — branchId على سطر أصل/التزام/حقوق ملكية يُتجاهل (يتبع فرع القيد) ويُعدّ في A.ccIgnored
         const kd = l.branchId ? (accIx[l.code] || {}).kind : ''; if (l.branchId && kd !== 'rev' && kd !== 'exp') ccIgnored++;   // v56.98 (فئة أ): بيان السطر ومركزه الصريح متى وُجدا — الفرع يُحمل كما هو بلا إسقاط (ش2)
@@ -4097,7 +4394,8 @@ function buildAccounting(org, ops) {
   //   كلٌّ يُصفّر إيرادات ومصروفات فترته (بعد الإقفال السابق حتى تاريخه). أقدمها يحمل المعرّف «yearend» نفسه فلا تتغير بصمة الفترات المقفلة.
   const ye = org.yearEnd;
   if (ye && ye.enabled && ye.closeDate) {
-    const cds = yearEndDates(ye);
+    const cds = ye.auto ? yearEndAutoDates(ye, entries.filter(e => !e.closing).map(e => e.date), today(), lockedThru(org)) : yearEndDates(ye);   // v56.183 YE-AUTO
+    const yePin = new Set(yearEndDates(ye));
     cds.forEach((cd, i) => {
       const from = i ? cds[i - 1] : '';
       const cm = {};
@@ -4115,7 +4413,7 @@ function buildAccounting(org, ops) {
       if (clLines.length) push({
         id: i ? 'yearend-' + cd : 'yearend', date: cd,
         title: 'قيد إقفال السنة المالية حتى ' + cd + (plug > 0 ? ' (ربح مُدوّر ' + money(plug) + ')' : plug < 0 ? ' (خسارة مُدوّرة ' + money(-plug) + ')' : ''),
-        src: 'إقفال سنوي', ref: 'إقفال', closing: true, lines: clLines
+        src: 'إقفال سنوي', ref: 'إقفال', closing: true, ...(yePin.has(cd) ? {} : { yeTemp: true }), lines: clLines
       });
     });
   }
@@ -4132,7 +4430,9 @@ function buildAccounting(org, ops) {
     let a = accIx[l.code];
     if (!a) {
       unknownCodes.add(String(l.code));
-      a = accIx['9999'] || addAcc('9999', 'حساب معلّق — رموز غير معرّفة في الدليل (يحتاج تصحيح)', 'asset', { link: 'قيود تشير لحساب محذوف أو رمز خاطئ' });
+      // v56.135 (COA-02): حساب معلّق برمز السطر نفسه — القوائم تجمع برمز السطر، فكان التجميع في 9999 يُسقطه من المركز المالي
+      const c0 = String(l.code);
+      a = addAcc(c0, c0 === '9999' ? 'حساب معلّق — رموز غير معرّفة في الدليل (يحتاج تصحيح)' : 'معلّق — رمز غير معرّف ' + c0 + ' (يحتاج تصحيح)', 'asset', { link: 'قيود تشير لحساب محذوف أو رمز خاطئ', susp: true });
     }
     a.debit += l.debit; a.credit += l.credit;
   }));
@@ -4140,6 +4440,7 @@ function buildAccounting(org, ops) {
     a.balance = (a.kind === 'asset' || a.kind === 'exp') ? a.debit - a.credit : a.credit - a.debit;
     a.active = a.debit !== 0 || a.credit !== 0;
   });
+  coaApply(org, accounts);   // v56.136 (مطفأ ⇒ لا شيء)
   const totalDebit = sum(entries, e => e.debit);
   const totalCredit = sum(entries, e => e.credit);
   // v56.98 (ش2): سطور بمركز صريح غير معرّف (ليس فرعًا ولا central) — تُحمل ولا تُسقط، وتُعدّ للتنبيه
@@ -4566,7 +4867,7 @@ const ACCT_SECTIONS = [
   { v: 'vat', ar: 'الضريبة (ق.م)' }, { v: 'vatreg', ar: 'سجلات الضريبة المفصلة' }, { v: 'einv', ar: 'الفوترة (زاتكا)' }, { v: 'zakat', ar: 'الزكاة وضريبة الدخل' }, { v: 'suprep', ar: 'مشتريات الموردين بطرق الدفع' },
   { v: 'ast', ar: 'الأصول والإهلاك' }, { v: 'bank', ar: 'التسوية البنكية' }, { v: 'mclose', ar: 'حزمة الإقفال' },
   { v: 'ctrl', ar: 'الضوابط والتدقيق' }, { v: 'lock', ar: 'الإقفال الشهري' }, { v: 'astl', ar: 'تسوية التطبيقات' },
-  { v: 'ob', ar: 'الأرصدة الافتتاحية' }, { v: 'yend', ar: 'إقفال السنة' },
+  { v: 'ob', ar: 'الأرصدة الافتتاحية' }, { v: 'yend', ar: 'إقفال السنة' }, { v: 'chq', ar: 'الشيكات' },
   { v: 'mizan', ar: 'استيراد البيانات التاريخية' }   // v28.2
 ];
 const acctSecKey = (v) => 'acctsec:' + v;
@@ -4581,28 +4882,58 @@ function equityStatement(A, from, to) {
   const plKind = {}; (A.accounts || []).forEach(a => { if (a.kind === 'rev' || a.kind === 'exp') plKind[a.code] = true; });
   const cols = [...eqAcc.map(a => ({ code: a.code, name: a.name })), { code: 'P', name: 'أرباح الفترة غير المقفلة' }];
   const z = () => { const o = {}; cols.forEach(c => { o[c.code] = 0; }); return o; };
-  const rows = { open: z(), profit: z(), yclose: z(), cap: z(), draw: z(), other: z(), close: z() };
+  const rows = { open: z(), prior: z(), resv: z(), profit: z(), yclose: z(), cap: z(), draw: z(), other: z(), close: z() };
   const inP = (d) => (!from || d >= from) && (!to || d <= to); const before = (d) => !!from && d < from;
   (A.entries || []).forEach(e => { const d = String(e.date || ''); if (to && d > to) return;
-    const row = before(d) ? 'open' : !inP(d) ? null : e.closing ? 'yclose' : (e.id === 'opening' || e.src === 'قيد افتتاحي') ? 'cap' : null; if (!before(d) && !inP(d)) return;
+    const row = before(d) ? 'open' : !inP(d) ? null : e.closing ? 'yclose' : e.prior ? 'prior' : e.resv ? 'resv' : (e.id === 'opening' || e.src === 'قيد افتتاحي') ? 'cap' : null; if (!before(d) && !inP(d)) return;
     (e.lines || []).forEach(l => { const amt = (Number(l.credit) || 0) - (Number(l.debit) || 0);
       if (eqSet.has(l.code)) { const k = row || (l.code === '3301' ? 'draw' : l.code === '3101' ? 'cap' : 'other'); rows[k][l.code] += amt; }
       else if (plKind[l.code]) { const k = row === 'open' ? 'open' : row === 'yclose' ? 'yclose' : 'profit'; rows[k].P += amt; } }); });
-  cols.forEach(c => { Object.keys(rows).forEach(k => { rows[k][c.code] = r2(rows[k][c.code]); }); rows.close[c.code] = r2(['open', 'profit', 'yclose', 'cap', 'draw', 'other'].reduce((t, k) => t + rows[k][c.code], 0)); });
+  cols.forEach(c => { Object.keys(rows).forEach(k => { rows[k][c.code] = r2(rows[k][c.code]); }); rows.close[c.code] = r2(['open', 'prior', 'resv', 'profit', 'yclose', 'cap', 'draw', 'other'].reduce((t, k) => t + rows[k][c.code], 0)); });
   const tot = (k) => r2(cols.reduce((t, c) => t + rows[k][c.code], 0));
   const keep = cols.filter(c => Object.keys(rows).some(k => Math.abs(rows[k][c.code]) > 0.004) || c.code === 'P' || c.code === '3101' || c.code === '3201');
-  return { cols: keep, rows, total: { open: tot('open'), profit: tot('profit'), yclose: tot('yclose'), cap: tot('cap'), draw: tot('draw'), other: tot('other'), close: tot('close') } };
+  return { cols: keep, rows, total: { open: tot('open'), prior: tot('prior'), resv: tot('resv'), profit: tot('profit'), yclose: tot('yclose'), cap: tot('cap'), draw: tot('draw'), other: tot('other'), close: tot('close') } };
 }
 /* ===== v56.20 — MUKTASAB FINANCE E2: قائمة مهام الإقفال الشهري (قرار المالك: فشل فحص آلي يمنع قفل الشهر) =====
    معطّلة افتراضيًا (org.closeList.on). فحوص آلية من الدفاتر نفسها + مهام يدوية يُنجزها شخص ويعتمدها غيره (فصل المهام).
    السجلات في ops.closeTasks: { id, month, key, doneBy, doneById, doneAt, note, apBy, apById, apAt } — إلحاق/تحديث بلا حذف. */
 const CLOSE_TASKS_DEF = [['cash', 'جرد الصناديق ومطابقة النقد'], ['bank', 'مطابقة كشف البنك'], ['apps', 'مطابقة كشوف تطبيقات التوصيل والشبكة'], ['stock', 'الجرد ومطابقة المخزون'], ['vat', 'مراجعة الضريبة (الإقرار عند نهاية الفترة)']];
 const closeListOn = (org) => !!(org && org.closeList && org.closeList.on);
+/* v56.104 (ت2 من مقارنة SAP/Odoo — قرار المالك: تنبيه فقط ولا منع للقفل): فحوص «السجل الفرعي = حساب الرقابة» عند الإقفال، معطّلة افتراضيًا org.subledgerChk.on.
+   الموردون: رصيد 2101 في الأستاذ ⇄ مجموع كشوف الموردين؛ الأصول: رصيد 1701 ⇄ تكلفة الأصول القائمة في السجل. قراءة فقط — لا تغيّر قيدًا ولا رصيدًا، وتعرض الفرق بالهللة.
+   v56.109: المخزون (1601 ومستودعاته 1601NN + 1609 في الطريق) ⇄ تقييم المخزون بالمتوسط المرجّح (stockByWh × itemAvgCosts) في **الجرد المستمر فقط** (perpetualFrom) — في الطريقة الدورية القيد نفسه مشتق من التقييم فلا معنى للمطابقة.
+   الكميات السالبة غير مشمولة في التقييم وتُذكر في النص. التنبيه لا يدخل شرط قفل الشهر (soft). */
+const subChkOn = (org) => !!(org && org.subledgerChk && org.subledgerChk.on);
+function subledgerChecks(A, org, ops, month) {
+  const end = month + '-31', r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const gl = (code) => r2((A.entries || []).filter(e => String(e.date || '') <= end).reduce((t, e) => t + (e.lines || []).filter(l => l.code === code).reduce((a, l) => a + l.debit - l.credit, 0), 0));
+  const apGl = r2(-gl('2101'));
+  const apSub = r2(buildPartners(org, ops).filter(p => p.type === 'supplier' || /^sup/.test(String(p.key || p.id))).reduce((a, p) => a + (p.txns || []).filter(t => !t.date || String(t.date) <= end).reduce((x, t) => x + (t.credit || 0) - (t.debit || 0), 0), 0));
+  const apD = r2(apGl - apSub);
+  const astReg = r2((org.assets || []).filter(a => a && String(a.buyDate || '') <= end && !(a.disposedDate && String(a.disposedDate) <= end)).reduce((s, a) => s + (Number(a.cost) || 0), 0));
+  const astGl = gl('1701'), astD = r2(astGl - astReg);
+  const out = [
+    { k: 'apsub', ar: 'تنبيه: ذمم الموردين 2101 في الأستاذ (' + apGl + ') = مجموع كشوف الموردين (' + apSub + ')', n: Math.abs(apD) > 0.004 ? 1 : 0, amt: apD, soft: true },
+    { k: 'astsub', ar: 'تنبيه: تكلفة الأصول 1701 في الأستاذ (' + astGl + ') = تكلفة الأصول القائمة في السجل (' + astReg + ')', n: Math.abs(astD) > 0.004 ? 1 : 0, amt: astD, soft: true }];
+  const perpFrom = String(((org.purchaseCfg || {}).perpetualFrom) || '').slice(0, 7);
+  if (perpFrom && month >= perpFrom) {   // v56.109: المخزون — الجرد المستمر فقط
+    const me = monthEnd(month), glS = r2((A.entries || []).filter(e => String(e.date || '') <= me).reduce((t, e) => t + (e.lines || []).filter(l => /^1601/.test(String(l.code)) || String(l.code) === '1609').reduce((a, l) => a + l.debit - l.credit, 0), 0));
+    const SB = stockByWh(org, ops, me), AV = itemAvgCosts(org, ops, me); let val = 0, neg = 0;
+    Object.values(SB.byWh || {}).forEach(m => Object.entries(m).forEach(([id, q]) => { const v = q * (AV[id] || 0); if (q > 0) val += v; else neg += v; }));
+    Object.entries(SB.transit || {}).forEach(([id, q]) => { val += q * (AV[id] || 0); });
+    val = r2(val); neg = r2(neg); const d = r2(glS - val);
+    out.push({ k: 'stksub', ar: 'تنبيه: المخزون (1601 ومستودعاته و1609) في الأستاذ (' + glS + ') = تقييمه بالمتوسط المرجّح (' + val + ')' + (neg < -0.004 ? ' — كميات سالبة بقيمة ' + neg + ' غير مشمولة' : ''), n: Math.abs(d) >= 0.01 ? 1 : 0, amt: d, soft: true });
+  }
+  return out;
+}
 function closeAutoChecks(A, ops, month, org) {
   const end = month + '-31', inM = (d) => String(d || '').slice(0, 7) === month; const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const cls = (ops.closings || []).filter(c => String(c.date || '') <= end);
   const unb = (A.entries || []).filter(e => inM(e.date) && e.balanced === false);
-  const susp = r2((A.entries || []).filter(e => String(e.date || '') <= end).reduce((t, e) => t + (e.lines || []).filter(l => l.code === '9999').reduce((a, l) => a + l.debit - l.credit, 0), 0));
+  // v56.135 (COA-02): المعلّق = 9999 وكل رمز غير معرّف، ويُفحص كل رمز وحده (مدين رمز لا يُخفيه دائن آخر)
+  const suspC = new Set(['9999', ...(A.unknownCodes || [])]), suspB = {};
+  (A.entries || []).filter(e => String(e.date || '') <= end).forEach(e => (e.lines || []).forEach(l => { const c = String(l.code); if (suspC.has(c)) suspB[c] = (suspB[c] || 0) + l.debit - l.credit; }));
+  const suspBad = Object.values(suspB).filter(v => Math.abs(v) > 0.004), susp = r2(suspBad.reduce((t, v) => t + v, 0));
   const pj = (ops.journalManual || []).filter(j => j.status === 'pending' && String(j.date || '') <= end);
   const pcv = (ops.cashVouchers || []).filter(v => v.status === 'pending' && String(v.date || '') <= end);   // v56.32
   // v56.33 P2: غير المطابق وله فواتير، داخل نطاق «الإغلاق غير المطابق» فقط (معطّل افتراضيًا)، وبلا شرح
@@ -4625,10 +4956,16 @@ function closeAutoChecks(A, ops, month, org) {
     { k: 'drafts', ar: 'لا إغلاقات مسودة أو مرفوضة حتى نهاية الشهر', n: cls.filter(c => c.status === 'draft' || c.status === 'rejected').length },
     { k: 'pending', ar: 'كل الإغلاقات المرفوعة مدقَّقة (لا شيء بانتظار التدقيق)', n: cls.filter(c => c.status === 'submitted').length },
     { k: 'pj', ar: 'لا قيود يدوية بانتظار الاعتماد', n: pj.length },
+    // v56.111: تنبيه (لا يمنع القفل) — عكس مجدول رُحِّل مباشرة بتاريخ الشهر، حتى يراه من يراجع الإقفال (بند pj يعدّ المعلّق فقط)
+    ...(org && autoRevOn(org) ? (() => { const ar = (ops.journalManual || []).filter(j => j.autoPosted && j.reverses && j.status === 'posted' && inM(j.date)); if (!ar.length) return [];
+      const amt = r2(ar.reduce((t, j) => t + (j.lines || []).reduce((a, l) => a + (Number(l.debit) || 0), 0), 0));
+      return [{ k: 'revauto', ar: 'تنبيه: عكس مجدول رُحِّل مباشرة بتاريخ ' + month + ' — العدد ' + ar.length + '، المبلغ ' + amt + ' (راجعها قبل القفل)', n: ar.length, amt, soft: true, noDiff: true }]; })() : []),
     ...(pmis.length ? [{ k: 'posmis', ar: 'كل إغلاق لا يطابق فواتير نقطة البيع مصحَّح أو مشروح بمستند (صيانة النظام ← قيد الإيراد من نقطة البيع)', n: pmis.length }] : []),
     ...(pcv.length || pds.length ? [{ k: 'pdocs', ar: 'لا سندات صرف ولا أوامر صرف بانتظار الاعتماد (المعلّق في شهر مقفل لا يُعتمد)', n: pcv.length + pds.length }] : []),
     ...(dsUnrec.length ? [{ k: 'dsunrec', ar: 'لا نقد سُلِّم على أمر صرف مرفوض أو مسحوب دون استرداده (الحساب 1402)', n: dsUnrec.length }] : []),
-    ...(pecl.length || (org && eclOn(org)) ? [{ k: 'ecl', ar: 'مخصص الخسائر الائتمانية: رُوجعت ذمم العملاء المتأخرة ولا مستند مخصص أو شطب بانتظار الاعتماد', n: pecl.length }] : []),
+    ...(pecl.length || (org && eclOn(org)) ? [{ k: 'ecl', ar: 'هبوط قيمة الذمم المدينة: رُوجعت ذمم العملاء المتأخرة ولا مستند مخصص أو شطب بانتظار الاعتماد', n: pecl.length }] : []),
+    // v56.181 (LS-01): تنبيه لا يمنع القفل — دفعة عقد إيجار لأكثر من شهر حتى نهاية الشهر بلا مستند إطفاء
+    ...(org && lsOn(org) ? (() => { const d = lsDue(org, ops, end); return d.length ? [{ k: 'lsdue', soft: true, ar: 'تنبيه: دفعات عقود الإيجار المقدمة لها مستند إطفاء (المحاسبة ← المصروفات المدفوعة مقدمًا)', n: d.length, amt: r2(d.reduce((t, x) => t + x.amount, 0)) }] : []; })() : []),
     ...(ppp.length || (org && ppOn(org)) ? [{ k: 'ppd', ar: 'المصروفات المدفوعة مقدمًا: لا مستند بانتظار الاعتماد (الإطفاء الشهري آلي بعد الاعتماد)', n: ppp.length }] : []),
     ...(pimp.length || impYear ? [{ k: 'impair', ar: 'هبوط قيمة الأصول: سُجّل اختبار مؤشرات السنة ولا مستند هبوط بانتظار الاعتماد', n: pimp.length + (impYear ? 1 : 0) }] : []),
     ...(offUnrev.length ? [{ k: 'posoffret', ar: 'كل مرتجعات نقطة البيع دون اتصال حتى نهاية الشهر رُوجعت واعتُمدت من المدير (نقطة البيع ← مرتجعات دون اتصال للمراجعة)', n: offUnrev.length, amt: posR2(offUnrev.reduce((a, o) => a + Math.abs(Number(o.total) || 0), 0)) }] : []),
@@ -4638,8 +4975,9 @@ function closeAutoChecks(A, ops, month, org) {
     ...(arChk ? [{ k: 'arsub', ar: 'ذمم العملاء 1380 في الأستاذ (' + arChk.gl + ') = مجموع أرصدة العملاء في السجل الفرعي (' + arChk.sub + ')', n: Math.abs(arChk.d) > 0.004 ? 1 : 0, amt: arChk.d }] : []),
     ...(org && whtDueDay(org) ? (() => { const pm = t4PrevYm(month), u = whtUnpaidAt(A, pm + '-31', end);   // v56.51 (2-أ): بموعد يُدخله المالك ويؤكّده المختص فقط
       return [{ k: 'whtdue', ar: 'ضريبة الاستقطاع المستحقة عن ' + pm + ' وما قبله مُورَّدة (مدين 2107) — الموعد يوم ' + whtDueDay(org) + ' من ' + month, n: u > 0.004 ? 1 : 0, amt: u }]; })() : []),
+    ...(org && subChkOn(org) ? subledgerChecks(A, org, ops, month) : []),   // v56.104 ت2: تنبيه فقط (soft)
     { k: 'unb', ar: 'كل قيود الشهر متوازنة', n: unb.length },
-    { k: 'susp', ar: 'الحساب المعلّق 9999 رصيده صفر', n: Math.abs(susp) > 0.004 ? 1 : 0, amt: susp },
+    { k: 'susp', ar: 'الحساب المعلّق 9999 والرموز غير المعرّفة رصيدها صفر', n: suspBad.length ? 1 : 0, amt: susp },
     // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد — يمنعان القفل دائمًا أيضًا (trCloseBlock في doLock)
     (() => { const rows = [...trHeldRows(ops, end), ...trShortRows(ops, end), ...trOrphanRows(ops, end, org)]; return { k: 'trheld', ar: 'لا ' + TR_HELD_LBL + ' ولا ' + TR_SHORT_LBL, n: rows.length, rows }; })(),
     // v56.79 (مجلس): رواتب شهر ملغاة لم يُعَد ترحيلها تمنع القفل دائمًا (fiPayVoidBlock في doLock)
@@ -4658,15 +4996,15 @@ function closeLockBlock(org, A, ops, m, lockedThrough) {
   const months = []; let y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7));
   for (let i = 0; i < 24; i++) { const ym = y + '-' + String(mo).padStart(2, '0'); if (lockedThrough && ym <= lockedThrough) break; months.unshift(ym); mo--; if (!mo) { mo = 12; y--; } }
   const from = (org.closeList || {}).from || ''; const scope = months.filter(x => !from || x >= from);
-  for (const ym of scope) {
-    const bad = closeAutoChecks(A, ops, ym, org).filter(c => !c.ok); if (bad.length) return ym + ': ' + bad.map(c => c.ar).join('، ');
+  for (const ym of scope) {   // v56.104: فحوص التنبيه (soft) لا تمنع القفل
+    const bad = closeAutoChecks(A, ops, ym, org).filter(c => !c.ok && !c.soft); if (bad.length) return ym + ': ' + bad.map(c => c.ar).join('، ');
     const todo = closeManualState(ops, ym, org).filter(x => x.st !== 'approved'); if (todo.length) return ym + ': مهام غير معتمدة — ' + todo.map(x => x.ar).join('، ');
   }
   return '';
 }
-const EQS_ROWS = [['open', 'الرصيد في بداية الفترة'], ['profit', 'ربح (خسارة) الفترة'], ['yclose', 'إقفال السنة إلى الأرباح المبقاة'], ['cap', 'رأس المال والأرصدة الافتتاحية'], ['draw', 'مسحوبات المالك وتوزيعات الأرباح'], ['other', 'حركات أخرى على حقوق الملكية'], ['close', 'الرصيد في نهاية الفترة']];
+const EQS_ROWS = [['open', 'الرصيد في بداية الفترة'], ['prior', 'تصحيح أخطاء فترات سابقة (القسم 10)'], ['resv', 'تجنيب الاحتياطي'], ['profit', 'ربح (خسارة) الفترة'], ['yclose', 'إقفال السنة إلى الأرباح المبقاة'], ['cap', 'رأس المال والأرصدة الافتتاحية'], ['draw', 'مسحوبات المالك وتوزيعات الأرباح'], ['other', 'حركات أخرى على حقوق الملكية'], ['close', 'الرصيد في نهاية الفترة']];
 const ACCT_GROUPS = [
-  { id: 'daily', ar: 'العمليات اليومية', items: ['jr', 'bank', 'astl', 'unbilled', 'ast'] },
+  { id: 'daily', ar: 'العمليات اليومية', items: ['jr', 'bank', 'chq', 'astl', 'unbilled', 'ast'] },
   { id: 'books', ar: 'الدفاتر', items: ['coa', 'tb', 'gl', 'actmv', 'ob', 'cc', 'prj'] },
   { id: 'reports', ar: 'التقارير', items: ['fs', 'eqs', 'cf', 'fcast', 'bud', 'anl', 'food', 'apage', 'arage', 'suprep'] },
   { id: 'close', ar: 'الإقفال والضريبة', items: ['vat', 'vatreg', 'einv', 'zakat', 'mclose', 'ctrl', 'lock', 'yend'] },
@@ -4739,14 +5077,76 @@ const appUseSet = (uid, v) => { try { localStorage.setItem('rms8:appuse:' + uid,
    amt بإشارة الأثر على الربح: الإيراد موجب والمصروف سالب (يظهر بين قوسين). لا يغيّر أي قيد — عرض فقط، والمجموع = revP − expP. */
 const IS_COGS_RX = /مواد|مشتريات|بضاعة|خامات|طعام|لحوم|خضار|دواجن|أسماك|مخبوزات|ألبان/;
 // v56.28: تصنيف «تكلفة المبيعات» نفسه لقائمة الدخل ولتقرير الأقسام (بلا تغيير في القائمة)
-const isCogsAcc = (a) => a.cls === 'pur' ? true : a.cls === 'exp' ? false : ['5501', '5502', '5503', '5504', '5198', '5150'].includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
+/* v56.136 — الدليل المتقدم (org.coaV2 = { on, meta: { <رمز>: { sub, off } } }، معطّل افتراضيًا): النوع الفرعي يحدد موضع الحساب في القوائم.
+   مطفأ ⇒ لا a.sub ⇒ كل القوائم كما كانت. مفعّل بلا تبويب صريح ⇒ التبويب الافتراضي = المواضع القائمة نفسها (اختبار). */
+const COA_SUBS = {
+  cash: { ar: 'نقد وما في حكمه', kind: 'asset' }, recv: { ar: 'ذمم مدينة', kind: 'asset' }, stock: { ar: 'مخزون', kind: 'asset' }, ca: { ar: 'أصول متداولة أخرى', kind: 'asset' }, fa: { ar: 'أصول ثابتة', kind: 'asset' }, capInt: { ar: 'فوائد مرسملة ضمن أصل', kind: 'asset' }, nca: { ar: 'أصول غير متداولة أخرى', kind: 'asset' },
+  ap: { ar: 'ذمم دائنة', kind: 'liab' }, loanS: { ar: 'قروض قصيرة الأجل', kind: 'liab' }, intp: { ar: 'فوائد مستحقة الدفع', kind: 'liab' }, cl: { ar: 'خصوم متداولة أخرى', kind: 'liab' }, loanL: { ar: 'قروض طويلة الأجل', kind: 'liab' }, ncl: { ar: 'خصوم غير متداولة أخرى', kind: 'liab' },
+  eq: { ar: 'حقوق الملكية', kind: 'equity' }, sales: { ar: 'إيرادات النشاط', kind: 'rev' }, revO: { ar: 'إيرادات أخرى', kind: 'rev' },
+  cogs: { ar: 'تكلفة المبيعات', kind: 'exp' }, opex: { ar: 'مصروفات التشغيل', kind: 'exp' }, fin: { ar: 'تكاليف التمويل', kind: 'exp' }, expO: { ar: 'مصروفات أخرى', kind: 'exp' }, zakat: { ar: 'زكاة وضريبة دخل', kind: 'exp' } };
+const coaSubsOf = (kind) => Object.keys(COA_SUBS).filter(k => COA_SUBS[k].kind === kind);
+const coaV2On = (org) => !!(org && org.coaV2 && org.coaV2.on === true);
+/** التبويب الافتراضي = المواضع القائمة قبل الدليل المتقدم حرفيًا */
+function coaDefSub(a) {
+  const c = String(a.code), k = a.kind;
+  if (k === 'asset') return /^17/.test(c) ? 'fa' : a.cash ? 'cash' : a.custom || a.susp ? 'ca' : /^13/.test(c) ? 'recv' : /^16/.test(c) ? 'stock' : 'ca';
+  if (k === 'liab') return c === '2101' ? 'ap' : c === '2203' ? 'ncl' : 'cl';
+  if (k === 'equity') return 'eq';
+  if (k === 'rev') return /^42/.test(c) ? 'revO' : 'sales';
+  return isCogsAcc({ ...a, sub: '' }) ? 'cogs' : /^58/.test(c) ? 'expO' : 'opex';
+}
+function coaApply(org, accounts) {
+  if (!coaV2On(org)) return; const meta = org.coaV2.meta || {};
+  accounts.forEach(a => { const m = meta[a.code] || {}, s = COA_SUBS[m.sub]; a.sub = s && s.kind === a.kind ? m.sub : coaDefSub(a); if (a.sub === 'cash') a.cash = true; if (m.off && a.custom) a.off = true; });
+}
+const acctNc = (a) => a.kind === 'asset' ? (a.sub ? a.sub === 'fa' || a.sub === 'nca' || a.sub === 'capInt' : /^17/.test(a.code)) : a.kind === 'liab' ? (a.sub ? a.sub === 'loanL' || a.sub === 'ncl' : a.code === '2203') : false;
+const acctOther = (a) => a.kind === 'rev' ? (a.sub ? a.sub === 'revO' : /^42/.test(a.code)) : a.kind === 'exp' ? (a.sub ? ['fin', 'zakat', 'expO'].includes(a.sub) : /^58/.test(a.code)) : false;
+const acctLoan = (a) => !!a && (a.sub === 'loanS' || a.sub === 'loanL');
+/** أجزاء أثر القيد على النقد: { cls, amt, loan? } — المجموع = صافي أثر القيد دائمًا.
+    أصل القرض تمويلي بقدر ما مرّ نقدًا منه (الجزء غير النقدي لا يدخل القائمة — القسم 7.18)، والباقي بالتصنيف القائم. */
+/* v56.138: pol = { cls, cap } من cfResolve (سياسة الفوائد) أو بلا ⇒ السلوك السابق. الفائدة تُفصل بقدر ما مرّ نقدًا منها بعد أصل القرض، فلا تُحسب مرتين. */
+function cfParts(e, acc, isCash, pol) {
+  const r2 = (n) => Math.round(n * 100) / 100, non = e.lines.filter(l => !isCash(l.code));
+  const delta = r2(e.lines.filter(l => isCash(l.code)).reduce((t, l) => t + l.debit - l.credit, 0));
+  const legacy = (ls) => ls.some(l => l.code === '1701' || l.code === '1791' || ['fa', 'nca', 'capInt'].includes((acc[l.code] || {}).sub)) ? 'inv' : ls.some(l => (acc[l.code] || {}).kind === 'equity') ? 'fin' : 'op';
+  const ln = r2(non.filter(l => acctLoan(acc[l.code])).reduce((t, l) => t + l.credit - l.debit, 0));
+  const fin = !ln || ln * delta <= 0 ? 0 : r2(Math.sign(delta) * Math.min(Math.abs(ln), Math.abs(delta)));
+  let rest = r2(delta - fin), left = fin ? non.filter(l => !acctLoan(acc[l.code])) : non; const out = fin ? [{ cls: 'fin', amt: fin, loan: true }] : [];
+  if (pol) [['int', ['fin', 'intp'], pol.cls], ['cap', ['capInt'], pol.cap]].forEach(([k, subs, cls]) => {
+    const is = (l) => subs.includes((acc[l.code] || {}).sub), amt = r2(left.filter(is).reduce((t, l) => t + l.credit - l.debit, 0));
+    if (!amt || amt * rest <= 0 || (k === 'cap' && rest > 0)) return;   // بيع أصل مرسمل ليس فائدة
+    const x = r2(Math.sign(rest) * Math.min(Math.abs(amt), Math.abs(rest))); out.push({ cls, amt: x, int: k }); rest = r2(rest - x); left = left.filter(l => !is(l)); });
+  if (Math.abs(rest) > 0.004 || !out.length) out.push({ cls: legacy(left), amt: rest });
+  return out;
+}
+/** v56.137 — مطابقة الالتزامات الناتجة عن التمويل (IFRS for SMEs الطبعة الثالثة، القسم 7، من 1/1/2027): لكل حساب قرض
+    افتتاحي + متحصلات نقدية − سداد نقدي + تغيرات غير نقدية = ختامي. تحتاج الدليل المتقدم (النوع الفرعي). */
+function finLiabRecon(A, from, to) {
+  const r2 = (n) => Math.round(n * 100) / 100, acc = {}; A.accounts.forEach(a => { acc[a.code] = a; }); const isCash = (c) => !!(acc[c] || {}).cash, R = {};
+  A.accounts.filter(acctLoan).forEach(a => { R[a.code] = { code: a.code, name: a.name, open: 0, inn: 0, out: 0, non: 0, close: 0 }; });
+  A.entries.forEach(e => { const d = String(e.date || ''); if (to && d > to) return; const ls = e.lines.filter(l => R[l.code]); if (!ls.length) return;
+    const tot = ls.reduce((t, l) => t + l.credit - l.debit, 0), fin = cfParts(e, acc, isCash).filter(p => p.loan).reduce((t, p) => t + p.amt, 0);
+    ls.forEach(l => { const o = R[l.code], amt = l.credit - l.debit; if (from && d < from) { o.open += amt; return; }
+      const c = e.src === 'قيد افتتاحي' || !tot ? 0 : amt * fin / tot; if (c >= 0) o.inn += c; else o.out += c; o.non += amt - c; }); });
+  const rows = Object.values(R).map(o => ({ ...o, open: r2(o.open), inn: r2(o.inn), out: r2(o.out), non: r2(o.non), close: r2(o.open + o.inn + o.out + o.non) })).filter(o => o.open || o.inn || o.out || o.non);
+  return { rows, total: ['open', 'inn', 'out', 'non', 'close'].reduce((t, k) => ({ ...t, [k]: r2(rows.reduce((s, o) => s + o[k], 0)) }), {}) };
+}
+export { finLiabRecon };
+/** v56.139 (COA-10): حفظ يُنشئ تعارض رموز جديدًا في الدليل ⇒ رسالة رفض. التعارض القائم قبل الحفظ لا يمنعه */
+function coaClashNew(prev, next) {
+  try { const of = (o) => coaClashes(o, buildAccounting(o, {}).accounts), n = of(next); return n.size ? coaClashMsg(of(prev || {}), n) : ''; } catch { return ''; }
+}
+export { coaClashNew };
+/** حسابات الرقابة: يحرّكها سجلها الفرعي (موردون، عملاء، مخزون) — القيد اليدوي عليها استثناء لمسؤول النظام */
+const coaCtlCodes = (org) => new Set(['2101', '1380', '1601', '1609', '2105', ...((org && org.warehouses) || []).map(w => w && w.accCode).filter(Boolean).map(String)]);
+export { COA_SUBS, coaSubsOf, coaV2On, coaDefSub, cfParts, coaCtlCodes };
+const isCogsAcc = (a) => a.sub ? a.sub === 'cogs' : a.cls === 'pur' ? true : a.cls === 'exp' ? false : ['5501', '5502', '5503', '5504', '5505', '5506', '5508', '5198', '5150'].includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
 const isLayout = (accounts, balFn, keep) => {
   const r2 = (n) => Math.round(n * 100) / 100;
   const L = (a, sg) => ({ code: a.code, name: a.name, amt: r2(sg * balFn(a)) });
   const nz = (l) => Math.abs(l.amt) > 0.004 || !!(keep && keep.has(l.code));
   const rev = accounts.filter(a => a.kind === 'rev'), exp = accounts.filter(a => a.kind === 'exp');
-  const otherRev = (a) => /^42/.test(a.code);
-  const otherExp = (a) => /^58/.test(a.code);
+  const otherRev = acctOther, otherExp = acctOther;   // v56.136: النوع الفرعي إن وُجد، وإلا 42xx و58xx كما كان
   const cogsOf = isCogsAcc;
   const grpOf = (a) => /^52/.test(a.code) ? 'pay' : /^53/.test(a.code) ? 'apps' : a.code === '5701' ? 'dep' : 'oth';
   const sales = rev.filter(a => !otherRev(a)).map(a => L(a, 1)).filter(nz);
@@ -4760,16 +5160,106 @@ const isLayout = (accounts, balFn, keep) => {
   return { sales, cogs, opexG: G, other, netSales, cogsT, gross, opexT, oper, otherT, net };
 };
 // v35.7 — المركز المالي بالتبويب المحاسبي: متداول/غير متداول للأصول والخصوم، ثم حقوق الملكية (عرض فقط — المجاميع = bsAssets و bsLiab+bsEquity+bsProfit)
-const bsLayout = (accounts, balFn, profit) => {
+/* v56.175 — الرواتب الدفعة أ (PY-01، قرار المالك 2026-12-10؛ IFRS for SMEs 28.6 منافع قصيرة الأجل مستحقة):
+   مخصص شهري لتذاكر السفر (وما شابهها من منافع العقد) لكل موظف مستحق: قيمة التذكرة ÷ أشهر الاستحقاق، يُرحَّل بمستند شهري مجمّد القيم
+   (ledgerEntries kind 'tk_accrual') كمخصص الإجازات، فلا يتغير شهر سابق بتعديل ملف الموظف. الاستخدام: سند صرف على 2205. */
+const TK_ACC = '2205', TK_EXP = '5205';
+const tkOn = (org) => !!(org && org.ticketsV && org.ticketsV.on);
+function tkLines(org, month) {
+  const me = month + '-31', ms = month + '-01';
+  return ((org && org.employees) || []).filter(e => e && Number(e.ticketValue) > 0 && Number(e.ticketMonths) > 0 && String(e.hireDate || '') <= me && !(e.isActive === false && e.endDate && String(e.endDate) < ms))
+    .map(e => ({ empId: e.id, name: e.name || '', branchId: e.branchId || '', amt: Math.round(Number(e.ticketValue) / Number(e.ticketMonths) * 100) / 100 })).filter(l => l.amt > 0);
+}
+const tkPosted = (ops, month) => ((ops && ops.ledgerEntries) || []).find(x => x && x.kind === 'tk_accrual' && x.month === month) || null;
+function tkCheck(org, ops, month, td) {
+  if (!/^\d{4}-\d\d$/.test(String(month || ''))) return 'حدد الشهر';
+  if (month > String(td || today()).slice(0, 7)) return 'لا ترحيل لشهر مستقبلي';
+  if (periodLocked(org, month + '-01')) return 'الشهر مقفل';
+  if (tkPosted(ops, month)) return 'رُحّل مخصص هذا الشهر';
+  if (!tkLines(org, month).length) return 'لا موظفين مستحقين — أدخل قيمة التذكرة وأشهر الاستحقاق في ملف الموظف';
+  return '';
+}
+/* v56.174 — المخزون الدفعة أ (CS-01، قرار المالك 2026-12-10؛ IFRS for SMEs 13.19–13.21 و27.2–27.4): تخفيض المخزون إلى صافي القيمة القابلة للتحقق
+   بمخصص مقابل (1690) لا يمس تكلفة الأصناف ولا متوسطها، بمستند يعتمده غير معدّه: مدين «هبوط المخزون» 5508 (ضمن تكلفة المبيعات) / دائن 1690،
+   والعكس حين يزول السبب في حدود رصيد المخصص (27.4). */
+const NRV_ACC = '1690', NRV_EXP = '5508';
+const nrvOn = (org) => !!(org && org.invNrv && org.invNrv.on);
+const NRV_KIND = { wd: 'تخفيض', rev: 'عكس تخفيض' };
+function nrvBal(ops, upTo, exceptId) { return Math.round((ops.invWd || []).filter(x => x && x.status === 'approved' && x.id !== exceptId && (!upTo || String(x.date) <= upTo)).reduce((t, x) => t + (x.kind === 'rev' ? -1 : 1) * (Number(x.amount) || 0), 0) * 100) / 100; }
+function nrvCheck(org, ops, x, td) {
+  if (!x || !NRV_KIND[x.kind]) return 'نوع غير معروف';
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(x.date || ''))) return 'حدد التاريخ';
+  if (periodLocked(org, x.date)) return 'التاريخ في شهر مقفل';
+  if (String(x.date) > (td || today())) return 'لا يُقبل تاريخ مستقبلي';
+  const a = Math.round((Number(x.amount) || 0) * 100) / 100; if (!(a > 0)) return 'أدخل المبلغ';
+  if (!String(x.reason || '').trim()) return x.kind === 'rev' ? 'اكتب سبب العكس (بيع بسعر أعلى، زوال التلف…)' : 'اكتب السبب والأصناف (تلف، انتهاء صلاحية، ركود، سعر بيع دون التكلفة)';
+  if (x.kind === 'rev' && a > nrvBal(ops, x.date, x.id) + 0.004) return 'العكس يتجاوز رصيد المخصص (' + money(nrvBal(ops, x.date, x.id)) + ')';
+  return '';
+}
+function nrvApprove(org, d, id, me) {
+  const x = (d.invWd || []).find(y => y.id === id); if (!x || x.status !== 'pending') return { err: 'تغيّرت حالة المستند — حدّث الشاشة' };
+  if (!canApproveJe(me, x)) return { err: 'لا يعتمده من أنشأه' };
+  const e = nrvCheck(org, d, x); if (e) return { err: e };
+  return { next: { ...d, invWd: (d.invWd || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
+}
+/* v56.173 — الموردون الدفعة ب (SP-02، قرار المالك 2026-12-10): فاتورة المورد المباشرة الجديدة (بلا أمر شراء: الخدمات والمشتريات المخزنية)
+   التي يزيد مبلغها على حد يحدده المالك (الافتراضي صفر = كل فاتورة) تُحفظ «مسودة» في ops.apDrafts بالفاتورة وحركات مخزونها معًا،
+   ولا يدخل شيء للفواتير أو الدفاتر أو المخزون حتى يعتمدها غير المسجّل. لا يمس أي موضع يقرأ الفواتير. تعديل فاتورة قائمة خارج النطاق. */
+const apApprOn = (org) => !!(org && org.apApprV && org.apApprV.on);
+const apApprLimit = (org) => Math.max(0, Number(((org && org.apApprV) || {}).limit) || 0);
+const apNeedsAppr = (org, amount) => apApprOn(org) && (Number(amount) || 0) > apApprLimit(org) + 0.004;   // الحد صفر ⇒ كل فاتورة
+function apDraftDup(ops, rec, exceptId) {
+  const no = String((rec && rec.invoiceNo) || '').trim(); if (!no) return false; const sid = rec.supplierId;
+  return ((ops.invoices || []).some(i => i.supplierId === sid && String(i.invoiceNo || '').trim() === no))
+    || ((ops.apDrafts || []).some(x => x.id !== exceptId && x.status === 'pending' && x.rec && x.rec.supplierId === sid && String(x.rec.invoiceNo || '').trim() === no));
+}
+function apDraftApprove(org, d, id, me) {
+  const x = (d.apDrafts || []).find(y => y.id === id); if (!x || x.status !== 'pending') return { err: 'تغيّرت حالة المسودة — حدّث الشاشة' };
+  if (!canApproveJe(me, x)) return { err: 'لا يعتمدها من سجّلها' };
+  if (periodLocked(org, x.rec && x.rec.date)) return { err: 'تاريخ الفاتورة في شهر مقفل — ارفضها ويُعاد تسجيلها بتاريخ مفتوح' };
+  if (apDraftDup(d, x.rec, x.id)) return { err: 'رقم الفاتورة مسجّل لهذا المورد' };
+  const at = nowISO(), rec = { ...x.rec, apprBy: me.name, apprById: me.id || '', apprAt: at, draftId: x.id };
+  return { next: { ...d, invoices: [rec, ...(d.invoices || [])], whMoves: [...(x.brMoves || []), ...(d.whMoves || [])], stockMoves: [...(x.mainMoves || []), ...(d.stockMoves || [])],
+    apDrafts: (d.apDrafts || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: at } : y) } };
+}
+/* v56.177 — العملاء الدفعة أ (AR-01، قرار المالك 2026-12-10؛ IFRS for SMEs 2.52 و23): العميل ذو الرصيد الدائن (دفعة مقدمة أو زيادة سداد)
+   يُعرض التزامًا متداولًا «دفعات مقدمة من العملاء» ولا يُطرح من الذمم المدينة — عرض فقط، عميلًا عميلًا من دفتر الشركاء، بلا أي قيد. */
+const arAdvOn = (org) => !!(org && org.arAdvV && org.arAdvV.on);
+function arAdvAt(org, ops, to) {
+  let adv = 0; const list = [];
+  buildPartners(org, ops).filter(p => /^cust:/.test(String(p.key || '')) && (p.type || 'customer') === 'customer').forEach(p => {
+    const b = (p.txns || []).filter(t => !t.date || !to || String(t.date) <= to).reduce((x, t) => x + (t.debit || 0) - (t.credit || 0), 0);
+    if (b < -0.004) { adv += -b; list.push({ name: p.name || p.key, amt: Math.round(-b * 100) / 100 }); } });
+  return { adv: Math.round(adv * 100) / 100, list: list.sort((a, b) => b.amt - a.amt) };
+}
+const AR_ADV_CODE = '1380A';
+/* v56.172 — الموردون الدفعة أ (SP-01، قرار المالك 2026-12-10؛ IFRS for SMEs 2.52 و4.2): المورد ذو الرصيد المدين (دفعة مقدمة أو زيادة سداد)
+   يُعرض أصلًا متداولًا «دفعات مقدمة للموردين» ولا يُطرح من ذمم الموردين — إعادة تبويب في العرض فقط، مورّدًا مورّدًا من دفتر الشركاء، بلا أي قيد. */
+const apAdvOn = (org) => !!(org && org.apAdvV && org.apAdvV.on);
+function apAdvAt(org, ops, to) {
+  let adv = 0; const list = [];
+  buildPartners(org, ops).filter(p => p.type === 'supplier' || /^sup/.test(String(p.key || p.id))).forEach(p => {
+    const b = (p.txns || []).filter(t => !t.date || !to || String(t.date) <= to).reduce((x, t) => x + (t.credit || 0) - (t.debit || 0), 0);
+    if (b < -0.004) { adv += -b; list.push({ name: p.name || p.key || p.id, amt: Math.round(-b * 100) / 100 }); } });
+  return { adv: Math.round(adv * 100) / 100, list: list.sort((a, b) => b.amt - a.amt) };
+}
+const AP_ADV_CODE = '2101A';
+const bsLayout = (accounts, balFn, profit, apAdv, arAdv) => {
   const r2 = (n) => Math.round(n * 100) / 100;
   const L = (a) => ({ code: a.code, name: a.name, amt: r2(balFn(a)) });
   const nz = (l) => Math.abs(l.amt) > 0.004;
   const S = (ls) => r2(ls.reduce((t, l) => t + l.amt, 0));
-  const ncA = (a) => /^17/.test(a.code), ncL = (a) => a.code === '2203';
+  const ncA = acctNc, ncL = acctNc;   // v56.136
   const ca = accounts.filter(a => a.kind === 'asset' && !ncA(a)).map(L).filter(nz);
   const nca = accounts.filter(a => a.kind === 'asset' && ncA(a)).map(L).filter(nz);
   const cl = accounts.filter(a => a.kind === 'liab' && !ncL(a)).map(L).filter(nz);
   const ncl = accounts.filter(a => a.kind === 'liab' && ncL(a)).map(L).filter(nz);
+  const adv = r2(Number(apAdv) || 0);   // v56.172 (SP-01): يرفع الأصول والخصوم بالمبلغ نفسه فيبقى التوازن
+  if (adv > 0.004) { ca.push({ code: AP_ADV_CODE, name: 'دفعات مقدمة للموردين (أرصدة مدينة)', amt: adv }); const ap = cl.find(l => String(l.code) === '2101');
+    if (ap) ap.amt = r2(ap.amt + adv); else cl.unshift({ code: '2101', name: 'ذمم الموردين', amt: adv }); }
+  const cadv = r2(Number(arAdv) || 0);   // v56.177 (AR-01)
+  if (cadv > 0.004) { cl.push({ code: AR_ADV_CODE, name: 'دفعات مقدمة من العملاء (أرصدة دائنة)', amt: cadv }); const ar = ca.find(l => String(l.code) === '1380');
+    if (ar) ar.amt = r2(ar.amt + cadv); else ca.push({ code: '1380', name: 'ذمم العملاء — مبيعات آجلة', amt: cadv }); }
   const eq = [...accounts.filter(a => a.kind === 'equity').map(L).filter(nz), ...(Math.abs(profit) > 0.004 ? [{ code: 'P', name: 'أرباح الفترة غير المقفلة', amt: r2(profit) }] : [])];
   const Y = { ca, nca, cl, ncl, eq, caT: S(ca), ncaT: S(nca), clT: S(cl), nclT: S(ncl), eqT: S(eq) };
   Y.assets = r2(Y.caT + Y.ncaT); Y.liab = r2(Y.clT + Y.nclT); Y.le = r2(Y.liab + Y.eqT);
@@ -4867,7 +5357,7 @@ function emptyOrg(company) {
 }
 
 function emptyOps() {
-  return { impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
+  return { invWd: [], apDrafts: [], reserveDocs: [], priorFixes: [], zakatDocs: [], vatTags: [], coaReqs: [], revSched: [], cheques: [], impairDocs: [], impairTests: [], expDeptPicks: [], budgets: [], prepaids: [], eclDocs: [], rfqs: [], posDeliveries: [], cashVouchers: [], jeRecurring: [], mktConsents: [], mktMerges: [], mktProfiles: [], mktReferrals: [], commsJobs: [], actions: [], countSessions: [], wasteRequests: [], posImports: [], posOrders: [], posShifts: [], posOffRevs: [], ledgerSnaps: [], stockCounts: [], leaveRequests: [], productSales: [], salesInvoices: [], closings: [], transfers: [], advances: [], notifications: [], invoices: [], fixedExpenses: [], disbursements: [], ledgerEntries: [], partnerRequests: [], journalManual: [], purchaseOrders: [], stockMoves: [], bankRecs: [], closingInvPays: [], appSettlements: [], schedules: [], branchPartners: [],
     attendanceEvents: [], hrPins: [], shiftTemplates: [], shiftAssignments: [], shiftSwapRequests: [], branchTransferRequests: [], taskTemplates: [], taskAssignments: [], taskCompletions: [], pointsEntries: [], qualityReviews: [], rewardRequests: [], hrSignDocs: [], hrPayMonths: [], hrCorrective: [], hrPips: [], hrTraining: [], hrKpiEntries: [], hrScoreSnapshots: [], purchaseReqs: [], poInbox: [], poReceipts: [] };
 }
 
@@ -4878,7 +5368,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.98';
+const APP_VER = 'v56.188';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5031,7 +5521,7 @@ export { ErrorBoundary, logClientError, lockedLedgerChanged };
 export { posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, saleRetUse, posReturnLoyDed };
 export { jeLive, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, WF_DOCS, wfTiers, wfOn, wfRequired, poNeedsAppr, wfState, wfCanAct, wfApprove };   // v47.1 اعتماد القيد اليدوي
 export { gosiNewSched, gosiNewAuto };   // v47.2 الرواتب   // v46.8 مرتجع نقطة البيع   // v46.8: للاختبارات الوظيفية (حارس الإقفال)
-export { findDupClosings, clDayKey, clrKeyId, yearEndDates, yearEndNext, payFactor, POS_HOLD_MAX, posHolds, posHoldsSet, posHoldPut, posHoldRecall };
+export { findDupClosings, clDayKey, clrKeyId, yearEndDates, yearEndNext, yearEndAutoDates, yearEndDue, yearEndPending, yeLockBlock, payFactor, POS_HOLD_MAX, posHolds, posHoldsSet, posHoldPut, posHoldRecall };
 const POS_VOID_ROLES = ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'system_admin'];   // v56.6 = posMgrRoles() في القواعد
 export { posVoidBlock, posSeqSeed, posChainSeed, posNextNo, posTabCuts, POS_VOID_ROLES };   // v56.2 حراس نقطة البيع (دفعة 1)
 export { rptPivot, rptTpl, RPT_TPL_ALIAS };
@@ -5107,6 +5597,8 @@ function PlatformApp() {
   // v51.8: «رجوع» للشاشة السابقة بين التطبيقات (سجل داخل المنصة — آخر 30 شاشة)
   const [tabHist, setTabHist] = useState([]); const tabPrev = useRef('home'), tabViaBack = useRef(false);
   useEffect(() => { if (tabPrev.current !== tab) { const from = tabPrev.current; if (!tabViaBack.current) setTabHist(h => [...h, from].slice(-30)); tabViaBack.current = false; tabPrev.current = tab; } }, [tab]);
+  // v56.122: حفظ التطبيق المفتوح لاستعادته بعد تحديث الصفحة — مع المفتاح فقط (غير ذلك يمسح أي أثر قديم)؛ لا شيء في قاعدة البيانات
+  useEffect(() => { try { if (!me || !org) return; if (keepTabOn(org)) saveTab(window.sessionStorage, me.id, tab); else clearTab(window.sessionStorage, me.id); } catch { } }, [tab, me, org && org.uiCfg]);
   const goBackTab = () => { const h = [...tabHist]; while (h.length) { const t = h.pop(); if (t && t !== tab) { tabViaBack.current = true; setTabHist(h); setTab(t); return; } } setTabHist([]); };
   const [acctIntent, setAcctIntent] = useState(null);          // فتح المحاسبة على شاشة محددة من مركز التطبيقات
   const openAcctView = useCallback((v) => setAcctIntent({ v, ts: Date.now() }), []);
@@ -5201,8 +5693,17 @@ function PlatformApp() {
   // v15.14: نلغي أي مؤقّت إخفاء سابق قبل جدولة مؤقّت جديد — وإلا فرسالة سريعة تالية لأخرى
   // خلال أقل من 3.2 ثانية (كإضافة شريك ثم ترقيته مباشرة) قد تُخفى قبل أن يراها المستخدم،
   // لأن مؤقّت الرسالة الأقدم كان سيبقى يعمل ويُخفي الرسالة الأحدث دون علاقة بها.
+  const saveCtx = useRef(null);   // v56.132: نتيجة آخر حفظ موسوم (log.ms) — لربط رسالة الشاشة بحالته ومكانه حين «حركات الواجهة» مفعّلة
   const say = useCallback((msg, kind) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
+    // v56.132: «حركات الواجهة» مفعّلة — الرسالة تحمل حالة الحفظ ومكانه، ورسالة الفشل تبقى حتى يغلقها المستخدم، ولا نجاح بعد حفظ فشل
+    if (motionOn(orgNow.current)) {
+      const pl = motionSayPlan(saveCtx.current, kind || 'ok', Date.now());
+      if (!pl.show) return;
+      setToast({ msg, kind: kind || 'ok', ms: pl.state || '', where: pl.where || '', sticky: pl.sticky });
+      if (!pl.sticky) toastTimer.current = setTimeout(() => setToast(null), 3200);
+      return;
+    }
     setToast({ msg, kind: kind || 'ok' });
     // v37.1: رسائل التنبيه/الخطأ تبقى أطول (تحتاج قراءة)، والنجاح قصيرة؛ والضغط يُغلقها
     toastTimer.current = setTimeout(() => setToast(null), kind === 'no' ? 6500 : 3200);
@@ -5333,7 +5834,9 @@ function PlatformApp() {
         // finishFb حرفيًا بعد الدخول اليدوي.
         const uu = ((o2 && o2.users) || []).find(x => (x.email || '').toLowerCase() === u.email && x.isActive);
         if (uu) {
-          setMe(uu); setTab('home');
+          // v56.122: تحديث الصفحة بجلسة قائمة يبقيك في التطبيق المفتوح (مفتاح uiCfg.keepTab، معطّل افتراضيًا) — الصلاحيات تفحصها safeTab عند العرض
+          let t0 = 'home'; try { if (keepTabOn(o2)) t0 = readTab(window.sessionStorage, uu.id) || 'home'; } catch { }
+          setMe(uu); setTab(t0);
           try { if (localStorage.getItem('rms8:noRemember') !== '1') localStorage.setItem('rms8:lastEmail', uu.email || ''); } catch { }
         } else if (((o2 && o2.users) || []).length > 0) {
           // جلسة موثّقة لبريد لم يعد مسجّلًا/نشطًا بالمنصة (حساب حُذف مثلاً): خروج وبوابة
@@ -5424,6 +5927,9 @@ function PlatformApp() {
     document.body.classList.add(...cs);
     return () => document.body.classList.remove(...cs);
   }, [theme, mode]);
+  // v56.132: صنف «حركات الواجهة» على body أيضًا (للنوافذ المرسومة خارج الغلاف) — لا شيء حين المفتاح مطفأ
+  const motionCls = motionOn(org);
+  useEffect(() => { if (!motionCls) return; document.body.classList.add('mz-motion'); return () => document.body.classList.remove('mz-motion'); }, [motionCls]);
 
   useEffect(() => {
     const bip = (e) => { e.preventDefault(); setInstallPrompt(e); };
@@ -5731,10 +6237,11 @@ function PlatformApp() {
   }, []);
   const sessLogout = useCallback(async () => {
     setSessWarnLeft(null); setLocked(false);
+    try { if (me) clearTab(window.sessionStorage, me.id); } catch { }   // v56.122: خروج صريح ⇒ لا استعادة للمستخدم التالي
     // خروج سحابي صحيح: إنهاء جلسة المصادقة أيضاً حتى تظهر بوابة الدخول الحقيقية لا بوابة محلية
     if (authApi.enabled) { try { await authApi.signOutAll(); } catch { } setNeedAuth(true); }
     lynReset(); setMe(null);   // v56.37
-  }, []);
+  }, [me]);
   useEffect(() => {
     const cfg = (org && org.sessionCfg) || {};
     if (!me || !cfg.enabled || locked) { setSessWarnLeft(null); return; }
@@ -5942,8 +6449,13 @@ function PlatformApp() {
     // v41.9: نلتقط قائمة الإغلاقات قبل/بعد آخر تطبيق للتعديل لنسخ الفرق إلى السجلات المستقلة (إن فُعّلت)
     let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null, opB = {}, opA = {}, otB = {}, otA = {}, ohB = {}, ohA = {};
     // v42.2: علامات العرض (_clr*) لا تُحفظ أبدًا — تُنزع من أي إغلاق قبل الكتابة
+    // v56.132: log.ms إشارة عرض من موضع الحفظ (draft|pending|posted|saved) — لا تُكتب في سجل التدقيق، ولا أثر لها والمفتاح مطفأ
+    const msTag = log && typeof log === 'object' && typeof log.ms === 'string' ? log.ms : '';
+    const msOn = !!msTag && motionOn(orgNow.current);
+    if (msTag) log = stripMs(log);
+    if (msOn) { saveCtx.current = null; cloud.lastWhere = ''; if (toastTimer.current) clearTimeout(toastTimer.current); setToast({ msg: '', kind: 'busy', ms: 'busy', where: '', sticky: true }); }
     const unflag = (c) => { if (!c || typeof c !== 'object' || !Object.keys(c).some(k => k.startsWith('_clr'))) return c; const o = {}; Object.keys(c).forEach(k => { if (!k.startsWith('_clr')) o[k] = c[k]; }); return o; };
-    const ok = await writeOps(d => { let r = mutator(d); if (r && Array.isArray(r.invoices) && r.invoices !== d.invoices) { const st = pjStamp(d.invoices, r.invoices); if (st !== r.invoices) r = { ...r, invoices: st }; } if (r && Array.isArray(r.closings)) r.closings = r.closings.map(unflag); if (r) P3_COLS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.75: علامات العرض لا تُحفظ */ if (r) OPSR_KINDS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.77: ولا علامات المخزون (_opsr*) — قبل النسخ إلى ops_rec أيضًا */ clBefore = d.closings; clAfter = r && r.closings; poBefore = d.posOrders; poAfter = r && r.posOrders; mcBefore = d.mktConsents; mcAfter = r && r.mktConsents; mmBefore = d.mktMerges; mmAfter = r && r.mktMerges; jmBefore = d.journalManual; jmAfter = r && r.journalManual;
+    const ok = await writeOps(d => { let r = mutator(d); if (r && Array.isArray(r.invoices) && r.invoices !== d.invoices) { const st = pjStamp(d.invoices, r.invoices, orgNow.current); if (st !== r.invoices) r = { ...r, invoices: st }; } if (r && Array.isArray(r.closings)) r.closings = r.closings.map(unflag); if (r) P3_COLS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.75: علامات العرض لا تُحفظ */ if (r) OPSR_KINDS.forEach(k => { const u = p3Unflag(r[k]); if (u !== r[k]) r = { ...r, [k]: u }; });   /* v56.77: ولا علامات المخزون (_opsr*) — قبل النسخ إلى ops_rec أيضًا */ clBefore = d.closings; clAfter = r && r.closings; poBefore = d.posOrders; poAfter = r && r.posOrders; mcBefore = d.mktConsents; mcAfter = r && r.mktConsents; mmBefore = d.mktMerges; mmAfter = r && r.mktMerges; jmBefore = d.journalManual; jmAfter = r && r.journalManual;
       fdB = { pi: d.invoices, si: d.salesInvoices, cv: d.cashVouchers }; fdA = r ? { pi: r.invoices, si: r.salesInvoices, cv: r.cashVouchers } : {};
       opB = {}; opA = {}; OPSR_KINDS.forEach(k => { opB[k] = d[k]; opA[k] = r ? r[k] : undefined; });   // v56.76 المخزون → ops_rec
       otB = {}; otA = {}; OPST_KINDS.forEach(k => { otB[k] = d[k]; otA[k] = r ? r[k] : undefined; });   // v56.78 الخزينة والرواتب → ops_rec
@@ -5957,6 +6469,7 @@ function PlatformApp() {
     if (ok && opsrHook(orgNow.current, opB, opA)) opsrQueue(opB, opA);
     if (ok && opshHook(orgNow.current, ohB, ohA)) opshQueue(ohB, ohA);   // v56.83 المرحلة 3 الأولوية 5: الموارد البشرية → ops_rec (مطفأ افتراضيًا — بالخلفية)
     if (ok && opstHook(orgNow.current, otB, otA)) opstQueue(otB, otA);   // v56.78 المرحلة 3: الخزينة والرواتب → ops_rec (مطفأ افتراضيًا — بالخلفية)   // v56.76 المرحلة 3: سجلات المخزون → ops_rec (مطفأ افتراضيًا — بالخلفية)
+    if (msOn) saveCtx.current = ok ? { fail: false, state: saveToastState({ ok: true, ms: msTag }), where: saveWhere(cloud.lastWhere), at: Date.now() } : { fail: true, at: Date.now() };
     if (!ok) {
       // v27.1: رسالة تُسمّي السبب — رفض صلاحيات الخادم (عضوية الحساب لا تحمل فرعه) يختلف تمامًا عن انقطاع الشبكة
       const k = lastWriteErr.current;
@@ -5987,6 +6500,7 @@ function PlatformApp() {
       userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...logNow
     });
     setLastSync(new Date());
+    if (msOn) say(SAVE_STATE_AR[saveCtx.current.state] || SAVE_STATE_AR.saved);   // v56.132: النجاح بعد تأكيد الحفظ فقط — وتستبدله رسالة موضع الحفظ إن تبعته
     return true;
   }, [writeOps, me, say, appendAudit]);
   // v51.8 (أتمتة — قرار المالك): القيود الدورية المستحقة تُنشأ تلقائيًا عند دخول من يملك الترحيل (مرة يوميًا لكل جهاز)،
@@ -6009,7 +6523,7 @@ function PlatformApp() {
       } }
     if (!C.recurring) return;
     const k = 'mq:recur:' + td; try { if (sessionStorage.getItem(k)) return; } catch { }
-    if (!recurDue(ops.jeRecurring, td).length) return;
+    if (!recurDue(ops.jeRecurring, td).length || !recurApply(ops, me, orgNow.current, td).recs.length) return;
     try { sessionStorage.setItem(k, '1'); } catch { }
     let n = 0; const direct = jeOwner(me);
     commit(d => { const r = recurApply(d, me, orgNow.current, td); n = r.recs.length; return r.next; },
@@ -6036,7 +6550,9 @@ function PlatformApp() {
       //   «مستعمل أبدًا» يشمل قيود التاريخ، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger قبل التخصيص وإلا يُرفض الحفظ (ضمان كامل)
       if (braWillAlloc(next)) { const r = braSyncWith(next, opsNow.current, await braLedgerLoad(next)); if (r.err) { say('لم يُحفظ: ' + r.err, 'no'); return false; } next = r.org; }
       // الحارس المركزي للإقفال: إعداد يغيّر قيود شهر مقفل (ربط بنك، تصنيف، تطبيق…) يُرفض
-      if (lockedLedgerChanged(latest, opsNow.current, next, opsNow.current)) { say('لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
+      const lkWhy = lockedLedgerWhy(latest, opsNow.current, next, opsNow.current);   // القيود كما هي وتبويب حساب تغيّر ⇒ رسالة تسمّي السبب
+      if (lkWhy) { say(lkWhy === 'accounts' ? LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
+      const cl = coaClashNew(latest, next); if (cl) { say(cl, 'no'); return false; }   // v56.139 (COA-10)
       const r = await cloud.setIfUnchanged(KEYS.org, next);
       if (r === 'ok') saved = true;
       else if (r === 'fail') { failErr = cloud.lastError; break; }
@@ -6264,7 +6780,7 @@ function PlatformApp() {
   const safeTab = allowedTabs.includes(tab) ? tab : (allowedTabs[0] || 'closing');
 
   return (
-    <div className={themeCls(theme, mode) + (sideCol ? ' rp-collapsed' : '') + (lang === 'en' ? ' lang-en' : '')} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
+    <div className={themeCls(theme, mode) + (sideCol ? ' rp-collapsed' : '') + (lang === 'en' ? ' lang-en' : '') + (motionOn(org) ? ' mz-motion' : '')} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
       <style dangerouslySetInnerHTML={{ __html: CSS + '.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}' }} />
       {needUpdate && <UpdateGate rel={needUpdate} />}
       <DocPeekHost org={org} ops={ops} />
@@ -6673,11 +7189,30 @@ function PlatformApp() {
           </div>
         </Modal>
       )}
-      {toast && (
+      {toast && toast.ms !== undefined ? <MsToast t={toast} onClose={() => { if (toastTimer.current) clearTimeout(toastTimer.current); setToast(null); }} />   /* v56.132 حركات الواجهة */
+        : toast && (
         <div className={'mz-toast ' + (toast.kind === 'no' ? 'no' : 'ok')} role="status" aria-live="polite" onClick={() => setToast(null)}>
           <span className="mz-toast-i" aria-hidden="true">{toast.kind === 'no' ? '!' : '✓'}</span><span>{toast.msg}</span>
         </div>
       )}
+    </div>
+  );
+}
+
+/* v56.132 — رسالة الحفظ وحركات الواجهة مفعّلة: الحالة نصًا ورمزًا (لا باللون وحده)، ومكان الحفظ، وزر إغلاق بلوحة المفاتيح.
+   الفشل role=alert ويبقى حتى الإغلاق؛ «جارٍ الحفظ» لا يُغلق تلقائيًا ويُستبدل بالنتيجة بعد تأكيد الحفظ. */
+const MS_ICON = { busy: '…', draft: '✎', pending: '⧗', posted: '✓', saved: '✓', fail: '!' };
+function MsToast({ t, onClose }) {
+  const st = t.ms || (t.kind === 'no' ? 'fail' : '');
+  const fail = st === 'fail' || t.kind === 'no';
+  const lbl = st ? SAVE_STATE_AR[st] : '';
+  const msg = t.msg && t.msg !== lbl ? t.msg : '';
+  return (
+    <div className={'mz-toast mz-ms ' + (fail ? 'no' : st === 'busy' ? 'busy' : 'ok')} role={fail ? 'alert' : 'status'} aria-live={fail ? 'assertive' : 'polite'} aria-atomic="true" aria-busy={st === 'busy' ? 'true' : undefined} data-ms-state={st || 'msg'} data-ms-where={t.where || undefined}>
+      <span className="mz-toast-i" aria-hidden="true">{MS_ICON[st] || (fail ? '!' : '✓')}</span>
+      <span className="mz-ms-tx">{lbl && <b className="mz-ms-st">{lbl}</b>}{msg && <span>{msg}</span>}
+        {t.where && <small className={'mz-ms-wh ' + t.where} data-ms-wh={t.where}>{t.where === 'cloud' ? '☁ ' : '⌂ '}{SAVE_WHERE_AR[t.where]}</small>}</span>
+      {st !== 'busy' && <button type="button" className="mz-ms-x" onClick={onClose} aria-label="إغلاق الرسالة" data-ms-close>×</button>}
     </div>
   );
 }
@@ -6824,12 +7359,12 @@ function FirstRun({ css, theme, commitOrg, say, onDone }) {
       id: uid('u'), name: f.name.trim(), email: f.email.trim().toLowerCase(),
       role: 'system_admin', ...(passHash ? { passHash } : {}), isActive: true, createdAt: today()
     };
-    await commitOrg(d => ({
+    if (await commitOrg(d => ({
       ...d,
       company: { ...d.company, name: f.company.trim(), taxNumber: f.taxNumber.trim() },
       users: [owner],
       setupComplete: true
-    }), { actionType: 'create', targetType: 'user_account', targetId: owner.id, title: 'أنشأ حساب المالك وهيّأ المنصة', details: f.company.trim() });
+    }), { actionType: 'create', targetType: 'user_account', targetId: owner.id, title: 'أنشأ حساب المالك وهيّأ المنصة', details: f.company.trim() }) === false) { setBusy(false); return; }   // v56.129 لا نجاح زائف
     setBusy(false);
     say('تم إنشاء المنصة — أضف الآن فروعك ومستخدميك');
     onDone(owner);
@@ -9341,8 +9876,9 @@ const PJ_PRE = 'PJ-', IMP_PRE = 'IMP-';
 const seqMax = (list, f, pre) => (list || []).reduce((m, x) => { const v = String((x && x[f]) || ''); return v.startsWith(pre) ? Math.max(m, parseInt(v.slice(pre.length), 10) || 0) : m; }, 0);
 const invOrd = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || (Number(a.importLine) || 0) - (Number(b.importLine) || 0) || String(a.id).localeCompare(String(b.id));
 /** يرقّم الفواتير المختارة (pick) التي لا تحمل رقمًا ثابتًا — يكمل التسلسل من أكبر رقم موجود. يُرجع القائمة نفسها إن لم يتغير شيء */
-function pjNumber(list, pick) {
+function pjNumber(list, pick, org) {
   if (!Array.isArray(list)) return list;
+  if (docNoOn(org)) { const ids = list.filter(i => i && pick(i) && !i.jeNo && !i.importBatch).map(i => i.id); if (ids.length) list = docStamp(list, ids, 'BILL', 'jeNo', docNoPer(org), true); }   // v56.144: الجديد بلا استيراد ← BILL-سنة-تسلسل
   const need = list.filter(i => i && pick(i) && (!i.jeNo || (i.importBatch && !i.importNo)));
   if (!need.length) return list;
   let n = seqMax(list, 'jeNo', PJ_PRE), b = seqMax(list, 'importNo', IMP_PRE); const bNo = {}, set = {};
@@ -9354,7 +9890,7 @@ function pjNumber(list, pick) {
   return list.map(i => (i && set[i.id]) ? { ...i, ...set[i.id] } : i);
 }
 /** عند الحفظ: الفواتير الجديدة فقط (غير الموجودة قبل التعديل) تأخذ رقمها الثابت — الفواتير القديمة لا تُمس إلا بأمر «الترقيم» الصريح */
-function pjStamp(prev, next) { const had = new Set((prev || []).map(i => i && i.id)); return pjNumber(next, i => !had.has(i.id)); }
+function pjStamp(prev, next, org) { const had = new Set((prev || []).map(i => i && i.id)); return pjNumber(next, i => !had.has(i.id), org); }
 /** ترقيم صريح لكل الفواتير القديمة بلا رقم ثابت (بأمر من المستخدم) */
 const pjBackfill = (list) => pjNumber(list, () => true);
 const pjMissing = (list) => (list || []).filter(i => i && (!i.jeNo || (i.importBatch && !i.importNo))).length;
@@ -9782,23 +10318,55 @@ function recurNext(date, every, day) {
     const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(want, last)); }
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
+/* v56.106 (ت5 من مقارنة SAP/Odoo — «عكس مجدول» للقيد اليدوي، معطّل افتراضيًا org.autoRev.on): جدولة تاريخ عكس لقيد مرحَّل دون تعديله (السجل ops.revSched).
+   عند حلول التاريخ يُنشأ بزر المحاسب قيد عكسي واحد. v56.111 (قرار المالك 2026-12-06 بعد توصية المجلس): **يُرحَّل مباشرة إن كان الضاغط مالكًا (jeOwner)** —
+   كقيود التكرار recurApply — **وإلا يبقى بانتظار الاعتماد**؛ بتاريخ الجدولة لا الضغط (مع نافذة تأكيد في الواجهة)،
+   بمعرّف ثابت يمنع التكرار، ويُرفض في الفترة المقفلة، ومرة واحدة لكل قيد (مع «عكس القيد» اليدوي القائم: reverses). */
+const autoRevOn = (org) => !!(org && org.autoRev && org.autoRev.on);
+function revSchedOk(j, date, jm, sched) {
+  if (!j || (j.status && j.status !== 'posted')) return 'الجدولة للقيد المرحَّل فقط';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) || isNaN(Date.parse(date))) return 'تاريخ العكس غير صالح (YYYY-MM-DD)';
+  if (String(date) <= String(j.date || '')) return 'تاريخ العكس يجب أن يكون بعد تاريخ القيد';
+  if ((jm || []).some(x => x.reverses === j.id && x.status !== 'rejected')) return 'هذا القيد عُكس مسبقًا';
+  if ((sched || []).some(s => s.jeId === j.id)) return 'للقيد عكس مجدول مسبقًا — ألغِه أولًا';
+  return '';
+}
+function revDueList(d, td) {
+  const jm = d.journalManual || [];
+  return (d.revSched || []).filter(s => s && s.revOn && s.revOn <= td).map(s => ({ s, j: jm.find(x => x.id === s.jeId) }))
+    .filter(({ j }) => j && (!j.status || j.status === 'posted') && !j.reverses && !jm.some(x => x.reverses === j.id && x.status !== 'rejected'));
+}
+function revApply(d, me, org, td, linesOf) {
+  const due = revDueList(d, td); if (!due.length) return { next: d, recs: [] };
+  const direct = jeOwner(me), have = new Set((d.journalManual || []).map(x => x.id)), recs = [];
+  due.forEach(({ s, j }) => { if (periodLocked(org, s.revOn)) return; const id = 'jmv_' + j.id; if (have.has(id)) return;
+    recs.push({ id, date: s.revOn, title: 'عكس مجدول: ' + (j.title || 'قيد يدوي'), reverses: j.id, revSchedId: s.id, opening: false, by: (me && me.name) || '', byId: (me && me.id) || '', createdAt: nowISO(),
+      status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO(), autoPosted: true } : {}),
+      ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.projectId ? { projectId: j.projectId } : {}), lines: (linesOf ? linesOf(j) : jeRevLines(j.lines)) }); });
+  return { recs, next: recs.length ? { ...d, journalManual: [...recs, ...(d.journalManual || [])] } : d };
+}
 /** v51.8 — تطبيق القيود الدورية المستحقة على بيانات التشغيل (للزر وللتشغيل التلقائي معًا).
    المعرّف ثابت لكل (قالب، تاريخ) ويُتجاهل الموجود — فلا يتكرر القيد مهما تعددت الأجهزة أو المحاولات. */
 function recurApply(d, me, org, td) {
   const due = recurDue(d.jeRecurring, td); if (!due.length) return { next: d, recs: [] };
   const direct = jeOwner(me), have = new Set((d.journalManual || []).map(x => x.id)), recs = [], upd = {};
-  due.forEach(({ t, dates, next }) => { dates.forEach(dt => { if (periodLocked(org, dt)) return; const id = 'jmr_' + t.id + '_' + dt; if (have.has(id)) return;
-      recs.push({ id, date: dt, title: t.title + ' — ' + dt.slice(0, 7), opening: false, by: (me && me.name) || '', byId: (me && me.id) || '', createdAt: nowISO(), recurId: t.id,
-        status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO() } : {}),
+  due.forEach(({ t, dates, next }) => { const late = []; dates.forEach(dt => { const id = 'jmr_' + t.id + '_' + dt; if (have.has(id)) return; if (periodLocked(org, dt)) { late.push(dt); return; }
+      recs.push({ id, date: dt, title: t.title + ' — ' + dt.slice(0, 7), opening: false,
+        // v56.130 (فصل المهام): منشئ القيد الدوري = صاحب القالب لا أول من يفتح المنصة ذلك اليوم — فلا يعتمد صاحب القالب قيده. القوالب القديمة بلا by ⇒ السلوك السابق
+        by: t.by || (me && me.name) || '', byId: t.by ? (t.byId || '') : ((me && me.id) || ''), ...(t.by && me && me.name !== t.by ? { runBy: me.name } : {}), createdAt: nowISO(), recurId: t.id,
+        status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO(), autoPosted: true } : {}),   // v56.142 (JE-14)
         ...(t.branchId ? { branchId: t.branchId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), lines: (t.lines || []).map(l => ({ ...l })) }); });
-    upd[t.id] = next; });
-  return { recs, next: { ...d, journalManual: [...recs, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, next: upd[t.id], lastRun: td } : t) } };
+    upd[t.id] = { next, ...(late.length || t.missed ? { missed: late } : {}) }; });
+  if (!recs.length) return { next: d, recs };   // كل المستحق مقفل: لا يتقدم الموعد
+  const R = docNoOn(org) ? jeStamp(d.journalManual, recs, docNoPer(org)) : org && org.jeCtl && org.jeCtl.on === true ? jeStamp(d.journalManual, recs, org.jeCtl.per === 'm' ? 'm' : 'y') : recs;   // v56.142 (JE-03)
+  return { recs: R, next: { ...d, journalManual: [...R, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, ...upd[t.id], lastRun: td } : t) } };
 }
 function recurDue(tpls, td) {
   td = td || today(); const out = [];
   (tpls || []).filter(t => t.active !== false && t.next).forEach(t => { const ds = []; let n = t.next;
     while (n && n <= td && (!t.end || n <= t.end) && ds.length < 24) { ds.push(n); n = recurNext(n, t.every, t.day); }
-    if (ds.length) out.push({ t, dates: ds, next: n }); });
+    const all = [...new Set([...(t.missed || []), ...ds])].sort();   // v56.140 (JE-02): المؤجل لقفل فترته يبقى مستحقًا
+    if (all.length) out.push({ t, dates: all, next: n }); });
   return out;
 }
 
@@ -10770,6 +11338,7 @@ async function loyPiiStrip() {
    المعتمد لا يُعدَّل (التعديل إصدار جديد)، واعتماد إصدار يستبدل المعتمد قبله للسنة نفسها. التجاوز ينبّه ولا يمنع (E5.3).
    org.budget القديمة تُقرأ «إصدارًا صفريًا» كما هي بلا نقل (E5.4). */
 const budVOn = (org) => !!(org && org.budgetV && org.budgetV.on);
+const chqOn = (org) => !!(org && org.chequeV && org.chequeV.on);   // v56.102 دورة حياة الشيك — معطّلة افتراضيًا
 const BUD_ST = { draft: 'مسودة', submitted: 'بانتظار الاعتماد', approved: 'معتمدة', superseded: 'مُستبدلة', rejected: 'مرفوضة' };
 const budR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 /** الإصدار المعتمد الساري للسنة، أو القديمة إصدارًا صفريًا (المبلغ الشهري نفسه لكل شهر، بلا فرع) */
@@ -10800,6 +11369,31 @@ function budApprove(d, id, me) {
   const at = nowISO();
   return { next: { ...d, budgets: (d.budgets || []).map(x => x.id === id ? { ...x, status: 'approved', apprBy: me.name, apprById: me.id || '', apprAt: at }
     : (String(x.year) === String(b.year) && x.status === 'approved') ? { ...x, status: 'superseded', supAt: at, supBy: id } : x) } };
+}
+/* v56.188 — الموازنات الدفعة أ (BU-01، BU-02؛ تحليل 2026-12-11): المقارنة لشهر أو تراكميًا من أول السنة أو للسنة كاملة،
+   مع نسبة الانحراف والموازنة السنوية والمتبقي منها (الموازنة السنوية − الفعلي من يناير حتى الشهر المختار)، ومجاميع قائمة الدخل
+   (الإيرادات، تكلفة المبيعات، مجمل الربح، المصروفات التشغيلية، صافي الربح). عرض فقط بلا قيود. معطّل افتراضيًا (org.budPlus.on) ويتطلب الموازنات بالإصدارات. */
+const budPlusOn = (org) => !!(org && org.budPlus && org.budPlus.on) && budVOn(org);
+const BUD_EXCL = ['4201', '5801', '5150'];
+function budCompare(org, ops, A, year, mon, bf, mode) {
+  const B = budActive(org, ops, year); const m0 = Math.min(Math.max(Number(mon) || 1, 1), 12);
+  const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const months = mode === 'y' ? span(1, 12) : mode === 'ytd' ? span(1, m0) : [m0];
+  const sumB = (ms) => { const M = {}; if (B) ms.forEach(m => Object.entries(budMonthMap(B, m, bf)).forEach(([c, v]) => { M[c] = budR2((M[c] || 0) + v); })); return M; };
+  const sumA = (ms) => { const M = {}; ms.forEach(m => Object.entries(budActualOf(A, year + '-' + String(m).padStart(2, '0'), bf)).forEach(([c, v]) => { M[c] = (M[c] || 0) + v; })); return M; };
+  const Bp = sumB(months), By = sumB(span(1, 12)), Ap = sumA(months), Aytd = mode === 'ytd' ? Ap : sumA(span(1, m0));
+  const accs = ((A && A.accounts) || []).filter(a => (a.kind === 'rev' || a.kind === 'exp') && !BUD_EXCL.includes(a.code));
+  const sg = (a, v) => budR2(a.kind === 'exp' ? (v || 0) : -(v || 0));
+  const rows = accs.map(a => { const budget = budR2(Bp[a.code] || 0), actual = sg(a, Ap[a.code]), annual = budR2(By[a.code] || 0), v = budR2(actual - budget);
+    return { code: a.code, name: a.name, kind: a.kind, cogs: a.kind === 'exp' && coaDefSub(a) === 'cogs', budget, actual, v, pct: budget ? budR2(v / budget * 100) : null,
+      annual, remain: budR2(annual - sg(a, Aytd[a.code])), over: a.kind === 'exp' ? v > 0.005 : v < -0.005 }; })
+    .filter(r => r.budget || r.annual || Math.abs(r.actual) > 0.004);
+  const tot = (f) => ['budget', 'actual', 'annual', 'remain'].reduce((o, k) => { o[k] = budR2(rows.filter(f).reduce((t, r) => t + r[k], 0)); return o; }, {});
+  const rev = tot(r => r.kind === 'rev'), cogs = tot(r => r.cogs), opex = tot(r => r.kind === 'exp' && !r.cogs);
+  const mk = (k, ar, x, plus) => ({ k, ar, ...x, v: budR2(x.actual - x.budget), plus });
+  const comb = (a, b, sgn) => ['budget', 'actual', 'annual', 'remain'].reduce((o, k) => { o[k] = budR2(a[k] + sgn * b[k]); return o; }, {});
+  const gross = comb(rev, cogs, -1), net = comb(gross, opex, -1);
+  return { B, months, rows, totals: [mk('rev', 'إجمالي الإيرادات', rev, true), mk('cogs', 'تكلفة المبيعات', cogs, false), mk('gross', 'مجمل الربح', gross, true), mk('opex', 'المصروفات التشغيلية', opex, false), mk('net', 'صافي الربح', net, true)] };
 }
 /* T4 المصروف المدفوع مقدمًا (ops.prepaids، معطّل افتراضيًا org.prepaid.on) — الإصدار الثاني من IFRS for SMEs، القسم 20 (الإيجار التشغيلي):
    الدفعة سُجّلت مصروفًا في شاشتها؛ المستند يعيد تصنيفها أصلًا متداولًا (مدين الأصل / دائن المصروف بتاريخ الدفعة) ثم يُطفأ شهريًا بآخر كل شهر (مدين المصروف / دائن الأصل).
@@ -10833,6 +11427,8 @@ function ppCheck(org, ops, x, A) {
   // (التحقق المحاسبي) لا مستندان للدفعة نفسها: الحساب والتاريخ والمبلغ والفرع
   const dup = ((ops && ops.prepaids) || []).find(y => y.id !== x.id && y.status !== 'rejected' && y.expAcc === x.expAcc && y.date === x.date && budR2(y.amount) === budR2(x.amount) && String(y.branchId || '') === String(x.branchId || ''));
   if (dup) return 'يوجد مستند للدفعة نفسها (' + (dup.no || dup.desc) + ')';
+  // v56.181: دفعة العقد نفسها لا يكون لها مستندان
+  if (x.leaseId) { const dl = ((ops && ops.prepaids) || []).find(y => y.id !== x.id && y.status !== 'rejected' && y.leaseId === x.leaseId && y.leasePay === x.leasePay); if (dl) return 'لهذه الدفعة من عقد الإيجار مستند (' + (dl.no || dl.desc) + ')'; }
   return '';
 }
 function ppApprove(org, d, id, me, A) {
@@ -10841,7 +11437,59 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
-export { budVOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk };   // v56.41 الدفعة 6
+/* v56.181 — الإيجارات الدفعة أ (LS-01، LS-03؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 20 — الطبعة الثالثة لم تتوافق مع IFRS 16):
+   دفعة عقد الإيجار التي تغطي أكثر من شهر (ربع سنوي، نصف سنوي، سنوي) تُقترح من العقد مستند «مصروف مدفوع مقدمًا» جاهزًا بضغطة،
+   يعتمده غير المعدّ كالمعتاد (v56.41)، فيُحمَّل الإيجار على أشهره بدل شهر الدفع. ويظهر في قائمة الإقفال تنبيه لكل دفعة بلا مستند،
+   ويُضاف إلى حزمة الإيضاحات إيضاح التزامات الإيجار المستقبلية غير المخصومة (خلال سنة، من سنة إلى خمس، بعد خمس). معطّل افتراضيًا. */
+const lsOn = (org) => !!(org && org.leasePp && org.leasePp.on) && ppOn(org);   // يعمل فوق «المصروفات المدفوعة مقدمًا»
+const lsEvery = (dc) => { const st = LEASE_EVERY[dc && dc.payEvery]; return st ? st[1] : 0; };
+/** دفعات العقود حتى upTo (لأكثر من شهر) بلا مستند إطفاء غير مرفوض، خارج الأشهر المقفلة */
+function lsDue(org, ops, upTo) {
+  if (!lsOn(org)) return [];
+  const used = new Set(((ops && ops.prepaids) || []).filter(x => x && x.leaseId && x.status !== 'rejected').map(x => x.leaseId + '|' + x.leasePay));
+  const out = [];
+  ((org && org.documents) || []).filter(dc => dc && dc.type === 'lease' && Number(dc.rent) > 0 && lsEvery(dc) > 1 && dc.firstPay).forEach(dc => {
+    leaseSchedule(dc, String(dc.firstPay), upTo).forEach(p => { if (used.has(dc.id + '|' + p.date) || periodLocked(org, p.date)) return;
+      out.push({ doc: dc, date: p.date, amount: budR2(p.amount), months: lsEvery(dc) }); }); });
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+/** تعبئة نافذة المدفوع مقدمًا من الدفعة: الحسابان من آخر مستند إيجار ثم من الإعداد */
+function lsDraft(org, ops, due) {
+  const last = [...((ops && ops.prepaids) || [])].reverse().find(x => x && x.leaseId && x.status !== 'rejected'); const c = (org && org.leasePp) || {};
+  return { desc: 'إيجار' + (due.doc.landlord ? ' — ' + due.doc.landlord : '') + ' — دفعة ' + due.date, date: due.date, start: due.date.slice(0, 7), months: String(due.months), amount: String(due.amount),
+    assetAcc: (last && last.assetAcc) || c.assetAcc || '', expAcc: (last && last.expAcc) || c.expAcc || '', branchId: due.doc.branchId || '', leaseId: due.doc.id, leasePay: due.date };
+}
+const lsAddY = (iso, n) => (Number(String(iso).slice(0, 4)) + n) + String(iso).slice(4, 10);
+/** التزامات الإيجار المستقبلية غير المخصومة بعد asOf (20.16) — للعقود ذات تاريخ انتهاء؛ وما بلا تاريخ انتهاء يُعدّ ولا يُقدَّر */
+function lsCommit(org, asOf) {
+  const r = { y1: 0, y5: 0, more: 0, total: 0, noEnd: 0, n: 0 }; const from = anDay(asOf, 1), a1 = lsAddY(asOf, 1), a5 = lsAddY(asOf, 5);
+  ((org && org.documents) || []).filter(dc => dc && dc.type === 'lease' && Number(dc.rent) > 0 && LEASE_EVERY[dc.payEvery] && dc.firstPay).forEach(dc => {
+    if (!dc.expiryDate) { if (String(dc.firstPay) <= asOf || leaseSchedule(dc, from, '9999-12-31').length) r.noEnd++; return; }
+    if (dc.expiryDate <= asOf) return;
+    const ps = leaseSchedule(dc, from, dc.expiryDate); if (ps.length) r.n++;
+    ps.forEach(p => { const k = p.date <= a1 ? 'y1' : p.date <= a5 ? 'y5' : 'more'; r[k] += p.amount; }); });
+  ['y1', 'y5', 'more'].forEach(k => { r[k] = budR2(r[k]); }); r.total = budR2(r.y1 + r.y5 + r.more);
+  return r;
+}
+/* v56.187 — الأطراف ذات العلاقة الدفعة أ (RP-01، RP-02؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 33):
+   يُعلِّم المحاسب الطرف ذا العلاقة (مورد، عميل، موظف، أي حساب في دفتر الشركاء) وطبيعة العلاقة، ويُعلِّم كبار موظفي الإدارة؛
+   فيجمع الإيضاح من دفتر الشركاء حركة الفترة المدينة والدائنة والرصيد في آخرها لكل طرف (33.9)، ومن استحقاقات الرواتب مكافآت
+   كبار الإدارة قصيرة الأجل (33.7). بلا أي قيد. معطّل افتراضيًا. */
+const rpOn = (org) => !!(org && org.relParty && org.relParty.on);
+function rpNote(org, ops, from, to) {
+  const c = (org && org.relParty) || {}; const r = (n) => Math.round(n * 100) / 100;
+  const P = new Map(buildPartners(org, ops).map(p => [String(p.key || p.id), p]));
+  const inP = (d) => (!from || d >= from) && (!to || d <= to);
+  const rows = (c.parties || []).filter(x => x && x.key).map(x => { const p = P.get(String(x.key)); const tx = (p && p.txns) || [];
+    const per = tx.filter(t => t.date && inP(String(t.date)));
+    return { key: String(x.key), label: (p && p.name) || x.name || String(x.key), rel: String(x.relation || ''),
+      dr: r(per.reduce((t, y) => t + (Number(y.debit) || 0), 0)), cr: r(per.reduce((t, y) => t + (Number(y.credit) || 0), 0)),
+      bal: r(tx.filter(t => !t.date || !to || String(t.date) <= to).reduce((t, y) => t + (Number(y.debit) || 0) - (Number(y.credit) || 0), 0)), missing: !p }; });
+  const kmp = new Set((c.kmp || []).map(String));
+  const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
+  return { rows, kmpN: kmp.size, kmpComp: comp };
+}
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -11313,7 +11961,7 @@ function posReceiptHtml(org, o, br) {
   .tot td{font-weight:800;font-size:13px;border-bottom:2px solid #000} .qr{text-align:center;margin-top:8px} .qr svg{width:34mm;height:34mm}</style></head><body>
   <h1>${_xe(co.name || '')}</h1><div class="c s">${_xe(br ? br.name : '')}${svat ? '<br>الرقم الضريبي: ' + _xe(svat) : ''}</div>
   <div class="c" style="font-weight:800;margin-top:6px">فاتورة ضريبية مبسّطة</div>
-  <div class="c s">رقم: ${_xe(o.no)} · ${_xe((o.at || '').slice(0, 10))} ${_xe(new Date(o.at).toLocaleTimeString('ar-SA-u-ca-gregory-nu-latn', { hour: '2-digit', minute: '2-digit' }))}${o.channel === 'takeaway' ? ' · سفري' : o.channel === 'delivery' ? ' · توصيل' : o.channel === 'dinein' ? ' · محلي' : ''}</div>
+  <div class="c s">${o.invNo ? 'رقم الفاتورة: ' + _xe(o.invNo) + '<br>رقم الطلب: ' + _xe(o.no) : 'رقم: ' + _xe(o.no)} · ${_xe((o.at || '').slice(0, 10))} ${_xe(new Date(o.at).toLocaleTimeString('ar-SA-u-ca-gregory-nu-latn', { hour: '2-digit', minute: '2-digit' }))}${o.channel === 'takeaway' ? ' · سفري' : o.channel === 'delivery' ? ' · توصيل' : o.channel === 'dinein' ? ' · محلي' : ''}</div>
   <table>${L}
   ${o.orderDisc ? `<tr><td colspan="2">${_xe((o.orderPromo || {}).name || 'خصم الفاتورة')}</td><td class="n">−${m(o.orderDisc)}</td></tr>` : ''}
   ${(o.manualDisc != null ? o.manualDisc : (o.lines || []).some(l => l.disc) ? 0 : o.disc) ? `<tr><td colspan="2">خصم${o.discReason ? ' (' + _xe(o.discReason) + ')' : ''}</td><td class="n">−${m(o.manualDisc != null ? o.manualDisc : o.disc)}</td></tr>` : ''}
@@ -11603,11 +12251,11 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
     const rec = { ...f0, ...(hand ? { cashAt: f.cashAt || today(), cashBy: me.name, cashById: me.id || '', cashRecAt: nowISO() } : {}), id: uid('ds'), by: me.name, byId: me.id || '', createdAt: nowISO(), ...(mAcc ? { acc: mAcc } : {}), ...(bank ? { fundAcc: bank } : { fundAcc: undefined }),
       ...(route ? { status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me.name, approvedAt: nowISO(), postDate: today(), ...(jeOwner(me) ? { selfPosted: true } : {}) } : {}) } : {}) };
     if (!rec.fundAcc) delete rec.fundAcc;
-    await commit(d => ({ ...d, disbursements: [rec, ...(d.disbursements || [])] }), {
+    if (await commit(d => ({ ...d, disbursements: [rec, ...(d.disbursements || [])] }), {
       actionType: 'cash_transfer', targetType: 'cash_transfer', targetId: rec.id,
       title: 'أصدر أمر صرف من الخزينة',
       details: `${f.category} · ${f.beneficiary} · ${money(f.amount)} ر.س`
-    });
+    }) === false) return;
     say(rec.status === 'pending' ? 'أُرسل أمر الصرف للاعتماد — لا يُخصم قبل اعتماده' : 'تم تسجيل أمر الصرف وخصمه من رصيد الخزينة');
     onClose();
   };
@@ -12374,11 +13022,11 @@ function AdvanceForm({ emps, org, ops, me, commit, say, onClose }) {
       ...f, date: dt, id: uid('ad'), employeeName: emp.name, branchId: emp.branchId, branchName: b?.name || '',
       month: mo, createdByName: me.name, createdAt: nowISO()
     };
-    await commit(d => ({ ...d, advances: [rec, ...(d.advances || [])] }), {
+    if (await commit(d => ({ ...d, advances: [rec, ...(d.advances || [])] }), {
       actionType: 'payroll_record', targetType: 'payroll', targetId: rec.id, branchName: rec.branchName,
       title: 'سجّل سلفة/خصماً على موظف',
       details: `${emp.name} · ${money(f.amount)} ر.س · ${f.reason}`
-    });
+    }) === false) return;
     say('تم تسجيل الحركة على كشف الراتب');
     onClose();
   };
@@ -13271,7 +13919,7 @@ const AI_SVC_INVIS = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;   // م
    بضاعة في الطريق 1609، مجمع الإهلاك 1791 وحساب مجمع الهبوط المضبوط، وحسابات المقابلة (CTL_CONTRA) و5150 «بضاعة آخر المدة».
    الاختيار اليدوي في النموذج يبقى على كل الحسابات كما هو (قرار v44.3). */
 const AI_SVC_CTL = ['1101', '1201', '1380', '1399', '1401', DS_PRE_ACC, '1501', '1601', '1609', '1791', '5150',
-  '5201', '5202', '5203', '5204', '5701', '5401', '5803', '5804', '5801'];   // + مصروفات يرحّلها النظام آليًا ولا تأتي من فاتورة مورد (قرار المجلس 2026-11-28): الرواتب، الإهلاك، عجز الصندوق، فروق العملة، خسائر الأصول
+  '5201', '5202', '5203', '5204', '5205', '5701', '5401', '5803', '5804', '5801'];   // + مصروفات يرحّلها النظام آليًا ولا تأتي من فاتورة مورد (قرار المجلس 2026-11-28): الرواتب، الإهلاك، عجز الصندوق، فروق العملة، خسائر الأصول
 const aiSvcCtl = (a, org) => { const c = String((a && a.code) || ''); const imp = String((((org || {}).impair) || {}).accAcc || ''), impL = String((((org || {}).impair) || {}).lossAcc || '');
   return !!(a && (a.cash || a.whId || a.appId)) || AI_SVC_CTL.includes(c) || CTL_CONTRA.has(c) || /^1[1-3]/.test(c) || /^1601/.test(c) || /^1[89]\d{2}$/.test(c) || (!!imp && c === imp) || (!!impL && c === impL); };   // ومصروف الهبوط المضبوط
 /** قائمة الحسابات المرسلة للخادم والمسموح باقتراحها: من حسابات الدليل (buildAccounting) — المصروفات ثم الأصول غير الرقابية — رمز واسم فقط، 300 على الأكثر */
@@ -13404,11 +14052,23 @@ function stockCostingAvg(org, ops, asOf) {
     if (t.kind !== 'b2b-in') (t.lines || []).forEach((l, i) => add('tx:' + (t.kind === 'b2b' ? t.id : t.id) + ':' + i, { itemId: l.itemId, qty: 0, date: t.sentDate, at: t.sentAt || t.approvedAt || '' }));   // مسبار: متوسط لحظة الصرف
     if (t.status === 'received' && t.kind !== 'b2b') (t.lines || []).forEach(l => { const lost = (Number(l.qtySent) || 0) - (Number(l.qtyRecv) || 0); if (Math.abs(lost) > 0.0005) add('', { itemId: l.itemId, qty: -lost, date: t.receivedDate, at: t.receivedAt || '' }); });
   });
+  const LE = landedEvents(org, ops, asOf); LE.forEach(e => ev.push(e));   // v56.131 (مطفأ ⇒ لا أحداث)
+  const CE = costAdjEvents(org, ops, asOf); CE.forEach(e => ev.push(e));   // v56.134 (مطفأ ⇒ لا أحداث)
   ev.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
-  const st = {}, at = {};
+  const st = {}, at = {}, lnd = {}, cadj = {};
   ev.forEach(e => {
     const s = st[e.itemId] || (st[e.itemId] = { q: 0, a: null });
     const ref = Number((byId[e.itemId] || {}).cost) || 0;
+    if (e.kind === 'lnd') {   // v56.131: الباقي من كمية الاستلام = min(الرصيد، كمية الاستلام) يرفع المتوسط، والمستهلك لا يمسّه (يذهب لـ5501 في القيد)
+      const H = Math.max(0, s.q); let rem = e.rq > 0 ? Math.round(e.amt * Math.min(1, H / e.rq) * 100) / 100 : 0;
+      if (H > 0.0005 && rem > 0) s.a = ((s.a != null ? s.a : ref) * H + rem) / H; else rem = 0;
+      lnd[e.key] = rem; return;
+    }
+    if (e.kind === 'cadj') {   // v56.134: الرصيد القائم وحده يُعاد تقييمه بالتكلفة الجديدة
+      const H = Math.max(0, s.q), old = s.a != null ? s.a : ref;
+      const delta = H > 0.0005 ? Math.round(H * (e.nc - old) * 100) / 100 : 0; if (H > 0.0005) s.a = e.nc;
+      cadj[e.key] = { delta, q: H, old }; return;
+    }
     let c = e.unitCost != null && e.unitCost !== '' && Number.isFinite(Number(e.unitCost)) ? Number(e.unitCost) : null;
     if (c == null && e.qty > 0 && (e.kind === 'purchase' || e.kind === 'in')) c = ref;   // حركات قديمة بلا تكلفة
     if (e.qty > 0 && c != null) { s.a = (s.q <= 0 || s.a == null) ? c : (s.q * s.a + e.qty * c) / (s.q + e.qty); s.q += e.qty; if (e.key) at[e.key] = c; }
@@ -13418,7 +14078,7 @@ function stockCostingAvg(org, ops, asOf) {
   });
   const avg = {};
   items.forEach(it => { const s = st[it.id]; avg[it.id] = (s && s.a != null) ? Math.round(s.a * 10000) / 10000 : (Number(it.cost) || 0); });
-  return { avg, at };
+  return (LE.length || CE.length) ? { avg, at, ...(LE.length ? { lnd } : {}), ...(CE.length ? { cadj } : {}) } : { avg, at };
 }
 /* ============================================================
    v49.3 — سياسة تكلفة المخزون (قرار المالك: كل الخيارات، والمتوسط المرجّح الأبرز والافتراضي)
@@ -13441,8 +14101,10 @@ function stockCostingFifo(org, ops, asOf) {
     if (t.kind !== 'b2b-in') (t.lines || []).forEach((l, i) => add('tx:' + t.id + ':' + i, { itemId: l.itemId, qty: 0, date: t.sentDate, at: t.sentAt || t.approvedAt || '' }, Number(l.qtySent) || 0));
     if (t.status === 'received' && t.kind !== 'b2b') (t.lines || []).forEach(l => { const lost = (Number(l.qtySent) || 0) - (Number(l.qtyRecv) || 0); if (Math.abs(lost) > 0.0005) add('', { itemId: l.itemId, qty: -lost, date: t.receivedDate, at: t.receivedAt || '' }); });
   });
+  const LE = landedEvents(org, ops, asOf); LE.forEach(e => ev.push(e));   // v56.131 (مطفأ ⇒ لا أحداث)
+  const CE = costAdjEvents(org, ops, asOf); CE.forEach(e => ev.push(e));   // v56.134 (مطفأ ⇒ لا أحداث)
   ev.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
-  const L = {}, last = {}, at = {};
+  const L = {}, last = {}, at = {}, lnd = {}, cadj = {};
   const layers = (id) => L[id] || (L[id] = []);
   const qOf = (id) => layers(id).reduce((a, x) => a + x.q, 0);
   const avgOf = (id) => { const ls = layers(id), q = qOf(id); return q > 0.0005 ? ls.reduce((a, x) => a + x.q * x.c, 0) / q : (last[id] != null ? last[id] : Number((byId[id] || {}).cost) || 0); };
@@ -13452,10 +14114,22 @@ function stockCostingFifo(org, ops, asOf) {
     if (need > 0.0005) val += need * (last[id] != null ? last[id] : Number((byId[id] || {}).cost) || 0);   // تجاوز الرصيد: آخر تكلفة معروفة
     return qty > 0 ? val / qty : avgOf(id); };
   ev.forEach(e => {
+    if (e.kind === 'lnd') {   // v56.131: يُضاف لطبقة الاستلام نفسها بقدر ما بقي منها، والمستهلك منها يذهب لـ5501 في القيد
+      const mine = layers(e.itemId).filter(x => x.k === e.src), rq = mine.reduce((a, x) => a + x.q, 0);
+      let rem = e.rq > 0 ? Math.round(e.amt * Math.min(1, Math.max(0, rq) / e.rq) * 100) / 100 : 0;
+      if (rq > 0.0005 && rem > 0) mine.forEach(x => { x.c += rem / rq; }); else rem = 0;
+      lnd[e.key] = rem; return;
+    }
+    if (e.kind === 'cadj') {   // v56.134: كل طبقات الرصيد القائم تأخذ التكلفة الجديدة
+      const ls = layers(e.itemId), q = ls.reduce((a, x) => a + x.q, 0), old = avgOf(e.itemId);
+      const delta = q > 0.0005 ? Math.round(ls.reduce((a, x) => a + x.q * (e.nc - x.c), 0) * 100) / 100 : 0;
+      if (q > 0.0005) { ls.forEach(x => { x.c = e.nc; }); last[e.itemId] = e.nc; }
+      cadj[e.key] = { delta, q: Math.max(0, q), old }; return;
+    }
     const ref = Number((byId[e.itemId] || {}).cost) || 0;
     let c = e.unitCost != null && e.unitCost !== '' && Number.isFinite(Number(e.unitCost)) ? Number(e.unitCost) : null;
     if (c == null && e.qty > 0 && (e.kind === 'purchase' || e.kind === 'in')) c = ref;
-    if (e.qty > 0) { const u = c != null ? c : avgOf(e.itemId); layers(e.itemId).push({ q: e.qty, c: u }); last[e.itemId] = u; if (e.key) at[e.key] = u; }
+    if (e.qty > 0) { const u = c != null ? c : avgOf(e.itemId); layers(e.itemId).push(LE.length ? { q: e.qty, c: u, k: e.key } : { q: e.qty, c: u }); last[e.itemId] = u; if (e.key) at[e.key] = u; }
     else if (e.qty < 0 && e.kind === 'purchase' && c != null) {   // مرتجع لمورد: يُخرج من طبقة شرائه إن وُجدت، وإلا من الأقدم
       const ls = layers(e.itemId); let need = -e.qty; for (let i = ls.length - 1; i >= 0 && need > 0.0005; i--) if (Math.abs(ls[i].c - c) < 0.00005) { const u = Math.min(ls[i].q, need); ls[i].q -= u; need -= u; if (ls[i].q <= 0.0005) ls.splice(i, 1); }
       if (need > 0.0005) take(e.itemId, need, true); if (e.key) at[e.key] = c; }
@@ -13464,7 +14138,7 @@ function stockCostingFifo(org, ops, asOf) {
   });
   const avg = {};
   items.forEach(it => { avg[it.id] = Math.round(avgOf(it.id) * 10000) / 10000; });   // «متوسط» قيمة الرصيد القائم بطبقاته — للتقييم والتقارير
-  return { avg, at, method: 'fifo' };
+  return (LE.length || CE.length) ? { avg, at, ...(LE.length ? { lnd } : {}), ...(CE.length ? { cadj } : {}), method: 'fifo' } : { avg, at, method: 'fifo' };
 }
 function stockCosting(org, ops, asOf, method) {
   const m = method || costMethod(org);
@@ -13484,6 +14158,102 @@ function costCompare(org, ops, opts = {}) {
   return { rows, tot: { avgV: S('avgV'), fifoV: S('fifoV'), avgOut: S('avgOut'), fifoOut: S('fifoOut') }, from, to, current: costMethod(org) };
 }
 function itemAvgCosts(org, ops, asOf) { return stockCosting(org, ops, asOf).avg; }
+/* ============================================================
+   v56.131 — التكاليف الإضافية للمشتريات (شحن، جمارك، تخليص) — الموجة 1 من مقارنة الأنظمة السبعة (تحليل وظيفي من الوثائق العامة فقط)
+   قرار المالك 2026-12-08: معطّلة افتراضيًا (org.landedCfg.on) · في الجرد المستمر فقط · الأثر بتاريخ فاتورة الشحن (يُرفض في فترة مقفلة)
+   · نصيب الكمية المستهلكة قبل وصول الفاتورة إلى تكلفة الاستهلاك 5501 ونصيب الباقي إلى حساب المستودع فيرفع تكلفته
+   · التوزيع بالقيمة افتراضيًا، والكمية أو الوزن اختيارًا.
+   الحقل على فاتورة الشحن: i.landed = { acc, amt, by, refs:[فواتير الشراء], rows:[{ key:'sm:'|'wm:'+id, itemId, whId, qty, base, amt }], at, byName, byId }
+   قيد مستقل 'lnd:'+id بتاريخ الفاتورة: مدين المستودع (الباقي) + مدين 5501 (المستهلك) / دائن الحساب الذي قُيّدت عليه الفاتورة. قيد الفاتورة نفسه لا يتغير.
+   المطفأ: لا حدث تكلفة ولا قيد — الدفاتر والتكلفة كما هي حرفيًا.
+   ============================================================ */
+const LANDED_BY = { value: 'بالقيمة', qty: 'بالكمية', weight: 'بالوزن' };
+const LANDED_ACC_CONS = '5501';
+const landedOn = (org) => !!(org && org.landedCfg && org.landedCfg.on === true);
+const landedBy = (org) => { const b = ((org && org.landedCfg) || {}).by; return LANDED_BY[b] ? b : 'value'; };
+const lndDate = (i) => String((i && (i.date || i.createdAt || i.dueDate)) || '').slice(0, 10);
+const lndPerpFrom = (org) => String((((org || {}).purchaseCfg || {}).perpetualFrom) || '').slice(0, 7);
+/** فواتير الشحن السارية: المفتاح مفعّل + الجرد المستمر بتاريخها + غير ملغاة + موجبة — قائمة فارغة إذا المفتاح مطفأ */
+function landedLive(org, ops) {
+  if (!landedOn(org)) return [];
+  const pf = lndPerpFrom(org); if (!pf) return [];
+  return ((ops && ops.invoices) || []).filter(i => i && !fiVoided(i) && (Number(i.amount) || 0) > 0 && !i.creditNote && i.landed && Array.isArray(i.landed.rows) && i.landed.rows.length
+    && lndDate(i) && lndDate(i).slice(0, 7) >= pf);
+}
+/** حركات استلام فاتورة شراء (المرتبطة بها مباشرة أو عبر مسار الفحص) — الكمية الموجبة فقط */
+function landedReceipts(ops, inv) {
+  const g = new Set(Array.isArray(inv && inv.grnRefs) ? inv.grnRefs : []); const out = [];
+  if (!inv) return out;
+  [['sm:', (ops && ops.stockMoves) || []], ['wm:', (ops && ops.whMoves) || []]].forEach(([p, arr]) => arr.forEach(m => {
+    if (!m || m.kind !== 'purchase' || !((Number(m.qty) || 0) > 0) || !m.itemId) return;
+    if (m.invoiceId === inv.id || (m.grnRef && g.has(m.grnRef))) out.push({ key: p + m.id, itemId: m.itemId, whId: p === 'sm:' ? (m.whId || MAIN_WH) : (m.whId || ''), qty: Number(m.qty) || 0, unitCost: Number(m.unitCost) || 0, date: String(m.date || '').slice(0, 10), invId: inv.id });
+  }));
+  return out;
+}
+/** الحسابات التي قُيّدت عليها فاتورة الشحن وصافي كل منها (المصدر الذي يُنقل منه المبلغ) — كمنطق قيد الفاتورة في buildAccounting */
+function landedSrcAccs(org, inv) {
+  if (!inv || !((Number(inv.amount) || 0) > 0)) return [];
+  const r2 = (n) => Math.round(n * 100) / 100, tx = (org && org.taxCfg) || {};
+  const rate = tx.enabled ? (Number(tx.rate) || 15) / 100 : 0;
+  const net = typeof inv.vatAmt === 'number' ? r2(inv.amount - inv.vatAmt) : (inv.taxable === true && rate) ? r2(inv.amount / (1 + rate)) : r2(inv.amount);
+  const m = {};
+  const xl = Array.isArray(inv.expLines) ? inv.expLines.filter(l => Math.abs(Number(l.net) || 0) > 0.004) : [];
+  xl.forEach(l => { const c = String(l.accCode || '5199'); m[c] = r2((m[c] || 0) + (Number(l.net) || 0)); });
+  const stk = Array.isArray(inv.lines) ? r2(inv.lines.filter(l => l.stock).reduce((a, l) => a + (Number(l.net) || 0), 0)) : 0;
+  const rest = r2(net - stk - r2(xl.reduce((a, l) => a + (Number(l.net) || 0), 0)));
+  if (rest > 0.004) { const c = String(inv.accCode || '5198'); m[c] = r2((m[c] || 0) + rest); }
+  return Object.entries(m).filter(([, v]) => v > 0.004).map(([acc, v]) => ({ acc, net: v }));
+}
+/** توزيع مبلغ على حركات الاستلام: value = الكمية × تكلفة الوحدة · qty = الكمية · weight = الوزن المُدخل لكل سطر. فرق التقريب على أكبر سطر */
+function landedAlloc(recs, amt, by, weights) {
+  const r2 = (n) => Math.round(n * 100) / 100, A = r2(Number(amt) || 0);
+  const list = recs || [];
+  if (!list.length) return { err: 'اختر فاتورة شراء لها استلام مخزني', rows: [] };
+  if (!(A > 0)) return { err: 'أدخل مبلغًا موجبًا للتحميل', rows: [] };
+  const base = list.map(r => by === 'qty' ? r.qty : by === 'weight' ? Math.max(0, Number((weights || {})[r.key]) || 0) : r.qty * r.unitCost);
+  if (by === 'weight' && base.some(b => !(b > 0))) return { err: 'أدخل وزنًا موجبًا لكل سطر', rows: [] };
+  const tot = base.reduce((a, b) => a + b, 0);
+  if (!(tot > 0)) return { err: by === 'value' ? 'قيمة الاستلام صفر — اختر التوزيع بالكمية أو الوزن' : 'أساس التوزيع صفر', rows: [] };
+  const rows = list.map((r, j) => ({ key: r.key, itemId: r.itemId, whId: r.whId, qty: r.qty, base: Math.round(base[j] * 10000) / 10000, amt: r2(A * base[j] / tot) }));
+  const diff = r2(A - rows.reduce((a, r) => a + r.amt, 0));
+  if (Math.abs(diff) > 0.0001) { let k = 0; base.forEach((b, j) => { if (b > base[k]) k = j; }); rows[k].amt = r2(rows[k].amt + diff); }
+  return { rows };
+}
+/** أحداث التكلفة: حدث قيمة بلا كمية في آخر يوم فاتورة الشحن — يُدخل في دفتر التكلفة (المتوسط والوارد أولًا) */
+/* ============================================================
+   v56.134 — مستند تعديل التكلفة (إعادة تقييم وحدة صنف دون تغيير كميته) — الموجة 1 من مقارنة الأنظمة السبعة
+   قرار المالك 2026-12-08: معطّل افتراضيًا (org.costAdjCfg.on) · في الجرد المستمر · يسري على الرصيد الموجود بتاريخ المستند فقط
+   (ما صُرف قبله لا يتغير) · الفرق في حساب مستقل 5506 «فروق إعادة تقييم المخزون» · يعتمده شخص غير المنشئ، بسبب مكتوب، ويُرفض في فترة مقفلة.
+   السجل: ops.costAdjs[] = { id, no, date, itemId, newCost, reason, status: 'pending'|'posted'|'rejected', by, byId, at, apBy, apById, apAt, rejNote }
+   القيد 'cadj:'+id بتاريخ المستند: الفرق = الرصيد × (التكلفة الجديدة − القائمة)، موزّعًا على المستودعات بكمياتها، مقابل 5506.
+   ============================================================ */
+const COST_ADJ_ACC = '5506';
+const costAdjOn = (org) => !!(org && org.costAdjCfg && org.costAdjCfg.on === true);
+/** المستندات المعتمدة السارية — قائمة فارغة إذا المفتاح مطفأ أو بلا جرد مستمر */
+function costAdjLive(org, ops) {
+  if (!costAdjOn(org)) return [];
+  const pf = lndPerpFrom(org); if (!pf) return [];
+  return ((ops && ops.costAdjs) || []).filter(x => x && x.status === 'posted' && x.itemId && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) && String(x.date).slice(0, 7) >= pf
+    && x.newCost !== '' && x.newCost != null && Number.isFinite(Number(x.newCost)) && Number(x.newCost) >= 0);
+}
+/** أحداث التكلفة: بعد كل حركات اليوم وبعد التكاليف الإضافية ('|~~') */
+function costAdjEvents(org, ops, asOf) {
+  return costAdjLive(org, ops).filter(x => !asOf || x.date <= asOf).map(x => ({ key: 'cadj:' + x.id, k: x.date + '|~~|' + String(x.at || ''), itemId: x.itemId, qty: 0, kind: 'cadj', nc: Math.round(Number(x.newCost) * 10000) / 10000 }));
+}
+/** معاينة قبل الإنشاء/الاعتماد: الرصيد بتاريخ المستند، والتكلفة القائمة، والفرق — من دفتر التكلفة نفسه */
+function costAdjPreview(org, ops, x) {
+  const one = { ...x, id: x.id || '__pv', status: 'posted' };
+  const o2 = { ...ops, costAdjs: [...((ops && ops.costAdjs) || []).filter(y => y.id !== one.id), one] };
+  const org2 = { ...org, costAdjCfg: { ...((org && org.costAdjCfg) || {}), on: true } };
+  const SC = stockCosting(org2, o2, x.date); const r = (SC.cadj || {})['cadj:' + one.id] || { delta: 0, q: 0, old: 0 };
+  return { qty: Math.round(r.q * 1000) / 1000, oldCost: Math.round(r.old * 10000) / 10000, newCost: Math.round(Number(x.newCost) * 10000) / 10000, delta: r.delta };
+}
+function landedEvents(org, ops, asOf) {
+  const ev = [];
+  landedLive(org, ops).forEach(i => { const d = lndDate(i); if (asOf && d > asOf) return;
+    i.landed.rows.forEach((r, j) => { const a = Math.round((Number(r && r.amt) || 0) * 100) / 100; if (r && r.itemId && a > 0) ev.push({ key: 'lnd:' + i.id + ':' + j, k: d + '|~', itemId: r.itemId, qty: 0, kind: 'lnd', amt: a, rq: Number(r.qty) || 0, src: String(r.key || '') }); }); });
+  return ev;
+}
 
 // v30.5 — أسعار الموردين: من بنود أوامر الشراء المستلمة (تكلفة الوحدة الأساسية) — مشتقة بلا تخزين
 function supplierPrices(ops) {
@@ -13592,7 +14362,7 @@ const DEPT_PICK = 'pick';
 /** (المراقب المالي) تصنيفات الوردية القابلة للتقسيم: لا السلف (1401) ولا تكلفة المبيعات (منفصلة خارج الأقسام) — بحسابها لا باسمها */
 function expCatsDeptable(org) {
   const A = buildAccounting(org || {}, {}); const byCode = {}; (A.accounts || []).forEach(a => { byCode[String(a.code)] = a; });
-  return ((org && org.expenseCats) || []).map((c, i) => { const code = /سلف|مسحوبات/.test(c.n || '') ? '1401' : '51' + String(i + 1).padStart(2, '0'); const a = byCode[code] || { code, name: c.n };
+  return ((org && org.expenseCats) || []).map((c, i) => { const code = catAccCode(c, i); const a = byCode[code] || { code, name: c.n };
     return { ...c, code, kind: code === '1401' ? 'adv' : isCogsAcc(a) ? 'cogs' : /رواتب|أجور/.test(c.n || '') ? 'payroll' : 'exp' }; });
 }
 function deptMapSuggest(org) {
@@ -14397,7 +15167,7 @@ function saleDayUse(org, ops, bId, date) {
    ترقيم: RV قبض · PV صرف · OV مقاصّة — تسلسل واحد لكل نوع. الجهة التي هي عميل ومورد تُربط (linkKey) فيظهر كشف موحّد ويُقاصّ بينهما.
    ============================================================ */
 const CV_KIND = { rv: { ar: 'سند قبض', p: 'RV' }, pv: { ar: 'سند صرف', p: 'PV' }, ov: { ar: 'سند مقاصّة', p: 'OV' }, tv: { ar: 'سند تحويل', p: 'TV' } };   // v47.3 tv: تحويل بين حسابين نقديين
-const cvNextNo = (ops, kind) => { const p = CV_KIND[kind].p; let mx = 0; (ops.cashVouchers || []).forEach(v => { const g = new RegExp('^' + p + '-(\\d+)$').exec(v.no || ''); if (g) mx = Math.max(mx, +g[1]); }); return p + '-' + String(mx + 1).padStart(6, '0'); };
+const cvNextNo = (ops, kind, org, date) => { const p = CV_KIND[kind].p; if (docNoOn(org)) return docNoNext(ops.cashVouchers, 'no', p, date || today(), docNoPer(org)); /* v56.144 */ let mx = 0; (ops.cashVouchers || []).forEach(v => { const g = new RegExp('^' + p + '-(\\d+)$').exec(v.no || ''); if (g) mx = Math.max(mx, +g[1]); }); return p + '-' + String(mx + 1).padStart(6, '0'); };
 // الفواتير المفتوحة لجهة: فواتير المورد (المتبقي = المبلغ − المسدَّد) أو فواتير المبيعات الآجلة للعميل (siRem)
 function partyOpenDocs(org, ops, party) {
   if (!party) return [];
@@ -14416,6 +15186,137 @@ const cvApprAt = (org, d) => cvApprRanges(org).some(r => String(d || '') >= r.fr
 const cvApprOpenFrom = (org) => (cvApprRanges(org).find(r => !r.to) || {}).from || '';
 const cvNeedsAppr = (org, v) => v && v.kind === 'pv' && cvApprAt(org, v.date);
 /** اعتماد سند معلّق: يُطبَّق أثره (السداد/السلفة) على أحدث نسخة، مع التحقق من متبقي الفواتير. يعيد { next } أو { err }. */
+/* v56.107 (ت4 من مقارنة SAP/Odoo — «جولة سداد الموردين» بمعالج السداد/الدفعات المجمّعة، معطّلة افتراضيًا org.payRun.on):
+   اقتراح بالفواتير المستحقة (تاريخ الاستحقاق ≤ التاريخ المختار) لكل الموردين بعد خصم ما بانتظار الاعتماد، ثم **سندات صرف بانتظار الاعتماد دائمًا** بالمسار القائم
+   (لا ترحيل ولا أثر قبل اعتماد غير المنشئ). v56.111 (قرار المالك 2026-12-06): **تتبع الجولة قاعدة سند الصرف اليدوي القائمة نفسها** (CashVouchers: cvNeedsAppr) —
+   حيث يلزم الاعتماد: المالك (jeOwner) يُرحَّل سنده مباشرة (selfPosted) وغيره بانتظار الاعتماد؛ وحيث لا يلزم: يُرحَّل كالسند اليدوي. المورد غير المقيم (استقطاع/احتساب عكسي) يُستثنى ويُسدَّد بسند صرف يدوي. بلا ملف بنكي. */
+const payRunOn = (org) => !!(org && org.payRun && org.payRun.on);
+function payRunPropose(org, ops, upto) {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const pend = {}; (ops.cashVouchers || []).filter(v => v.kind === 'pv' && v.status === 'pending').forEach(v => (v.alloc || []).forEach(a => { pend[a.id] = r2((pend[a.id] || 0) + (Number(a.amount) || 0)); }));
+  const byId = new Map((ops.invoices || []).map(i => [i.id, i])), rows = [], skipped = [];
+  buildPartners(org, ops).filter(p => p.type === 'supplier').forEach(p => {
+    const docs = partyOpenDocs(org, ops, { t: 'sup', key: p.key, name: p.name }).map(d => { const i = byId.get(d.id) || {}; const rem = r2(d.rem - (pend[d.id] || 0));
+      return { id: d.id, no: d.no, date: d.date, due: String(i.dueDate || i.date || d.date || '').slice(0, 10), rem, amt: rem }; }).filter(d => d.rem > 0.004 && d.due && d.due <= String(upto || ''));
+    if (!docs.length) return;
+    const why = whtNonRes(org, p.key) ? 'مورد غير مقيم والاستقطاع مفعّل — يُسدَّد بسند صرف يدوي' : rcmSupOf(org, p.key) ? 'مورد غير مقيم والاحتساب العكسي مفعّل — يُسدَّد بسند صرف يدوي' : '';
+    (why ? skipped : rows).push({ key: p.key, name: p.name, docs, total: r2(docs.reduce((s, d) => s + d.amt, 0)), ...(why ? { why } : {}) });
+  });
+  return { rows, skipped, total: r2(rows.reduce((s, r) => s + r.total, 0)) };
+}
+/** سندات الجولة من اختيارات (picks: [{ key, name, docs: [{ id, no, amt }] }]) — كلها pending. يعيد { vouchers, errs } دون حفظ. o: { date, pm, fund, ref, note, runId, at } */
+function payRunMake(org, ops, me, picks, o) {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100, errs = [], vouchers = [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(o.date || ''))) return { vouchers, errs: ['تاريخ السند غير صالح'] };
+  if (periodLocked(org, o.date)) return { vouchers, errs: [LOCK_MSG(o.date)] };
+  const st0 = cvApprOpenFrom(org); if (st0 && String(o.date) < st0) return { vouchers, errs: ['تاريخ السند يسبق بداية اعتماد سندات الصرف (' + st0 + ')'] };
+  if (!['bank_transfer', 'cash'].includes(o.pm)) return { vouchers, errs: ['طريقة الدفع في الجولة: تحويل بنكي أو نقدًا'] };
+  const fresh = payRunPropose(org, ops, '9999-12-31'), rem = new Map(); [...fresh.rows, ...fresh.skipped].forEach(r => r.docs.forEach(d => rem.set(d.id, { rem: d.rem, skipped: !!r.why })));
+  (picks || []).forEach(pk => {
+    const alloc = (pk.docs || []).map(d => ({ id: d.id, no: d.no, amount: r2(d.amt) })).filter(x => x.amount > 0.004);
+    if (!alloc.length) return;
+    const bad = alloc.find(x => !rem.has(x.id) || rem.get(x.id).skipped || x.amount > rem.get(x.id).rem + 0.004);
+    if (bad) { errs.push(pk.name + ': المبلغ على ' + bad.no + ' يتجاوز المتبقي المتاح أو الفاتورة لم تعد قائمة'); return; }
+    const v = { id: o.runId + '_' + String(pk.key).replace(/[^a-z0-9]/gi, ''), kind: 'pv', date: o.date, amount: r2(alloc.reduce((s, x) => s + x.amount, 0)), note: ('جولة سداد ' + (o.note || '')).trim(), by: (me && me.name) || '', byId: (me && me.id) || '', at: o.at,
+      fund: o.pm === 'cash' ? '1101' : (o.fund && o.fund !== '1101' ? o.fund : '1201'), pm: o.pm, ...(String(o.ref || '').trim() ? { ref: String(o.ref).trim() } : {}), party: { t: 'sup', key: pk.key, name: pk.name }, alloc, payRun: o.runId };
+    if (cvNeedsAppr(org, v)) { if (jeOwner(me)) Object.assign(v, { status: 'posted', approvedBy: (me && me.name) || '', approvedAt: o.at, selfPosted: true }); else Object.assign(v, { status: 'pending' }); }   // v56.111: كما في CashVouchers (v56.32 T9)
+    const lb = cvLegacyBlock(ops, v); if (lb) { errs.push(pk.name + ': ' + lb); return; }
+    vouchers.push(v); });
+  return { vouchers, errs };
+}
+/** v56.111 (مراجعة مستقلة): إعادة فحص سند الجولة على **أحدث نسخة** قبل الترحيل المباشر — بالمعادلة نفسها في cvApprove (المتبقي الموحّد، والفاتورة قائمة وليست إشعارًا دائنًا).
+   كان الفحص في الجولة على نسخة الشاشة فقط، وبعد أن صار الترحيل مباشرًا (بلا اعتماد لاحق) صار تبويبان أو جولتان متتاليتان يسدّدان الفاتورة مرتين. يعيد نص الخطأ أو ''. */
+function payRunStale(d, v) {
+  const rc = invRemCtx(d), rem = (i) => invOpenRem(i, rc);
+  for (const x of ((v && v.alloc) || [])) { const i = (d.invoices || []).find(y => y.id === x.id);
+    if (!i || i.creditNote || !((Number(i.amount) || 0) > 0)) return 'الفاتورة ' + (x.no || x.id) + ' لم تعد قائمة';
+    if (Number(x.amount) > rem(i) + 0.004) return 'تغيّر متبقي الفاتورة ' + (x.no || x.id); }
+  return '';
+}
+/** v56.114: إعادة فحص زر «سدّد» (شاشة الموردين) على **أحدث نسخة** قبل إضافة الدفعة — المبلغ حُسب من متبقي الشاشة، فمن شاشة أو جهاز لم يتزامن يُسدَّد الفاتورة مرتين.
+   need = ما سيُخفَض من الذمة (المدفوع + خصم التعجيل، أو ap لفاتورة العملة)؛ fxFc = المبلغ بالعملة الأجنبية (إن وُجد). يعيد نص الخطأ أو ''. */
+function supPayStale(d, invId, need, fxFc) {
+  const li = (d.invoices || []).find(x => x.id === invId); if (!li) return 'الفاتورة لم تعد قائمة';
+  const no = li.invoiceNo || invId;
+  if (Number(need) > invOpenRem(li, invRemCtx(d)) + 0.004) return 'تغيّر متبقي الفاتورة ' + no;
+  if (fxFc != null) { const paidFc = (Array.isArray(li.payments) ? li.payments : []).reduce((t, p) => t + (Number(p.fc) || 0), 0), remFc = Math.max(0, Math.round(((Number(li.fcAmount) || 0) - paidFc) * 100) / 100);
+    if (Number(fxFc) > remFc + 0.005) return 'تغيّر متبقي الفاتورة ' + no + ' بالعملة الأجنبية'; }
+  return '';
+}
+/** v56.115: إعادة فحص السداد المركزي لمشتريات الوردية الآجلة (Suppliers.jsx settle) على **أحدث نسخة** — المبلغ حُسب من متبقي الشاشة (cRem) ثم أُضيف سجل closingInvPays دون إعادة فحص.
+   المتبقي = مبلغ فاتورة الوردية (closingInvoices) − مجموع سدادها المركزي غير الملغى (كما في cPaid بالشاشة). يعيد نص الخطأ أو ''. */
+function closingPayStale(org, d, invId, v) {
+  const li = closingInvoices(org || {}, d).find(x => x.id === invId); if (!li) return 'الفاتورة لم تعد قائمة';   // فاتورة الوردية مشتقة من الإغلاقات المعتمدة (لا في d.invoices)
+  const paid = ((fiLive(d) || {}).closingInvPays || []).filter(x => x && x.refId === invId).reduce((t, x) => t + (Number(x.amount) || 0), 0);
+  return Number(v) > Math.max(0, (Number(li.amount) || 0) - paid) + 0.004 ? 'تغيّر متبقي الفاتورة ' + (li.invoiceNo || invId) : '';
+}
+/** v56.115: إعادة فحص مقاصّة مورد/عميل (سند ov) على **أحدث نسخة** — المقاصّة لا تتجاوز أقل الرصيدين (علينا للمورد · لنا على العميل)، وكان الفحص على أرصدة الشاشة فقط. يعيد نص الخطأ أو ''. */
+function offsetStale(org, d, v) {
+  const P = buildPartners(org, d), bal = (key) => { const p = P.find(x => x.key === key); return p ? Math.round((p.txns || []).reduce((a, t) => a + (t.debit || 0) - (t.credit || 0), 0) * 100) / 100 : 0; };
+  const owe = -bal(v.supKey), due = bal(v.custKey);
+  return Number(v.amount) > Math.min(owe, due) + 0.004 ? 'تغيّرت الأرصدة: علينا للمورد ' + Math.max(0, owe) + ' · لنا على العميل ' + Math.max(0, due) : '';
+}
+/* v56.116 (قرار المالك 2026-12-07، المرحلة 1): إلغاء دفعة مورد وتعديلها (= إلغاء + دفعة مطابقة) — معطّل افتراضيًا org.payVoid.on.
+   • للمالك (jeOwner) فقط، بسبب إلزامي، وتُرفض في فترة مقفلة (تاريخ الدفعة).
+   • الدفعة الملغاة **تبقى ظاهرة**: تُنقل إلى invoice.voidedPayments (بالسبب ومن ألغاها ومتى) فلا تُحتسب في المتبقي ولا في القيد (invPayments لا يقرؤها) ولا ترحيل بيانات.
+   • paidAmount: كل دفعة بلا cv زادت paidAmount عند تسجيلها (زر «سداد» والإنشاء الأولي) فيُنقَص بمبلغها؛ دفعة السند (cv) لا تغيّره.
+   • المرحلة 1: الدفعات البسيطة فقط (زر «سداد» المباشر) — الدفعة بسند صرف أو بعملة أجنبية أو باستقطاع أو لفاتورة عليها خصم تعجيل تُرفض برسالة (فشل آمن) حتى المرحلة 2. */
+const payVoidOn = (org) => !!(org && org.payVoid && org.payVoid.on);
+function payVoidCheck(org, d, invId, payId, me, reason) {
+  if (!jeOwner(me)) return 'إلغاء الدفعة أو تعديلها للمالك (مسؤول النظام) فقط';
+  if (String(reason || '').trim().length < 3) return 'سبب الإلغاء إلزامي (3 أحرف على الأقل)';
+  if (!payId || payId === 'legacy') return payId === 'legacy' ? 'سداد قديم مجمّع — يتطلب معالجة خاصة (المرحلة التالية)' : 'الدفعة غير محدَّدة';
+  const inv = (d.invoices || []).find(x => x.id === invId); if (!inv) return 'الفاتورة غير موجودة';
+  if (inv.creditNote) return 'لا إلغاء دفعة على إشعار دائن';
+  const p = (Array.isArray(inv.payments) ? inv.payments : []).find(x => x && x.id === payId); if (!p) return 'الدفعة غير موجودة أو أُلغيت مسبقًا';
+  if (p.cv) return 'دفعة بسند صرف — تتطلب معالجة خاصة (المرحلة التالية)';
+  if (inv.cur || p.fc || p.rate || (Number(p.wht) || 0) > 0 || (p.paid != null && Math.abs(Number(p.paid) - Number(p.amount)) > 0.004)) return 'دفعة بعملة أجنبية أو باستقطاع — تتطلب معالجة خاصة (المرحلة التالية)';
+  if ((d.invoices || []).some(x => x && x.disc && x.appliesTo === invId)) return 'على الفاتورة خصم تعجيل مرتبط — يتطلب معالجة خاصة (المرحلة التالية)';
+  // التاريخ والحساب الفعليان كما يُرحَّل القيد (invPayments: تاريخ الفاتورة إن غاب تاريخ الدفعة؛ وL(...): حساب المصدر إن وُجد في الدليل وإلا 1201) — مراجعة مستقلة
+  const np = invPayments(inv).find(x => x.id === payId) || p, pd = String(np.date || '').slice(0, 10);
+  if (!pd) return 'تاريخ الدفعة غير معروف — يتطلب معالجة خاصة';
+  if (periodLocked(org, pd)) return LOCK_MSG(pd);
+  { const acc = (np.fund && buildAccounting(org, d).accounts.some(a => !a.susp && String(a.code) === String(np.fund))) ? np.fund : '1201', rd = fiRecDate(d, acc);
+    if (rd && pd <= rd) return 'الدفعة بتاريخ ' + pd + ' داخل تسوية بنكية معتمدة للحساب ' + acc + ' حتى ' + rd + ' — لا تُلغى؛ صحّحها بحركة جديدة بعد التسوية'; }   // كقاعدة الإلغاء القائمة (fiRecMsg)
+  return '';
+}
+function payVoidApply(org, d, invId, payId, me, reason, at) {
+  const er = payVoidCheck(org, d, invId, payId, me, reason); if (er) return { err: er };
+  const t = at || nowISO(), r2 = (n) => Math.round((Number(n) || 0) * 100) / 100; let pay = null;
+  const invoices = (d.invoices || []).map(i => { if (i.id !== invId) return i;
+    pay = i.payments.find(x => x && x.id === payId);
+    return { ...i, payments: i.payments.filter(x => x !== pay), paidAmount: Math.max(0, r2((Number(i.paidAmount) || 0) - (Number(pay.amount) || 0))),   // كتابة الحقل نفسه (معناه الحقل لا «المسدَّد»): ينقص بمبلغ الدفعة المباشرة
+      voidedPayments: [...(Array.isArray(i.voidedPayments) ? i.voidedPayments : []), { ...pay, voidedBy: (me && me.name) || '', voidedById: (me && me.id) || '', voidedAt: t, voidReason: String(reason).trim() }] }; });
+  return { next: { ...d, invoices }, pay };
+}
+/* v56.117 (طلب المالك 2026-12-07): «نسخ» سند صرف/قبض/مقاصّة/تحويل مطابق لإصدار سند مشابه متكرر — معطّل افتراضيًا org.cvCopy.on.
+   يفتح نموذج السند معبّأً من السند المنسوخ (النوع، الجهة/الحساب، المبلغ، المصدر، طريقة الدفع، البيان، الفرع/المشروع/القسم) **بتاريخ السند نفسه** (قرار المالك؛ يمكن تغييره، ويرفضه الحفظ في فترة مقفلة)؛ **لا ينشئ شيئًا**:
+   الحفظ بالمسار القائم نفسه بكل فحوصه (المتبقي، الفترة المقفلة، الاعتماد). لا يُنسخ: التوزيع على الفواتير (يُعاد على المتبقي الحالي)، مرجع الشيك/التحويل (فريد)، واستقطاع/احتساب عكسي (يُختاران من جديد). */
+const cvCopyOn = (org) => !!(org && org.cvCopy && org.cvCopy.on);
+function cvCopyForm(v, blank, td, ok) {   // ok = { projects, depts, funds } القوائم الحالية الصالحة (مراجعة مستقلة): ما لم يعد صالحًا يُسقط بدل أن يُحفظ صامتًا
+  if (!v || !blank) return null;
+  const live = (list, x) => !ok || !Array.isArray(list) || list.includes(x);
+  const f = { ...blank, date: v.date || td || blank.date, amount: v.amount != null ? String(v.amount) : '', note: String(v.note || '') };
+  if (v.kind === 'tv') return { ...f, fund: live(ok && ok.funds, v.fund) ? (v.fund || blank.fund) : blank.fund, toFund: live(ok && ok.funds, v.toFund) ? (v.toFund || blank.toFund) : blank.toFund };
+  if (v.kind === 'ov') return { ...f, supKey: v.supKey || '', custKey: v.custKey || '' };
+  const pa = v.party || {};
+  return { ...f, fund: live(ok && ok.funds, v.fund) ? (v.fund || blank.fund) : blank.fund, pm: v.pm || blank.pm, pt: pa.t || blank.pt, key: pa.key || '', acc: pa.acc || '',
+    ...(pa.t === 'emp' && v.kind === 'pv' && v.empPurpose ? { empPurpose: v.empPurpose } : {}),
+    ...(v.branchId ? { branchId: v.branchId } : {}), ...(v.projectId && live(ok && ok.projects, v.projectId) ? { projectId: v.projectId } : {}), ...(v.deptId && live(ok && ok.depts, v.deptId) ? { deptId: v.deptId } : {}) };
+}
+/* v56.118 (طلب المالك 2026-12-07 «نفس التاريخ»): تاريخ الدفعة المختار يدويًا في نافذة السداد (يظهر مع org.payVoid.on) — تعديل الدفعة يحتفظ بتاريخها الأصلي.
+   الفحص يُجرى فقط حين يُحدَّد تاريخ صراحةً (الافتراضي = اليوم كما كان بلا فحص): تاريخ صالح، خارج فترة مقفلة، ليس قبل تاريخ الفاتورة، وخارج تسوية بنكية معتمدة للحساب
+   (بالحساب الذي يُرحَّل عليه القيد: مصدر الدفعة إن وُجد في الدليل وإلا 1201). لا قاعدة للتواريخ المستقبلية (كسندات الصرف). يعيد نص الخطأ أو ''. */
+function payDateCheck(org, d, inv, fund, date) {
+  const dt = String(date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dt) || isNaN(Date.parse(dt)) || new Date(dt + 'T00:00:00Z').toISOString().slice(0, 10) !== dt) return 'تاريخ الدفعة غير صالح';   // الذهاب والإياب يرفض 2026-02-31
+  if (periodLocked(org, dt)) return LOCK_MSG(dt);
+  const invDate = String((inv && (inv.date || inv.createdAt || inv.dueDate)) || '').slice(0, 10);
+  if (invDate && dt < invDate) return 'تاريخ الدفعة قبل تاريخ الفاتورة (' + invDate + ')';
+  const acc = (fund && buildAccounting(org, d).accounts.some(a => !a.susp && String(a.code) === String(fund))) ? fund : '1201', rd = fiRecDate(d, acc);
+  if (rd && dt <= rd) return 'تاريخ الدفعة ' + dt + ' داخل تسوية بنكية معتمدة للحساب ' + acc + ' حتى ' + rd + ' — اختر تاريخًا بعدها';
+  return '';
+}
 function cvApprove(d, id, me) {
   const v = (d.cashVouchers || []).find(x => x.id === id); if (!v || v.status !== 'pending') return { err: 'تغيّرت حالة السند قبل الحفظ — حدّث الشاشة' };
   if (!canApproveJe(me, v)) return { err: 'لا يعتمد السند من أنشأه — يعتمده المحاسب أو الإدارة المالية أو المالك' };   // (التحقق المستقل) الصلاحية داخل الدالة أيضًا
@@ -15334,6 +16235,14 @@ function profitMatrix(org, ops, opts = {}) {
 const glNat = (kind) => (kind === 'asset' || kind === 'exp') ? 1 : -1;
 const glR = (n) => (Math.round(n * 100) / 100) || 0;   // بلا «-0»
 function glMatch(code, opts) { const c = String(code), sub = opts.sub !== false; return (l) => l.code === c || (sub && String(l.code).startsWith(c)); }
+/** v56.146 (GL-02): أول السنة المالية التي يقع فيها التاريخ d — نهاية السنة من تاريخ «الإقفال السنوي» (شهر-يوم)، وإلا 31 ديسمبر */
+function fyStartOfOrg(org, d) {
+  const ce = String(((org || {}).yearEnd || {}).closeDate || ''), md = /^\d{4}-\d{2}-\d{2}/.test(ce) ? ce.slice(5, 10) : '12-31', y = Number(String(d).slice(0, 4));
+  if (!y) return ''; let end = y + '-' + md; if (end >= String(d).slice(0, 10)) end = (y - 1) + '-' + md;
+  const t = new Date(Date.UTC(+end.slice(0, 4), +end.slice(5, 7) - 1, +end.slice(8, 10) + 1)); return t.toISOString().slice(0, 10);
+}
+/** v56.146 (GL-01): فلتر الفرع على مستوى السطر كما في قائمة الدخل ودفتر الأستاذ — الإيراد والمصروف بمركز السطر، وغيرهما بفرع القيد */
+const glLnOk = (e, l, kind, bf) => { if (!bf) return true; const c = lnCcPL(e, l, kind); return bf === 'central' ? !c : c === bf; };
 function glEntryOk(e, opts) { const bf = opts.bf || ''; return !bf ? true : bf === 'central' ? !e.branchId : e.branchId === bf; }
 function glLedger(A, code, opts = {}) {
   const acc = ((A && A.accounts) || []).find(a => a.code === String(code)) || { code: String(code), name: String(code), kind: 'asset' };
@@ -15350,7 +16259,7 @@ function glLedger(A, code, opts = {}) {
     const grp = new Map(); ls0.forEach(l => { const c = lnCc(e, l); if (!grp.has(c)) grp.set(c, []); grp.get(c).push(l); });
     grp.forEach((ls, cc) => {
     const ld = ls.reduce((a, l) => a + (Number(l.debit) || 0), 0), lc = ls.reduce((a, l) => a + (Number(l.credit) || 0), 0);
-    if (from && d < from) { open += nat * (ld - lc); return; }
+    if (from && d < from) { if (!(opts.plFrom && d < opts.plFrom && (acc.kind === 'rev' || acc.kind === 'exp'))) open += nat * (ld - lc); return; }   // v56.146 (GL-02)
     if (!rows.length) bal = open;
     bal += nat * (ld - lc); dr += ld; cr += lc;
     const other = [...new Set((e.lines || []).filter(l => !lineOk(l) && ((Number(l.debit) || 0) > 0) !== (ld > lc)).map(l => l.code))];
@@ -15363,16 +16272,22 @@ function glLedger(A, code, opts = {}) {
 }
 /** حركة الحسابات: لكل حساب ورقي له رصيد أو حركة — الافتتاحي، المدين، الدائن، الختامي — مع الإجماليات وتحقق التوازن */
 function acctActivity(A, opts = {}) {
-  const from = opts.from || '', to = opts.to || '', op = {}, mv = {};
-  ((A && A.entries) || []).forEach(e => { if (!glEntryOk(e, opts)) return; const d = String(e.date || ''); if (to && d > to) return;
+  // v56.146: bf على السطر (GL-01)، وplFrom = أول السنة المالية: ما قبله من الإيراد والمصروف لا يدخل أول المدة ويظهر «نتيجة سنوات سابقة غير مقفلة» (GL-02)
+  const from = opts.from || '', to = opts.to || '', bf = opts.bf || '', plFrom = opts.plFrom || '', op = {}, mv = {}, kd = {}; let upl = 0;
+  ((A && A.accounts) || []).forEach(a => { kd[a.code] = a.kind; });
+  ((A && A.entries) || []).forEach(e => { const d = String(e.date || ''); if (to && d > to) return;
     const tgt = from && d < from ? op : mv;
-    (e.lines || []).forEach(l => { if (opts.projectId && l.projectId !== opts.projectId) return; const x = tgt[l.code] || (tgt[l.code] = { d: 0, c: 0 }); x.d += Number(l.debit) || 0; x.c += Number(l.credit) || 0; }); });
+    (e.lines || []).forEach(l => { if (opts.projectId && l.projectId !== opts.projectId) return; const k = kd[l.code]; if (!glLnOk(e, l, k, bf)) return;
+      if (tgt === op && plFrom && d < plFrom && (k === 'rev' || k === 'exp')) { upl += (Number(l.credit) || 0) - (Number(l.debit) || 0); return; }
+      const x = tgt[l.code] || (tgt[l.code] = { d: 0, c: 0 }); x.d += Number(l.debit) || 0; x.c += Number(l.credit) || 0; }); });
   const rows = ((A && A.accounts) || []).filter(a => op[a.code] || mv[a.code]).map(a => { const n = glNat(a.kind), o = op[a.code] || { d: 0, c: 0 }, m = mv[a.code] || { d: 0, c: 0 };
     const open = glR(n * (o.d - o.c)); return { code: a.code, name: a.name, kind: a.kind, open, debit: glR(m.d), credit: glR(m.c), close: glR(open + n * (m.d - m.c)) }; })
     .sort((x, y) => String(x.code).localeCompare(String(y.code)));
-  const debit = glR(rows.reduce((a, r) => a + r.debit, 0)), credit = glR(rows.reduce((a, r) => a + r.credit, 0));
-  return { rows, debit, credit, balanced: Math.abs(debit - credit) < 0.011, from, to };
+  if (Math.abs(upl) > 0.004) rows.push({ code: '', name: 'نتيجة سنوات سابقة غير مقفلة', kind: 'equity', open: glR(upl), debit: 0, credit: 0, close: glR(upl), upl: true });
+  const debit = glR(rows.reduce((a, r) => a + r.debit, 0)), credit = glR(rows.reduce((a, r) => a + r.credit, 0)), gap = bf ? glR(debit - credit) : 0;
+  return { rows, debit, credit, balanced: Math.abs(debit - credit) < 0.011, ccGap: Math.abs(gap) < 0.011 ? 0 : gap, from, to };
 }
+
 /* ============================================================
    v49.4 — MQ-048: طرق الإهلاك (IAS 16) — بنفس مبدأ قرار المالك في التكلفة: كل الطرق المسموحة، والقسط الثابت الأبرز والافتراضي
    • sl  القسط الثابت (الافتراضي والموصى) · ddb القسط المتناقص المضاعف (يتحول للثابت حين يصير أكبر) · syd مجموع أرقام السنين
@@ -15395,17 +16310,291 @@ const impLossOk = (c) => /^5\d+$/.test(String(c || '')) && !['5150', '5701'].inc
 const impDocsOf = (ops, assetId, exceptId) => ((ops && ops.impairDocs) || []).filter(x => x && x.status === 'approved' && x.assetId === assetId && x.id !== exceptId).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 const impYmAdd = (ym, k) => { const pr = String(ym).split('-').map(Number); const t = pr[0] * 12 + (pr[1] - 1) + k; return String(Math.floor(t / 12)).padStart(4, '0') + '-' + String((t % 12) + 1).padStart(2, '0'); };
 /** خطة الإهلاك الشهرية للأصل بعد الهبوط وعكسه: [{ ym, amt }] — قبل أي هبوط جدول الطريقة كما هو؛ بعد كل تغيير في رصيد الهبوط قسط ثابت على المتبقي */
+/* v56.162 (FA-07، قرار المالك): يبدأ الإهلاك من شهر «الجاهزية للاستخدام» إن سُجّل، وإلا من الشهر التالي للشراء كما كان */
+function assetDepStart(a) { const u = String((a && a.inUse) || ''); return /^\d{4}-\d\d/.test(u) ? u.slice(0, 7) : impYmAdd(String(a.buyDate).slice(0, 7), 1); }
+/* v56.162 (FA-01، القسم 10 و17): مراجعة تقدير العمر أو القيمة المتبقية أو الطريقة بأثر لاحق من شهر السريان.
+   lifeYears = العمر الكلي من بداية الإهلاك؛ القيمة الدفترية في السريان تُوزّع على الأشهر المتبقية بالطريقة الجديدة */
+const assetRevs = (a) => ((a && a.revs) || []).filter(r => r && /^\d{4}-\d\d$/.test(String(r.eff)) && Number(r.lifeYears) > 0).map((r, i) => [r, i]).sort((x, y) => String(x[0].eff) < String(y[0].eff) ? -1 : String(x[0].eff) > String(y[0].eff) ? 1 : x[1] - y[1]).map(x => x[0]);
+const faRevOn = (org) => !!(org && org.faRev);
+const ymDiff = (a, b) => { const p = String(a).split('-').map(Number), q = String(b).split('-').map(Number); return (q[0] * 12 + q[1]) - (p[0] * 12 + p[1]); };
+/** الوضع قبل شهر السريان: الأشهر المنقضية، المجمع، الهبوط، الدفترية */
+function faStateAt(a, ops, eff) {
+  const imps = impDocsOf(ops, a.id).filter(x => x.lossAcc && x.accAcc);
+  const plan = assetDepPlan(a, imps); const before = plan.filter(p => p.ym < eff);
+  const accum = impR2(before.reduce((t, p) => t + p.amt, 0)); const impBal = impR2(imps.filter(x => String(x.date) < eff + '-01').reduce((t, x) => t + (x.kind === 'rev' ? -1 : 1) * (Number(x.amount) || 0), 0));
+  const cost = Number(a.cost) || 0; return { done: Math.max(0, ymDiff(assetDepStart(a), eff)), accum, impBal, book: impR2(cost - accum - impBal), plan };
+}
+/** فحص مراجعة التقدير — يُرجع نص الخطأ أو '' */
+function faRevCheck(org, ops, a, r, nowYm) {
+  if (!a || !(Number(a.cost) > 0) || !a.fund || a.fund === 'none') return 'الأصل بلا قيد شراء — لا إهلاك تلقائي عليه';
+  if (a.disposedDate) return 'الأصل مستبعد';
+  const eff = String((r && r.eff) || ''); if (!/^\d{4}-\d\d$/.test(eff)) return 'حدد شهر السريان';
+  if (eff < nowYm) return 'المراجعة بأثر لاحق: شهر السريان من الشهر الجاري فصاعدًا';
+  if (periodLocked(org, eff + '-01')) return 'شهر السريان مقفل';
+  if (!String(r.reason || '').trim()) return 'اكتب سبب المراجعة (فحص فني، تغيّر الاستخدام…)';
+  if (!['sl', 'ddb', 'syd'].includes(r.depMethod || 'sl')) return 'طريقة غير معروفة';
+  const life = Number(r.lifeYears); if (!(life > 0)) return 'أدخل العمر الإنتاجي الكلي';
+  const S = faStateAt(a, ops, eff); if (Math.round(life * 12) <= S.done) return 'العمر الكلي يجب أن يتجاوز الأشهر المنقضية (' + S.done + ' شهرًا)';
+  const sv = Number(r.salvage) || 0; if (sv < 0 || sv > S.book) return 'القيمة المتبقية تتجاوز القيمة الدفترية في السريان (' + money(S.book) + ')';
+  return '';
+}
+/** فحص تاريخ الجاهزية وتعديل التقديرات مباشرة عند الحفظ (حين المفتاح مفعّل) */
+function faEditErr(org, prev, rec, nowYm) {
+  if (rec.inUse) { if (String(rec.inUse) < String(rec.buyDate)) return 'تاريخ الجاهزية قبل تاريخ الشراء'; if (periodLocked(org, rec.inUse)) return 'تاريخ الجاهزية في شهر مقفل'; }
+  if (!prev || !prev.fund || prev.fund === 'none' || !(Number(prev.cost) > 0)) return '';
+  const s0 = assetDepStart(prev), s1 = assetDepStart(rec);
+  // v56.179: يُمنع فقط ما بدأ إهلاكه فعلًا؛ تصحيح تاريخ أصل لم يبدأ إهلاكه مسموح (الأشهر المقفلة يحرسها قفل الفترة)
+  if (s0 !== s1 && s0 < nowYm) return 'لا يتغير تاريخ الجاهزية بعد بدء الإهلاك — صحّح بقيد أو راجع المالك';
+  const est = (x) => [Number(x.lifeYears) || 0, Number(x.salvage) || 0, depMethod(x)].join('|');
+  if (s0 < nowYm && est(prev) !== est(rec)) return 'بدأ إهلاك هذا الأصل: غيّر العمر أو القيمة المتبقية أو الطريقة من «مراجعة التقدير» حتى لا تتغير الأشهر الماضية';
+  return '';
+}
 function assetDepPlan(a, imps) {
-  const cost = Number(a && a.cost) || 0, salv = Math.min(cost, Math.max(0, Number(a && a.salvage) || 0)); const sched = deprSchedule(a); const n = sched.length; if (!n || !(a && a.buyDate)) return [];
-  const start = impYmAdd(String(a.buyDate).slice(0, 7), 1); const I = (imps || []).slice(); let ii = 0, impBal = 0, accum = 0, per = null; const out = [];
-  for (let k = 0; k < n; k++) { const ym = impYmAdd(start, k); let ch = false;
+  const cost = Number(a && a.cost) || 0; let salv = Math.min(cost, Math.max(0, Number(a && a.salvage) || 0)); let sched = deprSchedule(a); let n = sched.length; if (!n || !(a && a.buyDate)) return [];
+  const start = assetDepStart(a); const I = (imps || []).slice(); let ii = 0, impBal = 0, accum = 0, per = null, off = 0; const out = [];
+  const R = assetRevs(a); let ri = 0;   // v56.162 (FA-01): مراجعات التقدير بأثر لاحق — الأشهر قبل السريان كما هي
+  for (let k = 0; k < n; k++) { const ym = impYmAdd(start, k); let ch = false, rv = false;
     while (ii < I.length && String(I[ii].date).slice(0, 7) < ym) { impBal = impR2(impBal + (I[ii].kind === 'rev' ? -1 : 1) * (Number(I[ii].amount) || 0)); ii++; ch = true; }
-    if (ch) { const rem = impR2(cost - salv - accum - impBal); per = Math.max(0, Math.floor(rem / (n - k) * 100) / 100); }
-    let amt = per == null ? sched[k] : (k === n - 1 ? impR2(cost - salv - accum - impBal) : per); amt = Math.max(0, impR2(amt));
+    while (ri < R.length && String(R[ri].eff) <= ym) { const r = R[ri++]; const base = impR2(cost - accum - impBal);
+      salv = Math.min(base, Math.max(0, Number(r.salvage) || 0)); n = Math.max(k + 1, Math.round(Number(r.lifeYears) * 12));
+      sched = deprSchedule({ cost: base, salvage: salv, lifeYears: (n - k) / 12, depMethod: r.depMethod || 'sl' }); off = k; per = null; rv = true; }
+    if (ch && !rv) { const rem = impR2(cost - salv - accum - impBal); per = Math.max(0, Math.floor(rem / (n - k) * 100) / 100); }
+    let amt = per == null ? (sched[k - off] || 0) : (k === n - 1 ? impR2(cost - salv - accum - impBal) : per); amt = Math.max(0, impR2(amt));
     out.push({ ym, amt }); accum = impR2(accum + amt); }
   return out;
 }
 /** القيمة الدفترية في تاريخ (الإهلاك حتى الشهر السابق لشهر التاريخ + الهبوط المعتمد حتى التاريخ) — وبدون الهبوط للمقارنة (27.30) */
+/* v56.163 (FA-08): القيمة الدفترية في تاريخ البيع كما يحسبها قيد disp: في المحرك — الإهلاك حتى الشهر السابق لشهر البيع،
+   والهبوط المعتمد وعكسه قبل تاريخ البيع، مطروحًا من التكلفة. كانت المعاينة تتجاهل الهبوط فتُظهر خسارة أكبر من القيد. */
+function assetDispBook(a, ops, date) {
+  const cost = Number(a && a.cost) || 0; if (!(cost > 0 && Number(a.lifeYears) > 0 && a.buyDate)) return { accum: 0, impBal: 0, book: cost };
+  const d = String(date || ''); const ym = d.slice(0, 7);
+  const imps = impDocsOf(ops, a.id).filter(x => x.lossAcc && x.accAcc && (!d || String(x.date) < d.slice(0, 10)));
+  const nowYm = today().slice(0, 7); let accum = 0;
+  for (const p of assetDepPlan(a, imps)) { if (p.ym > nowYm || (ym && p.ym >= ym)) break; accum = impR2(accum + p.amt); }
+  const impBal = impR2(imps.reduce((t, x) => t + (x.kind === 'rev' ? -1 : 1) * (Number(x.amount) || 0), 0));
+  return { accum, impBal, book: impR2(cost - accum - impBal) };
+}
+/* v56.171 — الإقفال الدفعة د (CL-02، قرار المالك 2026-12-10): حزمة إيضاحات القوائم المالية.
+   السياسات المحاسبية «مسودة» تُكتب مما هو مفعّل فعلًا في المنصة ويعدّلها المحاسب ويعتمدها نصًا بنص (org.fsNotes.texts)؛
+   الإيضاحات الرقمية مما تنتجه الدفاتر فقط، وكل منها يُطابَق بأرصدة الميزان، وما لا بيانات له (الأطراف ذات العلاقة، الأحداث اللاحقة، الاستمرارية) نص يدوي. */
+const fsNotesOn = (org) => !!(org && org.fsNotesV && org.fsNotesV.on);
+function fsBalances(entries, from, to) {
+  const o = {}, c = {}; (entries || []).forEach(e => { const d = String(e.date || ''); if (to && d > to) return; (e.lines || []).forEach(l => { const v = (Number(l.debit) || 0) - (Number(l.credit) || 0); c[l.code] = (c[l.code] || 0) + v; if (from && d < from) o[l.code] = (o[l.code] || 0) + v; }); });
+  const r = (m) => { Object.keys(m).forEach(k => { m[k] = Math.round(m[k] * 100) / 100; }); return m; }; return { open: r(o), close: r(c) };
+}
+function fsPolicyDrafts(org, ops) {
+  const D = []; const add = (key, title, text) => D.push({ key, title, draft: text });
+  const co = (org && org.company) || {};
+  add('general', 'معلومات عامة', (co.name || '[اسم المنشأة]') + ' منشأة تعمل في تشغيل المطاعم في المملكة العربية السعودية' + (co.taxNumber ? '، ورقمها الضريبي ' + co.taxNumber : '') + '. [للمحاسب: أضف الشكل النظامي ورقم السجل التجاري والنشاط الرئيس والفروع.]');
+  add('basis', 'أساس الإعداد', 'أُعدّت هذه القوائم المالية وفق المعيار الدولي للتقرير المالي للمنشآت الصغيرة والمتوسطة المعتمد في المملكة العربية السعودية والمعايير والإصدارات الأخرى المعتمدة من الهيئة السعودية للمراجعين والمحاسبين، على أساس التكلفة التاريخية، وتُعرض بالريال السعودي مقرّبة لأقرب هللة. [للمحاسب: أكّد أن المنشأة مؤهلة لتطبيق معيار المنشآت الصغيرة والمتوسطة.]');
+  add('going', 'الاستمرارية', '[للمحاسب: اكتب تقييم الإدارة لقدرة المنشأة على الاستمرار اثني عشر شهرًا على الأقل من تاريخ القوائم (3.8–3.9)، وأي شكوك جوهرية.]');
+  add('rev', 'الإيراد', 'يُعترف بإيراد المبيعات عند تسليم الطلب للعميل، ويُسجَّل من الإغلاق اليومي ونقاط البيع صافيًا من الخصومات والمرتجعات وضريبة القيمة المضافة.' + (org && org.loyV2 && org.loyV2.on ? ' نقاط الولاء الممنوحة مع الشراء التزامٌ يُقاس بالتوزيع النسبي على سعر الفاتورة، ويُعترف به إيرادًا عند الاستبدال أو الانتهاء (القسم 23).' : ''));
+  add('inv', 'المخزون', 'تُحدَّد تكلفة المخزون بطريقة المتوسط المرجّح. [للمحاسب: أكّد قياس المخزون بالتكلفة أو سعر البيع ناقصًا تكاليف الإتمام والبيع أيهما أقل (القسم 13) واذكر نتيجة الاختبار.]');
+  const A0 = (org && org.assets) || []; if (A0.length) { const ms = [...new Set(A0.map(a => depMethod(a)))].map(m => (DEP_METHODS[m] || {}).ar).filter(Boolean);
+    add('ppe', 'الممتلكات والآلات والمعدات', 'تُقاس بالتكلفة ناقصًا الإهلاك المتراكم وخسائر الهبوط. يُحسب الإهلاك شهريًا بطريقة ' + ms.join(' و') + ' على العمر الإنتاجي المقدّر بعد طرح القيمة المتبقية، ويبدأ ' + (faRevOn(org) ? 'من شهر الجاهزية للاستخدام إن سُجّل، وإلا ' : '') + 'من الشهر التالي للشراء.' + (faRevOn(org) ? ' تغييرات العمر أو القيمة المتبقية أو الطريقة تُعالج بأثر لاحق تغييرًا في التقدير (القسم 10).' : '') + (impOn(org) ? ' يُختبر وجود مؤشرات الهبوط سنويًا على الأقل (القسم 27).' : '') + ' ينتج ربح أو خسارة الاستبعاد من الفرق بين المقبوض والقيمة الدفترية.'); }
+  add('eosb', 'مكافأة نهاية الخدمة', org && org.eosCfg && org.eosCfg.prov81 ? EOSB_NOTE_DEF.plan + ' ' + EOSB_NOTE_DEF.method + ' ' + EOSB_NOTE_DEF.gains : 'يُكوَّن مخصص مكافأة نهاية الخدمة وفق نظام العمل السعودي. [للمحاسب: اذكر طريقة القياس (القسم 28).]');
+  add('vat', 'ضريبة القيمة المضافة', 'تُسجَّل ضريبة المخرجات والمدخلات في حسابين مستقلين وتُقفل مع كل إقرار إلى صافي المستحق للهيئة، وما لا يُسترد منها يُحمَّل على التكلفة أو المصروف.');
+  add('zakat', 'الزكاة', zkJeOn(org) ? 'يُجنَّب مخصص الزكاة سنويًا وفق اللائحة التنفيذية لجباية الزكاة ويُحمَّل على قائمة الدخل، وتُعالج الفروق عند الربط النهائي في السنة التي يصدر فيها تغييرًا في التقدير.' : '[للمحاسب: اذكر معالجة الزكاة.]');
+  add('related', 'الأطراف ذات العلاقة', '[للمحاسب: اذكر الأطراف ذات العلاقة وطبيعة العلاقة والمعاملات والأرصدة ومكافآت كبار الموظفين (القسم 33). لا تُستخرج هذه البيانات من الدفاتر.]');
+  add('events', 'الأحداث اللاحقة', '[للمحاسب: اذكر الأحداث بعد تاريخ القوائم وحتى تاريخ اعتمادها (القسم 32)، أو «لا توجد أحداث لاحقة جوهرية».]');
+  const T = ((org && org.fsNotes) || {}).texts || {};
+  return D.map(d => { const t = T[d.key]; return { ...d, text: t && String(t.text || '').trim() ? t.text : d.draft, ok: !!(t && t.ok && String(t.text || '').trim()), by: t && t.by, at: t && t.at, edited: !!(t && t.text && t.text !== d.draft) }; });
+}
+function notesPack(org, ops, A, from, to) {
+  const accs = A.accounts || []; const B = fsBalances(A.entries, from, to); const kind = {}, name = {}; accs.forEach(a => { kind[a.code] = a.kind; name[a.code] = a.name; });
+  const bal = (c, w) => { const v = (B[w] || {})[c] || 0; return kind[c] === 'asset' ? v : -v; };
+  const pick = (pred) => accs.filter(a => pred(a) && (Math.abs(bal(a.code, 'close')) > 0.004 || Math.abs(bal(a.code, 'open')) > 0.004));
+  const N = []; const used = new Set();
+  const balNote = (key, title, list, noTot) => { if (!list.length) return; list.forEach(a => used.add(a.code));
+    const rows = list.map(a => ({ label: a.code + ' ' + a.name, open: Math.round(bal(a.code, 'open') * 100) / 100, close: Math.round(bal(a.code, 'close') * 100) / 100 }));
+    const t = (k) => Math.round(rows.reduce((x, r) => x + r[k], 0) * 100) / 100; N.push({ key, title, kind: 'bal', rows, total: noTot ? null : { open: t('open'), close: t('close') }, ok: true }); };
+  balNote('cash', 'النقد وما في حكمه', pick(a => a.kind === 'asset' && (a.cash || a.sub === 'cash')));
+  balNote('recv', 'الذمم المدينة', pick(a => a.kind === 'asset' && !a.cash && /^13/.test(a.code)));
+  balNote('stock', 'المخزون', pick(a => a.kind === 'asset' && /^16/.test(a.code)));
+  const fa = pick(a => a.kind === 'asset' && /^17/.test(a.code));
+  if (fa.length) { fa.forEach(a => used.add(a.code)); const R = faRoll(org, ops, A.entries, from || '0000-01-01', to);
+    N.push({ key: 'ppe', title: 'الممتلكات والآلات والمعدات', kind: 'roll', roll: R, rows: fa.map(a => ({ label: a.code + ' ' + a.name, open: Math.round(bal(a.code, 'open') * 100) / 100, close: Math.round(bal(a.code, 'close') * 100) / 100 })), ok: R.gl.okCost && R.gl.okAcc }); }
+  const mv = (key, title, acc, exp) => { if (!kind[acc]) return; const m = eosbNote(A.entries, from, to, acc, exp); if (!(Math.abs(m.open) > 0.004 || Math.abs(m.close) > 0.004 || m.charge || m.paid)) return; used.add(acc);
+    N.push({ key, title, kind: 'mv', mv: m, ok: m.ok && Math.abs(m.close - Math.round(bal(acc, 'close') * 100) / 100) < 0.011 }); };
+  mv('eosb', 'مخصص مكافأة نهاية الخدمة', '2203', '5203');
+  mv('zakat', 'الزكاة', ZK_ACC, ZK_EXP);
+  balNote('vat', 'ضريبة القيمة المضافة', pick(a => ['2301', '2302', '1501'].includes(String(a.code))), true);   // أصل وخصم معًا — بلا إجمالي
+  balNote('ap', 'الذمم الدائنة والمستحقات', pick(a => a.kind === 'liab' && !used.has(a.code)));
+  const S = equityStatement(A, from, to); accs.filter(a => a.kind === 'equity').forEach(a => used.add(a.code));
+  N.push({ key: 'equity', title: 'حقوق الملكية', kind: 'eq', eq: S, ok: true });
+  const pf = (ops.priorFixes || []).filter(x => x.status === 'approved' && (!from || String(x.date) >= from) && String(x.date) <= to);
+  if (pf.length) N.push({ key: 'prior', title: 'تصحيح أخطاء فترات سابقة (10.23)', kind: 'list', rows: pf.map(x => ({ label: (x.no || '') + ' — سنة ' + x.year + ': ' + x.reason, close: ppfPlug(x) })), ok: true });
+  // v56.187 (RP-01/02، 33.9 و33.7): المعاملات والأرصدة من دفتر الشركاء، ومكافآت كبار الإدارة من الاستحقاقات — بالمفتاح وحده
+  if (rpOn(org)) { const R = rpNote(org, ops, from, to); if (R.rows.length || R.kmpN) N.push({ key: 'relnum', title: 'الأطراف ذات العلاقة — المعاملات والأرصدة (33.9، 33.7)', kind: 'rp', rp: R, ok: !R.rows.some(x => x.missing),
+    ...(R.rows.some(x => x.missing) ? { warn: 'طرف معلَّم لم يعد في دفتر الشركاء — راجع القائمة' } : {}) }); }
+  // v56.181 (LS-03، 20.16): التزامات الإيجار المستقبلية غير المخصومة — بالمفتاح وحده
+  if (lsOn(org)) { const L = lsCommit(org, to); if (L.total > 0 || L.noEnd) N.push({ key: 'lease', title: 'التزامات عقود الإيجار التشغيلي (20.16)', kind: 'list', col: 'الدفعات غير المخصومة',
+    rows: [{ label: 'خلال سنة', close: L.y1 }, { label: 'من سنة إلى خمس سنوات', close: L.y5 }, { label: 'بعد خمس سنوات', close: L.more }, { label: 'الإجمالي (' + L.n + ' عقد)', close: L.total }],
+    ...(L.noEnd ? { warn: L.noEnd + ' عقد بلا تاريخ انتهاء لم يُقدَّر — أكمل تاريخ الانتهاء في مركز المستندات' } : {}), ok: true }); }
+  const rest = pick(a => (a.kind === 'asset' || a.kind === 'liab') && !used.has(a.code)); balNote('other', 'أرصدة أخرى', rest);
+  return { notes: N, policies: fsPolicyDrafts(org, ops) };
+}
+/* v56.169 — الإقفال الدفعة ج (CL-04، قرار المالك 2026-12-10): الاحتياطي اختياري بنسبة يحددها المالك (نظام الشركات يتركه للنظام الأساسي)،
+   معطّل حتى تُدخل النسبة ومرجع السند (قرار الشركاء/النظام الأساسي). التجنيب بمستند سنوي يعتمده غير معدّه: مدين 3201 / دائن 3202،
+   مقترحه = النسبة × صافي ربح الفترة (إن كان ربحًا)، وبحد أعلى اختياري من رأس المال إن أدخله المالك. */
+const RSV_ACC = '3202';
+const rsvSwOn = (org) => !!(org && org.reserveV && org.reserveV.on);   // المفتاح وحده (البطاقة تظهر للإعداد)
+const rsvOn = (org) => { const c = (org && org.reserveV) || {}; return !!c.on && Number(c.pct) > 0 && !!String(c.ref || '').trim(); };
+function rsvProfit(A, from, to) {
+  const kind = {}; (A.accounts || []).forEach(a => { kind[a.code] = a.kind; }); let p = 0;
+  (A.entries || []).forEach(e => { const d = String(e.date || ''); if (e.closing || d < from || d > to) return; (e.lines || []).forEach(l => { if (kind[l.code] === 'rev') p += (l.credit || 0) - (l.debit || 0); else if (kind[l.code] === 'exp') p -= (l.debit || 0) - (l.credit || 0); }); });
+  return Math.round(p * 100) / 100;
+}
+const rsvBal = (A, upTo, exceptId) => Math.round(-(A.entries || []).filter(e => String(e.date) <= upTo && e.id !== 'rsv:' + exceptId).reduce((t, e) => t + (e.lines || []).filter(l => l.code === RSV_ACC).reduce((s, l) => s + (l.debit || 0) - (l.credit || 0), 0), 0) * 100) / 100;
+/** المقترح: النسبة × الربح، مقيَّدًا بالحد (نسبة من رأس المال 3101) إن وُجد */
+function rsvSuggest(org, A, from, to, exceptId) {
+  const c = (org && org.reserveV) || {}; const prof = rsvProfit(A, from, to); let amt = prof > 0 ? Math.round(prof * Number(c.pct) / 100 * 100) / 100 : 0;
+  let cap = null; if (Number(c.capPct) > 0) { const capital = Math.round(-(A.entries || []).filter(e => String(e.date) <= to).reduce((t, e) => t + (e.lines || []).filter(l => l.code === '3101').reduce((s, l) => s + (l.debit || 0) - (l.credit || 0), 0), 0) * 100) / 100;
+    cap = Math.round(Math.max(0, capital * Number(c.capPct) / 100 - rsvBal(A, to, exceptId)) * 100) / 100; amt = Math.min(amt, cap); }
+  return { profit: prof, amount: Math.max(0, amt), cap };
+}
+function rsvCheck(org, ops, x, A, td) {
+  if (!rsvOn(org)) return 'أدخل نسبة الاحتياطي ومرجع السند وفعّله أولًا';
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(x.from || '')) || !/^\d{4}-\d\d-\d\d$/.test(String(x.to || '')) || x.from > x.to) return 'حدد فترة الربح';
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(x.date || ''))) return 'حدد تاريخ القيد';
+  if (periodLocked(org, x.date)) return 'تاريخ القيد في شهر مقفل';
+  if (String(x.date) > (td || today())) return 'لا يُقبل تاريخ مستقبلي';
+  const a = Math.round((Number(x.amount) || 0) * 100) / 100; if (!(a > 0)) return 'لا مبلغ للتجنيب (لا ربح في الفترة أو بلغ الحد)';
+  if ((ops.reserveDocs || []).some(y => y.id !== x.id && y.from === x.from && y.to === x.to && (y.status === 'pending' || y.status === 'approved'))) return 'يوجد تجنيب لهذه الفترة';
+  const sg = rsvSuggest(org, A, x.from, x.to, x.id); if (Math.abs(a - sg.amount) >= 0.01 && !String(x.reason || '').trim()) return 'المبلغ يختلف عن المقترح (' + money(sg.amount) + ') — اكتب السبب';
+  if (sg.cap != null && a > sg.cap + 0.004) return 'يتجاوز الحد المحدد من رأس المال (المتبقي ' + money(sg.cap) + ')';
+  return '';
+}
+function rsvApprove(org, d, id, me, A) {
+  const x = (d.reserveDocs || []).find(y => y.id === id); if (!x || x.status !== 'pending') return { err: 'تغيّرت حالة المستند — حدّث الشاشة' };
+  if (!canApproveJe(me, x)) return { err: 'لا يعتمده من أنشأه' };
+  const e = rsvCheck(org, d, x, A); if (e) return { err: e };
+  return { next: { ...d, reserveDocs: (d.reserveDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
+}
+/* v56.168 — الإقفال الدفعة ب (CL-03، قرار المالك 2026-12-10؛ IFRS for SMEs 10.21–10.23): تصحيح خطأ جوهري في سنة سابقة
+   بقيد على الأرباح المبقاة أول المدة دون فتح الأشهر المقفلة. المستند يحمل جانب المركز المالي (حسابات أصول/خصوم/حقوق عدا 3201)،
+   والفرق آليًا على 3201؛ لا حسابات إيراد أو مصروف (أثرها على السنوات السابقة يمر عبر الأرباح المبقاة). يعتمده غير معدّه. */
+const ppfOn = (org) => !!(org && org.priorFix && org.priorFix.on);
+const PPF_ACC = '3201';
+function ppfLines(x) { return ((x && x.lines) || []).map(l => ({ code: String(l.code || ''), debit: Math.round((Number(l.debit) || 0) * 100) / 100, credit: Math.round((Number(l.credit) || 0) * 100) / 100 })).filter(l => l.code && (l.debit > 0 || l.credit > 0)); }
+function ppfPlug(x) { const L = ppfLines(x); return Math.round(L.reduce((t, l) => t + l.debit - l.credit, 0) * 100) / 100; }   // موجب ⇒ دائن 3201 (زيادة أرباح سابقة)
+function ppfCheck(org, ops, x, accounts, td) {
+  if (!x) return 'مستند غير موجود';
+  if (!/^\d{4}$/.test(String(x.year || ''))) return 'حدد السنة التي وقع فيها الخطأ';
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(x.date || ''))) return 'حدد تاريخ القيد';
+  if (String(x.year) >= String(x.date).slice(0, 4)) return 'التصحيح لسنة سابقة فقط — خطأ السنة الجارية يُصحَّح بقيد عادي';
+  if (periodLocked(org, x.date)) return 'تاريخ القيد في شهر مقفل — اختر أول تاريخ مفتوح';
+  if (String(x.date) > (td || today())) return 'لا يُقبل تاريخ مستقبلي';
+  if (!x.material) return 'هذا المسار للخطأ الجوهري فقط — غير الجوهري يُصحَّح في الفترة الجارية (10.21)';
+  if (!String(x.reason || '').trim()) return 'اكتب طبيعة الخطأ وأثره (يُفصح عنه — 10.23)';
+  const L = ppfLines(x); if (!L.length) return 'أدخل سطرًا واحدًا على الأقل';
+  if (((x && x.lines) || []).some(l => (Number(l.debit) || 0) > 0 && (Number(l.credit) || 0) > 0)) return 'كل سطر مدين أو دائن لا كلاهما';
+  const kind = {}; (accounts || []).forEach(a => { kind[String(a.code)] = a.kind; });
+  for (const l of L) { if (!kind[l.code]) return 'الحساب ' + l.code + ' غير موجود في الدليل'; if (kind[l.code] === 'rev' || kind[l.code] === 'exp') return 'لا حسابات إيراد أو مصروف — أثر السنوات السابقة على الأرباح المبقاة (' + l.code + ')';
+    if (l.code === PPF_ACC) return 'الأرباح المبقاة 3201 تُحتسب آليًا — لا تُدخلها'; }
+  if (!(Math.abs(ppfPlug(x)) >= 0.01)) return 'السطور متوازنة بلا أثر على الأرباح المبقاة — هذا إعادة تبويب لا تصحيح خطأ';
+  return '';
+}
+function ppfApprove(org, d, id, me, accounts) {
+  const x = (d.priorFixes || []).find(y => y.id === id); if (!x || x.status !== 'pending') return { err: 'تغيّرت حالة المستند — حدّث الشاشة' };
+  if (!canApproveJe(me, x)) return { err: 'لا يعتمده من أنشأه' };
+  const e = ppfCheck(org, d, x, accounts); if (e) return { err: e };
+  return { next: { ...d, priorFixes: (d.priorFixes || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
+}
+/* v56.166 — الإقفال الدفعة أ (CL-01، قرار المالك 2026-12-10): قيد مخصص الزكاة.
+   مصروف في قائمة الدخل (5850، ضمن المصروفات الأخرى بعد ربح التشغيل) والتزام متداول (2401)، سنويًا مع الإقفال، بمستند يعتمده غير معدّه.
+   فرق الربط النهائي من الهيئة يُقيَّد في السنة الجارية «تغييرًا في التقدير» مع سبب. المبلغ يقترحه حاسبة الوعاء ويُعدَّل بسبب. */
+const ZK_ACC = '2401', ZK_EXP = '5850';
+const zkJeOn = (org) => !!(org && org.zakatJe && org.zakatJe.on);
+const ZK_KIND = { prov: 'مخصص السنة', adj: 'فرق الربط النهائي' };
+function zkCheck(org, ops, x, td) {
+  if (!x || !ZK_KIND[x.kind]) return 'نوع غير معروف';
+  if (!/^\d{4}$/.test(String(x.year || ''))) return 'حدد السنة المالية';
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(x.date || ''))) return 'حدد تاريخ القيد';
+  if (periodLocked(org, x.date)) return 'تاريخ القيد في شهر مقفل';
+  if (String(x.date) > (td || today())) return 'لا يُقبل تاريخ مستقبلي';
+  const a = Math.round((Number(x.amount) || 0) * 100) / 100;
+  if (x.kind === 'prov' && !(a > 0)) return 'أدخل مبلغ المخصص';
+  if (x.kind === 'adj' && !(Math.abs(a) >= 0.01)) return 'أدخل الفرق (موجب = زيادة، سالب = تخفيض)';
+  if (x.kind === 'adj' && !String(x.reason || '').trim()) return 'اكتب سبب الفرق ورقم الربط النهائي';
+  if (x.kind === 'prov' && x.suggest != null && Math.abs(a - Number(x.suggest)) >= 0.01 && !String(x.reason || '').trim()) return 'المبلغ يختلف عن الحاسبة (' + money(x.suggest) + ') — اكتب السبب';
+  if (x.kind === 'prov' && (ops.zakatDocs || []).some(y => y.id !== x.id && y.kind === 'prov' && String(y.year) === String(x.year) && (y.status === 'approved' || y.status === 'pending'))) return 'يوجد مخصص لهذه السنة — للفرق استخدم «فرق الربط النهائي»';
+  if (x.kind === 'adj' && !(ops.zakatDocs || []).some(y => y.kind === 'prov' && String(y.year) === String(x.year) && y.status === 'approved')) return 'لا مخصص معتمد لهذه السنة';
+  return '';
+}
+function zkApprove(org, d, id, me) {
+  const x = (d.zakatDocs || []).find(y => y.id === id); if (!x || x.status !== 'pending') return { err: 'تغيّرت حالة المستند — حدّث الشاشة' };
+  if (!canApproveJe(me, x)) return { err: 'لا يعتمده من أنشأه' };
+  const e = zkCheck(org, d, x); if (e) return { err: e };
+  return { next: { ...d, zakatDocs: (d.zakatDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
+}
+/* v56.165 (FA-04/FA-05، قرار المالك 2026-12-10 بعد رأي أخصائي الضريبة) */
+const faTradeOn = (org) => !!(org && org.faTrade && org.faTrade.on);
+/** صافي ما قُيّد على 1701 في فاتورة المورد (بنود الخدمات على 1701، أو حساب الفاتورة 1701 بلا بنود) */
+function faInvNet(inv) {
+  if (!inv || !(Number(inv.amount) > 0)) return 0; const r2 = impR2; const xl = Array.isArray(inv.expLines) ? inv.expLines : [];
+  if (xl.length) return r2(xl.filter(l => String(l.accCode) === '1701').reduce((t, l) => t + (Number(l.net) || 0), 0));
+  if (String(inv.accCode) !== '1701') return 0; const net = typeof inv.vatAmt === 'number' ? inv.amount - inv.vatAmt : inv.amount; return r2(net);
+}
+const faInvOf = (ops, a) => { const i = ((ops && ops.invoices) || []).find(x => x && x.id === (a && a.invId)); return i && faInvNet(i) > 0 ? i : null; };
+/** فواتير الموردين ذات المبلغ على 1701 والمتبقي منها بعد الأصول المرتبطة بها */
+function faInvChoices(org, ops, exceptAssetId) {
+  const used = {}; ((org && org.assets) || []).forEach(a => { if (a && a.fund === 'inv' && a.invId && a.id !== exceptAssetId) used[a.invId] = impR2((used[a.invId] || 0) + (Number(a.cost) || 0)); });
+  return ((ops && ops.invoices) || []).map(i => ({ i, net: faInvNet(i) })).filter(x => x.net > 0).map(x => ({ id: x.i.id, no: x.i.invoiceNo || x.i.id, supplier: x.i.supplierName || '', date: String(x.i.date || '').slice(0, 10), net: x.net, left: impR2(x.net - (used[x.i.id] || 0)) }));
+}
+function faInvErr(org, ops, rec) {
+  if (rec.fund !== 'inv') return ''; const c = faInvChoices(org, ops, rec.id).find(x => x.id === rec.invId);
+  if (!c) return 'اختر فاتورة المورد المقيّدة على حساب الأصول 1701';
+  if ((Number(rec.cost) || 0) > c.left + 0.004) return 'تكلفة الأصل تتجاوز المتبقي على 1701 في الفاتورة (' + money(c.left) + ')';
+  if (String(rec.buyDate) < c.date) return 'تاريخ الأصل قبل تاريخ الفاتورة';
+  return '';
+}
+const FA_SALE_TAX = { std: 'خاضع 15%', car: 'سيارة حُجبت ضريبة مدخلاتها عند الشراء', export: 'تصدير خارج المملكة (صفري)', togc: 'ضمن نقل نشاط قائم (ليس توريدًا)' };
+const FA_NOPAY = { scrap: 'إتلاف أو تخريد أو سرقة بسبب النشاط — بلا ضريبة', gift: 'إهداء أو استخدام لغير النشاط — توريد مفترض' };
+/** ضريبة البيع: { net, vat } من سعر مُدخل شامل أو غير شامل — النسبة من إعداد الضريبة */
+function faSaleVat(org, price, incl, mode) {
+  const p = impR2(price); if (!(p > 0) || mode !== 'std') return { net: p, vat: 0 };
+  const rate = (Number(((org && org.taxCfg) || {}).rate) || 15) / 100;
+  if (incl) { const net = impR2(p / (1 + rate)); return { net, vat: impR2(p - net) }; }
+  return { net: p, vat: impR2(p * rate) };
+}
+/* v56.164 (FA-02/FA-03، قرار المالك 2026-12-10): فئات الأصول في السجل فقط (لا حسابات جديدة ولا تغيير قيود)،
+   والعمر الافتراضي يضبطه المسؤول لكل فئة، والأصل بلا فئة «غير مصنّف»، وتنبيه تحسينات المستأجَر إن تجاوز الإهلاك نهاية الإيجار (17.21). */
+const FA_CATS_DEF = [{ id: 'kit', ar: 'معدات مطبخ', en: 'Kitchen equipment' }, { id: 'fur', ar: 'أثاث وتجهيزات', en: 'Furniture & fittings' }, { id: 'veh', ar: 'سيارات', en: 'Vehicles' },
+  { id: 'lhi', ar: 'تحسينات مبانٍ مستأجرة', en: 'Leasehold improvements', lease: true }, { id: 'it', ar: 'أجهزة وبرامج', en: 'IT equipment & software' }];
+const faCatOn = (org) => !!(org && org.faCat && org.faCat.on);
+const faCats = (org) => { const c = (org && org.faCat) || {}; const life = c.life || {};
+  return [...FA_CATS_DEF, ...((c.extra || []).filter(x => x && x.id && String(x.ar || '').trim()))].map(x => ({ ...x, life: Number(life[x.id]) > 0 ? Number(life[x.id]) : 0 })); };
+const faCatOf = (org, a) => faCats(org).find(c => c.id === (a && a.cat)) || null;
+/** تنبيه (لا منع): آخر شهر إهلاك بعد نهاية عقد الإيجار لتحسينات مبنى مستأجر */
+function faLeaseWarn(org, a) {
+  const c = faCatOf(org, a); if (!c || !c.lease || !/^\d{4}-\d\d/.test(String((a && a.leaseEnd) || '')) || !(Number(a.cost) > 0) || !(Number(a.lifeYears) > 0) || !a.buyDate) return '';
+  const P = assetDepPlan(a, []); const last = P.length ? P[P.length - 1].ym : ''; const le = String(a.leaseEnd).slice(0, 7);
+  return last && last > le ? 'ينتهي الإهلاك في ' + last + ' بعد نهاية الإيجار ' + le + ' — العمر عادةً لا يتجاوز مدة الإيجار (17.21)' : '';
+}
+/** إيضاح حركة الأصول الثابتة بالفئة لفترة (17.31(e)): من السجل، مع مطابقة الإجمالي للدفتر (1701، 1791 وحسابات الهبوط) */
+function faRoll(org, ops, entries, from, to) {
+  const nowYm = today().slice(0, 7); const cats = faCats(org); const by = {}; const Z = () => ({ cO: 0, add: 0, dsp: 0, cC: 0, aO: 0, dep: 0, imp: 0, aD: 0, aC: 0, n: 0 });
+  const impAcc = new Set(); const r2 = impR2;
+  ((org && org.assets) || []).filter(a => Number(a.cost) > 0 && a.fund && a.fund !== 'none' && (a.fund !== 'inv' || faInvOf(ops, a)) && a.buyDate).forEach(a => {
+    const cost = Number(a.cost); const buy = String(a.buyDate).slice(0, 10); if (buy > to) return;
+    const disp = a.disposedDate ? String(a.disposedDate).slice(0, 10) : ''; if (disp && disp < from) return;
+    const k = cats.some(c => c.id === a.cat) ? a.cat : '_unc'; const R = by[k] || (by[k] = Z()); R.n++;
+    const imps = impDocsOf(ops, a.id).filter(x => x.lossAcc && x.accAcc && (!disp || String(x.date) < disp)); imps.forEach(x => impAcc.add(x.accAcc));
+    const dispYm = disp.slice(0, 7); let dB = 0, dI = 0, iB = 0, iI = 0;
+    if (Number(a.lifeYears) > 0) assetDepPlan(a, imps).forEach(p => { if (p.ym > nowYm || (dispYm && p.ym >= dispYm)) return; const d = p.ym + '-28'; if (d < from) dB = r2(dB + p.amt); else if (d <= to) dI = r2(dI + p.amt); });
+    imps.forEach(x => { const v = (x.kind === 'rev' ? -1 : 1) * (Number(x.amount) || 0); if (String(x.date) < from) iB = r2(iB + v); else if (String(x.date) <= to) iI = r2(iI + v); });
+    if (buy < from) { R.cO = r2(R.cO + cost); R.aO = r2(R.aO + dB + iB); } else R.add = r2(R.add + cost);
+    R.dep = r2(R.dep + dI); R.imp = r2(R.imp + iI);
+    if (disp && disp <= to) { R.dsp = r2(R.dsp + cost); R.aD = r2(R.aD + dB + dI + iB + iI); }
+  });
+  const rows = [...cats.map(c => ({ id: c.id, ar: c.ar, en: c.en })), { id: '_unc', ar: 'غير مصنّفة', en: 'Unclassified' }].filter(c => by[c.id]).map(c => { const R = by[c.id];
+    R.cC = r2(R.cO + R.add - R.dsp); R.aC = r2(R.aO + R.dep + R.imp - R.aD); return { ...c, ...R, nbO: r2(R.cO - R.aO), nbC: r2(R.cC - R.aC) }; });
+  const tot = Z(); rows.forEach(r => Object.keys(tot).forEach(k => { tot[k] = r2(tot[k] + r[k]); })); tot.nbO = r2(tot.cO - tot.aO); tot.nbC = r2(tot.cC - tot.aC);
+  let g1701 = 0, gAcc = 0; (entries || []).forEach(e => { if (!(String(e.date) <= to)) return; (e.lines || []).forEach(l => { if (l.code === '1701') g1701 = r2(g1701 + (l.debit || 0) - (l.credit || 0)); else if (l.code === '1791' || impAcc.has(l.code)) gAcc = r2(gAcc + (l.credit || 0) - (l.debit || 0)); }); });
+  return { rows, tot, unc: by._unc ? by._unc.n : 0, gl: { cost: g1701, acc: gAcc, okCost: Math.abs(g1701 - tot.cC) < 0.011, okAcc: Math.abs(gAcc - tot.aC) < 0.011 } };
+}
 function assetBookOn(a, ops, date, exceptId) {
   const cost = Number(a && a.cost) || 0; const imps = impDocsOf(ops, a.id, exceptId).filter(x => String(x.date) <= String(date)); const ym = String(date).slice(0, 7);
   const dep = (P) => impR2(P.filter(p => p.ym <= ym).reduce((t, p) => t + p.amt, 0));   // (التحقق المحاسبي) شهر المستند يُحمَّل بالقسط القديم، فيدخل في الدفتري
@@ -15438,7 +16627,7 @@ function impApprove(org, d, id, me, A) {
   const e = impCheck(org, d, x, A); if (e) return { err: e }; const ac = impAccs(org);
   return { next: { ...d, impairDocs: (d.impairDocs || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO(), lossAcc: ac.loss, accAcc: ac.acc } : y) } };
 }
-export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove };   // v56.43 الدفعة 10 (E8)
+export { impOn, impAccs, impAccOk, impLossOk, assetDepPlan, assetBookOn, impCheck, impApprove, assetDepStart, assetRevs, faRevOn, faStateAt, faRevCheck, faEditErr, assetDispBook, FA_CATS_DEF, faCatOn, faCats, faCatOf, faLeaseWarn, faRoll, faTradeOn, faInvNet, faInvOf, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, ZK_ACC, ZK_EXP, zkJeOn, ZK_KIND, zkCheck, zkApprove, ppfOn, PPF_ACC, ppfLines, ppfPlug, ppfCheck, ppfApprove, RSV_ACC, rsvSwOn, rsvOn, rsvProfit, rsvSuggest, rsvCheck, rsvApprove, fsNotesOn, fsBalances, fsPolicyDrafts, notesPack, apAdvOn, apAdvAt, AP_ADV_CODE, arAdvOn, arAdvAt, AR_ADV_CODE, apApprOn, apApprLimit, apNeedsAppr, apDraftDup, apDraftApprove, NRV_ACC, NRV_EXP, nrvOn, NRV_KIND, nrvBal, nrvCheck, nrvApprove, TK_ACC, TK_EXP, tkOn, tkLines, tkPosted, tkCheck };   // v56.43 الدفعة 10 (E8)
 /* ===== v56.48 — توزيع الإهلاك وهبوط القيمة على الفروع (قرار المجلس بتفويض المالك؛ معطّل افتراضيًا) =====
    org.depBranch = { ranges: [{ from: 'YYYY-MM', to?: 'YYYY-MM', at, offAt? }] } — سجل نطاقات بالأشهر لا يُمحى (الإيقاف يغلق النطاق).
    داخل النطاق: إهلاك الأصل الذي له مركز تكلفة فرع (asset.branchId) يُقيَّد في dep:<شهر>:<فرع> بفرعه، والأصول بلا فرع في dep:<شهر> كما هي؛
@@ -16813,7 +18002,7 @@ const mzR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 function mizanPlan(org, ops, pkg, map, withSales) {
   const A = buildAccounting(org, ops);
-  const accSet = new Set(A.accounts.map(a => a.code));
+  const accSet = new Set(A.accounts.filter(a => !a.susp).map(a => a.code));
   const target = (code) => MZ_FIXED[code] || (map[code] === '__new' || !map[code] ? mzNewCode(code) : map[code]);
   // الموردون: الرقم الضريبي أولًا ثم الاسم بعد التطبيع — ولا مطابقة غير ذلك
   const exVat = {}; const exName = {};
@@ -16883,7 +18072,9 @@ function mizanPlan(org, ops, pkg, map, withSales) {
     const fromJr = sum(journals.flatMap(j => j.lines).filter(l => l.code === code), l => l.debit - l.credit);
     return { mid: b.mid, name: b.name, code, close: b.close, asOf: b.asOf, pkgNet: mzR2(fromPays + fromJr) };
   });
-  return { supMap, newSups, supByVat, supByName, newAccs, missing, invoices, payments, journals, lockedMonths, noSup, bankCheck, salesAll, salesSkip, salesJr,
+  // v56.130 (ضابط): قيد غير متوازن في الحزمة (مدين ≠ دائن) يوقف الدمج — لا يُرحَّل قيد غير متوازن
+  const unbalanced = journals.filter(j => Math.abs(sum(j.lines, l => l.debit) - sum(j.lines, l => l.credit)) >= 0.005).map(j => j.mizanId || j.id);
+  return { supMap, newSups, supByVat, supByName, newAccs, missing, invoices, payments, journals, lockedMonths, noSup, bankCheck, salesAll, salesSkip, salesJr, unbalanced,
     dup: { inv: (pkg.invoices || []).length - invoices.length, pay: (pkg.payments || []).length - payments.length, jr: (pkg.journals || []).length - (journals.length - salesJr.length) } };
 }
 
@@ -17398,7 +18589,7 @@ function vatRegister(org, ops, opts = {}) {
   const inP = (e) => (e.date || '') >= from && (e.date || '') <= to && inBr(e);
   const rows = A.entries.filter(e => e.reg && inP(e)).map(e => ({ id: e.id, date: e.date, k: e.reg.k, doc: e.reg.doc, no: e.reg.no || '', party: e.reg.party || '', pvat: e.reg.pvat || '',
     branchId: e.branchId || '', cat: e.reg.cat || '', pm: e.reg.pm || '', supplierId: e.reg.supplierId || '', net: anR(e.reg.net), vat: anR(e.reg.vat), gross: anR(e.reg.gross),
-    ...(e.reg.adj ? { adj: e.reg.adj } : {}), ...(e.reg.nr ? { nr: true } : {}), ...(e.reg.rc ? { rc: true } : {}) }))   // v56.51: تعديل الدين المعدوم والاحتساب العكسي غير القابل للاسترداد — يُضافان فقط إن وُجدا
+    ...(e.reg.adj ? { adj: e.reg.adj } : {}), ...(e.reg.nr ? { nr: true } : {}), ...(e.reg.rc ? { rc: true } : {}), ...(e.reg.imp ? { imp: true } : {}) }))   // v56.51: تعديل الدين المعدوم والاحتساب العكسي غير القابل للاسترداد — يُضافان فقط إن وُجدا
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const sales = rows.filter(r => r.k === 's'), purch = rows.filter(r => r.k === 'p'), rcm = rows.filter(r => r.k === 'rc');   // v56.51 (1) الاحتساب العكسي
   const t = (arr, f) => anR(sum(arr, f));
@@ -17649,6 +18840,69 @@ function printIncomeA4(org, data, meta) {
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 500);
 }
+
+/* إصلاح الفحص A-5/A-4 — قائمة الدخل من الدفاتر في «التقارير المالية»: صفوف واحدة للشاشة والطباعة وExcel وCSV.
+   المبلغ بإشارته من isLayout (أثره على الربح: الإيراد موجب والمصروف سالب)، فالحساب العكسي (بضاعة آخر المدة 5150 الدائن،
+   خصم المبيعات المدين) يظهر بإشارته ومجموع بنود كل قسم = إجماليه — كما في قائمة الدخل بالمحاسبة (isRowsOf). لا يغيّر أي مجموع. */
+const glPnlRows = (Y) => {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const ln = (l) => ({ t: 'line', k: l.code, label: l.code + ' ' + l.name, amt: l.amt, ind: true });
+  return [{ t: 'sub', k: 'NS', label: 'صافي المبيعات', amt: Y.netSales }, ...Y.sales.map(ln),
+    { t: 'sub', k: 'CG', label: 'تكلفة المبيعات', amt: Y.cogsT }, ...Y.cogs.map(ln),
+    { t: 'total', k: 'GP', label: 'مجمل الربح', amt: Y.gross },
+    ...(Y.opexG || []).flatMap(g => [{ t: 'grp', k: 'G' + g.k, label: g.t, amt: r2(g.lines.reduce((a, l) => a + l.amt, 0)) }, ...g.lines.map(ln)]),
+    { t: 'sub', k: 'OX', label: 'إجمالي مصروفات التشغيل', amt: Y.opexT },
+    { t: 'total', k: 'OP', label: 'الربح التشغيلي', amt: Y.oper }, { t: 'sub', k: 'OT', label: 'بنود أخرى', amt: Y.otherT }, { t: 'net', k: 'NP', label: 'صافي الربح', amt: Y.net }];
+};
+/** صفوف التصدير [البند، المبلغ] — البند الفرعي بإزاحة مسافتين (كما كان) */
+const glPnlXRows = (Y) => glPnlRows(Y).map(r => [(r.ind ? '  ' : '') + r.label, +(+r.amt || 0).toFixed(2)]);
+const glPnlCsv = (Y, head) => '﻿' + [head || [], ...glPnlXRows(Y)].map(r => r.map(csvCell).join(',')).join('\n');
+function glPnlHtml(org, Y, meta) {
+  const co = org.company || {};
+  const logo = tbImg(meta.branchLogo) || tbLogo(org);
+  // قرار المالك 2026-12-04 (docs/REPORTING_STANDARDS.md §5): السالب بين قوسين في هذا المطبوع — «|| 0» يمنع سالب الصفر
+  const m = (n) => moneyP(Math.round((Number(n) || 0) * 100) / 100 || 0);
+  const body = glPnlRows(Y).map(r => `<tr class="${r.t === 'line' ? '' : r.t !== 'net' ? 'sub' : r.amt >= 0 ? 'pos' : 'neg'}"><td style="${r.ind ? 'padding-inline-start:22px;color:#777' : ''}">${_xe(r.label)}</td><td class="num">${m(r.amt)}</td></tr>`).join('');
+  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
+  <title>قائمة الدخل من الدفاتر - ${_xe(meta.periodLabel ?? '')}</title><style>${tbCss(tenantBrand(org))}${A4_CSS}
+    .is-t { width:100%; border-collapse:collapse; font-size:11.5px; margin-top:8px }
+    .is-t td { padding:8px 10px; border-bottom:1px solid #eee }
+    .is-t td.num { text-align:left; direction:ltr; font-variant-numeric:tabular-nums; font-weight:500 }
+    .is-t tr.sub td { background:#F7F8FA; font-weight:700; border-top:1.5px solid #ddd }
+    .is-t tr.pos td { background:#eef8f2; font-weight:700; color:#2E8B62; font-size:13px; border-top:2px solid #2E8B62 }
+    .is-t tr.neg td { background:#fdeeed; font-weight:700; color:#C0392B; font-size:13px; border-top:2px solid #C0392B }
+  </style></head><body><div class="page">
+    <div class="head">
+      <div class="co">${logo ? `<img class="logo" src="${_xe(logo)}">` : MZ_LOGO_HTML}
+        <div><div class="co-n">${_xe(co.name || 'المنشأة')}</div>
+        <div class="co-m">الرقم الضريبي: ${_xe(co.taxNumber || '—')} · السجل التجاري: ${_xe(co.commercialReg || '—')}</div></div>
+      </div>
+      <div class="doc-title">قائمة الدخل من الدفاتر (${_xe(meta.periodType ?? '')})</div>
+      <div class="doc-sub">${_xe(meta.scopeLabel ?? '')} · ${_xe(meta.periodLabel ?? '')}</div>
+      <div class="doc-sub dim">المصدر: الدفاتر المحاسبية (كل القيود) · تاريخ التصدير: ${arDT(new Date())}</div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span>صافي المبيعات</span><b class="brass"><bdi dir="ltr">${m(Y.netSales)}</bdi> ر.س</b></div>
+      <div class="kpi"><span>إجمالي التكاليف</span><b class="rose"><bdi dir="ltr">${m(0 - (Y.cogsT + Y.opexT))}</bdi> ر.س</b></div>
+      <div class="kpi ${Y.net >= 0 ? 'ok' : 'bad'}"><span>صافي الربح</span><b><bdi dir="ltr">${m(Y.net)}</bdi> ر.س</b></div>
+    </div>
+    <table class="is-t" data-glpnl-print>${body}</table>
+    <div class="sigs">
+      <div class="sig"><div class="sig-t">إعداد المحاسب</div><div class="sig-line"></div><div class="sig-ok dim">التوقيع</div></div>
+      <div class="sig"><div class="sig-t">مراجعة الإدارة المالية</div><div class="sig-line"></div><div class="sig-ok dim">التوقيع والختم</div></div>
+      <div class="sig"><div class="sig-t">اعتماد المدير العام</div><div class="sig-line"></div><div class="sig-ok dim">الاعتماد النهائي</div></div>
+    </div>
+    <div class="foot dim">قائمة استرشادية لأغراض الإدارة · ${_xe(co.name || '')} · لا تحل محل القوائم المعتمدة من المحاسب القانوني</div>
+  </div></body></html>`;
+}
+function printGlPnlA4(org, Y, meta) {
+  const w = openDocWin('width=880,height=1000');
+  if (!w) return;
+  w.document.write(glPnlHtml(org, Y, meta));
+  w.document.close();
+  setTimeout(() => { w.focus(); w.print(); }, 500);
+}
+export { glPnlRows, glPnlXRows, glPnlCsv, glPnlHtml, printGlPnlA4 };
 
 /* ================= التقارير المالية الموحّدة (يومي/شهري/سنوي) ================= */
 /* FinancialReports: نُقل إلى mods/acct/FinancialReports.jsx (تحميل كسول) */
@@ -18158,16 +19412,18 @@ export { mkmOn, mkmRecord, mkmDiff, mkmCompare, mkmViolations, mkmSeed, mkmSrcOn
    الوثيقة الحالية (journalManual) تبقى المصدر في هذه المرحلة؛ كل إنشاء/اعتماد/رفض/حذف قبل الاعتماد يُنسخ إلى سجل تحرسه القواعد
    على الخادم: الإنشاء لأدوار المحاسبة المركزية وبعد تاريخ الإقفال، «مرحّل مباشرة» للمدير فقط، والاعتماد لغير المنشئ،
    والمحتوى والبصمة ثابتان بعد الإنشاء. مُطفأ افتراضيًا — يُفعّله المدير من «صيانة النظام» (org.finRecords.on). */
-const FJ_STATE_KEYS = ['approvals', 'status', 'approvedBy', 'approvedAt', 'rejectedBy', 'rejectedAt', 'rejectReason', 'reason', 'decidedBy', 'decidedAt'];
+const FJ_STATE_KEYS = ['approvals', 'status', 'approvedBy', 'approvedAt', 'rejectedBy', 'rejectedAt', 'rejectReason', 'reason', 'decidedBy', 'decidedAt', 'jeNo'];   // v56.146: الرقم الثابت يُعطى عند الترحيل (v56.143) فهو حالة لا محتوى — وإلا اختلفت بصمة السجل المحمي عن الوثيقة بعد الاعتماد
 /** محتوى القيد الثابت (بلا حقول الحالة والقرار وعلامات العرض) — هو ما تُحسب عليه البصمة */
 const fjData = (x) => { const o = {}; Object.keys(x || {}).forEach(k => { if (!FJ_STATE_KEYS.includes(k) && !k.startsWith('_')) o[k] = x[k]; }); return clrData(o); };
 const fjStatus = (x) => ['pending', 'posted', 'rejected'].includes(x && x.status) ? x.status : 'posted';   // بلا حالة = مرحّل (كما في jeLive)
 const fjOkId = (id) => /^[A-Za-z0-9_-]{1,120}$/.test(String(id || ''));
 const fjOkDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
 /** حقول السجل عند الإنشاء كما تراها القواعد (بلا by/at/cv التي تضيفها طبقة الكتابة) */
+const fjNoOk = (n) => /^[A-Z]{1,6}-[0-9]{4}(-[0-9]{2})?-[0-9]{4,8}$/.test(String(n || ''));   // v56.153: مطابق لـ fjNoOk في القواعد
 function fjRecord(x) {
   const data = fjData(x);
-  return { date: String(x.date).slice(0, 10), status: fjStatus(x), digest: sha256Hex(data), data, ...(x.reverses ? { reverses: String(x.reverses).slice(0, 120) } : {}) };
+  const st = fjStatus(x);   // v56.153: الرقم الثابت للمرحّل وحده (القواعد تشترطه بصيغته)
+  return { date: String(x.date).slice(0, 10), status: st, digest: sha256Hex(data), data, ...(x.reverses ? { reverses: String(x.reverses).slice(0, 120) } : {}), ...(st === 'posted' && fjNoOk(x.jeNo) ? { jeNo: String(x.jeNo) } : {}) };
 }
 /** الفرق بين قائمتي قيود: إنشاء · قرار (بانتظار ← مرحّل/مرفوض) · حذف قبل الاعتماد · تغيير لا يقبله السجل (يظهر في المطابقة) */
 function fjDiff(before, after) {
@@ -18188,7 +19444,7 @@ function fjDiff(before, after) {
 function fjCompare(list, recs) {
   const R = new Map((recs || []).map(r => [r.id, r])), missing = [], differ = [], seen = new Set();
   (list || []).forEach(j => { if (!fjOkId(j.id)) return; const r = R.get(j.id); seen.add(j.id);
-    if (!r) missing.push(j); else { const d = fjData(j); if (r.data !== d || r.digest !== sha256Hex(d) || r.status !== fjStatus(j) || r.date !== String(j.date || '').slice(0, 10)) differ.push(j); } });
+    if (!r) missing.push(j); else { const d = fjData(j); if (r.data !== d || r.digest !== sha256Hex(d) || r.status !== fjStatus(j) || r.date !== String(j.date || '').slice(0, 10) || (r.jeNo && r.jeNo !== j.jeNo)) differ.push(j); } });   // v56.153: الرقم المحمي يخالف الوثيقة ⇒ مختلف
   const extra = (recs || []).filter(r => !seen.has(r.id));
   return { ok: !missing.length && !differ.length && !extra.length, missing, differ, extra, total: (list || []).length, recs: (recs || []).length };
 }
@@ -18243,6 +19499,7 @@ function flScope(ops, A, lvl = 1) {
   const op = flOpening(A);
   // قيد «الأرصدة الافتتاحية» في المحرك (من الإعداد) إن كان تاريخه من البداية فما بعد — وإلا فهو داخل القيد الافتتاحي المحسوب
   return [...(op ? [op] : []), ...(A.entries || []).filter(e => { if (String(e.date || '') < FL_START) return false; if (e.id === 'opening') return true;
+    if (e.yeTemp) return false;   // v56.183: الإقفال السنوي المؤقت (قبل اعتماده) لا يُرحَّل إلى الدفتر المخزّن
     const g = flGroupOf(e.id); if (g == null || g >= lvl) return false;
     return !(g === 0 && e.ref && notOk.has(e.ref)); })];
 }
@@ -18409,7 +19666,7 @@ async function fjMirror(before, after) {
   const ref = (id) => c.f.doc(c.f.db, 'fin_journal', String(id));
   for (const x of create) await run(c.f.setDoc(ref(x.id), { ...fjRecord(x), by: c.email, at: c.f.serverTimestamp(), cv: APP_CV }));
   for (const x of decide) await run(c.f.updateDoc(ref(x.id), { status: fjStatus(x), decidedBy: c.email, decidedAt: c.f.serverTimestamp(), cv: APP_CV,
-    ...(x.rejectReason ? { reason: String(x.rejectReason).slice(0, 500) } : {}) }));
+    ...(x.rejectReason ? { reason: String(x.rejectReason).slice(0, 500) } : {}), ...(fjStatus(x) === 'posted' && fjNoOk(x.jeNo) ? { jeNo: String(x.jeNo) } : {}) }));
   for (const p of del) await run(c.f.deleteDoc(ref(p.id)));
   _fjState = { at: Date.now(), ok: _fjState.ok + ok, fail: _fjState.fail + fail, skip: _fjState.skip + skip.length, lastErr: lastErr || _fjState.lastErr };
   return { ok, fail, skip: skip.length, lastErr };
@@ -19515,7 +20772,7 @@ function fiCashAcc(kind, x) {
   return '';
 }
 /** آخر تسوية بنكية للحساب (bankRecs: acc افتراضيًا 1201) */
-const fiRecDate = (ops, acc) => { let d = ''; if (acc) ((ops && ops.bankRecs) || []).forEach(r => { if (r && (r.acc || '1201') === acc && String(r.date || '') > d) d = String(r.date || ''); }); return d; };
+const fiRecDate = (ops, acc) => { let d = ''; if (acc) ((ops && ops.bankRecs) || []).forEach(r => { if (r && !r.void && (r.acc || '1201') === acc && String(r.date || '') > d) d = String(r.date || ''); }); return d; };
 const fiDay = (kind, x) => String((x && (x.date || (x.month ? x.month + '-15' : ''))) || '').slice(0, 10);
 /** حركة نقدية مؤرخة في/قبل آخر تسوية بنكية لحسابها ⇒ رسالة (لا إلغاء) */
 const fiRecMsg = (ops, kind, x) => { const acc = fiCashAcc(kind, x), rd = fiRecDate(ops, acc), d = fiDay(kind, x);
@@ -20445,9 +21702,11 @@ async function qrAnalyzeComments(items) {
 export { promoEligible, couponWhy, cpnKey, cpnReserve, cpnRelease, promoDiscPct, promoMarginCheck, LOY_DEF, loyX, loyTier, loyEarnX, loyExpiring, loyPeriodicTx, mktProfiles, rewardCoupon };
 export { siTabOk, CORE_SCOPE_MSG, accessMfaNeeded, ACCESS_MFA_MSG, CORE_COLS };   // v56.63
 export { mktUnmergeBlock, splitOps, composeOps, outOfScopeRecords, MKT_RW_KEY, rwPendSplit, rwUndoTx, MKT_BR_CV, mktBrOn, mktRecBranch, mktMergesLive, MKT_DEF, mktCfg, mktCanApprove, MKT_SEGS, MKT_SEG_ORDER, mktAlias, mktConsentOf, mktCanContact, crmBuild, crmSegment, crmDupes, mktNameKey, mktKpis };
-export { moveIdx, RowGrip, RECUR_AR, recurNext, recurDue };
+export { moveIdx, RowGrip, RECUR_AR, recurNext, recurDue, fyStartOfOrg };
 export { peekDoc, DocLink, DocPeekHost, VoiceSearchHost, voiceNorm };
 export { fefoPick, lotsFor, projList, projectPL, projNextCode };
+export { COST_ADJ_ACC, costAdjOn, costAdjLive, costAdjEvents, costAdjPreview };   // v56.134 مستند تعديل التكلفة
+export { LANDED_BY, LANDED_ACC_CONS, landedOn, landedBy, lndDate, landedLive, landedReceipts, landedSrcAccs, landedAlloc, landedEvents };   // v56.131 التكاليف الإضافية
 export { finPicture, fxRevalOn, fxRevalRows, CLOSE_TASKS_DEF, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, equityStatement, EQS_ROWS, posGlOpen, posGlAt, posGlRanges, posGlFrom, posGlPv, posGlOn, posGlDay, posGlIndex, posGlLines, posGlCheck, lvReturnPlan, lvTrack, leaveSignDoc, appOfTab, appTaskBadges, homeKpis, isLateWork, HUB_BASE, hubTabs, HR_TABS, refsApi, docxPages, textPages, xlsxPages, cfoDash, REC_PRI, REC_DEPT, finRecs, recRealized, CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, FA_RATIOS, faSnap, faQuality, finAnalyze, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, MCP_XI_HEAD, mcpApi, invPayments, INV_CLS, XI_CLS, accClsOf, invCls, PJ_PRE, IMP_PRE, pjNumber, pjStamp, pjBackfill, pjMissing, XI_KW, XI_AR, XI_TEMPLATE, xiDetect, xiPlan, xiRecords, xiNum, CAT_FOR, catListOf, catsFor, catOf, recDomains, DOMAIN_DEF, domCfgOf, domOk, domFilter, userBrIds, DomainChips, usersApi, closingImgs, closingArchiveOne, closingStripImgs, posKey, posYmOf, posSplitOn, posSplitDoc, posJoin, brRead, brWrite, posSplitBranch, posUnsplitBranch, LOY_AUDIT_WHY, loyAudit, AI_GROWTH_PRESETS, growthDigest, aiGrowthClean, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, COMMS_DEF, commsCfgOf, commsRender, smsParts, commsQuiet, commsTplErr, BRR_CH, brReport, dtLocal, REC_DEF, recCfgOf, recIndex, recFor, recStats, CAMP_ST, campNextNo, campStatusOf, campStats, campSpend, AUTO_DEFAULTS, autoCfgOf, payrollAccrualApply, poSuggestions, autoAlerts, prevMonthOf, SecPager, recurApply, EDIT_KINDS, editPermOf, canEditRec, BrandSymbol, BrandLockup, ACCT_GROUPS, MYWORK_CATS, myWorkGroups, MyWork, rptShell, RPT_TEMPLATES, rptFmt, rptFlat, rptTotals, rptHtml, printReport, rptXlsxRows, makeRptXlsx, rptCsv, rptDownload, DEP_METHODS, depMethod, deprSchedule, glLedger, acctActivity, COST_METHODS, costMethod, stockCostingAvg, stockCostingFifo, costCompare, itemBin, binSort, binOrder, pmPeriod, profitMatrix, RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, DLV_ST, DLV_NEXT, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary, posAreas, tableArea, areasErr, salesByArea, computeSmartAlerts, stockShortages, CV_KIND, cvNextNo, partyOpenDocs, applyCashVoucher, cashVoucherHtml, VCH_T, VCH_TRF, vchTypeOf, assignVouchers, voucherList, voucherHtml, saleDeductFrom, saleDeductOn, saleUse, saleRecipeItems, saleDayUse, syncSaleMoves, itemLedger, UOM_LIST, UOM_GROUPS, uomOf, uomConv, uomOk, uomNeeded, lineUnits, lineFac, UomSelect, Notifications, closeAlertsCfg, closeAlertEvents, closeAlertFor, shiftSumText, waShare, CLOSE_ALERT_ROLES, posDocView, printScreen, cutoutPixels, productThumb, prepWasteStats, normDigits, normScan, posPaper, posPaperDev, setPosPaperDev, prepShelfH, prepBatchState, PREP_ST, canBrPurchase, brSigCheck, BR_PURCHASERS, poWhOf, syncPoInbox, INV_BILLERS, ITEM_NEW_TYPES, itemsSeq, nextItemCode, vatNoOk, supVatOf, ItemPick, A4_CSS, posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim, restCfg, coversOf, posWaiters, coversEff, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, tabSplitEqual, tabPartTotals, tabPayWhole, posConflicts, POS_CONFLICT_ROLES, posConflictResolve, posConflictBulkKeep, AI_CENTRAL_ROLES, aiCentralOk, tabConflictMark, posConflictBlock, tabCouponMove, EQ_LINE_NAME, posDiscOf, posItemLines, posRetEqItems, posRetItemLines, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posConflictOn, posConflictLate, pcrWrite, pcrLoad, pcrCached, pcfRec, pcfWrite, pcfPut, pcfLoad, pcfCached, pcfMissing, pcfGate, pcfNeedRes, PCF_READ_MSG, tabPartVoid, tabPaidParts, tabReOpen, tabRemainFree, tabRemainPay, tabCpHeldCarry, tabPartHasCp, kdsStations, kdsStationOf, kdsStationsErr, kdsSplit, kdsPrepReport, kdsPrepSheets, prepItemId, prepItemOf, prodNeeds, prodCheck, prodMoves, clrMerge, clrRead, clrViewStats, ppvReport, invTurnover, dirOf, isMzbk, mzbkDecrypt, clrData, clrRecord, clrSigRef, clrDiff, clrCompare, clrOn, clrState, clrMirror, clrLoad, clrSeed, fjData, fjStatus, fjRecord, fjDiff, fjCompare, fjOn, fjState, fjMirror, fjLoad, fpLockedTo, fpOn, fpLoad, fmLoad, fmSet, fjSeed, fjLegacyRecord, dedupeSameId, findRecentDups, negStockChanges, negStockMsg, FD_KINDS, fdDate, fdData, fdProg, fdPaid, fdRecord, fdDiff, fdCompare, fdLoad, fdSeed, OdooBar, ACCT_SECTIONS, ACCT_SEC_AR, ACC_KIND, ALL_TABS, APPS, AdvanceForm, AppPermsPanel, AppsStrip, BR_COLS, Badge, BalCell, BlindCount, BranchForm, COUNT_FREQ, COUNT_ST, CameraModal, CategoriesPanel, ClosingView, CloudHealth, CountScheduleCard, DAYS_AR, DENOMS, DOC_LABEL, DOC_TYPES, DailyBranchReport, DeliveryAppsPanel, DisbursementForm, DupInvHint, EXP_CATS, FILE_CATS, Field, FinancialReports, GROWTH_MONTHS, HR_WEEK_DAYS, HrSignPad, ITEM_TYPES, Kpi, LAUNCH_APPS, LEAVE_TYPES, LOCK_MSG, MAIN_WH, MFA_DEFAULT_ROLES, MOVE_KINDS, MZ_FIXED, MZ_KIND_AR, MZ_LOGO_HTML, MZ_SUGGEST, MfaPolicyCard, MizanMerge, Modal, MoneyField, NUM_FACE, NUM_LOCALE, NationalAddressFields, Num, OutputDialog, PAY_ADD_TYPES, PAY_GUESS, PEN_TYPES, POS_DEV_KEY, POS_SH_KEY, PROMO_IDEAS, PROMO_T, PT_SRC, PT_TYPE, PartnerChip, PdfTile, PhotoField, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, PriceAlerts, QR_ITEMS, QR_STATUS, QUOTA_MSG, QrBranchesView, QrComplaints, QrDashboard, RB_KIND_AR, RB_PM_AR, RB_SOURCES, REG_APPS, REG_CATS, REG_IX, ROLES, SC_KPIS, SIGN_DOC_AR, SIG_H, SIG_W, SectionNav, SigView, SignDocsModal, SignaturePad, SystemPanel, TAB_AR, TRAIN_STATUS_AR, UsageVariance, UserForm, WASTE_REASONS, WH_KIND, WH_MOVE, WH_ST, WarehousesPanel, WasteControl, WasteFields, WastePending, WhLines, _normName, _xe, aCountDone, aItemsOf, acctSecKey, activePriorCorrectives, activeTrainingRecord, aiHeaders, appCanSee, appOpenNow, appUseGet, appUseSet, arDT, arDate, arTime, bankOfBranch, bioEnroll, bookHidden, branchBanks, branchEntityId, browserName, bsLayout, bsRowsOf, buildAccounting, buildClosingA4, buildPartners, buildPayslipSignDocs, businessDay, canApproveCount, canApproveWaste, capOK, chartTone, closingInvoices, clr, compressImage, computeIncome, contactFields, contactOf, correctiveExpiry, correctiveSignDoc, countCfgOf, countDenoms, countFocus, countSchedule, countedClosing, customerAging, daysBetween, defaultHrPolicies, defaultPenaltySchedule, defaultPointsRules, defaultRewardTiers, defaultRoleKpis, defaultTrainingPrograms, deficitCfg, deficitPatterns, detectStmtMap, deviceType, emptyDenoms, entityById, entityList, eosAccrualLines, eosCumAt, eosState, eosYears, escH, expiringTraining, expiryLots, exportExcel, fineSuggest, fmtBalP, fmtNA, frozenSnapshotFor, gosiRatesFor, haversineMeters, hrAttendanceDetail, hrEmpStats, hrQrWindowCode, hrScoreFor, isCostCtl, isLayout, isPdfData, isRowsOf, isStocked, isoD, itemAvgCosts, itemType, kpiAchievement, leaveBalance, leaveDeductPlan, lockedThru, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, makeXlsx, missingRequiredTraining, mizanPlan, money, moneyP, monthEnd, monthLabel, monthLedger, multiEntityOn, mzNewCode, mzR2, naClean, naErr, naHas, naMissing, newBranchDraft, nextPartnerCode, nextWhAcc, normPhone, normalizeSupPays, nowISO, onLeave, openDocWin, openPdfData, otFromAttendance, otRateOf, overdueSignDocs, pFactor, parseCsvGrid, parseMt940, parseXlsxGrid, partGross, partYield, payCashPart, payLabel, paySplits, payTotal, payrollRowsOf, penTypeAr, pendShiftsGet, pendShiftsSet, periodLocked, piAggregate, piDetect, piNorm, pipTriggered, posCashNet, posClrOf, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posShiftHtml, posTotals, posZHtml, positionJdHtml, printA4, printClosingA4, printIncomeA4, printPartnerStatement, printReceipt, printSalesInvoice, programRequiredFor, promoActive, promoDesc, promoHits, purKey, pwStrength, q3, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrFs, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrPrintReport, qrRateUrl, qrSentBadge, qrStatusOf, qrSvg, rewardSignDoc, roleEdit, roleHasTab, roleKpisFor, rolePost, salesDaySource, sha, sha256Hex, short, siCredited, siRem, siSorted, siStamp, siVerify, sigBlockHtml, sigPoints, sigSvg, signDeclaration, signDocHtml, simplifySig, slimBranchDoc, snapAll, snapMonths, snapPut, stAddDays, stDate, stNum, stockByWh, submitWaste, suggestNextLevel, sum, supplierAging, supplierPrices, today, trainingExpiryOf, trainingStatusNow, uid, usageReport, useSecNav, verifyBackup, waNum, wasteCfg, wasteDaily, wasteReasonAr, wasteRows, webauthnSupported, whForBranch, whName, whOf, whOn, zatcaTLV };
 export { ClosingForm };
 // v38.3 — للاختبارات الآلية (tests/): دوال المحرك والشاشات تُستورد من النواة مباشرة
@@ -20476,4 +21735,4 @@ export { piHour, piCutoff, posRecon, salesDays, importDraftClosing };
 // v40.0 — أساس الرقابة
 export { PROFIT_OPTS, profitMissing, profitDays, menuEngineering, MENU_CLS, SAV_KIND, savingsMeasure, savingsOpps, savingsTrack, CR_TYPE, cardStmtLines, cardRecon, cardSettlePlan, CRS_ST, FS_KIND, fsInRange, fsStatus, CC_KIND, CC_SRC, ccOpenShifts, cashCountStatus, MT_TYPE, maintStatus, archKey, archivePlan, recipeRaw, recipeCost, prepUnitCost, dataFootprint, kcalUnitFactor, kcalPerUnit, recipeKcal, productKcal, prepMix, prepPlan, ibanNorm, ibanMask, IBAN_APPROVERS, IBAN_ST, loadIbanSigs, ibanPayees, ibanStatus, requestIban, ibanApply };
 export { UpdateGate, APP_CV, auditWrite, logAudit, auditFetch, sigDigest, signoff, signDecision, sigFailMsg, loadSignoffs, loadRelease, raiseRelease, sigVerify, SIG_BADGE, SIG_NAME };
-export { ST_DATE_BAD, stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo, crLineKey, CRS_OVER_TOL, csvDelim, stHdrWords, bpIndex, posArCustMap, cvPosSplit, cvPosAllocOk, eclR2, partnerCode, acctCloseDate, acctSafeOps };   // v56.61 كشوف البنوك (BANK-H) وفهرس كشوف الجهات (PERF-H-02)
+export { ST_DATE_BAD, stMonthOk, stRange, stSuggestMonth, stFileKind, stBinaryText, stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo, crLineKey, CRS_OVER_TOL, csvDelim, stHdrWords, bpIndex, posArCustMap, cvPosSplit, cvPosAllocOk, eclR2, partnerCode, acctCloseDate, acctSafeOps };   // v56.61 كشوف البنوك (BANK-H) وفهرس كشوف الجهات (PERF-H-02)

@@ -112,12 +112,14 @@ test('الرابط الملغى أو صاحب الدور المتغير أو ا�
   assert.equal((await handleRpc({ jsonrpc: '1.0', id: 1, method: 'ping' })).error.code, -32600);
 });
 
-test('v53.6 مشروع البيانات من ملف حساب الخدمة دون FIREBASE_PROJECT_ID — ولا يمس توجيه التحقق من الدخول', () => {
+test('v53.6 مشروع البيانات من ملف حساب الخدمة دون FIREBASE_PROJECT_ID — وv56.102: مشروع المصادقة من FIREBASE_PROJECT_ID الصريح فقط (قرار المالك)', () => {
   const T = loadTenants({ ...ENV, FIREBASE_PROJECT_ID: '' });
-  assert.equal(T.def.projectId, '', 'التحقق من الدخول كما كان');
+  assert.equal(T.def.projectId, '', 'المتغير نفسه لم يُضبط (لا تغيير في semantic projectId)');
+  assert.equal(T.def.authProject, '', 'لا استنتاج من حساب الخدمة: غياب المتغير ⇒ رفض الدخول');
   assert.equal(T.def.dataProject, 'demo-prod'); assert.ok(T.def.sa && T.def.sa.private_key);
-  const T2 = loadTenants(ENV); assert.equal(T2.def.dataProject, 'demo-prod');
+  const T2 = loadTenants(ENV); assert.equal(T2.def.dataProject, 'demo-prod'); assert.equal(T2.def.authProject, 'demo-prod');
   const T3 = loadTenants({ ...ENV, FIREBASE_PROJECT_ID: 'other-proj' }); assert.equal(T3.def.sa, null, 'ملف من مشروع آخر يُرفض');
+  assert.equal(T3.def.authProject, 'other-proj', 'المصادقة تتبع المتغير الصريح، والتعارض تنبيه فقط');
 });
 
 
@@ -218,4 +220,24 @@ test('v54.6 نطاق الفروع للرابط: يرى فروعه فقط، لا 
   assert.ok(A.some(x => x.kind === 'mcp' && x.name === 'search_invoices' && x.ok && /نطاق: 1 فرع/.test(x.detail)));
   assert.ok(A.some(x => x.kind === 'proposal' && x.ok === false)); assert.ok(A.every(x => x.by === 'o@example.sa' && x.tid === 'default'));
   const D = { org: ORG, ops: OPS }; assert.equal(mcpScope(D, []), D); const S = mcpScope(D, ['b1']); assert.deepEqual(S.org.branches.map(b => b.id), ['b1']); assert.equal(S.ops.invoices.length, 1); assert.equal(mcpScope(D, ['b1']), S, 'مخبأ');
+});
+
+test('v56.130 (S-04): list_proposals لرابط مقيّد بفروع يعرض مقترحات هذا الرابط وحده؛ الرابط غير المقيّد يرى الكل كما كان', async () => {
+  const H = harness();
+  const full = (await H.call('POST /api/mcp/links', { body: { label: 'كامل' } })).json.url.split('/mcp/')[1];
+  const sc2 = (await H.call('POST /api/mcp/links', { body: { label: 'النسيم', branches: ['b2'] } })).json.url.split('/mcp/')[1];
+  const sc2b = (await H.call('POST /api/mcp/links', { body: { label: 'النسيم 2', branches: ['b2'] } })).json.url.split('/mcp/')[1];
+  const call = (tok, name, args) => rpc(H, tok, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } });
+  const je = (title, branch) => ({ date: '2026-02-01', title, ...(branch ? { branch } : {}), lines: [{ code: '5198', debit: 10 }, { code: '1101', credit: 10 }] });
+  const pc = (await call(full, 'propose_journal_entry', je('مركزي سري'))).json.result.structuredContent; assert.equal(pc.status, 'pending');
+  const p1 = (await call(full, 'propose_journal_entry', je('طيبة', 'طيبة'))).json.result.structuredContent; assert.equal(p1.status, 'pending');
+  const p2 = (await call(sc2, 'propose_journal_entry', je('النسيم', 'النسيم'))).json.result.structuredContent; assert.equal(p2.status, 'pending');
+  const p3 = (await call(sc2b, 'propose_journal_entry', je('النسيم من رابط آخر', 'النسيم'))).json.result.structuredContent; assert.equal(p3.status, 'pending');
+  const ids = async (tok, args = {}) => (await call(tok, 'list_proposals', args)).json.result.structuredContent.proposals.map(p => p.id).sort();
+  assert.deepEqual(await ids(sc2), [p2.proposal_id], 'المقيّد لا يرى مقترحات المركز أو فرع آخر أو رابط آخر');
+  assert.deepEqual(await ids(sc2, { status: 'pending' }), [p2.proposal_id]);
+  assert.deepEqual(await ids(sc2b), [p3.proposal_id]);
+  assert.deepEqual(await ids(full), [pc.proposal_id, p1.proposal_id, p2.proposal_id, p3.proposal_id].sort(), 'غير المقيّد كما كان');
+  const shown = (await call(sc2, 'list_proposals', {})).json.result.structuredContent.proposals;
+  assert.ok(!JSON.stringify(shown).includes('مركزي سري') && !shown.some(p => 'payload' in p));
 });

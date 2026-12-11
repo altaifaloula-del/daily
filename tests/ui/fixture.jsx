@@ -8,11 +8,12 @@ import * as M0 from '../../App.jsx'; import { TenantBranding } from '../../mods/
 const M = { ...M0, TenantBranding };   /* v56.0: شاشة هوية المنشأة */
 import { CSS } from '../../styles.js'; import { domI18n, setLangGlobal } from '../../i18n.js';
 import { setInfoTips, infoTipsOn } from '../../infotips.js';
-import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
+import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';
+import { AcctSkel } from '../../mods/ui/AcctSkel.jsx';   // v56.132 #skel/<tb|fs>[/from] — هيكل التحميل وحده (لقطات ووصولية)   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
 // تاريخ محلي (مثل today() في المنصة) — toISOString يعطي تاريخ UTC فيختلف اليوم بين منتصف الليل و3 فجرًا بتوقيت الرياض
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const dA = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return iso(x); };
 const m = iso(new Date()).slice(0, 7);
-const B = [{ id: 'b1', name: 'عم قاسم طيبة', isActive: true, defaultFloat: 300, shiftEndTime: '23:30' }, { id: 'b2', name: 'عم قاسم النسيم', isActive: true, defaultFloat: 300 }, { id: 'b3', name: 'العليا', isActive: true }];
+const B = [{ id: 'b1', name: 'المثال طيبة', isActive: true, defaultFloat: 300, shiftEndTime: '23:30' }, { id: 'b2', name: 'المثال النسيم', isActive: true, defaultFloat: 300 }, { id: 'b3', name: 'العليا', isActive: true }];
 const org = { ...M.emptyOrg({ name: 'شركة الطيف الأولى التجارية', taxNumber: '300000000000003' }), branches: B, taxCfg: { enabled: true, rate: 15 },
   employees: [{ id: 'e1', name: 'أحمد علي', branchId: 'b1', jobTitle: 'كاشير', baseSalary: 3000, housingAllowance: 750, transportAllowance: 300, hireDate: '2024-03-01', nationality: 'سعودي', iban: 'SA0380000000608010167519', idNumber: '1010101010', status: 'active' },
     { id: 'e2', name: 'سالم محمد الحربي', branchId: 'b2', jobTitle: 'طباخ رئيسي', baseSalary: 4000, housingAllowance: 1000, transportAllowance: 400, hireDate: '2023-01-15', nationality: 'مصري', status: 'active' },
@@ -28,7 +29,7 @@ const ops0 = { ...M.emptyOps(),
   advances: [{ id: 'a1', employeeId: 'e1', employeeName: 'أحمد علي', branchId: 'b1', month: m, date: dA(3), type: 'advance', amount: 500, reason: 'سلفة' }],
   posShifts: [{ id: 's1', openedBy: 'أحمد علي', branchId: 'b1', date: dA(1), status: 'closed', diff: -15, total: 2400, n: 96, expected: 500, counted: 485 }],
   attendanceEvents: [{ id: 'ev1', employeeId: 'e1', type: 'in', at: dA(1) + 'T08:00:00' }, { id: 'ev2', employeeId: 'e1', type: 'out', at: dA(1) + 'T18:30:00' }],
-  transfers: [{ id: 't1', closingId: 'c2', date: dA(1), branchId: 'b2', branchName: 'عم قاسم النسيم', amount: 500, status: 'pending', referenceNo: 'TR-1' }],
+  transfers: [{ id: 't1', closingId: 'c2', date: dA(1), branchId: 'b2', branchName: 'المثال النسيم', amount: 500, status: 'pending', referenceNo: 'TR-1' }],
   notifications: [], purchaseOrders: [{ id: 'po1', poNo: 'PO-0001', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', status: 'pending', at: dA(1), lines: [] }] };
 
 // بيانات المخزون والمستودعات للتدفقات الحية (هدر، جرد أعمى، أسعار)
@@ -76,11 +77,18 @@ function Live() {
     { const hb = M.hrDelBlock(g, o, nx, !ME[who].branchId); if (hb.length) { window.lastSay = 'لم يُحفظ — ' + M.hrDelMsg(hb); return false; } }   // v56.83 قرار المالك (4) كما writeOpsRaw
     const dp = M.findRecentDups(o, nx); if (dp.length) { window.lastSay = 'لم يُحفظ — ' + dp[0].msg; return false; }
     setO2(nx); return true; } catch (e) { window.lastErr = e.message; return false; } };
-  const commitOrg = async (fn, log) => { try { const nx = fn(JSON.parse(JSON.stringify(g))); setG(nx); if (log) (window.__orgLog = window.__orgLog || []).push(log); return true; } catch (e) { window.lastErr = e.message; return false; } };
+  // window.__orgLockGuard: الحارس المركزي للإقفال كما في commitOrg الحقيقي (يُفعَّل في الاختبار الذي يحتاجه فقط)
+  const commitOrg = async (fn, log) => { if (window.__orgDown) { window.__orgDownTries = (window.__orgDownTries || 0) + 1; return false; }   /* v56.129: فشل حفظ إعدادات المنشأة (اختبار «لا نجاح زائف») */ try { const nx = fn(JSON.parse(JSON.stringify(g)));
+    if (window.__orgLockGuard) { const why = M.lockedLedgerWhy(g, oRef.current, nx, oRef.current); if (why) { window.lastSay = why === 'accounts' ? M.LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال'; return false; } }
+    const cl = M.coaClashNew(g, nx); if (cl) { window.lastSay = cl; return false; }   // v56.139 كما commitOrg
+    setG(nx); if (log) (window.__orgLog = window.__orgLog || []).push(log); return true; } catch (e) { window.lastErr = e.message; return false; } };
   const myB = ME[who].branchId ? B.filter(x => x.id === ME[who].branchId) : B;   // فريق الفرع يرى فرعه فقط
   const ov = window.__rawOps ? o : M.fiLive(o);   // v56.95: window.__rawOps يمرّر الملف كاملًا (بالملغى) لاختبار أن الشاشة نفسها تستبعده · v56.79: كما ops في PlatformApp — الملغى خارج الشاشات (بلا ملغى المرجع نفسه)
   const P = { ...base, pulse: pu, myBranches: myB, branches: myB, org: g, ops: ov, scoped: ov, me: ME[who], commit, commitOrg, invIntent: hv ? { v: hv, ts: 1 } : null, acctIntent: a === 'Accounting' && hv ? { v: hv, ts: 1 } : null };
-  return React.createElement(React.Fragment, null, React.createElement(M[a], { key: who, ...P, ...(a === 'Hub' ? { hubId: hv.split(':')[0], view: hv.split(':')[1] } : {}) }),
+  // شكاوى QR: بيانات مصطنعة، وupd بديل يسجّل ما يُكتب على الشكوى (لا Firestore في الاختبار)
+  const QF = a === 'QrComplaints' ? { scopeFb: window.__qrFb || [], nb: (id) => (B.find(x => x.id === id) || {}).name || id, ro: false, loading: false,
+    upd: async (it, build, ok) => { if (window.__qrUpdFail) return false; (window.__qrUpd = window.__qrUpd || []).push({ id: it.id, ...build({ arrayUnion: (v) => v, serverTimestamp: () => 0 }) }); if (ok) window.lastSay = ok; return true; } } : {};
+  return React.createElement(React.Fragment, null, React.createElement(M[a], { key: who, ...P, ...QF, ...(a === 'Hub' ? { hubId: hv.split(':')[0], view: hv.split(':')[1], kpiLoad: window.__kpiLoad } : {}) }),
     React.createElement(M.DocPeekHost, { org: g, ops: o }), React.createElement(M.VoiceSearchHost, { lang: 'ar' }));   // v47.5 المضيفان العامّان كما في القشرة
 }
 let el;
@@ -113,6 +121,7 @@ function ItipHost() {
       React.createElement(InfoTip, { title: 'قائمة الدخل' }, 'الإيرادات والمصروفات وصافي الربح/الخسارة بأرقام الفترة المحددة.')));
 }
 if (kind === 'itip') el = React.createElement(ItipHost);
+else if (kind === 'skel') el = React.createElement('div', { className: 'mz-motion', style: { padding: 16 } }, React.createElement(AcctSkel, { kind: a || 'tb', hasFrom: b === 'from', head: React.createElement('span', { className: 'hint' }, 'من 2026-01-01 إلى 2026-11-30') }));
 else if (kind === 'gate') el = React.createElement(GateHost);
 else if (kind === 'live') el = React.createElement(Live);
 else if (kind === 'provider') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(ProvC, { say: (m) => { window.lastSay = m; } }));

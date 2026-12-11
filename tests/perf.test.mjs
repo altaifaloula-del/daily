@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';
 const E = await buildEngine();
 const prods = Array.from({ length: 60 }, (_, i) => ({ id: 'p' + i, name: 'صنف رقم ' + i, sellPrice: 10 + i, parts: [{ itemId: 'm' + (i % 10), qty: 0.2 }] }));
-const org = { taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'طيبة' }, { id: 'b2', name: 'النسيم' }, { id: 'b3', name: 'كيلو 14' }],
+const org = { taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'طيبة' }, { id: 'b2', name: 'النسيم' }, { id: 'b3', name: 'الفرع الثالث' }],
   items: Array.from({ length: 10 }, (_, i) => ({ id: 'm' + i, name: 'خامة ' + i, unit: 'كجم', cost: 20 + i })), products: prods };
 // طلب بالشكل الذي تكتبه نقطة البيع (أسطر، دفع، بصمة وسلسلة ZATCA، ولاء لثلث الطلبات)
 function gen(perDay, days) { const os = []; const t0 = Date.parse('2026-11-19T12:00:00Z'); let k = 0;

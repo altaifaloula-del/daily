@@ -213,7 +213,7 @@ test('بوابة المفتاحين: تفعيل نسخ الخزينة يتطلب
   const sm = fs.readFileSync('mods/admin/SystemMaintenance.jsx', 'utf8');
   assert.match(sm, /export function FinImmutCard\(\{ org, commitOrg, say, isAdm \}\) \{[\s\S]*?if \(!isAdm\) return null;[\s\S]*?window\.confirm\([\s\S]*?commitOrg\(o => fiToggleOrg\(o, !on\),\s*\{ actionType: 'settings', targetType: 'system_settings', targetId: 'finImmut'/);
   assert.match(sm, /if \(!on && !finImmutOn\(org\)\) return say\(FI_TRS_NEED_MSG, 'no'\);/); assert.match(sm, /commitOrg\(o => fiTrsToggleOrg\(o, !on\) \|\| o,/);
-  assert.match(sm, /<FinImmutCard org=\{org\} commitOrg=\{commitOrg\} say=\{say\} isAdm=\{isAdm\} \/>\n\s*<TrsRecordsCard/);
+  assert.match(sm, /<FinImmutCard org=\{org\} commitOrg=\{commitOrg\} say=\{say\} isAdm=\{isAdm\} \/>\n\s*\) \},\n\s*\{ id: 'trsrec'[^\n]*\n\s*<TrsRecordsCard/);   // v56.124: كل بطاقة عنصر في MT_ITEMS بالترتيب نفسه
 });
 
 // ═══ ٧) النسخ إلى ops_rec ═══
@@ -425,6 +425,6 @@ test('(قرار المالك) لا بند خصم/مكافأة/إضافي جدي�
 });
 
 test('الإصدار v56.79 أو أحدث في App.jsx وpackage.json معًا (متطابقان)', () => {
-  const pv = JSON.parse(fs.readFileSync('package.json', 'utf8')).version; assert.match(E.APP_VER, /^v56\.(79|[89]\d)/);
+  const pv = JSON.parse(fs.readFileSync('package.json', 'utf8')).version; assert.match(E.APP_VER, /^v56\.(79|[89]\d|\d{3,})/);
   assert.equal(pv, E.APP_VER.slice(1) + '.0');   // v56.80: الإصدار التالي لا يكسر هذا الاختبار، والتطابق بين الملفين باقٍ
 });

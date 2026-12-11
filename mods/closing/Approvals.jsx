@@ -28,7 +28,7 @@ export function Approvals({ org, ops, me, scoped, commit, say }) {
     // v52.8 (قرار المالك): عند الاعتماد النهائي تُنقل صور الإغلاق للأرشيف وتُزال من ملف الفرع — وإن تعذّر الأرشيف تبقى الصور (لا فقد)
     let strip = false;
     if (kind === 'gm' && closingImgs(c).length) { const ar = await closingArchiveOne(c, me); strip = !!ar.ok; }
-    await commit(d => ({
+    if (await commit(d => ({
       ...d,
       // v15.12: رفض الإغلاق يُبطِل توريده أيضًا (الحالة → rejected) فلا يبقى قيدٌ «تحت التحويل» وهمي في الحساب الوسيط ولا نقصٌ في نقد الفرع. (مطابق لسلوك حذف الإغلاق.)
       // v56.78 (إصلاح — قرار المالك): التوريد المستلم يبقى «مستلمًا» — الرفض يمس غير المستلم فقط
@@ -51,7 +51,7 @@ export function Approvals({ org, ops, me, scoped, commit, say }) {
       branchName: c.branchName,
       title: kind === 'audit' ? 'دقّق إغلاقاً مالياً' : kind === 'gm' ? 'اعتمد إغلاقاً نهائياً' : 'أرجع إغلاقاً للتصحيح',
       details: `${c.branchName} — ${arDate(c.date)}${reason ? ' · ' + reason : ''}`
-    });
+    }) === false) return;
     say(kind === 'reject' ? 'أُرجع الإغلاق للفرع مع السبب' + (trReceivedOf(ops.transfers, c.id).length ? ' — ' + TR_KEPT_MSG : '') : 'تم الاعتماد بنجاح');
     setNote(p => ({ ...p, [c.id]: '' }));
     // v56.10 (D2): ترحيل قيود الإغلاق المدقَّق إلى الدفتر المخزّن برقم ثابت — لا يعطّل الاعتماد إن تعذّر

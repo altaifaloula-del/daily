@@ -9,6 +9,7 @@ skills:
   - erp-gap-analysis
   - erp-module-builder
   - multi-tenant-architecture
+  - competitive-parity
 color: orange
 ---
 

@@ -2,9 +2,11 @@
 import React, { useState, useEffect } from 'react';
 import { TrendingUp, FileText, Check, Trash2, Plus } from 'lucide-react';
 import { Field, ROLES, defaultHrPolicies, defaultRoleKpis, kpiAchievement, nowISO, roleKpisFor, attToday, uid } from '../../App.jsx';
+import { kpiAutoOn } from '../../kpi-auto-core.js';
+import { KpiAutoSwitch, KpiSuggest } from './KpiAuto.jsx';   // اقتراح من البيانات (معطّل افتراضيًا)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
-export function RoleKpi({ org, ops, me, myBranches, commit, commitOrg, say }) {
+export function RoleKpi({ org, ops, me, myBranches, commit, commitOrg, say, kpiLoad }) {
   const role = ROLES[me.role] || {};
   const isAll = role.scope === 'all';
   const canManage = me.role === 'branch_manager' || isAll;   // إدخال قياسات الشهر
@@ -100,7 +102,7 @@ export function RoleKpi({ org, ops, me, myBranches, commit, commitOrg, say }) {
                         <td style={{ fontWeight: 600, fontSize: 12.5 }}>{k.title}{k.unit ? <span style={{ fontSize: 10.5, color: 'var(--faint)' }}> ({k.unit})</span> : null}</td>
                         <td style={{ fontSize: 11.5 }}>{k.direction === 'lower' ? 'الأقل أفضل' : 'الأعلى أفضل'}</td>
                         <td className="num">{k.target}</td>
-                        <td style={{ width: 120 }}><input className="inp n" inputMode="decimal" value={vals[k.id] == null ? '' : vals[k.id]} onChange={e => setVals(v => ({ ...v, [k.id]: e.target.value.replace(/[^\d.]/g, '') }))} /></td>
+                        <td style={kpiAutoOn(org) ? { minWidth: 210 } : { width: 120 }}><input className="inp n" aria-label={k.title} inputMode="decimal" value={vals[k.id] == null ? '' : vals[k.id]} onChange={e => setVals(v => ({ ...v, [k.id]: e.target.value.replace(/[^\d.]/g, '') }))} />{canManage && <KpiSuggest org={org} ops={ops} me={me} k={k} branchId={branch.id} ym={ym} load={kpiLoad} onUse={v => setVals(x => ({ ...x, [k.id]: v }))} />}</td>
                         <td className="num">{k.weight}</td>
                         <td>{achBadge(ach)}</td>
                       </tr>
@@ -118,6 +120,7 @@ export function RoleKpi({ org, ops, me, myBranches, commit, commitOrg, say }) {
 
       {view === 'library' && canConfig && (
         <div className="grid" style={{ gap: 12 }}>
+          <KpiAutoSwitch org={org} me={me} commitOrg={commitOrg} say={say} />
           <div className="card">
             <div className="card-t" style={{ marginBottom: 6 }}><TrendingUp size={15} color="var(--brass)" />تفعيل المحور في درجة الأداء</div>
             <InfoNote t="تفعيل المحور في درجة الأداء" className="note" style={{ marginBottom: 8 }}>عند التفعيل يُضاف «مؤشرات الدور» محورًا خامسًا في درجة الأداء المركّبة (م7) بالوزن المحدَّد — تُطبَّع الدرجة تلقائيًا مع بقية المحاور المتوفّرة. مُعطَّل افتراضيًا كي لا يغيّر أي درجة قائمة قبل مراجعتك.</InfoNote>

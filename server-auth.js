@@ -1,10 +1,12 @@
 /**
  * v51.2 — المرحلة 07 / S3: التحقق من هوية العضو لكل المنشآت (خادم واحد، مشروع Firebase لكل منشأة).
- * 1) يُقرأ مشروع الرمز (aud) ⇒ تُختار المنشأة من السجل. مشروع غير مسجَّل ⇒ رفض (لا يُجرَّب بمفتاح الطيف إلا إذا لم يُضبط مشروع الطيف — السلوك القديم).
+ * 1) يُقرأ مشروع الرمز (aud) ⇒ تُختار المنشأة من السجل. مشروع غير مسجَّل ⇒ رفض دائمًا (v56.102: أُلغي السلوك القديم الذي كان يجرّبه بمفتاح الطيف).
  * 2) Google تتحقق من الرمز **بمفتاح تلك المنشأة نفسها** — رمز مشروع آخر يُرفض.
  * 3) يجب أن يطابق مشروع الرمز مشروع المنشأة، ثم تُقرأ العضوية النشطة من قاعدة **تلك المنشأة** برمز المستخدم نفسه.
  * لا يُقبل معرّف منشأة من ترويسة أو جسم الطلب أبدًا.
  */
+import crypto from 'node:crypto';
+
 export function tokenProject(idToken) {
   try {
     const p = JSON.parse(Buffer.from(String(idToken).split('.')[1], 'base64url').toString('utf8'));
@@ -20,22 +22,40 @@ export function secondFactor(idToken) {
   } catch { return false; }
 }
 
-/** المنشأة المسؤولة عن رمز ما — قبل التحقق منه (التحقق يتم بمفتاحها بعد ذلك) */
+/** المنشأة المسؤولة عن رمز ما — قبل التحقق منه (التحقق يتم بمفتاحها بعد ذلك).
+ *  v56.102 (D2-02) Fail-Closed: لا رجوع إلى المنشأة الرئيسية أبدًا. مشروع غير مسجَّل ⇒ null. aud هنا مجرد مفتاح بحث بين المنشآت المسجَّلة؛ لا يُثبت هوية ولا يُستعمل في أي رابط. */
+/** v56.130 (S-01): أسباب الرفض الحتمية التي تُحفظ مؤقتًا — رمز مزوّر/منتهٍ أو حساب موقوف أو بلا عضوية نشطة.
+ *  أخطاء القراءة العابرة (lookup، member-read-5xx ...) لا تُحفظ كي لا يُرفض مستخدم شرعي بسبب عطل مؤقت لدى Google. */
+export const NEG_CACHE_WHY = new Set(['session', 'disabled', 'project', 'no-member', 'inactive']);
+
 export function tenantForToken(T, idToken) {
   const aud = tokenProject(idToken);
   if (!aud) return null;
-  const t = T.byProject(aud);
-  if (t) return t;
-  return T.def.projectId ? null : T.def;   // الطيف بلا FIREBASE_PROJECT_ID: مفتاحه هو الحَكَم كما كان
+  return T.byProject(aud) || null;
 }
 
-export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {}, ttlMs = 120000, now = Date.now }) {
+export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {}, ttlMs = 120000, negTtlMs = 30000, negMax = 5000, now = Date.now }) {
   const cache = new Map();
+  // v56.130 (S-01): حفظ مؤقت سلبي (30 ثانية) لرموز رُفضت رفضًا حتميًا — مفتاحه بصمة SHA-256 للرمز لا الرمز نفسه، وحجمه محدود.
+  // يمنع تكرار نداء accounts:lookup الخارجي لرمز مزوّر واحد مهما تكرر الطلب (الرموز المتغيرة يوقفها حد /api لكل عنوان IP في server.js).
+  const neg = new Map();
+  const negKey = (tok) => crypto.createHash('sha256').update(String(tok)).digest('hex');
   // v56.68 — info (اختياري): يُملأ info.why بسبب الرفض (رمز قصير بلا أسرار) كي تعرض رسالة الخادم السبب الحقيقي
   return async function verifyMember(idToken, info) {
-    const no = (why) => { if (info && typeof info === 'object') info.why = why; return null; };
+    const setWhy = (why) => { if (info && typeof info === 'object') info.why = why; return null; };
+    let nk = '';
+    const no = (why) => {
+      if (NEG_CACHE_WHY.has(why)) {
+        neg.delete(nk || (nk = negKey(idToken))); neg.set(nk, { why, exp: now() + negTtlMs });
+        while (neg.size > negMax) neg.delete(neg.keys().next().value);
+      }
+      return setWhy(why);
+    };
     const hit = cache.get(idToken);
     if (hit && hit.exp > now()) return hit.user;
+    nk = negKey(idToken);
+    const nh = neg.get(nk);
+    if (nh) { if (nh.exp > now()) return setWhy(nh.why); neg.delete(nk); }
     const t = tenantForToken(T, idToken);
     if (!t || !t.apiKey) return no('tenant');
 
@@ -51,8 +71,9 @@ export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {},
     const email = String((u && u.email) || '').toLowerCase();
     if (!email || u.disabled) return no('disabled');
 
-    const project = tokenProject(idToken);
-    if (!project || (t.projectId && project !== t.projectId)) return no('project');
+    // v56.102: مشروع المصادقة يُؤخذ من إعداد المنشأة الموثوق لا من الرمز؛ والرمز يجب أن يطابقه (بعد أن تحقق Google من توقيعه وصلاحيته)
+    const project = t.authProject;
+    if (!project || tokenProject(idToken) !== project) return no('project');
 
     const docUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(project)
       + '/databases/(default)/documents/members/' + encodeURIComponent(email);

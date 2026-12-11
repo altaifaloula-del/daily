@@ -26,7 +26,7 @@ export function frontmatter(src) {
   return o;
 }
 
-/* G2.2 (موافقة المالك 2026-12-03، المهمة #344): التوسعة إلى 50 وكيلًا و43 مهارة.
+/* G2.2 (موافقة المالك 2026-12-03، المهمة #344): التوسعة إلى 50 وكيلًا و43 مهارة؛ ثم 44 بعد مزامنة main التي أضافت مهارة competitive-parity القائمة (لـ erp-architect).
    القوائم الأصلية (20 وكيلًا، 10 مراجعين، 24 مهارة، وقواعد deny/ask) محفوظة حرفيًا في لقطة محمية
    ولا يجوز أن يختفي منها شيء. القائمة الكاملة تُقرأ من السجل وحده ويجب أن تطابق الملفات بالمساواة التامة. */
 const PROTECTED = JSON.parse(rd('tests/ai-team/protected-lists.json'));
@@ -99,8 +99,8 @@ test('المنسق يعرف كل الوكلاء ودورة العمل', () => {
   assert.ok(s.includes('ANALYZE → PLAN → DEVELOP → TEST → VALIDATE → AUDIT → APPROVE → RELEASE'));
 });
 
-test('المهارات = 43 بأسماء السجل تمامًا، والأربع والعشرون الأصلية حاضرة، وكل مهارة يستخدمها وكيل', () => {
-  assert.equal(ORIGINAL_SKILLS.length, 24); assert.equal(SKILLS.length, 43); assert.equal(new Set(SKILLS).size, 43);
+test('المهارات = 44 بأسماء السجل تمامًا، والأربع والعشرون الأصلية حاضرة، وكل مهارة يستخدمها وكيل', () => {
+  assert.equal(ORIGINAL_SKILLS.length, 24); assert.equal(SKILLS.length, 44); assert.equal(new Set(SKILLS).size, 44);
   for (const s of ORIGINAL_SKILLS) assert.ok(SKILLS.includes(s), 'مهارة أصلية مفقودة: ' + s);
   const dirs = fs.readdirSync(path.join(ROOT, '.claude/skills')).filter(d => fs.existsSync(path.join(ROOT, '.claude/skills', d, 'SKILL.md'))).sort();
   assert.deepEqual(dirs, [...SKILLS].sort());
@@ -171,6 +171,18 @@ test('تقارير الرقابة السبعة تحوي البنود الإلز�
    (بريد الكاتب noreply@anthropic.com، أو توقيع Co-Authored-By: Claude / Claude-Session في الرسالة).
    يحتاج سجلًا كاملًا: في نسخة سطحية (shallow) يفشل برسالة صريحة بدل أن ينجح دون فحص. */
 const CLAUDE_SIG = /noreply@anthropic\.com|Co-Authored-By:\s*Claude|Claude-Session:/i;
+/* استثناء موثّق بقرار المالك 2026-12-09 (docs/reverse-engineering/DECISION_LOG.md): دمج #395 بالضغط (squash) أدخل ملفَي موافقة كتبهما المالك
+   من حسابه في تعديل واحد يحمل توقيع Claude. يُستثنى هذا التعديل وحده لهذين الملفين وحدهما، وبشرط أن يطابق المحتوى فيه حرفيًا (بصمة git) ما كتبه المالك
+   في f154522 و915407d. أي تعديل آخر، أو تغيّر في المحتوى، يبقى مرفوضًا. لا تُضاف استثناءات أخرى إلا بقرار مسجّل للمالك. */
+export const GRANT_EXEMPT = Object.freeze([
+  { sha: '0b9c273007a494cfa356a57e4c3c9503e6c86778', path: 'docs/approvals/granted/REQ-20261209-01.md', blob: 'd3369ebbcb287e778bc58ea04d15c1f863932e6a' },
+  { sha: '0b9c273007a494cfa356a57e4c3c9503e6c86778', path: 'docs/approvals/granted/REQ-20261209-02.md', blob: 'c1a4c8d23b24c3d164b0a4c6165d57a92286ebf4' }]);
+/** يحذف من السجل (بصيغة %H%n%ae%n%B%x00) التعديلات المستثناة لهذا المسار إذا طابقت بصمة المحتوى؛ blobAt(sha, path) يعيد البصمة */
+export function grantExemptFilter(log, rel, blobAt) {
+  return String(log || '').split('\u0000').filter(c => { const sha = c.trim().split('\n')[0];
+    const ex = GRANT_EXEMPT.find(x => x.sha === sha && x.path === rel); return !(ex && blobAt(sha, rel) === ex.blob); })
+    .map(c => c.trim().split('\n').slice(1).join('\n')).join('\u0000');
+}
 export function claudeGrantCommits(log) {
   return String(log || '').split('\u0000').map(s => s.trim()).filter(Boolean).filter(c => CLAUDE_SIG.test(c));
 }
@@ -181,10 +193,19 @@ test('لا موافقة ممنوحة وضعها الإطار نفسه', () => {
   assert.equal(git('rev-parse', '--is-shallow-repository').trim(), 'false', 'سجل git سطحي — فحص كاتب الموافقات يحتاج السجل كاملًا (git fetch --unshallow أو fetch-depth: 0)');
   for (const f of g) {
     const rel = 'docs/approvals/granted/' + f;
-    const log = git('log', '--format=%ae%n%B%x00', '--', rel);
-    assert.ok(log.trim(), rel + ': غير مسجّل في git — الموافقة يجب أن تكون commit من المالك');
+    const raw = git('log', '--format=%H%n%ae%n%B%x00', '--', rel);
+    assert.ok(raw.trim(), rel + ': غير مسجّل في git — الموافقة يجب أن تكون commit من المالك');
+    const log = grantExemptFilter(raw, rel, (sha, p) => { try { return git('rev-parse', sha + ':' + p).trim(); } catch { return ''; } });
     assert.deepEqual(claudeGrantCommits(log), [], rel + ': كتبه أو عدّله وكيل Claude — الموافقة يكتبها المالك وحده');
   }
+});
+test('استثناء الموافقة الموثّق: تعديله وحده، وملفاه وحدهما، وبمحتوى المالك حرفيًا', () => {
+  const S = GRANT_EXEMPT[0].sha, P = GRANT_EXEMPT[0].path, B = GRANT_EXEMPT[0].blob, log = S + '\nx@y\nmsg\nCo-Authored-By: Claude Opus <noreply@anthropic.com>\n\u0000' + 'abc\nowner@x\nAdd\n\u0000';
+  assert.deepEqual(claudeGrantCommits(grantExemptFilter(log, P, () => B)), [], 'المحتوى المطابق يُستثنى');
+  assert.equal(claudeGrantCommits(grantExemptFilter(log, P, () => 'other')).length, 1, 'محتوى مختلف ⇒ مرفوض');
+  assert.equal(claudeGrantCommits(grantExemptFilter(log, 'docs/approvals/granted/X.md', () => B)).length, 1, 'ملف آخر ⇒ مرفوض');
+  assert.equal(claudeGrantCommits(grantExemptFilter(log.replace(S, 'f'.repeat(40)), P, () => B)).length, 1, 'تعديل آخر ⇒ مرفوض');
+  assert.equal(GRANT_EXEMPT.length, 2);
 });
 test('فحص كاتب الموافقة يميّز توقيع Claude', () => {
   assert.equal(claudeGrantCommits('owner@example.com\nAdd approval\n\u0000').length, 0);

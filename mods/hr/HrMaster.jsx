@@ -1,6 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Building2, UserCog, FileText, Plus, Trash2, Users, Check, Printer } from 'lucide-react';
+import { tkOn } from '../../App.jsx';   // v56.175 (PY-01)
 import { Field, Modal, PhotoField, buildPartners, defaultTrainingPrograms, nextPartnerCode, nowISO, positionJdHtml, printA4, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -28,23 +29,23 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
     if (!name) return say('اسم القسم مطلوب', 'no');
     const isNew = !f.id;
     const id = f.id || uid('dept');
-    await commitOrg(d => ({
+    if (await commitOrg(d => ({
       ...d, departments: isNew
         ? [...(d.departments || []), { id, name, note: (f.note || '').trim(), active: true }]
         : (d.departments || []).map(x => x.id === id ? { ...x, name, note: (f.note || '').trim() } : x)
-    }), { actionType: isNew ? 'create' : 'update', targetType: 'user_account', targetId: id, title: (isNew ? 'أضاف قسمًا' : 'حدّث قسمًا') + ': ' + name, details: f.note || '' });
+    }), { actionType: isNew ? 'create' : 'update', targetType: 'user_account', targetId: id, title: (isNew ? 'أضاف قسمًا' : 'حدّث قسمًا') + ': ' + name, details: f.note || '' }) === false) return;
     setDeptF(null); say((isNew ? 'أُضيف القسم' : 'حُفظ القسم') + ' ✓');
   };
   const toggleDept = async (d) => {
-    await commitOrg(x => ({ ...x, departments: (x.departments || []).map(y => y.id === d.id ? { ...y, active: !y.active } : y) }),
-      { actionType: 'update', targetType: 'user_account', targetId: d.id, title: (d.active === false ? 'فعّل قسمًا' : 'عطّل قسمًا') + ': ' + d.name, details: '' });
+    if (await commitOrg(x => ({ ...x, departments: (x.departments || []).map(y => y.id === d.id ? { ...y, active: !y.active } : y) }),
+      { actionType: 'update', targetType: 'user_account', targetId: d.id, title: (d.active === false ? 'فعّل قسمًا' : 'عطّل قسمًا') + ': ' + d.name, details: '' }) === false) return;
     say(d.active === false ? 'أُعيد تفعيل القسم' : 'عُطّل القسم');
   };
   const delDept = async (d) => {
     if (posCountByDept(d.id) > 0 || empCountByDept(d.id) > 0) return say('لا يمكن حذف قسم مرتبط بوظائف أو موظفين — استخدم «تعطيل» بدلًا من ذلك', 'no');
     if (!window.confirm('حذف القسم «' + d.name + '» نهائيًا؟')) return;
-    await commitOrg(x => ({ ...x, departments: (x.departments || []).filter(y => y.id !== d.id) }),
-      { actionType: 'delete', targetType: 'user_account', targetId: d.id, title: 'حذف قسمًا: ' + d.name, details: '' });
+    if (await commitOrg(x => ({ ...x, departments: (x.departments || []).filter(y => y.id !== d.id) }),
+      { actionType: 'delete', targetType: 'user_account', targetId: d.id, title: 'حذف قسمًا: ' + d.name, details: '' }) === false) return;
     say('حُذف القسم');
   };
 
@@ -61,40 +62,40 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
       authorities: (f.authorities || '').trim(), restrictions: (f.restrictions || '').trim(),
       requiredTrainingIds: Array.isArray(f.requiredTrainingIds) ? f.requiredTrainingIds : []
     };
-    await commitOrg(d => ({
+    if (await commitOrg(d => ({
       ...d, positions: isNew
         ? [...(d.positions || []), { id, title, departmentId: f.departmentId || '', ...jd, active: true }]
         : (d.positions || []).map(x => x.id === id ? { ...x, title, departmentId: f.departmentId || '', ...jd } : x)
-    }), { actionType: isNew ? 'create' : 'update', targetType: 'user_account', targetId: id, title: (isNew ? 'أضاف وظيفة' : 'حدّث وظيفة') + ': ' + title, details: (depts.find(x => x.id === f.departmentId) || {}).name || '' });
+    }), { actionType: isNew ? 'create' : 'update', targetType: 'user_account', targetId: id, title: (isNew ? 'أضاف وظيفة' : 'حدّث وظيفة') + ': ' + title, details: (depts.find(x => x.id === f.departmentId) || {}).name || '' }) === false) return;
     setPosF(null); say((isNew ? 'أُضيفت الوظيفة' : 'حُفظت الوظيفة') + ' ✓');
   };
   const togglePos = async (p) => {
-    await commitOrg(x => ({ ...x, positions: (x.positions || []).map(y => y.id === p.id ? { ...y, active: !y.active } : y) }),
-      { actionType: 'update', targetType: 'user_account', targetId: p.id, title: (p.active === false ? 'فعّل وظيفة' : 'عطّل وظيفة') + ': ' + p.title, details: '' });
+    if (await commitOrg(x => ({ ...x, positions: (x.positions || []).map(y => y.id === p.id ? { ...y, active: !y.active } : y) }),
+      { actionType: 'update', targetType: 'user_account', targetId: p.id, title: (p.active === false ? 'فعّل وظيفة' : 'عطّل وظيفة') + ': ' + p.title, details: '' }) === false) return;
     say(p.active === false ? 'أُعيد تفعيل الوظيفة' : 'عُطّلت الوظيفة');
   };
   const delPos = async (p) => {
     if (empCountByPos(p.id) > 0) return say('لا يمكن حذف وظيفة مُسندة لموظفين — استخدم «تعطيل» بدلًا من ذلك', 'no');
     if (!window.confirm('حذف الوظيفة «' + p.title + '» نهائيًا؟')) return;
-    await commitOrg(x => ({ ...x, positions: (x.positions || []).filter(y => y.id !== p.id) }),
-      { actionType: 'delete', targetType: 'user_account', targetId: p.id, title: 'حذف وظيفة: ' + p.title, details: '' });
+    if (await commitOrg(x => ({ ...x, positions: (x.positions || []).filter(y => y.id !== p.id) }),
+      { actionType: 'delete', targetType: 'user_account', targetId: p.id, title: 'حذف وظيفة: ' + p.title, details: '' }) === false) return;
     say('حُذفت الوظيفة');
   };
 
   const saveAssign = async () => {
     const f = assignF;
     const pos = positions.find(p => p.id === f.positionId);
-    await commitOrg(d => ({
+    if (await commitOrg(d => ({
       ...d, employees: (d.employees || []).map(x => x.id === f.id ? {
         ...x, departmentId: f.departmentId || '', positionId: f.positionId || '',
         jobTitle: (f.syncTitle && pos) ? pos.title : x.jobTitle
       } : x)
-    }), { actionType: 'update', targetType: 'user_account', targetId: f.id, title: 'حدّث القسم/الوظيفة لموظف', details: f.name + (pos ? ' → ' + pos.title : '') });
+    }), { actionType: 'update', targetType: 'user_account', targetId: f.id, title: 'حدّث القسم/الوظيفة لموظف', details: f.name + (pos ? ' → ' + pos.title : '') }) === false) return;
     setAssignF(null); say('حُفظ ✓');
   };
 
   // v25.1 — إنشاء موظف جديد مباشرة من البيانات الرئيسية (أدوار المركز)؛ v26.1 — التعديل بنفس النموذج
-  const empToForm = (e) => ({ id: e.id, name: e.name || '', branchId: e.branchId || '', jobTitle: e.jobTitle || '', departmentId: e.departmentId || '', positionId: e.positionId || '', phone: e.phone || '', idNumber: e.idNumber || e.iqamaNo || e.nationalId || '', nationality: e.nationality || '', hireDate: e.hireDate || '', baseSalary: String(e.baseSalary || 0), housingAllowance: String(e.housingAllowance || 0), transportAllowance: String(e.transportAllowance || 0), gosiSubject: !!e.gosiSubject });
+  const empToForm = (e) => ({ id: e.id, name: e.name || '', branchId: e.branchId || '', jobTitle: e.jobTitle || '', departmentId: e.departmentId || '', positionId: e.positionId || '', phone: e.phone || '', idNumber: e.idNumber || e.iqamaNo || e.nationalId || '', nationality: e.nationality || '', hireDate: e.hireDate || '', baseSalary: String(e.baseSalary || 0), housingAllowance: String(e.housingAllowance || 0), transportAllowance: String(e.transportAllowance || 0), gosiSubject: !!e.gosiSubject, gosiSystem: e.gosiSystem || '' });
   const saveEmp = async () => {
     const f = empF; const name = (f.name || '').trim();
     if (!name) return say('اسم الموظف مطلوب', 'no');
@@ -105,7 +106,9 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
       jobTitle: (f.jobTitle || '').trim() || (pos ? pos.title : ''), departmentId: f.departmentId || (pos ? pos.departmentId || '' : ''), positionId: f.positionId || '',
       phone: (f.phone || '').trim(), idNumber: (f.idNumber || '').trim(), nationality: f.nationality || '', hireDate: f.hireDate || '',
       baseSalary: Number(f.baseSalary) || 0, housingAllowance: Number(f.housingAllowance) || 0, transportAllowance: Number(f.transportAllowance) || 0,
-      gosiSubject: !!f.gosiSubject
+      gosiSubject: !!f.gosiSubject,
+      ...(f.gosiSystem === 'old' || f.gosiSystem === 'new' ? { gosiSystem: f.gosiSystem } : { gosiSystem: null }),   // v56.185: نظام التأمينات من منصة التأمينات
+      ...(tkOn(org) ? { ticketValue: Math.max(0, Number(f.ticketValue) || 0), ticketMonths: Math.max(0, Math.round(Number(f.ticketMonths) || 0)) } : {})   // v56.175 (PY-01)
     };
     if (f.id) {
       const prev = emps.find(x => x.id === f.id) || {};
@@ -129,8 +132,8 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
   const toggleEmp = async (e) => {
     const off = e.isActive !== false;
     if (!window.confirm((off ? 'إيقاف الموظف «' : 'إعادة تفعيل الموظف «') + e.name + '»؟' + (off ? ' سيختفي من الرواتب والحضور والمهام مع بقاء كل سجلاته.' : ''))) return;
-    await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === e.id ? { ...x, isActive: !off, ...(off ? { endDate: attToday() } : { endDate: '' }) } : x) }),
-      { actionType: 'update', targetType: 'user_account', targetId: e.id, title: off ? 'أوقف موظفًا' : 'أعاد تفعيل موظف', details: e.name });
+    if (await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === e.id ? { ...x, isActive: !off, ...(off ? { endDate: attToday() } : { endDate: '' }) } : x) }),
+      { actionType: 'update', targetType: 'user_account', targetId: e.id, title: off ? 'أوقف موظفًا' : 'أعاد تفعيل موظف', details: e.name }) === false) return;
     say(off ? 'أُوقف الموظف — سجلاته محفوظة' : 'أُعيد تفعيل الموظف ✓');
   };
   const empRecordCount = (e) => {
@@ -149,8 +152,8 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
     const ok = await commitOrg(d => ({ ...d, employees: (d.employees || []).filter(x => x.id !== e.id) }),
       { actionType: 'delete', targetType: 'user_account', targetId: e.id, title: 'حذف موظف نهائيًا (بلا سجلات)', details: e.name });
     if (!ok) return;
-    if (commit && ((ops || {}).hrPins || []).some(p => p.employeeId === e.id)) await commit(d => ({ ...d, hrPins: (d.hrPins || []).filter(p => p.employeeId !== e.id) }));
-    say('حُذف الموظف نهائيًا');
+    const okPin = !(commit && ((ops || {}).hrPins || []).some(p => p.employeeId === e.id)) || await commit(d => ({ ...d, hrPins: (d.hrPins || []).filter(p => p.employeeId !== e.id) }));
+    say(okPin === false ? 'حُذف الموظف نهائيًا — ⚠ لكن تعذّر حذف رقم PIN الخاص به من الفرع' : 'حُذف الموظف نهائيًا', okPin === false ? 'no' : undefined);   // v56.129
   };
   const [showInactive, setShowInactive] = useState(false);
 
@@ -161,19 +164,19 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
     const isNew = !f.id;
     const id = f.id || uid('edoc');
     const entry = { id, kind: f.kind || 'other', title: f.title.trim(), number: (f.number || '').trim(), issueDate: f.issueDate || '', expiryDate: f.expiryDate || '', file: f.file || '' };
-    await commitOrg(d => ({
+    if (await commitOrg(d => ({
       ...d, employees: (d.employees || []).map(x => x.id === emp.id ? {
         ...x, docs: isNew ? [...(x.docs || []), entry] : (x.docs || []).map(y => y.id === id ? entry : y)
       } : x)
-    }), { actionType: isNew ? 'create' : 'update', targetType: 'user_account', targetId: emp.id, title: (isNew ? 'أضاف مستند موظف' : 'حدّث مستند موظف') + ': ' + entry.title, details: emp.name });
+    }), { actionType: isNew ? 'create' : 'update', targetType: 'user_account', targetId: emp.id, title: (isNew ? 'أضاف مستند موظف' : 'حدّث مستند موظف') + ': ' + entry.title, details: emp.name }) === false) return;
     setDocF(null); say('حُفظ المستند ✓');
     setDocsFor(d => d ? { ...d, docs: isNew ? [...(d.docs || []), entry] : (d.docs || []).map(y => y.id === id ? entry : y) } : d);
   };
   const delDoc = async (docId) => {
     const emp = docsFor;
     if (!window.confirm('حذف هذا المستند؟')) return;
-    await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === emp.id ? { ...x, docs: (x.docs || []).filter(y => y.id !== docId) } : x) }),
-      { actionType: 'delete', targetType: 'user_account', targetId: emp.id, title: 'حذف مستند موظف', details: emp.name });
+    if (await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === emp.id ? { ...x, docs: (x.docs || []).filter(y => y.id !== docId) } : x) }),
+      { actionType: 'delete', targetType: 'user_account', targetId: emp.id, title: 'حذف مستند موظف', details: emp.name }) === false) return;
     say('حُذف المستند');
     setDocsFor(d => d ? { ...d, docs: (d.docs || []).filter(y => y.id !== docId) } : d);
   };
@@ -403,6 +406,20 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
               <Field label="بدل النقل"><input className="inp n" inputMode="decimal" value={empF.transportAllowance} onChange={e => setEmpF(f => ({ ...f, transportAllowance: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
               <label className="row" style={{ gap: 8, alignSelf: 'end', cursor: 'pointer', paddingBottom: 8 }}><input type="checkbox" checked={!!empF.gosiSubject} onChange={e => setEmpF(f => ({ ...f, gosiSubject: e.target.checked }))} />مشمول بالتأمينات الاجتماعية</label>
             </div>
+            {empF.gosiSubject && empF.nationality === 'saudi' && <div className="grid g2">
+              <Field label="نظام التأمينات (من منصة التأمينات)">
+                <select className="inp" value={empF.gosiSystem || ''} onChange={e => setEmpF(f => ({ ...f, gosiSystem: e.target.value }))} aria-label="نظام التأمينات">
+                  <option value="">غير محدد — يُحكم بتاريخ التعيين</option>
+                  <option value="old">قديم — له اشتراك قبل 3-7-2024</option>
+                  <option value="new">جديد — أول اشتراك من 3-7-2024</option>
+                </select>
+              </Field>
+              <div className="note" style={{ alignSelf: 'end', fontSize: 11.5 }}>المشترك الجديد هو من لم يكن له اشتراك في التأمينات قبل 3-7-2024، ولو عُيّن لديك بعده.</div>
+            </div>}
+            {tkOn(org) && <div className="grid g2" data-tk-emp>
+              <Field label="قيمة تذكرة السفر (حسب العقد)"><input className="inp n" inputMode="decimal" aria-label="قيمة التذكرة" value={empF.ticketValue ?? ''} onChange={e => setEmpF(f => ({ ...f, ticketValue: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+              <Field label="تُستحق كل (أشهر)"><input className="inp n" inputMode="numeric" aria-label="أشهر استحقاق التذكرة" placeholder="12 أو 24" value={empF.ticketMonths ?? ''} onChange={e => setEmpF(f => ({ ...f, ticketMonths: e.target.value.replace(/\D/g, '') }))} /></Field>
+            </div>}
             <div className="note">{empF.id ? 'تغيير الفرع يُبقي كل السجلات السابقة؛ PIN وبطاقة QR مرتبطان بالفرع القديم فأعد ضبطهما في الفرع الجديد.' : 'بعد الحفظ: اضبط رقم PIN أو أصدر بطاقة QR للموظف من «الحضور الموثَّق ← أرقام PIN» (مدير فرعه يستطيع ذلك أيضًا). الراتب والبدلات قابلة للتعديل لاحقًا من «الرواتب والسلف».'}</div>
           </div>
         </Modal>

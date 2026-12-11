@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useMemo } from 'react';
 import { Compass, CircleDollarSign, Wallet, TrendingUp, ArrowLeftRight, BarChart3, ChevronLeft, Users, Bell, FileBarChart } from 'lucide-react';
-import { Kpi, buildAccounting, buildPartners, businessDay, countedClosing, money, stockByWh, sum, supplierAging, today } from '../../App.jsx';
+import { Kpi, buildAccounting, buildPartners, businessDay, countedClosing, money, stockByWh, sum, supplierAging, apDueOn, today } from '../../App.jsx';
 import { budVOn, budActive, budMonthMap } from '../../App.jsx';   // v56.41
 
 export function ExecDashboard({ org, ops, me, myBranches, scoped, setTab, openAcctView, openInvView }) {
@@ -35,7 +35,7 @@ export function ExecDashboard({ org, ops, me, myBranches, scoped, setTab, openAc
   if (salesVal <= 0 && counted.length) { salesDay = counted.map(c => c.date).sort().slice(-1)[0]; salesVal = daySales(salesDay); }
   const isToday = salesDay === td;
 
-  const aged = sups.map(p => ({ p, ...supplierAging(p, td) })).filter(r => r.total > 0.004);
+  const aged = sups.map(p => ({ p, ...supplierAging(p, td, apDueOn(org)) })).filter(r => r.total > 0.004);
   const totOwed = r2(sum(aged, r => r.total));
   const tot90 = r2(sum(aged, r => r.b90));
   const topOverdue = aged.map(r => ({ name: r.p.name, over: r2(r.b30 + r.b60 + r.b90), total: r.total, b90: r.b90 }))

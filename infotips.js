@@ -23,7 +23,7 @@ export const TIP_KEEP_RX = /يُقفل|يقفل|تُقفل|لا تُمس|لا ت
 export const infoTipsOn = (org) => !!(org && typeof org === 'object' && org.uiCfg && typeof org.uiCfg === 'object' && org.uiCfg.infoTips === true);
 
 /** ما يصل أجهزة الفروع عبر dirOf: المفتاح المنطقي وحده */
-export const uiCfgDir = (org) => ({ infoTips: infoTipsOn(org) });
+export const uiCfgDir = (org) => ({ infoTips: infoTipsOn(org), ...(org && org.uiCfg && typeof org.uiCfg === 'object' && org.uiCfg.keepTab === true ? { keepTab: true } : {}), ...(org && org.uiCfg && typeof org.uiCfg === 'object' && org.uiCfg.motion === true ? { motion: true } : {}) });   // v56.132: motion كذلك   // v56.122: keepTab يصل الأجهزة حين يُفعَّل فقط
 
 /** كتابة المفتاح في المنشأة (بلا مساس بباقي uiCfg) — تُعيد نسخة جديدة */
 export const infoTipsSet = (org, on) => ({ ...(org || {}), uiCfg: { ...((org && org.uiCfg && typeof org.uiCfg === 'object' && !Array.isArray(org.uiCfg)) ? org.uiCfg : {}), infoTips: !!on } });

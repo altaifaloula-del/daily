@@ -50,8 +50,8 @@ export function Training({ org, ops, me, myBranches, commit, commitOrg, say }) {
   };
   const delRec = async (r) => {
     if (!window.confirm('حذف سجل تدريب «' + r.programTitle + '» لـ' + r.employeeName + '؟')) return;
-    await commit(d => ({ ...d, hrTraining: (d.hrTraining || []).filter(x => x.id !== r.id) }),
-      { actionType: 'delete', targetType: 'training_record', targetId: r.id, branchName: r.branchName, title: 'حذف سجل تدريب', details: r.employeeName + ' · ' + r.programTitle });
+    if (await commit(d => ({ ...d, hrTraining: (d.hrTraining || []).filter(x => x.id !== r.id) }),
+      { actionType: 'delete', targetType: 'training_record', targetId: r.id, branchName: r.branchName, title: 'حذف سجل تدريب', details: r.employeeName + ' · ' + r.programTitle }) === false) return;
     say('حُذف السجل');
   };
 

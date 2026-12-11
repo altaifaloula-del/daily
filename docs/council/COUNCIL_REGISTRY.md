@@ -50,7 +50,7 @@
 
 | ID | الوكيل | الاختصاص | خارج النطاق | الفئة | النموذج | المهارات | الحالة |
 |---|---|---|---|---|---|---|---|
-| C24 | `erp-architect` | المعمارية العامة وتدفق البيانات بين الوحدات؛ **+ تحليل الأعمال والعمليات** (متطلبات، تدفقات، معايير قبول) — توسيع 2026-12-04 | لا تصميم مجموعات Firestore تفصيلي (C25) | T3 | opus | `erp-gap-analysis`، `erp-module-builder`، `multi-tenant-architecture` | قائم |
+| C24 | `erp-architect` | المعمارية العامة وتدفق البيانات بين الوحدات؛ **+ تحليل الأعمال والعمليات** (متطلبات، تدفقات، معايير قبول) — توسيع 2026-12-04 | لا تصميم مجموعات Firestore تفصيلي (C25) | T3 | opus | `competitive-parity`، `erp-gap-analysis`، `erp-module-builder`، `multi-tenant-architecture` | قائم |
 | C25 | `database-architect` | المجموعات والفهارس وسلامة البيانات والعزل | لا تنفيذ ترحيل (C31 يصمم والمالك يعتمد) | T3 | inherit | `database-design`، `multi-tenant-architecture` | قائم |
 | C26 | `backend-engineer` | المحرك والخادم والصلاحيات | لا واجهات (C27) | T4 | inherit | `api-integration`، `rbac-permissions`، `erp-module-builder` | قائم |
 | C27 | `frontend-engineer` | الواجهات والتفاعل | لا منطق محاسبي | T4 | inherit | `design-system`، `responsive-layouts`، `premium-ui-design` | قائم |
@@ -93,7 +93,7 @@
 | C49 | `design-quality-auditor` | التدقيق البصري وجودة التصميم | لا يصمم | T2 | inherit | `design-system`، `financial-report-design`، `svg-icon-system`، `responsive-layouts` | قائم |
 | C50 | `release-approval-agent` | جاهزية الإصدار وأدلته | لا يمنح موافقة بشرية | T2 | opus | `erp-regression-testing` | قائم |
 
-## سجل المهارات (43)
+## سجل المهارات (44)
 
 | المهارة | الحالة | الأدوار |
 |---|---|---|
@@ -102,6 +102,7 @@
 | `api-integration` | قائمة | C26، C28، C42 |
 | `app-icon-design` | قائمة | C36 |
 | `bank-reconciliation` | قائمة | C08، C11، C14 |
+| `competitive-parity` | قائمة | C24 |
 | `cost-accounting` | قائمة | C09 |
 | `dashboard-design` | قائمة | C34، C15 |
 | `database-design` | قائمة | C25، C31 |

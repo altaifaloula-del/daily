@@ -35,7 +35,7 @@ test('التطبيقات الجديدة في APS_APPS بأسماء عربية و
   for (const a of NEW) { assert.ok(E.APS_APPS[a].ar && E.APS_APPS[a].en, a); assert.match(a, /^[a-z][a-z0-9_-]{0,30}$/); assert.ok(('app_settings:' + a).length <= 40, 'حد القواعد لـ targetType'); }
   assert.deepEqual(keys('pos'), ['posCfg', 'posGl', 'posRecords']);
   assert.deepEqual(keys('closing'), ['closeAlerts', 'closingRecords']);
-  assert.equal(keys('acct').length, 15);   // v56.98: + jeMemo
+  assert.equal(keys('acct').length, 43);   // v56.188: + budPlus؛ v56.187: + relParty؛ v56.181: + leasePp؛ v56.177: + arAdvV؛ v56.175: + ticketsV؛ v56.174: + invNrv؛ v56.173: + apApprV؛ v56.172: + apAdvV؛ v56.171: + fsNotesV؛ v56.169: + reserveV؛ v56.168: + priorFix؛ v56.166: + zakatJe؛ v56.165: + faTrade؛ v56.164: + faCat؛ v56.162: + faRev؛ v56.149: + bankRecV2؛ v56.98: + jeMemo؛ v56.102: + chequeV؛ v56.103: + stmtLink ؛ v56.116: + payVoid ؛ v56.117: + cvCopy
 });
 
 test('سلامة السجلّ: كل بند جديد صالح، والتعديل لمسؤول النظام، والبطاقة تعرض مكوّنًا والرابط له وجهة', () => {

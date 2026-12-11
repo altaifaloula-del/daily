@@ -8,14 +8,19 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings, X, ExternalLink, UserPlus, Trash2 } from 'lucide-react';
 import { isEn, TX } from '../../i18n';
-import { ROLES, apsFlipApi, PosSettings, budVOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
+import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, apDueOn, autoRevOn, payRunOn, payVoidOn, cvCopyOn, stmtRulesOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
+import { brOn } from '../../bank-core.js';   // v56.149
+import { vatLockOn } from '../../vat-core.js';   // v56.151
+import { taxPlusOn } from '../../tax-plus.js';   // v56.152
+import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn } from '../../App.jsx';   // v56.162، v56.164
+import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
 import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCard, LedgerCard, JournalRecordsCard, EclCfgCard, ImpairCfgCard, CvApprCard, DsRouteCard, DepBrCard } from './SystemMaintenance.jsx';
 import { JeMemoCard } from './SystemMaintenance.jsx';   // v56.98 البيان ومركز التكلفة لكل سطر
 import { jeMemoOf } from '../../App.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
-import { InfoTipsSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» — مفتاح واحد للمنصة
+import { InfoTipsSwitch, KeepTabSwitch, MotionSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» — مفتاح واحد للمنصة
 import './AppSettingsB2.jsx';   // v56.74 الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق
 
 const openNow = (rs) => (rs || []).some(r => r && !r.to);
@@ -57,8 +62,36 @@ registerAppSettings('acct', [
   acctLink('periodLock', 'lock', 'الإقفال الشهري', 'Monthly close', 'إقفال الأشهر ومنع التعديل فيها — تُفتح شاشة المحاسبة نفسها.', 'general'),
   acctLink('openingBalances', 'ob', 'الأرصدة الافتتاحية', 'Opening balances', 'أرصدة بداية التشغيل لكل حساب — تُفتح شاشة المحاسبة نفسها.', 'general'),
   b6('budgetV', 'الموازنات بالإصدارات', 'Versioned budgets', 'موازنة لكل سنة بإصدارات يعدّها المحاسب ويعتمدها غيره، والتعديل إصدار جديد.', budVOn),
+  b6('chequeV', 'دورة حياة الشيك', 'Cheque lifecycle', 'سجل تتبّع حالة الشيكات المقبوضة والمصدَرة (مسجَّل ← مودَع ← محصَّل/مرتجع) دون قيود محاسبية.', chqOn),
+  b6('stmtLink', 'ربط سطر الكشف بقيده', 'Statement line ↔ entry link', 'يمنع قيد سطر الكشف مرتين: السطر الذي له قيد قائم أو بانتظار الاعتماد يظهر في المطابقة بحالته ولا يُقيَّد ثانيةً.', stmtLinkOn),
+  b6('subledgerChk', 'فحوص السجل الفرعي عند الإقفال', 'Subledger checks at close', 'تنبيه (لا يمنع القفل) إن اختلف رصيد الموردين أو الأصول أو المخزون (مع الجرد المستمر) في الأستاذ عن سجلاتها الفرعية، ويعرض الفرق.', subChkOn),
+  b6('apAgeDue', 'أعمار الموردين بتاريخ الاستحقاق', 'Supplier aging by due date', 'يحسب عمر فاتورة المورد من تاريخ استحقاقها بدل تاريخ الفاتورة (كأعمار العملاء). مجموع الأعمار لا يتغير.', apDueOn),
+  b6('autoRev', 'عكس القيد اليدوي المجدول', 'Scheduled reversal of manual entries', 'جدولة تاريخ عكس لقيد مرحَّل؛ يُنشأ القيد العكسي بزر المحاسب بعد نافذة تأكيد، ويُرحَّل مباشرة إن كان المستخدم المالك وإلا بانتظار الاعتماد، ولا يُرحَّل تلقائيًا.', autoRevOn),
+  b6('payVoid', 'إلغاء دفعة مورد وتعديلها', 'Cancel / edit a supplier payment', 'للمالك فقط وبسبب إلزامي: إلغاء دفعة مورد مباشرة (زر «سداد») مع بقاء سجلها ظاهرًا في الفاتورة، وتعديلها (إلغاء ثم دفعة مطابقة). تُرفض في فترة مقفلة وللدفعات بسند صرف أو عملة أجنبية أو استقطاع أو خصم تعجيل (المرحلة 1).', payVoidOn),
+  b6('cvCopy', 'نسخ سند مطابق', 'Duplicate a voucher', 'زر «نسخ» لسند الصرف/القبض/المقاصّة/التحويل: يفتح نموذج سند جديد معبّأً من السند المنسوخ بتاريخ السند نفسه (دون إنشاء شيء). الحفظ بالمسار القائم بكل فحوصه (ويرفض فترة مقفلة)؛ لا يُنسخ التوزيع على الفواتير ولا مرجع الشيك.', cvCopyOn),
+  b6('payRun', 'جولة سداد الموردين', 'Supplier payment run', 'اقتراح بالفواتير المستحقة حتى تاريخ، وإنشاء سندات صرف تتبع قاعدة سند الصرف اليدوي: حيث يلزم الاعتماد يُرحَّل سند المالك مباشرة (خروج نقد فعلي) وغيره بانتظار الاعتماد. بلا ملف بنكي.', payRunOn),
+  b6('stmtRulesV', 'قواعد اقتراح حساب سطر الكشف', 'Statement line suggestion rules', 'قواعد يعرّفها المحاسب (نص في البيان + الاتجاه ← حساب مقابل) تقترح الحساب في المطابقة البنكية؛ تقترح ولا ترحّل والقيد يمر بالاعتماد.', stmtRulesOn),
+  b6('bankRecV2', 'التسوية البنكية المتقدمة', 'Advanced bank reconciliation', 'المعلّق يُحمل للشهر التالي حتى يُطابق، ومطابقة يدوية بمجموع متساوٍ، وسبب إلزامي للفرق، واعتماد من غير المُعدّ، وإلغاء بسبب، وتنبيه عند قيد داخل فترة مسوّاة مع شارة «تحتاج إعادة».', (o) => brOn(o)),
+  b6('vatLockV2', 'الإقرار الضريبي المتقدم', 'Advanced VAT return', 'المعاملة المتأخرة بتاريخ فترة أُقفل إقرارها تدخل أول إقرار مفتوح في البند 14 دون تغيير الإقرار المقدَّم، والرصيد الدائن يُرحَّل إلى البند 15 ما لم يُسجَّل طلب استرداده.', (o) => vatLockOn(o)),
+  b6('taxPlus', 'أدوات ضريبية إضافية', 'Additional tax tools', 'أدوات جاهزة عند الحاجة في شاشة الضريبة: تصنيف ما بلا ضريبة (صفرية ومعفاة وصادرات وخارج النطاق) للبنود 3 و4 و5 و10 و11، ومستند ضريبة الاستيراد في الجمارك للبند 8، ومطابقة الإقرار مع ملف «فاتورة»، وفحص سجل ضريبة الاستقطاع مع الدفتر.', (o) => taxPlusOn(o)),
+  b6('loyV2', 'نقاط الولاء بالتوزيع النسبي', 'Loyalty points — relative allocation', 'قياس نقاط الولاء الممنوحة مع الشراء بالتوزيع النسبي على سعر الفاتورة (القسم 23 وIFRS 15)، وإطفاء الالتزام بالقيمة الدفترية عند الاستبدال والانتهاء، وإعادة تصنيف استبدال النقاط المجانية من الإيراد إلى المصروف الترويجي (عدا الإحالة) — في التسوية الشهرية.', (o) => loyV2On(o)),
+  b6('faRev', 'مراجعة تقدير الأصول الثابتة', 'Fixed asset estimate revision', 'تعديل العمر الإنتاجي أو القيمة المتبقية أو الطريقة بعد بدء الإهلاك من «مراجعة التقدير» بأثر لاحق (القسم 10 و17): لا تتغير الأشهر الماضية والدفترية تُوزَّع على المتبقي، مع حقل اختياري «جاهز للاستخدام» يبدأ الإهلاك من شهره.', (o) => faRevOn(o)),   // v56.171: مغلّف (درس v56.170 — لا تمرير مباشر عند تحميل الحزمة)
+  b6('faCat', 'فئات الأصول الثابتة وإيضاح الحركة', 'Fixed asset classes & movement note', 'فئات للأصول في السجل (معدات مطبخ، أثاث وتجهيزات، سيارات، تحسينات مبانٍ مستأجرة، أجهزة وبرامج) بعمر افتراضي يضبطه المسؤول، وإيضاح حركة الأصول بالفئة يطابق الدفتر (17.31)، وتنبيه إن تجاوز إهلاك تحسينات المستأجَر نهاية الإيجار. لا تتغير أي قيود.', (o) => faCatOn(o)),   // v56.171: مغلّف (درس v56.170 — لا تمرير مباشر عند تحميل الحزمة)
+  b6('faTrade', 'الأصول: الشراء الآجل وضريبة البيع', 'Fixed assets: credit purchase & sale VAT', 'ربط الأصل بفاتورة مورد مقيّدة على 1701 (شراء آجل بضريبة مدخلاته) فيعمل إهلاكه دون قيد شراء مكرر، وضريبة مخرجات 15% على بيع الأصل مع استثناء مسبَّب (سيارة حُجبت مدخلاتها، تصدير، نقل نشاط)، والتوريد المفترض عند الإهداء بعد خصم المدخلات (دليل الأصول الرأسمالية).', (o) => faTradeOn(o)),   // v56.171: مغلّف (درس v56.170 — لا تمرير مباشر عند تحميل الحزمة)
+  b6('zakatJe', 'قيد مخصص الزكاة', 'Zakat provision entry', 'قيد مخصص الزكاة السنوي بمستند يعتمده غير معدّه: مدين «مصروف الزكاة» 5850 / دائن «زكاة مستحقة» 2401، بمبلغ تقترحه حاسبة الوعاء واختلافه بسبب، وفرق الربط النهائي من الهيئة يُقيَّد في سنة صدوره مع سببه.', (o) => zkJeOn(o)),   // v56.171: مغلّف (درس v56.170 — لا تمرير مباشر عند تحميل الحزمة)
+  b6('priorFix', 'تصحيح أخطاء فترات سابقة', 'Prior-period error corrections', 'تصحيح خطأ جوهري في سنة سابقة بقيد على الأرباح المبقاة أول المدة دون فتح الأشهر المقفلة (القسم 10.21): يُدخل جانب المركز المالي والفرق آليًا على 3201، بسبب وتأكيد الجوهرية واعتماد غير المعدّ، ويظهر سطرًا مستقلًا في قائمة التغيرات في حقوق الملكية.', (o) => ppfOn(o)),   // v56.171: مغلّف (درس v56.170 — لا تمرير مباشر عند تحميل الحزمة)
+  b6('reserveV', 'الاحتياطي الاختياري', 'Optional reserve', 'احتياطي اختياري بنسبة يحددها المالك من صافي الربح، وبحد أعلى اختياري من رأس المال، لا يعمل حتى تُدخل النسبة ومرجع السند (قرار الشركاء أو النظام الأساسي)؛ التجنيب بمستند يعتمده غير معدّه: مدين الأرباح المبقاة / دائن الاحتياطي 3202.', (o) => rsvSwOn(o)),   // v56.171: مغلّف (درس v56.170 — لا تمرير مباشر عند تحميل الحزمة)
+  b6('fsNotesV', 'إيضاحات القوائم المالية', 'Notes to the financial statements', 'حزمة إيضاحات مرقّمة تُطبع مع القوائم وتُصدَّر إلى Excel: نصوص السياسات المحاسبية مسودة مما هو مفعّل في المنصة يعدّلها المحاسب ويعتمدها، والإيضاحات الرقمية (النقد، الذمم، المخزون، الأصول، المكافأة، الزكاة، الضريبة، حقوق الملكية) من الدفاتر وتُطابَق بالميزان.', (o) => fsNotesOn(o)),   // v56.171: مغلّف (درس v56.170 — لا تمرير مباشر عند تحميل الحزمة)
+  b6('apAdvV', 'دفعات مقدمة للموردين في المركز المالي', 'Supplier advances on the balance sheet', 'المورد الذي دُفع له أكثر من فواتيره يُعرض رصيده المدين أصلًا متداولًا «دفعات مقدمة للموردين» في المركز المالي بدل طرحه من ذمم الموردين (لا مقاصّة — 2.52)؛ إعادة تبويب في العرض فقط مورّدًا مورّدًا من دفتر الشركاء، بلا أي قيد.', (o) => apAdvOn(o)),
+  b6('apApprV', 'اعتماد فاتورة المورد المباشرة', 'Direct supplier invoice approval', 'فاتورة المورد المباشرة الجديدة (الخدمات والمشتريات المخزنية بلا أمر شراء) التي يزيد مبلغها على حد يحدده المسؤول (صفر = كل فاتورة) تُحفظ مسودة بفاتورتها وحركات مخزونها، ولا تدخل الدفاتر أو المخزون أو كشف المورد حتى يعتمدها غير من سجّلها.', (o) => apApprOn(o)),
+  b6('invNrv', 'هبوط المخزون إلى صافي القيمة القابلة للتحقق', 'Inventory write-down to net realisable value', 'تخفيض المخزون إلى صافي القيمة القابلة للتحقق (التالف والمنتهي والراكد وما سعر بيعه دون تكلفته) بمخصص مقابل لا يمس تكلفة الأصناف: مستند يعتمده غير معدّه، مدين «هبوط المخزون» 5508 ضمن تكلفة المبيعات / دائن 1690، وعكسه في حدود المخصص (13.19).', (o) => nrvOn(o)),
+  b6('ticketsV', 'مخصص تذاكر السفر', 'Air ticket provision', 'مخصص شهري لتذاكر السفر وما شابهها من منافع العقد لكل موظف مستحق (قيمة التذكرة ÷ أشهر الاستحقاق من ملفه)، يُرحَّل بمستند شهري مجمّد القيم: مدين «مصروف تذاكر السفر» 5205 / دائن «مخصص تذاكر السفر» 2205 بفرع الموظف، وصرف التذكرة بسند على 2205 (28.6).', (o) => tkOn(o)),
+  b6('arAdvV', 'دفعات مقدمة من العملاء في المركز المالي', 'Customer advances on the balance sheet', 'العميل الذي دفع أكثر من فواتيره يُعرض رصيده الدائن التزامًا متداولًا «دفعات مقدمة من العملاء» في المركز المالي بدل طرحه من الذمم المدينة (لا مقاصّة — 2.52)؛ إعادة تبويب في العرض فقط عميلًا عميلًا من دفتر الشركاء، بلا أي قيد.', (o) => arAdvOn(o)),
+  b6('leasePp', 'دفعات الإيجار المقدمة من العقود', 'Prepaid rent from lease contracts', 'دفعة عقد الإيجار التي تغطي أكثر من شهر (ربع سنوي أو نصف سنوي أو سنوي) تظهر في «المصروفات المدفوعة مقدمًا» مقترحًا جاهزًا من العقد بضغطة، يعتمده غير المعدّ، فيُحمَّل الإيجار على أشهره بدل شهر الدفع (القسم 20)؛ مع تنبيه في قائمة الإقفال لكل دفعة بلا مستند، وإيضاح التزامات الإيجار المستقبلية في حزمة الإيضاحات. يتطلب تفعيل «المصروفات المدفوعة مقدمًا».', (o) => lsOn(o)),
+  b6('relParty', 'الأطراف ذات العلاقة في الإيضاحات', 'Related parties in the notes', 'تعليم الجهات ذات العلاقة بالمنشأة في دفتر الشركاء (الشركاء وأقاربهم وشركاتهم) وطبيعة العلاقة، وتعليم كبار موظفي الإدارة؛ فيجمع إيضاح الأطراف ذات العلاقة من الدفاتر حركة الفترة والرصيد في آخرها لكل طرف (33.9)، ومكافآت كبار الإدارة قصيرة الأجل من استحقاقات الرواتب (33.7). بلا أي قيد. يظهر في حزمة إيضاحات القوائم.', (o) => rpOn(o)),
+  b6('budPlus', 'الموازنة: المقارنة التراكمية والسنوية والمجاميع', 'Budget: cumulative, annual and totals', 'في شاشة الموازنة بالإصدارات: اختيار نطاق المقارنة (الشهر، أو من أول السنة حتى الشهر، أو السنة كاملة)، مع نسبة الانحراف والموازنة السنوية والمتبقي منها لكل حساب، وصفوف إجمالي الإيرادات وتكلفة المبيعات ومجمل الربح والمصروفات التشغيلية وصافي الربح، والتصدير إلى Excel. عرض فقط بلا قيود. يتطلب تفعيل «الموازنات بالإصدارات».', (o) => budPlusOn(o)),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
-  { key: 'ecl', type: 'card', section: 'accounts', ar: 'مخصص الخسائر الائتمانية للذمم المدينة', en: 'Expected credit loss allowance',
+  { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
     render: (c) => <EclCfgCard org={c.org} commitOrg={c.commitOrg} say={c.say} isAdm={c.canEdit} /> },
   { key: 'impair', type: 'card', section: 'accounts', ar: 'هبوط قيمة الأصول', en: 'Asset impairment',
@@ -195,7 +228,9 @@ export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit,
           : groups.map(g => <section key={g.id} className="aps-sec" data-aps-sec={g.id}><h3>{T(g.ar, g.en)}</h3>
             {g.items.map(it => <ApsItem key={appId + ':' + it.key} it={it} ctx={ctx} R={R} />)}</section>)}
         {canEdit && <section className="aps-sec" data-aps-platform><h3>{T('المنصة — كل التطبيقات', 'Platform — all apps')}</h3>
-          <InfoTipsSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'infoTips', log)} /></section>}   {/* v56.86 */}
+          <InfoTipsSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'infoTips', log)} />
+          <KeepTabSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'keepTab', log)} />
+          <MotionSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'motion', log)} /></section>}   {/* v56.86 + v56.122 + v56.132 */}
         {canEdit && <ApsEditors key={appId} appId={appId} org={org} commitOrg={commitOrg} say={say} />}
       </div>
     </div>

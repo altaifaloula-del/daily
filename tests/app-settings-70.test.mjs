@@ -17,7 +17,7 @@ before(async () => {
   const tag = process.pid + '-' + Math.random().toString(36).slice(2, 8);
   const entry = path.join(cache, 'Aps-' + tag + '.jsx'), out = path.join(cache, 'aps-' + tag + '.mjs');
   fs.writeFileSync(entry, "export * from '../../settings-registry.js';\nimport '../../mods/admin/AppSettings.jsx';\n"
-    + "export { emptyOrg, ROLES, budVOn, ppOn } from '../../App.jsx';\n");
+    + "export { emptyOrg, ROLES, budVOn, chqOn, ppOn } from '../../App.jsx';\n");
   await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'error',
     loader: { '.js': 'jsx' }, define: { 'import.meta.env': '{}' }, jsx: 'automatic',
     external: ['react', 'react-dom', 'react-dom/*', 'lucide-react', 'recharts', 'firebase/*'] });
@@ -79,7 +79,7 @@ test('الدفعة الأولى: ثلاثة تطبيقات، كل بند صال�
   const keys = (a) => E.appSettingsOf(a).map(x => x.key);
   assert.deepEqual(keys('pos'), ['posCfg', 'posGl', 'posRecords']);
   assert.deepEqual(keys('closing'), ['closeAlerts', 'closingRecords']);
-  assert.deepEqual(keys('acct'), ['taxCfg', 'ccAlloc', 'periodLock', 'openingBalances', 'budgetV', 'prepaid', 'ecl', 'impair', 'cvAppr', 'dsRoute', 'finStrict', 'ledger', 'finRecords', 'depBranch', 'jeMemo']);   // v56.98: بطاقة org.jeMemo
+  assert.deepEqual(keys('acct'), ['taxCfg', 'ccAlloc', 'periodLock', 'openingBalances', 'budgetV', 'chequeV', 'stmtLink', 'subledgerChk', 'apAgeDue', 'autoRev', 'payVoid', 'cvCopy', 'payRun', 'stmtRulesV', 'bankRecV2', 'vatLockV2', 'taxPlus', 'loyV2', 'faRev', 'faCat', 'faTrade', 'zakatJe', 'priorFix', 'reserveV', 'fsNotesV', 'apAdvV', 'apApprV', 'invNrv', 'ticketsV', 'arAdvV', 'leasePp', 'relParty', 'budPlus', 'prepaid', 'ecl', 'impair', 'cvAppr', 'dsRoute', 'finStrict', 'ledger', 'finRecords', 'depBranch', 'jeMemo']);   // v56.98: بطاقة org.jeMemo
   for (const a of ['pos', 'closing', 'acct']) for (const it of E.appSettingsOf(a)) { assert.equal(E.apsItemErr(it), '', a + '/' + it.key); assert.equal(it.editAdminOnly, true); }
   assert.deepEqual(E.apsGroup(E.appSettingsOf('acct')).map(s => s.id), ['general', 'accounts', 'approvals', 'advanced']);
   // البطاقات تعرض المكوّنات القائمة نفسها (لا منطق مكرر)
@@ -94,8 +94,8 @@ test('الدفعة الأولى: ثلاثة تطبيقات، كل بند صال�
 });
 
 test('مفاتيح الموازنات والمدفوع مقدمًا: الكتابة نفسها في budgetV/prepaid كبطاقة صيانة النظام، بوسم التدقيق، ولا كتابة لغير مسؤول النظام', async () => {
-  for (const key of ['budgetV', 'prepaid']) {
-    const it = E.appSettingsOf('acct').find(x => x.key === key); const rd = key === 'budgetV' ? E.budVOn : E.ppOn;
+  for (const key of ['budgetV', 'prepaid', 'chequeV']) {
+    const it = E.appSettingsOf('acct').find(x => x.key === key); const rd = key === 'budgetV' ? E.budVOn : key === 'chequeV' ? E.chqOn : E.ppOn;
     assert.equal(it.type, 'toggle'); assert.equal(it.def, false);
     assert.equal(it.get({}), false, 'غياب المفتاح = الافتراضي القائم (مطفأ)'); assert.equal(it.get({ [key]: { on: true } }), rd({ [key]: { on: true } }));
     const calls = []; const says = [];

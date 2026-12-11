@@ -33,9 +33,9 @@ export function HrPolicy({ org, me, commitOrg, say }) {
   const saveGeo = async (b) => {
     const g = geoOf(b);
     if (g.lat === '' || g.lng === '' || !g.radiusMeters) return say('أدخل خط العرض وخط الطول ونصف قطر السماح', 'no');
-    await commitOrg(d => ({
+    if (await commitOrg(d => ({
       ...d, branches: (d.branches || []).map(x => x.id === b.id ? { ...x, geofence: { lat: +g.lat, lng: +g.lng, radiusMeters: +g.radiusMeters, updatedAt: nowISO() } } : x)
-    }), { actionType: 'update', targetType: 'branch', targetId: b.id, branchName: b.name, title: 'ضبط جيوفنس الحضور للفرع', details: b.name + ' — نصف قطر ' + g.radiusMeters + 'م' });
+    }), { actionType: 'update', targetType: 'branch', targetId: b.id, branchName: b.name, title: 'ضبط جيوفنس الحضور للفرع', details: b.name + ' — نصف قطر ' + g.radiusMeters + 'م' }) === false) return;
     say('حُفظ جيوفنس الفرع ✓');
   };
 
@@ -43,34 +43,34 @@ export function HrPolicy({ org, me, commitOrg, say }) {
     const w = pf.scoreWeights || {};
     const sum = (Number(w.attendance) || 0) + (Number(w.quality) || 0) + (Number(w.tasks) || 0) + (Number(w.discipline) || 0);
     if (pf.scoreWeightsEnabled && sum !== 100) return say('مجموع أوزان الدرجة النهائية يجب أن يساوي 100 (المجموع الحالي ' + sum + ')', 'no');
-    await commitOrg(d => ({ ...d, hrPolicies: { ...pf } }),
-      { actionType: 'update', targetType: 'settings', targetId: 'hrPolicies', title: 'حفظ سياسات الدوام العامة', details: pf.workHoursPerDay + ' ساعات/يوم · سماحية تأخير ' + pf.lateToleranceMinutes + 'د' });
+    if (await commitOrg(d => ({ ...d, hrPolicies: { ...pf } }),
+      { actionType: 'update', targetType: 'settings', targetId: 'hrPolicies', title: 'حفظ سياسات الدوام العامة', details: pf.workHoursPerDay + ' ساعات/يوم · سماحية تأخير ' + pf.lateToleranceMinutes + 'د' }) === false) return;
     say('حُفظت السياسات ✓');
   };
 
   const rotateToken = async (b) => {
     if (!window.confirm('توليد رمز حضور جديد لفرع «' + b.name + '»؟ الرمز القديم يتوقف فورًا عن العمل.')) return;
     const secret = uid('qr') + Math.random().toString(36).slice(2, 10);
-    await commitOrg(d => ({
+    if (await commitOrg(d => ({
       ...d, branches: (d.branches || []).map(x => x.id === b.id ? { ...x, qrToken: { secret, rotateMinutes: (x.qrToken && x.qrToken.rotateMinutes) || 3, rotatedAt: nowISO() } } : x)
-    }), { actionType: 'update', targetType: 'branch', targetId: b.id, branchName: b.name, title: 'توليد رمز حضور جديد للفرع', details: b.name });
+    }), { actionType: 'update', targetType: 'branch', targetId: b.id, branchName: b.name, title: 'توليد رمز حضور جديد للفرع', details: b.name }) === false) return;
     say('تولّد رمز جديد للفرع ✓');
   };
   const setRotateMinutes = async (b, mins) => {
-    await commitOrg(d => ({
+    if (await commitOrg(d => ({
       ...d, branches: (d.branches || []).map(x => x.id === b.id ? { ...x, qrToken: { ...(x.qrToken || {}), rotateMinutes: mins } } : x)
-    }), { actionType: 'update', targetType: 'branch', targetId: b.id, branchName: b.name, title: 'ضبط مدة تدوير رمز الحضور', details: b.name + ' — كل ' + mins + ' د' });
+    }), { actionType: 'update', targetType: 'branch', targetId: b.id, branchName: b.name, title: 'ضبط مدة تدوير رمز الحضور', details: b.name + ' — كل ' + mins + ' د' }) === false) return;
   };
 
   const setDeptHead = async (dId, headEmployeeId) => {
-    await commitOrg(d => ({ ...d, departments: (d.departments || []).map(x => x.id === dId ? { ...x, headEmployeeId: headEmployeeId || '' } : x) }),
-      { actionType: 'update', targetType: 'user_account', targetId: dId, title: 'تعيين رئيس قسم', details: (depts.find(x => x.id === dId) || {}).name || '' });
+    if (await commitOrg(d => ({ ...d, departments: (d.departments || []).map(x => x.id === dId ? { ...x, headEmployeeId: headEmployeeId || '' } : x) }),
+      { actionType: 'update', targetType: 'user_account', targetId: dId, title: 'تعيين رئيس قسم', details: (depts.find(x => x.id === dId) || {}).name || '' }) === false) return;
     say('حُفظ ✓');
   };
   const setEmpManager = async (eId, managerId) => {
     if (managerId === eId) return say('لا يمكن أن يكون الموظف مديرًا لنفسه', 'no');
-    await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === eId ? { ...x, managerId: managerId || '' } : x) }),
-      { actionType: 'update', targetType: 'user_account', targetId: eId, title: 'تعيين المدير المباشر لموظف', details: (emps.find(x => x.id === eId) || {}).name || '' });
+    if (await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === eId ? { ...x, managerId: managerId || '' } : x) }),
+      { actionType: 'update', targetType: 'user_account', targetId: eId, title: 'تعيين المدير المباشر لموظف', details: (emps.find(x => x.id === eId) || {}).name || '' }) === false) return;
     say('حُفظ ✓');
   };
 

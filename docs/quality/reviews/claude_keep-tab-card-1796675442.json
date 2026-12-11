@@ -1,0 +1,17 @@
+{
+ "commit": "d8adfb5af593d9b108ff05b5d7b280046ece1688",
+ "by": "design-quality-auditor",
+ "author": "claude-code-main-session",
+ "date": "2026-12-07",
+ "verdict": "PASS",
+ "issues": [
+  "منخفضة — على 390px بالإنجليزية يلتف عنوان البطاقة وتنزل الشارة إلى سطر مستقل؛ مطابق تمامًا للبطاقة المجاورة فلا يلزم تغيير",
+  "منخفضة (موروثة) — المفتاح مربع اختيار role=switch لا مفتاحًا منزلقًا؛ نفس شكل البطاقة المجاورة ولوحة الترس (اتساق)",
+  "للعلم — تحذيرا design-lint (ألوان خارج لوحة الهوية في App.jsx وSystemMaintenance.jsx) سابقان للالتزام وليسا في الأسطر المضافة؛ استنتاج من محتوى التحذير ولم يُقارَن بالفرع الرئيسي",
+  "غير متحقق منه: تحديث الصفحة الفعلي بجلسة Firebase (لا يخص هذا الالتزام الذي هو موضع وصول فقط؛ موثّق في v56.122)",
+  "المدقق لم يفتح بقية اللقطات (حالات dark وen وd1440 الأخرى)، ولم يقرأ capture-report.json كاملًا (نحو 10 من 16)، ولم يتحقق من رقم الإصدار ولا من RELEASE_NOTES"
+ ],
+ "evidence": [
+  "PASS — جولة واحدة على d8adfb5. لقطات Playwright حقيقية في PROJECT_AUDIT/V56/design/keep-tab-card-123/shots/ (16 للبطاقة + 16 نظيرتها beside-*)؛ فتح المدقق 7 لقطات (on-m390-ar-light وbeside، off-d1440-en-dark وbeside، on-d1440-ar-dark، off-m390-en-light وbeside)؛ تحقق من الكود: .aps-sw 44px وfocus-visible وتعطيل، ومعرّفا keeptab-set-t وkeeptab-set-t-c؛ design-lint نجح؛ tab-keep-122 7/7. نجاح البناء لم يدخل في الحكم."
+ ]
+}

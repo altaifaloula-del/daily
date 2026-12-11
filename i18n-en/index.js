@@ -67,6 +67,20 @@ import * as P62 from './b58-sup-balance.js';   // v56.95 بطاقة رصيد ا�
 parts.push(P62);   // v56.95 بطاقة رصيد المورد
 import * as P63 from './b59-je-memo.js';   // v56.98 البيان ومركز التكلفة لكل سطر (المرحلة 1)
 parts.push(P63);   // v56.98 البيان ومركز التكلفة لكل سطر (المرحلة 1)
+import * as P65 from './b61-audit-b1.js';   // إصلاحات فحص النواة المحاسبية (الدفعة الأولى)
+parts.push(P65);
+import * as P66 from './b62-delivery-codes.js';   // v56.121 أكواد ذمم تطبيقات التوصيل الثابتة
+parts.push(P66);
+import * as P67 from './b63-keep-tab.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة
+parts.push(P67);
+import * as P68 from './b64-maint-layout.js';   // v56.124 ترتيب «صيانة النظام»
+parts.push(P68);
+import * as P69 from './b65-swipe.js';   // v56.125 السحب للتفعيل/الإلغاء
+parts.push(P69);
+import * as P70 from './b66-ui-motion.js';   // v56.132 حركات الواجهة (كان v56.125)
+parts.push(P70);
+import * as P71 from './b67-qr-task.js';   // الربط بين الأنظمة: شكوى ← مهمة، ومؤشرات الأداء من البيانات
+parts.push(P71);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

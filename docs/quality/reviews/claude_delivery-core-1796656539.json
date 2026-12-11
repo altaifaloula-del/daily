@@ -1,0 +1,18 @@
+{
+ "commit": "51c044fbf0c5ed53e363ee679f41f4e4a3b0a3f0",
+ "by": "design-quality-auditor",
+ "author": "claude-code-main-session",
+ "date": "2026-12-07",
+ "verdict": "PASS",
+ "issues": [
+  "مغلقة — تأكيد قبل «تثبيت أكواد الذمم» (قرار المالك): window.confirm(TX(...)) بنمط Admin.jsx:117 وClaudeLink.jsx:21؛ القبول يثبّت 1301..1311، والرفض لا يترك أثرًا",
+  "مغلقة — الشرح وسطر «ثابتة» span بلون var(--dim) بدل .note (صنف بطاقات جرد النقد)",
+  "مغلقة — وعد «يمنع انتقال الأرصدة» مثبت محاسبيًا: tests/delivery-codes.test.mjs على buildAccounting الحقيقي (5/5)",
+  "مغلقة — capture-report.json يلتقط الأكواد والحالتين بالعربية والإنجليزية",
+  "منخفضة — للعلم: نافذة window.confirm نافذة المتصفح فلا تتبع هوية المنصة (نمط قائم)؛ تحقق بنصها المسجّل لا بصريًا",
+  "منخفضة — قائمة قبل التعديل لم تُمس: «التطبيقات المفعّلة» وشرح الإضافة بالعربية في الإنجليزية، وزر «حذف» خارج الشاشة على 390"
+ ],
+ "evidence": [
+  "PASS — 3 جولات مراجعة (a103595 CONDITIONAL، 76f115a CONDITIONAL، 51c044f PASS). لقطات Playwright حقيقية في PROJECT_AUDIT/V56/design/delivery-codes-121/shots/ (32: before × ar/en × جوال/حاسوب × فاتح/داكن، وafter بحالات legacy/frozen/cancel)، errs=0 وhScroll=false في الكل؛ design-lint نجح (التحذير #D9544D قائم في origin/main)؛ delivery-codes 5/5. نجاح البناء لم يدخل في الحكم."
+ ]
+}

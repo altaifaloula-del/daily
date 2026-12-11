@@ -24,10 +24,10 @@ const DOMAINS = [
   { name: 'المقارنة العالمية', agentLabel: 'مقارنة الأنظمة العالمية', primary: 'market-intelligence', reviewer: 'quality-assurance-director', skill: 'erp-gap-analysis', raci: 32 },
 ];
 
-test('لا وكلاء ولا مهارات جديدة: 50 و43 كما هي', () => {
+test('لا وكلاء ولا مهارات جديدة: 50 و44 كما هي (44 = 43 المجلس + competitive-parity القائمة من main)', () => {
   assert.equal(Object.keys(ID).length, 50);
   assert.equal(fs.readdirSync(path.join(ROOT, '.claude/agents')).filter((f) => f.endsWith('.md')).length, 50);
-  assert.equal(fs.readdirSync(path.join(ROOT, '.claude/skills')).filter((d) => fs.existsSync(path.join(ROOT, '.claude/skills', d, 'SKILL.md'))).length, 43);
+  assert.equal(fs.readdirSync(path.join(ROOT, '.claude/skills')).filter((d) => fs.existsSync(path.join(ROOT, '.claude/skills', d, 'SKILL.md'))).length, 44);
 });
 
 for (const d of DOMAINS) test(`الاختصاص «${d.name}»: أساسي ومراجع مستقل ومهارة وصف RACI`, () => {

@@ -629,7 +629,7 @@ export const cloud = {
         return false;
       }
       if (quotaBlocked(key)) return false;
-      try { await fsWrite(f, key, val); local.set(key, val); return true; }
+      try { await fsWrite(f, key, val); local.set(key, val); cloud.lastWhere = 'firestore'; return true; }
       catch (e) {
         if (isQuota(e)) quotaUntil = Date.now() + 15 * 60000;
         cloud.lastError = { key, op: 'set', code: isQuota(e) ? 'resource-exhausted' : String((e && e.code) || ''), at: Date.now(), ...(isQuota(e) ? { until: quotaUntil } : {}) };   // v27.1: يقرؤه App لتمييز رفض الصلاحيات عن انقطاع الشبكة
@@ -652,10 +652,10 @@ export const cloud = {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ value: val })
         });
-        if (r.ok) { local.set(key, val); return true; }
+        if (r.ok) { local.set(key, val); cloud.lastWhere = 'server'; return true; }
       } catch { useApi = false; }
     }
-    return local.set(key, val);
+    const lok = local.set(key, val); if (lok) cloud.lastWhere = 'local'; return lok;   // v56.132: مكان آخر كتابة ناجحة فعلًا (عرض فقط)
   },
 
   /** استماع لحظي — يعيد دالة إلغاء الاشتراك، أو null إذا لم تكن الطبقة تدعمه */
@@ -689,7 +689,7 @@ export const cloud = {
     if (!f) return (await this.set(key, val)) ? 'ok' : 'fail';
     if (failedReads.has(key)) { cloud.lastError = { key, op: 'set', code: 'read-failed', at: Date.now() }; return 'fail'; }
     if (quotaBlocked(key)) return 'fail';
-    try { await fsWriteIf(f, key, val, loadedStamp.get(key) || null); local.set(key, val); return 'ok'; }
+    try { await fsWriteIf(f, key, val, loadedStamp.get(key) || null); local.set(key, val); cloud.lastWhere = 'firestore'; return 'ok'; }
     catch (e) {
       if (e && e.code === 'conflict') return 'conflict';
       if (isQuota(e)) quotaUntil = Date.now() + 15 * 60000;
@@ -755,7 +755,7 @@ export const cloud = {
   /** v34.3: استبدال مستند تالف بنسخة سليمة يختارها مسؤول النظام (من هذا الجهاز أو نسخة سحابية مكتشفة) */
   async repairWith(key, val) {
     const f = await firestore(); if (!f) return 'no-cloud';
-    try { await fsWrite(f, key, val); local.set(key, val); failedReads.delete(key); readErrs.delete(key); return 'ok'; }
+    try { await fsWrite(f, key, val); local.set(key, val); failedReads.delete(key); readErrs.delete(key); cloud.lastWhere = 'firestore'; return 'ok'; }
     catch (e) { return String((e && e.code) || 'fail'); }
   },
   /** v34.1: إصلاح مستند تالف بالنسخة السليمة المحفوظة على هذا الجهاز (للإدارة فقط وبتأكيد صريح من الواجهة) */
@@ -766,6 +766,7 @@ export const cloud = {
     catch (e) { return String((e && e.code) || 'fail'); }
   },
 
+  lastWhere: '',   // v56.132: أين نجحت آخر كتابة فعلًا: 'firestore' | 'server' | 'local' (لرسالة الحفظ — لا يؤثر في الحفظ)
   lastError: null,   // v27.1: آخر خطأ سحابي {key, op, code, at}
   get mode() { return FB_READY ? 'firestore' : (useApi ? 'server' : 'local'); },
   get live() { return FB_READY; }

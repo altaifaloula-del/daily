@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo } from 'react';
 import { Bell, AlertTriangle, Settings, Check, Clock, Sparkles, ChevronLeft } from 'lucide-react';
-import { DOC_LABEL, complianceItems, Field, Kpi, ROLES, buildAccounting, buildPartners, countedClosing, customerAging, defaultHrPolicies, defaultTrainingPrograms, deficitCfg, deficitPatterns, expiringTraining, hrEmpStats, hrScoreFor, isoD, missingRequiredTraining, money, overdueSignDocs, stockByWh, sum, supplierAging, today } from '../../App.jsx';
+import { DOC_LABEL, complianceItems, Field, Kpi, ROLES, buildAccounting, buildPartners, countedClosing, customerAging, defaultHrPolicies, defaultTrainingPrograms, deficitCfg, deficitPatterns, expiringTraining, hrEmpStats, hrScoreFor, isoD, missingRequiredTraining, money, overdueSignDocs, stockByWh, sum, supplierAging, apDueOn, today } from '../../App.jsx';
 import { budVOn, budActive, budMonthMap } from '../../App.jsx';   // v56.41
 import { whtDueAlert } from '../../App.jsx';   // v56.51 (2-أ)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
@@ -23,7 +23,7 @@ export function AlertsCenter({ org, ops, me, myBranches, scoped, setTab, openAcc
   const push = (sev, cat, title, detail, action) => AL.push({ sev, cat, title, detail, action });
 
   // موردون
-  const aged = sups.map(p => ({ p, ...supplierAging(p, td) }));
+  const aged = sups.map(p => ({ p, ...supplierAging(p, td, apDueOn(org)) }));
   const over90 = r2(sum(aged, r => r.b90)), over60 = r2(sum(aged, r => r.b60));
   const n90 = aged.filter(r => r.b90 > 0.004).length;
   if (over90 > 0.004) push('high', 'suppliers', 'ذمم موردين متأخرة أكثر من 90 يومًا', money(over90) + ' على ' + n90 + ' مورد — أولوية سداد.', { label: 'الأعمار', go: () => goAcct('apage') });
@@ -194,7 +194,7 @@ export function AlertsCenter({ org, ops, me, myBranches, scoped, setTab, openAcc
             <button className="btn pri" onClick={async () => {
               const mx = Number(String(dEdit.max).replace(/[^\d.]/g, '')), rp = parseInt(dEdit.repeat, 10), dy = parseInt(dEdit.days, 10);
               if (!(mx >= 0) || !(rp >= 2 && rp <= 20) || !(dy >= 2 && dy <= 60)) return say && say('الحد ≥ 0، التكرار بين 2 و20، والأيام بين 2 و60', 'no');
-              await commitOrg(d => ({ ...d, alertCfg: { ...(d.alertCfg || {}), deficitMax: mx, deficitRepeat: rp, deficitDays: dy } }), { actionType: 'update', targetType: 'alert_settings', targetId: 'deficit', need: 'edit', title: 'عدّل إعداد تنبيه العجز', details: 'الحد ' + mx + ' · التكرار ' + rp + ' خلال ' + dy + ' أيام' });
+              if (await commitOrg(d => ({ ...d, alertCfg: { ...(d.alertCfg || {}), deficitMax: mx, deficitRepeat: rp, deficitDays: dy } }), { actionType: 'update', targetType: 'alert_settings', targetId: 'deficit', need: 'edit', title: 'عدّل إعداد تنبيه العجز', details: 'الحد ' + mx + ' · التكرار ' + rp + ' خلال ' + dy + ' أيام' }) === false) return;
               setDEdit(null); say && say('حُفظ إعداد تنبيه العجز ✓');
             }}><Check size={14} />حفظ</button>
             <button className="btn gh" onClick={() => setDEdit(null)}>إلغاء</button>
