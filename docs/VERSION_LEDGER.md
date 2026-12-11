@@ -92,3 +92,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.199 | محجوز | muktasab-mr-books | التقارير الإدارية من الدفاتر — MR-01..04 |
 | v56.200 | محجوز | muktasab-co-seller | تعدد المنشآت: بيانات البائع والإيصال ومركز المنشآت — CO-01..04 |
 | v56.201 | محجوز | muktasab-co-seller | تعدد المنشآت — CO-01..04 |
+| v56.202 | محجوز | muktasab-co-seller | تعدد المنشآت — CO-01..04 |
