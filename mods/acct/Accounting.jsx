@@ -55,7 +55,7 @@ import { stmtSuggest, stmtGroups, stmtLearn, stmtBatchCfg, stmtBatchPlan } from 
 import { stmtRulesOn, stmtRuleMatch, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
-import { OdooBar , ctlBarOn, SecPager, recurApply, canEditRec, dtLocal, yearEndNext } from '../../App.jsx';
+import { OdooBar , ctlBarOn, SecPager, recurApply, canEditRec, dtLocal, yearEndNext, yearEndPending, yeLockBlock } from '../../App.jsx';
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة   // v41.0
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
@@ -212,7 +212,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const tbLnOk = (e, l) => { if (!bf) return true; const c = lnCcPL(e, l, tbKd[l.code]); return bf === 'central' ? !c : c === bf; };
   const aggLn = (ents, skip) => { const m = {}; ents.forEach(e => e.lines.forEach(l => { if (!tbLnOk(e, l) || (skip && skip(e, l))) return; const a = m[l.code] || (m[l.code] = { debit: 0, credit: 0 }); a.debit += l.debit; a.credit += l.credit; })); return m; };
   const [tbPre, setTbPre] = useState(false);   // v56.183: ميزان قبل الإقفال — يستبعد قيد إقفال السنة داخل الفترة فقط (عرض لا يغيّر القيود)
-  const tbEntries = LE.filter(e => inPeriod(e, from, to) && (!tbPre || !e.closing) && (!bf || e.lines.some(l => tbLnOk(e, l))));
+  const tbPreOn = tbPre && view === 'tb';   // يسري على شاشة الميزان وطباعتها وتصديرها فقط، لا على اليومية ولا الأقسام الأخرى
+  const jrEntries = LE.filter(e => inPeriod(e, from, to) && (!bf || e.lines.some(l => tbLnOk(e, l))));
+  const tbEntries = tbPreOn ? jrEntries.filter(e => !e.closing) : jrEntries;
   const tbAgg = aggLn(tbEntries);
   const tbD = Math.round(sum(Object.values(tbAgg), x => x.debit) * 100) / 100, tbC = Math.round(sum(Object.values(tbAgg), x => x.credit) * 100) / 100;
   const tbPlFrom = from ? fyStartOfOrg(org, from) : '', tbPlOld = (e, l) => !!tbPlFrom && (e.date || '') < tbPlFrom && (tbKd[l.code] === 'rev' || tbKd[l.code] === 'exp');
@@ -1066,7 +1068,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (plCfg.lockedThrough && m <= plCfg.lockedThrough) return say('المقفل حاليًا يغطي هذا الشهر أصلًا', 'no');
     const tb = trCloseBlock(ops, m, org); if (tb) return say('لا قفل — ' + tb + ' (أعد تقديم الإغلاق أو سجّل الاسترداد من الخزينة)', 'no');
     { const pv = fiPayVoidBlock(ops, m); if (pv) return say('لا قفل — ' + pv, 'no'); }   // v56.79 (مجلس): يسري دائمًا (الملغى لا يوجد إلا بالثبات)   // v56.78 (قرارا المالك): يسري بلا مفتاح
-    const blk = closeLockBlock(org, A, ops, m, plCfg.lockedThrough); if (blk) return say('لا قفل قبل اكتمال قائمة الإقفال — ' + blk, 'no');   // v56.20 (E2 — قرار المالك)
+    const blk = closeLockBlock(org, A, ops, m, plCfg.lockedThrough); if (blk) return say('لا قفل قبل اكتمال قائمة الإقفال — ' + blk, 'no');
+    const yeBlk = yeLockBlock(org, A, m); if (yeBlk) return say('لا قفل — ' + yeBlk, 'no');   // v56.183 YE-AUTO   // v56.20 (E2 — قرار المالك)
     // v56.77 (D3 قرار المالك): القراءة من سجلات المخزون مفعّلة وفي الأشهر المقفلة فروق مقابلة مفتوحة على هدر/جرد معتمد أو تحويل مستلم ⇒ تأكيد صريح يُكتب في سجل التدقيق (لا منع)
     const ow = opsrCloseWarn(org, opsrViewStats(), m);
     if (ow.n || ow.stale) {
@@ -1180,7 +1183,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       <tr><td>ضريبة المدخلات (1501)</td><td class="n">${money(vatRec.tbIn)}</td><td class="n">${money(vsum.inn)}</td><td class="n">${fmtBal(vatRec.dIn)}</td></tr>
       <tr class="tot"><td>الصافي</td><td class="n">${fmtBal(r2x(vatRec.tbOut - vatRec.tbIn))}</td><td class="n">${fmtBal(vatDue)}</td><td class="n">${fmtBal(r2x(vatRec.dOut - vatRec.dIn))}</td></tr></tbody></table>
       ${vatRec.causes.length ? '<div class="box">القيود المسببة للفرق: ' + vatRec.causes.map(c => _xe(c.date + ' · ' + c.title + ' (' + c.why + ')')).join(' — ') + '</div>' : ''}` : '';
-    printA4(org, tbPre ? 'ميزان المراجعة قبل الإقفال' : 'ميزان المراجعة', periodSub + (bf ? ' · ' + (bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || '')) : ' · كل الفروع'),
+    printA4(org, tbPreOn ? 'ميزان المراجعة قبل الإقفال' : 'ميزان المراجعة', periodSub + (bf ? ' · ' + (bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || '')) : ' · كل الفروع'),
       `<table><thead><tr><th>الحساب</th>${from ? '<th>أول المدة</th>' : ''}<th>مدين</th><th>دائن</th><th>${from ? 'آخر المدة' : 'الرصيد'}</th></tr></thead><tbody>${rows}
       ${Math.abs(tbUpl) > 0.004 ? `<tr><td>نتيجة سنوات سابقة غير مقفلة</td><td class="n">${fmtBal(tbUpl)}</td><td></td><td></td><td class="n">${fmtBal(tbUpl)}</td></tr>` : ''}
       <tr class="tot"><td${from ? ' colspan="2"' : ''}>الإجمالي ${_xe(tbBalTxt)}</td><td class="n">${money(tbD)}</td><td class="n">${money(tbC)}</td><td></td></tr></tbody></table>${rec}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
@@ -1666,12 +1669,22 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const cd = (yeD.closeDate || '').slice(0, 10);
     if (yeD.enabled && !cd) return say('اختر تاريخ إقفال السنة', 'no');
     if (yeD.enabled && cd > today()) return say('تاريخ الإقفال في المستقبل — اختر تاريخًا منتهيًا', 'no');
-    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd, yeD.enabled && yeD.auto) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
+    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd, yeD.enabled && yeD.auto, yearEndPending(d, A)) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
       actionType: 'update', targetType: 'year_end', targetId: 'yearend',
       need: 'edit', title: yeD.enabled ? 'فعّل إقفال السنة المالية' : 'أوقف إقفال السنة المالية',
       details: yeD.enabled ? ('حتى ' + cd + (yeD.auto ? ' · تلقائي للسنوات التالية' : '')) : 'موقوف'
     }) === false) return;
     say(yeD.enabled ? 'فُعّل الإقفال — تولّد قيد إقفال السنة وحُوّل الصافي إلى الأرباح المبقاة ✓' : 'أُوقف إقفال السنة');
+  };
+
+  // v56.183 (YE-AUTO): اعتماد إقفال سنة أُقفلت تلقائيًا — يحفظها في السجل فتصير دائمة، ويُسجَّل في سجل الإجراءات
+  const approveYearEnd = async (cd) => {
+    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, true, cd, true, yearEndPending(d, A)) }), {
+      actionType: 'approve', targetType: 'year_end', targetId: 'yearend-' + cd,
+      need: 'edit', title: 'اعتمد إقفال السنة المالية', details: 'حتى ' + cd
+    }) === false) return;
+    setYeD(s => ({ ...s, closeDate: cd }));
+    say('اعتُمد إقفال السنة حتى ' + cd + ' ✓');
   };
 
   // v10.5 — حفظ الموازنة التقديرية (مبالغ شهرية لكل حساب إيراد/مصروف)
@@ -1734,7 +1747,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     // v56.98 (§11.3): والمفتاح مشغّل — البيان «العنوان — البيان»، وبعد «اسم الحساب» «بيان السطر» و«مركز التكلفة»؛ والمفتاح مطفأ: 8 أعمدة كما هي
     const ex = JM.on;
     const rows = [['رقم القيد', 'التاريخ', 'البيان', 'المصدر', 'رمز الحساب', 'اسم الحساب', ...(ex ? ['بيان السطر', 'مركز التكلفة'] : []), 'مدين', 'دائن']];
-    tbEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || ''))
+    jrEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || ''))
       .forEach(e => e.lines.forEach(l => rows.push([e.no, e.date, dsc(e), e.src, l.code, l.name, ...(ex ? [l.memo || '', brNm(lnCc(e, l))] : []), l.debit || '', l.credit || ''])));
     rows.push(['', '', '', '', '', 'الإجمالي', ...(ex ? ['', ''] : []), Math.round(tbD * 100) / 100, Math.round(tbC * 100) / 100]);
     return rows;
@@ -1782,7 +1795,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     } catch (e) { say('تعذّر توليد ملف Excel — جرّب تصدير CSV', 'no'); }
   };
   const exportJournal = () => dlFile('يومية_' + expTag + '.csv', toCsv(journalRows()));
-  const exportTB = () => dlFile('ميزان_المراجعة_' + expTag + '.csv', toCsv(tbRows()));
+  const exportTB = () => dlFile((tbPreOn ? 'ميزان_المراجعة_قبل_الإقفال_' : 'ميزان_المراجعة_') + expTag + '.csv', toCsv(tbRows()));
   const exportFS = () => dlFile('القوائم_المالية_' + expTag + '.csv', toCsv(fsRows()));
   // v15.4: تصدير كل تقرير في ملف Excel (.xlsx) مستقل — بدل الملف المجمّع
   const xlOne = (base, rows) => { try { dlBlob(base + '_' + expTag + '.xlsx', makeXlsx([{ name: base.replace(/_/g, ' ').slice(0, 28), rows }])); } catch (e) { say('تعذّر توليد Excel', 'no'); } };
@@ -1794,8 +1807,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const xlJournal = () => xlRpt('دفتر_اليومية', { id: 'journal', title: 'دفتر اليومية', sub: rptPer, meta: rptMeta, filters: bfLabel ? [['الفرع', bfLabel]] : [],
     columns: [{ key: 'no', label: 'رقم القيد', w: 10 }, { key: 'date', label: 'التاريخ', type: 'date' }, { key: 'title', label: 'البيان', w: 34 }, { key: 'src', label: 'المصدر', w: 16 }, { key: 'code', label: 'رمز الحساب', w: 10 }, { key: 'name', label: 'اسم الحساب', w: 26 },
       ...(JM.on ? [{ key: 'lmemo', label: 'بيان السطر', w: 28 }, { key: 'cc', label: 'مركز التكلفة', w: 16 }] : []), { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }],
-    rows: tbEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || '')).flatMap(e => e.lines.map(l => ({ no: e.no, date: e.date, title: dsc(e), src: e.src, code: l.code, name: l.name, ...(JM.on ? { lmemo: l.memo || '', cc: brNm(lnCc(e, l)) } : {}), debit: l.debit || null, credit: l.credit || null }))) });
-  const xlTB = () => xlRpt(tbPre ? 'ميزان_المراجعة_قبل_الإقفال' : 'ميزان_المراجعة', { id: 'tb', title: tbPre ? 'ميزان المراجعة قبل الإقفال' : 'ميزان المراجعة', sub: rptPer, meta: rptMeta, filters: bfLabel ? [['الفرع', bfLabel]] : [],
+    rows: jrEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || '')).flatMap(e => e.lines.map(l => ({ no: e.no, date: e.date, title: dsc(e), src: e.src, code: l.code, name: l.name, ...(JM.on ? { lmemo: l.memo || '', cc: brNm(lnCc(e, l)) } : {}), debit: l.debit || null, credit: l.credit || null }))) });
+  const xlTB = () => xlRpt(tbPreOn ? 'ميزان_المراجعة_قبل_الإقفال' : 'ميزان_المراجعة', { id: 'tb', title: tbPreOn ? 'ميزان المراجعة قبل الإقفال' : 'ميزان المراجعة', sub: rptPer, meta: rptMeta, filters: bfLabel ? [['الفرع', bfLabel]] : [],
     columns: [{ key: 'code', label: 'رمز الحساب', w: 10 }, { key: 'name', label: 'اسم الحساب', w: 32 }, { key: 'kind', label: 'النوع', w: 12 }, { key: 'open', label: 'رصيد أول المدة', type: 'money' }, { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }, { key: 'close', label: 'رصيد آخر المدة', type: 'money' }],
     rows: A.accounts.filter(tbShow).map(a => { const x = tbMov(a); return { code: a.code, name: a.name, kind: kindAr[a.kind] || a.kind, open: Math.round(tbOpen(a) * 100) / 100, debit: Math.round(x.debit * 100) / 100, credit: Math.round(x.credit * 100) / 100, close: tbClose(a) }; }),
     notes: [Math.abs(tbD - tbC) < 0.01 ? 'المدين = الدائن — متوازن' : 'تنبيه: ' + tbBalTxt.replace(/^— /, '')] });
@@ -3302,6 +3315,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 </label>
               </div>
               {yeLocked && <div className="note" style={{ marginBottom: 10, borderColor: 'rgba(224,164,88,.4)' }}>⚠️ شهر {cd.slice(0, 7)} مقفل — افتح الإقفال أولًا لتعديل إقفال السنة.</div>}
+              {yearEndPending(org, A).map(pd => <div key={pd} className="note row" style={{ marginBottom: 10, gap: 10, justifyContent: 'space-between', flexWrap: 'wrap', borderColor: 'rgba(200,162,74,.45)' }}>
+                <span>أُقفلت السنة المنتهية في <b className="num">{pd}</b> تلقائيًا (مؤقتًا) لأن السنة التالية بدأت. يتعدل القيد مع أي تسوية، ولا يُقفل شهرها قبل الاعتماد.</span>
+                {canEdit && <button className="btn sm pri" onClick={() => approveYearEnd(pd)}><Check size={13} />اعتماد إقفال {pd.slice(0, 4)}</button>}
+              </div>)}
               <div className="card" style={{ background: 'rgba(200,162,74,.05)' }}>
                 <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}><span style={{ color: 'var(--dim)' }}>إجمالي الإيرادات حتى {cd || '—'}</span><b className="num" style={{ color: 'var(--mint)' }}>{money(totRev)}</b></div>
                 <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}><span style={{ color: 'var(--dim)' }}>إجمالي المصروفات حتى {cd || '—'}</span><b className="num" style={{ color: 'var(--rose)' }}>{money(totExp)}</b></div>
