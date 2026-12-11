@@ -9,6 +9,7 @@ import { finImmutOn, fiHeld, fiCanVoid, fiVoidApply, fiAskReason, FI_REASON_MSG,
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة   // v40.9
 import { gosiNewSched, gosiNewAuto } from '../../App.jsx';   // v47.2
+import { gosiSysAssumed, loanRemaining, isLoanInst } from '../../App.jsx';   // v56.184: نظام التأمينات لكل موظف والقرض بأقساط
 import { payNatGaps, payNatBlock, payNatBlockMsg, payNatBlockOn } from '../../ibm-core.js';   // v56.85 IBM B0: الجنسية غير المحدّدة (تنبيه + منع بمفتاح مطفأ افتراضيًا)
 import { lvState, eosLeaveDaysAt, eosProvOffBlock, eosAgreeState, eosAgreeCanApprove } from '../../App.jsx';   // v56.81 ملاحظات المجلس
 import { eosSettle, eosLegacySettle, eosAccrualCompare, eosTrueUpPlan, eosCtx, eosbCfg, eosbYmdTxt, EOSB_REASONS, EOSB_WAGE_PARTS, EOSB_METHODS } from '../../App.jsx';   // v56.81 محرك نهاية الخدمة
@@ -128,11 +129,12 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     const topUp = r2(cumEnd - (EOS.bal[emp.id] || 0));
     const recs = [];
     if (Math.abs(topUp) > 0.004) recs.push({ id: uid('eos'), kind: 'eos_accrual', month: calc.endDate.slice(0, 7) + '~' + emp.id, date: calc.endDate, lines: [{ empId: emp.id, name: emp.name, branchId: emp.branchId || '', cum: cumEnd, amt: topUp }], total: topUp, final: true, ...(eosCfgV.prov81 ? { eng: 'v81' } : {}), by: me.name, at: nowISO() });
-    recs.push({ id: uid('eos'), kind: 'eos_pay', empId: emp.id, name: emp.name, branchId: emp.branchId || '', date: D, endDate: calc.endDate, reason: calc.reason, years: r2(calc.years), entitled: calc.entitled, leavePay: calc.leavePay, fund: f.fund || '1201',
+    const loanDed = Math.min(loanRemaining(ops.advances || [], emp.id, calc.endDate.slice(0, 7)), r2(calc.entitled + calc.leavePay));   // v56.184 (قرار المالك): باقي القرض من المخالصة
+    recs.push({ id: uid('eos'), kind: 'eos_pay', empId: emp.id, name: emp.name, branchId: emp.branchId || '', date: D, endDate: calc.endDate, reason: calc.reason, years: r2(calc.years), entitled: calc.entitled, leavePay: calc.leavePay, fund: f.fund || '1201', ...(loanDed > 0.004 ? { loanDed } : {}),
       ...(lvState(ops).open ? { lvProv: true, lvUse: r2(lvState(ops).bal[emp.id] || 0) } : {}),   // v56.81: بدل الإجازة من مخصص الإجازات 2204 والفرق 5204
       eosb: { ver: calc.c.ver, rule: calc.c.rule.id, method: calc.c.method, art: calc.c.reason.art, days: calc.c.service.days, excl: calc.c.service.excludedDays, wage: calc.c.wage, full: calc.c.full, frac: Math.round(calc.c.frac * 1e6) / 1e6, ...(calc.c.eventDate ? { ev: calc.c.eventDate } : {}), ...(calc.c.agreed ? { agreed: calc.c.agreed, computed: calc.c.computed } : {}) }, by: me.name, at: nowISO() });
     const lockedR = recs.find(r => periodLocked(org, r.date)); if (lockedR) return say(LOCK_MSG(lockedR.date), 'no');
-    if (!window.confirm('صرف مخالصة ' + emp.name + ' بـ ' + money(calc.total) + ' وإيقاف الموظف بتاريخ ' + calc.endDate + '؟')) return;
+    if (!window.confirm('صرف مخالصة ' + emp.name + ' بـ ' + money(calc.total) + (loanDed > 0.004 ? '\nيُخصم منها باقي القرض ' + money(loanDed) + ' — الصافي المصروف ' + money(r2(calc.total - loanDed)) : '') + ' وإيقاف الموظف بتاريخ ' + calc.endDate + '؟')) return;
     const ok1 = await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === emp.id ? { ...x, isActive: false, endDate: calc.endDate } : x) }), { actionType: 'update', targetType: 'user_account', targetId: emp.id, title: 'إنهاء خدمة موظف', details: emp.name + ' · ' + calc.endDate });
     if (!ok1) return;
     const ok = await commit(d => ({ ...d, ledgerEntries: [...recs, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-pay-' + emp.id, need: 'post', title: 'صرف مخالصة نهاية الخدمة', details: emp.name + ' · ' + money(calc.total) + (eosAgreeState(ops, emp.id, calc.c, org).appr ? ' · اعتماد ثانٍ: ' + eosAgreeState(ops, emp.id, calc.c, org).appr.byName : '') + (calc.c.agreed ? ' · مبلغ متفق عليه ' + money(calc.c.agreed.amt) + ' بدل المحسوب ' + money(calc.c.computed) + ' (مرجع: ' + calc.c.agreed.ref + ')' : '') });
@@ -245,6 +247,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
     if (accrualPosted) return say('استحقاق هذا الشهر مُرحّل مسبقاً', 'no');
     { const nb = payNatBlock(org, rows, gosiOn); if (nb.length) return say(payNatBlockMsg(nb), 'no'); }   // v56.85 (قرار المالك): منع الترحيل بلا جنسية — بمفتاح مطفأ افتراضيًا
+    { const ng = rows.filter(r => r.net < -0.004); if (ng.length) return say('لا يُرحَّل: صافي راتب سالب لـ ' + ng.length + ' موظف (' + ng.slice(0, 3).map(r => r.e.name + ' ' + money(r.net)).join('، ') + ') — قسّط السلفة أو خفّض الخصم حتى لا يتجاوز المستحق', 'no'); }   // v56.184
     const entries = rows.filter(r => r.gross > 0).map(r => ({
       id: uid('le'), partnerKey: 'emp:' + r.e.id, date: month + '-28', month, kind: 'salary_accrual',
       desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross,
@@ -261,6 +264,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
     if (!accrualPosted) return say('رحّل استحقاق الشهر أولاً', 'no');
     if (payoutPosted) return say('صرف هذا الشهر مسجّل مسبقاً', 'no');
+    { const ng = rows.filter(r => r.net < -0.004); if (ng.length) return say('لا يُرحَّل: صافي راتب سالب لـ ' + ng.length + ' موظف (' + ng.slice(0, 3).map(r => r.e.name + ' ' + money(r.net)).join('، ') + ') — قسّط السلفة أو خفّض الخصم حتى لا يتجاوز المستحق', 'no'); }   // v56.184
     if (sodOn(org, 'payroll') && (ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === month && x.postedBy && x.postedBy === me.name))
       return say('فصل المهام مفعّل: رحّلت استحقاق هذا الشهر بنفسك — يسجّل الصرف مستخدم آخر', 'no');   // v56.130
     // v56.79 (مجلس): إعادة الصرف بعد إلغاء الشهر بتاريخ الصرف الأصلي ما دام مفتوحًا، وإلا تاريخ مفتوح يختاره المستخدم مع السبب
@@ -357,6 +361,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   return (
     <div className="grid" style={{ gap: 14 }}>
       <PayNatWarn rows={rows} org={org} gosiOn={gosiOn} month={month} />
+      <PayGosiSysWarn rows={rows} org={org} gosiOn={gosiOn} />
       {tkOn(org) && <TicketsCard org={org} ops={ops} me={me} commit={commit} say={say} />}   {/* v56.175 (PY-01) */}
       {salReqs.length > 0 && ROLES[me.role]?.admin && <div className="card" data-sal-reqs style={{ borderColor: 'var(--amber)' }}>
         <div className="card-t" style={{ marginBottom: 8 }}><ShieldCheck size={15} color="var(--brass)" />تعديلات رواتب بانتظار الاعتماد ({salReqs.length})</div>
@@ -751,6 +756,18 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
 
 /** v56.85 (IBM B0 — قرار المالك 2026-11-30): تنبيه بأسماء موظفي كشف الشهر بلا جنسية محدّدة (عرض فقط، يظهر دائمًا عند وجودهم).
  *  الجنسية غير المحدّدة تُعامَل اليوم في التأمينات بنِسَب السعودي وبلا سقف (gosiRatesFor) — لا تغيير في الحساب هنا. */
+/** v56.184: سعوديون عُيّنوا من 3-7-2024 بلا نظام تأمينات محدّد — يُحسبون «جددًا» بتاريخ التعيين وقد يكون لهم اشتراك سابق (قديم).
+ *  عرض فقط (قرار المالك: يبقى الحكم بتاريخ التعيين مع تنبيه حتى يُضبط الحقل من بطاقة الموظف). */
+export function PayGosiSysWarn({ rows, org, gosiOn }) {
+  if (!gosiOn) return null;
+  const G = rows.filter(r => gosiSysAssumed(r.e, org.gosiCfg)); if (!G.length) return null;
+  return (<div className="note" role="status" data-gosisys-warn style={{ borderColor: 'var(--amber)', lineHeight: 1.9 }}>
+    <div className="row" style={{ gap: 6, alignItems: 'flex-start', flexWrap: 'nowrap', fontWeight: 700 }}><AlertTriangle size={15} color="var(--amber)" style={{ flexShrink: 0, marginTop: 5 }} /><span>{'نظام التأمينات غير محدّد لـ ' + G.length + ' موظف سعودي — يُحسبون «مشتركين جددًا» بتاريخ التعيين'}</span></div>
+    <div style={{ fontSize: 12 }}>المشترك الجديد من لم يكن له اشتراك قبل 3-7-2024. إن كان للموظف اشتراك سابق عند جهة أخرى فهو «قديم» ونسبته أقل. حدّد النظام من «الموظفون ← تعديل» حسب منصة التأمينات.</div>
+    <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>{G.slice(0, 12).map(r => <span key={r.e.id} className="badge b-amber">{r.e.name}</span>)}{G.length > 12 && <span className="badge">+{G.length - 12}</span>}</div>
+  </div>);
+}
+
 export function PayNatWarn({ rows, org, gosiOn, month }) {
   const G = payNatGaps(rows, { gosiOn }); if (!G.length) return null; const on = payNatBlockOn(org);
   return (<div className="note" role="status" data-paynat-warn style={{ borderColor: 'var(--amber)', lineHeight: 1.9 }}>

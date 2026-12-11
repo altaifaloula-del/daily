@@ -2028,7 +2028,7 @@ const LEAVE_TYPES = {
   death: { ar: 'وفاة قريب', paid: true, max: 5 },
   birth: { ar: 'مولود', paid: true, max: 3 },
   hajj: { ar: 'حج', paid: true, max: 15, once: true, minYears: 2 },
-  maternity: { ar: 'وضع (أمومة)', paid: true, max: 70 },
+  maternity: { ar: 'وضع (أمومة)', paid: true, max: 84 },   // v56.184: 12 أسبوعًا — نظام العمل المعدّل النافذ من 19-2-2025 (كانت 70 يومًا)
   exam: { ar: 'امتحان', paid: false }
 };
 const lvDays = (from, to) => { const a = Date.parse(from + 'T12:00:00'), b = Date.parse(to + 'T12:00:00'); return (isNaN(a) || isNaN(b) || b < a) ? 0 : Math.round((b - a) / 86400000) + 1; };
@@ -2440,6 +2440,7 @@ function buildPartners(org, ops) {
       txns.push({ date: (a.date || '').slice(0, 10), desc: (isDraw ? 'سلفة/سحب على الراتب' : 'خصم/جزاء') + (a.reason ? ' — ' + a.reason : ''), ref: a.month || '', src: 'adv', debit: a.amount || 0, credit: 0 });
       linked = true;
     });
+    (ops.ledgerEntries || []).filter(x => x.kind === 'eos_pay' && x.empId === em.id && Number(x.loanDed) > 0.004 && !fiVoided(x)).forEach(x => txns.push({ date: String(x.date || '').slice(0, 10), desc: 'خصم باقي القرض من مخالصة نهاية الخدمة', ref: x.endDate || '', src: 'eos', debit: 0, credit: Math.round(Number(x.loanDed) * 100) / 100 }));   // v56.184
     const ce = closeFor(key); txns.push(...ce); if (ce.length) linked = true;
     const pe = payFor(key); txns.push(...pe); if (pe.length) linked = true;
     txns.push(...ledFor(key)); { const cv = cvFor(key); txns.push(...cv); if (cv.length) linked = true; }
@@ -3048,13 +3049,43 @@ function gosiRatesFor(e, gcfg, ym) {
   const pick = (k) => Number(gcfg[k] != null ? gcfg[k] : GOSI_DEF[k]) || 0;
   if (e.nationality === 'nonSaudi') return { emp: pick('nonSaudiEmp'), er: pick('nonSaudiEr'), base: Math.min(base0, cap), cat: 'غير سعودي' };
   if (e.nationality === 'saudi') {
-    const isNew = (e.hireDate || '') >= (gcfg.newFrom || GOSI_DEF.newFrom);
+    // v56.184: نظام التأمينات المسجّل على بطاقة الموظف (قديم/جديد من منصة التأمينات) يتقدّم؛ دونه يبقى الحكم بتاريخ التعيين كما كان (gosiSysAssumed للتنبيه)
+    const isNew = e.gosiSystem === 'new' ? true : e.gosiSystem === 'old' ? false : (e.hireDate || '') >= (gcfg.newFrom || GOSI_DEF.newFrom);
     if (isNew && gosiNewAuto(gcfg)) { const s = gosiNewSched(ym); return { emp: s.emp, er: s.er, base: Math.min(base0, cap), cat: 'سعودي (جديد)' }; }
     return isNew
       ? { emp: pick('saudiNewEmp'), er: pick('saudiNewEr'), base: Math.min(base0, cap), cat: 'سعودي (جديد)' }
       : { emp: pick('saudiOldEmp'), er: pick('saudiOldEr'), base: Math.min(base0, cap), cat: 'سعودي (قديم)' };
   }
   return { emp: Number(gcfg.empRate != null ? gcfg.empRate : GOSI_DEF.saudiOldEmp) || 0, er: Number(gcfg.erRate != null ? gcfg.erRate : GOSI_DEF.saudiOldEr) || 0, base: base0, cat: 'عام' };
+}
+
+/** v56.184: سعودي مشمول بالتأمينات عُيّن من تاريخ النظام الجديد ولم يُحدَّد نظامه في التأمينات — يُفترض «جديد» بتاريخ التعيين وقد يكون له اشتراك سابق (قديم) */
+const gosiSysAssumed = (e, gcfg) => !!e && e.nationality === 'saudi' && !!e.gosiSubject && e.isActive !== false && e.gosiSystem !== 'old' && e.gosiSystem !== 'new'
+  && (e.hireDate || '') >= ((gcfg || {}).newFrom || GOSI_DEF.newFrom);
+
+/* ===== v56.184 (PAY-LOAN) — القرض بأقساط (قرار المالك 2026-12-11) =====
+   السلفة (type 'advance') بحقل inst > 0 وأقل من مبلغها تُستقطع أقساطًا شهرية متساوية من شهرها (month) حتى تُستوفى، والقسط الأخير هو الباقي.
+   بلا inst يبقى السلوك القديم حرفيًا (تُستقطع كاملة في شهرها). حد المادة 92 (10% من الأجر دون موافقة خطية) يُفحص عند الإدخال.
+   loanRemaining: الباقي بعد أقساط الأشهر حتى month (شاملًا) — يُخصم من مخالصة نهاية الخدمة عند ترك العمل (قرار المالك). */
+const ymIdx = (ym) => { const m = /^(\d{4})-(\d{2})/.exec(String(ym || '')); return m ? Number(m[1]) * 12 + Number(m[2]) - 1 : null; };
+const isLoanInst = (a) => !!a && a.type === 'advance' && Number(a.inst) > 0 && Number(a.inst) < (Number(a.amount) || 0) - 0.004;
+function advDrawOf(a, month) {
+  if (!a || !['advance', 'salary_draw'].includes(a.type) || fiVoided(a)) return 0;
+  const amt = Math.round((Number(a.amount) || 0) * 100) / 100;
+  if (!isLoanInst(a)) return a.month === month ? amt : 0;
+  const k0 = ymIdx(a.month), k1 = ymIdx(month); if (k0 == null || k1 == null || k1 < k0) return 0;
+  if (a.loanClosed && String(month) > String(a.loanClosed)) return 0;   // سُوّي الباقي بالمخالصة
+  const inst = Math.round(Number(a.inst) * 100) / 100, rem = Math.round((amt - inst * (k1 - k0)) * 100) / 100;
+  return rem <= 0.004 ? 0 : Math.min(inst, rem);
+}
+function loanRemaining(advances, empId, month) {
+  let t = 0;
+  (advances || []).filter(a => a.employeeId === empId && isLoanInst(a) && !fiVoided(a) && !a.loanClosed).forEach(a => {
+    const k0 = ymIdx(a.month), k1 = ymIdx(month); if (k0 == null || k1 == null) return;
+    const n = Math.max(0, k1 - k0 + 1), paid = Math.min(Number(a.amount) || 0, Math.round(Number(a.inst) * 100) / 100 * n);
+    t += (Number(a.amount) || 0) - paid;
+  });
+  return Math.round(Math.max(0, t) * 100) / 100;
 }
 
 /* ===== v56.18 — MUKTASAB POS المرحلة 6a: أثر فواتير نقطة البيع في قيد إيراد الوردية (قرارات المالك — DECISION_LOG 74–75) =====
@@ -4060,7 +4091,10 @@ function buildAccounting(org, ops) {
     if (x.lvProv) { const use = Math.round((Number(x.lvUse) || 0) * 100) / 100, df = Math.round((lv - use) * 100) / 100;
       if (use > 0) lines.push(L('2204', use, 0)); if (df > 0.004) lines.push(L('5204', df, 0)); if (df < -0.004) lines.push(L('5204', 0, -df)); }
     else if (lv > 0) lines.push(L('5201', lv, 0));
-    if (paid + lv > 0) lines.push(L(fund, 0, Math.round((paid + lv) * 100) / 100));
+    // v56.184 (قرار المالك): باقي القرض بأقساط يُخصم من المخالصة — دائن 1401 بقدره وينقص المصروف نقدًا
+    const ld = Math.min(Math.round((Number(x.loanDed) || 0) * 100) / 100, Math.round((paid + lv) * 100) / 100);
+    if (ld > 0.004) lines.push(L('1401', 0, ld));
+    if (paid + lv - ld > 0.004) lines.push(L(fund, 0, Math.round((paid + lv - ld) * 100) / 100));
     if (lines.length >= 2) push({ id: 'eos-pay:' + x.id, date: x.date, ...(x.branchId ? { branchId: x.branchId } : {}), title: 'صرف مخالصة نهاية الخدمة — ' + (x.name || '') + (rel > paid + 0.004 ? ' (رد الفائض من المخصص)' : ''), src: 'نهاية الخدمة', ref: 'eos-pay', lines });
   });
   const salMonths = [...new Set(led.filter(x => x.kind === 'salary_accrual' || x.kind === 'salary_payout').map(x => x.month))].sort();
@@ -4092,8 +4126,8 @@ function buildAccounting(org, ops) {
       });
       const diff = Math.round((acc - pay) * 100) / 100;   // = السلف + الخصومات + حصة الموظف من التأمينات
       if (diff > 0.004) {
-        const ads = (ops.advances || []).filter(a => a.month === m);
-        const draws = sum(ads.filter(a => ['advance', 'salary_draw'].includes(a.type)), a => a.amount);
+        const paidEmp = new Set(payoutEntries.map(x => String(x.partnerKey || '').replace(/^emp:/, '')));   // v56.184: قسط القرض لمن صُرف له راتب الشهر فقط (المنتهية خدمته يُسوّى باقيه بالمخالصة)
+        const draws = sum((ops.advances || []).filter(a => ['advance', 'salary_draw'].includes(a.type) && (!isLoanInst(a) || paidEmp.has(a.employeeId))), a => advDrawOf(a, m));
         const cd = Math.min(draws, diff);                             // سلف مُستردّة ← 1401
         const gd = Math.min(gosiEmp, Math.round((diff - cd) * 100) / 100);  // حصة الموظف من التأمينات ← 2202
         const cc = Math.round((diff - cd - gd) * 100) / 100;          // خصومات/جزاءات ← عكس 5201
@@ -5362,7 +5396,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.183';
+const APP_VER = 'v56.184';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5514,7 +5548,7 @@ export { ledgerApi };   // v56.15 D5
 export { ErrorBoundary, logClientError, lockedLedgerChanged };
 export { posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, saleRetUse, posReturnLoyDed };
 export { jeLive, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, WF_DOCS, wfTiers, wfOn, wfRequired, poNeedsAppr, wfState, wfCanAct, wfApprove };   // v47.1 اعتماد القيد اليدوي
-export { gosiNewSched, gosiNewAuto };   // v47.2 الرواتب   // v46.8 مرتجع نقطة البيع   // v46.8: للاختبارات الوظيفية (حارس الإقفال)
+export { gosiNewSched, gosiNewAuto, gosiSysAssumed, advDrawOf, loanRemaining, isLoanInst };   // v47.2 الرواتب   // v46.8 مرتجع نقطة البيع   // v46.8: للاختبارات الوظيفية (حارس الإقفال)
 export { findDupClosings, clDayKey, clrKeyId, yearEndDates, yearEndNext, yearEndAutoDates, yearEndDue, yearEndPending, yeLockBlock, payFactor, POS_HOLD_MAX, posHolds, posHoldsSet, posHoldPut, posHoldRecall };
 const POS_VOID_ROLES = ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'system_admin'];   // v56.6 = posMgrRoles() في القواعد
 export { posVoidBlock, posSeqSeed, posChainSeed, posNextNo, posTabCuts, POS_VOID_ROLES };   // v56.2 حراس نقطة البيع (دفعة 1)
@@ -8694,7 +8728,7 @@ function computeSmartAlerts(org, ops, myBranches, deficitThreshold = deficitCfg(
   // 4) سلف موظف تجاوزت راتبه لهذا الشهر
   const month = td.slice(0, 7);
   (org.employees || []).filter(e => ids.includes(e.branchId)).forEach(e => {
-    const adv = sum((ops.advances || []).filter(a => a.employeeId === e.id && a.month === month), a => a.amount);
+    const adv = sum((ops.advances || []).filter(a => a.employeeId === e.id && (a.month === month || isLoanInst(a))), a => isLoanInst(a) ? advDrawOf(a, month) : a.amount);   // v56.184: القرض بقسط الشهر
     const gross = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0);
     if (adv > gross && gross > 0) alerts.push({ id: 'adv-' + e.id, sev: 'medium', icon: 'wallet',
       title: 'سلف تجاوزت الراتب', msg: `${e.name}: مجموع السلف ${money(adv)} ر.س يتجاوز صافي الراتب ${money(gross)} ر.س.` });
@@ -12295,7 +12329,10 @@ function payrollRowsOf(org, advances, emps, month) {
     // الأساسي والبدلات بنسبة أيام الخدمة؛ المكافأة والإضافي والسلف والجزاءات كما سُجّلت للشهر
     const e = pf.f === 1 ? e0 : { ...e0, baseSalary: r2((e0.baseSalary || 0) * pf.f), housingAllowance: r2((e0.housingAllowance || 0) * pf.f), transportAllowance: r2((e0.transportAllowance || 0) * pf.f), otherAllowance: r2((e0.otherAllowance || 0) * pf.f) };
     const ads = (advances || []).filter(a => a.employeeId === e.id && a.month === month && !fiVoided(a));   // v56.79: الملغى خارج المسير
-    const draws = sum(ads.filter(a => ['advance', 'salary_draw'].includes(a.type)), a => a.amount);
+    // v56.184: السلف (ومنها أقساط القروض الممتدة من أشهر سابقة) بقيمة استقطاع الشهر
+    const loans = (advances || []).filter(a => a.employeeId === e.id && isLoanInst(a) && !fiVoided(a));
+    const loan = pf.f > 0 ? r2(sum(loans, a => advDrawOf(a, month))) : 0;   // لا قسط خارج مدة الخدمة (الباقي من المخالصة)
+    const draws = r2(sum(ads.filter(a => ['advance', 'salary_draw'].includes(a.type) && !isLoanInst(a)), a => a.amount) + loan);
     const bonus = r2(sum(ads.filter(a => a.type === 'bonus'), a => a.amount));
     const otA = ads.filter(a => a.type === 'overtime');
     const ot = r2(sum(otA, a => a.amount)), otHours = r2(sum(otA, a => Number(a.hours) || 0));
@@ -12306,7 +12343,7 @@ function payrollRowsOf(org, advances, emps, month) {
     const gr = gosiRatesFor(e0, org.gosiCfg, month);   // v47.2: نسبة الشهر نفسه (جدول النظام الجديد)
     const gEmp = (gosiOn && e0.gosiSubject && pf.f > 0) ? r2(gr.base * gr.emp / 100) : 0;
     const gEr = (gosiOn && e0.gosiSubject && pf.f > 0) ? r2(gr.base * gr.er / 100) : 0;
-    return { e: e0, ads, draws, bonus, ot, otHours, cuts, allow, gross, gEmp, gEr, net: r2(gross - draws - cuts - gEmp), flags: ads.filter(a => a.isUnjustified).length, factor: pf.f, days: pf.days };
+    return { e: e0, ads, draws, loan, bonus, ot, otHours, cuts, allow, gross, gEmp, gEr, net: r2(gross - draws - cuts - gEmp), flags: ads.filter(a => a.isUnjustified).length, factor: pf.f, days: pf.days };
   });
 }
 
@@ -12964,19 +13001,28 @@ function AdvanceForm({ emps, org, ops, me, commit, say, onClose }) {
     if (f.amount <= 0) return say('أدخل مبلغاً صحيحاً', 'no');
     if (!f.reason.trim()) return say('اكتب سبب السلفة أو الخصم', 'no');
     if (periodLocked(org, f.date)) return say(LOCK_MSG(f.date), 'no');
+    // v56.184 (PAY-LOAN): القرض بأقساط — المادة 92: لا يزيد القسط على 10% من الأجر إلا بموافقة خطية من العامل
+    const instN = f.type === 'advance' && f.byInst ? Math.round((Number(f.inst) || 0) * 100) / 100 : 0;
+    if (f.type === 'advance' && f.byInst) {
+      if (!(instN > 0) || instN >= Number(f.amount)) return say('القسط الشهري يجب أن يكون أكبر من صفر وأقل من مبلغ السلفة', 'no');
+      const wage = (Number(emp.baseSalary) || 0) + (Number(emp.housingAllowance) || 0) + (Number(emp.transportAllowance) || 0) + (Number(emp.otherAllowance) || 0);
+      if (!f.consent && wage > 0 && instN > Math.round(wage * 0.10 * 100) / 100 + 0.004) return say('القسط ' + money(instN) + ' يتجاوز 10% من الأجر (' + money(Math.round(wage * 10) / 100) + ') — المادة 92 تشترط موافقة خطية من الموظف لما زاد؛ أرفقها وأشّر عليها أو خفّض القسط', 'no');
+    }
     const b = org.branches.find(x => x.id === emp.branchId);
     // v56.79 قرار المالك: خصم/مكافأة/إضافي في شهر صُرفت رواتبه ⇒ يُعرض أول شهر غير مصروف تلقائيًا (السلفة النقدية بتاريخها كما كانت)
     let mo = f.date.slice(0, 7), dt = f.date;
     if (finImmutOn(org) && ops && fiClass('advances', f) === 'month' && fiPaidMonth(ops, mo)) { const to = fiAdjMonth(ops, mo);
       if (!window.confirm(fiNewPaidMsg(mo, to) + '\n\nتسجيله على مسير ' + to + '؟')) return; mo = to; dt = to + '-01'; }
+    const { byInst, inst: _i, consent: _c, ...f0 } = f;
     const rec = {
-      ...f, date: dt, id: uid('ad'), employeeName: emp.name, branchId: emp.branchId, branchName: b?.name || '',
-      month: mo, createdByName: me.name, createdAt: nowISO()
+      ...f0, date: dt, id: uid('ad'), employeeName: emp.name, branchId: emp.branchId, branchName: b?.name || '',
+      month: mo, createdByName: me.name, createdAt: nowISO(),
+      ...(instN > 0 ? { inst: instN, ...(f.consent ? { consent: true } : {}) } : {})   // v56.184: قرض بأقساط
     };
     if (await commit(d => ({ ...d, advances: [rec, ...(d.advances || [])] }), {
       actionType: 'payroll_record', targetType: 'payroll', targetId: rec.id, branchName: rec.branchName,
       title: 'سجّل سلفة/خصماً على موظف',
-      details: `${emp.name} · ${money(f.amount)} ر.س · ${f.reason}`
+      details: `${emp.name} · ${money(f.amount)} ر.س · ${f.reason}` + (instN > 0 ? ` · بأقساط ${money(instN)} شهريًا × ${Math.ceil(Number(f.amount) / instN)}` + (f.consent ? ' (بموافقة خطية)' : '') : '')
     }) === false) return;
     say('تم تسجيل الحركة على كشف الراتب');
     onClose();
@@ -13009,6 +13055,19 @@ function AdvanceForm({ emps, org, ops, me, commit, say, onClose }) {
         <Num label="المبلغ" value={f.amount} onChange={v => set('amount', v)}
           hint={emp ? `الراتب الأساسي ${money(emp.baseSalary)} ر.س` : ''} />
       </div>
+      {f.type === 'advance' && <div className="note" style={{ marginBottom: 8 }} data-loan-inst>
+        <label className="row" style={{ fontSize: 12.5, cursor: 'pointer', gap: 6 }}>
+          <input type="checkbox" checked={!!f.byInst} onChange={e => set('byInst', e.target.checked)} />تُسترد بأقساط شهرية (قرض)
+        </label>
+        {f.byInst && <div className="grid g2" style={{ marginTop: 6 }}>
+          <Num label="القسط الشهري" value={f.inst || 0} onChange={v => set('inst', v)}
+            hint={Number(f.inst) > 0 && Number(f.amount) > 0 ? `${Math.ceil(Number(f.amount) / Number(f.inst))} قسطًا ابتداءً من شهر السلفة` : 'حد المادة 92: 10% من الأجر دون موافقة خطية'} />
+          <label className="row" style={{ fontSize: 12, cursor: 'pointer', gap: 6, alignSelf: 'end', paddingBottom: 8 }}>
+            <input type="checkbox" checked={!!f.consent} onChange={e => set('consent', e.target.checked)} />لدينا موافقة خطية من الموظف على قسط أعلى من 10%
+          </label>
+          <div style={{ fontSize: 11.5, gridColumn: '1 / -1' }}>إن ترك الموظف العمل قبل السداد يُخصم الباقي من مخالصة نهاية الخدمة.</div>
+        </div>}
+      </div>}
       <Field label="طريقة الصرف">
         <select className="sel" value={f.paymentMethod} onChange={e => set('paymentMethod', e.target.value)}>
           <option value="cash">نقداً من صندوق الفرع</option>
