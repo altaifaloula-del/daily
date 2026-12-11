@@ -5368,7 +5368,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.190';
+const APP_VER = 'v56.193';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11465,6 +11465,43 @@ function ppApprove(org, d, id, me, A) {
   const e = ppCheck(org, d, x, A); if (e) return { err: e };
   return { next: { ...d, prepaids: (d.prepaids || []).map(y => y.id === id ? { ...y, status: 'approved', approvedBy: me.name, approvedById: me.id || '', approvedAt: nowISO() } : y) } };
 }
+/* v56.193 — الموارد البشرية الدفعة أ (HR-01، HR-02؛ قرار المالك 2026-12-11):
+   HR-01 الشهادة الصحية: نوع مستند «health» بتاريخ انتهاء، وتعليم الموظف «يتطلب شهادة صحية» (needsHealth)؛ الحالة: لا شهادة | منتهية | تنتهي خلال 30 يومًا | سارية.
+   HR-02 فترة التجربة (نظام العمل م53 المعدّلة النافذة 19-2-2025): بنص في العقد بمدة لا تتجاوز 180 يومًا في جميع الأحوال، ولا تُحسب منها
+   إجازتا العيدين واليوم الوطني ويوم التأسيس والإجازة المرضية. probationDays في ملف الموظف؛ اليوم الوطني (23 سبتمبر) ويوم التأسيس (22 فبراير)
+   ثابتان، وأيام العيدين يُدخلها المالك نطاقات (org.hrProb.holidays: [{ from, to, label }]) لأنها هجرية؛ والمرضية من طلبات الإجازة المعتمدة.
+   تنبيه قبل انتهاء التجربة بـ 14 يومًا. عرض وتنبيه فقط بلا قيود. مفتاحان معطّلان افتراضيًا (org.hrHealth.on، org.hrProb.on). */
+const hlOn = (org) => !!(org && org.hrHealth && org.hrHealth.on);
+const prOn = (org) => !!(org && org.hrProb && org.hrProb.on);
+const hrActive = (e) => !!e && e.status !== 'terminated' && e.isActive !== false;
+const hrDays = (a, b) => Math.round((Date.parse(String(b) + 'T00:00:00Z') - Date.parse(String(a) + 'T00:00:00Z')) / 86400000);
+const hrAddD = (d, n) => new Date(Date.parse(String(d) + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+function hlStatus(org, td) {
+  if (!hlOn(org)) return [];
+  return ((org && org.employees) || []).filter(e => hrActive(e) && e.needsHealth).map(e => {
+    const d = ((e.docs || []).filter(x => x && x.kind === 'health' && x.expiryDate).sort((a, b) => (a.expiryDate < b.expiryDate ? 1 : -1)))[0] || null;
+    const left = d ? hrDays(td, d.expiryDate) : null;
+    return { e, doc: d, left, st: !d ? 'none' : left < 0 ? 'expired' : left <= 30 ? 'soon' : 'ok' }; });
+}
+const PR_FIXED = ['02-22', '09-23'];   // يوم التأسيس، اليوم الوطني
+/** نهاية التجربة: اليوم الذي يكتمل به عدد أيام التجربة محسوبًا من تاريخ التعيين، بلا الأيام المستبعدة */
+function prEnd(org, ops, e) {
+  const n = Math.min(Math.max(Math.round(Number(e && e.probationDays) || 0), 0), 180); if (!n || !(e && /^\d{4}-\d{2}-\d{2}$/.test(String(e.hireDate || '')))) return null;
+  const hol = (((org && org.hrProb) || {}).holidays || []).filter(h => h && h.from && h.to);
+  const sick = ((ops && ops.leaveRequests) || []).filter(r => r && r.employeeId === e.id && r.type === 'sick' && r.status === 'approved' && r.from && r.to);
+  let d = e.hireDate, k = 0, ex = 0;
+  for (let i = 0; i < 800; i++) {
+    const out = PR_FIXED.includes(d.slice(5)) || hol.some(h => d >= h.from && d <= h.to) || sick.some(r => d >= r.from && d <= r.to);
+    if (out) ex++; else if (++k === n) return { end: d, days: n, excluded: ex };
+    d = hrAddD(d, 1);
+  }
+  return null;
+}
+function prDue(org, ops, td, within) {
+  if (!prOn(org)) return []; const w = within == null ? 14 : within;
+  return ((org && org.employees) || []).filter(hrActive).map(e => ({ e, p: prEnd(org, ops, e) })).filter(x => x.p && x.p.end >= td && hrDays(td, x.p.end) <= w)
+    .map(x => ({ e: x.e, end: x.p.end, left: hrDays(td, x.p.end), excluded: x.p.excluded })).sort((a, b) => (a.end < b.end ? -1 : 1));
+}
 /* v56.181 — الإيجارات الدفعة أ (LS-01، LS-03؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 20 — الطبعة الثالثة لم تتوافق مع IFRS 16):
    دفعة عقد الإيجار التي تغطي أكثر من شهر (ربع سنوي، نصف سنوي، سنوي) تُقترح من العقد مستند «مصروف مدفوع مقدمًا» جاهزًا بضغطة،
    يعتمده غير المعدّ كالمعتاد (v56.41)، فيُحمَّل الإيجار على أشهره بدل شهر الدفع. ويظهر في قائمة الإقفال تنبيه لكل دفعة بلا مستند،
@@ -11517,7 +11554,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, hlOn, prOn, hlStatus, prEnd, prDue, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };

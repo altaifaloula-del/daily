@@ -4036,6 +4036,22 @@ test('v56.190 الموازنة المرنة (BU-04): سطر بنسبة من ال
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.193 الموارد البشرية (HR-01/02): بطاقة الامتثال — الشهادات الصحية وفترات التجربة، وحقلا ملف الموظف (معطّلة افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Hub/admin/hr:hrmaster');
+  await p.waitForTimeout(800);
+  assert.equal(await p.locator('[data-hr-comp]').count(), 0, 'معطّلة افتراضيًا');
+  const td = await p.evaluate(() => { const d = new Date(Date.now() - 20 * 86400000); return d.toISOString().slice(0, 10); });
+  await p.evaluate((td) => window.setOrg(o => ({ ...o, hrHealth: { on: true }, hrProb: { on: true },
+    employees: (o.employees || []).map((e, i) => i === 0 ? { ...e, needsHealth: true, hireDate: td, probationDays: 30 } : e) })), td);
+  await p.waitForSelector('[data-hr-comp]');
+  assert.match(await p.locator('[data-hl]').innerText(), /لا شهادة/);
+  assert.equal(await p.locator('[data-pr-row]').count(), 1, 'تجربة 30 يومًا بدأت قبل 20 يومًا تنتهي خلال 14');
+  await p.getByLabel('اسم الإجازة المستبعدة').fill('عيد الفطر'); await p.getByLabel('بداية الإجازة المستبعدة').fill(td); await p.getByLabel('نهاية الإجازة المستبعدة').fill(td);
+  await p.click('[data-pr-hol-add]'); await p.waitForSelector('[data-pr-hol="0"]');
+  await p.locator('[data-hr-comp]').screenshot({ path: 'test-results/v56193-hr-compliance.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

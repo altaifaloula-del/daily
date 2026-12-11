@@ -1,7 +1,8 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Building2, UserCog, FileText, Plus, Trash2, Users, Check, Printer } from 'lucide-react';
-import { tkOn } from '../../App.jsx';   // v56.175 (PY-01)
+import { tkOn, hlOn, prOn } from '../../App.jsx';   // v56.175 (PY-01) · v56.193 (HR-01/02)
+import { HrCompliance } from './HrCompliance.jsx';   // v56.193
 import { Field, Modal, PhotoField, buildPartners, defaultTrainingPrograms, nextPartnerCode, nowISO, positionJdHtml, printA4, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -18,7 +19,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
   const depts = org.departments || [];
   const positions = org.positions || [];
   const emps = org.employees || [];
-  const DOC_KINDS = { contract: 'عقد عمل', id: 'هوية/إقامة', cert: 'شهادة/مؤهل', license: 'رخصة/ترخيص', other: 'أخرى' };
+  const DOC_KINDS = { contract: 'عقد عمل', id: 'هوية/إقامة', cert: 'شهادة/مؤهل', license: 'رخصة/ترخيص', ...(hlOn(org) ? { health: 'شهادة صحية' } : {}), other: 'أخرى' };   // v56.193 (HR-01)
 
   const posCountByDept = (dId) => positions.filter(p => p.departmentId === dId).length;
   const empCountByDept = (dId) => emps.filter(e => e.departmentId === dId).length;
@@ -95,11 +96,12 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
   };
 
   // v25.1 — إنشاء موظف جديد مباشرة من البيانات الرئيسية (أدوار المركز)؛ v26.1 — التعديل بنفس النموذج
-  const empToForm = (e) => ({ id: e.id, name: e.name || '', branchId: e.branchId || '', jobTitle: e.jobTitle || '', departmentId: e.departmentId || '', positionId: e.positionId || '', phone: e.phone || '', idNumber: e.idNumber || e.iqamaNo || e.nationalId || '', nationality: e.nationality || '', hireDate: e.hireDate || '', baseSalary: String(e.baseSalary || 0), housingAllowance: String(e.housingAllowance || 0), transportAllowance: String(e.transportAllowance || 0), gosiSubject: !!e.gosiSubject, gosiSystem: e.gosiSystem || '' });
+  const empToForm = (e) => ({ id: e.id, name: e.name || '', branchId: e.branchId || '', jobTitle: e.jobTitle || '', departmentId: e.departmentId || '', positionId: e.positionId || '', phone: e.phone || '', idNumber: e.idNumber || e.iqamaNo || e.nationalId || '', nationality: e.nationality || '', hireDate: e.hireDate || '', baseSalary: String(e.baseSalary || 0), housingAllowance: String(e.housingAllowance || 0), transportAllowance: String(e.transportAllowance || 0), gosiSubject: !!e.gosiSubject, gosiSystem: e.gosiSystem || '', needsHealth: !!e.needsHealth, probationDays: e.probationDays ? String(e.probationDays) : '' });
   const saveEmp = async () => {
     const f = empF; const name = (f.name || '').trim();
     if (!name) return say('اسم الموظف مطلوب', 'no');
     if (!f.branchId) return say('اختر فرع الموظف — بدونه لن يظهر في شاشات الحضور والمهام', 'no');
+    if (prOn(org) && Number(f.probationDays) > 180) return say('فترة التجربة لا تتجاوز 180 يومًا في جميع الأحوال (نظام العمل م53)', 'no');   // v56.193
     const pos = positions.find(p => p.id === f.positionId);
     const patch = {
       name, branchId: f.branchId,
@@ -108,6 +110,8 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
       baseSalary: Number(f.baseSalary) || 0, housingAllowance: Number(f.housingAllowance) || 0, transportAllowance: Number(f.transportAllowance) || 0,
       gosiSubject: !!f.gosiSubject,
       ...(f.gosiSystem === 'old' || f.gosiSystem === 'new' ? { gosiSystem: f.gosiSystem } : { gosiSystem: null }),   // v56.185: نظام التأمينات من منصة التأمينات
+      ...(hlOn(org) ? { needsHealth: !!f.needsHealth } : {}),   // v56.193 (HR-01)
+      ...(prOn(org) ? { probationDays: Math.max(0, Math.round(Number(f.probationDays) || 0)) } : {}),   // v56.193 (HR-02)
       ...(tkOn(org) ? { ticketValue: Math.max(0, Number(f.ticketValue) || 0), ticketMonths: Math.max(0, Math.round(Number(f.ticketMonths) || 0)) } : {})   // v56.175 (PY-01)
     };
     if (f.id) {
@@ -191,6 +195,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
 
   return (
     <div className="grid" style={{ gap: 12 }}>
+      {(hlOn(org) || prOn(org)) && <HrCompliance org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />}
       <div className="card" style={{ padding: '8px 12px' }}>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <button className={'btn sm' + (view === 'depts' ? ' pri' : ' gh')} onClick={() => setView('depts')}><Building2 size={13} />الأقسام</button>
@@ -415,6 +420,10 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
                 </select>
               </Field>
               <div className="note" style={{ alignSelf: 'end', fontSize: 11.5 }}>المشترك الجديد هو من لم يكن له اشتراك في التأمينات قبل 3-7-2024، ولو عُيّن لديك بعده.</div>
+            </div>}
+            {(hlOn(org) || prOn(org)) && <div className="grid g2" data-hr-comp-emp>
+              {prOn(org) && <Field label="مدة فترة التجربة بالأيام (حسب العقد، ≤ 180)"><input className="inp n" aria-label="مدة فترة التجربة" value={empF.probationDays || ''} onChange={e => setEmpF(f => ({ ...f, probationDays: e.target.value.replace(/[^\d]/g, '').slice(0, 3) }))} placeholder="فارغ = بلا تجربة" /></Field>}
+              {hlOn(org) && <label className="row" style={{ gap: 6, alignItems: 'center', alignSelf: 'end' }}><input type="checkbox" aria-label="يتطلب شهادة صحية" checked={!!empF.needsHealth} onChange={e => setEmpF(f => ({ ...f, needsHealth: e.target.checked }))} />يعمل في تداول الغذاء — يتطلب شهادة صحية</label>}
             </div>}
             {tkOn(org) && <div className="grid g2" data-tk-emp>
               <Field label="قيمة تذكرة السفر (حسب العقد)"><input className="inp n" inputMode="decimal" aria-label="قيمة التذكرة" value={empF.ticketValue ?? ''} onChange={e => setEmpF(f => ({ ...f, ticketValue: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
