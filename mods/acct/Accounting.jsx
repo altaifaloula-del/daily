@@ -109,7 +109,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const [stlF, setStlF] = useState(null);           // v9.9 نموذج تسوية كشف تطبيق
   const [yeD, setYeD] = useState(() => {            // v10.3 مسودة إقفال السنة المالية
     const y = org.yearEnd || {};
-    return { enabled: !!y.enabled, closeDate: y.closeDate || (String(new Date().getFullYear() - 1) + '-12-31') };
+    return { enabled: !!y.enabled, auto: !!y.auto, closeDate: y.closeDate || (String(new Date().getFullYear() - 1) + '-12-31') };
   });
   const [budD, setBudD] = useState(() => {          // v10.5 مسودة الموازنة التقديرية (مبالغ شهرية لكل حساب)
     const bg = org.budget || {};
@@ -211,7 +211,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const tbKd = {}; A.accounts.forEach(a => { tbKd[a.code] = a.kind; });
   const tbLnOk = (e, l) => { if (!bf) return true; const c = lnCcPL(e, l, tbKd[l.code]); return bf === 'central' ? !c : c === bf; };
   const aggLn = (ents, skip) => { const m = {}; ents.forEach(e => e.lines.forEach(l => { if (!tbLnOk(e, l) || (skip && skip(e, l))) return; const a = m[l.code] || (m[l.code] = { debit: 0, credit: 0 }); a.debit += l.debit; a.credit += l.credit; })); return m; };
-  const tbEntries = LE.filter(e => inPeriod(e, from, to) && (!bf || e.lines.some(l => tbLnOk(e, l))));
+  const [tbPre, setTbPre] = useState(false);   // v56.183: ميزان قبل الإقفال — يستبعد قيد إقفال السنة داخل الفترة فقط (عرض لا يغيّر القيود)
+  const tbEntries = LE.filter(e => inPeriod(e, from, to) && (!tbPre || !e.closing) && (!bf || e.lines.some(l => tbLnOk(e, l))));
   const tbAgg = aggLn(tbEntries);
   const tbD = Math.round(sum(Object.values(tbAgg), x => x.debit) * 100) / 100, tbC = Math.round(sum(Object.values(tbAgg), x => x.credit) * 100) / 100;
   const tbPlFrom = from ? fyStartOfOrg(org, from) : '', tbPlOld = (e, l) => !!tbPlFrom && (e.date || '') < tbPlFrom && (tbKd[l.code] === 'rev' || tbKd[l.code] === 'exp');
@@ -1179,7 +1180,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       <tr><td>ضريبة المدخلات (1501)</td><td class="n">${money(vatRec.tbIn)}</td><td class="n">${money(vsum.inn)}</td><td class="n">${fmtBal(vatRec.dIn)}</td></tr>
       <tr class="tot"><td>الصافي</td><td class="n">${fmtBal(r2x(vatRec.tbOut - vatRec.tbIn))}</td><td class="n">${fmtBal(vatDue)}</td><td class="n">${fmtBal(r2x(vatRec.dOut - vatRec.dIn))}</td></tr></tbody></table>
       ${vatRec.causes.length ? '<div class="box">القيود المسببة للفرق: ' + vatRec.causes.map(c => _xe(c.date + ' · ' + c.title + ' (' + c.why + ')')).join(' — ') + '</div>' : ''}` : '';
-    printA4(org, 'ميزان المراجعة', periodSub + (bf ? ' · ' + (bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || '')) : ' · كل الفروع'),
+    printA4(org, tbPre ? 'ميزان المراجعة قبل الإقفال' : 'ميزان المراجعة', periodSub + (bf ? ' · ' + (bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || '')) : ' · كل الفروع'),
       `<table><thead><tr><th>الحساب</th>${from ? '<th>أول المدة</th>' : ''}<th>مدين</th><th>دائن</th><th>${from ? 'آخر المدة' : 'الرصيد'}</th></tr></thead><tbody>${rows}
       ${Math.abs(tbUpl) > 0.004 ? `<tr><td>نتيجة سنوات سابقة غير مقفلة</td><td class="n">${fmtBal(tbUpl)}</td><td></td><td></td><td class="n">${fmtBal(tbUpl)}</td></tr>` : ''}
       <tr class="tot"><td${from ? ' colspan="2"' : ''}>الإجمالي ${_xe(tbBalTxt)}</td><td class="n">${money(tbD)}</td><td class="n">${money(tbC)}</td><td></td></tr></tbody></table>${rec}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
@@ -1665,10 +1666,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const cd = (yeD.closeDate || '').slice(0, 10);
     if (yeD.enabled && !cd) return say('اختر تاريخ إقفال السنة', 'no');
     if (yeD.enabled && cd > today()) return say('تاريخ الإقفال في المستقبل — اختر تاريخًا منتهيًا', 'no');
-    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
+    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd, yeD.enabled && yeD.auto) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
       actionType: 'update', targetType: 'year_end', targetId: 'yearend',
       need: 'edit', title: yeD.enabled ? 'فعّل إقفال السنة المالية' : 'أوقف إقفال السنة المالية',
-      details: yeD.enabled ? ('حتى ' + cd) : 'موقوف'
+      details: yeD.enabled ? ('حتى ' + cd + (yeD.auto ? ' · تلقائي للسنوات التالية' : '')) : 'موقوف'
     }) === false) return;
     say(yeD.enabled ? 'فُعّل الإقفال — تولّد قيد إقفال السنة وحُوّل الصافي إلى الأرباح المبقاة ✓' : 'أُوقف إقفال السنة');
   };
@@ -1794,7 +1795,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     columns: [{ key: 'no', label: 'رقم القيد', w: 10 }, { key: 'date', label: 'التاريخ', type: 'date' }, { key: 'title', label: 'البيان', w: 34 }, { key: 'src', label: 'المصدر', w: 16 }, { key: 'code', label: 'رمز الحساب', w: 10 }, { key: 'name', label: 'اسم الحساب', w: 26 },
       ...(JM.on ? [{ key: 'lmemo', label: 'بيان السطر', w: 28 }, { key: 'cc', label: 'مركز التكلفة', w: 16 }] : []), { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }],
     rows: tbEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || '')).flatMap(e => e.lines.map(l => ({ no: e.no, date: e.date, title: dsc(e), src: e.src, code: l.code, name: l.name, ...(JM.on ? { lmemo: l.memo || '', cc: brNm(lnCc(e, l)) } : {}), debit: l.debit || null, credit: l.credit || null }))) });
-  const xlTB = () => xlRpt('ميزان_المراجعة', { id: 'tb', title: 'ميزان المراجعة', sub: rptPer, meta: rptMeta, filters: bfLabel ? [['الفرع', bfLabel]] : [],
+  const xlTB = () => xlRpt(tbPre ? 'ميزان_المراجعة_قبل_الإقفال' : 'ميزان_المراجعة', { id: 'tb', title: tbPre ? 'ميزان المراجعة قبل الإقفال' : 'ميزان المراجعة', sub: rptPer, meta: rptMeta, filters: bfLabel ? [['الفرع', bfLabel]] : [],
     columns: [{ key: 'code', label: 'رمز الحساب', w: 10 }, { key: 'name', label: 'اسم الحساب', w: 32 }, { key: 'kind', label: 'النوع', w: 12 }, { key: 'open', label: 'رصيد أول المدة', type: 'money' }, { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }, { key: 'close', label: 'رصيد آخر المدة', type: 'money' }],
     rows: A.accounts.filter(tbShow).map(a => { const x = tbMov(a); return { code: a.code, name: a.name, kind: kindAr[a.kind] || a.kind, open: Math.round(tbOpen(a) * 100) / 100, debit: Math.round(x.debit * 100) / 100, credit: Math.round(x.credit * 100) / 100, close: tbClose(a) }; }),
     notes: [Math.abs(tbD - tbC) < 0.01 ? 'المدين = الدائن — متوازن' : 'تنبيه: ' + tbBalTxt.replace(/^— /, '')] });
@@ -2244,7 +2245,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <div className="card-h">
             <div className="card-t"><Scale size={15} color="var(--brass)" />ميزان المراجعة</div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{pbMoved ? null : periodBar}<button className="btn sm" onClick={printTB}><Printer size={13} />طباعة</button>
-              <label className="row" style={{ gap: 6, minHeight: 44, fontSize: 12.5 }}><input type="checkbox" checked={tbWide} onChange={e => setTbWide(e.target.checked)} aria-label="العرض الموسّع" />العرض الموسّع</label></div>
+              <label className="row" style={{ gap: 6, minHeight: 44, fontSize: 12.5 }}><input type="checkbox" checked={tbWide} onChange={e => setTbWide(e.target.checked)} aria-label="العرض الموسّع" />العرض الموسّع</label>
+              {!tbWide && <label className="row" style={{ gap: 6, minHeight: 44, fontSize: 12.5 }} title="يعرض أرصدة الإيرادات والمصروفات قبل تصفيرها بقيد إقفال السنة — للمراجع الخارجي"><input type="checkbox" checked={tbPre} onChange={e => setTbPre(e.target.checked)} aria-label="قبل الإقفال" />قبل الإقفال</label>}</div>
           </div>
           {tbWide && <TbPlus A={A} LE={LE} from={from} to={to} lnOk={tbLnOk3} plFromOf={tbPlOf} jm={ops.journalManual} />}
           <div className="tw" style={tbWide ? { display: 'none' } : undefined}>
@@ -3293,6 +3295,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <label className="row" style={{ gap: 6, fontSize: 12, cursor: 'pointer' }}>
                   <input type="checkbox" checked={yeD.enabled} onChange={e => setYeD(s => ({ ...s, enabled: e.target.checked }))} disabled={!canPost} />
                   تفعيل قيد إقفال السنة
+                </label>
+                <label className="row" style={{ gap: 6, fontSize: 12, cursor: 'pointer' }} title="كل سنة تالية تُقفل تلقائيًا بنفس الشهر واليوم متى بدأت السنة التي بعدها أو قُفلت فتراتها، ويتعدل القيد تلقائيًا ما دام شهر نهايتها مفتوحًا">
+                  <input type="checkbox" checked={!!yeD.auto} onChange={e => setYeD(s => ({ ...s, auto: e.target.checked }))} disabled={!canPost || !yeD.enabled} />
+                  إقفال تلقائي للسنوات التالية
                 </label>
               </div>
               {yeLocked && <div className="note" style={{ marginBottom: 10, borderColor: 'rgba(224,164,88,.4)' }}>⚠️ شهر {cd.slice(0, 7)} مقفل — افتح الإقفال أولًا لتعديل إقفال السنة.</div>}

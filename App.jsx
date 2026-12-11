@@ -737,9 +737,26 @@ const lockedThru = (org) => ((org || {}).periodLocks || {}).lockedThrough || '';
 /** v56.0 (ACC-V56-001): تواريخ إقفال السنوات المالية مرتبة (السابقة في history + الحالية closeDate) */
 const yearEndDates = (ye) => [...new Set([...(((ye || {}).history) || []), (ye || {}).closeDate].filter(d => /^\d{4}-\d{2}-\d{2}/.test(String(d || ''))).map(d => String(d).slice(0, 10)))].sort();
 /** v56.0: حفظ تاريخ إقفال جديد — تاريخ لاحق يحفظ السابق في السجل (لا يُمحى قيده)، وتاريخ أسبق يصحّح ويحذف ما بعده */
-function yearEndNext(prev, enabled, cd) {
+function yearEndNext(prev, enabled, cd, auto) {
   const p = prev || {}, hist = yearEndDates({ history: p.history, closeDate: p.enabled ? p.closeDate : '' }).filter(d => d < cd);
-  return { enabled: !!enabled, closeDate: cd, ...(hist.length ? { history: hist } : {}) };
+  return { enabled: !!enabled, closeDate: cd, ...(hist.length ? { history: hist } : {}), ...(auto ? { auto: true } : {}) };
+}
+/** v56.183 (YE-AUTO، معطّل افتراضيًا بـ org.yearEnd.auto): إقفال تلقائي لكل سنة مالية تنتهي بعد آخر تاريخ إقفال محفوظ.
+ *  نهاية السنة بنفس شهر ويوم closeDate. تُقفل السنة تلقائيًا متى وُجد قيد بعد نهايتها (بدأت السنة التالية)
+ *  أو قُفلت الفترات حتى شهر نهايتها — شرطان لا يتراجعان مع الزمن، فلا تتغير بصمة شهر مقفل من تلقاء نفسها.
+ *  القيد يبقى مشتقًا ويتعدل تلقائيًا مع أي قيد بتاريخ السنة ما دام شهرها مفتوحًا (كأودو). */
+const yeEndOf = (y, md) => { if (md === '02-29') { const lp = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; return y + '-02-' + (lp ? '29' : '28'); } return y + '-' + md; };
+function yearEndAutoDates(ye, entryDates, lockedThrough) {
+  const base = yearEndDates(ye); if (!ye || !ye.enabled || !ye.auto || !base.length) return base;
+  const last = base[base.length - 1], md = last.slice(5, 10), lt = lockedThrough || '';
+  let maxD = ''; (entryDates || []).forEach(d => { const x = String(d || '').slice(0, 10); if (x > maxD) maxD = x; });
+  const out = base.slice();
+  for (let y = Number(last.slice(0, 4)) + 1; y < Number(last.slice(0, 4)) + 200; y++) {
+    const end = yeEndOf(y, md);
+    if (end <= last) continue;
+    if (maxD > end || (lt && lt >= end.slice(0, 7))) out.push(end); else break;
+  }
+  return out;
 }
 const periodLocked = (org, dateStr) => {
   const lt = lockedThru(org);
@@ -4354,7 +4371,7 @@ function buildAccounting(org, ops) {
   //   كلٌّ يُصفّر إيرادات ومصروفات فترته (بعد الإقفال السابق حتى تاريخه). أقدمها يحمل المعرّف «yearend» نفسه فلا تتغير بصمة الفترات المقفلة.
   const ye = org.yearEnd;
   if (ye && ye.enabled && ye.closeDate) {
-    const cds = yearEndDates(ye);
+    const cds = ye.auto ? yearEndAutoDates(ye, entries.filter(e => !e.closing).map(e => e.date), lockedThru(org)) : yearEndDates(ye);   // v56.183 YE-AUTO
     cds.forEach((cd, i) => {
       const from = i ? cds[i - 1] : '';
       const cm = {};
@@ -5327,7 +5344,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.181';
+const APP_VER = 'v56.183';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5480,7 +5497,7 @@ export { ErrorBoundary, logClientError, lockedLedgerChanged };
 export { posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, saleRetUse, posReturnLoyDed };
 export { jeLive, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, WF_DOCS, wfTiers, wfOn, wfRequired, poNeedsAppr, wfState, wfCanAct, wfApprove };   // v47.1 اعتماد القيد اليدوي
 export { gosiNewSched, gosiNewAuto };   // v47.2 الرواتب   // v46.8 مرتجع نقطة البيع   // v46.8: للاختبارات الوظيفية (حارس الإقفال)
-export { findDupClosings, clDayKey, clrKeyId, yearEndDates, yearEndNext, payFactor, POS_HOLD_MAX, posHolds, posHoldsSet, posHoldPut, posHoldRecall };
+export { findDupClosings, clDayKey, clrKeyId, yearEndDates, yearEndNext, yearEndAutoDates, payFactor, POS_HOLD_MAX, posHolds, posHoldsSet, posHoldPut, posHoldRecall };
 const POS_VOID_ROLES = ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'system_admin'];   // v56.6 = posMgrRoles() في القواعد
 export { posVoidBlock, posSeqSeed, posChainSeed, posNextNo, posTabCuts, POS_VOID_ROLES };   // v56.2 حراس نقطة البيع (دفعة 1)
 export { rptPivot, rptTpl, RPT_TPL_ALIAS };
