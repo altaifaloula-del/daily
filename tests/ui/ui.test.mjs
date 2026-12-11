@@ -4049,6 +4049,21 @@ test('v56.193 الموارد البشرية (HR-01/02): بطاقة الامتث�
   await p.getByLabel('اسم الإجازة المستبعدة').fill('عيد الفطر'); await p.getByLabel('بداية الإجازة المستبعدة').fill(td); await p.getByLabel('نهاية الإجازة المستبعدة').fill(td);
   await p.click('[data-pr-hol-add]'); await p.waitForSelector('[data-pr-hol="0"]');
   await p.locator('[data-hr-comp]').screenshot({ path: 'test-results/v56193-hr-compliance.png' });
+test('v56.194 الموازنات (BU-03): استيراد مسودة من ملف يستبدل سطورها، والملف الخاطئ لا يُستورد منه شيء (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/acc/bud');   // نافذة التأكيد تُقبل من مساعد open
+  const yr = await p.evaluate(() => String(new Date().getFullYear()));
+  await p.evaluate((yr) => { window.setOps(o => ({ ...o, budgets: [{ id: 'budD', year: yr, ver: 1, status: 'draft', lines: [{ code: '4101', month: 1, amount: 5 }], by: 'ت', byId: 'x' }] })); window.setOrg(o => ({ ...o, budgetV: { on: true } })); }, yr);
+  await p.waitForSelector('[data-budv]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-budv-xlin]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, budXl: { on: true } }))); await p.waitForSelector('[data-budv-xlin]', { state: 'attached' });
+  const head = 'الحساب,اسم الحساب,الفرع,النوع,يناير,فبراير,مارس,أبريل,مايو,يونيو,يوليو,أغسطس,سبتمبر,أكتوبر,نوفمبر,ديسمبر\n';
+  await p.setInputFiles('[data-budv-xlin]', { name: 'bad.csv', mimeType: 'text/csv', buffer: Buffer.from(head + '9999,,,مبلغ,100\n') });
+  await p.waitForSelector('[data-budv-xlerr]'); assert.match(await p.locator('[data-budv-xlerr]').innerText(), /9999/);
+  assert.equal(await p.evaluate(() => window.cur.budgets[0].lines.length), 1, 'الملف الخاطئ لم يغيّر المسودة');
+  await p.setInputFiles('[data-budv-xlin]', { name: 'ok.csv', mimeType: 'text/csv', buffer: Buffer.from(head + '4101,,,مبلغ,1000,1200\n5201,,,مبلغ,400,400\n') });
+  await p.waitForFunction(() => window.cur.budgets[0].lines.length === 4);
+  assert.deepEqual(await p.evaluate(() => window.cur.budgets[0].lines.map(l => l.code + ':' + l.month + ':' + l.amount).sort()), ['4101:1:1000', '4101:2:1200', '5201:1:400', '5201:2:400']);
+  assert.equal(await p.locator('[data-budv-xlerr]').count(), 0);
   assert.deepEqual(errs, []); await ctx.close();
 });
 
