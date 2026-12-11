@@ -2018,7 +2018,7 @@ function countFocus(org, ops, whId) {
 
 /* v31.2 — الإجازات وفق نظام العمل السعودي
    السنوية: 21 يومًا وتصبح 30 بعد 5 سنوات خدمة (م109) — تُستحق يوميًا بالتناسب. المرضية (م117): أول 30 يومًا بأجر كامل، ثم 60 بثلاثة أرباع، ثم 30 بلا أجر خلال السنة.
-   بدون راتب: خصم كامل. الزواج 5، الوفاة 5، المولود 3، الحج حتى 15 مرة واحدة، الوضع 10 أسابيع — مدفوعة ولا تخصم من الرصيد.
+   بدون راتب: خصم كامل. الزواج 5، الوفاة 5، المولود 3، الحج حتى 15 مرة واحدة، الوضع 12 أسبوعًا (84 يومًا، v56.185) — مدفوعة ولا تخصم من الرصيد.
    الخصومات تُكتب سلفًا من نوع خصم على شهرها فتدخل المسير والقيود تلقائيًا. والأيام المعتمدة لا تُحتسب غيابًا في الحضور. */
 const LEAVE_TYPES = {
   annual: { ar: 'سنوية', paid: true, bal: true },
@@ -2028,7 +2028,7 @@ const LEAVE_TYPES = {
   death: { ar: 'وفاة قريب', paid: true, max: 5 },
   birth: { ar: 'مولود', paid: true, max: 3 },
   hajj: { ar: 'حج', paid: true, max: 15, once: true, minYears: 2 },
-  maternity: { ar: 'وضع (أمومة)', paid: true, max: 70 },
+  maternity: { ar: 'وضع (أمومة)', paid: true, max: 84 },   // v56.185: 12 أسبوعًا — نظام العمل المعدّل النافذ من 19-2-2025 (كانت 70 يومًا)
   exam: { ar: 'امتحان', paid: false }
 };
 const lvDays = (from, to) => { const a = Date.parse(from + 'T12:00:00'), b = Date.parse(to + 'T12:00:00'); return (isNaN(a) || isNaN(b) || b < a) ? 0 : Math.round((b - a) / 86400000) + 1; };
@@ -3048,7 +3048,8 @@ function gosiRatesFor(e, gcfg, ym) {
   const pick = (k) => Number(gcfg[k] != null ? gcfg[k] : GOSI_DEF[k]) || 0;
   if (e.nationality === 'nonSaudi') return { emp: pick('nonSaudiEmp'), er: pick('nonSaudiEr'), base: Math.min(base0, cap), cat: 'غير سعودي' };
   if (e.nationality === 'saudi') {
-    const isNew = (e.hireDate || '') >= (gcfg.newFrom || GOSI_DEF.newFrom);
+    // v56.185: نظام التأمينات المسجّل على بطاقة الموظف (قديم/جديد من منصة التأمينات) يتقدّم؛ دونه يبقى الحكم بتاريخ التعيين كما كان (gosiSysAssumed للتنبيه)
+    const isNew = e.gosiSystem === 'new' ? true : e.gosiSystem === 'old' ? false : (e.hireDate || '') >= (gcfg.newFrom || GOSI_DEF.newFrom);
     if (isNew && gosiNewAuto(gcfg)) { const s = gosiNewSched(ym); return { emp: s.emp, er: s.er, base: Math.min(base0, cap), cat: 'سعودي (جديد)' }; }
     return isNew
       ? { emp: pick('saudiNewEmp'), er: pick('saudiNewEr'), base: Math.min(base0, cap), cat: 'سعودي (جديد)' }
@@ -3056,6 +3057,11 @@ function gosiRatesFor(e, gcfg, ym) {
   }
   return { emp: Number(gcfg.empRate != null ? gcfg.empRate : GOSI_DEF.saudiOldEmp) || 0, er: Number(gcfg.erRate != null ? gcfg.erRate : GOSI_DEF.saudiOldEr) || 0, base: base0, cat: 'عام' };
 }
+
+/** v56.185: سعودي مشمول بالتأمينات عُيّن من تاريخ النظام الجديد ولم يُحدَّد نظامه في التأمينات — يُفترض «جديد» بتاريخ التعيين وقد يكون له اشتراك سابق (قديم) */
+const gosiSysAssumed = (e, gcfg) => !!e && e.nationality === 'saudi' && !!e.gosiSubject && e.isActive !== false && e.gosiSystem !== 'old' && e.gosiSystem !== 'new'
+  && (e.hireDate || '') >= ((gcfg || {}).newFrom || GOSI_DEF.newFrom);
+export { gosiSysAssumed };   // v56.185
 
 /* ===== v56.18 — MUKTASAB POS المرحلة 6a: أثر فواتير نقطة البيع في قيد إيراد الوردية (قرارات المالك — DECISION_LOG 74–75) =====
    (1) الضريبة = مجموع ضريبة الفواتير لا نسبة ثابتة من الإجمالي · (2) المبيعات بالإجمالي، والخصومات (العروض واليدوي) في 4104 «خصومات نقاط البيع»
@@ -5362,7 +5368,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.183';
+const APP_VER = 'v56.185';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
