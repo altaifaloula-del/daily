@@ -1,4 +1,4 @@
-// v56.193 — الموارد البشرية الدفعة أ (HR-01 الشهادات الصحية، HR-02 فترة التجربة بالمادة 53 المعدّلة)
+// v56.196 — الموارد البشرية الدفعة أ (HR-01 الشهادات الصحية، HR-02 فترة التجربة بالمادة 53 المعدّلة)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';

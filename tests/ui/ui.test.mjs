@@ -4036,7 +4036,7 @@ test('v56.190 الموازنة المرنة (BU-04): سطر بنسبة من ال
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.193 الموارد البشرية (HR-01/02): بطاقة الامتثال — الشهادات الصحية وفترات التجربة، وحقلا ملف الموظف (معطّلة افتراضيًا)', async () => {
+test('v56.196 الموارد البشرية (HR-01/02): بطاقة الامتثال — الشهادات الصحية وفترات التجربة، وحقلا ملف الموظف (معطّلة افتراضيًا)', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1600 } }, 'live/Hub/admin/hr:hrmaster');
   await p.waitForTimeout(800);
   assert.equal(await p.locator('[data-hr-comp]').count(), 0, 'معطّلة افتراضيًا');

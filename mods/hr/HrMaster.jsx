@@ -1,8 +1,8 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Building2, UserCog, FileText, Plus, Trash2, Users, Check, Printer } from 'lucide-react';
-import { tkOn, hlOn, prOn } from '../../App.jsx';   // v56.175 (PY-01) · v56.193 (HR-01/02)
-import { HrCompliance } from './HrCompliance.jsx';   // v56.193
+import { tkOn, hlOn, prOn } from '../../App.jsx';   // v56.175 (PY-01) · v56.196 (HR-01/02)
+import { HrCompliance } from './HrCompliance.jsx';   // v56.196
 import { Field, Modal, PhotoField, buildPartners, defaultTrainingPrograms, nextPartnerCode, nowISO, positionJdHtml, printA4, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -19,7 +19,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
   const depts = org.departments || [];
   const positions = org.positions || [];
   const emps = org.employees || [];
-  const DOC_KINDS = { contract: 'عقد عمل', id: 'هوية/إقامة', cert: 'شهادة/مؤهل', license: 'رخصة/ترخيص', ...(hlOn(org) ? { health: 'شهادة صحية' } : {}), other: 'أخرى' };   // v56.193 (HR-01)
+  const DOC_KINDS = { contract: 'عقد عمل', id: 'هوية/إقامة', cert: 'شهادة/مؤهل', license: 'رخصة/ترخيص', ...(hlOn(org) ? { health: 'شهادة صحية' } : {}), other: 'أخرى' };   // v56.196 (HR-01)
 
   const posCountByDept = (dId) => positions.filter(p => p.departmentId === dId).length;
   const empCountByDept = (dId) => emps.filter(e => e.departmentId === dId).length;
@@ -101,7 +101,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
     const f = empF; const name = (f.name || '').trim();
     if (!name) return say('اسم الموظف مطلوب', 'no');
     if (!f.branchId) return say('اختر فرع الموظف — بدونه لن يظهر في شاشات الحضور والمهام', 'no');
-    if (prOn(org) && Number(f.probationDays) > 180) return say('فترة التجربة لا تتجاوز 180 يومًا في جميع الأحوال (نظام العمل م53)', 'no');   // v56.193
+    if (prOn(org) && Number(f.probationDays) > 180) return say('فترة التجربة لا تتجاوز 180 يومًا في جميع الأحوال (نظام العمل م53)', 'no');   // v56.196
     const pos = positions.find(p => p.id === f.positionId);
     const patch = {
       name, branchId: f.branchId,
@@ -110,8 +110,8 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
       baseSalary: Number(f.baseSalary) || 0, housingAllowance: Number(f.housingAllowance) || 0, transportAllowance: Number(f.transportAllowance) || 0,
       gosiSubject: !!f.gosiSubject,
       ...(f.gosiSystem === 'old' || f.gosiSystem === 'new' ? { gosiSystem: f.gosiSystem } : { gosiSystem: null }),   // v56.185: نظام التأمينات من منصة التأمينات
-      ...(hlOn(org) ? { needsHealth: !!f.needsHealth } : {}),   // v56.193 (HR-01)
-      ...(prOn(org) ? { probationDays: Math.max(0, Math.round(Number(f.probationDays) || 0)) } : {}),   // v56.193 (HR-02)
+      ...(hlOn(org) ? { needsHealth: !!f.needsHealth } : {}),   // v56.196 (HR-01)
+      ...(prOn(org) ? { probationDays: Math.max(0, Math.round(Number(f.probationDays) || 0)) } : {}),   // v56.196 (HR-02)
       ...(tkOn(org) ? { ticketValue: Math.max(0, Number(f.ticketValue) || 0), ticketMonths: Math.max(0, Math.round(Number(f.ticketMonths) || 0)) } : {})   // v56.175 (PY-01)
     };
     if (f.id) {
