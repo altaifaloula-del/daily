@@ -3702,6 +3702,7 @@ function buildAccounting(org, ops) {
   }
   addAcc('1701', 'الأصول الثابتة', 'asset', { link: 'سجل الأصول' });
   addAcc('1791', 'مجمّع الإهلاك (يُطرح من الأصول)', 'asset', { link: 'قسط ثابت شهري تلقائي' });
+  if (((org && org.cwip) || []).length) addAcc('1790', 'مشروعات تحت التنفيذ (أصول تحت الإنشاء)', 'asset', { link: 'الأصول تحت الإنشاء — لا إهلاك حتى الرسملة' });   // v56.198 (FA-06)
   // — الخصوم —
   addAcc('2101', 'ذمم الموردين', 'liab', { link: 'دفتر الشركاء' });
   addAcc('2201', 'رواتب مستحقة', 'liab', { link: 'كشف الرواتب' });
@@ -4210,6 +4211,13 @@ function buildAccounting(org, ops) {
   const nowYm = today().slice(0, 7);
   const FUND_AR = { '1101': 'من الخزينة الرئيسية', '1201': 'من البنك', '3101': 'قيد افتتاحي (رصيد سابق)', none: '' };
   const depByMonth = {}, depByBr = {};   // v56.48: depByBr[شهر][فرع] — إهلاك أصول الفروع داخل نطاق التوزيع (org.depBranch)
+  // v56.198 (FA-06، قرار المالك 2026-12-12؛ IFRS for SMEs 17.10-17.14 و17.6): تكاليف المشروع تحت الإنشاء إلى 1790 بلا إهلاك —
+  // من البنك أو الخزينة (دائن الحساب)، أو بإعادة تصنيف ما قُيّد على 1701 في فاتورة المورد (دائن 1701). الرسملة أصولٌ حساب تمويلها 1790، فقيد شرائها مدين 1701 / دائن 1790.
+  // تُرحَّل متى وُجدت مشروعات (المفتاح يحكم الشاشة وحدها) حتى لا يختل الدفتر إن أُوقف المفتاح بعد الرسملة.
+  ((org && org.cwip) || []).forEach(p => (p.costs || []).forEach(c => { const amt = Math.round((Number(c && c.amount) || 0) * 100) / 100; if (!(amt > 0) || !c.date) return;
+    const cr = c.invId ? (faInvOf(ops, { invId: c.invId }) ? '1701' : '') : (accIx[c.fund] ? String(c.fund) : ''); if (!cr) return;
+    push({ id: 'cwip:' + p.id + ':' + c.id, date: String(c.date).slice(0, 10), ...(p.branchId ? { branchId: p.branchId } : {}), src: 'الأصول الثابتة', ref: p.id,
+      title: (c.invId ? 'إعادة تصنيف فاتورة مورد إلى مشروع تحت التنفيذ — ' : 'تكلفة مشروع تحت التنفيذ — ') + (p.name || ''), lines: [L('1790', amt, 0), L(cr, 0, amt)] }); }));
   const assetRows = (org.assets || []).map(a => {
     const cost = Number(a.cost) || 0;
     const nM = Math.max(1, Math.round((Number(a.lifeYears) || 0) * 12));
@@ -11672,6 +11680,39 @@ function mrBranchPL(org, A, from, to) {
   const tot = { rev: impR2(totRev + cen.rev + unk.rev), exp: impR2(rows.reduce((t, r) => t + r.exp, 0) + cen.exp + unk.exp) }; tot.net = impR2(tot.rev - tot.exp);
   return { rows, central, unk, tot, basis: cfg.enabled === false ? 'none' : basis };
 }
+/* v56.198 — الأصول الثابتة الدفعة هـ (FA-06): الأصول تحت الإنشاء — org.cwip: [{ id, name, branchId, costs: [{ id, date, amount, fund | invId, note }], capDate, status }].
+   المفتاح org.faCwip.on يُظهر الشاشة؛ والقيود من البيانات (انظر buildAccounting). الرسملة تقسيم المشروع أصولًا حسب الفئة بحساب تمويل 1790. */
+const faCwipOn = (org) => !!(org && org.faCwip && org.faCwip.on);
+function cwipBal(org, p) {
+  const cost = impR2(((p && p.costs) || []).reduce((t, c) => t + (Number(c.amount) || 0), 0));
+  const cap = impR2(((org && org.assets) || []).filter(a => a && a.cwipId === (p && p.id)).reduce((t, a) => t + (Number(a.cost) || 0), 0));
+  return { cost, cap, left: impR2(cost - cap) };
+}
+function cwipCostErr(org, ops, p, c, td) {
+  const amt = Number(c && c.amount) || 0; if (!(amt > 0)) return 'أدخل مبلغًا موجبًا';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(c.date || ''))) return 'أدخل التاريخ'; if (c.date > td) return 'لا تاريخ مستقبلي';
+  if (periodLocked(org, c.date)) return 'الفترة مقفلة';
+  if (p && p.capDate) return 'رُسمل المشروع — لا تكلفة بعده';
+  if (c.invId) { const x = faInvChoices(org, ops, c.id).find(y => y.id === c.invId); if (!x) return 'اختر فاتورة مورد مقيّدة على حساب الأصول 1701';
+    if (amt > x.left + 0.004) return 'المبلغ يتجاوز المتبقي على 1701 في الفاتورة (' + money(x.left) + ')'; if (String(c.date) < x.date) return 'التاريخ قبل تاريخ الفاتورة'; return ''; }
+  if (!c.fund) return 'اختر الحساب الذي دُفع منه'; return '';
+}
+/** الرسملة: rows [{ name, cat, lifeYears, cost }] بتاريخ capDate — لا تتجاوز المتبقي، ولا تسبق آخر تكلفة */
+function cwipCapErr(org, p, rows, capDate) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(capDate || ''))) return 'أدخل تاريخ الجاهزية'; if (periodLocked(org, capDate)) return 'الفترة مقفلة';
+  const last = ((p && p.costs) || []).reduce((m, c) => (String(c.date) > m ? String(c.date) : m), ''); if (capDate < last) return 'تاريخ الجاهزية قبل آخر تكلفة (' + last + ')';
+  if (!rows.length) return 'أضف أصلًا واحدًا على الأقل';
+  for (const r of rows) { if (!String(r.name || '').trim()) return 'اسم كل أصل مطلوب'; if (!(Number(r.cost) > 0)) return 'تكلفة كل أصل موجبة'; if (!(Number(r.lifeYears) > 0)) return 'العمر الإنتاجي لكل أصل'; if (!faCats(org).some(c => c.id === r.cat)) return 'اختر فئة كل أصل'; }
+  const sum = impR2(rows.reduce((t, r) => t + (Number(r.cost) || 0), 0)), b = cwipBal(org, p);
+  if (sum > b.left + 0.004) return 'مجموع الأصول (' + money(sum) + ') يتجاوز المتبقي في المشروع (' + money(b.left) + ')';
+  return '';
+}
+function cwipCapitalize(org, p, rows, capDate, me) {
+  const assets = rows.map(r => ({ id: uid('as'), name: String(r.name).trim(), cost: impR2(r.cost), buyDate: capDate, inUse: capDate, lifeYears: Number(r.lifeYears), fund: '1790', cat: r.cat, cwipId: p.id,
+    ...(p.branchId ? { branchId: p.branchId } : {}), note: 'من مشروع تحت التنفيذ: ' + (p.name || '') }));
+  const left = impR2(cwipBal(org, p).left - rows.reduce((t, r) => t + (Number(r.cost) || 0), 0));
+  return { ...org, assets: [...(org.assets || []), ...assets], cwip: (org.cwip || []).map(x => x.id === p.id ? { ...x, ...(left <= 0.004 ? { capDate, status: 'done', capBy: me && me.name } : {}) } : x) };
+}
 /* v56.181 — الإيجارات الدفعة أ (LS-01، LS-03؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 20 — الطبعة الثالثة لم تتوافق مع IFRS 16):
    دفعة عقد الإيجار التي تغطي أكثر من شهر (ربع سنوي، نصف سنوي، سنوي) تُقترح من العقد مستند «مصروف مدفوع مقدمًا» جاهزًا بضغطة،
    يعتمده غير المعدّ كالمعتاد (v56.41)، فيُحمَّل الإيجار على أشهره بدل شهر الدفع. ويظهر في قائمة الإقفال تنبيه لكل دفعة بلا مستند،
@@ -11724,7 +11765,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -16812,6 +16853,7 @@ const faInvOf = (ops, a) => { const i = ((ops && ops.invoices) || []).find(x => 
 /** فواتير الموردين ذات المبلغ على 1701 والمتبقي منها بعد الأصول المرتبطة بها */
 function faInvChoices(org, ops, exceptAssetId) {
   const used = {}; ((org && org.assets) || []).forEach(a => { if (a && a.fund === 'inv' && a.invId && a.id !== exceptAssetId) used[a.invId] = impR2((used[a.invId] || 0) + (Number(a.cost) || 0)); });
+  ((org && org.cwip) || []).forEach(p => (p.costs || []).forEach(x => { if (x && x.invId && x.id !== exceptAssetId) used[x.invId] = impR2((used[x.invId] || 0) + (Number(x.amount) || 0)); }));   // v56.198 (FA-06) });
   return ((ops && ops.invoices) || []).map(i => ({ i, net: faInvNet(i) })).filter(x => x.net > 0).map(x => ({ id: x.i.id, no: x.i.invoiceNo || x.i.id, supplier: x.i.supplierName || '', date: String(x.i.date || '').slice(0, 10), net: x.net, left: impR2(x.net - (used[x.i.id] || 0)) }));
 }
 function faInvErr(org, ops, rec) {

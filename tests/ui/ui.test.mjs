@@ -4108,6 +4108,31 @@ test('v56.199 التقارير الإدارية من الدفاتر: ربحية 
   assert.deepEqual([...errs, ...o2.errs], []); await o2.ctx.close();
 });
 
+test('v56.198 الأصول تحت الإنشاء: تكلفة من البنك وأخرى من فاتورة مورد على 1790، ثم رسملة مقسّمة حسب الفئة (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1900 } }, 'live/Accounting/admin/ast');
+  const y = new Date().getFullYear(), d1 = (y - 1) + '-02-10', d2 = (y - 1) + '-03-05';
+  await p.evaluate(([d2]) => window.setOps(o => ({ ...o, invoices: [...(o.invoices || []), { id: 'ivc', supplierId: 's1', supplierName: 'المقاول', invoiceNo: 'C-77', date: d2, amount: 115000, vatAmt: 15000, taxable: true, paidAmount: 0, accCode: '1701' }] })), [d2]);
+  await p.waitForTimeout(400); assert.equal(await p.locator('[data-cwip]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, faCwip: { on: true }, faCat: { on: true } }))); await p.waitForSelector('[data-cwip]');
+  await p.click('[data-cwip-new]'); await p.fill('[data-cwip-name]', 'تجهيز فرع جديد'); await p.click('[data-cwip-save]'); await p.waitForSelector('[data-cwip-addcost]');
+  await p.click('[data-cwip-addcost]'); await p.fill('[aria-label="تاريخ التكلفة"]', d1); await p.fill('[data-cwip-amt]', '40000'); await p.click('[data-cwip-costsave]'); await p.waitForTimeout(400);
+  await p.click('[data-cwip-addcost]'); await p.selectOption('[data-cwip-fund]', 'inv'); await p.selectOption('[data-cwip-inv]', 'ivc');
+  assert.equal(await p.inputValue('[data-cwip-amt]'), '100000', 'المتبقي على 1701 في الفاتورة'); await p.fill('[aria-label="تاريخ التكلفة"]', d2); await p.click('[data-cwip-costsave]'); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-cwip-left]').first().innerText(), /140,000/);
+  assert.match(await p.locator('[data-cwip-gl]').innerText(), /140,000[\s\S]*140,000/);
+  if (process.env.SHOT198) await p.locator('[data-cwip]').screenshot({ path: process.env.SHOT198 });
+  await p.click('[data-cwip-cap]'); await p.fill('[data-cwip-capdate]', (y - 1) + '-04-01');
+  await p.selectOption('[data-cwip-capcat] >> nth=0', 'lhi'); await p.locator('[aria-label="العمر بالسنوات"]').nth(0).fill('10'); await p.locator('[data-cwip-capcost]').nth(0).fill('90000');
+  await p.click('[data-cwip-caprow]'); await p.locator('[aria-label="اسم الأصل"]').nth(1).fill('معدات المطبخ'); await p.selectOption('[data-cwip-capcat] >> nth=1', 'kit');
+  await p.locator('[aria-label="العمر بالسنوات"]').nth(1).fill('5'); await p.locator('[data-cwip-capcost]').nth(1).fill('50000');
+  if (process.env.SHOT198B) await p.locator('[data-cwip]').screenshot({ path: process.env.SHOT198B });
+  await p.click('[data-cwip-capsave]'); await p.waitForTimeout(500);
+  const o = await p.evaluate(() => ({ st: window.curOrg.cwip[0].status, as: window.curOrg.assets.filter(a => a.cwipId).map(a => [a.cat, a.fund, a.cost]) }));
+  assert.equal(o.st, 'done'); assert.deepEqual(o.as, [['lhi', '1790', 90000], ['kit', '1790', 50000]]);
+  assert.match(await p.locator('[data-cwip-gl]').innerText(), /0\.00[\s\S]*0\.00|1790 في الدفتر 0/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
