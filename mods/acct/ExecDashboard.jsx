@@ -71,14 +71,14 @@ export function ExecDashboard({ org, ops, me, myBranches, scoped, setTab, openAc
     const over = isExp ? actual > plan + 0.005 : actual + 0.005 < plan;
     return (
       <div style={{ margin: '2px 0 8px' }}>
-        <div style={{ height: 9, borderRadius: 5, width: wA + '%', background: over ? 'var(--rose)' : 'var(--mint)' }} />
-        <div style={{ height: 5, borderRadius: 3, width: wP + '%', background: 'var(--frame-o)', marginTop: 2 }} />
+        <div className="mo-grow" style={{ height: 9, borderRadius: 5, width: wA + '%', background: over ? 'var(--rose)' : 'var(--mint)' }} />
+        <div className="mo-grow" style={{ height: 5, borderRadius: 3, width: wP + '%', background: 'var(--frame-o)', marginTop: 2 }} />
       </div>
     );
   };
 
   return (
-    <div className="grid" style={{ gap: 14 }}>
+    <div className="grid exec-dash" style={{ gap: 14 }}>
       <div className="abar">
         <div className="abar-id"><span className="abar-ic"><Compass size={17} /></span>اللوحة التنفيذية<small>حالة عملك بلمحة — {td}</small></div>
       </div>
@@ -148,7 +148,7 @@ export function ExecDashboard({ org, ops, me, myBranches, scoped, setTab, openAc
             <button className="btn sm gh" onClick={() => setTab('alerts')}>عرض الكل<ChevronLeft size={13} /></button></div>
           <div className="grid" style={{ gap: 7, marginTop: 6 }}>
             {alerts.map((a, i) => (
-              <button key={i} className="row" onClick={a.go} style={{ justifyContent: 'space-between', gap: 8, background: 'var(--ink3)', border: '1px solid var(--line)', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', textAlign: 'start' }}>
+              <button key={i} className="row mo-al" onClick={a.go} style={{ justifyContent: 'space-between', gap: 8, background: 'var(--ink3)', border: '1px solid var(--line)', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', textAlign: 'start' }}>
                 <span style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 8 }}><span className={'badge ' + sevCls[a.sev]} style={{ fontSize: 9.5, flexShrink: 0 }}>{sevTxt[a.sev]}</span>{a.txt}</span>
                 <ChevronLeft size={14} style={{ flexShrink: 0, color: 'var(--faint)' }} />
               </button>
