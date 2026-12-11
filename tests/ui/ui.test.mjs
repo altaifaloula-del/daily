@@ -3984,6 +3984,23 @@ test('v56.181 الإيجارات (LS-01): دفعة العقد السنوية ت�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.187 الأطراف ذات العلاقة (RP-01/02): تعليم طرف وموظف من كبار الإدارة، والإيضاح الرقمي من الدفاتر (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 2400 } }, 'live/Accounting/admin/fs');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, fsNotesV: { on: true } }))); await p.waitForSelector('[data-fsnotes]');
+  assert.equal(await p.locator('[data-rp-cfg]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, relParty: { on: true } }))); await p.waitForSelector('[data-rp-cfg]');
+  const key = await p.evaluate(() => [...document.querySelectorAll('select[aria-label="الطرف ذو العلاقة"] option')].map(o => o.value).find(v => v));
+  assert.ok(key, 'دفتر الشركاء فيه جهات');
+  await p.getByLabel('الطرف ذو العلاقة').selectOption(key); await p.getByLabel('طبيعة العلاقة').fill('شركة يملكها أحد الشركاء'); await p.click('[data-rp-add]');
+  await p.waitForSelector('[data-rp-party="' + key + '"]');
+  const emp = await p.evaluate(() => [...document.querySelectorAll('select[aria-label="موظف من كبار الإدارة"] option')].map(o => o.value).find(v => v));
+  if (emp) { await p.getByLabel('موظف من كبار الإدارة').selectOption(emp); await p.click('[data-rp-kmp-add]'); await p.waitForSelector('[data-rp-kmp="' + emp + '"]'); }
+  await p.waitForSelector('[data-fsn-note="relnum"] [data-rp-table]');
+  assert.match(await p.locator('[data-fsn-note="relnum"]').innerText(), /شركة يملكها أحد الشركاء/);
+  await p.locator('[data-fsn-note="relnum"]').screenshot({ path: 'test-results/v56182-related-parties.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
