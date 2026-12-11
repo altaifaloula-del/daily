@@ -1015,7 +1015,7 @@ export function DepBrCard({ org, commitOrg, say, isAdm }) {
 /* v56.41 — الدفعة 6 (E5 وT4): الموازنات بالإصدارات، والمصروفات المدفوعة مقدمًا — مفتاحان مستقلان معطّلان افتراضيًا */
 /** v56.70: مفتاح الدفعة 6 (budgetV / prepaid) — دالة واحدة تستعملها هذه البطاقة و«إعدادات التطبيق» (المفتاح نفسه، والحارس نفسه) */
 export async function batch6Flip({ commitOrg, say, isAdm }, key, on, title, audit) {
-  if (!isAdm || !['budgetV', 'prepaid', 'chequeV', 'stmtLink', 'subledgerChk', 'apAgeDue', 'autoRev', 'payRun', 'payVoid', 'cvCopy', 'stmtRulesV', 'bankRecV2', 'vatLockV2', 'taxPlus', 'loyV2', 'faRev', 'faCat', 'faTrade', 'zakatJe', 'priorFix', 'reserveV', 'fsNotesV', 'apAdvV', 'apApprV', 'invNrv', 'ticketsV', 'arAdvV', 'leasePp', 'relParty', 'budPlus', 'budFlex', 'budXl'].includes(key)) return false;
+  if (!isAdm || !['budgetV', 'prepaid', 'chequeV', 'stmtLink', 'subledgerChk', 'apAgeDue', 'autoRev', 'payRun', 'payVoid', 'cvCopy', 'stmtRulesV', 'bankRecV2', 'vatLockV2', 'taxPlus', 'loyV2', 'faRev', 'faCat', 'faTrade', 'zakatJe', 'priorFix', 'reserveV', 'fsNotesV', 'apAdvV', 'apApprV', 'invNrv', 'ticketsV', 'arAdvV', 'leasePp', 'relParty', 'budPlus', 'budFlex', 'budXl', 'hrHealth', 'hrProb'].includes(key)) return false;
   const ok = await commitOrg(o => ({ ...o, [key]: { ...apsPlain(o[key]), on: !on, at: nowISO() } }),   // v56.72: قيمة غير كائن ⇒ {} (مطابق للخادم)
     { actionType: 'settings', targetType: 'system_settings', targetId: key, title: (on ? 'أوقف ' : 'فعّل ') + title, ...(audit || {}) });
   if (ok) say(on ? 'أُوقف — ما اعتُمد يبقى كما هو' : 'فُعّل ✓'); return ok;
