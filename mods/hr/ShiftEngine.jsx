@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, CalendarDays, ShieldCheck, ArrowLeftRight, Send, Plus, Trash2, Check, X } from 'lucide-react';
 import { Field, HR_WEEK_DAYS, Modal, ROLES, defaultHrPolicies, isoD, nowISO, onLeave, uid } from '../../App.jsx';
-import { attEvsOn, attMin, attToday } from '../../App.jsx';   // v56.83 (قرار المالك 3): يوم الوردية (الإقران) بتوقيت الرياض
+import { attEvsOn, attMin, attToday, hhOn, hhCap, hhWeek } from '../../App.jsx';   // + v56.197 (HR-04)   // v56.83 (قرار المالك 3): يوم الوردية (الإقران) بتوقيت الرياض
 
 export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }) {
   const role = ROLES[me.role] || {};
@@ -189,7 +189,7 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'space-between' }}>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
             <button className={'btn sm' + (view === 'templates' ? ' pri' : ' gh')} onClick={() => setView('templates')}><Clock size={13} />قوالب الورديات</button>
-            <button className={'btn sm' + (view === 'calendar' ? ' pri' : ' gh')} onClick={() => setView('calendar')}><CalendarDays size={13} />التعيين الأسبوعي</button>
+            <button className={'btn sm' + (view === 'calendar' ? ' pri' : ' gh')} onClick={() => setView('calendar')} data-sh-cal><CalendarDays size={13} />التعيين الأسبوعي</button>
             <button className={'btn sm' + (view === 'match' ? ' pri' : ' gh')} onClick={() => setView('match')}><ShieldCheck size={13} />مطابقة الحضور</button>
             <button className={'btn sm' + (view === 'swap' ? ' pri' : ' gh')} onClick={() => setView('swap')}><ArrowLeftRight size={13} />تبديل وردية</button>
             <button className={'btn sm' + (view === 'transfer' ? ' pri' : ' gh')} onClick={() => setView('transfer')}><Send size={13} />نقل موظف</button>
@@ -277,7 +277,7 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
           </div>
           <div className="tw">
             <table className="tb">
-              <thead><tr><th>الموظف</th>{days.map((ds, di) => <th key={di} style={{ textAlign: 'center', minWidth: 90 }}>{dNm(ds)}<div style={{ fontSize: 9, color: 'var(--faint)', fontWeight: 400 }}>{dDay(ds)}</div></th>)}</tr></thead>
+              <thead><tr><th>الموظف</th>{days.map((ds, di) => <th key={di} style={{ textAlign: 'center', minWidth: 90 }}>{dNm(ds)}<div style={{ fontSize: 9, color: 'var(--faint)', fontWeight: 400 }}>{dDay(ds)}</div></th>)}{hhOn(org) && <th style={{ textAlign: 'center' }} data-hh-head>الساعات / الحد</th>}</tr></thead>
               <tbody>
                 {emps.map(e => (
                   <tr key={e.id}>
@@ -294,6 +294,7 @@ export function ShiftEngine({ org, ops, me, myBranches, commitOrg, commit, say }
                         </td>
                       );
                     })}
+                    {hhOn(org) && (() => { const W = hhWeek(templates, shiftIdsOf(e.id), hhCap(org, weekStart)); return <td style={{ textAlign: 'center', fontSize: 11.5 }} data-hh-emp={e.id}><span className={'badge ' + (W.over ? 'b-amber' : 'b-mint')} title={W.over ? 'يتجاوز الحد بـ ' + W.extra + ' ساعة — عمل إضافي بالمادة 107' : ''}>{W.hours} / {W.cap}</span></td>; })()}
                   </tr>
                 ))}
                 {emps.length === 0 && <tr><td colSpan={8}><div className="empty">لا يوجد موظفون في هذا الفرع بعد.</div></td></tr>}
