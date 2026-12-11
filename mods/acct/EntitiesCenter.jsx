@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Building2, Store, Landmark, Plus, Settings, Trash2, Check } from 'lucide-react';
-import { Field, Kpi, Modal, NationalAddressFields, ROLES, branchEntityId, countedClosing, entityById, entityList, fmtNA, isoD, money, multiEntityOn, naClean, naErr, naHas, sum } from '../../App.jsx';
+import { Field, Kpi, Modal, NationalAddressFields, ROLES, branchEntityId, countedClosing, entityById, entityList, fmtNA, isoD, money, multiEntityOn, naClean, naErr, naHas, sum, mrOn, coOn, coDelBlock, coVatWarn, coEntityPL, buildAccounting } from '../../App.jsx';   // v56.200 (CO-01..04)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function EntitiesCenter({ org, ops, me, myBranches, scoped, commitOrg, say }) {
@@ -20,7 +20,11 @@ export function EntitiesCenter({ org, ops, me, myBranches, scoped, commitOrg, sa
     const rev = r2(sum(cs, c => c.totalRevenue || 0)), exp = r2(sum(cs, c => c.totalExpenses || 0));
     return { nb: brOfEnt(eid).length, n: cs.length, rev, exp, net: r2(rev - exp) };
   };
-  const rows = ents.map(e => ({ e, ...figFor(e.id) }));
+  // v56.200 (CO-04): مع «التقارير الإدارية من الدفاتر» الأرقام من مراكز التكلفة في القيود مجمّعة حسب المنشأة، ومجموعها = قائمة الدخل
+  const MR = mrOn(org);
+  const PL = useMemo(() => MR ? coEntityPL(org, buildAccounting(org, ops), from || '0000-01-01', to || '9999-12-31') : null, [MR, org, ops, from, to]);
+  const rows = ents.map(e => ({ e, ...figFor(e.id), ...(PL ? { rev: PL.by[e.id].rev, exp: PL.by[e.id].exp, net: PL.by[e.id].net } : {}) }));
+  const vatW = coVatWarn(org);
   const tot = { nb: sum(rows, r => r.nb), rev: r2(sum(rows, r => r.rev)), exp: r2(sum(rows, r => r.exp)), net: r2(sum(rows, r => r.net)) };
 
   const preset = (kind) => {
@@ -45,7 +49,7 @@ export function EntitiesCenter({ org, ops, me, myBranches, scoped, commitOrg, sa
     setEf(null);
   };
   const delEnt = async (e) => {
-    if (e.primary) return;
+    if (e.primary) return; const blk = coDelBlock(org, ops, e.id); if (blk) return say(blk, 'no');   // v56.200 (CO-02)
     if (await commitOrg(d => ({ ...d, entities: (d.entities || []).filter(x => x.id !== e.id), branches: (d.branches || []).map(b => branchEntityId(b) === e.id ? { ...b, entityId: '' } : b) }), { actionType: 'delete', targetType: 'entity', targetId: e.id, title: 'حذف منشأة', details: e.name }) === false) return;
   };
   const assignBranch = async (bId, eid) => {
@@ -68,10 +72,13 @@ export function EntitiesCenter({ org, ops, me, myBranches, scoped, commitOrg, sa
         </div>
       </div>
 
+      {vatW.length > 0 && <div className="card" data-co-vatwarn style={{ borderInlineStart: '3px solid var(--amber)', fontSize: 12.5, color: 'var(--amber)' }}>
+        رقم ضريبي مختلف عن المنشأة الرئيسية: {vatW.join('، ')}. الدفتر وميزان المراجعة والإقرار الضريبي واحد لكل المنشآت في النظام، فلا يصلح هذا الوضع لتسجيلين ضريبيين مستقلين؛ كل تسجيل ضريبي يحتاج دفاتره وإقراره.</div>}
+      {MR && <div data-co-books style={{ fontSize: 11.5, color: 'var(--dim)' }}>الإيراد والمصروفات والصافي من الدفاتر (مراكز التكلفة مع توزيع المركز)، والمركز الرئيسي محسوب على المنشأة الرئيسية؛ المجموع = قائمة الدخل.</div>}
       <div className="grid g3">
         <Kpi label="عدد المنشآت" value={ents.length} sub={multiEntityOn(org) ? (org.entities.length + ' إضافية + الرئيسية') : 'منشأة واحدة (الوضع الافتراضي)'} icon={Building2} color="#D9A83E" />
         <Kpi label="إجمالي الفروع" value={tot.nb} sub="موزّعة على المنشآت" icon={Store} color="#5B93C4" />
-        <Kpi label="صافي المجموعة (موحّد)" value={money(tot.net)} sub={(from || to) ? 'للفترة المحددة' : 'كل المدة'} icon={Landmark} color={tot.net >= 0 ? '#4FB286' : '#D9544D'} />
+        <Kpi label={MR ? 'صافي المنشآت (من الدفاتر)' : 'صافي المجموعة (موحّد)'} value={money(tot.net)} sub={(from || to) ? 'للفترة المحددة' : 'كل المدة'} icon={Landmark} color={tot.net >= 0 ? '#4FB286' : '#D9544D'} />
       </div>
 
       <div className="card">

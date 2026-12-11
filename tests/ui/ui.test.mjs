@@ -4108,6 +4108,18 @@ test('v56.199 التقارير الإدارية من الدفاتر: ربحية 
   assert.deepEqual([...errs, ...o2.errs], []); await o2.ctx.close();
 });
 
+test('v56.200 ضبط تعدد المنشآت: تحذير الرقم الضريبي، منع الحذف، والأرقام من الدفاتر (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1800 } }, 'live/Hub/admin/finhub:entities');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, entities: [{ id: 'eB', name: 'شركة ب', taxNumber: '311111111111113' }], branches: (o.branches || []).map((b, i) => i === 0 ? { ...b, entityId: 'eB' } : b) })));
+  await p.waitForTimeout(500); assert.equal(await p.locator('[data-co-vatwarn]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, coEnt: { on: true }, mrBooks: { on: true } }))); await p.waitForSelector('[data-co-vatwarn]');
+  assert.match(await p.locator('[data-co-vatwarn]').innerText(), /شركة ب/); assert.equal(await p.locator('[data-co-books]').count(), 1);
+  if (process.env.SHOT200) await p.screenshot({ path: process.env.SHOT200, clip: { x: 0, y: 0, width: 1400, height: 900 } });
+  await p.locator('button:has(svg[class*="trash"])').first().click(); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => (window.curOrg.entities || []).length), 1, 'لم تُحذف: لها فرع');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

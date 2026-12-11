@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn, mrOn } from '../../App.jsx';   // v56.162، v56.164
+import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn, mrOn, coOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -97,6 +97,7 @@ registerAppSettings('acct', [
   b6('hrSaudi', 'مؤشر نسبة السعوديين', 'Saudization ratio indicator', 'في بطاقة «امتثال الموارد البشرية»: عدد السعوديين وغيرهم ونسبتهم لكل فرع وللمنشأة من الموظفين النشطين حسب الجنسية في ملفاتهم. مؤشر داخلي للعرض، وليس حساب «نطاقات» الرسمي.', (o) => hsOn(o)),
   b6('hrHours', 'تحذير ساعات العمل الأسبوعية (م98)', 'Weekly working hours warning (Art. 98)', 'في تقويم التعيين الأسبوعي للورديات: ساعات كل موظف من قوالب الورديات مقابل الحد النظامي 48 ساعة أسبوعيًا و36 في رمضان (بالتناسب إن وقع جزء من الأسبوع فيه)، مع تحذير لا يمنع عند التجاوز. نطاق رمضان يُدخله المالك.', (o) => hhOn(o)),
   b6('mrBooks', 'التقارير الإدارية من الدفاتر', 'Management reports from the books', 'حزمة مجلس الإدارة: ربحية الفروع من مراكز التكلفة في القيود مع توزيع مصروفات المركز (مجموعها = قائمة الدخل) والنمو من إيراد الدفاتر؛ وتكلفة الطعام والتكلفة الأولية ونقطة التعادل والسيناريو بتصنيف صريح للمصروفات بلا تخمين من الاسم؛ وتسمية «التقدير التشغيلي من الإغلاقات» مع جسر إلى الدفاتر.', (o) => mrOn(o)),
+  b6('coEnt', 'ضبط تعدد المنشآت', 'Multi-entity safeguards', 'إيصال نقطة البيع باسم منشأة الفرع ورقمها الضريبي؛ ولقطة ثابتة لبيانات البائع في فاتورة المبيعات عند الإصدار فلا يغيّرها تعديل المنشأة أو حذفها؛ ومنع حذف منشأة لها فواتير أو فروع؛ وتحذير صريح إن اختلف الرقم الضريبي لأن الدفتر والإقرار واحد.', (o) => coOn(o)),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
