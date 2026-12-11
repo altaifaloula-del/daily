@@ -64,7 +64,7 @@ export function NotesPack({ org, ops, A, me, commitOrg, say, canEdit, from, to }
   </div>);
 }
 
-/* v56.182 (RP-01/02): تعليم الأطراف ذات العلاقة وكبار موظفي الإدارة — إعداد في org.relParty، بلا قيود */
+/* v56.187 (RP-01/02): تعليم الأطراف ذات العلاقة وكبار موظفي الإدارة — إعداد في org.relParty، بلا قيود */
 function RelPartyCfg({ org, ops, me, commitOrg, say }) {
   const c = org.relParty || {}; const parties = c.parties || [], kmp = (c.kmp || []).map(String);
   const all = useMemo(() => buildPartners(org, ops).map(p => ({ key: String(p.key || p.id), name: p.name || String(p.key || p.id) })).sort((a, b) => a.name.localeCompare(b.name, 'ar')), [org, ops]);

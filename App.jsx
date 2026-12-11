@@ -5368,7 +5368,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.185';
+const APP_VER = 'v56.187';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11446,7 +11446,7 @@ function lsCommit(org, asOf) {
   ['y1', 'y5', 'more'].forEach(k => { r[k] = budR2(r[k]); }); r.total = budR2(r.y1 + r.y5 + r.more);
   return r;
 }
-/* v56.182 — الأطراف ذات العلاقة الدفعة أ (RP-01، RP-02؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 33):
+/* v56.187 — الأطراف ذات العلاقة الدفعة أ (RP-01، RP-02؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 33):
    يُعلِّم المحاسب الطرف ذا العلاقة (مورد، عميل، موظف، أي حساب في دفتر الشركاء) وطبيعة العلاقة، ويُعلِّم كبار موظفي الإدارة؛
    فيجمع الإيضاح من دفتر الشركاء حركة الفترة المدينة والدائنة والرصيد في آخرها لكل طرف (33.9)، ومن استحقاقات الرواتب مكافآت
    كبار الإدارة قصيرة الأجل (33.7). بلا أي قيد. معطّل افتراضيًا. */
@@ -11464,7 +11464,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.182 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -16400,7 +16400,7 @@ function notesPack(org, ops, A, from, to) {
   N.push({ key: 'equity', title: 'حقوق الملكية', kind: 'eq', eq: S, ok: true });
   const pf = (ops.priorFixes || []).filter(x => x.status === 'approved' && (!from || String(x.date) >= from) && String(x.date) <= to);
   if (pf.length) N.push({ key: 'prior', title: 'تصحيح أخطاء فترات سابقة (10.23)', kind: 'list', rows: pf.map(x => ({ label: (x.no || '') + ' — سنة ' + x.year + ': ' + x.reason, close: ppfPlug(x) })), ok: true });
-  // v56.182 (RP-01/02، 33.9 و33.7): المعاملات والأرصدة من دفتر الشركاء، ومكافآت كبار الإدارة من الاستحقاقات — بالمفتاح وحده
+  // v56.187 (RP-01/02، 33.9 و33.7): المعاملات والأرصدة من دفتر الشركاء، ومكافآت كبار الإدارة من الاستحقاقات — بالمفتاح وحده
   if (rpOn(org)) { const R = rpNote(org, ops, from, to); if (R.rows.length || R.kmpN) N.push({ key: 'relnum', title: 'الأطراف ذات العلاقة — المعاملات والأرصدة (33.9، 33.7)', kind: 'rp', rp: R, ok: !R.rows.some(x => x.missing),
     ...(R.rows.some(x => x.missing) ? { warn: 'طرف معلَّم لم يعد في دفتر الشركاء — راجع القائمة' } : {}) }); }
   // v56.181 (LS-03، 20.16): التزامات الإيجار المستقبلية غير المخصومة — بالمفتاح وحده

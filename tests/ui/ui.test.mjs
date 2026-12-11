@@ -3984,7 +3984,7 @@ test('v56.181 الإيجارات (LS-01): دفعة العقد السنوية ت�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.182 الأطراف ذات العلاقة (RP-01/02): تعليم طرف وموظف من كبار الإدارة، والإيضاح الرقمي من الدفاتر (معطّل افتراضيًا)', async () => {
+test('v56.187 الأطراف ذات العلاقة (RP-01/02): تعليم طرف وموظف من كبار الإدارة، والإيضاح الرقمي من الدفاتر (معطّل افتراضيًا)', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 2400 } }, 'live/Accounting/admin/fs');
   await p.evaluate(() => window.setOrg(o => ({ ...o, fsNotesV: { on: true } }))); await p.waitForSelector('[data-fsnotes]');
   assert.equal(await p.locator('[data-rp-cfg]').count(), 0, 'معطّل افتراضيًا');
