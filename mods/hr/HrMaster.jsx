@@ -95,7 +95,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
   };
 
   // v25.1 — إنشاء موظف جديد مباشرة من البيانات الرئيسية (أدوار المركز)؛ v26.1 — التعديل بنفس النموذج
-  const empToForm = (e) => ({ id: e.id, name: e.name || '', branchId: e.branchId || '', jobTitle: e.jobTitle || '', departmentId: e.departmentId || '', positionId: e.positionId || '', phone: e.phone || '', idNumber: e.idNumber || e.iqamaNo || e.nationalId || '', nationality: e.nationality || '', hireDate: e.hireDate || '', baseSalary: String(e.baseSalary || 0), housingAllowance: String(e.housingAllowance || 0), transportAllowance: String(e.transportAllowance || 0), gosiSubject: !!e.gosiSubject });
+  const empToForm = (e) => ({ id: e.id, name: e.name || '', branchId: e.branchId || '', jobTitle: e.jobTitle || '', departmentId: e.departmentId || '', positionId: e.positionId || '', phone: e.phone || '', idNumber: e.idNumber || e.iqamaNo || e.nationalId || '', nationality: e.nationality || '', hireDate: e.hireDate || '', baseSalary: String(e.baseSalary || 0), housingAllowance: String(e.housingAllowance || 0), transportAllowance: String(e.transportAllowance || 0), gosiSubject: !!e.gosiSubject, gosiSystem: e.gosiSystem || '' });
   const saveEmp = async () => {
     const f = empF; const name = (f.name || '').trim();
     if (!name) return say('اسم الموظف مطلوب', 'no');
@@ -107,6 +107,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
       phone: (f.phone || '').trim(), idNumber: (f.idNumber || '').trim(), nationality: f.nationality || '', hireDate: f.hireDate || '',
       baseSalary: Number(f.baseSalary) || 0, housingAllowance: Number(f.housingAllowance) || 0, transportAllowance: Number(f.transportAllowance) || 0,
       gosiSubject: !!f.gosiSubject,
+      ...(f.gosiSystem === 'old' || f.gosiSystem === 'new' ? { gosiSystem: f.gosiSystem } : { gosiSystem: null }),   // v56.185: نظام التأمينات من منصة التأمينات
       ...(tkOn(org) ? { ticketValue: Math.max(0, Number(f.ticketValue) || 0), ticketMonths: Math.max(0, Math.round(Number(f.ticketMonths) || 0)) } : {})   // v56.175 (PY-01)
     };
     if (f.id) {
@@ -405,6 +406,16 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
               <Field label="بدل النقل"><input className="inp n" inputMode="decimal" value={empF.transportAllowance} onChange={e => setEmpF(f => ({ ...f, transportAllowance: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
               <label className="row" style={{ gap: 8, alignSelf: 'end', cursor: 'pointer', paddingBottom: 8 }}><input type="checkbox" checked={!!empF.gosiSubject} onChange={e => setEmpF(f => ({ ...f, gosiSubject: e.target.checked }))} />مشمول بالتأمينات الاجتماعية</label>
             </div>
+            {empF.gosiSubject && empF.nationality === 'saudi' && <div className="grid g2">
+              <Field label="نظام التأمينات (من منصة التأمينات)">
+                <select className="inp" value={empF.gosiSystem || ''} onChange={e => setEmpF(f => ({ ...f, gosiSystem: e.target.value }))} aria-label="نظام التأمينات">
+                  <option value="">غير محدد — يُحكم بتاريخ التعيين</option>
+                  <option value="old">قديم — له اشتراك قبل 3-7-2024</option>
+                  <option value="new">جديد — أول اشتراك من 3-7-2024</option>
+                </select>
+              </Field>
+              <div className="note" style={{ alignSelf: 'end', fontSize: 11.5 }}>المشترك الجديد هو من لم يكن له اشتراك في التأمينات قبل 3-7-2024، ولو عُيّن لديك بعده.</div>
+            </div>}
             {tkOn(org) && <div className="grid g2" data-tk-emp>
               <Field label="قيمة تذكرة السفر (حسب العقد)"><input className="inp n" inputMode="decimal" aria-label="قيمة التذكرة" value={empF.ticketValue ?? ''} onChange={e => setEmpF(f => ({ ...f, ticketValue: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
               <Field label="تُستحق كل (أشهر)"><input className="inp n" inputMode="numeric" aria-label="أشهر استحقاق التذكرة" placeholder="12 أو 24" value={empF.ticketMonths ?? ''} onChange={e => setEmpF(f => ({ ...f, ticketMonths: e.target.value.replace(/\D/g, '') }))} /></Field>

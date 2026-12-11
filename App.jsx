@@ -737,10 +737,44 @@ const lockedThru = (org) => ((org || {}).periodLocks || {}).lockedThrough || '';
 /** v56.0 (ACC-V56-001): تواريخ إقفال السنوات المالية مرتبة (السابقة في history + الحالية closeDate) */
 const yearEndDates = (ye) => [...new Set([...(((ye || {}).history) || []), (ye || {}).closeDate].filter(d => /^\d{4}-\d{2}-\d{2}/.test(String(d || ''))).map(d => String(d).slice(0, 10)))].sort();
 /** v56.0: حفظ تاريخ إقفال جديد — تاريخ لاحق يحفظ السابق في السجل (لا يُمحى قيده)، وتاريخ أسبق يصحّح ويحذف ما بعده */
-function yearEndNext(prev, enabled, cd) {
-  const p = prev || {}, hist = yearEndDates({ history: p.history, closeDate: p.enabled ? p.closeDate : '' }).filter(d => d < cd);
-  return { enabled: !!enabled, closeDate: cd, ...(hist.length ? { history: hist } : {}) };
+function yearEndNext(prev, enabled, cd, auto, extra) {
+  const p = prev || {}, hist = yearEndDates({ history: [...(p.history || []), ...(extra || [])], closeDate: p.enabled ? p.closeDate : '' }).filter(d => d < cd);
+  return { enabled: !!enabled, closeDate: cd, ...(hist.length ? { history: hist } : {}), ...(auto ? { auto: true } : {}) };
 }
+/** v56.183 (YE-AUTO، معطّل افتراضيًا بـ org.yearEnd.auto): إقفال تلقائي (مؤقت) لكل سنة مالية تنتهي بعد آخر تاريخ إقفال محفوظ.
+ *  نهاية السنة بنفس شهر ويوم closeDate (آخر فبراير يتبع السنة الكبيسة). تظهر السنة مُقفلة مؤقتًا متى بدأت السنة التالية فعلًا:
+ *  قيد بتاريخ بعد نهايتها لا يتجاوز «اليوم» (asOf)، والتواريخ التالفة أو المستقبلية لا تُحتسب، والحلقة لا تتجاوز سنة اليوم.
+ *  ولا يتولد أبدًا قيد مؤقت داخل شهر مقفل (lockedThrough): فلا تتغير بصمة شهر مقفل بمرور الزمن ولا بقيد في السنة التالية.
+ *  الإقفال المؤقت يتعدل مع أي تسوية، ولا يصير دائمًا إلا باعتماد صريح يحفظه في history؛ ولا يُقفل شهر نهاية سنة منتهية قبل اعتمادها. */
+const YE_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const yeEndOf = (y, md) => { if (md === '02-28' || md === '02-29') { const lp = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; return y + '-02-' + (lp ? '29' : '28'); } return y + '-' + md; };
+const yeNow = (asOf) => YE_DATE.test(String(asOf || '')) ? String(asOf) : today();
+function yearEndAutoDates(ye, entryDates, asOf, lockedThrough) {
+  const base = yearEndDates(ye); if (!ye || !ye.enabled || !ye.auto || !base.length) return base;
+  const now = yeNow(asOf), lt = String(lockedThrough || ''), last = base[base.length - 1], md = last.slice(5, 10);
+  let maxD = ''; (entryDates || []).forEach(d => { const x = String(d || ''); if (YE_DATE.test(x) && x <= now && x > maxD) maxD = x; });
+  const out = base.slice(), lastY = Number(last.slice(0, 4)), nowY = Number(now.slice(0, 4));
+  for (let y = lastY + 1; y <= nowY; y++) { const end = yeEndOf(y, md); if (end <= last) continue; if (lt && end.slice(0, 7) <= lt) break; if (maxD > end) out.push(end); else break; }
+  return out;
+}
+/** v56.183: سنوات مالية انتهت بعد آخر تاريخ إقفال محفوظ ولم تُعتمد — تُعرض للاعتماد، ويمنع وجودها قفل شهر نهايتها */
+function yearEndDue(org, asOf) {
+  const ye = (org || {}).yearEnd || {}, base = yearEndDates(ye); if (!ye.enabled || !ye.auto || !base.length) return [];
+  const now = yeNow(asOf), last = base[base.length - 1], md = last.slice(5, 10), out = [];
+  for (let y = Number(last.slice(0, 4)) + 1; y <= Number(now.slice(0, 4)); y++) { const end = yeEndOf(y, md); if (end <= last) continue; if (end < now) out.push(end); else break; }
+  return out;
+}
+/** v56.183: سنوات أُقفلت تلقائيًا (مؤقتًا) ولم تُعتمد بعد — من قيود الإقفال المشتقة */
+const yearEndPending = (org, A) => { const ye = (org || {}).yearEnd || {}; if (!ye.enabled || !ye.auto) return []; const pin = new Set(yearEndDates(ye)); return [...new Set(((A || {}).entries || []).filter(e => e.closing && !pin.has(e.date)).map(e => e.date))].sort(); };
+/** v56.183: لا يُقفل شهر نهاية سنة منتهية قبل اعتماد إقفالها — فيبقى الاعتماد حدثًا بشريًا مسجّلًا */
+const yeLockBlock = (org, m, asOf) => {
+  const p = yearEndDue(org, asOf).filter(d => d.slice(0, 7) <= m); if (p.length) return 'اعتمد إقفال السنة المنتهية في ' + p.join('، ') + ' أولًا من «إقفال السنة المالية»';
+  // ولا يُقفل شهر نهاية سنة لم تنتهِ بعد (وإلا احتاج اعتمادها فتح الشهر لاحقًا)
+  const ye = (org || {}).yearEnd || {}, base = yearEndDates(ye); if (!ye.enabled || !ye.auto || !base.length) return '';
+  const now = yeNow(asOf), last = base[base.length - 1], md = last.slice(5, 10);
+  for (let y = Number(last.slice(0, 4)) + 1; y <= Number(String(m).slice(0, 4)) + 1; y++) { const end = yeEndOf(y, md); if (end <= last || end < now) continue; if (end.slice(0, 7) <= m) return 'السنة المالية تنتهي في ' + end + ' — لا يُقفل شهر نهايتها قبل انتهائها واعتماد إقفالها'; break; }
+  return '';
+};
 const periodLocked = (org, dateStr) => {
   const lt = lockedThru(org);
   return !!lt && !!(dateStr || '') && (dateStr || '').slice(0, 7) <= lt;
@@ -1984,7 +2018,7 @@ function countFocus(org, ops, whId) {
 
 /* v31.2 — الإجازات وفق نظام العمل السعودي
    السنوية: 21 يومًا وتصبح 30 بعد 5 سنوات خدمة (م109) — تُستحق يوميًا بالتناسب. المرضية (م117): أول 30 يومًا بأجر كامل، ثم 60 بثلاثة أرباع، ثم 30 بلا أجر خلال السنة.
-   بدون راتب: خصم كامل. الزواج 5، الوفاة 5، المولود 3، الحج حتى 15 مرة واحدة، الوضع 10 أسابيع — مدفوعة ولا تخصم من الرصيد.
+   بدون راتب: خصم كامل. الزواج 5، الوفاة 5، المولود 3، الحج حتى 15 مرة واحدة، الوضع 12 أسبوعًا (84 يومًا، v56.185) — مدفوعة ولا تخصم من الرصيد.
    الخصومات تُكتب سلفًا من نوع خصم على شهرها فتدخل المسير والقيود تلقائيًا. والأيام المعتمدة لا تُحتسب غيابًا في الحضور. */
 const LEAVE_TYPES = {
   annual: { ar: 'سنوية', paid: true, bal: true },
@@ -1994,7 +2028,7 @@ const LEAVE_TYPES = {
   death: { ar: 'وفاة قريب', paid: true, max: 5 },
   birth: { ar: 'مولود', paid: true, max: 3 },
   hajj: { ar: 'حج', paid: true, max: 15, once: true, minYears: 2 },
-  maternity: { ar: 'وضع (أمومة)', paid: true, max: 70 },
+  maternity: { ar: 'وضع (أمومة)', paid: true, max: 84 },   // v56.185: 12 أسبوعًا — نظام العمل المعدّل النافذ من 19-2-2025 (كانت 70 يومًا)
   exam: { ar: 'امتحان', paid: false }
 };
 const lvDays = (from, to) => { const a = Date.parse(from + 'T12:00:00'), b = Date.parse(to + 'T12:00:00'); return (isNaN(a) || isNaN(b) || b < a) ? 0 : Math.round((b - a) / 86400000) + 1; };
@@ -3014,7 +3048,8 @@ function gosiRatesFor(e, gcfg, ym) {
   const pick = (k) => Number(gcfg[k] != null ? gcfg[k] : GOSI_DEF[k]) || 0;
   if (e.nationality === 'nonSaudi') return { emp: pick('nonSaudiEmp'), er: pick('nonSaudiEr'), base: Math.min(base0, cap), cat: 'غير سعودي' };
   if (e.nationality === 'saudi') {
-    const isNew = (e.hireDate || '') >= (gcfg.newFrom || GOSI_DEF.newFrom);
+    // v56.185: نظام التأمينات المسجّل على بطاقة الموظف (قديم/جديد من منصة التأمينات) يتقدّم؛ دونه يبقى الحكم بتاريخ التعيين كما كان (gosiSysAssumed للتنبيه)
+    const isNew = e.gosiSystem === 'new' ? true : e.gosiSystem === 'old' ? false : (e.hireDate || '') >= (gcfg.newFrom || GOSI_DEF.newFrom);
     if (isNew && gosiNewAuto(gcfg)) { const s = gosiNewSched(ym); return { emp: s.emp, er: s.er, base: Math.min(base0, cap), cat: 'سعودي (جديد)' }; }
     return isNew
       ? { emp: pick('saudiNewEmp'), er: pick('saudiNewEr'), base: Math.min(base0, cap), cat: 'سعودي (جديد)' }
@@ -3022,6 +3057,11 @@ function gosiRatesFor(e, gcfg, ym) {
   }
   return { emp: Number(gcfg.empRate != null ? gcfg.empRate : GOSI_DEF.saudiOldEmp) || 0, er: Number(gcfg.erRate != null ? gcfg.erRate : GOSI_DEF.saudiOldEr) || 0, base: base0, cat: 'عام' };
 }
+
+/** v56.185: سعودي مشمول بالتأمينات عُيّن من تاريخ النظام الجديد ولم يُحدَّد نظامه في التأمينات — يُفترض «جديد» بتاريخ التعيين وقد يكون له اشتراك سابق (قديم) */
+const gosiSysAssumed = (e, gcfg) => !!e && e.nationality === 'saudi' && !!e.gosiSubject && e.isActive !== false && e.gosiSystem !== 'old' && e.gosiSystem !== 'new'
+  && (e.hireDate || '') >= ((gcfg || {}).newFrom || GOSI_DEF.newFrom);
+export { gosiSysAssumed };   // v56.185
 
 /* ===== v56.18 — MUKTASAB POS المرحلة 6a: أثر فواتير نقطة البيع في قيد إيراد الوردية (قرارات المالك — DECISION_LOG 74–75) =====
    (1) الضريبة = مجموع ضريبة الفواتير لا نسبة ثابتة من الإجمالي · (2) المبيعات بالإجمالي، والخصومات (العروض واليدوي) في 4104 «خصومات نقاط البيع»
@@ -4354,7 +4394,8 @@ function buildAccounting(org, ops) {
   //   كلٌّ يُصفّر إيرادات ومصروفات فترته (بعد الإقفال السابق حتى تاريخه). أقدمها يحمل المعرّف «yearend» نفسه فلا تتغير بصمة الفترات المقفلة.
   const ye = org.yearEnd;
   if (ye && ye.enabled && ye.closeDate) {
-    const cds = yearEndDates(ye);
+    const cds = ye.auto ? yearEndAutoDates(ye, entries.filter(e => !e.closing).map(e => e.date), today(), lockedThru(org)) : yearEndDates(ye);   // v56.183 YE-AUTO
+    const yePin = new Set(yearEndDates(ye));
     cds.forEach((cd, i) => {
       const from = i ? cds[i - 1] : '';
       const cm = {};
@@ -4372,7 +4413,7 @@ function buildAccounting(org, ops) {
       if (clLines.length) push({
         id: i ? 'yearend-' + cd : 'yearend', date: cd,
         title: 'قيد إقفال السنة المالية حتى ' + cd + (plug > 0 ? ' (ربح مُدوّر ' + money(plug) + ')' : plug < 0 ? ' (خسارة مُدوّرة ' + money(-plug) + ')' : ''),
-        src: 'إقفال سنوي', ref: 'إقفال', closing: true, lines: clLines
+        src: 'إقفال سنوي', ref: 'إقفال', closing: true, ...(yePin.has(cd) ? {} : { yeTemp: true }), lines: clLines
       });
     });
   }
@@ -5327,7 +5368,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.182';
+const APP_VER = 'v56.185';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5480,7 +5521,7 @@ export { ErrorBoundary, logClientError, lockedLedgerChanged };
 export { posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, saleRetUse, posReturnLoyDed };
 export { jeLive, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, WF_DOCS, wfTiers, wfOn, wfRequired, poNeedsAppr, wfState, wfCanAct, wfApprove };   // v47.1 اعتماد القيد اليدوي
 export { gosiNewSched, gosiNewAuto };   // v47.2 الرواتب   // v46.8 مرتجع نقطة البيع   // v46.8: للاختبارات الوظيفية (حارس الإقفال)
-export { findDupClosings, clDayKey, clrKeyId, yearEndDates, yearEndNext, payFactor, POS_HOLD_MAX, posHolds, posHoldsSet, posHoldPut, posHoldRecall };
+export { findDupClosings, clDayKey, clrKeyId, yearEndDates, yearEndNext, yearEndAutoDates, yearEndDue, yearEndPending, yeLockBlock, payFactor, POS_HOLD_MAX, posHolds, posHoldsSet, posHoldPut, posHoldRecall };
 const POS_VOID_ROLES = ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'system_admin'];   // v56.6 = posMgrRoles() في القواعد
 export { posVoidBlock, posSeqSeed, posChainSeed, posNextNo, posTabCuts, POS_VOID_ROLES };   // v56.2 حراس نقطة البيع (دفعة 1)
 export { rptPivot, rptTpl, RPT_TPL_ALIAS };
@@ -19433,6 +19474,7 @@ function flScope(ops, A, lvl = 1) {
   const op = flOpening(A);
   // قيد «الأرصدة الافتتاحية» في المحرك (من الإعداد) إن كان تاريخه من البداية فما بعد — وإلا فهو داخل القيد الافتتاحي المحسوب
   return [...(op ? [op] : []), ...(A.entries || []).filter(e => { if (String(e.date || '') < FL_START) return false; if (e.id === 'opening') return true;
+    if (e.yeTemp) return false;   // v56.183: الإقفال السنوي المؤقت (قبل اعتماده) لا يُرحَّل إلى الدفتر المخزّن
     const g = flGroupOf(e.id); if (g == null || g >= lvl) return false;
     return !(g === 0 && e.ref && notOk.has(e.ref)); })];
 }
