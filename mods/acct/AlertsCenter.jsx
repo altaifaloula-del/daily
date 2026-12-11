@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Bell, AlertTriangle, Settings, Check, Clock, Sparkles, ChevronLeft } from 'lucide-react';
 import { DOC_LABEL, complianceItems, Field, Kpi, ROLES, buildAccounting, buildPartners, countedClosing, customerAging, defaultHrPolicies, defaultTrainingPrograms, deficitCfg, deficitPatterns, expiringTraining, hrEmpStats, hrScoreFor, isoD, missingRequiredTraining, money, overdueSignDocs, stockByWh, sum, supplierAging, apDueOn, today } from '../../App.jsx';
-import { budVOn, budActive, budMonthMap } from '../../App.jsx';   // v56.41
+import { budVOn, budActive, budMonthMap, budMonthFlexMap } from '../../App.jsx';   // v56.41 · v56.190
 import { whtDueAlert } from '../../App.jsx';   // v56.51 (2-أ)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -40,7 +40,7 @@ export function AlertsCenter({ org, ops, me, myBranches, scoped, setTab, openAcc
 
   // موازنة
   // v56.41 (E5): مع الموازنة بالإصدارات يُقرأ الإصدار المعتمد الساري لهذا الشهر (كل الفروع)
-  const budB = budVOn(org) ? budActive(org, ops, ym.slice(0, 4)) : null; const budL = budB ? Object.entries(budMonthMap(budB, Number(ym.slice(5, 7)))).map(([code, amount]) => ({ code, amount })) : ((org.budget && org.budget.lines) || []);
+  const budB = budVOn(org) ? budActive(org, ops, ym.slice(0, 4)) : null; const budL = budB ? Object.entries(budMonthFlexMap(org, ops, A, budB, ym.slice(0, 4), Number(ym.slice(5, 7)))).map(([code, amount]) => ({ code, amount })) : ((org.budget && org.budget.lines) || []);
   const budgetOn = budVOn(org) ? !!budB : !!(org.budget && org.budget.enabled);
   if (budgetOn) {
     const monAgg = {}; A.entries.forEach(e => { if ((e.date || '').slice(0, 7) === ym && !e.closing) e.lines.forEach(l => { const x = monAgg[l.code] || (monAgg[l.code] = { d: 0, c: 0 }); x.d += l.debit; x.c += l.credit; }); });
