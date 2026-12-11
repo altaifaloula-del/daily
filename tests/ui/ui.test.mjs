@@ -4070,6 +4070,22 @@ test('v56.194 الموازنات (BU-03): استيراد مسودة من ملف 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.197 الموارد البشرية (HR-03/04): مؤشر نسبة السعوديين، وساعات الأسبوع مقابل الحد في تقويم الورديات (معطّلان افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1500 } }, 'live/Hub/admin/hr:hrmaster');
+  await p.waitForTimeout(800); assert.equal(await p.locator('[data-hs]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, hrSaudi: { on: true }, hrHours: { on: true } }))); await p.waitForSelector('[data-hs-table]');
+  assert.match(await p.locator('[data-hs]').innerText(), /المنشأة/);
+  await p.locator('[data-hr-comp]').screenshot({ path: 'test-results/v56197-hr-saudi.png' });
+  await ctx.close();
+  const o2 = await open({ viewport: { width: 1400, height: 1500 } }, 'live/Hub/admin/hr:shiftengine'); const q = o2.p;
+  await q.evaluate(() => window.setOrg(o => ({ ...o, hrHours: { on: true } }))); await q.waitForTimeout(800);
+  const c = await q.locator('[data-sh-cal]').count();
+  assert.equal(c, 1, 'شاشة محرّك الورديات');
+  await q.click('[data-sh-cal]'); await q.waitForSelector('[data-hh-head]'); assert.ok(await q.locator('[data-hh-emp]').count() >= 1);
+  await q.locator('[data-hh-head]').locator('xpath=ancestor::table').screenshot({ path: 'test-results/v56197-hr-hours.png' });
+  assert.deepEqual(errs, []); assert.deepEqual(o2.errs, []); await o2.ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

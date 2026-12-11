@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn } from '../../App.jsx';   // v56.162، v56.164
+import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -94,6 +94,8 @@ registerAppSettings('acct', [
   b6('budXl', 'الموازنة: استيراد وتصدير Excel', 'Budget: Excel import and export', 'في شاشة الموازنة بالإصدارات: «قالب Excel» يصدّر سطور أي إصدار (الحساب، الفرع، النوع مبلغ أو نسبة، 12 شهرًا)، و«استيراد» يستبدل سطور المسودة كلها من الملف بعد التحقق من الحسابات والفروع والقيم؛ وأي خطأ يوقف الاستيراد كله ويعرض الأسطر الخاطئة. المعتمد لا يُستورد إليه. يتطلب «الموازنات بالإصدارات».', (o) => budXlOn(o)),
   b6('hrHealth', 'الشهادات الصحية للعاملين في الغذاء', 'Health certificates for food handlers', 'نوع مستند «شهادة صحية» في ملف الموظف، وتعليم من يعمل في تداول الغذاء (المطبخ والخدمة) بأنه يتطلب شهادة صحية؛ وبطاقة «امتثال الموارد البشرية» تعرض لكل فرع من لا شهادة له أو انتهت شهادته أو تنتهي خلال 30 يومًا. عرض وتنبيه فقط.', (o) => hlOn(o)),
   b6('hrProb', 'فترة التجربة (المادة 53)', 'Probation period (Article 53)', 'مدة فترة التجربة في ملف الموظف (لا تتجاوز 180 يومًا)، وتاريخ انتهائها محسوبًا من تاريخ التعيين بلا إجازتي العيدين واليوم الوطني ويوم التأسيس والإجازة المرضية المعتمدة (نظام العمل م53 المعدّلة)، وتنبيه قبل انتهائها بـ 14 يومًا. أيام العيدين يُدخلها المالك. عرض وتنبيه فقط.', (o) => prOn(o)),
+  b6('hrSaudi', 'مؤشر نسبة السعوديين', 'Saudization ratio indicator', 'في بطاقة «امتثال الموارد البشرية»: عدد السعوديين وغيرهم ونسبتهم لكل فرع وللمنشأة من الموظفين النشطين حسب الجنسية في ملفاتهم. مؤشر داخلي للعرض، وليس حساب «نطاقات» الرسمي.', (o) => hsOn(o)),
+  b6('hrHours', 'تحذير ساعات العمل الأسبوعية (م98)', 'Weekly working hours warning (Art. 98)', 'في تقويم التعيين الأسبوعي للورديات: ساعات كل موظف من قوالب الورديات مقابل الحد النظامي 48 ساعة أسبوعيًا و36 في رمضان (بالتناسب إن وقع جزء من الأسبوع فيه)، مع تحذير لا يمنع عند التجاوز. نطاق رمضان يُدخله المالك.', (o) => hhOn(o)),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,

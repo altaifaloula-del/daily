@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Building2, UserCog, FileText, Plus, Trash2, Users, Check, Printer } from 'lucide-react';
-import { tkOn, hlOn, prOn } from '../../App.jsx';   // v56.175 (PY-01) · v56.196 (HR-01/02)
+import { tkOn, hlOn, prOn, hsOn, hhOn } from '../../App.jsx';   // v56.175 (PY-01) · v56.196 (HR-01/02)
 import { HrCompliance } from './HrCompliance.jsx';   // v56.196
 import { Field, Modal, PhotoField, buildPartners, defaultTrainingPrograms, nextPartnerCode, nowISO, positionJdHtml, printA4, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
@@ -195,7 +195,7 @@ export function HrMaster({ org, ops, me, commitOrg, commit, say }) {
 
   return (
     <div className="grid" style={{ gap: 12 }}>
-      {(hlOn(org) || prOn(org)) && <HrCompliance org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />}
+      {(hlOn(org) || prOn(org) || hsOn(org) || hhOn(org)) && <HrCompliance org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />}
       <div className="card" style={{ padding: '8px 12px' }}>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <button className={'btn sm' + (view === 'depts' ? ' pri' : ' gh')} onClick={() => setView('depts')}><Building2 size={13} />الأقسام</button>

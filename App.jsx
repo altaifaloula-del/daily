@@ -5435,7 +5435,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.196';
+const APP_VER = 'v56.197';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11604,6 +11604,34 @@ function prDue(org, ops, td, within) {
   return ((org && org.employees) || []).filter(hrActive).map(e => ({ e, p: prEnd(org, ops, e) })).filter(x => x.p && x.p.end >= td && hrDays(td, x.p.end) <= w)
     .map(x => ({ e: x.e, end: x.p.end, left: hrDays(td, x.p.end), excluded: x.p.excluded })).sort((a, b) => (a.end < b.end ? -1 : 1));
 }
+/* v56.197 — الموارد البشرية الدفعة ب (HR-03، HR-04؛ قرار المالك 2026-12-11):
+   HR-03 مؤشر التوطين: عدد السعوديين وغيرهم ونسبتهم لكل فرع وللمنشأة من الموظفين النشطين (الجنسية في ملف الموظف) — مؤشر عرض فقط، ليس حساب «نطاقات» الرسمي.
+   HR-04 ساعات العمل (نظام العمل م98): ساعات التعيين الأسبوعي من قوالب الورديات (النهاية − البداية − الاستراحة، وما بعد منتصف الليل يُحسب)
+   مقابل الحد: 48 ساعة أسبوعيًا، و36 في رمضان؛ وإن وقع جزء من الأسبوع في رمضان فالحد بالتناسب (48 × أيام غير رمضان + 36 × أيام رمضان) ÷ 7.
+   نطاق رمضان يُدخله المالك (org.hrHours.ramadan: { from, to }). تحذير لا يمنع: الزائد عمل إضافي يُدفع بالمادة 107. مفتاحان معطّلان افتراضيًا (org.hrSaudi.on، org.hrHours.on). */
+const hsOn = (org) => !!(org && org.hrSaudi && org.hrSaudi.on);
+const hhOn = (org) => !!(org && org.hrHours && org.hrHours.on);
+function hsRatio(org) {
+  const emps = ((org && org.employees) || []).filter(hrActive); const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : 0);
+  const rows = ((org && org.branches) || []).filter(b => b && b.isActive !== false).map(b => { const L = emps.filter(e => e.branchId === b.id); const s = L.filter(e => e.nationality === 'saudi').length;
+    return { branchId: b.id, name: b.name || b.id, total: L.length, saudi: s, other: L.length - s, unknown: L.filter(e => !e.nationality).length, pct: pct(s, L.length) }; }).filter(r => r.total);
+  const s = emps.filter(e => e.nationality === 'saudi').length;
+  return { rows, total: { total: emps.length, saudi: s, other: emps.length - s, unknown: emps.filter(e => !e.nationality).length, pct: pct(s, emps.length) } };
+}
+const hhMin = (t) => { const [h, m] = String(t || '00:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+/** ساعات الوردية الصافية من قالبها */
+function hhShift(t) { if (!t) return 0; let d = hhMin(t.endTime) - hhMin(t.startTime); if (d <= 0) d += 1440; return Math.max(0, d - (Number(t.breakMinutes) || 0)) / 60; }
+/** حد الأسبوع بالتناسب مع أيام رمضان */
+function hhCap(org, weekStart) {
+  const R = ((org && org.hrHours) || {}).ramadan || {}; let r = 0;
+  for (let i = 0; i < 7; i++) { const d = hrAddD(weekStart, i); if (R.from && R.to && d >= R.from && d <= R.to) r++; }
+  return Math.round((48 * (7 - r) + 36 * r) / 7 * 100) / 100;
+}
+function hhWeek(templates, shiftIds, cap) {
+  const byId = {}; (templates || []).forEach(t => { byId[t.id] = t; });
+  const hours = Math.round((shiftIds || []).reduce((t, id) => t + (id ? hhShift(byId[id]) : 0), 0) * 100) / 100;
+  return { hours, cap, over: hours > cap + 0.001, extra: Math.max(0, Math.round((hours - cap) * 100) / 100) };
+}
 /* v56.181 — الإيجارات الدفعة أ (LS-01، LS-03؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 20 — الطبعة الثالثة لم تتوافق مع IFRS 16):
    دفعة عقد الإيجار التي تغطي أكثر من شهر (ربع سنوي، نصف سنوي، سنوي) تُقترح من العقد مستند «مصروف مدفوع مقدمًا» جاهزًا بضغطة،
    يعتمده غير المعدّ كالمعتاد (v56.41)، فيُحمَّل الإيجار على أشهره بدل شهر الدفع. ويظهر في قائمة الإقفال تنبيه لكل دفعة بلا مستند،
@@ -11656,7 +11684,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
