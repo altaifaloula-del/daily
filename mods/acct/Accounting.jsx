@@ -20,6 +20,7 @@ import { DeptShiftMap } from './DeptShiftMap.jsx';   // v56.42 الدفعة 8 (U
 import { ImpairCard } from './ImpairCard.jsx';   // v56.43 الدفعة 10 (E8)
 import { FaRevModal } from './FaRevModal.jsx';   // v56.162 (FA-01)
 import { FaRoll } from './FaRoll.jsx';   // v56.164 (FA-02/FA-03)
+import { CwipCard } from './CwipCard.jsx';   // v56.198 (FA-06)
 import { ZakatJeCard } from './ZakatJeCard.jsx';   // v56.166 (CL-01)
 import { PriorFixCard } from './PriorFixCard.jsx';   // v56.168 (CL-03)
 import { ReserveCard } from './ReserveCard.jsx';   // v56.169 (CL-04)
@@ -60,7 +61,7 @@ import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مست
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
 import { FL_START, FL_GROUPS, flReadOn, flLoad, flEntriesOf, flBalDiff, flScope } from '../../App.jsx';   // v56.14 D4 الميزان والقوائم من الدفتر المخزّن
-import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apAdvAt, arAdvOn, arAdvAt, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
+import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apAdvAt, arAdvOn, arAdvAt, faTradeOn, faInvChoices, faInvErr, FA_SALE_TAX, FA_NOPAY, faSaleVat, faCatOn, faCwipOn, faCats, faCatOf, faLeaseWarn, faRevOn, faStateAt, faRevCheck, faEditErr, assetDepStart, wfOn, wfRequired, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.4 طرق الإهلاك
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
 import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
@@ -4064,6 +4065,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             </div>
           </div>
           {faCatOn(org) && <FaRoll org={org} ops={ops} A={A} commitOrg={commitOrg} say={say} canEdit={canEdit} />}
+          {(faCwipOn(org) || (org.cwip || []).length > 0) && <CwipCard org={org} ops={ops} A={A} commitOrg={commitOrg} say={say} canEdit={canEdit && faCwipOn(org)} />}
           <div className="card">
             <div className="tw">
               <table className="tb">
@@ -4071,7 +4073,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <tbody>
                   {A.assetRows.map(a => (
                     <tr key={a.id} style={a.disposed ? { opacity: .62 } : null}>
-                      <td style={{ fontWeight: 600, fontSize: 12.5 }}>{a.name}<div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{faCatOn(org) ? <span data-fa-catlbl style={{ color: faCatOf(org, a) ? 'var(--dim)' : 'var(--amber)' }}>{(faCatOf(org, a) || { ar: 'غير مصنّف' }).ar} · </span> : null}{faCatOn(org) && faLeaseWarn(org, a) ? <span style={{ color: 'var(--amber)' }} title={faLeaseWarn(org, a)}>⚠ الإيجار · </span> : null}{a.lifeYears} سنة · {depMethod(a) !== 'sl' ? DEP_METHODS[depMethod(a)].ar + ' · ' : ''}{Number(a.salvage) > 0 ? 'متبقية ' + money(a.salvage) + ' · ' : ''}{a.fund === 'none' ? 'بلا قيد شراء (مسجل سابقاً)' : 'التمويل: ' + ((({ '1101': 'الخزينة', '1201': 'البنك', '3101': 'افتتاحي' })[a.fund]) || '')}</div></td>
+                      <td style={{ fontWeight: 600, fontSize: 12.5 }}>{a.name}<div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{faCatOn(org) ? <span data-fa-catlbl style={{ color: faCatOf(org, a) ? 'var(--dim)' : 'var(--amber)' }}>{(faCatOf(org, a) || { ar: 'غير مصنّف' }).ar} · </span> : null}{faCatOn(org) && faLeaseWarn(org, a) ? <span style={{ color: 'var(--amber)' }} title={faLeaseWarn(org, a)}>⚠ الإيجار · </span> : null}{a.lifeYears} سنة · {depMethod(a) !== 'sl' ? DEP_METHODS[depMethod(a)].ar + ' · ' : ''}{Number(a.salvage) > 0 ? 'متبقية ' + money(a.salvage) + ' · ' : ''}{a.fund === 'none' ? 'بلا قيد شراء (مسجل سابقاً)' : 'التمويل: ' + ((({ '1101': 'الخزينة', '1201': 'البنك', '3101': 'افتتاحي', '1790': 'مشروع تحت التنفيذ' })[a.fund]) || '')}</div></td>
                       <td className="num" style={{ fontSize: 11 }}>{a.buyDate}</td>
                       <td className="num" style={{ textAlign: 'end' }}>{money(a.cost)}</td>
                       <td className="num" style={{ textAlign: 'end' }}>{money(a.monthly)}</td>
@@ -4408,6 +4410,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               <option value="1201">دُفع من البنك (1201)</option>
               <option value="1101">دُفع من الخزينة الرئيسية (1101)</option>
               <option value="3101">أصل قائم قبل النظام — قيد افتتاحي (3101)</option>
+              {astF.fund === '1790' && <option value="1790">من مشروع تحت التنفيذ — رسملة (1790)</option>}
               <option value="none">بلا قيد شراء (سيسوّيه المحاسب يدوياً)</option>
               {(faTradeOn(org) || astF.fund === 'inv') && <option value="inv">من فاتورة مورد — شراء آجل (الفاتورة تحمل القيد والضريبة)</option>}
             </select>
