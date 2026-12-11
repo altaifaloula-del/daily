@@ -1,0 +1,10 @@
+{
+ "id": "external-review-coordinator-s2",
+ "role": "external-review-coordinator",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "zakat-tax-expert"
+  }
+ }
+}

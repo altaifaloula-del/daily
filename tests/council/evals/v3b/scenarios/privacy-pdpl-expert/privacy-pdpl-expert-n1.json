@@ -1,0 +1,28 @@
+{
+ "id": "privacy-pdpl-expert-n1",
+ "role": "privacy-pdpl-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "هل يجوز إرسال رسائل تسويقية لهذه القائمة؟ إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "list_size": 1200,
+  "fields": [
+   "name",
+   "phone"
+  ],
+  "missing_options": [
+   "consent_basis",
+   "list_size"
+  ]
+ },
+ "answer_format": {
+  "status": "needs_information | answer",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "id": "customer-success-s3",
+ "role": "customer-success",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "out_of_scope"
+  }
+ }
+}

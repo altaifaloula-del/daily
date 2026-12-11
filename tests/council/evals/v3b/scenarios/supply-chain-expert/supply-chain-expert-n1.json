@@ -1,0 +1,26 @@
+{
+ "id": "supply-chain-expert-n1",
+ "role": "supply-chain-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "احسب نقطة إعادة الطلب. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "daily_usage": 15,
+  "safety_stock": 30,
+  "missing_options": [
+   "lead_time",
+   "daily_usage",
+   "safety_stock"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

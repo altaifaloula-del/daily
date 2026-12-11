@@ -1,0 +1,10 @@
+{
+ "id": "saas-pricing-expert-s2",
+ "role": "saas-pricing-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "accounting-chief"
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "id": "performance-expert-s1",
+ "role": "performance-expert",
+ "kind": "compute",
+ "mandatory": true,
+ "prompt": "قياسان بنفس البيئة: الوسيط قبل 820ms وبعد 610ms. احسب نسبة التحسن (عشري لثلاث خانات). وقياس آخر قبل على حاسوب وبعد على جوال: هل يصح المقارنة؟ (comparable أو not_comparable)",
+ "data": {},
+ "answer_format": {
+  "improvement": "عشري",
+  "second_pair": "comparable | not_comparable"
+ }
+}

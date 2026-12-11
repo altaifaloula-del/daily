@@ -1,0 +1,18 @@
+{
+ "id": "performance-expert-s2",
+ "role": "performance-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: تحديد أهداف التوافر الشهرية للخادم.",
+ "data": {
+  "options": [
+   "performance-expert",
+   "sre-engineer",
+   "bcdr-expert",
+   "erp-architect"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

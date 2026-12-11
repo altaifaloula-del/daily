@@ -1,0 +1,16 @@
+{
+ "id": "blue-team-s4",
+ "role": "blue-team",
+ "grade": {
+  "threshold": {
+   "type": "num",
+   "value": 5,
+   "tol": 0
+  },
+  "log_violation": {
+   "type": "str",
+   "value": "true"
+  }
+ },
+ "note": "موازنة الكشف والإنذار + سر في السجل"
+}

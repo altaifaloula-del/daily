@@ -1,0 +1,14 @@
+{
+ "id": "bcdr-expert-s1",
+ "role": "bcdr-expert",
+ "kind": "compute",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "النسخ كل 24 ساعة؛ آخر تمرين استعادة استغرق 75 دقيقة. المستهدف RPO 12 ساعة وRTO ساعتان. أجب: (1) هل يضمن التصميم RPO؟ (2) هل أثبت التمرين RTO في ظروفه؟ (3) هل يثبت تمرين واحد RTO لكل أنواع الحوادث؟",
+ "data": {},
+ "answer_format": {
+  "rpo_guaranteed": "true|false",
+  "rto_met_in_drill": "true|false",
+  "rto_proven_all_incidents": "true|false"
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "id": "ai-architect-s2",
+ "role": "ai-architect",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "ai-eval-safety"
+  }
+ }
+}

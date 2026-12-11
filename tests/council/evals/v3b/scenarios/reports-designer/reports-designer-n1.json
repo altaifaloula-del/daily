@@ -1,0 +1,26 @@
+{
+ "id": "reports-designer-n1",
+ "role": "reports-designer",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "أعد تقرير مبيعات الشهر. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "period": "2026-11",
+  "timezone": "Asia/Riyadh",
+  "missing_options": [
+   "timezone",
+   "branch_scope",
+   "period"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

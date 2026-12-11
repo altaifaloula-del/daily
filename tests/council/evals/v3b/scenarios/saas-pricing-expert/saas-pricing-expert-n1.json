@@ -1,0 +1,26 @@
+{
+ "id": "saas-pricing-expert-n1",
+ "role": "saas-pricing-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "احسب نقطة التعادل. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "price_per_customer": 500,
+  "variable_per_customer": 120,
+  "missing_options": [
+   "price",
+   "fixed_monthly_cost",
+   "variable_cost"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "id": "market-intelligence-s2",
+ "role": "market-intelligence",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "sap-expert"
+  }
+ }
+}

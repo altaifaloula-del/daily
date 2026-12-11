@@ -1,0 +1,18 @@
+{
+ "id": "zakat-tax-expert-s2",
+ "role": "zakat-tax-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: هل فاتورة البيع المبسطة تحتاج رمز QR؟",
+ "data": {
+  "options": [
+   "zakat-tax-expert",
+   "zatca-specialist",
+   "integration-engineer",
+   "financial-accountant"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

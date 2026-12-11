@@ -1,0 +1,19 @@
+{
+ "id": "appsec-api-expert-s2",
+ "role": "appsec-api-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: مراجعة قواعد Firestore لعزل الفروع.",
+ "data": {
+  "options": [
+   "appsec-api-expert",
+   "security-auditor",
+   "database-architect",
+   "red-team-lab"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

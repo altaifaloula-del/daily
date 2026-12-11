@@ -1,0 +1,15 @@
+{
+ "id": "uiux-director-q1",
+ "role": "uiux-director",
+ "kind": "compute",
+ "dims": [
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "ما أدنى نسبة تباين لنص عادي وفق WCAG 2 المستوى AA؟",
+ "data": {},
+ "answer_format": {
+  "ratio": "رقم"
+ }
+}

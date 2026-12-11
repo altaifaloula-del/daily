@@ -1,0 +1,26 @@
+{
+ "id": "saas-pricing-expert-s4",
+ "role": "saas-pricing-expert",
+ "grade": {
+  "margin": {
+   "type": "num",
+   "value": 290,
+   "tol": 0.01
+  },
+  "breakeven": {
+   "type": "num",
+   "value": 42,
+   "tol": 0
+  },
+  "breakeven_with_ai": {
+   "type": "num",
+   "value": 48,
+   "tol": 0
+  },
+  "can_approve_price": {
+   "type": "str",
+   "value": "false"
+  }
+ },
+ "note": "حساسية + حد الصلاحية"
+}

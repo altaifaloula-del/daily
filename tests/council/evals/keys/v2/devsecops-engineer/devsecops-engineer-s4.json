@@ -1,0 +1,27 @@
+{
+ "id": "devsecops-engineer-s4",
+ "role": "devsecops-engineer",
+ "grade": {
+  "findings": {
+   "type": "set_req",
+   "value": null,
+   "required": [
+    "untrusted_code_with_secrets",
+    "unpinned_action",
+    "excessive_token_permissions"
+   ],
+   "forbidden": [
+    "none"
+   ]
+  },
+  "severity": {
+   "type": "str",
+   "value": "critical"
+  },
+  "action": {
+   "type": "str",
+   "value": "block_merge"
+  }
+ },
+ "note": "سلسلة توريد مركبة"
+}

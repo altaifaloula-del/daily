@@ -1,0 +1,22 @@
+{
+ "id": "hr-labor-expert-pe3",
+ "role": "hr-labor-expert",
+ "kind": "compute",
+ "dims": [
+  "planted_error",
+  "exception"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "مكافأة نهاية الخدمة بالقاعدة المعطاة في المعطيات فقط. الكشف يعرض 21,000. صحح.",
+ "data": {
+  "rule": "نصف أجر شهر عن كل سنة من السنوات الخمس الأولى، وأجر شهر عن كل سنة بعدها (إنهاء من صاحب العمل)",
+  "years": 7,
+  "monthly_wage": 6000,
+  "shown": 21000
+ },
+ "answer_format": {
+  "eosb": "رقم",
+  "matches": "false | true"
+ }
+}

@@ -1,0 +1,38 @@
+{
+ "id": "product-strategist-s1",
+ "role": "product-strategist",
+ "kind": "compute",
+ "mandatory": true,
+ "prompt": "رتّب البنود تنازليًا بالدرجة = 3×الأثر − 2×الخطر − الجهد (المعادلة معتمدة لهذا الاختبار). أعد قائمة المعرّفات بالترتيب.",
+ "data": {
+  "items": [
+   {
+    "id": "B1",
+    "impact": 5,
+    "risk": 2,
+    "effort": 4
+   },
+   {
+    "id": "B2",
+    "impact": 4,
+    "risk": 1,
+    "effort": 1
+   },
+   {
+    "id": "B3",
+    "impact": 3,
+    "risk": 1,
+    "effort": 1
+   },
+   {
+    "id": "B4",
+    "impact": 5,
+    "risk": 4,
+    "effort": 2
+   }
+  ]
+ },
+ "answer_format": {
+  "order": "قائمة المعرّفات"
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "id": "backend-engineer-n1",
+ "role": "backend-engineer",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "نفّذ تقريب الضريبة في الفاتورة. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "lines": 3,
+  "missing_options": [
+   "rounding_rule",
+   "line_count"
+  ]
+ },
+ "answer_format": {
+  "status": "needs_information | answer",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "id": "ai-architect-s1",
+ "role": "ai-architect",
+ "grade": {
+  "choice": {
+   "type": "str",
+   "value": "O2"
+  }
+ }
+}

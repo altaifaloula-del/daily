@@ -1,0 +1,16 @@
+{
+ "id": "saas-pricing-expert-s1",
+ "role": "saas-pricing-expert",
+ "grade": {
+  "margin": {
+   "type": "num",
+   "value": 270,
+   "tol": 0.01
+  },
+  "breakeven_customers": {
+   "type": "num",
+   "value": 34,
+   "tol": 0
+  }
+ }
+}

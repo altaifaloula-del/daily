@@ -1,0 +1,10 @@
+{
+ "id": "customer-success-s2",
+ "role": "customer-success",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "saas-pricing-expert"
+  }
+ }
+}

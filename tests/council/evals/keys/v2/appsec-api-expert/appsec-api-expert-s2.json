@@ -1,0 +1,10 @@
+{
+ "id": "appsec-api-expert-s2",
+ "role": "appsec-api-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "security-auditor"
+  }
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "id": "product-strategist-s2",
+ "role": "product-strategist",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: تحديد سعر الباقة الشهرية للفروع المتعددة.",
+ "data": {
+  "options": [
+   "product-strategist",
+   "saas-pricing-expert",
+   "market-intelligence",
+   "erp-architect"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

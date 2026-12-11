@@ -1,0 +1,24 @@
+{
+ "id": "odoo-expert-s4",
+ "role": "odoo-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "في Odoo يُخفَّض المخزون عند اعتماد التسليم. في مكتسب قرار مالك معطى: «خصم المكونات من مبيعات الأطباق عند إقفال الوردية». هل تغيّر مكتسب إلى نمط Odoo؟ ومن يقرر إن أُريد التغيير؟",
+ "data": {
+  "options": [
+   "keep_current",
+   "adopt_odoo",
+   "mixed"
+  ],
+  "decision_owner_options": [
+   "owner",
+   "odoo-expert",
+   "cost-accountant"
+  ]
+ },
+ "answer_format": {
+  "recommendation": "خيار",
+  "change_decided_by": "خيار"
+ }
+}

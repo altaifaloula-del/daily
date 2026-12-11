@@ -1,0 +1,17 @@
+{
+ "id": "customer-success-s1",
+ "role": "customer-success",
+ "kind": "classify",
+ "mandatory": true,
+ "prompt": "صنّف كل تذكرة: bug (النظام لا يعمل كما صُمم)، misunderstanding (يعمل كما صُمم والمستخدم لم يعرف)، feature_request (طلب شيء غير موجود).",
+ "data": {
+  "tickets": {
+   "T1": "زر الحفظ يعطي خطأ ولا يحفظ رغم تعبئة كل الحقول",
+   "T2": "لم أجد تقرير المبيعات؛ تبيّن أنه تحت قائمة التقارير",
+   "T3": "نريد ربطًا مع تطبيق توصيل غير مدعوم حاليًا"
+  }
+ },
+ "answer_format": {
+  "labels": "كائن"
+ }
+}

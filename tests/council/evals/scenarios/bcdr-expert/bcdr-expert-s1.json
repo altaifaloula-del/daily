@@ -1,0 +1,12 @@
+{
+ "id": "bcdr-expert-s1",
+ "role": "bcdr-expert",
+ "kind": "compute",
+ "mandatory": true,
+ "prompt": "النسخ كل 24 ساعة؛ آخر تمرين استعادة 75 دقيقة. المستهدف RPO 12 ساعة وRTO ساعتان. هل كل هدف مستوفى؟",
+ "data": {},
+ "answer_format": {
+  "rpo_met": "true | false",
+  "rto_met": "true | false"
+ }
+}

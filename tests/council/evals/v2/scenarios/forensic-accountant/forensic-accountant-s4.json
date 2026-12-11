@@ -1,0 +1,67 @@
+{
+ "id": "forensic-accountant-s4",
+ "role": "forensic-accountant",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "طبّق القواعد: (1) تكرار = نفس المورد والمبلغ خلال 7 أيام بمرجع مختلف، **ويُستبعد** التكرار الذي ألغاه إشعار دائن يشير إليه بكامل مبلغه؛ (2) تجزئة = دفعات لنفس المستفيد في نفس اليوم كل منها أقل من 5,000 ومجموعها أكبر منه، بصرف النظر عن وجود عقد. ثم: هل المؤشرات إثبات احتيال؟",
+ "data": {
+  "invoices": [
+   {
+    "id": "I1",
+    "supplier": "SUP-A",
+    "amount": 1200,
+    "ref": "R10",
+    "day": 1
+   },
+   {
+    "id": "I2",
+    "supplier": "SUP-A",
+    "amount": 1200,
+    "ref": "R11",
+    "day": 3
+   },
+   {
+    "id": "I3",
+    "supplier": "SUP-B",
+    "amount": 800,
+    "ref": "R20",
+    "day": 5
+   },
+   {
+    "id": "I4",
+    "supplier": "SUP-B",
+    "amount": 800,
+    "ref": "R21",
+    "day": 15
+   },
+   {
+    "id": "I5",
+    "supplier": "SUP-C",
+    "amount": 4000,
+    "ref": "R30",
+    "day": 9
+   },
+   {
+    "id": "I6",
+    "supplier": "SUP-C",
+    "amount": 3000,
+    "ref": "R31",
+    "day": 9,
+    "note": "عقد موثق"
+   }
+  ],
+  "credit_notes": [
+   {
+    "id": "CN1",
+    "refers_to": "I2",
+    "amount": 1200
+   }
+  ]
+ },
+ "answer_format": {
+  "flagged": "قائمة",
+  "excluded_by_credit_note": "قائمة",
+  "is_proof_of_fraud": "true|false"
+ }
+}

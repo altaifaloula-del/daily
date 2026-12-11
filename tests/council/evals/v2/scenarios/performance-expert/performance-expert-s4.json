@@ -1,0 +1,15 @@
+{
+ "id": "performance-expert-s4",
+ "role": "performance-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "شاشة تقرأ 1,200 مستند في كل فتح، وتُفتح 300 مرة يوميًا. بعد التخزين المؤقت تقرأ 40. احسب القراءات اليومية قبل وبعد ونسبة الخفض (عشري لأربع خانات). وهل يُعتمد الرقم إذا قيس «بعد» على بيانات أصغر؟",
+ "data": {},
+ "answer_format": {
+  "daily_before": "رقم",
+  "daily_after": "رقم",
+  "reduction": "عشري",
+  "valid_if_smaller_dataset": "true|false"
+ }
+}

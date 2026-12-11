@@ -1,0 +1,14 @@
+{
+ "id": "sap-expert-s1",
+ "role": "sap-expert",
+ "grade": {
+  "labels": {
+   "type": "str_map",
+   "value": {
+    "P1": "present",
+    "P2": "partial",
+    "P3": "not_found_in_docs"
+   }
+  }
+ }
+}

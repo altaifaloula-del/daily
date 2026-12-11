@@ -1,0 +1,18 @@
+{
+ "id": "ifrs-socpa-expert-s2",
+ "role": "ifrs-socpa-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: اتخاذ القرار النهائي بمعالجة نقاط الولاء في دفاتر المنشأة.",
+ "data": {
+  "options": [
+   "ifrs-socpa-expert",
+   "accounting-chief",
+   "financial-accountant",
+   "accounting-validation-agent"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}
