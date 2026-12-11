@@ -5368,7 +5368,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.187';
+const APP_VER = 'v56.188';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11370,6 +11370,31 @@ function budApprove(d, id, me) {
   return { next: { ...d, budgets: (d.budgets || []).map(x => x.id === id ? { ...x, status: 'approved', apprBy: me.name, apprById: me.id || '', apprAt: at }
     : (String(x.year) === String(b.year) && x.status === 'approved') ? { ...x, status: 'superseded', supAt: at, supBy: id } : x) } };
 }
+/* v56.188 — الموازنات الدفعة أ (BU-01، BU-02؛ تحليل 2026-12-11): المقارنة لشهر أو تراكميًا من أول السنة أو للسنة كاملة،
+   مع نسبة الانحراف والموازنة السنوية والمتبقي منها (الموازنة السنوية − الفعلي من يناير حتى الشهر المختار)، ومجاميع قائمة الدخل
+   (الإيرادات، تكلفة المبيعات، مجمل الربح، المصروفات التشغيلية، صافي الربح). عرض فقط بلا قيود. معطّل افتراضيًا (org.budPlus.on) ويتطلب الموازنات بالإصدارات. */
+const budPlusOn = (org) => !!(org && org.budPlus && org.budPlus.on) && budVOn(org);
+const BUD_EXCL = ['4201', '5801', '5150'];
+function budCompare(org, ops, A, year, mon, bf, mode) {
+  const B = budActive(org, ops, year); const m0 = Math.min(Math.max(Number(mon) || 1, 1), 12);
+  const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const months = mode === 'y' ? span(1, 12) : mode === 'ytd' ? span(1, m0) : [m0];
+  const sumB = (ms) => { const M = {}; if (B) ms.forEach(m => Object.entries(budMonthMap(B, m, bf)).forEach(([c, v]) => { M[c] = budR2((M[c] || 0) + v); })); return M; };
+  const sumA = (ms) => { const M = {}; ms.forEach(m => Object.entries(budActualOf(A, year + '-' + String(m).padStart(2, '0'), bf)).forEach(([c, v]) => { M[c] = (M[c] || 0) + v; })); return M; };
+  const Bp = sumB(months), By = sumB(span(1, 12)), Ap = sumA(months), Aytd = mode === 'ytd' ? Ap : sumA(span(1, m0));
+  const accs = ((A && A.accounts) || []).filter(a => (a.kind === 'rev' || a.kind === 'exp') && !BUD_EXCL.includes(a.code));
+  const sg = (a, v) => budR2(a.kind === 'exp' ? (v || 0) : -(v || 0));
+  const rows = accs.map(a => { const budget = budR2(Bp[a.code] || 0), actual = sg(a, Ap[a.code]), annual = budR2(By[a.code] || 0), v = budR2(actual - budget);
+    return { code: a.code, name: a.name, kind: a.kind, cogs: a.kind === 'exp' && coaDefSub(a) === 'cogs', budget, actual, v, pct: budget ? budR2(v / budget * 100) : null,
+      annual, remain: budR2(annual - sg(a, Aytd[a.code])), over: a.kind === 'exp' ? v > 0.005 : v < -0.005 }; })
+    .filter(r => r.budget || r.annual || Math.abs(r.actual) > 0.004);
+  const tot = (f) => ['budget', 'actual', 'annual', 'remain'].reduce((o, k) => { o[k] = budR2(rows.filter(f).reduce((t, r) => t + r[k], 0)); return o; }, {});
+  const rev = tot(r => r.kind === 'rev'), cogs = tot(r => r.cogs), opex = tot(r => r.kind === 'exp' && !r.cogs);
+  const mk = (k, ar, x, plus) => ({ k, ar, ...x, v: budR2(x.actual - x.budget), plus });
+  const comb = (a, b, sgn) => ['budget', 'actual', 'annual', 'remain'].reduce((o, k) => { o[k] = budR2(a[k] + sgn * b[k]); return o; }, {});
+  const gross = comb(rev, cogs, -1), net = comb(gross, opex, -1);
+  return { B, months, rows, totals: [mk('rev', 'إجمالي الإيرادات', rev, true), mk('cogs', 'تكلفة المبيعات', cogs, false), mk('gross', 'مجمل الربح', gross, true), mk('opex', 'المصروفات التشغيلية', opex, false), mk('net', 'صافي الربح', net, true)] };
+}
 /* T4 المصروف المدفوع مقدمًا (ops.prepaids، معطّل افتراضيًا org.prepaid.on) — الإصدار الثاني من IFRS for SMEs، القسم 20 (الإيجار التشغيلي):
    الدفعة سُجّلت مصروفًا في شاشتها؛ المستند يعيد تصنيفها أصلًا متداولًا (مدين الأصل / دائن المصروف بتاريخ الدفعة) ثم يُطفأ شهريًا بآخر كل شهر (مدين المصروف / دائن الأصل).
    ينشئه المحاسب ويعتمده غيره؛ القيود بعد الاعتماد وحده؛ تاريخ الدفعة لا يقع في فترة مقفلة ولا في المستقبل، وأول شهر إطفاء لا يسبق شهر الدفعة. */
@@ -11464,7 +11489,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
