@@ -4048,7 +4048,10 @@ test('v56.196 الموارد البشرية (HR-01/02): بطاقة الامتث�
   assert.equal(await p.locator('[data-pr-row]').count(), 1, 'تجربة 30 يومًا بدأت قبل 20 يومًا تنتهي خلال 14');
   await p.getByLabel('اسم الإجازة المستبعدة').fill('عيد الفطر'); await p.getByLabel('بداية الإجازة المستبعدة').fill(td); await p.getByLabel('نهاية الإجازة المستبعدة').fill(td);
   await p.click('[data-pr-hol-add]'); await p.waitForSelector('[data-pr-hol="0"]');
-  await p.locator('[data-hr-comp]').screenshot({ path: 'test-results/v56193-hr-compliance.png' });
+  await p.locator('[data-hr-comp]').screenshot({ path: 'test-results/v56196-hr-compliance.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v56.194 الموازنات (BU-03): استيراد مسودة من ملف يستبدل سطورها، والملف الخاطئ لا يُستورد منه شيء (معطّل افتراضيًا)', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/acc/bud');   // نافذة التأكيد تُقبل من مساعد open
   const yr = await p.evaluate(() => String(new Date().getFullYear()));
