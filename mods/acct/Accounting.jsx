@@ -55,7 +55,7 @@ import { stmtSuggest, stmtGroups, stmtLearn, stmtBatchCfg, stmtBatchPlan } from 
 import { stmtRulesOn, stmtRuleMatch, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, budVOn, ppOn, chqOn, stmtLinkOn, stmtKeys, stmtLinked } from '../../App.jsx';
 import { eclOn } from '../../App.jsx';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
-import { OdooBar , ctlBarOn, SecPager, recurApply, canEditRec, dtLocal, yearEndNext, yearEndPending, yeLockBlock } from '../../App.jsx';
+import { OdooBar , ctlBarOn, SecPager, recurApply, canEditRec, dtLocal, yearEndNext, yearEndPending, yearEndDue, yeLockBlock } from '../../App.jsx';
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة   // v41.0
 import { GeneralLedger } from './GeneralLedger.jsx';   // v49.4 المرحلة 03
 import { makeRptXlsx } from '../../App.jsx';   // v50.0 منظومة التقارير
@@ -1069,7 +1069,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const tb = trCloseBlock(ops, m, org); if (tb) return say('لا قفل — ' + tb + ' (أعد تقديم الإغلاق أو سجّل الاسترداد من الخزينة)', 'no');
     { const pv = fiPayVoidBlock(ops, m); if (pv) return say('لا قفل — ' + pv, 'no'); }   // v56.79 (مجلس): يسري دائمًا (الملغى لا يوجد إلا بالثبات)   // v56.78 (قرارا المالك): يسري بلا مفتاح
     const blk = closeLockBlock(org, A, ops, m, plCfg.lockedThrough); if (blk) return say('لا قفل قبل اكتمال قائمة الإقفال — ' + blk, 'no');
-    const yeBlk = yeLockBlock(org, A, m); if (yeBlk) return say('لا قفل — ' + yeBlk, 'no');   // v56.183 YE-AUTO   // v56.20 (E2 — قرار المالك)
+    const yeBlk = yeLockBlock(org, m); if (yeBlk) return say('لا قفل — ' + yeBlk, 'no');   // v56.183 YE-AUTO   // v56.20 (E2 — قرار المالك)
     // v56.77 (D3 قرار المالك): القراءة من سجلات المخزون مفعّلة وفي الأشهر المقفلة فروق مقابلة مفتوحة على هدر/جرد معتمد أو تحويل مستلم ⇒ تأكيد صريح يُكتب في سجل التدقيق (لا منع)
     const ow = opsrCloseWarn(org, opsrViewStats(), m);
     if (ow.n || ow.stale) {
@@ -1669,7 +1669,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const cd = (yeD.closeDate || '').slice(0, 10);
     if (yeD.enabled && !cd) return say('اختر تاريخ إقفال السنة', 'no');
     if (yeD.enabled && cd > today()) return say('تاريخ الإقفال في المستقبل — اختر تاريخًا منتهيًا', 'no');
-    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd, yeD.enabled && yeD.auto, yearEndPending(d, A)) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
+    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd, yeD.enabled && yeD.auto, [...yearEndPending(d, A), ...yearEndDue(d)]) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
       actionType: 'update', targetType: 'year_end', targetId: 'yearend',
       need: 'edit', title: yeD.enabled ? 'فعّل إقفال السنة المالية' : 'أوقف إقفال السنة المالية',
       details: yeD.enabled ? ('حتى ' + cd + (yeD.auto ? ' · تلقائي للسنوات التالية' : '')) : 'موقوف'
@@ -1679,9 +1679,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
 
   // v56.183 (YE-AUTO): اعتماد إقفال سنة أُقفلت تلقائيًا — يحفظها في السجل فتصير دائمة، ويُسجَّل في سجل الإجراءات
   const approveYearEnd = async (cd) => {
-    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, true, cd, true, yearEndPending(d, A)) }), {
+    const yrs = yearEndDue(org).filter(x => x <= cd);
+    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, true, cd, true, yearEndDue(d).filter(x => x <= cd)) }), {
       actionType: 'approve', targetType: 'year_end', targetId: 'yearend-' + cd,
-      need: 'edit', title: 'اعتمد إقفال السنة المالية', details: 'حتى ' + cd
+      need: 'edit', title: 'اعتمد إقفال السنة المالية', details: 'السنوات المنتهية في: ' + (yrs.length ? yrs.join('، ') : cd)
     }) === false) return;
     setYeD(s => ({ ...s, closeDate: cd }));
     say('اعتُمد إقفال السنة حتى ' + cd + ' ✓');
@@ -3315,8 +3316,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 </label>
               </div>
               {yeLocked && <div className="note" style={{ marginBottom: 10, borderColor: 'rgba(224,164,88,.4)' }}>⚠️ شهر {cd.slice(0, 7)} مقفل — افتح الإقفال أولًا لتعديل إقفال السنة.</div>}
-              {yearEndPending(org, A).map(pd => <div key={pd} className="note row" style={{ marginBottom: 10, gap: 10, justifyContent: 'space-between', flexWrap: 'wrap', borderColor: 'rgba(200,162,74,.45)' }}>
-                <span>أُقفلت السنة المنتهية في <b className="num">{pd}</b> تلقائيًا (مؤقتًا) لأن السنة التالية بدأت. يتعدل القيد مع أي تسوية، ولا يُقفل شهرها قبل الاعتماد.</span>
+              {yearEndDue(org).map(pd => <div key={pd} className="note row" style={{ marginBottom: 10, gap: 10, justifyContent: 'space-between', flexWrap: 'wrap', borderColor: 'rgba(200,162,74,.45)' }}>
+                <span>{yearEndPending(org, A).includes(pd)
+                  ? <>أُقفلت السنة المنتهية في <b className="num">{pd}</b> تلقائيًا (مؤقتًا) لأن السنة التالية بدأت. يتعدل القيد مع أي تسوية، ولا يُرحَّل إلى الدفتر المخزّن ولا يُقفل شهرها قبل الاعتماد.</>
+                  : <>انتهت السنة في <b className="num">{pd}</b> ولم تُعتمد بعد{periodLocked(org, pd) ? ' — شهرها مقفل من قبل، فالاعتماد يحتاج فتحه أولًا' : ''}.</>}</span>
                 {canEdit && <button className="btn sm pri" onClick={() => approveYearEnd(pd)}><Check size={13} />اعتماد إقفال {pd.slice(0, 4)}</button>}
               </div>)}
               <div className="card" style={{ background: 'rgba(200,162,74,.05)' }}>

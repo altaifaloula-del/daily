@@ -22,10 +22,10 @@ const closings = (A) => A.entries.filter(e => e.closing).map(e => e.date).sort()
 const autoOrg = (x = {}) => baseOrg({ yearEnd: { enabled: true, closeDate: '2023-12-31', auto: true }, ...x });
 
 test('YE-AUTO: معطّل افتراضيًا — السلوك القديم حرفيًا', () => {
-  const A = E.buildAccounting(baseOrg({ yearEnd: { enabled: true, closeDate: '2023-12-31' } }), ops25);
+  const org = baseOrg({ yearEnd: { enabled: true, closeDate: '2023-12-31' } }), A = E.buildAccounting(org, ops25);
   assert.deepEqual(closings(A), ['2023-12-31']);
-  assert.deepEqual(E.yearEndPending(baseOrg({ yearEnd: { enabled: true, closeDate: '2023-12-31' } }), A), []);
-  assert.equal(E.yeLockBlock(baseOrg({ yearEnd: { enabled: true, closeDate: '2023-12-31' } }), A, '2024-12'), '');
+  assert.deepEqual(E.yearEndPending(org, A), []); assert.deepEqual(E.yearEndDue(org), []);
+  assert.equal(E.yeLockBlock(org, '2024-12'), '');
 });
 
 test('YE-AUTO: 2024 تُقفل تلقائيًا (مؤقتًا) متى بدأت 2025، و2025 الجارية لا تُقفل', () => {
@@ -47,16 +47,34 @@ test('YE-AUTO: القيد المؤقت يتعدل تلقائيًا مع تسوي
   near(-(tb(A, e => e.date <= '2024-12-31')['3201'] || 0), 500, '550 − مصروف مستحق 50');
 });
 
-test('YE-AUTO: لا يُقفل شهر نهاية سنة مؤقتة قبل اعتمادها، وبعد الاعتماد يُسمح', () => {
+test('YE-AUTO: لا يُقفل شهر نهاية سنة منتهية قبل اعتمادها، وبعد الاعتماد يُسمح، والمؤقت لا يُرحَّل للدفتر المخزّن', () => {
   const org = autoOrg(), A = E.buildAccounting(org, ops25);
-  assert.match(E.yeLockBlock(org, A, '2024-12'), /اعتمد إقفال السنة المنتهية في 2024-12-31/);
-  assert.equal(E.yeLockBlock(org, A, '2024-11'), '', 'الأشهر قبل نهاية السنة تُقفل عاديًا');
-  const ok = { ...org, yearEnd: E.yearEndNext(org.yearEnd, true, '2024-12-31', true, E.yearEndPending(org, A)) };
+  assert.deepEqual(E.yearEndDue(org, '2025-03-01'), ['2024-12-31']);
+  assert.match(E.yeLockBlock(org, '2024-12', '2025-03-01'), /اعتمد إقفال السنة المنتهية في 2024-12-31/);
+  assert.equal(E.yeLockBlock(org, '2024-11', '2025-03-01'), '', 'الأشهر قبل نهاية السنة تُقفل عاديًا');
+  assert.equal(A.entries.find(e => e.id === 'yearend-2024-12-31').yeTemp, true);
+  assert.equal(E.flScope({}, A, 9).some(e => e.id === 'yearend-2024-12-31'), false, 'المؤقت خارج الدفتر المخزّن');
+  const ok = { ...org, yearEnd: E.yearEndNext(org.yearEnd, true, '2024-12-31', true, E.yearEndDue(org, '2025-03-01')) };
   assert.deepEqual(ok.yearEnd, { enabled: true, closeDate: '2024-12-31', history: ['2023-12-31'], auto: true });
   const A2 = E.buildAccounting(ok, ops25);
   assert.deepEqual(E.yearEndPending(ok, A2), []);
-  assert.equal(E.yeLockBlock(ok, A2, '2024-12'), '');
-  assert.deepEqual(closings(A2), closings(A), 'الاعتماد لا يغيّر القيود');
+  assert.equal(E.yeLockBlock(ok, '2024-12', '2025-03-01'), '');
+  assert.equal(A2.entries.find(e => e.id === 'yearend-2024-12-31').yeTemp, undefined, 'بعد الاعتماد دائم');
+  assert.deepEqual(closings(A2), closings(A), 'الاعتماد لا يغيّر أرقام القيود');
+});
+
+test('YE-AUTO (ج-1): ديسمبر قُفل قبل أول قيد في السنة التالية — لا قيد مؤقت داخل الشهر المقفل ولا رفض لقيود السنة الجديدة', () => {
+  const org = autoOrg({ periodLocks: { lockedThrough: '2024-12' } });
+  assert.deepEqual(closings(E.buildAccounting(org, ops25)), ['2023-12-31'], 'لا قيد مؤقت في شهر مقفل');
+  assert.equal(E.lockedLedgerChanged(org, ops23_24, org, ops25), false, 'قيد يناير يُقبل');
+  const legacy = baseOrg({ yearEnd: { enabled: true, closeDate: '2023-12-31' }, periodLocks: { lockedThrough: '2024-12' } });
+  assert.equal(E.lockedLedgerChanged(legacy, ops25, org, ops25), false, 'تفعيل التلقائي على سنة مقفلة لا يغيّر شيئًا');
+});
+
+test('YE-AUTO (ج-2): مرور الزمن لا يُظهر قيدًا مؤقتًا داخل شهر مقفل', () => {
+  const ye = { enabled: true, auto: true, closeDate: '2023-12-31' };
+  assert.deepEqual(E.yearEndAutoDates(ye, ['2025-01-20'], '2025-02-01', '2024-12'), ['2023-12-31']);
+  assert.deepEqual(E.yearEndAutoDates(ye, ['2025-01-20'], '2025-02-01', '2024-11'), ['2023-12-31', '2024-12-31']);
 });
 
 test('YE-AUTO (ع-1): حفظ تاريخ إقفال لاحق يحفظ السنوات المؤقتة في السجل فلا تُدمج سنتان', () => {
@@ -70,12 +88,9 @@ test('YE-AUTO (ع-1): حفظ تاريخ إقفال لاحق يحفظ السنو�
   near(tb(A2, e => e.date <= '2024-12-31')['4101'] || 0, 0, '2024 تبقى مُقفلة');
 });
 
-test('YE-AUTO: حارس الإقفال — قيد جديد في السنة التالية لا يغيّر الأشهر المقفلة المعتمدة، والتفعيل على سنة مقفلة يُرفض', () => {
+test('YE-AUTO: حارس الإقفال — قيد جديد في السنة التالية لا يغيّر الأشهر المقفلة المعتمدة', () => {
   const pinned = baseOrg({ yearEnd: { enabled: true, closeDate: '2024-12-31', history: ['2023-12-31'], auto: true }, periodLocks: { lockedThrough: '2024-12' } });
   assert.equal(E.lockedLedgerChanged(pinned, ops23_24, pinned, ops25), false);
-  const o1 = baseOrg({ yearEnd: { enabled: true, closeDate: '2023-12-31' }, periodLocks: { lockedThrough: '2024-12' } });
-  const o2 = { ...o1, yearEnd: E.yearEndNext(o1.yearEnd, true, '2023-12-31', true) };
-  assert.equal(E.lockedLedgerChanged(o1, ops25, o2, ops25), true);
 });
 
 test('YE-AUTO (ع-3): التواريخ المستقبلية والتالفة لا تُقفل سنة، والحلقة لا تتجاوز سنة اليوم', () => {
@@ -85,6 +100,7 @@ test('YE-AUTO (ع-3): التواريخ المستقبلية والتالفة ل�
   assert.deepEqual(E.yearEndAutoDates(ye, ['2026-02-01'], '2026-12-11'), ['2023-12-31', '2024-12-31', '2025-12-31'], 'سنوات متتالية حتى سنة اليوم');
   assert.deepEqual(E.yearEndAutoDates({ ...ye, closeDate: '2023-06-30' }, ['2024-07-01'], '2026-12-11'), ['2023-06-30', '2024-06-30'], 'سنة غير ميلادية');
   assert.deepEqual(E.yearEndAutoDates({ ...ye, closeDate: '2023-02-28' }, ['2024-03-01', '2025-03-02'], '2026-12-11'), ['2023-02-28', '2024-02-29', '2025-02-28'], 'آخر فبراير يتبع الكبيسة');
+  assert.deepEqual(E.yearEndDue({ yearEnd: ye }, '2026-12-11'), ['2024-12-31', '2025-12-31'], 'السنوات المنتهية غير المعتمدة');
   assert.deepEqual(E.yearEndAutoDates({ enabled: true, closeDate: '2023-12-31' }, ['2025-01-01'], '2026-12-11'), ['2023-12-31'], 'دون auto لا إضافة');
   assert.equal('auto' in E.yearEndNext({}, true, '2023-12-31'), false, 'التوافق الرجعي');
 });
