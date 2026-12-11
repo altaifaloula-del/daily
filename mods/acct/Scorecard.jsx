@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useMemo, useState } from 'react';
 import { Download, Check, CheckCircle2, TrendingUp, Landmark } from 'lucide-react';
-import { Kpi, SC_KPIS, buildAccounting, countedClosing, makeXlsx, money, monthLabel, rolePost, sum, today } from '../../App.jsx';
+import { Kpi, SC_KPIS, buildAccounting, countedClosing, makeXlsx, money, monthLabel, rolePost, sum, today, mrOn, mrVarSplit } from '../../App.jsx';   // v56.199 (MR-04)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Scorecard({ org, ops, me, scoped, commitOrg, say, setTab }) {
@@ -23,7 +23,8 @@ export function Scorecard({ org, ops, me, scoped, commitOrg, say, setTab }) {
   const costClass = org.costClass || {};
   const isVarDefault = (code, name) => ['5301', '5302', '5198', '5150', '5199'].includes(code) || /مواد|مشتريات|بضاعة|خامات|طعام/.test(name || '');
   const expAccts = A.accounts.filter(a => a.kind === 'exp' && agg[a.code]).map(a => ({ code: a.code, name: a.name, amt: r2(accBal(a.code, 'exp')) }));
-  const variable = r2(sum(expAccts.filter(a => (costClass[a.code] || (isVarDefault(a.code, a.name) ? 'variable' : 'fixed')) === 'variable'), a => a.amt));
+  const sp = mrOn(org) ? mrVarSplit(org, expAccts) : null; const inc = !!(sp && !sp.complete);   // v56.199 (MR-04): مع المفتاح لا تخمين من الاسم
+  const variable = sp ? sp.variable : r2(sum(expAccts.filter(a => (costClass[a.code] || (isVarDefault(a.code, a.name) ? 'variable' : 'fixed')) === 'variable'), a => a.amt));
   const commissions = r2(accBal('5301', 'exp') + accBal('5302', 'exp'));
   const foodPct = rev > 0.004 ? r2((variable - commissions) / rev * 100) : 0;
   const prime = r2(foodPct + laborPct);
@@ -39,7 +40,7 @@ export function Scorecard({ org, ops, me, scoped, commitOrg, say, setTab }) {
     return Math.abs(actual) <= Math.abs(target) ? { s: 'ok', c: '#4FB286', ar: 'ضمن الحد' } : Math.abs(actual) <= Math.abs(target) * 2 ? { s: 'near', c: '#E0A458', ar: 'قريب' } : { s: 'miss', c: '#D9544D', ar: 'خارج الحد' };
   };
   const fmtVal = (kpi, v) => kpi.unit === 'pct' ? (r2(v).toFixed(1) + '%') : kpi.unit === 'num' ? String(r2(v)) : money(v);
-  const rows = SC_KPIS.filter(k => enabled.includes(k.k)).map(kpi => { const actual = r2(val[kpi.k]); const target = numT(kpi.k); return { kpi, actual, target, st: statusOf(kpi, actual, target) }; });
+  const rows = SC_KPIS.filter(k => enabled.includes(k.k)).map(kpi => { if (inc && (kpi.k === 'food' || kpi.k === 'prime')) return { kpi, actual: null, target: numT(kpi.k), st: { s: 'none', c: '#E0A458', ar: 'غير مكتمل' } }; const actual = r2(val[kpi.k]); const target = numT(kpi.k); return { kpi, actual, target, st: statusOf(kpi, actual, target) }; });
   const withTarget = rows.filter(r => r.target != null);
   const achieved = withTarget.filter(r => r.st.s === 'ok').length;
 
@@ -52,6 +53,7 @@ export function Scorecard({ org, ops, me, scoped, commitOrg, say, setTab }) {
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 17 }}>لوحة المؤشرات بأهداف</h2>
+          {inc && <div data-mr-unc style={{ fontSize: 11.5, color: 'var(--amber)', marginTop: 4 }}>تكلفة الطعام والتكلفة الأولية غير مكتملتين: {sp.unc.length} حساب مصروف بلا تصنيف (متغير/ثابت) — {sp.unc.map(a => a.code + ' ' + a.name).join('، ')}. صنّفها في «نقطة التعادل».</div>}
           <div style={{ fontSize: 12, color: 'var(--dim)' }}>حدّد أهدافك الشهرية وتابع تحقّقها بإشارات لونية — القيم من قيودك</div>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -76,7 +78,7 @@ export function Scorecard({ org, ops, me, scoped, commitOrg, say, setTab }) {
               {rows.map(r => (
                 <tr key={r.kpi.k}>
                   <td style={{ fontSize: 12.5, fontWeight: 600 }}>{r.kpi.ar}<span style={{ fontSize: 9.5, color: 'var(--faint)' }}> · {r.kpi.dir === 'up' ? 'الأعلى أفضل' : r.kpi.dir === 'down' ? 'الأقل أفضل' : 'قرب الصفر'}</span></td>
-                  <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{fmtVal(r.kpi, r.actual)}</td>
+                  <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{r.actual == null ? 'غير مكتمل' : fmtVal(r.kpi, r.actual)}</td>
                   <td style={{ textAlign: 'center' }}>
                     <input className="inp n" style={{ width: 100, textAlign: 'center' }} inputMode="decimal" value={tg[r.kpi.k] != null ? tg[r.kpi.k] : ''} placeholder="—" disabled={!canPost} onChange={e => setTg(s => ({ ...s, [r.kpi.k]: e.target.value.replace(/[^\d.-]/g, '') }))} />
                   </td>

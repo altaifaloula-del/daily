@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { RefreshCw, Download, Compass, TrendingUp, TrendingDown, Landmark, Scale, FileText, BarChart3 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } from 'recharts';
-import { Field, Kpi, buildAccounting, chartTone, makeXlsx, money, monthLabel, short, sum, today } from '../../App.jsx';
+import { Field, Kpi, buildAccounting, chartTone, makeXlsx, money, monthLabel, short, sum, today, mrOn, mrVarSplit } from '../../App.jsx';   // v56.199 (MR-04)
 
 export function Scenario({ org, ops, me, scoped, theme, say }) {
   const tn = chartTone(theme);
@@ -18,8 +18,9 @@ export function Scenario({ org, ops, me, scoped, theme, say }) {
   const costClass = org.costClass || {};
   const isVarDefault = (code, name) => ['5301', '5302', '5198', '5150', '5199'].includes(code) || /مواد|مشتريات|بضاعة|خامات|طعام/.test(name || '');
   const expAccts = A.accounts.filter(a => a.kind === 'exp' && agg[a.code]).map(a => ({ code: a.code, name: a.name, amt: r2(accBal(a.code, 'exp')) }));
-  const var0 = r2(sum(expAccts.filter(a => (costClass[a.code] || (isVarDefault(a.code, a.name) ? 'variable' : 'fixed')) === 'variable'), a => a.amt));
-  const fix0 = r2(sum(expAccts.filter(a => (costClass[a.code] || (isVarDefault(a.code, a.name) ? 'variable' : 'fixed')) === 'fixed'), a => a.amt));
+  const sp = mrOn(org) ? mrVarSplit(org, expAccts) : null; const inc = !!(sp && !sp.complete);   // v56.199 (MR-04): مع المفتاح لا تخمين — والنتائج لا تُعرض حتى يكتمل التصنيف
+  const var0 = sp ? sp.variable : r2(sum(expAccts.filter(a => (costClass[a.code] || (isVarDefault(a.code, a.name) ? 'variable' : 'fixed')) === 'variable'), a => a.amt));
+  const fix0 = sp ? sp.fixed : r2(sum(expAccts.filter(a => (costClass[a.code] || (isVarDefault(a.code, a.name) ? 'variable' : 'fixed')) === 'fixed'), a => a.amt));
   const net0 = r2(rev0 - var0 - fix0);
   const varRatio0 = rev0 > 0.004 ? var0 / rev0 : 0;
   const be0 = (1 - varRatio0) > 0.0001 ? r2(fix0 / (1 - varRatio0)) : 0;
@@ -50,6 +51,10 @@ export function Scenario({ org, ops, me, scoped, theme, say }) {
       {hint && <div style={{ fontSize: 9.5, color: 'var(--faint)', marginTop: 2 }}>{hint}</div>}</Field>
   );
 
+  if (inc) return (<div className="card" data-mr-unc style={{ borderInlineStart: '3px solid var(--amber)' }}>
+    <div className="card-t" style={{ marginBottom: 6 }}>التخطيط والسيناريوهات (ماذا-لو) — {monthLabel(month)}</div>
+    <div style={{ fontSize: 12.5, color: 'var(--amber)' }}>لا تُعرض النتائج حتى يكتمل تصنيف المصروفات (متغير/ثابت): {sp.unc.length} حساب بلا تصنيف بمبلغ {money(sp.uncAmt)} — {sp.unc.map(a => a.code + ' ' + a.name).join('، ')}. صنّفها في «نقطة التعادل».</div>
+    <div className="row" style={{ gap: 8, marginTop: 8 }}><input type="month" className="inp" aria-label="الشهر" value={month} onChange={e => setMonth(e.target.value)} style={{ maxWidth: 170 }} /></div></div>);
   return (
     <div className="grid" style={{ gap: 14 }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>

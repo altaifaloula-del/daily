@@ -5435,7 +5435,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.197';
+const APP_VER = 'v56.199';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11632,6 +11632,46 @@ function hhWeek(templates, shiftIds, cap) {
   const hours = Math.round((shiftIds || []).reduce((t, id) => t + (id ? hhShift(byId[id]) : 0), 0) * 100) / 100;
   return { hours, cap, over: hours > cap + 0.001, extra: Math.max(0, Math.round((hours - cap) * 100) / 100) };
 }
+/* v56.199 — التقارير الإدارية من الدفاتر (MR-01..04، قرار المالك 2026-12-12) تحت org.mrBooks (مُطفأ افتراضيًا):
+   ربحية الفروع من مراكز التكلفة في القيود مع توزيع مصروفات المركز (org.ccAlloc نفسه في شاشة مراكز التكلفة)، فمجموع الفروع والمركز = قائمة الدخل؛
+   والنمو من إيراد الدفاتر؛ وتصنيف المصروف متغيرًا أو ثابتًا صريح بلا تخمين من الاسم. */
+const mrOn = (org) => !!(org && org.mrBooks && org.mrBooks.on);
+const MR_VAR_CODES = ['5301', '5302', '5198', '5150', '5199'];
+const mrVarGuess = (code, name) => MR_VAR_CODES.includes(String(code)) || /مواد|مشتريات|بضاعة|خامات|طعام/.test(name || '');
+/** تقسيم المصروفات [{code,name,amt}]: مع المفتاح لا تخمين — غير المصنّف يُعاد في unc ولا يدخل المتغير ولا الثابت */
+function mrVarSplit(org, expAccts) {
+  const cls = (org && org.costClass) || {}; const strict = mrOn(org); let v = 0, f = 0; const unc = [];
+  (expAccts || []).forEach(a => { const c = cls[a.code] || (strict ? '' : (mrVarGuess(a.code, a.name) ? 'variable' : 'fixed'));
+    if (c === 'variable') v += Number(a.amt) || 0; else if (c === 'fixed') f += Number(a.amt) || 0; else if (Math.abs(Number(a.amt) || 0) > 0.004) unc.push(a); });
+  const uncAmt = impR2(unc.reduce((t, a) => t + (Number(a.amt) || 0), 0));
+  return { variable: impR2(v), fixed: impR2(f), unc, uncAmt, strict, complete: unc.length === 0 };
+}
+/** إيراد الدفاتر (بلا ضريبة) لفترة [from, to] */
+function mrRevenue(A, from, to) {
+  const kd = {}; ((A && A.accounts) || []).forEach(a => { kd[a.code] = a.kind; }); let r = 0;
+  ((A && A.entries) || []).forEach(e => { const d = String(e.date || '').slice(0, 10); if (d < from || d > to) return; e.lines.forEach(l => { if (kd[l.code] === 'rev') r += (Number(l.credit) || 0) - (Number(l.debit) || 0); }); });
+  return impR2(r);
+}
+/** ربحية الفروع من الدفاتر لفترة: إيراد ومصروف كل مركز بفرع السطر، ثم توزيع مصروفات المركز بالأساس المعتمد. Σ صافي الصفوف = صافي قائمة الدخل */
+function mrBranchPL(org, A, from, to) {
+  const brs = (org && org.branches) || []; const kd = {}; ((A && A.accounts) || []).forEach(a => { kd[a.code] = a.kind; });
+  const ents = ((A && A.entries) || []).filter(e => { const d = String(e.date || '').slice(0, 10); return d >= from && d <= to; });
+  const agg = ccAggOf(ents, brs.map(b => b.id)).m; const by = {};
+  Object.keys(agg).forEach(code => { const k = kd[code]; if (k !== 'rev' && k !== 'exp') return; Object.entries(agg[code]).forEach(([cid, x]) => {
+    const o = by[cid] || (by[cid] = { rev: 0, exp: 0 }); if (k === 'rev') o.rev += x.credit - x.debit; else o.exp += x.debit - x.credit; }); });
+  const g = (cid) => ({ rev: impR2((by[cid] || {}).rev || 0), exp: impR2((by[cid] || {}).exp || 0) });
+  const cfg = (org && org.ccAlloc) || { enabled: true, basis: 'sales' }; const basis = cfg.basis || 'sales'; const man = cfg.manual || {};
+  const cen = g(CC_HQ); const alloc = {}; const rows0 = brs.map(b => ({ id: b.id, name: b.name || b.id, ...g(b.id) }));
+  const totRev = impR2(rows0.reduce((t, r) => t + r.rev, 0)); const manTot = Math.round(brs.reduce((t, b) => t + (Number(man[b.id]) || 0), 0) * 10) / 10;
+  if (cfg.enabled !== false && cen.exp > 0) { let acc = 0;
+    if (basis === 'manual') brs.forEach((b, i) => { let v = Math.round(cen.exp * (Number(man[b.id]) || 0)) / 100; if (Math.abs(manTot - 100) < 0.05 && i === brs.length - 1) v = impR2(cen.exp - acc); alloc[b.id] = v; acc = impR2(acc + v); });
+    else if (totRev > 0) brs.forEach((b, i) => { const v = i === brs.length - 1 ? impR2(cen.exp - acc) : impR2(cen.exp * (rows0[i].rev / totRev)); alloc[b.id] = v; acc = impR2(acc + v); }); }
+  const rows = rows0.map(r => ({ ...r, alloc: alloc[r.id] || 0, net: impR2(r.rev - r.exp - (alloc[r.id] || 0)) }));
+  const allocTot = impR2(rows.reduce((t, r) => t + r.alloc, 0));
+  const central = { ...cen, allocOut: allocTot, net: impR2(cen.rev - cen.exp + allocTot) }; const unk = g('_unk'); unk.net = impR2(unk.rev - unk.exp);
+  const tot = { rev: impR2(totRev + cen.rev + unk.rev), exp: impR2(rows.reduce((t, r) => t + r.exp, 0) + cen.exp + unk.exp) }; tot.net = impR2(tot.rev - tot.exp);
+  return { rows, central, unk, tot, basis: cfg.enabled === false ? 'none' : basis };
+}
 /* v56.181 — الإيجارات الدفعة أ (LS-01، LS-03؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 20 — الطبعة الثالثة لم تتوافق مع IFRS 16):
    دفعة عقد الإيجار التي تغطي أكثر من شهر (ربع سنوي، نصف سنوي، سنوي) تُقترح من العقد مستند «مصروف مدفوع مقدمًا» جاهزًا بضغطة،
    يعتمده غير المعدّ كالمعتاد (v56.41)، فيُحمَّل الإيجار على أشهره بدل شهر الدفع. ويظهر في قائمة الإقفال تنبيه لكل دفعة بلا مستند،
@@ -11684,7 +11724,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
