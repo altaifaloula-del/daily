@@ -4001,6 +4001,22 @@ test('v56.187 الأطراف ذات العلاقة (RP-01/02): تعليم طرف
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.188 الموازنات (BU-01/02): نطاق المقارنة (الشهر / من أول السنة / السنة) والمتبقي ومجاميع قائمة الدخل (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Accounting/acc/bud');
+  const yr = await p.evaluate(() => String(new Date().getFullYear()));
+  await p.evaluate((yr) => { const lines = []; for (let m = 1; m <= 12; m++) lines.push({ code: '4101', month: m, amount: 1000 }, { code: '5201', month: m, amount: 400 });
+    window.setOps(o => ({ ...o, budgets: [{ id: 'budT', year: yr, ver: 1, status: 'approved', lines, by: 'ت', byId: 'x' }] })); window.setOrg(o => ({ ...o, budgetV: { on: true } })); }, yr);
+  await p.waitForSelector('[data-budv]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-budv-mode]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, budPlus: { on: true } }))); await p.waitForSelector('[data-budv-mode]');
+  await p.waitForSelector('[data-budv-tot="net"]');
+  await p.getByLabel('نطاق المقارنة').selectOption('y');
+  assert.match(await p.locator('[data-budv-tot="rev"]').innerText(), /12,000\.00/);
+  assert.match(await p.locator('[data-budv-tot="net"]').innerText(), /7,200\.00/, 'صافي الربح المُوازَن السنوي 12,000 − 4,800');
+  await p.locator('[data-budv-plus]').screenshot({ path: 'test-results/v56188-budget-plus.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
