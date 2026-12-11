@@ -4036,7 +4036,7 @@ test('v56.190 الموازنة المرنة (BU-04): سطر بنسبة من ال
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.191 الموازنات (BU-03): استيراد مسودة من ملف يستبدل سطورها، والملف الخاطئ لا يُستورد منه شيء (معطّل افتراضيًا)', async () => {
+test('v56.194 الموازنات (BU-03): استيراد مسودة من ملف يستبدل سطورها، والملف الخاطئ لا يُستورد منه شيء (معطّل افتراضيًا)', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/acc/bud');   // نافذة التأكيد تُقبل من مساعد open
   const yr = await p.evaluate(() => String(new Date().getFullYear()));
   await p.evaluate((yr) => { window.setOps(o => ({ ...o, budgets: [{ id: 'budD', year: yr, ver: 1, status: 'draft', lines: [{ code: '4101', month: 1, amount: 5 }], by: 'ت', byId: 'x' }] })); window.setOrg(o => ({ ...o, budgetV: { on: true } })); }, yr);

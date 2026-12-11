@@ -1,4 +1,4 @@
-// v56.191 — الموازنات الدفعة ج (BU-03): قالب Excel لمسودة الموازنة — تصدير واستيراد بتحقق كامل (الملف كله أو لا شيء)
+// v56.194 — الموازنات الدفعة ج (BU-03): قالب Excel لمسودة الموازنة — تصدير واستيراد بتحقق كامل (الملف كله أو لا شيء)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';

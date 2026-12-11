@@ -2,7 +2,7 @@
    المعتمد لا يُعدَّل (التعديل إصدار جديد)، والتجاوز ينبّه ولا يمنع. الموازنة القديمة تُقرأ إصدارًا صفريًا. */
 import React, { useState, useMemo } from 'react';
 import { Target, Check, X, Plus, Send, Download, Upload } from 'lucide-react';
-import { budActualOf, budPlusOn, budCompare, budFlexOn, budIsPct, budXlOn, budXlRows, budXlParse, parseXlsxGrid, parseCsvGrid } from '../../App.jsx';   // v56.98 · v56.188 · v56.190 · v56.191
+import { budActualOf, budPlusOn, budCompare, budFlexOn, budIsPct, budXlOn, budXlRows, budXlParse, parseXlsxGrid, parseCsvGrid } from '../../App.jsx';   // v56.98 · v56.188 · v56.190 · v56.194
 import { BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, money, nowISO, makeXlsx } from '../../App.jsx';
 
 const MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -37,7 +37,7 @@ export function BudgetV({ org, ops, A, me, commit, say, canPost }) {
       if (isP && a > 100) { badPct = code; return; } add.push({ code, month: i + 1, ...(ed.br ? { branchId: ed.br } : {}), ...(isP ? { pct: a } : { amount: a }) }); }));
     if (badPct) return say('النسبة لا تتجاوز 100% (الحساب ' + badPct + ')', 'no');
     if (await save(d => ({ ...d, budgets: (d.budgets || []).map(x => x.id === ed.id && x.status === 'draft' ? { ...x, lines: [...keep, ...add], editedAt: nowISO() } : x) }), { title: 'تعديل مسودة موازنة ' + year, details: add.length + ' سطر' })) { setEd(null); say('حُفظت المسودة ✓'); } };
-  // v56.191 (BU-03): قالب Excel للمسودة — تصدير، واستيراد يستبدل سطورها كلها بعد التحقق (الملف كله أو لا شيء)
+  // v56.194 (BU-03): قالب Excel للمسودة — تصدير، واستيراد يستبدل سطورها كلها بعد التحقق (الملف كله أو لا شيء)
   const xlOn = budXlOn(org); const [xlErr, setXlErr] = useState(null);
   const xlOut = (b) => { try { const blob = makeXlsx([{ name: 'الموازنة', rows: budXlRows(org, A, b) }]); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'موازنة_' + year + '_إصدار' + b.ver + '.xlsx'; a.click(); } catch { say('تعذّر التصدير', 'no'); } };
   const xlIn = async (b, file) => { setXlErr(null);
