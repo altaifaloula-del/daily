@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { FileBarChart, FileText, ChevronDown, Printer, Download, CircleDollarSign, Receipt, TrendingUp, Landmark } from 'lucide-react';
 import { ResponsiveContainer, LineChart, CartesianGrid, XAxis, YAxis, Tooltip, Line } from 'recharts';
-import { A4_CSS, FinancialReports, Kpi, MZ_LOGO_HTML, arDT, arDate, chartTone, countedClosing, exportExcel, isoD, money, openDocWin, short, sum, today } from '../../App.jsx';
+import { A4_CSS, FinancialReports, Kpi, MZ_LOGO_HTML, arDT, arDate, chartTone, countedClosing, exportExcel, isoD, money, openDocWin, short, sum, today, mrOn, mrBranchPL, buildAccounting } from '../../App.jsx';   // v56.199 (MR-03)
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { tbLogo } from '../../App.jsx';   // v56.0 شعار المستند من هوية المنشأة
@@ -35,6 +35,14 @@ export function Reports({ org, ops, me, myBranches, scoped, say, theme }) {
     rev: sum(byBranch, x => x.rev), exp: sum(byBranch, x => x.exp),
     net: sum(byBranch, x => x.net), varr: sum(byBranch, x => x.varr), vat: sum(byBranch, x => x.vat)
   };
+
+  // v56.199 (MR-03، قرار المالك 2026-12-12): هذا تقدير تشغيلي من الإغلاقات؛ تسمية صريحة وجسر إلى قائمة الدخل من الدفاتر للفترة والنطاق نفسيهما
+  const MR = mrOn(org);
+  const BK = useMemo(() => { if (!MR) return null; const ids = myBranches.filter(b => bid === 'all' || b.id === bid).map(b => b.id);
+    const P = mrBranchPL(org, buildAccounting(org, ops), from, to); const rs = P.rows.filter(r => ids.includes(r.id));
+    const all = bid === 'all' && (org.branches || []).every(b => ids.includes(b.id)); const ex = all ? [P.central, P.unk] : [];
+    const rev = Math.round((sum(rs, r => r.rev) + sum(ex, r => r.rev)) * 100) / 100, exp = Math.round((sum(rs, r => r.exp + r.alloc) + sum(ex, r => r.exp - (r.allocOut || 0))) * 100) / 100;
+    return { rev, exp, net: Math.round((rev - exp) * 100) / 100, all }; }, [MR, org, ops, from, to, bid, myBranches]);
 
   const daily = useMemo(() => {
     const m = {};
@@ -140,6 +148,8 @@ export function Reports({ org, ops, me, myBranches, scoped, say, theme }) {
       </div>
 
       <Tabs />
+      {MR && <div className="card" data-mr-opnote style={{ borderInlineStart: '3px solid var(--amber)', fontSize: 12.5 }}>
+        <b>تقدير تشغيلي من الإغلاقات اليومية — ليس قائمة الدخل.</b> «الإيرادات» هنا تحصيلات شاملة الضريبة، و«المصروفات» ما صُرف في الفروع فقط؛ فلا تدخلها فواتير الموردين الآجلة ولا الرواتب ولا الإيجار ولا الإهلاك. الربح المعتمد في «قائمة الدخل» من الدفاتر، والجسر أسفل الصفحة.</div>}
       <div className="card">
         <div className="row">
           <div style={{ flex: 1, minWidth: 140 }}>
@@ -168,7 +178,7 @@ export function Reports({ org, ops, me, myBranches, scoped, say, theme }) {
       <div className="grid g4">
         <Kpi label="الإيرادات" value={money(T.rev)} sub={`${rows.length} إغلاق`} icon={CircleDollarSign} color="#D9A83E" />
         <Kpi label="المصروفات" value={money(T.exp)} icon={Receipt} color="#D9544D" />
-        <Kpi label="صافي الربح" value={money(T.net)} sub={`هامش ${T.rev ? ((T.net / T.rev) * 100).toFixed(1) : 0}%`} icon={TrendingUp} color="#4FB286" />
+        <Kpi label={MR ? 'التحصيلات ناقص مصروفات الفروع' : 'صافي الربح'} value={money(T.net)} sub={`هامش ${T.rev ? ((T.net / T.rev) * 100).toFixed(1) : 0}%`} icon={TrendingUp} color="#4FB286" />
         <Kpi label="ض. القيمة المضافة المستحقة" value={money(T.vat)} sub="15% من الإيراد الشامل" icon={Landmark} color="#5B93C4" />
       </div>
 
@@ -227,6 +237,11 @@ export function Reports({ org, ops, me, myBranches, scoped, say, theme }) {
           </table>
         </div>
       </div>
+      {MR && BK && <div className="card" data-mr-bridge>
+        <div className="card-t" style={{ marginBottom: 8 }}><FileText size={15} color="var(--brass)" />الجسر إلى قائمة الدخل من الدفاتر — {from} إلى {to}</div>
+        <div className="tw"><table className="tb"><thead><tr><th>البند</th><th style={{ textAlign: 'end' }}>التقدير التشغيلي</th><th style={{ textAlign: 'end' }}>الدفاتر</th><th style={{ textAlign: 'end' }}>الفرق</th></tr></thead>
+          <tbody>{[['الإيراد', T.rev, BK.rev], ['المصروفات', T.exp, BK.exp], ['الصافي', T.net, BK.net]].map(([k, o, b]) => <tr key={k} data-mr-bridge-row={k}><td style={{ fontWeight: k === 'الصافي' ? 800 : 600 }}>{k}</td><td className="num" style={{ textAlign: 'end' }}>{money(o)}</td><td className="num" style={{ textAlign: 'end' }}>{money(b)}</td><td className="num" style={{ textAlign: 'end', color: Math.abs(o - b) < 0.01 ? 'var(--mint)' : 'var(--amber)' }}>{money(Math.round((o - b) * 100) / 100)}</td></tr>)}</tbody></table></div>
+        <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 8 }}>أسباب الفرق المعتادة: ضريبة المخرجات داخل التحصيلات؛ فواتير الموردين الآجلة وتكلفة المخزون؛ الرواتب والإيجار؛ الإهلاك والقيود اليدوية والتسويات؛ {BK.all ? 'ومصروفات المركز الرئيسي.' : 'وحصة الفروع المختارة من مصروفات المركز بأساس التوزيع المعتمد.'} الأرقام المعتمدة هي الدفاتر.</div></div>}
     </div>
   );
 }

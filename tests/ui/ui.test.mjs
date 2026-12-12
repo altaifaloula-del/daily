@@ -4086,6 +4086,28 @@ test('v56.197 الموارد البشرية (HR-03/04): مؤشر نسبة الس
   assert.deepEqual(errs, []); assert.deepEqual(o2.errs, []); await o2.ctx.close();
 });
 
+test('v56.199 التقارير الإدارية من الدفاتر: ربحية الفروع = قائمة الدخل، وتصنيف صريح، وجسر الأداء التشغيلي (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 2000 } }, 'live/Hub/admin/reporting:boardpack');
+  const td = new Date(), day = td.getFullYear() + '-' + String(td.getMonth() + 1).padStart(2, '0') + '-' + String(td.getDate()).padStart(2, '0');
+  await p.evaluate((day) => window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'mrhq', date: day, title: 'مصروف المركز', lines: [{ code: '5201', debit: 3000, credit: 0 }, { code: '1101', debit: 0, credit: 3000 }] }] })), day);
+  await p.waitForTimeout(500); assert.equal(await p.locator('[data-mr-brtot]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, mrBooks: { on: true }, costClass: {} }))); await p.waitForSelector('[data-mr-brtot]');
+  const num = (t) => Number(String(t).replace(/[^\d.-]/g, ''));
+  const nets = await p.locator('[data-mr-br]').evaluateAll(rs => rs.map(r => r.lastElementChild.innerText));
+  const tot = await p.locator('[data-mr-brtot] td').last().innerText();
+  assert.ok(nets.length >= 1); assert.ok(Math.abs(nets.reduce((t, x) => t + num(x), 0) - num(tot)) < 0.02, 'Σ الفروع والمركز = صافي قائمة الدخل');
+  assert.equal(await p.locator('[data-mr-br="hq"]').count(), 1, 'صف المركز الرئيسي');
+  assert.match(await p.locator('[data-mr-unc]').innerText(), /بلا تصنيف/, 'لا تخمين من اسم الحساب');
+  if (process.env.SHOT199) await p.locator('.card', { has: p.locator('[data-mr-brtot]') }).screenshot({ path: process.env.SHOT199 });
+  await ctx.close();
+  const o2 = await open({ viewport: { width: 1400, height: 2000 } }, 'live/Hub/admin/reporting:reports');
+  await o2.p.evaluate(() => window.setOrg(o => ({ ...o, mrBooks: { on: true } }))); await o2.p.waitForSelector('[data-mr-bridge]');
+  assert.match(await o2.p.locator('[data-mr-opnote]').innerText(), /ليس قائمة الدخل/);
+  assert.equal(await o2.p.locator('[data-mr-bridge-row]').count(), 3);
+  if (process.env.SHOT199B) await o2.p.locator('[data-mr-bridge]').screenshot({ path: process.env.SHOT199B });
+  assert.deepEqual([...errs, ...o2.errs], []); await o2.ctx.close();
+});
+
 test('v56.198 الأصول تحت الإنشاء: تكلفة من البنك وأخرى من فاتورة مورد على 1790، ثم رسملة مقسّمة حسب الفئة (معطّل افتراضيًا)', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1900 } }, 'live/Accounting/admin/ast');
   const y = new Date().getFullYear(), d1 = (y - 1) + '-02-10', d2 = (y - 1) + '-03-05';
