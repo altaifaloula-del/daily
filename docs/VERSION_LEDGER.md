@@ -97,3 +97,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.204 | محجوز | muktasab-doc-pro2 | قوالب المستندات المرحلة الثانية |
 | v56.205 | محجوز | muktasab-jv-quote | سند القيد وعرض السعر للعميل |
 | v56.206 | محجوز | muktasab-print-tablet | إصلاح الطباعة على الأجهزة اللوحية وتنزيل PDF |
+| v56.207 | محجوز | muktasab-printfix-dir | إيصال مفتاح الطباعة لأجهزة الفروع |
