@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Camera, Check, X } from 'lucide-react';
 import { Field, MAIN_WH, Modal, ROLES, arDate, canApproveWaste, money, nowISO, periodLocked, q3, stockByWh, today, uid, wasteReasonAr, whName, whOn, signDecision, sigFailMsg, OPSR_SOD_MSG } from '../../App.jsx';
+import { icOn, icSame } from '../../App.jsx';   // v56.201 (IC-04)
 
 export function WastePending({ org, ops, me, commit, say, whIds }) {
   const [rej, setRej] = useState(null);
@@ -13,7 +14,7 @@ export function WastePending({ org, ops, me, commit, say, whIds }) {
   const decide = async (r, approve, note) => {
     if (!can) return say('الاعتماد لصلاحية المركز أو المدير الإقليمي', 'no');
     // v56.76 قرار المالك 2026-11-29 (أ): منشئ الطلب لا يعتمده ولا يرفضه — بلا استثناء للمدير (كان مسموحًا للمدير «اعتمادًا ذاتيًا»)
-    if (r.by === me.name || (r.byEmail && me.email && r.byEmail === me.email)) return say(OPSR_SOD_MSG, 'no');
+    if (r.by === me.name || (r.byEmail && me.email && r.byEmail === me.email) || (icOn(org) && icSame({ id: r.byId, email: r.byEmail, name: r.by }, me))) return say(OPSR_SOD_MSG, 'no');   // v56.201 (IC-04)
     if (approve) {
       const SB = stockByWh(org, ops);
       const bal = whOn(org) ? (SB.byWh[r.whId || MAIN_WH] || {}) : SB.total;
@@ -53,7 +54,7 @@ export function WastePending({ org, ops, me, commit, say, whIds }) {
               <small>طلبه {r.by} · <span className="dt">{arDate(r.date)}</span></small>
             </div>
             <b className="num wst-val">{money(r.value)}</b>
-            {can && (() => { const mine = r.by === me.name || !!(r.byEmail && me.email && r.byEmail === me.email);   // v56.76 قرار المالك (أ)
+            {can && (() => { const mine = r.by === me.name || !!(r.byEmail && me.email && r.byEmail === me.email) || (icOn(org) && icSame({ id: r.byId, email: r.byEmail, name: r.by }, me));   // v56.76 قرار المالك (أ)
               return <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 <button className="btn sm pri" disabled={mine} title={mine ? OPSR_SOD_MSG : ''} onClick={() => decide(r, true)}><Check size={13} />اعتماد</button>
                 <button className="btn sm gh" disabled={mine} title={mine ? OPSR_SOD_MSG : ''} onClick={() => setRej({ r, note: '' })}><X size={13} />رفض</button>

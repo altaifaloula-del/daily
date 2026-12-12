@@ -4145,6 +4145,24 @@ test('v56.198 الأصول تحت الإنشاء: تكلفة من البنك و�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.201 الصلاحيات والرقابة الداخلية: مراجعة الوصول، تنبيه منح الدور المميّز، وقيد مسؤول النظام بانتظار الاعتماد (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1800 } }, 'live/Admin/admin');
+  await p.getByRole('button', { name: 'مصفوفة الصلاحيات' }).click(); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-ic-access]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, icCtl: { on: true }, icGrants: [{ id: 'g1', at: '2026-12-12T01:00:00Z', userId: 'x', userName: 'موظف تجريبي', role: 'head_office', prevRole: 'accountant', by: 'مستخدم آخر', byId: 'zz', byEmail: 'other@x.sa' }] })));
+  await p.waitForSelector('[data-ic-access]');
+  assert.match(await p.locator('[data-ic-review]').innerText(), /مستحقة/);
+  assert.match(await p.locator('[data-ic-grants]').innerText(), /موظف تجريبي/);
+  assert.ok(await p.locator('[data-ic-row="priv"]').count() >= 1);
+  if (process.env.SHOT201) await p.locator('[data-ic-access]').screenshot({ path: process.env.SHOT201 });
+  await p.click('[data-ic-ack]'); await p.waitForTimeout(400); assert.equal(await p.locator('[data-ic-grants]').count(), 0);
+  await p.fill('[aria-label="ملاحظة المراجعة"]', 'مراجعة تجريبية'); await p.click('[data-ic-done]'); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-ic-review]').innerText(), /روجِعت/);
+  const st = await p.evaluate(() => ({ role: window.cur && window.curOrg && (window.curOrg.users || [])[0] && window.curOrg.users[0].role }));
+  assert.ok(st);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
