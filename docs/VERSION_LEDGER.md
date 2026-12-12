@@ -98,3 +98,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.205 | محجوز | muktasab-jv-quote | سند القيد وعرض السعر للعميل |
 | v56.206 | محجوز | muktasab-print-tablet | إصلاح الطباعة على الأجهزة اللوحية وتنزيل PDF |
 | v56.207 | محجوز | muktasab-printfix-dir | إيصال مفتاح الطباعة لأجهزة الفروع |
+| v56.209 | محجوز | muktasab-nd-notes | إيضاحات الأعمار والاستحقاق ونهاية الخدمة |
