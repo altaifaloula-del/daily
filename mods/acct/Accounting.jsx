@@ -69,6 +69,7 @@ import { equityStatement, EQS_ROWS, closeListOn, closeAutoChecks, closeManualSta
 import { fiPayVoidBlock, fiRaw } from '../../App.jsx';   // v56.79 (مجلس): رواتب شهر ملغاة لم يُعَد ترحيلها تمنع القفل
 import { trCloseBlock } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض وفرق بانتظار استرداد يمنعان القفل دائمًا   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
 import { fyStartOfOrg, ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, jePoster, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
+import { dpOn, jvHtml } from '../../App.jsx';   // v56.205 سند القيد
 import { stMonthOk, stRange, stSuggestMonth, stFileKind, stBinaryText } from '../../App.jsx';   // v56.126
 import { stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo } from '../../App.jsx';   // v56.61 (BANK-H-04/07) المطابقة البنكية في المحرك
 import { InfoNote } from '../ui/InfoTip.jsx';
@@ -1316,7 +1317,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const rows = apStmt(p).map(t => `<tr><td class="n">${_xe(t.date ?? '')}</td><td>${_xe(t.desc ?? '')}</td><td class="n">${t.credit ? money(t.credit) : ''}</td><td class="n">${t.debit ? money(t.debit) : ''}</td><td class="n">${money(t.run)}</td></tr>`).join('');
     printA4(org, 'كشف حساب مورد — ' + p.name, 'حتى ' + arDate(apToday),
       `<table><thead><tr><th>التاريخ</th><th>البيان</th><th>فاتورة/عليك</th><th>سداد</th><th>الرصيد</th></tr></thead><tbody>${rows}
-      <tr class="tot"><td colspan="4">الرصيد المستحق للمورد</td><td class="n">${money(p.balance)}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+      <tr class="tot"><td colspan="4">الرصيد المستحق للمورد</td><td class="n">${money(p.balance)}</td></tr></tbody></table>`, { proKind: 'stmtS' }) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printArAging = () => {
     const rows = arRows.map(r => `<tr><td>${_xe(r.p.name)}</td><td class="n">${r.limit ? money(r.limit) : '—'}</td><td class="n">${money(r.b0)}</td><td class="n">${money(r.b30)}</td><td class="n">${money(r.b60)}</td><td class="n">${money(r.b90)}</td><td class="n">${money(r.total)}</td></tr>`).join('');
@@ -1329,7 +1330,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const rows = arStmt(p).map(t => `<tr><td class="n">${_xe(t.date ?? '')}</td><td>${_xe(t.desc)}</td><td class="n">${t.debit ? money(t.debit) : ''}</td><td class="n">${t.credit ? money(t.credit) : ''}</td><td class="n">${money(t.run)}</td></tr>`).join('');
     printA4(org, 'كشف حساب عميل — ' + p.name, 'حتى ' + arDate(arToday),
       `<table><thead><tr><th>التاريخ</th><th>البيان</th><th>على العميل</th><th>تحصيل</th><th>الرصيد المدين</th></tr></thead><tbody>${rows}
-      <tr class="tot"><td colspan="4">إجمالي المستحق على العميل</td><td class="n">${money(r2(-p.balance))}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+      <tr class="tot"><td colspan="4">إجمالي المستحق على العميل</td><td class="n">${money(r2(-p.balance))}</td></tr></tbody></table>`, { proKind: 'stmtC' }) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
 
   // ===== v8.0: طباعة القوائم المالية A4 =====
@@ -2115,6 +2116,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                                   return t && setTab && (ROLES[me?.role]?.tabs || []).includes(t)
                                     ? <button className="btn sm gh" style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => setTab(t)}>↗ فتح المصدر</button>
                                     : null; })()}</>}
+                            {dpOn(org) && <button className="btn sm gh" data-printjv style={{ marginInlineStart: 8, padding: '3px 9px', fontSize: 10.5 }} onClick={() => { const jj = (ops.journalManual || []).find(x => x.id === String(e.id || '').replace(/^man:/, '')); printA4(org, 'سند قيد — ' + (e.no || ''), '', jvHtml(org, A, e, jj), { proKind: 'je', proNo: e.no || '', branchId: e.branchId }) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no'); }}>🖨 سند قيد</button>}   {/* v56.205 */}
                           </div>
                         </div>
                       </td></tr>

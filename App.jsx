@@ -903,7 +903,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['invWd', 'apDrafts', 'reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs'];   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['invWd', 'apDrafts', 'reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs', 'salesQuotes'];   // v56.205: salesQuotes عروض الأسعار (مركزية)   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -5474,7 +5474,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.203';
+const APP_VER = 'v56.206';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11862,6 +11862,45 @@ function icAccessRows(org) {
   return ((org && org.users) || []).map(u => ({ id: u.id, name: u.name || '', email: u.email || '', role: u.role, roleAr: (ROLES[u.role] || {}).ar || u.role, priv: icIsPriv(u.role), admin: !!(ROLES[u.role] || {}).admin, active: u.isActive !== false, scope: brN(u) }))
     .sort((a, b) => (b.priv - a.priv) || (b.active - a.active) || a.name.localeCompare(b.name));
 }
+/* v56.205 — سند القيد وعرض السعر للعميل (قرار المالك 2026-12-12) تحت org.docPlus (مُطفأ افتراضيًا).
+   سند القيد: طباعة أي قيد مرحّل في دفتر اليومية (يدوي أو آلي) بسطوره وأسماء حساباته وفروعه وإجمالياته والمعدّ والمعتمد والتوقيعات.
+   عرض السعر: مستند غير محاسبي (لا قيد ولا أثر ضريبي) بعميل وبنود وصلاحية، يُطبع ويتحوّل إلى فاتورة مبيعات بالبنود نفسها. */
+const dpOn = (org) => !!(org && org.docPlus && org.docPlus.on);
+function jvHtml(org, A, e, jm) {
+  const nm = {}; ((A && A.accounts) || []).forEach(a => { nm[a.code] = a.name; }); const br = {}; ((org && org.branches) || []).forEach(b => { br[b.id] = b.name; });
+  const L = (e && e.lines) || []; const dr = impR2(L.reduce((t, l) => t + (Number(l.debit) || 0), 0)), cr = impR2(L.reduce((t, l) => t + (Number(l.credit) || 0), 0));
+  const rows = L.map((l, i) => `<tr><td class="n">${i + 1}</td><td class="n">${_xe(l.code)}</td><td>${_xe(nm[l.code] || l.name || '')}</td><td>${_xe(br[l.branchId || e.branchId] || '')}</td><td class="n">${l.debit ? money(l.debit) : ''}</td><td class="n">${l.credit ? money(l.credit) : ''}</td></tr>`).join('');
+  const sig = (a, v) => `<div style="flex:1;text-align:center"><div style="height:40px;border-bottom:1px solid #999;display:flex;align-items:flex-end;justify-content:center;font-size:11px">${_xe(v || '')}</div><div style="font-size:11px;margin-top:4px">${_xe(a)}</div></div>`;
+  return `<div class="sub">رقم القيد: <b>${_xe(e.no || '—')}</b> · التاريخ: ${_xe(String(e.date || '').slice(0, 10))} · المصدر: ${_xe(e.src || (e.manual ? 'قيد يدوي' : ''))}${e.ref ? ' · المرجع: ' + _xe(e.ref) : ''}</div>
+  <div class="box"><b>البيان:</b> ${_xe(e.title || (jm && jm.title) || '')}${jm && jm.note ? '<br>' + _xe(jm.note) : ''}</div>
+  <table><thead><tr><th>#</th><th>رقم الحساب</th><th>اسم الحساب</th><th>الفرع</th><th>مدين</th><th>دائن</th></tr></thead><tbody>${rows}
+  <tr class="tot"><td colspan="4">الإجمالي${Math.abs(dr - cr) < 0.005 ? ' (متوازن)' : ' (غير متوازن)'}</td><td class="n">${money(dr)}</td><td class="n">${money(cr)}</td></tr></tbody></table>
+  <p style="font-size:11px">المبلغ كتابةً: ${_xe(tafqeet(dr))}</p>
+  <div style="display:flex;gap:24px;margin-top:34px">${sig('أعدّه', jm ? jm.by : (e.manual ? e.ref : 'آلي من النظام'))}${sig('راجعه', '')}${sig('اعتمده', jm ? (jm.approvedBy || '') : '')}</div>`;
+}
+const sqStatus = (q, td) => q.convertedTo ? 'converted' : q.status === 'rejected' ? 'rejected' : q.status === 'accepted' ? 'accepted' : (q.validUntil && q.validUntil < td) ? 'expired' : (q.status || 'draft');
+const SQ_ST_AR = { draft: 'مسودة', sent: 'مُرسَل', accepted: 'مقبول', rejected: 'مرفوض', expired: 'منتهي الصلاحية', converted: 'حُوّل لفاتورة' };
+function sqNext(list, date) { const y = String(date || '').slice(0, 4); const n = (list || []).filter(x => String(x.no || '').startsWith('QT-' + y + '-')).reduce((m, x) => Math.max(m, Number(String(x.no).slice(8)) || 0), 0); return 'QT-' + y + '-' + String(n + 1).padStart(4, '0'); }
+function sqCalc(lines) {
+  const L = (lines || []).map(l => { const qty = Number(l.qty) || 0, price = Number(l.price) || 0, net = impR2(qty * price), vat = impR2(net * (Number(l.vatRate) || 0) / 100); return { desc: String(l.desc || '').trim(), qty, price, vatRate: Number(l.vatRate) || 0, net, vat }; }).filter(l => l.desc && l.qty > 0);
+  const net = impR2(L.reduce((t, l) => t + l.net, 0)), vat = impR2(L.reduce((t, l) => t + l.vat, 0)); return { lines: L, net, vat, total: impR2(net + vat) };
+}
+function sqErr(q, td) {
+  if (!String((q.buyer || {}).name || '').trim()) return 'اسم العميل مطلوب'; if (!/^\d{4}-\d{2}-\d{2}$/.test(String(q.date || ''))) return 'أدخل التاريخ';
+  if (q.date > td) return 'لا تاريخ مستقبلي'; if (q.validUntil && q.validUntil < q.date) return 'الصلاحية قبل تاريخ العرض';
+  const C = sqCalc(q.lines); if (!C.lines.length) return 'أضف بندًا واحدًا على الأقل بوصف وكمية'; if (C.lines.some(l => !(l.price >= 0))) return 'سعر غير صالح'; return '';
+}
+function sqHtml(org, q) {
+  const rows = (q.lines || []).map((l, i) => `<tr><td class="n">${i + 1}</td><td>${_xe(l.desc)}</td><td class="n">${_xe(l.qty)}</td><td class="n">${money(l.price)}</td><td class="n">${money(l.net)}</td><td class="n">${_xe(l.vatRate)}%</td><td class="n">${money(l.vat)}</td><td class="n">${money(impR2(l.net + l.vat))}</td></tr>`).join('');
+  const b = q.buyer || {};
+  return `<div class="sub">رقم العرض: <b>${_xe(q.no)}</b> · التاريخ: ${_xe(q.date)}${q.validUntil ? ' · صالح حتى: <b>' + _xe(q.validUntil) + '</b>' : ''}</div>
+  <div class="box"><b>إلى:</b> ${_xe(b.name || '')}${b.vat ? ' · الرقم الضريبي: ' + _xe(b.vat) : ''}${b.phone ? ' · ' + _xe(b.phone) : ''}${q.event ? '<br><b>المناسبة/الطلب:</b> ' + _xe(q.event) : ''}</div>
+  <table><thead><tr><th>#</th><th>البيان</th><th>الكمية</th><th>سعر الوحدة</th><th>قبل الضريبة</th><th>النسبة</th><th>الضريبة</th><th>الإجمالي</th></tr></thead><tbody>${rows}
+  <tr class="tot"><td colspan="4">الإجمالي</td><td class="n">${money(q.net)}</td><td></td><td class="n">${money(q.vat)}</td><td class="n">${money(q.total)}</td></tr></tbody></table>
+  <p style="font-size:11px">المبلغ كتابةً: ${_xe(tafqeet(q.total))}</p>
+  ${q.terms ? '<div class="box"><b>الشروط:</b> ' + _xe(q.terms) + '</div>' : ''}
+  <p style="font-size:10.5px;color:#666">هذا عرض سعر وليس فاتورة ضريبية؛ تصدر الفاتورة عند القبول والتوريد.</p>`;
+}
 /* v56.181 — الإيجارات الدفعة أ (LS-01، LS-03؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 20 — الطبعة الثالثة لم تتوافق مع IFRS 16):
    دفعة عقد الإيجار التي تغطي أكثر من شهر (ربع سنوي، نصف سنوي، سنوي) تُقترح من العقد مستند «مصروف مدفوع مقدمًا» جاهزًا بضغطة،
    يعتمده غير المعدّ كالمعتاد (v56.41)، فيُحمَّل الإيجار على أشهره بدل شهر الدفع. ويظهر في قائمة الإقفال تنبيه لكل دفعة بلا مستند،
@@ -11914,7 +11953,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, coOn, coSnapOf, coSellerFor, coBranchSeller, coDelBlock, coVatWarn, coEntityPL, icOn, icSetOn, jePoster, icIsPriv, icGrantRec, icPendingGrants, icSame, icQuarter, icReviewState, icAccessRows, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, PRO_DOC, proDocOn, dpOn, jvHtml, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml, coOn, coSnapOf, coSellerFor, coBranchSeller, coDelBlock, coVatWarn, coEntityPL, icOn, icSetOn, jePoster, icIsPriv, icGrantRec, icPendingGrants, icSame, icQuarter, icReviewState, icAccessRows, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -12385,7 +12424,7 @@ function posReceiptHtml(org, o, br) {
   td{padding:3px 0;border-bottom:1px dashed #999;vertical-align:top} td.n{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums} .nt{font-size:9.5px;color:#555}
   .tot td{font-weight:800;font-size:13px;border-bottom:2px solid #000} .qr{text-align:center;margin-top:8px} .qr svg{width:34mm;height:34mm}</style></head><body>
   <h1>${_xe(co.name || '')}</h1><div class="c s">${_xe(br ? br.name : '')}${svat ? '<br>الرقم الضريبي: ' + _xe(svat) : ''}</div>
-  <div class="c" style="font-weight:800;margin-top:6px">فاتورة ضريبية مبسّطة</div>
+  <div class="c" style="font-weight:800;margin-top:6px">فاتورة ضريبية مبسّطة${tenantBrand(org, { branchId: br && br.id }).invoiceTpl === 'pro' ? '<div data-pro-en style="font-weight:600;font-size:.85em;direction:ltr">Simplified Tax Invoice</div>' : ''}</div>
   <div class="c s">${o.invNo ? 'رقم الفاتورة: ' + _xe(o.invNo) + '<br>رقم الطلب: ' + _xe(o.no) : 'رقم: ' + _xe(o.no)} · ${_xe((o.at || '').slice(0, 10))} ${_xe(new Date(o.at).toLocaleTimeString('ar-SA-u-ca-gregory-nu-latn', { hour: '2-digit', minute: '2-digit' }))}${o.channel === 'takeaway' ? ' · سفري' : o.channel === 'delivery' ? ' · توصيل' : o.channel === 'dinein' ? ' · محلي' : ''}</div>
   <table>${L}
   ${o.orderDisc ? `<tr><td colspan="2">${_xe((o.orderPromo || {}).name || 'خصم الفاتورة')}</td><td class="n">−${m(o.orderDisc)}</td></tr>` : ''}
@@ -14094,6 +14133,7 @@ function printPartnerStatement(p, org) {
 //   نفس التوقيع القديم (المحتوى HTML جاهز) + خيارات اختيارية: { orientation, paper, lang }
 const _rptCtx = { user: '' };
 function rptShell(org, title, sub, bodyHtml, opt = {}) {
+  const PD = opt.proKind && proDocOn(org, opt) ? PRO_DOC[opt.proKind] : null;   // v56.204 قوالب المرحلة الثانية
   const co = (org && org.company) || {}, en = opt.lang === 'en', B = tenantBrand(org, { lang: opt.lang, branchId: opt.branchId }), paper = ['A4', 'A3', 'Letter'].includes(opt.paper) ? opt.paper : B.print.paper, orient = opt.orientation === 'landscape' ? 'landscape' : 'portrait';
   const foot = (en ? 'Issued from Muktasab ' : 'صادر من مُكتسَب ') + APP_VER + ' · ' + (en ? 'Printed by ' : 'طبعه: ') + (_rptCtx.user || '—') + ' · ' + dtLocal(new Date());
   return `<!doctype html><html dir="${en ? 'ltr' : 'rtl'}" lang="${en ? 'en' : 'ar'}"><head><meta charset="utf-8"><title>${_xe(title)}</title>
@@ -14121,17 +14161,19 @@ function rptShell(org, title, sub, bodyHtml, opt = {}) {
   .pro-qr{width:150px;border:1px solid var(--tb-line);border-radius:10px;background:var(--tb-soft);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;font-size:9px;color:#4A5565}.pro-qr svg{background:#fff;border-radius:6px;padding:4px}
   .pro-t th{background:var(--tb-p);color:#fff;border-color:var(--tb-p);font-size:10.5px}.pro-t th .pro-en{color:#E5E7EB;margin:0;display:block;font-size:8.5px}.pro-t tbody tr:nth-child(even) td{background:var(--tb-soft)}
   .pro-sum{display:flex;gap:12px;align-items:flex-start;margin-top:6px}.pro-words{flex:1;font-size:11px;color:#4A5565;border:1px dashed var(--tb-line);border-radius:10px;padding:8px 12px}.pro-tots{width:330px;border:1px solid var(--tb-line);border-radius:10px;overflow:hidden}
+  .pro-doc table th{background:var(--tb-p);color:#fff;border-color:var(--tb-p)}.pro-doc table tbody tr:nth-child(even) td{background:var(--tb-soft)}.pro-doc table tr.tot td{background:var(--tb-soft);color:var(--tb-h)}
   .pro-cv table td:first-child{background:var(--tb-soft);color:var(--tb-h);font-weight:600;width:30%}
   .pro-tots>div{display:flex;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--tb-line);font-size:11px}.pro-tots .pro-grand{background:var(--tb-p);color:#fff;border:0;font-size:12.5px}.pro-tots .pro-grand .pro-en{color:#E5E7EB}.pro-foot{margin-top:10px;font-size:9.5px;color:#888}
   .ft{display:none}@media screen{body{padding:26px}.ft{display:block;margin-top:14px;font-size:10px;color:#888;text-align:center}}</style></head><body class="inv-${_xe(opt.invTpl || 'classic')}" data-inv-tpl="${_xe(opt.invTpl || 'classic')}">
   <div class="h">${tbHeadHtml(B, en ? { vat: 'VAT No.', cr: 'CR' } : { vat: 'الرقم الضريبي', cr: 'السجل التجاري' })}
   <div style="text-align:${en ? 'right' : 'left'}"><h1>${_xe(title)}</h1><div class="sub">${_xe(sub || '')}</div><div class="sub" data-issued>${en ? 'Issued: ' : 'تاريخ ووقت الإصدار: '}${dtLocal(new Date())}</div></div></div>
-  ${bodyHtml}${B.footer ? `<div class="tf">${_xe(B.footer)}</div>` : ''}
+  ${PD ? `<div class="pro-bar" data-pro-bar><div><b>${_xe(PD[0])}</b><span class="pro-en">${_xe(PD[1])}</span></div>${opt.proNo ? `<span class="pro-pill n">${_xe(opt.proNo)}</span>` : ''}</div><div class="pro-doc">` : ''}${bodyHtml}${PD ? '</div>' : ''}${B.footer ? `<div class="tf">${_xe(B.footer)}</div>` : ''}
   <div class="ft" data-mzb>${_xe(foot)}</div></body></html>`;
 }
 function printA4(org, title, sub, bodyHtml, opt) {
   const w = openDocWin('width=900,height=1000');
   if (!w) return false;
+  if (opt && opt.proKind && proDocOn(org, opt)) opt = { ...opt, invTpl: 'pro' };   // v56.204
   w.document.write(rptShell(org, title, sub, bodyHtml, opt));
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 400);
@@ -16040,6 +16082,13 @@ function applyCashVoucher(d, v, me) {   // v56.67: السداد القديم ا�
   if (v.party && v.party.t === 'emp' && v.kind === 'pv' && v.empPurpose === 'advance') next.advances = [{ id: 'cvadv_' + v.id, employeeId: String(v.party.key).replace(/^emp:/, ''), type: 'advance', amount: v.amount, date: v.date, month: String(v.date).slice(0, 7), reason: 'سند صرف ' + v.no + (v.note ? ' — ' + v.note : ''), cvFund: v.fund, cv: v.no, by: me.name, at: v.at, ...(v.branchId ? { branchId: v.branchId } : {}) }, ...(next.advances || [])];
   return next;
 }
+/* v56.204 — قوالب المستندات المرحلة الثانية: أمر الشراء، طلب عرض الأسعار، سندات المخزون (التوريد/الاستلام والتحويل والصرف والإتلاف والتسوية)،
+   كشفا حساب المورد والعميل، الإشعار المدين للمورد، وإيصال 80 مم — بالقالب «ثنائي اللغة» متى اختير، وإلا كما كانت. */
+const PRO_DOC = { po: ['أمر شراء', 'Purchase Order'], rfq: ['طلب عرض أسعار', 'Request for Quotation'], stmtS: ['كشف حساب مورد', 'Supplier Statement'], stmtC: ['كشف حساب عميل', 'Customer Statement'],
+  pdn: ['إشعار مدين للمورد', 'Supplier Debit Note'], rcv: ['سند توريد', 'Goods Receipt Voucher'], iss: ['سند صرف مخزني', 'Stock Issue Voucher'], wst: ['سند إتلاف', 'Write-off Voucher'],
+  je: ['سند قيد', 'Journal Voucher'], quote: ['عرض سعر', 'Quotation'],   // v56.205
+  adj: ['سند تسوية مخزنية', 'Stock Adjustment Voucher'], opn: ['سند رصيد افتتاحي', 'Opening Stock Voucher'], prd: ['سند إنتاج', 'Production Voucher'], trf: ['سند تحويل مخزني', 'Stock Transfer Voucher'] };
+const proDocOn = (org, opt) => !!(PRO_DOC[opt.proKind] && tenantBrand(org, { branchId: opt.branchId }).invoiceTpl === 'pro');
 function cashVoucherHtml(org, v) {
   if (tenantBrand(org, { branchId: v.branchId }).invoiceTpl === 'pro') {   // v56.202 قالب «ثنائي اللغة»: شريط العنوان ثنائي اللغة ثم جسم السند نفسه
     const EN = { rv: 'Receipt Voucher', pv: 'Payment Voucher', ov: 'Offset Voucher', tv: 'Transfer Voucher' };

@@ -31,7 +31,7 @@ export function Rfq({ org, ops, me, commit, say, shell, pulse }) {
     const rows = r.lines.map((l, i) => `<tr><td class="n">${i + 1}</td><td>${_xe(l.desc)}</td><td>${_xe(l.unit || '')}</td><td class="n">${_xe(l.qty ?? '')}</td><td></td><td></td></tr>`).join('');
     printA4(org, 'طلب عرض أسعار ' + r.no, (sid ? 'إلى: ' + supName(org, sid) + ' · ' : '') + 'التاريخ ' + r.date + (r.due ? ' · آخر موعد للرد ' + r.due : ''),
       (r.title ? `<p>${_xe(r.title)}</p>` : '') + `<table><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
-      <p>نرجو تزويدنا بالأسعار شاملة الضريبة، ومدة التوريد، وصلاحية العرض، وشروط الدفع.</p>`);
+      <p>نرجو تزويدنا بالأسعار شاملة الضريبة، ومدة التوريد، وصلاحية العرض، وشروط الدفع.</p>`, { proKind: 'rfq', proNo: r.no });
   };
   const saveQuote = async () => {
     const q = qEd, lines = {};

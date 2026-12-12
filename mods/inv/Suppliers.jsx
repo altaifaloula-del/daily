@@ -369,7 +369,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       `<div class="box"><b>المورد:</b> ${_xe(p2.supplierName ?? '')} ${p2.note ? '· ' + _xe(p2.note) : ''}<br><b>أعده:</b> ${_xe(p2.by || '')}</div>
       <table><thead><tr><th>#</th><th>البيان</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead><tbody>${rows}
       <tr class="tot"><td colspan="4">قيمة الأمر</td><td class="n">${money(poTotal(p2))}</td></tr></tbody></table>
-      <div class="sign"><div>إعداد</div><div>اعتماد الإدارة</div><div>استلام المورد</div></div>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+      <div class="sign"><div>إعداد</div><div>اعتماد الإدارة</div><div>استلام المورد</div></div>`, { proKind: 'po', proNo: p2.poNo, branchId: p2.branchId }) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printInvs = () => {
     const open2 = allInvs.filter(i => remOf(i) > 0);
@@ -936,7 +936,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const ok = await commit(d => ({ ...d, invoices: [rec, ...(d.invoices || [])] }),
       { actionType: 'create', targetType: 'expense', targetId: rec.id, branchName: inv.branchName, need: 'post', title: f.dir === 'inc' ? 'سجّل إشعارًا مدينًا من مورد' : 'أصدر إشعارًا مدينًا لمورد', details: inv.supplierName + ' · عن ' + inv.invoiceNo + ' · ' + money(Math.abs(rec.amount)) + ' · ' + f.reason.trim() });
     if (ok) { setPdn(null); say((f.dir === 'inc' ? 'سُجّل إشعار المورد ' : 'صدر الإشعار المدين ') + rec.invoiceNo + ' بـ ' + money(Math.abs(rec.amount)) + ' ✓');
-      if (f.dir !== 'inc') printA4(org, 'إشعار مدين للمورد — ' + rec.invoiceNo, '', pdnHtml(rec, inv)); }
+      if (f.dir !== 'inc') printA4(org, 'إشعار مدين للمورد — ' + rec.invoiceNo, '', pdnHtml(rec, inv), { proKind: 'pdn', proNo: rec.invoiceNo, branchId: rec.branchId }); }
   };
   const pdnHtml = (r, inv) => { const net = Math.round((-r.amount + r.vatAmt) * 100) / 100, sp = (org.suppliers || []).find(x => x.id === r.supplierId) || {};
     return `<div class="sub">رقم الإشعار: <b>${_xe(r.invoiceNo)}</b> · التاريخ: ${_xe(r.date)}${r.by ? ' · أعدّه: ' + _xe(r.by) : ''}</div>
