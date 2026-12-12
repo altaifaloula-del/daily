@@ -26,7 +26,7 @@ export function StockVouchers({ org, ops, me, commit, say, fixedWh, canCreate = 
   const balOf = (w, id) => (((SB.byWh || {})[w] || {})[id]) || 0;
   const tAr = (t) => t === 'trf' ? VCH_TRF.ar : (VCH_T[t] || {}).ar || t;
 
-  const print = (v) => printA4(org, tAr(v.type) + ' — ' + v.no, '', voucherHtml(org, v));
+  const print = (v) => printA4(org, tAr(v.type) + ' — ' + v.no, '', voucherHtml(org, v), { proKind: v.type, proNo: v.no, branchId: v.branchId });
   const xlsx = () => {
     const rows = [['رقم السند', 'النوع', 'التاريخ', 'المستودع', 'إلى', 'الصنف', 'الوحدة', 'الكمية', 'التكلفة', 'أعدّه', 'ملاحظة']];
     list.forEach(v => v.lines.forEach(l => rows.push([v.no, tAr(v.type), v.date, whName(org, v.wh), v.toWh ? whName(org, v.toWh) : '', l.name, l.unit, q3(l.qty), l.unitCost != null ? l.unitCost : '', v.by, v.note])));
