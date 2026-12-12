@@ -2675,6 +2675,7 @@ html[data-brand="v2"] .mq2-in{position:relative;display:flex;flex-direction:colu
 html[data-brand="v2"] .mq2-brand-m{display:none}
 html[data-brand="v2"] .mq2-dots{display:flex;gap:12px}
 html[data-brand="v2"] .mq2-dots i{width:10px;height:10px;background:var(--mq2-gold);transform:rotate(45deg);display:block}
+html[data-brand="v2"] .mq2-ver{position:absolute;inset-block-end:16px;inset-inline:0;text-align:center;font:500 12px/1 'IBM Plex Sans',Manrope,var(--font-en,sans-serif);letter-spacing:.06em;color:var(--mq2-paper);opacity:.62}
 html[data-brand="v2"] .mq2-sub{font:600 15px/1.6 'IBM Plex Sans Arabic','Noto Sans Arabic',var(--font-ui,sans-serif);color:var(--mq2-paper);opacity:.86}
 @media (min-width:960px){
   html[data-brand="v2"] .gate.has-cover{grid-template-columns:minmax(0,48fr) minmax(0,52fr)}
