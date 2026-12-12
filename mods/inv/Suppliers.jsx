@@ -22,6 +22,7 @@ import { cloud, bfKey } from '../../storage';
 import { ExpImport } from './ExpImport.jsx';   // v53.1
 import { PurchaseCfgEditor } from './PurchaseCfg.jsx';   // v56.74 نموذج إعدادات المشتريات (مشترك مع إعدادات التطبيق)
 import { SupInvApp } from '../shell/SupInvApp.jsx';
+import { BudAlertBox } from './BudAlertBox.jsx';   // v56.211 BU-05
 import { apNeedsAppr, apDraftDup, apApprOn } from '../../App.jsx';   // v56.173 (SP-02)
 import { ApDrafts } from './ApDrafts.jsx';   // v56.173
 import { poGrnsNotBilled, poRecvNotBilled } from '../../ui-shell.js';   // v56.93 قائمة «مستلم لم يُفوتر» بتعريف مؤشر «مستلَم غير مفوتر» نفسه (عرض فقط)
@@ -1456,6 +1457,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {ImgField({ img: (newInv.img), onImg: ((img) => setNewInv(f => ({ ...f, img }))) })}
           {aiInvShow(newInv) && <div className="row" style={{ gap: 6, margin: '4px 0' }}><button type="button" className="btn sm" data-airead disabled={!!newInv.aiBusy} onClick={aiInvRead}><Sparkles size={13} />{newInv.aiBusy ? 'جارٍ قراءة الفاتورة…' : 'قراءة الفاتورة بالذكاء الاصطناعي'}</button><span className="hint">مقترح فقط — لا يُحفظ شيء تلقائيًا</span></div>}
           {newInv.aiP && AiPanel(newInv)}
+          {(() => { const k = invCalc(newInv); return <BudAlertBox org={org} ops={ops} me={me} exclId={newInv.replaces}
+            rec={{ id: '_bud', date: newInv.date || today(), branchId: newInv.branchId || '', amount: Math.round((k.net + k.vat) * 100) / 100, vatAmt: k.vat, lines: k.ls.map(x => ({ net: x.net, stock: isStocked(x.it) })) }} />; })()}
           {(() => { const k = invCalc(newInv); return PayBox(newInv, setNewInv, Math.round((k.fcNet + k.fcVat) * 100) / 100, newInv.cur); })()}
         </Modal>
       )}
@@ -1595,6 +1598,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             {use && <label className="row" style={{ gap: 6, fontSize: 12.5, marginTop: 4 }}><input type="checkbox" aria-label="ضريبة غير قابلة للاسترداد" checked={!!svc.rcmNr} onChange={e => setSvc(f => ({ ...f, rcmNr: e.target.checked }))} />غير قابلة للاسترداد (مدين حساب البند {rcmInvAcc({ expLines: svc.lines.map(l => ({ accCode: l.accCode, net: Number(l.net) || 0 })) })} بدل 1501)</label>}
             {use && <div className="hint" data-svc-rcmcalc>{money(g)} × {rcmRate(org)}% = <b className="num">{money(Math.round(g * rcmRate(org)) / 100)}</b> — مدين {svc.rcmNr ? 'المصروف' : '1501'} / دائن 2301 بتاريخ الفاتورة وبلا أثر نقدي</div>}
           </div>); })()}
+          {(() => { const fx = isFx(svc.cur) ? Number(svc.rate) || 0 : 1; const xl = k.ls.filter(l => l.accCode && l.n).map(l => ({ accCode: l.accCode, net: Math.round(l.n * fx * 100) / 100, vat: 0 }));
+            return <BudAlertBox org={org} ops={ops} me={me} rec={{ id: '_bud', date: svc.date || today(), branchId: svc.branchId || '', amount: Math.round(xl.reduce((t, l) => t + l.net, 0) * 100) / 100, vatAmt: 0, expLines: xl }} />; })()}
           {PayBox(svc, setSvc, k.gross, svc.cur)}
           {expl({ ar: 'كيف تُقيَّد الفاتورة', en: 'How the bill is posted' }, { ar: 'كل بند يُقيَّد على حسابه المختار، وضريبة المدخلات للبنود الخاضعة، والإجمالي إلى ح/ المورد (آجل) ويظهر في كشفه وأعمار ديونه ويُسدَّد من «سداد».', en: 'Each line is posted to its chosen account, input VAT for taxable lines, and the total to the supplier account (on credit); it appears on the supplier statement and aging and is paid from «Pay».' })}
         </Modal>); })()}
