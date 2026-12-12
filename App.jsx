@@ -7346,7 +7346,7 @@ const GateCoverV2 = () => (
       <span className="mq2-dots" aria-hidden="true"><i /><i /></span>
       <div className="mq2-sub" dir="auto">{TX(BRAND_SUB)}</div>
     </div>
-    <div className="mq2-ver" dir="ltr" aria-label="رقم الإصدار">{APP_VER}</div>
+    <div className="mq2-ver" dir="ltr">{APP_VER}</div>
   </div>);
 const GateCoverV1 = () => (
   <div className="gate-cover mq-cover" role="img" aria-label={TX(BRAND_AR) + ' — ' + TX(BRAND_SUB)}>

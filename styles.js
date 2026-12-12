@@ -2666,7 +2666,9 @@ html[data-brand="v2"] .gate.has-cover .gate-c input:focus-visible,html[data-bran
 html[data-brand="v2"] .gate.has-cover .gate-c .btn.pri{background:var(--mq2-navy);color:var(--mq2-paper);border-color:var(--mq2-navy)}
 html[data-brand="v2"] .gate.has-cover .gate-c .btn.pri:hover:not(:disabled){background:#12263F}
 html[data-brand="v2"] .gate.has-cover .gate-c .btn.pri:focus-visible{outline:2px solid var(--mq2-gold);outline-offset:2px}
-html[data-brand="v2"] .gate.has-cover .gate-c .mq-link,html[data-brand="v2"] .gate.has-cover .gate-c a{color:var(--mq2-petrol);display:inline-block;padding:12px 8px;min-height:44px}
+html[data-brand="v2"] .gate.has-cover .gate-c .mq-link{color:var(--mq2-petrol);display:inline-block;padding:12px 8px;min-height:44px}
+html[data-brand="v2"] .gate.has-cover .gate-c h1,html[data-brand="v2"] .gate.has-cover .gate-c h2,html[data-brand="v2"] .gate.has-cover .gate-c h3{color:var(--mq2-navy)}
+html[data-brand="v2"] .gate.has-cover .gate-c .bhead div,html[data-brand="v2"] .gate.has-cover .gate-c label{color:var(--mq2-ink2)}
 /* لوحة الهوية الكحلية */
 html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover{display:grid;place-items:center;position:relative;border:0;box-shadow:none !important;color:var(--mq2-paper);
   background:linear-gradient(160deg,var(--mq2-navy) 0,color-mix(in srgb,var(--mq2-navy) 88%,var(--mq2-petrol)) 100%)}
