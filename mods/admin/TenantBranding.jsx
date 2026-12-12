@@ -6,7 +6,7 @@ import { Palette, Check, RotateCcw, Upload, X, Eye, Lock } from 'lucide-react';
 import { Field, BrandSymbol, tbNorm, tenantBrand, TB_NEUTRAL, TB_TPL_INV, TB_TPL_RPT, TB_PAPER, TB_IMG_MAX, rptHtml, nowISO } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
-const TPL_AR = { classic: 'كلاسيكي', modern: 'حديث', compact: 'مضغوط', standard: 'قياسي', minimal: 'بسيط', boxed: 'مؤطر' };
+const TPL_AR = { classic: 'كلاسيكي', modern: 'حديث', compact: 'مضغوط', pro: 'ثنائي اللغة', standard: 'قياسي', minimal: 'بسيط', boxed: 'مؤطر' };
 const COLOR_AR = { primary: 'اللون الأساسي', accent: 'اللون المميز', heading: 'لون العناوين', text: 'لون النصوص' };
 
 /** شعار من ملف: PNG/WebP/SVG تحتفظ بالشفافية؛ الصور الكبيرة تُصغَّر إلى 600px PNG؛ لا يُقبل ما يتجاوز الحد */
