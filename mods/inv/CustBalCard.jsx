@@ -8,9 +8,10 @@ const NUM = (v) => <b className="num"><Ltr>{v}</Ltr></b>;
 /** bal = custBalOf(...) */
 export function CustBalCard({ bal }) {
   const owes = bal.owed > 0.004, adv = bal.owed < -0.004;
+  const rng = (a) => <><bdi><Ltr>{a}</Ltr></bdi> {L('يومًا', 'days')}</>;   // نطاق بأرقام لاتينية معزولة الاتجاه (لا ينعكس في RTL)
   const tiles = [
-    { k: 'b0', ar: '٠–٣٠ يومًا', en: '0–30 days', v: bal.b0 }, { k: 'b30', ar: '٣١–٦٠ يومًا', en: '31–60 days', v: bal.b30 },
-    { k: 'b60', ar: '٦١–٩٠ يومًا', en: '61–90 days', v: bal.b60 }, { k: 'b90', ar: 'أكثر من ٩٠ يومًا', en: 'Over 90 days', v: bal.b90 },
+    { k: 'b0', t: rng('0–30'), v: bal.b0 }, { k: 'b30', t: rng('31–60'), v: bal.b30 },
+    { k: 'b60', t: rng('61–90'), v: bal.b60 }, { k: 'b90', t: <>{L('أكثر من', 'Over')} <bdi><Ltr>90</Ltr></bdi> {L('يومًا', 'days')}</>, v: bal.b90 },
   ];
   const hasDiff = Math.abs(bal.diff) > 0.004;
   return (
@@ -23,7 +24,7 @@ export function CustBalCard({ bal }) {
         </div>
       </div>
       <div className="sbal-g" role="list" aria-label={L('أعمار الفواتير المفتوحة', 'Open invoices ageing')}>
-        {tiles.map(x => <div key={x.k} role="listitem" className="sbal-t" data-cbal-t={x.k} data-v={x.v}><span className="sbal-tl">{L(x.ar, x.en)}</span>{NUM(money(x.v))}</div>)}
+        {tiles.map(x => <div key={x.k} role="listitem" className="sbal-t" data-cbal-t={x.k} data-v={x.v}><span className="sbal-tl">{x.t}</span>{NUM(money(x.v))}</div>)}
       </div>
       <dl className="sbal-dl">
         <div><dt>{L('مجموع الفواتير المفتوحة', 'Total open invoices')}</dt><dd>{NUM(money(bal.openTot))}</dd></div>
