@@ -49,6 +49,11 @@
 | RC-05 | P3 | لا نوع «مجاني» | نوع مستقل بسبب | معالجته المحاسبية |
 | RC-10 | P3 (شرطية) | لا سعر ولا «نفد» لكل فرع | إعداد لكل فرع | مرتبط بـ RC-09 |
 
+## قرارات المالك (2026-12-12)
+- **RC-07 مؤكدة فجوةً:** التطبيقات تحاسب بعمولة + 15% بفاتورة ضريبية. ضريبة العمولة المخصومة من الإيداع تذهب حاليًا إلى 5302 مصروفًا بدل 1501 (استنتاج من الكود).
+- **RC-01 وRC-09 وRC-10:** مؤجلة حتى يُستعمل كاشير مكتسب للبيع الفعلي.
+- **الترتيب:** إكمال الجولات أولًا، ثم البناء بالأولوية.
+
 ## المصادر
 - Foodics: https://help.foodics.com/hc/en-us/articles/4406613681554-Cashier-App-Settings ، https://help.foodics.com/hc/en-us/articles/6707557754780-How-to-Void-a-Product-or-Order ، https://help.foodics.com/hc/en-us/articles/6708122837788-How-to-Return-an-Order ، https://help.foodics.com/hc/en-us/articles/7277787605404-Shortage-and-Surplus-and-Tills-Summary-Report ، https://help.foodics.com/hc/en-us/articles/4405512506002-Linking-Ingredients-to-Modifier-Options ، https://help.foodics.com/hc/en-us/articles/7523122592156-Xero-V2
 - Odoo: https://www.odoo.com/documentation/18.0/applications/sales/point_of_sale/combos.html ، https://www.odoo.com/documentation/20.0/applications/sales/point_of_sale/extra/employee_login.html ، https://www.odoo.com/documentation/15.0/applications/sales/point_of_sale.html ، https://www.odoo.com/documentation/18.0/applications/sales/point_of_sale/online_food_delivery.html
