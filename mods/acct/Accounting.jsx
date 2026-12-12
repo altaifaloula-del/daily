@@ -68,7 +68,7 @@ import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../Ap
 import { equityStatement, EQS_ROWS, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, fxRevalOn, fxRevalRows } from '../../App.jsx';
 import { fiPayVoidBlock, fiRaw } from '../../App.jsx';   // v56.79 (مجلس): رواتب شهر ملغاة لم يُعَد ترحيلها تمنع القفل
 import { trCloseBlock } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض وفرق بانتظار استرداد يمنعان القفل دائمًا   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
-import { fyStartOfOrg, ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
+import { fyStartOfOrg, ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, jePoster, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
 import { stMonthOk, stRange, stSuggestMonth, stFileKind, stBinaryText } from '../../App.jsx';   // v56.126
 import { stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo } from '../../App.jsx';   // v56.61 (BANK-H-04/07) المطابقة البنكية في المحرك
 import { InfoNote } from '../ui/InfoTip.jsx';
@@ -1416,7 +1416,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const [recMng, setRecMng] = useState(false);
   const runRecurring = async () => {
     // v51.8: المنطق في recurApply (App.jsx) — مشترك مع التشغيل التلقائي، ومعرّفات ثابتة تمنع التكرار
-    const direct = jeOwner(me); const pre = recurApply(ops, me, org, today()).recs;
+    const direct = jePoster(me); const pre = recurApply(ops, me, org, today()).recs;
     if (!pre.length) return say('لا قيود دورية مستحقة (أو أن فتراتها مقفلة)', 'no');
     let made = [];
     const ok = await commit(d => { const r = recurApply(d, me, org, today()); made = r.recs; return r.next; },
@@ -1476,7 +1476,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     { const ww = whtSettleWarn(org, { lines: (jm.lines || []).map(l => ({ code: l.code, debit: Number(l.debit) || 0 })) }); if (ww && !window.confirm(ww + '\n\nمتابعة حفظ القيد؟')) return; }   // v56.51 (2-ج) تحذير لا منع
     if (brOn(org)) { const d0 = jm.date || today(), hit = [...new Set(jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0).map(l => String(l.code)))].map(c => [c, fiRecDate(ops, c)]).filter(([, rd]) => rd && d0 <= rd);   // v56.149 (BK-02) قرار المالك: تنبيه
       if (hit.length && !window.confirm('تاريخ القيد ' + d0 + ' داخل تسوية بنكية سابقة: ' + hit.map(([c, rd]) => c + ' حتى ' + rd).join('، ') + '.\nسيُقبل القيد وتُعلَّم التسوية «تحتاج إعادة».\n\nمتابعة؟')) return; }
-    const direct = jeOwner(me);   // v47.1: قيد المالك يُرحَّل مباشرة، وغيره ينتظر اعتماد المحاسب أو المالك
+    const direct = jePoster(me);   // v47.1: قيد المالك يُرحَّل مباشرة، وغيره ينتظر اعتماد المحاسب أو المالك
     const rec = {
       id: uid('jm'), date: jm.date || today(), title: (JM.on ? memoFix(jm.title, 300) : jm.title.trim()) || (jm.opening ? 'قيد افتتاحي' : 'قيد يدوي'),   // v56.98 (§4.4): بيان القيد بالتنظيف والإخفاء والمفتاح مشغّل
       opening: !!jm.opening, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
@@ -1612,7 +1612,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     }
     if (periodLocked(org, d0)) return say(LOCK_MSG(d0), 'no');
     if (!jeCtl && !window.confirm('إنشاء قيد عكسي للقيد «' + (j.title || '') + '» بتاريخ اليوم؟')) return;
-    const direct = jeOwner(me);
+    const direct = jePoster(me);
     const rec = { id: uid('jm'), date: d0, title: 'عكس: ' + (j.title || 'قيد يدوي') + (why ? ' — ' + why.slice(0, 200) : ''), reverses: j.id, ...(why ? { revReason: why.slice(0, 300) } : {}), opening: false, by: me?.name || '', byId: me?.id || '', createdAt: nowISO(),
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me?.name || '', approvedAt: nowISO() } : {}),
       ...revDims(j), lines: revLines(j.lines, j) };

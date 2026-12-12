@@ -2,7 +2,7 @@
    وT7 مراجعة أوامر الصرف الماضية المكررة مع شاشاتها (قراءة + قيد تصحيح بانتظار الاعتماد). */
 import React, { useState, useMemo } from 'react';
 import { ShieldCheck, AlertTriangle } from 'lucide-react';
-import { jeOwner } from '../../App.jsx';
+import { jeOwner, jePoster } from '../../App.jsx';
 import { dsPreRanges, dsPreOpen, dsRouteOpen, dsDupScan, buildAccounting, fpLockedTo, jeAutoSt, money, nowISO, today, uid, periodLocked, LOCK_MSG } from '../../App.jsx';
 
 export function DsPreCard({ org, commitOrg, say, isAdm }) {
@@ -54,7 +54,7 @@ export function DsDupCard({ org, ops, me, commit, say, canPost }) {
     if (!canPost) return say('ينشئ قيد التصحيح المحاسب أو الإدارة المالية', 'no');
     if (!cr) return say('اختر الطرف الدائن: 5901 (تصحيح في الفترة الجارية) أو 3201 (الأرباح المبقاة إن كان جوهريًا لسنة سابقة) — قرار المختص', 'no');
     const dt = today(); if (periodLocked(org, dt)) return say(LOCK_MSG(dt), 'no');
-    if (!window.confirm((r.matches.length ? '' : 'لا مطابقة آلية لهذا الأمر — تأكد يدويًا من تكراره.\n') + (jeOwner(me) ? 'إنشاء قيد التصحيح وترحيله باعتمادك' : 'إنشاء قيد تصحيح «بانتظار الاعتماد»') + ': مدين ' + dr + ' / دائن ' + cr + ' بمبلغ ' + money(r.x.amount) + '؟' + (jeOwner(me) ? '' : '\nلا أثر له قبل أن يعتمده غير منشئه (المالك).') + (cr === '3201' ? '\nدائن 3201 لا يعيد عرض أرقام المقارنة — يوثّقه المختص.' : ''))) return;
+    if (!window.confirm((r.matches.length ? '' : 'لا مطابقة آلية لهذا الأمر — تأكد يدويًا من تكراره.\n') + (jePoster(me) ? 'إنشاء قيد التصحيح وترحيله باعتمادك' : 'إنشاء قيد تصحيح «بانتظار الاعتماد»') + ': مدين ' + dr + ' / دائن ' + cr + ' بمبلغ ' + money(r.x.amount) + '؟' + (jeOwner(me) ? '' : '\nلا أثر له قبل أن يعتمده غير منشئه (المالك).') + (cr === '3201' ? '\nدائن 3201 لا يعيد عرض أرقام المقارنة — يوثّقه المختص.' : ''))) return;
     const rec = { id: uid('jm'), date: dt, title: 'تصحيح تكرار أمر صرف «' + r.x.category + '» ' + (r.x.reference || r.x.id) + ' بتاريخ ' + r.date + ' (سُجّل أيضًا في شاشته)', opening: false,
       by: me.name, createdAt: nowISO(), ...jeAutoSt(me), src: 'ds-dup', dsDup: r.x.id, lines: [{ code: dr, debit: r.x.amount, credit: 0 }, { code: cr, debit: 0, credit: r.x.amount }] };
     let dup = false;

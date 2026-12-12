@@ -2,7 +2,7 @@
    الجهة التي هي عميل ومورد معًا: مقاصّة بين ذممها. ترقيم RV/PV/OV، طباعة A4 بالتفقيط، وتصدير Excel. */
 import React, { useEffect, useMemo, useState } from 'react';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
-import { cvLive, cvNeedsAppr, cvApprOpenFrom, cvApprove, jeOwner, canApproveJe } from '../../App.jsx';   // v56.32 اعتماد سندات الصرف (T9)   // v56.28 E4: قسم سند الصرف على حساب مصروف (توصية المجلس)
+import { cvLive, cvNeedsAppr, cvApprOpenFrom, cvApprove, jeOwner, jePoster, canApproveJe } from '../../App.jsx';   // v56.32 اعتماد سندات الصرف (T9)   // v56.28 E4: قسم سند الصرف على حساب مصروف (توصية المجلس)
 import { cvLegacyBlock, payRunStale, offsetStale } from '../../App.jsx';   // v56.113: payRunStale = إعادة فحص متبقي فواتير المورد على أحدث نسخة   // v56.67 (قرار المجلس ب) منع السداد الجديد لفاتورة متأثرة بخلل السداد القديم
 import { whtNonRes, whtOkTypes, whtApply, whtAmtOf } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { rcmSupOf, rcmApply, rcmRate, whtSettleWarn } from '../../App.jsx';   // v56.51 الاحتساب العكسي وتحذير التسوية
@@ -100,7 +100,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
     if (whtSup) { const w = whtApply(org, (whtT && whtT.treaty) ? { ...v, whtTreaty: { ref: f.trRef || '', cert: f.trCert || '', exp: f.trExp || '' } } : v, whtSel); if (w.err) return say(w.err, 'no'); v = w.v; }   // v56.47 (E7) · v56.51 (2-ب) مستند الاتفاقية
     if (rcmSup) { const rk = rcmApply(org, v, { goods: rcmGoods, on: rcmUse, nr: !!f.rcmNr, owed: rcmOwed }); if (rk.err) return say(rk.err, 'no'); v = rk.doc; }   // v56.51 (1)
     if (f.kind === 'ov') { const ww = whtSettleWarn(org, v); if (ww && !window.confirm(ww + '\n\nمتابعة المقاصّة؟')) return; }   // v56.51 (2-ج) تحذير لا منع
-    if (cvNeedsAppr(org, v)) v = jeOwner(me) ? { ...v, status: 'posted', approvedBy: me.name, approvedAt: nowISO(), selfPosted: true } : { ...v, status: 'pending', byId: me.id || '' };   // v56.32 T9
+    if (cvNeedsAppr(org, v)) v = jePoster(me) ? { ...v, status: 'posted', approvedBy: me.name, approvedAt: nowISO(), selfPosted: true } : { ...v, status: 'pending', byId: me.id || '' };   // v56.32 T9
     { const lb = cvLegacyBlock(ops, v); if (lb) return say(lb, 'no'); }   // v56.67 (ب)
     let no = '', lbErr = '';
     const ok = await commit(d => { const lb = cvLegacyBlock(d, v); if (lb) { lbErr = lb; return d; }
