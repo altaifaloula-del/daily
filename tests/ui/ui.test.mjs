@@ -4247,33 +4247,46 @@ test('v56.211 BU-05 تنبيه الموازنة في فاتورة الخدمات
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.213 واجهة مُتوازن الجديدة: مُطفأة افتراضيًا، ومع المفتاح خط Readex Pro ولوحة التطبيقات والقائمة الكحلية واللمعة', { timeout: 120000 }, async () => {
+test('v56.213 واجهة مُتوازن الجديدة: مُطفأة افتراضيًا، ومع المفتاح خط Readex Pro ولوحة التطبيقات والقائمة الكحلية واللمعة (فاتح/داكن/إنجليزي)', { timeout: 180000 }, async () => {
   fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
   { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 900 } }, 'comp/Launcher');
     assert.equal(await p.evaluate(() => document.documentElement.getAttribute('data-ui')), null, 'مُطفأة افتراضيًا');
     assert.doesNotMatch(await p.evaluate(() => getComputedStyle(document.querySelector('.rms')).fontFamily), /Readex/);
     assert.deepEqual(errs, []); await ctx.close(); }
-  for (const [nm, opt] of [['desktop', { viewport: { width: 1300, height: 1000 } }], ['mobile', devices['iPhone 13']]]) {
+  // عيّنة القائمة الجانبية بالبنية الحقيقية نفسها (nav-i بأيقونة ونص وعدّاد، وصندوق المستخدم mono-b بزر خروج) — الغلاف الكامل لا يُرسم في شاشة الاختبار
+  const sideSample = () => { const ico = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V10M19 21V10M2 10l10-6 10 6"/></svg>';
+    const a = document.createElement('aside'); a.className = 'side'; a.id = 'ui3-side'; a.style.cssText = 'position:fixed;top:0;inset-inline-start:0;height:520px;width:260px;transform:none;visibility:visible;z-index:50'; a.style.setProperty('display', 'flex', 'important');
+    a.innerHTML = '<div class="nav-lbl">الرئيسية</div><button class="nav-i on">' + ico + '<span class="rp-txt">المالية والمحاسبة</span><span class="cnt num">3</span></button><button class="nav-i">' + ico + '<span class="rp-txt">الفروع ونقاط البيع</span><span class="cnt num">2</span></button><button class="nav-i">' + ico + '<span class="rp-txt">المشتريات والموردون</span></button><button class="nav-i">' + ico + '<span class="rp-txt">الموارد البشرية</span></button>'
+      + '<div style="margin-top:auto;padding-top:16px"><div class="mono-b" id="ui3-me" style="padding:9px 11px"><div style="min-width:0"><div style="font-size:12px;font-weight:600">مجاهد</div><div style="font-size:10px;color:var(--faint)">مسؤول النظام</div></div><button class="btn sm gh" title="خروج">' + ico + '</button></div></div>';
+    document.querySelector('.rms').appendChild(a); };
+  const lum = (c) => { const v = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  for (const [nm, opt, hash, lang] of [['desktop', { viewport: { width: 1300, height: 1000 } }, '', ''], ['mobile', devices['iPhone 13'], '', ''],
+    ['dark', { viewport: { width: 1300, height: 1000 } }, '&dark', ''], ['en', { viewport: { width: 1300, height: 1000 } }, '', 'en']]) {
     const ctx = await browser.newContext({ ...opt, deviceScaleFactor: 2 });
-    await ctx.addInitScript(() => { try { localStorage.setItem('mq:ui3', 'on'); localStorage.setItem('mq:brand', 'v2'); } catch { } });
+    await ctx.addInitScript((lang) => { try { localStorage.setItem('mq:ui3', 'on'); localStorage.setItem('mq:brand', 'v2'); if (lang) localStorage.setItem('rms8:lang', lang); } catch { } }, lang);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.goto(base + 'comp/Launcher'); await p.waitForTimeout(500); await settle(p);
+    await p.goto(base + 'comp/Launcher' + hash); await p.waitForTimeout(600); await settle(p);
     assert.equal(await p.evaluate(() => document.documentElement.getAttribute('data-ui')), 'v3');
     assert.match(await p.evaluate(() => getComputedStyle(document.querySelector('.rms')).fontFamily), /^"?Readex Pro/);
     const tile = p.locator('.lh-tile').first(); await tile.waitFor();
     assert.equal(await tile.evaluate(el => getComputedStyle(el).borderTopLeftRadius), '18px');
-    if (nm === 'desktop') {
+    if (nm !== 'mobile') {
       await tile.hover(); await p.waitForTimeout(120);
       assert.equal(await tile.evaluate(el => getComputedStyle(el, '::before').animationName), 'ui3Glint', 'اللمعة عند المرور');
-      // القائمة الجانبية: عيّنة بأصناف الغلاف نفسها (.side/.nav-i) — يتحقق من الأنماط لا من الغلاف الكامل
-      await p.evaluate(() => { const a = document.createElement('aside'); a.className = 'side'; a.id = 'ui3-side'; a.style.cssText = 'position:fixed;top:0;inset-inline-start:0;height:420px;width:260px;transform:none;visibility:visible;z-index:50'; a.style.setProperty('display', 'flex', 'important');
-        a.innerHTML = '<div class="nav-lbl">الرئيسية</div><button class="nav-i on">المالية والمحاسبة</button><button class="nav-i">الفروع ونقاط البيع</button><button class="nav-i">المشتريات والموردون</button><button class="nav-i">الموارد البشرية</button>';
-        document.querySelector('.rms').appendChild(a); });
-      assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('ui3-side')).backgroundColor), 'rgb(11, 25, 44)');
-      assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#ui3-side .nav-i.on')).backgroundColor), 'rgb(198, 156, 78)');
-      const sb = await p.evaluate(() => { const r = document.getElementById('ui3-side').getBoundingClientRect(); return { x: r.x, y: r.y, width: Math.max(260, r.width), height: r.height }; });
-      await p.screenshot({ path: 'test-results/v56213-side.png', clip: sb });
-      await p.evaluate(() => document.getElementById('ui3-side').remove());
+      await p.mouse.move(5, 995); await p.waitForTimeout(900);
+      await p.evaluate(sideSample);
+      const c = await p.evaluate(() => { const g = (s, k) => getComputedStyle(document.querySelector(s))[k];
+        return { side: g('#ui3-side', 'backgroundColor'), on: g('#ui3-side .nav-i.on', 'backgroundColor'), onIco: g('#ui3-side .nav-i.on svg', 'color'),
+          me: g('#ui3-me', 'backgroundColor'), meTxt: g('#ui3-me', 'color') }; });
+      assert.equal(c.side, 'rgb(11, 25, 44)'); assert.equal(c.on, 'rgb(198, 156, 78)');
+      assert.ok(ratio(c.onIco, c.on) >= 3, 'أيقونة العنصر النشط ≥ 3:1 — ' + ratio(c.onIco, c.on).toFixed(2));
+      assert.ok(ratio(c.meTxt, c.me) >= 4.5, 'صندوق المستخدم مقروء ≥ 4.5:1 — ' + ratio(c.meTxt, c.me).toFixed(2));
+      await p.locator('#ui3-side .nav-i.on').focus(); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Tab');
+      assert.notEqual(await p.evaluate(() => getComputedStyle(document.querySelector('#ui3-side .nav-i.on')).boxShadow), 'none', 'حلقة التركيز على العنصر النشط');
+      const sb = await p.evaluate(() => { const r = document.getElementById('ui3-side').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+      await p.screenshot({ path: 'test-results/v56213-side-' + nm + '.png', clip: sb });
+      await p.evaluate(() => document.getElementById('ui3-side').remove()); await p.locator('body').evaluate(() => document.activeElement && document.activeElement.blur());
     }
     await p.screenshot({ path: 'test-results/v56213-launcher-' + nm + '.png' });
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تجاوز أفقي');

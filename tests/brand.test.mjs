@@ -63,13 +63,13 @@ test('applyBrandV2Head: لا يفعل شيئًا إن كانت مُطفأة، و
 
 test('App.jsx: الربط خلف BRAND_V2 فقط، والهوية الحالية سليمة، وmanifest/index.html الحاليان لم يتغيرا', () => {
   const app = fs.readFileSync('App.jsx', 'utf8');
-  assert.match(app, /const BRAND_V2 = UI_V3 \|\| brandV2On\(\)/);   // v56.213: الواجهة الجديدة (mq:ui3) تفعّل الهوية معها assert.match(app, /if \(BRAND_V2\) return <BrandSymbolV2/); assert.match(app, /if \(BRAND_V2\) \{/);
+  assert.match(app, /const BRAND_V2 = UI_V3 \|\| brandV2On\(\)/); assert.match(app, /if \(BRAND_V2\) return <BrandSymbolV2/); assert.match(app, /if \(BRAND_V2\) \{/);   // v56.213: الواجهة الجديدة (mq:ui3) تفعّل الهوية معها
   assert.match(app, /'مُكتسَب — Muktasab'/); assert.match(app, /'منصة الأعمال الذكية'/);
   assert.match(fs.readFileSync('index.html', 'utf8'), /<title>مُكتسَب — Muktasab/); assert.match(fs.readFileSync('public/manifest.webmanifest', 'utf8'), /مُكتسَب — Muktasab/);
 });
 
 test('شاشة الدخول (الميزان المنقسم): GateCoverV2 خلف BRAND_V2، وكل CSS تحت html[data-brand="v2"]، وحركتها مرة واحدة وتتوقف مع تقليل الحركة', () => {
-  const app = fs.readFileSync('App.jsx', 'utf8'); assert.match(app, /const GateCover = \(\) => \(UI_V3 \? <GateCoverV3 \/> : BRAND_V2 \? <GateCoverV2 \/> : <GateCoverV1 \/>\)/);   // v56.213: GateCoverV3 خلف UI_V3 assert.doesNotMatch(app, /GateArt/);
+  const app = fs.readFileSync('App.jsx', 'utf8'); assert.match(app, /const GateCover = \(\) => \(UI_V3 \? <GateCoverV3 \/> : BRAND_V2 \? <GateCoverV2 \/> : <GateCoverV1 \/>\)/); assert.doesNotMatch(app, /GateArt/);   // v56.213: GateCoverV3 خلف UI_V3
   const css = fs.readFileSync('styles.js', 'utf8'); const i = css.indexOf('/* ═══ v56.203 — شاشة الدخول'); assert.ok(i > 0); const e = css.indexOf('/* ═══ /v56.203', i); assert.ok(e > i, 'علامة نهاية الكتلة'); const blk = css.slice(i, e).replace(/\/\*[\s\S]*?\*\//g, '');
   for (const m of blk.matchAll(/(?:^|[}{])\s*([^{}@;]+)\{/g)) for (const one of m[1].split(',')) { const q = one.trim(); if (!q || /^(from|to)$/.test(q)) continue; assert.match(q, /^html\[data-brand="v2"\]/, 'خارج النطاق: ' + q); }
   assert.match(blk, /@media \(prefers-reduced-motion:no-preference\)\{html\[data-brand="v2"\] \.mq2-in\{animation:mq2In/); assert.doesNotMatch(blk, /infinite/); assert.match(blk, /@media print\{[^}]*mq2-cover\{display:none\}/);

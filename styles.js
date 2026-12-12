@@ -2322,15 +2322,17 @@ html[data-ui="v3"] .rms,html[data-ui="v3"] .rms h1,html[data-ui="v3"] .rms h2,ht
 html[data-ui="v3"] .rms{font-variant-numeric:tabular-nums}
 /* الألوان: فاتح على الثلجي، وداكن على الكحلي */
 html[data-ui="v3"] .rms.mode-light{--ink:#F4F6F8;--ink2:#FFFFFF;--ink3:#EEF2F5;--line:#E3E8EE;--line-g:#D5DCE4;--txt:#0B192C;--dim:#4A5868;--faint:#66727F;--num:#0B192C;
-  --brass:#C69C4E;--brass-d:#8A6420;--brass-l:#DDBB7A;--brass-t:#7A5718;--acc:#166977;--acc-soft:rgba(24,162,176,.10);--frame:#18A2B0;--frame-o:rgba(24,162,176,.2);--ring:0 0 0 3px rgba(24,162,176,.32);--sh-brass:0 8px 20px -8px rgba(11,25,44,.35);
+  --brass:#C69C4E;--brass-d:#8A6420;--brass-l:#DDBB7A;--brass-t:#7A5718;--acc:#166977;--acc-soft:rgba(24,162,176,.10);--frame:#18A2B0;--frame-o:rgba(24,162,176,.2);--ring:0 0 0 2px #FFFFFF,0 0 0 4px #166977;--sh-brass:0 8px 20px -8px rgba(11,25,44,.35);
   --sh-1:0 1px 2px rgba(11,25,44,.05);--sh-2:0 4px 14px rgba(11,25,44,.08);--sh-3:0 10px 28px rgba(11,25,44,.11);--sh-4:0 18px 44px rgba(11,25,44,.16)}
 html[data-ui="v3"] .rms.mode-dark{--ink:#0B192C;--ink2:#102338;--ink3:#16304A;--line:#24405C;--line-g:#2E4D6B;--txt:#F4F6F8;--dim:#B9C6D3;--faint:#8797A8;--num:#FFFFFF;
-  --brass:#C69C4E;--brass-d:#A47F37;--brass-l:#DDBB7A;--brass-t:#E2C58E;--acc:#18A2B0;--acc-soft:rgba(24,162,176,.14);--frame:#18A2B0;--frame-o:rgba(24,162,176,.25);--ring:0 0 0 3px rgba(24,162,176,.4)}
+  --brass:#C69C4E;--brass-d:#A47F37;--brass-l:#DDBB7A;--brass-t:#E2C58E;--acc:#18A2B0;--acc-soft:rgba(24,162,176,.14);--frame:#18A2B0;--frame-o:rgba(24,162,176,.25);--ring:0 0 0 2px #0B192C,0 0 0 4px #C69C4E}
 /* القائمة الجانبية الكحلية: متغيرات محلية فتبقى كل عناصرها مقروءة */
-html[data-ui="v3"] .rms .side{--ink2:#0B192C;--ink3:#16304A;--line:#1F3A55;--line-g:#24405C;--txt:#F4F6F8;--dim:#C3CEDA;--faint:#8797A8;background:var(--ui3-navy);color:var(--txt);border-inline-start:0}
+html[data-ui="v3"] .rms .side{--ink:#16304A;--num:#FFFFFF;--ink2:#0B192C;--ink3:#16304A;--line:#1F3A55;--line-g:#24405C;--txt:#F4F6F8;--dim:#C3CEDA;--faint:#8797A8;background:var(--ui3-navy);color:var(--txt);border-inline-start:0}
 html[data-ui="v3"] .rms .side .nav-i{color:var(--dim);border-radius:12px;min-height:44px;font-size:14px}
 html[data-ui="v3"] .rms .side .nav-i:hover{background:rgba(244,246,248,.08);color:#fff}
 html[data-ui="v3"] .rms .side .nav-i.on{background:var(--ui3-gold);color:var(--ui3-navy);box-shadow:none;font-weight:700}
+html[data-ui="v3"] .rms .side .nav-i.on svg,html[data-ui="v3"] .rms .side .nav-i.on .ic{color:var(--ui3-navy)}
+html[data-ui="v3"] .rms .side .nav-i:focus-visible,html[data-ui="v3"] .rms .side .nav-i.on:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ui3-navy),0 0 0 4px var(--ui3-gold)}
 html[data-ui="v3"] .rms .side .nav-i.on .cnt{background:var(--ui3-navy);color:#E2C58E}
 html[data-ui="v3"] .rms .side .nav-lbl{color:var(--faint);letter-spacing:.04em;font-size:11.5px}
 html[data-ui="v3"] .rms .side .brand-t{color:#fff}
@@ -2355,11 +2357,11 @@ html[data-ui="v3"] .rms .lh-kpi:hover{border-color:var(--ui3-teal);transform:tra
 html[data-ui="v3"] .rms .lh-kpi b{font-weight:700}
 html[data-ui="v3"] .rms .lh-tasks{background:var(--ui3-gold);color:var(--ui3-navy);border-radius:22px}
 /* اللمعة: شريط ضوء يعبر العنصر عند المرور (عنصر وهمي داخل حدوده فلا يقص الشارات) */
-html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri,.lh-tasks,.side .nav-i,.card.ui3-g){position:relative}
-html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri,.lh-tasks,.side .nav-i)::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri:not([data-mtl-sw]),.lh-tasks,.side .nav-i,.card.ui3-g){position:relative}
+html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri:not([data-mtl-sw]),.lh-tasks,.side .nav-i)::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.55) 50%,transparent 60%) no-repeat;background-size:260% 100%;background-position:160% 0;opacity:0}
 html[data-ui="v3"] .rms .side .nav-i::before,html[data-ui="v3"] .rms.mode-dark :is(.lh-tile,.lh-kpi)::before{background-image:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.18) 50%,transparent 60%)}
-html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri,.lh-tasks,.side .nav-i):hover::before{animation:ui3Glint .85s ease-out}
+html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri:not([data-mtl-sw]),.lh-tasks,.side .nav-i):hover::before{animation:ui3Glint .85s ease-out}
 @keyframes ui3Glint{0%{opacity:1;background-position:160% 0}100%{opacity:1;background-position:-60% 0}}
 /* غلاف بوابة الدخول: كحلي بشبكة دقيقة ومدار */
 html[data-ui="v3"] .gate.has-cover .gate-cover.ui3-cover{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;position:relative;overflow:hidden;border:0;box-shadow:none !important;background:var(--ui3-navy);color:var(--ui3-paper);padding:48px 32px;clip-path:none}
@@ -2395,7 +2397,8 @@ html[data-ui="v3"] .gate.has-cover .gate-c :is(.mq-input,.inp){border-radius:14p
 }
 @media (prefers-reduced-motion:reduce){
   html[data-ui="v3"] :is(.ui3-ring,.ui3-sym,.ui3-sat){animation:none !important}
-  html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri,.lh-tasks,.side .nav-i):hover::before{animation:none}
+  html[data-ui="v3"] .ui3-chip{transition:none}html[data-ui="v3"] .ui3-sat:hover .ui3-chip{transform:none}
+  html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri:not([data-mtl-sw]),.lh-tasks,.side .nav-i):hover::before{animation:none}
   html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri,.lh-tile .lh-box){transition:none !important;transform:none !important}
 }
 @media print{html[data-ui="v3"] .ui3-cover{display:none}html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri,.side .nav-i)::before{display:none}}

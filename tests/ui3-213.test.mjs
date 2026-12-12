@@ -32,7 +32,8 @@ test('كل قواعد الواجهة الجديدة محصورة تحت html[dat
   assert.ok(a > 0 && b > a);
   const blk = CSS.slice(CSS.indexOf('*/', a) + 2, b).replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = blk.replace(/@keyframes\s+\w+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '').replace(/@font-face\{[^}]*\}/g, '').replace(/@media[^{]*\{/g, '').split('}').map(r => r.split('{')[0].trim()).filter(Boolean);
-  const loose = rules.flatMap(sel => sel.split(/,(?![^(]*\))/).map(s => s.trim())).filter(s => s && !s.startsWith('html[data-ui="v3"]'));
+  const top = (sel) => { const out = []; let d = 0, cur = ''; for (const ch of sel) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && d === 0) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out; };   // فصل بالفواصل العليا فقط (:is/:not متداخلة)
+  const loose = rules.flatMap(sel => top(sel).map(s => s.trim())).filter(s => s && !s.startsWith('html[data-ui="v3"]'));
   assert.deepEqual(loose, []);
   assert.match(blk, /prefers-reduced-motion:reduce/);
 });
