@@ -2632,7 +2632,7 @@ const rptLbl = (spec, c) => spec.lang === 'en' && c.en ? c.en : c.label;
    ============================================================ */
 const TB_HEX = /^#[0-9A-Fa-f]{6}$/;
 const TB_NEUTRAL = Object.freeze({ primary: '#1F2A37', accent: '#8A6D3B', heading: '#111827', text: '#1F2937' });
-const TB_TPL_INV = ['classic', 'modern', 'compact'], TB_TPL_RPT = ['standard', 'minimal', 'boxed'], TB_PAPER = ['A4', 'A3', 'Letter'];
+const TB_TPL_INV = ['classic', 'modern', 'compact', 'pro'], TB_TPL_RPT = ['standard', 'minimal', 'boxed'], TB_PAPER = ['A4', 'A3', 'Letter'];
 const TB_IMG_MAX = 400000;
 const tbImg = (v) => typeof v === 'string' && v.length <= TB_IMG_MAX && /^(https:\/\/[^\s"'<>()]+|data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+)$/.test(v) ? v : '';
 const tbStr = (v, n) => typeof v === 'string' ? v.replace(/[<>]/g, '').trim().slice(0, n) : '';
@@ -5451,7 +5451,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.201';
+const APP_VER = 'v56.202';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10613,7 +10613,7 @@ function DocPeekHost({ org, ops }) {
   const R = peekResolve(org, ops, A, sp); const d = R.doc;
   const SI = ops.salesInvoices || [];
   const prn = () => { if (R.kind === 'si') printSalesInvoice(org, d, d.refId ? SI.find(x => x.id === d.refId) : null);
-    else if (R.kind === 'cv') printA4(org, (CV_KIND[d.kind] || {}).ar + ' — ' + d.no, '', cashVoucherHtml(org, d)); };
+    else if (R.kind === 'cv') printA4(org, (CV_KIND[d.kind] || {}).ar + ' — ' + d.no, '', cashVoucherHtml(org, d), { invTpl: tenantBrand(org, { branchId: d.branchId }).invoiceTpl, branchId: d.branchId }); };
   const ttl = R.kind === 'si' ? (d.kind === 'credit' ? 'إشعار دائن ' : d.kind === 'debit' ? 'إشعار مدين ' : 'فاتورة مبيعات ') + d.no
     : R.kind === 'inv' ? (d.debitNote ? 'إشعار مدين للمورد ' : d.creditNote ? 'إشعار دائن/مرتجع مورد ' : d.supDebit ? 'إشعار مدين من المورد ' : 'فاتورة مورد ') + (d.invoiceNo || '')
     : R.kind === 'cv' ? ((CV_KIND[d.kind] || {}).ar || 'سند') + ' ' + d.no
@@ -10708,7 +10708,33 @@ function salesInvoiceParts(org, x, orig) {
       </tbody>
     </table>
     <div class="box" style="font-size:9.5px;color:#888">التسلسل في السجل: ${_xe(x.icv ?? '')} · البصمة الرقمية: <span style="direction:ltr;unicode-bidi:embed">${x.hash ? _xe(String(x.hash).slice(0, 32)) + '…' : ''}</span></div>`;
+  if (tenantBrand(org, { branchId: x.branchId }).invoiceTpl === 'pro') return { title: title + ' ' + x.no, sub: 'البائع: ' + seller + (svat ? ' · الرقم الضريبي: ' + svat : ''),
+    body: proInvoiceBody({ x, orig, title, std, cr, dr, seller, svat, scr, sAddr, ts, b }) };   // v56.202 قالب «ثنائي اللغة»
   return { title: title + ' ' + x.no, sub: 'البائع: ' + seller + (svat ? ' · الرقم الضريبي: ' + svat : ''), body };
+}
+/* v56.202 — قوالب المستندات المرحلة الأولى (قرار المالك 2026-12-12): قالب «ثنائي اللغة» (invoiceTpl = 'pro') للفاتورة الضريبية والإشعارات.
+   الألوان من هوية المنشأة (--tb-p الرئيسي و--tb-a المميّز) أو المحايد المعتمد؛ بلا ألوان مُكتسَب ولا شعاره. التخطيط من تصميم الإحدى عشرة قالبًا. */
+const PRO_EN = { 'فاتورة ضريبية': 'Tax Invoice', 'فاتورة ضريبية مبسّطة': 'Simplified Tax Invoice', 'إشعار دائن ضريبي': 'Tax Credit Note', 'إشعار دائن ضريبي مبسّط': 'Simplified Tax Credit Note', 'إشعار مدين ضريبي': 'Tax Debit Note', 'إشعار مدين ضريبي مبسّط': 'Simplified Tax Debit Note' };
+function proInvoiceBody(P) {
+  const { x, orig, title, std, cr, dr, seller, svat, scr, sAddr, ts, b } = P;
+  const svg = svat ? qrSvg(zatcaTLV(seller, svat, ts, x.total, x.vat), { ecl: 1, px: 130 }) : '';
+  const meta = [['رقم المستند', 'Doc No.', x.no], ['التاريخ', 'Date', x.date || ''], ['الوقت', 'Time', x.time || '—'], (cr || dr) && orig ? ['عن الفاتورة', 'Ref. Invoice', orig.no] : ['الاستحقاق', 'Due', x.terms === 'credit' && x.dueDate ? x.dueDate : (x.terms === 'credit' ? 'آجل' : 'نقدًا')]];
+  const kv = (ar, en, v) => v ? `<div class="pro-kv"><span>${ar}</span><b class="n">${_xe(v)}</b><span class="pro-en">${en}</span></div>` : '';
+  const rows = (x.lines || []).map((l, i) => `<tr><td class="n">${i + 1}</td><td>${_xe(l.desc || '')}</td><td class="n">${_xe(l.qty ?? '')}</td><td class="n">${money(l.price)}</td><td class="n">${money(l.net)}</td><td class="n">${_xe(l.vatRate ?? '')}%</td><td class="n">${money(l.vat)}</td><td class="n">${money((Number(l.net) || 0) + (Number(l.vat) || 0))}</td></tr>`).join('');
+  return `<div class="pro-bar" data-pro-bar><div><b>${_xe(title)}</b><span class="pro-en">${_xe(PRO_EN[title] || '')}</span></div>${x.terms === 'credit' && !cr && !dr ? '<span class="pro-pill">آجلة · Credit</span>' : ''}</div>
+  <div class="pro-meta">${meta.map(m => `<div><span>${_xe(m[0])} · <i class="pro-en">${_xe(m[1])}</i></span><b class="n">${_xe(m[2])}</b></div>`).join('')}</div>
+  <div class="pro-two">
+    <div class="pro-card"><div class="pro-ch"><b>البائع</b><span class="pro-en">Seller</span></div><div class="pro-cb"><div class="pro-nm">${_xe(seller)}</div>${kv('الرقم الضريبي', 'VAT No.', svat)}${kv('السجل التجاري', 'CR No.', scr)}${sAddr ? `<div class="pro-ad">${_xe(sAddr)}</div>` : ''}</div></div>
+    <div class="pro-card"><div class="pro-ch"><b>${std ? 'المشتري' : 'العميل'}</b><span class="pro-en">${std ? 'Buyer' : 'Customer'}</span></div><div class="pro-cb"><div class="pro-nm">${_xe(b.name || '—')}</div>${kv('الرقم الضريبي', 'VAT No.', b.vat)}${kv('السجل التجاري', 'CR No.', b.crNo)}${b.address ? `<div class="pro-ad">${_xe(b.address)}</div>` : ''}</div></div>
+    <div class="pro-qr">${svg}<div>${svg ? 'امسح للتحقق · Scan to verify' : ''}</div></div>
+  </div>
+  ${(cr || dr) && x.reason ? `<div class="box">سبب ${cr ? 'الإشعار الدائن' : 'الإشعار المدين'} · <i class="pro-en">Reason</i>: ${_xe(x.reason)}</div>` : ''}
+  <table class="pro-t"><thead><tr><th>#</th><th>البيان<div class="pro-en">Description</div></th><th class="n">الكمية<div class="pro-en">Qty</div></th><th class="n">سعر الوحدة<div class="pro-en">Unit Price</div></th><th class="n">قبل الضريبة<div class="pro-en">Taxable</div></th><th class="n">النسبة<div class="pro-en">Rate</div></th><th class="n">الضريبة<div class="pro-en">VAT</div></th><th class="n">الإجمالي<div class="pro-en">Total</div></th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="pro-sum"><div class="pro-words"><span style="color:var(--tb-h);font-weight:700">المبلغ كتابةً</span> <i class="pro-en">Amount in words</i><div style="margin-top:3px">${_xe(tafqeet(x.total))}</div></div><div class="pro-tots">
+    <div><span>الإجمالي قبل الضريبة · <i class="pro-en">Total excl. VAT</i></span><b class="n">${money(x.net)}</b></div>
+    <div><span>ضريبة القيمة المضافة · <i class="pro-en">VAT</i></span><b class="n">${money(x.vat)}</b></div>
+    <div class="pro-grand"><span>${cr || dr ? 'إجمالي الإشعار' : 'الإجمالي شامل الضريبة'} · <i class="pro-en">${cr || dr ? 'Note Total' : 'Total incl. VAT'}</i></span><b class="n">${money(x.total)} ر.س</b></div></div></div>
+  <div class="pro-foot">التسلسل في السجل: ${_xe(x.icv ?? '')} · البصمة الرقمية: <span style="direction:ltr;unicode-bidi:embed">${x.hash ? _xe(String(x.hash).slice(0, 32)) + '…' : ''}</span></div>`;
 }
 /** v56.0: HTML الفاتورة كاملًا بقالب المنشأة (classic/modern/compact) ولون فرعها — دالة نقية للطباعة والاختبار */
 function salesInvoiceHtml(org, x, orig) {
@@ -14040,6 +14066,18 @@ function rptShell(org, title, sub, bodyHtml, opt = {}) {
   .inv-modern .h{background:var(--tb-p);border:0;border-radius:10px;padding:14px 16px}.inv-modern .h .co,.inv-modern .h .co2,.inv-modern .h h1,.inv-modern .h .s,.inv-modern .h .sub{color:#fff}.inv-modern .h .lg{background:#fff;border-radius:8px;padding:3px}
   .inv-modern th{background:var(--tb-p);color:#fff;border-color:var(--tb-p)}.inv-modern .tot td{background:var(--tb-p);color:#fff;border-top:0}.inv-modern .box{border-radius:10px;border-inline-start:4px solid var(--tb-a)}
   .inv-compact{font-size:10.5px}.inv-compact th,.inv-compact td{padding:3px 6px}.inv-compact .h{padding-bottom:5px;margin-bottom:8px}.inv-compact .lg{height:30px}.inv-compact .co{font-size:14px}.inv-compact h1{font-size:13px}.inv-compact .box{padding:6px 8px;margin-bottom:6px}
+  /* v56.202 — قالب «ثنائي اللغة» (pro): ألوان المنشأة فقط */
+  .inv-pro .h h1,.inv-pro .h .sub:not([data-issued]){display:none}.inv-pro .h{border-bottom:3px solid var(--tb-p);box-shadow:0 2px 0 var(--tb-a)}
+  .pro-en{font-family:'MizanNum',Manrope,sans-serif;font-style:normal;font-size:.82em;color:#6B7280;margin:0 6px;direction:ltr;unicode-bidi:isolate}.pro-t th:not(.n) .pro-en{text-align:right}.pro-t th.n{text-align:left}.pro-bar{display:flex;justify-content:space-between;align-items:center;background:var(--tb-p);color:#fff;border-radius:10px;padding:10px 16px;margin-bottom:10px}
+  .pro-bar b{font-size:18px}.pro-bar .pro-en{color:color-mix(in srgb,var(--tb-a) 70%,#fff);font-size:13px}.pro-pill{border:1px solid var(--tb-a);border-radius:20px;padding:2px 10px;font-size:10.5px}
+  .pro-meta{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--tb-line);border-radius:10px;overflow:hidden;margin-bottom:10px}.pro-meta>div{padding:8px 10px;border-inline-start:1px solid var(--tb-line);display:flex;flex-direction:column;gap:2px}.pro-meta>div:first-child{border-inline-start:0}.pro-meta span{font-size:9.5px;color:#4A5565}.pro-meta b{font-size:12.5px}
+  .pro-two{display:flex;gap:10px;margin-bottom:10px;align-items:stretch}.pro-card{flex:1;border:1px solid var(--tb-line);border-radius:10px;overflow:hidden}.pro-ch{display:flex;justify-content:space-between;background:var(--tb-soft);padding:6px 12px;border-bottom:2px solid var(--tb-a);color:var(--tb-h)}
+  .pro-cb{padding:8px 12px;display:flex;flex-direction:column;gap:3px;font-size:11px}.pro-nm{font-size:13px;font-weight:700}.pro-kv{display:flex;gap:6px;align-items:baseline}.pro-kv span:first-child{color:#4A5565;min-width:72px}.pro-ad{color:#4A5565}
+  .pro-qr{width:150px;border:1px solid var(--tb-line);border-radius:10px;background:var(--tb-soft);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;font-size:9px;color:#4A5565}.pro-qr svg{background:#fff;border-radius:6px;padding:4px}
+  .pro-t th{background:var(--tb-p);color:#fff;border-color:var(--tb-p);font-size:10.5px}.pro-t th .pro-en{color:#E5E7EB;margin:0;display:block;font-size:8.5px}.pro-t tbody tr:nth-child(even) td{background:var(--tb-soft)}
+  .pro-sum{display:flex;gap:12px;align-items:flex-start;margin-top:6px}.pro-words{flex:1;font-size:11px;color:#4A5565;border:1px dashed var(--tb-line);border-radius:10px;padding:8px 12px}.pro-tots{width:330px;border:1px solid var(--tb-line);border-radius:10px;overflow:hidden}
+  .pro-cv table td:first-child{background:var(--tb-soft);color:var(--tb-h);font-weight:600;width:30%}
+  .pro-tots>div{display:flex;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--tb-line);font-size:11px}.pro-tots .pro-grand{background:var(--tb-p);color:#fff;border:0;font-size:12.5px}.pro-tots .pro-grand .pro-en{color:#E5E7EB}.pro-foot{margin-top:10px;font-size:9.5px;color:#888}
   .ft{display:none}@media screen{body{padding:26px}.ft{display:block;margin-top:14px;font-size:10px;color:#888;text-align:center}}</style></head><body class="inv-${_xe(opt.invTpl || 'classic')}" data-inv-tpl="${_xe(opt.invTpl || 'classic')}">
   <div class="h">${tbHeadHtml(B, en ? { vat: 'VAT No.', cr: 'CR' } : { vat: 'الرقم الضريبي', cr: 'السجل التجاري' })}
   <div style="text-align:${en ? 'right' : 'left'}"><h1>${_xe(title)}</h1><div class="sub">${_xe(sub || '')}</div><div class="sub" data-issued>${en ? 'Issued: ' : 'تاريخ ووقت الإصدار: '}${dtLocal(new Date())}</div></div></div>
@@ -15958,6 +15996,13 @@ function applyCashVoucher(d, v, me) {   // v56.67: السداد القديم ا�
   return next;
 }
 function cashVoucherHtml(org, v) {
+  if (tenantBrand(org, { branchId: v.branchId }).invoiceTpl === 'pro') {   // v56.202 قالب «ثنائي اللغة»: شريط العنوان ثنائي اللغة ثم جسم السند نفسه
+    const EN = { rv: 'Receipt Voucher', pv: 'Payment Voucher', ov: 'Offset Voucher', tv: 'Transfer Voucher' };
+    return `<div class="pro-bar" data-pro-bar><div><b>${_xe((CV_KIND[v.kind] || {}).ar || 'سند')}</b><span class="pro-en">${EN[v.kind] || 'Voucher'}</span></div><span class="pro-pill n">${_xe(v.no || '')}</span></div><div class="pro-cv">` + cashVoucherCore(org, v) + '</div>';
+  }
+  return cashVoucherCore(org, v);
+}
+function cashVoucherCore(org, v) {
   const p = v.party || {}; const fundN = (c) => c === '1101' ? 'الخزينة (نقدًا)' : c === '1201' ? 'البنك التجميعي' : (branchBanks(org).find(b => b.code === c) || {}).name || c;
   if (v.kind === 'tv') return `<div class="sub">رقم السند: <b>${_xe(v.no)}</b> · التاريخ: ${_xe(v.date)}${v.by ? ' · أعدّه: ' + _xe(v.by) : ''}</div>
   <table><tbody><tr><td style="width:30%">من حساب</td><td>${_xe(fundN(v.fund))}</td></tr><tr><td>إلى حساب</td><td>${_xe(fundN(v.toFund))}</td></tr>

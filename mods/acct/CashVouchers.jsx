@@ -10,7 +10,7 @@ import { Receipt, Plus, Printer, Download, Check, Scale, X, Copy } from 'lucide-
 import { loanLeft, isLoanInst } from '../../App.jsx';   // v56.186 سداد قرض الموظف نقدًا
 import { cvCopyOn, cvCopyForm } from '../../App.jsx';   // v56.117 نسخ سند مطابق (معطّل افتراضيًا)
 import { PayRun } from './PayRun.jsx';   // v56.107 ت4
-import { DocLink, CV_KIND, cvNextNo, projList, partyOpenDocs, applyCashVoucher, cashVoucherHtml, buildAccounting, buildPartners, branchBanks, Field, Modal, LOCK_MSG, makeXlsx, money, nowISO, periodLocked, printA4, today, uid } from '../../App.jsx';
+import { DocLink, CV_KIND, cvNextNo, projList, partyOpenDocs, applyCashVoucher, cashVoucherHtml, tenantBrand, buildAccounting, buildPartners, branchBanks, Field, Modal, LOCK_MSG, makeXlsx, money, nowISO, periodLocked, printA4, today, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { jeMemoOf, memoFix, memoClean, piiMask, CC_HQ } from '../../App.jsx';   // v56.98 (§11.1): بيان السند بالإخفاء ومركز التكلفة لسندي القبض والصرف — org.jeMemo (معطّل افتراضيًا)
 import { CvApp } from '../shell/CvApp.jsx';   // v56.92 «واجهة العمل v2» الدفعة 2 — لا يُرسم إلا مع shell
@@ -65,7 +65,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
   const rcmUse = rcmSup && !rcmGoods ? f.rcmOn !== false : false; const rcmBase = rcmSup ? Math.max(0, r2(r2(f.amount) - allocSum - Math.max(0, rcmOwed - allocSum))) : 0;
   const autoAlloc = () => { let left = r2(f.amount); const al = {}; docs.forEach(d => { if (left <= 0) return; const a = Math.min(left, d.rem); al[d.id] = String(r2(a)); left = r2(left - a); }); setF(x => ({ ...x, alloc: al })); };
 
-  const print = (v) => printA4(org, CV_KIND[v.kind].ar + ' — ' + v.no, '', cashVoucherHtml(org, v));
+  const print = (v) => printA4(org, CV_KIND[v.kind].ar + ' — ' + v.no, '', cashVoucherHtml(org, v), { invTpl: tenantBrand(org, { branchId: v.branchId }).invoiceTpl, branchId: v.branchId });   // v56.202
   const xc = JM.lineCc;   // v56.98 (§11.3): عمود «مركز التكلفة» والمفتاح مشغّل — ومطفأ: الأعمدة كما هي
   const xlsx = () => { const rows = [['رقم السند', 'النوع', 'التاريخ', 'الجهة', 'نوع الجهة', 'المبلغ', 'الحساب', 'طريقة الدفع', 'المرجع', 'البيان', ...(xc ? ['مركز التكلفة'] : []), 'أعدّه'], ...list.map(v => [v.no, CV_KIND[v.kind].ar, v.date, v.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : v.kind === 'ov' ? v.supName + ' / ' + v.custName : (v.party || {}).name, v.kind === 'tv' ? 'تحويل بين الحسابات' : v.kind === 'ov' ? 'مقاصّة' : PT[(v.party || {}).t] || '', v.amount, v.kind === 'tv' ? v.fund + ' ← ' + v.toFund : v.fund || '', v.pm || '', v.ref || '', v.note || '', ...(xc ? [v.kind === 'rv' || v.kind === 'pv' ? ccName(v.branchId) : ''] : []), v.by || ''])];
     try { const blob = makeXlsx([{ name: 'سندات القبض والصرف', rows }]); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'سندات_القبض_والصرف.xlsx'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 4000); } catch (e) { console.warn(e); } };
