@@ -3627,19 +3627,25 @@ function jePartnerIndex(ops, org) {
   const by = (k, a) => memo[k] || (memo[k] = (() => { const m = new Map(); (a || []).forEach(x => { if (x && x.id != null) m.set(String(x.id), x); }); return m; })());
   const sirIx = () => memo.sir || (memo.sir = (() => { const m = new Map(); (o.salesInvoices || []).forEach(x => (x && x.receipts || []).forEach(r => { if (r && r.id != null) m.set(String(r.id), x); })); return m; })());
   const nm = (x) => String(x || '');
+  // v56.217 (قرار المالك): الاسم من بطاقة جهة الاتصال الحالية (org.suppliers / org.partners)؛ وعند تعذّر الربط يُستعمل المحفوظ على المستند
+  const supIx = () => memo.sup || (memo.sup = new Map(((org && org.suppliers) || []).map(x => [String(x.id), nm(x.name)])));
+  const cuIx = () => memo.cu || (memo.cu = new Map(((org && org.partners) || []).map(x => [nm(x.key || ('cust:' + x.id)), nm(x.name)])));
+  const curSup = (id, fb) => nm(supIx().get(nm(id))) || nm(fb);
+  const curCust = (key, fb) => nm(cuIx().get(nm(key))) || nm(fb);
+  const curKey = (key, fb) => /^sup:/.test(nm(key)) ? curSup(nm(key).slice(4), fb) : curCust(key, fb);
   return (e, l) => {
     const kind = JE_PARTNER_CODES[String((l && l.code) || '')]; if (!kind || !e || !e.id) return '';
     const m = /^(inv|invp|si|sir|cv|cip|ecl):([^:]+)/.exec(String(e.id)); if (!m) return '';
-    const sup = kind === 'sup', cust = kind === 'cust';   // الاسم يُؤخذ من مستند القيد نفسه كما حُفظ عليه، ولا يُعرض طرف على حساب ذمم الطرف الآخر
+    const sup = kind === 'sup', cust = kind === 'cust';   // ولا يُعرض طرف على حساب ذمم الطرف الآخر
     switch (m[1]) {
-      case 'inv': case 'invp': { const x = by('inv', o.invoices).get(m[2]); return sup && x ? nm(x.supplierName) : ''; }
-      case 'si': { const x = by('si', o.salesInvoices).get(m[2]); return cust && x ? nm((x.buyer && x.buyer.name) || x.customerName) : ''; }
-      case 'sir': { const x = sirIx().get(m[2]); return cust && x ? nm(x.buyer && x.buyer.name) : ''; }
-      case 'cip': { const x = by('cip', o.closingInvPays).get(m[2]); if (!sup || !x) return ''; const sp = ((org && org.suppliers) || []).find(y => y.id === x.supplierId); return nm(sp && sp.name); }
-      case 'ecl': { const x = by('ecl', o.eclDocs).get(m[2]); return cust && x ? nm(x.custName) : ''; }
+      case 'inv': case 'invp': { const x = by('inv', o.invoices).get(m[2]); return sup && x ? curSup(x.supplierId, x.supplierName) : ''; }
+      case 'si': { const x = by('si', o.salesInvoices).get(m[2]); return cust && x ? curCust(x.customerKey, (x.buyer && x.buyer.name) || x.customerName) : ''; }
+      case 'sir': { const x = sirIx().get(m[2]); return cust && x ? curCust(x.customerKey, x.buyer && x.buyer.name) : ''; }
+      case 'cip': { const x = by('cip', o.closingInvPays).get(m[2]); return sup && x ? curSup(x.supplierId, '') : ''; }
+      case 'ecl': { const x = by('ecl', o.eclDocs).get(m[2]); return cust && x ? curCust(x.customerKey, x.custName) : ''; }
       default: { const v = by('cv', o.cashVouchers).get(m[2]); if (!v) return '';
-        if (v.kind === 'ov') return nm(sup ? v.supName : v.custName);   // سند المقاصّة: اسم المورد على 2101 واسم العميل على 1380
-        const pt = v.party || {}; return nm(pt.name) && ((sup && pt.t === 'sup') || (cust && pt.t === 'cust')) ? nm(pt.name) : ''; }
+        if (v.kind === 'ov') return sup ? curKey(v.supKey, v.supName) : curKey(v.custKey, v.custName);   // المقاصّة: المورد على 2101 والعميل على 1380
+        const pt = v.party || {}; return nm(pt.name) && ((sup && pt.t === 'sup') || (cust && pt.t === 'cust')) ? curKey(pt.key, pt.name) : ''; }
     }
   };
 }
@@ -5517,7 +5523,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.216';
+const APP_VER = 'v56.217';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

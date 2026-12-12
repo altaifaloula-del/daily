@@ -31,6 +31,7 @@ import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «وا
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { supBalOn, supBalOf, buildPartners, printPartnerStatement, fiLive } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (org.purchaseCfg.supBal، معطّلة افتراضيًا)
 import { SupBalCard } from './SupBalCard.jsx';
+import { PartyBalNote } from './PartyBalNote.jsx';   // v56.217 رصيد الطرف في النموذج
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 فصل المهام
 import { landedOn } from '../../App.jsx';   // v56.131 التكاليف الإضافية للمشتريات (org.landedCfg.on، معطّلة افتراضيًا)
 import { LandedModal } from './LandedCost.jsx';
@@ -1398,6 +1399,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               <select className="sel" value={newInv.supplierId} onChange={e => setInvSupplier(e.target.value)}>
                 {suppliers.map(sp => <option key={sp.id} value={sp.id}>{sp.name}</option>)}
               </select>
+              <PartyBalNote org={org} ops={ops} kind="sup" partnerKey={newInv.supplierId ? 'sup:' + newInv.supplierId : ''} />
               {aiSug(newInv, 'supplierId')}
               {(() => { const L = !newInv.poId && !newInv.copyOf && lastInvOf(newInv.supplierId); if (!L || (newInv.lines || []).some(l => l.itemId)) return null;
                 return <button type="button" className="btn sm gh" data-replast style={{ marginTop: 4, fontSize: 11 }} onClick={() => setNewInv(f => ({ ...invToForm(L), img: f.img }))}>⧉ تكرار آخر فاتورة لهذا المورد ({L.invoiceNo} · {money(L.amount)})</button>; })()}
