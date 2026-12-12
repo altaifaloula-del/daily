@@ -43,12 +43,13 @@ test('App.jsx: الربط خلف BRAND_V2 فقط، والهوية الحالية
   assert.match(fs.readFileSync('index.html', 'utf8'), /<title>مُكتسَب — Muktasab/); assert.match(fs.readFileSync('public/manifest.webmanifest', 'utf8'), /مُكتسَب — Muktasab/);
 });
 
-test('لوحة الدخول GateArt: خلف BRAND_V2 فقط، وحركتها تتوقف مع تقليل الحركة، وتختفي على الجوال والطباعة، بلا hex في CSS', () => {
-  const app = fs.readFileSync('App.jsx', 'utf8'); assert.match(app, /\{BRAND_V2 && <GateArt \/>\}/);
-  const css = fs.readFileSync('styles.js', 'utf8'); const i = css.indexOf('/* ═══ v56.203 — لوحة الدخول'); assert.ok(i > 0); const blk = css.slice(i, css.indexOf('\n`;', i));
-  assert.match(blk, /@media \(prefers-reduced-motion:no-preference\)\{[\s\S]*gaSway/); assert.match(blk, /@media \(max-width:720px\)\{\.gate-art\{display:none\}\}/); assert.match(blk, /@media print\{\.gate-art\{display:none\}\}/);
-  assert.doesNotMatch(blk, /#[0-9a-fA-F]{3,8}\b/); assert.doesNotMatch(blk, /infinite[^;}]*bounce/);
-  for (const m of blk.matchAll(/animation:[^;}]*?(\d*\.?\d+)s/g)) assert.ok(+m[1] <= 9, 'مدة: ' + m[0]);
+test('شاشة الدخول (الميزان المنقسم): GateCoverV2 خلف BRAND_V2، وكل CSS تحت html[data-brand="v2"]، وحركتها مرة واحدة وتتوقف مع تقليل الحركة', () => {
+  const app = fs.readFileSync('App.jsx', 'utf8'); assert.match(app, /const GateCover = \(\) => \(BRAND_V2 \? <GateCoverV2 \/> : <GateCoverV1 \/>\)/); assert.doesNotMatch(app, /GateArt/);
+  const css = fs.readFileSync('styles.js', 'utf8'); const i = css.indexOf('/* ═══ v56.203 — شاشة الدخول'); assert.ok(i > 0); const blk = css.slice(i, css.indexOf('\n`;', i)).replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of blk.matchAll(/(?:^|[}{])\s*([^{}@;]+)\{/g)) for (const one of m[1].split(',')) { const q = one.trim(); if (!q || /^(from|to)$/.test(q)) continue; assert.match(q, /^html\[data-brand="v2"\]/, 'خارج النطاق: ' + q); }
+  assert.match(blk, /@media \(prefers-reduced-motion:no-preference\)\{html\[data-brand="v2"\] \.mq2-in\{animation:mq2In/); assert.doesNotMatch(blk, /infinite/); assert.match(blk, /@media print\{[^}]*mq2-cover\{display:none\}/);
+  const hex = [...blk.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map(m => m[0].toUpperCase()); assert.ok(hex.length <= 12, 'hex خارج تعريف الرموز: ' + hex.length);
+  assert.match(blk, /:dir\(rtl\)/); assert.match(blk, /min-height:44px/);
 });
 
 test('الكلمتان العربية واللاتينية بعرض واحد في BrandLockup (قرار المالك)', () => {

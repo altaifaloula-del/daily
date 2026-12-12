@@ -7327,28 +7327,31 @@ function MsToast({ t, onClose }) {
 /* ================= بوابة الدخول ================= */
 // v47.1 — غلاف المنصة (قرار المالك): صورة الهوية بجانب الدخول على الحاسوب، وأعلاه على الجوال
 // v50.3: غلاف الدخول = لوحة الهوية الرسمية (الشعار الثنائي على الرمادي الناعم) بدل صورة الغلاف القديمة
-// v56.203 — لوحة الدخول لهوية «مُتوازن»: ميزان يوازن المال (عملات) والأعمال (أعمدة نمو) — رسم متجه بألوان الهوية، حركة هادئة تتوقف مع «تقليل الحركة»
-const GateArt = () => (
-  <svg className="gate-art" viewBox="0 0 480 330" role="img" aria-label={TX('ميزان يوازن المال والأعمال')}>
-    <defs><radialGradient id="gaG" cx="50%" cy="45%" r="60%"><stop offset="0" stopColor="var(--mq2-teal,#18A2B0)" stopOpacity=".16" /><stop offset="1" stopColor="var(--mq2-teal,#18A2B0)" stopOpacity="0" /></radialGradient></defs>
-    <ellipse cx="240" cy="165" rx="235" ry="160" fill="url(#gaG)" />
-    <g stroke="var(--mq2-petrol,#166977)" strokeOpacity=".10" strokeWidth="1.2" fill="none"><path d="M0 300 L300 0M60 330 L390 0M150 330 L480 0M240 330 L480 90" /></g>
-    <polygon points="240,112 222,298 258,298" fill="var(--mq2-petrol,#166977)" /><rect x="196" y="296" width="88" height="14" rx="3" fill="var(--mq2-navy,#0B192C)" />
-    <g className="ga-beam">
-      <rect x="60" y="106" width="360" height="12" rx="2" fill="var(--mq2-teal,#18A2B0)" />
-      <g className="ga-pan ga-pan-l"><path d="M70 118 L22 196 M70 118 L118 196" stroke="var(--mq2-petrol,#166977)" strokeWidth="3" fill="none" /><rect x="14" y="196" width="112" height="12" rx="2" fill="var(--mq2-petrol,#166977)" />
-        <g fill="var(--mq2-gold,#C69C4E)"><circle className="ga-coin" cx="52" cy="186" r="10" /><circle className="ga-coin" cx="74" cy="186" r="10" /><circle className="ga-coin" cx="96" cy="186" r="10" /><circle className="ga-coin" cx="63" cy="170" r="10" /><circle className="ga-coin" cx="85" cy="170" r="10" /><circle className="ga-coin" cx="74" cy="154" r="10" /></g></g>
-      <g className="ga-pan ga-pan-r"><path d="M410 118 L362 196 M410 118 L458 196" stroke="var(--mq2-petrol,#166977)" strokeWidth="3" fill="none" /><rect x="354" y="196" width="112" height="12" rx="2" fill="var(--mq2-petrol,#166977)" />
-        <rect className="ga-bar" x="368" y="166" width="20" height="30" fill="var(--mq2-petrol,#166977)" /><rect className="ga-bar" x="394" y="146" width="20" height="50" fill="var(--mq2-teal,#18A2B0)" /><rect className="ga-bar" x="420" y="124" width="20" height="72" fill="var(--mq2-teal,#18A2B0)" />
-        <polygon points="430,100 441,111 430,122 419,111" fill="var(--mq2-gold,#C69C4E)" /></g>
-      <circle cx="240" cy="112" r="11" fill="var(--mq2-gold,#C69C4E)" />
-    </g>
-    <g fill="var(--mq2-gold,#C69C4E)"><polygon className="ga-dm" points="150,44 160,54 150,64 140,54" /><polygon className="ga-dm" points="330,36 342,48 330,60 318,48" opacity=".9" /><polygon className="ga-dm" points="236,20 243,27 236,34 229,27" opacity=".7" /><polygon className="ga-dm" points="44,96 51,103 44,110 37,103" opacity=".6" /><polygon className="ga-dm" points="446,70 453,77 446,84 439,77" opacity=".6" /></g>
-  </svg>);
-const GateCover = () => (
-  <div className="gate-cover mq-cover" role="img" aria-label={TX(BRAND_AR) + ' — ' + TX(BRAND_SUB)}>
-    <div className="mq-cover-in"><BrandLockup lang="bi" height={86} />{BRAND_V2 && <GateArt />}<div className="mq-cover-sub" dir="auto">{TX(BRAND_SUB)}</div></div>
+// v56.203 — التكوين العمودي لهوية «مُتوازن»: الرمز ثم الكلمة العربية فاللاتينية بعرض واحد (مسارات متجهة من الشعار المعتمد)
+const BrandStackV2 = ({ onDark = false, width = 200 }) => {
+  const Y = BRAND2.symbol, W = BRAND2.wordAr, E = BRAND2.wordEn, sAr = E.w / W.w, arH = W.h * sAr, gap = BRAND2.gapArEn * sAr * 0.62, symGap = 60, symX = (E.w - Y.w) / 2, H = Y.h + symGap + arH + gap + E.h;
+  return (
+    <svg className="mq2-stack" width={width} height={width * H / E.w} viewBox={`0 0 ${E.w} ${H}`} aria-hidden="true" style={{ display: 'block' }} data-brand="v2">
+      <g transform={`translate(${symX} 0)`}><path d={Y.petrol} fill="var(--mq2-petrol,#166977)" /><path d={Y.teal} fill="var(--mq2-teal,#18A2B0)" /><path d={Y.gold} fill="var(--mq2-gold,#C69C4E)" /></g>
+      <path transform={`translate(0 ${Y.h + symGap}) scale(${sAr})`} d={W.d} fill="var(--mq2-gold,#C69C4E)" />
+      <path transform={`translate(0 ${Y.h + symGap + arH + gap})`} d={E.d} fill={onDark ? 'var(--mq2-paper,#F4F6F8)' : 'var(--mq2-navy,#0B192C)'} />
+    </svg>);
+};
+// غلاف الدخول لهوية «مُتوازن» (الميزان المنقسم): لوحة كحلية فيها الشعار ونقطتا التوازن والشعار الفرعي؛ التقسيم المائل في CSS
+const GateCoverV2 = () => (
+  <div className="gate-cover mq-cover mq2-cover" role="img" aria-label={TX(BRAND_AR) + ' — ' + TX(BRAND_SUB)}>
+    <div className="mq2-in">
+      <span className="mq2-brand-d"><BrandStackV2 onDark width={196} /></span>
+      <span className="mq2-brand-m"><BrandLockup lang="bi" onDark height={52} /></span>
+      <span className="mq2-dots" aria-hidden="true"><i /><i /></span>
+      <div className="mq2-sub" dir="auto">{TX(BRAND_SUB)}</div>
+    </div>
   </div>);
+const GateCoverV1 = () => (
+  <div className="gate-cover mq-cover" role="img" aria-label={TX(BRAND_AR) + ' — ' + TX(BRAND_SUB)}>
+    <div className="mq-cover-in"><BrandLockup lang="bi" height={86} /><div className="mq-cover-sub" dir="auto">{TX(BRAND_SUB)}</div></div>
+  </div>);
+const GateCover = () => (BRAND_V2 ? <GateCoverV2 /> : <GateCoverV1 />);
 /* ============================================================
    v56.0 — البحث العام (الشريط العلوي، Ctrl/⌘+K أو «/»)
    يبحث في الشاشات المسموحة للمستخدم، وفي السجلات التي يملك شاشتها فقط (الصلاحية = التبويب نفسه):

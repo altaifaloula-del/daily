@@ -38,6 +38,7 @@ export function brandV2On(win) {
 export function applyBrandV2Head(doc, on) {
   if (!on || !doc || !doc.head) return false;
   try {
+    if (doc.documentElement) doc.documentElement.setAttribute('data-brand', 'v2');   // يفعّل قواعد CSS الخاصة بالهوية الجديدة
     doc.title = BRAND2.nameAr + ' — ' + BRAND2.nameEn + ' | ' + BRAND2.tagAr;
     const set = (sel, make, attrs) => { let el = doc.head.querySelector(sel); if (!el) { el = doc.createElement(make); doc.head.appendChild(el); } Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); };
     set('meta[name="theme-color"]', 'meta', { name: 'theme-color', content: BRAND2.color.navy });

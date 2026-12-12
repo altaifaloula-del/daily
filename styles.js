@@ -2653,28 +2653,45 @@ button.btn[data-mtl-sw]:active::before{transition:none}
 @media print{.mz-motion .exec-dash .kpi,.mz-motion .exec-dash .grid>.card,.mz-motion .exec-dash .mo-grow,.mz-motion .exec-dash .mo-al{animation:none!important}}
 
 
-/* ═══ v56.203 — لوحة الدخول لهوية «مُتوازن» (.gate-art يظهر فقط مع ?brand=v2)؛ حركة transform/opacity هادئة تتوقف مع «تقليل الحركة» والطباعة ═══ */
-.gate-art{display:block;width:min(100%,460px);height:auto;margin:20px auto 4px}
-.gate-art .ga-beam{transform-origin:240px 112px}
-.gate-art .ga-pan-l{transform-origin:70px 118px}
-.gate-art .ga-pan-r{transform-origin:410px 118px}
-.gate-art .ga-bar{transform-box:fill-box;transform-origin:50% 100%}
-@media (prefers-reduced-motion:no-preference){
-  .gate-art .ga-beam{animation:gaSway 9s ease-in-out infinite}
-  .gate-art .ga-pan-l{animation:gaHang 9s ease-in-out infinite}
-  .gate-art .ga-pan-r{animation:gaHang 9s ease-in-out infinite}
-  .gate-art .ga-bar{animation:gaRise .9s cubic-bezier(.22,1,.36,1) backwards}
-  .gate-art .ga-bar:nth-of-type(3){animation-delay:.15s}.gate-art .ga-bar:nth-of-type(4){animation-delay:.3s}
-  .gate-art .ga-coin{animation:gaPop .5s cubic-bezier(.22,1,.36,1) backwards}
-  .gate-art .ga-dm{animation:gaFloat 7s ease-in-out infinite}
-  .gate-art .ga-dm:nth-of-type(2n){animation-duration:8.5s;animation-delay:-2s}
+/* ═══ v56.203 — شاشة الدخول لهوية «مُتوازن» (الميزان المنقسم): تحت html[data-brand="v2"] فقط (?brand=v2، مُطفأة افتراضيًا) ═══
+   لوحة كحلية فيها الشعار ونقطتا التوازن، تفصلها زاوية 45° عن نموذج على الثلجي. حركة: دخول الشعار مرة واحدة فقط وتوقف مع «تقليل الحركة». */
+html[data-brand="v2"]{--mq2-navy:#0B192C;--mq2-petrol:#166977;--mq2-teal:#18A2B0;--mq2-gold:#C69C4E;--mq2-paper:#F4F6F8;--mq2-ink2:#4A5668;--mq2-line:#DCE3EA;--mq2-ph:#5B6675}
+html[data-brand="v2"] .gate.has-cover{background:var(--mq2-paper) !important;color-scheme:light;
+  --ink:var(--mq2-paper);--ink2:#fff;--ink3:#EEF1F5;--line:var(--mq2-line);--line-g:var(--mq2-line);--frame:var(--mq2-line);--frame-o:var(--mq2-line);--txt:var(--mq2-navy);--dim:var(--mq2-ink2);--faint:var(--mq2-ph);--brass:var(--mq2-petrol);--brass-d:var(--mq2-petrol)}
+html[data-brand="v2"] .gate.has-cover .mq-fx,html[data-brand="v2"] .gate.has-cover .mq-aurora{display:none}
+html[data-brand="v2"] .gate.has-cover::before,html[data-brand="v2"] .gate.has-cover::after{display:none}
+html[data-brand="v2"] .gate.has-cover .gate-c .mq-card,html[data-brand="v2"] .gate.has-cover .gate-c .card{background:#fff !important;border:1px solid var(--mq2-line);outline:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-brand="v2"] .gate.has-cover .gate-c input::placeholder{color:var(--mq2-ph);opacity:1}
+html[data-brand="v2"] .gate.has-cover .gate-c input:focus-visible,html[data-brand="v2"] .gate.has-cover .gate-c .inp:focus{outline:2px solid transparent;border-color:var(--mq2-petrol);box-shadow:0 0 0 2px var(--mq2-petrol)}
+html[data-brand="v2"] .gate.has-cover .gate-c .btn.pri{background:var(--mq2-navy);color:var(--mq2-paper);border-color:var(--mq2-navy)}
+html[data-brand="v2"] .gate.has-cover .gate-c .btn.pri:hover:not(:disabled){background:#12263F}
+html[data-brand="v2"] .gate.has-cover .gate-c .btn.pri:focus-visible{outline:2px solid var(--mq2-gold);outline-offset:2px}
+html[data-brand="v2"] .gate.has-cover .gate-c .mq-link,html[data-brand="v2"] .gate.has-cover .gate-c a{color:var(--mq2-petrol);display:inline-block;padding:12px 8px;min-height:44px}
+/* لوحة الهوية الكحلية */
+html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover{display:grid;place-items:center;position:relative;border:0;box-shadow:none !important;color:var(--mq2-paper);
+  background:linear-gradient(160deg,var(--mq2-navy) 0,color-mix(in srgb,var(--mq2-navy) 88%,var(--mq2-petrol)) 100%)}
+html[data-brand="v2"] .mq2-cover::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(240px 240px at 50% 36%,color-mix(in srgb,var(--mq2-teal) 14%,transparent),transparent 75%)}
+html[data-brand="v2"] .mq2-in{position:relative;display:flex;flex-direction:column;align-items:center;gap:24px;padding:32px;text-align:center}
+html[data-brand="v2"] .mq2-brand-m{display:none}
+html[data-brand="v2"] .mq2-dots{display:flex;gap:12px}
+html[data-brand="v2"] .mq2-dots i{width:10px;height:10px;background:var(--mq2-gold);transform:rotate(45deg);display:block}
+html[data-brand="v2"] .mq2-sub{font:600 15px/1.6 'IBM Plex Sans Arabic','Noto Sans Arabic',var(--font-ui,sans-serif);color:var(--mq2-paper);opacity:.86}
+@media (min-width:960px){
+  html[data-brand="v2"] .gate.has-cover{grid-template-columns:minmax(0,48fr) minmax(0,52fr)}
+  html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover{min-height:100vh;padding-inline-end:70px}
+  html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover:dir(ltr){clip-path:polygon(0 0,100% 0,calc(100% - 90px) 100%,0 100%)}
+  html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover:dir(rtl){clip-path:polygon(0 0,100% 0,100% 100%,90px 100%)}
+  html[data-brand="v2"] .gate.has-cover .gate-c{max-width:400px;justify-self:center}
 }
-@keyframes gaSway{0%,100%{transform:rotate(-2.2deg)}50%{transform:rotate(2.2deg)}}
-@keyframes gaHang{0%,100%{transform:rotate(2.2deg)}50%{transform:rotate(-2.2deg)}}
-@keyframes gaRise{from{transform:scaleY(0)}}
-@keyframes gaPop{from{opacity:0;transform:translateY(-10px)}}
-@keyframes gaFloat{50%{transform:translateY(-6px)}}
-@media (max-width:720px){.gate-art{display:none}}
-@media print{.gate-art{display:none}}
+@media (max-width:959px){
+  html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover{min-height:200px;border:0;clip-path:polygon(0 0,100% 0,100% calc(100% - 28px),0 100%)}
+  html[data-brand="v2"] .mq2-in{padding:20px 16px 36px;gap:10px}
+  html[data-brand="v2"] .mq2-brand-d,html[data-brand="v2"] .mq2-dots{display:none}
+  html[data-brand="v2"] .mq2-brand-m{display:block}
+  html[data-brand="v2"] .mq2-sub{font-size:13px}
+}
+@media (prefers-reduced-motion:no-preference){html[data-brand="v2"] .mq2-in{animation:mq2In .6s cubic-bezier(.22,1,.36,1) both}}
+@keyframes mq2In{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media print{html[data-brand="v2"] .mq2-cover{display:none}}
 
 `;
