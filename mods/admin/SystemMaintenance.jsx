@@ -20,7 +20,7 @@ import { depBrRanges, depBrFrom, depBrToggle } from '../../App.jsx';   // v56.48
 import { lrUnpaidOn } from '../../App.jsx';   // v56.44 الدفعة 9   // v56.40 الدفعة 7 (E6)   // v56.37 فصل أسماء عملاء الولاء
 import { grrOn, mkcCompare, lytCompare, grrLoad, grrSeed, grrState, mkmOn, mkmCompare, mkmViolations, mkmSeed, mkmSrcOn } from '../../App.jsx';
 import { posGlOpen, posGlRanges, posGlCheck } from '../../App.jsx';
-import { loyMonthAdj, posLoyOpening, posMisLoyRanges, posMisLoyFrom, posGlNote, jeOwner, posGlFrom } from '../../App.jsx';   // v56.33 (الدفعة 2 — P1/P2)
+import { loyMonthAdj, posLoyOpening, posMisLoyRanges, posMisLoyFrom, posGlNote, jeOwner, jePoster, posGlFrom } from '../../App.jsx';   // v56.33 (الدفعة 2 — P1/P2)
 import { ctlBarOn } from '../../App.jsx';
 import { shellOn } from '../../ui-shell.js';   // v56.87 «واجهة العمل v2» (shell-proto-87)
 import { isEn } from '../../i18n.js';
@@ -858,7 +858,7 @@ export function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
     if (!op || !(op.amt > 0)) return; if (!opDr) return say('اختر حساب الطرف المدين (الأرباح المبقاة إن كان المبلغ جوهريًا، أو إيراد الفترة)', 'no');
     if (!R.length) return say('فعّل قيد نقطة البيع أولًا (يُنشئ حساب 2106)', 'no'); if (opDone) return say('قيد التسوية مسجّل سابقًا', 'no');
     if (!window.confirm('إنشاء قيد تسوية التزام الولاء القائم: مدين ' + opDr + ' / دائن 2106 بمبلغ ' + op.amt + ' بتاريخ اليوم؟')) return;
-    const direct = jeOwner(me), dt = today(); if (lk && dt.slice(0, 7) <= lk) return say('اليوم داخل فترة مقفلة', 'no');
+    const direct = jePoster(me), dt = today(); if (lk && dt.slice(0, 7) <= lk) return say('اليوم داخل فترة مقفلة', 'no');
     const rec = { id: uid('jm'), date: dt, title: 'تسوية التزام الولاء القائم قبل ' + cutoff + ' (' + op.pts + ' نقطة × ' + op.pv + ')', loyOpen: { pts: op.pts, pv: op.pv, cutoff, rate: op.rate }, opening: false, by: me.name, byId: me.id || '', createdAt: nowISO(),
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me.name, approvedAt: nowISO() } : {}), lines: [{ code: opDr, debit: op.amt, credit: 0 }, { code: '2106', debit: 0, credit: op.amt }] };
     const ok = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post', title: 'قيد تسوية التزام الولاء القائم (قرار المجلس P1)', details: op.pts + ' نقطة · ' + op.amt + ' ر.س · مدين ' + opDr });
@@ -901,7 +901,7 @@ export function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
     if (!L.length) return say('لا حركات تحتاج تسوية في هذا الشهر', 'no');
     const lastDay = (() => { const [y, m] = lm.split('-').map(Number); return lm + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0'); })();
     if (!window.confirm('قيد تسوية الولاء لشهر ' + lm + ' بتاريخ ' + lastDay + ':\nمنتهية ' + la.exp + ' · منتهية من المناسبات ' + la.expOcc + ' · جوائز ' + la.rw + ' · مناسبات ' + la.occ + (la.man ? ' · يدوية ' + la.man : ''))) return;
-    const direct = jeOwner(me);
+    const direct = jePoster(me);
     const rec = { id: uid('jm'), date: lastDay, title: 'تسوية الولاء الشهرية ' + lm + ' (منتهية ' + la.expPts + ' · جوائز ' + la.rwPts + ' · مناسبات ' + la.occPts + ' نقطة)', loyMonth: lm, opening: false, by: me.name, byId: me.id || '', createdAt: nowISO(),
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me.name, approvedAt: nowISO() } : {}), lines: L };
     const ok = await commit(d => ({ ...d, journalManual: [rec, ...(d.journalManual || [])] }), { actionType: 'create', targetType: 'journal_entry', targetId: rec.id, need: 'post', title: 'تسوية الولاء الشهرية (قرارات المجلس P5/P6/P7)', details: lm + ' · منتهية ' + la.exp + ' · جوائز ' + la.rw + ' · مناسبات ' + la.occ });
@@ -1015,7 +1015,7 @@ export function DepBrCard({ org, commitOrg, say, isAdm }) {
 /* v56.41 — الدفعة 6 (E5 وT4): الموازنات بالإصدارات، والمصروفات المدفوعة مقدمًا — مفتاحان مستقلان معطّلان افتراضيًا */
 /** v56.70: مفتاح الدفعة 6 (budgetV / prepaid) — دالة واحدة تستعملها هذه البطاقة و«إعدادات التطبيق» (المفتاح نفسه، والحارس نفسه) */
 export async function batch6Flip({ commitOrg, say, isAdm }, key, on, title, audit) {
-  if (!isAdm || !['budgetV', 'prepaid', 'chequeV', 'stmtLink', 'subledgerChk', 'apAgeDue', 'autoRev', 'payRun', 'payVoid', 'cvCopy', 'stmtRulesV', 'bankRecV2', 'vatLockV2', 'taxPlus', 'loyV2', 'faRev', 'faCat', 'faTrade', 'zakatJe', 'priorFix', 'reserveV', 'fsNotesV', 'apAdvV', 'apApprV', 'invNrv', 'ticketsV', 'arAdvV', 'leasePp', 'relParty', 'budPlus', 'budFlex', 'budXl', 'hrHealth', 'hrProb', 'hrSaudi', 'hrHours', 'mrBooks', 'coEnt', 'faCwip'].includes(key)) return false;
+  if (!isAdm || !['budgetV', 'prepaid', 'chequeV', 'stmtLink', 'subledgerChk', 'apAgeDue', 'autoRev', 'payRun', 'payVoid', 'cvCopy', 'stmtRulesV', 'bankRecV2', 'vatLockV2', 'taxPlus', 'loyV2', 'faRev', 'faCat', 'faTrade', 'zakatJe', 'priorFix', 'reserveV', 'fsNotesV', 'apAdvV', 'apApprV', 'invNrv', 'ticketsV', 'arAdvV', 'leasePp', 'relParty', 'budPlus', 'budFlex', 'budXl', 'hrHealth', 'hrProb', 'hrSaudi', 'hrHours', 'mrBooks', 'coEnt', 'faCwip', 'icCtl'].includes(key)) return false;
   const ok = await commitOrg(o => ({ ...o, [key]: { ...apsPlain(o[key]), on: !on, at: nowISO() } }),   // v56.72: قيمة غير كائن ⇒ {} (مطابق للخادم)
     { actionType: 'settings', targetType: 'system_settings', targetId: key, title: (on ? 'أوقف ' : 'فعّل ') + title, ...(audit || {}) });
   if (ok) say(on ? 'أُوقف — ما اعتُمد يبقى كما هو' : 'فُعّل ✓'); return ok;
