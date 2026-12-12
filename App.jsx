@@ -3012,7 +3012,19 @@ function supBalOf(org, ops, supId, day, parts) {
     overdue: tot(grp.overdue), dueNow: tot(grp.dueNow), later: tot(grp.later), noDue: tot(grp.noDue),
     n: { overdue: grp.overdue.length, dueNow: grp.dueNow.length, later: grp.later.length, noDue: grp.noDue.length, open: docs.length }, docs };
 }
-export { supBalOn, supBalOf, morningData };   // v56.95: morningData للاختبار (السداد المركزي الملغى)
+/* v56.214 (طلب المالك 2026-12-12) — بطاقة رصيد العميل: نظير بطاقة المورد، عرض فقط، ويتبع المفتاح نفسه org.purchaseCfg.supBal (معطّل افتراضيًا).
+   لا معادلة جديدة: الرصيد = رصيد كشف الجهة (buildPartners) كما في «كشف الحساب»، والأعمار = customerAging نفسها كما في «أعمار العملاء».
+   أي قيد يدوي أو سند قبض أو تحصيل على حساب العميل يخفض الرصيد لأنه من حركات الكشف نفسه. «الفرق» = الرصيد − مجموع الأعمار المفتوحة (مقبوضات غير مخصّصة…). */
+function custBalOf(org, ops, key, day, parts) {
+  if (!key) return null;
+  const p = (parts || buildPartners(org, ops)).find(x => x.type === 'customer' && x.key === key); if (!p) return null;
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100; const td = String(day || today()).slice(0, 10);
+  const ag = customerAging(p, td, eclOn(org));
+  const owed = r2(-p.balance);   // رصيد الجهة دائن−مدين: سالبه = مدين على العميل
+  return { key: p.key, id: p.id, name: p.name, owed, openTot: ag.total, diff: r2(owed - ag.total), unalloc: ag.credit,
+    b0: ag.b0, b30: ag.b30, b60: ag.b60, b90: ag.b90, limit: Number(p.creditLimit) || 0, day: td };
+}
+export { supBalOn, supBalOf, custBalOf, morningData };   // v56.95: morningData للاختبار (السداد المركزي الملغى)
 
 // الرقم التالي المتاح لنوع شريك — لتثبيته على البطاقة عند الإنشاء
 function nextPartnerCode(parts, type) {
