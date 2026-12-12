@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn, mrOn, coOn, faCwipOn, icOn, dpOn, pfOn } from '../../App.jsx';   // v56.162، v56.164
+import { ndOn, faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn, mrOn, coOn, faCwipOn, icOn, dpOn, pfOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -102,6 +102,7 @@ registerAppSettings('acct', [
   b6('icCtl', 'الصلاحيات والرقابة الداخلية', 'Access & internal controls', 'قيود وسندات «مسؤول النظام» تمر بالاعتماد كغيره (الترحيل المباشر للإدارة العليا وحدها — تحقّق من دورك قبل التفعيل)؛ وتنبيه فوري للمسؤولين عند منح دور مسؤول أو معتمد؛ ومراجعة وصول ربع سنوية بتقرير وتسجيل؛ وفحص «لا يعتمد من أنشأ» في الجرد والهدر بهوية المستخدم.', (o) => icOn(o)),
   b6('docPlus', 'سند القيد وعروض الأسعار', 'Journal vouchers & quotations', 'زر «سند قيد» لطباعة أي قيد مرحّل في دفتر اليومية بسطوره والمعدّ والمعتمد؛ وعروض أسعار للعملاء في فواتير المبيعات (مستند غير محاسبي برقم وصلاحية، يُطبع ويتحوّل إلى فاتورة بالبنود نفسها).', (o) => dpOn(o)),
   b6('printFix', 'الطباعة على الأجهزة اللوحية وتنزيل PDF', 'Tablet printing & PDF download', 'في عارض المستندات: تُطلب الطباعة فور النقرة (متصفحات بعض الأجهزة اللوحية تتجاهل الطباعة المتأخرة)، ورسالة إن لم تُفتح نافذة الطباعة، وزر «تنزيل PDF» يعمل بلا نافذة الطباعة (صورة للمستند).', (o) => pfOn(o)),
+  b6('ndPack', 'إيضاحات الأعمار والاستحقاق ونهاية الخدمة', 'Ageing, maturity & EOSB notes', 'في إيضاحات القوائم: أعمار الذمم المدينة بتاريخ الاستحقاق مع المخصص والصافي (11.43)، واستحقاق ذمم الموردين بالتدفقات التعاقدية (11.43A)، ونص سياسة مكافأة نهاية الخدمة بتبسيط 28.19 (28.41).', (o) => ndOn(o)),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
