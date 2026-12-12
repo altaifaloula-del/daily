@@ -24,7 +24,7 @@ const ESCAPERS = new Set(['_xe', 'escH']);
 const NUMFMT = new Set(['money', 'moneyP', 'Number', 'parseFloat', 'parseInt', 'sum', 'r2', 'r2x', 'posR2', 'mzR2', 'toHal', 'sar', 'tafqeet', 'q3',
   'arDate', 'arDT', 'dtLocal', 'arClock', 'isoD',   // تُسقط < > " & من القيمة غير القياسية (v56.94)
   'qrSvg', 'sigSvg', 'sigBlockHtml', 'tbHeadHtml', 'tbCss', 'posPaperCss', 'buildClosingA4', 'signDocHtml', 'positionJdHtml', 'cashVoucherHtml', 'voucherHtml',
-  'rptHtml', 'rptShell', 'salesInvoiceHtml', 'posReceiptHtml', 'posReturnHtml', 'posShiftHtml', 'posZHtml', 'eosbSlipHtml', 'subInvoiceHtml']);   // مولّدات HTML مفحوصة في ملفاتها
+  'rptHtml', 'rptShell', 'salesInvoiceHtml', 'posReceiptHtml', 'posReturnHtml', 'posShiftHtml', 'posZHtml', 'eosbSlipHtml', 'subInvoiceHtml', 'jvHtml', 'sqHtml']);   // v56.205: jvHtml/sqHtml مفحوصتان بمدخلات خبيثة في print-xss-94   // مولّدات HTML مفحوصة في ملفاتها
 const NUM_METHODS = new Set(['toFixed', 'toLocaleString', 'toPrecision']);
 // ثوابت CSS/HTML من الكود نفسه (لا بيانات مستخدم)
 const SAFE_CONST = new Set(['CSS', 'A4_CSS', 'NUM_FACE', 'AR_FACE', 'MZ_LOGO_HTML', 'PRINT_SCREEN_CSS', 'VAT_RATE']);
