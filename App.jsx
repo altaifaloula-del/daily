@@ -5454,7 +5454,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.208';
+const APP_VER = 'v56.209';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11911,7 +11911,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, PRO_DOC, proDocOn, pfOn, pfSetOn, printFontsLoaded, dpOn, jvHtml, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml, coOn, coSnapOf, coSellerFor, coBranchSeller, coDelBlock, coVatWarn, coEntityPL, icOn, icSetOn, jePoster, icIsPriv, icGrantRec, icPendingGrants, icSame, icQuarter, icReviewState, icAccessRows, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, PRO_DOC, proDocOn, ndOn, ND_BANDS, ndOpen, ndArAging, ndApMaturity, ND_EOSB_TXT, pfOn, pfSetOn, printFontsLoaded, dpOn, jvHtml, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml, coOn, coSnapOf, coSellerFor, coBranchSeller, coDelBlock, coVatWarn, coEntityPL, icOn, icSetOn, jePoster, icIsPriv, icGrantRec, icPendingGrants, icSame, icQuarter, icReviewState, icAccessRows, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -13848,7 +13848,7 @@ function openDocWin(features) {
   let pfSeen = false; const pfMark = () => { pfSeen = true; }; window.addEventListener('beforeprint', pfMark);
   if (_pfFlag) { try { printFontsReady(); } catch { /* */ } }   // تحميل الخطوط مسبقًا
   bPrint.onclick = () => { pfSeen = false; printHtmlInPage(buf, popt());
-    if (_pfFlag) setTimeout(() => { if (!closed && !pfSeen) { hint.textContent = 'إن لم تُفتح نافذة الطباعة فاستعمل «تنزيل PDF» ثم اطبع الملف أو شاركه';   /* v56.208: بعض المتصفحات تفتح الطباعة ولا تُعلِم الصفحة، فالنص تلميح لا حكم */ hint.style.display = ''; hint.setAttribute('data-docv-noprint', ''); } }, 2500); };
+    if (_pfFlag) setTimeout(() => { if (!closed && !pfSeen) { hint.textContent = 'لم يفتح المتصفح نافذة الطباعة — استعمل «تنزيل PDF» ثم اطبع الملف أو شاركه'; hint.style.display = ''; hint.setAttribute('data-docv-noprint', ''); } }, 2500); };
   const bPdf = _pfFlag ? mk('تنزيل PDF', '#7a3b3b') : null;   // v56.206
   if (bPdf) { bPdf.setAttribute('data-docv-pdf', ''); bPdf.onclick = async () => { const t0 = bPdf.textContent; bPdf.textContent = 'جارٍ التجهيز…'; bPdf.disabled = true;
     try { dl(await docPdf(ifr), 'pdf'); } catch (e) { alert('تعذّر إنشاء PDF: ' + (e && e.message || e)); } finally { bPdf.textContent = t0; bPdf.disabled = false; } }; }
@@ -16913,6 +16913,49 @@ function fsPolicyDrafts(org, ops) {
   const T = ((org && org.fsNotes) || {}).texts || {};
   return D.map(d => { const t = T[d.key]; return { ...d, text: t && String(t.text || '').trim() ? t.text : d.draft, ok: !!(t && t.ok && String(t.text || '').trim()), by: t && t.by, at: t && t.at, edited: !!(t && t.text && t.text !== d.draft) }; });
 }
+/* v56.209 — إيضاحات IFRS for SMEs الطبعة الثالثة (قرار المالك 2026-12-12) تحت org.ndPack (مُطفأ افتراضيًا):
+   ND-01 أعمار الذمم المدينة بتاريخ الاستحقاق: الإجمالي والمخصص والصافي (11.43)؛ ND-02 استحقاق الذمم الدائنة للموردين بالتدفقات التعاقدية غير المخصومة (11.43A) — لا قروض لدى المنشأة؛
+   ND-03 سرد نهاية الخدمة (28.41) مع تبسيط 28.19. الفئات الزمنية فئات المعيار التوضيحية (11.43B). */
+const ndOn = (org) => !!(org && org.ndPack && org.ndPack.on);
+const ND_BANDS = [['حتى شهر', 30], ['من شهر إلى 3 أشهر', 90], ['من 3 أشهر إلى سنة', 365], ['من سنة إلى 5 سنوات', 1825], ['أكثر من 5 سنوات', Infinity]];
+const ndDays = (a, b) => { const x = Date.parse(a), y = Date.parse(b); return (isNaN(x) || isNaN(y)) ? 0 : Math.round((y - x) / 86400000); };
+/** البنود المفتوحة لجهة كما في تاريخ (التخصيص نفسه في customerAging/supplierAging): [{ date, due, open }] */
+function ndOpen(p, asOf, side) {
+  const upto = (t) => !asOf || !t.date || t.date <= asOf; const cust = side === 'c';
+  const isCh = (t) => cust ? (t.debit || 0) > 0 && !((t.credit || 0) > 0) : (t.credit || 0) > 0 && !((t.debit || 0) > 0);
+  const isPay = (t) => cust ? (t.credit || 0) > 0 && !((t.debit || 0) > 0) : (t.debit || 0) > 0 && !((t.credit || 0) > 0);
+  const ch = (p.txns || []).filter(t => upto(t) && isCh(t)).map(t => ({ date: t.date, due: t.due || t.date, open: cust ? t.debit : t.credit, sid: t.sid || '' })).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  let pay = 0;
+  if (cust) { pay = (p.txns || []).reduce((x, t) => x + ((upto(t) && !t.sid && isPay(t)) ? t.credit : 0), 0);
+    (p.txns || []).filter(t => upto(t) && t.sid && isPay(t)).forEach(t => { const c = ch.find(z => z.sid === t.sid); let left = t.credit; if (c) { const ap = Math.min(left, c.open); c.open -= ap; left -= ap; } pay += left; }); }
+  else pay = (p.txns || []).reduce((x, t) => x + ((upto(t) && isPay(t)) ? t.debit : 0), 0);
+  for (const c of ch) { if (pay <= 0.004) break; const ap = Math.min(pay, c.open); c.open -= ap; pay -= ap; }
+  return ch.filter(c => c.open > 0.004).map(c => ({ date: c.date, due: c.due, open: Math.round(c.open * 100) / 100 }));
+}
+/** ND-01 (11.43): أعمار الذمم المدينة بتاريخ الاستحقاق — «لم يستحق بعد» ثم فئات التأخر؛ مخصص كل عميل يُوزَّع على أقدم مبالغه أولًا */
+function ndArAging(org, ops, asOf) {
+  asOf = asOf || today();   // بلا تاريخ نهاية (كل الفترات) ⇒ كما في اليوم
+  const L = [{ label: 'لم يستحق بعد', gross: 0, allow: 0 }, ...ND_BANDS.map(b => ({ label: 'متأخر ' + b[0], gross: 0, allow: 0 }))];
+  let chk = 0;
+  buildPartners(org, ops).filter(p => p.type === 'customer').forEach(p => {
+    const items = ndOpen(p, asOf, 'c').map(it => { const late = ndDays(it.due, asOf); const ix = late <= 0 ? 0 : 1 + ND_BANDS.findIndex(b => late <= b[1]); L[ix].gross += it.open; return { ix, late, open: it.open }; });
+    chk += customerAging(p, asOf, true).total;
+    let al = eclOn(org) ? Math.max(0, eclR2(((ops && ops.eclDocs) || []).filter(x => eclLive(x) && x.customerKey === p.key && x.kind !== 'rec' && (!asOf || !x.date || x.date <= asOf)).reduce((a, x) => a + (x.kind === 'prov' ? 1 : -1) * (Number(x.amount) || 0), 0))) : 0;   // المخصص كما في تاريخ القوائم
+    items.sort((a, b) => b.late - a.late).forEach(it => { if (al <= 0.004) return; const x = Math.min(al, it.open); L[it.ix].allow += x; al -= x; });
+  });
+  const r = (n) => Math.round(n * 100) / 100; const rows = L.map(x => ({ label: x.label, gross: r(x.gross), allow: r(x.allow), net: r(x.gross - x.allow) }));
+  const tot = { gross: r(rows.reduce((t, x) => t + x.gross, 0)), allow: r(rows.reduce((t, x) => t + x.allow, 0)) }; tot.net = r(tot.gross - tot.allow);
+  return { rows, tot, ok: Math.abs(tot.gross - r(chk)) < 0.011 };
+}
+/** ND-02 (11.43A): استحقاق الذمم الدائنة للموردين بالمبالغ التعاقدية غير المخصومة؛ المتأخر في أقرب فئة (مستحق عند الطلب) */
+function ndApMaturity(org, ops, asOf) {
+  asOf = asOf || today();   // بلا تاريخ نهاية (كل الفترات) ⇒ كما في اليوم
+  const v = ND_BANDS.map(() => 0); let chk = 0;
+  buildPartners(org, ops).filter(p => p.type === 'supplier').forEach(p => { ndOpen(p, asOf, 's').forEach(it => { const d = Math.max(0, ndDays(asOf, it.due)); v[ND_BANDS.findIndex(b => d <= b[1])] += it.open; }); chk += supplierAging(p, asOf).total; });
+  const r = (n) => Math.round(n * 100) / 100; const rows = ND_BANDS.map((b, i) => ({ label: b[0] + (i === 0 ? ' (يشمل المستحق المتأخر)' : ''), close: r(v[i]) }));
+  const total = r(v.reduce((t, x) => t + x, 0)); return { rows, total, ok: Math.abs(total - r(chk)) < 0.011 };
+}
+const ND_EOSB_TXT = 'مكافأة نهاية الخدمة خطة منافع محددة بعد انتهاء الخدمة وفق نظام العمل السعودي، غير ممولة (بلا أصول خطة). تُقاس بتبسيط الفقرة 28.19: بالمبلغ المستحق لو انتهت خدمة جميع الموظفين في تاريخ القوائم، بالرواتب الحالية وسنوات الخدمة المنقضية، دون مراعاة زيادات الرواتب المستقبلية أو الخدمة المستقبلية ودون خصم؛ لأن طريقة وحدة الائتمان المتوقعة تتطلب تكلفة أو جهدًا غير مبرر. لا افتراضات اكتوارية، ولا مساهمات متوقعة للفترة القادمة لعدم وجود تمويل.';
 function notesPack(org, ops, A, from, to) {
   const accs = A.accounts || []; const B = fsBalances(A.entries, from, to); const kind = {}, name = {}; accs.forEach(a => { kind[a.code] = a.kind; name[a.code] = a.name; });
   const bal = (c, w) => { const v = (B[w] || {})[c] || 0; return kind[c] === 'asset' ? v : -v; };
@@ -16930,9 +16973,15 @@ function notesPack(org, ops, A, from, to) {
   const mv = (key, title, acc, exp) => { if (!kind[acc]) return; const m = eosbNote(A.entries, from, to, acc, exp); if (!(Math.abs(m.open) > 0.004 || Math.abs(m.close) > 0.004 || m.charge || m.paid)) return; used.add(acc);
     N.push({ key, title, kind: 'mv', mv: m, ok: m.ok && Math.abs(m.close - Math.round(bal(acc, 'close') * 100) / 100) < 0.011 }); };
   mv('eosb', 'مخصص مكافأة نهاية الخدمة', '2203', '5203');
+  if (ndOn(org)) { const E8 = N.find(x => x.key === 'eosb'); if (E8) { E8.title = 'مخصص مكافأة نهاية الخدمة (28.41)'; E8.text = ND_EOSB_TXT; } }   // v56.209 ND-03
   mv('zakat', 'الزكاة', ZK_ACC, ZK_EXP);
   balNote('vat', 'ضريبة القيمة المضافة', pick(a => ['2301', '2302', '1501'].includes(String(a.code))), true);   // أصل وخصم معًا — بلا إجمالي
   balNote('ap', 'الذمم الدائنة والمستحقات', pick(a => a.kind === 'liab' && !used.has(a.code)));
+  if (ndOn(org)) {   // v56.209 ND-01/ND-02
+    const AG = ndArAging(org, ops, to); if (AG.tot.gross > 0.004) N.push({ key: 'arage', title: 'أعمار الذمم المدينة بتاريخ الاستحقاق (11.43)', kind: 'aging', ag: AG, ok: AG.ok, text: 'الفئات الزمنية التوضيحية في 11.43B. مخصص كل عميل موزَّع على أقدم مبالغه المفتوحة أولًا.' });
+    const MT = ndApMaturity(org, ops, to); if (MT.total > 0.004) N.push({ key: 'apmat', title: 'تحليل استحقاق الذمم الدائنة للموردين (11.43A)', kind: 'list', col: 'التدفقات التعاقدية غير المخصومة', rows: [...MT.rows, { label: 'الإجمالي', close: MT.total }], ok: MT.ok,
+      text: 'لا قروض ولا تسهيلات بفائدة لدى المنشأة؛ الذمم الدائنة للموردين غير محمّلة بفائدة فمبالغها التعاقدية غير المخصومة هي قيمتها الدفترية. المستحقات الأخرى بلا تاريخ استحقاق تعاقدي تظهر في إيضاح «الذمم الدائنة والمستحقات».' });
+  }
   const S = equityStatement(A, from, to); accs.filter(a => a.kind === 'equity').forEach(a => used.add(a.code));
   N.push({ key: 'equity', title: 'حقوق الملكية', kind: 'eq', eq: S, ok: true });
   const pf = (ops.priorFixes || []).filter(x => x.status === 'approved' && (!from || String(x.date) >= from) && String(x.date) <= to);
