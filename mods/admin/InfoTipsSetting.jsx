@@ -7,7 +7,7 @@ import { infoTipsOn, infoTipsSet } from '../../infotips.js';
 import { keepTabOn, keepTabSet } from '../../tab-keep.js';   // v56.122
 import { motionOn, motionSet, MOTION_AR, MOTION_HELP } from '../../ui-motion.js';   // v56.132
 import { InfoTip } from '../ui/InfoTip.jsx';
-import { brandV2On } from '../../brand-v2.js';   // v56.212
+import { brandV2On, uiV3On, UI3_KEY } from '../../brand-v2.js';   // v56.212 + v56.213
 
 export const INFOTIPS_AR = 'شرح الأقسام خلف زر «i»';
 export const INFOTIPS_HELP = 'فقرات الشرح الطويلة في كل التطبيقات تُطوى في زر «i» صغير يُظهر الشرح عند الضغط. التحذيرات وأخطاء التحقق والشارات وما يمس المال أو البيانات تبقى ظاهرة دائمًا، والمطبوعات وملفات Excel لا تتغير.';
@@ -105,5 +105,24 @@ export function BrandPreviewSwitch({ isAdm = true, say }) {
     <div className="aps-tx"><b id="brandprev-t">{BRAND_PREVIEW_AR}</b><small>{BRAND_PREVIEW_HELP}</small>
       <span className="aps-def">الافتراضي: مُطفأ · على هذا الجهاز فقط</span></div>
     <label className="aps-sw" title={BRAND_PREVIEW_AR}><input type="checkbox" role="switch" aria-labelledby="brandprev-t" checked={on} disabled={!isAdm} onChange={flip} data-brandprev-toggle /></label>
+  </div></div>);
+}
+
+/* ——— v56.213: «واجهة مُتوازن الجديدة» — مبدّل على هذا الجهاز فقط (localStorage mq:ui3). تشغيله يفعّل هوية مُتوازن معه
+   (رموزها وألوانها منها)، وإطفاؤه يعيد الواجهة السابقة ويُبقي معاينة الهوية كما هي. مظهر فقط: لا يمس بيانات المنشأة ولا غيرك. */
+export const UI3_AR = 'واجهة «مُتوازن» الجديدة على هذا الجهاز';
+export const UI3_HELP = 'بوابة دخول جديدة، وخط Readex Pro، وقائمة جانبية كحلية، وبطاقات تتحرك وتلمع عند المرور — على هذا الجهاز وحده. تشغيلها يفعّل هوية «مُتوازن» معها.';
+export function UiV3Switch({ isAdm = true, say }) {
+  const [on, setOn] = useState(() => { try { return uiV3On(); } catch { return false; } });
+  const flip = () => {
+    if (!isAdm) return;
+    try { if (on) localStorage.removeItem(UI3_KEY); else { localStorage.setItem(UI3_KEY, 'on'); localStorage.setItem('mq:brand', 'v2'); } }
+    catch { if (say) say('تعذّر الحفظ على هذا الجهاز (التخزين المحلي غير متاح أو في وضع خاص)', 'no'); return; }
+    setOn(!on); setTimeout(() => { try { const u = new URL(location.href); u.searchParams.delete('ui'); u.searchParams.delete('brand'); location.replace(u.toString()); } catch { location.reload(); } }, 200);
+  };
+  return (<div className="aps-it" data-ui3-item><div className="aps-row" data-ui3-row>
+    <div className="aps-tx"><b id="ui3-t">{UI3_AR}</b><small>{UI3_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · على هذا الجهاز فقط</span></div>
+    <label className="aps-sw" title={UI3_AR}><input type="checkbox" role="switch" aria-labelledby="ui3-t" checked={on} disabled={!isAdm} onChange={flip} data-ui3-toggle /></label>
   </div></div>);
 }

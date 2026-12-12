@@ -83,6 +83,8 @@ import * as P71 from './b67-qr-task.js';   // الربط بين الأنظمة: 
 parts.push(P71);
 import * as P72 from './b68-payroll-loans.js';   // v56.185/v56.186 نظام التأمينات لكل موظف والقرض بأقساط
 parts.push(P72);
+import * as P73 from './b69-ui3.js';   // v56.213 واجهة مُتوازن الجديدة
+parts.push(P73);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

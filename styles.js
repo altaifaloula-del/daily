@@ -2312,6 +2312,97 @@ html[data-brand="v2"] .mq2-sub{font:600 15px/1.6 'IBM Plex Sans Arabic','Noto Sa
 @keyframes mq2In{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media print{html[data-brand="v2"] .mq2-cover{display:none}}
 /* ═══ /v56.203 — نهاية كتلة شاشة الدخول ═══ */
+/* ═══ v56.213 — «واجهة مُتوازن الجديدة» (اعتمدها المالك 2026-12-12): تحت html[data-ui="v3"] فقط (mq:ui3 على الجهاز، مُطفأة افتراضيًا) ═══
+   الخط Readex Pro (عائلة واحدة للعربي واللاتيني والأرقام، مستضاف محليًا)، وألوان هوية مُتوازن، وقائمة جانبية كحلية،
+   ولمعة تعبر البطاقات والأزرار عند المرور، وغلاف دخول بالمدار. لا يمس المنطق ولا البيانات؛ الحركة تتوقف مع «تقليل الحركة». */
+@font-face{font-family:'Readex Pro';src:url('./fonts/ReadexPro-Arabic-wght.woff2') format('woff2-variations'),url('./fonts/ReadexPro-Arabic-wght.woff2') format('woff2');font-weight:160 700;font-style:normal;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC}
+@font-face{font-family:'Readex Pro';src:url('./fonts/ReadexPro-Latin-wght.woff2') format('woff2-variations'),url('./fonts/ReadexPro-Latin-wght.woff2') format('woff2');font-weight:160 700;font-style:normal;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+2215,U+FEFF,U+FFFD}
+html[data-ui="v3"]{--ui3-navy:#0B192C;--ui3-petrol:#166977;--ui3-teal:#18A2B0;--ui3-gold:#C69C4E;--ui3-paper:#F4F6F8;--ui3-font:'Readex Pro',system-ui,-apple-system,'Segoe UI',sans-serif}
+html[data-ui="v3"] .rms,html[data-ui="v3"] .rms h1,html[data-ui="v3"] .rms h2,html[data-ui="v3"] .rms h3,html[data-ui="v3"] .rms h4,html[data-ui="v3"] .rms .num,html[data-ui="v3"] .rms .brand-t,html[data-ui="v3"] .rms .toptitle,html[data-ui="v3"] .rms .brand-mark,html[data-ui="v3"] .rms input,html[data-ui="v3"] .rms select,html[data-ui="v3"] .rms textarea,html[data-ui="v3"] .rms button{font-family:var(--ui3-font);letter-spacing:0}
+html[data-ui="v3"] .rms{font-variant-numeric:tabular-nums}
+/* الألوان: فاتح على الثلجي، وداكن على الكحلي */
+html[data-ui="v3"] .rms.mode-light{--ink:#F4F6F8;--ink2:#FFFFFF;--ink3:#EEF2F5;--line:#E3E8EE;--line-g:#D5DCE4;--txt:#0B192C;--dim:#4A5868;--faint:#66727F;--num:#0B192C;
+  --brass:#C69C4E;--brass-d:#8A6420;--brass-l:#DDBB7A;--brass-t:#7A5718;--acc:#166977;--acc-soft:rgba(24,162,176,.10);--frame:#18A2B0;--frame-o:rgba(24,162,176,.2);--ring:0 0 0 2px #FFFFFF,0 0 0 4px #166977;--sh-brass:0 8px 20px -8px rgba(11,25,44,.35);
+  --sh-1:0 1px 2px rgba(11,25,44,.05);--sh-2:0 4px 14px rgba(11,25,44,.08);--sh-3:0 10px 28px rgba(11,25,44,.11);--sh-4:0 18px 44px rgba(11,25,44,.16)}
+html[data-ui="v3"] .rms.mode-dark{--ink:#0B192C;--ink2:#102338;--ink3:#16304A;--line:#24405C;--line-g:#2E4D6B;--txt:#F4F6F8;--dim:#B9C6D3;--faint:#8797A8;--num:#FFFFFF;
+  --brass:#C69C4E;--brass-d:#A47F37;--brass-l:#DDBB7A;--brass-t:#E2C58E;--acc:#18A2B0;--acc-soft:rgba(24,162,176,.14);--frame:#18A2B0;--frame-o:rgba(24,162,176,.25);--ring:0 0 0 2px #0B192C,0 0 0 4px #C69C4E}
+/* القائمة الجانبية الكحلية: متغيرات محلية فتبقى كل عناصرها مقروءة */
+html[data-ui="v3"] .rms .side{--ink:#16304A;--num:#FFFFFF;--ink2:#0B192C;--ink3:#16304A;--line:#1F3A55;--line-g:#24405C;--txt:#F4F6F8;--dim:#C3CEDA;--faint:#8797A8;background:var(--ui3-navy);color:var(--txt);border-inline-start:0}
+html[data-ui="v3"] .rms .side .nav-i{color:var(--dim);border-radius:12px;min-height:44px;font-size:14px}
+html[data-ui="v3"] .rms .side .nav-i:hover{background:rgba(244,246,248,.08);color:#fff}
+html[data-ui="v3"] .rms .side .nav-i.on{background:var(--ui3-gold);color:var(--ui3-navy);box-shadow:none;font-weight:700}
+html[data-ui="v3"] .rms .side .nav-i.on svg,html[data-ui="v3"] .rms .side .nav-i.on .ic{color:var(--ui3-navy)}
+html[data-ui="v3"] .rms .side .nav-i:focus-visible,html[data-ui="v3"] .rms .side .nav-i.on:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ui3-navy),0 0 0 4px var(--ui3-gold)}
+html[data-ui="v3"] .rms .side .nav-i.on .cnt{background:var(--ui3-navy);color:#E2C58E}
+html[data-ui="v3"] .rms .side .nav-lbl{color:var(--faint);letter-spacing:.04em;font-size:11.5px}
+html[data-ui="v3"] .rms .side .brand-t{color:#fff}
+/* البطاقات والأزرار */
+html[data-ui="v3"] .rms .card{border-radius:18px;border-color:var(--line)}
+html[data-ui="v3"] .rms .btn{border-radius:12px}
+html[data-ui="v3"] .rms .btn.sm{border-radius:10px}
+html[data-ui="v3"] .rms.mode-light .btn.pri,html[data-ui="v3"] .rms.mode-light .mtl-pill[aria-pressed=true]{background:var(--ui3-navy);background-image:none;color:#fff;border-color:transparent}
+html[data-ui="v3"] .rms.mode-light .btn.pri:hover:not(:disabled){filter:none;background:#12263F;box-shadow:0 10px 24px -8px rgba(11,25,44,.45);transform:translateY(-1px)}
+html[data-ui="v3"] .rms.mode-dark .btn.pri{background:var(--ui3-gold);background-image:none;color:var(--ui3-navy)}
+html[data-ui="v3"] .rms .tb tbody tr{transition:background .15s ease}
+html[data-ui="v3"] .rms .tb tbody tr:hover{background:color-mix(in srgb,var(--ui3-teal) 8%,transparent)}
+/* الرئيسية: بلاطات بيضاء بإطار فيروزي عند المرور، ومؤشرات بشريط لوني */
+html[data-ui="v3"] .rms .lh-tile{background:var(--ink2);border:1.5px solid var(--line);border-radius:18px;box-shadow:var(--sh-1);transition:transform .2s cubic-bezier(.2,.7,.2,1),box-shadow .2s ease,border-color .2s ease}
+html[data-ui="v3"] .rms .lh-tile:hover{background:var(--ink2);border-color:var(--ui3-teal);transform:translateY(-3px);box-shadow:0 14px 30px rgba(11,25,44,.12)}
+html[data-ui="v3"] .rms .lh-box{border-radius:16px;background:color-mix(in srgb,var(--c,var(--ui3-petrol)) 13%,var(--ink2));border:0;box-shadow:none;color:var(--c,var(--ui3-petrol))}
+html[data-ui="v3"] .rms .lh-tile:hover .lh-box{transform:scale(1.1) rotate(-6deg);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+html[data-ui="v3"] .rms .lh-nm{font-weight:600}
+html[data-ui="v3"] .rms .lh-grid .lh-tile,html[data-ui="v3"] .rms .lh-kpi{--hv:var(--ui3-teal)}
+html[data-ui="v3"] .rms .lh-kpi{border-radius:18px;padding:14px 16px;min-height:64px;box-shadow:var(--sh-1)}
+html[data-ui="v3"] .rms .lh-kpi:hover{border-color:var(--ui3-teal);transform:translateY(-2px);box-shadow:0 12px 26px rgba(11,25,44,.10)}
+html[data-ui="v3"] .rms .lh-kpi b{font-weight:700}
+html[data-ui="v3"] .rms .lh-tasks{background:var(--ui3-gold);color:var(--ui3-navy);border-radius:22px}
+/* اللمعة: شريط ضوء يعبر العنصر عند المرور (عنصر وهمي داخل حدوده فلا يقص الشارات) */
+html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri:not([data-mtl-sw]),.lh-tasks,.side .nav-i,.card.ui3-g){position:relative}
+html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri:not([data-mtl-sw]),.lh-tasks,.side .nav-i)::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.55) 50%,transparent 60%) no-repeat;background-size:260% 100%;background-position:160% 0;opacity:0}
+html[data-ui="v3"] .rms .side .nav-i::before,html[data-ui="v3"] .rms.mode-dark :is(.lh-tile,.lh-kpi)::before{background-image:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.18) 50%,transparent 60%)}
+html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri:not([data-mtl-sw]),.lh-tasks,.side .nav-i):hover::before{animation:ui3Glint .85s ease-out}
+@keyframes ui3Glint{0%{opacity:1;background-position:160% 0}100%{opacity:1;background-position:-60% 0}}
+/* غلاف بوابة الدخول: كحلي بشبكة دقيقة ومدار */
+html[data-ui="v3"] .gate.has-cover .gate-cover.ui3-cover{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;position:relative;overflow:hidden;border:0;box-shadow:none !important;background:var(--ui3-navy);color:var(--ui3-paper);padding:48px 32px;clip-path:none}
+html[data-ui="v3"] .ui3-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(24,162,176,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(24,162,176,.07) 1px,transparent 1px);background-size:48px 48px;pointer-events:none}
+html[data-ui="v3"] .ui3-orbit{position:relative;width:min(440px,80%);aspect-ratio:1/1}
+html[data-ui="v3"] .ui3-ring{position:absolute;border-radius:50%}
+html[data-ui="v3"] .ui3-ring.a{inset:6%;border:1px dashed rgba(198,156,78,.38);animation:ui3Spin 60s linear infinite}
+html[data-ui="v3"] .ui3-ring.b{inset:20%;border:1px solid rgba(24,162,176,.26)}
+html[data-ui="v3"] .ui3-sym{position:absolute;inset:31%;display:grid;place-items:center;animation:ui3Float 6s ease-in-out infinite}
+html[data-ui="v3"] .ui3-sym svg{width:100%;height:auto;display:block}
+html[data-ui="v3"] .ui3-sat{position:absolute;display:flex;flex-direction:column;align-items:center;gap:6px;transform:translate(-50%,-50%);animation:ui3Bob 5s ease-in-out infinite}
+html[data-ui="v3"] .ui3-chip{width:60px;height:60px;border-radius:18px;display:grid;place-items:center;background:rgba(244,246,248,.06);border:1px solid rgba(244,246,248,.14);transition:transform .3s ease,background .3s ease,box-shadow .3s ease}
+html[data-ui="v3"] .ui3-chip.g{color:var(--ui3-gold)}html[data-ui="v3"] .ui3-chip.t{color:var(--ui3-teal)}
+html[data-ui="v3"] .ui3-chip svg{width:26px;height:26px}
+html[data-ui="v3"] .ui3-sat:hover .ui3-chip{transform:scale(1.15);background:rgba(24,162,176,.22);box-shadow:0 0 28px rgba(24,162,176,.45)}
+html[data-ui="v3"] .ui3-lbl{font:500 12px/1.4 var(--ui3-font);color:#B9C6D3;white-space:nowrap}
+html[data-ui="v3"] .ui3-copy{position:relative;text-align:center;display:flex;flex-direction:column;gap:8px;max-width:440px}
+html[data-ui="v3"] .ui3-tag{font:700 28px/1.35 var(--ui3-font);color:#fff}
+html[data-ui="v3"] .ui3-en{font:500 12.5px/1 var(--ui3-font);letter-spacing:.22em;color:var(--ui3-gold)}
+html[data-ui="v3"] .ui3-desc{margin:6px 0 0;font:400 15px/1.7 var(--ui3-font);color:#B9C6D3}
+html[data-ui="v3"] .gate.has-cover .gate-c .btn.pri{border-radius:14px;min-height:52px;font-size:16px}
+html[data-ui="v3"] .gate.has-cover .gate-c :is(.mq-input,.inp){border-radius:14px}
+@keyframes ui3Spin{to{transform:rotate(360deg)}}
+@keyframes ui3Float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+@keyframes ui3Bob{0%,100%{transform:translate(-50%,-50%)}50%{transform:translate(-50%,calc(-50% - 8px))}}
+@media (min-width:960px){html[data-ui="v3"] .gate.has-cover .gate-cover.ui3-cover{min-height:100vh}}
+@media (max-width:959px){
+  html[data-ui="v3"] .gate.has-cover .gate-cover.ui3-cover{padding:24px 16px 44px;gap:10px}
+  html[data-ui="v3"] .ui3-orbit{width:min(260px,70%)}
+  html[data-ui="v3"] .ui3-lbl,html[data-ui="v3"] .ui3-desc,html[data-ui="v3"] .ui3-en{display:none}
+  html[data-ui="v3"] .ui3-chip{width:42px;height:42px;border-radius:12px}html[data-ui="v3"] .ui3-chip svg{width:20px;height:20px}
+  html[data-ui="v3"] .ui3-tag{font-size:18px}
+}
+@media (prefers-reduced-motion:reduce){
+  html[data-ui="v3"] :is(.ui3-ring,.ui3-sym,.ui3-sat){animation:none !important}
+  html[data-ui="v3"] .ui3-chip{transition:none}html[data-ui="v3"] .ui3-sat:hover .ui3-chip{transform:none}
+  html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri:not([data-mtl-sw]),.lh-tasks,.side .nav-i):hover::before{animation:none}
+  html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri,.lh-tile .lh-box){transition:none !important;transform:none !important}
+}
+@media print{html[data-ui="v3"] .ui3-cover{display:none}html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri,.side .nav-i)::before{display:none}}
+/* ═══ /v56.213 ═══ */
 
 /* v56.86 — شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا) — mods/ui/InfoTip.jsx. رموز الهوية وحدها (لا ألوان جديدة)،
    خصائص منطقية للاتجاهين، وفوق النوافذ (.mask 80) ولوحة الإعدادات (91). الزر 44×44 بهامش سالب 11px فلا يكبر السطر. */
@@ -2696,5 +2787,6 @@ button.btn[data-mtl-sw]:active::before{transition:none}
   .mz-motion .exec-dash .mo-al:hover,.mz-motion .exec-dash .mo-al:active{transform:none}
 }
 @media print{.mz-motion .exec-dash .kpi,.mz-motion .exec-dash .grid>.card,.mz-motion .exec-dash .mo-grow,.mz-motion .exec-dash .mo-al{animation:none!important}}
+
 
 `;
