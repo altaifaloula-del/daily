@@ -34,6 +34,25 @@ export function brandV2On(win) {
     return w.localStorage.getItem(KEY) === 'v2';
   } catch { return false; }
 }
+/* v56.213 — «واجهة مُتوازن الجديدة» (اعتمدها المالك 2026-12-12 من لوحة التصميم): بوابة دخول بالمدار، ولوحة تطبيقات ومؤشرات
+   بخط Readex Pro، وحركة ووميض عند التمرير. مظهر فقط على هذا الجهاز (localStorage mq:ui3)، مُطفأة افتراضيًا.
+   لا تعمل إلا مع هوية مُتوازن (mq:brand=v2) لأن رموزها وألوانها من تلك الهوية. ?ui=v3 يفعّلها (ويفعّل الهوية)، ?ui=v1 يوقفها. */
+export const UI3_KEY = 'mq:ui3';
+export function uiV3On(win) {
+  const w = win || (typeof window !== 'undefined' ? window : null);
+  if (!w) return false;
+  try {
+    const q = new URLSearchParams((w.location && w.location.search) || '').get('ui');
+    if (q === 'v3') { try { w.localStorage.setItem(UI3_KEY, 'on'); w.localStorage.setItem(KEY, 'v2'); } catch { /* التخزين غير متاح */ } return true; }
+    if (q === 'v1') { try { w.localStorage.removeItem(UI3_KEY); } catch { /* التخزين غير متاح */ } return false; }
+    return w.localStorage.getItem(UI3_KEY) === 'on' && brandV2On(w);
+  } catch { return false; }
+}
+/** يضع html[data-ui="v3"] الذي تُبنى عليه قواعد CSS الخاصة بالواجهة الجديدة (لا شيء عند الإطفاء). */
+export function applyUiV3(doc, on) {
+  if (!on || !doc || !doc.documentElement) return false;
+  try { doc.documentElement.setAttribute('data-ui', 'v3'); return true; } catch { return false; }
+}
 /** عند التفعيل: عنوان التبويب والأيقونات ولون الثيم وmanifest الجديد (وإلا لا يفعل شيئًا). */
 export function applyBrandV2Head(doc, on) {
   if (!on || !doc || !doc.head) return false;

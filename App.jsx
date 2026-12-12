@@ -30,7 +30,7 @@ import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eo
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { eosbNote, EOSB_NOTE_DEF } from './eosb-note.js';   // v56.171 حزمة الإيضاحات
 import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
-import { BRAND2, brandV2On, applyBrandV2Head } from './brand-v2.js';   // v56.203 هوية مُتوازن (معطّلة افتراضيًا)
+import { BRAND2, brandV2On, applyBrandV2Head, uiV3On, applyUiV3 } from './brand-v2.js';   // v56.203 هوية مُتوازن (معطّلة افتراضيًا)
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
 import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';
 import { jeStamp, docStamp, docNoOn, docNoPer, docNoNext } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
@@ -4587,7 +4587,9 @@ const readMode = () => { try { return localStorage.getItem('rms8:mode') === 'dar
 const themeCls = (t, mode) => { const n = normTheme(t); return 'rms mode-' + (mode === 'dark' ? 'dark' : 'light') + (n === 'restpro' ? ' thm-mizan thm-restpro' : ' thm-' + n); };
 // v56.0 (إعادة التسمية): الهوية «مُكتسَب — Muktasab» (قرار المالك 2026-11-25، تحل محل «مُكتسَب»)؛ الترجمة الإنجليزية في i18n.js (TX)
 // v56.203: هوية «مُتوازن MUTAWAZIN» تُفعَّل بـ ?brand=v2 على الجهاز (مُطفأة افتراضيًا ⇒ الهوية الحالية بلا أي أثر)
-const BRAND_V2 = brandV2On(); if (BRAND_V2 && typeof document !== 'undefined') applyBrandV2Head(document, true);
+// v56.213: «واجهة مُتوازن الجديدة» على هذا الجهاز (mq:ui3، مُطفأة افتراضيًا) — تُقرأ قبل الهوية لأن ?ui=v3 يفعّل الهوية معها
+const UI_V3 = uiV3On(); if (UI_V3 && typeof document !== 'undefined') applyUiV3(document, true);
+const BRAND_V2 = UI_V3 || brandV2On(); if (BRAND_V2 && typeof document !== 'undefined') applyBrandV2Head(document, true);
 const BRAND = BRAND_V2 ? BRAND2.nameAr : 'مُكتسَب', BRAND_SUB = BRAND_V2 ? BRAND2.tagAr : 'منصة الأعمال الذكية', BRAND_AR = BRAND_V2 ? BRAND2.full : 'مُكتسَب — Muktasab';
 // v56.0 (إعادة التسمية) — رمز «مُكتسَب» (البوصلة، قرار المالك 2026-11-25): رأس شمالي ذهبي، وثلاثة رؤوس كحلية، ورؤوس قطرية خفيفة، ومركز مفرّغ
 // من الهندسة الموحّدة brand-geom.js (المصدر نفسه لملفات brand/logo). نسختان: «light» (كحلي + ذهبي) و«dark» (أبيض + ذهبي) للخلفيات الكحلية.
@@ -5477,7 +5479,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.212';
+const APP_VER = 'v56.213';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -7355,7 +7357,38 @@ const GateCoverV1 = () => (
   <div className="gate-cover mq-cover" role="img" aria-label={TX(BRAND_AR) + ' — ' + TX(BRAND_SUB)}>
     <div className="mq-cover-in"><BrandLockup lang="bi" height={86} /><div className="mq-cover-sub" dir="auto">{TX(BRAND_SUB)}</div></div>
   </div>);
-const GateCover = () => (BRAND_V2 ? <GateCoverV2 /> : <GateCoverV1 />);
+// v56.213 — غلاف بوابة الدخول في «واجهة مُتوازن الجديدة»: الرمز يطفو داخل حلقتين، وحوله رموز الوحدات الست في مدار (تكبر وتتوهج عند التمرير)،
+// وتحته الشعار الفرعي وسطر وصفي. زخرفة فقط (aria-hidden على المدار)؛ الحركة تتوقف مع «تقليل الحركة» من CSS.
+const UI3_ORBIT = [
+  ['المالية', 'g', 'M3 21h18M5 21V10M9 21V10M15 21V10M19 21V10M2 10l10-6 10 6'],
+  ['نقاط البيع', 't', 'M4 9h16l-1 11H5L4 9ZM8 9V6a4 4 0 0 1 8 0v3'],
+  ['المخزون', 't', 'M3 7l9-4 9 4-9 4-9-4ZM3 7v10l9 4 9-4V7M12 11v10'],
+  ['الرواتب', 'g', 'M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM20 19v-1a3 3 0 0 0-2-3M4 19v-1a3 3 0 0 1 2-3'],
+  ['الضريبة', 't', 'M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6'],
+  ['التقارير', 'g', 'M4 20V10M10 20V4M16 20v-7M22 20H2']
+];
+const GateCoverV3 = () => {
+  const Y = BRAND2.symbol;
+  return (
+    <div className="gate-cover mq-cover ui3-cover" role="img" aria-label={TX(BRAND_AR) + ' — ' + TX(BRAND_SUB)} data-ui3-cover>
+      <div className="ui3-grid" aria-hidden="true" />
+      <div className="ui3-orbit" aria-hidden="true">
+        <div className="ui3-ring a" /><div className="ui3-ring b" />
+        <div className="ui3-sym"><svg viewBox={BRAND2.viewBox}><path d={Y.petrol} fill="var(--mq2-petrol,#166977)" /><path d={Y.teal} fill="var(--mq2-teal,#18A2B0)" /><path d={Y.gold} fill="var(--mq2-gold,#C69C4E)" /></svg></div>
+        {UI3_ORBIT.map((o, i) => { const a = (i / UI3_ORBIT.length) * Math.PI * 2 - Math.PI / 2;
+          return (<div key={o[0]} className="ui3-sat" style={{ left: (50 + 42 * Math.cos(a)).toFixed(2) + '%', top: (50 + 42 * Math.sin(a)).toFixed(2) + '%', animationDelay: (i * 0.6).toFixed(1) + 's' }}>
+            <span className={'ui3-chip ' + o[1]}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={o[2]} /></svg></span>
+            <span className="ui3-lbl">{TX(o[0])}</span></div>); })}
+      </div>
+      <div className="ui3-copy">
+        <div className="ui3-tag" dir="auto">{TX(BRAND_SUB)}</div>
+        <div className="ui3-en" dir="ltr">FINANCIAL BALANCE · BUSINESS STRENGTH</div>
+        <p className="ui3-desc" dir="auto">{TX('محاسبة بالقيد المزدوج، ورواتب سعودية، ومخزون وفروع، برقابة تفصل بين من ينشئ ومن يعتمد.')}</p>
+      </div>
+      <div className="mq2-ver" dir="ltr">{APP_VER}</div>
+    </div>);
+};
+const GateCover = () => (UI_V3 ? <GateCoverV3 /> : BRAND_V2 ? <GateCoverV2 /> : <GateCoverV1 />);
 /* ============================================================
    v56.0 — البحث العام (الشريط العلوي، Ctrl/⌘+K أو «/»)
    يبحث في الشاشات المسموحة للمستخدم، وفي السجلات التي يملك شاشتها فقط (الصلاحية = التبويب نفسه):

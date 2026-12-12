@@ -4247,6 +4247,40 @@ test('v56.211 BU-05 تنبيه الموازنة في فاتورة الخدمات
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.213 واجهة مُتوازن الجديدة: مُطفأة افتراضيًا، ومع المفتاح خط Readex Pro ولوحة التطبيقات والقائمة الكحلية واللمعة', { timeout: 120000 }, async () => {
+  fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 900 } }, 'comp/Launcher');
+    assert.equal(await p.evaluate(() => document.documentElement.getAttribute('data-ui')), null, 'مُطفأة افتراضيًا');
+    assert.doesNotMatch(await p.evaluate(() => getComputedStyle(document.querySelector('.rms')).fontFamily), /Readex/);
+    assert.deepEqual(errs, []); await ctx.close(); }
+  for (const [nm, opt] of [['desktop', { viewport: { width: 1300, height: 1000 } }], ['mobile', devices['iPhone 13']]]) {
+    const ctx = await browser.newContext({ ...opt, deviceScaleFactor: 2 });
+    await ctx.addInitScript(() => { try { localStorage.setItem('mq:ui3', 'on'); localStorage.setItem('mq:brand', 'v2'); } catch { } });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(base + 'comp/Launcher'); await p.waitForTimeout(500); await settle(p);
+    assert.equal(await p.evaluate(() => document.documentElement.getAttribute('data-ui')), 'v3');
+    assert.match(await p.evaluate(() => getComputedStyle(document.querySelector('.rms')).fontFamily), /^"?Readex Pro/);
+    const tile = p.locator('.lh-tile').first(); await tile.waitFor();
+    assert.equal(await tile.evaluate(el => getComputedStyle(el).borderTopLeftRadius), '18px');
+    if (nm === 'desktop') {
+      await tile.hover(); await p.waitForTimeout(120);
+      assert.equal(await tile.evaluate(el => getComputedStyle(el, '::before').animationName), 'ui3Glint', 'اللمعة عند المرور');
+      // القائمة الجانبية: عيّنة بأصناف الغلاف نفسها (.side/.nav-i) — يتحقق من الأنماط لا من الغلاف الكامل
+      await p.evaluate(() => { const a = document.createElement('aside'); a.className = 'side'; a.id = 'ui3-side'; a.style.cssText = 'position:fixed;top:0;inset-inline-start:0;height:420px;width:260px;transform:none;visibility:visible;z-index:50'; a.style.setProperty('display', 'flex', 'important');
+        a.innerHTML = '<div class="nav-lbl">الرئيسية</div><button class="nav-i on">المالية والمحاسبة</button><button class="nav-i">الفروع ونقاط البيع</button><button class="nav-i">المشتريات والموردون</button><button class="nav-i">الموارد البشرية</button>';
+        document.querySelector('.rms').appendChild(a); });
+      assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('ui3-side')).backgroundColor), 'rgb(11, 25, 44)');
+      assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#ui3-side .nav-i.on')).backgroundColor), 'rgb(198, 156, 78)');
+      const sb = await p.evaluate(() => { const r = document.getElementById('ui3-side').getBoundingClientRect(); return { x: r.x, y: r.y, width: Math.max(260, r.width), height: r.height }; });
+      await p.screenshot({ path: 'test-results/v56213-side.png', clip: sb });
+      await p.evaluate(() => document.getElementById('ui3-side').remove());
+    }
+    await p.screenshot({ path: 'test-results/v56213-launcher-' + nm + '.png' });
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تجاوز أفقي');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
