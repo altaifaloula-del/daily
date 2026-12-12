@@ -5454,7 +5454,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.209';
+const APP_VER = 'v56.210';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -13848,7 +13848,7 @@ function openDocWin(features) {
   let pfSeen = false; const pfMark = () => { pfSeen = true; }; window.addEventListener('beforeprint', pfMark);
   if (_pfFlag) { try { printFontsReady(); } catch { /* */ } }   // تحميل الخطوط مسبقًا
   bPrint.onclick = () => { pfSeen = false; printHtmlInPage(buf, popt());
-    if (_pfFlag) setTimeout(() => { if (!closed && !pfSeen) { hint.textContent = 'لم يفتح المتصفح نافذة الطباعة — استعمل «تنزيل PDF» ثم اطبع الملف أو شاركه'; hint.style.display = ''; hint.setAttribute('data-docv-noprint', ''); } }, 2500); };
+    if (_pfFlag) setTimeout(() => { if (!closed && !pfSeen) { hint.textContent = 'إن لم تُفتح نافذة الطباعة فاستعمل «تنزيل PDF» ثم اطبع الملف أو شاركه';   /* v56.210: بعض المتصفحات تفتح الطباعة ولا تُعلِم الصفحة، فالنص تلميح لا حكم */ hint.style.display = ''; hint.setAttribute('data-docv-noprint', ''); } }, 2500); };
   const bPdf = _pfFlag ? mk('تنزيل PDF', '#7a3b3b') : null;   // v56.206
   if (bPdf) { bPdf.setAttribute('data-docv-pdf', ''); bPdf.onclick = async () => { const t0 = bPdf.textContent; bPdf.textContent = 'جارٍ التجهيز…'; bPdf.disabled = true;
     try { dl(await docPdf(ifr), 'pdf'); } catch (e) { alert('تعذّر إنشاء PDF: ' + (e && e.message || e)); } finally { bPdf.textContent = t0; bPdf.disabled = false; } }; }
