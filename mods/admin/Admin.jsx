@@ -3,6 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { authApi, ACCESS_MFA_MSG } from '../../storage';
 import { SystemMaintenance } from './SystemMaintenance.jsx';
 import { braWillAlloc, braSyncWith, braLedgerLoad, BRA_FL_MSG } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
+import { icOn, icGrantRec } from '../../App.jsx';   // v56.201 (IC-03)
+import { IcAccessCard } from './IcAccessCard.jsx';   // v56.201 (IC-02/IC-03)
 import { ClaudeLink } from './ClaudeLink.jsx';   // v53.5 ربط Claude (MCP)
 import { ProviderConsole, probeProvider } from './ProviderConsole.jsx';
 import { TENANT } from '../../tenant.js';
@@ -81,7 +83,8 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     }
     if (u.newPin) { rec.pinHash = await sha('pin:' + u.newPin); }
     delete rec.newPass; delete rec.newPin; delete rec.pin;
-    if (await commitOrg(d => ({ ...d, users: isNew ? [...d.users, rec] : d.users.map(x => x.id === rec.id ? rec : x) }), {
+    const icG = icOn(org) ? icGrantRec(org.users.find(x => x.id === rec.id), rec, me) : null;   // v56.201 (IC-03): منح دور مميّز ⇒ تنبيه للمالك
+    if (await commitOrg(d => ({ ...d, users: isNew ? [...d.users, rec] : d.users.map(x => x.id === rec.id ? rec : x), ...(icG ? { icGrants: [...(d.icGrants || []), icG] } : {}) }), {
       actionType: isNew ? 'create' : 'permission_change', targetType: 'user_account', targetId: rec.id,
       title: isNew ? 'أنشأ مستخدماً جديداً' : 'عدّل بيانات مستخدم', details: `${rec.name} — ${ROLES[rec.role].ar}`
     }) === false) return;
@@ -275,6 +278,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
         const roleIds = ['system_admin', 'general_management', 'head_office', 'finance_department', 'cost_controller', 'regional_manager', 'branch_manager', 'cashier'];
         return (
           <div className="grid" style={{ gap: 12 }}>
+            {icOn(org) && <IcAccessCard org={org} me={me} commitOrg={commitOrg} say={say} />}
             <div className="card">
               <div className="card-t" style={{ marginBottom: 10 }}><ShieldCheck size={15} color="var(--brass)" />مصفوفة الصلاحيات — من يرى ماذا (المصدر الواحد للحقيقة)</div>
               <div className="tw">

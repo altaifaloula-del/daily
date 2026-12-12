@@ -1,7 +1,8 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useMemo, useState } from 'react';
 import { EyeOff, RotateCcw, Check, ClipboardCheck, X, Printer } from 'lucide-react';
-import { itemBin, binSort, binOrder, OPSR_SOD_MSG } from '../../App.jsx';   // v56.76 قرار المالك (أ) فصل المهام
+import { itemBin, binSort, binOrder, OPSR_SOD_MSG } from '../../App.jsx';
+import { icOn, icSame } from '../../App.jsx';   // v56.201 (IC-04)   // v56.76 قرار المالك (أ) فصل المهام
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013
 import { COUNT_ST, Field, MAIN_WH, Modal, aCountDone, aItemsOf, arDate, canApproveCount, countCfgOf, countFocus, fmtBalP, itemAvgCosts, money, nowISO, periodLocked, printA4, q3, stockByWh, sum, today, uid, whOn, signoff, signDecision, sigFailMsg } from '../../App.jsx';
@@ -33,7 +34,7 @@ export function BlindCount({ org, ops, me, commit, say, whId, branchId, col, ite
     const lines = ent.map(it => { const c1 = q3(Number(cnt[it.id]) || 0); return { itemId: it.id, c1, final: c1, book: bookOf(it.id), cost: Math.round((AVG[it.id] || 0) * 10000) / 10000 }; });
     lines.forEach(l => { l.flag = outTol(l); });
     const rc = lines.filter(l => l.flag).length;
-    let rec = { id: uid('cs'), whId, ...(branchId ? { branchId } : {}), col, scope: mode, date: today(), countedBy: me.name, at: nowISO(), lines, status: rc ? 'recount' : 'submitted' };
+    let rec = { id: uid('cs'), whId, ...(branchId ? { branchId } : {}), col, scope: mode, date: today(), countedBy: me.name, countedById: me.id || '', countedByEmail: String(me.email || '').toLowerCase(), at: nowISO(), lines, status: rc ? 'recount' : 'submitted' };
     // v40.0: تسليم العدّ يُوقَّع — لا يعتمده العادّ ولا مُعيد العدّ، والقواعد تفرض ذلك
     const sg = await signoff('count', 'submit', rec); if (!sg.ok) return say(sigFailMsg(sg, 'تسليم الجرد'), 'no');
     if (sg.id) rec = { ...rec, sigSubmit: sg.id };
@@ -49,14 +50,14 @@ export function BlindCount({ org, ops, me, commit, say, whId, branchId, col, ite
     const lines = act.lines.map(l => { if (!l.flag) return l; const c2 = q3(Number(cnt[l.itemId]) || 0); return { ...l, c2, final: c2, book: bookOf(l.itemId) }; });
     const still = lines.filter(l => l.flag && outTol(l)).length;
     const sg = await signoff('count', 'recount', { ...act, lines }); if (!sg.ok) return say(sigFailMsg(sg, 'إعادة العدّ'), 'no');
-    const ok = await commit(d => ({ ...d, countSessions: (d.countSessions || []).map(s => s.id === act.id && s.status === 'recount' ? { ...s, lines, status: 'submitted', recountBy: me.name, recountAt: nowISO(), ...(sg.id ? { sigRecount: sg.id } : {}) } : s) }),
+    const ok = await commit(d => ({ ...d, countSessions: (d.countSessions || []).map(s => s.id === act.id && s.status === 'recount' ? { ...s, lines, status: 'submitted', recountBy: me.name, recountById: me.id || '', recountByEmail: String(me.email || '').toLowerCase(), recountAt: nowISO(), ...(sg.id ? { sigRecount: sg.id } : {}) } : s) }),
       { ...meta, targetId: act.id, title: 'إعادة عدّ — ' + title, details: fl.map(l => itN(l.itemId) + ' ' + l.c1 + '←' + q3(Number(cnt[l.itemId]) || 0)).join('، ').slice(0, 150) });
     if (ok) { setCnt({}); say('سُلّمت إعادة العدّ ✓' + (still ? ' — ' + still + ' صنف ما زال بفرق، يقرّره المعتمد' : '') + ' — بانتظار الاعتماد'); }
   };
   const decide = async (approve, note) => {
     const s = act; if (!s || s.status !== 'submitted') return;
     if (!canAppr) return say('لا تملك صلاحية اعتماد الجرد', 'no');
-    if (s.countedBy === me.name || s.recountBy === me.name) return say(OPSR_SOD_MSG, 'no');   // v56.76 قرار المالك (أ): منشئ الجلسة لا يعتمدها ولا يرفضها
+    if (s.countedBy === me.name || s.recountBy === me.name || (icOn(org) && (icSame({ id: s.countedById, email: s.countedByEmail, name: s.countedBy }, me) || (s.recountBy && icSame({ id: s.recountById, email: s.recountByEmail, name: s.recountBy }, me))))) return say(OPSR_SOD_MSG, 'no');   // v56.201 (IC-04): بالهوية لا بالاسم وحده   // v56.76 قرار المالك (أ): منشئ الجلسة لا يعتمدها ولا يرفضها
     const sg = await signDecision('count', approve ? 'approve' : 'reject', s);   // v40.0 توقيع موثّق
     if (!sg.ok) return say(sigFailMsg(sg, approve ? 'اعتماد الجرد' : 'رفض الجرد'), 'no');
     const diffs = s.lines.map(l => ({ ...l, d: q3(l.final - l.book) })).filter(l => Math.abs(l.d) > 0.0005);
@@ -87,7 +88,7 @@ export function BlindCount({ org, ops, me, commit, say, whId, branchId, col, ite
     </div>);
   // —— جلسة قائمة ——
   if (act) {
-    const isCounter = act.countedBy === me.name || act.recountBy === me.name;
+    const isCounter = act.countedBy === me.name || act.recountBy === me.name || (icOn(org) && (icSame({ id: act.countedById, email: act.countedByEmail, name: act.countedBy }, me) || (!!act.recountBy && icSame({ id: act.recountById, email: act.recountByEmail, name: act.recountBy }, me))));
     if (act.status === 'recount') {
       const fl = act.lines.filter(l => l.flag);
       return (<div className="card">{head}

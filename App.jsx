@@ -455,6 +455,9 @@ function buildNotifEvents(org, ops, me, myBranches) {
   }
   // —— v45.8: ملخصات الإغلاق للمالك والإدارة (حسب إعداد ملخصات الإغلاق) ——
   try { closeAlertEvents(org, ops, me, myBranches).forEach(e => ev.push(e)); } catch (e) { console.warn('close alerts', e); }
+  // —— v56.201 (IC-02/IC-03): منح دور مميّز بانتظار اطلاع المالك، ومراجعة الوصول الربع سنوية المستحقة ——
+  try { if (icOn(org) && R.admin) { icPendingGrants(org, me).forEach(g => push('ic:grant:' + g.id, 'gov', 'منح دور مميّز — ' + (g.userName || ''), (ROLES[g.role] || {}).ar + ' · بواسطة ' + (g.by || '') + ' · ' + String(g.at || '').slice(0, 10), 'admin'));
+    const rv = icReviewState(org, td); if (rv.due) push('ic:review:' + rv.q, 'gov', 'مراجعة الوصول مستحقة', rv.last ? 'آخر مراجعة ' + rv.last : 'لم تُسجَّل مراجعة بعد', 'admin'); } } catch (e) { console.warn('ic', e); }
   return ev;
 }
 
@@ -4687,8 +4690,12 @@ const rolePost = (role) => ROLES[role]?.scope === 'all' && !ROLES[role]?.readOnl
    المرحّل فقط يدخل الدفاتر؛ المرفوض يبقى للأثر بسببه. */
 const jeLive = (j) => !j || !j.status || j.status === 'posted';
 const jeOwner = (me) => !!(ROLES[me?.role] || {}).admin;
+/* v56.201 (IC-01، قرار المالك 2026-12-12) تحت org.icCtl: مع المفتاح لا يُرحّل «مسؤول النظام» قيدًا أو سندًا مباشرة — يمر بالاعتماد كغيره؛
+   الترحيل المباشر للإدارة العليا وحدها. صلاحيات الاعتماد وإدارة النظام كما هي. العلم يُضبط من المنشأة المحمّلة (icSetOn) كأعلام grrSetOn. */
+let _icFlag = false; const icOn = (org) => !!(org && org.icCtl && org.icCtl.on); const icSetOn = (org) => { _icFlag = icOn(org); };
+const jePoster = (me) => jeOwner(me) && !(_icFlag && me && me.role === 'system_admin');
 /** v49.0 (قرار المالك G1): القيد الآلي (إقفال ضريبي، سداد، كشف بنك، تسوية الشبكة) يمر بالاعتماد كاليدوي — المالك وحده يُرحّله مباشرة */
-const jeAutoSt = (me) => jeOwner(me) ? { status: 'posted', byId: me?.id || '', approvedBy: me?.name || '', approvedAt: nowISO() } : { status: 'pending', byId: me?.id || '' };
+const jeAutoSt = (me) => jePoster(me) ? { status: 'posted', byId: me?.id || '', approvedBy: me?.name || '', approvedAt: nowISO() } : { status: 'pending', byId: me?.id || '' };
 /** v49.0 (BUG-01-04): إقفال ضريبي أُلغي بقيد عكسي مرحّل لا يُعدّ إقفالًا — الإلغاء لا يحذف القيد المرحّل */
 const vatCloseLive = (list, c) => !!c && c.status !== 'rejected' && !(list || []).some(j => j.vatUndo === c.id && jeLive(j));
 /* ============================================================
@@ -5630,7 +5637,7 @@ function UpdateGate({ rel }) {
 function PlatformApp() {
   useEffect(() => { const h = setTimeout(prefetchMods, 2500); return () => clearTimeout(h); }, []);   // v38.3 جلب التطبيقات في الخلفية بعد ظهور الواجهة
   const [org, setOrg] = useState(null);
-  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lypSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
+  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lypSetOn(org); icSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
   const itipOn = infoTipsOn(org); useLayoutEffect(() => { setInfoTips(itipOn); }, [itipOn]);   // v56.86 شرح الأقسام خلف «i» — مطفأ افتراضيًا
   // v56.54: جهاز موسوم لفتح نقطة البيع دون إنترنت والمفتاح أُطفئ ⇒ يُلغى عامل pos-sw ويُمسح كاشه (متصلًا وبإعدادات منشأة محمّلة فقط)
   const shellOff = posShellOff(org);   // v56.56 (b): غياب posCfg في منشأة محمّلة = مطفأ
@@ -6602,7 +6609,7 @@ function PlatformApp() {
     const k = 'mq:recur:' + td; try { if (sessionStorage.getItem(k)) return; } catch { }
     if (!recurDue(ops.jeRecurring, td).length || !recurApply(ops, me, orgNow.current, td).recs.length) return;
     try { sessionStorage.setItem(k, '1'); } catch { }
-    let n = 0; const direct = jeOwner(me);
+    let n = 0; const direct = jePoster(me);
     commit(d => { const r = recurApply(d, me, orgNow.current, td); n = r.recs.length; return r.next; },
       { actionType: 'create', targetType: 'journal_entry', need: 'post', title: 'أنشأ القيود الدورية المستحقة تلقائيًا', details: 'تشغيل تلقائي' })
       .then(ok => { if (ok && n) say('أُنشئ ' + n + ' قيد دوري تلقائيًا' + (direct ? ' ورُحّل ✓' : ' — بانتظار الاعتماد')); });
@@ -9916,7 +9923,7 @@ function mcpPlanJournal(org, payload, me) {
   const D = mcpR2(lines.reduce((a, l) => a + l.debit, 0)), C = mcpR2(lines.reduce((a, l) => a + l.credit, 0));
   if (Math.abs(D - C) > 0.004 || D <= 0) errs.push('القيد غير متوازن (مدين ' + D + ' / دائن ' + C + ')');
   if (errs.length) return { ok: false, errs };
-  const direct = jeOwner(me);
+  const direct = jePoster(me);
   return { ok: true, total: D, lines: lines.map(l => ({ ...l, name: acc[l.code].name })), rec: { id: uid('jm'), date, title: 'Claude: ' + title, opening: false, by: (me && me.name) || '', byId: (me && me.id) || '', createdAt: nowISO(),
     status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO() } : {}), ...(p.branchId ? { branchId: p.branchId } : {}), mcpProposal: p._pid || '',
     lines: lines.map(l => ({ code: l.code, debit: l.debit, credit: l.credit })) } };
@@ -10416,7 +10423,7 @@ function revDueList(d, td) {
 }
 function revApply(d, me, org, td, linesOf) {
   const due = revDueList(d, td); if (!due.length) return { next: d, recs: [] };
-  const direct = jeOwner(me), have = new Set((d.journalManual || []).map(x => x.id)), recs = [];
+  const direct = jePoster(me), have = new Set((d.journalManual || []).map(x => x.id)), recs = [];
   due.forEach(({ s, j }) => { if (periodLocked(org, s.revOn)) return; const id = 'jmv_' + j.id; if (have.has(id)) return;
     recs.push({ id, date: s.revOn, title: 'عكس مجدول: ' + (j.title || 'قيد يدوي'), reverses: j.id, revSchedId: s.id, opening: false, by: (me && me.name) || '', byId: (me && me.id) || '', createdAt: nowISO(),
       status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: (me && me.name) || '', approvedAt: nowISO(), autoPosted: true } : {}),
@@ -10427,7 +10434,7 @@ function revApply(d, me, org, td, linesOf) {
    المعرّف ثابت لكل (قالب، تاريخ) ويُتجاهل الموجود — فلا يتكرر القيد مهما تعددت الأجهزة أو المحاولات. */
 function recurApply(d, me, org, td) {
   const due = recurDue(d.jeRecurring, td); if (!due.length) return { next: d, recs: [] };
-  const direct = jeOwner(me), have = new Set((d.journalManual || []).map(x => x.id)), recs = [], upd = {};
+  const direct = jePoster(me), have = new Set((d.journalManual || []).map(x => x.id)), recs = [], upd = {};
   due.forEach(({ t, dates, next }) => { const late = []; dates.forEach(dt => { const id = 'jmr_' + t.id + '_' + dt; if (have.has(id)) return; if (periodLocked(org, dt)) { late.push(dt); return; }
       recs.push({ id, date: dt, title: t.title + ' — ' + dt.slice(0, 7), opening: false,
         // v56.130 (فصل المهام): منشئ القيد الدوري = صاحب القالب لا أول من يفتح المنصة ذلك اليوم — فلا يعتمد صاحب القالب قيده. القوالب القديمة بلا by ⇒ السلوك السابق
@@ -11780,6 +11787,36 @@ function cwipCapitalize(org, p, rows, capDate, me) {
   const left = impR2(cwipBal(org, p).left - rows.reduce((t, r) => t + (Number(r.cost) || 0), 0));
   return { ...org, assets: [...(org.assets || []), ...assets], cwip: (org.cwip || []).map(x => x.id === p.id ? { ...x, ...(left <= 0.004 ? { capDate, status: 'done', capBy: me && me.name } : {}) } : x) };
 }
+/* v56.201 — الصلاحيات والرقابة الداخلية (IC-02..04، قرار المالك 2026-12-12) تحت org.icCtl (مُطفأ افتراضيًا). */
+const icIsPriv = (role) => { const R = ROLES[role] || {}; return !!(R.admin || R.approver); };
+/** سجل منح دور مميّز (جديد أو ترقية إليه) — null إن لم ينطبق */
+function icGrantRec(prev, next, me, at) {
+  if (!next || !icIsPriv(next.role) || (prev && prev.role === next.role)) return null;
+  return { id: uid('ig'), at: at || nowISO(), userId: next.id, userName: next.name || next.email || '', role: next.role, prevRole: (prev && prev.role) || '', by: (me && me.name) || '', byId: (me && me.id) || '', byEmail: String((me && me.email) || '').toLowerCase() };
+}
+/** المنح غير المطّلع عليها لمسؤول غير المانح */
+function icPendingGrants(org, me) {
+  return ((org && org.icGrants) || []).filter(g => g && !g.ackAt && !icSame({ id: g.byId, email: g.byEmail, name: g.by }, me));
+}
+/** «هو نفسه»: بالمعرّف ثم البريد ثم الاسم (للسجلات القديمة) */
+function icSame(rec, me) {
+  if (!rec || !me) return false;
+  if (rec.id && me.id) return rec.id === me.id;
+  const re = String(rec.email || '').toLowerCase(), me2 = String(me.email || '').toLowerCase(); if (re && me2) return re === me2;
+  return !!rec.name && rec.name === me.name;
+}
+const icQuarter = (d) => { const s = String(d || '').slice(0, 10); return s ? s.slice(0, 4) + '-Q' + (Math.floor((Number(s.slice(5, 7)) - 1) / 3) + 1) : ''; };
+/** حالة المراجعة الربع سنوية: مستحقة إن لم تُسجَّل مراجعة في الربع الحالي */
+function icReviewState(org, td) {
+  const L = ((org && org.icReviews) || []).slice().sort((a, b) => String(a.at).localeCompare(String(b.at))); const last = L.length ? String(L[L.length - 1].at).slice(0, 10) : '';
+  const q = icQuarter(td); return { q, last, due: !last || icQuarter(last) !== q };
+}
+/** صفوف تقرير مراجعة الوصول من بيانات المنشأة (آخر دخول والتحقق بخطوتين يُجلبان من خدمة الدخول عند الطلب) */
+function icAccessRows(org) {
+  const brN = (u) => { const R = ROLES[u.role] || {}; return R.scope === 'all' ? 'كل الفروع' : R.scope === 'assigned' ? ((u.allowedBranchIds || []).length + ' فرع') : (((org.branches || []).find(b => b.id === u.branchId) || {}).name || '—'); };
+  return ((org && org.users) || []).map(u => ({ id: u.id, name: u.name || '', email: u.email || '', role: u.role, roleAr: (ROLES[u.role] || {}).ar || u.role, priv: icIsPriv(u.role), admin: !!(ROLES[u.role] || {}).admin, active: u.isActive !== false, scope: brN(u) }))
+    .sort((a, b) => (b.priv - a.priv) || (b.active - a.active) || a.name.localeCompare(b.name));
+}
 /* v56.181 — الإيجارات الدفعة أ (LS-01، LS-03؛ قرار المالك 2026-12-10؛ IFRS for SMEs القسم 20 — الطبعة الثالثة لم تتوافق مع IFRS 16):
    دفعة عقد الإيجار التي تغطي أكثر من شهر (ربع سنوي، نصف سنوي، سنوي) تُقترح من العقد مستند «مصروف مدفوع مقدمًا» جاهزًا بضغطة،
    يعتمده غير المعدّ كالمعتاد (v56.41)، فيُحمَّل الإيجار على أشهره بدل شهر الدفع. ويظهر في قائمة الإقفال تنبيه لكل دفعة بلا مستند،
@@ -11832,7 +11869,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, coOn, coSnapOf, coSellerFor, coBranchSeller, coDelBlock, coVatWarn, coEntityPL, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, coOn, coSnapOf, coSellerFor, coBranchSeller, coDelBlock, coVatWarn, coEntityPL, icOn, icSetOn, jePoster, icIsPriv, icGrantRec, icPendingGrants, icSame, icQuarter, icReviewState, icAccessRows, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -12581,7 +12618,7 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
     // v56.29 (التحقق المستقل): ما دامت الضوابط مفعّلة لا يُقبل تاريخ يسبق بدايتها — وإلا تجاوز الأمر الاعتماد والمنع بتاريخ قديم
     const st0 = dsOpenFrom(org); if (st0 && String(f.date || today()) < st0) return say('تاريخ الأمر يسبق بداية ضوابط أوامر الصرف (' + st0 + ') — استخدم تاريخًا من ' + st0, 'no');
     const why = dsBlockReason(org, { ...f, date: f.date || today() }); if (why) return say(why, 'no');
-    const route = dsRouteAt(org, f.date || today()); const direct = !route || jeOwner(me);
+    const route = dsRouteAt(org, f.date || today()); const direct = !route || jePoster(me);
     const isRef = f.category === TR_REFUND_CAT && !!f.closingRef;   // v56.78: استرداد فرق توريد — لا حساب مصروف أبدًا (قيده صندوق/بنك فرع الإغلاق)
     if (f.category === TR_REFUND_CAT && !f.closingRef) return say('استرداد فرق التوريد يُسجَّل من الخزينة على إغلاقه فقط', 'no');
     const mAcc = route && !isRef ? String(dsMapOf(org)[f.category] || '') : '';   // v56.30: يُثبَّت حساب البند وقت الإنشاء
@@ -12592,7 +12629,7 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
       if (f.method === 'cash' && f.amount > balance) return say('المبلغ يتجاوز رصيد الخزينة المتاح', 'no'); }
     const { handed: _h, cashAt: _c, ...f0 } = f;
     const rec = { ...f0, ...(hand ? { cashAt: f.cashAt || today(), cashBy: me.name, cashById: me.id || '', cashRecAt: nowISO() } : {}), id: uid('ds'), by: me.name, byId: me.id || '', createdAt: nowISO(), ...(mAcc ? { acc: mAcc } : {}), ...(bank ? { fundAcc: bank } : { fundAcc: undefined }),
-      ...(route ? { status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me.name, approvedAt: nowISO(), postDate: today(), ...(jeOwner(me) ? { selfPosted: true } : {}) } : {}) } : {}) };
+      ...(route ? { status: direct ? 'posted' : 'pending', ...(direct ? { approvedBy: me.name, approvedAt: nowISO(), postDate: today(), ...(jePoster(me) ? { selfPosted: true } : {}) } : {}) } : {}) };
     if (!rec.fundAcc) delete rec.fundAcc;
     if (await commit(d => ({ ...d, disbursements: [rec, ...(d.disbursements || [])] }), {
       actionType: 'cash_transfer', targetType: 'cash_transfer', targetId: rec.id,
@@ -12604,7 +12641,7 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
   };
   return (
     <Modal title="أمر صرف من الخزينة الرئيسية" icon={Banknote} onClose={onClose}
-      foot={<><button className="btn pri" onClick={save} data-ds-save><Check size={14} />{dsRouteAt(org, f.date || today()) && !jeOwner(me) ? 'إرسال للاعتماد' : 'اعتماد الصرف'}</button>
+      foot={<><button className="btn pri" onClick={save} data-ds-save><Check size={14} />{dsRouteAt(org, f.date || today()) && !jePoster(me) ? 'إرسال للاعتماد' : 'اعتماد الصرف'}</button>
         <button className="btn gh" onClick={onClose}>إلغاء</button></>}>
       <div className="mono-b" style={{ marginBottom: 14 }}>
         <span style={{ fontSize: 12 }}>الرصيد المتاح بالخزينة</span>
@@ -12647,7 +12684,7 @@ function DisbursementForm({ org, me, balance, commit, say, onClose, preset }) {
             onChange={e => set('reference', e.target.value)} />
         </Field>
       </div>
-      {dsRouteAt(org, f.date || today()) && !jeOwner(me) && dsPreOpen(org) && <div data-ds-pre style={{ marginTop: 8, fontSize: 12 }}>
+      {dsRouteAt(org, f.date || today()) && !jePoster(me) && dsPreOpen(org) && <div data-ds-pre style={{ marginTop: 8, fontSize: 12 }}>
         <label className="row" style={{ gap: 6, alignItems: 'center' }}><input type="checkbox" data-ds-pre-chk checked={!!f.handed} onChange={e => set('handed', e.target.checked)} />سُلِّم النقد فعلًا قبل الاعتماد</label>
         {f.handed && <label style={{ display: 'block', marginTop: 4 }}>تاريخ التسليم <input type="date" className="inp" data-ds-pre-date aria-label="تاريخ تسليم النقد" value={f.cashAt || today()} max={today()} onChange={e => set('cashAt', e.target.value)} /></label>}
         <InfoNote t="أمر صرف من الخزينة الرئيسية" className="hint" style={{ marginTop: 4 }}>يُقيَّد بتاريخ التسليم على 1402 «مبالغ صُرفت بانتظار الاعتماد» ويُخصم من الخزينة فورًا، ثم يُحمَّل على حساب البند عند اعتماده أو يُسترد إن رُفض.</InfoNote></div>}
@@ -15610,7 +15647,7 @@ function payRunMake(org, ops, me, picks, o) {
     if (bad) { errs.push(pk.name + ': المبلغ على ' + bad.no + ' يتجاوز المتبقي المتاح أو الفاتورة لم تعد قائمة'); return; }
     const v = { id: o.runId + '_' + String(pk.key).replace(/[^a-z0-9]/gi, ''), kind: 'pv', date: o.date, amount: r2(alloc.reduce((s, x) => s + x.amount, 0)), note: ('جولة سداد ' + (o.note || '')).trim(), by: (me && me.name) || '', byId: (me && me.id) || '', at: o.at,
       fund: o.pm === 'cash' ? '1101' : (o.fund && o.fund !== '1101' ? o.fund : '1201'), pm: o.pm, ...(String(o.ref || '').trim() ? { ref: String(o.ref).trim() } : {}), party: { t: 'sup', key: pk.key, name: pk.name }, alloc, payRun: o.runId };
-    if (cvNeedsAppr(org, v)) { if (jeOwner(me)) Object.assign(v, { status: 'posted', approvedBy: (me && me.name) || '', approvedAt: o.at, selfPosted: true }); else Object.assign(v, { status: 'pending' }); }   // v56.111: كما في CashVouchers (v56.32 T9)
+    if (cvNeedsAppr(org, v)) { if (jePoster(me)) Object.assign(v, { status: 'posted', approvedBy: (me && me.name) || '', approvedAt: o.at, selfPosted: true }); else Object.assign(v, { status: 'pending' }); }   // v56.111: كما في CashVouchers (v56.32 T9)
     const lb = cvLegacyBlock(ops, v); if (lb) { errs.push(pk.name + ': ' + lb); return; }
     vouchers.push(v); });
   return { vouchers, errs };
@@ -16160,7 +16197,7 @@ async function submitWaste({ org, me, commit, say, col, whId, branchId, lines, f
   const L = lines.map(l => ({ itemId: l.itemId, qty: q3(l.qty), val: Math.round(q3(l.qty) * ((avg || {})[l.itemId] || 0) * 100) / 100 }));
   const value = Math.round(sum(L, l => l.val) * 100) / 100;
   if (cfg.photoOver > 0 && value >= cfg.photoOver && !f.photo) { say('قيمة الهدر ' + money(value) + ' — أرفق صورة التالف', 'no'); return false; }
-  const base = { ...(whId ? { whId } : {}), ...(branchId ? { branchId } : {}), reason: f.reason, note: String(f.note || '').trim(), by: me.name, at: nowISO(), date: today() };
+  const base = { ...(whId ? { whId } : {}), ...(branchId ? { branchId } : {}), reason: f.reason, note: String(f.note || '').trim(), by: me.name, ...(me.id ? { byId: me.id } : {}), at: nowISO(), date: today() };   // v56.201 (IC-04): المعرّف للمقارنة بالهوية
   const det = L.map(l => itN(l.itemId) + ' ' + l.qty).join('، ').slice(0, 140) + ' · ' + wasteReasonAr(f.reason) + ' · ' + money(value);
   if (cfg.approveOver > 0 && value >= cfg.approveOver) {
     let rec = { id: uid('wr'), col, ...base, lines: L, value, photo: f.photo || '', status: 'pending' };
