@@ -1316,7 +1316,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const rows = apStmt(p).map(t => `<tr><td class="n">${_xe(t.date ?? '')}</td><td>${_xe(t.desc ?? '')}</td><td class="n">${t.credit ? money(t.credit) : ''}</td><td class="n">${t.debit ? money(t.debit) : ''}</td><td class="n">${money(t.run)}</td></tr>`).join('');
     printA4(org, 'كشف حساب مورد — ' + p.name, 'حتى ' + arDate(apToday),
       `<table><thead><tr><th>التاريخ</th><th>البيان</th><th>فاتورة/عليك</th><th>سداد</th><th>الرصيد</th></tr></thead><tbody>${rows}
-      <tr class="tot"><td colspan="4">الرصيد المستحق للمورد</td><td class="n">${money(p.balance)}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+      <tr class="tot"><td colspan="4">الرصيد المستحق للمورد</td><td class="n">${money(p.balance)}</td></tr></tbody></table>`, { proKind: 'stmtS' }) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const printArAging = () => {
     const rows = arRows.map(r => `<tr><td>${_xe(r.p.name)}</td><td class="n">${r.limit ? money(r.limit) : '—'}</td><td class="n">${money(r.b0)}</td><td class="n">${money(r.b30)}</td><td class="n">${money(r.b60)}</td><td class="n">${money(r.b90)}</td><td class="n">${money(r.total)}</td></tr>`).join('');
@@ -1329,7 +1329,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const rows = arStmt(p).map(t => `<tr><td class="n">${_xe(t.date ?? '')}</td><td>${_xe(t.desc)}</td><td class="n">${t.debit ? money(t.debit) : ''}</td><td class="n">${t.credit ? money(t.credit) : ''}</td><td class="n">${money(t.run)}</td></tr>`).join('');
     printA4(org, 'كشف حساب عميل — ' + p.name, 'حتى ' + arDate(arToday),
       `<table><thead><tr><th>التاريخ</th><th>البيان</th><th>على العميل</th><th>تحصيل</th><th>الرصيد المدين</th></tr></thead><tbody>${rows}
-      <tr class="tot"><td colspan="4">إجمالي المستحق على العميل</td><td class="n">${money(r2(-p.balance))}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+      <tr class="tot"><td colspan="4">إجمالي المستحق على العميل</td><td class="n">${money(r2(-p.balance))}</td></tr></tbody></table>`, { proKind: 'stmtC' }) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
 
   // ===== v8.0: طباعة القوائم المالية A4 =====
