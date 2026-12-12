@@ -12,6 +12,7 @@ export function setLangGlobal(l) {
 }
 export const EN = {
   // ===== الهوية (v46.8) =====
+  'مُتوازن': 'MUTAWAZIN', 'مُتوازن — MUTAWAZIN': 'MUTAWAZIN', 'توازن المال. قوة الأعمال.': 'Financial Balance. Business Strength.',
   'مُكتسَب': 'Muktasab', 'مُكتسَب — Muktasab': 'Muktasab', 'منصة واحدة، لكل الأعمال ومن أي مكان': 'One platform. Every business. Everywhere.', 'مُكتسَب (المعتمد)': 'Muktasab (default)', 'منصة الأعمال الذكية': 'Smart Business Platform',
   // ===== الإطار والتنقل =====
   'الرئيسية': 'Home', 'الإدارة المالية والتشغيلية': 'Finance & Operations', 'الموارد والرقابة': 'People & Control', 'التشغيل اليومي': 'Daily operations',

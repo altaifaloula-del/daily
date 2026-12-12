@@ -2268,6 +2268,51 @@ table.tb.tb-fp{min-width:520px}
 .aps-fs .card{margin:0}
 .aps-empty{padding:32px 12px;text-align:center;color:var(--dim);font-size:13px}
 @media(max-width:640px){.aps-dr{width:100vw;border-inline-start:0}}
+/* ═══ v56.203 — شاشة الدخول لهوية «مُتوازن» (الميزان المنقسم): تحت html[data-brand="v2"] فقط (?brand=v2، مُطفأة افتراضيًا) ═══
+   لوحة كحلية فيها الشعار ونقطتا التوازن، تفصلها زاوية 45° عن نموذج على الثلجي. حركة: دخول الشعار مرة واحدة فقط وتوقف مع «تقليل الحركة». */
+html[data-brand="v2"]{--mq2-navy:#0B192C;--mq2-petrol:#166977;--mq2-teal:#18A2B0;--mq2-gold:#C69C4E;--mq2-paper:#F4F6F8;--mq2-ink2:#4A5668;--mq2-line:#DCE3EA;--mq2-ph:#5B6675}
+html[data-brand="v2"] .gate.has-cover{background:var(--mq2-paper) !important;color-scheme:light;
+  --ink:var(--mq2-paper);--ink2:#fff;--ink3:#EEF1F5;--line:var(--mq2-line);--line-g:var(--mq2-line);--frame:var(--mq2-line);--frame-o:var(--mq2-line);--txt:var(--mq2-navy);--dim:var(--mq2-ink2);--faint:var(--mq2-ph);--brass:var(--mq2-petrol);--brass-d:var(--mq2-petrol)}
+html[data-brand="v2"] .gate.has-cover .mq-fx,html[data-brand="v2"] .gate.has-cover .mq-aurora{display:none}
+html[data-brand="v2"] .gate.has-cover::before,html[data-brand="v2"] .gate.has-cover::after{display:none}
+html[data-brand="v2"] .gate.has-cover .gate-c .mq-card,html[data-brand="v2"] .gate.has-cover .gate-c .card{background:#fff !important;border:1px solid var(--mq2-line);outline:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-brand="v2"] .gate.has-cover .gate-c input::placeholder{color:var(--mq2-ph);opacity:1}
+html[data-brand="v2"] .gate.has-cover .gate-c input:focus-visible,html[data-brand="v2"] .gate.has-cover .gate-c .inp:focus{outline:2px solid transparent;border-color:var(--mq2-petrol);box-shadow:0 0 0 2px var(--mq2-petrol)}
+html[data-brand="v2"] .gate.has-cover .gate-c .btn.pri{background:var(--mq2-navy);color:var(--mq2-paper);border-color:var(--mq2-navy)}
+html[data-brand="v2"] .gate.has-cover .gate-c .btn.pri:hover:not(:disabled){background:#12263F}
+html[data-brand="v2"] .gate.has-cover .gate-c .btn.pri:focus-visible{outline:2px solid var(--mq2-gold);outline-offset:2px}
+html[data-brand="v2"] .gate.has-cover .gate-c .mq-link{color:var(--mq2-petrol);display:inline-block;padding:12px 8px;min-height:44px}
+html[data-brand="v2"] .gate.has-cover .gate-c h1,html[data-brand="v2"] .gate.has-cover .gate-c h2,html[data-brand="v2"] .gate.has-cover .gate-c h3{color:var(--mq2-navy)}
+html[data-brand="v2"] .gate.has-cover .gate-c .bhead div,html[data-brand="v2"] .gate.has-cover .gate-c label{color:var(--mq2-ink2)}
+/* لوحة الهوية الكحلية */
+html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover{display:grid;place-items:center;position:relative;border:0;box-shadow:none !important;color:var(--mq2-paper);
+  background:linear-gradient(160deg,var(--mq2-navy) 0,color-mix(in srgb,var(--mq2-navy) 88%,var(--mq2-petrol)) 100%)}
+html[data-brand="v2"] .mq2-cover::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(240px 240px at 50% 36%,color-mix(in srgb,var(--mq2-teal) 14%,transparent),transparent 75%)}
+html[data-brand="v2"] .mq2-in{position:relative;display:flex;flex-direction:column;align-items:center;gap:24px;padding:32px;text-align:center}
+html[data-brand="v2"] .mq2-brand-m{display:none}
+html[data-brand="v2"] .mq2-dots{display:flex;gap:12px}
+html[data-brand="v2"] .mq2-dots i{width:10px;height:10px;background:var(--mq2-gold);transform:rotate(45deg);display:block}
+html[data-brand="v2"] .mq2-ver{position:absolute;inset-block-end:16px;inset-inline:0;text-align:center;font:500 12px/1 'IBM Plex Sans',Manrope,var(--font-en,sans-serif);letter-spacing:.06em;color:var(--mq2-paper);opacity:.62}
+html[data-brand="v2"] .mq2-sub{font:600 15px/1.6 'IBM Plex Sans Arabic','Noto Sans Arabic',var(--font-ui,sans-serif);color:var(--mq2-paper);opacity:.86}
+@media (min-width:960px){
+  html[data-brand="v2"] .gate.has-cover{grid-template-columns:minmax(0,48fr) minmax(0,52fr)}
+  html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover{min-height:100vh;padding-inline-end:70px}
+  html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover:dir(ltr){clip-path:polygon(0 0,100% 0,calc(100% - 90px) 100%,0 100%)}
+  html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover:dir(rtl){clip-path:polygon(0 0,100% 0,100% 100%,90px 100%)}
+  html[data-brand="v2"] .gate.has-cover .gate-c{max-width:400px;justify-self:center}
+}
+@media (max-width:959px){
+  html[data-brand="v2"] .gate.has-cover .gate-cover.mq2-cover{min-height:200px;border:0;clip-path:polygon(0 0,100% 0,100% calc(100% - 28px),0 100%)}
+  html[data-brand="v2"] .mq2-in{padding:20px 16px 36px;gap:10px}
+  html[data-brand="v2"] .mq2-brand-d,html[data-brand="v2"] .mq2-dots{display:none}
+  html[data-brand="v2"] .mq2-brand-m{display:block}
+  html[data-brand="v2"] .mq2-sub{font-size:13px}
+}
+@media (prefers-reduced-motion:no-preference){html[data-brand="v2"] .mq2-in{animation:mq2In .6s cubic-bezier(.22,1,.36,1) both}}
+@keyframes mq2In{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media print{html[data-brand="v2"] .mq2-cover{display:none}}
+/* ═══ /v56.203 — نهاية كتلة شاشة الدخول ═══ */
+
 /* v56.86 — شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا) — mods/ui/InfoTip.jsx. رموز الهوية وحدها (لا ألوان جديدة)،
    خصائص منطقية للاتجاهين، وفوق النوافذ (.mask 80) ولوحة الإعدادات (91). الزر 44×44 بهامش سالب 11px فلا يكبر السطر. */
 .itip{display:inline-flex;vertical-align:middle;position:relative}

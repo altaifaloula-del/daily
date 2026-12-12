@@ -1,0 +1,50 @@
+[
+ {
+  "tag": "d-ar",
+  "h": false,
+  "cover": true,
+  "errs": []
+ },
+ {
+  "tag": "d-ar-dark",
+  "h": false,
+  "cover": true,
+  "errs": []
+ },
+ {
+  "tag": "t-ar",
+  "h": false,
+  "cover": true,
+  "errs": []
+ },
+ {
+  "tag": "m-ar",
+  "h": false,
+  "cover": true,
+  "errs": []
+ },
+ {
+  "tag": "d-en",
+  "h": false,
+  "cover": true,
+  "errs": []
+ },
+ {
+  "tag": "m-en",
+  "h": false,
+  "cover": true,
+  "errs": []
+ },
+ {
+  "tag": "w-ar",
+  "h": false,
+  "cover": true,
+  "errs": []
+ },
+ {
+  "tag": "d-ar-old",
+  "h": false,
+  "cover": false,
+  "errs": []
+ }
+]
