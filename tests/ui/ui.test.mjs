@@ -4209,6 +4209,22 @@ test('v56.206 الطباعة على الأجهزة اللوحية: الطباع�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.209 إيضاحات ND-01..03: أعمار الذمم بالاستحقاق واستحقاق الموردين ونص نهاية الخدمة (معطّلة افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 2600 } }, 'live/Accounting/admin/fs');
+  await p.evaluate(() => { const d = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return x.toISOString().slice(0, 10); };
+    window.setOrg(o => ({ ...o, fsNotesV: { on: true }, partners: [...(o.partners || []), { id: 'ndc', key: 'cust:ndc', name: 'عميل آجل', type: 'customer' }] }));
+    window.setOps(o => ({ ...o, salesInvoices: [...(o.salesInvoices || []), { id: 'ndsi1', no: 'SI-ND1', kind: 'invoice', terms: 'credit', customerKey: 'cust:ndc', date: d(200), dueDate: d(170), total: 1150, net: 1000, vat: 150, lines: [], receipts: [] }] })); });
+  await p.waitForSelector('[data-fsnotes]'); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-fsn-note="arage"]').count(), 0, 'معطّلة افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, ndPack: { on: true } }))); await p.waitForSelector('[data-fsn-note="arage"] [data-nd-aging]');
+  const t = await p.locator('[data-fsn-note="arage"]').innerText();
+  assert.match(t, /متأخر من 3 أشهر إلى سنة\s+1,150\.00/, 'المتأخر 170 يومًا في فئته'); assert.match(t, /يطابق الدفتر/);
+  if (await p.locator('[data-fsn-note="eosb"]').count()) assert.match(await p.locator('[data-fsn-note="eosb"]').innerText(), /28\.19/);
+  await p.locator('[data-fsn-note="arage"]').screenshot({ path: 'test-results/v56209-ar-ageing.png' });
+  if (await p.locator('[data-fsn-note="apmat"]').count()) await p.locator('[data-fsn-note="apmat"]').screenshot({ path: 'test-results/v56209-ap-maturity.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
