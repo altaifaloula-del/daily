@@ -3606,6 +3606,23 @@ function budActualOf(A, ym, bf) {
     (e.lines || []).forEach(l => { if (bf !== undefined && lnCc(e, l) !== String(bf || '')) return; M[l.code] = (M[l.code] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0); }); });
   return M;
 }
+/* v56.215 (طلب المالك 2026-12-12) — «الشريك» بعد اسم الحساب في القيود. عرض فقط، ويتبع مفتاح org.jeMemo.on (معطّل افتراضيًا).
+   لا حقل جديد على السطر: الاسم يُستخلص من مستند القيد نفسه (معرّف القيد inv:/si:/cv:) ولسطر حساب ذمم فقط: 2101 ذمم الموردين، 1380 ذمم العملاء.
+   ما لا يُعرف مستنده يبقى فارغًا ولا يُخمَّن. المصدر: فاتورة المورد (supplierName)، فاتورة المبيعات (buyer.name)، السند (party.name). */
+const JE_PARTNER_CODES = { '2101': 'sup', '1380': 'cust' };
+function jePartnerIndex(ops) {
+  const o = ops || {}; let inv = null, si = null, cv = null;
+  const by = (a) => { const m = new Map(); (a || []).forEach(x => { if (x && x.id != null) m.set(String(x.id), x); }); return m; };
+  return (e, l) => {
+    const kind = JE_PARTNER_CODES[String((l && l.code) || '')]; if (!kind || !e || !e.id) return '';
+    const m = /^(inv|si|cv):([^:]+)/.exec(String(e.id)); if (!m) return '';
+    if (m[1] === 'inv') { inv = inv || by(o.invoices); const x = inv.get(m[2]); return kind === 'sup' && x ? String(x.supplierName || '') : ''; }
+    if (m[1] === 'si') { si = si || by(o.salesInvoices); const x = si.get(m[2]); return kind === 'cust' && x ? String((x.buyer && x.buyer.name) || x.customerName || '') : ''; }
+    cv = cv || by(o.cashVouchers); const v = cv.get(m[2]); if (!v) return '';
+    const pt = v.party || {}; return String(pt.name || '') && ((kind === 'sup' && pt.t === 'sup') || (kind === 'cust' && pt.t === 'cust')) ? String(pt.name) : '';
+  };
+}
+export { JE_PARTNER_CODES, jePartnerIndex };
 export { CC_HQ, CC_EXCL, ccExcluded, jeMemoOf, lnCc, jeDesc, ccKey, memoClean, piiMask, memoFix, jeEffLines, jeRevLines, ccInherit, ccAggOf, ccShiftOf, lnCcPL, budActualOf };
 
 function buildAccounting(org, ops) {
@@ -5477,7 +5494,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.212';
+const APP_VER = 'v56.215';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

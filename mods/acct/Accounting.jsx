@@ -80,6 +80,7 @@ import { roleHasTab } from '../../App.jsx';
 import { motionOn } from '../../ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { AcctSkel } from '../ui/AcctSkel.jsx';   // v56.132 هيكل التحميل
 import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
+import { jePartnerIndex } from '../../App.jsx';   // v56.215 عمود «الشريك» بعد اسم الحساب (يتبع org.jeMemo.on)
 import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';   // v56.98 واجهة المرحلة 1 (org.jeMemo، معطّل افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 ضابط تاريخ القيد
 
@@ -155,7 +156,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
 
   const A = useMemo(() => buildAccounting(org, ops), [org, ops]);
   // v56.98 (§11، §13): البيان ومركز التكلفة لكل سطر — المفتاح مطفأ ⇒ العرض والإدخال كما كانا حرفيًا
-  const JM = jeMemoOf(org);
+  const JM = jeMemoOf(org); const jpn = jePartnerIndex(ops);   // v56.215: الشريك بعد اسم الحساب (يُفهرس عند أول استعمال فقط)
   const dsc = (e) => (JM.on ? jeDesc(e) : (e && e.title) || '');   // «العنوان الأصلي — البيان» (العنوان لا يُستبدل أبدًا)
   const brNm = (id) => !id ? 'المركز الرئيسي' : (((org.branches || []).find(b => b.id === id) || {}).name || 'فرع غير معرّف');
   const lnMemoTxt = (e) => (e.lines || []).map(l => l.memo || '').filter(Boolean).join(' ');
@@ -1749,10 +1750,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const journalRows = () => {
     // v56.98 (§11.3): والمفتاح مشغّل — البيان «العنوان — البيان»، وبعد «اسم الحساب» «بيان السطر» و«مركز التكلفة»؛ والمفتاح مطفأ: 8 أعمدة كما هي
     const ex = JM.on;
-    const rows = [['رقم القيد', 'التاريخ', 'البيان', 'المصدر', 'رمز الحساب', 'اسم الحساب', ...(ex ? ['بيان السطر', 'مركز التكلفة'] : []), 'مدين', 'دائن']];
+    const rows = [['رقم القيد', 'التاريخ', 'البيان', 'المصدر', 'رمز الحساب', 'اسم الحساب', ...(ex ? ['الشريك', 'بيان السطر', 'مركز التكلفة'] : []), 'مدين', 'دائن']];
     jrEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || ''))
-      .forEach(e => e.lines.forEach(l => rows.push([e.no, e.date, dsc(e), e.src, l.code, l.name, ...(ex ? [l.memo || '', brNm(lnCc(e, l))] : []), l.debit || '', l.credit || ''])));
-    rows.push(['', '', '', '', '', 'الإجمالي', ...(ex ? ['', ''] : []), Math.round(tbD * 100) / 100, Math.round(tbC * 100) / 100]);
+      .forEach(e => e.lines.forEach(l => rows.push([e.no, e.date, dsc(e), e.src, l.code, l.name, ...(ex ? [jpn(e, l), l.memo || '', brNm(lnCc(e, l))] : []), l.debit || '', l.credit || ''])));
+    rows.push(['', '', '', '', '', 'الإجمالي', ...(ex ? ['', '', ''] : []), Math.round(tbD * 100) / 100, Math.round(tbC * 100) / 100]);
     return rows;
   };
   const tbRows = () => {
@@ -1809,8 +1810,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const xlRpt = (base, spec) => { try { dlBlob(base + '_' + expTag + '.xlsx', makeRptXlsx(org, spec)); } catch (e) { say('تعذّر توليد Excel', 'no'); } };
   const xlJournal = () => xlRpt('دفتر_اليومية', { id: 'journal', title: 'دفتر اليومية', sub: rptPer, meta: rptMeta, filters: bfLabel ? [['الفرع', bfLabel]] : [],
     columns: [{ key: 'no', label: 'رقم القيد', w: 10 }, { key: 'date', label: 'التاريخ', type: 'date' }, { key: 'title', label: 'البيان', w: 34 }, { key: 'src', label: 'المصدر', w: 16 }, { key: 'code', label: 'رمز الحساب', w: 10 }, { key: 'name', label: 'اسم الحساب', w: 26 },
-      ...(JM.on ? [{ key: 'lmemo', label: 'بيان السطر', w: 28 }, { key: 'cc', label: 'مركز التكلفة', w: 16 }] : []), { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }],
-    rows: jrEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || '')).flatMap(e => e.lines.map(l => ({ no: e.no, date: e.date, title: dsc(e), src: e.src, code: l.code, name: l.name, ...(JM.on ? { lmemo: l.memo || '', cc: brNm(lnCc(e, l)) } : {}), debit: l.debit || null, credit: l.credit || null }))) });
+      ...(JM.on ? [{ key: 'partner', label: 'الشريك', w: 24 }, { key: 'lmemo', label: 'بيان السطر', w: 28 }, { key: 'cc', label: 'مركز التكلفة', w: 16 }] : []), { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }],
+    rows: jrEntries.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.no || '').localeCompare(b.no || '')).flatMap(e => e.lines.map(l => ({ no: e.no, date: e.date, title: dsc(e), src: e.src, code: l.code, name: l.name, ...(JM.on ? { partner: jpn(e, l), lmemo: l.memo || '', cc: brNm(lnCc(e, l)) } : {}), debit: l.debit || null, credit: l.credit || null }))) });
   const xlTB = () => xlRpt(tbPreOn ? 'ميزان_المراجعة_قبل_الإقفال' : 'ميزان_المراجعة', { id: 'tb', title: tbPreOn ? 'ميزان المراجعة قبل الإقفال' : 'ميزان المراجعة', sub: rptPer, meta: rptMeta, filters: bfLabel ? [['الفرع', bfLabel]] : [],
     columns: [{ key: 'code', label: 'رمز الحساب', w: 10 }, { key: 'name', label: 'اسم الحساب', w: 32 }, { key: 'kind', label: 'النوع', w: 12 }, { key: 'open', label: 'رصيد أول المدة', type: 'money' }, { key: 'debit', label: 'مدين', type: 'money', total: 'sum' }, { key: 'credit', label: 'دائن', type: 'money', total: 'sum' }, { key: 'close', label: 'رصيد آخر المدة', type: 'money' }],
     rows: A.accounts.filter(tbShow).map(a => { const x = tbMov(a); return { code: a.code, name: a.name, kind: kindAr[a.kind] || a.kind, open: Math.round(tbOpen(a) * 100) / 100, debit: Math.round(x.debit * 100) / 100, credit: Math.round(x.credit * 100) / 100, close: tbClose(a) }; }),
@@ -2079,13 +2080,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                     {open[e.id] && (
                       <tr><td colSpan={5} style={{ padding: 0 }}>
                         <div style={{ background: 'var(--ink)', border: '1px solid var(--line-g)', borderRadius: 10, margin: '4px 2px 10px', padding: 12 }}>
-                          {(() => { const mC = JM.on && e.lines.some(l => l.memo), cC = (JM.on || JM.lineCc) && e.lines.some(l => lnCc(e, l) !== String(e.branchId || ''));   // v56.98 (§11.1): «البيان» و«المركز» (الثاني إن اختلف مركز سطر عن فرع القيد)
+                          {(() => { const pC = JM.on && e.lines.some(l => jpn(e, l)), mC = JM.on && e.lines.some(l => l.memo), cC = (JM.on || JM.lineCc) && e.lines.some(l => lnCc(e, l) !== String(e.branchId || ''));   // v56.98 (§11.1): «البيان» و«المركز» (الثاني إن اختلف مركز سطر عن فرع القيد)
                             return <table className="tb" style={{ fontSize: 12 }}>
-                            <thead><tr><th>الحساب</th>{mC && <th>بيان السطر</th>}{cC && <th>مركز التكلفة</th>}<th style={{ textAlign: 'end' }}>مدين</th><th style={{ textAlign: 'end' }}>دائن</th></tr></thead>
+                            <thead><tr><th>الحساب</th>{pC && <th>الشريك</th>}{mC && <th>بيان السطر</th>}{cC && <th>مركز التكلفة</th>}<th style={{ textAlign: 'end' }}>مدين</th><th style={{ textAlign: 'end' }}>دائن</th></tr></thead>
                             <tbody>
                               {e.lines.map((l, i) => (
                                 <tr key={i}>
                                   <td>{codeChip(l.code)} <span style={{ marginInlineStart: 4 }}>{l.name}</span></td>
+                                  {pC && <td data-je-partner data-noi18n style={{ fontSize: 11.5 }}>{jpn(e, l) ? <bdi>{jpn(e, l)}</bdi> : '—'}</td>}
                                   {mC && <td data-je-lmemo data-noi18n style={{ fontSize: 11.5 }}>{l.memo ? <bdi>{l.memo}</bdi> : '—'}</td>}
                                   {cC && <td data-je-lcc style={{ fontSize: 11.5 }}><bdi>{brNm(lnCc(e, l))}</bdi></td>}
                                   <td className="num" style={{ textAlign: 'end' }}>{l.debit ? money(l.debit) : '—'}</td>
@@ -2093,7 +2095,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                                 </tr>
                               ))}
                               <tr style={{ fontWeight: 700 }}>
-                                <td colSpan={1 + (mC ? 1 : 0) + (cC ? 1 : 0)}>الإجمالي {e.balanced ? '— متوازن ✓' : ''}</td>
+                                <td colSpan={1 + (pC ? 1 : 0) + (mC ? 1 : 0) + (cC ? 1 : 0)}>الإجمالي {e.balanced ? '— متوازن ✓' : ''}</td>
                                 <td className="num" style={{ textAlign: 'end', color: 'var(--brass-t)' }}>{money(e.debit)}</td>
                                 <td className="num" style={{ textAlign: 'end', color: 'var(--brass-t)' }}>{money(e.credit)}</td>
                               </tr>
