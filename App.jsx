@@ -4692,6 +4692,8 @@ const jeLive = (j) => !j || !j.status || j.status === 'posted';
 const jeOwner = (me) => !!(ROLES[me?.role] || {}).admin;
 /* v56.201 (IC-01، قرار المالك 2026-12-12) تحت org.icCtl: مع المفتاح لا يُرحّل «مسؤول النظام» قيدًا أو سندًا مباشرة — يمر بالاعتماد كغيره؛
    الترحيل المباشر للإدارة العليا وحدها. صلاحيات الاعتماد وإدارة النظام كما هي. العلم يُضبط من المنشأة المحمّلة (icSetOn) كأعلام grrSetOn. */
+/* v56.206 (قرار المالك 2026-12-12) تحت org.printFix: الطباعة فور النقرة (متصفحات الأجهزة اللوحية تتجاهل الطباعة المتأخرة)، ورسالة إن لم تُفتح نافذة الطباعة، وزر «تنزيل PDF» */
+let _pfFlag = false; const pfOn = (org) => !!(org && org.printFix && org.printFix.on); const pfSetOn = (org) => { _pfFlag = pfOn(org); };
 let _icFlag = false; const icOn = (org) => !!(org && org.icCtl && org.icCtl.on); const icSetOn = (org) => { _icFlag = icOn(org); };
 const jePoster = (me) => jeOwner(me) && !(_icFlag && me && me.role === 'system_admin');
 /** v49.0 (قرار المالك G1): القيد الآلي (إقفال ضريبي، سداد، كشف بنك، تسوية الشبكة) يمر بالاعتماد كاليدوي — المالك وحده يُرحّله مباشرة */
@@ -5451,7 +5453,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.205';
+const APP_VER = 'v56.206';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5637,7 +5639,7 @@ function UpdateGate({ rel }) {
 function PlatformApp() {
   useEffect(() => { const h = setTimeout(prefetchMods, 2500); return () => clearTimeout(h); }, []);   // v38.3 جلب التطبيقات في الخلفية بعد ظهور الواجهة
   const [org, setOrg] = useState(null);
-  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lypSetOn(org); icSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
+  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lypSetOn(org); icSetOn(org); pfSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
   const itipOn = infoTipsOn(org); useLayoutEffect(() => { setInfoTips(itipOn); }, [itipOn]);   // v56.86 شرح الأقسام خلف «i» — مطفأ افتراضيًا
   // v56.54: جهاز موسوم لفتح نقطة البيع دون إنترنت والمفتاح أُطفئ ⇒ يُلغى عامل pos-sw ويُمسح كاشه (متصلًا وبإعدادات منشأة محمّلة فقط)
   const shellOff = posShellOff(org);   // v56.56 (b): غياب posCfg في منشأة محمّلة = مطفأ
@@ -11908,7 +11910,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, PRO_DOC, proDocOn, dpOn, jvHtml, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml, coOn, coSnapOf, coSellerFor, coBranchSeller, coDelBlock, coVatWarn, coEntityPL, icOn, icSetOn, jePoster, icIsPriv, icGrantRec, icPendingGrants, icSame, icQuarter, icReviewState, icAccessRows, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, PRO_DOC, proDocOn, pfOn, pfSetOn, printFontsLoaded, dpOn, jvHtml, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml, coOn, coSnapOf, coSellerFor, coBranchSeller, coDelBlock, coVatWarn, coEntityPL, icOn, icSetOn, jePoster, icIsPriv, icGrantRec, icPendingGrants, icSame, icQuarter, icReviewState, icAccessRows, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -12557,8 +12559,11 @@ function printFitHint(plan) {
 // الخطوط المحلية تُحمَّل قبل فتح الطباعة (بحد أقصى 1.5 ثانية) — وإلا قد تخرج الحروف العربية بالخط البديل
 const printFontsReady = () => { try { const f = document.fonts; if (!f || !f.load) return Promise.resolve();
   return Promise.race([Promise.all(["400 16px 'IBM Plex Sans Arabic'", "700 16px 'IBM Plex Sans Arabic'", "16px MizanNum"].map(x => f.load(x).catch(() => null))), new Promise(r => setTimeout(r, 1500))]); } catch { return Promise.resolve(); } };
+/** هل خطوط الطباعة محمّلة الآن؟ (فتُطلب الطباعة فورًا داخل النقرة نفسها) */
+const printFontsLoaded = () => { try { const f = document.fonts; return !f || !f.check || ["400 16px 'IBM Plex Sans Arabic'", "700 16px 'IBM Plex Sans Arabic'"].every(x => f.check(x)); } catch { return false; } };
 function printHtmlInPage(html, opt) {
   try {
+    if (_pfFlag) { const clean = preparePrint(html, opt); try { window.print(); } catch { } setTimeout(clean, 60000); return true; }   // v56.206: داخل النقرة نفسها (الخطوط تُحمَّل مسبقًا عند فتح العارض)
     const clean = preparePrint(html, opt);
     Promise.all([printFontsReady(), new Promise(r => setTimeout(r, 250))]).then(() => { try { window.print(); } catch { } setTimeout(clean, 60000); });
     return true;
@@ -13834,12 +13839,18 @@ function openDocWin(features) {
     if (dw > cw + 4) de.style.zoom = String(Math.max(0.35, cw / dw)); } catch { /* */ } };
   const render = () => { t = null; buf = mzBrandDoc(buf); ifr.srcdoc = buf; ttl.textContent = docTitleOf(buf); };   // v56.94: العنوان من المستند المحلَّل (& و" تظهر حرفيًا لا مهرَّبة)
   ifr.addEventListener('load', () => { fit(); upHint(); });
-  const close = () => { if (closed) return; closed = true; try { box.remove(); } catch { /* */ } window.removeEventListener('popstate', onPop); window.removeEventListener('beforeprint', onBefore); if (history.state && history.state.mzDoc) { try { history.back(); } catch { /* */ } } };
+  const close = () => { if (closed) return; closed = true; try { box.remove(); } catch { /* */ } window.removeEventListener('popstate', onPop); window.removeEventListener('beforeprint', onBefore); try { window.removeEventListener('beforeprint', pfMark); } catch { /* */ } if (history.state && history.state.mzDoc) { try { history.back(); } catch { /* */ } } };
   const onPop = () => { if (!closed) { closed = true; try { box.remove(); } catch { /* */ } window.removeEventListener('popstate', onPop); window.removeEventListener('beforeprint', onBefore); } };
   try { history.pushState({ ...(history.state || {}), mzDoc: 1 }, ''); } catch { /* */ }
   window.addEventListener('popstate', onPop);
   bClose.onclick = close;
-  bPrint.onclick = () => { printHtmlInPage(buf, popt()); };
+  let pfSeen = false; const pfMark = () => { pfSeen = true; }; window.addEventListener('beforeprint', pfMark);
+  if (_pfFlag) { try { printFontsReady(); } catch { /* */ } }   // تحميل الخطوط مسبقًا
+  bPrint.onclick = () => { pfSeen = false; printHtmlInPage(buf, popt());
+    if (_pfFlag) setTimeout(() => { if (!closed && !pfSeen) { hint.textContent = 'لم يفتح المتصفح نافذة الطباعة — استعمل «تنزيل PDF» ثم اطبع الملف أو شاركه'; hint.style.display = ''; hint.setAttribute('data-docv-noprint', ''); } }, 2500); };
+  const bPdf = _pfFlag ? mk('تنزيل PDF', '#7a3b3b') : null;   // v56.206
+  if (bPdf) { bPdf.setAttribute('data-docv-pdf', ''); bPdf.onclick = async () => { const t0 = bPdf.textContent; bPdf.textContent = 'جارٍ التجهيز…'; bPdf.disabled = true;
+    try { dl(await docPdf(ifr), 'pdf'); } catch (e) { alert('تعذّر إنشاء PDF: ' + (e && e.message || e)); } finally { bPdf.textContent = t0; bPdf.disabled = false; } }; }
   // v51.6: طباعة المتصفح نفسه (Ctrl+P أو قائمة المشاركة) والعارض مفتوح — كانت تطبع شريط الأزرار وإطارًا فارغًا؛ الآن تطبع المستند وحده
   const onBefore = () => { if (!closed && buf && !document.getElementById('mz-print')) { try { preparePrint(buf, popt()); } catch { /* */ } } };
   window.addEventListener('beforeprint', onBefore);
@@ -13855,6 +13866,22 @@ function openDocWin(features) {
     focus() { }, print() { /* على الجوال لا تُفتح الطباعة تلقائيًا — زر «طباعة / PDF» في الشريط */ }, close
   };
   return fake;
+}
+/* v56.206 — «تنزيل PDF» من عارض المستندات: يرسم المستند المعروض بمحرك المتصفح نفسه (html-to-image) ثم يقسّمه صفحات A4 في jsPDF.
+   المكتبتان تُحمَّلان عند الضغط فقط. الناتج صورة للمستند (النص غير قابل للنسخ)، وقد ينقسم سطر جدول عند حد الصفحة. */
+async function docPdf(ifr) {
+  const [{ toCanvas }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
+  const d = ifr.contentDocument; if (!d || !d.body) throw new Error('المستند غير جاهز');
+  const de = d.documentElement, z = de.style.zoom; de.style.zoom = '';
+  let canvas; try { canvas = await toCanvas(d.body, { pixelRatio: 2, backgroundColor: '#ffffff', width: d.body.scrollWidth, height: d.body.scrollHeight }); } finally { de.style.zoom = z; }
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }); const M = 8, IW = 210 - 2 * M, PH = 297 - 2 * M;
+  const pxPerMm = canvas.width / IW, pageH = Math.floor(PH * pxPerMm);
+  for (let y = 0, i = 0; y < canvas.height; y += pageH, i++) {
+    const h = Math.min(pageH, canvas.height - y); const c = document.createElement('canvas'); c.width = canvas.width; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, h); g.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+    if (i) pdf.addPage(); pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', M, M, IW, h / pxPerMm);
+  }
+  return pdf.output('blob');
 }
 /* v41.2 — جداول تقرير HTML ⇒ صفوف (للتصدير Excel/CSV): الخلية الرقمية تُحوَّل رقمًا (بلا فواصل الآلاف)، واسم الجدول من أقرب عنوان قبله */
 function docTables(html) {
