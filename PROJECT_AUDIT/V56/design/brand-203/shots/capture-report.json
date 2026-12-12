@@ -1,0 +1,77 @@
+[
+ {
+  "tag": "off",
+  "title": "مُكتسَب — Muktasab | منصة الأعمال الذكية",
+  "lock": [
+   "v1",
+   "v1"
+  ],
+  "sym": [
+   "v1",
+   "v1"
+  ],
+  "manifest": "http://127.0.0.1:41305/manifest.webmanifest",
+  "theme": "#10294A",
+  "errs": []
+ },
+ {
+  "tag": "on",
+  "title": "مُتوازن — MUTAWAZIN | توازن المال. قوة الأعمال.",
+  "lock": [
+   "v2",
+   "v2"
+  ],
+  "sym": [
+   "v2",
+   "v2"
+  ],
+  "manifest": "http://127.0.0.1:41305/brand-v2/manifest.webmanifest",
+  "theme": "#0B192C",
+  "errs": []
+ },
+ {
+  "tag": "on-dark",
+  "title": "مُتوازن — MUTAWAZIN | توازن المال. قوة الأعمال.",
+  "lock": [
+   "v2",
+   "v2"
+  ],
+  "sym": [
+   "v2",
+   "v2"
+  ],
+  "manifest": "http://127.0.0.1:41305/brand-v2/manifest.webmanifest",
+  "theme": "#0B192C",
+  "errs": []
+ },
+ {
+  "tag": "on-mobile",
+  "title": "مُتوازن — MUTAWAZIN | توازن المال. قوة الأعمال.",
+  "lock": [
+   "v2",
+   "v2"
+  ],
+  "sym": [
+   "v2",
+   "v2"
+  ],
+  "manifest": "http://127.0.0.1:41305/brand-v2/manifest.webmanifest",
+  "theme": "#0B192C",
+  "errs": []
+ },
+ {
+  "tag": "off-mobile",
+  "title": "مُكتسَب — Muktasab | منصة الأعمال الذكية",
+  "lock": [
+   "v1",
+   "v1"
+  ],
+  "sym": [
+   "v1",
+   "v1"
+  ],
+  "manifest": "http://127.0.0.1:41305/manifest.webmanifest",
+  "theme": "#10294A",
+  "errs": []
+ }
+]

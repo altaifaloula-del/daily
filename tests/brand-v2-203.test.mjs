@@ -1,0 +1,42 @@
+/* v56.203 — هوية «مُتوازن MUTAWAZIN» (المظهر فقط، النموذج 06): معطّلة افتراضيًا + مطابقة الدليل + عدم المساس بالهوية الحالية */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { BRAND2, brandV2On, applyBrandV2Head } from '../brand-v2.js';
+
+const win = (search = '', stored = null) => { const st = new Map(stored ? [['mq:brand', stored]] : []);
+  return { location: { search }, localStorage: { getItem: k => (st.has(k) ? st.get(k) : null), setItem: (k, v) => st.set(k, v), removeItem: k => st.delete(k) } }; };
+
+test('معطّلة افتراضيًا؛ ?brand=v2 تفعّل وتحفظ؛ ?brand=v1 توقف؛ آمنة بلا window/تخزين', () => {
+  assert.equal(brandV2On(null), false); assert.equal(brandV2On(win()), false);
+  const w = win('?brand=v2'); assert.equal(brandV2On(w), true); assert.equal(brandV2On(win('', 'v2')), true);
+  assert.equal(brandV2On(win('?brand=v1', 'v2')), false);
+  assert.equal(brandV2On({ location: { search: '' }, get localStorage() { throw new Error('محجوب'); } }), false);
+});
+
+test('الأسماء والألوان مطابقة لدليل الهوية (النظام اللوني المعتمد)', () => {
+  assert.equal(BRAND2.nameAr, 'مُتوازن'); assert.equal(BRAND2.nameEn, 'MUTAWAZIN'); assert.equal(BRAND2.tagAr, 'توازن المال. قوة الأعمال.');
+  assert.deepEqual(BRAND2.color, { navy: '#0B192C', petrol: '#166977', teal: '#18A2B0', gold: '#C69C4E', paper: '#F4F6F8' });
+});
+
+test('هندسة الرمز: أربعة عناصر من SVG الدليل، ونقطتا توازن ذهبيتان', () => {
+  assert.equal(BRAND2.shapes.petrol.length, 1); assert.equal(BRAND2.shapes.tealPaths.length, 2); assert.equal(BRAND2.shapes.gold.length, 2);
+  for (const f of ['mutawazin-symbol.svg', 'mutawazin-app-icon.svg', 'mutawazin-app-icon-maskable.svg', 'manifest.webmanifest', 'mutawazin-192.png', 'mutawazin-512.png', 'mutawazin-apple-180.png', 'mutawazin-maskable-512.png'])
+    assert.ok(fs.existsSync('public/brand-v2/' + f), f);
+  const m = JSON.parse(fs.readFileSync('public/brand-v2/manifest.webmanifest', 'utf8')); assert.equal(m.short_name, 'مُتوازن'); assert.equal(m.theme_color, '#0B192C');
+});
+
+test('applyBrandV2Head: لا يفعل شيئًا إن كانت مُطفأة، ويبدّل العنوان والأيقونات عند التفعيل', () => {
+  assert.equal(applyBrandV2Head({}, false), false);
+  const els = []; const mk = (t) => { const e = { t, a: {}, setAttribute(k, v) { e.a[k] = v; }, remove() { els.splice(els.indexOf(e), 1); } }; return e; };
+  const doc = { title: '', head: { querySelector: () => null, querySelectorAll: () => [], appendChild: (e) => els.push(e) }, createElement: mk };
+  assert.equal(applyBrandV2Head(doc, true), true); assert.match(doc.title, /مُتوازن — MUTAWAZIN/);
+  assert.ok(els.some(e => e.a.rel === 'manifest' && /brand-v2\/manifest/.test(e.a.href)));
+});
+
+test('App.jsx: الربط خلف BRAND_V2 فقط، والهوية الحالية سليمة، وmanifest/index.html الحاليان لم يتغيرا', () => {
+  const app = fs.readFileSync('App.jsx', 'utf8');
+  assert.match(app, /const BRAND_V2 = brandV2On\(\)/); assert.match(app, /if \(BRAND_V2\) return <BrandSymbolV2/); assert.match(app, /if \(BRAND_V2\) return \(\s*\/\/?|if \(BRAND_V2\) return \(/);
+  assert.match(app, /'مُكتسَب — Muktasab'/); assert.match(app, /'منصة الأعمال الذكية'/);
+  assert.match(fs.readFileSync('index.html', 'utf8'), /<title>مُكتسَب — Muktasab/); assert.match(fs.readFileSync('public/manifest.webmanifest', 'utf8'), /مُكتسَب — Muktasab/);
+});

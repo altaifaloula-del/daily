@@ -30,6 +30,7 @@ import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eo
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { eosbNote, EOSB_NOTE_DEF } from './eosb-note.js';   // v56.171 حزمة الإيضاحات
 import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
+import { BRAND2, brandV2On, applyBrandV2Head } from './brand-v2.js';   // v56.203 هوية مُتوازن (معطّلة افتراضيًا)
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
 import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';
 import { jeStamp, docStamp, docNoOn, docNoPer, docNoNext } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
@@ -4581,14 +4582,27 @@ const readMode = () => { try { return localStorage.getItem('rms8:mode') === 'dar
 // v42.1: «RESTAURANT PRO» يرث مكوّنات «ميزان 2» ويبدّل الألوان والقائمة والعلامة
 const themeCls = (t, mode) => { const n = normTheme(t); return 'rms mode-' + (mode === 'dark' ? 'dark' : 'light') + (n === 'restpro' ? ' thm-mizan thm-restpro' : ' thm-' + n); };
 // v56.0 (إعادة التسمية): الهوية «مُكتسَب — Muktasab» (قرار المالك 2026-11-25، تحل محل «مُكتسَب»)؛ الترجمة الإنجليزية في i18n.js (TX)
-const BRAND = 'مُكتسَب', BRAND_SUB = 'منصة الأعمال الذكية', BRAND_AR = 'مُكتسَب — Muktasab';
+// v56.203: هوية «مُتوازن MUTAWAZIN» تُفعَّل بـ ?brand=v2 على الجهاز (مُطفأة افتراضيًا ⇒ الهوية الحالية بلا أي أثر)
+const BRAND_V2 = brandV2On(); if (BRAND_V2 && typeof document !== 'undefined') applyBrandV2Head(document, true);
+const BRAND = BRAND_V2 ? BRAND2.nameAr : 'مُكتسَب', BRAND_SUB = BRAND_V2 ? BRAND2.tagAr : 'منصة الأعمال الذكية', BRAND_AR = BRAND_V2 ? BRAND2.full : 'مُكتسَب — Muktasab';
 // v56.0 (إعادة التسمية) — رمز «مُكتسَب» (البوصلة، قرار المالك 2026-11-25): رأس شمالي ذهبي، وثلاثة رؤوس كحلية، ورؤوس قطرية خفيفة، ومركز مفرّغ
 // من الهندسة الموحّدة brand-geom.js (المصدر نفسه لملفات brand/logo). نسختان: «light» (كحلي + ذهبي) و«dark» (أبيض + ذهبي) للخلفيات الكحلية.
 // الألوان من ملف التوكنات الموحّد brand/mithqal-brand-tokens.css (--mithqal-*) مع القيمة الرسمية احتياطًا. لا تغيّره أي منشأة.
 const MQ = { navy: 'var(--mithqal-navy,#10294A)', gold: 'var(--mithqal-gold,#D9A83E)', white: 'var(--mithqal-white,#FFFFFF)', deep: 'var(--mithqal-deep-navy,#091A30)' };
 const MQ_SHAPES = mqSymbolShapes();
+// رمز «مُتوازن» (M هندسي بنقطتي التوازن) — هندسة الدليل في brand-v2.js؛ الألوان رموز CSS بقيم احتياطية معتمدة
+const BrandSymbolV2 = ({ variant = 'light', size = '100%' }) => {
+  const S = BRAND2.shapes;
+  return (
+    <svg viewBox={BRAND2.viewBox} width={size} height={size} aria-hidden="true" style={{ display: 'block' }} data-mq-symbol={variant} data-brand="v2">
+      {S.petrol.map((pt, i) => <polygon key={'p' + i} points={pt} fill="var(--mq2-petrol,#166977)" />)}
+      {S.tealPaths.map((d, i) => <path key={'t' + i} d={d} fill="var(--mq2-teal,#18A2B0)" />)}
+      {S.gold.map((pt, i) => <polygon key={'g' + i} points={pt} fill="var(--mq2-gold,#C69C4E)" />)}
+    </svg>);
+};
 const BrandSymbol = ({ variant = 'light', size = '100%' }) => {
   const dark = variant === 'dark', ink = dark ? MQ.white : MQ.navy, mid = 'mqh' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  if (BRAND_V2) return <BrandSymbolV2 variant={variant} size={size} />;
   return (
     <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" style={{ display: 'block' }} data-mq-symbol={variant}>
       <defs><mask id={mid} maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff" /><circle cx={MQ_SHAPES.hole.cx} cy={MQ_SHAPES.hole.cy} r={MQ_SHAPES.hole.r} fill="#000" /></mask></defs>
@@ -4605,6 +4619,14 @@ const BRAND_MARK = () => <BrandSymbol variant="dark" size="72%" />;
 // lang: 'bi' ثنائي | 'ar' عربي | 'en' إنجليزي — كما في الحزمة. onDark: نسخة معكوسة للخلفية الكحلية (الرمز الداكن من الحزمة ونص أبيض).
 const BrandLockup = ({ lang = 'bi', onDark = false, height = 44 }) => {
   const ink = onDark ? MQ.white : MQ.navy;
+  if (BRAND_V2) return (   // مُتوازن: الرمز + «مُتوازن» (ذهبي) + MUTAWAZIN (تباعد واسع) — نص حيّ مؤقتًا حتى يصل الشعار المفرّغ
+    <span className="mq-lockup" data-mq-lockup={lang} data-brand="v2" style={{ display: 'inline-flex', alignItems: 'center', gap: height * 0.24, height, direction: 'ltr' }} aria-label={BRAND2.full}>
+      <span style={{ width: height, height, flexShrink: 0 }}><BrandSymbol variant={onDark ? 'dark' : 'light'} /></span>
+      <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1, gap: height * 0.08 }}>
+        {lang !== 'en' && <span data-noi18n lang="ar" dir="rtl" style={{ font: `700 ${lang === 'ar' ? height * 0.46 : height * 0.4}px/1.1 'IBM Plex Sans Arabic','Noto Sans Arabic',var(--font-ui,sans-serif)`, color: 'var(--mq2-gold,#C69C4E)' }}>{BRAND2.nameAr}</span>}
+        {lang !== 'ar' && <span data-noi18n style={{ font: `600 ${height * 0.2}px/1 'IBM Plex Sans',Manrope,var(--font-en,sans-serif)`, letterSpacing: '0.14em', color: ink }}>{BRAND2.nameEn}</span>}
+      </span>
+    </span>);
   return (
     <span className="mq-lockup" data-mq-lockup={lang} style={{ display: 'inline-flex', alignItems: 'center', gap: height * 0.22, height, direction: 'ltr' }} aria-label="Muktasab — مكتسب">
       <span style={{ width: height, height, flexShrink: 0 }}><BrandSymbol variant={onDark ? 'dark' : 'light'} /></span>
@@ -5444,7 +5466,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.200';
+const APP_VER = 'v56.203';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
