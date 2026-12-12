@@ -10,6 +10,7 @@ import { Receipt, Plus, Printer, Download, Check, Scale, X, Copy } from 'lucide-
 import { loanLeft, isLoanInst } from '../../App.jsx';   // v56.186 سداد قرض الموظف نقدًا
 import { cvCopyOn, cvCopyForm } from '../../App.jsx';   // v56.117 نسخ سند مطابق (معطّل افتراضيًا)
 import { PayRun } from './PayRun.jsx';   // v56.107 ت4
+import { PartyBalNote } from '../inv/PartyBalNote.jsx';   // v56.217 رصيد الطرف في السند
 import { DocLink, CV_KIND, cvNextNo, projList, partyOpenDocs, applyCashVoucher, cashVoucherHtml, tenantBrand, buildAccounting, buildPartners, branchBanks, Field, Modal, LOCK_MSG, makeXlsx, money, nowISO, periodLocked, printA4, today, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { jeMemoOf, memoFix, memoClean, piiMask, CC_HQ } from '../../App.jsx';   // v56.98 (§11.1): بيان السند بالإخفاء ومركز التكلفة لسندي القبض والصرف — org.jeMemo (معطّل افتراضيًا)
@@ -193,6 +194,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
           {ccOk && <Field label="مركز التكلفة"><select className="sel" aria-label="مركز تكلفة السند" data-cv-cc value={f.branchId || ''} onChange={e => setF(x => ({ ...x, branchId: e.target.value }))}><option value="">المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
           {deptOk && <Field label="القسم (اختياري)"><select className="sel" aria-label="قسم سند الصرف" data-cv-dept value={f.deptId || ''} onChange={e => setF(x => ({ ...x, deptId: e.target.value }))}><option value="">بلا قسم</option>{deptList(org).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}<option value={DEPT_SHARED}>مشترك</option></select></Field>}
           {f.kind !== 'tv' && f.kind !== 'ov' && projList(org).length > 0 && <Field label="المشروع (اختياري)"><select className="sel" aria-label="مشروع السند" value={f.projectId || ''} onChange={e => setF(x => ({ ...x, projectId: e.target.value }))}><option value="">—</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></Field>}
+          {party && party.key && (party.t === 'sup' || party.t === 'cust') && <PartyBalNote org={org} ops={ops} kind={party.t} partnerKey={party.key} />}
           {docs.length > 0 && <div style={{ marginTop: 8 }} data-cvalloc>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}><span className="lbl">التوزيع على الفواتير المفتوحة (والباقي على الحساب)</span><button className="btn sm gh" onClick={autoAlloc} data-cvauto>توزيع تلقائي (الأقدم أولًا)</button></div>
             {docs.map(d => <div key={d.id} className="row" style={{ gap: 8, marginBottom: 4, alignItems: 'center', fontSize: 12 }}>
