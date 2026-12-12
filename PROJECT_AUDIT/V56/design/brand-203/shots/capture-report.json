@@ -10,7 +10,7 @@
    "v1",
    "v1"
   ],
-  "manifest": "http://127.0.0.1:41305/manifest.webmanifest",
+  "manifest": "http://127.0.0.1:36829/manifest.webmanifest",
   "theme": "#10294A",
   "errs": []
  },
@@ -25,7 +25,7 @@
    "v2",
    "v2"
   ],
-  "manifest": "http://127.0.0.1:41305/brand-v2/manifest.webmanifest",
+  "manifest": "http://127.0.0.1:36829/brand-v2/manifest.webmanifest",
   "theme": "#0B192C",
   "errs": []
  },
@@ -40,7 +40,7 @@
    "v2",
    "v2"
   ],
-  "manifest": "http://127.0.0.1:41305/brand-v2/manifest.webmanifest",
+  "manifest": "http://127.0.0.1:36829/brand-v2/manifest.webmanifest",
   "theme": "#0B192C",
   "errs": []
  },
@@ -55,7 +55,7 @@
    "v2",
    "v2"
   ],
-  "manifest": "http://127.0.0.1:41305/brand-v2/manifest.webmanifest",
+  "manifest": "http://127.0.0.1:36829/brand-v2/manifest.webmanifest",
   "theme": "#0B192C",
   "errs": []
  },
@@ -70,7 +70,7 @@
    "v1",
    "v1"
   ],
-  "manifest": "http://127.0.0.1:41305/manifest.webmanifest",
+  "manifest": "http://127.0.0.1:36829/manifest.webmanifest",
   "theme": "#10294A",
   "errs": []
  }

@@ -4592,12 +4592,10 @@ const MQ = { navy: 'var(--mithqal-navy,#10294A)', gold: 'var(--mithqal-gold,#D9A
 const MQ_SHAPES = mqSymbolShapes();
 // رمز «مُتوازن» (M هندسي بنقطتي التوازن) — هندسة الدليل في brand-v2.js؛ الألوان رموز CSS بقيم احتياطية معتمدة
 const BrandSymbolV2 = ({ variant = 'light', size = '100%' }) => {
-  const S = BRAND2.shapes;
+  const Y = BRAND2.symbol;
   return (
-    <svg viewBox={BRAND2.viewBox} width={size} height={size} aria-hidden="true" style={{ display: 'block' }} data-mq-symbol={variant} data-brand="v2">
-      {S.petrol.map((pt, i) => <polygon key={'p' + i} points={pt} fill="var(--mq2-petrol,#166977)" />)}
-      {S.tealPaths.map((d, i) => <path key={'t' + i} d={d} fill="var(--mq2-teal,#18A2B0)" />)}
-      {S.gold.map((pt, i) => <polygon key={'g' + i} points={pt} fill="var(--mq2-gold,#C69C4E)" />)}
+    <svg viewBox={BRAND2.viewBox} width={size} height={size} aria-hidden="true" style={{ display: 'block' }} data-mq-symbol={variant} data-brand="v2" preserveAspectRatio="xMidYMid meet">
+      <path d={Y.petrol} fill="var(--mq2-petrol,#166977)" /><path d={Y.teal} fill="var(--mq2-teal,#18A2B0)" /><path d={Y.gold} fill="var(--mq2-gold,#C69C4E)" />
     </svg>);
 };
 const BrandSymbol = ({ variant = 'light', size = '100%' }) => {
@@ -4619,14 +4617,17 @@ const BRAND_MARK = () => <BrandSymbol variant="dark" size="72%" />;
 // lang: 'bi' ثنائي | 'ar' عربي | 'en' إنجليزي — كما في الحزمة. onDark: نسخة معكوسة للخلفية الكحلية (الرمز الداكن من الحزمة ونص أبيض).
 const BrandLockup = ({ lang = 'bi', onDark = false, height = 44 }) => {
   const ink = onDark ? MQ.white : MQ.navy;
-  if (BRAND_V2) return (   // مُتوازن: الرمز + «مُتوازن» (ذهبي) + MUTAWAZIN (تباعد واسع) — نص حيّ مؤقتًا حتى يصل الشعار المفرّغ
-    <span className="mq-lockup" data-mq-lockup={lang} data-brand="v2" style={{ display: 'inline-flex', alignItems: 'center', gap: height * 0.24, height, direction: 'ltr' }} aria-label={BRAND2.full}>
-      <span style={{ width: height, height, flexShrink: 0 }}><BrandSymbol variant={onDark ? 'dark' : 'light'} /></span>
-      <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1, gap: height * 0.08 }}>
-        {lang !== 'en' && <span data-noi18n lang="ar" dir="rtl" style={{ font: `700 ${lang === 'ar' ? height * 0.46 : height * 0.4}px/1.1 'IBM Plex Sans Arabic','Noto Sans Arabic',var(--font-ui,sans-serif)`, color: 'var(--mq2-gold,#C69C4E)' }}>{BRAND2.nameAr}</span>}
-        {lang !== 'ar' && <span data-noi18n style={{ font: `600 ${height * 0.2}px/1 'IBM Plex Sans',Manrope,var(--font-en,sans-serif)`, letterSpacing: '0.14em', color: ink }}>{BRAND2.nameEn}</span>}
-      </span>
-    </span>);
+  if (BRAND_V2) {   // مُتوازن: الرمز + الكلمتان كمسارات متجهة من الشعار المعتمد (لا نص حيّ)؛ الكلمة العربية ذهبية واللاتينية حبر/أبيض على الداكن
+    const W = BRAND2.wordAr, E = BRAND2.wordEn, k = (height * 0.86) / (W.h + BRAND2.gapArEn + E.h), bw = E.w * k;
+    return (
+      <span className="mq-lockup" data-mq-lockup={lang} data-brand="v2" style={{ display: 'inline-flex', alignItems: 'center', gap: height * 0.26, height, direction: 'ltr' }} role="img" aria-label={BRAND2.full}>
+        <span style={{ width: height, height, flexShrink: 0 }}><BrandSymbol variant={onDark ? 'dark' : 'light'} /></span>
+        <svg width={bw} height={height * 0.86} viewBox={`0 0 ${E.w} ${W.h + BRAND2.gapArEn + E.h}`} aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
+          {lang !== 'en' && <path transform={`translate(${(E.w - W.w) / 2} 0)`} d={W.d} fill="var(--mq2-gold,#C69C4E)" />}
+          {lang !== 'ar' && <path transform={`translate(0 ${W.h + BRAND2.gapArEn})`} d={E.d} fill={onDark ? 'var(--mq2-paper,#F4F6F8)' : 'var(--mq2-navy,#0B192C)'} />}
+        </svg>
+      </span>);
+  }
   return (
     <span className="mq-lockup" data-mq-lockup={lang} style={{ display: 'inline-flex', alignItems: 'center', gap: height * 0.22, height, direction: 'ltr' }} aria-label="Muktasab — مكتسب">
       <span style={{ width: height, height, flexShrink: 0 }}><BrandSymbol variant={onDark ? 'dark' : 'light'} /></span>
