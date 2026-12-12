@@ -5,7 +5,9 @@ import { Trash2, ChevronRight, Plus, Printer, Settings, ArrowUp, Check, Bell, X,
 import { DocLink, ibanNorm, requestIban } from '../../App.jsx';   // v40.9
 import { fiVoidLbl } from '../../App.jsx';   // v56.83 (مراجعة التصميم 5): زر الإلغاء المالي بمفتاح ترجمة مستقل (Void)
 import { whtOn, whtTypes } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
-import { rcmOn } from '../../App.jsx';   // v56.51 (1) الوسم نفسه للاحتساب العكسي
+import { rcmOn } from '../../App.jsx';
+import { supBalOn, custBalOf } from '../../App.jsx';   // v56.214 بطاقة رصيد العميل (معطّلة افتراضيًا)
+import { CustBalCard } from './CustBalCard.jsx';   // v56.51 (1) الوسم نفسه للاحتساب العكسي
 import { finImmutOn, fiCanVoid, fiVoidApply, fiReversal, fiRevOk, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, today as fiToday } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء/قيد عكسي بدل الحذف
 // v56.47 (E7): وسم «غير مقيم» والدولة ونوع الاستقطاع الافتراضي على بطاقة المورد — يُحفظ فقط إن وُسم (البطاقة بلا وسم كما كانت)
 const whtOfSup = (s) => (s && s.nonResident ? { nonResident: true, country: s.country || '', whtType: s.whtType || '' } : {});
@@ -385,6 +387,8 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
             <div style={{ fontSize: 11, color: 'var(--faint)' }}>{Math.abs(bal) < 0.005 ? 'الحساب مسدّد' : (bal > 0 ? 'دائن — مستحق للطرف علينا' : 'مدين — مستحق لنا على الطرف')}</div>
           </div>
         </div>
+
+        {cur.type === 'customer' && supBalOn(org) && (() => { const cb = custBalOf(org, ops, cur.key, today(), partners); return cb ? <CustBalCard bal={cb} /> : null; })()}
 
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           {canEdit && <button className="btn pri" onClick={() => setTx({ side: 'debit', date: today(), amount: '', desc: '' })}><Plus size={14} />إضافة حركة يدوية</button>}
