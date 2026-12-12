@@ -2652,4 +2652,29 @@ button.btn[data-mtl-sw]:active::before{transition:none}
 }
 @media print{.mz-motion .exec-dash .kpi,.mz-motion .exec-dash .grid>.card,.mz-motion .exec-dash .mo-grow,.mz-motion .exec-dash .mo-al{animation:none!important}}
 
+
+/* ═══ v56.203 — لوحة الدخول لهوية «مُتوازن» (.gate-art يظهر فقط مع ?brand=v2)؛ حركة transform/opacity هادئة تتوقف مع «تقليل الحركة» والطباعة ═══ */
+.gate-art{display:block;width:min(100%,460px);height:auto;margin:20px auto 4px}
+.gate-art .ga-beam{transform-origin:240px 112px}
+.gate-art .ga-pan-l{transform-origin:70px 118px}
+.gate-art .ga-pan-r{transform-origin:410px 118px}
+.gate-art .ga-bar{transform-box:fill-box;transform-origin:50% 100%}
+@media (prefers-reduced-motion:no-preference){
+  .gate-art .ga-beam{animation:gaSway 9s ease-in-out infinite}
+  .gate-art .ga-pan-l{animation:gaHang 9s ease-in-out infinite}
+  .gate-art .ga-pan-r{animation:gaHang 9s ease-in-out infinite}
+  .gate-art .ga-bar{animation:gaRise .9s cubic-bezier(.22,1,.36,1) backwards}
+  .gate-art .ga-bar:nth-of-type(3){animation-delay:.15s}.gate-art .ga-bar:nth-of-type(4){animation-delay:.3s}
+  .gate-art .ga-coin{animation:gaPop .5s cubic-bezier(.22,1,.36,1) backwards}
+  .gate-art .ga-dm{animation:gaFloat 7s ease-in-out infinite}
+  .gate-art .ga-dm:nth-of-type(2n){animation-duration:8.5s;animation-delay:-2s}
+}
+@keyframes gaSway{0%,100%{transform:rotate(-2.2deg)}50%{transform:rotate(2.2deg)}}
+@keyframes gaHang{0%,100%{transform:rotate(2.2deg)}50%{transform:rotate(-2.2deg)}}
+@keyframes gaRise{from{transform:scaleY(0)}}
+@keyframes gaPop{from{opacity:0;transform:translateY(-10px)}}
+@keyframes gaFloat{50%{transform:translateY(-6px)}}
+@media (max-width:720px){.gate-art{display:none}}
+@media print{.gate-art{display:none}}
+
 `;

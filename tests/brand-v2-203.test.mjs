@@ -42,3 +42,15 @@ test('App.jsx: الربط خلف BRAND_V2 فقط، والهوية الحالية
   assert.match(app, /'مُكتسَب — Muktasab'/); assert.match(app, /'منصة الأعمال الذكية'/);
   assert.match(fs.readFileSync('index.html', 'utf8'), /<title>مُكتسَب — Muktasab/); assert.match(fs.readFileSync('public/manifest.webmanifest', 'utf8'), /مُكتسَب — Muktasab/);
 });
+
+test('لوحة الدخول GateArt: خلف BRAND_V2 فقط، وحركتها تتوقف مع تقليل الحركة، وتختفي على الجوال والطباعة، بلا hex في CSS', () => {
+  const app = fs.readFileSync('App.jsx', 'utf8'); assert.match(app, /\{BRAND_V2 && <GateArt \/>\}/);
+  const css = fs.readFileSync('styles.js', 'utf8'); const i = css.indexOf('/* ═══ v56.203 — لوحة الدخول'); assert.ok(i > 0); const blk = css.slice(i, css.indexOf('\n`;', i));
+  assert.match(blk, /@media \(prefers-reduced-motion:no-preference\)\{[\s\S]*gaSway/); assert.match(blk, /@media \(max-width:720px\)\{\.gate-art\{display:none\}\}/); assert.match(blk, /@media print\{\.gate-art\{display:none\}\}/);
+  assert.doesNotMatch(blk, /#[0-9a-fA-F]{3,8}\b/); assert.doesNotMatch(blk, /infinite[^;}]*bounce/);
+  for (const m of blk.matchAll(/animation:[^;}]*?(\d*\.?\d+)s/g)) assert.ok(+m[1] <= 9, 'مدة: ' + m[0]);
+});
+
+test('الكلمتان العربية واللاتينية بعرض واحد في BrandLockup (قرار المالك)', () => {
+  const app = fs.readFileSync('App.jsx', 'utf8'); assert.match(app, /sAr = E\.w \/ W\.w/); assert.match(app, /transform=\{`scale\(\$\{sAr\}\)`\}/);
+});
