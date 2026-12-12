@@ -7,6 +7,7 @@ import { infoTipsOn, infoTipsSet } from '../../infotips.js';
 import { keepTabOn, keepTabSet } from '../../tab-keep.js';   // v56.122
 import { motionOn, motionSet, MOTION_AR, MOTION_HELP } from '../../ui-motion.js';   // v56.132
 import { InfoTip } from '../ui/InfoTip.jsx';
+import { brandV2On } from '../../brand-v2.js';   // v56.212
 
 export const INFOTIPS_AR = 'شرح الأقسام خلف زر «i»';
 export const INFOTIPS_HELP = 'فقرات الشرح الطويلة في كل التطبيقات تُطوى في زر «i» صغير يُظهر الشرح عند الضغط. التحذيرات وأخطاء التحقق والشارات وما يمس المال أو البيانات تبقى ظاهرة دائمًا، والمطبوعات وملفات Excel لا تتغير.';
@@ -87,4 +88,22 @@ export function MotionSwitch({ org, commitOrg, say, isAdm, audit, card }) {
       <span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
     {row}
   </div>);
+}
+
+/* ——— v56.212: «معاينة هوية مُتوازن» — مبدّل على هذا الجهاز فقط (localStorage mq:brand)، لا يمس بيانات المنشأة ولا غيره من المستخدمين.
+   يبدّل الاسم والشعار وشاشة الدخول وعنوان التبويب والأيقونات إلى هوية «مُتوازن MUTAWAZIN» (دُمجت مُطفأة افتراضيًا في #433). */
+export const BRAND_PREVIEW_AR = 'معاينة هوية «مُتوازن» على هذا الجهاز';
+export const BRAND_PREVIEW_HELP = 'يبدّل اسم المنصة وشعارها وشاشة الدخول إلى هوية «مُتوازن MUTAWAZIN» على هذا الجهاز وحده للمعاينة؛ لا يمس بيانات المنشأة ولا غيرك من المستخدمين. تُعاد الصفحة تلقائيًا، وإيقافه يرجع الهوية الحالية.';
+export function BrandPreviewSwitch({ isAdm = true }) {
+  const [on, setOn] = useState(() => { try { return brandV2On(); } catch { return false; } });
+  const flip = () => {
+    if (!isAdm) return;
+    try { if (on) localStorage.removeItem('mq:brand'); else localStorage.setItem('mq:brand', 'v2'); } catch { return; }
+    setOn(!on); setTimeout(() => { try { const u = new URL(location.href); u.searchParams.delete('brand'); location.replace(u.toString()); } catch { location.reload(); } }, 200);
+  };
+  return (<div className="aps-it" data-brandprev-item><div className="aps-row" data-brandprev-row>
+    <div className="aps-tx"><b id="brandprev-t">{BRAND_PREVIEW_AR}</b><small>{BRAND_PREVIEW_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · على هذا الجهاز فقط</span></div>
+    <label className="aps-sw" title={BRAND_PREVIEW_AR}><input type="checkbox" role="switch" aria-labelledby="brandprev-t" checked={on} disabled={!isAdm} onChange={flip} data-brandprev-toggle /></label>
+  </div></div>);
 }

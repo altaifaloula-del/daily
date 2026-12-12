@@ -80,3 +80,11 @@ test('شاشة الدخول (الميزان المنقسم): GateCoverV2 خلف 
 test('الكلمتان العربية واللاتينية بعرض واحد في BrandLockup (قرار المالك)', () => {
   const app = fs.readFileSync('App.jsx', 'utf8'); assert.match(app, /sAr = E\.w \/ W\.w/); assert.match(app, /transform=\{`scale\(\$\{sAr\}\)`\}/);
 });
+
+test('مبدّل «معاينة هوية مُتوازن على هذا الجهاز»: على الجهاز فقط (mq:brand)، مُطفأ افتراضيًا، ومسجَّل في إعدادات المنصة بجانب حركات الواجهة', () => {
+  const sw = fs.readFileSync('mods/admin/InfoTipsSetting.jsx', 'utf8');
+  assert.match(sw, /export function BrandPreviewSwitch/); assert.match(sw, /localStorage\.setItem\('mq:brand', 'v2'\)/); assert.match(sw, /localStorage\.removeItem\('mq:brand'\)/);
+  assert.match(sw, /useState\(\(\) => \{ try \{ return brandV2On\(\)/); assert.doesNotMatch(sw, /commitOrg\([^)]*brand/i);
+  const aps = fs.readFileSync('mods/admin/AppSettings.jsx', 'utf8'); assert.match(aps, /<BrandPreviewSwitch isAdm=\{canEdit\} \/>/);
+});
+
