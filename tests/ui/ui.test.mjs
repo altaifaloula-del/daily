@@ -4225,6 +4225,28 @@ test('v56.209 إيضاحات ND-01..03: أعمار الذمم بالاستحقا
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.211 BU-05 تنبيه الموازنة في فاتورة الخدمات: المتبقي قبل وبعد ولا يمنع الحفظ (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/ho/purchasing:suppliers');
+  await p.locator('button', { hasText: 'فواتير الموردين الآجلة' }).first().click(); await p.waitForTimeout(200);
+  await p.locator('[data-svc]').click(); await p.waitForTimeout(200);
+  await p.fill('[data-svcline] >> nth=0 >> input >> nth=0', 'صيانة');
+  const opt = await p.evaluate(() => [...document.querySelectorAll('select[aria-label="حساب البند 1"] option')].map(o => o.value).find(v => /^5[2-4]\d\d$/.test(v)));
+  assert.ok(opt, 'حساب مصروف متاح');
+  await p.selectOption('select[aria-label="حساب البند 1"]', opt); await p.fill('input[aria-label="مبلغ البند 1"]', '600');
+  if (await p.locator('[data-svcline] >> nth=0 >> input[type=checkbox]').count()) await p.locator('[data-svcline] >> nth=0 >> input[type=checkbox]').uncheck();   // بلا ضريبة (لا رقم ضريبي للمورد هنا)
+  await p.waitForTimeout(300); assert.equal(await p.locator('[data-bud-alert]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate((code) => { const d = new Date(), y = String(d.getFullYear()), m = d.getMonth() + 1;
+    window.setOps(o => ({ ...o, budgets: [{ id: 'bgt', year: y, ver: 1, status: 'approved', lines: Array.from({ length: m }, (_, k) => ({ code, month: k + 1, amount: 500, branchId: '' })) }] }));
+    window.setOrg(g => ({ ...g, budgetV: { on: true }, budAlert: { on: true } })); }, opt);
+  await p.waitForSelector('[data-bud-alert] [data-bud-row="' + opt + '"]');
+  const t = await p.locator('[data-bud-alert]').innerText();
+  assert.match(t, /تتجاوز الموازنة/); assert.match(t, /لا يمنع الحفظ/); assert.match(t, /-100\.00/, 'متبقي الشهر بعد الفاتورة');
+  await p.locator('[data-bud-alert]').screenshot({ path: 'test-results/v56211-budget-alert.png' });
+  await p.locator('.modal [data-pm="credit"]').click(); await p.locator('[data-svcsave]').click(); await p.waitForTimeout(400);
+  assert.ok(await p.evaluate(() => window.cur.invoices.some(x => x.kind === 'svc')), 'الحفظ لم يُمنع');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

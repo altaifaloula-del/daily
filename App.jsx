@@ -5477,7 +5477,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.210';
+const APP_VER = 'v56.211';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11590,6 +11590,31 @@ function budXlParse(org, A, grid, flexOn) {
    (الإيرادات، تكلفة المبيعات، مجمل الربح، المصروفات التشغيلية، صافي الربح). عرض فقط بلا قيود. معطّل افتراضيًا (org.budPlus.on) ويتطلب الموازنات بالإصدارات. */
 const budPlusOn = (org) => !!(org && org.budPlus && org.budPlus.on) && budVOn(org);
 const BUD_EXCL = ['4201', '5801', '5150'];
+/* v56.211 — BU-05 (قرار المالك 2026-12-12): تنبيه لا يمنع في فاتورة المورد بما بقي من موازنة حسابات المصروف فقط (ما يُرسمل مخزونًا بلا تنبيه).
+   الموازنة: سطور فرع الفاتورة للحساب إن وُجدت، وإلا موازنة الشركة للحساب؛ المرنة من المبيعات الفعلية. الشهر ومن أول السنة قبل الفاتورة وبعدها.
+   يراه من له شاشة الموازنات فقط. org.budAlert (مُطفأ افتراضيًا) ويتطلب الموازنات بالإصدارات. */
+const budAlertOn = (org) => !!(org && org.budAlert && org.budAlert.on) && budVOn(org);
+const budSeeOk = (me) => !!me && (roleHasTab(me, 'acct') || !!(ROLES[me.role] || {}).admin) && !((me.appDeny || []).includes(acctSecKey('bud')));
+/** rec فاتورة المورد كما ستُحفظ؛ exclId معرّف الفاتورة الأصلية عند التعديل (تُستبعد من الفعلي). يُرجع سطرًا لكل حساب مصروف */
+function budInvAlert(org, ops, A, rec, exclId) {
+  if (!rec || !A) return [];
+  const d = String(rec.date || today()).slice(0, 10), year = d.slice(0, 4), m = Number(d.slice(5, 7)) || 1;
+  const B = budActive(org, ops, year); if (!B) return [];
+  let X; try { X = buildAccounting(org, { invoices: [{ ...rec, id: rec.id || '_bud' }], stockMoves: (ops && ops.stockMoves) || [], whMoves: (ops && ops.whMoves) || [] }); } catch { return []; }
+  const e = ((X && X.entries) || []).find(x => x.id === 'inv:' + (rec.id || '_bud')); if (!e) return [];
+  const acc = {}; (A.accounts || []).forEach(a => { acc[a.code] = a; });
+  const amt = {}; (e.lines || []).forEach(l => { const a = acc[l.code]; if (!a || a.kind !== 'exp' || BUD_EXCL.includes(String(l.code))) return; amt[l.code] = budR2((amt[l.code] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0)); });
+  const A2 = exclId ? { ...A, entries: (A.entries || []).filter(x => x.id !== 'inv:' + exclId) } : A;
+  const br = String(rec.branchId || ''); const ym = (k) => year + '-' + String(k).padStart(2, '0');
+  return Object.entries(amt).filter(([, v]) => Math.abs(v) > 0.004).map(([code, v]) => {
+    const own = !!br && (B.lines || []).some(l => String(l.code) === code && String(l.branchId || '') === br);
+    const bf = own ? br : undefined;
+    let yB = 0, yA = 0, mB = 0, mA = 0;
+    for (let k = 1; k <= m; k++) { const b = budMonthFlexMap(org, ops, A2, B, year, k, bf)[code] || 0, x = budActualOf(A2, ym(k), bf)[code] || 0; yB += b; yA += x; if (k === m) { mB = b; mA = x; } }
+    const r = (b, x) => ({ bud: budR2(b), act: budR2(x), before: budR2(b - x), after: budR2(b - x - v) });
+    return { code, name: (acc[code] || {}).name || code, amt: v, scope: own ? 'branch' : 'company', none: !(Math.abs(yB) > 0.004), mon: r(mB, mA), ytd: r(yB, yA) };
+  });
+}
 function budCompare(org, ops, A, year, mon, bf, mode) {
   const B = budActive(org, ops, year); const m0 = Math.min(Math.max(Number(mon) || 1, 1), 12);
   const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -11956,6 +11981,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
+export { budAlertOn, budSeeOk, budInvAlert };
 export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, PRO_DOC, proDocOn, ndOn, ND_BANDS, ndOpen, ndArAging, ndApMaturity, ND_EOSB_TXT, pfOn, pfSetOn, printFontsLoaded, dpOn, jvHtml, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml, coOn, coSnapOf, coSellerFor, coBranchSeller, coDelBlock, coVatWarn, coEntityPL, icOn, icSetOn, jePoster, icIsPriv, icGrantRec, icPendingGrants, icSame, icQuarter, icReviewState, icAccessRows, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
