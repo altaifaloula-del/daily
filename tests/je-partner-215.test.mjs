@@ -60,3 +60,21 @@ test('إشعار دائن المبيعات، ومعرّف غير موجود في
   assert.equal(f({ id: 'sir:NONE' }, { code: '1380' }), ''); assert.equal(f({ id: 'cip:NONE' }, { code: '2101' }), '');
   assert.equal(E.jePartnerIndex(ops2, {})({ id: 'cip:P1' }, { code: '2101' }), '', 'بلا بيانات المنشأة لا اسم ولا خطأ');
 });
+
+test('الاسم من بطاقة جهة الاتصال الحالية (v56.217) ويرجع للمحفوظ على المستند عند تعذّر الربط', () => {
+  const o3 = { invoices: [{ id: 'A', supplierId: 'S1', supplierName: 'اسم قديم' }, { id: 'B', supplierId: 'GONE', supplierName: 'محفوظ' }],
+    salesInvoices: [{ id: 'S', customerKey: 'cust:C1', buyer: { name: 'اسم قديم للعميل' } }],
+    cashVouchers: [{ id: 'V', party: { t: 'sup', key: 'sup:S1', name: 'قديم' } }, { id: 'OV', kind: 'ov', supKey: 'sup:S1', custKey: 'cust:C1', supName: 'x', custName: 'y' }] };
+  const g = { suppliers: [{ id: 'S1', name: 'مورد جديد الاسم' }], partners: [{ id: 'C1', name: 'عميل جديد الاسم' }] };
+  const f = E.jePartnerIndex(o3, g);
+  assert.equal(f({ id: 'inv:A' }, { code: '2101' }), 'مورد جديد الاسم');
+  assert.equal(f({ id: 'inv:B' }, { code: '2101' }), 'محفوظ');
+  assert.equal(f({ id: 'si:S' }, { code: '1380' }), 'عميل جديد الاسم');
+  assert.equal(f({ id: 'cv:V' }, { code: '2101' }), 'مورد جديد الاسم');
+  assert.equal(f({ id: 'cv:OV' }, { code: '2101' }), 'مورد جديد الاسم'); assert.equal(f({ id: 'cv:OV' }, { code: '1380' }), 'عميل جديد الاسم');
+});
+test('رصيد الطرف في النماذج: عرض فقط ومشروط بالمفتاح وموصول في النماذج الثلاثة', () => {
+  const c = rd('mods/inv/PartyBalNote.jsx');
+  assert.ok(!/commit|setDoc|updateDoc|localStorage/.test(c) && /supBalOn\(org\)/.test(c));
+  assert.ok(/<PartyBalNote [^>]*kind="sup"/.test(rd('mods/inv/Suppliers.jsx')) && /<PartyBalNote [^>]*kind="cust"/.test(rd('mods/pos/SalesInvoices.jsx')) && /<PartyBalNote [^>]*kind=\{party\.t\}/.test(rd('mods/acct/CashVouchers.jsx')));
+});
