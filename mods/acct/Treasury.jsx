@@ -13,7 +13,7 @@ import { DsApp } from '../shell/DsApp.jsx';
 import { MobileCollapse, L as shvL } from '../shell/ShellV2.jsx';
 import { TR_HELD_LBL, TR_SHORT_LBL, TR_REFUND_CAT, trHeldRows, trShortRows, trWhyLbl, trOrphanRows } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد
 
-export function Treasury({ org, ops, me, myBranches, scoped, commit, say, pulse, setTab: goTab, shellNav }) {
+export function Treasury({ org, ops, me, myBranches, scoped, commit, commitOrg, say, pulse, setTab: goTab, shellNav }) {
   // v56.92: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + أوامر الصرف والسندات بالواجهة الجديدة؛ وإلا كما كان حرفيًا
   const shell = shellApp(org, 'treasury');
   const [tab, setTab] = useState('in');
@@ -181,7 +181,7 @@ export function Treasury({ org, ops, me, myBranches, scoped, commit, say, pulse,
         </>}
       </div>}
 
-      {tab === 'cv' && isCentral && <CashVouchers org={org} ops={ops} me={me} commit={commit} say={say} {...(shell ? { shell: true, pulse, canAudit } : {})} />}   {/* v46.6 */}
+      {tab === 'cv' && isCentral && <CashVouchers org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} {...(shell ? { shell: true, pulse, canAudit } : {})} />}   {/* v46.6 */}
       {tab === 'in' && (
         <div className="card">
           <div className="card-h">
