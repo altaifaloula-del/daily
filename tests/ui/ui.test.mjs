@@ -4163,6 +4163,32 @@ test('v56.201 الصلاحيات والرقابة الداخلية: مراجعة
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.205 عروض الأسعار وسند القيد: إنشاء عرض، قبوله، تحويله إلى فاتورة بالبنود نفسها، وطباعة سند قيد (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1800 } }, 'live/SalesHub/bm');
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300);
+  await p.locator('button:has-text("فواتير المبيعات")').first().click(); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-sq]').count(), 0, 'معطّل افتراضيًا');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, docPlus: { on: true } }))); await p.waitForSelector('[data-sq]');
+  await p.click('[data-sq-new]'); await p.fill('[data-sq-name]', 'شركة الضيافة'); await p.fill('[data-sq-desc]', 'وجبة غداء'); await p.fill('[data-sq-qty]', '200'); await p.fill('[data-sq-price]', '30');
+  assert.match(await p.locator('[data-sq-total]').innerText(), /6,900\.00/);
+  if (process.env.SHOT205) await p.locator('[data-sq]').screenshot({ path: process.env.SHOT205 });
+  await p.click('[data-sq-save]'); await p.waitForSelector('[data-sq-row]');
+  const q = await p.evaluate(() => window.cur.salesQuotes[0]); assert.match(q.no, /^QT-\d{4}-0001$/); assert.equal(q.total, 6900);
+  await p.click('[data-sq-accept]'); await p.waitForSelector('[data-sq-convert]'); await p.click('[data-sq-convert]'); await p.waitForTimeout(400);
+  const lines = await p.evaluate(() => (window.cur.salesInvoices || []).length);
+  await p.locator('button:has-text("إصدار وطباعة")').last().click(); await p.waitForTimeout(800);
+  const after = await p.evaluate(() => ({ n: (window.cur.salesInvoices || []).length, q: window.cur.salesQuotes[0], last: (window.cur.salesInvoices || []).slice(-1)[0] }));
+  assert.equal(after.n, lines + 1, 'صدرت الفاتورة'); assert.equal(after.q.convertedTo, after.last.id); assert.equal(after.q.convertedNo, after.last.no);
+  assert.equal(after.last.total, 6900); assert.deepEqual(after.last.lines.map(l => [l.desc, l.qty, l.price]), [['وجبة غداء', 200, 30]]);
+  assert.match(await p.locator('[data-sq-st]').first().innerText(), /حُوّل/);
+  await ctx.close();
+  const o2 = await open({ viewport: { width: 1400, height: 1600 } }, 'live/Accounting/acc/jr');
+  await o2.p.evaluate(() => window.setOrg(o => ({ ...o, docPlus: { on: true } }))); await o2.p.waitForTimeout(500);
+  const rows = o2.p.locator('tr[style*="cursor"]'); if (await rows.count()) { await rows.first().click(); await o2.p.waitForTimeout(300); }
+  assert.ok(await o2.p.locator('[data-printjv]').count() >= 1, 'زر سند القيد');
+  assert.deepEqual([...errs, ...o2.errs], []); await o2.ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية

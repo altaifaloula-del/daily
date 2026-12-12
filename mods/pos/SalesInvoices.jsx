@@ -11,7 +11,9 @@ import { eclWoOf } from '../../App.jsx';   // v56.40
 import { arDocs, posCreditExceptionsApi } from '../../App.jsx';   // v56.46 ذمم الكاشير (للاطلاع) وفحص التفويض
 import { siConvOn, siConvOf, siConvCheck, siConvert, SI_CONV_REASON } from '../../App.jsx';   // v56.51 (3) تحويل المبسّطة إلى ضريبية
 
-import { siTabOk } from '../../App.jsx';   // v56.63 قرار المالك: الشاشة للمركز فقط
+import { siTabOk } from '../../App.jsx';
+import { dpOn } from '../../App.jsx';   // v56.205 عروض الأسعار
+import { SalesQuotes } from './SalesQuotes.jsx';   // v56.63 قرار المالك: الشاشة للمركز فقط
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 // v56.63 (قرار المالك): «فواتير المبيعات» للأدوار ذات النطاق الكامل فقط — حساب الفرع (مدير فرع، إقليمي، كاشير، أي نطاق ≠ all)
@@ -53,6 +55,10 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
   const copySi = (x) => setF({ type: x.type, entityId: x.entityId, branchId: x.branchId || '', date: today(), time: new Date().toTimeString().slice(0, 5), customerKey: x.customerKey || '', buyerName: x.customerKey ? '' : ((x.buyer || {}).name || ''),
     terms: x.terms || 'cash', fund: x.fund || '1101', inClosing: false, copyOf: x.id, ...(x.projectId ? { projectId: x.projectId } : {}),
     lines: (x.lines || []).map(l => ({ desc: l.desc, qty: String(l.qty), price: String(l.price), vatRate: String(l.vatRate ?? vatRate) })) });
+  // v56.205: تحويل عرض سعر مقبول إلى نموذج فاتورة بالبنود نفسها؛ يُعلَّم العرض «حُوّل» عند حفظ الفاتورة في الحفظ نفسه
+  const fromQuote = (q) => setF({ type: q.customerKey && (q.buyer || {}).vat ? 'standard' : 'simplified', entityId: (ents[0] || {}).id || 'primary', branchId: central ? '' : (brIds[0] || ''), date: today(), time: new Date().toTimeString().slice(0, 5),
+    customerKey: q.customerKey || '', buyerName: q.customerKey ? '' : ((q.buyer || {}).name || ''), terms: 'cash', fund: '1101', inClosing: false, fromQuote: q.id,
+    lines: (q.lines || []).map(l => ({ desc: l.desc, qty: String(l.qty), price: String(l.price), vatRate: String(l.vatRate) })) });
   const save = async () => {
     const x = f; const lines = (x.lines || []).filter(l => (l.desc || '').trim() && (Number(l.qty) || 0) > 0 && (Number(l.price) || 0) > 0);
     if (!lines.length) return say('أضف بندًا واحدًا على الأقل (بيان وكمية وسعر)', 'no');
@@ -78,7 +84,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
       ...(x.distribution ? { serviceAllocation: { ...x.distribution } } : {}),
       lines: L, net: T.net, vat: T.vat, total: T.total, terms: x.terms, ...(x.terms === 'cash' ? { fund: x.fund || '1101' } : { dueDate: due }), inClosing: !!x.inClosing, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by: me.name, at: nowISO() };
     let made = null;
-    const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base, org); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec] }; },
+    const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base, org); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec], ...(x.fromQuote ? { salesQuotes: (d.salesQuotes || []).map(q => q.id === x.fromQuote ? { ...q, convertedTo: rec.id, convertedNo: rec.no, convertedAt: nowISO() } : q) } : {}) }; },
       { actionType: 'create', targetType: 'sales_invoice', targetId: base.id, need: 'post', title: 'أصدر فاتورة مبيعات', details: (base.buyer.name || 'عميل نقدي') + ' · ' + money(T.total) + (x.terms === 'credit' ? ' · آجل' : '') });
     if (ok && made) { setF(null); say('صدرت ' + made.no + ' ✓'); printSalesInvoice(org, made); }
   };
@@ -223,6 +229,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
         <button className="btn sm" data-siconv-printcn onClick={() => printSalesInvoice(org, cvDone.cn, cvDone.orig)}><Printer size={12} />طباعة الإشعار الدائن</button>
         <button className="btn sm" onClick={() => printSalesInvoice(org, cvDone.inv)}><Printer size={12} />طباعة الفاتورة الضريبية</button>
         <button className="btn sm gh" aria-label="إخفاء" onClick={() => setCvDone(null)}><X size={12} /></button></div>}
+      {dpOn(org) && <SalesQuotes org={org} ops={ops} me={me} commit={commit} say={say} customers={customers} vatRate={vatRate} canIssue={canIssue} onConvert={fromQuote} />}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {[['all', 'الكل'], ['open', 'مفتوحة'], ['credit', 'آجلة'], ['cash', 'نقدية'], ['cn', 'إشعارات دائنة'], ['dn', 'إشعارات مدينة']].map(([k, t]) => (
           <button key={k} className={'btn sm' + (flt === k ? ' pri' : ' gh')} onClick={() => setFlt(k)}>{t}</button>))}
