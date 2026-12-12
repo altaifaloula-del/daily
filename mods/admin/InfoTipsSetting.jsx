@@ -94,11 +94,11 @@ export function MotionSwitch({ org, commitOrg, say, isAdm, audit, card }) {
    يبدّل الاسم والشعار وشاشة الدخول وعنوان التبويب والأيقونات إلى هوية «مُتوازن MUTAWAZIN» (دُمجت مُطفأة افتراضيًا في #433). */
 export const BRAND_PREVIEW_AR = 'معاينة هوية «مُتوازن» على هذا الجهاز';
 export const BRAND_PREVIEW_HELP = 'يبدّل اسم المنصة وشعارها وشاشة الدخول إلى هوية «مُتوازن MUTAWAZIN» على هذا الجهاز وحده للمعاينة؛ لا يمس بيانات المنشأة ولا غيرك من المستخدمين. تُعاد الصفحة تلقائيًا، وإيقافه يرجع الهوية الحالية.';
-export function BrandPreviewSwitch({ isAdm = true }) {
+export function BrandPreviewSwitch({ isAdm = true, say }) {
   const [on, setOn] = useState(() => { try { return brandV2On(); } catch { return false; } });
   const flip = () => {
     if (!isAdm) return;
-    try { if (on) localStorage.removeItem('mq:brand'); else localStorage.setItem('mq:brand', 'v2'); } catch { return; }
+    try { if (on) localStorage.removeItem('mq:brand'); else localStorage.setItem('mq:brand', 'v2'); } catch { if (say) say('تعذّر الحفظ على هذا الجهاز (التخزين المحلي غير متاح أو في وضع خاص)', 'no'); return; }
     setOn(!on); setTimeout(() => { try { const u = new URL(location.href); u.searchParams.delete('brand'); location.replace(u.toString()); } catch { location.reload(); } }, 200);
   };
   return (<div className="aps-it" data-brandprev-item><div className="aps-row" data-brandprev-row>

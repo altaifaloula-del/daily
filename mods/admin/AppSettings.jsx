@@ -244,7 +244,7 @@ export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit,
           <InfoTipsSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'infoTips', log)} />
           <KeepTabSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'keepTab', log)} />
           <MotionSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'motion', log)} />
-          <BrandPreviewSwitch isAdm={canEdit} /></section>}   {/* v56.86 + v56.122 + v56.132 */}
+          <BrandPreviewSwitch isAdm={canEdit} say={say} /></section>}   {/* v56.86 + v56.122 + v56.132 */}
         {canEdit && <ApsEditors key={appId} appId={appId} org={org} commitOrg={commitOrg} say={say} />}
       </div>
     </div>

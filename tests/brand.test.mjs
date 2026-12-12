@@ -85,6 +85,6 @@ test('مبدّل «معاينة هوية مُتوازن على هذا الجها
   const sw = fs.readFileSync('mods/admin/InfoTipsSetting.jsx', 'utf8');
   assert.match(sw, /export function BrandPreviewSwitch/); assert.match(sw, /localStorage\.setItem\('mq:brand', 'v2'\)/); assert.match(sw, /localStorage\.removeItem\('mq:brand'\)/);
   assert.match(sw, /useState\(\(\) => \{ try \{ return brandV2On\(\)/); assert.doesNotMatch(sw, /commitOrg\([^)]*brand/i);
-  const aps = fs.readFileSync('mods/admin/AppSettings.jsx', 'utf8'); assert.match(aps, /<BrandPreviewSwitch isAdm=\{canEdit\} \/>/);
+  const aps = fs.readFileSync('mods/admin/AppSettings.jsx', 'utf8'); assert.match(aps, /<BrandPreviewSwitch isAdm=\{canEdit\} say=\{say\} \/>/);
 });
 
