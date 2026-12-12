@@ -156,7 +156,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
 
   const A = useMemo(() => buildAccounting(org, ops), [org, ops]);
   // v56.98 (§11، §13): البيان ومركز التكلفة لكل سطر — المفتاح مطفأ ⇒ العرض والإدخال كما كانا حرفيًا
-  const JM = jeMemoOf(org); const jpn = jePartnerIndex(ops);   // v56.215: الشريك بعد اسم الحساب (يُفهرس عند أول استعمال فقط)
+  const JM = jeMemoOf(org); const jpn = jePartnerIndex(ops, org);   // v56.215: الشريك بعد اسم الحساب (يُفهرس عند أول استعمال فقط)
   const dsc = (e) => (JM.on ? jeDesc(e) : (e && e.title) || '');   // «العنوان الأصلي — البيان» (العنوان لا يُستبدل أبدًا)
   const brNm = (id) => !id ? 'المركز الرئيسي' : (((org.branches || []).find(b => b.id === id) || {}).name || 'فرع غير معرّف');
   const lnMemoTxt = (e) => (e.lines || []).map(l => l.memo || '').filter(Boolean).join(' ');

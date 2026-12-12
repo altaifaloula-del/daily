@@ -3619,19 +3619,28 @@ function budActualOf(A, ym, bf) {
   return M;
 }
 /* v56.215 (طلب المالك 2026-12-12) — «الشريك» بعد اسم الحساب في القيود. عرض فقط، ويتبع مفتاح org.jeMemo.on (معطّل افتراضيًا).
-   لا حقل جديد على السطر: الاسم يُستخلص من مستند القيد نفسه (معرّف القيد inv:/si:/cv:) ولسطر حساب ذمم فقط: 2101 ذمم الموردين، 1380 ذمم العملاء.
+   لا حقل جديد على السطر: الاسم يُستخلص من مستند القيد نفسه (معرّف القيد inv:/si:/cv:) ولسطر حساب ذمم فقط: 2101 ذمم الموردين، 1380 ذمم العملاء؛ ويشمل (بقرار المالك) قيود السداد والتحصيل والشطب والمقاصّة: invp/cip/sir/ecl/cv(ov).
    ما لا يُعرف مستنده يبقى فارغًا ولا يُخمَّن. المصدر: فاتورة المورد (supplierName)، فاتورة المبيعات (buyer.name)، السند (party.name). */
 const JE_PARTNER_CODES = { '2101': 'sup', '1380': 'cust' };
-function jePartnerIndex(ops) {
-  const o = ops || {}; let inv = null, si = null, cv = null;
-  const by = (a) => { const m = new Map(); (a || []).forEach(x => { if (x && x.id != null) m.set(String(x.id), x); }); return m; };
+function jePartnerIndex(ops, org) {
+  const o = ops || {}; const memo = {};
+  const by = (k, a) => memo[k] || (memo[k] = (() => { const m = new Map(); (a || []).forEach(x => { if (x && x.id != null) m.set(String(x.id), x); }); return m; })());
+  const sirIx = () => memo.sir || (memo.sir = (() => { const m = new Map(); (o.salesInvoices || []).forEach(x => (x && x.receipts || []).forEach(r => { if (r && r.id != null) m.set(String(r.id), x); })); return m; })());
+  const nm = (x) => String(x || '');
   return (e, l) => {
     const kind = JE_PARTNER_CODES[String((l && l.code) || '')]; if (!kind || !e || !e.id) return '';
-    const m = /^(inv|si|cv):([^:]+)/.exec(String(e.id)); if (!m) return '';
-    if (m[1] === 'inv') { inv = inv || by(o.invoices); const x = inv.get(m[2]); return kind === 'sup' && x ? String(x.supplierName || '') : ''; }
-    if (m[1] === 'si') { si = si || by(o.salesInvoices); const x = si.get(m[2]); return kind === 'cust' && x ? String((x.buyer && x.buyer.name) || x.customerName || '') : ''; }
-    cv = cv || by(o.cashVouchers); const v = cv.get(m[2]); if (!v) return '';
-    const pt = v.party || {}; return String(pt.name || '') && ((kind === 'sup' && pt.t === 'sup') || (kind === 'cust' && pt.t === 'cust')) ? String(pt.name) : '';
+    const m = /^(inv|invp|si|sir|cv|cip|ecl):([^:]+)/.exec(String(e.id)); if (!m) return '';
+    const sup = kind === 'sup', cust = kind === 'cust';   // الاسم يُؤخذ من مستند القيد نفسه كما حُفظ عليه، ولا يُعرض طرف على حساب ذمم الطرف الآخر
+    switch (m[1]) {
+      case 'inv': case 'invp': { const x = by('inv', o.invoices).get(m[2]); return sup && x ? nm(x.supplierName) : ''; }
+      case 'si': { const x = by('si', o.salesInvoices).get(m[2]); return cust && x ? nm((x.buyer && x.buyer.name) || x.customerName) : ''; }
+      case 'sir': { const x = sirIx().get(m[2]); return cust && x ? nm(x.buyer && x.buyer.name) : ''; }
+      case 'cip': { const x = by('cip', o.closingInvPays).get(m[2]); if (!sup || !x) return ''; const sp = ((org && org.suppliers) || []).find(y => y.id === x.supplierId); return nm(sp && sp.name); }
+      case 'ecl': { const x = by('ecl', o.eclDocs).get(m[2]); return cust && x ? nm(x.custName) : ''; }
+      default: { const v = by('cv', o.cashVouchers).get(m[2]); if (!v) return '';
+        if (v.kind === 'ov') return nm(sup ? v.supName : v.custName);   // سند المقاصّة: اسم المورد على 2101 واسم العميل على 1380
+        const pt = v.party || {}; return nm(pt.name) && ((sup && pt.t === 'sup') || (cust && pt.t === 'cust')) ? nm(pt.name) : ''; }
+    }
   };
 }
 export { JE_PARTNER_CODES, jePartnerIndex };

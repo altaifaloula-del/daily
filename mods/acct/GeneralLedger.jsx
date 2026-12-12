@@ -18,7 +18,7 @@ export function GeneralLedger({ org, ops, A, mode, code, setCode, from, to, bf, 
   const accs = (A.accounts || []);
   const bfName = !bf ? 'كل الفروع والمركز' : bf === 'central' ? 'القيود المركزية' : (((org.branches || []).find(b => b.id === bf) || {}).name || bf);
   const per = (from || to) ? ((from || '…') + ' ← ' + (to || '…')) : 'كل الفترات';
-  const jpn = useMemo(() => jePartnerIndex(ops), [ops]);   // v56.215: عمود «الشريك» لحسابات الذمم عند تشغيل org.jeMemo.on
+  const jpn = useMemo(() => jePartnerIndex(ops, org), [ops, org]);   // v56.215: عمود «الشريك» لحسابات الذمم عند تشغيل org.jeMemo.on
   const L = useMemo(() => code ? glLedger(A, code, { from, to, bf, sub, projectId: prj, plFrom: from ? fyStartOfOrg(org, from) : '' }) : null, [A, code, from, to, bf, sub, prj]);
   const M = useMemo(() => mode === 'act' ? acctActivity(A, { from, to, bf, projectId: prj, plFrom: from ? fyStartOfOrg(org, from) : '' }) : null, [A, mode, from, to, bf, prj]);
   const brName = (id) => !id ? 'مركزي' : (((org.branches || []).find(b => b.id === id) || {}).name || id);

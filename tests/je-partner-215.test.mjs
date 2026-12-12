@@ -38,3 +38,25 @@ test('الربط في الشاشات الثلاث ومشروط بالمفتاح'
   assert.ok(/pCol = !!\(JM\.on &&/.test(g) && /label: 'الشريك'/.test(g), 'دفتر الأستاذ');
   assert.equal(E.jeMemoOf({}).on, false, 'مطفأ افتراضيًا');
 });
+
+const ops2 = { invoices: [{ id: 'A', supplierName: 'مورد أ' }], salesInvoices: [{ id: 'S', buyer: { name: 'عميل ب' }, receipts: [{ id: 'R1' }] }, { id: 'SC', kind: 'credit', buyer: { name: 'عميل ب' } }],
+  closingInvPays: [{ id: 'P1', supplierId: 'SUP9' }], eclDocs: [{ id: 'E1', custName: 'عميل هـ' }],
+  cashVouchers: [{ id: 'OV', kind: 'ov', supName: 'مورد و', custName: 'عميل و' }] };
+const org2 = { suppliers: [{ id: 'SUP9', name: 'مورد ز' }] };
+test('قيود السداد والتحصيل والشطب والمقاصّة (بقرار المالك)', () => {
+  const f = E.jePartnerIndex(ops2, org2);
+  assert.equal(f({ id: 'invp:A' }, { code: '2101' }), 'مورد أ', 'سداد قديم مجمّع');
+  assert.equal(f({ id: 'invp:A:pay7' }, { code: '2101' }), 'مورد أ', 'دفعة بتاريخها');
+  assert.equal(f({ id: 'cip:P1' }, { code: '2101' }), 'مورد ز', 'سداد مركزي لوردية');
+  assert.equal(f({ id: 'sir:R1' }, { code: '1380' }), 'عميل ب', 'تحصيل');
+  assert.equal(f({ id: 'ecl:E1' }, { code: '1380' }), 'عميل هـ', 'شطب/استرداد');
+  assert.equal(f({ id: 'ecl:E1:vat' }, { code: '2301' }), '', 'خارج حسابي الذمم');
+  assert.equal(f({ id: 'cv:OV' }, { code: '2101' }), 'مورد و', 'مقاصّة: المورد على 2101');
+  assert.equal(f({ id: 'cv:OV' }, { code: '1380' }), 'عميل و', 'مقاصّة: العميل على 1380');
+});
+test('إشعار دائن المبيعات، ومعرّف غير موجود في السداد/التحصيل', () => {
+  const f = E.jePartnerIndex(ops2, org2);
+  assert.equal(f({ id: 'si:SC' }, { code: '1380' }), 'عميل ب');
+  assert.equal(f({ id: 'sir:NONE' }, { code: '1380' }), ''); assert.equal(f({ id: 'cip:NONE' }, { code: '2101' }), '');
+  assert.equal(E.jePartnerIndex(ops2, {})({ id: 'cip:P1' }, { code: '2101' }), '', 'بلا بيانات المنشأة لا اسم ولا خطأ');
+});
