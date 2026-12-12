@@ -1401,7 +1401,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
                 {suppliers.map(sp => <option key={sp.id} value={sp.id}>{sp.name}</option>)}
               </select>
               <PartyBalNote org={org} ops={ops} kind="sup" partnerKey={newInv.supplierId ? 'sup:' + newInv.supplierId : ''} />
-              <QuickAddPartner org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} kind="sup" onCreated={(k, id) => setInvSupplier(id)} />
+              <QuickAddPartner org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} kind="sup" onCreated={(k, id) => setInvSupplier(id)} />
               {aiSug(newInv, 'supplierId')}
               {(() => { const L = !newInv.poId && !newInv.copyOf && lastInvOf(newInv.supplierId); if (!L || (newInv.lines || []).some(l => l.itemId)) return null;
                 return <button type="button" className="btn sm gh" data-replast style={{ marginTop: 4, fontSize: 11 }} onClick={() => setNewInv(f => ({ ...invToForm(L), img: f.img }))}>⧉ تكرار آخر فاتورة لهذا المورد ({L.invoiceNo} · {money(L.amount)})</button>; })()}

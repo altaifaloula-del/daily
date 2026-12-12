@@ -9,22 +9,21 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const q = rd('mods/inv/QuickAddPartner.jsx');
 
-test('الشرط: المفتاح + commitOrg + مدير، ولا كتابة قبل الحفظ', () => {
-  assert.ok(/supBalOn\(org\) && typeof commitOrg === 'function' && !!\(me && ROLES\[me\.role\] && ROLES\[me\.role\]\.admin\)/.test(q));
-  assert.equal((q.match(/commitOrg\(/g) || []).length, 1, 'استدعاء كتابة واحد فقط داخل save');
+const card = rd('mods/inv/PartnerCardModal.jsx');
+test('الشرط: المفتاح + commitOrg + commit + مدير', () => {
+  assert.ok(/supBalOn\(org\) && typeof commitOrg === 'function' && typeof commit === 'function' && !!\(me && ROLES\[me\.role\] && ROLES\[me\.role\]\.admin\)/.test(q));
 });
-test('الشكل مطابق لاعتماد طلب شريك في Partners.jsx (مورد في org.suppliers، عميل في org.partners بمفتاح cust:)', () => {
-  assert.ok(/suppliers: \[\.\.\.\(d\.suppliers \|\| \[\]\), \{ id, code, name: nm, category: '', phone: ph, vatNo: vat, address: '', taxable: false, terms: 0 \}\]/.test(q));
-  assert.ok(/partners: \[\.\.\.\(d\.partners \|\| \[\]\), \{ id, key, code, name: nm, type: t, cat: '', phone: ph, tax: vat, terms: 0 \}\]/.test(q));
-  assert.ok(/key = \(sup \? 'sup:' : 'cust:'\) \+ id/.test(q) && /nextPartnerCode\(all, t\)/.test(q));
+test('البطاقة الكاملة: نفس حقول وسجلات «إضافة» في جهات الاتصال (سجل تجاري، عنوان وطني، آيبان، حد ائتمان، موظف بفرع)', () => {
+  assert.ok(/crNo/.test(card) && /NationalAddressFields/.test(card) && /iban/.test(card) && /creditLimit/.test(card) && /branchId/.test(card));
   const pr = rd('mods/inv/Partners.jsx');
-  assert.ok(pr.includes("{ id, code, name: r.name, category: r.cat || '', phone: r.phone || '', vatNo: '', address: '', taxable: false, terms: 0 }") && pr.includes("{ id, key, code, name: r.name, type: t, cat: r.cat || '', phone: r.phone || '', tax: '', terms: 0 }"), 'الأصل الذي نُقل عنه الشكل لم يتغير');
+  for (const frag of ["...contactFields(c), iban: '', ...whtPatch(c)", "ibanNorm(c.iban)", "nextPartnerCode(partners, 'employee')", "src: 'open'", "naErr(c.na)"]) assert.ok(pr.includes(frag) && card.includes(frag), 'مطابق للأصل: ' + frag);
+  assert.equal((card.match(/commitOrg\(/g) || []).length, 2, 'كتابتان فقط: موظف أو جهة');
 });
-test('منع الاسم المكرر ثم التحديد التلقائي بعد الحفظ', () => {
-  assert.ok(/p\.type === t && String\(p\.name \|\| ''\)\.trim\(\) === nm/.test(q) && /onCreated\(key, id\)/.test(q));
+test('دعم المورد والعميل والموظف، وتحديد الجديد بعد الحفظ، ومنع الحفظ المزدوج', () => {
+  assert.ok(/sup: 'supplier', cust: 'customer', emp: 'employee'/.test(q) && /onSaved\(key, id\)/.test(card) && /onSaved\('emp:' \+ idE, idE\)/.test(card) && /if \(busy\) return/.test(card));
 });
 test('موصول في النماذج الثلاثة ومعمّم commitOrg إلى الخزينة', () => {
   assert.ok(/<QuickAddPartner .*kind="sup".*setInvSupplier\(id\)/.test(rd('mods/inv/Suppliers.jsx')));
   assert.ok(/<QuickAddPartner .*kind="cust".*customerKey: k/.test(rd('mods/pos/SalesInvoices.jsx')) && /function SalesInvoicesIn\(\{[^}]*commitOrg/.test(rd('mods/pos/SalesInvoices.jsx')));
-  assert.ok(/<QuickAddPartner .*kind=\{f\.pt\}/.test(rd('mods/acct/CashVouchers.jsx')) && /commitOrg=\{commitOrg\}/.test(rd('mods/acct/Treasury.jsx')));
+  assert.ok(/<QuickAddPartner .*kind=\{f\.pt\}/.test(rd('mods/acct/CashVouchers.jsx')) && /f\.pt === 'emp'/.test(rd('mods/acct/CashVouchers.jsx')) && /commitOrg=\{commitOrg\}/.test(rd('mods/acct/Treasury.jsx')));
 });

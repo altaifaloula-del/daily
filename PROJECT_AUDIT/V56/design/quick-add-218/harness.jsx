@@ -9,8 +9,8 @@ function App() {
   const [sel, setSel] = useState('');
   const commitOrg = async (mut, meta) => { setOrg(o => mut(o)); log.push(meta.title); return true; };
   return <div className="rms mode-light thm-mizan thm-restpro" dir="rtl" style={{ padding: 16, width: 390, background: '#F4F6F8' }}>
-    <div data-sel>{sel}</div><div data-n>{org.suppliers.length}</div>
-    <QuickAddPartner org={org} ops={{}} me={{ role: 'system_admin' }} commitOrg={commitOrg} say={(m) => log.push('say:' + m)} kind="sup" onCreated={(k, id) => setSel(k)} />
+    <div data-sel>{sel}</div><div data-n>{org.suppliers.length}</div><pre data-rec>{JSON.stringify(org.suppliers[org.suppliers.length - 1])}</pre>
+    <QuickAddPartner org={org} ops={{}} me={{ role: 'system_admin' }} commit={async () => true} commitOrg={commitOrg} say={(m) => log.push('say:' + m)} kind="sup" onCreated={(k, id) => setSel(k)} />
   </div>;
 }
 createRoot(document.getElementById('r')).render(<App />);
