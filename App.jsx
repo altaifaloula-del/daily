@@ -1753,7 +1753,7 @@ function snapMonths(A, upTo, existing) {
 }
 // المحتوى المُبصَم: كل ما يغيّر أثر الفاتورة (التحصيلات خارجه لأنها تُضاف لاحقًا)
 const siCanon = (x) => JSON.stringify([x.no, x.kind, x.type, x.date, x.time || '', x.entityId || '', x.branchId || '', x.customerKey || '', (x.buyer || {}).name || '', (x.buyer || {}).vat || '',
-  (x.lines || []).map(l => [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '']);
+  (x.lines || []).map(l => [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : [])]);   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
 const siSorted = (list) => (list || []).slice().sort((a, b) => (a.icv || 0) - (b.icv || 0));
 // بناء سجل جديد داخل دالة الحفظ (على أحدث نسخة) — الرقم والعداد والبصمة تُحسب هنا فلا يتكرر رقم بين جهازين
 /* v33.2 — منع تكرار الفواتير: يُفحص كل حفظ مركزيًا مهما كانت الشاشة.
@@ -1852,7 +1852,8 @@ function DupInvHint({ invoices, supplierId, invoiceNo, amount, date }) {
   return no && supplierId ? <div style={{ marginTop: 4, fontSize: 11, color: 'var(--mint)' }}>✓ الرقم غير مسجّل لهذا المورد</div> : null;
 }
 
-function siStamp(list, rec) {
+function siStamp(list, rec, org) {
+  if (org && coOn(org) && !rec.seller) rec = { ...rec, seller: coSellerFor(org, list, rec) };   // v56.200 (CO-02)
   const yr = String(rec.date || '').slice(0, 4), pre = SI_SERIES[rec.kind] || 'فاتورة';
   const seq = 1 + (list || []).filter(x => x.kind === rec.kind && String(x.date || '').slice(0, 4) === yr).reduce((mx, x) => Math.max(mx, Number(x.seq) || 0), 0);
   const last = siSorted(list).slice(-1)[0];
@@ -5443,7 +5444,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.199';
+const APP_VER = 'v56.200';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10670,9 +10671,9 @@ function DocPeekHost({ org, ops }) {
 }
 
 function salesInvoiceParts(org, x, orig) {
-  const ent = entityById(org, x.entityId);
-  const seller = ent.name || ((org.company || {}).name) || '', svat = ent.taxNumber || '', scr = ent.commercialReg || '';
-  const sAddr = ent.primary ? ((org.company || {}).address || '') : (ent.address || '');
+  const ent = entityById(org, x.entityId); const snap = x.seller;   // v56.200 (CO-02): البائع من لقطة الإصدار متى وُجدت
+  const seller = snap ? snap.name : (ent.name || ((org.company || {}).name) || ''), svat = snap ? snap.vat : (ent.taxNumber || ''), scr = snap ? snap.cr : (ent.commercialReg || '');
+  const sAddr = snap ? snap.addr : (ent.primary ? ((org.company || {}).address || '') : (ent.address || ''));
   const std = x.type === 'standard', cr = x.kind === 'credit', dr = x.kind === 'debit';
   const ts = x.date + 'T' + (/^\d{2}:\d{2}$/.test(x.time || '') ? x.time : '12:00') + ':00Z';
   const svg = svat ? qrSvg(zatcaTLV(seller, svat, ts, x.total, x.vat), { ecl: 1, px: 140 }) : '';
@@ -11680,6 +11681,46 @@ function mrBranchPL(org, A, from, to) {
   const tot = { rev: impR2(totRev + cen.rev + unk.rev), exp: impR2(rows.reduce((t, r) => t + r.exp, 0) + cen.exp + unk.exp) }; tot.net = impR2(tot.rev - tot.exp);
   return { rows, central, unk, tot, basis: cfg.enabled === false ? 'none' : basis };
 }
+/* v56.200 — تعدد المنشآت (CO-01..04، قرار المالك 2026-12-12) تحت org.coEnt (مُطفأ افتراضيًا):
+   الإيصال باسم منشأة الفرع ورقمها، ولقطة ثابتة لبيانات البائع داخل فاتورة المبيعات عند الإصدار، ومنع حذف منشأة لها فواتير أو فروع،
+   وتحذير صريح لأن الدفتر والإقرار واحدان (رقم ضريبي واحد). */
+const coOn = (org) => !!(org && org.coEnt && org.coEnt.on);
+function coSnapOf(org, entityId) {
+  const e = entityById(org, entityId); const co = (org && org.company) || {};
+  return { entityId: e.id, name: e.name || co.name || '', vat: e.taxNumber || '', cr: e.commercialReg || '', addr: e.primary ? (co.address || '') : (e.address || '') };
+}
+/** الإشعار الدائن والمدين يرثان بائع الفاتورة الأصلية؛ وغيرهما لقطة من المنشأة الحالية */
+function coSellerFor(org, list, rec) {
+  const o = rec && rec.refId ? (list || []).find(y => y && y.id === rec.refId) : null;
+  return o && o.seller ? { ...o.seller } : coSnapOf(org, (o && o.entityId) || (rec && rec.entityId));
+}
+/** بيانات البائع للإيصال: بلا المفتاح أو لفرع المنشأة الرئيسية = org.company كما كان */
+function coBranchSeller(org, br) {
+  const co = (org && org.company) || {}; if (!coOn(org) || !br || !br.entityId) return co;
+  const e = entityById(org, br.entityId); if (!e || e.primary) return co;
+  return { ...co, name: e.name || co.name, taxNumber: e.taxNumber || '', commercialReg: e.commercialReg || '', address: e.address || co.address };
+}
+/** سبب منع حذف منشأة ('' = مسموح) */
+function coDelBlock(org, ops, entId) {
+  if (!coOn(org)) return '';
+  const n = ((ops && ops.salesInvoices) || []).filter(x => x && (x.entityId || 'primary') === entId).length; if (n) return 'للمنشأة ' + n + ' فاتورة صادرة — لا تُحذف';
+  const b = ((org && org.branches) || []).filter(x => x && x.entityId === entId).length; if (b) return 'للمنشأة ' + b + ' فرع — انقل الفروع أولًا';
+  return '';
+}
+/** تحذير CO-03: منشآت برقم ضريبي غير رقم المنشأة الرئيسية؛ الدفتر والإقرار واحد */
+function coVatWarn(org) {
+  if (!coOn(org)) return []; const p = String(((org && org.company) || {}).taxNumber || '').trim();
+  return ((org && org.entities) || []).filter(e => { const v = String(e.taxNumber || '').trim(); return v && v !== p; }).map(e => e.name || e.id);
+}
+/** CO-04: ربحية المنشآت من الدفاتر بتجميع ربحية الفروع (mrBranchPL)؛ المركز وغير المعرّف للمنشأة الرئيسية */
+function coEntityPL(org, A, from, to) {
+  const P = mrBranchPL(org, A, from, to); const byB = {}; ((org && org.branches) || []).forEach(b => { byB[b.id] = branchEntityId(b); });
+  const out = {}; entityList(org).forEach(e => { out[e.id] = { rev: 0, exp: 0, net: 0, nb: 0 }; });
+  const add = (eid, r, exp) => { const o = out[eid] || out.primary; o.rev = impR2(o.rev + r.rev); o.exp = impR2(o.exp + exp); o.net = impR2(o.rev - o.exp); };
+  P.rows.forEach(r => { add(byB[r.id] || 'primary', r, r.exp + r.alloc); (out[byB[r.id]] || out.primary).nb++; });
+  add('primary', P.central, P.central.exp - P.central.allocOut); add('primary', P.unk, P.unk.exp);
+  return { by: out, tot: P.tot, basis: P.basis };
+}
 /* v56.198 — الأصول الثابتة الدفعة هـ (FA-06): الأصول تحت الإنشاء — org.cwip: [{ id, name, branchId, costs: [{ id, date, amount, fund | invId, note }], capDate, status }].
    المفتاح org.faCwip.on يُظهر الشاشة؛ والقيود من البيانات (انظر buildAccounting). الرسملة تقسيم المشروع أصولًا حسب الفئة بحساب تمويل 1790. */
 const faCwipOn = (org) => !!(org && org.faCwip && org.faCwip.on);
@@ -11765,7 +11806,7 @@ function rpNote(org, ops, from, to) {
   const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
-export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
+export { stmtBatchCfg, stmtBatchPlan, stmtBatchReport, stmtRulesOn, stmtRuleMatch, stmtRuleCheck, stmtRuleFind, stmtDescKey, stmtGroups, stmtLearn, stmtSuggest, payRunOn, payRunPropose, payRunMake, payRunStale, supPayStale, closingPayStale, offsetStale, cvCopyOn, cvCopyForm, payDateCheck, payVoidOn, payVoidCheck, payVoidApply, autoRevOn, revSchedOk, revDueList, revApply, apDueOn, subChkOn, subledgerChecks, stmtLinkOn, stmtKeys, stmtLinked, budVOn, chqOn, BUD_ST, budActive, budMonthMap, budCanApprove, budNewVersion, budApprove, ppOn, ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, budPlusOn, budCompare, budIsPct, budFlexOn, budFlexLines, budMonthFlexMap, budXlOn, budXlRows, budXlParse, BUD_XL_HEAD, hlOn, prOn, hlStatus, prEnd, prDue, hsOn, hhOn, hsRatio, hhShift, hhCap, hhWeek, faCwipOn, cwipBal, cwipCostErr, cwipCapErr, cwipCapitalize, mrOn, mrVarGuess, mrVarSplit, mrRevenue, mrBranchPL, coOn, coSnapOf, coSellerFor, coBranchSeller, coDelBlock, coVatWarn, coEntityPL, lsOn, lsEvery, lsDue, lsDraft, lsCommit, rpOn, rpNote };   // v56.41 الدفعة 6 · v56.181 الإيجارات · v56.187 الأطراف
 export { eclOn, eclAccs, eclLive, eclAllowBal, eclWoOf, eclRecOf, eclAllowOk, eclCheck, eclApprove };   // v56.40 الدفعة 7 (E6)
 export { loyPiiOn, lypSetOn, lynReset, lypReleaseOk, loyNamesByBr, loyStrip, loyWithNames, loyPiiPlan, loyGet, loyPiiCopy, loyPiiStrip };
 const posQueue = () => { try { return JSON.parse(localStorage.getItem(POS_Q_KEY) || '[]'); } catch { return []; } };
@@ -12193,7 +12234,7 @@ function posRefundOptions(o) {
   return out;
 }
 function posReturnHtml(org, r, br) {
-  const co = org.company || {}; const svat = co.taxNumber || ''; const m = (n) => money(Math.abs(n));
+  const co = coBranchSeller(org, br); const svat = co.taxNumber || ''; const m = (n) => money(Math.abs(n));   // v56.200 (CO-01): منشأة الفرع
   const qr = svat ? qrSvg(zatcaTLV(co.name || '', svat, (r.at || '').slice(0, 19) + 'Z', Math.abs(r.total), Math.abs(r.vat)), { ecl: 1, px: 120 }) : '';
   const L = (r.retLines || []).map(l => `<tr><td>${_xe(l.name)}</td><td class="n">×${_xe(l.qty ?? '')}</td><td class="n">${m(l.amount)}</td></tr>`).join('');
   const pm = (r.payments || [])[0] || {}; const pmAr = pm.pmName || (pm.m === 'cash' ? 'نقدي' : pm.m === 'card' ? 'شبكة' : pm.m === 'transfer' ? 'تحويل' : pm.m === 'credit' ? 'إلى حساب العميل' + (pm.custName ? ' — ' + pm.custName : '') : (pm.appName || 'تطبيق'));
@@ -12220,7 +12261,7 @@ const posPaperCss = (org, fs) => posPaper(org) === '58'
   ? `@page{size:58mm auto;margin:2mm}body{width:54mm;font-size:${Math.round((fs || 11.5) * 0.88 * 10) / 10}px}.qr svg{width:30mm !important;height:30mm !important}`
   : `@page{size:80mm auto;margin:3mm}body{width:74mm;font-size:${fs || 11.5}px}`;
 function posReceiptHtml(org, o, br) {
-  const co = org.company || {}; const svat = co.taxNumber || '';
+  const co = coBranchSeller(org, br); const svat = co.taxNumber || '';   // v56.200 (CO-01): منشأة الفرع
   const ts = (o.at || '').slice(0, 19) + 'Z';
   const qr = svat ? qrSvg(zatcaTLV(co.name || '', svat, ts, o.total, o.vat), { ecl: 1, px: 120 }) : '';
   const m = (n) => money(n);
@@ -15819,7 +15860,7 @@ function siConvert(org, d, id, c, me, opts = {}) {
     lines: lines.map((l, i) => ({ src: i, ...l })), ...money3, inClosing: !!x.inClosing, reason: SI_CONV_REASON, convTo: invId, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by, at };
   const invBase = { id: invId, kind: 'invoice', type: 'standard', entityId: x.entityId || 'primary', branchId: x.branchId || '', date, time, customerKey: c.key, buyer: { name: c.name || '', vat: String(c.tax || '').trim(), address: c.address || '', crNo: c.crNo || '' },
     lines, ...money3, ...(x.terms === 'credit' ? { dueDate: x.dueDate || date } : {}), inClosing: !!x.inClosing, convFrom: x.id, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by, at };
-  const cn = siStamp(list, cnBase); const inv = siStamp([...list, cn], invBase);
+  const cn = siStamp(list, cnBase, org); const inv = siStamp([...list, cn], invBase, org);
   return { next: { ...d, salesInvoices: [...list, cn, inv] }, cn, inv };
 }
 

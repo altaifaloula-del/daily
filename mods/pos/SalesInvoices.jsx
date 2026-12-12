@@ -78,7 +78,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
       ...(x.distribution ? { serviceAllocation: { ...x.distribution } } : {}),
       lines: L, net: T.net, vat: T.vat, total: T.total, terms: x.terms, ...(x.terms === 'cash' ? { fund: x.fund || '1101' } : { dueDate: due }), inClosing: !!x.inClosing, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by: me.name, at: nowISO() };
     let made = null;
-    const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec] }; },
+    const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base, org); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec] }; },
       { actionType: 'create', targetType: 'sales_invoice', targetId: base.id, need: 'post', title: 'أصدر فاتورة مبيعات', details: (base.buyer.name || 'عميل نقدي') + ' · ' + money(T.total) + (x.terms === 'credit' ? ' · آجل' : '') });
     if (ok && made) { setF(null); say('صدرت ' + made.no + ' ✓'); printSalesInvoice(org, made); }
   };
@@ -93,7 +93,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
       lines: [{ desc: 'خصم تعجيل سداد', qty: 1, price: dNet, vatRate: dNet > 0 ? r2(dVat / dNet * 100) : 0, net: dNet, vat: dVat }], net: dNet, vat: dVat, total: dsc, terms: 'credit', inClosing: false, reason: 'خصم تعجيل سداد', receipts: [], by: me.name, at: nowISO() } : null;
     let made = null;
     const ok = await commit(d => { let list = (d.salesInvoices || []).map(y => y.id === x.id && r ? { ...y, receipts: [...(y.receipts || []), r] } : y);
-      if (cnBase) { made = siStamp(list, cnBase); list = [...list, made]; } return { ...d, salesInvoices: list }; },
+      if (cnBase) { made = siStamp(list, cnBase, org); list = [...list, made]; } return { ...d, salesInvoices: list }; },
       { actionType: 'create', targetType: 'sales_invoice', targetId: x.id, need: 'post', title: 'تحصيل من عميل', details: x.no + ' · ' + money(a) + (dsc > 0 ? ' · خصم ممنوح ' + money(dsc) : '') });
     if (ok) { setRc(null); say(made ? 'سُجّل التحصيل' + (a > 0 ? ' ' + money(a) : '') + ' وخصم ممنوح ' + money(dsc) + ' بإشعار دائن ' + made.no + ' ✓' : 'سُجّل التحصيل ✓'); if (made) printSalesInvoice(org, made, x); }
   };
@@ -110,7 +110,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
     const base = { id: uid('si'), kind: 'credit', refId: o.id, type: o.type, entityId: o.entityId, branchId: o.branchId, date: cn.date, time: new Date().toTimeString().slice(0, 5), customerKey: o.customerKey, buyer: o.buyer,
       lines: L, net: T.net, vat: T.vat, total: T.total, terms: settle, ...(settle === 'cash' ? { fund: cn.fund || o.fund || '1101' } : {}), inClosing: !!o.inClosing, reason, receipts: [], by: me.name, at: nowISO() };
     let made = null;
-    const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec] }; },
+    const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base, org); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec] }; },
       { actionType: 'create', targetType: 'sales_invoice', targetId: base.id, need: 'post', title: 'أصدر إشعارًا دائنًا للمبيعات', details: 'عن ' + o.no + ' · ' + money(T.total) + ' · ' + reason });
     if (ok && made) { setCn(null); say('صدر ' + made.no + ' (إشعار دائن) ✓'); printSalesInvoice(org, made, o); }
   };
@@ -141,7 +141,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
     const base = { id: uid('si'), kind: 'debit', refId: o.id, type: o.type, entityId: o.entityId, branchId: o.branchId, date: dn.date, time: new Date().toTimeString().slice(0, 5), customerKey: o.customerKey, buyer: o.buyer,
       lines: L, net: T.net, vat: T.vat, total: T.total, terms: settle, ...(settle === 'cash' ? { fund: dn.fund || o.fund || '1101' } : { dueDate: due }), inClosing: false, reason, receipts: [], by: me.name, at: nowISO() };
     let made = null;
-    const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec] }; },
+    const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base, org); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec] }; },
       { actionType: 'create', targetType: 'sales_invoice', targetId: base.id, need: 'post', title: 'أصدر إشعارًا مدينًا للمبيعات', details: 'عن ' + o.no + ' · ' + money(T.total) + ' · ' + reason });
     if (ok && made) { setDn(null); say('صدر ' + made.no + ' (إشعار مدين) ✓'); printSalesInvoice(org, made, o); }
   };
