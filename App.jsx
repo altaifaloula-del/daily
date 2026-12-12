@@ -10702,19 +10702,20 @@ function salesInvoiceParts(org, x, orig) {
     </table>
     <div class="box" style="font-size:9.5px;color:#888">التسلسل في السجل: ${_xe(x.icv ?? '')} · البصمة الرقمية: <span style="direction:ltr;unicode-bidi:embed">${x.hash ? _xe(String(x.hash).slice(0, 32)) + '…' : ''}</span></div>`;
   if (tenantBrand(org, { branchId: x.branchId }).invoiceTpl === 'pro') return { title: title + ' ' + x.no, sub: 'البائع: ' + seller + (svat ? ' · الرقم الضريبي: ' + svat : ''),
-    body: proInvoiceBody({ x, orig, title, std, cr, dr, seller, svat, scr, sAddr, svg, b }) };   // v56.202 قالب «ثنائي اللغة»
+    body: proInvoiceBody({ x, orig, title, std, cr, dr, seller, svat, scr, sAddr, ts, b }) };   // v56.202 قالب «ثنائي اللغة»
   return { title: title + ' ' + x.no, sub: 'البائع: ' + seller + (svat ? ' · الرقم الضريبي: ' + svat : ''), body };
 }
 /* v56.202 — قوالب المستندات المرحلة الأولى (قرار المالك 2026-12-12): قالب «ثنائي اللغة» (invoiceTpl = 'pro') للفاتورة الضريبية والإشعارات.
    الألوان من هوية المنشأة (--tb-p الرئيسي و--tb-a المميّز) أو المحايد المعتمد؛ بلا ألوان مُكتسَب ولا شعاره. التخطيط من تصميم الإحدى عشرة قالبًا. */
 const PRO_EN = { 'فاتورة ضريبية': 'Tax Invoice', 'فاتورة ضريبية مبسّطة': 'Simplified Tax Invoice', 'إشعار دائن ضريبي': 'Tax Credit Note', 'إشعار دائن ضريبي مبسّط': 'Simplified Tax Credit Note', 'إشعار مدين ضريبي': 'Tax Debit Note', 'إشعار مدين ضريبي مبسّط': 'Simplified Tax Debit Note' };
 function proInvoiceBody(P) {
-  const { x, orig, title, std, cr, dr, seller, svat, scr, sAddr, svg, b } = P;
+  const { x, orig, title, std, cr, dr, seller, svat, scr, sAddr, ts, b } = P;
+  const svg = svat ? qrSvg(zatcaTLV(seller, svat, ts, x.total, x.vat), { ecl: 1, px: 130 }) : '';
   const meta = [['رقم المستند', 'Doc No.', x.no], ['التاريخ', 'Date', x.date || ''], ['الوقت', 'Time', x.time || '—'], (cr || dr) && orig ? ['عن الفاتورة', 'Ref. Invoice', orig.no] : ['الاستحقاق', 'Due', x.terms === 'credit' && x.dueDate ? x.dueDate : (x.terms === 'credit' ? 'آجل' : 'نقدًا')]];
   const kv = (ar, en, v) => v ? `<div class="pro-kv"><span>${ar}</span><b class="n">${_xe(v)}</b><span class="pro-en">${en}</span></div>` : '';
   const rows = (x.lines || []).map((l, i) => `<tr><td class="n">${i + 1}</td><td>${_xe(l.desc || '')}</td><td class="n">${_xe(l.qty ?? '')}</td><td class="n">${money(l.price)}</td><td class="n">${money(l.net)}</td><td class="n">${_xe(l.vatRate ?? '')}%</td><td class="n">${money(l.vat)}</td><td class="n">${money((Number(l.net) || 0) + (Number(l.vat) || 0))}</td></tr>`).join('');
   return `<div class="pro-bar" data-pro-bar><div><b>${_xe(title)}</b><span class="pro-en">${_xe(PRO_EN[title] || '')}</span></div>${x.terms === 'credit' && !cr && !dr ? '<span class="pro-pill">آجلة · Credit</span>' : ''}</div>
-  <div class="pro-meta">${meta.map(m => `<div><span>${m[0]} · <i class="pro-en">${m[1]}</i></span><b class="n">${_xe(m[2])}</b></div>`).join('')}</div>
+  <div class="pro-meta">${meta.map(m => `<div><span>${_xe(m[0])} · <i class="pro-en">${_xe(m[1])}</i></span><b class="n">${_xe(m[2])}</b></div>`).join('')}</div>
   <div class="pro-two">
     <div class="pro-card"><div class="pro-ch"><b>البائع</b><span class="pro-en">Seller</span></div><div class="pro-cb"><div class="pro-nm">${_xe(seller)}</div>${kv('الرقم الضريبي', 'VAT No.', svat)}${kv('السجل التجاري', 'CR No.', scr)}${sAddr ? `<div class="pro-ad">${_xe(sAddr)}</div>` : ''}</div></div>
     <div class="pro-card"><div class="pro-ch"><b>${std ? 'المشتري' : 'العميل'}</b><span class="pro-en">${std ? 'Buyer' : 'Customer'}</span></div><div class="pro-cb"><div class="pro-nm">${_xe(b.name || '—')}</div>${kv('الرقم الضريبي', 'VAT No.', b.vat)}${kv('السجل التجاري', 'CR No.', b.crNo)}${b.address ? `<div class="pro-ad">${_xe(b.address)}</div>` : ''}</div></div>
