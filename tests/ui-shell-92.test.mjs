@@ -53,7 +53,7 @@ test('سند القبض/الصرف: بانتظار الاعتماد ← معتم
   assert.equal(cvStepsOf({ status: 'pending' }).tier, null, 'لا مستويات لسندات الصرف');
   // المصدر في الكود: الحالات الأربع وحدها تُكتب
   const src = rd('mods/acct/CashVouchers.jsx');
-  assert.match(src, /if \(cvNeedsAppr\(org, v\)\) v = jeOwner\(me\) \? \{ \.\.\.v, status: 'posted', approvedBy: me\.name, approvedAt: nowISO\(\), selfPosted: true \} : \{ \.\.\.v, status: 'pending', byId: me\.id \|\| '' \};/);
+  assert.match(src, /if \(cvNeedsAppr\(org, v\)\) v = (?:jeOwner|jePoster)\(me\) \? \{ \.\.\.v, status: 'posted', approvedBy: me\.name, approvedAt: nowISO\(\), selfPosted: true \} : \{ \.\.\.v, status: 'pending', byId: me\.id \|\| '' \};/);
   assert.match(src, /status: act === 'wd' \? 'withdrawn' : 'rejected'/); assert.match(rd('App.jsx'), /const posted = \{ \.\.\.v, status: 'posted', approvedBy: me\.name, approvedAt: nowISO\(\) \};/);
   assert.match(rd('App.jsx'), /const cvNeedsAppr = \(org, v\) => v && v\.kind === 'pv' && cvApprAt\(org, v\.date\);/, 'سند الصرف وحده يحتاج اعتمادًا');
 });
@@ -72,7 +72,7 @@ test('أمر الصرف: النمط نفسه من DisbursementForm/decideDs — 
   assert.equal(dsStepsOf({ status: 'rejected', cashAt: '2026-11-01' }).exc, 'rejected'); assert.equal(dsStepsOf({ status: 'withdrawn' }).exc, 'withdrawn');
   for (const x of [{}, { status: 'pending' }, { status: 'rejected' }, { status: 'withdrawn' }, { status: 'posted', selfPosted: true }, { status: 'posted', approvals: [{}] }, { status: 'void' }]) assert.equal(dsHadAppr(x), cvHadAppr(x), JSON.stringify(x));
   const app = rd('App.jsx');
-  assert.match(app, /\.\.\.\(route \? \{ status: direct \? 'posted' : 'pending', \.\.\.\(direct \? \{ approvedBy: me\.name, approvedAt: nowISO\(\), postDate: today\(\), \.\.\.\(jeOwner\(me\) \? \{ selfPosted: true \} : \{\}\) \} : \{\}\) \} : \{\}\) \};/);
+  assert.match(app, /\.\.\.\(route \? \{ status: direct \? 'posted' : 'pending', \.\.\.\(direct \? \{ approvedBy: me\.name, approvedAt: nowISO\(\), postDate: today\(\), \.\.\.\((?:jeOwner|jePoster)\(me\) \? \{ selfPosted: true \} : \{\}\) \} : \{\}\) \} : \{\}\) \};/);
   assert.match(rd('mods/acct/Treasury.jsx'), /const st = ok \? 'posted' : withdraw \? 'withdrawn' : 'rejected';/);
 });
 
