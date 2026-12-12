@@ -4189,6 +4189,26 @@ test('v56.205 عروض الأسعار وسند القيد: إنشاء عرض، �
   assert.deepEqual([...errs, ...o2.errs], []); await o2.ctx.close();
 });
 
+test('v56.206 الطباعة على الأجهزة اللوحية: الطباعة داخل النقرة، ورسالة إن لم تُفتح، وتنزيل PDF (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 1300 } }, 'live/Inventory/admin/recipes');
+  await p.click('button:has-text("بطاقة السعرات")'); await p.waitForTimeout(600);
+  assert.equal(await p.locator('[data-docv-pdf]').count(), 0, 'معطّل افتراضيًا'); await p.click('.mz-docv button:has-text("إغلاق")');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, printFix: { on: true } }))); await p.waitForTimeout(300);
+  // متصفح يتجاهل الطباعة: نستبدل window.print بدالة لا تفتح نافذة، ونسجّل هل استُدعيت داخل النقرة
+  await p.evaluate(() => { window.__pc = 0; window.print = () => { window.__pc++; }; });
+  await p.click('button:has-text("بطاقة السعرات")'); await p.waitForTimeout(600);
+  assert.equal(await p.locator('[data-docv-pdf]').count(), 1, 'زر PDF ظاهر بعد التفعيل');
+  await p.locator('.mz-docv button:has-text("طباعة")').click();
+  assert.equal(await p.evaluate(() => window.__pc), 1, 'الطباعة طُلبت فور النقرة (الخطوط محمّلة)');
+  await p.waitForSelector('[data-docv-noprint]', { timeout: 4000 });
+  assert.match(await p.locator('[data-docv-noprint]').innerText(), /تنزيل PDF/);
+  if (process.env.SHOT206) await p.screenshot({ path: process.env.SHOT206, clip: { x: 0, y: 0, width: 1200, height: 700 } });
+  const [pd] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('[data-docv-pdf]')]);
+  const bytes = fs.readFileSync(await pd.path()); assert.equal(bytes.subarray(0, 5).toString(), '%PDF-', 'ملف PDF حقيقي'); assert.ok(bytes.length > 5000);
+  if (process.env.PDF206) fs.writeFileSync(process.env.PDF206, bytes);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
