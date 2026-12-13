@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { cloud, KEYS } from '../../storage';
 import { Target, Users, Grid3x3 as Layers, ShieldCheck, Settings, Download, Users as UserCheck, RefreshCw as GitMerge } from 'lucide-react';
+import { Top3Tabs, ui3On } from '../../App.jsx';   // v56.229
 import { Field, Kpi, Modal, money, makeXlsx, today, nowISO, uid, normPhone, loyPost, ROLES,
   mktCfg, mktCanApprove, MKT_SEGS, MKT_SEG_ORDER, crmBuild, crmSegment, crmDupes, mktKpis, mktCanContact,
   loyX, loyTier, loyPeriodicTx, mktProfiles, rewardCoupon, cpnKey, posR2, CAMP_ST, campNextNo, campStatusOf, campStats, buildAccounting, recCfgOf, recStats, dtLocal, brReport, printScreen, AI_GROWTH_PRESETS, growthDigest, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, commsCfgOf, commsRender, smsParts, commsTplErr, loyAudit, LOY_AUDIT_WHY,
@@ -43,7 +44,8 @@ export function MktGrowth({ org, ops, me, myBranches, commit, commitOrg, say, se
   return (
     <div className="grid" style={{ gap: 12 }} data-mkt>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} role="tablist" aria-label="أقسام التسويق">
-        {V.map(([k, ar, I]) => <button key={k} role="tab" aria-selected={view === k} className={'btn sm' + (view === k ? ' pri' : ' gh')} data-mktv={k} onClick={() => setView(k)}><I size={14} />{ar}</button>)}
+        <Top3Tabs cur={view} onPick={setView} items={V.map(([k, ar]) => ({ id: k, ar }))} />   {/* v56.229: في مُتوازن الأقسام في الشريط العلوي */}
+        {!ui3On() && V.map(([k, ar, I]) => <button key={k} role="tab" aria-selected={view === k} className={'btn sm' + (view === k ? ' pri' : ' gh')} data-mktv={k} onClick={() => setView(k)}><I size={14} />{ar}</button>)}
         {apsOn(org) && <span style={{ marginInlineStart: 'auto' }}><AppSettingsButton appId="mkt" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} openView={setView} /></span>}
       </div>
       {!loy && <div className="empty">جارٍ تحميل دفتر الولاء…</div>}

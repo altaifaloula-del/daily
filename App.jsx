@@ -5552,7 +5552,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.228';
+const APP_VER = 'v56.229';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -7158,6 +7158,7 @@ function PlatformApp() {
               </div>
             </div>
           </header>
+          {UI_V3 && safeTab !== 'home' && <div className="top3-mrow" id="top3-mrow" data-top3-mrow><div className="top3-hub" id="top3m-hub" /><div className="top3-appbar" id="top3m-app" /></div>}   {/* v56.229: صف القوائم على الجوال (تحت الشريط) */}
 
           {updShow && (
             <div style={{
@@ -7289,6 +7290,7 @@ function PlatformApp() {
             <span>{isEn() ? 'Branches:' : (myBranches.length === 1 ? 'فرعك:' : 'فروعك:')} <span className="num">{myBranches.filter(b => b.isActive).length}</span></span>
             <span>{TX('إغلاقاتك المسجلة:')} <span className="num">{scoped.closings.length}</span></span>
             <span style={{ color: live ? 'var(--mint)' : 'var(--dim)' }}>{TX(live ? 'مزامنة لحظية' : 'مزامنة دورية')}</span>
+            {UI_V3 && <span className="num" data-foot-ver style={{ color: 'var(--dim)' }}>{isEn() ? 'Version' : 'الإصدار'} {APP_VER}</span>}   {/* v56.229 (مراجعة م5): الإصدار ظاهر داخل التطبيقات */}
           </div>
         </div>
       {/* شريط تنقّل سفلي — يظهر على الجوال فقط */}
@@ -11192,7 +11194,7 @@ function useSecNav() {
    معطّل افتراضيًا (org.ctlBar.on) — بدونه يبقى الشريط كما في v56.16 (عدا إصلاح تكدّس المرقّم على الجوال). */
 /* v56.38 (قرار المالك U1 بعد التجربة: «اجعله افتراضيًا»): مفعّل افتراضيًا؛ ويبقى الإيقاف الصريح (on: false) من «صيانة النظام» للرجوع إلى الشكل السابق */
 const ctlBarOn = (org) => !(org && org.ctlBar && org.ctlBar.on === false);
-function OdooBar({ groups, cur, onPick, extra, sw, showSub, subEnd, crumb }) {
+function OdooBar({ groups, cur, onPick, extra, sw, showSub, subEnd, crumb, top3 }) {
   const [open, setOpen] = useState(null);
   // v56.0 (DESIGN-V56-008): على الجوال الشريط سطر قابل للتمرير — القسم الحالي يُمرَّر ليظهر
   const obRef = useRef(null);
@@ -11204,35 +11206,60 @@ function OdooBar({ groups, cur, onPick, extra, sw, showSub, subEnd, crumb }) {
   const [ftOpen, setFtOpen] = useState(false);   // v56.24: لوحة المرشحات على الجوال
   useEffect(() => { setFtOpen(false); }, [cur]);   // تُطوى عند تغيير القسم
   const [pos, setPos] = useState(null);   // القائمة تُرسم في جذر الصفحة (portal) لتعلو كل البطاقات، بموضع الزر
-  const place = (el) => { if (!el) return; const r = el.getBoundingClientRect(), W = window.innerWidth;
+  const trigRef = useRef(null), menuRef = useRef(null);   // v56.229 (مراجعة التصميم): التركيز ينتقل إلى القائمة، والأسهم وEsc تعمل، ثم يعود إلى زرها
+  const place = (el) => { if (!el) return; trigRef.current = el; const r = el.getBoundingClientRect(), W = window.innerWidth;
     // ألوان الثيم من الشريط نفسه (القائمة خارج غلاف الثيم في جذر الصفحة)
     try { const cs = getComputedStyle(el); setVars(Object.fromEntries(['--ink2', '--txt', '--line', '--acc-soft', '--brass', '--dim'].map(k => [k, cs.getPropertyValue(k).trim()]).filter(([, v]) => v))); } catch { }
     setPos(W <= 640 ? { top: r.bottom + 2, left: 16, right: 16 } : isEn() ? { top: r.bottom + 2, left: Math.max(16, r.left), minWidth: Math.max(230, r.width) } : { top: r.bottom + 2, right: Math.max(16, W - r.right), minWidth: Math.max(230, r.width) }); };
+  useEffect(() => { if (!open || !pos) return; const t = setTimeout(() => { try { const m = menuRef.current; const it = m && (m.querySelector('.ob-mi.on') || m.querySelector('.ob-mi')); if (it) it.focus(); } catch { } }, 0); return () => clearTimeout(t); }, [open, !!pos]);
+  const menuKey = (e) => { const m = menuRef.current; if (!m) return; const its = [...m.querySelectorAll('.ob-mi')]; const i = its.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); setOpen(null); try { trigRef.current && trigRef.current.focus(); } catch { } return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = its.length; if (!n) return; its[((i < 0 ? -1 : i) + (e.key === 'ArrowDown' ? 1 : n - 1)) % n].focus(); return; }
+    if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); const x = e.key === 'Home' ? its[0] : its[its.length - 1]; if (x) x.focus(); return; }
+    if (e.key === 'Tab') { setOpen(null); try { trigRef.current && trigRef.current.focus(); } catch { } } };
   useEffect(() => { if (!open) return; const close = () => setOpen(null); window.addEventListener('resize', close); window.addEventListener('scroll', close, true); return () => { window.removeEventListener('resize', close); window.removeEventListener('scroll', close, true); }; }, [open]);
-  const gs = (groups || []).map(g => ({ ...g, items: (g.items || []).filter(Boolean) })).filter(g => g.items.length);
-  const pick = (id) => { setOpen(null); onPick(id); };
-  const Wrap = crumb ? 'div' : React.Fragment;   // v56.25: مع شريط التحكم كتلة كاملة العرض (بعض الشاشات تضع التنقل داخل صف مرن)
   // v56.226 (قرار المالك): في واجهة مُتوازن على الشاشات العريضة يُرسم صف القوائم الرئيس للتطبيق (الشريط ذو مسار الموقع) في الشريط العلوي
   const [slotA, setSlotA] = useState(null);
-  useEffect(() => { if (!(crumb && UI_V3 && top3Wide())) return; const el = document.getElementById('top3-app'); if (!el) return;
+  const wide3 = useTop3Wide();
+  useEffect(() => { if (!((crumb || top3 === 'app') && UI_V3)) return; const el = document.getElementById(wide3 ? 'top3-app' : 'top3m-app'); if (!el) return;
     setSlotA(el); window.__top3n = (window.__top3n || 0) + 1; window.dispatchEvent(new Event('top3-app'));
-    return () => { window.__top3n = Math.max(0, (window.__top3n || 1) - 1); window.dispatchEvent(new Event('top3-app')); }; }, []);
+    return () => { window.__top3n = Math.max(0, (window.__top3n || 1) - 1); window.dispatchEvent(new Event('top3-app')); }; }, [wide3]);
+  const gs0 = (groups || []).map(g => ({ ...g, items: (g.items || []).filter(Boolean) })).filter(g => g.items.length);
+  const pick = (id) => { setOpen(null); onPick(id); };
+  /* v56.229 (مراجعة التصميم ع1): في الشريط العلوي ما لا يتسع من القوائم يُجمع في «المزيد ▾» — لا قص ولا تمرير خفي.
+     تُقاس عروض المجموعات مرة وهي ظاهرة كلها، ثم يُعاد الحساب عند تغيّر عرض الحاوية (تدوير، تغيير النافذة) */
+  const inTop = !!top3 || !!(crumb && UI_V3);
+  const gKey = gs0.map(g => g.id).join('|');
+  const [fitN, setFitN] = useState(null); const wRef = useRef(null);
+  useEffect(() => { setFitN(null); wRef.current = null; }, [gKey]);
+  useLayoutEffect(() => { if (!inTop) return; const ob = obRef.current; if (!ob || typeof ResizeObserver === 'undefined') return;
+    const calc = () => { const el = obRef.current; if (!el) return;
+      if (!wRef.current) { const ws = [...el.querySelectorAll(':scope > [data-obg]')].map(x => x.getBoundingClientRect().width + 4); if (ws.length !== gs0.length) return; wRef.current = ws; }
+      const ws = wRef.current, other = [...el.children].filter(x => !x.hasAttribute('data-obg') && !x.hasAttribute('data-obmore') && !x.classList.contains('ob-sp')).reduce((t, x) => t + x.getBoundingClientRect().width, 0);
+      const avail = el.clientWidth - other + 2, all = ws.reduce((t, w) => t + w, 0) - 4;   // آخر عنصر بلا فاصل بعده
+      if (all <= avail) { setFitN(n => (n === null ? n : null)); return; }
+      const mb = el.querySelector(':scope > [data-obmore]'); let k = 0, acc = 0; const more = mb ? mb.getBoundingClientRect().width + 4 : 84; while (k < ws.length && acc + ws[k] + more <= avail) { acc += ws[k]; k++; }
+      setFitN(n => (n === k ? n : k)); };
+    calc(); const ro = new ResizeObserver(() => calc()); ro.observe(ob.parentElement || ob); return () => ro.disconnect(); }, [inTop, gKey, fitN === null, wide3, slotA]);
+  const gs = (inTop && fitN !== null && fitN < gs0.length) ? [...gs0.slice(0, fitN), { id: '_more', ar: 'المزيد', more: true,
+    items: gs0.slice(fitN).flatMap(g => g.items.map(x => ({ ...x, sub: g.items.length > 1 ? (x.sub ? g.ar + ' · ' + x.sub : g.ar) : '' }))) }] : gs0;
+  const Wrap = crumb ? 'div' : React.Fragment;   // v56.25: مع شريط التحكم كتلة كاملة العرض (بعض الشاشات تضع التنقل داخل صف مرن)
   const port = (node) => (slotA && slotA.isConnected ? createPortal(node, slotA) : node);
   return (<Wrap {...(crumb ? { className: 'ob-ctlwrap' + (slotA ? ' ob-top3' : '') } : {})}>
     {port(<div className={'ob' + (crumb ? ' ctl2' : '')} role="navigation" aria-label="أقسام التطبيق" ref={obRef}>
       {gs.map(g => { const act = g.items.some(x => x.id === cur);
-        if (g.items.length === 1) { const x = g.items[0]; return <button key={g.id} className={'ob-it' + (act ? ' on' : '')} onClick={() => pick(x.id)}>{TX(x.ar)}{x.badge ? <span className="ob-bd">{x.badge}</span> : null}</button>; }
+        if (g.items.length === 1 && !g.more) { const x = g.items[0]; return <button key={g.id} data-obg={g.id} className={'ob-it' + (act ? ' on' : '')} onClick={() => pick(x.id)}>{TX(x.ar)}{x.badge ? <span className="ob-bd">{x.badge}</span> : null}</button>; }
         const subs = [...new Set(g.items.map(x => x.sub || ''))];
         return (
-          <div key={g.id} className="ob-wrap">
+          <div key={g.id} className="ob-wrap" {...(g.more ? { 'data-obmore': '1' } : { 'data-obg': g.id })}>
             <button aria-haspopup="true" aria-expanded={open === g.id} className={'ob-it' + (act ? ' on' : '') + (open === g.id ? ' open' : '')} onClick={(e) => { place(e.currentTarget); setOpen(o => o === g.id ? null : g.id); }}>
               {TX(g.ar)}<ChevronDown size={12} className="ob-car" /></button>
             {open === g.id && pos && createPortal(<div className="ob-layer" dir={isEn() ? 'ltr' : 'rtl'} style={vars}>
               <div className="ob-back" onClick={() => setOpen(null)} />
-              <div className="ob-menu" style={pos}>
+              <div className="ob-menu" style={pos} ref={menuRef} role="menu" onKeyDown={menuKey}>
                 {subs.map(sb => (<React.Fragment key={sb || '_'}>
                   {sb && <div className="ob-hd">{TX(sb)}</div>}
-                  {g.items.filter(x => (x.sub || '') === sb).map(x => <button key={x.id} className={'ob-mi' + (x.id === cur ? ' on' : '') + (sb ? ' ind' : '')} onClick={() => pick(x.id)}>{TX(x.ar)}{x.badge ? <span className="ob-bd">{x.badge}</span> : null}</button>)}
+                  {g.items.filter(x => (x.sub || '') === sb).map(x => <button key={x.id} role="menuitem" className={'ob-mi' + (x.id === cur ? ' on' : '') + (sb ? ' ind' : '')} onClick={() => pick(x.id)}>{TX(x.ar)}{x.badge ? <span className="ob-bd">{x.badge}</span> : null}</button>)}
                 </React.Fragment>))}
               </div></div>, document.body)}
           </div>); })}
@@ -11259,6 +11286,13 @@ function OdooBar({ groups, cur, onPick, extra, sw, showSub, subEnd, crumb }) {
         </div>; })()}
     </Wrap>);
 }
+/** v56.229 (قرار المالك: «انقل قوائمها إلى الشريط العلوي»): تبويبات تطبيق يرسم إطاره بنفسه (الإعدادات، التسويق، تقييم العملاء)
+    تُرسم في الشريط العلوي بمُتوازن — items: [{ id, ar, badge? }]. بلا مُتوازن لا يرسم شيئًا (تبقى التبويبات في الصفحة) */
+export function Top3Tabs({ items, cur, onPick }) {
+  if (!UI_V3) return null;
+  return <OdooBar groups={(items || []).filter(Boolean).map(x => ({ id: x.id, ar: x.ar, items: [x] }))} cur={cur} onPick={onPick} top3="app" />;
+}
+export const ui3On = () => UI_V3;
 /** تجميع عناصر مسطّحة في قوائم: بحسب x.group؛ وما لا مجموعة له يصير رابطًا مباشرًا */
 const obGroups = (list) => { const out = []; list.forEach(x => { const k = x.group || ('_' + x.id); let g = out.find(y => y.id === k); if (!g) { g = { id: k, ar: x.group || x.ar, items: [] }; out.push(g); } g.items.push(x); }); return out; };
 /* v51.8 — «السابق / التالي / رجوع» عند استعراض أقسام أي تطبيق (طلب المالك 2026-11-19).
@@ -11287,12 +11321,12 @@ function SecPager({ items, cur, onPick, compact }) {
 function SectionNav(props) {
   const list = (props.items || []).filter(Boolean);
   const [modeSel] = useSecNav();
-  const ctlMenu = !!props.ctl && !props.force && modeSel === 'menu' && list.length >= 2;
+  const ctlMenu = !!props.ctl && !props.force && (UI_V3 || modeSel === 'menu') && list.length >= 2;   // v56.229: في مُتوازن شريط القوائم دائمًا (لا مبدّل)
   return <><SectionNavCore {...props} ctlMenu={ctlMenu} />{!props.force && list.length >= 2 && !ctlMenu && <SecPager items={list} cur={props.cur} onPick={props.onPick} />}</>;
 }
-function SectionNavCore({ items, cur, onPick, extra, label, force, ctlMenu, app }) {
+function SectionNavCore({ items, cur, onPick, extra, label, force, ctlMenu, app, top3 }) {
   const [modeSel, setMode] = useSecNav();
-  const mode = force || modeSel;   // force: نمط ثابت لشاشات تحتاج المساحة (نقطة البيع)
+  const mode = force || (UI_V3 ? 'menu' : modeSel);   // v56.229 (مراجعة التصميم م4): مُتوازن بنمط واحد — القوائم المنسدلة   // force: نمط ثابت لشاشات تحتاج المساحة (نقطة البيع)
   const [open, setOpen] = useState(false);
   // v36.8: إظهار القسم النشط داخل الشريط الأفقي (على الجوال قد يكون خارج الشاشة)
   const navRef = useRef(null);
@@ -11302,7 +11336,7 @@ function SectionNavCore({ items, cur, onPick, extra, label, force, ctlMenu, app 
   if (list.length < 2 && !extra) return null;
   const curIt = list.find(x => x.id === cur) || list[0] || {};
   const CurI = curIt.icon || Grid3x3;
-  const sw = list.length >= 2 && !force && (
+  const sw = list.length >= 2 && !force && !UI_V3 && (
     <div className="acct-mode" role="group" aria-label="طريقة عرض الأقسام">
       <button className={mode === 'menu' ? 'on' : ''} onClick={() => setMode('menu')} title="شريط قوائم"><Menu size={13} /><span>{TX('قوائم')}</span></button>
       <button className={mode === 'grid' ? 'on' : ''} onClick={() => setMode('grid')} title={isEn() ? 'Grid' : 'شبكة'}><Grid3x3 size={13} /><span>{isEn() ? 'Grid' : 'شبكة'}</span></button>
@@ -11313,7 +11347,7 @@ function SectionNavCore({ items, cur, onPick, extra, label, force, ctlMenu, app 
   const bdg = (x) => x.badge ? <span className="badge b-amber" style={{ fontSize: 9.5, padding: '1px 6px' }}>{x.badge}</span> : null;
   if (list.length >= 2 && mode === 'menu') return ctlMenu
     ? <OdooBar groups={obGroups(list)} cur={cur} onPick={pick} sw={sw} showSub subEnd={<SecPager compact items={list} cur={cur} onPick={onPick} />} crumb={{ app: app || String(label || '').replace(/^أقسام\s+/, ''), primary: extra || null }} />
-    : <OdooBar groups={obGroups(list)} cur={cur} onPick={pick} extra={extra} sw={sw} />;
+    : <OdooBar groups={obGroups(list)} cur={cur} onPick={pick} extra={extra} sw={sw} top3={top3} />;
   if (list.length >= 2 && mode === 'grid') return (
     <div className="secnav-grid" ref={navRef}>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
@@ -11384,8 +11418,9 @@ function Hub({ hubId, view, ...rest }) {
   // v56.226 (قرار المالك): في واجهة مُتوازن على الشاشات العريضة تنتقل قوائم المركز المنسدلة إلى الشريط العلوي، ويختفي رأس المركز
   const [slot3, setSlot3] = useState(null);
   const [app3n, setApp3n] = useState(0);   // شريط قوائم التطبيق نفسه في الشريط العلوي ⇒ أقسام المركز تُطوى في قائمة واحدة باسمه
-  useEffect(() => { if (!(UI_V3 && top3Wide())) return; setSlot3(document.getElementById('top3-hub')); const h = () => setApp3n(window.__top3n || 0); h();
-    window.addEventListener('top3-app', h); return () => window.removeEventListener('top3-app', h); }, []);
+  const wide3 = useTop3Wide();
+  useEffect(() => { if (!UI_V3) return; setSlot3(document.getElementById(wide3 ? 'top3-hub' : 'top3m-hub')); const h = () => setApp3n(window.__top3n || 0); h();   // v56.229: كل المقاسات (على الجوال صف تحت الشريط) — لا تبعية للعرض فلا يكسرها التدوير
+    window.addEventListener('top3-app', h); return () => window.removeEventListener('top3-app', h); }, [wide3]);
   // نموذج أولي «واجهة العمل v2» (shell-proto-87): مطفأ افتراضيًا ⇒ لا يتغير شيء أدناه
   if (shellHub(rest.org, hubId)) return <ShellHubL hubId={hubId} cfg={cfg} views={views} cur={cur} go={go} rest={rest} />;
   /* v56.92 «واجهة العمل v2» الدفعة 2: «الخزينة والترحيل» و«المحاسبة» داخل «المالية والمحاسبة» — التطبيق يرسم شريط قوائمه بنفسه (كإطار المخزون)،
@@ -11394,7 +11429,7 @@ function Hub({ hubId, view, ...rest }) {
     return <Cur {...rest} shellNav={{ views, cur, go, end: aps ? <AppSettingsButton key={aps} appId={aps} {...rest} /> : null }} />; }
   if (slot3 && slot3.isConnected) { const aps3 = apsHubApp(hubId, cur); return (
     <div className="grid" style={{ gap: 12 }} data-hub3>
-      {createPortal(<SectionNav items={views.length > 1 ? views.map(v => ({ id: v.id, ar: v.ar, icon: v.icon, group: app3n > 0 ? ((views.find(x => x.id === cur) || {}).ar || cfg.ar) : (v.group || (MENU_GROUPS[hubId] || {})[v.id]) })) : []} cur={cur} onPick={go} label={'أقسام ' + cfg.ar} app={cfg.ar} force="menu"
+      {createPortal(<SectionNav items={views.length > 1 ? views.map(v => ({ id: v.id, ar: v.ar, icon: v.icon, group: app3n > 0 ? ((views.find(x => x.id === cur) || {}).ar || cfg.ar) : (v.group || (MENU_GROUPS[hubId] || {})[v.id]) })) : []} cur={cur} onPick={go} label={'أقسام ' + cfg.ar} app={cfg.ar} force="menu" top3="hub"
         extra={aps3 ? <AppSettingsButton key={aps3} appId={aps3} {...rest} /> : null} />, slot3)}
       {Cur ? <Cur {...rest} /> : <div className="card"><div className="empty">لا توجد أقسام متاحة لصلاحيتك.</div></div>}
     </div>); }
@@ -17959,6 +17994,14 @@ const glyphGo = (el) => { const b = el && el.querySelector && el.querySelector('
 const app3Of = (tab) => LAUNCH_APPS.find(a => a.open && a.open.tab === tab) || LAUNCH_APPS.find(a => (a.tabs || []).includes(tab))
   || LAUNCH_APPS.find(a => { const h = HUBS[a.open && a.open.tab]; return !!(h && (h.views || []).some(v => v.id === tab)); }) || null;
 const top3Wide = () => { try { return typeof window !== 'undefined' && window.matchMedia('(min-width: 901px)').matches; } catch { return false; } };
+/** v56.229 (مراجعة التصميم ع3): العرض حيّ — التدوير أو تغيير النافذة ينقل القوائم بين الشريط العلوي (عريض) وصف الجوال تحته */
+function useTop3Wide() {
+  const [w, setW] = useState(top3Wide);
+  useEffect(() => { let mq; try { mq = window.matchMedia('(min-width: 901px)'); } catch { return; } const h = () => setW(mq.matches); h();
+    if (mq.addEventListener) mq.addEventListener('change', h); else if (mq.addListener) mq.addListener(h);
+    return () => { if (mq.removeEventListener) mq.removeEventListener('change', h); else if (mq.removeListener) mq.removeListener(h); }; }, []);
+  return w;
+}
 function AppGlyph({ a, size = 36 }) {
   if (UI_V3) { const g3 = ui3Nodes(a.id); if (g3) return <svg className="ag3" width={size * 1.45} height={size * 1.45} viewBox="0 0 48 48" aria-hidden="true">{g3.map(([t, at], i) => React.createElement(t, { key: i, ...at }))}</svg>; }   // v56.226
   const g = APP_GLYPH[a.id];

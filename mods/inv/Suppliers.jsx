@@ -1,6 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Upload, Truck, FileBarChart, ChevronDown, Printer, FileText, Building2, ClipboardCheck, Users, Plus, AlertTriangle, CalendarDays, Trash2, Check, X, Banknote, Sparkles } from 'lucide-react';
+import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { poNeedsAppr, wfOn, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';   // v56.27 E4
 import { docNoOn, docNoPer, docNoNext } from '../../je-core.js';   // v56.144 سياسة الترقيم
@@ -1166,7 +1167,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         <div className="abar-id"><span className="abar-ic"><Truck size={17} /></span>الموردون والمشتريات<small>الفواتير والالتزامات · سجل الموردين · أوامر الشراء</small></div>
         <div className="abar-sp" />
         <div className="abar-dd">
-          <button className="btn sm" onClick={() => setRepOpen(o => !o)}><FileBarChart size={14} />التقارير<ChevronDown size={13} /></button>
+          <button className="btn sm" onClick={() => setRepOpen(o => !o)}><FileBarChart size={14} />{ui3On() ? 'طباعة وتصدير' : 'التقارير'}<ChevronDown size={13} /></button>
           {repOpen && (<>
             <div className="abar-back" onClick={() => setRepOpen(false)} />
             <div className="abar-menu">

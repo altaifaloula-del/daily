@@ -1,6 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { CircleDollarSign, FileBarChart, ChevronDown, Printer, ClipboardCheck, Coins, CreditCard, Truck, BarChart3, Store } from 'lucide-react';
+import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { Kpi, money, printA4, salesDays, sum } from '../../App.jsx';
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
@@ -45,7 +46,7 @@ export function Sales({ org, ops, me, myBranches, scoped, setTab, say }) {
         <div className="abar-id"><span className="abar-ic"><CircleDollarSign size={17} /></span>المبيعات<small>مصدرها: الإغلاق اليومي، والأيام المستوردة من نقطة البيع بلا إغلاق</small></div>
         <div className="abar-sp" />
         <div className="abar-dd">
-          <button className="btn sm" onClick={() => setRepOpen(o => !o)}><FileBarChart size={14} />التقارير<ChevronDown size={13} /></button>
+          <button className="btn sm" onClick={() => setRepOpen(o => !o)}><FileBarChart size={14} />{ui3On() ? 'طباعة وتصدير' : 'التقارير'}<ChevronDown size={13} /></button>
           {repOpen && (<>
             <div className="abar-back" onClick={() => setRepOpen(false)} />
             <div className="abar-menu"><div className="abar-hd">تقارير المبيعات</div>

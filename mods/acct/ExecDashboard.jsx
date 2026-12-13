@@ -93,7 +93,7 @@ export function ExecDashboard({ org, ops, me, myBranches, scoped, setTab, openAc
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="card">
           <div className="card-h"><div className="card-t"><BarChart3 size={15} color="var(--brass)" />الربح مقابل الموازنة — {ym}</div>
-            <button className="btn sm gh" onClick={() => goAcct('bud')}>الموازنة<ChevronLeft size={13} /></button></div>
+            <button className="btn sm gh" onClick={() => goAcct('bud')}>الموازنة<ChevronLeft size={13} className="ic-fwd" /></button></div>
           {budgetOn ? (
             <div style={{ marginTop: 8 }}>
               <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5 }}><span style={{ color: 'var(--dim)' }}>الإيراد — فعلي {money(monRev)} · هدف {money(budRev)}</span></div>
@@ -110,7 +110,7 @@ export function ExecDashboard({ org, ops, me, myBranches, scoped, setTab, openAc
 
         <div className="card">
           <div className="card-h"><div className="card-t"><TrendingUp size={15} color="var(--mint)" />أهم النِسَب والمركز</div>
-            <button className="btn sm gh" onClick={() => goAcct('anl')}>التحليل<ChevronLeft size={13} /></button></div>
+            <button className="btn sm gh" onClick={() => goAcct('anl')}>التحليل<ChevronLeft size={13} className="ic-fwd" /></button></div>
           <div style={{ marginTop: 6 }}>
             {[['هامش ربح الشهر', pctTxt(monMargin), monMargin == null ? null : monMargin >= 0 ? 'var(--mint)' : 'var(--rose)'],
               ['النسبة الجارية', xTxt(currentRatio), currentRatio == null ? null : currentRatio >= 1 ? 'var(--mint)' : 'var(--amber)'],
@@ -127,7 +127,7 @@ export function ExecDashboard({ org, ops, me, myBranches, scoped, setTab, openAc
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="card">
           <div className="card-h"><div className="card-t"><Users size={15} color="var(--brass)" />أعلى الموردين المتأخرين</div>
-            <button className="btn sm gh" onClick={() => goAcct('apage')}>الأعمار<ChevronLeft size={13} /></button></div>
+            <button className="btn sm gh" onClick={() => goAcct('apage')}>الأعمار<ChevronLeft size={13} className="ic-fwd" /></button></div>
           <div className="tw" style={{ marginTop: 6 }}>
             <table className="tb">
               <thead><tr><th>المورد</th><th style={{ textAlign: 'end' }}>متأخر</th><th style={{ textAlign: 'end' }}>الإجمالي</th></tr></thead>
@@ -145,12 +145,12 @@ export function ExecDashboard({ org, ops, me, myBranches, scoped, setTab, openAc
 
         <div className="card">
           <div className="card-h"><div className="card-t"><Bell size={15} color="var(--brass)" />تنبيهات سريعة</div>
-            <button className="btn sm gh" onClick={() => setTab('alerts')}>عرض الكل<ChevronLeft size={13} /></button></div>
+            <button className="btn sm gh" onClick={() => setTab('alerts')}>عرض الكل<ChevronLeft size={13} className="ic-fwd" /></button></div>
           <div className="grid" style={{ gap: 7, marginTop: 6 }}>
             {alerts.map((a, i) => (
               <button key={i} className="row mo-al" onClick={a.go} style={{ justifyContent: 'space-between', gap: 8, background: 'var(--ink3)', border: '1px solid var(--line)', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', textAlign: 'start' }}>
                 <span style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 8 }}><span className={'badge ' + sevCls[a.sev]} style={{ fontSize: 9.5, flexShrink: 0 }}>{sevTxt[a.sev]}</span>{a.txt}</span>
-                <ChevronLeft size={14} style={{ flexShrink: 0, color: 'var(--faint)' }} />
+                <ChevronLeft size={14} className="ic-fwd" style={{ flexShrink: 0, color: 'var(--faint)' }} />
               </button>
             ))}
             {alerts.length === 0 && <div className="empty">لا تنبيهات — كل شيء ضمن المسار ✓</div>}
