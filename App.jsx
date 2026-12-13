@@ -19763,7 +19763,7 @@ function printIncomeA4(org, data, meta) {
       <tr><td colspan="2" style="background:var(--tb-p,#1F2A37);color:#fff;font-weight:700;font-size:11px">التكاليف والمصروفات</td></tr>
       ${expRows}
       ${row('الالتزامات الثابتة (إيجار/كهرباء/مياه)', -d.fixedTotal, '', true)}
-      ${row('الرواتب غير المصروفة بالفروع', -d.payrollRemaining, '', true)}
+      ${d.payrollNA ? '<tr><td>الرواتب غير المصروفة بالفروع</td><td class="num">غير متاح</td></tr>' : row('الرواتب غير المصروفة بالفروع', -d.payrollRemaining, '', true)}
       <tr class="sub"><td>إجمالي التكاليف</td><td class="num">${m(-d.totalCost)}</td></tr>
       <tr class="${d.operatingProfit >= 0 ? 'pos' : 'neg'}"><td>الربح التشغيلي</td><td class="num">${m(d.operatingProfit)}</td></tr>
       ${row('ضريبة القيمة المضافة المستحقة', -d.vatDue, '', true)}

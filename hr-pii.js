@@ -242,7 +242,16 @@ export function hrpTotals(employees, erShare) {
   }
   // مدقق الأمن: فرع بأقل من HRP_MIN_N موظفين (ومنه موظفو المركز '') يكشف راتب الشخص — لا يُخزَّن، ويُعرض «غير متاح»
   const small = [];
-  for (const k of Object.keys(byBr)) if (byBr[k].n < HRP_MIN_N) { small.push(k); delete byBr[k]; }
+  for (const k of Object.keys(byBr)) if (byBr[k].n < HRP_MIN_N) small.push(k);
+  // إخفاء مكمّل: «الإجمالي ناقص الفروع الظاهرة» يكشف المخفي إن كان مجموعه أقل من الحد ⇒ يُخفى معه أصغر الظاهر حتى يبلغه
+  let hidN = small.reduce((a, k) => a + byBr[k].n, 0);
+  if (small.length && hidN < HRP_MIN_N) {
+    const vis = Object.keys(byBr).filter(k => !small.includes(k)).sort((a, b) => byBr[a].n - byBr[b].n || a.localeCompare(b));
+    for (const k of vis) { if (hidN >= HRP_MIN_N) break; small.push(k); hidN += byBr[k].n; }
+  }
+  for (const k of small) delete byBr[k];
+  // مدقق صحة العمليات المحاسبية: منشأة كلها بأقل من الحد ⇒ الإجمالي نفسه يكشف الراتب — لا يُخزَّن (غير متاح)
+  if (Object.values(byBr).reduce((a, b) => a + b.n, 0) + hidN < HRP_MIN_N) fc = null;
   return { fc, byBr, small: small.sort() };
 }
 export const HRP_MIN_N = 3;   // حد الإخفاء (قابل لتعديل المالك)

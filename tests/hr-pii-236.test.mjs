@@ -147,17 +147,19 @@ test('H2b الإجماليات المخزّنة تطابق معادلات الش
   const E = [{ id: 'a', branchId: 'b1', baseSalary: 3333.33, housingAllowance: 833.33, transportAllowance: 300, otherAllowance: 150, gosiSubject: true, nationality: 'SA' },
     { id: 'b', branchId: 'b1', baseSalary: 2000, gosiSubject: true, nationality: 'IN' }, { id: 'c', branchId: 'b2', baseSalary: 4000, status: 'terminated', gosiSubject: true, nationality: 'SA' },
     { id: 'd', branchId: 'b2', baseSalary: 9999, housingAllowance: 1, isActive: false }, { id: 'z', branchId: 'b2', baseSalary: 0 }];
-  const fcOrig = E.filter(e => e.isActive !== false).reduce((a, e) => { const gross = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0); const g = gr(e); return a + gross + ((gcfg.enabled && e.gosiSubject) ? Math.round(g.base * g.er) / 100 : 0); }, 0);
+  const E3 = [...E, ...E, ...E, ...[1, 2, 3].map(i => ({ id: 'x' + i, branchId: 'b3', baseSalary: 1000 }))].map((e, i) => ({ ...e, id: e.id + i }));
+  const fcOrig = E3.filter(e => e.isActive !== false).reduce((a, e) => { const gross = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0); const g = gr(e); return a + gross + ((gcfg.enabled && e.gosiSubject) ? Math.round(g.base * g.er) / 100 : 0); }, 0);
   const costOf = (e) => { const g = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0); const r = gr(e); return g + (gcfg.enabled && e.gosiSubject ? r.base * r.er / 100 : 0); };
   const brOrig = (b) => { const emps = E.filter(e => e.isActive !== false && e.status !== 'terminated' && e.branchId === b); return { cost: emps.reduce((a, e) => a + costOf(e), 0), n: emps.filter(e => costOf(e) > 0).length, hr: E.filter(e => e.branchId === b).reduce((a, e) => a + (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0), 0) }; };
   const t = hrpTotals(E, e => { if (!(gcfg.enabled && e.gosiSubject)) return 0; const g = gr(e); return g.base * g.er / 100; });
-  assert.ok(Math.abs(t.fc - fcOrig) < 1e-9, t.fc + ' ≠ ' + fcOrig);
-  const t3 = hrpTotals([...E, ...E, ...E].map((e, i) => ({ ...e, id: e.id + i })), e => { if (!(gcfg.enabled && e.gosiSubject)) return 0; const g = gr(e); return g.base * g.er / 100; });
+  assert.equal(t.fc, null, 'منشأة كلها بأقل من 3 موظفين بتكلفة ⇒ الإجمالي نفسه لا يُخزَّن');
+  const t3 = hrpTotals(E3, e => { if (!(gcfg.enabled && e.gosiSubject)) return 0; const g = gr(e); return g.base * g.er / 100; });
+  assert.ok(Math.abs(t3.fc - fcOrig) < 1e-9, t3.fc + ' ≠ ' + fcOrig);
   for (const b of ['b1']) { const o = brOrig(b), x = t3.byBr[b]; assert.ok(Math.abs(x.cost - 3 * o.cost) < 1e-6 && x.n === 3 * o.n && Math.abs(x.hr - 3 * o.hr) < 1e-6, b + ' ' + JSON.stringify([x, o])); }
   // مدقق الأمن: فرع بأقل من 3 موظفين بتكلفة لا يُخزَّن (يكشف الراتب) ويُعرض «غير متاح»
-  assert.deepEqual(t.small, ['b1', 'b2']); assert.equal(t.byBr.b1, undefined); assert.deepEqual(t3.small, ['b2'], 'b2: موظف واحد نشط بتكلفة ×3 = 3؟');
+  assert.deepEqual(t.small, ['b1', 'b2']); assert.equal(t.byBr.b1, undefined); assert.deepEqual(t3.small, ['b2', 'b3'], 'b2 بلا تكلفة ⇒ مخفي، ومعه أصغر ظاهر (b3) إخفاءً مكمّلًا');
   assert.equal(hrpTot({}), null); assert.equal(hrpBrTot({}, 'b1'), null);
-  const o = { hrPii: { on: true, tot: t, totAt: '2026-11-01T00:00:00Z' } }; assert.deepEqual(hrpBrTot(o, 'b9'), { cost: 0, n: 0, hr: 0 }); assert.equal(hrpBrTot(o, 'b1'), null, 'فرع صغير ⇒ غير متاح');
+  const o = { hrPii: { on: true, tot: t3, totAt: '2026-11-01T00:00:00Z' } }; assert.deepEqual(hrpBrTot(o, 'b9'), { cost: 0, n: 0, hr: 0 }); assert.equal(hrpBrTot(o, 'b2'), null, 'فرع صغير ⇒ غير متاح'); assert.equal(hrpTot({ hrPii: { tot: t } }), null, 'إجمالي منشأة صغيرة ⇒ غير متاح');
   assert.deepEqual(hrpTotAge(o, Date.parse('2026-12-13T00:00:00Z')), { at: '2026-11-01', days: 42, stale: true });
   assert.equal(hrpTotAge({}), null);
 });
@@ -181,4 +183,14 @@ test('H2b أداة الأجزاء اليتيمة: لا يُحذف الحديث (
   const now = Date.parse('2026-12-13T12:00:00Z');
   const r = orphanSafe([{ id: 'a', bytes: 1 }, { id: 'b', bytes: 2 }, { id: 'c', bytes: 3 }], { a: '2026-12-13T11:00:00Z', b: '2026-12-13T11:50:00Z' }, now, 15);
   assert.deepEqual(r.ok.map(x => x.id), ['a']); assert.deepEqual(r.young.map(x => x.id), ['b', 'c']);
+});
+
+test('H2b إخفاء مكمّل: طرح الفروع الظاهرة من الإجمالي لا يكشف فردًا', () => {
+  const mk = (b, n, sal) => Array.from({ length: n }, (_, i) => ({ id: b + i, branchId: b, baseSalary: sal }));
+  const E = [...mk('b1', 5, 3000), ...mk('b2', 4, 2500), ...mk('', 1, 9000)];   // موظف مركز واحد
+  const t = hrpTotals(E, () => 0);
+  assert.deepEqual(t.small, ['', 'b2'], 'المخفي وحده = موظف ⇒ يُخفى معه أصغر فرع ظاهر');
+  const shown = Object.values(t.byBr).reduce((a, b) => a + b.cost, 0);
+  assert.ok(t.fc - shown !== 9000, 'الطرح لا يعطي راتب الفرد');
+  assert.equal(hrpTotals([...mk('b1', 3, 1), ...mk('b2', 3, 1)], () => 0).small.length, 0, 'لا مخفي ⇒ لا إخفاء مكمّل');
 });

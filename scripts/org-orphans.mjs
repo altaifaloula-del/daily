@@ -14,13 +14,16 @@ if (!pid) { console.error('PROJECT_ID مطلوب'); process.exit(2); }
 if (!/^rms8_[a-z0-9_]{1,40}$/.test(base)) { console.error('اسم مستند غير صالح'); process.exit(2); }
 const client = await new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] }).getClient();
 const root = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(pid)}/databases/(default)/documents/platform`;
+let serverNow = 0;   // مدقق الأمن: العمر بوقت الخادم (ترويسة Date) لا بساعة الجهاز
 const list = async () => { const docs = {}, upd = {}; let token = '';
   do { const r = await client.request({ url: root + '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : '') });
+    const hd = Date.parse((r.headers && (r.headers.date || (r.headers.get && r.headers.get('date')))) || ''); if (Number.isFinite(hd)) serverNow = hd;
     for (const d of r.data.documents || []) { const id = d.name.split('/').pop(); if (id === base || id.startsWith(base + '__')) { docs[id] = decodeFields(d.fields); upd[id] = d.updateTime; } }
     token = r.data.nextPageToken || ''; } while (token);
   return { docs, upd }; };
 const L = await list();
-const cand = orphanSafe(orphanChunks(L.docs, base), L.upd, Date.now(), MIN_AGE_MIN);
+if (!serverNow) { console.error('::error::تعذّر معرفة وقت الخادم — لا حذف'); process.exit(1); }
+const cand = orphanSafe(orphanChunks(L.docs, base), L.upd, serverNow, MIN_AGE_MIN);
 console.log((apply ? 'حذف' : 'تشغيل جاف') + ' — ' + base + ': ' + cand.ok.length + ' جزء يتيم قابل للحذف، ' + cand.ok.reduce((a, x) => a + x.bytes, 0) + ' بايت؛ ' + cand.young.length + ' أحدث من ' + MIN_AGE_MIN + ' دقيقة (لا يُحذف)');
 cand.ok.forEach(x => console.log('  ' + x.id + '  ' + x.bytes));
 if (!apply) process.exit(0);
@@ -33,4 +36,6 @@ for (const x of cand.ok) {
   catch (e) { console.error('::warning::لم يُحذف ' + x.id + ' (تغيّر منذ القراءة؟) ' + (e?.response?.status || '')); }
 }
 const after = orphanChunks((await list()).docs, base);
-console.log('حُذف ' + n + '؛ المتبقي يتيمًا: ' + after.length + (after.length ? ' (منها الأحدث عمرًا — يُعاد التشغيل لاحقًا)' : ' ✓'));
+const left = after.filter(x => cand.ok.some(y => y.id === x.id));   // ما كان يجب حذفه وبقي ⇒ فشل
+console.log('حُذف ' + n + '؛ المتبقي يتيمًا: ' + after.length + (after.length ? ' (الأحدث عمرًا يُعاد تشغيله لاحقًا)' : ' ✓'));
+if (left.length) { console.error('::error::لم يُحذف ' + left.length + ' جزء مؤهل'); process.exit(1); }

@@ -9,6 +9,7 @@ const EN_ = {
 "الرواتب إجمالي بلا أسماء، محسوب في": "Salaries are a total without names, computed on",
 " — مضى عليه أكثر من 30 يومًا: يُحدَّث بأي حفظ للإعدادات من جهاز يملك صلاحية الرواتب والجنسية.": " — more than 30 days old: refreshed by any settings save from a device with the salaries and nationality permissions.",
 "غير متاح": "Not available",
+"الرواتب غير متاحة على هذا الجهاز (بلا صلاحية الرواتب ولا إجمالي محسوب بعد) — التدفق الخارج لا يشملها، فالأرصدة أعلى من الواقع.": "Salaries are not available on this device (no salaries permission and no computed total yet) — outflows exclude them, so balances are overstated.",
 "تكلفة رواتب الفرع غير متاحة على هذا الجهاز (بلا صلاحية الرواتب، أو فرع بأقل من 3 موظفين) — لا يمكن حساب تكلفة الساعة": "Branch payroll cost is not available on this device (no salaries permission, or a branch with fewer than 3 employees) — hourly cost cannot be calculated",
 "الرواتب غير متاحة على هذا الجهاز (بلا صلاحية الرواتب ولا إجمالي محسوب بعد) — الرقم أعلاه لا يشملها.": "Salaries are not available on this device (no salaries permission and no computed total yet) — the figure above excludes them.",
 "تكلفة الرواتب غير متاحة على هذا الجهاز — بلا صلاحية الرواتب، أو فرع بأقل من 3 موظفين، أو لا إجمالي محسوب بعد": "Payroll cost is not available on this device — no salaries permission, a branch with fewer than 3 employees, or no computed total yet",

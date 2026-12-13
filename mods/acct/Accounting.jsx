@@ -1884,10 +1884,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
   const printForecast = () => {
     const f = fcastData();
-    const rws = f.rows.map(r => `<tr><td>${_xe(r.ym)}</td><td class="n">${money(r.opening)}</td><td class="n">${money(r.sales)}</td><td class="n">${r.recv ? money(r.recv) : '—'}</td><td class="n">${r.payDue ? money(r.payDue) : '—'}</td><td class="n">${money(r.payroll)}</td><td class="n">${money(r.opex)}</td><td class="n">${money(r.closing)}</td></tr>`).join('');
+    const rws = f.rows.map(r => `<tr><td>${_xe(r.ym)}</td><td class="n">${money(r.opening)}</td><td class="n">${money(r.sales)}</td><td class="n">${r.recv ? money(r.recv) : '—'}</td><td class="n">${r.payDue ? money(r.payDue) : '—'}</td><td class="n">${(f.payNA ? 'غير متاح' : money(r.payroll))}</td><td class="n">${money(r.opex)}</td><td class="n">${money(r.closing)}</td></tr>`).join('');
     printA4(org, 'التوقّع النقدي — ' + f.horizon + ' أشهر', 'من ' + arDate(today()) + ' · النقد الآن ' + money(f.cashNow),
       `<table><thead><tr><th>الشهر</th><th>أول المدة</th><th>مبيعات متوقّعة</th><th>تحصيل تطبيقات</th><th>موردون مستحقون</th><th>رواتب</th><th>مصروفات تشغيل</th><th>آخر المدة</th></tr></thead><tbody>${rws}
-      <tr class="tot"><td colspan="7">أدنى رصيد متوقّع خلال المدة</td><td class="n">${money(f.minClosing)}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+      <tr class="tot"><td colspan="7">أدنى رصيد متوقّع خلال المدة</td><td class="n">${money(f.minClosing)}</td></tr></tbody></table>${f.payNA ? '<p>الرواتب غير متاحة على هذا الجهاز (بلا صلاحية الرواتب ولا إجمالي محسوب بعد) — التدفق الخارج لا يشملها، فالأرصدة أعلى من الواقع.</p>' : f.payAge ? '<p>الرواتب إجمالي بلا أسماء، محسوب في ' + _xe(f.payAge.at) + (f.payAge.stale ? ' — مضى عليه أكثر من 30 يومًا' : '') + '</p>' : ''}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const exportPack = () => {
     const co = (org.company && org.company.name) || 'المنشأة';
