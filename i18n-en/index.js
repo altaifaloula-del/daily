@@ -101,6 +101,8 @@ import * as P79 from './b75-loy-guard.js';   // v56.231 حماية مرحلية 
 parts.push(P79);
 import * as P81 from './b77-sup-draft.js';   // v56.232 مسودة فاتورة المورد ثم الترحيل
 parts.push(P81);
+import * as P82 from './b78-sup-gaps.js';   // v56.234 ثغرات مسار فواتير الموردين
+parts.push(P82);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
