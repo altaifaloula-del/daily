@@ -134,7 +134,8 @@ async function firestore() {
     const sdk = await import('firebase/firestore');
     let db;
     try {
-      db = sdk.initializeFirestore(app, { localCache: sdk.persistentLocalCache({}) });
+      // v56.239 (H2a، مدقق الأمن): جهاز حمّل بيانات الموظفين المحمية من قبل ⇒ ذاكرة مؤقتة فقط (لا نسخة دائمة في IndexedDB)
+      db = sdk.initializeFirestore(app, { localCache: hrpMemOnly() ? sdk.memoryLocalCache() : sdk.persistentLocalCache({}) });
     } catch {
       db = sdk.getFirestore(app);   // مهيأة مسبقاً أو متصفح لا يدعم التخزين الدائم
     }
@@ -327,7 +328,7 @@ export const authApi = {
     return { email: (cred.user.email || '').toLowerCase() };
   },
 
-  async signOutAll() { const m = await fbAuthMod(); if (m) await m.A.signOut(m.a); },
+  async signOutAll() { hrpForget(); await hrpPurgePersist(); const m = await fbAuthMod(); if (m) await m.A.signOut(m.a); },
 
   /** رمز هوية الجلسة الحالية (Firebase ID token) — يُرسل لوسيط الخادم كي يتحقق من العضوية */
   async idToken() {
@@ -566,10 +567,26 @@ let useApi = true;
 const url = (k) => '/api/store/' + encodeURIComponent(k);
 
 /* ================= تخزين المتصفح ================= */
+// v56.239 (H2a، مدقق الأمن): مستندات بيانات الموظفين الحساسة لا تُخزَّن على الجهاز أبدًا (لا نسخة مكشوفة بعد الخروج ولا عند فشل القراءة)
+export const noLocalKey = (k) => /^rms8[:_]hrp_/.test(String(k || ''));
 const local = {
-  get(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : undefined; } catch { return undefined; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+  get(k) { if (noLocalKey(k)) return undefined; try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : undefined; } catch { return undefined; } },
+  set(k, v) { if (noLocalKey(k)) { try { localStorage.removeItem(k); } catch { } return false; } try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 };
+const HRP_MEM_LS = 'rms8:hrpMem';   // علامة غير حساسة: هذا الجهاز قرأ بيانات محمية ⇒ ذاكرة Firestore مؤقتة في الجلسات التالية
+function hrpMemOnly() { try { return localStorage.getItem(HRP_MEM_LS) === '1'; } catch { return false; } }
+let hrpTouched = false;
+/** v56.239: مسح كل أثر لمستندات بيانات الموظفين الحساسة من ذاكرة الجلسة والمتصفح (عند الخروج) */
+export function hrpForget() {
+  for (const m of [memDocs, lastVal, loadedStamp]) for (const k of [...m.keys()]) if (noLocalKey(k)) m.delete(k);
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (noLocalKey(k)) localStorage.removeItem(k); } } catch { }
+}
+/** v56.239: عند الخروج من جلسة قرأت بيانات محمية بذاكرة دائمة ⇒ إيقاف Firestore ومسح نسخته في IndexedDB (يُعاد تهيئته عند الدخول) */
+async function hrpPurgePersist() {
+  if (!hrpTouched || !fs) return;
+  const f = fs; fs = null; hrpTouched = false;
+  try { await f.terminate(f.db); await f.clearIndexedDbPersistence(f.db); } catch (e) { console.warn('تعذّر مسح ذاكرة Firestore الدائمة:', e); }
+}
 
 /* v40.0 — رقم إصدار التطبيق في رأس كل مستند يُكتب: القواعد ترفض الكتابة من إصدار أقدم من الحد الأدنى (التحديث الإجباري) */
 let CLIENT_CV = 0;
@@ -581,6 +598,7 @@ export const cloud = {
   /** v9: قراءة تُفرّق بين «غير موجود» و«مرفوض بالصلاحيات» — أساس مسار إقلاع الفروع */
   async tryGet(key) {
     const f = await firestore();
+    if (f && noLocalKey(key)) { hrpTouched = true; try { localStorage.setItem(HRP_MEM_LS, '1'); } catch { } }
     if (f) {
       try {
         const v = await fsReadRetry(f, key);
