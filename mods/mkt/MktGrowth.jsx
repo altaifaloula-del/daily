@@ -336,7 +336,7 @@ function Loy({ org, ops, loy, setLoy, canApp, me, commit, commitOrg, say, bTag, 
       {X.tiers.map(t => <Kpi key={t.k} label={'مستوى ' + t.ar} value={String(dist[t.k] || 0)} sub={'من ' + t.min + ' نقطة/سنة · ×' + t.mult} color="#D9A83E" />)}
       <Kpi label="التزام النقاط القائمة" value={money(posR2(Math.max(0, liab) * ptv))} sub={posR2(liab) + ' نقطة × ' + ptv} color="#D95C4F" />
     </div>
-    <LoyAuditCard loy={loy} ops={ops} />
+    <LoyAuditCard loy={loy} ops={ops} org={org} />
     <div className="card" data-loydue>
       <div className="card-t">الحركات الدورية المستحقة</div>
       <div style={{ fontSize: 12.5 }}>انتهاء نقاط: {byK.expire || 0} · أعياد ميلاد: {byK.bday || 0} · إحالات: {byK.ref || 0}</div>
@@ -678,8 +678,8 @@ function Com({ org, me, canApp, commitOrg, say }) {
 }
 
 /* v52.6 — BUG-00-12: فحص سلامة الولاء والكوبونات (رقابة كاشفة) */
-function LoyAuditCard({ loy, ops }) {
-  const A = useMemo(() => loyAudit(loy, ops), [loy, ops]); const [open, setOpen] = useState(false);
+function LoyAuditCard({ loy, ops, org }) {
+  const A = useMemo(() => loyAudit(loy, ops, { org }), [loy, ops, org]);   // v56.231: إعداد الميلاد والإحالة لفحص الحركات الدورية const [open, setOpen] = useState(false);
   return (<div className="card" data-loyaudit style={{ borderColor: A.ok ? 'var(--line)' : 'rgba(217,84,77,.45)' }}>
     <div className="row" style={{ alignItems: 'center', gap: 8 }}><div className="card-t" style={{ margin: 0 }}>فحص سلامة النقاط والكوبونات</div>
       <span className={'badge ' + (A.ok ? 'b-mint' : 'b-rose')}>{A.ok ? 'سليم ✓' : (A.flags.length + A.cpn.length) + ' ملاحظة'}</span>
