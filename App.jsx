@@ -2477,7 +2477,7 @@ function buildPartners(org, ops) {
     parts.push({
       key: bp.key, id: bp.id, name: bp.name, type: bp.type || 'customer',
       cat: bp.cat || (PT_TYPE[bp.type] || {}).ar || 'عميل', phone: bp.phone || '', tax: '', terms: 0,
-      linked: (ce.length + pp.length) > 0, custom: true, txns: [...ce, ...pp, ...ledFor(bp.key)],
+      linked: (ce.length + pp.length) > 0, custom: true, txns: [...ce, ...pp, ...ledFor(bp.key), ...jmFor(bp.key)],   // v56.227: وشريك الفرع على سطر القيد اليدوي (التحقق المستقل)
       storedCode: bp.code, source: 'branch', branchOrigin: bp.branchId || '', branchOriginName: bp.branchName || ''
     });
   });

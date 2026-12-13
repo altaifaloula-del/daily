@@ -54,6 +54,12 @@ test('شريك من النوع الخطأ أو على حساب آخر لا يد�
   near(bal(o, d, 'sup:S1'), 0); near(bal(o, d, 'sup:S2'), 0); near(bal(o, d, 'cust:C1'), 0);
 });
 
+test('شريك الفرع (branchPartners) على سطر القيد يدخل كشفه — ملاحظة التحقق المستقل', () => {
+  const o = org(); const d = { branchPartners: [{ id: 'bp1', key: 'cust:bp1', name: 'عميل فرع', type: 'customer', branchId: 'b1' }],
+    journalManual: [je('k', '2026-05-01', [['1380', 120, 0, 'cust:bp1'], ['4102', 0, 120]])] };
+  near(-bal(o, d, 'cust:bp1'), 120, 'كشف عميل الفرع'); near(-gl(o, d, '1380'), 120, 'الأستاذ 1380');
+});
+
 test('(2) لا أثر على القيود القديمة: قيد بلا شريك = الكشف والبصمة كما كانا', () => {
   const o = org({ periodLocks: { lockedThrough: '2026-03' } });
   const d = { journalManual: [je('j1', '2026-03-10', [['2101', 500, 0], ['1201', 0, 500]])] };
