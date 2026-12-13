@@ -105,6 +105,8 @@ import * as P82 from './b78-loy-mem.js';   // v56.235 حماية جوالات ا
 parts.push(P82);
 import * as P83 from './b79-sup-gaps.js';   // v56.237 ثغرات مسار فواتير الموردين
 parts.push(P83);
+import * as P84 from './b80-vat-line.js';   // v56.238 ضريبة السطر
+parts.push(P84);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
