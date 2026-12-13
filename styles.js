@@ -2436,6 +2436,79 @@ html[data-ui="v3"] .rms .shv-fgi dd{font-weight:500}
 @media (prefers-reduced-motion:reduce){html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card){transition:none;transform:none !important}html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card):hover::before{animation:none}}
 @media print{html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card)::before{display:none}}
 /* ═══ /v56.220 ═══ */
+/* ═══ v56.226 — «مُتوازن»: شاشة التطبيقات بأيقونات ملوّنة في مربعات، وشريط علوي واحد داخل التطبيق (قرار المالك 2026-12-13) ═══ */
+html[data-ui="v3"] .rms .lh-top{justify-content:center}
+html[data-ui="v3"] .rms .lh-top .lh-greet{flex-basis:100%;text-align:center}
+html[data-ui="v3"] .rms .lh-top .lh-role{display:none}
+html[data-ui="v3"] .rms .lh-top .lh-search{flex:1 1 520px;max-width:640px}
+html[data-ui="v3"] .rms .lh-top .lh-search .inp{height:46px;border-radius:14px;background:var(--ink2)}
+html[data-ui="v3"] .rms .lh-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:30px 14px;max-width:1040px;margin-inline:auto}
+html[data-ui="v3"] .rms .lh-grid .lh-tile,html[data-ui="v3"] .rms .lh-grid .lh-tile:hover{background:transparent;border-color:transparent;box-shadow:none;transform:none;padding:4px 2px}
+html[data-ui="v3"] .rms .lh-grid .lh-tile::before{content:none}
+html[data-ui="v3"] .rms .lh-grid .lh-box{width:92px;height:92px;border-radius:24px;background:#FFFFFF;color:var(--ui3-petrol);border:1px solid rgba(11,25,44,.06);box-shadow:0 1px 2px rgba(11,25,44,.06),0 8px 20px rgba(11,25,44,.08);position:relative;transition:transform .22s cubic-bezier(.2,.7,.2,1),box-shadow .22s ease}
+html[data-ui="v3"] .rms .lh-grid .lh-box::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background-image:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.75) 50%,transparent 60%);background-size:260% 100%;background-position:160% 0;background-repeat:no-repeat}
+html[data-ui="v3"] .rms .lh-grid .lh-tile:hover .lh-box{transform:translateY(-4px);box-shadow:0 2px 4px rgba(11,25,44,.06),0 16px 30px rgba(11,25,44,.14)}
+html[data-ui="v3"] .rms .lh-grid .lh-tile:hover .lh-box::before{animation:ui3Glint .85s ease-out}
+html[data-ui="v3"] .rms .lh-grid .lh-tile:focus-visible{outline:none}
+html[data-ui="v3"] .rms .lh-grid .lh-tile:focus-visible .lh-box{box-shadow:0 0 0 3px var(--ink),0 0 0 5px var(--ui3-teal)}
+html[data-ui="v3"] .rms .lh-grid .lh-nm{font-size:14.5px;font-weight:600;color:var(--txt);margin-top:10px;line-height:1.35}
+html[data-ui="v3"] .rms .lh-grid .ag3{display:block}
+html[data-ui="v3"] .rms.mode-dark .lh-grid .lh-box{background:#F4F6F8;border-color:transparent}
+html[data-ui="v3"] .rms .lh3-foot{display:flex;justify-content:center;align-items:center;gap:14px;margin:26px auto 8px;font-size:13px;color:var(--dim)}
+html[data-ui="v3"] .rms .lh3-foot b{color:var(--txt)}
+@media(max-width:560px){
+  html[data-ui="v3"] .rms .lh-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 8px}
+  html[data-ui="v3"] .rms .lh-grid .lh-box{width:78px;height:78px;border-radius:21px}
+  html[data-ui="v3"] .rms .lh-grid .ag3{width:46px;height:46px}
+  html[data-ui="v3"] .rms .lh-grid .lh-nm{font-size:12.5px}
+}
+@media (prefers-reduced-motion:reduce){
+  html[data-ui="v3"] .rms .lh-grid .lh-tile:hover .lh-box{transform:none}
+  html[data-ui="v3"] .rms .lh-grid .lh-tile:hover .lh-box::before{animation:none}
+}
+html[data-ui="v3"] .rms .top .top3-app{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#FFFFFF;border:1px solid rgba(11,25,44,.07);box-shadow:0 1px 2px rgba(11,25,44,.06);flex-shrink:0}
+html[data-ui="v3"] .rms .top .top3-app .ag3{width:26px;height:26px}
+html[data-ui="v3"] .rms .top:has(.top3-app) .toplogo-mark{display:none}
+html[data-ui="v3"] .rms .top .top3-nav{flex:1 1 auto;min-width:0;display:flex;align-items:center;overflow:hidden}
+html[data-ui="v3"] .rms .top .top3-nav:empty{flex:1 1 auto}
+html[data-ui="v3"] .rms .top .top3-nav .ob{background:transparent;border:0;box-shadow:none;padding:0;margin:0;min-height:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;width:100%}
+html[data-ui="v3"] .rms .top .top3-nav .ob::-webkit-scrollbar{display:none}
+html[data-ui="v3"] .rms .top .top3-nav .ob-sub{display:none}
+html[data-ui="v3"] .rms .top .top3-nav .ob-it{border-radius:10px;padding:7px 11px;font-weight:600;white-space:nowrap}
+html[data-ui="v3"] .rms .top .top3-nav .ob-it.on{background:color-mix(in srgb,var(--ui3-teal) 12%,transparent);color:var(--txt);box-shadow:none}
+html[data-ui="v3"] .rms .top .toptitle{white-space:nowrap}
+@media(min-width:901px){
+  html[data-ui="v3"] .rms .shell>.side,html[data-ui="v3"] .rms[class] .shell>.side{display:none !important}
+  html[data-ui="v3"] .rms[class] .top .rp-col{display:none !important}
+  html[data-ui="v3"] .rms[class] .top .homebtn2{display:inline-grid !important;width:38px;height:38px;border-radius:11px}
+  html[data-ui="v3"] .rms[class] .top .homebtn2:not(.backbtn){background:var(--ui3-navy);color:#fff;border:0}
+}
+html[data-ui="v3"] .rms .top{flex-wrap:nowrap;gap:8px}
+html[data-ui="v3"] .rms .top .topstatus{flex-wrap:nowrap;flex-shrink:0;gap:6px}
+html[data-ui="v3"] .rms .top :is(.verbadge,.avrow,.livebadge,.synctime,.themebtn){display:none}
+html[data-ui="v3"] .rms .top .gs-btn .gs-hint,html[data-ui="v3"] .rms .top .gs-btn kbd{display:none}
+html[data-ui="v3"] .rms .top .top3-nav>div{display:flex;align-items:center;min-width:0}
+html[data-ui="v3"] .rms .top .top3-appbar{flex:1 1 auto;overflow:hidden}
+html[data-ui="v3"] .rms .top .top3-hub:not(:empty)+.top3-appbar:not(:empty){border-inline-start:1px solid var(--line);margin-inline-start:6px;padding-inline-start:6px}
+@media(min-width:901px){html[data-ui="v3"] .rms .top:has(.top3-app) .tn-chip{display:none}}
+html[data-ui="v3"] .rms .top .toptitle{flex-shrink:0;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+html[data-ui="v3"] .rms .lh-top{background:transparent;border:0;box-shadow:none;color:var(--txt);padding:6px 0 4px}
+html[data-ui="v3"] .rms .lh-top::before,html[data-ui="v3"] .rms .lh-top::after{content:none}
+html[data-ui="v3"] .rms .lh-top .lh-hi{color:var(--dim)}
+html[data-ui="v3"] .rms .lh-top .lh-hi b{color:var(--txt)}
+html[data-ui="v3"] .rms .lh{display:flex;flex-direction:column}
+html[data-ui="v3"] .rms .lh>.lh-kpis{order:1}
+html[data-ui="v3"] .rms .lh>[data-hometoday]{order:3}
+html[data-ui="v3"] .rms .lh-grid .lh-box .ag3{width:58px;height:58px}
+html[data-ui="v3"] .rms .lh-top .lh-hi span{color:var(--dim)}
+@media(max-width:1380px){html[data-ui="v3"] .rms .top .top3-nav .ob-it{padding:7px 8px;font-size:13.5px}html[data-ui="v3"] .rms .top .toptitle{font-size:19px;max-width:200px}}
+/* طلب المالك 2026-12-13 «ألغِ أي تكرار للقوائم»: حين تكون قوائم التطبيق في الشريط العلوي يُخفى ما يكررها في الصفحة —
+   صف أقسام المجموعة تحت الشريط، وشريط «التقارير/إعدادات» في رأس التطبيق (الطباعة باقية في كل قسم بزرها) */
+@media(min-width:901px){
+  html[data-ui="v3"] .rms .ob-ctlwrap.ob-top3 .ob-sub{display:none}
+  html[data-ui="v3"] .rms:has(#top3-app:not(:empty)) .page-inner .abar{display:none}
+}
+/* ═══ /v56.226 ═══ */
 
 /* v56.86 — شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا) — mods/ui/InfoTip.jsx. رموز الهوية وحدها (لا ألوان جديدة)،
    خصائص منطقية للاتجاهين، وفوق النوافذ (.mask 80) ولوحة الإعدادات (91). الزر 44×44 بهامش سالب 11px فلا يكبر السطر. */
