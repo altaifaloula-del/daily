@@ -5400,6 +5400,19 @@ function apDraftDup(ops, rec, exceptId) {
     || ((ops.apDrafts || []).some(x => x.id !== exceptId && x.status === 'pending' && x.rec && x.rec.supplierId === sid && String(x.rec.invoiceNo || '').trim() === no))
     || !!sdNoTaken(ops, sid, no, exceptId);   // v56.232: والمسودات الذاتية
 }
+/* v56.234 (قرار المالك بعد المراجعة): استكمال «المنشئ» لفواتير الموردين القديمة من سجل التدقيق — فصل المهام في السداد (inv.by) لا يعمل بدونه.
+   يُطابق إدخال «إنشاء» واحدًا بالمعرّف (targetId) لفاتورة بلا by؛ تعدد الإدخالات أو غياب الاسم ⇒ لا تُستكمل وتُعرض. عرض قبل الحفظ، ولا يمس المبالغ. */
+function invByBackfill(invoices, audit) {
+  const cr = {}; (audit || []).forEach(a => { if (!a || a.actionType !== 'create' || !a.targetId) return; (cr[a.targetId] = cr[a.targetId] || []).push(a); });
+  const fill = [], miss = [];
+  (invoices || []).forEach(i => { if (!i || i.by || i.creditNote || i.supDebit || i.source === 'closing') return;
+    const hits = (cr[i.id] || []).filter(a => a.userName && a.userName !== 'legacy');
+    const names = [...new Set(hits.map(a => a.userName))];
+    if (names.length === 1) fill.push({ id: i.id, invoiceNo: i.invoiceNo || '', by: names[0] }); else miss.push({ id: i.id, invoiceNo: i.invoiceNo || '', why: names.length ? 'أكثر من منشئ في السجل' : 'لا إدخال إنشاء في السجل المتاح' }); });
+  return { fill, miss };
+}
+const invByApply = (invoices, fill) => { const m = new Map((fill || []).map(x => [x.id, x.by])); return (invoices || []).map(i => i && m.has(i.id) && !i.by ? { ...i, by: m.get(i.id), byFrom: 'audit' } : i); };
+export { invByBackfill, invByApply };
 /* v56.232 — مسودة فاتورة المورد ثم الترحيل (docs/design/SUP_INV_DRAFT_SPEC.md، قرارات المالك D1–D11 في 2026-12-13):
    المسودة «نموذج محفوظ» في ops.apDrafts بحالة 'draft' وحقل form — لا تدخل ops.invoices ولا الدفاتر ولا المخزون حتى يرحّلها المحاسب نفسه
    بمسار الحفظ القائم. المفتاح org.apDraftV.on مطفأ افتراضيًا؛ بلا مسودات لا يتغير شيء. */
@@ -5586,7 +5599,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.236';
+const APP_VER = 'v56.237';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6713,7 +6726,8 @@ function PlatformApp() {
       return false;
     }
     // v56.6: السجل قد يُقرَّر بعد الحفظ (دالة) — إجراء رُفض داخل الحفظ (إلغاء/نقل طاولة) لا يُكتب في سجل التدقيق
-    const logNow = typeof log === 'function' ? log() : log;
+    // v56.234: log.skip() — حفظ رُفض داخل الـ mutator (إعادة الفحص على البيانات الحية) لا يُكتب في السجل، مع بقاء perm/need للبوابة أعلاه
+    const logNow = typeof log === 'function' ? log() : (log && typeof log === 'object' && typeof log.skip === 'function') ? (log.skip() ? null : (({ skip, ...r }) => { void skip; return r; })(log)) : log;
     if (logNow && me) await appendAudit({
       id: uid('lg'), timestamp: nowISO(), at: Date.now(), userName: me.name, userRole: me.role,
       userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...logNow

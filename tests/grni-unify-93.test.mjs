@@ -110,10 +110,12 @@ test('v56.93 grni الكود: القائمة تُبنى من دوال المؤش
   assert.ok(f.includes('بانتظار اعتماد الفرق'), 'الشارة باقية');
   assert.ok(f.includes('data-unbilled-total>{money(totB)}'), 'سطر الإجمالي');
   // مواضع التحويل الأخرى لم تتغير
-  for (const k of ['const openCv = (p2) => { const gs = grnsToBill(p2);', "const retOpen = (p2) => { if (inspectOn && grnsToBill(p2).length)", "canBill && grnsToBill(p2).length > 0 && !p2.pinv && { k: 'cv'", 'toBill: grnsToBill(p2).length', '{canBill && grnsToBill(p2).length > 0 && !p2.pinv && <button className="btn sm pri" data-cv onClick={() => openCv(p2)}>تحويل لفاتورة</button>}'])
+  for (const k of ['const openCv = (p2) => { const gs = grnsToBill(p2);', "const retOpen = (p2) => { if (poGrnsNotBilled(p2).length)"  /* v56.234 (قرار المالك بعد المراجعة): حارس المرتجع على كل استلام غير مفوتر لا مع الفحص فقط */, "canBill && grnsToBill(p2).length > 0 && !p2.pinv && { k: 'cv'", 'toBill: grnsToBill(p2).length', '{canBill && grnsToBill(p2).length > 0 && !p2.pinv && <button className="btn sm pri" data-cv onClick={() => openCv(p2)}>تحويل لفاتورة</button>}'])
     assert.ok(s.includes(k), 'موضع التحويل باقٍ: ' + k);
   const outside = s.slice(0, a).split('\n').filter(x => !x.startsWith('import ')).join('\n') + s.slice(b);
-  assert.doesNotMatch(outside, /poGrnsNotBilled|poRecvNotBilled/, 'دوال المؤشر في قائمة billOnly وحدها (لا تمس مسارات التحويل)');
+  // v56.234 (قرار المالك بعد المراجعة): المؤشر يُستعمل أيضًا حارسًا للمرتجع (retOpen وإعادة فحصه داخل saveRet) — لا يمس مسارات التحويل
+  const outside2 = outside.replace("const retOpen = (p2) => { if (poGrnsNotBilled(p2).length)", '').replace('if (poGrnsNotBilled(P).length) { retErr', '');
+  assert.doesNotMatch(outside2, /poGrnsNotBilled|poRecvNotBilled/, 'دوال المؤشر في قائمة billOnly وحارس المرتجع وحدهما (لا تمس مسارات التحويل)');
   assert.ok(rd('ui-shell.js').includes('إجمالي القائمة = Σ المؤشر على الأوامر حرفيًا'), 'تعليق ui-shell.js محدَّث');
   assert.ok(rd('package.json').includes('tests/grni-unify-93.test.mjs'), 'ضمن npm test');
 });
