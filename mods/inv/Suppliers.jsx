@@ -1,6 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Upload, Truck, FileBarChart, ChevronDown, Printer, FileText, Building2, ClipboardCheck, Users, Plus, AlertTriangle, CalendarDays, Trash2, Check, X, Banknote, Sparkles } from 'lucide-react';
+import { coaCtlCodes } from '../../App.jsx';   // v56.234 حسابات الرقابة
 import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { poNeedsAppr, wfOn, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';   // v56.27 E4
@@ -172,15 +173,22 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       + (ulk && twin ? '\nللتسوية بعد الحذف: قيد يدوي مدين 2105 (بضاعة مستلمة لم تُفوتر) / دائن حساب الفاتورة المطابقة — توجيه فقط، لا قيد آلي' : '')
       + '\n\nللتأكيد اكتب رقم الفاتورة: ' + (inv.invoiceNo || ''));
     if ((typed || '').trim() !== String(inv.invoiceNo || '').trim()) return say('أُلغي الحذف — لم يتغير شيء', 'no');
-    const snapshot = JSON.stringify({ id: inv.id, invoiceNo: inv.invoiceNo, supplierName: inv.supplierName, amount: inv.amount, vatAmt: inv.vatAmt, date: d0, mizanId: inv.mizanId || '', mizanBatch: inv.mizanBatch || '' });
-    const ok = await commit(d => ({
+    const snapshot = JSON.stringify({ id: inv.id, invoiceNo: inv.invoiceNo, supplierName: inv.supplierName, amount: inv.amount, vatAmt: inv.vatAmt, date: d0, mizanId: inv.mizanId || '', mizanBatch: inv.mizanBatch || '', lines: (inv.lines || inv.expLines || []).map(l => [l.itemId || l.desc || l.accCode || '', Number(l.qty) || 0, Math.round((Number(l.net) || 0) * 100) / 100]) }).slice(0, 1800);
+    let delErr = '';
+    const ok = await commit(d => { const x = (d.invoices || []).find(y => y.id === inv.id);   // v56.234 (المراجعة): إعادة الفحص على البيانات الحية داخل الحفظ
+      if (!x) { delErr = 'الفاتورة لم تعد موجودة — حدّث الشاشة'; return d; }
+      if (invPaidSum(x) > 0 || (x.voidedPayments || []).length || (d.closings || []).some(c => (c.status === 'submitted' || c.status === 'approved') && (c.supplierPayments || []).some(pm => pm.invoiceId === inv.id))) { delErr = 'سُجّل عليها سداد بعد فتح الشاشة'; return d; }
+      if (invHasStockLink(d, inv.id)) { delErr = invStockLinkMsg(x); return d; }
+      if (finImmutOn(org) && (d.closingInvPays || []).some(p => Array.isArray(p.alloc) && p.alloc.some(([id]) => id === inv.id))) { delErr = 'على الفاتورة سداد مركزي موزَّع'; return d; }
+      return {
       ...invDelUnlink(d, inv.id).next,
       invoices: (d.invoices || []).filter(x => x.id !== inv.id),
       closingInvPays: (d.closingInvPays || []).map(p => Array.isArray(p.alloc) && p.alloc.some(([id]) => id === inv.id)
         ? { ...p, alloc: twin ? p.alloc.map(([id, v]) => [id === inv.id ? twin.id : id, v]) : p.alloc.filter(([id]) => id !== inv.id) }
         : p)
-    }), { actionType: 'delete', targetType: 'expense', targetId: inv.id, need: 'edit', perm: { kind: 'inv', rec: inv }, branchName: inv.branchName || '',
+    }; }, { actionType: 'delete', targetType: 'expense', targetId: inv.id, need: 'edit', perm: { kind: 'inv', rec: inv }, branchName: inv.branchName || '',
       title: 'حذف فاتورة مورد', details: snapshot + (ulk ? ' · فُكّ الربط: ' + ulk + (twin ? ' (لا ينتقل ربط الاستلام إلى الفاتورة المطابقة)' : '') : '') + (twin ? ' · السدادات الموزّعة إلى الفاتورة المطابقة: ' + (twin.invoiceNo || twin.id) : '') });
+    if (delErr) return say('لم تُحذف — ' + delErr, 'no');
     if (ok) say('حُذفت الفاتورة ' + (inv.invoiceNo || '') + (twin ? ' ونُقلت سداداتها الموزّعة إلى ' + (twin.invoiceNo || '') : '') + (ulk ? ' وفُكّ ربطها بالاستلام فعاد «مستلم لم يُفوتر»: ' + ulk + (twin ? ' (لا ينتقل ربط الاستلام إلى الفاتورة المطابقة)' : '') : '') + ' ✓');
   };
 
@@ -316,6 +324,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const openDraft = (x) => { const f = { ...(x.form || {}), draftId: x.id }; if (x.kind === 'svc') setSvc(f); else setNewInv(f); };
   // D5: إعادة فاتورة مرحّلة إلى مسودة — بشرط التعديل نفسه (غير مسددة، فترة مفتوحة، صلاحية)؛ تُحذف الفاتورة وحركاتها وتحتفظ المسودة برقمها
   const resetBlock = (i, o) => invLinkWhy(i, o);
+  /** v56.234 (المراجعة): لقطة بنود الأصل في سجل التدقيق (الصنف، الكمية، الصافي) ليُعاد بناؤه منه */
+  const invLinesSnap = (i) => (i.lines || []).map(l => [l.itemId || l.desc || '', Number(l.qty) || 0, Math.round((Number(l.net) || 0) * 100) / 100]);
   /** داخل الحفظ: الفاتورة الأصلية كما هي الآن (قد تكون سُددت أو رُبطت أو حُذفت في جلسة أخرى) */
   const origLiveErr = (d, id) => { const x = (d.invoices || []).find(y => y.id === id); if (!x) return 'الفاتورة لم تعد موجودة — حدّث الشاشة';
     if (invPaidSum(x) > 0 || (d.closings || []).some(c => (c.status === 'submitted' || c.status === 'approved') && (c.supplierPayments || []).some(pm => pm.invoiceId === id))) return 'سُجّل عليها سداد';
@@ -335,7 +345,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const ok = await commit(d => { liveErr = origLiveErr(d, i.id); if (liveErr) return d;   // v56.234: إعادة الفحص على البيانات الحية داخل الحفظ
       return { ...d, invoices: drop(d.invoices), whMoves: drop(d.whMoves), stockMoves: drop(d.stockMoves), apDrafts: [dr, ...(d.apDrafts || [])] }; }, {
       perm: { kind: 'inv', rec: i }, actionType: 'update', targetType: 'expense', targetId: i.id, branchName: i.branchName || '', title: 'أعاد فاتورة مورد إلى مسودة',
-      details: (i.invoiceNo || '') + ' · ' + (i.supplierName || '') + ' · ' + money(i.amount) + ' · الأصل: ' + JSON.stringify({ id: i.id, date: i.date, amount: i.amount, lines: (i.lines || []).length }) });
+      details: (i.invoiceNo || '') + ' · ' + (i.supplierName || '') + ' · ' + money(i.amount) + ' · الأصل: ' + JSON.stringify({ id: i.id, date: i.date, amount: i.amount, vatAmt: i.vatAmt, lines: invLinesSnap(i) }).slice(0, 1800) });
     if (liveErr) return say('لم تُعَد إلى مسودة — ' + liveErr, 'no');
     if (ok !== false) say('أُعيدت الفاتورة ' + (i.invoiceNo || '') + ' إلى مسودة — عدّلها ثم رحّلها');
   };
@@ -383,7 +393,10 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const rec = { id: invId, supplierId: sp.id, supplierName: sp.name, branchId: f.branchId || (tw && tw.branchId) || '', branchName: br ? br.name : 'المركز الرئيسي', invoiceNo: no,
       amount: v, vatAmt: k.vat, taxable: k.vat > 0, paidAmount: py.paidAmount, pm: py.pm, ...(py.payments.length ? { payments: py.payments } : {}), date: rDate, dueDate: f.dueDate || rDate, createdAt: nowISO(), lines, ...(wid ? { whId: wid } : {}), ...(docId ? { docId } : {}),
       ...(isFx(f.cur) ? { cur: f.cur, fxRate: k.fxR, fcAmount: Math.round((k.fcNet + k.fcVat) * 100) / 100 } : {}),
-      ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiInvEdited(f.ai.applied, f.ai.vals, f) } } : {}) };   // v56.55 (F) أثر القراءة الذكية فقط
+      ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiInvEdited(f.ai.applied, f.ai.vals, f) } } : {}),   // v56.55 (F) أثر القراءة الذكية فقط
+      // v56.234 (المراجعة): المنشئ يُحفظ ففصل المهام في السداد يعمل؛ التعديل يُبقي المنشئ الأصلي وصورة المستند
+      by: (orig && orig.by) || me.name, byId: (orig && orig.byId) || me.id || '', ...(orig ? { editedBy: me.name, editedAt: nowISO() } : {}),
+      ...(!docId && orig && orig.docId ? { docId: orig.docId } : {}) };
     const aiTxt = rec.aiRead ? ' · قراءة ذكية (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '';
     const brMoves = moves.filter(m => m.branchId), mainMoves = moves.filter(m => !m.branchId);
     if (orig) rec.replaces = orig.id;
@@ -403,7 +416,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       actionType: orig ? 'update' : 'create', targetType: 'expense', targetId: rec.id, branchName: rec.branchName, ms: 'saved',   // v56.132 حالة رسالة الحفظ (عرض فقط)
       title: 'سجّل فاتورة توريد آجلة', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + lines.length + ' بند · ' + money(v) + (rec.cur ? ' (' + rec.fcAmount + ' ' + rec.cur + ' @ ' + k.fxR + ')' : '') + (rec.taxable ? ' · خاضعة للضريبة' : '') + (moves.length ? ' · دخل المخزون' : '') + ' · ' + PM_AR[py.pm] + (py.paidAmount ? ' ' + money(py.paidAmount) : '') + aiTxt,
       // v51.9: التعديل — العنوان والتفاصيل بنسخة من الأصل
-      ...(orig ? { perm: { kind: 'inv', rec: orig }, actionType: 'update', title: 'عدّل فاتورة مورد', details: (orig.invoiceNo || '') + ' · ' + money(orig.amount) + ' ← ' + money(v) + ' · الأصل: ' + JSON.stringify({ id: orig.id, invoiceNo: orig.invoiceNo, amount: orig.amount, vatAmt: orig.vatAmt, date: orig.date, lines: (orig.lines || []).length }) + aiTxt } : {}),
+      ...(orig ? { perm: { kind: 'inv', rec: orig }, actionType: 'update', title: 'عدّل فاتورة مورد', details: (orig.invoiceNo || '') + ' · ' + money(orig.amount) + ' ← ' + money(v) + ' · الأصل: ' + JSON.stringify({ id: orig.id, invoiceNo: orig.invoiceNo, amount: orig.amount, vatAmt: orig.vatAmt, date: orig.date, lines: invLinesSnap(orig) }).slice(0, 1800) + aiTxt } : {}),
     });
     if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no');
     if (liveErr) return say('لم يُحفظ التعديل — ' + liveErr, 'no');
@@ -515,7 +528,11 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (gRec) gRec.qc = { by: me.name, at: nowISO(), date: rDate, direct: true, lines: gRec.lines.map(l => ({ acc: l.qty, rej: 0, why: '' })) };
     const moves2 = matched ? moves : moves.map(({ invoiceId, ...m }) => ({ ...m, grnRef: gid }));
     const brMoves = moves2.filter(m => m.branchId), mainMoves = moves2.filter(m => !m.branchId);
-    if (await commit(d => ({
+    let rcvErr = '';
+    const rcvOk = await commit(d => { const P = (d.purchaseOrders || []).find(x => x.id === p2.id);   // v56.234 (المراجعة): لا استلام مزدوج من شاشتين — الفحص على البيانات الحية
+      if (!P || P.status === 'pending' || P.status === 'rejected' || P.status === 'closed') { rcvErr = 'تغيّرت حالة أمر الشراء — حدّث الشاشة'; return d; }
+      if (P.lines.some((l, i) => takes[i] > remOfLine(l) + 0.0005)) { rcvErr = 'الكمية تتجاوز المتبقي بعد استلام آخر — حدّث الشاشة'; return d; }
+      return {
       ...d,
       invoices: invRec && !(d.invoices || []).some(x => x.id === invRec.id) ? [invRec, ...(d.invoices || [])] : (d.invoices || []),
       whMoves: [...brMoves.filter(m => !(d.whMoves || []).some(x => x.id === m.id)), ...(d.whMoves || [])],
@@ -525,10 +542,12 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         const lines = x.lines.map((l, i) => ({ ...l, received: (l.received || 0) + takes[i] }));
         return { ...x, lines, status: lines.every(l => l.received >= l.qty) ? 'received' : 'partial', ...(invRec ? { invoiceId: x.invoiceId || invRec.id, invoiceIds: [...(x.invoiceIds || []), invRec.id] } : {}), ...(gRec ? { grns: [...(x.grns || []), gRec] } : {}) };
       })
-    }), {
+    }; }, {
       actionType: 'update', targetType: 'purchase_order', targetId: p2.id,
       title: 'سجّل استلام أمر شراء', details: p2.poNo + ' · ' + takes.filter(q => q > 0).length + ' بند' + (moves.length ? ' · غُذّي المخزون' : '')
-    }) === false) return;
+    });
+    if (rcvErr) return say('لم يُسجَّل الاستلام — ' + rcvErr, 'no');
+    if (rcvOk === false) return;
     // تحديث تكلفة الأصناف المرتبطة بآخر سعر شراء
     // v30.4: التكلفة تُحتسب بالمتوسط المرجّح من الحركات — يُحفظ آخر سعر شراء للمرجعية فقط (بالوحدة الأساسية)
     const costUp = p2.lines.map((l, i) => (takes[i] > 0 && l.itemId && l.price > 0) ? { id: l.itemId, lastPrice: Math.round(l.price / (Number(l.factor) || 1) * 10000) / 10000, lastSupplier: p2.supplierName, lastAt: today() } : null).filter(Boolean);
@@ -545,7 +564,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (!p2) return 'أمر الشراء غير موجود'; if (!['open', 'partial'].includes(p2.status)) return 'أمر الشراء ليس قيد التوريد';
     if (periodLocked(org, r.date)) return 'الشهر مقفل محاسبيًا'; return sigOk || brSig[r.id] === 'ok' ? '' : SIG_WHY[brSig[r.id] || 'wait']; };
   const postBrRcv = async (r, auto) => {
-    const why0 = brRcvWhy(r, auto);   // التلقائي يُستدعى بعد التحقق من التوقيع if (why0) { if (!auto) say('تعذّر الترحيل: ' + why0, 'no'); return false; }
+    const why0 = brRcvWhy(r, auto);   // التلقائي يُستدعى بعد التحقق من التوقيع
+    if (why0) { if (!auto) say('تعذّر الترحيل: ' + why0, 'no'); return false; }   // v56.234: كان الشرط داخل التعليق فلا يعمل
     const p2 = (ops.purchaseOrders || []).find(x => x.id === r.poId);
     const lines = (r.lines || []).filter(l => p2.lines[l.li] && (Number(l.qty) || 0) > 0).map(l => { const pl = p2.lines[l.li];
       return { li: l.li, itemId: pl.itemId || '', desc: pl.desc, ...(pl.note ? { note: pl.note } : {}), qty: Math.min(q3(l.qty), remOfLine(pl)), factor: Number(pl.factor) || 1, uomName: pl.uomName || '', price: Number(pl.price) || 0 }; }).filter(l => l.qty > 0);
@@ -727,9 +747,13 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       supInvNo: String(f.supInvNo || '').trim(), supInvAmt: Number(f.supInvAmt) || 0, taxable: f.taxable !== false };
     const dId = await archiveImg(f.img, { branchId: g.branchId, title: 'فاتورة مورد ' + (g.supInvNo || p2.poNo) + ' — ' + p2.supplierName, amount: g.supInvAmt, ref: g.supInvNo || p2.poNo }); if (dId) g.docId = dId;
     const sg = await signoff('grn', 'submit', g, { branchId: '' }); if (!sg.ok) return say(sigFailMsg(sg, 'الاستلام'), 'no'); if (sg.id) g = { ...g, sigSubmit: sg.id };
-    const ok = await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => (x.id !== p2.id || (x.grns || []).some(y => y.id === g.id)) ? x
-      : { ...x, grns: [...(x.grns || []), g], status: x.status === 'open' ? 'partial' : x.status, lines: x.lines.map((l, i) => ({ ...l, inQc: Math.round(((Number(l.inQc) || 0) + (takes[i] || 0)) * 1000) / 1000 })) }) }),
+    let grnErr = '';
+    const ok = await commit(d => { const P = (d.purchaseOrders || []).find(x => x.id === p2.id);   // v56.234 (المراجعة): الفحص على البيانات الحية
+      if (P && P.lines.some((l, i) => (takes[i] || 0) > remOfLine(l) + 0.0005)) { grnErr = 'الكمية تتجاوز المتبقي بعد استلام آخر — حدّث الشاشة'; return d; }
+      return { ...d, purchaseOrders: (d.purchaseOrders || []).map(x => (x.id !== p2.id || (x.grns || []).some(y => y.id === g.id)) ? x
+      : { ...x, grns: [...(x.grns || []), g], status: x.status === 'open' ? 'partial' : x.status, lines: x.lines.map((l, i) => ({ ...l, inQc: Math.round(((Number(l.inQc) || 0) + (takes[i] || 0)) * 1000) / 1000 })) }) }; },
       { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, title: 'سجّل استلامًا بانتظار الفحص', details: p2.poNo + ' · ' + g.grn + ' · ' + lines.length + ' بند' });
+    if (grnErr) return say('لم يُسجَّل الاستلام — ' + grnErr, 'no');
     if (ok === false) return;
     setRecv(null); say('سُجّل الاستلام ' + g.grn + ' بانتظار الفحص — لا يدخل المخزون قبل أن يفحصه شخص غير المستلم ✓');
   };
@@ -800,10 +824,15 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     return { id: uid('inv'), invoiceNo: c.supInvNo.trim(), supplierId: p2.supplierId, supplierName: p2.supplierName, amount: k.gross, vatAmt: k.vat, taxable: k.vat > 0,
       date: c.date, dueDate: c.dueDate || c.date, paidAmount: 0, branchId: c.rows[0].branchId || p2.branchId || '', poId: p2.id, poNo: p2.poNo, whId: c.rows[0].whId || '',
       grnRefs: [...new Set(c.rows.map(r => r.g))], grn: [...new Set(c.rows.map(r => r.grn))].join('، '), lines, poNet: k.poNet, varPct: k.pct, by: me.name, createdAt: nowISO() }; };
-  const postInv = async (p2, inv, extra) => commit(d => ({ ...d,
+  const postInv = async (p2, inv, extra) => { let billed = false;
+    const ok = await commit(d => { const P = (d.purchaseOrders || []).find(x => x.id === p2.id);   // v56.234 (المراجعة): استلام فُوتر من شاشة أخرى لا يُفوتر مرة ثانية (كان يقفل 2105 مرتين)
+      if ((P && (P.grns || []).some(g => (inv.grnRefs || []).includes(g.id) && g.invoiceId && g.invoiceId !== inv.id)) || (d.invoices || []).some(x => x.id !== inv.id && (x.grnRefs || []).some(r => (inv.grnRefs || []).includes(r)))) { billed = true; return d; }
+      return { ...d,
     invoices: (d.invoices || []).some(x => x.id === inv.id) ? (d.invoices || []) : [inv, ...(d.invoices || [])],
     purchaseOrders: (d.purchaseOrders || []).map(x => x.id !== p2.id ? x : { ...x, pinv: undefined, invoiceId: x.invoiceId || inv.id, invoiceIds: [...new Set([...(x.invoiceIds || []), inv.id])],
-      grns: (x.grns || []).map(g => inv.grnRefs.includes(g.id) ? { ...g, invoiceId: inv.id } : g) }) }), extra);
+      grns: (x.grns || []).map(g => inv.grnRefs.includes(g.id) ? { ...g, invoiceId: inv.id } : g) }) }; }, extra);
+    if (billed) { say('لم تُسجَّل — الاستلام فُوتر من شاشة أخرى. حدّث الشاشة', 'no'); return false; }
+    return ok; };
   const saveCv = async () => {
     const c = cv; const p2 = (ops.purchaseOrders || []).find(x => x.id === c.po.id) || c.po;
     if (!canBill) return say('تحويل الاستلام غير المطابق إلى فاتورة للمحاسب ومدير النظام فقط', 'no');
@@ -855,7 +884,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const ACC_KIND_AR = { asset: 'الأصول', liab: 'الالتزامات', equity: 'حقوق الملكية', rev: 'الإيرادات', exp: 'المصروفات' };
   const svcOpen = !!svc;
   const svcChart = useMemo(() => svcOpen ? buildAccounting(org, {}).accounts : [], [svcOpen, org]);
-  const svcAccs = useMemo(() => svcChart.filter(a => String(a.code) !== '2101').map(a => ({ code: String(a.code), name: a.name, kind: a.kind || 'exp' })).sort((x, y) => x.code.localeCompare(y.code)), [svcChart]);
+  const svcCt = useMemo(() => coaCtlCodes(org), [org.warehouses]);   // v56.234 (قرار المالك بعد المراجعة): حسابات الرقابة ممنوعة في بنود الخدمات كالقيد اليدوي
+  const svcAccs = useMemo(() => svcChart.filter(a => String(a.code) !== '2101' && !svcCt.has(String(a.code))).map(a => ({ code: String(a.code), name: a.name, kind: a.kind || 'exp' })).sort((x, y) => x.code.localeCompare(y.code)), [svcChart, svcCt]);
   const svcAiAccs = useMemo(() => aiSvcAccList(svcChart, org), [svcChart, org]);   // v56.57 (قرار المجلس 1): ما يُرسل للذكاء الاصطناعي ويُقترح — بلا حسابات الرقابة؛ الاختيار اليدوي على svcAccs كما هو
   const svcGroups = Object.keys(ACC_KIND_AR).map(k => [k, svcAccs.filter(a => a.kind === k)]).concat([['', svcAccs.filter(a => !ACC_KIND_AR[a.kind])]]).filter(([, l]) => l.length);
   const svcLine = () => ({ desc: '', accCode: '', net: '', taxable: !!(org.taxCfg || {}).enabled });
@@ -865,6 +895,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const saveSvc = async (asDraft) => {
     const f = svc; const sp = suppliers.find(x => x.id === f.supplierId); if (!sp) return say('اختر المورد', 'no');
     const k = svcCalc(f); const ls = k.ls.filter(l => l.n !== 0);
+    { const bad = (f.lines || []).find(l => l && l.accCode && (svcCt.has(String(l.accCode)) || String(l.accCode) === '2101')); if (bad && asDraft !== true) return say('الحساب ' + bad.accCode + ' حساب رقابة لا يُستعمل في بند فاتورة خدمات — اختر حساب المصروف أو الأصل المناسب', 'no'); }   // v56.234
     if (asDraft === true && apDraftOn(org)) return saveDraft('svc', f, sp, k.gross * (isFx(f.cur) ? (Number(f.rate) || 0) : 1));   // v56.232
     const fxR = isFx(f.cur) ? Number(f.rate) || 0 : 1;
     if (isFx(f.cur) && !(fxR > 0)) return say('أدخل سعر صرف ' + f.cur + ' بالريال', 'no');
@@ -971,7 +1002,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       </div>
     </div>); };
   // v30.9 — مرتجع لمورد: يُخرج الأصناف من المستودع بتكلفة شرائها ويُصدر إشعارًا دائنًا يخفض ذمة المورد وضريبة المدخلات
-  const retOpen = (p2) => { if (inspectOn && grnsToBill(p2).length) return say('حوّل الاستلامات المفحوصة إلى فاتورة قبل المرتجع — والمرفوض في الفحص لا يحتاج مرتجعًا', 'no'); const inv0 = (ops.invoices || []).find(i => i.id === p2.invoiceId) || {};
+  const retOpen = (p2) => { if (poGrnsNotBilled(p2).length) return say('على الأمر استلام لم يُفوتر — حوّله إلى فاتورة قبل المرتجع (والمرفوض في الفحص لا يحتاج مرتجعًا)', 'no');   /* v56.234 (قرار المالك بعد المراجعة): كان الحارس مع مسار الفحص فقط، فالمرتجع على استلام مباشر غير مطابق يصدر إشعارًا ويترك 2105 مفتوحًا */ const inv0 = (ops.invoices || []).find(i => i.id === p2.invoiceId) || {};
     setRet({ po: p2, date: today(), whId: inv0.whId || MAIN_WH, cnNo: '', reason: '', taxable: inv0.taxable !== false, qtys: p2.lines.map(() => '') }); };
   const saveRet = async () => {
     const f = ret, p2 = f.po, rDate = (f.date || today()).slice(0, 10);
@@ -998,11 +1029,17 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const cn = { id: cnId, creditNote: true, invoiceNo: (f.cnNo || '').trim() || rtn, supplierId: p2.supplierId, supplierName: p2.supplierName, amount: -Math.round((net + vat) * 100) / 100, vatAmt: -vat, taxable: taxOn,
       date: rDate, dueDate: rDate, paidAmount: 0, branchId: (tw && tw.branchId) || p2.branchId || '', poId: p2.id, poNo: p2.poNo, appliesTo: p2.invoiceId || '', whId: wid, reason: f.reason.trim(), lines: cnLines, by: me.name, createdAt: nowISO() };
     const brMoves = moves.filter(m => m.branchId), mainMoves = moves.filter(m => !m.branchId);
-    const ok = await commit(d => ({ ...d,
+    let retErr = '';
+    const ok = await commit(d => { const P = (d.purchaseOrders || []).find(x => x.id === p2.id);   // v56.234 (المراجعة): الفحص على البيانات الحية داخل الحفظ
+      if (!P) { retErr = 'أمر الشراء لم يعد موجودًا'; return d; }
+      if (poGrnsNotBilled(P).length) { retErr = 'على الأمر استلام لم يُفوتر'; return d; }
+      if (P.lines.some((l, i) => takes[i] > Math.max(0, (Number(l.received) || 0) - (Number(l.returned) || 0)) + 0.0005)) { retErr = 'الكمية المرتجعة تجاوزت المستلم بعد مرتجع آخر'; return d; }
+      return { ...d,
       invoices: (d.invoices || []).some(x => x.id === cn.id) ? d.invoices : [cn, ...(d.invoices || [])],
       whMoves: [...brMoves, ...(d.whMoves || [])], stockMoves: [...mainMoves, ...(d.stockMoves || [])],
       purchaseOrders: (d.purchaseOrders || []).map(x => x.id !== p2.id ? x : { ...x, lines: x.lines.map((l, i) => ({ ...l, returned: Math.round(((Number(l.returned) || 0) + takes[i]) * 1000) / 1000 })), returnIds: [...(x.returnIds || []), cn.id] })
-    }), { actionType: 'create', targetType: 'purchase_order', targetId: p2.id, need: 'post', title: 'مرتجع لمورد', details: p2.poNo + ' · ' + p2.supplierName + ' · ' + money(-cn.amount) + ' · ' + f.reason.trim() });
+    }; }, { actionType: 'create', targetType: 'purchase_order', targetId: p2.id, need: 'post', title: 'مرتجع لمورد', details: p2.poNo + ' · ' + p2.supplierName + ' · ' + money(-cn.amount) + ' · ' + f.reason.trim() });
+    if (retErr) return say('لم يُسجَّل المرتجع — ' + retErr, 'no');
     if (ok) { setRet(null); say('سُجّل المرتجع وأُصدر إشعار دائن ' + cn.invoiceNo + ' بـ ' + money(-cn.amount) + ' ✓'); }
   };
 
@@ -1011,7 +1048,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const taxOf = (i) => typeof i.vatAmt === 'number' ? Math.abs(i.vatAmt) > 0.004 : i.taxable === true;
   const vRate = () => Number((org.taxCfg || {}).rate) || 15;
   const accOpts = (i) => { const o = [{ code: (i.accCode || '5198'), ar: 'حساب الفاتورة الأصلية (' + (i.accCode || '5198') + ')' }];
-    if (Array.isArray(i.lines) && i.lines.some(l => l.stock)) { const w = whOn(org) ? (whOf(org).find(x => x.id === (i.whId || MAIN_WH)) || {}) : {}; o.push({ code: String(w.accCode || '1601'), ar: 'المخزون' + (w.name ? ' — ' + w.name : '') + ' (للأصناف المخزنية)' }); }
+    // v56.234 (قرار المالك بعد المراجعة): لا خيار «المخزون» — الإشعار بلا بنود ولا حركة مخزون فكان يفصل رصيد المستودع في الأستاذ عن تقييم أصنافه
     o.push({ code: '4202', ar: 'خصم مكتسب (4202)' }); return o; };
   const pdnMk = (inv, f, me0) => { const net = Math.round((Number(f.net) || 0) * 100) / 100; const vat = f.taxable ? Math.round(net * vRate() / 100 * 100) / 100 : 0; const tot = Math.round((net + vat) * 100) / 100;
     const no = (f.no || '').trim() || ((f.dir === 'inc' ? 'SDN-' : 'PDN-') + (f.date || today()).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase());
@@ -1025,8 +1062,14 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (f.date < (inv.date || '').slice(0, 10)) return say('تاريخ الإشعار قبل تاريخ الفاتورة', 'no');
     const rec = pdnMk(inv, f, me);
     if (f.dir !== 'inc' && -rec.amount > Math.round((inv.amount - cnOf(inv)) * 100) / 100 + 0.004) return say('الإشعار أكبر من قيمة الفاتورة بعد الإشعارات السابقة (' + money(inv.amount - cnOf(inv)) + ')', 'no');
-    const ok = await commit(d => ({ ...d, invoices: [rec, ...(d.invoices || [])] }),
+    let pdnErr = '';
+    const ok = await commit(d => { if (f.dir !== 'inc') {   // v56.234 (المراجعة): السقف على البيانات الحية — إشعاران من شاشتين لا يتجاوزان الفاتورة
+        const cn0 = (d.invoices || []).filter(x => x.appliesTo === inv.id && x.creditNote).reduce((t, x) => t - (Number(x.amount) || 0), 0);
+        if (-rec.amount > Math.round((inv.amount - cn0) * 100) / 100 + 0.004) { pdnErr = 'الإشعار أكبر من قيمة الفاتورة بعد الإشعارات السابقة (' + money(inv.amount - cn0) + ')'; return d; } }
+      if (!(d.invoices || []).some(x => x.id === inv.id)) { pdnErr = 'الفاتورة لم تعد موجودة'; return d; }
+      return { ...d, invoices: [rec, ...(d.invoices || [])] }; },
       { actionType: 'create', targetType: 'expense', targetId: rec.id, branchName: inv.branchName, need: 'post', title: f.dir === 'inc' ? 'سجّل إشعارًا مدينًا من مورد' : 'أصدر إشعارًا مدينًا لمورد', details: inv.supplierName + ' · عن ' + inv.invoiceNo + ' · ' + money(Math.abs(rec.amount)) + ' · ' + f.reason.trim() });
+    if (pdnErr) return say('لم يُسجَّل — ' + pdnErr, 'no');
     if (ok) { setPdn(null); say((f.dir === 'inc' ? 'سُجّل إشعار المورد ' : 'صدر الإشعار المدين ') + rec.invoiceNo + ' بـ ' + money(Math.abs(rec.amount)) + ' ✓');
       if (f.dir !== 'inc') printA4(org, 'إشعار مدين للمورد — ' + rec.invoiceNo, '', pdnHtml(rec, inv), { proKind: 'pdn', proNo: rec.invoiceNo, branchId: rec.branchId }); }
   };

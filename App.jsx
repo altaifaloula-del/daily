@@ -5400,6 +5400,19 @@ function apDraftDup(ops, rec, exceptId) {
     || ((ops.apDrafts || []).some(x => x.id !== exceptId && x.status === 'pending' && x.rec && x.rec.supplierId === sid && String(x.rec.invoiceNo || '').trim() === no))
     || !!sdNoTaken(ops, sid, no, exceptId);   // v56.232: والمسودات الذاتية
 }
+/* v56.234 (قرار المالك بعد المراجعة): استكمال «المنشئ» لفواتير الموردين القديمة من سجل التدقيق — فصل المهام في السداد (inv.by) لا يعمل بدونه.
+   يُطابق إدخال «إنشاء» واحدًا بالمعرّف (targetId) لفاتورة بلا by؛ تعدد الإدخالات أو غياب الاسم ⇒ لا تُستكمل وتُعرض. عرض قبل الحفظ، ولا يمس المبالغ. */
+function invByBackfill(invoices, audit) {
+  const cr = {}; (audit || []).forEach(a => { if (!a || a.actionType !== 'create' || !a.targetId) return; (cr[a.targetId] = cr[a.targetId] || []).push(a); });
+  const fill = [], miss = [];
+  (invoices || []).forEach(i => { if (!i || i.by || i.creditNote || i.supDebit || i.source === 'closing') return;
+    const hits = (cr[i.id] || []).filter(a => a.userName && a.userName !== 'legacy');
+    const names = [...new Set(hits.map(a => a.userName))];
+    if (names.length === 1) fill.push({ id: i.id, invoiceNo: i.invoiceNo || '', by: names[0] }); else miss.push({ id: i.id, invoiceNo: i.invoiceNo || '', why: names.length ? 'أكثر من منشئ في السجل' : 'لا إدخال إنشاء في السجل المتاح' }); });
+  return { fill, miss };
+}
+const invByApply = (invoices, fill) => { const m = new Map((fill || []).map(x => [x.id, x.by])); return (invoices || []).map(i => i && m.has(i.id) && !i.by ? { ...i, by: m.get(i.id), byFrom: 'audit' } : i); };
+export { invByBackfill, invByApply };
 /* v56.232 — مسودة فاتورة المورد ثم الترحيل (docs/design/SUP_INV_DRAFT_SPEC.md، قرارات المالك D1–D11 في 2026-12-13):
    المسودة «نموذج محفوظ» في ops.apDrafts بحالة 'draft' وحقل form — لا تدخل ops.invoices ولا الدفاتر ولا المخزون حتى يرحّلها المحاسب نفسه
    بمسار الحفظ القائم. المفتاح org.apDraftV.on مطفأ افتراضيًا؛ بلا مسودات لا يتغير شيء. */
