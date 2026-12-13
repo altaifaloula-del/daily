@@ -31,7 +31,9 @@ before(async () => {
   browser = await chromium.launch();
   // v56.124: «صيانة النظام» صارت أقسامًا بصفوف مطويّة؛ الاختبارات القائمة (40 اختبارًا تفتحها) تعمل بالعرض القديم المفتوح بالكامل
   // عبر sessionStorage['mq:mt:expand']='1' — واختبار التخطيط الجديد يزيل المفتاح بـ addInitScript لاحق (الأوامر تُنفَّذ بترتيب إضافتها).
-  { const nc = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await nc(o); await c.addInitScript(() => { try { sessionStorage.setItem('mq:mt:expand', '1'); } catch { } }); return c; }; }
+  { const nc = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await nc(o); await c.addInitScript(() => { try { sessionStorage.setItem('mq:mt:expand', '1'); } catch { } });
+    // v56.224: مُتوازن صارت افتراضية في المنصة؛ اختبارات الواجهة القائمة تبقى على الواجهة السابقة ما لم يضبط الاختبار المفتاحين (سكربته يُنفَّذ بعد هذا) أو يفتح بـ ?ui=v3/?brand=v2
+    await c.addInitScript(() => { try { if (localStorage.getItem('mq:ui3') == null) localStorage.setItem('mq:ui3', 'off'); if (localStorage.getItem('mq:brand') == null) localStorage.setItem('mq:brand', 'v1'); } catch { } }); return c; }; }
 });
 after(async () => { await browser?.close(); server?.close(); });
 
