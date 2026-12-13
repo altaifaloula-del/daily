@@ -5389,7 +5389,7 @@ function nrvApprove(org, d, id, me) {
 /* v56.173 — الموردون الدفعة ب (SP-02، قرار المالك 2026-12-10): فاتورة المورد المباشرة الجديدة (بلا أمر شراء: الخدمات والمشتريات المخزنية)
    التي يزيد مبلغها على حد يحدده المالك (الافتراضي صفر = كل فاتورة) تُحفظ «مسودة» في ops.apDrafts بالفاتورة وحركات مخزونها معًا،
    ولا يدخل شيء للفواتير أو الدفاتر أو المخزون حتى يعتمدها غير المسجّل. لا يمس أي موضع يقرأ الفواتير. تعديل فاتورة قائمة خارج النطاق. */
-export { apDraftOn, sdList, sdNoTaken, sdMonthBlock, sdMake, sdPosted, SD_LOCK_MSG };   // v56.232
+export { apDraftOn, sdList, sdNoTaken, sdMonthBlock, sdMake, sdPosted, SD_LOCK_MSG, sdOnReject };   // v56.232
 const apApprOn = (org) => !!(org && org.apApprV && org.apApprV.on);
 const apApprLimit = (org) => Math.max(0, Number(((org && org.apApprV) || {}).limit) || 0);
 const apNeedsAppr = (org, amount) => apApprOn(org) && (Number(amount) || 0) > apApprLimit(org) + 0.004;   // الحد صفر ⇒ كل فاتورة
@@ -5406,12 +5406,18 @@ const apDraftOn = (org) => !!(org && org.apDraftV && org.apDraftV.on === true);
 const sdList = (ops) => ((ops && ops.apDrafts) || []).filter(x => x && x.status === 'draft');
 /** مسودة أخرى برقم فاتورة المورد نفسه (لا تُحسب المسودة exceptId) */
 function sdNoTaken(ops, sid, no, exceptId) {
-  const n = String(no || '').trim(); if (!n || !sid) return null;
-  return sdList(ops).find(x => x.id !== exceptId && x.form && x.form.supplierId === sid && String(x.form.invoiceNo || '').trim() === n) || null;
+  const n = sdNo(no); if (!n || !sid) return null;
+  return sdList(ops).find(x => x.id !== exceptId && x.form && x.form.supplierId === sid && sdNo(x.form.invoiceNo) === n) || null;
 }
-/** D8: مسودات بتاريخ حتى الشهر ym (القفل يشمل كل ما قبله) تمنع قفله */
-const sdMonthBlock = (ops, ym) => sdList(ops).filter(x => { const d = String((x.form || {}).date || '').slice(0, 7); return !!d && d <= String(ym || '').slice(0, 7); });
-const SD_LOCK_MSG = (n) => n + ' مسودة فاتورة مورد بتاريخ في الفترة لم تُرحَّل — رحّلها أو احذفها من «فواتير الموردين» قبل القفل';
+/** D8: مسودات بتاريخ حتى الشهر ym (القفل يشمل كل ما قبله) تمنع قفله — ومعها (قرار المالك بعد المراجعة) ما رُحّل من مسودة وينتظر الاعتماد */
+const sdMonthBlock = (ops, ym) => { const m = String(ym || '').slice(0, 7), all = (ops && ops.apDrafts) || [];
+  const fromDraft = new Set(all.filter(x => x && x.status === 'posted' && x.pendingId).map(x => x.pendingId));
+  return all.filter(x => { if (!x) return false;
+    const d = x.status === 'draft' ? String((x.form || {}).date || '').slice(0, 7) : (x.status === 'pending' && fromDraft.has(x.id)) ? String((x.rec || {}).date || '').slice(0, 7) : '';
+    return !!d && d <= m; }); };
+const SD_LOCK_MSG = (n) => n + ' مسودة فاتورة مورد (أو مرحّلة منها تنتظر الاعتماد) بتاريخ في الفترة — رحّلها أو احذفها أو اعتمدها من «فواتير الموردين» قبل القفل';
+/** تطبيع رقم فاتورة المورد كما يطبّعه كشف التكرار للفواتير (purKey) */
+const sdNo = (no) => invNoNorm(String(no || ''));
 /** سجل المسودة من النموذج — بلا الصورة الخام (تُؤرشف وتُحفظ docId) */
 function sdMake({ id, kind, form, supplierName, amount, me, at, docId, prev }) {
   const { img, draftId, ...f } = form || {}; void img; void draftId;
@@ -5419,11 +5425,14 @@ function sdMake({ id, kind, form, supplierName, amount, me, at, docId, prev }) {
     date: String(f.date || '').slice(0, 10), amount: Math.round((Number(amount) || 0) * 100) / 100, by: (prev && prev.by) || (me && me.name) || '', byId: (prev && prev.byId) || (me && me.id) || '',
     at: (prev && prev.at) || at, ...(prev ? { editedBy: (me && me.name) || '', editedAt: at } : {}), ...((prev && prev.resetFrom) ? { resetFrom: prev.resetFrom } : {}) };
 }
+/** المراجعة: رفض طلب اعتماد جاء من مسودة يعيدها مسودة (قرار المالك) */
+const sdOnReject = (apDrafts, pendingId) => (apDrafts || []).map(x => x && x.status === 'posted' && x.pendingId === pendingId ? (() => { const { pendingId: _p, postedBy: _b, postedAt: _a, ...r } = x; void _p; void _b; void _a; return { ...r, status: 'draft', rejectedOnce: true }; })() : x);
 /** عند الترحيل: المسودة تُعلَّم مرحّلة ومرتبطة بالفاتورة (أو بطلب الاعتماد) — لا تُحذف فيبقى أثرها */
 const sdPosted = (d, draftId, ref, me, at) => !draftId ? {} : { apDrafts: (d.apDrafts || []).map(x => x.id === draftId && x.status === 'draft' ? { ...x, status: 'posted', ...ref, postedBy: (me && me.name) || '', postedAt: at } : x) };
 function apDraftApprove(org, d, id, me) {
   const x = (d.apDrafts || []).find(y => y.id === id); if (!x || x.status !== 'pending') return { err: 'تغيّرت حالة المسودة — حدّث الشاشة' };
   if (!canApproveJe(me, x)) return { err: 'لا يعتمدها من سجّلها' };
+  if (x.prepById && me && (me.id || '') === x.prepById) return { err: 'لا يعتمدها من أعدّ مسودتها' };   // v56.232 (قرار المالك): لا المُعِدّ ولا المرحّل
   if (periodLocked(org, x.rec && x.rec.date)) return { err: 'تاريخ الفاتورة في شهر مقفل — ارفضها ويُعاد تسجيلها بتاريخ مفتوح' };
   if (apDraftDup(d, x.rec, x.id)) return { err: 'رقم الفاتورة مسجّل لهذا المورد' };
   const at = nowISO(), rec = { ...x.rec, apprBy: me.name, apprById: me.id || '', apprAt: at, draftId: x.id };

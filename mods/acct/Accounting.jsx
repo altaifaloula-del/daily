@@ -1075,8 +1075,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const m = lockTo || prevYm;
     if (plCfg.lockedThrough && m <= plCfg.lockedThrough) return say('المقفل حاليًا يغطي هذا الشهر أصلًا', 'no');
     const tb = trCloseBlock(ops, m, org); if (tb) return say('لا قفل — ' + tb + ' (أعد تقديم الإغلاق أو سجّل الاسترداد من الخزينة)', 'no');
-    { const pv = fiPayVoidBlock(ops, m); if (pv) return say('لا قفل — ' + pv, 'no'); }
-    { const sd = sdMonthBlock(ops, m); if (sd.length) return say('لا قفل — ' + SD_LOCK_MSG(sd.length), 'no'); }   // v56.232 (D8): مسودات فواتير الموردين غير المرحّلة   // v56.79 (مجلس): يسري دائمًا (الملغى لا يوجد إلا بالثبات)   // v56.78 (قرارا المالك): يسري بلا مفتاح
+    { const sd = sdMonthBlock(ops, m); if (sd.length) return say('لا قفل — ' + SD_LOCK_MSG(sd.length), 'no'); }   // v56.232 (D8): مسودات فواتير الموردين غير المرحّلة
+    { const pv = fiPayVoidBlock(ops, m); if (pv) return say('لا قفل — ' + pv, 'no'); }   // v56.79 (مجلس): يسري دائمًا (الملغى لا يوجد إلا بالثبات)   // v56.78 (قرارا المالك): يسري بلا مفتاح
     const blk = closeLockBlock(org, A, ops, m, plCfg.lockedThrough); if (blk) return say('لا قفل قبل اكتمال قائمة الإقفال — ' + blk, 'no');
     const yeBlk = yeLockBlock(org, m); if (yeBlk) return say('لا قفل — ' + yeBlk, 'no');   // v56.183 YE-AUTO   // v56.20 (E2 — قرار المالك)
     // v56.77 (D3 قرار المالك): القراءة من سجلات المخزون مفعّلة وفي الأشهر المقفلة فروق مقابلة مفتوحة على هدر/جرد معتمد أو تحويل مستلم ⇒ تأكيد صريح يُكتب في سجل التدقيق (لا منع)

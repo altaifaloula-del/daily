@@ -20,7 +20,7 @@ before(async () => { E = await buildEngine(); });
 const org0 = (x = {}) => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'الأول', isActive: true }], taxCfg: { enabled: true, rate: 15 },
   suppliers: [{ id: 's1', name: 'مورد أ' }], ...x });
 const inv = { id: 'inv1', source: 'stored', kind: 'svc', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'A-100', date: '2026-11-05', dueDate: '2026-11-05',
-  amount: 115, vatAmt: 15, taxable: true, paidAmount: 0, branchId: 'b1', branchName: 'الأول', lines: [{ desc: 'صيانة', acc: '5301', net: 100, vat: 15 }], createdAt: '2026-11-05T08:00:00Z' };
+  amount: 115, vatAmt: 15, taxable: true, paidAmount: 0, branchId: 'b1', branchName: 'الأول', expLines: [{ desc: 'صيانة', accCode: '5301', net: 100, vat: 15 }], createdAt: '2026-11-05T08:00:00Z' };
 const draft = (id, x = {}) => ({ id, kind: 'svc', status: 'draft', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'B-7', date: '2026-11-20', amount: 230, by: 'محاسب', byId: 'u1', at: '2026-11-20T08:00:00Z',
   form: { supplierId: 's1', invoiceNo: 'B-7', date: '2026-11-20', dueDate: '2026-11-20', branchId: 'b1', lines: [{ desc: 'إيجار معدات', acc: '5301', amount: 200 }] }, ...x });
 const tb = (A) => JSON.stringify((A.entries || []).map(e => [e.id, e.date, (e.lines || []).map(l => [l.code, l.debit || 0, l.credit || 0])]));
@@ -76,6 +76,31 @@ test('٦) مسودة بتاريخ داخل الفترة تمنع قفلها', ()
   assert.equal(E.sdMonthBlock(ops, '2026-11').length, 1);   // d1 فقط (d2 مرحّلة، d3 في ديسمبر)
   assert.equal(E.sdMonthBlock(ops, '2026-12').length, 2);
   assert.match(E.SD_LOCK_MSG(2), /2 مسودة/);
+  // قرار المالك بعد المراجعة: المرحّلة من مسودة وتنتظر الاعتماد تمنع القفل، وطلب الاعتماد المباشر (بلا مسودة) كما كان
+  const ops2 = { apDrafts: [draft('d1', { status: 'posted', pendingId: 'p1' }), { id: 'p1', status: 'pending', rec: { date: '2026-11-25' } }, { id: 'p2', status: 'pending', rec: { date: '2026-11-25' } }] };
+  assert.deepEqual(E.sdMonthBlock(ops2, '2026-11').map(x => x.id), ['p1']);
+  assert.equal(E.sdMonthBlock(ops2, '2026-10').length, 0);
+});
+
+test('٨) رفض طلب جاء من مسودة يعيدها مسودة، وطلب بلا مسودة لا يتأثر', () => {
+  const a = [draft('d1', { status: 'posted', pendingId: 'p1', postedBy: 'م', postedAt: 'T' }), draft('d2', { status: 'posted', invoiceId: 'i2' }), { id: 'p1', status: 'rejected' }];
+  const out = E.sdOnReject(a, 'p1');
+  assert.equal(out[0].status, 'draft'); assert.equal(out[0].pendingId, undefined); assert.equal(out[0].rejectedOnce, true);
+  assert.equal(out[1].status, 'posted'); assert.deepEqual(E.sdOnReject(a, 'zz'), a);
+});
+
+test('٩) فصل المهام: من أعدّ المسودة لا يعتمد طلبها ولو رحّلها غيره', () => {
+  const org = org0({ apApprV: { on: true, limit: 0 } });
+  const rec = { ...inv, id: 'inv7', invoiceNo: 'Q-1' };
+  const d = { invoices: [], whMoves: [], stockMoves: [], apDrafts: [{ id: 'p1', kind: 'svc', rec, amount: 115, by: 'المرحّل', byId: 'u2', at: 'T', status: 'pending', prepById: 'u1', prepBy: 'المعدّ' }] };
+  assert.match(E.apDraftApprove(org, d, 'p1', { id: 'u1', name: 'المعدّ', role: 'accountant' }).err || '', /أعدّ مسودتها/);
+  assert.match(E.apDraftApprove(org, d, 'p1', { id: 'u2', name: 'المرحّل', role: 'accountant' }).err || '', /سجّلها/);
+});
+
+test('١٠) التكرار بين المسودات بعد تطبيع الرقم كفواتير الموردين', () => {
+  const ops = { invoices: [], apDrafts: [draft('d1', { form: { supplierId: 's1', invoiceNo: '١٢٣', date: '2026-11-20' } })] };
+  assert.ok(E.sdNoTaken(ops, 's1', '123'));
+  assert.equal(E.apDraftDup(ops, { supplierId: 's1', invoiceNo: '123' }), true);
 });
 
 test('٧) ربط الواجهة', () => {
@@ -86,6 +111,11 @@ test('٧) ربط الواجهة', () => {
   assert.match(s, /data-sdsave onClick=\{\(\) => saveInv\(true\)\}/); assert.match(s, /data-sdsave onClick=\{\(\) => saveSvc\(true\)\}/);
   assert.match(s, /onClick=\{\(\) => saveInv\(false\)\}/); assert.match(s, /onClick=\{\(\) => saveSvc\(false\)\}/);
   assert.match(s, /data-sdlist/); assert.match(s, /data-sdreset/);
+  // المراجعة: حارس الإعادة، والحماية من التسابق، وفصل المهام، وصلاحية الحذف
+  for (const k of ['مرتبطة بأمر شراء أو استلام', 'عليها دفعات ملغاة', 'عليها سداد مركزي موزَّع', 'عليها سداد في إغلاق فرع', 'عليها إشعار دائن أو مدين مطبّق', 'وُزّعت عليها تكاليف إضافية']) assert.ok(s.includes(k), k);
+  assert.equal((s.match(/if \(f\.draftId && !sdLive\(d, f\.draftId\)\) \{ sdGone = true; return d; \}/g) || []).length, 4);
+  assert.equal((s.match(/dr\.prepById = sd0\.byId/g) || []).length, 2);
+  assert.match(s, /if \(!sdCanDel\(x\)\) return say/);
   const a = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
   assert.match(a, /const sd = sdMonthBlock\(ops, m\); if \(sd\.length\) return say\('لا قفل — '/);
   const st = fs.readFileSync(new URL('../mods/admin/AppSettings.jsx', import.meta.url), 'utf8');

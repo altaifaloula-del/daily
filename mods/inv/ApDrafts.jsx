@@ -2,7 +2,7 @@
    المسودة تحمل الفاتورة وحركات مخزونها؛ الاعتماد (من غير المسجّل) ينقلها كلها إلى الفواتير والمخزون، والرفض بسبب يبقيها خارج الدفاتر. */
 import React, { useState } from 'react';
 import { Check, X, ClipboardCheck } from 'lucide-react';
-import { apDraftApprove, apApprOn, apApprLimit, canApproveJe, money, nowISO, ROLES } from '../../App.jsx';
+import { apDraftApprove, apApprOn, apApprLimit, canApproveJe, money, nowISO, ROLES, sdOnReject } from '../../App.jsx';
 
 export function ApDrafts({ org, ops, me, commit, commitOrg, say }) {
   const [lim, setLim] = useState(null); const isAdm = !!(ROLES[me.role] || {}).admin;
@@ -11,8 +11,9 @@ export function ApDrafts({ org, ops, me, commit, commitOrg, say }) {
   const pend = all.filter(x => x.status === 'pending'), recent = all.filter(x => x.status === 'rejected').slice(0, 5);
   const decide = async (x, okd) => { let err = '';
     if (!canApproveJe(me, x)) return say('لا يعتمدها أو يرفضها من سجّلها', 'no');
+    if (x.prepById && (me.id || '') === x.prepById) return say('لا يعتمدها أو يرفضها من أعدّ مسودتها', 'no');   // v56.232
     if (!okd) { const why = window.prompt('سبب رفض فاتورة ' + ((x.rec || {}).invoiceNo || '') + ' (إلزامي):', ''); if (!why || !why.trim()) return;
-      if (await commit(d => ({ ...d, apDrafts: (d.apDrafts || []).map(y => y.id === x.id && y.status === 'pending' ? { ...y, status: 'rejected', rejBy: me.name, rejAt: nowISO(), rejWhy: why.trim() } : y) }), { actionType: 'reject', targetType: 'expense', targetId: x.id, title: 'رفض فاتورة مورد', details: ((x.rec || {}).invoiceNo || '') + ' · ' + why.trim() }) !== false) say('رُفضت — لم يدخل شيء للدفاتر'); return; }
+      if (await commit(d => ({ ...d, apDrafts: sdOnReject((d.apDrafts || []).map(y => y.id === x.id && y.status === 'pending' ? { ...y, status: 'rejected', rejBy: me.name, rejAt: nowISO(), rejWhy: why.trim() } : y), x.id) }), { actionType: 'reject', targetType: 'expense', targetId: x.id, title: 'رفض فاتورة مورد', details: ((x.rec || {}).invoiceNo || '') + ' · ' + why.trim() }) !== false) say('رُفضت — لم يدخل شيء للدفاتر'); return; }
     const ok = await commit(d => { const r = apDraftApprove(org, d, x.id, me); if (r.err) { err = r.err; return d; } return r.next; },
       { actionType: 'approve', targetType: 'expense', targetId: x.id, title: 'اعتماد فاتورة مورد', details: ((x.rec || {}).supplierName || '') + ' · ' + ((x.rec || {}).invoiceNo || '') + ' · ' + money(x.amount) });
     if (err) return say(err, 'no'); if (ok !== false) say('اعتُمدت — دخلت الفاتورة' + ((x.mainMoves || []).length + (x.brMoves || []).length ? ' وأصنافها المخزون' : '') + ' ✓'); };

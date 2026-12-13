@@ -271,6 +271,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const fcNet = r2(sum(ls, x => x.fcNet)), net = r2(sum(ls, x => x.net)); const on = !!(org.taxCfg || {}).enabled && !!f.taxable; const rate = (Number((org.taxCfg || {}).rate) || 15) / 100;
     return { ls, fxR, fcNet, net, fcVat: on ? r2(fcNet * rate) : 0, vat: on ? r2(net * rate) : 0 }; };
   /* v56.232 (D1–D11): حفظ المسودة — نموذج الشاشة كما هو في ops.apDrafts (لا فاتورة ولا قيد ولا مخزون). الترحيل يعيد فتحه ويمر بمسار الحفظ القائم */
+  const sdLive = (d, id) => (d.apDrafts || []).some(x => x.id === id && x.status === 'draft');
+  const isAdmR = !!(ROLES[me.role] || {}).admin;
+  const sdMine = sdList(ops).filter(x => { const b = (x.form || {}).branchId; return !b || ids.includes(b); });   // المراجعة: مصفاة بفروع المستخدم كالفواتير
   const saveDraft = async (kind, f, sp, amount) => {
     const typedNo = String(f.invoiceNo || '').trim();
     if (typedNo && apDraftDup(ops, { supplierId: sp.id, invoiceNo: typedNo }, f.draftId)) return say('فاتورة مكررة: رقم ' + typedNo + ' للمورد «' + sp.name + '» مسجّل في فاتورة أو مسودة', 'no');
@@ -279,13 +282,18 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (f.draftId && !prev) return say('تغيّرت حالة المسودة — حدّث الشاشة', 'no');
     const docId = f.img ? await archiveImg(f.img, { branchId: f.branchId, title: 'مسودة فاتورة مورد ' + (typedNo || '') + ' — ' + sp.name, amount, ref: typedNo }) : null;
     const at = nowISO(), dr = sdMake({ id: prev ? prev.id : uid('apd'), kind, form: { ...f, date: dt }, supplierName: sp.name, amount, me, at, docId: docId || f.docId || '', prev });
-    const ok = await commit(d => ({ ...d, apDrafts: prev ? (d.apDrafts || []).map(x => x.id === dr.id ? dr : x) : [dr, ...(d.apDrafts || [])] }), {
+    let sdErr = '';
+    const ok = await commit(d => { if (prev && !(d.apDrafts || []).some(x => x.id === dr.id && x.status === 'draft')) { sdErr = 'تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة'; return d; }
+      return { ...d, apDrafts: prev ? (d.apDrafts || []).map(x => x.id === dr.id ? dr : x) : [dr, ...(d.apDrafts || [])] }; }, {
       actionType: prev ? 'update' : 'create', targetType: 'expense', targetId: dr.id, title: prev ? 'عدّل مسودة فاتورة مورد' : 'حفظ مسودة فاتورة مورد', details: sp.name + ' · ' + (typedNo || 'بلا رقم') + ' · ' + money(dr.amount) + ' · لا أثر في الدفاتر حتى الترحيل' });
+    if (sdErr) return say(sdErr, 'no');
     if (ok === false) return;
     if (kind === 'svc') setSvc(null); else setNewInv(null);
     say('حُفظت المسودة — لا تدخل الدفاتر ولا المخزون حتى ترحّلها');
   };
+  const sdCanDel = (x) => !!x && (isAdmR || (x.byId ? x.byId === (me.id || '') : x.by === me.name));   // قرار المالك: مُعدّها ومدير النظام فقط
   const delDraft = async (x) => {
+    if (!sdCanDel(x)) return say('لا يحذف المسودة إلا مُعدّها أو مدير النظام', 'no');
     if (!window.confirm('حذف مسودة فاتورة «' + (x.supplierName || '') + '» ' + (x.invoiceNo || '') + '؟ لا أثر لها في الدفاتر، ويبقى الحذف في سجل التدقيق.')) return;
     const ok = await commit(d => ({ ...d, apDrafts: (d.apDrafts || []).filter(y => !(y.id === x.id && y.status === 'draft')) }), { actionType: 'delete', targetType: 'expense', targetId: x.id,
       title: 'حذف مسودة فاتورة مورد', details: (x.supplierName || '') + ' · ' + (x.invoiceNo || 'بلا رقم') + ' · ' + money(x.amount) + ' · ' + JSON.stringify({ form: x.form }).slice(0, 1500) });
@@ -293,8 +301,22 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   };
   const openDraft = (x) => { const f = { ...(x.form || {}), draftId: x.id }; if (x.kind === 'svc') setSvc(f); else setNewInv(f); };
   // D5: إعادة فاتورة مرحّلة إلى مسودة — بشرط التعديل نفسه (غير مسددة، فترة مفتوحة، صلاحية)؛ تُحذف الفاتورة وحركاتها وتحتفظ المسودة برقمها
+  // المراجعة المحاسبية (FAIL) وقرار المالك: لا تُعاد إلى مسودة أي فاتورة مرتبطة — حذفها وإعادة ترحيلها يفسد المخزون أو 2105 أو الدفتر الفرعي
+  const resetBlock = (i) => {
+    if (!i) return 'غير موجودة';
+    if (i.poId || (i.grnRefs || []).length || i.auto || (i.lines || []).some(l => l && l.grnRef) || invDelUnlink(ops, i.id).hits.length) return 'مرتبطة بأمر شراء أو استلام';
+    if ((i.voidedPayments || []).length) return 'عليها دفعات ملغاة يبقى سجلها ظاهرًا';
+    if (invAllocPaid(i)) return 'عليها سداد مركزي موزَّع';
+    if ((ops.closings || []).some(c => (c.supplierPayments || []).some(pm => pm.invoiceId === i.id))) return 'عليها سداد في إغلاق فرع';
+    if ((ops.invoices || []).some(x => x.id !== i.id && x.appliesTo === i.id)) return 'عليها إشعار دائن أو مدين مطبّق';
+    const mk = new Set([...(ops.stockMoves || []).filter(m => m.invoiceId === i.id).map(m => 'sm:' + m.id), ...(ops.whMoves || []).filter(m => m.invoiceId === i.id).map(m => 'wm:' + m.id)]);
+    if ((ops.invoices || []).some(x => x.landed && (((x.landed.refs || []).includes(i.id)) || (x.landed.rows || []).some(r => mk.has(r.key))))) return 'وُزّعت عليها تكاليف إضافية';
+    return '';
+  };
+  const canResetInv = (i) => apDraftOn(org) && !!invEditable(i) && !!invToForm(i) && !resetBlock(i);
   const resetInv = async (i) => {
     if (!apDraftOn(org) || !invEditable(i)) return say('لا تُعاد إلى مسودة (مسددة، أو فترة مقفلة، أو بلا صلاحية)', 'no');
+    { const rb = resetBlock(i); if (rb) return say('لا تُعاد إلى مسودة — ' + rb, 'no'); }
     const f = invToForm(i); if (!f || !f.lines.length) return say('لا بنود أصناف في هذه الفاتورة', 'no');
     if (!window.confirm('إعادة الفاتورة ' + (i.invoiceNo || '') + ' إلى مسودة؟ يُلغى قيدها وحركات مخزونها حتى تُرحَّل من جديد.')) return;
     const at = nowISO(), sp = suppliers.find(x => x.id === i.supplierId) || { name: i.supplierName };
@@ -322,7 +344,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const br = org.branches.find(b => b.id === f.branchId);
     // v33.2: الرقم الآلي لا يتكرر حتى بعد حذف فواتير؛ ورقم المورد المكرر يُرفض قبل الحفظ
     const autoNo = () => { const pre = 'INV-' + today().replace(/-/g, '').slice(2) + '-'; let n = (ops.invoices || []).length + 1;
-      while ((ops.invoices || []).some(i => i.invoiceNo === pre + String(n).padStart(3, '0'))) n++; return pre + String(n).padStart(3, '0'); };
+      while ((ops.invoices || []).some(i => i.invoiceNo === pre + String(n).padStart(3, '0')) || sdList(ops).some(x => x.invoiceNo === pre + String(n).padStart(3, '0'))) n++; return pre + String(n).padStart(3, '0'); };   // v56.232: ولا رقم مسودة معادة
     const typedNo = (f.invoiceNo || '').trim();
     const orig = f.replaces ? (ops.invoices || []).find(x => x.id === f.replaces) : null;
     if (f.replaces && !invEditable(orig)) return say('لا يمكن تعديل هذه الفاتورة (سُددت أو أُقفلت فترتها أو لا صلاحية)', 'no');
@@ -358,14 +380,19 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     // v56.173 (SP-02): فاتورة جديدة فوق الحد ⇒ مسودة بالفاتورة وحركاتها، لا شيء يدخل الدفاتر أو المخزون حتى يعتمدها غير المسجّل
     if (!orig && apNeedsAppr(org, rec.amount)) { if (apDraftDup(ops, rec, f.draftId)) return say('رقم الفاتورة مسجّل لهذا المورد', 'no');
       const dr = { id: uid('apd'), kind: 'stock', rec, brMoves, mainMoves, amount: rec.amount, by: me.name, byId: me.id || '', at: nowISO(), status: 'pending' };
-      const okD = await commit(d => { const sd = sdPosted(d, f.draftId, { pendingId: dr.id }, me, dr.at); return { ...d, ...sd, apDrafts: [dr, ...((sd.apDrafts) || d.apDrafts || [])] }; }, { actionType: 'create', targetType: 'expense', targetId: dr.id, branchName: rec.branchName, title: 'فاتورة مورد بانتظار الاعتماد', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + money(v) });
-      if (okD === false) return; setNewInv(null); return say('حُفظت الفاتورة ' + rec.invoiceNo + ' بانتظار الاعتماد — لا تدخل الدفاتر ولا المخزون حتى يعتمدها غيرك'); }
-    const ok = await commit(d => ({ ...d, invoices: [rec, ...dropOld(d.invoices)], whMoves: [...brMoves, ...dropOld(d.whMoves)], stockMoves: [...mainMoves, ...dropOld(d.stockMoves)], ...sdPosted(d, f.draftId, { invoiceId: rec.id }, me, rec.createdAt) }), {
+      const sd0 = f.draftId ? sdList(ops).find(x => x.id === f.draftId) : null; if (sd0) { dr.prepById = sd0.byId || ''; dr.prepBy = sd0.by || ''; dr.fromDraft = sd0.id; }   // v56.232: فصل المهام — لا يعتمدها مُعدّ المسودة
+      let sdGone = false;
+      const okD = await commit(d => { if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; } const sd = sdPosted(d, f.draftId, { pendingId: dr.id }, me, dr.at); return { ...d, ...sd, apDrafts: [dr, ...((sd.apDrafts) || d.apDrafts || [])] }; }, { actionType: 'create', targetType: 'expense', targetId: dr.id, branchName: rec.branchName, title: 'فاتورة مورد بانتظار الاعتماد', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + money(v) });
+      if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no'); if (okD === false) return; setNewInv(null); return say('حُفظت الفاتورة ' + rec.invoiceNo + ' بانتظار الاعتماد — لا تدخل الدفاتر ولا المخزون حتى يعتمدها غيرك'); }
+    let sdGone = false;
+    const ok = await commit(d => { if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; }
+      return { ...d, invoices: [rec, ...dropOld(d.invoices)], whMoves: [...brMoves, ...dropOld(d.whMoves)], stockMoves: [...mainMoves, ...dropOld(d.stockMoves)], ...sdPosted(d, f.draftId, { invoiceId: rec.id }, me, rec.createdAt) }; }, {
       actionType: orig ? 'update' : 'create', targetType: 'expense', targetId: rec.id, branchName: rec.branchName, ms: 'saved',   // v56.132 حالة رسالة الحفظ (عرض فقط)
       title: 'سجّل فاتورة توريد آجلة', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + lines.length + ' بند · ' + money(v) + (rec.cur ? ' (' + rec.fcAmount + ' ' + rec.cur + ' @ ' + k.fxR + ')' : '') + (rec.taxable ? ' · خاضعة للضريبة' : '') + (moves.length ? ' · دخل المخزون' : '') + ' · ' + PM_AR[py.pm] + (py.paidAmount ? ' ' + money(py.paidAmount) : '') + aiTxt,
       // v51.9: التعديل — العنوان والتفاصيل بنسخة من الأصل
       ...(orig ? { perm: { kind: 'inv', rec: orig }, actionType: 'update', title: 'عدّل فاتورة مورد', details: (orig.invoiceNo || '') + ' · ' + money(orig.amount) + ' ← ' + money(v) + ' · الأصل: ' + JSON.stringify({ id: orig.id, invoiceNo: orig.invoiceNo, amount: orig.amount, vatAmt: orig.vatAmt, date: orig.date, lines: (orig.lines || []).length }) + aiTxt } : {}),
     });
+    if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no');
     if (ok === false) return;
     setNewInv(null); if (orig) return say('عُدّلت الفاتورة ' + rec.invoiceNo + ' ✓ — الأصل محفوظ في سجل التدقيق');
     say('سُجّلت الفاتورة ' + rec.invoiceNo + (moves.length ? ' ودخلت أصنافها المخزنية ' + (wid ? whName(org, wid) : 'المخزون') : '') + ' — ' + PM_AR[py.pm] + (py.paidAmount ? ' ' + money(py.paidAmount) + ' ر.س' + (py.paidAmount < v - 0.004 ? ' والباقي آجل' : '') : '') + ' ✓');
@@ -838,7 +865,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const pyS = payOf(f, k.gross, Math.round((sum(ls, l => toS(l.n)) + toS(k.vat)) * 100) / 100, fxR, f.date, sp.id); if (pyS.err) return say(pyS.err, 'no');
     if (needVat(sp.id, k.vat) && aiVatPending(f) && !f.vatOk) return say('أكّد أن الرقم الضريبي المقروء يخص هذا المورد قبل حفظه في بطاقته', 'no');   // v56.57 كما في v56.55
     if (!(await ensureVat(sp.id, k.vat, f.vatNo))) return;
-    const autoNo = () => { const pre = 'SVC-' + today().replace(/-/g, '').slice(2) + '-'; let n = 1; while ((ops.invoices || []).some(i => i.invoiceNo === pre + String(n).padStart(3, '0'))) n++; return pre + String(n).padStart(3, '0'); };
+    const autoNo = () => { const pre = 'SVC-' + today().replace(/-/g, '').slice(2) + '-'; let n = 1; while ((ops.invoices || []).some(i => i.invoiceNo === pre + String(n).padStart(3, '0')) || sdList(ops).some(x => x.invoiceNo === pre + String(n).padStart(3, '0'))) n++; return pre + String(n).padStart(3, '0'); };
     const br = org.branches.find(b => b.id === f.branchId);
     const rec = { id: uid('inv'), kind: 'svc', ...(f.projectId ? { projectId: f.projectId } : {}), ...(f.deptId ? { deptId: f.deptId } : {}), supplierId: sp.id, supplierName: sp.name, branchId: f.branchId || '', branchName: br ? br.name : 'المركز الرئيسي', invoiceNo: typedNo || autoNo(),
       amount: toS(k.gross), vatAmt: toS(k.vat), taxable: k.vat > 0, paidAmount: 0, date: f.date, dueDate: f.dueDate || f.date,
@@ -852,10 +879,15 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (rcmSupOf(org, sp.id)) { const rk = rcmApply(org, rec, { on: f.rcmOn !== false, nr: !!f.rcmNr, ops }); if (rk.err) return say(rk.err, 'no'); Object.assign(rec, rk.doc); }   // v56.51 (1) — الفاتورة بلا الحقل إن لم ينطبق
     if (apNeedsAppr(org, rec.amount)) { if (apDraftDup(ops, rec, f.draftId)) return say('رقم الفاتورة مسجّل لهذا المورد', 'no');   // v56.173 (SP-02)
       const dr = { id: uid('apd'), kind: 'svc', rec, amount: rec.amount, by: me.name, byId: me.id || '', at: nowISO(), status: 'pending' };
-      const okD = await commit(d => { const sd = sdPosted(d, f.draftId, { pendingId: dr.id }, me, dr.at); return { ...d, ...sd, apDrafts: [dr, ...((sd.apDrafts) || d.apDrafts || [])] }; }, { actionType: 'create', targetType: 'expense', targetId: dr.id, title: 'فاتورة خدمات بانتظار الاعتماد', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + money(rec.amount) });
-      if (okD === false) return; setSvc(null); return say('حُفظت فاتورة الخدمات ' + rec.invoiceNo + ' بانتظار الاعتماد — لا تدخل الدفاتر حتى يعتمدها غيرك'); }
-    const ok = await commit(d => ({ ...d, invoices: [rec, ...(d.invoices || [])], ...sdPosted(d, f.draftId, { invoiceId: rec.id }, me, rec.createdAt) }), { actionType: 'create', targetType: 'expense', targetId: rec.id, title: 'سجّل فاتورة خدمات ومصروفات',
+      const sd0 = f.draftId ? sdList(ops).find(x => x.id === f.draftId) : null; if (sd0) { dr.prepById = sd0.byId || ''; dr.prepBy = sd0.by || ''; dr.fromDraft = sd0.id; }   // v56.232: فصل المهام — لا يعتمدها مُعدّ المسودة
+      let sdGone = false;
+      const okD = await commit(d => { if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; } const sd = sdPosted(d, f.draftId, { pendingId: dr.id }, me, dr.at); return { ...d, ...sd, apDrafts: [dr, ...((sd.apDrafts) || d.apDrafts || [])] }; }, { actionType: 'create', targetType: 'expense', targetId: dr.id, title: 'فاتورة خدمات بانتظار الاعتماد', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + money(rec.amount) });
+      if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no'); if (okD === false) return; setSvc(null); return say('حُفظت فاتورة الخدمات ' + rec.invoiceNo + ' بانتظار الاعتماد — لا تدخل الدفاتر حتى يعتمدها غيرك'); }
+    let sdGone = false;
+    const ok = await commit(d => { if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; }
+      return { ...d, invoices: [rec, ...(d.invoices || [])], ...sdPosted(d, f.draftId, { invoiceId: rec.id }, me, rec.createdAt) }; }, { actionType: 'create', targetType: 'expense', targetId: rec.id, title: 'سجّل فاتورة خدمات ومصروفات',
       details: sp.name + ' · ' + rec.invoiceNo + ' · ' + ls.length + ' بند · ' + money(rec.amount) + (rec.aiRead ? ' · قراءة ذكية (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '') });
+    if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no');
     if (ok === false) return;
     setSvc(null); say('سُجّلت فاتورة الخدمات ' + rec.invoiceNo + ' وقُيّد كل بند على حسابه ✓');
   };
@@ -1231,17 +1263,17 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         <Kpi label="التزامات الشهر الثابتة" value={money(sum(fixed, fxTotal))} sub={`${fixed.length} فرع`} icon={Building2} color="#5B93C4" />
         <Kpi label="غير المسدد من الثابتة" value={money(sum(fixed.filter(f => !f.isPaid), fxTotal))} icon={CalendarDays} color="#E0A458" />
       </div>}
-      {tab === 'inv' && sdList(ops).length > 0 && <div className="card" data-sdlist style={{ marginBottom: 10 }}>   {/* v56.232 مسودات فواتير الموردين — تظهر ولو أُطفئ المفتاح كي لا تختفي مسودة قائمة */}
+      {tab === 'inv' && sdMine.length > 0 && <div className="card" data-sdlist style={{ marginBottom: 10 }}>   {/* v56.232 مسودات فواتير الموردين — تظهر ولو أُطفئ المفتاح كي لا تختفي مسودة قائمة */}
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
-          <b>مسودات فواتير الموردين ({sdList(ops).length})</b>
+          <b>مسودات فواتير الموردين ({sdMine.length})</b>
           <span className="faint" style={{ fontSize: 12 }}>لا أثر لها في الدفاتر ولا المخزون ولا رصيد المورد ولا الإقرار حتى الترحيل؛ ومسودة بتاريخ شهر تمنع قفله</span>
         </div>
         <div className="tw"><table className="tb"><thead><tr><th>التاريخ</th><th>المورد</th><th>رقم فاتورة المورد</th><th>النوع</th><th>القيمة</th><th>أعدّها</th><th></th></tr></thead>
-          <tbody>{sdList(ops).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).map(x => <tr key={x.id} data-sdrow={x.id}>
+          <tbody>{sdMine.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).map(x => <tr key={x.id} data-sdrow={x.id}>
             <td className="num">{x.date || '—'}</td><td>{x.supplierName || '—'}</td><td className="num">{x.invoiceNo || '—'}</td><td>{x.kind === 'svc' ? 'خدمات ومصروفات' : 'توريد'}{x.resetFrom ? ' · معادة' : ''}</td>
             <td className="num">{money(x.amount)}</td><td>{x.by || '—'}</td>
             <td style={{ whiteSpace: 'nowrap' }}>{apDraftOn(org) && canPay && <button className="btn sm pri" data-sdopen onClick={() => openDraft(x)}>فتح وترحيل</button>}
-              {canPay && <button className="btn sm gh" data-sddel style={{ marginInlineStart: 4 }} onClick={() => delDraft(x)}>حذف</button>}</td></tr>)}</tbody></table></div>
+              {canPay && sdCanDel(x) && <button className="btn sm gh" data-sddel style={{ marginInlineStart: 4 }} onClick={() => delDraft(x)}>حذف</button>}</td></tr>)}</tbody></table></div>
       </div>}
       {tab === 'inv' && (apApprOn(org) || (ops.apDrafts || []).some(x => x.status === 'pending')) && <ApDrafts org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}   {/* v56.173 (SP-02) */}
       {shell && tab === 'inv' && <SupInvApp org={org} ops={ops} me={me} pulse={pulse} rows={allInvs} remOf={remOf} paidOf={paidOf} pmLabel={(k) => PM_AR[k] || k} canPay={canPay}
@@ -1252,7 +1284,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         onImport={() => setXi(true)} onPrintOpen={printInvs}
         onPay={(i) => { const rem = remOf(i); setPay(i); setAmt(rem); if (i.cur) setFxPay({ fc: String(fxRemFc(i)), rate: lastRate(i.cur) || String(i.fxRate || '') }); }}
         onPdn={(i) => setPdn({ inv: i, dir: 'red', date: today(), no: '', reason: '', net: '', taxable: taxOf(i), acc: i.accCode || '5198' })}
-        onEdit={editInv} onCopy={copyInv} goTab={goTab} canReset={(i) => apDraftOn(org) && !!invEditable(i) && !!invToForm(i)} onReset={resetInv}
+        onEdit={editInv} onCopy={copyInv} goTab={goTab} canReset={canResetInv} onReset={resetInv}
         canVoidPay={(i) => payVoidOn(org) && jeOwner(me) && i.source === 'stored'} onVoidPay={voidPay}
         kpis={{ outstanding, openN: allInvs.filter(i => remOf(i) > 0).length, overdue: sum(overdue, remOf), overdueN: overdue.length, fixed: sum(fixed, fxTotal), fixedN: fixed.length,
           fixedUnpaid: sum(fixed.filter(f => !f.isPaid), fxTotal), onFixed: () => setTab('fx') }} canPartners={!!(goTab && roleHasTab(me, 'partners'))} canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))}
@@ -1313,7 +1345,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
                         {i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.cur && <button className="btn sm gh" data-pdn style={{ marginInlineStart: 4 }} onClick={() => setPdn({ inv: i, dir: 'red', date: today(), no: '', reason: '', net: '', taxable: taxOf(i), acc: i.accCode || '5198' })}>إشعار مدين</button>}
                         {landedOn(org) && lndPerpFrom0 && i.source === 'stored' && canPay && i.amount > 0 && !i.creditNote && !i.supDebit && !(i.lines || []).some(l => l.stock) && <button className={'btn sm' + (i.landed ? '' : ' gh')} data-landed-btn={i.id} style={{ marginInlineStart: 4 }} title={i.landed ? 'محمّلة على تكلفة المخزون ' + money(i.landed.amt) : 'تحميل فاتورة الشحن أو الجمارك على تكلفة بضاعة مستلمة'} onClick={() => setLnd((ops.invoices || []).find(x => x.id === i.id) || null)}>{i.landed ? '✓ تكاليف إضافية' : 'تكاليف إضافية'}</button>}
                         {invEditable(i) && <button className="btn sm gh" data-editinv style={{ marginInlineStart: 4 }} title="تعديل الفاتورة (غير مسددة وفترتها مفتوحة)" onClick={() => editInv(i)}>✎ تعديل</button>}
-                        {apDraftOn(org) && invEditable(i) && invToForm(i) && <button className="btn sm gh" data-sdreset style={{ marginInlineStart: 4 }} title="إعادة الفاتورة إلى مسودة (يُلغى قيدها وحركاتها حتى تُرحَّل)" onClick={() => resetInv(i)}>↺ مسودة</button>}
+                        {canResetInv(i) && <button className="btn sm gh" data-sdreset style={{ marginInlineStart: 4 }} title="إعادة الفاتورة إلى مسودة (يُلغى قيدها وحركاتها حتى تُرحَّل)" onClick={() => resetInv(i)}>↺ مسودة</button>}
                         {i.source === 'stored' && fiCanVoid(me.role) && finImmutOn(org) && invAllocPaid(i) && <button className="btn sm gh" data-fi-realloc style={{ marginInlineStart: 4 }} title="نقل السداد المركزي الموزَّع عليها إلى فاتورة أخرى للمورد نفسه" onClick={() => reallocInv(i)}>إعادة تخصيص</button>}
                         {i.source === 'stored' && canDelInv(i) && <button className="btn sm gh" title="حذف فاتورة مكررة أو مستوردة خطأً" style={{ color: 'var(--rose)', marginInlineStart: 4 }} onClick={() => delInv(i)}><Trash2 size={12} /></button>}</td>
                     </tr>

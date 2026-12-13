@@ -10841,12 +10841,17 @@ test('v56.232 مسودة فاتورة المورد: مطفأ كما كان؛ م�
   r = await p.evaluate(() => { const i = (window.cur.invoices || []).find(x => x.invoiceNo === 'DR-1'); const d = (window.cur.apDrafts || [])[0];
     return { n: (window.cur.invoices || []).length, amt: i && i.amount, vat: i && i.vatAmt, st: d.status, link: d.invoiceId === (i && i.id), open: (window.cur.apDrafts || []).filter(x => x.status === 'draft').length }; });
   assert.deepEqual(r, { n: inv0 + 1, amt: 230, vat: 30, st: 'posted', link: true, open: 0 });
+  // الترحيل من المسودة يطابق الحفظ المباشر بالمدخلات نفسها (عدا المعرّف والرقم والوقت ورقم القيد)
+  await fillSvc('DR-9', 200); await p.locator('[data-svcsave]').click(); await p.waitForTimeout(400);
+  r = await p.evaluate(() => { const strip = (i) => { const { id, invoiceNo, createdAt, pj, pjNo, at, ...x } = i || {}; void id; void invoiceNo; void createdAt; void pj; void pjNo; void at; return JSON.stringify(x, Object.keys(x).sort()); };
+    const a = window.cur.invoices.find(x => x.invoiceNo === 'DR-1'), b = window.cur.invoices.find(x => x.invoiceNo === 'DR-9'); return [strip(a) === strip(b) ? 'same' : strip(a) + ' ||| ' + strip(b), strip(a).length > 20]; });
+  assert.deepEqual(r, ['same', true], 'الترحيل من المسودة = الحفظ المباشر');
   assert.equal(await p.locator('[data-sdlist]').count(), 0);
   // (5) مسودة ثانية ثم حذفها
   await fillSvc('DR-2', 100); await p.locator('.modal [data-sdsave]').click(); await p.waitForTimeout(300);
   await p.locator('[data-sddel]').click(); await p.waitForTimeout(300);
   r = await p.evaluate(() => ({ d: (window.cur.apDrafts || []).filter(x => x.status === 'draft').length, inv: (window.cur.invoices || []).length }));
-  assert.deepEqual(r, { d: 0, inv: inv0 + 1 });
+  assert.deepEqual(r, { d: 0, inv: inv0 + 2 });
   assert.deepEqual(errs, []); await ctx.close();
 });
 
@@ -10857,15 +10862,20 @@ test('v56.232 إعادة فاتورة توريد غير مسددة إلى مسو
     window.setOrg(g => ({ ...g, taxCfg: { enabled: false } }));
     window.setOps(o => ({ ...o, cashVouchers: [], apDrafts: [], invoices: [
       { id: 'vpaid', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'VP-1', amount: 100, date: d, dueDate: d, paidAmount: 100, lines: L },
-      { id: 'open1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'OP-1', amount: 100, date: d, dueDate: d, paidAmount: 0, lines: L }],
+      { id: 'open1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'OP-1', amount: 100, date: d, dueDate: d, paidAmount: 0, lines: L },
+      { id: 'po1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'PO-INV', amount: 100, date: d, dueDate: d, paidAmount: 0, lines: L, poId: 'pox', grnRefs: ['g1'] },
+      { id: 'cn1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'AP-1', amount: 100, date: d, dueDate: d, paidAmount: 0, lines: L },
+      { id: 'cn2', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'CN-1', amount: -10, creditNote: true, appliesTo: 'cn1', date: d, dueDate: d, paidAmount: 0 }],
       stockMoves: [...(o.stockMoves || []), { id: 'sm1', invoiceId: 'open1', itemId: 'i1', qty: 2, cost: 50, date: d, type: 'purchase' }] })); });
   await p.waitForTimeout(400);
   const rowO = () => p.locator('tr', { hasText: 'OP-1' }).first();
   assert.equal(await rowO().locator('[data-sdreset]').count(), 0, 'مطفأ: لا زر');
   await p.evaluate(() => window.setOrg(g => ({ ...g, apDraftV: { on: true } }))); await p.waitForTimeout(300);
   assert.equal(await p.locator('tr', { hasText: 'VP-1' }).first().locator('[data-sdreset]').count(), 0, 'المسددة لا تُعاد');
+  assert.equal(await p.locator('tr', { hasText: 'PO-INV' }).first().locator('[data-sdreset]').count(), 0, 'المرتبطة بأمر شراء لا تُعاد (المراجعة)');
+  assert.equal(await p.locator('tr', { hasText: 'AP-1' }).first().locator('[data-sdreset]').count(), 0, 'عليها إشعار مطبّق لا تُعاد');
   await rowO().locator('[data-sdreset]').click(); await p.waitForTimeout(400);
-  let r = await p.evaluate(() => ({ inv: window.cur.invoices.map(i => i.id).sort(), sm: (window.cur.stockMoves || []).filter(m => m.invoiceId === 'open1').length,
+  let r = await p.evaluate(() => ({ inv: window.cur.invoices.map(i => i.id).filter(x => !['po1', 'cn1', 'cn2'].includes(x)).sort(), sm: (window.cur.stockMoves || []).filter(m => m.invoiceId === 'open1').length,
     d: window.cur.apDrafts.filter(x => x.status === 'draft').map(x => [x.kind, x.invoiceNo, x.amount, x.resetFrom]) }));
   assert.deepEqual(r, { inv: ['vpaid'], sm: 0, d: [['inv', 'OP-1', 100, 'open1']] });
   await p.locator('[data-sdopen]').click(); await p.waitForTimeout(300);
