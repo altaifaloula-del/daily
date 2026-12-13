@@ -4,7 +4,6 @@
 import React, { useState } from 'react';
 import { Check, Users } from 'lucide-react';
 import { Field, Modal, MoneyField, NationalAddressFields, buildPartners, nextPartnerCode, uid, today, naErr, naHas, contactFields, ibanNorm, requestIban, whtOn, rcmOn, whtTypes, ROLES, PT_TYPE } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';
 
 const whtPatch = (c) => (c.nonResident ? { nonResident: true, ...(String(c.country || '').trim() ? { country: String(c.country).trim().slice(0, 60) } : {}), ...(c.whtType ? { whtType: c.whtType } : {}) } : {});
 
@@ -68,7 +67,7 @@ export function PartnerCardModal({ org, ops, me, commit, commitOrg, say, type, o
             <Field label="البريد الإلكتروني"><input className="inp" style={{ direction: 'ltr', textAlign: 'right' }} type="email" value={addP.email || ''} onChange={e => setAddP({ ...addP, email: e.target.value })} /></Field>
           </div>
           <Field label="ملاحظات"><input className="inp" value={addP.notes || ''} onChange={e => setAddP({ ...addP, notes: e.target.value })} /></Field>
-          <InfoNote t="إضافة الشركاء" className="note">يُسجَّل في سجل الموظفين نفسه (الحضور والرواتب والسلف). الراتب والهوية والعقد تُكمَّل من «شؤون الموظفين ← البيانات الرئيسية».</InfoNote>
+          <div className="note">يُسجَّل في سجل الموظفين نفسه (الحضور والرواتب والسلف). الراتب والهوية والعقد تُكمَّل من «شؤون الموظفين ← البيانات الرئيسية».</div>
         </>) : (<>
         <div className="grid g2">
           <Field label="التصنيف"><input className="inp" value={addP.cat || ''} onChange={e => setAddP({ ...addP, cat: e.target.value })} placeholder="مثال: عميل جملة" /></Field>
