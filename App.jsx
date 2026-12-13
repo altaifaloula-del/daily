@@ -3073,16 +3073,23 @@ function gosiRatesFor(e, gcfg, ym) {
   const base0 = e.gosiWage != null ? Number(e.gosiWage) || 0 : Math.round(((e.baseSalary || 0) + (e.housingAllowance || 0)) * 100) / 100;
   const cap = Number(gcfg.ceiling != null ? gcfg.ceiling : GOSI_DEF.ceiling) || GOSI_DEF.ceiling;
   const pick = (k) => Number(gcfg[k] != null ? gcfg[k] : GOSI_DEF[k]) || 0;
-  if (e.nationality === 'nonSaudi') return { emp: pick('nonSaudiEmp'), er: pick('nonSaudiEr'), base: Math.min(base0, cap), cat: 'غير سعودي' };
+  // v56.228 (مطابقة النص الرسمي، مفتاح gcfg.legalBase مطفأ افتراضيًا): الحد الأدنى للأجر الخاضع — 1500 للمعاشات (السعودي) و400 للأخطار (غير السعودي)
+  //   حسب الأسئلة الشائعة الرسمية للتأمينات، والحد الأعلى للجنسية غير المحددة (السقف عام لكل المشتركين — م8/2 من النظام الجديد).
+  const legal = gcfg.legalBase === true;
+  const fl = (k, d) => { const v = Number(gcfg[k]); return v > 0 ? v : d; };
+  const fit = (fl0) => { const b = Math.min(base0, cap); return legal && base0 > 0 ? Math.max(b, Math.min(fl0, cap)) : b; };
+  if (e.nationality === 'nonSaudi') return { emp: pick('nonSaudiEmp'), er: pick('nonSaudiEr'), base: fit(fl('floorNonSaudi', 400)), cat: 'غير سعودي' };
   if (e.nationality === 'saudi') {
     // v56.185: نظام التأمينات المسجّل على بطاقة الموظف (قديم/جديد من منصة التأمينات) يتقدّم؛ دونه يبقى الحكم بتاريخ التعيين كما كان (gosiSysAssumed للتنبيه)
     const isNew = e.gosiSystem === 'new' ? true : e.gosiSystem === 'old' ? false : (e.hireDate || '') >= (gcfg.newFrom || GOSI_DEF.newFrom);
-    if (isNew && gosiNewAuto(gcfg)) { const s = gosiNewSched(ym); return { emp: s.emp, er: s.er, base: Math.min(base0, cap), cat: 'سعودي (جديد)' }; }
+    const bs = fit(fl('floorSaudi', 1500));
+    if (isNew && gosiNewAuto(gcfg)) { const s = gosiNewSched(ym); return { emp: s.emp, er: s.er, base: bs, cat: 'سعودي (جديد)' }; }
     return isNew
-      ? { emp: pick('saudiNewEmp'), er: pick('saudiNewEr'), base: Math.min(base0, cap), cat: 'سعودي (جديد)' }
-      : { emp: pick('saudiOldEmp'), er: pick('saudiOldEr'), base: Math.min(base0, cap), cat: 'سعودي (قديم)' };
+      ? { emp: pick('saudiNewEmp'), er: pick('saudiNewEr'), base: bs, cat: 'سعودي (جديد)' }
+      : { emp: pick('saudiOldEmp'), er: pick('saudiOldEr'), base: bs, cat: 'سعودي (قديم)' };
   }
-  return { emp: Number(gcfg.empRate != null ? gcfg.empRate : GOSI_DEF.saudiOldEmp) || 0, er: Number(gcfg.erRate != null ? gcfg.erRate : GOSI_DEF.saudiOldEr) || 0, base: base0, cat: 'عام' };
+  // الجنسية غير المحددة: النسب العامة كما هي (توافق رجعي)، ومع المفتاح يُطبَّق السقف فقط — لا حد أدنى لأن الفرع (معاشات أم أخطار) غير معروف
+  return { emp: Number(gcfg.empRate != null ? gcfg.empRate : GOSI_DEF.saudiOldEmp) || 0, er: Number(gcfg.erRate != null ? gcfg.erRate : GOSI_DEF.saudiOldEr) || 0, base: legal ? Math.min(base0, cap) : base0, cat: 'عام' };
 }
 
 /** v56.185: سعودي مشمول بالتأمينات عُيّن من تاريخ النظام الجديد ولم يُحدَّد نظامه في التأمينات — يُفترض «جديد» بتاريخ التعيين وقد يكون له اشتراك سابق (قديم) */
@@ -13017,7 +13024,7 @@ function payrollRowsOf(org, advances, emps, month, lx) {
         const x = Math.min(d, avail); if (x > 0.004) { loans[a.id] = r2(x); avail = r2(avail - x); } }); }
     const loan = r2(sum(Object.values(loans)));
     const draws = r2(draws0 + loan);
-    return { e: e0, ads, draws, loan, loans, loanShort: r2(Math.max(0, loanDue - loan)), bonus, ot, otHours, cuts, allow, gross, gEmp, gEr, net: r2(gross - draws - cuts - gEmp), flags: ads.filter(a => a.isUnjustified).length, factor: pf.f, days: pf.days };
+    return { e: e0, ads, draws, loan, loans, loanShort: r2(Math.max(0, loanDue - loan)), bonus, ot, otHours, cuts, allow, gross, gEmp, gEr, gBase: (gosiOn && e0.gosiSubject && pf.f > 0) ? gr.base : 0, net: r2(gross - draws - cuts - gEmp), flags: ads.filter(a => a.isUnjustified).length, factor: pf.f, days: pf.days };
   });
 }
 

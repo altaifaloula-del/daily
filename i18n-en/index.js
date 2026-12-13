@@ -91,8 +91,10 @@ import * as P75 from './b71-acct-pick.js';   // v56.225 (حُجز v56.223) ال�
 parts.push(P75);
 import * as P76 from './b72-je-line-partner.js';   // v56.227 الشريك على سطر القيد اليدوي
 parts.push(P76);
-import * as P77 from './b73-ui3-fixes.js';   // v56.229 إصلاحات مراجعة تصاميم مُتوازن
+import * as P77 from './b73-gosi-legal.js';   // v56.228 حدا الأجر الخاضع للتأمينات
 parts.push(P77);
+import * as P78 from './b74-ui3-fixes.js';   // v56.229 إصلاحات مراجعة تصاميم مُتوازن
+parts.push(P78);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

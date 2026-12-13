@@ -65,7 +65,7 @@ test('أسباب الانتهاء: الإنهاء من صاحب العمل وا�
   const m = calc('2022-03-15', '2025-03-14', 'mutual', W2); assert.equal(m.statutory, 8250); assert.ok(m.flags.some(f => /اتفاق الإنهاء/.test(f)), 'اتفاق الطرفين موسوم للتأكيد النظامي');
   const a80 = calc('2022-03-15', '2025-03-14', 'art80', W2); assert.equal(a80.full, 8250); assert.equal(a80.statutory, 0); assert.equal(a80.fracTxt, 'لا شيء');
   assert.equal(calc('2025-01-01', '2025-12-31', 'art81').statutory, 2500, 'م81 كاملة ولو قبل سنتين');
-  assert.equal(calc('2025-01-01', '2025-12-31', 'probation').statutory, 0, 'م53 فترة التجربة');
+  assert.equal(calc('2025-01-01', '2025-12-31', 'probation').statutory, 0, 'م54 فترة التجربة');
   assert.equal(K.eosbReason('غير معروف').key, 'termination', 'سبب غير معروف ⇒ الإنهاء (كالسلوك القديم)');
 });
 
