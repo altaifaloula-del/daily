@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
 import { stmtRuleCheck, uid, stmtBatchCfg, stmtBatchReport, makeXlsx } from '../../App.jsx';
+import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 const DIR = { any: 'أي اتجاه', in: 'إيداع (وارد)', out: 'سحب (صادر)' };
 export function StmtRules({ org, accs, commitOrg, say, isOwner, journal }) {
@@ -42,7 +43,7 @@ export function StmtRules({ org, accs, commitOrg, say, isOwner, journal }) {
       <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
         <input className="inp" style={{ flex: 1, minWidth: 160 }} placeholder="نص في بيان الكشف (مثل: عمولة)" aria-label="نص القاعدة" value={f.text} onChange={e => setF({ ...f, text: e.target.value })} />
         <select className="sel" aria-label="الاتجاه" value={f.dir} onChange={e => setF({ ...f, dir: e.target.value })}>{Object.entries(DIR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        <select className="sel" style={{ minWidth: 170 }} aria-label="الحساب المقابل" value={f.acc} onChange={e => setF({ ...f, acc: e.target.value })}><option value="">— الحساب المقابل —</option>{accs.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+        <AcctPick org={org} accounts={accs} value={f.acc} onChange={_acc => setF({ ...f, acc: _acc })} ariaLabel="الحساب المقابل" emptyLabel="— الحساب المقابل —"><select className="sel" style={{ minWidth: 170 }} aria-label="الحساب المقابل" value={f.acc} onChange={e => setF({ ...f, acc: e.target.value })}><option value="">— الحساب المقابل —</option>{accs.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick>
         <input className="inp" style={{ width: 150 }} maxLength={40} placeholder="نوع الحركة (اختياري)" aria-label="نوع الحركة" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })} data-stmtrule-kind />
         <button className="btn sm pri" data-stmtrule-add onClick={add}><Plus size={13} />إضافة</button></div></>}
   </div>);

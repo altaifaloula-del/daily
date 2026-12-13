@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Check, X, History, Plus, Trash2 } from 'lucide-react';
 import { ppfCheck, ppfApprove, ppfPlug, PPF_ACC, canApproveJe, Field, money, uid, nowISO, today } from '../../App.jsx';
+import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 export function PriorFixCard({ org, ops, A, me, commit, say, canPost }) {
   const docs = (ops.priorFixes || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -37,7 +38,7 @@ export function PriorFixCard({ org, ops, A, me, commit, say, canPost }) {
       <Field label="طبيعة الخطأ وأثره (يُفصح عنه)"><input className="inp" aria-label="طبيعة الخطأ" value={f.reason} onChange={e => setF(v => ({ ...v, reason: e.target.value }))} /></Field>
       <label className="row" style={{ gap: 6, minHeight: 44 }}><input type="checkbox" aria-label="خطأ جوهري" checked={f.material} onChange={e => setF(v => ({ ...v, material: e.target.checked }))} />أؤكد أن الخطأ جوهري (يغيّر قرارات مستخدمي القوائم)</label>
       {f.lines.map((l, i) => <div key={i} className="row" style={{ gap: 6, alignItems: 'center', marginTop: 6 }}>
-        <select className="sel" aria-label={'حساب السطر ' + (i + 1)} value={l.code} onChange={e => setL(i, 'code', e.target.value)} style={{ flex: 2 }}><option value="">— الحساب —</option>{accs.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+        <AcctPick org={org} accounts={accs} value={l.code} onChange={_acc => setL(i, 'code', _acc)} ariaLabel={'حساب السطر ' + (i + 1)} emptyLabel="— الحساب —"><select className="sel" aria-label={'حساب السطر ' + (i + 1)} value={l.code} onChange={e => setL(i, 'code', e.target.value)} style={{ flex: 2 }}><option value="">— الحساب —</option>{accs.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick>
         <select className="sel" aria-label={'جانب السطر ' + (i + 1)} value={l.side} onChange={e => setL(i, 'side', e.target.value)} style={{ flex: 1 }}><option value="dr">مدين</option><option value="cr">دائن</option></select>
         <input className="inp n" inputMode="decimal" aria-label={'مبلغ السطر ' + (i + 1)} value={l.amt} onChange={e => setL(i, 'amt', e.target.value.replace(/[^\d.]/g, ''))} style={{ flex: 1 }} />
         {f.lines.length > 1 && <button className="btn sm gh" aria-label="حذف السطر" onClick={() => setF(v => ({ ...v, lines: v.lines.filter((_, j) => j !== i) }))}><Trash2 size={12} /></button>}</div>)}

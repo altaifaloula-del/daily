@@ -5,7 +5,8 @@ import React, { useState } from 'react';
 import { Info } from 'lucide-react';
 import { infoTipsOn, infoTipsSet } from '../../infotips.js';
 import { keepTabOn, keepTabSet } from '../../tab-keep.js';   // v56.122
-import { motionOn, motionSet, MOTION_AR, MOTION_HELP } from '../../ui-motion.js';   // v56.132
+import { motionOn, motionSet, MOTION_AR, MOTION_HELP } from '../../ui-motion.js';
+import { acctPickOn, acctPickSet, ACCT_PICK_AR, ACCT_PICK_HELP } from '../../acct-pick.js';   // v56.223   // v56.132
 import { InfoTip } from '../ui/InfoTip.jsx';
 import { brandV2On, uiV3On, UI3_KEY } from '../../brand-v2.js';   // v56.212 + v56.213
 
@@ -124,5 +125,23 @@ export function UiV3Switch({ isAdm = true, say }) {
     <div className="aps-tx"><b id="ui3-t">{UI3_AR}</b><small>{UI3_HELP}</small>
       <span className="aps-def">الافتراضي: مُشغَّل · الإطفاء على هذا الجهاز فقط</span></div>
     <label className="aps-sw" title={UI3_AR}><input type="checkbox" role="switch" aria-labelledby="ui3-t" checked={on} disabled={!isAdm} onChange={flip} data-ui3-toggle /></label>
+  </div></div>);
+}
+
+/* ——— v56.223: «البحث في الحسابات برقمها أو اسمها» — مفتاح للمنشأة org.uiCfg.acctPick، مطفأ افتراضيًا. مطفأ ⇒ القوائم المنسدلة القديمة حرفيًا. */
+export function AcctPickSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = acctPickOn(org); const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    if (!isAdm || busy) return; setBusy(true);
+    try {
+      const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.acctPick', title: ACCT_PICK_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+      const ok = await commitOrg(o => acctPickSet(o, !on), audit ? audit(log) : log);
+      if (ok && say) say(on ? 'أُطفئ البحث في الحسابات — القوائم كما كانت' : 'فُعّل البحث في الحسابات ✓');
+    } finally { setBusy(false); }
+  };
+  return (<div className="aps-it" data-acctpick-item><div className="aps-row" data-acctpick-row>
+    <div className="aps-tx"><b id="acctpick-t">{ACCT_PICK_AR}</b><small>{ACCT_PICK_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · مفتاح واحد لكل قوائم اختيار الحساب</span></div>
+    <label className="aps-sw" title={ACCT_PICK_AR}><input type="checkbox" role="switch" aria-labelledby="acctpick-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-acctpick-toggle /></label>
   </div></div>);
 }
