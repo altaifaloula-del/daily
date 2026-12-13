@@ -1,4 +1,4 @@
-/* دفعة الترجمة b70 (P74) — v56.223 «البحث في الحسابات برقمها أو اسمها» (org.uiCfg.acctPick، مطفأ افتراضيًا). لا مفتاح موجود سابقًا يُستبدل. */
+/* دفعة الترجمة b71 (P75) — v56.223 «البحث في الحسابات برقمها أو اسمها» (org.uiCfg.acctPick، مطفأ افتراضيًا). لا مفتاح موجود سابقًا يُستبدل. */
 const EN_ = {
 "البحث في الحسابات برقمها أو اسمها": "Search accounts by number or name",
 "قوائم اختيار الحساب تصبح خانة بحث: اكتب أي جزء من رقم الحساب أو اسمه (مثل «12» أو «بنك» أو «مصروف كهر») فتظهر الحسابات المطابقة. لا يغيّر أي حساب أو قيد.": "Account pickers become a search box: type any part of the account number or name (e.g. “12”, “bank” or “electric”) and the matching accounts appear. No account or entry is changed.",

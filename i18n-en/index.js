@@ -85,8 +85,10 @@ import * as P72 from './b68-payroll-loans.js';   // v56.185/v56.186 نظام ا�
 parts.push(P72);
 import * as P73 from './b69-ui3.js';   // v56.213 واجهة مُتوازن الجديدة
 parts.push(P73);
-import * as P74 from './b70-acct-pick.js';   // v56.223 البحث في الحسابات برقمها أو اسمها
+import * as P74 from './b70-app-comm-vat.js';   // v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات
 parts.push(P74);
+import * as P75 from './b71-acct-pick.js';   // v56.223 البحث في الحسابات برقمها أو اسمها
+parts.push(P75);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

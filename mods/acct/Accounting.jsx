@@ -27,7 +27,8 @@ import { ReserveCard } from './ReserveCard.jsx';   // v56.169 (CL-04)
 import { NotesPack } from './NotesPack.jsx';   // v56.171 (CL-02)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
-import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
+import { csvCell } from '../../App.jsx';
+import { appCommVatOn, appVatRate, acvSuggest, acvCheck, acvDupInv, acvMonth } from '../../App.jsx';   // v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
@@ -1730,14 +1731,28 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (!stlF.appId) return say('اختر تطبيق التوصيل', 'no');
     const dep = Math.round((Number(stlF.deposit) || 0) * 100) / 100;
     const ded = Math.round((Number(stlF.deductions) || 0) * 100) / 100;
-    if (dep + ded <= 0) return say('أدخل مبلغ الإيداع', 'no');
-    const appNm = ((org.deliveryApps || []).find(a => a.id === stlF.appId) || {}).n || 'تطبيق';
-    const rec = { id: uid('astl'), appId: stlF.appId, date: stlF.date || today(), deposit: dep, deductions: ded, note: stlF.note || '', by: me?.name || '', createdAt: nowISO() };
+    const invOnly = !!stlF.invOnly;   // v56.222 (قرار المالك): فاتورة عمولة شهرية مستقلة عن الإيداع
+    if (invOnly && !appCommVatOn(org, stlF.date)) return say('ضريبة مدخلات العمولة غير مفعّلة لهذا التاريخ', 'no');
+    if (!invOnly && dep + ded <= 0) return say('أدخل مبلغ الإيداع', 'no');
+    const stApp = (org.deliveryApps || []).find(a => a.id === stlF.appId) || {};
+    const appNm = stApp.n || 'تطبيق';
+    // v56.222 (RC-07): ضريبة فاتورة التطبيق — فقط حين الميزة مفعّلة لتاريخ التسوية وأُدخل مبلغ
+    let cvx = {};
+    if (appCommVatOn(org, stlF.date)) {
+      const vat = Math.round((Number(stlF.vat) || 0) * 100) / 100, commNet = Math.round((Number(stlF.commNet) || 0) * 100) / 100, invNo = String(stlF.invNo || '').trim();
+      const invDate = String(stlF.invDate || '').slice(0, 10);
+      const err = (invOnly && !(vat > 0)) ? 'أدخل ضريبة الفاتورة' : acvCheck({ vat, commNet, invNo, rate: appVatRate(stApp), invDate: vat > 0 ? invDate : undefined, date: stlF.date });
+      if (err) return say(err, 'no');
+      const dup = vat > 0 ? acvDupInv(ops.appSettlements, stlF.appId, invNo) : null;   // مراجعة: منع الخصم المزدوج
+      if (dup) return say('رقم الفاتورة ' + invNo + ' مسجّل في تسوية ' + appNm + ' بتاريخ ' + String(dup.date || '').slice(0, 10) + ' — لا تُخصم الفاتورة مرتين', 'no');
+      if (vat > 0) cvx = { vat, commNet, invNo, invDate, appName: appNm, appVatNo: String(stApp.vatNo || ''), ...(invOnly ? { invOnly: true } : {}) };   // لقطة الاسم والرقم الضريبي وقت التسجيل
+    }
+    const rec = { id: uid('astl'), appId: stlF.appId, date: stlF.date || today(), deposit: invOnly ? 0 : dep, deductions: invOnly ? 0 : ded, ...cvx, note: stlF.note || '', by: me?.name || '', createdAt: nowISO() };
     if (await commit(d => ({ ...d, appSettlements: [rec, ...(d.appSettlements || [])] }), {
       actionType: 'create', targetType: 'app_settlement', targetId: rec.id,
-      need: 'post', title: 'سجّل تسوية كشف تطبيق', details: appNm + ' · إيداع ' + money(dep) + (ded ? ' · خصم ' + money(ded) : '')
+      need: 'post', title: 'سجّل تسوية كشف تطبيق', details: appNm + ' · إيداع ' + money(dep) + (ded ? ' · خصم ' + money(ded) : '') + (cvx.vat ? ' · ضريبة مدخلات ' + money(cvx.vat) + ' (فاتورة ' + cvx.invNo + ')' : '')
     }) === false) return;
-    setStlF(null); say('سُجّلت التسوية — أُقفلت ذمة ' + appNm + ' بمقدار ' + money(dep + ded));
+    setStlF(null); say(invOnly ? 'سُجّلت فاتورة العمولة — نُقلت ضريبتها ' + money(cvx.vat) + ' من الخصومات إلى ضريبة المدخلات' : 'سُجّلت التسوية — أُقفلت ذمة ' + appNm + ' بمقدار ' + money(dep + ded));
   };
 
   // ===== v11.2: تصدير للمحاسب — CSV بترميز UTF-8 (يفتح في Excel بالعربية)، يحترم الفترة والفرع =====
@@ -3180,6 +3195,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const stls = (ops.appSettlements || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
         const recvOf = (appId) => { const a = A.accounts.find(x => x.appId === appId); return a ? a.balance : 0; };
         const appNm = (id) => (apps.find(a => a.id === id) || {}).n || '—';
+        const stlVatCol = stls.some(s => (Number(s.vat) || 0) > 0);   // v56.222 RC-07: العمود يظهر فقط إن وُجدت تسوية بضريبة
         return (
           <div className="grid" style={{ gap: 12 }}>
             <div className="card">
@@ -3188,6 +3204,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 طابِق ما أودعه كل تطبيق فعليًا في بنكك مع ذمّته في دفاترك. الفرق (رسوم إضافية، طلبات ملغاة، غرامات)
                 يُسجَّل خصمًا موثّقًا. <b>القيد: مدين البنك (المُودَع) + مدين الخصومات (الفرق) = إقفال ذمة التطبيق.</b>
               </div>
+              {/^\d{4}-\d{2}-\d{2}$/.test(String((org.appCommVat || {}).from || '')) && <div className="note" data-acv-on style={{ margin: '0 0 12px' }}>
+                {'من ' + '\u2066' + org.appCommVat.from + '\u2069' + ': ضريبة المدخلات على العمولة تُسجَّل من فاتورة التطبيق عند التسوية، فتُفصل من الخصومات إلى حساب 1501 وتدخل سجل المشتريات في الإقرار.'}
+              </div>}
               {apps.length === 0 ? <div className="empty">لا تطبيقات توصيل — أضِفها من «الفروع والمستخدمون ← تطبيقات التوصيل».</div> : (
                 <div className="grid g3">
                   {apps.map(a => { const recv = recvOf(a.id); return (
@@ -3198,19 +3217,21 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
               )}
               {canPost && apps.length > 0 && <div className="row" style={{ marginTop: 12 }}>
                 <button className="btn pri" onClick={() => setStlF({ id: '', appId: apps[0]?.id || '', date: today(), deposit: '', deductions: '', note: '' })}><Plus size={14} />تسجيل تسوية إيداع</button>
+                {appCommVatOn(org, today()) && <button className="btn" data-acv-invonly onClick={() => setStlF({ id: '', appId: apps[0]?.id || '', date: today(), deposit: '', deductions: '', note: '', invOnly: true })}><Plus size={14} />تسجيل فاتورة عمولة شهرية</button>}
               </div>}
             </div>
             {stls.length > 0 && (
               <div className="card">
                 <div className="card-t" style={{ marginBottom: 8 }}><Eye size={15} color="var(--brass)" />سجل التسويات</div>
                 <div className="tw"><table className="tb">
-                  <thead><tr><th>التاريخ</th><th>التطبيق</th><th>المُودَع (بنك)</th><th>الخصومات</th><th>المُقفَل من الذمة</th><th>ملاحظة</th></tr></thead>
+                  <thead><tr><th>التاريخ</th><th>التطبيق</th><th>المُودَع (بنك)</th><th>الخصومات</th>{stlVatCol && <th>منها ضريبة مدخلات</th>}<th>المُقفَل من الذمة</th><th>ملاحظة</th></tr></thead>
                   <tbody>{stls.map(s => (
                     <tr key={s.id}>
                       <td className="num" style={{ fontSize: 11 }}>{(s.date || '').slice(0, 10)}</td>
                       <td style={{ fontWeight: 600 }}>{appNm(s.appId)}</td>
-                      <td className="num">{money(s.deposit)}</td>
+                      <td className="num">{s.invOnly ? <span style={{ fontSize: 11, color: 'var(--dim)' }}>فاتورة شهرية</span> : money(s.deposit)}</td>
                       <td className="num" style={{ color: (Number(s.deductions) || 0) > 0 ? 'var(--rose)' : 'var(--dim)' }}>{s.deductions ? money(s.deductions) : '—'}</td>
+                      {stlVatCol && <td className="num">{(Number(s.vat) || 0) > 0 ? <>{money(s.vat)}<div style={{ fontSize: 10, color: 'var(--dim)' }}>{s.invNo}</div></> : '—'}</td>}
                       <td className="num" style={{ fontWeight: 700 }}>{money((Number(s.deposit) || 0) + (Number(s.deductions) || 0))}</td>
                       <td style={{ fontSize: 11, color: 'var(--dim)' }}>{s.note || '—'}</td>
                     </tr>
@@ -4499,28 +4520,59 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const recv = recvA ? recvA.balance : 0;
         const cleared = (Number(stlF.deposit) || 0) + (Number(stlF.deductions) || 0);
         const set = (k, v) => setStlF(f => ({ ...f, [k]: v }));
+        // v56.222 (RC-07): حقول فاتورة التطبيق — تظهر فقط حين الميزة مفعّلة لتاريخ الإيداع
+        const cvOn = appCommVatOn(org, stlF.date), cvApp = (org.deliveryApps || []).find(a => a.id === stlF.appId), cvRate = appVatRate(cvApp);
+        const cvSug = acvSuggest(stlF.commNet, cvRate), cvVat = Math.round((Number(stlF.vat) || 0) * 100) / 100;
+        const cvDed = Math.round((Number(stlF.deductions) || 0) * 100) / 100, cvRest = Math.round((cvDed - cvVat) * 100) / 100;
+        const cvM = cvOn ? acvMonth(ops.appSettlements, stlF.appId, stlF.date) : null;   // مراجعة الجولة 2: تحذيرات غير مانعة
+        const setComm = (v) => setStlF(f => ({ ...f, commNet: v, ...(f.vatTouched ? {} : { vat: v === '' ? '' : String(acvSuggest(v, cvRate)) }) }));
         return (
-          <Modal title="تسوية كشف تطبيق توصيل" sub="طابِق إيداع التطبيق مع ذمّته — والفرق خصمٌ موثّق" icon={Truck} onClose={() => setStlF(null)}
+          <Modal title={stlF.invOnly ? 'فاتورة عمولة تطبيق (شهرية)' : 'تسوية كشف تطبيق توصيل'} sub={stlF.invOnly ? 'لتطبيق يصدر فاتورته الضريبية شهريًا وتُسوّى كشوفه دون ضريبة' : 'طابِق إيداع التطبيق مع ذمّته — والفرق خصمٌ موثّق'} icon={Truck} onClose={() => setStlF(null)}
             foot={<><button className="btn gh" onClick={() => setStlF(null)}>إلغاء</button>
-              <button className="btn pri" onClick={saveStl}><Check size={14} />تسجيل التسوية</button></>}>
+              <button className="btn pri" onClick={saveStl}><Check size={14} />{stlF.invOnly ? 'تسجيل الفاتورة' : 'تسجيل التسوية'}</button></>}>
             <div className="grid g2">
               <Field label="التطبيق">
-                <select className="sel" value={stlF.appId} onChange={e => set('appId', e.target.value)}>
+                <select className="sel" value={stlF.appId} onChange={e => { const v = e.target.value; setStlF(f => ({ ...f, appId: v, vat: '', commNet: '', invNo: '', invDate: '', vatTouched: false })); }}>
                   {(org.deliveryApps || []).map(a => <option key={a.id} value={a.id}>{a.n}</option>)}
                 </select>
               </Field>
-              <Field label="تاريخ الإيداع"><input type="date" className="inp" value={stlF.date} onChange={e => set('date', e.target.value)} /></Field>
+              <Field label={stlF.invOnly ? 'تاريخ التسجيل (الخصم في الإقرار)' : 'تاريخ الإيداع'}><input type="date" className="inp" value={stlF.date} onChange={e => set('date', e.target.value)} /></Field>
             </div>
+            {stlF.invOnly ? <div className="note" data-acv-invonly-note style={{ margin: '4px 0 10px' }}>سجّل هنا فاتورة التطبيق الضريبية الشهرية حين تكون كشوفه سُوّيت دون ضريبة (فدخلت ضريبة العمولة في الخصومات 5302). القيد: مدين ضريبة المدخلات 1501، دائن الخصومات 5302. لا أثر على البنك ولا على ذمة التطبيق.</div> : <>
             <div className="note" style={{ margin: '4px 0 10px' }}>ذمة <b>{appNm}</b> الحالية في دفاترك: <b className="num">{money(recv)}</b> — هذا ما يُفترض أن يُسوّى.</div>
             <div className="grid g2">
               <Num label="المبلغ المُودَع في البنك" value={stlF.deposit} onChange={v => set('deposit', v)} />
               <Num label="الخصومات/الرسوم الموثّقة (الفرق)" value={stlF.deductions} onChange={v => set('deductions', v)} hint="رسوم إضافية، طلبات ملغاة، غرامات" />
-            </div>
+            </div></>}
+            {cvOn && (
+              <div data-acv-box style={{ border: '1px solid var(--line)', borderRadius: 12, padding: '10px 12px', margin: '4px 0 10px' }}>
+                <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>ضريبة المدخلات على العمولة (من فاتورة التطبيق)</div>
+                {cvRate > 0 ? <>
+                  <div className="grid g2">
+                    <Field label="رقم فاتورة التطبيق"><input className="inp" data-acv-inv value={stlF.invNo || ''} onChange={e => set('invNo', e.target.value)} /></Field>
+                    <Field label="تاريخ الفاتورة"><input type="date" className="inp" data-acv-invdate value={stlF.invDate || ''} onChange={e => set('invDate', e.target.value)} /></Field>
+                  </div>
+                  <div className="grid g2">
+                    <Num label="العمولة قبل الضريبة" value={stlF.commNet || ''} onChange={setComm} />
+                    <Num label={'ضريبة الفاتورة (' + cvRate + '%)'} value={stlF.vat || ''} onChange={v => setStlF(f => ({ ...f, vat: v, vatTouched: true }))} />
+                  </div>
+                  {!String((cvApp || {}).vatNo || '').trim() && <div className="note" data-acv-novat style={{ color: 'var(--amber)', fontSize: 12 }}>الرقم الضريبي لهذا التطبيق غير مسجّل في إعداد التطبيقات — خصم المدخلات يتطلب فاتورة ضريبية باسم المنشأة وفيها رقم المورد.</div>}
+                  {cvVat > 0 && Math.abs(cvVat - cvSug) > 0.05 && <div className="note" data-acv-diff style={{ color: 'var(--amber)', fontSize: 12 }}>{'الضريبة المُدخلة تختلف عن ' + cvRate + '% من العمولة (' + money(cvSug) + '). المعتمد ما في الفاتورة؛ تأكد من الرقم.'}</div>}
+                  {!stlF.invOnly && <div style={{ fontSize: 12, color: 'var(--dim)', marginTop: 4 }}>
+                    {'من الخصومات ' + money(cvDed) + ': ضريبة مدخلات (1501) ' + money(cvVat) + '، والباقي خصومات (5302) ' + money(cvRest) + '.'}
+                  </div>}
+                  {cvM && stlF.invOnly && cvM.stlVat > 0 && <div className="note" data-acv-mix style={{ color: 'var(--amber)', fontSize: 12 }}>{'لهذا التطبيق تسويات هذا الشهر سُجّلت فيها ضريبة مدخلات ' + money(cvM.stlVat) + ' — تأكد أن الفاتورة الشهرية لا تكرر الضريبة نفسها.'}</div>}
+                  {cvM && stlF.invOnly && cvVat > 0 && cvVat > cvM.dedLeft + 0.004 && <div className="note" data-acv-left style={{ color: 'var(--amber)', fontSize: 12 }}>{'ضريبة الفاتورة أكبر من خصومات التطبيق هذا الشهر غير المفصولة (' + money(cvM.dedLeft) + ') — القيد ينقل الضريبة من 5302، فإن لم تُخصم من الكشوف (حُصّلت بتحويل منفصل مثلًا) فالقيد غير مناسب.'}</div>}
+                  {cvM && !stlF.invOnly && cvVat > 0 && cvM.invN > 0 && <div className="note" data-acv-mix style={{ color: 'var(--amber)', fontSize: 12 }}>{'لهذا التطبيق فاتورة شهرية مسجّلة هذا الشهر بضريبة ' + money(cvM.invVat) + ' — تأكد ألا تُخصم الضريبة مرتين.'}</div>}
+                  {!stlF.invOnly && cvVat > 0 && cvRest < -0.004 && <div className="note" data-acv-over style={{ color: 'var(--amber)', fontSize: 12 }}>{'الضريبة أكبر من الخصومات بمقدار ' + money(-cvRest) + ' — يُقيَّد الفرق دائنًا في 5302 (تعويض أو مكافأة من التطبيق). تأكد من الإيداع والفاتورة.'}</div>}
+                </> : <div style={{ fontSize: 12, color: 'var(--dim)' }}>هذا التطبيق مضبوط على 0% (لا يصدر فاتورة ضريبية)، فتبقى الخصومات كلها في 5302.</div>}
+              </div>
+            )}
             <Field label="ملاحظة"><input className="inp" value={stlF.note} placeholder="رقم كشف التطبيق أو ملاحظة" onChange={e => set('note', e.target.value)} /></Field>
-            <div className="row" style={{ justifyContent: 'space-between', marginTop: 8, flexWrap: 'wrap', gap: 8 }}>
+            {!stlF.invOnly && <div className="row" style={{ justifyContent: 'space-between', marginTop: 8, flexWrap: 'wrap', gap: 8 }}>
               <span className="badge b-sky">سيُقفل من الذمة: <b className="num">{money(cleared)}</b></span>
               <span className={'badge ' + (Math.abs(recv - cleared) < 0.5 ? 'b-mint' : 'b-amber')}>{Math.abs(recv - cleared) < 0.5 ? 'يطابق الذمة تمامًا ✓' : 'المتبقّي بعد التسوية: ' + money(recv - cleared)}</span>
-            </div>
+            </div>}
           </Modal>
         );
       })()}
