@@ -135,6 +135,8 @@ async function firestore() {
     let db;
     try {
       // v56.239 (H2a، مدقق الأمن): جهاز حمّل بيانات الموظفين المحمية من قبل ⇒ ذاكرة مؤقتة فقط (لا نسخة دائمة في IndexedDB)
+      //   ونسخة دائمة قديمة من جلسة انتهت دون خروج (إغلاق التبويب/تعطّل) تُحذف قبل أي استخدام (مدقق الأمن 3أ)
+      if (hrpMemOnly()) await hrpDropIdb();
       db = sdk.initializeFirestore(app, { localCache: hrpMemOnly() ? sdk.memoryLocalCache() : sdk.persistentLocalCache({}) });
     } catch {
       db = sdk.getFirestore(app);   // مهيأة مسبقاً أو متصفح لا يدعم التخزين الدائم
@@ -576,6 +578,16 @@ const local = {
 const HRP_MEM_LS = 'rms8:hrpMem';   // علامة غير حساسة: هذا الجهاز قرأ بيانات محمية ⇒ ذاكرة Firestore مؤقتة في الجلسات التالية
 function hrpMemOnly() { try { return localStorage.getItem(HRP_MEM_LS) === '1'; } catch { return false; } }
 let hrpTouched = false;
+/** حذف قواعد IndexedDB الخاصة بـ Firestore على هذا الأصل (لا تمس لقطات المنصة rms8) — قبل تهيئة Firestore فلا قفل عليها من هذا التبويب */
+export async function hrpDropIdb() {
+  try {
+    if (typeof indexedDB === 'undefined' || !indexedDB.databases) return;
+    const list = await indexedDB.databases();
+    await Promise.all(list.filter(d => d && d.name && d.name.startsWith('firestore/')).map(d => new Promise(res => {
+      const r = indexedDB.deleteDatabase(d.name); r.onsuccess = r.onerror = () => res(); r.onblocked = () => { console.warn('حذف ذاكرة Firestore مؤجل: تبويب آخر مفتوح'); res(); };
+    })));
+  } catch { }
+}
 /** v56.239: مسح كل أثر لمستندات بيانات الموظفين الحساسة من ذاكرة الجلسة والمتصفح (عند الخروج) */
 export function hrpForget() {
   for (const m of [memDocs, lastVal, loadedStamp]) for (const k of [...m.keys()]) if (noLocalKey(k)) m.delete(k);
@@ -585,7 +597,7 @@ export function hrpForget() {
 async function hrpPurgePersist() {
   if (!hrpTouched || !fs) return;
   const f = fs; fs = null; hrpTouched = false;
-  try { await f.terminate(f.db); await f.clearIndexedDbPersistence(f.db); } catch (e) { console.warn('تعذّر مسح ذاكرة Firestore الدائمة:', e); }
+  try { await f.terminate(f.db); await f.clearIndexedDbPersistence(f.db); } catch (e) { console.warn('تعذّر مسح ذاكرة Firestore الدائمة — تُحذف عند البدء التالي:', e); }
 }
 
 /* v40.0 — رقم إصدار التطبيق في رأس كل مستند يُكتب: القواعد ترفض الكتابة من إصدار أقدم من الحد الأدنى (التحديث الإجباري) */
