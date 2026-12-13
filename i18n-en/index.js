@@ -93,6 +93,8 @@ import * as P76 from './b72-je-line-partner.js';   // v56.227 الشريك عل�
 parts.push(P76);
 import * as P77 from './b73-gosi-legal.js';   // v56.228 حدا الأجر الخاضع للتأمينات
 parts.push(P77);
+import * as P79 from './b75-loy-guard.js';   // v56.231 حماية مرحلية لنقاط الولاء
+parts.push(P79);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

@@ -145,3 +145,23 @@ export function AcctPickSwitch({ org, commitOrg, say, isAdm, audit }) {
     <label className="aps-sw" title={ACCT_PICK_AR}><input type="checkbox" role="switch" aria-labelledby="acctpick-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-acctpick-toggle /></label>
   </div></div>);
 }
+
+/* ——— v56.231: «لا استبدال نقاط ولاء دون اتصال» — org.uiCfg.loyGuard، مطفأ افتراضيًا (قرار المالك بعد التحقق الأمني). */
+export const LOY_GUARD_AR = 'منع استبدال نقاط الولاء دون اتصال';
+export const LOY_GUARD_HELP = 'في نقطة البيع لا يُعرض خيار استبدال النقاط إذا انقطع الاتصال، لأن الرصيد على الجهاز قد يكون قديمًا فيصير رصيد العميل سالبًا. كسب النقاط يبقى ويُرسل عند عودة الاتصال.';
+export function LoyGuardSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = !!(org && org.uiCfg && org.uiCfg.loyGuard === true); const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    if (!isAdm || busy) return; setBusy(true);
+    try {
+      const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.loyGuard', title: LOY_GUARD_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+      const ok = await commitOrg(o => ({ ...(o || {}), uiCfg: { ...((o && o.uiCfg && typeof o.uiCfg === 'object' && !Array.isArray(o.uiCfg)) ? o.uiCfg : {}), loyGuard: !on } }), audit ? audit(log) : log);
+      if (ok && say) say(on ? 'أُطفئ منع الاستبدال دون اتصال — كما كان' : 'فُعّل منع استبدال النقاط دون اتصال ✓');
+    } finally { setBusy(false); }
+  };
+  return (<div className="aps-it" data-loyguard-item><div className="aps-row" data-loyguard-row>
+    <div className="aps-tx"><b id="loyguard-t">{LOY_GUARD_AR}</b><small>{LOY_GUARD_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · لكل أجهزة نقطة البيع</span></div>
+    <label className="aps-sw" title={LOY_GUARD_AR}><input type="checkbox" role="switch" aria-labelledby="loyguard-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-loyguard-toggle /></label>
+  </div></div>);
+}

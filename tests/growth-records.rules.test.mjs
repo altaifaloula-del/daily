@@ -67,6 +67,9 @@ test('GR-4 القراءة: الفرع يرى سجلاته فقط، والمرك�
 });
 
 test('GR-5 حركة الولاء: إضافة فقط — لا تعديل للنقاط ولا حذف، والفرع لفرعه، والتعديلات اليدوية المركزية للمركز', async () => {
+  // v56.231: كسب فاتورة البيع يشترط سجل الفاتورة المحمي لنفس الفرع ونقاطه مطابقة
+  const seedPo = (oid, br, earned) => env.withSecurityRulesDisabled(async (ctx) => setDoc(doc(ctx.firestore(), 'pos_orders', oid), { branchId: br, kind: 'sale', status: 'paid', data: JSON.stringify({ id: oid, loyalty: { phone: '500000001', earned } }), at: Timestamp.now() }));
+  await seedPo('po-1', 'A', 10);
   const x = 'po-1:e'; await assertSucceeds(setDoc(doc(as('cash'), 'loy_tx', x), ly('cash')), 'كسب نقاط بيع الفرع');
   await assertFails(setDoc(doc(as('cash'), 'loy_tx', x), ly('cash', { pts: 1000 })), 'تعديل النقاط');
   await assertFails(deleteDoc(doc(as('owner'), 'loy_tx', x)), 'لا حذف');
@@ -77,4 +80,12 @@ test('GR-5 حركة الولاء: إضافة فقط — لا تعديل للنق
   await assertFails(setDoc(doc(as('acct'), 'loy_tx', id('t')), ly('acct', { pts: '10' })), 'النقاط نص');
   await assertFails(setDoc(doc(as('view'), 'loy_tx', id('t')), ly('view', { br: '' })), 'دور العرض');
   await assertSucceeds(getDoc(doc(as('bm'), 'loy_tx', x))); await assertFails(getDoc(doc(as('bmB'), 'loy_tx', x)), 'قراءة فرع آخر');
+  // v56.231 (قرار المالك بعد التحقق الأمني): رفض الكسب بلا فاتورة أو بنقاط مختلفة أو لفاتورة فرع آخر، والتعديل اليدوي للمدير وحده
+  await assertFails(setDoc(doc(as('cash'), 'loy_tx', 'po-none:e'), ly('cash')), 'كسب بلا سجل فاتورة');
+  await seedPo('po-2', 'A', 10); await assertFails(setDoc(doc(as('cash'), 'loy_tx', 'po-2:e'), ly('cash', { pts: 999 })), 'نقاط لا تطابق الفاتورة');
+  await seedPo('po-3', 'B', 10); await assertFails(setDoc(doc(as('bmB'), 'loy_tx', 'po-3:e'), ly('bmB', { br: 'A' })), 'فاتورة فرع آخر');
+  await seedPo('po-4', 'A', 12.5); await assertSucceeds(setDoc(doc(as('cash'), 'loy_tx', 'po-4:e'), ly('cash', { pts: 12.5 })), 'نقاط بكسر مطابقة');
+  await assertFails(setDoc(doc(as('cash'), 'loy_tx', 'la_' + id('m')), ly('cash', { pts: 500 })), 'تعديل يدوي من كاشير');
+  await assertFails(setDoc(doc(as('acct'), 'loy_tx', 'la_' + id('m')), ly('acct', { br: '', pts: 500 })), 'تعديل يدوي من غير المدير');
+  await assertSucceeds(setDoc(doc(as('owner'), 'loy_tx', 'la_' + id('m')), ly('owner', { br: '', pts: 500 })), 'تعديل يدوي من المدير');
 });

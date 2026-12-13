@@ -593,10 +593,20 @@ service cloud.firestore {
         && d.by == userEmail() && d.at == request.time && cvOk(d)
         && id.matches('^[A-Za-z0-9_:.-]{1,160}$');
     }
+    // v56.231 (قرار المالك بعد التحقق الأمني): التعديل اليدوي للنقاط (la_) للمدير وحده، ونقاط كسب فاتورة البيع (<فاتورة>:e)
+    //   تُقبل فقط إن وُجد سجل الفاتورة المحمي pos_orders/<فاتورة> لنفس الفرع ونقاطه المكتسبة في محتواه تساوي النقاط المكتوبة.
+    function lytEarnOk(id, d) {
+      let oid = id.split(':')[0];
+      let op = /databases/$(database)/documents/pos_orders/$(oid);
+      return exists(op) && get(op).data.branchId == d.br
+        && get(op).data.data.matches('.*"earned":' + string(d.pts) + '[,}].*');
+    }
     function lytCreate(id, d) {
       let m = memOf();
       let adm = admOf(m);
-      return okUser(m, adm) && grRole(m, adm) && lytShape(d, id) && grBranch(m, adm, d.br);
+      return okUser(m, adm) && grRole(m, adm) && lytShape(d, id) && grBranch(m, adm, d.br)
+        && (!id.matches('^la_.*') || adm)
+        && (!id.matches('.*:e$') || adm || lytEarnOk(id, d));
     }
     match /loy_tx/{id} {
       allow read: if sigRead(resource.data.br);

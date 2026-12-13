@@ -5552,7 +5552,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.228';
+const APP_VER = 'v56.231';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10328,7 +10328,7 @@ async function commsApi(jobId, op) {
 export { COMMS_KINDS, COMMS_JOB_ST, commsSendOn, commsCanApprove, commsRiy, commsQuietRiy, commsPhoneOk, commsMask, commsFilterOf, commsJobErr, commsAudience, commsJobMove, commsNextNo, commsApi, commsApprCanon };   // v56.50
 /* v52.6 — BUG-00-12 (رقابة كاشفة): مستند الولاء/الكوبونات يكتبه كل عضو نشط (لازم للبيع في كل فرع) ولا تفحص القواعد محتواه،
    فنطابق كل حركة نقاط وكل حجز كوبون مع مصدره (الفاتورة/المرتجع/الإلغاء/الدمج/الجائزة/الدوري/التعديل اليدوي) ونُبرز ما لا مصدر له أو لا يطابقه */
-const LOY_AUDIT_WHY = { noOrder: 'نقاط فاتورة بلا فاتورة', mismatch: 'لا تطابق نقاط الفاتورة', notVoid: 'عكس إلغاء لفاتورة غير ملغاة', noReturn: 'خصم مرتجع بلا مستند مرتجع', noMerge: 'دمج بلا سجل دمج معتمد', unknown: 'حركة بمصدر غير معروف', dup: 'معرّف مكرر', cpnNoOrder: 'حجز كوبون بلا فاتورة' };
+const LOY_AUDIT_WHY = { rwPos: 'استبدال جائزة بنقاط موجبة', exPos: 'انتهاء نقاط بقيمة موجبة', bdBad: 'نقاط ميلاد لا تطابق الإعداد', rfBad: 'نقاط إحالة لا تطابق الإعداد', negBal: 'رصيد سالب بعد استبدال', noOrder: 'نقاط فاتورة بلا فاتورة', mismatch: 'لا تطابق نقاط الفاتورة', notVoid: 'عكس إلغاء لفاتورة غير ملغاة', noReturn: 'خصم مرتجع بلا مستند مرتجع', noMerge: 'دمج بلا سجل دمج معتمد', unknown: 'حركة بمصدر غير معروف', dup: 'معرّف مكرر', cpnNoOrder: 'حجز كوبون بلا فاتورة' };
 function loyAudit(doc, ops, opt) {
   opt = opt || {}; const now = opt.now || Date.now(); const P = {}; const os = (ops && ops.posOrders) || []; os.forEach(o => { P[o.id] = o; });
   const oldest = os.reduce((m, o) => (!m || String(o.date) < m ? String(o.date) : m), ''); const merges = new Set(mkmEff(ops).map(m => m.id));
@@ -10348,9 +10348,14 @@ function loyAudit(doc, ops, opt) {
     checked++;
     if (/^la_/.test(id)) { manual.n++; manual.pts += pts; manual.list.push({ id, phone: t.phone, pts, at: t.at, ord: t.ord || '' }); return; }
     const mm = id.match(/^(.+):(o|i)$/); if (mm) { if (!merges.has(mm[1])) flag(t, 'noMerge'); return; }
-    if (/^(rw:|ex:|bd:|rf:)/.test(id)) return;
+    // v56.231 (التحقق الأمني): الحركات الدورية لا تُقبل بلا فحص — الاستبدال والانتهاء بالسالب فقط، ونقاط الميلاد والإحالة بقيمة الإعداد
+    if (/^(rw:|ex:)/.test(id)) { if (pts > 0.001) flag(t, id.startsWith('rw:') ? 'rwPos' : 'exPos'); return; }
+    if (/^(bd:|rf:)/.test(id)) { if (opt.org) { const X = loyX(opt.org), want = Number(id.startsWith('bd:') ? X.bdayPts : X.refPts) || 0; if (!(want > 0) || Math.abs(pts - want) > 0.001) flag(t, id.startsWith('bd:') ? 'bdBad' : 'rfBad', { expected: want }); } return; }
     flag(t, 'unknown');
   });
+  // v56.231: رصيد سالب بعد استبدال (قرار المالك: يُمنع) — يُكشف بتتبع الرصيد الجاري لكل جوال بترتيب الوقت
+  { const run = {}; ((doc && doc.tx) || []).slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))).forEach(t => { if (!t || !t.phone) return; const v = (run[t.phone] || 0) + (Number(t.pts) || 0); run[t.phone] = v;
+    if (v < -0.001 && (Number(t.pts) || 0) < 0 && /(:r$|^rw:)/.test(String(t.id || ''))) flag(t, 'negBal', { expected: 0 }); }); }
   const cpn = []; Object.entries((doc && doc.cpn) || {}).forEach(([code, L]) => (L || []).forEach(u => {
     if (!u || u.rel) return; const age = now - Date.parse(u.at || 0); if (!(age > 864e5)) return;   // يوم سماح لفواتير الأجهزة غير المتزامنة
     const o = P[u.id]; if (!o || o.status === 'void') { if (!o && oldest && String(u.at || '').slice(0, 10) < oldest) return; cpn.push({ code, id: u.id, phone: u.phone || '', at: u.at, why: 'cpnNoOrder' }); } }));
