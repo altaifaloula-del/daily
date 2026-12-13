@@ -9,17 +9,20 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const win = (search = '', stored = {}) => { const st = new Map(Object.entries(stored));
   return { st, location: { search }, localStorage: { getItem: k => (st.has(k) ? st.get(k) : null), setItem: (k, v) => st.set(k, v), removeItem: k => st.delete(k) } }; };
 
-test('مُطفأة افتراضيًا، وآمنة بلا window أو تخزين', () => {
-  assert.equal(uiV3On(null), false); assert.equal(uiV3On(win()), false);
+test('v56.224: مُشغَّلة افتراضيًا (قرار المالك)، وآمنة بلا window أو تخزين', () => {
+  assert.equal(uiV3On(null), false); assert.equal(uiV3On(win()), true, 'جهاز جديد بلا قيم ⇒ الواجهة الجديدة');
+  assert.equal(uiV3On(win('', { [UI3_KEY]: 'off' })), false, 'الإطفاء الصريح');
+  assert.equal(uiV3On(win('', { 'mq:brand': 'v1' })), false, 'الهوية السابقة ⇒ الواجهة السابقة');
   assert.equal(uiV3On({ location: { search: '' }, get localStorage() { throw new Error('محجوب'); } }), false);
 });
 test('?ui=v3 تفعّلها وتفعّل هوية مُتوازن معها وتحفظ؛ ?ui=v1 توقفها وتُبقي الهوية', () => {
   const w = win('?ui=v3'); assert.equal(uiV3On(w), true); assert.equal(w.st.get(UI3_KEY), 'on'); assert.equal(w.st.get('mq:brand'), 'v2');
   w.location.search = ''; assert.equal(uiV3On(w), true); assert.equal(brandV2On(w), true);
-  w.location.search = '?ui=v1'; assert.equal(uiV3On(w), false); assert.equal(w.st.has(UI3_KEY), false); assert.equal(w.st.get('mq:brand'), 'v2');
+  w.location.search = '?ui=v1'; assert.equal(uiV3On(w), false); assert.equal(w.st.get(UI3_KEY), 'off'); assert.equal(w.st.get('mq:brand'), 'v2');
+  w.location.search = ''; assert.equal(uiV3On(w), false, 'الإطفاء يبقى بعد الرابط');
 });
 test('لا تعمل بلا هوية مُتوازن (المفتاح وحده لا يكفي)', () => {
-  assert.equal(uiV3On(win('', { [UI3_KEY]: 'on' })), false);
+  assert.equal(uiV3On(win('', { [UI3_KEY]: 'on', 'mq:brand': 'v1' })), false);
   assert.equal(uiV3On(win('', { [UI3_KEY]: 'on', 'mq:brand': 'v2' })), true);
 });
 test('applyUiV3 تضع data-ui فقط عند التشغيل', () => {

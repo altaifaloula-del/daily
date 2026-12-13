@@ -2,7 +2,7 @@
  * v56.203 — هوية «مُتوازن MUTAWAZIN» (المرحلة الأولى: المظهر فقط، النموذج 06) — معطّلة افتراضيًا.
  * قرار المالك 2026-12-12: تغيير اسم المنصة وشعارها بسبب تكرار الاسم السابق «مُكتسَب»؛ النطاق: المظهر فقط (لا مساس بالمفاتيح التقنية
  * ولا الدومينات ولا Firebase)، والنموذج 06 (الابتكار الحر). الدليل: «دليل الهوية البصرية الشامل — مُتوازن MUTAWAZIN».
- * التشغيل للمعاينة: افتح الرابط بـ ?brand=v2 (يُحفظ على الجهاز)، وللإيقاف ?brand=v1. الافتراضي = الهوية الحالية بلا أي أثر.
+ * v56.224: صارت الافتراضية بقرار المالك؛ ?brand=v1 يعيد الهوية السابقة على الجهاز و?brand=v2 يعيدها.
  * الأصول الجديدة في public/brand-v2/ — ولا يُعدَّل brand/ ولا public/brand/ في هذه المرحلة؛ التبديل النهائي قرار مستقل للمالك.
  * الرمز والكلمتان مسارات متجهة متتبَّعة بدقة من الشعار المعتمد (فرق البكسل المتوسط عن الأصل < 0.7 من 765)؛ لا نص حيّ ولا خط بديل.
  */
@@ -30,12 +30,13 @@ export function brandV2On(win) {
   if (!w) return false;
   try {
     const q = new URLSearchParams((w.location && w.location.search) || '').get('brand');
-    if (q === 'v2' || q === 'v1') { try { q === 'v2' ? w.localStorage.setItem(KEY, 'v2') : w.localStorage.removeItem(KEY); } catch { /* التخزين غير متاح */ } return q === 'v2'; }
-    return w.localStorage.getItem(KEY) === 'v2';
+    // v56.224 (قرار المالك 2026-12-13): هوية مُتوازن افتراضية للجميع — تُطفأ على الجهاز صراحة بـ ?brand=v1 أو من الإعدادات (القيمة 'v1')
+    if (q === 'v2' || q === 'v1') { try { w.localStorage.setItem(KEY, q); } catch { /* التخزين غير متاح */ } return q === 'v2'; }
+    return w.localStorage.getItem(KEY) !== 'v1';
   } catch { return false; }
 }
 /* v56.213 — «واجهة مُتوازن الجديدة» (اعتمدها المالك 2026-12-12 من لوحة التصميم): بوابة دخول بالمدار، ولوحة تطبيقات ومؤشرات
-   بخط Readex Pro، وحركة ووميض عند التمرير. مظهر فقط على هذا الجهاز (localStorage mq:ui3)، مُطفأة افتراضيًا.
+   بخط Readex Pro، وحركة ووميض عند التمرير. مظهر فقط (localStorage mq:ui3)؛ افتراضية منذ v56.224 بقرار المالك، و'off' يطفئها على الجهاز.
    لا تعمل إلا مع هوية مُتوازن (mq:brand=v2) لأن رموزها وألوانها من تلك الهوية. ?ui=v3 يفعّلها (ويفعّل الهوية)، ?ui=v1 يوقفها. */
 export const UI3_KEY = 'mq:ui3';
 export function uiV3On(win) {
@@ -44,8 +45,9 @@ export function uiV3On(win) {
   try {
     const q = new URLSearchParams((w.location && w.location.search) || '').get('ui');
     if (q === 'v3') { try { w.localStorage.setItem(UI3_KEY, 'on'); w.localStorage.setItem(KEY, 'v2'); } catch { /* التخزين غير متاح */ } return true; }
-    if (q === 'v1') { try { w.localStorage.removeItem(UI3_KEY); } catch { /* التخزين غير متاح */ } return false; }
-    return w.localStorage.getItem(UI3_KEY) === 'on' && brandV2On(w);
+    if (q === 'v1') { try { w.localStorage.setItem(UI3_KEY, 'off'); } catch { /* التخزين غير متاح */ } return false; }
+    // v56.224 (قرار المالك 2026-12-13): الواجهة الجديدة افتراضية للجميع — تُطفأ على الجهاز صراحة بـ ?ui=v1 أو من الإعدادات (القيمة 'off')
+    return w.localStorage.getItem(UI3_KEY) !== 'off' && brandV2On(w);
   } catch { return false; }
 }
 /** يضع html[data-ui="v3"] الذي تُبنى عليه قواعد CSS الخاصة بالواجهة الجديدة (لا شيء عند الإطفاء). */

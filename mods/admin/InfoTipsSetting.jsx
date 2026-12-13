@@ -92,18 +92,18 @@ export function MotionSwitch({ org, commitOrg, say, isAdm, audit, card }) {
 
 /* ——— v56.212: «معاينة هوية مُتوازن» — مبدّل على هذا الجهاز فقط (localStorage mq:brand)، لا يمس بيانات المنشأة ولا غيره من المستخدمين.
    يبدّل الاسم والشعار وشاشة الدخول وعنوان التبويب والأيقونات إلى هوية «مُتوازن MUTAWAZIN» (دُمجت مُطفأة افتراضيًا في #433). */
-export const BRAND_PREVIEW_AR = 'معاينة هوية «مُتوازن» على هذا الجهاز';
+export const BRAND_PREVIEW_AR = 'هوية «مُتوازن» على هذا الجهاز';
 export const BRAND_PREVIEW_HELP = 'يبدّل اسم المنصة وشعارها وشاشة الدخول إلى هوية «مُتوازن MUTAWAZIN» على هذا الجهاز وحده للمعاينة؛ لا يمس بيانات المنشأة ولا غيرك من المستخدمين. تُعاد الصفحة تلقائيًا، وإيقافه يرجع الهوية الحالية.';
 export function BrandPreviewSwitch({ isAdm = true, say }) {
   const [on, setOn] = useState(() => { try { return brandV2On(); } catch { return false; } });
   const flip = () => {
     if (!isAdm) return;
-    try { if (on) localStorage.removeItem('mq:brand'); else localStorage.setItem('mq:brand', 'v2'); } catch { if (say) say('تعذّر الحفظ على هذا الجهاز (التخزين المحلي غير متاح أو في وضع خاص)', 'no'); return; }
+    try { localStorage.setItem('mq:brand', on ? 'v1' : 'v2'); } catch { if (say) say('تعذّر الحفظ على هذا الجهاز (التخزين المحلي غير متاح أو في وضع خاص)', 'no'); return; }
     setOn(!on); setTimeout(() => { try { const u = new URL(location.href); u.searchParams.delete('brand'); location.replace(u.toString()); } catch { location.reload(); } }, 200);
   };
   return (<div className="aps-it" data-brandprev-item><div className="aps-row" data-brandprev-row>
     <div className="aps-tx"><b id="brandprev-t">{BRAND_PREVIEW_AR}</b><small>{BRAND_PREVIEW_HELP}</small>
-      <span className="aps-def">الافتراضي: مُطفأ · على هذا الجهاز فقط</span></div>
+      <span className="aps-def">الافتراضي: مُشغَّل · الإطفاء على هذا الجهاز فقط</span></div>
     <label className="aps-sw" title={BRAND_PREVIEW_AR}><input type="checkbox" role="switch" aria-labelledby="brandprev-t" checked={on} disabled={!isAdm} onChange={flip} data-brandprev-toggle /></label>
   </div></div>);
 }
@@ -116,13 +116,13 @@ export function UiV3Switch({ isAdm = true, say }) {
   const [on, setOn] = useState(() => { try { return uiV3On(); } catch { return false; } });
   const flip = () => {
     if (!isAdm) return;
-    try { if (on) localStorage.removeItem(UI3_KEY); else { localStorage.setItem(UI3_KEY, 'on'); localStorage.setItem('mq:brand', 'v2'); } }
+    try { if (on) localStorage.setItem(UI3_KEY, 'off'); else { localStorage.setItem(UI3_KEY, 'on'); localStorage.setItem('mq:brand', 'v2'); } }
     catch { if (say) say('تعذّر الحفظ على هذا الجهاز (التخزين المحلي غير متاح أو في وضع خاص)', 'no'); return; }
     setOn(!on); setTimeout(() => { try { const u = new URL(location.href); u.searchParams.delete('ui'); u.searchParams.delete('brand'); location.replace(u.toString()); } catch { location.reload(); } }, 200);
   };
   return (<div className="aps-it" data-ui3-item><div className="aps-row" data-ui3-row>
     <div className="aps-tx"><b id="ui3-t">{UI3_AR}</b><small>{UI3_HELP}</small>
-      <span className="aps-def">الافتراضي: مُطفأ · على هذا الجهاز فقط</span></div>
+      <span className="aps-def">الافتراضي: مُشغَّل · الإطفاء على هذا الجهاز فقط</span></div>
     <label className="aps-sw" title={UI3_AR}><input type="checkbox" role="switch" aria-labelledby="ui3-t" checked={on} disabled={!isAdm} onChange={flip} data-ui3-toggle /></label>
   </div></div>);
 }
