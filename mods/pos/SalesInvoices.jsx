@@ -12,6 +12,7 @@ import { arDocs, posCreditExceptionsApi } from '../../App.jsx';   // v56.46 ذم
 import { siConvOn, siConvOf, siConvCheck, siConvert, SI_CONV_REASON } from '../../App.jsx';   // v56.51 (3) تحويل المبسّطة إلى ضريبية
 
 import { siTabOk } from '../../App.jsx';
+import { QuickAddPartner } from '../inv/QuickAddPartner.jsx';   // v56.217 «+ عميل جديد» من نموذج الفاتورة
 import { PartyBalNote } from '../inv/PartyBalNote.jsx';   // v56.217 رصيد الطرف في النموذج
 import { dpOn } from '../../App.jsx';   // v56.205 عروض الأسعار
 import { SalesQuotes } from './SalesQuotes.jsx';   // v56.63 قرار المالك: الشاشة للمركز فقط
@@ -23,7 +24,7 @@ export function SalesInvoices(props) {
   if (!siTabOk(props.me && props.me.role)) return <div className="note" data-sinv-denied>فواتير المبيعات يصدرها ويديرها المركز (المالية أو الإدارة) — غير متاحة لحساب الفرع.</div>;
   return <SalesInvoicesIn {...props} />;
 }
-function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
+function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const all = ops.salesInvoices || [];
   const central = ROLES[me.role]?.scope === 'all';
   const brIds = (myBranches || []).map(b => b.id);
@@ -324,7 +325,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, say }) {
           </div>
           <div className="grid g3">
             <Field label="العميل (من جهات الاتصال)"><select className="sel" value={f.customerKey} onChange={e => setF(x => ({ ...x, customerKey: e.target.value }))}>
-              <option value="">{f.type === 'standard' ? '— اختر العميل —' : 'عميل نقدي (بلا بطاقة)'}</option>{customers.map(c => <option key={c.key} value={c.key}>{c.name}{c.tax ? ' — ' + c.tax : ''}</option>)}</select><PartyBalNote org={org} ops={ops} kind="cust" partnerKey={f.customerKey} /></Field>
+              <option value="">{f.type === 'standard' ? '— اختر العميل —' : 'عميل نقدي (بلا بطاقة)'}</option>{customers.map(c => <option key={c.key} value={c.key}>{c.name}{c.tax ? ' — ' + c.tax : ''}</option>)}</select><PartyBalNote org={org} ops={ops} kind="cust" partnerKey={f.customerKey} /><QuickAddPartner org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} kind="cust" onCreated={(k) => setF(x => ({ ...x, customerKey: k }))} /></Field>
             {!f.customerKey && f.type === 'simplified' && <Field label="اسم العميل (اختياري)"><input className="inp" value={f.buyerName} onChange={e => setF(x => ({ ...x, buyerName: e.target.value }))} /></Field>}
             {projList(org).length > 0 && <Field label="المشروع (اختياري)"><select className="sel" aria-label="مشروع الفاتورة" value={f.projectId || ''} onChange={e => setF(x => ({ ...x, projectId: e.target.value }))}><option value="">—</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></Field>}
             <Field label="طريقة البيع"><select className="sel" value={f.terms} onChange={e => setF(x => ({ ...x, terms: e.target.value, inClosing: e.target.value === 'credit' ? false : x.inClosing }))}><option value="cash">نقدي / شبكة</option><option value="credit">آجل على حساب العميل</option></select></Field>

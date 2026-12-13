@@ -10,6 +10,7 @@ import { Receipt, Plus, Printer, Download, Check, Scale, X, Copy } from 'lucide-
 import { loanLeft, isLoanInst } from '../../App.jsx';   // v56.186 سداد قرض الموظف نقدًا
 import { cvCopyOn, cvCopyForm } from '../../App.jsx';   // v56.117 نسخ سند مطابق (معطّل افتراضيًا)
 import { PayRun } from './PayRun.jsx';   // v56.107 ت4
+import { QuickAddPartner } from '../inv/QuickAddPartner.jsx';   // v56.217 «+ شريك جديد» من نموذج السند
 import { PartyBalNote } from '../inv/PartyBalNote.jsx';   // v56.217 رصيد الطرف في السند
 import { DocLink, CV_KIND, cvNextNo, projList, partyOpenDocs, applyCashVoucher, cashVoucherHtml, tenantBrand, buildAccounting, buildPartners, branchBanks, Field, Modal, LOCK_MSG, makeXlsx, money, nowISO, periodLocked, printA4, today, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
@@ -21,7 +22,7 @@ const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const PT = { cust: 'عميل', sup: 'مورد', acc: 'حساب من الدليل', emp: 'موظف' };
 const cvBlank = (k) => ({ kind: k, date: today(), amount: '', fund: '1101', pm: 'cash', ref: '', note: '', pt: k === 'rv' ? 'cust' : 'sup', key: '', acc: '', empPurpose: 'custody', alloc: {}, supKey: '', custKey: '' });
 
-export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit, preset, onDone }) {
+export function CashVouchers({ org, ops, me, commit, commitOrg, say, shell, pulse, canAudit, preset, onDone }) {
   // v56.95 preset (بطاقة رصيد المورد فقط): نافذة السند الجديد نفسها وحدها بجهة مختارة مسبقًا { kind:'pv', pt:'sup', key } — onDone عند إغلاقها أو حفظها. بدونه كما كان حرفيًا.
   // shell (واجهة العمل v2 فقط — org.uiShell.v2): قائمة/بطاقات/نموذج فوق ops.cashVouchers نفسها، ونافذة السند نفسها. بدونه كما كان حرفيًا.
   const [kind, setKind] = useState(''); const [q, setQ] = useState('');
@@ -195,6 +196,7 @@ export function CashVouchers({ org, ops, me, commit, say, shell, pulse, canAudit
           {deptOk && <Field label="القسم (اختياري)"><select className="sel" aria-label="قسم سند الصرف" data-cv-dept value={f.deptId || ''} onChange={e => setF(x => ({ ...x, deptId: e.target.value }))}><option value="">بلا قسم</option>{deptList(org).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}<option value={DEPT_SHARED}>مشترك</option></select></Field>}
           {f.kind !== 'tv' && f.kind !== 'ov' && projList(org).length > 0 && <Field label="المشروع (اختياري)"><select className="sel" aria-label="مشروع السند" value={f.projectId || ''} onChange={e => setF(x => ({ ...x, projectId: e.target.value }))}><option value="">—</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></Field>}
           {party && party.key && (party.t === 'sup' || party.t === 'cust') && <PartyBalNote org={org} ops={ops} kind={party.t} partnerKey={party.key} />}
+          {f && (f.kind === 'pv' || f.kind === 'rv') && (f.pt === 'sup' || f.pt === 'cust' || f.pt === 'emp') && <QuickAddPartner org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} kind={f.pt} onCreated={(k) => setF(x => ({ ...x, key: k }))} />}
           {docs.length > 0 && <div style={{ marginTop: 8 }} data-cvalloc>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}><span className="lbl">التوزيع على الفواتير المفتوحة (والباقي على الحساب)</span><button className="btn sm gh" onClick={autoAlloc} data-cvauto>توزيع تلقائي (الأقدم أولًا)</button></div>
             {docs.map(d => <div key={d.id} className="row" style={{ gap: 8, marginBottom: 4, alignItems: 'center', fontSize: 12 }}>
