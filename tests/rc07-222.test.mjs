@@ -148,3 +148,10 @@ test('٧) قرار المالك: فاتورة شهرية مستقلة = مدين
   assert.equal(entry(E.buildAccounting(org0(), { appSettlements: [{ ...inv, vat: 0 }] }), 'astl:m1'), undefined);
   assert.equal(entry(E.buildAccounting(org0({ taxCfg: { enabled: false } }), { appSettlements: [inv] }), 'astl:m1'), undefined);
 });
+
+test('٨) المراجعة الثانية: ملخص الشهر لتحذير خلط الفوترة ومقارنة الضريبة بالخصومات', () => {
+  const L = [{ id: 'a', appId: 'ap1', date: '2026-12-05', deductions: 44.5, vat: 34.5 }, { id: 'b', appId: 'ap1', date: '2026-12-12', deductions: 40 },
+    { id: 'c', appId: 'ap1', date: '2026-12-31', invOnly: true, vat: 30 }, { id: 'd', appId: 'ap1', date: '2026-11-30', deductions: 99 }, { id: 'e', appId: 'ap1', date: '2026-12-20', deductions: 50, status: 'void' }];
+  assert.deepEqual(E.acvMonth(L, 'ap1', '2026-12-31'), { ym: '2026-12', stlVat: 34.5, dedLeft: 50, invVat: 30, invN: 1 });
+  assert.deepEqual(E.acvMonth(L, 'ap2', '2026-12-31'), { ym: '2026-12', stlVat: 0, dedLeft: 0, invVat: 0, invN: 0 });
+});

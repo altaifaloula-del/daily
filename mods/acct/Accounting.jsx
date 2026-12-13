@@ -28,7 +28,7 @@ import { NotesPack } from './NotesPack.jsx';   // v56.171 (CL-02)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { csvCell } from '../../App.jsx';
-import { appCommVatOn, appVatRate, acvSuggest, acvCheck, acvDupInv } from '../../App.jsx';   // v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
+import { appCommVatOn, appVatRate, acvSuggest, acvCheck, acvDupInv, acvMonth } from '../../App.jsx';   // v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { TaxAdjCard } from './TaxAdjCard.jsx';
 import { rcmOn, siConvOn, bdvOn, whtSettleWarn } from '../../App.jsx';   // v56.51 المقترحات الضريبية الأربعة
 import { impOn } from '../../App.jsx';
@@ -4520,6 +4520,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         const cvOn = appCommVatOn(org, stlF.date), cvApp = (org.deliveryApps || []).find(a => a.id === stlF.appId), cvRate = appVatRate(cvApp);
         const cvSug = acvSuggest(stlF.commNet, cvRate), cvVat = Math.round((Number(stlF.vat) || 0) * 100) / 100;
         const cvDed = Math.round((Number(stlF.deductions) || 0) * 100) / 100, cvRest = Math.round((cvDed - cvVat) * 100) / 100;
+        const cvM = cvOn ? acvMonth(ops.appSettlements, stlF.appId, stlF.date) : null;   // مراجعة الجولة 2: تحذيرات غير مانعة
         const setComm = (v) => setStlF(f => ({ ...f, commNet: v, ...(f.vatTouched ? {} : { vat: v === '' ? '' : String(acvSuggest(v, cvRate)) }) }));
         return (
           <Modal title={stlF.invOnly ? 'فاتورة عمولة تطبيق (شهرية)' : 'تسوية كشف تطبيق توصيل'} sub={stlF.invOnly ? 'لتطبيق يصدر فاتورته الضريبية شهريًا وتُسوّى كشوفه دون ضريبة' : 'طابِق إيداع التطبيق مع ذمّته — والفرق خصمٌ موثّق'} icon={Truck} onClose={() => setStlF(null)}
@@ -4556,6 +4557,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   {!stlF.invOnly && <div style={{ fontSize: 12, color: 'var(--dim)', marginTop: 4 }}>
                     {'من الخصومات ' + money(cvDed) + ': ضريبة مدخلات (1501) ' + money(cvVat) + '، والباقي خصومات (5302) ' + money(cvRest) + '.'}
                   </div>}
+                  {cvM && stlF.invOnly && cvM.stlVat > 0 && <div className="note" data-acv-mix style={{ color: 'var(--amber)', fontSize: 12 }}>{'لهذا التطبيق تسويات هذا الشهر سُجّلت فيها ضريبة مدخلات ' + money(cvM.stlVat) + ' — تأكد أن الفاتورة الشهرية لا تكرر الضريبة نفسها.'}</div>}
+                  {cvM && stlF.invOnly && cvVat > 0 && cvVat > cvM.dedLeft + 0.004 && <div className="note" data-acv-left style={{ color: 'var(--amber)', fontSize: 12 }}>{'ضريبة الفاتورة أكبر من خصومات التطبيق هذا الشهر غير المفصولة (' + money(cvM.dedLeft) + ') — القيد ينقل الضريبة من 5302، فإن لم تُخصم من الكشوف (حُصّلت بتحويل منفصل مثلًا) فالقيد غير مناسب.'}</div>}
+                  {cvM && !stlF.invOnly && cvVat > 0 && cvM.invN > 0 && <div className="note" data-acv-mix style={{ color: 'var(--amber)', fontSize: 12 }}>{'لهذا التطبيق فاتورة شهرية مسجّلة هذا الشهر بضريبة ' + money(cvM.invVat) + ' — تأكد ألا تُخصم الضريبة مرتين.'}</div>}
                   {!stlF.invOnly && cvVat > 0 && cvRest < -0.004 && <div className="note" data-acv-over style={{ color: 'var(--amber)', fontSize: 12 }}>{'الضريبة أكبر من الخصومات بمقدار ' + money(-cvRest) + ' — يُقيَّد الفرق دائنًا في 5302 (تعويض أو مكافأة من التطبيق). تأكد من الإيداع والفاتورة.'}</div>}
                 </> : <div style={{ fontSize: 12, color: 'var(--dim)' }}>هذا التطبيق مضبوط على 0% (لا يصدر فاتورة ضريبية)، فتبقى الخصومات كلها في 5302.</div>}
               </div>

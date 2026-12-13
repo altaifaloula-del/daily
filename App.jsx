@@ -19304,7 +19304,8 @@ const CMP_CAT = { doc: 'الوثائق الرسمية', lease: 'عقود الإ�
    • تُسجَّل عند تسوية الكشف بفاتورة التطبيق الضريبية: تُفصل من «الخصومات» إلى 1501 وتدخل سجل المشتريات (بند 7).
    • تبدأ من تاريخ يحدده المالك (org.appCommVat.from)؛ بلا تاريخ ⇒ الميزة معطّلة ولا يتغير شيء.
    • النسبة لكل تطبيق (app.vr) وافتراضيها 15%؛ التطبيق الذي لا يصدر فاتورة ضريبية يُضبط على 0%.
-   • القيد يقرأ المبلغ من سجل التسوية نفسه (vat/commNet/invNo)، فإطفاء الميزة لاحقًا لا يغيّر قيدًا مسجّلًا. */
+   • القيد يقرأ المبلغ من سجل التسوية نفسه (vat/commNet/invNo)، فإطفاء الميزة (التاريخ) لاحقًا لا يغيّر قيدًا مسجّلًا.
+     أما إطفاء ضريبة القيمة المضافة في المنشأة فيُسقط الفصل كبقية قيود المنصة (الإغلاق والمصروفات تُفصل بحسب الإعداد الحالي). */
 const ACV_DEF_RATE = 15;
 const ACV_DOC = 'فاتورة عمولة تطبيق توصيل';
 const acvR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -19322,6 +19323,14 @@ function astlVat(s) {
   return vat > 0 ? { vat, net: acvR2(s.commNet) } : { vat: 0, net: 0 };
 }
 const acvSuggest = (commNet, rate) => acvR2((Number(commNet) || 0) * (Number(rate) || 0) / 100);
+/** مراجعة v56.222 (الجولة 2): ملخص الشهر لتطبيق — لتحذير خلط الفوترة الأسبوعية والشهرية، ومقارنة ضريبة الفاتورة الشهرية بما تجمّع في الخصومات */
+function acvMonth(stls, appId, date) {
+  const ym = String(date || '').slice(0, 7), r2 = acvR2;
+  const L = (stls || []).filter(x => x && x.appId === appId && x.status !== 'void' && String(x.date || '').slice(0, 7) === ym);
+  const reg = L.filter(x => !x.invOnly), inv = L.filter(x => x.invOnly);
+  const sm = (a, f) => r2(a.reduce((t, x) => t + (Number(f(x)) || 0), 0));
+  return { ym, stlVat: sm(reg, x => x.vat), dedLeft: sm(reg, x => (Number(x.deductions) || 0) - (Number(x.vat) || 0)), invVat: sm(inv, x => x.vat), invN: inv.length };
+}
 /** مراجعة v56.222: رقم فاتورة التطبيق مستخدم في تسوية أخرى غير ملغاة للتطبيق نفسه ⇒ خصم مزدوج */
 function acvDupInv(stls, appId, invNo, selfId) {
   const k = String(invNo || '').trim().toLowerCase(); if (!k) return null;
@@ -22487,7 +22496,7 @@ export { cashForecast, vatStatus, CF_KIND, CF_IN, CF_OUT, CF_SCHED };
 export { purchasePlan, PO_LIVE };
 // v39.1 — التنبيهات المهمة والتقارير الضريبية والمشتريات
 export { complianceItems, leaseSchedule, LEASE_EVERY, CMP_CAT, vatRegister, supplierPurchReport, PM_KEYS, PM_AR };
-export { ACV_DEF_RATE, ACV_DOC, acvDupInv, appCommVatOn, appVatRate, astlVat, acvSuggest, acvCheck };   // v56.222 RC-07
+export { ACV_DEF_RATE, ACV_DOC, acvDupInv, acvMonth, appCommVatOn, appVatRate, astlVat, acvSuggest, acvCheck };   // v56.222 RC-07
 // v39.2 — تخطيط العمالة من التوقع
 export { staffingPlan };
 // v39.4 — استيراد مبيعات نقاط البيع ومطابقتها

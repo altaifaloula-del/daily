@@ -10782,6 +10782,7 @@ test('v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات: مط�
     assert.equal(await p.locator('[data-acv-invonly-note]').count(), 1);
     await nums(p).nth(0).fill('200'); await p.locator('[data-acv-inv]').fill('M-12'); await p.locator('[data-acv-invdate]').fill('2026-12-31'); await p.waitForTimeout(100);
     assert.equal(await p.locator('.modal .badge.b-sky').count(), 0, 'لا شارة إقفال ذمة');
+    assert.equal(await p.locator('[data-acv-mix]').count(), 1, 'تسوية ديسمبر بضريبة في 2026-12-10 والفاتورة في الشهر نفسه ⇒ تحذير');
     await shot(p, 'invoice-monthly');
     await p.locator('.modal button', { hasText: 'تسجيل الفاتورة' }).click(); await p.waitForTimeout(300);
     assert.deepEqual(await p.evaluate(() => window.cur.appSettlements.filter(s => s.invOnly).map(s => [s.deposit, s.deductions, s.vat, s.invNo])), [[0, 0, 30, 'M-12']]);

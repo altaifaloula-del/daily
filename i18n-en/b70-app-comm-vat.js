@@ -39,6 +39,9 @@ const EN_ = {
 };
 export default EN_;
 export const RX = [
+  [/^لهذا التطبيق تسويات هذا الشهر سُجّلت فيها ضريبة مدخلات (.+) — تأكد أن الفاتورة الشهرية لا تكرر الضريبة نفسها\.$/, 'This app has settlements this month with input VAT $1 — make sure the monthly invoice does not repeat the same VAT.'],
+  [/^ضريبة الفاتورة أكبر من خصومات التطبيق هذا الشهر غير المفصولة \((.+)\) — القيد ينقل الضريبة من 5302، فإن لم تُخصم من الكشوف \(حُصّلت بتحويل منفصل مثلًا\) فالقيد غير مناسب\.$/, 'The invoice VAT exceeds this month\'s unsplit app deductions ($1) — the entry moves VAT out of 5302; if it was not deducted in the statements (e.g. collected by a separate transfer), this entry is not appropriate.'],
+  [/^لهذا التطبيق فاتورة شهرية مسجّلة هذا الشهر بضريبة (.+) — تأكد ألا تُخصم الضريبة مرتين\.$/, 'This app has a monthly invoice recorded this month with VAT $1 — make sure the VAT is not deducted twice.'],
   [/^الضريبة أكبر من الخصومات بمقدار (.+) — يُقيَّد الفرق دائنًا في 5302 \(تعويض أو مكافأة من التطبيق\)\. تأكد من الإيداع والفاتورة\.$/, 'VAT exceeds deductions by $1 — the difference is credited to 5302 (compensation or bonus from the app). Check the deposit and the invoice.'],
   [/^سُجّلت فاتورة العمولة — نُقلت ضريبتها (.+) من الخصومات إلى ضريبة المدخلات$/, 'Commission invoice recorded — its VAT $1 moved from deductions to input VAT'],
   [/^رقم الفاتورة (.+) مسجّل في تسوية (.+) بتاريخ (.+) — لا تُخصم الفاتورة مرتين$/, 'Invoice $1 is already recorded in a $2 settlement dated $3 — an invoice cannot be deducted twice'],
