@@ -97,6 +97,8 @@ import * as P78 from './b74-ui3-fixes.js';   // v56.229 إصلاحات مراج�
 parts.push(P78);
 import * as P79 from './b75-sup-draft.js';   // v56.232 مسودة فاتورة المورد ثم الترحيل
 parts.push(P79);
+import * as P80 from './b76-att-geo.js';   // v56.230 إشعار وموافقة الموقع في الحضور
+parts.push(P80);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

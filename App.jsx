@@ -1,4 +1,5 @@
 import { mqSymbolShapes, mqPoints } from './brand-geom.js';   // v56.0 (إعادة التسمية) هندسة رمز مُكتسَب (البوصلة)
+import { bdayUsable } from './att-geo-consent.js';   // v56.230 تاريخ الميلاد بموافقة العميل (org.uiCfg.bdayConsent، مطفأ افتراضيًا)
 import React, { useState, useEffect, useMemo, useRef, useCallback, useLayoutEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { Target,
@@ -10324,7 +10325,7 @@ function commsAudience(org, ops, loy, job, now, opt) {
     [...phones].sort().forEach(ph => { const b = r2(bal[ph] || 0);
       if (F.minPts != null && !(b >= F.minPts)) return;
       if (F.expDays != null) { if (!(Number(X.expireMonths) > 0)) return; const e = Math.min(b, loyExpiring(loy, ph, X.expireMonths, commsAddDays(R.ymd, F.expDays))); if (!(e > 0)) return; }
-      if (F.bday && String((P[ph] || {}).bday || '') !== R.md) return;
+      if (F.bday && (String((P[ph] || {}).bday || '') !== R.md || !bdayUsable(org, P[ph]))) return;   // v56.230: ميلاد بلا موافقة لا يدخل الجمهور متى فُعّل المفتاح
       if (outSet.has(ph)) { sk.optOut++; return; } if (commsConsent(ops, ph) !== 'in') { sk.noConsent++; return; }
       if (capped(ph)) { sk.cap++; return; }
       add(ph, { name: nameOf(ph), points: b }); });
@@ -10526,7 +10527,8 @@ function loyPeriodicTx(org, ops, doc, td) {
   const have = new Set(((doc && doc.tx) || []).map(t => t.id));
   const phones = new Set(((doc && doc.tx) || []).map(t => t.phone));
   if (Number(X.expireMonths) > 0) phones.forEach(ph => { const e = loyExpiring(doc, ph, X.expireMonths, td); const id = 'ex:' + ph + ':' + td.slice(0, 7); if (e > 0 && !have.has(id)) out.push({ id, phone: ph, pts: -e, at: td + 'T00:00:00', br: '', ord: 'انتهاء نقاط أقدم من ' + X.expireMonths + ' شهرًا', kind: 'expire' }); });
-  if (Number(X.bdayPts) > 0) { const prof = mktProfiles(ops); Object.values(prof).forEach(p => { if (!p.bday || p.bday.slice(0, 2) !== mm) return; const id = 'bd:' + p.phone + ':' + y; if (!have.has(id)) out.push({ id, phone: p.phone, pts: Number(X.bdayPts), at: td + 'T00:00:00', br: '', ord: 'مكافأة عيد الميلاد ' + y, kind: 'bday' }); }); }
+  if (Number(X.bdayPts) > 0) { const prof = mktProfiles(ops); Object.values(prof).forEach(p => { if (!bdayUsable(org, p) || p.bday.slice(0, 2) !== mm) return;   // v56.230: بموافقة العميل متى فُعّل المفتاح
+      const id = 'bd:' + p.phone + ':' + y; if (!have.has(id)) out.push({ id, phone: p.phone, pts: Number(X.bdayPts), at: td + 'T00:00:00', br: '', ord: 'مكافأة عيد الميلاد ' + y, kind: 'bday' }); }); }
   if (Number(X.refPts) > 0) { const A = mktAlias(ops); const bought = new Set((ops.posOrders || []).filter(o => o.kind !== 'return' && o.status !== 'void' && o.loyalty && o.loyalty.phone).map(o => A(o.loyalty.phone)));
     (ops.mktReferrals || []).forEach(r => { const id = 'rf:' + r.referred; if (bought.has(r.referred) && !have.has(id)) out.push({ id, phone: r.referrer, pts: Number(X.refPts), at: td + 'T00:00:00', br: '', ord: 'مكافأة إحالة ' + r.referred, kind: 'ref' }); }); }
   return out;
