@@ -1,6 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo } from 'react';
 import { Wallet, FileBarChart, ChevronDown, Printer, Check, Landmark, Banknote, Signature, Plus, TrendingDown, ShieldCheck, AlertTriangle, Users, PenLine, Receipt, Download } from 'lucide-react';
+import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { ibanNorm, ibanStatus, loadIbanSigs, requestIban } from '../../App.jsx';
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { lvUnpaidFor } from '../../App.jsx';   // v56.44 H1
@@ -386,7 +387,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
         <div className="abar-id"><span className="abar-ic"><Wallet size={17} /></span>الرواتب والسلف<small>مسير الرواتب · السلف والخصومات</small></div>
         <div className="abar-sp" />
         <div className="abar-dd">
-          <button className="btn sm" onClick={() => setRepOpen(o => !o)}><FileBarChart size={14} />التقارير<ChevronDown size={13} /></button>
+          <button className="btn sm" onClick={() => setRepOpen(o => !o)}><FileBarChart size={14} />{ui3On() ? 'طباعة وتصدير' : 'التقارير'}<ChevronDown size={13} /></button>
           {repOpen && (<>
             <div className="abar-back" onClick={() => setRepOpen(false)} />
             <div className="abar-menu">

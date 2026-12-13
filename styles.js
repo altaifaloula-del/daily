@@ -2514,7 +2514,10 @@ html[data-ui="v3"] .rms .top3-mrow{display:none}
   html[data-ui="v3"] .rms .top :is(.verbadge,.tn-chip,.top3-app,.toplogo-mark){display:none}
   html[data-ui="v3"] .rms .top :is(.langbtn,[data-printscreen]){display:none}   /* اللغة في ورقة «المزيد»، والطباعة بزرها في كل قسم */
   html[data-ui="v3"] .rms .top .usermenu-btn .un,html[data-ui="v3"] .rms .top .usermenu-btn>svg{display:none}
-  html[data-ui="v3"] .rms .top .topstatus{flex:0 0 auto}   /* ع2: رأس الجوال يتسع لأزراره (الإصدار في شريط الحالة، والمنشأة في قائمة الحساب) */
+  html[data-ui="v3"] .rms .top .topstatus{flex:0 0 auto}
+  /* مراجعة 2: اسم التطبيق كاملًا على الجوال — الرئيسية في الشريط السفلي، والبحث من الرئيسية */
+  html[data-ui="v3"] .rms[class] .top:has(.top3-app) :is(.homebtn2:not(.backbtn),.gs-btn){display:none !important}
+  html[data-ui="v3"] .rms .top:has(.top3-app) .toptitle{font-size:16.5px}   /* ع2: رأس الجوال يتسع لأزراره (الإصدار في شريط الحالة، والمنشأة في قائمة الحساب) */
   html[data-ui="v3"] .rms .top3-mrow:has(.ob){display:flex;align-items:center;gap:4px;padding:6px 10px;background:var(--ink2);border-bottom:1px solid var(--line);flex-shrink:0;min-width:0}
   html[data-ui="v3"] .rms .top3-mrow>div{display:flex;align-items:center;min-width:0}
   html[data-ui="v3"] .rms .top3-mrow .top3-appbar{flex:1 1 auto}
@@ -2534,6 +2537,7 @@ html[data-ui="v3"] .rms .ob-ctlwrap.ob-top3 :is(.obp-app,.obp-grp,.obp-sep){disp
 html[data-ui="v3"] .rms .acct-mode{display:none}
 /* م1: رأس المركز أو التطبيق يكرر العنوان الظاهر في الشريط */
 html[data-ui="v3"] .rms:has(.top3-hub:not(:empty),.top3-appbar:not(:empty)) .page-inner :is(.abar-id,[data-app-title]){display:none}
+html[data-ui="v3"] .rms:has(.top .top3-app) .page-inner [data-app-title]{display:none}
 html[data-ui="v3"] .rms:has(.top3-hub:not(:empty),.top3-appbar:not(:empty)) .page-inner .abar .abar-sp{display:none}
 html[data-ui="v3"] .rms:has(.top3-hub:not(:empty),.top3-appbar:not(:empty)) .page-inner .abar:not(:has(> :not(.abar-id):not(.abar-sp))){display:none}
 @media(max-width:900px){html[data-ui="v3"] .rms .top .topmenu{display:none !important}}   /* التنقل على الجوال بالشريط السفلي و«المزيد» */
@@ -2567,6 +2571,8 @@ html[data-ui="v3"] .rms .lh-grid .lh-tile:nth-child(6){animation-delay:.15s}html
 @media (prefers-reduced-motion:reduce){
   html[data-ui="v3"] .rms .lh-grid .lh-tile,html[data-ui="v3"] .rms svg.ag3,html[data-ui="v3"] .rms svg.ag3 *{animation:none !important}
 }
+html[data-ui="v3"] .rms.lang-en .ic-fwd{transform:scaleX(-1)}   /* v56.229: سهم «انتقل» يتجه مع اتجاه القراءة في الإنجليزية */
+html[data-ui="v3"] .rms:has(.top3-hub:not(:empty),.top3-appbar:not(:empty)) .page-inner .secpager{display:none}   /* مراجعة 2: «السابق/التالي» يكرر القوائم في الشريط */
 /* ═══ /v56.226 ═══ */
 
 /* v56.86 — شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا) — mods/ui/InfoTip.jsx. رموز الهوية وحدها (لا ألوان جديدة)،

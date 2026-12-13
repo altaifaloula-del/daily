@@ -218,7 +218,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
 
   if (!brs.length) return (
     <div className="grid" style={{ gap: 12 }}>
-      <div className="card"><div className="card-t" style={{ marginBottom: 8 }}><Store size={16} color="var(--brass)" />نقطة البيع — تجربة</div>
+      <div className="card"><div className="card-t" data-app-title style={{ marginBottom: 8 }}><Store size={16} color="var(--brass)" />نقطة البيع — تجربة</div>
         <div className="note">نقطة البيع غير مفعّلة لفرعك بعد.{R.admin || R.scope === 'all' ? ' فعّلها لفرع التجربة من الإعدادات أدناه.' : ' يفعّلها مسؤول النظام لفرع التجربة.'}</div></div>
       {(R.admin || R.scope === 'all') && <PosSettings org={org} commitOrg={commitOrg} say={say} me={me} />}
     </div>);

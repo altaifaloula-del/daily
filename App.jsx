@@ -7269,7 +7269,7 @@ function PlatformApp() {
             <span>{isEn() ? 'Branches:' : (myBranches.length === 1 ? 'فرعك:' : 'فروعك:')} <span className="num">{myBranches.filter(b => b.isActive).length}</span></span>
             <span>{TX('إغلاقاتك المسجلة:')} <span className="num">{scoped.closings.length}</span></span>
             <span style={{ color: live ? 'var(--mint)' : 'var(--dim)' }}>{TX(live ? 'مزامنة لحظية' : 'مزامنة دورية')}</span>
-            {UI_V3 && <span className="num" data-foot-ver style={{ color: 'var(--dim)' }}>{TX('الإصدار')} {APP_VER}</span>}   {/* v56.229 (مراجعة م5): الإصدار ظاهر داخل التطبيقات */}
+            {UI_V3 && <span className="num" data-foot-ver style={{ color: 'var(--dim)' }}>{isEn() ? 'Version' : 'الإصدار'} {APP_VER}</span>}   {/* v56.229 (مراجعة م5): الإصدار ظاهر داخل التطبيقات */}
           </div>
         </div>
       {/* شريط تنقّل سفلي — يظهر على الجوال فقط */}
@@ -11185,10 +11185,17 @@ function OdooBar({ groups, cur, onPick, extra, sw, showSub, subEnd, crumb, top3 
   const [ftOpen, setFtOpen] = useState(false);   // v56.24: لوحة المرشحات على الجوال
   useEffect(() => { setFtOpen(false); }, [cur]);   // تُطوى عند تغيير القسم
   const [pos, setPos] = useState(null);   // القائمة تُرسم في جذر الصفحة (portal) لتعلو كل البطاقات، بموضع الزر
-  const place = (el) => { if (!el) return; const r = el.getBoundingClientRect(), W = window.innerWidth;
+  const trigRef = useRef(null), menuRef = useRef(null);   // v56.229 (مراجعة التصميم): التركيز ينتقل إلى القائمة، والأسهم وEsc تعمل، ثم يعود إلى زرها
+  const place = (el) => { if (!el) return; trigRef.current = el; const r = el.getBoundingClientRect(), W = window.innerWidth;
     // ألوان الثيم من الشريط نفسه (القائمة خارج غلاف الثيم في جذر الصفحة)
     try { const cs = getComputedStyle(el); setVars(Object.fromEntries(['--ink2', '--txt', '--line', '--acc-soft', '--brass', '--dim'].map(k => [k, cs.getPropertyValue(k).trim()]).filter(([, v]) => v))); } catch { }
     setPos(W <= 640 ? { top: r.bottom + 2, left: 16, right: 16 } : isEn() ? { top: r.bottom + 2, left: Math.max(16, r.left), minWidth: Math.max(230, r.width) } : { top: r.bottom + 2, right: Math.max(16, W - r.right), minWidth: Math.max(230, r.width) }); };
+  useEffect(() => { if (!open || !pos) return; const t = setTimeout(() => { try { const m = menuRef.current; const it = m && (m.querySelector('.ob-mi.on') || m.querySelector('.ob-mi')); if (it) it.focus(); } catch { } }, 0); return () => clearTimeout(t); }, [open, !!pos]);
+  const menuKey = (e) => { const m = menuRef.current; if (!m) return; const its = [...m.querySelectorAll('.ob-mi')]; const i = its.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); setOpen(null); try { trigRef.current && trigRef.current.focus(); } catch { } return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = its.length; if (!n) return; its[((i < 0 ? -1 : i) + (e.key === 'ArrowDown' ? 1 : n - 1)) % n].focus(); return; }
+    if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); const x = e.key === 'Home' ? its[0] : its[its.length - 1]; if (x) x.focus(); return; }
+    if (e.key === 'Tab') { setOpen(null); try { trigRef.current && trigRef.current.focus(); } catch { } } };
   useEffect(() => { if (!open) return; const close = () => setOpen(null); window.addEventListener('resize', close); window.addEventListener('scroll', close, true); return () => { window.removeEventListener('resize', close); window.removeEventListener('scroll', close, true); }; }, [open]);
   // v56.226 (قرار المالك): في واجهة مُتوازن على الشاشات العريضة يُرسم صف القوائم الرئيس للتطبيق (الشريط ذو مسار الموقع) في الشريط العلوي
   const [slotA, setSlotA] = useState(null);
@@ -11210,7 +11217,7 @@ function OdooBar({ groups, cur, onPick, extra, sw, showSub, subEnd, crumb, top3 
       const ws = wRef.current, other = [...el.children].filter(x => !x.hasAttribute('data-obg') && !x.hasAttribute('data-obmore') && !x.classList.contains('ob-sp')).reduce((t, x) => t + x.getBoundingClientRect().width, 0);
       const avail = el.clientWidth - other + 2, all = ws.reduce((t, w) => t + w, 0) - 4;   // آخر عنصر بلا فاصل بعده
       if (all <= avail) { setFitN(n => (n === null ? n : null)); return; }
-      let k = 0, acc = 0; const more = 96; while (k < ws.length && acc + ws[k] + more <= avail) { acc += ws[k]; k++; }
+      const mb = el.querySelector(':scope > [data-obmore]'); let k = 0, acc = 0; const more = mb ? mb.getBoundingClientRect().width + 4 : 84; while (k < ws.length && acc + ws[k] + more <= avail) { acc += ws[k]; k++; }
       setFitN(n => (n === k ? n : k)); };
     calc(); const ro = new ResizeObserver(() => calc()); ro.observe(ob.parentElement || ob); return () => ro.disconnect(); }, [inTop, gKey, fitN === null, wide3, slotA]);
   const gs = (inTop && fitN !== null && fitN < gs0.length) ? [...gs0.slice(0, fitN), { id: '_more', ar: 'المزيد', more: true,
@@ -11228,10 +11235,10 @@ function OdooBar({ groups, cur, onPick, extra, sw, showSub, subEnd, crumb, top3 
               {TX(g.ar)}<ChevronDown size={12} className="ob-car" /></button>
             {open === g.id && pos && createPortal(<div className="ob-layer" dir={isEn() ? 'ltr' : 'rtl'} style={vars}>
               <div className="ob-back" onClick={() => setOpen(null)} />
-              <div className="ob-menu" style={pos}>
+              <div className="ob-menu" style={pos} ref={menuRef} role="menu" onKeyDown={menuKey}>
                 {subs.map(sb => (<React.Fragment key={sb || '_'}>
                   {sb && <div className="ob-hd">{TX(sb)}</div>}
-                  {g.items.filter(x => (x.sub || '') === sb).map(x => <button key={x.id} className={'ob-mi' + (x.id === cur ? ' on' : '') + (sb ? ' ind' : '')} onClick={() => pick(x.id)}>{TX(x.ar)}{x.badge ? <span className="ob-bd">{x.badge}</span> : null}</button>)}
+                  {g.items.filter(x => (x.sub || '') === sb).map(x => <button key={x.id} role="menuitem" className={'ob-mi' + (x.id === cur ? ' on' : '') + (sb ? ' ind' : '')} onClick={() => pick(x.id)}>{TX(x.ar)}{x.badge ? <span className="ob-bd">{x.badge}</span> : null}</button>)}
                 </React.Fragment>))}
               </div></div>, document.body)}
           </div>); })}
