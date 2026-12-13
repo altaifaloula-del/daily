@@ -94,3 +94,9 @@ export function orphanChunks(docs, base = 'rms8_org') {
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }
+/** v56.241 (مدقق الأمن): يفصل الأجزاء اليتيمة إلى ما يُحذف بأمان (أقدم من minAgeMin دقيقة) وما هو حديث (قد يكون نسخة كتابة جارية) */
+export function orphanSafe(orphans, updTimes, nowMs, minAgeMin) {
+  const ok = [], young = [];
+  for (const x of orphans || []) { const t = Date.parse((updTimes || {})[x.id] || ''); (Number.isFinite(t) && nowMs - t >= minAgeMin * 60000 ? ok : young).push(x); }
+  return { ok, young };
+}

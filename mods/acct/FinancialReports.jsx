@@ -222,6 +222,7 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
         {data.byCat.map(x => <L key={x.id} k={x.n} v={-x.v} c="var(--rose)" ind />)}
         <L k="الالتزامات الثابتة" v={-data.fixedTotal} c="var(--rose)" ind />
         <L k="الرواتب غير المصروفة بالفروع" v={-data.payrollRemaining} c="var(--rose)" ind />
+        {data.payrollNA && <div className="note" data-pay-na style={{ fontSize: 11.5 }}>الرواتب غير متاحة على هذا الجهاز (بلا صلاحية الرواتب ولا إجمالي محسوب بعد) — الرقم أعلاه لا يشملها.</div>}
         <L k="إجمالي التكاليف" v={-data.totalCost} c="var(--rose)" bold sub />
         <L k="الربح التشغيلي" v={data.operatingProfit} c={data.operatingProfit >= 0 ? 'var(--mint)' : 'var(--rose)'} bold />
         <L k="ضريبة القيمة المضافة المستحقة" v={-data.vatDue} c="var(--amber)" ind />

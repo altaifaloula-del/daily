@@ -139,14 +139,27 @@ test('H2b hrpCan: مطفأ ⇒ نعم؛ مفعّل ⇒ حسب المحمّل', (
   hrpSetLoaded(['iban', 'sal']); assert.equal(hrpCan(on, 'iban'), true); assert.equal(hrpCanAll(on, ['iban', 'id']), false); hrpSetLoaded([]);
 });
 
-import { hrpTotals, hrpTot, hrpBrTot } from '../hr-pii.js';
-test('H2b إجماليات الرواتب بلا أسماء: الكل ولكل فرع، والموقوف خارجها، وغيابها null لا صفر', () => {
-  const E = [{ id: 'a', branchId: 'b1', baseSalary: 3000, housingAllowance: 750 }, { id: 'b', branchId: 'b1', baseSalary: 2000, otherAllowance: 100 }, { id: 'c', branchId: 'b2', baseSalary: 4000 }, { id: 'd', branchId: 'b2', baseSalary: 9999, isActive: false }];
-  const t = hrpTotals(E, e => (e.baseSalary || 0) * 1.1);
-  assert.deepEqual(t.all, { gross: 9850, cost: 9900, n: 3 });
-  assert.deepEqual(t.byBr.b1, { gross: 5850, cost: 5500, n: 2 }); assert.deepEqual(t.byBr.b2, { gross: 4000, cost: 4400, n: 1 });
+import { hrpTotals, hrpTot, hrpBrTot, hrpTotAge } from '../hr-pii.js';
+test('H2b الإجماليات المخزّنة تطابق معادلات الشاشات الأصلية حرفيًا (المرشّح والبنود والتقريب)', () => {
+  // نسخ حرفية من المعادلات الأصلية (Accounting.jsx التوقع النقدي، App.jsx تخطيط الساعات/ربحية الفروع ومؤشر الموارد البشرية) ببديل لنسب التأمينات
+  const gr = (e) => ({ base: (e.baseSalary || 0) + (e.housingAllowance || 0), er: e.nationality === 'SA' ? 11.75 : 2 });
+  const gcfg = { enabled: true };
+  const E = [{ id: 'a', branchId: 'b1', baseSalary: 3333.33, housingAllowance: 833.33, transportAllowance: 300, otherAllowance: 150, gosiSubject: true, nationality: 'SA' },
+    { id: 'b', branchId: 'b1', baseSalary: 2000, gosiSubject: true, nationality: 'IN' }, { id: 'c', branchId: 'b2', baseSalary: 4000, status: 'terminated', gosiSubject: true, nationality: 'SA' },
+    { id: 'd', branchId: 'b2', baseSalary: 9999, housingAllowance: 1, isActive: false }, { id: 'z', branchId: 'b2', baseSalary: 0 }];
+  const fcOrig = E.filter(e => e.isActive !== false).reduce((a, e) => { const gross = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0); const g = gr(e); return a + gross + ((gcfg.enabled && e.gosiSubject) ? Math.round(g.base * g.er) / 100 : 0); }, 0);
+  const costOf = (e) => { const g = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0); const r = gr(e); return g + (gcfg.enabled && e.gosiSubject ? r.base * r.er / 100 : 0); };
+  const brOrig = (b) => { const emps = E.filter(e => e.isActive !== false && e.status !== 'terminated' && e.branchId === b); return { cost: emps.reduce((a, e) => a + costOf(e), 0), n: emps.filter(e => costOf(e) > 0).length, hr: E.filter(e => e.branchId === b).reduce((a, e) => a + (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0), 0) }; };
+  const t = hrpTotals(E, e => { if (!(gcfg.enabled && e.gosiSubject)) return 0; const g = gr(e); return g.base * g.er / 100; });
+  assert.ok(Math.abs(t.fc - fcOrig) < 1e-9, t.fc + ' ≠ ' + fcOrig);
+  const t3 = hrpTotals([...E, ...E, ...E].map((e, i) => ({ ...e, id: e.id + i })), e => { if (!(gcfg.enabled && e.gosiSubject)) return 0; const g = gr(e); return g.base * g.er / 100; });
+  for (const b of ['b1']) { const o = brOrig(b), x = t3.byBr[b]; assert.ok(Math.abs(x.cost - 3 * o.cost) < 1e-6 && x.n === 3 * o.n && Math.abs(x.hr - 3 * o.hr) < 1e-6, b + ' ' + JSON.stringify([x, o])); }
+  // مدقق الأمن: فرع بأقل من 3 موظفين بتكلفة لا يُخزَّن (يكشف الراتب) ويُعرض «غير متاح»
+  assert.deepEqual(t.small, ['b1', 'b2']); assert.equal(t.byBr.b1, undefined); assert.deepEqual(t3.small, ['b2'], 'b2: موظف واحد نشط بتكلفة ×3 = 3؟');
   assert.equal(hrpTot({}), null); assert.equal(hrpBrTot({}, 'b1'), null);
-  const o = { hrPii: { on: true, tot: t } }; assert.equal(hrpTot(o).all.gross, 9850); assert.deepEqual(hrpBrTot(o, 'b9'), { gross: 0, cost: 0, n: 0 });
+  const o = { hrPii: { on: true, tot: t, totAt: '2026-11-01T00:00:00Z' } }; assert.deepEqual(hrpBrTot(o, 'b9'), { cost: 0, n: 0, hr: 0 }); assert.equal(hrpBrTot(o, 'b1'), null, 'فرع صغير ⇒ غير متاح');
+  assert.deepEqual(hrpTotAge(o, Date.parse('2026-12-13T00:00:00Z')), { at: '2026-11-01', days: 42, stale: true });
+  assert.equal(hrpTotAge({}), null);
 });
 
 import { composeLogical } from '../scripts/backup-lib.mjs';
@@ -161,4 +174,11 @@ test('H2b الأجزاء اليتيمة: كل جزء لا يشير إليه ال
   const docs = { rms8_org: { parts: 2, ver: 'ab12', value: '' }, rms8_org__ab12_0: { chunk: 'xx' }, rms8_org__ab12_1: { chunk: 'y' }, rms8_org__ab12_2: { chunk: 'old' }, rms8_org__zz99_0: { chunk: 'سر' }, rms8_org__0: { chunk: '' }, rms8_core__ab12_5: { chunk: 'z' } };
   assert.deepEqual(orphanChunks(docs), [{ id: 'rms8_org__0', bytes: 0 }, { id: 'rms8_org__ab12_2', bytes: 3 }, { id: 'rms8_org__zz99_0', bytes: 4 }]);
   assert.deepEqual(orphanChunks({ rms8_org: { parts: 1, value: '{}' }, rms8_org__ab12_0: { chunk: 'a' } }).map(x => x.id), ['rms8_org__ab12_0'], 'رأس من جزء واحد: كل الأجزاء يتيمة');
+});
+
+import { orphanSafe } from '../scripts/backup-lib.mjs';
+test('H2b أداة الأجزاء اليتيمة: لا يُحذف الحديث (قد يكون كتابة جارية) ولا ما يُجهل عمره', () => {
+  const now = Date.parse('2026-12-13T12:00:00Z');
+  const r = orphanSafe([{ id: 'a', bytes: 1 }, { id: 'b', bytes: 2 }, { id: 'c', bytes: 3 }], { a: '2026-12-13T11:00:00Z', b: '2026-12-13T11:50:00Z' }, now, 15);
+  assert.deepEqual(r.ok.map(x => x.id), ['a']); assert.deepEqual(r.young.map(x => x.id), ['b', 'c']);
 });

@@ -1,24 +1,36 @@
 // v56.241 (H2b، مدقق الأمن) — أداة الأجزاء اليتيمة لمستند المنشأة (rms8_org) بحساب الخدمة.
-//   الافتراضي تشغيل جاف: يسرد المعرّفات والأحجام فقط (لا قيم). --apply يحذفها ثم يتحقق. حذف بيانات إنتاج ⇒ بموافقة المالك فقط.
+//   الافتراضي تشغيل جاف: يسرد المعرّفات والأحجام فقط (لا قيم). --apply يحذفها ثم يتحقق. حذف بيانات إنتاج ⇒ بموافقة المالك فقط، ويُفضَّل في نافذة صيانة.
+//   ضمانات ضد إتلاف مستند حي (كتابة جارية تكتب الأجزاء بنسخة جديدة ثم تحوّل الرأس إليها):
+//     (أ) لا يُحذف جزء عمره أقل من MIN_AGE_MIN دقيقة (من updateTime)؛ (ب) يُعاد قراءة الرأس قبل الحذف ويُلغى التشغيل إن تغيّر؛
+//     (ج) كل حذف مشروط بـ currentDocument.updateTime (لم يتغير منذ القراءة).
 //   الاستعمال: PROJECT_ID=… GOOGLE_APPLICATION_CREDENTIALS=… node scripts/org-orphans.mjs [--base rms8_org] [--apply]
 import { GoogleAuth } from 'google-auth-library';
-import { decodeFields, orphanChunks } from './backup-lib.mjs';
+import { decodeFields, orphanChunks, orphanSafe } from './backup-lib.mjs';
 
+const MIN_AGE_MIN = 15;
 const pid = process.env.PROJECT_ID; const apply = process.argv.includes('--apply');
 const bi = process.argv.indexOf('--base'); const base = bi > 0 ? process.argv[bi + 1] : 'rms8_org';
 if (!pid) { console.error('PROJECT_ID مطلوب'); process.exit(2); }
 if (!/^rms8_[a-z0-9_]{1,40}$/.test(base)) { console.error('اسم مستند غير صالح'); process.exit(2); }
 const client = await new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] }).getClient();
 const root = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(pid)}/databases/(default)/documents/platform`;
-const list = async () => { const docs = {}; let token = '';
+const list = async () => { const docs = {}, upd = {}; let token = '';
   do { const r = await client.request({ url: root + '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : '') });
-    for (const d of r.data.documents || []) { const id = d.name.split('/').pop(); if (id === base || id.startsWith(base + '__')) docs[id] = decodeFields(d.fields); }
+    for (const d of r.data.documents || []) { const id = d.name.split('/').pop(); if (id === base || id.startsWith(base + '__')) { docs[id] = decodeFields(d.fields); upd[id] = d.updateTime; } }
     token = r.data.nextPageToken || ''; } while (token);
-  return docs; };
-const before = orphanChunks(await list(), base);
-console.log((apply ? 'حذف' : 'تشغيل جاف') + ' — ' + base + ': ' + before.length + ' جزء يتيم، ' + before.reduce((a, x) => a + x.bytes, 0) + ' بايت');
-before.forEach(x => console.log('  ' + x.id + '  ' + x.bytes));
+  return { docs, upd }; };
+const L = await list();
+const cand = orphanSafe(orphanChunks(L.docs, base), L.upd, Date.now(), MIN_AGE_MIN);
+console.log((apply ? 'حذف' : 'تشغيل جاف') + ' — ' + base + ': ' + cand.ok.length + ' جزء يتيم قابل للحذف، ' + cand.ok.reduce((a, x) => a + x.bytes, 0) + ' بايت؛ ' + cand.young.length + ' أحدث من ' + MIN_AGE_MIN + ' دقيقة (لا يُحذف)');
+cand.ok.forEach(x => console.log('  ' + x.id + '  ' + x.bytes));
 if (!apply) process.exit(0);
-for (const x of before) await client.request({ url: root + '/' + encodeURIComponent(x.id), method: 'DELETE' });
-const after = orphanChunks(await list(), base);
-console.log(after.length ? '::error::بقي ' + after.length + ' جزء يتيم' : 'تحقق: لا أجزاء يتيمة ✓'); process.exit(after.length ? 1 : 0);
+// (ب) الرأس لم يتغير منذ القائمة
+const h = await client.request({ url: root + '/' + encodeURIComponent(base) });
+if (h.data.updateTime !== L.upd[base]) { console.error('::error::تغيّر رأس المستند أثناء التشغيل — أُلغي الحذف، أعد التشغيل لاحقًا'); process.exit(1); }
+let n = 0;
+for (const x of cand.ok) {
+  try { await client.request({ url: root + '/' + encodeURIComponent(x.id) + '?currentDocument.updateTime=' + encodeURIComponent(L.upd[x.id]), method: 'DELETE' }); n++; }   // (ج)
+  catch (e) { console.error('::warning::لم يُحذف ' + x.id + ' (تغيّر منذ القراءة؟) ' + (e?.response?.status || '')); }
+}
+const after = orphanChunks((await list()).docs, base);
+console.log('حُذف ' + n + '؛ المتبقي يتيمًا: ' + after.length + (after.length ? ' (منها الأحدث عمرًا — يُعاد التشغيل لاحقًا)' : ' ✓'));

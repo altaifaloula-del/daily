@@ -82,7 +82,8 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
   });
   const net = cr - dr;
   const qq = (q || '').trim();
-  const list = partners.filter(p => (filter === 'all' || p.type === filter) && (!qq || [p.name, p.code, p.phone, p.mobile2, p.contactPerson, p.email, p.tax, p.cat, p.city].some(v => v && String(v).includes(qq))));
+  const mobHideS = !hrpCan(org, 'mob'), idHideS = !hrpCan(org, 'id');   // v56.241 (H2b، مدقق الأمن): البحث لا يطابق جوالًا أو هوية محجوبين
+  const list = partners.filter(p => (filter === 'all' || p.type === filter) && (!qq || (p.type === 'employee' && (mobHideS || idHideS) ? [p.name, p.code, mobHideS ? '' : p.phone, mobHideS ? '' : p.mobile2, p.contactPerson, p.email, idHideS ? '' : p.tax, p.cat, p.city] : [p.name, p.code, p.phone, p.mobile2, p.contactPerson, p.email, p.tax, p.cat, p.city]).some(v => v && String(v).includes(qq))));
 
   // اعتماد/رفض طلبات الإضافة الواردة من الفروع
   const approveReq = async (r) => {
@@ -499,7 +500,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
         {canEdit && <button className="btn sm gh" data-cimp onClick={() => setImpC(true)}><ArrowUp size={14} />استيراد جهات اتصال</button>}
       </div>
 
-      {salHide && cEmp > 0 && (filter === 'all' || filter === 'employee') && <div className="note" data-emp-total><span>إجمالي أرصدة الموظفين</span> <span className="num">({cEmp})</span>: <b className="num"><BalCell bal={partners.filter(p => p.type === 'employee').reduce((a, p) => a + (Number(p.balance) || 0), 0)} /></b> <span>الأرصدة الفردية لمن يملك صلاحية «الرواتب والبدلات والتأمينات».</span></div>}
+      {salHide && cEmp > 0 && (filter === 'all' || filter === 'employee') && <div className="note" data-emp-total><span>صافي أرصدة الموظفين (رواتب مستحقة وسلف وعُهد)</span> <span className="num">({cEmp})</span>: <b className="num"><BalCell bal={partners.filter(p => p.type === 'employee').reduce((a, p) => a + (Number(p.balance) || 0), 0)} /></b> <span>الأرصدة الفردية لمن يملك صلاحية «الرواتب والبدلات والتأمينات».</span></div>}
       <div className="card">
         <div className="tw">
           <table className="tb cards">

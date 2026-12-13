@@ -11007,7 +11007,7 @@ test('v56.241 حجب بيانات الموظفين H2b: الآيبان مقنّ�
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.goto(base + 'live/Partners/admin'); await p.waitForSelector('table.tb', { timeout: 15000 }); await settle(p);
     await p.evaluate(split); await p.waitForTimeout(500);
-    const n = await p.locator('[data-emp-total]').innerText(); assert.match(n, /Employees' total balance/); assert.doesNotMatch(n, /[؀-ۿ]/, n);
+    const n = await p.locator('[data-emp-total]').innerText(); assert.match(n, /Employees' net balance/); assert.doesNotMatch(n, /[؀-ۿ]/, n);
     await p.screenshot({ path: dir + '/03-partners-en.png' });
     assert.deepEqual(errs, []); await ctx.close(); }
 });

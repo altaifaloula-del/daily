@@ -44,7 +44,7 @@ import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeede
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
-import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
+import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
    الحزمة الأولى تحمل الدخول والرئيسية والهيكل فقط؛ كل تطبيق في ملف مستقل يُنزَّل عند فتحه (ثم يُجلب الباقي بهدوء في الخلفية).
@@ -6800,7 +6800,7 @@ function PlatformApp() {
       const cl = coaClashNew(latest, next); if (cl) { say(cl, 'no'); return false; }   // v56.139 (COA-10)
       // v56.239 (H2a): الفصل/النسخ — العناصر المتغيرة تُكتب قبل المنشأة (فشلها في الفصل يوقف الحفظ؛ في النسخ المزدوج تحذير فقط)
       // v56.241 (H2b): إجماليات الرواتب بلا أسماء تُحدَّث على جهاز يملك الرواتب والجنسية (للأجهزة بلا صلاحية — لا صفر صامت)
-      if (hrpMode(next) !== 'off' && hrpCanAll(next, ['sal', 'nat'])) { const gc = next.gosiCfg || {}; const tot = hrpTotals(next.employees, e => { const g = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0); const gr = gosiRatesFor(e, gc); return g + (gc.enabled && e.gosiSubject ? Math.round(gr.base * gr.er) / 100 : 0); });
+      if (hrpMode(next) !== 'off' && hrpCanAll(next, ['sal', 'nat'])) { const gc = next.gosiCfg || {}; const tot = hrpTotals(next.employees, e => { if (!(gc.enabled && e.gosiSubject)) return 0; const gr = gosiRatesFor(e, gc); return gr.base * gr.er / 100; });
         if (JSON.stringify(tot) !== JSON.stringify((next.hrPii || {}).tot)) next = { ...next, hrPii: { ...next.hrPii, tot, totAt: nowISO() } }; }
       const hp = hrpPrepareSave(next, hrpRef.current);
       if (hp.err) { say('لم يُحفظ: تعديل بيانات الموظفين الحساسة يتطلب دخول مسؤول النظام بالتحقق بخطوتين', 'no'); return false; }
@@ -8880,9 +8880,9 @@ function staffingPlan(org, ops, opts = {}) {
     const emps = (org.employees || []).filter(e => e.isActive !== false && e.status !== 'terminated' && e.branchId === b.id);
     const costOf = (e) => { const g = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0); const gr = gosiRatesFor(e, org.gosiCfg); return g + (gosiOn && e.gosiSubject ? gr.base * gr.er / 100 : 0); };
     const paidEmps = emps.filter(e => costOf(e) > 0);
-    const bt = !hrpCan(org, 'sal') ? hrpBrTot(org, b.id) : null;   // v56.241 (H2b): بلا صلاحية الرواتب ⇒ متوسط الفرع من الإجمالي المخزّن
-    const rate = bt ? (bt.n ? bt.cost / stdH / bt.n : null) : paidEmps.length ? sum(paidEmps, e => costOf(e) / stdH) / paidEmps.length : null;
-    if (rate == null) notes.push({ sev: 'warn', msg: 'لا رواتب مسجّلة لموظفي الفرع — لا يمكن حساب تكلفة الساعة وميزانية الساعات' });
+    const bt = !hrpCalc(org) ? hrpBrTot(org, b.id) : null;   // v56.241 (H2b): بلا الرواتب والجنسية ⇒ متوسط الفرع من الإجمالي المخزّن (غائب ⇒ null: «لا رواتب» لا صفر)
+    const rate = !hrpCalc(org) ? (bt && bt.n ? bt.cost / stdH / bt.n : null) : paidEmps.length ? sum(paidEmps, e => costOf(e) / stdH) / paidEmps.length : null;
+    if (rate == null) notes.push({ sev: 'warn', msg: !hrpCalc(org) ? 'تكلفة رواتب الفرع غير متاحة على هذا الجهاز (بلا صلاحية الرواتب، أو فرع بأقل من 3 موظفين) — لا يمكن حساب تكلفة الساعة' : 'لا رواتب مسجّلة لموظفي الفرع — لا يمكن حساب تكلفة الساعة وميزانية الساعات' });
     const tpls = (ops.shiftTemplates || []).filter(t => t.branchId === b.id).map(t => ({ ...t, ...stSpan(t) })).filter(t => t.paid > 0);
     if (!tpls.length) notes.push({ sev: 'warn', msg: 'لا قوالب ورديات للفرع — يظهر الاحتياج اليومي فقط؛ أضف القوالب من «محرّك الورديات»' });
     // مبيعات كل ساعة لكل يوم أسبوع من نقطة البيع
@@ -16899,7 +16899,7 @@ function profitDays(org, ops, opts = {}) {
     const notes = [];
     const emps = (org.employees || []).filter(e => e.isActive !== false && e.status !== 'terminated' && e.branchId === b.id);
     const empCost = (e) => { const g = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0); const gr = gosiRatesFor(e, org.gosiCfg); return g + (gosiOn && e.gosiSubject ? gr.base * gr.er / 100 : 0); };
-    const payM = !hrpCan(org, 'sal') ? ((hrpBrTot(org, b.id) || { cost: 0 }).cost) : sum(emps, empCost);   // v56.241 (H2b): الإجمالي المخزّن بلا صلاحية الرواتب
+    const payM = !hrpCalc(org) ? ((hrpBrTot(org, b.id) || { cost: NaN }).cost) : sum(emps, empCost);   // v56.241 (H2b): الإجمالي المخزّن بلا الرواتب والجنسية؛ غائب ⇒ NaN يُعرض «غير متاح»
     // التكاليف الثابتة الشهرية: المُدخلة في الإعداد + عقود إيجار الفرع (ما يعادل الشهر) السارية في اليوم
     const fixedItems = (cfg.fixed || []).filter(x => x.branchId === b.id && Number(x.amount) > 0);
     const leases = (org.documents || []).filter(dc => dc.type === 'lease' && dc.branchId === b.id && Number(dc.rent) > 0 && LEASE_EVERY[dc.payEvery]);
@@ -16948,7 +16948,7 @@ function profitDays(org, ops, opts = {}) {
       // العمالة
       let labor = null;
       if (cfg.laborBasis === 'attendance') { if (!att.length) na.labor = 'لا حضور موثّق لموظفي الفرع'; else labor = r2(sum(emps, e => hrsOf(e.id, d) * empCost(e) / stdH)); }
-      if (cfg.laborBasis === 'payroll') { if (!emps.length) na.labor = 'لا موظفين مسجلين للفرع'; else labor = r2(alloc(d, payM)); }
+      if (cfg.laborBasis === 'payroll') { if (!emps.length) na.labor = 'لا موظفين مسجلين للفرع'; else if (Number.isNaN(payM)) na.labor = 'تكلفة الرواتب غير متاحة على هذا الجهاز — بلا صلاحية الرواتب، أو فرع بأقل من 3 موظفين، أو لا إجمالي محسوب بعد'; else labor = r2(alloc(d, payM)); }
       const fixed = r2(alloc(d, fixedM(d)));
       if (missing.length) { na.cfg = 'أكمل إعدادات الربحية'; }
       const ok = !Object.keys(na).length && gross > 0;
@@ -16967,7 +16967,7 @@ function profitDays(org, ops, opts = {}) {
     tot.foodPct = tot.net > 0 && tot.food != null ? r2(tot.food / tot.net * 100) : null; tot.laborPct = tot.net > 0 && tot.labor != null ? r2(tot.labor / tot.net * 100) : null;
     tot.primePct = tot.foodPct != null && tot.laborPct != null ? r2(tot.foodPct + tot.laborPct) : null; tot.marginPct = tot.margin != null && tot.net > 0 ? r2(tot.margin / tot.net * 100) : null;
     tot.usageGapPct = tot.food != null && tot.theo > 0 && cfg.foodBasis === 'both' ? r2((tot.food - tot.theo) / tot.theo * 100) : null;
-    return { id: b.id, name: b.name, days, tot, notes, payM: r2(payM), fixedM: r2(fixedM(to)) };
+    return { id: b.id, name: b.name, days, tot, notes, payM: Number.isNaN(payM) ? null : r2(payM), fixedM: r2(fixedM(to)) };
   });
   return { from, to, missing, enabled: !!cfg.enabled && !missing.length, branches: out, vat: vr > 0 };
 }
@@ -19693,8 +19693,9 @@ function computeIncome(org, ops, closings, ids, from, to) {
   const fixedTotal = sum(fx, f => (f.rentAmount || 0) + (f.electricityBill || 0) + (f.waterBill || 0) + (f.internetBill || 0) + (f.otherBills || 0));
 
   const emps = (org.employees || []).filter(e => ids.includes(e.branchId));
-  const monthlyPayroll = !hrpCan(org, 'sal') ? sum(ids, id => (hrpBrTot(org, id) || { gross: 0 }).gross) : sum(emps, e => (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0));   // v56.241 (H2b)
-  const payrollCost = monthlyPayroll * Math.max(1, monthsInRange.length);
+  const monthlyPayroll = !hrpCalc(org) ? (hrpTot(org) && ids.every(id => hrpBrTot(org, id)) ? sum(ids, id => hrpBrTot(org, id).hr) : NaN) : sum(emps, e => (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0));   // v56.241 (H2b)
+  const payrollNA = Number.isNaN(monthlyPayroll);   // v56.241 (H2b): بلا صلاحية الرواتب ولا إجمالي مخزّن ⇒ «غير متاح» (لا صفر صامت)
+  const payrollCost = (payrollNA ? 0 : monthlyPayroll) * Math.max(1, monthsInRange.length);
   const paidAtBranch = sum(byCat.filter(x => ['ec2', 'ec3'].includes(x.id)), x => x.v);
   const payrollRemaining = Math.max(0, payrollCost - paidAtBranch);
 
@@ -19710,7 +19711,7 @@ function computeIncome(org, ops, closings, ids, from, to) {
 
   return {
     n: cls.length, R, grossRevenue, commissions, netRevenue, byCat, branchExpenses,
-    fixedTotal, payrollRemaining, vatOut, vatIn, vatDue, totalCost, operatingProfit,
+    fixedTotal, payrollRemaining, payrollNA, vatOut, vatIn, vatDue, totalCost, operatingProfit,
     netAfterVat, cashVariance, months: monthsInRange.length
   };
 }

@@ -220,24 +220,43 @@ export const hrpCan = (org, el) => hrpMode(org) === 'off' || _hrpEls.includes(el
 export const hrpCanAll = (org, els) => (els || []).every(el => hrpCan(org, el));
 
 /* ===== v56.241 (H2b) — إجماليات الرواتب بلا أسماء (قرار المالك: التوقع النقدي بإجمالي واحد) =====
-   تُحسب على جهاز يملك الرواتب والجنسية عند حفظ المنشأة، وتُخزَّن في org.hrPii.tot {all, byBr:{فرع:{gross, cost, n}}}، فيستعملها
-   التوقع النقدي وربحية الفروع وتخطيط الساعات على الأجهزة بلا صلاحية — بدل صفر صامت. cost = الإجمالي + حصة المنشأة في التأمينات. */
-export function hrpTotals(employees, costFn) {
-  const byBr = {}; let gross = 0, cost = 0, n = 0;
+   تُحسب على جهاز يملك الرواتب والجنسية معًا عند حفظ المنشأة، وتُخزَّن في org.hrPii.tot مع تاريخها، فيستعملها التوقع النقدي وربحية
+   الفروع وتخطيط الساعات ومؤشر الموارد البشرية على الأجهزة بلا صلاحية. مدقق صحة العمليات المحاسبية: كل رقم مخزّن يطابق **معادلة شاشته
+   الأصلية حرفيًا** (المرشّح والبنود والتقريب) فلا يختلف الرقم بين جهاز مخوّل وغير مخوّل:
+     fc  — التوقع النقدي: كل من ليس isActive=false؛ الإجمالي (بالبدلات الأخرى) + حصة المنشأة مقرّبة Math.round(base*er)/100
+     cost/n — تخطيط الساعات وربحية الفروع (لكل فرع): النشط غير المنتهي؛ الإجمالي + base*er/100 بلا تقريب؛ n = من تكلفته > 0
+     hr  — مؤشر الموارد البشرية (لكل فرع): كل الموظفين؛ الأساسي + السكن + النقل (بلا البدلات الأخرى) */
+const gross4 = (e) => (Number(e.baseSalary) || 0) + (Number(e.housingAllowance) || 0) + (Number(e.transportAllowance) || 0) + (Number(e.otherAllowance) || 0);
+export function hrpTotals(employees, erShare) {
+  const er = typeof erShare === 'function' ? erShare : () => 0;   // (e) => base*er/100 بلا تقريب (0 لغير المشترك)
+  const byBr = {}; let fc = 0;
   for (const e of employees || []) {
-    if (!e || e.isActive === false || e.status === 'terminated') continue;
-    const g = (Number(e.baseSalary) || 0) + (Number(e.housingAllowance) || 0) + (Number(e.transportAllowance) || 0) + (Number(e.otherAllowance) || 0);
-    const c = costFn ? Number(costFn(e)) || 0 : g;
-    const b = byBr[e.branchId || ''] || (byBr[e.branchId || ''] = { gross: 0, cost: 0, n: 0 });
-    b.gross = r2(b.gross + g); b.cost = r2(b.cost + c); if (c > 0) b.n++;
-    gross = r2(gross + g); cost = r2(cost + c); if (c > 0) n++;
+    if (!e) continue;
+    const b = byBr[e.branchId || ''] || (byBr[e.branchId || ''] = { cost: 0, n: 0, hr: 0 });
+    b.hr += (Number(e.baseSalary) || 0) + (Number(e.housingAllowance) || 0) + (Number(e.transportAllowance) || 0);
+    if (e.isActive === false) continue;
+    const sh = Number(er(e)) || 0;
+    fc += gross4(e) + Math.round(sh * 100) / 100;
+    if (e.status === 'terminated') continue;
+    const c = gross4(e) + sh; b.cost += c; if (c > 0) b.n++;
   }
-  return { all: { gross, cost, n }, byBr };
+  // مدقق الأمن: فرع بأقل من HRP_MIN_N موظفين (ومنه موظفو المركز '') يكشف راتب الشخص — لا يُخزَّن، ويُعرض «غير متاح»
+  const small = [];
+  for (const k of Object.keys(byBr)) if (byBr[k].n < HRP_MIN_N) { small.push(k); delete byBr[k]; }
+  return { fc, byBr, small: small.sort() };
 }
-const r2 = (x) => Math.round(x * 100) / 100;
-// الإجماليات المخزّنة لجهاز بلا صلاحية الرواتب (null ⇒ لا حساب بعد: «غير متاح» لا صفر)
+export const HRP_MIN_N = 3;   // حد الإخفاء (قابل لتعديل المالك)
+// الإجماليات المخزّنة لجهاز بلا صلاحية الرواتب — null ⇒ «غير متاح» (لا صفر صامت)
 export function hrpTot(org) {
   const t = org && org.hrPii && org.hrPii.tot;
-  return t && t.all ? t : null;
+  return t && typeof t.fc === 'number' && t.byBr ? t : null;
 }
-export const hrpBrTot = (org, brId) => { const t = hrpTot(org); return t ? (t.byBr[brId || ''] || { gross: 0, cost: 0, n: 0 }) : null; };
+export const hrpBrTot = (org, brId) => { const t = hrpTot(org); if (!t || (t.small || []).includes(brId || '')) return null; return t.byBr[brId || ''] || { cost: 0, n: 0, hr: 0 }; };
+// هل يحسب هذا الجهاز تكلفة الرواتب بنفسه؟ يلزم الرواتب والجنسية معًا (نسب التأمينات بالجنسية) — مطفأ ⇒ نعم
+export const hrpCalc = (org) => hrpCanAll(org, ['sal', 'nat']);
+// عمر الإجمالي المخزّن: «محسوب في» + تنبيه إن مضى أكثر من 30 يومًا
+export function hrpTotAge(org, nowMs) {
+  const at = org && org.hrPii && org.hrPii.totAt; if (!at) return null;
+  const days = Math.floor(((nowMs || Date.now()) - Date.parse(at)) / 86400000);
+  return { at: String(at).slice(0, 10), days, stale: days > 30 };
+}
