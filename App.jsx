@@ -10354,7 +10354,7 @@ function loyAudit(doc, ops, opt) {
     flag(t, 'unknown');
   });
   // v56.231: رصيد سالب بعد استبدال (قرار المالك: يُمنع) — يُكشف بتتبع الرصيد الجاري لكل جوال بترتيب الوقت
-  { const run = {}; ((doc && doc.tx) || []).slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))).forEach(t => { if (!t || !t.phone) return; const v = (run[t.phone] || 0) + (Number(t.pts) || 0); run[t.phone] = v;
+  { const run = {}; ((doc && doc.tx) || []).filter(t => t && t.at).slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))).forEach(t => { if (!t || !t.phone) return;   /* بلا وقت لا يُعرف الترتيب فلا يُحكم عليه */ const v = (run[t.phone] || 0) + (Number(t.pts) || 0); run[t.phone] = v;
     if (v < -0.001 && (Number(t.pts) || 0) < 0 && /(:r$|^rw:)/.test(String(t.id || ''))) flag(t, 'negBal', { expected: 0 }); }); }
   const cpn = []; Object.entries((doc && doc.cpn) || {}).forEach(([code, L]) => (L || []).forEach(u => {
     if (!u || u.rel) return; const age = now - Date.parse(u.at || 0); if (!(age > 864e5)) return;   // يوم سماح لفواتير الأجهزة غير المتزامنة
