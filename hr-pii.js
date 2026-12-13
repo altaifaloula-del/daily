@@ -71,6 +71,7 @@ export function hrpSplit(employees) {
       }
       if (Object.keys(p).length) parts[el][emp.id] = p;
     }
+    if (emp.iban) s.ibanMask = maskIban(emp.iban);   // v56.241 (H2b): قرار المالك — الآيبان مقنّعًا (أول 4 وآخر 4) في البطاقة المختصرة
     return s;
   });
   return { short, parts };
@@ -89,6 +90,7 @@ export function hrpMerge(short, parts) {
       e = { ...e, ...flat };
       if (el === 'id' && docs && Array.isArray(e.docs)) e = { ...e, docs: e.docs.map(d => (d && docs[d.id]) ? { ...d, ...docs[d.id] } : d) };
     }
+    if (e.iban && 'ibanMask' in e) { const { ibanMask: _m, ...rest } = e; e = rest; }   // الآيبان الكامل محمّل ⇒ لا حاجة للقناع (الدمج الكامل = الأصل تمامًا)
     return e;
   });
 }
@@ -136,7 +138,7 @@ export const hrpAllLoaded = (els) => HRP_ELS.every(e => (els || []).includes(e))
 // عرض المنشأة على الجهاز: وضع الفصل ⇒ دمج ما حُمّل؛ غيره ⇒ كما هي
 export function hrpView(org, parts) {
   if (hrpMode(org) !== 'split' || !org) return org;
-  return { ...org, employees: hrpMerge(org.employees || [], parts || {}) };
+  return hrpMergeOrg(org, parts || {});
 }
 
 const sameJ = (a, b) => JSON.stringify(a || {}) === JSON.stringify(b || {});
@@ -149,14 +151,14 @@ export function hrpPrepareSave(next, loaded) {
   const mode = hrpMode(next);
   if (mode === 'off') return { store: next, writes: [] };
   const L = loaded || { els: [], parts: {} };
-  const { short, parts } = hrpSplit(next.employees || []);
+  const { org: shortOrg, parts } = hrpSplitOrg(next);
   const changed = HRP_ELS.filter(el => !sameJ(parts[el], L.parts && L.parts[el]));
   if (mode === 'dual') {
     if (!hrpAllLoaded(L.els)) return { store: next, writes: [] };
     return { store: next, writes: changed.map(el => ({ el, value: { e: parts[el] } })) };
   }
   if (changed.length && !hrpAllLoaded(L.els)) return { err: 'hrp-not-loaded', store: null, writes: [] };
-  return { store: { ...next, employees: short }, writes: changed.map(el => ({ el, value: { e: parts[el] } })) };
+  return { store: shortOrg, writes: changed.map(el => ({ el, value: { e: parts[el] } })) };
 }
 
 /* v56.239 (H2a، مدقق صحة العمليات المحاسبية): الحارس الإلزامي — قيود الرواتب والمخصصات والخصومات تُحسب من بطاقات الموظفين، فإن
@@ -187,5 +189,55 @@ export const hrpReadyNow = (org) => hrpPayrollReady(org, _hrpEls);
 // v56.239: نسخة المنشأة لما يُحفظ على الجهاز (اللقطات اليومية ولقطات ما قبل التفريغ) — وضع الفصل ⇒ البطاقة المختصرة فقط
 export function hrpStrip(org) {
   if (hrpMode(org) !== 'split' || !org) return org;
-  return { ...org, employees: hrpSplit(org.employees || []).short };
+  return hrpSplitOrg(org).org;
 }
+
+/* ===== v56.241 (H2b) — طلبات المنشأة الحساسة: طلبات آيبان الموظفين (org.ibanReqs بـ ent «emp:») وطلبات تعديل الرواتب (org.salaryReqs)
+   تنتقل مع عنصريهما (مدقق الأمن، التقرير الأول)، تحت المفتاح «__reqs» في جزء العنصر. طلبات آيبان الموردين تبقى في المنشأة. */
+const REQ_OF = { iban: { k: 'ibanReqs', is: r => !!(r && typeof r.ent === 'string' && r.ent.startsWith('emp:')) }, sal: { k: 'salaryReqs', is: () => true } };
+export function hrpSplitOrg(org) {
+  const { short, parts } = hrpSplit((org && org.employees) || []);
+  const o = { ...org, employees: short };
+  for (const el of Object.keys(REQ_OF)) {
+    const { k, is } = REQ_OF[el]; const arr = (org && org[k]) || [];
+    const mine = arr.filter(is);
+    if (mine.length) { parts[el] = { ...parts[el], __reqs: mine }; }
+    if (k in (org || {})) o[k] = arr.filter(r => !is(r));
+  }
+  return { org: o, parts };
+}
+export function hrpMergeOrg(org, parts) {
+  const P = parts || {};
+  const o = { ...org, employees: hrpMerge((org && org.employees) || [], P) };
+  for (const el of Object.keys(REQ_OF)) {
+    const rq = P[el] && P[el].__reqs;
+    if (Array.isArray(rq) && rq.length) o[REQ_OF[el].k] = [...((org && org[REQ_OF[el].k]) || []), ...rq];
+  }
+  return o;
+}
+// هل يملك هذا الجهاز العنصر؟ مطفأ ⇒ نعم (كما كان)؛ غيره ⇒ حسب ما حُمّل فعلًا (المنح + التحقق بخطوتين)
+export const hrpCan = (org, el) => hrpMode(org) === 'off' || _hrpEls.includes(el);
+export const hrpCanAll = (org, els) => (els || []).every(el => hrpCan(org, el));
+
+/* ===== v56.241 (H2b) — إجماليات الرواتب بلا أسماء (قرار المالك: التوقع النقدي بإجمالي واحد) =====
+   تُحسب على جهاز يملك الرواتب والجنسية عند حفظ المنشأة، وتُخزَّن في org.hrPii.tot {all, byBr:{فرع:{gross, cost, n}}}، فيستعملها
+   التوقع النقدي وربحية الفروع وتخطيط الساعات على الأجهزة بلا صلاحية — بدل صفر صامت. cost = الإجمالي + حصة المنشأة في التأمينات. */
+export function hrpTotals(employees, costFn) {
+  const byBr = {}; let gross = 0, cost = 0, n = 0;
+  for (const e of employees || []) {
+    if (!e || e.isActive === false || e.status === 'terminated') continue;
+    const g = (Number(e.baseSalary) || 0) + (Number(e.housingAllowance) || 0) + (Number(e.transportAllowance) || 0) + (Number(e.otherAllowance) || 0);
+    const c = costFn ? Number(costFn(e)) || 0 : g;
+    const b = byBr[e.branchId || ''] || (byBr[e.branchId || ''] = { gross: 0, cost: 0, n: 0 });
+    b.gross = r2(b.gross + g); b.cost = r2(b.cost + c); if (c > 0) b.n++;
+    gross = r2(gross + g); cost = r2(cost + c); if (c > 0) n++;
+  }
+  return { all: { gross, cost, n }, byBr };
+}
+const r2 = (x) => Math.round(x * 100) / 100;
+// الإجماليات المخزّنة لجهاز بلا صلاحية الرواتب (null ⇒ لا حساب بعد: «غير متاح» لا صفر)
+export function hrpTot(org) {
+  const t = org && org.hrPii && org.hrPii.tot;
+  return t && t.all ? t : null;
+}
+export const hrpBrTot = (org, brId) => { const t = hrpTot(org); return t ? (t.byBr[brId || ''] || { gross: 0, cost: 0, n: 0 }) : null; };

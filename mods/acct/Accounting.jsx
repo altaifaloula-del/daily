@@ -78,6 +78,7 @@ import { InfoNote } from '../ui/InfoTip.jsx';
 import { shellApp } from '../../ui-shell.js';   // v56.92 «واجهة العمل v2» الدفعة 2 — المفتاح نفسه org.uiShell.v2 (معطّل افتراضيًا)
 import { AcctTopMenu } from '../shell/ShellHub.jsx';
 import { JeApp } from '../shell/JeApp.jsx';
+import { hrpCan, hrpTot } from '../../hr-pii.js';   // v56.241 (H2b)
 import { roleHasTab } from '../../App.jsx';
 import { motionOn } from '../../ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { AcctSkel } from '../ui/AcctSkel.jsx';   // v56.132 هيكل التحميل
@@ -1851,7 +1852,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const avgSales = Math.round(sum(cc.filter(inRecent), c => c.totalRevenue || 0) / nMo);
     const avgOpex = Math.round(sum(cc.filter(inRecent), c => sum(c.expenses || [], e => e.amount || 0)) / nMo);
     const gcfg = org.gosiCfg || {};
-    const payroll = R(sum((org.employees || []).filter(e => e.isActive !== false), e => {
+    // v56.241 (H2b) قرار المالك: بلا صلاحية الرواتب ⇒ إجمالي واحد بلا أسماء (محسوب على جهاز مخوّل ومخزّن في org.hrPii.tot)
+    const payroll = !hrpCan(org, 'sal') ? R((hrpTot(org) || { all: { cost: 0 } }).all.cost) : R(sum((org.employees || []).filter(e => e.isActive !== false), e => {
       const gross = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0);
       const grr = gosiRatesFor(e, gcfg); const gEr = (gcfg.enabled && e.gosiSubject) ? Math.round(grr.base * grr.er) / 100 : 0;
       return gross + gEr;
