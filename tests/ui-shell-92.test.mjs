@@ -196,7 +196,7 @@ test('حراسة الكود: المفتاح مطفأ ⇒ الشكل القديم
   const tr = rd('mods/acct/Treasury.jsx'), cv = rd('mods/acct/CashVouchers.jsx'), acc = rd('mods/acct/Accounting.jsx'), app = rd('App.jsx');
   assert.match(tr, /const shell = shellApp\(org, 'treasury'\);/); assert.match(tr, /\{!shell && <div className="abar">/); assert.match(tr, /\{!shell && <div className="row">/);
   assert.match(tr, /\{tab === 'out' && isCentral && !shell && \(/, 'جدول أوامر الصرف القديم كما هو بلا المفتاح'); assert.match(tr, /\{shell && tab === 'out' && isCentral && <DsApp /);
-  assert.match(tr, /<CashVouchers org=\{org\} ops=\{ops\} me=\{me\} commit=\{commit\} say=\{say\} \{\.\.\.\(shell \? \{ shell: true, pulse, canAudit \} : \{\}\)\} \/>/, 'shell يُمرَّر مع المفتاح فقط');
+  assert.match(tr, /<CashVouchers org=\{org\} ops=\{ops\} me=\{me\} commit=\{commit\} commitOrg=\{commitOrg\} say=\{say\} \{\.\.\.\(shell \? \{ shell: true, pulse, canAudit \} : \{\}\)\} \/>/, 'shell يُمرَّر مع المفتاح فقط');
   assert.match(cv, /if \(shell\) return \(<>/); assert.match(cv, /\{cvModal\}\n    <\/div>\);/, 'نافذة السند نفسها في الشكلين'); assert.equal(cv.split('{cvModal}').length, 3);
   assert.match(acc, /const shell = shellApp\(org, 'acct'\);/); assert.match(acc, /\{!shell && <div className="abar">/); assert.match(acc, /if \(shell\) return shellRec \|\| !manualBtn \? null :/);
   assert.match(acc, /const viewOK = \(v\) => \(v === 'jm' \? shell && !acctDeny\.has\(acctSecKey\('jr'\)\) : !acctDeny\.has\(acctSecKey\(v\)\)\);/, '«القيود اليدوية» بصلاحية «القيود اليومية» ومع المفتاح فقط');
