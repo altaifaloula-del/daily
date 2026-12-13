@@ -44,7 +44,7 @@ import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeede
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
-import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
+import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
    الحزمة الأولى تحمل الدخول والرئيسية والهيكل فقط؛ كل تطبيق في ملف مستقل يُنزَّل عند فتحه (ثم يُجلب الباقي بهدوء في الخلفية).
@@ -5601,7 +5601,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.242';
+const APP_VER = 'v56.244';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6813,6 +6813,9 @@ function PlatformApp() {
       if (lkWhy) { say(lkWhy === 'accounts' ? LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
       const cl = coaClashNew(latest, next); if (cl) { say(cl, 'no'); return false; }   // v56.139 (COA-10)
       // v56.239 (H2a): الفصل/النسخ — العناصر المتغيرة تُكتب قبل المنشأة (فشلها في الفصل يوقف الحفظ؛ في النسخ المزدوج تحذير فقط)
+      // v56.241 (H2b): إجماليات الرواتب بلا أسماء تُحدَّث على جهاز يملك الرواتب والجنسية (للأجهزة بلا صلاحية — لا صفر صامت)
+      if (hrpMode(next) !== 'off' && hrpCanAll(next, ['sal', 'nat'])) { const gc = next.gosiCfg || {}; const tot = hrpTotals(next.employees, e => { if (!(gc.enabled && e.gosiSubject)) return 0; const gr = gosiRatesFor(e, gc); return gr.base * gr.er / 100; });
+        if (JSON.stringify(tot) !== JSON.stringify((next.hrPii || {}).tot)) next = { ...next, hrPii: { ...next.hrPii, tot, totAt: nowISO() } }; }
       const hp = hrpPrepareSave(next, hrpRef.current);
       if (hp.err) { say('لم يُحفظ: تعديل بيانات الموظفين الحساسة يتطلب دخول مسؤول النظام بالتحقق بخطوتين', 'no'); return false; }
       // كتابة مشروطة (مدقق الأمن): مسؤولان يحفظان معًا ⇒ الثاني «تعارض» فيعيد القراءة والدمج — لا يمحو تعديل الأول
