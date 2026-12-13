@@ -255,11 +255,25 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         return { itemId: l.itemId, qty: String(q), price: q ? String(Math.round(base / q * 10000) / 10000) : '', uom: l.uomName || '', ...(l.note ? { note: l.note } : {}) }; }) }; };
   const svcToForm = (i) => ({ supplierId: i.supplierId, invoiceNo: '', date: today(), dueDate: today(), branchId: i.branchId || '', copyOf: i.id, ...(i.projectId ? { projectId: i.projectId } : {}), ...(i.deptId ? { deptId: i.deptId } : {}), ...(i.cur ? { cur: i.cur, rate: i.fxRate } : {}),
     lines: (i.expLines || []).map(l => ({ desc: l.desc, accCode: l.accCode, net: String(l.fcNet != null ? l.fcNet : l.net), taxable: Math.abs(l.vat || 0) > 0.004 })) });
+  /* v56.232 المراجعة، وv56.234 (طلب المالك «صحح أي ثغرة»): فاتورة مرتبطة لا تُعاد بناؤها من النموذج — invToForm لا يحمل poId/grnRefs/grnRef،
+     فإعادة بنائها تضاعف المخزون وتترك 2105 مفتوحًا، أو تيتّم سدادًا موزَّعًا أو إشعارًا أو تحميل تكاليف. o = ops (الشاشة) أو d (داخل الحفظ) */
+  const invLinkWhy = (i, o) => { const O = o || ops;
+    if (!i) return 'غير موجودة';
+    if (i.poId || (i.grnRefs || []).length || i.auto || (i.lines || []).some(l => l && l.grnRef) || invDelUnlink(O, i.id).hits.length) return 'مرتبطة بأمر شراء أو استلام';
+    if ((i.voidedPayments || []).length) return 'عليها دفعات ملغاة يبقى سجلها ظاهرًا';
+    if ((O.closingInvPays || []).some(p => Array.isArray(p.alloc) && p.alloc.some(([id]) => id === i.id))) return 'عليها سداد مركزي موزَّع';
+    if ((O.closings || []).some(c => (c.supplierPayments || []).some(pm => pm.invoiceId === i.id))) return 'عليها سداد في إغلاق فرع';
+    if ((O.invoices || []).some(x => x.id !== i.id && x.appliesTo === i.id)) return 'عليها إشعار دائن أو مدين مطبّق';
+    const mk = new Set([...(O.stockMoves || []).filter(m => m.invoiceId === i.id).map(m => 'sm:' + m.id), ...(O.whMoves || []).filter(m => m.invoiceId === i.id).map(m => 'wm:' + m.id)]);
+    if ((O.invoices || []).some(x => x.landed && (((x.landed.refs || []).includes(i.id)) || (x.landed.rows || []).some(r => mk.has(r.key))))) return 'وُزّعت عليها تكاليف إضافية';
+    return '';
+  };
   // v51.9 — تعديل فاتورة مورد غير مسددة في فترة مفتوحة: تُستبدل بفاتورة مصحّحة (بنودها وحركاتها المخزنية)، ويبقى أصلها في سجل التدقيق
   const invEditable = (i) => i && i.source === 'stored' && i.kind !== 'svc' && !i.creditNote && !i.supDebit && !i.cur && i.amount > 0
     && !(invPaidSum(i) > 0) && !(branchPaid(i.id) > 0)   // v56.66: والمسدَّدة بسند صرف لا تُعدَّل
-    && !periodLocked(org, String(i.date || '').slice(0, 10)) && canEditRec(me, 'inv', i);
-  const editInv = (i) => { if (!invEditable(i)) return say('لا يمكن تعديل هذه الفاتورة (مسددة، أو فترة مقفلة، أو بلا صلاحية)', 'no');
+    && !periodLocked(org, String(i.date || '').slice(0, 10)) && canEditRec(me, 'inv', i)
+    && !invLinkWhy(i);   // v56.234: المرتبطة لا تُعدَّل بإعادة البناء — تُصحَّح بإشعار دائن/مدين
+  const editInv = (i) => { if (!invEditable(i)) { const w = i && invLinkWhy(i); return say(w ? 'لا تُعدَّل هذه الفاتورة — ' + w + '. صحّحها بإشعار دائن أو مدين' : 'لا يمكن تعديل هذه الفاتورة (مسددة، أو فترة مقفلة، أو بلا صلاحية)', 'no'); }
     const f = invToForm(i); if (!f || !f.lines.length) return say('لا بنود أصناف في هذه الفاتورة لتعديلها', 'no');
     setNewInv({ ...f, copyOf: undefined, replaces: i.id, invoiceNo: i.invoiceNo || '', date: String(i.date || today()).slice(0, 10), dueDate: String(i.dueDate || i.date || today()).slice(0, 10) }); };
   const copyInv = (i) => { if (i.kind === 'svc') setSvc(svcToForm(i)); else { const f = invToForm(i); if (!f.lines.length) return say('لا بنود أصناف في هذه الفاتورة لنسخها', 'no'); setNewInv(f); } };
@@ -301,18 +315,12 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   };
   const openDraft = (x) => { const f = { ...(x.form || {}), draftId: x.id }; if (x.kind === 'svc') setSvc(f); else setNewInv(f); };
   // D5: إعادة فاتورة مرحّلة إلى مسودة — بشرط التعديل نفسه (غير مسددة، فترة مفتوحة، صلاحية)؛ تُحذف الفاتورة وحركاتها وتحتفظ المسودة برقمها
-  // المراجعة المحاسبية (FAIL) وقرار المالك: لا تُعاد إلى مسودة أي فاتورة مرتبطة — حذفها وإعادة ترحيلها يفسد المخزون أو 2105 أو الدفتر الفرعي
-  const resetBlock = (i) => {
-    if (!i) return 'غير موجودة';
-    if (i.poId || (i.grnRefs || []).length || i.auto || (i.lines || []).some(l => l && l.grnRef) || invDelUnlink(ops, i.id).hits.length) return 'مرتبطة بأمر شراء أو استلام';
-    if ((i.voidedPayments || []).length) return 'عليها دفعات ملغاة يبقى سجلها ظاهرًا';
-    if (invAllocPaid(i)) return 'عليها سداد مركزي موزَّع';
-    if ((ops.closings || []).some(c => (c.supplierPayments || []).some(pm => pm.invoiceId === i.id))) return 'عليها سداد في إغلاق فرع';
-    if ((ops.invoices || []).some(x => x.id !== i.id && x.appliesTo === i.id)) return 'عليها إشعار دائن أو مدين مطبّق';
-    const mk = new Set([...(ops.stockMoves || []).filter(m => m.invoiceId === i.id).map(m => 'sm:' + m.id), ...(ops.whMoves || []).filter(m => m.invoiceId === i.id).map(m => 'wm:' + m.id)]);
-    if ((ops.invoices || []).some(x => x.landed && (((x.landed.refs || []).includes(i.id)) || (x.landed.rows || []).some(r => mk.has(r.key))))) return 'وُزّعت عليها تكاليف إضافية';
-    return '';
-  };
+  const resetBlock = (i, o) => invLinkWhy(i, o);
+  /** داخل الحفظ: الفاتورة الأصلية كما هي الآن (قد تكون سُددت أو رُبطت أو حُذفت في جلسة أخرى) */
+  const origLiveErr = (d, id) => { const x = (d.invoices || []).find(y => y.id === id); if (!x) return 'الفاتورة لم تعد موجودة — حدّث الشاشة';
+    if (invPaidSum(x) > 0 || (d.closings || []).some(c => (c.status === 'submitted' || c.status === 'approved') && (c.supplierPayments || []).some(pm => pm.invoiceId === id))) return 'سُجّل عليها سداد';
+    if (periodLocked(org, String(x.date || '').slice(0, 10))) return 'فترتها مقفلة';
+    return invLinkWhy(x, d); };   // v56.234: الحارس نفسه للإعادة إلى مسودة وللتعديل
   const canResetInv = (i) => apDraftOn(org) && !!invEditable(i) && !!invToForm(i) && !resetBlock(i);
   const resetInv = async (i) => {
     if (!apDraftOn(org) || !invEditable(i)) return say('لا تُعاد إلى مسودة (مسددة، أو فترة مقفلة، أو بلا صلاحية)', 'no');
@@ -323,9 +331,12 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const dr = sdMake({ id: uid('apd'), kind: 'inv', form: { ...f, copyOf: undefined, invoiceNo: i.invoiceNo || '', date: String(i.date || today()).slice(0, 10), dueDate: String(i.dueDate || i.date || today()).slice(0, 10), ...(i.docId ? { docId: i.docId } : {}) },
       supplierName: sp.name, amount: i.amount, me, at, docId: i.docId || '', prev: { by: me.name, byId: me.id || '', at, resetFrom: i.id } });
     const drop = (arr) => (arr || []).filter(x => x.id !== i.id && x.invoiceId !== i.id);
-    const ok = await commit(d => ({ ...d, invoices: drop(d.invoices), whMoves: drop(d.whMoves), stockMoves: drop(d.stockMoves), apDrafts: [dr, ...(d.apDrafts || [])] }), {
+    let liveErr = '';
+    const ok = await commit(d => { liveErr = origLiveErr(d, i.id); if (liveErr) return d;   // v56.234: إعادة الفحص على البيانات الحية داخل الحفظ
+      return { ...d, invoices: drop(d.invoices), whMoves: drop(d.whMoves), stockMoves: drop(d.stockMoves), apDrafts: [dr, ...(d.apDrafts || [])] }; }, {
       perm: { kind: 'inv', rec: i }, actionType: 'update', targetType: 'expense', targetId: i.id, branchName: i.branchName || '', title: 'أعاد فاتورة مورد إلى مسودة',
       details: (i.invoiceNo || '') + ' · ' + (i.supplierName || '') + ' · ' + money(i.amount) + ' · الأصل: ' + JSON.stringify({ id: i.id, date: i.date, amount: i.amount, lines: (i.lines || []).length }) });
+    if (liveErr) return say('لم تُعَد إلى مسودة — ' + liveErr, 'no');
     if (ok !== false) say('أُعيدت الفاتورة ' + (i.invoiceNo || '') + ' إلى مسودة — عدّلها ثم رحّلها');
   };
   const saveInv = async (asDraft) => {
@@ -385,7 +396,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       const okD = await commit(d => { if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; } const sd = sdPosted(d, f.draftId, { pendingId: dr.id }, me, dr.at); return { ...d, ...sd, apDrafts: [dr, ...((sd.apDrafts) || d.apDrafts || [])] }; }, { actionType: 'create', targetType: 'expense', targetId: dr.id, branchName: rec.branchName, title: 'فاتورة مورد بانتظار الاعتماد', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + money(v) });
       if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no'); if (okD === false) return; setNewInv(null); return say('حُفظت الفاتورة ' + rec.invoiceNo + ' بانتظار الاعتماد — لا تدخل الدفاتر ولا المخزون حتى يعتمدها غيرك'); }
     let sdGone = false;
+    let liveErr = '';
     const ok = await commit(d => { if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; }
+      if (orig) { liveErr = origLiveErr(d, orig.id); if (liveErr) return d; }   // v56.234: إعادة الفحص على البيانات الحية داخل الحفظ
       return { ...d, invoices: [rec, ...dropOld(d.invoices)], whMoves: [...brMoves, ...dropOld(d.whMoves)], stockMoves: [...mainMoves, ...dropOld(d.stockMoves)], ...sdPosted(d, f.draftId, { invoiceId: rec.id }, me, rec.createdAt) }; }, {
       actionType: orig ? 'update' : 'create', targetType: 'expense', targetId: rec.id, branchName: rec.branchName, ms: 'saved',   // v56.132 حالة رسالة الحفظ (عرض فقط)
       title: 'سجّل فاتورة توريد آجلة', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + lines.length + ' بند · ' + money(v) + (rec.cur ? ' (' + rec.fcAmount + ' ' + rec.cur + ' @ ' + k.fxR + ')' : '') + (rec.taxable ? ' · خاضعة للضريبة' : '') + (moves.length ? ' · دخل المخزون' : '') + ' · ' + PM_AR[py.pm] + (py.paidAmount ? ' ' + money(py.paidAmount) : '') + aiTxt,
@@ -393,6 +406,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       ...(orig ? { perm: { kind: 'inv', rec: orig }, actionType: 'update', title: 'عدّل فاتورة مورد', details: (orig.invoiceNo || '') + ' · ' + money(orig.amount) + ' ← ' + money(v) + ' · الأصل: ' + JSON.stringify({ id: orig.id, invoiceNo: orig.invoiceNo, amount: orig.amount, vatAmt: orig.vatAmt, date: orig.date, lines: (orig.lines || []).length }) + aiTxt } : {}),
     });
     if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no');
+    if (liveErr) return say('لم يُحفظ التعديل — ' + liveErr, 'no');
     if (ok === false) return;
     setNewInv(null); if (orig) return say('عُدّلت الفاتورة ' + rec.invoiceNo + ' ✓ — الأصل محفوظ في سجل التدقيق');
     say('سُجّلت الفاتورة ' + rec.invoiceNo + (moves.length ? ' ودخلت أصنافها المخزنية ' + (wid ? whName(org, wid) : 'المخزون') : '') + ' — ' + PM_AR[py.pm] + (py.paidAmount ? ' ' + money(py.paidAmount) + ' ر.س' + (py.paidAmount < v - 0.004 ? ' والباقي آجل' : '') : '') + ' ✓');

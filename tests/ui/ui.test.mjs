@@ -10902,7 +10902,8 @@ test('v56.232 (المراجعة) حارس الإعادة إلى مسودة: ال
   const has = async (no) => p.locator('tr', { hasText: no }).first().locator('[data-sdreset]').count();
   assert.equal(await has('OK-1'), 1, 'غير المرتبطة تُعاد');
   for (const no of ['VD-1', 'AL-1', 'CL-1', 'LD-1']) assert.equal(await has(no), 0, no + ' لا تُعاد');
-  for (const no of ['VD-1', 'AL-1', 'CL-1', 'LD-1']) assert.equal(await p.locator('tr', { hasText: no }).first().locator('[data-editinv]').count(), 1, no + ': المنع من الحارس لا من شرط التعديل');
+  for (const no of ['VD-1', 'AL-1', 'CL-1', 'LD-1']) assert.equal(await p.locator('tr', { hasText: no }).first().locator('[data-editinv]').count(), 0, no + ': v56.234 الحارس نفسه يمنع التعديل');
+  assert.equal(await p.locator('tr', { hasText: 'OK-1' }).first().locator('[data-editinv]').count(), 1, 'غير المرتبطة تبقى قابلة للتعديل');
   assert.deepEqual(errs, []); await ctx.close();
 });
 
@@ -10937,5 +10938,21 @@ test('v56.230 إشعار وموافقة الموقع في الحضور: مطفأ
   await prep(true); await p.waitForTimeout(250); await punch();
   await p.locator('[data-attgeo-yes]').click(); await p.waitForTimeout(700);
   assert.deepEqual(await evs(), [{ g: true, lat: 24.7136 }]);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.234 تعديل فاتورة المورد المرتبطة بأمر شراء أو استلام ممنوع (كان يضاعف المخزون ويترك 2105 مفتوحًا)، وغير المرتبطة تُعدَّل كما كانت', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
+    const L = [{ itemId: 'i1', qty: 2, price: 50, net: 100 }];
+    const inv = (id, no, x) => ({ id, supplierId: 's1', supplierName: 'مورد', invoiceNo: no, amount: 100, date: d, dueDate: d, paidAmount: 0, lines: L, ...(x || {}) });
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: false } }));
+    window.setOps(o => ({ ...o, cashVouchers: [], invoices: [inv('m1', 'MAN-1'), inv('g1', 'GRN-1', { poId: 'po9', grnRefs: ['gr1'], lines: [{ ...L[0], grnRef: 'gr1' }] }), inv('a1', 'AUTO-1', { auto: 'match' })] })); });
+  await p.waitForTimeout(400);
+  const ed = (no) => p.locator('tr', { hasText: no }).first().locator('[data-editinv]').count();
+  assert.equal(await ed('MAN-1'), 1); assert.equal(await ed('GRN-1'), 0); assert.equal(await ed('AUTO-1'), 0);
+  // التعديل العادي ما زال يعمل
+  await p.locator('tr', { hasText: 'MAN-1' }).first().locator('[data-editinv]').click(); await p.waitForTimeout(250);
+  assert.match(await p.locator('.modal').first().innerText(), /تعديل فاتورة المورد MAN-1/);
   assert.deepEqual(errs, []); await ctx.close();
 });
