@@ -6292,7 +6292,7 @@ test('v56.57 قراءة فاتورة الخدمات والمصروفات كمق�
   const ctl = sent[0].accounts.map(a => a.code).filter(c => /^1[1-3]/.test(c) || ['1401', '1402', '1501', '1601', '1609', '1791', '5150', '5201', '5202', '5203', '5204', '5701', '5401', '5803', '5804', '5801'].includes(c) || /^1601/.test(c) || /^1[89]\d{2}$/.test(c));
   assert.deepEqual(ctl, []);
   const manual = await p.locator('select[aria-label="حساب البند 1"] option').evaluateAll(o => o.map(x => x.value));
-  assert.ok(['1101', '1201', '1501'].every(c => manual.includes(c)), 'الاختيار اليدوي كما هو'); assert.ok(!['1601', '2105', '1380'].some(c => manual.includes(c)), 'v56.234: حسابات الرقابة ممنوعة في بنود الخدمات');
+  assert.ok(manual.includes(A1) && manual.includes(A2), 'حسابات المصروفات متاحة يدويًا'); assert.ok(!['1101', '1201', '1501', '1601', '2105', '1380', '2101', '2301'].some(c => manual.includes(c)), 'v56.234 (قرار المالك): حسابات الرقابة والقائمة الأوسع ممنوعة في بنود الخدمات');
   // المقترح: البنود بحساباتها، والثاني «من آخر استخدام»، ولا شيء محفوظ
   const panel = await p.locator('[data-aisvcpanel]').innerText();
   assert.match(panel, /مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ/); assert.match(panel, /مطابق بالرقم الضريبي/); assert.match(panel, /طريقة الدفع لا تُملأ من القراءة/);

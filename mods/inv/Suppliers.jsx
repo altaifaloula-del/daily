@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Upload, Truck, FileBarChart, ChevronDown, Printer, FileText, Building2, ClipboardCheck, Users, Plus, AlertTriangle, CalendarDays, Trash2, Check, X, Banknote, Sparkles } from 'lucide-react';
-import { coaCtlCodes } from '../../App.jsx';   // v56.234 حسابات الرقابة
+import { coaCtlCodes, aiSvcCtl } from '../../App.jsx';   // v56.234 حسابات الرقابة
 import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { poNeedsAppr, wfOn, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';   // v56.27 E4
@@ -895,7 +895,11 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const svcOpen = !!svc;
   const svcChart = useMemo(() => svcOpen ? buildAccounting(org, {}).accounts : [], [svcOpen, org]);
   const svcCt = useMemo(() => coaCtlCodes(org), [org.warehouses]);   // v56.234 (قرار المالك بعد المراجعة): حسابات الرقابة ممنوعة في بنود الخدمات كالقيد اليدوي
-  const svcAccs = useMemo(() => svcChart.filter(a => String(a.code) !== '2101' && !svcCt.has(String(a.code))).map(a => ({ code: String(a.code), name: a.name, kind: a.kind || 'exp' })).sort((x, y) => x.code.localeCompare(y.code)), [svcChart, svcCt]);
+  // v56.234 (قرار المالك بعد المراجعة الثانية): والقائمة الأوسع — حسابات الرقابة والمقابلة التي لا يقترحها الذكاء الاصطناعي (النقد والبنوك والذمم والسلف و1501…)
+  //   عدا المصروفات التي يرحّلها النظام آليًا (رواتب، إهلاك…) فقرار حظرها ليس من هذا القرار؛ ومعها ضريبة المخرجات 2301/2302
+  const SVC_AUTO_EXP = ['5201', '5202', '5203', '5204', '5205', '5701', '5401', '5803', '5804', '5801'];
+  const svcBan = (a) => { const c = String((a && a.code) || ''); return !c || c === '2101' || c === '2301' || c === '2302' || svcCt.has(c) || (aiSvcCtl(a, org) && !SVC_AUTO_EXP.includes(c)); };
+  const svcAccs = useMemo(() => svcChart.filter(a => !svcBan(a)).map(a => ({ code: String(a.code), name: a.name, kind: a.kind || 'exp' })).sort((x, y) => x.code.localeCompare(y.code)), [svcChart, svcCt, org]);
   const svcAiAccs = useMemo(() => aiSvcAccList(svcChart, org), [svcChart, org]);   // v56.57 (قرار المجلس 1): ما يُرسل للذكاء الاصطناعي ويُقترح — بلا حسابات الرقابة؛ الاختيار اليدوي على svcAccs كما هو
   const svcGroups = Object.keys(ACC_KIND_AR).map(k => [k, svcAccs.filter(a => a.kind === k)]).concat([['', svcAccs.filter(a => !ACC_KIND_AR[a.kind])]]).filter(([, l]) => l.length);
   const svcLine = () => ({ desc: '', accCode: '', net: '', taxable: !!(org.taxCfg || {}).enabled });
@@ -905,7 +909,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const saveSvc = async (asDraft) => {
     const f = svc; const sp = suppliers.find(x => x.id === f.supplierId); if (!sp) return say('اختر المورد', 'no');
     const k = svcCalc(f); const ls = k.ls.filter(l => l.n !== 0);
-    { const bad = (f.lines || []).find(l => l && l.accCode && (svcCt.has(String(l.accCode)) || String(l.accCode) === '2101')); if (bad && asDraft !== true) return say('الحساب ' + bad.accCode + ' حساب رقابة لا يُستعمل في بند فاتورة خدمات — اختر حساب المصروف أو الأصل المناسب', 'no'); }   // v56.234
+    { const bad = (f.lines || []).find(l => l && l.accCode && svcBan(svcChart.find(a => String(a.code) === String(l.accCode)) || { code: String(l.accCode) })); if (bad && asDraft !== true) return say('الحساب ' + bad.accCode + ' حساب رقابة لا يُستعمل في بند فاتورة خدمات — اختر حساب المصروف أو الأصل المناسب', 'no'); }   // v56.234
     if (asDraft === true && apDraftOn(org)) return saveDraft('svc', f, sp, k.gross * (isFx(f.cur) ? (Number(f.rate) || 0) : 1));   // v56.232
     const fxR = isFx(f.cur) ? Number(f.rate) || 0 : 1;
     if (isFx(f.cur) && !(fxR > 0)) return say('أدخل سعر صرف ' + f.cur + ' بالريال', 'no');
