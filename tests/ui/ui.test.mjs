@@ -10803,3 +10803,76 @@ test('v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات: مط�
     await p.locator('[data-acv-box]').scrollIntoViewIfNeeded(); await p.evaluate(() => document.activeElement && document.activeElement.blur()); await p.waitForTimeout(150);
     await shot(p, 'settle-en-mobile'); assert.deepEqual(errs, []); await ctx.close(); }
 });
+
+test('v56.232 مسودة فاتورة المورد: مطفأ كما كان؛ مع المفتاح الحفظ مسودة بلا أثر، ثم الفتح والترحيل، والحذف', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/purchasing:suppliers');
+  const fillSvc = async (no, amt) => {
+    await p.locator('[data-svc]').click(); await p.waitForTimeout(200);
+    await p.locator('.modal input.inp').nth(0).fill(no);
+    await p.fill('[data-svcline] >> nth=0 >> input >> nth=0', 'صيانة');
+    const opt = await p.locator('select[aria-label="حساب البند 1"] optgroup[label="المصروفات"] option').first().getAttribute('value');
+    await p.selectOption('select[aria-label="حساب البند 1"]', opt); await p.fill('input[aria-label="مبلغ البند 1"]', String(amt));
+    await p.locator('.modal [data-pm="credit"]').click();
+  };
+  // (1) مطفأ: لا زر مسودة والنص كما كان
+  await p.locator('[data-svc]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.modal [data-sdsave]').count(), 0);
+  assert.equal((await p.locator('[data-svcsave]').innerText()).trim(), 'تسجيل الفاتورة');
+  await p.locator('.modal button', { hasText: 'إلغاء' }).first().click(); await p.waitForTimeout(150);
+  // (2) المفتاح: حفظ مسودة ⇒ لا فاتورة، ومسودة واحدة، وبطاقة المسودات
+  await p.evaluate(() => window.setOrg(g => ({ ...g, apDraftV: { on: true }, suppliers: (g.suppliers || []).map(x => ({ ...x, vatNo: x.vatNo || '300111222300003' })) }))); await p.waitForTimeout(250);
+  const inv0 = await p.evaluate(() => (window.cur.invoices || []).length);
+  await fillSvc('DR-1', 200);
+  assert.equal((await p.locator('[data-svcsave]').innerText()).trim(), 'حفظ وترحيل');
+  await p.locator('.modal [data-sdsave]').click(); await p.waitForTimeout(350);
+  let r = await p.evaluate(() => ({ inv: (window.cur.invoices || []).length, d: (window.cur.apDrafts || []).filter(x => x.status === 'draft').map(x => [x.kind, x.invoiceNo, x.amount]) }));
+  assert.deepEqual(r, { inv: inv0, d: [['svc', 'DR-1', 230]] });
+  assert.equal(await p.locator('[data-sdlist] [data-sdrow]').count(), 1);
+  await p.screenshot({ path: 'PROJECT_AUDIT/V56/design/sup-draft-232/01-drafts-list.png' });
+  // (3) رقم مكرر مع مسودة يُرفض
+  await fillSvc('DR-1', 50); await p.locator('[data-svcsave]').click(); await p.waitForTimeout(250);
+  assert.match(await say(p), /فاتورة مكررة/); assert.equal(await p.evaluate(() => (window.cur.invoices || []).length), inv0);
+  await p.locator('.modal button', { hasText: 'إلغاء' }).first().click(); await p.waitForTimeout(150);
+  // (4) فتح وترحيل ⇒ فاتورة واحدة بالقيمة نفسها، والمسودة «مرحّلة» ومرتبطة بها
+  await p.locator('[data-sdopen]').click(); await p.waitForTimeout(250);
+  assert.equal(await p.locator('.modal input.inp').nth(0).inputValue(), 'DR-1');
+  await p.screenshot({ path: 'PROJECT_AUDIT/V56/design/sup-draft-232/02-draft-open.png' });
+  await p.locator('[data-svcsave]').click(); await p.waitForTimeout(400);
+  r = await p.evaluate(() => { const i = (window.cur.invoices || []).find(x => x.invoiceNo === 'DR-1'); const d = (window.cur.apDrafts || [])[0];
+    return { n: (window.cur.invoices || []).length, amt: i && i.amount, vat: i && i.vatAmt, st: d.status, link: d.invoiceId === (i && i.id), open: (window.cur.apDrafts || []).filter(x => x.status === 'draft').length }; });
+  assert.deepEqual(r, { n: inv0 + 1, amt: 230, vat: 30, st: 'posted', link: true, open: 0 });
+  assert.equal(await p.locator('[data-sdlist]').count(), 0);
+  // (5) مسودة ثانية ثم حذفها
+  await fillSvc('DR-2', 100); await p.locator('.modal [data-sdsave]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-sddel]').click(); await p.waitForTimeout(300);
+  r = await p.evaluate(() => ({ d: (window.cur.apDrafts || []).filter(x => x.status === 'draft').length, inv: (window.cur.invoices || []).length }));
+  assert.deepEqual(r, { d: 0, inv: inv0 + 1 });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.232 إعادة فاتورة توريد غير مسددة إلى مسودة: تُحذف الفاتورة وحركاتها، والمسودة برقمها، والترحيل يعيدها؛ والمسددة لا تُعاد؛ ومطفأ لا زر', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
+    const L = [{ itemId: 'i1', qty: 2, price: 50, net: 100 }];
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: false } }));
+    window.setOps(o => ({ ...o, cashVouchers: [], apDrafts: [], invoices: [
+      { id: 'vpaid', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'VP-1', amount: 100, date: d, dueDate: d, paidAmount: 100, lines: L },
+      { id: 'open1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'OP-1', amount: 100, date: d, dueDate: d, paidAmount: 0, lines: L }],
+      stockMoves: [...(o.stockMoves || []), { id: 'sm1', invoiceId: 'open1', itemId: 'i1', qty: 2, cost: 50, date: d, type: 'purchase' }] })); });
+  await p.waitForTimeout(400);
+  const rowO = () => p.locator('tr', { hasText: 'OP-1' }).first();
+  assert.equal(await rowO().locator('[data-sdreset]').count(), 0, 'مطفأ: لا زر');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, apDraftV: { on: true } }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('tr', { hasText: 'VP-1' }).first().locator('[data-sdreset]').count(), 0, 'المسددة لا تُعاد');
+  await rowO().locator('[data-sdreset]').click(); await p.waitForTimeout(400);
+  let r = await p.evaluate(() => ({ inv: window.cur.invoices.map(i => i.id).sort(), sm: (window.cur.stockMoves || []).filter(m => m.invoiceId === 'open1').length,
+    d: window.cur.apDrafts.filter(x => x.status === 'draft').map(x => [x.kind, x.invoiceNo, x.amount, x.resetFrom]) }));
+  assert.deepEqual(r, { inv: ['vpaid'], sm: 0, d: [['inv', 'OP-1', 100, 'open1']] });
+  await p.locator('[data-sdopen]').click(); await p.waitForTimeout(300);
+  await p.locator('.modal [data-pm="credit"]').click().catch(() => {});
+  await p.locator('.modal [data-sdpost]').click(); await p.waitForTimeout(450);
+  r = await p.evaluate(() => { const i = window.cur.invoices.find(x => x.invoiceNo === 'OP-1'); const d = window.cur.apDrafts[0];
+    return { amt: i && i.amount, st: d.status, link: !!i && d.invoiceId === i.id, sm: (window.cur.stockMoves || []).filter(m => i && m.invoiceId === i.id).length > 0 || (window.cur.whMoves || []).some(m => i && m.invoiceId === i.id) }; });
+  assert.deepEqual(r, { amt: 100, st: 'posted', link: true, sm: true });
+  assert.deepEqual(errs, []); await ctx.close();
+});

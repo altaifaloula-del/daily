@@ -95,6 +95,8 @@ import * as P77 from './b73-gosi-legal.js';   // v56.228 حدا الأجر ال�
 parts.push(P77);
 import * as P78 from './b74-ui3-fixes.js';   // v56.229 إصلاحات مراجعة تصاميم مُتوازن
 parts.push(P78);
+import * as P79 from './b75-sup-draft.js';   // v56.232 مسودة فاتورة المورد ثم الترحيل
+parts.push(P79);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

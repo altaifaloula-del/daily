@@ -26,6 +26,7 @@ import { PriorFixCard } from './PriorFixCard.jsx';   // v56.168 (CL-03)
 import { ReserveCard } from './ReserveCard.jsx';   // v56.169 (CL-04)
 import { NotesPack } from './NotesPack.jsx';   // v56.171 (CL-02)
 import { WhtCard, whtCanEdit } from './WhtCard.jsx';
+import { sdMonthBlock, SD_LOCK_MSG } from '../../App.jsx';   // v56.232 مسودات فواتير الموردين تمنع القفل
 import { whtOn } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { csvCell } from '../../App.jsx';
 import { appCommVatOn, appVatRate, acvSuggest, acvCheck, acvDupInv, acvMonth } from '../../App.jsx';   // v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
@@ -1074,7 +1075,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const m = lockTo || prevYm;
     if (plCfg.lockedThrough && m <= plCfg.lockedThrough) return say('المقفل حاليًا يغطي هذا الشهر أصلًا', 'no');
     const tb = trCloseBlock(ops, m, org); if (tb) return say('لا قفل — ' + tb + ' (أعد تقديم الإغلاق أو سجّل الاسترداد من الخزينة)', 'no');
-    { const pv = fiPayVoidBlock(ops, m); if (pv) return say('لا قفل — ' + pv, 'no'); }   // v56.79 (مجلس): يسري دائمًا (الملغى لا يوجد إلا بالثبات)   // v56.78 (قرارا المالك): يسري بلا مفتاح
+    { const pv = fiPayVoidBlock(ops, m); if (pv) return say('لا قفل — ' + pv, 'no'); }
+    { const sd = sdMonthBlock(ops, m); if (sd.length) return say('لا قفل — ' + SD_LOCK_MSG(sd.length), 'no'); }   // v56.232 (D8): مسودات فواتير الموردين غير المرحّلة   // v56.79 (مجلس): يسري دائمًا (الملغى لا يوجد إلا بالثبات)   // v56.78 (قرارا المالك): يسري بلا مفتاح
     const blk = closeLockBlock(org, A, ops, m, plCfg.lockedThrough); if (blk) return say('لا قفل قبل اكتمال قائمة الإقفال — ' + blk, 'no');
     const yeBlk = yeLockBlock(org, m); if (yeBlk) return say('لا قفل — ' + yeBlk, 'no');   // v56.183 YE-AUTO   // v56.20 (E2 — قرار المالك)
     // v56.77 (D3 قرار المالك): القراءة من سجلات المخزون مفعّلة وفي الأشهر المقفلة فروق مقابلة مفتوحة على هدر/جرد معتمد أو تحويل مستلم ⇒ تأكيد صريح يُكتب في سجل التدقيق (لا منع)
@@ -3540,6 +3542,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </Field>
                   <button className="btn pri" onClick={doLock}><Lock size={14} />قفل الفترات</button>
                 </div>
+                {(() => { const sd = sdMonthBlock(ops, lockTo || prevYm); return sd.length ? <div className="note" data-sdhold style={{ marginTop: 8, fontSize: 12, borderColor: 'rgba(217,84,77,.4)' }}>⛔ يمنع القفل: {SD_LOCK_MSG(sd.length)}</div> : null; })()}
                 {(() => { const tb = trCloseBlock(ops, lockTo || prevYm, org); return tb ? <div className="note" data-trhold style={{ marginTop: 8, fontSize: 12, borderColor: 'rgba(217,84,77,.4)' }}>⛔ يمنع القفل: {tb}</div> : null; })()}
                 {(() => { const w = opsrCloseWarn(org, opsrViewStats(), lockTo || prevYm); if (!w.n && !w.stale) return null;   /* v56.77 (D3): تنبيه لا يمنع */
                   return <div className="note warn" style={{ marginTop: 8, fontSize: 12 }} data-opsr-closewarn>{w.stale ? <>⚠ {OPSR_STALE_MSG} — القفل يتطلب تأكيدًا صريحًا يُسجَّل في سجل التدقيق.</>
