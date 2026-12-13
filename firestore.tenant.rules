@@ -593,13 +593,14 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     function lytShape(d, id) {
-      return d.keys().hasOnly(['phone', 'pts', 'ord', 'br', 'name', 'byName', 'by', 'at', 'cv'])
+      return d.keys().hasOnly(['phone', 'pts', 'ord', 'br', 'name', 'byName', 'by', 'at', 'cv', 'k'])
         && d.keys().hasAll(['phone', 'pts', 'br', 'by', 'at', 'cv'])
         && d.phone is string && d.phone.matches('^[0-9]{6,15}$')
         && (d.pts is int || d.pts is float) && d.pts >= -1000000 && d.pts <= 1000000
         && (!('ord' in d) || shortStr(d.ord, 300)) && (!('name' in d) || shortStr(d.name, 120)) && (!('byName' in d) || shortStr(d.byName, 120))
         && d.br is string && (d.br == '' || d.br.matches('^[A-Za-z0-9_-]{1,80}$'))
         && d.by == userEmail() && d.at == request.time && cvOk(d)
+        && (!('k' in d) || (d.k is string && d.k == lmKOf(d.phone)))   // v56.233: بصمة العميل اختيارية ويجب أن تطابق جواله
         && id.matches('^[A-Za-z0-9_:.-]{1,160}$');
     }
     // v56.231 (قرار المالك بعد التحقق الأمني): التعديل اليدوي للنقاط (la_) للمدير وحده، ونقاط كسب فاتورة البيع (<فاتورة>:e)
@@ -621,6 +622,57 @@ service cloud.firestore {
       allow read: if sigRead(resource.data.br);
       allow create: if subOk() && (lytCreate(id, request.resource.data));
       allow update, delete: if false;
+    }
+
+    /* v56.233 — حماية جوالات الولاء، المرحلة م1 (تصميم مهندس قواعد البيانات «ج»، اعتمده المالك 2026-12-13). إضافية فقط ولا يستعملها التطبيق بعد.
+       loy_mem/{k}: عميل واحد لكل مستند بمفتاح = 'm_' + أول 40 من SHA-256 للجوال. أي عضو نشط يجلب عميلًا برقم يعرفه (get) ولا يسرد (list للمركز وحده).
+       لا جوال كامل فيه (آخر 4 أرقام فقط — قرار المالك: الكاشير يرى آخر 4). الرصيد لا يتغير إلا مع حركة loy_tx جديدة في المعاملة نفسها، بنفس البصمة،
+       وفرق الرصيد = نقاط الحركة، وعدّاد rev يزيد واحدًا، ولا رصيد سالب (قرار المالك). loy_pii/{k}: الجوال الكامل والاسم للمركز وحده. */
+    function lmKOf(phone) { return 'm_' + hashing.sha256(phone).toHexString().lower()[0:40]; }
+    function lmKey(k) { return k.matches('^m_[0-9a-f]{40}$'); }
+    function lmShape(d) {
+      return d.keys().hasOnly(['l4', 'bal', 'since', 'last', 'rev', 'tx', 'anon', 'by', 'at', 'cv'])
+        && d.keys().hasAll(['l4', 'bal', 'since', 'last', 'rev', 'tx', 'by', 'at', 'cv'])
+        && d.l4 is string && d.l4.matches('^[0-9]{4}$')
+        && (d.bal is int || d.bal is float) && d.bal >= 0 && d.bal <= 100000000
+        && d.since is string && d.since.size() <= 40 && d.last is string && d.last.size() <= 40
+        && d.rev is int && d.rev >= 1
+        && d.tx is string && d.tx.matches('^[A-Za-z0-9_:.-]{1,160}$')
+        && (!('anon' in d) || d.anon is bool)
+        && d.by == userEmail() && d.at == request.time && cvOk(d);
+    }
+    // الحركة المرافقة: لم تكن موجودة قبل الكتابة، وأُنشئت فيها، وبنفس البصمة، ونقاطها = فرق الرصيد
+    function lmTxOk(k, d, prevBal) {
+      let tp = /databases/$(database)/documents/loy_tx/$(d.tx);
+      return !exists(tp) && existsAfter(tp)
+        && getAfter(tp).data.get('k', '') == k
+        && getAfter(tp).data.pts == d.bal - prevBal
+        && getAfter(tp).data.phone[getAfter(tp).data.phone.size() - 4:] == d.l4;
+    }
+    function lmWriter() { let m = memOf(); let adm = admOf(m); return okUser(m, adm) && grRole(m, adm); }
+    function lmCentral() { let m = memOf(); let adm = admOf(m); return okUser(m, adm) && (adm || centralOf(m)); }
+    match /loy_mem/{k} {
+      allow get: if lmKey(k) && okUser(memOf(), admOf(memOf()));
+      allow list: if lmCentral();
+      allow create: if subOk() && (lmKey(k) && lmWriter() && lmShape(request.resource.data) && request.resource.data.rev == 1
+        && lmTxOk(k, request.resource.data, 0));
+      allow update: if subOk() && (lmKey(k) && lmWriter() && lmShape(request.resource.data)
+        && request.resource.data.rev == resource.data.rev + 1 && request.resource.data.since == resource.data.since
+        && lmTxOk(k, request.resource.data, resource.data.bal));
+      allow delete: if false;
+    }
+    match /loy_pii/{k} {
+      allow get, list: if lmCentral();
+      allow create: if subOk() && (lmKey(k) && lmWriter()
+        && request.resource.data.keys().hasOnly(['phone', 'name', 'by', 'at', 'cv']) && request.resource.data.keys().hasAll(['phone', 'by', 'at', 'cv'])
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^[0-9]{6,15}$')
+        && lmKOf(request.resource.data.phone) == k
+        && (!('name' in request.resource.data) || shortStr(request.resource.data.name, 120))
+        && request.resource.data.by == userEmail() && request.resource.data.at == request.time && cvOk(request.resource.data));
+      allow update: if subOk() && (lmCentral() && lmKey(k)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'by', 'at', 'cv'])   // الجوال ثابت (مرتبط بالبصمة)؛ إخفاء الهوية مرحلة لاحقة بقرار
+        && request.resource.data.by == userEmail() && request.resource.data.at == request.time && cvOk(request.resource.data));
+      allow delete: if false;
     }
 
     /* ===== v56.36 — الحماية على الخادم لسجلات دمج العملاء (تكميل ضابط التسويق M4) =====
