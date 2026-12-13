@@ -10886,3 +10886,22 @@ test('v56.232 إعادة فاتورة توريد غير مسددة إلى مسو
   assert.deepEqual(r, { amt: 100, st: 'posted', link: true, sm: true });
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.232 (المراجعة) حارس الإعادة إلى مسودة: الدفعات الملغاة، والسداد الموزّع، وسداد إغلاق الفرع، والتكاليف الإضافية تمنعها', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
+    const L = [{ itemId: 'i1', qty: 2, price: 50, net: 100 }];
+    const inv = (id, no, x) => ({ id, supplierId: 's1', supplierName: 'مورد', invoiceNo: no, amount: 100, date: d, dueDate: d, paidAmount: 0, lines: L, ...(x || {}) });
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: false }, apDraftV: { on: true } }));
+    window.setOps(o => ({ ...o, cashVouchers: [], apDrafts: [],
+      invoices: [inv('ok1', 'OK-1'), inv('vd1', 'VD-1', { voidedPayments: [{ id: 'vp', amount: 10, date: d }] }), inv('al1', 'AL-1'), inv('cl1', 'CL-1'), inv('ld1', 'LD-1'),
+        { id: 'ship', kind: 'svc', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'SH-1', amount: 20, date: d, dueDate: d, paidAmount: 0, landed: { acc: '5301', amt: 20, refs: ['ld1'], rows: [] } }],
+      closingInvPays: [{ id: 'cip', refId: 'x', amount: 5, date: d, alloc: [['al1', 5]] }],
+      closings: [...(o.closings || []), { id: 'clx', branchId: 'b1', date: d, status: 'draft', supplierPayments: [{ invoiceId: 'cl1', amount: 5 }] }] })); });
+  await p.waitForTimeout(400);
+  const has = async (no) => p.locator('tr', { hasText: no }).first().locator('[data-sdreset]').count();
+  assert.equal(await has('OK-1'), 1, 'غير المرتبطة تُعاد');
+  for (const no of ['VD-1', 'AL-1', 'CL-1', 'LD-1']) assert.equal(await has(no), 0, no + ' لا تُعاد');
+  for (const no of ['VD-1', 'AL-1', 'CL-1', 'LD-1']) assert.equal(await p.locator('tr', { hasText: no }).first().locator('[data-editinv]').count(), 1, no + ': المنع من الحارس لا من شرط التعديل');
+  assert.deepEqual(errs, []); await ctx.close();
+});
