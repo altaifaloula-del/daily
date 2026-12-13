@@ -6,6 +6,7 @@ import { DocLink, ibanNorm, requestIban } from '../../App.jsx';   // v40.9
 import { fiVoidLbl } from '../../App.jsx';   // v56.83 (مراجعة التصميم 5): زر الإلغاء المالي بمفتاح ترجمة مستقل (Void)
 import { whtOn, whtTypes } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { rcmOn } from '../../App.jsx';
+import { jeMemoOf } from '../../App.jsx';   // v56.227 تنبيه الحركة اليدوية مع «الشريك على سطر القيد»
 import { supBalOn, custBalOf } from '../../App.jsx';   // v56.214 بطاقة رصيد العميل (معطّلة افتراضيًا)
 import { CustBalCard } from './CustBalCard.jsx';   // v56.51 (1) الوسم نفسه للاحتساب العكسي
 import { finImmutOn, fiCanVoid, fiVoidApply, fiReversal, fiRevOk, fiAskReason, FI_REASON_MSG, FI_ROLE_MSG, today as fiToday } from '../../App.jsx';   // v56.79 قرار المالك O1: إلغاء/قيد عكسي بدل الحذف
@@ -401,6 +402,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
 
         {tx && (
           <div className="card" style={{ border: '1px dashed var(--brass-d)', background: 'var(--ink3)' }}>
+            {jeMemoOf(org).partnerLine && (cur.type === 'supplier' || cur.type === 'customer') && <div className="note" data-ledger-jmwarn style={{ marginBottom: 8, color: 'var(--amber)' }}>هذه الحركة تُسجَّل في كشف الشريك فقط ولا تُرحَّل إلى الأستاذ العام، فتصنع فرقًا في مطابقة {cur.type === 'supplier' ? '2101' : '1380'}. الأفضل: قيد يدوي على {cur.type === 'supplier' ? '2101 بهذا المورد' : '1380 بهذا العميل'} — يحرّك الأستاذ والكشف معًا.</div>}
             <div className="grid g4" style={{ alignItems: 'end', gap: 10 }}>
               <Field label="التاريخ"><input className="inp" type="date" value={tx.date} onChange={e => setTx({ ...tx, date: e.target.value })} /></Field>
               <Field label="البيان" style={{ gridColumn: 'span 2' }}><input className="inp" value={tx.desc} placeholder="مثال: دفعة سداد نقدية" onChange={e => setTx({ ...tx, desc: e.target.value })} /></Field>

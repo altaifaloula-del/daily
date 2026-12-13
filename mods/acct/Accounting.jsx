@@ -81,7 +81,7 @@ import { roleHasTab } from '../../App.jsx';
 import { motionOn } from '../../ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { AcctSkel } from '../ui/AcctSkel.jsx';   // v56.132 هيكل التحميل
 import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
-import { jePartnerIndex } from '../../App.jsx';   // v56.215 عمود «الشريك» بعد اسم الحساب (يتبع org.jeMemo.on)
+import { jePartnerIndex, JE_LINE_PARTNER, jeLinePartnerOk } from '../../App.jsx';   // v56.215 عمود «الشريك» بعد اسم الحساب (يتبع org.jeMemo.on)
 import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';   // v56.98 واجهة المرحلة 1 (org.jeMemo، معطّل افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 ضابط تاريخ القيد
 import { AcctPick } from '../ui/AcctPick.jsx';
@@ -1491,7 +1491,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       ...(jm.branchId ? { branchId: jm.branchId } : {}), ...(jm.projectId ? { projectId: jm.projectId } : {}),   // v47.4 مركز التكلفة (الفرع) والمشروع
       lines: jm.lines.filter(l => l.code && ((Number(l.debit) || 0) + (Number(l.credit) || 0)) > 0)
         .map(l => { const lm = l.memo ? memoFix(l.memo, 200) : ''; const lb = jm.opening || !ccPL(l.code) ? '' : String(l.branchId || '');   // قرار المالك 2026-12-02: مركز السطر للإيراد والمصروف وحدهما   // v56.98 (فئة أ): بيان السطر بعد التنظيف والإخفاء (≤ 200) ومركزه الصريح — الغياب = وراثة فرع القيد
-          return { code: l.code, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, ...(l.projectId && l.projectId !== jm.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(lb ? { branchId: lb } : {}) }; })
+          return { code: l.code, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, ...(JM.partnerLine && !jm.opening && jeLinePartnerOk(l.code, l.partnerKey) ? { partnerKey: l.partnerKey } : {}), ...(l.projectId && l.projectId !== jm.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(lb ? { branchId: lb } : {}) }; })
     };
     if (jeCtl && jm.img) { const id = await jmArchive(rec); if (!id) return say('تعذّر حفظ صورة المستند في الأرشيف — لم يُسجَّل القيد', 'no'); rec.docId = id; }   // v56.145 (JE-06)
     if (jm.distribution) {
@@ -4677,6 +4677,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </optgroup>
                 ))}
               </select></AcctPick>
+              {JM.partnerLine && !jm.opening && JE_LINE_PARTNER[l.code] && <select className="sel" data-jm-partner={i} aria-label={'شريك السطر ' + (i + 1)} value={l.partnerKey || ''} onChange={e => jmUp(i, 'partnerKey', e.target.value)}><option value="">{l.code === '2101' ? '— المورد (اختياري) —' : '— العميل (اختياري) —'}</option>{(l.code === '2101' ? apSuppliers : arCustomers).filter(p => jeLinePartnerOk(l.code, p.key)).map(p => <option key={p.key} value={p.key}>{p.code ? p.code + ' · ' : ''}{p.name}</option>)}</select>}
               <label className="enterprise-je-amount">
                 {isEn() ? 'Debit' : 'مدين'}
                 <input className="inp n jm-d" inputMode="decimal" placeholder="0.00" value={l.debit}

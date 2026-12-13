@@ -1144,7 +1144,8 @@ function DsMapEditor({ org, commitOrg, say, isAdm }) {
 export function JeMemoCard({ org, commitOrg, say, isAdm, me }) {
   const J = jeMemoOf(org);
   const ROWS = [['on', 'البيان في القيود والمستندات', 'بيان لكل سطر في القيد اليدوي، وبيان السند وما يكتبه المستخدم في فاتورة الخدمات ومصروف الوردية وسبب المخصص والهبوط يصل إلى القيد بعد الإخفاء الآلي للبيانات الشخصية، ويُعرض «العنوان الأصلي — البيان» في اليومية والأستاذ والاستعراض والطباعة وExcel. العنوان الأصلي لا يُستبدل.'],
-    ['lineCc', 'مركز التكلفة لكل سطر', 'اختيار مركز التكلفة (فرع أو المركز الرئيسي) لكل سطر في القيد اليدوي، ولسندي القبض والصرف. تقرير المراكز وقائمة الدخل بفلتر الفرع ودفتر الأستاذ والموازنة تقرأ فرع السطر، والميزان بفرع القيد مع تنبيه بالفرق.']];
+    ['lineCc', 'مركز التكلفة لكل سطر', 'اختيار مركز التكلفة (فرع أو المركز الرئيسي) لكل سطر في القيد اليدوي، ولسندي القبض والصرف. تقرير المراكز وقائمة الدخل بفلتر الفرع ودفتر الأستاذ والموازنة تقرأ فرع السطر، والميزان بفرع القيد مع تنبيه بالفرق.'],
+    ['partnerLine', 'الشريك على سطر القيد اليدوي', 'اختيار المورد على سطر حساب ذمم الموردين 2101، أو العميل على سطر ذمم العملاء 1380، في القيد اليدوي. السطر المرحّل يدخل كشف الشريك ورصيده، وعكسه يحمل الشريك. لا يُسمح بالشريك على القيد الافتتاحي (الافتتاحي للشركاء من كشف الحساب). القيود السابقة بلا شريك تبقى كما هي.']];
   const flip = async (k) => { if (!isAdm) return; const was = J[k]; const ttl = (ROWS.find(r => r[0] === k) || [])[1];
     const ok = await commitOrg(o => { const j = (o.jeMemo && typeof o.jeMemo === 'object' && !Array.isArray(o.jeMemo)) ? o.jeMemo : {};
       return { ...o, jeMemo: { ...j, [k]: !was, at: nowISO(), ...(me && me.name ? { by: me.name } : {}) } }; },
@@ -1152,7 +1153,7 @@ export function JeMemoCard({ org, commitOrg, say, isAdm, me }) {
     if (ok) say(was ? 'أُوقف — المراكز الصريحة المحفوظة تبقى نافذة في التقارير' : 'فُعّل ✓'); };
   return (<div className="card" data-jememo>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />البيان ومركز التكلفة لكل سطر في القيود</div>
-      <span className={'badge ' + (J.on || J.lineCc ? 'b-sky' : 'b-dim')} data-jememo-st>{J.on || J.lineCc ? 'مفعّل' : 'غير مفعّل'}</span></div>
+      <span className={'badge ' + (J.on || J.lineCc || J.partnerLine ? 'b-sky' : 'b-dim')} data-jememo-st>{J.on || J.lineCc || J.partnerLine ? 'مفعّل' : 'غير مفعّل'}</span></div>
     {ROWS.map(([k, t, d]) => <div key={k} className="me-row"><span className="me-a"><b>{t}</b><small>{d}</small></span>
       <span className="row" style={{ gap: 6 }}><span className={'badge ' + (J[k] ? 'b-sky' : 'b-dim')} data-jememo-b={k}>{J[k] ? 'مفعّل' : 'غير مفعّل'}</span>{isAdm && <button className={'btn sm ' + (J[k] ? 'gh' : 'pri')} onClick={() => flip(k)} data-jememo-toggle={k}>{J[k] ? 'إيقاف' : 'تفعيل'}</button>}</span></div>)}
     <div className="note" style={{ marginTop: 8 }} data-jememo-off>الإطفاء بعد الاستعمال يخفي الإدخال والنص المشتق، أما مراكز التكلفة الصريحة المحفوظة على السطور والسندات فتبقى نافذة في التقارير. البيان خارج بصمة الإقفال، فتشغيله وإطفاؤه لا يغيّران الأشهر المقفلة.</div>
