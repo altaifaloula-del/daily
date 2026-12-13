@@ -1746,7 +1746,7 @@ test('v44.3 طلب شراء الفرع ← أمر شراء لمستودع الف
   await c2.p.locator('[data-svc]').click(); await c2.p.waitForTimeout(200);
   r = await c2.p.evaluate(() => { const sel = document.querySelector('select[aria-label="حساب البند 1"]'); const v = [...sel.querySelectorAll('option')].map(o => o.value).filter(Boolean);
     return { groups: [...sel.querySelectorAll('optgroup')].map(g => g.label), has: ['1101', '1501', '4101', '5198'].map(c => v.includes(c)), ap: v.includes('2101'), sorted: v.join() === [...v].sort().join() }; });
-  assert.deepEqual(r, { groups: ['الأصول', 'الالتزامات', 'حقوق الملكية', 'الإيرادات', 'المصروفات'], has: [true, true, true, true], ap: false, sorted: true });
+  assert.deepEqual(r, { groups: ['الأصول', 'الالتزامات', 'حقوق الملكية', 'الإيرادات', 'المصروفات'], has: [false, false, true, true], ap: false, sorted: true });   // v56.234 (قرار المالك يعدّل v44.3): حسابات الرقابة والقائمة الأوسع (النقد 1101، ضريبة المدخلات 1501) ممنوعة في بنود الخدمات
   await c2.ctx.close();
   assert.deepEqual([...b.errs, ...c.errs, ...b2.errs, ...c2.errs], []);
 });
@@ -6292,7 +6292,7 @@ test('v56.57 قراءة فاتورة الخدمات والمصروفات كمق�
   const ctl = sent[0].accounts.map(a => a.code).filter(c => /^1[1-3]/.test(c) || ['1401', '1402', '1501', '1601', '1609', '1791', '5150', '5201', '5202', '5203', '5204', '5701', '5401', '5803', '5804', '5801'].includes(c) || /^1601/.test(c) || /^1[89]\d{2}$/.test(c));
   assert.deepEqual(ctl, []);
   const manual = await p.locator('select[aria-label="حساب البند 1"] option').evaluateAll(o => o.map(x => x.value));
-  assert.ok(['1101', '1201', '1501', '1601'].every(c => manual.includes(c)), 'الاختيار اليدوي كما هو');
+  assert.ok(manual.includes(A1) && manual.includes(A2), 'حسابات المصروفات متاحة يدويًا'); assert.ok(!['1101', '1201', '1501', '1601', '2105', '1380', '2101', '2301'].some(c => manual.includes(c)), 'v56.234 (قرار المالك): حسابات الرقابة والقائمة الأوسع ممنوعة في بنود الخدمات');
   // المقترح: البنود بحساباتها، والثاني «من آخر استخدام»، ولا شيء محفوظ
   const panel = await p.locator('[data-aisvcpanel]').innerText();
   assert.match(panel, /مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ/); assert.match(panel, /مطابق بالرقم الضريبي/); assert.match(panel, /طريقة الدفع لا تُملأ من القراءة/);
@@ -10902,7 +10902,8 @@ test('v56.232 (المراجعة) حارس الإعادة إلى مسودة: ال
   const has = async (no) => p.locator('tr', { hasText: no }).first().locator('[data-sdreset]').count();
   assert.equal(await has('OK-1'), 1, 'غير المرتبطة تُعاد');
   for (const no of ['VD-1', 'AL-1', 'CL-1', 'LD-1']) assert.equal(await has(no), 0, no + ' لا تُعاد');
-  for (const no of ['VD-1', 'AL-1', 'CL-1', 'LD-1']) assert.equal(await p.locator('tr', { hasText: no }).first().locator('[data-editinv]').count(), 1, no + ': المنع من الحارس لا من شرط التعديل');
+  for (const no of ['VD-1', 'AL-1', 'CL-1', 'LD-1']) assert.equal(await p.locator('tr', { hasText: no }).first().locator('[data-editinv]').count(), 0, no + ': v56.234 الحارس نفسه يمنع التعديل');
+  assert.equal(await p.locator('tr', { hasText: 'OK-1' }).first().locator('[data-editinv]').count(), 1, 'غير المرتبطة تبقى قابلة للتعديل');
   assert.deepEqual(errs, []); await ctx.close();
 });
 
@@ -10937,6 +10938,22 @@ test('v56.230 إشعار وموافقة الموقع في الحضور: مطفأ
   await prep(true); await p.waitForTimeout(250); await punch();
   await p.locator('[data-attgeo-yes]').click(); await p.waitForTimeout(700);
   assert.deepEqual(await evs(), [{ g: true, lat: 24.7136 }]);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.234 تعديل فاتورة المورد المرتبطة بأمر شراء أو استلام ممنوع (كان يضاعف المخزون ويترك 2105 مفتوحًا)، وغير المرتبطة تُعدَّل كما كانت', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate(() => { const d = new Date().toISOString().slice(0, 10);
+    const L = [{ itemId: 'i1', qty: 2, price: 50, net: 100 }];
+    const inv = (id, no, x) => ({ id, supplierId: 's1', supplierName: 'مورد', invoiceNo: no, amount: 100, date: d, dueDate: d, paidAmount: 0, lines: L, ...(x || {}) });
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: false } }));
+    window.setOps(o => ({ ...o, cashVouchers: [], invoices: [inv('m1', 'MAN-1'), inv('g1', 'GRN-1', { poId: 'po9', grnRefs: ['gr1'], lines: [{ ...L[0], grnRef: 'gr1' }] }), inv('a1', 'AUTO-1', { auto: 'match' })] })); });
+  await p.waitForTimeout(400);
+  const ed = (no) => p.locator('tr', { hasText: no }).first().locator('[data-editinv]').count();
+  assert.equal(await ed('MAN-1'), 1); assert.equal(await ed('GRN-1'), 0); assert.equal(await ed('AUTO-1'), 0);
+  // التعديل العادي ما زال يعمل
+  await p.locator('tr', { hasText: 'MAN-1' }).first().locator('[data-editinv]').click(); await p.waitForTimeout(250);
+  assert.match(await p.locator('.modal').first().innerText(), /تعديل فاتورة المورد MAN-1/);
   assert.deepEqual(errs, []); await ctx.close();
 });
 
