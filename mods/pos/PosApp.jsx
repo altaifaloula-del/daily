@@ -161,7 +161,9 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
   const manual = disc.mode === 'pct' ? posR2(base1 * Math.min(100, Number(disc.amt) || 0) / 100) : Math.min(base1, posR2(disc.amt));
   const phoneN = normPhone(cust.phone); const phoneOk = phoneN.length >= 9;
   const loyBalance = phoneOk && loy ? loyBal(loy, phoneN) : 0;
-  const redeemPts = phoneOk && loy && cust.redeem ? loyRedeemMax(loyCfg, loyBalance, posR2(base1 - manual)) : 0;
+  // v56.231 (قرار المالك): لا استبدال نقاط دون اتصال — الرصيد المحلي قد يكون قديمًا فيصير الرصيد سالبًا. خلف org.uiCfg.loyGuard (مطفأ افتراضيًا)
+  const loyOffBlock = !!(org && org.uiCfg && org.uiCfg.loyGuard === true) && typeof navigator !== 'undefined' && navigator.onLine === false;
+  const redeemPts = phoneOk && loy && cust.redeem && !loyOffBlock ? loyRedeemMax(loyCfg, loyBalance, posR2(base1 - manual)) : 0;
   const redeemAmt = posR2(redeemPts * (Number(loyCfg.ptValue) || 0));
   const T = tabPartTotals(partNow) || posTotals(priced.lines, priced.orderDisc + manual + redeemAmt, rate);   // v56.56: جزء التقسيم بالتساوي بإجمالياته المجمّدة (مجموع الأجزاء = الفاتورة بالهللة)
   const tierNow = phoneOk && loy ? loyTier(org, loy, phoneN, today) : null;
@@ -698,7 +700,8 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
           <div className="row" style={{ gap: 6 }}><input className="inp" inputMode="tel" style={{ flex: 1 }} placeholder="جوال العميل" aria-label="جوال العميل" value={cust.phone} onChange={e => setCust(c => ({ ...c, phone: e.target.value, redeem: false }))} />
             {phoneOk && !custName && <input className="inp" style={{ flex: 1 }} placeholder="اسم العميل (جديد)" value={cust.name} onChange={e => setCust(c => ({ ...c, name: e.target.value }))} />}</div>
           {phoneOk && <div style={{ fontSize: 12, marginTop: 5, lineHeight: 1.8 }}>{custName ? <b>{custName}</b> : <span className="badge b-mint">عميل جديد</span>} · الرصيد <b className="num">{loy ? loyBalance : '…'}</b> نقطة{earnPts ? <> · يكسب <b className="num">{earnPts}</b></> : null}
-            {loyRedeemMax(loyCfg, loyBalance, posR2(base1 - manual)) > 0 && <label className="row" style={{ gap: 6, cursor: 'pointer', marginTop: 3 }}><input type="checkbox" checked={cust.redeem} onChange={e => setCust(c => ({ ...c, redeem: e.target.checked }))} />استبدال {loyRedeemMax(loyCfg, loyBalance, posR2(base1 - manual))} نقطة = <b className="num">{money(loyRedeemMax(loyCfg, loyBalance, posR2(base1 - manual)) * (Number(loyCfg.ptValue) || 0))}</b></label>}
+            {loyOffBlock && loyRedeemMax(loyCfg, loyBalance, posR2(base1 - manual)) > 0 && <div className="hint" data-loy-offblock style={{ color: 'var(--amber)', fontSize: 11.5 }}>استبدال النقاط يتطلب اتصالًا — الكسب يُسجَّل ويُرسل عند عودة الاتصال</div>}
+            {!loyOffBlock && loyRedeemMax(loyCfg, loyBalance, posR2(base1 - manual)) > 0 && <label className="row" style={{ gap: 6, cursor: 'pointer', marginTop: 3 }}><input type="checkbox" checked={cust.redeem} onChange={e => setCust(c => ({ ...c, redeem: e.target.checked }))} />استبدال {loyRedeemMax(loyCfg, loyBalance, posR2(base1 - manual))} نقطة = <b className="num">{money(loyRedeemMax(loyCfg, loyBalance, posR2(base1 - manual)) * (Number(loyCfg.ptValue) || 0))}</b></label>}
             {!loy && <div style={{ color: 'var(--faint)' }}>الرصيد يتطلب اتصالًا — النقاط المكتسبة تُحفظ وتُرسل لاحقًا</div>}</div>}
         </div>}
         <div className="pos-sum">
