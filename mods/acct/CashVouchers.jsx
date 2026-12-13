@@ -17,6 +17,7 @@ import { InfoNote } from '../ui/InfoTip.jsx';
 import { jeMemoOf, memoFix, memoClean, piiMask, CC_HQ } from '../../App.jsx';   // v56.98 (§11.1): بيان السند بالإخفاء ومركز التكلفة لسندي القبض والصرف — org.jeMemo (معطّل افتراضيًا)
 import { CvApp } from '../shell/CvApp.jsx';   // v56.92 «واجهة العمل v2» الدفعة 2 — لا يُرسم إلا مع shell
 import { L as shvL } from '../shell/ShellV2.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const PT = { cust: 'عميل', sup: 'مورد', acc: 'حساب من الدليل', emp: 'موظف' };
@@ -158,7 +159,7 @@ export function CashVouchers({ org, ops, me, commit, commitOrg, say, shell, puls
           </> : <>
             <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{Object.entries(PT).map(([k, t]) => <button key={k} className={'btn sm' + (f.pt === k ? ' pri' : ' gh')} data-cvpt={k} onClick={() => setF(x => ({ ...x, pt: k, key: '', acc: '', alloc: {} }))}>{t}</button>)}</div>
             {f.pt === 'acc'
-              ? <Field label="الحساب"><select className="sel" aria-label="حساب السند" value={f.acc} onChange={e => setF(x => ({ ...x, acc: e.target.value }))}><option value="">— اختر الحساب —</option>{accs.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
+              ? <Field label="الحساب"><AcctPick org={org} accounts={accs} value={f.acc} onChange={_acc => setF(x => ({ ...x, acc: _acc }))} ariaLabel="حساب السند" emptyLabel="— اختر الحساب —"><select className="sel" aria-label="حساب السند" value={f.acc} onChange={e => setF(x => ({ ...x, acc: e.target.value }))}><option value="">— اختر الحساب —</option>{accs.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick></Field>
               : <Field label={PT[f.pt]}><select className="sel" aria-label="جهة السند" value={f.key} onChange={e => setF(x => ({ ...x, key: e.target.value, alloc: {}, whtType: undefined, rcmOn: undefined, rcmNr: false, rcmKind: 'svc' }))}><option value="">— اختر —</option>{parties(f.pt).map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</select>
                 {f.key && <div className="hint">الرصيد: <b className="num">{money(Math.abs(bal(f.key)))}</b> {bal(f.key) > 0 ? '(لنا)' : bal(f.key) < 0 ? '(علينا)' : ''}</div>}</Field>}
             {whtSup && <div className="note" style={{ margin: '6px 0' }} data-cv-whtbox>

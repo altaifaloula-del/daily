@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { ShieldCheck, AlertTriangle } from 'lucide-react';
 import { jeOwner, jePoster } from '../../App.jsx';
 import { dsPreRanges, dsPreOpen, dsRouteOpen, dsDupScan, buildAccounting, fpLockedTo, jeAutoSt, money, nowISO, today, uid, periodLocked, LOCK_MSG } from '../../App.jsx';
+import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 export function DsPreCard({ org, commitOrg, say, isAdm }) {
   const R = dsPreRanges(org); const open0 = R.find(r => !r.to); const on = !!open0; const [from, setFrom] = useState(today()); const lk = fpLockedTo(org) || '';
@@ -76,8 +77,8 @@ export function DsDupCard({ org, ops, me, commit, say, canPost }) {
           <small data-dsdup-m>{r.matches.length ? 'مطابقة محتملة: ' + r.matches.map(m => m.date + ' ' + m.title).join(' | ') : 'لا مطابقة آلية — راجع يدويًا'}</small></span>
         {r.fix ? <span className={'badge ' + (r.fix.status === 'pending' ? 'b-amber' : 'b-mint')} data-dsdup-fixed>{r.fix.status === 'pending' ? 'قيد تصحيح بانتظار الاعتماد' : 'صُحِّح'}</span>
           : canPost && <span className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-            <select className="sel" aria-label="الطرف المدين" data-dsdup-dr value={(pick[r.x.id] || {}).dr || drSug(r)} onChange={e => setPick(p => ({ ...p, [r.x.id]: { ...(p[r.x.id] || {}), dr: e.target.value } }))}>
-              <option value="">— المدين —</option>{cashAccs.map(a => <option key={a.code} value={a.code}>مدين {a.code} — {a.name}</option>)}</select>
+            <AcctPick org={org} accounts={cashAccs} value={(pick[r.x.id] || {}).dr || drSug(r)} onChange={_acc => setPick(p => ({ ...p, [r.x.id]: { ...(p[r.x.id] || {}), dr: _acc } }))} ariaLabel="الطرف المدين" emptyLabel="— المدين —"><select className="sel" aria-label="الطرف المدين" data-dsdup-dr value={(pick[r.x.id] || {}).dr || drSug(r)} onChange={e => setPick(p => ({ ...p, [r.x.id]: { ...(p[r.x.id] || {}), dr: e.target.value } }))}>
+              <option value="">— المدين —</option>{cashAccs.map(a => <option key={a.code} value={a.code}>مدين {a.code} — {a.name}</option>)}</select></AcctPick>
             <select className="sel" aria-label="الطرف الدائن" data-dsdup-cr value={(pick[r.x.id] || {}).cr || ''} onChange={e => setPick(p => ({ ...p, [r.x.id]: { ...(p[r.x.id] || {}), cr: e.target.value } }))}>
               <option value="">— الدائن —</option><option value="5901">دائن 5901 (الفترة الجارية)</option><option value="3201">دائن 3201 (الأرباح المبقاة)</option></select>
             <button className="btn sm" data-dsdup-fix onClick={() => fix(r)}>إنشاء قيد تصحيح</button></span>}

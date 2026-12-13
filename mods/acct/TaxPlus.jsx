@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Download, Upload, ShieldCheck } from 'lucide-react';
 import { money, makeXlsx, nowISO, uid, today, jeAutoSt, parseXlsxGrid, parseCsvGrid, whtRows, whtTypes, WHT_ACC, periodLocked, LOCK_MSG } from '../../App.jsx';
 import { VAT_CATS, vatCatBoxes, vatImportErr, vatImportRec, vatImpBox, fatooraMap, fatooraRows, fatooraRecon, whtCheck } from '../../tax-plus.js';
+import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 const dl = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1500); };
 export function TaxPlus({ org, ops, A, me, commit, say, canPost, R, from, to, cashAccts }) {
@@ -45,7 +46,7 @@ export function TaxPlus({ org, ops, A, me, commit, say, canPost, R, from, to, ca
         <label>رقم البيان الجمركي<input className="inp" aria-label="رقم البيان الجمركي" value={imF.decl} onChange={e => setImF(f => ({ ...f, decl: e.target.value }))} /></label>
         <label>القيمة الخاضعة<input className="inp n" inputMode="decimal" aria-label="القيمة الخاضعة" value={imF.base} onChange={e => setImF(f => ({ ...f, base: e.target.value }))} /></label>
         <label>الضريبة المدفوعة<input className="inp n" inputMode="decimal" aria-label="الضريبة المدفوعة" value={imF.vat} onChange={e => setImF(f => ({ ...f, vat: e.target.value }))} /></label>
-        <label>من حساب<select className="sel" value={imF.acc} onChange={e => setImF(f => ({ ...f, acc: e.target.value }))}>{cashAccts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></label>
+        <label>من حساب<AcctPick org={org} accounts={cashAccts} value={imF.acc} onChange={_acc => setImF(f => ({ ...f, acc: _acc }))}><select className="sel" value={imF.acc} onChange={e => setImF(f => ({ ...f, acc: e.target.value }))}>{cashAccts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick></label>
         <label>المورد<input className="inp" value={imF.party} onChange={e => setImF(f => ({ ...f, party: e.target.value }))} /></label>
         {canPost && <button className="btn pri" style={{ minHeight: 44 }} onClick={saveImp} data-tp-impsave>تسجيل</button>}</div>
       {R && <div style={{ marginTop: 8 }}>البند 8 للفترة: <b className="num" data-tp-box8>{money(imp.net)}</b> · ضريبته <b className="num">{money(imp.vat)}</b> ({imp.n})</div>}</div>}

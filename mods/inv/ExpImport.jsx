@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { Upload, Download, Check } from 'lucide-react';
 import { Modal, Field, money, uid, today, nextPartnerCode, parseCsvGrid, parseXlsxGrid, makeXlsx, buildAccounting, xiDetect, xiPlan, xiRecords, XI_AR, XI_TEMPLATE, INV_CLS } from '../../App.jsx';
+import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 const PM_L = { credit: 'آجل', cash: 'نقدًا (الصندوق)', bank: 'بنك/شبكة', cheque: 'شيك' };
 
@@ -81,7 +82,7 @@ export function ExpImport({ org, ops, me, commit, commitOrg, say, onClose }) {
       <div className="note" style={{ marginTop: 8, borderColor: 'rgba(217,164,65,.5)' }}>تأكد أن هذه الفواتير غير مسجّلة في النظام من طريق آخر (مصروفات الإغلاق اليومي، أو «فاتورة توريد»، أو قيود يدوية) — وإلا تتكرر التكلفة. النظام يمنع تكرار رقم فاتورة المورد نفسه فقط.</div>
       {sheet && sheet.det && <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 6 }} data-ximap>الأعمدة المعروفة: {Object.keys(sheet.det.map).map(k => XI_AR[k]).join('، ')}</div>}
       {sheet && sheet.det && <div className="grid g3" style={{ marginTop: 8 }}>
-        <Field label="الحساب حين لا يُعرف"><select className="sel" aria-label="الحساب الافتراضي" value={opts.defAcc} onChange={e => O('defAcc', e.target.value)}><option value="">— بلا (السطر يحتاج حسابًا) —</option>{accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
+        <Field label="الحساب حين لا يُعرف"><AcctPick org={org} accounts={accounts} value={opts.defAcc} onChange={_acc => O('defAcc', _acc)} ariaLabel="الحساب الافتراضي" emptyLabel="— بلا (السطر يحتاج حسابًا) —"><select className="sel" aria-label="الحساب الافتراضي" value={opts.defAcc} onChange={e => O('defAcc', e.target.value)}><option value="">— بلا (السطر يحتاج حسابًا) —</option>{accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick></Field>
         <Field label="الفرع حين لا يُذكر"><select className="sel" aria-label="الفرع الافتراضي" value={opts.defBranch} onChange={e => O('defBranch', e.target.value)}><option value="">المركز الرئيسي</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="الدفع حين لا يُذكر"><select className="sel" aria-label="الدفع الافتراضي" value={opts.defPay} onChange={e => O('defPay', e.target.value)}>{Object.entries(PM_L).filter(([k]) => k !== 'cheque').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
       </div>}

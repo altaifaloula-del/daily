@@ -49,6 +49,7 @@ import { InfoTipsSwitch, KeepTabSwitch } from './InfoTipsSetting.jsx';
 import { MaintLayout } from './MaintLayout.jsx';   // v56.124 ترتيب الصفحة: أقسام + بحث + صفوف مطويّة
 import { infoTipsOn } from '../../infotips.js';   // v56.124 شارة حالة المفتاح
 import { keepTabOn } from '../../tab-keep.js';   // v56.124 شارة حالة المفتاح في صف «البقاء في التطبيق»   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 const ST = { ok: ['b-mint', 'سليم'], warn: ['b-amber', 'تنبيه'], bad: ['b-rose', 'خلل'] };
 const daysAgo = (d) => { const x = new Date(); x.setDate(x.getDate() - d); return isoD(x); };
@@ -949,7 +950,7 @@ export function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
         {la && la.v2 && <span data-loyv2-res className="badge b-sky" style={{ whiteSpace: 'normal' }}>التوزيع النسبي: القيمة الدفترية للنقاط القائمة <b className="num">{la.v2.target}</b> · رصيد 2106 بعد التسوية <b className="num">{la.v2.bal}</b> · تسوية {la.v2.trueUp >= 0 ? 'مدين 2106 / دائن 4101' : 'مدين 4101 / دائن 2106'} <b className="num">{Math.abs(la.v2.trueUp)}</b> · إعادة تصنيف المجانية المستبدلة (مدين 4101 / دائن الترويجي) <b className="num">{la.v2.freeRedeem}</b></span>}
         {isAdm && <button className={'btn sm ' + (manFrom ? 'gh' : '')} data-loyman-toggle onClick={manToggle}>{manFrom ? 'إيقاف قيد النقاط اليدوية (مفعّل من ' + manFrom + ')' : 'تفعيل قيد النقاط اليدوية مصروف تسويق'}</button>}
         {lmDone && <span className="badge b-sky">مسجّلة</span>}
-        {la && isAdm && !lmDone && <>{(la.occ || la.expOcc || la.man || (la.v2 && la.v2.freeRedeem)) ? <select className="sel" aria-label="حساب المصروف الترويجي" value={promoAcc} onChange={e => setPromoAcc(e.target.value)} data-loymonth-acc><option value="">— حساب المصروف الترويجي —</option>{expAccs.map(a => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}</select> : null}
+        {la && isAdm && !lmDone && <>{(la.occ || la.expOcc || la.man || (la.v2 && la.v2.freeRedeem)) ? <AcctPick org={org} accounts={expAccs} value={promoAcc} onChange={_acc => setPromoAcc(_acc)} ariaLabel="حساب المصروف الترويجي" emptyLabel="— حساب المصروف الترويجي —"><select className="sel" aria-label="حساب المصروف الترويجي" value={promoAcc} onChange={e => setPromoAcc(e.target.value)} data-loymonth-acc><option value="">— حساب المصروف الترويجي —</option>{expAccs.map(a => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}</select></AcctPick> : null}
           <button className="btn sm pri" onClick={lmPost} data-loymonth-post>إنشاء قيد التسوية</button></>}</div></div>
   </div>);
 }
@@ -979,8 +980,8 @@ export function ImpairCfgCard({ org, commitOrg, say, isAdm }) {
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />هبوط قيمة الأصول الثابتة</div><span className={'badge ' + (on ? 'b-sky' : 'b-dim')}>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
     <InfoNote t="هبوط قيمة الأصول الثابتة" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>بقرار المجلس (القسم 27): يُدخل المحاسب الهبوط بمبلغه ومستنده ويعتمده غيره، والعكس مسموح في حدوده، والإهلاك بعده للمستقبل فقط، واختبار المؤشرات سنويًا. اختر الحسابين من الدليل (أضفهما إن لم يوجدا: مجمع خسائر الهبوط 17xx، وخسارة الهبوط 5xxx).</InfoNote>
     <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-      <select className="sel" aria-label="حساب خسارة الهبوط" value={f.loss} disabled={!isAdm} onChange={e => setF({ ...f, loss: e.target.value })} data-impcfg-loss><option value="">— خسارة الهبوط —</option>{accs.filter(a => impLossOk(a.code)).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
-      <select className="sel" aria-label="حساب مجمع الهبوط" value={f.acc} disabled={!isAdm} onChange={e => setF({ ...f, acc: e.target.value })} data-impcfg-acc><option value="">— مجمع الهبوط —</option>{accs.filter(a => impAccOk(a.code)).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+      <AcctPick org={org} accounts={accs.filter(a => impLossOk(a.code))} value={f.loss} onChange={_acc => setF({ ...f, loss: _acc })} ariaLabel="حساب خسارة الهبوط" emptyLabel="— خسارة الهبوط —" disabled={!isAdm}><select className="sel" aria-label="حساب خسارة الهبوط" value={f.loss} disabled={!isAdm} onChange={e => setF({ ...f, loss: e.target.value })} data-impcfg-loss><option value="">— خسارة الهبوط —</option>{accs.filter(a => impLossOk(a.code)).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick>
+      <AcctPick org={org} accounts={accs.filter(a => impAccOk(a.code))} value={f.acc} onChange={_acc => setF({ ...f, acc: _acc })} ariaLabel="حساب مجمع الهبوط" emptyLabel="— مجمع الهبوط —" disabled={!isAdm}><select className="sel" aria-label="حساب مجمع الهبوط" value={f.acc} disabled={!isAdm} onChange={e => setF({ ...f, acc: e.target.value })} data-impcfg-acc><option value="">— مجمع الهبوط —</option>{accs.filter(a => impAccOk(a.code)).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick>
       {isAdm && on && <button className="btn sm gh" onClick={() => save()}>حفظ الحسابين</button>}
       {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} onClick={() => save(!on)} data-impcfg-toggle>{on ? 'إيقاف' : 'تفعيل'}</button>}
     </div>
@@ -1048,8 +1049,8 @@ export function EclCfgCard({ org, commitOrg, say, isAdm }) {
       بقرار المجلس: مخصص محدد لكل عميل بدليل، يعتمده غير منشئه، والشطب على المخصص. أعمار الذمم من تاريخ الاستحقاق. اختر الحسابين من دليل الحسابات
       (إن لم يوجدا أضفهما من «دليل الحسابات»: حساب مقابل للذمم فرعي من 13xx غير 1380، ومصروف 5xxx). يُثبَّت الحسابان على كل مستند عند اعتماده، فتغييرهما لاحقًا لا يمس قيدًا سابقًا.</InfoNote>
     <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-      <select className="sel" aria-label="حساب خسائر هبوط قيمة الذمم" value={f.exp} disabled={!isAdm} onChange={e => setF({ ...f, exp: e.target.value })} data-eclcfg-exp><option value="">— حساب المصروف —</option>{exps.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
-      <select className="sel" aria-label="حساب مخصص هبوط قيمة الذمم" value={f.allow} disabled={!isAdm} onChange={e => setF({ ...f, allow: e.target.value })} data-eclcfg-allow><option value="">— حساب المخصص —</option>{allows.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+      <AcctPick org={org} accounts={exps} value={f.exp} onChange={_acc => setF({ ...f, exp: _acc })} ariaLabel="حساب خسائر هبوط قيمة الذمم" emptyLabel="— حساب المصروف —" disabled={!isAdm}><select className="sel" aria-label="حساب خسائر هبوط قيمة الذمم" value={f.exp} disabled={!isAdm} onChange={e => setF({ ...f, exp: e.target.value })} data-eclcfg-exp><option value="">— حساب المصروف —</option>{exps.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick>
+      <AcctPick org={org} accounts={allows} value={f.allow} onChange={_acc => setF({ ...f, allow: _acc })} ariaLabel="حساب مخصص هبوط قيمة الذمم" emptyLabel="— حساب المخصص —" disabled={!isAdm}><select className="sel" aria-label="حساب مخصص هبوط قيمة الذمم" value={f.allow} disabled={!isAdm} onChange={e => setF({ ...f, allow: e.target.value })} data-eclcfg-allow><option value="">— حساب المخصص —</option>{allows.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick>
       {isAdm && on && <button className="btn sm gh" onClick={() => save()} data-eclcfg-save>حفظ الحسابين</button>}
       {isAdm && <button className={'btn sm ' + (on ? 'gh' : 'pri')} onClick={() => save(!on)} data-eclcfg-toggle>{on ? 'إيقاف' : 'تفعيل'}</button>}
     </div>
@@ -1129,10 +1130,10 @@ function DsMapEditor({ org, commitOrg, say, isAdm }) {
     <InfoNote t="حساب كل بند في أوامر الصرف" style={{ fontSize: 11.5, color: 'var(--dim)', marginBottom: 6 }}>يُثبَّت الحساب على الأمر لحظة إنشائه داخل نطاق الضوابط — تغيير الاختيار لاحقًا لا يغيّر أمرًا مسجلًا. بلا اختيار ⇒ 5901 كما كان. لإضافة حساب جديد (مثل «مصروف الإيجار») أضفه أولًا في دليل الحسابات.</InfoNote>
     {DS_ITEMS.map(it => <div key={it} className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 4, flexWrap: 'wrap' }}>
       <span style={{ minWidth: 150, fontSize: 12.5 }}>{it}</span>
-      <select className="sel" style={{ minWidth: 240 }} aria-label={'حساب بند ' + it} data-dsmap-item={it} disabled={!isAdm} value={M[it] || ''} onChange={e => set(it, e.target.value)}>
+      <AcctPick org={org} accounts={accs.filter(a => a.code !== '5901')} value={M[it] || ''} onChange={_acc => set(it, _acc)} ariaLabel={'حساب بند ' + it} emptyLabel="5901 — مصروفات الخزينة (عام)" disabled={!isAdm}><select className="sel" style={{ minWidth: 240 }} aria-label={'حساب بند ' + it} data-dsmap-item={it} disabled={!isAdm} value={M[it] || ''} onChange={e => set(it, e.target.value)}>
         <option value="">5901 — مصروفات الخزينة (عام)</option>
         {accs.filter(a => a.code !== '5901').map(a => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}
-      </select>
+      </select></AcctPick>
       {it === 'توريد مواد خام مركزي' && !/^16/.test(String(M[it] || '')) && <span className="hint" data-dsmap-raw style={{ color: 'var(--amber)' }}>بإجابتك (توجد مشتريات نقدية بلا فاتورة) يوصي المجلس بحساب المستودع 16xx</span>}</div>)}
   </div>);
 }
