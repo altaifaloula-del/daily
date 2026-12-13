@@ -7,6 +7,7 @@ import { SubscriptionCard } from './SubscriptionCard.jsx';
 import { AutomationCard } from './AutomationCard.jsx';
 import { TenantBranding } from './TenantBranding.jsx';   // v56.0 الهوية التجارية للمنشأة
 import { HrPiiPermCard } from './HrPiiPermCard.jsx';
+import { hrpMode } from '../../hr-pii.js';
 import { CloudHealth, Field, MfaPolicyCard, Modal, NationalAddressFields, PhotoField, ROLES, fmtNA, isoD, lockedThru, money, naClean, naErr, naHas, nowISO, periodLocked, snapAll, snapPut, today, uid, verifyBackup, logAudit, isMzbk, mzbkDecrypt, dtLocal } from '../../App.jsx';
 import { SodCtlCard } from './SodCtlCard.jsx';   // v56.130
 import { DocNoCard } from './DocNoCard.jsx';   // v56.144
@@ -306,6 +307,7 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
     const ra = restoreArm;
     return say(RESTORE_OFF, 'no');
     // eslint-disable-next-line no-unreachable
+    if (hrpMode(org) === 'split') return say('الاستعادة غير متاحة في وضع فصل بيانات الموظفين المحمية — تتطلب مسار استعادة يفصل البيانات أولًا', 'no');   // v56.239 (H2a): لا تعيد البيانات الحساسة إلى مستند المنشأة
     if (!ra || ra.text.trim() !== 'استعادة') return say('اكتب كلمة «استعادة» للتأكيد', 'no');
     try { await snapPut('pre-restore-' + nowISO().slice(0, 19).replace(/[:T]/g, '-'), { at: nowISO(), by: me?.name || '', org, ops, preRestore: true }); } catch { }
     const o2 = { ...ra.data.org }; delete o2.migratedV9; delete o2.membersSyncedV9;

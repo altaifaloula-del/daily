@@ -107,6 +107,8 @@ import * as P83 from './b79-sup-gaps.js';   // v56.237 ثغرات مسار فو�
 parts.push(P83);
 import * as P85 from './b81-hr-pii.js';   // v56.236 صلاحيات بيانات الموظفين الحساسة H1
 parts.push(P85);
+import * as P84 from './b80-hr-pii-h2.js';   // v56.239 حجب بيانات الموظفين H2a
+parts.push(P84);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

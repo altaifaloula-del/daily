@@ -43,7 +43,8 @@ import { GripVertical } from 'lucide-react';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
-import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';   // v56.86
+import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
+import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
    الحزمة الأولى تحمل الدخول والرئيسية والهيكل فقط؛ كل تطبيق في ملف مستقل يُنزَّل عند فتحه (ثم يُجلب الباقي بهدوء في الخلفية).
@@ -5212,7 +5213,8 @@ const snapDB = () => new Promise((res, rej) => {
   r.onsuccess = () => res(r.result);
   r.onerror = () => rej(r.error);
 });
-const snapPut = async (key, val) => { const db = await snapDB(); return new Promise((res, rej) => { const tx = db.transaction('snaps', 'readwrite'); tx.objectStore('snaps').put({ key, ...val }); tx.oncomplete = () => { db.close(); res(true); }; tx.onerror = () => { db.close(); rej(tx.error); }; }); };
+// v56.239 (H2a، مدقق الأمن): اللقطات المحلية لا تحمل بيانات الموظفين المحمية — وضع الفصل ⇒ البطاقة المختصرة فقط
+const snapPut = async (key, val0) => { const val = val0 && val0.org ? { ...val0, org: hrpStrip(val0.org) } : val0; const db = await snapDB(); return new Promise((res, rej) => { const tx = db.transaction('snaps', 'readwrite'); tx.objectStore('snaps').put({ key, ...val }); tx.oncomplete = () => { db.close(); res(true); }; tx.onerror = () => { db.close(); rej(tx.error); }; }); };
 const snapAll = async () => { const db = await snapDB(); return new Promise((res, rej) => { const rq = db.transaction('snaps').objectStore('snaps').getAll(); rq.onsuccess = () => { db.close(); res(rq.result || []); }; rq.onerror = () => { db.close(); rej(rq.error); }; }); };
 const snapDel = async (key) => { const db = await snapDB(); return new Promise((res, rej) => { const tx = db.transaction('snaps', 'readwrite'); tx.objectStore('snaps').delete(key); tx.oncomplete = () => { db.close(); res(true); }; tx.onerror = () => { db.close(); rej(tx.error); }; }); };
 // فحص سلامة نسخة احتياطية: البنية + تشغيل المحرك المحاسبي عليها والتأكد من توازنها
@@ -5599,7 +5601,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.240';
+const APP_VER = 'v56.242';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5785,6 +5787,8 @@ function UpdateGate({ rel }) {
 function PlatformApp() {
   useEffect(() => { const h = setTimeout(prefetchMods, 2500); return () => clearTimeout(h); }, []);   // v38.3 جلب التطبيقات في الخلفية بعد ظهور الواجهة
   const [org, setOrg] = useState(null);
+  // v56.239 (H2a): العناصر الحساسة المحمّلة على هذا الجهاز {els, parts} — لا تُخزَّن محليًا ولا تُحفظ في مستند المنشأة في وضع الفصل
+  const hrpRef = useRef({ els: [], parts: {} });
   const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lmSetOn(org); lypSetOn(org); icSetOn(org); pfSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
   const itipOn = infoTipsOn(org); useLayoutEffect(() => { setInfoTips(itipOn); }, [itipOn]);   // v56.86 شرح الأقسام خلف «i» — مطفأ افتراضيًا
   // v56.54: جهاز موسوم لفتح نقطة البيع دون إنترنت والمفتاح أُطفئ ⇒ يُلغى عامل pos-sw ويُمسح كاشه (متصلًا وبإعدادات منشأة محمّلة فقط)
@@ -5947,6 +5951,18 @@ function PlatformApp() {
   // v9: سياق الجلسة — مركزية (ترى كل الفروع) أم فرعية (مستند فرعها فقط)
   const dataCtx = useRef({ central: true, myBrIds: [], email: '' });
 
+  // v56.239 (H2a): تحميل العناصر المسموحة لدور هذا المستخدم (مسؤول النظام كلها؛ غيره حسب platform/hrperm). المطفأ ⇒ لا قراءة إطلاقًا
+  const hrpLoadFor = async (o) => {
+    if (hrpMode(o) === 'off') { hrpRef.current = { els: [], parts: {} }; hrpSetLoaded([]); return; }
+    try {
+      const em = dataCtx.current.email || ((await authApi.ready().catch(() => null)) || {}).email || '';
+      const u = (o.users || []).find(x => (x.email || '').toLowerCase() === em && x.isActive !== false) || {};
+      const adm = !!(ROLES[u.role] || {}).admin;
+      const perm = authApi.enabled ? await authApi.getHrPerm().catch(() => null) : null;
+      hrpRef.current = await hrpLoadParts(k => cloud.tryGet(k), hrpElsFor(perm, u.role, adm));
+    } catch { hrpRef.current = { els: [], parts: {} }; }
+    hrpSetLoaded(hrpRef.current.els);
+  };
   const loadAll = useCallback(async (email) => {
     if (email) dataCtx.current.email = (email || '').toLowerCase();
     const t = await cloud.tryGet(KEYS.org);
@@ -6039,7 +6055,8 @@ function PlatformApp() {
     // من جهاز فرع قد لا يظهر في المركز إلا بعد دقائق أو بعد «مزامنة الآن».
     docsCache.current = { core, br: brMap };
     setOps(composeOps(core, brMap));
-    setOrg(o);
+    await hrpLoadFor(o);
+    setOrg(hrpView(o, hrpRef.current.parts));
     setPulse(pulse0);
     setLastSync(new Date());
     setBoot('ready');
@@ -6267,7 +6284,8 @@ function PlatformApp() {
       if (snap.current[k] === j) return;   // لا تغيير — نتفادى إعادة الرسم
       snap.current[k] = j; setter(v);
     };
-    put('org', o ? (ctx.central ? o : { ...emptyOrg(), ...o }) : null, setOrg);
+    if (o && ctx.central && hrpMode(o) !== 'off') await hrpLoadFor(o);   // v56.239: العناصر تُحدَّث مع المزامنة
+    put('org', o ? (ctx.central ? o : { ...emptyOrg(), ...o }) : null, v => setOrg(ctx.central ? hrpView(v, hrpRef.current.parts) : v));
     put('ops', p, setOps); put('pulse', pu, setPulse);
     setLastSync(new Date());
     setTimeout(() => setSyncing(false), 350);
@@ -6294,7 +6312,7 @@ function PlatformApp() {
       if (un) subs.push(un);
     };
     const ctx = dataCtx.current;
-    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v) => setOrg(ctx.central ? v : { ...emptyOrg(), ...v }));
+    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v) => setOrg(ctx.central ? hrpView(v, hrpRef.current.parts) : { ...emptyOrg(), ...v }));
     wire('pulse', KEYS.pulse, setPulse);
     // v15.28: المستند الواصل لحظياً يُخزَّن في المخبأ ويُعاد التجميع محلياً — صفر قراءات
     // إضافية (سابقاً كان كل إشعار يستدعي refresh كاملاً يقرأ كل المستندات من جديد).
@@ -6678,6 +6696,11 @@ function PlatformApp() {
     // v15.12: البوابة المركزية — ترفض أي حفظ حسّاس (log.need) لا يملك المستخدم صلاحيته، مهما كان مصدر النداء.
     // v51.9: صلاحية التعديل الشخصية (log.perm) تحل محل فحص الدور لهذا السجل بعينه
     if (log?.perm ? !(Array.isArray(log.perm.rec) ? log.perm.rec : [log.perm.rec]).every(r => canEditRec(me, log.perm.kind, r)) : (log?.need && !capOK(me?.role, log.need))) { say(log?.perm ? 'لا تملك صلاحية تعديل هذا السجل — يحددها مسؤول النظام لكل مستخدم' : 'لا تملك صلاحية هذا الإجراء — تواصل مع مدير النظام', 'no'); return false; }
+    // v56.239 (H2a): حارس قيود الرواتب والمخصصات على جهاز بلا بيانات الموظفين المحمية كاملة (الحجب مطفأ ⇒ لا فحص)
+    if (!hrpPayrollReady(orgNow.current, hrpRef.current.els)) {
+      let probe = null; try { const d0 = JSON.parse(JSON.stringify(opsNow.current)); probe = hrpPayAdds(d0, mutator(d0)); } catch { probe = true; }   // فشل الفحص ⇒ رفض (لا مرور عند الشك)
+      if (probe) { say(HRP_PAY_MSG, 'no'); return false; }
+    }
     // v41.9: نلتقط قائمة الإغلاقات قبل/بعد آخر تطبيق للتعديل لنسخ الفرق إلى السجلات المستقلة (إن فُعّلت)
     let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null, opB = {}, opA = {}, otB = {}, otA = {}, ohB = {}, ohA = {};
     // v42.2: علامات العرض (_clr*) لا تُحفظ أبدًا — تُنزع من أي إغلاق قبل الكتابة
@@ -6744,7 +6767,7 @@ function PlatformApp() {
     // v52.0: استحقاق رواتب الشهر السابق تلقائيًا من اليوم المحدد (افتراضيًا 5) — للإدارة المركزية ومرة يوميًا
     // v56.89 (قرار المالك 2026-12-01): يوم وشهر الرواتب بتوقيت الرياض (ptd) أيًّا كان توقيت الجهاز؛ القيود الدورية أدناه بلا تغيير (td)
     const ptd = attToday(), kp = 'mq:payacc:' + ptd;
-    if (C.payroll && Number(ptd.slice(8, 10)) >= C.payrollDay && ROLES[me.role]?.scope === 'all') { let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
+    if (C.payroll && Number(ptd.slice(8, 10)) >= C.payrollDay && ROLES[me.role]?.scope === 'all' && hrpPayrollReady(orgNow.current, hrpRef.current.els)) { /* v56.239: لا ترحيل تلقائي بلا بيانات الموظفين كاملة (ولا تُستهلك علامة اليوم) */ let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
       const pm = prevMonthOf(ptd);
       const pre = !seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) ? payrollAccrualApply(ops, orgNow.current, pm) : null;
       if (pre && pre.natBlock) say(autoAccrualNotice(pre, pm), 'no');   // v56.85 (مراجعة المحاسبة 3): المنع لا يمر بصمت — الشهر كله لا يُرحَّل (لا ترحيل جزئي)
@@ -6775,9 +6798,12 @@ function PlatformApp() {
     // v51.9: صلاحية التعديل الشخصية (log.perm) تحل محل فحص الدور لهذا السجل بعينه
     if (log?.perm ? !(Array.isArray(log.perm.rec) ? log.perm.rec : [log.perm.rec]).every(r => canEditRec(me, log.perm.kind, r)) : (log?.need && !capOK(me?.role, log.need))) { say(log?.perm ? 'لا تملك صلاحية تعديل هذا السجل — يحددها مسؤول النظام لكل مستخدم' : 'لا تملك صلاحية هذا الإجراء — تواصل مع مدير النظام', 'no'); return false; }
     // v29.5: كتابة مشروطة مع إعادة المحاولة — لا يمحو حفظُ إعدادات تعديلَ مستخدم آخر في اللحظة نفسها
-    let next = null, saved = false, failErr = null;
+    let next = null, saved = false, failErr = null, stored = null;
     for (let attempt = 0; attempt < 5 && !saved; attempt++) {
-      const latest = (await cloud.get(KEYS.org, null)) || org;
+      const latest0 = (await cloud.get(KEYS.org, null)) || org;
+      // v56.239 (H2a): وضع الفصل ⇒ التعديل يُطبَّق على المنشأة مدموجةً بالعناصر المحمّلة (بعد إعادة قراءتها إن كانت كلها محمّلة)
+      if (hrpMode(latest0) !== 'off' && hrpRef.current.els.length) { hrpRef.current = await hrpLoadParts(k => cloud.tryGet(k), hrpRef.current.els); hrpSetLoaded(hrpRef.current.els); }
+      const latest = hrpView(latest0, hrpRef.current.parts);
       next = mutator(JSON.parse(JSON.stringify(latest)));
       // v56.73 (قرار المجلس): ربط حسابات الفروع مفعّل ⇒ صف الفرع الجديد/رمز البنك الجديد يُكتب في الحفظ نفسه (لا شيء حين مطفأ)
       //   «مستعمل أبدًا» يشمل قيود التاريخ، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger قبل التخصيص وإلا يُرفض الحفظ (ضمان كامل)
@@ -6786,7 +6812,17 @@ function PlatformApp() {
       const lkWhy = lockedLedgerWhy(latest, opsNow.current, next, opsNow.current);   // القيود كما هي وتبويب حساب تغيّر ⇒ رسالة تسمّي السبب
       if (lkWhy) { say(lkWhy === 'accounts' ? LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
       const cl = coaClashNew(latest, next); if (cl) { say(cl, 'no'); return false; }   // v56.139 (COA-10)
-      const r = await cloud.setIfUnchanged(KEYS.org, next);
+      // v56.239 (H2a): الفصل/النسخ — العناصر المتغيرة تُكتب قبل المنشأة (فشلها في الفصل يوقف الحفظ؛ في النسخ المزدوج تحذير فقط)
+      const hp = hrpPrepareSave(next, hrpRef.current);
+      if (hp.err) { say('لم يُحفظ: تعديل بيانات الموظفين الحساسة يتطلب دخول مسؤول النظام بالتحقق بخطوتين', 'no'); return false; }
+      // كتابة مشروطة (مدقق الأمن): مسؤولان يحفظان معًا ⇒ الثاني «تعارض» فيعيد القراءة والدمج — لا يمحو تعديل الأول
+      let hpFail = false, hpConflict = false;
+      for (const w of hp.writes) { const wr = await cloud.setIfUnchanged(hrpDocId(w.el), w.value); if (wr === 'ok') hrpRef.current = { ...hrpRef.current, parts: { ...hrpRef.current.parts, [w.el]: w.value.e } }; else if (wr === 'conflict') { hpConflict = true; break; } else hpFail = true; }
+      if (hpConflict) continue;
+      if (hpFail && hrpMode(next) === 'split') { say(cloudSaveErrMsg('تعذّر حفظ بيانات الموظفين المحمية', cloud.lastError), 'no'); return false; }
+      if (hpFail) say('⚠ حُفظت الإعدادات، لكن تعذّر تحديث نسخة بيانات الموظفين المحمية — ستُعاد في الحفظ التالي', 'no');
+      stored = hp.store;
+      const r = await cloud.setIfUnchanged(KEYS.org, hp.store);
       if (r === 'ok') saved = true;
       else if (r === 'fail') { failErr = cloud.lastError; break; }
     }
@@ -6797,7 +6833,7 @@ function PlatformApp() {
     // v56.0 (GAP-003): كان النسخ مشروطًا بـ finRecords (مُطفأة افتراضيًا) فلا يوجد قفل على الخادم في التشغيل الافتراضي
     //   ويبقى finOpen() صحيحًا دائمًا. الآن يُنسخ متى فُعّلت أي سجلات مستقلة (الإغلاقات مفعّلة افتراضيًا منذ v46.9).
     if (fpOn(next) && (lockedThru(org) !== lockedThru(next) || !fpOn(org))) _fjChain = _fjChain.then(() => fpSync(next)).catch(() => null);
-    snap.current.org = JSON.stringify(next);
+    snap.current.org = JSON.stringify(stored || next);
     setOrg(next);
     if (log && me) await appendAudit({ id: uid('lg'), timestamp: nowISO(), at: Date.now(), userName: me.name, userRole: me.role, userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...log });
     setLastSync(new Date());
@@ -6818,6 +6854,8 @@ function PlatformApp() {
     const results = [await cloud.set(KEYS.org, o), await cloud.set(KEYS.ops, p), await cloud.set(KEYS.core, { rev: 1 })];
     for (const b of (org.branches || [])) results.push(await cloud.set(brKey(b.id), { rev: 1 }));
     results.push(await cloud.set(KEYS.dir, dirOf(o)));
+    // v56.239 (H2a، مدقق الأمن): التفريغ يشمل مستندات بيانات الموظفين المحمية (لا بيانات يتيمة) — متى كان الحجب مفعّلًا
+    if (hrpMode(org) !== 'off') for (const el of HRP_ELS) results.push(await cloud.set(hrpDocId(el), { e: {} }));
     setOrg(o); setOps(p); setPulse(nx);
     say(results.every(Boolean) ? 'تمت إعادة المنصة إلى الوضع الفارغ' : 'تم التفريغ جزئيًا — بعض المستندات تعذّرت كتابتها، حدّث الصفحة وتحقق', results.every(Boolean) ? 'ok' : 'no');
   }, [say, org, ops, me]);
