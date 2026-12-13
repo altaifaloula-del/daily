@@ -2417,6 +2417,7 @@ html[data-ui="v3"] .rms.mode-dark .shv-tr:hover .shv-open{color:var(--ui3-teal)}
 html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card){border-radius:18px;transition:transform .2s cubic-bezier(.2,.7,.2,1),box-shadow .2s ease,border-color .2s ease}
 html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card):hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(11,25,44,.10)}
 html[data-ui="v3"] .rms .shv-card:hover{border-color:var(--ui3-teal)}
+html[data-ui="v3"] .rms .shv-kpi.on:hover{box-shadow:inset 0 0 0 1px var(--shv-k),0 12px 26px rgba(11,25,44,.10)}
 html[data-ui="v3"] .rms .shv-kpi b{font-weight:700}
 html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card)::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.55) 50%,transparent 60%) no-repeat;background-size:260% 100%;background-position:160% 0;opacity:0}

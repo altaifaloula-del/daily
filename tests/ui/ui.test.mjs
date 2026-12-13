@@ -4296,17 +4296,25 @@ test('v56.213 واجهة مُتوازن الجديدة: مُطفأة افترا�
 
 test('v56.220 مساحات العمل في واجهة مُتوازن: القيود (قائمة ونموذج بشريط الحالة) فاتح وداكن وجوال، واللمعة عند المرور', { timeout: 240000 }, async () => {
   fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
-  for (const [nm, opt, o] of [['desktop', { viewport: { width: 1440, height: 1000 } }, {}], ['dark', { viewport: { width: 1440, height: 1000 } }, { dark: true }], ['mobile', devices['iPhone 13'], {}]]) {
+  for (const [nm, opt, o] of [['desktop', { viewport: { width: 1440, height: 1000 } }, {}], ['dark', { viewport: { width: 1440, height: 1000 } }, { dark: true }], ['mobile', devices['iPhone 13'], {}],
+    ['en', { viewport: { width: 1440, height: 1000 } }, { lang: 'en', enData: true }], ['en-mobile', devices['iPhone 13'], { lang: 'en', enData: true }]]) {
     const { p, errs, ctx } = await b2Open2({ ...opt, deviceScaleFactor: 2 }, 'je', { ui3: true, ...o });
     assert.equal(await p.evaluate(() => document.documentElement.getAttribute('data-ui')), 'v3');
-    assert.equal(await p.locator('.shv-lw, .shv-card').first().evaluate(el => getComputedStyle(el).borderTopLeftRadius), nm === 'mobile' ? await p.locator('.shv-lw, .shv-card').first().evaluate(el => getComputedStyle(el).borderTopLeftRadius) : '18px');
+    assert.equal(await p.locator(nm.endsWith('mobile') ? '.shv-card' : '.shv-lw').first().evaluate(el => getComputedStyle(el).borderTopLeftRadius), '18px');
     const kpi = p.locator('.shv-kpi').first();
-    if (nm !== 'mobile' && await kpi.count()) { await kpi.hover(); await p.waitForTimeout(120); assert.equal(await kpi.evaluate(el => getComputedStyle(el, '::before').animationName), 'ui3Glint'); await p.mouse.move(5, 5); await p.waitForTimeout(900); }
+    if (!nm.endsWith('mobile') && await kpi.count()) { await kpi.hover(); await p.waitForTimeout(120); assert.equal(await kpi.evaluate(el => getComputedStyle(el, '::before').animationName), 'ui3Glint'); await p.mouse.move(5, 5); await p.waitForTimeout(900); }
     await p.screenshot({ path: 'test-results/v56220-je-list-' + nm + '.png' });
-    await p.locator(nm === 'mobile' ? '.shv-card' : '.shv-open').first().click(); await p.waitForSelector('[data-shv-status]'); await p.waitForTimeout(300);   // الجوال: بطاقات
+    await p.locator(nm.endsWith('mobile') ? '.shv-card' : '.shv-open').first().click(); await p.waitForSelector('[data-shv-status]'); await p.waitForTimeout(300);   // الجوال: بطاقات
     const cur = p.locator('[data-shv-step][aria-current]');
     if (await cur.count()) assert.equal(await cur.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(198, 156, 78)', 'الخطوة الحالية ذهبية');
     await p.screenshot({ path: 'test-results/v56220-je-form-' + nm + '.png' });
+    if (nm === 'desktop' || nm === 'dark') {   // الخطوة المنجزة: القيود المرحّلة في بيانات الاختبار بلا شريط مراحل، فتُعلَّم الخطوة الأولى «منجزة» في الصفحة لفحص النمط نفسه
+      await p.evaluate(() => { const li = document.querySelector('[data-shv-step][aria-current]'); li.removeAttribute('aria-current'); li.className = 'done'; const n = li.nextElementSibling; if (n) { n.className = 'cur'; n.setAttribute('aria-current', 'step'); } });
+      const done = p.locator('[data-shv-step].done').first();
+      assert.equal(await done.evaluate(el => getComputedStyle(el).color), nm === 'dark' ? 'rgb(24, 162, 176)' : 'rgb(22, 105, 119)');
+      const sb = await p.locator('[data-shv-status]').evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.x - 8, y: r.y - 8, width: r.width + 16, height: r.height + 16 }; });
+      await p.screenshot({ path: 'test-results/v56220-je-steps-' + nm + '.png', clip: sb });
+    }
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تجاوز أفقي');
     assert.deepEqual(errs, []); await ctx.close();
   }
