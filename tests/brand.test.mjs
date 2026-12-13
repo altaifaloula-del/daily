@@ -32,8 +32,9 @@ import { BRAND2, brandV2On, applyBrandV2Head } from '../brand-v2.js';
 const win = (search = '', stored = null) => { const st = new Map(stored ? [['mq:brand', stored]] : []);
   return { location: { search }, localStorage: { getItem: k => (st.has(k) ? st.get(k) : null), setItem: (k, v) => st.set(k, v), removeItem: k => st.delete(k) } }; };
 
-test('معطّلة افتراضيًا؛ ?brand=v2 تفعّل وتحفظ؛ ?brand=v1 توقف؛ آمنة بلا window/تخزين', () => {
-  assert.equal(brandV2On(null), false); assert.equal(brandV2On(win()), false);
+test('مُشغَّلة افتراضيًا (v56.224)؛ ?brand=v2 تفعّل وتحفظ؛ ?brand=v1 توقف؛ آمنة بلا window/تخزين', () => {
+  assert.equal(brandV2On(null), false); assert.equal(brandV2On(win()), true);   // v56.224: افتراضية بقرار المالك
+  assert.equal(brandV2On(win('', 'v1')), false);
   const w = win('?brand=v2'); assert.equal(brandV2On(w), true); assert.equal(brandV2On(win('', 'v2')), true);
   assert.equal(brandV2On(win('?brand=v1', 'v2')), false);
   assert.equal(brandV2On({ location: { search: '' }, get localStorage() { throw new Error('محجوب'); } }), false);
@@ -81,9 +82,9 @@ test('الكلمتان العربية واللاتينية بعرض واحد ف�
   const app = fs.readFileSync('App.jsx', 'utf8'); assert.match(app, /sAr = E\.w \/ W\.w/); assert.match(app, /transform=\{`scale\(\$\{sAr\}\)`\}/);
 });
 
-test('مبدّل «معاينة هوية مُتوازن على هذا الجهاز»: على الجهاز فقط (mq:brand)، مُطفأ افتراضيًا، ومسجَّل في إعدادات المنصة بجانب حركات الواجهة', () => {
+test('مبدّل «هوية مُتوازن على هذا الجهاز»: على الجهاز فقط (mq:brand)، مُشغَّل افتراضيًا منذ v56.224، ومسجَّل في إعدادات المنصة بجانب حركات الواجهة', () => {
   const sw = fs.readFileSync('mods/admin/InfoTipsSetting.jsx', 'utf8');
-  assert.match(sw, /export function BrandPreviewSwitch/); assert.match(sw, /localStorage\.setItem\('mq:brand', 'v2'\)/); assert.match(sw, /localStorage\.removeItem\('mq:brand'\)/);
+  assert.match(sw, /export function BrandPreviewSwitch/); assert.match(sw, /localStorage\.setItem\('mq:brand', on \? 'v1' : 'v2'\)/);   // v56.224: الإطفاء قيمة صريحة 'v1' لأن الافتراضي صار مُشغَّلًا
   assert.match(sw, /useState\(\(\) => \{ try \{ return brandV2On\(\)/); assert.doesNotMatch(sw, /commitOrg\([^)]*brand/i);
   const aps = fs.readFileSync('mods/admin/AppSettings.jsx', 'utf8'); assert.match(aps, /<BrandPreviewSwitch isAdm=\{canEdit\} say=\{say\} \/>/);
 });

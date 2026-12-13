@@ -4638,7 +4638,7 @@ const readMode = () => { try { return localStorage.getItem('rms8:mode') === 'dar
 const themeCls = (t, mode) => { const n = normTheme(t); return 'rms mode-' + (mode === 'dark' ? 'dark' : 'light') + (n === 'restpro' ? ' thm-mizan thm-restpro' : ' thm-' + n); };
 // v56.0 (إعادة التسمية): الهوية «مُكتسَب — Muktasab» (قرار المالك 2026-11-25، تحل محل «مُكتسَب»)؛ الترجمة الإنجليزية في i18n.js (TX)
 // v56.203: هوية «مُتوازن MUTAWAZIN» تُفعَّل بـ ?brand=v2 على الجهاز (مُطفأة افتراضيًا ⇒ الهوية الحالية بلا أي أثر)
-// v56.213: «واجهة مُتوازن الجديدة» على هذا الجهاز (mq:ui3، مُطفأة افتراضيًا) — تُقرأ قبل الهوية لأن ?ui=v3 يفعّل الهوية معها
+// v56.213: «واجهة مُتوازن الجديدة» على هذا الجهاز (mq:ui3؛ افتراضية منذ v56.224) — تُقرأ قبل الهوية لأن ?ui=v3 يفعّل الهوية معها
 const UI_V3 = uiV3On(); if (UI_V3 && typeof document !== 'undefined') applyUiV3(document, true);
 const BRAND_V2 = UI_V3 || brandV2On(); if (BRAND_V2 && typeof document !== 'undefined') applyBrandV2Head(document, true);
 const BRAND = BRAND_V2 ? BRAND2.nameAr : 'مُكتسَب', BRAND_SUB = BRAND_V2 ? BRAND2.tagAr : 'منصة الأعمال الذكية', BRAND_AR = BRAND_V2 ? BRAND2.full : 'مُكتسَب — Muktasab';
@@ -5530,7 +5530,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.222';
+const APP_VER = 'v56.224';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
