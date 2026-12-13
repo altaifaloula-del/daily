@@ -108,7 +108,7 @@ test('الكود: delInv يفك الربط داخل commit الحذف نفسه،
   const s = rd('mods/inv/Suppliers.jsx');
   const a = s.indexOf('const delInv = async'), b = s.indexOf('// ===== م4', a); const f = s.slice(a, b);
   assert.ok(a > 0 && b > a);
-  assert.match(f, /commit\(d => \(\{\s*\.\.\.invDelUnlink\(d, inv\.id\)\.next,\s*invoices: \(d\.invoices \|\| \[\]\)\.filter\(x => x\.id !== inv\.id\)/, 'فك الربط والحذف في commit واحد');
+  assert.match(f, /commit\(d => \{[\s\S]{0,1200}?return \{\s*\.\.\.invDelUnlink\(d, inv\.id\)\.next,\s*invoices: \(d\.invoices \|\| \[\]\)\.filter\(x => x\.id !== inv\.id\)/, 'فك الربط والحذف في commit واحد (v56.234: بعد إعادة الفحص على البيانات الحية)');
   for (const g of ["if (!canDelInv(inv))", 'invPaidSum(inv) > 0 || branchPaid(inv.id) > 0', 'periodLocked(org, d0)', 'finImmutOn(org) && invAllocPaid(inv)', "(typed || '').trim() !== String(inv.invoiceNo || '').trim()", "need: 'edit', perm: { kind: 'inv', rec: inv }"])
     assert.ok(f.includes(g), 'الحراسة باقية: ' + g);
   assert.ok(f.includes("details: snapshot + (ulk ? ' · فُكّ الربط: ' + ulk + (twin ? ' (لا ينتقل ربط الاستلام إلى الفاتورة المطابقة)' : '') : '') + (twin ? ' · السدادات الموزّعة إلى الفاتورة المطابقة: ' + (twin.invoiceNo || twin.id) : '')"), 'السجل يذكر الأوامر والاستلامات المفكوكة وأن الربط لا ينتقل للتوأم');

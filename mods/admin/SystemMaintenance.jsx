@@ -7,6 +7,7 @@ import { ShieldCheck, RefreshCw, Trash2, AlertTriangle, Check, Server, Bug, Acti
 import { archKey, archivePlan, nowISO, printA4, uid, dtLocal, posSplitBranch, posUnsplitBranch, posSplitOn } from '../../App.jsx';   // v41.7 + v52.7
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { clrCompare, clrLoad, clrOn, clrSeed, clrState, logAudit, clrRead, clrViewStats } from '../../App.jsx';   // v41.9 + v42.2
+import { auditFetch, invByBackfill, invByApply } from '../../App.jsx';   // v56.234 استكمال منشئ فواتير الموردين
 import { posrOn, posrCompare, posrLoad, posrSeed, posrState, posrRepair } from '../../App.jsx';   // v56.4 (POS 2a) سجلات فواتير نقطة البيع
 import { MKT_BR_CV, mktBrOn } from '../../App.jsx';
 import { fdVoidSplit, fdVoidEntry } from '../../App.jsx';
@@ -212,6 +213,28 @@ export function groupErrors(rows) {
   return Object.values(G).map(g => ({ ...g, users: [...g.users], branches: [...g.branches], vers: [...g.vers], devices: [...g.devices] })).sort((a, b) => b.last.localeCompare(a.last));
 }
 
+/* v56.234 — استكمال منشئ فواتير الموردين القديمة من سجل التدقيق (قرار المالك بعد المراجعة) — عرض ثم حفظ، للمدير فقط */
+function InvByCard({ ops, commit, say, isAdm }) {
+  const [plan, setPlan] = useState(null); const [busy, setBusy] = useState(false);
+  const scan = async () => { setBusy(true);
+    let audit = null; try { audit = await auditFetch(5000); } catch { audit = null; }
+    if (!Array.isArray(audit)) { try { const pu = await cloud.get(KEYS.pulse, { presence: {}, audit: [] }); audit = (pu && pu.audit) || []; } catch { audit = []; } }
+    setPlan({ ...invByBackfill(ops.invoices || [], audit), n: audit.length }); setBusy(false); };
+  const apply = async () => { if (!plan || !plan.fill.length) return;
+    const ok = await commit(d => ({ ...d, invoices: invByApply(d.invoices, plan.fill) }), { actionType: 'update', targetType: 'expense', targetId: 'invBy', need: 'edit', title: 'استكمل منشئ فواتير الموردين من سجل التدقيق', details: plan.fill.length + ' فاتورة · ' + plan.fill.slice(0, 40).map(x => (x.invoiceNo || x.id) + '←' + x.by).join('، ') });
+    if (ok !== false) { say('استُكمل منشئ ' + plan.fill.length + ' فاتورة ✓'); setPlan(null); } };
+  return (<div className="card" data-invby>
+    <div className="card-h"><div className="card-t">منشئ فواتير الموردين القديمة</div></div>
+    <div className="faint" style={{ fontSize: 12, marginBottom: 8 }}>فصل المهام في السداد يقارن المسدِّد بمنشئ الفاتورة، والفواتير السابقة لـ v56.234 لا تحفظه. الأداة تقرأ سجل التدقيق وتعرض ما يُستكمل قبل الحفظ، ولا تغيّر أي مبلغ.</div>
+    {isAdm && <button className="btn sm" data-invby-scan disabled={busy} onClick={scan}>{busy ? 'جارٍ القراءة…' : 'فحص'}</button>}
+    {plan && <div style={{ marginTop: 8, fontSize: 12 }} data-invby-plan>
+      <div>قُرئ {plan.n} إدخال من السجل · يُستكمل <b>{plan.fill.length}</b> · لا يُستكمل <b>{plan.miss.length}</b></div>
+      {plan.miss.length > 0 && <div className="faint">لا يُستكمل (يبقى بلا منشئ): {plan.miss.slice(0, 20).map(x => (x.invoiceNo || x.id) + ' (' + x.why + ')').join('، ')}{plan.miss.length > 20 ? '…' : ''}</div>}
+      {isAdm && plan.fill.length > 0 && <button className="btn sm pri" style={{ marginTop: 6 }} data-invby-apply onClick={apply}>حفظ الاستكمال</button>}
+    </div>}
+  </div>);
+}
+
 export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
   // v40.0: التوقيعات وتاريخ بدء التوقيع من Firestore (القواعد تحدد ما يُقرأ)
   const [ctl, setCtl] = useState(null);
@@ -381,6 +404,9 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
     ) },
     { id: 'invrec', sec: 'prot', seq: 12, title: 'سجلات المخزون المحمية', node: () => (
       <InvRecordsCard org={org} ops={ops} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'invby', sec: 'prot', seq: 12.5, title: 'منشئ فواتير الموردين القديمة', node: () => (
+      <InvByCard ops={ops} commit={commit} say={say} isAdm={isAdm} />
     ) },
     { id: 'finimmut', sec: 'prot', seq: 13, title: 'ثبات السجلات المالية بعد إنشائها', node: () => (
       <FinImmutCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
