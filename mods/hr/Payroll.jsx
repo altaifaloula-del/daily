@@ -494,7 +494,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                 {rows.filter(r => r.gEmp > 0.004 || r.gEr > 0.004).map(r => (
                   <tr key={r.e.id}>
                     <td style={{ fontSize: 12.5 }}>{r.e.name}</td>
-                    <td className="num" style={{ textAlign: 'end', color: 'var(--dim)' }}>{money((r.e.gosiWage != null ? Number(r.e.gosiWage) || 0 : (r.e.baseSalary || 0) + (r.e.housingAllowance || 0)))}</td>
+                    <td className="num" style={{ textAlign: 'end', color: 'var(--dim)' }} data-gosi-base>{money(r.gBase != null ? r.gBase : (r.e.gosiWage != null ? Number(r.e.gosiWage) || 0 : (r.e.baseSalary || 0) + (r.e.housingAllowance || 0)))}</td>
                     <td className="num" style={{ textAlign: 'end', color: 'var(--sky)' }}>{money(r.gEmp)}</td>
                     <td className="num" style={{ textAlign: 'end', color: 'var(--amber)' }}>{money(r.gEr)}</td>
                     <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{money(r2(r.gEmp + r.gEr))}</td>
@@ -833,7 +833,7 @@ export function GosiCfgCard({ org, commitOrg, say }) {
       saudiOldEr: String(g.saudiOldEr != null ? g.saudiOldEr : (g.erRate != null ? g.erRate : 11.75)),
       saudiNewEmp: String(g.saudiNewEmp != null ? g.saudiNewEmp : 10.75), saudiNewEr: String(g.saudiNewEr != null ? g.saudiNewEr : 12.75),
       nonSaudiEmp: String(g.nonSaudiEmp != null ? g.nonSaudiEmp : 0), nonSaudiEr: String(g.nonSaudiEr != null ? g.nonSaudiEr : 2),
-      ceiling: String(g.ceiling != null ? g.ceiling : 45000), newAuto: gosiNewAuto(g),
+      ceiling: String(g.ceiling != null ? g.ceiling : 45000), newAuto: gosiNewAuto(g), legalBase: g.legalBase === true,
     };
   });
   // v11.0 — حفظ إعداد التأمينات الاجتماعية
@@ -844,7 +844,7 @@ export function GosiCfgCard({ org, commitOrg, say }) {
       saudiOldEmp: Number(gosiD.saudiOldEmp) || 0, saudiOldEr: Number(gosiD.saudiOldEr) || 0,
       saudiNewEmp: Number(gosiD.saudiNewEmp) || 0, saudiNewEr: Number(gosiD.saudiNewEr) || 0, newAuto: !!gosiD.newAuto,
       nonSaudiEmp: Number(gosiD.nonSaudiEmp) || 0, nonSaudiEr: Number(gosiD.nonSaudiEr) || 0,
-      ceiling: Number(gosiD.ceiling) || 45000,
+      ceiling: Number(gosiD.ceiling) || 45000, legalBase: !!gosiD.legalBase,
     } }), {
       actionType: 'update', targetType: 'year_end', targetId: 'gosi',
       title: gosiD.enabled ? 'فعّل/حدّث التأمينات الاجتماعية' : 'أوقف التأمينات الاجتماعية',
@@ -871,6 +871,8 @@ export function GosiCfgCard({ org, commitOrg, say }) {
           {!gosiD.newAuto && <><Field label="سعودي (جديد 2024+) — موظف %"><input className="inp n" inputMode="decimal" value={gosiD.saudiNewEmp} onChange={e => setGosiD(s => ({ ...s, saudiNewEmp: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
           <Field label="سعودي (جديد 2024+) — صاحب العمل %"><input className="inp n" inputMode="decimal" value={gosiD.saudiNewEr} onChange={e => setGosiD(s => ({ ...s, saudiNewEr: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
           <div /></>}
+          <label className="row" data-gosi-legal style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', gridColumn: '1 / -1', alignItems: 'center' }}><input type="checkbox" aria-label="تطبيق الحدين النظاميين للأجر الخاضع" checked={!!gosiD.legalBase} onChange={e => setGosiD(s => ({ ...s, legalBase: e.target.checked }))} />
+            تطبيق الحدين النظاميين للأجر الخاضع: حد أدنى 1,500 ر.س للسعودي و400 ر.س لغير السعودي، والسقف على الجنسية غير المحددة أيضًا (مطفأ افتراضيًا — يغيّر اشتراكات الشهر الذي يُحسب بعد التفعيل)</label>
           <Field label="غير سعودي — موظف %"><input className="inp n" inputMode="decimal" value={gosiD.nonSaudiEmp} onChange={e => setGosiD(s => ({ ...s, nonSaudiEmp: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
           <Field label="غير سعودي — صاحب العمل % (أخطار مهنية)"><input className="inp n" inputMode="decimal" value={gosiD.nonSaudiEr} onChange={e => setGosiD(s => ({ ...s, nonSaudiEr: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
         </div>
