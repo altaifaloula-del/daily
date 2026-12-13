@@ -15,7 +15,7 @@ const ym = (d) => String(d || '').slice(0, 7);
 const PAGE = 80;
 const VIEW_KEY = (uid) => 'mizan:shellView:' + String(uid || 'anon').replace(/[^\w@.-]/g, '').slice(0, 80) + ':supinv';
 
-export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmLabel, canPay, canEdit, canCopy, canPdn, canVoidPay, onVoidPay, onNew, onNewSvc, onImport, onPrintOpen, onPay, onPdn, onEdit, onCopy, goTab, canPartners, canAudit, kpis, supBal }) {
+export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmLabel, canPay, canEdit, canCopy, canPdn, canVoidPay, onVoidPay, onNew, onNewSvc, onImport, onPrintOpen, onPay, onPdn, onEdit, onCopy, canReset, onReset, goTab, canPartners, canAudit, kpis, supBal }) {
   // supBal (v56.95، org.purchaseCfg.supBal فقط): { of(supplierId) ⇒ supBalOf، card(bal) ⇒ البطاقة } — بدونه كما كان حرفيًا
   const td = today();
   const rows = useMemo(() => (rows0 || []).map(i => { const rem = remOf(i), paid = paidOf(i); return { ...i, _rem: rem, _paid: paid, _st: supInvState(i, rem, paid, td), _cls: invCls(org, i) }; }), [rows0, td]);
@@ -133,6 +133,7 @@ export function SupInvApp({ org, ops, me, pulse, rows: rows0, remOf, paidOf, pmL
     const acts = [
       canPay && rec._rem > 0 && { k: 'pay', pri: true, ar: 'سداد', en: 'Pay', icon: Banknote, on: () => onPay(rec) },
       canEdit(rec) && { k: 'edit', ar: 'تعديل', en: 'Edit', icon: Pencil, on: () => onEdit(rec) },
+      canReset && canReset(rec) && { k: 'reset', ar: 'إعادة إلى مسودة', en: 'Reset to draft', icon: Pencil, on: () => onReset(rec) },   // v56.232
       canPdn(rec) && { k: 'pdn', ar: 'إشعار مدين', en: 'Debit note', icon: FileMinus, on: () => onPdn(rec) },
       canCopy(rec) && { k: 'copy', ar: 'نسخ', en: 'Duplicate', icon: Copy, on: () => onCopy(rec) },
     ].filter(Boolean);
