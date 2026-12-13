@@ -10715,3 +10715,68 @@ test('مؤشرات الأداء من البيانات: مُطفأ افتراضي
   { const k = await run({ width: 390, height: 844 }, 'admin', { en: true, dark: true }); await on(k.p); await k.p.click('[data-kpiauto-calc="csat"]'); await k.p.waitForTimeout(700);
     assert.ok(await k.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); if (process.env.QR_SHOTS) { await k.p.locator('[data-kpiauto="csat"]').scrollIntoViewIfNeeded(); await k.p.screenshot({ path: process.env.QR_SHOTS + '/kpi-en-mobile-dark.png' }); } assert.deepEqual(k.errs, []); await k.ctx.close(); }
 });
+
+test('v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات: مطفأة كما كانت، ثم تاريخ بدء ونسبة لكل تطبيق، وحقول فاتورة التطبيق في التسوية وقيدها', { timeout: 240000 }, async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/rc07-222'; fs.mkdirSync(dir, { recursive: true });
+  const shot = (p, n) => p.screenshot({ path: dir + '/' + n + '.png', fullPage: false });
+  const APPS1 = [{ id: 'ap1', n: 'تطبيق أ', c: 20 }, { id: 'ap2', n: 'تطبيق ب', c: 15 }];
+  // ١) مطفأة: إعداد التطبيقات بلا أعمدة الضريبة، ونموذج التسوية بلا حقول الفاتورة
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Admin/admin');
+    await p.evaluate((A) => window.setOrg(o => ({ ...o, deliveryApps: A })), APPS1); await p.waitForTimeout(200);
+    await p.locator('button:has-text("تطبيقات التوصيل")').first().click(); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-acv-cfg]').count(), 1, 'بطاقة الإعداد ظاهرة للمسؤول');
+    assert.equal(await p.locator('th', { hasText: 'ضريبة العمولة %' }).count(), 0, 'بلا تاريخ ⇒ لا أعمدة');
+    await shot(p, 'apps-off');
+    // التفعيل من تاريخ
+    await p.locator('[data-acv-from]').fill('2026-12-01'); await p.locator('[data-acv-cfg] button', { hasText: 'حفظ' }).click(); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.curOrg.appCommVat.from), '2026-12-01');
+    assert.equal(await p.locator('th', { hasText: 'ضريبة العمولة %' }).count(), 1);
+    // التطبيق ب بلا فاتورة ضريبية: 0%
+    await p.locator('[data-acv-vr]').nth(1).fill('0'); await p.locator('[data-acv-vr]').nth(1).blur(); await p.waitForTimeout(300);
+    await p.locator('[data-acv-vatno]').first().fill('300000000000003'); await p.locator('[data-acv-vatno]').first().blur(); await p.waitForTimeout(300);
+    const apps = await p.evaluate(() => window.curOrg.deliveryApps.map(a => [a.id, a.vr ?? null, a.vatNo || '']));
+    assert.deepEqual(apps, [['ap1', null, '300000000000003'], ['ap2', 0, '']]);
+    assert.match(await p.locator('tbody tr').nth(1).innerText(), /بلا فاتورة ضريبية/);
+    await shot(p, 'apps-on');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // ٢) التسوية
+  const seed = (on) => async (p) => { await p.evaluate(([A, on]) => { window.setOrg(o => ({ ...o, deliveryApps: A.map((a, i) => i === 0 ? { ...a, vatNo: '300000000000003' } : { ...a, vr: 0 }), ...(on ? { appCommVat: { from: '2026-12-01' } } : {}) }));
+    window.setOps(o => ({ ...o, appSettlements: [], closings: [...(o.closings || []), { id: 'rc7c', branchId: 'b1', branchName: 'طيبة', date: '2026-12-01', status: 'approved', cashSales: 0, cardSales: 0, deliverySales: [{ appId: 'ap1', amount: 1150, commissionPercentage: 20 }] }] })); }, [APPS1, on]); await p.waitForTimeout(300); };
+  const openForm = async (p) => { await p.locator('button', { hasText: /تسجيل تسوية إيداع|Record deposit settlement/ }).click(); await p.waitForTimeout(200); await p.locator('.modal input[type="date"]').fill('2026-12-10'); await p.waitForTimeout(150); };
+  const nums = (p) => p.locator('.modal input.inp.n');
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Accounting/admin/astl'); await seed(false)(p);
+    await openForm(p); assert.equal(await p.locator('[data-acv-box]').count(), 0, 'مطفأة ⇒ بلا حقول الفاتورة'); assert.equal(await p.locator('[data-acv-on]').count(), 0);
+    await shot(p, 'settle-off'); assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Accounting/admin/astl'); await seed(true)(p);
+    assert.equal(await p.locator('[data-acv-on]').count(), 1);
+    await openForm(p); assert.equal(await p.locator('[data-acv-box]').count(), 1);
+    await nums(p).nth(0).fill('875.5'); await nums(p).nth(1).fill('44.5');
+    await nums(p).nth(2).fill('230'); await p.waitForTimeout(150);
+    assert.match(await nums(p).nth(3).inputValue(), /^34\.50?$/, 'الضريبة مقترحة من 15%');
+    assert.match(await p.locator('[data-acv-box]').innerText(), /34\.50[\s\S]*10\.00/);
+    // بلا رقم فاتورة ⇒ يُرفض
+    await p.locator('.modal button', { hasText: 'تسجيل التسوية' }).click(); await p.waitForTimeout(200);
+    assert.match(await p.evaluate(() => window.lastSay), /رقم فاتورة/); assert.equal(await p.evaluate(() => window.cur.appSettlements.length), 0);
+    await p.locator('[data-acv-inv]').fill('INV-77'); await shot(p, 'settle-form');
+    await p.locator('.modal button', { hasText: 'تسجيل التسوية' }).click(); await p.waitForTimeout(300);
+    const r = await p.evaluate(() => window.cur.appSettlements.map(s => [s.deposit, s.deductions, s.vat, s.commNet, s.invNo]));
+    assert.deepEqual(r, [[875.5, 44.5, 34.5, 230, 'INV-77']]);
+    assert.ok(await p.locator('th', { hasText: 'منها ضريبة مدخلات' }).count() === 1);
+    const e = await p.evaluate(() => { const A = window.__M.buildAccounting(window.curOrg, window.cur); const x = A.entries.find(e => e.id.startsWith('astl:')); return x.lines.map(l => [l.code, l.debit, l.credit]); });
+    assert.deepEqual(e.filter(l => ['1501', '5302'].includes(l[0])), [['1501', 34.5, 0], ['5302', 10, 0]]);
+    await shot(p, 'settle-log');
+    // التطبيق على 0%: لا حقول ضريبة
+    await openForm(p); await p.locator('.modal select').selectOption('ap2'); await p.waitForTimeout(150);
+    assert.equal(await p.locator('[data-acv-inv]').count(), 0); assert.match(await p.locator('[data-acv-box]').innerText(), /0%/);
+    // قبل تاريخ البدء: لا حقول
+    await p.locator('.modal input[type="date"]').fill('2026-11-30'); await p.waitForTimeout(150); assert.equal(await p.locator('[data-acv-box]').count(), 0);
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // ٣) جوال وإنجليزي
+  { const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', x => errs.push(x.message)); await p.goto(base + 'live/Accounting/admin/astl'); await p.waitForTimeout(400); await settle(p); await seed(true)(p);
+    await openForm(p); await nums(p).nth(2).fill('230'); await p.waitForTimeout(150);
+    assert.match(await p.locator('[data-acv-box]').innerText(), /Input VAT on commission/);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'بلا تمرير أفقي');
+    await p.locator('[data-acv-box]').scrollIntoViewIfNeeded(); await p.evaluate(() => document.activeElement && document.activeElement.blur()); await p.waitForTimeout(150);
+    await shot(p, 'settle-en-mobile'); assert.deepEqual(errs, []); await ctx.close(); }
+});

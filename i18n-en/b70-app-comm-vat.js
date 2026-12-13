@@ -1,0 +1,36 @@
+/* دفعة الترجمة b70 — v56.222 (RC-07): ضريبة مدخلات عمولة تطبيقات التوصيل. */
+const EN_ = {
+"ضريبة المدخلات على العمولة (من فاتورة التطبيق)": "Input VAT on commission (from the app's invoice)",
+"رقم فاتورة التطبيق": "App invoice no.",
+"العمولة قبل الضريبة": "Commission before VAT",
+"هذا التطبيق مضبوط على 0% (لا يصدر فاتورة ضريبية)، فتبقى الخصومات كلها في 5302.": "This app is set to 0% (no tax invoice), so all deductions stay in 5302.",
+"ضريبة المدخلات على عمولة التطبيقات": "Input VAT on delivery-app commission",
+"عند تسوية كشف التطبيق تُدخل ضريبة فاتورته، فتُفصل من الخصومات إلى حساب ضريبة المدخلات (1501) وتدخل سجل المشتريات في الإقرار.": "When settling an app statement, enter the VAT on its invoice: it is split from deductions into input VAT (1501) and enters the purchases register of the return.",
+"اترك التاريخ فارغًا لإبقاء الطريقة الحالية. التسويات السابقة لتاريخ البدء لا تتغير.": "Leave the date empty to keep the current method. Settlements before the start date do not change.",
+"تاريخ البدء": "Start date",
+"إيقاف": "Turn off",
+"غير مفعّلة": "Off",
+"ضريبة العمولة %": "Commission VAT %",
+"الرقم الضريبي للتطبيق": "App VAT no.",
+"بلا فاتورة ضريبية": "No tax invoice",
+"منها ضريبة مدخلات": "Of which input VAT",
+"أدخل عمولة الفاتورة قبل الضريبة": "Enter the invoice commission before VAT",
+"أدخل رقم فاتورة التطبيق الضريبية — لا تُخصم ضريبة المدخلات بلا فاتورة": "Enter the app's tax invoice number — input VAT is not deductible without an invoice",
+"التطبيق مضبوط على 0% (لا يصدر فاتورة ضريبية) — اضبط نسبته من إعداد التطبيقات أو اترك الضريبة فارغة": "The app is set to 0% (no tax invoice) — set its rate in the apps settings or leave VAT empty",
+"المبالغ لا تكون سالبة": "Amounts cannot be negative",
+"النسبة بين 0 و 100": "Rate must be between 0 and 100",
+"الرقم الضريبي 15 رقمًا": "VAT number must be 15 digits",
+"أدخل تاريخًا صحيحًا": "Enter a valid date",
+"أُوقفت — التسويات المسجّلة بضريبة تبقى كما هي": "Turned off — settlements already recorded with VAT stay as they are",
+"فاتورة عمولة تطبيق توصيل": "Delivery-app commission invoice",
+};
+export default EN_;
+export const RX = [
+  [/^الضريبة المُدخلة تختلف عن (.+)% من العمولة \((.+)\)\. المعتمد ما في الفاتورة؛ تأكد من الرقم\.$/, 'The VAT entered differs from $1% of the commission ($2). The invoice amount prevails; check the figure.'],
+  [/^من (\u2066?\d{4}-\d{2}-\d{2}\u2069?): ضريبة المدخلات على العمولة تُسجَّل من فاتورة التطبيق عند التسوية، فتُفصل من الخصومات إلى حساب 1501 وتدخل سجل المشتريات في الإقرار\.$/, 'From $1: input VAT on commission is recorded from the app invoice at settlement — split from deductions into account 1501 and included in the purchases register of the return.'],
+  [/^من الخصومات (.+): ضريبة مدخلات \(1501\) (.+)، والباقي خصومات \(5302\) (.+)\.$/, 'Of the deductions $1: input VAT (1501) $2, remaining deductions (5302) $3.'],
+  [/^مفعّلة من (.+)$/, 'On from $1'],
+  [/^المطبّق (.+)%$/, 'Applied $1%'],
+  [/^ضريبة الفاتورة \((.+)%\)$/, 'Invoice VAT ($1%)'],
+  [/^من (.+) تظهر حقول فاتورة التطبيق في تسوية الكشف$/, 'From $1 the app-invoice fields appear in statement settlement'],
+];
