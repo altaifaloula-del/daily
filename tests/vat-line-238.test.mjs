@@ -114,7 +114,7 @@ test('٨) نموذج الإقرار في المحاسبة: البند 7 من ا�
   const R = E.vatRegister(org0(), { invoices: [inv] }, { A });
   const cb = tp.vatCatBoxes(R.purch, [{ id: 'inv:i1', cat: 'E' }]); assert.equal(cb.B[11], 0, 'المصنّف لا يُوسم'); assert.equal(cb.un.length, 0);
   const a = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
-  assert.match(a, /PB = vatPurchBoxes\(F, TPC, TPI, VC\)/); assert.match(a, /a: r2x\(F\.p \+ F\.rc \+ VC\.z \+ VC\.e\)/);
+  assert.match(a, /const SP = RG \? vatSplit\(\[\.\.\.RG\.sales, \.\.\.RG\.purch\]/); assert.match(a, /b12 = r2x\(PB\.b12 \+ SP\.p\.un\)/);   // v56.243: المصدر الموحد
 });
 
 test('٩) معادلة المشتريات مع الأدوات الضريبية: الموسوم بلا ضريبة لا يُطرح من 7، ويدخل صفريه ومعفاه في 12 (مثال المراجعة)', async () => {
@@ -128,4 +128,36 @@ test('٩) معادلة المشتريات مع الأدوات الضريبية: 
   // مع استيراد جمركي 400 (ضريبته 60) داخل F.p
   const b2 = tp.vatPurchBoxes({ ...F, p: 1900, pV: 285 }, TPC, { net: 400, vat: 60 }, VC);
   assert.deepEqual([b2.b7, b2.b7v, b2.b8, b2.b12], [1500, 225, 400, 3200]);
+});
+
+test('١٠) v56.243 توحيد مصدر الإقرار: السجل ونموذج المحاسبة يتطابقان في فترة مختلطة (فئات + وسوم + قديم بلا ضريبة + خارج النطاق)', async () => {
+  const tp = await import('../tax-plus.js');
+  const vl = E.vlCalc([{ net: 1000, vc: 'S' }, { net: 200, vc: 'Z' }, { net: 300, vc: 'E' }, { net: 50, vc: 'O' }], 0.15, '');
+  const inv = (id, x) => ({ id, supplierId: 's1', supplierName: 'مورد', invoiceNo: id, date: '2026-12-05', dueDate: '2026-12-05', paidAmount: 0, ...x });
+  const invoices = [inv('c1', { kind: 'svc', amount: 1700, vatAmt: 150, taxable: true, expLines: [{ desc: 'أ', accCode: '5301', net: 1550, vat: 150 }], vatCats: vl.cats }),
+    inv('o1', { amount: 575, vatAmt: 75, taxable: true }), inv('o2', { amount: 800, vatAmt: 0 }), inv('o3', { amount: 100, vatAmt: 0 }), inv('o4', { amount: 40, vatAmt: 0 })];
+  const tags = [{ id: 'inv:o2', cat: 'E' }, { id: 'inv:o3', cat: 'O' }];
+  const org = org0({ taxPlus: { on: true } });
+  const A = E.buildAccounting(org, { invoices, vatTags: tags });
+  const R = E.vatRegister(org, { invoices, vatTags: tags }, { A });
+  const b = Object.fromEntries(R.boxes.map(x => [x.n, x]));
+  // الصحيح: 7 = 1000 + 500 = 1500 · 10 = 200 · 11 = 300 + 800 = 1100 · غير مصنف 40 · 12 = 2840 (خارج النطاق 50 + 100 مستبعد)
+  assert.deepEqual([b['7'].net, b['10'].net, b['11'].net, b['10–11'].net, b['12'].net], [1500, 200, 1100, 40, 2840]);
+  assert.equal(b['12'].vat, 225); assert.match(b['12'].note, /150/);
+  // نموذج المحاسبة: F من القيود ذات الضريبة، وما بلا ضريبة من vatSplit على صفوف السجل نفسها
+  const F = { p: 0, pV: 0, pAdj: 0, pVAdj: 0, rc: 0, rcIn: 0 };
+  A.entries.filter(e => e.vat && Math.abs(e.vat.inn) > 0.004).forEach(e => { if (e.vat.inn > 0) { F.p += e.vat.netPurch; F.pV += e.vat.inn; } else { F.pAdj += e.vat.netPurch; F.pVAdj += e.vat.inn; } });
+  const SP = tp.vatSplit([...R.sales, ...R.purch], tags);
+  const PB = tp.vatPurchBoxes(F, { B: { 10: SP.p[10], 11: SP.p[11] } }, null, null);
+  assert.deepEqual([PB.b7, SP.p[10], SP.p[11], SP.p.un, Math.round((PB.b12 + SP.p.un) * 100) / 100], [1500, 200, 1100, 40, 2840], 'الشاشتان متطابقتان');
+  // بلا وسوم ولا فئات: السجل كما كان
+  const R0 = E.vatRegister(org0(), { invoices: invoices.slice(1) });
+  assert.deepEqual(R0.boxes.map(x => x.n), ['1', '3–5', '6', '7', '10–11', '12', '13']);
+});
+
+test('١١) المبيعات: الموسوم بلا ضريبة لا يُطرح من البند 1، ويدخل في 6 (خلل v56.152 في جانب المبيعات)', () => {
+  const a = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
+  assert.match(a, /\{ n: '1', t: 'المبيعات الخاضعة للنسبة الأساسية', a: F\.s, adj: F\.sAdj/);
+  assert.match(a, /b6 = r2x\(F\.s \+ SP\.s\[3\] \+ SP\.s\[4\] \+ SP\.s\[5\] \+ SP\.s\.un\)/);
+  assert.ok(!a.includes('r2x(F.s - sTag)'), 'لا طرح للموسوم من البند 1');
 });

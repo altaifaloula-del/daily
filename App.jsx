@@ -30,6 +30,7 @@ import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualN
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
 import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { eosbNote, EOSB_NOTE_DEF } from './eosb-note.js';   // v56.171 حزمة الإيضاحات
+import { taxPlusOn, vatSplit } from './tax-plus.js';   // v56.243 توحيد مصدر الإقرار
 import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { BRAND2, brandV2On, applyBrandV2Head, uiV3On, applyUiV3 } from './brand-v2.js';   // v56.203 هوية مُتوازن (معطّلة افتراضيًا)
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
@@ -10445,7 +10446,7 @@ function loyAudit(doc, ops, opt) {
     flag(t, 'unknown');
   });
   // v56.231: رصيد سالب بعد استبدال (قرار المالك: يُمنع) — يُكشف بتتبع الرصيد الجاري لكل جوال بترتيب الوقت
-  { const run = {}; ((doc && doc.tx) || []).filter(t => t && t.at).slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))).forEach(t => { if (!t || !t.phone) return;   /* بلا وقت لا يُعرف الترتيب فلا يُحكم عليه */ const v = (run[t.phone] || 0) + (Number(t.pts) || 0); run[t.phone] = v;
+  { const run = {}; ((doc && doc.tx) || []).filter(t => t && t.at).slice().sort((a, b) => ((Date.parse(a.at) || 0) - (Date.parse(b.at) || 0)) || String(a.at || '').localeCompare(String(b.at || ''))).forEach(t => { if (!t || !t.phone) return;   /* v56.243: بالوقت الفعلي — المكافآت الدورية «يوم T00:00:00» بالتوقيت المحلي والحركات بتوقيت UTC، فالمقارنة النصية قدّمت الاستبدال على مكافأة اليوم نفسه بعد منتصف الليل محليًا */   /* بلا وقت لا يُعرف الترتيب فلا يُحكم عليه */ const v = (run[t.phone] || 0) + (Number(t.pts) || 0); run[t.phone] = v;
     if (v < -0.001 && (Number(t.pts) || 0) < 0 && /(:r$|^rw:)/.test(String(t.id || ''))) flag(t, 'negBal', { expected: 0 }); }); }
   const cpn = []; Object.entries((doc && doc.cpn) || {}).forEach(([code, L]) => (L || []).forEach(u => {
     if (!u || u.rel) return; const age = now - Date.parse(u.at || 0); if (!(age > 864e5)) return;   // يوم سماح لفواتير الأجهزة غير المتزامنة
@@ -19558,30 +19559,32 @@ function vatRegister(org, ops, opts = {}) {
   const sOut = t(sales, r => r.vat), pIn = t(purch, r => r.vat);
   const rcOut = t(rcm, r => r.vat), rcIn = t(rcm.filter(r => !r.nr), r => r.vat);   // مخرجات الاحتساب العكسي كلها، ومدخلاته القابلة للاسترداد فقط
   const bdA = sales.filter(r => r.adj);   // v56.51 (4) تعديلات ضريبة الدين المعدوم (وعكسها) — داخل المبيعات، وتُبيَّن في عمود التعديل
+  // v56.243 (قرار المالك — توحيد مصدر الإقرار): ما بلا ضريبة يُقسَّم بفئات السطر ثم وسوم الأدوات الضريبية (vatSplit) — الدالة نفسها في «نموذج الإقرار».
+  //   بلا وسوم ولا فئات: البنود كما كانت حرفيًا.
+  const TG = opts.tags !== undefined ? (opts.tags || []) : (taxPlusOn(org) ? (ops.vatTags || []) : []);
+  const SP = vatSplit([...sales, ...purch], TG), tagOn = SP.tagged > 0, catOn = purch.some(r => r.cats);
+  const pl = purch.filter(r => !r.cats), pc = purch.filter(r => r.cats);
   const boxes = [
     { n: '1', ar: 'المبيعات الخاضعة للنسبة الأساسية', net: t(std(sales), r => r.net), vat: t(std(sales), r => r.vat) },
-    { n: '3–5', ar: 'مبيعات بلا ضريبة (صفرية/معفاة/صادرات)', net: t(non(sales), r => r.net), vat: 0, note: 'غير مصنفة في المنصة — صنّفها عند تعبئة الإقرار' },
-    { n: '6', ar: 'إجمالي المبيعات', net: t(sales, r => r.net), vat: sOut, tot: true },
-    ...(!purch.some(r => r.cats) ? [
+    ...(!tagOn ? [{ n: '3–5', ar: 'مبيعات بلا ضريبة (صفرية/معفاة/صادرات)', net: t(non(sales), r => r.net), vat: 0, note: 'غير مصنفة في المنصة — صنّفها عند تعبئة الإقرار' }] : [
+      { n: '3', ar: 'المبيعات المحلية الخاضعة للنسبة الصفرية', net: SP.s[3], vat: 0 }, { n: '4', ar: 'الصادرات', net: SP.s[4], vat: 0 }, { n: '5', ar: 'المبيعات المعفاة', net: SP.s[5], vat: 0 },
+      ...(Math.abs(SP.s.un) > 0.004 ? [{ n: '3–5', ar: 'مبيعات بلا ضريبة غير مصنفة', net: SP.s.un, vat: 0, note: 'صنّفها في «الأدوات الضريبية» قبل تقديم الإقرار' }] : [])]),
+    { n: '6', ar: 'إجمالي المبيعات', net: anR(t(sales, r => r.net) - SP.s.out), vat: sOut, tot: true, ...(Math.abs(SP.s.out) > 0.004 ? { note: 'يستبعد ' + money(SP.s.out) + ' خارج نطاق الضريبة (لا تظهر في الإقرار)' } : {}) },
+    ...(!tagOn && !catOn ? [
     { n: '7', ar: 'المشتريات الخاضعة للنسبة الأساسية', net: t(std(purch), r => r.net), vat: t(std(purch), r => r.vat) },
     { n: '10–11', ar: 'مشتريات بلا ضريبة مدخلات (صفرية/معفاة/من غير مسجّل)', net: t(non(purch).filter(r => !r.rc), r => r.net), vat: 0, note: 'غير مصنفة في المنصة' },   // v56.51: فاتورة الاحتساب العكسي في بند 9 لا هنا
-    { n: '12', ar: 'إجمالي المشتريات', net: t(purch.filter(r => !r.rc), r => r.net), vat: pIn, tot: true }] : (() => {
-      // v56.238: فواتير بفئات السطر — S في 7، وZ في 10، وE في 11، وO خارج الإقرار؛ وما بلا فئات كما كان (7 أو «10–11 غير مصنفة»)
-      const pc = purch.filter(r => r.cats), pl = purch.filter(r => !r.cats);
-      const cs = (c) => t(pc, r => (r.cats[c] || {}).net || 0), lnon = t(non(pl).filter(r => !r.rc), r => r.net);
-      const b7net = anR(t(std(pl), r => r.net) + cs('S')), b7vat = t(std(pl), r => r.vat) + t(pc, r => r.vat);
-      const out = [{ n: '7', ar: 'المشتريات الخاضعة للنسبة الأساسية', net: b7net, vat: anR(b7vat) },
-        { n: '10', ar: 'المشتريات الخاضعة للنسبة الصفرية', net: cs('Z'), vat: 0 },
-        { n: '11', ar: 'المشتريات المعفاة', net: cs('E'), vat: 0 }];
-      if (Math.abs(lnon) > 0.004) out.push({ n: '10–11', ar: 'مشتريات بلا ضريبة مدخلات غير مصنفة (فواتير قبل ضريبة السطر)', net: lnon, vat: 0, note: 'غير مصنفة في المنصة' });
-      const oNet = cs('O');
-      out.push({ n: '12', ar: 'إجمالي المشتريات', net: anR(t(purch.filter(r => !r.rc), r => r.net) - oNet), vat: pIn, tot: true, ...(Math.abs(oNet) > 0.004 ? { note: 'يستبعد ' + money(oNet) + ' خارج نطاق الضريبة (لا تظهر في الإقرار)' } : {}) });
-      return out; })()),
+    { n: '12', ar: 'إجمالي المشتريات', net: t(purch.filter(r => !r.rc), r => r.net), vat: pIn, tot: true }] : [
+      // v56.238: فئات السطر — S في 7، وZ في 10، وE في 11، وO خارج الإقرار · v56.243: ومعها وسوم الأدوات الضريبية لما بلا فئات
+      { n: '7', ar: 'المشتريات الخاضعة للنسبة الأساسية', net: anR(t(std(pl), r => r.net) + SP.p.cS), vat: anR(t(std(pl), r => r.vat) + t(pc, r => r.vat)) },
+      { n: '10', ar: 'المشتريات الخاضعة للنسبة الصفرية', net: SP.p[10], vat: 0 },
+      { n: '11', ar: 'المشتريات المعفاة', net: SP.p[11], vat: 0 },
+      ...(Math.abs(SP.p.un) > 0.004 ? [{ n: '10–11', ar: catOn && !tagOn ? 'مشتريات بلا ضريبة مدخلات غير مصنفة (فواتير قبل ضريبة السطر)' : 'مشتريات بلا ضريبة مدخلات غير مصنفة', net: SP.p.un, vat: 0, note: 'غير مصنفة في المنصة' }] : []),
+      { n: '12', ar: 'إجمالي المشتريات', net: anR(t(purch.filter(r => !r.rc), r => r.net) - SP.p.out), vat: pIn, tot: true, ...(Math.abs(SP.p.out) > 0.004 ? { note: 'يستبعد ' + money(SP.p.out) + ' خارج نطاق الضريبة (لا تظهر في الإقرار)' } : {}) }]),
     { n: '13', ar: 'صافي الضريبة المستحقة للفترة', net: null, vat: anR(sOut - pIn), tot: true }
   ];
-  if (bdA.length) { const ad = { adj: t(bdA, r => r.vat), adjNet: t(bdA, r => r.net) }; Object.assign(boxes[0], ad); Object.assign(boxes[2], ad); }
+  if (bdA.length) { const ad = { adj: t(bdA, r => r.vat), adjNet: t(bdA, r => r.net) }; Object.assign(boxes.find(b => b.n === '1'), ad); Object.assign(boxes.find(b => b.n === '6'), ad); }
   // v56.51 (1): بند مستقل للاحتساب العكسي (فقط إن وُجد) — ضريبته مخرجات مستحقة، ويُخصم منها القابل للاسترداد في المشتريات
-  if (rcm.length) { boxes.splice(4, 0, { n: '9', ar: 'الاستيرادات الخاضعة للاحتساب العكسي', net: t(rcm, r => r.net), vat: rcOut, rc: true, rcIn,
+  if (rcm.length) { boxes.splice(boxes.findIndex(b => b.n === '7') + 1, 0, { n: '9', ar: 'الاستيرادات الخاضعة للاحتساب العكسي', net: t(rcm, r => r.net), vat: rcOut, rc: true, rcIn,
       note: 'ضريبتها مستحقة (مخرجات) وتُخصم مدخلاتٍ إلا غير القابل للاسترداد (' + money(anR(rcOut - rcIn)) + ') — طريقة تعبئتها في البوابة يؤكّدها المختص' });
     const b12 = boxes.find(b => b.n === '12'), b13 = boxes.find(b => b.n === '13'); b12.net = anR(b12.net + t(rcm, r => r.net)); b12.vat = anR(pIn + rcIn); b13.vat = anR(sOut + rcOut - pIn - rcIn); }
   const checks = [];
