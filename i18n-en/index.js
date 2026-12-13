@@ -105,6 +105,8 @@ import * as P82 from './b78-loy-mem.js';   // v56.235 حماية جوالات ا
 parts.push(P82);
 import * as P83 from './b79-sup-gaps.js';   // v56.237 ثغرات مسار فواتير الموردين
 parts.push(P83);
+import * as P85 from './b81-hr-pii.js';   // v56.236 صلاحيات بيانات الموظفين الحساسة H1
+parts.push(P85);
 import * as P84 from './b80-vat-line.js';   // v56.238 ضريبة السطر
 parts.push(P84);
 const D = {};

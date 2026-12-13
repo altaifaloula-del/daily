@@ -9,6 +9,7 @@ const M = { ...M0, TenantBranding };   /* v56.0: شاشة هوية المنشأ�
 import { CSS } from '../../styles.js'; import { domI18n, setLangGlobal } from '../../i18n.js';
 import { setInfoTips, infoTipsOn } from '../../infotips.js';
 import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';
+import { HrPiiPermCard } from '../../mods/admin/HrPiiPermCard.jsx'; import { authApi } from '../../storage.js';   // v56.236 #hrperm[/nomfa]
 import { AcctSkel } from '../../mods/ui/AcctSkel.jsx';   // v56.132 #skel/<tb|fs>[/from] — هيكل التحميل وحده (لقطات ووصولية)   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
 // تاريخ محلي (مثل today() في المنصة) — toISOString يعطي تاريخ UTC فيختلف اليوم بين منتصف الليل و3 فجرًا بتوقيت الرياض
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const dA = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return iso(x); };
@@ -121,7 +122,17 @@ function ItipHost() {
       React.createElement('p', null, 'محتوى النافذة'),
       React.createElement(InfoTip, { title: 'قائمة الدخل' }, 'الإيرادات والمصروفات وصافي الربح/الخسارة بأرقام الفترة المحددة.')));
 }
-if (kind === 'itip') el = React.createElement(ItipHost);
+// v56.236: #hrperm[/nomfa] — بطاقة صلاحيات بيانات الموظفين الحساسة بخادم بديل يسجّل ما يُحفظ (لا Firebase)
+function HrPermHost() {
+  window.__hrp = window.__hrp || { saved: [], org: null };
+  authApi.getHrPerm = async () => ({ roles: { accountant_view: ['iban'] } });
+  authApi.mfaInfo = async () => ({ enrolled: a !== 'nomfa', used: a !== 'nomfa' });
+  authApi.setHrPerm = async (roles) => { window.__hrp.saved.push(roles); return true; };
+  const commitOrg = async (fn) => { window.__hrp.org = fn({}); return true; };
+  return React.createElement('div', { style: { padding: 16, maxWidth: 1100 } }, React.createElement(HrPiiPermCard, { org: {}, me: ME.admin, commitOrg, say: (m) => { window.lastSay = m; } }));
+}
+if (kind === 'hrperm') el = React.createElement(HrPermHost);
+else if (kind === 'itip') el = React.createElement(ItipHost);
 else if (kind === 'skel') el = React.createElement('div', { className: 'mz-motion', style: { padding: 16 } }, React.createElement(AcctSkel, { kind: a || 'tb', hasFrom: b === 'from', head: React.createElement('span', { className: 'hint' }, 'من 2026-01-01 إلى 2026-11-30') }));
 else if (kind === 'gate') el = React.createElement(GateHost);
 else if (kind === 'live') el = React.createElement(Live);
