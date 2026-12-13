@@ -6,7 +6,8 @@ import { Info } from 'lucide-react';
 import { infoTipsOn, infoTipsSet } from '../../infotips.js';
 import { keepTabOn, keepTabSet } from '../../tab-keep.js';   // v56.122
 import { motionOn, motionSet, MOTION_AR, MOTION_HELP } from '../../ui-motion.js';
-import { acctPickOn, acctPickSet, ACCT_PICK_AR, ACCT_PICK_HELP } from '../../acct-pick.js';   // v56.223   // v56.132
+import { acctPickOn, acctPickSet, ACCT_PICK_AR, ACCT_PICK_HELP } from '../../acct-pick.js';   // v56.223
+import { attGeoOn, attGeoSet, ATT_GEO_AR, ATT_GEO_HELP } from '../../att-geo-consent.js';   // v56.230   // v56.132
 import { InfoTip } from '../ui/InfoTip.jsx';
 import { brandV2On, uiV3On, UI3_KEY } from '../../brand-v2.js';   // v56.212 + v56.213
 
@@ -143,5 +144,23 @@ export function AcctPickSwitch({ org, commitOrg, say, isAdm, audit }) {
     <div className="aps-tx"><b id="acctpick-t">{ACCT_PICK_AR}</b><small>{ACCT_PICK_HELP}</small>
       <span className="aps-def">الافتراضي: مُطفأ · مفتاح واحد لكل قوائم اختيار الحساب</span></div>
     <label className="aps-sw" title={ACCT_PICK_AR}><input type="checkbox" role="switch" aria-labelledby="acctpick-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-acctpick-toggle /></label>
+  </div></div>);
+}
+
+/* ——— v56.230: «إشعار وموافقة الموظف على تسجيل موقعه في الحضور» — org.uiCfg.attGeo، مطفأ افتراضيًا. مطفأ ⇒ الحضور كما كان. */
+export function AttGeoSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = attGeoOn(org); const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    if (!isAdm || busy) return; setBusy(true);
+    try {
+      const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.attGeo', title: ATT_GEO_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+      const ok = await commitOrg(o => attGeoSet(o, !on), audit ? audit(log) : log);
+      if (ok && say) say(on ? 'أُطفئ إشعار الموقع — الحضور كما كان' : 'فُعّل إشعار الموقع وموافقة الموظف ✓');
+    } finally { setBusy(false); }
+  };
+  return (<div className="aps-it" data-attgeo-item><div className="aps-row" data-attgeo-row>
+    <div className="aps-tx"><b id="attgeo-t">{ATT_GEO_AR}</b><small>{ATT_GEO_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · مفتاح واحد لكل الفروع</span></div>
+    <label className="aps-sw" title={ATT_GEO_AR}><input type="checkbox" role="switch" aria-labelledby="attgeo-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-attgeo-toggle /></label>
   </div></div>);
 }

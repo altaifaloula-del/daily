@@ -4,7 +4,8 @@ import { Fingerprint, ShieldCheck, Clock, Camera, Lock, Trash2, QrCode, Check } 
 import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, qrSvg, sha, uid } from '../../App.jsx';
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { attDay, attToday, attNextType, attKioskPlan, attLongOuts, hrCentralOf, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';
+import { attGeoOn, attGeoConsentOf, ATT_GEO_NOTICE } from '../../att-geo-consent.js';   // v56.230 إشعار وموافقة الموقع (org.uiCfg.attGeo، مطفأ افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const isCashier = me.role === 'cashier';
@@ -30,14 +31,20 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const [pinFor, setPinFor] = useState(null);
   const [pinVal, setPinVal] = useState('');
   const [busy, setBusy] = useState(false);
+  const [geoAsk, setGeoAsk] = useState(null);   // v56.230: { emp, via, forced } بانتظار اختيار الموظف
 
   // v24.1: تسجيل الحدث نفسه مشترك بين مسار PIN ومسار بطاقة QR
-  const recordEvent = async (emp, via, forced) => {
+  const recordEvent = async (emp, via, forced, consent) => {
+    // v56.230: المفتاح مفعّل ولم يُسأل الموظف بعد ⇒ الإشعار أولًا (لا تسجيل حتى يختار)
+    const geoOn = attGeoOn(org); const prior = geoOn ? attGeoConsentOf(events, emp.id) : undefined;
+    if (geoOn && consent === undefined && prior === undefined) { setBusy(false); setGeoAsk({ emp, via, forced }); return; }
+    const geoOk = !geoOn || (consent !== undefined ? consent : prior) === true;
     const type = forced || nextType(emp.id);
     const rec = {
       id: uid('att'), branchId: branch.id, branchName: branch.name, employeeId: emp.id, employeeName: emp.name,
       type, at: nowISO(), via: via || 'pin', recordedBy: me.id, recordedByName: me.name,
-      lat: null, lng: null, distanceMeters: null, withinGeofence: null
+      lat: null, lng: null, distanceMeters: null, withinGeofence: null,
+      ...(geoOn ? { geoConsent: geoOk } : {})   // v56.230: اختيار الموظف محفوظ على السجل نفسه
     };
     const finish = async (pos) => {
       if (pos) {
@@ -57,7 +64,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
       if (ok) say((type === 'in' ? 'سُجِّل الحضور' : 'سُجِّل الانصراف') + ' — ' + emp.name + ' ✓' +
         (rec.withinGeofence === false ? ' (تنبيه: خارج نطاق الفرع)' : ''));
     };
-    if (navigator.geolocation) {
+    if (geoOk && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(pos => finish(pos), () => finish(null), { timeout: 8000 });
     } else finish(null);
   };
@@ -350,6 +357,13 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
         </div>
       )}
 
+      {geoAsk && (
+        <Modal title={'تسجيل الموقع — ' + geoAsk.emp.name} icon={ShieldCheck} onClose={() => setGeoAsk(null)}
+          foot={<><button className="btn pri" data-attgeo-yes style={{ minHeight: 44 }} onClick={() => { const a = geoAsk; setGeoAsk(null); setBusy(true); recordEvent(a.emp, a.via, a.forced, true); }}><Check size={14} />أوافق</button>
+            <button className="btn gh" data-attgeo-no style={{ minHeight: 44 }} onClick={() => { const a = geoAsk; setGeoAsk(null); setBusy(true); recordEvent(a.emp, a.via, a.forced, false); }}>لا أوافق — سجّل بلا موقع</button></>}>
+          <p data-attgeo-notice style={{ fontSize: 13.5, lineHeight: 1.8, margin: 0 }}>{ATT_GEO_NOTICE}</p>
+        </Modal>
+      )}
       {cam && (
         <Modal title="مسح بطاقة QR" icon={Camera} onClose={stopCam} foot={<button className="btn gh" onClick={stopCam}>إغلاق</button>}>
           <div style={{ textAlign: 'center' }}>

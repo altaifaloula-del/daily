@@ -10803,3 +10803,37 @@ test('v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات: مط�
     await p.locator('[data-acv-box]').scrollIntoViewIfNeeded(); await p.evaluate(() => document.activeElement && document.activeElement.blur()); await p.waitForTimeout(150);
     await shot(p, 'settle-en-mobile'); assert.deepEqual(errs, []); await ctx.close(); }
 });
+
+test('v56.230 إشعار وموافقة الموقع في الحضور: مطفأ ⇒ كما كان، مفعّل ⇒ الإشعار قبل أول تسجيل، والرفض بلا موقع ولا يُسأل ثانية، والموافقة تلتقط الموقع', async () => {
+  const ctxOpt = { viewport: { width: 390, height: 900 }, permissions: ['geolocation'], geolocation: { latitude: 24.7136, longitude: 46.6753 } };
+  const { p, errs, ctx } = await open(ctxOpt, 'live/Hub/bm/hr:attendance');
+  const prep = (on) => p.evaluate(async (on) => {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('1234::rms8')); const H = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), attGeo: on } }));
+    window.setOps(o => ({ ...o, attendanceEvents: [], hrPins: [{ employeeId: 'e1', pinHash: H }] }));
+  }, on);
+  const punch = async () => {
+    await p.locator('button.card', { hasText: 'أحمد علي' }).first().click(); await p.waitForTimeout(200);
+    await p.locator('input[type=password][inputmode=numeric]').fill('1234'); await p.getByRole('button', { name: /تأكيد/ }).click(); await p.waitForTimeout(700);
+  };
+  const evs = () => p.evaluate(() => (window.cur.attendanceEvents || []).map(e => ({ g: e.geoConsent, lat: e.lat })));
+  // ١) مطفأ: لا إشعار، والموقع يُلتقط، ولا حقل جديد
+  await prep(false); await p.waitForTimeout(250); await punch();
+  assert.equal(await p.locator('[data-attgeo-notice]').count(), 0);
+  assert.deepEqual(await evs(), [{ g: undefined, lat: 24.7136 }]);
+  // ٢) مفعّل: الإشعار أولًا ولا تسجيل قبله، ثم «لا أوافق» ⇒ بلا موقع
+  await prep(true); await p.waitForTimeout(250); await punch();
+  assert.equal(await p.locator('[data-attgeo-notice]').count(), 1); assert.deepEqual(await evs(), [], 'لا تسجيل قبل الاختيار');
+  await shot(p, 'att-geo-notice-ar-mobile');
+  for (const b of ['[data-attgeo-yes]', '[data-attgeo-no]']) assert.ok((await p.locator(b).boundingBox()).height >= 44, b);
+  await p.locator('[data-attgeo-no]').click(); await p.waitForTimeout(700);
+  assert.deepEqual(await evs(), [{ g: false, lat: null }]);
+  // ٣) لا يُسأل ثانية: يبقى بلا موقع
+  await punch(); assert.equal(await p.locator('[data-attgeo-notice]').count(), 0);
+  assert.deepEqual((await evs()).map(x => x.lat), [null, null]);
+  // ٤) موظف لم يُسأل + «أوافق» ⇒ يُلتقط الموقع
+  await prep(true); await p.waitForTimeout(250); await punch();
+  await p.locator('[data-attgeo-yes]').click(); await p.waitForTimeout(700);
+  assert.deepEqual(await evs(), [{ g: true, lat: 24.7136 }]);
+  assert.deepEqual(errs, []); await ctx.close();
+});
