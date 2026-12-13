@@ -801,7 +801,7 @@ function lockedLedgerParts(org, ops, lt) {
     const ix = {}; A.accounts.forEach(a => { ix[a.code] = a; });
     const used = new Set(); es.forEach(e => e.lines.forEach(l => used.add(String(l.code))));
     const accSig = [...used].sort().map(c => { const a = ix[c]; return '#' + c + '=' + (a ? a.kind + (a.kind === 'exp' ? (isCogsAcc(a) ? '/cogs' : '/opex') : '') + (a.cash ? '/cash' : '') + (acctNc(a) ? '/nc' : '') + (acctOther(a) ? '/oth' : '') + (acctLoan(a) ? '/loan' : '') : '?'); });
-    const sig = es.map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
+    const sig = es.map(e => e.id + '|' + e.date + (e.branchId ? '|b:' + e.branchId : '') + '|' + e.lines.map(l => l.code + ':' + (Math.round((l.debit || 0) * 100)) + ':' + (Math.round((l.credit || 0) * 100)) + (l.branchId ? '@' + l.branchId : '') + (l.partnerKey ? '~' + l.partnerKey : '')).join(','))   // v56.98 (§8.2): مركز السطر الصريح وحده — والبيان خارج البصمة
       .sort().join('\n');
     return [sig, accSig.join('\n')];
   } catch (e) { console.warn('lockedLedgerSig', e); return null; }
@@ -2349,6 +2349,13 @@ function buildPartners(org, ops) {
       t.push({ date: d, desc: (v.kind === 'rv' ? 'سند قبض ' : 'سند صرف ') + v.no + ' — على الحساب', ref: v.no, src: 'cv', debit: v.kind === 'pv' ? rest : 0, credit: v.kind === 'rv' ? rest : 0 }); });
     return t; };
   const LDX = bpLazy(() => bpIndex(led, e => e.partnerKey));
+  // v56.227 (قرار المالك بعد مراجعة رئيس المحاسبين): سطر القيد اليدوي المرحّل على 2101 بمورد أو 1380 بعميل يدخل كشف الشريك ورصيده.
+  //   من القيد نفسه (لا ledgerEntry جديد)، والمعلّق والمرفوض خارج الكشف (jeLive)، والافتتاحي مستبعد، والعكس يحمل الشريك (jeRevLines).
+  const JMX = bpLazy(() => { const m = new Map(); (ops.journalManual || []).forEach(j => { if (!j || !jeLive(j) || j.opening) return;
+    (j.lines || []).forEach(l => { if (!l || !jeLinePartnerOk(l.code, l.partnerKey)) return; const k = l.partnerKey; if (!m.has(k)) m.set(k, []);
+      m.get(k).push({ date: String(j.date || '').slice(0, 10), desc: 'قيد يدوي — ' + (j.title || '') + (j.jeNo ? ' (' + j.jeNo + ')' : ''), ref: j.jeNo || '', src: 'jm', debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, jeId: j.id }); }); });
+    return m; });
+  const jmFor = (key) => JMX().get(key) || NONE;
   const ledFor = (key) => (LDX().get(key) || NONE).map(e => ({
     date: (e.date || '').slice(0, 10), desc: e.desc || 'حركة يدوية', ref: e.ref || '',
     src: e.src || 'manual', debit: e.debit || 0, credit: e.credit || 0, entryId: e.id
@@ -2411,7 +2418,7 @@ function buildPartners(org, ops) {
       txns.push({ date: (x.date || '').slice(0, 10), desc: x.mizanId ? ('سداد من البنك' + (x.payType ? ' — ' + x.payType : '') + (x.bankRef ? ' · ' + x.bankRef : '')) : 'سداد مركزي لمشتريات وردية', ref: x.mizanId || x.refId || '', src: 'pay', debit: x.amount || 0, credit: 0 });
       linked = true;
     });
-    txns.push(...ledFor(key)); { const cv = cvFor(key); txns.push(...cv); if (cv.length) linked = true; }
+    txns.push(...ledFor(key), ...jmFor(key)); { const cv = cvFor(key); txns.push(...cv); if (cv.length) linked = true; }
     parts.push({ key, id: sp.id, ...contactOf(sp), linkKey: sp.linkKey || '', name: sp.name, type: 'supplier', cat: sp.category || 'مورد', phone: sp.phone || '', tax: sp.vatNo || '', address: sp.address || '', taxable: !!sp.taxable, terms: sp.terms || 0, linked, txns, storedCode: sp.code });
   });
 
@@ -2450,7 +2457,7 @@ function buildPartners(org, ops) {
     (ops.ledgerEntries || []).filter(x => x.kind === 'eos_pay' && x.empId === em.id && Number(x.loanDed) > 0.004 && !fiVoided(x)).forEach(x => txns.push({ date: String(x.date || '').slice(0, 10), desc: 'خصم باقي القرض من مخالصة نهاية الخدمة', ref: x.endDate || '', src: 'eos', debit: 0, credit: Math.round(Math.min(Number(x.loanDed), (Number(x.entitled) || 0) + (Number(x.leavePay) || 0)) * 100) / 100 }));   // v56.186 — بحد المخالصة كقيد الأستاذ
     const ce = closeFor(key); txns.push(...ce); if (ce.length) linked = true;
     const pe = payFor(key); txns.push(...pe); if (pe.length) linked = true;
-    txns.push(...ledFor(key)); { const cv = cvFor(key); txns.push(...cv); if (cv.length) linked = true; }
+    txns.push(...ledFor(key), ...jmFor(key)); { const cv = cvFor(key); txns.push(...cv); if (cv.length) linked = true; }
     parts.push({ key, id: em.id, email: em.email || '', branchId: em.branchId || '', name: em.name, type: 'employee', cat: em.jobTitle || em.title || 'موظف', phone: em.phone || '', tax: em.nationalId || em.iqamaNo || '', terms: 0, linked, txns, storedCode: em.code });
   });
 
@@ -2458,7 +2465,7 @@ function buildPartners(org, ops) {
   (org.partners || []).forEach(pt => {
     const key = pt.key || ('cust:' + pt.id);
     const ce = [...closeFor(key), ...siFor(key)], pp = payFor(key), cv = cvFor(key);
-    parts.push({ key, id: pt.id, ...contactOf(pt), ...(pt.posCredit && posCreditOn(org) ? { posCredit: true } : {}), linkKey: pt.linkKey || '', name: pt.name, type: pt.type || 'customer', cat: pt.cat || 'عميل', phone: pt.phone || '', tax: pt.tax || '', address: pt.address || '', taxable: !!pt.taxable, terms: pt.terms || 0, linked: (ce.length + pp.length + cv.length) > 0, custom: true, txns: [...ce, ...pp, ...cv, ...ledFor(key)], storedCode: pt.code });
+    parts.push({ key, id: pt.id, ...contactOf(pt), ...(pt.posCredit && posCreditOn(org) ? { posCredit: true } : {}), linkKey: pt.linkKey || '', name: pt.name, type: pt.type || 'customer', cat: pt.cat || 'عميل', phone: pt.phone || '', tax: pt.tax || '', address: pt.address || '', taxable: !!pt.taxable, terms: pt.terms || 0, linked: (ce.length + pp.length + cv.length) > 0, custom: true, txns: [...ce, ...pp, ...cv, ...ledFor(key), ...jmFor(key)], storedCode: pt.code });
   });
 
   // v15.14 — شركاء الفرع: أُضيفوا فوريًا من فرعهم بلا اعتماد إداري (br store)؛ يُجمَّعون هنا
@@ -2471,7 +2478,7 @@ function buildPartners(org, ops) {
     parts.push({
       key: bp.key, id: bp.id, name: bp.name, type: bp.type || 'customer',
       cat: bp.cat || (PT_TYPE[bp.type] || {}).ar || 'عميل', phone: bp.phone || '', tax: '', terms: 0,
-      linked: (ce.length + pp.length) > 0, custom: true, txns: [...ce, ...pp, ...ledFor(bp.key)],
+      linked: (ce.length + pp.length) > 0, custom: true, txns: [...ce, ...pp, ...ledFor(bp.key), ...jmFor(bp.key)],   // v56.227: وشريك الفرع على سطر القيد اليدوي (التحقق المستقل)
       storedCode: bp.code, source: 'branch', branchOrigin: bp.branchId || '', branchOriginName: bp.branchName || ''
     });
   });
@@ -3516,7 +3523,7 @@ function branchAcctRows(org, table) {
    • البيانات القديمة بلا الحقول: مخرجات المحرك والتقارير كما هي حرفيًا.
    ============================================================ */
 const CC_HQ = 'central';   // «المركز الرئيسي» صراحةً على السطر — الغياب = وراثة فرع القيد
-const jeMemoOf = (org) => { const j = (org && org.jeMemo) || {}; return { on: j.on === true, lineCc: j.lineCc === true, postEdit: j.postEdit === true }; };   // true صريحة فقط (لا '1' ولا 'true')
+const jeMemoOf = (org) => { const j = (org && org.jeMemo) || {}; return { on: j.on === true, lineCc: j.lineCc === true, postEdit: j.postEdit === true, partnerLine: j.partnerLine === true }; };   // true صريحة فقط (لا '1' ولا 'true')
 /** مركز السطر الفعّال: '' = المركز الرئيسي */
 const lnCc = (e, l) => (l && l.branchId === CC_HQ) ? '' : String((l && l.branchId) || (e && e.branchId) || '');
 /** وصف القيد للعرض: العنوان الأصلي لا يُستبدل أبدًا */
@@ -3567,7 +3574,7 @@ function jeEffLines(A, j) {
     return { ...o, ...(f.memo ? { memo: f.memo } : {}), ...(f.branchId ? { branchId: f.branchId } : {}) }; });
 }
 /** سطور عكسية (مدين↔دائن) تحمل أبعاد السطر: المشروع والقسم والمركز الصريح والبيان */
-const jeRevLines = (ls) => (ls || []).map(l => ({ code: l.code, debit: Number(l.credit) || 0, credit: Number(l.debit) || 0, ...(l.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(l.branchId ? { branchId: l.branchId } : {}), ...(l.memo ? { memo: l.memo } : {}) }));
+const jeRevLines = (ls) => (ls || []).map(l => ({ code: l.code, debit: Number(l.credit) || 0, credit: Number(l.debit) || 0, ...(l.partnerKey ? { partnerKey: l.partnerKey } : {}), ...(l.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(l.branchId ? { branchId: l.branchId } : {}), ...(l.memo ? { memo: l.memo } : {}) }));
 /** §5.5 — وراثة مركز الإشعار من المركز الصريح لسطر الأصل الفعّال (مورد appliesTo، مبيعات refId). لا يمس البيانات القديمة:
     سطر الإشعار إيراد/مصروف بلا مركز صريح، وفي الأصل سطر على الحساب نفسه (4103 كـ4102) بمركز صريح، وكل سطور الأصل على
     ذلك الحساب بمركز واحد (وإلا لا وراثة + تنبيه)، ولا يُكتب إن ساوى الموروث مركز الإشعار. يعيد { entries, warn } دون تعديل المدخل. */
@@ -4515,7 +4522,7 @@ function buildAccounting(org, ops) {
       lines: (j.lines || []).map(l => { const lm = l.memo ? memoFix(l.memo, 200) : '';
         // قرار المالك 2026-12-02: مركز السطر للإيراد والمصروف وحدهما — branchId على سطر أصل/التزام/حقوق ملكية يُتجاهل (يتبع فرع القيد) ويُعدّ في A.ccIgnored
         const kd = l.branchId ? (accIx[l.code] || {}).kind : ''; if (l.branchId && kd !== 'rev' && kd !== 'exp') ccIgnored++;   // v56.98 (فئة أ): بيان السطر ومركزه الصريح متى وُجدا — الفرع يُحمل كما هو بلا إسقاط (ش2)
-        return { ...L(l.code, l.debit || 0, l.credit || 0), ...(l.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(l.branchId && (kd === 'rev' || kd === 'exp') ? { branchId: String(l.branchId) } : {}) }; })   // v56.27 E4 قسم لكل سطر   // v47.4 مشروع لكل سطر
+        return { ...L(l.code, l.debit || 0, l.credit || 0), ...(jeLinePartnerOk(l.code, l.partnerKey) ? { partnerKey: l.partnerKey } : {}), ...(l.projectId ? { projectId: l.projectId } : {}), ...(l.deptId ? { deptId: l.deptId } : {}), ...(lm ? { memo: lm } : {}), ...(l.branchId && (kd === 'rev' || kd === 'exp') ? { branchId: String(l.branchId) } : {}) }; })   // v56.27 E4 قسم لكل سطر   // v47.4 مشروع لكل سطر
     });
   });
 
@@ -4767,6 +4774,13 @@ const rolePost = (role) => ROLES[role]?.scope === 'all' && !ROLES[role]?.readOnl
    قيد المالك (مسؤول النظام/الإدارة العليا) يُرحَّل مباشرة؛ قيد غيره ينتظر الاعتماد، ولا يعتمد أحدٌ قيدًا أدخله بنفسه.
    المرحّل فقط يدخل الدفاتر؛ المرفوض يبقى للأثر بسببه. */
 const jeLive = (j) => !j || !j.status || j.status === 'posted';
+/* v56.227 — الشريك على سطر القيد اليدوي: مورد على 2101 وعميل على 1380 فقط (قرار المالك). غير ذلك لا يُحفظ ولا يُقرأ. */
+const JE_LINE_PARTNER = { '2101': 'sup:', '1380': 'cust:' };
+const jeLinePartnerOk = (code, key) => { const p = JE_LINE_PARTNER[String(code || '')]; return !!(p && typeof key === 'string' && key.startsWith(p) && key.length > p.length); };
+/* قرار المالك (2026-12-13): يُمنع حذف شريك له سطور قيد يدوي (حتى المعلّقة) — يُعكس القيد أولًا. يُستدعى في أي مسار حذف لبطاقة مورد/عميل. */
+const partnerJeLines = (ops, key) => { let n = 0; ((ops && ops.journalManual) || []).forEach(j => (j && j.lines || []).forEach(l => { if (l && l.partnerKey === key) n++; })); return n; };
+const partnerDelBlock = (ops, key) => { const n = partnerJeLines(ops, key); return n ? 'لا يمكن حذف هذا الشريك: عليه ' + n + ' سطر قيد يدوي. اعكس القيود أولًا أو أوقف البطاقة بدل حذفها.' : ''; };
+export { JE_LINE_PARTNER, jeLinePartnerOk, partnerJeLines, partnerDelBlock };
 const jeOwner = (me) => !!(ROLES[me?.role] || {}).admin;
 /* v56.201 (IC-01، قرار المالك 2026-12-12) تحت org.icCtl: مع المفتاح لا يُرحّل «مسؤول النظام» قيدًا أو سندًا مباشرة — يمر بالاعتماد كغيره؛
    الترحيل المباشر للإدارة العليا وحدها. صلاحيات الاعتماد وإدارة النظام كما هي. العلم يُضبط من المنشأة المحمّلة (icSetOn) كأعلام grrSetOn. */
@@ -14404,7 +14418,8 @@ const PT_SRC = {
   inv: { t: 'فاتورة', c: 'var(--amber)' }, close: { t: 'إغلاق فرع', c: 'var(--mint)' },
   adv: { t: 'سلفة/خصم', c: 'var(--violet)' }, salary: { t: 'رواتب', c: 'var(--sky)' },
   open: { t: 'افتتاحي', c: 'var(--faint)' }, manual: { t: 'يدوي', c: 'var(--sky)' },
-  pay: { t: 'سداد', c: 'var(--mint)' }, si: { t: 'فاتورة مبيعات', c: 'var(--brass)' }
+  pay: { t: 'سداد', c: 'var(--mint)' }, si: { t: 'فاتورة مبيعات', c: 'var(--brass)' },
+  jm: { t: 'قيد يدوي', c: 'var(--sky)' }   // v56.227 سطر قيد يدوي بشريك (2101/1380)
 };
 
 function PartnerChip({ type }) {
