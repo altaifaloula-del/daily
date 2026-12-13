@@ -4294,6 +4294,36 @@ test('v56.213 واجهة مُتوازن الجديدة: مُطفأة افترا�
   }
 });
 
+test('v56.220 مساحات العمل في واجهة مُتوازن: القيود (قائمة ونموذج بشريط الحالة) فاتح وداكن وجوال، واللمعة عند المرور', { timeout: 240000 }, async () => {
+  fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
+  for (const [nm, opt, o] of [['desktop', { viewport: { width: 1440, height: 1000 } }, {}], ['dark', { viewport: { width: 1440, height: 1000 } }, { dark: true }], ['mobile', devices['iPhone 13'], {}],
+    ['en', { viewport: { width: 1440, height: 1000 } }, { lang: 'en', enData: true }], ['en-mobile', devices['iPhone 13'], { lang: 'en', enData: true }]]) {
+    const { p, errs, ctx } = await b2Open2({ ...opt, deviceScaleFactor: 2 }, 'je', { ui3: true, ...o });
+    assert.equal(await p.evaluate(() => document.documentElement.getAttribute('data-ui')), 'v3');
+    assert.equal(await p.locator(nm.endsWith('mobile') ? '.shv-card' : '.shv-lw').first().evaluate(el => getComputedStyle(el).borderTopLeftRadius), '18px');
+    const kpi = p.locator('.shv-kpi').first();
+    if (!nm.endsWith('mobile') && await kpi.count()) { await kpi.hover(); await p.waitForTimeout(120); assert.equal(await kpi.evaluate(el => getComputedStyle(el, '::before').animationName), 'ui3Glint'); await p.mouse.move(5, 5); await p.waitForTimeout(900); }
+    await p.screenshot({ path: 'test-results/v56220-je-list-' + nm + '.png' });
+    await p.locator(nm.endsWith('mobile') ? '.shv-card' : '.shv-open').first().click(); await p.waitForSelector('[data-shv-status]'); await p.waitForTimeout(300);   // الجوال: بطاقات
+    const cur = p.locator('[data-shv-step][aria-current]');
+    if (await cur.count()) assert.equal(await cur.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(198, 156, 78)', 'الخطوة الحالية ذهبية');
+    await p.screenshot({ path: 'test-results/v56220-je-form-' + nm + '.png' });
+    if (nm === 'desktop' || nm === 'dark') {   // الخطوة المنجزة: القيود المرحّلة في بيانات الاختبار بلا شريط مراحل، فتُعلَّم الخطوة الأولى «منجزة» في الصفحة لفحص النمط نفسه
+      await p.evaluate(() => { const li = document.querySelector('[data-shv-step][aria-current]'); li.removeAttribute('aria-current'); li.className = 'done'; const n = li.nextElementSibling; if (n) { n.className = 'cur'; n.setAttribute('aria-current', 'step'); } });
+      const done = p.locator('[data-shv-step].done').first();
+      assert.equal(await done.evaluate(el => getComputedStyle(el).color), nm === 'dark' ? 'rgb(24, 162, 176)' : 'rgb(22, 105, 119)');
+      const sb = await p.locator('[data-shv-status]').evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.x - 8, y: r.y - 8, width: r.width + 16, height: r.height + 16 }; });
+      await p.screenshot({ path: 'test-results/v56220-je-steps-' + nm + '.png', clip: sb });
+    }
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تجاوز أفقي');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+  { const { p, errs, ctx } = await b2Open2({ viewport: { width: 1440, height: 1000 } }, 'je');
+    assert.equal(await p.evaluate(() => document.documentElement.getAttribute('data-ui')), null, 'مطفأة افتراضيًا');
+    assert.notEqual(await p.locator('.shv-lw, .shv-card').first().evaluate(el => getComputedStyle(el).borderTopLeftRadius), '18px');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
 test('فحص A-4/A-5 قائمة الدخل من الدفاتر: الحساب العكسي بإشارته، والطباعة وCSV وExcel تتبع المصدر المعروض', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
   // مشتريات 1,000 وبضاعة آخر المدة 400 (5150 دائن) ⇒ تكلفة المبيعات −600 — أرقام وهمية
@@ -9432,8 +9462,8 @@ const b2Seed = (p, on, en) => p.evaluate(([on, en]) => {
 /* إصلاح الاختبار (بلا تغيير في المنتج): ساعة جهاز ثابتة لكل اختبارات batch2 — بيانات b2Seed نسبية إلى «اليوم» (iso(-n)) فكانت النتيجة تتبدّل بتبدّل ساعة المشغّل وحدود الشهر.
    الافتراضي: 2026-12-02 12:00 بالرياض (تاريخ كتابة الاختبارات) على جهاز بتوقيت الرياض. للتجربة: B2_CLOCK_AT (ISO) وB2_CLOCK_TZ، أو الخيار clk. لا يمسّ المنتج. */
 const B2_CLOCK = { at: process.env.B2_CLOCK_AT || '2026-12-02T09:00:00Z', tz: process.env.B2_CLOCK_TZ || 'Asia/Riyadh' };
-const b2Open = async (opt, hash, { on = true, lang = 'ar', dark = false, enData = false, theme = '&rp', clk = B2_CLOCK } = {}) => {
-  const ctx = await clockCtx(opt, clk); await ctx.addInitScript((l) => { try { localStorage.setItem('rms8:lang', l); } catch { } }, lang);
+const b2Open = async (opt, hash, { on = true, lang = 'ar', dark = false, enData = false, theme = '&rp', clk = B2_CLOCK, ui3 = false } = {}) => {
+  const ctx = await clockCtx(opt, clk); await ctx.addInitScript(([l, u]) => { try { localStorage.setItem('rms8:lang', l); if (u) { localStorage.setItem('mq:ui3', 'on'); localStorage.setItem('mq:brand', 'v2'); } } catch { } }, [lang, ui3]);   // v56.220: ui3 = واجهة مُتوازن الجديدة
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
   await p.goto(base + hash + theme + (dark ? '&dark' : '')); await p.waitForTimeout(400); await settle(p);
   await b2Seed(p, on, enData); await p.waitForTimeout(400); await settle(p); return { p, errs, ctx };

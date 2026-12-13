@@ -46,3 +46,13 @@ test('الخط Readex Pro مستضاف محليًا بترخيصه، والمب�
   assert.match(app, /const UI_V3 = uiV3On\(\);[^\n]*\nconst BRAND_V2 = UI_V3 \|\| brandV2On\(\);/);
   assert.match(fs.readFileSync(path.join(root, 'mods', 'admin', 'AppSettings.jsx'), 'utf8'), /<UiV3Switch isAdm=\{canEdit\} say=\{say\} \/>/);
 });
+
+test('v56.220 مساحات العمل: كل قواعدها تحت html[data-ui="v3"]، والحالي ذهبي بنص كحلي، والحركة تتوقف مع «تقليل الحركة»', () => {
+  const a = CSS.indexOf('v56.220 — مساحات العمل'), b = CSS.indexOf('/* ═══ /v56.220 ═══ */'); assert.ok(a > 0 && b > a);
+  const blk = CSS.slice(CSS.indexOf('*/', a) + 2, b).replace(/\/\*[\s\S]*?\*\//g, '');
+  const top = (sel) => { const out = []; let d = 0, cur = ''; for (const ch of sel) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && d === 0) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out; };
+  const rules = blk.replace(/@media[^{]*\{/g, '').split('}').map(r => r.split('{')[0].trim()).filter(Boolean);
+  assert.deepEqual(rules.flatMap(sel => top(sel).map(x => x.trim())).filter(x => x && !x.startsWith('html[data-ui="v3"]')), []);
+  assert.match(blk, /\.shv-sb li\.cur\{background:var\(--ui3-gold\);color:var\(--ui3-navy\)/);
+  assert.match(blk, /prefers-reduced-motion:reduce/);
+});

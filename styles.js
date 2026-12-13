@@ -2403,6 +2403,39 @@ html[data-ui="v3"] .gate.has-cover .gate-c :is(.mq-input,.inp){border-radius:14p
 }
 @media print{html[data-ui="v3"] .ui3-cover{display:none}html[data-ui="v3"] .rms :is(.lh-tile,.lh-kpi,.btn.pri,.side .nav-i)::before{display:none}}
 /* ═══ /v56.213 ═══ */
+/* ═══ v56.220 — مساحات العمل (واجهة العمل v2: القيود والسندات وأوامر الصرف وفواتير الموردين…) في «واجهة مُتوازن الجديدة» — تحت html[data-ui="v3"] فقط ═══
+   بطاقات مستديرة 18px، جدول بصفوف تتلوّن بالفيروزي عند المرور، مؤشرات وبطاقات ترتفع وتلمع، وشريط حالة: المنجز بترولي بعلامة ✓ والحالي ذهبي بنص كحلي.
+   لا منطق: أنماط فقط فوق الأصناف القائمة (.shv-*)؛ مع «واجهة العمل v2» المطفأة لا شيء يظهر أصلًا. */
+html[data-ui="v3"] .rms .shv-root{--shv-acc:var(--ui3-gold);--shv-ink:var(--ui3-navy)}
+html[data-ui="v3"] .rms :is(.shv-top,.shv-lw,.shv-chat,.shv-sheet,.shv-panel){border-radius:18px;border-color:var(--line);box-shadow:var(--sh-1)}
+html[data-ui="v3"] .rms .shv-tb thead th{background:var(--ink3);color:var(--dim);font-weight:600}
+html[data-ui="v3"] .rms .shv-tb :is(th,td){padding-block:12px}
+html[data-ui="v3"] .rms .shv-tr{transition:background .15s ease}
+html[data-ui="v3"] .rms .shv-tr:hover{background:color-mix(in srgb,var(--ui3-teal) 8%,transparent)}
+html[data-ui="v3"] .rms .shv-tr:hover .shv-open{color:var(--ui3-petrol)}
+html[data-ui="v3"] .rms.mode-dark .shv-tr:hover .shv-open{color:var(--ui3-teal)}
+html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card){border-radius:18px;transition:transform .2s cubic-bezier(.2,.7,.2,1),box-shadow .2s ease,border-color .2s ease}
+html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card):hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(11,25,44,.10)}
+html[data-ui="v3"] .rms .shv-card:hover{border-color:var(--ui3-teal)}
+html[data-ui="v3"] .rms .shv-kpi.on:hover{box-shadow:inset 0 0 0 1px var(--shv-k),0 12px 26px rgba(11,25,44,.10)}
+html[data-ui="v3"] .rms .shv-kpi b{font-weight:700}
+html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card)::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.55) 50%,transparent 60%) no-repeat;background-size:260% 100%;background-position:160% 0;opacity:0}
+html[data-ui="v3"] .rms.mode-dark :is(.shv-kpi,.shv-card)::before{background-image:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.18) 50%,transparent 60%)}
+html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card){position:relative}
+html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card):hover::before{animation:ui3Glint .85s ease-out}
+html[data-ui="v3"] .rms .shv-sb{border-radius:999px;border-color:var(--line)}
+html[data-ui="v3"] .rms .shv-sb li{min-height:40px;font-weight:500}
+html[data-ui="v3"] .rms .shv-sb li.done{color:var(--ui3-petrol);background:color-mix(in srgb,var(--ui3-teal) 8%,var(--ink2))}
+html[data-ui="v3"] .rms .shv-sb li.done::before{color:var(--ui3-petrol)}
+html[data-ui="v3"] .rms.mode-dark .shv-sb li.done,html[data-ui="v3"] .rms.mode-dark .shv-sb li.done::before{color:var(--ui3-teal)}
+html[data-ui="v3"] .rms .shv-sb li.cur{background:var(--ui3-gold);color:var(--ui3-navy);font-weight:700}
+html[data-ui="v3"] .rms .shv-ct button.on{border-bottom-color:var(--ui3-teal)}
+html[data-ui="v3"] .rms .shv-fgi{padding-block:10px}
+html[data-ui="v3"] .rms .shv-fgi dd{font-weight:500}
+@media (prefers-reduced-motion:reduce){html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card){transition:none;transform:none !important}html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card):hover::before{animation:none}}
+@media print{html[data-ui="v3"] .rms :is(.shv-kpi,.shv-card)::before{display:none}}
+/* ═══ /v56.220 ═══ */
 
 /* v56.86 — شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا) — mods/ui/InfoTip.jsx. رموز الهوية وحدها (لا ألوان جديدة)،
    خصائص منطقية للاتجاهين، وفوق النوافذ (.mask 80) ولوحة الإعدادات (91). الزر 44×44 بهامش سالب 11px فلا يكبر السطر. */
