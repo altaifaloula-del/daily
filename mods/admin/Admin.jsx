@@ -9,6 +9,7 @@ import { ClaudeLink } from './ClaudeLink.jsx';   // v53.5 ربط Claude (MCP)
 import { ProviderConsole, probeProvider } from './ProviderConsole.jsx';
 import { TENANT } from '../../tenant.js';
 import { Building2, Users, Receipt, Truck, ShieldCheck, Grid3x3, Settings, Plus, Store, Lock, Check, Trash2, Activity, Link2 } from 'lucide-react';
+import { Top3Tabs, ui3On } from '../../App.jsx';   // v56.229
 import { EDIT_KINDS, editPermOf, usersApi, ALL_TABS, AppPermsPanel, BranchForm, CategoriesPanel, DeliveryAppsPanel, ROLES, SystemPanel, TAB_AR, UserForm, clr, money, newBranchDraft, sha, today, uid, domCfgOf, catListOf, CAT_FOR, DomainChips, Field } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -155,7 +156,11 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
 
   return (
     <div className="grid" style={{ gap: 14 }}>
+      <Top3Tabs cur={tab} onPick={setTab} items={[{ id: 'branches', ar: 'الفروع' }, { id: 'users', ar: 'المستخدمون والصلاحيات' }, { id: 'cats', ar: 'بنود المصروف والميزانيات' }, { id: 'delivery', ar: 'تطبيقات التوصيل' },
+        { id: 'perms', ar: 'مصفوفة الصلاحيات' }, { id: 'appperms', ar: 'ظهور التطبيقات للمستخدمين' }, { id: 'system', ar: 'بيانات الشركة والنسخ الاحتياطي' }, { id: 'maint', ar: 'صيانة النظام' },
+        me && me.role === 'system_admin' && { id: 'claude', ar: 'ربط Claude' }, isProv && { id: 'provider', ar: 'لوحة مُكتسَب' }]} />   {/* v56.229: في مُتوازن التبويبات في الشريط العلوي */}
       <div className="row">
+        {!ui3On() && <>
         <button className={'btn sm' + (tab === 'branches' ? ' pri' : ' gh')} onClick={() => setTab('branches')}>
           <Building2 size={14} />الفروع
         </button>
@@ -184,6 +189,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
         {isProv && <button className={'btn sm mq-prov-tab' + (tab === 'provider' ? ' pri' : ' gh')} onClick={() => setTab('provider')}>
           <Store size={14} />لوحة مُكتسَب
         </button>}
+        </>}
         {(tab === 'branches' || tab === 'users') && <button className="btn pri" style={{ marginInlineStart: 'auto' }}
           onClick={() => tab === 'branches'
             ? setBEdit(newBranchDraft())

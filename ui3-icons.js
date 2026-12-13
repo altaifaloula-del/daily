@@ -1,9 +1,10 @@
 /* v56.226 — أيقونات تطبيقات «مُتوازن» الملوّنة (قرار المالك 2026-12-13: «أيقونات وترتيب التطبيقات» على نمط شبكة تطبيقات ملوّنة).
-   رسم أصلي لهذا المشروع: أشكال هندسية مسطحة بلوحة مُتوازن (كحلي، بترولي، تركواز، ذهبي) ولون مرجاني مساعد.
+   رسم أصلي لهذا المشروع: أشكال هندسية مسطحة بلوحة مُتوازن (كحلي، بترولي، تركواز، ذهبي) ودرجتين فاتحتين منها.
    لا نسخ لأيقونات أي منتج آخر. تُستعمل في واجهة v3 وحدها (html[data-ui="v3"]) — الواجهة السابقة تبقى بأيقوناتها الخطية.
    الشبكة 48×48، ألوان صريحة (لا currentColor) لأن المربع فاتح دائمًا. */
-export const UI3_PAL = Object.freeze({ N: '#0B192C', P: '#166977', T: '#18A2B0', G: '#C69C4E', C: '#E0795A', LT: '#BFE6EA', LG: '#F3DFB4', W: '#FFFFFF' });
-const { N, P, T, G, C, LT, LG, W } = UI3_PAL;
+/* v56.229 (المالك: «امزج الألوان المناسبة»): أُلغي المرجاني — ألوان الهوية الخمسة مع درجتين فاتحتين منها (تركواز فاتح وذهبي فاتح) للعمق */
+export const UI3_PAL = Object.freeze({ N: '#0B192C', P: '#166977', T: '#18A2B0', G: '#C69C4E', LT: '#BFE6EA', LG: '#F3DFB4', W: '#FFFFFF' });
+const { N, P, T, G, LT, LG, W } = UI3_PAL;
 
 export const UI3_ICONS = Object.freeze({
   // نقطة البيع: جهاز كاشير وإيصال
@@ -17,7 +18,7 @@ export const UI3_ICONS = Object.freeze({
   // التحليل: دائرة مقسّمة
   analytics: `<circle cx="22" cy="26" r="16" fill="${P}"/><path d="M22 26h16a16 16 0 0 1-16 16z" fill="${T}"/><path d="M25 23V7a16 16 0 0 1 16 16z" fill="${G}"/><circle cx="22" cy="26" r="5.5" fill="${LT}"/>`,
   // التنبيهات: جرس
-  alerts: `<path d="M12 33V22a12 12 0 0 1 24 0v11l4 4H8z" fill="${G}"/><path d="M12 33h24l4 4H8z" fill="${C}"/><circle cx="24" cy="41" r="4" fill="${N}"/><rect x="22" y="5" width="4" height="6" rx="2" fill="${N}"/>`,
+  alerts: `<path d="M12 33V22a12 12 0 0 1 24 0v11l4 4H8z" fill="${G}"/><path d="M12 33h24l4 4H8z" fill="${T}"/><circle cx="24" cy="41" r="4" fill="${N}"/><rect x="22" y="5" width="4" height="6" rx="2" fill="${N}"/>`,
   // مركز التقارير: ورقة بأعمدة
   reporting: `<path d="M10 6h20l9 9v27a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="${N}"/><path d="M30 6l9 9h-7a2 2 0 0 1-2-2z" fill="${T}"/><rect x="14" y="29" width="5" height="9" rx="1.2" fill="${G}"/><rect x="21.5" y="22" width="5" height="16" rx="1.2" fill="${T}"/><rect x="29" y="26" width="5" height="12" rx="1.2" fill="${LT}"/>`,
   // المحاسبة: ميزان
@@ -27,9 +28,9 @@ export const UI3_ICONS = Object.freeze({
   // المشتريات: شاحنة
   purchasing: `<rect x="3" y="12" width="26" height="20" rx="2.5" fill="${T}"/><path d="M29 18h8l7 8v6H29z" fill="${N}"/><path d="M32 21h4.5l4 4.5H32z" fill="${LT}"/><circle cx="12" cy="35" r="5" fill="${N}"/><circle cx="12" cy="35" r="2" fill="${LT}"/><circle cx="36" cy="35" r="5" fill="${N}"/><circle cx="36" cy="35" r="2" fill="${LT}"/><rect x="8" y="17" width="14" height="4" rx="2" fill="${LT}"/>`,
   // المخزون والمنتجات: صندوق مكعّب
-  inv: `<path d="M24 4l18 9v22L24 44 6 35V13z" fill="${G}"/><path d="M24 24v20L6 35V13z" fill="${P}"/><path d="M24 24L6 13l18-9 18 9z" fill="${LG}"/><path d="M15 8.5l18 9v6" fill="none" stroke="${C}" stroke-width="3" stroke-linejoin="round"/>`,
+  inv: `<path d="M24 4l18 9v22L24 44 6 35V13z" fill="${G}"/><path d="M24 24v20L6 35V13z" fill="${P}"/><path d="M24 24L6 13l18-9 18 9z" fill="${LG}"/><path d="M15 8.5l18 9v6" fill="none" stroke="${T}" stroke-width="3" stroke-linejoin="round"/>`,
   // مستودع الفرع: مبنى مستودع
-  whbranch: `<path d="M4 20L24 8l20 12v22H4z" fill="${P}"/><path d="M4 20L24 8l20 12-3 2-17-10L7 22z" fill="${N}"/><rect x="12" y="26" width="24" height="16" fill="${LT}"/><rect x="15" y="30" width="8" height="6" rx="1" fill="${G}"/><rect x="25" y="30" width="8" height="6" rx="1" fill="${G}"/><rect x="20" y="36" width="8" height="6" rx="1" fill="${C}"/>`,
+  whbranch: `<path d="M4 20L24 8l20 12v22H4z" fill="${P}"/><path d="M4 20L24 8l20 12-3 2-17-10L7 22z" fill="${N}"/><rect x="12" y="26" width="24" height="16" fill="${LT}"/><rect x="15" y="30" width="8" height="6" rx="1" fill="${G}"/><rect x="25" y="30" width="8" height="6" rx="1" fill="${G}"/><rect x="20" y="36" width="8" height="6" rx="1" fill="${T}"/>`,
   // الموارد البشرية: بطاقة موظف
   people: `<rect x="6" y="9" width="36" height="32" rx="5" fill="${N}"/><rect x="19" y="5" width="10" height="8" rx="2.5" fill="${G}"/><circle cx="18" cy="23" r="5.5" fill="${G}"/><path d="M9.5 36a8.5 7 0 0 1 17 0z" fill="${LG}"/><rect x="29" y="19" width="9" height="3.4" rx="1.7" fill="${T}"/><rect x="29" y="25.5" width="7" height="3.4" rx="1.7" fill="${LT}"/>`,
   // جهات الاتصال: شخصان
@@ -49,7 +50,7 @@ export const UI3_ICONS = Object.freeze({
   // تقييم العملاء: رمز QR بنجمة
   qrfb: `<rect x="5" y="5" width="15" height="15" rx="3" fill="${N}"/><rect x="9.5" y="9.5" width="6" height="6" rx="1" fill="${LT}"/><rect x="28" y="5" width="15" height="15" rx="3" fill="${N}"/><rect x="32.5" y="9.5" width="6" height="6" rx="1" fill="${LT}"/><rect x="5" y="28" width="15" height="15" rx="3" fill="${N}"/><rect x="9.5" y="32.5" width="6" height="6" rx="1" fill="${LT}"/><path d="M35 25l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="${G}"/>`,
   // التسويق: مكبّر صوت
-  mkt: `<path d="M8 19h8l18-10v30L16 29H8z" fill="${C}"/><rect x="5" y="18" width="11" height="12" rx="2.5" fill="${N}"/><path d="M15 30l3 10h6l-3-10z" fill="${N}"/><path d="M39 17a8 8 0 0 1 0 14" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round"/>`,
+  mkt: `<path d="M8 19h8l18-10v30L16 29H8z" fill="${G}"/><rect x="5" y="18" width="11" height="12" rx="2.5" fill="${N}"/><path d="M15 30l3 10h6l-3-10z" fill="${N}"/><path d="M39 17a8 8 0 0 1 0 14" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round"/>`,
   // الخزينة: خزنة
   treasury: `<rect x="5" y="7" width="38" height="32" rx="4" fill="${N}"/><rect x="10" y="12" width="28" height="22" rx="2.5" fill="${P}"/><circle cx="24" cy="23" r="7" fill="${G}"/><circle cx="24" cy="23" r="2.6" fill="${N}"/><rect x="9" y="39" width="6" height="4" rx="1" fill="${N}"/><rect x="33" y="39" width="6" height="4" rx="1" fill="${N}"/>`,
   // المنشآت: مبنيان
@@ -61,5 +62,8 @@ export const ui3Icon = (id) => UI3_ICONS[id] || UI3_ICONS[{ hrops: 'people', hrp
 const camel = (k) => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 export function ui3Nodes(id) {
   const g = ui3Icon(id); if (!g) return null;
-  return [...g.matchAll(/<(path|rect|circle|ellipse)\s([^>]*?)\/>/g)].map(m => [m[1], Object.fromEntries([...m[2].matchAll(/([a-z-]+)="([^"]*)"/g)].map(x => [camel(x[1]), x[2]]))]);
+  return [...g.matchAll(/<(path|rect|circle|ellipse)\s([^>]*?)\/>/g)].map(m => { const a = Object.fromEntries([...m[2].matchAll(/([a-z-]+)="([^"]*)"/g)].map(x => [camel(x[1]), x[2]]));
+    // v56.229 (المالك: «تحريك الأيقونات»): الخطوط المرسومة (صح، أسهم، عقارب) تُعاد كتابتها عند المرور — طول موحّد 1
+    if (m[1] === 'path' && a.stroke && a.fill === 'none') a.pathLength = '1';
+    return [m[1], a]; });
 }

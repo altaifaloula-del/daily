@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { cloud, KEYS } from '../../storage';
 import { Target, Users, Grid3x3 as Layers, ShieldCheck, Settings, Download, Users as UserCheck, RefreshCw as GitMerge } from 'lucide-react';
+import { Top3Tabs, ui3On } from '../../App.jsx';   // v56.229
 import { Field, Kpi, Modal, money, makeXlsx, today, nowISO, uid, normPhone, loyPost, ROLES,
   mktCfg, mktCanApprove, MKT_SEGS, MKT_SEG_ORDER, crmBuild, crmSegment, crmDupes, mktKpis, mktCanContact,
   loyX, loyTier, loyPeriodicTx, mktProfiles, rewardCoupon, cpnKey, posR2, CAMP_ST, campNextNo, campStatusOf, campStats, buildAccounting, recCfgOf, recStats, dtLocal, brReport, printScreen, AI_GROWTH_PRESETS, growthDigest, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, commsCfgOf, commsRender, smsParts, commsTplErr, loyAudit, LOY_AUDIT_WHY,
@@ -16,6 +17,7 @@ import { posDiscOf } from '../../App.jsx';   // v56.56 خصومات الجزء �
 import { AppSettingsButton } from '../../App.jsx';   // v56.74 إعدادات التطبيق (معطّل افتراضيًا)
 import { apsOn } from '../../settings-registry.js';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { bdayConsentOn, BDAY_CONSENT_LBL } from '../../att-geo-consent.js';   // v56.230 تاريخ الميلاد بموافقة العميل
 
 const CH = { all: 'كل القنوات', whatsapp: 'واتساب', sms: 'رسائل SMS', email: 'البريد', app: 'إشعارات التطبيق' };
 const anDay = (iso, k) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + k); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -43,7 +45,8 @@ export function MktGrowth({ org, ops, me, myBranches, commit, commitOrg, say, se
   return (
     <div className="grid" style={{ gap: 12 }} data-mkt>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} role="tablist" aria-label="أقسام التسويق">
-        {V.map(([k, ar, I]) => <button key={k} role="tab" aria-selected={view === k} className={'btn sm' + (view === k ? ' pri' : ' gh')} data-mktv={k} onClick={() => setView(k)}><I size={14} />{ar}</button>)}
+        <Top3Tabs cur={view} onPick={setView} items={V.map(([k, ar]) => ({ id: k, ar }))} />   {/* v56.229: في مُتوازن الأقسام في الشريط العلوي */}
+        {!ui3On() && V.map(([k, ar, I]) => <button key={k} role="tab" aria-selected={view === k} className={'btn sm' + (view === k ? ' pri' : ' gh')} data-mktv={k} onClick={() => setView(k)}><I size={14} />{ar}</button>)}
         {apsOn(org) && <span style={{ marginInlineStart: 'auto' }}><AppSettingsButton appId="mkt" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} openView={setView} /></span>}
       </div>
       {!loy && <div className="empty">جارٍ تحميل دفتر الولاء…</div>}
@@ -130,12 +133,13 @@ function Crm({ list, brName, onOpen }) {
 
 function Profile({ c, org, ops, loy, setLoy, canApp, brName, me, commit, commitOrg, say, bTag, onClose }) {
   const [f, setF] = useState({ status: 'in', ch: 'all', src: 'نقطة البيع', note: '' });
-  const P0 = c ? (mktProfiles(ops)[c.phone] || {}) : {}; const [pf, setPf] = useState({ bday: P0.bday || '', email: P0.email || '' }); const [rw, setRw] = useState('');
+  const P0 = c ? (mktProfiles(ops)[c.phone] || {}) : {}; const [pf, setPf] = useState({ bday: P0.bday || '', email: P0.email || '', bdc: P0.bdayConsent === true }); const [rw, setRw] = useState('');
   if (!c) return null;
   const X = loyX(org); const T = loyTier(org, loy, c.phone, today());
   const saveProf = async () => { const b = String(pf.bday || '').trim(); if (b && !/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(b)) return say('عيد الميلاد بصيغة شهر-يوم مثل 04-21', 'no');
     const e = String(pf.email || '').trim(); if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return say('بريد غير صحيح', 'no');
-    const ok = await commit(d => ({ ...d, mktProfiles: [...(d.mktProfiles || []), { id: uid('mp'), ...bTag(c), phone: c.phone, bday: b, email: e, by: me.name, at: nowISO() }] }), { actionType: 'update', targetType: 'customer', targetId: c.phone, need: 'edit', title: 'حدّث بيانات عميل', details: c.phone });
+    const bdc = bdayConsentOn(org); if (bdc && b && !pf.bdc) return say('أشّر موافقة العميل على حفظ تاريخ ميلاده، أو اترك الحقل فارغًا', 'no');   // v56.230
+    const ok = await commit(d => ({ ...d, mktProfiles: [...(d.mktProfiles || []), { id: uid('mp'), ...bTag(c), phone: c.phone, bday: b, email: e, ...(bdc ? { bdayConsent: !!(b && pf.bdc), ...(b && pf.bdc ? { bdayConsentAt: nowISO() } : {}) } : {}), by: me.name, at: nowISO() }] }), { actionType: 'update', targetType: 'customer', targetId: c.phone, need: 'edit', title: 'حدّث بيانات عميل', details: c.phone });
     if (ok) say('حُفظت بيانات العميل ✓'); };
   const redeem = async () => { const R0 = (X.rewards || []).find(r => r.id === rw); if (!R0) return say('اختر جائزة', 'no'); if (!canApp) return say('إصدار الجوائز لمن له صلاحية الاعتماد', 'no');
     if (c.pts < R0.pts) return say('الرصيد ' + c.pts + ' أقل من ' + R0.pts, 'no');
@@ -170,6 +174,7 @@ function Profile({ c, org, ops, loy, setLoy, canApp, brName, me, commit, commitO
           <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <Field label="عيد الميلاد (شهر-يوم)"><input className="inp n" style={{ width: 110 }} aria-label="عيد الميلاد" placeholder="04-21" value={pf.bday} onChange={e => setPf(x => ({ ...x, bday: e.target.value }))} /></Field>
             <Field label="البريد"><input className="inp" aria-label="بريد العميل" value={pf.email} onChange={e => setPf(x => ({ ...x, email: e.target.value }))} /></Field>
+            {bdayConsentOn(org) && <label className="row" data-bday-consent style={{ gap: 6, fontSize: 12.5, cursor: 'pointer', minHeight: 44, flexBasis: '100%' }}><input type="checkbox" aria-label={BDAY_CONSENT_LBL} checked={!!pf.bdc} onChange={e => setPf(x => ({ ...x, bdc: e.target.checked }))} />{BDAY_CONSENT_LBL}</label>}
             <button className="btn sm" data-prof-save onClick={saveProf}>حفظ</button></div></div>
         <div className="card"><div className="card-t">استبدال جائزة</div>
           {(X.rewards || []).length ? <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>

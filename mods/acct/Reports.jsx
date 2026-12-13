@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { FileBarChart, FileText, ChevronDown, Printer, Download, CircleDollarSign, Receipt, TrendingUp, Landmark } from 'lucide-react';
 import { ResponsiveContainer, LineChart, CartesianGrid, XAxis, YAxis, Tooltip, Line } from 'recharts';
+import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { A4_CSS, FinancialReports, Kpi, MZ_LOGO_HTML, arDT, arDate, chartTone, countedClosing, exportExcel, isoD, money, openDocWin, short, sum, today, mrOn, mrBranchPL, buildAccounting } from '../../App.jsx';   // v56.199 (MR-03)
 import { csvCell } from '../../App.jsx';   // v56.94 (إصلاح أمني): خلية CSV موحّدة (تحييد الصيغ + اقتباس)
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
@@ -134,7 +135,7 @@ export function Reports({ org, ops, me, myBranches, scoped, say, theme }) {
         <div className="abar-id"><span className="abar-ic"><FileBarChart size={17} /></span>التقارير المالية<small>تقرير الفروع · التصدير · قائمة الدخل</small></div>
         <div className="abar-sp" />
         <div className="abar-dd">
-          <button className="btn sm" onClick={() => setRepOpen(o => !o)}><FileBarChart size={14} />التقارير<ChevronDown size={13} /></button>
+          <button className="btn sm" onClick={() => setRepOpen(o => !o)}><FileBarChart size={14} />{ui3On() ? 'طباعة وتصدير' : 'التقارير'}<ChevronDown size={13} /></button>
           {repOpen && (<>
             <div className="abar-back" onClick={() => setRepOpen(false)} />
             <div className="abar-menu">
