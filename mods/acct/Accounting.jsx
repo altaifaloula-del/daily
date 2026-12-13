@@ -543,6 +543,10 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   ].filter(Boolean);
   const vatFormRows = () => {
     const F = vatX.F, Z = { a: 0, adj: 0, v: 0 };
+    // v56.238 (قرار المالك — الفئات أولًا في الشاشتين): فواتير الموردين بفئات السطر — الصفري للبند 10 والمعفى للبند 11 وخارج النطاق مستبعد
+    const VC = { z: 0, e: 0, n: 0 }; fsEntries.forEach(e => { const c = e.reg && e.reg.cats; if (!c) return; VC.n++; VC.z = r2x(VC.z + ((c.Z || {}).net || 0)); VC.e = r2x(VC.e + ((c.E || {}).net || 0)); });
+    const vc10 = (b) => VC.n ? { n: '10', t: 'المشتريات الخاضعة للنسبة الصفرية', a: r2x((b || 0) + VC.z), adj: 0, v: 0 } : null;
+    const vc11 = (b) => VC.n ? { n: '11', t: 'المشتريات المعفاة', a: r2x((b || 0) + VC.e), adj: 0, v: 0 } : null;
     return [
       ...(TPC ? (() => { const sTag = r2x(TPC.B[3] + TPC.B[4] + TPC.B[5] + TPC.outS), pTag = r2x(TPC.B[10] + TPC.B[11] + TPC.outP);   // v56.152 (TX-04/05)
         return [{ n: '1', t: 'المبيعات الخاضعة للنسبة الأساسية', a: r2x(F.s - sTag), adj: F.sAdj, v: r2x(F.sV + F.sVAdj) },
@@ -552,8 +556,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           { n: '7', t: 'المشتريات الخاضعة للنسبة الأساسية', a: r2x(F.p - pTag - TPI.net), adj: F.pAdj, v: r2x(F.pV + F.pVAdj - TPI.vat) },
           { n: '8', t: 'الاستيرادات الخاضعة للضريبة المدفوعة في الجمارك', a: TPI.net, adj: 0, v: TPI.vat },
           F.rc || F.rcV ? { n: '9', t: 'الاستيرادات الخاضعة لآلية الاحتساب العكسي', a: F.rc, adj: 0, v: F.rcV } : { n: '9', t: 'الاستيرادات الخاضعة لآلية الاحتساب العكسي', ...Z, na: 1 },
-          { n: '10', t: 'المشتريات الخاضعة للنسبة الصفرية', a: TPC.B[10], adj: 0, v: 0 }, { n: '11', t: 'المشتريات المعفاة', a: TPC.B[11], adj: 0, v: 0 },
-          { n: '12', t: 'إجمالي المشتريات', a: r2x(F.p + F.rc - TPC.outP), adj: F.pAdj, v: r2x(F.pV + F.pVAdj + F.rcIn), tot: 1 }]; })() : [
+          vc10(TPC.B[10]) || { n: '10', t: 'المشتريات الخاضعة للنسبة الصفرية', a: TPC.B[10], adj: 0, v: 0 }, vc11(TPC.B[11]) || { n: '11', t: 'المشتريات المعفاة', a: TPC.B[11], adj: 0, v: 0 },
+          { n: '12', t: 'إجمالي المشتريات', a: r2x(F.p + F.rc - TPC.outP + VC.z + VC.e), adj: F.pAdj, v: r2x(F.pV + F.pVAdj + F.rcIn), tot: 1 }]; })() : [
       { n: '1', t: 'المبيعات الخاضعة للنسبة الأساسية', a: F.s, adj: F.sAdj, v: r2x(F.sV + F.sVAdj) },
       { n: '2', t: 'المبيعات للمواطنين (خدمات صحية وتعليمية خاصة)', ...Z, na: 1 },
       { n: '3', t: 'المبيعات المحلية الخاضعة للنسبة الصفرية', ...Z, na: 1 },
@@ -563,9 +567,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       { n: '7', t: 'المشتريات الخاضعة للنسبة الأساسية', a: F.p, adj: F.pAdj, v: r2x(F.pV + F.pVAdj) },
       { n: '8', t: 'الاستيرادات الخاضعة للضريبة المدفوعة في الجمارك', ...Z, na: 1 },
       F.rc || F.rcV ? { n: '9', t: 'الاستيرادات الخاضعة لآلية الاحتساب العكسي', a: F.rc, adj: 0, v: F.rcV } : { n: '9', t: 'الاستيرادات الخاضعة لآلية الاحتساب العكسي', ...Z, na: 1 },   // v56.51: من قيود الاحتساب العكسي إن وُجدت
-      { n: '10', t: 'المشتريات الخاضعة للنسبة الصفرية', ...Z, na: 1 },
-      { n: '11', t: 'المشتريات المعفاة', ...Z, na: 1 },
-      { n: '12', t: 'إجمالي المشتريات', a: r2x(F.p + F.rc), adj: F.pAdj, v: r2x(F.pV + F.pVAdj + F.rcIn), tot: 1 },   // v56.51: + الاحتساب العكسي القابل للاسترداد (صفر بلا احتساب عكسي)
+      vc10(0) || { n: '10', t: 'المشتريات الخاضعة للنسبة الصفرية', ...Z, na: 1 },
+      vc11(0) || { n: '11', t: 'المشتريات المعفاة', ...Z, na: 1 },
+      { n: '12', t: 'إجمالي المشتريات', a: r2x(F.p + F.rc + VC.z + VC.e), adj: F.pAdj, v: r2x(F.pV + F.pVAdj + F.rcIn), tot: 1 },   // v56.51: + الاحتساب العكسي القابل للاسترداد (صفر بلا احتساب عكسي)
       ]),
       { n: '13', t: 'إجمالي ضريبة القيمة المضافة المستحقة عن الفترة', v: vatDue, tot: 1, only: 1 },
       VR ? { n: '14', t: 'تصحيحات من الفترات السابقة (بحد ±5,000 ر.س)', v: VR.b14, only: 1 } : { n: '14', t: 'تصحيحات من الفترات السابقة (بحد ±5,000 ر.س)', v: 0, only: 1, na: 1 },

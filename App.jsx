@@ -4023,8 +4023,8 @@ function buildAccounting(org, ops) {
         lines: ti.vat
           ? [...debit, L('1501', ti.vat, 0), ...credPpv, L('2101', 0, i.amount)]
           : [...debit, ...credPpv, L('2101', 0, i.amount)],
-        vat: ti.vat ? { out: 0, inn: ti.vat, netSales: 0, netPurch: ti.net } : null,
-        reg: { ...(i.vatCats && !i.supDebit ? { cats: i.vatCats } : {}), k: 'p', doc: i.supDebit ? 'إشعار مدين من المورد' : 'فاتورة مورد', party: i.supplierName || '', pvat: ((org.suppliers || []).find(x => x.id === i.supplierId) || {}).vatNo || '', supplierId: i.supplierId || '', no: i.invoiceNo || '', pm: 'deferred', net: ti.net, vat: ti.vat, gross: i.amount, ...(i.rcm ? { rc: true } : {}) }   // v56.51: فاتورة احتساب عكسي — تُستبعد من بند 10–11 (تظهر في بند 9)
+        vat: ti.vat ? { out: 0, inn: ti.vat, netSales: 0, netPurch: i.vatCats ? i.vatCats.S.net : ti.net } : null,   // v56.238: بالفئات صافي البند 7 هو الخاضع فقط
+        reg: { ...(i.vatCats ? { cats: i.vatCats } : {}), k: 'p', doc: i.supDebit ? 'إشعار مدين من المورد' : 'فاتورة مورد', party: i.supplierName || '', pvat: ((org.suppliers || []).find(x => x.id === i.supplierId) || {}).vatNo || '', supplierId: i.supplierId || '', no: i.invoiceNo || '', pm: 'deferred', net: ti.net, vat: ti.vat, gross: i.amount, ...(i.rcm ? { rc: true } : {}) }   // v56.51: فاتورة احتساب عكسي — تُستبعد من بند 10–11 (تظهر في بند 9)
       });
       // v56.51 (1) الاحتساب العكسي المثبّت على الفاتورة — قيد منفصل بتاريخها وبلا أثر نقدي (الفاتورة بلا الحقل كما هي)
       const rk = i.rcm ? rcmLines(i.rcm, c => !!accIx[c]) : null;
@@ -4044,8 +4044,8 @@ function buildAccounting(org, ops) {
         id: 'inv:' + i.id, date: d, branchId: i.branchId, ...(i.projectId ? { projectId: i.projectId } : {}), ...(i.deptId ? { deptId: i.deptId } : {}), title: (i.debitNote ? 'إشعار مدين للمورد' + (i.disc ? ' (خصم مكتسب)' : '') + ' — ' : i.creditNote ? 'مرتجع مشتريات — إشعار دائن ' : 'إشعار دائن من مورد — ') + (i.supplierName || 'مورد'),
         src: 'فاتورة مورد', ref: i.invoiceNo || i.id, ...(i.jeNo ? { fix: i.jeNo } : {}),
         lines: [L('2101', a, 0), ...(stockCr > 0 ? [L(whAccOf(i.whId), 0, stockCr)] : []), ...(restCr > 0.004 ? [L(exC, 0, restCr)] : []), ...(v ? [L('1501', 0, v)] : [])],
-        vat: v ? { out: 0, inn: -v, netSales: 0, netPurch: -n } : null,
-        reg: { k: 'p', doc: i.debitNote ? 'إشعار مدين للمورد' : 'إشعار دائن من مورد', party: i.supplierName || '', pvat: ((org.suppliers || []).find(x => x.id === i.supplierId) || {}).vatNo || '', supplierId: i.supplierId || '', no: i.invoiceNo || '', pm: 'deferred', net: -n, vat: -v, gross: -a, ...(i.appliesTo && (ops.invoices || []).some(x => x && x.id === i.appliesTo && x.rcm) ? { rc: true } : {}) }   // v56.51: إشعار على فاتورة احتساب عكسي — في بند 9 لا 10–11
+        vat: v ? { out: 0, inn: -v, netSales: 0, netPurch: i.vatCats ? i.vatCats.S.net : -n } : null,   // v56.238: إشعار بفئة
+        reg: { ...(i.vatCats ? { cats: i.vatCats } : {}), k: 'p', doc: i.debitNote ? 'إشعار مدين للمورد' : 'إشعار دائن من مورد', party: i.supplierName || '', pvat: ((org.suppliers || []).find(x => x.id === i.supplierId) || {}).vatNo || '', supplierId: i.supplierId || '', no: i.invoiceNo || '', pm: 'deferred', net: -n, vat: -v, gross: -a, ...(i.appliesTo && (ops.invoices || []).some(x => x && x.id === i.appliesTo && x.rcm) ? { rc: true } : {}) }   // v56.51: إشعار على فاتورة احتساب عكسي — في بند 9 لا 10–11
       });
       // v56.51 (مراجعة المجلس 4): إشعار على فاتورة احتساب عكسي (appliesTo) يعكس قيده بنسبة الإشعار إلى الفاتورة — الإشعار على فاتورة بلا الحقل كما هو
       const ro = i.appliesTo ? (ops.invoices || []).find(x => x && x.id === i.appliesTo && x.rcm && (Number(x.amount) || 0) > 0) : null;
@@ -5412,10 +5412,11 @@ const vlCode = (c) => (c === 'Z' || c === 'E' || c === 'O') ? c : 'S';
 function vlCalc(lines, rate, printed) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const cats = { S: { net: 0, vat: 0 }, Z: { net: 0 }, E: { net: 0 }, O: { net: 0 } };
+  const miss = (lines || []).some(l => l && l.vc === '' && Math.abs(Number(l.net) || 0) > 0.004);   // قرار المالك بعد المراجعة: بند قديم غير خاضع بلا فئة يُلزم المحاسب بالاختيار
   (lines || []).forEach(l => { const c = vlCode(l && l.vc); cats[c].net = r2(cats[c].net + (Number(l && l.net) || 0)); });
   cats.S.vat = r2(cats.S.net * (Number(rate) || 0));
-  const calc = cats.S.vat; let adj = 0, err = '';
-  if (printed !== '' && printed != null && isFinite(Number(printed))) {
+  const calc = cats.S.vat; let adj = 0, err = miss ? 'اختر فئة الضريبة لكل بند غير خاضع (صفرية أو معفاة أو خارج النطاق)' : '';
+  if (!err && printed !== '' && printed != null && isFinite(Number(printed))) {
     const p = r2(printed); adj = r2(p - calc);
     if (Math.abs(adj) > VL_MAX_ADJ + 0.0001) err = 'ضريبة فاتورة المورد (' + money(p) + ') تختلف عن المحسوبة (' + money(calc) + ') بأكثر من ريال — راجع فئات البنود أو مبالغها';
     else if (!(cats.S.net > 0) && Math.abs(p) > 0.004) err = 'لا بند خاضعًا في الفاتورة، فلا ضريبة مدخلات';
@@ -5423,7 +5424,23 @@ function vlCalc(lines, rate, printed) {
   if (!err && adj) cats.S.vat = r2(calc + adj);
   return { cats, calc, adj: err ? 0 : adj, vat: err ? calc : cats.S.vat, err };
 }
-export { VL_CATS, VL_MAX_ADJ, vlOn, vlCode, vlCalc };
+/** إشعار على فاتورة مصنّفة (قرار المالك: يختار المحاسب فئة الإشعار) — فئات الإشعار بإشارته (سالبة للدائن) */
+function vlNoteCats(vc, net, vat, sign) { const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100, c = vlCode(vc), sg = sign < 0 ? -1 : 1;
+  const o = { S: { net: 0, vat: 0 }, Z: { net: 0 }, E: { net: 0 }, O: { net: 0 } }; o[c].net = r2(sg * net); if (c === 'S') o.S.vat = r2(sg * vat); return o; }
+/** المتاح لإشعار بفئة: صافي الفئة في الفاتورة ناقص إشعاراتها الدائنة السابقة بالفئة نفسها */
+function vlNoteRoom(inv, notes, vc) { const c = vlCode(vc), base = ((inv && inv.vatCats && inv.vatCats[c]) || {}).net || 0;
+  const used = (notes || []).filter(x => x && x.appliesTo === inv.id && x.creditNote && x.vatCats).reduce((t, x) => t - ((x.vatCats[c] || {}).net || 0), 0);
+  return Math.round((base - used) * 100) / 100; }
+/** خصم تعجيل السداد (شامل الضريبة) على فاتورة مصنّفة — بنسبة إجمالي كل فئة إلى إجمالي الفاتورة (قرار المالك) */
+function vlDiscCats(inv, dsc, ratePct) { const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100, C = inv.vatCats, tot = Number(inv.amount) || 0;
+  if (!C || !(tot > 0) || !(dsc > 0)) return null;
+  const g = { S: (C.S.net || 0) + (C.S.vat || 0), Z: C.Z.net || 0, E: C.E.net || 0, O: C.O.net || 0 };
+  const part = {}; let acc = 0; const keys = ['S', 'Z', 'E', 'O'].filter(k => Math.abs(g[k]) > 0.004);
+  keys.forEach((k, ix) => { part[k] = ix === keys.length - 1 ? r2(dsc - acc) : r2(dsc * g[k] / tot); acc = r2(acc + part[k]); });
+  const sG = part.S || 0, sNet = r2(sG / (1 + (C.S.net > 0 ? (C.S.vat / C.S.net) : (Number(ratePct) || 0) / 100))), sVat = r2(sG - sNet);
+  const cats = { S: { net: -sNet, vat: -sVat }, Z: { net: -(part.Z || 0) }, E: { net: -(part.E || 0) }, O: { net: -(part.O || 0) } };
+  return { cats, vat: sVat, net: r2(dsc - sVat) }; }
+export { VL_CATS, VL_MAX_ADJ, vlOn, vlCode, vlCalc, vlNoteCats, vlNoteRoom, vlDiscCats };
 /* v56.234 (قرار المالك بعد المراجعة): استكمال «المنشئ» لفواتير الموردين القديمة من سجل التدقيق — فصل المهام في السداد (inv.by) لا يعمل بدونه.
    يُطابق إدخال «إنشاء» واحدًا بالمعرّف (targetId) لفاتورة بلا by؛ تعدد الإدخالات أو غياب الاسم ⇒ لا تُستكمل وتُعرض. عرض قبل الحفظ، ولا يمس المبالغ. */
 function invByBackfill(invoices, audit) {
@@ -19570,6 +19587,9 @@ function vatRegister(org, ops, opts = {}) {
   const checks = [];
   const noVatNo = std(purch).filter(r => r.vat > 0 && !String(r.pvat).trim());
   if (noVatNo.length) checks.push({ sev: 'warn', msg: noVatNo.length + ' مشتريات بضريبة مدخلات ' + money(t(noVatNo, r => r.vat)) + ' والمورد بلا رقم ضريبي مسجّل — خصم المدخلات يتطلب فاتورة ضريبية صحيحة باسم المنشأة ورقم المورد الضريبي؛ أكمل بطاقات الموردين', ids: noVatNo.map(r => r.id) });
+  // v56.238 (قرار المالك): بنود صفرية أو معفاة من مورد بلا رقم ضريبي — تُحفظ ويُنبَّه عنها ليراجعها المختص قبل تقديم الإقرار
+  const zeNoVat = purch.filter(r => r.cats && !String(r.pvat).trim() && (Math.abs((r.cats.Z || {}).net || 0) > 0.004 || Math.abs((r.cats.E || {}).net || 0) > 0.004));
+  if (zeNoVat.length) checks.push({ sev: 'warn', msg: zeNoVat.length + ' مستند فيه مشتريات صفرية أو معفاة (' + money(t(zeNoVat, r => ((r.cats.Z || {}).net || 0) + ((r.cats.E || {}).net || 0))) + ') من مورد بلا رقم ضريبي — التوريد الصفري يصدر من مسجّل؛ راجع تصنيفها مع المختص قبل تقديم الإقرار', ids: zeNoVat.map(r => r.id) });
   const b2b = sales.filter(r => r.doc === 'فاتورة ضريبية' && !String(r.pvat).trim());
   if (b2b.length) checks.push({ sev: 'warn', msg: b2b.length + ' فاتورة ضريبية (منشآت) بلا رقم ضريبي للمشتري', ids: b2b.map(r => r.id) });
   const dS = anR(led2301 - sOut - rcOut), dP = anR(led1501 - pIn - rcIn);

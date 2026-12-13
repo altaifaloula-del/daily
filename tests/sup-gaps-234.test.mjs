@@ -34,7 +34,7 @@ test('٢) ربط الواجهة', () => {
     assert.ok(s.includes(k), k);
   assert.ok(!s.includes("ar: 'المخزون' + (w.name ? ' — ' + w.name : '') + ' (للأصناف المخزنية)'"), 'لا خيار مخزون في الإشعار');
   assert.match(s, /const retOpen = \(p2\) => \{ if \(poGrnsNotBilled\(p2\)\.length\)/);
-  assert.match(s, /!svcCt\.has\(String\(a\.code\)\)/); assert.match(s, /حساب رقابة لا يُستعمل في بند فاتورة خدمات/);
+  assert.match(s, /svcCt\.has\(c\)/); assert.match(s, /svcChart\.filter\(a => !svcBan\(a\)\)/);   // v56.237: القائمة الأوسع (svcBan) assert.match(s, /حساب رقابة لا يُستعمل في بند فاتورة خدمات/);
   assert.match(s, /by: \(orig && orig\.by\) \|\| me\.name, byId:/); assert.match(s, /!docId && orig && orig\.docId \? \{ docId: orig\.docId \}/);
   assert.match(s, /const why0 = brRcvWhy\(r, auto\);[^\n]*\n\s+if \(why0\) \{/, 'الحارس لم يعد داخل تعليق');
   // المراجعة الثانية: الحفظ المرفوض داخل الـ mutator لا يُكتب في سجل التدقيق (log.skip)، والأعلام تُصفَّر في كل محاولة

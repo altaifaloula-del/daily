@@ -11,7 +11,7 @@ export const VAT_CATS = Object.freeze({ Z: { ar: 'صفرية محلية', s: '3'
 export function vatCatBoxes(rows, tags) {
   const T = {}; (tags || []).forEach(t => { if (t && t.id && VAT_CATS[t.cat]) T[t.id] = t.cat; });
   const B = { 3: 0, 4: 0, 5: 0, 10: 0, 11: 0 }, un = [], out = []; let bad = 0;
-  (rows || []).filter(r => !(Math.abs(Number(r.vat) || 0) > 0.004) && !r.rc).forEach(r => { const c = T[r.id];
+  (rows || []).filter(r => !(Math.abs(Number(r.vat) || 0) > 0.004) && !r.rc && !r.cats).forEach(r => { const c = T[r.id];   // v56.238: المصنّف بفئات السطر لا يُوسم (الفئات أولًا — قرار المالك)
     if (!c) { un.push(r); return; } if (c === 'O') { out.push(r); return; }
     const box = r.k === 's' ? VAT_CATS[c].s : VAT_CATS[c].p; if (!box) { bad++; un.push({ ...r, why: 'تصنيف لا يناسب ' + (r.k === 's' ? 'المبيعات' : 'المشتريات') }); return; } B[box] = r2(B[box] + (Number(r.net) || 0)); });
   const sum = (k) => r2(out.filter(r => r.k === k).reduce((t, r) => t + (Number(r.net) || 0), 0));

@@ -52,6 +52,7 @@ test('٣) بلا فئات: بنود الإقرار كما كانت', () => {
   const inv = { id: 'i2', kind: 'svc', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'V-2', date: '2026-12-05', amount: 1150, vatAmt: 150, taxable: true, paidAmount: 0, expLines: [{ desc: 'أ', accCode: '5301', net: 1000, vat: 150 }] };
   const R = E.vatRegister(org0(), { invoices: [inv] });
   assert.deepEqual(R.boxes.map(x => x.n), ['1', '3–5', '6', '7', '10–11', '12', '13']);
+  assert.deepEqual(R.boxes.filter(x => ['7', '10–11', '12'].includes(x.n)).map(x => [x.n, x.net, x.vat]), [['7', 1000, 150], ['10–11', 0, 0], ['12', 1000, 150]], 'الأرقام كما كانت');
   // مزيج قديم ومصنّف: القديم بلا ضريبة يبقى في «10–11 غير مصنفة»
   const old0 = { id: 'i3', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'O-1', date: '2026-12-06', amount: 80, vatAmt: 0, paidAmount: 0 };
   const vl = E.vlCalc([{ net: 100, vc: 'Z' }], 0.15, '');
@@ -72,5 +73,45 @@ test('٥) ربط الواجهة', () => {
   assert.equal((s.match(/if \(k\.vl && k\.vl\.err\) return say\(k\.vl\.err, 'no'\);/g) || []).length, 2);
   assert.equal((s.match(/vatCats: k\.vl\.cats/g) || []).length, 2);
   assert.match(s, /\.\.\.\(l\.vc \? \{ vc: l\.vc \} : \{\}\) \}; \}\), \.\.\.\(i\.vatAdj \? \{ vatPrinted: String\(i\.vatAmt\) \} : \{\}\)/, 'التعديل والنسخ يحملان الفئة وضريبة المورد');
+  assert.match(s, /const vcOf = \(l, f, kind\) => \(l && \['S', 'Z', 'E', 'O'\]\.includes\(l\.vc\)\) \? l\.vc : \(\(kind === 'svc' \? \(l && l\.taxable === false\) : \(f && f\.taxable === false\)\) \? '' : 'S'\);/, 'البند القديم غير الخاضع بلا فئة');
+  assert.match(s, /vatCats: vlNoteCats\(vcN, net, vat/); assert.match(s, /const dc = vlDiscCats\(inv, dsc, vRate\(\)\)/);
   const st = fs.readFileSync(new URL('../mods/admin/AppSettings.jsx', import.meta.url), 'utf8'); assert.match(st, /b6\('vatLineV'/);
+});
+
+test('٦) المراجعة الضريبية: الإشعار بفئة، وخصم التعجيل بنسبة الفئات، وخارج النطاق لا ينقص الإجمالي مرتين', () => {
+  const vl = E.vlCalc([{ net: 1000, vc: 'S' }, { net: 200, vc: 'Z' }, { net: 300, vc: 'E' }, { net: 50, vc: 'O' }], 0.15, '');
+  const inv = { id: 'i1', kind: 'svc', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'V-1', date: '2026-12-05', amount: 1700, vatAmt: 150, taxable: true, paidAmount: 0,
+    expLines: [{ desc: 'أ', accCode: '5301', net: 1550, vat: 150 }], vatCats: vl.cats };
+  // إشعار دائن 50 على «خارج النطاق»، و100 على «صفري»
+  const cnO = { id: 'c1', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'PDN-1', date: '2026-12-06', amount: -50, vatAmt: 0, creditNote: true, debitNote: true, appliesTo: 'i1', accCode: '5301', vatCats: E.vlNoteCats('O', 50, 0, -1) };
+  const cnZ = { id: 'c2', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'PDN-2', date: '2026-12-06', amount: -100, vatAmt: 0, creditNote: true, debitNote: true, appliesTo: 'i1', accCode: '5301', vatCats: E.vlNoteCats('Z', 100, 0, -1) };
+  const R = E.vatRegister(org0(), { invoices: [inv, cnO, cnZ] }); const b = Object.fromEntries(R.boxes.map(x => [x.n, x]));
+  assert.equal(b['10'].net, 100); assert.equal(b['11'].net, 300); assert.equal(b['7'].net, 1000); assert.equal(b['12'].net, 1400, '1000 + 100 + 300');
+  assert.equal(b['10–11'], undefined);
+  // المتاح بالفئة
+  assert.equal(E.vlNoteRoom(inv, [cnZ], 'Z'), 100); assert.equal(E.vlNoteRoom(inv, [cnZ], 'S'), 1000);
+  // خصم تعجيل 170 من 1700 (10%): S 115 (منها ضريبة 15)، Z 20، E 30، O 5
+  const dc = E.vlDiscCats(inv, 170, 15);
+  assert.deepEqual(dc.cats, { S: { net: -100, vat: -15 }, Z: { net: -20 }, E: { net: -30 }, O: { net: -5 } }); assert.equal(dc.vat, 15); assert.equal(dc.net, 155);
+});
+
+test('٧) البند القديم غير الخاضع يُلزم بالاختيار، والمورد غير المسجّل بصفري يُنبَّه عنه', () => {
+  assert.match(E.vlCalc([{ net: 100, vc: 'S' }, { net: 50, vc: '' }], 0.15, '').err, /اختر فئة الضريبة/);
+  assert.equal(E.vlCalc([{ net: 100, vc: 'S' }, { net: 0, vc: '' }], 0.15, '').err, '', 'البند الفارغ بلا مبلغ لا يمنع');
+  const vl = E.vlCalc([{ net: 500, vc: 'Z' }], 0.15, '');
+  const inv = { id: 'u1', kind: 'svc', supplierId: 's9', supplierName: 'غير مسجّل', invoiceNo: 'U-1', date: '2026-12-05', amount: 500, vatAmt: 0, paidAmount: 0, expLines: [{ desc: 'ص', accCode: '5301', net: 500, vat: 0, vc: 'Z' }], vatCats: vl.cats };
+  const R = E.vatRegister(org0({ suppliers: [{ id: 's9', name: 'غير مسجّل' }] }), { invoices: [inv] });
+  assert.ok(R.checks.some(c => c.sev === 'warn' && /صفرية أو معفاة/.test(c.msg)));
+});
+
+test('٨) نموذج الإقرار في المحاسبة: البند 7 من الخاضع فقط، والبندان 10 و11 من الفئات، والوسوم لا تمس المصنّف', async () => {
+  const vl = E.vlCalc([{ net: 1000, vc: 'S' }, { net: 200, vc: 'Z' }], 0.15, '');
+  const inv = { id: 'i1', kind: 'svc', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'V-1', date: '2026-12-05', amount: 1350, vatAmt: 150, taxable: true, paidAmount: 0, expLines: [{ desc: 'أ', accCode: '5301', net: 1200, vat: 150 }], vatCats: vl.cats };
+  const A = E.buildAccounting(org0(), { invoices: [inv] }); const e = A.entries.find(x => x.id === 'inv:i1');
+  assert.equal(e.vat.netPurch, 1000, 'صافي البند 7 في نموذج المحاسبة'); assert.deepEqual(e.reg.cats, vl.cats);
+  const tp = await import('../tax-plus.js');
+  const R = E.vatRegister(org0(), { invoices: [inv] }, { A });
+  const cb = tp.vatCatBoxes(R.purch, [{ id: 'inv:i1', cat: 'E' }]); assert.equal(cb.B[11], 0, 'المصنّف لا يُوسم'); assert.equal(cb.un.length, 0);
+  const a = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
+  assert.match(a, /vc10\(TPC\.B\[10\]\)/); assert.match(a, /a: r2x\(F\.p \+ F\.rc \+ VC\.z \+ VC\.e\)/);
 });
