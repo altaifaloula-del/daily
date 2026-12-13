@@ -27,3 +27,28 @@ test('الحضور: مطفأ ⇒ السلوك القديم (يُلتقط الم�
   assert.match(a, /data-attgeo-yes[\s\S]*recordEvent\(a\.emp, a\.via, a\.forced, true\)/); assert.match(a, /data-attgeo-no[\s\S]*recordEvent\(a\.emp, a\.via, a\.forced, false\)/);
   assert.match(rd('mods/admin/AppSettings.jsx'), /<AttGeoSwitch org=\{org\} commitOrg=\{commitOrg\}/);
 });
+
+/* تاريخ ميلاد عميل الولاء بموافقته (org.uiCfg.bdayConsent) */
+import { bdayConsentOn, bdayUsable } from '../att-geo-consent.js';
+import { buildEngine } from './build-engine.mjs';
+test('تاريخ الميلاد: المفتاح مطفأ افتراضيًا، ومطفأ ⇒ كما كان، ومفعّل ⇒ بموافقة صريحة فقط', () => {
+  assert.equal(bdayConsentOn({}), false);
+  assert.equal(bdayUsable({}, { bday: '11-02' }), true, 'مطفأ: أي تاريخ مسجّل كما كان');
+  const on = { uiCfg: { bdayConsent: true } };
+  assert.equal(bdayUsable(on, { bday: '11-02' }), false); assert.equal(bdayUsable(on, { bday: '11-02', bdayConsent: true }), true); assert.equal(bdayUsable(on, { bdayConsent: true }), false);
+});
+test('نقاط الميلاد في المحرك: مفعّل ⇒ لمن وافق فقط', async () => {
+  const E = await buildEngine();
+  const base = { mkt: { loy: { tiers: [{ k: 's', ar: 'فضي', min: 0, mult: 1 }], expireMonths: 0, bdayPts: 50 } } };
+  const ops = { mktProfiles: [{ phone: '7', bday: '11-02', at: '1' }, { phone: '8', bday: '11-09', bdayConsent: true, at: '1' }] };
+  const kinds = (org) => E.loyPeriodicTx(org, ops, { tx: [] }, '2026-11-18').filter(t => t.kind === 'bday').map(t => t.phone).sort();
+  assert.deepEqual(kinds(base), ['7', '8'], 'مطفأ: كما كان');
+  assert.deepEqual(kinds({ ...base, uiCfg: { bdayConsent: true } }), ['8'], 'مفعّل: الموافق فقط');
+});
+test('الواجهة: تأشير الموافقة يظهر مع المفتاح، والحفظ يرفض تاريخًا بلا موافقة، والموافقة تُحفظ بوقتها، والجمهور يستبعد غير الموافق', () => {
+  const m = rd('mods/mkt/MktGrowth.jsx');
+  assert.match(m, /if \(bdc && b && !pf\.bdc\) return say\(/); assert.match(m, /bdayConsent: !!\(b && pf\.bdc\)/); assert.match(m, /\{bdayConsentOn\(org\) && <label className="row" data-bday-consent/);
+  const a = rd('App.jsx');
+  assert.match(a, /if \(F\.bday && \(String\(\(P\[ph\] \|\| \{\}\)\.bday \|\| ''\) !== R\.md \|\| !bdayUsable\(org, P\[ph\]\)\)\) return;/);
+  assert.match(rd('mods/admin/AppSettings.jsx'), /<BdayConsentSwitch org=\{org\} commitOrg=\{commitOrg\}/);
+});

@@ -7,7 +7,7 @@ import { infoTipsOn, infoTipsSet } from '../../infotips.js';
 import { keepTabOn, keepTabSet } from '../../tab-keep.js';   // v56.122
 import { motionOn, motionSet, MOTION_AR, MOTION_HELP } from '../../ui-motion.js';
 import { acctPickOn, acctPickSet, ACCT_PICK_AR, ACCT_PICK_HELP } from '../../acct-pick.js';   // v56.223
-import { attGeoOn, attGeoSet, ATT_GEO_AR, ATT_GEO_HELP } from '../../att-geo-consent.js';   // v56.230   // v56.132
+import { attGeoOn, attGeoSet, ATT_GEO_AR, ATT_GEO_HELP, bdayConsentOn, bdayConsentSet, BDAY_AR, BDAY_HELP } from '../../att-geo-consent.js';   // v56.230   // v56.132
 import { InfoTip } from '../ui/InfoTip.jsx';
 import { brandV2On, uiV3On, UI3_KEY } from '../../brand-v2.js';   // v56.212 + v56.213
 
@@ -162,5 +162,23 @@ export function AttGeoSwitch({ org, commitOrg, say, isAdm, audit }) {
     <div className="aps-tx"><b id="attgeo-t">{ATT_GEO_AR}</b><small>{ATT_GEO_HELP}</small>
       <span className="aps-def">الافتراضي: مُطفأ · مفتاح واحد لكل الفروع</span></div>
     <label className="aps-sw" title={ATT_GEO_AR}><input type="checkbox" role="switch" aria-labelledby="attgeo-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-attgeo-toggle /></label>
+  </div></div>);
+}
+
+/* ——— v56.230: «تاريخ ميلاد عميل الولاء بموافقته» — org.uiCfg.bdayConsent، مطفأ افتراضيًا. مطفأ ⇒ كما كان. */
+export function BdayConsentSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = bdayConsentOn(org); const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    if (!isAdm || busy) return; setBusy(true);
+    try {
+      const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.bdayConsent', title: BDAY_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+      const ok = await commitOrg(o => bdayConsentSet(o, !on), audit ? audit(log) : log);
+      if (ok && say) say(on ? 'أُطفئت موافقة تاريخ الميلاد — كما كان' : 'فُعّلت موافقة العميل على تاريخ الميلاد ✓');
+    } finally { setBusy(false); }
+  };
+  return (<div className="aps-it" data-bdayc-item><div className="aps-row" data-bdayc-row>
+    <div className="aps-tx"><b id="bdayc-t">{BDAY_AR}</b><small>{BDAY_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · مفتاح واحد للولاء والرسائل</span></div>
+    <label className="aps-sw" title={BDAY_AR}><input type="checkbox" role="switch" aria-labelledby="bdayc-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-bdayc-toggle /></label>
   </div></div>);
 }
