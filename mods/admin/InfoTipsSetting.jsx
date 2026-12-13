@@ -10,6 +10,7 @@ import { acctPickOn, acctPickSet, ACCT_PICK_AR, ACCT_PICK_HELP } from '../../acc
 import { attGeoOn, attGeoSet, ATT_GEO_AR, ATT_GEO_HELP, bdayConsentOn, bdayConsentSet, BDAY_AR, BDAY_HELP } from '../../att-geo-consent.js';   // v56.230   // v56.132
 import { InfoTip } from '../ui/InfoTip.jsx';
 import { brandV2On, uiV3On, UI3_KEY } from '../../brand-v2.js';   // v56.212 + v56.213
+import { lmOn, lmState, lmQ } from '../../App.jsx';   // v56.235 حماية جوالات الولاء م2
 
 export const INFOTIPS_AR = 'شرح الأقسام خلف زر «i»';
 export const INFOTIPS_HELP = 'فقرات الشرح الطويلة في كل التطبيقات تُطوى في زر «i» صغير يُظهر الشرح عند الضغط. التحذيرات وأخطاء التحقق والشارات وما يمس المال أو البيانات تبقى ظاهرة دائمًا، والمطبوعات وملفات Excel لا تتغير.';
@@ -200,5 +201,28 @@ export function LoyGuardSwitch({ org, commitOrg, say, isAdm, audit }) {
     <div className="aps-tx"><b id="loyguard-t">{LOY_GUARD_AR}</b><small>{LOY_GUARD_HELP}</small>
       <span className="aps-def">الافتراضي: مُطفأ · لكل أجهزة نقطة البيع</span></div>
     <label className="aps-sw" title={LOY_GUARD_AR}><input type="checkbox" role="switch" aria-labelledby="loyguard-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-loyguard-toggle /></label>
+  </div></div>);
+}
+
+/* ——— v56.235: «حماية جوالات الولاء — كتابة مزدوجة (المرحلة 2)» — org.loyMem.on، مطفأ افتراضيًا. القراءة ما زالت من الدفتر القديم. */
+export const LOY_MEM_AR = 'حماية جوالات الولاء — كتابة مزدوجة (المرحلة 2)';
+export const LOY_MEM_HELP = 'كل حركة نقاط تُكتب أيضًا في مستند العميل المحمي (آخر 4 أرقام فقط، والرصيد لا يتغير إلا مع حركة محمية مطابقة، ولا رصيد سالب)، والجوال الكامل في مستند للمركز وحده. القراءة ما زالت من الدفتر الحالي. يتطلب تشغيل «سجلات فواتير نقطة البيع المحمية» حتى تُقبل نقاط الكسب.';
+export function LoyMemSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = lmOn(org); const [busy, setBusy] = useState(false); const st = lmState(); const pend = lmQ().length;
+  const posRecOff = !(org && org.posRecords && org.posRecords.on);
+  const flip = async () => {
+    if (!isAdm || busy) return; setBusy(true);
+    try {
+      const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'loyMem.on', title: LOY_MEM_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+      const ok = await commitOrg(o => ({ ...(o || {}), loyMem: { ...((o && o.loyMem && typeof o.loyMem === 'object' && !Array.isArray(o.loyMem)) ? o.loyMem : {}), on: !on } }), audit ? audit(log) : log);
+      if (ok && say) say(on ? 'أُطفئت الكتابة المزدوجة — الدفتر الحالي وحده كما كان' : 'فُعّلت الكتابة المزدوجة لمستندات العملاء المحمية ✓');
+    } finally { setBusy(false); }
+  };
+  return (<div className="aps-it" data-loymem-item><div className="aps-row" data-loymem-row>
+    <div className="aps-tx"><b id="loymem-t">{LOY_MEM_AR}</b><small>{LOY_MEM_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · مفتاح واحد للمنشأة</span>
+      {(pend > 0 || st.lastErr) && <span className="aps-def" data-loymem-pend><span>بانتظار الإرسال على هذا الجهاز</span> <b className="num">{pend}</b>{st.lastErr ? <> · <bdi className="num">{st.lastErr}</bdi></> : null}</span>}
+      {on && posRecOff && <span className="aps-def" data-loymem-warn style={{ color: 'var(--amber)' }}>سجلات فواتير نقطة البيع المحمية مطفأة — نقاط الكسب ستبقى في الطابور حتى تُشغَّل</span>}</div>
+    <label className="aps-sw" title={LOY_MEM_AR}><input type="checkbox" role="switch" aria-labelledby="loymem-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-loymem-toggle /></label>
   </div></div>);
 }

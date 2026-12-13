@@ -5586,7 +5586,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.233';
+const APP_VER = 'v56.235';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5772,7 +5772,7 @@ function UpdateGate({ rel }) {
 function PlatformApp() {
   useEffect(() => { const h = setTimeout(prefetchMods, 2500); return () => clearTimeout(h); }, []);   // v38.3 جلب التطبيقات في الخلفية بعد ظهور الواجهة
   const [org, setOrg] = useState(null);
-  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lypSetOn(org); icSetOn(org); pfSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
+  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lmSetOn(org); lypSetOn(org); icSetOn(org); pfSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
   const itipOn = infoTipsOn(org); useLayoutEffect(() => { setInfoTips(itipOn); }, [itipOn]);   // v56.86 شرح الأقسام خلف «i» — مطفأ افتراضيًا
   // v56.54: جهاز موسوم لفتح نقطة البيع دون إنترنت والمفتاح أُطفئ ⇒ يُلغى عامل pos-sw ويُمسح كاشه (متصلًا وبإعدادات منشأة محمّلة فقط)
   const shellOff = posShellOff(org);   // v56.56 (b): غياب posCfg في منشأة محمّلة = مطفأ
@@ -11668,7 +11668,9 @@ async function loyPost(txs) {
     const next = { ...cur, members: { ...(cur.members || {}) }, tx: [...(cur.tx || []), ...add] };
     add0.forEach(t => { const m = next.members[t.phone] || {}; next.members[t.phone] = lyp ? { ...m, since: m.since || t.at, last: t.at } : { ...m, name: t.name || m.name || '', since: m.since || t.at, last: t.at }; });
     const r = await cloud.setIfUnchanged(KEYS.loy, next);
-    if (r === 'ok') { void qids; if (_grrFlag) grrQueue('lyt', add.filter(t => t && t.id && grrPhone(t.phone)));   // v56.17: الحركات الجديدة → loy_tx
+    if (r === 'ok') { void qids;
+      if (_lmFlag) lmQueue(add.map(t => ({ ...t, _nm: (add0.find(x => x.id === t.id) || {}).name || '' })));   // v56.235 (م2): loy_tx + loy_mem + loy_pii في معاملة (بدل النسخ الموازي)
+      else if (_grrFlag) grrQueue('lyt', add.filter(t => t && t.id && grrPhone(t.phone)));   // v56.17: الحركات الجديدة → loy_tx
       if (lyp) { await lynFlush().catch(() => false); return loyWithNames(next, lynNames(_lynScope)); }   // ما لم يُحفظ يبقى في الطابور ويُعاد لاحقًا
       return next; } if (r === 'fail') return null;
   }
@@ -20256,6 +20258,51 @@ async function grrSeed(kind, items, onProgress) {
   return { ok, fail, lastErr, total: (items || []).length };
 }
 export { grrOn, grrSetOn, mkcRecord, lytRecord, lytDocId, mkcDiff, mkcCompare, lytCompare, grrState, grrLoad, grrSeed };   // v56.17 سجلات النمو المحمية
+/* ===== v56.235 — حماية جوالات الولاء، المرحلة م2: كتابة مزدوجة (قرار المالك 2026-12-13؛ تصميم «ج») =====
+   مفتاح org.loyMem.on === true، مطفأ افتراضيًا. مفعّل: كل حركة نقاط تُرحَّل إلى rms8_loy كما هي، وتُكتب أيضًا في معاملة واحدة:
+   loy_tx/{id} (بالبصمة k) + loy_mem/{k} (الرصيد وآخر 4 أرقام و rev) + loy_pii/{k} عند أول ظهور للعميل (الجوال الكامل والاسم للمركز).
+   القراءة ما زالت من rms8_loy. ما يُرفض (مثل كسب لم يصل سجل فاتورته المحمي بعد) يبقى في طابور على الجهاز ويُعاد. لا رصيد سالب (قرار المالك). */
+const lmOn = (org) => !!(org && org.loyMem && typeof org.loyMem === 'object' && org.loyMem.on === true);
+let _lmFlag = false, _lmKick = false; const lmSetOn = (org) => { _lmFlag = lmOn(org); if (_lmFlag && !_lmKick) { _lmKick = true; setTimeout(() => { if (lmQ().length) lmQueue([]); }, 5000); } };   // إعادة ما بقي في الطابور مرة عند فتح التطبيق
+const lmKeyOf = (phone) => 'm_' + sha256Hex(grrPhone(phone)).slice(0, 40);
+let _lmState = { at: 0, ok: 0, fail: 0, pend: 0, lastErr: '' }; const lmState = () => _lmState;
+const LMQ_KEY = 'rms8:lmq';
+const lmQ = () => { try { const a = JSON.parse(localStorage.getItem(LMQ_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+const lmQSet = (a) => { try { localStorage.setItem(LMQ_KEY, JSON.stringify(a.slice(-2000))); } catch { } };
+/** حركة واحدة في معاملة: لا قراءة لـ loy_tx (القاعدة تمنع قراءة غير الموجود للفرع)؛ التكرار يُعرف من آخر حركة على مستند العميل */
+async function lmPutOne(c, t) {
+  const ph = grrPhone(t.phone); if (!ph) return 'skip';
+  const f = c.f, k = lmKeyOf(ph), txId = lytDocId(t.id), rec = lytRecord(t);
+  const memRef = f.doc(f.db, 'loy_mem', k), txRef = f.doc(f.db, 'loy_tx', txId), piiRef = f.doc(f.db, 'loy_pii', k);
+  return f.runTransaction(f.db, async (T) => {
+    const ms = await T.get(memRef); const old = ms.exists() ? (ms.data() || {}) : null;
+    if (old && old.tx === txId) return 'dup';
+    const bal = Math.round(((old ? Number(old.bal) || 0 : 0) + rec.pts) * 100) / 100;
+    if (bal < -0.004) { const e = new Error('negative'); e.code = 'negative'; throw e; }
+    const when = String(t.at || nowISO()).slice(0, 40), stamp = { by: c.email, at: f.serverTimestamp(), cv: APP_CV };
+    T.set(txRef, { ...rec, k, ...stamp });
+    T.set(memRef, { l4: ph.slice(-4), bal: Math.max(0, bal), since: old ? old.since : when, last: when, rev: (old ? Number(old.rev) || 0 : 0) + 1, tx: txId, ...stamp });
+    if (!old) T.set(piiRef, { phone: ph, ...(t._nm ? { name: String(t._nm).slice(0, 120) } : {}), ...stamp });
+    return 'ok';
+  });
+}
+async function lmFlush() {
+  const Q = lmQ(); if (!Q.length) return { ok: 0, fail: 0 };
+  const c = await ctlIdentity(); if (!c) { _lmState = { ..._lmState, at: Date.now(), pend: Q.length, lastErr: 'no-identity' }; return { ok: 0, fail: Q.length }; }
+  const keep = []; let ok = 0, fail = 0, lastErr = '';
+  for (const x of Q) {   // بالترتيب: حركات العميل الواحد تتسلسل
+    try { await ctlTimeout(lmPutOne(c, x)); ok++; }
+    catch (e) { fail++; lastErr = (e && e.code) || 'error'; const n = (Number(x._n) || 0) + 1; if (n < 50) keep.push({ ...x, _n: n }); }
+  }
+  const after = lmQ().filter(x => !Q.some(q => q.id === x.id));   // ما أُضيف أثناء الإرسال
+  lmQSet([...keep, ...after]);
+  _lmState = { at: Date.now(), ok: _lmState.ok + ok, fail: _lmState.fail + fail, pend: keep.length + after.length, lastErr: lastErr || _lmState.lastErr };
+  return { ok, fail, lastErr };
+}
+let _lmChain = Promise.resolve();
+const lmQueue = (items) => { const add = (items || []).filter(t => t && t.id && grrPhone(t.phone)); if (add.length) { const have = new Set(lmQ().map(x => x.id)); lmQSet([...lmQ(), ...add.filter(t => !have.has(t.id))]); }
+  _lmChain = _lmChain.then(() => lmFlush()).catch(() => null); return _lmChain; };
+export { lmOn, lmSetOn, lmKeyOf, lmState, lmQ, lmQueue, lmPutOne };
 /* ===== v56.36 — الحماية على الخادم لسجلات دمج العملاء mkt_merges/{id} (تكميل ضابط M4) =====
    نسخ موازٍ لـ mktMerges بالخلفية بعد نجاح الحفظ، حين يكون نسخ السجلات المحمية وضوابط التسويق مفعّلين معًا. القواعد تمنع التعديل والحذف،
    وتمنع صاحب طلب التراجع من اعتماده أو رفضه بحسابه، وتمنع التراجع بلا طلب عن دمج نقل نقاطًا. المصدر يبقى كما هو. */
