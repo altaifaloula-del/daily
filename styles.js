@@ -2476,22 +2476,23 @@ html[data-ui="v3"] .rms .top .top3-nav .ob::-webkit-scrollbar{display:none}
 html[data-ui="v3"] .rms .top .top3-nav .ob-sub{display:none}
 html[data-ui="v3"] .rms .top .top3-nav .ob-it{border-radius:10px;padding:7px 11px;font-weight:600;white-space:nowrap}
 html[data-ui="v3"] .rms .top .top3-nav .ob-it.on{background:color-mix(in srgb,var(--ui3-teal) 12%,transparent);color:var(--txt);box-shadow:none}
-html[data-ui="v3"] .rms .top .toptitle{white-space:nowrap}
 @media(min-width:901px){
   html[data-ui="v3"] .rms .shell>.side,html[data-ui="v3"] .rms[class] .shell>.side{display:none !important}
   html[data-ui="v3"] .rms[class] .top .rp-col{display:none !important}
   html[data-ui="v3"] .rms[class] .top .homebtn2{display:inline-grid !important;width:38px;height:38px;border-radius:11px}
   html[data-ui="v3"] .rms[class] .top .homebtn2:not(.backbtn){background:var(--ui3-navy);color:#fff;border:0}
 }
-html[data-ui="v3"] .rms .top{flex-wrap:nowrap;gap:8px}
-html[data-ui="v3"] .rms .top .topstatus{flex-wrap:nowrap;flex-shrink:0;gap:6px}
-html[data-ui="v3"] .rms .top :is(.verbadge,.avrow,.livebadge,.synctime,.themebtn){display:none}
+@media(min-width:901px){   /* v56.229 (مراجعة ع2): محصورة في الشاشات العريضة — كانت تلغي ترتيب رأس الجوال فتخرج أزراره من الشاشة */
+  html[data-ui="v3"] .rms .top{flex-wrap:nowrap;gap:8px}
+  html[data-ui="v3"] .rms .top .topstatus{flex-wrap:nowrap;flex-shrink:0;gap:6px}
+  html[data-ui="v3"] .rms .top :is(.verbadge,.avrow,.livebadge,.themebtn){display:none}
+}
 html[data-ui="v3"] .rms .top .gs-btn .gs-hint,html[data-ui="v3"] .rms .top .gs-btn kbd{display:none}
 html[data-ui="v3"] .rms .top .top3-nav>div{display:flex;align-items:center;min-width:0}
 html[data-ui="v3"] .rms .top .top3-appbar{flex:1 1 auto;overflow:hidden}
 html[data-ui="v3"] .rms .top .top3-hub:not(:empty)+.top3-appbar:not(:empty){border-inline-start:1px solid var(--line);margin-inline-start:6px;padding-inline-start:6px}
 @media(min-width:901px){html[data-ui="v3"] .rms .top:has(.top3-app) .tn-chip{display:none}}
-html[data-ui="v3"] .rms .top .toptitle{flex-shrink:0;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:901px){html[data-ui="v3"] .rms .top .toptitle{flex-shrink:0;max-width:260px;overflow:hidden;text-overflow:ellipsis}}   /* v56.229: كان يمنع انكماش العنوان على الجوال فيدفع الأزرار خارج الشاشة */
 html[data-ui="v3"] .rms .lh-top{background:transparent;border:0;box-shadow:none;color:var(--txt);padding:6px 0 4px}
 html[data-ui="v3"] .rms .lh-top::before,html[data-ui="v3"] .rms .lh-top::after{content:none}
 html[data-ui="v3"] .rms .lh-top .lh-hi{color:var(--dim)}
@@ -2501,12 +2502,70 @@ html[data-ui="v3"] .rms .lh>.lh-kpis{order:1}
 html[data-ui="v3"] .rms .lh>[data-hometoday]{order:3}
 html[data-ui="v3"] .rms .lh-grid .lh-box .ag3{width:58px;height:58px}
 html[data-ui="v3"] .rms .lh-top .lh-hi span{color:var(--dim)}
-@media(max-width:1380px){html[data-ui="v3"] .rms .top .top3-nav .ob-it{padding:7px 8px;font-size:13.5px}html[data-ui="v3"] .rms .top .toptitle{font-size:19px;max-width:200px}}
+@media(max-width:1380px){html[data-ui="v3"] .rms .top .top3-nav .ob-it{padding:7px 8px;font-size:13.5px}}
 /* طلب المالك 2026-12-13 «ألغِ أي تكرار للقوائم»: حين تكون قوائم التطبيق في الشريط العلوي يُخفى ما يكررها في الصفحة —
    صف أقسام المجموعة تحت الشريط، وشريط «التقارير/إعدادات» في رأس التطبيق (الطباعة باقية في كل قسم بزرها) */
-@media(min-width:901px){
-  html[data-ui="v3"] .rms .ob-ctlwrap.ob-top3 .ob-sub{display:none}
-  html[data-ui="v3"] .rms:has(#top3-app:not(:empty)) .page-inner .abar{display:none}
+html[data-ui="v3"] .rms .ob-ctlwrap.ob-top3 .ob-sub{display:none}
+html[data-ui="v3"] .rms:has(.top3-appbar:not(:empty)) .page-inner .abar{display:none}
+/* ═ v56.229 — إصلاحات مراجعة التصميم المستقلة ═ */
+html[data-ui="v3"] .rms .top3-mrow{display:none}
+@media(max-width:900px){
+  html[data-ui="v3"] .rms .top .top3-nav{display:none}
+  html[data-ui="v3"] .rms .top :is(.verbadge,.tn-chip,.top3-app,.toplogo-mark){display:none}
+  html[data-ui="v3"] .rms .top :is(.langbtn,[data-printscreen]){display:none}   /* اللغة في ورقة «المزيد»، والطباعة بزرها في كل قسم */
+  html[data-ui="v3"] .rms .top .usermenu-btn .un,html[data-ui="v3"] .rms .top .usermenu-btn>svg{display:none}
+  html[data-ui="v3"] .rms .top .topstatus{flex:0 0 auto}   /* ع2: رأس الجوال يتسع لأزراره (الإصدار في شريط الحالة، والمنشأة في قائمة الحساب) */
+  html[data-ui="v3"] .rms .top3-mrow:has(.ob){display:flex;align-items:center;gap:4px;padding:6px 10px;background:var(--ink2);border-bottom:1px solid var(--line);flex-shrink:0;min-width:0}
+  html[data-ui="v3"] .rms .top3-mrow>div{display:flex;align-items:center;min-width:0}
+  html[data-ui="v3"] .rms .top3-mrow .top3-appbar{flex:1 1 auto}
+  html[data-ui="v3"] .rms .top3-mrow .top3-hub:not(:empty)+.top3-appbar:not(:empty){border-inline-start:1px solid var(--line);margin-inline-start:4px;padding-inline-start:4px}
+  html[data-ui="v3"] .rms .top3-mrow .ob{background:transparent;border:0;box-shadow:none;padding:0;margin:0;min-height:0;flex-wrap:nowrap;width:100%;overflow:visible}
+  html[data-ui="v3"] .rms .top3-mrow .ob-it{border-radius:10px;padding:7px 9px;font-weight:600;white-space:nowrap;font-size:13px}
+  html[data-ui="v3"] .rms .top3-mrow .ob-it.on{background:color-mix(in srgb,var(--ui3-teal) 12%,transparent);color:var(--txt);box-shadow:none}
+}
+/* ع1: لا تمرير خفي — ما لا يتسع يذهب إلى «المزيد» */
+html[data-ui="v3"] .rms .top .top3-nav .ob{overflow:visible}
+html[data-ui="v3"] .rms .top .top3-nav{padding:3px 2px;overflow:visible}
+html[data-ui="v3"] .rms .top .top3-appbar{overflow:visible;min-width:0}
+html[data-ui="v3"] .rms :is(.top,.top3-mrow) [data-obmore] .ob-it{font-weight:700}
+/* م2: مسار الموقع لا يكرر اسم التطبيق ومجموعته الظاهرين في الشريط — يبقى القسم الحالي */
+html[data-ui="v3"] .rms .ob-ctlwrap.ob-top3 :is(.obp-app,.obp-grp,.obp-sep){display:none}
+/* م4: لا مبدّل لطريقة العرض في مُتوازن */
+html[data-ui="v3"] .rms .acct-mode{display:none}
+/* م1: رأس المركز أو التطبيق يكرر العنوان الظاهر في الشريط */
+html[data-ui="v3"] .rms:has(.top3-hub:not(:empty),.top3-appbar:not(:empty)) .page-inner :is(.abar-id,[data-app-title]){display:none}
+html[data-ui="v3"] .rms:has(.top3-hub:not(:empty),.top3-appbar:not(:empty)) .page-inner .abar .abar-sp{display:none}
+html[data-ui="v3"] .rms:has(.top3-hub:not(:empty),.top3-appbar:not(:empty)) .page-inner .abar:not(:has(> :not(.abar-id):not(.abar-sp))){display:none}
+@media(max-width:900px){html[data-ui="v3"] .rms .top .topmenu{display:none !important}}   /* التنقل على الجوال بالشريط السفلي و«المزيد» */
+/* م7: حلقات تركيز مزدوجة مقروءة، وأيقونة الرجوع بترولية، وحد زر الرئيسية في الداكن */
+html[data-ui="v3"] .rms :is(.top,.top3-mrow) :is(.ob-it,.homebtn2,.btn):focus-visible{outline:none;box-shadow:0 0 0 2px var(--ink2),0 0 0 4px var(--ui3-petrol)}
+html[data-ui="v3"] .rms.mode-dark :is(.top,.top3-mrow) :is(.ob-it,.homebtn2,.btn):focus-visible{box-shadow:0 0 0 2px var(--ink2),0 0 0 4px var(--ui3-gold)}
+html[data-ui="v3"] .rms[class] .top .homebtn2.backbtn{color:var(--ui3-petrol)}
+html[data-ui="v3"] .rms.mode-dark[class] .top .homebtn2.backbtn{color:var(--ui3-teal)}
+html[data-ui="v3"] .rms.mode-dark[class] .top .homebtn2:not(.backbtn){box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+/* منخفضة: أيقونة البحث لا تنكمش، والعنوان أعرض */
+html[data-ui="v3"] .rms .top .gs-btn svg{flex-shrink:0}
+@media(min-width:901px){html[data-ui="v3"] .rms .top .toptitle{white-space:nowrap;max-width:300px}}
+@media(min-width:901px) and (max-width:1380px){html[data-ui="v3"] .rms .top .toptitle{max-width:240px}}
+html[data-ui="v3"] .rms :is(.top,.top3-mrow) .top3-hub:has(+ .top3-appbar:empty){flex:1 1 auto}
+
+/* v56.229 (المالك: «امزج الألوان المناسبة مع تحريك الأيقونات»): حركة الأيقونات الملوّنة — تمايل خفيف، وبروز الطبقات الفاتحة، وإعادة رسم الخطوط */
+@keyframes ui3Wig{0%{transform:none}30%{transform:translateY(-3px) rotate(-7deg) scale(1.08)}60%{transform:translateY(-1px) rotate(4deg) scale(1.04)}100%{transform:none}}
+@keyframes ui3Pop{0%{transform:scale(.7);opacity:.4}70%{transform:scale(1.08);opacity:1}100%{transform:none;opacity:1}}
+@keyframes ui3Draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes ui3In{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+html[data-ui="v3"] .rms svg.ag3{transform-origin:50% 60%;overflow:visible}
+html[data-ui="v3"] .rms svg.ag3 :is([fill="#BFE6EA"],[fill="#F3DFB4"]){transform-box:fill-box;transform-origin:center}
+html[data-ui="v3"] .rms svg.ag3 [pathLength]{stroke-dasharray:1 1}
+html[data-ui="v3"] .rms .lh-grid .lh-tile:is(:hover,:active,:focus-visible) svg.ag3,html[data-ui="v3"] .rms .top .top3-app:hover svg.ag3{animation:ui3Wig .62s cubic-bezier(.3,1.4,.5,1)}
+html[data-ui="v3"] .rms .lh-grid .lh-tile:is(:hover,:active,:focus-visible) svg.ag3 :is([fill="#BFE6EA"],[fill="#F3DFB4"]){animation:ui3Pop .5s cubic-bezier(.3,1.5,.5,1) .06s backwards}
+html[data-ui="v3"] .rms .lh-grid .lh-tile:is(:hover,:active,:focus-visible) svg.ag3 [pathLength]{animation:ui3Draw .55s ease-out .1s backwards}
+html[data-ui="v3"] .rms .lh-grid .lh-tile{animation:ui3In .42s cubic-bezier(.2,.7,.2,1) backwards}
+html[data-ui="v3"] .rms .lh-grid .lh-tile:nth-child(2){animation-delay:.03s}html[data-ui="v3"] .rms .lh-grid .lh-tile:nth-child(3){animation-delay:.06s}
+html[data-ui="v3"] .rms .lh-grid .lh-tile:nth-child(4){animation-delay:.09s}html[data-ui="v3"] .rms .lh-grid .lh-tile:nth-child(5){animation-delay:.12s}
+html[data-ui="v3"] .rms .lh-grid .lh-tile:nth-child(6){animation-delay:.15s}html[data-ui="v3"] .rms .lh-grid .lh-tile:nth-child(n+7){animation-delay:.18s}
+@media (prefers-reduced-motion:reduce){
+  html[data-ui="v3"] .rms .lh-grid .lh-tile,html[data-ui="v3"] .rms svg.ag3,html[data-ui="v3"] .rms svg.ag3 *{animation:none !important}
 }
 /* ═══ /v56.226 ═══ */
 

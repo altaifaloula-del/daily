@@ -1,6 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { QrCode, BarChart3, AlertTriangle, Printer, RefreshCw } from 'lucide-react';
+import { Top3Tabs, ui3On } from '../../App.jsx';   // v56.229
 import { QrBranchesView, QrComplaints, QrDashboard, ROLES, qrFs, qrIsComplaint, qrMs, qrPrintReport, qrStatusOf } from '../../App.jsx';
 
 export function QrFeedback({ org, ops, me, myBranches, say, commit, commitOrg }) {
@@ -84,18 +85,19 @@ export function QrFeedback({ org, ops, me, myBranches, say, commit, commitOrg })
     <div className="grid" style={{ gap: 12 }}>
       <div className="card" style={{ padding: '9px 13px' }}>
         <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
-          <div className="row" style={{ gap: 8 }}>
+          <div className="row" style={{ gap: 8 }} data-app-title>
             <QrCode size={16} color="var(--brass)" />
             <b style={{ fontSize: 13 }}>تقييم العملاء بالـ QR</b>
             <span style={{ fontSize: 11, color: 'var(--dim)' }} className="hub-desc">· آراء العملاء والشكاوى والاتجاهات لحظيًا</span>
           </div>
-          <div className="row" style={{ gap: 6 }}>
+          <Top3Tabs cur={view} onPick={setView} items={[{ id: 'dash', ar: 'لوحة التقييمات' }, { id: 'complaints', ar: 'الشكاوى', badge: openCount > 0 ? openCount : null }, { id: 'branches', ar: 'رموز QR للفروع' }]} />   {/* v56.229 */}
+          {!ui3On() && <div className="row" style={{ gap: 6 }}>
             <button className={'btn sm' + (view === 'dash' ? ' pri' : ' gh')} onClick={() => setView('dash')}><BarChart3 size={13} />لوحة التقييمات</button>
             <button className={'btn sm' + (view === 'complaints' ? ' pri' : ' gh')} onClick={() => setView('complaints')}>
               <AlertTriangle size={13} />الشكاوى{openCount > 0 && <span className="badge b-rose" style={{ padding: '1px 7px' }}>{openCount}</span>}
             </button>
             <button className={'btn sm' + (view === 'branches' ? ' pri' : ' gh')} onClick={() => setView('branches')}><QrCode size={13} />رموز QR للفروع</button>
-          </div>
+          </div>}
         </div>
         <div className="row" style={{ gap: 8, marginTop: 8 }}>
           {brs.length > 1 && (
