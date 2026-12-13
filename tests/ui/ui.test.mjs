@@ -10275,7 +10275,7 @@ test('v56.98 الجوال 390 والإنجليزية: النافذة واليو�
     await p.evaluate(() => window.setOrg(o => { const x = { ...o }; delete x.jeMemo; return x; })); await p.waitForTimeout(200);
     await p.locator('button', { hasText: /صيانة النظام|System maintenance/ }).first().click(); await p.waitForSelector('[data-jememo]');
     await p.locator('[data-jememo]').scrollIntoViewIfNeeded();
-    assert.deepEqual(await p.locator('[data-jememo-b]').allInnerTexts(), lang === 'en' ? ['Off', 'Off'] : ['غير مفعّل', 'غير مفعّل']);
+    assert.deepEqual(await p.locator('[data-jememo-b]').allInnerTexts(), lang === 'en' ? ['Off', 'Off', 'Off'] : ['غير مفعّل', 'غير مفعّل', 'غير مفعّل']);   // v56.227: والصف الثالث «الشريك على سطر القيد اليدوي» مطفأ افتراضيًا
     await p.locator('[data-jememo-toggle="lineCc"]').click(); await p.waitForTimeout(250);
     const J = await p.evaluate(() => window.curOrg.jeMemo); assert.equal(J.lineCc, true); assert.ok(!J.on && !J.postEdit, 'المفتاح الآخر مطفأ');
     const lg = await p.evaluate(() => (window.__orgLog || []).slice(-1)[0]); assert.deepEqual([lg.targetId, lg.details], ['jeMemo.lineCc', 'مُطفأ ← مُفعّل']);
