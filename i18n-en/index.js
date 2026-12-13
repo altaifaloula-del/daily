@@ -89,6 +89,8 @@ import * as P74 from './b70-app-comm-vat.js';   // v56.222 RC-07 ضريبة مد
 parts.push(P74);
 import * as P75 from './b71-acct-pick.js';   // v56.225 (حُجز v56.223) البحث في الحسابات برقمها أو اسمها
 parts.push(P75);
+import * as P76 from './b72-je-line-partner.js';   // v56.227 الشريك على سطر القيد اليدوي
+parts.push(P76);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
