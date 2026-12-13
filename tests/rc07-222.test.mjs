@@ -21,7 +21,7 @@ const closing = { id: 'c1', branchId: 'b1', branchName: 'الأول', date: '202
   deliverySales: [{ appId: 'ap1', amount: 1150, commissionPercentage: 20 }] };
 // عمولة 230 (20% من 1150) ⇒ الذمة 920. التطبيق يخصم ضريبة العمولة 34.50 وغرامة 10 ⇒ يودع 875.50
 const stlOld = { id: 's1', appId: 'ap1', date: '2026-12-10', deposit: 875.5, deductions: 44.5, note: '', by: 'م' };
-const stlNew = { ...stlOld, vat: 34.5, commNet: 230, invNo: 'INV-77' };
+const stlNew = { ...stlOld, vat: 34.5, commNet: 230, invNo: 'INV-77', invDate: '2026-12-08' };
 const entry = (A, id) => A.entries.find(e => e.id === id);
 const lineMap = (e) => Object.fromEntries(e.lines.map(l => [l.code, [l.debit || 0, l.credit || 0]]));
 
@@ -77,8 +77,9 @@ test('٤) تاريخ البدء: بلا تاريخ معطّل، وما قبل ا
   assert.equal(E.appCommVatOn({}, '2026-12-10'), false);
   assert.equal(E.appCommVatOn({ appCommVat: { from: '' } }, '2026-12-10'), false);
   assert.equal(E.appCommVatOn({ appCommVat: { from: 'غلط' } }, '2026-12-10'), false);
-  assert.equal(E.appCommVatOn({ appCommVat: { from: '2026-12-10' } }, '2026-12-09'), false);
-  assert.equal(E.appCommVatOn({ appCommVat: { from: '2026-12-10' } }, '2026-12-10'), true);
+  const T = { taxCfg: { enabled: true } };
+  assert.equal(E.appCommVatOn({ ...T, appCommVat: { from: '2026-12-10' } }, '2026-12-09'), false);
+  assert.equal(E.appCommVatOn({ ...T, appCommVat: { from: '2026-12-10' } }, '2026-12-10'), true);
 });
 
 test('٤ب) النسبة لكل تطبيق: افتراضي 15، والصفر يعني بلا فاتورة ضريبية', () => {
@@ -96,7 +97,10 @@ test('٤ج) فحوص المدخلات', () => {
   assert.equal(E.acvCheck({ ...ok, vat: 0 }), '', 'بلا ضريبة مسموح');
   assert.match(E.acvCheck({ ...ok, invNo: ' ' }), /رقم فاتورة/);
   assert.match(E.acvCheck({ ...ok, commNet: 0 }), /عمولة الفاتورة/);
-  assert.match(E.acvCheck({ ...ok, vat: 50 }), /أكبر من الخصومات/);
+  assert.equal(E.acvCheck({ ...ok, vat: 50 }), '', 'قرار المالك: ضريبة أكبر من الخصومات مسموحة (تحذير في النموذج)');
+  assert.match(E.acvCheck({ ...ok, invDate: '', date: '2026-12-10' }), /تاريخ فاتورة/);
+  assert.match(E.acvCheck({ ...ok, invDate: '2026-12-11', date: '2026-12-10' }), /بعد تاريخ التسوية/);
+  assert.equal(E.acvCheck({ ...ok, invDate: '2026-12-08', date: '2026-12-10' }), '');
   assert.match(E.acvCheck({ ...ok, rate: 0 }), /0%/);
   assert.match(E.acvCheck({ ...ok, vat: -1 }), /سالبة/);
 });
@@ -107,4 +111,40 @@ test('٥) الواجهة: الحقول خلف المفتاح، والحفظ يم
   assert.match(acc, /\{cvOn && \(\s*<div data-acv-box/, 'الحقول تظهر فقط حين الميزة مفعّلة');
   const dp = fs.readFileSync('mods/admin/DeliveryAppsPanel.jsx', 'utf8');
   assert.match(dp, /data-acv-from/); assert.match(dp, /\{cvOn && <><th>ضريبة العمولة %<\/th>/);
+});
+
+test('٦) بعد المراجعة: منع تكرار الفاتورة، واشتراط تفعيل الضريبة، واستبعاد العمولة من تقرير الموردين، ولقطة الرقم الضريبي', () => {
+  const st = [{ id: 'x1', appId: 'ap1', date: '2026-12-03', invNo: 'INV-1' }, { id: 'x2', appId: 'ap1', date: '2026-12-04', invNo: 'INV-2', status: 'void' }];
+  assert.equal(E.acvDupInv(st, 'ap1', ' inv-1 ').id, 'x1', 'تكرار بلا فرق في الحالة والمسافات');
+  assert.equal(E.acvDupInv(st, 'ap2', 'INV-1'), null, 'تطبيق آخر');
+  assert.equal(E.acvDupInv(st, 'ap1', 'INV-2'), null, 'الملغاة لا تُحسب');
+  assert.equal(E.acvDupInv(st, 'ap1', 'INV-1', 'x1'), null, 'السجل نفسه');
+  // الضريبة مطفأة ⇒ لا حقول ولا 1501 حتى لو حمل السجل ضريبة
+  assert.equal(E.appCommVatOn({ appCommVat: { from: '2026-12-01' } }, '2026-12-10'), false);
+  const off = org0({ taxCfg: { enabled: false } });
+  const A0 = E.buildAccounting(off, { closings: [closing], appSettlements: [stlNew] });
+  const m0 = lineMap(A0.entries.find(e => e.id === 'astl:s1')); assert.equal(m0['1501'], undefined); assert.deepEqual(m0['5302'], [44.5, 0]);
+  // تقرير مشتريات الموردين لا يُظهر التطبيق موردًا آجلًا
+  const R = E.supplierPurchReport(org0(), { closings: [closing], appSettlements: [stlNew] }, { from: '2026-12-01', to: '2026-12-31' });
+  assert.equal(R.rows.length, 0);
+  // اللقطة: الاسم والرقم المحفوظان في السجل يُقدَّمان على الإعداد الحالي
+  const snap = { ...stlNew, appName: 'الاسم القديم', appVatNo: '311111111111113' };
+  const V = E.vatRegister(org0(), { closings: [closing], appSettlements: [snap] }, { from: '2026-12-01', to: '2026-12-31' });
+  assert.equal(V.purch[0].party, 'الاسم القديم'); assert.equal(V.purch[0].pvat, '311111111111113'); assert.equal(V.purch[0].doc, E.ACV_DOC);
+});
+
+test('٧) قرار المالك: فاتورة شهرية مستقلة = مدين 1501 دائن 5302 بلا بنك ولا ذمة، وتاريخ الفاتورة في السجل', () => {
+  const weekly = { ...stlOld };   // كشف أسبوعي بلا ضريبة ⇒ كل الخصومات في 5302
+  const inv = { id: 'm1', appId: 'ap1', date: '2026-12-31', deposit: 0, deductions: 0, vat: 34.5, commNet: 230, invNo: 'M-12', invDate: '2026-12-31', invOnly: true };
+  const A = E.buildAccounting(org0(), { closings: [closing], appSettlements: [weekly, inv] });
+  const e = entry(A, 'astl:m1'); assert.ok(e, 'قيد الفاتورة الشهرية');
+  assert.deepEqual(e.lines.map(l => [l.code, l.debit || 0, l.credit || 0]), [['1501', 34.5, 0], ['5302', 0, 34.5]]);
+  const tb = (code) => { const a = A.accounts.find(x => String(x.code) === code); return a ? Math.round(a.balance * 100) / 100 : 0; };
+  assert.equal(tb('5302'), 10, 'صافي الخصومات بعد إعادة التبويب = الغرامة');
+  assert.equal(Math.round(A.accounts.find(a => a.appId === 'ap1').balance * 100), 0, 'الذمة لا تتأثر');
+  const V = E.vatRegister(org0(), { closings: [closing], appSettlements: [weekly, inv] }, { from: '2026-12-01', to: '2026-12-31' });
+  assert.equal(V.purch[0].invDate, '2026-12-31'); assert.ok(V.checks.some(c => c.sev === 'ok'));
+  // بلا ضريبة أو والضريبة مطفأة ⇒ لا قيد
+  assert.equal(entry(E.buildAccounting(org0(), { appSettlements: [{ ...inv, vat: 0 }] }), 'astl:m1'), undefined);
+  assert.equal(entry(E.buildAccounting(org0({ taxCfg: { enabled: false } }), { appSettlements: [inv] }), 'astl:m1'), undefined);
 });

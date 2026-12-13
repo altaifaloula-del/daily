@@ -10742,7 +10742,7 @@ test('v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات: مط�
   // ٢) التسوية
   const seed = (on) => async (p) => { await p.evaluate(([A, on]) => { window.setOrg(o => ({ ...o, deliveryApps: A.map((a, i) => i === 0 ? { ...a, vatNo: '300000000000003' } : { ...a, vr: 0 }), ...(on ? { appCommVat: { from: '2026-12-01' } } : {}) }));
     window.setOps(o => ({ ...o, appSettlements: [], closings: [...(o.closings || []), { id: 'rc7c', branchId: 'b1', branchName: 'طيبة', date: '2026-12-01', status: 'approved', cashSales: 0, cardSales: 0, deliverySales: [{ appId: 'ap1', amount: 1150, commissionPercentage: 20 }] }] })); }, [APPS1, on]); await p.waitForTimeout(300); };
-  const openForm = async (p) => { await p.locator('button', { hasText: /تسجيل تسوية إيداع|Record deposit settlement/ }).click(); await p.waitForTimeout(200); await p.locator('.modal input[type="date"]').fill('2026-12-10'); await p.waitForTimeout(150); };
+  const openForm = async (p) => { await p.locator('button', { hasText: /تسجيل تسوية إيداع|Record deposit settlement/ }).click(); await p.waitForTimeout(200); await p.locator('.modal input[type="date"]').first().fill('2026-12-10'); await p.waitForTimeout(150); };
   const nums = (p) => p.locator('.modal input.inp.n');
   { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Accounting/admin/astl'); await seed(false)(p);
     await openForm(p); assert.equal(await p.locator('[data-acv-box]').count(), 0, 'مطفأة ⇒ بلا حقول الفاتورة'); assert.equal(await p.locator('[data-acv-on]').count(), 0);
@@ -10757,19 +10757,37 @@ test('v56.222 RC-07 ضريبة مدخلات عمولة التطبيقات: مط�
     // بلا رقم فاتورة ⇒ يُرفض
     await p.locator('.modal button', { hasText: 'تسجيل التسوية' }).click(); await p.waitForTimeout(200);
     assert.match(await p.evaluate(() => window.lastSay), /رقم فاتورة/); assert.equal(await p.evaluate(() => window.cur.appSettlements.length), 0);
-    await p.locator('[data-acv-inv]').fill('INV-77'); await shot(p, 'settle-form');
+    assert.equal(await p.locator('[data-acv-novat]').count(), 0, 'التطبيق أ له رقم ضريبي');
+    await p.locator('[data-acv-inv]').fill('INV-77'); await p.locator('[data-acv-invdate]').fill('2026-12-08'); await shot(p, 'settle-form');
     await p.locator('.modal button', { hasText: 'تسجيل التسوية' }).click(); await p.waitForTimeout(300);
-    const r = await p.evaluate(() => window.cur.appSettlements.map(s => [s.deposit, s.deductions, s.vat, s.commNet, s.invNo]));
-    assert.deepEqual(r, [[875.5, 44.5, 34.5, 230, 'INV-77']]);
+    const r = await p.evaluate(() => window.cur.appSettlements.map(s => [s.deposit, s.deductions, s.vat, s.commNet, s.invNo, s.invDate]));
+    assert.deepEqual(r, [[875.5, 44.5, 34.5, 230, 'INV-77', '2026-12-08']]);
     assert.ok(await p.locator('th', { hasText: 'منها ضريبة مدخلات' }).count() === 1);
     const e = await p.evaluate(() => { const A = window.__M.buildAccounting(window.curOrg, window.cur); const x = A.entries.find(e => e.id.startsWith('astl:')); return x.lines.map(l => [l.code, l.debit, l.credit]); });
     assert.deepEqual(e.filter(l => ['1501', '5302'].includes(l[0])), [['1501', 34.5, 0], ['5302', 10, 0]]);
     await shot(p, 'settle-log');
+    // تكرار الفاتورة يُرفض
+    await openForm(p); await nums(p).nth(0).fill('875.5'); await nums(p).nth(1).fill('44.5'); await nums(p).nth(2).fill('230'); await p.locator('[data-acv-inv]').fill('inv-77'); await p.locator('[data-acv-invdate]').fill('2026-12-08');
+    await p.locator('.modal button', { hasText: 'تسجيل التسوية' }).click(); await p.waitForTimeout(200);
+    assert.match(await p.evaluate(() => window.lastSay), /مرتين/); assert.equal(await p.evaluate(() => window.cur.appSettlements.length), 1);
+    await p.locator('.modal button', { hasText: 'إلغاء' }).click(); await p.waitForTimeout(150);
     // التطبيق على 0%: لا حقول ضريبة
-    await openForm(p); await p.locator('.modal select').selectOption('ap2'); await p.waitForTimeout(150);
+    await openForm(p); await nums(p).nth(2).fill('230'); await p.waitForTimeout(100); await p.locator('.modal select').selectOption('ap2'); await p.waitForTimeout(150);
     assert.equal(await p.locator('[data-acv-inv]').count(), 0); assert.match(await p.locator('[data-acv-box]').innerText(), /0%/);
+    await p.locator('.modal select').selectOption('ap1'); await p.waitForTimeout(150);
+    assert.equal(await nums(p).nth(2).inputValue(), '', 'تغيير التطبيق يصفّر حقول الفاتورة'); assert.equal(await nums(p).nth(3).inputValue(), '');
+    await p.locator('.modal button', { hasText: 'إلغاء' }).click(); await p.waitForTimeout(150);
+    // فاتورة شهرية مستقلة (قرار المالك: يختلف بين التطبيقات)
+    await p.locator('[data-acv-invonly]').click(); await p.waitForTimeout(200); await p.locator('.modal input[type="date"]').first().fill('2026-12-31'); await p.waitForTimeout(150);
+    assert.equal(await p.locator('[data-acv-invonly-note]').count(), 1);
+    await nums(p).nth(0).fill('200'); await p.locator('[data-acv-inv]').fill('M-12'); await p.locator('[data-acv-invdate]').fill('2026-12-31'); await p.waitForTimeout(100);
+    assert.equal(await p.locator('.modal .badge.b-sky').count(), 0, 'لا شارة إقفال ذمة');
+    await shot(p, 'invoice-monthly');
+    await p.locator('.modal button', { hasText: 'تسجيل الفاتورة' }).click(); await p.waitForTimeout(300);
+    assert.deepEqual(await p.evaluate(() => window.cur.appSettlements.filter(s => s.invOnly).map(s => [s.deposit, s.deductions, s.vat, s.invNo])), [[0, 0, 30, 'M-12']]);
+    await openForm(p);
     // قبل تاريخ البدء: لا حقول
-    await p.locator('.modal input[type="date"]').fill('2026-11-30'); await p.waitForTimeout(150); assert.equal(await p.locator('[data-acv-box]').count(), 0);
+    await p.locator('.modal input[type="date"]').first().fill('2026-11-30'); await p.waitForTimeout(150); assert.equal(await p.locator('[data-acv-box]').count(), 0);
     assert.deepEqual(errs, []); await ctx.close(); }
   // ٣) جوال وإنجليزي
   { const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });

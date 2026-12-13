@@ -4377,21 +4377,22 @@ function buildAccounting(org, ops) {
     const dep = Math.round((Number(s.deposit) || 0) * 100) / 100;
     const ded = Math.round((Number(s.deductions) || 0) * 100) / 100;
     const cleared = Math.round((dep + ded) * 100) / 100;
-    if (cleared <= 0) return;
+    const ivOnly = !!s.invOnly && taxOn && astlVat(s).vat > 0;   // v56.222 (قرار المالك): فاتورة عمولة شهرية مستقلة — إعادة تبويب من 5302 إلى 1501 بلا إيداع
+    if (cleared <= 0 && !ivOnly) return;
     const acc = appAcc[s.appId] || '1399';
     const appNm = ((org.deliveryApps || []).find(a => a.id === s.appId) || {}).n || 'تطبيق';
     // v56.222 (RC-07، قرار المالك 2026-12-13): ضريبة مدخلات عمولة التطبيق تُسجَّل عند التسوية بفاتورة التطبيق — تُفصل من الخصومات إلى 1501
     //   تُقرأ من السجل نفسه فقط (s.vat)؛ التسويات السابقة بلا الحقل ⇒ القيد كما هو حرفيًا
-    const cv = astlVat(s), dx = Math.round((ded - cv.vat) * 100) / 100;
+    const cv = taxOn ? astlVat(s) : { vat: 0, net: 0 }, dx   /* مراجعة: لا مدخلات والضريبة مطفأة */ = Math.round((ded - cv.vat) * 100) / 100;
     const lines = [];
     if (dep) lines.push(L('1201', dep, 0));
     if (cv.vat) lines.push(L('1501', cv.vat, 0));
     if (dx > 0) lines.push(L('5302', dx, 0));
     else if (dx < 0) lines.push(L('5302', 0, -dx));   // إيداع أعلى من المتوقع (مكافأة/تصحيح) — دائن المصروف
-    lines.push(L(acc, 0, cleared));
-    push({ id: 'astl:' + s.id, date: (s.date || '').slice(0, 10), title: 'تسوية كشف ' + appNm + ' — إيداع ' + money(dep), src: 'تسوية تطبيقات', ref: s.by || '', lines,
+    if (cleared) lines.push(L(acc, 0, cleared));
+    push({ id: 'astl:' + s.id, date: (s.date || '').slice(0, 10), title: ivOnly ? 'فاتورة عمولة ' + appNm + ' — ضريبة مدخلات ' + money(cv.vat) : 'تسوية كشف ' + appNm + ' — إيداع ' + money(dep), src: 'تسوية تطبيقات', ref: s.by || '', lines,
       ...(cv.vat ? { vat: { out: 0, inn: cv.vat, netSales: 0, netPurch: cv.net },
-        reg: { k: 'p', doc: 'فاتورة عمولة تطبيق توصيل', party: appNm, pvat: ((org.deliveryApps || []).find(a => a.id === s.appId) || {}).vatNo || '', no: s.invNo || '', cat: 'عمولات تطبيقات التوصيل', pm: 'deferred', net: cv.net, vat: cv.vat, gross: Math.round((cv.net + cv.vat) * 100) / 100 } } : {}) });
+        reg: { k: 'p', doc: ACV_DOC, party: s.appName || appNm, pvat: s.appVatNo != null ? String(s.appVatNo) : (((org.deliveryApps || []).find(a => a.id === s.appId) || {}).vatNo || ''), no: s.invNo || '', cat: 'عمولات تطبيقات التوصيل', pm: 'deferred', net: cv.net, vat: cv.vat, gross: Math.round((cv.net + cv.vat) * 100) / 100, ...(s.invDate ? { invDate: String(s.invDate).slice(0, 10) } : {}) } } : {}) });
   });
 
   // 9ج) رسملة المخزون (الطريقة الدورية): بضاعة آخر المدة تُرسمَل أصلًا (1601) وتُخفّض تكلفة الفترة (5150 دائن)
@@ -19305,10 +19306,11 @@ const CMP_CAT = { doc: 'الوثائق الرسمية', lease: 'عقود الإ�
    • النسبة لكل تطبيق (app.vr) وافتراضيها 15%؛ التطبيق الذي لا يصدر فاتورة ضريبية يُضبط على 0%.
    • القيد يقرأ المبلغ من سجل التسوية نفسه (vat/commNet/invNo)، فإطفاء الميزة لاحقًا لا يغيّر قيدًا مسجّلًا. */
 const ACV_DEF_RATE = 15;
+const ACV_DOC = 'فاتورة عمولة تطبيق توصيل';
 const acvR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 function appCommVatOn(org, date) {
   const f = String(((org || {}).appCommVat || {}).from || '');
-  return /^\d{4}-\d{2}-\d{2}$/.test(f) && String(date || '').slice(0, 10) >= f;
+  return !!((org || {}).taxCfg || {}).enabled && /^\d{4}-\d{2}-\d{2}$/.test(f) && String(date || '').slice(0, 10) >= f;   // مراجعة: يشترط تفعيل الضريبة
 }
 function appVatRate(app) {
   const v = app ? app.vr : undefined;
@@ -19320,15 +19322,23 @@ function astlVat(s) {
   return vat > 0 ? { vat, net: acvR2(s.commNet) } : { vat: 0, net: 0 };
 }
 const acvSuggest = (commNet, rate) => acvR2((Number(commNet) || 0) * (Number(rate) || 0) / 100);
+/** مراجعة v56.222: رقم فاتورة التطبيق مستخدم في تسوية أخرى غير ملغاة للتطبيق نفسه ⇒ خصم مزدوج */
+function acvDupInv(stls, appId, invNo, selfId) {
+  const k = String(invNo || '').trim().toLowerCase(); if (!k) return null;
+  return (stls || []).find(x => x && x.id !== selfId && x.appId === appId && x.status !== 'void' && String(x.invNo || '').trim().toLowerCase() === k) || null;
+}
 /** فحص مدخلات التسوية حين تُسجَّل ضريبة الفاتورة — يعيد رسالة الخطأ أو '' */
-function acvCheck({ ded, vat, commNet, invNo, rate }) {
-  const v = acvR2(vat), c = acvR2(commNet), d = acvR2(ded);
+function acvCheck({ vat, commNet, invNo, rate, invDate, date }) {
+  const v = acvR2(vat), c = acvR2(commNet);
   if (v < 0 || c < 0) return 'المبالغ لا تكون سالبة';
   if (!(v > 0)) return '';
   if (!(Number(rate) > 0)) return 'التطبيق مضبوط على 0% (لا يصدر فاتورة ضريبية) — اضبط نسبته من إعداد التطبيقات أو اترك الضريبة فارغة';
   if (!(c > 0)) return 'أدخل عمولة الفاتورة قبل الضريبة';
   if (!String(invNo || '').trim()) return 'أدخل رقم فاتورة التطبيق الضريبية — لا تُخصم ضريبة المدخلات بلا فاتورة';
-  if (v > d + 0.005) return 'ضريبة الفاتورة (' + money(v) + ') أكبر من الخصومات (' + money(d) + ') — الخصومات تشمل ضريبة العمولة';
+  // قرار المالك 2026-12-13: ضريبة أكبر من الخصومات مسموحة مع تحذير في النموذج (تعويض من التطبيق) — الفرق دائن 5302
+  if (invDate !== undefined) { const iv = String(invDate || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iv)) return 'أدخل تاريخ فاتورة التطبيق';
+    if (date && iv > String(date).slice(0, 10)) return 'تاريخ الفاتورة بعد تاريخ التسوية — المدخلات تُخصم بعد استلام الفاتورة'; }
   return '';
 }
 
@@ -19338,7 +19348,7 @@ function vatRegister(org, ops, opts = {}) {
   const inP = (e) => (e.date || '') >= from && (e.date || '') <= to && inBr(e);
   const rows = A.entries.filter(e => e.reg && inP(e)).map(e => ({ id: e.id, date: e.date, k: e.reg.k, doc: e.reg.doc, no: e.reg.no || '', party: e.reg.party || '', pvat: e.reg.pvat || '',
     branchId: e.branchId || '', cat: e.reg.cat || '', pm: e.reg.pm || '', supplierId: e.reg.supplierId || '', net: anR(e.reg.net), vat: anR(e.reg.vat), gross: anR(e.reg.gross),
-    ...(e.reg.adj ? { adj: e.reg.adj } : {}), ...(e.reg.nr ? { nr: true } : {}), ...(e.reg.rc ? { rc: true } : {}), ...(e.reg.imp ? { imp: true } : {}) }))   // v56.51: تعديل الدين المعدوم والاحتساب العكسي غير القابل للاسترداد — يُضافان فقط إن وُجدا
+    ...(e.reg.adj ? { adj: e.reg.adj } : {}), ...(e.reg.invDate ? { invDate: e.reg.invDate } : {}), ...(e.reg.nr ? { nr: true } : {}), ...(e.reg.rc ? { rc: true } : {}), ...(e.reg.imp ? { imp: true } : {}) }))   // v56.51: تعديل الدين المعدوم والاحتساب العكسي غير القابل للاسترداد — يُضافان فقط إن وُجدا
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const sales = rows.filter(r => r.k === 's'), purch = rows.filter(r => r.k === 'p'), rcm = rows.filter(r => r.k === 'rc');   // v56.51 (1) الاحتساب العكسي
   const t = (arr, f) => anR(sum(arr, f));
@@ -19385,7 +19395,7 @@ function supplierPurchReport(org, ops, opts = {}) {
   const keyOf = (sid, name) => sid ? 'sup:' + sid : (name ? 'n:' + _normName(name) : 'none');
   const G = {}; const g = (k, name, sid) => G[k] || (G[k] = { key: k, supplierId: sid || '', name: name || 'بلا مورد محدد', buy: Object.fromEntries(PM_KEYS.map(x => [x, 0])), vat: 0, net: 0, pay: Object.fromEntries(PM_KEYS.map(x => [x, 0])), lines: [] });
   // المشتريات: من سجل المشتريات (مصروفات الإغلاق بطريقتها، وفواتير الموردين آجلة)
-  A.entries.filter(e => e.reg && e.reg.k === 'p' && inP(e.date, e.branchId) && e.reg.doc !== 'مستورد من نظام سابق').forEach(e => {
+  A.entries.filter(e => e.reg && e.reg.k === 'p' && inP(e.date, e.branchId) && e.reg.doc !== 'مستورد من نظام سابق' && e.reg.doc !== ACV_DOC).forEach(e => {   // v56.222: عمولة التطبيق مقاصة من ذمته لا شراء آجل من مورد
     const r = e.reg; const sid = r.supplierId || (sups.find(x => x.name === r.party) || {}).id || '';
     const x = g(keyOf(sid, r.party), sid ? ((sups.find(s => s.id === sid) || {}).name || r.party) : r.party, sid); const pk = pmKey(r.pm);
     x.buy[pk] += r.gross; x.vat += r.vat; x.net += r.net;
@@ -22477,7 +22487,7 @@ export { cashForecast, vatStatus, CF_KIND, CF_IN, CF_OUT, CF_SCHED };
 export { purchasePlan, PO_LIVE };
 // v39.1 — التنبيهات المهمة والتقارير الضريبية والمشتريات
 export { complianceItems, leaseSchedule, LEASE_EVERY, CMP_CAT, vatRegister, supplierPurchReport, PM_KEYS, PM_AR };
-export { ACV_DEF_RATE, appCommVatOn, appVatRate, astlVat, acvSuggest, acvCheck };   // v56.222 RC-07
+export { ACV_DEF_RATE, ACV_DOC, acvDupInv, appCommVatOn, appVatRate, astlVat, acvSuggest, acvCheck };   // v56.222 RC-07
 // v39.2 — تخطيط العمالة من التوقع
 export { staffingPlan };
 // v39.4 — استيراد مبيعات نقاط البيع ومطابقتها
