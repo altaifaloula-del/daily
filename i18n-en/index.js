@@ -103,7 +103,7 @@ import * as P81 from './b77-sup-draft.js';   // v56.232 مسودة فاتورة 
 parts.push(P81);
 import * as P82 from './b78-loy-mem.js';   // v56.235 حماية جوالات الولاء م2
 parts.push(P82);
-import * as P83 from './b79-sup-gaps.js';   // v56.236 ثغرات مسار فواتير الموردين
+import * as P83 from './b79-sup-gaps.js';   // v56.237 ثغرات مسار فواتير الموردين
 parts.push(P83);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
