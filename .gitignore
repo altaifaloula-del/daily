@@ -16,4 +16,3 @@ service-account*.json
 *-firebase-adminsdk-*.json
 backups/
 .esb
-test-results/
