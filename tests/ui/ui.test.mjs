@@ -10939,3 +10939,40 @@ test('v56.230 إشعار وموافقة الموقع في الحضور: مطفأ
   assert.deepEqual(await evs(), [{ g: true, lat: 24.7136 }]);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.236 صلاحيات بيانات الموظفين الحساسة: المحفوظ يُعرض، والتعديل يُحفظ منقّى ويُسجَّل، وبلا خطوتين يُرفض، والإنجليزية مترجمة', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-pii-236'; fs.mkdirSync(dir, { recursive: true });
+  { const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 700 }, deviceScaleFactor: 2 }, 'hrperm');
+    await p.waitForSelector('table input[type=checkbox]', { timeout: 8000 });
+    const boxes = p.locator('table input[type=checkbox]');
+    assert.equal(await boxes.count(), 6 * 5, '6 أدوار مركزية × 5 عناصر');
+    const viewIban = p.locator('input[aria-label*="مراجع مالي"][aria-label*="الآيبان"]');
+    assert.equal(await viewIban.isChecked(), true, 'المحفوظ يُعرض');
+    await p.locator('input[aria-label*="الإدارة المالية"][aria-label*="الرواتب"]').check();
+    await p.locator('input[aria-label*="الإدارة المالية"][aria-label*="الجنسية"]').check();
+    await p.screenshot({ path: dir + '/01-perm-ar.png' });
+    await p.getByRole('button', { name: 'حفظ الصلاحيات' }).click(); await p.waitForTimeout(200);
+    const st = await p.evaluate(() => window.__hrp);
+    assert.deepEqual(st.saved.at(-1), { finance_department: ['sal', 'nat'], accountant_view: ['iban'] });
+    assert.deepEqual(st.org.securityCfg.hrPerm.roles, st.saved.at(-1), 'نسخة للسجل في المنشأة');
+    assert.match(await say(p), /حُفظت الصلاحيات ✓/);
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 700 } }, 'hrperm/nomfa');
+    await p.waitForSelector('table input[type=checkbox]', { timeout: 8000 });
+    await p.getByRole('button', { name: 'حفظ الصلاحيات' }).click(); await p.waitForTimeout(200);
+    assert.match(await say(p), /التحقق بخطوتين/);
+    assert.deepEqual(await p.evaluate(() => window.__hrp.saved), [], 'لا حفظ بلا خطوتين');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const ctx = await browser.newContext({ viewport: { width: 1200, height: 700 }, deviceScaleFactor: 2 }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(base + 'hrperm'); await p.waitForSelector('table input[type=checkbox]', { timeout: 8000 }); await p.waitForTimeout(300);
+    const txt = await p.locator('.card').innerText();
+    assert.match(txt, /Sensitive employee data permissions/); assert.match(txt, /Salaries, allowances & GOSI/);
+    assert.doesNotMatch(txt, /[؀-ۿ]/, 'لا نص عربي غير مترجم');
+    await p.screenshot({ path: dir + '/02-perm-en.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }); const p = await ctx.newPage();
+    await p.goto(base + 'hrperm'); await p.waitForSelector('table input[type=checkbox]', { timeout: 8000 });
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تمرير أفقي للصفحة على الجوال');
+    await p.screenshot({ path: dir + '/03-perm-mobile.png' }); await ctx.close(); }
+});

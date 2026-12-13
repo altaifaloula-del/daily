@@ -145,8 +145,22 @@ service cloud.firestore {
     function knownDoc(id) {
       // v34.0: rms8_loy — نقاط ولاء العملاء، مشترك بين الفروع (يكتبه أي عضو نشط غير «عرض فقط» كي تُكسب النقاط وتُستبدل في كل فرع)
       return baseId(id) in ['rms8_org', 'rms8_dir', 'rms8_core', 'rms8_pulse', 'rms8_ops', 'rms8_files', 'rms8_hist', 'rms8_loy', 'rms8_lyc']
-        || isBranchDoc(id) || isArchDoc(id);
+        || isBranchDoc(id) || isArchDoc(id) || isHrpDoc(id);
     }
+    // v56.236 (قرار المالك 2026-12-13): بيانات الموظفين الحساسة — مستند لكل عنصر (قائمة صريحة لا بادئة: rms8_hrperm ليس منها).
+    //   يقرأ العنصرَ مسؤولُ النظام أو دور مركزي مُنح العنصر في platform/hrperm — وبجلسة بخطوتين دائمًا (twoFactor لا mfaOk:
+    //   لا إعفاء بسياسة فارغة، ويشمل مسؤول النظام). يكتبه مسؤول النظام وحده بخطوتين. مستند صلاحيات غائب ⇒ لا قراءة لغير المسؤول.
+    function isHrpDoc(id) { return baseId(id) in ['rms8_hrp_id', 'rms8_hrp_iban', 'rms8_hrp_sal', 'rms8_hrp_mob', 'rms8_hrp_nat']; }
+    function hrpEl(id) { return baseId(id).split('rms8_hrp_')[1]; }
+    function hrpGranted(el) {
+      return isCentral() && ('role' in memberData())
+        && exists(/databases/$(database)/documents/platform/hrperm)
+        && get(/databases/$(database)/documents/platform/hrperm).data.roles is map
+        && get(/databases/$(database)/documents/platform/hrperm).data.roles.get(memberData().role, []) is list
+        && el in get(/databases/$(database)/documents/platform/hrperm).data.roles.get(memberData().role, []);
+    }
+    function hrpRead(id) { return twoFactor() && (isAdmin() || hrpGranted(hrpEl(id))); }
+    function hrpWrite() { return twoFactor() && isAdmin(); }
     // المستندات القديمة (تشغيل ما قبل v9، أرشيف الملفات القديم، الإغلاقات المؤرشفة) تضم بيانات كل الفروع
     function isLegacyDoc(id) { return baseId(id) in ['rms8_ops', 'rms8_files', 'rms8_hist']; }
     // v34.6: الجزء إما قديم «__<رقم>» أو بنسخة «__<نسخة>_<رقم>» (الكتابة على مرحلتين للمستندات الكبيرة)
@@ -712,6 +726,22 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // v56.236: صلاحيات عناصر الموظفين الحساسة — حقول أصلية (لا نص JSON) كي تقرأها القواعد. يقرؤها كل عضو (لتعرف الواجهة ما يُحمَّل)،
+    //   ويكتبها مسؤول النظام بخطوتين؛ المفاتيح أدوار مركزية معروفة والقيم عناصر معروفة فقط؛ لا حذف (فشل مغلق بلا مستند).
+    function hrpL(r, k) { return !(k in r) || (r[k] is list && r[k].size() <= 5 && r[k].hasOnly(['id', 'iban', 'sal', 'mob', 'nat'])); }
+    function hrpPermOk(d) {
+      return d.keys().hasOnly(['roles', 'at', 'by']) && d.keys().hasAll(['roles', 'at', 'by']) && d.at is int && d.roles is map
+        && d.roles.keys().hasOnly(['general_management', 'finance_department', 'head_office', 'accountant', 'accountant_view', 'cost_controller'])
+        && hrpL(d.roles, 'general_management') && hrpL(d.roles, 'finance_department') && hrpL(d.roles, 'head_office')
+        && hrpL(d.roles, 'accountant') && hrpL(d.roles, 'accountant_view') && hrpL(d.roles, 'cost_controller')
+        && d.by == userEmail();
+    }
+    match /platform/hrperm {
+      allow read: if isMember() || isAdmin();
+      allow create, update: if isAdmin() && twoFactor() && hrpPermOk(request.resource.data);
+      allow delete: if false;
+    }
+
     match /platform/{docId} {
       allow read: if isMember()
         && mfaOk()
@@ -720,6 +750,7 @@ service cloud.firestore {
         && (!isCoreDoc(docId)   || isCentral() || isAdmin())
         && (!isLegacyDoc(docId) || isCentral() || isAdmin())
         && (!isArchDoc(docId)   || isCentral() || isAdmin())
+        && (!isHrpDoc(docId)    || hrpRead(docId))
         && (!isBranchDoc(docId) || canBranch(branchIdOf(docId)));
 
       allow write: if isMember()
@@ -732,6 +763,7 @@ service cloud.firestore {
         && (!isCoreDoc(docId)   || isCentral() || isAdmin())
         && (!isLegacyDoc(docId) || isCentral() || isAdmin())
         && (!isArchDoc(docId)   || isAdmin())
+        && (!isHrpDoc(docId)    || hrpWrite())
         && (!isBranchDoc(docId) || canBranch(branchIdOf(docId)))
         && (baseId(docId) != 'rms8_dir' || isAdmin())
         // مستند النبض (الحضور وسجل التدقيق) يكتبه كل عضو نشط؛ غيره ممنوع على أدوار العرض فقط

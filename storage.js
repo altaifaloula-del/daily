@@ -310,6 +310,16 @@ export const authApi = {
     try { await f.setDoc(f.doc(f.db, 'platform', 'security'), { roles: p.roles || [], admins: !!p.admins, at: Date.now() }); return true; } catch (e) { return false; }
   },
 
+  /** v56.236 — صلاحيات عناصر الموظفين الحساسة (platform/hrperm) — حقول أصلية تقرؤها قواعد الأمان؛ يكتبها مسؤول النظام بخطوتين */
+  async getHrPerm() {
+    const f = await firestore(); if (!f) return null;
+    try { const sn = await f.getDoc(f.doc(f.db, 'platform', 'hrperm')); return sn.exists() ? (sn.data() || {}) : {}; } catch { return null; }
+  },
+  async setHrPerm(roles) {
+    const f = await firestore(); const u = await authedUser(); if (!f || !u || !u.email) return false;
+    try { await f.setDoc(f.doc(f.db, 'platform', 'hrperm'), { roles: roles || {}, at: Date.now(), by: u.email.toLowerCase() }); return true; } catch (e) { return false; }
+  },
+
   /** الإعداد الأول بعد الترقية: ينشئ حساب المالك ويدخله */
   async firstSetup(email, pass) {
     const m = await fbAuthMod(); if (!m) throw new Error('no-firebase');
