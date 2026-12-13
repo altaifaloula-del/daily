@@ -4272,10 +4272,12 @@ test('v56.213 واجهة مُتوازن الجديدة: مُطفأة افترا�
     assert.equal(await p.evaluate(() => document.documentElement.getAttribute('data-ui')), 'v3');
     assert.match(await p.evaluate(() => getComputedStyle(document.querySelector('.rms')).fontFamily), /^"?Readex Pro/);
     const tile = p.locator('.lh-tile').first(); await tile.waitFor();
-    assert.equal(await tile.evaluate(el => getComputedStyle(el).borderTopLeftRadius), '18px');
+    // v56.226: البطاقة صارت مربع أيقونة ملوّنة (.lh-box) واسمًا تحته — الزوايا واللمعة على المربع
+    assert.equal(await tile.locator('.lh-box').evaluate(el => getComputedStyle(el).borderTopLeftRadius), nm === 'mobile' ? '21px' : '24px');
+    assert.equal(await tile.locator('svg.ag3').count(), 1, 'أيقونة مُتوازن الملوّنة');
     if (nm !== 'mobile') {
       await tile.hover(); await p.waitForTimeout(120);
-      assert.equal(await tile.evaluate(el => getComputedStyle(el, '::before').animationName), 'ui3Glint', 'اللمعة عند المرور');
+      assert.equal(await tile.locator('.lh-box').evaluate(el => getComputedStyle(el, '::before').animationName), 'ui3Glint', 'اللمعة عند المرور');
       await p.mouse.move(5, 995); await p.waitForTimeout(900);
       await p.evaluate(sideSample);
       const c = await p.evaluate(() => { const g = (s, k) => getComputedStyle(document.querySelector(s))[k];

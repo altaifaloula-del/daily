@@ -36,7 +36,8 @@ import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';
 import { jeStamp, docStamp, docNoOn, docNoPer, docNoNext } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
 import { appAccCode } from './delivery-core.js';   // v56.120 أكواد ذمم التطبيقات الثابتة (اختياري)
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
-import { shellOn, shellHub, shellApp } from './ui-shell.js';   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
+import { shellOn, shellHub, shellApp } from './ui-shell.js';
+import { ui3Nodes } from './ui3-icons.js';   // v56.226: أيقونات تطبيقات مُتوازن الملوّنة (واجهة v3 وحدها)   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
 import { GripVertical } from 'lucide-react';
 import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
@@ -7051,7 +7052,9 @@ function PlatformApp() {
               </button>
             )}
             <span className="toplogo-mark rp-mark" style={{ width: 30, height: 30, fontSize: 15 }}>{BRAND_MARK()}</span>
-            <h1 className="toptitle">{safeTab === 'home' ? TX('الرئيسية') : TX(HR_TABS.includes(safeTab) ? 'الموارد البشرية' : (NAV.find(n => n.id === safeTab)?.ar || TAB_AR[safeTab] || ''))}</h1>
+            {UI_V3 && safeTab !== 'home' && (() => { const A3 = app3Of(safeTab); return A3 ? <span className="top3-app" data-top3-app={A3.id}><AppGlyph a={A3} size={20} /></span> : null; })()}   {/* v56.226: أيقونة التطبيق في الشريط */}
+            <h1 className="toptitle">{safeTab === 'home' ? TX('الرئيسية') : (UI_V3 && app3Of(safeTab)) ? (isEn() && app3Of(safeTab).en) || TX(app3Of(safeTab).homeAr || app3Of(safeTab).ar) : TX(HR_TABS.includes(safeTab) ? 'الموارد البشرية' : (NAV.find(n => n.id === safeTab)?.ar || TAB_AR[safeTab] || ''))}</h1>
+            {UI_V3 && safeTab !== 'home' && <div className="top3-nav" id="top3-nav" data-top3-nav><div className="top3-hub" id="top3-hub" /><div className="top3-appbar" id="top3-app" /></div>}   {/* v56.226: قوائم التطبيق المنسدلة تُرسم هنا (Hub) على الشاشات العريضة */}
             <button className="btn sm gh gs-btn" onClick={() => { setGsHelp(false); setGsOpen(true); }} title={TX('البحث العام') + ' (Ctrl+K)'} aria-label={TX('البحث العام')} data-gs-open><Search size={16} /><span className="gs-hint">{TX('بحث')}<kbd>Ctrl K</kbd></span></button>
             <GlobalSearch open={gsOpen} help={gsHelp} onClose={() => setGsOpen(false)} org={org} ops={scoped} allowed={allowedTabs} screens={NAV.map(n => ({ id: n.id, label: TX(n.ar) }))} setTab={setTab} />
             <KbShortcuts onAction={(a) => { if (a === 'search') { setGsHelp(false); setGsOpen(true); } else if (a === 'help') { setGsHelp(true); setGsOpen(true); } else if (a === 'home') setTab('home'); else if (a === 'back') goBackTab(); else if (a === 'side') toggleSide(); else if (a === 'lang') toggleLang();
@@ -11195,8 +11198,14 @@ function OdooBar({ groups, cur, onPick, extra, sw, showSub, subEnd, crumb }) {
   const gs = (groups || []).map(g => ({ ...g, items: (g.items || []).filter(Boolean) })).filter(g => g.items.length);
   const pick = (id) => { setOpen(null); onPick(id); };
   const Wrap = crumb ? 'div' : React.Fragment;   // v56.25: مع شريط التحكم كتلة كاملة العرض (بعض الشاشات تضع التنقل داخل صف مرن)
-  return (<Wrap {...(crumb ? { className: 'ob-ctlwrap' } : {})}>
-    <div className={'ob' + (crumb ? ' ctl2' : '')} role="navigation" aria-label="أقسام التطبيق" ref={obRef}>
+  // v56.226 (قرار المالك): في واجهة مُتوازن على الشاشات العريضة يُرسم صف القوائم الرئيس للتطبيق (الشريط ذو مسار الموقع) في الشريط العلوي
+  const [slotA, setSlotA] = useState(null);
+  useEffect(() => { if (!(crumb && UI_V3 && top3Wide())) return; const el = document.getElementById('top3-app'); if (!el) return;
+    setSlotA(el); window.__top3n = (window.__top3n || 0) + 1; window.dispatchEvent(new Event('top3-app'));
+    return () => { window.__top3n = Math.max(0, (window.__top3n || 1) - 1); window.dispatchEvent(new Event('top3-app')); }; }, []);
+  const port = (node) => (slotA && slotA.isConnected ? createPortal(node, slotA) : node);
+  return (<Wrap {...(crumb ? { className: 'ob-ctlwrap' + (slotA ? ' ob-top3' : '') } : {})}>
+    {port(<div className={'ob' + (crumb ? ' ctl2' : '')} role="navigation" aria-label="أقسام التطبيق" ref={obRef}>
       {gs.map(g => { const act = g.items.some(x => x.id === cur);
         if (g.items.length === 1) { const x = g.items[0]; return <button key={g.id} className={'ob-it' + (act ? ' on' : '')} onClick={() => pick(x.id)}>{TX(x.ar)}{x.badge ? <span className="ob-bd">{x.badge}</span> : null}</button>; }
         const subs = [...new Set(g.items.map(x => x.sub || ''))];
@@ -11214,7 +11223,7 @@ function OdooBar({ groups, cur, onPick, extra, sw, showSub, subEnd, crumb }) {
               </div></div>, document.body)}
           </div>); })}
       <span className="ob-sp" />{sw}{extra}
-    </div>
+    </div>)}
       {/* v56.16 (بلاغ المالك: أقسام المحاسبة غير ظاهرة): صف ظاهر بأقسام المجموعة الحالية — القسم الحالي مميّز، بلا فتح قائمة.
           خارج .ob لأن الشريط على الجوال سطر واحد قابل للتمرير */}
       {crumb && (() => { const g = gs.find(x => x.items.some(y => y.id === cur)); const it = g && g.items.find(y => y.id === cur);
@@ -11358,12 +11367,23 @@ function Hub({ hubId, view, ...rest }) {
   const go = (id) => { const u = appUseGet(me.id); u.hubView = { ...(u.hubView || {}), [hubId]: id }; appUseSet(me.id, u); rest.setTab(id); };
   const Cur = (views.find(v => v.id === cur) || {}).comp;
   const HubIcon = cfg.icon;
+  // v56.226 (قرار المالك): في واجهة مُتوازن على الشاشات العريضة تنتقل قوائم المركز المنسدلة إلى الشريط العلوي، ويختفي رأس المركز
+  const [slot3, setSlot3] = useState(null);
+  const [app3n, setApp3n] = useState(0);   // شريط قوائم التطبيق نفسه في الشريط العلوي ⇒ أقسام المركز تُطوى في قائمة واحدة باسمه
+  useEffect(() => { if (!(UI_V3 && top3Wide())) return; setSlot3(document.getElementById('top3-hub')); const h = () => setApp3n(window.__top3n || 0); h();
+    window.addEventListener('top3-app', h); return () => window.removeEventListener('top3-app', h); }, []);
   // نموذج أولي «واجهة العمل v2» (shell-proto-87): مطفأ افتراضيًا ⇒ لا يتغير شيء أدناه
   if (shellHub(rest.org, hubId)) return <ShellHubL hubId={hubId} cfg={cfg} views={views} cur={cur} go={go} rest={rest} />;
   /* v56.92 «واجهة العمل v2» الدفعة 2: «الخزينة والترحيل» و«المحاسبة» داخل «المالية والمحاسبة» — التطبيق يرسم شريط قوائمه بنفسه (كإطار المخزون)،
      وقائمة «المالية والمحاسبة» فيه تنقل لبقية أقسام المركز المسموحة (views نفسها)، وزر «إعدادات التطبيق» القائم في نهايته. مطفأ افتراضيًا ⇒ لا يتغير شيء */
   if (hubId === 'finhub' && Cur && shellApp(rest.org, cur)) { const aps = apsHubApp(hubId, cur);
     return <Cur {...rest} shellNav={{ views, cur, go, end: aps ? <AppSettingsButton key={aps} appId={aps} {...rest} /> : null }} />; }
+  if (slot3 && slot3.isConnected) { const aps3 = apsHubApp(hubId, cur); return (
+    <div className="grid" style={{ gap: 12 }} data-hub3>
+      {createPortal(<SectionNav items={views.length > 1 ? views.map(v => ({ id: v.id, ar: v.ar, icon: v.icon, group: app3n > 0 ? ((views.find(x => x.id === cur) || {}).ar || cfg.ar) : (v.group || (MENU_GROUPS[hubId] || {})[v.id]) })) : []} cur={cur} onPick={go} label={'أقسام ' + cfg.ar} app={cfg.ar} force="menu"
+        extra={aps3 ? <AppSettingsButton key={aps3} appId={aps3} {...rest} /> : null} />, slot3)}
+      {Cur ? <Cur {...rest} /> : <div className="card"><div className="empty">لا توجد أقسام متاحة لصلاحيتك.</div></div>}
+    </div>); }
   return (
     <div className="grid" style={{ gap: 12 }}>
       <div className="card" style={{ padding: '9px 13px' }}>
@@ -17920,7 +17940,12 @@ APP_GLYPH.hrops = APP_GLYPH.people = APP_GLYPH.hrperf = '<rect x="4" y="5" width
 // v35.6: نمط «الرسم» — كل خط في الرمز يُعاد رسمه بالقلم عند المرور/اللمس (pathLength موحّد = 1)
 const agDraw = (g) => g.replace(/<(path|rect|circle)(?![^>]*pathLength)/g, '<$1 pathLength="1"');
 const glyphGo = (el) => { const b = el && el.querySelector && el.querySelector('.lh-box'); if (!b) return; b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); clearTimeout(b._gt); b._gt = setTimeout(() => b.classList.remove('go'), 2900); };
+/* v56.226: تطبيق الشاشة الحالية (للشريط العلوي في واجهة مُتوازن) — بالتبويب المباشر، ثم قائمة تبويبات التطبيق، ثم أقسام مركزه */
+const app3Of = (tab) => LAUNCH_APPS.find(a => a.open && a.open.tab === tab) || LAUNCH_APPS.find(a => (a.tabs || []).includes(tab))
+  || LAUNCH_APPS.find(a => { const h = HUBS[a.open && a.open.tab]; return !!(h && (h.views || []).some(v => v.id === tab)); }) || null;
+const top3Wide = () => { try { return typeof window !== 'undefined' && window.matchMedia('(min-width: 901px)').matches; } catch { return false; } };
 function AppGlyph({ a, size = 36 }) {
+  if (UI_V3) { const g3 = ui3Nodes(a.id); if (g3) return <svg className="ag3" width={size * 1.45} height={size * 1.45} viewBox="0 0 48 48" aria-hidden="true">{g3.map(([t, at], i) => React.createElement(t, { key: i, ...at }))}</svg>; }   // v56.226
   const g = APP_GLYPH[a.id];
   if (!g) return <a.icon size={size} />;
   return <svg className="ag" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: agDraw(g) }} />;
@@ -18695,6 +18720,9 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
         <div className={'lh-grid' + (arrange && !qq ? ' lh-arr' : '')} ref={gridRef}>{shown.map(a => Tile(a, !qq))}</div>
       </div>
       {shown.length === 0 && <div className="lh-empty">لا يوجد تطبيق بهذا الاسم — جرّب كلمة أخرى</div>}
+      {UI_V3 && !qq && <div className="lh3-foot" data-lh3-foot><span>{TX('الإصدار')} <b className="num">{APP_VER}</b></span>   {/* v56.226: الإصدار وإعادة التحميل بآخر نسخة أسفل الشبكة */}
+        <button type="button" className="btn sm gh" data-lh3-update onClick={async () => { try { if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch { }
+          location.href = location.pathname + '?u=' + Date.now() + location.hash; }}><RefreshCw size={14} />{TX('تحميل آخر إصدار')}</button></div>}
       {!qq && <RoleDashboard org={org} ops={scoped || ops} me={me} myBranches={myBranches} allowed={[...((ROLES[me.role] || {}).tabs || []), ...(me.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean)]} setTab={setTab} />}   {/* v56.0 لوحات الأدوار — بعد التطبيقات (قرار المالك v55: «التطبيقات أولًا») */}
       {!qq && <div className="lh-sec" data-hometoday><div className="lh-sect">{TX('ملخص اليوم والتقرير الصباحي')}</div><TodayPanel org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} /></div>}
     </div>
