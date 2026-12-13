@@ -44,7 +44,7 @@ import { brOn, brLive, brContext, brMatch, brStale, brOpenGap, brSaveErr, brSame
 import { fiRecDate } from '../../App.jsx';
 import { CHQ_ST } from '../../cheque-core.js';   // v56.150 (BK-08)
 import { vatLockOn, vatReturn, VAT_CORR_LIMIT } from '../../vat-core.js';   // v56.151 (TX-01..03)
-import { taxPlusOn, vatCatBoxes, vatPurchBoxes, vatImpBox, vatSplit } from '../../tax-plus.js';   // v56.152 (TX-04..07)
+import { taxPlusOn, vatPurchBoxes, vatImpBox, vatSplit } from '../../tax-plus.js';   // v56.152 (TX-04..07)
 import { TaxPlus } from './TaxPlus.jsx';
 import { vatRegister } from '../../App.jsx';
 import { coaNewErr, coaReqState } from '../../coa-core.js';   // v56.139 (COA-08)
@@ -550,18 +550,18 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const PB = vatPurchBoxes(F, { B: { 10: SP.p[10], 11: SP.p[11] } }, tpOn ? TPI : null, null);
     const shS = tpOn || Math.abs(SP.s[3]) + Math.abs(SP.s[4]) + Math.abs(SP.s[5]) > 0.004, shP = tpOn || Math.abs(SP.p[10]) + Math.abs(SP.p[11]) > 0.004;
     const cell = (n, t, a, on) => on ? { n, t, a, adj: 0, v: 0 } : { n, t, ...Z, na: 1 };
-    const b6 = r2x(F.s + SP.s[3] + SP.s[4] + SP.s[5] + SP.s.un), b12 = r2x(PB.b12 + SP.p.un);
+    const b6 = r2x(F.s + SP.s[3] + SP.s[4] + SP.s[5]), b12 = PB.b12;   // v56.243 (قرار المالك): غير المصنف خارج الإجمالي مع تنبيه
     return [
       { n: '1', t: 'المبيعات الخاضعة للنسبة الأساسية', a: F.s, adj: F.sAdj, v: r2x(F.sV + F.sVAdj) },
       { n: '2', t: 'المبيعات للمواطنين (خدمات صحية وتعليمية خاصة)', ...Z, na: 1 },
       cell('3', 'المبيعات المحلية الخاضعة للنسبة الصفرية', SP.s[3], shS), cell('4', 'الصادرات', SP.s[4], shS), cell('5', 'المبيعات المعفاة', SP.s[5], shS),
-      ...(Math.abs(SP.s.un) > 0.004 ? [{ n: '3–5', t: 'مبيعات بلا ضريبة غير مصنفة' + (tpOn ? ' — صنّفها في «الأدوات الضريبية»' : ''), a: SP.s.un, adj: 0, v: 0 }] : []),
+      ...(Math.abs(SP.s.un) > 0.004 ? [{ n: '3–5', t: 'مبيعات بلا ضريبة غير مصنفة' + (tpOn ? ' — خارج الإجمالي؛ صنّفها في «الأدوات الضريبية»' : ' — خارج الإجمالي؛ ليست بندًا رسميًا، صنّفها قبل تقديم الإقرار'), a: SP.s.un, adj: 0, v: 0 }] : []),
       { n: '6', t: 'إجمالي المبيعات', a: b6, adj: F.sAdj, v: r2x(F.sV + F.sVAdj), tot: 1 },
       { n: '7', t: 'المشتريات الخاضعة للنسبة الأساسية', a: PB.b7, adj: F.pAdj, v: PB.b7v },
       tpOn ? { n: '8', t: 'الاستيرادات الخاضعة للضريبة المدفوعة في الجمارك', a: PB.b8, adj: 0, v: PB.b8v } : { n: '8', t: 'الاستيرادات الخاضعة للضريبة المدفوعة في الجمارك', ...Z, na: 1 },
       F.rc || F.rcV ? { n: '9', t: 'الاستيرادات الخاضعة لآلية الاحتساب العكسي', a: F.rc, adj: 0, v: F.rcV } : { n: '9', t: 'الاستيرادات الخاضعة لآلية الاحتساب العكسي', ...Z, na: 1 },   // v56.51
       cell('10', 'المشتريات الخاضعة للنسبة الصفرية', SP.p[10], shP), cell('11', 'المشتريات المعفاة', SP.p[11], shP),
-      ...(Math.abs(SP.p.un) > 0.004 ? [{ n: '10–11', t: 'مشتريات بلا ضريبة مدخلات غير مصنفة' + (tpOn ? ' — صنّفها في «الأدوات الضريبية»' : ''), a: SP.p.un, adj: 0, v: 0 }] : []),
+      ...(Math.abs(SP.p.un) > 0.004 ? [{ n: '10–11', t: 'مشتريات بلا ضريبة مدخلات غير مصنفة' + (tpOn ? ' — خارج الإجمالي؛ صنّفها في «الأدوات الضريبية»' : ' — خارج الإجمالي؛ ليست بندًا رسميًا، صنّفها قبل تقديم الإقرار'), a: SP.p.un, adj: 0, v: 0 }] : []),
       { n: '12', t: 'إجمالي المشتريات', a: b12, adj: F.pAdj, v: PB.b12v, tot: 1 },
       { n: '13', t: 'إجمالي ضريبة القيمة المضافة المستحقة عن الفترة', v: vatDue, tot: 1, only: 1 },
       VR ? { n: '14', t: 'تصحيحات من الفترات السابقة (بحد ±5,000 ر.س)', v: VR.b14, only: 1 } : { n: '14', t: 'تصحيحات من الفترات السابقة (بحد ±5,000 ر.س)', v: 0, only: 1, na: 1 },
@@ -580,8 +580,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const VR = vatV2 && from && to ? vatReturn(LE.filter(e => !e.closing), vatCloses, from, to, vatRefunds) : null;
   const tpOn = taxPlusOn(org);   // v56.152: البنود 3–5 و8 و10–11 من التصنيف ومستندات الاستيراد
   const TPR = useMemo(() => tpOn && taxOn && from && to ? vatRegister(org, ops, { A, from, to }) : null, [tpOn, taxOn, org, ops, A, from, to]);
-  const RG = useMemo(() => taxOn && from && to ? (tpOn ? TPR : vatRegister(org, ops, { A: { ...A, entries: LE }, from, to, tags: [] })) : null, [tpOn, taxOn, TPR, org, ops, A, LE, from, to]);   // v56.243 مصدر الإقرار الموحد
-  const TPC = TPR ? vatCatBoxes([...TPR.sales, ...TPR.purch], ops.vatTags) : null, TPI = TPR ? vatImpBox(TPR.purch) : null;
+  const RG = useMemo(() => !taxOn ? null : (tpOn && TPR) ? TPR : vatRegister(org, ops, { A: { ...A, entries: LE }, from: from || undefined, to: to || undefined, tags: tpOn ? (ops.vatTags || []) : [] }), [tpOn, taxOn, TPR, org, ops, A, LE, from, to]);   // v56.243 مصدر الإقرار الموحد (وبلا فترة: كل القيود كما يفعل السجل)   // v56.243 مصدر الإقرار الموحد
+  const TPI = TPR ? vatImpBox(TPR.purch) : null;
   const vrUsedBy = (id) => vatCloses.find(c => c.vatClose.carryUsed && c.vatClose.carryUsed[id]);
   const vatRefundAsk = async (c) => { if (!canTax) return say('طلب الاسترداد لمسؤول النظام', 'no');
     if (!window.confirm('تسجيل أن رصيد فترة ' + c.vatClose.from + ' ← ' + c.vatClose.to + ' (' + money(-c.vatClose.net) + ') طُلب استرداده من الهيئة؟\nلن يُرحَّل بعدها إلى الإقرارات التالية، ويُقيَّد الاسترداد عند استلامه بقيد يدوي (من البنك إلى 2302).')) return;

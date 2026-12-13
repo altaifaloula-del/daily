@@ -19566,25 +19566,28 @@ function vatRegister(org, ops, opts = {}) {
   const pl = purch.filter(r => !r.cats), pc = purch.filter(r => r.cats);
   const boxes = [
     { n: '1', ar: 'المبيعات الخاضعة للنسبة الأساسية', net: t(std(sales), r => r.net), vat: t(std(sales), r => r.vat) },
-    ...(!tagOn ? [{ n: '3–5', ar: 'مبيعات بلا ضريبة (صفرية/معفاة/صادرات)', net: t(non(sales), r => r.net), vat: 0, note: 'غير مصنفة في المنصة — صنّفها عند تعبئة الإقرار' }] : [
+    ...(!tagOn ? [{ n: '3–5', ar: 'مبيعات بلا ضريبة (صفرية/معفاة/صادرات)', net: t(non(sales), r => r.net), vat: 0, un: true, note: 'غير مصنفة في المنصة — خارج الإجمالي 6؛ صنّفها عند تعبئة الإقرار' }] : [
       { n: '3', ar: 'المبيعات المحلية الخاضعة للنسبة الصفرية', net: SP.s[3], vat: 0 }, { n: '4', ar: 'الصادرات', net: SP.s[4], vat: 0 }, { n: '5', ar: 'المبيعات المعفاة', net: SP.s[5], vat: 0 },
-      ...(Math.abs(SP.s.un) > 0.004 ? [{ n: '3–5', ar: 'مبيعات بلا ضريبة غير مصنفة', net: SP.s.un, vat: 0, note: 'صنّفها في «الأدوات الضريبية» قبل تقديم الإقرار' }] : [])]),
-    { n: '6', ar: 'إجمالي المبيعات', net: anR(t(sales, r => r.net) - SP.s.out), vat: sOut, tot: true, ...(Math.abs(SP.s.out) > 0.004 ? { note: 'يستبعد ' + money(SP.s.out) + ' خارج نطاق الضريبة (لا تظهر في الإقرار)' } : {}) },
+      ...(Math.abs(SP.s.un) > 0.004 ? [{ n: '3–5', ar: 'مبيعات بلا ضريبة غير مصنفة', net: SP.s.un, vat: 0, un: true, note: 'خارج الإجمالي 6 — صنّفها في «الأدوات الضريبية» قبل تقديم الإقرار' }] : [])]),
+    { n: '6', ar: 'إجمالي المبيعات', net: anR(t(sales, r => r.net) - SP.s.out - (tagOn ? SP.s.un : t(non(sales), r => r.net))), vat: sOut, tot: true,   // v56.243 (قرار المالك): غير المصنف خارج الإجمالي
+      ...(Math.abs(SP.s.out) > 0.004 ? { note: 'يستبعد ' + money(SP.s.out) + ' خارج نطاق الضريبة (لا تظهر في الإقرار)' } : {}) },
     ...(!tagOn && !catOn ? [
-    { n: '7', ar: 'المشتريات الخاضعة للنسبة الأساسية', net: t(std(purch), r => r.net), vat: t(std(purch), r => r.vat) },
-    { n: '10–11', ar: 'مشتريات بلا ضريبة مدخلات (صفرية/معفاة/من غير مسجّل)', net: t(non(purch).filter(r => !r.rc), r => r.net), vat: 0, note: 'غير مصنفة في المنصة' },   // v56.51: فاتورة الاحتساب العكسي في بند 9 لا هنا
-    { n: '12', ar: 'إجمالي المشتريات', net: t(purch.filter(r => !r.rc), r => r.net), vat: pIn, tot: true }] : [
+    { n: '7', ar: 'المشتريات الخاضعة للنسبة الأساسية', net: t(std(purch).filter(r => !r.imp), r => r.net), vat: t(std(purch).filter(r => !r.imp), r => r.vat) },
+    ...(purch.some(r => r.imp) ? [{ n: '8', ar: 'الاستيرادات الخاضعة للضريبة المدفوعة في الجمارك', net: t(purch.filter(r => r.imp), r => r.net), vat: t(purch.filter(r => r.imp), r => r.vat) }] : []),
+    { n: '10–11', ar: 'مشتريات بلا ضريبة مدخلات (صفرية/معفاة/من غير مسجّل)', net: t(non(purch).filter(r => !r.rc), r => r.net), vat: 0, un: true, note: 'غير مصنفة في المنصة — خارج الإجمالي 12' },   // v56.51: فاتورة الاحتساب العكسي في بند 9 لا هنا
+    { n: '12', ar: 'إجمالي المشتريات', net: anR(t(purch.filter(r => !r.rc), r => r.net) - t(non(purch).filter(r => !r.rc), r => r.net)), vat: pIn, tot: true }] : [   // v56.243 (قرار المالك): غير المصنف خارج الإجمالي
       // v56.238: فئات السطر — S في 7، وZ في 10، وE في 11، وO خارج الإقرار · v56.243: ومعها وسوم الأدوات الضريبية لما بلا فئات
-      { n: '7', ar: 'المشتريات الخاضعة للنسبة الأساسية', net: anR(t(std(pl), r => r.net) + SP.p.cS), vat: anR(t(std(pl), r => r.vat) + t(pc, r => r.vat)) },
+      { n: '7', ar: 'المشتريات الخاضعة للنسبة الأساسية', net: anR(t(std(pl).filter(r => !r.imp), r => r.net) + SP.p.cS), vat: anR(t(std(pl).filter(r => !r.imp), r => r.vat) + t(pc, r => r.vat)) },
+      ...(purch.some(r => r.imp) ? [{ n: '8', ar: 'الاستيرادات الخاضعة للضريبة المدفوعة في الجمارك', net: t(purch.filter(r => r.imp), r => r.net), vat: t(purch.filter(r => r.imp), r => r.vat) }] : []),   // v56.243: كما في «نموذج الإقرار»
       { n: '10', ar: 'المشتريات الخاضعة للنسبة الصفرية', net: SP.p[10], vat: 0 },
       { n: '11', ar: 'المشتريات المعفاة', net: SP.p[11], vat: 0 },
-      ...(Math.abs(SP.p.un) > 0.004 ? [{ n: '10–11', ar: catOn && !tagOn ? 'مشتريات بلا ضريبة مدخلات غير مصنفة (فواتير قبل ضريبة السطر)' : 'مشتريات بلا ضريبة مدخلات غير مصنفة', net: SP.p.un, vat: 0, note: 'غير مصنفة في المنصة' }] : []),
-      { n: '12', ar: 'إجمالي المشتريات', net: anR(t(purch.filter(r => !r.rc), r => r.net) - SP.p.out), vat: pIn, tot: true, ...(Math.abs(SP.p.out) > 0.004 ? { note: 'يستبعد ' + money(SP.p.out) + ' خارج نطاق الضريبة (لا تظهر في الإقرار)' } : {}) }]),
+      ...(Math.abs(SP.p.un) > 0.004 ? [{ n: '10–11', ar: catOn && !tagOn ? 'مشتريات بلا ضريبة مدخلات غير مصنفة (فواتير قبل ضريبة السطر)' : 'مشتريات بلا ضريبة مدخلات غير مصنفة', net: SP.p.un, vat: 0, un: true, note: 'غير مصنفة في المنصة — خارج الإجمالي 12' }] : []),
+      { n: '12', ar: 'إجمالي المشتريات', net: anR(t(purch.filter(r => !r.rc), r => r.net) - SP.p.out - SP.p.un), vat: pIn, tot: true, ...(Math.abs(SP.p.out) > 0.004 ? { note: 'يستبعد ' + money(SP.p.out) + ' خارج نطاق الضريبة (لا تظهر في الإقرار)' } : {}) }]),
     { n: '13', ar: 'صافي الضريبة المستحقة للفترة', net: null, vat: anR(sOut - pIn), tot: true }
   ];
   if (bdA.length) { const ad = { adj: t(bdA, r => r.vat), adjNet: t(bdA, r => r.net) }; Object.assign(boxes.find(b => b.n === '1'), ad); Object.assign(boxes.find(b => b.n === '6'), ad); }
   // v56.51 (1): بند مستقل للاحتساب العكسي (فقط إن وُجد) — ضريبته مخرجات مستحقة، ويُخصم منها القابل للاسترداد في المشتريات
-  if (rcm.length) { boxes.splice(boxes.findIndex(b => b.n === '7') + 1, 0, { n: '9', ar: 'الاستيرادات الخاضعة للاحتساب العكسي', net: t(rcm, r => r.net), vat: rcOut, rc: true, rcIn,
+  if (rcm.length) { boxes.splice(Math.max(boxes.findIndex(b => b.n === '7'), boxes.findIndex(b => b.n === '8')) + 1, 0, { n: '9', ar: 'الاستيرادات الخاضعة للاحتساب العكسي', net: t(rcm, r => r.net), vat: rcOut, rc: true, rcIn,
       note: 'ضريبتها مستحقة (مخرجات) وتُخصم مدخلاتٍ إلا غير القابل للاسترداد (' + money(anR(rcOut - rcIn)) + ') — طريقة تعبئتها في البوابة يؤكّدها المختص' });
     const b12 = boxes.find(b => b.n === '12'), b13 = boxes.find(b => b.n === '13'); b12.net = anR(b12.net + t(rcm, r => r.net)); b12.vat = anR(pIn + rcIn); b13.vat = anR(sOut + rcOut - pIn - rcIn); }
   const checks = [];
