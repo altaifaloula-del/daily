@@ -7,6 +7,7 @@ import { jePartnerIndex } from '../../App.jsx';
 import { jeMemoOf, jeDesc, fyStartOfOrg } from '../../App.jsx';   // v56.98 (§11.1، §11.3): البيان «العنوان — البيان» وبيان السطر — org.jeMemo.on (معطّل افتراضيًا)
 import { RptTable } from '../rpt/RptTable.jsx';   // v50.0 نموذج منظومة التقارير الموحدة
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 const fmt = (n) => n < 0 ? '(' + money(-n) + ')' : money(n);
 const dl = (blob, name) => { const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); };
@@ -59,8 +60,8 @@ export function GeneralLedger({ org, ops, A, mode, code, setCode, from, to, bf, 
       <div className="card-h"><div className="card-t"><BookOpen size={15} color="var(--brass)" />دفتر الأستاذ — {per}</div>
         <div className="row" style={{ gap: 6 }}>{filters}</div></div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-        <select className="sel" style={{ minWidth: 260 }} aria-label="الحساب" value={code} onChange={e => setCode(e.target.value)}>
-          <option value="">اختر الحساب…</option>{accs.map(a => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}</select>
+        <AcctPick org={org} accounts={accs} value={code} onChange={_acc => setCode(_acc)} ariaLabel="الحساب" emptyLabel="اختر الحساب…"><select className="sel" style={{ minWidth: 260 }} aria-label="الحساب" value={code} onChange={e => setCode(e.target.value)}>
+          <option value="">اختر الحساب…</option>{accs.map(a => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}</select></AcctPick>
         <label className="row" style={{ gap: 5, fontSize: 12.5 }}><input type="checkbox" checked={sub} onChange={e => setSub(e.target.checked)} />مع الحسابات الفرعية</label>
       </div>
       {!L ? <div className="empty">اختر حسابًا لعرض كشفه برصيد جارٍ — أو اضغط اسم حساب في «ميزان المراجعة» أو «حركة الحسابات».</div> : <>

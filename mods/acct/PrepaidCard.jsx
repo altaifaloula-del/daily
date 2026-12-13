@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { CalendarClock, Check, X, Plus } from 'lucide-react';
 import { ppSchedule, ppCheck, ppApprove, ppAssetOk, ppExpOk, lsOn, lsDue, lsDraft, canApproveJe, Field, Modal, money, uid, nowISO, today } from '../../App.jsx';
+import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 export function PrepaidCard({ org, ops, A, me, commit, say, canPost }) {
   const [f, setF] = useState(null); const L = ops.prepaids || [];
@@ -47,8 +48,8 @@ export function PrepaidCard({ org, ops, A, me, commit, say, canPost }) {
         <Field label="أول شهر إطفاء"><input type="month" className="inp" aria-label="أول شهر إطفاء" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} /></Field>
         <Field label="عدد الأشهر"><input className="inp n" inputMode="numeric" aria-label="عدد أشهر الإطفاء" value={f.months} onChange={e => setF({ ...f, months: e.target.value.replace(/\D/g, '') })} /></Field>
       </div>
-      <Field label="حساب المصروف الذي سُجّلت عليه الدفعة"><select className="sel" aria-label="حساب المصروف" value={f.expAcc} onChange={e => setF({ ...f, expAcc: e.target.value })}><option value="">—</option>{exps.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
-      <Field label="حساب المصروف المدفوع مقدمًا (أصل)"><select className="sel" aria-label="حساب المدفوع مقدمًا" value={f.assetAcc} onChange={e => setF({ ...f, assetAcc: e.target.value })}><option value="">—</option>{assets.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
+      <Field label="حساب المصروف الذي سُجّلت عليه الدفعة"><AcctPick org={org} accounts={exps} value={f.expAcc} onChange={_acc => setF({ ...f, expAcc: _acc })} ariaLabel="حساب المصروف" emptyLabel="—"><select className="sel" aria-label="حساب المصروف" value={f.expAcc} onChange={e => setF({ ...f, expAcc: e.target.value })}><option value="">—</option>{exps.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick></Field>
+      <Field label="حساب المصروف المدفوع مقدمًا (أصل)"><AcctPick org={org} accounts={assets} value={f.assetAcc} onChange={_acc => setF({ ...f, assetAcc: _acc })} ariaLabel="حساب المدفوع مقدمًا" emptyLabel="—"><select className="sel" aria-label="حساب المدفوع مقدمًا" value={f.assetAcc} onChange={e => setF({ ...f, assetAcc: e.target.value })}><option value="">—</option>{assets.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick></Field>
       {brs.length > 0 && <Field label="مركز التكلفة (اختياري) — إيجار كل فرع مستند مستقل"><select className="sel" aria-label="فرع المدفوع مقدمًا" value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })}><option value="">المركز الرئيسي</option>{brs.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
       <div className="note" style={{ marginTop: 8 }}>بعد الاعتماد: مدين المدفوع مقدمًا / دائن المصروف بتاريخ الدفعة، ثم كل شهر: مدين المصروف / دائن المدفوع مقدمًا ({f.months && Number(f.amount) ? money(Math.floor(Number(f.amount) / Number(f.months) * 100) / 100) : '—'} شهريًا تقريبًا).</div>
     </Modal>}

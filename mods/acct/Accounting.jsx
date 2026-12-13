@@ -83,6 +83,8 @@ import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v5
 import { jePartnerIndex } from '../../App.jsx';   // v56.215 عمود «الشريك» بعد اسم الحساب (يتبع org.jeMemo.on)
 import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';   // v56.98 واجهة المرحلة 1 (org.jeMemo، معطّل افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 ضابط تاريخ القيد
+import { AcctPick } from '../ui/AcctPick.jsx';
+import { acctPickOn, acctMatch } from '../../acct-pick.js';   // v56.223 بحث دليل الحسابات   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctIntent, pulse, shellNav }) {
   // v56.92: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + «القيود اليدوية» بالواجهة الجديدة (قسم jm)؛ وإلا كما كان حرفيًا
@@ -146,7 +148,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const [lockTo, setLockTo] = useState('');         // شهر القفل الجديد (v8.4)
   const [unReason, setUnReason] = useState('');     // سبب الفتح الاستثنائي
   const [unTo, setUnTo] = useState('');             // الحد الجديد بعد الفتح (فارغ = فتح الكل)
-  const [glCode, setGlCode] = useState('');         // v49.4 دفتر الأستاذ: الحساب المعروض
+  const [glCode, setGlCode] = useState('');
+  const [coaQ, setCoaQ] = useState('');   // v56.223 بحث دليل الحسابات (يظهر مع org.uiCfg.acctPick فقط)         // v49.4 دفتر الأستاذ: الحساب المعروض
 
   // فتح شاشة محددة قادمة من مركز التطبيقات (دليل/ميزان/قوائم…)
   useEffect(() => { if (acctIntent && acctIntent.v) setView(acctIntent.v); }, [acctIntent && acctIntent.ts]);
@@ -2217,6 +2220,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <CoaReview org={org} ops={ops} A={A} me={me} commitOrg={commitOrg} say={say} />
           {coaV2On(org) ? <CoaTree org={org} ops={ops} A={A} canEdit={canEdit && !coaAsk} commitOrg={commitOrg} say={say} onEdit={a => setCoaF({ code: a.code, name: a.name, kind: a.kind, origCode: a.code })} onDelete={delAcct} /> :
           <div className="tw">
+            {acctPickOn(org) && <input className="inp" data-coa-q aria-label="بحث في دليل الحسابات" placeholder="ابحث برقم الحساب أو بأي جزء من اسمه" value={coaQ} onChange={e => setCoaQ(e.target.value)} style={{ maxWidth: 360, minHeight: 44, marginBottom: 8 }} />}
             <table className="tb">
               <thead><tr><th>الرمز</th><th>الحساب</th><th style={{ textAlign: 'end' }}>مدين</th><th style={{ textAlign: 'end' }}>دائن</th><th style={{ textAlign: 'end' }}>الرصيد</th></tr></thead>
               <tbody>
@@ -2224,7 +2228,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   <React.Fragment key={k}>
                     <tr><td colSpan={5} style={{ background: 'var(--acc-soft)', fontWeight: 800, color: 'var(--brass-t)', fontSize: 12.5 }}>
                       {ACC_KIND[k].ar} <span style={{ color: 'var(--faint)', fontWeight: 500, fontSize: 10.5 }}>· طبيعته {ACC_KIND[k].nature}</span></td></tr>
-                    {A.accounts.filter(a => a.kind === k).map(a => (
+                    {A.accounts.filter(a => a.kind === k && (!coaQ || acctMatch(a, coaQ))).map(a => (
                       <tr key={a.code} style={{ opacity: a.active ? 1 : .55 }}>
                         <td>{codeChip(a.code)}</td>
                         <td style={{ fontSize: 12.5 }}>{a.name}
@@ -3706,7 +3710,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   <div className="grid g4" style={{ gap: 8 }}>
                     <Field label="المبلغ"><input className="inp n" inputMode="decimal" value={vpay.amount} onChange={e => setVpay(v => ({ ...v, amount: e.target.value }))} /></Field>
                     <Field label="التاريخ"><input className="inp" type="date" value={vpay.date} onChange={e => setVpay(v => ({ ...v, date: e.target.value }))} /></Field>
-                    <Field label="من حساب"><select className="inp" value={vpay.acc} onChange={e => setVpay(v => ({ ...v, acc: e.target.value }))}>{cashAccts.map(a => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}</select></Field>
+                    <Field label="من حساب"><AcctPick org={org} accounts={cashAccts} value={vpay.acc} onChange={_acc => setVpay(v => ({ ...v, acc: _acc }))}><select className="inp" value={vpay.acc} onChange={e => setVpay(v => ({ ...v, acc: e.target.value }))}>{cashAccts.map(a => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}</select></AcctPick></Field>
                     <Field label="رقم السداد/الفاتورة (اختياري)"><input className="inp" value={vpay.ref} onChange={e => setVpay(v => ({ ...v, ref: e.target.value }))} /></Field>
                   </div>
                   <div className="row" style={{ gap: 8 }}><button className="btn pri" onClick={postVatPay}><Check size={14} />ترحيل قيد السداد</button><button className="btn gh" onClick={() => setVpay(null)}>إلغاء</button></div>
@@ -4232,7 +4236,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                             <span style={{ flex: '1 1 180px', minWidth: 0, fontSize: 12 }}>{g.sample}{S.kind && <span className="badge b-sky" style={{ marginInlineStart: 6 }}>{S.kind}</span>}{S.src === 'learn' && <span className="badge b-dim" style={{ marginInlineStart: 6 }} title="من قيود سابقة من الكشف نفسه">تعلّم ×{S.n}</span>}</span>
                             <span className="num" style={{ minWidth: 28, textAlign: 'center' }} title={nDesc + ' أوصاف مختلفة'}>{g.n}{nDesc > 1 && <small style={{ display: 'block', fontSize: 10, color: 'var(--dim)' }}>{nDesc} أوصاف</small>}</span>
                             <b className="num" style={{ minWidth: 80, textAlign: 'end', color: g.total < 0 ? 'var(--rose)' : 'var(--mint)' }}>{money(g.total)}</b>
-                            <select className="sel" style={{ flex: '1 1 170px', minWidth: 0 }} aria-label="الحساب المقابل للمجموعة" value={val} onChange={e => setGrpAcc(f => ({ ...f, [g.key]: e.target.value }))}><option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+                            <AcctPick org={org} accounts={accOpts} value={val} onChange={_acc => setGrpAcc(f => ({ ...f, [g.key]: _acc }))} ariaLabel="الحساب المقابل للمجموعة" emptyLabel="— الحساب المقابل —"><select className="sel" style={{ flex: '1 1 170px', minWidth: 0 }} aria-label="الحساب المقابل للمجموعة" value={val} onChange={e => setGrpAcc(f => ({ ...f, [g.key]: e.target.value }))}><option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick>
                             <button className="btn sm pri" style={{ minHeight: 44 }} onClick={() => postGroup(g)} data-stmt-group-post>جهّز ({Math.min(g.n, GRP_MAX)})</button></div>); })}
                       </div>
                       {G.length > 40 && <div className="note">يظهر أكبر 40 نوعًا؛ الباقي بالأسطر أدناه.</div>}
@@ -4243,8 +4247,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                       {fullM.bankUn.map(x => (
                         <tr key={x.i}>{fullM.groups && <td><input type="checkbox" aria-label={'تحديد سطر الكشف ' + x.date} data-br-bank checked={brSel.bank.includes(x.key)} onChange={() => brPickT('bank', x.key)} /></td>}<td className="num" style={{ fontSize: 11.5 }}>{x.date}</td><td style={{ fontSize: 12 }}>{x.desc || '—'}{x.carried && <span className="badge b-amber" style={{ marginInlineStart: 6 }}>من شهر سابق</span>}{brChq(x)}{stKinds[x.i] && stKinds[x.i].kind && <span className="badge b-sky" style={{ marginInlineStart: 6 }}>{stKinds[x.i].kind}</span>}{stKinds[x.i] && stKinds[x.i].src === 'learn' && <span className="badge b-dim" style={{ marginInlineStart: 6 }}>تعلّم</span>}</td>
                           <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.amount < 0 ? 'var(--rose)' : 'var(--mint)' }}>{money(x.amount)}</td>
-                          <td><select className="sel" style={{ minWidth: 170 }} value={fixAcc[x.i] || ''} onChange={e => setFixAcc(f => ({ ...f, [x.i]: e.target.value }))}>
-                            <option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
+                          <td><AcctPick org={org} accounts={accOpts} value={fixAcc[x.i] || ''} onChange={_acc => setFixAcc(f => ({ ...f, [x.i]: _acc }))} emptyLabel="— الحساب المقابل —"><select className="sel" style={{ minWidth: 170 }} value={fixAcc[x.i] || ''} onChange={e => setFixAcc(f => ({ ...f, [x.i]: e.target.value }))}>
+                            <option value="">— الحساب المقابل —</option>{accOpts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></AcctPick></td>
                           <td>{x.linked ? <span className="badge b-amber" data-stmt-linked>{x.linked}</span> : <button className="btn sm pri" onClick={() => postFix(x)}>قيّد</button>}</td></tr>))}
                     </tbody></table></div></>}
                   {fullM.bookUn.length > 0 && <>
@@ -4613,14 +4617,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           {jm.lines.map((l, i) => (
             <div key={i} className="enterprise-je-line" data-rowgrp="jm" data-rowi={i}>
               <RowGrip grp="jm" i={i} n={jm.lines.length} onMove={jmMove} />
-              <select className="sel jm-acc" aria-label={isEn() ? 'Account' : 'الحساب'} value={l.code} onChange={e => jmUp(i, 'code', e.target.value)}>
+              <AcctPick org={org} accounts={A.accounts.filter(a => !a.susp && !a.off)} value={l.code} onChange={_acc => jmUp(i, 'code', _acc)} ariaLabel={isEn() ? 'Account' : 'الحساب'} emptyLabel="— اختر الحساب —"><select className="sel jm-acc" aria-label={isEn() ? 'Account' : 'الحساب'} value={l.code} onChange={e => jmUp(i, 'code', e.target.value)}>
                 <option value="">— اختر الحساب —</option>
                 {kinds.map(k => (
                   <optgroup key={k} label={ACC_KIND[k].ar}>
                     {A.accounts.filter(a => a.kind === k && !a.susp && !a.off && (a.code === l.code || !String(jm.accQ || '').trim() || (a.code + ' ' + a.name).includes(String(jm.accQ).trim()))).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
                   </optgroup>
                 ))}
-              </select>
+              </select></AcctPick>
               <label className="enterprise-je-amount">
                 {isEn() ? 'Debit' : 'مدين'}
                 <input className="inp n jm-d" inputMode="decimal" placeholder="0.00" value={l.debit}
