@@ -37,6 +37,13 @@ test('٢) ربط الواجهة', () => {
   assert.match(s, /!svcCt\.has\(String\(a\.code\)\)/); assert.match(s, /حساب رقابة لا يُستعمل في بند فاتورة خدمات/);
   assert.match(s, /by: \(orig && orig\.by\) \|\| me\.name, byId:/); assert.match(s, /!docId && orig && orig\.docId \? \{ docId: orig\.docId \}/);
   assert.match(s, /const why0 = brRcvWhy\(r, auto\);[^\n]*\n\s+if \(why0\) \{/, 'الحارس لم يعد داخل تعليق');
+  // المراجعة الثانية: الحفظ المرفوض داخل الـ mutator لا يُكتب في سجل التدقيق (log.skip)، والأعلام تُصفَّر في كل محاولة
+  assert.equal((s.match(/skip: \(\) =>/g) || []).length, 12);
+  for (const v of ['delErr', 'rcvErr', 'grnErr', 'retErr', 'pdnErr', 'sdErr']) assert.ok(s.includes('commit(d => { ' + v + " = '';"), v);
+  assert.equal((s.match(/sdGone = false; if \(f\.draftId/g) || []).length, 4);
+  assert.match(s, /\{ \.\.\.extra, skip: \(\) => billed \}/);
+  const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /typeof log\.skip === 'function'\) \? \(log\.skip\(\) \? null :/);
   const m = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');
   assert.match(m, /id: 'invby'/); assert.match(m, /invByApply\(d\.invoices, plan\.fill\)/);
 });

@@ -6726,7 +6726,8 @@ function PlatformApp() {
       return false;
     }
     // v56.6: السجل قد يُقرَّر بعد الحفظ (دالة) — إجراء رُفض داخل الحفظ (إلغاء/نقل طاولة) لا يُكتب في سجل التدقيق
-    const logNow = typeof log === 'function' ? log() : log;
+    // v56.234: log.skip() — حفظ رُفض داخل الـ mutator (إعادة الفحص على البيانات الحية) لا يُكتب في السجل، مع بقاء perm/need للبوابة أعلاه
+    const logNow = typeof log === 'function' ? log() : (log && typeof log === 'object' && typeof log.skip === 'function') ? (log.skip() ? null : (({ skip, ...r }) => { void skip; return r; })(log)) : log;
     if (logNow && me) await appendAudit({
       id: uid('lg'), timestamp: nowISO(), at: Date.now(), userName: me.name, userRole: me.role,
       userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...logNow
