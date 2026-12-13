@@ -44,7 +44,7 @@ import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeede
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
-import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
+import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
    الحزمة الأولى تحمل الدخول والرئيسية والهيكل فقط؛ كل تطبيق في ملف مستقل يُنزَّل عند فتحه (ثم يُجلب الباقي بهدوء في الخلفية).
@@ -5402,6 +5402,19 @@ function apDraftDup(ops, rec, exceptId) {
     || ((ops.apDrafts || []).some(x => x.id !== exceptId && x.status === 'pending' && x.rec && x.rec.supplierId === sid && String(x.rec.invoiceNo || '').trim() === no))
     || !!sdNoTaken(ops, sid, no, exceptId);   // v56.232: والمسودات الذاتية
 }
+/* v56.234 (قرار المالك بعد المراجعة): استكمال «المنشئ» لفواتير الموردين القديمة من سجل التدقيق — فصل المهام في السداد (inv.by) لا يعمل بدونه.
+   يُطابق إدخال «إنشاء» واحدًا بالمعرّف (targetId) لفاتورة بلا by؛ تعدد الإدخالات أو غياب الاسم ⇒ لا تُستكمل وتُعرض. عرض قبل الحفظ، ولا يمس المبالغ. */
+function invByBackfill(invoices, audit) {
+  const cr = {}; (audit || []).forEach(a => { if (!a || a.actionType !== 'create' || !a.targetId) return; (cr[a.targetId] = cr[a.targetId] || []).push(a); });
+  const fill = [], miss = [];
+  (invoices || []).forEach(i => { if (!i || i.by || i.creditNote || i.supDebit || i.source === 'closing') return;
+    const hits = (cr[i.id] || []).filter(a => a.userName && a.userName !== 'legacy');
+    const names = [...new Set(hits.map(a => a.userName))];
+    if (names.length === 1) fill.push({ id: i.id, invoiceNo: i.invoiceNo || '', by: names[0] }); else miss.push({ id: i.id, invoiceNo: i.invoiceNo || '', why: names.length ? 'أكثر من منشئ في السجل' : 'لا إدخال إنشاء في السجل المتاح' }); });
+  return { fill, miss };
+}
+const invByApply = (invoices, fill) => { const m = new Map((fill || []).map(x => [x.id, x.by])); return (invoices || []).map(i => i && m.has(i.id) && !i.by ? { ...i, by: m.get(i.id), byFrom: 'audit' } : i); };
+export { invByBackfill, invByApply };
 /* v56.232 — مسودة فاتورة المورد ثم الترحيل (docs/design/SUP_INV_DRAFT_SPEC.md، قرارات المالك D1–D11 في 2026-12-13):
    المسودة «نموذج محفوظ» في ops.apDrafts بحالة 'draft' وحقل form — لا تدخل ops.invoices ولا الدفاتر ولا المخزون حتى يرحّلها المحاسب نفسه
    بمسار الحفظ القائم. المفتاح org.apDraftV.on مطفأ افتراضيًا؛ بلا مسودات لا يتغير شيء. */
@@ -5588,7 +5601,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.241';
+const APP_VER = 'v56.242';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6736,7 +6749,8 @@ function PlatformApp() {
       return false;
     }
     // v56.6: السجل قد يُقرَّر بعد الحفظ (دالة) — إجراء رُفض داخل الحفظ (إلغاء/نقل طاولة) لا يُكتب في سجل التدقيق
-    const logNow = typeof log === 'function' ? log() : log;
+    // v56.234: log.skip() — حفظ رُفض داخل الـ mutator (إعادة الفحص على البيانات الحية) لا يُكتب في السجل، مع بقاء perm/need للبوابة أعلاه
+    const logNow = typeof log === 'function' ? log() : (log && typeof log === 'object' && typeof log.skip === 'function') ? (log.skip() ? null : (({ skip, ...r }) => { void skip; return r; })(log)) : log;
     if (logNow && me) await appendAudit({
       id: uid('lg'), timestamp: nowISO(), at: Date.now(), userName: me.name, userRole: me.role,
       userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...logNow
@@ -6799,9 +6813,6 @@ function PlatformApp() {
       if (lkWhy) { say(lkWhy === 'accounts' ? LOCK_ACC_MSG : 'لم يُحفظ: هذا التعديل يغيّر قيودًا في شهر مقفل محاسبيًا 🔒 — الفتح الاستثنائي من المحاسبة ← الإقفال', 'no'); return false; }
       const cl = coaClashNew(latest, next); if (cl) { say(cl, 'no'); return false; }   // v56.139 (COA-10)
       // v56.239 (H2a): الفصل/النسخ — العناصر المتغيرة تُكتب قبل المنشأة (فشلها في الفصل يوقف الحفظ؛ في النسخ المزدوج تحذير فقط)
-      // v56.241 (H2b): إجماليات الرواتب بلا أسماء تُحدَّث على جهاز يملك الرواتب والجنسية (للأجهزة بلا صلاحية — لا صفر صامت)
-      if (hrpMode(next) !== 'off' && hrpCanAll(next, ['sal', 'nat'])) { const gc = next.gosiCfg || {}; const tot = hrpTotals(next.employees, e => { if (!(gc.enabled && e.gosiSubject)) return 0; const gr = gosiRatesFor(e, gc); return gr.base * gr.er / 100; });
-        if (JSON.stringify(tot) !== JSON.stringify((next.hrPii || {}).tot)) next = { ...next, hrPii: { ...next.hrPii, tot, totAt: nowISO() } }; }
       const hp = hrpPrepareSave(next, hrpRef.current);
       if (hp.err) { say('لم يُحفظ: تعديل بيانات الموظفين الحساسة يتطلب دخول مسؤول النظام بالتحقق بخطوتين', 'no'); return false; }
       // كتابة مشروطة (مدقق الأمن): مسؤولان يحفظان معًا ⇒ الثاني «تعارض» فيعيد القراءة والدمج — لا يمحو تعديل الأول
