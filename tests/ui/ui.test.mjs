@@ -1746,7 +1746,7 @@ test('v44.3 طلب شراء الفرع ← أمر شراء لمستودع الف
   await c2.p.locator('[data-svc]').click(); await c2.p.waitForTimeout(200);
   r = await c2.p.evaluate(() => { const sel = document.querySelector('select[aria-label="حساب البند 1"]'); const v = [...sel.querySelectorAll('option')].map(o => o.value).filter(Boolean);
     return { groups: [...sel.querySelectorAll('optgroup')].map(g => g.label), has: ['1101', '1501', '4101', '5198'].map(c => v.includes(c)), ap: v.includes('2101'), sorted: v.join() === [...v].sort().join() }; });
-  assert.deepEqual(r, { groups: ['الأصول', 'الالتزامات', 'حقوق الملكية', 'الإيرادات', 'المصروفات'], has: [true, true, true, true], ap: false, sorted: true });
+  assert.deepEqual(r, { groups: ['الأصول', 'الالتزامات', 'حقوق الملكية', 'الإيرادات', 'المصروفات'], has: [false, false, true, true], ap: false, sorted: true });   // v56.234 (قرار المالك يعدّل v44.3): حسابات الرقابة والقائمة الأوسع (النقد 1101، ضريبة المدخلات 1501) ممنوعة في بنود الخدمات
   await c2.ctx.close();
   assert.deepEqual([...b.errs, ...c.errs, ...b2.errs, ...c2.errs], []);
 });
