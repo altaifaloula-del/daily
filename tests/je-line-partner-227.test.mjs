@@ -82,3 +82,13 @@ test('الواجهة: الحقل خلف المفتاح، وممنوع على ا�
   assert.match(rd('mods/inv/Partners.jsx'), /jeMemoOf\(org\)\.partnerLine && \(cur\.type === 'supplier' \|\| cur\.type === 'customer'\) && <div className="note" data-ledger-jmwarn/);
   assert.match(rd('mods/admin/SystemMaintenance.jsx'), /\['partnerLine', 'الشريك على سطر القيد اليدوي'/);
 });
+
+test('قرار المالك: حذف شريك له سطور قيد ممنوع — الحارس، ولا مسار حذف لبطاقة مورد/عميل في الواجهة دونه', () => {
+  const d = { journalManual: [je('a', '2026-05-01', [['2101', 10, 0, 'sup:S1'], ['1201', 0, 10]]), je('p', '2026-05-02', [['2101', 5, 0, 'sup:S1'], ['1201', 0, 5]], { status: 'pending' })] };
+  assert.match(E.partnerDelBlock(d, 'sup:S1'), /2 سطر قيد يدوي/); assert.equal(E.partnerDelBlock(d, 'sup:S2'), ''); assert.equal(E.partnerDelBlock({}, 'sup:S1'), '');
+  // أي كتابة تُسقط بطاقة مورد أو عميل بمعرّفها يجب أن تمر بالحارس (اليوم: لا يوجد مسار حذف؛ البطاقات تُوقف فقط، وترقية شريك الفرع تحفظ المفتاح)
+  const files = fs.readdirSync(path.join(root, 'mods'), { recursive: true }).filter(f => /\.jsx?$/.test(f)).map(f => 'mods/' + f);
+  for (const f of files) { const s = rd(f);
+    const hits = s.match(/(suppliers|partners): \(\w+\.(suppliers|partners) \|\| \[\]\)\.filter\(\w+ => \w+\.id !== /g) || [];
+    if (hits.length) assert.match(s, /partnerDelBlock\(/, f + ': مسار حذف بطاقة شريك بلا حارس القيود'); }
+});

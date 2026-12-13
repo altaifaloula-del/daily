@@ -4776,7 +4776,10 @@ const jeLive = (j) => !j || !j.status || j.status === 'posted';
 /* v56.227 — الشريك على سطر القيد اليدوي: مورد على 2101 وعميل على 1380 فقط (قرار المالك). غير ذلك لا يُحفظ ولا يُقرأ. */
 const JE_LINE_PARTNER = { '2101': 'sup:', '1380': 'cust:' };
 const jeLinePartnerOk = (code, key) => { const p = JE_LINE_PARTNER[String(code || '')]; return !!(p && typeof key === 'string' && key.startsWith(p) && key.length > p.length); };
-export { JE_LINE_PARTNER, jeLinePartnerOk };
+/* قرار المالك (2026-12-13): يُمنع حذف شريك له سطور قيد يدوي (حتى المعلّقة) — يُعكس القيد أولًا. يُستدعى في أي مسار حذف لبطاقة مورد/عميل. */
+const partnerJeLines = (ops, key) => { let n = 0; ((ops && ops.journalManual) || []).forEach(j => (j && j.lines || []).forEach(l => { if (l && l.partnerKey === key) n++; })); return n; };
+const partnerDelBlock = (ops, key) => { const n = partnerJeLines(ops, key); return n ? 'لا يمكن حذف هذا الشريك: عليه ' + n + ' سطر قيد يدوي. اعكس القيود أولًا أو أوقف البطاقة بدل حذفها.' : ''; };
+export { JE_LINE_PARTNER, jeLinePartnerOk, partnerJeLines, partnerDelBlock };
 const jeOwner = (me) => !!(ROLES[me?.role] || {}).admin;
 /* v56.201 (IC-01، قرار المالك 2026-12-12) تحت org.icCtl: مع المفتاح لا يُرحّل «مسؤول النظام» قيدًا أو سندًا مباشرة — يمر بالاعتماد كغيره؛
    الترحيل المباشر للإدارة العليا وحدها. صلاحيات الاعتماد وإدارة النظام كما هي. العلم يُضبط من المنشأة المحمّلة (icSetOn) كأعلام grrSetOn. */
