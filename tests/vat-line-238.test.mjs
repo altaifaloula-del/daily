@@ -74,6 +74,7 @@ test('٥) ربط الواجهة', () => {
   assert.equal((s.match(/vatCats: k\.vl\.cats/g) || []).length, 2);
   assert.match(s, /\.\.\.\(l\.vc \? \{ vc: l\.vc \} : \{\}\) \}; \}\), \.\.\.\(i\.vatAdj \? \{ vatPrinted: String\(i\.vatAmt\) \} : \{\}\)/, 'التعديل والنسخ يحملان الفئة وضريبة المورد');
   assert.match(s, /const vcOf = \(l, f, kind\) => \(l && \['S', 'Z', 'E', 'O'\]\.includes\(l\.vc\)\) \? l\.vc : \(\(kind === 'svc' \? \(l && l\.taxable === false\) : \(f && f\.taxable === false\)\) \? '' : 'S'\);/, 'البند القديم غير الخاضع بلا فئة');
+  assert.match(s, /&& !\(i\.vatCats && !vlOn\(org\)\);/, 'المصنّفة لا تُعدَّل والميزة مطفأة');
   assert.match(s, /vatCats: vlNoteCats\(vcN, net, vat/); assert.match(s, /const dc = vlDiscCats\(inv, dsc, vRate\(\)\)/);
   const st = fs.readFileSync(new URL('../mods/admin/AppSettings.jsx', import.meta.url), 'utf8'); assert.match(st, /b6\('vatLineV'/);
 });
@@ -113,5 +114,18 @@ test('٨) نموذج الإقرار في المحاسبة: البند 7 من ا�
   const R = E.vatRegister(org0(), { invoices: [inv] }, { A });
   const cb = tp.vatCatBoxes(R.purch, [{ id: 'inv:i1', cat: 'E' }]); assert.equal(cb.B[11], 0, 'المصنّف لا يُوسم'); assert.equal(cb.un.length, 0);
   const a = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
-  assert.match(a, /vc10\(TPC\.B\[10\]\)/); assert.match(a, /a: r2x\(F\.p \+ F\.rc \+ VC\.z \+ VC\.e\)/);
+  assert.match(a, /PB = vatPurchBoxes\(F, TPC, TPI, VC\)/); assert.match(a, /a: r2x\(F\.p \+ F\.rc \+ VC\.z \+ VC\.e\)/);
+});
+
+test('٩) معادلة المشتريات مع الأدوات الضريبية: الموسوم بلا ضريبة لا يُطرح من 7، ويدخل صفريه ومعفاه في 12 (مثال المراجعة)', async () => {
+  const tp = await import('../tax-plus.js');
+  // F.p: الخاضع ذو الضريبة فقط = 1000 (مصنّفة) + 500 (قديمة) · موسوم معفى 800 وخارج النطاق 100 · فئات: صفري 200 ومعفى 300
+  const F = { p: 1500, pV: 225, pAdj: 0, pVAdj: 0, rc: 0, rcIn: 0 };
+  const TPC = { B: { 3: 0, 4: 0, 5: 0, 10: 0, 11: 800 }, outP: 100 }, TPI = { net: 0, vat: 0 }, VC = { z: 200, e: 300 };
+  const b = tp.vatPurchBoxes(F, TPC, TPI, VC);
+  assert.deepEqual([b.b7, b.b10, b.b11, b.b12], [1500, 200, 1100, 2800]);
+  assert.equal(b.b7v, 225); assert.equal(b.b12v, 225);
+  // مع استيراد جمركي 400 (ضريبته 60) داخل F.p
+  const b2 = tp.vatPurchBoxes({ ...F, p: 1900, pV: 285 }, TPC, { net: 400, vat: 60 }, VC);
+  assert.deepEqual([b2.b7, b2.b7v, b2.b8, b2.b12], [1500, 225, 400, 3200]);
 });

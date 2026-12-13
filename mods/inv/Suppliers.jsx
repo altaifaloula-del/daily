@@ -288,8 +288,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const invEditable = (i) => i && i.source === 'stored' && i.kind !== 'svc' && !i.creditNote && !i.supDebit && !i.cur && i.amount > 0
     && !(invPaidSum(i) > 0) && !(branchPaid(i.id) > 0)   // v56.66: والمسدَّدة بسند صرف لا تُعدَّل
     && !periodLocked(org, String(i.date || '').slice(0, 10)) && canEditRec(me, 'inv', i)
-    && !invLinkWhy(i);   // v56.234: المرتبطة لا تُعدَّل بإعادة البناء — تُصحَّح بإشعار دائن/مدين
-  const editInv = (i) => { if (!invEditable(i)) { const w = i && invLinkWhy(i); return say(w ? 'لا تُعدَّل هذه الفاتورة — ' + w + '. صحّحها بإشعار دائن أو مدين' : 'لا يمكن تعديل هذه الفاتورة (مسددة، أو فترة مقفلة، أو بلا صلاحية)', 'no'); }
+    && !invLinkWhy(i)   // v56.234: المرتبطة لا تُعدَّل بإعادة البناء — تُصحَّح بإشعار دائن/مدين
+    && !(i.vatCats && !vlOn(org));   // v56.238 (قرار المالك): فاتورة مصنّفة بفئات السطر لا تُعدَّل والميزة مطفأة — كانت ستُحسب 15% على كل بنودها
+  const editInv = (i) => { if (!invEditable(i)) { const w = i && (invLinkWhy(i) || (i.vatCats && !vlOn(org) ? 'مصنّفة بفئات ضريبة السطر والميزة مطفأة' : '')); return say(w ? 'لا تُعدَّل هذه الفاتورة — ' + w + '. صحّحها بإشعار دائن أو مدين' : 'لا يمكن تعديل هذه الفاتورة (مسددة، أو فترة مقفلة، أو بلا صلاحية)', 'no'); }
     const f = invToForm(i); if (!f || !f.lines.length) return say('لا بنود أصناف في هذه الفاتورة لتعديلها', 'no');
     setNewInv({ ...f, copyOf: undefined, replaces: i.id, invoiceNo: i.invoiceNo || '', date: String(i.date || today()).slice(0, 10), dueDate: String(i.dueDate || i.date || today()).slice(0, 10) }); };
   const copyInv = (i) => { if (i.kind === 'svc') setSvc(svcToForm(i)); else { const f = invToForm(i); if (!f.lines.length) return say('لا بنود أصناف في هذه الفاتورة لنسخها', 'no'); setNewInv(f); } };
@@ -1845,7 +1846,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       )}
 
       {lnd && <LandedModal org={org} ops={ops} me={me} inv={lnd} commit={commit} say={say} onClose={() => setLnd(null)} />}
-      {pdn && (() => { const f = pdn, inv = f.inv, net = Number(f.net) || 0, vat = f.taxable ? Math.round(net * vRate() / 100 * 100) / 100 : 0; const R = [['فرق سعر', 'red'], ['خصم مكتسب', 'red'], ['نقص أو تلف مطالَب به', 'red'], ['رسوم غير مستحقة', 'red']]; return (
+      {pdn && (() => { const f = pdn, inv = f.inv, net = Number(f.net) || 0, vat = (inv.vatCats ? vlCode(f.vc || pdnVc0(inv)) === 'S' : f.taxable) ? Math.round(net * vRate() / 100 * 100) / 100 : 0;   /* v56.238: المعاينة من فئة الإشعار */ const R = [['فرق سعر', 'red'], ['خصم مكتسب', 'red'], ['نقص أو تلف مطالَب به', 'red'], ['رسوم غير مستحقة', 'red']]; return (
         <Modal title={'إشعار مدين — فاتورة ' + inv.invoiceNo} icon={FileText} onClose={() => setPdn(null)}
           foot={<><button className="btn pri" data-pdn-save onClick={savePdn}><Check size={14} />{f.dir === 'inc' ? 'تسجيل إشعار المورد' : 'إصدار وطباعة'}</button><button className="btn gh" onClick={() => setPdn(null)}>إلغاء</button></>}>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>

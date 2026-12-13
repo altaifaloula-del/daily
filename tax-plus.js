@@ -69,3 +69,12 @@ export function whtCheck(W, entries, ym, acc = '2107', types = []) {
     if (Math.abs(r2(r.gross - r.wht) - r.net) > 0.009) issues.push({ sev: 'bad', t: 'سند ' + (r.no || r.id) + ': الصافي لا يساوي الإجمالي ناقص الاستقطاع' }); });
   return { led, issues, ok: !issues.some(i => i.sev === 'bad') };
 }
+
+/** v56.238 (قرار المالك بعد المراجعة الضريبية): بنود المشتريات 7 و10 و11 و12 في «نموذج الإقرار» مع الأدوات الضريبية.
+ *  F.p يجمع القيود ذات الضريبة فقط، فالموسوم بلا ضريبة ليس فيه: لا يُطرح من البند 7، ويُضاف صفريه ومعفاه للبند 12 (وخارج النطاق لا يدخل).
+ *  كان (v56.152): 7 = F.p − الموسوم − الاستيراد، و12 = F.p + F.rc − خارج النطاق — فينقص البند 7 بالموسوم ولا يدخل الموسوم في 12.
+ *  VC = فئات السطر (v56.238): الصفري والمعفى من فواتير الموردين المصنّفة. */
+export function vatPurchBoxes(F, TPC, TPI, VC) {
+  const B10 = r2(((TPC && TPC.B[10]) || 0) + ((VC && VC.z) || 0)), B11 = r2(((TPC && TPC.B[11]) || 0) + ((VC && VC.e) || 0)), imp = (TPI && TPI.net) || 0, impV = (TPI && TPI.vat) || 0;
+  return { b7: r2(F.p - imp), b7v: r2(F.pV + F.pVAdj - impV), b8: imp, b8v: impV, b10: B10, b11: B11, b12: r2(F.p + F.rc + B10 + B11), b12v: r2(F.pV + F.pVAdj + F.rcIn) };
+}
