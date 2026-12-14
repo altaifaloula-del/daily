@@ -1250,6 +1250,39 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    /* v56.252 (H3a، قرارات المالك 2026-12-14): مبالغ القسائم وإشعارات المكافآت والجزاءات المالية في سجل محمي hr_slips/{id}.
+       يقرؤه مسؤول النظام أو صاحب صلاحية الرواتب (hrpGranted('sal')) بجلسة بخطوتين دائمًا. ويُنشئه المركز بالشكل نفسه — «معلّق» بلا توقيع
+       ولا ختم، ووقت الإصدار وقت الخادم. لا تعديل ولا حذف من العملاء: التوقيع والختم يكتبه الخادم وحده بمفتاحه (server-hrsign.js).
+       سجل الاطلاع hr_slip_log (إضافة فقط من الخادم) لمسؤول النظام وأصحاب صلاحية الرواتب بالخطوتين. المجموعات الخادمية الأخرى
+       (hr_sign_pins، hr_sign_codes، hr_pin_tries، hr_pin_caps) لا يصلها أي عميل (القاعدة العامة أدناه). مطفأ حتى org.hrPii.slipSrv. */
+    function hrSalReader() { return twoFactor() && (isAdmin() || hrpGranted('sal')); }
+    function hrSlipNew(id, d) {
+      return d.keys().hasAll(['id', 'branchId', 'employeeId', 'docType', 'amount', 'status', 'issuedAt', 'issuedBy'])
+        && d.keys().hasOnly(['id', 'refId', 'branchId', 'employeeId', 'employeeName', 'docType', 'month', 'title', 'amount', 'lines', 'reason', 'status', 'issuedAt', 'issuedBy'])
+        && d.id == id && id.matches('^[A-Za-z0-9_-]{1,80}$')
+        && d.branchId is string && d.branchId.matches('^[A-Za-z0-9_-]{1,80}$')
+        && d.employeeId is string && d.employeeId.matches('^[A-Za-z0-9_-]{1,80}$')
+        && d.docType in ['payslip', 'reward', 'penalty', 'corrective']
+        && d.status == 'pending'
+        && d.amount is number && d.amount >= 0 && d.amount <= 10000000
+        && (!('lines' in d) || (d.lines is map && d.lines.size() <= 20))
+        && (!('title' in d) || (d.title is string && d.title.size() <= 200))
+        && (!('reason' in d) || (d.reason is string && d.reason.size() <= 1000))
+        && (!('employeeName' in d) || (d.employeeName is string && d.employeeName.size() <= 120))
+        && (!('month' in d) || (d.month is string && d.month.size() <= 7))
+        && (!('refId' in d) || (d.refId is string && d.refId.size() <= 120))
+        && d.issuedAt == request.time && d.issuedBy == userEmail();
+    }
+    match /hr_slips/{id} {
+      allow get, list: if hrSalReader();
+      allow create: if hrSalReader() && hrSlipNew(id, request.resource.data);
+      allow update, delete: if false;
+    }
+    match /hr_slip_log/{id} {
+      allow get, list: if hrSalReader();
+      allow write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
