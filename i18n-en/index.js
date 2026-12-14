@@ -119,6 +119,8 @@ import * as P89 from './b85-payroll-review.js';   // v56.250 مراجعة الر
 parts.push(P89);
 import * as P90 from './b86-cogs-lock.js';   // v56.251 بند مصروف غير مؤكد الموضع يمنع قفل الفترات (AC-1 «يمنع»)
 parts.push(P90);
+import * as P91 from './b87-pos-return-recheck.js';   // v56.253 إعادة فحص مرتجع نقطة البيع داخل الحفظ (OP-2)
+parts.push(P91);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
