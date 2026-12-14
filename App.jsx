@@ -5653,7 +5653,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.253';
+const APP_VER = 'v56.254';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -12809,11 +12809,34 @@ function posReturnRecheck(ops, oId, qs, branchId, date) {
   return '';
 }
 // قيمة المرتجع: سعر الوحدة الصافي بعد خصم البند، موزَّعًا عليه خصم الفاتورة والولاء بنسبة (إجمالي الفاتورة ÷ مجموع البنود) — فلا يتجاوز المدفوع
-function posReturnCalc(o, qtys) {
-  const lines = o.lines || []; const base = lines.reduce((a, l) => a + posLineNet(l), 0); const ratio = base > 0 ? (Number(o.total) || 0) / base : 0;
-  const rl = []; lines.forEach((l, i) => { const q = Math.min(Number(qtys[i]) || 0, Number(l.qty) || 0); if (!(q > 0)) return; const unit = (Number(l.qty) || 0) > 0 ? posLineNet(l) / Number(l.qty) : 0;
-    rl.push({ i, productId: l.productId, name: l.name, qty: q, amount: posR2(unit * q * ratio) }); });
-  const total = posR2(rl.reduce((a, l) => a + l.amount, 0)); const vat = (Number(o.total) || 0) > 0 ? posR2(total * (Number(o.vat) || 0) / Number(o.total)) : 0;
+function posReturnCalc(o, qtys, ops) {
+  /* v56.254 (قرار المالك «طبق المرتجع بشكل مضبوط»): الحساب تراكمي لا لكل مرتجع وحده —
+     1) إجمالي الفاتورة يُوزَّع على بنودها بالهللة (أكبر باقٍ) فمجموع حصص البنود = إجمالي الفاتورة حرفيًا.
+     2) قيمة البند بعد إرجاع k من n = تقريب(حصته × k ÷ n)؛ والمرتجع = القيمة بعد هذا المرتجع − القيمة قبله.
+        فمجموع كل مرتجعات البند = حصته بالضبط، ولا قيمة سالبة، ولا يتجاوز المردود ما دُفع، مهما تعددت المرتجعات.
+     3) الضريبة بالطريقة نفسها على المبلغ التراكمي: تقريب(ضريبة الفاتورة × التراكمي ÷ الإجمالي) بعده − قبله ⇒ مجموعها = ضريبة الفاتورة.
+     ops = أحدث حالة لمعرفة ما أُرجع سابقًا (بلا ops: لا مرتجع سابق — الإلغاء الكامل). المرتجعات الملغاة لا تُحتسب. */
+  const lines = o.lines || [], T = posR2(Number(o.total) || 0), V = posR2(Number(o.vat) || 0);
+  const nets = lines.map(l => Math.max(0, posLineNet(l))); const base = nets.reduce((a, x) => a + x, 0);
+  const raw = nets.map(x => base > 0 && T > 0 ? x * T / base : 0); const al = raw.map(x => Math.floor(x * 100 + 1e-6));
+  let rest = Math.round(T * 100) - al.reduce((a, x) => a + x, 0);
+  raw.map((x, i) => [x * 100 - al[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, i]) => { if (rest > 0 && raw[i] > 0) { al[i]++; rest--; } });
+  const done = {}; let prevT = 0;
+  ((ops || {}).posOrders || []).forEach(r => { if (r.kind === 'return' && r.refId === o.id && r.status !== 'void') { prevT += -(Number(r.total) || 0); (r.retLines || []).forEach(l => { done[l.i] = (done[l.i] || 0) + (Number(l.qty) || 0); }); } });
+  const valAt = (i, k) => { const n = Number(lines[i].qty) || 0; return n > 0 ? Math.round(al[i] * Math.min(k, n) / n) : 0; };   // بالهللة
+  const rl = []; lines.forEach((l, i) => { const n = Number(l.qty) || 0, d0 = Math.min(done[i] || 0, n), q = Math.min(Number(qtys[i]) || 0, n - d0); if (!(q > 0)) return;
+    rl.push({ i, productId: l.productId, name: l.name, qty: q, amount: (valAt(i, d0 + q) - valAt(i, d0)) / 100 }); });
+  let total = posR2(rl.reduce((a, l) => a + l.amount, 0));
+  const pT = Math.min(T, Math.max(0, posR2(prevT))), vatAt = (t) => T > 0 ? Math.round(V * 100 * Math.min(t, T) / T) : 0;
+  let vat = T > 0 ? (vatAt(posR2(pT + total)) - vatAt(pT)) / 100 : 0;
+  /* مرتجعات سابقة لهذا الإصدار (بالحساب القديم) قد تكون ردّت هللة زائدة أو ناقصة: المرتجع الذي يُرجع كل الباقي يأخذ باقي المسجَّل بالضبط،
+     وأي مرتجع لا يتجاوز باقي المسجَّل (الإجمالي والضريبة). الفرق يُحمَّل على أكبر بند في المرتجع فلا يصير سالبًا. على الفواتير الجديدة لا أثر لهذا (الباقي = المحسوب). */
+  if (ops && rl.length && T > 0) { let pV = 0; (ops.posOrders || []).forEach(r => { if (r.kind === 'return' && r.refId === o.id && r.status !== 'void') pV += -(Number(r.vat) || 0); });
+    const remT = posR2(T - posR2(prevT)), remV = posR2(V - posR2(pV));
+    const closes = lines.every((l, i) => !((Number(l.qty) || 0) - Math.min(done[i] || 0, Number(l.qty) || 0) - (Number(qtys[i]) || 0) > 1e-9));
+    let tT = closes ? remT : Math.min(total, remT), tV = closes ? remV : Math.min(vat, remV);
+    if (tT >= 0 && tV >= 0 && tV <= tT && (tT !== total || tV !== vat)) { const big = rl.reduce((m, l) => l.amount > m.amount ? l : m, rl[0]); const nb = posR2(big.amount + tT - total);
+      if (nb >= 0) { big.amount = nb; total = posR2(tT); vat = posR2(tV); } } }
   return { lines: rl, total, vat, net: posR2(total - vat) };
 }
 // v46.9 (قرار المالك): نقاط الولاء المكتسبة تُخصم بنسبة المرتجع — المتبقي للعميل = نقاط الفاتورة × (المتبقي من مبلغها ÷ مبلغها)،

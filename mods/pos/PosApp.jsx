@@ -481,7 +481,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     if (closed) return say('إغلاق اليوم مُرحّل — لا يُسجَّل مرتجع عليه', 'no');
     const opt = posRefundOptions(o).find(x => x.k === ret.k) || { m: 'cash' };
     if (opt.m === 'cash' && !shift) return say('الرد نقدًا يحتاج وردية مفتوحة على هذا الجهاز', 'no');
-    const C = posReturnCalc(o, qs); const loyDed = posReturnLoyDed(opsR, o, C.total);
+    const C = posReturnCalc(o, qs, opsR); const loyDed = posReturnLoyDed(opsR, o, C.total);   // v56.254: حساب تراكمي يطابق الفاتورة بالهللة
     // v56.53 (قرار المالك): المرتجع دون اتصال حتى حد المدير لكل فرع (الافتراضي صفر = ممنوع)، ويُوسم للمراجعة بعد الاتصال
     const offRet = offOn && typeof navigator !== 'undefined' && navigator.onLine === false;
     if (offRet && OB.info.fatal) return say(OB.info.fatal, 'no');
@@ -503,6 +503,8 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     let eqCp = null, blocked = '';
     // v56.253 (OP-2): يُعاد الفحص على أحدث نسخة داخل الحفظ (ومعها مرتجعات الجهاز غير المرسلة) — كما في الإلغاء
     const recheck = (d) => { const Q = offOn ? qNow().filter(q => !(d.posOrders || []).some(x => x.id === q.id)) : []; const D = { ...d, posOrders: [...(d.posOrders || []), ...Q] }; const why = posReturnRecheck(D, o.id, qs, br.id, today); if (why) return why;
+      // v56.254: المبلغ والضريبة وخصم نقاط الولاء محسوبة على نسخة الشاشة ومختومة في البصمة — إن تغيّرت على أحدث نسخة (مرتجع آخر في هذه الأثناء) يُرفض ويُعاد فتحه، فلا خصم نقاط زائد ولا فرق هللة
+      { const cur = (D.posOrders || []).find(x => x.id === o.id); const C2 = posReturnCalc(cur, qs, D); if (C2.total !== C.total || C2.vat !== C.vat || posReturnLoyDed(D, cur, C2.total) !== loyDed) return 'تغيّرت الفاتورة ' + (o.no || '') + ' في هذه الأثناء (مرتجع آخر) — أعد فتح المرتجع ليُحسب المبلغ ونقاط الولاء من جديد'; }
       if (opt.m === 'credit') { const mx = posArRefundMax(D, o); if (C.total > mx + 0.004) return 'سُجّل في هذه الأثناء ما خفّض ذمة العميل على هذه الفاتورة — المرتجع إلى حسابه لا يتجاوز ' + money(mx) + ' الآن'; }   // وسقف ذمة العميل على أحدث نسخة
       return ''; };
     if (offRet) blocked = recheck(opsR);
@@ -1002,7 +1004,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
       {view === 'shifts' && <PosShifts org={org} ops={ops} me={me} brs={brs} commit={commit} say={say} />}
 
       {ret && (() => { const o = ret.o; const left = posReturnable(opsR, o); const qs = {}; Object.entries(ret.q).forEach(([i, v]) => { const n = Number(v) || 0; if (n > 0) qs[i] = Math.min(n, left[i] || 0); });
-        const C = posReturnCalc(o, qs); const opts = posRefundOptions(o);
+        const C = posReturnCalc(o, qs, opsR); const opts = posRefundOptions(o);
         const optAr = (x) => x.pmName || (x.m === 'cash' ? 'نقدي' : x.m === 'card' ? 'شبكة' : x.m === 'transfer' ? 'تحويل' : x.m === 'credit' ? 'إلى حساب العميل' + (x.custName ? ' — ' + x.custName : '') + ' (حتى ' + money(posArRefundMax({ ...ops, posOrders: allOrders }, o)) + ')' : (x.appName || 'تطبيق'));
         return <Modal title={'مرتجع عن الفاتورة ' + o.no} icon={FileText} onClose={() => setRet(null)}
           foot={<><button className="btn pri" data-ret-save disabled={!(C.total > 0) || retSaving} onClick={() => saveReturn(true)}><Printer size={14} />حفظ وطباعة الإشعار</button><button className="btn" data-ret-save disabled={!(C.total > 0) || retSaving} onClick={() => saveReturn(false)}>حفظ</button><button className="btn gh" onClick={() => setRet(null)}>إلغاء</button></>}>

@@ -121,6 +121,8 @@ import * as P90 from './b86-cogs-lock.js';   // v56.251 بند مصروف غير
 parts.push(P90);
 import * as P91 from './b87-pos-return-recheck.js';   // v56.253 إعادة فحص مرتجع نقطة البيع داخل الحفظ (OP-2)
 parts.push(P91);
+import * as P92 from './b88-pos-return-exact.js';   // v56.254 آخر مرتجع يطابق الفاتورة بالضبط
+parts.push(P92);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
