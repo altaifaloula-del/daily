@@ -1089,7 +1089,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const tb = trCloseBlock(ops, m, o); if (tb) return tb + ' (أعد تقديم الإغلاق أو سجّل الاسترداد من الخزينة)';
     { const sd = sdMonthBlock(ops, m); if (sd.length) return SD_LOCK_MSG(sd.length); }   // v56.232 (D8): مسودات فواتير الموردين غير المرحّلة
     { const pv = fiPayVoidBlock(ops, m); if (pv) return pv; }   // v56.79 (مجلس): يسري دائمًا (الملغى لا يوجد إلا بالثبات)   // v56.78 (قرارا المالك): يسري بلا مفتاح
-    { const hb = closeHardBlock(A, ops, m, plCfg.lockedThrough); if (hb) return hb; }   // v56.248 (AC-4): يسري دائمًا بلا مفتاح
+    { const hb = closeHardBlock(A, ops, m, plCfg.lockedThrough, o); if (hb) return hb; }   // v56.248 (AC-4): يسري دائمًا بلا مفتاح
     const blk = closeLockBlock(o, A, ops, m, plCfg.lockedThrough); if (blk) return 'لا قفل قبل اكتمال قائمة الإقفال — ' + blk;   // v56.20 (E2 — قرار المالك)
     const yeBlk = yeLockBlock(o, m); if (yeBlk) return yeBlk;   // v56.183 YE-AUTO
     return '';
@@ -3590,7 +3590,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </Field>
                   <button className="btn pri" onClick={doLock}><Lock size={14} />قفل الفترات</button>
                 </div>
-                {(() => { const hb = closeHardBlock(A, ops, lockTo || prevYm, plCfg.lockedThrough); return hb ? <div className="note" data-hardhold style={{ marginTop: 8, fontSize: 12, borderColor: 'rgba(217,84,77,.4)' }}>⛔ يمنع القفل: {hb}</div> : null; })()}   {/* v56.248 (AC-4) */}
+                {(() => { const hb = closeHardBlock(A, ops, lockTo || prevYm, plCfg.lockedThrough, org); return hb ? <div className="note" data-hardhold style={{ marginTop: 8, fontSize: 12, borderColor: 'rgba(217,84,77,.4)' }}>⛔ يمنع القفل: {hb}</div> : null; })()}   {/* v56.248 (AC-4) */}
                 {(() => { const sd = sdMonthBlock(ops, lockTo || prevYm); return sd.length ? <div className="note" data-sdhold style={{ marginTop: 8, fontSize: 12, borderColor: 'rgba(217,84,77,.4)' }}>⛔ يمنع القفل: {SD_LOCK_MSG(sd.length)}</div> : null; })()}
                 {(() => { const tb = trCloseBlock(ops, lockTo || prevYm, org); return tb ? <div className="note" data-trhold style={{ marginTop: 8, fontSize: 12, borderColor: 'rgba(217,84,77,.4)' }}>⛔ يمنع القفل: {tb}</div> : null; })()}
                 {(() => { const w = opsrCloseWarn(org, opsrViewStats(), lockTo || prevYm); if (!w.n && !w.stale) return null;   /* v56.77 (D3): تنبيه لا يمنع */

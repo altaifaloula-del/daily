@@ -117,6 +117,8 @@ import * as P88 from './b84-cogs-cls.js';   // v56.249 موضع بنود الم�
 parts.push(P88);
 import * as P89 from './b85-payroll-review.js';   // v56.250 مراجعة الرواتب قبل ترحيلها وتطابق الصرف مع الاستحقاق (HR-02/HR-03)
 parts.push(P89);
+import * as P90 from './b86-cogs-lock.js';   // v56.251 بند مصروف غير مؤكد الموضع يمنع قفل الفترات (AC-1 «يمنع»)
+parts.push(P90);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

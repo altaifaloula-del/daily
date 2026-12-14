@@ -39,7 +39,7 @@ test('قيد يدوي على 1701 خارج السجل يظهر فرقًا؛ ول
 test('تنبيه فقط: الفرق لا يمنع قفل الشهر (قائمة مهام الإقفال مفعّلة) ولا يظهر في سبب المنع', () => {
   const ops = { invoices, journalManual: [{ id: 'j1', date: '2026-03-10', status: 'posted', title: 'تسوية', lines: [{ code: '5199', debit: 100, credit: 0 }, { code: '2101', debit: 0, credit: 100 }] }],
     closeTasks: ['cash', 'bank', 'apps', 'stock', 'vat'].map(k => ({ id: k, month: '2026-03', key: k, doneBy: 'أ', doneById: 'u1', doneAt: 'x', apBy: 'ب', apById: 'u2', apAt: 'x' })) };
-  const o = org({ ...ON, assets, closeList: { on: true, from: '2026-03' } }); const A = E.buildAccounting(o, ops);
+  const o = org({ ...ON, assets, closeList: { on: true, from: '2026-03' }, accCls: { 5199: 'exp' } }); const A = E.buildAccounting(o, ops);   // v56.251: موضع 5199 مؤكد (غير المؤكد يمنع القفل بقرار المالك — ليس موضوع هذا الاختبار)
   assert.equal(chk(o, ops).apsub.ok, false, 'الفرق ظاهر');
   assert.equal(E.closeLockBlock(o, A, ops, '2026-03', '2026-02'), '', 'لا منع');
 });

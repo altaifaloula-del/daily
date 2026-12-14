@@ -57,15 +57,22 @@ test('AC-1: الحسابات الثابتة وخارج 51xx والتبويب ا�
   assert.deepEqual(E.cogsUnconfirmed(E.buildAccounting(v2d, ops()), v2d).map(x => x.code).filter(c => c === '5101'), ['5101'], 'الافتراضي من الدليل ⇒ غير مؤكد');
 });
 
-test('AC-1: قائمة الإقفال — حساب غير مؤكد حرّك الشهر يظهر تنبيهًا (لا يمنع القفل: المنع ينتظر قرار المالك)، ويزول بعد التأكيد، وبلا حركة لا يظهر', () => {
+test('AC-1 (v56.251، قرار المالك «يمنع»): حساب غير مؤكد حرّك الشهر يمنع القفل دائمًا، ويزول المنع بعد التأكيد، وبلا حركة لا يمنع', () => {
   const on = (x = {}) => org('لحوم', { closeList: { on: true, from: '2026-11' }, ...x });
   const p = ops('2026-11-10'), tasks = { closeTasks: ['cash', 'bank', 'apps', 'stock', 'vat'].map(k => ({ id: k, month: '2026-11', key: k, doneBy: 'أ', doneById: 'u1', doneAt: 'x', apBy: 'ب', apById: 'u2', apAt: 'y' })) };
   const P = { ...p, ...tasks };
   const chk = (o) => E.closeAutoChecks(E.buildAccounting(o, P), P, '2026-11', o).find(c => c.k === 'cogscls');
-  const c0 = chk(on()); assert.ok(c0 && c0.soft === true && c0.ok === false, 'تنبيه'); assert.match(c0.ar, /مقترح من اسمه.*5101/);
-  assert.equal(E.closeLockBlock(on(), E.buildAccounting(on(), P), P, '2026-11', '2026-10'), '', 'لا يمنع القفل');
+  const c0 = chk(on()); assert.ok(c0 && !c0.soft && c0.ok === false, 'فحص مانع في القائمة'); assert.match(c0.ar, /5101/);
+  assert.match(E.closeLockBlock(on(), E.buildAccounting(on(), P), P, '2026-11', '2026-10'), /موضعه في قائمة الدخل/, 'القائمة المفعّلة تمنع');
+  // المنع الدائم بلا قائمة الإقفال (closeHardBlock بالمنشأة)
+  const off = org('لحوم'), Aoff = E.buildAccounting(off, p);
+  assert.match(E.closeHardBlock(Aoff, p, '2026-11', '2026-10', off), /1 حساب مصروف حرّك الفترة وموضعه في قائمة الدخل غير مؤكد \(5101 لحوم\) — اعتمده من الإدارة ← بنود المصروفات/);
+  assert.equal(E.closeHardBlock(Aoff, p, '2026-11', '2026-10'), '', 'بلا منشأة (المسار القديم) لا فحص');
+  assert.equal(E.closeHardBlock(Aoff, p, '2026-11', '2026-11', off), '', 'الحركة داخل شهر مقفل أصلًا لا تمنع');
+  assert.equal(E.closeHardBlock(Aoff, p, '2026-10', '2026-09', off), '', 'حركة بعد الشهر المطلوب قفله لا تمنع');
   const ok = on({ accCls: { 5101: 'pur' } });
-  assert.equal(chk(ok), undefined, 'بعد التأكيد لا تنبيه');
+  assert.equal(chk(ok), undefined, 'بعد التأكيد لا فحص');
+  assert.equal(E.closeHardBlock(E.buildAccounting(ok, p), p, '2026-11', '2026-10', ok), '', 'بعد التأكيد يُقفل');
   assert.deepEqual(E.cogsUnconfirmedIn(E.buildAccounting(on(), P), on(), '2026-12'), [], 'لا حركة في ديسمبر');
 });
 
