@@ -13,7 +13,7 @@ import { buildEngine } from './build-engine.mjs';
 let E;
 before(async () => { E = await buildEngine(); });
 const org0 = (x = {}) => ({ company: { name: 'اختبار' }, taxCfg: { enabled: true, rate: 15 }, purchaseCfg: { perpetualFrom: '2026-01' }, suppliers: [{ id: 's1', name: 'مورد' }],
-  branches: [{ id: 'b1', name: 'الأول', isActive: true, bankIban: 'SA01' }, { id: 'b2', name: 'الثاني', isActive: true, bankIban: 'SA 01' }, { id: 'b3', name: 'الثالث', isActive: true, bankIban: 'SA99' }],
+  branches: [{ id: 'b1', name: 'الأول', isActive: true, bankAcc: '1201' }, { id: 'b2', name: 'الثاني', isActive: true, bankIban: 'SA01', bankAcc: '1201' }, { id: 'b3', name: 'الثالث', isActive: true, bankIban: 'SA01' }],
   warehouses: [{ id: 'wh-main', name: 'الرئيسي', kind: 'main', accCode: '1601' }, { id: 'w1', name: 'مستودع الأول', kind: 'branch', branchId: 'b1', accCode: '1602' }, { id: 'w2', name: 'مستودع الثاني', kind: 'branch', branchId: 'b2', accCode: '1603' }], ...x });
 const lns = (e) => e.lines.map(l => [l.code, l.debit || 0, l.credit || 0, l.branchId || '']);
 
@@ -45,15 +45,21 @@ test('٣) فاتورة خدمات لفرعين: كل بند بفرعه، وبن�
   assert.ok(!e.lines.find(l => l.code === '1501').branchId && !e.lines.find(l => l.code === '2101').branchId, 'الضريبة والذمة بفرع الرأس');
 });
 
-test('٤) الفحص: مجموعة بنكية واحدة، ومستودع لفرع الصنف المخزني', () => {
+test('٤) الفحص: المجموعة بحساب بنك الفرع في الدليل، وفرع الرأس داخل الفحص، والفرع بلا بنك، ومستودع الصنف المخزني', () => {
   const o = org0();
-  assert.equal(E.blBankKey(o, 'b1'), E.blBankKey(o, 'b2'), 'الآيبان نفسه بمسافات مختلفة');
+  assert.equal(E.blBankKey(o, 'b1'), E.blBankKey(o, 'b2'), 'الحساب نفسه في الدليل (1201)');
+  assert.notEqual(E.blBankKey(o, 'b2'), E.blBankKey(o, 'b3'), 'الآيبان نفسه لا يكفي: حساب الدليل مختلف');
   assert.equal(E.blCheck(o, [{ br: 'b1', stock: true }, { br: 'b2', stock: true }]), '');
   assert.match(E.blCheck(o, [{ br: 'b1' }, { br: 'b3' }]), /مجموعات بنكية مختلفة/);
   assert.match(E.blCheck(o, [{ br: 'b1' }, { br: '' }]), /مجموعات بنكية مختلفة/, 'المركز مجموعة مستقلة');
-  const o2 = org0({ branches: [...o.branches, { id: 'b4', name: 'الرابع', isActive: true, bankIban: 'SA01' }] });
-  assert.match(E.blCheck(o2, [{ br: 'b4', stock: true }]), /الرابع» بلا مستودع/);
-  assert.equal(E.blCheck(o2, [{ br: 'b4', stock: false }]), '', 'المصروف لا يحتاج مستودعًا');
+  assert.match(E.blCheck(o, [{ br: 'b1' }], 'b3'), /مجموعات بنكية مختلفة/, 'فرع الرأس داخل الفحص (المراجعة)');
+  assert.equal(E.blCheck(o, [{ br: 'b1' }], 'b2'), '');
+  const o2 = org0({ branches: [...o.branches, { id: 'b4', name: 'الرابع', isActive: true }] });
+  assert.match(E.blCheck(o2, [{ br: 'b1' }, { br: 'b4' }]), /الرابع» بلا حساب بنكي/);
+  assert.equal(E.blCheck(o2, [{ br: 'b4' }]), '', 'فرع واحد بلا بنك مقبول');
+  const o3 = org0({ branches: [...o.branches, { id: 'b5', name: 'الخامس', isActive: true, bankAcc: '1201' }] });
+  assert.match(E.blCheck(o3, [{ br: 'b5', stock: true }]), /الخامس» بلا مستودع/);
+  assert.equal(E.blCheck(o3, [{ br: 'b5', stock: false }]), '', 'المصروف لا يحتاج مستودعًا');
   assert.equal(E.blWhOf(o, ''), 'wh-main'); assert.equal(E.blWhOf(o, 'b2'), 'w2'); assert.equal(E.blWhOf({ ...o, warehouses: [] }, 'b2'), '');
 });
 
@@ -82,4 +88,21 @@ test('٨) الجرد الدوري: الصنف المخزني مصروف بفرع
     lines: [{ itemId: 'x', qty: 1, net: 100, stock: true, br: 'b1', whId: 'w1' }, { itemId: 'x', qty: 1, net: 120, stock: true, br: 'b2', whId: 'w2' }] };
   const A = E.buildAccounting(org0({ purchaseCfg: {} }), { invoices: [inv] }); const e = A.entries.find(x => x.id === 'inv:i3');
   assert.deepEqual(e.lines.filter(l => l.code === '5198').map(l => [l.debit, l.branchId]), [[100, 'b1'], [120, 'b2']]);
+});
+
+test('٩) المراجعة: الإشعار على فاتورة فرع واحد بفرع بندها، والسقف بالفرع والفئة معًا، والخصم بنسبة الفروع، والتقارير بنصيب الفرع', () => {
+  const inv = { id: 'i9', expLines: [{ net: 1000, br: 'b1', vc: 'S' }, { net: 1000, br: 'b2', vc: 'Z' }], brLines: true };
+  assert.equal(E.blCatRoom(inv, [], 'b1', 'Z'), 0, 'الفرع الأول بلا بند صفري'); assert.equal(E.blCatRoom(inv, [], 'b2', 'Z'), 1000);
+  assert.deepEqual(E.blShares(inv), { b1: 0.5, b2: 0.5 }); assert.equal(E.blShares({ lines: [{ net: 1 }] }), null);
+  // خصم 230 مقيّد بنسبة الفروع
+  const base = { id: 'i8', kind: 'svc', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'E', date: '2026-12-05', branchId: 'b1', amount: 2300, vatAmt: 300, taxable: true, paidAmount: 0, brLines: true, brs: ['b1', 'b2'],
+    expLines: [{ desc: 'أ', accCode: '5301', net: 1500, vat: 225, br: 'b1' }, { desc: 'ب', accCode: '5301', net: 500, vat: 75, br: 'b2' }] };
+  const disc = { id: 'd8', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'PDN-D', date: '2026-12-06', branchId: 'b1', amount: -230, vatAmt: -30, creditNote: true, debitNote: true, disc: true, appliesTo: 'i8', accCode: '4202', brShares: E.blShares(base) };
+  const A = E.buildAccounting(org0(), { invoices: [base, disc] }); const e = A.entries.find(x => x.id === 'inv:d8');
+  assert.deepEqual(e.lines.filter(l => l.code === '4202').map(l => [l.credit, l.branchId]), [[150, 'b1'], [50, 'b2']]);
+  // تقرير المشتريات بفرع
+  const R = E.supplierPurchReport(org0(), { invoices: [base] }, { A, branchId: 'b2' });
+  const row = R.rows.find(x => x.supplierId === 's1');
+  assert.ok(row, 'المورد ظاهر في تقرير الفرع الثاني'); assert.equal(Math.round(row.net * 100) / 100, 450, 'نصيب الفرع الثاني 25%: 500 ناقص نصيبه من الخصم 50');
+  const R1 = E.supplierPurchReport(org0(), { invoices: [base] }, { A, branchId: 'b1' }); assert.equal(Math.round(R1.rows.find(x => x.supplierId === 's1').net * 100) / 100, 1350, '1500 ناقص نصيبه من الخصم 150');
 });

@@ -4033,7 +4033,7 @@ function buildAccounting(org, ops) {
           ? [...debit, L('1501', ti.vat, 0), ...credPpv, L('2101', 0, i.amount)]
           : [...debit, ...credPpv, L('2101', 0, i.amount)],
         vat: ti.vat ? { out: 0, inn: ti.vat, netSales: 0, netPurch: i.vatCats ? i.vatCats.S.net : ti.net } : null,   // v56.238: بالفئات صافي البند 7 هو الخاضع فقط
-        reg: { ...(i.vatCats ? { cats: i.vatCats } : {}), k: 'p', doc: i.supDebit ? 'إشعار مدين من المورد' : 'فاتورة مورد', party: i.supplierName || '', pvat: ((org.suppliers || []).find(x => x.id === i.supplierId) || {}).vatNo || '', supplierId: i.supplierId || '', no: i.invoiceNo || '', pm: 'deferred', net: ti.net, vat: ti.vat, gross: i.amount, ...(i.rcm ? { rc: true } : {}) }   // v56.51: فاتورة احتساب عكسي — تُستبعد من بند 10–11 (تظهر في بند 9)
+        reg: { ...(i.vatCats ? { cats: i.vatCats } : {}), ...(blShares(i) ? { brw: blShares(i) } : {}), k: 'p', doc: i.supDebit ? 'إشعار مدين من المورد' : 'فاتورة مورد', party: i.supplierName || '', pvat: ((org.suppliers || []).find(x => x.id === i.supplierId) || {}).vatNo || '', supplierId: i.supplierId || '', no: i.invoiceNo || '', pm: 'deferred', net: ti.net, vat: ti.vat, gross: i.amount, ...(i.rcm ? { rc: true } : {}) }   // v56.51: فاتورة احتساب عكسي — تُستبعد من بند 10–11 (تظهر في بند 9)
       });
       // v56.51 (1) الاحتساب العكسي المثبّت على الفاتورة — قيد منفصل بتاريخها وبلا أثر نقدي (الفاتورة بلا الحقل كما هي)
       const rk = i.rcm ? rcmLines(i.rcm, c => !!accIx[c]) : null;
@@ -4052,9 +4052,11 @@ function buildAccounting(org, ops) {
       push({
         id: 'inv:' + i.id, date: d, branchId: i.branchId, ...(i.projectId ? { projectId: i.projectId } : {}), ...(i.deptId ? { deptId: i.deptId } : {}), title: (i.debitNote ? 'إشعار مدين للمورد' + (i.disc ? ' (خصم مكتسب)' : '') + ' — ' : i.creditNote ? 'مرتجع مشتريات — إشعار دائن ' : 'إشعار دائن من مورد — ') + (i.supplierName || 'مورد'),
         src: 'فاتورة مورد', ref: i.invoiceNo || i.id, ...(i.jeNo ? { fix: i.jeNo } : {}),
-        lines: [L('2101', a, 0), ...(stockCr > 0 ? [L(whAccOf(i.whId), 0, stockCr)] : []), ...(restCr > 0.004 ? [L(exC, 0, restCr)] : []), ...(v ? [L('1501', 0, v)] : [])],
+        lines: [L('2101', a, 0), ...(stockCr > 0 ? [L(whAccOf(i.whId), 0, stockCr)] : []),
+          ...(restCr > 0.004 ? (i.brShares ? (() => { const ks = Object.keys(i.brShares); let acc = 0; return ks.map((b, ix) => { const v2 = ix === ks.length - 1 ? Math.round((restCr - acc) * 100) / 100 : Math.round(restCr * i.brShares[b] * 100) / 100; acc = Math.round((acc + v2) * 100) / 100; return { ...L(exC, 0, v2), branchId: b ? b : CC_HQ }; }); })() : [L(exC, 0, restCr)]) : []),   // v56.246: الخصم بنسبة فروع الفاتورة
+          ...(v ? [L('1501', 0, v)] : [])],
         vat: v ? { out: 0, inn: -v, netSales: 0, netPurch: i.vatCats ? i.vatCats.S.net : -n } : null,   // v56.238: إشعار بفئة
-        reg: { ...(i.vatCats ? { cats: i.vatCats } : {}), k: 'p', doc: i.debitNote ? 'إشعار مدين للمورد' : 'إشعار دائن من مورد', party: i.supplierName || '', pvat: ((org.suppliers || []).find(x => x.id === i.supplierId) || {}).vatNo || '', supplierId: i.supplierId || '', no: i.invoiceNo || '', pm: 'deferred', net: -n, vat: -v, gross: -a, ...(i.appliesTo && (ops.invoices || []).some(x => x && x.id === i.appliesTo && x.rcm) ? { rc: true } : {}) }   // v56.51: إشعار على فاتورة احتساب عكسي — في بند 9 لا 10–11
+        reg: { ...(i.vatCats ? { cats: i.vatCats } : {}), ...(i.brShares ? { brw: i.brShares } : {}), k: 'p', doc: i.debitNote ? 'إشعار مدين للمورد' : 'إشعار دائن من مورد', party: i.supplierName || '', pvat: ((org.suppliers || []).find(x => x.id === i.supplierId) || {}).vatNo || '', supplierId: i.supplierId || '', no: i.invoiceNo || '', pm: 'deferred', net: -n, vat: -v, gross: -a, ...(i.appliesTo && (ops.invoices || []).some(x => x && x.id === i.appliesTo && x.rcm) ? { rc: true } : {}) }   // v56.51: إشعار على فاتورة احتساب عكسي — في بند 9 لا 10–11
       });
       // v56.51 (مراجعة المجلس 4): إشعار على فاتورة احتساب عكسي (appliesTo) يعكس قيده بنسبة الإشعار إلى الفاتورة — الإشعار على فاتورة بلا الحقل كما هو
       const ro = i.appliesTo ? (ops.invoices || []).find(x => x && x.id === i.appliesTo && x.rcm && (Number(x.amount) || 0) > 0) : null;
@@ -4603,12 +4605,12 @@ function buildAccounting(org, ops) {
   // v56.98 (ش2): سطور بمركز صريح غير معرّف (ليس فرعًا ولا central) — تُحمل ولا تُسقط، وتُعدّ للتنبيه
   const brSet = new Set((org.branches || []).map(b => b && b.id).filter(Boolean));
   const ccBad = entries.reduce((n, e) => n + e.lines.filter(l => l.branchId && l.branchId !== CC_HQ && !brSet.has(String(l.branchId))).length, 0);
-  return {
+  return Object.defineProperty({
     accounts, entries: entries.slice().reverse(), cashCode, assetRows, ...(ccBad ? { ccBad } : {}), ...(ccIgnored ? { ccIgnored } : {}), ...(CI.warn.length ? { ccInheritWarn: CI.warn } : {}),
     totalDebit, totalCredit, unknownCodes: [...unknownCodes],
     balanced: (strictHal ? sum(entries, e => e.halDiff) === 0 : Math.abs(totalDebit - totalCredit) < 0.01) && entries.every(e => e.balanced),
     strictHal, halIssues: entries.filter(e => e.halDiff !== 0 || e.subHal > 0).length
-  };
+  }, 'bankCode', { value: { ...bankCode }, enumerable: false });   // v56.246: حساب بنك كل فرع في الدليل (للمجموعة البنكية) — غير قابل للعدّ فلا يمس البصمات والمقارنات
 }
 /* v56.7 (C4 — A2): التطابق التام بالهللات. السطر يُقرَّب إلى هللة صحيحة، والقيد متوازن فقط إذا تساوى
    مجموع الهللات في الجانبين ولم يحمل أي سطر كسرًا أدق من الهللة. بدل سماح 0.01 لكل قيد الذي قد يخفي
@@ -5420,13 +5422,16 @@ const blOn = (org) => !!(org && org.brLineV && org.brLineV.on === true);
 /** المستودع الافتراضي لفرع: '' = المركز ⇒ الرئيسي؛ فرع بلا مستودع ⇒ null (والمستودعات غير مفعّلة ⇒ '') */
 function blWhOf(org, brId) { if (!whOn(org)) return ''; if (!brId) return MAIN_WH;
   const w = whOf(org).find(x => x.kind === 'branch' && x.branchId === brId); return w ? w.id : null; }
-/** مجموعة الفرع البنكية: آيبان الفرع أو حسابه أو اسم بنكه (موحَّدًا)؛ والمركز مجموعة مستقلة */
-function blBankKey(org, brId) { if (!brId) return 'hq'; const b = ((org && org.branches) || []).find(x => x.id === brId) || {};
-  const k = String(b.bankIban || b.bankAcc || b.bankName || '').replace(/\s+/g, '').toUpperCase(); return k ? 'b:' + k : 'none'; }
+/** مجموعة الفرع البنكية (قرار المالك بعد المراجعة): حساب بنك الفرع في الدليل — الحساب الذي يُقيَّد عليه سداده فعلًا؛ والمركز مجموعة مستقلة،
+    والفرع بلا بنك ⇒ 'none' (يُمنع). bank = خريطة { فرع: حساب } من buildAccounting(org, {}).bankCode */
+const blBankMap = (org) => { try { return buildAccounting(org, {}).bankCode || {}; } catch { return {}; } };
+function blBankKey(org, brId, bank) { if (!brId) return 'hq'; const m = bank || blBankMap(org); return m[brId] ? 'a:' + m[brId] : 'none'; }
 /** فحص بنود الفاتورة: lines [{ br, stock }] ⇒ '' أو سبب المنع */
-function blCheck(org, lines) {
-  const L = (lines || []).filter(Boolean); if (!L.length) return '';
-  const keys = new Set(L.map(l => blBankKey(org, l.br || ''))); if (keys.size > 1) return 'بنود الفاتورة لفروع من مجموعات بنكية مختلفة — اجعل الفاتورة لفروع مجموعة واحدة';
+function blCheck(org, lines, head, bank) {
+  const L = (lines || []).filter(Boolean); if (!L.length) return ''; const m = bank || blBankMap(org);
+  const brs = [...new Set([...L.map(l => l.br || ''), ...(head !== undefined && head !== null ? [String(head || '')] : [])])];   // فرع الرأس داخل الفحص (قرار المالك)
+  const nb = brs.find(b => b && blBankKey(org, b, m) === 'none'); if (nb && brs.length > 1) { const b = ((org && org.branches) || []).find(x => x.id === nb) || {}; return 'الفرع «' + (b.name || nb) + '» بلا حساب بنكي في الدليل — لا يدخل فاتورة متعددة الفروع'; }
+  const keys = new Set(brs.map(b => blBankKey(org, b, m))); if (keys.size > 1) return 'بنود الفاتورة وفرع رأسها من مجموعات بنكية مختلفة — اجعل الفاتورة لفروع مجموعة واحدة';
   const noWh = L.find(l => l.stock && blWhOf(org, l.br || '') === null);
   if (noWh) { const b = ((org && org.branches) || []).find(x => x.id === noWh.br) || {}; return 'الفرع «' + (b.name || noWh.br) + '» بلا مستودع — لا يدخل الصنف المخزني إليه'; }
   return ''; }
@@ -5436,7 +5441,16 @@ function blBrRoom(inv, notes, brId) { const r2 = (n) => Math.round((Number(n) ||
   const base = ls.filter(l => (l.br || '') === (brId || '')).reduce((t, l) => t + (Number(l.net) || 0), 0);
   const used = (notes || []).filter(x => x && x.appliesTo === inv.id && x.creditNote && (x.branchId || '') === (brId || '')).reduce((t, x) => t + Math.abs(Number(x.amount) || 0) - Math.abs(Number(x.vatAmt) || 0), 0);
   return r2(base - used); }
-export { blOn, blWhOf, blBankKey, blCheck, blBrRoom };
+/** نسب فروع الفاتورة من صافي بنودها { فرع: نسبة } — للتقارير وتوزيع الخصم (قرار المالك)؛ بلا brLines ⇒ null */
+function blShares(inv) { if (!inv || !inv.brLines) return null; const ls = Array.isArray(inv.expLines) && inv.expLines.length ? inv.expLines : (inv.lines || []);
+  const m = {}; let t = 0; ls.forEach(l => { const v = Number(l.net) || 0; m[l.br || ''] = (m[l.br || ''] || 0) + v; t += v; }); if (!(t > 0)) return null;
+  Object.keys(m).forEach(k => { m[k] = m[k] / t; }); return m; }
+/** المتاح لإشعار بفرع وفئة معًا (المراجعة): صافي بنود الفرع في الفئة ناقص إشعاراته السابقة بالفرع والفئة */
+function blCatRoom(inv, notes, brId, vc) { const c = vlCode(vc), ls = Array.isArray(inv && inv.expLines) && inv.expLines.length ? inv.expLines : ((inv && inv.lines) || []);
+  const base = ls.filter(l => (l.br || '') === (brId || '') && vlCode(l.vc) === c).reduce((t, l) => t + (Number(l.net) || 0), 0);
+  const used = (notes || []).filter(x => x && x.appliesTo === inv.id && x.creditNote && x.vatCats && (x.branchId || '') === (brId || '')).reduce((t, x) => t - ((x.vatCats[c] || {}).net || 0), 0);
+  return Math.round((base - used) * 100) / 100; }
+export { blOn, blWhOf, blBankKey, blBankMap, blCheck, blBrRoom, blShares, blCatRoom };
 /* v56.238 — ضريبة القيمة المضافة لكل سطر في فواتير الموردين (المرحلة الأولى بعد المسودة؛ قرارات المالك 2026-12-13):
    الفئات: S خاضعة بالنسبة الأساسية، Z صفرية (البند 10)، E معفاة (البند 11)، O خارج النطاق (لا تظهر في الإقرار، وتبقى في السجل موسومة).
    التقريب لكل فئة على مجموع الفاتورة (مجموع صافي S × النسبة ثم تقريب واحد). ويُقبل مبلغ الضريبة المطبوع في فاتورة المورد ضمن ريال واحد،
@@ -17025,7 +17039,7 @@ function profitDays(org, ops, opts = {}) {
       if (cfg.foodBasis === 'purchases') {
         if (!closed && gross > 0) na.food = 'يوم بلا إغلاق مرحّل — مصروفاته غير مسجلة';
         else { const ex = sum(S.filter(c => !c.fromImport), c => sum((c.expenses || []).filter(e => (cfg.foodCats || []).includes(e.categoryId)), e => netOf(Number(e.amount) || 0, e.isTaxable && catTax[e.categoryId] !== false)));
-          const inv = sum((ops.invoices || []).filter(i => (Number(i.amount) || 0) > 0 && i.branchId === b.id && String(i.date || '').slice(0, 10) === d && (cfg.foodSuppliers || []).includes(i.supplierId)), i => typeof i.vatAmt === 'number' ? i.amount - i.vatAmt : netOf(i.amount, i.taxable === true));
+          const inv = sum((ops.invoices || []).filter(i => (Number(i.amount) || 0) > 0 && (blShares(i) ? (blShares(i)[b.id] || 0) > 0 : i.branchId === b.id) && String(i.date || '').slice(0, 10) === d && (cfg.foodSuppliers || []).includes(i.supplierId)), i => (blShares(i) ? (blShares(i)[b.id] || 0) : 1) * (typeof i.vatAmt === 'number' ? i.amount - i.vatAmt : netOf(i.amount, i.taxable === true)));   // v56.246 (قرار المالك): بنصيب الفرع من بنود الفاتورة
           food = r2(ex + inv); }
       }
       if (cfg.foodBasis === 'actual' || cfg.foodBasis === 'both') { if (!wh) na.food = 'لا مستودع للفرع — الاستهلاك الفعلي غير مسجل'; else food = r2(U.actV); }
@@ -19691,17 +19705,20 @@ function supplierPurchReport(org, ops, opts = {}) {
   const keyOf = (sid, name) => sid ? 'sup:' + sid : (name ? 'n:' + _normName(name) : 'none');
   const G = {}; const g = (k, name, sid) => G[k] || (G[k] = { key: k, supplierId: sid || '', name: name || 'بلا مورد محدد', buy: Object.fromEntries(PM_KEYS.map(x => [x, 0])), vat: 0, net: 0, pay: Object.fromEntries(PM_KEYS.map(x => [x, 0])), lines: [] });
   // المشتريات: من سجل المشتريات (مصروفات الإغلاق بطريقتها، وفواتير الموردين آجلة)
-  A.entries.filter(e => e.reg && e.reg.k === 'p' && inP(e.date, e.branchId) && e.reg.doc !== 'مستورد من نظام سابق' && e.reg.doc !== ACV_DOC).forEach(e => {   // v56.222: عمولة التطبيق مقاصة من ذمته لا شراء آجل من مورد
+  // v56.246 (قرار المالك): فاتورة بفروع البنود تُنسب للفرع المصفّى بنسبته من صافي بنودها
+  const wOf = (w) => !bf ? 1 : (w[bf === 'central' ? '' : bf] || 0);
+  A.entries.filter(e => e.reg && e.reg.k === 'p' && (e.reg.brw ? ((e.date || '') >= from && (e.date || '') <= to && wOf(e.reg.brw) > 0) : inP(e.date, e.branchId)) && e.reg.doc !== 'مستورد من نظام سابق' && e.reg.doc !== ACV_DOC).forEach(e => {
+    const fw = e.reg.brw ? wOf(e.reg.brw) : 1;   // v56.222: عمولة التطبيق مقاصة من ذمته لا شراء آجل من مورد
     const r = e.reg; const sid = r.supplierId || (sups.find(x => x.name === r.party) || {}).id || '';
     const x = g(keyOf(sid, r.party), sid ? ((sups.find(s => s.id === sid) || {}).name || r.party) : r.party, sid); const pk = pmKey(r.pm);
-    x.buy[pk] += r.gross; x.vat += r.vat; x.net += r.net;
-    x.lines.push({ date: e.date, kind: 'buy', pm: pk, doc: r.doc + (r.no ? ' ' + r.no : '') + (r.cat ? ' · ' + r.cat : ''), branchId: e.branchId || '', amount: anR(r.gross), vat: anR(r.vat) });
+    x.buy[pk] += r.gross * fw; x.vat += r.vat * fw; x.net += r.net * fw;
+    x.lines.push({ date: e.date, kind: 'buy', pm: pk, doc: r.doc + (r.no ? ' ' + r.no : '') + (r.cat ? ' · ' + r.cat : '') + (fw !== 1 ? ' (نصيب الفرع ' + Math.round(fw * 100) + '%)' : ''), branchId: e.branchId || '', amount: anR(r.gross * fw), vat: anR(r.vat * fw) });
   });
   // السداد: دفعات فواتير الموردين، وسدادات الإغلاق (موزعة على طرقها)، والسدادات المركزية لمشتريات الورديات
   const cashFunds = new Set(['1101', ...(org.branches || []).map((b, i) => braCodeOf(org, b, i, 'cash'))]);   // v56.73: الجدول المحفوظ حين يُفعَّل
-  (ops.invoices || []).filter(i => (i.amount || 0) > 0).forEach(i => invPayments(i).forEach(p => { if (!inP(p.date, i.branchId)) return;
+  (ops.invoices || []).filter(i => (i.amount || 0) > 0).forEach(i => { const sh = blShares(i); invPayments(i).forEach(p => { const fw = sh ? wOf(sh) : 1; if (sh ? !((p.date || '') >= from && (p.date || '') <= to && fw > 0) : !inP(p.date, i.branchId)) return;
     const x = g(keyOf(i.supplierId, i.supplierName), i.supplierName, i.supplierId); const pk = cashFunds.has(String(p.fund)) ? 'cash' : 'transfer';
-    x.pay[pk] += p.amount; x.lines.push({ date: p.date, kind: 'pay', pm: pk, doc: 'سداد فاتورة ' + (i.invoiceNo || ''), branchId: i.branchId || '', amount: anR(p.amount) }); }));
+    x.pay[pk] += p.amount * fw; x.lines.push({ date: p.date, kind: 'pay', pm: pk, doc: 'سداد فاتورة ' + (i.invoiceNo || '') + (fw !== 1 ? ' (نصيب الفرع ' + Math.round(fw * 100) + '%)' : ''), branchId: i.branchId || '', amount: anR(p.amount * fw) }); }); });
   (ops.closings || []).filter(c => countedClosing(c) && inP(c.date, c.branchId)).forEach(c => (c.supplierPayments || []).forEach(pm => {
     const sp = sups.find(s => s.id === pm.supplierId || (s.key || 'sup:' + s.id) === pm.partnerKey); const nm = (sp && sp.name) || pm.supplierName || '';
     const x = g(keyOf(sp ? sp.id : '', nm), nm, sp ? sp.id : ''); const s2 = paySplits(pm);

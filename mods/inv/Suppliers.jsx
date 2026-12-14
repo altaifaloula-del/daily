@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Upload, Truck, FileBarChart, ChevronDown, Printer, FileText, Building2, ClipboardCheck, Users, Plus, AlertTriangle, CalendarDays, Trash2, Check, X, Banknote, Sparkles } from 'lucide-react';
-import { coaCtlCodes, aiSvcCtl, VL_CATS, vlOn, vlCode, vlCalc, vlNoteCats, vlNoteRoom, vlDiscCats, blOn, blWhOf, blCheck, blBrRoom } from '../../App.jsx';   // v56.234 حسابات الرقابة
+import { coaCtlCodes, aiSvcCtl, VL_CATS, vlOn, vlCode, vlCalc, vlNoteCats, vlNoteRoom, vlDiscCats, blOn, blWhOf, blCheck, blBrRoom, blShares, blCatRoom } from '../../App.jsx';   // v56.234 حسابات الرقابة
 import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { poNeedsAppr, wfOn, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';   // v56.27 E4
@@ -417,7 +417,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     }
     const blA = blOn(org) && !f.poId;   // v56.246 الفرع لكل سطر
     const brOfL = (l) => (l && l.br !== undefined && l.br !== null) ? String(l.br) : String(f.branchId || '');
-    if (blA) { const e = blCheck(org, k.ls.map(x => ({ br: brOfL(x.l), stock: isStocked(x.it) }))); if (e) return say(e, 'no'); }
+    if (blA) { const e = blCheck(org, k.ls.map(x => ({ br: brOfL(x.l), stock: isStocked(x.it) })), String(f.branchId || '')); if (e) return say(e, 'no'); }
     const lines = k.ls.map(x => ({ ...(k.vl ? { vc: vlCode(vcOf(x.l, f, 'inv')) } : {}), ...(blA ? { br: brOfL(x.l), ...(isStocked(x.it) && blWhOf(org, brOfL(x.l)) ? { whId: blWhOf(org, brOfL(x.l)) } : {}) } : {}), itemId: x.it.id, desc: x.it.name, qty: Math.round(x.q * x.fac * 1000) / 1000, unitCost: Math.round(x.pr * k.fxR / x.fac * 10000) / 10000, net: x.net,
       ...(x.fac !== 1 ? { uomName: x.l.uom, uomQty: x.q } : {}), stock: isStocked(x.it), ...(isFx(f.cur) ? { fcNet: x.fcNet } : {}), ...(String(x.l.note || '').trim() ? { note: String(x.l.note).trim() } : {}) }));
     const moves = lines.filter(l => l.stock).map(l => ({ id: uid('sm'), date: rDate, itemId: l.itemId, kind: 'purchase', qty: l.qty, unitCost: l.unitCost, note: 'فاتورة ' + no + ' — ' + l.desc, ref: no, by: me.name, at: nowISO(), invoiceId: invId,
@@ -946,7 +946,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (!ls.length) return say('أدخل بندًا واحدًا على الأقل بمبلغه', 'no');
     if (ls.some(l => !l.accCode)) return say('اختر حساب المصروف لكل بند', 'no');
     if (k.vl && k.vl.err) return say(k.vl.err, 'no');   // v56.238
-    if (blOn(org)) { const e = blCheck(org, ls.map(l => ({ br: svcBr(l, f), stock: false }))); if (e) return say(e, 'no'); }   // v56.246
+    if (blOn(org)) { const e = blCheck(org, ls.map(l => ({ br: svcBr(l, f), stock: false })), String(f.branchId || '')); if (e) return say(e, 'no'); }   // v56.246
     if (ls.some(l => !String(l.desc || '').trim())) return say('اكتب وصف كل بند', 'no');
     if (periodLocked(org, f.date)) return say(LOCK_MSG(f.date), 'no');
     const typedNo = (f.invoiceNo || '').trim();
@@ -1102,7 +1102,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const txN = inv.vatCats ? vcN === 'S' : f.taxable;
     const net = Math.round((Number(f.net) || 0) * 100) / 100; const vat = txN ? Math.round(net * vRate() / 100 * 100) / 100 : 0; const tot = Math.round((net + vat) * 100) / 100;
     const no = (f.no || '').trim() || ((f.dir === 'inc' ? 'SDN-' : 'PDN-') + (f.date || today()).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase());
-    const brN = (inv.brLines && (inv.brs || []).length > 1 && !f.disc) ? String(f.br !== undefined ? (f.br || '') : (inv.brs[0] || '')) : null;   // v56.246 (قرار المالك): فرع الإشعار يختاره المحاسب
+    const brN = (inv.brLines && (inv.brs || []).length >= 1 && !f.disc) ? String((inv.brs.length > 1 && f.br !== undefined) ? (f.br || '') : (inv.brs[0] || '')) : null;   // المراجعة: فاتورة فرع واحد ⇒ فرع بندها لا رأسها   // v56.246 (قرار المالك): فرع الإشعار يختاره المحاسب
     const base = { id: uid('inv'), invoiceNo: no, supplierId: inv.supplierId, supplierName: inv.supplierName, branchId: brN !== null ? brN : (inv.branchId || ''), branchName: brN !== null ? (brN ? ((org.branches || []).find(b => b.id === brN) || {}).name || '' : 'المركز الرئيسي') : (inv.branchName || ''), date: f.date, dueDate: f.dir === 'inc' ? (inv.dueDate && inv.dueDate > f.date ? inv.dueDate : f.date) : f.date, paidAmount: 0,
       appliesTo: inv.id, refNo: inv.invoiceNo, ...(inv.projectId ? { projectId: inv.projectId } : {}), ...(inv.deptId ? { deptId: inv.deptId } : {}),   /* v56.27: الإشعار يرث قسم الفاتورة */ reason: f.reason.trim(), taxable: !!f.taxable, accCode: f.acc, ...(inv.whId ? { whId: inv.whId } : {}), ...(f.disc ? { disc: true } : {}), by: me0.name, createdAt: nowISO() };
     const vcx = inv.vatCats && !f.disc ? { vatCats: vlNoteCats(vcN, net, vat, f.dir === 'inc' ? 1 : -1), taxable: txN } : {};
@@ -1114,6 +1114,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (f.date < (inv.date || '').slice(0, 10)) return say('تاريخ الإشعار قبل تاريخ الفاتورة', 'no');
     const rec = pdnMk(inv, f, me);
     if (inv.brLines && (inv.brs || []).length > 1 && f.dir !== 'inc') { const b0 = String(f.br !== undefined ? f.br : (inv.brs[0] || '')), room = blBrRoom(inv, ops.invoices, b0), nn = Math.round((-rec.amount + rec.vatAmt) * 100) / 100; if (nn > room + 0.004) return say('الإشعار أكبر من نصيب الفرع بعد الإشعارات السابقة (' + money(room) + ')', 'no'); }   // v56.246
+    if (inv.vatCats && inv.brLines && f.dir !== 'inc') { const c0 = vlCode(f.vc || pdnVc0(inv)), b0 = rec.branchId || '', room = blCatRoom(inv, ops.invoices, b0, c0), nn = -(rec.vatCats[c0].net); if (nn > room + 0.004) return say('لا بند للفرع في فئة «' + VL_CATS[c0] + '» بهذا المبلغ — المتاح ' + money(room), 'no'); }   // المراجعة: الفرع والفئة معًا
     if (inv.vatCats && f.dir !== 'inc') { const c0 = vlCode(f.vc || pdnVc0(inv)), room = vlNoteRoom(inv, ops.invoices, c0), nn = -(rec.vatCats[c0].net); if (nn > room + 0.004) return say('الإشعار أكبر من المتاح في فئة «' + VL_CATS[c0] + '» بعد الإشعارات السابقة (' + money(room) + ')', 'no'); }   // v56.238
     if (f.dir !== 'inc' && -rec.amount > Math.round((inv.amount - cnOf(inv)) * 100) / 100 + 0.004) return say('الإشعار أكبر من قيمة الفاتورة بعد الإشعارات السابقة (' + money(inv.amount - cnOf(inv)) + ')', 'no');
     let pdnErr = '';
@@ -1176,6 +1177,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       return pdnMk(inv, { dir: 'red', date: pdate0, no: '', reason: 'خصم تعجيل سداد مكتسب', net, taxable: tx, acc: '4202', disc: true }, me); })() : null;
     if (dRec) dRec.amount = -dsc, dRec.vatAmt = -Math.round((dsc - Math.round((dsc / (1 + (taxOf(inv) ? vRate() : 0) / 100)) * 100) / 100) * 100) / 100;   // الإجمالي كما اتُّفق تمامًا
     if (dRec && inv.vatCats) { const dc = vlDiscCats(inv, dsc, vRate()); if (dc) { dRec.vatCats = dc.cats; dRec.vatAmt = -dc.vat; dRec.taxable = dc.vat > 0; } }   // v56.238 (قرار المالك): بنسبة الفئات
+    if (dRec && blShares(inv)) dRec.brShares = blShares(inv);   // v56.246 (قرار المالك): الخصم بنسبة الفروع
     let lbErr = '';
     if (await commit(d => { const li = (d.invoices || []).find(x => x.id === inv.id); const lb = li ? invLegacyBlockMsg(li) : ''; if (lb) { lbErr = lb; return d; }   // v56.67 وعلى أحدث نسخة
       { const dErr = payVoidOn(org) && payDate ? payDateCheck(org, d, li, payFund, payDate) : ''; if (dErr) { lbErr = dErr; return d; } }   // v56.118 على أحدث نسخة
