@@ -4015,9 +4015,16 @@ function buildAccounting(org, ops) {
       const xl = Array.isArray(i.expLines) ? i.expLines.filter(l => Math.abs(Number(l.net) || 0) > 0.004) : [];
       const xlNet = Math.round(xl.reduce((s2, l) => s2 + (Number(l.net) || 0), 0) * 100) / 100;
       const restNet = Math.round((ti.net - stockNet - xlNet) * 100) / 100;
-      const debit = [...(grnAcc > 0 ? [L('2105', grnAcc, 0), ...(ppv > 0.004 ? [L('5504', ppv, 0)] : [])] : stockNet > 0 ? [L(whAccOf(i.whId), stockNet, 0)] : []),
-        ...xl.map(l => ({ ...L((l.accCode && accIx[l.accCode]) ? String(l.accCode) : '5199', Math.round((Number(l.net) || 0) * 100) / 100, 0), ...dmemo(l.desc) })),   // v56.98: وصف البند بيان سطره
-        ...(Math.abs(restNet) > 0.004 ? [L(exC, restNet, 0)] : [])];
+      // v56.246: الفرع لكل سطر (i.brLines) — المخزني إلى مستودع بنده، والمصروف بمركز تكلفة بنده؛ بلا الحقل كما كان حرفيًا
+      const blc = (l) => i.brLines ? { branchId: l.br ? l.br : CC_HQ } : {};
+      const stockSplit = (i.brLines && stockNet > 0 && !(grnAcc > 0)) ? (() => { const m = {}; i.lines.filter(l => l.stock).forEach(l => { const w = l.whId || i.whId || ''; m[w] = Math.round(((m[w] || 0) + (Number(l.net) || 0)) * 100) / 100; });
+        const ks = Object.keys(m); let acc = 0; return ks.map((w, ix) => { const v = ix === ks.length - 1 ? Math.round((stockNet - acc) * 100) / 100 : m[w]; acc = Math.round((acc + v) * 100) / 100; return L(whAccOf(w), v, 0); }); })() : null;
+      const nsl = i.brLines && Array.isArray(i.lines) && !(grnAcc > 0) ? i.lines.filter(l => (!(stockNet > 0) || !l.stock) && Math.abs(Number(l.net) || 0) > 0.004) : [];   // غير المرسمل (والمخزني في الجرد الدوري) مصروف بفرع بنده
+      const nslNet = Math.round(nsl.reduce((t, l) => t + (Number(l.net) || 0), 0) * 100) / 100;
+      const debit = [...(grnAcc > 0 ? [L('2105', grnAcc, 0), ...(ppv > 0.004 ? [L('5504', ppv, 0)] : [])] : stockSplit ? stockSplit : stockNet > 0 ? [L(whAccOf(i.whId), stockNet, 0)] : []),
+        ...xl.map(l => ({ ...L((l.accCode && accIx[l.accCode]) ? String(l.accCode) : '5199', Math.round((Number(l.net) || 0) * 100) / 100, 0), ...dmemo(l.desc), ...blc(l) })),   // v56.98: وصف البند بيان سطره
+        ...nsl.map(l => ({ ...L(exC, Math.round((Number(l.net) || 0) * 100) / 100, 0), ...blc(l) })),
+        ...(Math.abs(restNet - nslNet) > 0.004 ? [L(exC, Math.round((restNet - nslNet) * 100) / 100, 0)] : [])];
       const credPpv = ppv < -0.004 ? [L('5504', 0, -ppv)] : [];
       push({
         id: 'inv:' + i.id, date: d, branchId: i.branchId, ...(i.projectId ? { projectId: i.projectId } : {}), ...(i.deptId ? { deptId: i.deptId } : {}), title: (i.supDebit ? 'إشعار مدين من المورد (زيادة) — ' : 'فاتورة توريد آجلة — ') + (i.supplierName || 'مورد') + (stockNet > 0 ? ' (مخزون)' : ''),
@@ -5403,6 +5410,33 @@ function apDraftDup(ops, rec, exceptId) {
     || ((ops.apDrafts || []).some(x => x.id !== exceptId && x.status === 'pending' && x.rec && x.rec.supplierId === sid && String(x.rec.invoiceNo || '').trim() === no))
     || !!sdNoTaken(ops, sid, no, exceptId);   // v56.232: والمسودات الذاتية
 }
+/* v56.246 — الفرع لكل سطر في فواتير الموردين (المرحلة الثانية؛ قرارات المالك 2026-12-14). المفتاح org.brLineV.on مطفأ افتراضيًا:
+   • كل بند يحمل br (فرعه؛ '' = المركز الرئيسي). سطر الصنف المخزني يدخل المستودع الافتراضي لفرعه (يُمنع الحفظ إن لم يكن له مستودع)،
+     وسطر المصروف يُحمَّل على فرعه بمركز تكلفة السطر (lnCc) فتصيب قائمة الدخل حسب الفرع.
+   • الفاتورة لفروع مجموعة بنكية واحدة (حساب الفرع البنكي نفسه؛ والمركز مجموعة مستقلة).
+   • يراها المركز ومدير كل فرع مذكور فيها (rec.brs) ولا يعدّلها إلا المركز. الإشعار عليها يختار المحاسب فرعه بحد نصيبه.
+   • الفاتورة بلا brLines تُقرأ كما كانت حرفيًا. */
+const blOn = (org) => !!(org && org.brLineV && org.brLineV.on === true);
+/** المستودع الافتراضي لفرع: '' = المركز ⇒ الرئيسي؛ فرع بلا مستودع ⇒ null (والمستودعات غير مفعّلة ⇒ '') */
+function blWhOf(org, brId) { if (!whOn(org)) return ''; if (!brId) return MAIN_WH;
+  const w = whOf(org).find(x => x.kind === 'branch' && x.branchId === brId); return w ? w.id : null; }
+/** مجموعة الفرع البنكية: آيبان الفرع أو حسابه أو اسم بنكه (موحَّدًا)؛ والمركز مجموعة مستقلة */
+function blBankKey(org, brId) { if (!brId) return 'hq'; const b = ((org && org.branches) || []).find(x => x.id === brId) || {};
+  const k = String(b.bankIban || b.bankAcc || b.bankName || '').replace(/\s+/g, '').toUpperCase(); return k ? 'b:' + k : 'none'; }
+/** فحص بنود الفاتورة: lines [{ br, stock }] ⇒ '' أو سبب المنع */
+function blCheck(org, lines) {
+  const L = (lines || []).filter(Boolean); if (!L.length) return '';
+  const keys = new Set(L.map(l => blBankKey(org, l.br || ''))); if (keys.size > 1) return 'بنود الفاتورة لفروع من مجموعات بنكية مختلفة — اجعل الفاتورة لفروع مجموعة واحدة';
+  const noWh = L.find(l => l.stock && blWhOf(org, l.br || '') === null);
+  if (noWh) { const b = ((org && org.branches) || []).find(x => x.id === noWh.br) || {}; return 'الفرع «' + (b.name || noWh.br) + '» بلا مستودع — لا يدخل الصنف المخزني إليه'; }
+  return ''; }
+/** نصيب فرع من فاتورة (صافي بنوده) ناقص إشعاراته الدائنة السابقة على الفرع نفسه */
+function blBrRoom(inv, notes, brId) { const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const ls = Array.isArray(inv && inv.expLines) && inv.expLines.length ? inv.expLines : ((inv && inv.lines) || []);
+  const base = ls.filter(l => (l.br || '') === (brId || '')).reduce((t, l) => t + (Number(l.net) || 0), 0);
+  const used = (notes || []).filter(x => x && x.appliesTo === inv.id && x.creditNote && (x.branchId || '') === (brId || '')).reduce((t, x) => t + Math.abs(Number(x.amount) || 0) - Math.abs(Number(x.vatAmt) || 0), 0);
+  return r2(base - used); }
+export { blOn, blWhOf, blBankKey, blCheck, blBrRoom };
 /* v56.238 — ضريبة القيمة المضافة لكل سطر في فواتير الموردين (المرحلة الأولى بعد المسودة؛ قرارات المالك 2026-12-13):
    الفئات: S خاضعة بالنسبة الأساسية، Z صفرية (البند 10)، E معفاة (البند 11)، O خارج النطاق (لا تظهر في الإقرار، وتبقى في السجل موسومة).
    التقريب لكل فئة على مجموع الفاتورة (مجموع صافي S × النسبة ثم تقريب واحد). ويُقبل مبلغ الضريبة المطبوع في فاتورة المورد ضمن ريال واحد،
@@ -5643,7 +5677,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.245';
+const APP_VER = 'v56.246';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

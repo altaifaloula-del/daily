@@ -72,9 +72,9 @@ test('٥) ربط الواجهة', () => {
   assert.match(s, /const vlAct = \(f\) => !!f && vlOn\(org\) && !isFx\(f\.cur\) && !rcmSupOf\(org, f\.supplierId\);/);
   assert.equal((s.match(/if \(k\.vl && k\.vl\.err\) return say\(k\.vl\.err, 'no'\);/g) || []).length, 2);
   assert.equal((s.match(/vatCats: k\.vl\.cats/g) || []).length, 2);
-  assert.match(s, /\.\.\.\(l\.vc \? \{ vc: l\.vc \} : \{\}\) \}; \}\), \.\.\.\(i\.vatAdj \? \{ vatPrinted: String\(i\.vatAmt\) \} : \{\}\)/, 'التعديل والنسخ يحملان الفئة وضريبة المورد');
+  assert.match(s, /\.\.\.\(l\.vc \? \{ vc: l\.vc \} : \{\}\),( \.\.\.\(i\.brLines \? \{ br: l\.br \|\| '' \} : \{\}\))? \}; \}\), \.\.\.\(i\.vatAdj \? \{ vatPrinted: String\(i\.vatAmt\) \} : \{\}\)/, 'التعديل والنسخ يحملان الفئة وضريبة المورد');
   assert.match(s, /const vcOf = \(l, f, kind\) => \(l && \['S', 'Z', 'E', 'O'\]\.includes\(l\.vc\)\) \? l\.vc : \(\(kind === 'svc' \? \(l && l\.taxable === false\) : \(f && f\.taxable === false\)\) \? '' : 'S'\);/, 'البند القديم غير الخاضع بلا فئة');
-  assert.match(s, /&& !\(i\.vatCats && !vlOn\(org\)\);/, 'المصنّفة لا تُعدَّل والميزة مطفأة');
+  assert.match(s, /&& !\(i\.vatCats && !vlOn\(org\)\)/, 'المصنّفة لا تُعدَّل والميزة مطفأة');
   assert.match(s, /vatCats: vlNoteCats\(vcN, net, vat/); assert.match(s, /const dc = vlDiscCats\(inv, dsc, vRate\(\)\)/);
   const st = fs.readFileSync(new URL('../mods/admin/AppSettings.jsx', import.meta.url), 'utf8'); assert.match(st, /b6\('vatLineV'/);
 });

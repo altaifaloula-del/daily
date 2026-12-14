@@ -11072,3 +11072,31 @@ test('v56.241 حجب بيانات الموظفين H2b: الآيبان مقنّ�
     await p.screenshot({ path: dir + '/03-partners-en.png' });
     assert.deepEqual(errs, []); await ctx.close(); }
 });
+
+test('v56.246 الفرع لكل سطر: مطفأ كما كان؛ مع المفتاح فرع لكل بند، والمخزون إلى مستودع فرعه، ومنع المجموعات البنكية المختلفة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { ...(g.taxCfg || {}), enabled: false },
+    branches: [{ id: 'b1', name: 'الأول', isActive: true, bankIban: 'SA01' }, { id: 'b2', name: 'الثاني', isActive: true, bankIban: 'SA01' }, { id: 'b3', name: 'الثالث', isActive: true, bankIban: 'SA99' }],
+    warehouses: [{ id: 'wh-main', name: 'الرئيسي', kind: 'main', accCode: '1601' }, { id: 'w1', name: 'مستودع الأول', kind: 'branch', branchId: 'b1', accCode: '1602' }, { id: 'w2', name: 'مستودع الثاني', kind: 'branch', branchId: 'b2', accCode: '1603' }],
+    items: [{ id: 'v1', name: 'أرز', unit: 'كغ', cost: 5, type: 'raw' }], suppliers: [{ id: 's1', name: 'مورد التجربة' }] })); window.setOps(o => ({ ...o, invoices: [], stockMoves: [], whMoves: [] })); });
+  await p.waitForTimeout(300);
+  await p.locator('button', { hasText: 'فاتورة توريد جديدة' }).first().click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.modal [data-blpick]').count(), 0, 'مطفأ: لا فرع للبند');
+  await p.locator('.modal button', { hasText: 'إلغاء' }).first().click(); await p.waitForTimeout(150);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, brLineV: { on: true } }))); await p.waitForTimeout(250);
+  await p.locator('button', { hasText: 'فاتورة توريد جديدة' }).first().click(); await p.waitForTimeout(200);
+  await p.selectOption('select[aria-label="صنف البند 1"]', 'v1'); await p.fill('input[aria-label="كمية البند 1"]', '10'); await p.fill('input[aria-label="سعر البند 1"]', '10');
+  await p.selectOption('select[aria-label="فرع البند 1"]', 'b1');
+  await p.locator('.modal button', { hasText: 'بند آخر' }).click();
+  await p.selectOption('select[aria-label="صنف البند 2"]', 'v1'); await p.fill('input[aria-label="كمية البند 2"]', '5'); await p.fill('input[aria-label="سعر البند 2"]', '10');
+  await p.selectOption('select[aria-label="فرع البند 2"]', 'b3');
+  await p.locator('.modal input.inp').nth(0).fill('BL-1'); await p.locator('.modal [data-pm="credit"]').click();
+  await p.locator('.modal button', { hasText: 'تسجيل الفاتورة' }).click(); await p.waitForTimeout(250);
+  assert.match(await say(p), /مجموعات بنكية مختلفة/);
+  await p.selectOption('select[aria-label="فرع البند 2"]', 'b2');
+  await p.locator('.modal button', { hasText: 'تسجيل الفاتورة' }).click(); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => { const i = (window.cur.invoices || []).find(x => x.invoiceNo === 'BL-1'); const mv = [...(window.cur.stockMoves || []), ...(window.cur.whMoves || [])].filter(m => i && m.invoiceId === i.id);
+    return i && { brs: i.brs, bl: i.brLines, lines: i.lines.map(l => [l.br, l.whId]), mv: mv.map(m => [m.whId, m.branchId || '', m.qty]).sort() }; });
+  assert.deepEqual(r, { brs: ['b1', 'b2'], bl: true, lines: [['b1', 'w1'], ['b2', 'w2']], mv: [['w1', 'b1', 10], ['w2', 'b2', 5]] });
+  assert.deepEqual(errs, []); await ctx.close();
+});
