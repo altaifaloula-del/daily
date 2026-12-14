@@ -11249,3 +11249,27 @@ test('v56.251 AC-1 قفل الفترات: بند مصروف غير مؤكد ال
   assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), pm);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* ——— v56.253 OP-2: المرتجع لا يُحفظ مرتين بنقرتين متتاليتين، ويُعاد فحصه على أحدث نسخة داخل الحفظ ——— */
+test('v56.253 OP-2 مرتجع نقطة البيع: نقرتا «حفظ» متتاليتان تسجّلان مرتجعًا واحدًا (قفل الحفظ)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/PosApp/bm');
+  await p.evaluate(() => {
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, posCfg: { branches: ['b1'], autoPrint: false, returns: true }, products: [{ id: 'k', name: 'كبسة', sellPrice: 58, cat: 'رئيسي' }] }));
+    window.setOps(o => ({ ...o, posTabs: [], kdsTickets: [], posOrders: [], closings: o.closings.filter(c => c.branchId !== 'b1') }));
+  }); await p.waitForTimeout(400);
+  const ob = p.locator('button:has-text("فتح الوردية")'); if (await ob.count()) { await ob.click(); await p.waitForTimeout(400); }
+  await p.locator('.pos-tile:has-text("كبسة")').click(); await p.locator('.pos-tile:has-text("كبسة")').click();
+  await p.click('.pos-cart button:has-text("نقدي")'); await p.waitForTimeout(200);
+  await p.click('.modal button:has-text("تأكيد")'); await p.waitForTimeout(600);
+  await p.click('.pos-tabs button:has-text("الفواتير")'); await p.waitForTimeout(300);
+  await p.locator('table button:has-text("مرتجع")').first().click(); await p.waitForTimeout(250);
+  await p.fill('input[aria-label="كمية مرتجع كبسة"]', '2');
+  await p.locator('.modal select').first().selectOption('prep');
+  await p.locator('.modal select').nth(1).selectOption('cash');
+  // نقرتان في اللحظة نفسها قبل أن تُرسم الشاشة من جديد (كنقرة مزدوجة سريعة)
+  await p.evaluate(() => { const b = [...document.querySelectorAll('.modal [data-ret-save]')].pop(); b.click(); b.click(); });
+  await p.waitForTimeout(800);
+  const rs = await p.evaluate(() => window.cur.posOrders.filter(o => o.kind === 'return').map(o => o.retLines.map(l => l.qty).join()));
+  assert.deepEqual(rs, ['2'], 'مرتجع واحد فقط بكمية 2 (لا رد نقدي مكرر)');
+  assert.deepEqual(errs, []); await ctx.close();
+});

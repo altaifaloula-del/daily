@@ -5653,7 +5653,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.251';
+const APP_VER = 'v56.253';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5803,7 +5803,7 @@ export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braH
 export { DEPT_SHARED, deptOn, deptList, deptPL };   // v56.27 E4   // v56.23 G2
 export { ledgerApi };   // v56.15 D5
 export { ErrorBoundary, logClientError, lockedLedgerChanged };
-export { posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, saleRetUse, posReturnLoyDed };
+export { posReturnRecheck, posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, saleRetUse, posReturnLoyDed };
 export { jeLive, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, WF_DOCS, wfTiers, wfOn, wfRequired, poNeedsAppr, wfState, wfCanAct, wfApprove };   // v47.1 اعتماد القيد اليدوي
 export { gosiNewSched, gosiNewAuto };   // v47.2 الرواتب   // v46.8 مرتجع نقطة البيع   // v46.8: للاختبارات الوظيفية (حارس الإقفال)
 export { loanVoidBlock, advDrawOf, loanRemaining, isLoanInst, loanLeft, loanDueOf, loanPaidOf, loanAlloc, loanInstLoad, payNegBlockOn, payNegRows, payNegMsg };   // v56.186 القرض بأقساط
@@ -12796,6 +12796,17 @@ const posLineNet = (l) => posR2((Number(l.qty) || 0) * (Number(l.price) || 0) - 
 function posReturnable(ops, o) {
   const done = {}; (ops.posOrders || []).forEach(r => { if (r.kind === 'return' && r.refId === o.id && r.status !== 'void') (r.retLines || []).forEach(l => { done[l.i] = (done[l.i] || 0) + (Number(l.qty) || 0); }); });
   return (o.lines || []).map((l, i) => Math.max(0, (Number(l.qty) || 0) - (done[i] || 0)));
+}
+/** v56.253 (OP-2): إعادة فحص المرتجع على أحدث نسخة داخل الحفظ نفسه — لا مرتجعان بالأصناف نفسها من نقرتين أو جهازين، ولا مرتجع على فاتورة أُلغيت أو يوم رُحّل إغلاقه في هذه الأثناء.
+    ops = أحدث حالة (ومعها مرتجعات الجهاز غير المرسلة)، qs = {رقم البند: الكمية} ⇒ '' أو سبب الرفض */
+function posReturnRecheck(ops, oId, qs, branchId, date) {
+  const cur = ((ops || {}).posOrders || []).find(x => x && x.id === oId);
+  if (!cur) return 'الفاتورة غير موجودة — حدّث الشاشة وأعد المحاولة';
+  if (cur.status === 'void') return 'أُلغيت الفاتورة ' + (cur.no || '') + ' في هذه الأثناء — لا مرتجع عليها';
+  const left = posReturnable(ops, cur);
+  if (Object.entries(qs || {}).some(([i, n]) => (Number(n) || 0) > (left[i] || 0) + 1e-9)) return 'سُجّل مرتجع آخر على الفاتورة ' + (cur.no || '') + ' في هذه الأثناء — الكمية أكبر من المتبقي الآن؛ أعد فتح المرتجع';
+  if (((ops || {}).closings || []).some(c => c.branchId === branchId && c.date === date && (c.status === 'submitted' || c.status === 'approved'))) return 'إغلاق اليوم مُرحّل — لا يُسجَّل مرتجع عليه';
+  return '';
 }
 // قيمة المرتجع: سعر الوحدة الصافي بعد خصم البند، موزَّعًا عليه خصم الفاتورة والولاء بنسبة (إجمالي الفاتورة ÷ مجموع البنود) — فلا يتجاوز المدفوع
 function posReturnCalc(o, qtys) {
