@@ -233,6 +233,30 @@ test('مراجعة الأمن (الجولة الثانية): سجل لفرع آ�
   }
   E.pinModeSet({});
 });
+test('مراجعة الأمن (الجولة الثالثة): سجل مُهمل في مستند الأرقام (موظف نُقل لفرع آخر) لا يجعل حفظ الكاشير يكتب مستند الأرقام، ويبقى كما هو عند حفظ المدير', async () => {
+  seed(); assert.equal((await E.pinSplitBranch('b1', ADMIN, { backup: okBackup })).ok, true);
+  // e2 نُقل إلى الفرع b2 في ملفه، وسجله القديم باقٍ في pin_b1
+  const org = get('rms8:org'); org.employees = org.employees.map(e => e.id === 'e2' ? { ...e, branchId: 'b2' } : e); put('rms8:org', org); E.pinModeSet(org);
+  let r = await E.brRead('b1', true);
+  const ops = E.composeOps(null, { b1: r.value });
+  assert.deepEqual(ops.hrPins.map(p => p.employeeId), ['e1'], 'سجل e2 مُهمل عند القراءة');
+  const strip = (v) => Object.fromEntries(E.BR_COLS.map(c => [c, v[c] || []]));
+  // (أ) حفظ كاشير لا يغيّر أي رقم ⇒ مستند الفرع وحده (لو كُتب مستند الأرقام لرفضته القواعد ففشل الحفظ كله)
+  const pinBefore = mem.get('rms8:pin_b1'); log.length = 0;
+  let doc = { ...strip(r.value), hrPins: E.splitOps(ops, ['b1']).br.b1.hrPins, closings: [...r.value.closings, { id: 'c9', branchId: 'b1' }], rev: 7, wtag: 'w-c' };
+  assert.equal(await E.brWrite('b1', doc, r.value), 'ok');
+  assert.deepEqual(log, ['rms8:br_b1'], 'لا كتابة لمستند الأرقام'); assert.equal(mem.get('rms8:pin_b1'), pinBefore);
+  // (ب) مدير يغيّر رقم e1 ⇒ يُكتب مستند الأرقام، وسجل e2 المُهمل يبقى كما هو (لا يُحذف ولا يُعتمد)
+  r = await E.brRead('b1', true); log.length = 0;
+  const mine = r.value.hrPins.filter(p => p.employeeId === 'e1').map(p => ({ ...p, pinHash: H1 }));
+  doc = { ...strip(r.value), hrPins: mine, rev: 8, wtag: 'w-d' };
+  assert.equal(await E.brWrite('b1', doc, r.value), 'ok');
+  assert.deepEqual(log, ['rms8:pin_b1']);
+  const saved = get('rms8:pin_b1').hrPins;
+  assert.equal(saved.find(p => p.employeeId === 'e1').pinHash, H1);
+  assert.equal(saved.some(p => p.employeeId === 'e2'), true, 'السجل المُهمل باقٍ كما هو');
+  E.pinModeSet({});
+});
 test('مراجعة الأمن (ب): التراجع لا يعيد ما كُتب في الحقل القديم بعد النقل افتراضيًا، والمعاينة تعدّه', async () => {
   seed(); assert.equal((await E.pinSplitBranch('b1', ADMIN, { backup: okBackup })).ok, true);
   const movedAt = get('rms8:pin_b1').movedAt; assert.ok(movedAt);

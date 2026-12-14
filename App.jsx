@@ -1092,9 +1092,14 @@ async function pinRead(b, tryMode) {
   return cloud.tryGet(k);
 }
 /** كتابة الفرع المنقول: (1) مستند الأرقام إن تغيّرت (2) الحقل القديم يمر كما هو (3) لا يُكتب مستند الفرع إن لم يتغير غيرها */
+/** مراجعة الأمن (الجولة الثانية): سجل مستند أرقام الفرع b مقبول فقط إن كان لفرعه b ولموظف فرعه b (أو لا يُعرف فرعه) */
+const pinOwn = (b, empBr = PIN_EMP) => (p) => !!p && typeof p === 'object' && p.branchId === b && (!empBr.get(p.employeeId) || empBr.get(p.employeeId) === b);
 async function pinWritePart(b, doc, prev) {
-  const want = (doc && doc.hrPins) || [];
-  if (JSON.stringify(want) !== JSON.stringify(prev._pinSrc || [])) {
+  // ما استبعده pinOwn عند القراءة يبقى في المستند كما هو (مثل الحقل القديم) ولا يُقارن — كي لا يحاول كل حفظ (ولو من الكاشير) إعادة كتابة مستند الأرقام
+  const src = Array.isArray(prev._pinSrc) ? prev._pinSrc : [], own = pinOwn(b);
+  const mine = ((doc && doc.hrPins) || []).filter(own), kept = src.filter(p => !own(p));
+  if (JSON.stringify(mine) !== JSON.stringify(src.filter(own))) {
+    const want = mine.concat(kept);
     const pv = { b, hrPins: want, rev: ((PIN_MC.get(b) || {}).rev || 0) + 1, wtag: (doc && doc.wtag) || uid('w') };
     const r = await cloud.setIfUnchanged(hrPinKey(b), pv);
     if (r !== 'ok') return { r };
@@ -1250,7 +1255,7 @@ function pinScopeOf(core, brMap, pc = {}) {
   if (!on.size && !ks.some(sw)) return null;
   // مراجعة الأمن (الجولة الثانية): القواعد تتحقق ممن يكتب مستند الفرع لا من محتواه — فمدير الفرع A قد يضع في pin_A سجلًا لموظف الفرع B.
   // لذا لا يُقبل من pin_<b> إلا سجل فرعه b، ولموظف فرعه b (أو موظف لا يُعرف فرعه)؛ غير ذلك يُهمل فلا يظلّل سجل فرعه ولا يُنقل إليه عند الحفظ.
-  const own = (b) => (p) => p && typeof p === 'object' && p.branchId === b && (!empBr.get(p.employeeId) || empBr.get(p.employeeId) === b);
+  const own = (b) => pinOwn(b, empBr);
   const trusted = (b) => { const v = M[b] || {}; const raw = v._pinSrc !== undefined ? (Array.isArray(v.hrPins) ? v.hrPins : []) : (mc.has(b) ? (((mc.get(b) || {}).hrPins) || []) : []);
     return raw.filter(own(b)); };
   const covered = new Set(); ks.filter(sw).forEach(b => trusted(b).forEach(p => { if (p && p.employeeId) covered.add(p.employeeId); }));
