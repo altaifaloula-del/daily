@@ -19,8 +19,11 @@ test('v56.89 (1): الترحيل التلقائي لاستحقاق الروات�
   assert.ok(i > 0, 'مفتاح «مرة يوميًا» بيوم الرياض');
   const blk = src.slice(src.lastIndexOf('useEffect(() => {', i), src.indexOf('if (!C.recurring) return;', i));
   assert.match(blk, /const ptd = attToday\(\), kp = 'mq:payacc:' \+ ptd;/);
-  assert.match(blk, /Number\(ptd\.slice\(8, 10\)\) >= C\.payrollDay/, 'يوم التشغيل بالرياض');
-  assert.match(blk, /const pm = prevMonthOf\(ptd\);/, 'الشهر السابق بالرياض');
+  // v56.250 (HR-02): يوم التشغيل والشهر السابق يحسبهما autoPayrollPlan من ptd (يوم الرياض)
+  assert.match(blk, /const PP = autoPayrollPlan\(orgNow\.current, ops, ptd\);/, 'القرار من يوم الرياض');
+  const fn = src.slice(src.indexOf('function autoPayrollPlan('), src.indexOf('const autoPayrollMsg'));
+  assert.match(fn, /Number\(ptd\.slice\(8, 10\)\) < C\.payrollDay/, 'يوم التشغيل بالرياض');
+  assert.match(fn, /const pm = prevMonthOf\(ptd\);/, 'الشهر السابق بالرياض');
   assert.doesNotMatch(blk.slice(blk.indexOf('const ptd')), /\btoday\(\)|prevMonthOf\(td\)|\btd\.slice\(8, 10\)/, 'لا يوم جهاز في كتلة الرواتب');
   const rest = src.slice(src.indexOf('if (!C.recurring) return;', i), src.indexOf('if (!C.recurring) return;', i) + 600);
   assert.match(rest, /'mq:recur:' \+ td/, 'القيود الدورية بلا تغيير (td)');

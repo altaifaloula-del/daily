@@ -3133,7 +3133,7 @@ test('v52.0 الأتمتة: إعداداتها في بيانات الشركة، 
   await p.fill('.mq-auto input[aria-label="payrollDay"]', '3'); await p.fill('.mq-auto input[aria-label="payrollDay"]', '3');
   await p.locator('.mq-auto label:has-text("أوامر شراء مقترحة") input').uncheck();
   await p.click('.mq-auto button:has-text("حفظ إعدادات الأتمتة")'); await p.waitForTimeout(300);
-  assert.deepEqual(await p.evaluate(() => window.curOrg.autoCfg), { recurring: true, payroll: true, payrollDay: 3, poSuggest: false, vatRemindDays: 7, lockAfterDays: 10 });
+  assert.deepEqual(await p.evaluate(() => window.curOrg.autoCfg), { recurring: true, payroll: true, payrollDay: 3, payrollMode: 'remind', poSuggest: false, vatRemindDays: 7, lockAfterDays: 10 });
   await ctx.close();
   const o2 = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/purchasing:suppliers');
   await o2.p.evaluate(() => { window.setOrg(o => ({ ...o, items: o.items.map(i => i.id === 'i1' ? { ...i, minQty: 60 } : i) }));
@@ -11148,4 +11148,71 @@ test('v56.249 AC-1 بنود المصروفات: «اعتماد كل المقتر
     const t = await o.p.evaluate(() => { document.querySelectorAll('[data-cogscls-est]').forEach(x => x.remove()); return document.querySelector('#r').innerText; }); await o.ctx.close(); return t; };
   const t0 = await g(null), t1 = await g(after);
   assert.match(t0, /مجمل الربح/); assert.equal(t1, t0, 'القوائم المالية حرفيًا كما هي بعد اعتماد كل المقترحات (عدا وسم «تقدير»)');
+});
+
+test('v56.250 HR-03: مكافأة بعد ترحيل الاستحقاق تمنع الصرف حتى «استحقاق تكميلي»، ثم يُصرف الإجمالي كاملًا', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1300 } }, 'live/Hub/admin/hr:payroll');
+  const m = await p.locator('input[type="month"]').first().inputValue();
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, employees: [{ id: 'e250', name: 'موظف تجريبي', branchId: 'b1', jobTitle: 'كاشير', baseSalary: 3000, hireDate: '2020-01-01', nationality: 'nonSaudi', status: 'active' }] }));
+    window.setOps(o => ({ ...o, advances: [], ledgerEntries: [] })); });
+  await p.waitForTimeout(300);
+  await p.click('[data-pay-accrual]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && x.month === m).map(x => x.credit), m), [3000]);
+  assert.equal(await p.locator('[data-pay-supp]').count(), 0, 'لا فرق ⇒ لا زر');
+  await p.evaluate((m) => window.setOps(o => ({ ...o, advances: [{ id: 'bn250', employeeId: 'e250', employeeName: 'موظف تجريبي', branchId: 'b1', month: m, date: m + '-28', type: 'bonus', amount: 200, paymentMethod: 'salary' }] })), m);
+  await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-pay-supp]').innerText(), /1 موظف/); assert.match(await p.locator('[data-pay-supp]').getAttribute('title'), /\+200/);
+  await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(400);
+  assert.match(await say(p), /تغيّر بعد ترحيل الاستحقاق \(موظف تجريبي: \+200/);
+  assert.equal(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout' && x.month === m).length, m), 0, 'الصرف مرفوض');
+  if (process.env.SHOT250) await p.screenshot({ path: process.env.SHOT250, fullPage: false });
+  await p.click('[data-pay-supp]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && x.month === m).map(x => [x.credit, !!x.supp]).sort(), m), [[200, true], [3000, false]]);
+  assert.equal(await p.locator('[data-pay-supp]').count(), 0);
+  await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(500);
+  assert.deepEqual(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout' && x.month === m).map(x => x.debit), m), [3200], 'صُرف الإجمالي كاملًا بعد التكميلي');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.250 HR-02: «تمت مراجعة المسير» تظهر في وضع الترحيل بعد المراجعة فقط وتُسجَّل باسم المراجِع، والأتمتة تعرض الوضع', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1300 } }, 'live/Hub/admin/hr:payroll');
+  const m = await p.locator('input[type="month"]').first().inputValue();
+  await p.evaluate(() => window.setOps(o => ({ ...o, ledgerEntries: [] }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-pay-review]').count(), 0, 'الافتراضي «تذكير» ⇒ لا زر مراجعة');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, autoCfg: { ...(g.autoCfg || {}), payrollMode: 'post' } }))); await p.waitForTimeout(300);
+  await p.click('[data-pay-review]'); await p.waitForTimeout(400);
+  const rv = await p.evaluate((m) => (window.curOrg.payrollReview || {})[m], m);
+  assert.ok(rv && rv.by && rv.at, 'سُجّلت المراجعة باسم المراجِع ووقتها');
+  assert.match(await p.locator('[data-pay-reviewed]').innerText(), /راجع المسير/);
+  assert.equal(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && x.month === m).length, m), 0, 'المراجعة لا ترحّل بنفسها');
+  const e1 = await p.evaluate(() => (window.curOrg.employees.find(e => e.isActive !== false) || {}).id);
+  await p.evaluate(([m, e]) => window.setOps(o => ({ ...o, advances: [...(o.advances || []), { id: 'bn250r', employeeId: e, branchId: 'b1', month: m, date: m + '-28', type: 'bonus', amount: 900, paymentMethod: 'salary' }] })), [m, e1]);
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-pay-review][data-stale="1"]').count(), 1, 'تغيّر المسير بعد المراجعة ⇒ المراجعة تسقط ويُطلب إعادتها');
+  assert.equal(await p.locator('[data-pay-reviewed]').count(), 0);
+  await ctx.close();
+  const o2 = await open({ viewport: { width: 1300, height: 1300 } }, 'live/SystemPanel/admin');
+  await o2.p.waitForSelector('.mq-auto [data-auto-paymode]');
+  assert.equal(await o2.p.locator('[data-auto-paymode]').inputValue(), 'remind', 'الافتراضي تذكير');
+  await o2.p.selectOption('[data-auto-paymode]', 'post'); await o2.p.click('.mq-auto button:has-text("حفظ إعدادات الأتمتة")'); await o2.p.waitForTimeout(300);
+  assert.equal(await o2.p.evaluate(() => window.curOrg.autoCfg.payrollMode), 'post');
+  assert.deepEqual(errs, []); assert.deepEqual(o2.errs, []); await o2.ctx.close();
+});
+
+test('v56.250 «صحح»: حذف مكافأة بعد الاستحقاق يمنع الصرف حتى «تسوية الاستحقاق» (تخفيض)، ثم يُصرف الصافي ويتطابق دفتر الموظف', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1300 } }, 'live/Hub/admin/hr:payroll');
+  const m = await p.locator('input[type="month"]').first().inputValue();
+  await p.evaluate((m) => { window.setOrg(g => ({ ...g, employees: [{ id: 'e251', name: 'موظف تجريبي', branchId: 'b1', jobTitle: 'كاشير', baseSalary: 3000, hireDate: '2020-01-01', nationality: 'nonSaudi', status: 'active' }] }));
+    window.setOps(o => ({ ...o, advances: [{ id: 'bn251', employeeId: 'e251', employeeName: 'موظف تجريبي', branchId: 'b1', month: m, date: m + '-28', type: 'bonus', amount: 200, paymentMethod: 'salary' }], ledgerEntries: [] })); }, m);
+  await p.waitForTimeout(300); await p.click('[data-pay-accrual]'); await p.waitForTimeout(400);
+  await p.evaluate(() => window.setOps(o => ({ ...o, advances: [] }))); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-pay-supp]').innerText(), /تسوية الاستحقاق\s*1 موظف/);
+  await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(400);
+  assert.match(await say(p), /موظف تجريبي: −200/);
+  await p.click('[data-pay-supp]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && x.month === m && x.supp).map(x => [x.debit, x.credit]), m), [[200, 0]]);
+  await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(500);
+  const pay = await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout' && x.month === m).map(x => [x.debit, x.cut, x.adv, x.loan]), m);
+  assert.deepEqual(pay, [[3000, 0, 0, 0]], 'الصرف يحمل مكوّنات التسوية');
+  assert.deepEqual(errs, []); await ctx.close();
 });

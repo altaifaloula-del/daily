@@ -115,6 +115,8 @@ import * as P87 from './b83-close-guard.js';   // v56.248 حارس الإقفا�
 parts.push(P87);
 import * as P88 from './b84-cogs-cls.js';   // v56.249 موضع بنود المصروفات في قائمة الدخل (AC-1)
 parts.push(P88);
+import * as P89 from './b85-payroll-review.js';   // v56.250 مراجعة الرواتب قبل ترحيلها وتطابق الصرف مع الاستحقاق (HR-02/HR-03)
+parts.push(P89);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
