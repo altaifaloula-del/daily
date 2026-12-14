@@ -113,6 +113,8 @@ import * as P86 from './b82-hr-pii-h2b.js';   // v56.241 حجب بيانات ا�
 parts.push(P86);
 import * as P87 from './b83-close-guard.js';   // v56.248 حارس الإقفال (AC-3/AC-4)
 parts.push(P87);
+import * as P88 from './b84-cogs-cls.js';   // v56.249 موضع بنود المصروفات في قائمة الدخل (AC-1)
+parts.push(P88);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
