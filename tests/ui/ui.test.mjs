@@ -11273,3 +11273,63 @@ test('v56.253 OP-2 مرتجع نقطة البيع: نقرتا «حفظ» متت�
   assert.deepEqual(rs, ['2'], 'مرتجع واحد فقط بكمية 2 (لا رد نقدي مكرر)');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* ——— v56.255 HR-07: رقم PIN بملح لكل رقم (PBKDF2) والتجزئة القديمة تعمل، وقفل بعد 5 محاولات خاطئة ——— */
+test('v56.255 HR-07 أرقام PIN: الضبط الجديد يحفظ تجزئة p2$ بملح، والتسجيل يعمل بالجديد والقديم، و5 محاولات خاطئة تقفل الإدخال', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/hr:attendance');
+  await p.evaluate(async () => {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('1234::rms8')); const H = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    window.setOps(o => ({ ...o, attendanceEvents: [], hrPins: [{ employeeId: 'e1', branchId: 'b1', pinHash: H }] })); localStorage.removeItem('mizan:pinTries:emp:e1');
+  }); await p.waitForTimeout(300);
+  const punch = async (pin) => { if (!(await p.locator('input[type=password][inputmode=numeric]').count())) { await p.locator('button.card', { hasText: 'أحمد علي' }).first().click(); await p.waitForTimeout(200); }
+    await p.locator('input[type=password][inputmode=numeric]').fill(pin); await p.getByRole('button', { name: /تأكيد/ }).click(); await p.waitForTimeout(900); };
+  const nEv = () => p.evaluate(() => (window.cur.attendanceEvents || []).length);
+  // ١) تجزئة قديمة ما زالت تعمل
+  await punch('1234'); assert.equal(await nEv(), 1, 'الرقم القديم سجّل الحضور');
+  // ٢) ضبط رقم جديد من «أرقام PIN» ⇒ p2$ بملح
+  await p.click('button:has-text("أرقام PIN")'); await p.waitForTimeout(250);
+  await p.locator('tr', { hasText: 'أحمد علي' }).first().locator('button:has-text("إعادة ضبط")').click(); await p.waitForTimeout(200);
+  const ins = p.locator('.modal input[type=password]'); await ins.nth(0).fill('2468'); await ins.nth(1).fill('2468');
+  await p.click('.modal button:has-text("حفظ")'); await p.waitForFunction(() => /حُفظ رقم PIN/.test(window.lastSay || ''), null, { timeout: 8000 });
+  assert.match(await p.evaluate(() => (window.cur.hrPins.find(x => x.employeeId === 'e1') || {}).pinHash), /^p2\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+  await p.click('button:has-text("تسجيل حضور/انصراف")'); await p.waitForTimeout(250);
+  await punch('2468'); assert.equal(await nEv(), 2, 'الرقم الجديد سجّل');
+  // ٣) خمس محاولات خاطئة ⇒ قفل، والصحيح لا يُقبل أثناءه
+  for (let i = 0; i < 5; i++) { await p.evaluate(() => { window.lastSay = ''; }); await punch('1111'); }
+  assert.match(await p.evaluate(() => window.lastSay || ''), /محاولات خاطئة كثيرة — أُوقف الإدخال بالرقم على هذا الجهاز 15 دقيقة/);
+  await punch('2468'); assert.equal(await nEv(), 2, 'لا تسجيل أثناء القفل');
+  assert.match(await p.evaluate(() => window.lastSay || ''), /محاولات خاطئة كثيرة/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+/* v56.255 HR-07 (من فحص مهندس الجودة): كشك النقاط وكشك التوقيع يقبلان التجزئة القديمة والجديدة، والقفل بعد 5 محاولات مشترك بينهما */
+const pinSeed255 = (p, kind) => p.evaluate(async (kind) => {
+  const hex = (b) => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+  const legacy = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('1234::rms8'))); const salt = 'aabbccddeeff00112233445566778899';
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode('2468'), 'PBKDF2', false, ['deriveBits']);
+  const H = kind === 'legacy' ? legacy : 'p2$' + salt + '$' + hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 600000 }, k, 256));
+  localStorage.removeItem('mizan:pinTries:emp:e1');
+  window.setOps(o => ({ ...o, hrPins: [{ employeeId: 'e1', branchId: 'b1', pinHash: H }], hrSignDocs: [{ id: 'sd1', docType: 'payslip', month: '2026-11', employeeId: 'e1', employeeName: 'أحمد علي', branchId: 'b1', status: 'pending', issuedAt: '2026-12-01T08:00' }] }));
+}, kind);
+for (const kind of ['legacy', 'p2']) {
+  const good = kind === 'legacy' ? '1234' : '2468';
+  test('v56.255 HR-07 كشك النقاط (' + kind + '): الخاطئ مرفوض والصحيح يعرض الرصيد، و5 محاولات خاطئة تقفل حتى الصحيح', async () => {
+    const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/hr:points'); await pinSeed255(p, kind); await p.waitForTimeout(300);
+    await p.click('button:has-text("رصيدي (كشك)")'); await p.waitForTimeout(200);
+    const chk = async (pin) => { await p.evaluate(() => { window.lastSay = ''; }); await p.locator('select.inp.sel').last().selectOption('e1'); await p.locator('input[type=password][inputmode=numeric]').fill(pin); await p.click('button:has-text("عرض رصيدي")'); await p.waitForTimeout(900); return p.evaluate(() => window.lastSay || ''); };
+    assert.match(await chk('9999'), /رقم PIN غير صحيح/);
+    assert.equal(await chk(good), '', 'الصحيح بلا خطأ'); assert.ok(await p.locator('button:has-text("إغلاق")').count() > 0, 'الرصيد ظاهر');
+    await p.click('button:has-text("إغلاق")'); await p.waitForTimeout(200);
+    for (let i = 0; i < 4; i++) await chk('9999');
+    assert.match(await chk('9999'), /محاولات خاطئة كثيرة.*15 دقيقة/); assert.match(await chk(good), /محاولات خاطئة كثيرة/);
+    assert.deepEqual(errs, []); await ctx.close();
+  });
+  test('v56.255 HR-07 كشك التوقيع (' + kind + '): الخاطئ مرفوض والصحيح ينتقل للتوقيع', async () => {
+    const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/hr:esign'); await pinSeed255(p, kind); await p.waitForTimeout(300);
+    await p.click('button:has-text("كشك التوقيع")').catch(() => {}); await p.waitForTimeout(200);
+    await p.locator('button.card', { hasText: 'أحمد علي' }).first().click(); await p.waitForTimeout(500);
+    const pin = async (v) => { await p.evaluate(() => { window.lastSay = ''; }); await p.locator('.modal input[type=password]').fill(v); await p.locator('.modal input[type=password]').press('Enter'); await p.waitForTimeout(900); return p.evaluate(() => window.lastSay || ''); };
+    assert.match(await pin('9999'), /رقم PIN غير صحيح/);
+    await pin(good); assert.equal(await p.locator('.modal input[type=password]').count(), 0, 'انتقل لخطوة التوقيع');
+    assert.deepEqual(errs, []); await ctx.close();
+  });
+}

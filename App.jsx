@@ -263,6 +263,30 @@ async function sha(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text + '::rms8'));
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
+/* v56.255 (HR-07): رقم PIN (4–6 أرقام) لا يكفيه SHA-256 بملح ثابت — مليون احتمال تُكسر في ثوانٍ لمن يقرأ التجزئة.
+   الجديد: PBKDF2-SHA256 بـ 600,000 دورة وملح عشوائي لكل رقم، بصيغة 'p2$<ملح>$<تجزئة>'. التجزئة القديمة تبقى صالحة للتحقق (توافق رجعي)
+   حتى يُعاد ضبط الرقم؛ ولا تُرحَّل البيانات المخزّنة تلقائيًا. prefix: 'pin:' لرقم الدخول السريع، و'' لرقم حضور الموظف (كما كانا). */
+const PIN_KDF_ITER = 600000;   // توصية OWASP لـ PBKDF2-HMAC-SHA256
+const pinHex = (buf) => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+async function pinKdf(pin, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+  return pinHex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: PIN_KDF_ITER }, k, 256));
+}
+async function pinMake(pin) { const salt = pinHex(crypto.getRandomValues(new Uint8Array(16))); return 'p2$' + salt + '$' + await pinKdf(pin, salt); }
+async function pinCheck(pin, stored, prefix = '') {
+  const st = String(stored || ''); if (!st) return false;
+  if (st.startsWith('p2$')) { const [, salt, h] = st.split('$'); return !!salt && !!h && (await pinKdf(pin, salt)) === h; }
+  return (await sha(prefix + pin)) === st;   // تجزئة قديمة (قبل v56.255)
+}
+/* قفل بعد 5 محاولات خاطئة متتالية لنفس الحساب على هذا الجهاز لمدة 15 دقيقة (الحد كما اقترحه تقرير المراجعة) */
+const PIN_MAX_TRIES = 5, PIN_LOCK_MS = 15 * 60 * 1000;
+const pinLockKey = (id) => 'mizan:pinTries:' + id;
+function pinLockLeft(id, now = Date.now()) { try { const r = JSON.parse(localStorage.getItem(pinLockKey(id)) || 'null'); return r && r.until && r.until > now ? Math.ceil((r.until - now) / 60000) : 0; } catch { return 0; } }
+function pinFail(id, now = Date.now()) { try { const r = JSON.parse(localStorage.getItem(pinLockKey(id)) || 'null') || {}; const n = (r.until && r.until <= now ? 0 : (r.n || 0)) + 1;
+  localStorage.setItem(pinLockKey(id), JSON.stringify(n >= PIN_MAX_TRIES ? { n: 0, until: now + PIN_LOCK_MS } : { n })); return n >= PIN_MAX_TRIES ? Math.ceil(PIN_LOCK_MS / 60000) : 0; } catch { return 0; } }
+function pinOk(id) { try { localStorage.removeItem(pinLockKey(id)); } catch { } }
+const pinLockMsg = (m) => 'محاولات خاطئة كثيرة — أُوقف الإدخال بالرقم على هذا الجهاز ' + m + ' دقيقة';
+export { pinKdf, pinMake, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg, PIN_KDF_ITER, PIN_MAX_TRIES };
 /* المسافة بالأمتار بين نقطتين (Haversine) — للتحقّق من نطاق جيوفنس الفرع عند تسجيل الحضور (م3) */
 function haversineMeters(lat1, lng1, lat2, lng2) {
   const R = 6371000, rad = Math.PI / 180;
@@ -5653,7 +5677,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.254';
+const APP_VER = 'v56.255';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -8031,9 +8055,9 @@ function LockScreen({ me, theme, mode, onUnlock, onLogout }) {
   const [busy, setBusy] = useState(false);
   const tryPin = async () => {
     setErr('');
-    const h = await sha('pin:' + pin);
-    if (h === me.pinHash) onUnlock();
-    else { setErr('الرقم السري غير صحيح'); setPin(''); }
+    const lk = pinLockLeft(me.id); if (lk) { setPin(''); return setErr(pinLockMsg(lk)); }   // v56.255 (HR-07)
+    if (await pinCheck(pin, me.pinHash, 'pin:')) { pinOk(me.id); onUnlock(); }
+    else { const m = pinFail(me.id); setErr(m ? pinLockMsg(m) : 'الرقم السري غير صحيح'); setPin(''); }
   };
   const key = (d) => { setErr(''); if (d === 'del') setPin(p => p.slice(0, -1)); else setPin(p => (p.length < 6 ? p + d : p)); };
   const tryBio = async () => {
@@ -8159,10 +8183,11 @@ function Gate({ css, org, onLogin, online, theme, notice }) {
     const u = (org.users || []).find(x => (x.email || '').toLowerCase() === email.trim().toLowerCase() && x.isActive);
     if (!u) { setBusy(false); return setErr('لا يوجد حساب نشط بهذا البريد'); }
     if (!u.pinHash) { setBusy(false); return setErr('لا يوجد رقم سري لهذا الحساب — ادخل بكلمة السر، ثم اضبط رقماً سرياً من إدارة المستخدمين'); }
-    const h = await sha('pin:' + pin);
+    const lk = pinLockLeft(u.id); if (lk) { setBusy(false); setPin(''); return setErr(pinLockMsg(lk)); }   // v56.255 (HR-07)
+    const okP = await pinCheck(pin, u.pinHash, 'pin:');
     setBusy(false);
-    if (h === u.pinHash) finish(u);
-    else { setErr('الرقم السري غير صحيح'); setPin(''); }
+    if (okP) { pinOk(u.id); finish(u); }
+    else { const m = pinFail(u.id); setErr(m ? pinLockMsg(m) : 'الرقم السري غير صحيح'); setPin(''); }
   };
   const pinKey = (d) => { setErr(''); if (d === 'del') setPin(p => p.slice(0, -1)); else setPin(p => (p.length < 6 ? p + d : p)); };
 

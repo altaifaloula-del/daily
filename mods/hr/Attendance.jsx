@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect, useRef } from 'react';
 import { Fingerprint, ShieldCheck, Clock, Camera, Lock, Trash2, QrCode, Check } from 'lucide-react';
-import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, qrSvg, sha, uid } from '../../App.jsx';
+import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, qrSvg, sha, uid, pinMake, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg } from '../../App.jsx';
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { attDay, attToday, attNextType, attKioskPlan, attLongOuts, hrCentralOf, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
 import { InfoNote } from '../ui/InfoTip.jsx';
@@ -71,12 +71,13 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const doCheck = async () => {
     if (!pinFor || !branch || busy) return;
     if (!/^\d{4,6}$/.test(pinVal)) return say('أدخل رقم PIN المكوّن من 4 إلى 6 أرقام', 'no');
+    const lk = pinLockLeft('emp:' + pinFor.id); if (lk) { setPinVal(''); return say(pinLockMsg(lk), 'no'); }   // v56.255 (HR-07)
     setBusy(true);
-    const hash = await sha(pinVal);
-    if (!pinHashOf(pinFor.id) || pinHashOf(pinFor.id) !== hash) {
-      setBusy(false); setPinVal('');
-      return say('رقم PIN غير صحيح', 'no');
+    if (!pinHashOf(pinFor.id) || !(await pinCheck(pinVal, pinHashOf(pinFor.id)))) {
+      setBusy(false); setPinVal(''); const m = pinHashOf(pinFor.id) ? pinFail('emp:' + pinFor.id) : 0;
+      return say(m ? pinLockMsg(m) : 'رقم PIN غير صحيح', 'no');
     }
+    pinOk('emp:' + pinFor.id);
     await decideAndRecord(pinFor, 'pin');
   };
   // v56.83 (قرار المالك — قبول بتحذير): دخول مفتوح أقدم من 12 ساعة ⇒ يختار الموظف «خروج للوردية المفتوحة» أو «وردية جديدة» (يكسر سلسلة الانصراف المنسي)
@@ -163,7 +164,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
     if (!pinSetFor) return;
     if (!/^\d{4,6}$/.test(np1)) return say('رقم PIN يجب أن يكون 4 إلى 6 أرقام', 'no');
     if (np1 !== np2) return say('رقما PIN غير متطابقين', 'no');
-    const hash = await sha(np1);
+    const hash = await pinMake(np1);   // v56.255 (HR-07): ملح لكل رقم + PBKDF2
     if (await commit(d => { const prev = (d.hrPins || []).find(p => p.employeeId === pinSetFor.id) || {}; return { ...d, hrPins: [...(d.hrPins || []).filter(p => p.employeeId !== pinSetFor.id), { id: prev.id || uid('pin'), branchId: pinSetFor.branchId, employeeId: pinSetFor.id, badgeHash: prev.badgeHash || '', pinHash: hash, updatedAt: nowISO() }] }; },
       { actionType: 'update', targetType: 'user_account', targetId: pinSetFor.id, title: 'ضبط رقم PIN للحضور', details: pinSetFor.name }) === false) return;
     say('حُفظ رقم PIN ✓');

@@ -123,6 +123,8 @@ import * as P91 from './b87-pos-return-recheck.js';   // v56.253 إعادة فح
 parts.push(P91);
 import * as P92 from './b88-pos-return-exact.js';   // v56.254 آخر مرتجع يطابق الفاتورة بالضبط
 parts.push(P92);
+import * as P93 from './b89-pin-kdf.js';   // v56.255 رقم PIN بملح لكل رقم وقفل المحاولات (HR-07)
+parts.push(P93);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
