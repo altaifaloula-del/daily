@@ -3289,15 +3289,33 @@ test('v56.256 HR-07 نقل أرقام PIN: فحص الحالة، معاينة ب
   const html = await p.content(); for (const h of [H1, SHA, 'd'.repeat(64), 'a'.repeat(64)]) assert.equal(html.includes(h), false, 'لا تجزئة في الصفحة');
   const dir = process.env.PIN256_SHOTS || path.join(cache, 'pin256'); fs.mkdirSync(dir, { recursive: true });
   await p.locator('[data-pindoc]').screenshot({ path: path.join(dir, 'pin-doc-preview.png') });
+  // QA (و): تأكيد مكتوب خاطئ ثم إلغاء ⇒ لا شيء يتحرك
+  const snapNow = () => p.evaluate(() => ({ br: localStorage.getItem('rms8:br_b1'), pin: localStorage.getItem('rms8:pin_b1'), org: JSON.parse(localStorage.getItem('rms8:org')) }));
+  const before = await snapNow();
+  for (const ans of ['نقلل', null]) {
+    p.removeAllListeners('dialog'); p.on('dialog', d => (ans === null ? d.dismiss() : d.accept(d.type() === 'prompt' ? ans : undefined)).catch(() => {}));
+    await p.evaluate(() => { window.lastSay = ''; }); await p.click('[data-pinmove="b1"]');
+    await p.waitForFunction(() => /أُلغي — لم يتغير شيء/.test(window.lastSay || ''), null, { timeout: 8000 });
+    const nw = await snapNow(); assert.equal(nw.br, before.br, 'مستند الفرع كما هو'); assert.equal(nw.pin, null, 'لا مستند أرقام'); assert.equal('hrPinDoc' in nw.org, false, 'لا مفتاح');
+  }
+  p.removeAllListeners('dialog'); p.on('dialog', d => d.accept(d.type() === 'prompt' ? 'نقل' : undefined).catch(() => {}));
   await p.click('[data-pinmove="b1"]'); await p.waitForFunction(() => /نُقلت أرقام/.test(window.lastSay || ''), null, { timeout: 8000 });
   const s = await p.evaluate(() => ({ pin: JSON.parse(localStorage.getItem('rms8:pin_b1')), br: JSON.parse(localStorage.getItem('rms8:br_b1')), org: JSON.parse(localStorage.getItem('rms8:org')), dir: JSON.parse(localStorage.getItem('rms8:dir')) }));
   assert.deepEqual(s.pin.hrPins.map(x => x.employeeId).sort(), ['e1', 'e2']); assert.deepEqual(s.br.hrPins.map(x => x.id), ['p3'], 'اليتيم يبقى في مكانه');
   assert.deepEqual(s.org.hrPinDoc.branches, ['b1']); assert.deepEqual(s.dir.hrPinDoc, { branches: ['b1'] });
   await p.waitForSelector('[data-pinundo="b1"]'); assert.match(await p.locator('[data-pinbr="b1"]').innerText(), /منقول · 2 سجلًا/);
   await p.locator('[data-pindoc]').screenshot({ path: path.join(dir, 'pin-doc-moved.png') });
+  // مراجعة الأمن (ب): سجل يُحقن في الحقل القديم بعد النقل — التأكيد يعدّه، والإلغاء لا يغيّر شيئًا، والتراجع لا يعيده
+  await p.evaluate(({ SHA }) => { const b = JSON.parse(localStorage.getItem('rms8:br_b1')); b.hrPins.push({ id: 'evil', branchId: 'b1', employeeId: 'e4', pinHash: SHA, badgeHash: '', updatedAt: '2099-01-01T00:00:00Z' }); localStorage.setItem('rms8:br_b1', JSON.stringify(b)); }, { SHA });
+  const msgs = []; p.removeAllListeners('dialog'); p.on('dialog', d => { msgs.push(d.message()); d.dismiss().catch(() => {}); });
+  const brMid = await p.evaluate(() => localStorage.getItem('rms8:br_b1'));
+  await p.click('[data-pinundo="b1"]'); await p.waitForTimeout(800);
+  assert.match(msgs.join('\n'), /1 سجلًا كُتب في مستند الفرع بعد النقل/); assert.equal(await p.evaluate(() => localStorage.getItem('rms8:br_b1')), brMid, 'إلغاء التراجع ⇒ لا شيء يتحرك');
+  assert.deepEqual((await p.evaluate(() => JSON.parse(localStorage.getItem('rms8:org')))).hrPinDoc.branches, ['b1']);
+  p.removeAllListeners('dialog'); p.on('dialog', d => d.accept().catch(() => {}));
   await p.click('[data-pinundo="b1"]'); await p.waitForFunction(() => /تم التراجع/.test(window.lastSay || ''), null, { timeout: 8000 });
   const u = await p.evaluate(() => ({ br: JSON.parse(localStorage.getItem('rms8:br_b1')), org: JSON.parse(localStorage.getItem('rms8:org')), pin: localStorage.getItem('rms8:pin_b1') }));
-  assert.deepEqual(u.br.hrPins.map(x => x.employeeId).sort(), ['e1', 'e2', 'e3']); assert.equal('hrPinDoc' in u.org, false); assert.ok(u.pin, 'مستند الأرقام باقٍ');
+  assert.deepEqual(u.br.hrPins.map(x => x.employeeId).sort(), ['e1', 'e2', 'e3'], 'المحقون بعد النقل لا يعود'); assert.equal('hrPinDoc' in u.org, false); assert.ok(u.pin, 'مستند الأرقام باقٍ');
   assert.deepEqual(errs, []); await ctx.close();
 });
 

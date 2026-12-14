@@ -2,10 +2,10 @@
    الحالات 1–7 من docs/design/HR07_PIN_DOC_DESIGN.md §5 على طبقة التخزين المحلية (بلا سحابة) — كل البيانات وهمية. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-const mem = new Map(); const log = [];
+const mem = new Map(); const log = []; const reads = [];   // reads: كل قراءة من التخزين (QA (هـ): صفر قراءة لمستند الأرقام بلا مفتاح)
 let corrupt = null;   // (key, raw) => raw' — لمحاكاة إعادة قراءة تالفة (الحالة 4)
 globalThis.localStorage = {
-  getItem: (k) => { const v = mem.has(k) ? mem.get(k) : null; return corrupt && v !== null ? corrupt(k, v) : v; },
+  getItem: (k) => { reads.push(k); const v = mem.has(k) ? mem.get(k) : null; return corrupt && v !== null ? corrupt(k, v) : v; },
   setItem: (k, v) => { log.push(k); mem.set(k, String(v)); }, removeItem: (k) => { mem.delete(k); },
   key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; }, clear: () => mem.clear()
 };
@@ -47,13 +47,16 @@ test('الثوابت: الكاتبون = واجهة اليوم بلا الكاش
 
 test('1) الوضع القديم (بلا مفتاح): brRead/brWrite كما كانا حرفيًا — لا قراءة ولا كتابة لمستند الأرقام', async () => {
   seed();
-  const before = get('rms8:br_b1');
+  const before = get('rms8:br_b1'); reads.length = 0;
   const r = await E.brRead('b1', true);
   assert.deepEqual(r, { ok: true, value: before }, 'القراءة = المستند الخام بلا علامات');
   const doc = { ...r.value, hrPins: [...r.value.hrPins, pinRec('p5', 'e2', H2)], rev: 4, wtag: 'w-1' };
   assert.equal(await E.brWrite('b1', doc, r.value), 'ok');
   assert.deepEqual(get('rms8:br_b1'), doc, 'الحقل القديم يُكتب في مستند الفرع كما اليوم');
   assert.equal(mem.has('rms8:pin_b1'), false); assert.equal(log.includes('rms8:pin_b1'), false, 'لا مستند أرقام');
+  // والاستماع اللحظي والقراءة بنمطيها: صفر قراءة لأي مستند أرقام
+  await E.brRead('b1', false); E.pinCompose('b1', await E.brCompose('b1', get('rms8:br_b1')));
+  assert.ok(reads.includes('rms8:br_b1'), 'سجل القراءات يعمل'); assert.deepEqual(reads.filter(k => /^rms8:pin_/.test(k)), [], 'بلا مفتاح: صفر قراءة لمستند الأرقام');
 });
 
 test('2) المعاينة: صفر كتابة، والأعداد صحيحة مع المكرر واليتيم والباقي من v24 — وبلا أي تجزئة في الصفوف أو Excel', async () => {
@@ -184,4 +187,49 @@ test('مقياس: معاينة ونقل 20 فرعًا × 25 موظفًا (بيا
   let moved = 0;
   for (const b of org.branches) { const P = await E.pinSplitPlan(b.id); assert.equal(P.moveN, 25); const r = await E.pinSplitBranch(b.id, ADMIN, { backup: okBackup }); assert.equal(r.ok, true, r.err); moved += r.n; assert.deepEqual(get('rms8:br_' + b.id).hrPins, []); }
   assert.equal(moved, 500); assert.equal(get('rms8:org').hrPinDoc.branches.length, 20); assert.equal(get('rms8:dir').hrPinDoc.branches.length, 20);
+});
+
+test('F1) التجميع في جلسة مركزية/متعددة الفروع: سجل محقون في المركزي أو في فرع غير منقول لا يحجب سجل الفرع المنقول (ولا يتسرّب إليه عند الحفظ)', () => {
+  const pr = (id, b, emp, h) => ({ id, branchId: b, employeeId: emp, pinHash: h, badgeHash: '', updatedAt: '2026-12-01T00:00:00Z' });
+  const org = { hrPinDoc: { branches: ['bB'] }, employees: [{ id: 'e1', branchId: 'bB' }, { id: 'e2', branchId: 'bA' }, { id: 'e5', branchId: 'bB' }] };
+  E.pinModeSet(org);
+  const core = { hrPins: [pr('c1', undefined, 'e1', SHA), pr('c2', 'bB', 'e1', SHA)] };   // المركزي يكتبه المحاسب ومراقب التكلفة
+  const brA = { hrPins: [pr('a1', 'bA', 'e1', SHA), pr('a2', 'bB', 'e5', SHA), pr('a3', 'bA', 'e2', H2), pr('a4', 'bB', 'e9', SHA)] };   // كاشير الفرع غير المنقول
+  const brB = E.pinJoin({ hrPins: [pr('legacyB', 'bB', 'e1', SHA)] }, { b: 'bB', hrPins: [pr('b1', 'bB', 'e1', H1)] });
+  const ops = E.composeOps(core, { bA: brA, bB: brB });
+  assert.deepEqual(ops.hrPins.filter(p => p.employeeId === 'e1').map(p => p.id), ['b1'], 'e1: سجل مستند الأرقام للفرع المنقول وحده');
+  assert.equal(ops.hrPins.find(p => p.employeeId === 'e1').pinHash, H1);
+  assert.equal(ops.hrPins.some(p => p.employeeId === 'e5'), false, 'موظف الفرع المنقول بلا سجل في مستنده ⇒ لا سجل (لا ملء من مصدر آخر)');
+  assert.equal(ops.hrPins.some(p => p.id === 'a4'), false, 'سجل في فرع غير منقول يحمل رقم فرع منقول ⇒ مرفوض');
+  assert.deepEqual(ops.hrPins.filter(p => p.employeeId === 'e2').map(p => p.id), ['a3'], 'موظف الفرع غير المنقول كما كان');
+  // الحفظ: التقسيم لا ينقل أي سجل محقون إلى مستند أرقام الفرع المنقول
+  const { core: c2, br } = E.splitOps(ops, ['bA', 'bB']);
+  assert.deepEqual(br.bB.hrPins.map(p => p.id), ['b1']); assert.deepEqual(c2.hrPins, []);
+  // الاستماع اللحظي (pinCompose ثم التجميع) — جلسة فرع غير منقول فيها الدليل وحده (بلا مستند الفرع المنقول)
+  const ops2 = E.composeOps(null, { bA: E.pinCompose('bA', brA) });
+  assert.deepEqual(ops2.hrPins.map(p => p.id), ['a3'], 'مرجع الموظفين من الدليل يكفي');
+  // التغطية بعضوية مستند الأرقام وحدها (موظف غير معروف في الدليل)
+  E.pinModeSet({ hrPinDoc: { branches: ['bB'] }, employees: [] });
+  const ops3 = E.composeOps(core, { bA: { hrPins: [pr('a1', 'bA', 'e1', SHA)] }, bB: brB });
+  assert.deepEqual(ops3.hrPins.map(p => p.id), ['b1']);
+  // الوضع القديم (بلا مفتاح): كما كان حرفيًا — المركزي ثم الفروع
+  E.pinModeSet({});
+  const L = E.composeOps(core, { bA: brA }); assert.deepEqual(L.hrPins.map(p => p.id), ['c1', 'c2', 'a1', 'a2', 'a3', 'a4']);
+});
+
+test('مراجعة الأمن (ب): التراجع لا يعيد ما كُتب في الحقل القديم بعد النقل افتراضيًا، والمعاينة تعدّه', async () => {
+  seed(); assert.equal((await E.pinSplitBranch('b1', ADMIN, { backup: okBackup })).ok, true);
+  const movedAt = get('rms8:pin_b1').movedAt; assert.ok(movedAt);
+  const raw = get('rms8:br_b1'); put('rms8:br_b1', { ...raw, hrPins: [...raw.hrPins, pinRec('evil', 'e4', H2, '2099-01-01T00:00:00Z')] });   // محقون بعد النقل (e4 بلا سجل في مستند الأرقام)
+  log.length = 0; const P = await E.pinUnsplitPlan('b1');
+  assert.equal(log.length, 0, 'المعاينة بلا كتابة'); assert.equal(P.ok, true); assert.equal(P.lateN, 1); assert.deepEqual(P.late, [{ employeeId: 'e4', updatedAt: '2099-01-01T00:00:00Z' }]);
+  assert.equal(JSON.stringify(P).includes(H2), false, 'لا تجزئة في المعاينة');
+  const u = await E.pinUnsplitBranch('b1', ADMIN); assert.equal(u.ok, true, u.err); assert.equal(u.lateN, 1); assert.equal(u.lateKept, false);
+  const ids = get('rms8:br_b1').hrPins.map(p => p.id);
+  assert.equal(ids.includes('evil'), false, 'المحقون بعد النقل لا يعود'); assert.ok(ids.includes('p3') && ids.includes('p9'), 'اليتيم السابق للنقل يبقى');
+  // بالاختيار الصريح يعود
+  seed(); await E.pinSplitBranch('b1', ADMIN, { backup: okBackup });
+  const raw2 = get('rms8:br_b1'); put('rms8:br_b1', { ...raw2, hrPins: [...raw2.hrPins, pinRec('evil', 'e4', H2, '2099-01-01T00:00:00Z')] });
+  assert.equal((await E.pinUnsplitBranch('b1', ADMIN, { keepLate: true })).ok, true);
+  assert.ok(get('rms8:br_b1').hrPins.some(p => p.id === 'evil'));
 });

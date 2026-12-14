@@ -11,7 +11,7 @@ import { hrpMode } from '../../hr-pii.js';
 import { CloudHealth, Field, MfaPolicyCard, Modal, NationalAddressFields, PhotoField, ROLES, fmtNA, isoD, lockedThru, money, naClean, naErr, naHas, nowISO, periodLocked, snapAll, snapPut, today, uid, verifyBackup, logAudit, isMzbk, mzbkDecrypt, dtLocal } from '../../App.jsx';
 import { SodCtlCard } from './SodCtlCard.jsx';   // v56.130
 import { DocNoCard } from './DocNoCard.jsx';   // v56.144
-import { finImmutOn } from '../../App.jsx';   // v56.79 قرار المالك O1
+import { finImmutOn, pinBranchesOf } from '../../App.jsx';   // v56.79 قرار المالك O1
 import { trReceivedOf, trDeleteBlock, TR_DEL_MSG } from '../../App.jsx';   // v56.78 (قرار المالك «ممنوع على الجميع»): لا حذف ولا أرشفة لإغلاق استُلم توريده
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -502,6 +502,10 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
               ستحل النسخة <b>{restoreArm.name}</b> محل بيانات المنصة الحالية <b>لدى جميع المستخدمين</b>.
               قبل الاستبدال تُحفظ لقطة أمان من الوضع الحالي على هذا الجهاز، ويُوثَّق الإجراء في سجل التدقيق باسمك.
             </div>
+            {pinBranchesOf(org).length > 0 && <div className="note" data-restore-pinwarn style={{ marginBottom: 10, borderColor: 'var(--rose)' }}>
+              تنبيه أمني: <b>{pinBranchesOf(org).length}</b> فرعًا أرقام PIN فيه في مستند خاص (HR-07). الاستعادة تُزيل هذه الحماية: تعود الأرقام إلى مستند الفرع
+              (يكتبه أي عضو فيه ومنهم الكاشير). بعد الاستعادة انقل أرقام هذه الفروع ثانيةً من «صيانة النظام».
+            </div>}
             <div style={{ fontSize: 12, lineHeight: 2, marginBottom: 10 }}>
               فحص النسخة: {restoreArm.report.balanced ? <b style={{ color: 'var(--mint)' }}>محاسبتها متوازنة ✓</b> : <b style={{ color: 'var(--rose)' }}>غير متوازنة!</b>}
               · <b>{restoreArm.report.counts.closings}</b> إغلاقًا مقابل <b>{(ops.closings || []).length}</b> حاليًا

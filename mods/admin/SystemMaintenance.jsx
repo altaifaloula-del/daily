@@ -6,7 +6,7 @@ import { cloud, KEYS, brKey } from '../../storage';
 import { ShieldCheck, RefreshCw, Trash2, AlertTriangle, Check, Server, Bug, Activity, HardDrive } from 'lucide-react';
 import { archKey, archivePlan, nowISO, printA4, uid, dtLocal, posSplitBranch, posUnsplitBranch, posSplitOn } from '../../App.jsx';   // v41.7 + v52.7
 import { _xe } from '../../App.jsx';
-import { pinSplitPlan, pinSplitBranch, pinUnsplitBranch, pinPlanRows, PIN_PLAN_HEAD, pinBranchesOf, PIN_MIN_CV } from '../../App.jsx';   // v56.256 HR-07: أرقام PIN في مستند خاص لكل فرع   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
+import { pinSplitPlan, pinSplitBranch, pinUnsplitBranch, pinUnsplitPlan, pinPlanRows, PIN_PLAN_HEAD, pinBranchesOf, PIN_MIN_CV } from '../../App.jsx';   // v56.256 HR-07: أرقام PIN في مستند خاص لكل فرع   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { clrCompare, clrLoad, clrOn, clrSeed, clrState, logAudit, clrRead, clrViewStats } from '../../App.jsx';   // v41.9 + v42.2
 import { auditFetch, invByBackfill, invByApply } from '../../App.jsx';   // v56.234 استكمال منشئ فواتير الموردين
 import { posrOn, posrCompare, posrLoad, posrSeed, posrState, posrRepair } from '../../App.jsx';   // v56.4 (POS 2a) سجلات فواتير نقطة البيع
@@ -2073,7 +2073,12 @@ function PinDocCard({ org, ops, me, say, isAdm }) {
   const log = (b, title, details) => logAudit({ actionType: 'migrate', targetType: 'system_settings', targetId: 'pin_doc:' + b.id, branchName: b.name, title, details });
   const run = async (b, undo) => {
     if (!isAdm) return;
-    if (undo) { if (!window.confirm('التراجع عن نقل أرقام PIN لفرع «' + b.name + '»؟\n\nتعود الأرقام إلى مستند الفرع كما كانت (ويعود الكاشير قادرًا تقنيًا على تغييرها). مستند الأرقام يبقى كما هو (لا حذف).')) return; }
+    if (undo) {
+      // مراجعة الأمن (ب): ما كُتب في الحقل القديم بعد النقل (مُتجاهَل، لا يُعرف كاتبه) يُعدّ ولا يُعاد
+      const U = await pinUnsplitPlan(b.id); if (!U.ok) return say(U.err, 'no');
+      if (!window.confirm('التراجع عن نقل أرقام PIN لفرع «' + b.name + '»؟\n\nتعود الأرقام إلى مستند الفرع كما كانت (ويعود الكاشير قادرًا تقنيًا على تغييرها). مستند الأرقام يبقى كما هو (لا حذف).'
+        + (U.lateN ? '\n\nتنبيه: ' + U.lateN + ' سجلًا كُتب في مستند الفرع بعد النقل (قد يكون محقونًا) — لن يُعاد وسيُحذف من مستند الفرع.' : ''))) return;
+    }
     else {
       const typed = window.prompt('نقل أرقام PIN وبطاقات QR لفرع «' + b.name + '» إلى مستند لا يكتبه إلا مدير الفرع والمركز؟\n\n• يحتاج موافقة المالك على بيانات المنشأة الحية.\n• تُحفظ نسخة احتياطية على هذا الجهاز أولًا، ويُتحقق من المستند الجديد قبل تفعيله، ولا يتغير مستند الفرع إن فشل التحقق.\n• الأرقام تبقى كما هي (لا يُطلب من الموظفين رقم جديد).\n• يمكن التراجع لاحقًا.\n\nللتأكيد اكتب: نقل');
       if ((typed || '').trim() !== 'نقل') return say('أُلغي — لم يتغير شيء', 'no');
@@ -2085,11 +2090,12 @@ function PinDocCard({ org, ops, me, say, isAdm }) {
         rel = await loadRelease();
         if (rel && (Number(rel.minCv) || 0) < PIN_MIN_CV && APP_CV >= PIN_MIN_CV && window.confirm('الإصدار الإلزامي أقدم من هذا الإصدار — أي جهاز قديم سيقرأ الأرقام من مستند الفرع.\nرفع الإصدار الإلزامي الآن؟ (كل جهاز أقدم يُطلب منه التحديث)')) rel = await raiseRelease(me);
       }
-      const backup = async () => { await snapPut('pre-pin-move-' + today() + '-' + b.id, { at: nowISO(), by: (me || {}).name || '', org, ops }); return true; };
+      const backup = async () => { await snapPut((undo ? 'pre-pin-undo-' : 'pre-pin-move-') + today() + '-' + b.id, { at: nowISO(), by: (me || {}).name || '', org, ops }); return true; };
+      if (undo) { let bk = false; try { bk = await backup(); } catch { bk = false; } if (!bk) { say('تعذّرت النسخة الاحتياطية قبل التراجع — لم يتغير شيء', 'no'); return; } }   // لقطة على الجهاز قبل التراجع أيضًا (يحذف المتأخر من الحقل القديم)
       const r = undo ? await pinUnsplitBranch(b.id, me) : await pinSplitBranch(b.id, me, { rel, backup });
       if (!r.ok) { say(r.err || 'تعذّر', 'no'); return; }
       if (!r.already || (!undo && r.stripped)) await log(b, undo ? 'تراجع عن نقل أرقام PIN' : 'نقل أرقام PIN إلى مستند خاص',
-        undo ? (r.n || 0) + ' سجلًا عاد لمستند الفرع' : (r.n || 0) + ' سجلًا نُقل · يتيم لم يُنقل ' + (r.orphans || 0) + (r.stripped ? '' : ' · تفريغ الحقل القديم معلّق') + ' · بواسطة ' + ((me || {}).name || ''));
+        undo ? (r.n || 0) + ' سجلًا عاد لمستند الفرع' + (r.lateN ? ' · لم يُعد ' + r.lateN + ' كُتب بعد النقل' : '') : (r.n || 0) + ' سجلًا نُقل · يتيم لم يُنقل ' + (r.orphans || 0) + (r.stripped ? '' : ' · تفريغ الحقل القديم معلّق') + ' · بواسطة ' + ((me || {}).name || ''));
       say(r.already && r.stripped ? 'الفرع منقول أصلًا — فُرّغ ما بقي في الحقل القديم ✓' : r.already ? 'لا تغيير — الفرع ' + (undo ? 'غير منقول' : 'منقول') + ' أصلًا' : undo ? 'تم التراجع لفرع ' + b.name
         : 'نُقلت أرقام ' + b.name + ': ' + r.n + ' سجلًا ✓' + (r.stripped ? '' : ' — تعذّر تفريغ الحقل القديم الآن (لا ضرر: يُتجاهل)، أعد المحاولة لاحقًا'), r.stripped === false ? 'no' : 'ok');
       await check(); setPlan(null);
@@ -2099,7 +2105,7 @@ function PinDocCard({ org, ops, me, say, isAdm }) {
   return (<div className="card" data-pindoc>
     <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />نقل أرقام PIN إلى مستند خاص (HR-07)</div>
       {isAdm && <button className="btn sm" disabled={!!busy} onClick={check} data-pindoc-check>{busy === 'check' ? 'جارٍ الفحص…' : 'فحص الحالة'}</button>}</div>
-    <InfoNote t="نقل أرقام PIN إلى مستند خاص" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 6 }}>قرارك (2026-12-14): تجزئات أرقام PIN وبطاقات QR تنتقل من مستند الفرع (يكتبه أي عضو فيه) إلى مستند لا يكتبه إلا مدير الفرع والمدير الإقليمي والمركز ومسؤول النظام — فلا يستطيع الكاشير تغيير رقم زميل ثم التسجيل باسمه. القراءة كما هي (الكشك يتحقق على الجهاز). ابدأ بالمعاينة، ثم فرع تجريبي واحد. <b>النقل على بيانات المنشأة الحية ينتظر موافقتك.</b></InfoNote>
+    <InfoNote t="نقل أرقام PIN إلى مستند خاص" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 6 }}>قرارك (2026-12-14): تجزئات أرقام PIN وبطاقات QR تنتقل من مستند الفرع (يكتبه أي عضو فيه) إلى مستند لا يكتبه إلا: مدير الفرع، والمدير الإقليمي، والمكتب الرئيسي، والإدارة العامة، والإدارة المالية، ومسؤول النظام — فلا يستطيع الكاشير تغيير رقم زميل ثم التسجيل باسمه. القراءة كما هي (الكشك يتحقق على الجهاز). ابدأ بالمعاينة، ثم فرع تجريبي واحد. <b>النقل على بيانات المنشأة الحية ينتظر موافقتك.</b></InfoNote>
     {!isAdm && <div className="note">لمدير النظام فقط.</div>}
     {isAdm && onIds.length > 0 && <div className="note" data-pindoc-on>فروع منقولة: {onIds.length}</div>}
     {isAdm && <div className="me-list">{brs.map(b => { const s = st && st[b.id]; const bd = badge(s); return <div key={b.id} className="me-row" data-pinbr={b.id}>

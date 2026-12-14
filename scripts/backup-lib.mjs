@@ -55,7 +55,9 @@ export function composeLogical(values, meta = {}) {
   merge(core);
   // v56.256 (HR-07): الفرع المنقول (org.hrPinDoc.branches) أرقامه من مستند rms8_pin_<b> وحده — الحقل القديم في مستند فرعه مُتجاهَل كما في التطبيق
   //   (يكتبه أي عضو)، فلا تكرار ولا عودة لرقم محقون. الفرع غير المنقول كما كان، ومستند أرقامه (إن بقي بعد تراجع) خامٌ في pin فقط.
-  const pinOn = new Set(((org && org.hrPinDoc && Array.isArray(org.hrPinDoc.branches)) ? org.hrPinDoc.branches : []).filter(b => typeof b === 'string' && b && values['rms8_pin_' + b] !== undefined));
+  //   مراجعة الأمن (ج): الفرع المنقول بلا مستند أرقام في النسخة ⇒ [] (كالتطبيق: إغلاق آمن) لا الحقل القديم، ويُذكر في meta.pinMissing
+  const pinOn = new Set(((org && org.hrPinDoc && Array.isArray(org.hrPinDoc.branches)) ? org.hrPinDoc.branches : []).filter(b => typeof b === 'string' && b));
+  const pinMissing = [...pinOn].filter(b => values['rms8_pin_' + b] === undefined || values['rms8_pin_' + b] === null).sort();
   Object.keys(values).filter(k => /^rms8_br_/.test(k)).sort().forEach(k => { const b = k.slice(8); const v = values[k];
     merge(pinOn.has(b) && v && typeof v === 'object' ? { ...v, hrPins: ((values['rms8_pin_' + b] || {}).hrPins) || [] } : v); });
   // v52.7 (G3-A): فواتير نقطة البيع الشهرية لكل فرع تُضم إلى posOrders (بلا تكرار مع ما بقي في مستند الفرع)
@@ -67,7 +69,7 @@ export function composeLogical(values, meta = {}) {
   // v56.241 (H2b، مدقق الأمن): مستندات بيانات الموظفين المحمية تُحفظ في النسخة (كانت تضيع في وضع الفصل) — منفصلة كما في السحابة
   const hrpKs = Object.keys(values).filter(k => /^rms8_hrp_(id|iban|sal|mob|nat)$/.test(k)).sort(); const hrp = hrpKs.length ? Object.fromEntries(hrpKs.map(k => [k.slice(9), values[k] || null])) : null;
   const pinKs = Object.keys(values).filter(k => /^rms8_pin_[A-Za-z0-9_-]{1,80}$/.test(k)).sort(); const pin = pinKs.length ? Object.fromEntries(pinKs.map(k => [k, values[k] || null])) : null;
-  return { ...(hrp ? { hrp } : {}), ...(pin ? { pin } : {}), meta: { app: 'rms8', kind: 'nightly', exportedAt: new Date().toISOString(), by: 'النسخ الليلي (GitHub Actions)', branchesDocs, ...meta }, org, ops, hist: values.rms8_hist || null, loy: values.rms8_loy || null, ...(lyn ? { loyNames: lyn } : {}) };
+  return { ...(hrp ? { hrp } : {}), ...(pin ? { pin } : {}), meta: { app: 'rms8', kind: 'nightly', exportedAt: new Date().toISOString(), by: 'النسخ الليلي (GitHub Actions)', branchesDocs, ...(pinMissing.length ? { pinMissing } : {}), ...meta }, org, ops, hist: values.rms8_hist || null, loy: values.rms8_loy || null, ...(lyn ? { loyNames: lyn } : {}) };
 }
 
 export function encrypt(buf, pass) {
