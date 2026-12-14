@@ -5,7 +5,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { cloud, KEYS, brKey } from '../../storage';
 import { ShieldCheck, RefreshCw, Trash2, AlertTriangle, Check, Server, Bug, Activity, HardDrive } from 'lucide-react';
 import { archKey, archivePlan, nowISO, printA4, uid, dtLocal, posSplitBranch, posUnsplitBranch, posSplitOn } from '../../App.jsx';   // v41.7 + v52.7
-import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
+import { _xe } from '../../App.jsx';
+import { pinSplitPlan, pinSplitBranch, pinUnsplitBranch, pinPlanRows, PIN_PLAN_HEAD, pinBranchesOf, PIN_MIN_CV } from '../../App.jsx';   // v56.256 HR-07: أرقام PIN في مستند خاص لكل فرع   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { clrCompare, clrLoad, clrOn, clrSeed, clrState, logAudit, clrRead, clrViewStats } from '../../App.jsx';   // v41.9 + v42.2
 import { auditFetch, invByBackfill, invByApply } from '../../App.jsx';   // v56.234 استكمال منشئ فواتير الموردين
 import { posrOn, posrCompare, posrLoad, posrSeed, posrState, posrRepair } from '../../App.jsx';   // v56.4 (POS 2a) سجلات فواتير نقطة البيع
@@ -488,6 +489,9 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
     ) },
     { id: 'possplit', sec: 'prot', seq: 39, title: 'فصل فواتير نقطة البيع شهريًا (G3)', node: () => (
       <PosSplitCard org={org} ops={ops} me={me} say={say} isAdm={isAdm} commit={commit} />
+    ) },
+    { id: 'pindoc', sec: 'prot', seq: 39.5, title: 'نقل أرقام PIN إلى مستند خاص (HR-07)', node: () => (
+      <PinDocCard org={org} ops={ops} me={me} say={say} isAdm={isAdm} />
     ) },
     { id: 'archive', sec: 'prot', seq: 40, title: 'أرشفة فواتير نقطة البيع القديمة', node: () => (
       <div className="card">
@@ -2050,6 +2054,73 @@ function FdDiagView({ diag, isAdm, onVoid }) {
       {(g.voided || []).length > 0 && <div style={{ marginTop: 2 }} data-fdvoided={k}><b>{FD_KINDS[k].ar} — ملغاة بقرار المالك {g.voided.length}</b> (السجل باقٍ للمراجع، لا يُعد زائدًا):
         {g.voided.slice(0, 15).map(r => <div key={r.id} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>• {r.no || r.id} · {r.date || '—'} · {money(r.amount)}</div>)}</div>}
     </div>); })}
+  </div>);
+}
+
+/* v56.256 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): أرقام PIN وبطاقات QR في مستند يكتبه مدير الفرع والمركز (لا الكاشير).
+   بفرع واحد في كل مرة: معاينة (قراءة فقط، بلا أي تجزئة، مع تصدير Excel) ← نسخة احتياطية على الجهاز ← نقل بتحقق ← تراجع.
+   النقل على بيانات المنشأة الحية ينتظر موافقة المالك — هذه البطاقة أداة فقط، ولا يتغير شيء حتى يضغطها مسؤول النظام. */
+function PinDocCard({ org, ops, me, say, isAdm }) {
+  const brs = (org.branches || []); const onIds = pinBranchesOf(org);
+  const [st, setSt] = useState(null); const [plan, setPlan] = useState(null); const [busy, setBusy] = useState('');
+  const check = async () => { setBusy('check'); const out = {};
+    for (const b of brs) { const r = await pinSplitPlan(b.id); out[b.id] = r.ok ? { on: r.on, legacyN: r.legacyN, pinExists: r.pinExists, pinN: r.pinN, orphanN: r.orphanN } : { err: true }; }
+    setSt(out); setBusy(''); };
+  const preview = async (b) => { setBusy('p' + b.id); const r = await pinSplitPlan(b.id); setBusy('');
+    if (!r.ok) return say(r.err, 'no'); const { _target, ...safe } = r; setPlan({ ...safe, name: b.name }); };   // التجزئات لا تدخل حالة الواجهة
+  const xls = () => plan && exportExcel('معاينة-نقل-أرقام-PIN-' + today(), 'معاينة نقل أرقام PIN — ' + plan.name, PIN_PLAN_HEAD, pinPlanRows(plan),
+    { meta: ['قراءة فقط — لم يُكتب شيء، ولا تظهر أي تجزئة', 'اليتيم والباقي في ملف الموظف لا يُنقلان (قرار المالك)'] });
+  const log = (b, title, details) => logAudit({ actionType: 'migrate', targetType: 'system_settings', targetId: 'pin_doc:' + b.id, branchName: b.name, title, details });
+  const run = async (b, undo) => {
+    if (!isAdm) return;
+    if (undo) { if (!window.confirm('التراجع عن نقل أرقام PIN لفرع «' + b.name + '»؟\n\nتعود الأرقام إلى مستند الفرع كما كانت (ويعود الكاشير قادرًا تقنيًا على تغييرها). مستند الأرقام يبقى كما هو (لا حذف).')) return; }
+    else {
+      const typed = window.prompt('نقل أرقام PIN وبطاقات QR لفرع «' + b.name + '» إلى مستند لا يكتبه إلا مدير الفرع والمركز؟\n\n• يحتاج موافقة المالك على بيانات المنشأة الحية.\n• تُحفظ نسخة احتياطية على هذا الجهاز أولًا، ويُتحقق من المستند الجديد قبل تفعيله، ولا يتغير مستند الفرع إن فشل التحقق.\n• الأرقام تبقى كما هي (لا يُطلب من الموظفين رقم جديد).\n• يمكن التراجع لاحقًا.\n\nللتأكيد اكتب: نقل');
+      if ((typed || '').trim() !== 'نقل') return say('أُلغي — لم يتغير شيء', 'no');
+    }
+    setBusy(b.id);
+    try {
+      let rel = null;
+      if (!undo) {
+        rel = await loadRelease();
+        if (rel && (Number(rel.minCv) || 0) < PIN_MIN_CV && APP_CV >= PIN_MIN_CV && window.confirm('الإصدار الإلزامي أقدم من هذا الإصدار — أي جهاز قديم سيقرأ الأرقام من مستند الفرع.\nرفع الإصدار الإلزامي الآن؟ (كل جهاز أقدم يُطلب منه التحديث)')) rel = await raiseRelease(me);
+      }
+      const backup = async () => { await snapPut('pre-pin-move-' + today() + '-' + b.id, { at: nowISO(), by: (me || {}).name || '', org, ops }); return true; };
+      const r = undo ? await pinUnsplitBranch(b.id, me) : await pinSplitBranch(b.id, me, { rel, backup });
+      if (!r.ok) { say(r.err || 'تعذّر', 'no'); return; }
+      if (!r.already || (!undo && r.stripped)) await log(b, undo ? 'تراجع عن نقل أرقام PIN' : 'نقل أرقام PIN إلى مستند خاص',
+        undo ? (r.n || 0) + ' سجلًا عاد لمستند الفرع' : (r.n || 0) + ' سجلًا نُقل · يتيم لم يُنقل ' + (r.orphans || 0) + (r.stripped ? '' : ' · تفريغ الحقل القديم معلّق') + ' · بواسطة ' + ((me || {}).name || ''));
+      say(r.already && r.stripped ? 'الفرع منقول أصلًا — فُرّغ ما بقي في الحقل القديم ✓' : r.already ? 'لا تغيير — الفرع ' + (undo ? 'غير منقول' : 'منقول') + ' أصلًا' : undo ? 'تم التراجع لفرع ' + b.name
+        : 'نُقلت أرقام ' + b.name + ': ' + r.n + ' سجلًا ✓' + (r.stripped ? '' : ' — تعذّر تفريغ الحقل القديم الآن (لا ضرر: يُتجاهل)، أعد المحاولة لاحقًا'), r.stripped === false ? 'no' : 'ok');
+      await check(); setPlan(null);
+    } finally { setBusy(''); }
+  };
+  const badge = (s) => !s ? null : s.err ? ['b-amber', 'تعذّرت القراءة'] : s.on && !s.pinExists ? ['b-rose', 'منقول لكن مستند الأرقام مفقود — راجع النسخة الاحتياطية'] : s.on ? ['b-mint', 'منقول · ' + s.pinN + ' سجلًا'] : ['b-dim', 'في مستند الفرع · ' + s.legacyN + ' سجلًا'];
+  return (<div className="card" data-pindoc>
+    <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />نقل أرقام PIN إلى مستند خاص (HR-07)</div>
+      {isAdm && <button className="btn sm" disabled={!!busy} onClick={check} data-pindoc-check>{busy === 'check' ? 'جارٍ الفحص…' : 'فحص الحالة'}</button>}</div>
+    <InfoNote t="نقل أرقام PIN إلى مستند خاص" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 6 }}>قرارك (2026-12-14): تجزئات أرقام PIN وبطاقات QR تنتقل من مستند الفرع (يكتبه أي عضو فيه) إلى مستند لا يكتبه إلا مدير الفرع والمدير الإقليمي والمركز ومسؤول النظام — فلا يستطيع الكاشير تغيير رقم زميل ثم التسجيل باسمه. القراءة كما هي (الكشك يتحقق على الجهاز). ابدأ بالمعاينة، ثم فرع تجريبي واحد. <b>النقل على بيانات المنشأة الحية ينتظر موافقتك.</b></InfoNote>
+    {!isAdm && <div className="note">لمدير النظام فقط.</div>}
+    {isAdm && onIds.length > 0 && <div className="note" data-pindoc-on>فروع منقولة: {onIds.length}</div>}
+    {isAdm && <div className="me-list">{brs.map(b => { const s = st && st[b.id]; const bd = badge(s); return <div key={b.id} className="me-row" data-pinbr={b.id}>
+      <span className="me-a"><b>{b.name}</b><small>{bd ? <span className={'badge ' + bd[0]}>{bd[1]}</span> : 'اضغط «فحص الحالة»'}{s && s.orphanN ? <> · يتيم <span className="num">{s.orphanN}</span></> : null}</small></span>
+      <span className="row" style={{ gap: 6 }}>
+        <button className="btn sm gh" disabled={!!busy} onClick={() => preview(b)} data-pinprev={b.id}>{busy === 'p' + b.id ? 'جارٍ…' : 'معاينة'}</button>
+        {s && !s.err && !s.on && <button className="btn sm pri" disabled={!!busy} onClick={() => run(b, false)} data-pinmove={b.id}>{busy === b.id ? 'جارٍ النقل…' : 'نقل'}</button>}
+        {s && !s.err && s.on && s.legacyN > s.orphanN && <button className="btn sm gh" disabled={!!busy} onClick={() => run(b, false)} data-pinstrip={b.id}>{busy === b.id ? 'جارٍ…' : 'تفريغ الحقل القديم'}</button>}
+        {s && !s.err && s.on && <button className="btn sm gh" disabled={!!busy} onClick={() => run(b, true)} data-pinundo={b.id}>{busy === b.id ? 'جارٍ…' : 'تراجع'}</button>}
+      </span>
+    </div>; })}</div>}
+    {plan && <div data-pinplan style={{ marginTop: 8, fontSize: 12.5, lineHeight: 1.9 }}>
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+        <b>معاينة «{plan.name}» (قراءة فقط)</b>
+        <span className="row" style={{ gap: 6 }}><button className="btn sm gh" onClick={xls} data-pinxls>تصدير Excel ({plan.rows.length + plan.leftover.length})</button><button className="btn sm gh" onClick={() => setPlan(null)}>إغلاق</button></span></div>
+      <div>في مستند الفرع: <span className="num">{plan.legacyN}</span> سجلًا · مستند الأرقام: {plan.pinExists ? <>موجود (<span className="num">{plan.pinN}</span>){plan.on ? '' : ' — قديم من تراجع سابق، يُستبدل بما في مستند الفرع'}</> : 'غير موجود'}</div>
+      <div>{plan.on ? <>الفرع منقول: مُتجاهَل في مستند الفرع <span className="num">{plan.ignoredN}</span></> : <>يُنقل: <span className="num">{plan.moveN}</span></>} · مكرر (يبقى الأحدث): <span className="num">{plan.dupN}</span> · يتيم لا يُنقل: <span className="num">{plan.orphanN}</span> · رقم قديم في ملف الموظف بلا سجل: <span className="num">{plan.leftover.length}</span></div>
+      <div style={{ maxHeight: 220, overflowY: 'auto', marginTop: 4 }}>{plan.rows.map(r => <div key={r.employeeId} data-pinrow={r.employeeId} style={{ color: r.act === 'orphan' ? 'var(--amber)' : 'var(--dim)' }}>
+        • {r.name || r.employeeId} · {r.hasPin ? 'PIN' : '—'}{r.hasBadge ? ' + QR' : ''} · {r.format === 'p2' ? 'p2' : r.format === 'sha' ? 'قديمة' : '—'} · {(r.updatedAt || '').slice(0, 10)}{r.dup ? ' · مكرر ×' + r.dup : ''} · {r.act === 'move' ? 'يُنقل' : r.act === 'orphan' ? 'يتيم — لا يُنقل' : 'مُتجاهَل'}</div>)}
+        {plan.leftover.map(e => <div key={'lo' + e.employeeId} style={{ color: 'var(--amber)' }}>• {e.name || e.employeeId} · رقم في ملف الموظف (v24) بلا سجل — لا يُنقل</div>)}</div>
+    </div>}
   </div>);
 }
 

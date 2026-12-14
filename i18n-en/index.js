@@ -125,6 +125,8 @@ import * as P92 from './b88-pos-return-exact.js';   // v56.254 آخر مرتجع
 parts.push(P92);
 import * as P93 from './b89-pin-kdf.js';   // v56.255 رقم PIN بملح لكل رقم وقفل المحاولات (HR-07)
 parts.push(P93);
+import * as P94 from './b90-pin-doc.js';   // v56.256 أرقام PIN في مستند خاص لكل فرع لا يكتبه الكاشير (HR-07)
+parts.push(P94);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

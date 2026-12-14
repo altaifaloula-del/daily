@@ -53,7 +53,11 @@ export function composeLogical(values, meta = {}) {
   const org = values.rms8_org || null, core = values.rms8_core || {}, ops = {};
   const merge = (src) => Object.entries(src || {}).forEach(([k, v]) => { if (Array.isArray(v)) ops[k] = [...(ops[k] || []), ...v]; });
   merge(core);
-  Object.keys(values).filter(k => /^rms8_br_/.test(k)).sort().forEach(k => merge(values[k]));
+  // v56.256 (HR-07): الفرع المنقول (org.hrPinDoc.branches) أرقامه من مستند rms8_pin_<b> وحده — الحقل القديم في مستند فرعه مُتجاهَل كما في التطبيق
+  //   (يكتبه أي عضو)، فلا تكرار ولا عودة لرقم محقون. الفرع غير المنقول كما كان، ومستند أرقامه (إن بقي بعد تراجع) خامٌ في pin فقط.
+  const pinOn = new Set(((org && org.hrPinDoc && Array.isArray(org.hrPinDoc.branches)) ? org.hrPinDoc.branches : []).filter(b => typeof b === 'string' && b && values['rms8_pin_' + b] !== undefined));
+  Object.keys(values).filter(k => /^rms8_br_/.test(k)).sort().forEach(k => { const b = k.slice(8); const v = values[k];
+    merge(pinOn.has(b) && v && typeof v === 'object' ? { ...v, hrPins: ((values['rms8_pin_' + b] || {}).hrPins) || [] } : v); });
   // v52.7 (G3-A): فواتير نقطة البيع الشهرية لكل فرع تُضم إلى posOrders (بلا تكرار مع ما بقي في مستند الفرع)
   const seenPos = new Set((ops.posOrders || []).map(o => o && o.id));
   Object.keys(values).filter(k => /^rms8_pos_.+_[0-9]{6}$/.test(k)).sort().forEach(k => ((values[k] || {}).orders || []).forEach(o => { if (o && !seenPos.has(o.id)) { seenPos.add(o.id); (ops.posOrders = ops.posOrders || []).push(o); } }));
@@ -62,7 +66,8 @@ export function composeLogical(values, meta = {}) {
   const lynKs = Object.keys(values).filter(k => /^rms8_lyb_/.test(k) || k === 'rms8_lyc').sort(); const lyn = lynKs.length ? Object.fromEntries(lynKs.map(k => [k, values[k] || null])) : null;
   // v56.241 (H2b، مدقق الأمن): مستندات بيانات الموظفين المحمية تُحفظ في النسخة (كانت تضيع في وضع الفصل) — منفصلة كما في السحابة
   const hrpKs = Object.keys(values).filter(k => /^rms8_hrp_(id|iban|sal|mob|nat)$/.test(k)).sort(); const hrp = hrpKs.length ? Object.fromEntries(hrpKs.map(k => [k.slice(9), values[k] || null])) : null;
-  return { ...(hrp ? { hrp } : {}), meta: { app: 'rms8', kind: 'nightly', exportedAt: new Date().toISOString(), by: 'النسخ الليلي (GitHub Actions)', branchesDocs, ...meta }, org, ops, hist: values.rms8_hist || null, loy: values.rms8_loy || null, ...(lyn ? { loyNames: lyn } : {}) };
+  const pinKs = Object.keys(values).filter(k => /^rms8_pin_[A-Za-z0-9_-]{1,80}$/.test(k)).sort(); const pin = pinKs.length ? Object.fromEntries(pinKs.map(k => [k, values[k] || null])) : null;
+  return { ...(hrp ? { hrp } : {}), ...(pin ? { pin } : {}), meta: { app: 'rms8', kind: 'nightly', exportedAt: new Date().toISOString(), by: 'النسخ الليلي (GitHub Actions)', branchesDocs, ...meta }, org, ops, hist: values.rms8_hist || null, loy: values.rms8_loy || null, ...(lyn ? { loyNames: lyn } : {}) };
 }
 
 export function encrypt(buf, pass) {

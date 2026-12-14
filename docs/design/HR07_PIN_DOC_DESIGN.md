@@ -1,6 +1,6 @@
 # HR-07 (remaining item): Move attendance PIN hashes into a manager-only document
 
-- Status: **DESIGN PROPOSAL. Nothing implemented. No data touched.**
+- Status: **IMPLEMENTED in v56.256 (branch `claude/hr-pin-doc`, steps 1–5 of §9), awaiting independent review. Off by default. Live migration NOT approved yet: run only on test data. No live data touched.** Owner decisions of §8: items 1–2 approved (regional_manager and finance_department are writers); items 3–4 implemented as defaults (keep existing hashes; orphans not moved and left in place; leftover `attendancePinHash` listed only); item 5 pending; item 6 recorded in `DECISION_LOG.md`. Deviation from §5 B2: when the branch is not switched on, the legacy field is the sole source and a stale pin doc (left after a rollback) is replaced, not merged.
 - Author: database-architect (design only)
 - Date: 2026-12-14
 - Source: the owner decision of 2026-12-14 as relayed by the orchestrator. It is **not yet recorded** in `PROJECT_AUDIT/ERP_V48/DECISION_LOG.md` and should be recorded there. Background: `PROJECT_AUDIT/RELEASE_NOTES.md` v56.255, "remaining from HR-07".
