@@ -5174,8 +5174,8 @@ function closeAutoChecks(A, ops, month, org) {
     ...(org && whtDueDay(org) ? (() => { const pm = t4PrevYm(month), u = whtUnpaidAt(A, pm + '-31', end);   // v56.51 (2-أ): بموعد يُدخله المالك ويؤكّده المختص فقط
       return [{ k: 'whtdue', ar: 'ضريبة الاستقطاع المستحقة عن ' + pm + ' وما قبله مُورَّدة (مدين 2107) — الموعد يوم ' + whtDueDay(org) + ' من ' + month, n: u > 0.004 ? 1 : 0, amt: u }]; })() : []),
     ...(org && subChkOn(org) ? subledgerChecks(A, org, ops, month) : []),   // v56.104 ت2: تنبيه فقط (soft)
-    // v56.249 (AC-1): تنبيه (لا يمنع القفل — المنع يحتاج قرار المالك) — حساب مصروف حرّك الشهر وموضعه في قائمة الدخل مقترح من اسمه
-    ...(org ? (() => { const u = cogsUnconfirmedIn(A, org, month); return u.length ? [{ k: 'cogscls', soft: true, ar: 'تنبيه: حساب مصروف حرّك الشهر وموضعه في قائمة الدخل (تكلفة مبيعات أم تشغيل) مقترح من اسمه — اعتمده قبل القفل من الإدارة ← بنود المصروفات (بعد القفل لا يُغيَّر): ' + u.join('، '), n: u.length }] : []; })() : []),
+    // v56.249 (AC-1) ثم v56.251 (قرار المالك «يمنع»): حساب مصروف حرّك الشهر وموضعه في قائمة الدخل غير مؤكد يمنع القفل (closeHardBlock في doLock)
+    ...(org ? (() => { const u = cogsUnconfirmedIn(A, org, month); return u.length ? [{ k: 'cogscls', ar: 'كل حساب مصروف حرّك الشهر موضعه في قائمة الدخل (تكلفة مبيعات أم تشغيل) مؤكد — اعتمده من الإدارة ← بنود المصروفات: ' + u.join('، '), n: u.length }] : []; })() : []),
     { k: 'unb', ar: 'كل قيود الشهر متوازنة', n: unb.length },
     { k: 'susp', ar: 'الحساب المعلّق 9999 والرموز غير المعرّفة رصيدها صفر', n: suspBad.length ? 1 : 0, amt: susp },
     // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد — يمنعان القفل دائمًا أيضًا (trCloseBlock في doLock)
@@ -5193,7 +5193,7 @@ function closeManualState(ops, month, org) {
 /** v56.248 (AC-4، قرار المجلس 2026-12-14): موانع قفل دائمة بلا مفتاح — كل شهر غير مقفل حتى m (بعد lockedThrough):
  *  قيد غير متوازن · قيد يدوي ينتظر الاعتماد · سند صرف أو أمر صرف ينتظر الاعتماد (المعلّق في شهر مقفل لا يُعتمد أبدًا) ·
  *  ورصيد الحساب المعلّق 9999 والرموز غير المعرّفة تراكميًا حتى نهاية m. المعلّق داخل أشهر مقفلة أصلًا لا يمنع (يظهر في الرقابة). */
-function closeHardBlock(A, ops, m, lockedThrough) {
+function closeHardBlock(A, ops, m, lockedThrough, org) {
   const lt = String(lockedThrough || ''), mm = String(m || '').slice(0, 7), end = mm + '-31', r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const inOpen = (d) => { const ym = String(d || '').slice(0, 7); return !/^\d{4}-\d{2}$/.test(ym) || (ym <= mm && (!lt || ym > lt)); };   // بلا تاريخ صالح ⇒ يمنع (كما يعدّه closeAutoChecks)
   const o = ops || {}, out = [];
@@ -5207,6 +5207,10 @@ function closeHardBlock(A, ops, m, lockedThrough) {
   ((A || {}).entries || []).filter(e => String(e.date || '') <= end).forEach(e => (e.lines || []).forEach(l => { const c = String(l.code); if (suspC.has(c)) sb[c] = (sb[c] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0); }));
   const bad = Object.entries(sb).filter(([, v]) => Math.abs(v) > 0.004);
   if (bad.length) out.push('رصيد على الحساب المعلّق أو رموز غير معرّفة حتى ' + mm + ': ' + bad.map(([c, v]) => c + ' = ' + r2(v)).join('، ') + ' — أعد تصنيفها إلى حساباتها الصحيحة');
+  // v56.251 (AC-1، قرار المالك 2026-12-14 «يمنع»): حساب مصروف 51xx حرّك فترة غير مقفلة وموضعه في قائمة الدخل (تكلفة مبيعات أم تشغيل) غير مؤكد ⇒ لا قفل
+  if (org) { const UC = cogsUnconfirmed(A, org); if (UC.length) { const U = new Map(UC.map(x => [x.code, x])), hit = new Set();
+    ((A || {}).entries || []).forEach(e => { if (inOpen(e.date)) (e.lines || []).forEach(l => { const c = String(l.code); if (U.has(c) && ((Number(l.debit) || 0) || (Number(l.credit) || 0))) hit.add(c); }); });
+    if (hit.size) out.push(hit.size + ' حساب مصروف حرّك الفترة وموضعه في قائمة الدخل غير مؤكد (' + [...hit].sort().slice(0, 4).map(c => c + ' ' + (U.get(c).name || '')).join('، ') + (hit.size > 4 ? '، +' + (hit.size - 4) : '') + ') — اعتمده من الإدارة ← بنود المصروفات؛ الاعتماد لا يغيّر أي رقم'); } }
   return out.join(' · ');
 }
 /** هل يجوز قفل الأشهر حتى m؟ كل شهر غير مقفل حتى m: الفحوص الآلية ناجحة والمهام اليدوية معتمدة */
@@ -5649,7 +5653,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.250';
+const APP_VER = 'v56.251';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

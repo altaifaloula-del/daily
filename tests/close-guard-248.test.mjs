@@ -89,7 +89,7 @@ test('AC-3: حفظ إقفال السنة واعتماده يمرّان بموا�
   assert.match(body('saveYearEnd'), /yeLockAndSave\(cd,/);
   assert.match(body('approveYearEnd'), /yeLockAndSave\(cd,/);
   const g = body('doLock'); assert.match(g, /lockGate\(m\)/);
-  assert.match(src.slice(src.indexOf('const lockGate'), src.indexOf('const opsrAck')), /closeHardBlock\(A, ops, m, plCfg\.lockedThrough\)/);
+  assert.match(src.slice(src.indexOf('const lockGate'), src.indexOf('const opsrAck')), /closeHardBlock\(A, ops, m, plCfg\.lockedThrough, o\)/);   // v56.251: ومعه المنشأة لفحص موضع بنود المصروفات
 });
 
 test('AC-4 (بعد المراجعة المستقلة): رمز غير معرّف، وأمر صرف بتاريخ تسليم النقد وحده، وقيد معلّق بلا تاريخ، ورصيد كل رمز وحده', () => {

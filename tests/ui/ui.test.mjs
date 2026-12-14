@@ -4940,7 +4940,7 @@ test('v56.19 FINANCE E1: قائمة التغيرات في حقوق الملكي�
 
 test('v56.20 FINANCE E2: قائمة مهام الإقفال — الفحوص الآلية، وفصل المهام في الاعتماد، والتفعيل يمنع القفل قبل الاكتمال', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
-  await p.waitForSelector('[data-closelist]');
+  await p.waitForSelector('[data-closelist]'); await clsConfirmed(p);   // v56.251: موضع بنود المصروفات معتمد حتى يكون المانع قائمة الإقفال وحدها
   assert.ok(await p.locator('[data-cl-auto]').count() >= 5); assert.equal(await p.locator('[data-cl-task]').count(), 5);
   await p.click('[data-cl-toggle]'); await p.waitForFunction(() => window.curOrg.closeList && window.curOrg.closeList.on === true);
   await p.click('button:has-text("قفل الفترات")'); await p.waitForFunction(() => /لا قفل قبل اكتمال قائمة الإقفال/.test(window.lastSay || ''));
@@ -10432,6 +10432,7 @@ test('v56.128 القيد اليدوي: فشل الحفظ لا يُظهر «سُ�
 /* ——— v56.129 «لا نجاح زائف» في كل مواضع الحفظ: عينات حقيقية من كل مجال، والحفظ مقطوع (window.__cloudDown للعمليات، window.__orgDown لإعدادات المنشأة) ——— */
 test('v56.129 قفل الفترات: فشل الحفظ لا يُعلن «أُقفلت الفترات» ولا يغيّر القفل؛ وعند عودة الاتصال يُقفل', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
+  await clsConfirmed(p);   // v56.251: موضع بنود المصروفات معتمد حتى لا يمنع القفل
   const lk0 = await p.evaluate(() => JSON.stringify((window.curOrg.periodLocks || {}).lockedThrough || ''));
   await p.evaluate(() => { window.lastSay = ''; window.__orgDown = true; });
   await p.click('button:has-text("قفل الفترات")'); await p.waitForTimeout(600);
@@ -11033,6 +11034,7 @@ test('v56.241 حجب بيانات الموظفين H2b: الآيبان مقنّ�
 test('v56.248 AC-4 قفل الفترات: قيد يدوي معلّق يمنع القفل بلا قائمة الإقفال، وبعد اعتماده يُقفل', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
   const [pm, pp] = await p.evaluate(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); const a = d.toISOString().slice(0, 7); d.setMonth(d.getMonth() - 1); return [a, d.toISOString().slice(0, 7)]; });
+  await clsConfirmed(p);   // v56.251: موضع بنود المصروفات معتمد حتى يبقى المانع الوحيد هو القيد المعلّق
   await p.evaluate(([pm, pp]) => { window.setOrg(g => ({ ...g, closeList: { on: false }, periodLocks: { ...(g.periodLocks || {}), lockedThrough: pp } }));
     window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'je248', date: pm + '-10', status: 'pending', title: 'قيد معلّق 248', memo: 'قيد معلّق 248', lines: [{ code: '5401', debit: 100, credit: 0 }, { code: '1101', debit: 0, credit: 100 }] }] })); }, [pm, pp]);
   await p.waitForTimeout(300);
@@ -11214,5 +11216,36 @@ test('v56.250 «صحح»: حذف مكافأة بعد الاستحقاق يمنع
   await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(500);
   const pay = await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout' && x.month === m).map(x => [x.debit, x.cut, x.adv, x.loan]), m);
   assert.deepEqual(pay, [[3000, 0, 0, 0]], 'الصرف يحمل مكوّنات التسوية');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+/* ——— v56.251 AC-1 «يمنع» (قرار المالك 2026-12-14): حساب مصروف حرّك فترة غير مقفلة وموضعه في قائمة الدخل غير مؤكد يمنع قفل الفترات ——— */
+let clsAll = null;
+/** موضع كل بنود المصروفات كما يعتمده المستخدم فعلًا: زر «اعتماد كل المقترحات» في الإدارة ← بنود المصروفات (مرة واحدة ثم يُعاد استعماله) */
+const clsConfirmed = async (p) => {
+  if (!clsAll) { const o = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Admin/admin');
+    await o.p.locator('button:has-text("بنود المصروف")').first().click(); await o.p.waitForTimeout(300); await settle(o.p);
+    await o.p.click('[data-cogscls-all]'); await o.p.waitForFunction(() => /اعتُمد موضع/.test(window.lastSay || ''), null, { timeout: 5000 });
+    clsAll = await o.p.evaluate(() => window.curOrg.accCls || {}); await o.ctx.close(); }
+  await p.evaluate((c) => window.setOrg(g => ({ ...g, accCls: { ...(g.accCls || {}), ...c } })), clsAll); await p.waitForTimeout(300);
+};
+test('v56.251 AC-1 قفل الفترات: بند مصروف غير مؤكد الموضع حرّك الفترة يمنع القفل (حتى بلا قائمة الإقفال)، وبعد «اعتماد كل المقترحات» يُقفل', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
+  const [pm, pp] = await p.evaluate(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); const a = d.toISOString().slice(0, 7); d.setMonth(d.getMonth() - 1); return [a, d.toISOString().slice(0, 7)]; });
+  await p.evaluate(([pm, pp]) => { window.setOrg(g => ({ ...g, closeList: { on: false }, accCls: {}, periodLocks: { ...(g.periodLocks || {}), lockedThrough: pp } })); }, [pm, pp]);
+  await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-hardhold]').count(), 1, 'تنبيه المانع ظاهر قبل الضغط');
+  assert.match(await p.locator('[data-hardhold]').innerText(), /حساب مصروف حرّك الفترة وموضعه في قائمة الدخل غير مؤكد/);
+  fs.mkdirSync(path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'cogs-lock-251'), { recursive: true });
+  await p.screenshot({ path: path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'cogs-lock-251', 'lock-blocked-unconfirmed.png'), fullPage: false });
+  await p.evaluate(() => { window.lastSay = ''; });
+  await p.click('button:has-text("قفل الفترات")'); await p.waitForTimeout(500);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /لا قفل — .*موضعه في قائمة الدخل غير مؤكد/);
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), pp, 'القفل لم يتغير');
+  await clsConfirmed(p);
+  assert.equal(await p.locator('[data-hardhold]').count(), 0, 'زال المانع بعد الاعتماد');
+  await p.screenshot({ path: path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'cogs-lock-251', 'lock-after-confirm.png'), fullPage: false });
+  await p.click('button:has-text("قفل الفترات")'); await p.waitForFunction(() => /أُقفلت الفترات/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), pm);
   assert.deepEqual(errs, []); await ctx.close();
 });
