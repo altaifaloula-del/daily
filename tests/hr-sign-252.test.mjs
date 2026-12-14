@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import express from 'express';
-import { signPinErr, tryAllowed, tryReserve, trySuccess, capFail, slipCanon, slipShapeErr, TRY_STREAK, TRY_DAY, TRY_LOCK_MS, ACTOR_HOUR } from '../hr-sign.js';
+import { signPinErr, tryAllowed, tryReserve, trySuccess, capFail, slipCanon, slipShapeErr, declOf, TRY_STREAK, TRY_DAY, TRY_LOCK_MS, ACTOR_HOUR } from '../hr-sign.js';
 import { mountHrSign, memoryHrStore, keysOf, pinHash, newSalt, newCode, codeHash, ticketMake, ticketRead, sealOf, DENY, salGranted, kioskMember } from '../server-hrsign.js';
 
 test('رقم التوقيع: 6 أرقام، لا بديهي، ولا يطابق رقم الحضور', () => {
@@ -93,8 +93,9 @@ test('المسار الكامل: رمز من صاحب صلاحية الروات�
   const o = await A.post('/api/hr/sign/open', 'cash@x.sa', { branchId: 'b1', employeeId: 'e1', pin: '483920' });
   assert.equal(o.status, 200); assert.deepEqual(o.j.docs.map(d => [d.id, d.amount]), [['s1', 3500]], 'قسيمة الموظف وحده');
   assert.equal((await A.post('/api/hr/sign/commit', 'cash@x.sa', { ticket: o.j.ticket, docId: 's2', sig: { s: [[1, 2]] } })).status, 403, 'لا يوقّع مستند غيره');
-  const s = await A.post('/api/hr/sign/commit', 'cash@x.sa', { ticket: o.j.ticket, docId: 's1', sig: { w: 400, h: 160, s: [[1, 2, 3, 4]] }, decl: 'أقر باستلام راتب' });
-  assert.equal(s.status, 200); const d = A.store.D.get('hr_slips/s1');
+  assert.equal((await A.post('/api/hr/sign/commit', 'cash@x.sa', { ticket: o.j.ticket, docId: 's1', sig: { s: [[1, 2]] }, decl: 'نص من الجهاز' })).status, 400, 'نص الإقرار لا يأتي من الجهاز');
+  const s = await A.post('/api/hr/sign/commit', 'cash@x.sa', { ticket: o.j.ticket, docId: 's1', sig: { w: 400, h: 160, s: [[1, 2, 3, 4]] } });
+  assert.equal(s.status, 200); const d = A.store.D.get('hr_slips/s1'); assert.equal(d.decl, declOf('payslip'), 'نص الخادم المعتمد برقم إصداره');
   assert.equal(d.status, 'signed'); assert.equal(d.signedAt, '2026-12-14T09:00:00.000Z', 'وقت الخادم'); assert.ok(d.seal.startsWith(keysOf(SECRET + '').kid + ':'));
   assert.equal(typeof d.sig, 'string', 'مسار التوقيع نصًا');
   assert.equal(d.seal, sealOf(slipCanon({ ...d, status: 'pending' }, { decl: d.decl, sig: JSON.parse(d.sig), signedAt: d.signedAt, nonce: d.nonce }), keysOf(SECRET)), 'الختم يطابق المحتوى');
@@ -125,5 +126,24 @@ test('التخمين الأفقي: مستخدم يجرب رقمًا على مو�
   const A = await boot({ org: { ...ORG, employees: emps } });
   const rs = []; for (const e of emps) rs.push((await A.post('/api/hr/sign/open', 'cash@x.sa', { branchId: 'b1', employeeId: e.id, pin: '483920' })).status);
   assert.ok(rs.filter(s => s === 429).length >= 30 - ACTOR_HOUR, rs.join(',')); assert.ok(A.store.L.some(x => x.kind === 'cap' && x.scope === 'actor'));
+  A.close();
+});
+
+test('مدقق الأمن 1: الدخول الصحيح المتكرر (يوم الرواتب) لا يحجب الكشك، والخاطئ وحده يُحتسب', async () => {
+  const emps = Array.from({ length: 20 }, (_, i) => ({ id: 'y' + i, branchId: 'b1', isActive: true }));
+  const A = await boot({ org: { ...ORG, employees: emps } });
+  for (const e of emps) { const c = await A.post('/api/hr/sign/code', 'hr@x.sa|mfa', { employeeId: e.id }); await A.post('/api/hr/sign/enroll', 'cash@x.sa', { branchId: 'b1', employeeId: e.id, code: c.j.code, pin: '483920' }); }
+  const rs = []; for (const e of emps) rs.push((await A.post('/api/hr/sign/open', 'cash@x.sa', { branchId: 'b1', employeeId: e.id, pin: '483920' })).status);
+  assert.deepEqual([...new Set(rs)], [200], '20 دخولًا صحيحًا في الساعة لا تحجب');
+  A.close();
+});
+
+test('مدقق الأمن 2: زمن الرد متقارب للموظف المسجّل وغير المسجّل (scrypt دائمًا)', async () => {
+  const A = await boot(); const c = await A.post('/api/hr/sign/code', 'hr@x.sa|mfa', { employeeId: 'e1' });
+  await A.post('/api/hr/sign/enroll', 'cash@x.sa', { branchId: 'b1', employeeId: 'e1', code: c.j.code, pin: '483920' });
+  const tm = async (emp) => { const t0 = performance.now(); await A.post('/api/hr/sign/open', 'cash@x.sa', { branchId: 'b1', employeeId: emp, pin: '000001' }); return performance.now() - t0; };
+  const a = [], b = []; for (let i = 0; i < 3; i++) { a.push(await tm('e1')); b.push(await tm('e2')); }
+  const med = (x) => x.sort((p, q) => p - q)[1];
+  assert.ok(med(b) > med(a) * 0.5, 'غير المسجّل لا يرد أسرع بوضوح: ' + med(a).toFixed(1) + ' / ' + med(b).toFixed(1));
   A.close();
 });

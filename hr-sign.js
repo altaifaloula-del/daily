@@ -49,8 +49,8 @@ export function capAllowed(c, now) { return !(Number((c || {}).blockUntil) > now
 export function capFail(c, now, max, blockMs) {
   const s = { hour: 0, fails: 0, blockUntil: 0, ...(c || {}) }; const h = hourOf(now);
   if (s.hour !== h) { s.hour = h; s.fails = 0; }
-  s.fails += 1; let alert = false;
-  if (s.fails >= max && !(Number(s.blockUntil) > now)) { s.blockUntil = now + blockMs; alert = true; }
+  s.fails += 1; const alert = s.fails === max;   // تنبيه مرة واحدة في الساعة عند بلوغ الحد
+  if (s.fails >= max && blockMs > 0 && !(Number(s.blockUntil) > now)) s.blockUntil = now + blockMs;
   return { s, alert };
 }
 
@@ -80,3 +80,13 @@ export function slipShapeErr(r) {
   if (str(r.title).length > 200 || str(r.reason).length > 1000 || str(r.employeeName).length > 120) return 'نص أطول من المسموح';
   return '';
 }
+
+// ===== نص الإقرار المعتمد (مدقق الأمن: يُختم نص الخادم برقم إصداره لا نص الجهاز) =====
+export const DECL_VER = 1;
+export const DECL = {
+  payslip: 'أقر أنا الموظف الموقّع أدناه باستلام راتبي عن الشهر المذكور بالمبلغ والبنود الموضحة أعلاه.',
+  reward: 'أقر باطلاعي على إشعار المكافأة المذكور أعلاه وبمبلغه.',
+  penalty: 'أقر باطلاعي على إشعار الجزاء المذكور أعلاه وبمبلغه، ولا يعني توقيعي موافقتي على أسبابه.',
+  corrective: 'أقر باطلاعي على محضر الإجراء التأديبي المذكور أعلاه وما ترتب عليه من مبلغ، ولا يعني توقيعي موافقتي على أسبابه.'
+};
+export const declOf = (docType) => (DECL[docType] ? DECL_VER + ':' + DECL[docType] : '');
