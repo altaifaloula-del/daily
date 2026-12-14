@@ -1,0 +1,258 @@
+/**
+ * v56.252 (H3a) — توقيع القسائم والإشعارات المالية عبر الخادم (قرارات المالك 2026-12-14 — DECISION_LOG؛ تصميم database-architect
+ * ومراجعتا security-auditor وaccounting-validation-agent). **مطفأ**: كل نقطة ترد 409 ما لم يُفعَّل org.hrPii.slipSrv ويُضبط HR_SIGN_KEY.
+ *
+ *   POST /api/hr/sign/code    { employeeId }                       — صاحب صلاحية الرواتب بالخطوتين: رمز مؤقت لمرة واحدة (72 ساعة) يُعرض مرة
+ *   POST /api/hr/sign/enroll  { branchId, employeeId, code, pin }   — الكشك: الموظف يضع رقم توقيعه (6 أرقام) بالرمز
+ *   POST /api/hr/sign/open    { branchId, employeeId, pin }         — الكشك: يعيد مستندات هذا الموظف المعلّقة وحده + تذكرة 5 دقائق
+ *   POST /api/hr/sign/commit  { ticket, docId, sig }                — الكشك: يختم التوقيع ببصمة HMAC بمفتاح الخادم وبوقته
+ *   POST /api/hr/sign/unlock  { employeeId }                        — صاحب صلاحية الرواتب بالخطوتين: فك قفل الحد اليومي
+ *
+ * • رقم التوقيع: scrypt بملح عشوائي لكل موظف + سر الخادم (pepper عبر HMAC) — لا يُستخرج من نسخة احتياطية. لا يطابق رقم الحضور ولا رقمًا بديهيًا.
+ * • المحاولة تُحجز داخل معاملة قبل التحقق (لا سباق بين أجهزة)؛ 5 خاطئة ⇒ 15 دقيقة، 10 في اليوم ⇒ قفل يفكه صاحب صلاحية الرواتب؛
+ *   وحد لكل مستخدم ولكل منشأة في الساعة يمنع تجربة رقم واحد على كل الموظفين، مع سجل تنبيه.
+ * • الرد موحّد لـ «موظف غير موجود/غير مسجّل/رقم خاطئ» فلا يكشف حالة التسجيل. Cache-Control: no-store.
+ * • التخزين: مجموعات للخادم وحده (القاعدة العامة تمنع العملاء): hr_sign_pins، hr_sign_codes، hr_pin_tries، hr_pin_caps؛
+ *   وhr_slips (يقرؤه صاحب صلاحية الرواتب بالخطوتين) وhr_slip_log (سجل لا يقبل إلا الإضافة).
+ */
+import crypto from 'crypto';
+import { signPinErr, tryAllowed, tryReserve, trySuccess, capAllowed, capFail, slipCanon, declOf, ACTOR_HOUR, ACTOR_BLOCK_MS, TENANT_HOUR } from './hr-sign.js';
+
+const ID = /^[A-Za-z0-9_-]{1,80}$/;
+export const CODE_MS = 72 * 3600e3, TICKET_MS = 5 * 60e3;
+const SCRYPT = { N: 16384, r: 8, p: 1 };
+export const DENY = 'تعذّر التحقق — تأكد من رقم التوقيع، أو راجع المركز';
+
+// ===== التشفير (الخادم وحده) =====
+export function keysOf(secret) {
+  const s = String(secret || ''); if (s.length < 32) return null;
+  const k = (label) => crypto.createHmac('sha256', s).update(label).digest();
+  return { pepper: k('pepper'), seal: k('seal'), ticket: k('ticket'), kid: crypto.createHash('sha256').update(s).digest('hex').slice(0, 8) };
+}
+export function pinHash(pin, salt, K) {
+  const pre = crypto.createHmac('sha256', K.pepper).update(String(pin)).digest();
+  return crypto.scryptSync(pre, Buffer.from(salt, 'hex'), 32, SCRYPT).toString('hex');
+}
+export const newSalt = () => crypto.randomBytes(16).toString('hex');
+const eqHex = (a, b) => { const x = Buffer.from(String(a), 'hex'), y = Buffer.from(String(b), 'hex'); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y); };
+export function newCode() {   // 26 حرفًا من 32 ⇒ 130 بت، مقروء بمجموعات من 4 (بلا 0/O/1/I)
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = '';
+  for (let i = 0; i < 26; i++) s += A[crypto.randomInt(32)];
+  return s.match(/.{1,4}/g).join('-');
+}
+export const codeHash = (code, K) => crypto.createHmac('sha256', K.pepper).update('code:' + String(code).toUpperCase().replace(/[^A-Z0-9]/g, '')).digest('hex');
+export const sealOf = (canon, K) => K.kid + ':' + crypto.createHmac('sha256', K.seal).update(canon).digest('hex');
+export function ticketMake(p, K, now) {
+  const body = Buffer.from(JSON.stringify({ ...p, exp: now + TICKET_MS })).toString('base64url');
+  return body + '.' + crypto.createHmac('sha256', K.ticket).update(body).digest('base64url');
+}
+export function ticketRead(t, K, now) {
+  const [body, mac] = String(t || '').split('.'); if (!body || !mac) return null;
+  const want = crypto.createHmac('sha256', K.ticket).update(body).digest('base64url');
+  if (want.length !== mac.length || !crypto.timingSafeEqual(Buffer.from(want), Buffer.from(mac))) return null;
+  let p; try { p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch { return null; }
+  return p && Number(p.exp) > now ? p : null;
+}
+const DUMMY_SALT = '00'.repeat(16);
+/** هل يطابق الرقم بصمة رقم الحضور المخزّنة؟ الصيغتان: الحديثة 'p2$<ملح>$<PBKDF2-SHA256 600000>' (v56.255 HR-07) والقديمة sha256(pin+'::rms8') */
+export function attPinMatch(pin, stored) {
+  const st = String(stored || ''); if (!st) return false;
+  if (st.startsWith('p2$')) { const [, salt, h] = st.split('$'); if (!salt || !h) return false;
+    return crypto.pbkdf2Sync(String(pin), Buffer.from(salt, 'utf8'), 600000, 32, 'sha256').toString('hex') === h; }
+  return crypto.createHash('sha256').update(String(pin) + '::rms8').digest('hex') === st;
+}
+const empKey = (branchId, employeeId) => crypto.createHash('sha256').update(branchId + '|' + employeeId).digest('hex').slice(0, 40);
+const actKey = (s) => 'a_' + crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 40);
+
+/** هل يملك العضو صلاحية الرواتب؟ (مطابق لـ hrpGranted في القواعد: مركزي والدور ممنوح sal، أو مسؤول المنصة) */
+export function salGranted(m, admin, perm) {
+  if (admin) return true; if (!m || m.active !== true || m.scope !== 'all') return false;
+  const l = perm && perm.roles && perm.roles[m.role]; return Array.isArray(l) && l.includes('sal');
+}
+export function kioskMember(m, branchId, admin) {
+  if (admin) return true; if (!m || m.active !== true || m.role === 'accountant_view') return false;
+  return m.scope === 'all' || m.branchId === branchId || (Array.isArray(m.branchIds) && m.branchIds.includes(branchId));
+}
+
+/**
+ * store: واجهة تخزين قابلة للحقن (Firestore REST في الإنتاج، ذاكرة في الاختبارات):
+ *   get(path) ⇒ object|null · tx(async ({get,set,add}) => result) — set(path,obj,{create}) · add(col,obj) (سجل إضافي)
+ *   pending(employeeId, branchId) ⇒ [hr_slips معلّقة] · org() ⇒ مستند المنشأة · member(email) ⇒ {m, admin} · perm() ⇒ platform/hrperm
+ *   attHashes(branchId, employeeId) ⇒ [بصمات رقم الحضور]
+ */
+export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, secretFor, now = Date.now, log = console }) {
+  const json = express.json({ limit: '64kb' });
+  const lim = rateLimit({ windowMs: 60 * 1000, max: 30, keyFn: (r) => 'hs:' + String((r.user && r.user.tenant) || 'default') + ':' + String((r.user && r.user.email) || '').toLowerCase() });
+  const noStore = (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); };
+  const pre = async (req, res, keys) => {
+    const b = req.body || {}; if (Object.keys(b).some(k => !keys.includes(k))) { res.status(400).json({ error: 'حقول غير متوقعة' }); return null; }
+    const K = keysOf(secretFor(req)); if (!K) { res.status(409).json({ error: 'توقيع القسائم عبر الخادم غير مضبوط (HR_SIGN_KEY)' }); return null; }
+    const S = storeFor(req); if (!S) { res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' }); return null; }
+    const org = await S.org();
+    if (!(org && org.hrPii && org.hrPii.on === true && org.hrPii.slipSrv === true)) { res.status(409).json({ error: 'توقيع القسائم عبر الخادم غير مفعّل للمنشأة' }); return null; }
+    const email = String((req.user && req.user.email) || '').toLowerCase(); const M = await S.member(email);
+    return { b, K, S, org, email, M, mfa: !!(req.user && req.user.mfa) };
+  };
+  const fail = (res, e, where) => { log.error('hr/sign ' + where, e && e.message); return res.status(502).json({ error: 'تعذّر إكمال العملية' }); };
+  const empOf = (org, branchId, employeeId) => (org.employees || []).find(e => e && e.id === employeeId && (e.branchId || '') === branchId && e.isActive !== false);
+
+  // رمز مؤقت — صاحب صلاحية الرواتب بالخطوتين؛ يُلغي أي رمز سابق؛ يُعرض مرة ولا يُخزَّن إلا بصمته
+  app.post('/api/hr/sign/code', requireMember, lim, noStore, json, async (req, res) => {
+    try { const P = await pre(req, res, ['employeeId']); if (!P) return;
+      if (!P.mfa || !salGranted(P.M.m, P.M.admin, await P.S.perm())) return res.status(403).json({ error: 'لصاحب صلاحية الرواتب بدخول التحقق بخطوتين' });
+      const emp = (P.org.employees || []).find(e => e && e.id === P.b.employeeId && e.isActive !== false);
+      if (!ID.test(String(P.b.employeeId || '')) || !emp) return res.status(404).json({ error: 'الموظف غير موجود' });
+      const code = newCode(), t = now(), k = empKey(emp.branchId || '', emp.id);
+      await P.S.tx(async (X) => { X.set('hr_sign_codes/' + k, { ch: codeHash(code, P.K), exp: t + CODE_MS, by: P.email, at: t, used: false, emp: emp.id, br: emp.branchId || '' });
+        X.add('hr_slip_log', { kind: 'code', emp: emp.id, br: emp.branchId || '', by: P.email, at: t }); });
+      return res.json({ ok: true, code, expiresAt: new Date(t + CODE_MS).toISOString() });
+    } catch (e) { return fail(res, e, 'code'); }
+  });
+
+  // التسجيل في الكشك بالرمز — مرة واحدة، والرمز يُستهلك في المعاملة نفسها؛ يُسجَّل للتنبيه (مدقق الأمن: مدير الفرع الواقف مع الموظف)
+  app.post('/api/hr/sign/enroll', requireMember, lim, noStore, json, async (req, res) => {
+    try { const P = await pre(req, res, ['branchId', 'employeeId', 'code', 'pin']); if (!P) return;
+      const { branchId, employeeId, code, pin } = P.b;
+      if (!ID.test(String(branchId || '')) || !ID.test(String(employeeId || ''))) return res.status(400).json({ error: 'طلب غير صالح' });
+      if (!kioskMember(P.M.m, branchId, P.M.admin)) return res.status(403).json({ error: 'لا صلاحية على هذا الفرع' });
+      const att = await P.S.attHashes(branchId, employeeId); const attMatch = (att || []).some(h => attPinMatch(pin, h));
+      const pe = signPinErr(pin, { attMatch }); if (pe) return res.status(422).json({ error: pe });
+      if (!empOf(P.org, branchId, employeeId)) return res.status(403).json({ error: DENY });
+      const k = empKey(branchId, employeeId), t = now(), salt = newSalt(), h = pinHash(pin, salt, P.K);
+      const r = await P.S.tx(async (X) => { const c = await X.get('hr_sign_codes/' + k);
+        if (!c || c.used || !(Number(c.exp) > t) || !eqHex(c.ch, codeHash(code, P.K))) return { ok: false };
+        X.set('hr_sign_codes/' + k, { ...c, used: true, usedAt: t, usedBy: P.email });
+        X.set('hr_sign_pins/' + k, { h, salt, kid: P.K.kid, at: t, emp: employeeId, br: branchId });
+        X.set('hr_pin_tries/' + k, { streak: 0, lockUntil: 0, day: '', dayFails: 0, hard: false });
+        X.add('hr_slip_log', { kind: 'enroll', emp: employeeId, br: branchId, by: P.email, issuer: c.by, at: t });
+        return { ok: true }; });
+      return r.ok ? res.json({ ok: true }) : res.status(403).json({ error: 'الرمز غير صالح أو منتهٍ أو مستعمل — اطلب رمزًا جديدًا من المركز' });
+    } catch (e) { return fail(res, e, 'enroll'); }
+  });
+
+  // فتح مستندات الموظف — حجز المحاولة قبل التحقق، ثم إلغاؤها عند النجاح
+  app.post('/api/hr/sign/open', requireMember, lim, noStore, json, async (req, res) => {
+    try { const P = await pre(req, res, ['branchId', 'employeeId', 'pin']); if (!P) return;
+      const { branchId, employeeId, pin } = P.b;
+      if (!ID.test(String(branchId || '')) || !ID.test(String(employeeId || '')) || !/^[0-9]{1,12}$/.test(String(pin || ''))) return res.status(400).json({ error: 'طلب غير صالح' });
+      if (!kioskMember(P.M.m, branchId, P.M.admin)) return res.status(403).json({ error: 'لا صلاحية على هذا الفرع' });
+      const k = empKey(branchId, employeeId), t = now(), ak = actKey(P.email), tk = 'tenant';
+      // حجز محاولة الموظف قبل التحقق (لا سباق)؛ والحد العام (لكل حساب) يُفحص هنا ويُحتسب على الخاطئة وحدها (مدقق الأمن 1)
+      const g = await P.S.tx(async (X) => {
+        const [st, ac, pinDoc] = await Promise.all([X.get('hr_pin_tries/' + k), X.get('hr_pin_caps/' + ak), X.get('hr_sign_pins/' + k)]);
+        if (!capAllowed(ac, t)) return { ok: false, code: 429 };
+        const al = tryAllowed(st, t); if (!al.ok) return { ok: false, code: 423, why: al.why, until: al.until };
+        X.set('hr_pin_tries/' + k, tryReserve(st, t));
+        return { ok: true, pinDoc }; });
+      if (!g.ok) { const msg = g.code === 429 ? 'محاولات خاطئة كثيرة من هذا الحساب — انتظر ساعة أو راجع المركز' : g.why === 'hard' ? 'رقم التوقيع مقفل لبلوغ الحد اليومي — يفكه المركز' : 'رقم التوقيع مقفل مؤقتًا — أعد المحاولة بعد 15 دقيقة';
+        return res.status(g.code).json({ error: msg }); }
+      // scrypt يُشغَّل دائمًا (بملح وهمي إن لم يُسجَّل الموظف) — لا فرق زمني يكشف حالة التسجيل (مدقق الأمن 2)
+      const hx = pinHash(pin, g.pinDoc ? g.pinDoc.salt : DUMMY_SALT, P.K);
+      const okPin = !!(g.pinDoc && empOf(P.org, branchId, employeeId) && eqHex(hx, g.pinDoc.h));
+      if (!okPin) { await P.S.tx(async (X) => { const [ac, tc] = await Promise.all([X.get('hr_pin_caps/' + ak), X.get('hr_pin_caps/' + tk)]);
+          const a = capFail(ac, t, ACTOR_HOUR, ACTOR_BLOCK_MS), n = capFail(tc, t, TENANT_HOUR, 0);   // المنشأة: تنبيه فقط بلا حجب (لا يعطّل عضو واحد التوقيع للجميع)
+          X.set('hr_pin_caps/' + ak, a.s); X.set('hr_pin_caps/' + tk, { ...n.s, blockUntil: 0 });
+          X.add('hr_slip_log', { kind: 'fail', emp: employeeId, br: branchId, by: P.email, at: t });
+          if (a.alert || n.alert) X.add('hr_slip_log', { kind: 'cap', scope: a.alert ? 'actor' : 'tenant', by: P.email, br: branchId, at: t }); });
+        return res.status(403).json({ error: DENY }); }
+      const docs = await P.S.pending(employeeId, branchId);
+      await P.S.tx(async (X) => { const cur = await X.get('hr_pin_tries/' + k); X.set('hr_pin_tries/' + k, trySuccess(cur));
+        X.add('hr_slip_log', { kind: 'open', emp: employeeId, br: branchId, by: P.email, at: t, n: docs.length }); });
+      const ticket = ticketMake({ e: P.email, emp: employeeId, br: branchId, d: docs.map(d => d.id) }, P.K, t);
+      return res.json({ ok: true, ticket, docs: docs.map(d => ({ id: d.id, docType: d.docType, month: d.month || '', title: d.title || '', amount: d.amount, lines: d.lines || null, reason: d.reason || '' })) });
+    } catch (e) { return fail(res, e, 'open'); }
+  });
+
+  // ختم التوقيع — بوقت الخادم وبصمة HMAC بمفتاحه على المحتوى ونص الإقرار ومسار التوقيع؛ سجل إضافي بالبصمة
+  app.post('/api/hr/sign/commit', requireMember, lim, noStore, json, async (req, res) => {
+    try { const P = await pre(req, res, ['ticket', 'docId', 'sig']); if (!P) return;
+      const T = ticketRead(P.b.ticket, P.K, now()); const docId = String(P.b.docId || '');
+      if (!T || T.e !== P.email || !Array.isArray(T.d) || !T.d.includes(docId)) return res.status(403).json({ error: 'انتهت الجلسة — أعد إدخال رقم التوقيع' });
+      const sig = P.b.sig; if (!sig || typeof sig !== 'object' || JSON.stringify(sig).length > 48000) return res.status(400).json({ error: 'توقيع غير صالح' });
+      const t = now(), signedAt = new Date(t).toISOString(), nonce = crypto.randomBytes(16).toString('hex');
+      const r = await P.S.tx(async (X) => { const d = await X.get('hr_slips/' + docId);
+        if (!d || d.status !== 'pending' || d.employeeId !== T.emp || d.branchId !== T.br) return { ok: false };
+        const decl = declOf(d.docType); if (!decl) return { ok: false };   // نص الإقرار المعتمد من الخادم برقم إصداره (مدقق الأمن 3)
+        const seal = sealOf(slipCanon(d, { decl, sig, signedAt, nonce }), P.K);
+        // حقول التوقيع وحدها (مدقق الأمن 4: لا يُعاد كتابة المستند فيتغير نوع issuedAt)؛ مسار التوقيع نصًا (Firestore لا يقبل مصفوفة داخل مصفوفة)
+        X.update('hr_slips/' + docId, { status: 'signed', sig: JSON.stringify(sig), decl, signedAt, nonce, seal, signedVia: 'branch_kiosk', signedOnBy: P.email });
+        X.add('hr_slip_log', { kind: 'sign', doc: docId, emp: T.emp, br: T.br, by: P.email, at: t, seal });
+        return { ok: true, seal }; });
+      return r.ok ? res.json({ ok: true, signedAt, seal: r.seal.slice(0, 20) }) : res.status(409).json({ error: 'المستند غير متاح للتوقيع (موقّع أو ملغى)' });
+    } catch (e) { return fail(res, e, 'commit'); }
+  });
+
+  // فك قفل الحد اليومي — صاحب صلاحية الرواتب بالخطوتين
+  app.post('/api/hr/sign/unlock', requireMember, lim, noStore, json, async (req, res) => {
+    try { const P = await pre(req, res, ['employeeId']); if (!P) return;
+      if (!P.mfa || !salGranted(P.M.m, P.M.admin, await P.S.perm())) return res.status(403).json({ error: 'لصاحب صلاحية الرواتب بدخول التحقق بخطوتين' });
+      const emp = (P.org.employees || []).find(e => e && e.id === P.b.employeeId); if (!emp) return res.status(404).json({ error: 'الموظف غير موجود' });
+      const k = empKey(emp.branchId || '', emp.id), t = now();
+      await P.S.tx(async (X) => { X.set('hr_pin_tries/' + k, { streak: 0, lockUntil: 0, day: '', dayFails: 0, hard: false });
+        X.add('hr_slip_log', { kind: 'unlock', emp: emp.id, br: emp.branchId || '', by: P.email, at: t }); });
+      return res.json({ ok: true });
+    } catch (e) { return fail(res, e, 'unlock'); }
+  });
+}
+
+/** مخزن في الذاكرة للاختبارات (يحاكي المعاملات بقفل تسلسلي) */
+export function memoryHrStore(init = {}) {
+  const D = new Map(Object.entries(init.docs || {})); const L = []; let q = Promise.resolve();
+  const clone = (v) => (v == null ? null : JSON.parse(JSON.stringify(v)));
+  return {
+    D, L,
+    org: async () => clone(init.org || {}), perm: async () => clone(init.perm || null),
+    member: async (email) => clone((init.members || {})[email] || { m: null, admin: false }),
+    attHashes: async (b, e) => (init.att || {})[b + '|' + e] || [],
+    get: async (p) => clone(D.get(p)),
+    pending: async (emp, br) => [...D.entries()].filter(([k, v]) => k.startsWith('hr_slips/') && v.employeeId === emp && v.branchId === br && v.status === 'pending').map(([, v]) => clone(v)),
+    tx: (fn) => { const run = q.then(async () => { const W = [], A = []; const r = await fn({ get: async (p) => clone(D.get(p)), set: (p, o) => W.push([p, clone(o)]), update: (p, o) => W.push([p, { ...(D.get(p) || {}), ...clone(o) }]), add: (c, o) => A.push([c, clone(o)]) });
+      W.forEach(([p, o]) => D.set(p, o)); A.forEach(([c, o]) => L.push({ c, ...o })); return r; }); q = run.catch(() => {}); return run; }
+  };
+}
+
+/* ===== مخزن Firestore REST بحساب خدمة المنشأة (الإنتاج) =====
+   المجموعات الخادمية تُحفظ نصًا JSON في حقل واحد v (كنمط pos_credit)؛ hr_slips بحقول أصلية (تقرؤها القواعد وواجهة المركز). */
+const FV = (v) => v === null || v === undefined ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
+  : typeof v === 'string' ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(FV) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, FV(x)])) } };
+const VF = (f) => !f ? undefined : 'nullValue' in f ? null : 'booleanValue' in f ? f.booleanValue : 'integerValue' in f ? Number(f.integerValue) : 'doubleValue' in f ? Number(f.doubleValue)
+  : 'stringValue' in f ? f.stringValue : 'timestampValue' in f ? f.timestampValue : 'arrayValue' in f ? (f.arrayValue.values || []).map(VF) : 'mapValue' in f ? Object.fromEntries(Object.entries(f.mapValue.fields || {}).map(([k, x]) => [k, VF(x)])) : undefined;
+const native = (p) => p.startsWith('hr_slips/');
+const enc = (p, o) => native(p) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, FV(v)])) : { v: { stringValue: JSON.stringify(o) } };
+const dec = (p, d) => { if (!d || !d.fields) return null; if (native(p)) return VF({ mapValue: { fields: d.fields } }); try { return JSON.parse(d.fields.v.stringValue); } catch { return null; } };
+
+export function firestoreHrStore({ api, root, token, fetchImpl = fetch, timeoutMs = 10000 }) {
+  const call = async (path, body, method = 'POST') => { const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), timeoutMs);
+    try { const r = await fetchImpl(api + path, { method, signal: ac.signal, headers: { authorization: 'Bearer ' + await token(), 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      const j = await r.json().catch(() => ({})); if (r.status === 404 && method === 'GET') return null;
+      if (!r.ok) { const e = new Error((j.error && j.error.message) || ('HTTP ' + r.status)); e.status = r.status; e.code = j.error && j.error.status; throw e; } return j; }
+    finally { clearTimeout(tm); } };
+  const getRaw = (path, tx) => call('/documents/' + path + (tx ? '?transaction=' + encodeURIComponent(tx) : ''), null, 'GET');
+  const chunked = async (id) => { const h = await getRaw('platform/' + id); if (!h) return null; const f = VF({ mapValue: { fields: h.fields || {} } }); const parts = Number(f.parts) || 1; let text = f.value;
+    if (parts > 1) { if (parts > 500) throw new Error('parts'); const ch = []; for (let i = 0; i < parts; i++) { const c = await getRaw('platform/' + id + '__' + (f.ver ? f.ver + '_' : '') + i); ch.push((VF({ mapValue: { fields: (c || {}).fields || {} } }) || {}).chunk || ''); } text = ch.join(''); }
+    return text ? JSON.parse(text) : {}; };
+  return {
+    org: () => chunked('rms8_org'),
+    perm: async () => { const d = await getRaw('platform/hrperm'); return d ? VF({ mapValue: { fields: d.fields || {} } }) : null; },
+    member: async (email) => { const [md, ad] = await Promise.all([getRaw('members/' + encodeURIComponent(email)), getRaw('platform/admins')]);
+      const m = md ? VF({ mapValue: { fields: md.fields || {} } }) : null; const em = ad ? (VF({ mapValue: { fields: ad.fields || {} } }).emails || []) : [];
+      return { m, admin: em.some(e => String(e || '').toLowerCase() === email) && (!m || m.active === true) }; },
+    attHashes: async (branchId, employeeId) => { const b = await chunked('rms8_br_' + branchId); return ((b && b.hrPins) || []).filter(p => p && p.employeeId === employeeId && p.pinHash).map(p => p.pinHash); },
+    get: async (p) => dec(p, await getRaw(p)),
+    pending: async (emp, br) => { const eq = (f, v) => ({ fieldFilter: { field: { fieldPath: f }, op: 'EQUAL', value: { stringValue: v } } });
+      const r = await call('/documents:runQuery', { structuredQuery: { from: [{ collectionId: 'hr_slips' }], where: { compositeFilter: { op: 'AND', filters: [eq('employeeId', emp), eq('branchId', br), eq('status', 'pending')] } }, limit: 50 } });
+      return (Array.isArray(r) ? r : []).filter(x => x && x.document).map(x => dec('hr_slips/x', x.document)); },
+    tx: async (fn) => {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const { transaction: tx } = await call('/documents:beginTransaction', { options: { readWrite: {} } }); const W = [];
+        const X = { get: async (p) => { const r = await call('/documents:batchGet', { documents: [root + '/documents/' + p], transaction: tx }); const f = (Array.isArray(r) ? r : []).find(x => x && x.found); return dec(p, f ? f.found : null); }, set: (p, o) => W.push({ update: { name: root + '/documents/' + p, fields: enc(p, o) } }),
+          update: (p, o) => W.push({ update: { name: root + '/documents/' + p, fields: enc(p, o) }, updateMask: { fieldPaths: Object.keys(o) }, currentDocument: { exists: true } }),
+          add: (c, o) => W.push({ update: { name: root + '/documents/' + c + '/' + crypto.randomBytes(12).toString('hex'), fields: enc(c + '/', o) }, currentDocument: { exists: false } }) };
+        const res = await fn(X);
+        try { await call('/documents:commit', { writes: W, transaction: tx }); return res; }
+        catch (e) { if (e.code === 'ABORTED' || e.status === 409) continue; throw e; }
+      }
+      throw new Error('تزاحم');
+    }
+  };
+}
