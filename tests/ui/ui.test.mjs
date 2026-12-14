@@ -11040,9 +11040,9 @@ test('v56.250 HR-03: مكافأة بعد ترحيل الاستحقاق تمنع 
   assert.equal(await p.locator('[data-pay-supp]').count(), 0, 'لا فرق ⇒ لا زر');
   await p.evaluate((m) => window.setOps(o => ({ ...o, advances: [{ id: 'bn250', employeeId: 'e250', employeeName: 'موظف تجريبي', branchId: 'b1', month: m, date: m + '-28', type: 'bonus', amount: 200, paymentMethod: 'salary' }] })), m);
   await p.waitForTimeout(400);
-  assert.match(await p.locator('[data-pay-supp]').innerText(), /200/);
+  assert.match(await p.locator('[data-pay-supp]').innerText(), /1 موظف/); assert.match(await p.locator('[data-pay-supp]').getAttribute('title'), /\+200/);
   await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(400);
-  assert.match(await say(p), /زاد بعد ترحيل الاستحقاق \(موظف تجريبي: \+200/);
+  assert.match(await say(p), /تغيّر بعد ترحيل الاستحقاق \(موظف تجريبي: \+200/);
   assert.equal(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout' && x.month === m).length, m), 0, 'الصرف مرفوض');
   if (process.env.SHOT250) await p.screenshot({ path: process.env.SHOT250, fullPage: false });
   await p.click('[data-pay-supp]'); await p.waitForTimeout(400);
@@ -11076,4 +11076,22 @@ test('v56.250 HR-02: «تمت مراجعة المسير» تظهر في وضع �
   await o2.p.selectOption('[data-auto-paymode]', 'post'); await o2.p.click('.mq-auto button:has-text("حفظ إعدادات الأتمتة")'); await o2.p.waitForTimeout(300);
   assert.equal(await o2.p.evaluate(() => window.curOrg.autoCfg.payrollMode), 'post');
   assert.deepEqual(errs, []); assert.deepEqual(o2.errs, []); await o2.ctx.close();
+});
+
+test('v56.250 «صحح»: حذف مكافأة بعد الاستحقاق يمنع الصرف حتى «تسوية الاستحقاق» (تخفيض)، ثم يُصرف الصافي ويتطابق دفتر الموظف', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1300 } }, 'live/Hub/admin/hr:payroll');
+  const m = await p.locator('input[type="month"]').first().inputValue();
+  await p.evaluate((m) => { window.setOrg(g => ({ ...g, employees: [{ id: 'e251', name: 'موظف تجريبي', branchId: 'b1', jobTitle: 'كاشير', baseSalary: 3000, hireDate: '2020-01-01', nationality: 'nonSaudi', status: 'active' }] }));
+    window.setOps(o => ({ ...o, advances: [{ id: 'bn251', employeeId: 'e251', employeeName: 'موظف تجريبي', branchId: 'b1', month: m, date: m + '-28', type: 'bonus', amount: 200, paymentMethod: 'salary' }], ledgerEntries: [] })); }, m);
+  await p.waitForTimeout(300); await p.click('[data-pay-accrual]'); await p.waitForTimeout(400);
+  await p.evaluate(() => window.setOps(o => ({ ...o, advances: [] }))); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-pay-supp]').innerText(), /تسوية الاستحقاق\s*1 موظف/);
+  await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(400);
+  assert.match(await say(p), /موظف تجريبي: −200/);
+  await p.click('[data-pay-supp]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && x.month === m && x.supp).map(x => [x.debit, x.credit]), m), [[200, 0]]);
+  await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(500);
+  const pay = await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout' && x.month === m).map(x => [x.debit, x.cut, x.adv, x.loan]), m);
+  assert.deepEqual(pay, [[3000, 0, 0, 0]], 'الصرف يحمل مكوّنات التسوية');
+  assert.deepEqual(errs, []); await ctx.close();
 });

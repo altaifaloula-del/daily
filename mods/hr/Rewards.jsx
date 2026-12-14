@@ -78,7 +78,7 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
       }), { actionType: 'approve', targetType: 'reward_request', targetId: r.id, branchName: r.branchName, title: 'اعتماد ' + kindAr(r.kind) + ' وترحيلها لمسيّر الرواتب', details: r.employeeName + ' · ' + money(r.amount) + ' ر.س · شهر ' + r.month + (note ? ' · ' + note : '') + ' · صدر إشعار للتوقيع الإلكتروني' });
       // v56.250 (HR-03): مكافأة لشهر رُحّل استحقاقه ولم يُصرف ⇒ تذكير بأن الصرف يحتاج «استحقاقًا تكميليًا» أولًا (الجزاء قيده صحيح عبر تسوية الصرف)
       const accNow = r.kind === 'reward' && (ops.ledgerEntries || []).some(x => x && x.kind === 'salary_accrual' && x.month === r.month && !fiVoided(x)) && !(ops.ledgerEntries || []).some(x => x && x.kind === 'salary_payout' && x.month === r.month && !fiVoided(x));
-      if (ok) say('اعتُمدت ' + kindAr(r.kind) + ' ورُحِّلت لمسيّر رواتب ' + r.month + ' وصدر إشعار بالعلم للتوقيع ✓' + (accNow ? ' — استحقاق ' + r.month + ' مُرحّل: رحّل «استحقاقًا تكميليًا» من الرواتب قبل الصرف' : ''));
+      if (ok) say('اعتُمدت ' + kindAr(r.kind) + ' ورُحِّلت لمسيّر رواتب ' + r.month + ' وصدر إشعار بالعلم للتوقيع ✓' + (accNow ? ' — استحقاق ' + r.month + ' مُرحّل: رحّل «تسوية الاستحقاق» من الرواتب قبل الصرف' : ''));
     } else {
       if (!note) return say('اكتب سبب الرفض في الملاحظة', 'no');
       const ok = await commit(d => ({ ...d, rewardRequests: (d.rewardRequests || []).map(x => x.id === r.id ? { ...x, status: 'rejected', decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO(), decisionNote: note } : x) }),

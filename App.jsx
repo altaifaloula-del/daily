@@ -2358,7 +2358,7 @@ function buildPartners(org, ops) {
       m.get(k).push({ date: String(j.date || '').slice(0, 10), desc: 'قيد يدوي — ' + (j.title || '') + (j.jeNo ? ' (' + j.jeNo + ')' : ''), ref: j.jeNo || '', src: 'jm', debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, jeId: j.id }); }); });
     return m; });
   const jmFor = (key) => JMX().get(key) || NONE;
-  const ledFor = (key) => (LDX().get(key) || NONE).map(e => ({
+  const ledFor = (key) => (LDX().get(key) || NONE).filter(e => !(e && e.supp && !(Number(e.debit) > 0) && !(Number(e.credit) > 0))).map(e => ({   // v56.250: قيد تخفيض القسط بمبلغ صفر لا يظهر سطرًا في كشف الموظف
     date: (e.date || '').slice(0, 10), desc: e.desc || 'حركة يدوية', ref: e.ref || '',
     src: e.src || 'manual', debit: e.debit || 0, credit: e.credit || 0, entryId: e.id
   }));
@@ -4204,13 +4204,14 @@ function buildAccounting(org, ops) {
   });
   const salMonths = [...new Set(led.filter(x => x.kind === 'salary_accrual' || x.kind === 'salary_payout').map(x => x.month))].sort();
   salMonths.forEach(m => {
-    const acc = sum(led.filter(x => x.kind === 'salary_accrual' && x.month === m), x => x.credit || 0);
+    const acc = Math.round(sum(led.filter(x => x.kind === 'salary_accrual' && x.month === m), x => (Number(x.credit) || 0) - (Number(x.debit) || 0)) * 100) / 100;   // v56.250: تخفيض الاستحقاق (supp مدين) يُطرح — لا قيد قديم مدين
     const pay = sum(led.filter(x => x.kind === 'salary_payout' && x.month === m), x => x.debit || 0);
     if (acc > 0) push({
       id: 'sal-acc:' + m, date: m + '-28', title: 'استحقاق رواتب شهر ' + m,
       src: 'كشف الرواتب', ref: 'payroll-' + m,
       lines: [L('5201', acc, 0), L('2201', 0, acc)]
     });
+    else if (acc < -0.004) push({ id: 'sal-acc:' + m, date: m + '-28', title: 'استحقاق رواتب شهر ' + m + ' (صافٍ بعد التخفيض)', src: 'كشف الرواتب', ref: 'payroll-' + m, lines: [L('2201', -acc, 0), L('5201', 0, -acc)] });
     const payoutEntries0 = led.filter(x => x.kind === 'salary_payout' && x.month === m);
     if (pay > 0 || payoutEntries0.length) {   // v56.186: صرف شهر كل صافيه صفر (قسط استنفد الصافي) يُرحّل تسويته وتأميناته
       const payoutEntries = payoutEntries0;
@@ -4231,7 +4232,18 @@ function buildAccounting(org, ops) {
         lines: [L('2201', pay, 0), ...Object.entries(payByFund).filter(([, v]) => v > 0.004).map(([c, v]) => L(c, 0, v))]
       });
       const diff = Math.round((acc - pay) * 100) / 100;   // = السلف + الخصومات + حصة الموظف من التأمينات
-      if (diff > 0.004) {
+      // v56.250 (مجلس — مراجعة HR-03): قيود صرف تحمل مكوّناتها (adv/loan/cut لكل موظف) ⇒ التسوية من مكوّناتها بلا تقدير يعبر بين الموظفين؛
+      // القيود القديمة بلا مكوّنات (والأشهر المقفلة) تبقى على التقدير السابق حرفيًا
+      const split = payoutEntries.length && payoutEntries.every(x => typeof x.cut === 'number');
+      if (split && Math.abs(diff) > 0.004) {
+        const r2s = (n) => Math.round(n * 100) / 100;
+        const cd = r2s(sum(payoutEntries, x => (Number(x.adv) || 0) + (Number(x.loan) || 0))), gd = gosiEmp, cc = r2s(diff - cd - gd);
+        const lines = [diff > 0 ? L('2201', diff, 0) : L('2201', 0, -diff)];
+        if (cd > 0.004) lines.push(L('1401', 0, cd));
+        if (gd > 0.004) lines.push(L('2202', 0, gd));
+        if (cc > 0.004) lines.push(L('5201', 0, cc)); else if (cc < -0.004) lines.push(L('5201', -cc, 0));
+        push({ id: 'sal-set:' + m, date: payDate, title: 'تسوية سلف وخصومات' + (gd > 0.004 ? ' وتأمينات' : '') + ' رواتب ' + m, src: 'كشف الرواتب', ref: 'payroll-' + m, lines });
+      } else if (!split && diff > 0.004) {
         // v56.186: أقساط القروض = المثبّت على قيود استحقاق الشهر (لا يُعاد حسابه بعد الترحيل)؛ والسلف الأخرى بشهرها كما كانت
         const loanM = sum(led.filter(x => x.kind === 'salary_accrual' && x.month === m && x.loans && !fiVoided(x)), x => sum(Object.values(x.loans), v => Number(v) || 0));
         const draws = Math.round((sum((ops.advances || []).filter(a => ['advance', 'salary_draw'].includes(a.type)), a => advDrawOf(a, m)) + loanM) * 100) / 100;
@@ -8992,29 +9004,67 @@ const autoPayrollMsg = (P) => P.action === 'noack'
   : P.action === 'pend' ? 'لم يُرحَّل استحقاق رواتب ' + P.month + ' تلقائيًا: ' + P.pending + ' طلب مكافأة/جزاء للشهر بانتظار الاعتماد — اعتمده أو ارفضه أولًا'
   : 'استحقاق رواتب ' + P.month + ' جاهز للمراجعة — لم يُرحَّل شيء تلقائيًا. راجع المسير ثم رحّله من الرواتب ← «ترحيل استحقاق الشهر للدفتر»' + (P.pending ? ' (' + P.pending + ' طلب مكافأة/جزاء للشهر بانتظار الاعتماد)' : '');
 /** HR-03: فرق إجمالي كل موظف بين المسير الحي ومجموع استحقاقاته غير الملغاة للشهر (الأصلي + التكميلي) — [{ id, name, acc, gross, diff }] بفرق فقط */
-function payAccrualGap(ops, month, rows) {
+function payAccrualGap(ops, month, rows, org) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const L = ((ops && ops.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && !fiVoided(x));
   if (!L.length) return [];
-  return (rows || []).map(r => { const acc = r2(sum(L.filter(x => x.partnerKey === 'emp:' + r.e.id), x => Number(x.credit) || 0)), gross = r2(Math.max(0, Number(r.gross) || 0));
-    return { id: r.e.id, name: r.e.name || r.e.id, acc, gross, diff: r2(gross - acc) }; }).filter(x => Math.abs(x.diff) > 0.004);
+  const seen = new Set((rows || []).map(r => 'emp:' + r.e.id));
+  const out = (rows || []).map(r => { const acc = r2(sum(L.filter(x => x.partnerKey === 'emp:' + r.e.id), x => (Number(x.credit) || 0) - (Number(x.debit) || 0))), gross = r2(Math.max(0, Number(r.gross) || 0));
+    return { id: r.e.id, name: r.e.name || r.e.id, acc, gross, diff: r2(gross - acc) }; });
+  // موظف له استحقاق للشهر وليس في المسير (حُذف، أو نُقل، أو خارج نطاق الشاشة) لا يفلت من الفحص (مراجعة المجلس)
+  [...new Set(L.map(x => x.partnerKey))].filter(k => k && !seen.has(k)).forEach(k => { const acc = r2(sum(L.filter(x => x.partnerKey === k), x => (Number(x.credit) || 0) - (Number(x.debit) || 0)));
+    const id = String(k).replace(/^emp:/, ''), e = ((org && org.employees) || []).find(x => x && x.id === id);
+    if (Math.abs(acc) > 0.004) out.push({ id, name: (e && e.name) || id, acc, gross: null, diff: -acc, missing: true }); });
+  return out.filter(x => Math.abs(x.diff) > 0.004);
 }
 const payGapUp = (G) => (G || []).filter(x => x.diff > 0.004);
-const payGapMsg = (month, G) => { const U = payGapUp(G); return U.length ? 'لا يمكن تسجيل صرف رواتب ' + month + ': إجمالي ' + U.length + ' موظف زاد بعد ترحيل الاستحقاق (' + U.slice(0, 3).map(x => x.name + ': +' + money(x.diff)).join('، ') + (U.length > 3 ? '، +' + (U.length - 3) + ' آخرون' : '') + ') — رحّل «استحقاقًا تكميليًا» للفرق أولًا' : ''; };
+const payGapFix = (G) => (G || []).filter(x => !x.missing);   // ما تسوّيه «تسوية الاستحقاق» (الغائب عن المسير يُعالج من شاشة يظهر فيها)
+/** v56.250 (مراجعة المجلس): صافٍ سالب لموظف رُحّل استحقاقه — يُمنع الصرف أيًّا كان مفتاح payNegRows (وإلا ضاعت تسويته) */
+function payNegAfterAcc(ops, month, rows) {
+  const K = new Set(((ops && ops.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && !fiVoided(x)).map(x => x.partnerKey));
+  return (rows || []).filter(r => K.has('emp:' + r.e.id) && Number(r.net) < -0.004).map(r => ({ id: r.e.id, name: r.e.name || r.e.id, net: r.net, loan: r.loan || 0, loanFixed: (r.loan || 0) > 0.004 && r.net + r.loan > -0.004 }));
+}
+const payNegAccMsg = (month, N) => N.length ? 'لا يمكن تسجيل صرف رواتب ' + month + ': صافي ' + N.length + ' موظف سالب بعد ترحيل الاستحقاق (' + N.slice(0, 3).map(x => x.name + ': ' + money(x.net)).join('، ') + ')' +
+  (N.some(x => x.loanFixed) ? ' — قسط القرض المثبّت على الاستحقاق أكبر من المستحق الآن؛ رحّل «تسوية الاستحقاق» لتخفيضه' : ' — الخصومات والسلف أكبر من المستحق؛ خفّض الخصم أو انقله لشهر لاحق (أو لمخالصة نهاية الخدمة لمن انتهت خدمته)') : '';
+/** v56.250 (قرار المالك 2026-12-14: «تخفيض القسط وترحيل الباقي»): قسط مثبّت على الاستحقاق صار أكبر من المتاح الآن
+    (الأقل من الصافي ومن نصف الأجر بعد المحسومات — المادة 92) ⇒ يُخفَّض بتسوية الاستحقاق، والباقي يُحصَّل من الأشهر التالية (loanDueOf) أو من المخالصة */
+function payLoanExcess(rows) {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  return (rows || []).map(r => { const loan = r2(r.loan); if (!(loan > 0.004)) return null;
+    const pre = r2((r.cuts || 0) + (r.gEmp || 0) + (r.draws || 0) - loan), g = Number(r.gross) || 0;
+    const avail = Math.max(0, Math.min(r2(g - pre), r2(g / 2 - pre))), ex = r2(loan - avail); if (!(ex > 0.004)) return null;
+    let left = ex; const by = {}; Object.entries(r.loans || {}).sort((a, b) => String(b[0]).localeCompare(String(a[0]))).forEach(([id, v]) => { const x = r2(Math.min(left, Number(v) || 0)); if (x > 0.004) { by[id] = -x; left = r2(left - x); } });
+    return { id: r.e.id, name: r.e.name || r.e.id, ex, by }; }).filter(Boolean);
+}
+/** صفوف الصرف: من له إجمالي، أو قسط، أو تأمينات — صافٍ موجب أو صفر (السالب يُمنع قبلها) */
+const payoutRowsOf = (rows) => (rows || []).filter(r => r.net > 0.004 || (Math.abs(r.net) < 0.005 && ((r.gross || 0) > 0 || (r.loan || 0) > 0.004 || (r.gEmp || 0) > 0.004)));
+const payGapMsg = (month, G) => { const U = payGapFix(G), mis = (G || []).filter(x => x.missing); const out = [];
+  if (U.length) out.push('لا يمكن تسجيل صرف رواتب ' + month + ': إجمالي ' + U.length + ' موظف تغيّر بعد ترحيل الاستحقاق (' + U.slice(0, 3).map(x => x.name + ': ' + (x.diff > 0 ? '+' : '−') + money(Math.abs(x.diff))).join('، ') + (U.length > 3 ? '، +' + (U.length - 3) + ' آخرون' : '') + ') — رحّل «تسوية الاستحقاق» للفرق أولًا');
+  // له استحقاق وليس في مسير الشاشة (فرع موقوف، أو نُقل): لا يسوّيه الزر — المخرج المتاح (مراجعتا المحاسبة والجودة)
+  if (mis.length) out.push('لا يمكن تسجيل صرف رواتب ' + month + ': ' + mis.length + ' موظف له استحقاق مرحّل وليس في مسير الشهر (' + mis.slice(0, 3).map(x => x.name).join('، ') + ') — أعد تفعيل فرعه أو أعده إلى فرع نشط، أو ألغِ رواتب الشهر وأعد ترحيلها');
+  return out.join(' · '); };
+const payLoanMsg = (month, X) => (X || []).length ? 'لا يمكن تسجيل صرف رواتب ' + month + ': قسط قرض مثبّت أكبر من المتاح لـ ' + X.length + ' موظف (' + X.slice(0, 3).map(x => x.name + ': ' + money(x.ex)).join('، ') + ') — رحّل «تسوية الاستحقاق» لتخفيضه' : '';
+/** كل موانع الصرف بعد الاستحقاق مجتمعة في رسالة واحدة (لا رسالة تخفي غيرها) — '' إن لا مانع */
+const payoutBlockMsg = (ops, month, rows, org) => { const X = payLoanExcess(rows), N = payNegAfterAcc(ops, month, rows).filter(n => !X.some(x => x.id === n.id));
+  return [payGapMsg(month, payAccrualGap(ops, month, rows, org)), payNegAccMsg(month, N), payLoanMsg(month, X)].filter(Boolean).join(' · '); };
 /** HR-03: الاستحقاق التكميلي — قيد salary_accrual لكل فرق موجب (supp: true)، بمعرّف لا يصطدم، ولا شيء في شهر مقفل أو بعد صرفه */
 function payrollSuppApply(d, org, month, rows, by) {
   if (periodLocked(org, month + '-28')) return { next: d, entries: [] };
   if (((d && d.ledgerEntries) || []).some(x => x && x.kind === 'salary_payout' && x.month === month && !fiVoided(x))) return { next: d, entries: [] };
-  const U = payGapUp(payAccrualGap(d, month, rows)); if (!U.length) return { next: d, entries: [] };
+  const U = payGapFix(payAccrualGap(d, month, rows)), X = payLoanExcess(rows); if (!U.length && !X.length) return { next: d, entries: [] };
   // موظف بلا استحقاق سابق للشهر (عُيّن بعد الترحيل): قسط قرضه يُثبَّت على تكميليه كما على الأصلي (وإلا ضاع القسط — مراجعة المحاسبة)
   const had = new Set(((d && d.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && !fiVoided(x)).map(x => x.partnerKey)), rowOf = (id) => (rows || []).find(r => r.e.id === id);
   const taken = new Set(((d && d.ledgerEntries) || []).map(x => x && x.id)), freeId = (k) => { let i = 1; while (taken.has(k + '_s' + i)) i++; taken.add(k + '_s' + i); return k + '_s' + i; };
   const entries = U.map(x => ({ id: freeId('le_acc_' + x.id + '_' + month), partnerKey: 'emp:' + x.id, date: month + '-28', month, kind: 'salary_accrual',
-    desc: 'استحقاق تكميلي راتب شهر ' + month, src: 'salary', debit: 0, credit: x.diff, supp: true, ...(by ? { postedBy: by } : {}),
-    ...(!had.has('emp:' + x.id) && rowOf(x.id) && rowOf(x.id).loan > 0.004 ? { loans: rowOf(x.id).loans } : {}) }));
+    desc: (x.diff > 0 ? 'استحقاق تكميلي راتب شهر ' : 'تخفيض استحقاق راتب شهر ') + month, src: 'salary', debit: x.diff < 0 ? -x.diff : 0, credit: x.diff > 0 ? x.diff : 0, supp: true, ...(by ? { postedBy: by } : {}),
+    ...(x.diff > 0 && !had.has('emp:' + x.id) && rowOf(x.id) && rowOf(x.id).loan > 0.004 ? { loans: rowOf(x.id).loans } : {}) }));
+  // القسط الزائد: يُضاف تخفيضه (قيم سالبة) إلى قيد التسوية للموظف نفسه أو إلى قيد بمبلغ صفر
+  X.forEach(x => { const e = entries.find(y => y.partnerKey === 'emp:' + x.id);
+    if (e) e.loans = { ...(e.loans || {}), ...x.by };
+    else entries.push({ id: freeId('le_acc_' + x.id + '_' + month), partnerKey: 'emp:' + x.id, date: month + '-28', month, kind: 'salary_accrual', desc: 'تخفيض قسط القرض لراتب شهر ' + month, src: 'salary', debit: 0, credit: 0, supp: true, loans: x.by, ...(by ? { postedBy: by } : {}) }); });
   return { entries, next: { ...d, ledgerEntries: [...entries, ...((d && d.ledgerEntries) || [])] } };
 }
-export { PAY_REVIEW_ROLES_MSG, payReviewOf, payAccrualRows, payReviewGross, autoPayrollPlan, autoPayrollMsg, payAccrualGap, payGapUp, payGapMsg, payrollSuppApply };
+export { PAY_REVIEW_ROLES_MSG, payReviewOf, payAccrualRows, payReviewGross, autoPayrollPlan, autoPayrollMsg, payAccrualGap, payGapUp, payGapFix, payGapMsg, payrollSuppApply, payLoanExcess, payNegAfterAcc, payNegAccMsg, payLoanMsg, payoutBlockMsg, payoutRowsOf };
 /** أوامر الشراء المقترحة من النفاد: لكل مورد ومستودع — الكمية حتى ضعف الحد الأدنى، بآخر سعر شراء، وبلا ما في أمر مفتوح */
 function poSuggestions(org, ops) {
   if (!whOn(org)) return [];
@@ -12299,7 +12349,7 @@ function rpNote(org, ops, from, to) {
       dr: r(per.reduce((t, y) => t + (Number(y.debit) || 0), 0)), cr: r(per.reduce((t, y) => t + (Number(y.credit) || 0), 0)),
       bal: r(tx.filter(t => !t.date || !to || String(t.date) <= to).reduce((t, y) => t + (Number(y.debit) || 0) - (Number(y.credit) || 0), 0)), missing: !p }; });
   const kmp = new Set((c.kmp || []).map(String));
-  const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
+  const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0) - (Number(e.debit) || 0), 0));   // v56.250: تخفيض الاستحقاق (مدين) يُطرح
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
 export { budAlertOn, budSeeOk, budInvAlert };
@@ -13178,7 +13228,7 @@ function payrollRowsOf(org, advances, emps, month, lx) {
     // v56.250 (HR-03): قد يكون للموظف أكثر من استحقاق للشهر (الأصلي + التكميلي) — الأقساط المثبّتة تُجمع منها كلها (كان .find فيُخفي التكميليُّ الأحدثُ قسطَ الأصلي)
     const accL = ((lx && lx.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && x.partnerKey === 'emp:' + e0.id && !fiVoided(x)), accE = accL.length ? accL[0] : null;
     const loans = {}; let loanDue = 0;
-    if (accE) accL.forEach(a => Object.entries(a.loans || {}).forEach(([id, v]) => { if (Number(v) > 0.004) loans[id] = r2((loans[id] || 0) + Number(v)); }));
+    if (accE) { accL.forEach(a => Object.entries(a.loans || {}).forEach(([id, v]) => { if (Number.isFinite(Number(v))) loans[id] = r2((loans[id] || 0) + Number(v)); })); Object.keys(loans).forEach(id => { if (!(loans[id] > 0.004)) delete loans[id]; }); }   // v56.250: تخفيض القسط بتسوية الاستحقاق (قيمة سالبة) يُطرح
     // المتاح للقسط: الأقل من صافي الشهر ومن نصف الأجر المستحق بعد المحسومات كلها — الجزاءات والخصومات وحصة الموظف من التأمينات والسحب على الراتب
     // (المادة 92: لا تزيد المحسومات في جميع الأحوال على نصف الأجر المستحق — قرار المالك 2026-12-11)
     else if (pf.f > 0) { let avail = Math.max(0, Math.min(r2(gross - cuts - gEmp - draws0), r2(gross / 2 - cuts - gEmp - draws0)));
@@ -21795,7 +21845,7 @@ function fiPayVoidRows(ops, m) {
   months.forEach(mo => {
     const of = (k, v) => L.filter(x => x && x.kind === k && x.month === mo && (v ? fiVoided(x) : !fiVoided(x)));
     const acc = !of('salary_accrual', false).length && of('salary_accrual', true).length, pay = !of('salary_payout', false).length && of('salary_payout', true).length;
-    if (acc || pay) out.push({ month: mo, acc: !!acc, pay: !!pay, amount: r2(acc ? of('salary_accrual', true).reduce((t, x) => t + (Number(x.credit) || 0), 0) : of('salary_payout', true).reduce((t, x) => t + (Number(x.debit) || 0), 0)) });
+    if (acc || pay) out.push({ month: mo, acc: !!acc, pay: !!pay, amount: r2(acc ? of('salary_accrual', true).reduce((t, x) => t + (Number(x.credit) || 0) - (Number(x.debit) || 0), 0) : of('salary_payout', true).reduce((t, x) => t + (Number(x.debit) || 0), 0)) });
   });
   return out;
 }
