@@ -1098,6 +1098,9 @@ async function pinWritePart(b, doc, prev) {
   // ما استبعده pinOwn عند القراءة يبقى في المستند كما هو (مثل الحقل القديم) ولا يُقارن — كي لا يحاول كل حفظ (ولو من الكاشير) إعادة كتابة مستند الأرقام
   const src = Array.isArray(prev._pinSrc) ? prev._pinSrc : [], own = pinOwn(b);
   const mine = ((doc && doc.hrPins) || []).filter(own), kept = src.filter(p => !own(p));
+  // رقم جديد أو معدّل لا يقبله pinOwn (فرع الموظف في الذاكرة لم يُحدَّث بعد نقله مثلًا): فشل صريح بدل إسقاطه بصمت
+  const srcJ = new Set(src.map(p => JSON.stringify(p)));
+  if (((doc && doc.hrPins) || []).some(p => !own(p) && !srcJ.has(JSON.stringify(p)))) return { r: 'fail' };
   if (JSON.stringify(mine) !== JSON.stringify(src.filter(own))) {
     const want = mine.concat(kept);
     const pv = { b, hrPins: want, rev: ((PIN_MC.get(b) || {}).rev || 0) + 1, wtag: (doc && doc.wtag) || uid('w') };

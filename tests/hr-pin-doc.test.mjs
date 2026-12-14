@@ -255,6 +255,10 @@ test('مراجعة الأمن (الجولة الثالثة): سجل مُهمل �
   const saved = get('rms8:pin_b1').hrPins;
   assert.equal(saved.find(p => p.employeeId === 'e1').pinHash, H1);
   assert.equal(saved.some(p => p.employeeId === 'e2'), true, 'السجل المُهمل باقٍ كما هو');
+  // (ج) رقم جديد لا يقبله الفرع (e2 صار في b2) لا يُسقط بصمت: فشل صريح ولا كتابة
+  r = await E.brRead('b1', true); log.length = 0;
+  doc = { ...strip(r.value), hrPins: [...r.value.hrPins, pinRec('n2', 'e2', H2, '2026-12-14T00:00:00Z')], rev: 9, wtag: 'w-e' };
+  assert.equal(await E.brWrite('b1', doc, r.value), 'fail'); assert.deepEqual(log, []);
   E.pinModeSet({});
 });
 test('مراجعة الأمن (ب): التراجع لا يعيد ما كُتب في الحقل القديم بعد النقل افتراضيًا، والمعاينة تعدّه', async () => {
