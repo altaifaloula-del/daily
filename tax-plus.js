@@ -11,7 +11,7 @@ export const VAT_CATS = Object.freeze({ Z: { ar: 'صفرية محلية', s: '3'
 export function vatCatBoxes(rows, tags) {
   const T = {}; (tags || []).forEach(t => { if (t && t.id && VAT_CATS[t.cat]) T[t.id] = t.cat; });
   const B = { 3: 0, 4: 0, 5: 0, 10: 0, 11: 0 }, un = [], out = []; let bad = 0;
-  (rows || []).filter(r => !(Math.abs(Number(r.vat) || 0) > 0.004) && !r.rc).forEach(r => { const c = T[r.id];
+  (rows || []).filter(r => !(Math.abs(Number(r.vat) || 0) > 0.004) && !r.rc && !r.cats).forEach(r => { const c = T[r.id];   // v56.238: المصنّف بفئات السطر لا يُوسم (الفئات أولًا — قرار المالك)
     if (!c) { un.push(r); return; } if (c === 'O') { out.push(r); return; }
     const box = r.k === 's' ? VAT_CATS[c].s : VAT_CATS[c].p; if (!box) { bad++; un.push({ ...r, why: 'تصنيف لا يناسب ' + (r.k === 's' ? 'المبيعات' : 'المشتريات') }); return; } B[box] = r2(B[box] + (Number(r.net) || 0)); });
   const sum = (k) => r2(out.filter(r => r.k === k).reduce((t, r) => t + (Number(r.net) || 0), 0));
@@ -68,4 +68,29 @@ export function whtCheck(W, entries, ym, acc = '2107', types = []) {
     if (!r.country) issues.push({ sev: 'warn', t: 'سند ' + (r.no || r.id) + ': دولة المورد غير محددة' });
     if (Math.abs(r2(r.gross - r.wht) - r.net) > 0.009) issues.push({ sev: 'bad', t: 'سند ' + (r.no || r.id) + ': الصافي لا يساوي الإجمالي ناقص الاستقطاع' }); });
   return { led, issues, ok: !issues.some(i => i.sev === 'bad') };
+}
+
+/** v56.238 (قرار المالك بعد المراجعة الضريبية): بنود المشتريات 7 و10 و11 و12 في «نموذج الإقرار» مع الأدوات الضريبية.
+ *  F.p يجمع القيود ذات الضريبة فقط، فالموسوم بلا ضريبة ليس فيه: لا يُطرح من البند 7، ويُضاف صفريه ومعفاه للبند 12 (وخارج النطاق لا يدخل).
+ *  كان (v56.152): 7 = F.p − الموسوم − الاستيراد، و12 = F.p + F.rc − خارج النطاق — فينقص البند 7 بالموسوم ولا يدخل الموسوم في 12.
+ *  VC = فئات السطر (v56.238): الصفري والمعفى من فواتير الموردين المصنّفة. */
+export function vatPurchBoxes(F, TPC, TPI, VC) {
+  const B10 = r2(((TPC && TPC.B[10]) || 0) + ((VC && VC.z) || 0)), B11 = r2(((TPC && TPC.B[11]) || 0) + ((VC && VC.e) || 0)), imp = (TPI && TPI.net) || 0, impV = (TPI && TPI.vat) || 0;
+  return { b7: r2(F.p - imp), b7v: r2(F.pV + F.pVAdj - impV), b8: imp, b8v: impV, b10: B10, b11: B11, b12: r2(F.p + F.rc + B10 + B11), b12v: r2(F.pV + F.pVAdj + F.rcIn) };
+}
+
+/** v56.243 (قرار المالك: توحيد مصدر الإقرار بين «سجل الضريبة» و«نموذج الإقرار») — تقسيم ما بلا ضريبة من صفوف السجل نفسه للشاشتين:
+ *  فئات السطر (cats) أولًا، ثم وسوم الأدوات الضريبية (tags — تُمرَّر فقط إن كانت مفعّلة)، وما بقي «غير مصنف». خارج النطاق يُستبعد.
+ *  الاحتساب العكسي له بنده (9) فلا يدخل هنا. rows = [...vatRegister().sales, ...vatRegister().purch] */
+export function vatSplit(rows, tags) {
+  const T = {}; (tags || []).forEach(t => { if (t && t.id && VAT_CATS[t.cat]) T[t.id] = t.cat; });
+  const s = { 3: 0, 4: 0, 5: 0, un: 0, out: 0, unN: 0 }, p = { 10: 0, 11: 0, un: 0, out: 0, unN: 0, cS: 0 };
+  (rows || []).forEach(r => { if (!r || r.rc) return; const n = Number(r.net) || 0;
+    if (r.k === 'p' && r.cats) { p.cS = r2(p.cS + ((r.cats.S || {}).net || 0)); p[10] = r2(p[10] + ((r.cats.Z || {}).net || 0)); p[11] = r2(p[11] + ((r.cats.E || {}).net || 0)); p.out = r2(p.out + ((r.cats.O || {}).net || 0)); return; }
+    if (Math.abs(Number(r.vat) || 0) > 0.004) return;
+    const c = T[r.id], X = r.k === 's' ? s : r.k === 'p' ? p : null; if (!X) return;
+    if (c === 'O') { X.out = r2(X.out + n); return; }
+    const box = c ? (r.k === 's' ? VAT_CATS[c].s : VAT_CATS[c].p) : '';
+    if (box) X[box] = r2(X[box] + n); else { X.un = r2(X.un + n); X.unN++; } });
+  return { s, p, tagged: Object.keys(T).length };
 }

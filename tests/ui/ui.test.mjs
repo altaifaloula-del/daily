@@ -10957,6 +10957,50 @@ test('v56.234 تعديل فاتورة المورد المرتبطة بأمر ش�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+test('v56.238 ضريبة السطر: مطفأ كما كان؛ مع المفتاح فئة لكل بند، وتقريب واحد، وضريبة المورد ضمن ريال، والحفظ بالفئات', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, taxCfg: { ...(g.taxCfg || {}), enabled: true, rate: 15 }, suppliers: (g.suppliers || []).map(x => ({ ...x, vatNo: x.vatNo || '300111222300003' })) }))); await p.waitForTimeout(250);
+  await p.locator('[data-svc]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.modal [data-vlpick]').count(), 0, 'مطفأ: لا فئة');
+  await p.locator('.modal button', { hasText: 'إلغاء' }).first().click(); await p.waitForTimeout(150);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, vatLineV: { on: true } }))); await p.waitForTimeout(250);
+  await p.locator('[data-svc]').click(); await p.waitForTimeout(200);
+  await p.locator('.modal input.inp').nth(0).fill('VL-1');
+  const opt = await p.locator('select[aria-label="حساب البند 1"] optgroup[label="المصروفات"] option').first().getAttribute('value');
+  const line = async (i, d, amt, vc) => { if (i > 0) { await p.locator('button', { hasText: 'بند آخر' }).click(); }
+    await p.fill('[data-svcline] >> nth=' + i + ' >> input >> nth=0', d); await p.selectOption('select[aria-label="حساب البند ' + (i + 1) + '"]', opt);
+    await p.fill('input[aria-label="مبلغ البند ' + (i + 1) + '"]', String(amt)); await p.selectOption('select[aria-label="فئة ضريبة البند ' + (i + 1) + '"]', vc); };
+  await line(0, 'صيانة', 1000, 'S'); await line(1, 'دواء', 200, 'Z'); await line(2, 'تأمين', 300, 'E'); await line(3, 'رسوم حكومية', 50, 'O');
+  assert.match(await p.locator('[data-vlbox]').innerText(), /150\.00/);
+  await p.fill('[data-vlprinted]', '152'); await p.waitForTimeout(100);
+  assert.equal(await p.locator('[data-vlerr]').count(), 1, 'أكثر من ريال مرفوض');
+  await p.fill('[data-vlprinted]', '150.40'); await p.waitForTimeout(100);
+  assert.match(await p.locator('[data-vladj]').innerText(), /0\.40/);
+  await p.locator('.modal [data-pm="credit"]').click(); await p.locator('[data-svcsave]').click(); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => { const i = (window.cur.invoices || []).find(x => x.invoiceNo === 'VL-1'); return i && { amt: i.amount, vat: i.vatAmt, adj: i.vatAdj, cats: i.vatCats, vc: i.expLines.map(l => l.vc) }; });
+  assert.deepEqual(r, { amt: 1700.4, vat: 150.4, adj: 0.4, cats: { S: { net: 1000, vat: 150.4 }, Z: { net: 200 }, E: { net: 300 }, O: { net: 50 } }, vc: ['S', 'Z', 'E', 'O'] });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.238 ضريبة السطر في فاتورة التوريد: فئة لكل صنف بدل خانة الخضوع، والحفظ بالفئات والضريبة على مجموع الخاضع', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { ...(g.taxCfg || {}), enabled: true, rate: 15 }, vatLineV: { on: true },
+    items: [{ id: 'v1', name: 'أرز', unit: 'كغ', cost: 5, type: 'raw' }, { id: 'v2', name: 'دواء', unit: 'حبة', cost: 3, type: 'raw' }],
+    suppliers: [{ id: 's1', name: 'مورد التجربة', vatNo: '300111222300003' }] })); window.setOps(o => ({ ...o, invoices: [] })); });
+  await p.waitForTimeout(300);
+  await p.locator('button', { hasText: 'فاتورة توريد جديدة' }).first().click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.modal [data-vlhint]').count(), 1, 'لا خانة خضوع للفاتورة كلها');
+  await p.selectOption('select[aria-label="صنف البند 1"]', 'v1'); await p.fill('input[aria-label="كمية البند 1"]', '10'); await p.fill('input[aria-label="سعر البند 1"]', '10');
+  await p.locator('.modal button', { hasText: 'بند آخر' }).click();
+  await p.selectOption('select[aria-label="صنف البند 2"]', 'v2'); await p.fill('input[aria-label="كمية البند 2"]', '5'); await p.fill('input[aria-label="سعر البند 2"]', '20');
+  await p.selectOption('select[aria-label="فئة ضريبة البند 2"]', 'Z');
+  await p.locator('.modal input.inp').nth(0).fill('ST-1'); await p.locator('.modal [data-pm="credit"]').click();
+  await p.locator('.modal button', { hasText: 'تسجيل الفاتورة' }).click(); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => { const i = (window.cur.invoices || []).find(x => x.invoiceNo === 'ST-1'); return i && { amt: i.amount, vat: i.vatAmt, cats: i.vatCats, vc: i.lines.map(l => l.vc) }; });
+  assert.deepEqual(r, { amt: 215, vat: 15, cats: { S: { net: 100, vat: 15 }, Z: { net: 100 }, E: { net: 0 }, O: { net: 0 } }, vc: ['S', 'Z'] });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v56.236 صلاحيات بيانات الموظفين الحساسة: المحفوظ يُعرض، والتعديل يُحفظ منقّى ويُسجَّل، وبلا خطوتين يُرفض، والإنجليزية مترجمة', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/hr-pii-236'; fs.mkdirSync(dir, { recursive: true });
   { const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 700 }, deviceScaleFactor: 2 }, 'hrperm');

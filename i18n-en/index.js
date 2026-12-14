@@ -111,6 +111,8 @@ import * as P84 from './b80-hr-pii-h2.js';   // v56.239 حجب بيانات ال
 parts.push(P84);
 import * as P86 from './b82-hr-pii-h2b.js';   // v56.241 حجب بيانات الموظفين H2b
 parts.push(P86);
+import * as P87 from './b83-vat-line.js';   // v56.245 ضريبة السطر
+parts.push(P87);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

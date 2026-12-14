@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Upload, Truck, FileBarChart, ChevronDown, Printer, FileText, Building2, ClipboardCheck, Users, Plus, AlertTriangle, CalendarDays, Trash2, Check, X, Banknote, Sparkles } from 'lucide-react';
-import { coaCtlCodes, aiSvcCtl } from '../../App.jsx';   // v56.234 حسابات الرقابة
+import { coaCtlCodes, aiSvcCtl, VL_CATS, vlOn, vlCode, vlCalc, vlNoteCats, vlNoteRoom, vlDiscCats } from '../../App.jsx';   // v56.234 حسابات الرقابة
 import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { poNeedsAppr, wfOn, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';   // v56.27 E4
@@ -260,9 +260,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     return { supplierId: i.supplierId, invoiceNo: '', taxable: Math.abs(i.vatAmt || 0) > 0.004 || i.taxable === true, date: today(), dueDate: due, branchId: i.branchId || '', copyOf: i.id,
       ...(i.whId ? { whId: i.whId } : {}), ...(i.cur ? { cur: i.cur, rate: i.fxRate } : {}),
       lines: (i.lines || []).filter(l => l.itemId).map(l => { const q = Number(l.uomQty) || Number(l.qty) || 0; const base = l.fcNet != null ? l.fcNet : l.net;
-        return { itemId: l.itemId, qty: String(q), price: q ? String(Math.round(base / q * 10000) / 10000) : '', uom: l.uomName || '', ...(l.note ? { note: l.note } : {}) }; }) }; };
+        return { itemId: l.itemId, qty: String(q), price: q ? String(Math.round(base / q * 10000) / 10000) : '', uom: l.uomName || '', ...(l.note ? { note: l.note } : {}), ...(l.vc ? { vc: l.vc } : {}) }; }), ...(i.vatAdj ? { vatPrinted: String(i.vatAmt) } : {}) }; };
   const svcToForm = (i) => ({ supplierId: i.supplierId, invoiceNo: '', date: today(), dueDate: today(), branchId: i.branchId || '', copyOf: i.id, ...(i.projectId ? { projectId: i.projectId } : {}), ...(i.deptId ? { deptId: i.deptId } : {}), ...(i.cur ? { cur: i.cur, rate: i.fxRate } : {}),
-    lines: (i.expLines || []).map(l => ({ desc: l.desc, accCode: l.accCode, net: String(l.fcNet != null ? l.fcNet : l.net), taxable: Math.abs(l.vat || 0) > 0.004 })) });
+    lines: (i.expLines || []).map(l => ({ desc: l.desc, accCode: l.accCode, net: String(l.fcNet != null ? l.fcNet : l.net), taxable: Math.abs(l.vat || 0) > 0.004, ...(l.vc ? { vc: l.vc } : {}) })), ...(i.vatAdj ? { vatPrinted: String(i.vatAmt) } : {}) });
   /* v56.232 المراجعة، وv56.234 (طلب المالك «صحح أي ثغرة»): فاتورة مرتبطة لا تُعاد بناؤها من النموذج — invToForm لا يحمل poId/grnRefs/grnRef،
      فإعادة بنائها تضاعف المخزون وتترك 2105 مفتوحًا، أو تيتّم سدادًا موزَّعًا أو إشعارًا أو تحميل تكاليف. o = ops (الشاشة) أو d (داخل الحفظ) */
   // فهرس للشاشة (المراجعة: الأداء) — يُحسب مرة لكل تغيّر في البيانات؛ وداخل الحفظ يُبنى من d
@@ -288,8 +288,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const invEditable = (i) => i && i.source === 'stored' && i.kind !== 'svc' && !i.creditNote && !i.supDebit && !i.cur && i.amount > 0
     && !(invPaidSum(i) > 0) && !(branchPaid(i.id) > 0)   // v56.66: والمسدَّدة بسند صرف لا تُعدَّل
     && !periodLocked(org, String(i.date || '').slice(0, 10)) && canEditRec(me, 'inv', i)
-    && !invLinkWhy(i);   // v56.234: المرتبطة لا تُعدَّل بإعادة البناء — تُصحَّح بإشعار دائن/مدين
-  const editInv = (i) => { if (!invEditable(i)) { const w = i && invLinkWhy(i); return say(w ? 'لا تُعدَّل هذه الفاتورة — ' + w + '. صحّحها بإشعار دائن أو مدين' : 'لا يمكن تعديل هذه الفاتورة (مسددة، أو فترة مقفلة، أو بلا صلاحية)', 'no'); }
+    && !invLinkWhy(i)   // v56.234: المرتبطة لا تُعدَّل بإعادة البناء — تُصحَّح بإشعار دائن/مدين
+    && !(i.vatCats && !vlOn(org));   // v56.238 (قرار المالك): فاتورة مصنّفة بفئات السطر لا تُعدَّل والميزة مطفأة — كانت ستُحسب 15% على كل بنودها
+  const editInv = (i) => { if (!invEditable(i)) { const w = i && (invLinkWhy(i) || (i.vatCats && !vlOn(org) ? 'مصنّفة بفئات ضريبة السطر والميزة مطفأة' : '')); return say(w ? 'لا تُعدَّل هذه الفاتورة — ' + w + '. صحّحها بإشعار دائن أو مدين' : 'لا يمكن تعديل هذه الفاتورة (مسددة، أو فترة مقفلة، أو بلا صلاحية)', 'no'); }
     const f = invToForm(i); if (!f || !f.lines.length) return say('لا بنود أصناف في هذه الفاتورة لتعديلها', 'no');
     setNewInv({ ...f, copyOf: undefined, replaces: i.id, invoiceNo: i.invoiceNo || '', date: String(i.date || today()).slice(0, 10), dueDate: String(i.dueDate || i.date || today()).slice(0, 10) }); };
   const copyInv = (i) => { if (i.kind === 'svc') setSvc(svcToForm(i)); else { const f = invToForm(i); if (!f.lines.length) return say('لا بنود أصناف في هذه الفاتورة لنسخها', 'no'); setNewInv(f); } };
@@ -299,7 +300,22 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const invCalc = (f) => { const r2 = (n) => Math.round(n * 100) / 100; const fxR = isFx(f.cur) ? Number(f.rate) || 0 : 1;
     const ls = (f.lines || []).map(l => { const it = invItem(l); const q = Number(l.qty) || 0, pr = Number(l.price) || 0; const fac = it ? lineFac(it, l.uom) : 1; return { l, it, q, pr, fac, fcNet: r2(q * pr), net: r2(q * pr * fxR) }; }).filter(x => x.it && x.q > 0);
     const fcNet = r2(sum(ls, x => x.fcNet)), net = r2(sum(ls, x => x.net)); const on = !!(org.taxCfg || {}).enabled && !!f.taxable; const rate = (Number((org.taxCfg || {}).rate) || 15) / 100;
+    if (vlAct(f)) { const vc = vlCalc(ls.map(x => ({ net: x.net, vc: vcOf(x.l, f, 'inv') })), rate, f.vatPrinted);   // v56.238 ضريبة لكل سطر (بالريال فقط)
+      return { ls, fxR, fcNet, net, fcVat: vc.vat, vat: vc.vat, vl: vc }; }
     return { ls, fxR, fcNet, net, fcVat: on ? r2(fcNet * rate) : 0, vat: on ? r2(net * rate) : 0 }; };
+  /** v56.238: ضريبة السطر تعمل مع المفتاح، وبالريال، وبلا احتساب عكسي على المورد */
+  const vlAct = (f) => !!f && vlOn(org) && !isFx(f.cur) && !rcmSupOf(org, f.supplierId);
+  /** فئة البند: المختارة؛ وإلا من علامة الخضوع القديمة — الخاضع «S» وغير الخاضع '' (يُلزم بالاختيار، قرار المالك) */
+  const vcOf = (l, f, kind) => (l && ['S', 'Z', 'E', 'O'].includes(l.vc)) ? l.vc : ((kind === 'svc' ? (l && l.taxable === false) : (f && f.taxable === false)) ? '' : 'S');
+  const VlPick = ({ value, i, onChange }) => <select className="sel" style={{ width: 118, ...(value === '' ? { borderColor: 'var(--rose)' } : {}) }} aria-label={'فئة ضريبة البند ' + (i + 1)} data-vlpick={i} value={value} onChange={e => onChange(e.target.value)}>
+    {value === '' && <option value="">— اختر الفئة —</option>}{Object.keys(VL_CATS).map(c => <option key={c} value={c}>{VL_CATS[c]}</option>)}</select>;
+  /** ملخص الفئات وحقل ضريبة المورد المطبوعة (ضمن ريال) */
+  const VlBox = ({ k, f, set }) => !k.vl ? null : (<div className="note" style={{ margin: '6px 0', fontSize: 12 }} data-vlbox>
+    <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>{Object.keys(VL_CATS).filter(c => Math.abs(k.vl.cats[c].net) > 0.004).map(c => <span key={c} data-vlcat={c}>{VL_CATS[c]}: <b className="num">{money(k.vl.cats[c].net)}</b>{c === 'S' ? <> · ض <b className="num">{money(k.vl.calc)}</b></> : null}</span>)}</div>
+    <div className="row" style={{ gap: 6, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
+      <span>ضريبة فاتورة المورد (اختياري):</span><input className="inp n" style={{ width: 110 }} inputMode="decimal" aria-label="ضريبة فاتورة المورد المطبوعة" data-vlprinted value={f.vatPrinted || ''} placeholder={money(k.vl.calc)} onChange={e => set(e.target.value)} />
+      {k.vl.adj ? <span data-vladj style={{ color: 'var(--amber)' }}>فرق تقريب <b className="num">{money(k.vl.adj)}</b> يُسجَّل في التدقيق</span> : null}
+      {k.vl.err ? <span data-vlerr style={{ color: 'var(--rose)' }}>{k.vl.err}</span> : null}</div></div>);
   /* v56.232 (D1–D11): حفظ المسودة — نموذج الشاشة كما هو في ops.apDrafts (لا فاتورة ولا قيد ولا مخزون). الترحيل يعيد فتحه ويمر بمسار الحفظ القائم */
   const sdLive = (d, id) => (d.apDrafts || []).some(x => x.id === id && x.status === 'draft');
   const isAdmR = !!(ROLES[me.role] || {}).admin;
@@ -366,6 +382,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const noU = (f.lines || []).map(invItem).find(it => it && !uomOk(it));
     if (noU) return say('حدد وحدة الصنف «' + noU.name + '» (كيلو، جرام، لتر، حبة، كرتون…) — إلزامية في فواتير المشتريات', 'no');
     const k = invCalc(f);
+    if (k.vl && k.vl.err) return say(k.vl.err, 'no');   // v56.238
     if (!k.ls.length || !(k.net > 0)) return say('أضف بندًا واحدًا على الأقل: صنف وكمية وسعر', 'no');
     if (isFx(f.cur) && !(k.fxR > 0)) return say('أدخل سعر صرف ' + f.cur + ' بالريال', 'no');
     if (periodLocked(org, f.date || today())) return say(LOCK_MSG(f.date || today()), 'no');
@@ -393,13 +410,13 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         title: 'حدّد وحدة أصناف من فاتورة شراء', details: Object.keys(fixU).map(id => ((items.find(x => x.id === id) || {}).name || '') + ' ← ' + fixU[id]).join('، ') });
       if (okU === false) return;
     }
-    const lines = k.ls.map(x => ({ itemId: x.it.id, desc: x.it.name, qty: Math.round(x.q * x.fac * 1000) / 1000, unitCost: Math.round(x.pr * k.fxR / x.fac * 10000) / 10000, net: x.net,
+    const lines = k.ls.map(x => ({ ...(k.vl ? { vc: vlCode(vcOf(x.l, f, 'inv')) } : {}), itemId: x.it.id, desc: x.it.name, qty: Math.round(x.q * x.fac * 1000) / 1000, unitCost: Math.round(x.pr * k.fxR / x.fac * 10000) / 10000, net: x.net,
       ...(x.fac !== 1 ? { uomName: x.l.uom, uomQty: x.q } : {}), stock: isStocked(x.it), ...(isFx(f.cur) ? { fcNet: x.fcNet } : {}), ...(String(x.l.note || '').trim() ? { note: String(x.l.note).trim() } : {}) }));
     const moves = lines.filter(l => l.stock).map(l => ({ id: uid('sm'), date: rDate, itemId: l.itemId, kind: 'purchase', qty: l.qty, unitCost: l.unitCost, note: 'فاتورة ' + no + ' — ' + l.desc, ref: no, by: me.name, at: nowISO(), invoiceId: invId,
       ...(wid ? { whId: wid } : {}), ...(tw && tw.kind === 'branch' ? { branchId: tw.branchId } : {}) }));
     const docId = (await archiveImg(f.img, { branchId: f.branchId, title: 'فاتورة مورد ' + no + ' — ' + sp.name, amount: v, ref: no })) || f.docId || null;   // v56.232: صورة المسودة مؤرشفة
     const rec = { id: invId, supplierId: sp.id, supplierName: sp.name, branchId: f.branchId || (tw && tw.branchId) || '', branchName: br ? br.name : 'المركز الرئيسي', invoiceNo: no,
-      amount: v, vatAmt: k.vat, taxable: k.vat > 0, paidAmount: py.paidAmount, pm: py.pm, ...(py.payments.length ? { payments: py.payments } : {}), date: rDate, dueDate: f.dueDate || rDate, createdAt: nowISO(), lines, ...(wid ? { whId: wid } : {}), ...(docId ? { docId } : {}),
+      amount: v, vatAmt: k.vat, taxable: k.vat > 0, ...(k.vl ? { vatCats: k.vl.cats, ...(k.vl.adj ? { vatAdj: k.vl.adj } : {}) } : {}), paidAmount: py.paidAmount, pm: py.pm, ...(py.payments.length ? { payments: py.payments } : {}), date: rDate, dueDate: f.dueDate || rDate, createdAt: nowISO(), lines, ...(wid ? { whId: wid } : {}), ...(docId ? { docId } : {}),
       ...(isFx(f.cur) ? { cur: f.cur, fxRate: k.fxR, fcAmount: Math.round((k.fcNet + k.fcVat) * 100) / 100 } : {}),
       ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiInvEdited(f.ai.applied, f.ai.vals, f) } } : {}),   // v56.55 (F) أثر القراءة الذكية فقط
       // v56.234 (المراجعة): المنشئ يُحفظ ففصل المهام في السداد يعمل؛ التعديل يُبقي المنشئ الأصلي وصورة المستند
@@ -414,7 +431,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       const dr = { id: uid('apd'), kind: 'stock', rec, brMoves, mainMoves, amount: rec.amount, by: me.name, byId: me.id || '', at: nowISO(), status: 'pending' };
       const sd0 = f.draftId ? sdList(ops).find(x => x.id === f.draftId) : null; if (sd0) { dr.prepById = sd0.byId || ''; dr.prepBy = sd0.by || ''; dr.fromDraft = sd0.id; }   // v56.232: فصل المهام — لا يعتمدها مُعدّ المسودة
       let sdGone = false;
-      const okD = await commit(d => { sdGone = false; if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; } const sd = sdPosted(d, f.draftId, { pendingId: dr.id }, me, dr.at); return { ...d, ...sd, apDrafts: [dr, ...((sd.apDrafts) || d.apDrafts || [])] }; }, { skip: () => sdGone, actionType: 'create', targetType: 'expense', targetId: dr.id, branchName: rec.branchName, title: 'فاتورة مورد بانتظار الاعتماد', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + money(v) });
+      const okD = await commit(d => { sdGone = false; if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; } const sd = sdPosted(d, f.draftId, { pendingId: dr.id }, me, dr.at); return { ...d, ...sd, apDrafts: [dr, ...((sd.apDrafts) || d.apDrafts || [])] }; }, { skip: () => sdGone, actionType: 'create', targetType: 'expense', targetId: dr.id, branchName: rec.branchName, title: 'فاتورة مورد بانتظار الاعتماد', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + money(v) + (rec.vatAdj ? ' · فرق ضريبة المورد المطبوعة ' + money(rec.vatAdj) : '') });
       if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no'); if (okD === false) return; setNewInv(null); return say('حُفظت الفاتورة ' + rec.invoiceNo + ' بانتظار الاعتماد — لا تدخل الدفاتر ولا المخزون حتى يعتمدها غيرك'); }
     let sdGone = false;
     let liveErr = '';
@@ -423,7 +440,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       return { ...d, invoices: [rec, ...dropOld(d.invoices)], whMoves: [...brMoves, ...dropOld(d.whMoves)], stockMoves: [...mainMoves, ...dropOld(d.stockMoves)], ...sdPosted(d, f.draftId, { invoiceId: rec.id }, me, rec.createdAt) }; }, {
       skip: () => !!(liveErr || sdGone),   // v56.234: الحفظ المرفوض داخل الـ mutator لا يُكتب في السجل
       actionType: orig ? 'update' : 'create', targetType: 'expense', targetId: rec.id, branchName: rec.branchName, ms: 'saved',   // v56.132 حالة رسالة الحفظ (عرض فقط)
-      title: 'سجّل فاتورة توريد آجلة', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + lines.length + ' بند · ' + money(v) + (rec.cur ? ' (' + rec.fcAmount + ' ' + rec.cur + ' @ ' + k.fxR + ')' : '') + (rec.taxable ? ' · خاضعة للضريبة' : '') + (moves.length ? ' · دخل المخزون' : '') + ' · ' + PM_AR[py.pm] + (py.paidAmount ? ' ' + money(py.paidAmount) : '') + aiTxt,
+      title: 'سجّل فاتورة توريد آجلة', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + lines.length + ' بند · ' + money(v) + (rec.vatAdj ? ' · فرق ضريبة المورد المطبوعة ' + money(rec.vatAdj) : '') + (rec.cur ? ' (' + rec.fcAmount + ' ' + rec.cur + ' @ ' + k.fxR + ')' : '') + (rec.taxable ? ' · خاضعة للضريبة' : '') + (moves.length ? ' · دخل المخزون' : '') + ' · ' + PM_AR[py.pm] + (py.paidAmount ? ' ' + money(py.paidAmount) : '') + aiTxt,
       // v51.9: التعديل — العنوان والتفاصيل بنسخة من الأصل
       ...(orig ? { perm: { kind: 'inv', rec: orig }, actionType: 'update', title: 'عدّل فاتورة مورد', details: (orig.invoiceNo || '') + ' · ' + money(orig.amount) + ' ← ' + money(v) + ' · الأصل: ' + JSON.stringify({ id: orig.id, invoiceNo: orig.invoiceNo, amount: orig.amount, vatAmt: orig.vatAmt, date: orig.date, lines: invLinesSnap(orig) }).slice(0, 1800) + aiTxt } : {}),
     });
@@ -904,6 +921,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const svcGroups = Object.keys(ACC_KIND_AR).map(k => [k, svcAccs.filter(a => a.kind === k)]).concat([['', svcAccs.filter(a => !ACC_KIND_AR[a.kind])]]).filter(([, l]) => l.length);
   const svcLine = () => ({ desc: '', accCode: '', net: '', taxable: !!(org.taxCfg || {}).enabled });
   const svcCalc = (f) => { const r2 = (n) => Math.round(n * 100) / 100; const rate = (Number((org.taxCfg || {}).rate) || 15) / 100;
+    if (vlAct(f)) { const ls = f.lines.map(l => { const n = r2(Number(l.net) || 0), vc = vcOf(l, f, 'svc'); return { ...l, n, vc, v: vc === 'S' ? r2(n * rate) : 0 }; });   // v56.238
+      const vc = vlCalc(ls.map(l => ({ net: l.n, vc: l.vc })), rate, f.vatPrinted); const net = r2(sum(ls, l => l.n));
+      return { ls, net, vat: vc.vat, gross: r2(net + vc.vat), vl: vc }; }
     const ls = f.lines.map(l => { const n = r2(Number(l.net) || 0); return { ...l, n, v: (org.taxCfg || {}).enabled && l.taxable ? r2(n * rate) : 0 }; });
     return { ls, net: r2(sum(ls, l => l.n)), vat: r2(sum(ls, l => l.v)), gross: r2(sum(ls, l => l.n + l.v)) }; };
   const saveSvc = async (asDraft) => {
@@ -916,6 +936,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const toS = (x) => Math.round(x * fxR * 100) / 100;
     if (!ls.length) return say('أدخل بندًا واحدًا على الأقل بمبلغه', 'no');
     if (ls.some(l => !l.accCode)) return say('اختر حساب المصروف لكل بند', 'no');
+    if (k.vl && k.vl.err) return say(k.vl.err, 'no');   // v56.238
     if (ls.some(l => !String(l.desc || '').trim())) return say('اكتب وصف كل بند', 'no');
     if (periodLocked(org, f.date)) return say(LOCK_MSG(f.date), 'no');
     const typedNo = (f.invoiceNo || '').trim();
@@ -928,7 +949,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const br = org.branches.find(b => b.id === f.branchId);
     const rec = { id: uid('inv'), kind: 'svc', ...(f.projectId ? { projectId: f.projectId } : {}), ...(f.deptId ? { deptId: f.deptId } : {}), supplierId: sp.id, supplierName: sp.name, branchId: f.branchId || '', branchName: br ? br.name : 'المركز الرئيسي', invoiceNo: typedNo || autoNo(),
       amount: toS(k.gross), vatAmt: toS(k.vat), taxable: k.vat > 0, paidAmount: 0, date: f.date, dueDate: f.dueDate || f.date,
-      expLines: ls.map(l => ({ desc: String(l.desc).trim(), accCode: l.accCode, net: toS(l.n), vat: toS(l.v), ...(isFx(f.cur) ? { fcNet: l.n } : {}) })), by: me.name, createdAt: nowISO(),
+      expLines: ls.map(l => ({ desc: String(l.desc).trim(), accCode: l.accCode, net: toS(l.n), vat: toS(l.v), ...(k.vl ? { vc: l.vc } : {}), ...(isFx(f.cur) ? { fcNet: l.n } : {}) })), by: me.name, createdAt: nowISO(),
+      ...(k.vl ? { vatCats: k.vl.cats, ...(k.vl.adj ? { vatAdj: k.vl.adj } : {}) } : {}),   // v56.238 فئات الضريبة لكل سطر
       ...(isFx(f.cur) ? { cur: f.cur, fxRate: fxR, fcAmount: k.gross } : {}),
       ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiSvcEdited(f) } } : {}) };   // v56.57 أثر القراءة الذكية فقط (البنود كلها ‹lines›)
     const sDoc = (await archiveImg(f.img, { branchId: f.branchId, title: 'فاتورة خدمات ' + rec.invoiceNo + ' — ' + sp.name, amount: rec.amount, ref: rec.invoiceNo })) || f.docId || null; if (sDoc) rec.docId = sDoc;
@@ -940,12 +962,12 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       const dr = { id: uid('apd'), kind: 'svc', rec, amount: rec.amount, by: me.name, byId: me.id || '', at: nowISO(), status: 'pending' };
       const sd0 = f.draftId ? sdList(ops).find(x => x.id === f.draftId) : null; if (sd0) { dr.prepById = sd0.byId || ''; dr.prepBy = sd0.by || ''; dr.fromDraft = sd0.id; }   // v56.232: فصل المهام — لا يعتمدها مُعدّ المسودة
       let sdGone = false;
-      const okD = await commit(d => { sdGone = false; if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; } const sd = sdPosted(d, f.draftId, { pendingId: dr.id }, me, dr.at); return { ...d, ...sd, apDrafts: [dr, ...((sd.apDrafts) || d.apDrafts || [])] }; }, { skip: () => sdGone, actionType: 'create', targetType: 'expense', targetId: dr.id, title: 'فاتورة خدمات بانتظار الاعتماد', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + money(rec.amount) });
+      const okD = await commit(d => { sdGone = false; if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; } const sd = sdPosted(d, f.draftId, { pendingId: dr.id }, me, dr.at); return { ...d, ...sd, apDrafts: [dr, ...((sd.apDrafts) || d.apDrafts || [])] }; }, { skip: () => sdGone, actionType: 'create', targetType: 'expense', targetId: dr.id, title: 'فاتورة خدمات بانتظار الاعتماد', details: sp.name + ' · ' + rec.invoiceNo + ' · ' + money(rec.amount) + (rec.vatAdj ? ' · فرق ضريبة المورد المطبوعة ' + money(rec.vatAdj) : '') });
       if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no'); if (okD === false) return; setSvc(null); return say('حُفظت فاتورة الخدمات ' + rec.invoiceNo + ' بانتظار الاعتماد — لا تدخل الدفاتر حتى يعتمدها غيرك'); }
     let sdGone = false;
     const ok = await commit(d => { sdGone = false; if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; }
       return { ...d, invoices: [rec, ...(d.invoices || [])], ...sdPosted(d, f.draftId, { invoiceId: rec.id }, me, rec.createdAt) }; }, { skip: () => sdGone, actionType: 'create', targetType: 'expense', targetId: rec.id, title: 'سجّل فاتورة خدمات ومصروفات',
-      details: sp.name + ' · ' + rec.invoiceNo + ' · ' + ls.length + ' بند · ' + money(rec.amount) + (rec.aiRead ? ' · قراءة ذكية (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '') });
+      details: (rec.vatAdj ? 'فرق ضريبة المورد المطبوعة ' + money(rec.vatAdj) + ' · ' : '') + sp.name + ' · ' + rec.invoiceNo + ' · ' + ls.length + ' بند · ' + money(rec.amount) + (rec.aiRead ? ' · قراءة ذكية (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '') });
     if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no');
     if (ok === false) return;
     setSvc(null); say('سُجّلت فاتورة الخدمات ' + rec.invoiceNo + ' وقُيّد كل بند على حسابه ✓');
@@ -1064,22 +1086,28 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const accOpts = (i) => { const o = [{ code: (i.accCode || '5198'), ar: 'حساب الفاتورة الأصلية (' + (i.accCode || '5198') + ')' }];
     // v56.234 (قرار المالك بعد المراجعة): لا خيار «المخزون» — الإشعار بلا بنود ولا حركة مخزون فكان يفصل رصيد المستودع في الأستاذ عن تقييم أصنافه
     o.push({ code: '4202', ar: 'خصم مكتسب (4202)' }); return o; };
-  const pdnMk = (inv, f, me0) => { const net = Math.round((Number(f.net) || 0) * 100) / 100; const vat = f.taxable ? Math.round(net * vRate() / 100 * 100) / 100 : 0; const tot = Math.round((net + vat) * 100) / 100;
+  const pdnVc0 = (inv) => (inv && inv.vatCats) ? (['S', 'Z', 'E', 'O'].find(c => (inv.vatCats[c] || {}).net > 0.004) || 'S') : 'S';
+  const pdnMk = (inv, f, me0) => { const vcN = inv.vatCats ? vlCode(f.vc || pdnVc0(inv)) : '';   // v56.238: إشعار على فاتورة مصنّفة — الخضوع من الفئة
+    const txN = inv.vatCats ? vcN === 'S' : f.taxable;
+    const net = Math.round((Number(f.net) || 0) * 100) / 100; const vat = txN ? Math.round(net * vRate() / 100 * 100) / 100 : 0; const tot = Math.round((net + vat) * 100) / 100;
     const no = (f.no || '').trim() || ((f.dir === 'inc' ? 'SDN-' : 'PDN-') + (f.date || today()).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase());
     const base = { id: uid('inv'), invoiceNo: no, supplierId: inv.supplierId, supplierName: inv.supplierName, branchId: inv.branchId || '', branchName: inv.branchName || '', date: f.date, dueDate: f.dir === 'inc' ? (inv.dueDate && inv.dueDate > f.date ? inv.dueDate : f.date) : f.date, paidAmount: 0,
       appliesTo: inv.id, refNo: inv.invoiceNo, ...(inv.projectId ? { projectId: inv.projectId } : {}), ...(inv.deptId ? { deptId: inv.deptId } : {}),   /* v56.27: الإشعار يرث قسم الفاتورة */ reason: f.reason.trim(), taxable: !!f.taxable, accCode: f.acc, ...(inv.whId ? { whId: inv.whId } : {}), ...(f.disc ? { disc: true } : {}), by: me0.name, createdAt: nowISO() };
-    return f.dir === 'inc' ? { ...base, supDebit: true, amount: tot, vatAmt: vat } : { ...base, creditNote: true, debitNote: true, amount: -tot, vatAmt: -vat }; };
+    const vcx = inv.vatCats && !f.disc ? { vatCats: vlNoteCats(vcN, net, vat, f.dir === 'inc' ? 1 : -1), taxable: txN } : {};
+    return f.dir === 'inc' ? { ...base, ...vcx, supDebit: true, amount: tot, vatAmt: vat } : { ...base, ...vcx, creditNote: true, debitNote: true, amount: -tot, vatAmt: -vat }; };
   const savePdn = async () => {
     const f = pdn, inv = f.inv; if (periodLocked(org, f.date)) return say(LOCK_MSG(f.date), 'no');
     if (!(f.reason || '').trim()) return say('اكتب سبب الإشعار', 'no');
     if (!(Number(f.net) > 0)) return say('أدخل المبلغ قبل الضريبة', 'no');
     if (f.date < (inv.date || '').slice(0, 10)) return say('تاريخ الإشعار قبل تاريخ الفاتورة', 'no');
     const rec = pdnMk(inv, f, me);
+    if (inv.vatCats && f.dir !== 'inc') { const c0 = vlCode(f.vc || pdnVc0(inv)), room = vlNoteRoom(inv, ops.invoices, c0), nn = -(rec.vatCats[c0].net); if (nn > room + 0.004) return say('الإشعار أكبر من المتاح في فئة «' + VL_CATS[c0] + '» بعد الإشعارات السابقة (' + money(room) + ')', 'no'); }   // v56.238
     if (f.dir !== 'inc' && -rec.amount > Math.round((inv.amount - cnOf(inv)) * 100) / 100 + 0.004) return say('الإشعار أكبر من قيمة الفاتورة بعد الإشعارات السابقة (' + money(inv.amount - cnOf(inv)) + ')', 'no');
     let pdnErr = '';
     const ok = await commit(d => { pdnErr = ''; if (f.dir !== 'inc') {   // v56.234 (المراجعة): السقف على البيانات الحية — إشعاران من شاشتين لا يتجاوزان الفاتورة
         const cn0 = (d.invoices || []).filter(x => x.appliesTo === inv.id && x.creditNote).reduce((t, x) => t - (Number(x.amount) || 0), 0);
-        if (-rec.amount > Math.round((inv.amount - cn0) * 100) / 100 + 0.004) { pdnErr = 'الإشعار أكبر من قيمة الفاتورة بعد الإشعارات السابقة (' + money(inv.amount - cn0) + ')'; return d; } }
+        if (-rec.amount > Math.round((inv.amount - cn0) * 100) / 100 + 0.004) { pdnErr = 'الإشعار أكبر من قيمة الفاتورة بعد الإشعارات السابقة (' + money(inv.amount - cn0) + ')'; return d; }
+        if (rec.vatCats) { const c0 = ['S', 'Z', 'E', 'O'].find(c => Math.abs(rec.vatCats[c].net) > 0.004) || 'S'; if (-rec.vatCats[c0].net > vlNoteRoom(inv, d.invoices, c0) + 0.004) { pdnErr = 'الإشعار أكبر من المتاح في فئته بعد إشعار آخر'; return d; } } }
       if (!(d.invoices || []).some(x => x.id === inv.id)) { pdnErr = 'الفاتورة لم تعد موجودة'; return d; }
       return { ...d, invoices: [rec, ...(d.invoices || [])] }; },
       { skip: () => !!pdnErr, actionType: 'create', targetType: 'expense', targetId: rec.id, branchName: inv.branchName, need: 'post', title: f.dir === 'inc' ? 'سجّل إشعارًا مدينًا من مورد' : 'أصدر إشعارًا مدينًا لمورد', details: inv.supplierName + ' · عن ' + inv.invoiceNo + ' · ' + money(Math.abs(rec.amount)) + ' · ' + f.reason.trim() });
@@ -1133,6 +1161,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const dRec = dsc > 0 ? (() => { const tx = taxOf(inv); const net = tx ? Math.round(dsc / (1 + vRate() / 100) * 100) / 100 : dsc;
       return pdnMk(inv, { dir: 'red', date: pdate0, no: '', reason: 'خصم تعجيل سداد مكتسب', net, taxable: tx, acc: '4202', disc: true }, me); })() : null;
     if (dRec) dRec.amount = -dsc, dRec.vatAmt = -Math.round((dsc - Math.round((dsc / (1 + (taxOf(inv) ? vRate() : 0) / 100)) * 100) / 100) * 100) / 100;   // الإجمالي كما اتُّفق تمامًا
+    if (dRec && inv.vatCats) { const dc = vlDiscCats(inv, dsc, vRate()); if (dc) { dRec.vatCats = dc.cats; dRec.vatAmt = -dc.vat; dRec.taxable = dc.vat > 0; } }   // v56.238 (قرار المالك): بنسبة الفئات
     let lbErr = '';
     if (await commit(d => { const li = (d.invoices || []).find(x => x.id === inv.id); const lb = li ? invLegacyBlockMsg(li) : ''; if (lb) { lbErr = lb; return d; }   // v56.67 وعلى أحدث نسخة
       { const dErr = payVoidOn(org) && payDate ? payDateCheck(org, d, li, payFund, payDate) : ''; if (dErr) { lbErr = dErr; return d; } }   // v56.118 على أحدث نسخة
@@ -1587,10 +1616,11 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
                 {myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
             </Field>
-            <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', paddingTop: 14 }}>
+            {vlAct(newInv) ? <div className="hint" style={{ paddingTop: 14, fontSize: 12 }} data-vlhint>الأسعار قبل الضريبة — فئة الضريبة لكل بند</div>
+            : <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', paddingTop: 14 }}>
               <input type="checkbox" checked={!!newInv.taxable} onChange={e => setNewInv(f => ({ ...f, taxable: e.target.checked }))} />
               خاضعة لضريبة القيمة المضافة — الأسعار قبل الضريبة{aiSug(newInv, 'taxable')}
-            </label>
+            </label>}
           </div>
           {(() => { const k = invCalc(newInv); return (<>
             <div className="lbl" style={{ margin: '4px 0 6px' }}>البنود — من الأصناف المضافة{isFx(newInv.cur) ? ' (الأسعار بـ ' + newInv.cur + ')' : ''}</div>
@@ -1606,10 +1636,12 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
                 <input className="inp n" style={{ width: 90 }} inputMode="decimal" placeholder={'الكمية' + (invItem(l) && uomOf(invItem(l).unit) ? ' (' + (lineUnits(invItem(l)).find(u => u.name === l.uom) ? l.uom : lineUnits(invItem(l))[0].name) + ')' : '')} aria-label={'كمية البند ' + (i + 1)} value={l.qty} onChange={e => setNewInv(f => ({ ...f, lines: f.lines.map((x, k2) => k2 === i ? { ...x, qty: e.target.value.replace(/[^\d.]/g, '') } : x) }))} />
                 <input className="inp n" style={{ width: 100 }} inputMode="decimal" placeholder="سعر الوحدة" aria-label={'سعر البند ' + (i + 1)} value={l.price} onChange={e => setNewInv(f => ({ ...f, lines: f.lines.map((x, k2) => k2 === i ? { ...x, price: e.target.value.replace(/[^\d.]/g, '') } : x) }))} />
                 {it && <span className={'badge ' + (isStocked(it) ? 'b-sky' : 'b-dim')}>{isStocked(it) ? 'يدخل المخزون' : 'مصروف'}</span>}
+                {vlAct(newInv) && VlPick({ value: vcOf(l, newInv, 'inv'), i, onChange: v => setNewInv(f => ({ ...f, lines: f.lines.map((x, k2) => k2 === i ? { ...x, vc: v } : x) })) })}
                 <input className="inp" style={{ flexBasis: '100%', fontSize: 12 }} placeholder="ملاحظة على البند (اختياري)" aria-label={'ملاحظة البند ' + (i + 1)} value={l.note || ''} onChange={e => setNewInv(f => ({ ...f, lines: f.lines.map((x, k2) => k2 === i ? { ...x, note: e.target.value } : x) }))} />
                 {(newInv.lines || []).length > 1 && <button className="btn sm gh" title="حذف البند" onClick={() => setNewInv(f => ({ ...f, lines: f.lines.filter((_, k2) => k2 !== i) }))}><X size={13} /></button>}
               </div>); })}
             <button className="btn sm gh" onClick={() => setNewInv(f => ({ ...f, lines: [...(f.lines || []), invLine()] }))}><Plus size={13} />بند آخر</button>
+            {VlBox({ k, f: newInv, set: v => setNewInv(f => ({ ...f, vatPrinted: v })) })}
             <div className="mono-b" style={{ margin: '8px 0' }}><span style={{ fontSize: 12 }}>الصافي <span className="num">{money(k.fcNet)}</span>{k.fcVat ? <> + ض <span className="num">{money(k.fcVat)}</span></> : null}</span><span className="num" style={{ fontWeight: 700 }} data-invtotal>{money(k.fcNet + k.fcVat)}{isFx(newInv.cur) ? ' ' + newInv.cur : ''}</span></div>
             {isFx(newInv.cur) && k.fxR > 0 && <div className="note" data-fxsar>بالريال: <b className="num">{money(k.net + k.vat)}</b> ر.س بسعر {newInv.rate}</div>}
             {VatNoField({ supplierId: (newInv.supplierId), vat: (k.vat), value: (newInv.vatNo), onChange: (v => setNewInv(f => ({ ...f, vatNo: v }))) })}
@@ -1740,11 +1772,13 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               <AcctPick org={org} accounts={svcGroups.flatMap(([, g]) => g)} value={l.accCode} onChange={_acc => setSvc(f => ({ ...f, lines: f.lines.map((x, j) => j === i ? { ...x, accCode: _acc } : x) }))} ariaLabel={'حساب البند ' + (i + 1)} emptyLabel="— الحساب —"><select className="sel" style={{ flex: 2, minWidth: 170 }} aria-label={'حساب البند ' + (i + 1)} value={l.accCode} onChange={e => setSvc(f => ({ ...f, lines: f.lines.map((x, j) => j === i ? { ...x, accCode: e.target.value } : x) }))}>
                 <option value="">— الحساب —</option>{svcGroups.map(([k, l]) => <optgroup key={k || 'x'} label={ACC_KIND_AR[k] || 'أخرى'}>{l.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</optgroup>)}</select></AcctPick>
               <input className="inp n" style={{ width: 110 }} inputMode="decimal" placeholder="قبل الضريبة" aria-label={'مبلغ البند ' + (i + 1)} value={l.net} onChange={e => setSvc(f => ({ ...f, lines: f.lines.map((x, j) => j === i ? { ...x, net: e.target.value.replace(/[^\d.]/g, '') } : x) }))} />
-              {!!(org.taxCfg || {}).enabled && <label className="row" style={{ gap: 4, fontSize: 11.5 }}><input type="checkbox" checked={!!l.taxable} onChange={e => setSvc(f => ({ ...f, lines: f.lines.map((x, j) => j === i ? { ...x, taxable: e.target.checked } : x) }))} />خاضع</label>}
+              {vlAct(svc) && VlPick({ value: vcOf(l, svc, 'svc'), i, onChange: v => setSvc(f => ({ ...f, lines: f.lines.map((x, j) => j === i ? { ...x, vc: v } : x) })) })}
+              {!!(org.taxCfg || {}).enabled && !vlAct(svc) && <label className="row" style={{ gap: 4, fontSize: 11.5 }}><input type="checkbox" checked={!!l.taxable} onChange={e => setSvc(f => ({ ...f, lines: f.lines.map((x, j) => j === i ? { ...x, taxable: e.target.checked } : x) }))} />خاضع</label>}
               {svc.lines.length > 1 && <button className="btn sm gh" title="حذف البند" onClick={() => setSvc(f => ({ ...f, lines: f.lines.filter((_, j) => j !== i) }))}><X size={13} /></button>}
               {aiLineSug(l) && <span className="badge b-amber" data-aisugline={i}>مقترح{l.ai.from === 'last' && l.accCode ? ' · الحساب من آخر استخدام' : ''}</span>}
             </div>))}
           <button className="btn sm gh" onClick={() => setSvc(f => ({ ...f, lines: [...f.lines, svcLine()] }))}><Plus size={13} />بند آخر</button>
+          {VlBox({ k, f: svc, set: v => setSvc(f => ({ ...f, vatPrinted: v })) })}
           <div className="mono-b" style={{ margin: '8px 0' }}><span style={{ fontSize: 12 }}>الصافي <span className="num">{money(k.net)}</span>{k.vat ? <> + ض <span className="num">{money(k.vat)}</span></> : null}</span><span className="num" style={{ fontWeight: 700 }}>{money(k.gross)}{isFx(svc.cur) ? ' ' + svc.cur : ''}</span></div>
           {isFx(svc.cur) && Number(svc.rate) > 0 && <div className="note" data-fxsar>بالريال: <b className="num">{money(k.gross * Number(svc.rate))}</b> ر.س بسعر {svc.rate}</div>}
           {VatNoField({ supplierId: svc.supplierId, vat: k.vat, value: svc.vatNo, onChange: v => setSvc(f => ({ ...f, vatNo: v })) })}
@@ -1812,7 +1846,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       )}
 
       {lnd && <LandedModal org={org} ops={ops} me={me} inv={lnd} commit={commit} say={say} onClose={() => setLnd(null)} />}
-      {pdn && (() => { const f = pdn, inv = f.inv, net = Number(f.net) || 0, vat = f.taxable ? Math.round(net * vRate() / 100 * 100) / 100 : 0; const R = [['فرق سعر', 'red'], ['خصم مكتسب', 'red'], ['نقص أو تلف مطالَب به', 'red'], ['رسوم غير مستحقة', 'red']]; return (
+      {pdn && (() => { const f = pdn, inv = f.inv, net = Number(f.net) || 0, vat = (inv.vatCats ? vlCode(f.vc || pdnVc0(inv)) === 'S' : f.taxable) ? Math.round(net * vRate() / 100 * 100) / 100 : 0;   /* v56.238: المعاينة من فئة الإشعار */ const R = [['فرق سعر', 'red'], ['خصم مكتسب', 'red'], ['نقص أو تلف مطالَب به', 'red'], ['رسوم غير مستحقة', 'red']]; return (
         <Modal title={'إشعار مدين — فاتورة ' + inv.invoiceNo} icon={FileText} onClose={() => setPdn(null)}
           foot={<><button className="btn pri" data-pdn-save onClick={savePdn}><Check size={14} />{f.dir === 'inc' ? 'تسجيل إشعار المورد' : 'إصدار وطباعة'}</button><button className="btn gh" onClick={() => setPdn(null)}>إلغاء</button></>}>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -1827,7 +1861,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             <Field label="التاريخ"><input type="date" className="inp" value={f.date} onChange={e => setPdn(x => ({ ...x, date: e.target.value }))} /></Field>
             <Field label="المبلغ قبل الضريبة"><input className="inp n" inputMode="decimal" aria-label="مبلغ إشعار المورد" value={f.net} onChange={e => setPdn(x => ({ ...x, net: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             <Field label="الحساب المقابل"><select className="sel" aria-label="حساب إشعار المورد" value={f.acc} onChange={e => setPdn(x => ({ ...x, acc: e.target.value }))}>{accOpts(inv).filter(o => f.dir === 'red' || o.code !== '4202').map(o => <option key={o.code} value={o.code}>{o.ar}</option>)}</select></Field>
-            <Field label="الضريبة"><label className="row" style={{ gap: 6, alignItems: 'center', fontSize: 12.5 }}><input type="checkbox" checked={!!f.taxable} onChange={e => setPdn(x => ({ ...x, taxable: e.target.checked }))} />خاضع بنسبة {vRate()}%</label></Field>
+            {inv.vatCats ? <Field label="فئة الإشعار (من فئات الفاتورة)"><select className="sel" aria-label="فئة ضريبة الإشعار" data-pdnvc value={vlCode(f.vc || pdnVc0(inv))} onChange={e => setPdn(x => ({ ...x, vc: e.target.value }))}>
+              {Object.keys(VL_CATS).filter(c => Math.abs((inv.vatCats[c] || {}).net || 0) > 0.004).map(c => <option key={c} value={c}>{VL_CATS[c]}{f.dir === 'red' ? ' — المتاح ' + money(vlNoteRoom(inv, ops.invoices, c)) : ''}</option>)}</select></Field>
+            : <Field label="الضريبة"><label className="row" style={{ gap: 6, alignItems: 'center', fontSize: 12.5 }}><input type="checkbox" checked={!!f.taxable} onChange={e => setPdn(x => ({ ...x, taxable: e.target.checked }))} />خاضع بنسبة {vRate()}%</label></Field>}
           </div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6 }}><span className="badge b-dim">الضريبة {money(vat)}</span><span className="badge b-sky" data-pdn-total>الإجمالي {money(net + vat)}</span></div>
           <div className="note" style={{ marginTop: 8 }}>{f.dir === 'inc'
