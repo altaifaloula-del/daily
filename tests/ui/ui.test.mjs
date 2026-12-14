@@ -11029,6 +11029,70 @@ test('v56.241 حجب بيانات الموظفين H2b: الآيبان مقنّ�
     assert.deepEqual(errs, []); await ctx.close(); }
 });
 
+/* ——— v56.248 (AC-3/AC-4، مراجعة 2026-12-14، قرار المجلس واعتماد المالك): موانع القفل الدائمة، وإقفال السنة يقفل فتراته ——— */
+test('v56.248 AC-4 قفل الفترات: قيد يدوي معلّق يمنع القفل بلا قائمة الإقفال، وبعد اعتماده يُقفل', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
+  const [pm, pp] = await p.evaluate(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); const a = d.toISOString().slice(0, 7); d.setMonth(d.getMonth() - 1); return [a, d.toISOString().slice(0, 7)]; });
+  await p.evaluate(([pm, pp]) => { window.setOrg(g => ({ ...g, closeList: { on: false }, periodLocks: { ...(g.periodLocks || {}), lockedThrough: pp } }));
+    window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'je248', date: pm + '-10', status: 'pending', title: 'قيد معلّق 248', memo: 'قيد معلّق 248', lines: [{ code: '5401', debit: 100, credit: 0 }, { code: '1101', debit: 0, credit: 100 }] }] })); }, [pm, pp]);
+  await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-hardhold]').count(), 1, 'تنبيه المانع ظاهر قبل الضغط');
+  assert.match(await p.locator('[data-hardhold]').innerText(), /1 قيد يدوي ينتظر الاعتماد/);
+  fs.mkdirSync(path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'close-guard-248'), { recursive: true });
+  await p.screenshot({ path: path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'close-guard-248', 'lock-blocked-pending-je.png'), fullPage: false });
+  await p.evaluate(() => { window.lastSay = ''; });
+  await p.click('button:has-text("قفل الفترات")'); await p.waitForTimeout(500);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /لا قفل — .*1 قيد يدوي ينتظر الاعتماد/);
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), pp, 'القفل لم يتغير');
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: (o.journalManual || []).map(j => j.id === 'je248' ? { ...j, status: 'posted' } : j) }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-hardhold]').count(), 0);
+  await p.click('button:has-text("قفل الفترات")'); await p.waitForFunction(() => /أُقفلت الفترات/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), pm);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.248 AC-3 إقفال السنة: الحفظ يقفل الفترات حتى شهره في الحفظ نفسه، ومانع قفل يمنع الحفظ كله', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/yend');
+  const y = await p.evaluate(() => new Date().getFullYear() - 1), cd = y + '-12-31';
+  await p.evaluate((y) => window.setOrg(g => ({ ...g, closeList: { on: false }, yearEnd: { enabled: false }, periodLocks: { ...(g.periodLocks || {}), lockedThrough: y + '-06' } })), y);
+  // مانع: قيد معلّق داخل السنة في شهر غير مقفل ⇒ لا يُحفظ الإقفال ولا يُقفل شيء
+  await p.evaluate((y) => window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'je248y', date: y + '-10-05', status: 'pending', title: 'معلّق 248', memo: 'معلّق 248', lines: [{ code: '5401', debit: 50, credit: 0 }, { code: '1101', debit: 0, credit: 50 }] }] })), y);
+  await p.waitForTimeout(300);
+  await p.fill('input[type="date"]', cd);
+  const en = p.locator('label:has-text("تفعيل قيد إقفال السنة") input[type="checkbox"]'); if (!(await en.isChecked())) await en.check();
+  await p.evaluate(() => { window.lastSay = ''; });
+  await p.click('button:has-text("حفظ وتفعيل الإقفال")'); await p.waitForTimeout(600);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /لم يُحفظ إقفال السنة — يجب قفل الفترات حتى \d{4}-12 معه، والقفل ممنوع: .*قيد يدوي ينتظر الاعتماد/);
+  assert.equal(await p.evaluate(() => !!(window.curOrg.yearEnd || {}).enabled), false, 'الإقفال لم يُحفظ');
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), y + '-06', 'القفل لم يتغير');
+  fs.mkdirSync(path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'close-guard-248'), { recursive: true });
+  await p.screenshot({ path: path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'close-guard-248', 'year-end-blocked.png') });
+  // بعد اعتماد القيد: الحفظ يقفل حتى ديسمبر ويُولّد قيد الإقفال
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: (o.journalManual || []).map(j => j.id === 'je248y' ? { ...j, status: 'posted' } : j) }))); await p.waitForTimeout(300);
+  await p.evaluate(() => { window.lastSay = ''; });
+  await p.click('button:has-text("حفظ وتفعيل الإقفال")'); await p.waitForFunction(() => /فُعّل الإقفال/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.match(await p.evaluate(() => window.lastSay || ''), new RegExp('وقُفلت الفترات حتى ' + y + '-12'));
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), y + '-12', 'قُفلت الفترات حتى شهر الإقفال');
+  assert.equal(await p.evaluate(() => (window.curOrg.yearEnd || {}).closeDate), cd);
+  assert.equal(await p.evaluate(() => ((window.curOrg.periodLocks || {}).log || [])[0].via), 'year_end', 'سجل القفل يذكر مصدره');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'close-guard-248', 'year-end-saved-locked.png') });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.248 AC-3 اعتماد إقفال سنة أُقفلت تلقائيًا: الاعتماد يقفل الفترات حتى شهر نهايتها', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/yend');
+  const y = await p.evaluate(() => new Date().getFullYear() - 1);
+  await p.evaluate((y) => { window.setOrg(g => ({ ...g, closeList: { on: false }, yearEnd: { enabled: true, auto: true, closeDate: (y - 1) + '-12-31' }, periodLocks: { ...(g.periodLocks || {}), lockedThrough: y + '-06' } }));
+    window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'je248a', date: y + '-08-10', status: 'posted', title: 'إيراد 248', memo: 'إيراد 248', lines: [{ code: '1101', debit: 300, credit: 0 }, { code: '4101', debit: 0, credit: 300 }] }, { id: 'je248b', date: (y + 1) + '-01-02', status: 'posted', title: 'بعد السنة', memo: 'بعد السنة', lines: [{ code: '1101', debit: 10, credit: 0 }, { code: '4101', debit: 0, credit: 10 }] }] })); }, y);
+  await p.waitForTimeout(400);
+  const btn = p.locator('button:has-text("اعتماد إقفال ' + y + '")'); assert.equal(await btn.count(), 1, 'السنة المنتهية تنتظر الاعتماد');
+  await p.evaluate(() => { window.lastSay = ''; });
+  await btn.click(); await p.waitForFunction(() => /اعتُمد إقفال السنة/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), y + '-12', 'قُفلت الفترات حتى شهر نهاية السنة');
+  assert.equal(await p.evaluate(() => ((window.curOrg.periodLocks || {}).log || [])[0].via), 'year_end');
+  assert.ok(await p.evaluate((y) => (window.curOrg.yearEnd.history || []).concat(window.curOrg.yearEnd.closeDate).includes(y + '-12-31'), y), 'السنة محفوظة دائمة');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 /* ——— v56.249 (AC-1، مراجعة 2026-12-14، قرار المجلس واعتماد المالك): موضع البند في قائمة الدخل صريح لا بتخمين الاسم ——— */
 test('v56.249 AC-1 بنود المصروفات: البند الجديد يلزمه موضعه في قائمة الدخل، والمقترح يُعتمد بلا تغيير أرقام، ووسم «تقدير» في القوائم', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Admin/admin');
