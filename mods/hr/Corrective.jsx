@@ -110,7 +110,7 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
           ...d,
           advances: !adv ? (d.advances || []) : (hasAdv ? (d.advances || []).map(a => a.correctiveId === r.id && !fiVoided(a) ? { ...a, amount: fineAmt } : a) : [adv, ...(d.advances || [])]),
           hrCorrective: (d.hrCorrective || []).map(x => x.id === r.id ? { ...x, status: 'approved', fineAmount: fineAmt, decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO(), decisionNote: note, expiresAt: correctiveExpiry(r.date, eraseDays), advanceId: adv ? adv.id : '', signRefId: r.id } : x),
-          hrSignDocs: (d.hrSignDocs || []).some(x => x.refId === r.id) ? (d.hrSignDocs || []) : [correctiveSignDoc({ ...r, fineAmount: fineAmt }, me), ...(d.hrSignDocs || [])]
+          hrSignDocs: (d.hrSignDocs || []).some(x => x.refId === r.id && x.status !== 'voided') ?   /* إعادة الاعتماد بعد التراجع: المحضر الملغى لا يمنع إصدار جديد */ (d.hrSignDocs || []) : [correctiveSignDoc({ ...r, fineAmount: fineAmt }, me), ...(d.hrSignDocs || [])]
         };
       }, { actionType: 'approve', targetType: 'corrective_action', targetId: r.id, branchName: r.branchName, title: 'اعتماد إجراء تأديبي', details: r.employeeName + ' · ' + (r.title || '') + ' · ' + penTypeAr(r.penaltyType) + (fineAmt ? ' · غرامة ' + money(fineAmt) + ' ر.س لشهر ' + month : '') + ' · صدر محضر للتوقيع' + (note ? ' · ' + note : '') });
       if (ok) say('اعتُمد الإجراء ✓' + (fineAmt ? ' ورُحِّلت الغرامة لمسيّر رواتب ' + month : '') + ' وصدر محضر بالعلم للتوقيع');
