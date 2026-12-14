@@ -11076,7 +11076,7 @@ test('v56.241 حجب بيانات الموظفين H2b: الآيبان مقنّ�
 test('v56.246 الفرع لكل سطر: مطفأ كما كان؛ مع المفتاح فرع لكل بند، والمخزون إلى مستودع فرعه، ومنع المجموعات البنكية المختلفة', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/purchasing:suppliers');
   await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { ...(g.taxCfg || {}), enabled: false },
-    branches: [{ id: 'b1', name: 'الأول', isActive: true, bankIban: 'SA01' }, { id: 'b2', name: 'الثاني', isActive: true, bankIban: 'SA01' }, { id: 'b3', name: 'الثالث', isActive: true, bankIban: 'SA99' }],
+    branches: [{ id: 'b1', name: 'الأول', isActive: true, bankAcc: '1201' }, { id: 'b2', name: 'الثاني', isActive: true, bankAcc: '1201' }, { id: 'b3', name: 'الثالث', isActive: true, bankIban: 'SA99' }],   // v56.246: المجموعة بحساب البنك في الدليل
     warehouses: [{ id: 'wh-main', name: 'الرئيسي', kind: 'main', accCode: '1601' }, { id: 'w1', name: 'مستودع الأول', kind: 'branch', branchId: 'b1', accCode: '1602' }, { id: 'w2', name: 'مستودع الثاني', kind: 'branch', branchId: 'b2', accCode: '1603' }],
     items: [{ id: 'v1', name: 'أرز', unit: 'كغ', cost: 5, type: 'raw' }], suppliers: [{ id: 's1', name: 'مورد التجربة' }] })); window.setOps(o => ({ ...o, invoices: [], stockMoves: [], whMoves: [] })); });
   await p.waitForTimeout(300);
@@ -11085,6 +11085,7 @@ test('v56.246 الفرع لكل سطر: مطفأ كما كان؛ مع المفت
   await p.locator('.modal button', { hasText: 'إلغاء' }).first().click(); await p.waitForTimeout(150);
   await p.evaluate(() => window.setOrg(g => ({ ...g, brLineV: { on: true } }))); await p.waitForTimeout(250);
   await p.locator('button', { hasText: 'فاتورة توريد جديدة' }).first().click(); await p.waitForTimeout(200);
+  await p.locator('.modal select', { has: p.locator('option', { hasText: 'المركز الرئيسي' }) }).first().selectOption('b1');   // فرع الرأس داخل فحص المجموعة (المراجعة)
   await p.selectOption('select[aria-label="صنف البند 1"]', 'v1'); await p.fill('input[aria-label="كمية البند 1"]', '10'); await p.fill('input[aria-label="سعر البند 1"]', '10');
   await p.selectOption('select[aria-label="فرع البند 1"]', 'b1');
   await p.locator('.modal button', { hasText: 'بند آخر' }).click();
