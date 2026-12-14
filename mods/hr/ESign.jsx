@@ -2,7 +2,8 @@
 import React, { useState, useEffect } from 'react';
 import { Check, Signature, FileText, Printer, Trash2 } from 'lucide-react';
 import { Modal, ROLES, SIGN_DOC_AR, SigView, SignDocsModal, arDT, escH, money, printA4, sigSvg, signDeclaration, signDocHtml, attToday } from '../../App.jsx';
-import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
+import { _xe } from '../../App.jsx';
+import { SignCodeCard } from './SignCodeCard.jsx';   // v56.258 (H3b)   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 
 export function ESign({ org, ops, me, myBranches, commit, say }) {
   const role = ROLES[me.role] || {};
@@ -75,6 +76,7 @@ export function ESign({ org, ops, me, myBranches, commit, say }) {
         </div>
       )}
 
+      {view === 'kiosk' && branch && isAll && <SignCodeCard org={org} ops={ops} emps={emps} say={say} />}
       {view === 'kiosk' && branch && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 4 }}><Signature size={15} color="var(--brass)" />كشك التوقيع الإلكتروني — {branch.name}</div>

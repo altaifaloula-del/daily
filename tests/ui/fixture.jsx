@@ -9,7 +9,7 @@ const M = { ...M0, TenantBranding };   /* v56.0: شاشة هوية المنشأ�
 import { CSS } from '../../styles.js'; import { domI18n, setLangGlobal } from '../../i18n.js';
 import { setInfoTips, infoTipsOn } from '../../infotips.js';
 import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';
-import { HrPiiPermCard } from '../../mods/admin/HrPiiPermCard.jsx'; import { authApi } from '../../storage.js';   // v56.236 #hrperm[/nomfa]
+import { HrPiiPermCard } from '../../mods/admin/HrPiiPermCard.jsx'; import { hrpSetLoaded } from '../../hr-pii.js'; import { authApi } from '../../storage.js';   // v56.236 #hrperm[/nomfa]
 import { AcctSkel } from '../../mods/ui/AcctSkel.jsx';   // v56.132 #skel/<tb|fs>[/from] — هيكل التحميل وحده (لقطات ووصولية)   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
 // تاريخ محلي (مثل today() في المنصة) — toISOString يعطي تاريخ UTC فيختلف اليوم بين منتصف الليل و3 فجرًا بتوقيت الرياض
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const dA = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return iso(x); };
@@ -123,6 +123,7 @@ function ItipHost() {
       React.createElement(InfoTip, { title: 'قائمة الدخل' }, 'الإيرادات والمصروفات وصافي الربح/الخسارة بأرقام الفترة المحددة.')));
 }
 // v56.236: #hrperm[/nomfa] — بطاقة صلاحيات بيانات الموظفين الحساسة بخادم بديل يسجّل ما يُحفظ (لا Firebase)
+window.__hrpSet = hrpSetLoaded;   // v56.258: محاكاة ما حمّله الجهاز من بيانات محمية
 function HrPermHost() {
   window.__hrp = window.__hrp || { saved: [], org: null };
   authApi.getHrPerm = async () => ({ roles: { accountant_view: ['iban'] } });

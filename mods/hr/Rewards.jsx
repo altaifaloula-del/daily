@@ -4,6 +4,8 @@ import { PenLine, Coins, ShieldCheck, TrendingUp, Send, Trash2, Check, X, Plus, 
 import { Field, LOCK_MSG, ROLES, defaultRewardTiers, hrScoreFor, lockedThru, money, nowISO, rewardSignDoc, attToday, uid } from '../../App.jsx';
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { hrpCan } from '../../hr-pii.js';   // v56.258 (H3b)
+import { hrsOn, HRS_APPROVE_MSG } from '../../App.jsx';
 
 export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -60,6 +62,8 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
     if (!canApprove) return;
     const note = (notes[r.id] || '').trim();
     if (approve) {
+      if (hrsOn(org) && !hrpCan(org, 'sal')) return say(HRS_APPROVE_MSG, 'no');   // v56.258 (H3b) قرار المالك: يعتمد المبلغ صاحب صلاحية الرواتب بالخطوتين
+      if (hrsOn(org) && !(Number(r.amount) > 0)) return say('لا اعتماد بلا مبلغ — أدخل مبلغ ' + kindAr(r.kind), 'no');   // قرار المالك 10 (مدقق صحة العمليات المحاسبية 3)
       if (lockedThru(org) && r.month <= lockedThru(org)) return say(LOCK_MSG(r.month + '-01'), 'no');
       // idempotent: إن كانت حركة الراتب موجودة من محاولة سابقة لم تكتمل، لا تُنشأ ثانية
       const existing = (ops.advances || []).find(a => a.rewardId === r.id);

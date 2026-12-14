@@ -1,9 +1,17 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Signature, Check, PenLine, Eye, CheckCircle2 } from 'lucide-react';
-import { Field, HrSignPad, Modal, ROLES, SIGN_DOC_AR, money, nowISO, sha, sigPoints, signDeclaration, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg } from '../../App.jsx';
+import { Field, HrSignPad, Modal, ROLES, SIGN_DOC_AR, money, nowISO, sha, sigPoints, signDeclaration, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg, hrsOn } from '../../App.jsx';
+import { SrvSignModal } from './SrvSignModal.jsx';   // v56.258 (H3b)
 
-export function SignDocsModal({ org, ops, me, emp, docs, onClose, commit, say, via }) {
+export function SignDocsModal(props) {
+  // v56.258 (H3b): التوقيع عبر الخادم مفعّل ⇒ القسائم والإشعارات المالية برقم التوقيع (الإجازات كما كانت)
+  const { org, docs } = props;
+  const srvDocs = hrsOn(org) ? (docs || []).filter(d => d && d.status === 'pending' && ['payslip', 'reward', 'penalty', 'corrective'].includes(d.docType) && !(d.docType === 'corrective' && !(Number(d.amount) > 0))) : [];
+  if (srvDocs.length) return <SrvSignModal {...props} docs={srvDocs} />;
+  return <SignDocsLocal {...props} />;
+}
+function SignDocsLocal({ org, ops, me, emp, docs, onClose, commit, say, via }) {
   const isAll = (ROLES[me.role] || {}).scope === 'all';
   const pinRec = (ops.hrPins || []).find(p => p.employeeId === emp.id) || {};
   const hasPin = !!pinRec.pinHash;

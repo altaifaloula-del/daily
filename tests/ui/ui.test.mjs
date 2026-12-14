@@ -11333,3 +11333,47 @@ for (const kind of ['legacy', 'p2']) {
     assert.deepEqual(errs, []); await ctx.close();
   });
 }
+
+test('v56.258 التوقيع عبر الخادم (H3b): مطفأ ⇒ كما كان؛ مفعّل ⇒ رقم التوقيع والمبلغ من الخادم ونص الإقرار المعتمد، والختم يحدّث نسخة الفرع، ورمز المركز', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-sign-258'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 }, deviceScaleFactor: 2 }, 'live/Hub/admin/hr:esign');
+  const calls = [];
+  await p.route('**/api/hr/sign/**', async (route) => { const op = route.request().url().split('/').pop(); const body = JSON.parse(route.request().postData() || '{}'); calls.push([op, body]);
+    const J = (x, st = 200) => route.fulfill({ status: st, contentType: 'application/json', body: JSON.stringify(x) });
+    if (op === 'open') return body.pin === '483920' ? J({ ok: true, ticket: 'T1', docs: [{ id: 'sd1', docType: 'payslip', month: '2026-11', title: 'إقرار', amount: 4321.5, lines: { base: 4000, allow: 500, gross: 4500, draws: 0, cuts: 178.5, net: 4321.5 } }] }) : J({ error: 'تعذّر التحقق — تأكد من رقم التوقيع، أو راجع المركز' }, 403);
+    if (op === 'commit') return J({ ok: true, signedAt: '2026-12-15T09:00:00.000Z', seal: 'k:abc' });
+    if (op === 'code') return J({ ok: true, code: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-23', expiresAt: '2026-12-18T09:00:00.000Z' });
+    return J({ ok: true }); });
+  await p.waitForSelector('text=كشك التوقيع الإلكتروني', { timeout: 15000 }); await settle(p);
+  await p.evaluate(() => window.setOps(o => ({ ...o, hrSignDocs: [{ id: 'sd1', branchId: 'b1', branchName: 'المثال طيبة', employeeId: 'e1', employeeName: 'أحمد علي', docType: 'payslip', month: '2026-11', title: 'إقرار استلام راتب شهر 2026-11', amount: 4321.5, lines: { net: 4321.5 }, status: 'pending', issuedAt: '2026-12-01T10:00:00Z' }] })));
+  await p.waitForTimeout(300);
+  // مطفأ: النافذة القديمة (رقم PIN الحضور)
+  await p.locator('button.card', { hasText: 'أحمد علي' }).first().click(); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-srv-pin]').count(), 0, 'مطفأ ⇒ المسار القديم كما كان');
+  await p.keyboard.press('Escape'); await p.locator('.modal button', { hasText: 'إلغاء' }).first().click().catch(() => {}); await p.waitForTimeout(200);
+  // مفعّل
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, hrPii: { on: true, mode: 'dual', slipSrv: true } })); window.__hrpSet(['sal', 'nat', 'iban', 'id', 'mob']); }); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-signcode]').count(), 1, 'بطاقة الرمز لصاحب صلاحية الرواتب');
+  await p.selectOption('[data-signcode] select', 'e1');
+  await p.locator('[data-signcode-issue]').click(); await p.waitForSelector('[data-signcode-value]');
+  assert.equal((await p.locator('[data-signcode-value]').innerText()).trim(), 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-23');
+  await p.screenshot({ path: dir + '/01-code.png' });
+  await p.locator('.modal button', { hasText: 'إغلاق' }).first().click(); await p.waitForTimeout(200);
+  await p.locator('button.card', { hasText: 'أحمد علي' }).first().click(); await p.waitForSelector('[data-srv-pin]');
+  assert.doesNotMatch(await p.locator('.modal').first().innerText(), /4,?321/, 'لا مبلغ قبل رقم التوقيع');
+  await p.screenshot({ path: dir + '/02-pin.png' });
+  await p.fill('input[aria-label="رقم التوقيع"]', '000001'); await p.locator('[data-srv-open]').click(); await p.waitForTimeout(300);
+  assert.match(await say(p), /تعذّر التحقق/, 'رد الخادم الموحّد');
+  await p.fill('input[aria-label="رقم التوقيع"]', '483920'); await p.locator('[data-srv-open]').click(); await p.waitForSelector('[data-srv-doc]');
+  assert.match(await p.locator('[data-srv-amount]').innerText(), /4,?321\.50/, 'المبلغ من الخادم');
+  assert.match(await p.locator('[data-srv-decl]').innerText(), /أقر أنا الموظف الموقّع أدناه باستلام راتبي/, 'نص الإقرار المعتمد');
+  await p.locator('label', { hasText: 'قرأتُ نص الإقرار' }).click();
+  const pad = p.locator('[data-srv-doc] canvas').first(); const bb = await pad.boundingBox();
+  await p.mouse.move(bb.x + 20, bb.y + 30); await p.mouse.down(); for (let i = 1; i <= 12; i++) await p.mouse.move(bb.x + 20 + i * 12, bb.y + 30 + (i % 2) * 20); await p.mouse.up();
+  await p.screenshot({ path: dir + '/03-sign.png' });
+  await p.locator('[data-srv-sign]').click(); await p.waitForTimeout(500);
+  const c = calls.find(x => x[0] === 'commit'); assert.equal(c[1].ticket, 'T1'); assert.equal(c[1].docId, 'sd1'); assert.ok(!('decl' in c[1]), 'نص الإقرار لا يُرسل من الجهاز');
+  const d = await p.evaluate(() => window.cur.hrSignDocs.find(x => x.id === 'sd1'));
+  assert.equal(d.status, 'signed'); assert.equal(d.srv, true); assert.equal(d.signedAt, '2026-12-15T09:00:00.000Z', 'وقت الخادم'); assert.equal(d.pinVerified, true);
+  assert.deepEqual(errs, []); await ctx.close();
+});

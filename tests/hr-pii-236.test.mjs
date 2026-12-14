@@ -194,3 +194,11 @@ test('H2b إخفاء مكمّل: طرح الفروع الظاهرة من الإ�
   assert.ok(t.fc - shown !== 9000, 'الطرح لا يعطي راتب الفرد');
   assert.equal(hrpTotals([...mk('b1', 3, 1), ...mk('b2', 3, 1)], () => 0).small.length, 0, 'لا مخفي ⇒ لا إخفاء مكمّل');
 });
+
+test('v56.258 الحارس: «معلّق ⇒ موقّع» وحده لا يُعدّ تغييرًا ماليًا، والإلغاء يبقى مُراقبًا', () => {
+  const sd = { id: 'p1', docType: 'payslip', amount: 3500, status: 'pending' };
+  const b = { hrSignDocs: [sd] };
+  assert.equal(hrpPayAdds(b, { hrSignDocs: [{ ...sd, status: 'signed', sig: { s: [] }, signedAt: 'T', srv: true }] }), false, 'التوقيع');
+  assert.equal(hrpPayAdds(b, { hrSignDocs: [{ ...sd, status: 'voided' }] }), true, 'الإلغاء');
+  assert.equal(hrpPayAdds(b, { hrSignDocs: [{ ...sd, status: 'signed', amount: 3600 }] }), true, 'تغيير المبلغ مع التوقيع');
+});

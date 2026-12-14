@@ -286,6 +286,7 @@ function pinFail(id, now = Date.now()) { try { const r = JSON.parse(localStorage
   localStorage.setItem(pinLockKey(id), JSON.stringify(n >= PIN_MAX_TRIES ? { n: 0, until: now + PIN_LOCK_MS } : { n })); return n >= PIN_MAX_TRIES ? Math.ceil(PIN_LOCK_MS / 60000) : 0; } catch { return 0; } }
 function pinOk(id) { try { localStorage.removeItem(pinLockKey(id)); } catch { } }
 const pinLockMsg = (m) => 'محاولات خاطئة كثيرة — أُوقف الإدخال بالرقم على هذا الجهاز ' + m + ' دقيقة';
+export { hrsOn, hrsNew, hrsGone, hrsRecord, hrsState, HRS_APPROVE_MSG, hrSignApi, hrsQueue };
 export { pinKdf, pinMake, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg, PIN_KDF_ITER, PIN_MAX_TRIES };
 /* المسافة بالأمتار بين نقطتين (Haversine) — للتحقّق من نطاق جيوفنس الفرع عند تسجيل الحضور (م3) */
 function haversineMeters(lat1, lng1, lat2, lng2) {
@@ -5677,7 +5678,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.257';
+const APP_VER = 'v56.258';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6778,6 +6779,7 @@ function PlatformApp() {
       if (probe) { say(HRP_PAY_MSG, 'no'); return false; }
     }
     // v41.9: نلتقط قائمة الإغلاقات قبل/بعد آخر تطبيق للتعديل لنسخ الفرق إلى السجلات المستقلة (إن فُعّلت)
+    let hsB = null, hsA = null;   // v56.258 (H3b)
     let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null, opB = {}, opA = {}, otB = {}, otA = {}, ohB = {}, ohA = {};
     // v42.2: علامات العرض (_clr*) لا تُحفظ أبدًا — تُنزع من أي إغلاق قبل الكتابة
     // v56.132: log.ms إشارة عرض من موضع الحفظ (draft|pending|posted|saved) — لا تُكتب في سجل التدقيق، ولا أثر لها والمفتاح مطفأ
@@ -6790,7 +6792,11 @@ function PlatformApp() {
       fdB = { pi: d.invoices, si: d.salesInvoices, cv: d.cashVouchers }; fdA = r ? { pi: r.invoices, si: r.salesInvoices, cv: r.cashVouchers } : {};
       opB = {}; opA = {}; OPSR_KINDS.forEach(k => { opB[k] = d[k]; opA[k] = r ? r[k] : undefined; });   // v56.76 المخزون → ops_rec
       otB = {}; otA = {}; OPST_KINDS.forEach(k => { otB[k] = d[k]; otA[k] = r ? r[k] : undefined; });   // v56.78 الخزينة والرواتب → ops_rec
-      ohB = {}; ohA = {}; OPSH_KINDS.forEach(k => { ohB[k] = d[k]; ohA[k] = r ? r[k] : undefined; }); return r; });   // v56.83 الموارد البشرية → ops_rec
+      ohB = {}; ohA = {}; OPSH_KINDS.forEach(k => { ohB[k] = d[k]; ohA[k] = r ? r[k] : undefined; }); hsB = d.hrSignDocs; hsA = r ? r.hrSignDocs : undefined; return r; });
+    // v56.258 (H3b): نسخة محمية من القسائم والإشعارات المالية الجديدة في hr_slips بعد نجاح الحفظ — مطفأ حتى org.hrPii.slipSrv
+    if (ok && hsA && hsA !== hsB && hrsOn(orgNow.current)) { const nw = hrsNew(hsB, hsA); if (nw.length) hrsQueue(nw).then(st => { if (st && st.fail) say('⚠ حُفظ المستند، لكن تعذّرت نسخته المحمية (' + st.fail + ') — يلزم صاحب صلاحية الرواتب بدخول التحقق بخطوتين، ثم «مزامنة النسخ المحمية»', 'no'); });
+      // مدقق صحة العمليات المحاسبية 5: إلغاء أو حذف أو تراجع في نسخة الفرع ⇒ إلغاء النسخة المحمية عبر الخادم بالسبب (لا إقرار مختوم بمبلغ أُلغي)
+      const gone = hrsGone(hsB, hsA); if (gone.length) hrsVoidQueue(gone).then(st => { if (st && st.fail) say('⚠ أُلغي المستند في الفرع، لكن تعذّر إلغاء نسخته المحمية (' + st.fail + ') — يلغيها صاحب صلاحية الرواتب بالخطوتين', 'no'); }); }   // v56.83 الموارد البشرية → ops_rec
     if (ok && clAfter && clAfter !== clBefore && clrOn(orgNow.current)) clrQueue(clBefore, clAfter);   // بالخلفية وبالترتيب — لا يؤخر الحفظ
     if (ok && poAfter && poAfter !== poBefore && posrOn(orgNow.current)) posrQueue(poBefore, poAfter);
     if (ok && mcAfter && mcAfter !== mcBefore && grrOn(orgNow.current)) { const nw = mkcDiff(mcBefore, mcAfter); if (nw.length) grrQueue('mkc', nw); }   // v56.17 الموافقات → mkt_consents   // v56.4 (POS 2a) نسخ الفواتير لسجلاتها المحمية — بالخلفية
@@ -20165,6 +20171,53 @@ const CTL_TIMEOUT = 10000;
 const ctlTimeout = (p, ms = CTL_TIMEOUT) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'timeout' })), ms))]);
 let _ctlId = null;
 /** هوية الكتابة كما تراها القواعد: البريد الموثّق + الدور من العضوية (لا من الواجهة) */
+/* ===== v56.258 (H3b، قرارات المالك 2026-12-14) — النسخة المحمية من القسائم والإشعارات المالية في hr_slips =====
+   تُكتب بعد نجاح حفظ مستند الفرع (مدقق صحة العمليات المحاسبية 8: بمعرّفات الحالة المحفوظة)، بقواعد hrSlipNew: صاحب صلاحية الرواتب بالخطوتين،
+   «معلّق» بلا توقيع، ووقت الخادم. مطفأ حتى org.hrPii.slipSrv. الإلغاء والتوقيع عبر الخادم (server-hrsign.js). */
+const HRS_APPROVE_MSG = 'اعتماد المبلغ لصاحب صلاحية الرواتب بدخول التحقق بخطوتين';
+const hrsOn = (org) => !!(org && org.hrPii && org.hrPii.on === true && org.hrPii.slipSrv === true);
+const HRS_TYPES = ['payslip', 'reward', 'penalty', 'corrective'];
+function hrsNew(before, after) {
+  const had = new Set((before || []).map(x => x && x.id));
+  // مدقق الأمن 5: المحضر التأديبي بلا غرامة لا مبلغ فيه يُحمى ⇒ يبقى على مسار التوقيع القديم
+  return (after || []).filter(x => x && x.id && !had.has(x.id) && HRS_TYPES.includes(x.docType) && x.status === 'pending' && !(x.docType === 'corrective' && !(Number(x.amount) > 0)));
+}
+function hrsRecord(d) {
+  const lines = d.lines && typeof d.lines === 'object' ? Object.fromEntries(Object.entries(d.lines).filter(([, v]) => typeof v === 'number' && isFinite(v)).slice(0, 20)) : null;
+  const r = { id: String(d.id), branchId: String(d.branchId || ''), employeeId: String(d.employeeId || ''), docType: d.docType, amount: Math.max(0, Math.round((Number(d.amount) || 0) * 100) / 100), status: 'pending' };
+  if (d.refId) r.refId = String(d.refId).slice(0, 120); if (d.employeeName) r.employeeName = String(d.employeeName).slice(0, 120);
+  if (d.month) r.month = String(d.month).slice(0, 7); if (d.title) r.title = String(d.title).slice(0, 200); if (d.reason) r.reason = String(d.reason).slice(0, 1000);
+  if (lines) r.lines = lines;
+  return r;
+}
+/** ما خرج من «معلّق/موقّع» في نسخة الفرع (أُلغي أو حُذف) من القسائم والإشعارات المالية ⇒ [{id, reason}] */
+function hrsGone(before, after) {
+  const A = new Map((after || []).filter(Boolean).map(x => [x.id, x]));
+  return (before || []).filter(x => x && HRS_TYPES.includes(x.docType) && (x.status === 'pending' || x.status === 'signed')).map(x => {
+    const y = A.get(x.id); if (y && (y.status === 'pending' || y.status === 'signed')) return null;
+    return { id: x.id, reason: (y && (y.voidReason || y.reason && 'إلغاء في الفرع')) || (y ? 'أُلغي في الفرع' : 'حُذف أو تُرجع عنه في الفرع') };
+  }).filter(Boolean);
+}
+let _hrsVChain = Promise.resolve();
+const hrsVoidQueue = (items) => { const p = _hrsVChain.then(async () => { let ok = 0, fail = 0;
+  for (const it of items) { const r = await hrSignApi('void', { docId: it.id, reason: String(it.reason || 'إلغاء في الفرع').slice(0, 300) }); if (r.ok || r.code === 409) ok++; else fail++; }
+  return { ok, fail }; }).catch(() => null); _hrsVChain = p; return p; };
+let _hrsState = { at: 0, ok: 0, fail: 0, lastErr: '' };
+const hrsState = () => _hrsState;
+async function hrsMirror(items) {
+  const c = await ctlIdentity();
+  if (!c) { _hrsState = { ..._hrsState, at: Date.now(), fail: _hrsState.fail + items.length, lastErr: 'no-identity' }; return { ok: 0, fail: items.length }; }
+  let ok = 0, fail = 0, lastErr = '';
+  for (const d of items) { const ref = c.f.doc(c.f.db, 'hr_slips', String(d.id)); const rec = hrsRecord(d);
+    try { await ctlTimeout(c.f.setDoc(ref, { ...rec, issuedAt: c.f.serverTimestamp(), issuedBy: c.email })); ok++; }
+    catch (e) {   // موجود سلفًا بالمبلغ نفسه (مزامنة ثانية أو رد ضائع) ⇒ ليس خطأ
+      const snap = await ctlTimeout(c.f.getDoc(ref)).catch(() => null); const r = snap && snap.exists() ? snap.data() : null;
+      if (r && Math.abs((Number(r.amount) || 0) - rec.amount) < 0.005 && r.employeeId === rec.employeeId) ok++; else { fail++; lastErr = (e && e.code) || 'error'; } } }
+  _hrsState = { at: Date.now(), ok: _hrsState.ok + ok, fail: _hrsState.fail + fail, lastErr: lastErr || _hrsState.lastErr };
+  return { ok, fail, lastErr };
+}
+let _hrsChain = Promise.resolve();
+const hrsQueue = (items) => { const p = _hrsChain.then(() => hrsMirror(items)).catch(() => null); _hrsChain = p; return p; };
 async function ctlIdentity() {
   let f = null; try { f = await qrFs(); } catch { f = null; }
   if (!f) return null;
@@ -20827,6 +20880,16 @@ async function ledgerApi(items) {
   const b = srvBase(); if (!b) throw Object.assign(new Error('الخادم غير مهيأ لهذه النسخة'), { code: 'no-server' });
   const r = await fetch(b + '/api/ledger/post', { method: 'POST', headers: await aiHeaders(), body: JSON.stringify({ items }) });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || ('HTTP ' + r.status)), { code: 'http-' + r.status }); return j.results || [];
+}
+/** v56.258 (H3b) — توقيع القسائم عبر الخادم (/api/hr/sign/*): يعيد الرد { ok, ... } أو { ok:false, why, code }. لا توقيع دون اتصال (قرار المالك). */
+async function hrSignApi(op, body) {
+  if (!['code', 'enroll', 'open', 'commit', 'unlock', 'witness', 'void', 'wlist'].includes(op)) return { ok: false, why: 'عملية غير معروفة' };
+  const b = srvBase(); if (!b) return { ok: false, why: 'التوقيع يتطلب اتصالًا بالخادم' };
+  const ac = typeof AbortController === 'function' ? new AbortController() : null; const tm = ac ? setTimeout(() => ac.abort(), 20000) : null;
+  try { const r = await fetch(b + '/api/hr/sign/' + op, { method: 'POST', headers: await aiHeaders(), body: JSON.stringify(body || {}), ...(ac ? { signal: ac.signal } : {}) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) return { ok: false, why: j.error || ('تعذّر الطلب (' + r.status + ')'), code: r.status }; return { ok: true, ...j }; }
+  catch (e) { return { ok: false, why: e && e.name === 'AbortError' ? 'انتهت المهلة — أعد المحاولة' : 'التوقيع يتطلب اتصالًا بالخادم — لا توقيع دون اتصال' }; }
+  finally { if (tm) clearTimeout(tm); }
 }
 /** v56.46 — تفويض البيع الآجل من الخادم (/api/pos/credit-auth): يحسب التعرض ويحجز بمعرّف الطلب. يعيد { ok, dueDate, terms, avail, authId } أو { ok:false, why } */
 async function posCreditAuthApi(body) {

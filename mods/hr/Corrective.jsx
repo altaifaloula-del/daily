@@ -4,6 +4,8 @@ import { PenLine, ShieldAlert, ShieldCheck, ClipboardCheck, Scale, Send, Trash2,
 import { Field, LOCK_MSG, PEN_TYPES, ROLES, activePriorCorrectives, correctiveExpiry, correctiveSignDoc, daysBetween, defaultHrPolicies, defaultPenaltySchedule, fineSuggest, hrScoreFor, isoD, lockedThru, money, nowISO, penTypeAr, pipTriggered, suggestNextLevel, attToday, attDay, uid } from '../../App.jsx';   // v56.89: مهلة التظلم بيوم الرياض لتاريخ القرار (لا تاريخ UTC)
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { hrpCan } from '../../hr-pii.js';   // v56.258 (H3b)
+import { hrsOn, HRS_APPROVE_MSG } from '../../App.jsx';
 
 export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -86,6 +88,7 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
     if (!canApprove) return;
     const note = (notes[r.id] || '').trim();
     if (approve) {
+      if (r.penaltyType === 'fine' && hrsOn(org) && !hrpCan(org, 'sal')) return say(HRS_APPROVE_MSG, 'no');   // v56.258 (H3b) قرار المالك: الغرامات مثل الجزاءات
       const month = r.month || (r.date || '').slice(0, 7);
       let adv = null, fineAmt = 0;
       if (r.penaltyType === 'fine') {
