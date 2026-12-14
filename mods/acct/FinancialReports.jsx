@@ -60,7 +60,7 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
       ['تطبيقات التوصيل', data.R.del], ...(data.R.credit ? [['مبيعات آجلة من نقطة البيع', data.R.credit]] : []), ['إجمالي الإيراد', data.grossRevenue],
       ['عمولات التطبيقات', -data.commissions], ['صافي الإيراد', data.netRevenue],
       ...data.byCat.map(x => ['مصروف: ' + x.n, -x.v]),
-      ['الالتزامات الثابتة', -data.fixedTotal], ['الرواتب غير المصروفة', -data.payrollRemaining],
+      ['الالتزامات الثابتة', -data.fixedTotal], ['الرواتب غير المصروفة', data.payrollNA ? 'غير متاح' : -data.payrollRemaining],
       ['إجمالي التكاليف', -data.totalCost], ['الربح التشغيلي', data.operatingProfit],
       ['ض.ق.م المستحقة', -data.vatDue], ['صافي الربح بعد الضريبة', data.netAfterVat],
       ['فروقات الصندوق', data.cashVariance]
@@ -76,7 +76,7 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
       ['تطبيقات التوصيل', +data.R.del.toFixed(2)], ...(data.R.credit ? [['مبيعات آجلة من نقطة البيع', +data.R.credit.toFixed(2)]] : []), ['إجمالي الإيراد', +data.grossRevenue.toFixed(2)],
       ['عمولات التطبيقات', -+data.commissions.toFixed(2)], ['صافي الإيراد', +data.netRevenue.toFixed(2)],
       ...data.byCat.map(x => ['مصروف: ' + x.n, -+x.v.toFixed(2)]),
-      ['الالتزامات الثابتة', -+data.fixedTotal.toFixed(2)], ['الرواتب غير المصروفة', -+data.payrollRemaining.toFixed(2)],
+      ['الالتزامات الثابتة', -+data.fixedTotal.toFixed(2)], ['الرواتب غير المصروفة', data.payrollNA ? 'غير متاح' : -+data.payrollRemaining.toFixed(2)],
       ['إجمالي التكاليف', -+data.totalCost.toFixed(2)], ['الربح التشغيلي', +data.operatingProfit.toFixed(2)],
       ['ض.ق.م المستحقة', -+data.vatDue.toFixed(2)], ['فروقات الصندوق', +data.cashVariance.toFixed(2)]
     ];
@@ -222,6 +222,7 @@ export function FinancialReports({ org, ops, myBranches, scoped, say }) {
         {data.byCat.map(x => <L key={x.id} k={x.n} v={-x.v} c="var(--rose)" ind />)}
         <L k="الالتزامات الثابتة" v={-data.fixedTotal} c="var(--rose)" ind />
         <L k="الرواتب غير المصروفة بالفروع" v={-data.payrollRemaining} c="var(--rose)" ind />
+        {data.payrollNA && <div className="note" data-pay-na style={{ fontSize: 11.5 }}>الرواتب غير متاحة على هذا الجهاز (بلا صلاحية الرواتب ولا إجمالي محسوب بعد) — الرقم أعلاه لا يشملها.</div>}
         <L k="إجمالي التكاليف" v={-data.totalCost} c="var(--rose)" bold sub />
         <L k="الربح التشغيلي" v={data.operatingProfit} c={data.operatingProfit >= 0 ? 'var(--mint)' : 'var(--rose)'} bold />
         <L k="ضريبة القيمة المضافة المستحقة" v={-data.vatDue} c="var(--amber)" ind />

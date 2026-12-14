@@ -109,6 +109,8 @@ import * as P85 from './b81-hr-pii.js';   // v56.236 صلاحيات بيانات
 parts.push(P85);
 import * as P84 from './b80-hr-pii-h2.js';   // v56.239 حجب بيانات الموظفين H2a
 parts.push(P84);
+import * as P86 from './b82-hr-pii-h2b.js';   // v56.241 حجب بيانات الموظفين H2b
+parts.push(P86);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

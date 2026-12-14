@@ -60,7 +60,9 @@ export function composeLogical(values, meta = {}) {
   const branchesDocs = Object.keys(values).filter(k => /^rms8_br_/.test(k)).length;
   // v56.37: أسماء عملاء الولاء المفصولة (سجل لكل فرع + سجل المركز) — تُحفظ كما هي
   const lynKs = Object.keys(values).filter(k => /^rms8_lyb_/.test(k) || k === 'rms8_lyc').sort(); const lyn = lynKs.length ? Object.fromEntries(lynKs.map(k => [k, values[k] || null])) : null;
-  return { meta: { app: 'rms8', kind: 'nightly', exportedAt: new Date().toISOString(), by: 'النسخ الليلي (GitHub Actions)', branchesDocs, ...meta }, org, ops, hist: values.rms8_hist || null, loy: values.rms8_loy || null, ...(lyn ? { loyNames: lyn } : {}) };
+  // v56.241 (H2b، مدقق الأمن): مستندات بيانات الموظفين المحمية تُحفظ في النسخة (كانت تضيع في وضع الفصل) — منفصلة كما في السحابة
+  const hrpKs = Object.keys(values).filter(k => /^rms8_hrp_(id|iban|sal|mob|nat)$/.test(k)).sort(); const hrp = hrpKs.length ? Object.fromEntries(hrpKs.map(k => [k.slice(9), values[k] || null])) : null;
+  return { ...(hrp ? { hrp } : {}), meta: { app: 'rms8', kind: 'nightly', exportedAt: new Date().toISOString(), by: 'النسخ الليلي (GitHub Actions)', branchesDocs, ...meta }, org, ops, hist: values.rms8_hist || null, loy: values.rms8_loy || null, ...(lyn ? { loyNames: lyn } : {}) };
 }
 
 export function encrypt(buf, pass) {
@@ -76,4 +78,25 @@ export function decrypt(file, pass) {
   const key = crypto.pbkdf2Sync(Buffer.from(String(pass), 'utf8'), salt, ITER, 32, 'sha256');
   const d = crypto.createDecipheriv('aes-256-gcm', key, iv); d.setAuthTag(tag);
   return Buffer.concat([d.update(body), d.final()]);
+}
+
+/** v56.241 (H2b، مدقق الأمن): أجزاء يتيمة لمستند مقسّم — أجزاء لا يشير إليها الرأس الحالي (نسخة ver أخرى، أو رقم ≥ parts).
+ *  تبقى قابلة للقراءة بقاعدة المستند نفسه، فقد تحمل نسخة قديمة كاملة من الحقول الحساسة (التفريغ بعد 60 ثانية «بأفضل جهد»).
+ *  docs: { id: data } لمجموعة platform ⇒ [{ id, bytes }] (الأحجام فقط — لا قيم). base: اسم المستند الأساسي. */
+export function orphanChunks(docs, base = 'rms8_org') {
+  const head = docs[base]; const out = [];
+  const ver = head && head.ver ? String(head.ver) : '', parts = head ? Number(head.parts) || 1 : 0;
+  for (const id of Object.keys(docs)) {
+    const m = CHUNK_RE.exec(id); if (!m || m[1] !== base) continue;
+    const cv = m[2] || '', i = Number(m[3]);
+    const live = !!head && parts > 1 && cv === ver && i < parts;
+    if (!live) out.push({ id, bytes: typeof (docs[id] || {}).chunk === 'string' ? Buffer.byteLength(docs[id].chunk, 'utf8') : 0 });
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+/** v56.241 (مدقق الأمن): يفصل الأجزاء اليتيمة إلى ما يُحذف بأمان (أقدم من minAgeMin دقيقة) وما هو حديث (قد يكون نسخة كتابة جارية) */
+export function orphanSafe(orphans, updTimes, nowMs, minAgeMin) {
+  const ok = [], young = [];
+  for (const x of orphans || []) { const t = Date.parse((updTimes || {})[x.id] || ''); (Number.isFinite(t) && nowMs - t >= minAgeMin * 60000 ? ok : young).push(x); }
+  return { ok, young };
 }

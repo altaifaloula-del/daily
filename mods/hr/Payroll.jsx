@@ -22,7 +22,7 @@ import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام 
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 فصل المهام
 import { TicketsCard } from './TicketsCard.jsx';   // v56.175 (PY-01)
 import { tkOn } from '../../App.jsx';
-import { hrpReadyNow, HRP_PAY_MSG } from '../../hr-pii.js';   // v56.239 (H2a)
+import { hrpReadyNow, HRP_PAY_MSG, hrpCanAll } from '../../hr-pii.js';   // v56.239 (H2a)
 const SAL_KEYS = ['baseSalary', 'housingAllowance', 'transportAllowance', 'otherAllowance'];   // v56.130 مبالغ الراتب التي يشملها اعتماد التعديل
 const SAL_AR = { baseSalary: 'الأساسي', housingAllowance: 'بدل السكن', transportAllowance: 'بدل النقل', otherAllowance: 'بدلات أخرى' };
 
@@ -150,6 +150,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     const sigs = await loadIbanSigs();
     if (sigs === 'err') return say('تعذّر التحقق من توثيق الآيبانات — تحقق من الاتصال وأعد المحاولة (لم يُصدَر الملف)', 'no');
     // v56.130 (قرار المالك): بلا هوية سحابية لا يمكن التحقق من التوثيق ⇒ لا يُصدَر الملف (كان يُصدَر بالآيبان كما هو دون تحقق)
+    if (!hrpCanAll(org, ['iban', 'id', 'sal', 'nat'])) return say('لا يُصدَر ملف حماية الأجور: يتطلب صلاحيات الآيبان والهوية والرواتب والجنسية بدخول التحقق بخطوتين', 'no');   // v56.241 (H2b): لا ملف ببيانات ناقصة
     if (sigs === null) return say('لا يُصدَر ملف حماية الأجور: تعذّر التحقق من توثيق الآيبانات (لا اتصال سحابي موثّق) — سجّل الدخول بحساب المنشأة وأعد المحاولة', 'no');
     const IS = ibanStatus(org, sigs); const effOf = (e) => { const p = IS.payees.find(x => x.ent === 'emp:' + e.id); return sigs === null ? ibanNorm(e.iban) : (p && p.effective) || ''; };
     const blocked = sigs === null ? [] : rows.filter(r => r.e.iban && !effOf(r.e));

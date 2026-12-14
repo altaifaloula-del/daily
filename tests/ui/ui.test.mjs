@@ -10993,3 +10993,38 @@ test('v56.236 صلاحيات بيانات الموظفين الحساسة: ال�
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تمرير أفقي للصفحة على الجوال');
     await p.screenshot({ path: dir + '/03-perm-mobile.png' }); await ctx.close(); }
 });
+
+test('v56.241 حجب بيانات الموظفين H2b: الآيبان مقنّع بلا صلاحيته، وأرصدة الموظفين بالإجمالي وكشف الموظف محجوب، والمطفأ كما كان', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-pii-241'; fs.mkdirSync(dir, { recursive: true });
+  const split = () => window.setOrg(g => ({ ...g, hrPii: { on: true, mode: 'split' }, employees: (g.employees || []).map(e => { const { iban, idNumber, baseSalary, housingAllowance, transportAllowance, phone, nationality, ...r } = e; return iban ? { ...r, ibanMask: iban.slice(0, 4) + '••••••••••••••••' + iban.slice(-4) } : r; }) }));
+  // ١) ضبط حسابات الدفع: مطفأ ⇒ الآيبان الكامل كما كان؛ الفصل بلا صلاحية ⇒ مقنّع وملاحظة
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 }, 'live/Hub/admin/finhub:ibanctl');
+    await p.waitForSelector('text=ضبط حسابات الدفع', { timeout: 15000 }); await settle(p);
+    await p.getByRole('button', { name: 'الكل' }).first().click(); await p.waitForTimeout(300);
+    assert.match(await p.locator('body').innerText(), /SA0380000000608010167519/, 'مطفأ: كما كان');
+    await p.evaluate(split); await p.waitForTimeout(400);
+    const t = await p.locator('body').innerText();
+    assert.doesNotMatch(t, /SA0380000000608010167519/, 'لا آيبان كامل'); assert.match(t, /SA03•+7519/); assert.match(t, /تُعرض مقنّعة/);
+    await p.locator('[data-ibmask]').scrollIntoViewIfNeeded(); await p.screenshot({ path: dir + '/01-iban-masked.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // ٢) الشركاء: الفصل بلا صلاحية الرواتب ⇒ رصيد الموظف «—» وإجمالي الموظفين، وكشفه محجوب
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 }, 'live/Partners/admin');
+    await p.waitForSelector('table.tb', { timeout: 15000 });
+    await p.evaluate(split); await p.waitForTimeout(400);
+    await p.getByRole('button', { name: /الموظفون/ }).click(); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-emp-total]').count(), 1, 'سطر الإجمالي');
+    const row = p.locator('table.tb tbody tr', { hasText: 'أحمد علي' }).first();
+    assert.equal((await row.locator('td[data-label="الرصيد"]').innerText()).trim(), '—');
+    await p.screenshot({ path: dir + '/02-partners-total.png' });
+    await row.locator('td[data-label="الشريك"]').click(); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-emp-hidden]').count(), 1, 'كشف الموظف محجوب');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // ٣) الإنجليزية: لا نص عربي في رسائل الحجب
+  { const ctx = await browser.newContext({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(base + 'live/Partners/admin'); await p.waitForSelector('table.tb', { timeout: 15000 }); await settle(p);
+    await p.evaluate(split); await p.waitForTimeout(500);
+    const n = await p.locator('[data-emp-total]').innerText(); assert.match(n, /Employees' net balance/); assert.doesNotMatch(n, /[؀-ۿ]/, n);
+    await p.screenshot({ path: dir + '/03-partners-en.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
