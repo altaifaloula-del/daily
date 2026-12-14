@@ -22,6 +22,7 @@ import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام 
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 فصل المهام
 import { TicketsCard } from './TicketsCard.jsx';   // v56.175 (PY-01)
 import { tkOn } from '../../App.jsx';
+import { hrpReadyNow, HRP_PAY_MSG, hrpCanAll } from '../../hr-pii.js';   // v56.239 (H2a)
 const SAL_KEYS = ['baseSalary', 'housingAllowance', 'transportAllowance', 'otherAllowance'];   // v56.130 مبالغ الراتب التي يشملها اعتماد التعديل
 const SAL_AR = { baseSalary: 'الأساسي', housingAllowance: 'بدل السكن', transportAllowance: 'بدل النقل', otherAllowance: 'بدلات أخرى' };
 
@@ -138,6 +139,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
       eosb: { ver: calc.c.ver, rule: calc.c.rule.id, method: calc.c.method, art: calc.c.reason.art, days: calc.c.service.days, excl: calc.c.service.excludedDays, wage: calc.c.wage, full: calc.c.full, frac: Math.round(calc.c.frac * 1e6) / 1e6, ...(calc.c.eventDate ? { ev: calc.c.eventDate } : {}), ...(calc.c.agreed ? { agreed: calc.c.agreed, computed: calc.c.computed } : {}) }, by: me.name, at: nowISO() });
     const lockedR = recs.find(r => periodLocked(org, r.date)); if (lockedR) return say(LOCK_MSG(lockedR.date), 'no');
     if (!window.confirm('صرف مخالصة ' + emp.name + ' بـ ' + money(calc.total) + (loanDed > 0.004 ? '\nيُخصم منها باقي القرض ' + money(loanDed) + ' — الصافي المصروف ' + money(r2(calc.total - loanDed)) : '') + (loanOver > 0.004 ? '\nتنبيه: يبقى من القرض ' + money(loanOver) + ' لا تغطيه المخالصة — يُحصَّل بسند قبض مرتبط بالقرض' : '') + ' وإيقاف الموظف بتاريخ ' + calc.endDate + '؟')) return;
+    if (!hrpReadyNow(org)) return say(HRP_PAY_MSG, 'no');   // v56.239 (H2a): الحارس قبل إيقاف الموظف — لا حالة جزئية (منتهٍ بلا مخالصة)
     const ok1 = await commitOrg(d => ({ ...d, employees: (d.employees || []).map(x => x.id === emp.id ? { ...x, isActive: false, endDate: calc.endDate } : x) }), { actionType: 'update', targetType: 'user_account', targetId: emp.id, title: 'إنهاء خدمة موظف', details: emp.name + ' · ' + calc.endDate });
     if (!ok1) return;
     const ok = await commit(d => ({ ...d, ledgerEntries: [...recs, ...(d.ledgerEntries || [])] }), { actionType: 'create', targetType: 'daily_closing', targetId: 'eos-pay-' + emp.id, need: 'post', title: 'صرف مخالصة نهاية الخدمة', details: emp.name + ' · ' + money(calc.total) + (eosAgreeState(ops, emp.id, calc.c, org).appr ? ' · اعتماد ثانٍ: ' + eosAgreeState(ops, emp.id, calc.c, org).appr.byName : '') + (calc.c.agreed ? ' · مبلغ متفق عليه ' + money(calc.c.agreed.amt) + ' بدل المحسوب ' + money(calc.c.computed) + ' (مرجع: ' + calc.c.agreed.ref + ')' : '') });
@@ -148,6 +150,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     const sigs = await loadIbanSigs();
     if (sigs === 'err') return say('تعذّر التحقق من توثيق الآيبانات — تحقق من الاتصال وأعد المحاولة (لم يُصدَر الملف)', 'no');
     // v56.130 (قرار المالك): بلا هوية سحابية لا يمكن التحقق من التوثيق ⇒ لا يُصدَر الملف (كان يُصدَر بالآيبان كما هو دون تحقق)
+    if (!hrpCanAll(org, ['iban', 'id', 'sal', 'nat'])) return say('لا يُصدَر ملف حماية الأجور: يتطلب صلاحيات الآيبان والهوية والرواتب والجنسية بدخول التحقق بخطوتين', 'no');   // v56.241 (H2b): لا ملف ببيانات ناقصة
     if (sigs === null) return say('لا يُصدَر ملف حماية الأجور: تعذّر التحقق من توثيق الآيبانات (لا اتصال سحابي موثّق) — سجّل الدخول بحساب المنشأة وأعد المحاولة', 'no');
     const IS = ibanStatus(org, sigs); const effOf = (e) => { const p = IS.payees.find(x => x.ent === 'emp:' + e.id); return sigs === null ? ibanNorm(e.iban) : (p && p.effective) || ''; };
     const blocked = sigs === null ? [] : rows.filter(r => r.e.iban && !effOf(r.e));

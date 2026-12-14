@@ -78,6 +78,7 @@ import { InfoNote } from '../ui/InfoTip.jsx';
 import { shellApp } from '../../ui-shell.js';   // v56.92 «واجهة العمل v2» الدفعة 2 — المفتاح نفسه org.uiShell.v2 (معطّل افتراضيًا)
 import { AcctTopMenu } from '../shell/ShellHub.jsx';
 import { JeApp } from '../shell/JeApp.jsx';
+import { hrpCalc, hrpTot, hrpTotAge } from '../../hr-pii.js';   // v56.241 (H2b)
 import { roleHasTab } from '../../App.jsx';
 import { motionOn } from '../../ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { AcctSkel } from '../ui/AcctSkel.jsx';   // v56.132 هيكل التحميل
@@ -1848,7 +1849,9 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const avgSales = Math.round(sum(cc.filter(inRecent), c => c.totalRevenue || 0) / nMo);
     const avgOpex = Math.round(sum(cc.filter(inRecent), c => sum(c.expenses || [], e => e.amount || 0)) / nMo);
     const gcfg = org.gosiCfg || {};
-    const payroll = R(sum((org.employees || []).filter(e => e.isActive !== false), e => {
+    // v56.241 (H2b) قرار المالك: بلا صلاحية الرواتب ⇒ إجمالي واحد بلا أسماء (محسوب على جهاز مخوّل ومخزّن في org.hrPii.tot)
+    const payNA = !hrpCalc(org) && !hrpTot(org), payAge = !hrpCalc(org) ? hrpTotAge(org) : null;   // غائب ⇒ «غير متاح»، ومخزّن ⇒ «محسوب في»
+    const payroll = !hrpCalc(org) ? (payNA ? 0 : R(hrpTot(org).fc)) : R(sum((org.employees || []).filter(e => e.isActive !== false), e => {
       const gross = (e.baseSalary || 0) + (e.housingAllowance || 0) + (e.transportAllowance || 0) + (e.otherAllowance || 0);
       const grr = gosiRatesFor(e, gcfg); const gEr = (gcfg.enabled && e.gosiSubject) ? Math.round(grr.base * grr.er) / 100 : 0;
       return gross + gEr;
@@ -1874,14 +1877,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     }
     const minClosing = rows.length ? Math.min(...rows.map(r => r.closing)) : cashNow;
     const gap = rows.find(r => r.closing < buffer - 0.004);
-    return { cashNow, appRecv, avgSales, avgOpex, payroll, monthlySales, monthlyOpex, buffer, horizon, rows, minClosing, gap };
+    return { cashNow, appRecv, avgSales, avgOpex, payroll, payNA, payAge, monthlySales, monthlyOpex, buffer, horizon, rows, minClosing, gap };
   };
   const printForecast = () => {
     const f = fcastData();
-    const rws = f.rows.map(r => `<tr><td>${_xe(r.ym)}</td><td class="n">${money(r.opening)}</td><td class="n">${money(r.sales)}</td><td class="n">${r.recv ? money(r.recv) : '—'}</td><td class="n">${r.payDue ? money(r.payDue) : '—'}</td><td class="n">${money(r.payroll)}</td><td class="n">${money(r.opex)}</td><td class="n">${money(r.closing)}</td></tr>`).join('');
+    const rws = f.rows.map(r => `<tr><td>${_xe(r.ym)}</td><td class="n">${money(r.opening)}</td><td class="n">${money(r.sales)}</td><td class="n">${r.recv ? money(r.recv) : '—'}</td><td class="n">${r.payDue ? money(r.payDue) : '—'}</td><td class="n">${(f.payNA ? 'غير متاح' : money(r.payroll))}</td><td class="n">${money(r.opex)}</td><td class="n">${money(r.closing)}</td></tr>`).join('');
     printA4(org, 'التوقّع النقدي — ' + f.horizon + ' أشهر', 'من ' + arDate(today()) + ' · النقد الآن ' + money(f.cashNow),
       `<table><thead><tr><th>الشهر</th><th>أول المدة</th><th>مبيعات متوقّعة</th><th>تحصيل تطبيقات</th><th>موردون مستحقون</th><th>رواتب</th><th>مصروفات تشغيل</th><th>آخر المدة</th></tr></thead><tbody>${rws}
-      <tr class="tot"><td colspan="7">أدنى رصيد متوقّع خلال المدة</td><td class="n">${money(f.minClosing)}</td></tr></tbody></table>`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
+      <tr class="tot"><td colspan="7">أدنى رصيد متوقّع خلال المدة</td><td class="n">${money(f.minClosing)}</td></tr></tbody></table>${f.payNA ? '<p>الرواتب غير متاحة على هذا الجهاز (بلا صلاحية الرواتب ولا إجمالي محسوب بعد) — التدفق الخارج لا يشملها، فالأرصدة أعلى من الواقع.</p>' : f.payAge ? '<p>الرواتب إجمالي بلا أسماء، محسوب في ' + _xe(f.payAge.at) + (f.payAge.stale ? ' — مضى عليه أكثر من 30 يومًا' : '') + '</p>' : ''}`) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   };
   const exportPack = () => {
     const co = (org.company && org.company.name) || 'المنشأة';
@@ -2546,6 +2549,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
             <div className="card">
               <div className="card-t" style={{ marginBottom: 8 }}><TrendingUp size={15} color="var(--brass)" />التوقّع الشهري</div>
               <div className="tw">
+                {(f.payNA || f.payAge) && <div className={'note' + (f.payNA || (f.payAge && f.payAge.stale) ? ' warn' : '')} data-pay-tot style={{ marginBottom: 8, fontSize: 11.5 }}>{f.payNA ? <span>الرواتب غير متاحة على هذا الجهاز (بلا صلاحية الرواتب ولا إجمالي محسوب بعد) — التدفق الخارج لا يشملها.</span> : <><span>الرواتب إجمالي بلا أسماء، محسوب في</span> <span className="num">{f.payAge.at}</span>{f.payAge.stale && <span> — مضى عليه أكثر من 30 يومًا: يُحدَّث بأي حفظ للإعدادات من جهاز يملك صلاحية الرواتب والجنسية.</span>}</>}</div>}
                 <table className="tb">
                   <thead><tr><th>الشهر</th><th style={{ textAlign: 'end' }}>أول المدة</th><th style={{ textAlign: 'end' }}>مبيعات</th><th style={{ textAlign: 'end' }}>تحصيل تطبيقات</th><th style={{ textAlign: 'end' }}>موردون</th><th style={{ textAlign: 'end' }}>رواتب</th><th style={{ textAlign: 'end' }}>تشغيل</th><th style={{ textAlign: 'end' }}>آخر المدة</th><th style={{ width: '16%' }} /></tr></thead>
                   <tbody>
@@ -2556,7 +2560,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                         <td className="num" style={{ textAlign: 'end', color: 'var(--mint)' }}>{money(r.sales)}</td>
                         <td className="num" style={{ textAlign: 'end', color: 'var(--mint)' }}>{r.recv ? money(r.recv) : '—'}</td>
                         <td className="num" style={{ textAlign: 'end', color: 'var(--rose)' }}>{r.payDue ? money(r.payDue) : '—'}</td>
-                        <td className="num" style={{ textAlign: 'end', color: 'var(--rose)' }}>{money(r.payroll)}</td>
+                        <td className="num" style={{ textAlign: 'end', color: 'var(--rose)' }}>{f.payNA ? <span style={{ color: 'var(--faint)' }}>غير متاح</span> : money(r.payroll)}</td>
                         <td className="num" style={{ textAlign: 'end', color: 'var(--rose)' }}>{money(r.opex)}</td>
                         <td className="num" style={{ textAlign: 'end', fontWeight: 800, color: r.closing < f.buffer - 0.004 ? 'var(--rose)' : 'var(--mint)' }}>{money(r.closing)}</td>
                         <td><div style={{ height: 9, borderRadius: 5, width: Math.max(2, Math.abs(r.closing) / maxAbs * 100) + '%', background: r.closing < f.buffer - 0.004 ? 'var(--rose)' : 'var(--mint)', opacity: .75 }} /></td>

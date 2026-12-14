@@ -16,7 +16,8 @@ const whtPatch = (c) => (c.nonResident ? { nonResident: true, ...(String(c.count
 const whtStrip = (s) => { const { nonResident: _a, country: _b, whtType: _c, ...r } = s; return r; };
 import { ContactsImport } from './ContactsImport.jsx';   // v46.6
 import { BalCell, Field, Kpi, LOCK_MSG, Modal, MoneyField, NationalAddressFields, PT_SRC, PT_TYPE, PartnerChip, ROLES, buildPartners, contactFields, contactOf, money, naErr, naHas, naMissing, nextPartnerCode, nowISO, periodLocked, printPartnerStatement, today, uid, waNum } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';
+import { hrpCan } from '../../hr-pii.js';   // v56.241 (H2b) قرار المالك: رواتب الموظفين بالإجمالي فقط لمن لا يملك صلاحيتها   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Partners({ org, ops, me, commit, commitOrg, say }) {
   const [filter, setFilter] = useState('all');
@@ -81,7 +82,8 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
   });
   const net = cr - dr;
   const qq = (q || '').trim();
-  const list = partners.filter(p => (filter === 'all' || p.type === filter) && (!qq || [p.name, p.code, p.phone, p.mobile2, p.contactPerson, p.email, p.tax, p.cat, p.city].some(v => v && String(v).includes(qq))));
+  const mobHideS = !hrpCan(org, 'mob'), idHideS = !hrpCan(org, 'id');   // v56.241 (H2b، مدقق الأمن): البحث لا يطابق جوالًا أو هوية محجوبين
+  const list = partners.filter(p => (filter === 'all' || p.type === filter) && (!qq || (p.type === 'employee' && (mobHideS || idHideS) ? [p.name, p.code, mobHideS ? '' : p.phone, mobHideS ? '' : p.mobile2, p.contactPerson, p.email, idHideS ? '' : p.tax, p.cat, p.city] : [p.name, p.code, p.phone, p.mobile2, p.contactPerson, p.email, p.tax, p.cat, p.city]).some(v => v && String(v).includes(qq))));
 
   // اعتماد/رفض طلبات الإضافة الواردة من الفروع
   const approveReq = async (r) => {
@@ -309,6 +311,13 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
   ) : null;
 
   // ===== كشف حساب شريك =====
+  // v56.241 (H2b): بلا صلاحية «الرواتب» ⇒ أرصدة الموظفين بالإجمالي فقط، وكشف الموظف الفردي محجوب (إجمالي موظف واحد = راتبه)؛ والجوال بصلاحيته
+  const salHide = !hrpCan(org, 'sal'), mobHide = !hrpCan(org, 'mob');
+  if (cur && cur.type === 'employee' && salHide) return (
+    <div className="grid" style={{ gap: 12 }} data-emp-hidden>
+      <div className="row" style={{ gap: 8 }}><button className="btn sm gh" onClick={() => setOpenKey(null)}><ChevronRight size={14} />رجوع</button><b>{cur.name}</b><PartnerChip type="employee" /></div>
+      <div className="card"><div className="empty">كشف حساب الموظف الفردي محجوب — يُعرض لمن يملك صلاحية «الرواتب والبدلات والتأمينات». إجمالي أرصدة الموظفين في قائمة الشركاء.</div></div>
+    </div>);
   if (cur) {
     let run = 0, sdr = 0, scr = 0;
     // v46.6 — العميل المورد: ربط الحسابين وكشف موحّد بالصافي
@@ -491,6 +500,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
         {canEdit && <button className="btn sm gh" data-cimp onClick={() => setImpC(true)}><ArrowUp size={14} />استيراد جهات اتصال</button>}
       </div>
 
+      {salHide && cEmp > 0 && (filter === 'all' || filter === 'employee') && <div className="note" data-emp-total><span>صافي أرصدة الموظفين (رواتب مستحقة وسلف وعُهد)</span> <span className="num">({cEmp})</span>: <b className="num"><BalCell bal={partners.filter(p => p.type === 'employee').reduce((a, p) => a + (Number(p.balance) || 0), 0)} /></b> <span>الأرصدة الفردية لمن يملك صلاحية «الرواتب والبدلات والتأمينات».</span></div>}
       <div className="card">
         <div className="tw">
           <table className="tb cards">
@@ -502,11 +512,11 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
                   <td data-label="النوع"><PartnerChip type={p.type} /></td>
                   <td data-label="الاتصال" style={{ fontSize: 12, color: 'var(--dim)' }} onClick={e => e.stopPropagation()}>
                     {p.contactPerson && <div style={{ fontSize: 11.5 }}>{p.contactPerson}</div>}
-                    {p.phone ? <a className="num" href={'tel:' + p.phone} style={{ color: 'var(--sky)' }}>{p.phone}</a> : (!p.email && !p.contactPerson ? '—' : null)}
+                    {(p.type === 'employee' && mobHide) ? null : p.phone ? <a className="num" href={'tel:' + p.phone} style={{ color: 'var(--sky)' }}>{p.phone}</a> : (!p.email && !p.contactPerson ? '—' : null)}
                     {p.email && <div style={{ fontSize: 10.5 }}><a href={'mailto:' + p.email} style={{ color: 'var(--faint)' }}>{p.email}</a></div>}
                   </td>
                   <td data-label="الربط">{p.linked ? <span className="badge b-mint" style={{ fontSize: 10 }}>◍ مرتبط</span> : <span style={{ color: 'var(--faint)' }}>—</span>}</td>
-                  <td data-label="الرصيد" className="num"><BalCell bal={p.balance} /></td>
+                  <td data-label="الرصيد" className="num">{p.type === 'employee' && salHide ? <span style={{ color: 'var(--faint)' }}>—</span> : <BalCell bal={p.balance} />}</td>
                   <td style={{ textAlign: 'end', color: 'var(--faint)', fontSize: 11.5 }}>كشف الحساب ←</td>
                 </tr>
               ))}

@@ -2,6 +2,7 @@
    المحرك في النواة (ibanStatus/requestIban/ibanApply)؛ الفصل بين الطالب والمعتمد تفرضه قواعد Firestore (ثابت 21). */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Landmark, ShieldCheck, Info, Lock, Check, X, RefreshCw } from 'lucide-react';
+import { hrpCan } from '../../hr-pii.js';   // v56.241 (H2b) قرار المالك: آيبان الموظفين مقنّعًا لمن لا يملك صلاحيته
 import { IBAN_APPROVERS, IBAN_ST, Kpi, ROLES, ibanApply, ibanMask, ibanStatus, loadIbanSigs, requestIban, sigFailMsg, signoff, dtLocal } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -16,9 +17,14 @@ export function IbanControl({ org, me, commitOrg, say }) {
   if (!central) return <div className="card"><div className="empty"><Lock size={16} /> ضبط حسابات الدفع للإدارة المالية المركزية.</div></div>;
   if (!S) return <div className="card"><div className="empty">جارٍ التحقق من التوقيعات…</div></div>;
   const canApprove = IBAN_APPROVERS.includes(me?.role) || !!(ROLES[me?.role] || {}).admin;
+  // v56.241 (H2b): بلا صلاحية «الآيبان والبنك» ⇒ آيبان الموظف مقنّعًا (أول 4 وآخر 4)، ولا طلب ولا اعتماد لآيبان موظف (لا يُعتمد ما لا يُرى)
+  const canIb = hrpCan(org, 'iban');
+  const isEmp = (x) => (x.ent || '').startsWith('emp:') || x.type === 'emp';
+  const showIb = (x, v) => (!v ? '—' : (canIb || !isEmp(x)) ? v : ibanMask(v));
+  const hidden = canIb ? [] : (org.employees || []).filter(e => e.isActive !== false && !e.iban && e.ibanMask);
   const mine = (r) => (me?.email && r.byEmail === me.email) || r.by === me?.name;
   const pend = S.reqs.filter(r => !r.decision), decided = S.reqs.filter(r => r.decision);
-  const unv = S.payees.filter(p => p.st === 'unverified' && p.iban);
+  const unv = S.payees.filter(p => p.st === 'unverified' && p.iban && (canIb || !isEmp(p)));
   const bad = S.payees.filter(p => ['unverified', 'changed', 'na'].includes(p.st));
   const decide = async (r, stage) => { setBusy(true);
     try { if (S.cloud) { const sg = await signoff('iban', stage, { id: r.ent, iban: r.iban }, { branchId: '', subRef: r.sigSubmit }); if (!sg.ok) return say(sigFailMsg(sg, stage === 'approve' ? 'اعتماد الآيبان' : 'رفض الآيبان'), 'no'); }
@@ -49,8 +55,8 @@ export function IbanControl({ org, me, commitOrg, say }) {
       </div>
       {pend.length > 0 && <div className="card"><div className="card-t" style={{ marginBottom: 6 }}>طلبات بانتظار الاعتماد</div>
         <div className="me-list">{pend.map(r => <div key={r.id} className="me-row">
-          <span className="me-a"><b>{r.name}</b><small>{r.ent.startsWith('emp:') ? 'موظف' : 'مورد'} · {r.oldIban ? 'من ' + ibanMask(r.oldIban) + ' إلى' : 'توثيق'} <b className="num" dir="ltr">{r.iban}</b></small><small>طلبه {r.by} · {dtLocal(r.at)} — طابِقه مع خطاب البنك أو شهادة الآيبان قبل الاعتماد</small></span>
-          <span className="me-b">{mine(r) ? <small>بانتظار شخص آخر</small> : canApprove ? <span className="sv-go"><button className="btn sm pri" disabled={busy} onClick={() => decide(r, 'approve')}><Check size={12} />اعتماد</button><button className="btn sm gh" disabled={busy} onClick={() => decide(r, 'reject')}><X size={12} />رفض</button></span> : <small>للمالية أو الإدارة</small>}</span>
+          <span className="me-a"><b>{r.name}</b><small>{r.ent.startsWith('emp:') ? 'موظف' : 'مورد'} · {r.oldIban ? 'من ' + ibanMask(r.oldIban) + ' إلى' : 'توثيق'} <b className="num" dir="ltr">{showIb(r, r.iban)}</b></small><small>طلبه {r.by} · {dtLocal(r.at)} — طابِقه مع خطاب البنك أو شهادة الآيبان قبل الاعتماد</small></span>
+          <span className="me-b">{mine(r) ? <small>بانتظار شخص آخر</small> : (isEmp(r) && !canIb) ? <small>لمن يملك صلاحية الآيبان</small> : canApprove ? <span className="sv-go"><button className="btn sm pri" disabled={busy} onClick={() => decide(r, 'approve')}><Check size={12} />اعتماد</button><button className="btn sm gh" disabled={busy} onClick={() => decide(r, 'reject')}><X size={12} />رفض</button></span> : <small>للمالية أو الإدارة</small>}</span>
         </div>)}</div></div>}
       <div className="card">
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
@@ -59,8 +65,12 @@ export function IbanControl({ org, me, commitOrg, say }) {
         </div>
         {!list.length ? <div className="empty">{flt === 'issues' ? 'كل حسابات الدفع موثّقة ✓' : 'لا آيبانات مسجلة'}</div> :
           <div className="me-list">{list.map(p => <div key={p.ent} className="me-row">
-            <span className="me-a"><b>{p.name}</b><small>{p.type === 'emp' ? 'موظف' : 'مورد'} · <span className="num" dir="ltr">{p.iban || '—'}</span>{p.approved && p.st === 'approved' ? ' ← المعتمد ' + ibanMask(p.approved.iban) : ''}</small></span>
+            <span className="me-a"><b>{p.name}</b><small>{p.type === 'emp' ? 'موظف' : 'مورد'} · <span className="num" dir="ltr">{showIb(p, p.iban)}</span>{p.approved && p.st === 'approved' ? ' ← المعتمد ' + ibanMask(p.approved.iban) : ''}</small></span>
             <span className="me-b"><span className={'badge ' + IBAN_ST[p.st][0]}>{IBAN_ST[p.st][1]}</span></span></div>)}</div>}
+        {hidden.length > 0 && <div className="me-list" data-ibmask style={{ marginTop: 6 }}>{hidden.map(e => <div key={e.id} className="me-row">
+          <span className="me-a"><b>{e.name}</b><small>موظف · <span className="num" dir="ltr">{e.ibanMask}</span></small></span>
+          <span className="me-b"><span className="badge b-dim">مقنّع</span></span></div>)}</div>}
+        {!canIb && <div className="note" style={{ marginTop: 6 }}>آيبانات الموظفين تُعرض مقنّعة (أول 4 وآخر 4) — الاطلاع الكامل والطلب والاعتماد لمن يملك صلاحية «الآيبان والبنك».</div>}
       </div>
       <div className="note"><Info size={13} style={{ verticalAlign: -2 }} /> <b>لماذا؟</b> تغيير حساب المستفيد أشهر طرق اختلاس المدفوعات. هنا: التغيير طلب موقّع باسم طالبه، ويعتمده شخص آخر (المكتب الرئيسي أو الإدارة العامة أو المالية أو مسؤول النظام) بالآيبان نفسه — والخادم يرفض أن يعتمد الطالب طلبه حتى لو كان مسؤول النظام.
         الآيبانات المسجلة قبل هذا الإصدار «غير موثّقة» حتى تمر بالمسار مرة واحدة (طلب توثيق ثم اعتماد). أي تعديل للآيبان خارج المسار يظهر «مخالف لآخر اعتماد»، وملف حماية الأجور يُمنع حتى يُوثَّق.</div>
