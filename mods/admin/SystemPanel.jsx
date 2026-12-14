@@ -310,7 +310,7 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
     if (hrpMode(org) === 'split') return say('الاستعادة غير متاحة في وضع فصل بيانات الموظفين المحمية — تتطلب مسار استعادة يفصل البيانات أولًا', 'no');   // v56.239 (H2a): لا تعيد البيانات الحساسة إلى مستند المنشأة
     if (!ra || ra.text.trim() !== 'استعادة') return say('اكتب كلمة «استعادة» للتأكيد', 'no');
     try { await snapPut('pre-restore-' + nowISO().slice(0, 19).replace(/[:T]/g, '-'), { at: nowISO(), by: me?.name || '', org, ops, preRestore: true }); } catch { }
-    const o2 = { ...ra.data.org }; delete o2.migratedV9; delete o2.membersSyncedV9; delete o2.hrPinDoc;   // v56.256: الأرقام المستعادة تعود للحقل القديم ويُعاد النقل يدويًا
+    const o2 = { ...ra.data.org }; delete o2.migratedV9; delete o2.membersSyncedV9; delete o2.hrPinDoc;   // v56.259: الأرقام المستعادة تعود للحقل القديم ويُعاد النقل يدويًا
     await cloud.set(KEYS.org, o2);                      // v9: بلا علم الهجرة — التحديث يعيد تقسيمها للمستندات
     if (ra.data.ops) await cloud.set(KEYS.ops, ra.data.ops);
     if (ra.data.hist) await cloud.set(KEYS.hist, ra.data.hist);

@@ -118,7 +118,7 @@ test('المصدر: لا جلب 300 كل دقيقة، والاستماع يتو�
   assert.ok(!/auditFetch\(300\)/.test(app) && !/setInterval\(go, 60000\)/.test(app), 'الحلقة القديمة أزيلت');
   assert.match(app, /auditPoller\(\{ fetch: auditFetch/);
   assert.match(app, /if \(boot !== 'ready' \|\| needAuth \|\| bgPause\) return;/);
-  assert.match(app, /\[boot, needAuth, refresh, brSetVer, bgPause, pinVer\]/);   // v56.256: + pinVer (مستند أرقام PIN للفرع المنقول)
+  assert.match(app, /\[boot, needAuth, refresh, brSetVer, bgPause, pinVer\]/);   // v56.259: + pinVer (مستند أرقام PIN للفرع المنقول)
   assert.match(app, /setTimeout\(\(\) => setBgPause\(true\), LISTEN_PAUSE_MS\)/);
   assert.match(app, /if \(typeof document !== 'undefined' && document\.hidden\) return; lastChk = Date\.now\(\);/, 'فحص الإصدار');
   assert.match(app, /if \(silent && typeof document !== 'undefined' && document\.hidden\) return;/, 'الاستطلاع');

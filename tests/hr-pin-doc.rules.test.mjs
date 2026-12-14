@@ -1,5 +1,5 @@
 /**
- * v56.256 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): مستند أرقام PIN لكل فرع rms8_pin_<b>
+ * v56.259 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): مستند أرقام PIN لكل فرع rms8_pin_<b>
  * الكتابة: hrPinWriters ([ROLES:HRPIN]) في فرعهم + المدير — لا الكاشير ولا المحاسب ولا مراقب التكاليف ولا «للعرض فقط».
  * القراءة: كمستند الفرع تمامًا (canBranch) — الكشك يتحقق في المتصفح.
  * كل البيانات وهمية. يعمل على المحاكي فقط (npm run test:rules)، ومع RULES_FILE=firestore.tenant.rules.
@@ -16,7 +16,7 @@ const U = {
   cash: 'cash@test.com', bm: 'bm@test.com', bmB: 'bmb@test.com', reg: 'reg@test.com'
 };
 const as = (k) => env.authenticatedContext('u-' + k, { email: U[k] }).firestore();
-const HEAD = (x = {}) => ({ parts: 1, updatedAt: 1, value: JSON.stringify({ b: 'A', hrPins: [{ id: 'p1', employeeId: 'e1', branchId: 'A', pinHash: 'p2$' + '0'.repeat(32) + '$' + 'a'.repeat(64) }] }), cv: 585600, ...x });
+const HEAD = (x = {}) => ({ parts: 1, updatedAt: 1, value: JSON.stringify({ b: 'A', hrPins: [{ id: 'p1', employeeId: 'e1', branchId: 'A', pinHash: 'p2$' + '0'.repeat(32) + '$' + 'a'.repeat(64) }] }), cv: 585900, ...x });
 const pin = (b) => 'rms8_pin_' + b;
 
 before(async () => {
@@ -97,13 +97,13 @@ test('HRPIN 11: أسماء قريبة ليست مستند أرقام (قائمة
 });
 
 test('HRPIN 12 (حدّ معروف وموثّق): القواعد لا ترى داخل مستند الفرع — الكاشير ما زال يكتب rms8_br_A بأي محتوى (منه hrPins القديم)؛ المنع في التطبيق: الفرع المنقول يتجاهل الحقل القديم', async () => {
-  await assertSucceeds(setDoc(doc(as('cash'), 'platform', 'rms8_br_A'), { value: JSON.stringify({ hrPins: [{ employeeId: 'e1', pinHash: 'x' }] }), parts: 1, cv: 585600 }));
+  await assertSucceeds(setDoc(doc(as('cash'), 'platform', 'rms8_br_A'), { value: JSON.stringify({ hrPins: [{ employeeId: 'e1', pinHash: 'x' }] }), parts: 1, cv: 585900 }));
 });
 
 test('HRPIN 13: مستند الفرع كما كان (انحدار): الكاشير ومدير الفرع يكتبان فرعهما لا غيره', async () => {
   for (const k of ['cash', 'bm']) {
-    await assertSucceeds(setDoc(doc(as(k), 'platform', 'rms8_br_A'), { value: '{}', parts: 1, cv: 585600 }), k);
-    await assertFails(setDoc(doc(as(k), 'platform', 'rms8_br_B'), { value: '{}', parts: 1, cv: 585600 }), k + ' B');
+    await assertSucceeds(setDoc(doc(as(k), 'platform', 'rms8_br_A'), { value: '{}', parts: 1, cv: 585900 }), k);
+    await assertFails(setDoc(doc(as(k), 'platform', 'rms8_br_B'), { value: '{}', parts: 1, cv: 585900 }), k + ' B');
   }
-  await assertFails(setDoc(doc(as('view'), 'platform', 'rms8_br_A'), { value: '{}', parts: 1, cv: 585600 }), 'للعرض فقط');
+  await assertFails(setDoc(doc(as('view'), 'platform', 'rms8_br_A'), { value: '{}', parts: 1, cv: 585900 }), 'للعرض فقط');
 });

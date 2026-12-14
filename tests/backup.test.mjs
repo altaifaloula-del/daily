@@ -108,7 +108,7 @@ test('v56.37 composeLogical: أسماء عملاء الولاء المفصولة
   assert.equal('loyNames' in composeLogical({ rms8_org: org }), false, 'بلا فصل كما كان');
 });
 
-test('v56.256 composeLogical (HR-07): الفرع المنقول أرقامه من rms8_pin_<b> وحده (لا من الحقل القديم)، وغير المنقول كما كان، والمستند الخام محفوظ', () => {
+test('v56.259 composeLogical (HR-07): الفرع المنقول أرقامه من rms8_pin_<b> وحده (لا من الحقل القديم)، وغير المنقول كما كان، والمستند الخام محفوظ', () => {
   const p = (id, emp, b) => ({ id, employeeId: emp, branchId: b, pinHash: 'x' });
   const L = composeLogical({ rms8_org: { branches: [{ id: 'b1' }, { id: 'b2' }], hrPinDoc: { branches: ['b1', 'b3'] } },
     rms8_br_b1: { hrPins: [p('legacy', 'e1', 'b1')] }, rms8_pin_b1: { b: 'b1', hrPins: [p('new', 'e1', 'b1')] },

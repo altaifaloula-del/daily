@@ -97,7 +97,7 @@ const notes = () => { const L = []; for (const f of jsxFiles()) { if (f.startsWi
   const re = /<InfoNote\b([^>]*)>([\s\S]*?)<\/InfoNote>/g; let m; while ((m = re.exec(s))) L.push({ f, attrs: m[1], body: m[2] }); } return L; };
 
 test('التحويل: 193 فقرة شرح في كل التطبيقات (بعد مراجعة التصميم)، وكل ملف يستعملها يستوردها', () => {
-  const L = notes(); assert.equal(L.length, 193);   // v56.256: +1 بطاقة «نقل أرقام PIN إلى مستند خاص» في صيانة النظام
+  const L = notes(); assert.equal(L.length, 193);   // v56.259: +1 بطاقة «نقل أرقام PIN إلى مستند خاص» في صيانة النظام
   for (const f of new Set(L.map(x => x.f))) assert.match(read(f), /import \{ InfoNote \} from '[./]+(mods\/)?ui\/InfoTip\.jsx';/, f);
 });
 
