@@ -113,6 +113,8 @@ import * as P86 from './b82-hr-pii-h2b.js';   // v56.241 حجب بيانات ا�
 parts.push(P86);
 import * as P87 from './b83-vat-line.js';   // v56.245 ضريبة السطر
 parts.push(P87);
+import * as P88 from './b84-br-line.js';   // v56.246 الفرع لكل سطر
+parts.push(P88);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
