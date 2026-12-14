@@ -404,7 +404,8 @@ test('(مجلس بعد إعادة التحقق) إعادة الصرف بعد إ�
   assert.deepEqual([ck.ok, ck.n, ck.amt], [false, 1, 7120]);
   assert.equal(E.closeAutoChecks(E.buildAccounting(org0(), RE), RE, '2026-11', org).find(c => c.k === 'payvoid').ok, true);
   const ac = fs.readFileSync('mods/acct/Accounting.jsx', 'utf8'), py = fs.readFileSync('mods/hr/Payroll.jsx', 'utf8');
-  assert.match(ac, /const pv = fiPayVoidBlock\(ops, m\); if \(pv\) return say\('لا قفل — ' \+ pv, 'no'\);/);
+  assert.match(ac, /const pv = fiPayVoidBlock\(ops, m\); if \(pv\) return pv;/);   // v56.248: في lockGate
+  assert.match(ac, /const g = lockGate\(m\); if \(g\) return say\(\/\^لا قفل\/\.test\(g\) \? g : 'لا قفل — ' \+ g, 'no'\);/);
   assert.match(ac, /closeAutoChecks\(A, \{ \.\.\.ops, _fiAll: fiRaw\(ops\),/);
   assert.match(py, /const RP = fiRepostDate\(org, ops, month\);[\s\S]*?if \(periodLocked\(org, v\)\) return say\(LOCK_MSG\(v\), 'no'\); payD = v;[\s\S]*?date: payD, month, kind: 'salary_payout'/);
 });

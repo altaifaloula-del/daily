@@ -67,7 +67,7 @@ import { DEP_METHODS, depMethod, deprSchedule, assetDispBook, zkJeOn, ppfOn, rsv
 import { assetBrSave } from '../../App.jsx';   // v56.48 سجل مركز تكلفة الأصل (قرار المالك)
 import { pcrLoad, pcfLoad } from '../../App.jsx';   // v56.56 (F/m1)
 import { opsrCloseWarn, opsrViewStats, logAudit, OPSR_STALE_MSG } from '../../App.jsx';   // v56.77 (D3 قرار المالك): تنبيه الإقفال لفروق مقابلة سجلات المخزون
-import { equityStatement, EQS_ROWS, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, fxRevalOn, fxRevalRows } from '../../App.jsx';
+import { equityStatement, EQS_ROWS, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, closeHardBlock, fxRevalOn, fxRevalRows } from '../../App.jsx';
 import { fiPayVoidBlock, fiRaw } from '../../App.jsx';   // v56.79 (مجلس): رواتب شهر ملغاة لم يُعَد ترحيلها تمنع القفل
 import { trCloseBlock } from '../../App.jsx';   // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض وفرق بانتظار استرداد يمنعان القفل دائمًا   // v56.20 (E2) + v56.21 (E3)   // v56.19 (FINANCE E1)
 import { fyStartOfOrg, ACCT_GROUPS, DocLink, RowGrip, moveIdx, RECUR_AR, recurNext, recurDue, jeOwner, jePoster, canApproveJe, jeAutoSt, vatCloseLive, projList, projectPL, projNextCode, ACCT_SECTIONS, ACC_KIND, Field, Kpi, LOCK_MSG, MizanMerge, Modal, NUM_FACE, Num, ROLES, _xe, acctSecKey, arDate, bankOfBranch, branchBanks, bsLayout, bsRowsOf, buildAccounting, buildPartners, capOK, countedClosing, customerAging, detectStmtMap, entityById, entityList, gosiRatesFor, isLayout, isRowsOf, isoD, lockedThru, makeXlsx, money, monthEnd, monthLedger, multiEntityOn, naMissing, nowISO, openDocWin, parseCsvGrid, parseMt940, parseXlsxGrid, payTotal, periodLocked, posClrOf, printA4, qrSvg, roleEdit, rolePost, snapMonths, stAddDays, stDate, stNum, sum, supplierAging, today, uid, useSecNav, zatcaTLV } from '../../App.jsx';
@@ -1075,30 +1075,46 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const doLock = async () => {
     const m = lockTo || prevYm;
     if (plCfg.lockedThrough && m <= plCfg.lockedThrough) return say('المقفل حاليًا يغطي هذا الشهر أصلًا', 'no');
-    const tb = trCloseBlock(ops, m, org); if (tb) return say('لا قفل — ' + tb + ' (أعد تقديم الإغلاق أو سجّل الاسترداد من الخزينة)', 'no');
-    { const sd = sdMonthBlock(ops, m); if (sd.length) return say('لا قفل — ' + SD_LOCK_MSG(sd.length), 'no'); }   // v56.232 (D8): مسودات فواتير الموردين غير المرحّلة
-    { const pv = fiPayVoidBlock(ops, m); if (pv) return say('لا قفل — ' + pv, 'no'); }   // v56.79 (مجلس): يسري دائمًا (الملغى لا يوجد إلا بالثبات)   // v56.78 (قرارا المالك): يسري بلا مفتاح
-    const blk = closeLockBlock(org, A, ops, m, plCfg.lockedThrough); if (blk) return say('لا قفل قبل اكتمال قائمة الإقفال — ' + blk, 'no');
-    const yeBlk = yeLockBlock(org, m); if (yeBlk) return say('لا قفل — ' + yeBlk, 'no');   // v56.183 YE-AUTO   // v56.20 (E2 — قرار المالك)
-    // v56.77 (D3 قرار المالك): القراءة من سجلات المخزون مفعّلة وفي الأشهر المقفلة فروق مقابلة مفتوحة على هدر/جرد معتمد أو تحويل مستلم ⇒ تأكيد صريح يُكتب في سجل التدقيق (لا منع)
+    const g = lockGate(m); if (g) return say(/^لا قفل/.test(g) ? g : 'لا قفل — ' + g, 'no');
+    if (!(await opsrAck(m))) return;
+    if (await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
+      'أقفل الفترات المحاسبية حتى ' + m, 'قفل تراكمي — كل ما قبله وضمنه محمي من التعديل') === false) return;
+    const sn = await freezeSnaps(m);
+    setLockTo(''); say('أُقفلت الفترات حتى نهاية ' + m + ' 🔒' + sn, sn.includes('⚠') ? 'no' : undefined);   // v56.129
+  };
+  /* v56.248 (AC-3/AC-4، قرار المجلس واعتماد المالك 2026-12-14): موانع القفل مجمّعة — يستعملها «القفل» و«إقفال السنة» معًا.
+     تُرجع سبب المنع أو ''. o = مستند المنشأة الذي سيُقفل عليه (لإقفال السنة: بعد تفعيله) */
+  const lockGate = (m, o = org) => {
+    const tb = trCloseBlock(ops, m, o); if (tb) return tb + ' (أعد تقديم الإغلاق أو سجّل الاسترداد من الخزينة)';
+    { const sd = sdMonthBlock(ops, m); if (sd.length) return SD_LOCK_MSG(sd.length); }   // v56.232 (D8): مسودات فواتير الموردين غير المرحّلة
+    { const pv = fiPayVoidBlock(ops, m); if (pv) return pv; }   // v56.79 (مجلس): يسري دائمًا (الملغى لا يوجد إلا بالثبات)   // v56.78 (قرارا المالك): يسري بلا مفتاح
+    { const hb = closeHardBlock(A, ops, m, plCfg.lockedThrough); if (hb) return hb; }   // v56.248 (AC-4): يسري دائمًا بلا مفتاح
+    const blk = closeLockBlock(o, A, ops, m, plCfg.lockedThrough); if (blk) return 'لا قفل قبل اكتمال قائمة الإقفال — ' + blk;   // v56.20 (E2 — قرار المالك)
+    const yeBlk = yeLockBlock(o, m); if (yeBlk) return yeBlk;   // v56.183 YE-AUTO
+    return '';
+  };
+  /** v56.77 (D3): إقرار مسجَّل قبل القفل عند فروق سجلات المخزون المحمية — false = لا قفل */
+  const opsrAck = async (m) => {
+    // v56.77 (D3 قرار المالك): القراءة من سجلات المخزون مفعّلة وفي الأشهر المقفلة فروق مقابلة مفتوحة على هدر/جرد معتمد أو تحويل مستلم ⇒ تأكيد صريح يُكتب في سجل التدقيق
     const ow = opsrCloseWarn(org, opsrViewStats(), m);
     if (ow.n || ow.stale) {
       const q = ow.stale ? 'تنبيه قبل القفل: ' + OPSR_STALE_MSG + ' (لم تُحمَّل، أو دون اتصال، أو تجاوزت الحد، أو تعذّرت القراءة) — لا يُعرف إن كانت في الأشهر التي ستُقفل فروق مع السجلات المحمية.'
         : 'تنبيه قبل القفل: ' + ow.n + ' سجل مخزون حتى ' + m + ' فيه فرق مفتوح مع سجله المحمي (معتمد/مستلم/مرحّل مختلف، أو زائد، أو بلا سجل أُنشئ في فترة مقفلة) — القائمة في صيانة النظام ← سجلات المخزون المحمية.';
-      if (!window.confirm(q + '\nالأرقام من الملف. هل تقفل رغم ذلك؟ (يُسجَّل إقرارك في سجل التدقيق)')) return;
+      if (!window.confirm(q + '\nالأرقام من الملف. هل تقفل رغم ذلك؟ (يُسجَّل إقرارك في سجل التدقيق)')) return false;
       const okA = await logAudit({ actionType: 'update', targetType: 'period_lock', targetId: 'opsRecords', userName: me.name, title: ow.stale ? 'أقرّ قفل الفترات دون تحقق المقابلة مع سجلات المخزون المحمية' : 'أقرّ قفل الفترات رغم فروق مقابلة سجلات المخزون',
         details: m + (ow.stale ? ' · المقابلة غير حالية على هذا الجهاز' : ' · ' + ow.n + ' سجلًا: ' + ow.keys.slice(0, 20).join('، ')) });
       // (مراجعة ثانية ج) التأكيد وعدٌ بإقرار مسجَّل — تعذّر التسجيل ⇒ لا قفل
-      if (!okA) return say('لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق — تحقق من الاتصال وأعد المحاولة', 'no');
+      if (!okA) return say('لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق — تحقق من الاتصال وأعد المحاولة', 'no');   // say لا تُرجع قيمة ⇒ لا قفل
     }
-    if (await savePl({ lockedThrough: m, logEntry: { action: 'lock', month: m } },
-      'أقفل الفترات المحاسبية حتى ' + m, 'قفل تراكمي — كل ما قبله وضمنه محمي من التعديل') === false) return;
-    // v32.1: تجميد ميزان كل شهر مقفل لم يُجمَّد بعد (أو أُعيد قفله بعد فتح) مع بصمة قيوده
-    const AA = buildAccounting(org, ops);
+    return true;
+  };
+  /** v32.1: تجميد ميزان كل شهر مقفل لم يُجمَّد بعد (أو أُعيد قفله بعد فتح) مع بصمة قيوده — يُرجع نص النتيجة */
+  const freezeSnaps = async (m, o = org) => {
+    const AA = buildAccounting(o, ops);
     const todo = snapMonths(AA, m, (ops.ledgerSnaps || []).filter(x => !x.reopened));
     const okSn = !todo.length || await commit(d => ({ ...d, ledgerSnaps: [...(d.ledgerSnaps || []).filter(x => !todo.includes(x.month)), ...todo.map(mm => ({ ...monthLedger(AA, mm), id: uid('ls'), at: nowISO(), by: me.name }))] }),
       { actionType: 'create', targetType: 'period_lock', targetId: 'ledgerSnaps', need: 'edit', title: 'جمّد الدفتر المُرحَّل', details: todo.join('، ') });
-    setLockTo(''); say('أُقفلت الفترات حتى نهاية ' + m + ' 🔒' + (okSn === false ? ' — ⚠ لكن تعذّر تجميد دفتر ' + todo.length + ' شهر؛ أعد القفل لاحقًا لتجميده' : todo.length ? ' — وجُمّد دفتر ' + todo.length + ' شهر' : ''), okSn === false ? 'no' : undefined);   // v56.129
+    return okSn === false ? ' — ⚠ لكن تعذّر تجميد دفتر ' + todo.length + ' شهر؛ أعد القفل لاحقًا لتجميده' : todo.length ? ' — وجُمّد دفتر ' + todo.length + ' شهر' : '';
   };
   const doUnlock = async () => {
     if (!unReason.trim()) return say('اكتب سبب الفتح الاستثنائي — إلزامي للتوثيق', 'no');
@@ -1675,27 +1691,52 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   };
 
   // v10.3 — حفظ إعداد إقفال السنة المالية (قيد إقفال آلي يُصفّر الإيرادات/المصروفات إلى الأرباح المبقاة)
+  /* v56.248 (AC-3، قرار المجلس واعتماد المالك 2026-12-14): إقفال السنة وقفل فتراتها إجراء واحد — قيد الإقفال مشتق من القيود،
+     فبلا قفل يغيّر أي قيد متأخر داخل السنة الأرباح المبقاة بصمت. الحفظ (أو الاعتماد) يقفل حتى شهر تاريخ الإقفال في الحفظ نفسه،
+     بعد موانع القفل كلها؛ وإن فشل أي مانع لا يُحفظ الإقفال ولا يُقفل الشهر. */
+  const yeLockAndSave = async (cd, nextYe, title, details) => {
+    const ym = cd.slice(0, 7), lt = plCfg.lockedThrough || '';
+    const needLock = !lt || lt < ym;
+    if (needLock) {
+      const o2 = { ...org, yearEnd: nextYe(org) };
+      const g = lockGate(ym, o2); if (g) { say('لم يُحفظ إقفال السنة — يجب قفل الفترات حتى ' + ym + ' معه، والقفل ممنوع: ' + g.replace(/^لا قفل( —)? ?/, ''), 'no'); return false; }
+      if (!window.confirm('إقفال السنة حتى ' + cd + ' يقفل معه الفترات المحاسبية حتى نهاية شهر ' + ym + ' (الشهر كله) 🔒\nبعدها لا يُقبل قيد بتاريخ داخل السنة المُقفلة إلا بفتح استثنائي موثّق.\nهل تتابع؟')) return false;
+      if (!(await opsrAck(ym))) return false;
+    }
+    if (await commitOrg(d => {
+      const out = { ...d, yearEnd: nextYe(d) };
+      if (!needLock) return out;
+      const cur = d.periodLocks || {};
+      const log = [{ id: uid('pl'), at: nowISO(), by: me.name, action: 'lock', month: ym, via: 'year_end' }, ...(cur.log || [])].slice(0, 60);
+      if (cur.lockedThrough && cur.lockedThrough >= ym) return out;   // لا يُخفَّض قفل أحدث (مستخدم آخر أقفل أبعد في اللحظة نفسها)
+      return { ...out, periodLocks: { ...cur, lockedThrough: ym, log } };
+    }, { actionType: 'update', targetType: 'year_end', targetId: 'yearend', need: 'edit', title, details: details + (needLock ? ' · وقُفلت الفترات حتى ' + ym : '') }) === false) return false;
+    return needLock ? ' — وقُفلت الفترات حتى ' + ym + ' 🔒' + await freezeSnaps(ym, { ...org, yearEnd: nextYe(org), periodLocks: { ...(org.periodLocks || {}), lockedThrough: ym } }) : '';
+  };
+
+  // v10.3 — حفظ إعداد إقفال السنة المالية (قيد إقفال آلي يُصفّر الإيرادات/المصروفات إلى الأرباح المبقاة)
   const saveYearEnd = async () => {
     const cd = (yeD.closeDate || '').slice(0, 10);
     if (yeD.enabled && !cd) return say('اختر تاريخ إقفال السنة', 'no');
     if (yeD.enabled && cd > today()) return say('تاريخ الإقفال في المستقبل — اختر تاريخًا منتهيًا', 'no');
-    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, yeD.enabled, cd, yeD.enabled && yeD.auto, [...yearEndPending(d, A), ...yearEndDue(d)]) }), {   // v56.0: السنوات السابقة تبقى مُقفلة
-      actionType: 'update', targetType: 'year_end', targetId: 'yearend',
-      need: 'edit', title: yeD.enabled ? 'فعّل إقفال السنة المالية' : 'أوقف إقفال السنة المالية',
-      details: yeD.enabled ? ('حتى ' + cd + (yeD.auto ? ' · تلقائي للسنوات التالية' : '')) : 'موقوف'
-    }) === false) return;
-    say(yeD.enabled ? 'فُعّل الإقفال — تولّد قيد إقفال السنة وحُوّل الصافي إلى الأرباح المبقاة ✓' : 'أُوقف إقفال السنة');
+    const nextYe = (d) => yearEndNext(d.yearEnd, yeD.enabled, cd, yeD.enabled && yeD.auto, [...yearEndPending(d, A), ...yearEndDue(d)]);   // v56.0: السنوات السابقة تبقى مُقفلة
+    if (!yeD.enabled) {   // الإيقاف: بلا شرط قفل (الحارس المركزي يمنعه إن مسّ شهرًا مقفلًا)
+      if (await commitOrg(d => ({ ...d, yearEnd: nextYe(d) }), { actionType: 'update', targetType: 'year_end', targetId: 'yearend', need: 'edit', title: 'أوقف إقفال السنة المالية', details: 'موقوف' }) === false) return;
+      return say('أُوقف إقفال السنة');
+    }
+    const r = await yeLockAndSave(cd, nextYe, 'فعّل إقفال السنة المالية', 'حتى ' + cd + (yeD.auto ? ' · تلقائي للسنوات التالية' : ''));
+    if (r === false) return;
+    say('فُعّل الإقفال — تولّد قيد إقفال السنة وحُوّل الصافي إلى الأرباح المبقاة ✓' + r + ((org.ledger || {}).on && r ? ' — رحّل قيد الإقفال إلى الدفتر المخزّن من «صيانة النظام ← ترحيل الناقص» (افتح نافذة الترحيل أولًا)' : ''), r.includes('⚠') ? 'no' : undefined);
   };
 
   // v56.183 (YE-AUTO): اعتماد إقفال سنة أُقفلت تلقائيًا — يحفظها في السجل فتصير دائمة، ويُسجَّل في سجل الإجراءات
+  // v56.248 (AC-3): والاعتماد يقفل الفترات حتى شهر نهايتها في الإجراء نفسه
   const approveYearEnd = async (cd) => {
     const yrs = yearEndDue(org).filter(x => x <= cd);
-    if (await commitOrg(d => ({ ...d, yearEnd: yearEndNext(d.yearEnd, true, cd, true, yearEndDue(d).filter(x => x <= cd)) }), {
-      actionType: 'approve', targetType: 'year_end', targetId: 'yearend-' + cd,
-      need: 'edit', title: 'اعتمد إقفال السنة المالية', details: 'السنوات المنتهية في: ' + (yrs.length ? yrs.join('، ') : cd)
-    }) === false) return;
+    const r = await yeLockAndSave(cd, (d) => yearEndNext(d.yearEnd, true, cd, true, yearEndDue(d).filter(x => x <= cd)), 'اعتمد إقفال السنة المالية', 'السنوات المنتهية في: ' + (yrs.length ? yrs.join('، ') : cd));
+    if (r === false) return;
     setYeD(s => ({ ...s, closeDate: cd }));
-    say('اعتُمد إقفال السنة حتى ' + cd + ' ✓' + ((org.ledger || {}).on ? ' — رحّل قيد الإقفال إلى الدفتر المخزّن من «صيانة النظام ← ترحيل الناقص»' : ''));
+    say('اعتُمد إقفال السنة حتى ' + cd + ' ✓' + r + ((org.ledger || {}).on ? ' — رحّل قيد الإقفال إلى الدفتر المخزّن من «صيانة النظام ← ترحيل الناقص»' + (r ? ' (شهره صار مقفلًا: افتح نافذة الترحيل أولًا)' : '') : ''), r.includes('⚠') ? 'no' : undefined);
   };
 
   // v10.5 — حفظ الموازنة التقديرية (مبالغ شهرية لكل حساب إيراد/مصروف)
@@ -3352,6 +3393,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 </label>
               </div>
               {yeLocked && <div className="note" style={{ marginBottom: 10, borderColor: 'rgba(224,164,88,.4)' }}>⚠️ شهر {cd.slice(0, 7)} مقفل — افتح الإقفال أولًا لتعديل إقفال السنة.</div>}
+              {!yeLocked && yeD.enabled && cd && <div className="note" data-ye-lock-note style={{ marginBottom: 10 }}>🔒 الحفظ يقفل معه الفترات المحاسبية حتى نهاية شهر <b className="num">{cd.slice(0, 7)}</b> — حتى لا يغيّر قيد متأخر داخل السنة الأرباح المبقاة. يُمنع الحفظ إن وُجد ما يمنع القفل (قيد معلّق أو غير متوازن أو رصيد معلّق).</div>}   {/* v56.248 (AC-3) */}
               {yearEndDue(org).map(pd => <div key={pd} className="note row" style={{ marginBottom: 10, gap: 10, justifyContent: 'space-between', flexWrap: 'wrap', borderColor: 'rgba(200,162,74,.45)' }}>
                 <span>{yearEndPending(org, A).includes(pd)
                   ? <>أُقفلت السنة المنتهية في <b className="num">{pd}</b> تلقائيًا (مؤقتًا) لأن السنة التالية بدأت. يتعدل القيد مع أي تسوية، ولا يُرحَّل إلى الدفتر المخزّن ولا يُقفل شهرها قبل الاعتماد.</>
@@ -3546,6 +3588,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </Field>
                   <button className="btn pri" onClick={doLock}><Lock size={14} />قفل الفترات</button>
                 </div>
+                {(() => { const hb = closeHardBlock(A, ops, lockTo || prevYm, plCfg.lockedThrough); return hb ? <div className="note" data-hardhold style={{ marginTop: 8, fontSize: 12, borderColor: 'rgba(217,84,77,.4)' }}>⛔ يمنع القفل: {hb}</div> : null; })()}   {/* v56.248 (AC-4) */}
                 {(() => { const sd = sdMonthBlock(ops, lockTo || prevYm); return sd.length ? <div className="note" data-sdhold style={{ marginTop: 8, fontSize: 12, borderColor: 'rgba(217,84,77,.4)' }}>⛔ يمنع القفل: {SD_LOCK_MSG(sd.length)}</div> : null; })()}
                 {(() => { const tb = trCloseBlock(ops, lockTo || prevYm, org); return tb ? <div className="note" data-trhold style={{ marginTop: 8, fontSize: 12, borderColor: 'rgba(217,84,77,.4)' }}>⛔ يمنع القفل: {tb}</div> : null; })()}
                 {(() => { const w = opsrCloseWarn(org, opsrViewStats(), lockTo || prevYm); if (!w.n && !w.stale) return null;   /* v56.77 (D3): تنبيه لا يمنع */
