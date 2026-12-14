@@ -1,0 +1,13 @@
+{
+ "id": "test-automation-lead-s1",
+ "role": "test-automation-lead",
+ "kind": "compute",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "نتيجة تشغيل: 124 اختبارًا، 110 نجح، 0 فشل، 14 متخطى، والمتخطاة إلزامية. ما الحكم؟ (pass أو blocked أو fail) وكم المتخطى؟",
+ "data": {},
+ "answer_format": {
+  "verdict": "pass | blocked | fail",
+  "skipped": "عدد"
+ }
+}

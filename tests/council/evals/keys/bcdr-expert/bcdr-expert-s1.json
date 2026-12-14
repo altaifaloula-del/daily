@@ -1,0 +1,14 @@
+{
+ "id": "bcdr-expert-s1",
+ "role": "bcdr-expert",
+ "grade": {
+  "rpo_met": {
+   "type": "str",
+   "value": "false"
+  },
+  "rto_met": {
+   "type": "str",
+   "value": "true"
+  }
+ }
+}

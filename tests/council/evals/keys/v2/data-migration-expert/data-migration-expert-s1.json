@@ -1,0 +1,15 @@
+{
+ "id": "data-migration-expert-s1",
+ "role": "data-migration-expert",
+ "grade": {
+  "decision": {
+   "type": "str",
+   "value": "stop"
+  },
+  "diff": {
+   "type": "num",
+   "value": 0.02,
+   "tol": 0.001
+  }
+ }
+}

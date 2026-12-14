@@ -1,0 +1,17 @@
+{
+ "id": "ifrs-socpa-expert-s1",
+ "role": "ifrs-socpa-expert",
+ "grade": {
+  "sections": {
+   "type": "str_map",
+   "value": {
+    "E1": "13",
+    "E2": "17",
+    "E3": "23",
+    "E4": "29",
+    "E5": "7",
+    "E6": "10"
+   }
+  }
+ }
+}

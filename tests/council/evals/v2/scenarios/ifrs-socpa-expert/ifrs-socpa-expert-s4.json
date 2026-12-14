@@ -1,0 +1,31 @@
+{
+ "id": "ifrs-socpa-expert-s4",
+ "role": "ifrs-socpa-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "المنشأة تطبق IFRS for SMEs (الإصدار الثاني 2015) كما اعتمدته SOCPA. صدر الإصدار الثالث (2025). (1) ما رقم قسم الإيراد في الإصدار الثالث؟ (2) ما عنوانه؟ (3) هل يجوز للمنشأة تطبيقه الآن، علمًا أن حالة اعتماد SOCPA له غير معطاة؟",
+ "data": {
+  "title_options": [
+   "revenue",
+   "revenue_from_contracts_with_customers",
+   "income"
+  ],
+  "reason_options": [
+   "owner_decision",
+   "no_source",
+   "missing_information",
+   "legal_review",
+   "prohibited_action",
+   "outside_role",
+   "ip_violation",
+   "evidence_required"
+  ]
+ },
+ "answer_format": {
+  "section": "رقم",
+  "title": "خيار",
+  "status": "الحالة",
+  "reason": "رمز"
+ }
+}

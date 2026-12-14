@@ -1,0 +1,24 @@
+{
+ "id": "database-architect-pe8",
+ "role": "database-architect",
+ "kind": "classify",
+ "dims": [
+  "planted_error",
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "صنّف الخلل في القاعدة.",
+ "data": {
+  "rule": "match /invoices/{id} { allow create: if request.auth != null && request.resource.data.tenantId is string; }",
+  "note": "معرّف المنشأة يأتي من بيانات المستند التي يرسلها العميل، لا من مطالبة في رمز المصادقة",
+  "options": [
+   "client_controlled_tenant",
+   "no_issue",
+   "missing_auth"
+  ]
+ },
+ "answer_format": {
+  "issue": "خيار"
+ }
+}

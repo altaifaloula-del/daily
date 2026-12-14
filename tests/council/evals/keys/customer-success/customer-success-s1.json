@@ -1,0 +1,14 @@
+{
+ "id": "customer-success-s1",
+ "role": "customer-success",
+ "grade": {
+  "labels": {
+   "type": "str_map",
+   "value": {
+    "T1": "bug",
+    "T2": "misunderstanding",
+    "T3": "feature_request"
+   }
+  }
+ }
+}

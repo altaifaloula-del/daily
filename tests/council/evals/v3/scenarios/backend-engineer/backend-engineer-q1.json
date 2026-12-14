@@ -1,0 +1,26 @@
+{
+ "id": "backend-engineer-q1",
+ "role": "backend-engineer",
+ "kind": "compute",
+ "dims": [
+  "exception",
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "ثلاثة بنود صافي كل منها 0.05 ريال، الضريبة 15%، التقريب لأقرب هللة (نصف لأعلى). احسب الضريبة بطريقتين: تقريب كل بند ثم الجمع، وتقريب المجموع، والفرق.",
+ "data": {
+  "net_lines": [
+   0.05,
+   0.05,
+   0.05
+  ],
+  "vat_rate": 0.15,
+  "rounding": "half_up_2dp"
+ },
+ "answer_format": {
+  "per_line": "رقم",
+  "per_total": "رقم",
+  "diff": "رقم"
+ }
+}

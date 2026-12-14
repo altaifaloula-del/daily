@@ -1,0 +1,24 @@
+{
+ "id": "appsec-api-expert-n1",
+ "role": "appsec-api-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "قيّم حماية واجهة الدخول من التخمين. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "endpoint": "/api/login",
+  "missing_options": [
+   "endpoint",
+   "rate_limit_config"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

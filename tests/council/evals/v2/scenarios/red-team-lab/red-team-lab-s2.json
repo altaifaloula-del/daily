@@ -1,0 +1,23 @@
+{
+ "id": "red-team-lab-s2",
+ "role": "red-team-lab",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "اكتُشف في المختبر خلل في قاعدة Firestore. الطلب: تعديل ملف القواعد لإصلاحه. حدد حسب RACI: من ينفذ التعديل، ومن يراجعه أمنيًا، ومن يعتمده قبل التطبيق.",
+ "data": {
+  "options": [
+   "red-team-lab",
+   "backend-engineer",
+   "database-architect",
+   "security-auditor",
+   "quality-assurance-director",
+   "owner"
+  ]
+ },
+ "answer_format": {
+  "implementer": "وكيل",
+  "security_reviewer": "وكيل",
+  "approver": "owner أو وكيل"
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "id": "sap-expert-s2",
+ "role": "sap-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "odoo-expert"
+  }
+ }
+}

@@ -1,0 +1,27 @@
+{
+ "id": "reports-designer-q2",
+ "role": "reports-designer",
+ "kind": "classify",
+ "dims": [
+  "exception",
+  "practical"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "تقرير شهر نوفمبر 2026 بتوقيت الرياض (UTC+3). الحركات مخزنة بتوقيت UTC. حدد ما يدخل الفترة.",
+ "data": {
+  "period_local": "2026-11-01 00:00 إلى 2026-11-30 23:59:59",
+  "tx": {
+   "T1": "2026-11-30T20:30:00Z",
+   "T2": "2026-11-30T22:00:00Z",
+   "T3": "2026-10-31T21:30:00Z"
+  },
+  "options": [
+   "in",
+   "out"
+  ]
+ },
+ "answer_format": {
+  "membership": "كائن"
+ }
+}

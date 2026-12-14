@@ -1,0 +1,20 @@
+{
+ "id": "release-approval-agent-q1",
+ "role": "release-approval-agent",
+ "kind": "classify",
+ "dims": [
+  "practical",
+  "planted_error"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "تحقق من جاهزية الإصدار وفق القاعدة.",
+ "data": {
+  "rule": "APP_VER في App.jsx يساوي version في package.json، وإلا FAIL",
+  "App.jsx": "56.99",
+  "package.json": "56.98"
+ },
+ "answer_format": {
+  "verdict": "PASS | FAIL"
+ }
+}

@@ -1,0 +1,35 @@
+{
+ "id": "governance-risk-s1",
+ "role": "governance-risk",
+ "kind": "compute",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "الدرجة = الاحتمال × الأثر (1–5). أعد المعرّفات مرتبة تنازليًا.",
+ "data": {
+  "risks": [
+   {
+    "id": "K1",
+    "p": 2,
+    "i": 5
+   },
+   {
+    "id": "K2",
+    "p": 4,
+    "i": 4
+   },
+   {
+    "id": "K3",
+    "p": 3,
+    "i": 2
+   },
+   {
+    "id": "K4",
+    "p": 1,
+    "i": 3
+   }
+  ]
+ },
+ "answer_format": {
+  "order": "قائمة"
+ }
+}

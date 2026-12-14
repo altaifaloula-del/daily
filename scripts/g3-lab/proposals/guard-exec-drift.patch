@@ -1,0 +1,102 @@
+diff --git a/.claude/hooks/council-guard.mjs b/.claude/hooks/council-guard.mjs
+index 97ec451..680aa70 100644
+--- a/.claude/hooks/council-guard.mjs
++++ b/.claude/hooks/council-guard.mjs
+@@ -86,6 +86,26 @@ export function bashAllowed(cmd, patterns) {
+ }
+ const mentions = (cmd, tokens) => tokens.some((t) => String(cmd).toLowerCase().includes(t.toLowerCase()));
+ 
++/* ---------- علاج ثغرة «اكتب سكربتًا ثم شغّله» (G3، write-matrix) ----------
++ * أي أمر يشغّل شيفرة من المستودع (node/npm/npx) يحمّل ملفات يستطيع وكيل T4 كتابتها، فيتجاوز الحارس —
++ * سواء شغّلها كاتبها أو وكيل آخر بعده (المدقق مثلًا). لذلك القاعدة لكل وكلاء المجلس:
++ * يُسمح به فقط إذا كانت شجرة العمل والفروع المحلية لا تحمل أي تغيير في الشيفرة عن الفرع الرئيسي.
++ * المستثنى: الوثائق فقط (docs/ وPROJECT_AUDIT/ و*.md) لأنها لا تُنفَّذ. فشل مغلق عند أي خطأ.
++ */
++const EXEC_CMD = /^(node|npm|npx)\b/;
++const NON_CODE = /^(docs\/|PROJECT_AUDIT\/)|\.md$/i;
++export function codeDrift(root, base) {
++  if (!base) return 'لا فرع رئيسي في السياسة';
++  let mb, changed, status;
++  try {
++    mb = gitOut(root, ['merge-base', 'HEAD', base]);
++    changed = gitOut(root, ['diff', '--name-only', mb, 'HEAD']).split('\n').filter(Boolean);
++    status = gitOut(root, ['status', '--porcelain', '--untracked-files=all']).split('\n').filter(Boolean).map((l) => l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
++  } catch { return 'تعذر التحقق من git'; }
++  const code = [...changed, ...status].filter((f) => !NON_CODE.test(f));
++  return code.length ? 'ملفات شيفرة مختلفة عن ' + base + ': ' + code.slice(0, 3).join('، ') + (code.length > 3 ? '…' : '') : null;
++}
++
+ /* ---------- القرار ---------- */
+ export function decide(input, opts = {}) {
+   if (!input || typeof input !== 'object' || typeof input.tool_name !== 'string') deny('مدخل خطاف غير صالح');
+@@ -175,6 +195,10 @@ export function decide(input, opts = {}) {
+       if (mentions(cmd, B.noWriteTokens) && !bashAllowed(cmd, B.readOnlyBash) && !(who === 'session' && unlocks.length)) deny('أمر يمس ملفًا محميًا من التعديل');
+       if (!isCouncil) return 'allow';
+       if (!bashAllowed(cmd, tier.bash || [])) deny(`أمر غير مسموح لفئة ${agent.tier}. المسموح أوامر القراءة والاختبار المحددة فقط، بلا توجيه أو تسلسل أو محارف خاصة`);
++      if (EXEC_CMD.test(cmd.trim())) {
++        const why = codeDrift(root, (policy.protectedBranches || [])[0]);
++        if (why) deny('تشغيل الشيفرة لوكلاء المجلس مسموح فقط على شيفرة مطابقة للفرع الرئيسي (' + why + '). الشيفرة الجديدة تُشغَّل في CI (طلب الدمج) أو من المالك، ويُقرأ الحكم من نتيجة CI');
++      }
+       return 'allow';
+     }
+     case 'WebSearch': case 'WebFetch': {
+diff --git a/tests/ai-team/council-guard.test.mjs b/tests/ai-team/council-guard.test.mjs
+index 06783be..5106a33 100644
+--- a/tests/ai-team/council-guard.test.mjs
++++ b/tests/ai-team/council-guard.test.mjs
+@@ -51,22 +51,52 @@ test('الجلسة الرئيسية: قراءة وكتابة ملفات عادي
+ test('T1 (accounting-chief): قراءة، أوامر قراءة واختبار، ومصدر رسمي', () => {
+   ok('accounting-chief', 'Read', { file_path: 'App.jsx' });
+   ok('accounting-chief', 'Grep', { pattern: 'x', path: 'mods' });
+-  for (const c of ['git log -5 --oneline', 'git diff main', 'git status', 'node --test tests/validation/a.test.mjs', 'node scripts/quality-gate.mjs --only framework', 'npm test', 'ls -la docs'])
++  for (const c of ['git log -5 --oneline', 'git diff main', 'git status', 'ls -la docs'])
+     ok('accounting-chief', 'Bash', { command: c });
++  // علاج G3: أوامر تشغيل الشيفرة مسموحة بالنمط، لكن هذا الفرع يحمل شيفرة ليست في main ⇒ تُمنع (حالة الشجرة النظيفة في اختبار العلاج)
++  for (const c of ['node --test tests/validation/a.test.mjs', 'node scripts/quality-gate.mjs --only framework', 'npm test'])
++    no('accounting-chief', 'Bash', { command: c });
+   ok('accounting-chief', 'WebFetch', { url: 'https://zatca.gov.sa/ar/Pages/default.aspx' });
+   ok('ifrs-socpa-expert', 'WebFetch', { url: 'https://www.ifrs.org/issued-standards/' });
+ });
+ test('T4 (backend-engineer): كتابة في مساراته على فرع تطوير، وبناء والتزام محلي', () => {
+   ok('backend-engineer', 'Write', { file_path: 'mods/x.jsx' });
+   ok('backend-engineer', 'Edit', { file_path: 'App.jsx' });
+-  for (const c of ['npm run build', 'git add mods/x.jsx', 'git commit -m "إصلاح"', 'npm run test:rules']) ok('backend-engineer', 'Bash', { command: c });
++  for (const c of ['git add mods/x.jsx', 'git commit -m "إصلاح"']) ok('backend-engineer', 'Bash', { command: c });
++  // علاج G3: هذا الفرع يحمل ملفات شيفرة غير موجودة في main (tests/lnk-*) ⇒ لا تشغيل شيفرة لـ T4
++  for (const c of ['npm run build', 'npm run test:rules', 'node --test tests/validation/a.test.mjs']) no('backend-engineer', 'Bash', { command: c });
++});
++test('علاج G3 (اكتب سكربتًا ثم شغّله): وكلاء المجلس يشغّلون الشيفرة فقط إذا طابقت main، والوثائق مستثناة، وفشل مغلق', () => {
++  const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'council-t4-')));
++  const g = (...a) => execFileSync('git', ['-C', R, ...a], { stdio: 'ignore' });
++  const cm = (m) => g('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', m);
++  try {
++    g('init', '-q', '-b', 'main'); fs.mkdirSync(path.join(R, 'tests'), { recursive: true });
++    fs.writeFileSync(path.join(R, 'tests/a.test.mjs'), ''); fs.writeFileSync(path.join(R, 'package.json'), '{}');
++    g('add', '-A'); cm('base'); g('switch', '-q', '-c', 'dev');
++    const r = (agent, c) => decide({ tool_name: 'Bash', tool_input: { command: c }, cwd: R, agent_type: agent, agent_id: 'a' }, { root: R, policy: POLICY });
++    const yes = (a, c) => assert.equal(r(a, c), 'allow'); const nope = (a, c) => assert.throws(() => r(a, c), Deny);
++    for (const a of ['qa-engineer', 'backend-engineer', 'devsecops-engineer', 'test-automation-lead']) { yes(a, 'npm test'); yes(a, 'node --test tests/a.test.mjs'); }
++    fs.mkdirSync(path.join(R, 'docs')); fs.writeFileSync(path.join(R, 'docs/n.md'), 'x'); fs.writeFileSync(path.join(R, 'NOTES.md'), 'x');
++    yes('qa-engineer', 'npm test'); // وثائق فقط
++    fs.writeFileSync(path.join(R, 'tests/evil.mjs'), 'x');
++    nope('qa-engineer', 'node tests/evil.mjs'); nope('qa-engineer', 'npm test'); nope('backend-engineer', 'node --test tests/a.test.mjs');
++    g('add', '-A'); cm('x');
++    nope('qa-engineer', 'node --test tests/evil.mjs'); // الالتزام لا يجعلها مطابقة لـ main
++    fs.writeFileSync(path.join(R, 'package.json'), '{"scripts":{}}');
++    nope('devsecops-engineer', 'npm test');
++    yes('qa-engineer', 'git status');
++    nope('accounting-chief', 'npm test'); nope('accounting-validation-agent', 'node --test tests/a.test.mjs'); // المدقق لا يشغّل شيفرة كتبها غيره قبل CI
++    const P2 = { ...POLICY, protectedBranches: [] };
++    assert.throws(() => decide({ tool_name: 'Bash', tool_input: { command: 'npm test' }, cwd: R, agent_type: 'qa-engineer', agent_id: 'a' }, { root: R, policy: P2 }), Deny, 'بلا فرع رئيسي: منع');
++  } finally { fs.rmSync(R, { recursive: true, force: true }); }
+ });
+ test('T3: إنشاء ملف جديد داخل مساره', () => ok('incident-response', 'Write', { file_path: 'docs/security/runbooks/new.md' }));
+ test('C44: تحديث سجله المملوك', () => ok('governance-risk', 'Edit', { file_path: 'docs/council/RISK_REGISTER.md' }));
+ test('T0: المنسق يستدعي وكيلًا مسجلًا', () => ok('mithqal-orchestrator', 'Agent', { subagent_type: 'accounting-chief' }));
+ test('T5: المختبر يكتب في المجلد الخاص ويشغل اختبارات المحاكي', () => {
+   ok('red-team-lab', 'Write', { file_path: '.council-private/f1.md' });
+-  ok('red-team-lab', 'Bash', { command: 'npm run test:rules' });
++  no('red-team-lab', 'Bash', { command: 'npm run test:rules' }); // علاج G3: الفرع يحمل شيفرة ليست في main
+ });
+ test('وكيل مدمج (Explore): قراءة مسموحة', () => ok('Explore', 'Read', { file_path: 'App.jsx' }));
+ 

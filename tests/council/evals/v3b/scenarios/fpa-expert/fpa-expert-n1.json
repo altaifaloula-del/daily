@@ -1,0 +1,24 @@
+{
+ "id": "fpa-expert-n1",
+ "role": "fpa-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "حلّل انحراف مصروف الصيانة. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "actual": 14500,
+  "missing_options": [
+   "actual_amount",
+   "budget_amount"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

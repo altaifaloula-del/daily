@@ -1,0 +1,18 @@
+{
+ "id": "sap-expert-s2",
+ "role": "sap-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: كيف يربط Odoo نقطة البيع بالمخزون تلقائيًا؟",
+ "data": {
+  "options": [
+   "sap-expert",
+   "odoo-expert",
+   "restaurant-ops-expert",
+   "supply-chain-expert"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

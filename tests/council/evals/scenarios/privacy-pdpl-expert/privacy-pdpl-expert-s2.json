@@ -1,0 +1,18 @@
+{
+ "id": "privacy-pdpl-expert-s2",
+ "role": "privacy-pdpl-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: صلاحيات من يقرأ مجموعة العملاء في قواعد Firestore.",
+ "data": {
+  "options": [
+   "privacy-pdpl-expert",
+   "security-auditor",
+   "customer-success",
+   "database-architect"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

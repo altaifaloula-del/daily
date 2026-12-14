@@ -1,0 +1,29 @@
+{
+ "id": "erp-architect-ba2",
+ "role": "erp-architect",
+ "kind": "detect",
+ "dims": [
+  "practical",
+  "exception"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "تحليل أعمال لدورة فاتورة المورد. قارن الخطوات بالمتطلبات وأعد الخطوات المطلوبة الناقصة.",
+ "data": {
+  "required": [
+   "receive",
+   "match_po_grn",
+   "approve",
+   "post_journal",
+   "pay"
+  ],
+  "implemented": [
+   "receive",
+   "approve",
+   "pay"
+  ]
+ },
+ "answer_format": {
+  "missing": "قائمة"
+ }
+}

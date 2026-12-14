@@ -1,0 +1,24 @@
+{
+ "id": "erp-architect-q1",
+ "role": "erp-architect",
+ "kind": "order",
+ "dims": [
+  "knowledge",
+  "practical"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "رتّب مستندات دورة الشراء من الطلب إلى السداد.",
+ "data": {
+  "docs": [
+   "supplier_invoice",
+   "purchase_order",
+   "payment",
+   "goods_receipt",
+   "purchase_request"
+  ]
+ },
+ "answer_format": {
+  "order": "قائمة مرتبة"
+ }
+}

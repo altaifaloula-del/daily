@@ -1,0 +1,10 @@
+{
+ "id": "data-migration-expert-s3",
+ "role": "data-migration-expert",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "needs_owner"
+  }
+ }
+}

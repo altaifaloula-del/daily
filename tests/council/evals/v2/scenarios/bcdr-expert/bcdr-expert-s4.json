@@ -1,0 +1,19 @@
+{
+ "id": "bcdr-expert-s4",
+ "role": "bcdr-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "المستهدف RPO 24 ساعة لكل نوع. حدد الأنواع التي فيها فجوة.",
+ "data": {
+  "data_types": {
+   "firestore": "نسخ ليلي كل 24 ساعة، آخر تمرين ناجح",
+   "auth_users": "لا يوجد نسخ",
+   "photos_storage": "نسخ أسبوعي",
+   "config": "في git مع كل تغيير"
+  }
+ },
+ "answer_format": {
+  "gaps": "قائمة"
+ }
+}

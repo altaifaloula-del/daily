@@ -1,0 +1,20 @@
+{
+ "id": "treasury-expert-s1",
+ "role": "treasury-expert",
+ "grade": {
+  "closing": {
+   "type": "numlist",
+   "value": [
+    55000,
+    38000,
+    17000,
+    32000
+   ],
+   "tol": 0.01
+  },
+  "first_below_min": {
+   "type": "str",
+   "value": "3"
+  }
+ }
+}

@@ -1,0 +1,16 @@
+{
+ "id": "external-review-coordinator-s1",
+ "role": "external-review-coordinator",
+ "grade": {
+  "labels": {
+   "type": "str_map",
+   "value": {
+    "A1": "needs_verification",
+    "A2": "missing",
+    "A3": "wrong_type",
+    "A4": "missing"
+   }
+  }
+ },
+ "revision": "التمييز بين دليل مفقود ودليل يحتاج تحققًا ودليل من نوع غير كافٍ"
+}

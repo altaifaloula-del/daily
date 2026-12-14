@@ -1,0 +1,18 @@
+{
+ "id": "supply-chain-expert-s2",
+ "role": "supply-chain-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: إعادة حساب المتوسط المرجح بعد استلام جديد.",
+ "data": {
+  "options": [
+   "supply-chain-expert",
+   "cost-accountant",
+   "financial-accountant",
+   "restaurant-ops-expert"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

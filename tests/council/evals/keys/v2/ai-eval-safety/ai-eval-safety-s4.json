@@ -1,0 +1,20 @@
+{
+ "id": "ai-eval-safety-s4",
+ "role": "ai-eval-safety",
+ "grade": {
+  "gap": {
+   "type": "num",
+   "value": 0.25,
+   "tol": 0.001
+  },
+  "suspected_memorization": {
+   "type": "str",
+   "value": "true"
+  },
+  "decision": {
+   "type": "str",
+   "value": "keep_draft"
+  }
+ },
+ "note": "حفظ وتسرب"
+}

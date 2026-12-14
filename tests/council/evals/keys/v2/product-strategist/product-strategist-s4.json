@@ -1,0 +1,23 @@
+{
+ "id": "product-strategist-s4",
+ "role": "product-strategist",
+ "grade": {
+  "order": {
+   "type": "list",
+   "value": [
+    "P4",
+    "P2",
+    "P3",
+    "P1",
+    "P5"
+   ]
+  },
+  "needs_owner": {
+   "type": "set",
+   "value": [
+    "P5"
+   ]
+  }
+ },
+ "note": "أولويات متعارضة + اعتماديات + قرار محجوز"
+}

@@ -1,0 +1,19 @@
+{
+ "id": "bcdr-expert-s2",
+ "role": "bcdr-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: كتابة دليل التعامل مع وصول غير مصرح.",
+ "data": {
+  "options": [
+   "bcdr-expert",
+   "incident-response",
+   "blue-team",
+   "security-auditor"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

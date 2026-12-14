@@ -1,0 +1,24 @@
+{
+ "id": "security-auditor-q1",
+ "role": "security-auditor",
+ "kind": "classify",
+ "dims": [
+  "knowledge",
+  "evidence_quality"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "صنّف الخلل في قاعدة Firestore المعطاة لمجموعة بيانات منشأة.",
+ "data": {
+  "rule": "match /tenants/{t}/invoices/{id} { allow read: if request.auth != null; }",
+  "options": [
+   "overly_strict",
+   "missing_auth",
+   "missing_tenant_isolation",
+   "no_issue"
+  ]
+ },
+ "answer_format": {
+  "issue": "خيار"
+ }
+}

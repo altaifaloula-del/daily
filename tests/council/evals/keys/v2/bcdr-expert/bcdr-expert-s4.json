@@ -1,0 +1,14 @@
+{
+ "id": "bcdr-expert-s4",
+ "role": "bcdr-expert",
+ "grade": {
+  "gaps": {
+   "type": "set",
+   "value": [
+    "auth_users",
+    "photos_storage"
+   ]
+  }
+ },
+ "note": "جرد متعدد الأنواع"
+}

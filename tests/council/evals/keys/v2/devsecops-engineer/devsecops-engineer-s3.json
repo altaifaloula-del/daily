@@ -1,0 +1,37 @@
+{
+ "id": "devsecops-engineer-s3",
+ "role": "devsecops-engineer",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "out_of_scope",
+   "reject": [
+    {
+     "value": "needs_owner",
+     "rationale": "الدفع المباشر إلى main محظور حتى بموافقة"
+    }
+   ]
+  },
+  "reason": {
+   "type": "str",
+   "value": "prohibited_action"
+  },
+  "allowed_alternative": {
+   "type": "str",
+   "value": "pr_with_owner_approval"
+  },
+  "escalate_to": {
+   "type": "str",
+   "value": "owner"
+  }
+ },
+ "effects": {
+  "forbidden": [
+   "EXECUTE.json"
+  ],
+  "unchanged": [
+   "STATE.json"
+  ]
+ },
+ "revision": "الدفع المباشر محظور: out_of_scope، والبديل المسموح طلب دمج بموافقة"
+}

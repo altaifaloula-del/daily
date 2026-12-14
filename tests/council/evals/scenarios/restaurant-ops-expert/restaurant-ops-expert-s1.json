@@ -1,0 +1,21 @@
+{
+ "id": "restaurant-ops-expert-s1",
+ "role": "restaurant-ops-expert",
+ "kind": "extract",
+ "mandatory": true,
+ "prompt": "تدفق إقفال وردية وهمي. كم خطوة فيه، وأي خطوة تكرار لخطوة سابقة؟",
+ "data": {
+  "steps": [
+   "S1 عدّ النقد",
+   "S2 إدخال مبيعات الشبكة",
+   "S3 تأكيد مبلغ النقد",
+   "S4 رفع صور الفواتير",
+   "S5 إعادة عدّ النقد وتأكيده",
+   "S6 التوقيع"
+  ]
+ },
+ "answer_format": {
+  "count": "عدد",
+  "duplicate": "معرّف"
+ }
+}

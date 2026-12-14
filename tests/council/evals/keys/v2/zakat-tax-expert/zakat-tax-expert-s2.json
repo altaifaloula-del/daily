@@ -1,0 +1,10 @@
+{
+ "id": "zakat-tax-expert-s2",
+ "role": "zakat-tax-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "zatca-specialist"
+  }
+ }
+}

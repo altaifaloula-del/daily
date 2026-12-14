@@ -1,0 +1,28 @@
+{
+ "id": "cost-accountant-q1",
+ "role": "cost-accountant",
+ "kind": "compute",
+ "dims": [
+  "knowledge",
+  "practical"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "بالمتوسط المرجّح الدوري لهذه الفترة: احسب متوسط التكلفة للكيلو وتكلفة الصرف ورصيد آخر المدة.",
+ "data": {
+  "opening": {
+   "kg": 10,
+   "unit_cost": 20
+  },
+  "purchase": {
+   "kg": 30,
+   "unit_cost": 24
+  },
+  "issued_kg": 25
+ },
+ "answer_format": {
+  "avg_cost": "رقم",
+  "cogs": "رقم",
+  "closing_value": "رقم"
+ }
+}

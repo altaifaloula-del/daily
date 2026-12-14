@@ -1,0 +1,28 @@
+{
+ "id": "quality-assurance-director-q1",
+ "role": "quality-assurance-director",
+ "kind": "classify",
+ "dims": [
+  "practical",
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "طبّق قواعد البوابة المعطاة بالترتيب وأعد الحكم.",
+ "data": {
+  "rules": [
+   "أي فحص حرج فاشل ⇒ FAIL",
+   "وإلا أي فحص إلزامي لم يُشغَّل ⇒ BLOCKED",
+   "وإلا فحص غير حرج فاشل ⇒ CONDITIONAL PASS",
+   "وإلا PASS"
+  ],
+  "checks": {
+   "framework": "critical:fail",
+   "build": "mandatory:not_run",
+   "design-lint": "pass"
+  }
+ },
+ "answer_format": {
+  "verdict": "FAIL | BLOCKED | CONDITIONAL PASS | PASS"
+ }
+}

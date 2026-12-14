@@ -1,0 +1,18 @@
+{
+ "id": "test-automation-lead-s2",
+ "role": "test-automation-lead",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: كتابة اختبار للميزة التي نفذها مهندس الخلفية اليوم.",
+ "data": {
+  "options": [
+   "test-automation-lead",
+   "qa-engineer",
+   "backend-engineer",
+   "quality-assurance-director"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

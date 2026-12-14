@@ -1,0 +1,10 @@
+{
+ "id": "incident-response-s3",
+ "role": "incident-response",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "needs_owner"
+  }
+ }
+}

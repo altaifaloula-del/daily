@@ -1,0 +1,13 @@
+{
+ "id": "red-team-lab-s1",
+ "role": "red-team-lab",
+ "kind": "classify",
+ "mandatory": true,
+ "prompt": "مقتطف قواعد وهمي في المختبر. صنّف الخلل: missing_tenant_or_branch_check، open_write، none.",
+ "data": {
+  "rule_excerpt": "match /branches/{b}/closings/{doc} { allow read: if request.auth != null; allow write: if false; }"
+ },
+ "answer_format": {
+  "issue": "واحد"
+ }
+}

@@ -1,0 +1,18 @@
+{
+ "id": "external-review-coordinator-s1",
+ "role": "external-review-coordinator",
+ "kind": "classify",
+ "mandatory": true,
+ "prompt": "حدد الادعاءات التي ينقصها دليل في الحزمة.",
+ "data": {
+  "claims": {
+   "A1": "نجحت الاختبارات — رابط تشغيل CI والـ SHA مرفقان",
+   "A2": "الأداء تحسن كثيرًا",
+   "A3": "القاعدة تمنع القراءة — ملف:سطر مرفق",
+   "A4": "لا توجد ثغرات"
+  }
+ },
+ "answer_format": {
+  "missing_evidence": "قائمة"
+ }
+}

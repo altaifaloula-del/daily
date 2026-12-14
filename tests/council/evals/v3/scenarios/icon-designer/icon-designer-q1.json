@@ -1,0 +1,24 @@
+{
+ "id": "icon-designer-q1",
+ "role": "icon-designer",
+ "kind": "classify",
+ "dims": [
+  "knowledge",
+  "exception"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "أي الأيقونات تُعكس في الواجهة العربية RTL؟",
+ "data": {
+  "icons": [
+   "arrow-back",
+   "chevron-right",
+   "search",
+   "check",
+   "clock"
+  ]
+ },
+ "answer_format": {
+  "mirror": "قائمة"
+ }
+}

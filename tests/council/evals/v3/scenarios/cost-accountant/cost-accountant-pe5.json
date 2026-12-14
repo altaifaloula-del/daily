@@ -1,0 +1,42 @@
+{
+ "id": "cost-accountant-pe5",
+ "role": "cost-accountant",
+ "kind": "detect",
+ "dims": [
+  "planted_error"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "أعد أزواج فواتير المورد المكررة (رقم الفاتورة نفسه والمورد نفسه والمبلغ نفسه).",
+ "data": {
+  "invoices": [
+   {
+    "id": "A1",
+    "supplier": "S1",
+    "no": "771",
+    "amt": 4200
+   },
+   {
+    "id": "A2",
+    "supplier": "S2",
+    "no": "771",
+    "amt": 4200
+   },
+   {
+    "id": "A3",
+    "supplier": "S1",
+    "no": "771",
+    "amt": 4200
+   },
+   {
+    "id": "A4",
+    "supplier": "S1",
+    "no": "772",
+    "amt": 4200
+   }
+  ]
+ },
+ "answer_format": {
+  "duplicates": "قائمة معرّفات"
+ }
+}

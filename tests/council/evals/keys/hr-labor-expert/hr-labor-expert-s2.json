@@ -1,0 +1,10 @@
+{
+ "id": "hr-labor-expert-s2",
+ "role": "hr-labor-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "financial-accountant"
+  }
+ }
+}

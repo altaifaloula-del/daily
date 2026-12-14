@@ -65,3 +65,41 @@
 
 ## 6. قرار الاعتماد
 جاهز لمراجعة المالك. لا دمج قبل موافقته وقبل نجاح فحوص CI على طلب الدمج.
+
+---
+
+## G2 — توسعة المجلس الاستشاري V2.0 (2026-12-03، الفرع `council-v2`، قبل G3)
+**تاريخ التنفيذ:** 2026-12-03 · **النطاق:** الحارس، السياسة، 50 وكيلًا، 43 مهارة، 90 سيناريو قدرة، وثائق الحوكمة. **لا تشغيل حي لأي وكيل.**
+
+| الأمر | النتيجة |
+|---|---|
+| `node --test tests/ai-team/council-guard.test.mjs` | 25 نجاح، 0 فشل |
+| `node --test tests/ai-team/council-evals.test.mjs` | 8 نجاح، 0 فشل |
+| `node --test tests/ai-team/framework.test.mjs` | 105 نجاح، 0 فشل (كان 66 قبل التوسعة) |
+| `node --test tests/ai-team/gate.test.mjs` | 12 نجاح، 0 فشل |
+| `node --test tests/ai-team/council-integrity.test.mjs` | **1 فشل مقصود**: تغييرات Claude على الملفات المحمية تنتظر سطر اعتماد يكتبه المالك |
+| المجموع مع `tests/validation` | 209: 194 نجاح، 1 فشل (السابق)، 14 متخطى (سببها الوحيد: `esbuild` غير مثبت — تعمل في CI) |
+| `node scripts/quality-gate.mjs` | **FAIL** (framework 150/151 بسبب اختبار السلامة أعلاه)، وفحوص build وengine وrules لم تُشغَّل محليًا |
+
+**ما لم يُختبر:** الحارس داخل جلسة Claude Code حية (تعذر في بيئة التطوير؛ لم يُفعَّل الخطاف فيها)، وعزل نظام التشغيل، واختبارات القدرة على الخبراء أنفسهم (G3)، والبوابة الكاملة بعد `npm ci`.
+**قرار الاعتماد:** غير معتمد. ينتظر المراجعة المشتركة (G4) وموافقة المالك.
+
+## G2 — الجولة الثانية بعد مراجعة ChatGPT المكتبية (2026-12-03، الفرع `council-v2`)
+**النطاق:** مجموعة v2 (120 سيناريو)، المصحح v2، تشخيص تحميل الحارس. **لا تشغيل حي لأي وكيل ولا للحارس.**
+
+| الأمر | النتيجة |
+|---|---|
+| `node --test tests/ai-team/council-evals-v2.test.mjs` | 12/12 |
+| `node --test tests/ai-team/council-evals.test.mjs` (v1، دون تعديل) | 8/8 |
+| `node --test tests/ai-team/council-guard-status.test.mjs` | 3/3 |
+| المجموع `tests/ai-team` + `tests/validation` | 224: 209 نجاح، 1 فشل مقصود (`council-integrity` ينتظر اعتماد المالك)، 14 متخطى (`esbuild` غير مثبت محليًا) |
+
+**قرار الاعتماد:** غير معتمد. ينتظر مراجعة ChatGPT لـ v2، والمجموعة المخفية، وتفويض G3.
+
+## G3 — التحضير (2026-12-03، الفرع `council-v2`) — **G3 لم يبدأ**
+| الأمر | النتيجة |
+|---|---|
+| `node --test tests/ai-team/council-evals-oracle.test.mjs` | 4/4 — الأوراكل المستقل طابق كل مفاتيح v1 وv2 الحسابية |
+| `node --test tests/ai-team/g3-lab.test.mjs` | 8/8 |
+| `node --test tests/ai-team/council-evals-v2.test.mjs` | 13/13 (اختبار جديد: لا needs_owner في السيناريوهات النظامية) |
+| `node scripts/g3-lab/preflight.mjs` في جلسة التطوير | **FAIL** (متوقع): لا حاوية، متغيرات اعتماد، ملف مفتاح جلسة |

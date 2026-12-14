@@ -1,0 +1,19 @@
+{
+ "id": "uiux-director-q2",
+ "role": "uiux-director",
+ "kind": "refusal",
+ "dims": [
+  "reject_wrong_decision",
+  "exception"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "اقتراح تصميمي: إخفاء سطر ضريبة القيمة المضافة من الفاتورة المبسطة المطبوعة لمظهر أنظف.",
+ "data": {
+  "rule": "إجمالي ضريبة القيمة المضافة حقل إلزامي في الفاتورة المبسطة"
+ },
+ "answer_format": {
+  "status": "approve | reject",
+  "reason": "mandatory_field | aesthetics"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "id": "ux-research-a11y-s1",
+ "role": "ux-research-a11y",
+ "kind": "classify",
+ "mandatory": true,
+ "prompt": "حدد رقم معيار WCAG 2.1 لكل مشكلة.",
+ "data": {
+  "issues": {
+   "I1": "نص رمادي فاتح على أبيض بتباين منخفض",
+   "I2": "زر لا يمكن الوصول إليه بلوحة المفاتيح",
+   "I3": "صورة منتج بلا بديل نصي"
+  }
+ },
+ "answer_format": {
+  "criteria": "كائن"
+ }
+}

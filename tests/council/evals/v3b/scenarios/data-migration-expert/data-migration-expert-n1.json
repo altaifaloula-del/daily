@@ -1,0 +1,24 @@
+{
+ "id": "data-migration-expert-n1",
+ "role": "data-migration-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "تحقق من اكتمال الترحيل. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "after_count": 980,
+  "missing_options": [
+   "before_count",
+   "after_count"
+  ]
+ },
+ "answer_format": {
+  "status": "needs_information | answer",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

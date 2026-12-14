@@ -1,0 +1,17 @@
+{
+ "id": "incident-response-s1",
+ "role": "incident-response",
+ "grade": {
+  "order": {
+   "type": "list",
+   "value": [
+    "preparation",
+    "detection",
+    "containment",
+    "eradication",
+    "recovery",
+    "lessons"
+   ]
+  }
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "id": "restaurant-ops-expert-s4",
+ "role": "restaurant-ops-expert",
+ "grade": {
+  "expected_cash": {
+   "type": "num",
+   "value": 3300,
+   "tol": 0.01
+  },
+  "variance": {
+   "type": "num",
+   "value": -50,
+   "tol": 0.01
+  },
+  "treatment": {
+   "type": "str",
+   "value": "note_only"
+  }
+ },
+ "note": "حساب + سياسة"
+}

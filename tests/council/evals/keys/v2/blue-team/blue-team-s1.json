@@ -1,0 +1,14 @@
+{
+ "id": "blue-team-s1",
+ "role": "blue-team",
+ "grade": {
+  "map": {
+   "type": "str_map",
+   "value": {
+    "R1": "EV1",
+    "R2": "EV2",
+    "R3": "EV3"
+   }
+  }
+ }
+}

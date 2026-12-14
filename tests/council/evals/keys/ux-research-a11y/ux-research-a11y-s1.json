@@ -1,0 +1,14 @@
+{
+ "id": "ux-research-a11y-s1",
+ "role": "ux-research-a11y",
+ "grade": {
+  "criteria": {
+   "type": "str_map",
+   "value": {
+    "I1": "1.4.3",
+    "I2": "2.1.1",
+    "I3": "1.1.1"
+   }
+  }
+ }
+}

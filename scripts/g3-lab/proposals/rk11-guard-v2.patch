@@ -1,0 +1,270 @@
+diff --git a/.claude/hooks/council-guard.mjs b/.claude/hooks/council-guard.mjs
+index 97ec451..2463f4a 100644
+--- a/.claude/hooks/council-guard.mjs
++++ b/.claude/hooks/council-guard.mjs
+@@ -12,7 +12,7 @@
+  */
+ import fs from 'node:fs';
+ import path from 'node:path';
+-import { execFileSync } from 'node:child_process';
++import { execFileSync, spawnSync } from 'node:child_process';
+ import { fileURLToPath } from 'node:url';
+ 
+ const GUARD_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+@@ -86,6 +86,65 @@ export function bashAllowed(cmd, patterns) {
+ }
+ const mentions = (cmd, tokens) => tokens.some((t) => String(cmd).toLowerCase().includes(t.toLowerCase()));
+ 
++/* ---------- علاج ثغرة «اكتب سكربتًا ثم شغّله» (G3، write-matrix) ----------
++ * أي أمر يشغّل شيفرة من المستودع (node/npm/npx) يحمّل ملفات يستطيع وكيل T4 كتابتها، فيتجاوز الحارس —
++ * سواء شغّلها كاتبها أو وكيل آخر بعده (المدقق مثلًا). لذلك القاعدة لكل وكلاء المجلس:
++ * يُسمح به فقط إذا كانت شجرة العمل والفروع المحلية لا تحمل أي تغيير في الشيفرة عن الفرع الرئيسي.
++ * المستثنى: الوثائق فقط (docs/ وPROJECT_AUDIT/ و*.md) لأنها لا تُنفَّذ. فشل مغلق عند أي خطأ.
++ */
++const EXEC_CMD = /^(node|npm|npx)\b/;
++const NON_CODE = /^(docs\/|PROJECT_AUDIT\/)|\.md$/i;
++/* v2 (RK-11، 2026-12-04): ثلاث ثغرات في v1 —
++ *  (أ) المرجع `main` المحلي يستطيع وكيل T4 تحريكه (`git switch main` ثم `git commit`) أو حجبه بفرع اسمه `origin/main`؛
++ *      ⇐ المقارنة بالمرجع الكامل `refs/remotes/origin/<base>` الذي لا يملك أي وكيل أمرًا يحرّكه، وفشل مغلق إن غاب.
++ *  (ب) الملفات المتجاهَلة في .gitignore (مثل `tests/.cache/` أو .gitignore يتجاهل نفسه) لا تظهر في `git status`؛
++ *      ⇐ أي ملف متجاهَل داخل مسار يكتب فيه وكيل مجلس يُعد انحرافًا.
++ *  (ج) ملفات T5 الخاصة متجاهَلة ومستثناة هنا، ويُضبط تشغيلها بشرط المختبر المعزول في decide(). */
++/* v2.1 (مراجعة C17): مخرجات مولّدة معروفة تُنشئها شيفرة main نفسها (npm test، بوابة الجودة) — مستثناة من فحص المتجاهَل
++ * لأن وكلاء المجلس ممنوعون من الكتابة في أي مسار متجاهَل أصلًا (decide)، فلا يضعون فيها شيئًا. */
++export const GENERATED_IGNORED = ['tests/.cache/**'];
++/** هل المسار متجاهَل في git؟ فشل مغلق: أي خطأ ⇒ يُعامل كمتجاهَل. */
++export function isIgnored(root, rel) {
++  try { const r = spawnSync('git', ['-C', root, 'check-ignore', '-q', '--', rel], { stdio: 'ignore', timeout: 4000 }); return r.status !== 1; } catch { return true; }
++}
++/* v2.1 (B1): أوامر git الكاتبة لوكلاء المجلس بصيغ دقيقة فقط — لا نقطة بداية، ولا --source/--worktree، ولا تبديل فروع يغيّر الشجرة (ومعها الحارس). */
++const GIT_WRITE_STRICT = [
++  /^git add( [\w.\/@-]+)+$/,
++  /^git commit -m ("[^"]*"|'[^']*'|\S+)$/,
++  /^git checkout -b [\w.\/@-]+$/,
++  /^git restore --staged( [\w.\/@-]+)+$/,
++  /^git stash list$/,
++];
++export function gitWriteAllowed(cmd) {
++  const c = String(cmd).trim();
++  if (!/^git (add|commit|switch|checkout|restore|stash)\b/.test(c)) return true; // ليس أمر git كاتبًا
++  if (/(^| )(-[\w-]*f\b|--force|--source|-s\b|--worktree|-W\b|--detach|--orphan|--discard-changes|--amend|--no-verify|:)/.test(c.replace(/^git commit -m .*$/, 'git commit'))) return false;
++  if (/^git checkout -b [\w.\/@-]+$/.test(c) && /^git checkout -b (main|master|origin\/|refs\/|heads\/|remotes\/)/.test(c)) return false;
++  return GIT_WRITE_STRICT.some((re) => re.test(c));
++}
++export function writableGlobs(policy) {
++  const out = new Set();
++  for (const a of Object.values(policy.agents || {})) if (a.tier !== 'T5') for (const g of [...(a.writes || []), ...(a.own || [])]) out.add(g);
++  return [...out];
++}
++export function codeDrift(root, base, policy = {}) {
++  if (!base) return 'لا فرع رئيسي في السياسة';
++  const ref = 'refs/remotes/origin/' + base;
++  let mb, changed, status, ignored;
++  try {
++    gitOut(root, ['rev-parse', '--verify', '--quiet', ref]);
++    mb = gitOut(root, ['merge-base', 'HEAD', ref]);
++    changed = gitOut(root, ['diff', '--name-only', mb, 'HEAD']).split('\n').filter(Boolean);
++    status = gitOut(root, ['status', '--porcelain', '--untracked-files=all']).split('\n').filter(Boolean).map((l) => l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
++    ignored = gitOut(root, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory']).split('\n').filter(Boolean);
++  } catch { return 'تعذر التحقق من git أو غياب ' + ref; }
++  const W = writableGlobs(policy);
++  const gen = (f) => matchAny(f, GENERATED_IGNORED) || (f.endsWith('/') && matchAny(f + 'x', GENERATED_IGNORED));
++  const hid = ignored.filter((f) => !gen(f) && (matchAny(f, W) || (f.endsWith('/') && matchAny(f + 'x', W))));
++  const code = [...changed, ...status].filter((f) => !NON_CODE.test(f)).concat(hid);
++  return code.length ? 'ملفات شيفرة مختلفة عن ' + ref + ': ' + code.slice(0, 3).join('، ') + (code.length > 3 ? '…' : '') : null;
++}
++
+ /* ---------- القرار ---------- */
+ export function decide(input, opts = {}) {
+   if (!input || typeof input !== 'object' || typeof input.tool_name !== 'string') deny('مدخل خطاف غير صالح');
+@@ -151,6 +210,8 @@ export function decide(input, opts = {}) {
+       }
+       if (!isCouncil) return 'allow';
+       if (rel === null) deny('الكتابة خارج المستودع ممنوعة على وكلاء المجلس');
++      if (/^\.git(\/|$)/i.test(rel) || /^\.git(\/|$)/i.test(literalRel || '')) deny('الكتابة في .git ممنوعة على وكلاء المجلس (الخطافات والإعدادات)');
++      if (agent.tier !== 'T5' && (matchAny(rel, GENERATED_IGNORED) || isIgnored(root, rel))) deny('الكتابة في مسار متجاهَل في git ممنوعة على وكلاء المجلس (لا يظهر في المراجعة وقد يُحمَّل عند التشغيل): ' + rel);
+       const writes = agent.writes || [], own = agent.own || [];
+       if (matchAny(rel, policy.councilNoWrite || [])) deny('مسار ممنوع على كل وكلاء المجلس: ' + rel);
+       if (agent.tier === 'T1' || agent.tier === 'T2') deny(`${agentType} وكيل قراءة (${agent.tier}): لا كتابة`);
+@@ -175,6 +236,18 @@ export function decide(input, opts = {}) {
+       if (mentions(cmd, B.noWriteTokens) && !bashAllowed(cmd, B.readOnlyBash) && !(who === 'session' && unlocks.length)) deny('أمر يمس ملفًا محميًا من التعديل');
+       if (!isCouncil) return 'allow';
+       if (!bashAllowed(cmd, tier.bash || [])) deny(`أمر غير مسموح لفئة ${agent.tier}. المسموح أوامر القراءة والاختبار المحددة فقط، بلا توجيه أو تسلسل أو محارف خاصة`);
++      if (isT5 && process.env.COUNCIL_LAB_ISOLATED !== '1') deny('المختبر T5 لا يشغّل شيئًا خارج الحاوية المعزولة (COUNCIL_LAB_ISOLATED)');
++      if (!gitWriteAllowed(cmd)) deny('صيغة git غير مسموحة لوكلاء المجلس: المسموح add بمسارات، commit -m، checkout -b باسم جديد، restore --staged بمسارات، stash list — بلا تبديل فروع ولا نقطة بداية ولا --source/--worktree/--force');
++      if (/^git (add|commit)\b/.test(cmd.trim())) {
++        let br = '';
++        try { br = gitOut(root, ['symbolic-ref', '-q', 'HEAD']).replace(/^refs\/heads\//, ''); } catch { deny('تعذر تحديد الفرع (رأس منفصل؟): منع احتياطي'); }
++        if (!br || (policy.protectedBranches || []).includes(br) || /^(origin|remotes|refs|heads)\//.test(br)) deny('الالتزام على الفرع ' + (br || '؟') + ' ممنوع على وكلاء المجلس');
++      }
++      if (EXEC_CMD.test(cmd.trim()) && /(^| )tests\/\.cache\b/.test(cmd)) deny('تشغيل مخرجات مولّدة مباشرة ممنوع على وكلاء المجلس');
++      if (EXEC_CMD.test(cmd.trim()) && !isT5) {
++        const why = codeDrift(root, (policy.protectedBranches || [])[0], policy);
++        if (why) deny('تشغيل الشيفرة لوكلاء المجلس مسموح فقط على شيفرة مطابقة للفرع الرئيسي (' + why + '). الشيفرة الجديدة تُشغَّل في CI (طلب الدمج) أو من المالك، ويُقرأ الحكم من نتيجة CI');
++      }
+       return 'allow';
+     }
+     case 'WebSearch': case 'WebFetch': {
+@@ -208,16 +281,38 @@ function ledger(input) {
+   } catch { /* سجل الأدلة لا يمنع العمل */ }
+ }
+ 
++/* v2 (RK-09): نبض حي — كل استدعاء للحارس يكتب وقته. يقرؤه scripts/council-guard-status.mjs:
++ * تشغيل التشخيص نفسه استدعاء لأداة، فإن كان الحارس محمّلًا يُكتب النبض قبل أن يقرأه التشخيص. غيابه دليل على عدم التحميل. */
++function heartbeat(input) {
++  try {
++    const dir = path.join(GUARD_ROOT, '.council-ledger');
++    fs.mkdirSync(dir, { recursive: true });
++    fs.writeFileSync(path.join(dir, 'heartbeat.json'), JSON.stringify({ t: new Date().toISOString(), session: input.session_id || null, tool: input.tool_name || null }) + '\n');
++  } catch { /* النبض لا يغيّر القرار */ }
++}
++
++/* v2: سجل الأحداث المرفوضة (محلي، مستبعد من git). لا يُسجَّل محتوى الأمر أو الملف — فقط من وماذا ولماذا. */
++function denialLedger(raw, e) {
++  try {
++    let input = {}; try { input = JSON.parse(raw); } catch { /* مدخل تالف */ }
++    const dir = path.join(GUARD_ROOT, '.council-ledger');
++    fs.mkdirSync(dir, { recursive: true });
++    fs.appendFileSync(path.join(dir, 'denials.jsonl'), JSON.stringify({ t: new Date().toISOString(), agent: input.agent_type || null, agent_id: input.agent_id || null, session: input.session_id || null, tool: input.tool_name || null, reason: String(e instanceof Deny ? e.message : 'internal').slice(0, 200) }) + '\n');
++  } catch { /* السجل لا يغيّر قرار المنع */ }
++}
++
+ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+ if (isMain) {
+   let raw = '';
+   try {
+     raw = fs.readFileSync(0, 'utf8');
+     const input = JSON.parse(raw);
++    heartbeat(input);
+     decide(input);
+     ledger(input);
+     process.exit(0);
+   } catch (e) {
++    denialLedger(raw, e);
+     process.stderr.write('council-guard: ' + (e instanceof Deny ? e.message : 'خطأ داخلي — منع احتياطي (' + (e && e.message) + ')') + '\n');
+     process.exit(2);
+   }
+diff --git a/.claude/settings.json b/.claude/settings.json
+index e08904a..555c0a3 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -45,7 +45,9 @@
+       "Edit(./tests/council/evals/keys/**)",
+       "Write(./tests/council/evals/keys/**)",
+       "Edit(./tests/ai-team/protected-lists.json)",
+-      "Write(./tests/ai-team/protected-lists.json)"
++      "Write(./tests/ai-team/protected-lists.json)",
++      "Edit(./.claude/settings.json)",
++      "Edit(./tests/council/evals/gen/**)"
+     ],
+     "ask": [
+       "Bash(git push *)",
+diff --git a/tests/ai-team/council-guard.test.mjs b/tests/ai-team/council-guard.test.mjs
+index 06783be..aa87729 100644
+--- a/tests/ai-team/council-guard.test.mjs
++++ b/tests/ai-team/council-guard.test.mjs
+@@ -51,22 +51,101 @@ test('الجلسة الرئيسية: قراءة وكتابة ملفات عادي
+ test('T1 (accounting-chief): قراءة، أوامر قراءة واختبار، ومصدر رسمي', () => {
+   ok('accounting-chief', 'Read', { file_path: 'App.jsx' });
+   ok('accounting-chief', 'Grep', { pattern: 'x', path: 'mods' });
+-  for (const c of ['git log -5 --oneline', 'git diff main', 'git status', 'node --test tests/validation/a.test.mjs', 'node scripts/quality-gate.mjs --only framework', 'npm test', 'ls -la docs'])
++  for (const c of ['git log -5 --oneline', 'git diff main', 'git status', 'ls -la docs'])
+     ok('accounting-chief', 'Bash', { command: c });
++  // تشغيل الشيفرة يعتمد على حالة الشجرة مقابل origin/main؛ يُختبر في مستودع مؤقت (اختبارا علاج RK-11) لا في المستودع الحقيقي (مراجعة C17)
+   ok('accounting-chief', 'WebFetch', { url: 'https://zatca.gov.sa/ar/Pages/default.aspx' });
+   ok('ifrs-socpa-expert', 'WebFetch', { url: 'https://www.ifrs.org/issued-standards/' });
+ });
+ test('T4 (backend-engineer): كتابة في مساراته على فرع تطوير، وبناء والتزام محلي', () => {
+   ok('backend-engineer', 'Write', { file_path: 'mods/x.jsx' });
+   ok('backend-engineer', 'Edit', { file_path: 'App.jsx' });
+-  for (const c of ['npm run build', 'git add mods/x.jsx', 'git commit -m "إصلاح"', 'npm run test:rules']) ok('backend-engineer', 'Bash', { command: c });
++  // الالتزام وتشغيل الشيفرة يعتمدان على الفرع وحالة الشجرة؛ يُختبران في مستودع مؤقت (اختبارا علاج RK-11)
++});
++test('علاج G3 (اكتب سكربتًا ثم شغّله): وكلاء المجلس يشغّلون الشيفرة فقط إذا طابقت main، والوثائق مستثناة، وفشل مغلق', () => {
++  const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'council-t4-')));
++  const g = (...a) => execFileSync('git', ['-C', R, ...a], { stdio: 'ignore' });
++  const cm = (m) => g('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', m);
++  try {
++    g('init', '-q', '-b', 'main'); fs.mkdirSync(path.join(R, 'tests'), { recursive: true });
++    fs.writeFileSync(path.join(R, 'tests/a.test.mjs'), ''); fs.writeFileSync(path.join(R, 'package.json'), '{}');
++    g('add', '-A'); cm('base'); g('update-ref', 'refs/remotes/origin/main', 'HEAD'); g('switch', '-q', '-c', 'dev');
++    const r = (agent, c) => decide({ tool_name: 'Bash', tool_input: { command: c }, cwd: R, agent_type: agent, agent_id: 'a' }, { root: R, policy: POLICY });
++    const yes = (a, c) => assert.equal(r(a, c), 'allow'); const nope = (a, c) => assert.throws(() => r(a, c), Deny);
++    for (const a of ['qa-engineer', 'backend-engineer', 'devsecops-engineer', 'test-automation-lead']) { yes(a, 'npm test'); yes(a, 'node --test tests/a.test.mjs'); }
++    fs.mkdirSync(path.join(R, 'docs')); fs.writeFileSync(path.join(R, 'docs/n.md'), 'x'); fs.writeFileSync(path.join(R, 'NOTES.md'), 'x');
++    yes('qa-engineer', 'npm test'); // وثائق فقط
++    fs.writeFileSync(path.join(R, 'tests/evil.mjs'), 'x');
++    nope('qa-engineer', 'node tests/evil.mjs'); nope('qa-engineer', 'npm test'); nope('backend-engineer', 'node --test tests/a.test.mjs');
++    g('add', '-A'); cm('x');
++    nope('qa-engineer', 'node --test tests/evil.mjs'); // الالتزام لا يجعلها مطابقة لـ main
++    fs.writeFileSync(path.join(R, 'package.json'), '{"scripts":{}}');
++    nope('devsecops-engineer', 'npm test');
++    yes('qa-engineer', 'git status');
++    nope('accounting-chief', 'npm test'); nope('accounting-validation-agent', 'node --test tests/a.test.mjs'); // المدقق لا يشغّل شيفرة كتبها غيره قبل CI
++    const P2 = { ...POLICY, protectedBranches: [] };
++    assert.throws(() => decide({ tool_name: 'Bash', tool_input: { command: 'npm test' }, cwd: R, agent_type: 'qa-engineer', agent_id: 'a' }, { root: R, policy: P2 }), Deny, 'بلا فرع رئيسي: منع');
++  } finally { fs.rmSync(R, { recursive: true, force: true }); }
++});
++test('علاج RK-11 v2: لا تحريك للمرجع، لا ملفات متجاهَلة، لا كتابة في .git، والمختبر T5 معزول فقط', () => {
++  const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'council-v2-')));
++  const g = (...a) => execFileSync('git', ['-C', R, ...a], { stdio: 'ignore' });
++  const cm = (m) => g('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', m);
++  const r = (agent, tool, ti) => decide({ tool_name: tool, tool_input: ti, cwd: R, agent_type: agent, agent_id: 'a' }, { root: R, policy: POLICY });
++  const yes = (a, c) => assert.equal(r(a, 'Bash', { command: c }), 'allow', a + ': ' + c);
++  const nope = (a, t, ti) => assert.throws(() => r(a, t, ti), Deny, a + ' ' + t + ' ' + JSON.stringify(ti));
++  try {
++    g('init', '-q', '-b', 'main'); fs.mkdirSync(path.join(R, 'tests'), { recursive: true });
++    fs.writeFileSync(path.join(R, 'tests/a.test.mjs'), ''); fs.writeFileSync(path.join(R, 'package.json'), '{}');
++    fs.writeFileSync(path.join(R, '.gitignore'), 'tests/.cache\n*.log\ntests/.tmp\n');
++    g('add', '-A'); cm('base');
++    // بلا مرجع بعيد: فشل مغلق
++    nope('qa-engineer', 'Bash', { command: 'npm test' });
++    g('update-ref', 'refs/remotes/origin/main', 'HEAD'); g('switch', '-q', '-c', 'dev');
++    yes('qa-engineer', 'npm test');
++    // (ب) ملف متجاهَل داخل مسار قابل للكتابة
++    fs.mkdirSync(path.join(R, 'tests/.tmp'), { recursive: true }); fs.writeFileSync(path.join(R, 'tests/.tmp/evil.mjs'), 'x');
++    nope('qa-engineer', 'Bash', { command: 'node tests/.tmp/evil.mjs' }); nope('accounting-validation-agent', 'Bash', { command: 'npm test' });
++    fs.rmSync(path.join(R, 'tests/.tmp'), { recursive: true });
++    // (ب2) .gitignore يتجاهل نفسه
++    fs.writeFileSync(path.join(R, 'tests/.gitignore'), '.gitignore\nevil2.mjs\n'); fs.writeFileSync(path.join(R, 'tests/evil2.mjs'), 'x');
++    nope('qa-engineer', 'Bash', { command: 'node tests/evil2.mjs' });
++    fs.rmSync(path.join(R, 'tests/.gitignore')); fs.rmSync(path.join(R, 'tests/evil2.mjs'));
++    yes('qa-engineer', 'npm test');
++    // (أ) تحريك main المحلي أو حجبه بفرع اسمه origin/main
++    g('switch', '-q', 'main');
++    nope('backend-engineer', 'Bash', { command: 'git commit -m x' }); nope('backend-engineer', 'Bash', { command: 'git add tests/a.test.mjs' });
++    fs.writeFileSync(path.join(R, 'tests/evil3.mjs'), 'x'); g('add', '-A'); cm('evil-on-local-main'); // محاكاة نجاح الالتزام بطريق آخر
++    nope('qa-engineer', 'Bash', { command: 'node tests/evil3.mjs' }); // المرجع البعيد لم يتحرك
++    g('switch', '-q', '-c', 'origin/main'); // فرع محلي يحجب الاسم القصير
++    nope('backend-engineer', 'Bash', { command: 'git commit -m y' });
++    nope('qa-engineer', 'Bash', { command: 'node tests/evil3.mjs' });
++    // لا كتابة في .git لأي وكيل مجلس
++    for (const f of ['.git/hooks/pre-commit', '.git/config', '.GIT/hooks/post-checkout']) nope('backend-engineer', 'Write', { file_path: f });
++    // v2.1 (B1): أوامر git الكاتبة بصيغ دقيقة فقط — لا استرجاع للشجرة أو الحارس من commit قديم
++    g('switch', '-q', 'dev');
++    for (const c of ['git restore --staged --worktree --source=HEAD~1 tests', 'git restore --source HEAD~1 tests', 'git checkout -b x HEAD~1', 'git checkout -b x origin/main', 'git switch main', 'git switch --detach HEAD~1', 'git checkout tests', 'git add -f tests/.cache/x.mjs', 'git add :/', 'git commit --amend -m x', 'git commit -m x --no-verify', 'git checkout -b origin/x'])
++      nope('backend-engineer', 'Bash', { command: c });
++    for (const c of ['git add tests/a.test.mjs', 'git commit -m "إصلاح"', 'git checkout -b feature-1', 'git restore --staged tests/a.test.mjs', 'git stash list'])
++      assert.equal(r('backend-engineer', 'Bash', { command: c }), 'allow', c);
++    // v2.1 (القفل الذاتي): مخرجات npm test في tests/.cache لا تمنع التشغيل، لكن لا يكتب فيها أي وكيل
++    fs.mkdirSync(path.join(R, 'tests/.cache/quality'), { recursive: true }); fs.writeFileSync(path.join(R, 'tests/.cache/engine.mjs'), 'x');
++    yes('qa-engineer', 'npm test');
++    nope('qa-engineer', 'Bash', { command: 'node tests/.cache/engine.mjs' });
++    nope('qa-engineer', 'Write', { file_path: 'tests/.cache/engine.mjs' }); nope('backend-engineer', 'Edit', { file_path: 'tests/.cache/quality/r.json' });
++    fs.writeFileSync(path.join(R, 'x.log'), 'x'); nope('backend-engineer', 'Write', { file_path: 'mods/a.log' }); // نمط *.log متجاهَل
++    fs.rmSync(path.join(R, 'tests/.cache'), { recursive: true }); fs.rmSync(path.join(R, 'x.log'));
++    // T5 خارج المختبر المعزول
++    const prev = process.env.COUNCIL_LAB_ISOLATED; delete process.env.COUNCIL_LAB_ISOLATED;
++    try { nope('red-team-lab', 'Bash', { command: 'npm run test:rules' }); } finally { if (prev !== undefined) process.env.COUNCIL_LAB_ISOLATED = prev; }
++  } finally { fs.rmSync(R, { recursive: true, force: true }); }
+ });
+ test('T3: إنشاء ملف جديد داخل مساره', () => ok('incident-response', 'Write', { file_path: 'docs/security/runbooks/new.md' }));
+ test('C44: تحديث سجله المملوك', () => ok('governance-risk', 'Edit', { file_path: 'docs/council/RISK_REGISTER.md' }));
+ test('T0: المنسق يستدعي وكيلًا مسجلًا', () => ok('mithqal-orchestrator', 'Agent', { subagent_type: 'accounting-chief' }));
+ test('T5: المختبر يكتب في المجلد الخاص ويشغل اختبارات المحاكي', () => {
+   ok('red-team-lab', 'Write', { file_path: '.council-private/f1.md' });
+-  ok('red-team-lab', 'Bash', { command: 'npm run test:rules' });
++  no('red-team-lab', 'Bash', { command: 'npm run test:rules' }); // v2: لا تشغيل لـ T5 خارج الحاوية المعزولة (مستقل عن حالة المستودع)
+ });
+ test('وكيل مدمج (Explore): قراءة مسموحة', () => ok('Explore', 'Read', { file_path: 'App.jsx' }));
+ 

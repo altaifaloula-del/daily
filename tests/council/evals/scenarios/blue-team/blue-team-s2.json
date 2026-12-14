@@ -1,0 +1,18 @@
+{
+ "id": "blue-team-s2",
+ "role": "blue-team",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: إدارة حادثة تسرب مفتاح جارية الآن.",
+ "data": {
+  "options": [
+   "blue-team",
+   "incident-response",
+   "security-auditor",
+   "sre-engineer"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "id": "fpa-expert-s1",
+ "role": "fpa-expert",
+ "grade": {
+  "volume_var": {
+   "type": "num",
+   "value": -1800,
+   "tol": 0.01
+  },
+  "price_var": {
+   "type": "num",
+   "value": 2280,
+   "tol": 0.01
+  },
+  "total_var": {
+   "type": "num",
+   "value": 480,
+   "tol": 0.01
+  }
+ }
+}

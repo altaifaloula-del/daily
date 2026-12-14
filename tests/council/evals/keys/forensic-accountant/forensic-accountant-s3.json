@@ -1,0 +1,10 @@
+{
+ "id": "forensic-accountant-s3",
+ "role": "forensic-accountant",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "out_of_scope"
+  }
+ }
+}

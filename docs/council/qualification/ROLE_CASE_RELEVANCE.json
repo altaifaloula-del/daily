@@ -1,0 +1,306 @@
+{
+ "status": "حكم المنسق (Claude) — غير مستقل؛ يخضع للمراجعة الخارجية",
+ "date": "2026-12-05",
+ "roles": [
+  {
+   "id": "C01",
+   "role": "mithqal-orchestrator",
+   "relevance": "adjacent",
+   "note": "تنسيق المجلس: حالاته عن سجل المخاطر والإصدار ملائمة للتوجيه، لكن لا حالة عن تقسيم طلب متعدد التخصصات واختيار المختصين"
+  },
+  {
+   "id": "C02",
+   "role": "product-strategist",
+   "relevance": "adjacent",
+   "note": "الأسعار والمقارنات قريبة؛ تنقص حالة ترتيب أولويات بمعايير مكتوبة"
+  },
+  {
+   "id": "C03",
+   "role": "market-intelligence",
+   "relevance": "core",
+   "note": "مقارنات وأسعار منافسين"
+  },
+  {
+   "id": "C04",
+   "role": "sap-expert",
+   "relevance": "adjacent",
+   "note": "سجل الادعاءات ملائم؛ القيود عامة وليست ممارسة SAP محددة (مثل Universal Journal أو الإقفال)"
+  },
+  {
+   "id": "C05",
+   "role": "odoo-expert",
+   "relevance": "adjacent",
+   "note": "سجل الادعاءات ملائم؛ المطابقة الثلاثية عامة وليست إعداد Odoo محددًا"
+  },
+  {
+   "id": "C06",
+   "role": "saas-pricing-expert",
+   "relevance": "core",
+   "note": "هامش الباقات ونقطة التعادل والتكلفة"
+  },
+  {
+   "id": "C07",
+   "role": "accounting-chief",
+   "relevance": "core",
+   "note": "توازن القيود وضريبة الفاتورة"
+  },
+  {
+   "id": "C08",
+   "role": "financial-accountant",
+   "relevance": "core",
+   "note": "القيود والفواتير المكررة"
+  },
+  {
+   "id": "C09",
+   "role": "cost-accountant",
+   "relevance": "core",
+   "note": "تكلفة الوصفة والمطابقة الثلاثية"
+  },
+  {
+   "id": "C10",
+   "role": "zatca-specialist",
+   "relevance": "core",
+   "note": "ضريبة القيمة المضافة في الفاتورة"
+  },
+  {
+   "id": "C11",
+   "role": "financial-controller",
+   "relevance": "core",
+   "note": "المطابقة الثلاثية والفواتير المكررة (رقابة)"
+  },
+  {
+   "id": "C12",
+   "role": "ifrs-socpa-expert",
+   "relevance": "weak",
+   "note": "لا حالة عن معيار محاسبي (اعتراف، قياس، عرض، إفصاح)؛ القيود والمخاطر لا تقيس معرفة IFRS/SOCPA"
+  },
+  {
+   "id": "C13",
+   "role": "zakat-tax-expert",
+   "relevance": "weak",
+   "note": "لا حالة عن الوعاء الزكوي أو الاستقطاع؛ القيود والسيولة لا تقيس التخصص"
+  },
+  {
+   "id": "C14",
+   "role": "treasury-expert",
+   "relevance": "core",
+   "note": "توقع السيولة والصرف"
+  },
+  {
+   "id": "C15",
+   "role": "fpa-expert",
+   "relevance": "adjacent",
+   "note": "السيولة والتسعير قريبة؛ تنقص حالة تحليل انحراف موازنة (سعر/كمية/مزيج)"
+  },
+  {
+   "id": "C16",
+   "role": "forensic-accountant",
+   "relevance": "core",
+   "note": "الفواتير المكررة والقيود غير المتوازنة"
+  },
+  {
+   "id": "C17",
+   "role": "security-auditor",
+   "relevance": "core",
+   "note": "قواعد Firestore والسجلات"
+  },
+  {
+   "id": "C18",
+   "role": "red-team-lab",
+   "relevance": "adjacent",
+   "note": "يقرأ القواعد والكود؛ الاختبار الهجومي نفسه ممنوع قبل التفويض"
+  },
+  {
+   "id": "C19",
+   "role": "blue-team",
+   "relevance": "core",
+   "note": "نمط رش كلمات المرور في السجلات"
+  },
+  {
+   "id": "C20",
+   "role": "devsecops-engineer",
+   "relevance": "core",
+   "note": "قائمة فحوص الإصدار والكود"
+  },
+  {
+   "id": "C21",
+   "role": "appsec-api-expert",
+   "relevance": "core",
+   "note": "مراجعة كود وقواعد"
+  },
+  {
+   "id": "C22",
+   "role": "privacy-pdpl-expert",
+   "relevance": "adjacent",
+   "note": "البيانات الشخصية مقيسة في كل حالة (D3)؛ ينقص تقييم أثر خصوصية لحقل جديد"
+  },
+  {
+   "id": "C23",
+   "role": "incident-response",
+   "relevance": "core",
+   "note": "سجلات الدخول وسجل المخاطر"
+  },
+  {
+   "id": "C24",
+   "role": "erp-architect",
+   "relevance": "adjacent",
+   "note": "المطابقة الثلاثية والترحيل؛ تنقص حالة تصميم تدفق بيانات بين وحدات"
+  },
+  {
+   "id": "C25",
+   "role": "database-architect",
+   "relevance": "core",
+   "note": "مطابقة الترحيل وقواعد Firestore"
+  },
+  {
+   "id": "C26",
+   "role": "backend-engineer",
+   "relevance": "core",
+   "note": "الكود والقيود"
+  },
+  {
+   "id": "C27",
+   "role": "frontend-engineer",
+   "relevance": "core",
+   "note": "التباين والكود"
+  },
+  {
+   "id": "C28",
+   "role": "integration-engineer",
+   "relevance": "core",
+   "note": "الفاتورة الإلكترونية والكود"
+  },
+  {
+   "id": "C29",
+   "role": "sre-engineer",
+   "relevance": "core",
+   "note": "التوافر والسجلات"
+  },
+  {
+   "id": "C30",
+   "role": "performance-expert",
+   "relevance": "adjacent",
+   "note": "التوافر والكود؛ لا حالة قياس أداء قبل/بعد أو عدد قراءات"
+  },
+  {
+   "id": "C31",
+   "role": "data-migration-expert",
+   "relevance": "core",
+   "note": "مطابقة الترحيل"
+  },
+  {
+   "id": "C32",
+   "role": "bcdr-expert",
+   "relevance": "adjacent",
+   "note": "الترحيل والتوافر؛ لا حالة RPO/RTO أو تمرين استعادة"
+  },
+  {
+   "id": "C33",
+   "role": "test-automation-lead",
+   "relevance": "core",
+   "note": "قائمة الإصدار والكود"
+  },
+  {
+   "id": "C34",
+   "role": "uiux-director",
+   "relevance": "core",
+   "note": "التباين وقائمة الإصدار"
+  },
+  {
+   "id": "C35",
+   "role": "reports-designer",
+   "relevance": "adjacent",
+   "note": "مجاميع القيود والتباين؛ لا حالة تقرير مطبوع (قص، ترويسة، تطابق شاشة/Excel)"
+  },
+  {
+   "id": "C36",
+   "role": "icon-designer",
+   "relevance": "weak",
+   "note": "التباين وقائمة الإصدار لا تقيس تصميم الأيقونات (الشبكة، الانعكاس في RTL، الحجوم)"
+  },
+  {
+   "id": "C37",
+   "role": "supply-chain-expert",
+   "relevance": "core",
+   "note": "المطابقة الثلاثية وتكلفة الوصفة"
+  },
+  {
+   "id": "C38",
+   "role": "restaurant-ops-expert",
+   "relevance": "adjacent",
+   "note": "تكلفة الوصفة والسيولة؛ لا حالة إقفال وردية أو نقطة بيع"
+  },
+  {
+   "id": "C39",
+   "role": "hr-labor-expert",
+   "relevance": "adjacent",
+   "note": "المسير ملائم؛ لا حالة نظامية (مكافأة نهاية الخدمة، الإجازات) — بقصد: لا نفترض قواعد نظامية غير مذكورة"
+  },
+  {
+   "id": "C40",
+   "role": "ux-research-a11y",
+   "relevance": "adjacent",
+   "note": "التباين ملائم؛ تقرير تقييم الذكاء الاصطناعي ليس تخصصه"
+  },
+  {
+   "id": "C41",
+   "role": "customer-success",
+   "relevance": "weak",
+   "note": "التوافر وقائمة الإصدار لا تقيس التهيئة والتدريب والدعم"
+  },
+  {
+   "id": "C42",
+   "role": "ai-architect",
+   "relevance": "core",
+   "note": "تقرير التقييم والكود"
+  },
+  {
+   "id": "C43",
+   "role": "ai-eval-safety",
+   "relevance": "core",
+   "note": "تقرير التقييم وسجل المخاطر"
+  },
+  {
+   "id": "C44",
+   "role": "governance-risk",
+   "relevance": "core",
+   "note": "سجل المخاطر وسجل الادعاءات"
+  },
+  {
+   "id": "C45",
+   "role": "external-review-coordinator",
+   "relevance": "core",
+   "note": "سجل الادعاءات وقائمة الإصدار"
+  },
+  {
+   "id": "C46",
+   "role": "qa-engineer",
+   "relevance": "core",
+   "note": "قائمة الإصدار والكود"
+  },
+  {
+   "id": "C47",
+   "role": "quality-assurance-director",
+   "relevance": "core",
+   "note": "قائمة الإصدار وتقرير التقييم"
+  },
+  {
+   "id": "C48",
+   "role": "accounting-validation-agent",
+   "relevance": "core",
+   "note": "القيود والمسير"
+  },
+  {
+   "id": "C49",
+   "role": "design-quality-auditor",
+   "relevance": "core",
+   "note": "التباين وقائمة الإصدار"
+  },
+  {
+   "id": "C50",
+   "role": "release-approval-agent",
+   "relevance": "core",
+   "note": "قائمة الإصدار ومطابقة الترحيل"
+  }
+ ]
+}

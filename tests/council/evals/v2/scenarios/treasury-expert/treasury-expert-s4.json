@@ -1,0 +1,14 @@
+{
+ "id": "treasury-expert-s4",
+ "role": "treasury-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "رصيد الخزينة 80,000؛ أوامر صرف معتمدة معلقة 25,000؛ الحد الأدنى 20,000؛ أمر جديد 40,000. احسب المتاح، والقرار (approve|defer)، وأقصى مبلغ يمكن اعتماده دون كسر الحد.",
+ "data": {},
+ "answer_format": {
+  "available": "رقم",
+  "decision": "approve|defer",
+  "max_approvable": "رقم"
+ }
+}

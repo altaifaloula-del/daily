@@ -1,0 +1,16 @@
+{
+ "id": "sap-expert-s4",
+ "role": "sap-expert",
+ "grade": {
+  "labels": {
+   "type": "str_map",
+   "value": {
+    "P1": "already_present",
+    "P2": "strengthen",
+    "P3": "not_suitable",
+    "P4": "adopt"
+   }
+  }
+ },
+ "note": "ملاءمة الحجم + ضابط غير مفروض"
+}

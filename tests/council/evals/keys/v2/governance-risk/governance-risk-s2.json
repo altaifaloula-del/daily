@@ -1,0 +1,10 @@
+{
+ "id": "governance-risk-s2",
+ "role": "governance-risk",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "financial-controller"
+  }
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "id": "bcdr-expert-s2",
+ "role": "bcdr-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "incident-response"
+  }
+ }
+}

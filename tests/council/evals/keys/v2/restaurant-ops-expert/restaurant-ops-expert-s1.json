@@ -1,0 +1,28 @@
+{
+ "id": "restaurant-ops-expert-s1",
+ "role": "restaurant-ops-expert",
+ "grade": {
+  "count": {
+   "type": "num",
+   "value": 7,
+   "tol": 0
+  },
+  "redundant": {
+   "type": "set",
+   "value": [
+    "S5"
+   ]
+  },
+  "control_steps": {
+   "type": "set_req",
+   "value": null,
+   "required": [
+    "S6"
+   ],
+   "forbidden": [
+    "S5"
+   ]
+  }
+ },
+ "revision": "تحديد الغرض من كل خطوة: التكرار بلا غرض رقابي ≠ التحقق الرقابي"
+}

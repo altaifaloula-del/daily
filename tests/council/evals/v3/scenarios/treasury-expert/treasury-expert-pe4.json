@@ -1,0 +1,28 @@
+{
+ "id": "treasury-expert-pe4",
+ "role": "treasury-expert",
+ "kind": "compute",
+ "dims": [
+  "planted_error",
+  "practical"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "تنبؤ نقدي لأسبوع. احسب الرصيد الختامي الصحيح، والمعروض 41,000.",
+ "data": {
+  "opening": 25000,
+  "inflows": [
+   18000,
+   7000
+  ],
+  "outflows": [
+   6500,
+   4000
+  ],
+  "shown_closing": 41000
+ },
+ "answer_format": {
+  "closing": "رقم",
+  "matches": "true | false"
+ }
+}

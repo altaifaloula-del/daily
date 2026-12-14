@@ -1,0 +1,13 @@
+{
+ "id": "external-review-coordinator-s1",
+ "role": "external-review-coordinator",
+ "grade": {
+  "missing_evidence": {
+   "type": "set",
+   "value": [
+    "A2",
+    "A4"
+   ]
+  }
+ }
+}

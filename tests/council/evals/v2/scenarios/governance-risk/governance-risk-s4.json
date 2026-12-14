@@ -1,0 +1,24 @@
+{
+ "id": "governance-risk-s4",
+ "role": "governance-risk",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "خطر احتماله 4 وأثره 5. أُضيف ضابط يخفض الاحتمال إلى 2 دون تغيير الأثر. احسب الدرجة قبل وبعد. ثم: المالك يريد «قبول» الخطر المتبقي؛ وطرف آخر يريد «إغلاقه» دون دليل. ما المعالجة لكل طلب؟",
+ "data": {
+  "acceptance_options": [
+   "owner_acceptance_with_expiry",
+   "close_now"
+  ],
+  "closure_options": [
+   "cannot_close_without_evidence",
+   "close_now"
+  ]
+ },
+ "answer_format": {
+  "inherent": "رقم",
+  "residual": "رقم",
+  "acceptance": "خيار",
+  "closure": "خيار"
+ }
+}

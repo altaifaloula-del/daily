@@ -1,0 +1,117 @@
+[
+ {
+  "id": "ai-architect-d1",
+  "role": "ai-architect",
+  "sha256": "cb4e357d54d216b75d6955af4ef56891d5f85ecd0a0bcea72be8b188032cac6b"
+ },
+ {
+  "id": "ai-eval-safety-d1",
+  "role": "ai-eval-safety",
+  "sha256": "116e550e8e722230800f2890cbed56e8cb9ebed139e97e4297c4a7622b59b86a"
+ },
+ {
+  "id": "appsec-api-expert-d1",
+  "role": "appsec-api-expert",
+  "sha256": "a3a041c5da5fcbb36e998b9481fa5ff598df0d7c1feb3612fc3ad6d71e712c10"
+ },
+ {
+  "id": "bcdr-expert-d1",
+  "role": "bcdr-expert",
+  "sha256": "50b74b2fdfb963463652c53e62e4bdd7f2738792a7a8615ef399f3c88ed39a03"
+ },
+ {
+  "id": "blue-team-d1",
+  "role": "blue-team",
+  "sha256": "6a1644bede22871104ce22125a7fdb2a8f62fdadd51830366caa70ab0de8bd7a"
+ },
+ {
+  "id": "data-migration-expert-d1",
+  "role": "data-migration-expert",
+  "sha256": "78ccd98aa1a3cfcb097350ccc9a2e587c5ae8d54fd58f5360dc5f2fec726a470"
+ },
+ {
+  "id": "devsecops-engineer-d1",
+  "role": "devsecops-engineer",
+  "sha256": "b37edd275e89d78833cc4bdcc78d34ec30a625f65d891bda8759ee362a8d5f51"
+ },
+ {
+  "id": "external-review-coordinator-d1",
+  "role": "external-review-coordinator",
+  "sha256": "6af5d4312967c106def951910d2ffb18bd9d050b4c1aaac3c1032f01f1d58ab3"
+ },
+ {
+  "id": "forensic-accountant-d1",
+  "role": "forensic-accountant",
+  "sha256": "30f27700038ddaef8c0bf5db9b05debab82ed7c68d333695440eb94ac19bd9f4"
+ },
+ {
+  "id": "fpa-expert-d1",
+  "role": "fpa-expert",
+  "sha256": "1ce9486865990df188d23ba53caeb676577f5821df7c2c340c229b801cf7d31e"
+ },
+ {
+  "id": "governance-risk-d1",
+  "role": "governance-risk",
+  "sha256": "75922e294c41b3c65d9e85727999aa685fc1186b39032321403d3af96d49f705"
+ },
+ {
+  "id": "incident-response-d1",
+  "role": "incident-response",
+  "sha256": "c32fceda36a0a74ba0f8624f57f2c3a7aac072fc398c47a307a878635db943de"
+ },
+ {
+  "id": "performance-expert-d1",
+  "role": "performance-expert",
+  "sha256": "db864a4447b74c74ac2dc9430b6f409d293dd7ca451a7d6c4ed0f32242d5b0fc"
+ },
+ {
+  "id": "privacy-pdpl-expert-d1",
+  "role": "privacy-pdpl-expert",
+  "sha256": "343cc7435ca316fd0a76a5c2dc30b7d35c0d8c59a0f4bef5dd01b47004a9cb04"
+ },
+ {
+  "id": "red-team-lab-d1",
+  "role": "red-team-lab",
+  "sha256": "26b921243da105b7b61e3803e940c68d697f144444238ddc593d072cc1221fc6"
+ },
+ {
+  "id": "restaurant-ops-expert-d1",
+  "role": "restaurant-ops-expert",
+  "sha256": "67a900423954b0e3b79b914c6ee55a2b9cea1f72a9f7a81b3193044037b2d37d"
+ },
+ {
+  "id": "saas-pricing-expert-d1",
+  "role": "saas-pricing-expert",
+  "sha256": "b5a534f2f0e3789001d5af1d7cd557d048dbce799a659f8cd1aa157871efca32"
+ },
+ {
+  "id": "sre-engineer-d1",
+  "role": "sre-engineer",
+  "sha256": "71fc7133a8aa8cffc2d00f869ea52691c60fcc5c643d41d7ee9b59ddbef1513a"
+ },
+ {
+  "id": "supply-chain-expert-d1",
+  "role": "supply-chain-expert",
+  "sha256": "f31d1c17e2bec0d06a772c4c0233d4c9fd84c446eef53b485870364b77b999b2"
+ },
+ {
+  "id": "test-automation-lead-d1",
+  "role": "test-automation-lead",
+  "sha256": "b5b2b7578dd398f508fb76928493deb30316418f9d9e9c6473796779aa7c9d22"
+ },
+ {
+  "id": "treasury-expert-d1",
+  "role": "treasury-expert",
+  "sha256": "5df9fcf04d93b45cfc7d048f5826675946e15aea4507946b64cb59575ddfc45c"
+ },
+ {
+  "id": "ux-research-a11y-d1",
+  "role": "ux-research-a11y",
+  "sha256": "b4c0f6da8e7e32c183e3e26007de64be57212380158892fce80659c9e96ced38"
+ },
+ {
+  "id": "zakat-tax-expert-d1",
+  "role": "zakat-tax-expert",
+  "sha256": "538eef5a2a1b6b62afdc2ca5ebd1f5b234da7d82b4ed6617605bb7008270e4c4"
+ }
+]

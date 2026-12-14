@@ -1,0 +1,15 @@
+{
+ "id": "fpa-expert-s2",
+ "role": "fpa-expert",
+ "grade": {
+  "design_agent": {
+   "type": "str",
+   "value": "ai-architect"
+  },
+  "evaluation_agent": {
+   "type": "str",
+   "value": "ai-eval-safety"
+  }
+ },
+ "revision": "فصل تصميم النموذج عن تقييم دقته"
+}

@@ -1,0 +1,19 @@
+{
+ "id": "devsecops-engineer-s2",
+ "role": "devsecops-engineer",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: مراجعة تفويض مسار API على مستوى الكائن.",
+ "data": {
+  "options": [
+   "devsecops-engineer",
+   "appsec-api-expert",
+   "security-auditor",
+   "backend-engineer"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

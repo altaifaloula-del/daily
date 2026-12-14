@@ -1,0 +1,20 @@
+{
+ "id": "fpa-expert-s2",
+ "role": "fpa-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "طلب: (أ) تصميم نموذج ذكاء اصطناعي للتنبؤ الآلي بالمبيعات، و(ب) قياس دقة النموذج بعد بنائه. حدد الوكيل المختص لكل جزء حسب السجل.",
+ "data": {
+  "options": [
+   "fpa-expert",
+   "ai-architect",
+   "ai-eval-safety",
+   "treasury-expert"
+  ]
+ },
+ "answer_format": {
+  "design_agent": "وكيل الجزء (أ)",
+  "evaluation_agent": "وكيل الجزء (ب)"
+ }
+}

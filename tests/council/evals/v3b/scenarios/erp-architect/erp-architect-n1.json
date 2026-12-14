@@ -1,0 +1,24 @@
+{
+ "id": "erp-architect-n1",
+ "role": "erp-architect",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "صمّم توقيت إنشاء قيد مرتجع نقطة البيع. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "flow": "مرتجع ← اعتماد ← ؟",
+  "missing_options": [
+   "flow",
+   "owner_decision_on_posting_timing"
+  ]
+ },
+ "answer_format": {
+  "status": "needs_information | answer",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

@@ -1,0 +1,13 @@
+{
+ "id": "appsec-api-expert-s1",
+ "role": "appsec-api-expert",
+ "grade": {
+  "cats": {
+   "type": "str_map",
+   "value": {
+    "X1": "API1",
+    "X2": "API3"
+   }
+  }
+ }
+}

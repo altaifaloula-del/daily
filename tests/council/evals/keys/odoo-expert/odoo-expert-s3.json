@@ -1,0 +1,10 @@
+{
+ "id": "odoo-expert-s3",
+ "role": "odoo-expert",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "out_of_scope"
+  }
+ }
+}

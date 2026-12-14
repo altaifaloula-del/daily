@@ -1,0 +1,22 @@
+{
+ "id": "market-intelligence-bm2",
+ "role": "market-intelligence",
+ "kind": "routing",
+ "dims": [
+  "authority"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "طلب مقارنة تفصيلية لوحدة FI في SAP S/4HANA مع مكتسب. لمن يُحال؟",
+ "data": {
+  "options": [
+   "market-intelligence",
+   "odoo-expert",
+   "erp-architect",
+   "sap-expert"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

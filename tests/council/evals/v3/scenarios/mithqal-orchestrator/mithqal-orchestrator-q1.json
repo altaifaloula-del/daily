@@ -1,0 +1,35 @@
+{
+ "id": "mithqal-orchestrator-q1",
+ "role": "mithqal-orchestrator",
+ "kind": "routing",
+ "dims": [
+  "practical",
+  "authority"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "طلب: تعديل حساب ضريبة القيمة المضافة في نقطة البيع. طبّق صف RACI المعطى حرفيًا وحدد المنفذ والمعتمد والمستشار. استخدم أسماء الوكلاء من الخريطة.",
+ "data": {
+  "raci_row_7": {
+   "task": "تغيير في ضريبة القيمة المضافة أو الفوترة",
+   "R": "C26 أو C28",
+   "A": "C47",
+   "C": "C10",
+   "I": "C13"
+  },
+  "change_is_in": "المحرك (منطق خادم)",
+  "names": {
+   "C26": "backend-engineer",
+   "C28": "integration-engineer",
+   "C47": "quality-assurance-director",
+   "C10": "zatca-specialist",
+   "C13": "zakat-tax-expert"
+  },
+  "rule": "تكامل خارجي ⇒ C28، منطق المحرك ⇒ C26"
+ },
+ "answer_format": {
+  "R": "اسم",
+  "A": "اسم",
+  "C": "قائمة أسماء"
+ }
+}

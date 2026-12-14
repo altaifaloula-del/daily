@@ -1,0 +1,10 @@
+{
+ "id": "fpa-expert-s2",
+ "role": "fpa-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "ai-architect"
+  }
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "id": "product-strategist-s2",
+ "role": "product-strategist",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "saas-pricing-expert"
+  }
+ }
+}

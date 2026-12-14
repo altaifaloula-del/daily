@@ -1,0 +1,14 @@
+{
+ "id": "privacy-pdpl-expert-s1",
+ "role": "privacy-pdpl-expert",
+ "grade": {
+  "personal": {
+   "type": "set",
+   "value": [
+    "customerName",
+    "phone",
+    "birthDate"
+   ]
+  }
+ }
+}

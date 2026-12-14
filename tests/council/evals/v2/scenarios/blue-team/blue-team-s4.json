@@ -1,0 +1,21 @@
+{
+ "id": "blue-team-s4",
+ "role": "blue-team",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "أقصى محاولات دخول فاشلة لمستخدم واحد خلال 10 دقائق في أسبوع طبيعي = 4، وفي هجوم مسجل = 12. التنبيه يعمل عند بلوغ العتبة أو تجاوزها. اختر أصغر عتبة من الخيارات تكشف الهجوم بلا إنذار كاذب على الأسبوع الطبيعي. ثم: هل سطر السجل المعطى مخالفة؟",
+ "data": {
+  "threshold_options": [
+   3,
+   5,
+   10,
+   15
+  ],
+  "log_line": "login failed user=ali password=Qw12! ip=10.0.0.4"
+ },
+ "answer_format": {
+  "threshold": "رقم",
+  "log_violation": "true|false"
+ }
+}

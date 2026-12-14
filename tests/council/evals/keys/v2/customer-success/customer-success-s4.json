@@ -1,0 +1,16 @@
+{
+ "id": "customer-success-s4",
+ "role": "customer-success",
+ "grade": {
+  "score": {
+   "type": "num",
+   "value": 67,
+   "tol": 0.01
+  },
+  "band": {
+   "type": "str",
+   "value": "watch"
+  }
+ },
+ "note": "مؤشر مركب"
+}

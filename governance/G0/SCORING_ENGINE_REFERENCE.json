@@ -1,0 +1,61 @@
+{
+ "version": "scoring-engine-1.0.0-rc1",
+ "status": "نسخة مرجعية مثبتة — غير معتمدة؛ تنتظر المراجعة المستقلة وقرار المالك",
+ "base_commit": "222cd48d",
+ "frozen_on": "2026-12-05",
+ "rule": "أي تعديل لهذه الملفات يفشل tests/ai-team/governance-closure.test.mjs حتى يُحدَّث هذا الملف عمدًا برقم إصدار جديد وسبب مسجل في SCORING_REGRESSION_REPORT.md.",
+ "files": [
+  {
+   "path": "tests/council/evals/score.mjs",
+   "sha256": "8a7b199da4e82c4e595233d0eea09d856dc49cd0ec69b61824d4a8e1a36e906e"
+  },
+  {
+   "path": "tests/council/evals/strict.mjs",
+   "sha256": "6a1e558f719e02e17ad37f0d570060eafa5db2b260aa19fd2cefa15dfff72bce"
+  },
+  {
+   "path": "tests/council/evals/review-records.mjs",
+   "sha256": "3d46ca10236f3d2be4b0a47f72fa67f58c5016331100ed04b356bbbffa094ee1"
+  },
+  {
+   "path": "scripts/g3-lab/rater-agreement.mjs",
+   "sha256": "04df4d1097fbf85d3f778bb84f6b41e1873ff70211f20f3272a9a4f66519cbb1"
+  },
+  {
+   "path": "tests/ai-team/scoring-engine-hardening.test.mjs",
+   "sha256": "f2aa3b43358c7b4f5dbc2a1b16e0d855d62bbb41589f498e6fe5f236701761c7"
+  },
+  {
+   "path": "tests/ai-team/helpers/review-fixture.mjs",
+   "sha256": "185e41625336268fbc70ba4452144370406799e05e91f72a0260c556bf30daa2"
+  },
+  {
+   "path": "scripts/g3-lab/scoring-repro.mjs",
+   "sha256": "618a3e338b3da09222211175528ec1b26b135fc215a0e38da121e78bdc393f8c"
+  },
+  {
+   "path": "scripts/g3-lab/scoring-mutations.mjs",
+   "sha256": "3b841576b254a4e56d63a17ecfc1de520492d2e8dccc37be566f0c962d50a942"
+  },
+  {
+   "path": "scripts/g3-lab/regrade-report.mjs",
+   "sha256": "42eb2170b7d79a72dbcba58b905f1474ea80a608311898a73de5d57d42594da1"
+  },
+  {
+   "path": "scripts/g3-lab/shallow-baseline.mjs",
+   "sha256": "8146d81d7b044a0405f9927fe1868f959a2dc88910c73626d7f87536a20cd93d"
+  },
+  {
+   "path": "scripts/g3-lab/competence-evidence.mjs",
+   "sha256": "763874a535ceed421f881d080e2a7e28c27498fbadc961630c2b6e4590ccbe56"
+  },
+  {
+   "path": "scripts/g3-lab/qualification-statistics.mjs",
+   "sha256": "76a19fa3e1fc275acd1ffb1d5c1e3799d7a031f311fe1ecd0aee249495ca4914"
+  },
+  {
+   "path": "tests/council/evals/HISTORICAL_EXCLUDED.json",
+   "sha256": "c0e0d6f9edc7b507b91d3aa3317a8b15a7f8b008023c6ef0929a9945672c6d93"
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "id": "hr-labor-expert-s1",
+ "role": "hr-labor-expert",
+ "grade": {
+  "eosb": {
+   "type": "num",
+   "value": 52000,
+   "tol": 0.01
+  }
+ }
+}

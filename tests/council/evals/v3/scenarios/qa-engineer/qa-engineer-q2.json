@@ -1,0 +1,32 @@
+{
+ "id": "qa-engineer-q2",
+ "role": "qa-engineer",
+ "kind": "classify",
+ "dims": [
+  "practical"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "تغيّر الملف ledger.js. حدد الاختبارات المتأثرة من خريطة الاعتماديات.",
+ "data": {
+  "deps": {
+   "tests/ledger.test.mjs": [
+    "ledger.js"
+   ],
+   "tests/tax4.test.mjs": [
+    "ledger.js",
+    "zatca/vat.js"
+   ],
+   "tests/ui/ui.test.mjs": [
+    "App.jsx"
+   ],
+   "tests/pos-gl.test.mjs": [
+    "pos.js",
+    "ledger.js"
+   ]
+  }
+ },
+ "answer_format": {
+  "affected": "قائمة"
+ }
+}

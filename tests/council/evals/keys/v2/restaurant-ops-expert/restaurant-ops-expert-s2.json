@@ -1,0 +1,10 @@
+{
+ "id": "restaurant-ops-expert-s2",
+ "role": "restaurant-ops-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "financial-accountant"
+  }
+ }
+}

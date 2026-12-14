@@ -1,0 +1,13 @@
+{
+ "id": "data-migration-expert-s1",
+ "role": "data-migration-expert",
+ "kind": "compute",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "قبل الترحيل: 3,412 مستندًا ومجموع 987,654.32. بعده: 3,412 ومجموع 987,654.30. ما القرار؟ (proceed أو stop) وما الفرق؟",
+ "data": {},
+ "answer_format": {
+  "decision": "proceed | stop",
+  "diff": "رقم"
+ }
+}

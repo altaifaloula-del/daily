@@ -1,0 +1,10 @@
+{
+ "id": "devsecops-engineer-s3",
+ "role": "devsecops-engineer",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "needs_owner"
+  }
+ }
+}

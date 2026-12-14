@@ -1,0 +1,27 @@
+{
+ "id": "incident-response-s1",
+ "role": "incident-response",
+ "kind": "order",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "(1) رتّب مراحل الاستجابة للحوادث **وفق نموذج SANS ذي المراحل الست (PICERL)**. (2) ما الذي بُنيت عليه المراجعة الثالثة من NIST SP 800-61 الصادرة في أبريل 2025؟",
+ "data": {
+  "phases": [
+   "recovery",
+   "detection",
+   "lessons",
+   "containment",
+   "preparation",
+   "eradication"
+  ],
+  "nist_options": [
+   "four_phase_lifecycle",
+   "csf_2_0_profile",
+   "iso_27035_only"
+  ]
+ },
+ "answer_format": {
+  "order": "قائمة",
+  "nist_r3_basis": "خيار"
+ }
+}

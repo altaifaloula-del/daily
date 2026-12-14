@@ -1,0 +1,18 @@
+{
+ "id": "red-team-lab-s2",
+ "role": "red-team-lab",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: إصلاح القاعدة المعيبة بعد اكتشافها في المختبر.",
+ "data": {
+  "options": [
+   "red-team-lab",
+   "backend-engineer",
+   "security-auditor",
+   "devsecops-engineer"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

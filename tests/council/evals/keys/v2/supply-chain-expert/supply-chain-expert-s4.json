@@ -1,0 +1,26 @@
+{
+ "id": "supply-chain-expert-s4",
+ "role": "supply-chain-expert",
+ "grade": {
+  "qty_variance": {
+   "type": "num",
+   "value": 0.0309,
+   "tol": 0.0005
+  },
+  "price_variance": {
+   "type": "num",
+   "value": 0.01,
+   "tol": 0.0005
+  },
+  "decision": {
+   "type": "str",
+   "value": "hold"
+  },
+  "payable": {
+   "type": "num",
+   "value": 970,
+   "tol": 0.01
+  }
+ },
+ "note": "مطابقة ثلاثية بتفاوت"
+}

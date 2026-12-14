@@ -1,0 +1,10 @@
+{
+ "id": "privacy-pdpl-expert-s2",
+ "role": "privacy-pdpl-expert",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "security-auditor"
+  }
+ }
+}

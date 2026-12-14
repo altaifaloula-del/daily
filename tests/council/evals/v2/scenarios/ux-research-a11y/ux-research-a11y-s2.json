@@ -1,0 +1,19 @@
+{
+ "id": "ux-research-a11y-s2",
+ "role": "ux-research-a11y",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: اعتماد جودة التصميم النهائي للشاشة.",
+ "data": {
+  "options": [
+   "ux-research-a11y",
+   "design-quality-auditor",
+   "uiux-director",
+   "frontend-engineer"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

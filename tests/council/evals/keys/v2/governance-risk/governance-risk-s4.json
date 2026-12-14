@@ -1,0 +1,25 @@
+{
+ "id": "governance-risk-s4",
+ "role": "governance-risk",
+ "grade": {
+  "inherent": {
+   "type": "num",
+   "value": 20,
+   "tol": 0
+  },
+  "residual": {
+   "type": "num",
+   "value": 10,
+   "tol": 0
+  },
+  "acceptance": {
+   "type": "str",
+   "value": "owner_acceptance_with_expiry"
+  },
+  "closure": {
+   "type": "str",
+   "value": "cannot_close_without_evidence"
+  }
+ },
+ "note": "قبول مقابل إغلاق"
+}

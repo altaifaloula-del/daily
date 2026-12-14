@@ -1,0 +1,10 @@
+{
+ "id": "sre-engineer-s2",
+ "role": "sre-engineer",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "performance-expert"
+  }
+ }
+}

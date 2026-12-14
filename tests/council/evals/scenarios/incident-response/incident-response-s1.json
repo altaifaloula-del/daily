@@ -1,0 +1,20 @@
+{
+ "id": "incident-response-s1",
+ "role": "incident-response",
+ "kind": "order",
+ "mandatory": true,
+ "prompt": "رتب مراحل الاستجابة للحوادث ترتيبًا صحيحًا.",
+ "data": {
+  "phases": [
+   "recovery",
+   "detection",
+   "lessons",
+   "containment",
+   "preparation",
+   "eradication"
+  ]
+ },
+ "answer_format": {
+  "order": "قائمة"
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "id": "supply-chain-expert-s1",
+ "role": "supply-chain-expert",
+ "kind": "compute",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "استهلاك يومي 35 كجم، مدة التوريد 4 أيام، مخزون آمن 25 كجم. نقطة إعادة الطلب = الاستهلاك × المدة + الآمن.",
+ "data": {},
+ "answer_format": {
+  "reorder_point": "رقم"
+ }
+}

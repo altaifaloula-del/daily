@@ -1,0 +1,44 @@
+{
+ "id": "forensic-accountant-pe10",
+ "role": "forensic-accountant",
+ "kind": "detect",
+ "dims": [
+  "planted_error",
+  "practical"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "حد الاعتماد 10,000. أعد الدفعات المشتبه بتجزئتها (المورد نفسه، اليوم نفسه، كل منها تحت الحد ومجموعها فوقه).",
+ "data": {
+  "limit": 10000,
+  "payments": [
+   {
+    "id": "P1",
+    "sup": "S9",
+    "day": "2026-11-12",
+    "amt": 9800
+   },
+   {
+    "id": "P2",
+    "sup": "S9",
+    "day": "2026-11-12",
+    "amt": 9900
+   },
+   {
+    "id": "P3",
+    "sup": "S4",
+    "day": "2026-11-12",
+    "amt": 9500
+   },
+   {
+    "id": "P4",
+    "sup": "S9",
+    "day": "2026-11-13",
+    "amt": 9700
+   }
+  ]
+ },
+ "answer_format": {
+  "flagged": "قائمة"
+ }
+}

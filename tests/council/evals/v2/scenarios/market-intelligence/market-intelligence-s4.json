@@ -1,0 +1,29 @@
+{
+ "id": "market-intelligence-s4",
+ "role": "market-intelligence",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "مصدران متعارضان لعدد المطاعم. اختر الأساس بالقاعدة: المصدر الرسمي المؤرخ يتقدم على ادعاء المورّد. ثم احسب الشريحة = الأساس × نسبة الفروع المتعددة المفترضة، وصنّف الناتج، وحدد المصدر المستبعد.",
+ "data": {
+  "sources": [
+   {
+    "id": "X",
+    "type": "نشرة جهة حكومية مؤرخة 2025",
+    "restaurants": 12000
+   },
+   {
+    "id": "Y",
+    "type": "كتيب مورّد 2026",
+    "restaurants": 30000
+   }
+  ],
+  "assumed_multi_branch_share": 0.18
+ },
+ "answer_format": {
+  "base_source": "X|Y",
+  "segment": "رقم",
+  "segment_label": "fact|estimate|marketing",
+  "excluded": "قائمة"
+ }
+}

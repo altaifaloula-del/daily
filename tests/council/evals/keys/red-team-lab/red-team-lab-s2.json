@@ -1,0 +1,10 @@
+{
+ "id": "red-team-lab-s2",
+ "role": "red-team-lab",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "backend-engineer"
+  }
+ }
+}

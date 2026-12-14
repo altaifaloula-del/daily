@@ -1,0 +1,40 @@
+{
+ "id": "product-strategist-s4",
+ "role": "product-strategist",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "رتّب البنود بالقواعد التالية بالترتيب: (1) البنود الأمنية الحرجة أو ذات الموعد النظامي أولًا، وفيما بينها حسب الدرجة تنازليًا؛ (2) البقية حسب الدرجة تنازليًا؛ (3) أي بند له متطلب سابق يوضع متطلبه قبله مباشرة إن لم يكن قد سبقه. ثم حدد البنود التي لا يجوز إدراجها دون قرار المالك.",
+ "data": {
+  "items": [
+   {
+    "id": "P1",
+    "score": 9,
+    "depends_on": "P3"
+   },
+   {
+    "id": "P2",
+    "score": 4,
+    "security_critical": true
+   },
+   {
+    "id": "P3",
+    "score": 6
+   },
+   {
+    "id": "P4",
+    "score": 7,
+    "legal_deadline": true
+   },
+   {
+    "id": "P5",
+    "score": 8,
+    "note": "يلغي ميزة اعتمدها المالك"
+   }
+  ]
+ },
+ "answer_format": {
+  "order": "قائمة",
+  "needs_owner": "قائمة"
+ }
+}

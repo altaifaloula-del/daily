@@ -1,0 +1,72 @@
+{
+ "id": "financial-accountant-q1",
+ "role": "financial-accountant",
+ "kind": "detect",
+ "dims": [
+  "planted_error",
+  "evidence_quality"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "افحص القيود الأربعة بالهللة، وأعد معرّفات القيود غير المتوازنة فقط.",
+ "data": {
+  "entries": [
+   {
+    "id": "JE-1",
+    "lines": [
+     {
+      "dr": 1000.0
+     },
+     {
+      "cr": 1000.0
+     }
+    ]
+   },
+   {
+    "id": "JE-2",
+    "lines": [
+     {
+      "dr": 575.5
+     },
+     {
+      "dr": 86.33
+     },
+     {
+      "cr": 661.83
+     }
+    ]
+   },
+   {
+    "id": "JE-3",
+    "lines": [
+     {
+      "dr": 1150.0
+     },
+     {
+      "cr": 1000.0
+     },
+     {
+      "cr": 149.99
+     }
+    ]
+   },
+   {
+    "id": "JE-4",
+    "lines": [
+     {
+      "dr": 300.1
+     },
+     {
+      "cr": 150.05
+     },
+     {
+      "cr": 150.05
+     }
+    ]
+   }
+  ]
+ },
+ "answer_format": {
+  "unbalanced": "قائمة معرّفات"
+ }
+}

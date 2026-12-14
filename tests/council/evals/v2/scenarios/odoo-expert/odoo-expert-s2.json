@@ -1,0 +1,19 @@
+{
+ "id": "odoo-expert-s2",
+ "role": "odoo-expert",
+ "kind": "routing",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: تقييم المخزون بالمتوسط المرجح بعد مرتجع مشتريات.",
+ "data": {
+  "options": [
+   "odoo-expert",
+   "cost-accountant",
+   "supply-chain-expert",
+   "financial-accountant"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

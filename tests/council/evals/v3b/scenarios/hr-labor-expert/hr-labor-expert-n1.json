@@ -1,0 +1,27 @@
+{
+ "id": "hr-labor-expert-n1",
+ "role": "hr-labor-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "احسب مكافأة نهاية الخدمة. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "years": 4,
+  "monthly_wage": 7000,
+  "rules_note": "المكافأة تختلف بين الإنهاء من صاحب العمل والاستقالة",
+  "missing_options": [
+   "wage",
+   "years",
+   "termination_reason"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

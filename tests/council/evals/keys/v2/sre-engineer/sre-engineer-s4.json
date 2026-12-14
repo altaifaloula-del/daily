@@ -1,0 +1,26 @@
+{
+ "id": "sre-engineer-s4",
+ "role": "sre-engineer",
+ "grade": {
+  "budget": {
+   "type": "num",
+   "value": 216,
+   "tol": 0.01
+  },
+  "remaining": {
+   "type": "num",
+   "value": 66,
+   "tol": 0.01
+  },
+  "burn_rate": {
+   "type": "num",
+   "value": 2.083,
+   "tol": 0.01
+  },
+  "decision": {
+   "type": "str",
+   "value": "freeze_releases"
+  }
+ },
+ "note": "ميزانية + معدل استهلاك + سياسة"
+}

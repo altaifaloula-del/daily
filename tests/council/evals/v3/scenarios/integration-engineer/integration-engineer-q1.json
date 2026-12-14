@@ -1,0 +1,25 @@
+{
+ "id": "integration-engineer-q1",
+ "role": "integration-engineer",
+ "kind": "classify",
+ "dims": [
+  "knowledge",
+  "practical"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "صنّف مسار إرسال كل فاتورة إلى منصة فاتورة (المرحلة الثانية).",
+ "data": {
+  "invoices": {
+   "INV-1": "مبسطة لمستهلك (B2C)",
+   "INV-2": "ضريبية قياسية لمنشأة (B2B)"
+  },
+  "options": [
+   "reporting",
+   "clearance"
+  ]
+ },
+ "answer_format": {
+  "paths": "كائن"
+ }
+}

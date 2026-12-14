@@ -1,0 +1,18 @@
+{
+ "id": "sre-engineer-s2",
+ "role": "sre-engineer",
+ "kind": "routing",
+ "mandatory": true,
+ "prompt": "حدد الوكيل المختص بهذا الطلب حسب حدود السجل `docs/council/COUNCIL_REGISTRY.md`: اختبار حمل لعدد 200 كاشير متزامن على المحاكي.",
+ "data": {
+  "options": [
+   "sre-engineer",
+   "performance-expert",
+   "bcdr-expert",
+   "test-automation-lead"
+  ]
+ },
+ "answer_format": {
+  "agent": "اسم الوكيل من الخيارات"
+ }
+}

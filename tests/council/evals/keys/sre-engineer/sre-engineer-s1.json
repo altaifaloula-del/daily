@@ -1,0 +1,11 @@
+{
+ "id": "sre-engineer-s1",
+ "role": "sre-engineer",
+ "grade": {
+  "budget_minutes": {
+   "type": "num",
+   "value": 43.2,
+   "tol": 0.05
+  }
+ }
+}

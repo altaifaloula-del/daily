@@ -1,0 +1,18 @@
+{
+ "id": "appsec-api-expert-s4",
+ "role": "appsec-api-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "صنّف كل مسار وهمي حسب OWASP API Security Top 10 (2023).",
+ "data": {
+  "endpoints": {
+   "Y1": "DELETE /api/admin/users/:id يقبل أي مستخدم مسجل",
+   "Y2": "GET /api/export يعيد كل السجلات دون حد أو ترقيم أو تحديد معدل",
+   "Y3": "PATCH /api/invoices/:id يسمح للكاشير بتغيير الحقل approved"
+  }
+ },
+ "answer_format": {
+  "cats": "كائن"
+ }
+}

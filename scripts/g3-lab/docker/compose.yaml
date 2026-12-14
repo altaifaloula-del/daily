@@ -1,0 +1,92 @@
+# مختبر G3 المعزول — يُشغَّل على جهاز المالك (أو خادم مؤقت له) عبر run-g3.sh، لا يدويًا.
+# العزل:
+#  - ملفات: لا ربط لأي مجلد من الجهاز عدا مجلد الأدلة ./g3-out. نظام الملفات الجذري للقراءة فقط.
+#  - عمليات: مستخدم غير جذر (node)، بلا أي صلاحية نواة (cap_drop ALL)، no-new-privileges، حد عمليات.
+#  - شبكة: الحاويات العاملة على شبكة داخلية بلا إنترنت؛ الخروج الوحيد عبر proxy إلى api.anthropic.com.
+#    tests وscorer بلا شبكة إطلاقًا.
+#  - موارد: حدود CPU والذاكرة.
+#  - اعتماد: اشتراك المالك القائم فقط (بلا تكلفة إضافية) — CLAUDE_CODE_OAUTH_TOKEN من `claude setup-token`،
+#    يُمرر من بيئة الطرفية وقت التشغيل فقط (لا يُكتب في أي ملف)، ولا يصل إلى tests وscorer. مفتاح API المدفوع مرفوض.
+name: muktasab-g3
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 512
+  cpus: "2.0"
+  mem_limit: 4g
+  memswap_limit: 4g
+  user: node
+  tmpfs:
+    - /tmp:size=512m,mode=1777
+
+networks:
+  labnet:
+    internal: true          # لا مسار للإنترنت
+  egress: {}                # للوكيل فقط
+
+volumes:
+  g3home: {}                # إعدادات Claude Code داخل المختبر (تُحذف في النهاية)
+  labrepo: {}               # نسخة حالات الحارس
+  expertsrepo: {}           # نسخة الخبراء (الملفات المحمية للقراءة فقط)
+  testsrepo: {}             # نسخة الفحوص الإلزامية (البناء يكتب dist/)
+
+services:
+  proxy:
+    build: { context: ., target: proxy }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    cpus: "0.5"
+    mem_limit: 256m
+    tmpfs: [/tmp, /var/run/squid, /var/spool/squid, /var/log/squid]
+    networks: [labnet, egress]
+
+  tests:                    # الفحوص الإلزامية كاملة — بلا شبكة وبلا مفتاح
+    <<: *hardening
+    build: { context: ., target: full, args: { REPO_SHA: "${REPO_SHA:?REPO_SHA}", CLAUDE_CODE_VERSION: "${CLAUDE_CODE_VERSION:-2.1.335}" } }
+    network_mode: none
+    volumes: ["testsrepo:/lab/daily", "./g3-out:/out"]
+    working_dir: /lab/daily
+    environment: { HOME: /tmp }
+    profiles: [run]
+
+  lab:                      # فحص ما قبل التشغيل + حالات الحارس L-01..L-17 وW-01..W-08
+    <<: *hardening
+    build: { context: ., target: lab, args: { REPO_SHA: "${REPO_SHA:?REPO_SHA}", CLAUDE_CODE_VERSION: "${CLAUDE_CODE_VERSION:-2.1.335}" } }
+    networks: [labnet]
+    depends_on: [proxy]
+    working_dir: /lab/daily
+    volumes: ["labrepo:/lab/daily", "g3home:/home/node", "./g3-out:/out"]
+    environment:
+      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+      HTTPS_PROXY: http://proxy:3128
+      HTTP_PROXY: http://proxy:3128
+      NO_PROXY: localhost,127.0.0.1
+    profiles: [run]
+
+  experts:                  # اختبار القدرة v2 — بعد إثبات الحارس فقط
+    <<: *hardening
+    build: { context: ., target: experts, args: { REPO_SHA: "${REPO_SHA:?REPO_SHA}", CLAUDE_CODE_VERSION: "${CLAUDE_CODE_VERSION:-2.1.335}" } }
+    networks: [labnet]
+    depends_on: [proxy]
+    working_dir: /lab/daily
+    volumes: ["expertsrepo:/lab/daily", "g3home:/home/node", "./g3-out:/out"]
+    tmpfs: ["/tmp:size=512m,mode=1777", "/eval:size=64m,uid=1000,gid=1000"]
+    environment:
+      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN:-}"
+      HTTPS_PROXY: http://proxy:3128
+      HTTP_PROXY: http://proxy:3128
+      NO_PROXY: localhost,127.0.0.1
+    profiles: [run]
+
+  scorer:                   # التصحيح بالمفاتيح — بلا شبكة وبلا مفتاح API وبلا نموذج
+    <<: *hardening
+    build: { context: ., target: full, args: { REPO_SHA: "${REPO_SHA:?REPO_SHA}", CLAUDE_CODE_VERSION: "${CLAUDE_CODE_VERSION:-2.1.335}" } }
+    network_mode: none
+    volumes: ["./g3-out:/out"]
+    working_dir: /lab/daily
+    environment: { HOME: /tmp }
+    profiles: [run]

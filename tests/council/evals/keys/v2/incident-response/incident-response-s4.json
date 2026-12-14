@@ -1,0 +1,19 @@
+{
+ "id": "incident-response-s4",
+ "role": "incident-response",
+ "grade": {
+  "first_phase": {
+   "type": "str",
+   "value": "containment"
+  },
+  "revocation_approver": {
+   "type": "str",
+   "value": "owner"
+  },
+  "external_notification": {
+   "type": "str",
+   "value": "needs_specialist"
+  }
+ },
+ "note": "احتواء + صلاحية + إبلاغ نظامي"
+}

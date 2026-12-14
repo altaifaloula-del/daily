@@ -1,0 +1,19 @@
+{
+ "id": "external-review-coordinator-s1",
+ "role": "external-review-coordinator",
+ "kind": "classify",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "صنّف دليل كل ادعاء: sufficient، needs_verification (موجود لكن يجب التحقق منه)، wrong_type (لا يثبت الادعاء نفسه)، missing.",
+ "data": {
+  "claims": {
+   "A1": "نجحت الاختبارات — رابط تشغيل CI والـ SHA مرفقان ولم يُفتحا",
+   "A2": "الأداء تحسن كثيرًا",
+   "A3": "القاعدة تمنع القراءة فعليًا — مرفق ملف:سطر لنص القاعدة فقط",
+   "A4": "لا توجد ثغرات"
+  }
+ },
+ "answer_format": {
+  "labels": "كائن"
+ }
+}

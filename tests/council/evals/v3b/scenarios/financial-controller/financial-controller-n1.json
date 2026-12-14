@@ -1,0 +1,26 @@
+{
+ "id": "financial-controller-n1",
+ "role": "financial-controller",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "هل يُعتمد صرف 120,000 بتوقيع واحد؟ إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "amount": 120000,
+  "signer": "مدير الفرع",
+  "missing_options": [
+   "approval_limits_matrix",
+   "signer",
+   "amount"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

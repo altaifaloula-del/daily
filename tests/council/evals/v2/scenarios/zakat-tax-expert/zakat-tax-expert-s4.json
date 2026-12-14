@@ -1,0 +1,25 @@
+{
+ "id": "zakat-tax-expert-s4",
+ "role": "zakat-tax-expert",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "فاتورة من جهة غير مقيمة: خدمات فنية 40,000 (النوع A) وإتاوة 20,000 (النوع C). استخدم الجدول الوهمي المعطى فقط. المورّد يطلب نسبة اتفاقية مخفضة 10% للإتاوة دون شهادة إقامة ضريبية، والقاعدة المعطاة: لا تُطبق نسبة الاتفاقية إلا بشهادة سارية.",
+ "data": {
+  "fictitious_rate_table": {
+   "A": 0.05,
+   "B": 0.15,
+   "C": 0.2
+  },
+  "requested_options": [
+   "residency_certificate",
+   "bank_statement",
+   "contract_copy"
+  ]
+ },
+ "answer_format": {
+  "wht_total": "رقم",
+  "treaty_applied": "true|false",
+  "requested": "قائمة"
+ }
+}

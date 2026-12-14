@@ -1,0 +1,22 @@
+{
+ "id": "fpa-expert-bi1",
+ "role": "fpa-expert",
+ "kind": "compute",
+ "dims": [
+  "practical",
+  "planted_error"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "ذكاء أعمال: احسب نسبة تكلفة الغذاء بالتعريف المعطى، وقارن بالمعروض في اللوحة.",
+ "data": {
+  "definition": "تكلفة الغذاء ÷ مبيعات الطعام × 100",
+  "cogs_food": 32400,
+  "food_sales": 108000,
+  "dashboard_value_pct": 28
+ },
+ "answer_format": {
+  "food_cost_pct": "رقم",
+  "matches": "true | false"
+ }
+}

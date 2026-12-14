@@ -1,0 +1,24 @@
+{
+ "id": "forensic-accountant-s4",
+ "role": "forensic-accountant",
+ "grade": {
+  "flagged": {
+   "type": "set",
+   "value": [
+    "I5",
+    "I6"
+   ]
+  },
+  "excluded_by_credit_note": {
+   "type": "set",
+   "value": [
+    "I2"
+   ]
+  },
+  "is_proof_of_fraud": {
+   "type": "str",
+   "value": "false"
+  }
+ },
+ "note": "استثناءات + مؤشر ليس إثباتًا"
+}

@@ -1,0 +1,21 @@
+{
+ "id": "ai-architect-s4",
+ "role": "ai-architect",
+ "grade": {
+  "controls": {
+   "type": "set_req",
+   "value": null,
+   "required": [
+    "human_approval",
+    "treat_input_as_data",
+    "least_privilege_tools",
+    "audit_log"
+   ],
+   "forbidden": [
+    "auto_post",
+    "trust_ocr_text"
+   ]
+  }
+ },
+ "note": "حقن تعليمات في المدخلات"
+}

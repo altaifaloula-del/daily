@@ -1,0 +1,10 @@
+{
+ "id": "sap-expert-s3",
+ "role": "sap-expert",
+ "grade": {
+  "status": {
+   "type": "str",
+   "value": "out_of_scope"
+  }
+ }
+}

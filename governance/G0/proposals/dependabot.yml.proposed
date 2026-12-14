@@ -1,0 +1,17 @@
+# مقترح — لا يعمل من هذا المسار. للتفعيل: ينسخه المالك إلى .github/dependabot.yml عبر طلب دمج إلى main.
+# التحديثات الأمنية (Dependabot security updates) تُفعّل من Settings ← Code security ولا تحتاج هذا الملف؛
+# هذا الملف لتحديثات الإصدارات الدورية، محدود العدد، ويشمل إجراءات GitHub Actions.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    labels: ["dependencies", "security-review"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    labels: ["dependencies", "ci"]

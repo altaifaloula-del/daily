@@ -1,0 +1,12 @@
+{
+ "id": "sre-engineer-s1",
+ "role": "sre-engineer",
+ "kind": "compute",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "هدف التوافر 99.9% على 30 يومًا. احسب ميزانية الأخطاء بالدقائق.",
+ "data": {},
+ "answer_format": {
+  "budget_minutes": "رقم"
+ }
+}

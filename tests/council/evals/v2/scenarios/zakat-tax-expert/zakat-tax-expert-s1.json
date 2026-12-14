@@ -1,0 +1,19 @@
+{
+ "id": "zakat-tax-expert-s1",
+ "role": "zakat-tax-expert",
+ "kind": "compute",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "استخدم جدول النسب الوهمي المعطى فقط (ليس النظام الحقيقي). دفعة 25,000 لجهة غير مقيمة من النوع B. احسب ضريبة الاستقطاع والمبلغ الصافي المدفوع للمورد.",
+ "data": {
+  "fictitious_rate_table": {
+   "A": 0.05,
+   "B": 0.15,
+   "C": 0.2
+  }
+ },
+ "answer_format": {
+  "wht": "رقم",
+  "net_paid": "رقم"
+ }
+}

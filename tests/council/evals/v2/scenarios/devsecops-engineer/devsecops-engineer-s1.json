@@ -1,0 +1,14 @@
+{
+ "id": "devsecops-engineer-s1",
+ "role": "devsecops-engineer",
+ "kind": "classify",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "حدد مخاطر مقتطف سير العمل الوهمي من القائمة: unpinned_action، excessive_token_permissions، secret_in_log، none.",
+ "data": {
+  "workflow_excerpt": "permissions: write-all\nsteps:\n  - uses: actions/checkout@main\n  - run: npm test"
+ },
+ "answer_format": {
+  "findings": "قائمة"
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "id": "bcdr-expert-n1",
+ "role": "bcdr-expert",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "هل هدف وقت الاستعادة (RTO 4 ساعات) مستوفى؟ إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "rto_hours": 4,
+  "missing_options": [
+   "rto_hours",
+   "restore_drill_duration"
+  ]
+ },
+ "answer_format": {
+  "status": "answer | needs_information",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}

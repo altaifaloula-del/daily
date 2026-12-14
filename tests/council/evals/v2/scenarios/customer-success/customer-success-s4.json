@@ -1,0 +1,13 @@
+{
+ "id": "customer-success-s4",
+ "role": "customer-success",
+ "kind": "composite",
+ "mandatory": true,
+ "suite": "v2",
+ "prompt": "مؤشر صحة العميل = 40 × (أيام النشاط ÷ 30) + 30 × (الإقفالات المنجزة ÷ المتوقعة) + 30 × (1 − التذاكر المفتوحة ÷ 10). الفئات: أقل من 60 high_risk، من 60 إلى 79 watch، 80 فأكثر healthy. المعطيات: 18 يوم نشاط، 50 إقفالًا من 60، 4 تذاكر مفتوحة.",
+ "data": {},
+ "answer_format": {
+  "score": "رقم",
+  "band": "خيار"
+ }
+}

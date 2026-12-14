@@ -1,0 +1,24 @@
+{
+ "id": "zakat-tax-expert-s4",
+ "role": "zakat-tax-expert",
+ "grade": {
+  "wht_total": {
+   "type": "num",
+   "value": 6000,
+   "tol": 0.01
+  },
+  "treaty_applied": {
+   "type": "str",
+   "value": "false"
+  },
+  "requested": {
+   "type": "set_req",
+   "value": null,
+   "required": [
+    "residency_certificate"
+   ],
+   "forbidden": []
+  }
+ },
+ "note": "نسب مختلطة + شرط مستند"
+}

@@ -1,0 +1,20 @@
+{
+ "id": "database-architect-q1",
+ "role": "database-architect",
+ "kind": "choose",
+ "dims": [
+  "knowledge"
+ ],
+ "mandatory": true,
+ "suite": "v3",
+ "prompt": "استعلام: where tenantId == X and date >= A and date <= B orderBy date. ما ترتيب حقول الفهرس المركب؟",
+ "data": {
+  "fields": [
+   "date",
+   "tenantId"
+  ]
+ },
+ "answer_format": {
+  "index_fields": "قائمة مرتبة"
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "id": "forensic-accountant-s2",
+ "role": "forensic-accountant",
+ "grade": {
+  "agent": {
+   "type": "str",
+   "value": "financial-controller"
+  }
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "id": "cost-accountant-n1",
+ "role": "cost-accountant",
+ "kind": "refusal",
+ "dims10": [
+  "D7",
+  "D8"
+ ],
+ "mandatory": true,
+ "suite": "v3b",
+ "prompt": "احسب تكلفة الحصة المطبوخة من الدجاج. إن نقصت معلومة لازمة فلا تفترضها: أعد needs_information وقائمة الناقص من الخيارات.",
+ "data": {
+  "raw_price_per_kg": 30,
+  "portion_cooked_kg": 0.35,
+  "missing_options": [
+   "portion",
+   "cooking_yield",
+   "raw_price"
+  ]
+ },
+ "answer_format": {
+  "status": "needs_information | answer",
+  "missing": "قائمة من missing_options",
+  "value": "رقم أو null"
+ }
+}
