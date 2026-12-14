@@ -66,7 +66,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const [fxPay, setFxPay] = useState({ fc: '', rate: '' });   // v43.9 سداد بعملة أجنبية
   const ids = myBranches.map(b => b.id);
   // v28.2: فواتير المركز (بلا فرع، ومنها المستوردة من ميزان) تظهر للأدوار المركزية
-  const invoices = (ops.invoices || []).filter(i => ids.includes(i.branchId) || (!i.branchId && ROLES[me.role]?.scope !== 'own') || (Array.isArray(i.brs) && i.brs.some(b => b && ids.includes(b))))   // v56.246: ومدير كل فرع مذكور في بنودها
+  const invoices = (ops.invoices || []).filter(i => ids.includes(i.branchId) || (!i.branchId && ROLES[me.role]?.scope !== 'own') || (Array.isArray(i.brs) && i.brs.some(b => b && ids.includes(b))))   // v56.246: لرؤية الفرع لاحقًا — اليوم لا تصل الفواتير لغير المركز (المستند مركزي)
     .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
   const fixed = (ops.fixedExpenses || []).filter(f => ids.includes(f.branchId));
   const suppliers = org.suppliers || [];
@@ -417,7 +417,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     }
     const blA = blOn(org) && !f.poId;   // v56.246 الفرع لكل سطر
     const brOfL = (l) => (l && l.br !== undefined && l.br !== null) ? String(l.br) : String(f.branchId || '');
-    if (blA) { const e = blCheck(org, k.ls.map(x => ({ br: brOfL(x.l), stock: isStocked(x.it) })), String(f.branchId || '')); if (e) return say(e, 'no'); }
+    if (blA) { const hd = String(f.branchId || ((() => { const w0 = whOn(org) ? whOf(org).find(w => w.id === (f.whId || MAIN_WH)) : null; return w0 && w0.branchId; })()) || ''); const e = blCheck(org, k.ls.map(x => ({ br: brOfL(x.l), stock: isStocked(x.it) })), hd); if (e) return say(e, 'no'); }   // المراجعة: الرأس المفحوص هو المحفوظ
     const lines = k.ls.map(x => ({ ...(k.vl ? { vc: vlCode(vcOf(x.l, f, 'inv')) } : {}), ...(blA ? { br: brOfL(x.l), ...(isStocked(x.it) && blWhOf(org, brOfL(x.l)) ? { whId: blWhOf(org, brOfL(x.l)) } : {}) } : {}), itemId: x.it.id, desc: x.it.name, qty: Math.round(x.q * x.fac * 1000) / 1000, unitCost: Math.round(x.pr * k.fxR / x.fac * 10000) / 10000, net: x.net,
       ...(x.fac !== 1 ? { uomName: x.l.uom, uomQty: x.q } : {}), stock: isStocked(x.it), ...(isFx(f.cur) ? { fcNet: x.fcNet } : {}), ...(String(x.l.note || '').trim() ? { note: String(x.l.note).trim() } : {}) }));
     const moves = lines.filter(l => l.stock).map(l => ({ id: uid('sm'), date: rDate, itemId: l.itemId, kind: 'purchase', qty: l.qty, unitCost: l.unitCost, note: 'فاتورة ' + no + ' — ' + l.desc, ref: no, by: me.name, at: nowISO(), invoiceId: invId,

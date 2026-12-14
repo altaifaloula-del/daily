@@ -4033,7 +4033,7 @@ function buildAccounting(org, ops) {
           ? [...debit, L('1501', ti.vat, 0), ...credPpv, L('2101', 0, i.amount)]
           : [...debit, ...credPpv, L('2101', 0, i.amount)],
         vat: ti.vat ? { out: 0, inn: ti.vat, netSales: 0, netPurch: i.vatCats ? i.vatCats.S.net : ti.net } : null,   // v56.238: بالفئات صافي البند 7 هو الخاضع فقط
-        reg: { ...(i.vatCats ? { cats: i.vatCats } : {}), ...(blShares(i) ? { brw: blShares(i) } : {}), k: 'p', doc: i.supDebit ? 'إشعار مدين من المورد' : 'فاتورة مورد', party: i.supplierName || '', pvat: ((org.suppliers || []).find(x => x.id === i.supplierId) || {}).vatNo || '', supplierId: i.supplierId || '', no: i.invoiceNo || '', pm: 'deferred', net: ti.net, vat: ti.vat, gross: i.amount, ...(i.rcm ? { rc: true } : {}) }   // v56.51: فاتورة احتساب عكسي — تُستبعد من بند 10–11 (تظهر في بند 9)
+        reg: { ...(i.vatCats ? { cats: i.vatCats } : {}), ...(blShares(i) ? { brw: blShares(i), ...(blVatShares(i) ? { brv: blVatShares(i) } : {}) } : {}), k: 'p', doc: i.supDebit ? 'إشعار مدين من المورد' : 'فاتورة مورد', party: i.supplierName || '', pvat: ((org.suppliers || []).find(x => x.id === i.supplierId) || {}).vatNo || '', supplierId: i.supplierId || '', no: i.invoiceNo || '', pm: 'deferred', net: ti.net, vat: ti.vat, gross: i.amount, ...(i.rcm ? { rc: true } : {}) }   // v56.51: فاتورة احتساب عكسي — تُستبعد من بند 10–11 (تظهر في بند 9)
       });
       // v56.51 (1) الاحتساب العكسي المثبّت على الفاتورة — قيد منفصل بتاريخها وبلا أثر نقدي (الفاتورة بلا الحقل كما هي)
       const rk = i.rcm ? rcmLines(i.rcm, c => !!accIx[c]) : null;
@@ -5415,8 +5415,8 @@ function apDraftDup(ops, rec, exceptId) {
 /* v56.246 — الفرع لكل سطر في فواتير الموردين (المرحلة الثانية؛ قرارات المالك 2026-12-14). المفتاح org.brLineV.on مطفأ افتراضيًا:
    • كل بند يحمل br (فرعه؛ '' = المركز الرئيسي). سطر الصنف المخزني يدخل المستودع الافتراضي لفرعه (يُمنع الحفظ إن لم يكن له مستودع)،
      وسطر المصروف يُحمَّل على فرعه بمركز تكلفة السطر (lnCc) فتصيب قائمة الدخل حسب الفرع.
-   • الفاتورة لفروع مجموعة بنكية واحدة (حساب الفرع البنكي نفسه؛ والمركز مجموعة مستقلة).
-   • يراها المركز ومدير كل فرع مذكور فيها (rec.brs) ولا يعدّلها إلا المركز. الإشعار عليها يختار المحاسب فرعه بحد نصيبه.
+   • فواتير الموردين تبقى للمركز (قرار المالك بعد المراجعة: المستند مركزي وقواعد الأمان تمنع غيره؛ rec.brs محفوظ لرؤية الفرع لاحقًا).
+     الإشعار عليها يختار المحاسب فرعه بحد نصيبه، وخصم تعجيل السداد بنسبة الفروع، والمجموعة البنكية بحساب بنك الفرع في الدليل.
    • الفاتورة بلا brLines تُقرأ كما كانت حرفيًا. */
 const blOn = (org) => !!(org && org.brLineV && org.brLineV.on === true);
 /** المستودع الافتراضي لفرع: '' = المركز ⇒ الرئيسي؛ فرع بلا مستودع ⇒ null (والمستودعات غير مفعّلة ⇒ '') */
@@ -5445,12 +5445,17 @@ function blBrRoom(inv, notes, brId) { const r2 = (n) => Math.round((Number(n) ||
 function blShares(inv) { if (!inv || !inv.brLines) return null; const ls = Array.isArray(inv.expLines) && inv.expLines.length ? inv.expLines : (inv.lines || []);
   const m = {}; let t = 0; ls.forEach(l => { const v = Number(l.net) || 0; m[l.br || ''] = (m[l.br || ''] || 0) + v; t += v; }); if (!(t > 0)) return null;
   Object.keys(m).forEach(k => { m[k] = m[k] / t; }); return m; }
+/** نسب فروع الفاتورة من ضريبة بنودها { فرع: نسبة } — لتقرير المشتريات (المراجعة: الضريبة لا تتوزع بنسبة الصافي حين تختلف الفئات) */
+function blVatShares(inv) { if (!inv || !inv.brLines) return null; const xs = Array.isArray(inv.expLines) && inv.expLines.length;
+  const ls = xs ? inv.expLines : (inv.lines || []); const m = {}; let t = 0;
+  ls.forEach(l => { const v = xs ? (Number(l.vat) || 0) : ((inv.vatCats ? vlCode(l.vc) === 'S' : true) ? (Number(l.net) || 0) : 0); m[l.br || ''] = (m[l.br || ''] || 0) + v; t += v; });
+  if (!(t > 0)) return null; Object.keys(m).forEach(k => { m[k] = m[k] / t; }); return m; }
 /** المتاح لإشعار بفرع وفئة معًا (المراجعة): صافي بنود الفرع في الفئة ناقص إشعاراته السابقة بالفرع والفئة */
 function blCatRoom(inv, notes, brId, vc) { const c = vlCode(vc), ls = Array.isArray(inv && inv.expLines) && inv.expLines.length ? inv.expLines : ((inv && inv.lines) || []);
   const base = ls.filter(l => (l.br || '') === (brId || '') && vlCode(l.vc) === c).reduce((t, l) => t + (Number(l.net) || 0), 0);
   const used = (notes || []).filter(x => x && x.appliesTo === inv.id && x.creditNote && x.vatCats && (x.branchId || '') === (brId || '')).reduce((t, x) => t - ((x.vatCats[c] || {}).net || 0), 0);
   return Math.round((base - used) * 100) / 100; }
-export { blOn, blWhOf, blBankKey, blBankMap, blCheck, blBrRoom, blShares, blCatRoom };
+export { blOn, blWhOf, blBankKey, blBankMap, blCheck, blBrRoom, blShares, blVatShares, blCatRoom };
 /* v56.238 — ضريبة القيمة المضافة لكل سطر في فواتير الموردين (المرحلة الأولى بعد المسودة؛ قرارات المالك 2026-12-13):
    الفئات: S خاضعة بالنسبة الأساسية، Z صفرية (البند 10)، E معفاة (البند 11)، O خارج النطاق (لا تظهر في الإقرار، وتبقى في السجل موسومة).
    التقريب لكل فئة على مجموع الفاتورة (مجموع صافي S × النسبة ثم تقريب واحد). ويُقبل مبلغ الضريبة المطبوع في فاتورة المورد ضمن ريال واحد،
@@ -19708,11 +19713,11 @@ function supplierPurchReport(org, ops, opts = {}) {
   // v56.246 (قرار المالك): فاتورة بفروع البنود تُنسب للفرع المصفّى بنسبته من صافي بنودها
   const wOf = (w) => !bf ? 1 : (w[bf === 'central' ? '' : bf] || 0);
   A.entries.filter(e => e.reg && e.reg.k === 'p' && (e.reg.brw ? ((e.date || '') >= from && (e.date || '') <= to && wOf(e.reg.brw) > 0) : inP(e.date, e.branchId)) && e.reg.doc !== 'مستورد من نظام سابق' && e.reg.doc !== ACV_DOC).forEach(e => {
-    const fw = e.reg.brw ? wOf(e.reg.brw) : 1;   // v56.222: عمولة التطبيق مقاصة من ذمته لا شراء آجل من مورد
+    const fw = e.reg.brw ? wOf(e.reg.brw) : 1, fv = e.reg.brv ? wOf(e.reg.brv) : fw;   // الضريبة بنسبة ضريبة بنود الفرع   // v56.222: عمولة التطبيق مقاصة من ذمته لا شراء آجل من مورد
     const r = e.reg; const sid = r.supplierId || (sups.find(x => x.name === r.party) || {}).id || '';
     const x = g(keyOf(sid, r.party), sid ? ((sups.find(s => s.id === sid) || {}).name || r.party) : r.party, sid); const pk = pmKey(r.pm);
-    x.buy[pk] += r.gross * fw; x.vat += r.vat * fw; x.net += r.net * fw;
-    x.lines.push({ date: e.date, kind: 'buy', pm: pk, doc: r.doc + (r.no ? ' ' + r.no : '') + (r.cat ? ' · ' + r.cat : '') + (fw !== 1 ? ' (نصيب الفرع ' + Math.round(fw * 100) + '%)' : ''), branchId: e.branchId || '', amount: anR(r.gross * fw), vat: anR(r.vat * fw) });
+    x.buy[pk] += r.net * fw + r.vat * fv; x.vat += r.vat * fv; x.net += r.net * fw;
+    x.lines.push({ date: e.date, kind: 'buy', pm: pk, doc: r.doc + (r.no ? ' ' + r.no : '') + (r.cat ? ' · ' + r.cat : '') + (fw !== 1 ? ' (نصيب الفرع ' + Math.round(fw * 100) + '%)' : ''), branchId: e.branchId || '', amount: anR(r.net * fw + r.vat * fv), vat: anR(r.vat * fv) });
   });
   // السداد: دفعات فواتير الموردين، وسدادات الإغلاق (موزعة على طرقها)، والسدادات المركزية لمشتريات الورديات
   const cashFunds = new Set(['1101', ...(org.branches || []).map((b, i) => braCodeOf(org, b, i, 'cash'))]);   // v56.73: الجدول المحفوظ حين يُفعَّل

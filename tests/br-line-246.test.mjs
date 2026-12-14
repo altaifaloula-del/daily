@@ -78,7 +78,7 @@ test('٧) ربط الواجهة', () => {
   const s = fs.readFileSync(new URL('../mods/inv/Suppliers.jsx', import.meta.url), 'utf8');
   assert.match(s, /\(Array\.isArray\(i\.brs\) && i\.brs\.some\(b => b && ids\.includes\(b\)\)\)/, 'ظهورها لمدير كل فرع مذكور');
   assert.match(s, /&& !\(\(i\.brs \|\| \[\]\)\.length > 1 && ROLES\[me\.role\]\?\.scope !== 'all'\)/, 'تعديلها للمركز وحده');
-  assert.match(s, /if \(blA\) \{ const e = blCheck\(org,/); assert.match(s, /if \(blOn\(org\)\) \{ const e = blCheck\(org, ls\.map/);
+  assert.match(s, /if \(blA\) \{ const hd = String\(f\.branchId \|\|/); assert.match(s, /const e = blCheck\(org, k\.ls\.map\(x => \(\{ br: brOfL\(x\.l\), stock: isStocked\(x\.it\) \}\)\), hd\)/); assert.match(s, /if \(blOn\(org\)\) \{ const e = blCheck\(org, ls\.map/);
   assert.match(s, /brLines: true, brs: \[\.\.\.new Set\(lines\.map/); assert.match(s, /data-pdnbr/);
   const st = fs.readFileSync(new URL('../mods/admin/AppSettings.jsx', import.meta.url), 'utf8'); assert.match(st, /b6\('brLineV'/);
 });
@@ -105,4 +105,13 @@ test('٩) المراجعة: الإشعار على فاتورة فرع واحد �
   const row = R.rows.find(x => x.supplierId === 's1');
   assert.ok(row, 'المورد ظاهر في تقرير الفرع الثاني'); assert.equal(Math.round(row.net * 100) / 100, 450, 'نصيب الفرع الثاني 25%: 500 ناقص نصيبه من الخصم 50');
   const R1 = E.supplierPurchReport(org0(), { invoices: [base] }, { A, branchId: 'b1' }); assert.equal(Math.round(R1.rows.find(x => x.supplierId === 's1').net * 100) / 100, 1350, '1500 ناقص نصيبه من الخصم 150');
+});
+
+test('١٠) إعادة المراجعة: ضريبة التقرير بنصيب ضريبة بنود الفرع لا بنسبة الصافي', () => {
+  const vl = E.vlCalc([{ net: 1000, vc: 'S' }, { net: 1000, vc: 'Z' }], 0.15, '');
+  const inv = { id: 'iv', kind: 'svc', supplierId: 's1', supplierName: 'مورد', invoiceNo: 'V', date: '2026-12-05', branchId: 'b1', amount: 2150, vatAmt: 150, taxable: true, paidAmount: 0, brLines: true, brs: ['b1', 'b2'], vatCats: vl.cats,
+    expLines: [{ desc: 'أ', accCode: '5301', net: 1000, vat: 150, br: 'b1', vc: 'S' }, { desc: 'ب', accCode: '5301', net: 1000, vat: 0, br: 'b2', vc: 'Z' }] };
+  const A = E.buildAccounting(org0(), { invoices: [inv] });
+  const r = (b) => { const x = E.supplierPurchReport(org0(), { invoices: [inv] }, { A, branchId: b }).rows.find(y => y.supplierId === 's1'); return [Math.round(x.net * 100) / 100, Math.round(x.vat * 100) / 100]; };
+  assert.deepEqual(r('b1'), [1000, 150]); assert.deepEqual(r('b2'), [1000, 0]);
 });
