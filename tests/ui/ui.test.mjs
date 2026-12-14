@@ -4940,7 +4940,7 @@ test('v56.19 FINANCE E1: قائمة التغيرات في حقوق الملكي�
 
 test('v56.20 FINANCE E2: قائمة مهام الإقفال — الفحوص الآلية، وفصل المهام في الاعتماد، والتفعيل يمنع القفل قبل الاكتمال', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
-  await p.waitForSelector('[data-closelist]');
+  await p.waitForSelector('[data-closelist]'); await clsConfirmed(p);   // v56.251: موضع بنود المصروفات معتمد حتى يكون المانع قائمة الإقفال وحدها
   assert.ok(await p.locator('[data-cl-auto]').count() >= 5); assert.equal(await p.locator('[data-cl-task]').count(), 5);
   await p.click('[data-cl-toggle]'); await p.waitForFunction(() => window.curOrg.closeList && window.curOrg.closeList.on === true);
   await p.click('button:has-text("قفل الفترات")'); await p.waitForFunction(() => /لا قفل قبل اكتمال قائمة الإقفال/.test(window.lastSay || ''));
@@ -10432,6 +10432,7 @@ test('v56.128 القيد اليدوي: فشل الحفظ لا يُظهر «سُ�
 /* ——— v56.129 «لا نجاح زائف» في كل مواضع الحفظ: عينات حقيقية من كل مجال، والحفظ مقطوع (window.__cloudDown للعمليات، window.__orgDown لإعدادات المنشأة) ——— */
 test('v56.129 قفل الفترات: فشل الحفظ لا يُعلن «أُقفلت الفترات» ولا يغيّر القفل؛ وعند عودة الاتصال يُقفل', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
+  await clsConfirmed(p);   // v56.251: موضع بنود المصروفات معتمد حتى لا يمنع القفل
   const lk0 = await p.evaluate(() => JSON.stringify((window.curOrg.periodLocks || {}).lockedThrough || ''));
   await p.evaluate(() => { window.lastSay = ''; window.__orgDown = true; });
   await p.click('button:has-text("قفل الفترات")'); await p.waitForTimeout(600);
@@ -11033,6 +11034,7 @@ test('v56.241 حجب بيانات الموظفين H2b: الآيبان مقنّ�
 test('v56.248 AC-4 قفل الفترات: قيد يدوي معلّق يمنع القفل بلا قائمة الإقفال، وبعد اعتماده يُقفل', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
   const [pm, pp] = await p.evaluate(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); const a = d.toISOString().slice(0, 7); d.setMonth(d.getMonth() - 1); return [a, d.toISOString().slice(0, 7)]; });
+  await clsConfirmed(p);   // v56.251: موضع بنود المصروفات معتمد حتى يبقى المانع الوحيد هو القيد المعلّق
   await p.evaluate(([pm, pp]) => { window.setOrg(g => ({ ...g, closeList: { on: false }, periodLocks: { ...(g.periodLocks || {}), lockedThrough: pp } }));
     window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'je248', date: pm + '-10', status: 'pending', title: 'قيد معلّق 248', memo: 'قيد معلّق 248', lines: [{ code: '5401', debit: 100, credit: 0 }, { code: '1101', debit: 0, credit: 100 }] }] })); }, [pm, pp]);
   await p.waitForTimeout(300);
@@ -11216,3 +11218,118 @@ test('v56.250 «صحح»: حذف مكافأة بعد الاستحقاق يمنع
   assert.deepEqual(pay, [[3000, 0, 0, 0]], 'الصرف يحمل مكوّنات التسوية');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* ——— v56.251 AC-1 «يمنع» (قرار المالك 2026-12-14): حساب مصروف حرّك فترة غير مقفلة وموضعه في قائمة الدخل غير مؤكد يمنع قفل الفترات ——— */
+let clsAll = null;
+/** موضع كل بنود المصروفات كما يعتمده المستخدم فعلًا: زر «اعتماد كل المقترحات» في الإدارة ← بنود المصروفات (مرة واحدة ثم يُعاد استعماله) */
+const clsConfirmed = async (p) => {
+  if (!clsAll) { const o = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Admin/admin');
+    await o.p.locator('button:has-text("بنود المصروف")').first().click(); await o.p.waitForTimeout(300); await settle(o.p);
+    await o.p.click('[data-cogscls-all]'); await o.p.waitForFunction(() => /اعتُمد موضع/.test(window.lastSay || ''), null, { timeout: 5000 });
+    clsAll = await o.p.evaluate(() => window.curOrg.accCls || {}); await o.ctx.close(); }
+  await p.evaluate((c) => window.setOrg(g => ({ ...g, accCls: { ...(g.accCls || {}), ...c } })), clsAll); await p.waitForTimeout(300);
+};
+test('v56.251 AC-1 قفل الفترات: بند مصروف غير مؤكد الموضع حرّك الفترة يمنع القفل (حتى بلا قائمة الإقفال)، وبعد «اعتماد كل المقترحات» يُقفل', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
+  const [pm, pp] = await p.evaluate(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); const a = d.toISOString().slice(0, 7); d.setMonth(d.getMonth() - 1); return [a, d.toISOString().slice(0, 7)]; });
+  await p.evaluate(([pm, pp]) => { window.setOrg(g => ({ ...g, closeList: { on: false }, accCls: {}, periodLocks: { ...(g.periodLocks || {}), lockedThrough: pp } })); }, [pm, pp]);
+  await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-hardhold]').count(), 1, 'تنبيه المانع ظاهر قبل الضغط');
+  assert.match(await p.locator('[data-hardhold]').innerText(), /حساب مصروف حرّك الفترة وموضعه في قائمة الدخل غير مؤكد/);
+  fs.mkdirSync(path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'cogs-lock-251'), { recursive: true });
+  await p.screenshot({ path: path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'cogs-lock-251', 'lock-blocked-unconfirmed.png'), fullPage: false });
+  await p.evaluate(() => { window.lastSay = ''; });
+  await p.click('button:has-text("قفل الفترات")'); await p.waitForTimeout(500);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /لا قفل — .*موضعه في قائمة الدخل غير مؤكد/);
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), pp, 'القفل لم يتغير');
+  await clsConfirmed(p);
+  assert.equal(await p.locator('[data-hardhold]').count(), 0, 'زال المانع بعد الاعتماد');
+  await p.screenshot({ path: path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'cogs-lock-251', 'lock-after-confirm.png'), fullPage: false });
+  await p.click('button:has-text("قفل الفترات")'); await p.waitForFunction(() => /أُقفلت الفترات/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), pm);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+/* ——— v56.253 OP-2: المرتجع لا يُحفظ مرتين بنقرتين متتاليتين، ويُعاد فحصه على أحدث نسخة داخل الحفظ ——— */
+test('v56.253 OP-2 مرتجع نقطة البيع: نقرتا «حفظ» متتاليتان تسجّلان مرتجعًا واحدًا (قفل الحفظ)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/PosApp/bm');
+  await p.evaluate(() => {
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, posCfg: { branches: ['b1'], autoPrint: false, returns: true }, products: [{ id: 'k', name: 'كبسة', sellPrice: 58, cat: 'رئيسي' }] }));
+    window.setOps(o => ({ ...o, posTabs: [], kdsTickets: [], posOrders: [], closings: o.closings.filter(c => c.branchId !== 'b1') }));
+  }); await p.waitForTimeout(400);
+  const ob = p.locator('button:has-text("فتح الوردية")'); if (await ob.count()) { await ob.click(); await p.waitForTimeout(400); }
+  await p.locator('.pos-tile:has-text("كبسة")').click(); await p.locator('.pos-tile:has-text("كبسة")').click();
+  await p.click('.pos-cart button:has-text("نقدي")'); await p.waitForTimeout(200);
+  await p.click('.modal button:has-text("تأكيد")'); await p.waitForTimeout(600);
+  await p.click('.pos-tabs button:has-text("الفواتير")'); await p.waitForTimeout(300);
+  await p.locator('table button:has-text("مرتجع")').first().click(); await p.waitForTimeout(250);
+  await p.fill('input[aria-label="كمية مرتجع كبسة"]', '2');
+  await p.locator('.modal select').first().selectOption('prep');
+  await p.locator('.modal select').nth(1).selectOption('cash');
+  // نقرتان في اللحظة نفسها قبل أن تُرسم الشاشة من جديد (كنقرة مزدوجة سريعة)
+  await p.evaluate(() => { const b = [...document.querySelectorAll('.modal [data-ret-save]')].pop(); b.click(); b.click(); });
+  await p.waitForTimeout(800);
+  const rs = await p.evaluate(() => window.cur.posOrders.filter(o => o.kind === 'return').map(o => o.retLines.map(l => l.qty).join()));
+  assert.deepEqual(rs, ['2'], 'مرتجع واحد فقط بكمية 2 (لا رد نقدي مكرر)');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+/* ——— v56.255 HR-07: رقم PIN بملح لكل رقم (PBKDF2) والتجزئة القديمة تعمل، وقفل بعد 5 محاولات خاطئة ——— */
+test('v56.255 HR-07 أرقام PIN: الضبط الجديد يحفظ تجزئة p2$ بملح، والتسجيل يعمل بالجديد والقديم، و5 محاولات خاطئة تقفل الإدخال', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/hr:attendance');
+  await p.evaluate(async () => {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('1234::rms8')); const H = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    window.setOps(o => ({ ...o, attendanceEvents: [], hrPins: [{ employeeId: 'e1', branchId: 'b1', pinHash: H }] })); localStorage.removeItem('mizan:pinTries:emp:e1');
+  }); await p.waitForTimeout(300);
+  const punch = async (pin) => { if (!(await p.locator('input[type=password][inputmode=numeric]').count())) { await p.locator('button.card', { hasText: 'أحمد علي' }).first().click(); await p.waitForTimeout(200); }
+    await p.locator('input[type=password][inputmode=numeric]').fill(pin); await p.getByRole('button', { name: /تأكيد/ }).click(); await p.waitForTimeout(900); };
+  const nEv = () => p.evaluate(() => (window.cur.attendanceEvents || []).length);
+  // ١) تجزئة قديمة ما زالت تعمل
+  await punch('1234'); assert.equal(await nEv(), 1, 'الرقم القديم سجّل الحضور');
+  // ٢) ضبط رقم جديد من «أرقام PIN» ⇒ p2$ بملح
+  await p.click('button:has-text("أرقام PIN")'); await p.waitForTimeout(250);
+  await p.locator('tr', { hasText: 'أحمد علي' }).first().locator('button:has-text("إعادة ضبط")').click(); await p.waitForTimeout(200);
+  const ins = p.locator('.modal input[type=password]'); await ins.nth(0).fill('2468'); await ins.nth(1).fill('2468');
+  await p.click('.modal button:has-text("حفظ")'); await p.waitForFunction(() => /حُفظ رقم PIN/.test(window.lastSay || ''), null, { timeout: 8000 });
+  assert.match(await p.evaluate(() => (window.cur.hrPins.find(x => x.employeeId === 'e1') || {}).pinHash), /^p2\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+  await p.click('button:has-text("تسجيل حضور/انصراف")'); await p.waitForTimeout(250);
+  await punch('2468'); assert.equal(await nEv(), 2, 'الرقم الجديد سجّل');
+  // ٣) خمس محاولات خاطئة ⇒ قفل، والصحيح لا يُقبل أثناءه
+  for (let i = 0; i < 5; i++) { await p.evaluate(() => { window.lastSay = ''; }); await punch('1111'); }
+  assert.match(await p.evaluate(() => window.lastSay || ''), /محاولات خاطئة كثيرة — أُوقف الإدخال بالرقم على هذا الجهاز 15 دقيقة/);
+  await punch('2468'); assert.equal(await nEv(), 2, 'لا تسجيل أثناء القفل');
+  assert.match(await p.evaluate(() => window.lastSay || ''), /محاولات خاطئة كثيرة/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+/* v56.255 HR-07 (من فحص مهندس الجودة): كشك النقاط وكشك التوقيع يقبلان التجزئة القديمة والجديدة، والقفل بعد 5 محاولات مشترك بينهما */
+const pinSeed255 = (p, kind) => p.evaluate(async (kind) => {
+  const hex = (b) => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+  const legacy = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('1234::rms8'))); const salt = 'aabbccddeeff00112233445566778899';
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode('2468'), 'PBKDF2', false, ['deriveBits']);
+  const H = kind === 'legacy' ? legacy : 'p2$' + salt + '$' + hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 600000 }, k, 256));
+  localStorage.removeItem('mizan:pinTries:emp:e1');
+  window.setOps(o => ({ ...o, hrPins: [{ employeeId: 'e1', branchId: 'b1', pinHash: H }], hrSignDocs: [{ id: 'sd1', docType: 'payslip', month: '2026-11', employeeId: 'e1', employeeName: 'أحمد علي', branchId: 'b1', status: 'pending', issuedAt: '2026-12-01T08:00' }] }));
+}, kind);
+for (const kind of ['legacy', 'p2']) {
+  const good = kind === 'legacy' ? '1234' : '2468';
+  test('v56.255 HR-07 كشك النقاط (' + kind + '): الخاطئ مرفوض والصحيح يعرض الرصيد، و5 محاولات خاطئة تقفل حتى الصحيح', async () => {
+    const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/hr:points'); await pinSeed255(p, kind); await p.waitForTimeout(300);
+    await p.click('button:has-text("رصيدي (كشك)")'); await p.waitForTimeout(200);
+    const chk = async (pin) => { await p.evaluate(() => { window.lastSay = ''; }); await p.locator('select.inp.sel').last().selectOption('e1'); await p.locator('input[type=password][inputmode=numeric]').fill(pin); await p.click('button:has-text("عرض رصيدي")'); await p.waitForTimeout(900); return p.evaluate(() => window.lastSay || ''); };
+    assert.match(await chk('9999'), /رقم PIN غير صحيح/);
+    assert.equal(await chk(good), '', 'الصحيح بلا خطأ'); assert.ok(await p.locator('button:has-text("إغلاق")').count() > 0, 'الرصيد ظاهر');
+    await p.click('button:has-text("إغلاق")'); await p.waitForTimeout(200);
+    for (let i = 0; i < 4; i++) await chk('9999');
+    assert.match(await chk('9999'), /محاولات خاطئة كثيرة.*15 دقيقة/); assert.match(await chk(good), /محاولات خاطئة كثيرة/);
+    assert.deepEqual(errs, []); await ctx.close();
+  });
+  test('v56.255 HR-07 كشك التوقيع (' + kind + '): الخاطئ مرفوض والصحيح ينتقل للتوقيع', async () => {
+    const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/bm/hr:esign'); await pinSeed255(p, kind); await p.waitForTimeout(300);
+    await p.click('button:has-text("كشك التوقيع")').catch(() => {}); await p.waitForTimeout(200);
+    await p.locator('button.card', { hasText: 'أحمد علي' }).first().click(); await p.waitForTimeout(500);
+    const pin = async (v) => { await p.evaluate(() => { window.lastSay = ''; }); await p.locator('.modal input[type=password]').fill(v); await p.locator('.modal input[type=password]').press('Enter'); await p.waitForTimeout(900); return p.evaluate(() => window.lastSay || ''); };
+    assert.match(await pin('9999'), /رقم PIN غير صحيح/);
+    await pin(good); assert.equal(await p.locator('.modal input[type=password]').count(), 0, 'انتقل لخطوة التوقيع');
+    assert.deepEqual(errs, []); await ctx.close();
+  });
+}

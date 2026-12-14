@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
 import { Star, Settings, BarChart3, Fingerprint, Plus, Check, Trash2, Eye, X } from 'lucide-react';
-import { Field, ROLES, defaultHrPolicies, defaultPointsRules, isoD, nowISO, onLeave, sha, uid } from '../../App.jsx';
+import { Field, ROLES, defaultHrPolicies, defaultPointsRules, isoD, nowISO, onLeave, sha, uid, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg } from '../../App.jsx';
 import { attEvsOn, attMin, attToday, hrCentralOf, hrDelHeld, hrDelHeldFn, HRD_REASON_MSG } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) حذف النقاط بسبب مكتوب، ولا حذف بعد ترحيل رواتب الشهر أو تجميده
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -109,9 +109,10 @@ export function PointsLedger({ org, ops, me, myBranches, commit, commitOrg, say 
     const emp = emps.find(e => e.id === kEmpId);
     if (!emp) return say('اختر الموظف', 'no');
     if (!/^\d{4,6}$/.test(kPin)) return say('أدخل رقم PIN المكوّن من 4 إلى 6 أرقام', 'no');
-    const hash = await sha(kPin);
+    const lk = pinLockLeft('emp:' + emp.id); if (lk) { setKPin(''); return say(pinLockMsg(lk), 'no'); }   // v56.255 (HR-07)
     const ph = (((ops.hrPins || []).find(p => p.employeeId === emp.id)) || {}).pinHash || '';
-    if (!ph || ph !== hash) { setKPin(''); return say('رقم PIN غير صحيح', 'no'); }
+    if (!ph || !(await pinCheck(kPin, ph))) { setKPin(''); const m = ph ? pinFail('emp:' + emp.id) : 0; return say(m ? pinLockMsg(m) : 'رقم PIN غير صحيح', 'no'); }
+    pinOk('emp:' + emp.id);
     setKShown(emp); setKPin('');
   };
 

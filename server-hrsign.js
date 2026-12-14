@@ -54,6 +54,13 @@ export function ticketRead(t, K, now) {
   return p && Number(p.exp) > now ? p : null;
 }
 const DUMMY_SALT = '00'.repeat(16);
+/** هل يطابق الرقم بصمة رقم الحضور المخزّنة؟ الصيغتان: الحديثة 'p2$<ملح>$<PBKDF2-SHA256 600000>' (v56.255 HR-07) والقديمة sha256(pin+'::rms8') */
+export function attPinMatch(pin, stored) {
+  const st = String(stored || ''); if (!st) return false;
+  if (st.startsWith('p2$')) { const [, salt, h] = st.split('$'); if (!salt || !h) return false;
+    return crypto.pbkdf2Sync(String(pin), Buffer.from(salt, 'utf8'), 600000, 32, 'sha256').toString('hex') === h; }
+  return crypto.createHash('sha256').update(String(pin) + '::rms8').digest('hex') === st;
+}
 const empKey = (branchId, employeeId) => crypto.createHash('sha256').update(branchId + '|' + employeeId).digest('hex').slice(0, 40);
 const actKey = (s) => 'a_' + crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 40);
 
@@ -108,7 +115,7 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
       const { branchId, employeeId, code, pin } = P.b;
       if (!ID.test(String(branchId || '')) || !ID.test(String(employeeId || ''))) return res.status(400).json({ error: 'طلب غير صالح' });
       if (!kioskMember(P.M.m, branchId, P.M.admin)) return res.status(403).json({ error: 'لا صلاحية على هذا الفرع' });
-      const att = await P.S.attHashes(branchId, employeeId); const attMatch = (att || []).includes(crypto.createHash('sha256').update(String(pin) + '::rms8').digest('hex'));
+      const att = await P.S.attHashes(branchId, employeeId); const attMatch = (att || []).some(h => attPinMatch(pin, h));
       const pe = signPinErr(pin, { attMatch }); if (pe) return res.status(422).json({ error: pe });
       if (!empOf(P.org, branchId, employeeId)) return res.status(403).json({ error: DENY });
       const k = empKey(branchId, employeeId), t = now(), salt = newSalt(), h = pinHash(pin, salt, P.K);

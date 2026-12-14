@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Signature, Check, PenLine, Eye, CheckCircle2 } from 'lucide-react';
-import { Field, HrSignPad, Modal, ROLES, SIGN_DOC_AR, money, nowISO, sha, sigPoints, signDeclaration } from '../../App.jsx';
+import { Field, HrSignPad, Modal, ROLES, SIGN_DOC_AR, money, nowISO, sha, sigPoints, signDeclaration, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg } from '../../App.jsx';
 
 export function SignDocsModal({ org, ops, me, emp, docs, onClose, commit, say, via }) {
   const isAll = (ROLES[me.role] || {}).scope === 'all';
@@ -21,8 +21,10 @@ export function SignDocsModal({ org, ops, me, emp, docs, onClose, commit, say, v
     if (busy) return;
     if (!hasPin) return say('لا يوجد رقم PIN لهذا الموظف', 'no');
     if (!/^\d{4,6}$/.test(pin)) return say('أدخل رقم PIN المكوّن من 4 إلى 6 أرقام', 'no');
-    setBusy(true); const h = await sha(pin); setBusy(false);
-    if (h !== pinRec.pinHash) { setPin(''); return say('رقم PIN غير صحيح', 'no'); }
+    const lk = pinLockLeft('emp:' + emp.id); if (lk) { setPin(''); return say(pinLockMsg(lk), 'no'); }   // v56.255 (HR-07)
+    setBusy(true); const ok = await pinCheck(pin, pinRec.pinHash); setBusy(false);
+    if (!ok) { setPin(''); const m = pinFail('emp:' + emp.id); return say(m ? pinLockMsg(m) : 'رقم PIN غير صحيح', 'no'); }
+    pinOk('emp:' + emp.id);
     setPin(''); setStep('sign');
   };
   const witnessGo = () => {

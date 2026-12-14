@@ -263,6 +263,30 @@ async function sha(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text + '::rms8'));
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
+/* v56.255 (HR-07): رقم PIN (4–6 أرقام) لا يكفيه SHA-256 بملح ثابت — مليون احتمال تُكسر في ثوانٍ لمن يقرأ التجزئة.
+   الجديد: PBKDF2-SHA256 بـ 600,000 دورة وملح عشوائي لكل رقم، بصيغة 'p2$<ملح>$<تجزئة>'. التجزئة القديمة تبقى صالحة للتحقق (توافق رجعي)
+   حتى يُعاد ضبط الرقم؛ ولا تُرحَّل البيانات المخزّنة تلقائيًا. prefix: 'pin:' لرقم الدخول السريع، و'' لرقم حضور الموظف (كما كانا). */
+const PIN_KDF_ITER = 600000;   // توصية OWASP لـ PBKDF2-HMAC-SHA256
+const pinHex = (buf) => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+async function pinKdf(pin, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+  return pinHex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: PIN_KDF_ITER }, k, 256));
+}
+async function pinMake(pin) { const salt = pinHex(crypto.getRandomValues(new Uint8Array(16))); return 'p2$' + salt + '$' + await pinKdf(pin, salt); }
+async function pinCheck(pin, stored, prefix = '') {
+  const st = String(stored || ''); if (!st) return false;
+  if (st.startsWith('p2$')) { const [, salt, h] = st.split('$'); return !!salt && !!h && (await pinKdf(pin, salt)) === h; }
+  return (await sha(prefix + pin)) === st;   // تجزئة قديمة (قبل v56.255)
+}
+/* قفل بعد 5 محاولات خاطئة متتالية لنفس الحساب على هذا الجهاز لمدة 15 دقيقة (الحد كما اقترحه تقرير المراجعة) */
+const PIN_MAX_TRIES = 5, PIN_LOCK_MS = 15 * 60 * 1000;
+const pinLockKey = (id) => 'mizan:pinTries:' + id;
+function pinLockLeft(id, now = Date.now()) { try { const r = JSON.parse(localStorage.getItem(pinLockKey(id)) || 'null'); return r && r.until && r.until > now ? Math.ceil((r.until - now) / 60000) : 0; } catch { return 0; } }
+function pinFail(id, now = Date.now()) { try { const r = JSON.parse(localStorage.getItem(pinLockKey(id)) || 'null') || {}; const n = (r.until && r.until <= now ? 0 : (r.n || 0)) + 1;
+  localStorage.setItem(pinLockKey(id), JSON.stringify(n >= PIN_MAX_TRIES ? { n: 0, until: now + PIN_LOCK_MS } : { n })); return n >= PIN_MAX_TRIES ? Math.ceil(PIN_LOCK_MS / 60000) : 0; } catch { return 0; } }
+function pinOk(id) { try { localStorage.removeItem(pinLockKey(id)); } catch { } }
+const pinLockMsg = (m) => 'محاولات خاطئة كثيرة — أُوقف الإدخال بالرقم على هذا الجهاز ' + m + ' دقيقة';
+export { pinKdf, pinMake, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg, PIN_KDF_ITER, PIN_MAX_TRIES };
 /* المسافة بالأمتار بين نقطتين (Haversine) — للتحقّق من نطاق جيوفنس الفرع عند تسجيل الحضور (م3) */
 function haversineMeters(lat1, lng1, lat2, lng2) {
   const R = 6371000, rad = Math.PI / 180;
@@ -5174,8 +5198,8 @@ function closeAutoChecks(A, ops, month, org) {
     ...(org && whtDueDay(org) ? (() => { const pm = t4PrevYm(month), u = whtUnpaidAt(A, pm + '-31', end);   // v56.51 (2-أ): بموعد يُدخله المالك ويؤكّده المختص فقط
       return [{ k: 'whtdue', ar: 'ضريبة الاستقطاع المستحقة عن ' + pm + ' وما قبله مُورَّدة (مدين 2107) — الموعد يوم ' + whtDueDay(org) + ' من ' + month, n: u > 0.004 ? 1 : 0, amt: u }]; })() : []),
     ...(org && subChkOn(org) ? subledgerChecks(A, org, ops, month) : []),   // v56.104 ت2: تنبيه فقط (soft)
-    // v56.249 (AC-1): تنبيه (لا يمنع القفل — المنع يحتاج قرار المالك) — حساب مصروف حرّك الشهر وموضعه في قائمة الدخل مقترح من اسمه
-    ...(org ? (() => { const u = cogsUnconfirmedIn(A, org, month); return u.length ? [{ k: 'cogscls', soft: true, ar: 'تنبيه: حساب مصروف حرّك الشهر وموضعه في قائمة الدخل (تكلفة مبيعات أم تشغيل) مقترح من اسمه — اعتمده قبل القفل من الإدارة ← بنود المصروفات (بعد القفل لا يُغيَّر): ' + u.join('، '), n: u.length }] : []; })() : []),
+    // v56.249 (AC-1) ثم v56.251 (قرار المالك «يمنع»): حساب مصروف حرّك الشهر وموضعه في قائمة الدخل غير مؤكد يمنع القفل (closeHardBlock في doLock)
+    ...(org ? (() => { const u = cogsUnconfirmedIn(A, org, month); return u.length ? [{ k: 'cogscls', ar: 'كل حساب مصروف حرّك الشهر موضعه في قائمة الدخل (تكلفة مبيعات أم تشغيل) مؤكد — اعتمده من الإدارة ← بنود المصروفات: ' + u.join('، '), n: u.length }] : []; })() : []),
     { k: 'unb', ar: 'كل قيود الشهر متوازنة', n: unb.length },
     { k: 'susp', ar: 'الحساب المعلّق 9999 والرموز غير المعرّفة رصيدها صفر', n: suspBad.length ? 1 : 0, amt: susp },
     // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد — يمنعان القفل دائمًا أيضًا (trCloseBlock في doLock)
@@ -5193,7 +5217,7 @@ function closeManualState(ops, month, org) {
 /** v56.248 (AC-4، قرار المجلس 2026-12-14): موانع قفل دائمة بلا مفتاح — كل شهر غير مقفل حتى m (بعد lockedThrough):
  *  قيد غير متوازن · قيد يدوي ينتظر الاعتماد · سند صرف أو أمر صرف ينتظر الاعتماد (المعلّق في شهر مقفل لا يُعتمد أبدًا) ·
  *  ورصيد الحساب المعلّق 9999 والرموز غير المعرّفة تراكميًا حتى نهاية m. المعلّق داخل أشهر مقفلة أصلًا لا يمنع (يظهر في الرقابة). */
-function closeHardBlock(A, ops, m, lockedThrough) {
+function closeHardBlock(A, ops, m, lockedThrough, org) {
   const lt = String(lockedThrough || ''), mm = String(m || '').slice(0, 7), end = mm + '-31', r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const inOpen = (d) => { const ym = String(d || '').slice(0, 7); return !/^\d{4}-\d{2}$/.test(ym) || (ym <= mm && (!lt || ym > lt)); };   // بلا تاريخ صالح ⇒ يمنع (كما يعدّه closeAutoChecks)
   const o = ops || {}, out = [];
@@ -5207,6 +5231,10 @@ function closeHardBlock(A, ops, m, lockedThrough) {
   ((A || {}).entries || []).filter(e => String(e.date || '') <= end).forEach(e => (e.lines || []).forEach(l => { const c = String(l.code); if (suspC.has(c)) sb[c] = (sb[c] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0); }));
   const bad = Object.entries(sb).filter(([, v]) => Math.abs(v) > 0.004);
   if (bad.length) out.push('رصيد على الحساب المعلّق أو رموز غير معرّفة حتى ' + mm + ': ' + bad.map(([c, v]) => c + ' = ' + r2(v)).join('، ') + ' — أعد تصنيفها إلى حساباتها الصحيحة');
+  // v56.251 (AC-1، قرار المالك 2026-12-14 «يمنع»): حساب مصروف 51xx حرّك فترة غير مقفلة وموضعه في قائمة الدخل (تكلفة مبيعات أم تشغيل) غير مؤكد ⇒ لا قفل
+  if (org) { const UC = cogsUnconfirmed(A, org); if (UC.length) { const U = new Map(UC.map(x => [x.code, x])), hit = new Set();
+    ((A || {}).entries || []).forEach(e => { if (inOpen(e.date)) (e.lines || []).forEach(l => { const c = String(l.code); if (U.has(c) && ((Number(l.debit) || 0) || (Number(l.credit) || 0))) hit.add(c); }); });
+    if (hit.size) out.push(hit.size + ' حساب مصروف حرّك الفترة وموضعه في قائمة الدخل غير مؤكد (' + [...hit].sort().slice(0, 4).map(c => c + ' ' + (U.get(c).name || '')).join('، ') + (hit.size > 4 ? '، +' + (hit.size - 4) : '') + ') — اعتمده من الإدارة ← بنود المصروفات؛ الاعتماد لا يغيّر أي رقم'); } }
   return out.join(' · ');
 }
 /** هل يجوز قفل الأشهر حتى m؟ كل شهر غير مقفل حتى m: الفحوص الآلية ناجحة والمهام اليدوية معتمدة */
@@ -5649,7 +5677,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.252';
+const APP_VER = 'v56.255';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5799,7 +5827,7 @@ export { BRA_FAM, BRA_FAM_AR, acctMapOn, seedBranchAccounts, braFixedCodes, braH
 export { DEPT_SHARED, deptOn, deptList, deptPL };   // v56.27 E4   // v56.23 G2
 export { ledgerApi };   // v56.15 D5
 export { ErrorBoundary, logClientError, lockedLedgerChanged };
-export { posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, saleRetUse, posReturnLoyDed };
+export { posReturnRecheck, posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, saleRetUse, posReturnLoyDed };
 export { jeLive, jeOwner, canApproveJe, jeAutoSt, vatCloseLive, WF_DOCS, wfTiers, wfOn, wfRequired, poNeedsAppr, wfState, wfCanAct, wfApprove };   // v47.1 اعتماد القيد اليدوي
 export { gosiNewSched, gosiNewAuto };   // v47.2 الرواتب   // v46.8 مرتجع نقطة البيع   // v46.8: للاختبارات الوظيفية (حارس الإقفال)
 export { loanVoidBlock, advDrawOf, loanRemaining, isLoanInst, loanLeft, loanDueOf, loanPaidOf, loanAlloc, loanInstLoad, payNegBlockOn, payNegRows, payNegMsg };   // v56.186 القرض بأقساط
@@ -8027,9 +8055,9 @@ function LockScreen({ me, theme, mode, onUnlock, onLogout }) {
   const [busy, setBusy] = useState(false);
   const tryPin = async () => {
     setErr('');
-    const h = await sha('pin:' + pin);
-    if (h === me.pinHash) onUnlock();
-    else { setErr('الرقم السري غير صحيح'); setPin(''); }
+    const lk = pinLockLeft(me.id); if (lk) { setPin(''); return setErr(pinLockMsg(lk)); }   // v56.255 (HR-07)
+    if (await pinCheck(pin, me.pinHash, 'pin:')) { pinOk(me.id); onUnlock(); }
+    else { const m = pinFail(me.id); setErr(m ? pinLockMsg(m) : 'الرقم السري غير صحيح'); setPin(''); }
   };
   const key = (d) => { setErr(''); if (d === 'del') setPin(p => p.slice(0, -1)); else setPin(p => (p.length < 6 ? p + d : p)); };
   const tryBio = async () => {
@@ -8155,10 +8183,11 @@ function Gate({ css, org, onLogin, online, theme, notice }) {
     const u = (org.users || []).find(x => (x.email || '').toLowerCase() === email.trim().toLowerCase() && x.isActive);
     if (!u) { setBusy(false); return setErr('لا يوجد حساب نشط بهذا البريد'); }
     if (!u.pinHash) { setBusy(false); return setErr('لا يوجد رقم سري لهذا الحساب — ادخل بكلمة السر، ثم اضبط رقماً سرياً من إدارة المستخدمين'); }
-    const h = await sha('pin:' + pin);
+    const lk = pinLockLeft(u.id); if (lk) { setBusy(false); setPin(''); return setErr(pinLockMsg(lk)); }   // v56.255 (HR-07)
+    const okP = await pinCheck(pin, u.pinHash, 'pin:');
     setBusy(false);
-    if (h === u.pinHash) finish(u);
-    else { setErr('الرقم السري غير صحيح'); setPin(''); }
+    if (okP) { pinOk(u.id); finish(u); }
+    else { const m = pinFail(u.id); setErr(m ? pinLockMsg(m) : 'الرقم السري غير صحيح'); setPin(''); }
   };
   const pinKey = (d) => { setErr(''); if (d === 'del') setPin(p => p.slice(0, -1)); else setPin(p => (p.length < 6 ? p + d : p)); };
 
@@ -12793,12 +12822,46 @@ function posReturnable(ops, o) {
   const done = {}; (ops.posOrders || []).forEach(r => { if (r.kind === 'return' && r.refId === o.id && r.status !== 'void') (r.retLines || []).forEach(l => { done[l.i] = (done[l.i] || 0) + (Number(l.qty) || 0); }); });
   return (o.lines || []).map((l, i) => Math.max(0, (Number(l.qty) || 0) - (done[i] || 0)));
 }
+/** v56.253 (OP-2): إعادة فحص المرتجع على أحدث نسخة داخل الحفظ نفسه — لا مرتجعان بالأصناف نفسها من نقرتين أو جهازين، ولا مرتجع على فاتورة أُلغيت أو يوم رُحّل إغلاقه في هذه الأثناء.
+    ops = أحدث حالة (ومعها مرتجعات الجهاز غير المرسلة)، qs = {رقم البند: الكمية} ⇒ '' أو سبب الرفض */
+function posReturnRecheck(ops, oId, qs, branchId, date) {
+  const cur = ((ops || {}).posOrders || []).find(x => x && x.id === oId);
+  if (!cur) return 'الفاتورة غير موجودة — حدّث الشاشة وأعد المحاولة';
+  if (cur.status === 'void') return 'أُلغيت الفاتورة ' + (cur.no || '') + ' في هذه الأثناء — لا مرتجع عليها';
+  const left = posReturnable(ops, cur);
+  if (Object.entries(qs || {}).some(([i, n]) => (Number(n) || 0) > (left[i] || 0) + 1e-9)) return 'سُجّل مرتجع آخر على الفاتورة ' + (cur.no || '') + ' في هذه الأثناء — الكمية أكبر من المتبقي الآن؛ أعد فتح المرتجع';
+  if (((ops || {}).closings || []).some(c => c.branchId === branchId && c.date === date && (c.status === 'submitted' || c.status === 'approved'))) return 'إغلاق اليوم مُرحّل — لا يُسجَّل مرتجع عليه';
+  return '';
+}
 // قيمة المرتجع: سعر الوحدة الصافي بعد خصم البند، موزَّعًا عليه خصم الفاتورة والولاء بنسبة (إجمالي الفاتورة ÷ مجموع البنود) — فلا يتجاوز المدفوع
-function posReturnCalc(o, qtys) {
-  const lines = o.lines || []; const base = lines.reduce((a, l) => a + posLineNet(l), 0); const ratio = base > 0 ? (Number(o.total) || 0) / base : 0;
-  const rl = []; lines.forEach((l, i) => { const q = Math.min(Number(qtys[i]) || 0, Number(l.qty) || 0); if (!(q > 0)) return; const unit = (Number(l.qty) || 0) > 0 ? posLineNet(l) / Number(l.qty) : 0;
-    rl.push({ i, productId: l.productId, name: l.name, qty: q, amount: posR2(unit * q * ratio) }); });
-  const total = posR2(rl.reduce((a, l) => a + l.amount, 0)); const vat = (Number(o.total) || 0) > 0 ? posR2(total * (Number(o.vat) || 0) / Number(o.total)) : 0;
+function posReturnCalc(o, qtys, ops) {
+  /* v56.254 (قرار المالك «طبق المرتجع بشكل مضبوط»): الحساب تراكمي لا لكل مرتجع وحده —
+     1) إجمالي الفاتورة يُوزَّع على بنودها بالهللة (أكبر باقٍ) فمجموع حصص البنود = إجمالي الفاتورة حرفيًا.
+     2) قيمة البند بعد إرجاع k من n = تقريب(حصته × k ÷ n)؛ والمرتجع = القيمة بعد هذا المرتجع − القيمة قبله.
+        فمجموع كل مرتجعات البند = حصته بالضبط، ولا قيمة سالبة، ولا يتجاوز المردود ما دُفع، مهما تعددت المرتجعات.
+     3) الضريبة بالطريقة نفسها على المبلغ التراكمي: تقريب(ضريبة الفاتورة × التراكمي ÷ الإجمالي) بعده − قبله ⇒ مجموعها = ضريبة الفاتورة.
+     ops = أحدث حالة لمعرفة ما أُرجع سابقًا (بلا ops: لا مرتجع سابق — الإلغاء الكامل). المرتجعات الملغاة لا تُحتسب. */
+  const lines = o.lines || [], T = posR2(Number(o.total) || 0), V = posR2(Number(o.vat) || 0);
+  const nets = lines.map(l => Math.max(0, posLineNet(l))); const base = nets.reduce((a, x) => a + x, 0);
+  const raw = nets.map(x => base > 0 && T > 0 ? x * T / base : 0); const al = raw.map(x => Math.floor(x * 100 + 1e-6));
+  let rest = Math.round(T * 100) - al.reduce((a, x) => a + x, 0);
+  raw.map((x, i) => [x * 100 - al[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, i]) => { if (rest > 0 && raw[i] > 0) { al[i]++; rest--; } });
+  const done = {}; let prevT = 0;
+  ((ops || {}).posOrders || []).forEach(r => { if (r.kind === 'return' && r.refId === o.id && r.status !== 'void') { prevT += -(Number(r.total) || 0); (r.retLines || []).forEach(l => { done[l.i] = (done[l.i] || 0) + (Number(l.qty) || 0); }); } });
+  const valAt = (i, k) => { const n = Number(lines[i].qty) || 0; return n > 0 ? Math.round(al[i] * Math.min(k, n) / n) : 0; };   // بالهللة
+  const rl = []; lines.forEach((l, i) => { const n = Number(l.qty) || 0, d0 = Math.min(done[i] || 0, n), q = Math.min(Number(qtys[i]) || 0, n - d0); if (!(q > 0)) return;
+    rl.push({ i, productId: l.productId, name: l.name, qty: q, amount: (valAt(i, d0 + q) - valAt(i, d0)) / 100 }); });
+  let total = posR2(rl.reduce((a, l) => a + l.amount, 0));
+  const pT = Math.min(T, Math.max(0, posR2(prevT))), vatAt = (t) => T > 0 ? Math.round(V * 100 * Math.min(t, T) / T) : 0;
+  let vat = T > 0 ? (vatAt(posR2(pT + total)) - vatAt(pT)) / 100 : 0;
+  /* مرتجعات سابقة لهذا الإصدار (بالحساب القديم) قد تكون ردّت هللة زائدة أو ناقصة: المرتجع الذي يُرجع كل الباقي يأخذ باقي المسجَّل بالضبط،
+     وأي مرتجع لا يتجاوز باقي المسجَّل (الإجمالي والضريبة). الفرق يُحمَّل على أكبر بند في المرتجع فلا يصير سالبًا. على الفواتير الجديدة لا أثر لهذا (الباقي = المحسوب). */
+  if (ops && rl.length && T > 0) { let pV = 0; (ops.posOrders || []).forEach(r => { if (r.kind === 'return' && r.refId === o.id && r.status !== 'void') pV += -(Number(r.vat) || 0); });
+    const remT = posR2(T - posR2(prevT)), remV = posR2(V - posR2(pV));
+    const closes = lines.every((l, i) => !((Number(l.qty) || 0) - Math.min(done[i] || 0, Number(l.qty) || 0) - (Number(qtys[i]) || 0) > 1e-9));
+    let tT = closes ? remT : Math.min(total, remT), tV = closes ? remV : Math.min(vat, remV);
+    if (tT >= 0 && tV >= 0 && tV <= tT && (tT !== total || tV !== vat)) { const big = rl.reduce((m, l) => l.amount > m.amount ? l : m, rl[0]); const nb = posR2(big.amount + tT - total);
+      if (nb >= 0) { big.amount = nb; total = posR2(tT); vat = posR2(tV); } } }
   return { lines: rl, total, vat, net: posR2(total - vat) };
 }
 // v46.9 (قرار المالك): نقاط الولاء المكتسبة تُخصم بنسبة المرتجع — المتبقي للعميل = نقاط الفاتورة × (المتبقي من مبلغها ÷ مبلغها)،

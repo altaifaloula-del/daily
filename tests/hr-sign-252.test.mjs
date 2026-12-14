@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import express from 'express';
 import { signPinErr, tryAllowed, tryReserve, trySuccess, capFail, slipCanon, slipShapeErr, declOf, TRY_STREAK, TRY_DAY, TRY_LOCK_MS, ACTOR_HOUR } from '../hr-sign.js';
-import { mountHrSign, memoryHrStore, keysOf, pinHash, newSalt, newCode, codeHash, ticketMake, ticketRead, sealOf, DENY, salGranted, kioskMember } from '../server-hrsign.js';
+import { attPinMatch, mountHrSign, memoryHrStore, keysOf, pinHash, newSalt, newCode, codeHash, ticketMake, ticketRead, sealOf, DENY, salGranted, kioskMember } from '../server-hrsign.js';
 
 test('رقم التوقيع: 6 أرقام، لا بديهي، ولا يطابق رقم الحضور', () => {
   assert.equal(signPinErr('483920'), '');
@@ -146,4 +146,15 @@ test('مدقق الأمن 2: زمن الرد متقارب للموظف المس�
   const med = (x) => x.sort((p, q) => p - q)[1];
   assert.ok(med(b) > med(a) * 0.5, 'غير المسجّل لا يرد أسرع بوضوح: ' + med(a).toFixed(1) + ' / ' + med(b).toFixed(1));
   A.close();
+});
+
+test('v56.255: مطابقة رقم الحضور بالصيغتين — الحديثة (PBKDF2 بملح لكل رقم) والقديمة', async () => {
+  const salt = 'ab'.repeat(16); const h = crypto.pbkdf2Sync('111222', Buffer.from(salt, 'utf8'), 600000, 32, 'sha256').toString('hex');
+  assert.equal(attPinMatch('111222', 'p2$' + salt + '$' + h), true); assert.equal(attPinMatch('111223', 'p2$' + salt + '$' + h), false);
+  assert.equal(attPinMatch('111222', crypto.createHash('sha256').update('111222::rms8').digest('hex')), true);
+  assert.equal(attPinMatch('111222', ''), false); assert.equal(attPinMatch('111222', 'p2$$'), false);
+  // مطابقة لتجزئة الواجهة نفسها (Web Crypto) — الملح نصًا UTF-8 كما في pinKdf
+  const k = await crypto.webcrypto.subtle.importKey('raw', new TextEncoder().encode('111222'), 'PBKDF2', false, ['deriveBits']);
+  const w = Buffer.from(await crypto.webcrypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 600000 }, k, 256)).toString('hex');
+  assert.equal(w, h, 'الخادم يطابق الواجهة');
 });

@@ -117,6 +117,14 @@ import * as P88 from './b84-cogs-cls.js';   // v56.249 موضع بنود الم�
 parts.push(P88);
 import * as P89 from './b85-payroll-review.js';   // v56.250 مراجعة الرواتب قبل ترحيلها وتطابق الصرف مع الاستحقاق (HR-02/HR-03)
 parts.push(P89);
+import * as P90 from './b86-cogs-lock.js';   // v56.251 بند مصروف غير مؤكد الموضع يمنع قفل الفترات (AC-1 «يمنع»)
+parts.push(P90);
+import * as P91 from './b87-pos-return-recheck.js';   // v56.253 إعادة فحص مرتجع نقطة البيع داخل الحفظ (OP-2)
+parts.push(P91);
+import * as P92 from './b88-pos-return-exact.js';   // v56.254 آخر مرتجع يطابق الفاتورة بالضبط
+parts.push(P92);
+import * as P93 from './b89-pin-kdf.js';   // v56.255 رقم PIN بملح لكل رقم وقفل المحاولات (HR-07)
+parts.push(P93);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

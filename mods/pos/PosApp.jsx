@@ -6,7 +6,7 @@ import { posAreas, tableArea, salesByArea, DLV_ST, posDrivers, dlvNeeded, dlvRec
 import { posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim } from '../../App.jsx';   // v42.9
 import { couponWhy, cpnReserve, cpnRelease, loyEarnX, loyTier, loyGet } from '../../App.jsx';
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D } from '../../App.jsx';   // v53.0 مجالات النشاط   // v48.1 الكوبونات المحدودة والولاء المتقدم
-import { posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, posReturnLoyDed, WASTE_REASONS } from '../../App.jsx';   // v46.8 المرتجع
+import { posReturnRecheck, posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, posReturnLoyDed, WASTE_REASONS } from '../../App.jsx';   // v46.8 المرتجع
 import { posDocView, APPS, CloudHealth, Field, Modal, Num, POS_SH_KEY, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, QUOTA_MSG, ROLES, businessDay, isoD, logClientError, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, makeXlsx, money, normPhone, nowISO, pendShiftsGet, pendShiftsSet, posCashNet, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posTotals, posZHtml, promoActive, promoHits, sha256Hex, uid, recCfgOf, recIndex, recFor } from '../../App.jsx';
 
 import { posAppPricesOn, posAppHasPrices, posPriceListErr } from '../../App.jsx';
@@ -86,7 +86,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
   const creditOn = !!cfg.credit; const crCusts = creditOn ? posCreditList(org).map(c => ({ key: c.key || ('cust:' + c.id), name: c.name || '' })) : [];
   const brs = (myBranches || []).filter(b => b.isActive !== false && enabled.includes(b.id));
   const [brId, setBrId] = useState(() => (brs[0] || {}).id || '');
-  const payBusy = useRef(false); const tabSent = useRef(null);   // v56.2: B2 قفل إتمام البيع · B7 أصناف الطاولة المُرسلة للمطبخ
+  const payBusy = useRef(false); const retBusy = useRef(false); const [retSaving, setRetSaving] = useState(false); const tabSent = useRef(null);   // v56.2: B2 قفل إتمام البيع · B7 أصناف الطاولة المُرسلة للمطبخ
   const br = brs.find(b => b.id === brId) || brs[0];
   const dev = useMemo(posDev, []);
   const rate = (org.taxCfg || {}).enabled ? (Number((org.taxCfg || {}).rate) || 15) : 0;
@@ -468,7 +468,9 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     const left = posReturnable(opsR, o); if (!left.some(x => x > 0)) return say('أُرجعت كل أصناف هذه الفاتورة سابقًا', 'no');
     setRet({ o, q: {}, reason: 'returned', note: '', k: (posRefundOptions(o)[0] || {}).k || 'cash' });
   };
-  const saveReturn = async (printNow) => {
+  // v56.253 (OP-2): قفل الحفظ — النقرة الثانية لا تبدأ مرتجعًا ثانيًا، والزرّان معطّلان حتى ينتهي الحفظ
+  const saveReturn = async (printNow) => { if (retBusy.current) return; retBusy.current = true; setRetSaving(true); try { await saveReturnRun(printNow); } finally { retBusy.current = false; setRetSaving(false); } };
+  const saveReturnRun = async (printNow) => {
     const o = ret.o; const left = posReturnable(opsR, o);
     const qs = {}; Object.entries(ret.q).forEach(([i, v]) => { const n = Number(v) || 0; if (n > 0) qs[i] = n; });
     if (!Object.keys(qs).length) return say('حدّد كمية صنف واحد على الأقل', 'no');
@@ -479,7 +481,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     if (closed) return say('إغلاق اليوم مُرحّل — لا يُسجَّل مرتجع عليه', 'no');
     const opt = posRefundOptions(o).find(x => x.k === ret.k) || { m: 'cash' };
     if (opt.m === 'cash' && !shift) return say('الرد نقدًا يحتاج وردية مفتوحة على هذا الجهاز', 'no');
-    const C = posReturnCalc(o, qs); const loyDed = posReturnLoyDed(opsR, o, C.total);
+    const C = posReturnCalc(o, qs, opsR); const loyDed = posReturnLoyDed(opsR, o, C.total);   // v56.254: حساب تراكمي يطابق الفاتورة بالهللة
     // v56.53 (قرار المالك): المرتجع دون اتصال حتى حد المدير لكل فرع (الافتراضي صفر = ممنوع)، ويُوسم للمراجعة بعد الاتصال
     const offRet = offOn && typeof navigator !== 'undefined' && navigator.onLine === false;
     if (offRet && OB.info.fatal) return say(OB.info.fatal, 'no');
@@ -498,8 +500,16 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
       ...(opt.m === 'credit' ? { ar: { key: opt.custKey, name: opt.custName || '' } } : {}),
       reason: ret.reason, ...(ret.note.trim() ? { note: ret.note.trim() } : {}), ...(offRet ? { offline: true, byId: me.id || '' } : {}), ...(o.waiterId ? { waiterId: o.waiterId, waiterName: o.waiterName || '' } : {}) /* v56.52: المرتجع يُخصم من نادل الفاتورة */, ...(RC.covers && o.table ? { retArea: o.areaId ? { id: o.areaId, name: o.areaName || o.areaId } : (tableArea(org, br.id, o.table) || { id: '', name: 'بلا صالة' }) } : {}) /* وصالته */, ...(loyDed ? { loyalty: { phone: o.loyalty.phone, ded: loyDed } } : {}), icv: (prev.icv || 0) + 1, pih: prev.hash || '0' };
     r.hash = sha256Hex(JSON.stringify(posRetHashSrc(r)));   // v56.53 (المراجعة): كما كانت حرفيًا، ومع offline وbyId للمرتجع دون اتصال فقط
-    let eqCp = null;
-    const ok = offRet ? (await OB.add('order', [r]), true) : await commit(d => { const d2 = { ...d, posOrders: [...(d.posOrders || []), r] }; eqCp = o.tabId ? tabEqCpAllVoid((d2.posTabs || []).find(t => t.id === o.tabId), d2) : null; return d2; }, { actionType: 'create', targetType: 'pos_order', targetId: r.id, branchName: br.name, title: 'مرتجع ' + r.no + ' عن الفاتورة ' + o.no, details: C.lines.map(l => l.name + ' ×' + l.qty).join('، ') + ' · ' + money(C.total) + ' · ' + WASTE_REASONS[ret.reason] });
+    let eqCp = null, blocked = '';
+    // v56.253 (OP-2): يُعاد الفحص على أحدث نسخة داخل الحفظ (ومعها مرتجعات الجهاز غير المرسلة) — كما في الإلغاء
+    const recheck = (d) => { const Q = offOn ? qNow().filter(q => !(d.posOrders || []).some(x => x.id === q.id)) : []; const D = { ...d, posOrders: [...(d.posOrders || []), ...Q] }; const why = posReturnRecheck(D, o.id, qs, br.id, today); if (why) return why;
+      // v56.254: المبلغ والضريبة وخصم نقاط الولاء محسوبة على نسخة الشاشة ومختومة في البصمة — إن تغيّرت على أحدث نسخة (مرتجع آخر في هذه الأثناء) يُرفض ويُعاد فتحه، فلا خصم نقاط زائد ولا فرق هللة
+      { const cur = (D.posOrders || []).find(x => x.id === o.id); const C2 = posReturnCalc(cur, qs, D); if (C2.total !== C.total || C2.vat !== C.vat || posReturnLoyDed(D, cur, C2.total) !== loyDed) return 'تغيّرت الفاتورة ' + (o.no || '') + ' في هذه الأثناء (مرتجع آخر) — أعد فتح المرتجع ليُحسب المبلغ ونقاط الولاء من جديد'; }
+      if (opt.m === 'credit') { const mx = posArRefundMax(D, o); if (C.total > mx + 0.004) return 'سُجّل في هذه الأثناء ما خفّض ذمة العميل على هذه الفاتورة — المرتجع إلى حسابه لا يتجاوز ' + money(mx) + ' الآن'; }   // وسقف ذمة العميل على أحدث نسخة
+      return ''; };
+    if (offRet) blocked = recheck(opsR);
+    const ok = blocked ? false : offRet ? (await OB.add('order', [r]), true) : await commit(d => { blocked = recheck(d); if (blocked) return d; const d2 = { ...d, posOrders: [...(d.posOrders || []), r] }; eqCp = o.tabId ? tabEqCpAllVoid((d2.posTabs || []).find(t => t.id === o.tabId), d2) : null; return d2; }, () => blocked ? null : ({ actionType: 'create', targetType: 'pos_order', targetId: r.id, branchName: br.name, title: 'مرتجع ' + r.no + ' عن الفاتورة ' + o.no, details: C.lines.map(l => l.name + ' ×' + l.qty).join('، ') + ' · ' + money(C.total) + ' · ' + WASTE_REASONS[ret.reason] }));
+    if (blocked) return say(blocked, 'no');
     if (!ok) return say('تعذّر حفظ المرتجع', 'no');
     if (o.tabId && !offRet) eqCpFree(o.tabId, eqCp);   // v56.56 (D)
     try { localStorage.setItem(sk, String(seq)); localStorage.setItem(hk, JSON.stringify({ icv: r.icv, hash: r.hash })); } catch { }
@@ -994,10 +1004,10 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
       {view === 'shifts' && <PosShifts org={org} ops={ops} me={me} brs={brs} commit={commit} say={say} />}
 
       {ret && (() => { const o = ret.o; const left = posReturnable(opsR, o); const qs = {}; Object.entries(ret.q).forEach(([i, v]) => { const n = Number(v) || 0; if (n > 0) qs[i] = Math.min(n, left[i] || 0); });
-        const C = posReturnCalc(o, qs); const opts = posRefundOptions(o);
+        const C = posReturnCalc(o, qs, opsR); const opts = posRefundOptions(o);
         const optAr = (x) => x.pmName || (x.m === 'cash' ? 'نقدي' : x.m === 'card' ? 'شبكة' : x.m === 'transfer' ? 'تحويل' : x.m === 'credit' ? 'إلى حساب العميل' + (x.custName ? ' — ' + x.custName : '') + ' (حتى ' + money(posArRefundMax({ ...ops, posOrders: allOrders }, o)) + ')' : (x.appName || 'تطبيق'));
         return <Modal title={'مرتجع عن الفاتورة ' + o.no} icon={FileText} onClose={() => setRet(null)}
-          foot={<><button className="btn pri" disabled={!(C.total > 0)} onClick={() => saveReturn(true)}><Printer size={14} />حفظ وطباعة الإشعار</button><button className="btn" disabled={!(C.total > 0)} onClick={() => saveReturn(false)}>حفظ</button><button className="btn gh" onClick={() => setRet(null)}>إلغاء</button></>}>
+          foot={<><button className="btn pri" data-ret-save disabled={!(C.total > 0) || retSaving} onClick={() => saveReturn(true)}><Printer size={14} />حفظ وطباعة الإشعار</button><button className="btn" data-ret-save disabled={!(C.total > 0) || retSaving} onClick={() => saveReturn(false)}>حفظ</button><button className="btn gh" onClick={() => setRet(null)}>إلغاء</button></>}>
           <div className="note" style={{ marginBottom: 8 }}>الأطباق المرتجعة تُسجَّل <b>هدرًا</b> ولا ترجع للمخزون. يُصدر «إشعار دائن» ويُخصم المبلغ والضريبة من مبيعات اليوم.</div>
           <div className="tw"><table className="tb"><thead><tr><th>الصنف</th><th>المباع</th><th>المتبقي</th><th>المرتجع</th></tr></thead><tbody>
             {(o.lines || []).map((l, i) => <tr key={i}><td>{l.name}</td><td className="num">{l.qty}</td><td className="num">{left[i]}</td>

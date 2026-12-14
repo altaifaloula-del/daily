@@ -4,6 +4,7 @@ import { authApi, ACCESS_MFA_MSG } from '../../storage';
 import { SystemMaintenance } from './SystemMaintenance.jsx';
 import { braWillAlloc, braSyncWith, braLedgerLoad, BRA_FL_MSG } from '../../App.jsx';   // v56.73 ربط حسابات الفروع
 import { icOn, icGrantRec } from '../../App.jsx';   // v56.201 (IC-03)
+import { pinMake } from '../../App.jsx';   // v56.255 (HR-07)
 import { IcAccessCard } from './IcAccessCard.jsx';   // v56.201 (IC-02/IC-03)
 import { ClaudeLink } from './ClaudeLink.jsx';   // v53.5 ربط Claude (MCP)
 import { ProviderConsole, probeProvider } from './ProviderConsole.jsx';
@@ -82,7 +83,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     if (authApi.enabled && !isNew && u.newPass) {
       try { await authApi.resetPass(email); resetMail = 'sent'; } catch { resetMail = 'failed'; }
     }
-    if (u.newPin) { rec.pinHash = await sha('pin:' + u.newPin); }
+    if (u.newPin) { rec.pinHash = await pinMake(u.newPin); }   // v56.255 (HR-07): ملح لكل رقم + PBKDF2
     delete rec.newPass; delete rec.newPin; delete rec.pin;
     const icG = icOn(org) ? icGrantRec(org.users.find(x => x.id === rec.id), rec, me) : null;   // v56.201 (IC-03): منح دور مميّز ⇒ تنبيه للمالك
     if (await commitOrg(d => ({ ...d, users: isNew ? [...d.users, rec] : d.users.map(x => x.id === rec.id ? rec : x), ...(icG ? { icGrants: [...(d.icGrants || []), icG] } : {}) }), {
