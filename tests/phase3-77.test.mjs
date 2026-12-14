@@ -402,9 +402,10 @@ test('(D3 قرار المالك) تنبيه الإقفال: فروق مفتوح�
   const src = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8'), lk = src.slice(src.indexOf('const doLock = async'), src.indexOf('const doUnlock = async'));
   assert.match(lk, /const ow = opsrCloseWarn\(org, opsrViewStats\(\), m\);/); assert.match(lk, /if \(ow\.n \|\| ow\.stale\)/); assert.match(lk, /if \(!window\.confirm\(q \+ /);
   assert.match(lk, /if \(!okA\) return say\('لم يُقفل: تعذّر تسجيل إقرارك في سجل التدقيق/, '(ج) تعذّر التدقيق ⇒ لا قفل');
-  assert.ok(lk.indexOf('if (!okA)') < lk.indexOf('await savePl'));
+  // v56.248: الإقرار في opsrAck (يستعمله القفل وإقفال السنة)، ومسار القفل: الموانع ثم الإقرار ثم الحفظ
+  const dl = lk.slice(0, lk.indexOf('\n  };\n')); assert.ok(dl.indexOf('lockGate(m)') < dl.indexOf('await opsrAck(m)') && dl.indexOf('await opsrAck(m)') < dl.indexOf('await savePl'));
   assert.match(lk, /await logAudit\(\{ actionType: 'update', targetType: 'period_lock', targetId: 'opsRecords'/, 'الإقرار في سجل التدقيق');
-  assert.ok(lk.indexOf('closeLockBlock') < lk.indexOf('opsrCloseWarn') && lk.indexOf('opsrCloseWarn') < lk.indexOf('await savePl'), 'بعد قائمة الإقفال وقبل القفل — ولا يمنع');
+  assert.ok(lk.indexOf('closeLockBlock') < lk.indexOf('opsrCloseWarn'), 'بعد قائمة الإقفال (lockGate) وقبل القفل — ولا يمنع');
   assert.match(src, /data-opsr-closewarn/);
 });
 

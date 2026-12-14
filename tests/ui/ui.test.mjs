@@ -3133,7 +3133,7 @@ test('v52.0 الأتمتة: إعداداتها في بيانات الشركة، 
   await p.fill('.mq-auto input[aria-label="payrollDay"]', '3'); await p.fill('.mq-auto input[aria-label="payrollDay"]', '3');
   await p.locator('.mq-auto label:has-text("أوامر شراء مقترحة") input').uncheck();
   await p.click('.mq-auto button:has-text("حفظ إعدادات الأتمتة")'); await p.waitForTimeout(300);
-  assert.deepEqual(await p.evaluate(() => window.curOrg.autoCfg), { recurring: true, payroll: true, payrollDay: 3, poSuggest: false, vatRemindDays: 7, lockAfterDays: 10 });
+  assert.deepEqual(await p.evaluate(() => window.curOrg.autoCfg), { recurring: true, payroll: true, payrollDay: 3, payrollMode: 'remind', poSuggest: false, vatRemindDays: 7, lockAfterDays: 10 });
   await ctx.close();
   const o2 = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/purchasing:suppliers');
   await o2.p.evaluate(() => { window.setOrg(o => ({ ...o, items: o.items.map(i => i.id === 'i1' ? { ...i, minQty: 60 } : i) }));
@@ -11027,4 +11027,192 @@ test('v56.241 حجب بيانات الموظفين H2b: الآيبان مقنّ�
     const n = await p.locator('[data-emp-total]').innerText(); assert.match(n, /Employees' net balance/); assert.doesNotMatch(n, /[؀-ۿ]/, n);
     await p.screenshot({ path: dir + '/03-partners-en.png' });
     assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+/* ——— v56.248 (AC-3/AC-4، مراجعة 2026-12-14، قرار المجلس واعتماد المالك): موانع القفل الدائمة، وإقفال السنة يقفل فتراته ——— */
+test('v56.248 AC-4 قفل الفترات: قيد يدوي معلّق يمنع القفل بلا قائمة الإقفال، وبعد اعتماده يُقفل', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/lock');
+  const [pm, pp] = await p.evaluate(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); const a = d.toISOString().slice(0, 7); d.setMonth(d.getMonth() - 1); return [a, d.toISOString().slice(0, 7)]; });
+  await p.evaluate(([pm, pp]) => { window.setOrg(g => ({ ...g, closeList: { on: false }, periodLocks: { ...(g.periodLocks || {}), lockedThrough: pp } }));
+    window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'je248', date: pm + '-10', status: 'pending', title: 'قيد معلّق 248', memo: 'قيد معلّق 248', lines: [{ code: '5401', debit: 100, credit: 0 }, { code: '1101', debit: 0, credit: 100 }] }] })); }, [pm, pp]);
+  await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-hardhold]').count(), 1, 'تنبيه المانع ظاهر قبل الضغط');
+  assert.match(await p.locator('[data-hardhold]').innerText(), /1 قيد يدوي ينتظر الاعتماد/);
+  fs.mkdirSync(path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'close-guard-248'), { recursive: true });
+  await p.screenshot({ path: path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'close-guard-248', 'lock-blocked-pending-je.png'), fullPage: false });
+  await p.evaluate(() => { window.lastSay = ''; });
+  await p.click('button:has-text("قفل الفترات")'); await p.waitForTimeout(500);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /لا قفل — .*1 قيد يدوي ينتظر الاعتماد/);
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), pp, 'القفل لم يتغير');
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: (o.journalManual || []).map(j => j.id === 'je248' ? { ...j, status: 'posted' } : j) }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-hardhold]').count(), 0);
+  await p.click('button:has-text("قفل الفترات")'); await p.waitForFunction(() => /أُقفلت الفترات/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), pm);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.248 AC-3 إقفال السنة: الحفظ يقفل الفترات حتى شهره في الحفظ نفسه، ومانع قفل يمنع الحفظ كله', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/yend');
+  const y = await p.evaluate(() => new Date().getFullYear() - 1), cd = y + '-12-31';
+  await p.evaluate((y) => window.setOrg(g => ({ ...g, closeList: { on: false }, yearEnd: { enabled: false }, periodLocks: { ...(g.periodLocks || {}), lockedThrough: y + '-06' } })), y);
+  // مانع: قيد معلّق داخل السنة في شهر غير مقفل ⇒ لا يُحفظ الإقفال ولا يُقفل شيء
+  await p.evaluate((y) => window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'je248y', date: y + '-10-05', status: 'pending', title: 'معلّق 248', memo: 'معلّق 248', lines: [{ code: '5401', debit: 50, credit: 0 }, { code: '1101', debit: 0, credit: 50 }] }] })), y);
+  await p.waitForTimeout(300);
+  await p.fill('input[type="date"]', cd);
+  const en = p.locator('label:has-text("تفعيل قيد إقفال السنة") input[type="checkbox"]'); if (!(await en.isChecked())) await en.check();
+  await p.evaluate(() => { window.lastSay = ''; });
+  await p.click('button:has-text("حفظ وتفعيل الإقفال")'); await p.waitForTimeout(600);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /لم يُحفظ إقفال السنة — يجب قفل الفترات حتى \d{4}-12 معه، والقفل ممنوع: .*قيد يدوي ينتظر الاعتماد/);
+  assert.equal(await p.evaluate(() => !!(window.curOrg.yearEnd || {}).enabled), false, 'الإقفال لم يُحفظ');
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), y + '-06', 'القفل لم يتغير');
+  fs.mkdirSync(path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'close-guard-248'), { recursive: true });
+  await p.screenshot({ path: path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'close-guard-248', 'year-end-blocked.png') });
+  // بعد اعتماد القيد: الحفظ يقفل حتى ديسمبر ويُولّد قيد الإقفال
+  await p.evaluate(() => window.setOps(o => ({ ...o, journalManual: (o.journalManual || []).map(j => j.id === 'je248y' ? { ...j, status: 'posted' } : j) }))); await p.waitForTimeout(300);
+  await p.evaluate(() => { window.lastSay = ''; });
+  await p.click('button:has-text("حفظ وتفعيل الإقفال")'); await p.waitForFunction(() => /فُعّل الإقفال/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.match(await p.evaluate(() => window.lastSay || ''), new RegExp('وقُفلت الفترات حتى ' + y + '-12'));
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), y + '-12', 'قُفلت الفترات حتى شهر الإقفال');
+  assert.equal(await p.evaluate(() => (window.curOrg.yearEnd || {}).closeDate), cd);
+  assert.equal(await p.evaluate(() => ((window.curOrg.periodLocks || {}).log || [])[0].via), 'year_end', 'سجل القفل يذكر مصدره');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'close-guard-248', 'year-end-saved-locked.png') });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.248 AC-3 اعتماد إقفال سنة أُقفلت تلقائيًا: الاعتماد يقفل الفترات حتى شهر نهايتها', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/yend');
+  const y = await p.evaluate(() => new Date().getFullYear() - 1);
+  await p.evaluate((y) => { window.setOrg(g => ({ ...g, closeList: { on: false }, yearEnd: { enabled: true, auto: true, closeDate: (y - 1) + '-12-31' }, periodLocks: { ...(g.periodLocks || {}), lockedThrough: y + '-06' } }));
+    window.setOps(o => ({ ...o, journalManual: [...(o.journalManual || []), { id: 'je248a', date: y + '-08-10', status: 'posted', title: 'إيراد 248', memo: 'إيراد 248', lines: [{ code: '1101', debit: 300, credit: 0 }, { code: '4101', debit: 0, credit: 300 }] }, { id: 'je248b', date: (y + 1) + '-01-02', status: 'posted', title: 'بعد السنة', memo: 'بعد السنة', lines: [{ code: '1101', debit: 10, credit: 0 }, { code: '4101', debit: 0, credit: 10 }] }] })); }, y);
+  await p.waitForTimeout(400);
+  const btn = p.locator('button:has-text("اعتماد إقفال ' + y + '")'); assert.equal(await btn.count(), 1, 'السنة المنتهية تنتظر الاعتماد');
+  await p.evaluate(() => { window.lastSay = ''; });
+  await btn.click(); await p.waitForFunction(() => /اعتُمد إقفال السنة/.test(window.lastSay || ''), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => (window.curOrg.periodLocks || {}).lockedThrough), y + '-12', 'قُفلت الفترات حتى شهر نهاية السنة');
+  assert.equal(await p.evaluate(() => ((window.curOrg.periodLocks || {}).log || [])[0].via), 'year_end');
+  assert.ok(await p.evaluate((y) => (window.curOrg.yearEnd.history || []).concat(window.curOrg.yearEnd.closeDate).includes(y + '-12-31'), y), 'السنة محفوظة دائمة');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+/* ——— v56.249 (AC-1، مراجعة 2026-12-14، قرار المجلس واعتماد المالك): موضع البند في قائمة الدخل صريح لا بتخمين الاسم ——— */
+test('v56.249 AC-1 بنود المصروفات: البند الجديد يلزمه موضعه في قائمة الدخل، والمقترح يُعتمد بلا تغيير أرقام، ووسم «تقدير» في القوائم', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Admin/admin');
+  await p.locator('button:has-text("بنود المصروف")').first().click(); await p.waitForTimeout(300); await settle(p);
+  assert.equal(await p.locator('[data-cogscls]').count(), 1, 'قائمة الحسابات غير المؤكدة ظاهرة');
+  const n0 = await p.locator('[data-cogscls-row]').count(); assert.ok(n0 >= 1);
+  const shot = (f) => { const d = path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'cogs-cls-249'); fs.mkdirSync(d, { recursive: true }); return p.screenshot({ path: path.join(d, f) }); };
+  await shot('unconfirmed-list.png');
+  // بند جديد بلا اختيار ⇒ رفض
+  const c0 = await p.evaluate(() => (window.curOrg.expenseCats || []).length);
+  await p.click('button:has-text("بند جديد")'); await p.fill('.modal input.inp >> nth=0', 'ذبائح طازجة');
+  await p.evaluate(() => { window.lastSay = ''; });
+  await p.click('.modal button:has-text("حفظ البند")'); await p.waitForTimeout(400);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /اختر موضع البند في قائمة الدخل/);
+  assert.equal(await p.evaluate(() => (window.curOrg.expenseCats || []).length), c0, 'لم يُحفظ');
+  await p.selectOption('.modal select[data-catcls]', 'pur');
+  await shot('new-category-choice.png');
+  await p.click('.modal button:has-text("حفظ البند")'); await p.waitForFunction(() => /تم حفظ البند/.test(window.lastSay || ''), null, { timeout: 5000 });
+  const r = await p.evaluate(() => { const L = window.curOrg.expenseCats, i = L.findIndex(x => x.n === 'ذبائح طازجة'), c = L[i]; const code = c.acc || ('51' + String(i + 1).padStart(2, '0')); return { code, cls: (window.curOrg.accCls || {})[code] }; });
+  assert.equal(r.cls, 'pur', 'كُتب الموضع في الحفظ نفسه: ' + r.code);
+  // اعتماد كل المقترحات ⇒ لا قائمة
+  await p.click('[data-cogscls-all]'); await p.waitForFunction(() => /اعتُمد موضع/.test(window.lastSay || ''), null, { timeout: 5000 }); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-cogscls]').count(), 0, 'كلها مؤكدة');
+  assert.ok(await p.locator('[data-catcls-ok]').count() >= 1, 'وسم المؤكد على البطاقات');
+  assert.ok(await p.evaluate(() => (window.curOrg.expenseCats || []).every(c => /^(1401|51\d{2,3})$/.test(String(c.acc || '')))), 'رموز البنود ثُبّتت مع الموضع فلا ينتقل بإعادة الترتيب');
+  await shot('all-confirmed.png');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.249 AC-1 القوائم المالية: وسم «تقدير» مع حساب غير مؤكد ويزول بعد الاعتماد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/fs');
+  const has = await p.locator('[data-cogscls-est]').count();
+  if (has) {
+    await p.evaluate(() => { const C = {}; ['5101','5102','5103','5104','5105','5106','5107','5108','5109','5110','5111','5112','5113','5114','5115','5116','5117','5118','5119','5120','5199'].forEach(c => { C[c] = 'exp'; }); window.setOrg(g => ({ ...g, accCls: { ...C, ...(g.accCls || {}) } })); });
+    await p.waitForTimeout(400);
+  }
+  assert.equal(has, 1, 'ظاهر في بيانات التجربة (بنود بلا تصنيف صريح)');
+  assert.equal(await p.locator('[data-cogscls-est]').count(), 0, 'يزول بعد الاعتماد');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.249 AC-1 بنود المصروفات: «اعتماد كل المقترحات» لا يغيّر مجمل الربح، وبند السلف لا يُكتب له موضع', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Admin/admin');
+  await p.locator('button:has-text("بنود المصروف")').first().click(); await p.waitForTimeout(300); await settle(p);
+  // مجمل الربح قبل وبعد: من نفس المحرك عبر شاشة القوائم بعد الاعتماد
+  const before = await p.evaluate(() => window.curOrg.accCls || {});
+  await p.click('[data-cogscls-all]'); await p.waitForFunction(() => /اعتُمد موضع/.test(window.lastSay || ''), null, { timeout: 5000 });
+  const after = await p.evaluate(() => window.curOrg.accCls || {});
+  assert.ok(Object.keys(after).length > Object.keys(before).length);
+  assert.ok(Object.keys(after).every(c => /^51\d{2,3}$/.test(c)), 'لا موضع لحساب غير مصروف (السلف 1401)');
+  assert.deepEqual(errs, []); await ctx.close();
+  // مقارنة مجمل الربح: فتح القوائم المالية في سياقين (قبل/بعد) بالبيانات نفسها
+  const g = async (cls) => { const o = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/fs');
+    if (cls) { await o.p.evaluate((c) => window.setOrg(g => ({ ...g, accCls: c })), cls); await o.p.waitForTimeout(400); }
+    const t = await o.p.evaluate(() => { document.querySelectorAll('[data-cogscls-est]').forEach(x => x.remove()); return document.querySelector('#r').innerText; }); await o.ctx.close(); return t; };
+  const t0 = await g(null), t1 = await g(after);
+  assert.match(t0, /مجمل الربح/); assert.equal(t1, t0, 'القوائم المالية حرفيًا كما هي بعد اعتماد كل المقترحات (عدا وسم «تقدير»)');
+});
+
+test('v56.250 HR-03: مكافأة بعد ترحيل الاستحقاق تمنع الصرف حتى «استحقاق تكميلي»، ثم يُصرف الإجمالي كاملًا', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1300 } }, 'live/Hub/admin/hr:payroll');
+  const m = await p.locator('input[type="month"]').first().inputValue();
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, employees: [{ id: 'e250', name: 'موظف تجريبي', branchId: 'b1', jobTitle: 'كاشير', baseSalary: 3000, hireDate: '2020-01-01', nationality: 'nonSaudi', status: 'active' }] }));
+    window.setOps(o => ({ ...o, advances: [], ledgerEntries: [] })); });
+  await p.waitForTimeout(300);
+  await p.click('[data-pay-accrual]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && x.month === m).map(x => x.credit), m), [3000]);
+  assert.equal(await p.locator('[data-pay-supp]').count(), 0, 'لا فرق ⇒ لا زر');
+  await p.evaluate((m) => window.setOps(o => ({ ...o, advances: [{ id: 'bn250', employeeId: 'e250', employeeName: 'موظف تجريبي', branchId: 'b1', month: m, date: m + '-28', type: 'bonus', amount: 200, paymentMethod: 'salary' }] })), m);
+  await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-pay-supp]').innerText(), /1 موظف/); assert.match(await p.locator('[data-pay-supp]').getAttribute('title'), /\+200/);
+  await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(400);
+  assert.match(await say(p), /تغيّر بعد ترحيل الاستحقاق \(موظف تجريبي: \+200/);
+  assert.equal(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout' && x.month === m).length, m), 0, 'الصرف مرفوض');
+  if (process.env.SHOT250) await p.screenshot({ path: process.env.SHOT250, fullPage: false });
+  await p.click('[data-pay-supp]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && x.month === m).map(x => [x.credit, !!x.supp]).sort(), m), [[200, true], [3000, false]]);
+  assert.equal(await p.locator('[data-pay-supp]').count(), 0);
+  await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(500);
+  assert.deepEqual(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout' && x.month === m).map(x => x.debit), m), [3200], 'صُرف الإجمالي كاملًا بعد التكميلي');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.250 HR-02: «تمت مراجعة المسير» تظهر في وضع الترحيل بعد المراجعة فقط وتُسجَّل باسم المراجِع، والأتمتة تعرض الوضع', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1300 } }, 'live/Hub/admin/hr:payroll');
+  const m = await p.locator('input[type="month"]').first().inputValue();
+  await p.evaluate(() => window.setOps(o => ({ ...o, ledgerEntries: [] }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-pay-review]').count(), 0, 'الافتراضي «تذكير» ⇒ لا زر مراجعة');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, autoCfg: { ...(g.autoCfg || {}), payrollMode: 'post' } }))); await p.waitForTimeout(300);
+  await p.click('[data-pay-review]'); await p.waitForTimeout(400);
+  const rv = await p.evaluate((m) => (window.curOrg.payrollReview || {})[m], m);
+  assert.ok(rv && rv.by && rv.at, 'سُجّلت المراجعة باسم المراجِع ووقتها');
+  assert.match(await p.locator('[data-pay-reviewed]').innerText(), /راجع المسير/);
+  assert.equal(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && x.month === m).length, m), 0, 'المراجعة لا ترحّل بنفسها');
+  const e1 = await p.evaluate(() => (window.curOrg.employees.find(e => e.isActive !== false) || {}).id);
+  await p.evaluate(([m, e]) => window.setOps(o => ({ ...o, advances: [...(o.advances || []), { id: 'bn250r', employeeId: e, branchId: 'b1', month: m, date: m + '-28', type: 'bonus', amount: 900, paymentMethod: 'salary' }] })), [m, e1]);
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-pay-review][data-stale="1"]').count(), 1, 'تغيّر المسير بعد المراجعة ⇒ المراجعة تسقط ويُطلب إعادتها');
+  assert.equal(await p.locator('[data-pay-reviewed]').count(), 0);
+  await ctx.close();
+  const o2 = await open({ viewport: { width: 1300, height: 1300 } }, 'live/SystemPanel/admin');
+  await o2.p.waitForSelector('.mq-auto [data-auto-paymode]');
+  assert.equal(await o2.p.locator('[data-auto-paymode]').inputValue(), 'remind', 'الافتراضي تذكير');
+  await o2.p.selectOption('[data-auto-paymode]', 'post'); await o2.p.click('.mq-auto button:has-text("حفظ إعدادات الأتمتة")'); await o2.p.waitForTimeout(300);
+  assert.equal(await o2.p.evaluate(() => window.curOrg.autoCfg.payrollMode), 'post');
+  assert.deepEqual(errs, []); assert.deepEqual(o2.errs, []); await o2.ctx.close();
+});
+
+test('v56.250 «صحح»: حذف مكافأة بعد الاستحقاق يمنع الصرف حتى «تسوية الاستحقاق» (تخفيض)، ثم يُصرف الصافي ويتطابق دفتر الموظف', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1300 } }, 'live/Hub/admin/hr:payroll');
+  const m = await p.locator('input[type="month"]').first().inputValue();
+  await p.evaluate((m) => { window.setOrg(g => ({ ...g, employees: [{ id: 'e251', name: 'موظف تجريبي', branchId: 'b1', jobTitle: 'كاشير', baseSalary: 3000, hireDate: '2020-01-01', nationality: 'nonSaudi', status: 'active' }] }));
+    window.setOps(o => ({ ...o, advances: [{ id: 'bn251', employeeId: 'e251', employeeName: 'موظف تجريبي', branchId: 'b1', month: m, date: m + '-28', type: 'bonus', amount: 200, paymentMethod: 'salary' }], ledgerEntries: [] })); }, m);
+  await p.waitForTimeout(300); await p.click('[data-pay-accrual]'); await p.waitForTimeout(400);
+  await p.evaluate(() => window.setOps(o => ({ ...o, advances: [] }))); await p.waitForTimeout(400);
+  assert.match(await p.locator('[data-pay-supp]').innerText(), /تسوية الاستحقاق\s*1 موظف/);
+  await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(400);
+  assert.match(await say(p), /موظف تجريبي: −200/);
+  await p.click('[data-pay-supp]'); await p.waitForTimeout(400);
+  assert.deepEqual(await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_accrual' && x.month === m && x.supp).map(x => [x.debit, x.credit]), m), [[200, 0]]);
+  await p.click('button:has-text("تسجيل صرف الرواتب")'); await p.waitForTimeout(500);
+  const pay = await p.evaluate((m) => window.cur.ledgerEntries.filter(x => x.kind === 'salary_payout' && x.month === m).map(x => [x.debit, x.cut, x.adv, x.loan]), m);
+  assert.deepEqual(pay, [[3000, 0, 0, 0]], 'الصرف يحمل مكوّنات التسوية');
+  assert.deepEqual(errs, []); await ctx.close();
 });

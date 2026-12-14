@@ -1,0 +1,37 @@
+/* دفعة الترجمة b85 (P89) — v56.250 (HR-02/HR-03): لا ترحيل تلقائي للرواتب بلا مراجعة، والصرف يطابق الاستحقاق باستحقاق تكميلي. النصوص المركّبة بأرقام تُترجم بأجزائها الثابتة. */
+const EN_ = {
+"تذكير فقط (الترحيل يدوي بعد المراجعة)": "Reminder only (posting is manual after review)",
+"ترحيل تلقائي بعد تسجيل «تمت مراجعة المسير»": "Auto-post after \"payroll reviewed\" is recorded",
+"تمت مراجعة المسير": "Payroll reviewed",
+"شرط الترحيل التلقائي للاستحقاق": "Required for automatic accrual posting",
+"راجع المسير:": "Payroll reviewed by:",
+"ترحيل استحقاق تكميلي": "Post supplementary accrual",
+"تسوية الاستحقاق": "Accrual adjustment",
+"موظف": "employee(s)",
+"قسط قرض مثبّت أكبر من المتاح": "Fixed loan instalment exceeds what is available",
+"لا فرق يحتاج تسوية للاستحقاق": "No difference requires an accrual adjustment",
+"رحّل تسوية استحقاق رواتب الشهر": "Posted a payroll accrual adjustment for the month",
+"لا فرق يحتاج استحقاقًا تكميليًا": "No difference requires a supplementary accrual",
+"مراجعة المسير يسجّلها المالك أو المحاسب أو الإدارة المالية": "Payroll review is recorded by the owner, the accountant or the finance department",
+"رحّل استحقاقًا تكميليًا لرواتب الشهر": "Posted a supplementary payroll accrual for the month",
+"سجّل مراجعة مسير الرواتب": "Recorded payroll review",
+"تغيّر المسير — أعد المراجعة": "Payroll changed — review again",
+};
+export default EN_;
+export const RX = [
+  [/^استحقاق رواتب (\S+) جاهز للمراجعة — لم يُرحَّل شيء تلقائيًا\. راجع المسير ثم رحّله من الرواتب ← «ترحيل استحقاق الشهر للدفتر»(?: \((\d+) طلب مكافأة\/جزاء للشهر بانتظار الاعتماد\))?$/, (m, a, n) => 'Payroll accrual for ' + a + ' is ready for review — nothing was posted automatically. Review the payroll, then post it from Payroll ← "Post the month\'s accrual to the ledger"' + (n ? ' (' + n + ' reward/penalty requests for the month awaiting approval)' : '')],
+  [/^لم يُرحَّل استحقاق رواتب (\S+) تلقائيًا: لا توجد مراجعة معتمدة للمسير — يسجّل المحاسب أو المالك «تمت مراجعة المسير» من الرواتب، أو يُرحَّل يدويًا$/, 'Payroll accrual for $1 was not posted automatically: no approved payroll review — the accountant or owner records "Payroll reviewed" in Payroll, or it is posted manually'],
+  [/^لم يُرحَّل استحقاق رواتب (\S+) تلقائيًا: تغيّر المسير بعد المراجعة \((.+) ← (.+)\) — أعد المراجعة من الرواتب$/, 'Payroll accrual for $1 was not posted automatically: the payroll changed after review ($2 ← $3) — review it again in Payroll'],
+  [/^لم يُرحَّل استحقاق رواتب (\S+) تلقائيًا: (\d+) طلب مكافأة\/جزاء للشهر بانتظار الاعتماد — اعتمده أو ارفضه أولًا$/, 'Payroll accrual for $1 was not posted automatically: $2 reward/penalty requests for the month await approval — approve or reject them first'],
+  [/^لا يمكن تسجيل صرف رواتب (\S+): إجمالي (\d+) موظف تغيّر بعد ترحيل الاستحقاق \((.+?)(?:، \+(\d+) آخرون)?\) — رحّل «تسوية الاستحقاق» للفرق أولًا$/, (x, m, n, l, k) => 'Cannot record the payout for ' + m + ': gross pay of ' + n + ' employee(s) changed after the accrual was posted (' + l + (k ? ', +' + k + ' others' : '') + ') — post an "Accrual adjustment" for the difference first'],
+  [/^لا يمكن تسجيل صرف رواتب (\S+): (\d+) موظف له استحقاق مرحّل وليس في مسير الشهر \((.+)\) — أعد تفعيل فرعه أو أعده إلى فرع نشط، أو ألغِ رواتب الشهر وأعد ترحيلها$/, 'Cannot record the payout for $1: $2 employee(s) have a posted accrual but are not on the month\'s payroll ($3) — reactivate their branch or move them to an active branch, or void the month\'s payroll and post it again'],
+  [/^لا يمكن تسجيل صرف رواتب (\S+): قسط قرض مثبّت أكبر من المتاح لـ (\d+) موظف \((.+)\) — رحّل «تسوية الاستحقاق» لتخفيضه$/, 'Cannot record the payout for $1: a fixed loan instalment exceeds what is available for $2 employee(s) ($3) — post an "Accrual adjustment" to reduce it'],
+  [/^لا يمكن تسجيل صرف رواتب (\S+): صافي (\d+) موظف سالب بعد ترحيل الاستحقاق \((.+)\) — قسط القرض المثبّت على الاستحقاق أكبر من المستحق الآن؛ رحّل «تسوية الاستحقاق» لتخفيضه$/, 'Cannot record the payout for $1: net pay of $2 employee(s) is negative after the accrual was posted ($3) — the loan instalment fixed on the accrual exceeds what is now due; post an "Accrual adjustment" to reduce it'],
+  [/^لا يمكن تسجيل صرف رواتب (\S+): صافي (\d+) موظف سالب بعد ترحيل الاستحقاق \((.+)\) — الخصومات والسلف أكبر من المستحق؛ خفّض الخصم أو انقله لشهر لاحق \(أو لمخالصة نهاية الخدمة لمن انتهت خدمته\)$/, 'Cannot record the payout for $1: net pay of $2 employee(s) is negative after the accrual was posted ($3) — deductions and advances exceed what is due; reduce the deduction or move it to a later month (or to the end-of-service settlement for those who have left)'],
+  [/^رُحّلت تسوية استحقاق (\S+) — (\d+) موظف · صافي (.+) ر\.س ✓$/, 'Accrual adjustment posted for $1 — $2 employee(s) · net $3 SAR ✓'],
+  [/^رُحّل استحقاق تكميلي لـ (\S+) — (\d+) موظف · (.+) ر\.س ✓$/, 'Supplementary accrual posted for $1 — $2 employee(s) · $3 SAR ✓'],
+  [/^سُجّلت مراجعة مسير (\S+) ✓$/, 'Payroll review for $1 recorded ✓'],
+  [/^سجّلها (.+) · (.+)$/, 'Recorded by $1 · $2'],
+  [/^(.+) — استحقاق (\S+) مُرحّل: رحّل «تسوية الاستحقاق» من الرواتب قبل الصرف$/, '$1 — the $2 accrual is already posted: post an "Accrual adjustment" from Payroll before the payout'],
+  [/^تسجيل أنك راجعت مسير رواتب (\S+) \(إجمالي (.+)\)؟ يُرحَّل الاستحقاق تلقائيًا عند أول دخول في يوم الترحيل أو بعده ما دام الإجمالي لم يتغير ولا طلبات معلّقة — أو رحّله الآن يدويًا\.$/, 'Record that you reviewed the $1 payroll (gross $2)? The accrual is posted automatically at the first sign-in on or after the posting day, as long as the gross has not changed and no requests are pending — or post it manually now.'],
+];

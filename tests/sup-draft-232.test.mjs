@@ -117,7 +117,8 @@ test('٧) ربط الواجهة', () => {
   assert.equal((s.match(/dr\.prepById = sd0\.byId/g) || []).length, 2);
   assert.match(s, /if \(!sdCanDel\(x\)\) return say/);
   const a = fs.readFileSync(new URL('../mods/acct/Accounting.jsx', import.meta.url), 'utf8');
-  assert.match(a, /const sd = sdMonthBlock\(ops, m\); if \(sd\.length\) return say\('لا قفل — '/);
+  assert.match(a, /const sd = sdMonthBlock\(ops, m\); if \(sd\.length\) return SD_LOCK_MSG\(sd\.length\);/);   // v56.248: في lockGate
+  assert.match(a, /const g = lockGate\(m\); if \(g\) return say\(/, 'ومسار القفل يرفض بسببه');
   const st = fs.readFileSync(new URL('../mods/admin/AppSettings.jsx', import.meta.url), 'utf8');
   assert.match(st, /b6\('apDraftV'/);
   const sm = fs.readFileSync(new URL('../mods/admin/SystemMaintenance.jsx', import.meta.url), 'utf8');

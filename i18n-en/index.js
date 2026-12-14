@@ -111,6 +111,12 @@ import * as P84 from './b80-hr-pii-h2.js';   // v56.239 حجب بيانات ال
 parts.push(P84);
 import * as P86 from './b82-hr-pii-h2b.js';   // v56.241 حجب بيانات الموظفين H2b
 parts.push(P86);
+import * as P87 from './b83-close-guard.js';   // v56.248 حارس الإقفال (AC-3/AC-4)
+parts.push(P87);
+import * as P88 from './b84-cogs-cls.js';   // v56.249 موضع بنود المصروفات في قائمة الدخل (AC-1)
+parts.push(P88);
+import * as P89 from './b85-payroll-review.js';   // v56.250 مراجعة الرواتب قبل ترحيلها وتطابق الصرف مع الاستحقاق (HR-02/HR-03)
+parts.push(P89);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

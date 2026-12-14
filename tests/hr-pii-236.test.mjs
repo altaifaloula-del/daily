@@ -115,7 +115,7 @@ test('H2a حالة الجهاز للوحدات، ونسخة اللقطات ال�
 });
 test('H2a انحدار: لا تعليق سطري يبتلع كودًا في سطر الترحيل التلقائي', () => {
   const src = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
-  const line = src.split('\n').find(l => l.includes('C.payroll &&') && l.includes('hrpPayrollReady('));
+  const line = src.split('\n').find(l => l.includes("PP.action === 'post' &&") && l.includes('hrpPayrollReady('));   // v56.250 (HR-02): الشرط صار عبر autoPayrollPlan
   assert.ok(line, 'السطر موجود');
   const at = line.indexOf('let seen'); assert.ok(at > 0, 'تعريف seen في السطر نفسه');
   assert.ok(!line.slice(0, at).includes('//'), 'لا // قبل let seen');

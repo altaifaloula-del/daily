@@ -2358,7 +2358,7 @@ function buildPartners(org, ops) {
       m.get(k).push({ date: String(j.date || '').slice(0, 10), desc: 'قيد يدوي — ' + (j.title || '') + (j.jeNo ? ' (' + j.jeNo + ')' : ''), ref: j.jeNo || '', src: 'jm', debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, jeId: j.id }); }); });
     return m; });
   const jmFor = (key) => JMX().get(key) || NONE;
-  const ledFor = (key) => (LDX().get(key) || NONE).map(e => ({
+  const ledFor = (key) => (LDX().get(key) || NONE).filter(e => !(e && e.supp && !(Number(e.debit) > 0) && !(Number(e.credit) > 0))).map(e => ({   // v56.250: قيد تخفيض القسط بمبلغ صفر لا يظهر سطرًا في كشف الموظف
     date: (e.date || '').slice(0, 10), desc: e.desc || 'حركة يدوية', ref: e.ref || '',
     src: e.src || 'manual', debit: e.debit || 0, credit: e.credit || 0, entryId: e.id
   }));
@@ -4204,13 +4204,14 @@ function buildAccounting(org, ops) {
   });
   const salMonths = [...new Set(led.filter(x => x.kind === 'salary_accrual' || x.kind === 'salary_payout').map(x => x.month))].sort();
   salMonths.forEach(m => {
-    const acc = sum(led.filter(x => x.kind === 'salary_accrual' && x.month === m), x => x.credit || 0);
+    const acc = Math.round(sum(led.filter(x => x.kind === 'salary_accrual' && x.month === m), x => (Number(x.credit) || 0) - (Number(x.debit) || 0)) * 100) / 100;   // v56.250: تخفيض الاستحقاق (supp مدين) يُطرح — لا قيد قديم مدين
     const pay = sum(led.filter(x => x.kind === 'salary_payout' && x.month === m), x => x.debit || 0);
     if (acc > 0) push({
       id: 'sal-acc:' + m, date: m + '-28', title: 'استحقاق رواتب شهر ' + m,
       src: 'كشف الرواتب', ref: 'payroll-' + m,
       lines: [L('5201', acc, 0), L('2201', 0, acc)]
     });
+    else if (acc < -0.004) push({ id: 'sal-acc:' + m, date: m + '-28', title: 'استحقاق رواتب شهر ' + m + ' (صافٍ بعد التخفيض)', src: 'كشف الرواتب', ref: 'payroll-' + m, lines: [L('2201', -acc, 0), L('5201', 0, -acc)] });
     const payoutEntries0 = led.filter(x => x.kind === 'salary_payout' && x.month === m);
     if (pay > 0 || payoutEntries0.length) {   // v56.186: صرف شهر كل صافيه صفر (قسط استنفد الصافي) يُرحّل تسويته وتأميناته
       const payoutEntries = payoutEntries0;
@@ -4231,7 +4232,18 @@ function buildAccounting(org, ops) {
         lines: [L('2201', pay, 0), ...Object.entries(payByFund).filter(([, v]) => v > 0.004).map(([c, v]) => L(c, 0, v))]
       });
       const diff = Math.round((acc - pay) * 100) / 100;   // = السلف + الخصومات + حصة الموظف من التأمينات
-      if (diff > 0.004) {
+      // v56.250 (مجلس — مراجعة HR-03): قيود صرف تحمل مكوّناتها (adv/loan/cut لكل موظف) ⇒ التسوية من مكوّناتها بلا تقدير يعبر بين الموظفين؛
+      // القيود القديمة بلا مكوّنات (والأشهر المقفلة) تبقى على التقدير السابق حرفيًا
+      const split = payoutEntries.length && payoutEntries.every(x => typeof x.cut === 'number');
+      if (split && Math.abs(diff) > 0.004) {
+        const r2s = (n) => Math.round(n * 100) / 100;
+        const cd = r2s(sum(payoutEntries, x => (Number(x.adv) || 0) + (Number(x.loan) || 0))), gd = gosiEmp, cc = r2s(diff - cd - gd);
+        const lines = [diff > 0 ? L('2201', diff, 0) : L('2201', 0, -diff)];
+        if (cd > 0.004) lines.push(L('1401', 0, cd));
+        if (gd > 0.004) lines.push(L('2202', 0, gd));
+        if (cc > 0.004) lines.push(L('5201', 0, cc)); else if (cc < -0.004) lines.push(L('5201', -cc, 0));
+        push({ id: 'sal-set:' + m, date: payDate, title: 'تسوية سلف وخصومات' + (gd > 0.004 ? ' وتأمينات' : '') + ' رواتب ' + m, src: 'كشف الرواتب', ref: 'payroll-' + m, lines });
+      } else if (!split && diff > 0.004) {
         // v56.186: أقساط القروض = المثبّت على قيود استحقاق الشهر (لا يُعاد حسابه بعد الترحيل)؛ والسلف الأخرى بشهرها كما كانت
         const loanM = sum(led.filter(x => x.kind === 'salary_accrual' && x.month === m && x.loans && !fiVoided(x)), x => sum(Object.values(x.loans), v => Number(v) || 0));
         const draws = Math.round((sum((ops.advances || []).filter(a => ['advance', 'salary_draw'].includes(a.type)), a => advDrawOf(a, m)) + loanM) * 100) / 100;
@@ -5162,6 +5174,8 @@ function closeAutoChecks(A, ops, month, org) {
     ...(org && whtDueDay(org) ? (() => { const pm = t4PrevYm(month), u = whtUnpaidAt(A, pm + '-31', end);   // v56.51 (2-أ): بموعد يُدخله المالك ويؤكّده المختص فقط
       return [{ k: 'whtdue', ar: 'ضريبة الاستقطاع المستحقة عن ' + pm + ' وما قبله مُورَّدة (مدين 2107) — الموعد يوم ' + whtDueDay(org) + ' من ' + month, n: u > 0.004 ? 1 : 0, amt: u }]; })() : []),
     ...(org && subChkOn(org) ? subledgerChecks(A, org, ops, month) : []),   // v56.104 ت2: تنبيه فقط (soft)
+    // v56.249 (AC-1): تنبيه (لا يمنع القفل — المنع يحتاج قرار المالك) — حساب مصروف حرّك الشهر وموضعه في قائمة الدخل مقترح من اسمه
+    ...(org ? (() => { const u = cogsUnconfirmedIn(A, org, month); return u.length ? [{ k: 'cogscls', soft: true, ar: 'تنبيه: حساب مصروف حرّك الشهر وموضعه في قائمة الدخل (تكلفة مبيعات أم تشغيل) مقترح من اسمه — اعتمده قبل القفل من الإدارة ← بنود المصروفات (بعد القفل لا يُغيَّر): ' + u.join('، '), n: u.length }] : []; })() : []),
     { k: 'unb', ar: 'كل قيود الشهر متوازنة', n: unb.length },
     { k: 'susp', ar: 'الحساب المعلّق 9999 والرموز غير المعرّفة رصيدها صفر', n: suspBad.length ? 1 : 0, amt: susp },
     // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد — يمنعان القفل دائمًا أيضًا (trCloseBlock في doLock)
@@ -5175,6 +5189,25 @@ const CLOSE_TASK_POSCR = ['poscr', 'مراجعة «فحص تفويض الآجل�
 function closeManualState(ops, month, org) {
   const T = (ops.closeTasks || []).filter(t => t.month === month);
   return [...CLOSE_TASKS_DEF, ...(org && posCreditOn(org) ? [CLOSE_TASK_POSCR] : [])].map(([k, ar]) => { const t = T.find(x => x.key === k) || null; return { k, ar, t, st: !t ? 'todo' : t.apAt ? 'approved' : 'done' }; });
+}
+/** v56.248 (AC-4، قرار المجلس 2026-12-14): موانع قفل دائمة بلا مفتاح — كل شهر غير مقفل حتى m (بعد lockedThrough):
+ *  قيد غير متوازن · قيد يدوي ينتظر الاعتماد · سند صرف أو أمر صرف ينتظر الاعتماد (المعلّق في شهر مقفل لا يُعتمد أبدًا) ·
+ *  ورصيد الحساب المعلّق 9999 والرموز غير المعرّفة تراكميًا حتى نهاية m. المعلّق داخل أشهر مقفلة أصلًا لا يمنع (يظهر في الرقابة). */
+function closeHardBlock(A, ops, m, lockedThrough) {
+  const lt = String(lockedThrough || ''), mm = String(m || '').slice(0, 7), end = mm + '-31', r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const inOpen = (d) => { const ym = String(d || '').slice(0, 7); return !/^\d{4}-\d{2}$/.test(ym) || (ym <= mm && (!lt || ym > lt)); };   // بلا تاريخ صالح ⇒ يمنع (كما يعدّه closeAutoChecks)
+  const o = ops || {}, out = [];
+  const unb = ((A || {}).entries || []).filter(e => e.balanced === false && inOpen(e.date));
+  if (unb.length) out.push(unb.length + ' قيد غير متوازن — صحّحها من اليومية');
+  const pj = (o.journalManual || []).filter(j => j.status === 'pending' && inOpen(j.date));
+  if (pj.length) out.push(pj.length + ' قيد يدوي ينتظر الاعتماد — اعتمده أو ارفضه أولًا');
+  const pd = [...(o.cashVouchers || []).filter(v => v.status === 'pending' && inOpen(v.date)), ...(o.disbursements || []).filter(x => x.status === 'pending' && (inOpen(x.date) || (x.cashAt && inOpen(x.cashAt))))];
+  if (pd.length) out.push(pd.length + ' سند صرف أو أمر صرف ينتظر الاعتماد');
+  const suspC = new Set(['9999', ...(((A || {}).unknownCodes) || [])]), sb = {};
+  ((A || {}).entries || []).filter(e => String(e.date || '') <= end).forEach(e => (e.lines || []).forEach(l => { const c = String(l.code); if (suspC.has(c)) sb[c] = (sb[c] || 0) + (Number(l.debit) || 0) - (Number(l.credit) || 0); }));
+  const bad = Object.entries(sb).filter(([, v]) => Math.abs(v) > 0.004);
+  if (bad.length) out.push('رصيد على الحساب المعلّق أو رموز غير معرّفة حتى ' + mm + ': ' + bad.map(([c, v]) => c + ' = ' + r2(v)).join('، ') + ' — أعد تصنيفها إلى حساباتها الصحيحة');
+  return out.join(' · ');
 }
 /** هل يجوز قفل الأشهر حتى m؟ كل شهر غير مقفل حتى m: الفحوص الآلية ناجحة والمهام اليدوية معتمدة */
 function closeLockBlock(org, A, ops, m, lockedThrough) {
@@ -5327,7 +5360,22 @@ export { coaClashNew };
 /** حسابات الرقابة: يحرّكها سجلها الفرعي (موردون، عملاء، مخزون) — القيد اليدوي عليها استثناء لمسؤول النظام */
 const coaCtlCodes = (org) => new Set(['2101', '1380', '1601', '1609', '2105', ...((org && org.warehouses) || []).map(w => w && w.accCode).filter(Boolean).map(String)]);
 export { COA_SUBS, coaSubsOf, coaV2On, coaDefSub, cfParts, coaCtlCodes };
-const isCogsAcc = (a) => a.sub ? a.sub === 'cogs' : a.cls === 'pur' ? true : a.cls === 'exp' ? false : ['5501', '5502', '5503', '5504', '5505', '5506', '5508', '5198', '5150'].includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
+const COGS_FIXED = ['5501', '5502', '5503', '5504', '5505', '5506', '5508', '5198', '5150'];
+const isCogsAcc = (a) => a.sub ? a.sub === 'cogs' : a.cls === 'pur' ? true : a.cls === 'exp' ? false : COGS_FIXED.includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
+/* v56.249 (AC-1، مراجعة 2026-12-14؛ قرار المجلس واعتماد المالك: يسري للجميع): موضع حساب المصروف 51xx في قائمة الدخل (تكلفة مبيعات أم تشغيل)
+   كان يُحسم بتخمين من اسمه (IS_COGS_RX) ما لم يُصنَّف صراحة. لا يتغير أي رقم: التخمين يبقى قيمة العرض نفسها، لكنه «مقترح — غير مؤكد»
+   حتى يعتمده المحاسب بحفظ صريح في org.accCls (pur/exp)، أو بتبويب صريح في الدليل المتقدم (coaV2.meta.sub). البند الجديد يلزمه الاختيار. */
+const cogsSubExplicit = (org, code) => { const m = (((org || {}).coaV2 || {}).meta || {})[code] || {}; return !!(coaV2On(org) && m.sub && COA_SUBS[m.sub] && COA_SUBS[m.sub].kind === 'exp'); };
+/** حسابات مصروف 51xx موضعها في قائمة الدخل مقترح من الاسم لا مؤكد: [{ code, name, sugg: 'pur'|'exp' }] */
+function cogsUnconfirmed(A, org) {
+  return (((A || {}).accounts) || []).filter(a => a && a.kind === 'exp' && /^51/.test(String(a.code)) && !COGS_FIXED.includes(String(a.code)) && a.cls !== 'pur' && a.cls !== 'exp' && !cogsSubExplicit(org, String(a.code)))
+    .map(a => ({ code: String(a.code), name: a.name || '', sugg: isCogsAcc({ ...a, sub: '', cls: '' }) ? 'pur' : 'exp' }));
+}
+/** هل حرّك حسابٌ غير مؤكد التصنيف قيدًا في الشهر؟ ⇒ الرموز */
+const cogsUnconfirmedIn = (A, org, month) => { const U = new Set(cogsUnconfirmed(A, org).map(x => x.code)); if (!U.size) return []; const hit = new Set();
+  ((A || {}).entries || []).forEach(e => { if (String(e.date || '').slice(0, 7) === month) (e.lines || []).forEach(l => { if (U.has(String(l.code)) && ((l.debit || 0) || (l.credit || 0))) hit.add(String(l.code)); }); });
+  return [...hit].sort(); };
+export { COGS_FIXED, isCogsAcc, cogsUnconfirmed, cogsUnconfirmedIn };
 const isLayout = (accounts, balFn, keep) => {
   const r2 = (n) => Math.round(n * 100) / 100;
   const L = (a, sg) => ({ code: a.code, name: a.name, amt: r2(sg * balFn(a)) });
@@ -5601,7 +5649,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.244';
+const APP_VER = 'v56.250';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6767,14 +6815,17 @@ function PlatformApp() {
     // v52.0: استحقاق رواتب الشهر السابق تلقائيًا من اليوم المحدد (افتراضيًا 5) — للإدارة المركزية ومرة يوميًا
     // v56.89 (قرار المالك 2026-12-01): يوم وشهر الرواتب بتوقيت الرياض (ptd) أيًّا كان توقيت الجهاز؛ القيود الدورية أدناه بلا تغيير (td)
     const ptd = attToday(), kp = 'mq:payacc:' + ptd;
-    if (C.payroll && Number(ptd.slice(8, 10)) >= C.payrollDay && ROLES[me.role]?.scope === 'all' && hrpPayrollReady(orgNow.current, hrpRef.current.els)) { /* v56.239: لا ترحيل تلقائي بلا بيانات الموظفين كاملة (ولا تُستهلك علامة اليوم) */ let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
-      const pm = prevMonthOf(ptd);
-      const pre = !seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) ? payrollAccrualApply(ops, orgNow.current, pm) : null;
+    // v56.250 (HR-02 — قرار المالك): التذكير هو الافتراضي؛ الترحيل التلقائي فقط في وضع «post» وبعد مراجعة مسجّلة للمسير (autoPayrollPlan)
+    const PP = autoPayrollPlan(orgNow.current, ops, ptd);
+    if (['remind', 'noack', 'stale', 'pend'].includes(PP.action) && ROLES[me.role]?.scope === 'all') { const kr = 'mq:payrem:' + ptd; let seen = false; try { seen = !!sessionStorage.getItem(kr); sessionStorage.setItem(kr, '1'); } catch { } if (!seen) say(autoPayrollMsg(PP), PP.action === 'remind' ? undefined : 'no'); }   // مفتاح تذكير مستقل عن مفتاح الترحيل (مراجعة الجودة)
+    if (PP.action === 'post' && ROLES[me.role]?.scope === 'all' && hrpPayrollReady(orgNow.current, hrpRef.current.els)) { /* v56.239: لا ترحيل تلقائي بلا بيانات الموظفين كاملة (ولا تُستهلك علامة اليوم) */ let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
+      const pm = PP.month, rvBy = PP.review.by;
+      const pre = !seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) ? payrollAccrualApply(ops, orgNow.current, pm, rvBy) : null;
       if (pre && pre.natBlock) say(autoAccrualNotice(pre, pm), 'no');   // v56.85 (مراجعة المحاسبة 3): المنع لا يمر بصمت — الشهر كله لا يُرحَّل (لا ترحيل جزئي)
       if (pre && pre.entries.length) {
         let n = 0, tot = 0;
-        commit(d => { const r = payrollAccrualApply(d, orgNow.current, pm); n = r.entries.length; tot = sum(r.entries, e => e.credit); return r.next; },
-          { actionType: 'create', targetType: 'daily_closing', targetId: 'payroll-' + pm, need: 'post', title: 'رحّل استحقاق رواتب الشهر للدفتر تلقائيًا', details: pm + ' · تشغيل تلقائي' })
+        commit(d => { const r = payrollAccrualApply(d, orgNow.current, pm, rvBy); n = r.entries.length; tot = sum(r.entries, e => e.credit); return r.next; },
+          { skip: () => !n, actionType: 'create', targetType: 'daily_closing', targetId: 'payroll-' + pm, need: 'post', title: 'رحّل استحقاق رواتب الشهر للدفتر تلقائيًا', details: pm + ' · تشغيل تلقائي بعد مراجعة ' + rvBy })
           .then(ok => { if (ok && n) say('رُحّل استحقاق رواتب ' + pm + ' تلقائيًا — ' + n + ' موظف · ' + money(tot) + ' ر.س ✓'); });
       } }
     if (!C.recurring) return;
@@ -8936,22 +8987,120 @@ function staffingPlan(org, ops, opts = {}) {
    الإعداد: org.autoCfg — يغيّره المسؤول من «بيانات الشركة والنسخ الاحتياطي ← الأتمتة». */
 const AUTO_DEFAULTS = Object.freeze({ recurring: true, payroll: true, payrollDay: 5, poSuggest: true, vatRemindDays: 7, lockAfterDays: 10 });
 function autoCfgOf(org) { const c = (org && org.autoCfg) || {}; const n = (v, d, lo, hi) => { const x = parseInt(v, 10); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
-  return { recurring: c.recurring !== false, payroll: c.payroll !== false, payrollDay: n(c.payrollDay, 5, 1, 28), poSuggest: c.poSuggest !== false, vatRemindDays: n(c.vatRemindDays, 7, 0, 30), lockAfterDays: n(c.lockAfterDays, 10, 0, 60) }; }
+  return { recurring: c.recurring !== false, payroll: c.payroll !== false, payrollDay: n(c.payrollDay, 5, 1, 28), payrollMode: c.payrollMode === 'post' ? 'post' : 'remind', poSuggest: c.poSuggest !== false, vatRemindDays: n(c.vatRemindDays, 7, 0, 30), lockAfterDays: n(c.lockAfterDays, 10, 0, 60) }; }
 const prevMonthOf = (td) => { const [y, m] = td.split('-').map(Number); const d = new Date(Date.UTC(y, m - 2, 1)); return d.toISOString().slice(0, 7); };
 /** استحقاق رواتب شهر — للتشغيل التلقائي: معرّفات ثابتة لكل موظف وشهر، ولا شيء إن رُحّل الشهر بأي طريقة */
-function payrollAccrualApply(d, org, month) {
+/** موظفو استحقاق الشهر وصفوف مسيرهم — مصدر واحد للترحيل التلقائي ومراجعة المسير (v56.250) */
+function payAccrualRows(org, d, month) {
+  // v56.0: المنتهية خدمته خلال الشهر يُستحق له ما خدمه منه (payFactor) — كان يُستبعد كليًا
+  const emps = ((org && org.employees) || []).filter(e => (e.isActive !== false || String(e.endDate || '') >= month + '-01') && ((org && org.branches) || []).some(b => b.id === e.branchId));
+  return payrollRowsOf(org, (d && d.advances) || [], emps, month, d);
+}
+/** إجمالي ما سيُرحَّل استحقاقًا للشهر (صفوف إجماليها موجب) — يُثبَّت مع «تمت مراجعة المسير» ويُقارن به قبل الترحيل التلقائي */
+const payReviewGross = (org, d, month) => Math.round(sum(payAccrualRows(org, d, month).filter(r => r.gross > 0), r => r.gross) * 100) / 100;
+function payrollAccrualApply(d, org, month, reviewedBy) {
   if ((d.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === month && !fiVoided(x))) return { next: d, entries: [] };   // v56.79: الاستحقاق الملغى لا يمنع إعادة الترحيل
   if (periodLocked(org, month + '-28')) return { next: d, entries: [] };
-  // v56.0: المنتهية خدمته خلال الشهر يُستحق له ما خدمه منه (payFactor) — كان يُستبعد كليًا
-  const emps = (org.employees || []).filter(e => (e.isActive !== false || String(e.endDate || '') >= month + '-01') && (org.branches || []).some(b => b.id === e.branchId));
-  const rows = payrollRowsOf(org, d.advances, emps, month, d);
+  const rows = payAccrualRows(org, d, month);
   { const ng = payNegRows(org, rows); if (ng.length) return { next: d, entries: [], negBlock: ng, msg: payNegMsg(ng) }; }   // v56.186: منع الصافي السالب (مطفأ افتراضيًا)
   { const nb = payNatBlock(org, rows, !!(org.gosiCfg || {}).enabled); if (nb.length) return { next: d, entries: [], natBlock: nb, msg: payNatBlockMsg(nb) }; }   // v56.85: منع الترحيل بلا جنسية (org.payrollCfg.blockUnknownNat — مطفأ افتراضيًا)
   const taken = new Set((d.ledgerEntries || []).map(x => x && x.id)), freeId = (k) => { if (!taken.has(k)) return k; let i = 2; while (taken.has(k + '_v' + i)) i++; return k + '_v' + i; };   // v56.79: بعد إلغاء استحقاق — معرّف جديد لا يصطدم بالملغى
   const entries = rows.filter(r => r.gross > 0).map(r => ({ id: freeId('le_acc_' + r.e.id + '_' + month), partnerKey: 'emp:' + r.e.id, date: month + '-28', month, kind: 'salary_accrual',
-    desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross, auto: true, ...(r.loan > 0.004 ? { loans: r.loans } : {}) }));   // v56.186: قسط القرض المثبّت
+    desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross, auto: true, ...(r.loan > 0.004 ? { loans: r.loans } : {}), ...(reviewedBy ? { postedBy: reviewedBy, reviewedBy } : {}) }));   // v56.250: المراجِع يُعدّ المرحّل (فصل المهام عند الصرف)   // v56.186: قسط القرض المثبّت
   return entries.length ? { entries, next: { ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])] } } : { next: d, entries: [] };
 }
+/* ═════ v56.250 (HR-02/HR-03 — مراجعة الرواتب، قرار المالك) ═════
+   • HR-02: استحقاق الرواتب «التلقائي» تذكير لا ترحيل (payrollMode 'remind' افتراضيًا لكل المنشآت، حتى من حفظ الأتمتة قبل الإصدار).
+     الترحيل التلقائي (payrollMode 'post') لا يعمل إلا بعد «تمت مراجعة مسير الشهر» مسجّلة من معتمد (org.payrollReview[ym] = { by, byId, at }).
+   • HR-03: الاستحقاق يثبّت إجمالي كل موظف وقت ترحيله، والصرف يُحسب حيًّا. أي زيادة في الإجمالي بعده (مكافأة، إضافي، تعديل راتب، موظف جديد)
+     تُرحَّل «استحقاقًا تكميليًا» قبل الصرف، والصرف يُرفض ما بقي فرق موجب. النقص (جزاء/خصم/حذف مكافأة) قيده صحيح اليوم عبر تسوية الصرف فلا يُمنع. */
+const PAY_REVIEW_ROLES_MSG = 'مراجعة المسير يسجّلها المالك أو المحاسب أو الإدارة المالية';
+const payReviewOf = (org, ym) => { const r = ((org && org.payrollReview) || {})[ym]; return r && r.at ? r : null; };
+/** قرار التشغيل التلقائي ليوم ptd (بتوقيت الرياض): { action: 'none'|'remind'|'noack'|'post', month, pending, review } — دالة نقية بلا كتابة */
+function autoPayrollPlan(org, ops, ptd) {
+  const C = autoCfgOf(org), none = { action: 'none', month: '', pending: 0, review: null };
+  if (!C.payroll || !/^\d{4}-\d{2}-\d{2}$/.test(String(ptd || '')) || Number(ptd.slice(8, 10)) < C.payrollDay) return none;
+  const pm = prevMonthOf(ptd);
+  if (((ops && ops.ledgerEntries) || []).some(x => x && x.kind === 'salary_accrual' && x.month === pm && !fiVoided(x))) return { ...none, month: pm };
+  if (periodLocked(org, pm + '-28')) return { ...none, month: pm };
+  const live = payReviewGross(org, ops, pm);
+  if (!(live > 0.004)) return { ...none, month: pm };   // منشأة بلا رواتب للشهر ⇒ لا تذكير يومي (مراجعة الجودة)
+  const pending = ((ops && ops.rewardRequests) || []).filter(r => r && r.status === 'pending' && r.month === pm).length;
+  const review = payReviewOf(org, pm), base = { month: pm, pending, review, live };
+  if (C.payrollMode !== 'post') return { action: 'remind', ...base };
+  if (!review) return { action: 'noack', ...base };
+  // المراجعة تخص ما رُوجع: تغيّر الإجمالي بعدها أو طلب مكافأة/جزاء معلّق للشهر ⇒ لا ترحيل تلقائي (مراجعتا المحاسبة والجودة)
+  if (Math.abs((Number(review.gross) || 0) - live) > 0.004) return { action: 'stale', ...base };
+  if (pending) return { action: 'pend', ...base };
+  return { action: 'post', ...base };
+}
+const autoPayrollMsg = (P) => P.action === 'noack'
+  ? 'لم يُرحَّل استحقاق رواتب ' + P.month + ' تلقائيًا: لا توجد مراجعة معتمدة للمسير — يسجّل المحاسب أو المالك «تمت مراجعة المسير» من الرواتب، أو يُرحَّل يدويًا'
+  : P.action === 'stale' ? 'لم يُرحَّل استحقاق رواتب ' + P.month + ' تلقائيًا: تغيّر المسير بعد المراجعة (' + money(Number((P.review || {}).gross) || 0) + ' ← ' + money(P.live) + ') — أعد المراجعة من الرواتب'
+  : P.action === 'pend' ? 'لم يُرحَّل استحقاق رواتب ' + P.month + ' تلقائيًا: ' + P.pending + ' طلب مكافأة/جزاء للشهر بانتظار الاعتماد — اعتمده أو ارفضه أولًا'
+  : 'استحقاق رواتب ' + P.month + ' جاهز للمراجعة — لم يُرحَّل شيء تلقائيًا. راجع المسير ثم رحّله من الرواتب ← «ترحيل استحقاق الشهر للدفتر»' + (P.pending ? ' (' + P.pending + ' طلب مكافأة/جزاء للشهر بانتظار الاعتماد)' : '');
+/** HR-03: فرق إجمالي كل موظف بين المسير الحي ومجموع استحقاقاته غير الملغاة للشهر (الأصلي + التكميلي) — [{ id, name, acc, gross, diff }] بفرق فقط */
+function payAccrualGap(ops, month, rows, org) {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const L = ((ops && ops.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && !fiVoided(x));
+  if (!L.length) return [];
+  const seen = new Set((rows || []).map(r => 'emp:' + r.e.id));
+  const out = (rows || []).map(r => { const acc = r2(sum(L.filter(x => x.partnerKey === 'emp:' + r.e.id), x => (Number(x.credit) || 0) - (Number(x.debit) || 0))), gross = r2(Math.max(0, Number(r.gross) || 0));
+    return { id: r.e.id, name: r.e.name || r.e.id, acc, gross, diff: r2(gross - acc) }; });
+  // موظف له استحقاق للشهر وليس في المسير (حُذف، أو نُقل، أو خارج نطاق الشاشة) لا يفلت من الفحص (مراجعة المجلس)
+  [...new Set(L.map(x => x.partnerKey))].filter(k => k && !seen.has(k)).forEach(k => { const acc = r2(sum(L.filter(x => x.partnerKey === k), x => (Number(x.credit) || 0) - (Number(x.debit) || 0)));
+    const id = String(k).replace(/^emp:/, ''), e = ((org && org.employees) || []).find(x => x && x.id === id);
+    if (Math.abs(acc) > 0.004) out.push({ id, name: (e && e.name) || id, acc, gross: null, diff: -acc, missing: true }); });
+  return out.filter(x => Math.abs(x.diff) > 0.004);
+}
+const payGapUp = (G) => (G || []).filter(x => x.diff > 0.004);
+const payGapFix = (G) => (G || []).filter(x => !x.missing);   // ما تسوّيه «تسوية الاستحقاق» (الغائب عن المسير يُعالج من شاشة يظهر فيها)
+/** v56.250 (مراجعة المجلس): صافٍ سالب لموظف رُحّل استحقاقه — يُمنع الصرف أيًّا كان مفتاح payNegRows (وإلا ضاعت تسويته) */
+function payNegAfterAcc(ops, month, rows) {
+  const K = new Set(((ops && ops.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && !fiVoided(x)).map(x => x.partnerKey));
+  return (rows || []).filter(r => K.has('emp:' + r.e.id) && Number(r.net) < -0.004).map(r => ({ id: r.e.id, name: r.e.name || r.e.id, net: r.net, loan: r.loan || 0, loanFixed: (r.loan || 0) > 0.004 && r.net + r.loan > -0.004 }));
+}
+const payNegAccMsg = (month, N) => N.length ? 'لا يمكن تسجيل صرف رواتب ' + month + ': صافي ' + N.length + ' موظف سالب بعد ترحيل الاستحقاق (' + N.slice(0, 3).map(x => x.name + ': ' + money(x.net)).join('، ') + ')' +
+  (N.some(x => x.loanFixed) ? ' — قسط القرض المثبّت على الاستحقاق أكبر من المستحق الآن؛ رحّل «تسوية الاستحقاق» لتخفيضه' : ' — الخصومات والسلف أكبر من المستحق؛ خفّض الخصم أو انقله لشهر لاحق (أو لمخالصة نهاية الخدمة لمن انتهت خدمته)') : '';
+/** v56.250 (قرار المالك 2026-12-14: «تخفيض القسط وترحيل الباقي»): قسط مثبّت على الاستحقاق صار أكبر من المتاح الآن
+    (الأقل من الصافي ومن نصف الأجر بعد المحسومات — المادة 92) ⇒ يُخفَّض بتسوية الاستحقاق، والباقي يُحصَّل من الأشهر التالية (loanDueOf) أو من المخالصة */
+function payLoanExcess(rows) {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  return (rows || []).map(r => { const loan = r2(r.loan); if (!(loan > 0.004)) return null;
+    const pre = r2((r.cuts || 0) + (r.gEmp || 0) + (r.draws || 0) - loan), g = Number(r.gross) || 0;
+    const avail = Math.max(0, Math.min(r2(g - pre), r2(g / 2 - pre))), ex = r2(loan - avail); if (!(ex > 0.004)) return null;
+    let left = ex; const by = {}; Object.entries(r.loans || {}).sort((a, b) => String(b[0]).localeCompare(String(a[0]))).forEach(([id, v]) => { const x = r2(Math.min(left, Number(v) || 0)); if (x > 0.004) { by[id] = -x; left = r2(left - x); } });
+    return { id: r.e.id, name: r.e.name || r.e.id, ex, by }; }).filter(Boolean);
+}
+/** صفوف الصرف: من له إجمالي، أو قسط، أو تأمينات — صافٍ موجب أو صفر (السالب يُمنع قبلها) */
+const payoutRowsOf = (rows) => (rows || []).filter(r => r.net > 0.004 || (Math.abs(r.net) < 0.005 && ((r.gross || 0) > 0 || (r.loan || 0) > 0.004 || (r.gEmp || 0) > 0.004)));
+const payGapMsg = (month, G) => { const U = payGapFix(G), mis = (G || []).filter(x => x.missing); const out = [];
+  if (U.length) out.push('لا يمكن تسجيل صرف رواتب ' + month + ': إجمالي ' + U.length + ' موظف تغيّر بعد ترحيل الاستحقاق (' + U.slice(0, 3).map(x => x.name + ': ' + (x.diff > 0 ? '+' : '−') + money(Math.abs(x.diff))).join('، ') + (U.length > 3 ? '، +' + (U.length - 3) + ' آخرون' : '') + ') — رحّل «تسوية الاستحقاق» للفرق أولًا');
+  // له استحقاق وليس في مسير الشاشة (فرع موقوف، أو نُقل): لا يسوّيه الزر — المخرج المتاح (مراجعتا المحاسبة والجودة)
+  if (mis.length) out.push('لا يمكن تسجيل صرف رواتب ' + month + ': ' + mis.length + ' موظف له استحقاق مرحّل وليس في مسير الشهر (' + mis.slice(0, 3).map(x => x.name).join('، ') + ') — أعد تفعيل فرعه أو أعده إلى فرع نشط، أو ألغِ رواتب الشهر وأعد ترحيلها');
+  return out.join(' · '); };
+const payLoanMsg = (month, X) => (X || []).length ? 'لا يمكن تسجيل صرف رواتب ' + month + ': قسط قرض مثبّت أكبر من المتاح لـ ' + X.length + ' موظف (' + X.slice(0, 3).map(x => x.name + ': ' + money(x.ex)).join('، ') + ') — رحّل «تسوية الاستحقاق» لتخفيضه' : '';
+/** كل موانع الصرف بعد الاستحقاق مجتمعة في رسالة واحدة (لا رسالة تخفي غيرها) — '' إن لا مانع */
+const payoutBlockMsg = (ops, month, rows, org) => { const X = payLoanExcess(rows), N = payNegAfterAcc(ops, month, rows).filter(n => !X.some(x => x.id === n.id));
+  return [payGapMsg(month, payAccrualGap(ops, month, rows, org)), payNegAccMsg(month, N), payLoanMsg(month, X)].filter(Boolean).join(' · '); };
+/** HR-03: الاستحقاق التكميلي — قيد salary_accrual لكل فرق موجب (supp: true)، بمعرّف لا يصطدم، ولا شيء في شهر مقفل أو بعد صرفه */
+function payrollSuppApply(d, org, month, rows, by) {
+  if (periodLocked(org, month + '-28')) return { next: d, entries: [] };
+  if (((d && d.ledgerEntries) || []).some(x => x && x.kind === 'salary_payout' && x.month === month && !fiVoided(x))) return { next: d, entries: [] };
+  const U = payGapFix(payAccrualGap(d, month, rows)), X = payLoanExcess(rows); if (!U.length && !X.length) return { next: d, entries: [] };
+  // موظف بلا استحقاق سابق للشهر (عُيّن بعد الترحيل): قسط قرضه يُثبَّت على تكميليه كما على الأصلي (وإلا ضاع القسط — مراجعة المحاسبة)
+  const had = new Set(((d && d.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && !fiVoided(x)).map(x => x.partnerKey)), rowOf = (id) => (rows || []).find(r => r.e.id === id);
+  const taken = new Set(((d && d.ledgerEntries) || []).map(x => x && x.id)), freeId = (k) => { let i = 1; while (taken.has(k + '_s' + i)) i++; taken.add(k + '_s' + i); return k + '_s' + i; };
+  const entries = U.map(x => ({ id: freeId('le_acc_' + x.id + '_' + month), partnerKey: 'emp:' + x.id, date: month + '-28', month, kind: 'salary_accrual',
+    desc: (x.diff > 0 ? 'استحقاق تكميلي راتب شهر ' : 'تخفيض استحقاق راتب شهر ') + month, src: 'salary', debit: x.diff < 0 ? -x.diff : 0, credit: x.diff > 0 ? x.diff : 0, supp: true, ...(by ? { postedBy: by } : {}),
+    ...(x.diff > 0 && !had.has('emp:' + x.id) && rowOf(x.id) && rowOf(x.id).loan > 0.004 ? { loans: rowOf(x.id).loans } : {}) }));
+  // القسط الزائد: يُضاف تخفيضه (قيم سالبة) إلى قيد التسوية للموظف نفسه أو إلى قيد بمبلغ صفر
+  X.forEach(x => { const e = entries.find(y => y.partnerKey === 'emp:' + x.id);
+    if (e) e.loans = { ...(e.loans || {}), ...x.by };
+    else entries.push({ id: freeId('le_acc_' + x.id + '_' + month), partnerKey: 'emp:' + x.id, date: month + '-28', month, kind: 'salary_accrual', desc: 'تخفيض قسط القرض لراتب شهر ' + month, src: 'salary', debit: 0, credit: 0, supp: true, loans: x.by, ...(by ? { postedBy: by } : {}) }); });
+  return { entries, next: { ...d, ledgerEntries: [...entries, ...((d && d.ledgerEntries) || [])] } };
+}
+export { PAY_REVIEW_ROLES_MSG, payReviewOf, payAccrualRows, payReviewGross, autoPayrollPlan, autoPayrollMsg, payAccrualGap, payGapUp, payGapFix, payGapMsg, payrollSuppApply, payLoanExcess, payNegAfterAcc, payNegAccMsg, payLoanMsg, payoutBlockMsg, payoutRowsOf };
 /** أوامر الشراء المقترحة من النفاد: لكل مورد ومستودع — الكمية حتى ضعف الحد الأدنى، بآخر سعر شراء، وبلا ما في أمر مفتوح */
 function poSuggestions(org, ops) {
   if (!whOn(org)) return [];
@@ -12236,7 +12385,7 @@ function rpNote(org, ops, from, to) {
       dr: r(per.reduce((t, y) => t + (Number(y.debit) || 0), 0)), cr: r(per.reduce((t, y) => t + (Number(y.credit) || 0), 0)),
       bal: r(tx.filter(t => !t.date || !to || String(t.date) <= to).reduce((t, y) => t + (Number(y.debit) || 0) - (Number(y.credit) || 0), 0)), missing: !p }; });
   const kmp = new Set((c.kmp || []).map(String));
-  const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0), 0));
+  const comp = r(((ops && ops.ledgerEntries) || []).filter(e => e && e.kind === 'salary_accrual' && !fiVoided(e) && kmp.has(String(e.partnerKey || '').replace(/^emp:/, '')) && inP(String(e.date || ''))).reduce((t, e) => t + (Number(e.credit) || 0) - (Number(e.debit) || 0), 0));   // v56.250: تخفيض الاستحقاق (مدين) يُطرح
   return { rows, kmpN: kmp.size, kmpComp: comp };
 }
 export { budAlertOn, budSeeOk, budInvAlert };
@@ -13112,9 +13261,10 @@ function payrollRowsOf(org, advances, emps, month, lx) {
     const gEr = (gosiOn && e0.gosiSubject && pf.f > 0) ? r2(gr.base * gr.er / 100) : 0;
     // v56.186: أقساط القروض — الشهر المرحّل استحقاقه يُقرأ قسطه المثبّت، وغيره يُحسب من الباقي المحصَّل فعلًا ويُحدّ بالمتاح من الصافي
     const LX = { ...(lx || {}), advances: (lx && lx.advances) || advances };   // القروض من السجل الكامل إن أُعطي (لا يضيع قرض موظف نُقل بين الفروع)
-    const accE = ((lx && lx.ledgerEntries) || []).find(x => x && x.kind === 'salary_accrual' && x.month === month && x.partnerKey === 'emp:' + e0.id && !fiVoided(x));
+    // v56.250 (HR-03): قد يكون للموظف أكثر من استحقاق للشهر (الأصلي + التكميلي) — الأقساط المثبّتة تُجمع منها كلها (كان .find فيُخفي التكميليُّ الأحدثُ قسطَ الأصلي)
+    const accL = ((lx && lx.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && x.partnerKey === 'emp:' + e0.id && !fiVoided(x)), accE = accL.length ? accL[0] : null;
     const loans = {}; let loanDue = 0;
-    if (accE) Object.entries(accE.loans || {}).forEach(([id, v]) => { if (Number(v) > 0.004) loans[id] = r2(v); });
+    if (accE) { accL.forEach(a => Object.entries(a.loans || {}).forEach(([id, v]) => { if (Number.isFinite(Number(v))) loans[id] = r2((loans[id] || 0) + Number(v)); })); Object.keys(loans).forEach(id => { if (!(loans[id] > 0.004)) delete loans[id]; }); }   // v56.250: تخفيض القسط بتسوية الاستحقاق (قيمة سالبة) يُطرح
     // المتاح للقسط: الأقل من صافي الشهر ومن نصف الأجر المستحق بعد المحسومات كلها — الجزاءات والخصومات وحصة الموظف من التأمينات والسحب على الراتب
     // (المادة 92: لا تزيد المحسومات في جميع الأحوال على نصف الأجر المستحق — قرار المالك 2026-12-11)
     else if (pf.f > 0) { let avail = Math.max(0, Math.min(r2(gross - cuts - gEmp - draws0), r2(gross / 2 - cuts - gEmp - draws0)));
@@ -21731,7 +21881,7 @@ function fiPayVoidRows(ops, m) {
   months.forEach(mo => {
     const of = (k, v) => L.filter(x => x && x.kind === k && x.month === mo && (v ? fiVoided(x) : !fiVoided(x)));
     const acc = !of('salary_accrual', false).length && of('salary_accrual', true).length, pay = !of('salary_payout', false).length && of('salary_payout', true).length;
-    if (acc || pay) out.push({ month: mo, acc: !!acc, pay: !!pay, amount: r2(acc ? of('salary_accrual', true).reduce((t, x) => t + (Number(x.credit) || 0), 0) : of('salary_payout', true).reduce((t, x) => t + (Number(x.debit) || 0), 0)) });
+    if (acc || pay) out.push({ month: mo, acc: !!acc, pay: !!pay, amount: r2(acc ? of('salary_accrual', true).reduce((t, x) => t + (Number(x.credit) || 0) - (Number(x.debit) || 0), 0) : of('salary_payout', true).reduce((t, x) => t + (Number(x.debit) || 0), 0)) });
   });
   return out;
 }
@@ -22712,7 +22862,7 @@ export { peekDoc, DocLink, DocPeekHost, VoiceSearchHost, voiceNorm };
 export { fefoPick, lotsFor, projList, projectPL, projNextCode };
 export { COST_ADJ_ACC, costAdjOn, costAdjLive, costAdjEvents, costAdjPreview };   // v56.134 مستند تعديل التكلفة
 export { LANDED_BY, LANDED_ACC_CONS, landedOn, landedBy, lndDate, landedLive, landedReceipts, landedSrcAccs, landedAlloc, landedEvents };   // v56.131 التكاليف الإضافية
-export { GateCover, finPicture, fxRevalOn, fxRevalRows, CLOSE_TASKS_DEF, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, equityStatement, EQS_ROWS, posGlOpen, posGlAt, posGlRanges, posGlFrom, posGlPv, posGlOn, posGlDay, posGlIndex, posGlLines, posGlCheck, lvReturnPlan, lvTrack, leaveSignDoc, appOfTab, appTaskBadges, homeKpis, isLateWork, HUB_BASE, hubTabs, HR_TABS, refsApi, docxPages, textPages, xlsxPages, cfoDash, REC_PRI, REC_DEPT, finRecs, recRealized, CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, FA_RATIOS, faSnap, faQuality, finAnalyze, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, MCP_XI_HEAD, mcpApi, invPayments, INV_CLS, XI_CLS, accClsOf, invCls, PJ_PRE, IMP_PRE, pjNumber, pjStamp, pjBackfill, pjMissing, XI_KW, XI_AR, XI_TEMPLATE, xiDetect, xiPlan, xiRecords, xiNum, CAT_FOR, catListOf, catsFor, catOf, recDomains, DOMAIN_DEF, domCfgOf, domOk, domFilter, userBrIds, DomainChips, usersApi, closingImgs, closingArchiveOne, closingStripImgs, posKey, posYmOf, posSplitOn, posSplitDoc, posJoin, brRead, brWrite, posSplitBranch, posUnsplitBranch, LOY_AUDIT_WHY, loyAudit, AI_GROWTH_PRESETS, growthDigest, aiGrowthClean, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, COMMS_DEF, commsCfgOf, commsRender, smsParts, commsQuiet, commsTplErr, BRR_CH, brReport, dtLocal, REC_DEF, recCfgOf, recIndex, recFor, recStats, CAMP_ST, campNextNo, campStatusOf, campStats, campSpend, AUTO_DEFAULTS, autoCfgOf, payrollAccrualApply, poSuggestions, autoAlerts, prevMonthOf, SecPager, recurApply, EDIT_KINDS, editPermOf, canEditRec, BrandSymbol, BrandLockup, ACCT_GROUPS, MYWORK_CATS, myWorkGroups, MyWork, rptShell, RPT_TEMPLATES, rptFmt, rptFlat, rptTotals, rptHtml, printReport, rptXlsxRows, makeRptXlsx, rptCsv, rptDownload, DEP_METHODS, depMethod, deprSchedule, glLedger, acctActivity, COST_METHODS, costMethod, stockCostingAvg, stockCostingFifo, costCompare, itemBin, binSort, binOrder, pmPeriod, profitMatrix, RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, DLV_ST, DLV_NEXT, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary, posAreas, tableArea, areasErr, salesByArea, computeSmartAlerts, stockShortages, CV_KIND, cvNextNo, partyOpenDocs, applyCashVoucher, cashVoucherHtml, VCH_T, VCH_TRF, vchTypeOf, assignVouchers, voucherList, voucherHtml, saleDeductFrom, saleDeductOn, saleUse, saleRecipeItems, saleDayUse, syncSaleMoves, itemLedger, UOM_LIST, UOM_GROUPS, uomOf, uomConv, uomOk, uomNeeded, lineUnits, lineFac, UomSelect, Notifications, closeAlertsCfg, closeAlertEvents, closeAlertFor, shiftSumText, waShare, CLOSE_ALERT_ROLES, posDocView, printScreen, cutoutPixels, productThumb, prepWasteStats, normDigits, normScan, posPaper, posPaperDev, setPosPaperDev, prepShelfH, prepBatchState, PREP_ST, canBrPurchase, brSigCheck, BR_PURCHASERS, poWhOf, syncPoInbox, INV_BILLERS, ITEM_NEW_TYPES, itemsSeq, nextItemCode, vatNoOk, supVatOf, ItemPick, A4_CSS, posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim, restCfg, coversOf, posWaiters, coversEff, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, tabSplitEqual, tabPartTotals, tabPayWhole, posConflicts, POS_CONFLICT_ROLES, posConflictResolve, posConflictBulkKeep, AI_CENTRAL_ROLES, aiCentralOk, tabConflictMark, posConflictBlock, tabCouponMove, EQ_LINE_NAME, posDiscOf, posItemLines, posRetEqItems, posRetItemLines, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posConflictOn, posConflictLate, pcrWrite, pcrLoad, pcrCached, pcfRec, pcfWrite, pcfPut, pcfLoad, pcfCached, pcfMissing, pcfGate, pcfNeedRes, PCF_READ_MSG, tabPartVoid, tabPaidParts, tabReOpen, tabRemainFree, tabRemainPay, tabCpHeldCarry, tabPartHasCp, kdsStations, kdsStationOf, kdsStationsErr, kdsSplit, kdsPrepReport, kdsPrepSheets, prepItemId, prepItemOf, prodNeeds, prodCheck, prodMoves, clrMerge, clrRead, clrViewStats, ppvReport, invTurnover, dirOf, isMzbk, mzbkDecrypt, clrData, clrRecord, clrSigRef, clrDiff, clrCompare, clrOn, clrState, clrMirror, clrLoad, clrSeed, fjData, fjStatus, fjRecord, fjDiff, fjCompare, fjOn, fjState, fjMirror, fjLoad, fpLockedTo, fpOn, fpLoad, fmLoad, fmSet, fjSeed, fjLegacyRecord, dedupeSameId, findRecentDups, negStockChanges, negStockMsg, FD_KINDS, fdDate, fdData, fdProg, fdPaid, fdRecord, fdDiff, fdCompare, fdLoad, fdSeed, OdooBar, ACCT_SECTIONS, ACCT_SEC_AR, ACC_KIND, ALL_TABS, APPS, AdvanceForm, AppPermsPanel, AppsStrip, BR_COLS, Badge, BalCell, BlindCount, BranchForm, COUNT_FREQ, COUNT_ST, CameraModal, CategoriesPanel, ClosingView, CloudHealth, CountScheduleCard, DAYS_AR, DENOMS, DOC_LABEL, DOC_TYPES, DailyBranchReport, DeliveryAppsPanel, DisbursementForm, DupInvHint, EXP_CATS, FILE_CATS, Field, FinancialReports, GROWTH_MONTHS, HR_WEEK_DAYS, HrSignPad, ITEM_TYPES, Kpi, LAUNCH_APPS, LEAVE_TYPES, LOCK_MSG, MAIN_WH, MFA_DEFAULT_ROLES, MOVE_KINDS, MZ_FIXED, MZ_KIND_AR, MZ_LOGO_HTML, MZ_SUGGEST, MfaPolicyCard, MizanMerge, Modal, MoneyField, NUM_FACE, NUM_LOCALE, NationalAddressFields, Num, OutputDialog, PAY_ADD_TYPES, PAY_GUESS, PEN_TYPES, POS_DEV_KEY, POS_SH_KEY, PROMO_IDEAS, PROMO_T, PT_SRC, PT_TYPE, PartnerChip, PdfTile, PhotoField, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, PriceAlerts, QR_ITEMS, QR_STATUS, QUOTA_MSG, QrBranchesView, QrComplaints, QrDashboard, RB_KIND_AR, RB_PM_AR, RB_SOURCES, REG_APPS, REG_CATS, REG_IX, ROLES, SC_KPIS, SIGN_DOC_AR, SIG_H, SIG_W, SectionNav, SigView, SignDocsModal, SignaturePad, SystemPanel, TAB_AR, TRAIN_STATUS_AR, UsageVariance, UserForm, WASTE_REASONS, WH_KIND, WH_MOVE, WH_ST, WarehousesPanel, WasteControl, WasteFields, WastePending, WhLines, _normName, _xe, aCountDone, aItemsOf, acctSecKey, activePriorCorrectives, activeTrainingRecord, aiHeaders, appCanSee, appOpenNow, appUseGet, appUseSet, arDT, arDate, arTime, bankOfBranch, bioEnroll, bookHidden, branchBanks, branchEntityId, browserName, bsLayout, bsRowsOf, buildAccounting, buildClosingA4, buildPartners, buildPayslipSignDocs, businessDay, canApproveCount, canApproveWaste, capOK, chartTone, closingInvoices, clr, compressImage, computeIncome, contactFields, contactOf, correctiveExpiry, correctiveSignDoc, countCfgOf, countDenoms, countFocus, countSchedule, countedClosing, customerAging, daysBetween, defaultHrPolicies, defaultPenaltySchedule, defaultPointsRules, defaultRewardTiers, defaultRoleKpis, defaultTrainingPrograms, deficitCfg, deficitPatterns, detectStmtMap, deviceType, emptyDenoms, entityById, entityList, eosAccrualLines, eosCumAt, eosState, eosYears, escH, expiringTraining, expiryLots, exportExcel, fineSuggest, fmtBalP, fmtNA, frozenSnapshotFor, gosiRatesFor, haversineMeters, hrAttendanceDetail, hrEmpStats, hrQrWindowCode, hrScoreFor, isCostCtl, isLayout, isPdfData, isRowsOf, isStocked, isoD, itemAvgCosts, itemType, kpiAchievement, leaveBalance, leaveDeductPlan, lockedThru, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, makeXlsx, missingRequiredTraining, mizanPlan, money, moneyP, monthEnd, monthLabel, monthLedger, multiEntityOn, mzNewCode, mzR2, naClean, naErr, naHas, naMissing, newBranchDraft, nextPartnerCode, nextWhAcc, normPhone, normalizeSupPays, nowISO, onLeave, openDocWin, openPdfData, otFromAttendance, otRateOf, overdueSignDocs, pFactor, parseCsvGrid, parseMt940, parseXlsxGrid, partGross, partYield, payCashPart, payLabel, paySplits, payTotal, payrollRowsOf, penTypeAr, pendShiftsGet, pendShiftsSet, periodLocked, piAggregate, piDetect, piNorm, pipTriggered, posCashNet, posClrOf, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posShiftHtml, posTotals, posZHtml, positionJdHtml, printA4, printClosingA4, printIncomeA4, printPartnerStatement, printReceipt, printSalesInvoice, programRequiredFor, promoActive, promoDesc, promoHits, purKey, pwStrength, q3, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrFs, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrPrintReport, qrRateUrl, qrSentBadge, qrStatusOf, qrSvg, rewardSignDoc, roleEdit, roleHasTab, roleKpisFor, rolePost, salesDaySource, sha, sha256Hex, short, siCredited, siRem, siSorted, siStamp, siVerify, sigBlockHtml, sigPoints, sigSvg, signDeclaration, signDocHtml, simplifySig, slimBranchDoc, snapAll, snapMonths, snapPut, stAddDays, stDate, stNum, stockByWh, submitWaste, suggestNextLevel, sum, supplierAging, supplierPrices, today, trainingExpiryOf, trainingStatusNow, uid, usageReport, useSecNav, verifyBackup, waNum, wasteCfg, wasteDaily, wasteReasonAr, wasteRows, webauthnSupported, whForBranch, whName, whOf, whOn, zatcaTLV };
+export { GateCover, finPicture, fxRevalOn, fxRevalRows, CLOSE_TASKS_DEF, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, closeHardBlock, equityStatement, EQS_ROWS, posGlOpen, posGlAt, posGlRanges, posGlFrom, posGlPv, posGlOn, posGlDay, posGlIndex, posGlLines, posGlCheck, lvReturnPlan, lvTrack, leaveSignDoc, appOfTab, appTaskBadges, homeKpis, isLateWork, HUB_BASE, hubTabs, HR_TABS, refsApi, docxPages, textPages, xlsxPages, cfoDash, REC_PRI, REC_DEPT, finRecs, recRealized, CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, FA_RATIOS, faSnap, faQuality, finAnalyze, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, MCP_XI_HEAD, mcpApi, invPayments, INV_CLS, XI_CLS, accClsOf, invCls, PJ_PRE, IMP_PRE, pjNumber, pjStamp, pjBackfill, pjMissing, XI_KW, XI_AR, XI_TEMPLATE, xiDetect, xiPlan, xiRecords, xiNum, CAT_FOR, catListOf, catsFor, catOf, recDomains, DOMAIN_DEF, domCfgOf, domOk, domFilter, userBrIds, DomainChips, usersApi, closingImgs, closingArchiveOne, closingStripImgs, posKey, posYmOf, posSplitOn, posSplitDoc, posJoin, brRead, brWrite, posSplitBranch, posUnsplitBranch, LOY_AUDIT_WHY, loyAudit, AI_GROWTH_PRESETS, growthDigest, aiGrowthClean, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, COMMS_DEF, commsCfgOf, commsRender, smsParts, commsQuiet, commsTplErr, BRR_CH, brReport, dtLocal, REC_DEF, recCfgOf, recIndex, recFor, recStats, CAMP_ST, campNextNo, campStatusOf, campStats, campSpend, AUTO_DEFAULTS, autoCfgOf, payrollAccrualApply, poSuggestions, autoAlerts, prevMonthOf, SecPager, recurApply, EDIT_KINDS, editPermOf, canEditRec, BrandSymbol, BrandLockup, ACCT_GROUPS, MYWORK_CATS, myWorkGroups, MyWork, rptShell, RPT_TEMPLATES, rptFmt, rptFlat, rptTotals, rptHtml, printReport, rptXlsxRows, makeRptXlsx, rptCsv, rptDownload, DEP_METHODS, depMethod, deprSchedule, glLedger, acctActivity, COST_METHODS, costMethod, stockCostingAvg, stockCostingFifo, costCompare, itemBin, binSort, binOrder, pmPeriod, profitMatrix, RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, DLV_ST, DLV_NEXT, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary, posAreas, tableArea, areasErr, salesByArea, computeSmartAlerts, stockShortages, CV_KIND, cvNextNo, partyOpenDocs, applyCashVoucher, cashVoucherHtml, VCH_T, VCH_TRF, vchTypeOf, assignVouchers, voucherList, voucherHtml, saleDeductFrom, saleDeductOn, saleUse, saleRecipeItems, saleDayUse, syncSaleMoves, itemLedger, UOM_LIST, UOM_GROUPS, uomOf, uomConv, uomOk, uomNeeded, lineUnits, lineFac, UomSelect, Notifications, closeAlertsCfg, closeAlertEvents, closeAlertFor, shiftSumText, waShare, CLOSE_ALERT_ROLES, posDocView, printScreen, cutoutPixels, productThumb, prepWasteStats, normDigits, normScan, posPaper, posPaperDev, setPosPaperDev, prepShelfH, prepBatchState, PREP_ST, canBrPurchase, brSigCheck, BR_PURCHASERS, poWhOf, syncPoInbox, INV_BILLERS, ITEM_NEW_TYPES, itemsSeq, nextItemCode, vatNoOk, supVatOf, ItemPick, A4_CSS, posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim, restCfg, coversOf, posWaiters, coversEff, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, tabSplitEqual, tabPartTotals, tabPayWhole, posConflicts, POS_CONFLICT_ROLES, posConflictResolve, posConflictBulkKeep, AI_CENTRAL_ROLES, aiCentralOk, tabConflictMark, posConflictBlock, tabCouponMove, EQ_LINE_NAME, posDiscOf, posItemLines, posRetEqItems, posRetItemLines, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posConflictOn, posConflictLate, pcrWrite, pcrLoad, pcrCached, pcfRec, pcfWrite, pcfPut, pcfLoad, pcfCached, pcfMissing, pcfGate, pcfNeedRes, PCF_READ_MSG, tabPartVoid, tabPaidParts, tabReOpen, tabRemainFree, tabRemainPay, tabCpHeldCarry, tabPartHasCp, kdsStations, kdsStationOf, kdsStationsErr, kdsSplit, kdsPrepReport, kdsPrepSheets, prepItemId, prepItemOf, prodNeeds, prodCheck, prodMoves, clrMerge, clrRead, clrViewStats, ppvReport, invTurnover, dirOf, isMzbk, mzbkDecrypt, clrData, clrRecord, clrSigRef, clrDiff, clrCompare, clrOn, clrState, clrMirror, clrLoad, clrSeed, fjData, fjStatus, fjRecord, fjDiff, fjCompare, fjOn, fjState, fjMirror, fjLoad, fpLockedTo, fpOn, fpLoad, fmLoad, fmSet, fjSeed, fjLegacyRecord, dedupeSameId, findRecentDups, negStockChanges, negStockMsg, FD_KINDS, fdDate, fdData, fdProg, fdPaid, fdRecord, fdDiff, fdCompare, fdLoad, fdSeed, OdooBar, ACCT_SECTIONS, ACCT_SEC_AR, ACC_KIND, ALL_TABS, APPS, AdvanceForm, AppPermsPanel, AppsStrip, BR_COLS, Badge, BalCell, BlindCount, BranchForm, COUNT_FREQ, COUNT_ST, CameraModal, CategoriesPanel, ClosingView, CloudHealth, CountScheduleCard, DAYS_AR, DENOMS, DOC_LABEL, DOC_TYPES, DailyBranchReport, DeliveryAppsPanel, DisbursementForm, DupInvHint, EXP_CATS, FILE_CATS, Field, FinancialReports, GROWTH_MONTHS, HR_WEEK_DAYS, HrSignPad, ITEM_TYPES, Kpi, LAUNCH_APPS, LEAVE_TYPES, LOCK_MSG, MAIN_WH, MFA_DEFAULT_ROLES, MOVE_KINDS, MZ_FIXED, MZ_KIND_AR, MZ_LOGO_HTML, MZ_SUGGEST, MfaPolicyCard, MizanMerge, Modal, MoneyField, NUM_FACE, NUM_LOCALE, NationalAddressFields, Num, OutputDialog, PAY_ADD_TYPES, PAY_GUESS, PEN_TYPES, POS_DEV_KEY, POS_SH_KEY, PROMO_IDEAS, PROMO_T, PT_SRC, PT_TYPE, PartnerChip, PdfTile, PhotoField, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, PriceAlerts, QR_ITEMS, QR_STATUS, QUOTA_MSG, QrBranchesView, QrComplaints, QrDashboard, RB_KIND_AR, RB_PM_AR, RB_SOURCES, REG_APPS, REG_CATS, REG_IX, ROLES, SC_KPIS, SIGN_DOC_AR, SIG_H, SIG_W, SectionNav, SigView, SignDocsModal, SignaturePad, SystemPanel, TAB_AR, TRAIN_STATUS_AR, UsageVariance, UserForm, WASTE_REASONS, WH_KIND, WH_MOVE, WH_ST, WarehousesPanel, WasteControl, WasteFields, WastePending, WhLines, _normName, _xe, aCountDone, aItemsOf, acctSecKey, activePriorCorrectives, activeTrainingRecord, aiHeaders, appCanSee, appOpenNow, appUseGet, appUseSet, arDT, arDate, arTime, bankOfBranch, bioEnroll, bookHidden, branchBanks, branchEntityId, browserName, bsLayout, bsRowsOf, buildAccounting, buildClosingA4, buildPartners, buildPayslipSignDocs, businessDay, canApproveCount, canApproveWaste, capOK, chartTone, closingInvoices, clr, compressImage, computeIncome, contactFields, contactOf, correctiveExpiry, correctiveSignDoc, countCfgOf, countDenoms, countFocus, countSchedule, countedClosing, customerAging, daysBetween, defaultHrPolicies, defaultPenaltySchedule, defaultPointsRules, defaultRewardTiers, defaultRoleKpis, defaultTrainingPrograms, deficitCfg, deficitPatterns, detectStmtMap, deviceType, emptyDenoms, entityById, entityList, eosAccrualLines, eosCumAt, eosState, eosYears, escH, expiringTraining, expiryLots, exportExcel, fineSuggest, fmtBalP, fmtNA, frozenSnapshotFor, gosiRatesFor, haversineMeters, hrAttendanceDetail, hrEmpStats, hrQrWindowCode, hrScoreFor, isCostCtl, isLayout, isPdfData, isRowsOf, isStocked, isoD, itemAvgCosts, itemType, kpiAchievement, leaveBalance, leaveDeductPlan, lockedThru, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, makeXlsx, missingRequiredTraining, mizanPlan, money, moneyP, monthEnd, monthLabel, monthLedger, multiEntityOn, mzNewCode, mzR2, naClean, naErr, naHas, naMissing, newBranchDraft, nextPartnerCode, nextWhAcc, normPhone, normalizeSupPays, nowISO, onLeave, openDocWin, openPdfData, otFromAttendance, otRateOf, overdueSignDocs, pFactor, parseCsvGrid, parseMt940, parseXlsxGrid, partGross, partYield, payCashPart, payLabel, paySplits, payTotal, payrollRowsOf, penTypeAr, pendShiftsGet, pendShiftsSet, periodLocked, piAggregate, piDetect, piNorm, pipTriggered, posCashNet, posClrOf, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posShiftHtml, posTotals, posZHtml, positionJdHtml, printA4, printClosingA4, printIncomeA4, printPartnerStatement, printReceipt, printSalesInvoice, programRequiredFor, promoActive, promoDesc, promoHits, purKey, pwStrength, q3, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrFs, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrPrintReport, qrRateUrl, qrSentBadge, qrStatusOf, qrSvg, rewardSignDoc, roleEdit, roleHasTab, roleKpisFor, rolePost, salesDaySource, sha, sha256Hex, short, siCredited, siRem, siSorted, siStamp, siVerify, sigBlockHtml, sigPoints, sigSvg, signDeclaration, signDocHtml, simplifySig, slimBranchDoc, snapAll, snapMonths, snapPut, stAddDays, stDate, stNum, stockByWh, submitWaste, suggestNextLevel, sum, supplierAging, supplierPrices, today, trainingExpiryOf, trainingStatusNow, uid, usageReport, useSecNav, verifyBackup, waNum, wasteCfg, wasteDaily, wasteReasonAr, wasteRows, webauthnSupported, whForBranch, whName, whOf, whOn, zatcaTLV };
 export { ClosingForm };
 // v38.3 — للاختبارات الآلية (tests/): دوال المحرك والشاشات تُستورد من النواة مباشرة
 export { stockCosting, eosEntitledAmt, eosFullAmt, findDupInvoices, invNoNorm, promoLineDisc, tafqeet, MktGrowth, Hub, Launcher, PosApp, Inventory, Partners, SalesHub, QrFeedback, AppsCenter, BranchWarehouse, Admin, AuditView, Accounting, emptyOrg, emptyOps, HUBS };
