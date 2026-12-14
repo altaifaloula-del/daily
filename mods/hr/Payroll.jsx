@@ -20,6 +20,7 @@ import { EosNote } from './EosNote.jsx';   // v56.154 إيضاح 28.41
 import { AdvanceForm, Field, Kpi, LOCK_MSG, MZ_LOGO_HTML, Modal, NUM_FACE, PAY_ADD_TYPES, ROLES, SignDocsModal, arDT, arDate, branchBanks, buildPayslipSignDocs, eosAccrualLines, eosCumAt, eosState, isoD, leaveBalance, lockedThru, makeXlsx, money, monthEnd, nowISO, openDocWin, payrollRowsOf, periodLocked, printA4, rolePost, sigBlockHtml, sigSvg, sum, attToday, uid } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 فصل المهام
+import { canApproveJe, autoCfgOf, payReviewOf, payReviewGross, PAY_REVIEW_ROLES_MSG, payAccrualGap, payGapUp, payGapMsg, payrollSuppApply } from '../../App.jsx';   // v56.250 (HR-02/HR-03)
 import { TicketsCard } from './TicketsCard.jsx';   // v56.175 (PY-01)
 import { tkOn } from '../../App.jsx';
 import { hrpReadyNow, HRP_PAY_MSG, hrpCanAll } from '../../hr-pii.js';   // v56.239 (H2a)
@@ -271,10 +272,37 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     }) === false) return;
     say('رُحّل استحقاق ' + month + ' إلى دفتر الشركاء ✓');
   };
+  // v56.250 (HR-03 — قرار المالك): الصرف يطابق الاستحقاق — زيادة الإجمالي بعد ترحيله تُرحَّل «استحقاقًا تكميليًا» قبل الصرف
+  const payGap = accrualPosted && !payoutPosted ? payAccrualGap(ops, month, rows) : [];
+  const payGapPlus = payGapUp(payGap);
+  const postSupp = async () => {
+    if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
+    if (!payGapPlus.length) return say('لا فرق يحتاج استحقاقًا تكميليًا', 'no');
+    let n = 0, tot = 0; const by = sodOn(org, 'payroll') ? me.name : '';
+    // صفوف الشاشة نفسها التي يُصرف عليها (rows)، والفرق يُعاد حسابه على الدفتر الحي داخل الحفظ
+    const ok = await commit(d => { const r = payrollSuppApply(d, org, month, rows, by); n = r.entries.length; tot = sum(r.entries, e => e.credit); return r.next; }, {
+      skip: () => !n, actionType: 'create', targetType: 'daily_closing', targetId: 'payroll-' + month, need: 'post',
+      title: 'رحّل استحقاقًا تكميليًا لرواتب الشهر', details: month + ' · ' + payGapPlus.map(x => x.name + ' +' + money(x.diff)).join('، ') });
+    if (ok === false) return;
+    say(n ? 'رُحّل استحقاق تكميلي لـ ' + month + ' — ' + n + ' موظف · ' + money(tot) + ' ر.س ✓' : 'لا فرق يحتاج استحقاقًا تكميليًا', n ? undefined : 'no');
+  };
+  // v56.250 (HR-02): «تمت مراجعة مسير الشهر» — شرط الترحيل التلقائي في وضع «بعد المراجعة»؛ يسجّلها معتمد القيود
+  const autoC = autoCfgOf(org), review = payReviewOf(org, month), reviewStale = !!review && Math.abs((Number(review.gross) || 0) - payReviewGross(org, ops, month)) > 0.004;
+  const markReview = async () => {
+    if (!canApproveJe(me)) return say(PAY_REVIEW_ROLES_MSG, 'no');
+    if (accrualPosted) return say('استحقاق هذا الشهر مُرحّل مسبقاً', 'no');
+    if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
+    const g = payReviewGross(org, ops, month);
+    if (!window.confirm('تسجيل أنك راجعت مسير رواتب ' + month + ' (إجمالي ' + money(g) + ')؟ يُرحَّل الاستحقاق تلقائيًا عند أول دخول في يوم الترحيل أو بعده ما دام الإجمالي لم يتغير ولا طلبات معلّقة — أو رحّله الآن يدويًا.')) return;
+    const ok = await commitOrg(d => ({ ...d, payrollReview: { ...(d.payrollReview || {}), [month]: { by: me.name, byId: me.id, at: nowISO(), gross: g } } }), {
+      actionType: 'approve', targetType: 'settings', targetId: 'payroll-review-' + month, title: 'سجّل مراجعة مسير الرواتب', details: month + ' · إجمالي ' + money(g) });
+    if (ok !== false) say('سُجّلت مراجعة مسير ' + month + ' ✓');
+  };
   const postPayout = async () => {
     if (lockedThru(org) && month <= lockedThru(org)) return say(LOCK_MSG(month + '-01'), 'no');
     if (!accrualPosted) return say('رحّل استحقاق الشهر أولاً', 'no');
     if (payoutPosted) return say('صرف هذا الشهر مسجّل مسبقاً', 'no');
+    if (payGapPlus.length) return say(payGapMsg(month, payGap), 'no');   // v56.250 (HR-03)
     { const ng = payNegRows(org, rows); if (ng.length) return say(payNegMsg(ng), 'no'); }   // v56.186: منع الصافي السالب (org.payrollCfg.blockNegNet — مطفأ افتراضيًا)
     if (sodOn(org, 'payroll') && (ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === month && x.postedBy && x.postedBy === me.name))
       return say('فصل المهام مفعّل: رحّلت استحقاق هذا الشهر بنفسك — يسجّل الصرف مستخدم آخر', 'no');   // v56.130
@@ -291,11 +319,14 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     }));
     if (!entries.length) return say('لا صافي مستحق للصرف', 'no');
     // م10 (v27.0): مع قيد الصرف تُصدر قسيمة إقرار استلام لكل موظف (تُكتب في مستند فرعه كي يوقّعها من كشك الفرع)
-    const ok = await commit(d => ({ ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])], hrSignDocs: [...buildPayslipSignDocs(rows, month, d.hrSignDocs || [], org.branches || [], me), ...(d.hrSignDocs || [])] }), {
-      actionType: 'create', targetType: 'daily_closing', targetId: 'payout-' + month,
+    let gapErr = '';   // v56.250: إعادة فحص الفرق على الدفتر الحي داخل الحفظ (استحقاق أو مكافأة سُجّلا من جهاز آخر بعد فتح الشاشة)
+    const ok = await commit(d => { gapErr = payGapMsg(month, payAccrualGap(d, month, rows)); if (gapErr) return d;
+      return { ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])], hrSignDocs: [...buildPayslipSignDocs(rows, month, d.hrSignDocs || [], org.branches || [], me), ...(d.hrSignDocs || [])] }; }, {
+      skip: () => !!gapErr, actionType: 'create', targetType: 'daily_closing', targetId: 'payout-' + month,
       title: 'سجّل صرف رواتب الشهر', details: month + ' · صافي ' + money(sum(rows.filter(r => r.net > 0), r => r.net)) + (payFund === '1101' ? ' · نقداً من الخزينة' : ' · من البنك') + (totalGosi > 0.004 ? ' · تأمينات ' + money(totalGosi) : '') + ' · صدرت ' + entries.filter(x => x.debit > 0).length + ' قسيمة للتوقيع الإلكتروني'
     });
     if (!ok) return;
+    if (gapErr) return say(gapErr, 'no');
     say('سُجّل صرف رواتب ' + month + (payFund === '1101' ? ' نقداً من الخزينة الرئيسية' : ' من البنك') + ' — أُقفل استحقاق الشهر وصدرت قسائم الإقرار للتوقيع الإلكتروني ✓');
   };
   // v56.79 (O1): إلغاء سلفة نقدية أو خصم ثبت بصرف رواتب شهره — يبقى أثره ولا يدخل الدفاتر ولا المسير (للمالك/المالية/الإدارة العليا، وفترة مفتوحة)
@@ -410,6 +441,10 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           {canPost && (accrualPosted
             ? <span className="badge b-mint"><Check size={11} />استحقاق {month} مُرحّل للدفتر</span>
             : <button className="btn" onClick={postAccrual} data-pay-accrual><Landmark size={14} />ترحيل استحقاق الشهر للدفتر</button>)}
+          {canPost && !accrualPosted && autoC.payroll && autoC.payrollMode === 'post' && (review && !reviewStale
+            ? <span className="badge b-mint" data-pay-reviewed title={'سجّلها ' + review.by + ' · ' + arDT(review.at)}><ShieldCheck size={11} />راجع المسير: {review.by}</span>
+            : canApproveJe(me) && <button className="btn gh" onClick={markReview} data-pay-review data-stale={reviewStale ? '1' : undefined} title="شرط الترحيل التلقائي للاستحقاق"><ShieldCheck size={14} />{reviewStale ? 'تغيّر المسير — أعد المراجعة' : 'تمت مراجعة المسير'}</button>)}
+          {canPost && payGapPlus.length > 0 && <button className="btn" onClick={postSupp} data-pay-supp title={payGapMsg(month, payGap)}><Landmark size={14} /><span>ترحيل استحقاق تكميلي</span><span className="n" dir="ltr">{money(sum(payGapPlus, x => x.diff))}</span></button>}
           {canPost && !payoutPosted && (
             <select className="sel" style={{ width: 'auto' }} value={payFund} title="مصدر صرف الرواتب"
               onChange={e => setPayFund(e.target.value)}>

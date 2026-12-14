@@ -5,7 +5,7 @@ import { buildEngine } from './build-engine.mjs';
 const E = await buildEngine();
 
 test('الإعداد: الافتراضيات والحدود', () => {
-  assert.deepEqual(E.autoCfgOf({}), { recurring: true, payroll: true, payrollDay: 5, poSuggest: true, vatRemindDays: 7, lockAfterDays: 10 });
+  assert.deepEqual(E.autoCfgOf({}), { recurring: true, payroll: true, payrollDay: 5, payrollMode: 'remind', poSuggest: true, vatRemindDays: 7, lockAfterDays: 10 });
   assert.deepEqual(E.autoCfgOf({ autoCfg: { payroll: false, payrollDay: 99, vatRemindDays: -3 } }).payrollDay, 28);
   assert.equal(E.autoCfgOf({ autoCfg: { vatRemindDays: 0 } }).vatRemindDays, 0);
   assert.equal(E.prevMonthOf('2026-01-05'), '2025-12'); assert.equal(E.prevMonthOf('2026-11-19'), '2026-10');

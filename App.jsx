@@ -5601,7 +5601,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.244';
+const APP_VER = 'v56.250';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6767,14 +6767,17 @@ function PlatformApp() {
     // v52.0: استحقاق رواتب الشهر السابق تلقائيًا من اليوم المحدد (افتراضيًا 5) — للإدارة المركزية ومرة يوميًا
     // v56.89 (قرار المالك 2026-12-01): يوم وشهر الرواتب بتوقيت الرياض (ptd) أيًّا كان توقيت الجهاز؛ القيود الدورية أدناه بلا تغيير (td)
     const ptd = attToday(), kp = 'mq:payacc:' + ptd;
-    if (C.payroll && Number(ptd.slice(8, 10)) >= C.payrollDay && ROLES[me.role]?.scope === 'all' && hrpPayrollReady(orgNow.current, hrpRef.current.els)) { /* v56.239: لا ترحيل تلقائي بلا بيانات الموظفين كاملة (ولا تُستهلك علامة اليوم) */ let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
-      const pm = prevMonthOf(ptd);
-      const pre = !seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) ? payrollAccrualApply(ops, orgNow.current, pm) : null;
+    // v56.250 (HR-02 — قرار المالك): التذكير هو الافتراضي؛ الترحيل التلقائي فقط في وضع «post» وبعد مراجعة مسجّلة للمسير (autoPayrollPlan)
+    const PP = autoPayrollPlan(orgNow.current, ops, ptd);
+    if (['remind', 'noack', 'stale', 'pend'].includes(PP.action) && ROLES[me.role]?.scope === 'all') { const kr = 'mq:payrem:' + ptd; let seen = false; try { seen = !!sessionStorage.getItem(kr); sessionStorage.setItem(kr, '1'); } catch { } if (!seen) say(autoPayrollMsg(PP), PP.action === 'remind' ? undefined : 'no'); }   // مفتاح تذكير مستقل عن مفتاح الترحيل (مراجعة الجودة)
+    if (PP.action === 'post' && ROLES[me.role]?.scope === 'all' && hrpPayrollReady(orgNow.current, hrpRef.current.els)) { /* v56.239: لا ترحيل تلقائي بلا بيانات الموظفين كاملة (ولا تُستهلك علامة اليوم) */ let seen = false; try { seen = !!sessionStorage.getItem(kp); sessionStorage.setItem(kp, '1'); } catch { }
+      const pm = PP.month, rvBy = PP.review.by;
+      const pre = !seen && !(ops.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === pm) ? payrollAccrualApply(ops, orgNow.current, pm, rvBy) : null;
       if (pre && pre.natBlock) say(autoAccrualNotice(pre, pm), 'no');   // v56.85 (مراجعة المحاسبة 3): المنع لا يمر بصمت — الشهر كله لا يُرحَّل (لا ترحيل جزئي)
       if (pre && pre.entries.length) {
         let n = 0, tot = 0;
-        commit(d => { const r = payrollAccrualApply(d, orgNow.current, pm); n = r.entries.length; tot = sum(r.entries, e => e.credit); return r.next; },
-          { actionType: 'create', targetType: 'daily_closing', targetId: 'payroll-' + pm, need: 'post', title: 'رحّل استحقاق رواتب الشهر للدفتر تلقائيًا', details: pm + ' · تشغيل تلقائي' })
+        commit(d => { const r = payrollAccrualApply(d, orgNow.current, pm, rvBy); n = r.entries.length; tot = sum(r.entries, e => e.credit); return r.next; },
+          { skip: () => !n, actionType: 'create', targetType: 'daily_closing', targetId: 'payroll-' + pm, need: 'post', title: 'رحّل استحقاق رواتب الشهر للدفتر تلقائيًا', details: pm + ' · تشغيل تلقائي بعد مراجعة ' + rvBy })
           .then(ok => { if (ok && n) say('رُحّل استحقاق رواتب ' + pm + ' تلقائيًا — ' + n + ' موظف · ' + money(tot) + ' ر.س ✓'); });
       } }
     if (!C.recurring) return;
@@ -8936,22 +8939,82 @@ function staffingPlan(org, ops, opts = {}) {
    الإعداد: org.autoCfg — يغيّره المسؤول من «بيانات الشركة والنسخ الاحتياطي ← الأتمتة». */
 const AUTO_DEFAULTS = Object.freeze({ recurring: true, payroll: true, payrollDay: 5, poSuggest: true, vatRemindDays: 7, lockAfterDays: 10 });
 function autoCfgOf(org) { const c = (org && org.autoCfg) || {}; const n = (v, d, lo, hi) => { const x = parseInt(v, 10); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
-  return { recurring: c.recurring !== false, payroll: c.payroll !== false, payrollDay: n(c.payrollDay, 5, 1, 28), poSuggest: c.poSuggest !== false, vatRemindDays: n(c.vatRemindDays, 7, 0, 30), lockAfterDays: n(c.lockAfterDays, 10, 0, 60) }; }
+  return { recurring: c.recurring !== false, payroll: c.payroll !== false, payrollDay: n(c.payrollDay, 5, 1, 28), payrollMode: c.payrollMode === 'post' ? 'post' : 'remind', poSuggest: c.poSuggest !== false, vatRemindDays: n(c.vatRemindDays, 7, 0, 30), lockAfterDays: n(c.lockAfterDays, 10, 0, 60) }; }
 const prevMonthOf = (td) => { const [y, m] = td.split('-').map(Number); const d = new Date(Date.UTC(y, m - 2, 1)); return d.toISOString().slice(0, 7); };
 /** استحقاق رواتب شهر — للتشغيل التلقائي: معرّفات ثابتة لكل موظف وشهر، ولا شيء إن رُحّل الشهر بأي طريقة */
-function payrollAccrualApply(d, org, month) {
+/** موظفو استحقاق الشهر وصفوف مسيرهم — مصدر واحد للترحيل التلقائي ومراجعة المسير (v56.250) */
+function payAccrualRows(org, d, month) {
+  // v56.0: المنتهية خدمته خلال الشهر يُستحق له ما خدمه منه (payFactor) — كان يُستبعد كليًا
+  const emps = ((org && org.employees) || []).filter(e => (e.isActive !== false || String(e.endDate || '') >= month + '-01') && ((org && org.branches) || []).some(b => b.id === e.branchId));
+  return payrollRowsOf(org, (d && d.advances) || [], emps, month, d);
+}
+/** إجمالي ما سيُرحَّل استحقاقًا للشهر (صفوف إجماليها موجب) — يُثبَّت مع «تمت مراجعة المسير» ويُقارن به قبل الترحيل التلقائي */
+const payReviewGross = (org, d, month) => Math.round(sum(payAccrualRows(org, d, month).filter(r => r.gross > 0), r => r.gross) * 100) / 100;
+function payrollAccrualApply(d, org, month, reviewedBy) {
   if ((d.ledgerEntries || []).some(x => x.kind === 'salary_accrual' && x.month === month && !fiVoided(x))) return { next: d, entries: [] };   // v56.79: الاستحقاق الملغى لا يمنع إعادة الترحيل
   if (periodLocked(org, month + '-28')) return { next: d, entries: [] };
-  // v56.0: المنتهية خدمته خلال الشهر يُستحق له ما خدمه منه (payFactor) — كان يُستبعد كليًا
-  const emps = (org.employees || []).filter(e => (e.isActive !== false || String(e.endDate || '') >= month + '-01') && (org.branches || []).some(b => b.id === e.branchId));
-  const rows = payrollRowsOf(org, d.advances, emps, month, d);
+  const rows = payAccrualRows(org, d, month);
   { const ng = payNegRows(org, rows); if (ng.length) return { next: d, entries: [], negBlock: ng, msg: payNegMsg(ng) }; }   // v56.186: منع الصافي السالب (مطفأ افتراضيًا)
   { const nb = payNatBlock(org, rows, !!(org.gosiCfg || {}).enabled); if (nb.length) return { next: d, entries: [], natBlock: nb, msg: payNatBlockMsg(nb) }; }   // v56.85: منع الترحيل بلا جنسية (org.payrollCfg.blockUnknownNat — مطفأ افتراضيًا)
   const taken = new Set((d.ledgerEntries || []).map(x => x && x.id)), freeId = (k) => { if (!taken.has(k)) return k; let i = 2; while (taken.has(k + '_v' + i)) i++; return k + '_v' + i; };   // v56.79: بعد إلغاء استحقاق — معرّف جديد لا يصطدم بالملغى
   const entries = rows.filter(r => r.gross > 0).map(r => ({ id: freeId('le_acc_' + r.e.id + '_' + month), partnerKey: 'emp:' + r.e.id, date: month + '-28', month, kind: 'salary_accrual',
-    desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross, auto: true, ...(r.loan > 0.004 ? { loans: r.loans } : {}) }));   // v56.186: قسط القرض المثبّت
+    desc: 'استحقاق راتب شهر ' + month, src: 'salary', debit: 0, credit: r.gross, auto: true, ...(r.loan > 0.004 ? { loans: r.loans } : {}), ...(reviewedBy ? { postedBy: reviewedBy, reviewedBy } : {}) }));   // v56.250: المراجِع يُعدّ المرحّل (فصل المهام عند الصرف)   // v56.186: قسط القرض المثبّت
   return entries.length ? { entries, next: { ...d, ledgerEntries: [...entries, ...(d.ledgerEntries || [])] } } : { next: d, entries: [] };
 }
+/* ═════ v56.250 (HR-02/HR-03 — مراجعة الرواتب، قرار المالك) ═════
+   • HR-02: استحقاق الرواتب «التلقائي» تذكير لا ترحيل (payrollMode 'remind' افتراضيًا لكل المنشآت، حتى من حفظ الأتمتة قبل الإصدار).
+     الترحيل التلقائي (payrollMode 'post') لا يعمل إلا بعد «تمت مراجعة مسير الشهر» مسجّلة من معتمد (org.payrollReview[ym] = { by, byId, at }).
+   • HR-03: الاستحقاق يثبّت إجمالي كل موظف وقت ترحيله، والصرف يُحسب حيًّا. أي زيادة في الإجمالي بعده (مكافأة، إضافي، تعديل راتب، موظف جديد)
+     تُرحَّل «استحقاقًا تكميليًا» قبل الصرف، والصرف يُرفض ما بقي فرق موجب. النقص (جزاء/خصم/حذف مكافأة) قيده صحيح اليوم عبر تسوية الصرف فلا يُمنع. */
+const PAY_REVIEW_ROLES_MSG = 'مراجعة المسير يسجّلها المالك أو المحاسب أو الإدارة المالية';
+const payReviewOf = (org, ym) => { const r = ((org && org.payrollReview) || {})[ym]; return r && r.at ? r : null; };
+/** قرار التشغيل التلقائي ليوم ptd (بتوقيت الرياض): { action: 'none'|'remind'|'noack'|'post', month, pending, review } — دالة نقية بلا كتابة */
+function autoPayrollPlan(org, ops, ptd) {
+  const C = autoCfgOf(org), none = { action: 'none', month: '', pending: 0, review: null };
+  if (!C.payroll || !/^\d{4}-\d{2}-\d{2}$/.test(String(ptd || '')) || Number(ptd.slice(8, 10)) < C.payrollDay) return none;
+  const pm = prevMonthOf(ptd);
+  if (((ops && ops.ledgerEntries) || []).some(x => x && x.kind === 'salary_accrual' && x.month === pm && !fiVoided(x))) return { ...none, month: pm };
+  if (periodLocked(org, pm + '-28')) return { ...none, month: pm };
+  const live = payReviewGross(org, ops, pm);
+  if (!(live > 0.004)) return { ...none, month: pm };   // منشأة بلا رواتب للشهر ⇒ لا تذكير يومي (مراجعة الجودة)
+  const pending = ((ops && ops.rewardRequests) || []).filter(r => r && r.status === 'pending' && r.month === pm).length;
+  const review = payReviewOf(org, pm), base = { month: pm, pending, review, live };
+  if (C.payrollMode !== 'post') return { action: 'remind', ...base };
+  if (!review) return { action: 'noack', ...base };
+  // المراجعة تخص ما رُوجع: تغيّر الإجمالي بعدها أو طلب مكافأة/جزاء معلّق للشهر ⇒ لا ترحيل تلقائي (مراجعتا المحاسبة والجودة)
+  if (Math.abs((Number(review.gross) || 0) - live) > 0.004) return { action: 'stale', ...base };
+  if (pending) return { action: 'pend', ...base };
+  return { action: 'post', ...base };
+}
+const autoPayrollMsg = (P) => P.action === 'noack'
+  ? 'لم يُرحَّل استحقاق رواتب ' + P.month + ' تلقائيًا: لا توجد مراجعة معتمدة للمسير — يسجّل المحاسب أو المالك «تمت مراجعة المسير» من الرواتب، أو يُرحَّل يدويًا'
+  : P.action === 'stale' ? 'لم يُرحَّل استحقاق رواتب ' + P.month + ' تلقائيًا: تغيّر المسير بعد المراجعة (' + money(Number((P.review || {}).gross) || 0) + ' ← ' + money(P.live) + ') — أعد المراجعة من الرواتب'
+  : P.action === 'pend' ? 'لم يُرحَّل استحقاق رواتب ' + P.month + ' تلقائيًا: ' + P.pending + ' طلب مكافأة/جزاء للشهر بانتظار الاعتماد — اعتمده أو ارفضه أولًا'
+  : 'استحقاق رواتب ' + P.month + ' جاهز للمراجعة — لم يُرحَّل شيء تلقائيًا. راجع المسير ثم رحّله من الرواتب ← «ترحيل استحقاق الشهر للدفتر»' + (P.pending ? ' (' + P.pending + ' طلب مكافأة/جزاء للشهر بانتظار الاعتماد)' : '');
+/** HR-03: فرق إجمالي كل موظف بين المسير الحي ومجموع استحقاقاته غير الملغاة للشهر (الأصلي + التكميلي) — [{ id, name, acc, gross, diff }] بفرق فقط */
+function payAccrualGap(ops, month, rows) {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const L = ((ops && ops.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && !fiVoided(x));
+  if (!L.length) return [];
+  return (rows || []).map(r => { const acc = r2(sum(L.filter(x => x.partnerKey === 'emp:' + r.e.id), x => Number(x.credit) || 0)), gross = r2(Math.max(0, Number(r.gross) || 0));
+    return { id: r.e.id, name: r.e.name || r.e.id, acc, gross, diff: r2(gross - acc) }; }).filter(x => Math.abs(x.diff) > 0.004);
+}
+const payGapUp = (G) => (G || []).filter(x => x.diff > 0.004);
+const payGapMsg = (month, G) => { const U = payGapUp(G); return U.length ? 'لا يمكن تسجيل صرف رواتب ' + month + ': إجمالي ' + U.length + ' موظف زاد بعد ترحيل الاستحقاق (' + U.slice(0, 3).map(x => x.name + ': +' + money(x.diff)).join('، ') + (U.length > 3 ? '، +' + (U.length - 3) + ' آخرون' : '') + ') — رحّل «استحقاقًا تكميليًا» للفرق أولًا' : ''; };
+/** HR-03: الاستحقاق التكميلي — قيد salary_accrual لكل فرق موجب (supp: true)، بمعرّف لا يصطدم، ولا شيء في شهر مقفل أو بعد صرفه */
+function payrollSuppApply(d, org, month, rows, by) {
+  if (periodLocked(org, month + '-28')) return { next: d, entries: [] };
+  if (((d && d.ledgerEntries) || []).some(x => x && x.kind === 'salary_payout' && x.month === month && !fiVoided(x))) return { next: d, entries: [] };
+  const U = payGapUp(payAccrualGap(d, month, rows)); if (!U.length) return { next: d, entries: [] };
+  // موظف بلا استحقاق سابق للشهر (عُيّن بعد الترحيل): قسط قرضه يُثبَّت على تكميليه كما على الأصلي (وإلا ضاع القسط — مراجعة المحاسبة)
+  const had = new Set(((d && d.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && !fiVoided(x)).map(x => x.partnerKey)), rowOf = (id) => (rows || []).find(r => r.e.id === id);
+  const taken = new Set(((d && d.ledgerEntries) || []).map(x => x && x.id)), freeId = (k) => { let i = 1; while (taken.has(k + '_s' + i)) i++; taken.add(k + '_s' + i); return k + '_s' + i; };
+  const entries = U.map(x => ({ id: freeId('le_acc_' + x.id + '_' + month), partnerKey: 'emp:' + x.id, date: month + '-28', month, kind: 'salary_accrual',
+    desc: 'استحقاق تكميلي راتب شهر ' + month, src: 'salary', debit: 0, credit: x.diff, supp: true, ...(by ? { postedBy: by } : {}),
+    ...(!had.has('emp:' + x.id) && rowOf(x.id) && rowOf(x.id).loan > 0.004 ? { loans: rowOf(x.id).loans } : {}) }));
+  return { entries, next: { ...d, ledgerEntries: [...entries, ...((d && d.ledgerEntries) || [])] } };
+}
+export { PAY_REVIEW_ROLES_MSG, payReviewOf, payAccrualRows, payReviewGross, autoPayrollPlan, autoPayrollMsg, payAccrualGap, payGapUp, payGapMsg, payrollSuppApply };
 /** أوامر الشراء المقترحة من النفاد: لكل مورد ومستودع — الكمية حتى ضعف الحد الأدنى، بآخر سعر شراء، وبلا ما في أمر مفتوح */
 function poSuggestions(org, ops) {
   if (!whOn(org)) return [];
@@ -13112,9 +13175,10 @@ function payrollRowsOf(org, advances, emps, month, lx) {
     const gEr = (gosiOn && e0.gosiSubject && pf.f > 0) ? r2(gr.base * gr.er / 100) : 0;
     // v56.186: أقساط القروض — الشهر المرحّل استحقاقه يُقرأ قسطه المثبّت، وغيره يُحسب من الباقي المحصَّل فعلًا ويُحدّ بالمتاح من الصافي
     const LX = { ...(lx || {}), advances: (lx && lx.advances) || advances };   // القروض من السجل الكامل إن أُعطي (لا يضيع قرض موظف نُقل بين الفروع)
-    const accE = ((lx && lx.ledgerEntries) || []).find(x => x && x.kind === 'salary_accrual' && x.month === month && x.partnerKey === 'emp:' + e0.id && !fiVoided(x));
+    // v56.250 (HR-03): قد يكون للموظف أكثر من استحقاق للشهر (الأصلي + التكميلي) — الأقساط المثبّتة تُجمع منها كلها (كان .find فيُخفي التكميليُّ الأحدثُ قسطَ الأصلي)
+    const accL = ((lx && lx.ledgerEntries) || []).filter(x => x && x.kind === 'salary_accrual' && x.month === month && x.partnerKey === 'emp:' + e0.id && !fiVoided(x)), accE = accL.length ? accL[0] : null;
     const loans = {}; let loanDue = 0;
-    if (accE) Object.entries(accE.loans || {}).forEach(([id, v]) => { if (Number(v) > 0.004) loans[id] = r2(v); });
+    if (accE) accL.forEach(a => Object.entries(a.loans || {}).forEach(([id, v]) => { if (Number(v) > 0.004) loans[id] = r2((loans[id] || 0) + Number(v)); }));
     // المتاح للقسط: الأقل من صافي الشهر ومن نصف الأجر المستحق بعد المحسومات كلها — الجزاءات والخصومات وحصة الموظف من التأمينات والسحب على الراتب
     // (المادة 92: لا تزيد المحسومات في جميع الأحوال على نصف الأجر المستحق — قرار المالك 2026-12-11)
     else if (pf.f > 0) { let avail = Math.max(0, Math.min(r2(gross - cuts - gEmp - draws0), r2(gross / 2 - cuts - gEmp - draws0)));
