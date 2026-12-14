@@ -1248,8 +1248,11 @@ function pinScopeOf(core, brMap, pc = {}) {
   const sw = (b) => on.has(b) || !!(M[b] && M[b]._pinSrc !== undefined);
   const ks = Object.keys(M);
   if (!on.size && !ks.some(sw)) return null;
-  const trusted = (b) => { const v = M[b] || {}; if (v._pinSrc !== undefined) return Array.isArray(v.hrPins) ? v.hrPins : [];
-    return mc.has(b) ? (((mc.get(b) || {}).hrPins) || []) : []; };
+  // مراجعة الأمن (الجولة الثانية): القواعد تتحقق ممن يكتب مستند الفرع لا من محتواه — فمدير الفرع A قد يضع في pin_A سجلًا لموظف الفرع B.
+  // لذا لا يُقبل من pin_<b> إلا سجل فرعه b، ولموظف فرعه b (أو موظف لا يُعرف فرعه)؛ غير ذلك يُهمل فلا يظلّل سجل فرعه ولا يُنقل إليه عند الحفظ.
+  const own = (b) => (p) => p && typeof p === 'object' && p.branchId === b && (!empBr.get(p.employeeId) || empBr.get(p.employeeId) === b);
+  const trusted = (b) => { const v = M[b] || {}; const raw = v._pinSrc !== undefined ? (Array.isArray(v.hrPins) ? v.hrPins : []) : (mc.has(b) ? (((mc.get(b) || {}).hrPins) || []) : []);
+    return raw.filter(own(b)); };
   const covered = new Set(); ks.filter(sw).forEach(b => trusted(b).forEach(p => { if (p && p.employeeId) covered.add(p.employeeId); }));
   const owned = (id) => !!id && (covered.has(id) || on.has(empBr.get(id)));
   let out = [];

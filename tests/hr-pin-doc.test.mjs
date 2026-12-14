@@ -217,6 +217,22 @@ test('F1) التجميع في جلسة مركزية/متعددة الفروع: �
   const L = E.composeOps(core, { bA: brA }); assert.deepEqual(L.hrPins.map(p => p.id), ['c1', 'c2', 'a1', 'a2', 'a3', 'a4']);
 });
 
+test('مراجعة الأمن (الجولة الثانية): سجل لفرع آخر داخل مستند أرقام فرع منقول يُهمل — لا يظلّل سجل فرعه ولا يُنقل إليه عند الحفظ', () => {
+  const pr = (id, b, emp, h) => ({ id, branchId: b, employeeId: emp, pinHash: h, badgeHash: '', updatedAt: '2026-12-01T00:00:00Z' });
+  for (const bBon of [true, false]) {
+    E.pinModeSet({ hrPinDoc: { branches: bBon ? ['bA', 'bB'] : ['bA'] }, employees: [{ id: 'eA', branchId: 'bA' }, { id: 'eB', branchId: 'bB' }] });
+    // مدير الفرع A يضع في pin_bA سجلًا لموظف الفرع B (بفرع B وبفرع A)
+    const brA = E.pinJoin({ hrPins: [] }, { b: 'bA', hrPins: [pr('a1', 'bA', 'eA', H1), pr('evil', 'bB', 'eB', SHA), pr('evil2', 'bA', 'eB', SHA)] });
+    const brB = bBon ? E.pinJoin({ hrPins: [] }, { b: 'bB', hrPins: [pr('b1', 'bB', 'eB', H2)] }) : { hrPins: [pr('b1', 'bB', 'eB', H2)] };
+    const ops = E.composeOps(null, { bA: brA, bB: brB });
+    assert.deepEqual(ops.hrPins.map(p => p.id).sort(), ['a1', 'b1'], 'الفرع B ' + (bBon ? 'منقول' : 'غير منقول'));
+    assert.equal(ops.hrPins.find(p => p.employeeId === 'eB').id, 'b1');
+    const { br } = E.splitOps(ops, ['bA', 'bB']);
+    assert.deepEqual(br.bB.hrPins.map(p => p.id), ['b1'], 'لا يُنقل السجل الدخيل إلى الفرع B عند الحفظ');
+    assert.deepEqual(br.bA.hrPins.map(p => p.id), ['a1']);
+  }
+  E.pinModeSet({});
+});
 test('مراجعة الأمن (ب): التراجع لا يعيد ما كُتب في الحقل القديم بعد النقل افتراضيًا، والمعاينة تعدّه', async () => {
   seed(); assert.equal((await E.pinSplitBranch('b1', ADMIN, { backup: okBackup })).ok, true);
   const movedAt = get('rms8:pin_b1').movedAt; assert.ok(movedAt);
