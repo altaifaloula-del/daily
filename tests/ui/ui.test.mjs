@@ -11028,3 +11028,60 @@ test('v56.241 حجب بيانات الموظفين H2b: الآيبان مقنّ�
     await p.screenshot({ path: dir + '/03-partners-en.png' });
     assert.deepEqual(errs, []); await ctx.close(); }
 });
+
+/* ——— v56.249 (AC-1، مراجعة 2026-12-14، قرار المجلس واعتماد المالك): موضع البند في قائمة الدخل صريح لا بتخمين الاسم ——— */
+test('v56.249 AC-1 بنود المصروفات: البند الجديد يلزمه موضعه في قائمة الدخل، والمقترح يُعتمد بلا تغيير أرقام، ووسم «تقدير» في القوائم', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Admin/admin');
+  await p.locator('button:has-text("بنود المصروف")').first().click(); await p.waitForTimeout(300); await settle(p);
+  assert.equal(await p.locator('[data-cogscls]').count(), 1, 'قائمة الحسابات غير المؤكدة ظاهرة');
+  const n0 = await p.locator('[data-cogscls-row]').count(); assert.ok(n0 >= 1);
+  const shot = (f) => { const d = path.join(root, 'PROJECT_AUDIT', 'V56', 'design', 'cogs-cls-249'); fs.mkdirSync(d, { recursive: true }); return p.screenshot({ path: path.join(d, f) }); };
+  await shot('unconfirmed-list.png');
+  // بند جديد بلا اختيار ⇒ رفض
+  const c0 = await p.evaluate(() => (window.curOrg.expenseCats || []).length);
+  await p.click('button:has-text("بند جديد")'); await p.fill('.modal input.inp >> nth=0', 'ذبائح طازجة');
+  await p.evaluate(() => { window.lastSay = ''; });
+  await p.click('.modal button:has-text("حفظ البند")'); await p.waitForTimeout(400);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /اختر موضع البند في قائمة الدخل/);
+  assert.equal(await p.evaluate(() => (window.curOrg.expenseCats || []).length), c0, 'لم يُحفظ');
+  await p.selectOption('.modal select[data-catcls]', 'pur');
+  await shot('new-category-choice.png');
+  await p.click('.modal button:has-text("حفظ البند")'); await p.waitForFunction(() => /تم حفظ البند/.test(window.lastSay || ''), null, { timeout: 5000 });
+  const r = await p.evaluate(() => { const L = window.curOrg.expenseCats, i = L.findIndex(x => x.n === 'ذبائح طازجة'), c = L[i]; const code = c.acc || ('51' + String(i + 1).padStart(2, '0')); return { code, cls: (window.curOrg.accCls || {})[code] }; });
+  assert.equal(r.cls, 'pur', 'كُتب الموضع في الحفظ نفسه: ' + r.code);
+  // اعتماد كل المقترحات ⇒ لا قائمة
+  await p.click('[data-cogscls-all]'); await p.waitForFunction(() => /اعتُمد موضع/.test(window.lastSay || ''), null, { timeout: 5000 }); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-cogscls]').count(), 0, 'كلها مؤكدة');
+  assert.ok(await p.locator('[data-catcls-ok]').count() >= 1, 'وسم المؤكد على البطاقات');
+  assert.ok(await p.evaluate(() => (window.curOrg.expenseCats || []).every(c => /^(1401|51\d{2,3})$/.test(String(c.acc || '')))), 'رموز البنود ثُبّتت مع الموضع فلا ينتقل بإعادة الترتيب');
+  await shot('all-confirmed.png');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.249 AC-1 القوائم المالية: وسم «تقدير» مع حساب غير مؤكد ويزول بعد الاعتماد', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/fs');
+  const has = await p.locator('[data-cogscls-est]').count();
+  if (has) {
+    await p.evaluate(() => { const C = {}; ['5101','5102','5103','5104','5105','5106','5107','5108','5109','5110','5111','5112','5113','5114','5115','5116','5117','5118','5119','5120','5199'].forEach(c => { C[c] = 'exp'; }); window.setOrg(g => ({ ...g, accCls: { ...C, ...(g.accCls || {}) } })); });
+    await p.waitForTimeout(400);
+  }
+  assert.equal(has, 1, 'ظاهر في بيانات التجربة (بنود بلا تصنيف صريح)');
+  assert.equal(await p.locator('[data-cogscls-est]').count(), 0, 'يزول بعد الاعتماد');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.249 AC-1 بنود المصروفات: «اعتماد كل المقترحات» لا يغيّر مجمل الربح، وبند السلف لا يُكتب له موضع', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Admin/admin');
+  await p.locator('button:has-text("بنود المصروف")').first().click(); await p.waitForTimeout(300); await settle(p);
+  // مجمل الربح قبل وبعد: من نفس المحرك عبر شاشة القوائم بعد الاعتماد
+  const before = await p.evaluate(() => window.curOrg.accCls || {});
+  await p.click('[data-cogscls-all]'); await p.waitForFunction(() => /اعتُمد موضع/.test(window.lastSay || ''), null, { timeout: 5000 });
+  const after = await p.evaluate(() => window.curOrg.accCls || {});
+  assert.ok(Object.keys(after).length > Object.keys(before).length);
+  assert.ok(Object.keys(after).every(c => /^51\d{2,3}$/.test(c)), 'لا موضع لحساب غير مصروف (السلف 1401)');
+  assert.deepEqual(errs, []); await ctx.close();
+  // مقارنة مجمل الربح: فتح القوائم المالية في سياقين (قبل/بعد) بالبيانات نفسها
+  const g = async (cls) => { const o = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/fs');
+    if (cls) { await o.p.evaluate((c) => window.setOrg(g => ({ ...g, accCls: c })), cls); await o.p.waitForTimeout(400); }
+    const t = await o.p.evaluate(() => { document.querySelectorAll('[data-cogscls-est]').forEach(x => x.remove()); return document.querySelector('#r').innerText; }); await o.ctx.close(); return t; };
+  const t0 = await g(null), t1 = await g(after);
+  assert.match(t0, /مجمل الربح/); assert.equal(t1, t0, 'القوائم المالية حرفيًا كما هي بعد اعتماد كل المقترحات (عدا وسم «تقدير»)');
+});

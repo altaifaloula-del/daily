@@ -5162,6 +5162,8 @@ function closeAutoChecks(A, ops, month, org) {
     ...(org && whtDueDay(org) ? (() => { const pm = t4PrevYm(month), u = whtUnpaidAt(A, pm + '-31', end);   // v56.51 (2-أ): بموعد يُدخله المالك ويؤكّده المختص فقط
       return [{ k: 'whtdue', ar: 'ضريبة الاستقطاع المستحقة عن ' + pm + ' وما قبله مُورَّدة (مدين 2107) — الموعد يوم ' + whtDueDay(org) + ' من ' + month, n: u > 0.004 ? 1 : 0, amt: u }]; })() : []),
     ...(org && subChkOn(org) ? subledgerChecks(A, org, ops, month) : []),   // v56.104 ت2: تنبيه فقط (soft)
+    // v56.249 (AC-1): تنبيه (لا يمنع القفل — المنع يحتاج قرار المالك) — حساب مصروف حرّك الشهر وموضعه في قائمة الدخل مقترح من اسمه
+    ...(org ? (() => { const u = cogsUnconfirmedIn(A, org, month); return u.length ? [{ k: 'cogscls', soft: true, ar: 'تنبيه: حساب مصروف حرّك الشهر وموضعه في قائمة الدخل (تكلفة مبيعات أم تشغيل) مقترح من اسمه — اعتمده قبل القفل من الإدارة ← بنود المصروفات (بعد القفل لا يُغيَّر): ' + u.join('، '), n: u.length }] : []; })() : []),
     { k: 'unb', ar: 'كل قيود الشهر متوازنة', n: unb.length },
     { k: 'susp', ar: 'الحساب المعلّق 9999 والرموز غير المعرّفة رصيدها صفر', n: suspBad.length ? 1 : 0, amt: susp },
     // v56.78 (قرارا المالك): التوريد المستلم لإغلاق مرفوض، وفرق بانتظار استرداد — يمنعان القفل دائمًا أيضًا (trCloseBlock في doLock)
@@ -5327,7 +5329,22 @@ export { coaClashNew };
 /** حسابات الرقابة: يحرّكها سجلها الفرعي (موردون، عملاء، مخزون) — القيد اليدوي عليها استثناء لمسؤول النظام */
 const coaCtlCodes = (org) => new Set(['2101', '1380', '1601', '1609', '2105', ...((org && org.warehouses) || []).map(w => w && w.accCode).filter(Boolean).map(String)]);
 export { COA_SUBS, coaSubsOf, coaV2On, coaDefSub, cfParts, coaCtlCodes };
-const isCogsAcc = (a) => a.sub ? a.sub === 'cogs' : a.cls === 'pur' ? true : a.cls === 'exp' ? false : ['5501', '5502', '5503', '5504', '5505', '5506', '5508', '5198', '5150'].includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
+const COGS_FIXED = ['5501', '5502', '5503', '5504', '5505', '5506', '5508', '5198', '5150'];
+const isCogsAcc = (a) => a.sub ? a.sub === 'cogs' : a.cls === 'pur' ? true : a.cls === 'exp' ? false : COGS_FIXED.includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
+/* v56.249 (AC-1، مراجعة 2026-12-14؛ قرار المجلس واعتماد المالك: يسري للجميع): موضع حساب المصروف 51xx في قائمة الدخل (تكلفة مبيعات أم تشغيل)
+   كان يُحسم بتخمين من اسمه (IS_COGS_RX) ما لم يُصنَّف صراحة. لا يتغير أي رقم: التخمين يبقى قيمة العرض نفسها، لكنه «مقترح — غير مؤكد»
+   حتى يعتمده المحاسب بحفظ صريح في org.accCls (pur/exp)، أو بتبويب صريح في الدليل المتقدم (coaV2.meta.sub). البند الجديد يلزمه الاختيار. */
+const cogsSubExplicit = (org, code) => { const m = (((org || {}).coaV2 || {}).meta || {})[code] || {}; return !!(coaV2On(org) && m.sub && COA_SUBS[m.sub] && COA_SUBS[m.sub].kind === 'exp'); };
+/** حسابات مصروف 51xx موضعها في قائمة الدخل مقترح من الاسم لا مؤكد: [{ code, name, sugg: 'pur'|'exp' }] */
+function cogsUnconfirmed(A, org) {
+  return (((A || {}).accounts) || []).filter(a => a && a.kind === 'exp' && /^51/.test(String(a.code)) && !COGS_FIXED.includes(String(a.code)) && a.cls !== 'pur' && a.cls !== 'exp' && !cogsSubExplicit(org, String(a.code)))
+    .map(a => ({ code: String(a.code), name: a.name || '', sugg: isCogsAcc({ ...a, sub: '', cls: '' }) ? 'pur' : 'exp' }));
+}
+/** هل حرّك حسابٌ غير مؤكد التصنيف قيدًا في الشهر؟ ⇒ الرموز */
+const cogsUnconfirmedIn = (A, org, month) => { const U = new Set(cogsUnconfirmed(A, org).map(x => x.code)); if (!U.size) return []; const hit = new Set();
+  ((A || {}).entries || []).forEach(e => { if (String(e.date || '').slice(0, 7) === month) (e.lines || []).forEach(l => { if (U.has(String(l.code)) && ((l.debit || 0) || (l.credit || 0))) hit.add(String(l.code)); }); });
+  return [...hit].sort(); };
+export { COGS_FIXED, isCogsAcc, cogsUnconfirmed, cogsUnconfirmedIn };
 const isLayout = (accounts, balFn, keep) => {
   const r2 = (n) => Math.round(n * 100) / 100;
   const L = (a, sg) => ({ code: a.code, name: a.name, amt: r2(sg * balFn(a)) });
@@ -5601,7 +5618,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.244';
+const APP_VER = 'v56.249';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

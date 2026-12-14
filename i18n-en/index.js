@@ -111,6 +111,8 @@ import * as P84 from './b80-hr-pii-h2.js';   // v56.239 حجب بيانات ال
 parts.push(P84);
 import * as P86 from './b82-hr-pii-h2b.js';   // v56.241 حجب بيانات الموظفين H2b
 parts.push(P86);
+import * as P88 from './b84-cogs-cls.js';   // v56.249 موضع بنود المصروفات في قائمة الدخل (AC-1)
+parts.push(P88);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
