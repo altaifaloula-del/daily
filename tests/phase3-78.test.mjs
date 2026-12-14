@@ -430,8 +430,10 @@ test('(قرار المالك ١) إغلاق مرفوض وتوريده مستلم
   const AC = E.closeAutoChecks(E.buildAccounting(org0(), ops), ops, '2026-11', org0()).find(c => c.k === 'trheld');
   assert.equal(AC.ok, false); assert.equal(AC.rows.length, 1);
   const acc = fs.readFileSync('mods/acct/Accounting.jsx', 'utf8');
-  assert.match(acc, /const tb = trCloseBlock\(ops, m, org\); if \(tb\) return say\(/, 'في مسار القفل نفسه — بلا شرط مفتاح قائمة الإقفال');
-  assert.ok(acc.indexOf('const tb = trCloseBlock(ops, m, org)') < acc.indexOf('const blk = closeLockBlock('), 'قبل فحص القائمة المشروط');
+  // v56.248: موانع القفل مجمّعة في lockGate (يستعملها القفل وإقفال السنة)، ومسار القفل يرفض بأي سبب منها
+  assert.match(acc, /const tb = trCloseBlock\(ops, m, o\); if \(tb\) return tb/, 'في موانع القفل — بلا شرط مفتاح قائمة الإقفال');
+  assert.match(acc, /const g = lockGate\(m\); if \(g\) return say\(\/\^لا قفل\/\.test\(g\) \? g : 'لا قفل — ' \+ g, 'no'\);/, 'في مسار القفل نفسه');
+  assert.ok(acc.indexOf('const tb = trCloseBlock(ops, m, o)') < acc.indexOf('const blk = closeLockBlock('), 'قبل فحص القائمة المشروط');
   const tr = fs.readFileSync('mods/acct/Treasury.jsx', 'utf8'); assert.match(tr, /data-trheld/); assert.match(tr, /label: 'توريد من ' \+ t\.branchName \+ \(trFlag\[t\.closingId\]/, 'سطر صريح في كشف الخزينة');
   assert.match(fs.readFileSync('mods/acct/Dashboard.jsx', 'utf8'), /data-trheld-dash/, 'تنبيه بالعدد في لوحة المكتب الرئيسي');
   assert.match(fs.readFileSync('App.jsx', 'utf8'), /push\('fin:trheld:'/, 'وفي مهامي للمركز');
@@ -542,7 +544,7 @@ test('(اليتيم) استرداد مرحّل مرتبط بإغلاق غير م
   // رصيد 9999 من مصدر آخر لا يُمنع به عبر هذا المسار
   assert.equal(E.trCloseBlock({ journalManual: [{ id: 'j', date: '2026-03-01', status: 'posted', lines: [{ code: '9999', debit: 5, credit: 0 }, { code: '1101', debit: 0, credit: 5 }] }] }, '2026-03', org), '');
   const AC = E.closeAutoChecks(E.buildAccounting(org, orphan), orphan, '2026-03', org).find(c => c.k === 'trheld'); assert.equal(AC.ok, false);
-  assert.match(fs.readFileSync('mods/acct/Accounting.jsx', 'utf8'), /const tb = trCloseBlock\(ops, m, org\); if \(tb\)/, 'في مسار القفل بلا شرط مفتاح');
+  assert.match(fs.readFileSync('mods/acct/Accounting.jsx', 'utf8'), /const tb = trCloseBlock\(ops, m, o\); if \(tb\)/, 'في مسار القفل بلا شرط مفتاح (v56.248: lockGate)');
 });
 
 // ═══ ١٦) المسار المستقل لأمر الصرف في القواعد (حد 1000 عملية): ثوابته = جدوله حرفيًا ═══
