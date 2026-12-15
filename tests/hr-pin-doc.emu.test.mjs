@@ -1,5 +1,5 @@
 /**
- * v56.259 — HR-07: تسلسل النقل والتراجع على محاكي Firestore الحقيقي بطبقة التخزين نفسها (fsWrite/fsWriteIf من storage.js) وبالقواعد نفسها
+ * v56.264 — HR-07: تسلسل النقل والتراجع على محاكي Firestore الحقيقي بطبقة التخزين نفسها (fsWrite/fsWriteIf من storage.js) وبالقواعد نفسها
  * (firestore.rules أو RULES_FILE). يعمل ضمن npm run test:rules ويتخطى نفسه بلا محاكٍ مع ذكر السبب. كل البيانات وهمية.
  */
 import { test, before, after } from 'node:test';

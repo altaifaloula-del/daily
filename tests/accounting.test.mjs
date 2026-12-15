@@ -691,7 +691,7 @@ test('الدستور: قوائم الأدوار في قواعد Firestore تطا
   assert.deepEqual(listOf('GRN'), f((r, k) => !!E.rolePost(k)), 'فاحصو الاستلام = canInspect (rolePost)');
   assert.deepEqual(listOf('PINV'), [...E.INV_BILLERS].sort(), 'محوّلو الفاتورة = INV_BILLERS');
   assert.deepEqual(listOf('BRPUR'), [...E.BR_PURCHASERS].sort(), 'طلب/استلام الفرع = BR_PURCHASERS (مدير الفرع)');
-  // v56.259 HR-07 (قرار المالك 2026-12-14): كاتبو أرقام PIN = HR_PIN_WRITERS = من له شاشة الحضور ما عدا الكاشير
+  // v56.264 HR-07 (قرار المالك 2026-12-14): كاتبو أرقام PIN = HR_PIN_WRITERS = من له شاشة الحضور ما عدا الكاشير
   assert.deepEqual(listOf('HRPIN'), [...E.HR_PIN_WRITERS].sort(), 'كاتبو أرقام PIN = HR_PIN_WRITERS');
   assert.deepEqual(listOf('HRPIN'), f((r, k) => (r.tabs || []).includes('attendance') && k !== 'cashier'), 'كاتبو أرقام PIN = أصحاب شاشة الحضور بلا الكاشير');
 });

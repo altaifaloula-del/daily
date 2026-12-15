@@ -21,7 +21,7 @@ export const KEYS = {
 export const brKey = (branchId) => 'rms8:br_' + branchId;
 export const bfKey = (branchId) => 'rms8:bf_' + branchId;
 export const lybKey = (branchId) => 'rms8:lyb_' + branchId;   // v56.37: أسماء عملاء الولاء لكل فرع (يقرؤها الفرع والمركز)
-export const hrPinKey = (branchId) => 'rms8:pin_' + branchId;   // v56.259 (HR-07): أرقام PIN وبطاقات QR للفرع المنقول — يكتبها مدير الفرع والمركز (لا الكاشير)، ويقرؤها الفرع
+export const hrPinKey = (branchId) => 'rms8:pin_' + branchId;   // v56.264 (HR-07): أرقام PIN وبطاقات QR للفرع المنقول — يكتبها مدير الفرع والمركز (لا الكاشير)، ويقرؤها الفرع
 
 export const kb = (o) => Math.round(JSON.stringify(o || {}).length / 1024);
 

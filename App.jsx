@@ -1003,18 +1003,18 @@ async function brRead(b, tryMode) {
     const M = await posMonthsRead(b, r.value, !tryMode);   // v56.71.1: الذاكرة للعرض فقط؛ مسار الكتابة من الخادم
     r = { ...r, value: posJoin(r.value, M.vals), ...(M.failed ? { failed: true } : {}), ...(M.denied ? { denied: true } : {}) };
   }
-  if (r.denied || !PIN_ON.has(b)) return r;   // v56.259: الفرع غير المنقول كما كان حرفيًا (بلا أي قراءة إضافية)
+  if (r.denied || !PIN_ON.has(b)) return r;   // v56.264: الفرع غير المنقول كما كان حرفيًا (بلا أي قراءة إضافية)
   const P = await pinRead(b, tryMode);
   if (P.denied) return { ...r, denied: true };
   if (!P.failed) PIN_MC.set(b, P.value || null);
   return { ...r, value: pinJoin(r.value, P.value), ...(P.failed ? { failed: true } : {}) };
 }
 async function brCompose(b, v) { if (!posSplitOn(v)) return v; const M = await posMonthsRead(b, v, true); return posJoin(v, M.vals); }   // v56.71.1: الاستماع يقرأ الأشهر المفتوحة فقط
-/** v56.259: الاستماع للفرع المنقول — تُضم أرقامه من ذاكرة مستندها (بلا قراءة)؛ وغير المنقول كما هو */
+/** v56.264: الاستماع للفرع المنقول — تُضم أرقامه من ذاكرة مستندها (بلا قراءة)؛ وغير المنقول كما هو */
 const pinCompose = (b, v) => PIN_ON.has(b) ? pinJoin(v, PIN_MC.has(b) ? PIN_MC.get(b) : undefined) : v;
 /** كتابة مستند الفرع (مجمّعًا) — المفصول: الأشهر المتغيرة فقط ثم المستند الصغير؛ تعيد 'ok' | 'conflict' | 'fail' */
 async function brWrite(b, doc, prev) {
-  if (prev && prev._pinSrc !== undefined) {   // v56.259: الفرع المنقول — الأرقام إلى مستندها، والحقل القديم يمرّ كما هو
+  if (prev && prev._pinSrc !== undefined) {   // v56.264: الفرع المنقول — الأرقام إلى مستندها، والحقل القديم يمرّ كما هو
     const P = await pinWritePart(b, doc, prev);
     if (!P.doc) return P.r;
     doc = P.doc;
@@ -1047,18 +1047,18 @@ async function posSplitBranch(b) {
 async function posUnsplitBranch(b) {
   const r = await brRead(b, true); if (r.denied || r.failed) return { ok: false, err: 'تعذّرت قراءة الفرع أو أحد أشهره' };
   const doc = r.value || {}; if (!posSplitOn(doc)) return { ok: true, already: true };
-  const { posMonths, _posLegacy, ...rest } = doc; const w = await cloud.setIfUnchanged(brKey(b), pinStrip(rest));   // v56.259: لا تُكتب أرقام مستند PIN في الحقل القديم
+  const { posMonths, _posLegacy, ...rest } = doc; const w = await cloud.setIfUnchanged(brKey(b), pinStrip(rest));   // v56.264: لا تُكتب أرقام مستند PIN في الحقل القديم
   return w === 'ok' ? { ok: true, n: (doc.posOrders || []).length } : { ok: false, err: 'تعذّر تحديث مستند الفرع (' + w + ')' };
 }
 
-/* ===== v56.259 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): أرقام PIN وبطاقات QR في مستند خاص لكل فرع rms8_pin_<b> =====
+/* ===== v56.264 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): أرقام PIN وبطاقات QR في مستند خاص لكل فرع rms8_pin_<b> =====
    يكتبه HR_PIN_WRITERS وحدهم (قواعد Firestore: [ROLES:HRPIN])، ويقرؤه كل عضو في الفرع كما اليوم (الكشك يتحقق في المتصفح).
    • المفتاح org.hrPinDoc.branches (ومرآته في الدليل) يكتبه المسؤول وحده. غيابه = السلوك القديم حرفيًا بلا أي قراءة إضافية.
    • الفرع المنقول: الأرقام من مستندها وحده، وما في الحقل القديم بمستند الفرع **يُتجاهل ولا يُدمج** (يكتبه أي عضو والقواعد لا ترى داخله)،
      والحفظ العادي يمرّره كما هو؛ لا يغيّره إلا النقل والتراجع.
    • hrPins يبقى في BR_COLS: كل الشاشات تعمل على ops.hrPins المدمجة؛ الفصل عند حواف التخزين فقط (كفصل فواتير نقطة البيع v52.7). */
 const PIN_COLS = ['hrPins'];
-const PIN_MIN_CV = 585900;   // v56.259 — لا نقل قبل رفع الإصدار الإلزامي إليه: الأجهزة الأقدم تقرأ الحقل القديم وحده
+const PIN_MIN_CV = 586400;   // v56.264 — لا نقل قبل رفع الإصدار الإلزامي إليه: الأجهزة الأقدم تقرأ الحقل القديم وحده
 const PIN_ON = new Set(), PIN_MC = new Map();
 const PIN_EMP = new Map();   // F1 (مراجعة الأمن): رقم الموظف ← فرعه من المنشأة/الدليل — لمعرفة من يغطيه فرع منقول عند التجميع
 /** فروع المفتاح من المنشأة أو الدليل — معرّفات فقط */
@@ -1246,7 +1246,7 @@ const PIN_ACT_AR = { move: 'يُنقل', ignored: 'مُتجاهَل — الفر
 const pinPlanRows = (plan) => ((plan && plan.rows) || []).map(r => [r.employeeId, r.name, r.hasPin ? 'نعم' : 'لا', r.hasBadge ? 'نعم' : 'لا', r.format === 'p2' ? 'p2 (PBKDF2)' : r.format === 'sha' ? 'قديمة (SHA)' : '—', r.updatedAt || '', r.dup ? String(r.dup) : '', PIN_ACT_AR[r.act] || r.act])
   .concat(((plan && plan.leftover) || []).map(e => [e.employeeId, e.name, 'نعم (قديم في ملف الموظف)', '', '', '', '', 'باقٍ من v24 — لا يُنقل']));
 
-/** F1 (مراجعة الأمن v56.259): ops.hrPins الموثوقة متى نُقل أي فرع — وإلا null (التجميع القديم حرفيًا).
+/** F1 (مراجعة الأمن v56.264): ops.hrPins الموثوقة متى نُقل أي فرع — وإلا null (التجميع القديم حرفيًا).
  *  الشاشات تبحث بـ find(employeeId) فأول سجل يغلب: سجل محقون في المركزي (يكتبه المحاسب ومراقب التكلفة) أو في الحقل القديم لفرع
  *  غير منقول (يكتبه كاشيره) كان يحجب سجل الفرع المنقول، بل ينتقل إلى مستند أرقامه عند حفظ مدير (splitOps بالفرع). لذا:
  *  • الفرع المنقول: سجلات مستند أرقامه وحدها (من الضم، أو من ذاكرة مستنده إن غابت العلامات — وإلا لا شيء).
@@ -1321,7 +1321,7 @@ function dirOf(org) {
     uiCfg: uiCfgDir(org),   // v56.86: مفتاح «شرح الأقسام خلف i» (منطقي وحده) — كي تتبع أجهزة الفروع إعداد المنشأة
     // v24.0: إعدادات HR غير الحساسة التي تحتاجها شاشات الفروع (سماحية التأخير، أوزان الدرجة، قواعد النقاط، أهداف KPI)
     hrPolicies: org.hrPolicies || {}, pointsRules: org.pointsRules || {}, kpiTargets: org.kpiTargets || {}, rewardTiers: org.rewardTiers || {}, trainingPrograms: org.trainingPrograms || [], roleKpis: org.roleKpis || [],
-    ...(pinBranchesOf(org).length ? { hrPinDoc: { branches: pinBranchesOf(org) } } : {}),   // v56.259 (HR-07): فروع «أرقام PIN في مستندها» — معرّفات فقط، وغيابها = الدليل كما كان حرفيًا
+    ...(pinBranchesOf(org).length ? { hrPinDoc: { branches: pinBranchesOf(org) } } : {}),   // v56.264 (HR-07): فروع «أرقام PIN في مستندها» — معرّفات فقط، وغيابها = الدليل كما كان حرفيًا
     setupComplete: true, migratedV9: org.migratedV9 || ''
   };
 }
@@ -5912,7 +5912,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.262';
+const APP_VER = 'v56.264';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6221,7 +6221,7 @@ function PlatformApp() {
   const lastDupMsg = useRef(''); const lastNegMsg = useRef(''); const lastFiMsg = useRef('');
   const lastWriteErr = useRef('');   // 'denied' | 'net' | 'scope' | ''
   const [brSetVer, setBrSetVer] = useState(0);   // v27.3: يتغيّر عند تغيّر مجموعة الفروع المشترَك بها — يُعيد بناء الاشتراكات الحيّة
-  const [pinVer, setPinVer] = useState(0);   // v56.259: يتغيّر عند تغيّر فروع «أرقام PIN في مستندها» — يُعيد بناء الاستماع
+  const [pinVer, setPinVer] = useState(0);   // v56.264: يتغيّر عند تغيّر فروع «أرقام PIN في مستندها» — يُعيد بناء الاستماع
   const sid = useRef(uid('s'));
   // v15.29 — جلسة واحدة لكل مستخدم (عدا أدوار الإدارة): هوية ثابتة لهذا المتصفح تبقى
   // عبر إعادة التحميل وتتشاركها تبويبات المتصفح الواحد (فلا يطرد المتصفح نفسه)،
@@ -6288,7 +6288,7 @@ function PlatformApp() {
       if (dr.denied) setAccessErr({ kind: 'dir' });
       if (!dir) { setBoot('ready'); setNeedAuth(false); setOrg(emptyOrg()); setOps(emptyOps()); return emptyOrg(); }
       o = { ...emptyOrg(), ...dir };
-      if (pinModeSet(dir)) setPinVer(v => v + 1);   // v56.259: قبل قراءة الفروع — الفرع المنقول تُقرأ أرقامه من مستندها
+      if (pinModeSet(dir)) setPinVer(v => v + 1);   // v56.264: قبل قراءة الفروع — الفرع المنقول تُقرأ أرقامه من مستندها
       const em = dataCtx.current.email || ((await authApi.ready()) || {}).email || '';
       const meU = (o.users || []).find(x => (x.email || '').toLowerCase() === em && x.isActive);
       // v27.1: نطاق الجلسة يطابق myBranches حرفيًا (المدير الإقليمي = فروعه المُسندة وإن كان له branchId)
@@ -6354,7 +6354,7 @@ function PlatformApp() {
     }
     const branchIds = (o.branches || []).map(b => b.id);
     dataCtx.current = { central: true, myBrIds: branchIds, email: dataCtx.current.email };
-    if (pinModeSet(o)) setPinVer(v => v + 1);   // v56.259: قبل قراءة الفروع
+    if (pinModeSet(o)) setPinVer(v => v + 1);   // v56.264: قبل قراءة الفروع
     // v29.0: مستند المركز ومستندات الفروع ونبض النظام تُقرأ معًا بالتوازي بدل الطابور
     const [core0, brVals, pulse0] = await Promise.all([
       cloud.get(KEYS.core, null),
@@ -6589,7 +6589,7 @@ function PlatformApp() {
       cloud.get(KEYS.pulse, null),
       ...ctx.myBrIds.map(b => brRead(b, false).then(r => r.value || null))
     ]);
-    // v56.259: تغيّر مفتاح «أرقام PIN في مستندها» ⇒ تُعاد قراءة الفروع بالوضع الجديد (نادر: عند النقل أو التراجع فقط)
+    // v56.264: تغيّر مفتاح «أرقام PIN في مستندها» ⇒ تُعاد قراءة الفروع بالوضع الجديد (نادر: عند النقل أو التراجع فقط)
     if (o && pinModeSet(o)) { setPinVer(v => v + 1); brs = await Promise.all(ctx.myBrIds.map(b => brRead(b, false).then(r => r.value || null))); }
     const brMap = {}; ctx.myBrIds.forEach((b, i) => { brMap[b] = brs[i] || {}; });
     docsCache.current = { core: core || null, br: brMap };
@@ -6628,7 +6628,7 @@ function PlatformApp() {
       if (un) subs.push(un);
     };
     const ctx = dataCtx.current;
-    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v) => { if (pinModeSet(v)) { setPinVer(x => x + 1); refresh(true); } setOrg(ctx.central ? hrpView(v, hrpRef.current.parts) : { ...emptyOrg(), ...v }); });   // v56.259: مفتاح مستند الأرقام
+    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v) => { if (pinModeSet(v)) { setPinVer(x => x + 1); refresh(true); } setOrg(ctx.central ? hrpView(v, hrpRef.current.parts) : { ...emptyOrg(), ...v }); });   // v56.264: مفتاح مستند الأرقام
     wire('pulse', KEYS.pulse, setPulse);
     // v15.28: المستند الواصل لحظياً يُخزَّن في المخبأ ويُعاد التجميع محلياً — صفر قراءات
     // إضافية (سابقاً كان كل إشعار يستدعي refresh كاملاً يقرأ كل المستندات من جديد).
@@ -6643,7 +6643,7 @@ function PlatformApp() {
     };
     if (ctx.central) { const un = cloud.subscribe?.(KEYS.core, (v) => { docsCache.current.core = v || {}; cacheRecompose(); }); if (un) subs.push(un); }
     ctx.myBrIds.forEach(b => { const un = cloud.subscribe?.(brKey(b), (v) => { brCompose(b, v || {}).then(cv => { docsCache.current.br[b] = pinCompose(b, cv || {}); cacheRecompose(); }).catch(() => {}); }); if (un) subs.push(un); });   // v52.7: المفصول تُضم أشهره
-    // v56.259 (HR-07): الفرع المنقول — مستند أرقامه يُستمع له وحده ويُضم في المخبأ (بلا قراءة إضافية)
+    // v56.264 (HR-07): الفرع المنقول — مستند أرقامه يُستمع له وحده ويُضم في المخبأ (بلا قراءة إضافية)
     ctx.myBrIds.filter(b => pinModeOf().includes(b)).forEach(b => { const un = cloud.subscribe?.(hrPinKey(b), (v) => { pinMcPut(b, v); const cur = docsCache.current.br[b]; if (cur) { docsCache.current.br[b] = pinJoin(cur, v); cacheRecompose(); } }); if (un) subs.push(un); });
     if (subs.length) setLive(true);
     return () => subs.forEach(u => u());
@@ -7190,7 +7190,7 @@ function PlatformApp() {
     if (!(await cloud.set(KEYS.pulse, nx))) return say('تعذّر توثيق التفريغ في السجل — أُلغي ولم يتغير شيء', 'no');
     const results = [await cloud.set(KEYS.org, o), await cloud.set(KEYS.ops, p), await cloud.set(KEYS.core, { rev: 1 })];
     for (const b of (org.branches || [])) results.push(await cloud.set(brKey(b.id), { rev: 1 }));
-    // v56.259: مستند أرقام الفرع المنقول يُفرَّغ أيضًا — كي لا تعود أرقام قديمة إن نُقل الفرع ثانيةً
+    // v56.264: مستند أرقام الفرع المنقول يُفرَّغ أيضًا — كي لا تعود أرقام قديمة إن نُقل الفرع ثانيةً
     for (const b of pinBranchesOf(org)) results.push(await cloud.set(hrPinKey(b), { b, hrPins: [] }));
     results.push(await cloud.set(KEYS.dir, dirOf(o)));
     // v56.239 (H2a، مدقق الأمن): التفريغ يشمل مستندات بيانات الموظفين المحمية (لا بيانات يتيمة) — متى كان الحجب مفعّلًا
@@ -22937,7 +22937,7 @@ async function signDecision(kind, stage, x, extra = {}) {
 // v44.3 (ث34) — طلب شراء الفرع واستلامه لأمر شراء: لمدير الفرع وحده (قرار المالك). مستند الفرع كتلة واحدة لا تفحصها القواعد،
 //   فيُثبت كل سجل بتوقيع تقديم من مدير ذلك الفرع (القواعد ترفضه من غيره)، والمركز لا يحوّل الطلب ولا يرحّل الاستلام إلا بتوقيع موثّق مطابق.
 const BR_PURCHASERS = ['branch_manager'];
-// v56.259 — HR-07 (قرار المالك 2026-12-14): من يضبط أرقام PIN وبطاقات QR للحضور = واجهة اليوم بلا الكاشير (يُفرض في قواعد Firestore: [ROLES:HRPIN])
+// v56.264 — HR-07 (قرار المالك 2026-12-14): من يضبط أرقام PIN وبطاقات QR للحضور = واجهة اليوم بلا الكاشير (يُفرض في قواعد Firestore: [ROLES:HRPIN])
 const HR_PIN_WRITERS = ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'finance_department', 'system_admin'];
 const canBrPurchase = (me) => BR_PURCHASERS.includes(me && me.role);
 /** 'ok' موثّق (أو خارج Firestore) · 'bad' بلا توقيع مدير الفرع أو لا يطابق · 'wait' تعذّر التحقق الآن */
