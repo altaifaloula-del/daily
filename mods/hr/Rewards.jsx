@@ -71,6 +71,7 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
       // مدقق صحة العمليات 4 (قرار المالك 10): إعادة الاعتماد بعد التراجع في وضع الفصل ⇒ المعتمد السابق محجوب عن الفرع فيُدخله المعتمِد صراحةً
       if (split && r.revertedAt && !typed) return say('أدخل المبلغ المعتمد — إعادة الاعتماد بعد التراجع لا تفترض المبلغ المقترح', 'no');
       const ed = typed ? Math.round(Number(amts[r.id]) * 100) / 100 : r.amount;
+      if (hrsOn(org) && Number(ed) > 10000000) return say('المبلغ أكبر من الحد المسموح', 'no');   // حد السجل المحمي (القواعد)
       if (hrsOn(org) && !(Number(ed) > 0)) return say('لا اعتماد بلا مبلغ — أدخل مبلغ ' + kindAr(r.kind), 'no');   // قرار المالك 10 (مدقق صحة العمليات المحاسبية 3)
       const r0 = r; r = { ...r, amount: ed };   // المبلغ النهائي للسلفة والإشعار
       if (lockedThru(org) && r.month <= lockedThru(org)) return say(LOCK_MSG(r.month + '-01'), 'no');
@@ -227,7 +228,7 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
             <ReqTable rows={pending} actions={(r) => (
               <div className="grid" style={{ gap: 5, minWidth: 180 }}>
                 {hrsOn(org) && <input className="inp num" type="number" min="0" step="0.01" aria-label="المبلغ المعتمد" placeholder={'المبلغ المعتمد (المقترح ' + money(r.amount) + ')'} value={amts[r.id] ?? ''} onChange={e => setAmts(a => ({ ...a, [r.id]: e.target.value }))} data-amt={r.id} />}
-                <input className="inp" placeholder="ملاحظة القرار (إلزامية للرفض)" value={notes[r.id] || ''} onChange={e => setNotes(n => ({ ...n, [r.id]: e.target.value }))} />
+                <input className="inp" placeholder={split ? 'ملاحظة القرار — يقرؤها الفرع: لا تكتب فيها المبلغ' : 'ملاحظة القرار (إلزامية للرفض)'} value={notes[r.id] || ''} onChange={e => setNotes(n => ({ ...n, [r.id]: e.target.value }))} />
                 <div className="row" style={{ gap: 5, justifyContent: 'flex-end' }}>
                   <button className="btn sm pri" onClick={() => decide(r, true)}><Check size={13} />اعتماد وترحيل</button>
                   <button className="btn sm gh" onClick={() => decide(r, false)}><X size={13} />رفض</button>

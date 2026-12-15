@@ -6798,6 +6798,8 @@ function PlatformApp() {
       if (r && hsA && hsA !== hsB) { const sp = hrsSplitApply(orgNow.current, hsB, hsA); if (sp.full) { hsFull = sp.full; hsA = sp.after; r = { ...r, hrSignDocs: hsA }; } }
       return r; });
     // v56.258 (H3b): نسخة محمية من القسائم والإشعارات المالية الجديدة في hr_slips بعد نجاح الحفظ — مطفأ حتى org.hrPii.slipSrv
+    // مدقق الأمن 2: حفظ غير مكتمل (كُتب فرع وفشل آخر) ⇒ الكامل يبقى للمزامنة بالبنود، وتنبيه
+    if (!ok && hsFull && hsFull.length) { hrsRetryKeep(hsFull); say('⚠ لم يكتمل الحفظ — إن ظهرت قسائم أو إشعارات في الفرع فاضغط «مزامنة النسخ المحمية» قبل إغلاق الصفحة', 'no'); }
     if (ok && hsA && hsA !== hsB && hrsOn(orgNow.current)) { const nw = hsFull || hrsNew(hsB, hsA); if (nw.length) hrsQueue(nw).then(st => { if (st && st.fail) say('⚠ حُفظ المستند، لكن تعذّرت نسخته المحمية (' + st.fail + ') — يلزم صاحب صلاحية الرواتب بدخول التحقق بخطوتين، ثم «مزامنة النسخ المحمية»', 'no'); });
       // مدقق صحة العمليات المحاسبية 5: إلغاء أو حذف أو تراجع في نسخة الفرع ⇒ إلغاء النسخة المحمية عبر الخادم بالسبب (لا إقرار مختوم بمبلغ أُلغي)
       const gone = hrsGone(hsB, hsA); if (gone.length) hrsVoidQueue(gone).then(st => { if (st && st.fail) say('⚠ أُلغي المستند في الفرع، لكن تعذّر إلغاء نسخته المحمية (' + st.fail + ') — يلغيها صاحب صلاحية الرواتب بالخطوتين', 'no'); }); }   // v56.83 الموارد البشرية → ops_rec
@@ -20218,6 +20220,7 @@ const hrsVoidQueue = (items) => { const p = _hrsVChain.then(async () => { let ok
 let _hrsState = { at: 0, ok: 0, fail: 0, lastErr: '' };
 // v56.262 (H3d): المستندات الكاملة التي فشل نسخها (في الذاكرة فقط — نسخة الفرع مجرّدة في وضع الفصل)
 const _hrsRetry = new Map();
+const hrsRetryKeep = (items) => (items || []).forEach(d => { if (d && !d.amtHidden) _hrsRetry.set(String(d.id), d); });
 /** مستندات «المزامنة» في وضع الفصل: الكامل من الذاكرة، وإلا المبلغ من المصدر المحاسبي (بلا بنود)؛ وما لا مصدر له يُعدّ ولا يُخمَّن */
 function hrsResyncItems(pend, ops) {
   const items = [], noSrc = [];
