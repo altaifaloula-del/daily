@@ -2239,7 +2239,7 @@ table.tb.tb-fp{min-width:520px}
 .rd-t{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--ink2)}.rd-tl{font-size:12px;color:var(--dim);margin-bottom:6px}
 .rd-bars{display:flex;align-items:flex-end;gap:10px;height:76px}.rd-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%}
 .rd-bar i{display:block;width:100%;max-width:38px;background:var(--brass);border-radius:4px 4px 0 0;opacity:.85}.rd-bar i.neg{background:var(--rose)}.rd-bar span{font-size:10.5px;color:var(--faint)}
-/* v56.280 — تطبيق «لوحة البيانات»: شريط فلتر موحّد وأقسام بروابط قفز */
+/* v56.292 — تطبيق «لوحة البيانات»: شريط فلتر موحّد وأقسام بروابط قفز */
 .dh{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}.dh>*{min-width:0}.dh .lh-sec{margin:0;scroll-margin-top:84px}.dh-bar{display:grid;gap:10px;margin:0}
 .dh-ttl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dh-ttl b{font-size:16px}.dh-ttl small{color:var(--faint);font-size:12px}
 .dh-f{gap:10px;flex-wrap:wrap;align-items:flex-end}.dh-fl{display:grid;gap:4px;font-size:12px;color:var(--dim);min-width:0}.dh-fl .sel,.dh-fl .inp{min-width:170px;max-width:100%}

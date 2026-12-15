@@ -129,7 +129,7 @@ import * as P94 from './b90-hr-sign.js';   // v56.258 التوقيع عبر ال
 parts.push(P94);
 import * as P96 from './b92-wh-transfer.js';   // v56.265 دورة التحويل: الطلب المتبقي والتحويلات المتأخرة
 parts.push(P96);
-import * as P99 from './b95-data-hub.js';   // v56.280 تطبيق «لوحة البيانات»
+import * as P99 from './b95-data-hub.js';   // v56.292 تطبيق «لوحة البيانات»
 parts.push(P99);
 import * as P95 from './b91-pin-doc.js';   // v56.274 أرقام PIN في مستند خاص لكل فرع لا يكتبه الكاشير (HR-07)
 parts.push(P95);

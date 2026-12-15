@@ -4569,7 +4569,7 @@ test('v55.0 الرئيسية «التطبيقات أولًا»: شريط علو�
     await p.waitForSelector('.lh-top'); assert.equal(await p.locator('[data-mywork]').count(), 0, 'لا بطاقة مهام كبيرة على الرئيسية');
     const topY = await p.locator('.lh-top').evaluate(e => e.getBoundingClientRect().bottom); const gridY = await p.locator('.lh-grid').last().evaluate(e => e.getBoundingClientRect().top);
     assert.ok(gridY < (dev === 'لوحي' ? 860 : 844), dev + ': التطبيقات تظهر في أول شاشة (' + Math.round(gridY) + ')'); assert.ok(gridY > topY);
-    const tdy = await p.locator('[data-homehub]').evaluate(e => e.getBoundingClientRect().top); assert.ok(tdy > gridY, 'بطاقة «لوحة البيانات» بعد التطبيقات');   // v56.280: ملخص اليوم انتقل إلى التطبيق
+    const tdy = await p.locator('[data-homehub]').evaluate(e => e.getBoundingClientRect().top); assert.ok(tdy > gridY, 'بطاقة «لوحة البيانات» بعد التطبيقات');   // v56.292: ملخص اليوم انتقل إلى التطبيق
     const n = Number(await p.locator('[data-mywork-n]').innerText());
     await p.click('[data-tasksbtn]'); await p.waitForSelector('.lh-drawer [data-mywork-drawer]');
     assert.match(await p.locator('.lh-drawer').innerText(), /مهامي/);
@@ -11516,7 +11516,7 @@ test('v56.265 دورة التحويل: مطفأة ⇒ كما كانت؛ مفعّ
   assert.deepEqual(br.errs, []); await br.ctx.close();
 });
 
-test('v56.280 «لوحة البيانات»: أقسام موحّدة بفلتر فرع وتاريخ، والرئيسية مختصرة تفتحها، وفريق الفرع يرى فرعه فقط', async () => {
+test('v56.292 «لوحة البيانات»: أقسام موحّدة بفلتر فرع وتاريخ، والرئيسية مختصرة تفتحها، وفريق الفرع يرى فرعه فقط', async () => {
   for (const [dev, opt] of [['حاسوب', { viewport: { width: 1366, height: 900 } }], ['جوال', devices['iPhone 13']]]) {
     const { p, errs, ctx } = await open(opt, 'live/DataHub/admin');
     await p.waitForSelector('[data-datahub]'); const snap0 = await p.evaluate(() => JSON.stringify([window.cur, window.curOrg]));
