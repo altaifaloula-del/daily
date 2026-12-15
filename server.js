@@ -24,6 +24,7 @@ import { billingConfig, mountBilling, moyasarGateway, firestoreStore, saTokenSou
 import { providerConfig, mountProvider, writeTenantStatus } from './server-provider.js';
 import { mountUserAdmin } from './server-users.js';
 import { mountLedger } from './server-ledger.js';
+import { mountZatcaChain } from './server-zatca-chain.js';
 import { mountComms } from './server-comms.js';   // v56.50 إرسال الرسائل للعملاء (المحوّل التجريبي وحده)
 import { mountHrSign, firestoreHrStore } from './server-hrsign.js';   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (org.hrPii.slipSrv + HR_SIGN_KEY)
 import { mountPosCredit } from './server-poscredit.js';   // v56.46 تفويض البيع الآجل من نقطة البيع   // v56.15 D5 الترحيل إلى الدفتر المخزّن من الخادم
@@ -285,6 +286,8 @@ const SERVER_CV = (() => { try { const v = JSON.parse(fs.readFileSync(path.join(
 mountUserAdmin(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });
 // v56.15 (D5): الترحيل إلى دفتر القيود المخزّن من الخادم وحده — يجمع السطور بالهللات ويتحقق من الدور والفترة قبل الكتابة
 mountLedger(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });
+// v56.273 (فاتورة م2 G2): سلسلة جهاز الإصدار على الخادم وحده — مطفأة ما لم يُضبط ZATCA_CHAIN=1 (مسار قراءة الطابور فقط)
+mountZatcaChain(app, { requireMember, T: TENANTS });
 mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
 // v56.252 (H3a): مفتاح التوقيع لكل منشأة مشتق من HR_SIGN_KEY ومعرّفها (لا يُفك توقيع منشأة بمفتاح أخرى)؛ بلا مفتاح أو حساب خدمة ⇒ 409
 { const hrStores = new Map();
