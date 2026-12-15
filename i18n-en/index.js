@@ -127,6 +127,8 @@ import * as P93 from './b89-pin-kdf.js';   // v56.255 رقم PIN بملح لكل
 parts.push(P93);
 import * as P94 from './b90-hr-sign.js';   // v56.258 التوقيع عبر الخادم H3b
 parts.push(P94);
+import * as P96 from './b92-wh-transfer.js';   // v56.265 دورة التحويل: الطلب المتبقي والتحويلات المتأخرة
+parts.push(P96);
 import * as P95 from './b91-pin-doc.js';   // v56.274 أرقام PIN في مستند خاص لكل فرع لا يكتبه الكاشير (HR-07)
 parts.push(P95);
 const D = {};
