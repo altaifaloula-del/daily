@@ -163,3 +163,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.292 | ملغى | claude/closing-export-stats | الإغلاق اليومي: تصدير Excel وPDF وإحصائية المعتمد وغير المعتمد — بدل v56.277 الذي سبقه v56.286 |
 | v56.293 | ملغى | claude/closing-export-stats | الإغلاق اليومي: تصدير Excel وPDF وإحصائية المعتمد وغير المعتمد — بدل v56.277 الذي سبقه v56.286 |
 | v56.294 | ملغى | claude/closing-export-stats | الإغلاق اليومي: تصدير Excel وPDF وإحصائية المعتمد وغير المعتمد — بدل v56.277 الذي سبقه v56.286 |
+| v56.295 | محجوز | claude/closing-export-stats | الإغلاق اليومي: تصدير Excel وPDF وإحصائية المعتمد وغير المعتمد — بدل v56.277 الذي سبقه v56.286 |
