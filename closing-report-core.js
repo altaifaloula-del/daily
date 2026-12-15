@@ -150,7 +150,7 @@ export function clsPdfBody(list, stats, ctx) {
     + gh('حسب الحالة (تفصيل للبنود أعلاه — لا يُجمع معها)') + stRows + '</tbody></table>'
     + (S.sigBad ? `<div class="box" data-cls-sigbad style="border-color:#C0392B;color:#B3372E">${esc(CLS_SIGBAD_NOTE(S.sigBad))}</div>` : '');
   const BH = '<tr><th rowspan="2">الفرع</th><th colspan="4" style="text-align:center">معتمد</th><th colspan="4" style="text-align:center">غير معتمد</th></tr>'
-    + '<tr>' + ['العدد', 'الإيراد', 'المصروف', 'الفرق', 'العدد', 'الإيراد', 'المصروف', 'الفرق'].map(x => `<th class="n">${x}</th>`).join('') + '</tr>';
+    + '<tr>' + ['العدد', 'الإيراد', 'المصروف', 'الفرق', 'العدد', 'الإيراد', 'المصروف', 'الفرق'].map(x => `<th class="n">${esc(x)}</th>`).join('') + '</tr>';
   const bc = (b) => tdN(b.n) + td(b.rev, 1) + td(b.exp, 1) + td(b.var, 1);
   const byBr = S.byBranch.length > 1 ? `<h3 style="margin:10px 0 4px;font-size:13px">حسب الفرع</h3><table data-cls-branches><thead>${BH}</thead><tbody>`
     + S.byBranch.map(b => `<tr><td>${esc(b.name)}</td>${bc(b.approved)}${bc(b.pending)}</tr>`).join('')
