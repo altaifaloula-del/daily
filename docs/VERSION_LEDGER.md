@@ -154,3 +154,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.267 | محجوز | claude/zatca-chain-queue | فاتورة م2: سلسلة الجهاز وطابور الإبلاغ (مطفأة) |
 | v56.271 | محجوز | claude/inv-wh-levels | المخزون: حد أدنى وأعلى لكل فرع وتجديد المخزون من الرئيسي |
 | v56.269 | محجوز | claude/sales-item-lines | ربط بنود المبيعات بالأصناف |
+| v56.283 | محجوز | claude/sales-item-lines | ربط بنود المبيعات بالأصناف (بدل v56.269 الذي سبقه v56.271 في main) |
