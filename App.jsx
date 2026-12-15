@@ -5053,7 +5053,7 @@ const LAUNCH_APPS = [
     sections: ['لوحة التقييمات', 'الشكاوى', 'رموز QR للفروع'], kw: ['تقييم', 'عميل', 'عملاء', 'رضا', 'شكوى', 'شكاوى', 'QR', 'تعليق', 'نجوم', 'طاولة'] },
   { id: 'mkt', ar: 'التسويق والنمو الذكي', en: 'Smart POS Growth', cat: 'pos', icon: Target, open: { tab: 'mkt' },
     sections: ['لوحة التسويق', 'ملفات العملاء', 'الشرائح', 'الموافقات', 'الإعدادات'], kw: ['تسويق', 'عملاء', 'CRM', 'شرائح', 'ولاء', 'حملات', 'كوبون', 'عروض', 'نمو', 'VIP'] },
-  { id: 'whbranch', ar: 'مستودع الفرع', en: 'Branch Warehouse', cat: 'inv2', icon: Truck, open: { tab: 'whbranch' },
+  { id: 'whbranch', hideOnHome: 'inv', ar: 'مستودع الفرع', en: 'Branch Warehouse', cat: 'inv2', icon: Truck, open: { tab: 'whbranch' },   // v56.278 قرار المالك: لمن يملك «المخزون والمنتجات» يظهر قسمًا داخله
     sections: ['الأرصدة', 'الوارد', 'طلب من الرئيسي', 'صرف وهدر', 'الجرد'], kw: ['مستودع', 'فرع', 'تحويل', 'استلام', 'طلب', 'هدر', 'جرد'] },
   { id: 'sales', ar: 'المبيعات', en: 'Sales', cat: 'pos', icon: CircleDollarSign, open: { tab: 'sales' },
     sections: ['حسب القناة', 'حسب الفرع', 'حسب التطبيق'], kw: ['مبيعات', 'نقاط البيع', 'نقطة بيع', 'قناة', 'نقد', 'شبكة', 'توصيل', 'تحليل'] },
@@ -5679,7 +5679,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.267';
+const APP_VER = 'v56.278';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -7124,7 +7124,7 @@ function PlatformApp() {
   // v31.5: الأقسام المدمجة لا تتكرر في القائمة الجانبية ما دام قسمها الأم ظاهرًا (تبقى مسموحة ويُوصل إليها من داخله)
   const NAV_GROUPS = [{ id: 'main', ar: 'الرئيسية' }, { id: 'ops', ar: 'الإدارة المالية والتشغيلية' }, { id: 'ctl', ar: 'الموارد والرقابة' }];
   const NAV_GRP_OF = { home: 'main', analytics: 'main', alerts: 'main', reporting: 'main', people: 'ctl', hrops: 'ctl', hrperf: 'ctl', qrfb: 'ctl', apps: 'ctl', admin: 'ctl', audit: 'ctl', docs: 'ctl', archive: 'ctl' };
-  const NAV_PARENT = { alerts: 'analytics', approve: 'closing', shifts: 'closing', treasury: 'acct', entities: 'acct', archive: 'docs' };
+  const NAV_PARENT = { alerts: 'analytics', approve: 'closing', shifts: 'closing', treasury: 'acct', entities: 'acct', archive: 'docs', whbranch: 'inv' };   // v56.278 whbranch قسم في المخزون
   // v36.8: تطبيقات الموارد البشرية الثلاثة تظهر عنصرًا واحدًا «الموارد البشرية» (أول ما يتاح للدور منها)
   const HR_IDS = ['people', 'hrops', 'hrperf'];
   const hrRep = NAV.find(n => HR_IDS.includes(n.id));
@@ -18619,7 +18619,8 @@ function myWorkGroups(org, ops, me, myBranches) {
 const isLateWork = (e) => /متأخر|late|:over/i.test(String(e.id || '') + ' ' + String(e.title || ''));
 /** تبويب المهمة ⇐ معرّف تطبيق الرئيسية (مباشرة، أو ضمن أقسام التطبيق، أو عبر المركز الذي يضم القسم) */
 function appOfTab(tab) {
-  if (!tab) return null; const L = LAUNCH_APPS.filter(a => !a.soon && !a.hideOnHome);
+  if (!tab) return null; if (tab === 'whbranch') return 'whbranch';   // v56.278: بطاقته مخفية لمن يملك المخزون، فالشارة تُنسخ للمخزون في appTaskBadges
+  const L = LAUNCH_APPS.filter(a => !a.soon && !a.hideOnHome);
   let a = L.find(x => x.open && x.open.tab === tab) || L.find(x => (x.tabs || []).includes(tab));
   if (!a) { const h = Object.keys(HUB_BASE).find(k => hubTabs(k).includes(tab)); if (h) a = L.find(x => x.open && x.open.tab === HUB_BASE[h]) || L.find(x => (x.tabs || []).includes(HUB_BASE[h])); }
   if (!a && HR_TABS.includes(tab)) a = L.find(x => ['hrops', 'people', 'hrperf'].includes(x.open && x.open.tab));
@@ -18627,7 +18628,7 @@ function appOfTab(tab) {
 }
 /** عدد المهام لكل تطبيق، و«عاجل» إن كان فيها متأخر */
 function appTaskBadges(events) {
-  const m = {}; (events || []).forEach(e => { const id = appOfTab(e.tab); if (!id) return; const b = m[id] || (m[id] = { n: 0, late: false }); b.n++; if (isLateWork(e)) b.late = true; }); return m;
+  const m = {}; (events || []).forEach(e => { const id = appOfTab(e.tab); if (!id) return; (id === 'whbranch' ? ['whbranch', 'inv'] : [id]).forEach(k => { const b = m[k] || (m[k] = { n: 0, late: false }); b.n++; if (isLateWork(e)) b.late = true; }); }); return m;
 }
 /** شريط أرقام اليوم — كل رقم يفتح شاشته، ويظهر فقط لمن يملك التبويب */
 function homeKpis(org, ops, scoped, myBranches, me, td = today()) {

@@ -59,9 +59,10 @@ export const INV_MENUS = [
     { k: '@printStock', ar: 'تقرير المخزون والأرصدة', en: 'Stock & balances report' }, { k: '@printCount', ar: 'ورقة جرد ورقية', en: 'Paper count sheet' }] },
 ];
 /** شريط «المخزون» العلوي — badges: { waste, prices } · onAct: { printStock, printCount } · end: زر إعدادات التطبيق القائم */
-export function InvTopMenu({ cur, onPick, onAct, onHome, badges, mainLabel, end }) {
+export function InvTopMenu({ cur, onPick, onAct, onHome, badges, mainLabel, end, brWh }) {
   const B = badges || {};
-  const menus = INV_MENUS.map(m => ({ ...m, items: m.items.map(x => ({ ...x, ...(x.k === 'count' && mainLabel ? { ar: x.ar + mainLabel.ar, en: x.en + mainLabel.en } : {}), ...(B[x.k] ? { badge: B[x.k] } : {}) })) }));
+  // v56.278: «مستودع الفرع» قسم في «المخزون» لمن يملك الشاشتين
+  const menus = INV_MENUS.map(m => (brWh && m.id === 'stock' ? { ...m, items: [...m.items, { k: 'brwh', ar: 'مستودع الفرع', en: 'Branch warehouse' }] } : m)).map(m => ({ ...m, items: m.items.map(x => ({ ...x, ...(x.k === 'count' && mainLabel ? { ar: x.ar + mainLabel.ar, en: x.en + mainLabel.en } : {}), ...(B[x.k] ? { badge: B[x.k] } : {}) })) }));
   const pick = (k) => { if (k === '@printStock') return onAct.printStock(); if (k === '@printCount') return onAct.printCount(); onPick(k); };
   return <TopMenu app={{ ar: 'المخزون والمنتجات', en: 'Inventory' }} icon={HardDrive} menus={menus} cur={cur} onPick={pick} onHome={onHome} end={end} />;
 }

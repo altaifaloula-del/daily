@@ -11455,3 +11455,21 @@ test('v56.265 دورة التحويل: مطفأة ⇒ كما كانت؛ مفعّ
   assert.match(await br.p.locator('tr', { hasText: 'TRF-OLD-9' }).innerText(), /متأخر بالاستلام/);
   assert.deepEqual(br.errs, []); await br.ctx.close();
 });
+
+test('v56.278 دمج مستودع الفرع في المخزون والمنتجات: الإدارة ترى قسمًا داخل المخزون بلا تطبيق منفصل، والفرع كما هو', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/inv-merge-278'; fs.mkdirSync(dir, { recursive: true });
+  { const h = await open({ viewport: { width: 1300, height: 900 } }, 'live/Launcher/admin'); await h.p.waitForTimeout(400);
+    const t = await h.p.locator('.rms').innerText();
+    assert.match(t, /المخزون والمنتجات/); assert.doesNotMatch(t, /مستودع الفرع/, 'لا تطبيق منفصل للإدارة');
+    assert.deepEqual(h.errs, []); await h.ctx.close(); }
+  { const b = await open({ viewport: { width: 1300, height: 900 } }, 'live/Launcher/bm'); await b.p.waitForTimeout(400);
+    assert.match(await b.p.locator('.rms').innerText(), /مستودع الفرع/, 'فريق الفرع: تطبيقه كما هو');
+    assert.deepEqual(b.errs, []); await b.ctx.close(); }
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 }, deviceScaleFactor: 2 }, 'live/Inventory/admin/items');
+  await p.waitForTimeout(300);
+  await p.locator('button', { hasText: /^مستودع الفرع$/ }).first().click(); await p.waitForTimeout(400);
+  const t = await p.locator('.rms').innerText();
+  assert.match(t, /مستودع طيبة/); assert.match(t, /طلب من الرئيسي/); assert.match(t, /الوارد/);
+  await p.screenshot({ path: dir + '/01-branch-wh-inside-inventory.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
