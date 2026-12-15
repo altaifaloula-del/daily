@@ -66,11 +66,12 @@ const STABLE = `<!doctype html><html dir="rtl" lang="ar"><body style="margin:0;f
 const CLIP = `<!doctype html><html dir="rtl"><body style="margin:0"><table style="width:60px;table-layout:fixed"><tr><td style="width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">1,234,567,890.00</td></tr></table></body></html>`;
 const WIDE = `<!doctype html><html dir="rtl"><body style="margin:0"><div style="width:900px;height:20px;background:#ccc"></div></body></html>`;
 
-test('قياس فعلي: صفحة تدفع المحتوى تفشل، والمستقرة تنجح، والمبلغ المقطوع والتجاوز يُكشفان', { skip: why || false }, async () => {
+test('قياس فعلي: صفحة تدفع المحتوى تفشل، والمستقرة تنجح، والمبلغ المقطوع والتجاوز يُكشفان', { skip: why || false }, async (t) => {
   const { probe } = await import('../../scripts/ui-stability-probe.mjs');
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || '/tmp'), 'uisp-'));
   const w = (n, h) => { const f = path.join(dir, n); fs.writeFileSync(f, h); return 'file://' + f; };
-  const browser = await chromium.launch();
+  let browser;
+  try { browser = await chromium.launch(); } catch (e) { t.skip('متصفح Chromium غير مثبّت في هذه البيئة — لم يُشغَّل: ' + String(e.message).split('\n')[0]); return; }
   try {
     const shift = await probe(browser, w('shift.html', SHIFT), { wait: 800 });
     const stable = await probe(browser, w('stable.html', STABLE), { wait: 800 });
