@@ -11459,7 +11459,7 @@ test('v56.265 دورة التحويل: مطفأة ⇒ كما كانت؛ مفعّ
 test('v56.280 «لوحة البيانات»: أقسام موحّدة بفلتر فرع وتاريخ، والرئيسية مختصرة تفتحها، وفريق الفرع يرى فرعه فقط', async () => {
   for (const [dev, opt] of [['حاسوب', { viewport: { width: 1366, height: 900 } }], ['جوال', devices['iPhone 13']]]) {
     const { p, errs, ctx } = await open(opt, 'live/DataHub/admin');
-    await p.waitForSelector('[data-datahub]');
+    await p.waitForSelector('[data-datahub]'); const snap0 = await p.evaluate(() => JSON.stringify([window.cur, window.curOrg]));
     for (const s of ['mgmt', 'today', 'branches', 'alerts', 'more']) assert.equal(await p.locator('[data-dh-sec="' + s + '"]').count(), 1, dev + ': قسم ' + s);
     assert.equal(await p.locator('[data-dh-sec="mgmt"]').getAttribute('data-roledash'), 'exec', 'المالك ⇒ الإدارة العليا');
     assert.ok(await p.locator('[data-rd-kpi]').count() >= 4); assert.equal(await p.locator('[data-rd-trend] .rd-bar').count(), 6);
@@ -11480,7 +11480,7 @@ test('v56.280 «لوحة البيانات»: أقسام موحّدة بفلتر 
     // روابط مفصّلة تفتح شاشاتها
     await p.click('[data-dh-link="compare"]'); assert.equal(await p.evaluate(() => window.__nav), 'tab:compare');
     const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(over <= 2, dev + ' تجاوز أفقي ' + over);
-    assert.equal(await p.evaluate(() => window.cur.closings.length), 6, 'لا كتابة');
+    assert.equal(await p.evaluate(() => JSON.stringify([window.cur, window.curOrg])), snap0, 'لا كتابة: البيانات والإعدادات كما هي حرفيًا');
     assert.deepEqual(errs, []); await ctx.close();
   }
   // مدير الفرع: فرعه وحده، بلا قائمة فروع ولا قسم تنبيهات (لا يملك التحليل)
@@ -11488,13 +11488,22 @@ test('v56.280 «لوحة البيانات»: أقسام موحّدة بفلتر 
     await p.waitForSelector('[data-datahub]');
     assert.equal(await p.locator('[data-dh-branch]').count(), 0); assert.equal(await p.locator('[data-dh-brtable] tbody tr').count(), 1);
     assert.equal(await p.locator('[data-dh-sec="alerts"]').count(), 0); assert.equal(await p.locator('[data-dh-link="exec"]').count(), 0);
+    assert.equal(await p.locator('[data-dh-sec="branches"]').count(), 1, 'مدير الفرع يملك الإغلاق');
     assert.deepEqual(errs, []); await ctx.close(); }
+  // المدير الإقليمي يملك التحليل لكن لا يفتح اللوحة التنفيذية ولا لوحة المدير المالي ⇒ لا رابط لهما
+  { const { p, errs, ctx } = await open({ viewport: { width: 1366, height: 900 } }, 'live/DataHub/rm');
+    await p.waitForSelector('[data-datahub]'); assert.equal(await p.locator('[data-dh-link="exec"]').count(), 0); assert.equal(await p.locator('[data-dh-link="cfo"]').count(), 0);
+    assert.ok(await p.locator('[data-dh-link]').count() > 0); assert.deepEqual(errs, []); await ctx.close(); }
   // الرئيسية: البطاقة تفتح التطبيق، والإطفاء يعيد اللوحتين القديمتين
   { const { p, errs, ctx } = await open({ viewport: { width: 1366, height: 900 } }, 'live/Launcher/admin');
     await p.waitForSelector('[data-homehub]'); assert.equal(await p.locator('[data-hometoday]').count(), 0); assert.equal(await p.locator('[data-roledash]').count(), 0);
+    assert.equal(await p.locator('[data-appid="datahub"]').count(), 1, 'بلاطة التطبيق');
+    assert.equal(await p.locator('[data-homehub-pend]').count(), 1, 'إنذار الإغلاقات المنتظرة باقٍ على الرئيسية');
     await p.click('[data-homehub-open]'); assert.equal(await p.evaluate(() => window.__nav), 'tab:datahub');
     await p.click('[data-homehub-morning]'); await p.waitForSelector('.modal'); await p.keyboard.press('Escape');
     await p.evaluate(() => window.setOrg(o => ({ ...o, uiCfg: { ...(o.uiCfg || {}), dataHub: false } }))); await p.waitForTimeout(250);
+    assert.equal(await p.locator('[data-appid="datahub"]').count(), 0, 'الإطفاء يخفي البلاطة');
+    await p.fill('.lh-search input', 'لوحة البيانات'); await p.waitForTimeout(200); assert.equal(await p.locator('.lh-tile', { hasText: 'لوحة البيانات' }).count(), 0, 'ولا يجدها البحث'); await p.fill('.lh-search input', '');
     assert.equal(await p.locator('[data-homehub]').count(), 0); assert.equal(await p.locator('[data-hometoday]').count(), 1); assert.equal(await p.locator('[data-roledash]').count(), 1);
     assert.deepEqual(errs, []); await ctx.close(); }
 });

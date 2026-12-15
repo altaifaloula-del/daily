@@ -65,7 +65,7 @@ function Live() {
   // v56.0: الحفظ يبني على أحدث حالة (كما يقرأ writeOps أحدث نسخة سحابية) — كان يبني على نسخة الرسم الأخيرة فيمحو حفظٌ تالٍ في الدورة نفسها سابقَه
   const oRef = React.useRef(o); oRef.current = o; const setO2 = (v) => { oRef.current = typeof v === 'function' ? v(oRef.current) : v; setO(oRef.current); }; const [who, setWho] = React.useState(b || 'admin'); window.as = setWho;
   const [g, setG] = React.useState(org); window.curOrg = g; window.setOps = setO2; window.setOrg = setG;   // v39.0: حقن بيانات للاختبار
-  M.lypSetOn && M.lypSetOn(g);   // v56.37: كما في PlatformApp — مفتاح فصل أسماء الولاء
+  M.lypSetOn && M.lypSetOn(g); M.dhSetOn && M.dhSetOn(g);   // v56.280   // v56.37: كما في PlatformApp — مفتاح فصل أسماء الولاء
   M.icSetOn && M.icSetOn(g); M.pfSetOn && M.pfSetOn(g);   // v56.201/v56.206: كما في PlatformApp
   const [pu, setPu] = React.useState(base.pulse); window.setPulse = setPu;   // shell-proto-87: سجل تدقيق تجريبي لسجل النشاط
   const itOn = infoTipsOn(g); React.useLayoutEffect(() => { if (itOn || !location.hash.includes('&itip')) setInfoTips(itOn); }, [itOn]);   // v56.86 كما في PlatformApp

@@ -5029,6 +5029,8 @@ const REG_IX = {}; REG_APPS.forEach(a => { REG_IX[a.id] = a; });
 /* v56.280 — «لوحة البيانات»: التبويبات التي تكفي لظهورها (أي واحد منها) = تبويبات بيانات لوحات الأدوار التسع (RD_DEF.need) */
 const DH_NEED = ['acct', 'analytics', 'reporting', 'sales', 'pos', 'purchasing', 'inv', 'people', 'hrops', 'closing'];
 const dataHubOn = (org) => !(org && org.uiCfg && typeof org.uiCfg === 'object' && org.uiCfg.dataHub === false);
+/* مفتاح الإطفاء على مستوى الوحدة (كـ lypSetOn): يُضبط من المنشأة عند كل رسم فيخفي البلاطة والمفضلة والبحث والقائمة معًا — appCanSee لا يستلم المنشأة */
+let _dhOff = false; const dhSetOn = (org) => { _dhOff = !dataHubOn(org); };
 const LAUNCH_APPS = [
   { id: 'pos', ar: 'نقطة البيع', en: 'Point of Sale', cat: 'pos', icon: Store, open: { tab: 'pos' }, kw: ['نقطة بيع', 'كاشير', 'بيع', 'فاتورة مبسطة', 'طلب', 'وردية'], sections: ['البيع', 'طلبات اليوم', 'الوردية'], d: 'بيع سريع بالأصناف وفاتورة مبسّطة برمز QR وورديات — يعمل دون إنترنت ويملأ الإغلاق اليومي.' },
   { id: 'analytics', tabs: ['analytics', 'alerts'], ar: 'التحليل والتنبيهات', en: 'Analytics & Alerts', cat: 'bi', icon: Compass, open: { tab: 'analytics' },
@@ -5620,6 +5622,7 @@ const isRowsOf = (Y) => {
 const appCanSee = (meOrRole, a) => {
   const role = typeof meOrRole === 'string' ? meOrRole : meOrRole?.role;
   const R = ROLES[role] || {};
+  if (a.id === 'datahub' && _dhOff) return false;   // v56.280: org.uiCfg.dataHub=false يخفيها في كل مكان
   if (a.soon) return R.scope === 'all' && !R.limitedApps;  // خارطة الطريق تظهر لأدوار المركز فقط (لا للأدوار المحدودة)
   if (meOrRole && typeof meOrRole === 'object') {
     if ((meOrRole.appDeny || []).includes(a.id)) return false;   // مُخفى يدويًا لهذا المستخدم
@@ -5876,7 +5879,7 @@ function PlatformApp() {
   const [org, setOrg] = useState(null);
   // v56.239 (H2a): العناصر الحساسة المحمّلة على هذا الجهاز {els, parts} — لا تُخزَّن محليًا ولا تُحفظ في مستند المنشأة في وضع الفصل
   const hrpRef = useRef({ els: [], parts: {} });
-  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lmSetOn(org); lypSetOn(org); icSetOn(org); pfSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
+  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lmSetOn(org); lypSetOn(org); dhSetOn(org); icSetOn(org); pfSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
   const itipOn = infoTipsOn(org); useLayoutEffect(() => { setInfoTips(itipOn); }, [itipOn]);   // v56.86 شرح الأقسام خلف «i» — مطفأ افتراضيًا
   // v56.54: جهاز موسوم لفتح نقطة البيع دون إنترنت والمفتاح أُطفئ ⇒ يُلغى عامل pos-sw ويُمسح كاشه (متصلًا وبإعدادات منشأة محمّلة فقط)
   const shellOff = posShellOff(org);   // v56.56 (b): غياب posCfg في منشأة محمّلة = مطفأ
@@ -18388,8 +18391,8 @@ function morningData(org, ops, me, myBranches, scoped, day) {
     const rc = invRemCtx(ops); const invRem = (i) => invOpenRem(i, rc);   // v56.67 (قرار المجلس 9) المعادلة الموحّدة
     const cPaid = (refId) => sum((fiLive(ops).closingInvPays || []).filter(x => x.refId === refId), x => x.amount);   // v56.95 (قرار المالك): الملغى لا يُخصم (fiLive)
     const all = [
-      ...(ops.invoices || []).filter(i => ids.has(i.branchId) || (!i.branchId && central)).map(i => ({ no: i.invoiceNo || '', sup: i.supplierName || '', due: i.dueDate || '', rem: invRem(i) })),
-      ...closingInvoices(org, ops).filter(v => ids.has(v.branchId)).map(v => ({ no: v.invoiceNo || '', sup: v.supplierName || '', due: v.dueDate || '', rem: Math.max(0, r2(v.amount - cPaid(v.id))) }))
+      ...(ops.invoices || []).filter(i => ids.has(i.branchId) || (!i.branchId && central)).map(i => ({ no: i.invoiceNo || '', sup: i.supplierName || '', due: i.dueDate || '', rem: invRem(i), br: i.branchId || '' })),   // v56.280: br للوحة البيانات (تصفية الفرع)
+      ...closingInvoices(org, ops).filter(v => ids.has(v.branchId)).map(v => ({ no: v.invoiceNo || '', sup: v.supplierName || '', due: v.dueDate || '', rem: Math.max(0, r2(v.amount - cPaid(v.id))), br: v.branchId || '' }))
     ].filter(x => x.rem > 0.004);
     const in7 = (() => { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() + 7); return isoD(d); })();
     const over = all.filter(x => x.due && x.due < day).sort((a, b) => a.due.localeCompare(b.due));
@@ -18408,7 +18411,7 @@ function morningData(org, ops, me, myBranches, scoped, day) {
     const tgt = Number(((org.scorecard || {}).targets || {}).food) || 30;
     const all = fc(es);
     const per = brs.map(b => ({ b, ...fc(es.filter(e => e.branchId === b.id)) })).filter(x => x.pct != null).sort((x, y) => y.pct - x.pct);
-    food = { tgt, all, over: per.filter(x => x.cogs > 0.004 && x.pct > tgt), from };
+    food = { tgt, all, per, over: per.filter(x => x.cogs > 0.004 && x.pct > tgt), from };
     if ((org.taxCfg || {}).enabled) { let d = 0, c = 0; A.entries.forEach(e => e.lines.forEach(l => { if (l.code === '2302') { d += l.debit; c += l.credit; } })); vat2302 = r2(c - d); }
   }
   return { day, wk, rows, revT, prevT, chg, varRows, bigRows, patterns, dcf, notClosed, pendL, ageDays, approver: !!R.approver, pay, food, vat2302, brs };
@@ -18728,13 +18731,18 @@ function roleDash(org, ops, kind, opt = {}) {
   const eB = Array.isArray(opt.entBr) && opt.entBr.length ? opt.entBr : null; const eOk = (b) => !eB || eB.includes(b);
   const tabOk = (t) => allowed.includes(t) ? t : '';
   const O = ops || {}, G = org || {};
-  const inM = (d, mm) => String(d || '').slice(0, 7) === mm;
+  // v56.280: upto (من «لوحة البيانات») = الشهر حتى td مقابل نفس الأيام من الشهر السابق، والأرصدة حتى td؛ أعمدة الاتجاه تبقى أشهرًا كاملة عدا الحالي. بدونه كما كان حرفيًا
+  const UP = !!opt.upto, pmCap = (() => { const e = monthEnd(pm), d = pm + td.slice(7); return d < e ? d : e; })(); let TR = false;
+  const capOf = (mm) => !UP ? null : mm === m ? td : (mm === pm && !TR) ? pmCap : null;
+  const inM = (d, mm) => { const x = String(d || ''); if (x.slice(0, 7) !== mm) return false; const c = capOf(mm); return !c || x.slice(0, 10) <= c; };
+  const trendOf = (f) => { TR = true; try { return months.map(f); } finally { TR = false; } };
   const months = Array.from({ length: 6 }, (_, i) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1 - (5 - i), 1)).toISOString().slice(0, 7); });
   let A = null; const acc = () => { if (!A) { try { A = buildAccounting(G, O); } catch { A = { entries: [], accounts: [] }; } } return A; };
   const kindOf = () => { const K = {}; (acc().accounts || []).forEach(a => { K[a.code] = a.kind; }); return K; };
-  const pl = (mm) => { const K = kindOf(); let rev = 0, exp = 0; acc().entries.forEach(e => { if (e.closing || !inM(e.date, mm) || !eOk(e.branchId)) return; e.lines.forEach(l => { if (K[l.code] === 'rev') rev += l.credit - l.debit; else if (K[l.code] === 'exp') exp += l.debit - l.credit; }); });
+  const pl = (mm) => { const K = kindOf(); let rev = 0, exp = 0; acc().entries.forEach(e => { if (e.closing || !inM(e.date, mm)) return; e.lines.forEach(l => { if (eB && !eB.includes(lnCcPL(e, l, K[l.code]))) return;   // v56.280: الفرع بمركز تكلفة السطر كقائمة الدخل بالفروع
+      if (K[l.code] === 'rev') rev += l.credit - l.debit; else if (K[l.code] === 'exp') exp += l.debit - l.credit; }); });
     return { rev: Math.round(rev * 100) / 100, exp: Math.round(exp * 100) / 100, net: Math.round((rev - exp) * 100) / 100 }; };
-  const bal = (pred, upto) => { let b = 0; acc().entries.forEach(e => { if (upto && String(e.date || '') > upto) return; e.lines.forEach(l => { if (pred(l.code)) b += l.debit - l.credit; }); }); return Math.round(b * 100) / 100; };
+  const bal = (pred, upto = UP ? td : undefined) => { let b = 0; acc().entries.forEach(e => { if (upto && String(e.date || '') > upto) return; e.lines.forEach(l => { if (pred(l.code)) b += l.debit - l.credit; }); }); return Math.round(b * 100) / 100; };
   const pmEnd = monthEnd(pm);
   const brOk = (b) => !brIds || brIds.includes(b);
   const clsRev = (mm, d) => sum((O.closings || []).filter(c => countedClosing(c) && brOk(c.branchId) && (d ? c.date === d : inM(c.date, mm))), c => c.totalRevenue);
@@ -18750,15 +18758,15 @@ function roleDash(org, ops, kind, opt = {}) {
       push('ap', 'ذمم الموردين', -bal(c => c === '2101'), -bal(c => c === '2101', pmEnd), 'money', 'down', 'purchasing');
       push('vat', 'ضريبة مخرجات − مدخلات', -bal(c => c === '2301') - bal(c => c === '1501'), null, 'money', 'down', 'acct'); }
     else { push('pend', 'إغلاقات بانتظار الاعتماد', (O.closings || []).filter(c => c.status === 'submitted' && eOk(c.branchId)).length, null, 'int', 'down', 'approve'); }
-    trend = months.map(mm => ({ m: mm, v: pl(mm).net })); trendAr = 'صافي الربح — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: pl(mm).net })); trendAr = 'صافي الربح — آخر 6 أشهر';
   } else if (kind === 'accountant') {
     const J = O.journalManual || [];
     push('jpend', 'قيود بانتظار الاعتماد', J.filter(j => j.status === 'pending').length, null, 'int', 'down', 'acct');
     push('jm', 'قيود يدوية — الشهر', J.filter(j => inM(j.date, m)).length, J.filter(j => inM(j.date, pm)).length, 'int', '', 'acct');
-    push('pinv', 'فواتير موردين — الشهر', (O.invoices || []).filter(i => inM(i.date, m)).length, (O.invoices || []).filter(i => inM(i.date, pm)).length, 'int', '', 'purchasing');
+    push('pinv', 'فواتير موردين — الشهر', (O.invoices || []).filter(i => inM(i.date, m) && eOk(i.branchId)).length, (O.invoices || []).filter(i => inM(i.date, pm) && eOk(i.branchId)).length, 'int', '', 'purchasing');
     push('cv', 'سندات قبض وصرف — الشهر', (O.cashVouchers || []).filter(v => inM(v.date, m)).length, (O.cashVouchers || []).filter(v => inM(v.date, pm)).length, 'int', '', 'acct');
     const lt = lockedThru(G); K.push({ id: 'lock', ar: 'آخر شهر مقفل', v: lt || '—', prev: null, fmt: 'text', good: '', tab: tabOk('acct') });
-    trend = months.map(mm => ({ m: mm, v: J.filter(j => inM(j.date, mm)).length })); trendAr = 'القيود اليدوية — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: J.filter(j => inM(j.date, mm)).length })); trendAr = 'القيود اليدوية — آخر 6 أشهر';
   } else if (kind === 'sales') {
     const v = (mm) => clsRev(mm) + siRev(mm);
     push('sales', 'المبيعات — الشهر (شامل)', v(m), v(pm), 'money', 'up', 'sales');
@@ -18766,14 +18774,14 @@ function roleDash(org, ops, kind, opt = {}) {
     push('orders', 'فواتير نقطة البيع — الشهر', P(m).length, P(pm).length, 'int', 'up', 'pos');
     const avg = (L) => L.length ? sum(L, o => o.total) / L.length : 0; push('avg', 'متوسط الفاتورة', avg(P(m)), avg(P(pm)), 'money', 'up', 'pos');
     push('si', 'فواتير المبيعات — الشهر', siRev(m), siRev(pm), 'money', 'up', 'sales');
-    trend = months.map(mm => ({ m: mm, v: v(mm) })); trendAr = 'المبيعات — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: v(mm) })); trendAr = 'المبيعات — آخر 6 أشهر';
   } else if (kind === 'purchasing') {
     push('pur', 'المشتريات — الشهر', purch(m), purch(pm), 'money', '', 'purchasing');
     const cnIx = invRemCtx(O);   // v56.67 (قرار المجلس 3 و9) المعادلة الموحّدة
     const due = (O.invoices || []).filter(i => invOpenRem(i, cnIx) > 0.004 && i.dueDate && i.dueDate <= td && eOk(i.branchId));
     push('due', 'فواتير مستحقة غير مسددة', due.length, null, 'int', 'down', 'purchasing'); push('dueAmt', 'قيمة المستحق', sum(due, i => invOpenRem(i, cnIx)), null, 'money', 'down', 'purchasing');
     push('po', 'أوامر شراء بانتظار الاستلام', (O.purchaseOrders || []).filter(p => ['open', 'partial'].includes(p.status)).length, null, 'int', '', 'purchasing');
-    trend = months.map(mm => ({ m: mm, v: purch(mm) })); trendAr = 'المشتريات — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: purch(mm) })); trendAr = 'المشتريات — آخر 6 أشهر';
   } else if (kind === 'inventory') {
     let sh = []; try { sh = stockShortages(G, O) || []; } catch { sh = []; }
     push('short', 'أصناف ناقصة أو نافدة', sh.length, null, 'int', 'down', 'inv');
@@ -18781,7 +18789,7 @@ function roleDash(org, ops, kind, opt = {}) {
     push('waste', 'حركات هدر — الشهر', mv(m, 'waste').length, mv(pm, 'waste').length, 'int', 'down', 'inv');
     push('adj', 'تسويات جرد — الشهر', mv(m, 'adjust').length, mv(pm, 'adjust').length, 'int', 'down', 'inv');
     push('items', 'الأصناف المخزنية', (G.items || []).length, null, 'int', '', 'inv');
-    trend = months.map(mm => ({ m: mm, v: mv(mm, 'waste').length })); trendAr = 'حركات الهدر — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: mv(mm, 'waste').length })); trendAr = 'حركات الهدر — آخر 6 أشهر';
   } else if (kind === 'hr') {
     const emps = (G.employees || []).filter(e => brOk(e.branchId));
     const act = emps.filter(e => e.isActive !== false);
@@ -18791,7 +18799,7 @@ function roleDash(org, ops, kind, opt = {}) {
     push('leave', 'طلبات إجازة معلّقة', (O.leaveRequests || []).filter(x => x.status === 'pending' && brOk(x.branchId)).length, null, 'int', 'down', 'hrops');
     const att = new Set((O.attendanceEvents || []).filter(x => attShiftDay(O.attendanceEvents, x) === td && brOk(x.branchId)).map(x => x.employeeId));   // v56.83: يوم الوردية
     push('att', 'حضروا اليوم', att.size, null, 'int', 'up', 'hrops');
-    trend = months.map(mm => ({ m: mm, v: gross(mm) })); trendAr = 'إجمالي الرواتب — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: gross(mm) })); trendAr = 'إجمالي الرواتب — آخر 6 أشهر';
   } else if (kind === 'branch' || kind === 'ops') {
     const C = (O.closings || []).filter(c => brOk(c.branchId));
     push('today', 'مبيعات اليوم', clsRev(null, td) || sum((O.posOrders || []).filter(o => o.status === 'paid' && o.date === td && brOk(o.branchId)), o => o.total), null, 'money', 'up', 'closing');
@@ -18800,9 +18808,9 @@ function roleDash(org, ops, kind, opt = {}) {
     const def = (mm) => sum(C.filter(c => countedClosing(c) && inM(c.date, mm) && (c.variance || 0) < 0), c => -c.variance);
     if (kind === 'branch') push('deficit', 'عجز الصندوق — الشهر', def(m), def(pm), 'money', 'down', 'closing');
     else push('orders', 'فواتير اليوم', (O.posOrders || []).filter(o => o.status === 'paid' && o.date === td && brOk(o.branchId)).length, null, 'int', 'up', 'pos');
-    trend = months.map(mm => ({ m: mm, v: clsRev(mm) })); trendAr = 'مبيعات الفرع — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: clsRev(mm) })); trendAr = 'مبيعات الفرع — آخر 6 أشهر';
   }
-  return { kind, kpis: K.map(k => ({ ...k, pct: typeof k.v === 'number' ? rdPct(k.v, k.prev) : null })), trend, trendAr };
+  return { kind, upto: UP, kpis: K.map(k => ({ ...k, pct: typeof k.v === 'number' ? rdPct(k.v, k.prev) : null })), trend, trendAr };
 }
 function RoleDashboard({ org, ops, me, myBranches, allowed, setTab }) {
   const L = roleDashList(me.role, allowed);
@@ -18831,7 +18839,7 @@ function RoleDashboard({ org, ops, me, myBranches, allowed, setTab }) {
    computeSmartAlerts) أو تجميع مباشر للإغلاقات المرحّلة؛ لا كتابة ولا قيد ولا صلاحية جديدة، وكل قسم يظهر لمن يملك شاشته فقط.
    ============================================================ */
 /** مؤشرات الفروع والإغلاقات للشهر حتى اليوم المختار (دالة نقية). المقارنة بالأيام نفسها من الشهر السابق (1..يوم اليوم المختار) */
-function dataHubBranches(closings, brs, day) {
+function dataHubBranches(closings, brs, day, td = today()) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const m = String(day || '').slice(0, 7), pm = prevMonthOf(day), dn = Number(String(day).slice(8, 10)) || 0;
   const pEnd = (() => { const e = monthEnd(pm); const d = pm + '-' + String(dn).padStart(2, '0'); return d < e ? d : e; })();
@@ -18843,12 +18851,13 @@ function dataHubBranches(closings, brs, day) {
     const mine = inM.filter(c => c.branchId === b.id), cnt = mine.filter(countedClosing);
     const sales = r2(sum(cnt, c => c.totalRevenue)), prev = r2(sum(inP.filter(c => c.branchId === b.id && countedClosing(c)), c => c.totalRevenue));
     const days = new Set(cnt.map(c => c.date)).size;
-    return { b, sales, prev, pct: rdPct(sales, prev), days, missing: Math.max(0, dn - days),
+    const exp = dn - (day === td && !cnt.some(c => c.date === day) ? 1 : 0);   // اليوم الجاري لا يُعدّ ناقصًا قبل إغلاقه
+    return { b, sales, prev, pct: rdPct(sales, prev), days, exp, missing: Math.max(0, exp - days),
       pend: mine.filter(c => c.status === 'submitted').length, draft: mine.filter(c => c.status === 'draft').length,
       deficit: r2(sum(cnt.filter(c => (Number(c.variance) || 0) < 0), c => -c.variance)), surplus: r2(sum(cnt.filter(c => (Number(c.variance) || 0) > 0), c => c.variance)) };
   }).sort((x, y) => y.sales - x.sales);
   const st = {}; inM.forEach(c => { const k = c.status || 'draft'; st[k] = (st[k] || 0) + 1; });
-  const T = { sales: r2(sum(rows, r => r.sales)), prev: r2(sum(rows, r => r.prev)), days: sum(rows, r => r.days), missing: sum(rows, r => r.missing), pend: sum(rows, r => r.pend), draft: sum(rows, r => r.draft), deficit: r2(sum(rows, r => r.deficit)), surplus: r2(sum(rows, r => r.surplus)) };
+  const T = { sales: r2(sum(rows, r => r.sales)), prev: r2(sum(rows, r => r.prev)), days: sum(rows, r => r.days), exp: sum(rows, r => r.exp), missing: sum(rows, r => r.missing), pend: sum(rows, r => r.pend), draft: sum(rows, r => r.draft), deficit: r2(sum(rows, r => r.deficit)), surplus: r2(sum(rows, r => r.surplus)) };
   T.pct = rdPct(T.sales, T.prev);
   return { m, pm, dn, pEnd, rows, T, st, n: inM.length };
 }
@@ -18863,8 +18872,15 @@ const DH_LINKS = [
 const DH_SECS = [{ id: 'mgmt', ar: 'المؤشرات الإدارية' }, { id: 'today', ar: 'اليوم والتقرير الصباحي' }, { id: 'branches', ar: 'الفروع والإغلاقات' }, { id: 'alerts', ar: 'التنبيهات' }, { id: 'more', ar: 'اللوحات والتقارير المفصّلة' }];
 function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
   const R = ROLES[me.role] || {};
-  const allowed = [...(R.tabs || []), ...(me.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean)];
+  // التبويبات كما في الرئيسية (الدور + المُضاف يدويًا)، ناقص تبويب أُخفيت كل تطبيقاته يدويًا لهذا المستخدم (كـ denyDedMe في القائمة)
+  const deny = new Set(me.appDeny || []);
+  const dead = (t) => { const ids = LAUNCH_APPS.filter(x => x.open && x.open.tab === t).map(x => x.id); return ids.length > 0 && ids.every(id => deny.has(id)); };
+  const allowed = [...(R.tabs || []), ...(me.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean)].filter(t => !dead(t));
   const can = (t) => allowed.includes(t);
+  // رابط القسم يظهر فقط إن كان القسم نفسه يُفتح لهذا الدور (نفس قاعدة Hub) — لا رابط يحوّل بصمت إلى قسم آخر
+  const fullV = R.scope === 'all' && !R.limitedApps;
+  const viewOk = (x) => { const h = Object.keys(HUBS).find(k => (HUBS[k].views || []).some(v => v.id === x.t)); if (!h) return can(x.t);
+    const v = HUBS[h].views.find(w => w.id === x.t); return can(x.need) && (fullV || allowed.includes(v.id) || (v.like && allowed.includes(v.like))); };
   const brs = (myBranches || []).filter(b => b.isActive !== false);
   const [br, setBr] = useState('');
   const [day, setDay] = useState(today);
@@ -18873,17 +18889,26 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
   const [kind, setKind] = useState(() => { try { const v = localStorage.getItem('mz-rdash:' + me.id); if (v && L.includes(v)) return v; } catch { } return roleDashDefault(me.role, allowed); });
   const brOk = br && brs.some(b => b.id === br) ? br : '';
   const selB = brOk ? brs.filter(b => b.id === brOk) : brs;
-  const brIds = brOk ? [brOk] : (R.scope === 'all' ? null : brs.map(b => b.id));
-  const D = useMemo(() => { try { return kind ? roleDash(org, scoped || ops, kind, { allowed, branchIds: brIds, td: day, entBr: brOk ? [brOk] : null }) : null; } catch { return null; } },   // كما في الرئيسية: بيانات نطاق المستخدم
+  const brIds = brOk ? [brOk] : (R.scope === 'all' ? null : (myBranches || []).map(b => b.id));   // كما في الرئيسية بلا فلتر
+  const bKey = brs.map(b => b.id).join(',');
+  const D = useMemo(() => { try { return kind ? roleDash(org, scoped || ops, kind, { allowed, branchIds: brIds, td: day, entBr: brOk ? [brOk] : null, upto: true }) : null; } catch { return null; } },   // كما في الرئيسية: بيانات نطاق المستخدم
     [org, ops, scoped, kind, allowed.join(','), (brIds || []).join(','), day, brOk]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const MD = useMemo(() => { try { return morningData(org, ops, me, selB, scoped, day); } catch { return null; } }, [org, ops, me, scoped, day, brOk, brs.length]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const BR = useMemo(() => dataHubBranches((scoped && scoped.closings) || [], selB, day), [scoped, day, brOk, brs.length]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const AL = useMemo(() => { if (!can('analytics')) return null; try { return computeSmartAlerts(org, ops, selB); } catch { return []; } }, [org, ops, brOk, brs.length, allowed.join(',')]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const MD = useMemo(() => { try { return morningData(org, ops, me, selB, scoped, day); } catch { return null; } }, [org, ops, me, scoped, day, brOk, bKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const BR = useMemo(() => dataHubBranches((scoped && scoped.closings) || [], selB, day), [scoped, day, brOk, bKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const AL = useMemo(() => { if (!can('analytics')) return null; try { return computeSmartAlerts(org, ops, selB); } catch { return []; } }, [org, ops, brOk, bKey, allowed.join(',')]);   // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (k) => { setKind(k); try { localStorage.setItem('mz-rdash:' + me.id, k); } catch { } };
   const fmt = (k) => k.fmt === 'money' ? money(k.v) : String(k.v);
   const go = (t) => t && setTab(t);
   const jump = (id) => { try { const el = document.getElementById('dh-' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { } };
-  const links = DH_LINKS.filter(x => can(x.need));
+  const links = DH_LINKS.filter(viewOk);
+  const showBr = can('closing') || can('approve') || can('analytics') || can('sales');   // جدول الفروع الشهري لمن يملك شاشات الإغلاق أو المبيعات أو التحليل
+  // مع اختيار فرع: المعلّق والموردون وتكلفة الطعام للفرع وحده (morningData يحسبها لنطاق المستخدم كله)
+  const selIds = new Set(selB.map(b => b.id));
+  const pendL = MD ? MD.pendL.filter(c => selIds.has(c.branchId)) : [];
+  const pendShort = pendL.filter(c => (Number(c.variance) || 0) < 0);
+  const ageDays = pendL.length ? Math.round((new Date(day + 'T00:00:00') - new Date(pendL.map(c => c.date).sort()[0] + 'T00:00:00')) / 864e5) : 0;
+  const pay = MD && MD.pay ? (brOk ? (() => { const f = (L) => L.filter(x => x.br === brOk); const over = f(MD.pay.over), soon = f(MD.pay.soon); return { over, soon, overT: Math.round(sum(over, x => x.rem) * 100) / 100, soonT: Math.round(sum(soon, x => x.rem) * 100) / 100 }; })() : MD.pay) : null;
+  const food = MD && MD.food ? (brOk ? (() => { const x = (MD.food.per || []).find(y => y.b.id === brOk); return x ? { tgt: MD.food.tgt, pct: x.pct } : null; })() : (MD.food.all.pct != null ? { tgt: MD.food.tgt, pct: MD.food.all.pct } : null)) : null;
   const yd = (() => { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() - 1); return isoD(d); })();
   const mx = D ? Math.max(1, ...D.trend.map(t => Math.abs(t.v))) : 1;
   const hi = (AL || []).filter(a => a.sev === 'high'), mid = (AL || []).filter(a => a.sev !== 'high');
@@ -18899,7 +18924,7 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
           {day !== today() && <button type="button" className="btn sm gh" onClick={() => setDay(today())}>{TX('اليوم')}</button>}
           <span className="dh-per">{TX('الشهر')} <b className="num">{day.slice(0, 7)}</b> {TX('حتى يوم')} <b className="num">{Number(day.slice(8, 10))}</b></span>
         </div>
-        <div className="dh-nav" role="navigation" aria-label={TX('أقسام لوحة البيانات')}>{DH_SECS.filter(x => x.id !== 'alerts' || AL).filter(x => x.id !== 'mgmt' || D).filter(x => x.id !== 'more' || links.length)
+        <div className="dh-nav" role="navigation" aria-label={TX('أقسام لوحة البيانات')}>{DH_SECS.filter(x => x.id !== 'alerts' || AL).filter(x => x.id !== 'mgmt' || D).filter(x => x.id !== 'more' || links.length).filter(x => x.id !== 'branches' || showBr)
           .map(x => <button key={x.id} type="button" className="btn sm gh" data-dh-jump={x.id} onClick={() => jump(x.id)}>{TX(x.ar)}</button>)}</div>
       </div>
 
@@ -18909,10 +18934,11 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
         <div className="rd-k">{D.kpis.map(k => { const good = k.pct == null || !k.good ? '' : ((k.pct > 0) === (k.good === 'up') ? 'ok' : 'bad');
           return <button key={k.id} type="button" className="rd-c" data-rd-kpi={k.id} disabled={!k.tab} onClick={() => go(k.tab)} title={k.tab ? TX('فتح التفاصيل') : ''}>
             <span className="rd-l">{TX(k.ar)}</span><b className="num">{fmt(k)}</b>
-            {k.pct != null ? <span className={'rd-d ' + good}>{k.pct > 0 ? '▲' : '▼'} <span className="num">{Math.abs(k.pct)}%</span> <small>{TX('عن الشهر السابق')}</small></span> : <span className="rd-d" />}</button>; })}</div>
+            {k.pct != null ? <span className={'rd-d ' + good}>{k.pct > 0 ? '▲' : '▼'} <span className="num">{Math.abs(k.pct)}%</span> <small>{TX(D.upto ? 'عن نفس الأيام من الشهر السابق' : 'عن الشهر السابق')}</small></span> : <span className="rd-d" />}</button>; })}</div>
         {D.trend.length > 0 && <div className="rd-t" data-rd-trend><div className="rd-tl">{TX(D.trendAr)}</div><div className="rd-bars">{D.trend.map(t =>
           <div key={t.m} className="rd-bar" title={t.m + ': ' + (D.kpis[0] && D.kpis[0].fmt === 'int' ? t.v : money(t.v))}><i style={{ height: Math.max(2, Math.round(Math.abs(t.v) / mx * 56)) + 'px' }} className={t.v < 0 ? 'neg' : ''} /><span className="num">{t.m.slice(5)}</span></div>)}</div></div>}
-        {brOk && <div className="dh-hint" data-dh-brnote>{TX('مع اختيار فرع: الإيرادات والمصروفات والمبيعات والمشتريات والإغلاقات للفرع وحده؛ الأرصدة (النقد والبنوك والذمم والضريبة) وعدّادات المخزون والقيود تبقى على مستوى المنشأة.')}</div>}
+        <div className="dh-hint" data-dh-pernote>{TX('أرقام الشهر حتى التاريخ المختار، والأرصدة حتى التاريخ نفسه؛ أعمدة الاتجاه أشهر كاملة.')}</div>
+        {brOk && <div className="dh-hint" data-dh-brnote>{TX('مع اختيار فرع: الإيرادات والمصروفات بمركز تكلفة الفرع (قبل توزيع مصروفات المركز الرئيسي)، والمبيعات والمشتريات والإغلاقات للفرع وحده؛ الأرصدة (النقد والبنوك والذمم والضريبة) وعدّادات المخزون والقيود تبقى على مستوى المنشأة.')}</div>}
       </div>}
 
       {MD && selB.length > 0 && <div className="lh-sec" id="dh-today" data-dh-sec="today">
@@ -18920,15 +18946,26 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
         <div className="tdy">
           <button type="button" className="tdy-mb" onClick={() => setMbOpen(true)} data-dh-morning><ClipboardCheck size={18} /><span><b>{TX('التقرير الصباحي')}</b><small>{TX('ملخص اليوم السابق للفروع المختارة — للطباعة والمشاركة')}</small></span><span aria-hidden="true">←</span></button>
           {mbOpen && <MorningBrief org={org} ops={ops} me={me} myBranches={selB} scoped={scoped} setTab={setTab} day0={yd} onClose={() => setMbOpen(false)} />}
+          {MD.patterns.length > 0 && <button type="button" className="tdy-act tdy-alarm" onClick={() => go(can('approve') ? 'approve' : can('closing') ? 'closing' : '')} data-dh-pattern>
+            <span className="tdy-act-n num">{MD.patterns.length}</span>
+            <span className="tdy-act-t"><b>{TX('عجز متكرر')} — {MD.patterns.length === 1 ? 'فرع' : brCnt(MD.patterns.length)}</b>
+              <small className="neg">{MD.patterns.map(x => x.branchName + ' (' + x.n + ' حالات · ' + money(Math.abs(x.total)) + ')').join('، ')}</small></span>
+            <span className="tdy-act-go" aria-hidden="true">←</span></button>}
+          {MD.bigRows.length > 0 && <div className="vck-i bad" data-dh-bigdef><span>✗</span>{TX('عجز فوق الحد')} ({money(MD.dcf.max)}): {MD.bigRows.map(r => r.b.name + ' ' + money(Math.abs(r.var))).join('، ')}</div>}
+          {MD.approver && pendL.length > 0 && <button type="button" className="tdy-act" onClick={() => go(can('approve') ? 'approve' : 'closing')} data-dh-pend>
+            <span className="tdy-act-n num">{pendL.length}</span>
+            <span className="tdy-act-t"><b>{TX('إغلاقات بانتظار اعتمادك')}</b>
+              {pendShort.length > 0 ? <small className="neg">{pendShort.length === 1 ? 'أحدها بعجز' : pendShort.length + ' منها بعجز'} <span className="num">{moneyP(sum(pendShort, c => c.variance))}</span></small> : <small>{TX('بلا عجز — راجعها واعتمدها')}</small>}</span>
+            <span className="tdy-act-go" aria-hidden="true">←</span></button>}
           <div className="tdy-kpis">
             <div className="tdy-k"><span className="tdy-kl">{TX('المبيعات')}</span><span className="tdy-kv num">{money(MD.revT)}</span>
               <span className={'tdy-ks' + (MD.chg == null ? '' : MD.chg >= 0 ? ' pos' : ' neg')}>{MD.chg == null ? TX('لا مقارنة') : (MD.chg >= 0 ? '▲ ' : '▼ ') + Math.abs(MD.chg) + '% ' + TX('عن الأسبوع السابق')}</span></div>
             <div className="tdy-k"><span className="tdy-kl">{TX('فروع لم تُغلق')}</span><span className={'tdy-kv num' + (MD.notClosed.length ? ' neg' : '')}>{MD.notClosed.length}/{MD.rows.length}</span>
               <span className="tdy-ks">{MD.notClosed.length ? MD.notClosed.map(r => r.b.name).slice(0, 3).join('، ') : TX('كل الفروع أُغلقت ✓')}</span></div>
-            <div className="tdy-k"><span className="tdy-kl">{TX('فروقات الصناديق')}</span><span className={'tdy-kv num' + (varT < -0.004 ? ' neg' : '')}>{Math.abs(varT) >= 0.01 ? moneyP(varT) : '0.00'}</span>
+            <div className="tdy-k"><span className="tdy-kl">{TX('فروقات صناديق اليوم المختار')}</span><span className={'tdy-kv num' + (varT < -0.004 ? ' neg' : '')}>{Math.abs(varT) >= 0.01 ? moneyP(varT) : '0.00'}</span>
               <span className="tdy-ks">{MD.varRows.length ? brCnt(MD.varRows.length) + ' بفرق' : TX('بلا فروقات')}</span></div>
-            {MD.approver && <div className="tdy-k"><span className="tdy-kl">{TX('بانتظار الاعتماد')}</span><span className="tdy-kv num">{MD.pendL.length}</span>
-              <span className={'tdy-ks' + (MD.ageDays > 2 ? ' neg' : '')}>{MD.pendL.length ? (MD.ageDays > 1 ? 'أقدمها منذ ' + MD.ageDays + ' أيام' : TX('حديثة')) : TX('لا شيء معلّق')}</span></div>}
+            {MD.approver && <div className="tdy-k"><span className="tdy-kl">{TX('بانتظار الاعتماد')}</span><span className="tdy-kv num">{pendL.length}</span>
+              <span className={'tdy-ks' + (ageDays > 2 ? ' neg' : '')}>{pendL.length ? (ageDays > 1 ? 'أقدمها منذ ' + ageDays + ' أيام' : TX('حديثة')) : TX('لا شيء معلّق')}</span></div>}
           </div>
           <div className="tdy-br" data-dh-dayrows>
             <div className="tdy-brh"><b>{TX('الفروع')}</b><small>{TX('الإغلاق المرحّل أولًا، وإلا مبيعات نقطة البيع — مقارنة بنفس اليوم من الأسبوع السابق')}</small></div>
@@ -18941,21 +18978,21 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
                 <span className="num tdy-brv">{r.st === 'none' ? '—' : money(r.rev)}</span>
               </div>); })}
           </div>
-          {MD.pay && (MD.pay.over.length > 0 || MD.pay.soon.length > 0) && <button type="button" className="tdy-act" onClick={() => go('suppliers')} data-dh-pay>
-            <span className="tdy-act-n num">{MD.pay.over.length + MD.pay.soon.length}</span>
-            <span className="tdy-act-t"><b>{TX('فواتير موردين')}</b><small>{TX('متأخر')} <span className="num">{money(MD.pay.overT)}</span> · {TX('خلال 7 أيام')} <span className="num">{money(MD.pay.soonT)}</span></small></span>
+          {pay && (pay.over.length > 0 || pay.soon.length > 0) && <button type="button" className="tdy-act" onClick={() => go('suppliers')} data-dh-pay>
+            <span className="tdy-act-n num">{pay.over.length + pay.soon.length}</span>
+            <span className="tdy-act-t"><b>{TX('فواتير موردين')}</b><small>{TX('متأخر')} <span className="num">{money(pay.overT)}</span> · {TX('خلال 7 أيام')} <span className="num">{money(pay.soonT)}</span></small></span>
             <span className="tdy-act-go" aria-hidden="true">←</span></button>}
-          {MD.food && MD.food.all.pct != null && <div className={'vck-i ' + (MD.food.all.pct > MD.food.tgt ? 'bad' : 'ok')}><span>{MD.food.all.pct > MD.food.tgt ? '✗' : '✓'}</span>
-            {TX('تكلفة الطعام للشهر حتى اليوم')} {MD.food.all.pct}% {TX('مقابل هدف')} {MD.food.tgt}%</div>}
+          {food && <div className={'vck-i ' + (food.pct > food.tgt ? 'bad' : 'ok')} data-dh-food><span>{food.pct > food.tgt ? '✗' : '✓'}</span>
+            {TX('تكلفة الطعام للشهر حتى اليوم')} {food.pct}% {TX('مقابل هدف')} {food.tgt}%</div>}
         </div>
       </div>}
 
-      {selB.length > 0 && <div className="lh-sec" id="dh-branches" data-dh-sec="branches">
+      {showBr && selB.length > 0 && <div className="lh-sec" id="dh-branches" data-dh-sec="branches">
         <div className="lh-sect">{TX('الفروع والإغلاقات')} — {TX('الشهر حتى اليوم المختار، مقارنة بنفس الأيام من الشهر السابق')}</div>
         <div className="tdy-kpis" data-dh-clsum>
           <div className="tdy-k"><span className="tdy-kl">{TX('مبيعات الإغلاقات')}</span><span className="tdy-kv num">{money(BR.T.sales)}</span>
             <span className={'tdy-ks' + (BR.T.pct == null ? '' : BR.T.pct >= 0 ? ' pos' : ' neg')}>{BR.T.pct == null ? TX('لا مقارنة') : (BR.T.pct >= 0 ? '▲ ' : '▼ ') + Math.abs(BR.T.pct) + '%'}</span></div>
-          <div className="tdy-k"><span className="tdy-kl">{TX('أيام مُغلقة')}</span><span className="tdy-kv num">{BR.T.days}/{BR.dn * BR.rows.length}</span>
+          <div className="tdy-k"><span className="tdy-kl">{TX('أيام مُغلقة')}</span><span className="tdy-kv num">{BR.T.days}/{BR.T.exp}</span>
             <span className={'tdy-ks' + (BR.T.missing ? ' neg' : ' pos')}>{BR.T.missing ? BR.T.missing + ' ' + TX('يوم بلا إغلاق مرحّل') : TX('لا أيام ناقصة')}</span></div>
           <div className="tdy-k"><span className="tdy-kl">{TX('عجز الصناديق')}</span><span className={'tdy-kv num' + (BR.T.deficit > 0.004 ? ' neg' : '')}>{money(BR.T.deficit)}</span>
             <span className="tdy-ks">{TX('زيادة')} <span className="num">{money(BR.T.surplus)}</span></span></div>
@@ -18966,12 +19003,12 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
           <thead><tr><th>{TX('الفرع')}</th><th className="dh-n">{TX('المبيعات')}</th><th className="dh-n">{TX('الشهر السابق')}</th><th className="dh-n">{TX('التغير')}</th><th className="dh-n">{TX('أيام مُغلقة')}</th><th className="dh-n">{TX('بانتظار الاعتماد')}</th><th className="dh-n">{TX('مسودة')}</th><th className="dh-n">{TX('عجز')}</th></tr></thead>
           <tbody>{BR.rows.map(r => <tr key={r.b.id} data-dh-br={r.b.id}><td>{r.b.name}</td><td className="num dh-n">{money(r.sales)}</td><td className="num dh-n">{money(r.prev)}</td>
             <td className={'num dh-n' + (r.pct == null ? '' : r.pct >= 0 ? ' pos' : ' neg')}>{r.pct == null ? '—' : (r.pct >= 0 ? '▲' : '▼') + Math.abs(r.pct) + '%'}</td>
-            <td className="num dh-n">{r.days}/{BR.dn}</td><td className="num dh-n">{r.pend}</td><td className="num dh-n">{r.draft}</td>
+            <td className="num dh-n">{r.days}/{r.exp}</td><td className="num dh-n">{r.pend}</td><td className="num dh-n">{r.draft}</td>
             <td className={'num dh-n' + (r.deficit > 0.004 ? ' neg' : '')}>{money(r.deficit)}</td></tr>)}</tbody>
           {BR.rows.length > 1 && <tfoot><tr><th>{TX('الإجمالي')}</th><th className="num dh-n">{money(BR.T.sales)}</th><th className="num dh-n">{money(BR.T.prev)}</th><th className="num dh-n">{BR.T.pct == null ? '—' : (BR.T.pct >= 0 ? '▲' : '▼') + Math.abs(BR.T.pct) + '%'}</th>
             <th className="num dh-n">{BR.T.days}</th><th className="num dh-n">{BR.T.pend}</th><th className="num dh-n">{BR.T.draft}</th><th className="num dh-n">{money(BR.T.deficit)}</th></tr></tfoot>}
         </table></div>
-        <div className="dh-hint">{TX('المبيعات من الإغلاقات المرحّلة والمعتمدة فقط (كما في التقرير الصباحي)؛ المسودات لا تُحسب.')}</div>
+        <div className="dh-hint">{TX('المبيعات من الإغلاقات المرحّلة والمعتمدة فقط (كما في التقرير الصباحي)؛ المسودات لا تُحسب. الأيام الناقصة تُعدّ من أول الشهر (لا من تاريخ افتتاح الفرع)، واليوم الجاري لا يُعدّ ناقصًا قبل إغلاقه.')}</div>
         {(can('closing') || can('approve')) && <div className="row" style={{ gap: 8, marginTop: 8 }}>
           {can('closing') && <button type="button" className="btn sm" onClick={() => go('closing')}><ClipboardCheck size={14} />{TX('الإغلاق اليومي')}</button>}
           {can('approve') && <button type="button" className="btn sm" onClick={() => go('approve')}><ShieldCheck size={14} />{TX('التدقيق والاعتماد')}</button>}</div>}
@@ -18981,7 +19018,7 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
         <div className="lh-sect">{TX('التنبيهات')} — {TX('الآن')} · <span className="num">{hi.length}</span> {TX('حرجة')} · <span className="num">{mid.length}</span> {TX('أخرى')}</div>
         {!AL.length && <div className="vck-i ok"><span>✓</span>{TX('لا تنبيهات للفروع المختارة')}</div>}
         {[...hi, ...mid].slice(0, 8).map(a => <div key={a.id} className={'dh-al ' + (a.sev === 'high' ? 'bad' : 'warn')} data-dh-alert={a.sev}><b>{a.title}</b>{a.msg ? <small>{a.msg}</small> : null}</div>)}
-        <button type="button" className="tdy-more" onClick={() => go('alerts')}>{TX('فتح مركز التنبيهات')}{AL.length > 8 ? ' (' + AL.length + ')' : ''}</button>
+        {viewOk({ t: 'alerts', need: 'analytics' }) && <button type="button" className="tdy-more" onClick={() => go('alerts')}>{TX('فتح مركز التنبيهات')}{AL.length > 8 ? ' (' + AL.length + ')' : ''}</button>}
       </div>}
 
       {links.length > 0 && <div className="lh-sec" id="dh-more" data-dh-sec="more">
@@ -18994,7 +19031,29 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
 /** v56.280: بطاقة مختصرة في الرئيسية تفتح «لوحة البيانات» (بدل لوحة الدور وملخص اليوم الكاملين) — أرقام اليوم تبقى في الشريط العلوي */
 function HomeHubCard({ org, ops, me, myBranches, scoped, setTab }) {
   const [mbOpen, setMbOpen] = useState(false);
+  // إنذارا الرقابة كما كانا في ملخص اليوم (لا يُخفيان خلف التطبيق): العجز المتكرر، والإغلاقات المنتظرة اعتمادك وما فيها من عجز
+  const R = ROLES[me.role] || {}; const tabs = R.tabs || [];
+  const can = (t) => tabs.includes(t) || (me.appAllow || []).some(id => ((LAUNCH_IX[id] || {}).open || {}).tab === t);
+  const cls = (scoped && scoped.closings) || [];
+  const brIds = (myBranches || []).filter(b => b.isActive !== false).map(b => b.id);
+  const pat = useMemo(() => { try { return deficitPatterns(org, cls, brIds, today()); } catch { return []; } }, [org, cls, brIds.join(',')]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const approver = !!R.approver && (can('approve') || can('closing'));
+  const pendL = approver ? cls.filter(c => c.status === 'submitted') : [];
+  const pendShort = pendL.filter(c => (Number(c.variance) || 0) < 0);
+  const goA = () => setTab(can('approve') ? 'approve' : 'closing');
   return <div className="lh-sec" data-homehub>
+    {(pat.length > 0 || pendL.length > 0) && <div className="tdy" style={{ marginBottom: 10 }}>
+      {pat.length > 0 && <button type="button" className="tdy-act tdy-alarm" onClick={goA} data-homehub-pattern>
+        <span className="tdy-act-n num">{pat.length}</span>
+        <span className="tdy-act-t"><b>عجز متكرر في {pat.length === 1 ? 'فرع' : brCnt(pat.length)}</b>
+          <small className="neg">{pat.map(x => x.branchName + ' (' + x.n + ' حالات · ' + money(Math.abs(x.total)) + ')').join('، ')}</small></span>
+        <span className="tdy-act-go" aria-hidden="true">←</span></button>}
+      {pendL.length > 0 && <button type="button" className="tdy-act" onClick={goA} data-homehub-pend>
+        <span className="tdy-act-n num">{pendL.length}</span>
+        <span className="tdy-act-t"><b>إغلاقات بانتظار اعتمادك</b>
+          {pendShort.length > 0 ? <small className="neg">{pendShort.length === 1 ? 'أحدها بعجز' : pendShort.length + ' منها بعجز'} <span className="num">{moneyP(sum(pendShort, c => c.variance))}</span></small> : <small>بلا عجز — راجعها واعتمدها</small>}</span>
+        <span className="tdy-act-go" aria-hidden="true">←</span></button>}
+    </div>}
     <div className="dh-home">
       <button type="button" className="tdy-mb" onClick={() => setTab('datahub')} data-homehub-open><LayoutDashboard size={18} /><span><b>{TX('لوحة البيانات')}</b><small>{TX('المؤشرات الإدارية، ملخص اليوم، الفروع والإغلاقات، والتنبيهات — بفلتر فرع وتاريخ')}</small></span><span aria-hidden="true">←</span></button>
       {(myBranches || []).some(b => b.isActive !== false) && <button type="button" className="tdy-q" onClick={() => setMbOpen(true)} data-homehub-morning><ClipboardCheck size={16} />{TX('التقرير الصباحي')}</button>}
@@ -23216,7 +23275,7 @@ export { LANDED_BY, LANDED_ACC_CONS, landedOn, landedBy, lndDate, landedLive, la
 export { GateCover, finPicture, fxRevalOn, fxRevalRows, CLOSE_TASKS_DEF, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, closeHardBlock, equityStatement, EQS_ROWS, posGlOpen, posGlAt, posGlRanges, posGlFrom, posGlPv, posGlOn, posGlDay, posGlIndex, posGlLines, posGlCheck, lvReturnPlan, lvTrack, leaveSignDoc, appOfTab, appTaskBadges, homeKpis, isLateWork, HUB_BASE, hubTabs, HR_TABS, refsApi, docxPages, textPages, xlsxPages, cfoDash, REC_PRI, REC_DEPT, finRecs, recRealized, CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, FA_RATIOS, faSnap, faQuality, finAnalyze, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, MCP_XI_HEAD, mcpApi, invPayments, INV_CLS, XI_CLS, accClsOf, invCls, PJ_PRE, IMP_PRE, pjNumber, pjStamp, pjBackfill, pjMissing, XI_KW, XI_AR, XI_TEMPLATE, xiDetect, xiPlan, xiRecords, xiNum, CAT_FOR, catListOf, catsFor, catOf, recDomains, DOMAIN_DEF, domCfgOf, domOk, domFilter, userBrIds, DomainChips, usersApi, closingImgs, closingArchiveOne, closingStripImgs, posKey, posYmOf, posSplitOn, posSplitDoc, posJoin, brRead, brWrite, posSplitBranch, posUnsplitBranch, LOY_AUDIT_WHY, loyAudit, AI_GROWTH_PRESETS, growthDigest, aiGrowthClean, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, COMMS_DEF, commsCfgOf, commsRender, smsParts, commsQuiet, commsTplErr, BRR_CH, brReport, dtLocal, REC_DEF, recCfgOf, recIndex, recFor, recStats, CAMP_ST, campNextNo, campStatusOf, campStats, campSpend, AUTO_DEFAULTS, autoCfgOf, payrollAccrualApply, poSuggestions, autoAlerts, prevMonthOf, SecPager, recurApply, EDIT_KINDS, editPermOf, canEditRec, BrandSymbol, BrandLockup, ACCT_GROUPS, MYWORK_CATS, myWorkGroups, MyWork, rptShell, RPT_TEMPLATES, rptFmt, rptFlat, rptTotals, rptHtml, printReport, rptXlsxRows, makeRptXlsx, rptCsv, rptDownload, DEP_METHODS, depMethod, deprSchedule, glLedger, acctActivity, COST_METHODS, costMethod, stockCostingAvg, stockCostingFifo, costCompare, itemBin, binSort, binOrder, pmPeriod, profitMatrix, RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, DLV_ST, DLV_NEXT, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary, posAreas, tableArea, areasErr, salesByArea, computeSmartAlerts, stockShortages, CV_KIND, cvNextNo, partyOpenDocs, applyCashVoucher, cashVoucherHtml, VCH_T, VCH_TRF, vchTypeOf, assignVouchers, voucherList, voucherHtml, saleDeductFrom, saleDeductOn, saleUse, saleRecipeItems, saleDayUse, syncSaleMoves, itemLedger, UOM_LIST, UOM_GROUPS, uomOf, uomConv, uomOk, uomNeeded, lineUnits, lineFac, UomSelect, Notifications, closeAlertsCfg, closeAlertEvents, closeAlertFor, shiftSumText, waShare, CLOSE_ALERT_ROLES, posDocView, printScreen, cutoutPixels, productThumb, prepWasteStats, normDigits, normScan, posPaper, posPaperDev, setPosPaperDev, prepShelfH, prepBatchState, PREP_ST, canBrPurchase, brSigCheck, BR_PURCHASERS, poWhOf, syncPoInbox, INV_BILLERS, ITEM_NEW_TYPES, itemsSeq, nextItemCode, vatNoOk, supVatOf, ItemPick, A4_CSS, posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim, restCfg, coversOf, posWaiters, coversEff, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, tabSplitEqual, tabPartTotals, tabPayWhole, posConflicts, POS_CONFLICT_ROLES, posConflictResolve, posConflictBulkKeep, AI_CENTRAL_ROLES, aiCentralOk, tabConflictMark, posConflictBlock, tabCouponMove, EQ_LINE_NAME, posDiscOf, posItemLines, posRetEqItems, posRetItemLines, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posConflictOn, posConflictLate, pcrWrite, pcrLoad, pcrCached, pcfRec, pcfWrite, pcfPut, pcfLoad, pcfCached, pcfMissing, pcfGate, pcfNeedRes, PCF_READ_MSG, tabPartVoid, tabPaidParts, tabReOpen, tabRemainFree, tabRemainPay, tabCpHeldCarry, tabPartHasCp, kdsStations, kdsStationOf, kdsStationsErr, kdsSplit, kdsPrepReport, kdsPrepSheets, prepItemId, prepItemOf, prodNeeds, prodCheck, prodMoves, clrMerge, clrRead, clrViewStats, ppvReport, invTurnover, dirOf, isMzbk, mzbkDecrypt, clrData, clrRecord, clrSigRef, clrDiff, clrCompare, clrOn, clrState, clrMirror, clrLoad, clrSeed, fjData, fjStatus, fjRecord, fjDiff, fjCompare, fjOn, fjState, fjMirror, fjLoad, fpLockedTo, fpOn, fpLoad, fmLoad, fmSet, fjSeed, fjLegacyRecord, dedupeSameId, findRecentDups, negStockChanges, negStockMsg, FD_KINDS, fdDate, fdData, fdProg, fdPaid, fdRecord, fdDiff, fdCompare, fdLoad, fdSeed, OdooBar, ACCT_SECTIONS, ACCT_SEC_AR, ACC_KIND, ALL_TABS, APPS, AdvanceForm, AppPermsPanel, AppsStrip, BR_COLS, Badge, BalCell, BlindCount, BranchForm, COUNT_FREQ, COUNT_ST, CameraModal, CategoriesPanel, ClosingView, CloudHealth, CountScheduleCard, DAYS_AR, DENOMS, DOC_LABEL, DOC_TYPES, DailyBranchReport, DeliveryAppsPanel, DisbursementForm, DupInvHint, EXP_CATS, FILE_CATS, Field, FinancialReports, GROWTH_MONTHS, HR_WEEK_DAYS, HrSignPad, ITEM_TYPES, Kpi, LAUNCH_APPS, LEAVE_TYPES, LOCK_MSG, MAIN_WH, MFA_DEFAULT_ROLES, MOVE_KINDS, MZ_FIXED, MZ_KIND_AR, MZ_LOGO_HTML, MZ_SUGGEST, MfaPolicyCard, MizanMerge, Modal, MoneyField, NUM_FACE, NUM_LOCALE, NationalAddressFields, Num, OutputDialog, PAY_ADD_TYPES, PAY_GUESS, PEN_TYPES, POS_DEV_KEY, POS_SH_KEY, PROMO_IDEAS, PROMO_T, PT_SRC, PT_TYPE, PartnerChip, PdfTile, PhotoField, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, PriceAlerts, QR_ITEMS, QR_STATUS, QUOTA_MSG, QrBranchesView, QrComplaints, QrDashboard, RB_KIND_AR, RB_PM_AR, RB_SOURCES, REG_APPS, REG_CATS, REG_IX, ROLES, SC_KPIS, SIGN_DOC_AR, SIG_H, SIG_W, SectionNav, SigView, SignDocsModal, SignaturePad, SystemPanel, TAB_AR, TRAIN_STATUS_AR, UsageVariance, UserForm, WASTE_REASONS, WH_KIND, WH_MOVE, WH_ST, WarehousesPanel, WasteControl, WasteFields, WastePending, WhLines, _normName, _xe, aCountDone, aItemsOf, acctSecKey, activePriorCorrectives, activeTrainingRecord, aiHeaders, appCanSee, appOpenNow, appUseGet, appUseSet, arDT, arDate, arTime, bankOfBranch, bioEnroll, bookHidden, branchBanks, branchEntityId, browserName, bsLayout, bsRowsOf, buildAccounting, buildClosingA4, buildPartners, buildPayslipSignDocs, businessDay, canApproveCount, canApproveWaste, capOK, chartTone, closingInvoices, clr, compressImage, computeIncome, contactFields, contactOf, correctiveExpiry, correctiveSignDoc, countCfgOf, countDenoms, countFocus, countSchedule, countedClosing, customerAging, daysBetween, defaultHrPolicies, defaultPenaltySchedule, defaultPointsRules, defaultRewardTiers, defaultRoleKpis, defaultTrainingPrograms, deficitCfg, deficitPatterns, detectStmtMap, deviceType, emptyDenoms, entityById, entityList, eosAccrualLines, eosCumAt, eosState, eosYears, escH, expiringTraining, expiryLots, exportExcel, fineSuggest, fmtBalP, fmtNA, frozenSnapshotFor, gosiRatesFor, haversineMeters, hrAttendanceDetail, hrEmpStats, hrQrWindowCode, hrScoreFor, isCostCtl, isLayout, isPdfData, isRowsOf, isStocked, isoD, itemAvgCosts, itemType, kpiAchievement, leaveBalance, leaveDeductPlan, lockedThru, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, makeXlsx, missingRequiredTraining, mizanPlan, money, moneyP, monthEnd, monthLabel, monthLedger, multiEntityOn, mzNewCode, mzR2, naClean, naErr, naHas, naMissing, newBranchDraft, nextPartnerCode, nextWhAcc, normPhone, normalizeSupPays, nowISO, onLeave, openDocWin, openPdfData, otFromAttendance, otRateOf, overdueSignDocs, pFactor, parseCsvGrid, parseMt940, parseXlsxGrid, partGross, partYield, payCashPart, payLabel, paySplits, payTotal, payrollRowsOf, penTypeAr, pendShiftsGet, pendShiftsSet, periodLocked, piAggregate, piDetect, piNorm, pipTriggered, posCashNet, posClrOf, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posShiftHtml, posTotals, posZHtml, positionJdHtml, printA4, printClosingA4, printIncomeA4, printPartnerStatement, printReceipt, printSalesInvoice, programRequiredFor, promoActive, promoDesc, promoHits, purKey, pwStrength, q3, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrFs, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrPrintReport, qrRateUrl, qrSentBadge, qrStatusOf, qrSvg, rewardSignDoc, roleEdit, roleHasTab, roleKpisFor, rolePost, salesDaySource, sha, sha256Hex, short, siCredited, siRem, siSorted, siStamp, siVerify, sigBlockHtml, sigPoints, sigSvg, signDeclaration, signDocHtml, simplifySig, slimBranchDoc, snapAll, snapMonths, snapPut, stAddDays, stDate, stNum, stockByWh, submitWaste, suggestNextLevel, sum, supplierAging, supplierPrices, today, trainingExpiryOf, trainingStatusNow, uid, usageReport, useSecNav, verifyBackup, waNum, wasteCfg, wasteDaily, wasteReasonAr, wasteRows, webauthnSupported, whForBranch, whName, whOf, whOn, zatcaTLV };
 export { ClosingForm };
 // v38.3 — للاختبارات الآلية (tests/): دوال المحرك والشاشات تُستورد من النواة مباشرة
-export { DataHub, HomeHubCard, dataHubBranches, dataHubOn, DH_NEED, DH_LINKS, stockCosting, eosEntitledAmt, eosFullAmt, findDupInvoices, invNoNorm, promoLineDisc, tafqeet, MktGrowth, Hub, Launcher, PosApp, Inventory, Partners, SalesHub, QrFeedback, AppsCenter, BranchWarehouse, Admin, AuditView, Accounting, emptyOrg, emptyOps, HUBS };
+export { DataHub, HomeHubCard, dataHubBranches, dataHubOn, dhSetOn, DH_NEED, DH_LINKS, stockCosting, eosEntitledAmt, eosFullAmt, findDupInvoices, invNoNorm, promoLineDisc, tafqeet, MktGrowth, Hub, Launcher, PosApp, Inventory, Partners, SalesHub, QrFeedback, AppsCenter, BranchWarehouse, Admin, AuditView, Accounting, emptyOrg, emptyOps, HUBS };
 // v38.5 — لصيانة النظام (mods/admin/SystemMaintenance.jsx)
 export { APP_VER, ERRLOG_KEY };
 export { AppSettingsButton };

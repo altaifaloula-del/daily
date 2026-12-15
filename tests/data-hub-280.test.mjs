@@ -32,7 +32,7 @@ test('الفروع والإغلاقات: الشهر حتى اليوم المخت
   const [a, b] = R.rows;
   assert.deepEqual({ s: a.sales, p: a.prev, pct: a.pct, d: a.days, mi: a.missing, pe: a.pend, dr: a.draft, de: a.deficit, su: a.surplus }, { s: 2200, p: 800, pct: 175, d: 2, mi: 13, pe: 1, dr: 1, de: 20, su: 5 });
   assert.deepEqual({ s: b.sales, p: b.prev, pct: b.pct, d: b.days, mi: b.missing, pe: b.pend, dr: b.draft, de: b.deficit }, { s: 2000, p: 1000, pct: 100, d: 1, mi: 14, pe: 0, dr: 0, de: 30 });
-  assert.deepEqual(R.T, { sales: 4200, prev: 1800, days: 3, missing: 27, pend: 1, draft: 1, deficit: 50, surplus: 5, pct: 133.3 });
+  assert.deepEqual(R.T, { sales: 4200, prev: 1800, days: 3, exp: 30, missing: 27, pend: 1, draft: 1, deficit: 50, surplus: 5, pct: 133.3 });
   assert.deepEqual(R.st, { approved: 2, submitted: 1, draft: 1 }); assert.equal(R.n, 4);
 });
 
@@ -43,7 +43,7 @@ test('فرع واحد: الأرقام للفرع وحده', () => {
 
 test('آخر الشهر: المقارنة تقف عند آخر يوم في الشهر السابق (31 مارس ⇐ 28 فبراير)، وبلا بيانات لا مقارنة', () => {
   const R = E.dataHubBranches([], B, '2026-03-31');
-  assert.equal(R.pEnd, '2026-02-28'); assert.equal(R.T.sales, 0); assert.equal(R.T.pct, null); assert.equal(R.T.missing, 62);
+  assert.equal(R.pEnd, '2026-02-28'); assert.equal(R.T.sales, 0); assert.equal(R.T.pct, null); assert.equal(R.T.missing, 62, '31 يومًا × فرعين — اليوم المختار ليس اليوم الجاري');
   assert.equal(E.dataHubBranches([cl('x', 'b1', '2026-02-28', 100, 'approved')], [B[0]], '2026-03-31').rows[0].prev, 100);
 });
 
@@ -67,6 +67,45 @@ test('الإدارة العليا مع فرع: الإيرادات من قيود 
   const v = (eb, id) => E.roleDash(org, ops, 'exec', { allowed: ['acct'], td: DAY, entBr: eb }).kpis.find(k => k.id === id).v;
   assert.equal(v(null, 'rev'), 4000); assert.equal(v(['b1'], 'rev'), 1000); assert.equal(v(['b2'], 'rev'), 3000); assert.equal(v(['b2'], 'net'), 3000);
   assert.equal(v(null, 'cash'), 4000); assert.equal(v(['b1'], 'cash'), 4000, 'الرصيد لا يُقسم على الفروع');
+});
+
+
+test('اليوم الجاري لا يُعدّ ناقصًا قبل إغلاقه، ويُعدّ مغلقًا بعده؛ وإغلاقان في يوم واحد يومٌ واحد بمبيعات مجموعة، والمرفوض والملغى في الحالات فقط', () => {
+  const T = '2026-06-15';
+  const L = [cl('a', 'b1', '2026-06-14', 100, 'approved'), cl('b', 'b1', '2026-06-14', 50, 'submitted'), cl('c', 'b1', '2026-06-13', 70, 'rejected'), cl('d', 'b1', '2026-06-12', 30, 'voided')];
+  const R = E.dataHubBranches(L, [B[0]], T, T);
+  assert.equal(R.rows[0].exp, 14, 'اليوم الجاري غير مغلق ⇒ المتوقع 14'); assert.equal(R.rows[0].days, 1); assert.equal(R.rows[0].missing, 13); assert.equal(R.rows[0].sales, 150);
+  assert.deepEqual(R.st, { approved: 1, submitted: 1, rejected: 1, voided: 1 });
+  const R2 = E.dataHubBranches([...L, cl('e', 'b1', T, 10, 'approved')], [B[0]], T, T);
+  assert.equal(R2.rows[0].exp, 15); assert.equal(R2.rows[0].days, 2); assert.equal(R2.rows[0].missing, 13);
+});
+
+test('الفترة حتى التاريخ (upto): الشهر حتى اليوم المختار مقابل نفس الأيام من الشهر السابق، والاتجاه أشهر كاملة؛ وبدونه كما كان', () => {
+  const c = (id, d, r) => ({ id, branchId: 'b1', branchName: 'b1', date: d, status: 'approved', totalRevenue: r, cashSales: r, cardSales: 0, deliverySales: [], expenses: [], variance: 0 });
+  const ops = { closings: [c('1', '2026-06-10', 1000), c('2', '2026-06-20', 500), c('3', '2026-05-12', 400), c('4', '2026-05-25', 600)] }, org = { branches: B };
+  const k = (o) => { const D = E.roleDash(org, ops, 'exec', { allowed: ['acct'], td: DAY, ...o }); return { D, rev: D.kpis.find(x => x.id === 'rev'), cash: D.kpis.find(x => x.id === 'cash') }; };
+  const a = k({}), b = k({ upto: true });
+  assert.equal(a.rev.v, 1500); assert.equal(a.rev.prev, 1000); assert.equal(a.D.upto, false);
+  assert.equal(b.rev.v, 1000, 'حتى 15 يونيو'); assert.equal(b.rev.prev, 400, 'حتى 15 مايو'); assert.equal(b.rev.pct, 150); assert.equal(b.D.upto, true);
+  assert.equal(a.cash.v, 2500, 'كل الحركات'); assert.equal(b.cash.v, 2000, 'الرصيد حتى 15 يونيو (400 + 600 + 1,000)');
+  assert.deepEqual(b.D.trend.map(t => t.v).slice(-2), [1000, 1000], 'مايو كامل (400 + 600)، ويونيو حتى اليوم');
+});
+
+test('الإيرادات والمصروفات بالفرع تتبع مركز تكلفة السطر: سطر لفرع آخر يذهب له، و«المركز الرئيسي» وقيد بلا فرع لا يدخلان فرعًا', () => {
+  const je = (id, br, lines) => ({ id, no: id, date: '2026-06-05', title: 't', branchId: br, lines });
+  const ops = { closings: [], journalManual: [
+    je('j1', 'b1', [{ code: '1201', debit: 500, credit: 0 }, { code: '4101', debit: 0, credit: 300 }, { code: '4101', debit: 0, credit: 200, branchId: 'b2' }]),
+    je('j2', '', [{ code: '5901', debit: 100, credit: 0 }, { code: '1201', debit: 0, credit: 100 }]),
+    je('j3', 'b1', [{ code: '5901', debit: 40, credit: 0, branchId: 'central' }, { code: '1201', debit: 0, credit: 40 }])] };
+  const v = (eb) => Object.fromEntries(E.roleDash({ branches: B }, ops, 'exec', { allowed: ['acct'], td: DAY, entBr: eb }).kpis.map(x => [x.id, x.v]));
+  assert.deepEqual([v(null).rev, v(null).exp, v(null).net], [500, 140, 360]);
+  assert.deepEqual([v(['b1']).rev, v(['b1']).exp], [300, 0]); assert.deepEqual([v(['b2']).rev, v(['b2']).exp], [200, 0]);
+});
+
+test('إطفاء المفتاح يخفي التطبيق من كل مكان (البلاطة والمفضلة والبحث والقائمة) عبر appCanSee', () => {
+  const a = E.LAUNCH_APPS.find(x => x.id === 'datahub');
+  E.dhSetOn({ uiCfg: { dataHub: false } }); assert.equal(E.appCanSee('system_admin', a), false); assert.equal(E.appCanSee({ role: 'system_admin', appAllow: ['datahub'] }, a), false);
+  E.dhSetOn({}); assert.equal(E.appCanSee('system_admin', a), true);
 });
 
 test('الظهور: بتبويبات البيانات القائمة (بلا تبويب دور جديد)، والإخفاء اليدوي يعمل، والمفتاح يطفئها', () => {

@@ -7,7 +7,6 @@ const EN_ = {
 "المؤشرات الإدارية": "Management indicators",
 "اختر اللوحة": "Choose dashboard",
 "فتح التفاصيل": "Open details",
-"مع اختيار فرع: الإيرادات والمصروفات والمبيعات والمشتريات والإغلاقات للفرع وحده؛ الأرصدة (النقد والبنوك والذمم والضريبة) وعدّادات المخزون والقيود تبقى على مستوى المنشأة.": "With a branch selected: revenue, expenses, sales, purchases and closings are for that branch only; balances (cash and banks, receivables, payables and VAT) and inventory and entry counters stay company-wide.",
 "اليوم والتقرير الصباحي": "Today & morning report",
 "ملخص اليوم السابق للفروع المختارة — للطباعة والمشاركة": "Previous day summary for the selected branches — to print and share",
 "عن الأسبوع السابق": "vs previous week",
@@ -24,7 +23,6 @@ const EN_ = {
 "حالات الإغلاق": "Closing statuses",
 "لا إغلاقات": "No closings",
 "التغير": "Change",
-"المبيعات من الإغلاقات المرحّلة والمعتمدة فقط (كما في التقرير الصباحي)؛ المسودات لا تُحسب.": "Sales come from posted and approved closings only (as in the morning report); drafts are not counted.",
 "حرجة": "critical",
 "لا تنبيهات للفروع المختارة": "No alerts for the selected branches",
 "فتح مركز التنبيهات": "Open the alerts center",
@@ -32,5 +30,12 @@ const EN_ = {
 "تفتح بشاشتها الكاملة وفلاترها": "open in their full screens with their own filters",
 "المؤشرات الإدارية، ملخص اليوم، الفروع والإغلاقات، والتنبيهات — بفلتر فرع وتاريخ": "Management indicators, today's summary, branches & closings, and alerts — with a branch and date filter",
 "النقد والبنوك — المنشأة كلها": "Cash & banks — whole company",
+"أرقام الشهر حتى التاريخ المختار، والأرصدة حتى التاريخ نفسه؛ أعمدة الاتجاه أشهر كاملة.": "Month figures up to the selected date, and balances as at that date; trend bars are full months.",
+"مع اختيار فرع: الإيرادات والمصروفات بمركز تكلفة الفرع (قبل توزيع مصروفات المركز الرئيسي)، والمبيعات والمشتريات والإغلاقات للفرع وحده؛ الأرصدة (النقد والبنوك والذمم والضريبة) وعدّادات المخزون والقيود تبقى على مستوى المنشأة.": "With a branch selected: revenue and expenses by the branch cost centre (before allocating head-office expenses), and sales, purchases and closings for that branch only; balances (cash and banks, receivables, payables and VAT) and inventory and entry counters stay company-wide.",
+"عجز متكرر": "Repeated shortage",
+"عجز فوق الحد": "Shortage above the limit",
+"فروقات صناديق اليوم المختار": "Cash differences on the selected day",
+"عن نفس الأيام من الشهر السابق": "vs the same days last month",
+"المبيعات من الإغلاقات المرحّلة والمعتمدة فقط (كما في التقرير الصباحي)؛ المسودات لا تُحسب. الأيام الناقصة تُعدّ من أول الشهر (لا من تاريخ افتتاح الفرع)، واليوم الجاري لا يُعدّ ناقصًا قبل إغلاقه.": "Sales come from posted and approved closings only (as in the morning report); drafts are not counted. Missing days count from the start of the month (not the branch opening date), and the current day is not counted as missing before it is closed.",
 };
 export default EN_;
