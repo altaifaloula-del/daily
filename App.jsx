@@ -5241,8 +5241,16 @@ function closeHardBlock(A, ops, m, lockedThrough, org) {
     ((A || {}).entries || []).forEach(e => { if (inOpen(e.date)) (e.lines || []).forEach(l => { const c = String(l.code); if (U.has(c) && ((Number(l.debit) || 0) || (Number(l.credit) || 0))) hit.add(c); }); });
     if (hit.size) out.push(hit.size + ' حساب مصروف حرّك الفترة وموضعه في قائمة الدخل غير مؤكد (' + [...hit].sort().slice(0, 4).map(c => c + ' ' + (U.get(c).name || '')).join('، ') + (hit.size > 4 ? '، +' + (hit.size - 4) : '') + ') — اعتمده من الإدارة ← بنود المصروفات؛ الاعتماد لا يغيّر أي رقم'); } }
   // v56.272 (قرار المالك 2026-12-15 «يمنع قفل الشهر»): مع الصرف بالسالب مفعّلًا، رصيد سالب في المستودع الرئيسي آخر الشهر ⇒ لا قفل حتى تُدخل فاتورة المورد
-  { const ng = negTrfLockRows(org, o, mm); if (ng.length) out.push(ng.length + ' صنف رصيده سالب في المستودع الرئيسي آخر ' + mm + ' بانتظار فاتورة المورد (' + ng.slice(0, 4).map(x => x.name + ' ' + x.q).join('، ') + (ng.length > 4 ? '، +' + (ng.length - 4) : '') + ') — أدخل فاتورة الشراء أو استلام أمر الشراء أولًا'); }
+  //   يُفحص آخر كل شهر مفتوح حتى mm (قفل عدة أشهر دفعة لا يتجاوز شهرًا سالبًا غطّته فاتورة لاحقة)
+  if (org && negTrfOn(org, costMethod(org))) for (const ym of openMonthsTo(lt, mm)) { const ng = negTrfLockRows(org, o, ym); if (ng.length) { out.push(ng.length + ' صنف رصيده سالب في المستودع الرئيسي آخر ' + ym + ' بانتظار فاتورة المورد (' + ng.slice(0, 4).map(x => x.name + ' ' + x.q).join('، ') + (ng.length > 4 ? '، +' + (ng.length - 4) : '') + ') — أدخل فاتورة الشراء أو استلام أمر الشراء أولًا'); break; } }
   return out.join(' · ');
+}
+/** v56.272: الأشهر المفتوحة بعد lockedThrough حتى mm (24 شهرًا على الأكثر، كما في closeLockBlock) */
+function openMonthsTo(lt, mm) {
+  if (!/^\d{4}-\d{2}$/.test(String(mm || ''))) return [];
+  const out = []; let y = Number(mm.slice(0, 4)), mo = Number(mm.slice(5, 7));
+  for (let i = 0; i < 24; i++) { const ym = y + '-' + String(mo).padStart(2, '0'); if (lt && ym <= lt) break; out.unshift(ym); mo--; if (!mo) { mo = 12; y--; } }
+  return out;
 }
 /** v56.272: أصناف المستودع الرئيسي السالبة آخر الشهر m — فقط مع تفعيل الصرف بالسالب (org.whCfg.negTransfer) */
 function negTrfLockRows(org, ops, m) {

@@ -115,4 +115,10 @@ test('قرار المالك «يمنع قفل الشهر»: رصيد سالب ف
     whMoves: [{ id: 'm1', whId: 'wh-main', itemId: 'i1', kind: 'purchase', qty: 10, unitCost: 12, invoiceId: 'inv1', date: '2026-03-04', at: '2026-03-04T08:00:00Z' }] };
   assert.deepEqual(E.negTrfLockRows(org, ops2, '2026-03'), []);
   assert.doesNotMatch(E.closeHardBlock(E.buildAccounting(org, ops2), ops2, '2026-03', '', org), /رصيده سالب/);
+  // قفل عدة أشهر دفعة: فبراير سالب وفاتورته في مارس ⇒ القفل حتى مارس يُمنع بسبب فبراير، وبعد قفل فبراير لا يُعاد فحصه
+  const febT = T({ status: 'received', sentDate: '2026-02-20', receivedDate: '2026-02-20', negOk: NEG, lines: [{ itemId: 'i1', qtyReq: 10, qtySent: 10, qtyRecv: 10 }] });
+  const ops3 = { ...ops2, whTransfers: [febT] };
+  const A3 = E.buildAccounting(org, ops3);
+  assert.match(E.closeHardBlock(A3, ops3, '2026-03', '2026-01', org), /رصيده سالب في المستودع الرئيسي آخر 2026-02/);
+  assert.doesNotMatch(E.closeHardBlock(A3, ops3, '2026-03', '2026-02', org), /رصيده سالب/);
 });
