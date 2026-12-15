@@ -111,3 +111,19 @@ test('المستدعي onboardEgs: فشل الشبكة يظهر رسالة عر�
   assert.match(last.detail, /تعذّر الاتصال بمنصة «فاتورة»/);
   assert.equal(calls.length, 1);
 });
+
+test('المستدعي onboardEgs: انقطاع بعد صدور شهادة الامتثال يوقف فحوص الامتثال عند أول فشل (لا 6 × 30 ثانية)', async () => {
+  const { onboardEgs } = await import('../zatca/onboard.js');
+  const CERT = JSON.parse(fs.readFileSync(new URL('./fixtures/zatca-sandbox-cert.json', import.meta.url), 'utf8')).certificate;
+  const tok = Buffer.from(CERT).toString('base64');   // certFromToken يعيدها كما هي
+  mock(async () => {
+    if (calls.length === 1) return new Response(JSON.stringify({ dispositionMessage: 'ISSUED', binarySecurityToken: tok, secret: 's', requestID: 1 }), { status: 200 });
+    throw new TypeError('fetch failed');
+  });
+  const seller = { name: 'منشأة اختبار', vat: '399999999900003', crn: '1010010000', address: { building: '1234', street: 'شارع اختبار', district: 'حي اختبار', city: 'الرياض', postal: '12345' } };
+  const r = await onboardEgs({ env: 'sandbox', otp: '123456', seller, branch: { id: 'b1', name: 'Test' } });
+  assert.equal(r.ok, false);
+  assert.equal(calls.length, 2);
+  const last = r.steps[r.steps.length - 1];
+  assert.match(last.k, /^امتثال: /); assert.equal(last.ok, false);
+});

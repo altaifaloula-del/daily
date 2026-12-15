@@ -67,6 +67,7 @@ export async function onboardEgs(p) {
     const r = await complianceCheck(env, cauth, inv); const st = statusOf(r);
     const ok = r.ok && (st === 'REPORTED' || st === 'CLEARED');
     allOk = step('امتثال: ' + lbl, ok, st || r.message || ('HTTP ' + r.status), msgsOf(r)) && allOk;
+    if (r.status === 0) return { ok: false, steps };   // مهلة أو انقطاع: لا نكمل بقية الفحوص (كل منها قد ينتظر 30 ثانية)
     pih = inv.hash;
   }
   if (!allOk) return { ok: false, steps };
