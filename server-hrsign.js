@@ -7,6 +7,9 @@
  *   POST /api/hr/sign/open    { branchId, employeeId, pin }         — الكشك: يعيد مستندات هذا الموظف المعلّقة وحده + تذكرة 5 دقائق
  *   POST /api/hr/sign/commit  { ticket, docId, sig }                — الكشك: يختم التوقيع ببصمة HMAC بمفتاح الخادم وبوقته
  *   POST /api/hr/sign/unlock  { employeeId }                        — صاحب صلاحية الرواتب بالخطوتين: فك قفل الحد اليومي
+ *   POST /api/hr/sign/witness { docId, witnessName, sig }           — (v56.258) التوقيع بالشهادة في المكتب: صاحب sal بالخطوتين، والشاهد غير المُصدِر
+ *   POST /api/hr/sign/void    { docId, reason }                     — (v56.258) الإلغاء بسبب إلزامي، بلا حذف
+ *   POST /api/hr/sign/wlist   { employeeId }                        — (v56.258) قائمة الشاهد من السجل المحمي (المبلغ الذي يُختم)
  *
  * • رقم التوقيع: scrypt بملح عشوائي لكل موظف + سر الخادم (pepper عبر HMAC) — لا يُستخرج من نسخة احتياطية. لا يطابق رقم الحضور ولا رقمًا بديهيًا.
  * • المحاولة تُحجز داخل معاملة قبل التحقق (لا سباق بين أجهزة)؛ 5 خاطئة ⇒ 15 دقيقة، 10 في اليوم ⇒ قفل يفكه صاحب صلاحية الرواتب؛
@@ -155,7 +158,9 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
           X.add('hr_slip_log', { kind: 'fail', emp: employeeId, br: branchId, by: P.email, at: t });
           if (a.alert || n.alert) X.add('hr_slip_log', { kind: 'cap', scope: a.alert ? 'actor' : 'tenant', by: P.email, br: branchId, at: t }); });
         return res.status(403).json({ error: DENY }); }
-      const docs = await P.S.pending(employeeId, branchId);
+      // مدقق صحة العمليات المحاسبية 6: لا يُعرض للتوقيع ما أُلغي أو حُذف أو وُقّع في نسخة الفرع (الإلغاء والتراجع يجريان هناك أيضًا)
+      const live = await P.S.branchPending(branchId);
+      const docs = (await P.S.pending(employeeId, branchId)).filter(d => live.has(d.id));
       await P.S.tx(async (X) => { const cur = await X.get('hr_pin_tries/' + k); X.set('hr_pin_tries/' + k, trySuccess(cur));
         X.add('hr_slip_log', { kind: 'open', emp: employeeId, br: branchId, by: P.email, at: t, n: docs.length }); });
       const ticket = ticketMake({ e: P.email, emp: employeeId, br: branchId, d: docs.map(d => d.id) }, P.K, t);
@@ -182,6 +187,57 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
     } catch (e) { return fail(res, e, 'commit'); }
   });
 
+  // قائمة الشاهد (مدقق الأمن 3): المستندات المعلّقة للموظف ومبالغها من السجل المحمي نفسه الذي يُختم — صاحب صلاحية الرواتب بالخطوتين
+  app.post('/api/hr/sign/wlist', requireMember, lim, noStore, json, async (req, res) => {
+    try { const P = await pre(req, res, ['employeeId']); if (!P) return;
+      if (!P.mfa || !salGranted(P.M.m, P.M.admin, await P.S.perm())) return res.status(403).json({ error: 'لصاحب صلاحية الرواتب بدخول التحقق بخطوتين' });
+      const emp = (P.org.employees || []).find(e => e && e.id === P.b.employeeId); if (!ID.test(String(P.b.employeeId || '')) || !emp) return res.status(404).json({ error: 'الموظف غير موجود' });
+      const live = await P.S.branchPending(emp.branchId || '');
+      const docs = (await P.S.pending(emp.id, emp.branchId || '')).filter(d => live.has(d.id));
+      return res.json({ ok: true, docs: docs.map(d => ({ id: d.id, docType: d.docType, month: d.month || '', title: d.title || '', amount: d.amount, lines: d.lines || null, reason: d.reason || '', issuedBy: d.issuedBy || '' })) });
+    } catch (e) { return fail(res, e, 'wlist'); }
+  });
+
+  // التوقيع بالشهادة في المكتب (قرار المالك 4): صاحب صلاحية الرواتب بالخطوتين، واسم الشاهد إلزامي، ولا يكون الشاهد مُصدِر المستند
+  app.post('/api/hr/sign/witness', requireMember, lim, noStore, json, async (req, res) => {
+    try { const P = await pre(req, res, ['docId', 'witnessName', 'sig']); if (!P) return;
+      if (!P.mfa || !salGranted(P.M.m, P.M.admin, await P.S.perm())) return res.status(403).json({ error: 'لصاحب صلاحية الرواتب بدخول التحقق بخطوتين' });
+      const docId = String(P.b.docId || ''), wn = String(P.b.witnessName || '').trim();
+      if (!ID.test(docId)) return res.status(400).json({ error: 'طلب غير صالح' });
+      if (wn.length < 3 || wn.length > 80) return res.status(400).json({ error: 'اسم الشاهد مطلوب' });
+      const sig = P.b.sig; if (!sig || typeof sig !== 'object' || JSON.stringify(sig).length > 48000) return res.status(400).json({ error: 'توقيع غير صالح' });
+      const t = now(), signedAt = new Date(t).toISOString(), nonce = crypto.randomBytes(16).toString('hex');
+      const pre0 = await P.S.get('hr_slips/' + docId); const live = pre0 ? await P.S.branchPending(pre0.branchId || '') : new Set();
+      if (!pre0 || !live.has(docId)) return res.status(409).json({ error: 'المستند غير متاح للتوقيع (موقّع أو ملغى في الفرع)' });   // مدقق الأمن 3
+      const r = await P.S.tx(async (X) => { const d = await X.get('hr_slips/' + docId);
+        if (!d || d.status !== 'pending') return { ok: false, code: 409 };
+        if (String(d.issuedBy || '').toLowerCase() === P.email) return { ok: false, code: 403, why: 'لا يشهد مُصدِر المستند على توقيعه — يشهد شخص آخر' };
+        const decl = declOf(d.docType); if (!decl) return { ok: false, code: 409 };
+        const seal = sealOf(slipCanon(d, { decl, sig, signedAt, nonce }), P.K);
+        X.update('hr_slips/' + docId, { status: 'signed', sig: JSON.stringify(sig), decl, signedAt, nonce, seal, signedVia: 'central_witness', signedOnBy: P.email, witnessName: wn });
+        X.add('hr_slip_log', { kind: 'witness', doc: docId, emp: d.employeeId, br: d.branchId, by: P.email, witness: wn, at: t, seal });
+        return { ok: true, seal }; });
+      return r.ok ? res.json({ ok: true, signedAt }) : res.status(r.code).json({ error: r.why || 'المستند غير متاح للتوقيع (موقّع أو ملغى)' });
+    } catch (e) { return fail(res, e, 'witness'); }
+  });
+
+  // الإلغاء (قرار المالك 5): صاحب صلاحية الرواتب بالخطوتين وبسبب إلزامي — لا حذف: يبقى ملغى ظاهرًا، ويُصدر جديد عند الحاجة
+  app.post('/api/hr/sign/void', requireMember, lim, noStore, json, async (req, res) => {
+    try { const P = await pre(req, res, ['docId', 'reason']); if (!P) return;
+      if (!P.mfa || !salGranted(P.M.m, P.M.admin, await P.S.perm())) return res.status(403).json({ error: 'لصاحب صلاحية الرواتب بدخول التحقق بخطوتين' });
+      const docId = String(P.b.docId || ''), why = String(P.b.reason || '').trim();
+      if (!ID.test(docId)) return res.status(400).json({ error: 'طلب غير صالح' });
+      if (why.length < 3 || why.length > 300) return res.status(400).json({ error: 'سبب الإلغاء مطلوب' });
+      const t = now();
+      const r = await P.S.tx(async (X) => { const d = await X.get('hr_slips/' + docId);
+        if (!d || d.status === 'void') return { ok: false };
+        X.update('hr_slips/' + docId, { status: 'void', voidPrev: d.status, voidReason: why, voidBy: P.email, voidAt: new Date(t).toISOString() });
+        X.add('hr_slip_log', { kind: 'void', doc: docId, emp: d.employeeId, br: d.branchId, prev: d.status, by: P.email, why, at: t });
+        return { ok: true, prev: d.status }; });
+      return r.ok ? res.json({ ok: true, prev: r.prev }) : res.status(409).json({ error: 'المستند غير موجود أو ملغى سابقًا' });
+    } catch (e) { return fail(res, e, 'void'); }
+  });
+
   // فك قفل الحد اليومي — صاحب صلاحية الرواتب بالخطوتين
   app.post('/api/hr/sign/unlock', requireMember, lim, noStore, json, async (req, res) => {
     try { const P = await pre(req, res, ['employeeId']); if (!P) return;
@@ -204,6 +260,7 @@ export function memoryHrStore(init = {}) {
     org: async () => clone(init.org || {}), perm: async () => clone(init.perm || null),
     member: async (email) => clone((init.members || {})[email] || { m: null, admin: false }),
     attHashes: async (b, e) => (init.att || {})[b + '|' + e] || [],
+    branchPending: async (b) => new Set(init.branchPending ? (init.branchPending[b] || []) : [...D.values()].filter(v => v && v.branchId === b && v.status === 'pending').map(v => v.id)),
     get: async (p) => clone(D.get(p)),
     pending: async (emp, br) => [...D.entries()].filter(([k, v]) => k.startsWith('hr_slips/') && v.employeeId === emp && v.branchId === br && v.status === 'pending').map(([, v]) => clone(v)),
     tx: (fn) => { const run = q.then(async () => { const W = [], A = []; const r = await fn({ get: async (p) => clone(D.get(p)), set: (p, o) => W.push([p, clone(o)]), update: (p, o) => W.push([p, { ...(D.get(p) || {}), ...clone(o) }]), add: (c, o) => A.push([c, clone(o)]) });
@@ -237,6 +294,7 @@ export function firestoreHrStore({ api, root, token, fetchImpl = fetch, timeoutM
     member: async (email) => { const [md, ad] = await Promise.all([getRaw('members/' + encodeURIComponent(email)), getRaw('platform/admins')]);
       const m = md ? VF({ mapValue: { fields: md.fields || {} } }) : null; const em = ad ? (VF({ mapValue: { fields: ad.fields || {} } }).emails || []) : [];
       return { m, admin: em.some(e => String(e || '').toLowerCase() === email) && (!m || m.active === true) }; },
+    branchPending: async (branchId) => { const b = await chunked('rms8_br_' + branchId); return new Set(((b && b.hrSignDocs) || []).filter(x => x && x.status === 'pending').map(x => x.id)); },
     attHashes: async (branchId, employeeId) => { const b = await chunked('rms8_br_' + branchId); return ((b && b.hrPins) || []).filter(p => p && p.employeeId === employeeId && p.pinHash).map(p => p.pinHash); },
     get: async (p) => dec(p, await getRaw(p)),
     pending: async (emp, br) => { const eq = (f, v) => ({ fieldFilter: { field: { fieldPath: f }, op: 'EQUAL', value: { stringValue: v } } });

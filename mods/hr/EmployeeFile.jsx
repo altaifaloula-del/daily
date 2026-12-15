@@ -1,6 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo } from 'react';
 import { Printer, TrendingUp, Fingerprint, CalendarDays, Star, Coins, ShieldAlert, Stamp } from 'lucide-react';
+import { rwFinalAmt } from '../../hr-sign.js';   // v56.262 (H3d، قرار المالك 8)
 import { Field, Kpi, LEAVE_TYPES, ROLES, _xe, eosYears, hrScoreFor, leaveBalance, lvDays, money, printA4, attToday } from '../../App.jsx';
 
 export function EmployeeFile({ org, ops, me, myBranches, say }) {
@@ -30,7 +31,7 @@ export function EmployeeFile({ org, ops, me, myBranches, say }) {
     const lb = leaveBalance(org, ops, e, attToday());
     const yrs = e.hireDate ? eosYears(e.hireDate, attToday()) : null;
     return { months, trend, cur, leaves, lvBy, pts, rw, corr, pips, tr, lb, yrs,
-      rwSum: rw.filter(r => r.kind === 'reward').reduce((a, r) => a + (Number(r.amount) || 0), 0), penSum: rw.filter(r => r.kind !== 'reward').reduce((a, r) => a + (Number(r.amount) || 0), 0),
+      rwSum: rw.filter(r => r.kind === 'reward').reduce((a, r) => a + (rwFinalAmt(r, ops.advances) || 0), 0), penSum: rw.filter(r => r.kind !== 'reward').reduce((a, r) => a + (rwFinalAmt(r, ops.advances) || 0), 0),
       ptsSum: pts.reduce((a, p) => a + (Number(p.points) || 0), 0) };
   }, [e, ym, org, ops]);
   const badge = (v) => v == null ? 'b-dim' : v >= 85 ? 'b-mint' : v >= 70 ? 'b-amber' : 'b-rose';
@@ -93,7 +94,7 @@ export function EmployeeFile({ org, ops, me, myBranches, say }) {
             {D.pips.map(p => <div key={p.id} className="note" style={{ marginBottom: 6 }}>خطة تحسين مفتوحة منذ {String(p.openedAt || '').slice(0, 10)} — {p.reason || ''}</div>)}
             {D.corr.slice(0, 8).map(c => <div key={c.id} className="row" style={{ justifyContent: 'space-between', gap: 6, fontSize: 12.5, padding: '5px 0', borderBottom: '1px solid var(--line)' }}>
               <span>{c.title || c.code} <span style={{ fontSize: 10.5, color: 'var(--faint)' }}>· {c.date} · المرة {c.level}</span></span>
-              <span className={'badge ' + (c.status === 'approved' ? 'b-rose' : 'b-amber')}>{c.status === 'approved' ? (c.penaltyType === 'fine' ? 'غرامة ' + money(c.fineAmount) : c.penaltyType === 'warning' ? 'إنذار' : (c.penaltyType || 'معتمد')) : 'بانتظار الاعتماد'}</span></div>)}
+              <span className={'badge ' + (c.status === 'approved' ? 'b-rose' : 'b-amber')}>{c.status === 'approved' ? (c.penaltyType === 'fine' ? 'غرامة ' + (c.fineHidden ? 'محجوبة' : money(c.fineAmount)) : c.penaltyType === 'warning' ? 'إنذار' : (c.penaltyType || 'معتمد')) : 'بانتظار الاعتماد'}</span></div>)}
             {!D.corr.length && !D.pips.length && <div className="empty">سجل نظيف ✓</div>}
           </div>
           <div className="card">
@@ -106,7 +107,7 @@ export function EmployeeFile({ org, ops, me, myBranches, say }) {
         <div className="card">
           <div className="card-t" style={{ marginBottom: 8 }}><Coins size={15} color="var(--brass)" />آخر المكافآت والجزاءات والنقاط</div>
           <div className="tw"><table className="tb"><tbody>
-            {[...D.rw.map(r => ({ d: (r.month || '') + '-28', t: (r.kind === 'reward' ? 'مكافأة' : 'جزاء') + ': ' + (r.reason || ''), v: (r.kind === 'reward' ? '+' : '−') + money(r.amount), c: r.kind === 'reward' ? 'var(--mint)' : 'var(--rose)' })),
+            {[...D.rw.map(r => ({ d: (r.month || '') + '-28', t: (r.kind === 'reward' ? 'مكافأة' : 'جزاء') + ': ' + (r.reason || ''), v: (() => { const a = rwFinalAmt(r, ops.advances); return a === null ? 'محجوب' : (r.kind === 'reward' ? '+' : '−') + money(a); })(), c: r.kind === 'reward' ? 'var(--mint)' : 'var(--rose)' })),
               ...D.pts.map(p => ({ d: p.date, t: 'نقاط: ' + (p.reason || ''), v: (p.points > 0 ? '+' : '') + p.points, c: p.points >= 0 ? 'var(--mint)' : 'var(--rose)' }))]
               .sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 12).map((x, i) => <tr key={i}><td className="num" style={{ fontSize: 11.5 }}>{String(x.d).slice(0, 10)}</td><td style={{ fontSize: 12.5 }}>{x.t}</td><td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.c }}>{x.v}</td></tr>)}
             {!D.rw.length && !D.pts.length && <tr><td><div className="empty">لا حركات خلال 12 شهرًا.</div></td></tr>}

@@ -58,11 +58,13 @@ export function capFail(c, now, max, blockMs) {
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const str = (v) => (v == null ? '' : String(v));
 /** نص ثابت لمحتوى القسيمة/الإشعار الموقَّع عليه: المبلغ والبنود (مقرّبة لمنزلتين) ونص الإقرار المعروض حرفيًا ومسار التوقيع والوقت */
+// v56.261 (H3c — مدقق صحة العمليات 2): تاريخ الإصدار بصيغة ISO موحّدة مهما كانت صيغة قراءته (نص الجهاز أو طابع Firestore) — يُعاد حساب الختم من المستند المحفوظ
+const tsCanon = (v) => { if (v instanceof Date) return isFinite(v) ? v.toISOString() : ''; const s = str(v); if (!/^\d{4}-\d{2}-\d{2}T/.test(s)) return s; const t = Date.parse(s); return Number.isFinite(t) ? new Date(t).toISOString() : s; };
 export function slipCanon(rec, { decl = '', sig = null, signedAt = '', nonce = '' } = {}) {
   const r = rec || {}; const L = r.lines && typeof r.lines === 'object' ? r.lines : {};
   const lines = Object.keys(L).sort().map(k => [k, r2(L[k])]);
   return JSON.stringify(['mzslip:1', str(r.id), str(r.refId), str(r.branchId), str(r.employeeId), str(r.docType), str(r.month), str(r.title),
-    r2(r.amount), lines, str(r.reason), str(r.issuedAt), str(r.issuedBy), str(decl), sig ? JSON.stringify(sig) : '', str(signedAt), str(nonce)]);
+    r2(r.amount), lines, str(r.reason), tsCanon(r.issuedAt), str(r.issuedBy), str(decl), sig ? JSON.stringify(sig) : '', str(signedAt), str(nonce)]);
 }
 
 // ===== حقول السجل المحمي hr_slips (مطابقة للقواعد) =====
@@ -90,3 +92,59 @@ export const DECL = {
   corrective: 'أقر باطلاعي على محضر الإجراء التأديبي المذكور أعلاه وما ترتب عليه من مبلغ، ولا يعني توقيعي موافقتي على أسبابه.'
 };
 export const declOf = (docType) => (DECL[docType] ? DECL_VER + ':' + DECL[docType] : '');
+
+/* ===== v56.261 (H3c، قرار المالك — مدقق صحة العمليات المحاسبية 5) — مطابقة المستندات القائمة قبل نقلها إلى السجل المحمي =====
+   كل قسيمة تُطابَق بقيد صرف الراتب (salary_payout) للموظف في الشهر نفسه: مبلغها = مدين القيد (الصافي المصروف).
+   والمكافأة/الجزاء بحركة السلف المرتبطة (rewardId)، والغرامة التأديبية بحركتها (correctiveId). أي فرق يُعلَّم ولا يُنقل بصمت.
+   الملغى (voided) والمحضر بلا غرامة لا يحتاجان مطابقة مالية. الدالة نقية — لا قيم تُطبع منها. */
+const near = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.01;
+export function slipReconcile(docs, ledgerEntries, advances) {
+  const pay = new Map(); for (const e of ledgerEntries || []) { if (!e || e.kind !== 'salary_payout' || e.status === 'void') continue; const k = String(e.partnerKey || '') + '|' + e.month; pay.set(k, (pay.get(k) || 0) + (Number(e.debit) || 0)); }
+  const advBy = (f, id) => (advances || []).filter(a => a && a[f] === id && a.status !== 'void' && !a.voidAt && !a.voidedAt);
+  return (docs || []).filter(d => d && SLIP_TYPES.includes(d.docType)).map(d => {
+    const base = { id: d.id, docType: d.docType, status: d.status };
+    if (d.status === 'voided') return { ...base, ok: true, why: 'voided' };
+    if (d.amtHidden) return { ...base, ok: true, why: 'hidden', skip: true };   // v56.262 (H3d): نسخة فرع مجرّدة — صدرت في وضع الفصل ونسختها المحمية قائمة
+    if (d.docType === 'corrective' && !(Number(d.amount) > 0)) return { ...base, ok: true, why: 'no-amount', skip: true };
+    if (d.docType === 'payslip') { const k = 'emp:' + d.employeeId + '|' + d.month; if (!pay.has(k)) return { ...base, ok: false, why: 'no-payout' };
+      return near(pay.get(k), d.amount) ? { ...base, ok: true, why: 'match' } : { ...base, ok: false, why: 'amount' }; }
+    if (!d.refId) return { ...base, ok: false, why: 'no-ref' };   // مدقق صحة العمليات 3: بلا مرجع لا يُطابَق بأي سلفة
+    const A = advBy(d.docType === 'corrective' ? 'correctiveId' : 'rewardId', d.refId);
+    if (!A.length) return { ...base, ok: false, why: 'no-advance' };
+    if (A.some(a => String(a.employeeId || '') !== String(d.employeeId || ''))) return { ...base, ok: false, why: 'employee' };
+    return near(A.reduce((s, a) => s + (Number(a.amount) || 0), 0), d.amount) ? { ...base, ok: true, why: 'match' } : { ...base, ok: false, why: 'amount' };
+  });
+}
+export const RECON_AR = { match: 'مطابق', voided: 'ملغى', 'no-amount': 'بلا مبلغ (يبقى على المسار القديم)', 'no-payout': 'لا قيد صرف للموظف في الشهر', amount: 'المبلغ يختلف عن المصدر المحاسبي', 'no-advance': 'لا حركة سلف مرتبطة', hidden: 'مجرّد في الفرع (صدر في وضع الفصل — نسخته محمية)', 'no-ref': 'بلا رقم مرجع للمكافأة أو الجزاء', employee: 'حركة السلف لموظف آخر', 'no-branch': 'خارج مستندات الفروع (في المستند المركزي) — يحتاج قرار المالك' };
+
+/* ===== v56.262 (H3d، قرار المالك H3-6/1) — وضع الفصل: نسخة الفرع بلا مبالغ =====
+   في وضع الفصل (org.hrPii.mode='split' مع slipSrv) تُحفظ القسيمة وإشعار المكافأة/الجزاء والمحضر بغرامة في مستند الفرع
+   **بلا المبلغ ولا البنود** (amtHidden)، والمبلغ في السجل المحمي hr_slips وحده (يعرضه الكشك من الخادم بعد التحقق). */
+export const hrsSplit = (org) => !!(org && org.hrPii && org.hrPii.on === true && org.hrPii.slipSrv === true && org.hrPii.mode === 'split');
+export function hrsStrip(d) {
+  if (!d || typeof d !== 'object') return d;
+  const { lines, ...rest } = d;
+  return { ...rest, amount: null, amtHidden: true };
+}
+/** المبلغ من المصدر المحاسبي (استدراك نسخة محمية فشلت ونسخة الفرع مجرّدة): القسيمة = صرف الراتب للموظف في الشهر،
+ *  والمكافأة/الجزاء/الغرامة = حركة السلف المرتبطة لنفس الموظف. يعيد رقمًا أو null (لا يُخمَّن) */
+export function slipSourceAmount(d, ledgerEntries, advances) {
+  if (!d || !SLIP_TYPES.includes(d.docType)) return null;
+  if (d.docType === 'payslip') {
+    const L = (ledgerEntries || []).filter(e => e && e.kind === 'salary_payout' && e.status !== 'void' && e.partnerKey === 'emp:' + d.employeeId && e.month === d.month);
+    return L.length ? Math.round(L.reduce((s, e) => s + (Number(e.debit) || 0), 0) * 100) / 100 : null;
+  }
+  if (!d.refId) return null;
+  const f = d.docType === 'corrective' ? 'correctiveId' : 'rewardId';
+  const A = (advances || []).filter(a => a && a[f] === d.refId && a.status !== 'void' && !a.voidAt && !a.voidedAt);
+  if (!A.length || A.some(a => String(a.employeeId || '') !== String(d.employeeId || ''))) return null;
+  return Math.round(A.reduce((s, a) => s + (Number(a.amount) || 0), 0) * 100) / 100;
+}
+/** مبلغ المكافأة/الجزاء المعتمد للتقارير (قرار المالك 8: مرجعها السلف المركزية): في وضع الفصل (finalHidden) من السلف المرتبطة،
+ *  وإلا من الطلب. يعيد null إن كان محجوبًا ولا سلف مقروءة (جهاز الفرع) — يُستبعد من المجموع ويُعلَّم «محجوب» */
+export function rwFinalAmt(r, advances) {
+  if (!r) return 0;
+  if (!r.finalHidden) return Number(r.amount) || 0;
+  const A = (advances || []).filter(a => a && a.rewardId === r.id && a.status !== 'void' && !a.voidAt && !a.voidedAt && String(a.employeeId || '') === String(r.employeeId || ''));
+  return A.length ? Math.round(A.reduce((s, a) => s + (Number(a.amount) || 0), 0) * 100) / 100 : null;
+}

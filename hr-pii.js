@@ -174,7 +174,12 @@ const HRP_WATCH = {
   hrCorrective: x => x.penaltyType === 'fine',
   leaveRequests: () => true   // اعتماد الإجازة يحسب خصمها من الأجر اليومي — أي تغيير فيها يتطلب البيانات
 };
-const pick = (o, k) => JSON.stringify(((o && o[k]) || []).filter(x => x && HRP_WATCH[k](x)));
+// v56.258 (H3b، مدقق صحة العمليات المحاسبية 9): توقيع القسيمة في الكشك يغيّر حقول التوقيع وحدها — لا يُعدّ تغييرًا ماليًا
+const SIGN_FIELDS = ['status', 'signedAt', 'signedVia', 'signedOnBy', 'signedOnByName', 'pinVerified', 'witnessName', 'sig', 'sigHash', 'srv'];
+// مدقق الأمن 6: الاستثناء للانتقال «معلّق ⇒ موقّع» وحده — الإلغاء (voided) يبقى تغييرًا مُراقبًا
+const strip = (k, x) => { if (k !== 'hrSignDocs') return x; const o = Object.fromEntries(Object.entries(x).filter(([f]) => !SIGN_FIELDS.includes(f) || f === 'status'));
+  if (o.status === 'signed') o.status = 'pending'; return o; };
+const pick = (o, k) => JSON.stringify(((o && o[k]) || []).filter(x => x && HRP_WATCH[k](x)).map(x => strip(k, x)));
 export function hrpPayAdds(before, after) {
   if (!after) return false;
   return Object.keys(HRP_WATCH).some(k => (after[k] !== (before && before[k])) && pick(before, k) !== pick(after, k));

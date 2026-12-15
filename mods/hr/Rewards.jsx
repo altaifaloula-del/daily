@@ -4,6 +4,9 @@ import { PenLine, Coins, ShieldCheck, TrendingUp, Send, Trash2, Check, X, Plus, 
 import { Field, LOCK_MSG, ROLES, defaultRewardTiers, hrScoreFor, lockedThru, money, nowISO, rewardSignDoc, attToday, uid } from '../../App.jsx';
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { hrpCan } from '../../hr-pii.js';   // v56.258 (H3b)
+import { hrsOn, HRS_APPROVE_MSG } from '../../App.jsx';
+import { hrsSplit } from '../../hr-sign.js';   // v56.262 (H3d) وضع الفصل: المبلغ النهائي لا يُحفظ في نسخة الفرع
 
 export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -54,30 +57,47 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
 
   // === 2) الاعتماد المركزي + 3) الترحيل التلقائي لمسيّر الرواتب ===
   const [notes, setNotes] = useState({});
+  const [amts, setAmts] = useState({});   // v56.262 (H3d، قرار المالك 6): المعتمِد يعدّل المبلغ عند الاعتماد
+  const split = hrsSplit(org);
+  const amtLog = (n) => split ? '' : ' · ' + money(n) + ' ر.س';   // وضع الفصل: لا مبالغ في سجل التدقيق (يقرؤه الفرع)
   const pending = allReqs.filter(r => r.status === 'pending');
   const decided = allReqs.filter(r => r.status !== 'pending');
   const decide = async (r, approve) => {
     if (!canApprove) return;
     const note = (notes[r.id] || '').trim();
     if (approve) {
+      if (hrsOn(org) && !hrpCan(org, 'sal')) return say(HRS_APPROVE_MSG, 'no');   // v56.258 (H3b) قرار المالك: يعتمد المبلغ صاحب صلاحية الرواتب بالخطوتين
+      const typed = hrsOn(org) && amts[r.id] !== undefined && String(amts[r.id]).trim() !== '';
+      // مدقق صحة العمليات 4 (قرار المالك 10): إعادة الاعتماد بعد التراجع في وضع الفصل ⇒ المعتمد السابق محجوب عن الفرع فيُدخله المعتمِد صراحةً
+      if (split && r.revertedAt && !typed) return say('أدخل المبلغ المعتمد — إعادة الاعتماد بعد التراجع لا تفترض المبلغ المقترح', 'no');
+      const ed = typed ? Math.round(Number(amts[r.id]) * 100) / 100 : r.amount;
+      if (hrsOn(org) && Number(ed) > 10000000) return say('المبلغ أكبر من الحد المسموح', 'no');   // حد السجل المحمي (القواعد)
+      if (hrsOn(org) && !(Number(ed) > 0)) return say('لا اعتماد بلا مبلغ — أدخل مبلغ ' + kindAr(r.kind), 'no');   // قرار المالك 10 (مدقق صحة العمليات المحاسبية 3)
+      const r0 = r; r = { ...r, amount: ed };   // المبلغ النهائي للسلفة والإشعار
       if (lockedThru(org) && r.month <= lockedThru(org)) return say(LOCK_MSG(r.month + '-01'), 'no');
       // idempotent: إن كانت حركة الراتب موجودة من محاولة سابقة لم تكتمل، لا تُنشأ ثانية
-      const existing = (ops.advances || []).find(a => a.rewardId === r.id);
+      const existing = (ops.advances || []).find(a => a.rewardId === r.id && !fiVoided(a));   // مدقق صحة العمليات 2: الملغاة لا تُعدّ قائمة
       const adv = existing || {
         id: uid('ad'), rewardId: r.id, employeeId: r.employeeId, employeeName: r.employeeName, branchId: r.branchId, branchName: r.branchName,
         month: r.month, date: r.month + '-28', type: r.kind === 'reward' ? 'bonus' : 'discipline_penalty', amount: r.amount,
         reason: (r.kind === 'reward' ? 'مكافأة معتمدة' : 'جزاء معتمد') + (r.source === 'tier' ? ' (شريحة أداء)' : '') + ': ' + r.reason,
         paymentMethod: 'salary', isUnjustified: false, createdByName: me.name, createdAt: nowISO()
       };
+      // مدقق صحة العمليات 2: سلفة قائمة بمبلغ غير المعتمد ⇒ تُحدَّث (كنمط الغرامة) ما لم يثبت شهرها، فلا يختلف المسير عن الإشعار
+      const reAmt = existing && Math.abs((Number(existing.amount) || 0) - r.amount) >= 0.005;
+      if (reAmt && fiHeld(org, ops, 'advances', existing)) return say(FI_MONTH_MSG, 'no');
       const ok = await commit(d => ({
         ...d,
-        advances: existing ? (d.advances || []) : [adv, ...(d.advances || [])],
-        rewardRequests: (d.rewardRequests || []).map(x => x.id === r.id ? { ...x, status: 'approved', decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO(), decisionNote: note, advanceId: adv.id } : x),
+        advances: existing ? (reAmt ? (d.advances || []).map(a => a.id === existing.id ? { ...a, amount: r.amount } : a) : (d.advances || [])) : [adv, ...(d.advances || [])],
+        // وضع الفصل: الطلب في الفرع يبقى بالمبلغ المقترح والنهائي في السجل المحمي والسلف المركزية؛ غير ذلك: النهائي ظاهر والمقترح محفوظ إن عُدّل
+        rewardRequests: (d.rewardRequests || []).map(x => x.id === r.id ? { ...x, status: 'approved', decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO(), decisionNote: note, advanceId: adv.id,
+          ...(split ? { finalHidden: true } : r.amount !== r0.amount ? { amount: r.amount, proposedAmount: x.proposedAmount !== undefined ? x.proposedAmount : r0.amount } : {}) } : x),
         // م10 (v27.0): إشعار بالعلم يوقّعه الموظف من كشك الفرع (idempotent على refId)
-        hrSignDocs: (d.hrSignDocs || []).some(x => x.refId === r.id) ? (d.hrSignDocs || []) : [rewardSignDoc(r, me), ...(d.hrSignDocs || [])]
-      }), { actionType: 'approve', targetType: 'reward_request', targetId: r.id, branchName: r.branchName, title: 'اعتماد ' + kindAr(r.kind) + ' وترحيلها لمسيّر الرواتب', details: r.employeeName + ' · ' + money(r.amount) + ' ر.س · شهر ' + r.month + (note ? ' · ' + note : '') + ' · صدر إشعار للتوقيع الإلكتروني' });
+        hrSignDocs: (d.hrSignDocs || []).some(x => x.refId === r.id && x.status !== 'voided') ?   /* إعادة الاعتماد بعد التراجع: المحضر الملغى لا يمنع إصدار جديد */ (d.hrSignDocs || []) : [rewardSignDoc(r, me), ...(d.hrSignDocs || [])]
+      }), { actionType: 'approve', targetType: 'reward_request', targetId: r.id, branchName: r.branchName, title: 'اعتماد ' + kindAr(r.kind) + ' وترحيلها لمسيّر الرواتب', details: r.employeeName + amtLog(r.amount) + ' · شهر ' + r.month + (note ? ' · ' + note : '') + ' · صدر إشعار للتوقيع الإلكتروني' });
       // v56.250 (HR-03): مكافأة لشهر رُحّل استحقاقه ولم يُصرف ⇒ تذكير بأن الصرف يحتاج «استحقاقًا تكميليًا» أولًا (الجزاء قيده صحيح عبر تسوية الصرف)
       const accNow = r.kind === 'reward' && (ops.ledgerEntries || []).some(x => x && x.kind === 'salary_accrual' && x.month === r.month && !fiVoided(x)) && !(ops.ledgerEntries || []).some(x => x && x.kind === 'salary_payout' && x.month === r.month && !fiVoided(x));
+      if (ok) setAmts(a => { const n = { ...a }; delete n[r.id]; return n; });
       if (ok) say('اعتُمدت ' + kindAr(r.kind) + ' ورُحِّلت لمسيّر رواتب ' + r.month + ' وصدر إشعار بالعلم للتوقيع ✓' + (accNow ? ' — استحقاق ' + r.month + ' مُرحّل: رحّل «تسوية الاستحقاق» من الرواتب قبل الصرف' : ''));
     } else {
       if (!note) return say('اكتب سبب الرفض في الملاحظة', 'no');
@@ -95,10 +115,10 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
     if (lockedThru(org) && r.month <= lockedThru(org)) return say(LOCK_MSG(r.month + '-01'), 'no');
     if ((ops.advances || []).some(a => a.rewardId === r.id && fiHeld(org, ops, 'advances', a))) return say(FI_MONTH_MSG, 'no');   // v56.79 (O1)
     if (!window.confirm('التراجع عن اعتماد ' + kindAr(r.kind) + ' «' + r.employeeName + '» (' + money(r.amount) + ')؟ ستُحذف حركة الراتب ويعود الطلب قيد الاعتماد.')) return;
-    const ok = await commit(d => ({ ...d, advances: (d.advances || []).filter(a => a.rewardId !== r.id || fiVoided(a)), rewardRequests: (d.rewardRequests || []).map(x => x.id === r.id ? { ...x, status: 'pending', decidedBy: '', decidedByName: '', decidedAt: '', decisionNote: '', advanceId: '', revertedAt: nowISO(), revertedByName: me.name } : x),
+    const ok = await commit(d => ({ ...d, advances: (d.advances || []).filter(a => a.rewardId !== r.id || fiVoided(a)), rewardRequests: (d.rewardRequests || []).map(x => x.id === r.id ? { ...x, status: 'pending', decidedBy: '', decidedByName: '', decidedAt: '', decisionNote: '', advanceId: '', revertedAt: nowISO(), revertedByName: me.name, finalHidden: false } : x),
       // م10: إشعار التوقيع المعلّق يُحذف، والموقَّع يُعلَّم «مُلغى» (يبقى أثرًا)
       hrSignDocs: (d.hrSignDocs || []).filter(x => !(x.refId === r.id && x.status === 'pending')).map(x => (x.refId === r.id && x.status === 'signed') ? { ...x, status: 'voided', voidedAt: nowISO(), voidedByName: me.name } : x) }),
-      { actionType: 'update', targetType: 'reward_request', targetId: r.id, branchName: r.branchName, title: 'التراجع عن اعتماد ' + kindAr(r.kind), details: r.employeeName + ' · ' + money(r.amount) + ' · شهر ' + r.month });
+      { actionType: 'update', targetType: 'reward_request', targetId: r.id, branchName: r.branchName, title: 'التراجع عن اعتماد ' + kindAr(r.kind), details: r.employeeName + amtLog(r.amount) + ' · شهر ' + r.month });
     if (ok) say('تراجعتَ عن الاعتماد — الطلب قيد الاعتماد مجددًا');
   };
 
@@ -146,7 +166,7 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
               <td style={{ fontWeight: 600, fontSize: 12.5 }}>{r.employeeName}</td>
               {branches.length > 1 && <td style={{ fontSize: 12 }}>{r.branchName}</td>}
               <td><span className={'badge ' + (r.kind === 'reward' ? 'b-mint' : 'b-rose')}>{kindAr(r.kind)}{r.source === 'tier' ? ' · شريحة' : ''}</span></td>
-              <td className="num">{money(r.amount)}</td>
+              <td className="num">{money(r.amount)}{r.finalHidden ? <div style={{ fontSize: 10.5, color: 'var(--muted)', fontFamily: "'IBM Plex Sans Arabic', sans-serif", direction: 'rtl', whiteSpace: 'normal' }}>المقترح — النهائي محجوب</div> : r.proposedAmount !== undefined && r.proposedAmount !== r.amount ? <div style={{ fontSize: 10.5, color: 'var(--muted)', fontFamily: "'IBM Plex Sans Arabic', sans-serif", direction: 'rtl', whiteSpace: 'normal' }}>المقترح {money(r.proposedAmount)}</div> : null}</td>
               <td className="num">{r.month}</td>
               <td style={{ fontSize: 12 }}>{r.reason}{r.decisionNote ? <div style={{ fontSize: 11, color: 'var(--muted)' }}>قرار: {r.decisionNote} — {r.decidedByName}</div> : null}</td>
               <td style={{ fontSize: 11.5 }}>{r.requestedByName}</td>
@@ -207,7 +227,8 @@ export function Rewards({ org, ops, me, myBranches, commit, commitOrg, say }) {
             <div className="note" style={{ marginBottom: 8 }}>الاعتماد يُرحِّل الطلب فورًا إلى مسيّر رواتب الشهر المحدَّد كحركة «مكافأة معتمدة» أو «جزاء معتمد» — لا يمكن اعتماد طلب لشهر مقفل محاسبيًا.</div>
             <ReqTable rows={pending} actions={(r) => (
               <div className="grid" style={{ gap: 5, minWidth: 180 }}>
-                <input className="inp" placeholder="ملاحظة القرار (إلزامية للرفض)" value={notes[r.id] || ''} onChange={e => setNotes(n => ({ ...n, [r.id]: e.target.value }))} />
+                {hrsOn(org) && <input className="inp num" type="number" min="0" step="0.01" aria-label="المبلغ المعتمد" placeholder={'المبلغ المعتمد (المقترح ' + money(r.amount) + ')'} value={amts[r.id] ?? ''} onChange={e => setAmts(a => ({ ...a, [r.id]: e.target.value }))} data-amt={r.id} />}
+                <input className="inp" placeholder={split ? 'ملاحظة القرار — يقرؤها الفرع: لا تكتب فيها المبلغ' : 'ملاحظة القرار (إلزامية للرفض)'} value={notes[r.id] || ''} onChange={e => setNotes(n => ({ ...n, [r.id]: e.target.value }))} />
                 <div className="row" style={{ gap: 5, justifyContent: 'flex-end' }}>
                   <button className="btn sm pri" onClick={() => decide(r, true)}><Check size={13} />اعتماد وترحيل</button>
                   <button className="btn sm gh" onClick={() => decide(r, false)}><X size={13} />رفض</button>
