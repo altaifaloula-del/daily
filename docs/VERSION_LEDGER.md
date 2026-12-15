@@ -157,3 +157,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.259 | محجوز | claude/hr-pin-doc | نقل أرقام PIN إلى مستند يكتبه مدير الفرع (HR-07) — بدل v56.256 الذي سبقه v56.257 |
 | v56.264 | محجوز | claude/hr-pin-doc | نقل أرقام PIN إلى مستند يكتبه مدير الفرع (HR-07) — بدل v56.259 الذي سبقه v56.262 |
 | v56.274 | محجوز | claude/hr-pin-doc | نقل أرقام PIN إلى مستند يكتبه مدير الفرع (HR-07) — بدل v56.264 الذي سبقه v56.267 |
+| v56.291 | محجوز | design/mutawazin-design-intelligence | مبادرة MUTAWAZIN DESIGN INTELLIGENCE: توسعة مهارات التصميم + مسبار الاستقرار + إصلاح قطع مبالغ مؤشرات قائمة الدخل (CSS) |
