@@ -11497,3 +11497,22 @@ test('v56.271 حدود كل فرع: مطفأة ⇒ الحد العام كما ك
   assert.equal(await br.p.locator('[data-lv-suggest]').count(), 0);
   assert.deepEqual(br.errs, []); await br.ctx.close();
 });
+
+test('v56.285 موقع التخزين بقائمة منسدلة: تختار المستودع ثم تكتب موقعه، والمواقع الأخرى سطرًا واحدًا، والحفظ كما كان', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/inv-bin-285'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 }, 'live/Inventory/admin/items');
+  await p.waitForTimeout(300);
+  const first = await p.evaluate(() => window.curOrg.items.filter(i => i.isActive !== false && (i.type || 'stock') === 'stock')[0]);
+  await p.locator('tr', { hasText: first.name }).first().locator('button', { hasText: 'تعديل' }).click(); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-bins] input').count(), 1, 'خانة واحدة لا خانة لكل مستودع');
+  await p.locator('[data-bins] input').fill('A-01');
+  await p.selectOption('select[aria-label="مستودع موقع التخزين"]', 'wh-b1'); await p.waitForTimeout(100);
+  assert.equal(await p.locator('[data-bins] input').inputValue(), '');
+  await p.locator('[data-bins] input').fill('B-07');
+  assert.match(await p.locator('[data-bins-others]').innerText(), /A-01/);
+  await p.locator('[data-bins]').screenshot({ path: dir + '/01-bin-picker.png' });
+  await p.locator('button', { hasText: 'حفظ الصنف' }).click(); await p.waitForTimeout(250);
+  const it = await p.evaluate((id) => window.curOrg.items.find(x => x.id === id), first.id);
+  assert.deepEqual(it.bins, { 'wh-main': 'A-01', 'wh-b1': 'B-07' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
