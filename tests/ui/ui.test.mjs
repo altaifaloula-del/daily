@@ -4338,7 +4338,7 @@ test('v56.269 تنبيه الرصيد بالإنجليزية: نصوص قابل�
   await p.selectOption('[aria-label="صنف البند 1"], [aria-label="Line 1 item"]', 'i1');
   await p.locator('[data-rowgrp="si"] input.inp.n').first().fill('5'); await p.waitForSelector('[data-si-neg]'); await p.waitForTimeout(400);
   const t = await p.locator('[data-si-neg]').innerText();
-  assert.match(t, /: required/); assert.match(t, /available/); assert.match(t, /Cannot issue/);
+  assert.match(t, /: required/); assert.match(t, /available/); assert.match(t, /Warning \(does not block issuing\)/);   // v56.283: الافتراضي تنبيه (قرار المالك)؛ نص المنع مُختبر في اختبار 390 للإعدادات
   assert.doesNotMatch(t.replace(/لحم غنم|المستودع الرئيسي|مستودع[^\n:]*/g, ''), /المطلوب|والمتاح|لا يُصدر|سجّل/, 'القالب مترجم بالكامل (الأسماء بيانات)');
   await si269Btn(p, 'إلغاء', 'Cancel').last().click(); await p.waitForTimeout(200);
   await p.locator('tr:has-text("368") button:has-text("Credit note"), tr:has-text("368") button:has-text("إشعار دائن")').first().click(); await p.waitForSelector('[data-cn-restock]');
