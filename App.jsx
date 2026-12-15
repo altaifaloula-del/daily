@@ -6281,7 +6281,7 @@ function PlatformApp() {
   const loadAll = useCallback(async (email) => {
     if (email) dataCtx.current.email = (email || '').toLowerCase();
     const [t] = await Promise.all([cloud.tryGet(KEYS.org), hrModeLoad()]);   // v56.29x: وضع الحجب من مستنده (مرجع القواعد)
-    const raw0 = t.value; let o = hrE(raw0);
+    const raw0 = t.value; let o = raw0;   // مدقق الأمن: هجرات الإقلاع تكتب المخزّن كما هو؛ الوضع الفعلي يُطبَّق قبل العرض
 
     if (t.denied || (window.__forceDirOnly && !o?.__ignore)) {
       /* ===== مسار الفرع: الخادم رفض المنشأة الكاملة — نقرأ الدليل العام فقط ===== */
@@ -6372,6 +6372,7 @@ function PlatformApp() {
     // من جهاز فرع قد لا يظهر في المركز إلا بعد دقائق أو بعد «مزامنة الآن».
     docsCache.current = { core, br: brMap };
     setOps(composeOps(core, brMap));
+    o = hrE(o);
     await hrpLoadFor(hrpSplitAny(raw0, o) ? hrpAsSplit(o) : o);   // v56.29x: المخزّن مختصر (فصل) ⇒ يُدمج ولو صار الوضع الفعلي غير الفصل
     setOrg(hrpViewAny(raw0, o, hrpRef.current.parts));
     setPulse(pulse0);
