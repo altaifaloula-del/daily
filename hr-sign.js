@@ -90,3 +90,24 @@ export const DECL = {
   corrective: 'أقر باطلاعي على محضر الإجراء التأديبي المذكور أعلاه وما ترتب عليه من مبلغ، ولا يعني توقيعي موافقتي على أسبابه.'
 };
 export const declOf = (docType) => (DECL[docType] ? DECL_VER + ':' + DECL[docType] : '');
+
+/* ===== v56.261 (H3c، قرار المالك — مدقق صحة العمليات المحاسبية 5) — مطابقة المستندات القائمة قبل نقلها إلى السجل المحمي =====
+   كل قسيمة تُطابَق بقيد صرف الراتب (salary_payout) للموظف في الشهر نفسه: مبلغها = مدين القيد (الصافي المصروف).
+   والمكافأة/الجزاء بحركة السلف المرتبطة (rewardId)، والغرامة التأديبية بحركتها (correctiveId). أي فرق يُعلَّم ولا يُنقل بصمت.
+   الملغى (voided) والمحضر بلا غرامة لا يحتاجان مطابقة مالية. الدالة نقية — لا قيم تُطبع منها. */
+const near = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.01;
+export function slipReconcile(docs, ledgerEntries, advances) {
+  const pay = new Map(); for (const e of ledgerEntries || []) { if (!e || e.kind !== 'salary_payout' || e.status === 'void') continue; const k = String(e.partnerKey || '') + '|' + e.month; pay.set(k, (pay.get(k) || 0) + (Number(e.debit) || 0)); }
+  const advBy = (f, id) => (advances || []).filter(a => a && a[f] === id && a.status !== 'void' && !a.voidedAt);
+  return (docs || []).filter(d => d && SLIP_TYPES.includes(d.docType)).map(d => {
+    const base = { id: d.id, docType: d.docType, status: d.status };
+    if (d.status === 'voided') return { ...base, ok: true, why: 'voided' };
+    if (d.docType === 'corrective' && !(Number(d.amount) > 0)) return { ...base, ok: true, why: 'no-amount', skip: true };
+    if (d.docType === 'payslip') { const k = 'emp:' + d.employeeId + '|' + d.month; if (!pay.has(k)) return { ...base, ok: false, why: 'no-payout' };
+      return near(pay.get(k), d.amount) ? { ...base, ok: true, why: 'match' } : { ...base, ok: false, why: 'amount' }; }
+    const A = advBy(d.docType === 'corrective' ? 'correctiveId' : 'rewardId', d.refId);
+    if (!A.length) return { ...base, ok: false, why: 'no-advance' };
+    return near(A.reduce((s, a) => s + (Number(a.amount) || 0), 0), d.amount) ? { ...base, ok: true, why: 'match' } : { ...base, ok: false, why: 'amount' };
+  });
+}
+export const RECON_AR = { match: 'مطابق', voided: 'ملغى', 'no-amount': 'بلا مبلغ (يبقى على المسار القديم)', 'no-payout': 'لا قيد صرف للموظف في الشهر', amount: 'المبلغ يختلف عن المصدر المحاسبي', 'no-advance': 'لا حركة سلف مرتبطة' };
