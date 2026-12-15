@@ -22,6 +22,8 @@ import { tabSplitEqual, tabPartTotals, tabPayWhole, tabCouponMove, EQ_CP_USE, ta
 import { posDevRegOn, posDevNoGet, posDevNoSet, posDevSrvTag, posDevKey, posDevTagPick, posDevRegApi, posShellOn, posSwSync, POS_SW_FLAG } from '../../App.jsx';   // v56.54 سجل الأجهزة وفتح التطبيق دون إنترنت (مُطفآن افتراضيًا)
 import { PosTileArt, tileArt, POS_ART_CSS } from './PosCatIcon.jsx';   // v56.84 أيقونات التصنيفات للمنتج بلا صورة (مطفأة افتراضيًا)
 import { posOffOn, POS_OB_USED, posObItem, posObSort, posStoreOpen, posLegacyQ, posObMigrate, posObRestore, posSyncRun, posSyncLogList, posSyncDelay, posSyncErr, posOffRetCheck, posOffRetPending, posOffRetReview, posLockRun, posOnMark, posOnFresh, posOnClear, posRetHashSrc, posOffRetAudit, posChainGaps } from '../../App.jsx';   // v56.53 العمل دون اتصال (مُطفأ افتراضيًا)
+import { posBarcodeOn, posBarcodeFind, posBcLike } from '../../pos-barcode.js';   // v56.270 المعارض م1: الباركود (معطّل افتراضيًا)
+import { normScan } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 /* v56.53 — صندوق الصادر (IndexedDB «muktasab-pos») حين org.posCfg.offline — بلا تفعيل لا يُفتح شيء ويبقى الطابور القديم حرفيًا.
@@ -302,7 +304,18 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
   // شارة العرض على بطاقة الصنف (العروض الفعّالة الآن بلا كوبون، وخصم بطاقة الصنف)
   const nowT = new Date(); const actP = (org.posPromos || []).filter(pr => pr.type !== 'order' && !pr.code && promoActive(pr, nowT, (br || {}).id));
   const tileTag = (p) => { if (p.disc && Number(p.disc.v) > 0 && (!p.disc.to || isoD(nowT) <= p.disc.to)) return p.disc.t === 'amt' ? '−' + money(p.disc.v) : '−' + p.disc.v + '%'; const pr = actP.find(x => promoHits(x, p)); return pr ? pr.name : ''; };
-  const shown = prods.filter(p => (!cat || (p.cat || 'أخرى') === cat) && (!q.trim() || p.name.includes(q.trim())));
+  // v56.270 (المعارض م1): الباركود في شاشة البيع — org.posCfg.barcode (معطّل افتراضيًا). بلا تفعيل: البحث بالاسم كما كان حرفيًا
+  const bcOn = posBarcodeOn(org);
+  const bcR = bcOn && q.trim() && posBcLike(q, normScan) ? posBarcodeFind(prods, org.items, q, normScan) : null;
+  const bcIds = bcR ? (bcR.kind === 'hit' ? [bcR.product.id] : bcR.kind === 'many' ? bcR.products.map(p => p.id) : []) : [];
+  const shown = prods.filter(p => bcIds.includes(p.id) || ((!cat || (p.cat || 'أخرى') === cat) && (!q.trim() || p.name.includes(q.trim()))));
+  const onScan = (e) => {   // قارئ الباركود يكتب الرمز ثم «Enter»
+    if (!bcOn || e.key !== 'Enter') return; e.preventDefault();
+    const r = posBarcodeFind(prods, org.items, q, normScan);
+    if (r.kind === 'hit') { add(r.product); setQ(''); say('أُضيف «' + r.product.name + '» بالباركود'); }
+    else if (r.kind === 'many') say('الباركود ' + r.code + ' مسجّل لأكثر من منتج — اختر من النتائج', 'no');
+    else if (r.kind === 'none') say('لا منتج بالباركود ' + r.code, 'no');
+  };
 
   const openShift = async (cashStr) => {
     const amt = posR2(String(cashStr == null ? '' : cashStr).replace(/[^\d.]/g, ''));
@@ -786,7 +799,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
         <div className="pos-wrap">
           <div className="grid" style={{ gap: 9 }}>
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-              <input className="inp" style={{ width: 170 }} placeholder="بحث عن صنف…" value={q} onChange={e => setQ(e.target.value)} />
+              <input className="inp" style={{ width: bcOn ? 210 : 170 }} placeholder={bcOn ? 'بحث أو مسح باركود…' : 'بحث عن صنف…'} aria-label={bcOn ? 'بحث أو مسح باركود' : undefined} data-posscan={bcOn ? '' : undefined} value={q} onChange={e => setQ(e.target.value)} onKeyDown={onScan} />
               <button className={'btn sm' + (!cat ? ' pri' : ' gh')} onClick={() => setCat('')}>الكل</button>
               {cats.map(c => <button key={c} className={'btn sm' + (cat === c ? ' pri' : ' gh')} onClick={() => setCat(c)}>{c}</button>)}
             </div>
