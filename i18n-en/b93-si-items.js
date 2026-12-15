@@ -1,4 +1,4 @@
-/* دفعة الترجمة b92 (P96) — v56.269: ربط بنود فواتير المبيعات وعروض الأسعار بالأصناف (org.siItems، مُطفأ افتراضيًا). */
+/* دفعة الترجمة b93 (P97) — v56.269: ربط بنود فواتير المبيعات وعروض الأسعار بالأصناف (org.siItems، مُطفأ افتراضيًا). */
 const EN_ = {
   "ربط بنود المبيعات بالأصناف": "Item-linked sales lines",
   "في فاتورة المبيعات وعرض السعر: اختيار صنف من المخزون لكل بند (البند النصي الحر يبقى للخدمات) ومستودع للفاتورة (الافتراضي مستودع فرعها). الإصدار يخصم الكمية من المستودع، والإشعار الدائن يعيدها بتكلفة البيع الأصلية؛ في الجرد المستمر يقيّد المحرك القائم تكلفة المبيعات، وفي الدوري حركة كمية فقط. الرصيد السالب تنبيه لا يمنع. الفواتير السابقة كما هي.": "On sales invoices and quotations: pick an inventory item for each line (free-text lines remain for services) and a warehouse for the invoice (default: its branch warehouse). Issuing deducts the quantity from the warehouse and a credit note returns it at the original sale cost; under perpetual inventory the existing engine posts cost of sales, under periodic only the quantity moves. Negative stock warns but does not block. Earlier invoices are unchanged.",
