@@ -4,7 +4,7 @@ import { Plus, Printer, Check, X, FileText } from 'lucide-react';
 import { RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, ROLES, Modal, Field, ItemPick, _xe, money, nowISO, printA4, today, uid, signoff, sigFailMsg } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { RfqApp } from '../shell/RfqApp.jsx';
-import { PartyMultiPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
+import { PartyMultiPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 import { roleHasTab } from '../../App.jsx';   // v56.90 «واجهة العمل v2» الدفعة 1 — لا يُرسم إلا مع shell
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;

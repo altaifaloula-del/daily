@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { TrendingUp, Truck, Plus, Download, Info, PackageCheck } from 'lucide-react';
 import { poNeedsAppr } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { Kpi, ROLES, arDate, makeXlsx, money, nowISO, purchasePlan, today, uid, signoff, sigFailMsg } from '../../App.jsx';
-import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
 const SRC = { actual: ['b-mint', 'استهلاك فعلي'], recipe: ['b-sky', 'من الوصفات'], none: ['b-dim', 'حد الأمان'] };
 const q = (n) => (Math.round((Number(n) || 0) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });

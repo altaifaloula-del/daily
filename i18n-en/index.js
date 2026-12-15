@@ -133,7 +133,7 @@ import * as P95 from './b91-pin-doc.js';   // v56.274 أرقام PIN في مست
 parts.push(P95);
 import * as P97 from './b93-wh-levels.js';   // v56.271 حدود كل فرع وتجديد المخزون
 parts.push(P97);
-import * as P102 from './b98-party-pick.js';   // v56.284 البحث بالاسم في قوائم الموردين والعملاء والشركاء
+import * as P102 from './b98-party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء والشركاء
 parts.push(P102);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));

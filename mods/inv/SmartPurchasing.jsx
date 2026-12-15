@@ -5,7 +5,7 @@ import { ForecastPurchase } from './ForecastPurchase.jsx';
 import { poNeedsAppr } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { Kpi, ROLES, _xe, arDate, isoD, makeXlsx, money, nowISO, printA4, stockByWh, sum, today, uid, signoff, sigFailMsg } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
-import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
 export function SmartPurchasing({ org, ops, me, commit, commitOrg, say }) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;

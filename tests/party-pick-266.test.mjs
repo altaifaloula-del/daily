@@ -1,4 +1,4 @@
-/* v56.266 — البحث بالاسم في قوائم اختيار المورد والعميل والشريك (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك). أسماء وأرقام اصطناعية. */
+/* v56.286 — البحث بالاسم في قوائم اختيار المورد والعميل والشريك (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك). أسماء وأرقام اصطناعية. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
