@@ -2,7 +2,7 @@
    عرض واختيار فقط: onChange(key) بالقيمة نفسها التي كانت القائمة القديمة ترسلها (getKey). لوحة المفاتيح: ↑↓ للتنقل، Enter للاختيار، Esc للإغلاق.
    التركيز لا يُبرز أول خيار: يُبرز المختار حاليًا (أو لا شيء) فلا يغيّر Enter القيمة قبل التنقل أو الكتابة، والخروج بـ Tab يغلق القائمة.
    freeText (اختياري، مطفأ افتراضيًا): خانة واحدة للعميل — الكتابة تبحث في المسجّلين، ويُعرض خيار «استخدام «النص» كعميل غير مسجّل» ما لم يطابق اسمًا مسجّلًا؛
-   اختيار المسجّل ⇒ onChange(key)، والنص الحر ⇒ onText(name) (وكذلك Enter بلا خيار مسجّل مُبرز، أو مغادرة الخانة بعد الكتابة)، ومسح النص ⇒ onChange('').
+   اختيار المسجّل ⇒ onChange(key)، والنص الحر ⇒ onText(name) (وكذلك Enter أو Tab أو النقر خارج الخانة بعد الكتابة — والثلاثة سواء: المطابق تمامًا ⇒ المسجّل، وإلا غير مسجّل)، ومسح النص ⇒ onChange('').
    PartyMultiPick: اختيار متعدد (طلب عروض الأسعار، موردو المواد في الربحية) — بحث فوق القائمة والمختار شارات قابلة للإزالة. */
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useDropFit } from './dropFit.js';
@@ -41,11 +41,16 @@ function PartyPickBox({ parties, value, onChange, getKey, placeholder, ariaLabel
   const qt = q.trim(); const free = freeText && qt && !partyExact(list, qt) ? [{ _free: true, name: qt }] : [];   // خيار الاسم الحر بعد المسجّلين
   const opts = [...(emptyLabel ? [{ _empty: true, name: emptyLabel }] : []), ...res, ...free];
   const fit = useDropFit(box, open, 300, opts.length);   // لا قصّ داخل النوافذ: تفتح للأعلى إن ضاق المكان أسفلها
-  useEffect(() => { if (!open) return; const h = (e) => { if (box.current && !box.current.contains(e.target)) { setOpen(false); setQ(''); } }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, [open]);
+  useEffect(() => { if (!open) return; const h = (e) => { if (box.current && !box.current.contains(e.target)) { if (freeRef.current && dirty.current) { settleRef.current(); return; } setOpen(false); setQ(''); } }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, [open]);
   const pick = (p) => { if (!p) return; dirty.current = false; if (p._free) onText && onText(p.name); else onChange && onChange(p._empty ? '' : K(p)); setOpen(false); setQ(''); };
   // الخانة الواحدة: إقرار المكتوب — فارغ ⇒ مسح، اسم مسجّل تمامًا ⇒ الجهة نفسها، غير ذلك ⇒ عميل غير مسجّل
   const settleFree = () => { const t = q.trim(); const ex = partyExact(list, t); pick(!t ? { _empty: true } : ex ? ex : { _free: true, name: t }); };
+  // مراجعة التصميم (3): النقر خارج الخانة بعد الكتابة يُقرّ المكتوب أولًا (المستمع يعمل قبل blur وكان يمسح البحث فيضيع الاسم) — مرجع لأحدث نسخة لا لنسخة فتح القائمة
+  const settleRef = useRef(settleFree); settleRef.current = settleFree; const freeRef = useRef(freeText); freeRef.current = freeText;
   // الكتابة تُبرز أول نتيجة بعد خيار «بلا» (لا «بلا» نفسه)، ومسح البحث يزيل الإبراز
+  // مراجعة التصميم (4): في الخانة الواحدة لا يُبرز تطابق جزئي (Enter كان يربط عميلًا مسجّلًا مشابهًا بينما Tab يُبقي النص) — يُبرز المطابق تمامًا وإلا خيار الاسم الحر، فـ Enter = Tab؛ والمسجّل يُختار بالأسهم أو النقر
+  const typedHi = (v) => { const t = v.trim(); if (!t) return -1; const off = emptyLabel ? 1 : 0; if (!freeText) return off;
+    const r = partyFilter(list, v), ex = partyExact(list, t); if (!ex) return off + r.length; const i = r.indexOf(ex); return i >= 0 ? off + i : -1; };
   const curIdx = () => txt ? -1 : opts.findIndex(p => (p._empty ? '' : K(p)) === String(value == null ? '' : value));   // -1 ⇒ لا إبراز (والاسم الحر لا يُبرز «بلا»)
   useEffect(() => { if (open && hi >= 0) { const el = document.getElementById(lid + '-' + hi); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); } }, [open, hi, lid]);
   const key = (e) => {
@@ -59,8 +64,8 @@ function PartyPickBox({ parties, value, onChange, getKey, placeholder, ariaLabel
     <div ref={box} className={'ptp ' + (className || '')} data-partypick={dataTag || ''} style={{ position: 'relative', minWidth: 0, ...(style || {}) }}>
       <input className="inp" role="combobox" aria-expanded={open} aria-controls={lid} aria-autocomplete="list" aria-label={ariaLabel || 'الجهة'} disabled={disabled}
         aria-activedescendant={open && hi >= 0 && opts[hi] ? lid + '-' + hi : undefined}
-        placeholder={shown || placeholder || 'ابحث بالاسم أو الرمز أو الجوال'} value={open ? q : shown}
-        onFocus={() => { setOpen(true); setHi(curIdx()); if (txt) setQ(txt); }} onBlur={() => { if (freeText && dirty.current) { settleFree(); return; } setOpen(false); setQ(''); }} onChange={e => { const v = e.target.value; dirty.current = true; setQ(v); setOpen(true); setHi(v.trim() ? (emptyLabel ? 1 : 0) : -1); }} onKeyDown={key}
+        placeholder={open && freeText && placeholder && !cur ? placeholder : (shown || placeholder || 'ابحث بالاسم أو الرمز أو الجوال')} value={open ? q : shown}
+        onFocus={() => { setOpen(true); setHi(curIdx()); if (txt) setQ(txt); }} onBlur={() => { if (freeText && dirty.current) { settleFree(); return; } setOpen(false); setQ(''); }} onChange={e => { const v = e.target.value; dirty.current = true; setQ(v); setOpen(true); setHi(typedHi(v)); }} onKeyDown={key}
         style={{ width: '100%', minHeight: 44 }} data-partypick-q />
       {open && !disabled && <ul id={lid} role="listbox" data-partypick-list onMouseDown={e => e.preventDefault()} style={{ position: 'absolute', insetInlineStart: 0, insetInlineEnd: 0, ...(fit.up ? { bottom: '100%', margin: '0 0 2px' } : { top: '100%', margin: '2px 0 0' }), zIndex: 60, padding: 4, listStyle: 'none', maxHeight: fit.maxH, overflowY: 'auto', background: 'var(--ink2)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' }}>
         {opts.length === 0 && <li role="option" aria-disabled="true" aria-selected="false" style={{ padding: '10px 12px', color: 'var(--dim)', fontSize: 12.5 }}>لا جهة مطابقة — جرّب جزءًا آخر من الاسم أو الرمز أو الجوال</li>}

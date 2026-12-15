@@ -11603,12 +11603,16 @@ test('v56.223 خانة الحساب: Enter بعد التركيز يُبقي ال
 
 test('v56.266 تحويل المبسّطة إلى ضريبية: البحث عن العميل المسجّل بالاسم أو الرقم الضريبي، وتنبيه حين لا يوجد عميل مسجّل', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/SalesHub/admin');
-  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, siConv: { on: true }, uiCfg: { ...(g.uiCfg || {}), partyPick: true }, partners: (g.partners || []).filter(x => x.type !== 'customer') }));
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, siConv: { on: true }, purchaseCfg: { ...(g.purchaseCfg || {}), supBal: true }, uiCfg: { ...(g.uiCfg || {}), partyPick: true }, partners: (g.partners || []).filter(x => x.type !== 'customer') }));
     window.setOps(o => ({ ...o, salesInvoices: [{ id: 'sx', no: 'فاتورة-2026-00001', seq: 1, icv: 1, pih: '0', hash: 'h', kind: 'invoice', type: 'simplified', terms: 'cash', fund: '1201', buyer: { name: 'زبون' }, date: '2026-11-02', lines: [{ desc: 'وجبات', qty: 2, price: 100, vatRate: 15, net: 200, vat: 30 }], net: 200, vat: 30, total: 230, receipts: [] }] })); });
   await p.waitForTimeout(200);
   await p.locator('button:has-text("فواتير المبيعات")').first().click(); await p.waitForTimeout(300);
   await p.locator('[data-siconv]').click(); await p.waitForSelector('[data-siconv-note]');
   assert.equal(await p.locator('[data-siconv-nocust]').count(), 1, 'بلا عميل مسجّل: تنبيه يشرح سبب فراغ القائمة');
+  assert.equal(await p.locator('.modal [data-quickadd="cust"]').count(), 1, 'زر «+ عميل جديد» بجانب التنبيه (مع إعداد أرصدة الجهات)');
+  await p.setViewportSize({ width: 1440, height: 1100 }); await p.waitForTimeout(150);
+  fs.mkdirSync('PROJECT_AUDIT/V56/design/party-pick-266', { recursive: true });
+  await p.locator('.modal').last().screenshot({ path: 'PROJECT_AUDIT/V56/design/party-pick-266/13-siconv-no-registered-customer-1440-ar.png' });
   // عملاء مسجّلون (اصطناعيون): البحث بجزء من الرقم الضريبي ثم بالاسم بلا همزة/تاء مربوطة
   await p.evaluate(() => window.setOrg(g => ({ ...g, partners: [...(g.partners || []), { id: 'c1', key: 'cust:c1', name: 'مؤسسة الأفق التجريبية', type: 'customer', tax: '311111111100003', address: 'عنوان وطني تجريبي' }, { id: 'c2', key: 'cust:c2', name: 'شركة الندى التجريبية', type: 'customer', tax: '322222222200003', address: 'عنوان وطني تجريبي' }] }))); await p.waitForTimeout(250);
   assert.equal(await p.locator('[data-siconv-nocust]').count(), 0, 'التنبيه يختفي متى وُجد عميل مسجّل');
@@ -11639,7 +11643,10 @@ test('v56.266 خانة واحدة للعميل — عرض السعر: عميل �
   await inp.click(); await inp.fill('الافق');
   assert.deepEqual(await p.locator('[data-partypick="sq"] [data-partypick-opt]').evaluateAll(es => es.map(e => e.getAttribute('data-partypick-opt'))), ['cust:c11']);
   assert.equal(await p.locator('[data-partypick="sq"] [data-partypick-free]').innerText(), 'استخدام «الافق» كعميل غير مسجّل', 'الخيار الحر بعد المسجّلين');
-  await inp.press('Enter'); await p.waitForTimeout(150);
+  // مراجعة التصميم (4): التطابق الجزئي لا يُبرز (Enter = Tab = اسم حر)، والمسجّل يُختار بالأسهم
+  assert.equal(await p.locator('[data-partypick="sq"] [data-partypick-opt="cust:c11"]').getAttribute('id') === await inp.getAttribute('aria-activedescendant'), false, 'الجزئي غير مُبرز');
+  assert.equal(await inp.getAttribute('aria-activedescendant'), await p.locator('[data-partypick="sq"] [data-partypick-free]').getAttribute('id'), 'المُبرز خيار الاسم الحر');
+  await inp.press('ArrowUp'); await inp.press('Enter'); await p.waitForTimeout(150);
   assert.equal(await inp.inputValue(), 'مؤسسة الأفق التجريبية'); assert.equal(await p.locator('[data-sq-unreg]').count(), 0, 'المسجّل بلا خانات إضافية');
   await ppLine(p); await p.click('[data-sq-save]'); await p.waitForSelector('[data-sq-row]');
   const q = await p.evaluate(() => window.cur.salesQuotes[0]);
@@ -11649,6 +11656,11 @@ test('v56.266 خانة واحدة للعميل — عرض السعر: عميل �
   assert.equal(await p.locator('[data-partypick="sq"] [data-partypick-free]').count(), 0, 'اسم مسجّل ⇒ لا خيار حر');
   await inp.press('Tab'); await p.waitForTimeout(150);
   assert.equal(await inp.inputValue(), 'شركة الندى التجريبية'); assert.equal(await p.locator('[data-sq-unreg]').count(), 0);
+  // والاسم المسجّل كاملًا مع Enter ⇒ المسجّل نفسه (المطابق تمامًا هو المُبرز)
+  await inp.click(); await inp.fill('مؤسسه الافق التجريبيه');
+  assert.equal(await inp.getAttribute('aria-activedescendant'), await p.locator('[data-partypick="sq"] [data-partypick-opt="cust:c11"]').getAttribute('id'), 'المطابق تمامًا مُبرز');
+  await inp.press('Enter'); await p.waitForTimeout(150); assert.equal(await inp.inputValue(), 'مؤسسة الأفق التجريبية');
+  assert.equal(await p.locator('[data-sq-cust] > span', { hasText: 'العميل' }).count(), 1, 'عنوان ظاهر للخانة');
   assert.deepEqual(errs, []); await ctx.close();
 });
 test('v56.266 خانة واحدة للعميل — عرض السعر: اسم غير مسجّل مع الرقم الضريبي يُحفظ بشكل buyer نفسه، ولقطات (1440 و390 عربي، 1440 إنجليزي)', async () => {
@@ -11688,6 +11700,26 @@ test('v56.266 خانة واحدة للعميل — عرض السعر: اسم غ�
     assert.deepEqual(e2, []); await ctx2.close();
   }
 });
+test('v56.266 خانة واحدة للعميل — عرض السعر: النقر خارج الخانة بعد كتابة اسم جديد يُبقيه (لا يضيع الاسم) ويُحفظ', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1200 } }, 'live/SalesHub/bm'); await ppSales(p);
+  await p.click('[data-sq-new]'); const inp = p.locator('[data-partypick="sq"] [data-partypick-q]');
+  await inp.click(); await inp.fill('مطبخ النخبة التجريبي');
+  const out = async () => { const d = p.locator('[data-sq-form] input[aria-label="صالح حتى"]'); const b = await d.boundingBox(); const l = await p.locator('[data-partypick="sq"] [data-partypick-list]').boundingBox();
+    if (l && b.x + 10 >= l.x && b.x + 10 <= l.x + l.width && b.y + 10 >= l.y && b.y + 10 <= l.y + l.height) await p.locator('[data-sq-form] input[aria-label="المناسبة"]').click({ position: { x: 12, y: 12 } }); else await d.click({ position: { x: 10, y: 10 } });
+    await p.waitForTimeout(150); };   // نقر حقيقي على حقل تاريخ خارج الخانة (أو على «المناسبة» إن غطّته القائمة)
+  await out();
+  assert.equal(await inp.inputValue(), 'مطبخ النخبة التجريبي', 'الاسم باقٍ بعد النقر خارج الخانة');
+  assert.equal(await p.locator('[data-sq-unreg] .badge', { hasText: 'عميل غير مسجّل' }).count(), 1, 'شارة «عميل غير مسجّل»');
+  assert.equal(await p.locator('[data-partypick="sq"] [data-partypick-list]').count(), 0, 'القائمة مغلقة');
+  // والنقر خارجها بعد كتابة اسم مسجّل كامل ⇒ يُربط بالمسجّل
+  await inp.click(); await inp.fill('شركه الندي التجريبيه'); await out();
+  assert.equal(await inp.inputValue(), 'شركة الندى التجريبية'); assert.equal(await p.locator('[data-sq-unreg]').count(), 0);
+  await inp.click(); await inp.fill('مطبخ النخبة التجريبي'); await out();
+  await ppLine(p); await p.click('[data-sq-save]'); await p.waitForSelector('[data-sq-row]');
+  const q = await p.evaluate(() => window.cur.salesQuotes[0]);
+  assert.equal(q.customerKey, ''); assert.equal(q.buyer.name, 'مطبخ النخبة التجريبي', 'الحفظ يُبقي اسم المشتري');
+  assert.deepEqual(errs, []); await ctx.close();
+});
 test('v56.266 خانة واحدة للعميل — فاتورة مبسّطة باسم غير مسجّل، والضريبية لا تقبل اسمًا حرًا', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/party-pick-266';
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1200 } }, 'live/SalesHub/bm'); await ppSales(p);
@@ -11695,7 +11727,7 @@ test('v56.266 خانة واحدة للعميل — فاتورة مبسّطة ب�
   await p.locator('button', { hasText: 'فاتورة مبيعات' }).first().click(); await p.waitForSelector('.modal [data-partypick="si"]');
   assert.equal(await p.locator('.modal .lbl', { hasText: 'اسم العميل (اختياري)' }).count(), 0, 'لا خانة اسم منفصلة');
   const inp = p.locator('[data-partypick="si"] [data-partypick-q]'); assert.equal(await inp.inputValue(), 'عميل نقدي (بلا بطاقة)', 'الفارغ = عميل نقدي');
-  await inp.click(); await inp.fill('زبون تجريبي');
+  await inp.click(); assert.equal(await inp.getAttribute('placeholder'), 'اسم العميل — ابحث في المسجّلين أو اكتب اسمًا جديدًا', 'التلميح يذكر إمكان كتابة اسم جديد'); await inp.fill('زبون تجريبي');
   await p.locator('[data-partypick="si"] [data-partypick-free]').click(); await p.waitForTimeout(150);
   assert.equal(await inp.inputValue(), 'زبون تجريبي'); assert.equal(await p.locator('[data-si-unreg]').count(), 1);
   await p.locator('.modal').screenshot({ path: dir + '/12-invoice-simplified-unreg-1440-ar.png' });

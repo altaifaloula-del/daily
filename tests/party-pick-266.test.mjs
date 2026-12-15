@@ -108,7 +108,7 @@ test('مراجعة التصميم: التركيز يُبرز المختار أو
   assert.ok(!/setHi\(0\); \}\} onChange/.test(c) && !/onFocus=\{\(\) => \{ setOpen\(true\); setHi\(0\)/.test(c), 'التركيز لا يضع الإبراز على أول خيار');
   assert.match(c, /onFocus=\{\(\) => \{ setOpen\(true\); setHi\(curIdx\(\)\); if \(txt\) setQ\(txt\); \}\} onBlur=\{\(\) => \{ if \(freeText && dirty\.current\) \{ settleFree\(\); return; \} setOpen\(false\); setQ\(''\); \}\}/, 'التركيز والخروج كما كانا خارج وضع الاسم الحر');
   assert.match(c, /e\.key === 'Enter'\) \{ if \(open && hi >= 0 && opts\[hi\]\)/);
-  assert.match(c, /setHi\(v\.trim\(\) \? \(emptyLabel \? 1 : 0\) : -1\)/, 'الكتابة لا تُبرز خيار «بلا»');
+  assert.match(c, /setHi\(typedHi\(v\)\)/); assert.match(c, /const typedHi = \(v\) => \{ const t = v\.trim\(\); if \(!t\) return -1; const off = emptyLabel \? 1 : 0; if \(!freeText\) return off;/, 'الكتابة لا تُبرز خيار «بلا» (وخارج الاسم الحر كما كانت)');
   assert.match(c, /data-partypick-list onMouseDown=\{e => e\.preventDefault\(\)\}/, 'النقر على القائمة لا يُفقد التركيز');
   assert.ok(!/var\(--faint\)/.test(c), 'لا --faint للنص'); assert.match(c, /const muted = \{ color: 'var\(--dim\)', fontSize: 12 \}/);
   assert.match(c, /data-partymulti-rm style=\{\{ minHeight: 44, minWidth: 44/); assert.match(c, /<X size=\{16\} aria-hidden="true" \/>/);
@@ -146,6 +146,9 @@ test('الخانة الواحدة: المكوّن — خيار الاسم الح
   assert.match(c, /const txt = freeText && !cur \? String\(textValue \|\| ''\) : '';/);
   assert.match(c, /const curIdx = \(\) => txt \? -1 :/, 'الاسم الحر لا يُبرز «بلا» فلا يمسحه Enter');
   assert.match(c, /e\.key === 'Escape'\) \{ if \(open\) e\.stopPropagation\(\);/, 'Esc والقائمة مفتوحة لا يغلق النافذة الحاوية');
+  assert.match(c, /const r = partyFilter\(list, v\), ex = partyExact\(list, t\); if \(!ex\) return off \+ r\.length;/, 'مراجعة (4): الجزئي لا يُبرز — المطابق تمامًا وإلا الاسم الحر (Enter = Tab)');
+  assert.match(c, /if \(freeRef\.current && dirty\.current\) \{ settleRef\.current\(\); return; \}/, 'مراجعة (3): النقر خارج الخانة يُقرّ المكتوب قبل مسح البحث');
+  assert.match(c, /settleRef\.current = settleFree;/);
 });
 test('الخانة الواحدة: عرض السعر — شكل المحفوظ كما هو، والقديم حرفيًا حين يُطفأ المفتاح', () => {
   const q = rd('mods/pos/SalesQuotes.jsx');
