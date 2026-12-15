@@ -96,3 +96,23 @@ test('الربط بالواجهة: سبب إلزامي، وسم negOk، سجل �
   const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
   assert.match(app, /negTrfOn\(org, costMethod\(org\)\)/);
 });
+
+test('قرار المالك «يمنع قفل الشهر»: رصيد سالب في الرئيسي آخر الشهر يمنع القفل مع التفعيل فقط، وتغطيته بالفاتورة ترفع المنع', () => {
+  const org = ORG({ purchaseCfg: { perpetualFrom: '2026-01' }, whCfg: { negTransfer: true } });
+  const trf = T({ status: 'received', receivedDate: '2026-03-02', negOk: NEG, lines: [{ itemId: 'i1', qtyReq: 10, qtySent: 10, qtyRecv: 10 }] });
+  const ops = { invoices: [], whMoves: [], stockMoves: [], whTransfers: [trf] };
+  const A = E.buildAccounting(org, ops);
+  assert.deepEqual(E.negTrfLockRows(org, ops, '2026-03').map(x => [x.itemId, x.q]), [['i1', -10]]);
+  assert.match(E.closeHardBlock(A, ops, '2026-03', '', org), /رصيده سالب في المستودع الرئيسي آخر 2026-03[\s\S]*زيت -10/);
+  // شهر سابق للصرف: لا منع
+  assert.doesNotMatch(E.closeHardBlock(A, ops, '2026-02', '', org), /رصيده سالب/);
+  // الإعداد مطفأ: لا منع (توافق رجعي)
+  const off = ORG({ purchaseCfg: { perpetualFrom: '2026-01' } });
+  assert.deepEqual(E.negTrfLockRows(off, ops, '2026-03'), []);
+  assert.doesNotMatch(E.closeHardBlock(E.buildAccounting(off, ops), ops, '2026-03', '', off), /رصيده سالب/);
+  // بعد إدخال الفاتورة في الشهر نفسه: يرتفع المنع
+  const ops2 = { ...ops, invoices: [{ id: 'inv1', supplierId: 's1', supplierName: 'مورد', amount: 138, vatAmt: 18, taxable: true, date: '2026-03-04', paidAmount: 0, whId: 'wh-main', lines: [{ itemId: 'i1', qty: 10, unitCost: 12, net: 120, stock: true }] }],
+    whMoves: [{ id: 'm1', whId: 'wh-main', itemId: 'i1', kind: 'purchase', qty: 10, unitCost: 12, invoiceId: 'inv1', date: '2026-03-04', at: '2026-03-04T08:00:00Z' }] };
+  assert.deepEqual(E.negTrfLockRows(org, ops2, '2026-03'), []);
+  assert.doesNotMatch(E.closeHardBlock(E.buildAccounting(org, ops2), ops2, '2026-03', '', org), /رصيده سالب/);
+});

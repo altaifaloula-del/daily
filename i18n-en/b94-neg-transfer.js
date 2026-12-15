@@ -12,5 +12,8 @@ const EN_ = {
 "الصرف بالسالب": "Negative dispatch",
 "غير متاح مع طريقة «الوارد أولًا يصرف أولًا» — طبقات التكلفة لا تُصحَّح بعد الصرف.": "Not available with the FIFO method — cost layers cannot be corrected after dispatch.",
 "من المستودع الرئيسي فقط وبسبب مكتوب. يُصرف بالمتوسط المرجّح الحالي، ويُعاد حساب المتوسط حين تُدخل فاتورة الشراء. الأرصدة السالبة تظهر تنبيهًا حتى تُغطّى.": "From the main warehouse only, with a written reason. Dispatched at the current weighted average; the average is recalculated when the purchase invoice is entered. Negative balances show an alert until covered.",
+"صنف رصيده سالب في المستودع الرئيسي آخر": "item(s) with a negative main-warehouse balance at the end of",
+"بانتظار فاتورة المورد (": "awaiting the supplier invoice (",
+") — أدخل فاتورة الشراء أو استلام أمر الشراء أولًا": ") — enter the purchase invoice or PO receipt first",
 };
 export default EN_;
