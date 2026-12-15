@@ -4199,7 +4199,7 @@ test('v56.269 ربط بنود المبيعات بالأصناف: الفاتور�
   assert.equal(await p.locator('[data-itempick]').count(), 0, 'معطّل افتراضيًا: لا اختيار صنف');
   await p.locator('button:has-text("إلغاء")').last().click(); await p.waitForTimeout(200);
   // (9) منتج نقطة بيع من الصنف i2 وحده بكمية 1 بسعر شامل 11.5 وصورة ⇒ سعر الوحدة قبل الضريبة 10 والصورة المصغّرة والوحدة
-  await p.evaluate(() => window.setOrg(o => ({ ...o, siItems: { on: true }, taxCfg: { ...(o.taxCfg || {}), enabled: true, rate: 15 },
+  await p.evaluate(() => window.setOrg(o => ({ ...o, siItems: { on: true, negStock: 'block_admin_override' }, taxCfg: { ...(o.taxCfg || {}), enabled: true, rate: 15 },
     products: [...(o.products || []), { id: 'p-tm', name: 'طماطم كيلو', sellPrice: 11.5, parts: [{ itemId: 'i2', qty: 1 }], img: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }] }))); await p.waitForTimeout(300);
   await p.locator('button:has-text("فاتورة مبيعات")').last().click(); await p.waitForSelector('[data-itempick]');
   await p.selectOption('[aria-label="صنف البند 1"]', 'i2');

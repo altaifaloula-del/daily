@@ -9277,7 +9277,7 @@ function stockShortages(org, ops, whIds) {
   (whIds || whOf(org).map(w => w.id)).forEach(w => { const m = (SB.byWh || {})[w] || {}; const isBr = (whOf(org).find(x => x.id === w) || {}).kind === 'branch';
     const wo = whOf(org).find(x => x.id === w);   // v56.271: حد المستودع إن فُعّلت حدود الفروع، وإلا الحد العام كما كان
     items.forEach(it => { const q = q3s(m[it.id] || 0), mn = whLevelOf(org, wo, it).min;
-      if (R.has(it.id) && isBr && q <= 0.0005 && (it.id in m || q < 0)) out.push({ wh: w, itemId: it.id, name: it.name, unit: it.unit, qty: q, min: mn, st: q < -0.0005 ? 'neg' : 'zero' });
+      if ((R.has(it.id) && isBr && q <= 0.0005 && (it.id in m || q < 0)) || (q < -0.0005 && siItemsOn(org))) out.push({ wh: w, itemId: it.id, name: it.name, unit: it.unit, qty: q, min: mn, st: q < -0.0005 ? 'neg' : 'zero' });
       else if (mn > 0 && q <= mn && (it.id in m)) out.push({ wh: w, itemId: it.id, name: it.name, unit: it.unit, qty: q, min: mn, st: 'low' }); }); });
   return out.sort((a, b) => (a.st === 'low') - (b.st === 'low') || a.qty - b.qty);
 }
@@ -16582,7 +16582,7 @@ function siConvert(org, d, id, c, me, opts = {}) {
      في الطريقة الدورية: حركة كمية فقط — لا قيد تكلفة إضافي؛ التكلفة تبقى من «بضاعة آخر المدة» (أرصدة أقل ⇒ تكلفة أعلى) فلا ازدواج.
    • الإشعار الدائن (src لكل سطر): يُعيد الكمية المرتجعة إلى مستودع الفاتورة الأصلية **بتكلفة الحركة الأصلية** (costRef ← stockCosting).
    • زوج التحويل مبسّطة ← ضريبية (convTo/convFrom) بلا حركة: صافيه صفر، وحركة الأصل باقية. البيع ضمن إغلاق الوردية (inClosing) بلا حركة.
-   • الرصيد السالب (بعد المراجعة المحاسبية — توصية بانتظار المالك): org.siItems.negStock — 'block_admin_override' (الافتراضي) يمنع الإصدار إلا لمسؤول النظام
+   • الرصيد السالب (قرار المالك 2026-12-15: الافتراضي 'warn' تنبيه لا يمنع): org.siItems.negStock — 'block_admin_override' يمنع الإصدار إلا لمسؤول النظام
      بتأكيد صريح يُسجَّل في سجل التدقيق، و'warn' تنبيه لا يمنع، و'block' يمنع دائمًا (siNegCheck). kind 'sale' مستثنى من negStockChanges العام كنقطة البيع.
    • فرع قيد التكلفة = فرع المستند (branchId على الحركة) لا فرع المستودع — الإيراد والتكلفة على الفرع نفسه.
    • الإشعار الدائن: restock (يُخزَّن متى كانت في الأصل بنود مربوطة) — false ⇒ لا حركة إرجاع (خطأ سعر، تالف لم يُستلم). ولا يسبق تاريخ الفاتورة الأصلية (siStockPlan).
@@ -16641,9 +16641,9 @@ function siNegWarn(org, ops, whId, lines) {
   const bal = (stockByWh(org, ops || {}).byWh || {})[whId] || {};
   return Object.entries(need).map(([itemId, q]) => ({ itemId, need: Math.round(q * 1000) / 1000, avail: Math.round((Number(bal[itemId]) || 0) * 1000) / 1000 })).filter(x => x.need > x.avail + 0.0005);
 }
-/** سياسة الرصيد السالب (توصية المجلس بانتظار المالك): block_admin_override افتراضيًا متى فُعّلت الميزة، وwarn، وblock */
+/** سياسة الرصيد السالب: warn افتراضيًا (قرار المالك 2026-12-15)، والبديلان block_admin_override وblock بإعداد بلا برمجة */
 const SI_NEG_MODES = ['block_admin_override', 'warn', 'block'];
-const siNegMode = (org) => { const m = ((org && org.siItems) || {}).negStock; return SI_NEG_MODES.includes(m) ? m : 'block_admin_override'; };
+const siNegMode = (org) => { const m = ((org && org.siItems) || {}).negStock; return SI_NEG_MODES.includes(m) ? m : 'warn'; };   // قرار المالك 2026-12-15: «يسمح مع تنبيه» — فاتورة الشراء قد تُدخل لاحقًا
 const siNegAdmin = (me) => !!me && me.role === 'system_admin';
 /** فحص الرصيد قبل الإصدار: { neg, block, canOverride } — block ⇒ لا حفظ؛ canOverride ⇒ مسؤول النظام يستطيع التجاوز بتأكيد صريح (override) */
 function siNegCheck(org, ops, whId, lines, me, override) {

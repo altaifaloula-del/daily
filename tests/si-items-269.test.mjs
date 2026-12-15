@@ -193,21 +193,22 @@ test('(7) المحرك يرفض الإشعار الدائن بتاريخ يسب�
   assert.match(E.siStockPlan(org(), [I], cn({ date: '2026-01-09', restock: false })).err, /قبل/, 'ولو بلا إرجاع بضاعة');
 });
 
-test('(8) سياسة الرصيد السالب: block_admin_override افتراضيًا، وwarn، وblock', () => {
+test('(8) سياسة الرصيد السالب: warn افتراضيًا (قرار المالك)، وblock_admin_override، وblock', () => {
   const ops = { stockMoves: opening };
   const L = [{ desc: 'سجادة', qty: 25, itemId: 'rug' }];
   const adm = { role: 'system_admin', name: 'م' }, acc = { role: 'accountant', name: 'ح' };
-  assert.equal(E.siNegMode(org({ siItems: { on: true } })), 'block_admin_override');
-  let r = E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', L, acc, false);
+  assert.equal(E.siNegMode(org({ siItems: { on: true } })), 'warn', 'الافتراضي تنبيه لا يمنع');
+  assert.equal(E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', L, acc, false).block, false, 'الافتراضي لا يمنع');
+  let r = E.siNegCheck(org({ siItems: { on: true, negStock: 'block_admin_override' } }), ops, 'wh-main', L, acc, false);
   assert.deepEqual([r.block, r.canOverride, r.neg.length], [true, false, 1], 'غير المسؤول ممنوع');
-  r = E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', L, acc, true); assert.equal(r.block, true, 'ولا يتجاوز ولو طلب');
-  r = E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', L, adm, false); assert.deepEqual([r.block, r.canOverride], [true, true], 'المسؤول يحتاج تأكيدًا صريحًا');
-  r = E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', L, adm, true); assert.equal(r.block, false);
+  r = E.siNegCheck(org({ siItems: { on: true, negStock: 'block_admin_override' } }), ops, 'wh-main', L, acc, true); assert.equal(r.block, true, 'ولا يتجاوز ولو طلب');
+  r = E.siNegCheck(org({ siItems: { on: true, negStock: 'block_admin_override' } }), ops, 'wh-main', L, adm, false); assert.deepEqual([r.block, r.canOverride], [true, true], 'المسؤول يحتاج تأكيدًا صريحًا');
+  r = E.siNegCheck(org({ siItems: { on: true, negStock: 'block_admin_override' } }), ops, 'wh-main', L, adm, true); assert.equal(r.block, false);
   assert.match(E.siNegAudit(org(), r.neg), /تجاوز الرصيد السالب.*سجادة 2×3 المطلوب 25 والمتاح 20/);
   r = E.siNegCheck(org({ siItems: { on: true, negStock: 'warn' } }), ops, 'wh-main', L, acc, false); assert.deepEqual([r.block, r.neg.length], [false, 1], 'تنبيه فقط');
   r = E.siNegCheck(org({ siItems: { on: true, negStock: 'block' } }), ops, 'wh-main', L, adm, true); assert.equal(r.block, true, 'المنع لا يتجاوزه أحد');
   assert.equal(E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', [{ desc: 'س', qty: 5, itemId: 'rug' }], acc, false).block, false, 'الكمية متاحة');
-  assert.equal(E.siNegMode(org({ siItems: { on: true, negStock: 'xx' } })), 'block_admin_override', 'قيمة غير معروفة ⇒ الافتراضي');
+  assert.equal(E.siNegMode(org({ siItems: { on: true, negStock: 'xx' } })), 'warn', 'قيمة غير معروفة ⇒ الافتراضي');
 });
 
 test('(9) تعبئة البند من الصنف: السعر قبل الضريبة من سعر البيع الشامل، والوحدة، وصورة المنتج إن وُجدت', () => {
@@ -225,4 +226,12 @@ test('(9) تعبئة البند من الصنف: السعر قبل الضريب�
   assert.equal(E.siItemFill({ ...O, taxCfg: { enabled: false } }, 'old').vatRate, 0);
   assert.equal(E.siItemFill({ ...O, products: [{ ...prods[0], img: 'javascript:x' }] }, 'cola').img, '', 'صورة غير data:image تُهمل');
   assert.equal(E.siItemFill(O, 'nope'), null);
+});
+
+test('قرار المالك 2026-12-15: الرصيد السالب بعد فاتورة مربوطة ⇒ تنبيه مستمر في نواقص المخزون (أي مستودع)', () => {
+  const o = org({ siItems: { on: true }, warehouses: [{ id: 'wh-main', name: 'الرئيسي', kind: 'main' }] });
+  const ops = { stockMoves: [...opening, ...E.siStockMoves(o, [], inv({ lines: [{ desc: 'سجادة 2×3', qty: 25, price: 100, vatRate: 15, net: 2500, vat: 375, itemId: 'rug' }] }))] };
+  const S = E.stockShortages(o, ops);
+  assert.deepEqual(S.filter(x => x.itemId === 'rug').map(x => [x.wh, x.st, x.qty]), [['wh-main', 'neg', -5]]);
+  assert.equal(E.stockShortages({ ...o, siItems: { on: false } }, ops).filter(x => x.st === 'neg').length, 0, 'المفتاح مطفأ ⇒ السلوك القديم');
 });

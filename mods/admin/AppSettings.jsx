@@ -27,7 +27,7 @@ const openNow = (rs) => (rs || []).some(r => r && !r.to);
 const isAdmR = (R) => !!R.admin;
 
 /* v56.269 — سياسة الرصيد السالب لفواتير المبيعات المربوطة بالأصناف (org.siItems.negStock) — توصية المجلس بانتظار المالك؛ تُبدَّل بلا برمجة */
-const SI_NEG_AR = { block_admin_override: 'المنع، ومسؤول النظام يتجاوز بتأكيد يُسجَّل في سجل التدقيق (الموصى به)', warn: 'تنبيه فقط — لا يمنع الإصدار', block: 'المنع دائمًا — لا تجاوز لأحد' };
+const SI_NEG_AR = { block_admin_override: 'المنع، ومسؤول النظام يتجاوز بتأكيد يُسجَّل في سجل التدقيق', warn: 'تنبيه فقط — لا يمنع الإصدار (قرار المالك، الافتراضي)', block: 'المنع دائمًا — لا تجاوز لأحد' };
 function SiNegCard({ org, commitOrg, say, canEdit }) {
   const cur = siNegMode(org);
   const set = async (v) => { if (!canEdit || v === cur) return;
@@ -123,7 +123,7 @@ registerAppSettings('acct', [
   b6('siItems', 'ربط بنود المبيعات بالأصناف', 'Item-linked sales lines', 'في فاتورة المبيعات وعرض السعر: اختيار صنف من المخزون لكل بند (البند النصي الحر يبقى للخدمات) ومستودع للفاتورة (الافتراضي مستودع فرعها). الإصدار يخصم الكمية من المستودع، والإشعار الدائن يعيدها بتكلفة البيع الأصلية؛ في الجرد المستمر يقيّد المحرك القائم تكلفة المبيعات، وفي الدوري حركة كمية فقط. الرصيد السالب حسب السياسة في البطاقة التالية (الافتراضي: المنع مع تجاوز مسؤول النظام)، وفي الإشعار الدائن خيار «إرجاع البضاعة للمستودع». الفواتير السابقة كما هي.', (o) => siItemsOn(o)),
   { key: 'siItemsNeg', type: 'card', section: 'general', ar: 'الرصيد السالب في فواتير المبيعات المربوطة بالأصناف', en: 'Negative stock on item-linked sales invoices',
     help: 'حين تكون كمية بند مربوط بصنف أكبر من المتاح في المستودع: المنع مع تجاوز مسؤول النظام بتأكيد يُسجَّل في سجل التدقيق (الافتراضي)، أو المنع دائمًا، أو تنبيه فقط.', defAr: 'المنع مع تجاوز مسؤول النظام',
-    get: (o) => siItemsOn(o) && siNegMode(o) !== 'block_admin_override', viewFor: isAdmR, render: (c) => <SiNegCard org={c.org} commitOrg={c.commitOrg} say={c.say} canEdit={c.canEdit} /> },
+    get: (o) => siItemsOn(o) && siNegMode(o) !== 'warn', viewFor: isAdmR, render: (c) => <SiNegCard org={c.org} commitOrg={c.commitOrg} say={c.say} canEdit={c.canEdit} /> },
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
