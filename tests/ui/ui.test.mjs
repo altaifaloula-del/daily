@@ -12005,3 +12005,66 @@ test('v56.297 سجل النشاط: مطفأ ⇒ لا زر؛ القارئ يرى 
     assert.deepEqual(e2, [], nm); await c.close();
   }
 });
+/* v56.297 (مراجعة التصميم): أهداف لمس 44px للزر في صف الفاتورة على 390 وفي بطاقة الجهة، والوضع الداكن، ومفتاح الإعداد بالعربية والإنجليزية،
+   والنافذة فوق «تتبّع المستند»، وحالتا التحميل والفراغ، والتفاصيل العربية في الواجهة الإنجليزية تتبع اتجاه الواجهة. بيانات اصطناعية فقط. */
+test('v56.297 سجل النشاط (التصميم): 44px، الداكن، مفتاح الإعداد، فوق التتبّع، التحميل والفراغ، محاذاة التفاصيل', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/act-log-282'; fs.mkdirSync(dir, { recursive: true });
+  const on = (q) => q.evaluate(() => window.setOrg(g => ({ ...g, actLog: { sales: true } })));
+  // 1) صف الفاتورة على 390: الزر ≥ 44px، ثم النافذة فوق «تتبّع المستند»
+  { const { p, errs, ctx } = await open({ ...devices['iPhone 13'] }, 'live/SalesHub/admin');
+    await alSeed(p); await on(p); await alOpenInv(p);
+    const b = p.locator('[data-actlog-open="si_a1"]').first(); await b.scrollIntoViewIfNeeded();
+    const bb = await b.boundingBox(); assert.ok(bb.height >= 44 && bb.width >= 44, 'زر الصف ≥44px: ' + bb.width + '×' + bb.height);
+    await p.screenshot({ path: dir + '/10-row-button-ar-390.png' });
+    await p.locator('[data-sales-trace="si_a1"]').first().click(); await p.waitForTimeout(300);
+    const tb = p.locator('.modal [data-actlog-open="si_a1"]').last(); assert.ok((await tb.boundingBox()).height >= 44, 'الزر داخل التتبّع ≥44px');
+    await tb.click(); await p.waitForTimeout(400);
+    assert.equal(await p.locator('[data-actlog-panel="si"]').count(), 1);
+    await p.screenshot({ path: dir + '/11-nested-trace-ar-390.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // 2) الوضع الداكن 1440
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/SalesHub/admin&dark');
+    await alSeed(p); await on(p); await alOpenInv(p);
+    await p.locator('[data-actlog-open="si_a1"]').first().click(); await p.waitForTimeout(400);
+    assert.equal(await p.locator('[data-actlog-row="audit"]').count(), 2);
+    await p.screenshot({ path: dir + '/08-dark-ar-1440.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // 3) بطاقة الجهة: الزر بحجم جيرانه (btn عادي) و≥44px؛ ثم التحميل (جلب معلّق) والفراغ (لا تدقيق)
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Partners/admin');
+    await alSeed(p); await on(p); await p.evaluate(() => { window.setPulse({ audit: [] }); window.__al.alSetFetcher(() => new Promise(() => {})); });
+    await p.locator('tr', { hasText: 'شركة التموين المتحدة' }).first().locator('td').first().click(); await p.waitForTimeout(400);
+    const b = p.locator('[data-actlog-open="c1"]'); const cls = await b.getAttribute('class');
+    assert.doesNotMatch(cls, /\bsm\b/, 'بحجم أزرار البطاقة'); assert.ok((await b.boundingBox()).height >= 44);
+    await b.click(); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-actlog-loading]').count(), 1);
+    await p.screenshot({ path: dir + '/12-loading-ar-1440.png' }); await alClose(p);
+    await p.evaluate(() => { window.__al.alCacheClear(); window.__al.alSetFetcher(async () => ({ local: true })); });
+    await b.click(); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-actlog-empty]').count(), 1); assert.equal(await p.locator('[data-actlog-pnote]').count(), 1);
+    await p.screenshot({ path: dir + '/13-empty-ar-1440.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // 4) مفتاح الإعداد بالعربية والإنجليزية: الافتراضي مطفأ، والتشغيل يكتب actLog.sales
+  for (const en of [false, true]) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    if (en) await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(base + 'live/Hub/admin/finhub:acct'); await p.waitForTimeout(400); await settle(p);
+    await apsOnOrg(p); await p.waitForTimeout(300);
+    await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+    const it = p.locator('[data-actlog-item]'); await it.scrollIntoViewIfNeeded(); await p.waitForTimeout(700);   // بعد انتهاء حركة دخول اللوحة
+    const tg = it.locator('[data-actlog-toggle]'); assert.equal(await tg.isChecked(), false, 'مطفأ افتراضيًا');
+    await it.screenshot({ path: dir + '/09-setting-switch-' + (en ? 'en' : 'ar') + '.png' });
+    if (!en) { await tg.click({ force: true }); await p.waitForTimeout(400); assert.equal(await p.evaluate(() => !!(window.curOrg.actLog && window.curOrg.actLog.sales)), true); }
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+  // 5) الإنجليزية: سطر التفاصيل العربي يتبع اتجاه الواجهة (يسار) ويبقى معزولًا بـ bdi
+  { const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    const p = await ctx.newPage(); await p.goto(base + 'live/SalesHub/admin'); await p.waitForTimeout(400); await settle(p);
+    await alSeed(p); await on(p); await alOpenInv(p);
+    await p.locator('[data-actlog-open="si_a1"]').first().click(); await p.waitForTimeout(400);
+    const ld = p.locator('[data-actlog-panel="si"] .shv-ld').first();
+    assert.equal(await ld.getAttribute('dir'), null); assert.equal(await ld.locator('bdi').count(), 1);
+    assert.equal(await ld.evaluate(el => getComputedStyle(el).direction), 'ltr');
+    await p.screenshot({ path: dir + '/06-reader-en-1440.png' }); await ctx.close(); }
+});

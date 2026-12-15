@@ -18,11 +18,12 @@ const isoNo = (t, no) => { const i = no ? t.indexOf(no) : -1; return i < 0 ? t :
 export const isAuditReader = (me) => !!me && (!!(ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'));
 
 /** kind: 'si' | 'sq' | 'partner' — ctx: { invoices, quotes } — title: رقم/اسم المستند للعنوان */
-export function ActLogButton({ org, me, pulse, kind, rec, ctx, title }) {
+/** size: 'sm' (صفوف الجداول، الافتراضي) | 'md' (بجانب أزرار عادية كبطاقة الجهة) — كلاهما ≥44px لمسًا (shv-44) */
+export function ActLogButton({ org, me, pulse, kind, rec, ctx, title, size = 'sm' }) {
   const [open, setOpen] = useState(false);
   if (!actLogOn(org) || !rec) return null;
   return (<>
-    <button type="button" className="btn sm gh" data-actlog-open={rec.id || rec.key} onClick={() => setOpen(true)} title={L('سجل النشاط', 'Activity log')}><History size={13} aria-hidden="true" />{L('سجل النشاط', 'Activity log')}</button>
+    <button type="button" className={size === 'md' ? 'btn shv-44' : 'btn sm gh shv-44'} data-actlog-open={rec.id || rec.key} onClick={() => setOpen(true)} title={L('سجل النشاط', 'Activity log')}><History size={size === 'md' ? 14 : 13} aria-hidden="true" />{L('سجل النشاط', 'Activity log')}</button>
     {open && <ActLogModal me={me} pulse={pulse} kind={kind} rec={rec} ctx={ctx} title={title} onClose={() => setOpen(false)} />}
   </>);
 }
@@ -53,13 +54,13 @@ function ActLogModal({ me, pulse, kind, rec, ctx, title, onClose }) {
     setSt({ rows: alCombine(audit, derived), audit, note: '', page: r, src: 'query' });
   };
   useEffect(() => { load(false); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = st ? st.rows : null;
+  const rows = st ? st.rows : null;   // أثناء الجلب بلا أحداث مشتقة (بطاقة الجهة) ⇒ «جارٍ التحميل» لا «لا نشاط»
   return (
     <Modal title={L('سجل النشاط', 'Activity log') + (title ? ' · \u2068' + title + '\u2069' : '')} icon={History} onClose={onClose}
       foot={<>{reader && <button type="button" className="btn gh" data-actlog-refresh disabled={!!(st && st.busy)} onClick={() => load(false, true)}><RefreshCw size={13} aria-hidden="true" />{L('تحديث', 'Refresh')}</button>}
         <button type="button" className="btn gh" onClick={onClose}>{L('إغلاق', 'Close')}</button></>}>
       <section className="shv-root" data-actlog-panel={kind} aria-live="polite" aria-busy={!st || !!st.busy}>
-        {!rows ? <p className="hint" data-actlog-loading>{L('جارٍ تحميل السجل…', 'Loading the log…')}</p>
+        {!rows || (st.busy && !rows.length) ? <p className="hint" data-actlog-loading>{L('جارٍ تحميل السجل…', 'Loading the log…')}</p>
           : rows.length ? <ol className="shv-log" data-actlog-list>{rows.map(e => <li key={e.k} data-actlog-row={e.src}>
             <span className="shv-av" aria-hidden="true">{e.who ? initials(e.who) : <ShieldCheck size={14} />}</span>
             <div className="shv-le"><div className="shv-lh"><b><bdi>{e.who || (e.legacy ? L('إدخال مرحّل', 'Migrated entry') : L('النظام', 'System'))}</bdi></b>
@@ -67,12 +68,12 @@ function ActLogModal({ me, pulse, kind, rec, ctx, title, onClose }) {
               <time className="num"><bdi dir="ltr">{fmtAt(e.at)}</bdi></time>
               {e.src === 'audit' ? <span className="badge b-sky shv-src">{L('سجل التدقيق', 'Audit log')}</span> : <span className="badge b-dim shv-src">{L('من المستند', 'From record')}</span>}</div>
               <div className="shv-lt">{isoNo(L(e.ar, e.en), e.no)}</div>
-              {e.details ? <div className="shv-ld" dir="auto">{e.details}</div> : null}</div></li>)}</ol>
+              {e.details ? <div className="shv-ld"><bdi>{e.details}</bdi></div> : null}</div></li>)}</ol>
           : <p className="hint" data-actlog-empty>{L('لا نشاط مسجّل لهذا المستند.', 'No activity recorded for this document.')}</p>}
         {st && st.note === 'perm' && <p className="hint" data-actlog-perm>{L('إدخالات سجل التدقيق تظهر لمن له صلاحية قراءته فقط.', 'Audit-log entries are shown only to users allowed to read it.')}</p>}
         {st && st.note === 'err' && <p className="hint" data-actlog-err>{L('تعذّر جلب إدخالات سجل التدقيق الآن — تظهر الأحداث المكتوبة في المستند نفسه. جرّب «تحديث» لاحقًا.', 'Could not load audit-log entries right now — showing events written in the document itself. Try “Refresh” later.')}</p>}
         {kind === 'partner' && st && <p className="hint" data-actlog-pnote>{L('البطاقة لا تحفظ من أنشأها ومتى؛ يظهر هنا ما سُجّل في سجل التدقيق عن الجهة.', 'The card does not store who created it or when; audit-log entries about this contact appear here.')}</p>}
-        {st && st.page && st.page.more && <button type="button" className="btn sm" data-actlog-more disabled={!!st.busy} onClick={() => load(true)}>{L('عرض الأقدم', 'Show older')}</button>}
+        {st && st.page && st.page.more && <button type="button" className="btn sm shv-44" data-actlog-more disabled={!!st.busy} onClick={() => load(true)}>{L('عرض الأقدم', 'Show older')}</button>}
       </section>
     </Modal>);
 }
