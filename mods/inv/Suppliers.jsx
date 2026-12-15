@@ -39,6 +39,7 @@ import { PartyBalNote } from './PartyBalNote.jsx';   // v56.217 رصيد الط�
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 فصل المهام
 import { landedOn } from '../../App.jsx';   // v56.131 التكاليف الإضافية للمشتريات (org.landedCfg.on، معطّلة افتراضيًا)
 import { LandedModal } from './LandedCost.jsx';
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 const CashVouchersLazy = React.lazy(() => import('../acct/CashVouchers.jsx').then(m => ({ default: m.CashVouchers })));   // v56.95 نافذة سند الصرف القائمة نفسها — تُحمَّل عند طلبها فقط
 
@@ -1557,9 +1558,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             <button className="btn pri" data-sdpost={apDraftOn(org) ? '1' : undefined} onClick={() => saveInv(false)}><Check size={14} />{apDraftOn(org) && !newInv.replaces && !newInv.poId ? 'حفظ وترحيل' : 'تسجيل الفاتورة'}</button></>}>
           <div className="grid g2">
             <Field label="المورد">
-              <select className="sel" value={newInv.supplierId} onChange={e => setInvSupplier(e.target.value)}>
+              <PartyPick org={org} parties={suppliers} getKey={sp => sp.id} value={newInv.supplierId} onChange={_k => setInvSupplier(_k)} ariaLabel="مورد الفاتورة" dataTag="inv"><select className="sel" value={newInv.supplierId} onChange={e => setInvSupplier(e.target.value)}>
                 {suppliers.map(sp => <option key={sp.id} value={sp.id}>{sp.name}</option>)}
-              </select>
+              </select></PartyPick>
               <PartyBalNote org={org} ops={ops} kind="sup" partnerKey={newInv.supplierId ? 'sup:' + newInv.supplierId : ''} />
               <QuickAddPartner org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} kind="sup" onCreated={(k, id) => setInvSupplier(id)} />
               {aiSug(newInv, 'supplierId')}
@@ -1633,9 +1634,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             <button className="btn pri" onClick={savePo}><Check size={14} />إنشاء الأمر</button></>}>
           <div className="grid g2">
             <Field label="المورد">
-              <select className="sel" value={poF.supplierId} onChange={e => setPoF(f => ({ ...f, supplierId: e.target.value }))}>
+              <PartyPick org={org} parties={suppliers} getKey={sp => sp.id} value={poF.supplierId} onChange={_k => setPoF(f => ({ ...f, supplierId: _k }))} ariaLabel="مورد أمر الشراء" dataTag="po"><select className="sel" value={poF.supplierId} onChange={e => setPoF(f => ({ ...f, supplierId: e.target.value }))}>
                 {suppliers.map(sp => <option key={sp.id} value={sp.id}>{sp.name}</option>)}
-              </select>
+              </select></PartyPick>
             </Field>
             {whOn(org) && <Field label="المستودع المستلِم (التسليم إليه)">
               <select className="sel" aria-label="مستودع الأمر" value={poF.whId || MAIN_WH} disabled={!!poF.reqId} onChange={e => setPoF(f => ({ ...f, whId: e.target.value }))}>
@@ -1722,7 +1723,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         <Modal title="فاتورة خدمات ومصروفات" icon={FileText} onClose={() => setSvc(null)} wide
           foot={<><button className="btn gh" onClick={() => setSvc(null)}>إلغاء</button>{apDraftOn(org) && <button className="btn" data-sdsave onClick={() => saveSvc(true)}>حفظ مسودة</button>}<button className="btn pri" data-svcsave onClick={() => saveSvc(false)}><Check size={14} />{apDraftOn(org) ? 'حفظ وترحيل' : 'تسجيل الفاتورة'}</button></>}>
           <div className="grid g3">
-            <Field label="المورد"><select className="sel" value={svc.supplierId} onChange={e => setSvcSupplier(e.target.value)}>{suppliers.map(sp => <option key={sp.id} value={sp.id}>{sp.name}</option>)}</select>{aiSug(svc, 'supplierId')}</Field>
+            <Field label="المورد"><PartyPick org={org} parties={suppliers} getKey={sp => sp.id} value={svc.supplierId} onChange={_k => setSvcSupplier(_k)} ariaLabel="مورد فاتورة الخدمات" dataTag="svc"><select className="sel" value={svc.supplierId} onChange={e => setSvcSupplier(e.target.value)}>{suppliers.map(sp => <option key={sp.id} value={sp.id}>{sp.name}</option>)}</select></PartyPick>{aiSug(svc, 'supplierId')}</Field>
             <Field label="رقم فاتورة المورد (اختياري — يُولَّد تلقائيًا)"><input className="inp" value={svc.invoiceNo} onChange={e => setSvc(f => ({ ...f, invoiceNo: e.target.value }))} />{aiSug(svc, 'invoiceNo')}
               <DupInvHint invoices={ops.invoices} supplierId={svc.supplierId} invoiceNo={svc.invoiceNo} /></Field>
             {deptOn(org) && <Field label="القسم (اختياري)"><select className="sel" aria-label="قسم فاتورة الخدمات" data-svc-dept value={svc.deptId || ''} onChange={e => setSvc(x => ({ ...x, deptId: e.target.value }))}><option value="">بلا قسم</option>{deptList(org, true).filter(d => d.active !== false || d.id === svc.deptId).map(d => <option key={d.id} value={d.id}>{d.name}{d.active === false ? ' (موقوف)' : ''}</option>)}<option value={DEPT_SHARED}>مشترك</option></select></Field>}
