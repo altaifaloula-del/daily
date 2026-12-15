@@ -166,3 +166,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.294 | ملغى | claude/sales-item-lines | ربط بنود المبيعات بالأصناف (بدل v56.283 الذي سبقه v56.286) |
 | v56.295 | ملغى | claude/sales-item-lines | ربط بنود المبيعات بالأصناف (بدل v56.283 الذي سبقه v56.286) |
 | v56.296 | محجوز | claude/sales-item-lines | ربط بنود المبيعات بالأصناف (بدل v56.283 الذي سبقه v56.286) |
+| v56.300 | محجوز | claude/sales-orders | أمر البيع والتسليم |
