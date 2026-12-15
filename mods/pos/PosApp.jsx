@@ -243,7 +243,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
   const sendRound = async () => {
     if (!cart.length) return; if (!tbl) return say('اختر الطاولة أولًا', 'no');
     if (payTab) return say('أنت في دفع حساب طاولة — أكمل الدفع أو ألغه', 'no');
-    const lines = cart.map(l => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, ...((l.note || '').trim() ? { note: l.note.trim() } : {}) }));
+    const lines = cart.map(l => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, ...((l.note || '').trim() ? { note: l.note.trim() } : {}), ...(unitsOn ? posLineUnitFields(l.u) : {}) }));
     const at = nowISO(), no = tbl;
     const cv = RC.covers ? coversOf(tmeta.covers) : 0, wt = RC.waiters ? waiters.find(w => w.id === tmeta.waiterId) : null;   // v56.52
     const meta = { ...(cv ? { covers: cv } : {}), ...(wt ? { waiterId: wt.id, waiterName: wt.name } : {}) };
@@ -497,7 +497,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     const o = ret.o; const left = posReturnable(opsR, o);
     const qs = {}; Object.entries(ret.q).forEach(([i, v]) => { const n = Number(v) || 0; if (n > 0) qs[i] = n; });
     if (!Object.keys(qs).length) return say('حدّد كمية صنف واحد على الأقل', 'no');
-    if (Object.entries(qs).some(([i, n]) => n > (left[i] || 0) + 1e-9 || n !== Math.floor(n))) return say('الكمية أكبر من المتبقي في الفاتورة', 'no');
+    if (Object.entries(qs).some(([i, n]) => n > (left[i] || 0) + 1e-9 || (unitsOn ? Math.round(n * 1000) !== n * 1000 : n !== Math.floor(n)))) return say('الكمية أكبر من المتبقي في الفاتورة', 'no');
     if (!WASTE_REASONS[ret.reason]) return say('اختر سبب المرتجع', 'no');
     if (ret.reason === 'other' && !ret.note.trim()) return say('اكتب وصف السبب', 'no');
     const closed = (ops.closings || []).some(c => c.branchId === br.id && c.date === today && (c.status === 'submitted' || c.status === 'approved'));
@@ -662,7 +662,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     say('استُدعي الطلب' + (r.dropped.length ? ' — أُسقط غير المتاح: ' + r.dropped.join('، ') : '') + (r.repriced.length ? ' — حُدّث سعر: ' + r.repriced.join('، ') : '') + ' ✓', r.dropped.length ? 'no' : undefined);
   };
   const dropHold = (h) => { if (!window.confirm('حذف الطلب المعلّق؟')) return; const rest = posHolds(br.id).filter(x => x.id !== h.id); posHoldsSet(br.id, rest); setHolds(rest); };
-  const cartCount = cart.reduce((a, l) => a + l.qty, 0);
+  const cartCount = unitsOn ? Math.round(cart.reduce((a, l) => a + (l.u ? posShownQty(l.qty, l.u.f) : l.qty), 0) * 1000) / 1000 : cart.reduce((a, l) => a + l.qty, 0);   // v56.275: العدّ بالوحدة المعروضة بلا كسور عائمة
   const extOpen = { disc: ext.disc || !!disc.amt, code: ext.code || !!code.trim(), loy: ext.loy || !!cust.phone };
   const cartBox = (
     <div className={'card pos-cart' + (showCart ? ' open' : '')}>
@@ -815,7 +815,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
               <button className={'btn sm' + (!cat ? ' pri' : ' gh')} onClick={() => setCat('')}>الكل</button>
               {cats.map(c => <button key={c} className={'btn sm' + (cat === c ? ' pri' : ' gh')} onClick={() => setCat(c)}>{c}</button>)}
             </div>
-            <div className="pos-tiles">{shown.map(p => { const tg = tileTag(p); const inCart = cart.filter(l => l.productId === p.id).reduce((a, l) => a + l.qty, 0); const art = tileArt(p, cfg); return <button key={p.id} className={'pos-tile' + (inCart ? ' on' : '') + (art ? ' has-img' : '')} onClick={() => add(p)}>{art && art.kind !== 'img' && <PosTileArt art={art} />}{p.img && !noImg && <img className={'pos-tile-img' + (/^data:image\/(webp|png)/.test(p.img) ? ' cut' : '')} src={p.img} alt="" loading="lazy" draggable={false} />}{tg && <i style={{ fontStyle: 'normal', fontSize: 10, background: 'var(--mint)', color: '#fff', borderRadius: 6, padding: '1px 6px', alignSelf: 'center' }}>🏷 {tg}</i>}<b>{p.name}</b><span className="pos-tile-f"><span className="num">{money(p.sellPrice)}</span>{inCart > 0 && <span className="num pos-qty" dir="ltr" style={{ unicodeBidi: 'isolate' }}>×{inCart}</span>}</span></button>; })}</div>
+            <div className="pos-tiles">{shown.map(p => { const tg = tileTag(p); const inCart = unitsOn ? Math.round(cart.filter(l => l.productId === p.id).reduce((a, l) => a + (l.u ? posShownQty(l.qty, l.u.f) : l.qty), 0) * 1000) / 1000 : cart.filter(l => l.productId === p.id).reduce((a, l) => a + l.qty, 0); const art = tileArt(p, cfg); return <button key={p.id} className={'pos-tile' + (inCart ? ' on' : '') + (art ? ' has-img' : '')} onClick={() => add(p)}>{art && art.kind !== 'img' && <PosTileArt art={art} />}{p.img && !noImg && <img className={'pos-tile-img' + (/^data:image\/(webp|png)/.test(p.img) ? ' cut' : '')} src={p.img} alt="" loading="lazy" draggable={false} />}{tg && <i style={{ fontStyle: 'normal', fontSize: 10, background: 'var(--mint)', color: '#fff', borderRadius: 6, padding: '1px 6px', alignSelf: 'center' }}>🏷 {tg}</i>}<b>{p.name}</b><span className="pos-tile-f"><span className="num">{money(p.sellPrice)}</span>{inCart > 0 && <span className="num pos-qty" dir="ltr" style={{ unicodeBidi: 'isolate' }}>×{inCart}</span>}</span></button>; })}</div>
             {!shown.length && (q.trim() || cat ? <div className="card"><div className="empty">لا نتائج.</div></div>
               : <PosQuickProducts org={org} commitOrg={commitOrg} say={say} canAdd={!!R.admin} />)}
             {!!shown.length && R.admin && <div><button className="btn sm gh" onClick={() => setQuickP(x => !x)}><Plus size={12} />إضافة/تسعير أصناف</button></div>}
@@ -1036,7 +1036,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
           <div className="note" style={{ marginBottom: 8 }}>الأطباق المرتجعة تُسجَّل <b>هدرًا</b> ولا ترجع للمخزون. يُصدر «إشعار دائن» ويُخصم المبلغ والضريبة من مبيعات اليوم.</div>
           <div className="tw"><table className="tb"><thead><tr><th>الصنف</th><th>المباع</th><th>المتبقي</th><th>المرتجع</th></tr></thead><tbody>
             {(o.lines || []).map((l, i) => <tr key={i}><td>{l.name}</td><td className="num">{l.qty}</td><td className="num">{left[i]}</td>
-              <td>{left[i] > 0 ? <input className="inp n" style={{ width: 80 }} inputMode="numeric" aria-label={'كمية مرتجع ' + l.name} value={ret.q[i] || ''} onChange={e => { const v = e.target.value.replace(/[^0-9]/g, ''); setRet(x => ({ ...x, q: { ...x.q, [i]: v } })); }} /> : '—'}</td></tr>)}
+              <td>{left[i] > 0 ? <input className="inp n" style={{ width: 80 }} inputMode={unitsOn ? 'decimal' : 'numeric'} aria-label={'كمية مرتجع ' + l.name} value={ret.q[i] || ''} onChange={e => { const v = unitsOn ? normDigits(e.target.value).replace(/[^0-9.]/g, '').replace(/^(\d*\.\d{0,3}).*$/, '$1') : e.target.value.replace(/[^0-9]/g, ''); setRet(x => ({ ...x, q: { ...x.q, [i]: v } })); }} /> : '—'}</td></tr>)}
           </tbody></table></div>
           <div className="grid g2" style={{ gap: 8, marginTop: 8 }}>
             <Field label="سبب المرتجع (قائمة الهدر)"><select className="sel" value={ret.reason} onChange={e => setRet(x => ({ ...x, reason: e.target.value }))}>{Object.entries(WASTE_REASONS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field>

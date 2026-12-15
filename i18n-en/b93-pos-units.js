@@ -29,6 +29,7 @@ export const RX = [
   [/^الكمية بـ(.+)$/, 'Quantity in $1'],
   [/^وحدة البيع «(.+)» ليست في قائمة الوحدات$/, 'Sales unit “$1” is not in the units list'],
   [/^معامل «(.+)» رقم موجب غير 1 \(كم (.+) فيها\)$/, 'The factor of “$1” is a positive number other than 1 (how many $2 it holds)'],
+  [/^معامل «(.+)» عدد صحيح — «(.+)» لا تتجزأ$/, 'The factor of “$1” must be a whole number — “$2” cannot be split'],
   [/^الوحدة «(.+)» مكررة$/, 'Unit “$1” is repeated'],
   [/^حُفظت صورة «(.+)» ✓$/, 'Saved the photo of “$1” ✓'],
   [/^حُفظت صورة «(.+)» كما هي \(الخلفية مزدحمة\) ✓$/, 'Saved the photo of “$1” as is (busy background) ✓'],

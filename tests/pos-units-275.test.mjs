@@ -100,3 +100,25 @@ test('الواجهة: بلا تفعيل تبقى السلة كما كانت، و
   const qp = fs.readFileSync(new URL('../mods/pos/PosQuickProducts.jsx', import.meta.url), 'utf8');
   assert.match(qp, /const qImg = !!\(org\.posCfg \|\| \{\}\)\.qImg;/);
 });
+
+// v56.275 (مراجعة مستقلة): المرتجع الكسري، والعدّ بالوحدة المعروضة، ومعامل وحدة العدّ الصحيح
+test('v56.275 review — fractional return remaining rounds to 3 decimals', async () => {
+  const posReturnable = E.posReturnable;
+  const o = { id: 'o1', lines: [{ qty: 2.5 }, { qty: 3 }] };
+  const ops = { posOrders: [o, { kind: 'return', refId: 'o1', retLines: [{ i: 0, qty: 0.3 }, { i: 0, qty: 0.1 }] }] };
+  assert.deepEqual(posReturnable(ops, o), [2.1, 3]);
+});
+test('v56.275 review — count base unit rejects fractional alt factor', () => {
+  const U = { posUnitsErr };
+  const uomOf = (n) => ({ 'حبة': { g: 'count' }, 'متر': { g: 'len' } })[n] || null;
+  assert.match(U.posUnitsErr('حبة', [{ n: 'نصف', f: 0.5 }], uomOf), /عدد صحيح/);
+  assert.equal(U.posUnitsErr('حبة', [{ n: 'كرتون', f: 12 }], uomOf), '');
+  assert.equal(U.posUnitsErr('متر', [{ n: 'لفة', f: 2.5 }], uomOf), '');
+});
+test('v56.275 review — POS return accepts decimals only when units on; counts rounded; rounds carry units', () => {
+  const src = fs.readFileSync(new URL('../mods/pos/PosApp.jsx', import.meta.url), 'utf8');
+  assert.match(src, /unitsOn \? Math\.round\(n \* 1000\) !== n \* 1000 : n !== Math\.floor\(n\)/);
+  assert.match(src, /inputMode=\{unitsOn \? 'decimal' : 'numeric'\}/);
+  assert.match(src, /const cartCount = unitsOn \? Math\.round/);
+  assert.match(src, /\.\.\.\(unitsOn \? posLineUnitFields\(l\.u\) : \{\}\) \}\)\);\n    const at = nowISO\(\), no = tbl;/);
+});
