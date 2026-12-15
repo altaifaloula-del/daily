@@ -1,8 +1,8 @@
-/* دفعة الترجمة b92 (P96) — v56.266 «البحث بالاسم في قوائم الموردين والعملاء والشركاء» (org.uiCfg.partyPick، مطفأ افتراضيًا). لا مفتاح موجود سابقًا يُستبدل. */
+/* دفعة الترجمة b92 (P96) — v56.266 «البحث بالاسم في قوائم الموردين والعملاء والشركاء» (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك). لا مفتاح موجود سابقًا يُستبدل. */
 const EN_ = {
 "البحث بالاسم في قوائم الموردين والعملاء والشركاء": "Search suppliers, customers and partners by name",
 "قوائم اختيار المورد أو العميل أو الشريك تصبح خانة بحث: اكتب أي جزء من الاسم أو الرمز أو الجوال أو الرقم الضريبي فتظهر الجهات المطابقة. لا يغيّر أي بيانات.": "Supplier, customer and partner pickers become a search box: type any part of the name, code, mobile or VAT number to see matching parties. No data is changed.",
-"الافتراضي: مُطفأ · مفتاح واحد لكل قوائم اختيار المورد والعميل والشريك": "Default: off · one switch for all supplier, customer and partner pickers",
+"الافتراضي: مُفعّل (قرار المالك) · مفتاح واحد لكل قوائم اختيار المورد والعميل والشريك": "Default: on (owner decision) · one switch for all supplier, customer and partner pickers",
 "أُطفئ البحث بالاسم — القوائم كما كانت": "Name search turned off — lists are as before",
 "فُعّل البحث بالاسم في قوائم الموردين والعملاء ✓": "Name search turned on for supplier and customer lists ✓",
 "ابحث بالاسم أو الرمز أو الجوال": "Search by name, code or mobile",

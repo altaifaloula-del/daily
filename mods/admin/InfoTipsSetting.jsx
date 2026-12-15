@@ -149,7 +149,7 @@ export function AcctPickSwitch({ org, commitOrg, say, isAdm, audit }) {
   </div></div>);
 }
 
-/* ——— v56.266: «البحث بالاسم في قوائم الموردين والعملاء والشركاء» — org.uiCfg.partyPick، مطفأ افتراضيًا. مطفأ ⇒ القوائم المنسدلة القديمة حرفيًا. */
+/* ——— v56.266: «البحث بالاسم في قوائم الموردين والعملاء والشركاء» — org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15 (يُطفأ بـ false). مطفأ ⇒ القوائم المنسدلة القديمة حرفيًا. */
 export function PartyPickSwitch({ org, commitOrg, say, isAdm, audit }) {
   const on = partyPickOn(org); const [busy, setBusy] = useState(false);
   const flip = async () => {
@@ -162,7 +162,7 @@ export function PartyPickSwitch({ org, commitOrg, say, isAdm, audit }) {
   };
   return (<div className="aps-it" data-partypick-item><div className="aps-row" data-partypick-row>
     <div className="aps-tx"><b id="partypick-t">{PARTY_PICK_AR}</b><small>{PARTY_PICK_HELP}</small>
-      <span className="aps-def">الافتراضي: مُطفأ · مفتاح واحد لكل قوائم اختيار المورد والعميل والشريك</span></div>
+      <span className="aps-def">الافتراضي: مُفعّل (قرار المالك) · مفتاح واحد لكل قوائم اختيار المورد والعميل والشريك</span></div>
     <label className="aps-sw" title={PARTY_PICK_AR}><input type="checkbox" role="switch" aria-labelledby="partypick-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-partypick-toggle /></label>
   </div></div>);
 }

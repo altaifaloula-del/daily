@@ -1,4 +1,4 @@
-/* v56.266 — البحث بالاسم في قوائم اختيار المورد والعميل والشريك (org.uiCfg.partyPick، مطفأ افتراضيًا). أسماء وأرقام اصطناعية. */
+/* v56.266 — البحث بالاسم في قوائم اختيار المورد والعميل والشريك (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك). أسماء وأرقام اصطناعية. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,16 +19,17 @@ const P = [
 ];
 const keys = (r) => r.map(p => p.key);
 
-test('المفتاح مطفأ افتراضيًا (قاعدة المالك 4) ولا يُفعَّل إلا بـ true صريحة، والكتابة لا تمس باقي uiCfg', () => {
-  assert.equal(partyPickOn({}), false); assert.equal(partyPickOn(null), false); assert.equal(partyPickOn({ uiCfg: { partyPick: 'true' } }), false);
-  assert.equal(partyPickOn({ uiCfg: { partyPick: true } }), true);
+test('قرار المالك 2026-12-15: المفتاح مُفعّل افتراضيًا ولا يُطفأ إلا بـ false صريحة، والكتابة لا تمس باقي uiCfg', () => {
+  assert.equal(partyPickOn({}), true); assert.equal(partyPickOn(null), true); assert.equal(partyPickOn({ uiCfg: { partyPick: 'false' } }), true);
+  assert.equal(partyPickOn({ uiCfg: { partyPick: true } }), true); assert.equal(partyPickOn({ uiCfg: { partyPick: false } }), false);
   assert.deepEqual(partyPickSet({ uiCfg: { acctPick: true } }, true).uiCfg, { acctPick: true, partyPick: true });
   assert.deepEqual(partyPickSet({ uiCfg: { partyPick: true } }, false).uiCfg, { partyPick: false });
 });
-test('دليل أجهزة الفروع يحمل المفتاح حين يُفعَّل فقط (الشكل القديم حرفيًا وهو مطفأ)', () => {
+test('دليل أجهزة الفروع يحمل الإطفاء حين يُطفأ فقط (الشكل القديم حرفيًا وهو مُفعّل)', () => {
   assert.deepEqual(uiCfgDir({}), { infoTips: false });
-  assert.deepEqual(uiCfgDir({ uiCfg: { partyPick: false } }), { infoTips: false });
-  assert.deepEqual(uiCfgDir({ uiCfg: { partyPick: true, secret: 'x' } }), { infoTips: false, partyPick: true });
+  assert.deepEqual(uiCfgDir({ uiCfg: { partyPick: true, secret: 'x' } }), { infoTips: false });
+  assert.deepEqual(uiCfgDir({ uiCfg: { partyPick: false, secret: 'x' } }), { infoTips: false, partyPick: false });
+  assert.equal(partyPickOn({ uiCfg: uiCfgDir({ uiCfg: { partyPick: false } }) }), false, 'جهاز الفرع يتبع الإطفاء');
 });
 test('تطبيع العربية: التاء المربوطة والهمزات والألف المقصورة والتشكيل', () => {
   assert.deepEqual(keys(partyFilter(P, 'مؤسسه')), ['sup:a'], '«مؤسسه» تجد «مؤسسة»');
