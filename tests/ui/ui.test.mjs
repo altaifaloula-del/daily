@@ -11455,3 +11455,45 @@ test('v56.265 دورة التحويل: مطفأة ⇒ كما كانت؛ مفعّ
   assert.match(await br.p.locator('tr', { hasText: 'TRF-OLD-9' }).innerText(), /متأخر بالاستلام/);
   assert.deepEqual(br.errs, []); await br.ctx.close();
 });
+
+test('v56.271 حدود كل فرع: مطفأة ⇒ الحد العام كما كان؛ مفعّلة ⇒ تعديل الحدود (مدقَّق) وطلب تجديد «مطلوب» بالمقترح، والفرع يقترح إلا في الجرد الأعمى', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/wh-levels-271'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 }, 'live/Inventory/admin/wh');
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, items: g.items.map(it => it.id === 'i1' ? { ...it, minQty: 50 } : it) }));
+    window.setOps(o => ({ ...o, whMoves: [{ id: 'w1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'purchase', qty: 6, date: '2026-11-12', by: 'خالد' }],
+      stockMoves: [{ id: 's1', itemId: 'i1', kind: 'purchase', qty: 100, unitCost: 40, date: '2026-11-01', by: 'سارة' }, { id: 's2', itemId: 'i2', kind: 'purchase', qty: 2, unitCost: 4, date: '2026-11-01', by: 'سارة' }],
+      whTransfers: [{ id: 'rqA', no: 'REQ-A', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', status: 'requested', at: new Date().toISOString(), lines: [{ itemId: 'i1', qtyReq: 1, qtySent: 0, qtyRecv: 0 }] }] })); });
+  await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-lv-card]').count(), 0, 'مطفأة');
+  await p.locator('[data-whcfg]').click(); await p.locator('input[aria-label="حدود كل فرع"]').check(); await p.locator('.modal button', { hasText: 'حفظ' }).click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.whCfg.levels), true);
+  await p.locator('[data-lv-edit]').click(); await p.waitForTimeout(150);
+  await p.fill('input[aria-label="الأدنى لحم غنم"]', '10'); await p.fill('input[aria-label="الأعلى لحم غنم"]', '5');
+  await p.locator('[data-lv-save]').click(); await p.waitForTimeout(200);
+  assert.match(await say(p), /الأعلى أقل من الأدنى/);
+  await p.fill('input[aria-label="الأعلى لحم غنم"]', '30'); await p.fill('input[aria-label="الأدنى طماطم"]', '4');
+  await p.locator('[data-lv-save]').click(); await p.waitForTimeout(300);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.warehouses.find(w => w.id === 'wh-b1').lv), { i1: [10, 30], i2: [4, 0] });
+  // لحم: رصيد 6 + طلب مفتوح 1 = 7 ≤ 10 ⇒ 30 − 7 = 23؛ طماطم: 0 ≤ 4 ⇒ ضعف الأدنى 8 لكن المتاح في الرئيسي 2
+  const rows = await p.locator('[data-lv-table] tbody tr').allInnerTexts();
+  assert.match(rows.find(r => r.includes('لحم غنم')), /23/); assert.match(rows.find(r => r.includes('طماطم')), /2[\s\S]*افتراضي[\s\S]*الرئيسي لا يكفي \(8\)/);
+  await p.screenshot({ path: dir + '/01-levels.png' });
+  await p.locator('[data-lv-req]').click(); await p.waitForTimeout(300);
+  const R = await p.evaluate(() => window.cur.whTransfers.filter(t => t.auto === 'levels'));
+  assert.equal(R.length, 1); assert.equal(R[0].status, 'requested'); assert.deepEqual(R[0].lines.map(l => [l.itemId, l.qtyReq]), [['i1', 23], ['i2', 2]]);
+  assert.deepEqual(errs, []); await ctx.close();
+  // الفرع: الحالة من حد مستودعه، والاقتراح (غير الأعمى) يملأ الطلب
+  const br = await open({ viewport: { width: 1300, height: 900 } }, 'live/BranchWarehouse/bm');
+  await br.p.evaluate(() => { window.setOrg(g => ({ ...g, whCfg: { levels: true }, items: g.items.map(it => it.id === 'i1' ? { ...it, minQty: 1 } : it), warehouses: g.warehouses.map(w => w.id === 'wh-b1' ? { ...w, lv: { i1: [10, 30] } } : w) }));
+    window.setOps(o => ({ ...o, whTransfers: [], whMoves: [{ id: 'w1', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'purchase', qty: 6, date: '2026-11-12', by: 'خالد' }] })); });
+  await br.p.waitForTimeout(250);
+  assert.match(await br.p.locator('tr', { hasText: 'لحم غنم' }).first().innerText(), /اطلب الآن/, 'حد الفرع 10 لا الحد العام 1');
+  await br.p.evaluate(() => window.setOrg(g => ({ ...g, countCfg: { ...(g.countCfg || {}), hideBook: false } }))); await br.p.waitForTimeout(200);
+  await br.p.locator('button', { hasText: 'طلب من الرئيسي' }).first().click(); await br.p.waitForTimeout(200);
+  await br.p.locator('[data-lv-suggest]').click(); await br.p.waitForTimeout(150);
+  assert.equal(await br.p.locator('input[placeholder="الكمية"]').first().inputValue(), '24');
+  // الجرد الأعمى: لا زر اقتراح (الكمية المقترحة تكشف الرصيد الدفتري)
+  await br.p.evaluate(() => window.setOrg(g => ({ ...g, countCfg: { ...(g.countCfg || {}), hideBook: true } }))); await br.p.waitForTimeout(200);
+  assert.equal(await br.p.locator('[data-lv-suggest]').count(), 0);
+  assert.deepEqual(br.errs, []); await br.ctx.close();
+});
