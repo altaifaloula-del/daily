@@ -1,8 +1,9 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useMemo, useState } from 'react';
 import { HardDrive, Plus, ClipboardCheck, Truck, Landmark, Send, PenLine, X, Check } from 'lucide-react';
-import { MOVE_KINDS, CountScheduleCard, Field, Kpi, MAIN_WH, Modal, WH_KIND, WH_ST, WhLines, expiryLots, lotsFor, isCostCtl, isStocked, isoD, itemAvgCosts, money, nextWhAcc, nowISO, q3, rolePost, stockByWh, today, uid, whForBranch, whName, whOf, whOn } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { ROLES, stockCosting, MOVE_KINDS, CountScheduleCard, Field, Kpi, MAIN_WH, Modal, WH_KIND, WH_ST, WhLines, expiryLots, lotsFor, isCostCtl, isStocked, isoD, itemAvgCosts, money, nextWhAcc, nowISO, q3, rolePost, stockByWh, today, uid, whForBranch, whName, whOf, whOn } from '../../App.jsx';
+import { InfoNote } from '../ui/InfoTip.jsx';
+import { whCfgOf, trfApplySend, trfLate, trfLateSummary, trfAgeDays, riyadhToday, WH_LATE_MAX } from '../../wh-transfer-core.js';   // v56.265 المتبقي والتأخر (مطفأ افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   const items = (org.items || []).filter(isStocked);
@@ -31,6 +32,22 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
     ...(ops.whTransfers || []).filter(t => t.status === 'received' && t.kind !== 'b2b' && t.toWh === wid).flatMap(t => (t.lines || []).map((l, i) => ({ id: 'ti' + t.id + i, date: t.receivedDate || '', at: t.receivedAt || '', itemId: l.itemId, k: 'تحويل وارد من ' + whName(org, t.fromWh || MAIN_WH), c: 'b-mint', qty: Number(l.qtyRecv) || 0, by: t.receivedBy || '', note: t.no || '' })))
   ].filter(m => m.qty).sort((a, b) => String(b.date + b.at).localeCompare(String(a.date + a.at)));
   const [mvItem, setMvItem] = useState('');
+  // v56.265 — دورة التحويل (org.whCfg، مطفأة افتراضيًا): الطلب المتبقي عند الصرف الجزئي + وسم التحويلات المتأخرة
+  const WC = whCfgOf(org);
+  const cfgW = canW && ROLES[me?.role]?.scope === 'all';
+  const [cfgF, setCfgF] = useState(null);
+  const todayR = riyadhToday();
+  const SCx = useMemo(() => WC.lateDays > 0 ? stockCosting(org, ops) : null, [WC.lateDays, org, ops]);
+  const LATE = useMemo(() => trfLateSummary(ops.whTransfers || [], todayR, WC.lateDays, (t, i) => SCx ? (SCx.at || {})['tx:' + (t.kind === 'b2b-in' ? t.linkId : t.id) + ':' + i] || 0 : 0), [ops.whTransfers, todayR, WC.lateDays, SCx]);
+  const saveCfg = async () => {
+    if (!cfgW) return say('الإعداد للمركز فقط', 'no');
+    const d0 = Math.floor(Number(cfgF.lateDays) || 0);
+    if (d0 < 0 || d0 > WH_LATE_MAX) return say('أيام التأخر بين 0 و' + WH_LATE_MAX, 'no');
+    const next = { backorder: !!cfgF.backorder, lateDays: d0 };
+    if (await commitOrg(d => ({ ...d, whCfg: { ...(d.whCfg || {}), ...next } }), { actionType: 'update', targetType: 'settings', targetId: 'whCfg', need: 'post', title: 'إعدادات دورة التحويل بين المستودعات',
+      details: 'الطلب المتبقي: ' + (next.backorder ? 'مفعّل' : 'مطفأ') + ' · التأخر بعد: ' + (next.lateDays ? next.lateDays + ' يوم' : 'مطفأ') }) === false) return;
+    setCfgF(null); say('حُفظت إعدادات التحويل ✓');
+  };
 
   const setup = async () => {
     if (!canW) return say('لا تملك صلاحية الإعداد', 'no');
@@ -59,19 +76,24 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   const send = async () => {
     const f = sendF; const to = whs.find(w => w.id === f.toWh);
     if (!to) return say('اختر المستودع المستلم', 'no');
-    const lines = f.lines.filter(l => l.itemId && (Number(l.qtySent) || 0) > 0).map(l => ({ itemId: l.itemId, qtyReq: l.qtyReq != null ? Number(l.qtyReq) || 0 : Number(l.qtySent) || 0, qtySent: q3(l.qtySent) }));
+    // v56.265: كل الأسطر (ومنها المصروف صفرًا) تُحفظ للمتبقي قبل حذف الصفرية من المصروف
+    const allLines = f.lines.filter(l => l.itemId).map(l => ({ itemId: l.itemId, qtyReq: l.qtyReq != null ? Number(l.qtyReq) || 0 : Number(l.qtySent) || 0, qtySent: Math.max(0, q3(l.qtySent)) }));
+    const lines = allLines.filter(l => l.qtySent > 0);
     if (!lines.length) return say('أدخل كميات الصرف', 'no');
     const short = lines.find(l => l.qtySent > qOf(MAIN_WH, l.itemId) + 0.0005);
     if (short) return say('الكمية تتجاوز رصيد المستودع الرئيسي: ' + itemOf(short.itemId).name + ' (المتاح ' + qOf(MAIN_WH, short.itemId) + ')', 'no');
     const stamp = { status: 'sent', sentDate: today(), sentBy: me.name, sentAt: nowISO(), sendNote: f.note || '' };
+    const orig = f.id ? (ops.whTransfers || []).find(t => t.id === f.id) : null;
+    const boRem = WC.backorder && orig ? trfApplySend([orig], orig.id, allLines, stamp, { backorder: true }).bo : null;
+    const boTxt = boRem ? (f.bo === false ? ' · أُسقط الباقي بلا متبقٍّ: ' : ' · متبقٍّ ' + boRem.no + ': ') + boRem.lines.map(l => itemOf(l.itemId).name + ' ' + l.qtyReq).join('، ') : '';
     const ok = await commit(d => {
       const list = d.whTransfers || [];
-      if (f.id) return { ...d, whTransfers: list.map(t => t.id === f.id && t.status === 'requested' ? { ...t, lines, ...stamp } : t) };
+      if (f.id) return { ...d, whTransfers: trfApplySend(list, f.id, allLines, stamp, { backorder: WC.backorder, keep: f.bo !== false, at: nowISO(), by: me.name }).list };
       const rec = { id: uid('wtr'), no: 'TRF-' + today().replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase(), fromWh: MAIN_WH, toWh: to.id, branchId: to.branchId,
         lines, requestedBy: me.name, at: nowISO(), ...stamp };
       return { ...d, whTransfers: [rec, ...list] };
-    }, { actionType: 'create', targetType: 'stock_move', targetId: f.id || 'new-transfer', title: 'صرف تحويل مخزني إلى ' + to.name, details: lines.map(l => itemOf(l.itemId).name + ' ' + l.qtySent).join('، ').slice(0, 160) });
-    if (ok) { setSendF(null); say('صُرف التحويل — البضاعة «في الطريق» حتى يستلمها الفرع ✓'); }
+    }, { actionType: 'create', targetType: 'stock_move', targetId: f.id || 'new-transfer', title: 'صرف تحويل مخزني إلى ' + to.name, details: (lines.map(l => itemOf(l.itemId).name + ' ' + l.qtySent).join('، ').slice(0, 160 - Math.min(80, boTxt.length)) + boTxt.slice(0, 80)) });
+    if (ok) { setSendF(null); say('صُرف التحويل — البضاعة «في الطريق» حتى يستلمها الفرع ✓' + (boRem && f.bo !== false ? ' · أُنشئ طلب متبقٍّ ' + boRem.no : '')); }
   };
   // v30.1 — اعتماد تحويل فرع ← فرع: تُخصم الكمية من المرسِل وتُنشأ نسخة «واردة» في مستند المستلم (في الطريق)
   const inCopyOf = (t) => (ops.whTransfers || []).find(x => x.kind === 'b2b-in' && x.linkId === t.id);
@@ -105,8 +127,11 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   };
   const cancelT = async (t) => {
     if (t.status !== 'requested') return;
-    if (await commit(d => ({ ...d, whTransfers: (d.whTransfers || []).map(x => x.id === t.id && x.status === 'requested' ? { ...x, status: 'cancelled', cancelledBy: me.name, cancelledAt: nowISO() } : x) }),
-      { actionType: 'update', targetType: 'stock_move', targetId: t.id, title: 'إلغاء طلب تحويل', details: t.no || '' }) === false) return;
+    // v56.265: إلغاء «طلب متبقٍّ» يحتاج سببًا يُحفظ ويُدقَّق (شرط المراقب المالي)
+    let why = '';
+    if (t.backOf) { why = window.prompt('سبب إلغاء الطلب المتبقي ' + (t.no || '') + ':'); if (why === null) return; why = String(why).trim(); if (!why) return say('أدخل سبب إلغاء الطلب المتبقي', 'no'); }
+    if (await commit(d => ({ ...d, whTransfers: (d.whTransfers || []).map(x => x.id === t.id && x.status === 'requested' ? { ...x, status: 'cancelled', cancelledBy: me.name, cancelledAt: nowISO(), ...(why ? { cancelNote: why } : {}) } : x) }),
+      { actionType: 'update', targetType: 'stock_move', targetId: t.id, title: t.backOf ? 'إلغاء طلب متبقٍّ' : 'إلغاء طلب تحويل', details: (t.no || '') + (why ? ' · ' + why : '') }) === false) return;
   };
 
   if (!whOn(org)) return (
@@ -131,6 +156,16 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
         <Kpi label="تحويلات في الطريق" value={String(inTransit.filter(t => t.kind !== 'b2b').length)} sub={money(Math.round(Object.entries(SB.transit).reduce((s, [id, q]) => s + q * costOf(id), 0) * 100) / 100) + ' ر.س'} icon={Truck} color="#5B93C4" />
         <Kpi label="قيمة المخزون — كل المستودعات" value={money(whs.reduce((s, w) => s + valOf(w.id), 0))} sub="بالتكلفة" icon={Landmark} color="#4FB286" />
       </div>
+
+      {/* v56.265 — التحويلات المتأخرة وإعدادات دورة التحويل (org.whCfg — مطفأة افتراضيًا) */}
+      {WC.lateDays > 0 && (LATE.recv > 0 || LATE.send > 0) && <div className="note" data-trf-late style={{ borderInlineStart: '3px solid var(--rose)' }}>
+        <b>تحويلات متأخرة</b> (أكثر من {WC.lateDays} يوم): في الطريق ولم تُستلم <b className="num">{LATE.recv}</b>
+        {LATE.recvVal > 0 ? <> بقيمة <b className="num">{money(LATE.recvVal)}</b> ر.س معلّقة في «بضاعة في الطريق» 1609</> : null}
+        {' · '}طلبات لم تُصرف أو لم تُعتمد <b className="num">{LATE.send}</b>
+      </div>}
+      {cfgW && <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button className="btn sm gh" data-whcfg onClick={() => setCfgF({ backorder: WC.backorder, lateDays: String(WC.lateDays || '') })}>إعدادات دورة التحويل{WC.backorder || WC.lateDays ? ' (مفعّلة)' : ''}</button>
+      </div>}
 
       <div className="card">
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
@@ -236,7 +271,11 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
                   <td className="num" style={{ fontSize: 11 }}>{t.no}</td>
                   <td style={{ fontSize: 12 }}>{t.kind ? <span style={{ fontSize: 10.5, color: 'var(--faint)' }}>{WH_KIND[t.kind]}<br /></span> : null}{t.kind ? whName(org, t.fromWh) + ' ← ' : ''}{whName(org, t.toWh)}</td>
                   <td style={{ fontSize: 11.5 }}>{(t.lines || []).map(l => itemOf(l.itemId).name + ' ' + (t.status === 'requested' ? l.qtyReq : t.status === 'received' ? (l.qtyRecv + (Math.abs((Number(l.qtySent) || 0) - (Number(l.qtyRecv) || 0)) > 0.0005 ? ' من ' + l.qtySent : '')) : l.qtySent)).join('، ')}</td>
-                  <td><span className={'badge ' + c}>{tx}</span>{diff && <span className="badge b-rose" style={{ marginInlineStart: 4 }}>فرق استلام</span>}</td>
+                  <td><span className={'badge ' + c}>{tx}</span>{diff && <span className="badge b-rose" style={{ marginInlineStart: 4 }}>فرق استلام</span>}
+                    {t.backOf && <span className="badge b-dim" style={{ marginInlineStart: 4 }} title={'متبقٍّ من طلب ' + (t.boRoot || '')}>متبقٍّ</span>}
+                    {t.boSkipped && <span className="badge b-dim" style={{ marginInlineStart: 4 }}>أُسقط الباقي</span>}
+                    {(() => { const lt = trfLate(inC || t, todayR, WC.lateDays); return lt ? <span className="badge b-rose" data-trf-late style={{ marginInlineStart: 4 }}>{lt === 'recv' ? 'متأخر بالاستلام' : 'متأخر بالصرف'} · {trfAgeDays(inC || t, todayR)} يوم</span> : null; })()}
+                    {t.cancelNote && <div style={{ fontSize: 10, color: 'var(--faint)' }}>سبب الإلغاء: {t.cancelNote}</div>}</td>
                   <td style={{ fontSize: 10.5, color: 'var(--dim)' }}>{(t.at || '').slice(0, 10)}{t.sentDate ? ' · صُرف ' + t.sentDate : ''}{t.receivedDate ? ' · استُلم ' + t.receivedDate : ''}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{canW && t.status === 'requested' && <><button className="btn sm pri" onClick={() => openSend(t)}><Send size={12} />صرف</button>
                     <button className="btn sm gh" onClick={() => cancelT(t)}><X size={12} /></button></>}
@@ -262,6 +301,18 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
             <WhLines items={items} lines={sendF.lines} setLines={(fn) => setSendF(f => ({ ...f, lines: typeof fn === 'function' ? fn(f.lines) : fn }))} field="qtySent" max={(id) => qOf(MAIN_WH, id)} lotsOf={(id) => lotsFor(LOTS, MAIN_WH, id)} />
           </Field>
           <Field label="ملاحظة"><input className="inp" value={sendF.note} onChange={e => setSendF(f => ({ ...f, note: e.target.value }))} /></Field>
+          {WC.backorder && sendF.id && (() => { const o = (ops.whTransfers || []).find(t => t.id === sendF.id); const bo = o ? trfApplySend([o], o.id, sendF.lines.filter(l => l.itemId).map(l => ({ itemId: l.itemId, qtySent: Number(l.qtySent) || 0 })), {}, { backorder: true }).bo : null;
+            return bo ? <label className="row" data-bo-opt style={{ gap: 6, fontSize: 12.5, alignItems: 'center' }}><input type="checkbox" checked={sendF.bo !== false} onChange={e => setSendF(f => ({ ...f, bo: e.target.checked }))} />
+              إنشاء طلب متبقٍّ بالباقي ({bo.lines.map(l => itemOf(l.itemId).name + ' ' + l.qtyReq).join('، ')}) — يبقى «مطلوبًا» حتى يُصرف أو يُلغى بسبب</label> : null; })()}
+        </Modal>
+      )}
+      {cfgF && (
+        <Modal title="إعدادات دورة التحويل بين المستودعات" icon={Truck} onClose={() => setCfgF(null)}
+          foot={<><button className="btn pri" onClick={saveCfg}><Check size={14} />حفظ</button><button className="btn gh" onClick={() => setCfgF(null)}>إلغاء</button></>}>
+          <label className="row" style={{ gap: 6, fontSize: 13, alignItems: 'center', marginBottom: 6 }}><input type="checkbox" aria-label="الطلب المتبقي" checked={!!cfgF.backorder} onChange={e => setCfgF(f => ({ ...f, backorder: e.target.checked }))} />الطلب المتبقي عند الصرف الجزئي</label>
+          <div className="hint" style={{ marginBottom: 10 }}>حين يصرف المستودع الرئيسي أقل مما طلبه الفرع، يُنشأ طلب جديد بالباقي بحالة «مطلوب» (مثل Backorder في Odoo). لا حركة مخزون ولا قيد حتى يُصرف.</div>
+          <Field label="تنبيه التأخر بعد (أيام، 0 = مطفأ)"><input className="inp n" inputMode="numeric" aria-label="أيام التأخر" value={cfgF.lateDays} placeholder="2" onChange={e => setCfgF(f => ({ ...f, lateDays: e.target.value.replace(/[^\d]/g, '') }))} /></Field>
+          <div className="hint">تحويل في الطريق لم يُستلم، أو طلب لم يُصرف، بعد هذا العدد من الأيام (بتوقيت الرياض) يظهر «متأخرًا» مع قيمته المعلّقة في «بضاعة في الطريق».</div>
         </Modal>
       )}
       {retF && (

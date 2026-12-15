@@ -6,7 +6,8 @@ import { StockVouchers } from './StockVouchers.jsx';
 import { domFilter } from '../../App.jsx';   // v53.0
 import { OPSR_VOID_ROLES, OPSR_VOID_MSG } from '../../App.jsx';   // v56.76 قرار المالك (ب): الإلغاء بعد الاعتماد للمركز
 import { saleDeductOn, saleRecipeItems, canBrPurchase, ItemPick, signoff, sigFailMsg, BlindCount, COUNT_FREQ, Field, MAIN_WH, Modal, SectionNav, WH_MOVE, WH_ST, WasteFields, WastePending, WhLines, fefoPick, lotsFor, expiryLots, bookHidden, countFocus, countSchedule, isCostCtl, isStocked, itemAvgCosts, nowISO, q3, stockByWh, submitWaste, sum, today, uid, wasteCfg, wasteReasonAr, whForBranch, whName, whOf, whOn } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';
+import { whCfgOf, trfLate, trfAgeDays, riyadhToday } from '../../wh-transfer-core.js';   // v56.265 وسم التأخر (مطفأ افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
   const items = (org.items || []).filter(it => it.isActive !== false && isStocked(it));
@@ -186,7 +187,8 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
           <tbody>{myT.slice(0, 80).map(t => { const [c, tx] = WH_ST[t.status] || ['b-dim', t.status]; return (
             <tr key={t.id}><td className="num" style={{ fontSize: 11 }}>{t.no}</td>
               <td style={{ fontSize: 11.5 }}>{(t.lines || []).map(l => itemOf(l.itemId).name + ' ' + (t.status === 'requested' ? l.qtyReq : t.status === 'received' ? l.qtyRecv : l.qtySent)).join('، ')}</td>
-              <td><span className={'badge ' + c}>{tx}</span></td>
+              <td><span className={'badge ' + c}>{tx}</span>{t.backOf && <span className="badge b-dim" style={{ marginInlineStart: 4 }}>متبقٍّ</span>}
+                {(() => { const lD = whCfgOf(org).lateDays, tR = riyadhToday(), lt = trfLate(t, tR, lD); return lt ? <span className="badge b-rose" data-trf-late style={{ marginInlineStart: 4 }}>{lt === 'recv' ? 'متأخر بالاستلام' : 'متأخر بالصرف'} · {trfAgeDays(t, tR)} يوم</span> : null; })()}</td>
               <td style={{ fontSize: 10.5, color: 'var(--dim)' }}>{(t.at || '').slice(0, 10)}{t.sentDate ? ' · صُرف ' + t.sentDate : ''}{t.receivedDate ? ' · استُلم ' + t.receivedDate : ''}</td>
               <td>{t.status === 'sent' && <button className="btn sm pri" onClick={() => setRecvF({ id: t.id, no: t.no, note: '', lines: (t.lines || []).map(l => ({ ...l, qtyRecv: l.qtySent })) })}><Check size={12} />استلام</button>}</td></tr>); })}
             {!myT.length && <tr><td colSpan={5}><div className="empty">لا تحويلات بعد</div></td></tr>}
