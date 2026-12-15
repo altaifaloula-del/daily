@@ -7,7 +7,7 @@ import { infoTipsOn, infoTipsSet } from '../../infotips.js';
 import { keepTabOn, keepTabSet } from '../../tab-keep.js';   // v56.122
 import { motionOn, motionSet, MOTION_AR, MOTION_HELP } from '../../ui-motion.js';
 import { acctPickOn, acctPickSet, ACCT_PICK_AR, ACCT_PICK_HELP } from '../../acct-pick.js';   // v56.223
-import { partyPickOn, partyPickSet, PARTY_PICK_AR, PARTY_PICK_HELP } from '../../party-pick.js';   // v56.266
+import { partyPickOn, partyPickSet, PARTY_PICK_AR, PARTY_PICK_HELP } from '../../party-pick.js';   // v56.286
 import { attGeoOn, attGeoSet, ATT_GEO_AR, ATT_GEO_HELP, bdayConsentOn, bdayConsentSet, BDAY_AR, BDAY_HELP } from '../../att-geo-consent.js';   // v56.230   // v56.132
 import { InfoTip } from '../ui/InfoTip.jsx';
 import { brandV2On, uiV3On, UI3_KEY } from '../../brand-v2.js';   // v56.212 + v56.213
@@ -149,7 +149,7 @@ export function AcctPickSwitch({ org, commitOrg, say, isAdm, audit }) {
   </div></div>);
 }
 
-/* ——— v56.266: «البحث بالاسم في قوائم الموردين والعملاء والشركاء» — org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15 (يُطفأ بـ false). مطفأ ⇒ القوائم المنسدلة القديمة حرفيًا. */
+/* ——— v56.286: «البحث بالاسم في قوائم الموردين والعملاء والشركاء» — org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15 (يُطفأ بـ false). مطفأ ⇒ القوائم المنسدلة القديمة حرفيًا. */
 export function PartyPickSwitch({ org, commitOrg, say, isAdm, audit }) {
   const on = partyPickOn(org); const [busy, setBusy] = useState(false);
   const flip = async () => {

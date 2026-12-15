@@ -11558,9 +11558,9 @@ test('v56.271 حدود كل فرع: مطفأة ⇒ الحد العام كما ك
   assert.deepEqual(br.errs, []); await br.ctx.close();
 });
 
-/* v56.266 — البحث بالاسم في قوائم اختيار الجهات (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك، والتجهيز يطفئه فتفعّله الاختبارات صراحةً). أسماء اصطناعية. لقطات قبل/بعد لمراجعة التصميم. */
+/* v56.286 — البحث بالاسم في قوائم اختيار الجهات (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك، والتجهيز يطفئه فتفعّله الاختبارات صراحةً). أسماء اصطناعية. لقطات قبل/بعد لمراجعة التصميم. */
 const PP_MANY = Array.from({ length: 120 }, (_, i) => ({ id: 'sx' + i, code: 'S-' + String(100 + i), name: ['مؤسسة', 'شركة', 'مصنع', 'متجر'][i % 4] + ' التوريد التجريبي ' + (i + 1), phone: '05000' + String(10000 + i) }));
-test('v56.266 طلب عروض الأسعار: البحث بالاسم بين 120 موردًا واختيار اثنين يحفظ معرّفيهما (قبل/بعد)', async () => {
+test('v56.286 طلب عروض الأسعار: البحث بالاسم بين 120 موردًا واختيار اثنين يحفظ معرّفيهما (قبل/بعد)', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/purchasing:rfq');
   await p.evaluate((M) => { window.setOrg(g => ({ ...g, suppliers: [...g.suppliers, ...M] })); window.setOps(o => ({ ...o, rfqs: [], purchaseOrders: [] })); }, PP_MANY); await p.waitForTimeout(300);
@@ -11609,7 +11609,7 @@ test('v56.266 طلب عروض الأسعار: البحث بالاسم بين 120
   }
 });
 
-test('v56.266 فاتورة المورد: البحث بالاسم مع اختلاف الهمزة والتاء المربوطة يحفظ المعرّف نفسه', async () => {
+test('v56.286 فاتورة المورد: البحث بالاسم مع اختلاف الهمزة والتاء المربوطة يحفظ المعرّف نفسه', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
   await p.evaluate((M) => { window.setOrg(g => ({ ...g, suppliers: [...g.suppliers, ...M, { id: 's7', code: 'S-007', name: 'شركة الأمل للتوريد', phone: '0500000707' }], uiCfg: { ...(g.uiCfg || {}), partyPick: true } })); window.setOps(o => ({ ...o, invoices: [] })); }, PP_MANY); await p.waitForTimeout(300);
@@ -11628,7 +11628,7 @@ test('v56.266 فاتورة المورد: البحث بالاسم مع اختلا
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.266 مراجعة التصميم: Enter بعد التركيز لا يغيّر الجهة، وTab يغلق القائمة، وحالة «لا جهة مطابقة» (مفردة)', async () => {
+test('v56.286 مراجعة التصميم: Enter بعد التركيز لا يغيّر الجهة، وTab يغلق القائمة، وحالة «لا جهة مطابقة» (مفردة)', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
   await p.evaluate((M) => { window.setOrg(g => ({ ...g, suppliers: [...g.suppliers, ...M, { id: 's7', code: 'S-007', name: 'شركة الأمل للتوريد', phone: '0500000707' }], uiCfg: { ...(g.uiCfg || {}), partyPick: true } })); window.setOps(o => ({ ...o, invoices: [] })); }, PP_MANY); await p.waitForTimeout(300);
@@ -11665,7 +11665,7 @@ test('v56.266 مراجعة التصميم: Enter بعد التركيز لا يغ
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.266 مراجعة التصميم (متعدد): زر إزالة الشارة 44×44 بأيقونة، والشارة تبقى وتُزال والجهة خارج التصفية، و«لا جهة مطابقة»، واسم القائمة غير اسم البحث', async () => {
+test('v56.286 مراجعة التصميم (متعدد): زر إزالة الشارة 44×44 بأيقونة، والشارة تبقى وتُزال والجهة خارج التصفية، و«لا جهة مطابقة»، واسم القائمة غير اسم البحث', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
   for (const [nm, opt] of [['08-rfq-nomatch-1440-ar', { viewport: { width: 1440, height: 1000 } }], ['09-rfq-nomatch-390-ar', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]]) {
     const { p, errs, ctx } = await open(opt, 'live/Hub/admin/purchasing:rfq');
@@ -11693,7 +11693,7 @@ test('v56.266 مراجعة التصميم (متعدد): زر إزالة الشا
   }
 });
 
-test('v56.266 الكاشير: قائمة عميل الآجل داخل نافذة الدفع غير مقصوصة (390 و1440، فاتح وداكن) وEnter بعد التركيز لا يختار', async () => {
+test('v56.286 الكاشير: قائمة عميل الآجل داخل نافذة الدفع غير مقصوصة (390 و1440، فاتح وداكن) وEnter بعد التركيز لا يختار', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
   const CU = Array.from({ length: 9 }, (_, i) => ({ id: 'pq' + i, key: 'cust:pq' + i, type: 'customer', name: 'عميل آجل تجريبي ' + (i + 1), code: 'C-' + (500 + i), posCredit: true, creditLimit: 5000, terms: 30 }));
   for (const [w, h, mob] of [[390, 844, true], [1440, 1000, false]]) for (const dark of [false, true]) {
@@ -11755,7 +11755,7 @@ test('v56.223 خانة الحساب: Enter بعد التركيز يُبقي ال
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.266 تحويل المبسّطة إلى ضريبية: البحث عن العميل المسجّل بالاسم أو الرقم الضريبي، وتنبيه حين لا يوجد عميل مسجّل', async () => {
+test('v56.286 تحويل المبسّطة إلى ضريبية: البحث عن العميل المسجّل بالاسم أو الرقم الضريبي، وتنبيه حين لا يوجد عميل مسجّل', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/SalesHub/admin');
   await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, siConv: { on: true }, purchaseCfg: { ...(g.purchaseCfg || {}), supBal: true }, uiCfg: { ...(g.uiCfg || {}), partyPick: true }, partners: (g.partners || []).filter(x => x.type !== 'customer') }));
     window.setOps(o => ({ ...o, salesInvoices: [{ id: 'sx', no: 'فاتورة-2026-00001', seq: 1, icv: 1, pih: '0', hash: 'h', kind: 'invoice', type: 'simplified', terms: 'cash', fund: '1201', buyer: { name: 'زبون' }, date: '2026-11-02', lines: [{ desc: 'وجبات', qty: 2, price: 100, vatRate: 15, net: 200, vat: 30 }], net: 200, vat: 30, total: 230, receipts: [] }] })); });
@@ -11780,7 +11780,7 @@ test('v56.266 تحويل المبسّطة إلى ضريبية: البحث عن �
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-/* v56.266 — خانة واحدة للعميل (طلب المالك: «هنا عميل غير مسجّل واسم العميل أليس هذا تكرار»): البحث في المسجّلين أو كتابة اسم عميل غير مسجّل في الخانة نفسها. أسماء وأرقام اصطناعية. */
+/* v56.286 — خانة واحدة للعميل (طلب المالك: «هنا عميل غير مسجّل واسم العميل أليس هذا تكرار»): البحث في المسجّلين أو كتابة اسم عميل غير مسجّل في الخانة نفسها. أسماء وأرقام اصطناعية. */
 const PP_CUST = [{ id: 'c11', key: 'cust:c11', name: 'مؤسسة الأفق التجريبية', type: 'customer', tax: '311111111100003', phone: '0500000111' }, { id: 'c12', key: 'cust:c12', name: 'شركة الندى التجريبية', type: 'customer' }];
 const ppSales = async (p, en) => {
   await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300);
@@ -11788,7 +11788,7 @@ const ppSales = async (p, en) => {
   await p.locator('button').filter({ hasText: en ? /Sales invoices|فواتير المبيعات/ : 'فواتير المبيعات' }).first().click(); await p.waitForSelector('[data-sq]');
 };
 const ppLine = async (p) => { await p.fill('[data-sq-desc]', 'وجبة غداء'); await p.fill('[data-sq-qty]', '10'); await p.fill('[data-sq-price]', '20'); };
-test('v56.266 خانة واحدة للعميل — عرض السعر: عميل مسجّل بالبحث، ولا خانة «اسم العميل» منفصلة', async () => {
+test('v56.286 خانة واحدة للعميل — عرض السعر: عميل مسجّل بالبحث، ولا خانة «اسم العميل» منفصلة', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1200 } }, 'live/SalesHub/bm'); await ppSales(p);
   await p.click('[data-sq-new]');
   assert.equal(await p.locator('[data-sq-form] [data-sq-name]').count(), 0, 'لا خانة اسم منفصلة');
@@ -11817,7 +11817,7 @@ test('v56.266 خانة واحدة للعميل — عرض السعر: عميل �
   assert.equal(await p.locator('[data-sq-cust] > span', { hasText: 'العميل' }).count(), 1, 'عنوان ظاهر للخانة');
   assert.deepEqual(errs, []); await ctx.close();
 });
-test('v56.266 خانة واحدة للعميل — عرض السعر: اسم غير مسجّل مع الرقم الضريبي يُحفظ بشكل buyer نفسه، ولقطات (1440 و390 عربي، 1440 إنجليزي)', async () => {
+test('v56.286 خانة واحدة للعميل — عرض السعر: اسم غير مسجّل مع الرقم الضريبي يُحفظ بشكل buyer نفسه، ولقطات (1440 و390 عربي، 1440 إنجليزي)', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1200 } }, 'live/SalesHub/bm'); await ppSales(p);
   await p.click('[data-sq-new]'); const inp = p.locator('[data-partypick="sq"] [data-partypick-q]');
@@ -11854,7 +11854,7 @@ test('v56.266 خانة واحدة للعميل — عرض السعر: اسم غ�
     assert.deepEqual(e2, []); await ctx2.close();
   }
 });
-test('v56.266 خانة واحدة للعميل — عرض السعر: النقر خارج الخانة بعد كتابة اسم جديد يُبقيه (لا يضيع الاسم) ويُحفظ', async () => {
+test('v56.286 خانة واحدة للعميل — عرض السعر: النقر خارج الخانة بعد كتابة اسم جديد يُبقيه (لا يضيع الاسم) ويُحفظ', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1200 } }, 'live/SalesHub/bm'); await ppSales(p);
   await p.click('[data-sq-new]'); const inp = p.locator('[data-partypick="sq"] [data-partypick-q]');
   await inp.click(); await inp.fill('مطبخ النخبة التجريبي');
@@ -11874,7 +11874,7 @@ test('v56.266 خانة واحدة للعميل — عرض السعر: النقر
   assert.equal(q.customerKey, ''); assert.equal(q.buyer.name, 'مطبخ النخبة التجريبي', 'الحفظ يُبقي اسم المشتري');
   assert.deepEqual(errs, []); await ctx.close();
 });
-test('v56.266 خانة واحدة للعميل — فاتورة مبسّطة باسم غير مسجّل، والضريبية لا تقبل اسمًا حرًا', async () => {
+test('v56.286 خانة واحدة للعميل — فاتورة مبسّطة باسم غير مسجّل، والضريبية لا تقبل اسمًا حرًا', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/party-pick-266';
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1200 } }, 'live/SalesHub/bm'); await ppSales(p);
   const n0 = await p.evaluate(() => (window.cur.salesInvoices || []).length);

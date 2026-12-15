@@ -53,7 +53,7 @@ test('كل قائمة اختيار حساب في المنصة ملفوفة با�
   assert.match(rd('mods/inv/Suppliers.jsx'), /accounts=\{svcGroups\.flatMap\(\(\[, g\]\) => g\)\}/, 'بنود فاتورة الخدمات');
   assert.match(rd('mods/admin/AppSettings.jsx'), /<AcctPickSwitch org=\{org\} commitOrg=\{commitOrg\}/);
 });
-test('v56.266 (مراجعة التصميم): التركيز يُبرز الحساب المختار أو لا شيء فلا يغيّر Enter القيمة، وTab يغلق القائمة', () => {
+test('v56.286 (مراجعة التصميم): التركيز يُبرز الحساب المختار أو لا شيء فلا يغيّر Enter القيمة، وTab يغلق القائمة', () => {
   const c = rd('mods/ui/AcctPick.jsx');
   assert.ok(!/onFocus=\{\(\) => \{ setOpen\(true\); setHi\(0\)/.test(c));
   assert.match(c, /const curIdx = \(\) => opts\.findIndex\(a => String\(a\.code\) === String\(value \|\| ''\)\);/);

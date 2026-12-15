@@ -3,7 +3,7 @@
    للإدارة المركزية فقط: الرواتب والإيجارات في مستند الإعدادات المركزي الذي لا تقرؤه الفروع (قواعد Firestore). */
 import React, { useMemo, useState } from 'react';
 import { TrendingUp, Settings, Check, Plus, Trash2, Download, ChevronDown, Info, Lock } from 'lucide-react';
-import { PartyMultiPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
+import { PartyMultiPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 import { EXP_CATS, Field, Kpi, PROFIT_OPTS, ROLES, arDate, makeXlsx, money, profitDays, profitMissing, roleEdit, today, uid } from '../../App.jsx';
 
 const pad = (n) => String(n).padStart(2, '0');
