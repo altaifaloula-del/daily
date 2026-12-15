@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { TrendingUp, Truck, Plus, Download, Info, PackageCheck } from 'lucide-react';
 import { poNeedsAppr } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { Kpi, ROLES, arDate, makeXlsx, money, nowISO, purchasePlan, today, uid, signoff, sigFailMsg } from '../../App.jsx';
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
 const SRC = { actual: ['b-mint', 'استهلاك فعلي'], recipe: ['b-sky', 'من الوصفات'], none: ['b-dim', 'حد الأمان'] };
 const q = (n) => (Math.round((Number(n) || 0) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -78,7 +79,7 @@ export function ForecastPurchase({ org, ops, me, commit, say }) {
           </div>); })}
       </div>}
       {canW && lines.length > 0 && <div className="pp-go">
-        {lines.some(r => !r.supplierId) && <label className="pp-lead">للأصناف بلا مورد سابق: <select className="inp sel" value={noSup} onChange={e => setNoSup(e.target.value)}><option value="">— اختر —</option>{(org.suppliers || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+        {lines.some(r => !r.supplierId) && <label className="pp-lead">للأصناف بلا مورد سابق: <PartyPick org={org} parties={org.suppliers || []} getKey={s => s.id} value={noSup} onChange={_k => setNoSup(_k)} ariaLabel="مورد الأصناف بلا مورد سابق" emptyLabel="— اختر —" dataTag="forecast" style={{ minWidth: 220 }}><select className="inp sel" value={noSup} onChange={e => setNoSup(e.target.value)}><option value="">— اختر —</option>{(org.suppliers || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></PartyPick></label>}
         <button className="btn pri" onClick={createPOs}><Plus size={14} />إنشاء {Object.keys(bySup).filter(Boolean).length || ''} أمر شراء ({money(value)})</button>
       </div>}
       <div className="note" style={{ marginTop: 10 }}><Info size={13} style={{ verticalAlign: -2 }} /> <b>كيف يُحسب؟</b> معدل استهلاك كل صنف لكل ريال مبيعات في آخر 28 يومًا (ما صُرف للمطبخ وما هُدر؛ أو من الوصفات إن لم تُسجَّل حركات صرف)
