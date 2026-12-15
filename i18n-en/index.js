@@ -129,6 +129,8 @@ import * as P94 from './b90-hr-sign.js';   // v56.258 التوقيع عبر ال
 parts.push(P94);
 import * as P96 from './b92-wh-transfer.js';   // v56.265 دورة التحويل: الطلب المتبقي والتحويلات المتأخرة
 parts.push(P96);
+import * as P99 from './b95-data-hub.js';   // v56.280 تطبيق «لوحة البيانات»
+parts.push(P99);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

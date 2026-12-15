@@ -91,7 +91,7 @@ export const ENGINE_EXPORTS = ['pinKdf', 'pinMake', 'pinCheck', 'pinLockLeft', '
   // v56.81 — محرك مكافأة نهاية الخدمة (eosb-core.js) وربطه بالمخصص والتسوية
   'eosAccrualLines', 'eosLeaveDaysAt', 'eosProvOffBlock', 'EOS_AGREE_APPROVERS', 'eosAgreeNeeds', 'eosAgreeState', 'eosAgreeCanApprove', 'lvRequired', 'lvState', 'lvAccrualLines', 'eosAccrualCompare', 'eosLastAsOf', 'eosTrueUpPlan', 'eosSettle', 'eosLegacySettle', 'eosCtx', 'eosbCfg', 'eosbCalc', 'eosbProvisionAt', 'eosbService', 'eosbWage', 'eosbFull', 'eosbUnpaidExcluded', 'eosbReason', 'eosbRuleset', 'eosbYmdTxt', 'EOSB_REASONS', 'EOSB_RULESETS', 'EOSB_WAGE_PARTS', 'EOSB_METHODS', 'EOSB_VER',
   // v56.95 — بطاقة رصيد المورد (قرار المالك 2026-12-02)
-  'supBalOn', 'supBalOf', 'lmPutOne', 'lmKeyOf', 'lmOn', 'custBalOf', 'jePartnerIndex', 'jeLinePartnerOk', 'JE_LINE_PARTNER', 'partnerDelBlock', 'closingInvoices', 'morningData',
+  'supBalOn', 'supBalOf', 'lmPutOne', 'lmKeyOf', 'lmOn', 'custBalOf', 'jePartnerIndex', 'jeLinePartnerOk', 'JE_LINE_PARTNER', 'partnerDelBlock', 'closingInvoices', 'morningData', 'dataHubBranches', 'dataHubOn', 'DH_NEED', 'DH_LINKS', 'appCanSee', 'LAUNCH_APPS',
   // v56.98 — البيان ومركز التكلفة لكل سطر (المرحلة 1)
   'CC_HQ', 'CC_EXCL', 'ccExcluded', 'jeMemoOf', 'lnCc', 'jeDesc', 'ccKey', 'memoClean', 'piiMask', 'memoFix', 'jeEffLines', 'jeRevLines', 'ccInherit', 'ccAggOf', 'ccShiftOf', 'lnCcPL', 'budActualOf',
   // إصلاحات الفحص (الدفعة الأولى): قائمة الدخل من الدفاتر — صفوف الشاشة والتصدير

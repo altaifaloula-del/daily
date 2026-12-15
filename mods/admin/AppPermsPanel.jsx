@@ -55,7 +55,7 @@ export function AppPermsPanel({ org, commitOrg, say }) {
   const u = (org.users || []).find(x => x.id === uid1);
   if (!editable.length || !u) return <div className="card"><div className="empty">لا يوجد مستخدم قابل للتخصيص — أدوار الإدارة ترى كل التطبيقات دائمًا.</div></div>;
   const roleTabs = ROLES[u.role]?.tabs || [];
-  const roleHas = (a) => roleTabs.includes(a.open.tab);
+  const roleHas = (a) => a.need ? a.need.some(t => roleTabs.includes(t)) : roleTabs.includes(a.open.tab);   // v56.280: «لوحة البيانات» تظهر بالدور حين يملك أي تبويب بيانات (كما appCanSee)
   const allow = u.appAllow || [], deny = u.appDeny || [];
   const isOn = (a) => { let on = roleHas(a); if (allow.includes(a.id)) on = true; if (deny.includes(a.id)) on = false; return on; };
   const toggle = async (a) => {
