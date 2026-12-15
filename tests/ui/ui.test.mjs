@@ -4191,6 +4191,34 @@ test('v56.205 عروض الأسعار وسند القيد: إنشاء عرض، �
   assert.deepEqual([...errs, ...o2.errs], []); await o2.ctx.close();
 });
 
+test('v56.269 ربط بنود المبيعات بالأصناف: الفاتورة تخصم من المستودع، والإشعار الدائن يعيد الكمية بمرجع تكلفة البيع (معطّل افتراضيًا)', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1800 } }, 'live/SalesHub/bm');
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300);
+  await p.locator('button:has-text("فواتير المبيعات")').first().click(); await p.waitForTimeout(400);
+  await p.locator('button:has-text("فاتورة مبيعات")').last().click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-itempick]').count(), 0, 'معطّل افتراضيًا: لا اختيار صنف');
+  await p.locator('button:has-text("إلغاء")').last().click(); await p.waitForTimeout(200);
+  await p.evaluate(() => window.setOrg(o => ({ ...o, siItems: { on: true } }))); await p.waitForTimeout(300);
+  await p.locator('button:has-text("فاتورة مبيعات")').last().click(); await p.waitForSelector('[data-itempick]');
+  await p.selectOption('[aria-label="صنف البند 1"]', 'i1');
+  await p.locator('input[placeholder="الكمية"]').first().fill('2'); await p.locator('input[placeholder="سعر الوحدة"]').first().fill('100');
+  assert.ok(await p.locator('[data-si-wh]').count() === 1);
+  if (process.env.SHOT269) await p.locator('.modal, [role="dialog"]').last().screenshot({ path: process.env.SHOT269 }).catch(() => { });
+  const n0 = await p.evaluate(() => (window.cur.stockMoves || []).length);
+  await p.locator('button:has-text("إصدار وطباعة")').last().click(); await p.waitForTimeout(800);
+  const a = await p.evaluate(() => ({ inv: (window.cur.salesInvoices || []).slice(-1)[0], mv: (window.cur.stockMoves || []).slice(-1)[0], n: (window.cur.stockMoves || []).length }));
+  assert.equal(a.n, n0 + 1, 'حركة واحدة'); assert.equal(a.inv.lines[0].itemId, 'i1'); assert.equal(a.inv.lines[0].desc, 'لحم غنم', 'البيان من اسم الصنف');
+  assert.deepEqual([a.mv.kind, a.mv.itemId, a.mv.qty, a.mv.whId, a.mv.siId], ['sale', 'i1', -2, a.inv.whId, a.inv.id]);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  { const cl = p.locator('.mz-docv button:has-text("إغلاق")'); if (await cl.count()) { await cl.first().click(); await p.waitForTimeout(150); } }
+  await p.locator('button:has-text("إشعار دائن")').first().click(); await p.waitForSelector('[data-cn-stock]');
+  await p.locator('input[placeholder="مرتجع، خطأ في السعر، إلغاء…"]').fill('مرتجع'); await p.locator('input[placeholder="الكمية"]').last().fill('1');
+  await p.locator('button:has-text("إصدار الإشعار")').last().click(); await p.waitForTimeout(800);
+  const b = await p.evaluate(() => (window.cur.stockMoves || []).slice(-1)[0]);
+  assert.deepEqual([b.kind, b.itemId, b.qty, b.costRef], ['sale', 'i1', 1, 'sm:' + a.mv.id]);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v56.206 الطباعة على الأجهزة اللوحية: الطباعة داخل النقرة، ورسالة إن لم تُفتح، وتنزيل PDF (معطّل افتراضيًا)', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 1300 } }, 'live/Inventory/admin/recipes');
   await p.click('button:has-text("بطاقة السعرات")'); await p.waitForTimeout(600);

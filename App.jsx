@@ -1787,7 +1787,7 @@ function snapMonths(A, upTo, existing) {
 }
 // المحتوى المُبصَم: كل ما يغيّر أثر الفاتورة (التحصيلات خارجه لأنها تُضاف لاحقًا)
 const siCanon = (x) => JSON.stringify([x.no, x.kind, x.type, x.date, x.time || '', x.entityId || '', x.branchId || '', x.customerKey || '', (x.buyer || {}).name || '', (x.buyer || {}).vat || '',
-  (x.lines || []).map(l => [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : [])]);   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
+  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : [])]);   // v56.269: ربط الصنف والمستودع داخل البصمة متى وُجدا (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
 const siSorted = (list) => (list || []).slice().sort((a, b) => (a.icv || 0) - (b.icv || 0));
 // بناء سجل جديد داخل دالة الحفظ (على أحدث نسخة) — الرقم والعداد والبصمة تُحسب هنا فلا يتكرر رقم بين جهازين
 /* v33.2 — منع تكرار الفواتير: يُفحص كل حفظ مركزيًا مهما كانت الشاشة.
@@ -5679,7 +5679,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.262';
+const APP_VER = 'v56.269';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5749,7 +5749,7 @@ export { loyMonthAdj, posLoyOpening, posMisLoyRanges, posMisLoyFrom, posMisLoyAt
 export { cvLive, cvApprRanges, cvApprAt, cvApprOpenFrom, cvNeedsAppr, cvApprove };   // v56.32
 export { posAppPricesOn, posAppPrice, posListPrice, posAppHasPrices, posPriceListErr };   // v56.47 (P4)
 export { WHT_ACC, whtOn, whtTypes, whtRateOk, whtTypeOk, whtOkTypes, whtSupOf, whtNonRes, whtPayBlock, whtAmtOf, whtApply, whtShares, whtRows };   // v56.47 (E7) ضريبة الاستقطاع
-export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
+export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siItemsOn, siMoveId, siDefWh, siRootInv, siStockMoves, siHasStock, siNegWarn, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
 /* v56.78 — إصلاح سلوك قائم (قرار المالك الصريح 2026-11-29، بعد المراجعة المحاسبية): التوريد «المستلم» في الخزينة يبقى «مستلمًا» دائمًا.
    كان رفض الإغلاق (Approvals) يقلب كل توريداته «مرفوضة» ولو استُلمت، وإعادة ترحيله (ClosingForm) تحذف المستلم وتنشئ معلّقًا جديدًا —
    فيختفي قيد استلام النقد الفعلي (tr:/trr:) رغم أن النقد دخل الخزينة. الآن: الرفض وإعادة الترحيل لا يمسّان المستلم (لا حالة ولا حذف)،
@@ -12358,7 +12358,7 @@ const sqStatus = (q, td) => q.convertedTo ? 'converted' : q.status === 'rejected
 const SQ_ST_AR = { draft: 'مسودة', sent: 'مُرسَل', accepted: 'مقبول', rejected: 'مرفوض', expired: 'منتهي الصلاحية', converted: 'حُوّل لفاتورة' };
 function sqNext(list, date) { const y = String(date || '').slice(0, 4); const n = (list || []).filter(x => String(x.no || '').startsWith('QT-' + y + '-')).reduce((m, x) => Math.max(m, Number(String(x.no).slice(8)) || 0), 0); return 'QT-' + y + '-' + String(n + 1).padStart(4, '0'); }
 function sqCalc(lines) {
-  const L = (lines || []).map(l => { const qty = Number(l.qty) || 0, price = Number(l.price) || 0, net = impR2(qty * price), vat = impR2(net * (Number(l.vatRate) || 0) / 100); return { desc: String(l.desc || '').trim(), qty, price, vatRate: Number(l.vatRate) || 0, net, vat }; }).filter(l => l.desc && l.qty > 0);
+  const L = (lines || []).map(l => { const qty = Number(l.qty) || 0, price = Number(l.price) || 0, net = impR2(qty * price), vat = impR2(net * (Number(l.vatRate) || 0) / 100); return { desc: String(l.desc || '').trim(), qty, price, vatRate: Number(l.vatRate) || 0, net, vat, ...(l.itemId ? { itemId: String(l.itemId) } : {}) }; }).filter(l => l.desc && l.qty > 0);   // v56.269: ربط الصنف اختياري
   const net = impR2(L.reduce((t, l) => t + l.net, 0)), vat = impR2(L.reduce((t, l) => t + l.vat, 0)); return { lines: L, net, vat, total: impR2(net + vat) };
 }
 function sqErr(q, td) {
@@ -15100,7 +15100,7 @@ function stockCostingAvg(org, ops, asOf) {
   const items = org.items || [], byId = {}; items.forEach(it => { byId[it.id] = it; });
   const okD = (d) => !asOf || !d || String(d).slice(0, 10) <= asOf;
   const ev = [];
-  const add = (key, m) => { if (!m || !m.itemId || !okD(m.date || m.at)) return; ev.push({ key, k: String(m.date || '').slice(0, 10) + '|' + String(m.at || ''), itemId: m.itemId, qty: Number(m.qty) || 0, kind: m.kind, unitCost: m.unitCost }); };
+  const add = (key, m) => { if (!m || !m.itemId || !okD(m.date || m.at)) return; ev.push({ key, k: String(m.date || '').slice(0, 10) + '|' + String(m.at || ''), itemId: m.itemId, qty: Number(m.qty) || 0, kind: m.kind, unitCost: m.unitCost, ...(m.costRef ? { costRef: m.costRef } : {}) }); };   // v56.269: costRef
   (ops.stockMoves || []).forEach(m => add('sm:' + m.id, m)); (ops.whMoves || []).forEach(m => add('wm:' + m.id, m));
   (ops.whTransfers || []).forEach(t => {
     if (t.status !== 'sent' && t.status !== 'received') return;
@@ -15126,6 +15126,7 @@ function stockCostingAvg(org, ops, asOf) {
     }
     let c = e.unitCost != null && e.unitCost !== '' && Number.isFinite(Number(e.unitCost)) ? Number(e.unitCost) : null;
     if (c == null && e.qty > 0 && (e.kind === 'purchase' || e.kind === 'in')) c = ref;   // حركات قديمة بلا تكلفة
+    if (c == null && e.qty > 0 && e.costRef && at[e.costRef] != null) c = at[e.costRef];   // v56.269: مرتجع مبيعات بتكلفة حركة البيع الأصلية
     if (e.qty > 0 && c != null) { s.a = (s.q <= 0 || s.a == null) ? c : (s.q * s.a + e.qty * c) / (s.q + e.qty); s.q += e.qty; if (e.key) at[e.key] = c; }
     else if (e.qty < 0 && e.kind === 'purchase' && c != null) {   // v30.9 مرتجع لمورد: يُخرج بتكلفة شرائه فيعدّل المتوسط
       const nq = s.q + e.qty; if (nq > 0.0005 && s.a != null) s.a = Math.max(0, (s.q * s.a + e.qty * c) / nq); s.q = nq; if (e.key) at[e.key] = c; }
@@ -15149,7 +15150,7 @@ function stockCostingFifo(org, ops, asOf) {
   const items = org.items || [], byId = {}; items.forEach(it => { byId[it.id] = it; });
   const okD = (d) => !asOf || !d || String(d).slice(0, 10) <= asOf;
   const ev = [];
-  const add = (key, m, peekQ) => { if (!m || !m.itemId || !okD(m.date || m.at)) return; ev.push({ key, k: String(m.date || '').slice(0, 10) + '|' + String(m.at || ''), itemId: m.itemId, qty: Number(m.qty) || 0, kind: m.kind, unitCost: m.unitCost, peekQ: peekQ || 0 }); };
+  const add = (key, m, peekQ) => { if (!m || !m.itemId || !okD(m.date || m.at)) return; ev.push({ key, k: String(m.date || '').slice(0, 10) + '|' + String(m.at || ''), itemId: m.itemId, qty: Number(m.qty) || 0, kind: m.kind, unitCost: m.unitCost, peekQ: peekQ || 0, ...(m.costRef ? { costRef: m.costRef } : {}) }); };   // v56.269: costRef
   (ops.stockMoves || []).forEach(m => add('sm:' + m.id, m)); (ops.whMoves || []).forEach(m => add('wm:' + m.id, m));
   (ops.whTransfers || []).forEach(t => {
     if (t.status !== 'sent' && t.status !== 'received') return;
@@ -15184,6 +15185,7 @@ function stockCostingFifo(org, ops, asOf) {
     const ref = Number((byId[e.itemId] || {}).cost) || 0;
     let c = e.unitCost != null && e.unitCost !== '' && Number.isFinite(Number(e.unitCost)) ? Number(e.unitCost) : null;
     if (c == null && e.qty > 0 && (e.kind === 'purchase' || e.kind === 'in')) c = ref;
+    if (c == null && e.qty > 0 && e.costRef && at[e.costRef] != null) c = at[e.costRef];   // v56.269: مرتجع مبيعات بتكلفة حركة البيع الأصلية
     if (e.qty > 0) { const u = c != null ? c : avgOf(e.itemId); layers(e.itemId).push(LE.length ? { q: e.qty, c: u, k: e.key } : { q: e.qty, c: u }); last[e.itemId] = u; if (e.key) at[e.key] = u; }
     else if (e.qty < 0 && e.kind === 'purchase' && c != null) {   // مرتجع لمورد: يُخرج من طبقة شرائه إن وُجدت، وإلا من الأقدم
       const ls = layers(e.itemId); let need = -e.qty; for (let i = ls.length - 1; i >= 0 && need > 0.0005; i--) if (Math.abs(ls[i].c - c) < 0.00005) { const u = Math.min(ls[i].q, need); ls[i].q -= u; need -= u; if (ls[i].q <= 0.0005) ls.splice(i, 1); }
@@ -16555,15 +16557,68 @@ function siConvert(org, d, id, c, me, opts = {}) {
   const date = opts.date || today(), time = opts.time || '';
   const e = siConvCheck(org, d, x, c, date); if (e) return { err: e };
   const at = opts.at || nowISO(), by = (me && me.name) || '';
-  const lines = (x.lines || []).map(l => ({ desc: l.desc, qty: l.qty, price: l.price, vatRate: l.vatRate, net: l.net, vat: l.vat }));
+  const lines = (x.lines || []).map(l => ({ desc: l.desc, qty: l.qty, price: l.price, vatRate: l.vatRate, net: l.net, vat: l.vat, ...(l.itemId ? { itemId: l.itemId } : {}) }));   // v56.269: ربط الصنف ينتقل (بلا حركة مخزون — siStockMoves)
   const invId = opts.invId || uid('si'), cnId = opts.cnId || uid('si');
-  const money3 = { net: x.net, vat: x.vat, total: x.total, terms: x.terms, ...(x.terms === 'credit' ? {} : { fund: x.fund || '1101' }) };
+  const money3 = { net: x.net, vat: x.vat, total: x.total, terms: x.terms, ...(x.terms === 'credit' ? {} : { fund: x.fund || '1101' }), ...(x.whId ? { whId: x.whId } : {}) };
   const cnBase = { id: cnId, kind: 'credit', refId: x.id, type: x.type, entityId: x.entityId || 'primary', branchId: x.branchId || '', date, time, customerKey: x.customerKey || '', buyer: x.buyer || {},
     lines: lines.map((l, i) => ({ src: i, ...l })), ...money3, inClosing: !!x.inClosing, reason: SI_CONV_REASON, convTo: invId, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by, at };
   const invBase = { id: invId, kind: 'invoice', type: 'standard', entityId: x.entityId || 'primary', branchId: x.branchId || '', date, time, customerKey: c.key, buyer: { name: c.name || '', vat: String(c.tax || '').trim(), address: c.address || '', crNo: c.crNo || '' },
     lines, ...money3, ...(x.terms === 'credit' ? { dueDate: x.dueDate || date } : {}), inClosing: !!x.inClosing, convFrom: x.id, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by, at };
   const cn = siStamp(list, cnBase, org); const inv = siStamp([...list, cn], invBase, org);
   return { next: { ...d, salesInvoices: [...list, cn, inv] }, cn, inv };
+}
+
+/* ============================================================
+   v56.269 — ربط بنود فواتير المبيعات وعروض الأسعار بالأصناف (org.siItems.on — مُطفأ افتراضيًا). التصميم: docs/design/SALES_ITEM_LINES_SPEC.md
+   • البند يحمل itemId اختياريًا (البند النصي الحر يبقى كما هو: خدمات وبيانات قديمة)، والفاتورة تحمل whId (المستودع؛ الافتراضي مستودع فرع الفاتورة وإلا الرئيسي).
+   • عند الإصدار: لكل بند مربوط بصنف مخزني حركة «خصم مبيعات» (kind 'sale') في ops.stockMoves (المستند المركزي) بمعرّف ثابت si_<المستند>_<السطر>.
+     محرك الجرد المستمر القائم (buildAccounting 9ج-2) يقيّدها: مدين 5505 / دائن حساب المستودع بتكلفة الحركة (المتوسط المرجّح أو FIFO حسب costCfg).
+     في الطريقة الدورية: حركة كمية فقط — لا قيد تكلفة إضافي؛ التكلفة تبقى من «بضاعة آخر المدة» (أرصدة أقل ⇒ تكلفة أعلى) فلا ازدواج.
+   • الإشعار الدائن (src لكل سطر): يُعيد الكمية المرتجعة إلى مستودع الفاتورة الأصلية **بتكلفة الحركة الأصلية** (costRef ← stockCosting).
+   • زوج التحويل مبسّطة ← ضريبية (convTo/convFrom) بلا حركة: صافيه صفر، وحركة الأصل باقية. البيع ضمن إغلاق الوردية (inClosing) بلا حركة.
+   • الرصيد السالب: تنبيه لا يمنع (kind 'sale' مستثنى من negStockChanges كنقطة البيع). الفترة المقفلة: يُرفض بتاريخ المستند كالمعتاد.
+   • البيانات تحكم لا المفتاح: الفاتورة بلا itemId ⇒ لا حركة (القديم كما هو)، والإشعار على فاتورة مربوطة يُعيد الكمية حتى لو أُطفئ المفتاح لاحقًا.
+   ============================================================ */
+const siItemsOn = (org) => !!(org && org.siItems && org.siItems.on);
+const SI_MV_PRE = 'si_';
+const siMoveId = (docId, i) => SI_MV_PRE + docId + '_' + i;
+/** المستودع الافتراضي للفاتورة: مستودع فرعها إن وُجد، وإلا الرئيسي */
+const siDefWh = (org, bId) => { const w = bId ? whForBranch(org, bId) : null; return w ? w.id : MAIN_WH; };
+/** صنف مخزني نشط أو موجود؟ (الخدمي والاستهلاكي لا رصيد لهما فلا حركة) */
+const siStockItem = (org, id) => { const it = (((org && org.items) || [])).find(x => x && x.id === id); return !!it && isStocked(it); };
+/** أصل الفاتورة عبر سلسلة التحويل (convFrom) — حركات المخزون على الأصل */
+function siRootInv(list, x) {
+  let cur = x, n = 0;
+  while (cur && cur.convFrom && n < 10) { const p = (list || []).find(y => y && y.id === cur.convFrom); if (!p) break; cur = p; n++; }
+  return cur;
+}
+/** حركات المخزون لمستند مبيعات واحد قبل حفظه (list = سجل الفواتير على أحدث نسخة). [] لما لا أثر مخزني له. */
+function siStockMoves(org, list, doc) {
+  if (!doc || doc.inClosing || doc.convTo || doc.convFrom) return [];
+  const r3 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
+  const base = (i, itemId, whId, qty) => ({ id: siMoveId(doc.id, i), whId, itemId, kind: 'sale', qty, date: String(doc.date || '').slice(0, 10), at: doc.at || '', ref: doc.no || '', siId: doc.id, by: doc.by || '', auto: true });
+  if (doc.kind === 'invoice') {
+    const wh = doc.whId || ''; if (!wh) return [];
+    return (doc.lines || []).map((l, i) => { const q = r3(l && l.qty); return l && l.itemId && q > 0 && siStockItem(org, l.itemId) ? base(i, l.itemId, wh, -q) : null; }).filter(Boolean);
+  }
+  if (doc.kind === 'credit' && doc.refId) {
+    const o = (list || []).find(y => y && y.id === doc.refId); if (!o) return [];
+    const root = siRootInv(list, o); const wh = (root && root.whId) || ''; if (!wh) return [];
+    return (doc.lines || []).map((l, j) => { const src = l && Number.isInteger(l.src) ? l.src : -1; const ol = src >= 0 ? (root.lines || [])[src] : null; const q = r3(l && l.qty);
+      if (!ol || !ol.itemId || !(q > 0) || !siStockItem(org, ol.itemId)) return null;
+      return { ...base(j, ol.itemId, wh, q), costRef: 'sm:' + siMoveId(root.id, src) }; }).filter(Boolean);
+  }
+  return [];
+}
+/** هل للمستند حركات مخزون (للواجهة والفحص) */
+const siHasStock = (org, list, doc) => siStockMoves(org, list, doc).length > 0;
+/** تنبيه الرصيد السالب (لا يمنع): لكل صنف الكمية المطلوبة في المستودع مقابل المتاح — [{ itemId, need, avail }] */
+function siNegWarn(org, ops, whId, lines) {
+  if (!whId) return [];
+  const need = {}; (lines || []).forEach(l => { const q = Number(l && l.qty) || 0; if (l && l.itemId && q > 0 && siStockItem(org, l.itemId)) need[l.itemId] = (need[l.itemId] || 0) + q; });
+  if (!Object.keys(need).length) return [];
+  const bal = (stockByWh(org, ops || {}).byWh || {})[whId] || {};
+  return Object.entries(need).map(([itemId, q]) => ({ itemId, need: Math.round(q * 1000) / 1000, avail: Math.round((Number(bal[itemId]) || 0) * 1000) / 1000 })).filter(x => x.need > x.avail + 0.0005);
 }
 
 /* (4) تعديل ضريبة المخرجات للدين المعدوم — org.badDebtVat = { on, minMonths, ok } (المدة يُدخلها المالك ويُوسمها «أكّده المختص»؛ لا قيمة افتراضية).

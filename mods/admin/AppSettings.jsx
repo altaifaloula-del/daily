@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { budAlertOn, ndOn, faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, apDraftOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn, mrOn, coOn, faCwipOn, icOn, dpOn, pfOn } from '../../App.jsx';   // v56.162، v56.164
+import { siItemsOn, budAlertOn, ndOn, faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, apDraftOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn, mrOn, coOn, faCwipOn, icOn, dpOn, pfOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -105,6 +105,7 @@ registerAppSettings('acct', [
   b6('printFix', 'الطباعة على الأجهزة اللوحية وتنزيل PDF', 'Tablet printing & PDF download', 'في عارض المستندات: تُطلب الطباعة فور النقرة (متصفحات بعض الأجهزة اللوحية تتجاهل الطباعة المتأخرة)، ورسالة إن لم تُفتح نافذة الطباعة، وزر «تنزيل PDF» يعمل بلا نافذة الطباعة (صورة للمستند).', (o) => pfOn(o)),
   b6('ndPack', 'إيضاحات الأعمار والاستحقاق ونهاية الخدمة', 'Ageing, maturity & EOSB notes', 'في إيضاحات القوائم: أعمار الذمم المدينة بتاريخ الاستحقاق مع المخصص والصافي (11.43)، واستحقاق ذمم الموردين بالتدفقات التعاقدية (11.43A)، ونص سياسة مكافأة نهاية الخدمة بتبسيط 28.19 (28.41).', (o) => ndOn(o)),
   b6('budAlert', 'تنبيه الموازنة في فاتورة المورد', 'Budget alert on supplier bills', 'في فاتورة المورد: المتبقي من موازنة حسابات المصروف للشهر ومن أول السنة قبل الفاتورة وبعدها (موازنة الفرع وإلا الشركة). تنبيه لا يمنع، ويراه من له شاشة الموازنات فقط. يتطلب الموازنات بالإصدارات.', (o) => budAlertOn(o)),
+  b6('siItems', 'ربط بنود المبيعات بالأصناف', 'Item-linked sales lines', 'في فاتورة المبيعات وعرض السعر: اختيار صنف من المخزون لكل بند (البند النصي الحر يبقى للخدمات) ومستودع للفاتورة (الافتراضي مستودع فرعها). الإصدار يخصم الكمية من المستودع، والإشعار الدائن يعيدها بتكلفة البيع الأصلية؛ في الجرد المستمر يقيّد المحرك القائم تكلفة المبيعات، وفي الدوري حركة كمية فقط. الرصيد السالب تنبيه لا يمنع. الفواتير السابقة كما هي.', (o) => siItemsOn(o)),
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
