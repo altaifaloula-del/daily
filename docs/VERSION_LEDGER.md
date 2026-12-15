@@ -162,3 +162,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.273 | محجوز | claude/zatca-chain-store | فاتورة م2 G2: حفظ عداد الجهاز وسلسلته على الخادم (مطفأ) |
 | v56.292 | ملغى | claude/zatca-chain-store | فاتورة م2 G2: عداد الجهاز على الخادم (بدل v56.273 الذي سبقه main) |
 | v56.293 | ملغى | claude/zatca-chain-store | فاتورة م2 G2: عداد الجهاز على الخادم (بدل v56.273) |
+| v56.294 | محجوز | claude/zatca-chain-store | فاتورة م2 G2: عداد الجهاز على الخادم (بدل v56.273) |
