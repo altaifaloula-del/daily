@@ -11529,6 +11529,10 @@ test('v56.272 الصرف بالسالب قبل فاتورة المورد: مطف
   const t = await p.evaluate(() => window.cur.whTransfers.find(t => t.id === 'rqN'));
   assert.equal(t.status, 'sent'); assert.equal(t.negOk.reason, 'وصلت البضاعة والفاتورة لم تصل'); assert.deepEqual(t.negOk.items, ['i1']);
   assert.match(await p.locator('[data-neg-open]').innerText(), /أرصدة سالبة في المستودع الرئيسي[\s\S]*240\.00[\s\S]*لحم غنم -6/);
-  await p.screenshot({ path: dir + '/02-negative-open.png' });
+  await p.locator('[data-neg-open]').scrollIntoViewIfNeeded();
+  await p.locator('[data-neg-open]').screenshot({ path: dir + '/02-negative-open.png' });
+  // الإعداد مطفأ ⇒ لا بطاقة (توافق رجعي لمن لديه أرصدة سالبة قديمة)
+  await p.evaluate(() => window.setOrg(g => ({ ...g, whCfg: { ...g.whCfg, negTransfer: false } }))); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-neg-open]').count(), 0);
   assert.deepEqual(errs, []); await ctx.close();
 });

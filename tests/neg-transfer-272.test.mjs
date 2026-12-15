@@ -32,11 +32,16 @@ test('الأصناف المتجاوزة للرصيد: تجميع بالصنف، 
   assert.deepEqual(negTrfShort([{ itemId: 'i1', qtySent: 0 }], {}), []);
 });
 
-test('الاستثناء: فقط التحويل الموسوم الذي صار «في الطريق» في هذا الحفظ، ومن مستودعه المصدر', () => {
-  assert.deepEqual([...negTrfExempt([T({ status: 'requested', negOk: undefined })], [T({ negOk: NEG })])], ['wh-main|i1']);
+test('الاستثناء: فقط التحويل الموسوم الذي صار «في الطريق» في هذا الحفظ، من الرئيسي، ولأصناف الوسم، وبكميته', () => {
+  assert.deepEqual([...negTrfExempt([T({ status: 'requested', negOk: undefined })], [T({ negOk: NEG })])], [['wh-main|i1', 10]]);
   assert.equal(negTrfExempt([], [T()]).size, 0, 'بلا وسم لا استثناء');
   assert.equal(negTrfExempt([T({ negOk: NEG })], [T({ negOk: NEG })]).size, 0, 'كان في الطريق قبل الحفظ: لا يُعاد الاستثناء');
+  assert.equal(negTrfExempt([T({ negOk: NEG, status: 'received' })], [T({ negOk: NEG })]).size, 0, 'من «مستلم» إلى «في الطريق»: لا استثناء');
   assert.equal(negTrfExempt([], [T({ negOk: NEG, status: 'requested' })]).size, 0, 'طلب لم يُصرف');
+  assert.equal(negTrfExempt([], [T({ negOk: NEG, fromWh: 'wh-b1', toWh: 'wh-main' })]).size, 0, 'من غير الرئيسي: لا استثناء');
+  assert.equal(negTrfExempt([], [T({ negOk: NEG, kind: 'b2b' })]).size, 0, 'تحويل فرع لفرع: لا استثناء');
+  assert.equal(negTrfExempt([], [T({ negOk: { reason: 'x' } })]).size, 0, 'وسم بلا أصناف: لا استثناء');
+  assert.equal(negTrfExempt([], [T({ negOk: NEG, lines: [{ itemId: 'i2', qtySent: 5 }] })]).size, 0, 'صنف خارج الوسم');
 });
 
 test('الحارس المركزي: يمنع بلا تفعيل، ويسمح بالتحويل الموسوم وحده عند التفعيل، ولا يسمح بغيره', () => {
@@ -53,6 +58,12 @@ test('الحارس المركزي: يمنع بلا تفعيل، ويسمح با�
   // صرف مستودع عادي في الحفظ نفسه لصنف آخر يبقى ممنوعًا
   const mixed = { ...withT(T({ negOk: NEG })), stockMoves: [{ id: 'm9', itemId: 'i2', qty: -4, kind: 'out', whId: 'wh-main' }] };
   assert.deepEqual(E.negStockChanges(ORG({ whCfg: { negTransfer: true } }), base, mixed).map(x => x.itemId), ['i2'], 'صنف آخر سالب بغير التحويل: يمنع');
+  // الصنف نفسه بصرف إضافي في الحفظ نفسه: النقص يتجاوز كمية التحويل ⇒ يمنع
+  const same = { ...withT(T({ negOk: NEG })), stockMoves: [{ id: 'm8', itemId: 'i1', qty: -500, kind: 'out', whId: 'wh-main' }] };
+  assert.equal(E.negStockChanges(ORG({ whCfg: { negTransfer: true } }), base, same).length, 1, 'صرف زائد للصنف نفسه: يمنع');
+  // نقرتان: التحويل الثاني بمعرّف جديد يُحكم عليه برصيده بعد الأول — كل منهما بكميته فقط
+  const one = withT(T({ negOk: NEG }));
+  assert.deepEqual(E.negStockChanges(ORG({ whCfg: { negTransfer: true } }), one, { ...one, whTransfers: [T({ id: 't2', negOk: NEG }), ...one.whTransfers] }), [], 'التحويل الثاني بسببه: يُسمح بكميته');
 });
 
 test('المحاسبة: صرف 10 بالسالب ثم فاتورة 10×12 ⇒ الكمية في الرئيسي تعود صفرًا، والميزان متوازن، وإجمالي المخزون في الأستاذ = التقييم', () => {

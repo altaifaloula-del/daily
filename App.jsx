@@ -16167,8 +16167,8 @@ function negStockChanges(org, before, after) {
     const a = A[w][it] || 0, b = (B[w] || {})[it] || 0;
     if (a < -NEG_EPS && a < b - NEG_EPS) out.push({ whId: w, itemId: it, before: q3(b), after: q3(a) });
   }));
-  // v56.272 (قرار المالك «السماح للكمية بالسالب»): يُستثنى الصنف الذي يصرفه هذا الحفظ بتحويل موسوم بسبب من مستودعه المصدر — وحده
-  if (out.length && negTrfOn(org, costMethod(org))) { const ex = negTrfExempt(before.whTransfers, after.whTransfers); if (ex.size) return out.filter(x => !ex.has(x.whId + '|' + x.itemId)); }
+  // v56.272 (قرار المالك «السماح للكمية بالسالب»): يُستثنى نقص الصنف في الرئيسي بقدر ما يصرفه هذا الحفظ بتحويل موسوم بسبب — لا أكثر
+  if (out.length && negTrfOn(org, costMethod(org))) { const ex = negTrfExempt(before.whTransfers, after.whTransfers); if (ex.size) return out.filter(x => { const q = ex.get(x.whId + '|' + x.itemId); return !(q > 0 && x.before - x.after <= q + NEG_EPS); }); }
   return out;
 }
 function negStockMsg(org, list) {

@@ -109,7 +109,9 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   const openSend = (t) => setSendF(t
     ? { id: t.id, toWh: t.toWh, lines: (t.lines || []).map(l => ({ itemId: l.itemId, qtyReq: l.qtyReq, qtySent: String(Math.max(0, Math.min(Number(l.qtyReq) || 0, qOf(MAIN_WH, l.itemId)))) })), note: '' }
     : { id: '', toWh: (whs.find(w => w.kind === 'branch') || {}).id || '', lines: [{ itemId: '', qtySent: '' }], note: '' });
-  const send = async () => {
+  const [sendBusy, setSendBusy] = useState(false);   // v56.272 منع النقر المزدوج على الصرف
+  const send = async () => { if (sendBusy) return; setSendBusy(true); try { await send0(); } finally { setSendBusy(false); } };
+  const send0 = async () => {
     const f = sendF; const to = whs.find(w => w.id === f.toWh);
     if (!to) return say('اختر المستودع المستلم', 'no');
     // v56.265: كل الأسطر (ومنها المصروف صفرًا) تُحفظ للمتبقي قبل حذف الصفرية من المصروف
@@ -203,7 +205,7 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
         {LATE.recvVal > 0 ? <> بقيمة <b className="num">{money(LATE.recvVal)}</b> ر.س معلّقة في «بضاعة في الطريق» 1609</> : null}
         {' · '}طلبات لم تُصرف أو لم تُعتمد <b className="num">{LATE.send}</b>
       </div>}
-      {(() => { const ng = items.filter(it => qOf(MAIN_WH, it.id) < -0.0005); if (!ng.length) return null;
+      {NEG && (() => { const ng = items.filter(it => qOf(MAIN_WH, it.id) < -0.0005); if (!ng.length) return null;
         return <div className="note" data-neg-open style={{ borderInlineStart: '3px solid var(--amber, #E0A458)' }}>
           <b>أرصدة سالبة في المستودع الرئيسي بانتظار فاتورة المورد</b> ({ng.length} صنف، بقيمة تقديرية <b className="num">{money(Math.round(ng.reduce((s, it) => s - qOf(MAIN_WH, it.id) * costOf(it.id), 0) * 100) / 100)}</b> ر.س): {ng.slice(0, 8).map(it => it.name + ' ' + qOf(MAIN_WH, it.id)).join('، ')}{ng.length > 8 ? '…' : ''} — أدخل فاتورة الشراء (أو استلام أمر الشراء) لتغطيتها.
         </div>; })()}
@@ -359,7 +361,7 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
 
       {sendF && (
         <Modal title={sendF.id ? 'صرف طلب تحويل' : 'تحويل جديد من المستودع الرئيسي'} icon={Send} onClose={() => setSendF(null)}
-          foot={<><button className="btn pri" onClick={send}><Send size={14} />صرف — تصبح البضاعة في الطريق</button><button className="btn gh" onClick={() => setSendF(null)}>إلغاء</button></>}>
+          foot={<><button className="btn pri" disabled={sendBusy} onClick={send}><Send size={14} />صرف — تصبح البضاعة في الطريق</button><button className="btn gh" onClick={() => setSendF(null)}>إلغاء</button></>}>
           <Field label="إلى المستودع">
             <select className="inp sel" value={sendF.toWh} disabled={!!sendF.id} onChange={e => setSendF(f => ({ ...f, toWh: e.target.value }))}>
               {whs.filter(w => w.kind === 'branch').map(w => <option key={w.id} value={w.id}>{w.name}</option>)}

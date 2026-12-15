@@ -114,14 +114,17 @@ export function trfLateSummary(transfers, todayR, days, unitAt) {
      فيتطابق إجمالي المخزون في الأستاذ مع تقييمه؛ والرصيد السالب القائم يظهر في التنبيه وفي فحص الإقفال (المخزون مقابل التقييم). */
 export const negTrfOn = (org, method) => !!(org && org.whCfg && org.whCfg.negTransfer === true) && method !== 'fifo';
 
-/** المستثنى من الحارس في هذا الحفظ: «مستودع|صنف» لكل تحويل موسوم negOk صار «في الطريق» في هذا الحفظ (لم يكن كذلك قبله) */
+/** المستثنى من الحارس في هذا الحفظ: Map «مستودع|صنف» ← الكمية المصروفة بتحويلات موسومة negOk صارت «في الطريق» في هذا الحفظ.
+ *  من الرئيسي وحده، ولما ذكره الوسم من أصناف وحده، ومن حالة لم تُصرف قبلها (لا «في الطريق» ولا «مستلم» ولا «ملغى»)؛ والحارس يقارن النقص بهذه الكمية. */
 export function negTrfExempt(beforeT, afterT) {
   const was = new Map((beforeT || []).map(t => [t && t.id, t && t.status]));
-  const ex = new Set();
+  const ex = new Map();
   (afterT || []).forEach(t => {
-    if (!t || !t.negOk || t.status !== 'sent' || was.get(t.id) === 'sent') return;
-    const src = t.fromWh || 'wh-main';
-    ((t.negOk && t.negOk.items) || (t.lines || []).map(l => l.itemId)).forEach(id => ex.add(src + '|' + id));
+    if (!t || !t.negOk || !Array.isArray(t.negOk.items) || t.status !== 'sent' || t.kind) return;
+    const w = was.get(t.id); if (w === 'sent' || w === 'received' || w === 'cancelled' || w === 'rejected') return;
+    if ((t.fromWh || 'wh-main') !== 'wh-main') return;
+    const ids = new Set(t.negOk.items);
+    (t.lines || []).forEach(l => { if (!l || !ids.has(l.itemId)) return; const k = 'wh-main|' + l.itemId; ex.set(k, q3((ex.get(k) || 0) + Math.max(0, Number(l.qtySent) || 0))); });
   });
   return ex;
 }
