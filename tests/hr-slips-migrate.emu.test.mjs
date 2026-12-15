@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { firestoreHrStore } from '../server-hrsign.js';
+import { firestoreHrStore, keysOf, sealOf } from '../server-hrsign.js';
+import { slipCanon } from '../hr-sign.js';
 
 const H = process.env.FIRESTORE_EMULATOR_HOST; const skip = H ? false : 'لم يُشغَّل: يتطلب محاكي Firestore';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -17,7 +18,7 @@ const head = (v) => ({ parts: { integerValue: '1' }, updatedAt: { integerValue: 
 const run = (args) => execFileSync(process.execPath, [path.join(root, 'scripts/hr-slips-migrate.mjs'), ...args], { env: { ...process.env, PROJECT_ID: PID, HR_SIGN_KEY: 'k'.repeat(40) }, encoding: 'utf8' });
 
 test('H3c الأداة على المحاكي: جاف بلا كتابة، ثم نقل المطابق وختمه، ولا تكرار', { skip }, async () => {
-  await put('platform/rms8_core', head({ ledgerEntries: [{ kind: 'salary_payout', partnerKey: 'emp:e1', month: '2026-11', debit: 4000 }], advances: [{ rewardId: 'rw1', amount: 200 }] }));
+  await put('platform/rms8_core', head({ ledgerEntries: [{ kind: 'salary_payout', partnerKey: 'emp:e1', month: '2026-11', debit: 4000 }], advances: [{ rewardId: 'rw1', employeeId: 'e1', amount: 200 }] }));
   await put('platform/rms8_br_b1', head({ hrSignDocs: [
     { id: 'p1', branchId: 'b1', employeeId: 'e1', docType: 'payslip', month: '2026-11', amount: 4000, lines: { net: 4000 }, status: 'signed', sig: { w: 1, s: [[1, 2]] }, signedAt: '2026-12-02T10:00:00Z', issuedAt: '2026-12-01T09:00:00Z', issuedBy: 'u1' },
     { id: 'p2', branchId: 'b1', employeeId: 'e2', docType: 'payslip', month: '2026-11', amount: 10, status: 'pending' },
@@ -28,6 +29,7 @@ test('H3c الأداة على المحاكي: جاف بلا كتابة، ثم ن
   const out = run(['--apply', '--confirm=' + PID]); assert.match(out, /نُقل 2/); assert.match(out, /كل المنقول موجود/);
   const S = firestoreHrStore({ api: 'http://' + H + '/v1/' + R, root: R, token: async () => 'owner' });
   const p1 = await S.get('hr_slips/p1'); assert.equal(p1.status, 'signed'); assert.equal(p1.legacy, true); assert.match(p1.seal, /^[0-9a-f]{8}:[0-9a-f]{64}$/); assert.equal(p1.amount, 4000);
+  assert.equal(p1.seal, sealOf(slipCanon(p1, { decl: p1.decl, sig: JSON.parse(p1.sig), signedAt: p1.signedAt, nonce: p1.nonce }), keysOf('k'.repeat(40) + '|default')), 'الختم يُتحقق منه من المستند المحفوظ');
   assert.equal(await S.get('hr_slips/p2'), null, 'الفرق لا يُنقل');
   assert.deepEqual((await S.pending('e1', 'b1')).map(d => d.id), ['r1']);
   const again = run(['--apply', '--confirm=' + PID]); assert.match(again, /للنقل: 0/, 'لا تكرار');

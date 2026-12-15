@@ -29,7 +29,7 @@ const plat = await list('platform'); const A = assemble(plat);
 if (A.errors && A.errors.length) { console.error('::error::مستندات تالفة أو ناقصة الأجزاء: ' + A.errors.map(e => e.id).join('، ') + ' — لا نقل'); process.exit(1); }
 const existing = Object.keys(await list('hr_slips'));
 const P = planMigration(A.values, existing, K, Date.now());
-console.log((apply ? 'نقل' : 'تشغيل جاف') + ' — ' + P.total + ' مستند مالي في الفروع؛ موجود في السجل المحمي: ' + existing.length + '؛ للنقل: ' + P.docs.length);
+console.log((apply ? 'نقل' : 'تشغيل جاف') + ' — ' + P.total + ' مستند مالي؛ موجود في السجل المحمي: ' + existing.length + '؛ للنقل: ' + P.docs.length);
 Object.entries(P.summary).forEach(([w, n]) => console.log('  ' + (RECON_AR[w] || w) + ': ' + n));
 if (P.mismatches.length) { console.log('الفروق (لا تُنقل — راجعها):'); P.mismatches.forEach(m => console.log('  ' + m.id + '  ' + m.docType + '  فرع ' + m.branchId + '  ' + (RECON_AR[m.why] || m.why))); }
 if (!apply) process.exit(0);
@@ -38,13 +38,15 @@ const FV = (v) => v === null || v === undefined ? { nullValue: null } : typeof v
 let ok = 0, skipped = 0;
 for (let i = 0; i < P.docs.length; i += 200) {
   const writes = P.docs.slice(i, i + 200).map(({ id, fields }) => { const { issuedAtIso, ...rest } = fields; const F = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, FV(v)]));
-    F.issuedAt = issuedAtIso ? { timestampValue: issuedAtIso } : { timestampValue: rest.migAt };
+    F.issuedAt = { timestampValue: issuedAtIso };
     return { update: { name: root + '/documents/hr_slips/' + id, fields: F }, currentDocument: { exists: false } }; });
   try { await client.request({ url: api + ':commit', method: 'POST', data: { writes } }); ok += writes.length; }
   catch (e) { // دفعة فيها مستند وُجد أثناء التشغيل ⇒ كتابة فردية تتخطى الموجود
     for (const w of writes) { try { await client.request({ url: api + ':commit', method: 'POST', data: { writes: [w] } }); ok++; } catch { skipped++; } } }
 }
 await client.request({ url: api + ':commit', method: 'POST', data: { writes: [{ update: { name: root + '/documents/hr_slip_log/mig_' + Date.now(), fields: { v: { stringValue: JSON.stringify({ kind: 'migrate', n: ok, skipped, mismatches: P.mismatches.length, at: Date.now() }) } } }, currentDocument: { exists: false } }] } });
-const after = Object.keys(await list('hr_slips')); const missing = P.docs.filter(d => !after.includes(d.id));
-console.log('نُقل ' + ok + '؛ تُخطّي (موجود): ' + skipped + '؛ تحقق: ' + (missing.length ? '::error::لم يُوجد ' + missing.length : 'كل المنقول موجود ✓'));
+// تحقق بالمحتوى لا بالوجود وحده (مدقق صحة العمليات 7): الحالة والمبلغ والموظف والختم كما خُطط
+const afterAll = await list('hr_slips'); const missing = P.docs.filter(d => { const x = afterAll[d.id]; const f = d.fields;
+  return !x || x.status !== f.status || Math.abs((Number(x.amount) || 0) - f.amount) >= 0.01 || x.employeeId !== f.employeeId || String(x.seal || '') !== String(f.seal || ''); });
+console.log('نُقل ' + ok + '؛ تُخطّي (موجود): ' + skipped + '؛ تحقق: ' + (missing.length ? '::error::غير مطابق أو مفقود: ' + missing.map(d => d.id).join('، ') : 'كل المنقول موجود ✓'));
 process.exit(missing.length ? 1 : 0);

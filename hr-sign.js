@@ -58,11 +58,13 @@ export function capFail(c, now, max, blockMs) {
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const str = (v) => (v == null ? '' : String(v));
 /** نص ثابت لمحتوى القسيمة/الإشعار الموقَّع عليه: المبلغ والبنود (مقرّبة لمنزلتين) ونص الإقرار المعروض حرفيًا ومسار التوقيع والوقت */
+// v56.261 (H3c — مدقق صحة العمليات 2): تاريخ الإصدار بصيغة ISO موحّدة مهما كانت صيغة قراءته (نص الجهاز أو طابع Firestore) — يُعاد حساب الختم من المستند المحفوظ
+const tsCanon = (v) => { if (v instanceof Date) return isFinite(v) ? v.toISOString() : ''; const s = str(v); if (!/^\d{4}-\d{2}-\d{2}T/.test(s)) return s; const t = Date.parse(s); return Number.isFinite(t) ? new Date(t).toISOString() : s; };
 export function slipCanon(rec, { decl = '', sig = null, signedAt = '', nonce = '' } = {}) {
   const r = rec || {}; const L = r.lines && typeof r.lines === 'object' ? r.lines : {};
   const lines = Object.keys(L).sort().map(k => [k, r2(L[k])]);
   return JSON.stringify(['mzslip:1', str(r.id), str(r.refId), str(r.branchId), str(r.employeeId), str(r.docType), str(r.month), str(r.title),
-    r2(r.amount), lines, str(r.reason), str(r.issuedAt), str(r.issuedBy), str(decl), sig ? JSON.stringify(sig) : '', str(signedAt), str(nonce)]);
+    r2(r.amount), lines, str(r.reason), tsCanon(r.issuedAt), str(r.issuedBy), str(decl), sig ? JSON.stringify(sig) : '', str(signedAt), str(nonce)]);
 }
 
 // ===== حقول السجل المحمي hr_slips (مطابقة للقواعد) =====
@@ -98,16 +100,18 @@ export const declOf = (docType) => (DECL[docType] ? DECL_VER + ':' + DECL[docTyp
 const near = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.01;
 export function slipReconcile(docs, ledgerEntries, advances) {
   const pay = new Map(); for (const e of ledgerEntries || []) { if (!e || e.kind !== 'salary_payout' || e.status === 'void') continue; const k = String(e.partnerKey || '') + '|' + e.month; pay.set(k, (pay.get(k) || 0) + (Number(e.debit) || 0)); }
-  const advBy = (f, id) => (advances || []).filter(a => a && a[f] === id && a.status !== 'void' && !a.voidedAt);
+  const advBy = (f, id) => (advances || []).filter(a => a && a[f] === id && a.status !== 'void' && !a.voidAt && !a.voidedAt);
   return (docs || []).filter(d => d && SLIP_TYPES.includes(d.docType)).map(d => {
     const base = { id: d.id, docType: d.docType, status: d.status };
     if (d.status === 'voided') return { ...base, ok: true, why: 'voided' };
     if (d.docType === 'corrective' && !(Number(d.amount) > 0)) return { ...base, ok: true, why: 'no-amount', skip: true };
     if (d.docType === 'payslip') { const k = 'emp:' + d.employeeId + '|' + d.month; if (!pay.has(k)) return { ...base, ok: false, why: 'no-payout' };
       return near(pay.get(k), d.amount) ? { ...base, ok: true, why: 'match' } : { ...base, ok: false, why: 'amount' }; }
+    if (!d.refId) return { ...base, ok: false, why: 'no-ref' };   // مدقق صحة العمليات 3: بلا مرجع لا يُطابَق بأي سلفة
     const A = advBy(d.docType === 'corrective' ? 'correctiveId' : 'rewardId', d.refId);
     if (!A.length) return { ...base, ok: false, why: 'no-advance' };
+    if (A.some(a => String(a.employeeId || '') !== String(d.employeeId || ''))) return { ...base, ok: false, why: 'employee' };
     return near(A.reduce((s, a) => s + (Number(a.amount) || 0), 0), d.amount) ? { ...base, ok: true, why: 'match' } : { ...base, ok: false, why: 'amount' };
   });
 }
-export const RECON_AR = { match: 'مطابق', voided: 'ملغى', 'no-amount': 'بلا مبلغ (يبقى على المسار القديم)', 'no-payout': 'لا قيد صرف للموظف في الشهر', amount: 'المبلغ يختلف عن المصدر المحاسبي', 'no-advance': 'لا حركة سلف مرتبطة' };
+export const RECON_AR = { match: 'مطابق', voided: 'ملغى', 'no-amount': 'بلا مبلغ (يبقى على المسار القديم)', 'no-payout': 'لا قيد صرف للموظف في الشهر', amount: 'المبلغ يختلف عن المصدر المحاسبي', 'no-advance': 'لا حركة سلف مرتبطة', 'no-ref': 'بلا رقم مرجع للمكافأة أو الجزاء', employee: 'حركة السلف لموظف آخر', 'no-branch': 'خارج مستندات الفروع (في المستند المركزي) — يحتاج قرار المالك' };
