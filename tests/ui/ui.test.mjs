@@ -11407,7 +11407,9 @@ test('v56.262 وضع الفصل (H3d): المعتمِد يعدّل المبلغ�
 
 test('v56.265 دورة التحويل: مطفأة ⇒ كما كانت؛ مفعّلة ⇒ وسم المتأخر بقيمته، والصرف الجزئي ينشئ طلبًا متبقيًا واحدًا، وإلغاؤه بسبب', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/wh-transfer-265'; fs.mkdirSync(dir, { recursive: true });
-  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 }, 'live/Inventory/ho/wh');
+  { const h = await open({ viewport: { width: 1300, height: 900 } }, 'live/Inventory/ho/wh');   // الإعداد لمسؤول النظام وحده (مستند المنشأة)
+    assert.equal(await h.p.locator('[data-whcfg]').count(), 0); assert.deepEqual(h.errs, []); await h.ctx.close(); }
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 }, 'live/Inventory/admin/wh');
   const seed = () => p.evaluate(() => window.setOps(o => ({ ...o, whMoves: [], stockMoves: [{ id: 's1', itemId: 'i1', kind: 'purchase', qty: 50, unitCost: 40, date: '2026-11-01', at: '2026-11-01T08:00:00Z', by: 'سارة' }, { id: 's2', itemId: 'i2', kind: 'purchase', qty: 30, unitCost: 4, date: '2026-11-01', at: '2026-11-01T08:00:00Z', by: 'سارة' }],
     whTransfers: [
       { id: 'rq1', no: 'REQ-OLD-1', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', status: 'requested', requestedBy: 'خالد', at: '2026-11-02T08:00:00Z', lines: [{ itemId: 'i1', qtyReq: 10, qtySent: 0, qtyRecv: 0 }, { itemId: 'i2', qtyReq: 4, qtySent: 0, qtyRecv: 0 }] },
@@ -11446,4 +11448,10 @@ test('v56.265 دورة التحويل: مطفأة ⇒ كما كانت؛ مفعّ
   const c = await p.evaluate(() => window.cur.whTransfers.find(t => t.id === 'rq1-bo'));
   assert.equal(c.status, 'cancelled'); assert.equal(c.cancelNote, 'لا يحتاجه الفرع');
   assert.deepEqual(errs, []); await ctx.close();
+  // وارد الفرع: وسم «متأخر بالاستلام» للتحويل القديم في الطريق
+  const br = await open({ viewport: { width: 1300, height: 900 } }, 'live/BranchWarehouse/bm');
+  await br.p.evaluate(() => { window.setOrg(g => ({ ...g, whCfg: { lateDays: 2 } })); window.setOps(o => ({ ...o, whTransfers: [{ id: 'tr9', no: 'TRF-OLD-9', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', status: 'sent', sentDate: '2026-11-03', at: '2026-11-03T08:00:00Z', lines: [{ itemId: 'i1', qtyReq: 1, qtySent: 1, qtyRecv: 0 }] }] })); });
+  await br.p.waitForTimeout(200); await br.p.locator('button', { hasText: 'الوارد' }).first().click(); await br.p.waitForTimeout(200);
+  assert.match(await br.p.locator('tr', { hasText: 'TRF-OLD-9' }).innerText(), /متأخر بالاستلام/);
+  assert.deepEqual(br.errs, []); await br.ctx.close();
 });

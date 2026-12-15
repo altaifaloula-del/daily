@@ -99,7 +99,8 @@ export function trfLateSummary(transfers, todayR, days, unitAt) {
   (transfers || []).forEach(t => {
     const k = trfLate(t, todayR, days); if (!k) return;
     out[k]++; out.ids.push(t.id);
-    if (k === 'recv' && typeof unitAt === 'function') (t.lines || []).forEach((l, i) => { out.recvVal += (Number(l.qtySent) || 0) * (Number(unitAt(t, i)) || 0); });
+    // تقريب كل تحويل لهللتين كما في قيده (stx/srx)، ثم الجمع — فيطابق المعروض ما رُحِّل
+    if (k === 'recv' && typeof unitAt === 'function') out.recvVal += Math.round((t.lines || []).reduce((s, l, i) => s + (Number(l.qtySent) || 0) * (Number(unitAt(t, i)) || 0), 0) * 100) / 100;
   });
   out.recvVal = Math.round(out.recvVal * 100) / 100;
   return out;

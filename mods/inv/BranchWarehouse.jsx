@@ -6,8 +6,8 @@ import { StockVouchers } from './StockVouchers.jsx';
 import { domFilter } from '../../App.jsx';   // v53.0
 import { OPSR_VOID_ROLES, OPSR_VOID_MSG } from '../../App.jsx';   // v56.76 قرار المالك (ب): الإلغاء بعد الاعتماد للمركز
 import { saleDeductOn, saleRecipeItems, canBrPurchase, ItemPick, signoff, sigFailMsg, BlindCount, COUNT_FREQ, Field, MAIN_WH, Modal, SectionNav, WH_MOVE, WH_ST, WasteFields, WastePending, WhLines, fefoPick, lotsFor, expiryLots, bookHidden, countFocus, countSchedule, isCostCtl, isStocked, itemAvgCosts, nowISO, q3, stockByWh, submitWaste, sum, today, uid, wasteCfg, wasteReasonAr, whForBranch, whName, whOf, whOn } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';
-import { whCfgOf, trfLate, trfAgeDays, riyadhToday } from '../../wh-transfer-core.js';   // v56.265 وسم التأخر (مطفأ افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { whCfgOf, trfLate, trfAgeDays, riyadhToday } from '../../wh-transfer-core.js';   // v56.265 وسم التأخر (مطفأ افتراضيًا)
 
 export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
   const items = (org.items || []).filter(it => it.isActive !== false && isStocked(it));

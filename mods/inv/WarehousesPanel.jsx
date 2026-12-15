@@ -2,8 +2,8 @@
 import React, { useMemo, useState } from 'react';
 import { HardDrive, Plus, ClipboardCheck, Truck, Landmark, Send, PenLine, X, Check } from 'lucide-react';
 import { ROLES, stockCosting, MOVE_KINDS, CountScheduleCard, Field, Kpi, MAIN_WH, Modal, WH_KIND, WH_ST, WhLines, expiryLots, lotsFor, isCostCtl, isStocked, isoD, itemAvgCosts, money, nextWhAcc, nowISO, q3, rolePost, stockByWh, today, uid, whForBranch, whName, whOf, whOn } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';
-import { whCfgOf, trfApplySend, trfLate, trfLateSummary, trfAgeDays, riyadhToday, WH_LATE_MAX } from '../../wh-transfer-core.js';   // v56.265 المتبقي والتأخر (مطفأ افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { whCfgOf, trfApplySend, trfLate, trfLateSummary, trfAgeDays, riyadhToday, WH_LATE_MAX } from '../../wh-transfer-core.js';   // v56.265 المتبقي والتأخر (مطفأ افتراضيًا)
 
 export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   const items = (org.items || []).filter(isStocked);
@@ -34,11 +34,13 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   const [mvItem, setMvItem] = useState('');
   // v56.265 — دورة التحويل (org.whCfg، مطفأة افتراضيًا): الطلب المتبقي عند الصرف الجزئي + وسم التحويلات المتأخرة
   const WC = whCfgOf(org);
-  const cfgW = canW && ROLES[me?.role]?.scope === 'all';
+  const cfgW = canW && !!ROLES[me?.role]?.admin;   // مستند المنشأة يكتبه مسؤول النظام وحده (firestore.rules) — لا زر يرفضه الخادم
   const [cfgF, setCfgF] = useState(null);
   const todayR = riyadhToday();
   const SCx = useMemo(() => WC.lateDays > 0 ? stockCosting(org, ops) : null, [WC.lateDays, org, ops]);
-  const LATE = useMemo(() => trfLateSummary(ops.whTransfers || [], todayR, WC.lateDays, (t, i) => SCx ? (SCx.at || {})['tx:' + (t.kind === 'b2b-in' ? t.linkId : t.id) + ':' + i] || 0 : 0), [ops.whTransfers, todayR, WC.lateDays, SCx]);
+  // القيمة بتكلفة لحظة الصرف للتحويلات المرحّلة فعلًا في 1609 (الجرد المستمر من شهر الصرف) — وإلا يُعرض العدد وحده (مدقق صحة العمليات المحاسبية)
+  const perpFrom = String(((org.purchaseCfg || {}).perpetualFrom) || '').slice(0, 7);
+  const LATE = useMemo(() => trfLateSummary(ops.whTransfers || [], todayR, WC.lateDays, (t, i) => SCx && perpFrom && String(t.sentDate || '').slice(0, 7) >= perpFrom ? (SCx.at || {})['tx:' + (t.kind === 'b2b-in' ? t.linkId : t.id) + ':' + i] || 0 : 0), [ops.whTransfers, todayR, WC.lateDays, SCx, perpFrom]);
   const saveCfg = async () => {
     if (!cfgW) return say('الإعداد للمركز فقط', 'no');
     const d0 = Math.floor(Number(cfgF.lateDays) || 0);
@@ -86,14 +88,15 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
     const orig = f.id ? (ops.whTransfers || []).find(t => t.id === f.id) : null;
     const boRem = WC.backorder && orig ? trfApplySend([orig], orig.id, allLines, stamp, { backorder: true }).bo : null;
     const boTxt = boRem ? (f.bo === false ? ' · أُسقط الباقي بلا متبقٍّ: ' : ' · متبقٍّ ' + boRem.no + ': ') + boRem.lines.map(l => itemOf(l.itemId).name + ' ' + l.qtyReq).join('، ') : '';
+    let boMade = null;
     const ok = await commit(d => {
       const list = d.whTransfers || [];
-      if (f.id) return { ...d, whTransfers: trfApplySend(list, f.id, allLines, stamp, { backorder: WC.backorder, keep: f.bo !== false, at: nowISO(), by: me.name }).list };
+      if (f.id) { const R = trfApplySend(list, f.id, allLines, stamp, { backorder: WC.backorder, keep: f.bo !== false, at: nowISO(), by: me.name }); boMade = R.bo; return { ...d, whTransfers: R.list }; }
       const rec = { id: uid('wtr'), no: 'TRF-' + today().replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase(), fromWh: MAIN_WH, toWh: to.id, branchId: to.branchId,
         lines, requestedBy: me.name, at: nowISO(), ...stamp };
       return { ...d, whTransfers: [rec, ...list] };
     }, { actionType: 'create', targetType: 'stock_move', targetId: f.id || 'new-transfer', title: 'صرف تحويل مخزني إلى ' + to.name, details: (lines.map(l => itemOf(l.itemId).name + ' ' + l.qtySent).join('، ').slice(0, 160 - Math.min(80, boTxt.length)) + boTxt.slice(0, 80)) });
-    if (ok) { setSendF(null); say('صُرف التحويل — البضاعة «في الطريق» حتى يستلمها الفرع ✓' + (boRem && f.bo !== false ? ' · أُنشئ طلب متبقٍّ ' + boRem.no : '')); }
+    if (ok) { setSendF(null); say('صُرف التحويل — البضاعة «في الطريق» حتى يستلمها الفرع ✓' + (boMade ? ' · أُنشئ طلب متبقٍّ ' + boMade.no : '')); }
   };
   // v30.1 — اعتماد تحويل فرع ← فرع: تُخصم الكمية من المرسِل وتُنشأ نسخة «واردة» في مستند المستلم (في الطريق)
   const inCopyOf = (t) => (ops.whTransfers || []).find(x => x.kind === 'b2b-in' && x.linkId === t.id);
