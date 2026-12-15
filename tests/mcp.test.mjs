@@ -255,6 +255,12 @@ test('v56.268 AC-7: المقترح لا يتجاوز حسابات الرقابة
   assert.equal(r.ok, false); assert.ok(r.errs.some(e => e.includes('2101') && e.includes('رقابة')), r.errs.join(' | '));
   // قيد عادي بلا حساب رقابة يمر مع المفتاح
   assert.equal(E.mcpPlanJournal(O2, P([{ code: '5199', debit: 100 }, { code: '1101', credit: 100 }]), me).ok, true);
+  // الحساب الموقوف (حساب مخصّص موقوف في الدليل المطوّر): مرفوض مع المفتاح، ويمر بدونه كما كان
+  const offJe = P([{ code: '5877', debit: 100 }, { code: '1101', credit: 100 }]);
+  const O3 = { ...ORG, customAccounts: [{ code: '5877', name: 'مصروف موقوف', kind: 'exp' }] };
+  assert.equal(E.mcpPlanJournal({ ...O3, coaV2: { on: false, meta: { 5877: { off: true } } } }, offJe, me).ok, true, 'بلا coaV2 كما كان');
+  const ro = E.mcpPlanJournal({ ...O3, coaV2: { on: true, meta: { 5877: { off: true } } } }, offJe, me);
+  assert.equal(ro.ok, false); assert.ok(ro.errs.some(e => e.includes('5877') && e.includes('موقوف')), ro.errs.join(' | '));
   // التاريخ المستقبلي: مرفوض فقط بضابط jeFuture
   const fut = P([{ code: '5199', debit: 100 }, { code: '1101', credit: 100 }], '2999-01-01');
   assert.equal(E.mcpPlanJournal(ORG, fut, me).ok, true, 'بلا الضابط كما كان');
