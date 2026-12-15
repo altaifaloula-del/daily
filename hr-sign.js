@@ -104,6 +104,7 @@ export function slipReconcile(docs, ledgerEntries, advances) {
   return (docs || []).filter(d => d && SLIP_TYPES.includes(d.docType)).map(d => {
     const base = { id: d.id, docType: d.docType, status: d.status };
     if (d.status === 'voided') return { ...base, ok: true, why: 'voided' };
+    if (d.amtHidden) return { ...base, ok: true, why: 'hidden', skip: true };   // v56.262 (H3d): نسخة فرع مجرّدة — صدرت في وضع الفصل ونسختها المحمية قائمة
     if (d.docType === 'corrective' && !(Number(d.amount) > 0)) return { ...base, ok: true, why: 'no-amount', skip: true };
     if (d.docType === 'payslip') { const k = 'emp:' + d.employeeId + '|' + d.month; if (!pay.has(k)) return { ...base, ok: false, why: 'no-payout' };
       return near(pay.get(k), d.amount) ? { ...base, ok: true, why: 'match' } : { ...base, ok: false, why: 'amount' }; }
@@ -114,4 +115,36 @@ export function slipReconcile(docs, ledgerEntries, advances) {
     return near(A.reduce((s, a) => s + (Number(a.amount) || 0), 0), d.amount) ? { ...base, ok: true, why: 'match' } : { ...base, ok: false, why: 'amount' };
   });
 }
-export const RECON_AR = { match: 'مطابق', voided: 'ملغى', 'no-amount': 'بلا مبلغ (يبقى على المسار القديم)', 'no-payout': 'لا قيد صرف للموظف في الشهر', amount: 'المبلغ يختلف عن المصدر المحاسبي', 'no-advance': 'لا حركة سلف مرتبطة', 'no-ref': 'بلا رقم مرجع للمكافأة أو الجزاء', employee: 'حركة السلف لموظف آخر', 'no-branch': 'خارج مستندات الفروع (في المستند المركزي) — يحتاج قرار المالك' };
+export const RECON_AR = { match: 'مطابق', voided: 'ملغى', 'no-amount': 'بلا مبلغ (يبقى على المسار القديم)', 'no-payout': 'لا قيد صرف للموظف في الشهر', amount: 'المبلغ يختلف عن المصدر المحاسبي', 'no-advance': 'لا حركة سلف مرتبطة', hidden: 'مجرّد في الفرع (صدر في وضع الفصل — نسخته محمية)', 'no-ref': 'بلا رقم مرجع للمكافأة أو الجزاء', employee: 'حركة السلف لموظف آخر', 'no-branch': 'خارج مستندات الفروع (في المستند المركزي) — يحتاج قرار المالك' };
+
+/* ===== v56.262 (H3d، قرار المالك H3-6/1) — وضع الفصل: نسخة الفرع بلا مبالغ =====
+   في وضع الفصل (org.hrPii.mode='split' مع slipSrv) تُحفظ القسيمة وإشعار المكافأة/الجزاء والمحضر بغرامة في مستند الفرع
+   **بلا المبلغ ولا البنود** (amtHidden)، والمبلغ في السجل المحمي hr_slips وحده (يعرضه الكشك من الخادم بعد التحقق). */
+export const hrsSplit = (org) => !!(org && org.hrPii && org.hrPii.on === true && org.hrPii.slipSrv === true && org.hrPii.mode === 'split');
+export function hrsStrip(d) {
+  if (!d || typeof d !== 'object') return d;
+  const { lines, ...rest } = d;
+  return { ...rest, amount: null, amtHidden: true };
+}
+/** المبلغ من المصدر المحاسبي (استدراك نسخة محمية فشلت ونسخة الفرع مجرّدة): القسيمة = صرف الراتب للموظف في الشهر،
+ *  والمكافأة/الجزاء/الغرامة = حركة السلف المرتبطة لنفس الموظف. يعيد رقمًا أو null (لا يُخمَّن) */
+export function slipSourceAmount(d, ledgerEntries, advances) {
+  if (!d || !SLIP_TYPES.includes(d.docType)) return null;
+  if (d.docType === 'payslip') {
+    const L = (ledgerEntries || []).filter(e => e && e.kind === 'salary_payout' && e.status !== 'void' && e.partnerKey === 'emp:' + d.employeeId && e.month === d.month);
+    return L.length ? Math.round(L.reduce((s, e) => s + (Number(e.debit) || 0), 0) * 100) / 100 : null;
+  }
+  if (!d.refId) return null;
+  const f = d.docType === 'corrective' ? 'correctiveId' : 'rewardId';
+  const A = (advances || []).filter(a => a && a[f] === d.refId && a.status !== 'void' && !a.voidAt && !a.voidedAt);
+  if (!A.length || A.some(a => String(a.employeeId || '') !== String(d.employeeId || ''))) return null;
+  return Math.round(A.reduce((s, a) => s + (Number(a.amount) || 0), 0) * 100) / 100;
+}
+/** مبلغ المكافأة/الجزاء المعتمد للتقارير (قرار المالك 8: مرجعها السلف المركزية): في وضع الفصل (finalHidden) من السلف المرتبطة،
+ *  وإلا من الطلب. يعيد null إن كان محجوبًا ولا سلف مقروءة (جهاز الفرع) — يُستبعد من المجموع ويُعلَّم «محجوب» */
+export function rwFinalAmt(r, advances) {
+  if (!r) return 0;
+  if (!r.finalHidden) return Number(r.amount) || 0;
+  const A = (advances || []).filter(a => a && a.rewardId === r.id && a.status !== 'void' && !a.voidAt && !a.voidedAt && String(a.employeeId || '') === String(r.employeeId || ''));
+  return A.length ? Math.round(A.reduce((s, a) => s + (Number(a.amount) || 0), 0) * 100) / 100 : null;
+}

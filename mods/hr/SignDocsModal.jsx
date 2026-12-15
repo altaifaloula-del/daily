@@ -7,7 +7,7 @@ import { SrvSignModal } from './SrvSignModal.jsx';   // v56.258 (H3b)
 export function SignDocsModal(props) {
   // v56.258 (H3b): التوقيع عبر الخادم مفعّل ⇒ القسائم والإشعارات المالية برقم التوقيع (الإجازات كما كانت)
   const { org, docs } = props;
-  const srvDocs = hrsOn(org) ? (docs || []).filter(d => d && d.status === 'pending' && ['payslip', 'reward', 'penalty', 'corrective'].includes(d.docType) && !(d.docType === 'corrective' && !(Number(d.amount) > 0))) : [];
+  const srvDocs = hrsOn(org) ? (docs || []).filter(d => d && d.status === 'pending' && ['payslip', 'reward', 'penalty', 'corrective'].includes(d.docType) && !(d.docType === 'corrective' && !d.amtHidden && !(Number(d.amount) > 0))) : [];
   if (srvDocs.length) return <SrvSignModal {...props} docs={srvDocs} />;
   return <SignDocsLocal {...props} />;
 }

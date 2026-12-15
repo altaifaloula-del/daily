@@ -6,6 +6,7 @@ import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قر
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { hrpCan } from '../../hr-pii.js';   // v56.258 (H3b)
 import { hrsOn, HRS_APPROVE_MSG } from '../../App.jsx';
+import { hrsSplit } from '../../hr-sign.js';   // v56.262 (H3d) وضع الفصل: الغرامة النهائية لا تُحفظ في نسخة الفرع
 
 export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const role = ROLES[me.role] || {};
@@ -109,10 +110,10 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
         return {
           ...d,
           advances: !adv ? (d.advances || []) : (hasAdv ? (d.advances || []).map(a => a.correctiveId === r.id && !fiVoided(a) ? { ...a, amount: fineAmt } : a) : [adv, ...(d.advances || [])]),
-          hrCorrective: (d.hrCorrective || []).map(x => x.id === r.id ? { ...x, status: 'approved', fineAmount: fineAmt, decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO(), decisionNote: note, expiresAt: correctiveExpiry(r.date, eraseDays), advanceId: adv ? adv.id : '', signRefId: r.id } : x),
+          hrCorrective: (d.hrCorrective || []).map(x => x.id === r.id ? { ...x, status: 'approved', ...(fineAmt && hrsSplit(org) ? { fineAmount: null, fineHidden: true } : { fineAmount: fineAmt, fineHidden: false }), decidedBy: me.id, decidedByName: me.name, decidedAt: nowISO(), decisionNote: note, expiresAt: correctiveExpiry(r.date, eraseDays), advanceId: adv ? adv.id : '', signRefId: r.id } : x),
           hrSignDocs: (d.hrSignDocs || []).some(x => x.refId === r.id && x.status !== 'voided') ?   /* إعادة الاعتماد بعد التراجع: المحضر الملغى لا يمنع إصدار جديد */ (d.hrSignDocs || []) : [correctiveSignDoc({ ...r, fineAmount: fineAmt }, me), ...(d.hrSignDocs || [])]
         };
-      }, { actionType: 'approve', targetType: 'corrective_action', targetId: r.id, branchName: r.branchName, title: 'اعتماد إجراء تأديبي', details: r.employeeName + ' · ' + (r.title || '') + ' · ' + penTypeAr(r.penaltyType) + (fineAmt ? ' · غرامة ' + money(fineAmt) + ' ر.س لشهر ' + month : '') + ' · صدر محضر للتوقيع' + (note ? ' · ' + note : '') });
+      }, { actionType: 'approve', targetType: 'corrective_action', targetId: r.id, branchName: r.branchName, title: 'اعتماد إجراء تأديبي', details: r.employeeName + ' · ' + (r.title || '') + ' · ' + penTypeAr(r.penaltyType) + (fineAmt ? ' · غرامة' + (hrsSplit(org) ? '' : ' ' + money(fineAmt) + ' ر.س') + ' لشهر ' + month : '') + ' · صدر محضر للتوقيع' + (note ? ' · ' + note : '') });
       if (ok) say('اعتُمد الإجراء ✓' + (fineAmt ? ' ورُحِّلت الغرامة لمسيّر رواتب ' + month : '') + ' وصدر محضر بالعلم للتوقيع');
     } else {
       if (!note) return say('اكتب سبب الرفض في الملاحظة', 'no');
@@ -219,7 +220,7 @@ export function Corrective({ org, ops, me, myBranches, commit, commitOrg, say })
               <td style={{ fontSize: 12 }}>{r.title || '—'}{r.category ? <div style={{ fontSize: 10.5, color: 'var(--muted)' }}>{r.category}</div> : null}{r.description ? <div style={{ fontSize: 10.5, color: 'var(--faint)' }}>{r.description}</div> : null}</td>
               <td className="num">{r.level}</td>
               <td>{penBadge(r.penaltyType)}</td>
-              <td className="num">{r.penaltyType === 'fine' ? money(r.fineAmount || 0) : '—'}</td>
+              <td className="num">{r.penaltyType === 'fine' ? (r.fineHidden ? <span style={{ color: 'var(--faint)', fontFamily: "'IBM Plex Sans Arabic', sans-serif", direction: 'rtl', whiteSpace: 'normal' }}>محجوب</span> : money(r.fineAmount || 0)) : '—'}</td>
               <td className="num" style={{ fontSize: 11.5 }}>{r.date}{r.status === 'approved' && r.expiresAt ? <div style={{ fontSize: 10, color: 'var(--faint)' }}>يُمحى {r.expiresAt}</div> : null}</td>
               <td>{statusBadge(r.status)}{r.decisionNote ? <div style={{ fontSize: 10.5, color: 'var(--muted)' }}>{r.decisionNote}</div> : null}{r.status === 'approved' && (() => { const sd = (ops.hrSignDocs || []).find(x => x.refId === r.id); return sd ? <div style={{ marginTop: 3 }}><span className={'badge ' + (sd.status === 'signed' ? 'b-mint' : sd.status === 'voided' ? 'b-dim' : 'b-amber')} style={{ fontSize: 9.5 }}><PenLine size={10} />{sd.status === 'signed' ? 'وقّع المحضر' : sd.status === 'voided' ? 'محضر مُلغى' : 'بانتظار توقيع الموظف'}</span></div> : null; })()}{r.objection ? <div style={{ marginTop: 3, fontSize: 10.5, color: 'var(--amber)' }}>تظلّم: {r.objection.text}{r.objection.decidedNote ? <div style={{ color: 'var(--mint)' }}>القرار: {r.objection.decidedNote}</div> : null}</div> : null}</td>
               {actions && <td>{actions(r)}</td>}

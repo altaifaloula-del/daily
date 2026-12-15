@@ -4,7 +4,8 @@ import { FileBarChart, Printer, Download, LayoutDashboard, Fingerprint, Coins, C
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } from 'recharts';
 import { Kpi, chartTone, hrAttendanceDetail, hrEmpStats, hrScoreFor, makeXlsx, money, printA4, attToday } from '../../App.jsx';
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';
+import { rwFinalAmt } from '../../hr-sign.js';   // v56.262 (H3d، قرار المالك 8): المبلغ المعتمد من السلف المركزية في وضع الفصل   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
   const branches = (myBranches || []).filter(b => b.isActive !== false);
@@ -31,7 +32,7 @@ export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
       agg.tasksExpected += st.tasksExpected; agg.tasksDone += st.tasksDone; agg.points += st.manualPts + st.autoPts;
       const sc = hrScoreFor(org, ops, e, y); if (sc.score != null) agg.scores.push(sc.score);
     });
-    (ops.rewardRequests || []).filter(r => r.branchId === bId && r.month === y && r.status === 'approved').forEach(r => { if (r.kind === 'reward') agg.rewards += Number(r.amount) || 0; else agg.penalties += Number(r.amount) || 0; });
+    (ops.rewardRequests || []).filter(r => r.branchId === bId && r.month === y && r.status === 'approved').forEach(r => { const v = rwFinalAmt(r, ops.advances) || 0; if (r.kind === 'reward') agg.rewards += v; else agg.penalties += v; });
     return { ...agg, onTimePct: pct(agg.onTime, agg.scheduled), taskPct: pct(agg.tasksDone, agg.tasksExpected), avgScore: agg.scores.length ? Math.round(agg.scores.reduce((a, b) => a + b, 0) / agg.scores.length) : null };
   };
   const sumAgg = (list) => {
@@ -58,7 +59,7 @@ export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
   const rwRows = repBranches.flatMap(b => empsOf(b.id).map(e => {
     const reqs = (ops.rewardRequests || []).filter(r => r.employeeId === e.id && r.month === ym);
     const st = hrEmpStats(org, ops, e, from, to);
-    return { e, b, rewards: reqs.filter(r => r.kind === 'reward' && r.status === 'approved').reduce((a, r) => a + Number(r.amount || 0), 0), penalties: reqs.filter(r => r.kind === 'penalty' && r.status === 'approved').reduce((a, r) => a + Number(r.amount || 0), 0), pending: reqs.filter(r => r.status === 'pending').length, rejected: reqs.filter(r => r.status === 'rejected').length, points: st.manualPts + st.autoPts, score: hrScoreFor(org, ops, e, ym).score };
+    return { e, b, rewards: reqs.filter(r => r.kind === 'reward' && r.status === 'approved').reduce((a, r) => a + (rwFinalAmt(r, ops.advances) || 0), 0), penalties: reqs.filter(r => r.kind === 'penalty' && r.status === 'approved').reduce((a, r) => a + (rwFinalAmt(r, ops.advances) || 0), 0), pending: reqs.filter(r => r.status === 'pending').length, rejected: reqs.filter(r => r.status === 'rejected').length, points: st.manualPts + st.autoPts, score: hrScoreFor(org, ops, e, ym).score };
   }));
   const rwHead = ['الموظف', 'الفرع', 'مكافآت معتمدة', 'جزاءات معتمدة', 'الصافي', 'طلبات معلّقة', 'مرفوضة', 'صافي النقاط', 'درجة الأداء'];
   const rwLine = (r) => [r.e.name, r.b.name, r.rewards, r.penalties, r.rewards - r.penalties, r.pending, r.rejected, r.points, r.score == null ? '' : r.score];
