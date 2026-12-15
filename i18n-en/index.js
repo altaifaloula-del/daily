@@ -129,6 +129,8 @@ import * as P94 from './b90-hr-sign.js';   // v56.258 التوقيع عبر ال
 parts.push(P94);
 import * as P96 from './b92-party-pick.js';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء والشركاء (P95/b91 محجوزان لفرع hr-pin-doc)
 parts.push(P96);
+import * as P102 from './b98-rfq-sup-search.js';   // v56.284 منتقي موردي طلب عروض الأسعار بالبحث (b98/P102)
+parts.push(P102);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

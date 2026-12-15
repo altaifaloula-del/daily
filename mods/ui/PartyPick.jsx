@@ -3,11 +3,11 @@
    التركيز لا يُبرز أول خيار: يُبرز المختار حاليًا (أو لا شيء) فلا يغيّر Enter القيمة قبل التنقل أو الكتابة، والخروج بـ Tab يغلق القائمة.
    freeText (اختياري، مطفأ افتراضيًا): خانة واحدة للعميل — الكتابة تبحث في المسجّلين، ويُعرض خيار «استخدام «النص» كعميل غير مسجّل» ما لم يطابق اسمًا مسجّلًا؛
    اختيار المسجّل ⇒ onChange(key)، والنص الحر ⇒ onText(name) (وكذلك Enter أو Tab أو النقر خارج الخانة بعد الكتابة — والثلاثة سواء: المطابق تمامًا ⇒ المسجّل، وإلا غير مسجّل)، ومسح النص ⇒ onChange('').
-   PartyMultiPick: اختيار متعدد (طلب عروض الأسعار، موردو المواد في الربحية) — بحث فوق القائمة والمختار شارات قابلة للإزالة. */
+   PartyMultiPick: اختيار متعدد (طلب عروض الأسعار، موردو المواد في الربحية) — v56.284 البحث هو الأساس: خانة بحث تفتح النتائج، والمختار شارات قابلة للإزالة. */
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useDropFit } from './dropFit.js';
-import { X } from 'lucide-react';
-import { partyPickOn, partyFilter, partyExact, partyCode, partyPhone, partyVat, partyTypeAr } from '../../party-pick.js';
+import { X, Search, Check } from 'lucide-react';
+import { partyPickOn, partyFilter, partyExact, partyCode, partyPhone, partyVat, partyTypeAr, partyHl } from '../../party-pick.js';
 
 const keyOf = (getKey) => (p) => String(getKey ? getKey(p) : (p.key != null ? p.key : p.id));
 const muted = { color: 'var(--dim)', fontSize: 12 };   // v56.266 مراجعة التصميم: --dim بدل --faint (تباين AA للنص الثانوي)
@@ -88,26 +88,69 @@ export function PartyMultiPick({ org, children, ...rest }) {
 }
 
 const MULTI_MAX = 200;
-function PartyMultiBox({ parties, values, onToggle, getKey, ariaLabel, listLabel, itemLabel, placeholder, dataTag }) {
+/* v56.284 — طلب المالك: «ألغِ الموردين بهذا الشكل واجعل البحث أساسيًا» — لا جدار مربعات اختيار: خانة بحث (combobox) تفتح قائمة نتائج مرتّبة بالأفضل تطابقًا،
+   والنقر أو Enter يضيف الجهة أو يزيلها (القائمة تبقى مفتوحة لاختيار المزيد)، والمختار شارات قابلة للإزالة مع عدّاد. Backspace في خانة فارغة يزيل آخر شارة، وEsc يغلق القائمة وحدها.
+   البحث كما في PartyPick: أي جزء من الاسم أو رقم الجهة أو الجوال أو الرقم الضريبي، بعدة كلمات بأي ترتيب، مع تجاهل الهمزات والتشكيل والتاء المربوطة؛ والجزء المطابق مُبرز.
+   min (اختياري): أقل عدد مطلوب — تلميح فقط، والتحقق عند الحفظ يبقى في موضعه. عرض واختيار فقط: onToggle(key, on) بالقيمة نفسها. */
+function Hl({ text, q, digits }) {
+  return <>{partyHl(text, q, digits).map(([t, m], i) => m ? <mark key={i} data-partymulti-hl style={{ background: 'transparent', color: 'inherit', fontWeight: 800, textDecoration: 'underline', textDecorationColor: 'var(--acc, var(--brass))', textDecorationThickness: 2, textUnderlineOffset: 3 }}>{t}</mark> : <React.Fragment key={i}>{t}</React.Fragment>)}</>;
+}
+function MultiMeta({ p, q }) {
+  const code = partyCode(p), ph = partyPhone(p), vat = partyVat(p);
+  return <>
+    {code ? <small className="num" style={muted}><bdi><Hl text={code} q={q} /></bdi></small> : null}
+    {ph ? <small className="num" style={muted}><bdi><Hl text={ph} q={q} digits /></bdi></small> : null}
+    {vat ? <small className="num" style={muted}><bdi><Hl text={vat} q={q} /></bdi></small> : null}
+  </>;
+}
+function PartyMultiBox({ parties, values, onToggle, getKey, ariaLabel, listLabel, itemLabel, placeholder, dataTag, min }) {
   const list = parties || []; const K = keyOf(getKey); const sel = (values || []).map(String);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [hi, setHi] = useState(-1);
+  const uid = useId(), lid = 'ptm-l-' + uid; const box = useRef(null), inp = useRef(null);
   const all = useMemo(() => partyFilter(list, q, Infinity), [list, q]);
   const res = all.slice(0, MULTI_MAX);
   const byKey = useMemo(() => new Map(list.map(p => [K(p), p])), [list]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // القائمة داخل مجرى الصفحة تحت خانة البحث (لا تطفو): لا تغطي الشارات ولا تُقصّ أسفل النافذة، وتُمرَّر إلى مجال الرؤية عند فتحها
+  const lst = useRef(null);
+  useEffect(() => { if (open && lst.current && lst.current.scrollIntoView) lst.current.scrollIntoView({ block: 'nearest' }); }, [open]);
+  // الإغلاق بعد اكتمال النقر خارج المنتقي (click لا mousedown/blur): القائمة داخل مجرى الصفحة، وطيّها قبل رفع الزر كان يُزيح الزر المنقور (مثل «إنشاء الطلب») فيضيع النقر
+  useEffect(() => { if (!open) return; const h = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); }; document.addEventListener('click', h); return () => document.removeEventListener('click', h); }, [open]);
+  useEffect(() => { if (open && hi >= 0) { const el = document.getElementById(lid + '-' + hi); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); } }, [open, hi, lid]);
+  const toggle = (k) => { if (onToggle) onToggle(k, !sel.includes(k)); };
+  const key = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi(h => Math.min(h + 1, res.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); }
+    else if (e.key === 'Enter') { if (open && hi >= 0 && res[hi]) { e.preventDefault(); toggle(K(res[hi])); } else e.preventDefault(); }
+    else if (e.key === 'Escape') { if (open) { e.stopPropagation(); setOpen(false); } }
+    else if (e.key === 'Tab') setOpen(false);
+    else if (e.key === 'Backspace' && !q && sel.length && onToggle) onToggle(sel[sel.length - 1], false);
+  };
+  const short = min > 0 && sel.length < min;
   return (
-    <div data-partymulti={dataTag || ''} style={{ display: 'grid', gap: 8 }}>
+    <div ref={box} data-partymulti={dataTag || ''} style={{ display: 'grid', gap: 8 }}>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }} data-partymulti-sel>
         <small style={{ color: 'var(--dim)' }}>المختار: <b className="num">{sel.length}</b></small>
+        {short ? <small style={{ color: 'var(--amber)' }} data-partymulti-min>{'المطلوب ' + min + ' على الأقل'}</small> : null}
         {sel.map(k => { const p = byKey.get(k); const nm = p ? p.name : k; return <span key={k} className="pf-chip on" style={{ cursor: 'default' }} data-partymulti-chip={k}>
-          <bdi>{nm}</bdi><button type="button" className="btn sm gh" data-partymulti-rm style={{ minHeight: 44, minWidth: 44, padding: 0, marginBlock: -12, marginInlineStart: -6, marginInlineEnd: -10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 0, background: 'transparent' }} aria-label={'إزالة ' + nm + ' من المختار'} onClick={() => onToggle && onToggle(k, false)}><X size={16} aria-hidden="true" /></button></span>; })}
+          <bdi>{nm}</bdi><button type="button" className="btn sm gh" data-partymulti-rm style={{ minHeight: 44, minWidth: 44, padding: 0, marginBlock: -12, marginInlineStart: -6, marginInlineEnd: -10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 0, background: 'transparent' }} aria-label={'إزالة ' + nm + ' من المختار'} onMouseDown={e => { if (open) e.preventDefault(); }} onClick={() => onToggle && onToggle(k, false)}><X size={16} aria-hidden="true" /></button></span>; })}
       </div>
-      <input className="inp" type="search" aria-label={ariaLabel || 'بحث'} placeholder={placeholder || 'ابحث بالاسم أو الرمز أو الجوال'} value={q} onChange={e => setQ(e.target.value)} style={{ minHeight: 44 }} data-partymulti-q />
-      <div role="group" aria-label={listLabel || 'القائمة'} style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: 4 }} data-partymulti-list>
-        {res.length === 0 && <div style={{ padding: '10px 12px', color: 'var(--dim)', fontSize: 12.5 }}>لا جهة مطابقة — جرّب جزءًا آخر من الاسم أو الرمز أو الجوال</div>}
-        {res.map(p => { const k = K(p), on = sel.includes(k); return <label key={k} data-partymulti-opt={k} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', minHeight: 44, padding: '6px 10px', borderRadius: 8, cursor: 'pointer', fontSize: 13, background: on ? 'var(--acc-soft)' : 'transparent' }}>
-          <input type="checkbox" aria-label={(itemLabel ? itemLabel + ' ' : '') + p.name} checked={on} onChange={e => onToggle && onToggle(k, e.target.checked)} />
-          <span><bdi>{p.name}</bdi></span><PartyMeta p={p} /></label>; })}
-        {all.length > res.length && <div style={{ padding: '8px 10px', ...muted }}>يظهر <span className="num">{res.length}</span> من <span className="num">{all.length}</span> — اكتب جزءًا من الاسم للتضييق</div>}
+      <div style={{ minWidth: 0 }}>
+        <div style={{ position: 'relative' }}><span aria-hidden="true" style={{ position: 'absolute', insetInlineStart: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--dim)', display: 'inline-flex', pointerEvents: 'none' }}><Search size={16} /></span>
+        <input ref={inp} className="inp" role="combobox" aria-expanded={open} aria-controls={lid} aria-autocomplete="list" aria-label={ariaLabel || 'بحث'}
+          aria-activedescendant={open && hi >= 0 && res[hi] ? lid + '-' + hi : undefined} autoComplete="off" spellCheck={false}
+          placeholder={placeholder || 'ابحث بالاسم أو الرقم أو الجوال أو الرقم الضريبي'} value={q}
+          onFocus={() => setOpen(true)} onChange={e => { const v = e.target.value; setQ(v); setOpen(true); setHi(v.trim() ? 0 : -1); }} onKeyDown={key}
+          style={{ width: '100%', minHeight: 44, paddingInlineStart: 36 }} data-partymulti-q /></div>
+        {open && <div ref={lst} id={lid} role="listbox" aria-multiselectable="true" aria-label={listLabel || 'القائمة'} data-partymulti-list onMouseDown={e => e.preventDefault()}
+          style={{ marginTop: 4, padding: 4, maxHeight: 300, overflowY: 'auto', background: 'var(--ink2)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: '0 6px 18px rgba(0,0,0,.12)' }}>
+          {res.length === 0 && <div role="option" aria-disabled="true" aria-selected="false" style={{ padding: '10px 12px', color: 'var(--dim)', fontSize: 12.5 }}>لا جهة مطابقة — جرّب جزءًا آخر من الاسم أو الرقم أو الجوال</div>}
+          {res.map((p, i) => { const k = K(p), on = sel.includes(k); return <div key={k} id={lid + '-' + i} role="option" aria-selected={on} aria-label={(itemLabel ? itemLabel + ' ' : '') + p.name} data-partymulti-opt={k}
+            onMouseDown={e => { e.preventDefault(); toggle(k); }} onMouseEnter={() => setHi(i)}
+            style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', minHeight: 44, padding: '6px 10px', borderRadius: 8, cursor: 'pointer', fontSize: 13, background: i === hi ? 'var(--acc-soft)' : 'transparent', outline: on ? '1px solid var(--acc, var(--brass))' : 0, outlineOffset: -1 }}>
+            <span aria-hidden="true" style={{ width: 18, height: 18, flex: '0 0 18px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 5, border: '1.5px solid ' + (on ? 'var(--acc, var(--brass))' : 'var(--line)'), background: on ? 'var(--acc, var(--brass))' : 'transparent', color: 'var(--ink2)' }}>{on ? <Check size={13} /> : null}</span>
+            <span style={{ fontWeight: 600 }}><bdi><Hl text={p.name} q={q} /></bdi></span><MultiMeta p={p} q={q} /></div>; })}
+          {all.length > res.length && <div style={{ padding: '8px 10px', ...muted }}>يظهر <span className="num">{res.length}</span> من <span className="num">{all.length}</span> — اكتب جزءًا من الاسم للتضييق</div>}
+        </div>}
       </div>
     </div>);
 }

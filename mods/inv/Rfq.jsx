@@ -1,11 +1,11 @@
 /* v49.2 — MQ-024: طلبات عروض الأسعار (RFQ): إنشاء الطلب لعدة موردين، طباعته، إدخال العروض، المقارنة، والترسية إلى أوامر شراء */
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus, Printer, Check, X, FileText } from 'lucide-react';
 import { RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, ROLES, Modal, Field, ItemPick, _xe, money, nowISO, printA4, today, uid, signoff, sigFailMsg } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { RfqApp } from '../shell/RfqApp.jsx';
 import { PartyMultiPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
-import { roleHasTab } from '../../App.jsx';   // v56.90 «واجهة العمل v2» الدفعة 1 — لا يُرسم إلا مع shell
+import { roleHasTab, buildPartners } from '../../App.jsx';   // v56.90 «واجهة العمل v2» الدفعة 1 — لا يُرسم إلا مع shell
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const supName = (org, id) => ((org.suppliers || []).find(s => s.id === id) || {}).name || id;
@@ -18,6 +18,11 @@ export function Rfq({ org, ops, me, commit, say, shell, pulse }) {
   const [openId, setOpenId] = useState(''); // الطلب المعروض
   const [qEd, setQEd] = useState(null);     // إدخال عرض مورد
   const cur = list.find(x => x.id === openId) || null;
+  /* v56.284 منتقي الموردين بالبحث: رقم المورد نفسه الظاهر في دفتر الشركاء («مورد-012») — من بطاقات المنشأة وحدها (بلا حركات)، ويُحسب فقط والنافذة مفتوحة */
+  const edOpen = !!ed, brParts = ops.branchPartners;
+  const supPick = useMemo(() => { if (!edOpen) return [];
+    const codes = new Map(buildPartners(org, { branchPartners: brParts }).filter(x => x.type === 'supplier' && !x.custom).map(x => [x.id, x.code]));
+    return (org.suppliers || []).filter(s => s.isActive !== false).map(s => ({ ...s, code: s.code || codes.get(s.id) || '' })); }, [edOpen, org, brParts]);
 
   const newRfq = () => setEd({ title: '', due: '', lines: [{ key: uid('rl'), itemId: '', desc: '', unit: '', qty: '' }], suppliers: [] });
   const saveRfq = async () => {
@@ -130,7 +135,7 @@ export function Rfq({ org, ops, me, commit, say, shell, pulse }) {
           </div>; })}
         <button className="btn sm" onClick={() => setEd(x => ({ ...x, lines: [...x.lines, { key: uid('rl'), itemId: '', desc: '', unit: '', qty: '' }] }))}><Plus size={13} />صنف</button>
         <div className="lbl" style={{ marginTop: 10 }}>الموردون (اثنان على الأقل)</div>
-        <PartyMultiPick org={org} parties={(org.suppliers || []).filter(s => s.isActive !== false)} getKey={s => s.id} values={ed.suppliers} itemLabel="مورد" ariaLabel="ابحث عن مورد" listLabel="قائمة الموردين" dataTag="rfq"
+        <PartyMultiPick org={org} parties={supPick} getKey={s => s.id} values={ed.suppliers} min={2} itemLabel="مورد" ariaLabel="ابحث عن مورد" listLabel="قائمة الموردين" placeholder="ابحث عن مورد بالاسم أو رقم المورد أو الجوال أو الرقم الضريبي" dataTag="rfq"
           onToggle={(_id, _on) => setEd(x => ({ ...x, suppliers: _on ? (x.suppliers.includes(_id) ? x.suppliers : [...x.suppliers, _id]) : x.suppliers.filter(y => y !== _id) }))}>
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>{(org.suppliers || []).filter(s => s.isActive !== false).map(s => <label key={s.id} className="row" style={{ gap: 5, fontSize: 12.5 }}>
           <input type="checkbox" aria-label={'مورد ' + s.name} checked={ed.suppliers.includes(s.id)} onChange={e => setEd(x => ({ ...x, suppliers: e.target.checked ? [...x.suppliers, s.id] : x.suppliers.filter(y => y !== s.id) }))} />{s.name}</label>)}</div></PartyMultiPick>

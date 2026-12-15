@@ -32,6 +32,7 @@ export function partyRank(p, q) {
   const t = acctNorm(q); if (!t) return 9;
   const n = acctNorm(p && p.name);
   if (n === t) return 0;
+  if (partyCodeHit(p, t)) return 0;   // v56.284 رقم المورد مطابق: «مورد-012» أو «12» أو «012»
   if (n.startsWith(t)) return 1;
   if (n.split(' ').some(w => w.startsWith(t))) return 2;
   const d = t.replace(/[\s\-+()]/g, '');
@@ -61,4 +62,37 @@ export function partyFieldsMatch(fields, q) {
   const t = acctNorm(q); if (!t) return true;
   const hay = acctNorm((fields || []).filter(v => v != null && v !== '').join(' '));
   return t.split(' ').every(w => hay.includes(w));
+}
+
+/* v56.284 — منتقي الموردين بالبحث (طلب عروض الأسعار): رقم الجهة المطابق تمامًا يتصدّر، وإبراز الجزء المطابق في الاسم والرقم والجوال والرقم الضريبي. عرض فقط. */
+/** رقم الجهة مطابق: النص كاملًا (بعد التطبيع)، أو رقمه التسلسلي وحده («12» أو «012» ⇐ «مورد-012») */
+export function partyCodeHit(p, q) {
+  const c = acctNorm(partyCode(p)), t = acctNorm(q); if (!c || !t) return false;
+  if (c === t) return true;
+  const m = /(\d+)$/.exec(c);
+  return !!m && /^\d+$/.test(t) && Number(m[1]) === Number(t);
+}
+
+/** يقسم النص إلى مقاطع [نص، مطابق؟] حسب كلمات البحث، مع تجاهل الهمزات والتشكيل والتاء المربوطة والأرقام الهندية كما في البحث نفسه.
+ *  digitsOnly: للجوال — تُتجاهل المسافات والشرطات في النص الأصلي عند المطابقة. */
+export function partyHl(text, q, digitsOnly) {
+  const src = String(text == null ? '' : text); const t = acctNorm(q);
+  if (!src || !t) return src ? [[src, false]] : [];
+  // خريطة: كل حرف في النص المطبَّع ⇐ موضعه في النص الأصلي
+  let norm = '', map = [];
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (digitsOnly && /[\s\-+()]/.test(ch)) continue;
+    let n = /\s/.test(ch) ? ' ' : acctNorm(ch);
+    if (n === ' ' && (norm === '' || norm.endsWith(' '))) continue;
+    for (const c of n) { norm += c; map.push(i); }
+  }
+  const on = new Array(src.length).fill(false);
+  const words = t.split(' ').map(w => digitsOnly ? w.replace(/[\s\-+()]/g, '') : w).filter(Boolean);
+  for (const w of words) { let k = norm.indexOf(w); while (k >= 0) { for (let j = k; j < k + w.length; j++) on[map[j]] = true; k = norm.indexOf(w, k + w.length); } }
+  // الحروف المحذوفة بالتطبيع (التشكيل) داخل مقطع مطابق تُلحق به كي لا يتقطّع الإبراز
+  for (let i = 1; i < src.length; i++) if (!on[i] && on[i - 1] && acctNorm(src[i]) === '' && !/\s/.test(src[i])) on[i] = true;
+  if (digitsOnly) for (let i = 1; i < src.length - 1; i++) if (!on[i] && /[\s\-+()]/.test(src[i])) { let a = i - 1, b = i + 1; while (b < src.length - 1 && /[\s\-+()]/.test(src[b])) b++; if (on[a] && on[b]) for (let j = i; j < b; j++) on[j] = true; }
+  const out = []; for (let i = 0; i < src.length; i++) { const last = out[out.length - 1]; if (last && last[1] === on[i]) last[0] += src[i]; else out.push([src[i], on[i]]); }
+  return out;
 }
