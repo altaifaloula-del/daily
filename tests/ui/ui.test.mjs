@@ -11377,3 +11377,30 @@ test('v56.258 التوقيع عبر الخادم (H3b): مطفأ ⇒ كما كا
   assert.equal(d.status, 'signed'); assert.equal(d.srv, true); assert.equal(d.signedAt, '2026-12-15T09:00:00.000Z', 'وقت الخادم'); assert.equal(d.pinVerified, true);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.262 وضع الفصل (H3d): المعتمِد يعدّل المبلغ، ونسخة الفرع بلا المبلغ النهائي، والكشك يعرض «محجوب»', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-split-262'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 }, deviceScaleFactor: 2 }, 'live/Hub/admin/hr:rewards');
+  await p.route('**/api/hr/sign/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
+  await p.waitForSelector('text=قائمة الاعتماد', { timeout: 15000 }); await settle(p);
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, hrPii: { on: true, mode: 'split', slipSrv: true } })); window.__hrpSet(['sal', 'nat', 'iban', 'id', 'mob']);
+    window.setOps(o => ({ ...o, rewardRequests: [{ id: 'rwq1', branchId: 'b1', branchName: 'المثال طيبة', employeeId: 'e1', employeeName: 'أحمد علي', kind: 'reward', amount: 300, reason: 'تميز', month: '2099-01', source: 'manual', status: 'pending', requestedByName: 'مدير الفرع', requestedAt: '2026-12-10T08:00:00.000Z' }] })); });
+  await p.waitForSelector('[data-amt="rwq1"]'); await p.fill('[data-amt="rwq1"]', '450');
+  await p.screenshot({ path: dir + '/01-approve-edit.png' });
+  await p.locator('tr', { hasText: 'أحمد علي' }).locator('button', { hasText: 'اعتماد وترحيل' }).click(); await p.waitForTimeout(700);
+  const st = await p.evaluate(() => ({ rq: window.cur.rewardRequests.find(x => x.id === 'rwq1'), adv: window.cur.advances.find(x => x.rewardId === 'rwq1'), sd: window.cur.hrSignDocs.find(x => x.refId === 'rwq1') }));
+  assert.equal(st.rq.status, 'approved'); assert.equal(st.rq.amount, 300, 'الفرع يبقى بالمقترح'); assert.equal(st.rq.finalHidden, true);
+  assert.equal(st.adv.amount, 450, 'السلفة المركزية بالمبلغ المعدّل');
+  assert.equal(st.sd.amount, null, 'إشعار الفرع بلا مبلغ'); assert.equal(st.sd.amtHidden, true); assert.ok(!JSON.stringify(st.sd).includes('450'));
+  await p.locator('button', { hasText: 'الطلبات' }).first().click(); await p.waitForTimeout(300);
+  assert.match(await p.locator('tr', { hasText: 'أحمد علي' }).first().innerText(), /النهائي محجوب/);
+  await p.screenshot({ path: dir + '/02-branch-view.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+  const { p: p2, errs: errs2, ctx: ctx2 } = await open({ viewport: { width: 1300, height: 1000 }, deviceScaleFactor: 2 }, 'live/Hub/admin/hr:esign');
+  await p2.waitForSelector('text=كشك التوقيع الإلكتروني', { timeout: 15000 }); await settle(p2);
+  await p2.evaluate(() => { window.setOrg(g => ({ ...g, hrPii: { on: true, mode: 'split', slipSrv: true } })); window.setOps(o => ({ ...o, hrSignDocs: [{ id: 'sdh', branchId: 'b1', branchName: 'المثال طيبة', employeeId: 'e1', employeeName: 'أحمد علي', docType: 'payslip', month: new Date().toISOString().slice(0, 7), title: 'إقرار', amount: null, amtHidden: true, status: 'pending', issuedAt: '2026-12-01T09:00:00.000Z' }] })); });
+  await p2.waitForTimeout(400); await p2.locator('button', { hasText: 'سجل الإقرارات' }).first().click(); await p2.waitForTimeout(400);
+  const body = await p2.locator('body').innerText(); assert.match(body, /محجوب/, 'المحجوب لا يظهر صفرًا');
+  await p2.screenshot({ path: dir + '/03-esign.png', fullPage: false });
+  assert.deepEqual(errs2, []); await ctx2.close();
+});

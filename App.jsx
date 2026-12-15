@@ -44,6 +44,7 @@ import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeede
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
+import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
@@ -286,7 +287,7 @@ function pinFail(id, now = Date.now()) { try { const r = JSON.parse(localStorage
   localStorage.setItem(pinLockKey(id), JSON.stringify(n >= PIN_MAX_TRIES ? { n: 0, until: now + PIN_LOCK_MS } : { n })); return n >= PIN_MAX_TRIES ? Math.ceil(PIN_LOCK_MS / 60000) : 0; } catch { return 0; } }
 function pinOk(id) { try { localStorage.removeItem(pinLockKey(id)); } catch { } }
 const pinLockMsg = (m) => 'محاولات خاطئة كثيرة — أُوقف الإدخال بالرقم على هذا الجهاز ' + m + ' دقيقة';
-export { hrsOn, hrsNew, hrsGone, hrsRecord, hrsState, HRS_APPROVE_MSG, hrSignApi, hrsQueue };
+export { hrsOn, hrsNew, hrsGone, hrsRecord, hrsState, HRS_APPROVE_MSG, hrSignApi, hrsQueue, hrsResyncItems, hrsSplitApply };
 export { pinKdf, pinMake, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg, PIN_KDF_ITER, PIN_MAX_TRIES };
 /* المسافة بالأمتار بين نقطتين (Haversine) — للتحقّق من نطاق جيوفنس الفرع عند تسجيل الحضور (م3) */
 function haversineMeters(lat1, lng1, lat2, lng2) {
@@ -5678,7 +5679,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.261';
+const APP_VER = 'v56.262';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6779,7 +6780,7 @@ function PlatformApp() {
       if (probe) { say(HRP_PAY_MSG, 'no'); return false; }
     }
     // v41.9: نلتقط قائمة الإغلاقات قبل/بعد آخر تطبيق للتعديل لنسخ الفرق إلى السجلات المستقلة (إن فُعّلت)
-    let hsB = null, hsA = null;   // v56.258 (H3b)
+    let hsB = null, hsA = null, hsFull = null;   // v56.258 (H3b)؛ v56.262 (H3d): hsFull = المستندات الكاملة قبل تجريد نسخة الفرع
     let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null, opB = {}, opA = {}, otB = {}, otA = {}, ohB = {}, ohA = {};
     // v42.2: علامات العرض (_clr*) لا تُحفظ أبدًا — تُنزع من أي إغلاق قبل الكتابة
     // v56.132: log.ms إشارة عرض من موضع الحفظ (draft|pending|posted|saved) — لا تُكتب في سجل التدقيق، ولا أثر لها والمفتاح مطفأ
@@ -6792,9 +6793,14 @@ function PlatformApp() {
       fdB = { pi: d.invoices, si: d.salesInvoices, cv: d.cashVouchers }; fdA = r ? { pi: r.invoices, si: r.salesInvoices, cv: r.cashVouchers } : {};
       opB = {}; opA = {}; OPSR_KINDS.forEach(k => { opB[k] = d[k]; opA[k] = r ? r[k] : undefined; });   // v56.76 المخزون → ops_rec
       otB = {}; otA = {}; OPST_KINDS.forEach(k => { otB[k] = d[k]; otA[k] = r ? r[k] : undefined; });   // v56.78 الخزينة والرواتب → ops_rec
-      ohB = {}; ohA = {}; OPSH_KINDS.forEach(k => { ohB[k] = d[k]; ohA[k] = r ? r[k] : undefined; }); hsB = d.hrSignDocs; hsA = r ? r.hrSignDocs : undefined; return r; });
+      ohB = {}; ohA = {}; OPSH_KINDS.forEach(k => { ohB[k] = d[k]; ohA[k] = r ? r[k] : undefined; }); hsB = d.hrSignDocs; hsA = r ? r.hrSignDocs : undefined; hsFull = null;
+      // v56.262 (H3d): وضع الفصل ⇒ القسيمة/الإشعار الجديد يُحفظ في نسخة الفرع بلا مبلغ ولا بنود، والكامل يُنسخ للسجل المحمي بعد الحفظ
+      if (r && hsA && hsA !== hsB) { const sp = hrsSplitApply(orgNow.current, hsB, hsA); if (sp.full) { hsFull = sp.full; hsA = sp.after; r = { ...r, hrSignDocs: hsA }; } }
+      return r; });
     // v56.258 (H3b): نسخة محمية من القسائم والإشعارات المالية الجديدة في hr_slips بعد نجاح الحفظ — مطفأ حتى org.hrPii.slipSrv
-    if (ok && hsA && hsA !== hsB && hrsOn(orgNow.current)) { const nw = hrsNew(hsB, hsA); if (nw.length) hrsQueue(nw).then(st => { if (st && st.fail) say('⚠ حُفظ المستند، لكن تعذّرت نسخته المحمية (' + st.fail + ') — يلزم صاحب صلاحية الرواتب بدخول التحقق بخطوتين، ثم «مزامنة النسخ المحمية»', 'no'); });
+    // مدقق الأمن 2: حفظ غير مكتمل (كُتب فرع وفشل آخر) ⇒ الكامل يبقى للمزامنة بالبنود، وتنبيه
+    if (!ok && hsFull && hsFull.length) { hrsRetryKeep(hsFull); say('⚠ لم يكتمل الحفظ — إن ظهرت قسائم أو إشعارات في الفرع فاضغط «مزامنة النسخ المحمية» قبل إغلاق الصفحة', 'no'); }
+    if (ok && hsA && hsA !== hsB && hrsOn(orgNow.current)) { const nw = hsFull || hrsNew(hsB, hsA); if (nw.length) hrsQueue(nw).then(st => { if (st && st.fail) say('⚠ حُفظ المستند، لكن تعذّرت نسخته المحمية (' + st.fail + ') — يلزم صاحب صلاحية الرواتب بدخول التحقق بخطوتين، ثم «مزامنة النسخ المحمية»', 'no'); });
       // مدقق صحة العمليات المحاسبية 5: إلغاء أو حذف أو تراجع في نسخة الفرع ⇒ إلغاء النسخة المحمية عبر الخادم بالسبب (لا إقرار مختوم بمبلغ أُلغي)
       const gone = hrsGone(hsB, hsA); if (gone.length) hrsVoidQueue(gone).then(st => { if (st && st.fail) say('⚠ أُلغي المستند في الفرع، لكن تعذّر إلغاء نسخته المحمية (' + st.fail + ') — يلغيها صاحب صلاحية الرواتب بالخطوتين', 'no'); }); }   // v56.83 الموارد البشرية → ops_rec
     if (ok && clAfter && clAfter !== clBefore && clrOn(orgNow.current)) clrQueue(clBefore, clAfter);   // بالخلفية وبالترتيب — لا يؤخر الحفظ
@@ -13923,7 +13929,7 @@ function rewardSignDoc(r, me) {
 }
 // نص الإقرار الذي يوقّعه الموظف
 function signDeclaration(doc) {
-  const m = money(doc.amount || 0);
+  const m = doc && doc.amtHidden ? '(المبين في السجل المحمي)' : money(doc.amount || 0);   // v56.262 (H3d)
   const LL = doc.lines || {};
   if (doc.docType === 'leave') return 'أتقدّم أنا ' + doc.employeeName + ' بطلب إجازة ' + ((LEAVE_TYPES[LL.type] || {}).ar || '') + ' من ' + LL.from + ' إلى ' + LL.to + ' (' + (LL.days || 0) + ' يوم)' + (doc.reason ? ' — السبب: ' + doc.reason : '') + '، وأقرّ بصحة البيانات.';
   if (doc.docType === 'leave_return') return 'أقرّ أنا ' + doc.employeeName + ' بمباشرتي العمل بتاريخ ' + LL.retDate + ' بعد إجازتي من ' + LL.from + ' إلى ' + LL.to + (LL.lateDays > 0 ? '، متأخرًا ' + LL.lateDays + ' يوم تُخصم من رصيد إجازاتي بعد اعتماد الإدارة' : '') + '.';
@@ -13948,7 +13954,9 @@ function sigBlockHtml(doc, width) {
 }
 // صفحة الإقرار A4 (للطباعة من السجل أو من شاشة الرواتب)
 function signDocHtml(doc, showAmounts) {
-  const L = doc.lines || {}; const m = (n) => money(n);
+  // v56.262 (H3d): نسخة الفرع المجرّدة (وضع الفصل) ⇒ «محجوب» لا صفر
+  if (doc && doc.amtHidden) showAmounts = false;
+  const L = doc.lines || {}; const m = (n) => doc && doc.amtHidden ? 'محجوب' : money(n);
   let body = '';
   if (doc.docType === 'payslip') {
     body = showAmounts ? `<table><tbody>
@@ -13967,7 +13975,7 @@ function signDocHtml(doc, showAmounts) {
     body = `<table><tbody><tr><td>النوع</td><td>${SIGN_DOC_AR[doc.docType]}</td></tr><tr><td>الإجازة</td><td class="n">${escH(LL.from)} ← ${escH(LL.to)}${LL.days ? ' (' + escH(LL.days) + ' يوم)' : ''}</td></tr>${LL.retDate ? `<tr><td>تاريخ المباشرة</td><td class="n">${escH(LL.retDate)}${LL.lateDays > 0 ? ' — تأخر ' + escH(LL.lateDays) + ' يوم' : ''}</td></tr>` : ''}</tbody></table>`;
   } else {
     body = doc.docType === 'corrective'
-      ? `<table><tbody><tr><td>الإجراء</td><td>${escH(doc.title || 'محضر إجراء تأديبي')}</td></tr>${doc.amount ? `<tr><td>الغرامة</td><td class="n">${m(doc.amount)}</td></tr>` : ''}<tr><td>الشهر</td><td class="n">${escH(doc.month)}</td></tr><tr><td>البيان</td><td>${escH(doc.reason) || '—'}</td></tr></tbody></table>`
+      ? `<table><tbody><tr><td>الإجراء</td><td>${escH(doc.title || 'محضر إجراء تأديبي')}</td></tr>${doc.amount || doc.amtHidden ? `<tr><td>الغرامة</td><td class="n">${m(doc.amount)}</td></tr>` : ''}<tr><td>الشهر</td><td class="n">${escH(doc.month)}</td></tr><tr><td>البيان</td><td>${escH(doc.reason) || '—'}</td></tr></tbody></table>`
       : `<table><tbody><tr><td>النوع</td><td>${SIGN_DOC_AR[doc.docType] || ''}</td></tr><tr><td>المبلغ</td><td class="n">${m(doc.amount)}</td></tr><tr><td>شهر الراتب</td><td class="n">${escH(doc.month)}</td></tr><tr><td>السبب</td><td>${escH(doc.reason) || '—'}</td></tr></tbody></table>`;
   }
   const signed = doc.status === 'signed';
@@ -20182,6 +20190,13 @@ function hrsNew(before, after) {
   // مدقق الأمن 5: المحضر التأديبي بلا غرامة لا مبلغ فيه يُحمى ⇒ يبقى على مسار التوقيع القديم
   return (after || []).filter(x => x && x.id && !had.has(x.id) && HRS_TYPES.includes(x.docType) && x.status === 'pending' && !(x.docType === 'corrective' && !(Number(x.amount) > 0)));
 }
+/** v56.262 (H3d) وضع الفصل: المستندات الجديدة (القسيمة/الإشعار/المحضر بغرامة) تُجرَّد في نسخة الفرع ⇒ { after, full } — full للنسخة المحمية، أو null */
+function hrsSplitApply(org, before, after) {
+  if (!hrsSplit(org) || !Array.isArray(after) || after === before) return { after, full: null };
+  const nw = hrsNew(before, after); if (!nw.length) return { after, full: null };
+  const ids = new Set(nw.map(x => x.id));
+  return { after: after.map(x => x && ids.has(x.id) ? hrsStrip(x) : x), full: nw };
+}
 function hrsRecord(d) {
   const lines = d.lines && typeof d.lines === 'object' ? Object.fromEntries(Object.entries(d.lines).filter(([, v]) => typeof v === 'number' && isFinite(v)).slice(0, 20)) : null;
   const r = { id: String(d.id), branchId: String(d.branchId || ''), employeeId: String(d.employeeId || ''), docType: d.docType, amount: Math.max(0, Math.round((Number(d.amount) || 0) * 100) / 100), status: 'pending' };
@@ -20203,21 +20218,37 @@ const hrsVoidQueue = (items) => { const p = _hrsVChain.then(async () => { let ok
   for (const it of items) { const r = await hrSignApi('void', { docId: it.id, reason: String(it.reason || 'إلغاء في الفرع').slice(0, 300) }); if (r.ok || r.code === 409) ok++; else fail++; }
   return { ok, fail }; }).catch(() => null); _hrsVChain = p; return p; };
 let _hrsState = { at: 0, ok: 0, fail: 0, lastErr: '' };
+// v56.262 (H3d): المستندات الكاملة التي فشل نسخها (في الذاكرة فقط — نسخة الفرع مجرّدة في وضع الفصل)
+const _hrsRetry = new Map();
+const hrsRetryKeep = (items) => (items || []).forEach(d => { if (d && !d.amtHidden) _hrsRetry.set(String(d.id), d); });
+/** مستندات «المزامنة» في وضع الفصل: الكامل من الذاكرة، وإلا المبلغ من المصدر المحاسبي (بلا بنود)؛ وما لا مصدر له يُعدّ ولا يُخمَّن */
+function hrsResyncItems(pend, ops) {
+  const items = [], noSrc = [];
+  for (const d of pend || []) {
+    if (!d.amtHidden) { items.push(d); continue; }
+    const full = _hrsRetry.get(String(d.id)); if (full) { items.push(full); continue; }
+    const amt = slipSourceAmount(d, (ops || {}).ledgerEntries, (ops || {}).advances);
+    if (amt === null || !(amt > 0)) noSrc.push(d.id); else items.push({ ...d, amount: amt, amtHidden: undefined });
+  }
+  return { items, noSrc };
+}
 const hrsState = () => _hrsState;
 async function hrsMirror(items) {
   const c = await ctlIdentity();
-  if (!c) { _hrsState = { ..._hrsState, at: Date.now(), fail: _hrsState.fail + items.length, lastErr: 'no-identity' }; return { ok: 0, fail: items.length }; }
+  if (!c) { items.forEach(d => { if (d && !d.amtHidden) _hrsRetry.set(String(d.id), d); });   // مدقق صحة العمليات 6: الكامل يبقى للمزامنة بالبنود
+    _hrsState = { ..._hrsState, at: Date.now(), fail: _hrsState.fail + items.length, lastErr: 'no-identity' }; return { ok: 0, fail: items.length }; }
   let ok = 0, fail = 0, lastErr = '';
   for (const d of items) { const ref = c.f.doc(c.f.db, 'hr_slips', String(d.id)); const rec = hrsRecord(d);
     try { await ctlTimeout(c.f.setDoc(ref, { ...rec, issuedAt: c.f.serverTimestamp(), issuedBy: c.email })); ok++; }
     catch (e) {   // موجود سلفًا بالمبلغ نفسه (مزامنة ثانية أو رد ضائع) ⇒ ليس خطأ
       const snap = await ctlTimeout(c.f.getDoc(ref)).catch(() => null); const r = snap && snap.exists() ? snap.data() : null;
-      if (r && Math.abs((Number(r.amount) || 0) - rec.amount) < 0.005 && r.employeeId === rec.employeeId) ok++; else { fail++; lastErr = (e && e.code) || 'error'; } } }
+      if (r && Math.abs((Number(r.amount) || 0) - rec.amount) < 0.005 && r.employeeId === rec.employeeId) ok++; else { fail++; lastErr = (e && e.code) || 'error'; if (!d.amtHidden) _hrsRetry.set(String(d.id), d); continue; } }
+    _hrsRetry.delete(String(d.id)); }
   _hrsState = { at: Date.now(), ok: _hrsState.ok + ok, fail: _hrsState.fail + fail, lastErr: lastErr || _hrsState.lastErr };
   return { ok, fail, lastErr };
 }
 let _hrsChain = Promise.resolve();
-const hrsQueue = (items) => { const p = _hrsChain.then(() => hrsMirror(items)).catch(() => null); _hrsChain = p; return p; };
+const hrsQueue = (items) => { const p = _hrsChain.then(() => hrsMirror(items)).catch(() => { (items || []).forEach(d => { if (d && !d.amtHidden) _hrsRetry.set(String(d.id), d); }); return null; }); _hrsChain = p; return p; };
 async function ctlIdentity() {
   let f = null; try { f = await qrFs(); } catch { f = null; }
   if (!f) return null;

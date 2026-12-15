@@ -71,7 +71,7 @@ function Live() {
   const itOn = infoTipsOn(g); React.useLayoutEffect(() => { if (itOn || !location.hash.includes('&itip')) setInfoTips(itOn); }, [itOn]);   // v56.86 كما في PlatformApp
   const [hv, setHv] = React.useState(c); window.hub = setHv;   // تنقّل بين المراكز مع بقاء البيانات
   // v56.0 (GAP-018): window.__cloudDown يحاكي تعذّر الوصول للسحابة (الحفظ يفشل بصدق كما في writeOps دون اتصال)
-  const commit = async (fn) => { if (window.__cloudDown) { window.__downTries = (window.__downTries || 0) + 1; return false; } const o = oRef.current; try { const nx0 = fn(JSON.parse(JSON.stringify(o))); const nx1 = ME[who].branchId ? nx0 : M.syncHrMarks(g, o, M.syncPoInbox(g, nx0));   /* v56.83: علامة شهر الرواتب كما writeOpsRaw */ const nx = M.dedupeSameId(o, M.assignVouchers(g, o, M.syncSaleMoves(g, o, nx1)));
+  const commit = async (fn) => { if (window.__cloudDown) { window.__downTries = (window.__downTries || 0) + 1; return false; } const o = oRef.current; try { const nx0 = fn(JSON.parse(JSON.stringify(o))); const nx1 = ME[who].branchId ? nx0 : M.syncHrMarks(g, o, M.syncPoInbox(g, nx0));   /* v56.83: علامة شهر الرواتب كما writeOpsRaw */ const nx2 = M.dedupeSameId(o, M.assignVouchers(g, o, M.syncSaleMoves(g, o, nx1))); const sp = M.hrsSplitApply(g, o.hrSignDocs, nx2.hrSignDocs); const nx = sp.full ? { ...nx2, hrSignDocs: sp.after } : nx2;   /* v56.262 (H3d) كما commit */
     // v49.1: الحارسان المركزيان كما في writeOps — الرصيد السالب والتكرار
     const ng = M.negStockChanges(g, o, nx); if (ng.length) { window.lastSay = 'لم يُحفظ — ' + M.negStockMsg(g, ng); return false; }
     if (M.opsrVoidBlock(ME[who].role, o, nx).length) { window.lastSay = 'لم يُحفظ — ' + M.OPSR_VOID_MSG; return false; }   // v56.76 قرار المالك (ب) كما writeOpsRaw

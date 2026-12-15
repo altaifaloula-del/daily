@@ -2,7 +2,7 @@
    الرمز يُعرض مرة واحدة ويُطبع ويُسلَّم للموظف من المركز (لا عبر مدير الفرع)، صالح مرة واحدة 72 ساعة، والجديد يُلغي السابق. */
 import React, { useState } from 'react';
 import { KeyRound, Printer, Unlock } from 'lucide-react';
-import { Modal, hrSignApi, hrsOn, hrsQueue, printA4, _xe } from '../../App.jsx';
+import { Modal, hrSignApi, hrsOn, hrsQueue, hrsResyncItems, printA4, _xe } from '../../App.jsx';
 import { hrpCan } from '../../hr-pii.js';
 
 export function SignCodeCard({ org, ops, emps, say }) {
@@ -25,8 +25,12 @@ export function SignCodeCard({ org, ops, emps, say }) {
   const resync = async () => {
     if (busy) return; const pend = ((ops || {}).hrSignDocs || []).filter(d => d && d.status === 'pending' && ['payslip', 'reward', 'penalty', 'corrective'].includes(d.docType));
     if (!pend.length) return say('لا مستندات معلّقة للمزامنة', 'no');
-    setBusy(true); const st = await hrsQueue(pend); setBusy(false);
-    say(st && !st.fail ? 'زُومنت ' + pend.length + ' نسخة محمية ✓' : 'تعذّرت مزامنة ' + ((st && st.fail) || pend.length) + ' — تأكد من دخولك بالتحقق بخطوتين', st && !st.fail ? undefined : 'no');
+    // v56.262 (H3d): نسخة الفرع المجرّدة (وضع الفصل) ⇒ الكامل من الذاكرة أو المبلغ من المصدر المحاسبي؛ وما لا مصدر له يُذكر ولا يُخمَّن
+    const { items, noSrc } = hrsResyncItems(pend, ops);
+    setBusy(true); const st = items.length ? await hrsQueue(items) : { ok: 0, fail: 0 }; setBusy(false);
+    const bad = ((st && st.fail) || (st ? 0 : items.length));
+    say(!bad && !noSrc.length ? 'زُومنت ' + items.length + ' نسخة محمية ✓'
+      : (bad ? 'تعذّرت مزامنة ' + bad + ' — تأكد من دخولك بالتحقق بخطوتين' : 'زُومنت ' + items.length) + (noSrc.length ? ' — ' + noSrc.length + ' بلا مصدر محاسبي (لا قيد صرف أو سلفة مطابقة): راجعها' : ''), !bad && !noSrc.length ? undefined : 'no');
   };
   const print = () => printA4(org, 'رمز التوقيع المؤقت', shown.name,
     '<div style="text-align:center;padding:24px"><div style="font-size:13px;color:#555">سلّمه للموظف شخصيًا — صالح مرة واحدة حتى ' + _xe(String(shown.exp || '').slice(0, 16).replace('T', ' ')) + '</div>'
