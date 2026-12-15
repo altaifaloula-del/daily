@@ -35,9 +35,9 @@ const seed = () => {
 };
 const okBackup = async () => true;
 
-test('الثوابت: الكاتبون = واجهة اليوم بلا الكاشير، والحد الأدنى للإصدار = هذا الإصدار، والمفتاح غائب افتراضيًا', () => {
+test('الثوابت: الكاتبون = واجهة اليوم بلا الكاشير، والحد الأدنى للإصدار = إصدار النقل (v56.274) ولا يزيد على الإصدار الحالي، والمفتاح غائب افتراضيًا', () => {
   assert.deepEqual([...E.HR_PIN_WRITERS].sort(), ['branch_manager', 'finance_department', 'general_management', 'head_office', 'regional_manager', 'system_admin']);
-  assert.equal(E.PIN_MIN_CV, E.APP_CV, 'PIN_MIN_CV = APP_CV لهذا الإصدار');
+  assert.equal(E.PIN_MIN_CV, 587400, 'PIN_MIN_CV = v56.274 (إصدار نقل الأرقام)'); assert.ok(E.APP_CV >= E.PIN_MIN_CV, 'الإصدارات اللاحقة لا تقل عن حد النقل');
   assert.deepEqual(E.PIN_COLS, ['hrPins']); assert.ok(E.BR_COLS.includes('hrPins'), 'hrPins يبقى في BR_COLS');
   const o = { branches: [{ id: 'b1', name: 'x' }], employees: [] };
   assert.equal('hrPinDoc' in E.dirOf(o), false, 'الدليل بلا مفتاح = كما كان حرفيًا');
