@@ -25,7 +25,7 @@ import { NrvCard } from './NrvCard.jsx';   // v56.174 (CS-01)
 import { BranchWarehouse } from './BranchWarehouse.jsx';   // v56.278 مستودع الفرع قسم داخل المخزون
 import { nrvOn, canApproveJe } from '../../App.jsx';
 
-export function Inventory({ org, ops, me, myBranches, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView, pulse }) {
+export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView, pulse }) {
   // v56.90: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + الأصناف والسندات بالواجهة الجديدة؛ وإلا كما كان حرفيًا
   const shell = shellApp(org, 'inv');
   const [view, setView] = useState('items');        // items | moves | count | recipes
@@ -38,8 +38,8 @@ export function Inventory({ org, ops, me, myBranches, commit, commitOrg, say, in
   const [prepF, setPrepF] = useState(null);         // v40.7 نموذج تحضيرة (وصفة فرعية)
   const [menuQty, setMenuQty] = useState({});        // v12.4 مسودة كميات البيع الشهرية لهندسة القائمة
   const [ivD, setIvD] = useState(() => { const v = org.invValuation || {}; return { enabled: !!v.enabled, auto: v.auto !== false, asOf: v.asOf || today(), value: v.value != null ? String(v.value) : '' }; });
-  // v56.278 (قرار المالك «للجميع فورًا»): من يملك شاشة مستودع الفرع والمخزون معًا يرى مستودع الفرع قسمًا هنا بدل تطبيق منفصل
-  const brWhOn = roleHasTab(me, 'whbranch') && whOn(org) && whOf(org).some(w => w.kind === 'branch');
+  // v56.278 (قرار المالك «للجميع فورًا»): من يملك فعليًا (الدور ± الإتاحة والحجب الفردي) شاشة مستودع الفرع والمخزون معًا يرى مستودع الفرع قسمًا هنا بدل تطبيق منفصل
+  const brWhOn = (brWhTab != null ? !!brWhTab : roleHasTab(me, 'whbranch')) && whOn(org) && whOf(org).some(w => w.kind === 'branch');
   useEffect(() => { if (invIntent && invIntent.v) setView(invIntent.v); }, [invIntent && invIntent.ts]);
   const shellRec = shell && (view === 'items' || view === 'vouchers');   // الشاشتان بالواجهة الجديدة (بقية الأقسام كما هي تحت الشريط العلوي)
   const impRef = useRef(null);

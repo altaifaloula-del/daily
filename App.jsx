@@ -7454,7 +7454,7 @@ function PlatformApp() {
               {safeTab === 'apps' && <AppsCenter {...shared} />}
 
               {hubTabs('purchasing').includes(safeTab) && <Hub hubId="purchasing" {...shared} view={safeTab} />}
-              {safeTab === 'inv' && <Inventory {...shared} />}
+              {safeTab === 'inv' && <Inventory {...shared} brWhTab={NAV.some(n => n.id === 'whbranch')} />}   {/* v56.278: التبويب الفعلي للمستخدم (يحترم appAllow/appDeny) */}
               {safeTab === 'whbranch' && <BranchWarehouse {...shared} />}
               {safeTab === 'partners' && <Partners {...shared} />}
               {hubTabs('finhub').includes(safeTab) && <Hub hubId="finhub" {...shared} view={safeTab} />}

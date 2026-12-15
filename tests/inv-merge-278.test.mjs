@@ -20,7 +20,8 @@ test('الربط: البطاقة مخفية بوجود المخزون، والق
   assert.match(app, /NAV_PARENT = \{[^}]*whbranch: 'inv'/);
   const inv = fs.readFileSync(new URL('../mods/inv/Inventory.jsx', import.meta.url), 'utf8');
   assert.match(inv, /import \{ BranchWarehouse \} from '\.\/BranchWarehouse\.jsx'/);
-  assert.match(inv, /brWhOn = roleHasTab\(me, 'whbranch'\) && whOn\(org\)/);
+  assert.match(inv, /brWhOn = \(brWhTab != null \? !!brWhTab : roleHasTab\(me, 'whbranch'\)\) && whOn\(org\)/);
+  assert.match(app, /<Inventory \{\.\.\.shared\} brWhTab=\{NAV\.some\(n => n\.id === 'whbranch'\)\} \/>/, 'الحجب الفردي يخفي القسم أيضًا');
   assert.match(inv, /view === 'brwh' && brWhOn && <BranchWarehouse/);
   const sh = fs.readFileSync(new URL('../mods/shell/ShellHub.jsx', import.meta.url), 'utf8');
   assert.match(sh, /k: 'brwh', ar: 'مستودع الفرع'/);
