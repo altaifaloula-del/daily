@@ -24,7 +24,8 @@ import {
 import { CSS } from './styles';
 import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/LoginFx.jsx';   // v56.5 تجربة الدخول
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
-import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';   // v56.70 إعدادات التطبيق
+import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';
+import { whLevelOf, whLevelsOn } from './wh-levels-core.js';   // v56.271 حد كل مستودع فرع (org.whCfg.levels، مطفأ افتراضيًا)   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
 import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
@@ -415,7 +416,7 @@ function buildNotifEvents(org, ops, me, myBranches) {
       (countSchedule(org, ops) || []).forEach(x => { if (myWh.includes(x.w.id) && (x.st === 'over' || x.st === 'due')) push('inv:cnt:' + x.w.id + ':' + x.due, 'inv', (x.st === 'over' ? 'جرد دوري متأخر — ' : 'جرد دوري مستحق اليوم — ') + x.w.name, 'آخر جرد: ' + (x.last || 'لا يوجد') + ' · الموعد ' + x.due, 'whbranch'); });
       {
         const SB = stockByWh(org, ops);
-        myWh.forEach(w => (org.items || []).forEach(it => { const mn = Number(it.minQty) || 0; const q = ((SB.byWh[w] || {})[it.id]) || 0;
+        myWh.forEach(w => (org.items || []).forEach(it => { const mn = whLevelOf(org, whOf(org).find(x => x.id === w), it).min; const q = ((SB.byWh[w] || {})[it.id]) || 0;
           if (mn > 0 && q <= mn) push('inv:low:' + w + ':' + it.id + ':' + td, 'inv', 'صنف عند الحد الأدنى في ' + whName(org, w), it.name + (bookHidden(org, me) ? ' — عند حد الطلب' : ' — الرصيد ' + q3(q)), 'whbranch'); }));
       }
     }
@@ -1077,7 +1078,8 @@ function dirOf(org) {
     items: (org.items || []).map(it => ({ id: it.id, name: it.name, unit: it.unit || '', minQty: it.minQty || 0, isActive: it.isActive !== false, type: it.type || 'stock', purchaseUnit: it.purchaseUnit || '', purchaseFactor: it.purchaseFactor || 1, ...(it.prepId ? { prepId: it.prepId } : {}) })),
     // v44.5: التحضيرات بالاسم والوحدة ومدة الصلاحية فقط (بلا مكوّنات ولا تكلفة) — لملصقات التحضير اليومي في الفروع
     preps: (org.preps || []).map(p => ({ id: p.id, name: p.name, unit: p.unit || '', shelfH: Number(p.shelfH) || 0, ...(p.stocked ? { stocked: true } : {}) })),
-    warehouses: (org.warehouses || []).map(w => ({ id: w.id, name: w.name, kind: w.kind, branchId: w.branchId || '', parentId: w.parentId || '', active: w.active !== false })),
+    warehouses: (org.warehouses || []).map(w => ({ id: w.id, name: w.name, kind: w.kind, branchId: w.branchId || '', parentId: w.parentId || '', active: w.active !== false, ...(whLevelsOn(org) && w.lv ? { lv: w.lv } : {}) })),   // v56.271: حدود الفرع (كميات فقط) حين تُفعَّل
+    ...(org.whCfg ? { whCfg: { lateDays: Number(org.whCfg.lateDays) || 0, levels: org.whCfg.levels === true } } : {}),   // v56.265/271: وسم التأخر وحدود الفرع لأجهزة الفروع (بلا أسرار)
     suppliers: (org.suppliers || []).map(x => ({ id: x.id, name: x.name, category: x.category || '', code: x.code || '', terms: x.terms || 0 })),
     employees: (org.employees || []).map(e => ({ id: e.id, name: e.name, branchId: e.branchId || '', jobTitle: e.jobTitle || '', code: e.code || '', isActive: e.isActive !== false })),
     users: (org.users || []).map(u => ({ id: u.id, name: u.name, email: u.email || '', role: u.role, branchId: u.branchId || '', allowedBranchIds: u.allowedBranchIds || [], appAllow: u.appAllow || [], appDeny: u.appDeny || [], ...(u.editPerms ? { editPerms: u.editPerms } : {}), isActive: u.isActive !== false })),
@@ -5680,7 +5682,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.270';
+const APP_VER = 'v56.281';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -9271,7 +9273,8 @@ function stockShortages(org, ops, whIds) {
   const SB = stockByWh(org, ops); const items = (org.items || []).filter(it => it.isActive !== false && isStocked(it));
   const R = saleDeductOn(org, today()) ? saleRecipeItems(org) : new Set(); const out = []; const q3s = (n) => Math.round(n * 1000) / 1000;
   (whIds || whOf(org).map(w => w.id)).forEach(w => { const m = (SB.byWh || {})[w] || {}; const isBr = (whOf(org).find(x => x.id === w) || {}).kind === 'branch';
-    items.forEach(it => { const q = q3s(m[it.id] || 0), mn = Number(it.minQty) || 0;
+    const wo = whOf(org).find(x => x.id === w);   // v56.271: حد المستودع إن فُعّلت حدود الفروع، وإلا الحد العام كما كان
+    items.forEach(it => { const q = q3s(m[it.id] || 0), mn = whLevelOf(org, wo, it).min;
       if (R.has(it.id) && isBr && q <= 0.0005 && (it.id in m || q < 0)) out.push({ wh: w, itemId: it.id, name: it.name, unit: it.unit, qty: q, min: mn, st: q < -0.0005 ? 'neg' : 'zero' });
       else if (mn > 0 && q <= mn && (it.id in m)) out.push({ wh: w, itemId: it.id, name: it.name, unit: it.unit, qty: q, min: mn, st: 'low' }); }); });
   return out.sort((a, b) => (a.st === 'low') - (b.st === 'low') || a.qty - b.qty);
