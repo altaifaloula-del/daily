@@ -1,4 +1,4 @@
-/* v56.268 — فحص «لا انحدار» لتغطية الترجمة الإنجليزية في بوابة الجودة (scripts/i18n-coverage.mjs + scripts/quality-gate.mjs) */
+/* v56.276 — فحص «لا انحدار» لتغطية الترجمة الإنجليزية في بوابة الجودة (scripts/i18n-coverage.mjs + scripts/quality-gate.mjs) */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,6 +19,10 @@ test('i18nVerdict: أقل من خط الأساس ⇒ fail مع أكثر المل
   assert.ok(v.detail[0].includes('انحدار'));
   assert.ok(v.detail.includes('App.jsx: 5') && v.detail.includes('mods/a.jsx: 3'));
 });
+test('i18nVerdict: حزمة غير مستوردة في index.js ⇒ fail ولو كانت التغطية أعلى', () => {
+  const v = i18nVerdict({ ...M(0.99), unregistered: ['b99-x.js'] }, { coverage: 0.95 });
+  assert.equal(v.status, 'fail'); assert.ok(v.detail.some(x => x.includes('b99-x.js')));
+});
 test('i18nVerdict: لا خط أساس ⇒ not-run (لا يُحسب نجاحًا)', () => {
   assert.equal(i18nVerdict(M(0.99), null).status, 'not-run');
   assert.equal(i18nVerdict(M(0.99), {}).status, 'not-run');
@@ -38,6 +42,7 @@ test('القياس الحقيقي لا ينزل عن خط الأساس المُ�
   const m = await measure(ROOT);
   assert.ok(m.total > 10000, 'عدد النصوص المقيسة غير معقول: ' + m.total);
   assert.equal(m.translated + m.missing, m.total);
+  assert.deepEqual(m.unregistered, [], 'كل حزم i18n-en/b*.js مستوردة في index.js');
   assert.ok(round4(m.coverage) >= base.coverage, `التغطية ${round4(m.coverage)} أقل من خط الأساس ${base.coverage}`);
   assert.ok(m.byFile.every((x, i, a) => i === 0 || a[i - 1][1] >= x[1]), 'الملفات مرتبة تنازليًا بعدد الناقص');
 });

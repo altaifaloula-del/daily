@@ -81,7 +81,7 @@ const BRANCH = () => git('rev-parse', '--abbrev-ref', 'HEAD') || 'unknown';
 const HEAD = () => git('rev-parse', 'HEAD');
 const changedFiles = () => (git('diff', '--name-only', 'main...HEAD') || '').split('\n').filter(Boolean);
 export const isUiChange = (files) => files.some(f => /^(mods\/.*\.jsx|styles\.js|index\.html|public\/|brand\/|i18n)/.test(f) || (f === 'App.jsx'));
-/** v56.268 — تغطية الترجمة: يشغّل scripts/i18n-coverage.mjs --check (عملية مستقلة، أقل من ثانيتين) الذي يقيس ويقارن بخط الأساس المُلتزَم
+/** v56.276 — تغطية الترجمة: يشغّل scripts/i18n-coverage.mjs --check (عملية مستقلة، أقل من ثانيتين) الذي يقيس ويقارن بخط الأساس المُلتزَم
  *  docs/quality/i18n-baseline.json بالدالة النقية i18nVerdict. النزول عنه = فشل حرج؛ غياب خط الأساس = لم يُشغَّل. */
 export function i18nCoverage(root = ROOT) {
   const r = spawnSync('node', [path.join(root, 'scripts', 'i18n-coverage.mjs'), root, '--check'], { cwd: root, encoding: 'utf8', maxBuffer: 16 << 20 });
