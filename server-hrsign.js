@@ -81,7 +81,7 @@ export function kioskMember(m, branchId, admin) {
  * store: واجهة تخزين قابلة للحقن (Firestore REST في الإنتاج، ذاكرة في الاختبارات):
  *   get(path) ⇒ object|null · tx(async ({get,set,add}) => result) — set(path,obj,{create}) · add(col,obj) (سجل إضافي)
  *   pending(employeeId, branchId) ⇒ [hr_slips معلّقة] · org() ⇒ مستند المنشأة · member(email) ⇒ {m, admin} · perm() ⇒ platform/hrperm
- *   attHashes(branchId, employeeId) ⇒ [بصمات رقم الحضور]
+ *   attHashes(branchId, employeeId, org) ⇒ [بصمات رقم الحضور] (من مستند الأرقام للفرع المنقول)
  */
 export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, secretFor, now = Date.now, log = console }) {
   const json = express.json({ limit: '64kb' });
@@ -131,7 +131,7 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
       const { branchId, employeeId, code, pin } = P.b;
       if (!ID.test(String(branchId || '')) || !ID.test(String(employeeId || ''))) return res.status(400).json({ error: 'طلب غير صالح' });
       if (!kioskMember(P.M.m, branchId, P.M.admin)) return res.status(403).json({ error: 'لا صلاحية على هذا الفرع' });
-      const att = await P.S.attHashes(branchId, employeeId); const attMatch = (att || []).some(h => attPinMatch(pin, h));
+      const att = await P.S.attHashes(branchId, employeeId, P.org); const attMatch = (att || []).some(h => attPinMatch(pin, h));
       const pe = signPinErr(pin, { attMatch }); if (pe) return res.status(422).json({ error: pe });
       if (!empOf(P.org, branchId, employeeId)) return res.status(403).json({ error: DENY });
       const k = empKey(branchId, employeeId), t = now(), salt = newSalt(), h = pinHash(pin, salt, P.K);
@@ -308,7 +308,9 @@ export function firestoreHrStore({ api, root, token, fetchImpl = fetch, timeoutM
       const m = md ? VF({ mapValue: { fields: md.fields || {} } }) : null; const em = ad ? (VF({ mapValue: { fields: ad.fields || {} } }).emails || []) : [];
       return { m, admin: em.some(e => String(e || '').toLowerCase() === email) && (!m || m.active === true) }; },
     branchPending: async (branchId) => { const b = await chunked('rms8_br_' + branchId); return new Set(((b && b.hrSignDocs) || []).filter(x => x && x.status === 'pending').map(x => x.id)); },
-    attHashes: async (branchId, employeeId) => { const b = await chunked('rms8_br_' + branchId); return ((b && b.hrPins) || []).filter(p => p && p.employeeId === employeeId && p.pinHash).map(p => p.pinHash); },
+    // v56.288: الفرع المنقول إلى مستند الأرقام (v56.274 HR-07، org.hrPinDoc.branches) ⇒ الأرقام من rms8_pin_<b> وحده؛ وإلا الحقل القديم بمستند الفرع
+    attHashes: async (branchId, employeeId, org) => { const moved = !!(org && org.hrPinDoc && Array.isArray(org.hrPinDoc.branches) && org.hrPinDoc.branches.includes(branchId));
+      const b = await chunked((moved ? 'rms8_pin_' : 'rms8_br_') + branchId); return ((b && b.hrPins) || []).filter(p => p && p.employeeId === employeeId && p.pinHash).map(p => p.pinHash); },
     get: async (p) => dec(p, await getRaw(p)),
     pending: async (emp, br) => { const eq = (f, v) => ({ fieldFilter: { field: { fieldPath: f }, op: 'EQUAL', value: { stringValue: v } } });
       const r = await call('/documents:runQuery', { structuredQuery: { from: [{ collectionId: 'hr_slips' }], where: { compositeFilter: { op: 'AND', filters: [eq('employeeId', emp), eq('branchId', br), eq('status', 'pending')] } }, limit: 50 } });
