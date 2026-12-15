@@ -287,7 +287,7 @@ mountUserAdmin(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_
 // v56.15 (D5): الترحيل إلى دفتر القيود المخزّن من الخادم وحده — يجمع السطور بالهللات ويتحقق من الدور والفترة قبل الكتابة
 mountLedger(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });
 // v56.273 (فاتورة م2 G2): سلسلة جهاز الإصدار على الخادم وحده — مطفأة ما لم يُضبط ZATCA_CHAIN=1 (مسار قراءة الطابور فقط)
-mountZatcaChain(app, { requireMember, T: TENANTS });
+mountZatcaChain(app, { requireMember, rateLimit, T: TENANTS });
 mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
 // v56.252 (H3a): مفتاح التوقيع لكل منشأة مشتق من HR_SIGN_KEY ومعرّفها (لا يُفك توقيع منشأة بمفتاح أخرى)؛ بلا مفتاح أو حساب خدمة ⇒ 409
 { const hrStores = new Map();

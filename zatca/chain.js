@@ -20,7 +20,7 @@ const err = (code, msg) => Object.assign(new Error(code + ': ' + msg), { code })
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const getDoc = (chain, uuid) => own(chain.docs, uuid) ? chain.docs[uuid] : undefined;
 // معرّف المستند UUID قياسي فقط — يمنع مفاتيح مثل __proto__ ومحارف لا تصلح مفاتيح في Firestore
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const checkUuid = (u) => { if (!UUID_RE.test(String(u))) throw err('bad-uuid', 'معرّف المستند ليس UUID'); };
 const checkTime = (t, what) => { if (typeof t !== 'string' || !Number.isFinite(Date.parse(t))) throw err('bad-time', what + ' ليس وقتًا صالحًا'); };
 
