@@ -129,10 +129,14 @@ import * as P94 from './b90-hr-sign.js';   // v56.258 التوقيع عبر ال
 parts.push(P94);
 import * as P96 from './b92-wh-transfer.js';   // v56.265 دورة التحويل: الطلب المتبقي والتحويلات المتأخرة
 parts.push(P96);
+import * as P95 from './b91-pin-doc.js';   // v56.274 أرقام PIN في مستند خاص لكل فرع لا يكتبه الكاشير (HR-07)
+parts.push(P95);
 import * as P97 from './b93-wh-levels.js';   // v56.271 حدود كل فرع وتجديد المخزون
 parts.push(P97);
 import * as P98 from './b94-si-items.js';   // v56.269 ربط بنود المبيعات بالأصناف
 parts.push(P98);
+import * as P102 from './b98-party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء والشركاء
+parts.push(P102);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

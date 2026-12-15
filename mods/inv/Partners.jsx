@@ -18,6 +18,8 @@ import { ContactsImport } from './ContactsImport.jsx';   // v46.6
 import { BalCell, Field, Kpi, LOCK_MSG, Modal, MoneyField, NationalAddressFields, PT_SRC, PT_TYPE, PartnerChip, ROLES, buildPartners, contactFields, contactOf, money, naErr, naHas, naMissing, nextPartnerCode, nowISO, periodLocked, printPartnerStatement, today, uid, waNum } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { hrpCan } from '../../hr-pii.js';   // v56.241 (H2b) قرار المالك: رواتب الموظفين بالإجمالي فقط لمن لا يملك صلاحيتها   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { PartyPick } from '../ui/PartyPick.jsx';
+import { partyPickOn, partyFieldsMatch } from '../../party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
 export function Partners({ org, ops, me, commit, commitOrg, say }) {
   const [filter, setFilter] = useState('all');
@@ -83,7 +85,8 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
   const net = cr - dr;
   const qq = (q || '').trim();
   const mobHideS = !hrpCan(org, 'mob'), idHideS = !hrpCan(org, 'id');   // v56.241 (H2b، مدقق الأمن): البحث لا يطابق جوالًا أو هوية محجوبين
-  const list = partners.filter(p => (filter === 'all' || p.type === filter) && (!qq || (p.type === 'employee' && (mobHideS || idHideS) ? [p.name, p.code, mobHideS ? '' : p.phone, mobHideS ? '' : p.mobile2, p.contactPerson, p.email, idHideS ? '' : p.tax, p.cat, p.city] : [p.name, p.code, p.phone, p.mobile2, p.contactPerson, p.email, p.tax, p.cat, p.city]).some(v => v && String(v).includes(qq))));
+  const ppOn = partyPickOn(org), qMatch = (_f) => ppOn ? partyFieldsMatch(_f, qq) : _f.some(v => v && String(v).includes(qq));   // v56.286: البحث مُطبَّع (أ/ا، ة/ه، ى/ي، أرقام هندية) وبكل كلمة بأي ترتيب — مطفأ ⇒ المطابقة القديمة حرفيًا
+  const list = partners.filter(p => (filter === 'all' || p.type === filter) && (!qq || qMatch(p.type === 'employee' && (mobHideS || idHideS) ? [p.name, p.code, mobHideS ? '' : p.phone, mobHideS ? '' : p.mobile2, p.contactPerson, p.email, idHideS ? '' : p.tax, p.cat, p.city] : [p.name, p.code, p.phone, p.mobile2, p.contactPerson, p.email, p.tax, p.cat, p.city])));
 
   // اعتماد/رفض طلبات الإضافة الواردة من الفروع
   const approveReq = async (r) => {
@@ -385,10 +388,10 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
                 <span className="badge b-violet">⇄ مرتبط {cur.type === 'supplier' ? 'بالعميل' : 'بالمورد'}: {lk.name}</span>
                 <button className={'btn sm' + (merged ? ' pri' : ' gh')} data-mergedstmt onClick={() => setMerged(m => !m)}>{merged ? 'الكشف الموحّد ✓' : 'كشف موحّد'}</button>
                 {canEdit && <button className="btn sm gh" onClick={() => linkTo(cur, '')}>فك الربط</button>}
-              </> : canEdit && <select className="sel" style={{ maxWidth: 260 }} aria-label="ربط الجهة" value="" onChange={e => e.target.value && linkTo(cur, e.target.value)}>
+              </> : canEdit && <PartyPick org={org} parties={partners.filter(p => p.type === (cur.type === 'supplier' ? 'customer' : 'supplier') && !p.linkKey && p.source !== 'branch')} value="" onChange={_k => _k && linkTo(cur, _k)} ariaLabel="ربط الجهة" placeholder={cur.type === 'supplier' ? '⇄ ربط بعميل (نفس الجهة)… ابحث بالاسم' : '⇄ ربط بمورد (نفس الجهة)… ابحث بالاسم'} dataTag="link" style={{ maxWidth: 300, flex: '1 1 220px' }}><select className="sel" style={{ maxWidth: 260 }} aria-label="ربط الجهة" value="" onChange={e => e.target.value && linkTo(cur, e.target.value)}>
                 <option value="">⇄ ربط {cur.type === 'supplier' ? 'بعميل (نفس الجهة)' : 'بمورد (نفس الجهة)'}…</option>
                 {partners.filter(p => p.type === (cur.type === 'supplier' ? 'customer' : 'supplier') && !p.linkKey && p.source !== 'branch').map(p => <option key={p.key} value={p.key}>{p.name}</option>)}
-              </select>}
+              </select></PartyPick>}
             </div>}
           </div>
           <div style={{ textAlign: 'center', background: 'var(--ink3)', border: '1px solid var(--line)', borderRadius: 14, padding: 14 }}>
