@@ -1,5 +1,5 @@
 import { EN, trWord } from '../i18n.js';
-/* دفعة الترجمة b96 (P100) — v56.276 رفع تغطية الترجمة الإنجليزية: نصوص الواجهة الناقصة في App.jsx وصيانة النظام والمحاسبة وبقية الشاشات.
+/* دفعة الترجمة b96 (P100) — v56.299 رفع تغطية الترجمة الإنجليزية: نصوص الواجهة الناقصة في App.jsx وصيانة النظام والمحاسبة وبقية الشاشات.
    نصوص الواجهة فقط — لا أسماء أصناف أو فئات أو فروع (بيانات المنشأة)، ولا كلمات عامة مفردة قد تطابق بيانات المستخدم. «Void» للإلغاء المالي فقط. */
 const EN_ = {
 "مكتسب": "Muktasab",
@@ -4606,7 +4606,7 @@ const EN_ = {
 "النقد والسيولة": "Cash and liquidity",
 "الشهر الجاري حتى": "current month up to",
 "التكاليف بالفرع": "Costs by branch",
-// v56.276 — بعد دمج v56.274 (HR-07): أجزاء بطاقة نقل أرقام PIN التي لم تغطّها b91
+// v56.299 — بعد دمج v56.274 (HR-07): أجزاء بطاقة نقل أرقام PIN التي لم تغطّها b91
 "تعذّرت كتابة مستند الأرقام (": "Could not write the PIN document (",
 "تعذّر حفظ المفتاح في الإعدادات (": "Could not save the switch in the settings (",
 "تعذّرت إعادة الأرقام إلى مستند الفرع (": "Could not return the PINs to the branch document (",
@@ -4629,9 +4629,13 @@ const EN_ = {
 "منقول ·": "Moved ·",
 "في مستند الفرع ·": "In the branch document ·",
 "· مكرر ×": "· duplicate ×",
+// v56.299 — بعد دمج v56.286 (PartyPick): خيار «استخدام … كعميل غير مسجّل» يُبنى بلصق جزأين
+"استخدام «": "Use «",
+"» كعميل غير مسجّل": "» as an unregistered customer",
 };
 export default EN_;
 export const RX = [
+  [/^استخدام «(.+)» كعميل غير مسجّل$/s, (m, t) => 'Use «' + t + '» as an unregistered customer'],
   [/^· مكرر ×(\d+)$/, '· duplicate ×$1'],
   [/^(\d+) سجلًا عاد لمستند الفرع(?: · لم يُعد (\d+) كُتب بعد النقل)?$/, (m, n, l) => n + ' record(s) returned to the branch document' + (l ? ' · not returned: ' + l + ' written after the move' : '')],
   [/^(\d+) سجلًا نُقل · يتيم لم يُنقل (\d+)( · تفريغ الحقل القديم معلّق)? · بواسطة\s*(.*)$/s, (m, n, o, p, by) => n + ' record(s) moved · orphans not moved: ' + o + (p ? ' · clearing the old field is pending' : '') + ' · by' + (by ? ' ' + by : '')],
