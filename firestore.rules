@@ -765,6 +765,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['mode', 'at', 'by', 'dualAt', 'splitAt'])
         && d.mode in ['off', 'dual', 'split'] && hrModeStep(prev, d.mode)
         && d.at == request.time && d.by == userEmail()
+        && (d.mode == 'split' || !('splitAt' in d))   // مدقق الأمن 6: splitAt مع الفصل وحده
         && (d.mode != 'dual' || (prev == 'off' ? d.dualAt == request.time : d.dualAt == resource.data.dualAt))
         && (d.mode != 'split' || (d.dualAt == resource.data.dualAt && d.splitAt == request.time
               && exists(releasePath()) && get(releasePath()).data.minCv >= 586200));

@@ -27,7 +27,7 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
   const allOk = checks.length > 0 && checks.every(c => c.ok);
   const need = (cond, msg) => { if (!cond) { say(msg, 'no'); return false; } return true; };
   const setMode = async (patch, title, done) => {
-    setBusy(true); let stale = false; const from = mode;
+    setBusy(true); const from = mode;
     // v56.29x (المرحلة الثانية): المرجع مستند الوضع — تفرض القواعد الخطوتين والانتقال خطوة واحدة والإصدار الإلزامي للفصل
     const to = patch.on === false ? 'off' : patch.mode;
     const w = await D.hrModeWrite(from, to);
@@ -35,8 +35,8 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
     // مدقق الأمن H4-1: الانتقال من الوضع الذي يراه المسؤول وحده — إن غيّره جهاز آخر فلا تغيير
     const ok = await commitOrg(d => ({ ...d, hrPii: { ...(d.hrPii || {}), ...patch, modeAt: new Date().toISOString(), modeBy: me.name } }),   // نسخة المنشأة: مرآة وسجل تدقيق
       { actionType: 'update', targetType: 'system_settings', targetId: 'hr-pii-mode', need: 'edit', title, details: 'حجب بيانات الموظفين: ' + MODE_AR[mode] + ' ⇒ ' + MODE_AR[patch.on === false ? 'off' : patch.mode] });
-    setBusy(false); if (ok === false) return say('تعذّر الحفظ', 'no');
-    if (stale) return say('تغيّر وضع الحجب من جهاز آخر — أعد الفحص قبل أي تغيير', 'no');
+    // مدقق الأمن (المرحلة الثانية 2): المرجع تغيّر فعلًا؛ فشل المرآة لا يُخفى — يبقى الوضع الفعلي «فصلًا» على كل الأجهزة حتى حفظ كامل ناجح
+    setBusy(false); if (ok === false) return say('⚠ تغيّر وضع الحجب في مستنده، لكن تعذّر تحديث نسخة المنشأة — اضغط «كتابة النسخ المحمية الآن» بعد تحميل كل العناصر', 'no');
     say(done); setWord('');   // يُعاد الفحص تلقائيًا بتغيّر الوضع (لا مؤقت بإغلاق قديم)
   };
   const toDual = () => {

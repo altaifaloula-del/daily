@@ -31,6 +31,7 @@ test('HM-1 الإنشاء: مسؤول النظام بخطوتين إلى «مز�
   await assertFails(setDoc(doc(as('owner'), 'platform', 'hrmode'), M('owner', 'dual', { dualAt: 5 })), 'تاريخ من الجهاز');
   await assertFails(setDoc(doc(as('owner'), 'platform', 'hrmode'), M('owner', 'dual', { dualAt: serverTimestamp(), by: U.fin })), 'باسم غيره');
   await assertFails(setDoc(doc(as('owner'), 'platform', 'hrmode'), M('owner', 'dual', { dualAt: serverTimestamp(), x: 1 })), 'حقل زائد');
+  await assertFails(setDoc(doc(as('owner'), 'platform', 'hrmode'), M('owner', 'dual', { dualAt: serverTimestamp(), splitAt: serverTimestamp() })), 'splitAt خارج الفصل');
   await assertSucceeds(setDoc(doc(as('owner'), 'platform', 'hrmode'), M('owner', 'dual', { dualAt: serverTimestamp() })));
   for (const k of ['fin', 'cash']) await assertSucceeds(getDoc(doc(as(k, false), 'platform', 'hrmode')), 'يقرؤه كل عضو: ' + k);
 });

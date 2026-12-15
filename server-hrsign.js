@@ -1,6 +1,6 @@
 /**
  * v56.252 (H3a) — توقيع القسائم والإشعارات المالية عبر الخادم (قرارات المالك 2026-12-14 — DECISION_LOG؛ تصميم database-architect
- * ومراجعتا security-auditor وaccounting-validation-agent). **مطفأ**: كل نقطة ترد 409 ما لم يُفعَّل org.hrPii.slipSrv ويُضبط HR_SIGN_KEY.
+ * ومراجعتا security-auditor وaccounting-validation-agent). **مطفأ**: كل نقطة ترد 409 ما لم يكن platform/hrmode «مزدوج» أو «فصل» (v56.29x) ويُضبط HR_SIGN_KEY.
  *
  *   POST /api/hr/sign/code    { employeeId }                       — صاحب صلاحية الرواتب بالخطوتين: رمز مؤقت لمرة واحدة (72 ساعة) يُعرض مرة
  *   POST /api/hr/sign/enroll  { branchId, employeeId, code, pin }   — الكشك: الموظف يضع رقم توقيعه (6 أرقام) بالرمز

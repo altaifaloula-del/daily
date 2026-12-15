@@ -46,7 +46,7 @@ import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } 
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
-import { hrpLeaveSplitBlocked, hrModeApply, hrpSplitAny, hrpAsSplit, hrpViewAny } from './hr-pii.js';   // v56.263 (H4)
+import { hrpLeaveSplitBlocked, hrModeApply, hrpSplitAny, hrpAsSplit, hrpViewAny, hrpSetModeUnknown } from './hr-pii.js';   // v56.263 (H4)
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
@@ -6632,7 +6632,8 @@ function PlatformApp() {
       if (un) subs.push(un);
     };
     const ctx = dataCtx.current;
-    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v0) => { const v = hrE(v0); if (pinModeSet(v)) { setPinVer(x => x + 1); refresh(true); } setOrg(ctx.central ? hrpViewAny(v0, v, hrpRef.current.parts) : { ...emptyOrg(), ...v }); });   // v56.274: مفتاح مستند الأرقام
+    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v0) => { if (v0 && _hrMode !== undefined && hrpMode(v0) !== hrpMode(hrE(v0))) hrModeLoad();   // مرآة تغيّرت ⇒ تُقرأ المرجعية من جديد (الدمج الآمن «الفصل يغلب» يسري حتى تصل)
+      const v = hrE(v0); if (pinModeSet(v)) { setPinVer(x => x + 1); refresh(true); } setOrg(ctx.central ? hrpViewAny(v0, v, hrpRef.current.parts) : { ...emptyOrg(), ...v }); });   // v56.274: مفتاح مستند الأرقام
     wire('pulse', KEYS.pulse, setPulse);
     // v15.28: المستند الواصل لحظياً يُخزَّن في المخبأ ويُعاد التجميع محلياً — صفر قراءات
     // إضافية (سابقاً كان كل إشعار يستدعي refresh كاملاً يقرأ كل المستندات من جديد).
@@ -7135,6 +7136,7 @@ function PlatformApp() {
     // v29.5: كتابة مشروطة مع إعادة المحاولة — لا يمحو حفظُ إعدادات تعديلَ مستخدم آخر في اللحظة نفسها
     let next = null, saved = false, failErr = null, stored = null;
     for (let attempt = 0; attempt < 5 && !saved; attempt++) {
+      await hrModeLoad();   // مدقق الأمن (المرحلة الثانية 1): الوضع طازجًا في كل محاولة حفظ — لا قيمة قديمة من الذاكرة
       const raw0 = (await cloud.get(KEYS.org, null)) || org; const latest0 = hrE(raw0);   // v56.29x: الوضع من مستنده
       const wasSplit = hrpSplitAny(raw0, latest0);   // المخزّن مختصر ⇒ الدمج والحارس بحسبه (لا بالوضع الفعلي وحده)
       // v56.239 (H2a): وضع الفصل ⇒ التعديل يُطبَّق على المنشأة مدموجةً بالعناصر المحمّلة (بعد إعادة قراءتها إن كانت كلها محمّلة)
@@ -22990,9 +22992,10 @@ const _tsIso = (t) => (t && typeof t.toDate === 'function' ? t.toDate().toISOStr
 async function hrModeLoad() {
   const c = await ctlIdentity(); if (!c) return _hrMode;
   try { const s = await ctlTimeout(c.f.getDoc(c.f.doc(c.f.db, 'platform', 'hrmode'))); meterAdd('hrmode');
+    hrpSetModeUnknown(false);
     if (!s.exists()) { _hrMode = null; return null; }
     const x = s.data() || {}; _hrMode = { mode: x.mode, dualAt: _tsIso(x.dualAt), splitAt: _tsIso(x.splitAt), by: x.by || '' }; return _hrMode;
-  } catch { return _hrMode; }
+  } catch { if (_hrMode === undefined) hrpSetModeUnknown(true); return _hrMode; }
 }
 /** انتقال الوضع خطوة واحدة من الوضع الذي يراه المسؤول (from) — القواعد تتحقق من الخطوتين والانتقال والإصدار. ⇒ {ok} | {ok:false, stale|why} */
 async function hrModeWrite(from, to) {

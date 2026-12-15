@@ -189,7 +189,10 @@ export const HRP_PAY_MSG = 'لم يُحفظ: قيود الرواتب والمخ�
 /* حالة الجهاز الحالية للحارس في الوحدات (مثل مخالصة نهاية الخدمة التي تحفظ المنشأة قبل القيد) — على نمط grrSetOn */
 let _hrpEls = [];
 export const hrpSetLoaded = (els) => { _hrpEls = Array.isArray(els) ? els.slice() : []; };
-export const hrpReadyNow = (org) => hrpPayrollReady(org, _hrpEls);
+// مدقق الأمن (المرحلة الثانية 3): تعذّرت قراءة مستند الوضع على جهاز يحمل مرآة ⇒ لا جاهزية للرواتب حتى قراءة ناجحة (لا افتراض)
+let _hrpModeUnknown = false;
+export const hrpSetModeUnknown = (v) => { _hrpModeUnknown = !!v; };
+export const hrpReadyNow = (org) => !(_hrpModeUnknown && org && org.hrPii) && hrpPayrollReady(org, _hrpEls);
 
 // v56.239: نسخة المنشأة لما يُحفظ على الجهاز (اللقطات اليومية ولقطات ما قبل التفريغ) — وضع الفصل ⇒ البطاقة المختصرة فقط
 export function hrpStrip(org) {
@@ -310,10 +313,12 @@ export function hrpSplitChecks({ org, parts, els, release, ledgerEntries, srvRea
    (لا يُفترض «مطفأ» عند انقطاع لحظي: جهاز مركزي في الفصل يظن الحجب مطفأ قد يحسب الرواتب ببطاقات مختصرة). */
 export function hrModeApply(org, md) {
   if (!org || md === undefined) return org;
-  const mode = md && ['dual', 'split'].includes(md.mode) ? md.mode : 'off';
+  // مدقق الأمن (المرحلة الثانية 1/2/4): المخزّن مختصر (مرآته «فصل») ⇒ الوضع الفعلي «فصل» أيًّا كان المرجع، حتى تُحدَّث المرآة بحفظ كامل محروس —
+  //   فلا يحفظ جهاز بوضع قديم المنشأةَ كاملةً، ولا يُعدّ «جاهزًا للرواتب» على بطاقات مختصرة، ولا تكتب الهجرة مرآة غير الفصل فوق جسم مختصر
+  const mode = hrpMode(org) === 'split' ? 'split' : md && ['dual', 'split'].includes(md.mode) ? md.mode : 'off';
   const cur = org.hrPii || {};
   const nx = mode === 'off' ? { ...cur, on: false, slipSrv: false }
-    : { ...cur, on: true, mode, slipSrv: true, ...(md.dualAt ? { dualAt: String(md.dualAt).slice(0, 10) } : {}) };
+    : { ...cur, on: true, mode, slipSrv: true, ...(md && md.dualAt ? { dualAt: String(md.dualAt).slice(0, 10) } : {}) };
   return (cur.on === nx.on && cur.mode === nx.mode && cur.slipSrv === nx.slipSrv && cur.dualAt === nx.dualAt) ? org : { ...org, hrPii: nx };
 }
 /** المستند المخزّن مختصر إن كانت نسخته أو الوضع الفعلي «فصلًا» (تأخر المرآة لحظة الانتقال) ⇒ يُدمج بالعناصر دائمًا قبل العرض والحفظ */
