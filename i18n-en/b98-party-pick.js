@@ -1,4 +1,4 @@
-/* دفعة الترجمة b92 (P96) — v56.266 «البحث بالاسم في قوائم الموردين والعملاء والشركاء» (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك). لا مفتاح موجود سابقًا يُستبدل. */
+/* دفعة الترجمة b98 (P102) — v56.266 «البحث بالاسم في قوائم الموردين والعملاء والشركاء» (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك). لا مفتاح موجود سابقًا يُستبدل. */
 const EN_ = {
   "لا يوجد عميل مسجّل برقم ضريبي بعد، لذلك القائمة فارغة. أضف العميل ببطاقته (الرقم الضريبي والعنوان الوطني)، أو أكمل بياناته من «جهات الاتصال».": "No customer is registered with a VAT number yet, so the list is empty. Add the customer with their card (VAT number and national address), or complete their details in Contacts.",
 "البحث بالاسم في قوائم الموردين والعملاء والشركاء": "Search suppliers, customers and partners by name",
