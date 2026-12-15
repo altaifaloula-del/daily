@@ -44,7 +44,7 @@ export function CardRecon({ org, ops, me, commit, commitOrg, say }) {
       setFiles(x => [...x.filter(a => !got.some(g => g.name === a.name)), ...got]);
       const n = got.reduce((s, g) => s + g.L.length, 0); say(n ? 'قُرئ ' + got.length + ' كشف — ' + n + ' حركة شبكة ✓' : 'لم تُعرف حركات شبكة في الملف — تأكد أنه كشف الحساب بأعمدة التاريخ والدائن والمدين', n ? undefined : 'no');
     } catch { say('تعذّرت قراءة الملف — ارفعه xlsx أو CSV أو MT940', 'no'); } setBusy(false); };
-  const assign = async (tid, branchId) => { const ok = await commitOrg(d => ({ ...d, cardTerminals: [...(d.cardTerminals || []).filter(x => x.tid !== tid), ...(branchId ? [{ ...((d.cardTerminals || []).find(x => x.tid === tid) || {}), tid, branchId }] : [])] }),   /* v56.279: يُبقي مزوّد الجهاز واسمه إن سُجّلا من إعدادات نقطة البيع */
+  const assign = async (tid, branchId) => { const ok = await commitOrg(d => ({ ...d, cardTerminals: [...(d.cardTerminals || []).filter(x => x.tid !== tid), ...(branchId ? [{ tid, branchId }] : [])] }),
     { actionType: 'update', targetType: 'settings', targetId: 'cardTerminals', need: 'edit', title: 'إسناد جهاز شبكة لفرع', details: '…' + tid + ' ← ' + (((org.branches || []).find(b => b.id === branchId) || {}).name || 'بلا فرع') });
     if (ok !== false) say('أُسند الجهاز ✓'); };
   const saveRec = async () => { if (!M) return;

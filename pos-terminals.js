@@ -1,8 +1,8 @@
 /**
  * v56.279 — نقطة البيع للمعارض، المرحلة 3 (قرار المالك 2026-12-15: «تزويد الشبكة اجعل اكثر من خيار متاح للتسجيل»).
  * سجل أجهزة الشبكة (مدى/بطاقات) لكل فرع من أكثر من مزوّد. معطّل افتراضيًا (org.posCfg.terminals).
- * المصدر الواحد: org.cardTerminals [{ tid, branchId, prov?, provName?, label?, active? }] — هو نفسه الذي تستعمله تسوية الشبكة
- * (CardRecon) لإسناد رقم الجهاز إلى الفرع، فالحقول الجديدة إضافة فقط ولا تغيّر التسوية.
+ * السجل: org.posCfg.cardTerms [{ tid, branchId, prov, provName?, label?, active? }] — منفصل عمدًا عن org.cardTerminals
+ * (إسنادات «تسوية الشبكة» بآخر 4 أرقام من كشف البنك)، فلا يتغيّر شيء في التسوية. الربط بينهما (آخر 4 أرقام) مرحلة لاحقة.
  * هذه المرحلة تسجّل الجهاز والمزوّد على كل دفعة شبكة؛ إرسال المبلغ آليًا إلى الجهاز يحتاج وثائق كل مزوّد ومفاتيحه (مرحلة لاحقة).
  * لا أسرار هنا: رقم الجهاز (TID) مطبوع على إيصال الجهاز نفسه.
  */
@@ -40,8 +40,9 @@ export const posTermProvName = (t) => {
 };
 
 /** أجهزة الفرع الفعّالة (المسجّل لها مزوّد أو لا) */
+export const posTermList = (org) => (((org || {}).posCfg || {}).cardTerms || []);
 export const posBranchTerms = (org, branchId) =>
-  ((org || {}).cardTerminals || []).filter(t => t && t.tid && t.branchId === branchId && t.active !== false);
+  posTermList(org).filter(t => t && t.tid && t.branchId === branchId && t.active !== false);
 
 const tidNorm = (v) => String(v == null ? '' : v).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0)).replace(/\s+/g, '').toUpperCase();
 export const posTermTid = tidNorm;
@@ -75,18 +76,13 @@ export function posTermApply(org, branchId, parts) {
   if (!terms.length) return { parts, err: '' };
   let err = '';
   const out = (parts || []).map(x => {
-    if (!posIsCardPart(x)) return x;
+    if (!posIsCardPart(x) || !(Number(x.amount) > 0)) return x;   // دفعة شبكة بلا مبلغ (صف التقسيم الفارغ) لا تطلب جهازًا
     const t = terms.find(z => String(z.tid) === String(x.tid || '')) || (terms.length === 1 ? terms[0] : null);
     if (!t) { err = err || 'اختر جهاز الشبكة الذي دُفع عليه'; return x; }
     return { ...x, ...posTermPayFields(t) };
   });
   return { parts: out, err };
 }
-
-/** ما يصل أجهزة الفروع: الأجهزة الفعّالة بلا ملاحظات — فقط عند التفعيل */
-export const posDirTerms = (org) => posTermOn(org)
-  ? { cardTerminals: ((org || {}).cardTerminals || []).filter(t => t && t.tid && t.active !== false).map(t => ({ tid: String(t.tid), branchId: t.branchId || '', ...(t.prov ? { prov: t.prov } : {}), ...(t.prov === 'other' && t.provName ? { provName: String(t.provName) } : {}), ...(t.label ? { label: String(t.label) } : {}) })) }
-  : {};
 
 /** مجاميع الشبكة لكل جهاز (للمطابقة مع تقرير المزوّد) — الفواتير المدفوعة والمرتجعات بالسالب */
 export function posTermTotals(orders) {

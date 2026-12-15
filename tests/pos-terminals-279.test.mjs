@@ -6,19 +6,18 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildEngine } from './build-engine.mjs';
-import { POS_TERM_PROVIDERS, posTermOn, posTermProvName, posBranchTerms, posTermsErr, posTermPayFields, posTermApply, posDirTerms, posTermTotals, posTermTid } from '../pos-terminals.js';
+import { POS_TERM_PROVIDERS, posTermOn, posTermProvName, posBranchTerms, posTermsErr, posTermPayFields, posTermApply, posTermTotals, posTermTid } from '../pos-terminals.js';
 
 let E;
 before(async () => { E = await buildEngine(); });
 
 const T = [{ tid: '11110001', branchId: 'b1', prov: 'geidea' }, { tid: '22220002', branchId: 'b1', prov: 'other', provName: 'بنك تجريبي', label: 'الكاشير 2' }, { tid: '33330003', branchId: 'b2', prov: 'rajhi' }, { tid: '44440004', branchId: 'b1', prov: 'snb', active: false }];
-const ON = { posCfg: { terminals: true }, cardTerminals: T };
+const ON = { posCfg: { terminals: true, cardTerms: T }, cardTerminals: [{ tid: '0001', branchId: 'b1' }] };
 
 test('معطّل افتراضيًا: لا يتغيّر شيء', () => {
   assert.equal(posTermOn({}), false);
   const parts = [{ m: 'card', amount: '50' }];
-  assert.deepEqual(posTermApply({ cardTerminals: T }, 'b1', parts), { parts, err: '' });
-  assert.deepEqual(posDirTerms({ cardTerminals: T }), {});
+  assert.deepEqual(posTermApply({ posCfg: { cardTerms: T } }, 'b1', parts), { parts, err: '' });
 });
 
 test('القائمة قابلة للتوسعة وفيها «مزوّد آخر» باسم حر', () => {
@@ -57,12 +56,13 @@ test('جهاز واحد يُعبَّأ تلقائيًا، وأكثر من جها
   assert.deepEqual(posTermApply(ON, 'b9', [{ m: 'card', amount: '30' }]).parts, [{ m: 'card', amount: '30' }], 'فرع بلا أجهزة كما كان');
 });
 
-test('ما يصل الفروع: الأجهزة الفعّالة برقمها ومزوّدها فقط', () => {
-  const d = posDirTerms(ON).cardTerminals;
-  assert.equal(d.length, 3);
-  assert.deepEqual(d[1], { tid: '22220002', branchId: 'b1', prov: 'other', provName: 'بنك تجريبي', label: 'الكاشير 2' });
-  assert.equal(E.dirOf(ON).cardTerminals.length, 3);
-  assert.equal(E.dirOf({ cardTerminals: T }).cardTerminals, undefined);
+test('منفصل عن إسنادات تسوية الشبكة: السجل في posCfg ويصل الفروع معه، وتسوية الشبكة لا تتغيّر', () => {
+  assert.deepEqual(posBranchTerms({ posCfg: { terminals: true }, cardTerminals: [{ tid: '0001', branchId: 'b1' }] }, 'b1'), []);
+  assert.equal(E.dirOf(ON).posCfg.cardTerms.length, 4);
+  assert.equal(E.dirOf(ON).cardTerminals, undefined);
+});
+test('دفعة شبكة بلا مبلغ (صف التقسيم الفارغ) لا تطلب جهازًا', () => {
+  assert.equal(posTermApply(ON, 'b1', [{ m: 'cash', amount: '50' }, { m: 'card', amount: '' }]).err, '');
 });
 
 test('مجاميع الشبكة لكل جهاز (المرتجع بالسالب، الملغاة مستبعدة)', () => {
@@ -86,13 +86,13 @@ test('الإيصال يذكر المزوّد وآخر 4 أرقام من الجه
   assert.doesNotMatch(h0, /Geidea/);
 });
 
-test('الواجهة: الإعداد لمسؤول النظام، واختيار الجهاز في الدفع، وتسوية الشبكة تُبقي المزوّد', () => {
+test('الواجهة: الإعداد لمسؤول النظام، واختيار الجهاز في الدفع', () => {
   const st = fs.readFileSync(new URL('../mods/pos/PosSettings.jsx', import.meta.url), 'utf8');
   assert.match(st, /canCredit && <label[^>]*><input type="checkbox" aria-label="أجهزة الشبكة لكل فرع" data-postermcfg/);
   assert.match(st, /canCredit && \(tm \|\| c\.terminals != null\) \? \{ terminals: tm \}/);
   const app = fs.readFileSync(new URL('../mods/pos/PosApp.jsx', import.meta.url), 'utf8');
   assert.match(app, /const TA = posTermApply\(org, br\.id, pay\.parts\); if \(TA\.err\) return say/);
   assert.match(app, /x\.m === 'card' && termsBr\.length > 1 && <Field label="جهاز الشبكة"/);
-  const cr = fs.readFileSync(new URL('../mods/acct/CardRecon.jsx', import.meta.url), 'utf8');
-  assert.match(cr, /\.\.\.\(\(d\.cardTerminals \|\| \[\]\)\.find\(x => x\.tid === tid\) \|\| \{\}\), tid, branchId/);
+  assert.match(st, /\.\.\.\(termsOut \? \{ cardTerms: termsOut \} : \{\}\)/);
+  assert.match(app, /posTermOn\(org\) && x\.m === 'card' && x\.tid/);
 });
