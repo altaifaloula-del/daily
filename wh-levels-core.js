@@ -30,6 +30,7 @@ export function whLvFromForm(form) {
     if (!Number.isFinite(mn) || !Number.isFinite(mx) || mn < 0 || mx < 0) { errs.push({ id, why: 'neg' }); return; }
     if (mx > 0 && mx < mn) { errs.push({ id, why: 'max<min' }); return; }
     if (mn === 0 && mx === 0) return;
+    if (mn === 0 && mx > 0) { errs.push({ id, why: 'nomin' }); return; }   // أعلى بلا أدنى يُسقط الحد العام ويوقف الاقتراح (مدقق صحة العمليات المحاسبية)
     lv[id] = [q3(mn), q3(mx)];
   });
   return { lv, errs };
@@ -70,6 +71,15 @@ export function whReplenish(org, wh, items, forecast, mainAvail) {
     rows.push({ itemId: it.id, min: L.min, max: L.max, src: L.src, upTo, upDef, forecast: fc, need, avail, qty, short: avail != null && avail + 0.0005 < need });
   });
   return rows;
+}
+
+/** المتاح للتجديد في المستودع المصدر = رصيده − ما عليه من طلبات «مطلوبة» مفتوحة لمستودعات أخرى (لا يُلتزم بالكمية نفسها مرتين) */
+export function whSourceAvail(onHandSrc, transfers, srcId, exceptWh) {
+  const a = {}; Object.entries(onHandSrc || {}).forEach(([id, q]) => { a[id] = Number(q) || 0; });
+  (transfers || []).forEach(t => { if (!t || t.status !== 'requested' || t.kind || (t.fromWh || MAIN) !== srcId || t.toWh === exceptWh) return;
+    (t.lines || []).forEach(l => { if (l.itemId) a[l.itemId] = (a[l.itemId] || 0) - (Number(l.qtyReq) || 0); }); });
+  Object.keys(a).forEach(k => { a[k] = Math.max(0, q3(a[k])); });
+  return a;
 }
 
 /** طلب تجديد «مطلوب» من الرئيسي (لا صرف) — أسطر الكمية الموجبة فقط، أو null */

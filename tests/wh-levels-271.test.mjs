@@ -60,3 +60,15 @@ test('الربط بالواجهة: الفرع يقرأ حد مستودعه وي�
   const W = fs.readFileSync(new URL('../mods/inv/WarehousesPanel.jsx', import.meta.url), 'utf8');
   assert.match(W, /whLvFromForm\(/); assert.match(W, /targetId: 'whLevels:'/); assert.match(W, /whReplenishRequest\(/);
 });
+
+test('بعد المراجعة: أعلى بلا أدنى مرفوض، والمتاح للتجديد يطرح طلبات الفروع الأخرى المفتوحة، والدليل يحمل الإعداد لأجهزة الفروع', async () => {
+  const { whSourceAvail } = await import('../wh-levels-core.js');
+  assert.deepEqual(whLvFromForm({ i1: { min: '', max: '9' } }).errs, [{ id: 'i1', why: 'nomin' }]);
+  const T = [{ status: 'requested', fromWh: 'wh-main', toWh: 'wh-b2', lines: [{ itemId: 'i1', qtyReq: 7 }] }, { status: 'requested', fromWh: 'wh-main', toWh: 'wh-b1', lines: [{ itemId: 'i1', qtyReq: 5 }] },
+    { status: 'sent', fromWh: 'wh-main', toWh: 'wh-b2', lines: [{ itemId: 'i1', qtySent: 50 }] }, { status: 'requested', fromWh: 'wh-main', toWh: 'wh-b3', lines: [{ itemId: 'i2', qtyReq: 99 }] }];
+  assert.deepEqual(whSourceAvail({ i1: 10, i2: 3 }, T, 'wh-main', 'wh-b1'), { i1: 3, i2: 0 });
+  const A = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+  assert.match(A, /whLevelsOn\(org\) && w\.lv \? \{ lv: w\.lv \}/);
+  assert.match(A, /whCfg: \{ lateDays: Number\(org\.whCfg\.lateDays\) \|\| 0, levels: org\.whCfg\.levels === true \}/);
+  assert.match(A, /mn = whLevelOf\(org, wo, it\)\.min/);
+});

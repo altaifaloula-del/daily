@@ -4,10 +4,10 @@ import { HardDrive, Plus, ClipboardCheck, Truck, Landmark, Send, PenLine, X, Che
 import { ROLES, stockCosting, MOVE_KINDS, CountScheduleCard, Field, Kpi, MAIN_WH, Modal, WH_KIND, WH_ST, WhLines, expiryLots, lotsFor, isCostCtl, isStocked, isoD, itemAvgCosts, money, nextWhAcc, nowISO, q3, rolePost, stockByWh, today, uid, whForBranch, whName, whOf, whOn } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { whCfgOf, trfApplySend, trfLate, trfLateSummary, trfAgeDays, riyadhToday, WH_LATE_MAX } from '../../wh-transfer-core.js';   // v56.265 المتبقي والتأخر (مطفأ افتراضيًا)
-import { whLevelsOn, whLevelOf, whLvFromForm, whForecast, whReplenish, whReplenishRequest } from '../../wh-levels-core.js';   // v56.271 حدود كل فرع وتجديده (مطفأة افتراضيًا)
+import { whLevelsOn, whLevelOf, whLvFromForm, whForecast, whReplenish, whReplenishRequest, whSourceAvail } from '../../wh-levels-core.js';   // v56.271 حدود كل فرع وتجديده (مطفأة افتراضيًا)
 
 export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
-  const items = (org.items || []).filter(isStocked);
+  const items = useMemo(() => (org.items || []).filter(isStocked), [org.items]);
   const whs = whOf(org);
   const branches = (org.branches || []).filter(b => b.isActive !== false);
   const canW = rolePost(me?.role) && !isCostCtl(me);
@@ -47,29 +47,36 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   const perpFrom = String(((org.purchaseCfg || {}).perpetualFrom) || '').slice(0, 7);
   const LATE = useMemo(() => trfLateSummary(ops.whTransfers || [], todayR, WC.lateDays, (t, i) => SCx && perpFrom && String(t.sentDate || '').slice(0, 7) >= perpFrom ? (SCx.at || {})['tx:' + (t.kind === 'b2b-in' ? t.linkId : t.id) + ':' + i] || 0 : 0), [ops.whTransfers, todayR, WC.lateDays, SCx, perpFrom]);
   const lvW = whs.find(w => w.id === lvWh && w.kind === 'branch') || whs.find(w => w.kind === 'branch');
-  const lvPlan = useMemo(() => LV && lvW ? whReplenish(org, lvW, items, whForecast(SB.byWh[lvW.id] || {}, ops.whTransfers || [], lvW.id), SB.byWh[MAIN_WH] || {}) : [], [LV, lvW, org, items, SB, ops.whTransfers]);
+  const lvFc = useMemo(() => LV && lvW ? whForecast(SB.byWh[lvW.id] || {}, ops.whTransfers || [], lvW.id) : {}, [LV, lvW, SB, ops.whTransfers]);
+  const lvSrc = lvW ? (lvW.parentId || MAIN_WH) : MAIN_WH;
+  const lvPlan = useMemo(() => LV && lvW ? whReplenish(org, lvW, items, lvFc, whSourceAvail(SB.byWh[lvSrc] || {}, ops.whTransfers || [], lvSrc, lvW.id)) : [], [LV, lvW, org, items, lvFc, SB, lvSrc, ops.whTransfers]);
+  const lvMap = useMemo(() => new Map(lvPlan.map(r => [r.itemId, r])), [lvPlan]);
+  const [lvBusy, setLvBusy] = useState(false);
   const saveLv = async () => {
     if (!cfgW || !lvW) return say('تعديل الحدود لمسؤول النظام', 'no');
     const { lv, errs } = whLvFromForm(lvF);
-    if (errs.length) return say('حد غير صحيح: ' + itemOf(errs[0].id).name + (errs[0].why === 'max<min' ? ' (الأعلى أقل من الأدنى)' : ' (رقم سالب)'), 'no');
+    if (errs.length) return say('حد غير صحيح: ' + itemOf(errs[0].id).name + (errs[0].why === 'max<min' ? ' (الأعلى أقل من الأدنى)' : errs[0].why === 'nomin' ? ' (أدخل الحد الأدنى مع الأعلى)' : ' (رقم سالب)'), 'no');
     const n = Object.keys(lv).length;
     if (await commitOrg(d => ({ ...d, warehouses: (d.warehouses || []).map(w => w.id === lvW.id ? { ...w, lv } : w) }), { actionType: 'update', targetType: 'inventory', targetId: 'whLevels:' + lvW.id, need: 'post',
       title: 'حدود المخزون لمستودع ' + lvW.name, details: n + ' صنف · ' + Object.entries(lv).slice(0, 8).map(([id, [a, b]]) => itemOf(id).name + ' ' + a + '/' + (b || '—')).join('، ').slice(0, 140) }) === false) return;
     setLvF(null); say('حُفظت حدود ' + lvW.name + ' ✓');
   };
   const replenish = async () => {
-    if (!canW || !lvW) return;
+    if (!canW || !lvW || lvBusy) return;
     const rec = whReplenishRequest(lvW, lvPlan, { id: uid('wtr'), no: 'REQ-' + today().replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase(), by: 'تجديد آلي — ' + me.name, at: nowISO() });
     if (!rec) return say('لا كميات مقترحة — أو لا رصيد في المستودع الرئيسي', 'no');
-    if (await commit(d => ({ ...d, whTransfers: [rec, ...(d.whTransfers || [])] }), { actionType: 'create', targetType: 'stock_move', targetId: rec.id, branchName: lvW.name,
-      title: 'طلب تجديد مخزون حسب الحدود إلى ' + lvW.name, details: rec.lines.map(l => itemOf(l.itemId).name + ' ' + l.qtyReq).join('، ').slice(0, 160) }) === false) return;
+    setLvBusy(true);
+    const ok = await commit(d => ({ ...d, whTransfers: [rec, ...(d.whTransfers || [])] }), { actionType: 'create', targetType: 'stock_move', targetId: rec.id, branchName: lvW.name,
+      title: 'طلب تجديد مخزون حسب الحدود إلى ' + lvW.name, details: rec.lines.map(l => itemOf(l.itemId).name + ' ' + l.qtyReq).join('، ').slice(0, 160) });
+    setLvBusy(false); if (ok === false) return;
     say('أُنشئ طلب التجديد ' + rec.no + ' بحالة «مطلوب» — اصرفه من قائمة التحويلات ✓');
   };
   const saveCfg = async () => {
     if (!cfgW) return say('الإعداد للمركز فقط', 'no');
     const d0 = Math.floor(Number(cfgF.lateDays) || 0);
     if (d0 < 0 || d0 > WH_LATE_MAX) return say('أيام التأخر بين 0 و' + WH_LATE_MAX, 'no');
-    const next = { backorder: !!cfgF.backorder, lateDays: d0, levels: !!cfgF.levels };
+    // levels تُكتب إن فُعّلت أو كان المفتاح موجودًا — لا يتغير شكل الإعداد لمن لا يستعمل الميزة (مهندس الجودة)
+    const next = { backorder: !!cfgF.backorder, lateDays: d0, ...(cfgF.levels || (org.whCfg && 'levels' in org.whCfg) ? { levels: !!cfgF.levels } : {}) };
     if (await commitOrg(d => ({ ...d, whCfg: { ...(d.whCfg || {}), ...next } }), { actionType: 'update', targetType: 'settings', targetId: 'whCfg', need: 'post', title: 'إعدادات دورة التحويل بين المستودعات',
       details: 'الطلب المتبقي: ' + (next.backorder ? 'مفعّل' : 'مطفأ') + ' · حدود كل فرع: ' + (next.levels ? 'مفعّلة' : 'مطفأة') + ' · التأخر بعد: ' + (next.lateDays ? next.lateDays + ' يوم' : 'مطفأ') }) === false) return;
     setCfgF(null); say('حُفظت إعدادات التحويل ✓');
@@ -232,7 +239,7 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
             <tbody>
               {items.filter(it => totQ(it.id) !== 0 || whs.some(w => qOf(w.id, it.id) !== 0)).map(it => (
                 <tr key={it.id}><td>{it.name}</td><td style={{ fontSize: 11.5, color: 'var(--dim)' }}>{it.unit}</td>
-                  {whs.map(w => { const q = qOf(w.id, it.id), mn = it.minQty || 0; return <td key={w.id} className="num" style={{ textAlign: 'end', color: q < 0 ? 'var(--rose)' : w.kind === 'branch' && mn > 0 && q <= mn ? 'var(--amber, #E0A458)' : undefined }}>{q || '—'}</td>; })}
+                  {whs.map(w => { const q = qOf(w.id, it.id), mn = whLevelOf(org, w, it).min; return <td key={w.id} className="num" style={{ textAlign: 'end', color: q < 0 ? 'var(--rose)' : w.kind === 'branch' && mn > 0 && q <= mn ? 'var(--amber, #E0A458)' : undefined }}>{q || '—'}</td>; })}
                   <td className="num" style={{ textAlign: 'end', color: 'var(--dim)' }}>{q3(SB.transit[it.id] || 0) || '—'}</td>
                   <td className="num" style={{ textAlign: 'end', fontWeight: 700 }}>{totQ(it.id)}</td>
                   <td className="num" style={{ textAlign: 'end' }}>{money(Math.max(0, totQ(it.id)) * costOf(it.id))}</td></tr>))}
@@ -290,13 +297,13 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
             <select className="inp sel" aria-label="مستودع الحدود" style={{ maxWidth: 220 }} value={lvW.id} onChange={e => { setLvWh(e.target.value); setLvF(null); }}>{whs.filter(w => w.kind === 'branch').map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
             {cfgW && !lvF && <button className="btn sm" data-lv-edit onClick={() => setLvF(Object.fromEntries(items.map(it => { const v = (lvW.lv || {})[it.id]; return [it.id, { min: v ? String(v[0] || '') : '', max: v ? String(v[1] || '') : '' }]; })))}><PenLine size={12} />تعديل الحدود</button>}
             {cfgW && lvF && <><button className="btn sm pri" data-lv-save onClick={saveLv}><Check size={12} />حفظ الحدود</button><button className="btn sm gh" onClick={() => setLvF(null)}>إلغاء</button></>}
-            {canW && !lvF && <button className="btn sm pri" data-lv-req disabled={!lvPlan.some(r => r.qty > 0)} onClick={replenish}><Send size={12} />إنشاء طلب تجديد ({lvPlan.filter(r => r.qty > 0).length})</button>}
+            {canW && !lvF && <button className="btn sm pri" data-lv-req disabled={lvBusy || !lvPlan.some(r => r.qty > 0)} onClick={replenish}><Send size={12} />إنشاء طلب تجديد ({lvPlan.filter(r => r.qty > 0).length})</button>}
           </div>
         </div>
-        <InfoNote t="حدود المخزون لكل فرع" className="hint" style={{ marginBottom: 8 }}>الرصيد المتوقع = الرصيد + الوارد في الطريق + الطلبات المفتوحة − الصادر بانتظار الاعتماد. حين يبلغ الحد الأدنى أو دونه يُقترح ما يرفعه إلى الحد الأعلى (بلا حد أعلى: ضعف الأدنى)، بما لا يتجاوز المتاح في الرئيسي. طلب التجديد «مطلوب» فقط ويُصرف من قائمة التحويلات.</InfoNote>
+        <div className="hint" style={{ marginBottom: 8 }}>الرصيد المتوقع = الرصيد + الوارد في الطريق + الطلبات المفتوحة − الصادر بانتظار الاعتماد. حين يبلغ الحد الأدنى أو دونه يُقترح ما يرفعه إلى الحد الأعلى (بلا حد أعلى: ضعف الأدنى)، بما لا يتجاوز المتاح في الرئيسي. طلب التجديد «مطلوب» فقط ويُصرف من قائمة التحويلات.</div>
         <div className="tw"><table className="tb" data-lv-table>
           <thead><tr><th>الصنف</th><th>الوحدة</th><th style={{ textAlign: 'end' }}>الرصيد</th><th style={{ textAlign: 'end' }}>المتوقع</th><th>الأدنى</th><th>الأعلى</th><th style={{ textAlign: 'end' }}>المقترح</th></tr></thead>
-          <tbody>{items.filter(it => it.isActive !== false).map(it => { const L = whLevelOf(org, lvW, it); const r = lvPlan.find(x => x.itemId === it.id); const fc = q3((whForecast(SB.byWh[lvW.id] || {}, ops.whTransfers || [], lvW.id))[it.id] || 0);
+          <tbody>{items.filter(it => it.isActive !== false).map(it => { const L = whLevelOf(org, lvW, it); const r = lvMap.get(it.id); const fc = q3(lvFc[it.id] || 0);
             if (!lvF && !(L.min > 0) && !qOf(lvW.id, it.id)) return null;
             return (<tr key={it.id}><td>{it.name}</td><td style={{ fontSize: 11.5, color: 'var(--dim)' }}>{it.unit}</td>
               <td className="num" style={{ textAlign: 'end' }}>{qOf(lvW.id, it.id)}</td><td className="num" style={{ textAlign: 'end' }}>{fc}</td>
