@@ -48,6 +48,7 @@ export const CHECKS = [
   { id: 'delivery-validation', title: 'وحدة Delivery Intelligence: اختبارات الوحدة النقية والقيم الذهبية المستقلة', cat: 'accounting', critical: true, mandatory: ['change', 'release'], cmd: ['node', '--test', 'tests/delivery-core.test.mjs', 'tests/delivery-codes.test.mjs', 'tests/validation/delivery-golden.test.mjs'] },
   { id: 'design-lint', title: 'هوية MITHQAL وملفات SVG (ثابت)', cat: 'design', critical: true, mandatory: ['change', 'release'], cmd: ['node', 'tests/ai-team/design-lint.mjs'] },
   { id: 'secrets', title: 'فحص الأسرار في الملفات المتتبَّعة', cat: 'security', critical: true, mandatory: ['change', 'release'], fn: secretsScan },
+  { id: 'i18n-coverage', title: 'تغطية الترجمة الإنجليزية — لا انحدار عن خط الأساس (docs/quality/i18n-baseline.json)', cat: 'design', critical: true, mandatory: ['change', 'release'], fn: i18nCoverage },
   { id: 'build', title: 'بناء الواجهة (vite build)', cat: 'code', critical: true, mandatory: ['change', 'release'], needs: needDeps, cmd: ['npm', 'run', 'build'] },
   { id: 'engine-tests', title: 'اختبارات المحرك والخادم القائمة (npm test)', cat: 'code', critical: true, mandatory: ['change', 'release'], needs: needDeps, cmd: ['npm', 'test'] },
   { id: 'rules', title: 'قواعد Firestore: الصلاحيات والعزل والاستعادة (المحاكي)', cat: 'security', critical: true, mandatory: ['change', 'release'], needs: needJava, cmd: ['npm', 'run', 'test:rules'] },
@@ -80,6 +81,13 @@ const BRANCH = () => git('rev-parse', '--abbrev-ref', 'HEAD') || 'unknown';
 const HEAD = () => git('rev-parse', 'HEAD');
 const changedFiles = () => (git('diff', '--name-only', 'main...HEAD') || '').split('\n').filter(Boolean);
 export const isUiChange = (files) => files.some(f => /^(mods\/.*\.jsx|styles\.js|index\.html|public\/|brand\/|i18n)/.test(f) || (f === 'App.jsx'));
+/** v56.268 — تغطية الترجمة: يشغّل scripts/i18n-coverage.mjs --check (عملية مستقلة، أقل من ثانيتين) الذي يقيس ويقارن بخط الأساس المُلتزَم
+ *  docs/quality/i18n-baseline.json بالدالة النقية i18nVerdict. النزول عنه = فشل حرج؛ غياب خط الأساس = لم يُشغَّل. */
+export function i18nCoverage(root = ROOT) {
+  const r = spawnSync('node', [path.join(root, 'scripts', 'i18n-coverage.mjs'), root, '--check'], { cwd: root, encoding: 'utf8', maxBuffer: 16 << 20 });
+  try { const v = JSON.parse(r.stdout); return { status: v.status, ...(v.reason ? { reason: v.reason } : {}), detail: v.detail || [] }; }
+  catch { return { status: 'fail', detail: ['تعذّر قياس التغطية: ' + ((r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' ') || 'بلا مخرجات')] }; }
+}
 function designReview() {
   const f = path.join(ROOT, 'docs', 'quality', 'reviews', BRANCH().replace(/[^\w.-]+/g, '_') + '.json');
   if (!fs.existsSync(f)) return { status: 'not-run', reason: 'لا يوجد سجل مراجعة تصميم لهذا الفرع (docs/quality/reviews/<branch>.json)' };
@@ -242,7 +250,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (flag('--json')) console.log(JSON.stringify(run, null, 1));
   else {
     console.log(`\nبوابة ${run.mode === 'release' ? 'الإصدار' : 'التغيير'} — ${run.branch}@${(run.commit || '').slice(0, 7)}`);
-    for (const r of run.results) console.log(`  ${{ pass: '✓', fail: '✗', 'not-run': '⏸', 'n/a': '—' }[r.status]} ${r.id}${r.counts && r.counts.tests != null ? ` (${r.counts.pass}/${r.counts.tests})` : ''}${r.reason ? ' — ' + r.reason : ''}${r.status === 'fail' && r.detail ? '\n      ' + r.detail.slice(0, 5).join('\n      ') : ''}`);
+    for (const r of run.results) console.log(`  ${{ pass: '✓', fail: '✗', 'not-run': '⏸', 'n/a': '—' }[r.status]} ${r.id}${r.counts && r.counts.tests != null ? ` (${r.counts.pass}/${r.counts.tests})` : ''}${r.reason ? ' — ' + r.reason : ''}${(r.status === 'fail' || r.id === 'i18n-coverage') && r.detail ? '\n      ' + r.detail.slice(0, r.id === 'i18n-coverage' ? 12 : 5).join('\n      ') : ''}`);
     console.log(`\nالحكم: ${run.verdict.status}`); run.verdict.reasons.forEach(r => console.log('  - ' + r));
   }
   process.exit({ [STATUS.PASS]: 0, [STATUS.COND]: 0, [STATUS.FAIL]: 1, [STATUS.BLOCKED]: 2 }[run.verdict.status]);
