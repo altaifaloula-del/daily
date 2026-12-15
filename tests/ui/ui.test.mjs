@@ -3268,6 +3268,66 @@ test('v52.7 فصل فواتير نقطة البيع شهريًا (G3-A): فحص 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+/* v56.274 HR-07 (قرار المالك 2026-12-14): نقل أرقام PIN إلى مستند خاص — البطاقة في صيانة النظام (بيانات وهمية، طبقة التخزين المحلية).
+   اللقطة: PIN256_SHOTS=PROJECT_AUDIT/V56/design/hr-pin-doc-256 (افتراضيًا tests/.cache/pin256). */
+test('v56.274 HR-07 نقل أرقام PIN: فحص الحالة، معاينة بلا أي تجزئة، نقل بتأكيد مكتوب (اليتيم يبقى)، ثم تراجع — من صيانة النظام', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Admin/admin');
+  p.removeAllListeners('dialog'); p.on('dialog', d => d.accept(d.type() === 'prompt' ? 'نقل' : undefined).catch(() => {}));
+  const H1 = 'p2$' + '0'.repeat(32) + '$' + 'a'.repeat(64), SHA = 'c'.repeat(64);
+  await p.evaluate(({ H1, SHA }) => {
+    localStorage.setItem('rms8:org', JSON.stringify({ ...window.curOrg, employees: [{ id: 'e1', name: 'أحمد علي', branchId: 'b1', isActive: true }, { id: 'e2', name: 'سالم', branchId: 'b1', isActive: true }, { id: 'e3', name: 'قديم', branchId: 'b1', isActive: false }] }));
+    localStorage.setItem('rms8:br_b1', JSON.stringify({ closings: [], rev: 2, hrPins: [{ id: 'p1', branchId: 'b1', employeeId: 'e1', pinHash: H1, badgeHash: '', updatedAt: '2026-12-01T00:00:00Z' },
+      { id: 'p2', branchId: 'b1', employeeId: 'e2', pinHash: SHA, badgeHash: 'd'.repeat(64), updatedAt: '2026-11-01T00:00:00Z' }, { id: 'p3', branchId: 'b1', employeeId: 'e3', pinHash: SHA, badgeHash: '', updatedAt: '2026-10-01T00:00:00Z' }] }));
+    localStorage.removeItem('rms8:pin_b1');
+  }, { H1, SHA });
+  await p.locator('button:has-text("صيانة")').first().click(); await p.waitForSelector('[data-pindoc]');
+  await p.click('[data-pindoc-check]'); await p.waitForSelector('[data-pinbr="b1"] .badge');
+  assert.match(await p.locator('[data-pinbr="b1"]').innerText(), /في مستند الفرع · 3 سجلًا/);
+  await p.click('[data-pinprev="b1"]'); await p.waitForSelector('[data-pinplan]');
+  const pl = await p.locator('[data-pinplan]').innerText();
+  assert.match(pl, /يُنقل: 2/); assert.match(pl, /يتيم لا يُنقل: 1/); assert.match(pl, /يتيم — لا يُنقل/);
+  const html = await p.content(); for (const h of [H1, SHA, 'd'.repeat(64), 'a'.repeat(64)]) assert.equal(html.includes(h), false, 'لا تجزئة في الصفحة');
+  const dir = process.env.PIN256_SHOTS || path.join(cache, 'pin256'); fs.mkdirSync(dir, { recursive: true });
+  await p.locator('[data-pindoc]').screenshot({ path: path.join(dir, 'pin-doc-preview.png') });
+  // QA (و): تأكيد مكتوب خاطئ ثم إلغاء ⇒ لا شيء يتحرك
+  const snapNow = () => p.evaluate(() => ({ br: localStorage.getItem('rms8:br_b1'), pin: localStorage.getItem('rms8:pin_b1'), org: JSON.parse(localStorage.getItem('rms8:org')) }));
+  const before = await snapNow();
+  for (const ans of ['نقلل', null]) {
+    p.removeAllListeners('dialog'); p.on('dialog', d => (ans === null ? d.dismiss() : d.accept(d.type() === 'prompt' ? ans : undefined)).catch(() => {}));
+    await p.evaluate(() => { window.lastSay = ''; }); await p.click('[data-pinmove="b1"]');
+    await p.waitForFunction(() => /أُلغي — لم يتغير شيء/.test(window.lastSay || ''), null, { timeout: 8000 });
+    const nw = await snapNow(); assert.equal(nw.br, before.br, 'مستند الفرع كما هو'); assert.equal(nw.pin, null, 'لا مستند أرقام'); assert.equal('hrPinDoc' in nw.org, false, 'لا مفتاح');
+  }
+  p.removeAllListeners('dialog'); p.on('dialog', d => d.accept(d.type() === 'prompt' ? 'نقل' : undefined).catch(() => {}));
+  await p.click('[data-pinmove="b1"]'); await p.waitForFunction(() => /نُقلت أرقام/.test(window.lastSay || ''), null, { timeout: 8000 });
+  const s = await p.evaluate(() => ({ pin: JSON.parse(localStorage.getItem('rms8:pin_b1')), br: JSON.parse(localStorage.getItem('rms8:br_b1')), org: JSON.parse(localStorage.getItem('rms8:org')), dir: JSON.parse(localStorage.getItem('rms8:dir')) }));
+  assert.deepEqual(s.pin.hrPins.map(x => x.employeeId).sort(), ['e1', 'e2']); assert.deepEqual(s.br.hrPins.map(x => x.id), ['p3'], 'اليتيم يبقى في مكانه');
+  assert.deepEqual(s.org.hrPinDoc.branches, ['b1']); assert.deepEqual(s.dir.hrPinDoc, { branches: ['b1'] });
+  await p.waitForSelector('[data-pinundo="b1"]'); assert.match(await p.locator('[data-pinbr="b1"]').innerText(), /منقول · 2 سجلًا/);
+  await p.locator('[data-pindoc]').screenshot({ path: path.join(dir, 'pin-doc-moved.png') });
+  // مراجعة الأمن (ب): سجل يُحقن في الحقل القديم بعد النقل — التأكيد يعدّه، والإلغاء لا يغيّر شيئًا، والتراجع لا يعيده
+  await p.evaluate(({ SHA }) => { const b = JSON.parse(localStorage.getItem('rms8:br_b1')); b.hrPins.push({ id: 'evil', branchId: 'b1', employeeId: 'e4', pinHash: SHA, badgeHash: '', updatedAt: '2099-01-01T00:00:00Z' }); localStorage.setItem('rms8:br_b1', JSON.stringify(b)); }, { SHA });
+  const msgs = []; p.removeAllListeners('dialog'); p.on('dialog', d => { msgs.push(d.message()); d.dismiss().catch(() => {}); });
+  const brMid = await p.evaluate(() => localStorage.getItem('rms8:br_b1'));
+  await p.click('[data-pinundo="b1"]'); await p.waitForTimeout(800);
+  assert.match(msgs.join('\n'), /1 سجلًا كُتب في مستند الفرع بعد النقل/); assert.equal(await p.evaluate(() => localStorage.getItem('rms8:br_b1')), brMid, 'إلغاء التراجع ⇒ لا شيء يتحرك');
+  assert.deepEqual((await p.evaluate(() => JSON.parse(localStorage.getItem('rms8:org')))).hrPinDoc.branches, ['b1']);
+  p.removeAllListeners('dialog'); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.click('[data-pinundo="b1"]'); await p.waitForFunction(() => /تم التراجع/.test(window.lastSay || ''), null, { timeout: 8000 });
+  const u = await p.evaluate(() => ({ br: JSON.parse(localStorage.getItem('rms8:br_b1')), org: JSON.parse(localStorage.getItem('rms8:org')), pin: localStorage.getItem('rms8:pin_b1') }));
+  assert.deepEqual(u.br.hrPins.map(x => x.employeeId).sort(), ['e1', 'e2', 'e3'], 'المحقون بعد النقل لا يعود'); assert.equal('hrPinDoc' in u.org, false); assert.ok(u.pin, 'مستند الأرقام باقٍ');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.274 HR-07 شاشة «أرقام PIN»: لا تظهر للكاشير، وتظهر لمدير الفرع والمدير الإقليمي والمالية (= [ROLES:HRPIN])', async () => {
+  for (const [who, see] of [['cs', false], ['bm', true], ['rm', true], ['fin', true]]) {
+    const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 900 } }, 'live/Hub/' + who + '/hr:attendance');
+    await p.waitForTimeout(300);
+    assert.equal(await p.locator('button:has-text("أرقام PIN")').count() > 0, see, who);
+    assert.deepEqual(errs, [], who); await ctx.close();
+  }
+});
+
 test('v52.8 صور الإغلاق: الاعتماد النهائي ينقلها لأرشيف المستندات ويزيلها من ملف الفرع (قرار المالك)', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/closehub:approve');
   const img = 'data:image/jpeg;base64,' + 'A'.repeat(600);

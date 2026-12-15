@@ -131,6 +131,8 @@ import * as P96 from './b92-wh-transfer.js';   // v56.265 دورة التحوي�
 parts.push(P96);
 import * as P99 from './b95-data-hub.js';   // v56.280 تطبيق «لوحة البيانات»
 parts.push(P99);
+import * as P95 from './b91-pin-doc.js';   // v56.274 أرقام PIN في مستند خاص لكل فرع لا يكتبه الكاشير (HR-07)
+parts.push(P95);
 import * as P97 from './b93-wh-levels.js';   // v56.271 حدود كل فرع وتجديد المخزون
 parts.push(P97);
 const D = {};
