@@ -11497,3 +11497,38 @@ test('v56.271 حدود كل فرع: مطفأة ⇒ الحد العام كما ك
   assert.equal(await br.p.locator('[data-lv-suggest]').count(), 0);
   assert.deepEqual(br.errs, []); await br.ctx.close();
 });
+
+test('v56.272 الصرف بالسالب قبل فاتورة المورد: مطفأ ⇒ يُمنع كما كان؛ مفعّل ⇒ سبب إلزامي، ويُحفظ الوسم، ويظهر الرصيد السالب للتغطية', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/neg-transfer-272'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 }, 'live/Inventory/admin/wh');
+  await p.evaluate(() => window.setOps(o => ({ ...o, whMoves: [], stockMoves: [{ id: 's1', itemId: 'i1', kind: 'purchase', qty: 4, unitCost: 40, date: '2026-11-01', at: '2026-11-01T08:00:00Z', by: 'سارة' }],
+    whTransfers: [{ id: 'rqN', no: 'REQ-NEG-1', fromWh: 'wh-main', toWh: 'wh-b1', branchId: 'b1', status: 'requested', requestedBy: 'خالد', at: new Date().toISOString(), lines: [{ itemId: 'i1', qtyReq: 10, qtySent: 0, qtyRecv: 0 }] }] })));
+  await p.waitForTimeout(300);
+  const trySend = async () => { await p.locator('tr', { hasText: 'REQ-NEG-1' }).locator('button', { hasText: 'صرف' }).click(); await p.waitForTimeout(200);
+    await p.locator('.modal input[placeholder="الكمية"]').nth(0).fill('10'); await p.waitForTimeout(150); };
+  // مطفأ: لا خانة سبب، والصرف يُرفض
+  await trySend();
+  assert.equal(await p.locator('[data-neg-send]').count(), 0);
+  await p.locator('.modal button', { hasText: 'صرف — تصبح' }).click(); await p.waitForTimeout(300);
+  assert.match(await say(p), /تتجاوز رصيد المستودع الرئيسي/);
+  assert.equal(await p.evaluate(() => window.cur.whTransfers.find(t => t.id === 'rqN').status), 'requested');
+  await p.locator('.modal button', { hasText: 'إلغاء' }).last().click(); await p.waitForTimeout(150);
+  // التفعيل
+  await p.locator('[data-whcfg]').click(); await p.waitForTimeout(150);
+  await p.locator('input[aria-label="الصرف بالسالب"]').check(); await p.locator('.modal button', { hasText: 'حفظ' }).click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.whCfg.negTransfer), true);
+  // مفعّل بلا سبب: يُرفض
+  await trySend();
+  assert.match(await p.locator('[data-neg-send]').innerText(), /لحم غنم \(المتاح 4، يصبح -6\)/);
+  await p.screenshot({ path: dir + '/01-send-negative.png' });
+  await p.locator('.modal button', { hasText: 'صرف — تصبح' }).click(); await p.waitForTimeout(300);
+  assert.match(await say(p), /اكتب سبب الصرف/);
+  // بسبب: يُصرف ويُوسم
+  await p.fill('input[aria-label="سبب الصرف بالسالب"]', 'وصلت البضاعة والفاتورة لم تصل');
+  await p.locator('.modal button', { hasText: 'صرف — تصبح' }).click(); await p.waitForTimeout(400);
+  const t = await p.evaluate(() => window.cur.whTransfers.find(t => t.id === 'rqN'));
+  assert.equal(t.status, 'sent'); assert.equal(t.negOk.reason, 'وصلت البضاعة والفاتورة لم تصل'); assert.deepEqual(t.negOk.items, ['i1']);
+  assert.match(await p.locator('[data-neg-open]').innerText(), /أرصدة سالبة في المستودع الرئيسي[\s\S]*240\.00[\s\S]*لحم غنم -6/);
+  await p.screenshot({ path: dir + '/02-negative-open.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});

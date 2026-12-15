@@ -25,7 +25,8 @@ import { CSS } from './styles';
 import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/LoginFx.jsx';   // v56.5 تجربة الدخول
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
 import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';
-import { whLevelOf, whLevelsOn } from './wh-levels-core.js';   // v56.271 حد كل مستودع فرع (org.whCfg.levels، مطفأ افتراضيًا)   // v56.70 إعدادات التطبيق
+import { whLevelOf, whLevelsOn } from './wh-levels-core.js';
+import { negTrfOn, negTrfExempt } from './wh-transfer-core.js';   // v56.272 صرف التحويل بالسالب قبل فاتورة المورد (مطفأ افتراضيًا)   // v56.271 حد كل مستودع فرع (org.whCfg.levels، مطفأ افتراضيًا)   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
 import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
@@ -5681,7 +5682,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.271';
+const APP_VER = 'v56.272';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16166,6 +16167,8 @@ function negStockChanges(org, before, after) {
     const a = A[w][it] || 0, b = (B[w] || {})[it] || 0;
     if (a < -NEG_EPS && a < b - NEG_EPS) out.push({ whId: w, itemId: it, before: q3(b), after: q3(a) });
   }));
+  // v56.272 (قرار المالك «السماح للكمية بالسالب»): يُستثنى الصنف الذي يصرفه هذا الحفظ بتحويل موسوم بسبب من مستودعه المصدر — وحده
+  if (out.length && negTrfOn(org, costMethod(org))) { const ex = negTrfExempt(before.whTransfers, after.whTransfers); if (ex.size) return out.filter(x => !ex.has(x.whId + '|' + x.itemId)); }
   return out;
 }
 function negStockMsg(org, list) {

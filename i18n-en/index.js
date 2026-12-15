@@ -131,6 +131,8 @@ import * as P96 from './b92-wh-transfer.js';   // v56.265 دورة التحوي�
 parts.push(P96);
 import * as P97 from './b93-wh-levels.js';   // v56.271 حدود كل فرع وتجديد المخزون
 parts.push(P97);
+import * as P98 from './b94-neg-transfer.js';   // v56.272 صرف التحويل بالسالب قبل فاتورة المورد
+parts.push(P98);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
