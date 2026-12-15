@@ -51,6 +51,7 @@ export function posUnitsErr(sellUnit, altUnits, uomOf) {
     if (!n) return 'اكتب اسم الوحدة البديلة';
     if (!su) return 'اختر وحدة البيع الأساسية قبل إضافة وحدة بديلة';
     const f = Number(a.f); if (!(f > 0) || f === 1 || !isFinite(f) || f > 100000) return 'معامل «' + n + '» رقم موجب غير 1 (كم ' + su + ' فيها)';
+    if (!posUnitFrac(su, uomOf) && f !== Math.floor(f)) return 'معامل «' + n + '» عدد صحيح — «' + su + '» لا تتجزأ';   // v56.275 (مراجعة): لا كسر من وحدة عدّ
     if (seen.has(n)) return 'الوحدة «' + n + '» مكررة';
     seen.add(n);
   }

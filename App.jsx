@@ -13082,7 +13082,7 @@ const posLineNet = (l) => posR2((Number(l.qty) || 0) * (Number(l.price) || 0) - 
 // الكمية المتبقية القابلة للإرجاع لكل بند في الفاتورة (المباع − ما أُرجع سابقًا)
 function posReturnable(ops, o) {
   const done = {}; (ops.posOrders || []).forEach(r => { if (r.kind === 'return' && r.refId === o.id && r.status !== 'void') (r.retLines || []).forEach(l => { done[l.i] = (done[l.i] || 0) + (Number(l.qty) || 0); }); });
-  return (o.lines || []).map((l, i) => Math.max(0, (Number(l.qty) || 0) - (done[i] || 0)));
+  return (o.lines || []).map((l, i) => Math.max(0, Math.round(((Number(l.qty) || 0) - (done[i] || 0)) * 1000) / 1000));   // v56.275: تقريب 3 خانات لمرتجع الكسور (نصف متر)
 }
 /** v56.253 (OP-2): إعادة فحص المرتجع على أحدث نسخة داخل الحفظ نفسه — لا مرتجعان بالأصناف نفسها من نقرتين أو جهازين، ولا مرتجع على فاتورة أُلغيت أو يوم رُحّل إغلاقه في هذه الأثناء.
     ops = أحدث حالة (ومعها مرتجعات الجهاز غير المرسلة)، qs = {رقم البند: الكمية} ⇒ '' أو سبب الرفض */
