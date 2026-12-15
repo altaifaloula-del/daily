@@ -37,5 +37,6 @@ const EN_ = {
 "فروقات صناديق اليوم المختار": "Cash differences on the selected day",
 "عن نفس الأيام من الشهر السابق": "vs the same days last month",
 "المبيعات من الإغلاقات المرحّلة والمعتمدة فقط (كما في التقرير الصباحي)؛ المسودات لا تُحسب. الأيام الناقصة تُعدّ من أول الشهر (لا من تاريخ افتتاح الفرع)، واليوم الجاري لا يُعدّ ناقصًا قبل إغلاقه.": "Sales come from posted and approved closings only (as in the morning report); drafts are not counted. Missing days count from the start of the month (not the branch opening date), and the current day is not counted as missing before it is closed.",
+"اليوم لم يُغلق بعد، فالمقارنة حتى أمس.": "Today is not closed yet, so the comparison runs to yesterday.",
 };
 export default EN_;

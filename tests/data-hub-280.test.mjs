@@ -26,7 +26,7 @@ const CL = [cl('1', 'b1', '2026-06-01', 1000, 'approved', -20), cl('2', 'b1', '2
   cl('7', 'b1', '2026-05-10', 800, 'approved'), cl('8', 'b1', '2026-05-20', 600, 'approved'), cl('9', 'b2', '2026-05-15', 1000, 'approved')];
 
 test('الفروع والإغلاقات: الشهر حتى اليوم المختار مقابل نفس الأيام من الشهر السابق، والمسودة لا تُحسب', () => {
-  const R = E.dataHubBranches(CL, B, DAY);
+  const R = E.dataHubBranches(CL, B, DAY, '2026-12-15');
   assert.equal(R.m, '2026-06'); assert.equal(R.pm, '2026-05'); assert.equal(R.dn, 15); assert.equal(R.pEnd, '2026-05-15');
   assert.deepEqual(R.rows.map(r => r.b.id), ['b1', 'b2'], 'الترتيب بالمبيعات');
   const [a, b] = R.rows;
@@ -37,14 +37,14 @@ test('الفروع والإغلاقات: الشهر حتى اليوم المخت
 });
 
 test('فرع واحد: الأرقام للفرع وحده', () => {
-  const R = E.dataHubBranches(CL, [B[1]], DAY);
+  const R = E.dataHubBranches(CL, [B[1]], DAY, '2026-12-15');
   assert.equal(R.rows.length, 1); assert.equal(R.T.sales, 2000); assert.equal(R.T.missing, 14); assert.equal(R.n, 1);
 });
 
 test('آخر الشهر: المقارنة تقف عند آخر يوم في الشهر السابق (31 مارس ⇐ 28 فبراير)، وبلا بيانات لا مقارنة', () => {
-  const R = E.dataHubBranches([], B, '2026-03-31');
+  const R = E.dataHubBranches([], B, '2026-03-31', '2026-12-15');
   assert.equal(R.pEnd, '2026-02-28'); assert.equal(R.T.sales, 0); assert.equal(R.T.pct, null); assert.equal(R.T.missing, 62, '31 يومًا × فرعين — اليوم المختار ليس اليوم الجاري');
-  assert.equal(E.dataHubBranches([cl('x', 'b1', '2026-02-28', 100, 'approved')], [B[0]], '2026-03-31').rows[0].prev, 100);
+  assert.equal(E.dataHubBranches([cl('x', 'b1', '2026-02-28', 100, 'approved')], [B[0]], '2026-03-31', '2026-12-15').rows[0].prev, 100);
 });
 
 test('لوحات الأدوار: entBr يقصر المشتريات والمستحقات والإغلاقات المعلّقة على الفرع، وبدونه الأرقام كما هي حرفيًا', () => {
@@ -76,7 +76,9 @@ test('اليوم الجاري لا يُعدّ ناقصًا قبل إغلاقه،
   const R = E.dataHubBranches(L, [B[0]], T, T);
   assert.equal(R.rows[0].exp, 14, 'اليوم الجاري غير مغلق ⇒ المتوقع 14'); assert.equal(R.rows[0].days, 1); assert.equal(R.rows[0].missing, 13); assert.equal(R.rows[0].sales, 150);
   assert.deepEqual(R.st, { approved: 1, submitted: 1, rejected: 1, voided: 1 });
+  assert.equal(R.cut, true); assert.equal(R.pEnd, '2026-05-14', 'المقارنة حتى أمس في الشهرين');
   const R2 = E.dataHubBranches([...L, cl('e', 'b1', T, 10, 'approved')], [B[0]], T, T);
+  assert.equal(R2.cut, false); assert.equal(R2.pEnd, '2026-05-15');
   assert.equal(R2.rows[0].exp, 15); assert.equal(R2.rows[0].days, 2); assert.equal(R2.rows[0].missing, 13);
 });
 
@@ -89,6 +91,7 @@ test('الفترة حتى التاريخ (upto): الشهر حتى اليوم ا
   assert.equal(b.rev.v, 1000, 'حتى 15 يونيو'); assert.equal(b.rev.prev, 400, 'حتى 15 مايو'); assert.equal(b.rev.pct, 150); assert.equal(b.D.upto, true);
   assert.equal(a.cash.v, 2500, 'كل الحركات'); assert.equal(b.cash.v, 2000, 'الرصيد حتى 15 يونيو (400 + 600 + 1,000)');
   assert.deepEqual(b.D.trend.map(t => t.v).slice(-2), [1000, 1000], 'مايو كامل (400 + 600)، ويونيو حتى اليوم');
+  assert.equal(a.cash.prev, 1000, 'بلا upto: رصيد نهاية مايو'); assert.equal(b.cash.prev, 400, 'مع upto: الرصيد في 15 مايو');
 });
 
 test('الإيرادات والمصروفات بالفرع تتبع مركز تكلفة السطر: سطر لفرع آخر يذهب له، و«المركز الرئيسي» وقيد بلا فرع لا يدخلان فرعًا', () => {
@@ -104,8 +107,9 @@ test('الإيرادات والمصروفات بالفرع تتبع مركز ت�
 
 test('إطفاء المفتاح يخفي التطبيق من كل مكان (البلاطة والمفضلة والبحث والقائمة) عبر appCanSee', () => {
   const a = E.LAUNCH_APPS.find(x => x.id === 'datahub');
-  E.dhSetOn({ uiCfg: { dataHub: false } }); assert.equal(E.appCanSee('system_admin', a), false); assert.equal(E.appCanSee({ role: 'system_admin', appAllow: ['datahub'] }, a), false);
-  E.dhSetOn({}); assert.equal(E.appCanSee('system_admin', a), true);
+  try { E.dhSetOn({ uiCfg: { dataHub: false } }); assert.equal(E.appCanSee('system_admin', a), false); assert.equal(E.appCanSee({ role: 'system_admin', appAllow: ['datahub'] }, a), false); }
+  finally { E.dhSetOn({}); }
+  assert.equal(E.appCanSee('system_admin', a), true);
 });
 
 test('الظهور: بتبويبات البيانات القائمة (بلا تبويب دور جديد)، والإخفاء اليدوي يعمل، والمفتاح يطفئها', () => {

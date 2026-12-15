@@ -18743,7 +18743,7 @@ function roleDash(org, ops, kind, opt = {}) {
       if (K[l.code] === 'rev') rev += l.credit - l.debit; else if (K[l.code] === 'exp') exp += l.debit - l.credit; }); });
     return { rev: Math.round(rev * 100) / 100, exp: Math.round(exp * 100) / 100, net: Math.round((rev - exp) * 100) / 100 }; };
   const bal = (pred, upto = UP ? td : undefined) => { let b = 0; acc().entries.forEach(e => { if (upto && String(e.date || '') > upto) return; e.lines.forEach(l => { if (pred(l.code)) b += l.debit - l.credit; }); }); return Math.round(b * 100) / 100; };
-  const pmEnd = monthEnd(pm);
+  const pmEnd = monthEnd(pm), pmB = UP ? pmCap : pmEnd;   // v56.280: مع upto رصيد المقارنة في اليوم نفسه من الشهر السابق
   const brOk = (b) => !brIds || brIds.includes(b);
   const clsRev = (mm, d) => sum((O.closings || []).filter(c => countedClosing(c) && brOk(c.branchId) && (d ? c.date === d : inM(c.date, mm))), c => c.totalRevenue);
   const siRev = (mm) => sum((O.salesInvoices || []).filter(x => inM(x.date, mm) && x.kind !== 'credit' && eOk(x.branchId)), x => x.total);
@@ -18753,9 +18753,9 @@ function roleDash(org, ops, kind, opt = {}) {
   if (kind === 'exec' || kind === 'cfo') {
     const a = pl(m), b = pl(pm);
     push('rev', 'الإيرادات — الشهر', a.rev, b.rev, 'money', 'up', 'acct'); push('exp', 'المصروفات — الشهر', a.exp, b.exp, 'money', 'down', 'acct'); push('net', 'صافي الربح — الشهر', a.net, b.net, 'money', 'up', 'acct');
-    const cashP = (c) => /^1[12]/.test(c); push('cash', eB ? 'النقد والبنوك — المنشأة كلها' : 'النقد والبنوك', bal(cashP), bal(cashP, pmEnd), 'money', 'up', 'treasury');
-    if (kind === 'cfo') { push('ar', 'ذمم العملاء والتطبيقات', bal(c => /^13/.test(c)), bal(c => /^13/.test(c), pmEnd), 'money', 'down', 'acct');
-      push('ap', 'ذمم الموردين', -bal(c => c === '2101'), -bal(c => c === '2101', pmEnd), 'money', 'down', 'purchasing');
+    const cashP = (c) => /^1[12]/.test(c); push('cash', eB ? 'النقد والبنوك — المنشأة كلها' : 'النقد والبنوك', bal(cashP), bal(cashP, pmB), 'money', 'up', 'treasury');
+    if (kind === 'cfo') { push('ar', 'ذمم العملاء والتطبيقات', bal(c => /^13/.test(c)), bal(c => /^13/.test(c), pmB), 'money', 'down', 'acct');
+      push('ap', 'ذمم الموردين', -bal(c => c === '2101'), -bal(c => c === '2101', pmB), 'money', 'down', 'purchasing');
       push('vat', 'ضريبة مخرجات − مدخلات', -bal(c => c === '2301') - bal(c => c === '1501'), null, 'money', 'down', 'acct'); }
     else { push('pend', 'إغلاقات بانتظار الاعتماد', (O.closings || []).filter(c => c.status === 'submitted' && eOk(c.branchId)).length, null, 'int', 'down', 'approve'); }
     trend = trendOf(mm => ({ m: mm, v: pl(mm).net })); trendAr = 'صافي الربح — آخر 6 أشهر';
@@ -18842,9 +18842,11 @@ function RoleDashboard({ org, ops, me, myBranches, allowed, setTab }) {
 function dataHubBranches(closings, brs, day, td = today()) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const m = String(day || '').slice(0, 7), pm = prevMonthOf(day), dn = Number(String(day).slice(8, 10)) || 0;
-  const pEnd = (() => { const e = monthEnd(pm); const d = pm + '-' + String(dn).padStart(2, '0'); return d < e ? d : e; })();
   const ids = new Set((brs || []).map(b => b.id));
   const C = (closings || []).filter(c => c && ids.has(c.branchId));
+  // اليوم الجاري بلا أي إغلاق مرحّل في الفروع المختارة: المقارنة تقف عند أمس في الفترتين (لا يُقارن يوم لم يُغلق بيوم مغلق)
+  const cut = day === td && dn > 1 && !C.some(c => c.date === day && countedClosing(c)) ? 1 : 0, cn = dn - cut;
+  const pEnd = (() => { const e = monthEnd(pm); const d = pm + '-' + String(cn).padStart(2, '0'); return d < e ? d : e; })();
   const inM = C.filter(c => String(c.date || '').slice(0, 7) === m && String(c.date || '') <= day);
   const inP = C.filter(c => String(c.date || '').slice(0, 7) === pm && String(c.date || '') <= pEnd);
   const rows = (brs || []).map(b => {
@@ -18858,8 +18860,8 @@ function dataHubBranches(closings, brs, day, td = today()) {
   }).sort((x, y) => y.sales - x.sales);
   const st = {}; inM.forEach(c => { const k = c.status || 'draft'; st[k] = (st[k] || 0) + 1; });
   const T = { sales: r2(sum(rows, r => r.sales)), prev: r2(sum(rows, r => r.prev)), days: sum(rows, r => r.days), exp: sum(rows, r => r.exp), missing: sum(rows, r => r.missing), pend: sum(rows, r => r.pend), draft: sum(rows, r => r.draft), deficit: r2(sum(rows, r => r.deficit)), surplus: r2(sum(rows, r => r.surplus)) };
-  T.pct = rdPct(T.sales, T.prev);
-  return { m, pm, dn, pEnd, rows, T, st, n: inM.length };
+  T.pct = rdPct(T.sales, T.prev);   // مع cut لا إغلاق اليوم في الفترة الحالية أصلًا، فالأيام متقابلة
+  return { m, pm, dn, cn, cut: !!cut, pEnd, rows, T, st, n: inM.length };
 }
 const DH_ST_AR = { approved: 'معتمد', submitted: 'بانتظار الاعتماد', draft: 'مسودة', rejected: 'مرفوض', voided: 'ملغى' };
 /** روابط اللوحات والتقارير المفصّلة — تُعرض لمن يملك تبويب الشاشة الأم فقط (need) */
@@ -18891,8 +18893,12 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
   const selB = brOk ? brs.filter(b => b.id === brOk) : brs;
   const brIds = brOk ? [brOk] : (R.scope === 'all' ? null : (myBranches || []).map(b => b.id));   // كما في الرئيسية بلا فلتر
   const bKey = brs.map(b => b.id).join(',');
-  const D = useMemo(() => { try { return kind ? roleDash(org, scoped || ops, kind, { allowed, branchIds: brIds, td: day, entBr: brOk ? [brOk] : null, upto: true }) : null; } catch { return null; } },   // كما في الرئيسية: بيانات نطاق المستخدم
-    [org, ops, scoped, kind, allowed.join(','), (brIds || []).join(','), day, brOk]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // المؤشرات الإدارية: اليوم الجاري بلا إغلاق مرحّل في الفروع المختارة ⇒ الفترتان حتى أمس (نفس قاعدة جدول الفروع)
+  const mTd = (() => { if (day !== today() || day.slice(8) === '01') return day; const ids = new Set((brOk ? [brOk] : brs.map(b => b.id)));
+    if (((scoped && scoped.closings) || []).some(c => c.date === day && ids.has(c.branchId) && countedClosing(c))) return day;
+    const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() - 1); return isoD(d); })();
+  const D = useMemo(() => { try { return kind ? roleDash(org, scoped || ops, kind, { allowed, branchIds: brIds, td: mTd, entBr: brOk ? [brOk] : null, upto: true }) : null; } catch { return null; } },   // كما في الرئيسية: بيانات نطاق المستخدم
+    [org, ops, scoped, kind, allowed.join(','), (brIds || []).join(','), mTd, brOk]);   // eslint-disable-line react-hooks/exhaustive-deps
   const MD = useMemo(() => { try { return morningData(org, ops, me, selB, scoped, day); } catch { return null; } }, [org, ops, me, scoped, day, brOk, bKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   const BR = useMemo(() => dataHubBranches((scoped && scoped.closings) || [], selB, day), [scoped, day, brOk, bKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   const AL = useMemo(() => { if (!can('analytics')) return null; try { return computeSmartAlerts(org, ops, selB); } catch { return []; } }, [org, ops, brOk, bKey, allowed.join(',')]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -18904,8 +18910,13 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
   const showBr = can('closing') || can('approve') || can('analytics') || can('sales');   // جدول الفروع الشهري لمن يملك شاشات الإغلاق أو المبيعات أو التحليل
   // مع اختيار فرع: المعلّق والموردون وتكلفة الطعام للفرع وحده (morningData يحسبها لنطاق المستخدم كله)
   const selIds = new Set(selB.map(b => b.id));
-  const pendL = MD ? MD.pendL.filter(c => selIds.has(c.branchId)) : [];
+  const approver = !!(MD && MD.approver) && (can('approve') || can('closing'));   // كما في الرئيسية
+  const pendL = MD ? MD.pendL.filter(c => !brOk || c.branchId === brOk) : [];   // بلا فلتر: كل المعلّق في النطاق كما في الرئيسية
   const pendShort = pendL.filter(c => (Number(c.variance) || 0) < 0);
+  // عجز آخر 7 أيام حتى التاريخ المختار (منطق ملخص اليوم السابق في الرئيسية: varW / bigDef)
+  const def7 = (() => { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() - 6); const w7 = isoD(d);
+    const L = ((scoped && scoped.closings) || []).filter(c => countedClosing(c) && selIds.has(c.branchId) && c.date >= w7 && c.date <= day && (Number(c.variance) || 0) < 0);
+    const mx = MD ? MD.dcf.max : deficitCfg(org).max; return { n: L.length, t: sum(L, c => -c.variance), br: new Set(L.map(c => c.branchId)).size, big: L.filter(c => c.variance < -mx).length }; })();
   const ageDays = pendL.length ? Math.round((new Date(day + 'T00:00:00') - new Date(pendL.map(c => c.date).sort()[0] + 'T00:00:00')) / 864e5) : 0;
   const pay = MD && MD.pay ? (brOk ? (() => { const f = (L) => L.filter(x => x.br === brOk); const over = f(MD.pay.over), soon = f(MD.pay.soon); return { over, soon, overT: Math.round(sum(over, x => x.rem) * 100) / 100, soonT: Math.round(sum(soon, x => x.rem) * 100) / 100 }; })() : MD.pay) : null;
   const food = MD && MD.food ? (brOk ? (() => { const x = (MD.food.per || []).find(y => y.b.id === brOk); return x ? { tgt: MD.food.tgt, pct: x.pct } : null; })() : (MD.food.all.pct != null ? { tgt: MD.food.tgt, pct: MD.food.all.pct } : null)) : null;
@@ -18937,7 +18948,7 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
             {k.pct != null ? <span className={'rd-d ' + good}>{k.pct > 0 ? '▲' : '▼'} <span className="num">{Math.abs(k.pct)}%</span> <small>{TX(D.upto ? 'عن نفس الأيام من الشهر السابق' : 'عن الشهر السابق')}</small></span> : <span className="rd-d" />}</button>; })}</div>
         {D.trend.length > 0 && <div className="rd-t" data-rd-trend><div className="rd-tl">{TX(D.trendAr)}</div><div className="rd-bars">{D.trend.map(t =>
           <div key={t.m} className="rd-bar" title={t.m + ': ' + (D.kpis[0] && D.kpis[0].fmt === 'int' ? t.v : money(t.v))}><i style={{ height: Math.max(2, Math.round(Math.abs(t.v) / mx * 56)) + 'px' }} className={t.v < 0 ? 'neg' : ''} /><span className="num">{t.m.slice(5)}</span></div>)}</div></div>}
-        <div className="dh-hint" data-dh-pernote>{TX('أرقام الشهر حتى التاريخ المختار، والأرصدة حتى التاريخ نفسه؛ أعمدة الاتجاه أشهر كاملة.')}</div>
+        <div className="dh-hint" data-dh-pernote>{TX('أرقام الشهر حتى التاريخ المختار، والأرصدة حتى التاريخ نفسه؛ أعمدة الاتجاه أشهر كاملة.')}{mTd !== day ? ' ' + TX('اليوم لم يُغلق بعد، فالمقارنة حتى أمس.') : ''}</div>
         {brOk && <div className="dh-hint" data-dh-brnote>{TX('مع اختيار فرع: الإيرادات والمصروفات بمركز تكلفة الفرع (قبل توزيع مصروفات المركز الرئيسي)، والمبيعات والمشتريات والإغلاقات للفرع وحده؛ الأرصدة (النقد والبنوك والذمم والضريبة) وعدّادات المخزون والقيود تبقى على مستوى المنشأة.')}</div>}
       </div>}
 
@@ -18946,13 +18957,14 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
         <div className="tdy">
           <button type="button" className="tdy-mb" onClick={() => setMbOpen(true)} data-dh-morning><ClipboardCheck size={18} /><span><b>{TX('التقرير الصباحي')}</b><small>{TX('ملخص اليوم السابق للفروع المختارة — للطباعة والمشاركة')}</small></span><span aria-hidden="true">←</span></button>
           {mbOpen && <MorningBrief org={org} ops={ops} me={me} myBranches={selB} scoped={scoped} setTab={setTab} day0={yd} onClose={() => setMbOpen(false)} />}
-          {MD.patterns.length > 0 && <button type="button" className="tdy-act tdy-alarm" onClick={() => go(can('approve') ? 'approve' : can('closing') ? 'closing' : '')} data-dh-pattern>
+          {MD.patterns.length > 0 && <button type="button" className="tdy-act tdy-alarm" disabled={!(can('approve') || can('closing'))} onClick={() => go(can('approve') ? 'approve' : 'closing')} data-dh-pattern>
             <span className="tdy-act-n num">{MD.patterns.length}</span>
             <span className="tdy-act-t"><b>{TX('عجز متكرر')} — {MD.patterns.length === 1 ? 'فرع' : brCnt(MD.patterns.length)}</b>
               <small className="neg">{MD.patterns.map(x => x.branchName + ' (' + x.n + ' حالات · ' + money(Math.abs(x.total)) + ')').join('، ')}</small></span>
             <span className="tdy-act-go" aria-hidden="true">←</span></button>}
+          {def7.n > 0 && <div className={'vck-i ' + (def7.big ? 'bad' : 'warn')} data-dh-def7><span>{def7.big ? '✗' : '!'}</span>{TX('آخر 7 أيام')}: {TX('عجز')} <span className="num">{money(def7.t)}</span> {TX('في')} {brCnt(def7.br)}{def7.big ? ' · ' + def7.big + ' ' + TX('فوق الحد') : ''}</div>}
           {MD.bigRows.length > 0 && <div className="vck-i bad" data-dh-bigdef><span>✗</span>{TX('عجز فوق الحد')} ({money(MD.dcf.max)}): {MD.bigRows.map(r => r.b.name + ' ' + money(Math.abs(r.var))).join('، ')}</div>}
-          {MD.approver && pendL.length > 0 && <button type="button" className="tdy-act" onClick={() => go(can('approve') ? 'approve' : 'closing')} data-dh-pend>
+          {approver && pendL.length > 0 && <button type="button" className="tdy-act" onClick={() => go(can('approve') ? 'approve' : 'closing')} data-dh-pend>
             <span className="tdy-act-n num">{pendL.length}</span>
             <span className="tdy-act-t"><b>{TX('إغلاقات بانتظار اعتمادك')}</b>
               {pendShort.length > 0 ? <small className="neg">{pendShort.length === 1 ? 'أحدها بعجز' : pendShort.length + ' منها بعجز'} <span className="num">{moneyP(sum(pendShort, c => c.variance))}</span></small> : <small>{TX('بلا عجز — راجعها واعتمدها')}</small>}</span>
@@ -18964,7 +18976,7 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
               <span className="tdy-ks">{MD.notClosed.length ? MD.notClosed.map(r => r.b.name).slice(0, 3).join('، ') : TX('كل الفروع أُغلقت ✓')}</span></div>
             <div className="tdy-k"><span className="tdy-kl">{TX('فروقات صناديق اليوم المختار')}</span><span className={'tdy-kv num' + (varT < -0.004 ? ' neg' : '')}>{Math.abs(varT) >= 0.01 ? moneyP(varT) : '0.00'}</span>
               <span className="tdy-ks">{MD.varRows.length ? brCnt(MD.varRows.length) + ' بفرق' : TX('بلا فروقات')}</span></div>
-            {MD.approver && <div className="tdy-k"><span className="tdy-kl">{TX('بانتظار الاعتماد')}</span><span className="tdy-kv num">{pendL.length}</span>
+            {approver && <div className="tdy-k"><span className="tdy-kl">{TX('بانتظار الاعتماد')}</span><span className="tdy-kv num">{pendL.length}</span>
               <span className={'tdy-ks' + (ageDays > 2 ? ' neg' : '')}>{pendL.length ? (ageDays > 1 ? 'أقدمها منذ ' + ageDays + ' أيام' : TX('حديثة')) : TX('لا شيء معلّق')}</span></div>}
           </div>
           <div className="tdy-br" data-dh-dayrows>
