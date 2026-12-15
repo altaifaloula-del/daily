@@ -11897,7 +11897,7 @@ test('v56.286 خانة واحدة للعميل — فاتورة مبسّطة ب�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-/* v56.282 — سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا). بيانات اصطناعية فقط. لقطات في PROJECT_AUDIT/V56/design/act-log-282/ */
+/* v56.297 — سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا). بيانات اصطناعية فقط. لقطات في PROJECT_AUDIT/V56/design/act-log-282/ */
 const alSeed = (p) => p.evaluate(() => {
   const now = Date.now(); const iso = (h) => new Date(now - h * 3600e3).toISOString(); const day = iso(0).slice(0, 10);
   const L1 = [{ desc: 'وجبات', qty: 2, price: 100, vatRate: 15, net: 200, vat: 30 }];
@@ -11918,7 +11918,7 @@ const alSeed = (p) => p.evaluate(() => {
 });
 const alOpenInv = async (p) => { await p.locator('button:has-text("فواتير المبيعات"), button:has-text("Sales invoices")').first().click(); await p.waitForTimeout(300); };
 const alClose = async (p) => { await p.keyboard.press('Escape'); await p.waitForTimeout(150); };
-test('v56.282 سجل النشاط: مطفأ ⇒ لا زر؛ القارئ يرى التدقيق والمشتق؛ غير القارئ المشتق فقط بلا استعلام؛ الرفض/الفشل ⇒ سطر هادئ؛ الترقيم؛ عرض السعر والشريك', async () => {
+test('v56.297 سجل النشاط: مطفأ ⇒ لا زر؛ القارئ يرى التدقيق والمشتق؛ غير القارئ المشتق فقط بلا استعلام؛ الرفض/الفشل ⇒ سطر هادئ؛ الترقيم؛ عرض السعر والشريك', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/act-log-282'; fs.mkdirSync(dir, { recursive: true });
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/SalesHub/admin');
   await alSeed(p); await alOpenInv(p);

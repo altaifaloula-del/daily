@@ -249,7 +249,7 @@ export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit,
           <BrandPreviewSwitch isAdm={canEdit} say={say} />
           <AcctPickSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'acctPick', log)} />
           <PartyPickSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'partyPick', log)} />   {/* v56.286 */}
-          <ActLogSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'actLog', log)} />   {/* v56.282 */}
+          <ActLogSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'actLog', log)} />   {/* v56.297 */}
           <AttGeoSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'attGeo', log)} />
           <BdayConsentSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'bdayConsent', log)} />
           <LoyGuardSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'loyGuard', log)} />

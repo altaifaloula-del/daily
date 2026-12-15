@@ -71,7 +71,7 @@ export function auditDelay({ hidden, notify }) { return hidden ? (notify ? AUDIT
  *  fetch(max, sinceMs) ⇒ مصفوفة | {denied} (رفض القواعد وحده) | null (مهلة/شبكة/حصة ⇒ إعادة في الموعد) ؛ quotaUntil() ⇒ لا جلب قبله ؛ onFeed(list) ؛ hidden() ؛ notify() ؛ now() ؛ setT/clearT.
  *  الأول كامل (300)، ثم الجديد فقط (50) بعد آخر وقت خادم بتداخل دقيقة؛ بلوغ الحد ⇒ كامل مرة؛ الرفض ⇒ توقف نهائي. */
 export function auditPoller({ fetch, onFeed, quotaUntil = () => 0, hidden = () => false, notify = () => false, now = () => Date.now(), setT = setTimeout, clearT = clearTimeout }) {
-  let feed = null, h = 0, busy = false, needFull = true, stop = false, dead = false, lastGo = 0, whole = false;   // v56.282: whole = جلب كامل ناجح وما تلاه بلا فجوة
+  let feed = null, h = 0, busy = false, needFull = true, stop = false, dead = false, lastGo = 0, whole = false;   // v56.297: whole = جلب كامل ناجح وما تلاه بلا فجوة
   const go = async () => {
     if (busy || dead || stop || quotaUntil() > now()) return; busy = true; lastGo = now();
     try {

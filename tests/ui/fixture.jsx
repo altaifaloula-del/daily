@@ -10,7 +10,7 @@ import { CSS } from '../../styles.js'; import { domI18n, setLangGlobal } from '.
 import { setInfoTips, infoTipsOn } from '../../infotips.js';
 import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';
 import { HrPiiPermCard } from '../../mods/admin/HrPiiPermCard.jsx'; import { hrpSetLoaded } from '../../hr-pii.js'; import { authApi } from '../../storage.js';   // v56.236 #hrperm[/nomfa]
-import { alSetFetcher, alFeedSet, alCacheClear } from '../../act-log.js'; window.__al = { alSetFetcher, alFeedSet, alCacheClear };   // v56.282 سجل النشاط: جالب بديل (رفض/فشل/صفحة) بلا Firestore
+import { alSetFetcher, alFeedSet, alCacheClear } from '../../act-log.js'; window.__al = { alSetFetcher, alFeedSet, alCacheClear };   // v56.297 سجل النشاط: جالب بديل (رفض/فشل/صفحة) بلا Firestore
 import { AcctSkel } from '../../mods/ui/AcctSkel.jsx';   // v56.132 #skel/<tb|fs>[/from] — هيكل التحميل وحده (لقطات ووصولية)   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
 // تاريخ محلي (مثل today() في المنصة) — toISOString يعطي تاريخ UTC فيختلف اليوم بين منتصف الليل و3 فجرًا بتوقيت الرياض
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const dA = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return iso(x); };

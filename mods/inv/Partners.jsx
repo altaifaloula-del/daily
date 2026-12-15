@@ -17,7 +17,7 @@ const whtStrip = (s) => { const { nonResident: _a, country: _b, whtType: _c, ...
 import { ContactsImport } from './ContactsImport.jsx';   // v46.6
 import { BalCell, Field, Kpi, LOCK_MSG, Modal, MoneyField, NationalAddressFields, PT_SRC, PT_TYPE, PartnerChip, ROLES, buildPartners, contactFields, contactOf, money, naErr, naHas, naMissing, nextPartnerCode, nowISO, periodLocked, printPartnerStatement, today, uid, waNum } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
-import { ActLogButton } from '../ui/ActLog.jsx';   // v56.282 سجل النشاط لبطاقة العميل/المورد (org.actLog.sales، مطفأ افتراضيًا)
+import { ActLogButton } from '../ui/ActLog.jsx';   // v56.297 سجل النشاط لبطاقة العميل/المورد (org.actLog.sales، مطفأ افتراضيًا)
 import { hrpCan } from '../../hr-pii.js';   // v56.241 (H2b) قرار المالك: رواتب الموظفين بالإجمالي فقط لمن لا يملك صلاحيتها   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { PartyPick } from '../ui/PartyPick.jsx';
 import { partyPickOn, partyFieldsMatch } from '../../party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
