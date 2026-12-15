@@ -1,7 +1,7 @@
 {
   "coverage": 0.9983,
-  "total": 15495,
-  "translated": 15470,
+  "total": 15562,
+  "translated": 15537,
   "missing": 25,
   "measuredAt": "2026-12-15",
   "note": "خط أساس فحص i18n-coverage في بوابة الجودة: التغطية لا تنزل عنه. يُرفع يدويًا بعد كل دفعة ترجمة بـ node scripts/i18n-coverage.mjs $PWD --write-baseline"
