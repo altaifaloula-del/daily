@@ -310,7 +310,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
   const bcIds = bcR ? (bcR.kind === 'hit' ? [bcR.product.id] : bcR.kind === 'many' ? bcR.products.map(p => p.id) : []) : [];
   const shown = prods.filter(p => bcIds.includes(p.id) || ((!cat || (p.cat || 'أخرى') === cat) && (!q.trim() || p.name.includes(q.trim()))));
   const onScan = (e) => {   // قارئ الباركود يكتب الرمز ثم «Enter»
-    if (!bcOn || e.key !== 'Enter') return; e.preventDefault();
+    if (!bcOn || e.key !== 'Enter' || !posBcLike(q, normScan)) return; e.preventDefault();   // البحث بالاسم ثم Enter لا يُعامل كباركود
     const r = posBarcodeFind(prods, org.items, q, normScan);
     if (r.kind === 'hit') { add(r.product); setQ(''); say('أُضيف «' + r.product.name + '» بالباركود'); }
     else if (r.kind === 'many') say('الباركود ' + r.code + ' مسجّل لأكثر من منتج — اختر من النتائج', 'no');

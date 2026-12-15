@@ -13,8 +13,12 @@ export const posBcNorm = (v) => String(v == null ? '' : v)
   .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0))
   .replace(/\s+/g, '').toUpperCase();
 
+/** أي دالة توحيد تُلَف بحذف المسافات الداخلية (normScan يقص الأطراف فقط) — الممسوح والمخزّن والتحقق بالقاعدة نفسها */
+const ns = (norm) => (v) => norm(v).replace(/\s+/g, '');
+
 /** باركودات المنتج: حقله الخاص، أو باركود صنفه الوحيد بكمية 1 */
-export function posBarcodesOf(p, itemsById, norm = posBcNorm) {
+export function posBarcodesOf(p, itemsById, norm0 = posBcNorm) {
+  const norm = ns(norm0);
   const out = [];
   const own = norm(p && p.barcode); if (own) out.push(own);
   ((p && p.bcs) || []).forEach(b => { const n = norm(b); if (n && !out.includes(n)) out.push(n); });   // نسخة أجهزة الفروع (dirOf) بلا وصفات
@@ -37,7 +41,8 @@ export function posDirBcs(org, p) {
 
 /** البحث بالباركود بين منتجات نقطة البيع المعروضة (products = ما تعرضه الشاشة للفرع، بعد استبعاد المخفي).
  *  ⇒ { kind: 'hit', product } | { kind: 'many', products } | { kind: 'none' } | { kind: 'empty' } */
-export function posBarcodeFind(products, items, raw, norm = posBcNorm) {
+export function posBarcodeFind(products, items, raw, norm0 = posBcNorm) {
+  const norm = ns(norm0);
   const code = norm(raw);
   if (!code) return { kind: 'empty' };
   const byId = {}; (items || []).forEach(it => { if (it && it.id) byId[it.id] = it; });
@@ -47,15 +52,17 @@ export function posBarcodeFind(products, items, raw, norm = posBcNorm) {
   return { kind: 'none', code };
 }
 
-/** هل النص يشبه باركود ممسوحًا؟ (أرقام وحروف إنجليزية و«-» فقط، 4 خانات فأكثر) — لا يُعامل البحث بالاسم كباركود */
-export const posBcLike = (raw, norm = posBcNorm) => /^[A-Z0-9-]{4,}$/.test(norm(raw));
+/** هل النص يشبه باركود ممسوحًا؟ (أرقام وحروف إنجليزية و«-» فقط، 4 خانات فأكثر، وفيه رقم) — لا يُعامل البحث بالاسم كباركود */
+/* يُفحص النص كما كُتب (أرقامه موحّدة فقط): لا تحويل للوحة المفاتيح العربية هنا، وإلا صار كل اسم عربي «باركودًا»؛ ويلزم رقم واحد على الأقل كي لا يُعامل اسم لاتيني (PEPSI) كباركود */
+export const posBcLike = (raw) => { const c = posBcNorm(raw); return /^[A-Z0-9-]{4,}$/.test(c) && /[0-9]/.test(c); };
 
 /** تحقق باركود المنتج عند الحفظ: لا يتكرر بين المنتجات، ولا يطابق باركود صنف مخزون لمنتج آخر */
-export function posBarcodeErr(products, items, id, raw, norm = posBcNorm) {
-  const code = norm(raw);
-  if (!code) return '';
-  if (!/^[A-Z0-9-]{4,40}$/.test(code)) return 'الباركود أرقام أو حروف إنجليزية من 4 إلى 40 خانة';
+export function posBarcodeErr(products, items, id, raw, norm0 = posBcNorm, parts) {
+  const norm = ns(norm0), code = norm(raw);
+  if (code && !/^[A-Z0-9-]{4,40}$/.test(code)) return 'الباركود أرقام أو حروف إنجليزية من 4 إلى 40 خانة';
   const byId = {}; (items || []).forEach(it => { if (it && it.id) byId[it.id] = it; });
-  const dup = (products || []).find(p => p && p.id !== id && posBarcodesOf(p, byId, norm).includes(code));
-  return dup ? 'الباركود ' + code + ' مستخدم للمنتج «' + dup.name + '»' : '';
+  // باركود المنتج المكتوب + المشتق من صنفه الوحيد (إن مُرّرت مكوّناته) — كلاهما لا يتكرر مع منتج آخر
+  const mine = posBarcodesOf({ barcode: code, parts: parts || [] }, byId, norm);
+  for (const c of mine) { const dup = (products || []).find(p => p && p.id !== id && !p.posOff && posBarcodesOf(p, byId, norm).includes(c)); if (dup) return 'الباركود ' + c + ' مستخدم للمنتج «' + dup.name + '»'; }
+  return '';
 }

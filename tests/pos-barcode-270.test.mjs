@@ -82,6 +82,9 @@ test('يشبه الباركود: الاسم العربي لا يُعامل كب�
   assert.equal(posBcLike('SOFA-3'), true);
   assert.equal(posBcLike('سجادة'), false);
   assert.equal(posBcLike('12'), false);
+  assert.equal(posBcLike('PEPSI'), false, 'اسم لاتيني بلا أرقام');
+  assert.equal(posBcLike('كنبة ثلاثية'), false, 'اسم عربي بمسافة');
+  assert.equal(posBcLike('٦٢٨١٠٠٠٠٠٠٠١١'), true);
 });
 
 test('تحقق الحفظ: لا تكرار بين المنتجات ولا رمز غير صالح، وتعديل المنتج نفسه مسموح', () => {
@@ -92,6 +95,16 @@ test('تحقق الحفظ: لا تكرار بين المنتجات ولا رمز
   assert.match(posBarcodeErr(products, items, 'pX', 'AB'), /من 4 إلى 40/);
 });
 
+test('المراجعة المستقلة: المسافات الداخلية مع normScan، والباركود المشتق من الصنف يُفحص عند الحفظ، والاسم ثم Enter ليس باركودًا', () => {
+  const trimOnly = (v) => String(v || '').trim().toUpperCase();   // مثل normScan: يقص الأطراف فقط
+  assert.equal(posBarcodeFind(products, items, '6281 0000 00011', trimOnly).product.id, 'p1');
+  assert.equal(posBarcodeErr(products, items, 'pX', '9999 0001', trimOnly), '');
+  assert.match(posBarcodeErr(products, items, 'pX', '', posBcNorm, [{ itemId: 'i1', qty: 1 }]), /سجادة رمادي 2×3/);
+  assert.equal(posBarcodeErr(products, items, 'pX', '', posBcNorm, [{ itemId: 'i1', qty: 2 }]), '');
+  const pos = fs.readFileSync(new URL('../mods/pos/PosApp.jsx', import.meta.url), 'utf8');
+  assert.match(pos, /e\.key !== 'Enter' \|\| !posBcLike\(q, normScan\)\) return;/);
+});
+
 test('posBarcodesOf لا يكرر الرمز', () => {
   const byId = Object.fromEntries(items.map(i => [i.id, i]));
   assert.deepEqual(posBarcodesOf({ barcode: '6281000000011', parts: [{ itemId: 'i1', qty: 1 }] }, byId), ['6281000000011']);
@@ -100,7 +113,7 @@ test('posBarcodesOf لا يكرر الرمز', () => {
 test('الواجهة: بلا تفعيل يبقى البحث بالاسم كما كان، والمفتاح محفوظ في إعدادات نقطة البيع، والنسخة للفروع تحمل bcs مع التفعيل فقط', () => {
   const pos = fs.readFileSync(new URL('../mods/pos/PosApp.jsx', import.meta.url), 'utf8');
   assert.match(pos, /const bcOn = posBarcodeOn\(org\);/);
-  assert.match(pos, /if \(!bcOn \|\| e\.key !== 'Enter'\) return;/);
+  assert.match(pos, /if \(!bcOn \|\| e\.key !== 'Enter'/);
   assert.match(pos, /placeholder=\{bcOn \? 'بحث أو مسح باركود…' : 'بحث عن صنف…'\}/);
   const st = fs.readFileSync(new URL('../mods/pos/PosSettings.jsx', import.meta.url), 'utf8');
   assert.match(st, /\.\.\.\(bc \|\| c\.barcode != null \? \{ barcode: bc \} : \{\}\)/);

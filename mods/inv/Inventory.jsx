@@ -357,7 +357,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
     const apx = {}; Object.entries(f.appPrices || {}).forEach(([k, v]) => { const n = Math.round((Number(v) || 0) * 100) / 100; if (n > 0) apx[k] = n; });
     if (Object.keys(apx).length) rec.appPrices = apx;
     // v56.270 (المعارض م1): باركود المنتج — يُحرَّر مع تفعيل الباركود في نقطة البيع، وبلا تفعيل يبقى ما سُجّل سابقًا كما هو
-    if (posBarcodeOn(org)) { const bcE = posBarcodeErr(org.products, org.items, f.id, f.barcode, normScan); if (bcE) return say(bcE, 'no'); const bcV = normScan(f.barcode || '').replace(/\s+/g, ''); if (bcV) rec.barcode = bcV; }
+    if (posBarcodeOn(org)) { const bcE = posBarcodeErr(org.products, org.items, f.id, f.barcode, normScan, parts); if (bcE) return say(bcE, 'no'); const bcV = normScan(f.barcode || '').replace(/\s+/g, ''); if (bcV) rec.barcode = bcV; }
     else if (f.barcode) rec.barcode = f.barcode;
     if (await commitOrg(d => ({ ...d, products: f.id ? (d.products || []).map(x => x.id === f.id ? rec : x) : [...(d.products || []), rec] }), {
       actionType: f.id ? 'update' : 'create', targetType: 'product', targetId: rec.id,
