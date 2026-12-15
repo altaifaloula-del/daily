@@ -20,7 +20,7 @@ import { batch6Flip, PosRecordsCard, PosGlCard, ClosingRecordsCard, FinStrictCar
 import { JeMemoCard } from './SystemMaintenance.jsx';   // v56.98 البيان ومركز التكلفة لكل سطر
 import { jeMemoOf } from '../../App.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
-import { InfoTipsSwitch, KeepTabSwitch, MotionSwitch, BrandPreviewSwitch, UiV3Switch, AcctPickSwitch, AttGeoSwitch, BdayConsentSwitch, LoyGuardSwitch, LoyMemSwitch, ActLogSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» — مفتاح واحد للمنصة
+import { InfoTipsSwitch, KeepTabSwitch, MotionSwitch, BrandPreviewSwitch, UiV3Switch, AcctPickSwitch, PartyPickSwitch, AttGeoSwitch, BdayConsentSwitch, LoyGuardSwitch, LoyMemSwitch, ActLogSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» — مفتاح واحد للمنصة
 import './AppSettingsB2.jsx';   // v56.74 الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق
 
 const openNow = (rs) => (rs || []).some(r => r && !r.to);
@@ -248,6 +248,7 @@ export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit,
           <MotionSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'motion', log)} />
           <BrandPreviewSwitch isAdm={canEdit} say={say} />
           <AcctPickSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'acctPick', log)} />
+          <PartyPickSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'partyPick', log)} />   {/* v56.286 */}
           <ActLogSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'actLog', log)} />   {/* v56.282 */}
           <AttGeoSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'attGeo', log)} />
           <BdayConsentSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'bdayConsent', log)} />

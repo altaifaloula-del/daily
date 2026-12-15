@@ -16,8 +16,10 @@ import { QuickAddPartner } from '../inv/QuickAddPartner.jsx';   // v56.217 «+ �
 import { PartyBalNote } from '../inv/PartyBalNote.jsx';   // v56.217 رصيد الطرف في النموذج
 import { dpOn } from '../../App.jsx';   // v56.205 عروض الأسعار
 import { SalesQuotes } from './SalesQuotes.jsx';   // v56.63 قرار المالك: الشاشة للمركز فقط
-import { InfoNote } from '../ui/InfoTip.jsx';
-import { ActLogButton } from '../ui/ActLog.jsx';   // v56.282 سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { PartyPick } from '../ui/PartyPick.jsx';
+import { partyPickOn } from '../../party-pick.js';   // v56.286 خانة واحدة للعميل في المبسّطة (الاسم الحر بدل خانة «اسم العميل» المنفصلة)   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
+import { ActLogButton } from '../ui/ActLog.jsx';   // v56.288 سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا)
 
 // v56.63 (قرار المالك): «فواتير المبيعات» للأدوار ذات النطاق الكامل فقط — حساب الفرع (مدير فرع، إقليمي، كاشير، أي نطاق ≠ all)
 // لا يرى الشاشة ولا زر الإنشاء، حتى لو وصلها بأي طريق. حفظه أصلًا مرفوض في مسار الفرع (CORE_COLS) وفي قواعد fin_docs.
@@ -328,9 +330,9 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
             <Field label="الوقت"><input type="time" className="inp" value={f.time} onChange={e => setF(x => ({ ...x, time: e.target.value }))} /></Field>
           </div>
           <div className="grid g3">
-            <Field label="العميل (من جهات الاتصال)"><select className="sel" value={f.customerKey} onChange={e => setF(x => ({ ...x, customerKey: e.target.value }))}>
-              <option value="">{f.type === 'standard' ? '— اختر العميل —' : 'عميل نقدي (بلا بطاقة)'}</option>{customers.map(c => <option key={c.key} value={c.key}>{c.name}{c.tax ? ' — ' + c.tax : ''}</option>)}</select><PartyBalNote org={org} ops={ops} kind="cust" partnerKey={f.customerKey} /><QuickAddPartner org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} kind="cust" onCreated={(k) => setF(x => ({ ...x, customerKey: k }))} /></Field>
-            {!f.customerKey && f.type === 'simplified' && <Field label="اسم العميل (اختياري)"><input className="inp" value={f.buyerName} onChange={e => setF(x => ({ ...x, buyerName: e.target.value }))} /></Field>}
+            <Field label="العميل (من جهات الاتصال)"><PartyPick org={org} parties={customers} value={f.customerKey} freeText={f.type === 'simplified'} textValue={f.buyerName} onChange={_k => setF(x => ({ ...x, customerKey: _k, buyerName: '' }))} onText={_t => setF(x => ({ ...x, customerKey: '', buyerName: _t }))} placeholder={f.type === 'simplified' ? 'اسم العميل — ابحث في المسجّلين أو اكتب اسمًا جديدًا' : undefined} showVat ariaLabel="عميل الفاتورة" emptyLabel={f.type === 'standard' ? '— اختر العميل —' : 'عميل نقدي (بلا بطاقة)'} dataTag="si"><select className="sel" value={f.customerKey} onChange={e => setF(x => ({ ...x, customerKey: e.target.value }))}>
+              <option value="">{f.type === 'standard' ? '— اختر العميل —' : 'عميل نقدي (بلا بطاقة)'}</option>{customers.map(c => <option key={c.key} value={c.key}>{c.name}{c.tax ? ' — ' + c.tax : ''}</option>)}</select></PartyPick>{partyPickOn(org) && f.type === 'simplified' && !f.customerKey && !!String(f.buyerName || '').trim() && <span className="badge b-amber" data-si-unreg style={{ marginTop: 6 }}>عميل غير مسجّل</span>}<PartyBalNote org={org} ops={ops} kind="cust" partnerKey={f.customerKey} /><QuickAddPartner org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} kind="cust" onCreated={(k) => setF(x => ({ ...x, customerKey: k }))} /></Field>
+            {!partyPickOn(org) && !f.customerKey && f.type === 'simplified' && <Field label="اسم العميل (اختياري)"><input className="inp" value={f.buyerName} onChange={e => setF(x => ({ ...x, buyerName: e.target.value }))} /></Field>}
             {projList(org).length > 0 && <Field label="المشروع (اختياري)"><select className="sel" aria-label="مشروع الفاتورة" value={f.projectId || ''} onChange={e => setF(x => ({ ...x, projectId: e.target.value }))}><option value="">—</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></Field>}
             <Field label="طريقة البيع"><select className="sel" value={f.terms} onChange={e => setF(x => ({ ...x, terms: e.target.value, inClosing: e.target.value === 'credit' ? false : x.inClosing }))}><option value="cash">نقدي / شبكة</option><option value="credit">آجل على حساب العميل</option></select></Field>
             {f.terms === 'cash' && !f.inClosing && <Field label="المتحصَّل في"><select className="sel" value={f.fund} onChange={e => setF(x => ({ ...x, fund: e.target.value }))}>{fundOpts}</select></Field>}
@@ -424,13 +426,15 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
         <Modal title={'تحويل ' + (x ? x.no : '') + ' إلى فاتورة ضريبية'} icon={FileText} onClose={() => setCv(null)}
           foot={<><button className="btn gh" onClick={() => setCv(null)}>إلغاء</button><button className="btn pri" data-siconv-save disabled={!!e0} onClick={saveCv}><Check size={14} />إصدار الإشعار والفاتورة</button></>}>
           <div className="grid g2">
-            <Field label="العميل المسجّل (رقم ضريبي وعنوان وطني)"><select className="sel" aria-label="عميل الفاتورة الضريبية" value={cv.key} disabled={x && x.terms === 'credit'} onChange={e => setCv(z => ({ ...z, key: e.target.value }))}>
-              <option value="">— اختر العميل —</option>{customers.filter(c0 => (c0.tax || '').trim() || c0.key === cv.key).map(c0 => <option key={c0.key} value={c0.key}>{c0.name}{c0.tax ? ' — ' + c0.tax : ''}</option>)}</select></Field>
+            <Field label="العميل المسجّل (رقم ضريبي وعنوان وطني)"><PartyPick org={org} parties={customers.filter(c0 => (c0.tax || '').trim() || c0.key === cv.key)} value={cv.key} disabled={!!(x && x.terms === 'credit')} onChange={_k => setCv(z => ({ ...z, key: _k }))} showVat ariaLabel="عميل الفاتورة الضريبية" emptyLabel="— اختر العميل —" dataTag="si-conv"><select className="sel" aria-label="عميل الفاتورة الضريبية" value={cv.key} disabled={x && x.terms === 'credit'} onChange={e => setCv(z => ({ ...z, key: e.target.value }))}>
+              <option value="">— اختر العميل —</option>{customers.filter(c0 => (c0.tax || '').trim() || c0.key === cv.key).map(c0 => <option key={c0.key} value={c0.key}>{c0.name}{c0.tax ? ' — ' + c0.tax : ''}</option>)}</select></PartyPick></Field>
             <Field label="تاريخ الإصدار"><input type="date" className="inp" aria-label="تاريخ التحويل" value={cv.date} onChange={e => setCv(z => ({ ...z, date: e.target.value }))} /></Field>
           </div>
           {x && <div className="note" data-siconv-note>يصدر <b>إشعار دائن كامل</b> عن المبسّطة {x.no} بسبب «{SI_CONV_REASON}»، و<b>فاتورة ضريبية جديدة</b> بالبنود والمبالغ نفسها ({money(x.total)}) و{x.terms === 'credit' ? 'آجلة على العميل نفسه بالاستحقاق نفسه' : 'نقدية على الحساب نفسه'} — مرتبطتان، وصافي الأثر على الإيراد والضريبة صفر. المبسّطة نفسها لا تُعدَّل.</div>}
           {e0 && cv.key && <div className="badge b-rose" style={{ whiteSpace: 'normal', marginTop: 6 }} data-siconv-err>{e0}</div>}
           {x && x.terms === 'credit' && <div className="hint">الفاتورة الآجلة تُحوَّل للعميل نفسه فقط (أكمل رقمه الضريبي وعنوانه من جهات الاتصال).</div>}
+          {x && x.terms !== 'credit' && !customers.some(c0 => (c0.tax || '').trim()) && <div className="hint" data-siconv-nocust>لا يوجد عميل مسجّل برقم ضريبي بعد، لذلك القائمة فارغة. أضف العميل ببطاقته (الرقم الضريبي والعنوان الوطني)، أو أكمل بياناته من «جهات الاتصال».</div>}
+          {x && x.terms !== 'credit' && <QuickAddPartner org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} kind="cust" onCreated={(k) => setCv(z => ({ ...z, key: k }))} />}
         </Modal>); })()}
     </div>
   );

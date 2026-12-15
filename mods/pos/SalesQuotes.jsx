@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { FileSignature, Plus, Printer, Trash2, ArrowLeftRight } from 'lucide-react';
 import { ActLogButton } from '../ui/ActLog.jsx';   // v56.282 سجل النشاط (org.actLog.sales، مطفأ افتراضيًا)
 import { money, today, uid, nowISO, printA4, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml } from '../../App.jsx';
+import { PartyPick } from '../ui/PartyPick.jsx';
+import { partyPickOn } from '../../party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
 const ST_CLS = { draft: 'b-dim', sent: 'b-sky', accepted: 'b-mint', rejected: 'b-rose', expired: 'b-amber', converted: 'b-mint' };
 
@@ -27,16 +29,22 @@ export function SalesQuotes({ org, ops, me, pulse, commit, say, customers, vatRa
   const del = async (q) => { if (!window.confirm('حذف عرض السعر ' + q.no + '؟')) return; if (await commit(d => ({ ...d, salesQuotes: (d.salesQuotes || []).filter(x => x.id !== q.id) }), { actionType: 'delete', targetType: 'sales_quote', targetId: q.id, title: 'حذف عرض سعر ' + q.no })) say('حُذف ✓'); };
   const print = (q) => printA4(org, 'عرض سعر ' + q.no, (q.buyer || {}).name || '', sqHtml(org, q), { proKind: 'quote', proNo: q.no }) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   const T = f ? sqCalc(f.lines) : null;
+  const ppOn = partyPickOn(org); const unreg = ppOn && f && !f.customerKey && !!String(f.buyerName || '').trim();   // v56.286 خانة واحدة للعميل: الضريبي والجوال لغير المسجّل فقط
   return (<div className="card" data-sq style={{ marginBottom: 12 }}>
     <div className="card-h"><div className="card-t" role="button" style={{ cursor: 'pointer' }} onClick={() => setOpen(!open)}><FileSignature size={15} color="var(--brass)" />عروض الأسعار للعملاء <span className="badge b-dim">{list.length}</span></div>
       {canIssue && <button className="btn sm" data-sq-new onClick={() => { setOpen(true); blank(); }}><Plus size={13} />عرض سعر</button>}</div>
     {(open || f) && <>
       {f && <div className="card" data-sq-form style={{ background: 'var(--bg2)', marginBottom: 10 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <select className="sel" aria-label="العميل" value={f.customerKey} onChange={e => setF({ ...f, customerKey: e.target.value })} style={{ maxWidth: 240 }}><option value="">— عميل غير مسجّل —</option>{customers.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}</select>
-          {!f.customerKey && <><input className="inp" data-sq-name aria-label="اسم العميل" placeholder="اسم العميل" value={f.buyerName} onChange={e => setF({ ...f, buyerName: e.target.value })} style={{ maxWidth: 220 }} />
+          <div data-sq-cust style={ppOn ? { display: 'grid', gap: 2, fontSize: 11.5, flex: '1 1 260px', maxWidth: 360 } : { display: 'contents' }}>{ppOn && <span aria-hidden="true">العميل</span>}{/* v56.286 مراجعة التصميم (5): عنوان ظاهر كخانتي الضريبي والجوال (ليس <label> كي لا يعيد النقر على خيار القائمة تركيز الخانة وفتحها) */}
+          <PartyPick org={org} parties={customers} value={f.customerKey} freeText textValue={f.buyerName} onChange={_k => setF(s => ({ ...s, customerKey: _k, buyerName: '', buyerVat: '', phone: '' }))} onText={_t => setF(s => ({ ...s, customerKey: '', buyerName: _t }))} ariaLabel="العميل" placeholder="اسم العميل — ابحث في المسجّلين أو اكتب اسمًا جديدًا" dataTag="sq" style={{ fontSize: 13 }}><select className="sel" aria-label="العميل" value={f.customerKey} onChange={e => setF({ ...f, customerKey: e.target.value })} style={{ maxWidth: 240 }}><option value="">— عميل غير مسجّل —</option>{customers.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}</select></PartyPick></div>
+          {!ppOn && !f.customerKey && <><input className="inp" data-sq-name aria-label="اسم العميل" placeholder="اسم العميل" value={f.buyerName} onChange={e => setF({ ...f, buyerName: e.target.value })} style={{ maxWidth: 220 }} />
             <input className="inp" aria-label="الرقم الضريبي" placeholder="الرقم الضريبي (اختياري)" value={f.buyerVat} onChange={e => setF({ ...f, buyerVat: e.target.value })} style={{ maxWidth: 180 }} />
             <input className="inp" aria-label="الجوال" placeholder="الجوال (اختياري)" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} style={{ maxWidth: 150 }} /></>}
+          {unreg && <div role="group" aria-label="بيانات العميل غير المسجّل" data-sq-unreg className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', flex: '1 1 300px' }}>
+            <span className="badge b-amber" style={{ marginBlockEnd: 12 }}>عميل غير مسجّل</span>
+            <label style={{ fontSize: 11.5, display: 'grid', gap: 2, flex: '1 1 160px', maxWidth: 220 }}>الرقم الضريبي (اختياري)<input className="inp" aria-label="الرقم الضريبي" inputMode="numeric" value={f.buyerVat} onChange={e => setF({ ...f, buyerVat: e.target.value })} style={{ minHeight: 44 }} /></label>
+            <label style={{ fontSize: 11.5, display: 'grid', gap: 2, flex: '1 1 140px', maxWidth: 190 }}>الجوال (اختياري)<input className="inp" aria-label="الجوال" inputMode="tel" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} style={{ minHeight: 44 }} /></label></div>}
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
           <label style={{ fontSize: 11.5 }}>التاريخ <input type="date" className="inp" aria-label="تاريخ العرض" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} style={{ maxWidth: 160 }} /></label>
