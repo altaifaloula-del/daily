@@ -131,6 +131,8 @@ import * as P96 from './b92-wh-transfer.js';   // v56.265 دورة التحوي�
 parts.push(P96);
 import * as P95 from './b91-pos-barcode.js';   // v56.270 المعارض م1: الباركود في شاشة البيع
 parts.push(P95);
+import * as P97 from './b93-pos-units.js';   // v56.275 المعارض م2: وحدات القياس ورفع الصور من نقطة البيع
+parts.push(P97);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

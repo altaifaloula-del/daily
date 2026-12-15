@@ -118,5 +118,5 @@ test('الواجهة: بلا تفعيل يبقى البحث بالاسم كما 
   const st = fs.readFileSync(new URL('../mods/pos/PosSettings.jsx', import.meta.url), 'utf8');
   assert.match(st, /\.\.\.\(bc \|\| c\.barcode != null \? \{ barcode: bc \} : \{\}\)/);
   const app = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /\.\.\.posDirBcs\(org, p\) \}\)\),/);
+  assert.match(app, /\.\.\.posDirBcs\(org, p\)[,) ]/);
 });

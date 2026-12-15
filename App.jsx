@@ -44,7 +44,8 @@ import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeede
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
-import { posDirBcs } from './pos-barcode.js';   // v56.270 نقطة البيع للمعارض م1: الباركود (org.posCfg.barcode، معطّل افتراضيًا)
+import { posDirBcs } from './pos-barcode.js';
+import { posQtyTxt, posDirUnits } from './pos-units.js';   // v56.275 المعارض م2: وحدة السطر في الإيصال (بلا وحدة: الرقم كما كان)   // v56.270 نقطة البيع للمعارض م1: الباركود (org.posCfg.barcode، معطّل افتراضيًا)
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
@@ -1061,7 +1062,7 @@ function dirOf(org) {
     company: { name: (org.company || {}).name || '', logoUrl: (org.company || {}).logoUrl || '', activity: (org.company || {}).activity || '', taxNumber: (org.company || {}).taxNumber || '' },
     branding: tbNorm(org.branding),   // v56.0: هوية المنشأة (بلا أسرار) — كي تطبع أجهزة الفروع الإيصالات والتقارير بهوية منشأتها
     // v34.0: ما تحتاجه نقطة البيع على أجهزة الفروع — الأصناف بأسعار البيع فقط (بلا تكلفة ولا وصفات)، الإعدادات، العروض، الولاء، الضريبة
-    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}), ...posDirBcs(org, p) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
+    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}), ...posDirBcs(org, p), ...posDirUnits(org, p) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
     posCfg: org.posCfg || {}, posPromos: org.posPromos || [], loyaltyCfg: org.loyaltyCfg || {}, mkt: { loy: ((org.mkt || {}).loy) || {}, seg: ((org.mkt || {}).seg) || {}, approveDiscPct: (org.mkt || {}).approveDiscPct },   // v48.1 إعداد الولاء المتقدم وقواعد الشرائح (بلا أسرار)
     taxCfg: { enabled: !!(org.taxCfg || {}).enabled, rate: (org.taxCfg || {}).rate || 15 },
     branches: (org.branches || []).map(b => ({ id: b.id, name: b.name, defaultFloat: b.defaultFloat || 0, isActive: b.isActive !== false, logoUrl: b.logoUrl || '', brandColor: tbHex(b.brandColor), city: b.city || '', bankName: b.bankName || '', bankAcc: b.bankAcc || '', geofence: b.geofence || null })),   // v24.0: الجيوفنس لازم لكشك الحضور على جهاز الفرع
@@ -5680,7 +5681,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.270';
+const APP_VER = 'v56.275';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -12924,7 +12925,7 @@ function posReceiptHtml(org, o, br) {
   const ts = (o.at || '').slice(0, 19) + 'Z';
   const qr = svat ? qrSvg(zatcaTLV(co.name || '', svat, ts, o.total, o.vat), { ecl: 1, px: 120 }) : '';
   const m = (n) => money(n);
-  const L = (o.lines || []).map(l => `<tr><td>${_xe(l.name)}${l.note ? '<div class="nt">' + _xe(l.note) + '</div>' : ''}${l.disc ? '<div class="nt">' + _xe(l.promoName || 'عرض') + ': −' + m(l.disc) + '</div>' : ''}</td><td class="n">${_xe(l.qty ?? '')}</td><td class="n">${m(l.qty * l.price - (l.disc || 0))}</td></tr>`).join('');
+  const L = (o.lines || []).map(l => `<tr><td>${_xe(l.name)}${l.note ? '<div class="nt">' + _xe(l.note) + '</div>' : ''}${l.disc ? '<div class="nt">' + _xe(l.promoName || 'عرض') + ': −' + m(l.disc) + '</div>' : ''}</td><td class="n">${_xe(posQtyTxt(l))}</td><td class="n">${m(l.qty * l.price - (l.disc || 0))}</td></tr>`).join('');
   const ly = o.loyalty;
   const P = (o.payments || []).map(p => `<tr><td colspan="2">${p.pmName ? _xe(p.pmName) : p.m === 'cash' ? 'نقدًا' : p.m === 'card' ? 'شبكة' : p.m === 'transfer' ? 'تحويل' : p.m === 'credit' ? 'آجل على الحساب' : _xe(p.appName || 'تطبيق')}</td><td class="n">${m(p.amount)}</td></tr>`).join('');
   // v56.46: البيع الآجل — اسم العميل والاستحقاق وسطر توقيع المستلم (لا رقم ضريبي للعميل: المسجّل لا يُباع له آجلًا من الكاشير)
@@ -15510,9 +15511,13 @@ const UOM_LIST = [
   { k: 'bag', ar: 'كيس', g: 'p', al: ['bag'] },
   { k: 'can', ar: 'علبة', g: 'p', al: ['علبه', 'can'] },
   { k: 'pack', ar: 'شدة', g: 'p', al: ['شده', 'pack'] },
-  { k: 'tray', ar: 'صينية', g: 'p', al: ['صينيه', 'tray'] }
+  { k: 'tray', ar: 'صينية', g: 'p', al: ['صينيه', 'tray'] },
+  // v56.275 (المعارض م2): الطول والمساحة للسجاد والأقمشة والمفروشات — إضافة لا تغيّر أي وحدة قائمة
+  { k: 'm', ar: 'متر', g: 'len', f: 100, al: ['م', 'm', 'meter', 'metre', 'متر طولي'] },
+  { k: 'cm', ar: 'سنتيمتر', g: 'len', f: 1, al: ['سم', 'سنتي', 'cm'] },
+  { k: 'm2', ar: 'متر مربع', g: 'area', f: 1, al: ['م2', 'م²', 'متر2', 'م مربع', 'm2', 'm²', 'sqm'] }
 ];
-const UOM_GROUPS = { w: 'الوزن', v: 'الحجم', n: 'العدد', p: 'التغليف' };
+const UOM_GROUPS = { w: 'الوزن', v: 'الحجم', n: 'العدد', p: 'التغليف', len: 'الطول', area: 'المساحة' };   // v56.275 + الطول والمساحة
 const _uomIx = (() => { const m = {}; UOM_LIST.forEach(u => [u.ar, ...u.al].forEach(x => { m[String(x).trim().toLowerCase()] = u; })); return m; })();
 const uomOf = (unit) => _uomIx[String(unit || '').trim().toLowerCase()] || null;
 // كم من الوحدة «to» في واحد من «from» — داخل الوزن أو الحجم فقط، وإلا null
