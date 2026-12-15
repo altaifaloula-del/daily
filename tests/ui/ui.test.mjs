@@ -11497,3 +11497,112 @@ test('v56.271 حدود كل فرع: مطفأة ⇒ الحد العام كما ك
   assert.equal(await br.p.locator('[data-lv-suggest]').count(), 0);
   assert.deepEqual(br.errs, []); await br.ctx.close();
 });
+
+/* v56.282 — سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا). بيانات اصطناعية فقط. لقطات في PROJECT_AUDIT/V56/design/act-log-282/ */
+const alSeed = (p) => p.evaluate(() => {
+  const now = Date.now(); const iso = (h) => new Date(now - h * 3600e3).toISOString(); const day = iso(0).slice(0, 10);
+  const L1 = [{ desc: 'وجبات', qty: 2, price: 100, vatRate: 15, net: 200, vat: 30 }];
+  window.setOrg(g => ({ ...g, docPlus: { on: true } }));
+  window.setOps(o => ({ ...o, salesInvoices: [
+    { id: 'si_a1', no: 'فاتورة-2026-00001', seq: 1, icv: 1, pih: '0', hash: 'h', kind: 'invoice', type: 'simplified', terms: 'credit', customerKey: 'cust:c1', buyer: { name: 'شركة التموين المتحدة' }, date: day, dueDate: day,
+      lines: L1, net: 200, vat: 30, total: 230, receipts: [{ id: 'rc1', date: day, amount: 100, fund: '1201', by: 'ليلى', at: iso(2) }], by: 'سارة', at: iso(5) },
+    { id: 'si_a2', no: 'إشعار-2026-00001', seq: 2, icv: 2, pih: 'h', hash: 'h2', kind: 'credit', refId: 'si_a1', type: 'simplified', terms: 'credit', customerKey: 'cust:c1', buyer: { name: 'شركة التموين المتحدة' }, date: day,
+      lines: [{ src: 0, desc: 'وجبات', qty: 0.1, price: 100, vatRate: 15, net: 20, vat: 3 }], net: 20, vat: 3, total: 23, reason: 'مرتجع جزئي', receipts: [], by: 'سارة', at: iso(1) }],
+    salesQuotes: [{ id: 'sq_a1', no: 'QT-2026-0001', date: day, validUntil: day, customerKey: 'cust:c1', buyer: { name: 'شركة التموين المتحدة' }, lines: L1, net: 200, vat: 30, total: 230, status: 'accepted',
+      by: 'منى', at: iso(30), sentAt: iso(28), acceptedAt: iso(26), convertedTo: 'si_a1', convertedNo: 'فاتورة-2026-00001', convertedAt: iso(5) }] }));
+  const A = (id, h, x) => ({ id, at: now - h * 3600e3, srvAt: now - h * 3600e3, email: 'fin@example.test', role: 'finance_department', userName: 'اسم يكتبه الجهاز', actionType: 'create', targetType: 'sales_invoice', ...x });
+  window.setPulse({ audit: [A('au1', 5, { title: 'أصدر فاتورة مبيعات', details: 'شركة التموين المتحدة · 230.00 · آجل', targetId: 'si_a1' }),
+    A('au2', 1, { title: 'أصدر إشعارًا دائنًا للمبيعات', details: 'عن فاتورة-2026-00001 · 23.00 · مرتجع جزئي', targetId: 'si_a2' }),
+    A('au3', 3, { title: 'عملية لا تخص المستند', targetId: 'si_zz' }),
+    A('au4', 4, { email: 'ho@example.test', role: 'head_office', actionType: 'update', targetType: 'partner', title: 'ربط عميل بمورد (نفس الجهة)', details: 'شركة التموين المتحدة', targetId: 'cust:c1' })] });
+  window.__alCalls = 0; window.__al.alCacheClear(); window.__al.alSetFetcher(async () => { window.__alCalls++; return { local: true }; });
+});
+const alOpenInv = async (p) => { await p.locator('button:has-text("فواتير المبيعات"), button:has-text("Sales invoices")').first().click(); await p.waitForTimeout(300); };
+const alClose = async (p) => { await p.keyboard.press('Escape'); await p.waitForTimeout(150); };
+test('v56.282 سجل النشاط: مطفأ ⇒ لا زر؛ القارئ يرى التدقيق والمشتق؛ غير القارئ المشتق فقط بلا استعلام؛ الرفض/الفشل ⇒ سطر هادئ؛ الترقيم؛ عرض السعر والشريك', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/act-log-282'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/SalesHub/admin');
+  await alSeed(p); await alOpenInv(p);
+  assert.equal(await p.locator('[data-sales-trace="si_a1"]').count(), 1);
+  assert.equal(await p.locator('[data-actlog-open]').count(), 0, 'مطفأ افتراضيًا ⇒ لا زر');
+  assert.equal(await p.evaluate(() => window.curOrg.actLog), undefined);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, actLog: { sales: true } }))); await p.waitForTimeout(250);
+  // القارئ (مسؤول النظام): إدخالا التدقيق للفاتورة وإشعارها + المشتق غير المكرر (التحصيل وأصل عرض السعر)
+  await p.locator('[data-actlog-open="si_a1"]').first().click(); await p.waitForTimeout(300);
+  const pan = p.locator('[data-actlog-panel="si"]');
+  assert.equal(await pan.locator('[data-actlog-row="audit"]').count(), 2);
+  assert.equal(await pan.locator('[data-actlog-row="rec"]').count(), 2, 'الإنشاء والإشعار لهما إدخال تدقيق ⇒ لا يتكرران');
+  const t1 = await pan.innerText();
+  assert.match(t1, /fin@example\.test/); assert.doesNotMatch(t1, /اسم يكتبه الجهاز/, 'المنفّذ من البريد الموثّق'); assert.doesNotMatch(t1, /لا تخص المستند/);
+  assert.match(t1, /حصّل 100\.00 على فاتورة-2026-00001/); assert.match(t1, /نشأت الفاتورة من عرض السعر QT-2026-0001/);
+  assert.equal(await pan.locator('[data-actlog-perm]').count(), 0); assert.equal(await p.evaluate(() => window.__alCalls), 1);
+  await p.screenshot({ path: dir + '/01-reader-ar-1440.png' });
+  await alClose(p);
+  // ذاكرة الجلسة: الفتح الثاني بلا جلب
+  await p.locator('[data-actlog-open="si_a1"]').first().click(); await p.waitForTimeout(250); await alClose(p);
+  assert.equal(await p.evaluate(() => window.__alCalls), 2, 'الوضع المحلي لا يُخزَّن (يقرأ النبض مباشرة)');
+  // القارئ المرفوض بالقواعد ⇒ مشتق + سطر صلاحية
+  await p.evaluate(() => { window.__al.alCacheClear(); window.__al.alSetFetcher(async () => ({ denied: true })); });
+  await p.locator('[data-actlog-open="si_a1"]').first().click(); await p.waitForTimeout(250);
+  assert.equal(await pan.locator('[data-actlog-row="audit"]').count(), 0); assert.equal(await pan.locator('[data-actlog-row="rec"]').count(), 4);
+  assert.equal(await pan.locator('[data-actlog-perm]').count(), 1); assert.equal(await pan.locator('[data-actlog-err]').count(), 0); await alClose(p);
+  // الفهرس غير منشور (null) ⇒ مشتق + سطر «تعذّر»، بلا إعادة تلقائية
+  await p.evaluate(() => { window.__alCalls = 0; window.__al.alSetFetcher(async () => { window.__alCalls++; return null; }); });
+  await p.locator('[data-actlog-open="si_a1"]').first().click(); await p.waitForTimeout(600);
+  assert.equal(await pan.locator('[data-actlog-err]').count(), 1); assert.equal(await pan.locator('[data-actlog-row="rec"]').count(), 4);
+  assert.equal(await p.evaluate(() => window.__alCalls), 1, 'لا إعادة تلقائية');
+  await p.screenshot({ path: dir + '/02-index-missing-ar-1440.png' }); await alClose(p);
+  // الترقيم: صفحة من Firestore بإدخالات أقدم ⇒ «عرض الأقدم» يمرّر الصفحة السابقة
+  await p.evaluate(() => { const now = Date.now(); const R = (id, h, x) => ({ id, srvAt: now - h * 3600e3, at: now - h * 3600e3, email: 'gm@example.test', role: 'general_management', title: 'عملية ' + id, targetId: 'si_a1', actionType: 'update', ...x });
+    window.__alPrev = []; window.__al.alSetFetcher(async (ids, prev) => { window.__alPrev.push(prev ? prev.cursors.length : 0);
+      return prev ? { rows: [R('old1', 900, { legacy: true, email: 'legacy', at: now - 2000 * 3600e3 })], cursors: [null], done: [true], more: false } : { rows: [R('p1', 0.5)], cursors: [{ id: 'p1' }], done: [false], more: true }; }); });
+  await p.locator('[data-actlog-open="si_a1"]').first().click(); await p.waitForTimeout(250);
+  assert.equal(await pan.locator('[data-actlog-row="audit"]').count(), 1); await pan.locator('[data-actlog-more]').click(); await p.waitForTimeout(250);
+  assert.equal(await pan.locator('[data-actlog-row="audit"]').count(), 2); assert.equal(await pan.locator('[data-actlog-more]').count(), 0);
+  assert.deepEqual(await p.evaluate(() => window.__alPrev), [0, 1]);
+  assert.match(await pan.locator('[data-actlog-row="audit"]').last().innerText(), /إدخال مرحّل/, 'المرحّل آخرًا بوقت العملية'); await alClose(p);
+  // غير القارئ (محاسب مركزي): المشتق فقط، ولا استعلام، وسطر الصلاحية — حتى مع وجود السجل في النبض
+  await p.evaluate(() => { window.__alCalls = 0; window.__al.alCacheClear(); window.__al.alSetFetcher(async () => { window.__alCalls++; return { local: true }; }); window.as('acc'); }); await p.waitForTimeout(300);
+  await alOpenInv(p);
+  await p.locator('[data-actlog-open="si_a1"]').first().click(); await p.waitForTimeout(300);
+  assert.equal(await pan.locator('[data-actlog-row="audit"]').count(), 0); assert.equal(await pan.locator('[data-actlog-row="rec"]').count(), 4);
+  const t2 = await pan.innerText(); assert.doesNotMatch(t2, /example\.test|شركة التموين المتحدة · 230/, 'لا شيء من سجل التدقيق');
+  assert.match(t2, /أصدر الإشعار الدائن إشعار-2026-00001 — مرتجع جزئي/);
+  assert.equal(await pan.locator('[data-actlog-perm]').count(), 1); assert.equal(await p.evaluate(() => window.__alCalls), 0, 'لا استعلام لغير القارئ');
+  await p.screenshot({ path: dir + '/03-nonreader-ar-1440.png' }); await alClose(p);
+  // عرض السعر (كقارئ): المشتق بلا اسم المنفّذ للحالات
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300); await alOpenInv(p);
+  await p.locator('[data-sq] .card-t').first().click(); await p.waitForTimeout(200);
+  await p.locator('[data-actlog-open="sq_a1"]').click(); await p.waitForTimeout(300);
+  const tq = await p.locator('[data-actlog-panel="sq"]').innerText();
+  assert.match(tq, /أنشأ عرض السعر QT-2026-0001/); assert.match(tq, /قَبِل العميل العرض/); assert.match(tq, /حُوّل إلى الفاتورة فاتورة-2026-00001/);
+  await alClose(p);
+  assert.deepEqual(errs, []); await ctx.close();
+  // بطاقة الشريك: إدخال التدقيق بمفتاح cust:c1، وملاحظة غياب حقول من/متى
+  const P2 = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Partners/admin');
+  await alSeed(P2.p); await P2.p.evaluate(() => window.setOrg(g => ({ ...g, actLog: { sales: true } }))); await P2.p.waitForTimeout(200);
+  await P2.p.locator('tr', { hasText: 'شركة التموين المتحدة' }).first().locator('td').first().click(); await P2.p.waitForTimeout(400);
+  await P2.p.locator('[data-actlog-open="c1"]').click(); await P2.p.waitForTimeout(300);
+  const pp = P2.p.locator('[data-actlog-panel="partner"]');
+  assert.equal(await pp.locator('[data-actlog-row="audit"]').count(), 1); assert.match(await pp.innerText(), /ho@example\.test[\s\S]*ربط عميل بمورد/);
+  assert.equal(await pp.locator('[data-actlog-pnote]').count(), 1);
+  await P2.p.screenshot({ path: dir + '/04-partner-ar-1440.png' });
+  assert.deepEqual(P2.errs, []); await P2.ctx.close();
+  // الجوال 390 بالعربية، والإنجليزية 1440 و390
+  for (const [vw, en, nm] of [[390, false, '05-reader-ar-390'], [1440, true, '06-reader-en-1440'], [390, true, '07-nonreader-en-390']]) {
+    const c = await browser.newContext({ viewport: { width: vw, height: vw < 500 ? 844 : 1000 }, deviceScaleFactor: vw < 500 ? 2 : 1 });
+    if (en) await c.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    const q = await c.newPage(); const e2 = []; q.on('pageerror', e => e2.push(e.message));
+    await q.goto(base + 'live/SalesHub/' + (nm.includes('nonreader') ? 'acc' : 'admin')); await q.waitForTimeout(400); await settle(q);
+    await alSeed(q); await q.evaluate(() => window.setOrg(g => ({ ...g, actLog: { sales: true } }))); await alOpenInv(q);
+    await q.locator('[data-actlog-open="si_a1"]').first().click(); await q.waitForTimeout(400);
+    const pn = q.locator('[data-actlog-panel="si"]');
+    assert.equal(await pn.locator('[data-actlog-row="audit"]').count(), nm.includes('nonreader') ? 0 : 2, nm);
+    if (en) { const tx = await pn.innerText(); assert.match(tx, nm.includes('nonreader') ? /Issued credit note/ : /Collected 100\.00/, nm); assert.match(tx, nm.includes('nonreader') ? /only to users allowed/ : /Audit log/, nm); }
+    const ov = await q.evaluate(() => { const m = document.querySelector('.modal'); return m ? m.scrollWidth - m.clientWidth : -1; });
+    assert.ok(ov <= 1, nm + ' بلا تجاوز أفقي داخل النافذة: ' + ov);
+    assert.equal(AR_DIGITS.test(await pn.innerText()), false, nm + ' لا أرقام هندية');
+    await q.screenshot({ path: dir + '/' + nm + '.png' });
+    assert.deepEqual(e2, [], nm); await c.close();
+  }
+});

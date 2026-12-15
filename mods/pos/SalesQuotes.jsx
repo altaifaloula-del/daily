@@ -2,11 +2,12 @@
    مستند غير محاسبي: لا قيد ولا أثر ضريبي. يُطبع (بالقالب المختار في الهوية)، ويتحوّل إلى فاتورة مبيعات بالبنود نفسها عبر نموذج الفاتورة المعتاد. */
 import React, { useState } from 'react';
 import { FileSignature, Plus, Printer, Trash2, ArrowLeftRight } from 'lucide-react';
+import { ActLogButton } from '../ui/ActLog.jsx';   // v56.282 سجل النشاط (org.actLog.sales، مطفأ افتراضيًا)
 import { money, today, uid, nowISO, printA4, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml } from '../../App.jsx';
 
 const ST_CLS = { draft: 'b-dim', sent: 'b-sky', accepted: 'b-mint', rejected: 'b-rose', expired: 'b-amber', converted: 'b-mint' };
 
-export function SalesQuotes({ org, ops, me, commit, say, customers, vatRate, canIssue, onConvert }) {
+export function SalesQuotes({ org, ops, me, pulse, commit, say, customers, vatRate, canIssue, onConvert }) {
   const list = (ops.salesQuotes || []).slice().sort((a, b) => String(b.no).localeCompare(String(a.no)));
   const td = today(); const [f, setF] = useState(null); const [open, setOpen] = useState(false);
   const plus = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -63,6 +64,7 @@ export function SalesQuotes({ org, ops, me, commit, say, customers, vatRate, can
           <td><span className={'badge ' + (ST_CLS[st] || 'b-dim')} data-sq-st>{SQ_ST_AR[st]}{st === 'converted' && q.convertedNo ? ' ' + q.convertedNo : ''}</span></td>
           <td><div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
             <button className="btn sm gh" aria-label="طباعة" data-sq-print onClick={() => print(q)}><Printer size={12} /></button>
+            <ActLogButton org={org} me={me} pulse={pulse} kind="sq" rec={q} ctx={{ invoices: ops.salesInvoices || [], quotes: ops.salesQuotes || [] }} title={q.no} />
             {canIssue && st === 'draft' && <button className="btn sm gh" onClick={() => setSt(q, 'sent')}>أُرسل</button>}
             {canIssue && (st === 'draft' || st === 'sent') && <><button className="btn sm gh" data-sq-accept onClick={() => setSt(q, 'accepted')}>قُبل</button><button className="btn sm gh" onClick={() => setSt(q, 'rejected')}>رُفض</button></>}
             {canIssue && st === 'accepted' && <button className="btn sm pri" data-sq-convert onClick={() => onConvert(q)}><ArrowLeftRight size={12} />فاتورة</button>}
