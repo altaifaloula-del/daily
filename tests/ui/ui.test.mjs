@@ -11556,6 +11556,8 @@ test('v56.271 حدود كل فرع: مطفأة ⇒ الحد العام كما ك
   await br.p.evaluate(() => window.setOrg(g => ({ ...g, countCfg: { ...(g.countCfg || {}), hideBook: true } }))); await br.p.waitForTimeout(200);
   assert.equal(await br.p.locator('[data-lv-suggest]').count(), 0);
   assert.deepEqual(br.errs, []); await br.ctx.close();
+});
+
 /* v56.266 — البحث بالاسم في قوائم اختيار الجهات (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك، والتجهيز يطفئه فتفعّله الاختبارات صراحةً). أسماء اصطناعية. لقطات قبل/بعد لمراجعة التصميم. */
 const PP_MANY = Array.from({ length: 120 }, (_, i) => ({ id: 'sx' + i, code: 'S-' + String(100 + i), name: ['مؤسسة', 'شركة', 'مصنع', 'متجر'][i % 4] + ' التوريد التجريبي ' + (i + 1), phone: '05000' + String(10000 + i) }));
 test('v56.266 طلب عروض الأسعار: البحث بالاسم بين 120 موردًا واختيار اثنين يحفظ معرّفيهما (قبل/بعد)', async () => {
