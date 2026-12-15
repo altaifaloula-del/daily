@@ -7,6 +7,8 @@ import { domFilter } from '../../App.jsx';   // v53.0
 import { OPSR_VOID_ROLES, OPSR_VOID_MSG } from '../../App.jsx';   // v56.76 قرار المالك (ب): الإلغاء بعد الاعتماد للمركز
 import { saleDeductOn, saleRecipeItems, canBrPurchase, ItemPick, signoff, sigFailMsg, BlindCount, COUNT_FREQ, Field, MAIN_WH, Modal, SectionNav, WH_MOVE, WH_ST, WasteFields, WastePending, WhLines, fefoPick, lotsFor, expiryLots, bookHidden, countFocus, countSchedule, isCostCtl, isStocked, itemAvgCosts, nowISO, q3, stockByWh, submitWaste, sum, today, uid, wasteCfg, wasteReasonAr, whForBranch, whName, whOf, whOn } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { whCfgOf, trfLate, trfAgeDays, riyadhToday } from '../../wh-transfer-core.js';
+import { whLevelsOn, whLevelOf, whForecast, whReplenish } from '../../wh-levels-core.js';   // v56.271 حدود كل فرع (مطفأة افتراضيًا)   // v56.265 وسم التأخر (مطفأ افتراضيًا)
 
 export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
   const items = (org.items || []).filter(it => it.isActive !== false && isStocked(it));
@@ -162,7 +164,7 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
       {view === 'bal' && (
         <div className="card"><div className="tw"><table className="tb">
           <thead><tr><th>الصنف</th><th>الوحدة</th>{!blind && <th style={{ textAlign: 'end' }}>الرصيد</th>}<th>الحالة</th></tr></thead>
-          <tbody>{items.map(it => { const b = qOf(it.id), mn = it.minQty || 0; return (
+          <tbody>{items.map(it => { const b = qOf(it.id), mn = whLevelOf(org, wh, it).min; return (
             <tr key={it.id}><td>{it.name}</td><td style={{ fontSize: 11.5, color: 'var(--dim)' }}>{it.unit}</td>
               {!blind && <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: b < 0 ? 'var(--rose)' : undefined }}>{b}</td>}
               <td>{mn > 0 && b <= mn ? <span className="badge b-rose">اطلب الآن</span> : <span className="badge b-mint">جيد</span>}</td></tr>); })}
@@ -186,7 +188,8 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
           <tbody>{myT.slice(0, 80).map(t => { const [c, tx] = WH_ST[t.status] || ['b-dim', t.status]; return (
             <tr key={t.id}><td className="num" style={{ fontSize: 11 }}>{t.no}</td>
               <td style={{ fontSize: 11.5 }}>{(t.lines || []).map(l => itemOf(l.itemId).name + ' ' + (t.status === 'requested' ? l.qtyReq : t.status === 'received' ? l.qtyRecv : l.qtySent)).join('، ')}</td>
-              <td><span className={'badge ' + c}>{tx}</span></td>
+              <td><span className={'badge ' + c}>{tx}</span>{t.backOf && <span className="badge b-dim" style={{ marginInlineStart: 4 }}>متبقٍّ</span>}
+                {(() => { const lD = whCfgOf(org).lateDays, tR = riyadhToday(), lt = trfLate(t, tR, lD); return lt ? <span className="badge b-rose" data-trf-late style={{ marginInlineStart: 4 }}>{lt === 'recv' ? 'متأخر بالاستلام' : 'متأخر بالصرف'} · {trfAgeDays(t, tR)} يوم</span> : null; })()}</td>
               <td style={{ fontSize: 10.5, color: 'var(--dim)' }}>{(t.at || '').slice(0, 10)}{t.sentDate ? ' · صُرف ' + t.sentDate : ''}{t.receivedDate ? ' · استُلم ' + t.receivedDate : ''}</td>
               <td>{t.status === 'sent' && <button className="btn sm pri" onClick={() => setRecvF({ id: t.id, no: t.no, note: '', lines: (t.lines || []).map(l => ({ ...l, qtyRecv: l.qtySent })) })}><Check size={12} />استلام</button>}</td></tr>); })}
             {!myT.length && <tr><td colSpan={5}><div className="empty">لا تحويلات بعد</div></td></tr>}
@@ -196,6 +199,12 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
       {view === 'req' && (
         <div className="card">
           <div style={{ fontSize: 12.5, color: 'var(--dim)', marginBottom: 10 }}>يُرسل الطلب إلى {whName(org, wh.parentId || MAIN_WH)}، ويظهر لديك في «الوارد» بعد صرفه.</div>
+          {/* v56.271 — اقتراح الكميات حسب حدود مستودع الفرع (لا يظهر في الجرد الأعمى: الكمية المقترحة تكشف الرصيد الدفتري) */}
+          {!blind && whLevelsOn(org) && <button className="btn sm gh" data-lv-suggest style={{ marginBottom: 8 }} onClick={() => {
+            const P = whReplenish(org, wh, itemsD, whForecast(SB.byWh[whId] || {}, ops.whTransfers || [], whId), null).filter(r => r.qty > 0);
+            if (!P.length) return say('لا أصناف عند حدها الأدنى أو دونه — بعد احتساب الوارد والطلبات المفتوحة');
+            setReqLines(P.map(r => ({ itemId: r.itemId, qtyReq: String(r.qty) }))); say('اقتُرحت ' + P.length + ' أصناف حتى حدها الأعلى — راجعها قبل الإرسال');
+          }}>اقترح حسب حدود الفرع</button>}
           <WhLines items={itemsD} lines={reqLines} setLines={setReqLines} field="qtyReq" />
           <button className="btn pri" style={{ marginTop: 10 }} onClick={request}><Send size={14} />إرسال الطلب</button>
         </div>
