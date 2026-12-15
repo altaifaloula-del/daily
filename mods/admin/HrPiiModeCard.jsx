@@ -36,7 +36,7 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
     const ok = await commitOrg(d => ({ ...d, hrPii: { ...(d.hrPii || {}), ...patch, modeAt: new Date().toISOString(), modeBy: me.name } }),   // نسخة المنشأة: مرآة وسجل تدقيق
       { actionType: 'update', targetType: 'system_settings', targetId: 'hr-pii-mode', need: 'edit', title, details: 'حجب بيانات الموظفين: ' + MODE_AR[mode] + ' ⇒ ' + MODE_AR[patch.on === false ? 'off' : patch.mode] });
     // مدقق الأمن (المرحلة الثانية 2): المرجع تغيّر فعلًا؛ فشل المرآة لا يُخفى — يبقى الوضع الفعلي «فصلًا» على كل الأجهزة حتى حفظ كامل ناجح
-    setBusy(false); if (ok === false) return say('⚠ تغيّر وضع الحجب في مستنده، لكن تعذّر تحديث نسخة المنشأة — اضغط «كتابة النسخ المحمية الآن» بعد تحميل كل العناصر', 'no');
+    setBusy(false); if (ok === false) return say('⚠ تغيّر وضع الحجب في مستنده، لكن تعذّر تحديث نسخة المنشأة — تظهر الحالة «غير متسقة»: اضغط «مزامنة نسخة المنشأة» بعد تحميل كل العناصر', 'no');
     say(done); setWord('');   // يُعاد الفحص تلقائيًا بتغيّر الوضع (لا مؤقت بإغلاق قديم)
   };
   const toDual = () => {
@@ -65,6 +65,17 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
     if (!window.confirm(mode === 'split' ? 'الرجوع إلى النسخ المزدوج: يُعاد مستند المنشأة كاملًا بالبيانات الحساسة، ويبقى التوقيع عبر الخادم، وتبقى نسخ الفروع المجرّدة كما هي. متابعة؟' : 'إيقاف الحجب: يعود مستند المنشأة والتوقيع في الكشك إلى المسار القديم. متابعة؟')) return;
     setMode(mode === 'split' ? { on: true, mode: 'dual', slipSrv: true } : { on: false, slipSrv: false }, mode === 'split' ? 'رجوع إلى النسخ المزدوج' : 'إيقاف حجب بيانات الموظفين', 'تم ✓');
   };
+  // مدقق الأمن (إعادة المراجعة 1ب): مرآة «فصل» والمرجع غيره ⇒ مزامنة صريحة: تُكتب المنشأة بوضع المرجع (كاملة؛ ويُدمج الجسم المختصر بالعناصر)
+  const incon = org.hrPii && org.hrPii.incon;
+  const syncMirror = async () => {
+    if (!need(st && st.mfa, 'المزامنة تتطلب دخولك بالتحقق بخطوتين')) return;
+    if (!need(hrpCanAll(org, HRP_ELS), 'المزامنة تتطلب تحميل كل العناصر على هذا الجهاز — أعد فتح الصفحة')) return;
+    if (!window.confirm('مزامنة نسخة المنشأة مع مستند الوضع («' + MODE_AR[incon] + '»): يُعاد حفظ المنشأة بوضع المستند. متابعة؟')) return;
+    setBusy(true);
+    const ok = await commitOrg(d => { const { incon: _x, ...h } = d.hrPii || {}; return { ...d, hrPii: { ...h, on: incon !== 'off', mode: incon === 'off' ? h.mode : incon, slipSrv: incon !== 'off', syncAt: new Date().toISOString() } }; },
+      { actionType: 'update', targetType: 'system_settings', targetId: 'hr-pii-mode-sync', need: 'edit', title: 'مزامنة نسخة المنشأة مع وضع الحجب', details: 'المستند: ' + MODE_AR[incon], hrSync: true });
+    setBusy(false); say(ok === false ? 'تعذّرت المزامنة' : 'زُومنت نسخة المنشأة ✓', ok === false ? 'no' : undefined); check();
+  };
   // تنظيف نسخ الفروع القديمة (ما صدر قبل الفصل): يُجرَّد ما له نسخة محمية بالمبلغ نفسه فقط، وما عداه يُعدّ ويبقى
   const cleanup = async () => {
     if (!need(st && st.mfa, 'التنظيف يتطلب دخولك بالتحقق بخطوتين')) return;
@@ -89,14 +100,16 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
       {!st ? <div className="note">جارٍ الفحص…</div> : <>
         {!st.mfa && <div className="note" style={{ color: 'var(--rose)', marginBottom: 6 }}>يلزم دخولك بالتحقق بخطوتين.</div>}
         <div style={{ fontSize: 12.5, marginBottom: 6 }}>خادم التوقيع: {srvOk ? <b style={{ color: 'var(--mint)' }}>مضبوط</b> : <b style={{ color: 'var(--rose)' }}>غير مضبوط</b>}{mode !== 'off' && org.hrPii && org.hrPii.dualAt ? ' · بدء النسخ المزدوج ' + org.hrPii.dualAt + ' · أول شهر كامل ' + hrpFullMonth(org.hrPii.dualAt) : ''}</div>
+        {incon && <div className="note" data-hrp-incon style={{ color: 'var(--rose)', margin: '6px 0' }}>حالة غير متسقة: نسخة المنشأة «فصل» ومستند الوضع «{MODE_AR[incon]}» — الحفظ والرواتب موقوفان حتى المزامنة.
+          <div style={{ marginTop: 6 }}><button className="btn pri" disabled={busy} onClick={syncMirror} data-hrp-sync>مزامنة نسخة المنشأة</button></div></div>}
         {mode === 'dual' && <div style={{ margin: '6px 0' }}><b style={{ fontSize: 12.5 }}>جاهزية التحويل إلى الفصل</b>{checks.map(c => <Row key={c.k} c={c} />)}</div>}
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
           {mode === 'off' && <button className="btn pri" disabled={busy} onClick={toDual} data-hrp-dual>تشغيل النسخ المزدوج</button>}
           {mode === 'dual' && <button className="btn gh" disabled={busy} onClick={writeNow} data-hrp-write>كتابة النسخ المحمية الآن</button>}
           {mode === 'dual' && <><input className="inp" style={{ width: 110 }} placeholder="اكتب «فصل»" aria-label="تأكيد الفصل" value={word} onChange={e => setWord(e.target.value)} />
             <button className="btn pri" disabled={busy || !allOk} onClick={toSplit} data-hrp-split>التحويل إلى الفصل</button></>}
-          {mode === 'split' && <button className="btn gh" disabled={busy} onClick={cleanup} data-hrp-clean>تنظيف نسخ الفروع القديمة</button>}
-          {mode !== 'off' && <button className="btn gh" disabled={busy} onClick={back} data-hrp-back>{mode === 'split' ? 'رجوع إلى النسخ المزدوج' : 'إيقاف الحجب'}</button>}
+          {mode === 'split' && !incon && <button className="btn gh" disabled={busy} onClick={cleanup} data-hrp-clean>تنظيف نسخ الفروع القديمة</button>}
+          {mode !== 'off' && !incon && <button className="btn gh" disabled={busy} onClick={back} data-hrp-back>{mode === 'split' ? 'رجوع إلى النسخ المزدوج' : 'إيقاف الحجب'}</button>}
           <button className="btn gh" disabled={busy} onClick={check}><RefreshCw size={13} />إعادة الفحص</button>
         </div></>}
     </div>);

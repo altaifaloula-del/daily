@@ -97,7 +97,9 @@ export function hrpMerge(short, parts) {
 
 // هل حمّل هذا الجهاز ما يلزم لحساب الرواتب وترحيلها؟ (الرواتب + الجنسية، لأن نسب التأمينات تعتمد على الجنسية)
 //   مطفأ أو نسخ مزدوج ⇒ دائمًا نعم (كما كان)؛ وضع الفصل فقط يشترطهما.
+let _hrpModeUnknown = false;   // تعذّرت قراءة مستند الوضع قبل أي قراءة ناجحة (المرحلة الثانية)
 export function hrpPayrollReady(org, loaded) {
+  if (org && org.hrPii && (org.hrPii.incon || (_hrpModeUnknown && org.hrPii.on !== undefined))) return false;   // غير متسق أو وضع مجهول ⇒ لا رواتب (مدقق الأمن، المرحلة الثانية)
   if (hrpMode(org) !== 'split') return true;   // مطفأ أو نسخ مزدوج: مستند المنشأة ما زال كاملًا (كما كان)
   const l = loaded || [];
   return l.includes('sal') && l.includes('nat');
@@ -190,9 +192,8 @@ export const HRP_PAY_MSG = 'لم يُحفظ: قيود الرواتب والمخ�
 let _hrpEls = [];
 export const hrpSetLoaded = (els) => { _hrpEls = Array.isArray(els) ? els.slice() : []; };
 // مدقق الأمن (المرحلة الثانية 3): تعذّرت قراءة مستند الوضع على جهاز يحمل مرآة ⇒ لا جاهزية للرواتب حتى قراءة ناجحة (لا افتراض)
-let _hrpModeUnknown = false;
 export const hrpSetModeUnknown = (v) => { _hrpModeUnknown = !!v; };
-export const hrpReadyNow = (org) => !(_hrpModeUnknown && org && org.hrPii) && hrpPayrollReady(org, _hrpEls);
+export const hrpReadyNow = (org) => hrpPayrollReady(org, _hrpEls);
 
 // v56.239: نسخة المنشأة لما يُحفظ على الجهاز (اللقطات اليومية ولقطات ما قبل التفريغ) — وضع الفصل ⇒ البطاقة المختصرة فقط
 export function hrpStrip(org) {
@@ -313,14 +314,20 @@ export function hrpSplitChecks({ org, parts, els, release, ledgerEntries, srvRea
    (لا يُفترض «مطفأ» عند انقطاع لحظي: جهاز مركزي في الفصل يظن الحجب مطفأ قد يحسب الرواتب ببطاقات مختصرة). */
 export function hrModeApply(org, md) {
   if (!org || md === undefined) return org;
-  // مدقق الأمن (المرحلة الثانية 1/2/4): المخزّن مختصر (مرآته «فصل») ⇒ الوضع الفعلي «فصل» أيًّا كان المرجع، حتى تُحدَّث المرآة بحفظ كامل محروس —
-  //   فلا يحفظ جهاز بوضع قديم المنشأةَ كاملةً، ولا يُعدّ «جاهزًا للرواتب» على بطاقات مختصرة، ولا تكتب الهجرة مرآة غير الفصل فوق جسم مختصر
-  const mode = hrpMode(org) === 'split' ? 'split' : md && ['dual', 'split'].includes(md.mode) ? md.mode : 'off';
-  const cur = org.hrPii || {};
-  const nx = mode === 'off' ? { ...cur, on: false, slipSrv: false }
-    : { ...cur, on: true, mode, slipSrv: true, ...(md && md.dualAt ? { dualAt: String(md.dualAt).slice(0, 10) } : {}) };
-  return (cur.on === nx.on && cur.mode === nx.mode && cur.slipSrv === nx.slipSrv && cur.dualAt === nx.dualAt) ? org : { ...org, hrPii: nx };
+  const docMode = md && ['dual', 'split'].includes(md.mode) ? md.mode : 'off';
+  const cur = org.hrPii || {}; const { incon: _i, ...base } = cur;
+  // مدقق الأمن (إعادة المراجعة 1/2): مرآة «فصل» والمرجع غير الفصل ⇒ «غير متسق»: لا تُمنح المرآة سلطة التفعيل، ولا يُحفظ شيء من المنشأة
+  //   إلا «المزامنة» الصريحة (مسؤول بخطوتين)؛ والعرض «فصل» مقيّد (لا جاهزية رواتب) — فلا حبس ولا تفعيل بتعديل المرآة
+  if (hrpMode(org) === 'split' && docMode !== 'split') {
+    const nx = { ...base, on: true, mode: 'split', slipSrv: docMode !== 'off', incon: docMode };
+    return { ...org, hrPii: nx };
+  }
+  const nx = docMode === 'off' ? { ...base, on: false, slipSrv: false }
+    : { ...base, on: true, mode: docMode, slipSrv: true, ...(md && md.dualAt ? { dualAt: String(md.dualAt).slice(0, 10) } : {}) };
+  return (!('incon' in cur) && cur.on === nx.on && cur.mode === nx.mode && cur.slipSrv === nx.slipSrv && cur.dualAt === nx.dualAt) ? org : { ...org, hrPii: nx };
 }
+/** جسم المنشأة المخزّن خالٍ من البيانات الحساسة (مختصر فعلًا) — يُدمج بالعناصر عند المزامنة؛ وإلا فهو كامل ولا يُدمج فوقه (أجزاء قد تكون قديمة) */
+export function hrpBodyShort(org) { const p = hrpSplitOrg(org || {}).parts || {}; return !Object.values(p).some(x => x && Object.keys(x).some(k => k !== '__reqs')); }
 /** المستند المخزّن مختصر إن كانت نسخته أو الوضع الفعلي «فصلًا» (تأخر المرآة لحظة الانتقال) ⇒ يُدمج بالعناصر دائمًا قبل العرض والحفظ */
 export const hrpSplitAny = (raw, eff) => hrpMode(raw) === 'split' || hrpMode(eff) === 'split';
 export const hrpAsSplit = (o) => (o ? { ...o, hrPii: { ...(o.hrPii || {}), on: true, mode: 'split' } } : o);

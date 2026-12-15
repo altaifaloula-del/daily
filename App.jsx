@@ -46,7 +46,7 @@ import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } 
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
-import { hrpLeaveSplitBlocked, hrModeApply, hrpSplitAny, hrpAsSplit, hrpViewAny, hrpSetModeUnknown } from './hr-pii.js';   // v56.263 (H4)
+import { hrpLeaveSplitBlocked, hrModeApply, hrpSplitAny, hrpAsSplit, hrpViewAny, hrpSetModeUnknown, hrpBodyShort } from './hr-pii.js';   // v56.263 (H4)
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
@@ -6632,7 +6632,7 @@ function PlatformApp() {
       if (un) subs.push(un);
     };
     const ctx = dataCtx.current;
-    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v0) => { if (v0 && _hrMode !== undefined && hrpMode(v0) !== hrpMode(hrE(v0))) hrModeLoad();   // مرآة تغيّرت ⇒ تُقرأ المرجعية من جديد (الدمج الآمن «الفصل يغلب» يسري حتى تصل)
+    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v0) => { if (v0 && hrpMode(v0) !== hrpMode(hrE(v0))) { const was = JSON.stringify(_hrMode); hrModeLoad().then(m => { if (JSON.stringify(m) !== was) refresh(true); }); }   // مرآة تختلف عن المرجع ⇒ قراءة طازجة ثم إعادة اشتقاق
       const v = hrE(v0); if (pinModeSet(v)) { setPinVer(x => x + 1); refresh(true); } setOrg(ctx.central ? hrpViewAny(v0, v, hrpRef.current.parts) : { ...emptyOrg(), ...v }); });   // v56.274: مفتاح مستند الأرقام
     wire('pulse', KEYS.pulse, setPulse);
     // v15.28: المستند الواصل لحظياً يُخزَّن في المخبأ ويُعاد التجميع محلياً — صفر قراءات
@@ -7138,10 +7138,14 @@ function PlatformApp() {
     for (let attempt = 0; attempt < 5 && !saved; attempt++) {
       await hrModeLoad();   // مدقق الأمن (المرحلة الثانية 1): الوضع طازجًا في كل محاولة حفظ — لا قيمة قديمة من الذاكرة
       const raw0 = (await cloud.get(KEYS.org, null)) || org; const latest0 = hrE(raw0);   // v56.29x: الوضع من مستنده
-      const wasSplit = hrpSplitAny(raw0, latest0);   // المخزّن مختصر ⇒ الدمج والحارس بحسبه (لا بالوضع الفعلي وحده)
+      // مدقق الأمن (إعادة المراجعة 2): «غير متسق» (مرآة فصل والمرجع غيره) ⇒ لا حفظ إلا المزامنة الصريحة من مسؤول بخطوتين
+      const hrSync = !!(log && log.hrSync);
+      if (latest0 && latest0.hrPii && latest0.hrPii.incon && !hrSync) { say('لم يُحفظ: حالة حجب بيانات الموظفين غير متسقة — على مسؤول النظام «مزامنة نسخة المنشأة» من إدارة النظام', 'no'); return false; }
+      // المزامنة: يُدمج بالعناصر فقط إن كان الجسم المخزّن مختصرًا فعلًا (جسم كامل لا يُكتب فوقه بأجزاء قد تكون قديمة)
+      const wasSplit = hrSync ? hrpBodyShort(raw0) : hrpSplitAny(raw0, latest0);   // المخزّن مختصر ⇒ الدمج والحارس بحسبه (لا بالوضع الفعلي وحده)
       // v56.239 (H2a): وضع الفصل ⇒ التعديل يُطبَّق على المنشأة مدموجةً بالعناصر المحمّلة (بعد إعادة قراءتها إن كانت كلها محمّلة)
       if ((wasSplit || hrpMode(latest0) !== 'off') && hrpRef.current.els.length) { hrpRef.current = await hrpLoadParts(k => cloud.tryGet(k), hrpRef.current.els); hrpSetLoaded(hrpRef.current.els); }
-      const latest = hrpViewAny(raw0, latest0, hrpRef.current.parts);
+      const latest = wasSplit ? hrpViewAny(hrpAsSplit(raw0), latest0, hrpRef.current.parts) : latest0;
       next = mutator(JSON.parse(JSON.stringify(latest)));
       // v56.73 (قرار المجلس): ربط حسابات الفروع مفعّل ⇒ صف الفرع الجديد/رمز البنك الجديد يُكتب في الحفظ نفسه (لا شيء حين مطفأ)
       //   «مستعمل أبدًا» يشمل قيود التاريخ، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger قبل التخصيص وإلا يُرفض الحفظ (ضمان كامل)
@@ -7177,7 +7181,7 @@ function PlatformApp() {
     if (fpOn(next) && (lockedThru(org) !== lockedThru(next) || !fpOn(org))) _fjChain = _fjChain.then(() => fpSync(next)).catch(() => null);
     snap.current.org = JSON.stringify(stored || next);
     setOrg(next);
-    if (log && me) await appendAudit({ id: uid('lg'), timestamp: nowISO(), at: Date.now(), userName: me.name, userRole: me.role, userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...log });
+    if (log && me) await appendAudit({ id: uid('lg'), timestamp: nowISO(), at: Date.now(), userName: me.name, userRole: me.role, userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...(log.hrSync !== undefined ? (({ hrSync: _hs, ...x }) => x)(log) : log) });
     setLastSync(new Date());
     return true;
   }, [org, me, say, appendAudit]);
@@ -22990,7 +22994,7 @@ const hrModeNow = () => _hrMode;
 const hrE = (o) => hrModeApply(o, _hrMode);
 const _tsIso = (t) => (t && typeof t.toDate === 'function' ? t.toDate().toISOString() : '');
 async function hrModeLoad() {
-  const c = await ctlIdentity(); if (!c) return _hrMode;
+  const c = await ctlIdentity(); if (!c) { if (_hrMode === undefined) hrpSetModeUnknown(true); return _hrMode; }
   try { const s = await ctlTimeout(c.f.getDoc(c.f.doc(c.f.db, 'platform', 'hrmode'))); meterAdd('hrmode');
     hrpSetModeUnknown(false);
     if (!s.exists()) { _hrMode = null; return null; }
@@ -23001,7 +23005,9 @@ async function hrModeLoad() {
 async function hrModeWrite(from, to) {
   const c = await ctlIdentity(); if (!c) return { ok: false, why: 'تعذّر التحقق من هويتك' };
   try { const ref = c.f.doc(c.f.db, 'platform', 'hrmode'); const s = await ctlTimeout(c.f.getDoc(ref)); const cur = s.exists() ? (s.data() || {}) : null;
-    if (((cur && cur.mode) || 'off') !== from) { await hrModeLoad(); return { ok: false, stale: true }; }
+    const now = (cur && cur.mode) || 'off';
+    if (now === to) { await hrModeLoad(); return { ok: true, already: true }; }   // مدقق الأمن (إعادة المراجعة 1أ): انتقال تمّ سابقًا ⇒ تكمل المرآة
+    if (now !== from) { await hrModeLoad(); return { ok: false, stale: true }; }
     const d = { mode: to, at: c.f.serverTimestamp(), by: c.email };
     if (to === 'dual') d.dualAt = from === 'off' ? c.f.serverTimestamp() : cur.dualAt;
     if (to === 'split') { d.dualAt = cur.dualAt; d.splitAt = c.f.serverTimestamp(); }

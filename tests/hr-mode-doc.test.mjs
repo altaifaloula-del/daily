@@ -2,19 +2,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { hrModeApply, hrpMode, hrpViewAny, hrpSplitOrg, HRP_ELS } from '../hr-pii.js';
+import { hrModeApply, hrpMode, hrpViewAny, hrpSplitOrg, HRP_ELS, hrpPayrollReady, hrpBodyShort } from '../hr-pii.js';
 const hrsOn = (o) => !!(o && o.hrPii && o.hrPii.on === true && o.hrPii.slipSrv === true);   // كما App.jsx
 import { mountHrSign, memoryHrStore } from '../server-hrsign.js';
 
 test('الوضع من مستنده: غائب ⇒ مطفأ، وتعذّر القراءة ⇒ نسخة المنشأة كما هي، والمستند يغلب النسخة', () => {
   const org = { hrPii: { on: true, mode: 'split', slipSrv: true } };
   assert.equal(hrpMode(hrModeApply({ hrPii: { on: true, mode: 'dual', slipSrv: true } }, null)), 'off', 'غائب ⇒ مطفأ ولو قالت المرآة مفعّلًا (تعديل مسؤول بلا خطوتين)');
-  assert.equal(hrpMode(hrModeApply(org, null)), 'split', 'مرآة «فصل» ⇒ تبقى «فصلًا» (الأشد): لا تُعامل البطاقات المختصرة كاملة');
+  const inc = hrModeApply(org, null); assert.deepEqual([hrpMode(inc), inc.hrPii.incon, inc.hrPii.slipSrv], ['split', 'off', false], 'مرآة «فصل» بلا مرجع ⇒ «غير متسق» مقيّد، لا تفعيل');
   assert.equal(hrModeApply(org, undefined), org, 'تعذّر القراءة ⇒ لا افتراض «مطفأ»');
   const d = hrModeApply({ hrPii: { on: false } }, { mode: 'dual', dualAt: '2026-12-16T08:00:00.000Z' });
   assert.deepEqual([hrpMode(d), d.hrPii.slipSrv, d.hrPii.dualAt], ['dual', true, '2026-12-16']);
   assert.equal(hrpMode(hrModeApply({ hrPii: { on: true, mode: 'dual' } }, { mode: 'split' })), 'split', 'المستند يغلب المرآة');
-  assert.equal(hrpMode(hrModeApply(org, { mode: 'dual' })), 'split', 'المخزّن مختصر ⇒ «فصل» حتى حفظ كامل محروس (جهاز بوضع قديم لا يكتب الكامل)');
+  assert.equal(hrModeApply(org, { mode: 'dual' }).hrPii.incon, 'dual', 'المرجع «مزدوج» والمرآة «فصل» ⇒ غير متسق (حتى المزامنة)');
+  const ok = hrModeApply({ hrPii: { on: true, mode: 'split', slipSrv: true, incon: 'dual' } }, { mode: 'split' }); assert.equal('incon' in ok.hrPii, false, 'اتّساق ⇒ تُزال العلامة');
+  assert.equal(hrpPayrollReady(hrModeApply(org, { mode: 'dual' }), ['sal', 'nat', 'id', 'iban', 'mob']), false, 'غير متسق ⇒ لا رواتب ولو حُمّلت العناصر');
   assert.equal(hrpMode(hrModeApply({ hrPii: { on: true, mode: 'dual' } }, null)), 'off');
   const same = { hrPii: { on: true, mode: 'dual', slipSrv: true } }; assert.equal(hrModeApply(same, { mode: 'dual' }), same, 'بلا تغيير ⇒ المرجع نفسه');
 });
@@ -45,4 +47,9 @@ test('تعذّر قراءة مستند الوضع ⇒ لا جاهزية للرو
   hrpSetLoaded(['sal', 'nat']); const o = { hrPii: { on: false } };
   assert.equal(hrpReadyNow(o), true); hrpSetModeUnknown(true); assert.equal(hrpReadyNow(o), false); assert.equal(hrpReadyNow({}), true, 'منشأة لم تعرف الحجب قط كما كانت');
   hrpSetModeUnknown(false); hrpSetLoaded([]);
+});
+
+test('الجسم المختصر فعلًا لا بالمرآة وحدها (المزامنة لا تدمج أجزاء قديمة فوق جسم كامل)', () => {
+  const full = { employees: [{ id: 'e1', name: 'أ', baseSalary: 4000 }] };
+  assert.equal(hrpBodyShort(full), false); assert.equal(hrpBodyShort(hrpSplitOrg(full).org), true); assert.equal(hrpBodyShort({ employees: [] }), true);
 });

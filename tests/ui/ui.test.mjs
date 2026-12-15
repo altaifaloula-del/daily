@@ -11596,3 +11596,19 @@ test('v56.263 تشغيل الحجب (H4): مطفأ ⇒ نسخ مزدوج بخا�
   await p.screenshot({ path: dir + '/02-split.png' });
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.29x وضع الحجب غير متسق: تنبيه صريح وزر المزامنة، ولا تنظيف ولا رجوع حتى المزامنة', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-mode-doc'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 2 }, 'hrmode');
+  await p.route('**/api/hr/sign/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, key: true, store: true, migrated: true }) }));
+  await p.waitForSelector('[data-hrp-mode]');
+  await p.evaluate(() => { window.__hmSetOrg(g => ({ ...g, hrPii: { on: true, mode: 'split', slipSrv: true, incon: 'dual' } })); });
+  await p.evaluate(() => window.__hrpSet(['id', 'iban', 'sal', 'mob', 'nat']));
+  await p.waitForSelector('[data-hrp-incon]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-hrp-clean]').count(), 0); assert.equal(await p.locator('[data-hrp-back]').count(), 0);
+  await p.screenshot({ path: dir + '/01-incon.png' });
+  await p.locator('[data-hrp-sync]').click(); await p.waitForTimeout(600);
+  const h = await p.evaluate(() => window.__hm.cur.org.hrPii);
+  assert.deepEqual([h.mode, h.on, 'incon' in h], ['dual', true, false], 'المرآة بوضع المرجع');
+  assert.deepEqual(errs, []); await ctx.close();
+});
