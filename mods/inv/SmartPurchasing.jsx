@@ -5,6 +5,7 @@ import { ForecastPurchase } from './ForecastPurchase.jsx';
 import { poNeedsAppr } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { Kpi, ROLES, _xe, arDate, isoD, makeXlsx, money, nowISO, printA4, stockByWh, sum, today, uid, signoff, sigFailMsg } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مطفأ افتراضيًا)
 
 export function SmartPurchasing({ org, ops, me, commit, commitOrg, say }) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -83,7 +84,7 @@ export function SmartPurchasing({ org, ops, me, commit, commitOrg, say }) {
             <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
               <div style={{ fontSize: 12.5 }}><b>{toOrder.length} صنف</b> تحت حد الطلب بقيمة <b>{money(orderValue)}</b> — أنشئ أمر شراء بها بضغطة.</div>
               <div className="row" style={{ gap: 8 }}>
-                <select className="inp" style={{ width: 180 }} value={supId} onChange={e => setSupId(e.target.value)}>{(org.suppliers || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+                <PartyPick org={org} parties={org.suppliers || []} getKey={s => s.id} value={supId} onChange={_k => setSupId(_k)} ariaLabel="مورد أمر الشراء" dataTag="smart" style={{ width: 240 }}><select className="inp" style={{ width: 180 }} value={supId} onChange={e => setSupId(e.target.value)}>{(org.suppliers || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></PartyPick>
                 <button className="btn pri" onClick={createPO}><Plus size={14} />إنشاء أمر شراء</button>
               </div>
             </div>

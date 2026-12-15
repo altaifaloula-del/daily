@@ -1,0 +1,90 @@
+/* v56.266 — خانة اختيار مورد/عميل/شريك بالبحث بالاسم (أو الرمز أو الجوال أو الرقم الضريبي). المفتاح مطفأ ⇒ تُعرض القائمة القديمة (children) حرفيًا.
+   عرض واختيار فقط: onChange(key) بالقيمة نفسها التي كانت القائمة القديمة ترسلها (getKey). لوحة المفاتيح: ↑↓ للتنقل، Enter للاختيار، Esc للإغلاق.
+   PartyMultiPick: اختيار متعدد (طلب عروض الأسعار، موردو المواد في الربحية) — بحث فوق القائمة والمختار شارات قابلة للإزالة. */
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { partyPickOn, partyFilter, partyCode, partyPhone, partyVat, partyTypeAr } from '../../party-pick.js';
+
+const keyOf = (getKey) => (p) => String(getKey ? getKey(p) : (p.key != null ? p.key : p.id));
+const muted = { color: 'var(--faint)', fontSize: 11.5 };
+
+/** تفاصيل الجهة الصغيرة بجانب الاسم: الرمز، النوع، الجوال، الرقم الضريبي (ما وُجد منها) */
+function PartyMeta({ p, showType, showVat }) {
+  const code = partyCode(p), ty = showType ? partyTypeAr(p) : '', ph = partyPhone(p), vat = showVat ? partyVat(p) : '';
+  return <>
+    {code ? <small className="num" style={muted}><bdi>{code}</bdi></small> : null}
+    {ty ? <span className="badge b-dim" style={{ fontSize: 10.5 }}>{ty}</span> : null}
+    {ph ? <small className="num" style={muted}><bdi>{ph}</bdi></small> : null}
+    {vat ? <small className="num" style={muted}><bdi>{vat}</bdi></small> : null}
+  </>;
+}
+
+/** parties: [{ key|id, name, code?, type?, phone?, vatNo|tax? }] · value · onChange(key) · getKey · emptyLabel: نص خيار «بلا» إن كان مسموحًا */
+export function PartyPick({ org, children, ...rest }) {
+  if (!partyPickOn(org)) return children || null;
+  return <PartyPickBox {...rest} />;
+}
+
+function PartyPickBox({ parties, value, onChange, getKey, placeholder, ariaLabel, emptyLabel, disabled, style, className, showType, showVat, dataTag }) {
+  const list = parties || []; const K = keyOf(getKey);
+  const cur = list.find(p => K(p) === String(value == null ? '' : value)) || null;
+  const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [hi, setHi] = useState(0);
+  const uid = useId(), lid = 'ptp-l-' + uid; const box = useRef(null);
+  const res = useMemo(() => partyFilter(list, q), [list, q]);
+  const opts = emptyLabel ? [{ _empty: true, name: emptyLabel }, ...res] : res;
+  useEffect(() => { if (!open) return; const h = (e) => { if (box.current && !box.current.contains(e.target)) { setOpen(false); setQ(''); } }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, [open]);
+  const pick = (p) => { if (!p) return; onChange && onChange(p._empty ? '' : K(p)); setOpen(false); setQ(''); };
+  const key = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi(h => Math.min(h + 1, opts.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); }
+    else if (e.key === 'Enter') { if (open && opts[hi]) { e.preventDefault(); pick(opts[hi]); } }
+    else if (e.key === 'Escape') { setOpen(false); setQ(''); }
+  };
+  const shown = cur ? cur.name : (emptyLabel || '');
+  return (
+    <div ref={box} className={'ptp ' + (className || '')} data-partypick={dataTag || ''} style={{ position: 'relative', minWidth: 0, ...(style || {}) }}>
+      <input className="inp" role="combobox" aria-expanded={open} aria-controls={lid} aria-autocomplete="list" aria-label={ariaLabel || 'الجهة'} disabled={disabled}
+        aria-activedescendant={open && opts[hi] ? lid + '-' + hi : undefined}
+        placeholder={shown || placeholder || 'ابحث بالاسم أو الرمز أو الجوال'} value={open ? q : shown}
+        onFocus={() => { setOpen(true); setHi(0); }} onChange={e => { setQ(e.target.value); setOpen(true); setHi(0); }} onKeyDown={key}
+        style={{ width: '100%', minHeight: 44 }} data-partypick-q />
+      {open && !disabled && <ul id={lid} role="listbox" data-partypick-list style={{ position: 'absolute', insetInlineStart: 0, insetInlineEnd: 0, top: '100%', zIndex: 60, margin: '2px 0 0', padding: 4, listStyle: 'none', maxHeight: 300, overflowY: 'auto', background: 'var(--ink2)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' }}>
+        {opts.length === 0 && <li role="option" aria-disabled="true" aria-selected="false" style={{ padding: '10px 12px', color: 'var(--faint)', fontSize: 12.5 }}>لا جهة مطابقة — جرّب جزءًا آخر من الاسم أو الرمز أو الجوال</li>}
+        {opts.map((p, i) => { const k = p._empty ? '' : K(p); return <li key={p._empty ? '_empty' : k} id={lid + '-' + i} role="option" aria-selected={k === String(value == null ? '' : value)} data-partypick-opt={k}
+          onMouseDown={e => { e.preventDefault(); pick(p); }} onMouseEnter={() => setHi(i)}
+          style={{ padding: '8px 12px', minHeight: 44, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', borderRadius: 8, cursor: 'pointer', fontSize: 13, background: i === hi ? 'var(--acc-soft)' : 'transparent' }}>
+          {p._empty ? <span style={{ color: 'var(--dim)' }}>{p.name}</span> : <><span style={{ fontWeight: 600 }}><bdi>{p.name}</bdi></span><PartyMeta p={p} showType={showType} showVat={showVat} /></>}
+        </li>; })}
+      </ul>}
+    </div>);
+}
+
+/** اختيار متعدد: values (مصفوفة المفاتيح المختارة) · onToggle(key, on) يُبقي منطق كل موضع في الإضافة والإزالة كما هو · itemLabel: بادئة اسم خانة الاختيار */
+export function PartyMultiPick({ org, children, ...rest }) {
+  if (!partyPickOn(org)) return children || null;
+  return <PartyMultiBox {...rest} />;
+}
+
+const MULTI_MAX = 200;
+function PartyMultiBox({ parties, values, onToggle, getKey, ariaLabel, itemLabel, placeholder, dataTag }) {
+  const list = parties || []; const K = keyOf(getKey); const sel = (values || []).map(String);
+  const [q, setQ] = useState('');
+  const all = useMemo(() => partyFilter(list, q, Infinity), [list, q]);
+  const res = all.slice(0, MULTI_MAX);
+  const byKey = useMemo(() => new Map(list.map(p => [K(p), p])), [list]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div data-partymulti={dataTag || ''} style={{ display: 'grid', gap: 8 }}>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }} data-partymulti-sel>
+        <small style={{ color: 'var(--dim)' }}>المختار: <b className="num">{sel.length}</b></small>
+        {sel.map(k => { const p = byKey.get(k); const nm = p ? p.name : k; return <span key={k} className="pf-chip on" style={{ cursor: 'default' }} data-partymulti-chip={k}>
+          <bdi>{nm}</bdi><button type="button" className="btn sm gh" style={{ minHeight: 32, minWidth: 32, padding: '0 6px' }} aria-label={'إزالة ' + nm + ' من المختار'} onClick={() => onToggle && onToggle(k, false)}>×</button></span>; })}
+      </div>
+      <input className="inp" type="search" aria-label={ariaLabel || 'بحث'} placeholder={placeholder || 'ابحث بالاسم أو الرمز أو الجوال'} value={q} onChange={e => setQ(e.target.value)} style={{ minHeight: 44 }} data-partymulti-q />
+      <div role="group" aria-label={ariaLabel || 'القائمة'} style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: 4 }} data-partymulti-list>
+        {res.length === 0 && <div style={{ padding: '10px 12px', color: 'var(--faint)', fontSize: 12.5 }}>لا جهة مطابقة — جرّب جزءًا آخر من الاسم أو الرمز أو الجوال</div>}
+        {res.map(p => { const k = K(p), on = sel.includes(k); return <label key={k} data-partymulti-opt={k} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', minHeight: 44, padding: '6px 10px', borderRadius: 8, cursor: 'pointer', fontSize: 13, background: on ? 'var(--acc-soft)' : 'transparent' }}>
+          <input type="checkbox" aria-label={(itemLabel ? itemLabel + ' ' : '') + p.name} checked={on} onChange={e => onToggle && onToggle(k, e.target.checked)} />
+          <span><bdi>{p.name}</bdi></span><PartyMeta p={p} /></label>; })}
+        {all.length > res.length && <div style={{ padding: '8px 10px', ...muted }}>يظهر <span className="num">{res.length}</span> من <span className="num">{all.length}</span> — اكتب جزءًا من الاسم للتضييق</div>}
+      </div>
+    </div>);
+}

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { FileSignature, Plus, Printer, Trash2, ArrowLeftRight } from 'lucide-react';
 import { money, today, uid, nowISO, printA4, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml } from '../../App.jsx';
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مطفأ افتراضيًا)
 
 const ST_CLS = { draft: 'b-dim', sent: 'b-sky', accepted: 'b-mint', rejected: 'b-rose', expired: 'b-amber', converted: 'b-mint' };
 
@@ -32,7 +33,7 @@ export function SalesQuotes({ org, ops, me, commit, say, customers, vatRate, can
     {(open || f) && <>
       {f && <div className="card" data-sq-form style={{ background: 'var(--bg2)', marginBottom: 10 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <select className="sel" aria-label="العميل" value={f.customerKey} onChange={e => setF({ ...f, customerKey: e.target.value })} style={{ maxWidth: 240 }}><option value="">— عميل غير مسجّل —</option>{customers.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}</select>
+          <PartyPick org={org} parties={customers} value={f.customerKey} onChange={_k => setF({ ...f, customerKey: _k })} ariaLabel="العميل" emptyLabel="— عميل غير مسجّل —" dataTag="sq" style={{ flex: '1 1 240px', maxWidth: 320 }}><select className="sel" aria-label="العميل" value={f.customerKey} onChange={e => setF({ ...f, customerKey: e.target.value })} style={{ maxWidth: 240 }}><option value="">— عميل غير مسجّل —</option>{customers.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}</select></PartyPick>
           {!f.customerKey && <><input className="inp" data-sq-name aria-label="اسم العميل" placeholder="اسم العميل" value={f.buyerName} onChange={e => setF({ ...f, buyerName: e.target.value })} style={{ maxWidth: 220 }} />
             <input className="inp" aria-label="الرقم الضريبي" placeholder="الرقم الضريبي (اختياري)" value={f.buyerVat} onChange={e => setF({ ...f, buyerVat: e.target.value })} style={{ maxWidth: 180 }} />
             <input className="inp" aria-label="الجوال" placeholder="الجوال (اختياري)" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} style={{ maxWidth: 150 }} /></>}

@@ -4,6 +4,7 @@ import { Plus, Printer, Check, X, FileText } from 'lucide-react';
 import { RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, ROLES, Modal, Field, ItemPick, _xe, money, nowISO, printA4, today, uid, signoff, sigFailMsg } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { RfqApp } from '../shell/RfqApp.jsx';
+import { PartyMultiPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مطفأ افتراضيًا)
 import { roleHasTab } from '../../App.jsx';   // v56.90 «واجهة العمل v2» الدفعة 1 — لا يُرسم إلا مع shell
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -129,8 +130,10 @@ export function Rfq({ org, ops, me, commit, say, shell, pulse }) {
           </div>; })}
         <button className="btn sm" onClick={() => setEd(x => ({ ...x, lines: [...x.lines, { key: uid('rl'), itemId: '', desc: '', unit: '', qty: '' }] }))}><Plus size={13} />صنف</button>
         <div className="lbl" style={{ marginTop: 10 }}>الموردون (اثنان على الأقل)</div>
+        <PartyMultiPick org={org} parties={(org.suppliers || []).filter(s => s.isActive !== false)} getKey={s => s.id} values={ed.suppliers} itemLabel="مورد" ariaLabel="ابحث عن مورد" dataTag="rfq"
+          onToggle={(_id, _on) => setEd(x => ({ ...x, suppliers: _on ? (x.suppliers.includes(_id) ? x.suppliers : [...x.suppliers, _id]) : x.suppliers.filter(y => y !== _id) }))}>
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>{(org.suppliers || []).filter(s => s.isActive !== false).map(s => <label key={s.id} className="row" style={{ gap: 5, fontSize: 12.5 }}>
-          <input type="checkbox" aria-label={'مورد ' + s.name} checked={ed.suppliers.includes(s.id)} onChange={e => setEd(x => ({ ...x, suppliers: e.target.checked ? [...x.suppliers, s.id] : x.suppliers.filter(y => y !== s.id) }))} />{s.name}</label>)}</div>
+          <input type="checkbox" aria-label={'مورد ' + s.name} checked={ed.suppliers.includes(s.id)} onChange={e => setEd(x => ({ ...x, suppliers: e.target.checked ? [...x.suppliers, s.id] : x.suppliers.filter(y => y !== s.id) }))} />{s.name}</label>)}</div></PartyMultiPick>
       </Modal>}
 
       {qEd && cur && <Modal title={'عرض ' + supName(org, qEd.sid) + ' — ' + cur.no} icon={FileText} onClose={() => setQEd(null)} foot={<><button className="btn gh" onClick={() => setQEd(null)}>إلغاء</button><button className="btn pri" onClick={saveQuote}><Check size={14} />حفظ العرض</button></>}>

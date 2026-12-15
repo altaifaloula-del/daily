@@ -88,6 +88,7 @@ import { jePartnerIndex, JE_LINE_PARTNER, jeLinePartnerOk } from '../../App.jsx'
 import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';   // v56.98 واجهة المرحلة 1 (org.jeMemo، معطّل افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 ضابط تاريخ القيد
 import { AcctPick } from '../ui/AcctPick.jsx';
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مطفأ افتراضيًا)
 import { acctPickOn, acctMatch } from '../../acct-pick.js';   // v56.223 بحث دليل الحسابات   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
 export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctIntent, pulse, shellNav }) {
@@ -3947,10 +3948,12 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <Field label="الوقت (اختياري)"><input className="inp" type="time" value={einvF.time} onChange={e => setEinvF(f => ({ ...f, time: e.target.value }))} /></Field>
                 {einvIsStd ? (
                   <Field label="اختر العميل (من دفتر الشركاء)">
+                    <PartyPick org={org} parties={einvCustomers} getKey={c => c.id} value={einvF.buyerId} showVat ariaLabel="عميل الفاتورة الإلكترونية" emptyLabel="— إدخال يدوي —" dataTag="einv"
+                      onChange={_k => { const c = einvCustomers.find(x => x.id === _k); setEinvF(f => ({ ...f, buyerId: _k, buyer: c ? c.name : f.buyer, buyerVat: c ? (c.vatNo || c.tax || '') : f.buyerVat, buyerAddress: c ? (c.address || '') : f.buyerAddress })); }}>
                     <select className="inp" value={einvF.buyerId} onChange={e => { const c = einvCustomers.find(x => x.id === e.target.value); setEinvF(f => ({ ...f, buyerId: e.target.value, buyer: c ? c.name : f.buyer, buyerVat: c ? (c.vatNo || c.tax || '') : f.buyerVat, buyerAddress: c ? (c.address || '') : f.buyerAddress })); }}>
                       <option value="">— إدخال يدوي —</option>
                       {einvCustomers.map(c => <option key={c.id} value={c.id}>{c.name}{(c.vatNo || c.tax) ? ' — ' + (c.vatNo || c.tax) : ''}</option>)}
-                    </select>
+                    </select></PartyPick>
                   </Field>
                 ) : (
                   <Field label="العميل (اختياري)"><input className="inp" value={einvF.buyer} placeholder="المبسّطة لا تتطلب بيانات العميل" onChange={e => setEinvF(f => ({ ...f, buyer: e.target.value }))} /></Field>
@@ -4729,7 +4732,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                   </optgroup>
                 ))}
               </select></AcctPick>
-              {JM.partnerLine && !jm.opening && JE_LINE_PARTNER[l.code] && <select className="sel" data-jm-partner={i} aria-label={'شريك السطر ' + (i + 1)} value={l.partnerKey || ''} onChange={e => jmUp(i, 'partnerKey', e.target.value)}><option value="">{l.code === '2101' ? '— المورد (اختياري) —' : '— العميل (اختياري) —'}</option>{(l.code === '2101' ? apSuppliers : arCustomers).filter(p => jeLinePartnerOk(l.code, p.key)).map(p => <option key={p.key} value={p.key}>{p.code ? p.code + ' · ' : ''}{p.name}</option>)}</select>}
+              {JM.partnerLine && !jm.opening && JE_LINE_PARTNER[l.code] && <PartyPick org={org} parties={(l.code === '2101' ? apSuppliers : arCustomers).filter(p => jeLinePartnerOk(l.code, p.key))} value={l.partnerKey || ''} onChange={_k => jmUp(i, 'partnerKey', _k)} ariaLabel={'شريك السطر ' + (i + 1)} emptyLabel={l.code === '2101' ? '— المورد (اختياري) —' : '— العميل (اختياري) —'} dataTag={'jm-' + i}><select className="sel" data-jm-partner={i} aria-label={'شريك السطر ' + (i + 1)} value={l.partnerKey || ''} onChange={e => jmUp(i, 'partnerKey', e.target.value)}><option value="">{l.code === '2101' ? '— المورد (اختياري) —' : '— العميل (اختياري) —'}</option>{(l.code === '2101' ? apSuppliers : arCustomers).filter(p => jeLinePartnerOk(l.code, p.key)).map(p => <option key={p.key} value={p.key}>{p.code ? p.code + ' · ' : ''}{p.name}</option>)}</select></PartyPick>}
               <label className="enterprise-je-amount">
                 {isEn() ? 'Debit' : 'مدين'}
                 <input className="inp n jm-d" inputMode="decimal" placeholder="0.00" value={l.debit}

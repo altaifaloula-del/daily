@@ -11404,3 +11404,73 @@ test('v56.262 وضع الفصل (H3d): المعتمِد يعدّل المبلغ�
   await p2.screenshot({ path: dir + '/03-esign.png', fullPage: false });
   assert.deepEqual(errs2, []); await ctx2.close();
 });
+
+/* v56.266 — البحث بالاسم في قوائم اختيار الجهات (org.uiCfg.partyPick، مطفأ افتراضيًا). أسماء اصطناعية. لقطات قبل/بعد لمراجعة التصميم. */
+const PP_MANY = Array.from({ length: 120 }, (_, i) => ({ id: 'sx' + i, code: 'S-' + String(100 + i), name: ['مؤسسة', 'شركة', 'مصنع', 'متجر'][i % 4] + ' التوريد التجريبي ' + (i + 1), phone: '05000' + String(10000 + i) }));
+test('v56.266 طلب عروض الأسعار: البحث بالاسم بين 120 موردًا واختيار اثنين يحفظ معرّفيهما (قبل/بعد)', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/purchasing:rfq');
+  await p.evaluate((M) => { window.setOrg(g => ({ ...g, suppliers: [...g.suppliers, ...M] })); window.setOps(o => ({ ...o, rfqs: [], purchaseOrders: [] })); }, PP_MANY); await p.waitForTimeout(300);
+  // قبل: المفتاح مطفأ ⇒ مربعات الاختيار القديمة حرفيًا
+  await p.click('[data-rfq] button:has-text("طلب جديد")'); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-partymulti]').count(), 0, 'مطفأ ⇒ لا مكوّن جديد');
+  assert.equal(await p.locator('.modal input[type=checkbox][aria-label^="مورد "]').count(), 122);
+  await p.locator('.modal .lbl', { hasText: 'الموردون' }).scrollIntoViewIfNeeded();
+  await p.screenshot({ path: dir + '/01-rfq-before-1440-ar.png' });
+  await p.locator('.modal button', { hasText: 'إلغاء' }).click(); await p.waitForTimeout(150);
+  // بعد: المفتاح مُفعَّل
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), partyPick: true } }))); await p.waitForTimeout(200);
+  await p.click('[data-rfq] button:has-text("طلب جديد")'); await p.waitForTimeout(200);
+  await p.fill('input[aria-label="موضوع الطلب"]', 'لحوم وخضار'); await p.fill('input[aria-label="وصف 1"]', 'لحم غنم'); await p.fill('input[aria-label="كمية 1"]', '20');
+  const q = p.locator('[data-partymulti="rfq"] [data-partymulti-q]');
+  await q.fill('الطازجه');   // ة ⇐ ه
+  assert.equal(await p.locator('[data-partymulti="rfq"] [data-partymulti-opt]').count(), 1);
+  await p.check('[data-partymulti="rfq"] input[aria-label="مورد مؤسسة اللحوم الطازجة للتجارة"]');
+  await q.fill('مؤسسه التجريبي 37');   // ثلاث كلمات
+  assert.deepEqual(await p.locator('[data-partymulti="rfq"] [data-partymulti-opt]').evaluateAll(es => es.map(e => e.getAttribute('data-partymulti-opt'))), ['sx36']);
+  await p.check('[data-partymulti="rfq"] [data-partymulti-opt="sx36"] input');
+  await q.fill('0500010005');   // الجوال
+  assert.deepEqual(await p.locator('[data-partymulti="rfq"] [data-partymulti-opt]').evaluateAll(es => es.map(e => e.getAttribute('data-partymulti-opt'))), ['sx5']);
+  await p.check('[data-partymulti="rfq"] [data-partymulti-opt="sx5"] input');
+  await p.locator('[data-partymulti="rfq"] [data-partymulti-chip="sx5"] button').click();   // إزالة بالشارة
+  await q.fill('');
+  assert.match(await p.locator('[data-partymulti="rfq"] [data-partymulti-sel]').innerText(), /المختار: 2/);
+  assert.doesNotMatch(await p.locator('[data-partymulti="rfq"] [data-partymulti-list]').innerText(), /يظهر/, '122 جهة دون الحد');
+  await q.fill('مؤسسه');
+  await p.screenshot({ path: dir + '/02-rfq-after-1440-ar.png' });
+  await p.click('.modal button:has-text("إنشاء الطلب")'); await p.waitForTimeout(300);
+  assert.deepEqual(await p.evaluate(() => window.cur.rfqs.map(r => r.suppliers)), [['s1', 'sx36']], 'المعرّفات نفسها بترتيب الاختيار');
+  assert.deepEqual(errs, []); await ctx.close();
+  // الجوال 390 بالعربية والحاسوب بالإنجليزية
+  for (const [nm, opt, en] of [['03-rfq-after-390-ar', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, false], ['04-rfq-after-1440-en', { viewport: { width: 1440, height: 1000 } }, true]]) {
+    const ctx2 = await browser.newContext(opt); if (en) await ctx2.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    const p2 = await ctx2.newPage(); const e2 = []; p2.on('pageerror', e => e2.push(e.message));
+    await p2.goto(base + 'live/Hub/admin/purchasing:rfq'); await p2.waitForTimeout(400); await settle(p2);
+    await p2.evaluate((M) => { window.setOrg(g => ({ ...g, suppliers: [...g.suppliers, ...M], uiCfg: { ...(g.uiCfg || {}), partyPick: true } })); window.setOps(o => ({ ...o, rfqs: [] })); }, PP_MANY); await p2.waitForTimeout(300);
+    await p2.locator('[data-rfq] button').filter({ hasText: en ? /New request|طلب جديد/ : 'طلب جديد' }).first().click(); await p2.waitForTimeout(300);
+    await p2.check('[data-partymulti="rfq"] [data-partymulti-opt="s2"] input'); await p2.locator('[data-partymulti="rfq"] [data-partymulti-q]').fill('شركه');
+    await p2.locator('[data-partymulti="rfq"]').scrollIntoViewIfNeeded(); await p2.waitForTimeout(150);
+    if (!en) assert.ok(await p2.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 2, 'لا تجاوز أفقي على الجوال');
+    await p2.screenshot({ path: dir + '/' + nm + '.png' });
+    assert.deepEqual(e2, []); await ctx2.close();
+  }
+});
+
+test('v56.266 فاتورة المورد: البحث بالاسم مع اختلاف الهمزة والتاء المربوطة يحفظ المعرّف نفسه', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate((M) => { window.setOrg(g => ({ ...g, suppliers: [...g.suppliers, ...M, { id: 's7', code: 'S-007', name: 'شركة الأمل للتوريد', phone: '0500000707' }], uiCfg: { ...(g.uiCfg || {}), partyPick: true } })); window.setOps(o => ({ ...o, invoices: [] })); }, PP_MANY); await p.waitForTimeout(300);
+  await p.locator('button', { hasText: 'فاتورة توريد جديدة' }).click(); await p.waitForTimeout(200);
+  const box = p.locator('[data-partypick="inv"]'); const inp = box.locator('[data-partypick-q]');
+  assert.equal(await inp.getAttribute('role'), 'combobox');
+  await inp.click(); await inp.fill('شركه الامل');   // أ ⇐ ا، ة ⇐ ه
+  assert.deepEqual(await box.locator('[data-partypick-opt]').evaluateAll(es => es.map(e => e.getAttribute('data-partypick-opt'))), ['s7']);
+  await p.screenshot({ path: dir + '/05-purchase-invoice-1440-ar.png' });
+  await inp.press('Enter'); await p.waitForTimeout(150);
+  assert.equal(await inp.inputValue(), 'شركة الأمل للتوريد');
+  await p.locator('.modal label:has-text("خاضعة لضريبة") input').uncheck();
+  await p.selectOption('select[aria-label="صنف البند 1"]', 'i1'); await p.fill('input[aria-label="كمية البند 1"]', '2'); await p.fill('input[aria-label="سعر البند 1"]', '10');
+  await p.locator('.modal [data-pm="credit"]').click(); await p.locator('button', { hasText: 'تسجيل الفاتورة' }).click(); await p.waitForTimeout(300);
+  assert.deepEqual(await p.evaluate(() => window.cur.invoices.map(i => [i.supplierId, i.supplierName])), [['s7', 'شركة الأمل للتوريد']]);
+  assert.deepEqual(errs, []); await ctx.close();
+});

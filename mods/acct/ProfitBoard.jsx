@@ -3,6 +3,7 @@
    للإدارة المركزية فقط: الرواتب والإيجارات في مستند الإعدادات المركزي الذي لا تقرؤه الفروع (قواعد Firestore). */
 import React, { useMemo, useState } from 'react';
 import { TrendingUp, Settings, Check, Plus, Trash2, Download, ChevronDown, Info, Lock } from 'lucide-react';
+import { PartyMultiPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مطفأ افتراضيًا)
 import { EXP_CATS, Field, Kpi, PROFIT_OPTS, ROLES, arDate, makeXlsx, money, profitDays, profitMissing, roleEdit, today, uid } from '../../App.jsx';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -64,7 +65,9 @@ export function ProfitBoard({ org, ops, me, myBranches, commitOrg, say }) {
         {d.foodBasis === 'purchases' && <><div className="lbl" style={{ marginTop: 8 }}>تصنيفات مصروفات الإغلاق التي تُعدّ مواد طعام</div>
           <div className="pf-chips">{cats.map(c => <label key={c.id} className={'pf-chip' + ((d.foodCats || []).includes(c.id) ? ' on' : '')}><input type="checkbox" checked={(d.foodCats || []).includes(c.id)} onChange={() => tog('foodCats', c.id)} />{c.n}</label>)}</div>
           {(org.suppliers || []).length > 0 && <><div className="lbl">موردو المواد (فواتيرهم المسجلة للفرع تُحسب في يومها)</div>
-          <div className="pf-chips">{(org.suppliers || []).map(s => <label key={s.id} className={'pf-chip' + ((d.foodSuppliers || []).includes(s.id) ? ' on' : '')}><input type="checkbox" checked={(d.foodSuppliers || []).includes(s.id)} onChange={() => tog('foodSuppliers', s.id)} />{s.name}</label>)}</div></>}</>}
+          <PartyMultiPick org={org} parties={org.suppliers || []} getKey={s => s.id} values={d.foodSuppliers || []} itemLabel="مورد مواد" ariaLabel="ابحث عن مورد مواد" dataTag="pf-food"
+            onToggle={(_id, _on) => { if (_on !== (d.foodSuppliers || []).includes(_id)) tog('foodSuppliers', _id); }}>
+          <div className="pf-chips">{(org.suppliers || []).map(s => <label key={s.id} className={'pf-chip' + ((d.foodSuppliers || []).includes(s.id) ? ' on' : '')}><input type="checkbox" checked={(d.foodSuppliers || []).includes(s.id)} onChange={() => tog('foodSuppliers', s.id)} />{s.name}</label>)}</div></PartyMultiPick></>}</>}
         <div className="lbl" style={{ marginTop: 8 }}>التكاليف الثابتة الشهرية لكل فرع (عقود الإيجار في «مركز المستندات» تُحسب تلقائيًا — لا تكررها هنا)</div>
         <div className="pf-fixed">{(d.fixed || []).map((x, i) => <div key={x.id} className="pf-frow">
           <select className="inp sel" value={x.branchId} onChange={e => setD(y => ({ ...y, fixed: y.fixed.map((z, j) => j === i ? { ...z, branchId: e.target.value } : z) }))}><option value="">— الفرع —</option>{(org.branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>

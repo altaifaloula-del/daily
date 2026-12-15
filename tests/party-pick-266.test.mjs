@@ -1,0 +1,104 @@
+/* v56.266 — البحث بالاسم في قوائم اختيار المورد والعميل والشريك (org.uiCfg.partyPick، مطفأ افتراضيًا). أسماء وأرقام اصطناعية. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { partyPickOn, partyPickSet, partyMatch, partyFilter, partyRank, partyFieldsMatch, partyTypeAr } from '../party-pick.js';
+import { uiCfgDir } from '../infotips.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const P = [
+  { key: 'sup:a', name: 'مؤسسة النخبة للتموين', code: 'S-001', type: 'supplier', phone: '0500000101', vatNo: '300000000000013' },
+  { key: 'sup:b', name: 'شركة الأسمري للخضار', code: 'S-002', type: 'supplier', phone: '0500 000 202' },
+  { key: 'sup:c', name: 'مخابز الندى', code: 'S-010', type: 'supplier', tax: '300000000000099' },
+  { key: 'cust:d', name: 'النخبة', code: 'C-001', type: 'customer' },
+  { key: 'cust:e', name: 'مطاعم ركن الضيافة', code: 'C-002', type: 'customer', phone: '0550000303' },
+  { key: 'emp:f', name: 'موظف تجريبي', code: 'E-001', type: 'employee', phone: '0560000404', tax: '1000000005' },
+];
+const keys = (r) => r.map(p => p.key);
+
+test('المفتاح مطفأ افتراضيًا (قاعدة المالك 4) ولا يُفعَّل إلا بـ true صريحة، والكتابة لا تمس باقي uiCfg', () => {
+  assert.equal(partyPickOn({}), false); assert.equal(partyPickOn(null), false); assert.equal(partyPickOn({ uiCfg: { partyPick: 'true' } }), false);
+  assert.equal(partyPickOn({ uiCfg: { partyPick: true } }), true);
+  assert.deepEqual(partyPickSet({ uiCfg: { acctPick: true } }, true).uiCfg, { acctPick: true, partyPick: true });
+  assert.deepEqual(partyPickSet({ uiCfg: { partyPick: true } }, false).uiCfg, { partyPick: false });
+});
+test('دليل أجهزة الفروع يحمل المفتاح حين يُفعَّل فقط (الشكل القديم حرفيًا وهو مطفأ)', () => {
+  assert.deepEqual(uiCfgDir({}), { infoTips: false });
+  assert.deepEqual(uiCfgDir({ uiCfg: { partyPick: false } }), { infoTips: false });
+  assert.deepEqual(uiCfgDir({ uiCfg: { partyPick: true, secret: 'x' } }), { infoTips: false, partyPick: true });
+});
+test('تطبيع العربية: التاء المربوطة والهمزات والألف المقصورة والتشكيل', () => {
+  assert.deepEqual(keys(partyFilter(P, 'مؤسسه')), ['sup:a'], '«مؤسسه» تجد «مؤسسة»');
+  assert.deepEqual(keys(partyFilter(P, 'الاسمري')), ['sup:b'], '«الاسمري» تجد «الأسمري»');
+  assert.deepEqual(keys(partyFilter(P, 'الندي')), ['sup:c'], 'ى ⇐ ي');
+  assert.deepEqual(keys(partyFilter(P, 'الضِّيافة')), ['cust:e'], 'التشكيل يُحذف');
+});
+test('عدة كلمات بأي ترتيب، وجزء من الكلمة', () => {
+  assert.deepEqual(keys(partyFilter(P, 'تموين النخبة')), ['sup:a']);
+  assert.deepEqual(keys(partyFilter(P, 'خضا شركة')), ['sup:b']);
+  assert.equal(partyFilter(P, 'لا شيء هنا').length, 0);
+  assert.equal(partyFilter(P, '').length, P.length); assert.equal(partyFilter(P, '   ').length, P.length);
+});
+test('الرمز والجوال (بمسافات أو بدونها وبأرقام هندية) والرقم الضريبي', () => {
+  assert.deepEqual(keys(partyFilter(P, 'S-010')), ['sup:c']);
+  assert.deepEqual(keys(partyFilter(P, 'c-00')), ['cust:d', 'cust:e'], 'الرمز بحروف صغيرة');
+  assert.deepEqual(keys(partyFilter(P, '0500000202')), ['sup:b'], 'جوال مخزّن بمسافات');
+  assert.deepEqual(keys(partyFilter(P, '٠٥٥٠٠٠٠٣٠٣')), ['cust:e'], 'أرقام هندية');
+  assert.deepEqual(keys(partyFilter(P, '300000000000013')), ['sup:a'], 'vatNo');
+  assert.deepEqual(keys(partyFilter(P, '000099')), ['sup:c'], 'tax من دفتر الشركاء');
+});
+test('الموظف: لا يُطابَق بجواله ولا برقم هويته (قد يكونان محجوبين — v56.241)', () => {
+  assert.equal(partyMatch(P[5], '0560000404'), false); assert.equal(partyMatch(P[5], '1000000005'), false);
+  assert.equal(partyMatch(P[5], 'تجريبي'), true); assert.equal(partyMatch(P[5], 'E-001'), true);
+});
+test('الترتيب: الاسم المطابق تمامًا ثم ما يبدأ به ثم كلمة تبدأ به ثم الرمز، والباقي بترتيبه', () => {
+  assert.deepEqual(keys(partyFilter(P, 'النخبة')), ['cust:d', 'sup:a'], 'المطابق تمامًا أولًا');
+  assert.equal(partyRank(P[0], 'مؤسسة'), 1); assert.equal(partyRank(P[0], 'النخ'), 2); assert.equal(partyRank(P[0], 'S-0'), 3); assert.equal(partyRank(P[0], 'تموين'), 4);
+  assert.deepEqual(keys(partyFilter(P, 'م')).slice(0, 3), ['sup:a', 'sup:c', 'cust:e'], 'بادئة الاسم بترتيبها الأصلي');
+});
+test('الحد الأقصى للنتائج', () => {
+  const many = Array.from({ length: 150 }, (_, i) => ({ key: 'sup:' + i, name: 'مورد اختبار ' + i }));
+  assert.equal(partyFilter(many, 'مورد').length, 60); assert.equal(partyFilter(many, 'مورد', 10).length, 10);
+  assert.equal(partyFilter(many, 'مورد', Infinity).length, 150); assert.equal(partyFilter(many, '').length, 60);
+});
+test('partyFieldsMatch (قائمة دفتر الشركاء) ووسم النوع', () => {
+  assert.equal(partyFieldsMatch(['مؤسسة الاختبار', '', null, 'جدة'], 'مؤسسه جده'), true);
+  assert.equal(partyFieldsMatch(['مؤسسة الاختبار', ''], '0500'), false, 'الحقل المحجوب يُمرَّر فارغًا');
+  assert.equal(partyTypeAr({ type: 'supplier' }), 'مورد'); assert.equal(partyTypeAr({ type: 'عميل' }), 'عميل'); assert.equal(partyTypeAr({ type: 'x' }), '');
+});
+test('المكوّن: مطفأ ⇒ القائمة القديمة (children) حرفيًا، ولا كتابة إلا onChange/onToggle بالمفتاح', () => {
+  const c = rd('mods/ui/PartyPick.jsx');
+  assert.equal(c.split('if (!partyPickOn(org)) return children || null;').length - 1, 2, 'المفردة والمتعددة');
+  assert.ok(!/commit|setDoc|updateDoc|localStorage/.test(c));
+  assert.match(c, /onChange\(p\._empty \? '' : K\(p\)\)/);
+  assert.match(c, /role="combobox"/); assert.match(c, /role="listbox"/); assert.match(c, /minHeight: 44/);
+  assert.ok(!/#[0-9A-Fa-f]{3,6}\b/.test(c), 'ألوان من الرموز فقط');
+});
+test('كل موضع اختيار جهة ملفوف بالمكوّن والقائمة القديمة داخله', () => {
+  const W = { 'mods/inv/Rfq.jsx': [0, 1], 'mods/acct/ProfitBoard.jsx': [0, 1], 'mods/inv/Suppliers.jsx': [3, 0], 'mods/inv/SmartPurchasing.jsx': [1, 0], 'mods/inv/ForecastPurchase.jsx': [1, 0],
+    'mods/closing/ClosingForm.jsx': [2, 0], 'mods/acct/CashVouchers.jsx': [3, 0], 'mods/acct/Accounting.jsx': [2, 0], 'mods/pos/SalesInvoices.jsx': [2, 0], 'mods/pos/SalesQuotes.jsx': [1, 0],
+    'mods/pos/PosApp.jsx': [1, 0], 'mods/inv/Partners.jsx': [1, 0], 'mods/acct/NotesPack.jsx': [1, 0] };
+  let n = 0;
+  for (const [f, [one, multi]] of Object.entries(W)) {
+    const s = rd(f);
+    assert.match(s, /from '\.\.\/ui\/PartyPick\.jsx'/, f + ': يستورد المكوّن');
+    assert.equal(s.split('<PartyPick org={org}').length - 1, one, f + ': عدد المفردة');
+    assert.equal(s.split('</PartyPick>').length - 1, one, f + ': كل مفردة تلف القائمة القديمة');
+    assert.equal(s.split('<PartyMultiPick org={org}').length - 1, multi, f + ': عدد المتعددة');
+    assert.equal(s.split('</PartyMultiPick>').length - 1, multi, f);
+    n += one + multi;
+  }
+  assert.equal(n, 20);   // 18 مفردة + 2 متعددة
+  // القيمة المحفوظة نفسها: المعرّف للموردين في org.suppliers، والمفتاح key للجهات من دفتر الشركاء
+  assert.match(rd('mods/inv/Rfq.jsx'), /getKey=\{s => s\.id\} values=\{ed\.suppliers\}/);
+  assert.match(rd('mods/inv/Suppliers.jsx'), /getKey=\{sp => sp\.id\} value=\{newInv\.supplierId\} onChange=\{_k => setInvSupplier\(_k\)\}/);
+  assert.match(rd('mods/acct/Accounting.jsx'), /getKey=\{c => c\.id\} value=\{einvF\.buyerId\}/);
+  assert.match(rd('mods/inv/Partners.jsx'), /onChange=\{_k => _k && linkTo\(cur, _k\)\}/);
+  // قائمة دفتر الشركاء: البحث المطبَّع خلف المفتاح، والحقول المحجوبة كما هي
+  assert.match(rd('mods/inv/Partners.jsx'), /qMatch = \(_f\) => ppOn \? partyFieldsMatch\(_f, qq\) : _f\.some\(v => v && String\(v\)\.includes\(qq\)\)/);
+  assert.match(rd('mods/inv/Partners.jsx'), /mobHideS \? '' : p\.phone/);
+  assert.match(rd('mods/admin/AppSettings.jsx'), /<PartyPickSwitch org=\{org\} commitOrg=\{commitOrg\}/);
+});

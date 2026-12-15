@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, Printer, Download, Check } from 'lucide-react';
 import { notesPack, printA4, makeXlsx, money, nowISO, _xe, rpOn, buildPartners } from '../../App.jsx';
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مطفأ افتراضيًا)
 
 const n2 = (v) => (v < 0 ? '(' + money(-v) + ')' : money(v));
 
@@ -90,7 +91,7 @@ function RelPartyCfg({ org, ops, me, commitOrg, say }) {
     <div style={{ fontSize: 12, color: 'var(--dim)', margin: '4px 0 8px', lineHeight: 1.8 }}>عَلِّم كل جهة في دفتر الشركاء لها علاقة بالمنشأة (الشركاء، أقاربهم، شركات يملكونها أو يديرونها)، وكبار موظفي الإدارة. الإيضاح يجمع الأرقام من الدفاتر؛ لا قيود.</div>
     {parties.map(x => <div key={x.key} className="me-row" data-rp-party={x.key}><span className="me-a"><b>{(all.find(a => a.key === x.key) || {}).name || x.name}</b><small>{x.relation}</small></span><button className="btn sm gh" onClick={() => delP(x.key)}>إزالة</button></div>)}
     <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-      <select className="sel" aria-label="الطرف ذو العلاقة" value={pk} onChange={e => setPk(e.target.value)} style={{ minWidth: 200 }}><option value="">— الطرف —</option>{all.filter(a => !parties.some(x => x.key === a.key)).map(a => <option key={a.key} value={a.key}>{a.name}</option>)}</select>
+      <PartyPick org={org} parties={all.filter(a => !parties.some(x => x.key === a.key))} value={pk} onChange={_k => setPk(_k)} ariaLabel="الطرف ذو العلاقة" emptyLabel="— الطرف —" dataTag="relparty" style={{ minWidth: 220, flex: '1 1 220px' }}><select className="sel" aria-label="الطرف ذو العلاقة" value={pk} onChange={e => setPk(e.target.value)} style={{ minWidth: 200 }}><option value="">— الطرف —</option>{all.filter(a => !parties.some(x => x.key === a.key)).map(a => <option key={a.key} value={a.key}>{a.name}</option>)}</select></PartyPick>
       <input className="inp" aria-label="طبيعة العلاقة" value={rel} onChange={e => setRel(e.target.value)} placeholder="طبيعة العلاقة" style={{ minWidth: 200 }} />
       <button className="btn sm pri" onClick={addP} data-rp-add>إضافة طرف</button></div>
     <div style={{ marginTop: 10 }}><b style={{ fontSize: 13 }}>كبار موظفي الإدارة (33.7)</b></div>
