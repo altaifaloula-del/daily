@@ -428,6 +428,8 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
           {x && <div className="note" data-siconv-note>يصدر <b>إشعار دائن كامل</b> عن المبسّطة {x.no} بسبب «{SI_CONV_REASON}»، و<b>فاتورة ضريبية جديدة</b> بالبنود والمبالغ نفسها ({money(x.total)}) و{x.terms === 'credit' ? 'آجلة على العميل نفسه بالاستحقاق نفسه' : 'نقدية على الحساب نفسه'} — مرتبطتان، وصافي الأثر على الإيراد والضريبة صفر. المبسّطة نفسها لا تُعدَّل.</div>}
           {e0 && cv.key && <div className="badge b-rose" style={{ whiteSpace: 'normal', marginTop: 6 }} data-siconv-err>{e0}</div>}
           {x && x.terms === 'credit' && <div className="hint">الفاتورة الآجلة تُحوَّل للعميل نفسه فقط (أكمل رقمه الضريبي وعنوانه من جهات الاتصال).</div>}
+          {x && x.terms !== 'credit' && !customers.some(c0 => (c0.tax || '').trim()) && <div className="hint" data-siconv-nocust>لا يوجد عميل مسجّل برقم ضريبي بعد، لذلك القائمة فارغة. أضف العميل ببطاقته (الرقم الضريبي والعنوان الوطني)، أو أكمل بياناته من «جهات الاتصال».</div>}
+          {x && x.terms !== 'credit' && <QuickAddPartner org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} kind="cust" onCreated={(k) => setCv(z => ({ ...z, key: k }))} />}
         </Modal>); })()}
     </div>
   );

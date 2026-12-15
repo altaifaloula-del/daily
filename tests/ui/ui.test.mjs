@@ -11600,3 +11600,24 @@ test('v56.223 خانة الحساب: Enter بعد التركيز يُبقي ال
   assert.equal(await inp.inputValue(), v, 'Enter بعد التركيز يُبقي الحساب');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.266 تحويل المبسّطة إلى ضريبية: البحث عن العميل المسجّل بالاسم أو الرقم الضريبي، وتنبيه حين لا يوجد عميل مسجّل', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/SalesHub/admin');
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, siConv: { on: true }, uiCfg: { ...(g.uiCfg || {}), partyPick: true }, partners: (g.partners || []).filter(x => x.type !== 'customer') }));
+    window.setOps(o => ({ ...o, salesInvoices: [{ id: 'sx', no: 'فاتورة-2026-00001', seq: 1, icv: 1, pih: '0', hash: 'h', kind: 'invoice', type: 'simplified', terms: 'cash', fund: '1201', buyer: { name: 'زبون' }, date: '2026-11-02', lines: [{ desc: 'وجبات', qty: 2, price: 100, vatRate: 15, net: 200, vat: 30 }], net: 200, vat: 30, total: 230, receipts: [] }] })); });
+  await p.waitForTimeout(200);
+  await p.locator('button:has-text("فواتير المبيعات")').first().click(); await p.waitForTimeout(300);
+  await p.locator('[data-siconv]').click(); await p.waitForSelector('[data-siconv-note]');
+  assert.equal(await p.locator('[data-siconv-nocust]').count(), 1, 'بلا عميل مسجّل: تنبيه يشرح سبب فراغ القائمة');
+  // عملاء مسجّلون (اصطناعيون): البحث بجزء من الرقم الضريبي ثم بالاسم بلا همزة/تاء مربوطة
+  await p.evaluate(() => window.setOrg(g => ({ ...g, partners: [...(g.partners || []), { id: 'c1', key: 'cust:c1', name: 'مؤسسة الأفق التجريبية', type: 'customer', tax: '311111111100003', address: 'عنوان وطني تجريبي' }, { id: 'c2', key: 'cust:c2', name: 'شركة الندى التجريبية', type: 'customer', tax: '322222222200003', address: 'عنوان وطني تجريبي' }] }))); await p.waitForTimeout(250);
+  assert.equal(await p.locator('[data-siconv-nocust]').count(), 0, 'التنبيه يختفي متى وُجد عميل مسجّل');
+  const q = p.locator('[role="combobox"][aria-label="عميل الفاتورة الضريبية"]');
+  await q.click(); await q.fill('3222222'); await p.waitForTimeout(150);
+  assert.deepEqual(await p.locator('[data-partypick-list] [data-partypick-opt]').evaluateAll(xs => xs.map(x => x.getAttribute('data-partypick-opt')).filter(Boolean)), ['cust:c2'], 'بالرقم الضريبي');
+  await q.fill('مؤسسه الافق'); await p.waitForTimeout(150); await q.press('Enter'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-siconv-save]').isDisabled(), false, 'اختير العميل');
+  await p.locator('[data-siconv-save]').click(); await p.waitForFunction(() => (window.cur.salesInvoices || []).length === 3);
+  assert.equal(await p.evaluate(() => (window.cur.salesInvoices[2].buyer || {}).vat), '311111111100003', 'الفاتورة الضريبية للعميل المختار بالبحث');
+  assert.deepEqual(errs, []); await ctx.close();
+});
