@@ -3421,12 +3421,12 @@ test('v53.3 رقم القيد الثابت للفواتير والرقم الم�
 
 test('v53.4 تفنيد المشتريات من المصروفات: عمود التصنيف، تطبيق تصنيف ملف مستورد سابقًا، وتصفية القائمة', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1200 } }, 'live/Hub/admin/purchasing:suppliers');
-  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, customAccounts: [...(g.customAccounts || []), { code: '5134', name: 'مواد البناء', kind: 'exp' }, { code: '5111', name: 'مواد تنظيف', kind: 'exp' }], suppliers: [{ id: 'sM', name: 'مكين', vatNo: '311135091100003' }] }));
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, customAccounts: [...(g.customAccounts || []), { code: '5134', name: 'مواد البناء', kind: 'exp' }, { code: '5111', name: 'مواد تنظيف', kind: 'exp' }], suppliers: [{ id: 'sM', name: 'مورد أ', vatNo: '311111111100003' }] }));
     window.setOps(o => ({ ...o, invoices: [
-      { id: 'q1', kind: 'svc', supplierId: 'sM', supplierName: 'مكين', invoiceNo: 'F1', amount: 230, vatAmt: 30, date: '2026-01-02', dueDate: '2026-12-30', branchId: '', expLines: [{ accCode: '5134', net: 200, vat: 30 }], importBatch: 'xb1' },
-      { id: 'q2', kind: 'svc', supplierId: 'sM', supplierName: 'مكين', invoiceNo: 'F2', amount: 115, vatAmt: 15, date: '2026-01-03', dueDate: '2026-12-30', branchId: '', expLines: [{ accCode: '5111', net: 100, vat: 15 }], importBatch: 'xb1' }] })); });
+      { id: 'q1', kind: 'svc', supplierId: 'sM', supplierName: 'مورد أ', invoiceNo: 'F1', amount: 230, vatAmt: 30, date: '2026-01-02', dueDate: '2026-12-30', branchId: '', expLines: [{ accCode: '5134', net: 200, vat: 30 }], importBatch: 'xb1' },
+      { id: 'q2', kind: 'svc', supplierId: 'sM', supplierName: 'مورد أ', invoiceNo: 'F2', amount: 115, vatAmt: 15, date: '2026-01-03', dueDate: '2026-12-30', branchId: '', expLines: [{ accCode: '5111', net: 100, vat: 15 }], importBatch: 'xb1' }] })); });
   await p.waitForTimeout(300); await p.click('[data-xiopen]'); await p.waitForSelector('.modal input[aria-label="ملف الكشف"]', { state: 'attached' });
-  const csv = 'رقم القيد,التاريخ,المورد,الرقم الضريبي,رقم فاتورة المورد,البيان,التصنيف,رمز حساب المدين,قبل الضريبة,ضريبة المدخلات,الإجمالي\nPUR-1,2026-01-02,مكين,311135091100003,F1,x,مصروف,5134,200,30,230\nPUR-2,2026-01-03,مكين,311135091100003,F2,x,منتجات (مخزون),5111,100,15,115\n';
+  const csv = 'رقم القيد,التاريخ,المورد,الرقم الضريبي,رقم فاتورة المورد,البيان,التصنيف,رمز حساب المدين,قبل الضريبة,ضريبة المدخلات,الإجمالي\nPUR-1,2026-01-02,مورد أ,311111111100003,F1,x,مصروف,5134,200,30,230\nPUR-2,2026-01-03,مورد أ,311111111100003,F2,x,منتجات (مخزون),5111,100,15,115\n';
   await p.setInputFiles('.modal input[aria-label="ملف الكشف"]', { name: 'كشف.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
   await p.waitForSelector('[data-xiclsnote]');
   assert.match(await p.locator('[data-ximap]').innerText(), /التصنيف/);
@@ -3466,7 +3466,7 @@ test('v53.5 ربط Claude: إنشاء رابط يظهر مرة واحدة، قا
 
 test('v53.7 مقترحات Claude: اعتماد قيد وإعادة تصنيف بالحفظ العادي، والرفض بسبب', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Admin/admin');
-  await p.evaluate(() => window.setOps(o => ({ ...o, invoices: [{ id: 'rc1', kind: 'svc', supplierId: 's1', supplierName: 'مكين', invoiceNo: 'R-1', amount: 115, vatAmt: 15, date: '2026-10-02', dueDate: '2026-12-30', branchId: '', jeNo: 'PJ-000009', expLines: [{ accCode: '5198', net: 100, vat: 15 }] }, ...(o.invoices || [])] })));
+  await p.evaluate(() => window.setOps(o => ({ ...o, invoices: [{ id: 'rc1', kind: 'svc', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'R-1', amount: 115, vatAmt: 15, date: '2026-10-02', dueDate: '2026-12-30', branchId: '', jeNo: 'PJ-000009', expLines: [{ accCode: '5198', net: 100, vat: 15 }] }, ...(o.invoices || [])] })));
   const P = [
     { id: 'mp-20261123-aaaaaaaaaa', kind: 'journal', status: 'pending', title: 'إيجار أكتوبر', reason: 'عقد', by: 'own@x.sa', createdAt: '2026-11-23T10:00:00Z',
       payload: { date: '2026-10-31', title: 'إيجار أكتوبر', lines: [{ code: '5198', debit: 500, credit: 0 }, { code: '1101', debit: 0, credit: 500 }] }, summary: { date: '2026-10-31', branch: 'المركز الرئيسي', total: 500, lines: [] } },
@@ -3495,7 +3495,7 @@ test('v53.7 مقترحات Claude: اعتماد قيد وإعادة تصنيف �
 
 test('v53.9 قائمة الدخل في مركز التقارير: من الدفاتر تلقائيًا حين لا إغلاقات، وفتح قيود الحساب، والاستعراض بالمؤشر', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Hub/admin/reporting:reports');
-  await p.evaluate(() => window.setOps(o => ({ ...o, closings: [], invoices: [{ id: 'gp1', kind: 'svc', supplierId: 's1', supplierName: 'مكين', invoiceNo: 'G-1', amount: 1150, vatAmt: 150, taxable: true, date: '2025-03-02', dueDate: '2025-03-02', branchId: '', jeNo: 'PJ-000077', expLines: [{ accCode: '5198', net: 1000, vat: 150 }] }] })));
+  await p.evaluate(() => window.setOps(o => ({ ...o, closings: [], invoices: [{ id: 'gp1', kind: 'svc', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'G-1', amount: 1150, vatAmt: 150, taxable: true, date: '2025-03-02', dueDate: '2025-03-02', branchId: '', jeNo: 'PJ-000077', expLines: [{ accCode: '5198', net: 1000, vat: 150 }] }] })));
   await p.locator('button:has-text("قائمة الدخل (يومي/شهري/سنوي)")').click();
   await p.locator('button:text-is("سنوي")').click(); await p.selectOption('select.sel:has(option[value="2025"]):visible', '2025'); await p.waitForTimeout(400);
   await p.waitForSelector('[data-glpnl]'); assert.equal(await p.locator('[data-pnlauto]').count(), 1);
@@ -4442,8 +4442,8 @@ test('v54.0 التحليل المالي المتقدم: اكتمال البيا�
 
 test('v54.1 سجل حالات الرقابة: الفحص يكتشف ويسجّل دون تكرار، الإسناد، دورة الحياة، وإعادة التحقق', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Hub/admin/analytics:cases');
-  const inv = (id, x) => ({ id, kind: 'svc', supplierId: 's1', supplierName: 'مكين', invoiceNo: id, amount: 115, vatAmt: 15, taxable: true, date: '2024-02-01', dueDate: '2024-02-01', expLines: [{ accCode: '5198', net: 100, vat: 15 }], ...x });
-  await p.evaluate((L) => { window.setOrg(g => ({ ...g, suppliers: [{ id: 's1', name: 'مكين', vatNo: '311135091100003' }] })); window.setOps(o => ({ ...o, closings: [], ctlCases: [], journalManual: [], invoices: L })); },
+  const inv = (id, x) => ({ id, kind: 'svc', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: id, amount: 115, vatAmt: 15, taxable: true, date: '2024-02-01', dueDate: '2024-02-01', expLines: [{ accCode: '5198', net: 100, vat: 15 }], ...x });
+  await p.evaluate((L) => { window.setOrg(g => ({ ...g, suppliers: [{ id: 's1', name: 'مورد أ', vatNo: '311111111100003' }] })); window.setOps(o => ({ ...o, closings: [], ctlCases: [], journalManual: [], invoices: L })); },
     [inv('A1'), inv('A1b', { invoiceNo: 'A1' })]);
   await p.waitForSelector('[data-ctlsync]'); await p.waitForTimeout(300);
   await p.click('[data-ctlsync]'); await p.waitForTimeout(600);
@@ -4462,10 +4462,10 @@ test('v54.1 سجل حالات الرقابة: الفحص يكتشف ويسجّل
 test('v54.2 التوصيات المالية: توصية بدليل وطريقة حساب، تبنّيها إجراءً بلا تكرار، والمتوقع منفصل عن الفعلي', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Hub/admin/analytics:recs');
   const d = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return x.toISOString().slice(0, 10); };
-  await p.evaluate((L) => { window.setOrg(g => ({ ...g, suppliers: [{ id: 's1', name: 'مكين', vatNo: '311135091100003' }] })); window.setOps(o => ({ ...o, actions: [], journalManual: [], invoices: L })); },
-    [{ id: 'r1', kind: 'svc', supplierId: 's1', supplierName: 'مكين', invoiceNo: 'R1', amount: 90000, vatAmt: 0, date: d(5), dueDate: d(5), expLines: [{ accCode: '5198', net: 90000, vat: 0 }] }]);
+  await p.evaluate((L) => { window.setOrg(g => ({ ...g, suppliers: [{ id: 's1', name: 'مورد أ', vatNo: '311111111100003' }] })); window.setOps(o => ({ ...o, actions: [], journalManual: [], invoices: L })); },
+    [{ id: 'r1', kind: 'svc', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'R1', amount: 90000, vatAmt: 0, date: d(5), dueDate: d(5), expLines: [{ accCode: '5198', net: 90000, vat: 0 }] }]);
   await p.waitForSelector('[data-rec="supplier_concentration"]');
-  assert.match(await p.locator('[data-rec="supplier_concentration"]').innerText(), /مكين[\s\S]*الدليل[\s\S]*الأثر المتوقع[\s\S]*تقدير لا نتيجة/);
+  assert.match(await p.locator('[data-rec="supplier_concentration"]').innerText(), /مورد أ[\s\S]*الدليل[\s\S]*الأثر المتوقع[\s\S]*تقدير لا نتيجة/);
   await p.click('[data-rec="supplier_concentration"] [data-recadopt]'); await p.waitForTimeout(500);
   const acts = await p.evaluate(() => window.cur.actions); assert.equal(acts.length, 1); assert.equal(acts[0].src, 'rec'); assert.equal(acts[0].approval, 'approved'); assert.ok(acts[0].expected.amount > 0);
   assert.equal(await p.locator('[data-rec="supplier_concentration"] [data-recadopted]').count(), 1);
@@ -11556,4 +11556,38 @@ test('v56.271 حدود كل فرع: مطفأة ⇒ الحد العام كما ك
   await br.p.evaluate(() => window.setOrg(g => ({ ...g, countCfg: { ...(g.countCfg || {}), hideBook: true } }))); await br.p.waitForTimeout(200);
   assert.equal(await br.p.locator('[data-lv-suggest]').count(), 0);
   assert.deepEqual(br.errs, []); await br.ctx.close();
+});
+
+test('v56.290 روابط الحسابات البنكية في إعدادات المنشأة: فارغة افتراضيًا، يضيفها ويحذفها مسؤول النظام فقط، والرقم مقنّع بآخر 4 خانات (أرقام وهمية)', async () => {
+  const batch = { batch: 'MZ-T1', at: '2026-11-01T10:00:00Z', by: 'مستخدم تجريبي', counts: { invoices: 1, payments: 0, journals: 0 }, map: { '1111': '1101' } };
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Accounting/admin/mizan');
+  await p.evaluate((b) => window.setOrg(g => ({ ...g, mizanCfg: { enabled: true, batches: [b] } })), batch); await p.waitForTimeout(300);
+  const box = p.locator('[data-bank-links]');
+  assert.match(await box.innerText(), /لا حسابات بنكية مربوطة بعد/, 'فارغة افتراضيًا بإرشاد');
+  assert.equal(await box.locator('table').count(), 0);
+  const add = async (no, code) => { await box.locator('input[aria-label="رقم الحساب البنكي"]').fill(no); await box.locator('input[aria-label="رمز الحساب في حزمة ميزان"]').fill(code);
+    await p.evaluate(() => { window.lastSay = ''; }); await box.locator('button:has-text("ربط حساب بنكي")').click(); await p.waitForTimeout(300); };
+  await add('12', '1111'); assert.match(await say(p), /رقم الحساب البنكي غير صحيح/); assert.equal(await p.evaluate(() => (window.curOrg.mizanCfg.bankLinks || []).length), 0);
+  await add('0000 0000 0000 1234', '1111'); assert.equal(await say(p), 'رُبط الحساب البنكي ✓');
+  assert.deepEqual(await p.evaluate(() => window.curOrg.mizanCfg.bankLinks), [{ acctNo: '0000000000001234', code: '1111' }]);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.mizanCfg.batches.map(b => b.batch)), ['MZ-T1'], 'باقي إعدادات الدمج كما هي');
+  const t = await box.locator('table').innerText();
+  assert.match(t, /•••1234/); assert.doesNotMatch(t, /0000000000001234/, 'الرقم الكامل لا يظهر'); assert.match(t, /1101 — /, 'يُترجم بربط آخر دفعة');
+  assert.doesNotMatch(JSON.stringify(await p.evaluate(() => window.__orgLog || [])), /0000000000001234/, 'سجل التدقيق بلا الرقم الكامل');
+  await add('0000-0000-0000-1234', '1111'); assert.equal(await say(p), 'هذا الحساب البنكي مربوط مسبقًا');
+  await add('0000000000005678', '1112'); assert.match(await box.locator('table').innerText(), /•••5678[\s\S]*MZ-1112/, 'رمز بلا ربط ⇐ الرمز الجديد mzNewCode كما كان');
+  // الحذف بخطوتين
+  const del = box.locator('tr:has-text("•••1234") button'); await del.click(); await p.waitForTimeout(150);
+  assert.equal(await p.evaluate(() => window.curOrg.mizanCfg.bankLinks.length), 2, 'النقرة الأولى تأكيد فقط');
+  await box.locator('tr:has-text("•••1234") button:has-text("تأكيد الحذف")').click(); await p.waitForTimeout(300);
+  assert.deepEqual(await p.evaluate(() => window.curOrg.mizanCfg.bankLinks.map(l => l.code)), ['1112']); assert.equal(await say(p), 'حُذف ربط الحساب البنكي ✓');
+  assert.deepEqual(errs, []); await ctx.close();
+  // غير مسؤول النظام (محاسب يملك الترحيل): يرى الأرصدة مقنّعة بلا تعديل، ولا شيء حين لا روابط
+  const v = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Accounting/acc/mizan');
+  await v.p.evaluate((b) => window.setOrg(g => ({ ...g, mizanCfg: { enabled: true, batches: [b] } })), batch); await v.p.waitForTimeout(300);
+  assert.equal(await v.p.locator('[data-bank-links]').count(), 0, 'لا روابط ولا صلاحية ⇐ لا شيء');
+  await v.p.evaluate(() => window.setOrg(g => ({ ...g, mizanCfg: { ...g.mizanCfg, bankLinks: [{ acctNo: '0000000000009876', code: '1111' }] } }))); await v.p.waitForTimeout(300);
+  const vt = await v.p.locator('[data-bank-links]').innerText();
+  assert.match(vt, /•••9876/); assert.equal(await v.p.locator('[data-bank-links] input, [data-bank-links] button').count(), 0, 'بلا محرر ولا حذف');
+  assert.deepEqual(v.errs, []); await v.ctx.close();
 });

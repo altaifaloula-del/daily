@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useMemo } from 'react';
-import { Upload, Check, BarChart3, AlertTriangle, Trash2, ClipboardCheck, FileText, TrendingUp, Landmark, Scale, Lock } from 'lucide-react';
-import { MZ_FIXED, MZ_KIND_AR, MZ_SUGGEST, ROLES, lockedThru, mizanPlan, money, mzNewCode, mzR2, nowISO, periodLocked, rolePost, sum, uid } from '../../App.jsx';
+import { Upload, Check, BarChart3, AlertTriangle, Trash2, ClipboardCheck, FileText, TrendingUp, Landmark, Scale, Lock, Plus } from 'lucide-react';
+import { Field, MZ_FIXED, MZ_KIND_AR, MZ_SUGGEST, ROLES, lockedThru, mizanPlan, money, mzNewCode, mzR2, nowISO, periodLocked, rolePost, sum, uid } from '../../App.jsx';
 import { finImmutOn, fiCanVoid, fiVoidApply, FI_ROLE_MSG, fiAddNew, fiRecMsg, invPaidSum, fiVoided } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي يُلغى ولا يُحذف
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -13,6 +13,9 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
   const [busy, setBusy] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState('');
   const [unlockWhy, setUnlockWhy] = useState('');
+  const [blNo, setBlNo] = useState('');           // v56.290: إضافة رابط حساب بنكي (مسؤول النظام)
+  const [blCode, setBlCode] = useState('');
+  const [confirmBl, setConfirmBl] = useState('');
   const [withSales, setWithSales] = useState(true);   // v28.5: استيراد المبيعات الربعية (للأرباع بلا إغلاقات يومية فقط)   // v28.3: سبب الفتح المؤقت للأشهر المقفلة أثناء الدمج
   const canUnlock = !!ROLES[me?.role]?.admin;        // نفس صلاحية الفتح الاستثنائي في شاشة الإقفال
   const batches = cfg.batches || [];
@@ -121,6 +124,31 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
   // أرصدة البنوك المربوطة الآن مقابل كشوف الحزمة المستوردة
   const live = batches.filter(b => !b.undoneAt);
   const bankNow = (code) => { const a = A.accounts.find(x => x.code === code); return a ? mzR2((a.debit || 0) - (a.credit || 0)) : null; };
+  // v56.290 (قرار المالك 2026-12-15): روابط الحسابات البنكية في إعدادات المنشأة org.mizanCfg.bankLinks = [{ acctNo, code }] بدل قائمة ثابتة في الكود.
+  //   code = رمز الحساب كما في حزمة ميزان (يُترجم بربط آخر دفعة، وإلا الرمز الجديد mzNewCode كما كان). فارغة افتراضيًا؛ يعدّلها مسؤول النظام فقط.
+  //   الرقم يُعرض مقنّعًا (آخر 4 خانات) ولا يُكتب كاملًا في سجل التدقيق.
+  const bankLinks = (Array.isArray(cfg.bankLinks) ? cfg.bankLinks : []).filter(l => l && l.acctNo && l.code);
+  const blMask = (n) => '•••' + String(n || '').slice(-4);
+  const addBankLink = async () => {
+    if (!canUnlock) return say('ربط الحسابات البنكية لمسؤول النظام فقط', 'no');
+    const acctNo = blNo.replace(/[\s-]/g, '').toUpperCase(), code = blCode.trim();
+    if (!/^[A-Z0-9]{4,34}$/.test(acctNo)) return say('رقم الحساب البنكي غير صحيح — أرقام أو حروف لاتينية من 4 إلى 34 خانة', 'no');
+    if (!/^[A-Za-z0-9._-]{1,20}$/.test(code)) return say('اكتب رمز الحساب كما في حزمة ميزان', 'no');
+    if (bankLinks.some(l => l.acctNo === acctNo)) return say('هذا الحساب البنكي مربوط مسبقًا', 'no');
+    const ok = await commitOrg(d => { const m = d.mizanCfg || {}; const cur = Array.isArray(m.bankLinks) ? m.bankLinks : [];
+      return cur.some(l => l && l.acctNo === acctNo) ? d : { ...d, mizanCfg: { ...m, bankLinks: [...cur, { acctNo, code }] } }; },
+      { actionType: 'update', targetType: 'system_settings', targetId: 'mizanCfg.bankLinks', need: 'edit', title: 'ربط حساب بنكي بحساب في الدليل', details: blMask(acctNo) + ' ← ' + code });
+    if (ok === false) return;
+    setBlNo(''); setBlCode(''); say('رُبط الحساب البنكي ✓');
+  };
+  const delBankLink = async (acctNo) => {
+    if (!canUnlock) return say('ربط الحسابات البنكية لمسؤول النظام فقط', 'no');
+    if (confirmBl !== acctNo) { setConfirmBl(acctNo); return; }
+    setConfirmBl('');
+    const ok = await commitOrg(d => { const m = d.mizanCfg || {}; return { ...d, mizanCfg: { ...m, bankLinks: (Array.isArray(m.bankLinks) ? m.bankLinks : []).filter(l => !(l && l.acctNo === acctNo)) } }; },
+      { actionType: 'delete', targetType: 'system_settings', targetId: 'mizanCfg.bankLinks', need: 'edit', title: 'حذف ربط حساب بنكي', details: blMask(acctNo) });
+    if (ok !== false) say('حُذف ربط الحساب البنكي ✓');
+  };
 
   if (!canPost) return <div className="card"><div className="empty">دمج بيانات ميزان متاح لمن يملك صلاحية الترحيل فقط.</div></div>;
   return (
@@ -178,12 +206,21 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
             <tbody>{live.map(b => (
               <tr key={b.batch}><td>{b.batch}</td><td>{(b.at || '').slice(0, 10)}</td><td>{b.by}</td><td className="n">{b.counts?.invoices}</td><td className="n">{b.counts?.payments}</td><td className="n">{b.counts?.journals}</td>
                 <td>{canUnlock && <button className={'btn sm ' + (confirmUndo === b.batch ? 'pri' : 'gh')} onClick={() => undo(b.batch)}><Trash2 size={13} />{confirmUndo === b.batch ? 'تأكيد الإلغاء' : 'إلغاء الدفعة'}</button>}</td></tr>))}</tbody></table>
-          {(() => { const lm = live[live.length - 1].map || {}; const banks = [['519192', '111104'], ['534779', '111105'], ['534886', '111106']];
-            return <div style={{ marginTop: 10 }}><div className="lbl">أرصدة البنوك المربوطة الآن (كل الحركات في المنصة)</div>
-              <table className="tb"><thead><tr><th>حساب الراجحي</th><th>الحساب في الدليل</th><th style={{ textAlign: 'end' }}>الرصيد الدفتري الآن</th></tr></thead>
-                <tbody>{banks.map(([m, c]) => { const code = lm[c] && lm[c] !== '__new' ? lm[c] : mzNewCode(c); const v = bankNow(code);
-                  return <tr key={m}><td>463608015{m}</td><td>{code} — {(A.accounts.find(a => a.code === code) || {}).name || '—'}</td><td className="n">{v == null ? '—' : money(v)}</td></tr>; })}</tbody></table>
-              <div className="hint">رصيد الكشف في 31/10/2026: 13,846.87 · 35,478.83 · 5,471.32 — يتطابق ما لم تُرحَّل حركات أخرى على نفس الحساب بعد الربط.</div></div>; })()}
+          {(() => { const lm = live[live.length - 1].map || {};
+            if (!bankLinks.length && !canUnlock) return null;
+            return <div style={{ marginTop: 10 }} data-bank-links=""><div className="lbl">أرصدة البنوك المربوطة الآن (كل الحركات في المنصة)</div>
+              {bankLinks.length ? <div className="tw"><table className="tb"><thead><tr><th>الحساب البنكي</th><th>الحساب في الدليل</th><th style={{ textAlign: 'end' }}>الرصيد الدفتري الآن</th>{canUnlock && <th></th>}</tr></thead>
+                <tbody>{bankLinks.map(({ acctNo: m, code: c }) => { const code = lm[c] && lm[c] !== '__new' ? lm[c] : mzNewCode(c); const v = bankNow(code);
+                  return <tr key={m}><td><bdi dir="ltr" title="آخر 4 خانات فقط">{blMask(m)}</bdi></td><td>{code} — {(A.accounts.find(a => a.code === code) || {}).name || '—'}</td><td className="n">{v == null ? '—' : money(v)}</td>
+                    {canUnlock && <td><button className={'btn sm ' + (confirmBl === m ? 'pri' : 'gh')} onClick={() => delBankLink(m)} aria-label="حذف ربط الحساب البنكي"><Trash2 size={13} />{confirmBl === m ? 'تأكيد الحذف' : 'حذف'}</button></td>}</tr>; })}</tbody></table></div>
+                : <div className="hint">لا حسابات بنكية مربوطة بعد — يضيفها مسؤول النظام هنا لمتابعة أرصدتها.</div>}
+              {canUnlock && <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <Field label="رقم الحساب البنكي" style={{ flex: '1 1 180px' }}><input className="inp" dir="ltr" aria-label="رقم الحساب البنكي" inputMode="numeric" autoComplete="off" maxLength={40} value={blNo} onChange={e => setBlNo(e.target.value)} placeholder="0000000000" /></Field>
+                <Field label="رمز الحساب في حزمة ميزان" style={{ flex: '1 1 140px' }}><input className="inp" dir="ltr" aria-label="رمز الحساب في حزمة ميزان" autoComplete="off" maxLength={20} list="mz-bl-codes" value={blCode} onChange={e => setBlCode(e.target.value)} placeholder="1111" />
+                  <datalist id="mz-bl-codes">{Object.keys(lm).map(k => <option key={k} value={k} />)}</datalist></Field>
+                <button className="btn pri" disabled={!blNo.trim() || !blCode.trim()} onClick={addBankLink}><Plus size={14} />ربط حساب بنكي</button>
+                <div className="hint" style={{ flexBasis: '100%' }}>يُحفظ في إعدادات المنشأة ويظهر مقنّعًا بآخر 4 خانات. الرمز كما في حزمة ميزان، ويُترجم بربط آخر دفعة إلى حساب الدليل.</div>
+              </div>}</div>; })()}
         </div>
       )}
 

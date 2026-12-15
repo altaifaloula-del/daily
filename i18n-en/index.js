@@ -133,6 +133,8 @@ import * as P95 from './b91-pin-doc.js';   // v56.274 أرقام PIN في مست
 parts.push(P95);
 import * as P97 from './b93-wh-levels.js';   // v56.271 حدود كل فرع وتجديد المخزون
 parts.push(P97);
+import * as P105 from './b101-bank-links.js';   // v56.290 روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)
+parts.push(P105);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
