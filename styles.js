@@ -1051,10 +1051,10 @@ body.lh-dragging *{cursor:grabbing !important}
 .lh-dot{position:absolute;bottom:7px;inset-inline-start:7px;width:11px;height:11px;border-radius:50%;background:var(--mint);border:2px solid #fff;animation:ag-pulse 1.8s ease-out infinite}
 @media (prefers-reduced-motion: reduce){.lh-box *,.lh-dot{animation:none!important}}
 .is-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
-.is-kpis>div{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--ink2);min-width:0}
+.is-kpis>div{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--ink2);min-width:0;container-type:inline-size}
 .is-kpis>div:last-child{background:var(--side-bg,#1F1C18);border-color:transparent;color:#EFEAE1}
 .is-kpis span{font-size:11.5px;color:var(--dim)}.is-kpis>div:last-child span,.is-kpis>div:last-child small{color:#B5AC9F}
-.is-kpis b{font-size:17px;direction:ltr;text-align:right;unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.is-kpis b{font-size:clamp(11px,16cqi,17px);direction:ltr;text-align:right;unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap}   /* المبالغ لا تُقطع بنقاط: يتقلص الخط بدل القطع (مبادرة التصميم) */
 .is-kpis small{font-size:11px;color:var(--faint)}
 .is-kpis .neg,.is-tb .neg{color:var(--rose)}
 .is-tb td{padding-top:8px;padding-bottom:8px}
