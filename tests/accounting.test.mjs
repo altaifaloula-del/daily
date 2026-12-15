@@ -2097,14 +2097,15 @@ test('v50.0 المرحلة 05 منظومة التقارير: مواصفة واح
   assert.deepEqual(E.rptTotals(spec), { q: 4, amt: 1450.5 });
   assert.deepEqual(E.rptFlat(spec).map(r => r._k), ['head', 'row', 'row', 'sub', 'head', 'row', 'sub']);
   const X = E.rptXlsxRows(org, spec), tot = X.rows[X.rows.length - 1];
-  assert.equal(tot[2].f, 'SUM(C' + (X.freeze + 2) + ',C' + (X.freeze + 3) + ',C' + (X.freeze + 6) + ')', 'المجموع الكلي بصيغة على صفوف البيانات وحدها (لا المجاميع الفرعية)');
-  const refs = tot[2].f.slice(4, -1).split(',').map(r => Number(r.slice(1)) - 1);
+  // v56.277: الصفوف المتتالية نطاقٌ واحد (C9:C10) كي لا تتجاوز الصيغة حد Excel مع آلاف الصفوف
+  assert.equal(tot[2].f, 'SUM(C' + (X.freeze + 2) + ':C' + (X.freeze + 3) + ',C' + (X.freeze + 6) + ')', 'المجموع الكلي بصيغة على صفوف البيانات وحدها (لا المجاميع الفرعية)');
+  const refs = tot[2].f.slice(4, -1).split(',').flatMap(r => { const [a, b] = r.split(':').map(x => Number(x.slice(1))); return Array.from({ length: (b || a) - a + 1 }, (_, k) => a + k - 1); });
   assert.equal(Math.round(refs.reduce((a, i) => a + X.rows[i][2].v, 0) * 100) / 100, tot[2].v, 'قيمة الصيغة = المجموع المحسوب');
   const flat = { ...spec, groups: undefined, rows: spec.groups.flatMap(g => g.rows) };
   const XF = E.rptXlsxRows(org, flat), tf = XF.rows[XF.rows.length - 1];
   assert.equal(tf[2].f, 'SUM(C' + (XF.freeze + 1) + ':C' + (XF.rows.length - 1) + ')');
   const xml = new TextDecoder().decode(new Uint8Array(await E.makeRptXlsx(org, spec).arrayBuffer()));   // ملف مخزّن بلا ضغط ⇒ الـXML مقروء
-  assert.match(xml, /<pane ySplit="\d+"/); assert.match(xml, /<f>SUM\(C\d+,C\d+,C\d+\)<\/f><v>1450\.5<\/v>/); assert.match(xml, /#,##0\.00/); assert.match(xml, /<col min="1"/);
+  assert.match(xml, /<pane ySplit="\d+"/); assert.match(xml, /<f>SUM\(C\d+:C\d+,C\d+\)<\/f><v>1450\.5<\/v>/); assert.match(xml, /#,##0\.00/); assert.match(xml, /<col min="1"/);
   const csv = E.rptCsv(spec);
   assert.equal(csv.charCodeAt(0), 0xFEFF, 'BOM للعربية'); assert.match(csv, /الإجمالي,4,1450\.5/);
   const html = E.rptHtml(org, spec);

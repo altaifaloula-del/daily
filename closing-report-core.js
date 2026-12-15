@@ -57,14 +57,16 @@ const FIELDS = [['rev', 'totalRevenue'], ['exp', 'totalExpenses'], ['expected', 
 const bucket = () => ({ n: 0, rev: 0, exp: 0, expected: 0, actual: 0, var: 0 });
 const add = (B, c) => { B.n++; FIELDS.forEach(([k, f]) => { B[k] += hal(c[f]); }); };
 const done = (B) => { const o = { n: B.n }; FIELDS.forEach(([k]) => { o[k] = B[k] / 100; }); return o; };
-export const clsIsApproved = (c) => !!c && c.status === 'approved';
+/** معتمد = approved وأرقامه تطابق بصمة توقيع اعتماده؛ «لا يطابق التوقيع» يُحسب غير معتمد (تحفّظ رقابي) ويُعدّ منفصلًا */
+export const clsSigBad = (c) => !!c && c.status === 'approved' && !!c._clrDigestBad;
+export const clsIsApproved = (c) => !!c && c.status === 'approved' && !c._clrDigestBad;
 
 /** الإحصائية: الكل، المعتمد، غير المعتمد، كل حالة، وكل فرع (معتمد/غير معتمد) */
 export function clsStats(list) {
-  const all = bucket(), ap = bucket(), na = bucket(), bySt = {}, br = new Map();
+  const all = bucket(), ap = bucket(), na = bucket(), bySt = {}, br = new Map(); let sigBad = 0;
   (list || []).forEach(c => {
     if (!c) return;
-    const okA = clsIsApproved(c);
+    const okA = clsIsApproved(c); if (clsSigBad(c)) sigBad++;
     add(all, c); add(okA ? ap : na, c);
     const s = CLS_ST_AR[c.status] ? c.status : 'other';
     add(bySt[s] = bySt[s] || bucket(), c);
@@ -73,8 +75,13 @@ export function clsStats(list) {
   });
   const byStatus = {}; [...CLS_ST_ORDER, 'other'].forEach(s => { if (bySt[s]) byStatus[s] = done(bySt[s]); });
   const byBranch = [...br.values()].sort((a, b) => a.name.localeCompare(b.name)).map(b => ({ id: b.id, name: b.name, all: done(b.all), approved: done(b.approved), pending: done(b.pending) }));
-  return { all: done(all), approved: done(ap), pending: done(na), byStatus, byBranch };
+  return { all: done(all), approved: done(ap), pending: done(na), byStatus, byBranch, sigBad };
 }
+
+/** ملاحظة رقابية: إغلاقات «معتمدة» أرقامها لا تطابق بصمة توقيع اعتمادها ⇒ محسوبة ضمن غير المعتمد */
+export const CLS_SIGBAD_NOTE = (n) => 'تنبيه: ' + n + ' من الإغلاقات المعتمدة أرقامها لا تطابق توقيع اعتمادها، فحُسبت ضمن «غير معتمد» حتى يُعاد اعتمادها';
+/** ما يشمله «غير معتمد» */
+export const CLS_PENDING_HINT = 'مرحّل للمراجعة + مسودة + مرفوض';
 
 /* ---------- التصدير ---------- */
 const COLS = [
@@ -112,8 +119,10 @@ export function clsStatsSpec(stats, ctx) {
     { label: 'حسب الاعتماد', subtotal: false, rows: [r('معتمد', S.approved), r('غير معتمد', S.pending), r('الإجمالي', S.all, true)] },
     { label: 'حسب الحالة', subtotal: false, rows: Object.entries(S.byStatus).map(([s, b]) => r(CLS_ST_AR[s] || 'أخرى', b)) },
   ];
+  const notes = S.sigBad ? [CLS_SIGBAD_NOTE(S.sigBad)] : [];
   if (S.byBranch.length) groups.push({ label: 'حسب الفرع', subtotal: false, rows: S.byBranch.flatMap(b => [r(b.name + ' — معتمد', b.approved), r(b.name + ' — غير معتمد', b.pending), r(b.name + ' — الإجمالي', b.all, true)]) });
-  return { id: 'closings-stats', title: 'إحصائية الإغلاقات', sub: clsPeriodLabel(X.period), template: 'summary', orientation: 'landscape', lang: 'ar', columns: SCOLS, rows: [], groups,
+  if (notes.length) groups.push({ label: notes[0], subtotal: false, rows: [] });
+  return { id: 'closings-stats', title: 'إحصائية الإغلاقات', sub: clsPeriodLabel(X.period), template: 'summary', orientation: 'landscape', lang: 'ar', columns: SCOLS, rows: [], groups, notes,
     filters: clsFilterDesc(X), meta: { user: X.user || '', source: 'مُكتسَب — الإغلاق اليومي' } };
 }
 
@@ -134,9 +143,12 @@ export function clsPdfBody(list, stats, ctx) {
   const filt = `<div class="box" data-cls-filters>${clsFilterDesc(X).map(([k, v]) => '<b>' + esc(k) + ':</b> ' + esc(v)).join(' &nbsp;·&nbsp; ')}</div>`;
   const H = '<tr><th>البند</th><th class="n">العدد</th><th class="n">الإيراد</th><th class="n">المصروف</th><th class="n">المتوقع بالصندوق</th><th class="n">الفعلي</th><th class="n">الفرق</th></tr>';
   const stRows = Object.entries(S.byStatus).map(([s, b]) => `<tr><td>${esc(CLS_ST_AR[s] || 'أخرى')}</td>${sumCells(b)}</tr>`).join('');
+  const gh = (t) => `<tr><td colspan="7" style="font-weight:800;background:#F3F5F8">${esc(t)}</td></tr>`;
   const sum = `<h3 style="margin:10px 0 4px;font-size:13px">الإحصائية</h3><table data-cls-stats><thead>${H}</thead><tbody>`
-    + `<tr><td><b>معتمد</b></td>${sumCells(S.approved)}</tr><tr><td><b>غير معتمد</b></td>${sumCells(S.pending)}</tr>${stRows}`
-    + `<tr class="tot"><td>الإجمالي</td>${sumCells(S.all)}</tr></tbody></table>`;
+    + gh('حسب الاعتماد') + `<tr><td><b>معتمد</b></td>${sumCells(S.approved)}</tr><tr><td><b>غير معتمد</b> <small>(${esc(CLS_PENDING_HINT)})</small></td>${sumCells(S.pending)}</tr>`
+    + `<tr class="tot"><td>الإجمالي</td>${sumCells(S.all)}</tr>`
+    + gh('حسب الحالة (تفصيل للبنود أعلاه — لا يُجمع معها)') + stRows + '</tbody></table>'
+    + (S.sigBad ? `<div class="box" data-cls-sigbad style="border-color:#C0392B;color:#B3372E">${esc(CLS_SIGBAD_NOTE(S.sigBad))}</div>` : '');
   const BH = '<tr><th rowspan="2">الفرع</th><th colspan="4" style="text-align:center">معتمد</th><th colspan="4" style="text-align:center">غير معتمد</th></tr>'
     + '<tr>' + ['العدد', 'الإيراد', 'المصروف', 'الفرق', 'العدد', 'الإيراد', 'المصروف', 'الفرق'].map(x => `<th class="n">${x}</th>`).join('') + '</tr>';
   const bc = (b) => tdN(b.n) + td(b.rev, 1) + td(b.exp, 1) + td(b.var, 1);

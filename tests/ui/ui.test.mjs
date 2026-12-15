@@ -11466,7 +11466,9 @@ test('الإغلاق اليومي: الفترة والإحصائية تتبعا�
   });
   await p.waitForTimeout(300); await settle(p); await p.evaluate(() => { window.__wr = JSON.stringify(window.cur.closings); });
   const box = (k) => p.locator(`[data-cls-box="${k}"]`).innerText();
-  assert.match(await box('approved'), /3/); assert.match(await box('approved'), /8,504\.10/);
+  const nOf = (k) => p.locator(`[data-cls-box="${k}"] [data-cls-n]`).innerText();
+  assert.equal((await nOf('approved')).trim(), '3'); assert.equal((await nOf('pending')).trim(), '3'); assert.match(await box('approved'), /8,504\.10/);
+  assert.equal(await p.locator('table.tb.cards tbody tr').count(), 6, 'الافتراضي «كل الفترات» كما كانت الشاشة');
   assert.match(await box('pending'), /7,471\.40/); assert.match(await box('pending'), /-19\.90/);
   await p.screenshot({ path: dir + '/01-all.png' });
   // شهر 2026-11 ⇒ أربعة إغلاقات: معتمد 2 (7,504.00) وغير معتمد 2 (7,371.50)
@@ -11483,6 +11485,11 @@ test('الإغلاق اليومي: الفترة والإحصائية تتبعا�
   await p.locator('[data-cls-period]').selectOption('day'); await p.locator('input[type="date"]').first().fill('2026-11-08'); await p.waitForTimeout(150);
   assert.equal(await p.locator('table.tb.cards tbody tr').count(), 2);
   await p.locator('[data-cls-period]').selectOption('range'); const ds = p.locator('input[type="date"]'); await ds.nth(0).fill('2026-11-09'); await ds.nth(1).fill('2026-10-31'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('table.tb.cards tbody tr').count(), 5);
+  // العودة إلى «كل الفترات» تتجاهل قيم من-إلى المخفية
+  await p.locator('[data-cls-period]').selectOption('all'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('table.tb.cards tbody tr').count(), 6);
+  await p.locator('[data-cls-period]').selectOption('range'); await p.waitForTimeout(150);
   assert.equal(await p.locator('table.tb.cards tbody tr').count(), 5);
   // Excel: ورقتان «الإحصائية» و«الإغلاقات» وصيغ SUM
   const [dx] = await Promise.all([p.waitForEvent('download'), p.click('[data-cls-xlsx]')]);

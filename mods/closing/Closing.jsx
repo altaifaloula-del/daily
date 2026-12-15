@@ -5,7 +5,7 @@ import { Badge, ClosingForm, ClosingView, Field, LOCK_MSG, ROLES, arDate, busine
 import { posConflictLate, pcrLoad, pcfLoad } from '../../App.jsx';
 import { trDeleteBlock } from '../../App.jsx';
 import { makeXlsx, rptXlsxRows, rptDownload, printA4 } from '../../App.jsx';
-import { CLS_ST_AR, CLS_PERIOD_AR, clsPeriodRange, clsPeriodLabel, clsFilter, clsStats, clsDetailSpec, clsStatsSpec, clsPdfBody, clsFileName } from '../../closing-report-core.js';   // v56.277 الفترة والإحصائية والتصدير (قراءة فقط)   // v56.78 (إصلاح — قرار المالك): لا حذف لإغلاق استُلم توريده   // v56.56 (F) تعارض وصل بعد ترحيل الإغلاق
+import { CLS_ST_AR, CLS_PERIOD_AR, CLS_SIGBAD_NOTE, CLS_PENDING_HINT, clsPeriodRange, clsPeriodLabel, clsFilter, clsStats, clsDetailSpec, clsStatsSpec, clsPdfBody, clsFileName } from '../../closing-report-core.js';   // v56.277 الفترة والإحصائية والتصدير (قراءة فقط)   // v56.78 (إصلاح — قرار المالك): لا حذف لإغلاق استُلم توريده   // v56.56 (F) تعارض وصل بعد ترحيل الإغلاق
 
 export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
   const [open, setOpen] = useState(false);
@@ -44,7 +44,7 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   const stats = clsStats(filtered);
   const years = [...new Set([today().slice(0, 4), ...(scoped.closings || []).map(c => String(c.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y))])].sort().reverse();
   const xctx = { period, st, bid, q, branchName: (myBranches.find(b => b.id === bid) || {}).name || '', user: me.name || '', dateFmt: arDate };
-  const periodOn = pm !== 'all' || st !== 'all' || bid !== 'all';
+  const periodOn = !!(range.from || range.to) || st !== 'all' || bid !== 'all';
   const exportXlsx = () => { try {
     const D = rptXlsxRows(org, clsDetailSpec(filtered, xctx)), S = rptXlsxRows(org, clsStatsSpec(stats, xctx));
     rptDownload(makeXlsx([{ name: 'الإحصائية', ...S }, { name: 'الإغلاقات', ...D }]), clsFileName(xctx, 'xlsx')); say('نُزّل تقرير الإغلاقات (Excel) ✓');
@@ -110,8 +110,6 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
               <Search size={13} />فلترة
               {periodOn && <span className="num" style={{ marginInlineStart: 3 }}>•</span>}
             </button>
-            <button className="btn sm gh" onClick={exportXlsx} data-cls-xlsx title="تصدير الإغلاقات المصفّاة والإحصائية إلى Excel" style={{ flexShrink: 0 }}><Download size={13} />Excel</button>
-            <button className="btn sm gh" onClick={exportPdf} data-cls-pdf title="طباعة أو حفظ كـ PDF للإغلاقات المصفّاة والإحصائية" style={{ flexShrink: 0 }}><Printer size={13} />PDF</button>
             <span className="badge b-dim" style={{ flexShrink: 0 }}><span className="num">{filtered.length}</span></span>
           </div>
           {showFilters && (
@@ -165,15 +163,19 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
         </div>
         {/* v56.277 — إحصائية المعتمد وغير المعتمد للفترة والفلاتر الحالية (قراءة فقط) */}
         <div data-cls-stats style={{ marginBottom: 14 }}>
-          <div className="row" style={{ gap: 6, marginBottom: 8, fontSize: 12, color: 'var(--faint)' }}>
+          <div className="row" style={{ gap: 6, marginBottom: 8, fontSize: 12, color: 'var(--faint)', flexWrap: 'wrap' }}>
             <BarChart3 size={14} /><span>الإحصائية</span><span>·</span><span>{clsPeriodLabel(period)}</span>
+            <span style={{ flex: 1 }} />
+            <button className="btn sm gh" onClick={exportXlsx} data-cls-xlsx title="تصدير الإغلاقات المصفّاة والإحصائية إلى Excel" aria-label="تصدير الإغلاقات المصفّاة والإحصائية إلى Excel"><Download size={13} />Excel</button>
+            <button className="btn sm gh" onClick={exportPdf} data-cls-pdf title="طباعة أو حفظ كـ PDF للإغلاقات المصفّاة والإحصائية" aria-label="طباعة أو حفظ كـ PDF للإغلاقات المصفّاة والإحصائية"><Printer size={13} />PDF</button>
           </div>
           <div className="grid g2" style={{ gap: 10 }}>
             {[['approved', 'معتمد', stats.approved, 'var(--mint)'], ['pending', 'غير معتمد', stats.pending, 'var(--brass)']].map(([k, t, b, col]) => (
               <div key={k} className="card" data-cls-box={k} style={{ padding: 12, borderInlineStart: '3px solid ' + col }}>
                 <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-                  <b style={{ fontSize: 13 }}>{t}</b><span className="badge b-dim" title="عدد الإغلاقات"><span className="num">{b.n}</span></span>
+                  <b style={{ fontSize: 13 }}>{t}</b><span className="badge b-dim" title="عدد الإغلاقات" data-cls-n><span className="num">{b.n}</span></span>
                 </div>
+                {k === 'pending' && <div style={{ fontSize: 11, color: 'var(--faint)', marginTop: -2, marginBottom: 6 }}>{CLS_PENDING_HINT}</div>}
                 <div className="grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, fontSize: 12 }}>
                   <div><div style={{ color: 'var(--faint)' }}>الإيراد</div><div className="num" style={{ color: 'var(--brass)', fontWeight: 700 }}>{money(b.rev)}</div></div>
                   <div><div style={{ color: 'var(--faint)' }}>المصروف</div><div className="num" style={{ color: 'var(--rose)', fontWeight: 700 }}>{money(b.exp)}</div></div>
@@ -184,8 +186,9 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           </div>
           <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', fontSize: 12 }}>
             {Object.entries(stats.byStatus).map(([s, b]) => <span key={s} className="badge b-dim" data-cls-st={s}>{CLS_ST_AR[s] || 'أخرى'}: <span className="num">{b.n}</span></span>)}
-            {stats.byBranch.length > 1 && <button className="btn sm gh" onClick={() => setShowBr(v => !v)} data-cls-brtoggle>{showBr ? 'إخفاء التوزيع حسب الفرع' : 'عرض التوزيع حسب الفرع'}</button>}
+            {stats.byBranch.length > 1 && <button className="btn sm gh" onClick={() => setShowBr(v => !v)} aria-expanded={showBr} data-cls-brtoggle>{showBr ? 'إخفاء التوزيع حسب الفرع' : 'عرض التوزيع حسب الفرع'}</button>}
           </div>
+          {stats.sigBad > 0 && <div className="badge b-rose" data-cls-sigbad style={{ marginTop: 8, whiteSpace: 'normal' }}>{CLS_SIGBAD_NOTE(stats.sigBad)}</div>}
           {showBr && stats.byBranch.length > 1 && (
             <div className="tw" style={{ marginTop: 8 }}>
               <table className="tb" data-cls-branches>

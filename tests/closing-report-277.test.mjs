@@ -108,3 +108,24 @@ test('الشاشة: منتقي الفترة والإحصائية وزرا Excel 
   const core = fs.readFileSync(new URL('../closing-report-core.js', import.meta.url), 'utf8');
   assert.ok(!/commit\(|setDoc|updateDoc|localStorage|fetch\(/.test(core));
 });
+
+test('رقابة: «معتمد» أرقامه لا تطابق توقيع اعتماده يُحسب غير معتمد ويُنبَّه عليه في الإحصائية والطباعة', () => {
+  const bad = { ...L[0], id: 'cx', _clrDigestBad: true };
+  const S = clsStats([L[0], bad, L[3]]);
+  assert.equal(S.approved.n, 2); assert.equal(S.pending.n, 1); assert.equal(S.sigBad, 1);
+  assert.equal(S.byStatus.approved.n, 3, 'الحالة المعروضة تبقى «مدقّق ومعتمد» في تفصيل الحالات');
+  assert.deepEqual(clsDetailSpec([bad], {}).groups.map(g => g.label), ['غير معتمد']);
+  assert.ok(clsPdfBody([bad], null, {}).includes('data-cls-sigbad'));
+  assert.ok(!clsPdfBody([L[0]], null, {}).includes('data-cls-sigbad'));
+  assert.match(clsStatsSpec(S, {}).groups.at(-1).label, /لا تطابق توقيع اعتمادها/);
+  assert.equal(clsStats(L).sigBad, 0);
+});
+
+test('Excel: صيغة المجموع العام لآلاف الإغلاقات المجمّعة تبقى نطاقات قصيرة تحت حد Excel (8192 حرفًا) وتطابق المجموع', async () => {
+  const { buildEngine } = await import('./build-engine.mjs'); const E = await buildEngine();
+  assert.equal(E.rptSumRanges('C', [9, 10, 11, 14, 15, 20]), 'C9:C11,C14:C15,C20'); assert.equal(E.rptSumRanges('C', []), '0');
+  const big = Array.from({ length: 3000 }, (_, k) => ({ id: 'z' + k, date: '2026-' + String(1 + (k % 12)).padStart(2, '0') + '-01', branchId: 'b' + (k % 7), branchName: 'فرع ' + (k % 7), status: ['approved', 'submitted', 'draft'][k % 3], totalRevenue: 1000.01 + k, totalExpenses: 1, expectedCashInSafe: 2, actualCashCount: 2, variance: (k % 5) - 2 }));
+  const D = clsDetailSpec(clsFilter(big, {}), {}), X = E.rptXlsxRows({}, D), tot = X.rows[X.rows.length - 1];
+  for (const c of tot.filter(x => x && x.f)) assert.ok(c.f.length < 8192, 'طول الصيغة ' + c.f.length);
+  assert.equal(tot[2].f.split(',').length, 2, 'نطاق لكل مجموعة'); assert.equal(tot[2].v, clsStats(big).all.rev);
+});

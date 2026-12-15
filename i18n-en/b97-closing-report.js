@@ -14,6 +14,7 @@ const EN_ = {
 "إخفاء التوزيع حسب الفرع": "Hide breakdown by branch",
 "نُزّل تقرير الإغلاقات (Excel) ✓": "Closings report downloaded (Excel) ✓",
 "تقرير الإغلاقات اليومية": "Daily closings report",
+"مرحّل للمراجعة + مسودة + مرفوض": "Submitted for review + draft + rejected",
 "تصدير الإغلاقات المصفّاة والإحصائية إلى Excel": "Export the filtered closings and statistics to Excel",
 "طباعة أو حفظ كـ PDF للإغلاقات المصفّاة والإحصائية": "Print or save as PDF the filtered closings and statistics",
 "تعذّر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة ثم اختر «حفظ كـ PDF»": "Could not open the print window — allow pop-ups, then choose \"Save as PDF\"",
@@ -28,4 +29,5 @@ export const RX = [
   [/^من (\u2066\d{4}-\d{2}-\d{2}\u2069) إلى (\u2066\d{4}-\d{2}-\d{2}\u2069)$/, 'From $1 to $2'],
   [/^من (\u2066\d{4}-\d{2}-\d{2}\u2069) فما بعد$/, 'From $1 onward'],
   [/^حتى (\u2066\d{4}-\d{2}-\d{2}\u2069)$/, 'Up to $1'],
+  [/^تنبيه: (\d+) من الإغلاقات المعتمدة أرقامها لا تطابق توقيع اعتمادها، فحُسبت ضمن «غير معتمد» حتى يُعاد اعتمادها$/, 'Warning: $1 approved closing(s) do not match their approval signature, so they are counted as "Not approved" until re-approved'],
 ];
