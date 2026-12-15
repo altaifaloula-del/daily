@@ -166,7 +166,7 @@ test('الخانة الواحدة: الفاتورة — الاسم الحر لل
   assert.match(s, /buyer: c \? \{ name: c\.name, vat: c\.tax \|\| '', address: c\.address \|\| '', crNo: c\.crNo \|\| '' \} : \{ name: \(x\.buyerName \|\| ''\)\.trim\(\) \}/, 'بناء buyer دون تغيير');
 });
 test('الخانة الواحدة: النصوص الجديدة مترجمة', async () => {
-  const m = await import('../i18n-en/b92-party-pick.js');
+  const m = await import('../i18n-en/b98-party-pick.js');
   for (const k of ['عميل غير مسجّل', 'بيانات العميل غير المسجّل', 'اسم العميل — ابحث في المسجّلين أو اكتب اسمًا جديدًا']) assert.ok(m.default[k], k);
   assert.ok(m.RX.some(([re]) => re.test('استخدام «شركة تجريبية» كعميل غير مسجّل')));
 });
