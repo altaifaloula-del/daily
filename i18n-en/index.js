@@ -139,6 +139,8 @@ import * as P104 from './b100-rfq-sup-search.js';   // منتقي موردي ط�
 parts.push(P104);
 import * as P103 from './b91-pos-barcode.js';   // v56.293 المعارض م1: الباركود في شاشة البيع
 parts.push(P103);
+import * as P107 from './b93-pos-units.js';   // v56.275 المعارض م2: وحدات القياس ورفع الصور من نقطة البيع
+parts.push(P107);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

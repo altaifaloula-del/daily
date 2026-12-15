@@ -46,6 +46,8 @@ export const ENGINE_EXPORTS = ['PIN_COLS', 'PIN_MIN_CV', 'PIN_PLAN_HEAD', 'pinBr
   'COMMS_KINDS', 'COMMS_JOB_ST', 'commsSendOn', 'commsCanApprove', 'commsRiy', 'commsQuietRiy', 'commsPhoneOk', 'commsMask', 'commsFilterOf', 'commsApprCanon', 'commsJobErr', 'commsAudience', 'commsJobMove', 'commsNextNo',
   // v56.51 — المقترحات الضريبية الأربعة
   'rcmOn', 'rcmRate', 'rcmSupOf', 'rcmInvAcc', 'rcmPrepaidAvail', 'rcmApply', 'rcmLines', 'whtSummary', 'whtDueDay', 'whtUnpaidAt', 'whtDueAlert', 'whtSettleWarn', 'siConvOn', 'SI_CONV_REASON', 'siConvOf', 'siConvCheck', 'siConvert', 'bdvOn', 'bdvMonths', 'bdvBasis', 'bdvStartOf', 'bdvAddMonths', 'bdvDocOf', 'bdvAmtOf', 'bdvCheck', 'bdvRecOf',
+  // v56.275 — نقطة البيع للمعارض م2: وحدات القياس
+  'uomOf', 'UOM_LIST', 'uomConv', 'lineUnits',
   // v56.52 — نقطة البيع المرحلة 3: المطعم
   'restCfg', 'coversOf', 'posWaiters', 'coversEff', 'salesByWaiter', 'tabRemain', 'tabSplitItems', 'tabSplitSet', 'tabPartPriced', 'tabSplitReset', 'tabPayPart', 'tabMerge', 'kdsStations', 'kdsStationOf', 'kdsStationsErr', 'kdsSplit', 'kdsPrepReport', 'kdsPrepSheets',
   // v56.53 — نقطة البيع المرحلة 5أ: العمل دون اتصال

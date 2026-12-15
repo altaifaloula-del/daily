@@ -1,0 +1,35 @@
+/* دفعة الترجمة b93 (P107) — v56.275 نقطة البيع للمعارض م2: البيع بكل وحدات القياس ورفع صور المنتجات من نقطة البيع (معطّلان افتراضيًا). */
+const EN_ = {
+"متر": "Meter",
+"سنتيمتر": "Centimeter",
+"متر مربع": "Square meter",
+"الطول": "Length",
+"المساحة": "Area",
+"الوحدة": "Unit",
+"وحدة البيع": "Sales unit",
+"وحدة البيع في نقطة البيع (اختياري)": "POS sales unit (optional)",
+"الكمية والسعر والمكوّنات لوحدة واحدة منها (سعر المتر للسجاد بالمتر). الوحدة البديلة تُباع بعدد الوحدات الأساسية فيها × سعرها.": "Quantity, price and components are per one unit (the meter price for carpet sold by the meter). An alternative unit sells as its number of base units × the base price.",
+"الوحدة البديلة": "Alternative unit",
+"كرتون، لفة…": "Carton, roll…",
+"المعامل": "Factor",
+"حذف الوحدة": "Remove unit",
+"+ وحدة بديلة": "+ Alternative unit",
+"البيع بوحدات القياس": "Sell by units of measure",
+"البيع بوحدات القياس (معطّل افتراضيًا) — متر وكيلو ولتر بالكسور، وحبة وكرتون وغيرها. تُحدَّد وحدة البيع والوحدات البديلة في نموذج المنتج": "Sell by units of measure (off by default) — meters, kilos and liters in fractions, and pieces, cartons and more. Set the sales unit and alternative units in the product form",
+"رفع صور المنتجات من نقطة البيع": "Upload product photos from the POS",
+"رفع صور المنتجات من نقطة البيع (معطّل افتراضيًا) — من «إضافة/تسعير أصناف» لمسؤول النظام، بالكاميرا أو من الملفات": "Upload product photos from the POS (off by default) — from “Add/price items” for the system admin, by camera or from files",
+"صور المنتجات": "Product photos",
+"بحث عن منتج لصورته": "Search a product for its photo",
+"بحث عن منتج…": "Search a product…",
+"اكتب اسم الوحدة البديلة": "Enter the alternative unit's name",
+"اختر وحدة البيع الأساسية قبل إضافة وحدة بديلة": "Choose the base sales unit before adding an alternative unit",
+};
+export default EN_;
+export const RX = [
+  [/^الكمية بـ(.+)$/, 'Quantity in $1'],
+  [/^وحدة البيع «(.+)» ليست في قائمة الوحدات$/, 'Sales unit “$1” is not in the units list'],
+  [/^معامل «(.+)» رقم موجب غير 1 \(كم (.+) فيها\)$/, 'The factor of “$1” is a positive number other than 1 (how many $2 it holds)'],
+  [/^الوحدة «(.+)» مكررة$/, 'Unit “$1” is repeated'],
+  [/^حُفظت صورة «(.+)» ✓$/, 'Saved the photo of “$1” ✓'],
+  [/^حُفظت صورة «(.+)» كما هي \(الخلفية مزدحمة\) ✓$/, 'Saved the photo of “$1” as is (busy background) ✓'],
+];

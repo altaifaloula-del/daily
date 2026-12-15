@@ -25,6 +25,7 @@ import { NrvCard } from './NrvCard.jsx';   // v56.174 (CS-01)
 import { nrvOn, canApproveJe } from '../../App.jsx';
 import { normScan } from '../../App.jsx';
 import { posBarcodeOn, posBarcodeErr } from '../../pos-barcode.js';   // v56.270 المعارض م1: باركود المنتج (معطّل افتراضيًا)
+import { posUnitsOn, posUnitsErr, posLineUnits } from '../../pos-units.js';   // v56.275 المعارض م2: وحدات البيع (معطّل افتراضيًا)
 
 export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView, pulse }) {
   // v56.90: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + الأصناف والسندات بالواجهة الجديدة؛ وإلا كما كان حرفيًا
@@ -359,6 +360,10 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
     // v56.270 (المعارض م1): باركود المنتج — يُحرَّر مع تفعيل الباركود في نقطة البيع، وبلا تفعيل يبقى ما سُجّل سابقًا كما هو
     if (posBarcodeOn(org)) { const bcE = posBarcodeErr(org.products, org.items, f.id, f.barcode, normScan, parts); if (bcE) return say(bcE, 'no'); const bcV = normScan(f.barcode || '').replace(/\s+/g, ''); if (bcV) rec.barcode = bcV; }
     else if (f.barcode) rec.barcode = f.barcode;
+    // v56.275 (المعارض م2): وحدة البيع والوحدات البديلة — تُحرَّر مع التفعيل، وبلا تفعيل يبقى ما سُجّل سابقًا كما هو
+    if (posUnitsOn(org)) { const alts = (f.altUnits || []).filter(a => a && (String(a.n || '').trim() || a.f)); const ue = posUnitsErr(f.sellUnit, alts, uomOf); if (ue) return say(ue, 'no');
+      const su = String(f.sellUnit || '').trim(); if (su) { rec.sellUnit = su; const L = posLineUnits({ sellUnit: su, altUnits: alts }).slice(1); if (L.length) rec.altUnits = L; } }
+    else { if (f.sellUnit) rec.sellUnit = f.sellUnit; if (f.altUnits) rec.altUnits = f.altUnits; }
     if (await commitOrg(d => ({ ...d, products: f.id ? (d.products || []).map(x => x.id === f.id ? rec : x) : [...(d.products || []), rec] }), {
       actionType: f.id ? 'update' : 'create', targetType: 'product', targetId: rec.id,
       title: f.id ? 'عدّل وصفة منتج' : 'أضاف منتجًا بوصفته', details: rec.name + ' · تكلفة ' + money(prodCost(rec))
@@ -816,6 +821,14 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
             <InfoNote t="صورة المنتج" className="hint">تُصغَّر تلقائيًا لتبقى خفيفة على أجهزة الفروع</InfoNote></Field>
             <Field label={'سعر البيع' + ((org.taxCfg || {}).enabled ? ' (شامل الضريبة)' : '')}>
               <input className="inp n" inputMode="decimal" value={prodF.sellPrice} onChange={e => setProdF(f => ({ ...f, sellPrice: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+            {posUnitsOn(org) && <Field label="وحدة البيع في نقطة البيع (اختياري)"><div data-produnits>
+              <UomSelect value={prodF.sellUnit || ''} label="وحدة البيع" onChange={v => setProdF(f => ({ ...f, sellUnit: v }))} />
+              <div className="hint">الكمية والسعر والمكوّنات لوحدة واحدة منها (سعر المتر للسجاد بالمتر). الوحدة البديلة تُباع بعدد الوحدات الأساسية فيها × سعرها.</div>
+              {(prodF.altUnits || []).map((a, i) => <div key={i} className="row" style={{ gap: 6, marginTop: 4 }}>
+                <input className="inp" style={{ flex: 1 }} aria-label="الوحدة البديلة" placeholder="كرتون، لفة…" value={a.n || ''} onChange={e => setProdF(f => ({ ...f, altUnits: f.altUnits.map((x, k) => k === i ? { ...x, n: e.target.value } : x) }))} />
+                <input className="inp n" style={{ width: 90 }} inputMode="decimal" aria-label="المعامل" placeholder={'كم ' + (prodF.sellUnit || 'وحدة')} value={a.f ?? ''} onChange={e => setProdF(f => ({ ...f, altUnits: f.altUnits.map((x, k) => k === i ? { ...x, f: e.target.value.replace(/[^\d.]/g, '') } : x) }))} />
+                <button className="btn sm gh" aria-label="حذف الوحدة" onClick={() => setProdF(f => ({ ...f, altUnits: f.altUnits.filter((_, k) => k !== i) }))}>×</button></div>)}
+              <button className="btn sm gh" style={{ marginTop: 4 }} onClick={() => setProdF(f => ({ ...f, altUnits: [...(f.altUnits || []), { n: '', f: '' }] }))}>+ وحدة بديلة</button></div></Field>}
             {posBarcodeOn(org) && <Field label="الباركود (اختياري)"><input className="inp num" dir="ltr" aria-label="باركود المنتج" data-prodbc value={prodF.barcode || ''} placeholder="امسحه بالماسح أو اكتبه — فارغ = باركود الصنف إن كان المنتج قطعة واحدة منه" onChange={e => setProdF(f => ({ ...f, barcode: e.target.value }))} /></Field>}
             {(posAppPricesOn(org) || Object.keys(prodF.appPrices || {}).length > 0) && <Field label="أسعار تطبيقات التوصيل (اختياري — فارغ = سعر المطعم)"><div className="row" style={{ gap: 6, flexWrap: 'wrap' }} data-appprices>
               {(org.deliveryApps || APPS).map(a => <label key={a.id} className="row" style={{ gap: 4, fontSize: 12, alignItems: 'center' }}>{a.n}
