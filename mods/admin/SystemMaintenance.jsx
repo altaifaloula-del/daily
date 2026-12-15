@@ -6,7 +6,7 @@ import { cloud, KEYS, brKey } from '../../storage';
 import { ShieldCheck, RefreshCw, Trash2, AlertTriangle, Check, Server, Bug, Activity, HardDrive } from 'lucide-react';
 import { archKey, archivePlan, nowISO, printA4, uid, dtLocal, posSplitBranch, posUnsplitBranch, posSplitOn } from '../../App.jsx';   // v41.7 + v52.7
 import { _xe } from '../../App.jsx';
-import { pinSplitPlan, pinSplitBranch, pinUnsplitBranch, pinUnsplitPlan, pinPlanRows, PIN_PLAN_HEAD, pinBranchesOf, PIN_MIN_CV } from '../../App.jsx';   // v56.264 HR-07: أرقام PIN في مستند خاص لكل فرع   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
+import { pinSplitPlan, pinSplitBranch, pinUnsplitBranch, pinUnsplitPlan, pinPlanRows, PIN_PLAN_HEAD, pinBranchesOf, PIN_MIN_CV } from '../../App.jsx';   // v56.274 HR-07: أرقام PIN في مستند خاص لكل فرع   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { clrCompare, clrLoad, clrOn, clrSeed, clrState, logAudit, clrRead, clrViewStats } from '../../App.jsx';   // v41.9 + v42.2
 import { auditFetch, invByBackfill, invByApply } from '../../App.jsx';   // v56.234 استكمال منشئ فواتير الموردين
 import { posrOn, posrCompare, posrLoad, posrSeed, posrState, posrRepair } from '../../App.jsx';   // v56.4 (POS 2a) سجلات فواتير نقطة البيع
@@ -2057,7 +2057,7 @@ function FdDiagView({ diag, isAdm, onVoid }) {
   </div>);
 }
 
-/* v56.264 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): أرقام PIN وبطاقات QR في مستند يكتبه مدير الفرع والمركز (لا الكاشير).
+/* v56.274 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): أرقام PIN وبطاقات QR في مستند يكتبه مدير الفرع والمركز (لا الكاشير).
    بفرع واحد في كل مرة: معاينة (قراءة فقط، بلا أي تجزئة، مع تصدير Excel) ← نسخة احتياطية على الجهاز ← نقل بتحقق ← تراجع.
    النقل على بيانات المنشأة الحية ينتظر موافقة المالك — هذه البطاقة أداة فقط، ولا يتغير شيء حتى يضغطها مسؤول النظام. */
 function PinDocCard({ org, ops, me, say, isAdm }) {

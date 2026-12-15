@@ -3268,9 +3268,9 @@ test('v52.7 فصل فواتير نقطة البيع شهريًا (G3-A): فحص 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-/* v56.264 HR-07 (قرار المالك 2026-12-14): نقل أرقام PIN إلى مستند خاص — البطاقة في صيانة النظام (بيانات وهمية، طبقة التخزين المحلية).
+/* v56.274 HR-07 (قرار المالك 2026-12-14): نقل أرقام PIN إلى مستند خاص — البطاقة في صيانة النظام (بيانات وهمية، طبقة التخزين المحلية).
    اللقطة: PIN256_SHOTS=PROJECT_AUDIT/V56/design/hr-pin-doc-256 (افتراضيًا tests/.cache/pin256). */
-test('v56.264 HR-07 نقل أرقام PIN: فحص الحالة، معاينة بلا أي تجزئة، نقل بتأكيد مكتوب (اليتيم يبقى)، ثم تراجع — من صيانة النظام', async () => {
+test('v56.274 HR-07 نقل أرقام PIN: فحص الحالة، معاينة بلا أي تجزئة، نقل بتأكيد مكتوب (اليتيم يبقى)، ثم تراجع — من صيانة النظام', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1400 } }, 'live/Admin/admin');
   p.removeAllListeners('dialog'); p.on('dialog', d => d.accept(d.type() === 'prompt' ? 'نقل' : undefined).catch(() => {}));
   const H1 = 'p2$' + '0'.repeat(32) + '$' + 'a'.repeat(64), SHA = 'c'.repeat(64);
@@ -3319,7 +3319,7 @@ test('v56.264 HR-07 نقل أرقام PIN: فحص الحالة، معاينة ب
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.264 HR-07 شاشة «أرقام PIN»: لا تظهر للكاشير، وتظهر لمدير الفرع والمدير الإقليمي والمالية (= [ROLES:HRPIN])', async () => {
+test('v56.274 HR-07 شاشة «أرقام PIN»: لا تظهر للكاشير، وتظهر لمدير الفرع والمدير الإقليمي والمالية (= [ROLES:HRPIN])', async () => {
   for (const [who, see] of [['cs', false], ['bm', true], ['rm', true], ['fin', true]]) {
     const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 900 } }, 'live/Hub/' + who + '/hr:attendance');
     await p.waitForTimeout(300);

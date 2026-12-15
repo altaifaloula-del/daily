@@ -53,7 +53,7 @@ export function composeLogical(values, meta = {}) {
   const org = values.rms8_org || null, core = values.rms8_core || {}, ops = {};
   const merge = (src) => Object.entries(src || {}).forEach(([k, v]) => { if (Array.isArray(v)) ops[k] = [...(ops[k] || []), ...v]; });
   merge(core);
-  // v56.264 (HR-07): الفرع المنقول (org.hrPinDoc.branches) أرقامه من مستند rms8_pin_<b> وحده — الحقل القديم في مستند فرعه مُتجاهَل كما في التطبيق
+  // v56.274 (HR-07): الفرع المنقول (org.hrPinDoc.branches) أرقامه من مستند rms8_pin_<b> وحده — الحقل القديم في مستند فرعه مُتجاهَل كما في التطبيق
   //   (يكتبه أي عضو)، فلا تكرار ولا عودة لرقم محقون. الفرع غير المنقول كما كان، ومستند أرقامه (إن بقي بعد تراجع) خامٌ في pin فقط.
   //   مراجعة الأمن (ج): الفرع المنقول بلا مستند أرقام في النسخة ⇒ [] (كالتطبيق: إغلاق آمن) لا الحقل القديم، ويُذكر في meta.pinMissing
   const pinOn = new Set(((org && org.hrPinDoc && Array.isArray(org.hrPinDoc.branches)) ? org.hrPinDoc.branches : []).filter(b => typeof b === 'string' && b));

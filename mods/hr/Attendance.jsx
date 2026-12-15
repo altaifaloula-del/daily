@@ -5,12 +5,12 @@ import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, q
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { attDay, attToday, attNextType, attKioskPlan, attLongOuts, hrCentralOf, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
 import { InfoNote } from '../ui/InfoTip.jsx';
-import { HR_PIN_WRITERS } from '../../App.jsx';   // v56.264 (HR-07): من يضبط الأرقام = القواعد [ROLES:HRPIN]
+import { HR_PIN_WRITERS } from '../../App.jsx';   // v56.274 (HR-07): من يضبط الأرقام = القواعد [ROLES:HRPIN]
 import { attGeoOn, attGeoConsentOf, ATT_GEO_NOTICE } from '../../att-geo-consent.js';   // v56.230 إشعار وموافقة الموقع (org.uiCfg.attGeo، مطفأ افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const isCashier = me.role === 'cashier';
-  const pinWriter = HR_PIN_WRITERS.includes(me.role);   // v56.264 (HR-07، قرار المالك 2026-12-14): القائمة نفسها في قواعد Firestore — اليوم = كل من له الحضور ما عدا الكاشير
+  const pinWriter = HR_PIN_WRITERS.includes(me.role);   // v56.274 (HR-07، قرار المالك 2026-12-14): القائمة نفسها في قواعد Firestore — اليوم = كل من له الحضور ما عدا الكاشير
   const events = ops.attendanceEvents || [];
   const pinRecOf = (empId) => ((ops.hrPins || []).find(p => p.employeeId === empId)) || null;
   const pinHashOf = (empId) => (pinRecOf(empId) || {}).pinHash || '';

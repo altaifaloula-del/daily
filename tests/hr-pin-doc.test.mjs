@@ -1,4 +1,4 @@
-/* v56.264 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): أرقام PIN في مستند خاص لكل فرع rms8_pin_<b>
+/* v56.274 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): أرقام PIN في مستند خاص لكل فرع rms8_pin_<b>
    الحالات 1–7 من docs/design/HR07_PIN_DOC_DESIGN.md §5 على طبقة التخزين المحلية (بلا سحابة) — كل البيانات وهمية. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

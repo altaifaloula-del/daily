@@ -85,7 +85,7 @@ service cloud.firestore {
     function isBranchDoc(id) { return isBrDoc(id) || isBfDoc(id) || isPosDoc(id) || isLybDoc(id); }
     // v41.7: أرشيف فواتير نقطة البيع القديمة لكل فرع وسنة — يقرؤه المركز ويكتبه مسؤول النظام وحده
     function isArchDoc(id)   { return baseId(id).matches('^rms8_arch_[A-Za-z0-9_-]{1,80}_[0-9]{4}$'); }
-    // v56.264 — HR-07 (قرار المالك 2026-12-14): أرقام PIN وبطاقات QR للحضور لكل فرع — ليس من isBranchDoc عمدًا
+    // v56.274 — HR-07 (قرار المالك 2026-12-14): أرقام PIN وبطاقات QR للحضور لكل فرع — ليس من isBranchDoc عمدًا
     //   (يقرؤه أعضاء الفرع كمستند الفرع، ويكتبه hrPinWriters وحدهم: لا الكاشير)
     function isPinDoc(id)    { return baseId(id).matches('^rms8_pin_[A-Za-z0-9_-]{1,80}$'); }
     function pinBranchOf(id) { return baseId(id).split('rms8_pin_')[1]; }
@@ -204,7 +204,7 @@ service cloud.firestore {
     function invBillers()     { return ['accountant', 'system_admin']; }
     // [ROLES:BRPUR] — v44.3: طلب الشراء من الفرع واستلام الفرع لأوامر الشراء (قرار المالك: مدير الفرع وحده)
     function brPurchasers()   { return ['branch_manager']; }
-    // [ROLES:HRPIN] — v56.264 HR-07 (قرار المالك 2026-12-14): من يضبط أرقام PIN وبطاقات QR للحضور = HR_PIN_WRITERS
+    // [ROLES:HRPIN] — v56.274 HR-07 (قرار المالك 2026-12-14): من يضبط أرقام PIN وبطاقات QR للحضور = HR_PIN_WRITERS
     function hrPinWriters()   { return ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'finance_department', 'system_admin']; }
     // = isAdmin() || (canBranch(فرع المستند) && دوره في hrPinWriters) — بقراءة العضوية مرة واحدة (بند الكتابة قريب من حد 1000 عملية تقييم؛
     //   isMember() مشروط قبله في البند نفسه فالعضوية قائمة ونشطة)
