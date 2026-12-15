@@ -1,7 +1,7 @@
 /* دفعة الترجمة b94 (P98) — v56.269: ربط بنود فواتير المبيعات وعروض الأسعار بالأصناف (org.siItems، مُطفأ افتراضيًا). */
 const EN_ = {
   "ربط بنود المبيعات بالأصناف": "Item-linked sales lines",
-  "في فاتورة المبيعات وعرض السعر: اختيار صنف من المخزون لكل بند (البند النصي الحر يبقى للخدمات) ومستودع للفاتورة (الافتراضي مستودع فرعها). الإصدار يخصم الكمية من المستودع، والإشعار الدائن يعيدها بتكلفة البيع الأصلية؛ في الجرد المستمر يقيّد المحرك القائم تكلفة المبيعات، وفي الدوري حركة كمية فقط. الرصيد السالب حسب السياسة في البطاقة التالية (الافتراضي: المنع مع تجاوز مسؤول النظام)، وفي الإشعار الدائن خيار «إرجاع البضاعة للمستودع». الفواتير السابقة كما هي.": "On sales invoices and quotations: pick an inventory item for each line (free-text lines remain for services) and a warehouse for the invoice (default: its branch warehouse). Issuing deducts the quantity from the warehouse and a credit note returns it at the original sale cost; under perpetual inventory the existing engine posts cost of sales, under periodic only the quantity moves. Negative stock follows the policy in the next card (default: block with system-admin override), and the credit note has a «Return goods to warehouse» option. Earlier invoices are unchanged.",
+  "في فاتورة المبيعات وعرض السعر: اختيار صنف من المخزون لكل بند (البند النصي الحر يبقى للخدمات) ومستودع للفاتورة (الافتراضي مستودع فرعها). الإصدار يخصم الكمية من المستودع، والإشعار الدائن يعيدها بتكلفة البيع الأصلية؛ في الجرد المستمر يقيّد المحرك القائم تكلفة المبيعات، وفي الدوري حركة كمية فقط. الرصيد السالب حسب السياسة في البطاقة التالية (الافتراضي: تنبيه فقط بقرار المالك)، وفي الإشعار الدائن خيار «إرجاع البضاعة للمستودع». الفواتير السابقة كما هي.": "On sales invoices and quotations: pick an inventory item for each line (free-text lines remain for services) and a warehouse for the invoice (default: its branch warehouse). Issuing deducts the quantity from the warehouse and a credit note returns it at the original sale cost; under perpetual inventory the existing engine posts cost of sales, under periodic only the quantity moves. Negative stock follows the policy in the next card (default: warn only, owner decision), and the credit note has a «Return goods to warehouse» option. Earlier invoices are unchanged.",
   "المستودع (للبنود المربوطة بأصناف)": "Warehouse (for item-linked lines)",
   "مستودع الفاتورة": "Invoice warehouse",
   "اختر الصنف لبند يُخصم من المخزون؛ البند بلا صنف (خدمة أو نص حر) لا يمس المخزون.": "Pick an item for a line to deduct it from stock; a line without an item (service or free text) does not touch stock.",
@@ -19,10 +19,12 @@ const EN_ = {
   "إرجاع البضاعة للمستودع": "Return goods to warehouse",
   "بلا إرجاع: الإشعار يعكس البيع والضريبة فقط ولا يمس المخزون (خطأ في السعر، أو بضاعة تالفة لم تُستلم).": "No return: the note reverses the sale and VAT only and does not touch stock (price error, or damaged goods not received back).",
   "الرصيد السالب في فواتير المبيعات المربوطة بالأصناف": "Negative stock on item-linked sales invoices",
-  "حين تكون كمية بند مربوط بصنف أكبر من المتاح في المستودع: المنع مع تجاوز مسؤول النظام بتأكيد يُسجَّل في سجل التدقيق (الافتراضي)، أو المنع دائمًا، أو تنبيه فقط.": "When an item-linked line exceeds what is available in the warehouse: block with a system-admin override confirmed and recorded in the audit log (default), always block, or warn only.",
+  "حين تكون كمية بند مربوط بصنف أكبر من المتاح في المستودع: تنبيه فقط لا يمنع الإصدار (الافتراضي بقرار المالك)، أو المنع مع تجاوز مسؤول النظام بتأكيد يُسجَّل في سجل التدقيق، أو المنع دائمًا.": "When an item-linked line exceeds what is available in the warehouse: warn only without blocking (default, owner decision), block with a system-admin override confirmed and recorded in the audit log, or always block.",
   "المنع مع تجاوز مسؤول النظام": "Block with system-admin override",
-  "المنع، ومسؤول النظام يتجاوز بتأكيد يُسجَّل في سجل التدقيق (الموصى به)": "Block; the system administrator may override with a confirmation recorded in the audit log (recommended)",
+  "المنع، ومسؤول النظام يتجاوز بتأكيد يُسجَّل في سجل التدقيق": "Block; the system administrator may override with a confirmation recorded in the audit log",
   "تنبيه فقط — لا يمنع الإصدار": "Warn only — does not block issuing",
+  "تنبيه فقط — لا يمنع الإصدار (الافتراضي)": "Warn only — does not block issuing (default)",
+  "تنبيه فقط": "Warn only",
   "المنع دائمًا — لا تجاوز لأحد": "Always block — no override",
   "تسري حين يُفعَّل «ربط بنود المبيعات بالأصناف».": "Applies when «Item-linked sales lines» is on.",
   "سياسة الرصيد السالب": "Negative-stock policy",
