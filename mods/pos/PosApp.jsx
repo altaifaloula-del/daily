@@ -23,7 +23,7 @@ import { posDevRegOn, posDevNoGet, posDevNoSet, posDevSrvTag, posDevKey, posDevT
 import { PosTileArt, tileArt, POS_ART_CSS } from './PosCatIcon.jsx';   // v56.84 أيقونات التصنيفات للمنتج بلا صورة (مطفأة افتراضيًا)
 import { posOffOn, POS_OB_USED, posObItem, posObSort, posStoreOpen, posLegacyQ, posObMigrate, posObRestore, posSyncRun, posSyncLogList, posSyncDelay, posSyncErr, posOffRetCheck, posOffRetPending, posOffRetReview, posLockRun, posOnMark, posOnFresh, posOnClear, posRetHashSrc, posOffRetAudit, posChainGaps } from '../../App.jsx';   // v56.53 العمل دون اتصال (مُطفأ افتراضيًا)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
-import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مطفأ افتراضيًا)
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
 /* v56.53 — صندوق الصادر (IndexedDB «muktasab-pos») حين org.posCfg.offline — بلا تفعيل لا يُفتح شيء ويبقى الطابور القديم حرفيًا.
    مرآة في الذاكرة (items) للقراءات المتزامنة (الترقيم وقائمة الفواتير)، والكتابة تُنتظر حتى تكتمل المعاملة؛ إن أخفقت ⇒ الطابور القديم (لا فقد). */

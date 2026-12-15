@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { FileSignature, Plus, Printer, Trash2, ArrowLeftRight } from 'lucide-react';
 import { money, today, uid, nowISO, printA4, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml } from '../../App.jsx';
-import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مطفأ افتراضيًا)
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
 const ST_CLS = { draft: 'b-dim', sent: 'b-sky', accepted: 'b-mint', rejected: 'b-rose', expired: 'b-amber', converted: 'b-mint' };
 

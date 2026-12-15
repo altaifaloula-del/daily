@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, Printer, Download, Check } from 'lucide-react';
 import { notesPack, printA4, makeXlsx, money, nowISO, _xe, rpOn, buildPartners } from '../../App.jsx';
-import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مطفأ افتراضيًا)
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
 const n2 = (v) => (v < 0 ? '(' + money(-v) + ')' : money(v));
 

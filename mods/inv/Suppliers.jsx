@@ -39,7 +39,7 @@ import { PartyBalNote } from './PartyBalNote.jsx';   // v56.217 رصيد الط�
 import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 فصل المهام
 import { landedOn } from '../../App.jsx';   // v56.131 التكاليف الإضافية للمشتريات (org.landedCfg.on، معطّلة افتراضيًا)
 import { LandedModal } from './LandedCost.jsx';
-import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مطفأ افتراضيًا)
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.266 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 const CashVouchersLazy = React.lazy(() => import('../acct/CashVouchers.jsx').then(m => ({ default: m.CashVouchers })));   // v56.95 نافذة سند الصرف القائمة نفسها — تُحمَّل عند طلبها فقط
 

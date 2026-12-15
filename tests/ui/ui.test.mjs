@@ -11405,7 +11405,7 @@ test('v56.262 وضع الفصل (H3d): المعتمِد يعدّل المبلغ�
   assert.deepEqual(errs2, []); await ctx2.close();
 });
 
-/* v56.266 — البحث بالاسم في قوائم اختيار الجهات (org.uiCfg.partyPick، مطفأ افتراضيًا). أسماء اصطناعية. لقطات قبل/بعد لمراجعة التصميم. */
+/* v56.266 — البحث بالاسم في قوائم اختيار الجهات (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك، والتجهيز يطفئه فتفعّله الاختبارات صراحةً). أسماء اصطناعية. لقطات قبل/بعد لمراجعة التصميم. */
 const PP_MANY = Array.from({ length: 120 }, (_, i) => ({ id: 'sx' + i, code: 'S-' + String(100 + i), name: ['مؤسسة', 'شركة', 'مصنع', 'متجر'][i % 4] + ' التوريد التجريبي ' + (i + 1), phone: '05000' + String(10000 + i) }));
 test('v56.266 طلب عروض الأسعار: البحث بالاسم بين 120 موردًا واختيار اثنين يحفظ معرّفيهما (قبل/بعد)', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
@@ -11472,5 +11472,131 @@ test('v56.266 فاتورة المورد: البحث بالاسم مع اختلا
   await p.selectOption('select[aria-label="صنف البند 1"]', 'i1'); await p.fill('input[aria-label="كمية البند 1"]', '2'); await p.fill('input[aria-label="سعر البند 1"]', '10');
   await p.locator('.modal [data-pm="credit"]').click(); await p.locator('button', { hasText: 'تسجيل الفاتورة' }).click(); await p.waitForTimeout(300);
   assert.deepEqual(await p.evaluate(() => window.cur.invoices.map(i => [i.supplierId, i.supplierName])), [['s7', 'شركة الأمل للتوريد']]);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.266 مراجعة التصميم: Enter بعد التركيز لا يغيّر الجهة، وTab يغلق القائمة، وحالة «لا جهة مطابقة» (مفردة)', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  await p.evaluate((M) => { window.setOrg(g => ({ ...g, suppliers: [...g.suppliers, ...M, { id: 's7', code: 'S-007', name: 'شركة الأمل للتوريد', phone: '0500000707' }], uiCfg: { ...(g.uiCfg || {}), partyPick: true } })); window.setOps(o => ({ ...o, invoices: [] })); }, PP_MANY); await p.waitForTimeout(300);
+  await p.locator('button', { hasText: 'فاتورة توريد جديدة' }).click(); await p.waitForTimeout(200);
+  const box = p.locator('[data-partypick="inv"]'); const inp = box.locator('[data-partypick-q]');
+  await inp.focus(); await p.waitForTimeout(100);
+  assert.equal(await box.locator('[data-partypick-list]').count(), 1, 'التركيز يفتح القائمة');
+  // الفاتورة الجديدة تبدأ بأول مورد (s1): الإبراز عليه نفسه، وEnter يُبقيه
+  { const ad0 = await inp.getAttribute('aria-activedescendant'); assert.ok(ad0); assert.equal(await p.locator('[id="' + ad0 + '"]').getAttribute('data-partypick-opt'), 's1'); }
+  await inp.press('Enter'); await p.waitForTimeout(100);
+  assert.equal(await inp.inputValue(), 'مؤسسة اللحوم الطازجة للتجارة');
+  // Tab يغلق القائمة
+  await inp.press('Tab'); await p.waitForTimeout(100);
+  assert.equal(await box.locator('[data-partypick-list]').count(), 0, 'الخروج بـ Tab يغلق القائمة');
+  // اختيار ثم تركيز جديد ثم Enter ⇒ القيمة نفسها، والإبراز على المختار
+  await inp.focus(); await inp.fill('شركه الامل'); await inp.press('Enter'); await p.waitForTimeout(100);
+  assert.equal(await inp.inputValue(), 'شركة الأمل للتوريد');
+  await inp.press('Tab'); await p.waitForTimeout(100); await inp.focus(); await p.waitForTimeout(150);
+  const ad = await inp.getAttribute('aria-activedescendant');
+  assert.ok(ad, 'الإبراز على المختار حاليًا');
+  assert.equal(await p.locator('[id="' + ad + '"]').getAttribute('data-partypick-opt'), 's7');
+  await inp.press('Enter'); await p.waitForTimeout(100);
+  assert.equal(await inp.inputValue(), 'شركة الأمل للتوريد', 'Enter بعد التركيز يُبقي المورد المختار');
+  // نص ثانوي بلون --dim و12px
+  await inp.focus(); await inp.fill('S-007'); await p.waitForTimeout(100);
+  const st = await box.locator('[data-partypick-opt="s7"] small').first().evaluate(e => { const c = getComputedStyle(e); return [c.fontSize, c.color]; });
+  const dim = await p.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--dim)'; document.querySelector('.rms').appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+  assert.deepEqual(st, ['12px', dim]);
+  // لا تطابق
+  await inp.fill('لا يوجد مورد بهذا الاسم'); await p.waitForTimeout(100);
+  assert.match(await box.locator('[data-partypick-list]').innerText(), /لا جهة مطابقة/);
+  await p.screenshot({ path: dir + '/07-nomatch-single-1440-ar.png' });
+  await inp.press('Escape');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.266 مراجعة التصميم (متعدد): زر إزالة الشارة 44×44 بأيقونة، والشارة تبقى وتُزال والجهة خارج التصفية، و«لا جهة مطابقة»، واسم القائمة غير اسم البحث', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
+  for (const [nm, opt] of [['08-rfq-nomatch-1440-ar', { viewport: { width: 1440, height: 1000 } }], ['09-rfq-nomatch-390-ar', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]]) {
+    const { p, errs, ctx } = await open(opt, 'live/Hub/admin/purchasing:rfq');
+    await p.evaluate((M) => { window.setOrg(g => ({ ...g, suppliers: [...g.suppliers, ...M], uiCfg: { ...(g.uiCfg || {}), partyPick: true } })); window.setOps(o => ({ ...o, rfqs: [] })); }, PP_MANY); await p.waitForTimeout(300);
+    await p.click('[data-rfq] button:has-text("طلب جديد")'); await p.waitForTimeout(200);
+    const W = p.locator('[data-partymulti="rfq"]');
+    assert.equal(await W.locator('[role=group]').getAttribute('aria-label'), 'قائمة الموردين');
+    assert.notEqual(await W.locator('[data-partymulti-q]').getAttribute('aria-label'), 'قائمة الموردين');
+    await p.check('[data-partymulti="rfq"] [data-partymulti-opt="sx5"] input'); await p.check('[data-partymulti="rfq"] [data-partymulti-opt="s2"] input');
+    await W.locator('[data-partymulti-q]').fill('لا يوجد مورد بهذا الاسم'); await p.waitForTimeout(100);
+    assert.equal(await W.locator('[data-partymulti-opt]').count(), 0);
+    assert.match(await W.locator('[data-partymulti-list]').innerText(), /لا جهة مطابقة/);
+    assert.equal(await W.locator('[data-partymulti-chip]').count(), 2, 'المختار يبقى ظاهرًا مع التصفية');
+    const rm = W.locator('[data-partymulti-chip="sx5"] [data-partymulti-rm]');
+    const bb = await rm.boundingBox(); assert.ok(bb.width >= 44 && bb.height >= 44, 'هدف اللمس ' + bb.width + '×' + bb.height);
+    const ch = await W.locator('[data-partymulti-chip="sx5"]').boundingBox(); assert.ok(ch.height < 40, 'ارتفاع الشارة لم يكبر: ' + ch.height);
+    assert.equal(await rm.locator('svg').count(), 1, 'أيقونة X');
+    await W.locator('[data-partymulti-chip="sx5"]').scrollIntoViewIfNeeded();
+    if (nm.includes('390')) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 2, 'لا تجاوز أفقي على الجوال');
+    await p.screenshot({ path: dir + '/' + nm + '.png' });
+    await rm.click(); await p.waitForTimeout(100);
+    assert.deepEqual(await W.locator('[data-partymulti-chip]').evaluateAll(es => es.map(e => e.getAttribute('data-partymulti-chip'))), ['s2'], 'أُزيلت وهي خارج التصفية');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
+test('v56.266 الكاشير: قائمة عميل الآجل داخل نافذة الدفع غير مقصوصة (390 و1440، فاتح وداكن) وEnter بعد التركيز لا يختار', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
+  const CU = Array.from({ length: 9 }, (_, i) => ({ id: 'pq' + i, key: 'cust:pq' + i, type: 'customer', name: 'عميل آجل تجريبي ' + (i + 1), code: 'C-' + (500 + i), posCredit: true, creditLimit: 5000, terms: 30 }));
+  for (const [w, h, mob] of [[390, 844, true], [1440, 1000, false]]) for (const dark of [false, true]) {
+    const opt = mob ? { viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h } };
+    const { p, errs, ctx } = await open(opt, 'live/PosApp/bm' + (dark ? '&dark' : ''));
+    await p.evaluate((CU) => {
+      window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), partyPick: true }, taxCfg: { enabled: true, rate: 15 }, posCfg: { branches: ['b1'], autoPrint: false, credit: true },
+        products: [{ id: 'k', name: 'كبسة', sellPrice: 58, cat: 'رئيسي' }], partners: [...(g.partners || []).filter(x => !String(x.id).startsWith('pq')), ...CU] }));
+      window.setOps(o => ({ ...o, posTabs: [], kdsTickets: [], posOrders: [] }));
+    }, CU); await p.waitForTimeout(400);
+    const ob = p.locator('button:has-text("فتح الوردية")'); if (await ob.count()) { await ob.click(); await p.waitForTimeout(400); }
+    await p.locator('.pos-tile:has-text("كبسة")').first().click();
+    if (mob) { await p.locator('button', { hasText: 'عرض الطلب والدفع' }).first().click(); await p.waitForTimeout(250); }
+    await p.locator('[data-credit]').first().click(); await p.waitForTimeout(200);
+    const box = p.locator('.modal [data-partypick="pos-credit"]'); const inp = box.locator('[data-partypick-q]');
+    await inp.focus(); await p.waitForTimeout(150);
+    { const ad0 = await inp.getAttribute('aria-activedescendant'); assert.ok(ad0 === null || await p.locator('[id="' + ad0 + '"]').getAttribute('data-partypick-opt') === '', 'الإبراز على «— اختر العميل —» لا على أول عميل'); }
+    await inp.press('Enter'); await p.waitForTimeout(100);
+    assert.equal(await inp.inputValue(), '— اختر العميل —', 'Enter بعد التركيز لم يختر عميلًا');
+    await inp.press('Tab'); await p.waitForTimeout(100); await inp.focus(); await p.waitForTimeout(150);
+    assert.equal(await box.locator('[data-partypick-list]').count(), 1, 'التركيز يفتح القائمة');
+    const ul = box.locator('[data-partypick-list]');
+    await ul.locator('[data-partypick-opt]').last().scrollIntoViewIfNeeded(); await p.waitForTimeout(100);
+    await ul.locator('[data-partypick-opt]').first().scrollIntoViewIfNeeded(); await p.waitForTimeout(100);
+    // كل حاوية قاصّة بين القائمة والنافذة يجب أن تحتوي القائمة كاملة (لا قصّ)
+    const clip = await ul.evaluate(el => { const r = el.getBoundingClientRect(); const out = []; for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { const c = getComputedStyle(a); if (/(auto|scroll|hidden|clip)/.test(c.overflow + c.overflowY + c.overflowX)) { const q = a.getBoundingClientRect(); if (r.top < q.top - 1 || r.bottom > q.bottom + 1 || r.left < q.left - 1 || r.right > q.right + 1) out.push([a.className, Math.round(r.top), Math.round(r.bottom), Math.round(q.top), Math.round(q.bottom)]); } if (a.classList.contains('mask')) break; } return { out, vh: innerHeight, top: r.top, bottom: r.bottom }; });
+    assert.deepEqual(clip.out, [], 'القائمة مقصوصة داخل: ' + JSON.stringify(clip.out));
+    assert.ok(clip.top >= 0 && clip.bottom <= clip.vh + 1, 'القائمة داخل الشاشة');
+    const nm = '10-pos-credit-' + w + '-' + (dark ? 'dark' : 'light');
+    await p.screenshot({ path: dir + '/' + nm + '.png' });
+    await inp.fill('عميل اجل ٤'); await p.waitForTimeout(100);   // همزة وأرقام هندية
+    await inp.press('Enter'); await p.waitForTimeout(100);
+    assert.equal(await inp.inputValue(), 'عميل آجل تجريبي 4');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+});
+
+test('v56.223 خانة الحساب: Enter بعد التركيز يُبقي الحساب المختار، وTab يغلق القائمة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 } }, 'live/Hub/admin/finhub:treasury');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), acctPick: true } }))); await p.waitForTimeout(300);
+  await p.locator('[data-tabcv]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-newcv="pv"]').click(); await p.waitForTimeout(150);
+  await p.locator('[data-cvpt="acc"]').click(); await p.waitForTimeout(150);
+  const inp = p.locator('.modal [data-acctpick-q]').first();
+  await inp.focus(); await p.waitForTimeout(100);
+  { const ad0 = await inp.getAttribute('aria-activedescendant');   // لا إبراز، أو إبراز خيار «بلا» المختار حاليًا — لا أول حساب
+    assert.ok(ad0 === null || await p.locator('[id="' + ad0 + '"]').getAttribute('data-acctpick-opt') === '', 'الإبراز ليس على حساب'); }
+  await inp.press('Enter'); await p.waitForTimeout(100);
+  assert.equal(await inp.inputValue(), '', 'Enter بعد التركيز لا يختار أول حساب');
+  await inp.fill('1201'); await inp.press('Enter'); await p.waitForTimeout(100);
+  const v = await inp.inputValue(); assert.match(v, /^1201 · /);
+  await inp.press('Tab'); await p.waitForTimeout(100);
+  assert.equal(await p.locator('.modal [data-acctpick-list]').count(), 0, 'Tab يغلق القائمة');
+  await inp.focus(); await p.waitForTimeout(100);
+  const ad = await inp.getAttribute('aria-activedescendant'); assert.ok(ad);
+  assert.equal(await p.locator('[id="' + ad + '"]').getAttribute('data-acctpick-opt'), '1201', 'الإبراز على المختار');
+  await inp.press('Enter'); await p.waitForTimeout(100);
+  assert.equal(await inp.inputValue(), v, 'Enter بعد التركيز يُبقي الحساب');
   assert.deepEqual(errs, []); await ctx.close();
 });

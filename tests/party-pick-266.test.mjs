@@ -103,3 +103,28 @@ test('كل موضع اختيار جهة ملفوف بالمكوّن والقائ
   assert.match(rd('mods/inv/Partners.jsx'), /mobHideS \? '' : p\.phone/);
   assert.match(rd('mods/admin/AppSettings.jsx'), /<PartyPickSwitch org=\{org\} commitOrg=\{commitOrg\}/);
 });
+test('مراجعة التصميم: التركيز يُبرز المختار أو لا شيء (Enter لا يختار أول خيار)، Tab يغلق، النص الثانوي --dim، زر الإزالة 44 بأيقونة، واسم القائمة مستقل', () => {
+  const c = rd('mods/ui/PartyPick.jsx');
+  assert.ok(!/setHi\(0\); \}\} onChange/.test(c) && !/onFocus=\{\(\) => \{ setOpen\(true\); setHi\(0\)/.test(c), 'التركيز لا يضع الإبراز على أول خيار');
+  assert.match(c, /onFocus=\{\(\) => \{ setOpen\(true\); setHi\(curIdx\(\)\); \}\} onBlur=\{\(\) => \{ setOpen\(false\); setQ\(''\); \}\}/);
+  assert.match(c, /e\.key === 'Enter'\) \{ if \(open && hi >= 0 && opts\[hi\]\)/);
+  assert.match(c, /setHi\(v\.trim\(\) \? \(emptyLabel \? 1 : 0\) : -1\)/, 'الكتابة لا تُبرز خيار «بلا»');
+  assert.match(c, /data-partypick-list onMouseDown=\{e => e\.preventDefault\(\)\}/, 'النقر على القائمة لا يُفقد التركيز');
+  assert.ok(!/var\(--faint\)/.test(c), 'لا --faint للنص'); assert.match(c, /const muted = \{ color: 'var\(--dim\)', fontSize: 12 \}/);
+  assert.match(c, /data-partymulti-rm style=\{\{ minHeight: 44, minWidth: 44/); assert.match(c, /<X size=\{16\} aria-hidden="true" \/>/);
+  assert.match(c, /role="group" aria-label=\{listLabel \|\| 'القائمة'\}/);
+  assert.match(rd('mods/inv/Rfq.jsx'), /listLabel="قائمة الموردين"/); assert.match(rd('mods/acct/ProfitBoard.jsx'), /listLabel="قائمة موردي المواد"/);
+  for (const f of ['mods/pos/PosApp.jsx', 'mods/inv/Rfq.jsx', 'mods/inv/Suppliers.jsx', 'mods/acct/Accounting.jsx', 'mods/inv/Partners.jsx'])
+    assert.ok(!/partyPick، مطفأ افتراضيًا/.test(rd(f)), f + ': تعليق قديم');
+});
+test('مراجعة التصميم: القائمة المنسدلة لا تُقصّ داخل النوافذ (تفتح للأعلى أو تقصر حسب المساحة) — عرض فقط', () => {
+  const h = rd('mods/ui/dropFit.js');
+  assert.match(h, /export function useDropFit\(box, open, max, dep\)/);
+  assert.ok(!/commit|setDoc|updateDoc|localStorage|#[0-9A-Fa-f]{3,6}\b/.test(h));
+  for (const f of ['mods/ui/PartyPick.jsx', 'mods/ui/AcctPick.jsx']) {
+    const c = rd(f);
+    assert.match(c, /const fit = useDropFit\(box, open, \d+, opts\.length\);/, f);
+    assert.match(c, /\.\.\.\(fit\.up \? \{ bottom: '100%', margin: '0 0 2px' \} : \{ top: '100%', margin: '2px 0 0' \}\)/, f);
+    assert.match(c, /maxHeight: fit\.maxH/, f);
+  }
+});

@@ -11,6 +11,8 @@ const EN_ = {
 "يظهر": "Showing",
 "— اكتب جزءًا من الاسم للتضييق": "— type part of the name to narrow down",
 "القائمة": "List",
+"قائمة الموردين": "Suppliers list",
+"قائمة موردي المواد": "Food suppliers list",
 "ابحث عن مورد": "Search for a supplier",
 "مورد مواد": "Food supplier",
 "ابحث عن مورد مواد": "Search for a food supplier",

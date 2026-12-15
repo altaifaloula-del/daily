@@ -19,7 +19,7 @@ import { BalCell, Field, Kpi, LOCK_MSG, Modal, MoneyField, NationalAddressFields
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { hrpCan } from '../../hr-pii.js';   // v56.241 (H2b) قرار المالك: رواتب الموظفين بالإجمالي فقط لمن لا يملك صلاحيتها   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { PartyPick } from '../ui/PartyPick.jsx';
-import { partyPickOn, partyFieldsMatch } from '../../party-pick.js';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مطفأ افتراضيًا)
+import { partyPickOn, partyFieldsMatch } from '../../party-pick.js';   // v56.266 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
 export function Partners({ org, ops, me, commit, commitOrg, say }) {
   const [filter, setFilter] = useState('all');
