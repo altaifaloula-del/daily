@@ -115,24 +115,26 @@ function PartyMultiBox({ parties, values, onToggle, getKey, ariaLabel, listLabel
   useEffect(() => { if (open && lst.current && lst.current.scrollIntoView) lst.current.scrollIntoView({ block: 'nearest' }); }, [open]);
   // الإغلاق بعد اكتمال النقر خارج المنتقي (click لا mousedown/blur): القائمة داخل مجرى الصفحة، وطيّها قبل رفع الزر كان يُزيح الزر المنقور (مثل «إنشاء الطلب») فيضيع النقر
   useEffect(() => { if (!open) return; const h = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); }; document.addEventListener('click', h); return () => document.removeEventListener('click', h); }, [open]);
+  // خروج التركيز من المنتقي كله (Tab أو لمس على آيفون حيث لا يصل click للمناطق غير التفاعلية) يغلق القائمة — بعد إطار كي لا يُزاح زر قيد النقر
+  const onOut = (e) => { const to = e.relatedTarget; if (to && box.current && box.current.contains(to)) return; if (to) requestAnimationFrame(() => setOpen(false)); };
   useEffect(() => { if (open && hi >= 0) { const el = document.getElementById(lid + '-' + hi); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); } }, [open, hi, lid]);
   const toggle = (k) => { if (onToggle) onToggle(k, !sel.includes(k)); };
   const key = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi(h => Math.min(h + 1, res.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); }
     else if (e.key === 'Enter') { if (open && hi >= 0 && res[hi]) { e.preventDefault(); toggle(K(res[hi])); } else e.preventDefault(); }
-    else if (e.key === 'Escape') { if (open) { e.stopPropagation(); setOpen(false); } }
+    else if (e.key === 'Escape') { if (open) { e.stopPropagation(); setOpen(false); setHi(-1); } }
     else if (e.key === 'Tab') setOpen(false);
     else if (e.key === 'Backspace' && !q && sel.length && onToggle) onToggle(sel[sel.length - 1], false);
   };
   const short = min > 0 && sel.length < min;
   return (
-    <div ref={box} data-partymulti={dataTag || ''} style={{ display: 'grid', gap: 8 }}>
+    <div ref={box} data-partymulti={dataTag || ''} style={{ display: 'grid', gap: 8 }} onBlur={onOut}>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }} data-partymulti-sel>
-        <small style={{ color: 'var(--dim)' }}>المختار: <b className="num">{sel.length}</b></small>
+        <small style={{ color: 'var(--dim)' }} aria-live="polite">المختار: <b className="num">{sel.length}</b></small>
         {short ? <small style={{ color: 'var(--amber)' }} data-partymulti-min>{'المطلوب ' + min + ' على الأقل'}</small> : null}
         {sel.map(k => { const p = byKey.get(k); const nm = p ? p.name : k; return <span key={k} className="pf-chip on" style={{ cursor: 'default' }} data-partymulti-chip={k}>
-          <bdi>{nm}</bdi><button type="button" className="btn sm gh" data-partymulti-rm style={{ minHeight: 44, minWidth: 44, padding: 0, marginBlock: -12, marginInlineStart: -6, marginInlineEnd: -10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 0, background: 'transparent' }} aria-label={'إزالة ' + nm + ' من المختار'} onMouseDown={e => { if (open) e.preventDefault(); }} onClick={() => onToggle && onToggle(k, false)}><X size={16} aria-hidden="true" /></button></span>; })}
+          <bdi>{nm}</bdi><button type="button" className="btn sm gh" data-partymulti-rm style={{ minHeight: 44, minWidth: 44, padding: 0, marginBlock: -12, marginInlineStart: -6, marginInlineEnd: -10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 0, background: 'transparent' }} aria-label={'إزالة ' + nm + ' من المختار'} onMouseDown={e => { if (open) e.preventDefault(); }} onClick={() => { if (onToggle) onToggle(k, false); if (inp.current) inp.current.focus({ preventScroll: true }); }}><X size={16} aria-hidden="true" /></button></span>; })}
       </div>
       <div style={{ minWidth: 0 }}>
         <div style={{ position: 'relative' }}><span aria-hidden="true" style={{ position: 'absolute', insetInlineStart: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--dim)', display: 'inline-flex', pointerEvents: 'none' }}><Search size={16} /></span>
@@ -147,10 +149,10 @@ function PartyMultiBox({ parties, values, onToggle, getKey, ariaLabel, listLabel
           {res.map((p, i) => { const k = K(p), on = sel.includes(k); return <div key={k} id={lid + '-' + i} role="option" aria-selected={on} aria-label={(itemLabel ? itemLabel + ' ' : '') + p.name} data-partymulti-opt={k}
             onMouseDown={e => { e.preventDefault(); toggle(k); }} onMouseEnter={() => setHi(i)}
             style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', minHeight: 44, padding: '6px 10px', borderRadius: 8, cursor: 'pointer', fontSize: 13, background: i === hi ? 'var(--acc-soft)' : 'transparent', outline: on ? '1px solid var(--acc, var(--brass))' : 0, outlineOffset: -1 }}>
-            <span aria-hidden="true" style={{ width: 18, height: 18, flex: '0 0 18px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 5, border: '1.5px solid ' + (on ? 'var(--acc, var(--brass))' : 'var(--line)'), background: on ? 'var(--acc, var(--brass))' : 'transparent', color: 'var(--ink2)' }}>{on ? <Check size={13} /> : null}</span>
+            <span aria-hidden="true" style={{ width: 18, height: 18, flex: '0 0 18px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 5, border: '1.5px solid ' + (on ? 'var(--txt)' : 'var(--dim)'), background: on ? 'var(--txt)' : 'transparent', color: 'var(--ink2)' }}>{on ? <Check size={13} /> : null}</span>
             <span style={{ fontWeight: 600 }}><bdi><Hl text={p.name} q={q} /></bdi></span><MultiMeta p={p} q={q} /></div>; })}
-          {all.length > res.length && <div style={{ padding: '8px 10px', ...muted }}>يظهر <span className="num">{res.length}</span> من <span className="num">{all.length}</span> — اكتب جزءًا من الاسم للتضييق</div>}
         </div>}
+        {open && all.length > res.length && <div style={{ padding: '6px 10px', ...muted }} data-partymulti-more>يظهر <span className="num">{res.length}</span> من <span className="num">{all.length}</span> — اكتب جزءًا من الاسم للتضييق</div>}
       </div>
     </div>);
 }

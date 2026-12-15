@@ -11802,7 +11802,26 @@ test('v56.284 طلب عروض الأسعار: البحث أساسي — رقم �
     await q2.fill('النور'); await W2.locator('[data-partymulti-opt]').first().click(); await q2.fill('الوفاء'); await p2.waitForTimeout(150);
     if (!en) assert.ok(await p2.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 2, 'لا تجاوز أفقي على الجوال');
     const ob = await W2.locator('[data-partymulti-opt]').first().boundingBox(); assert.ok(ob.height >= 44, 'هدف اللمس ' + ob.height);
+    if (en) assert.match(await W2.locator('[data-partymulti-sel]').innerText(), /At least 2 required/, 'التلميح مترجم');
     await p2.screenshot({ path: dir + '/' + nm + '.png' });
     assert.deepEqual(e2, []); await ctx2.close();
   }
+});
+
+test('v56.284 لوحة الربحية: موردو المواد بالمنتقي نفسه (بحث واختيار وإزالة) يحفظ المعرّفات نفسها', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/rfq-sup-search-284'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/analytics:profit');
+  await p.evaluate((M) => window.setOrg(g => ({ ...g, suppliers: [...g.suppliers, ...M], uiCfg: { ...(g.uiCfg || {}), partyPick: true } })), RS_SUP); await p.waitForTimeout(300);
+  await p.locator('.card select.sel').nth(0).selectOption('purchases'); await p.waitForTimeout(150);
+  const W = p.locator('[data-partymulti]').filter({ has: p.locator('[aria-label="ابحث عن مورد مواد"]') });
+  assert.equal(await W.count(), 1);
+  const q = W.locator('[data-partymulti-q]');
+  await q.fill('اللحوم'); await W.locator('[data-partymulti-opt="s1"]').click();
+  await q.fill('الوفاء 4'); await W.locator('[data-partymulti-opt]').first().click();
+  await W.scrollIntoViewIfNeeded(); await p.screenshot({ path: dir + '/07-profit-food-suppliers-1440-ar.png' });
+  assert.deepEqual(await W.locator('[data-partymulti-chip]').evaluateAll(es => es.map(e => e.getAttribute('data-partymulti-chip'))), ['s1', 'rs3']);
+  await W.locator('[data-partymulti-chip="s1"] [data-partymulti-rm]').click(); await p.waitForTimeout(80);
+  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-partymulti-q')), true, 'التركيز يعود لخانة البحث بعد الإزالة');
+  assert.deepEqual(await W.locator('[data-partymulti-chip]').evaluateAll(es => es.map(e => e.getAttribute('data-partymulti-chip'))), ['rs3']);
+  assert.deepEqual(errs, []); await ctx.close();
 });

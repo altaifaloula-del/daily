@@ -64,7 +64,7 @@ test('المصدر: البحث أساسي بلا جدار مربعات، وال�
   assert.match(box, /role="combobox"/); assert.match(box, /role="listbox" aria-multiselectable="true"/);
   assert.match(box, /onToggle\(k, !sel\.includes\(k\)\)/, 'الاختيار يمر عبر onToggle بالمفتاح نفسه');
   assert.match(box, /e\.key === 'Backspace' && !q && sel\.length/);
-  assert.match(box, /if \(open\) \{ e\.stopPropagation\(\); setOpen\(false\); \}/, 'Esc يغلق القائمة دون النافذة');
+  assert.match(box, /if \(open\) \{ e\.stopPropagation\(\); setOpen\(false\); setHi\(-1\); \}/, 'Esc يغلق القائمة دون النافذة');
   assert.ok(!/commit|setDoc|updateDoc|localStorage/.test(box), 'عرض واختيار فقط');
   const r = rd('mods/inv/Rfq.jsx');
   assert.match(r, /parties=\{supPick\} getKey=\{s => s\.id\} values=\{ed\.suppliers\} min=\{2\}/);
