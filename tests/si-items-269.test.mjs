@@ -117,7 +117,7 @@ test('الطريقة الدورية: حركة كمية فقط بلا قيد تك
   assert.equal(E.stockByWh(org(), ops).byWh['wh-main'].rug, 17);
 });
 
-test('الرصيد السالب: تنبيه لا يمنع — الحارس المركزي لا يرفض حركة البيع', () => {
+test('الرصيد السالب: الحارس المركزي العام لا يرفض حركة البيع، والنقص يُحسب بالصنف (السياسة في siNegCheck)', () => {
   const I = inv({ lines: [{ desc: 'سجادة', qty: 25, price: 100, vatRate: 15, net: 2500, vat: 375, itemId: 'rug' }] });
   const before = { stockMoves: opening };
   const after = { stockMoves: [...opening, ...E.siStockMoves(org(), [], I)] };
@@ -139,4 +139,90 @@ test('عرض السعر: الربط بالصنف ينتقل في sqCalc، وال
   const C = E.sqCalc([{ desc: 'سجادة', qty: '2', price: '100', vatRate: '15', itemId: 'rug' }, { desc: 'تركيب', qty: '1', price: '50', vatRate: '15' }]);
   assert.equal(C.lines[0].itemId, 'rug');
   assert.equal('itemId' in C.lines[1], false);
+});
+
+/* ===== بعد المراجعة المستقلة (المحاسبية والتصميمية) — كلها تفشل قبل التصحيح ===== */
+const whOrg = (extra = {}) => org({ warehouses: [{ id: 'wh-main', name: 'الرئيسي', kind: 'main' }, { id: 'wh-b1', name: 'مستودع الفرع', kind: 'branch', branchId: 'b1', parentId: 'wh-main' }], ...extra });
+
+test('(4) فرع قيد التكلفة = فرع الفاتورة لا فرع المستودع (المستودع الرئيسي بلا فرع)', () => {
+  const O = whOrg({ purchaseCfg: { perpetualFrom: '2026-01' } });
+  const I = inv(); const C = cn();
+  const mv1 = E.siStockMoves(O, [], I), mv2 = E.siStockMoves(O, [I], C);
+  assert.equal(mv1[0].branchId, 'b1', 'الحركة تحمل فرع الفاتورة');
+  const ops = { salesInvoices: [I, C], stockMoves: [...opening, ...mv1, ...mv2] };
+  const A = E.buildAccounting(O, ops);
+  assert.equal(stk(A, 'si_si1_0').branchId, 'b1', 'تكلفة المبيعات على فرع الإيراد');
+  assert.equal(stk(A, 'si_cn1_0').branchId, 'b1', 'عكسها على الفرع نفسه');
+  // حركة بلا branchId (احتياط): يُؤخذ فرع المستند من سجل الفواتير
+  const ops2 = { ...ops, stockMoves: ops.stockMoves.map(m => m.siId ? (({ branchId, ...r }) => r)(m) : m) };
+  assert.equal(stk(E.buildAccounting(O, ops2), 'si_si1_0').branchId, 'b1');
+  // الحركات اليدوية كما كانت: فرع المستودع
+  const A3 = E.buildAccounting(O, { stockMoves: [...opening, { id: 'w1', itemId: 'rug', kind: 'waste', qty: -1, date: '2026-01-11', at: '2026-01-11T10:00:00Z' }] });
+  assert.equal(stk(A3, 'w1').branchId, '');
+});
+
+test('(5) الإشعار الدائن بلا «إرجاع البضاعة للمستودع» لا يولّد حركة، والخيار داخل البصمة متى وُجد فقط', () => {
+  const I = inv();
+  assert.equal(E.siCnHasLinked(org(), [I], I), true);
+  assert.equal(E.siCnHasLinked(org(), [], inv({ whId: undefined })), false);
+  assert.deepEqual(E.siStockMoves(org(), [I], cn({ restock: false })), [], 'خطأ سعر أو تالف لم يُستلم');
+  assert.equal(E.siStockMoves(org(), [I], cn({ restock: true })).length, 1);
+  assert.equal(E.siStockMoves(org(), [I], cn()).length, 1, 'بلا الحقل (قبل الخيار) يُعاد كما كان');
+  const base = cn(); const s0 = E.siStamp([I], base);
+  const sU = E.siStamp([I], { ...base, restock: undefined }); assert.equal(sU.hash, s0.hash, 'بلا الحقل: البصمة كما كانت');
+  const sF = E.siStamp([I], { ...base, restock: false }); assert.notEqual(sF.hash, s0.hash);
+  assert.equal(E.siVerify([sF]).ok, true);
+  assert.equal(E.siVerify([{ ...sF, restock: true }]).ok, false, 'تغيير الخيار بعد الإصدار يكسر البصمة');
+});
+
+test('(6) تقرير الاستهلاك: بيع الفاتورة المربوطة نظري وفعلي معًا (لا انحراف وهمي في الرئيسي)، ويُحتسب لمستودع الفرع', () => {
+  const O = whOrg();
+  const Im = inv(), Ib = inv({ id: 'si2', whId: 'wh-b1' });
+  const ops = { stockMoves: [...opening, ...E.siStockMoves(O, [], Im), ...E.siStockMoves(O, [], Ib), ...E.siStockMoves(O, [Im], cn())], whMoves: [] };
+  const m = E.usageReport(O, ops, 'wh-main', '2026-01-01', '2026-01-31').rows.find(r => r.id === 'rug');
+  assert.ok(m); assert.equal(m.theo, 2, '3 − 1 مرتجع'); assert.equal(m.out, 2); assert.equal(m.waste, 0); assert.equal(m.dq, 0, 'لا انحراف');
+  const b = E.usageReport(O, ops, 'wh-b1', '2026-01-01', '2026-01-31').rows.find(r => r.id === 'rug');
+  assert.ok(b, 'حركة الفرع في stockMoves تُحتسب'); assert.equal(b.theo, 3); assert.equal(b.out, 3); assert.equal(b.dq, 0);
+});
+
+test('(7) المحرك يرفض الإشعار الدائن بتاريخ يسبق الفاتورة الأصلية', () => {
+  const I = inv();
+  const P = E.siStockPlan(org(), [I], cn({ date: '2026-01-09' }));
+  assert.deepEqual(P.moves, []); assert.match(P.err, /قبل تاريخ الفاتورة 2026-01-10/);
+  assert.equal(E.siStockPlan(org(), [I], cn({ date: '2026-01-10' })).err, '', 'اليوم نفسه مقبول');
+  assert.match(E.siStockPlan(org(), [I], cn({ date: '2026-01-09', restock: false })).err, /قبل/, 'ولو بلا إرجاع بضاعة');
+});
+
+test('(8) سياسة الرصيد السالب: block_admin_override افتراضيًا، وwarn، وblock', () => {
+  const ops = { stockMoves: opening };
+  const L = [{ desc: 'سجادة', qty: 25, itemId: 'rug' }];
+  const adm = { role: 'system_admin', name: 'م' }, acc = { role: 'accountant', name: 'ح' };
+  assert.equal(E.siNegMode(org({ siItems: { on: true } })), 'block_admin_override');
+  let r = E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', L, acc, false);
+  assert.deepEqual([r.block, r.canOverride, r.neg.length], [true, false, 1], 'غير المسؤول ممنوع');
+  r = E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', L, acc, true); assert.equal(r.block, true, 'ولا يتجاوز ولو طلب');
+  r = E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', L, adm, false); assert.deepEqual([r.block, r.canOverride], [true, true], 'المسؤول يحتاج تأكيدًا صريحًا');
+  r = E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', L, adm, true); assert.equal(r.block, false);
+  assert.match(E.siNegAudit(org(), r.neg), /تجاوز الرصيد السالب.*سجادة 2×3 المطلوب 25 والمتاح 20/);
+  r = E.siNegCheck(org({ siItems: { on: true, negStock: 'warn' } }), ops, 'wh-main', L, acc, false); assert.deepEqual([r.block, r.neg.length], [false, 1], 'تنبيه فقط');
+  r = E.siNegCheck(org({ siItems: { on: true, negStock: 'block' } }), ops, 'wh-main', L, adm, true); assert.equal(r.block, true, 'المنع لا يتجاوزه أحد');
+  assert.equal(E.siNegCheck(org({ siItems: { on: true } }), ops, 'wh-main', [{ desc: 'س', qty: 5, itemId: 'rug' }], acc, false).block, false, 'الكمية متاحة');
+  assert.equal(E.siNegMode(org({ siItems: { on: true, negStock: 'xx' } })), 'block_admin_override', 'قيمة غير معروفة ⇒ الافتراضي');
+});
+
+test('(9) تعبئة البند من الصنف: السعر قبل الضريبة من سعر البيع الشامل، والوحدة، وصورة المنتج إن وُجدت', () => {
+  const tax = { taxCfg: { enabled: true, rate: 15 } };
+  const I2 = [...items, { id: 'old', name: 'ماء', unit: 'كرتون', type: 'sale', sellPrice: 23 }, { id: 'cola', name: 'مشروب', unit: 'علبة', type: 'stock' }, { id: 'two', name: 'عصير', unit: 'حبة', type: 'stock' }];
+  const prods = [{ id: 'p1', name: 'مشروب', sellPrice: 5.75, parts: [{ itemId: 'cola', qty: 1 }], img: 'data:image/webp;base64,AAAA' },
+    { id: 'p2', name: 'عصير صغير', sellPrice: 4, parts: [{ itemId: 'two', qty: 1 }] }, { id: 'p3', name: 'عصير كبير', sellPrice: 6, parts: [{ itemId: 'two', qty: 1 }] },
+    { id: 'p4', name: 'وجبة', sellPrice: 30, parts: [{ itemId: 'rug', qty: 1 }, { itemId: 'cola', qty: 1 }] }];
+  const O = { items: I2, products: prods, ...tax };
+  assert.deepEqual(E.siItemFill(O, 'old'), { price: 20, vatRate: 15, unit: 'كرتون', img: '', src: 'item' }, '23 شامل ⇒ 20 قبل الضريبة');
+  assert.deepEqual(E.siItemFill(O, 'cola'), { price: 5, vatRate: 15, unit: 'علبة', img: 'data:image/webp;base64,AAAA', src: 'product' });
+  assert.equal(E.siItemFill(O, 'two').price, null, 'منتجان بسعرين ⇒ لا تخمين');
+  assert.equal(E.siItemFill(O, 'rug').price, null, 'المنتج المركّب ليس سعرًا للصنف');
+  assert.equal(E.siItemFill({ ...O, taxCfg: { enabled: false } }, 'old').price, 23, 'بلا ضريبة: السعر كما هو');
+  assert.equal(E.siItemFill({ ...O, taxCfg: { enabled: false } }, 'old').vatRate, 0);
+  assert.equal(E.siItemFill({ ...O, products: [{ ...prods[0], img: 'javascript:x' }] }, 'cola').img, '', 'صورة غير data:image تُهمل');
+  assert.equal(E.siItemFill(O, 'nope'), null);
 });

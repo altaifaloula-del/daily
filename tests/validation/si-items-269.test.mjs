@@ -64,3 +64,16 @@ test('التوافق الرجعي: الفاتورة نفسها بلا ربط ص�
   const plain = { id: 'si9', kind: 'invoice', date: '2026-03-05', branchId: 'b1', lines: [{ desc: 'سجادة', qty: 3, price: 100, vatRate: 15, net: 300, vat: 45 }] };
   assert.deepEqual(E.siStockMoves(O, [], plain), []);
 });
+
+test('(بعد المراجعة) الإيراد وتكلفته على الفرع نفسه ولو صُرفت البضاعة من المستودع الرئيسي', { skip: E ? false : why }, () => {
+  const O = org(true);
+  const open = [{ id: 'o1', whId: 'wh-main', itemId: 'rug', kind: 'in', qty: 10, unitCost: 60, date: '2026-03-01', at: '2026-03-01T08:00:00Z' }];
+  const inv = E.siStamp([], { id: 'si1', kind: 'invoice', type: 'simplified', entityId: 'primary', branchId: 'b1', date: '2026-03-05', time: '10:00', customerKey: '', buyer: { name: '' }, whId: 'wh-main',
+    lines: [{ desc: 'سجادة', qty: 2, price: 100, vatRate: 15, net: 200, vat: 30, itemId: 'rug' }], net: 200, vat: 30, total: 230, terms: 'cash', fund: '1101', inClosing: false, receipts: [], by: 'م', at: '2026-03-05T10:00:00Z' }, O);
+  const A = E.buildAccounting(O, { salesInvoices: [inv], stockMoves: [...open, ...E.siStockMoves(O, [], inv)], whMoves: [], whTransfers: [] });
+  // المتوقع يدويًا لفرع b1: إيراد 200 (دائن 4102) وتكلفة 2 × 60 = 120 (مدين 5505)؛ ولا تكلفة مبيعات بلا فرع
+  const byBr = (br, code, side) => A.entries.filter(e => (e.branchId || '') === br).flatMap(e => e.lines).filter(l => l.code === code).reduce((a, l) => a + (l[side] || 0), 0);
+  assert.equal(Math.round(byBr('b1', '5505', 'debit') * 100) / 100, 120);
+  assert.equal(Math.round(byBr('', '5505', 'debit') * 100) / 100, 0);
+  assert.ok(byBr('b1', '4102', 'credit') > 0, 'الإيراد على b1');
+});

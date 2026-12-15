@@ -4198,25 +4198,125 @@ test('v56.269 ربط بنود المبيعات بالأصناف: الفاتور�
   await p.locator('button:has-text("فاتورة مبيعات")').last().click(); await p.waitForTimeout(300);
   assert.equal(await p.locator('[data-itempick]').count(), 0, 'معطّل افتراضيًا: لا اختيار صنف');
   await p.locator('button:has-text("إلغاء")').last().click(); await p.waitForTimeout(200);
-  await p.evaluate(() => window.setOrg(o => ({ ...o, siItems: { on: true } }))); await p.waitForTimeout(300);
+  // (9) منتج نقطة بيع من الصنف i2 وحده بكمية 1 بسعر شامل 11.5 وصورة ⇒ سعر الوحدة قبل الضريبة 10 والصورة المصغّرة والوحدة
+  await p.evaluate(() => window.setOrg(o => ({ ...o, siItems: { on: true }, taxCfg: { ...(o.taxCfg || {}), enabled: true, rate: 15 },
+    products: [...(o.products || []), { id: 'p-tm', name: 'طماطم كيلو', sellPrice: 11.5, parts: [{ itemId: 'i2', qty: 1 }], img: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }] }))); await p.waitForTimeout(300);
   await p.locator('button:has-text("فاتورة مبيعات")').last().click(); await p.waitForSelector('[data-itempick]');
+  await p.selectOption('[aria-label="صنف البند 1"]', 'i2');
+  assert.equal(await p.locator('input[placeholder="سعر الوحدة"]').first().inputValue(), '10', 'السعر قبل الضريبة من سعر البيع الشامل');
+  assert.equal(await p.locator('[data-si-thumb]').count(), 1, 'صورة المنتج'); assert.match(await p.locator('[data-si-unit]').first().innerText(), /كجم/);
+  await p.locator('input[placeholder="سعر الوحدة"]').first().fill('12');
   await p.selectOption('[aria-label="صنف البند 1"]', 'i1');
+  assert.equal(await p.locator('input[placeholder="سعر الوحدة"]').first().inputValue(), '12', 'السعر المكتوب يدويًا لا يُستبدل');
   await p.locator('input[placeholder="الكمية"]').first().fill('2'); await p.locator('input[placeholder="سعر الوحدة"]').first().fill('100');
   assert.ok(await p.locator('[data-si-wh]').count() === 1);
+  // (8) المستودع الرئيسي بلا رصيد ⇒ منع افتراضي، ومسؤول النظام يتجاوز بتأكيد صريح
+  await p.waitForSelector('[data-si-neg-mode="block_admin_override"]'); assert.equal(await p.locator('[data-si-negok]').count(), 1);
   if (process.env.SHOT269) await p.locator('.modal, [role="dialog"]').last().screenshot({ path: process.env.SHOT269 }).catch(() => { });
   const n0 = await p.evaluate(() => (window.cur.stockMoves || []).length);
+  await p.locator('button:has-text("إصدار وطباعة")').last().click(); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => (window.cur.stockMoves || []).length), n0, 'لا إصدار بلا تأكيد'); assert.match(await p.evaluate(() => window.lastSay), /أكّد التجاوز/);
+  await p.locator('[data-si-negok] input').check();
   await p.locator('button:has-text("إصدار وطباعة")').last().click(); await p.waitForTimeout(800);
-  const a = await p.evaluate(() => ({ inv: (window.cur.salesInvoices || []).slice(-1)[0], mv: (window.cur.stockMoves || []).slice(-1)[0], n: (window.cur.stockMoves || []).length }));
+  const a = await p.evaluate(() => ({ inv: (window.cur.salesInvoices || []).slice(-1)[0], mv: (window.cur.stockMoves || []).slice(-1)[0], n: (window.cur.stockMoves || []).length, say: window.lastSay }));
   assert.equal(a.n, n0 + 1, 'حركة واحدة'); assert.equal(a.inv.lines[0].itemId, 'i1'); assert.equal(a.inv.lines[0].desc, 'لحم غنم', 'البيان من اسم الصنف');
-  assert.deepEqual([a.mv.kind, a.mv.itemId, a.mv.qty, a.mv.whId, a.mv.siId], ['sale', 'i1', -2, a.inv.whId, a.inv.id]);
+  assert.equal('_ap' in a.inv.lines[0], false, 'علامة التعبئة لا تُحفظ');
+  assert.deepEqual([a.mv.kind, a.mv.itemId, a.mv.qty, a.mv.whId, a.mv.siId, a.mv.branchId], ['sale', 'i1', -2, a.inv.whId, a.inv.id, a.inv.branchId]);
+  assert.match(a.say, /عدد البنود المخصومة من .+: 1/); assert.doesNotMatch(a.say, /خُصمت 1 بند/);
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   { const cl = p.locator('.mz-docv button:has-text("إغلاق")'); if (await cl.count()) { await cl.first().click(); await p.waitForTimeout(150); } }
+  // (5) الإشعار الدائن: «إرجاع البضاعة للمستودع» مؤشَّر افتراضيًا
   await p.locator('button:has-text("إشعار دائن")').first().click(); await p.waitForSelector('[data-cn-stock]');
+  assert.equal(await p.locator('[data-cn-restock]').isChecked(), true);
   await p.locator('input[placeholder="مرتجع، خطأ في السعر، إلغاء…"]').fill('مرتجع'); await p.locator('input[placeholder="الكمية"]').last().fill('1');
   await p.locator('button:has-text("إصدار الإشعار")').last().click(); await p.waitForTimeout(800);
-  const b = await p.evaluate(() => (window.cur.stockMoves || []).slice(-1)[0]);
-  assert.deepEqual([b.kind, b.itemId, b.qty, b.costRef], ['sale', 'i1', 1, 'sm:' + a.mv.id]);
+  const b = await p.evaluate(() => ({ mv: (window.cur.stockMoves || []).slice(-1)[0], n: (window.cur.stockMoves || []).length, cn: (window.cur.salesInvoices || []).slice(-1)[0] }));
+  assert.deepEqual([b.mv.kind, b.mv.itemId, b.mv.qty, b.mv.costRef], ['sale', 'i1', 1, 'sm:' + a.mv.id]); assert.equal(b.cn.restock, true);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  { const cl = p.locator('.mz-docv button:has-text("إغلاق")'); if (await cl.count()) { await cl.first().click(); await p.waitForTimeout(150); } }
+  // إشعار ثانٍ بلا إرجاع (خطأ سعر): لا حركة مخزون، والخيار محفوظ على الإشعار
+  await p.locator('button:has-text("إشعار دائن")').first().click(); await p.waitForSelector('[data-cn-restock]');
+  await p.locator('[data-cn-restock]').uncheck();
+  await p.locator('input[placeholder="مرتجع، خطأ في السعر، إلغاء…"]').fill('خطأ في السعر'); await p.locator('input[placeholder="الكمية"]').last().fill('1');
+  await p.locator('button:has-text("إصدار الإشعار")').last().click(); await p.waitForTimeout(800);
+  const c = await p.evaluate(() => ({ n: (window.cur.stockMoves || []).length, cn: (window.cur.salesInvoices || []).slice(-1)[0] }));
+  assert.equal(c.n, b.n, 'لا حركة'); assert.equal(c.cn.kind, 'credit'); assert.equal(c.cn.restock, false);
   assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.269 عرض السعر على الجوال 390: جدول البنود داخل حاوية تمرير فكل الأعمدة قابلة للوصول', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 390, height: 900 } }, 'live/SalesHub/bm');
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300);
+  await p.locator('button:has-text("فواتير المبيعات")').first().click(); await p.waitForTimeout(400);
+  await p.evaluate(() => window.setOrg(o => ({ ...o, docPlus: { on: true }, siItems: { on: true } }))); await p.waitForSelector('[data-sq]');
+  await p.click('[data-sq-new]'); await p.waitForSelector('[data-sq-lines]');
+  const m = await p.evaluate(() => { const w = document.querySelector('[data-sq-lines]'); const t = w.querySelector('table'); return { ov: getComputedStyle(w).overflowX, sw: w.scrollWidth, cw: w.clientWidth, inTw: !!t.closest('.tw') }; });
+  assert.equal(m.inTw, true); assert.ok(['auto', 'scroll'].includes(m.ov)); assert.ok(m.sw > m.cw, 'يتمرر أفقيًا بدل القص');
+  await p.locator('[data-sq-lines] [aria-label="النسبة"]').scrollIntoViewIfNeeded(); assert.ok(await p.locator('[data-sq-lines] [aria-label="النسبة"]').isVisible());
+  await p.locator('[data-sq-lines] [aria-label="حذف البند"], [data-sq-lines] td:last-child').first().scrollIntoViewIfNeeded();
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+/* v56.269 — تجهيز مشترك: فاتورة مربوطة بصنف (مصطنعة، مختومة) لفتح الإشعار الدائن، ومنتج بصورة لتعبئة السعر */
+const SI269_IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const si269Seed = async (p) => p.evaluate((img) => {
+  window.setOrg(o => ({ ...o, siItems: { on: true }, docPlus: { on: true }, taxCfg: { ...(o.taxCfg || {}), enabled: true, rate: 15 },
+    products: [...(o.products || []), { id: 'p-tm', name: 'طماطم كيلو', sellPrice: 11.5, parts: [{ itemId: 'i2', qty: 1 }], img }] }));
+  window.setOps(o => { const inv = window.__M.siStamp(o.salesInvoices || [], { id: 'si-269', kind: 'invoice', type: 'simplified', entityId: 'primary', branchId: 'b1', date: '2026-01-05', time: '10:00', customerKey: '', buyer: { name: 'عميل نقدي' }, whId: 'wh-b1',
+    lines: [{ desc: 'لحم غنم', qty: 3, price: 100, vatRate: 15, net: 300, vat: 45, itemId: 'i1' }, { desc: 'توصيل', qty: 1, price: 20, vatRate: 15, net: 20, vat: 3 }], net: 320, vat: 48, total: 368, terms: 'cash', fund: '1101', inClosing: false, receipts: [], by: 'مجاهد', at: '2026-01-05T10:00:00.000Z' }, window.curOrg);
+    return { ...o, salesInvoices: [...(o.salesInvoices || []), inv] }; });
+}, SI269_IMG);
+const si269Btn = (p, ar, en) => p.locator(`button:has-text("${ar}"), button:has-text("${en}")`);
+
+test('v56.269 تنبيه الرصيد بالإنجليزية: نصوص قابلة للترجمة (لا عربية في القالب)، والإشعار الدائن بخيار الإرجاع', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + 'live/SalesHub/bm'); await p.waitForTimeout(500); await settle(p);
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300); await si269Seed(p); await p.waitForTimeout(300);
+  await si269Btn(p, 'فواتير المبيعات', 'Sales invoices').first().click(); await p.waitForTimeout(400);
+  await si269Btn(p, 'فاتورة مبيعات', 'Sales invoice').last().click(); await p.waitForSelector('[data-itempick]');
+  await p.selectOption('[aria-label="صنف البند 1"], [aria-label="Line 1 item"]', 'i1');
+  await p.locator('[data-rowgrp="si"] input.inp.n').first().fill('5'); await p.waitForSelector('[data-si-neg]'); await p.waitForTimeout(400);
+  const t = await p.locator('[data-si-neg]').innerText();
+  assert.match(t, /: required/); assert.match(t, /available/); assert.match(t, /Cannot issue/);
+  assert.doesNotMatch(t.replace(/لحم غنم|المستودع الرئيسي|مستودع[^\n:]*/g, ''), /المطلوب|والمتاح|لا يُصدر|سجّل/, 'القالب مترجم بالكامل (الأسماء بيانات)');
+  await si269Btn(p, 'إلغاء', 'Cancel').last().click(); await p.waitForTimeout(200);
+  await p.locator('tr:has-text("368") button:has-text("Credit note"), tr:has-text("368") button:has-text("إشعار دائن")').first().click(); await p.waitForSelector('[data-cn-restock]');
+  assert.match(await p.locator('[data-cn-stock]').innerText(), /Return goods to warehouse/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.269 لقطات الأدلة (SHOTS269=مجلد): 390 و1440، عربي وإنجليزي، فاتح وداكن — الفاتورة وعرض السعر والإشعار الدائن وحالة إغلاق الوردية', { skip: process.env.SHOTS269 ? false : 'لقطات عند الطلب فقط' }, async () => {
+  const dir = process.env.SHOTS269; fs.mkdirSync(dir, { recursive: true });
+  for (const w of [390, 1440]) for (const lang of ['ar', 'en']) for (const th of ['light', 'dark']) {
+    const tag = w + '-' + lang + '-' + th;
+    const ctx = await browser.newContext({ viewport: { width: w, height: w === 390 ? 844 : 1000 }, deviceScaleFactor: w === 390 ? 2 : 1 });
+    await ctx.addInitScript((lg) => { try { localStorage.setItem('rms8:lang', lg); } catch { } }, lang);
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+    await p.goto(base + 'live/SalesHub/bm' + (th === 'dark' ? '&dark' : '')); await p.waitForTimeout(500); await settle(p);
+    await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300); await si269Seed(p); await p.waitForTimeout(300);
+    await si269Btn(p, 'فواتير المبيعات', 'Sales invoices').first().click(); await p.waitForTimeout(500);
+    // 1) الفاتورة: صنف بسعر معبّأ وصورة، وصنف بلا رصيد في المستودع الرئيسي ⇒ المنع مع خيار تجاوز المسؤول
+    await si269Btn(p, 'فاتورة مبيعات', 'Sales invoice').last().click(); await p.waitForSelector('[data-itempick]');
+    await p.selectOption('[aria-label="صنف البند 1"], [aria-label="Line 1 item"]', 'i2');
+    await si269Btn(p, 'بند', 'Line').last().click().catch(() => {}); await p.waitForTimeout(150);
+    if (await p.locator('[aria-label="صنف البند 2"], [aria-label="Line 2 item"]').count()) { await p.selectOption('[aria-label="صنف البند 2"], [aria-label="Line 2 item"]', 'i1'); await p.locator('[data-rowgrp="si"][data-rowi="1"] input.inp.n').nth(0).fill('2'); await p.locator('[data-rowgrp="si"][data-rowi="1"] input.inp.n').nth(1).fill('100'); }
+    await p.waitForTimeout(400); await p.locator('[data-si-neg]').scrollIntoViewIfNeeded().catch(() => {});
+    await p.screenshot({ path: path.join(dir, 'invoice-' + tag + '.png'), fullPage: false });
+    // 2) حالة إغلاق الوردية: لا خصم من المخزون هنا
+    const clo = p.locator('label:has-text("إغلاق الوردية") input[type=checkbox], label:has-text("shift closing") input[type=checkbox]').first();
+    if (await clo.count()) { await clo.check(); await p.waitForSelector('[data-si-noinv]'); await p.locator('[data-si-noinv]').scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p.screenshot({ path: path.join(dir, 'shift-closing-' + tag + '.png') }); }
+    await si269Btn(p, 'إلغاء', 'Cancel').last().click(); await p.waitForTimeout(250);
+    // 3) الإشعار الدائن على الفاتورة المربوطة: خيار «إرجاع البضاعة للمستودع»
+    await p.locator('tr:has-text("368") button:has-text("Credit note"), tr:has-text("368") button:has-text("إشعار دائن")').first().click(); await p.waitForSelector('[data-cn-restock]'); await p.waitForTimeout(250);
+    await p.screenshot({ path: path.join(dir, 'credit-note-' + tag + '.png') });
+    await si269Btn(p, 'إلغاء', 'Cancel').last().click(); await p.waitForTimeout(250);
+    // 4) عرض السعر: جدول البنود بحاوية تمرير على الجوال
+    await p.click('[data-sq-new]'); await p.waitForSelector('[data-sq-lines]');
+    await p.selectOption('[data-sq-lines] [aria-label="صنف البند 1"], [data-sq-lines] [aria-label="Line 1 item"]', 'i2'); await p.waitForTimeout(250);
+    await p.locator('[data-sq-form]').scrollIntoViewIfNeeded(); await p.locator('[data-sq-form]').screenshot({ path: path.join(dir, 'quote-' + tag + '.png') });
+    assert.deepEqual(errs, [], tag); await ctx.close();
+  }
 });
 
 test('v56.206 الطباعة على الأجهزة اللوحية: الطباعة داخل النقرة، ورسالة إن لم تُفتح، وتنزيل PDF (معطّل افتراضيًا)', async () => {

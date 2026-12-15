@@ -1787,7 +1787,7 @@ function snapMonths(A, upTo, existing) {
 }
 // المحتوى المُبصَم: كل ما يغيّر أثر الفاتورة (التحصيلات خارجه لأنها تُضاف لاحقًا)
 const siCanon = (x) => JSON.stringify([x.no, x.kind, x.type, x.date, x.time || '', x.entityId || '', x.branchId || '', x.customerKey || '', (x.buyer || {}).name || '', (x.buyer || {}).vat || '',
-  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : [])]);   // v56.269: ربط الصنف والمستودع داخل البصمة متى وُجدا (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
+  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : []), ...(x.restock != null ? [['rs', !!x.restock]] : [])]);   // v56.269: ربط الصنف والمستودع وخيار إرجاع البضاعة داخل البصمة متى وُجدت (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
 const siSorted = (list) => (list || []).slice().sort((a, b) => (a.icv || 0) - (b.icv || 0));
 // بناء سجل جديد داخل دالة الحفظ (على أحدث نسخة) — الرقم والعداد والبصمة تُحسب هنا فلا يتكرر رقم بين جهازين
 /* v33.2 — منع تكرار الفواتير: يُفحص كل حفظ مركزيًا مهما كانت الشاشة.
@@ -4456,6 +4456,9 @@ function buildAccounting(org, ops) {
   if (perpFrom) {
     const SC = stockCosting(org, ops);
     const brOfWh = (wid) => ((whOf(org).find(w => w.id === wid) || {}).branchId) || '';
+    // v56.269: حركة فاتورة/إشعار مبيعات (siId) ⇒ فرع المستند لا فرع المستودع — الإيراد وتكلفته على الفرع نفسه
+    const siBr = {}; (ops.salesInvoices || []).forEach(x => { if (x && x.id) siBr[x.id] = String(x.branchId || ''); });
+    const brOfMv = (m, wid) => m && m.siId ? (m.branchId != null ? String(m.branchId) : (siBr[m.siId] != null ? siBr[m.siId] : brOfWh(wid))) : brOfWh(wid);
     const itN = (id) => ((org.items || []).find(x => x.id === id) || {}).name || 'صنف';
     const val = (q, u) => Math.round(Math.abs(q) * (u || 0) * 100) / 100;
     const KIND_AR = { sale: 'تكلفة مبيعات', out: 'صرف للتشغيل', waste: 'هدر/إتلاف', adjust: 'تسوية جرد', in: 'رصيد افتتاحي/توريد يدوي', purchase: 'استلام بلا فاتورة' };
@@ -4474,7 +4477,7 @@ function buildAccounting(org, ops) {
       else if (m.kind === 'in') lines = [L(acc, v, 0), L('3101', 0, v)];
       else if (m.kind === 'purchase') lines = [L(acc, v, 0), L('5198', 0, v)];   // استلام قديم بلا فاتورة: يُعاد تبويب مصروف المشتريات إلى المخزون
       else return;
-      push({ id: 'stk:' + key, date: dd, branchId: brOfWh(wid), title: (KIND_AR[m.kind] || m.kind) + ' — ' + itN(m.itemId) + ' (' + whName(org, wid) + ')', src: 'جرد مستمر', ref: m.ref || m.id, lines });
+      push({ id: 'stk:' + key, date: dd, branchId: brOfMv(m, wid), title: (KIND_AR[m.kind] || m.kind) + ' — ' + itN(m.itemId) + ' (' + whName(org, wid) + ')', src: 'جرد مستمر', ref: m.ref || m.id, lines });
     };
     (ops.stockMoves || []).forEach(m => moveEntry(m, 'sm:' + m.id, m.whId || MAIN_WH));
     (ops.whMoves || []).forEach(m => moveEntry(m, 'wm:' + m.id, m.whId));
@@ -5749,7 +5752,7 @@ export { loyMonthAdj, posLoyOpening, posMisLoyRanges, posMisLoyFrom, posMisLoyAt
 export { cvLive, cvApprRanges, cvApprAt, cvApprOpenFrom, cvNeedsAppr, cvApprove };   // v56.32
 export { posAppPricesOn, posAppPrice, posListPrice, posAppHasPrices, posPriceListErr };   // v56.47 (P4)
 export { WHT_ACC, whtOn, whtTypes, whtRateOk, whtTypeOk, whtOkTypes, whtSupOf, whtNonRes, whtPayBlock, whtAmtOf, whtApply, whtShares, whtRows };   // v56.47 (E7) ضريبة الاستقطاع
-export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siItemsOn, siMoveId, siDefWh, siRootInv, siStockMoves, siHasStock, siNegWarn, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
+export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siItemsOn, siMoveId, siDefWh, siRootInv, siStockMoves, siStockPlan, siCnHasLinked, siHasStock, siNegWarn, SI_NEG_MODES, siNegMode, siNegAdmin, siNegCheck, siNegAudit, siItemFill, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
 /* v56.78 — إصلاح سلوك قائم (قرار المالك الصريح 2026-11-29، بعد المراجعة المحاسبية): التوريد «المستلم» في الخزينة يبقى «مستلمًا» دائمًا.
    كان رفض الإغلاق (Approvals) يقلب كل توريداته «مرفوضة» ولو استُلمت، وإعادة ترحيله (ClosingForm) تحذف المستلم وتنشئ معلّقًا جديدًا —
    فيختفي قيد استلام النقد الفعلي (tr:/trr:) رغم أن النقد دخل الخزينة. الآن: الرفض وإعادة الترحيل لا يمسّان المستلم (لا حالة ولا حذف)،
@@ -16576,7 +16579,11 @@ function siConvert(org, d, id, c, me, opts = {}) {
      في الطريقة الدورية: حركة كمية فقط — لا قيد تكلفة إضافي؛ التكلفة تبقى من «بضاعة آخر المدة» (أرصدة أقل ⇒ تكلفة أعلى) فلا ازدواج.
    • الإشعار الدائن (src لكل سطر): يُعيد الكمية المرتجعة إلى مستودع الفاتورة الأصلية **بتكلفة الحركة الأصلية** (costRef ← stockCosting).
    • زوج التحويل مبسّطة ← ضريبية (convTo/convFrom) بلا حركة: صافيه صفر، وحركة الأصل باقية. البيع ضمن إغلاق الوردية (inClosing) بلا حركة.
-   • الرصيد السالب: تنبيه لا يمنع (kind 'sale' مستثنى من negStockChanges كنقطة البيع). الفترة المقفلة: يُرفض بتاريخ المستند كالمعتاد.
+   • الرصيد السالب (بعد المراجعة المحاسبية — توصية بانتظار المالك): org.siItems.negStock — 'block_admin_override' (الافتراضي) يمنع الإصدار إلا لمسؤول النظام
+     بتأكيد صريح يُسجَّل في سجل التدقيق، و'warn' تنبيه لا يمنع، و'block' يمنع دائمًا (siNegCheck). kind 'sale' مستثنى من negStockChanges العام كنقطة البيع.
+   • فرع قيد التكلفة = فرع المستند (branchId على الحركة) لا فرع المستودع — الإيراد والتكلفة على الفرع نفسه.
+   • الإشعار الدائن: restock (يُخزَّن متى كانت في الأصل بنود مربوطة) — false ⇒ لا حركة إرجاع (خطأ سعر، تالف لم يُستلم). ولا يسبق تاريخ الفاتورة الأصلية (siStockPlan).
+   • الفترة المقفلة: يُرفض بتاريخ المستند كالمعتاد.
    • البيانات تحكم لا المفتاح: الفاتورة بلا itemId ⇒ لا حركة (القديم كما هو)، والإشعار على فاتورة مربوطة يُعيد الكمية حتى لو أُطفئ المفتاح لاحقًا.
    ============================================================ */
 const siItemsOn = (org) => !!(org && org.siItems && org.siItems.on);
@@ -16592,33 +16599,71 @@ function siRootInv(list, x) {
   while (cur && cur.convFrom && n < 10) { const p = (list || []).find(y => y && y.id === cur.convFrom); if (!p) break; cur = p; n++; }
   return cur;
 }
-/** حركات المخزون لمستند مبيعات واحد قبل حفظه (list = سجل الفواتير على أحدث نسخة). [] لما لا أثر مخزني له. */
-function siStockMoves(org, list, doc) {
-  if (!doc || doc.inClosing || doc.convTo || doc.convFrom) return [];
+/** هل في الفاتورة الأصلية (عبر سلسلة التحويل) بنود مربوطة بأصناف مخزنية لها مستودع؟ — لعرض خيار «إرجاع البضاعة للمستودع» وتخزينه */
+const siCnHasLinked = (org, list, o) => { const root = siRootInv(list, o); return !!(root && root.whId && !root.inClosing && (root.lines || []).some(l => l && l.itemId && siStockItem(org, l.itemId))); };
+/** خطة المخزون لمستند مبيعات واحد قبل حفظه (list = سجل الفواتير على أحدث نسخة) — { moves, err }.
+    err: الإشعار الدائن بتاريخ يسبق الفاتورة الأصلية متى كانت مربوطة بأصناف (يُرفض الحفظ كله، لا الحركة فقط؛ الفواتير غير المربوطة كما كانت). */
+function siStockPlan(org, list, doc) {
+  if (!doc) return { moves: [], err: '' };
+  if (doc.kind === 'credit' && doc.refId && !doc.convFrom && !doc.convTo) {
+    const o = (list || []).find(y => y && y.id === doc.refId);
+    if (o && siCnHasLinked(org, list, o) && String(doc.date || '').slice(0, 10) < String(o.date || '').slice(0, 10)) return { moves: [], err: 'تاريخ الإشعار قبل تاريخ الفاتورة ' + String(o.date || '').slice(0, 10) };
+  }
+  if (doc.inClosing || doc.convTo || doc.convFrom) return { moves: [], err: '' };
   const r3 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
-  const base = (i, itemId, whId, qty) => ({ id: siMoveId(doc.id, i), whId, itemId, kind: 'sale', qty, date: String(doc.date || '').slice(0, 10), at: doc.at || '', ref: doc.no || '', siId: doc.id, by: doc.by || '', auto: true });
+  const base = (i, itemId, whId, qty) => ({ id: siMoveId(doc.id, i), whId, itemId, kind: 'sale', qty, date: String(doc.date || '').slice(0, 10), at: doc.at || '', ref: doc.no || '', siId: doc.id, branchId: String(doc.branchId || ''), by: doc.by || '', auto: true });
   if (doc.kind === 'invoice') {
-    const wh = doc.whId || ''; if (!wh) return [];
-    return (doc.lines || []).map((l, i) => { const q = r3(l && l.qty); return l && l.itemId && q > 0 && siStockItem(org, l.itemId) ? base(i, l.itemId, wh, -q) : null; }).filter(Boolean);
+    const wh = doc.whId || ''; if (!wh) return { moves: [], err: '' };
+    return { moves: (doc.lines || []).map((l, i) => { const q = r3(l && l.qty); return l && l.itemId && q > 0 && siStockItem(org, l.itemId) ? base(i, l.itemId, wh, -q) : null; }).filter(Boolean), err: '' };
   }
   if (doc.kind === 'credit' && doc.refId) {
-    const o = (list || []).find(y => y && y.id === doc.refId); if (!o) return [];
-    const root = siRootInv(list, o); const wh = (root && root.whId) || ''; if (!wh) return [];
-    return (doc.lines || []).map((l, j) => { const src = l && Number.isInteger(l.src) ? l.src : -1; const ol = src >= 0 ? (root.lines || [])[src] : null; const q = r3(l && l.qty);
+    if (doc.restock === false) return { moves: [], err: '' };   // «إرجاع البضاعة للمستودع» غير مؤشَّر: الأثر مالي وضريبي فقط
+    const o = (list || []).find(y => y && y.id === doc.refId); if (!o) return { moves: [], err: '' };
+    const root = siRootInv(list, o); const wh = (root && root.whId) || ''; if (!wh) return { moves: [], err: '' };
+    return { moves: (doc.lines || []).map((l, j) => { const src = l && Number.isInteger(l.src) ? l.src : -1; const ol = src >= 0 ? (root.lines || [])[src] : null; const q = r3(l && l.qty);
       if (!ol || !ol.itemId || !(q > 0) || !siStockItem(org, ol.itemId)) return null;
-      return { ...base(j, ol.itemId, wh, q), costRef: 'sm:' + siMoveId(root.id, src) }; }).filter(Boolean);
+      return { ...base(j, ol.itemId, wh, q), costRef: 'sm:' + siMoveId(root.id, src) }; }).filter(Boolean), err: '' };
   }
-  return [];
+  return { moves: [], err: '' };
 }
+/** حركات المخزون لمستند مبيعات واحد ([] لما لا أثر مخزني له أو لمستند مرفوض — siStockPlan يعطي السبب) */
+const siStockMoves = (org, list, doc) => siStockPlan(org, list, doc).moves;
 /** هل للمستند حركات مخزون (للواجهة والفحص) */
 const siHasStock = (org, list, doc) => siStockMoves(org, list, doc).length > 0;
-/** تنبيه الرصيد السالب (لا يمنع): لكل صنف الكمية المطلوبة في المستودع مقابل المتاح — [{ itemId, need, avail }] */
+/** نقص الرصيد: لكل صنف الكمية المطلوبة في المستودع مقابل المتاح — [{ itemId, need, avail }] */
 function siNegWarn(org, ops, whId, lines) {
   if (!whId) return [];
   const need = {}; (lines || []).forEach(l => { const q = Number(l && l.qty) || 0; if (l && l.itemId && q > 0 && siStockItem(org, l.itemId)) need[l.itemId] = (need[l.itemId] || 0) + q; });
   if (!Object.keys(need).length) return [];
   const bal = (stockByWh(org, ops || {}).byWh || {})[whId] || {};
   return Object.entries(need).map(([itemId, q]) => ({ itemId, need: Math.round(q * 1000) / 1000, avail: Math.round((Number(bal[itemId]) || 0) * 1000) / 1000 })).filter(x => x.need > x.avail + 0.0005);
+}
+/** سياسة الرصيد السالب (توصية المجلس بانتظار المالك): block_admin_override افتراضيًا متى فُعّلت الميزة، وwarn، وblock */
+const SI_NEG_MODES = ['block_admin_override', 'warn', 'block'];
+const siNegMode = (org) => { const m = ((org && org.siItems) || {}).negStock; return SI_NEG_MODES.includes(m) ? m : 'block_admin_override'; };
+const siNegAdmin = (me) => !!me && me.role === 'system_admin';
+/** فحص الرصيد قبل الإصدار: { neg, block, canOverride } — block ⇒ لا حفظ؛ canOverride ⇒ مسؤول النظام يستطيع التجاوز بتأكيد صريح (override) */
+function siNegCheck(org, ops, whId, lines, me, override) {
+  const neg = siNegWarn(org, ops, whId, lines); const mode = siNegMode(org);
+  if (!neg.length || mode === 'warn') return { neg, block: false, canOverride: false, mode };
+  const canOverride = mode === 'block_admin_override' && siNegAdmin(me);
+  return { neg, block: !(canOverride && override), canOverride, mode };
+}
+/** نص التجاوز لسجل التدقيق */
+const siNegAudit = (org, neg) => 'تجاوز الرصيد السالب (مسؤول النظام): ' + (neg || []).map(w => ((((org && org.items) || []).find(it => it.id === w.itemId) || {}).name || w.itemId) + ' المطلوب ' + w.need + ' والمتاح ' + w.avail).join('، ');
+/** تعبئة البند من بيانات الصنف (للواجهة؛ المستخدم يعدّل): { price, vatRate, unit, img, src }
+    السعر: sellPrice على الصنف (النوع القديم «بضاعة تُباع كما هي») وإلا منتج نقطة بيع وحيد مكوّن من هذا الصنف وحده بكمية 1.
+    أسعار البيع في المنصة شاملة الضريبة متى كانت الضريبة مفعّلة (كمنتجات نقطة البيع) ⇒ تُحوَّل إلى سعر الوحدة قبل الضريبة. */
+function siItemFill(org, itemId) {
+  const it = (((org && org.items) || [])).find(x => x && x.id === itemId); if (!it) return null;
+  const tx = (org && org.taxCfg) || {}; const rate = tx.enabled ? (Number(tx.rate) || 15) : 0;
+  let gross = Number(it.sellPrice) > 0 ? Number(it.sellPrice) : 0, src = gross > 0 ? 'item' : '', img = '';
+  if (!gross) {
+    const P = (((org && org.products) || [])).filter(p => p && Number(p.sellPrice) > 0 && Array.isArray(p.parts) && p.parts.length === 1 && p.parts[0] && p.parts[0].itemId === itemId && Number(p.parts[0].qty) === 1);
+    if (P.length === 1) { gross = Number(P[0].sellPrice); src = 'product'; img = P[0].img || ''; }
+  }
+  const price = gross > 0 ? Math.round(gross * 100 / (100 + rate) * 100) / 100 : null;
+  return { price, vatRate: rate, unit: String(it.unit || ''), img: typeof img === 'string' && /^data:image\//.test(img) ? img : '', src };
 }
 
 /* (4) تعديل ضريبة المخرجات للدين المعدوم — org.badDebtVat = { on, minMonths, ok } (المدة يُدخلها المالك ويُوسمها «أكّده المختص»؛ لا قيمة افتراضية).
@@ -16937,8 +16982,12 @@ function usageReport(org, ops, wid, from, to) {
   const tax = org.taxCfg || {}; const netOf = (p) => tax.enabled ? p / (1 + (Number(tax.rate) || 15) / 100) : p;
   Object.entries(pQty).forEach(([pid, q]) => { const pr = products.find(x => x.id === pid); if (!pr) return; revenue += q * netOf(Number(pr.sellPrice) || 0);
     Object.entries(recipeRaw(org, pr.parts, q).raw).forEach(([id, v]) => { theo[id] = (theo[id] || 0) + v; }); });   // v37.6 بالناتج · v40.7 التحضيرات تُفكّ لخاماتها
-  const mv = useWh ? (w && w.kind === 'branch' ? (ops.whMoves || []).filter(m => m.whId === wid) : (ops.stockMoves || []).filter(m => (m.whId || MAIN_WH) === wid)) : (ops.stockMoves || []);
+  // v56.269: حركات فواتير المبيعات المربوطة بالأصناف (siId) محفوظة في ops.stockMoves حتى لمستودع الفرع — بيع مباشر للصنف كما هو:
+  //   يدخل النظري والفعلي بالكمية نفسها (لا انحراف وهمي ولا يُحسب هدرًا)، والمرتجع (كمية موجبة) يُنقصهما.
+  const siMv = (ops.stockMoves || []).filter(m => m && m.siId && m.kind === 'sale' && (!useWh || (m.whId || MAIN_WH) === wid));
+  const mv = useWh ? (w && w.kind === 'branch' ? (ops.whMoves || []).filter(m => m.whId === wid) : (ops.stockMoves || []).filter(m => (m.whId || MAIN_WH) === wid && !m.siId)) : (ops.stockMoves || []).filter(m => !m.siId);
   const act = {}; const add = (id, k, v) => { const a = act[id] || (act[id] = { out: 0, waste: 0, count: 0 }); a[k] += v; };
+  siMv.filter(m => inP(m.date)).forEach(m => { const q = Number(m.qty) || 0; if (!m.itemId) return; theo[m.itemId] = (theo[m.itemId] || 0) - q; add(m.itemId, 'out', -q); });
   mv.filter(m => inP(m.date)).forEach(m => { const q = Number(m.qty) || 0;
     if (items.some(x => x.id === m.itemId && x.prepId)) return;   // v42.8: أصناف التحضيرات ليست خامات — النظري يفكّها إلى خاماتها
     if (m.kind === 'out' || m.kind === 'prod_out' || m.kind === 'sale') add(m.itemId, 'out', -q); else if (m.kind === 'waste') add(m.itemId, 'waste', -q); else if (m.kind === 'adjust') add(m.itemId, 'count', -q); });

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { FileSignature, Plus, Printer, Trash2, ArrowLeftRight } from 'lucide-react';
 import { money, today, uid, nowISO, printA4, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml } from '../../App.jsx';
-import { siItemsOn, ItemPick, isStocked } from '../../App.jsx';   // v56.269 ربط البنود بالأصناف (org.siItems، مُطفأ افتراضيًا)
+import { siItemsOn, siItemFill, ItemPick, isStocked } from '../../App.jsx';   // v56.269 ربط البنود بالأصناف (org.siItems، مُطفأ افتراضيًا)
 
 const ST_CLS = { draft: 'b-dim', sent: 'b-sky', accepted: 'b-mint', rejected: 'b-rose', expired: 'b-amber', converted: 'b-mint' };
 
@@ -15,7 +15,11 @@ export function SalesQuotes({ org, ops, me, commit, say, customers, vatRate, can
   const setL = (i, k, v) => setF(s => ({ ...s, lines: s.lines.map((l, j) => j === i ? { ...l, [k]: v } : l) }));
   const itOn = siItemsOn(org); const sItems = (org.items || []).filter(it => it && it.isActive !== false && isStocked(it));
   const itName = (id) => ((org.items || []).find(it => it.id === id) || {}).name || '';
-  const pickItem = (i, id) => setF(s => ({ ...s, lines: s.lines.map((l, j) => j !== i ? l : { ...l, itemId: id, desc: (!String(l.desc || '').trim() || l.desc === itName(l.itemId)) ? itName(id) : l.desc }) }));
+  // اختيار الصنف يعبّئ البيان والسعر قبل الضريبة والنسبة من بيانات الصنف متى وُجدت (siItemFill) — والمستخدم يعدّل؛ السعر المكتوب يدويًا لا يُستبدل
+  const pickItem = (i, id) => setF(s => ({ ...s, lines: s.lines.map((l, j) => { if (j !== i) return l; const F = id ? siItemFill(org, id) : null;
+    const autoP = !String(l.price || '').trim() || (l._ap != null && String(l.price) === String(l._ap));
+    return { ...l, itemId: id, desc: (!String(l.desc || '').trim() || l.desc === itName(l.itemId)) ? itName(id) : l.desc,
+      ...(F && F.price != null && autoP ? { price: String(F.price), _ap: String(F.price), vatRate: String(F.vatRate) } : {}) }; }) }));
   const save = async () => {
     const c = customers.find(x => x.key === f.customerKey);
     const buyer = c ? { name: c.name, vat: c.tax || '', phone: c.phone || '' } : { name: String(f.buyerName || '').trim(), vat: String(f.buyerVat || '').trim(), phone: String(f.phone || '').trim() };
@@ -46,15 +50,17 @@ export function SalesQuotes({ org, ops, me, commit, say, customers, vatRate, can
           <label style={{ fontSize: 11.5 }}>صالح حتى <input type="date" className="inp" aria-label="صالح حتى" value={f.validUntil} onChange={e => setF({ ...f, validUntil: e.target.value })} style={{ maxWidth: 160 }} /></label>
           <input className="inp" aria-label="المناسبة" placeholder="المناسبة أو الطلب (مثل: تموين حفل 200 شخص)" value={f.event} onChange={e => setF({ ...f, event: e.target.value })} style={{ flex: 1, minWidth: 220 }} />
         </div>
-        <table className="tb" style={{ marginTop: 8, fontSize: 12 }}><thead><tr>{itOn && <th>الصنف</th>}<th>البيان</th><th>الكمية</th><th>سعر الوحدة قبل الضريبة</th><th>النسبة %</th><th style={{ textAlign: 'end' }}>الإجمالي</th><th></th></tr></thead>
+        <div className="tw" data-sq-lines style={{ marginTop: 8 }}><table className="tb" style={{ fontSize: 12, ...(itOn ? { minWidth: 760 } : {}) }}><thead><tr>{itOn && <th>الصنف</th>}<th>البيان</th><th>الكمية</th><th>سعر الوحدة قبل الضريبة</th><th>النسبة %</th><th style={{ textAlign: 'end' }}>الإجمالي</th><th></th></tr></thead>
           <tbody>{f.lines.map((l, i) => { const c = sqCalc([l]).lines[0]; return (<tr key={i}>
-            {itOn && <td data-sq-item><ItemPick items={sItems} value={l.itemId || ''} label={'صنف البند ' + (i + 1)} onChange={(id) => pickItem(i, id)} style={{ minWidth: 200 }} /></td>}
-            <td><input className="inp" data-sq-desc aria-label="البيان" value={l.desc} onChange={e => setL(i, 'desc', e.target.value)} /></td>
-            <td><input className="inp" data-sq-qty aria-label="الكمية" value={l.qty} onChange={e => setL(i, 'qty', e.target.value)} style={{ maxWidth: 80 }} /></td>
-            <td><input className="inp" data-sq-price aria-label="السعر" value={l.price} onChange={e => setL(i, 'price', e.target.value)} style={{ maxWidth: 120 }} /></td>
-            <td><input className="inp" aria-label="النسبة" value={l.vatRate} onChange={e => setL(i, 'vatRate', e.target.value)} style={{ maxWidth: 70 }} /></td>
+            {itOn && <td data-sq-item><ItemPick items={sItems} value={l.itemId || ''} label={'صنف البند ' + (i + 1)} onChange={(id) => pickItem(i, id)} style={{ minWidth: 200 }} />
+              {l.itemId && (() => { const F = siItemFill(org, l.itemId) || {}; return (F.unit || F.img) ? <div className="row" data-si-unit style={{ gap: 4, alignItems: 'center', fontSize: 11, color: 'var(--faint)', marginTop: 3 }}>
+                {F.img ? <img src={F.img} alt="" width={24} height={24} data-si-thumb style={{ borderRadius: 6, objectFit: 'cover' }} /> : null}{F.unit ? <span>{F.unit}</span> : null}</div> : null; })()}</td>}
+            <td><input className="inp" data-sq-desc aria-label="البيان" value={l.desc} onChange={e => setL(i, 'desc', e.target.value)} style={{ minWidth: 150 }} /></td>
+            <td><input className="inp" data-sq-qty aria-label="الكمية" value={l.qty} onChange={e => setL(i, 'qty', e.target.value)} style={{ maxWidth: 80, minWidth: 60 }} /></td>
+            <td><input className="inp" data-sq-price aria-label="السعر" value={l.price} onChange={e => setL(i, 'price', e.target.value)} style={{ maxWidth: 120, minWidth: 80 }} /></td>
+            <td><input className="inp" aria-label="النسبة" value={l.vatRate} onChange={e => setL(i, 'vatRate', e.target.value)} style={{ maxWidth: 70, minWidth: 50 }} /></td>
             <td className="num" style={{ textAlign: 'end' }}>{c ? money(c.net + c.vat) : '—'}</td>
-            <td>{f.lines.length > 1 && <button className="btn sm gh" aria-label="حذف البند" onClick={() => setF({ ...f, lines: f.lines.filter((_, j) => j !== i) })}><Trash2 size={12} /></button>}</td></tr>); })}</tbody></table>
+            <td>{f.lines.length > 1 && <button className="btn sm gh" aria-label="حذف البند" onClick={() => setF({ ...f, lines: f.lines.filter((_, j) => j !== i) })}><Trash2 size={12} /></button>}</td></tr>); })}</tbody></table></div>
         <div className="row" style={{ gap: 8, marginTop: 6, alignItems: 'center' }}>
           <button className="btn sm gh" data-sq-addline onClick={() => setF({ ...f, lines: [...f.lines, { desc: '', qty: '1', price: '', vatRate: String(vatRate) }] })}>+ بند</button>
           <span style={{ fontSize: 12, marginInlineStart: 'auto' }} data-sq-total>قبل الضريبة {money(T.net)} · الضريبة {money(T.vat)} · <b>الإجمالي {money(T.total)}</b></span></div>
