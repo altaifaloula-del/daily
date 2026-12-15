@@ -99,6 +99,19 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
   const fail = (res, e, where) => { log.error('hr/sign ' + where, e && e.message); return res.status(502).json({ error: 'تعذّر إكمال العملية' }); };
   const empOf = (org, branchId, employeeId) => (org.employees || []).find(e => e && e.id === employeeId && (e.branchId || '') === branchId && e.isActive !== false);
 
+  // v56.263 (H4): جاهزية الخادم لمسؤول النظام — هل المفتاح وحساب الخدمة مضبوطان، ومتى نُقلت المستندات القائمة (لا يكشف قيمة المفتاح)
+  //   يعمل قبل تفعيل الحجب (لفحص الجاهزية)، فلا يمر بـ pre
+  app.post('/api/hr/sign/ready', requireMember, lim, noStore, json, async (req, res) => {
+    try { if (Object.keys(req.body || {}).length) return res.status(400).json({ error: 'حقول غير متوقعة' });
+      const S = storeFor(req); const email = String((req.user && req.user.email) || '').toLowerCase();
+      const M = S ? await S.member(email) : null;
+      if (!S) return res.json({ ok: true, key: !!keysOf(secretFor(req)), store: false, migrated: false });
+      if (!(M && M.admin && req.user && req.user.mfa)) return res.status(403).json({ error: 'لمسؤول النظام بدخول التحقق بخطوتين' });
+      const mig = await S.get('hr_slip_log/migrate_last').catch(() => null);
+      return res.json({ ok: true, key: !!keysOf(secretFor(req)), store: true, migrated: !!(mig && mig.n >= 0), migAt: (mig && mig.at) || 0, migN: (mig && mig.n) || 0, migMis: (mig && mig.mismatches) || 0 });
+    } catch (e) { return fail(res, e, 'ready'); }
+  });
+
   // رمز مؤقت — صاحب صلاحية الرواتب بالخطوتين؛ يُلغي أي رمز سابق؛ يُعرض مرة ولا يُخزَّن إلا بصمته
   app.post('/api/hr/sign/code', requireMember, lim, noStore, json, async (req, res) => {
     try { const P = await pre(req, res, ['employeeId']); if (!P) return;

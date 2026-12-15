@@ -148,3 +148,26 @@ export function rwFinalAmt(r, advances) {
   const A = (advances || []).filter(a => a && a.rewardId === r.id && a.status !== 'void' && !a.voidAt && !a.voidedAt && String(a.employeeId || '') === String(r.employeeId || ''));
   return A.length ? Math.round(A.reduce((s, a) => s + (Number(a.amount) || 0), 0) * 100) / 100 : null;
 }
+
+/* ===== v56.263 (H4) — تنظيف نسخ الفروع القديمة بعد التحويل إلى الفصل (قرار المالك: تنظيف بعد الفصل) =====
+   القسيمة/الإشعار الصادر قبل الفصل يُجرَّد فقط إن وُجدت نسخته المحمية بالمبلغ نفسه (slipAmt: Map id⇒amount من hr_slips) — وإلا يبقى ويُعدّ.
+   طلب المكافأة/الجزاء المعتمد يبقى بالمقترح ويُعلَّم «النهائي محجوب»، والغرامة المعتمدة تُحجب. نقية: تعيد الأجزاء الجديدة والأعداد. */
+export function hrsStripLegacy(ops, slipAmt) {
+  const o = ops || {}; const n = { docs: 0, missing: 0, rw: 0, cr: 0 }; const missing = [];
+  const hrSignDocs = (o.hrSignDocs || []).map(d => {
+    if (!d || !SLIP_TYPES.includes(d.docType) || d.amtHidden) return d;
+    if (d.docType === 'corrective' && !(Number(d.amount) > 0)) return d;   // المحضر بلا غرامة على المسار القديم (قرار المالك)
+    const a = slipAmt && slipAmt.get(String(d.id));
+    if (a === undefined || a === null || Math.abs((Number(a) || 0) - (Number(d.amount) || 0)) >= 0.005) { n.missing++; missing.push(d.id); return d; }
+    n.docs++; return hrsStrip(d);
+  });
+  const rewardRequests = (o.rewardRequests || []).map(r => {
+    if (!r || r.status !== 'approved' || r.finalHidden) return r;
+    n.rw++; const { proposedAmount, ...x } = r; return { ...x, amount: proposedAmount !== undefined ? proposedAmount : r.amount, finalHidden: true };
+  });
+  const hrCorrective = (o.hrCorrective || []).map(c => {
+    if (!c || c.status !== 'approved' || c.fineHidden || !(Number(c.fineAmount) > 0)) return c;
+    n.cr++; return { ...c, fineAmount: null, fineHidden: true };
+  });
+  return { hrSignDocs, rewardRequests, hrCorrective, n, missing };
+}

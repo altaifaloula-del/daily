@@ -287,7 +287,7 @@ function pinFail(id, now = Date.now()) { try { const r = JSON.parse(localStorage
   localStorage.setItem(pinLockKey(id), JSON.stringify(n >= PIN_MAX_TRIES ? { n: 0, until: now + PIN_LOCK_MS } : { n })); return n >= PIN_MAX_TRIES ? Math.ceil(PIN_LOCK_MS / 60000) : 0; } catch { return 0; } }
 function pinOk(id) { try { localStorage.removeItem(pinLockKey(id)); } catch { } }
 const pinLockMsg = (m) => 'محاولات خاطئة كثيرة — أُوقف الإدخال بالرقم على هذا الجهاز ' + m + ' دقيقة';
-export { hrsOn, hrsNew, hrsGone, hrsRecord, hrsState, HRS_APPROVE_MSG, hrSignApi, hrsQueue, hrsResyncItems, hrsSplitApply };
+export { hrsOn, hrsNew, hrsGone, hrsRecord, hrsState, HRS_APPROVE_MSG, hrSignApi, hrsQueue, hrsResyncItems, hrsSplitApply, hrsSlipAmounts };
 export { pinKdf, pinMake, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg, PIN_KDF_ITER, PIN_MAX_TRIES };
 /* المسافة بالأمتار بين نقطتين (Haversine) — للتحقّق من نطاق جيوفنس الفرع عند تسجيل الحضور (م3) */
 function haversineMeters(lat1, lng1, lat2, lng2) {
@@ -20233,6 +20233,13 @@ function hrsResyncItems(pend, ops) {
   return { items, noSrc };
 }
 const hrsState = () => _hrsState;
+/** v56.263 (H4): مبالغ النسخ المحمية لمعرّفات معيّنة (صاحب صلاحية الرواتب بالخطوتين) ⇒ Map id⇒amount، أو null عند تعذّر الهوية */
+async function hrsSlipAmounts(ids) {
+  const c = await ctlIdentity(); if (!c) return null;
+  const out = new Map();
+  for (const id of ids || []) { try { const s = await ctlTimeout(c.f.getDoc(c.f.doc(c.f.db, 'hr_slips', String(id)))); meterAdd('hr_slips'); if (s.exists()) out.set(String(id), Number((s.data() || {}).amount)); } catch { return null; } }
+  return out;
+}
 async function hrsMirror(items) {
   const c = await ctlIdentity();
   if (!c) { items.forEach(d => { if (d && !d.amtHidden) _hrsRetry.set(String(d.id), d); });   // مدقق صحة العمليات 6: الكامل يبقى للمزامنة بالبنود
@@ -20914,7 +20921,7 @@ async function ledgerApi(items) {
 }
 /** v56.258 (H3b) — توقيع القسائم عبر الخادم (/api/hr/sign/*): يعيد الرد { ok, ... } أو { ok:false, why, code }. لا توقيع دون اتصال (قرار المالك). */
 async function hrSignApi(op, body) {
-  if (!['code', 'enroll', 'open', 'commit', 'unlock', 'witness', 'void', 'wlist'].includes(op)) return { ok: false, why: 'عملية غير معروفة' };
+  if (!['code', 'enroll', 'open', 'commit', 'unlock', 'witness', 'void', 'wlist', 'ready'].includes(op)) return { ok: false, why: 'عملية غير معروفة' };
   const b = srvBase(); if (!b) return { ok: false, why: 'التوقيع يتطلب اتصالًا بالخادم' };
   const ac = typeof AbortController === 'function' ? new AbortController() : null; const tm = ac ? setTimeout(() => ac.abort(), 20000) : null;
   try { const r = await fetch(b + '/api/hr/sign/' + op, { method: 'POST', headers: await aiHeaders(), body: JSON.stringify(body || {}), ...(ac ? { signal: ac.signal } : {}) });

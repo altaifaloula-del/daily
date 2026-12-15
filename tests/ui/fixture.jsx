@@ -9,6 +9,7 @@ const M = { ...M0, TenantBranding };   /* v56.0: شاشة هوية المنشأ�
 import { CSS } from '../../styles.js'; import { domI18n, setLangGlobal } from '../../i18n.js';
 import { setInfoTips, infoTipsOn } from '../../infotips.js';
 import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';
+import { HrPiiModeCard } from '../../mods/admin/HrPiiModeCard.jsx';   // v56.263 #hrmode
 import { HrPiiPermCard } from '../../mods/admin/HrPiiPermCard.jsx'; import { hrpSetLoaded } from '../../hr-pii.js'; import { authApi } from '../../storage.js';   // v56.236 #hrperm[/nomfa]
 import { AcctSkel } from '../../mods/ui/AcctSkel.jsx';   // v56.132 #skel/<tb|fs>[/from] — هيكل التحميل وحده (لقطات ووصولية)   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
 // تاريخ محلي (مثل today() في المنصة) — toISOString يعطي تاريخ UTC فيختلف اليوم بين منتصف الليل و3 فجرًا بتوقيت الرياض
@@ -132,7 +133,16 @@ function HrPermHost() {
   const commitOrg = async (fn) => { window.__hrp.org = fn({}); return true; };
   return React.createElement('div', { style: { padding: 16, maxWidth: 1100 } }, React.createElement(HrPiiPermCard, { org: {}, me: ME.admin, commitOrg, say: (m) => { window.lastSay = m; } }));
 }
-if (kind === 'hrperm') el = React.createElement(HrPermHost);
+// v56.263 (H4): #hrmode — بطاقة تشغيل الحجب بحالة قابلة للتغيير وخادم بديل (window.__hm)
+function HrModeHost() {
+  const H = window.__hm = window.__hm || {}; authApi.mfaInfo = async () => ({ enrolled: true, used: true });
+  const [g, setG] = React.useState(H.org || { employees: [] }); const [o, setO] = React.useState(H.ops || {}); H.cur = { org: g, ops: o }; window.__hmSetOrg = setG; window.__hmSetOps = setO;
+  const commitOrg = async (fn) => { setG(x => fn(x)); return true; }; const commit = async (fn) => { setO(x => fn(x)); return true; };
+  const deps = { loadRelease: async () => H.rel || null, hrsSlipAmounts: async () => new Map(Object.entries(H.slips || {})), tryGet: async (k) => ({ ok: true, value: (H.docs || {})[k] || { e: {} } }) };
+  return React.createElement('div', { style: { padding: 16, maxWidth: 1100 } }, React.createElement(HrPiiModeCard, { org: g, ops: o, me: ME.admin, commit, commitOrg, deps, say: (m) => { window.lastSay = m; } }));
+}
+if (kind === 'hrmode') el = React.createElement(HrModeHost);
+else if (kind === 'hrperm') el = React.createElement(HrPermHost);
 else if (kind === 'itip') el = React.createElement(ItipHost);
 else if (kind === 'skel') el = React.createElement('div', { className: 'mz-motion', style: { padding: 16 } }, React.createElement(AcctSkel, { kind: a || 'tb', hasFrom: b === 'from', head: React.createElement('span', { className: 'hint' }, 'من 2026-01-01 إلى 2026-11-30') }));
 else if (kind === 'gate') el = React.createElement(GateHost);

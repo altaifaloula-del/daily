@@ -7,6 +7,7 @@ import { SubscriptionCard } from './SubscriptionCard.jsx';
 import { AutomationCard } from './AutomationCard.jsx';
 import { TenantBranding } from './TenantBranding.jsx';   // v56.0 الهوية التجارية للمنشأة
 import { HrPiiPermCard } from './HrPiiPermCard.jsx';
+import { HrPiiModeCard } from './HrPiiModeCard.jsx';   // v56.263 (H4)
 import { hrpMode } from '../../hr-pii.js';
 import { CloudHealth, Field, MfaPolicyCard, Modal, NationalAddressFields, PhotoField, ROLES, fmtNA, isoD, lockedThru, money, naClean, naErr, naHas, nowISO, periodLocked, snapAll, snapPut, today, uid, verifyBackup, logAudit, isMzbk, mzbkDecrypt, dtLocal } from '../../App.jsx';
 import { SodCtlCard } from './SodCtlCard.jsx';   // v56.130
@@ -369,6 +370,7 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
 
         {authApi.enabled && <MfaPolicyCard org={org} me={me} commitOrg={commitOrg} say={say} />}
         {authApi.enabled && <HrPiiPermCard org={org} me={me} commitOrg={commitOrg} say={say} />}
+        {authApi.enabled && <HrPiiModeCard org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
         <SodCtlCard org={org} me={me} commitOrg={commitOrg} say={say} />
         <DocNoCard org={org} me={me} commitOrg={commitOrg} say={say} />   {/* v56.130 فصل المهام (معطّل افتراضيًا) */}
         <CloseAlertsCard org={org} me={me} commitOrg={commitOrg} say={say} />
