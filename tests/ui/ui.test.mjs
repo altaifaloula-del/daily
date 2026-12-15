@@ -11433,7 +11433,7 @@ test('v56.263 تشغيل الحجب (H4): مطفأ ⇒ نسخ مزدوج بخا�
   assert.equal(await p.evaluate(() => window.__hm.cur.org.hrPii.mode), 'split');
   await p.waitForTimeout(1600);
   // التنظيف
-  await p.evaluate(() => { window.__hm.slips = { s1: 3000 }; window.__hmSetOps(o => ({ ...o, hrSignDocs: [{ id: 's1', docType: 'payslip', amount: 3000, lines: { net: 3000 }, status: 'signed' }, { id: 's2', docType: 'reward', amount: 99, status: 'pending' }], rewardRequests: [{ id: 'r1', status: 'approved', amount: 450, proposedAmount: 300 }] })); });
+  await p.evaluate(() => { window.__hm.slips = { s1: 3000 }; window.__hmSetOps(o => ({ ...o, hrSignDocs: [{ id: 's1', docType: 'payslip', amount: 3000, lines: { net: 3000 }, status: 'signed' }, { id: 's2', docType: 'reward', amount: 99, status: 'pending' }], rewardRequests: [{ id: 'r1', status: 'approved', amount: 450, proposedAmount: 300 }], advances: [{ rewardId: 'r1', amount: 450 }] })); });
   await p.waitForTimeout(300);
   await p.locator('[data-hrp-clean]').click(); await p.waitForTimeout(600);
   const o = await p.evaluate(() => window.__hm.cur.ops);

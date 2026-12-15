@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { hrpSplitChecks, hrpFullMonth, hrpSplitOrg, HRP_SPLIT_CV, HRP_ELS } from '../hr-pii.js';
+import { hrpSplitChecks, hrpFullMonth, hrpSplitOrg, HRP_SPLIT_CV, HRP_ELS, hrpLeaveSplitBlocked } from '../hr-pii.js';
 import { hrsStripLegacy } from '../hr-sign.js';
 import { mountHrSign, memoryHrStore } from '../server-hrsign.js';
 
@@ -32,10 +32,13 @@ test('H4: التنظيف — يُجرَّد ما له نسخة محمية مطا
       { id: 'd', docType: 'corrective', amount: 0, status: 'pending' },
       { id: 'e', docType: 'leave', status: 'pending' },
       { id: 'f', docType: 'payslip', amount: null, amtHidden: true, status: 'pending' }],
-    rewardRequests: [{ id: 'r1', status: 'approved', amount: 450, proposedAmount: 300 }, { id: 'r2', status: 'approved', amount: 100 }, { id: 'r3', status: 'pending', amount: 70 }],
-    hrCorrective: [{ id: 'k1', status: 'approved', penaltyType: 'fine', fineAmount: 150 }, { id: 'k2', status: 'approved', penaltyType: 'warning', fineAmount: 0 }] };
-  const R = hrsStripLegacy(ops, new Map([['a', 3000], ['b', 999]]));
-  assert.deepEqual(R.n, { docs: 1, missing: 2, rw: 2, cr: 1 }); assert.deepEqual(R.missing, ['b', 'c']);
+    rewardRequests: [{ id: 'r1', employeeId: 'e1', status: 'approved', amount: 450, proposedAmount: 300 }, { id: 'r2', employeeId: 'e1', status: 'approved', amount: 100 }, { id: 'r3', status: 'pending', amount: 70 },
+      { id: 'r4', employeeId: 'e1', status: 'approved', amount: 80 }, { id: 'r5', employeeId: 'e1', status: 'approved', amount: 60 }],
+    hrCorrective: [{ id: 'k1', employeeId: 'e1', status: 'approved', penaltyType: 'fine', fineAmount: 150 }, { id: 'k2', status: 'approved', penaltyType: 'warning', fineAmount: 0 }, { id: 'k3', employeeId: 'e1', status: 'approved', penaltyType: 'fine', fineAmount: 40 }],
+    advances: [{ rewardId: 'r1', employeeId: 'e1', amount: 450 }, { rewardId: 'r2', employeeId: 'e1', amount: 100 }, { rewardId: 'r5', employeeId: 'e1', amount: 60, status: 'void' }, { correctiveId: 'k1', employeeId: 'e1', amount: 150 }] };
+  const R = hrsStripLegacy(ops, new Map([['a', { amount: 3000, employeeId: '' }], ['b', 999]]));
+  assert.deepEqual(R.n, { docs: 1, missing: 5, rw: 2, cr: 1 }); assert.deepEqual(R.missing, ['b', 'c', 'r4', 'r5', 'k3'], 'بلا سلفة أو سلفة ملغاة ⇒ لا حجب');
+  assert.equal(hrsStripLegacy(ops, new Map([['a', { amount: 3000, employeeId: 'zz' }]])).n.docs, 0, 'موظف مختلف ⇒ لا تجريد');
   const by = Object.fromEntries(R.hrSignDocs.map(d => [d.id, d]));
   assert.equal(by.a.amount, null); assert.equal(by.a.amtHidden, true); assert.equal('lines' in by.a, false); assert.equal(by.a.status, 'signed');
   assert.equal(by.b.amount, 200, 'مبلغ محمي مختلف ⇒ لا تجريد'); assert.equal(by.c.amount, 50, 'بلا نسخة محمية ⇒ لا تجريد'); assert.equal(by.d.amount, 0);
@@ -59,4 +62,10 @@ test('H4: جاهزية الخادم — لمسؤول النظام بالخطوت
   assert.deepEqual([r.j.key, r.j.store, r.j.migrated, r.j.migN, r.j.migMis], [true, true, true, 7, 1]);
   assert.ok(!JSON.stringify(r.j).includes('kkkk'), 'لا يكشف المفتاح');
   srv.close();
+});
+
+test('H4 (مدقق الأمن 1): الخروج من الفصل لا يُحفظ إلا وكل العناصر محمّلة', () => {
+  const sp = { hrPii: { on: true, mode: 'split' } }, du = { hrPii: { on: true, mode: 'dual' } }, off = { hrPii: { on: false } };
+  assert.equal(hrpLeaveSplitBlocked(sp, du, ['sal', 'id']), true); assert.equal(hrpLeaveSplitBlocked(sp, off, HRP_ELS.slice(0, 4)), true);
+  assert.equal(hrpLeaveSplitBlocked(sp, du, HRP_ELS), false); assert.equal(hrpLeaveSplitBlocked(sp, sp, []), false); assert.equal(hrpLeaveSplitBlocked(du, off, []), false);
 });

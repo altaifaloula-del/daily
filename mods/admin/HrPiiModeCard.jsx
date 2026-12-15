@@ -27,17 +27,19 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
   const allOk = checks.length > 0 && checks.every(c => c.ok);
   const need = (cond, msg) => { if (!cond) { say(msg, 'no'); return false; } return true; };
   const setMode = async (patch, title, done) => {
-    setBusy(true);
-    const ok = await commitOrg(d => ({ ...d, hrPii: { ...(d.hrPii || {}), ...patch, modeAt: new Date().toISOString(), modeBy: me.name } }),
+    setBusy(true); let stale = false; const from = mode;
+    // مدقق الأمن H4-1: الانتقال من الوضع الذي يراه المسؤول وحده — إن غيّره جهاز آخر فلا تغيير
+    const ok = await commitOrg(d => { if (hrpMode(d) !== from) { stale = true; return d; } return { ...d, hrPii: { ...(d.hrPii || {}), ...patch, modeAt: new Date().toISOString(), modeBy: me.name } }; },
       { actionType: 'update', targetType: 'system_settings', targetId: 'hr-pii-mode', need: 'edit', title, details: 'حجب بيانات الموظفين: ' + MODE_AR[mode] + ' ⇒ ' + MODE_AR[patch.on === false ? 'off' : patch.mode] });
     setBusy(false); if (ok === false) return say('تعذّر الحفظ', 'no');
+    if (stale) return say('تغيّر وضع الحجب من جهاز آخر — أعد الفحص قبل أي تغيير', 'no');
     say(done); setWord('');   // يُعاد الفحص تلقائيًا بتغيّر الوضع (لا مؤقت بإغلاق قديم)
   };
   const toDual = () => {
     if (!need(st && st.mfa, 'تغيير وضع الحجب يتطلب دخولك بالتحقق بخطوتين')) return;
     if (!need(srvOk, 'خادم التوقيع غير مضبوط بعد (مفتاح الخادم أو حساب الخدمة) — راجع دليل التشغيل')) return;
     if (!window.confirm('تشغيل النسخ المزدوج: تُكتب نسخة من بيانات الموظفين الحساسة في مستنداتها المحمية، وتُنسخ القسائم والإشعارات الجديدة إلى السجل المحمي، ويعمل التوقيع في الكشك عبر الخادم. مستند المنشأة يبقى كاملًا. متابعة؟')) return;
-    setMode({ on: true, mode: 'dual', slipSrv: true, dualAt: (org.hrPii && org.hrPii.dualAt) || today() }, 'تشغيل النسخ المزدوج لبيانات الموظفين', 'شُغّل النسخ المزدوج ✓ — اضغط «كتابة النسخ المحمية الآن» ثم «إعادة الفحص»');
+    setMode({ on: true, mode: 'dual', slipSrv: true, dualAt: today() }, 'تشغيل النسخ المزدوج لبيانات الموظفين', 'شُغّل النسخ المزدوج ✓ — اضغط «كتابة النسخ المحمية الآن» ثم «إعادة الفحص»');
   };
   const writeNow = async () => {
     if (!need(hrpCanAll(org, HRP_ELS), 'حمّل كل العناصر أولًا (أعد فتح الصفحة)')) return;
@@ -53,7 +55,10 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
   const back = () => {
     if (!need(st && st.mfa, 'تغيير وضع الحجب يتطلب دخولك بالتحقق بخطوتين')) return;
     if (mode === 'split' && !need(hrpCanAll(org, HRP_ELS), 'الرجوع يتطلب تحميل كل العناصر على هذا الجهاز — كي يُعاد مستند المنشأة كاملًا')) return;
-    if (!window.confirm(mode === 'split' ? 'الرجوع إلى النسخ المزدوج: يُعاد مستند المنشأة كاملًا بالبيانات الحساسة. متابعة؟' : 'إيقاف الحجب: يعود كل شيء كما كان قبل التشغيل (مستند المنشأة كامل)، والتوقيع في الكشك بالمسار القديم. متابعة؟')) return;
+    // مدقق الأمن H4-4: بعد الفصل أو التنظيف لا إيقاف — نسخ الفروع بلا مبالغ والتوقيع القديم يحتاجها (لا استرجاع آلي)
+    const O = ops || {}; const stripped = (O.hrSignDocs || []).some(x => x && x.amtHidden && x.status === 'pending') || (O.rewardRequests || []).some(x => x && x.finalHidden) || (O.hrCorrective || []).some(x => x && x.fineHidden);
+    if (mode === 'dual' && !need(!stripped, 'لا إيقاف: توجد نسخ فروع مجرّدة من المبالغ (بعد الفصل أو التنظيف) — التوقيع بالمسار القديم يحتاجها. ابقَ على النسخ المزدوج')) return;
+    if (!window.confirm(mode === 'split' ? 'الرجوع إلى النسخ المزدوج: يُعاد مستند المنشأة كاملًا بالبيانات الحساسة، ويبقى التوقيع عبر الخادم، وتبقى نسخ الفروع المجرّدة كما هي. متابعة؟' : 'إيقاف الحجب: يعود مستند المنشأة والتوقيع في الكشك إلى المسار القديم. متابعة؟')) return;
     setMode(mode === 'split' ? { on: true, mode: 'dual', slipSrv: true } : { on: false, slipSrv: false }, mode === 'split' ? 'رجوع إلى النسخ المزدوج' : 'إيقاف حجب بيانات الموظفين', 'تم ✓');
   };
   // تنظيف نسخ الفروع القديمة (ما صدر قبل الفصل): يُجرَّد ما له نسخة محمية بالمبلغ نفسه فقط، وما عداه يُعدّ ويبقى

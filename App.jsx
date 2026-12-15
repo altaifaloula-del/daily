@@ -45,6 +45,7 @@ import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } 
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
+import { hrpLeaveSplitBlocked } from './hr-pii.js';   // v56.263 (H4)
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
@@ -5679,7 +5680,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.262';
+const APP_VER = 'v56.263';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6909,6 +6910,7 @@ function PlatformApp() {
         if (JSON.stringify(tot) !== JSON.stringify((next.hrPii || {}).tot)) next = { ...next, hrPii: { ...next.hrPii, tot, totAt: nowISO() } }; }
       const hp = hrpPrepareSave(next, hrpRef.current);
       if (hp.err) { say('لم يُحفظ: تعديل بيانات الموظفين الحساسة يتطلب دخول مسؤول النظام بالتحقق بخطوتين', 'no'); return false; }
+      if (hrpLeaveSplitBlocked(latest0, next, hrpRef.current.els)) { say('لم يُحفظ: الخروج من وضع الفصل يتطلب تحميل كل بيانات الموظفين المحمية على هذا الجهاز — أعد فتح الصفحة وأعد المحاولة', 'no'); return false; }   // v56.263 (مدقق الأمن H4-1)
       // كتابة مشروطة (مدقق الأمن): مسؤولان يحفظان معًا ⇒ الثاني «تعارض» فيعيد القراءة والدمج — لا يمحو تعديل الأول
       let hpFail = false, hpConflict = false;
       for (const w of hp.writes) { const wr = await cloud.setIfUnchanged(hrpDocId(w.el), w.value); if (wr === 'ok') hrpRef.current = { ...hrpRef.current, parts: { ...hrpRef.current.parts, [w.el]: w.value.e } }; else if (wr === 'conflict') { hpConflict = true; break; } else hpFail = true; }
@@ -20237,7 +20239,7 @@ const hrsState = () => _hrsState;
 async function hrsSlipAmounts(ids) {
   const c = await ctlIdentity(); if (!c) return null;
   const out = new Map();
-  for (const id of ids || []) { try { const s = await ctlTimeout(c.f.getDoc(c.f.doc(c.f.db, 'hr_slips', String(id)))); meterAdd('hr_slips'); if (s.exists()) out.set(String(id), Number((s.data() || {}).amount)); } catch { return null; } }
+  for (const id of ids || []) { try { const s = await ctlTimeout(c.f.getDoc(c.f.doc(c.f.db, 'hr_slips', String(id)))); meterAdd('hr_slips'); if (s.exists()) { const x = s.data() || {}; out.set(String(id), { amount: Number(x.amount), employeeId: String(x.employeeId || '') }); } } catch { return null; } }
   return out;
 }
 async function hrsMirror(items) {

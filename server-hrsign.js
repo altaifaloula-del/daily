@@ -105,7 +105,7 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
     try { if (Object.keys(req.body || {}).length) return res.status(400).json({ error: 'حقول غير متوقعة' });
       const S = storeFor(req); const email = String((req.user && req.user.email) || '').toLowerCase();
       const M = S ? await S.member(email) : null;
-      if (!S) return res.json({ ok: true, key: !!keysOf(secretFor(req)), store: false, migrated: false });
+      if (!S) return res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' });   // مدقق الأمن H4-7: لا حالة المفتاح لغير المسؤول
       if (!(M && M.admin && req.user && req.user.mfa)) return res.status(403).json({ error: 'لمسؤول النظام بدخول التحقق بخطوتين' });
       const mig = await S.get('hr_slip_log/migrate_last').catch(() => null);
       return res.json({ ok: true, key: !!keysOf(secretFor(req)), store: true, migrated: !!(mig && mig.n >= 0), migAt: (mig && mig.at) || 0, migN: (mig && mig.n) || 0, migMis: (mig && mig.mismatches) || 0 });
