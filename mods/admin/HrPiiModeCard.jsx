@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { authApi, cloud } from '../../storage';
 import { ShieldCheck, Check, X, RefreshCw } from 'lucide-react';
-import { ROLES, hrSignApi, loadRelease, hrsSlipAmounts } from '../../App.jsx';
+import { ROLES, hrSignApi, loadRelease, hrsSlipAmounts, hrModeWrite } from '../../App.jsx';
 import { hrsStripLegacy, SLIP_TYPES } from '../../hr-sign.js';
 import { HRP_ELS, hrpMode, hrpLoadParts, hrpSplitChecks, hrpFullMonth, hrpCanAll } from '../../hr-pii.js';
 
@@ -12,7 +12,7 @@ const MODE_AR = { off: 'مطفأ', dual: 'نسخ مزدوج', split: 'فصل' };
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
-  const D = { loadRelease, hrsSlipAmounts, tryGet: (k) => cloud.tryGet(k), ...(deps || {}) };   // deps: للاختبار فقط
+  const D = { loadRelease, hrsSlipAmounts, hrModeWrite, tryGet: (k) => cloud.tryGet(k), ...(deps || {}) };   // deps: للاختبار فقط
   const isAdmin = !!(ROLES[me.role] || {}).admin;
   const mode = hrpMode(org);
   const [st, setSt] = useState(null); const [busy, setBusy] = useState(false); const [word, setWord] = useState('');
@@ -28,8 +28,12 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
   const need = (cond, msg) => { if (!cond) { say(msg, 'no'); return false; } return true; };
   const setMode = async (patch, title, done) => {
     setBusy(true); let stale = false; const from = mode;
+    // v56.29x (المرحلة الثانية): المرجع مستند الوضع — تفرض القواعد الخطوتين والانتقال خطوة واحدة والإصدار الإلزامي للفصل
+    const to = patch.on === false ? 'off' : patch.mode;
+    const w = await D.hrModeWrite(from, to);
+    if (!w.ok) { setBusy(false); return say(w.stale ? 'تغيّر وضع الحجب من جهاز آخر — أعد الفحص قبل أي تغيير' : (w.why || 'تعذّر الحفظ'), 'no'); }
     // مدقق الأمن H4-1: الانتقال من الوضع الذي يراه المسؤول وحده — إن غيّره جهاز آخر فلا تغيير
-    const ok = await commitOrg(d => { if (hrpMode(d) !== from) { stale = true; return d; } return { ...d, hrPii: { ...(d.hrPii || {}), ...patch, modeAt: new Date().toISOString(), modeBy: me.name } }; },
+    const ok = await commitOrg(d => ({ ...d, hrPii: { ...(d.hrPii || {}), ...patch, modeAt: new Date().toISOString(), modeBy: me.name } }),   // نسخة المنشأة: مرآة وسجل تدقيق
       { actionType: 'update', targetType: 'system_settings', targetId: 'hr-pii-mode', need: 'edit', title, details: 'حجب بيانات الموظفين: ' + MODE_AR[mode] + ' ⇒ ' + MODE_AR[patch.on === false ? 'off' : patch.mode] });
     setBusy(false); if (ok === false) return say('تعذّر الحفظ', 'no');
     if (stale) return say('تغيّر وضع الحجب من جهاز آخر — أعد الفحص قبل أي تغيير', 'no');

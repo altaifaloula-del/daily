@@ -46,7 +46,7 @@ import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } 
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
-import { hrpLeaveSplitBlocked } from './hr-pii.js';   // v56.263 (H4)
+import { hrpLeaveSplitBlocked, hrModeApply, hrpSplitAny, hrpAsSplit, hrpViewAny } from './hr-pii.js';   // v56.263 (H4)
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
@@ -289,7 +289,7 @@ function pinFail(id, now = Date.now()) { try { const r = JSON.parse(localStorage
   localStorage.setItem(pinLockKey(id), JSON.stringify(n >= PIN_MAX_TRIES ? { n: 0, until: now + PIN_LOCK_MS } : { n })); return n >= PIN_MAX_TRIES ? Math.ceil(PIN_LOCK_MS / 60000) : 0; } catch { return 0; } }
 function pinOk(id) { try { localStorage.removeItem(pinLockKey(id)); } catch { } }
 const pinLockMsg = (m) => 'محاولات خاطئة كثيرة — أُوقف الإدخال بالرقم على هذا الجهاز ' + m + ' دقيقة';
-export { hrsOn, hrsNew, hrsGone, hrsRecord, hrsState, HRS_APPROVE_MSG, hrSignApi, hrsQueue, hrsResyncItems, hrsSplitApply, hrsSlipAmounts };
+export { hrsOn, hrsNew, hrsGone, hrsRecord, hrsState, HRS_APPROVE_MSG, hrSignApi, hrsQueue, hrsResyncItems, hrsSplitApply, hrsSlipAmounts, hrModeWrite, hrModeLoad, hrModeNow };
 export { pinKdf, pinMake, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg, PIN_KDF_ITER, PIN_MAX_TRIES };
 /* المسافة بالأمتار بين نقطتين (Haversine) — للتحقّق من نطاق جيوفنس الفرع عند تسجيل الحضور (م3) */
 function haversineMeters(lat1, lng1, lat2, lng2) {
@@ -6280,8 +6280,8 @@ function PlatformApp() {
   };
   const loadAll = useCallback(async (email) => {
     if (email) dataCtx.current.email = (email || '').toLowerCase();
-    const t = await cloud.tryGet(KEYS.org);
-    let o = t.value;
+    const [t] = await Promise.all([cloud.tryGet(KEYS.org), hrModeLoad()]);   // v56.29x: وضع الحجب من مستنده (مرجع القواعد)
+    const raw0 = t.value; let o = hrE(raw0);
 
     if (t.denied || (window.__forceDirOnly && !o?.__ignore)) {
       /* ===== مسار الفرع: الخادم رفض المنشأة الكاملة — نقرأ الدليل العام فقط ===== */
@@ -6290,7 +6290,7 @@ function PlatformApp() {
       const dir = dr.value || null;
       if (dr.denied) setAccessErr({ kind: 'dir' });
       if (!dir) { setBoot('ready'); setNeedAuth(false); setOrg(emptyOrg()); setOps(emptyOps()); return emptyOrg(); }
-      o = { ...emptyOrg(), ...dir };
+      o = hrE({ ...emptyOrg(), ...dir });   // v56.29x: جهاز الفرع يعرف وضع الحجب (الكشك عبر الخادم) — الدليل لا يحمله
       if (pinModeSet(dir)) setPinVer(v => v + 1);   // v56.274: قبل قراءة الفروع — الفرع المنقول تُقرأ أرقامه من مستندها
       const em = dataCtx.current.email || ((await authApi.ready()) || {}).email || '';
       const meU = (o.users || []).find(x => (x.email || '').toLowerCase() === em && x.isActive);
@@ -6372,8 +6372,8 @@ function PlatformApp() {
     // من جهاز فرع قد لا يظهر في المركز إلا بعد دقائق أو بعد «مزامنة الآن».
     docsCache.current = { core, br: brMap };
     setOps(composeOps(core, brMap));
-    await hrpLoadFor(o);
-    setOrg(hrpView(o, hrpRef.current.parts));
+    await hrpLoadFor(hrpSplitAny(raw0, o) ? hrpAsSplit(o) : o);   // v56.29x: المخزّن مختصر (فصل) ⇒ يُدمج ولو صار الوضع الفعلي غير الفصل
+    setOrg(hrpViewAny(raw0, o, hrpRef.current.parts));
     setPulse(pulse0);
     setLastSync(new Date());
     setBoot('ready');
@@ -6587,7 +6587,7 @@ function PlatformApp() {
     const ctx = dataCtx.current;
     const orgKey = ctx.central ? KEYS.org : KEYS.dir;
     let [o, core, pu, ...brs] = await Promise.all([
-      cloud.get(orgKey, null),
+      hrModeLoad().then(() => cloud.get(orgKey, null)),
       ctx.central ? cloud.get(KEYS.core, null) : Promise.resolve(null),
       cloud.get(KEYS.pulse, null),
       ...ctx.myBrIds.map(b => brRead(b, false).then(r => r.value || null))
@@ -6603,8 +6603,9 @@ function PlatformApp() {
       if (snap.current[k] === j) return;   // لا تغيير — نتفادى إعادة الرسم
       snap.current[k] = j; setter(v);
     };
-    if (o && ctx.central && hrpMode(o) !== 'off') await hrpLoadFor(o);   // v56.239: العناصر تُحدَّث مع المزامنة
-    put('org', o ? (ctx.central ? o : { ...emptyOrg(), ...o }) : null, v => setOrg(ctx.central ? hrpView(v, hrpRef.current.parts) : v));
+    const rawO = o; o = hrE(o);   // v56.29x: وضع الحجب من مستنده
+    if (o && ctx.central && hrpMode(o) !== 'off') await hrpLoadFor(hrpSplitAny(rawO, o) ? hrpAsSplit(o) : o);   // v56.239: العناصر تُحدَّث مع المزامنة
+    put('org', o ? (ctx.central ? o : { ...emptyOrg(), ...o }) : null, v => setOrg(ctx.central ? hrpViewAny(rawO, v, hrpRef.current.parts) : v));
     put('ops', p, setOps); put('pulse', pu, setPulse);
     setLastSync(new Date());
     setTimeout(() => setSyncing(false), 350);
@@ -6631,7 +6632,7 @@ function PlatformApp() {
       if (un) subs.push(un);
     };
     const ctx = dataCtx.current;
-    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v) => { if (pinModeSet(v)) { setPinVer(x => x + 1); refresh(true); } setOrg(ctx.central ? hrpView(v, hrpRef.current.parts) : { ...emptyOrg(), ...v }); });   // v56.274: مفتاح مستند الأرقام
+    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v0) => { const v = hrE(v0); if (pinModeSet(v)) { setPinVer(x => x + 1); refresh(true); } setOrg(ctx.central ? hrpViewAny(v0, v, hrpRef.current.parts) : { ...emptyOrg(), ...v }); });   // v56.274: مفتاح مستند الأرقام
     wire('pulse', KEYS.pulse, setPulse);
     // v15.28: المستند الواصل لحظياً يُخزَّن في المخبأ ويُعاد التجميع محلياً — صفر قراءات
     // إضافية (سابقاً كان كل إشعار يستدعي refresh كاملاً يقرأ كل المستندات من جديد).
@@ -7134,10 +7135,11 @@ function PlatformApp() {
     // v29.5: كتابة مشروطة مع إعادة المحاولة — لا يمحو حفظُ إعدادات تعديلَ مستخدم آخر في اللحظة نفسها
     let next = null, saved = false, failErr = null, stored = null;
     for (let attempt = 0; attempt < 5 && !saved; attempt++) {
-      const latest0 = (await cloud.get(KEYS.org, null)) || org;
+      const raw0 = (await cloud.get(KEYS.org, null)) || org; const latest0 = hrE(raw0);   // v56.29x: الوضع من مستنده
+      const wasSplit = hrpSplitAny(raw0, latest0);   // المخزّن مختصر ⇒ الدمج والحارس بحسبه (لا بالوضع الفعلي وحده)
       // v56.239 (H2a): وضع الفصل ⇒ التعديل يُطبَّق على المنشأة مدموجةً بالعناصر المحمّلة (بعد إعادة قراءتها إن كانت كلها محمّلة)
-      if (hrpMode(latest0) !== 'off' && hrpRef.current.els.length) { hrpRef.current = await hrpLoadParts(k => cloud.tryGet(k), hrpRef.current.els); hrpSetLoaded(hrpRef.current.els); }
-      const latest = hrpView(latest0, hrpRef.current.parts);
+      if ((wasSplit || hrpMode(latest0) !== 'off') && hrpRef.current.els.length) { hrpRef.current = await hrpLoadParts(k => cloud.tryGet(k), hrpRef.current.els); hrpSetLoaded(hrpRef.current.els); }
+      const latest = hrpViewAny(raw0, latest0, hrpRef.current.parts);
       next = mutator(JSON.parse(JSON.stringify(latest)));
       // v56.73 (قرار المجلس): ربط حسابات الفروع مفعّل ⇒ صف الفرع الجديد/رمز البنك الجديد يُكتب في الحفظ نفسه (لا شيء حين مطفأ)
       //   «مستعمل أبدًا» يشمل قيود التاريخ، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger قبل التخصيص وإلا يُرفض الحفظ (ضمان كامل)
@@ -7152,7 +7154,7 @@ function PlatformApp() {
         if (JSON.stringify(tot) !== JSON.stringify((next.hrPii || {}).tot)) next = { ...next, hrPii: { ...next.hrPii, tot, totAt: nowISO() } }; }
       const hp = hrpPrepareSave(next, hrpRef.current);
       if (hp.err) { say('لم يُحفظ: تعديل بيانات الموظفين الحساسة يتطلب دخول مسؤول النظام بالتحقق بخطوتين', 'no'); return false; }
-      if (hrpLeaveSplitBlocked(latest0, next, hrpRef.current.els)) { say('لم يُحفظ: الخروج من وضع الفصل يتطلب تحميل كل بيانات الموظفين المحمية على هذا الجهاز — أعد فتح الصفحة وأعد المحاولة', 'no'); return false; }   // v56.263 (مدقق الأمن H4-1)
+      if (hrpLeaveSplitBlocked(wasSplit ? hrpAsSplit(latest0) : latest0, next, hrpRef.current.els)) { say('لم يُحفظ: الخروج من وضع الفصل يتطلب تحميل كل بيانات الموظفين المحمية على هذا الجهاز — أعد فتح الصفحة وأعد المحاولة', 'no'); return false; }   // v56.263 (مدقق الأمن H4-1)
       // كتابة مشروطة (مدقق الأمن): مسؤولان يحفظان معًا ⇒ الثاني «تعارض» فيعيد القراءة والدمج — لا يمحو تعديل الأول
       let hpFail = false, hpConflict = false;
       for (const w of hp.writes) { const wr = await cloud.setIfUnchanged(hrpDocId(w.el), w.value); if (wr === 'ok') hrpRef.current = { ...hrpRef.current, parts: { ...hrpRef.current.parts, [w.el]: w.value.e } }; else if (wr === 'conflict') { hpConflict = true; break; } else hpFail = true; }
@@ -22979,6 +22981,29 @@ async function loadSignoffs(me, branchIds, force) {
     const list = snaps.flatMap(s => s.docs.map(x => ({ id: x.id, ...(x.data() || {}), atMs: (x.data() || {}).at && (x.data() || {}).at.toMillis ? x.data().at.toMillis() : 0 })));
     _sigCache = { t: Date.now(), key, list }; return list;
   } catch { return null; }
+}
+/* v56.29x (H4 المرحلة الثانية): وضع الحجب من platform/hrmode (تفرضه القواعد). undefined = لم يُقرأ/تعذّر ⇒ تبقى نسخة المنشأة */
+let _hrMode;
+const hrModeNow = () => _hrMode;
+const hrE = (o) => hrModeApply(o, _hrMode);
+const _tsIso = (t) => (t && typeof t.toDate === 'function' ? t.toDate().toISOString() : '');
+async function hrModeLoad() {
+  const c = await ctlIdentity(); if (!c) return _hrMode;
+  try { const s = await ctlTimeout(c.f.getDoc(c.f.doc(c.f.db, 'platform', 'hrmode'))); meterAdd('hrmode');
+    if (!s.exists()) { _hrMode = null; return null; }
+    const x = s.data() || {}; _hrMode = { mode: x.mode, dualAt: _tsIso(x.dualAt), splitAt: _tsIso(x.splitAt), by: x.by || '' }; return _hrMode;
+  } catch { return _hrMode; }
+}
+/** انتقال الوضع خطوة واحدة من الوضع الذي يراه المسؤول (from) — القواعد تتحقق من الخطوتين والانتقال والإصدار. ⇒ {ok} | {ok:false, stale|why} */
+async function hrModeWrite(from, to) {
+  const c = await ctlIdentity(); if (!c) return { ok: false, why: 'تعذّر التحقق من هويتك' };
+  try { const ref = c.f.doc(c.f.db, 'platform', 'hrmode'); const s = await ctlTimeout(c.f.getDoc(ref)); const cur = s.exists() ? (s.data() || {}) : null;
+    if (((cur && cur.mode) || 'off') !== from) { await hrModeLoad(); return { ok: false, stale: true }; }
+    const d = { mode: to, at: c.f.serverTimestamp(), by: c.email };
+    if (to === 'dual') d.dualAt = from === 'off' ? c.f.serverTimestamp() : cur.dualAt;
+    if (to === 'split') { d.dualAt = cur.dualAt; d.splitAt = c.f.serverTimestamp(); }
+    await ctlTimeout(c.f.setDoc(ref, d)); await hrModeLoad(); return { ok: true };
+  } catch (e) { return { ok: false, why: (e && e.code) === 'permission-denied' ? 'رفضت قواعد الخادم التغيير — يلزم دخول مسؤول النظام بالتحقق بخطوتين، والإصدار الإلزامي v56.262 فأحدث للفصل' : 'تعذّر الحفظ' }; }
 }
 let _release = null;
 async function loadRelease() { const c = await ctlIdentity(); if (!c) return null;

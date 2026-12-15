@@ -304,3 +304,22 @@ export function hrpSplitChecks({ org, parts, els, release, ledgerEntries, srvRea
     { k: 'migrate', ok: !!migrated, ar: 'نُقلت المستندات القائمة إلى السجل المحمي' }
   ];
 }
+
+/* ===== v56.29x (H4 المرحلة الثانية، قرار المالك 2026-12-16) — المرجع مستند platform/hrmode (تفرضه القواعد: مسؤول بخطوتين، انتقال خطوة واحدة) =====
+   md: { mode, dualAt, splitAt } كما قُرئ (التواريخ نص ISO)، أو null = المستند غائب ⇒ مطفأ، أو undefined = تعذّرت القراءة ⇒ النسخة المخزّنة في المنشأة كما هي
+   (لا يُفترض «مطفأ» عند انقطاع لحظي: جهاز مركزي في الفصل يظن الحجب مطفأ قد يحسب الرواتب ببطاقات مختصرة). */
+export function hrModeApply(org, md) {
+  if (!org || md === undefined) return org;
+  const mode = md && ['dual', 'split'].includes(md.mode) ? md.mode : 'off';
+  const cur = org.hrPii || {};
+  const nx = mode === 'off' ? { ...cur, on: false, slipSrv: false }
+    : { ...cur, on: true, mode, slipSrv: true, ...(md.dualAt ? { dualAt: String(md.dualAt).slice(0, 10) } : {}) };
+  return (cur.on === nx.on && cur.mode === nx.mode && cur.slipSrv === nx.slipSrv && cur.dualAt === nx.dualAt) ? org : { ...org, hrPii: nx };
+}
+/** المستند المخزّن مختصر إن كانت نسخته أو الوضع الفعلي «فصلًا» (تأخر المرآة لحظة الانتقال) ⇒ يُدمج بالعناصر دائمًا قبل العرض والحفظ */
+export const hrpSplitAny = (raw, eff) => hrpMode(raw) === 'split' || hrpMode(eff) === 'split';
+export const hrpAsSplit = (o) => (o ? { ...o, hrPii: { ...(o.hrPii || {}), on: true, mode: 'split' } } : o);
+export function hrpViewAny(raw, eff, parts) {
+  if (!eff || !hrpSplitAny(raw, eff)) return hrpView(eff, parts);
+  return { ...hrpView(hrpAsSplit(eff), parts), hrPii: eff.hrPii };
+}

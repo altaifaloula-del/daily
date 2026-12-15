@@ -11572,6 +11572,7 @@ test('v56.263 تشغيل الحجب (H4): مطفأ ⇒ نسخ مزدوج بخا�
   await p.locator('[data-hrp-dual]').click(); await p.waitForTimeout(600);
   const h = await p.evaluate(() => window.__hm.cur.org.hrPii);
   assert.deepEqual([h.on, h.mode, h.slipSrv, /^\d{4}-\d{2}-\d{2}$/.test(h.dualAt)], [true, 'dual', true, true]);
+  assert.deepEqual(await p.evaluate(() => window.__hm.modeLog), [['off', 'dual']], 'يُكتب مستند الوضع (مرجع القواعد) قبل نسخة المنشأة');
   await p.waitForTimeout(1800);
   assert.equal((await p.locator('[data-hrp-mode-now]').innerText()).trim(), 'نسخ مزدوج');
   assert.equal(await p.locator('[data-hrp-split]').isDisabled(), true, 'الفصل مقفل قبل الجاهزية');

@@ -138,7 +138,7 @@ function HrModeHost() {
   const H = window.__hm = window.__hm || {}; authApi.mfaInfo = async () => ({ enrolled: true, used: true });
   const [g, setG] = React.useState(H.org || { employees: [] }); const [o, setO] = React.useState(H.ops || {}); H.cur = { org: g, ops: o }; window.__hmSetOrg = setG; window.__hmSetOps = setO;
   const commitOrg = async (fn) => { setG(x => fn(x)); return true; }; const commit = async (fn) => { setO(x => fn(x)); return true; };
-  const deps = { loadRelease: async () => H.rel || null, hrsSlipAmounts: async () => new Map(Object.entries(H.slips || {})), tryGet: async (k) => ({ ok: true, value: (H.docs || {})[k] || { e: {} } }) };
+  const deps = { hrModeWrite: async (from, to) => (H.modeLog = [...(H.modeLog || []), [from, to]], H.modeFail ? { ok: false, why: 'رفضت قواعد الخادم' } : { ok: true }), loadRelease: async () => H.rel || null, hrsSlipAmounts: async () => new Map(Object.entries(H.slips || {})), tryGet: async (k) => ({ ok: true, value: (H.docs || {})[k] || { e: {} } }) };
   return React.createElement('div', { style: { padding: 16, maxWidth: 1100 } }, React.createElement(HrPiiModeCard, { org: g, ops: o, me: ME.admin, commit, commitOrg, deps, say: (m) => { window.lastSay = m; } }));
 }
 if (kind === 'hrmode') el = React.createElement(HrModeHost);

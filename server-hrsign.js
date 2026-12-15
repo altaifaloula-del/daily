@@ -80,7 +80,7 @@ export function kioskMember(m, branchId, admin) {
 /**
  * store: واجهة تخزين قابلة للحقن (Firestore REST في الإنتاج، ذاكرة في الاختبارات):
  *   get(path) ⇒ object|null · tx(async ({get,set,add}) => result) — set(path,obj,{create}) · add(col,obj) (سجل إضافي)
- *   pending(employeeId, branchId) ⇒ [hr_slips معلّقة] · org() ⇒ مستند المنشأة · member(email) ⇒ {m, admin} · perm() ⇒ platform/hrperm
+ *   pending(employeeId, branchId) ⇒ [hr_slips معلّقة] · hrmode() ⇒ platform/hrmode أو null · org() ⇒ مستند المنشأة · member(email) ⇒ {m, admin} · perm() ⇒ platform/hrperm
  *   attHashes(branchId, employeeId, org) ⇒ [بصمات رقم الحضور] (من مستند الأرقام للفرع المنقول)
  */
 export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, secretFor, now = Date.now, log = console }) {
@@ -91,8 +91,9 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
     const b = req.body || {}; if (Object.keys(b).some(k => !keys.includes(k))) { res.status(400).json({ error: 'حقول غير متوقعة' }); return null; }
     const K = keysOf(secretFor(req)); if (!K) { res.status(409).json({ error: 'توقيع القسائم عبر الخادم غير مضبوط (HR_SIGN_KEY)' }); return null; }
     const S = storeFor(req); if (!S) { res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' }); return null; }
-    const org = await S.org();
-    if (!(org && org.hrPii && org.hrPii.on === true && org.hrPii.slipSrv === true)) { res.status(409).json({ error: 'توقيع القسائم عبر الخادم غير مفعّل للمنشأة' }); return null; }
+    const [org, hm] = await Promise.all([S.org(), S.hrmode()]);
+    // v56.29x (H4 المرحلة الثانية): التفعيل من مستند الوضع platform/hrmode (تفرضه القواعد) لا من org.hrPii المخزّن نصًا
+    if (!(org && hm && (hm.mode === 'dual' || hm.mode === 'split'))) { res.status(409).json({ error: 'توقيع القسائم عبر الخادم غير مفعّل للمنشأة' }); return null; }
     const email = String((req.user && req.user.email) || '').toLowerCase(); const M = await S.member(email);
     return { b, K, S, org, email, M, mfa: !!(req.user && req.user.mfa) };
   };
@@ -272,6 +273,8 @@ export function memoryHrStore(init = {}) {
     D, L,
     org: async () => clone(init.org || {}), perm: async () => clone(init.perm || null),
     member: async (email) => clone((init.members || {})[email] || { m: null, admin: false }),
+    // للاختبارات: init.hrmode صراحةً، وإلا يُشتق من org.hrPii (توافق الاختبارات القائمة)
+    hrmode: async () => init.hrmode !== undefined ? clone(init.hrmode) : (init.org && init.org.hrPii && init.org.hrPii.on === true && init.org.hrPii.slipSrv === true ? { mode: init.org.hrPii.mode === 'split' ? 'split' : 'dual' } : null),
     attHashes: async (b, e) => (init.att || {})[b + '|' + e] || [],
     branchPending: async (b) => new Set(init.branchPending ? (init.branchPending[b] || []) : [...D.values()].filter(v => v && v.branchId === b && v.status === 'pending').map(v => v.id)),
     get: async (p) => clone(D.get(p)),
@@ -304,6 +307,7 @@ export function firestoreHrStore({ api, root, token, fetchImpl = fetch, timeoutM
   return {
     org: () => chunked('rms8_org'),
     perm: async () => { const d = await getRaw('platform/hrperm'); return d ? VF({ mapValue: { fields: d.fields || {} } }) : null; },
+    hrmode: async () => { const d = await getRaw('platform/hrmode'); return d ? VF({ mapValue: { fields: d.fields || {} } }) : null; },
     member: async (email) => { const [md, ad] = await Promise.all([getRaw('members/' + encodeURIComponent(email)), getRaw('platform/admins')]);
       const m = md ? VF({ mapValue: { fields: md.fields || {} } }) : null; const em = ad ? (VF({ mapValue: { fields: ad.fields || {} } }).emails || []) : [];
       return { m, admin: em.some(e => String(e || '').toLowerCase() === email) && (!m || m.active === true) }; },
