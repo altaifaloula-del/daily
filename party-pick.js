@@ -39,6 +39,13 @@ export function partyRank(p, q) {
   return 4;
 }
 
+/** v56.266 (الخانة الواحدة للعميل): جهة مسجّلة اسمها يطابق النص المكتوب تمامًا بعد التطبيع (الهمزات والتاء المربوطة والمسافات) — وإلا null.
+ *  تُستعمل كي لا يُقترح «عميل غير مسجّل» لاسم مسجّل فعلًا، وكي يُربط الاسم المكتوب كاملًا بالجهة المسجّلة. */
+export function partyExact(list, text) {
+  const t = acctNorm(text); if (!t) return null;
+  return (list || []).find(p => p && acctNorm(p.name) === t) || null;
+}
+
 export function partyFilter(list, q, max = 60) {
   const arr = (list || []).filter(p => p && partyMatch(p, q));
   if (!acctNorm(q)) return arr.slice(0, max);

@@ -27,10 +27,14 @@ const EN_ = {
 "شريك السطر": "Line partner",
 "⇄ ربط بعميل (نفس الجهة)… ابحث بالاسم": "⇄ Link to a customer (same party)… search by name",
 "⇄ ربط بمورد (نفس الجهة)… ابحث بالاسم": "⇄ Link to a supplier (same party)… search by name",
+"عميل غير مسجّل": "Unregistered customer",
+"بيانات العميل غير المسجّل": "Unregistered customer details",
+"اسم العميل — ابحث في المسجّلين أو اكتب اسمًا جديدًا": "Customer name — search registered customers or type a new name",
 };
 export default EN_;
 export const RX = [
   [/^إزالة (.+) من المختار$/, 'Remove $1 from the selection'],
   [/^مورد مواد (.+)$/, 'Food supplier $1'],
   [/^شريك السطر (\d+)$/, 'Line partner $1'],
+  [/^استخدام «(.+)» كعميل غير مسجّل$/, 'Use “$1” as an unregistered customer'],
 ];

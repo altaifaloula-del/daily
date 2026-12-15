@@ -1,11 +1,13 @@
 /* v56.266 — خانة اختيار مورد/عميل/شريك بالبحث بالاسم (أو الرمز أو الجوال أو الرقم الضريبي). المفتاح مطفأ ⇒ تُعرض القائمة القديمة (children) حرفيًا.
    عرض واختيار فقط: onChange(key) بالقيمة نفسها التي كانت القائمة القديمة ترسلها (getKey). لوحة المفاتيح: ↑↓ للتنقل، Enter للاختيار، Esc للإغلاق.
    التركيز لا يُبرز أول خيار: يُبرز المختار حاليًا (أو لا شيء) فلا يغيّر Enter القيمة قبل التنقل أو الكتابة، والخروج بـ Tab يغلق القائمة.
+   freeText (اختياري، مطفأ افتراضيًا): خانة واحدة للعميل — الكتابة تبحث في المسجّلين، ويُعرض خيار «استخدام «النص» كعميل غير مسجّل» ما لم يطابق اسمًا مسجّلًا؛
+   اختيار المسجّل ⇒ onChange(key)، والنص الحر ⇒ onText(name) (وكذلك Enter بلا خيار مسجّل مُبرز، أو مغادرة الخانة بعد الكتابة)، ومسح النص ⇒ onChange('').
    PartyMultiPick: اختيار متعدد (طلب عروض الأسعار، موردو المواد في الربحية) — بحث فوق القائمة والمختار شارات قابلة للإزالة. */
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useDropFit } from './dropFit.js';
 import { X } from 'lucide-react';
-import { partyPickOn, partyFilter, partyCode, partyPhone, partyVat, partyTypeAr } from '../../party-pick.js';
+import { partyPickOn, partyFilter, partyExact, partyCode, partyPhone, partyVat, partyTypeAr } from '../../party-pick.js';
 
 const keyOf = (getKey) => (p) => String(getKey ? getKey(p) : (p.key != null ? p.key : p.id));
 const muted = { color: 'var(--dim)', fontSize: 12 };   // v56.266 مراجعة التصميم: --dim بدل --faint (تباين AA للنص الثانوي)
@@ -27,37 +29,45 @@ export function PartyPick({ org, children, ...rest }) {
   return <PartyPickBox {...rest} />;
 }
 
-function PartyPickBox({ parties, value, onChange, getKey, placeholder, ariaLabel, emptyLabel, disabled, style, className, showType, showVat, dataTag }) {
+const FREE_AR = (t) => 'استخدام «' + t + '» كعميل غير مسجّل';
+function PartyPickBox({ parties, value, onChange, getKey, placeholder, ariaLabel, emptyLabel, disabled, style, className, showType, showVat, dataTag, freeText, textValue, onText }) {
   const list = parties || []; const K = keyOf(getKey);
   const cur = list.find(p => K(p) === String(value == null ? '' : value)) || null;
-  const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [hi, setHi] = useState(0);
+  const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [hi, setHi] = useState(0); const dirty = useRef(false);
+  const txt = freeText && !cur ? String(textValue || '') : '';   // الاسم الحر الحالي (عميل غير مسجّل)
   const uid = useId(), lid = 'ptp-l-' + uid; const box = useRef(null);
   const res0 = useMemo(() => partyFilter(list, q), [list, q]);
   const res = !q.trim() && cur && !res0.includes(cur) ? [cur, ...res0] : res0;   // المختار حاليًا يظهر دائمًا في القائمة غير المصفّاة ولو تجاوز حد العرض
-  const opts = emptyLabel ? [{ _empty: true, name: emptyLabel }, ...res] : res;
+  const qt = q.trim(); const free = freeText && qt && !partyExact(list, qt) ? [{ _free: true, name: qt }] : [];   // خيار الاسم الحر بعد المسجّلين
+  const opts = [...(emptyLabel ? [{ _empty: true, name: emptyLabel }] : []), ...res, ...free];
   const fit = useDropFit(box, open, 300, opts.length);   // لا قصّ داخل النوافذ: تفتح للأعلى إن ضاق المكان أسفلها
   useEffect(() => { if (!open) return; const h = (e) => { if (box.current && !box.current.contains(e.target)) { setOpen(false); setQ(''); } }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, [open]);
-  const pick = (p) => { if (!p) return; onChange && onChange(p._empty ? '' : K(p)); setOpen(false); setQ(''); };
+  const pick = (p) => { if (!p) return; dirty.current = false; if (p._free) onText && onText(p.name); else onChange && onChange(p._empty ? '' : K(p)); setOpen(false); setQ(''); };
+  // الخانة الواحدة: إقرار المكتوب — فارغ ⇒ مسح، اسم مسجّل تمامًا ⇒ الجهة نفسها، غير ذلك ⇒ عميل غير مسجّل
+  const settleFree = () => { const t = q.trim(); const ex = partyExact(list, t); pick(!t ? { _empty: true } : ex ? ex : { _free: true, name: t }); };
   // الكتابة تُبرز أول نتيجة بعد خيار «بلا» (لا «بلا» نفسه)، ومسح البحث يزيل الإبراز
-  const curIdx = () => opts.findIndex(p => (p._empty ? '' : K(p)) === String(value == null ? '' : value));   // -1 ⇒ لا إبراز
+  const curIdx = () => txt ? -1 : opts.findIndex(p => (p._empty ? '' : K(p)) === String(value == null ? '' : value));   // -1 ⇒ لا إبراز (والاسم الحر لا يُبرز «بلا»)
   useEffect(() => { if (open && hi >= 0) { const el = document.getElementById(lid + '-' + hi); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); } }, [open, hi, lid]);
   const key = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi(h => Math.min(h + 1, opts.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); }
-    else if (e.key === 'Enter') { if (open && hi >= 0 && opts[hi]) { e.preventDefault(); pick(opts[hi]); } }
-    else if (e.key === 'Escape') { setOpen(false); setQ(''); }
+    else if (e.key === 'Enter') { if (open && hi >= 0 && opts[hi]) { e.preventDefault(); pick(opts[hi]); } else if (freeText && open && dirty.current) { e.preventDefault(); settleFree(); } }
+    else if (e.key === 'Escape') { if (open) e.stopPropagation(); dirty.current = false; setOpen(false); setQ(''); }   // القائمة المفتوحة تُغلق وحدها دون النافذة الحاوية
   };
-  const shown = cur ? cur.name : (emptyLabel || '');
+  const shown = cur ? cur.name : (txt || emptyLabel || '');
   return (
     <div ref={box} className={'ptp ' + (className || '')} data-partypick={dataTag || ''} style={{ position: 'relative', minWidth: 0, ...(style || {}) }}>
       <input className="inp" role="combobox" aria-expanded={open} aria-controls={lid} aria-autocomplete="list" aria-label={ariaLabel || 'الجهة'} disabled={disabled}
         aria-activedescendant={open && hi >= 0 && opts[hi] ? lid + '-' + hi : undefined}
         placeholder={shown || placeholder || 'ابحث بالاسم أو الرمز أو الجوال'} value={open ? q : shown}
-        onFocus={() => { setOpen(true); setHi(curIdx()); }} onBlur={() => { setOpen(false); setQ(''); }} onChange={e => { const v = e.target.value; setQ(v); setOpen(true); setHi(v.trim() ? (emptyLabel ? 1 : 0) : -1); }} onKeyDown={key}
+        onFocus={() => { setOpen(true); setHi(curIdx()); if (txt) setQ(txt); }} onBlur={() => { if (freeText && dirty.current) { settleFree(); return; } setOpen(false); setQ(''); }} onChange={e => { const v = e.target.value; dirty.current = true; setQ(v); setOpen(true); setHi(v.trim() ? (emptyLabel ? 1 : 0) : -1); }} onKeyDown={key}
         style={{ width: '100%', minHeight: 44 }} data-partypick-q />
       {open && !disabled && <ul id={lid} role="listbox" data-partypick-list onMouseDown={e => e.preventDefault()} style={{ position: 'absolute', insetInlineStart: 0, insetInlineEnd: 0, ...(fit.up ? { bottom: '100%', margin: '0 0 2px' } : { top: '100%', margin: '2px 0 0' }), zIndex: 60, padding: 4, listStyle: 'none', maxHeight: fit.maxH, overflowY: 'auto', background: 'var(--ink2)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' }}>
         {opts.length === 0 && <li role="option" aria-disabled="true" aria-selected="false" style={{ padding: '10px 12px', color: 'var(--dim)', fontSize: 12.5 }}>لا جهة مطابقة — جرّب جزءًا آخر من الاسم أو الرمز أو الجوال</li>}
-        {opts.map((p, i) => { const k = p._empty ? '' : K(p); return <li key={p._empty ? '_empty' : k} id={lid + '-' + i} role="option" aria-selected={k === String(value == null ? '' : value)} data-partypick-opt={k}
+        {opts.map((p, i) => { if (p._free) return <li key="_free" id={lid + '-' + i} role="option" aria-selected="false" data-partypick-free
+          onMouseDown={e => { e.preventDefault(); pick(p); }} onMouseEnter={() => setHi(i)}
+          style={{ padding: '8px 12px', minHeight: 44, display: 'flex', alignItems: 'center', borderRadius: 8, cursor: 'pointer', fontSize: 13, borderTop: res.length ? '1px solid var(--line)' : 0, background: i === hi ? 'var(--acc-soft)' : 'transparent' }}>{FREE_AR(p.name)}</li>;
+          const k = p._empty ? '' : K(p); return <li key={p._empty ? '_empty' : k} id={lid + '-' + i} role="option" aria-selected={!(txt && p._empty) && k === String(value == null ? '' : value)} data-partypick-opt={k}
           onMouseDown={e => { e.preventDefault(); pick(p); }} onMouseEnter={() => setHi(i)}
           style={{ padding: '8px 12px', minHeight: 44, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', borderRadius: 8, cursor: 'pointer', fontSize: 13, background: i === hi ? 'var(--acc-soft)' : 'transparent' }}>
           {p._empty ? <span style={{ color: 'var(--dim)' }}>{p.name}</span> : <><span style={{ fontWeight: 600 }}><bdi>{p.name}</bdi></span><PartyMeta p={p} showType={showType} showVat={showVat} /></>}

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { partyPickOn, partyPickSet, partyMatch, partyFilter, partyRank, partyFieldsMatch, partyTypeAr } from '../party-pick.js';
+import { partyPickOn, partyPickSet, partyMatch, partyFilter, partyRank, partyFieldsMatch, partyTypeAr, partyExact } from '../party-pick.js';
 import { uiCfgDir } from '../infotips.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -106,7 +106,7 @@ test('كل موضع اختيار جهة ملفوف بالمكوّن والقائ
 test('مراجعة التصميم: التركيز يُبرز المختار أو لا شيء (Enter لا يختار أول خيار)، Tab يغلق، النص الثانوي --dim، زر الإزالة 44 بأيقونة، واسم القائمة مستقل', () => {
   const c = rd('mods/ui/PartyPick.jsx');
   assert.ok(!/setHi\(0\); \}\} onChange/.test(c) && !/onFocus=\{\(\) => \{ setOpen\(true\); setHi\(0\)/.test(c), 'التركيز لا يضع الإبراز على أول خيار');
-  assert.match(c, /onFocus=\{\(\) => \{ setOpen\(true\); setHi\(curIdx\(\)\); \}\} onBlur=\{\(\) => \{ setOpen\(false\); setQ\(''\); \}\}/);
+  assert.match(c, /onFocus=\{\(\) => \{ setOpen\(true\); setHi\(curIdx\(\)\); if \(txt\) setQ\(txt\); \}\} onBlur=\{\(\) => \{ if \(freeText && dirty\.current\) \{ settleFree\(\); return; \} setOpen\(false\); setQ\(''\); \}\}/, 'التركيز والخروج كما كانا خارج وضع الاسم الحر');
   assert.match(c, /e\.key === 'Enter'\) \{ if \(open && hi >= 0 && opts\[hi\]\)/);
   assert.match(c, /setHi\(v\.trim\(\) \? \(emptyLabel \? 1 : 0\) : -1\)/, 'الكتابة لا تُبرز خيار «بلا»');
   assert.match(c, /data-partypick-list onMouseDown=\{e => e\.preventDefault\(\)\}/, 'النقر على القائمة لا يُفقد التركيز');
@@ -127,4 +127,43 @@ test('مراجعة التصميم: القائمة المنسدلة لا تُقص
     assert.match(c, /\.\.\.\(fit\.up \? \{ bottom: '100%', margin: '0 0 2px' \} : \{ top: '100%', margin: '2px 0 0' \}\)/, f);
     assert.match(c, /maxHeight: fit\.maxH/, f);
   }
+});
+
+/* طلب المالك 2026-12-15: «هنا عميل غير مسجّل واسم العميل أليس هذا تكرار» ⇒ خانة واحدة للعميل في عرض السعر والفاتورة المبسّطة */
+test('الخانة الواحدة: partyExact يطابق الاسم المسجّل كاملًا بعد التطبيع فقط', () => {
+  assert.equal(partyExact(P, 'النخبه').key, 'cust:d', 'ة ⇐ ه');
+  assert.equal(partyExact(P, '  مطاعم  ركن الضيافه '), P[4], 'المسافات الزائدة');
+  assert.equal(partyExact(P, 'النخ'), null, 'جزء من الاسم ليس مطابقة');
+  assert.equal(partyExact(P, 'S-001'), null, 'الرمز ليس اسمًا');
+  assert.equal(partyExact(P, ''), null); assert.equal(partyExact(null, 'x'), null);
+});
+test('الخانة الواحدة: المكوّن — خيار الاسم الحر بعد المسجّلين ولا يُعرض لاسم مسجّل، ومطفأ افتراضيًا', () => {
+  const c = rd('mods/ui/PartyPick.jsx');
+  assert.match(c, /const free = freeText && qt && !partyExact\(list, qt\) \? \[\{ _free: true, name: qt \}\] : \[\];/);
+  assert.match(c, /const opts = \[\.\.\.\(emptyLabel \? \[\{ _empty: true, name: emptyLabel \}\] : \[\]\), \.\.\.res, \.\.\.free\];/);
+  assert.match(c, /if \(p\._free\) onText && onText\(p\.name\); else onChange && onChange\(p\._empty \? '' : K\(p\)\);/);
+  assert.match(c, /pick\(!t \? \{ _empty: true \} : ex \? ex : \{ _free: true, name: t \}\)/, 'فارغ ⇒ مسح، مسجّل تمامًا ⇒ الجهة، وإلا اسم حر');
+  assert.match(c, /const txt = freeText && !cur \? String\(textValue \|\| ''\) : '';/);
+  assert.match(c, /const curIdx = \(\) => txt \? -1 :/, 'الاسم الحر لا يُبرز «بلا» فلا يمسحه Enter');
+  assert.match(c, /e\.key === 'Escape'\) \{ if \(open\) e\.stopPropagation\(\);/, 'Esc والقائمة مفتوحة لا يغلق النافذة الحاوية');
+});
+test('الخانة الواحدة: عرض السعر — شكل المحفوظ كما هو، والقديم حرفيًا حين يُطفأ المفتاح', () => {
+  const q = rd('mods/pos/SalesQuotes.jsx');
+  assert.match(q, /const buyer = c \? \{ name: c\.name, vat: c\.tax \|\| '', phone: c\.phone \|\| '' \} : \{ name: String\(f\.buyerName \|\| ''\)\.trim\(\), vat: String\(f\.buyerVat \|\| ''\)\.trim\(\), phone: String\(f\.phone \|\| ''\)\.trim\(\) \};/, 'بناء buyer دون تغيير');
+  assert.match(q, /freeText textValue=\{f\.buyerName\} onChange=\{_k => setF\(s => \(\{ \.\.\.s, customerKey: _k, buyerName: '', buyerVat: '', phone: '' \}\)\)\} onText=\{_t => setF\(s => \(\{ \.\.\.s, customerKey: '', buyerName: _t \}\)\)\}/);
+  assert.match(q, /\{!ppOn && !f\.customerKey && <><input className="inp" data-sq-name aria-label="اسم العميل"/, 'المطفأ: الخانات الثلاث القديمة');
+  assert.match(q, /const unreg = ppOn && f && !f\.customerKey && !!String\(f\.buyerName \|\| ''\)\.trim\(\);/, 'الضريبي والجوال لغير المسجّل فقط');
+  assert.match(q, /\{unreg && <div role="group" aria-label="بيانات العميل غير المسجّل" data-sq-unreg/);
+  assert.match(q, /<option value="">— عميل غير مسجّل —<\/option>/, 'القائمة القديمة داخل المكوّن كما هي');
+});
+test('الخانة الواحدة: الفاتورة — الاسم الحر للمبسّطة فقط، والضريبية تبقى تتطلب عميلًا مسجّلًا', () => {
+  const s = rd('mods/pos/SalesInvoices.jsx');
+  assert.match(s, /freeText=\{f\.type === 'simplified'\} textValue=\{f\.buyerName\} onChange=\{_k => setF\(x => \(\{ \.\.\.x, customerKey: _k, buyerName: '' \}\)\)\} onText=\{_t => setF\(x => \(\{ \.\.\.x, customerKey: '', buyerName: _t \}\)\)\}/);
+  assert.match(s, /\{!partyPickOn\(org\) && !f\.customerKey && f\.type === 'simplified' && <Field label="اسم العميل \(اختياري\)">/, 'المطفأ: الخانة القديمة');
+  assert.match(s, /buyer: c \? \{ name: c\.name, vat: c\.tax \|\| '', address: c\.address \|\| '', crNo: c\.crNo \|\| '' \} : \{ name: \(x\.buyerName \|\| ''\)\.trim\(\) \}/, 'بناء buyer دون تغيير');
+});
+test('الخانة الواحدة: النصوص الجديدة مترجمة', async () => {
+  const m = await import('../i18n-en/b92-party-pick.js');
+  for (const k of ['عميل غير مسجّل', 'بيانات العميل غير المسجّل', 'اسم العميل — ابحث في المسجّلين أو اكتب اسمًا جديدًا']) assert.ok(m.default[k], k);
+  assert.ok(m.RX.some(([re]) => re.test('استخدام «شركة تجريبية» كعميل غير مسجّل')));
 });

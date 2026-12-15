@@ -11621,3 +11621,93 @@ test('v56.266 تحويل المبسّطة إلى ضريبية: البحث عن �
   assert.equal(await p.evaluate(() => (window.cur.salesInvoices[2].buyer || {}).vat), '311111111100003', 'الفاتورة الضريبية للعميل المختار بالبحث');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* v56.266 — خانة واحدة للعميل (طلب المالك: «هنا عميل غير مسجّل واسم العميل أليس هذا تكرار»): البحث في المسجّلين أو كتابة اسم عميل غير مسجّل في الخانة نفسها. أسماء وأرقام اصطناعية. */
+const PP_CUST = [{ id: 'c11', key: 'cust:c11', name: 'مؤسسة الأفق التجريبية', type: 'customer', tax: '311111111100003', phone: '0500000111' }, { id: 'c12', key: 'cust:c12', name: 'شركة الندى التجريبية', type: 'customer' }];
+const ppSales = async (p, en) => {
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300);
+  await p.evaluate((C) => window.setOrg(o => ({ ...o, docPlus: { on: true }, uiCfg: { ...(o.uiCfg || {}), partyPick: true }, partners: [...(o.partners || []), ...C] })), PP_CUST); await p.waitForTimeout(250);
+  await p.locator('button').filter({ hasText: en ? /Sales invoices|فواتير المبيعات/ : 'فواتير المبيعات' }).first().click(); await p.waitForSelector('[data-sq]');
+};
+const ppLine = async (p) => { await p.fill('[data-sq-desc]', 'وجبة غداء'); await p.fill('[data-sq-qty]', '10'); await p.fill('[data-sq-price]', '20'); };
+test('v56.266 خانة واحدة للعميل — عرض السعر: عميل مسجّل بالبحث، ولا خانة «اسم العميل» منفصلة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1200 } }, 'live/SalesHub/bm'); await ppSales(p);
+  await p.click('[data-sq-new]');
+  assert.equal(await p.locator('[data-sq-form] [data-sq-name]').count(), 0, 'لا خانة اسم منفصلة');
+  assert.equal(await p.locator('[data-sq-unreg]').count(), 0, 'لا ضريبي ولا جوال قبل إدخال اسم');
+  const inp = p.locator('[data-partypick="sq"] [data-partypick-q]');
+  await inp.click(); await inp.fill('الافق');
+  assert.deepEqual(await p.locator('[data-partypick="sq"] [data-partypick-opt]').evaluateAll(es => es.map(e => e.getAttribute('data-partypick-opt'))), ['cust:c11']);
+  assert.equal(await p.locator('[data-partypick="sq"] [data-partypick-free]').innerText(), 'استخدام «الافق» كعميل غير مسجّل', 'الخيار الحر بعد المسجّلين');
+  await inp.press('Enter'); await p.waitForTimeout(150);
+  assert.equal(await inp.inputValue(), 'مؤسسة الأفق التجريبية'); assert.equal(await p.locator('[data-sq-unreg]').count(), 0, 'المسجّل بلا خانات إضافية');
+  await ppLine(p); await p.click('[data-sq-save]'); await p.waitForSelector('[data-sq-row]');
+  const q = await p.evaluate(() => window.cur.salesQuotes[0]);
+  assert.equal(q.customerKey, 'cust:c11'); assert.deepEqual(q.buyer, { name: 'مؤسسة الأفق التجريبية', vat: '311111111100003', phone: '0500000111' });
+  // كتابة الاسم المسجّل كاملًا (بلا همزة/تاء مربوطة) ثم مغادرة الخانة ⇒ يُربط بالمسجّل ولا يُقترح «غير مسجّل»
+  await p.click('[data-sq-new]'); await inp.click(); await inp.fill('شركه الندي التجريبيه');
+  assert.equal(await p.locator('[data-partypick="sq"] [data-partypick-free]').count(), 0, 'اسم مسجّل ⇒ لا خيار حر');
+  await inp.press('Tab'); await p.waitForTimeout(150);
+  assert.equal(await inp.inputValue(), 'شركة الندى التجريبية'); assert.equal(await p.locator('[data-sq-unreg]').count(), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.266 خانة واحدة للعميل — عرض السعر: اسم غير مسجّل مع الرقم الضريبي يُحفظ بشكل buyer نفسه، ولقطات (1440 و390 عربي، 1440 إنجليزي)', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/party-pick-266'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1200 } }, 'live/SalesHub/bm'); await ppSales(p);
+  await p.click('[data-sq-new]'); const inp = p.locator('[data-partypick="sq"] [data-partypick-q]');
+  await inp.click(); await inp.fill('مطعم الضيوف التجريبي');
+  assert.equal(await p.locator('[data-partypick="sq"] [data-partypick-opt]').count(), 0);
+  await p.locator('[data-sq-form]').screenshot({ path: dir + '/11-quote-free-option-1440-ar.png' });
+  await inp.press('Enter'); await p.waitForTimeout(150);   // لا مسجّل مُبرز ⇒ الخيار الحر (المُبرز) بلوحة المفاتيح
+  assert.equal(await inp.inputValue(), 'مطعم الضيوف التجريبي');
+  const g = p.locator('[data-sq-unreg]'); assert.equal(await g.count(), 1, 'الضريبي والجوال لغير المسجّل');
+  await g.locator('input[aria-label="الرقم الضريبي"]').fill('300000000000003'); await g.locator('input[aria-label="الجوال"]').fill('0500000999');
+  await ppLine(p);
+  await p.locator('[data-sq-form]').screenshot({ path: dir + '/11-quote-unreg-1440-ar.png' });
+  await p.click('[data-sq-save]'); await p.waitForSelector('[data-sq-row]');
+  const q = await p.evaluate(() => window.cur.salesQuotes[0]);
+  assert.equal(q.customerKey, ''); assert.deepEqual(q.buyer, { name: 'مطعم الضيوف التجريبي', vat: '300000000000003', phone: '0500000999' }, 'الشكل نفسه قبل التغيير');
+  // مسح الخانة يمسح الاسم ويخفي الخانات الإضافية؛ ومغادرة الخانة بعد كتابة اسم جديد تعتمده غير مسجّل
+  await p.click('[data-sq-new]'); await inp.click(); await inp.fill('ضيف تجريبي'); await inp.press('Tab'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-sq-unreg]').count(), 1); assert.equal(await inp.inputValue(), 'ضيف تجريبي');
+  await inp.click(); assert.equal(await inp.inputValue(), 'ضيف تجريبي', 'التركيز يُبقي الاسم للتعديل'); await inp.fill(''); await inp.press('Tab'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-sq-unreg]').count(), 0); assert.equal(await inp.inputValue(), '');
+  await p.click('[data-sq-save]'); await p.waitForTimeout(200); assert.equal(await say(p), 'اسم العميل مطلوب');
+  assert.deepEqual(errs, []); await ctx.close();
+  for (const [nm, opt, en] of [['11-quote-unreg-390-ar', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, false], ['11-quote-unreg-1440-en', { viewport: { width: 1440, height: 1100 } }, true]]) {
+    const ctx2 = await browser.newContext(opt); if (en) await ctx2.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    const p2 = await ctx2.newPage(); const e2 = []; p2.on('pageerror', e => e2.push(e.message));
+    await p2.goto(base + 'live/SalesHub/bm'); await p2.waitForTimeout(400); await settle(p2); await ppSales(p2, en);
+    await p2.click('[data-sq-new]'); const i2 = p2.locator('[data-partypick="sq"] [data-partypick-q]');
+    await i2.click(); await i2.fill('مطعم الضيوف التجريبي'); await i2.press('Enter'); await p2.waitForTimeout(150);
+    await p2.locator('[data-sq-unreg] input').first().fill('300000000000003'); await ppLine(p2);
+    await p2.locator('[data-sq-form]').scrollIntoViewIfNeeded(); await p2.waitForTimeout(150);
+    if (!en) assert.ok(await p2.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 2, 'لا تجاوز أفقي على الجوال');
+    if (en) { const t = await p2.locator('[data-sq-unreg]').innerText(); assert.doesNotMatch(t, /[؀-ۿ]/, 'بيانات غير المسجّل مترجمة: ' + t); }
+    await p2.locator('[data-sq-form]').screenshot({ path: dir + '/' + nm + '.png' });
+    assert.deepEqual(e2, []); await ctx2.close();
+  }
+});
+test('v56.266 خانة واحدة للعميل — فاتورة مبسّطة باسم غير مسجّل، والضريبية لا تقبل اسمًا حرًا', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/party-pick-266';
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1200 } }, 'live/SalesHub/bm'); await ppSales(p);
+  const n0 = await p.evaluate(() => (window.cur.salesInvoices || []).length);
+  await p.locator('button', { hasText: 'فاتورة مبيعات' }).first().click(); await p.waitForSelector('.modal [data-partypick="si"]');
+  assert.equal(await p.locator('.modal .lbl', { hasText: 'اسم العميل (اختياري)' }).count(), 0, 'لا خانة اسم منفصلة');
+  const inp = p.locator('[data-partypick="si"] [data-partypick-q]'); assert.equal(await inp.inputValue(), 'عميل نقدي (بلا بطاقة)', 'الفارغ = عميل نقدي');
+  await inp.click(); await inp.fill('زبون تجريبي');
+  await p.locator('[data-partypick="si"] [data-partypick-free]').click(); await p.waitForTimeout(150);
+  assert.equal(await inp.inputValue(), 'زبون تجريبي'); assert.equal(await p.locator('[data-si-unreg]').count(), 1);
+  await p.locator('.modal').screenshot({ path: dir + '/12-invoice-simplified-unreg-1440-ar.png' });
+  // الضريبية: لا خيار حر (تتطلب عميلًا مسجّلًا كما كانت)
+  await p.locator('.modal select').first().selectOption('standard'); await p.waitForTimeout(100);
+  await inp.click(); await inp.fill('زبون آخر'); assert.equal(await p.locator('[data-partypick="si"] [data-partypick-free]').count(), 0);
+  await inp.press('Escape'); assert.equal(await p.locator('[data-partypick="si"] [data-partypick-list]').count(), 0); assert.equal(await p.locator('.modal [data-partypick="si"]').count(), 1, 'Esc يغلق القائمة لا النافذة');
+  await p.locator('.modal select').first().selectOption('simplified'); await p.waitForTimeout(100);
+  assert.equal(await inp.inputValue(), 'زبون تجريبي', 'العودة للمبسّطة تُبقي الاسم');
+  await p.fill('.modal input[placeholder="البيان (وجبات، تموين حفل…)"]', 'وجبات'); await p.fill('.modal input[placeholder="الكمية"]', '2'); await p.fill('.modal input[placeholder="سعر الوحدة"]', '50');
+  await p.locator('button:has-text("إصدار وطباعة")').last().click(); await p.waitForFunction((n) => (window.cur.salesInvoices || []).length === n + 1, n0);
+  const x = await p.evaluate(() => window.cur.salesInvoices.slice(-1)[0]);
+  assert.equal(x.type, 'simplified'); assert.equal(x.customerKey, ''); assert.deepEqual(x.buyer, { name: 'زبون تجريبي' }, 'الشكل نفسه قبل التغيير');
+  assert.deepEqual(errs, []); await ctx.close();
+});
