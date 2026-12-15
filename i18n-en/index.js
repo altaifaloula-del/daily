@@ -133,6 +133,8 @@ import * as P95 from './b91-pos-barcode.js';   // v56.270 المعارض م1: ا
 parts.push(P95);
 import * as P97 from './b93-pos-units.js';   // v56.275 المعارض م2: وحدات القياس ورفع الصور من نقطة البيع
 parts.push(P97);
+import * as P101 from './b97-pos-terminals.js';   // v56.279 المعارض م3: أجهزة الشبكة لكل فرع من أكثر من مزوّد
+parts.push(P101);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

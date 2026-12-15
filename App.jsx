@@ -45,6 +45,7 @@ import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } 
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
 import { posDirBcs } from './pos-barcode.js';
+import { posDirTerms } from './pos-terminals.js';   // v56.279 المعارض م3: أجهزة الشبكة لكل فرع (org.posCfg.terminals، معطّل افتراضيًا)
 import { posQtyTxt, posDirUnits } from './pos-units.js';   // v56.275 المعارض م2: وحدة السطر في الإيصال (بلا وحدة: الرقم كما كان)   // v56.270 نقطة البيع للمعارض م1: الباركود (org.posCfg.barcode، معطّل افتراضيًا)
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
@@ -1072,6 +1073,7 @@ function dirOf(org) {
     expenseCats: org.expenseCats || [],
     purchaseCfg: { inspect: !!(org.purchaseCfg || {}).inspect },   // v44.3: استلام الفرع لأوامر الشراء يتبع مسار الفحص إن فُعّل
     deliveryApps: org.deliveryApps || [],
+    ...posDirTerms(org),   // v56.279: أجهزة الشبكة الفعّالة لكل فرع (رقم الجهاز والمزوّد فقط) — فقط عند تفعيل posCfg.terminals
     fsUnits: org.fsUnits || [], fsCfg: org.fsCfg || {},   // v41.4: معدات سلامة الغذاء لأجهزة الفروع
     equipment: (org.equipment || []).map(e => ({ id: e.id, branchId: e.branchId, name: e.name, cat: e.cat || '', vendor: e.vendor || '', warrantyTo: e.warrantyTo || '', pmDays: e.pmDays || 0 })),   // v41.6
     // v29.9: أصناف المخزون (بلا تكلفة) والمستودعات — لشاشة «مستودع الفرع»
@@ -5681,7 +5683,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.275';
+const APP_VER = 'v56.279';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -12927,7 +12929,7 @@ function posReceiptHtml(org, o, br) {
   const m = (n) => money(n);
   const L = (o.lines || []).map(l => `<tr><td>${_xe(l.name)}${l.note ? '<div class="nt">' + _xe(l.note) + '</div>' : ''}${l.disc ? '<div class="nt">' + _xe(l.promoName || 'عرض') + ': −' + m(l.disc) + '</div>' : ''}</td><td class="n">${_xe(posQtyTxt(l))}</td><td class="n">${m(l.qty * l.price - (l.disc || 0))}</td></tr>`).join('');
   const ly = o.loyalty;
-  const P = (o.payments || []).map(p => `<tr><td colspan="2">${p.pmName ? _xe(p.pmName) : p.m === 'cash' ? 'نقدًا' : p.m === 'card' ? 'شبكة' : p.m === 'transfer' ? 'تحويل' : p.m === 'credit' ? 'آجل على الحساب' : _xe(p.appName || 'تطبيق')}</td><td class="n">${m(p.amount)}</td></tr>`).join('');
+  const P = (o.payments || []).map(p => `<tr><td colspan="2">${p.pmName ? _xe(p.pmName) : p.m === 'cash' ? 'نقدًا' : p.m === 'card' ? 'شبكة' : p.m === 'transfer' ? 'تحويل' : p.m === 'credit' ? 'آجل على الحساب' : _xe(p.appName || 'تطبيق')}${p.tid ? ' — ' + _xe(p.provName || '') + ' (' + _xe(String(p.tid).slice(-4)) + ')' : ''}</td><td class="n">${m(p.amount)}</td></tr>`).join('');
   // v56.46: البيع الآجل — اسم العميل والاستحقاق وسطر توقيع المستلم (لا رقم ضريبي للعميل: المسجّل لا يُباع له آجلًا من الكاشير)
   const arc = posCreditAmt(o) > 0 ? posArCust(o) : null;
   const AR = arc ? `<div class="s" style="margin-top:6px;border:1px dashed #999;padding:4px">بيع آجل على حساب: <b>${_xe(arc.name || arc.key)}</b><br>المبلغ الآجل: ${m(posCreditAmt(o))}${o.ar && o.ar.dueDate ? ' · الاستحقاق: ' + _xe(o.ar.dueDate) : ''}<br><br>توقيع المستلم: ..............................</div>` : '';

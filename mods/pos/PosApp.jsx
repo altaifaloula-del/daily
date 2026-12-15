@@ -24,6 +24,7 @@ import { PosTileArt, tileArt, POS_ART_CSS } from './PosCatIcon.jsx';   // v56.84
 import { posOffOn, POS_OB_USED, posObItem, posObSort, posStoreOpen, posLegacyQ, posObMigrate, posObRestore, posSyncRun, posSyncLogList, posSyncDelay, posSyncErr, posOffRetCheck, posOffRetPending, posOffRetReview, posLockRun, posOnMark, posOnFresh, posOnClear, posRetHashSrc, posOffRetAudit, posChainGaps } from '../../App.jsx';   // v56.53 العمل دون اتصال (مُطفأ افتراضيًا)
 import { posBarcodeOn, posBarcodeFind, posBcLike } from '../../pos-barcode.js';   // v56.270 المعارض م1: الباركود (معطّل افتراضيًا)
 import { normScan, uomOf } from '../../App.jsx';
+import { posTermOn, posBranchTerms, posTermApply, posTermProvName } from '../../pos-terminals.js';   // v56.279 (المعارض م3): جهاز الشبكة على كل دفعة (org.posCfg.terminals، معطّل افتراضيًا)
 import { posUnitsOn, posLineUnits, posUnitFrac, posUnitQty, posBaseQty, posShownQty, posLineUnitFields } from '../../pos-units.js';   // v56.275 المعارض م2: وحدات القياس (معطّل افتراضيًا)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -369,6 +370,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     if (manual > 0 && maxPct > 0 && !isMgr && base1 > 0 && manual / base1 * 100 > maxPct + 0.001) return say('الخصم اليدوي يتجاوز الحد المسموح للكاشير (' + maxPct + '%) — يلزم مدير الفرع', 'no');
     if (cust.phone.trim() && !phoneOk) return say('رقم جوال العميل غير صحيح', 'no');
     if (!payTab) { const ple = posPriceListErr(org, plId, pay.parts, apps); if (ple) return say(ple, 'no'); }   // v56.47 (P4) قائمة الأسعار تطابق تطبيق الدفع
+    const TA = posTermApply(org, br.id, pay.parts); if (TA.err) return say(TA.err, 'no');   // v56.279: جهاز الشبكة — تلقائي لجهاز واحد، واختيار إلزامي لأكثر
     if (payPart) { const sig = (L) => JSON.stringify((L || []).map(l => [l.productId, Number(l.price), (l.note || '').trim(), Number(l.qty)]));   // v56.52: حارس الجزء قبل الترقيم
       if (!partNow) return say('أُعيد تقسيم الحساب أو دُفع هذا الجزء من جهاز آخر — افتح الطاولة من جديد', 'no');
       if (sig(cart) !== sig(partNow.lines)) return say('لا تُعدَّل أسطر جزء مقسّم — أعد التقسيم من نافذة الطاولة', 'no');
@@ -414,7 +416,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
       ...(me.id ? { byId: me.id } : {}), ...(me.email ? { byEmail: String(me.email).toLowerCase() } : {}),   // v56.56 (E): هوية المُصدِر لفصل المهام
       ...(phoneOk ? { loyalty: { phone: phoneN, name: (cust.name || custName).trim(), earned: earnPts, redeemed: redeemPts, redeemAmt, pv: Number(loyCfg.ptValue) || 0, balAfter: posR2(loyBalance - redeemPts + earnPts) } } : {}),
       total: T.total, vat: T.vat, net: T.net, rate,
-      payments: pay.parts.filter(x => Number(x.amount) > 0).map(x => ({ m: x.m, amount: posR2(x.amount), ...(x.m === 'app' ? { appId: x.appId, appName: (apps.find(a => a.id === x.appId) || {}).n || 'تطبيق' } : {}), ...(x.pm ? { pm: x.pm, pmName: x.pmName } : {}), ...(x.m === 'credit' && ar ? { custKey: ar.key, custName: ar.name } : {}) })),
+      payments: TA.parts.filter(x => Number(x.amount) > 0).map(x => ({ m: x.m, amount: posR2(x.amount), ...(x.m === 'card' && x.tid ? { tid: x.tid, ...(x.prov ? { prov: x.prov, provName: x.provName } : {}) } : {}), ...(x.m === 'app' ? { appId: x.appId, appName: (apps.find(a => a.id === x.appId) || {}).n || 'تطبيق' } : {}), ...(x.pm ? { pm: x.pm, pmName: x.pmName } : {}), ...(x.m === 'credit' && ar ? { custKey: ar.key, custName: ar.name } : {}) })),
       ...(ar ? { ar } : {}),   // v56.46: العميل والاستحقاق ورقم التفويض — قبل البصمة
       ...(recSeen.length ? { recShown: recSeen.slice(0, 30) } : {}), ...(recDis.length ? { recDismissed: recDis.slice(0, 30) } : {}),
       change, status: 'paid', icv: (prev.icv || 0) + 1, pih: prev.hash || '0', ...(docNoOn(org) ? { invNo: posInvNo(bi, devTag, (prev.icv || 0) + 1) } : {}), ...(channel === 'dinein' && tbl ? { table: tbl, ...((ar) => ar ? { areaId: ar.id, areaName: ar.name } : {})(tableArea(org, br.id, tbl)) } : {}), ...(payTab ? { tabId: payTab } : {}), ...(cuts.length ? { tabCuts: cuts, tabCutBy: me.name } : {}), ...restMeta };
@@ -643,6 +645,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
   const daySum = posDaySummary(todayOrders, br.id, today);
   const pl = (l) => priced.lines.find(x => x.key === l.key) || {};
   const payMs = (cfg.payMethods || []).filter(x => x.active !== false && x.n);
+  const termsBr = posTermOn(org) && br ? posBranchTerms(org, br.id) : [];   // v56.279
   // v56.0 (GAP-007): الطلبات المعلّقة على هذا الجهاز لهذا الفرع — بلا رقم فاتورة حتى الدفع
   const holdCur = () => {
     if (payTab) return say('أنت في دفع حساب طاولة — أكمل الدفع أو ألغه', 'no');
@@ -1051,6 +1054,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
         {pay.parts.map((x, i) => <div key={i} className="row" style={{ gap: 8, marginBottom: 8, alignItems: 'end', flexWrap: 'wrap' }}>
           <Field label="الطريقة" style={{ marginBottom: 0 }}><select className="sel" value={x.pm ? 'pm:' + x.pm : x.m} onChange={e => { const v = e.target.value; const pm = v.startsWith('pm:') ? payMs.find(z => 'pm:' + z.id === v) : null; setPay(pp => ({ ...pp, parts: pp.parts.map((y, k) => k === i ? (pm ? { ...y, m: pm.kind || 'card', pm: pm.id, pmName: pm.n } : { ...y, m: v, pm: undefined, pmName: undefined, ...(v === 'app' && !y.appId ? { appId: (apps[0] || {}).id } : {}) }) : y) })); }}>{payMs.map(pm => <option key={pm.id} value={'pm:' + pm.id}>{pm.n}</option>)}<option value="cash">نقدي</option><option value="card">شبكة (مدى/بطاقة)</option><option value="transfer">تحويل بنكي</option><option value="app">تطبيق توصيل</option>{creditOn && crCusts.length > 0 && <option value="credit">آجل (على حساب عميل)</option>}</select></Field>
           {x.m === 'credit' && <Field label="العميل (مؤهل للآجل)" style={{ marginBottom: 0 }}><select className="sel" aria-label="عميل الآجل" value={x.custKey || ''} onChange={e => setPay(pp => ({ ...pp, parts: pp.parts.map((y, k) => k === i ? { ...y, custKey: e.target.value } : y) }))}><option value="">— اختر العميل —</option>{crCusts.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}</select></Field>}
+          {x.m === 'card' && termsBr.length > 1 && <Field label="جهاز الشبكة" style={{ marginBottom: 0 }}><select className="sel" data-payterm aria-label="جهاز الشبكة" value={x.tid || ''} onChange={e => setPay(pp => ({ ...pp, parts: pp.parts.map((y, k) => k === i ? { ...y, tid: e.target.value } : y) }))}><option value="">— اختر الجهاز —</option>{termsBr.map(t => <option key={t.tid} value={t.tid}>{posTermProvName(t) + (t.label ? ' — ' + t.label : '') + ' (' + String(t.tid).slice(-4) + ')'}</option>)}</select></Field>}
           {x.m === 'app' && <Field label="التطبيق" style={{ marginBottom: 0 }}><select className="sel" value={x.appId} onChange={e => setPay(pp => ({ ...pp, parts: pp.parts.map((y, k) => k === i ? { ...y, appId: e.target.value } : y) }))}>{apps.map(a => <option key={a.id} value={a.id}>{a.n}</option>)}</select></Field>}
           <Field label="المبلغ" style={{ marginBottom: 0 }}><input className="inp n" style={{ fontSize: 18, width: 140 }} inputMode="decimal" autoFocus={i === 0} value={x.amount} onChange={e => setPay(pp => ({ ...pp, parts: pp.parts.map((y, k) => k === i ? { ...y, amount: e.target.value.replace(/[^\d.]/g, '') } : y) }))} /></Field>
           {pay.parts.length > 1 && <button className="btn sm gh" title="حذف هذه الدفعة" onClick={() => setPay(pp => ({ ...pp, parts: pp.parts.filter((_, k) => k !== i) }))}><X size={14} /></button>}
