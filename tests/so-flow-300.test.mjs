@@ -368,3 +368,23 @@ test('التصميم 2/3: نصوص الأمر المركّبة والرسائل 
   for (const t of S) { const v = I.trWord(t); assert.ok(v && !/[؀-ۿ]/.test(v), 'بلا ترجمة كاملة: ' + t + ' ⇒ ' + v); }
   assert.match(I.trWord('أُغلق الباقي: سبب'), /^Remainder closed: /); assert.match(I.trWord('أُلغي: سبب'), /^Cancelled: /);
 });
+
+test('F4 (المراجعة 2، S4b): سُلّم وفُوتر ثم أعاد إشعار دائن كل البضاعة ⇒ «إغلاق الباقي» مسموح بسبب، والإلغاء ممنوع لوجود الفاتورة', () => {
+  const { next } = withOrder();
+  const d1 = deliver(next, 6, { id: 'dn1' }).next;
+  const I = invFrom(org(), d1, { 0: 6 });
+  const cn = { id: 'cn1', kind: 'credit', refId: I.id, date: '2026-01-10', at: '2026-01-10T10:00:00.000Z', branchId: 'b1', restock: true, lines: [{ src: 0, desc: 'سجادة', qty: 6, price: 100, vatRate: 15, net: 600, vat: 90 }] };
+  const d2 = { ...d1, salesInvoices: [I, cn], stockMoves: [...d1.stockMoves, ...E.siStockMoves(org(), [I], cn)] };
+  assert.match(E.soEnd(org(), d2, 'so1', 'cancel', 'x', me).err, /إغلاق الباقي/);
+  const cl = E.soEnd(org(), d2, 'so1', 'close', 'أعاد العميل البضاعة ولن يُسلَّم الباقي', me, 'T');
+  assert.ok(!cl.err, cl.err); assert.equal(cl.so.status, 'closed');
+});
+
+test('بصمة الفاتورة (المراجعة 2، بند 13): تخصيص شرائح التسليم (alloc) داخل البصمة — تعديله يكسر السلسلة', () => {
+  const d = twoDeliveries();
+  const I = E.siStamp([], invFrom(org(), d, { 0: 10 }, { date: '2026-01-08' }), org());
+  assert.ok(I.lines[0].alloc && I.lines[0].alloc.length === 2, 'شريحتان');
+  assert.equal(E.siVerify([I]).ok, true);
+  const bad = { ...I, lines: I.lines.map(l => ({ ...l, alloc: l.alloc.map(z => ({ ...z, wh: 'wh-x' })) })) };
+  assert.equal(E.siVerify([bad]).ok, false);
+});

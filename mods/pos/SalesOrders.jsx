@@ -102,7 +102,7 @@ export function SalesOrders({ org, ops, me, commit, say, canIssue, branches, onI
         : <div className="tw"><table className="tb" style={{ fontSize: 12 }}><thead><tr><th><span className="sr-only">إجراء</span></th><th>الرقم</th><th>النوع</th><th>التاريخ</th><th>المستودع</th><th style={TH_N}>الكمية</th></tr></thead>
         <tbody>{P.dns.map(n => { const canRet = canIssue && n.kind !== 'return' && Object.keys(dnReturnable(org, ops, so, n)).length > 0;   // (المراجعة) لا «إرجاع» متى لم يبقَ ما يُرجع — المفوتر بإشعار دائن
           return (<tr key={n.id} data-so-dnrow={n.no}>
-          <td><div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}><button className="btn sm gh" aria-label="طباعة" data-so-dnprint onClick={() => printDn(so, n)}><Printer size={12} /></button>
+          <td><div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}><button className="btn sm gh" aria-label="طباعة" title="طباعة" data-so-dnprint style={{ flexShrink: 0, minWidth: 44, minHeight: 44, justifyContent: 'center' }} onClick={() => printDn(so, n)}><Printer size={14} style={{ flexShrink: 0 }} /></button>
             {canRet && <button className="btn sm gh" data-so-ret onClick={() => newRet(so, n)}><Undo2 size={12} />إرجاع</button>}</div></td>
           <td className="num" style={{ fontWeight: 700, direction: 'inherit' }}>{n.no}</td><td>{n.kind === 'return' ? (n.fromNo ? 'إرجاع عن ' + n.fromNo : 'إرجاع') : 'تسليم'}</td><td className="num" style={{ direction: 'inherit' }}>{n.date}</td><td>{whName(org, n.whId)}</td>
           <td className="num" style={TD_N}>{q3((n.lines || []).reduce((a, z) => a + (Number(z.qty) || 0), 0))}</td></tr>); })}</tbody></table></div>}

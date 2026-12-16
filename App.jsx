@@ -2028,7 +2028,7 @@ function snapMonths(A, upTo, existing) {
 }
 // المحتوى المُبصَم: كل ما يغيّر أثر الفاتورة (التحصيلات خارجه لأنها تُضاف لاحقًا)
 const siCanon = (x) => JSON.stringify([x.no, x.kind, x.type, x.date, x.time || '', x.entityId || '', x.branchId || '', x.customerKey || '', (x.buyer || {}).name || '', (x.buyer || {}).vat || '',
-  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : []), ...(x.restock != null ? [['rs', !!x.restock]] : []), ...(x.soId ? [['so', x.soId, (x.lines || []).map(l => [l.soLine ?? null, l.dnMv || ''])]] : [])]);   // v56.269: ربط الصنف والمستودع وخيار إرجاع البضاعة داخل البصمة متى وُجدت (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
+  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : []), ...(x.restock != null ? [['rs', !!x.restock]] : []), ...(x.soId ? [['so', x.soId, (x.lines || []).map(l => [l.soLine ?? null, l.dnMv || '', (l.alloc || []).map(z => [z.mv || '', z.wh || '', z.qty])])]] : [])]);   // v56.269: ربط الصنف والمستودع وخيار إرجاع البضاعة داخل البصمة متى وُجدت (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
 const siSorted = (list) => (list || []).slice().sort((a, b) => (a.icv || 0) - (b.icv || 0));
 // بناء سجل جديد داخل دالة الحفظ (على أحدث نسخة) — الرقم والعداد والبصمة تُحسب هنا فلا يتكرر رقم بين جهازين
 /* v33.2 — منع تكرار الفواتير: يُفحص كل حفظ مركزيًا مهما كانت الشاشة.
@@ -17217,8 +17217,8 @@ function soEnd(org, d, soId, kind, reason, me, at) {
   if (so.status !== 'open') return { err: 'الأمر ' + (SO_ST_AR[so.status] || so.status) };
   if (!String(reason || '').trim()) return { err: 'اكتب السبب' };
   const P = soProgress(org, d, so);
-  if (kind === 'cancel' && (P.invs.length || P.lines.some(r => r.stock && r.dNet > 0.0005))) return { err: 'على الأمر تسليم صافٍ أو فاتورة — استعمل «إغلاق الباقي»' };   // v56.300 (F4): المسلَّم المرتجع كله قبل الفوترة يجيز الإلغاء
-  if (kind === 'close' && !P.anyDelivered) return { err: 'لا تسليم ولا فاتورة على الأمر — استعمل «إلغاء»' };
+  if (kind === 'cancel' && (P.invs.length || P.lines.some(r => r.stock && r.dNet > 0.0005))) return { err: 'على الأمر تسليم صافٍ أو فاتورة — استعمل «إغلاق الباقي»' };   // v56.300 (F4): المسلَّم المرتجع كله قبل الفوترة يجيز الإلغاء؛ ووجود فاتورة يجيز «إغلاق الباقي» ولو أعاد الإشعار الدائن كل المسلَّم (المراجعة 2)
+  if (kind === 'close' && !P.anyDelivered && !P.invs.length) return { err: 'لا تسليم ولا فاتورة على الأمر — استعمل «إلغاء»' };
   const st = kind === 'cancel' ? 'cancelled' : 'closed';
   const rec = { ...so, status: st, end: { kind, reason: String(reason).trim().slice(0, 300), by: (me && me.name) || '', byId: (me && me.id) || '', at: at || nowISO() } };
   return { next: { ...d, salesOrders: (d.salesOrders || []).map(x => x.id === so.id ? rec : x) }, so: rec };
@@ -17237,7 +17237,7 @@ function dnHtml(org, so, dn) {
   const b = so.buyer || {}, ret = dn.kind === 'return';
   return `<div class="sub">${ret ? 'إذن إرجاع' : 'إذن تسليم'}: <b>${_xe(dn.no)}</b> · التاريخ: ${_xe(dn.date)} · أمر البيع: <b>${_xe(so.no)}</b>${so.quoteNo ? ' · عرض السعر: ' + _xe(so.quoteNo) : ''}${ret && dn.fromNo ? ' · عن إذن التسليم: ' + _xe(dn.fromNo) : ''}</div>
   <div class="box"><b>${ret ? 'من' : 'إلى'}:</b> ${_xe(b.name || '')}${b.vat ? ' · الرقم الضريبي: ' + _xe(b.vat) : ''}${b.phone ? ' · ' + _xe(b.phone) : ''}<br><b>المستودع:</b> ${_xe(whName(org, dn.whId))}</div>
-  <table><thead><tr><th>#</th><th>البيان</th><th>الوحدة</th><th>كمية الأمر</th><th>${ret ? 'الكمية المرتجعة' : 'الكمية المسلَّمة'}</th></tr></thead><tbody>${rows}</tbody></table>
+  <table><thead><tr><th>#</th><th>البيان</th><th>الوحدة</th><th>الكمية المطلوبة</th><th>${ret ? 'الكمية المرتجعة' : 'الكمية المسلَّمة'}</th></tr></thead><tbody>${rows}</tbody></table>
   ${dn.note ? '<div class="box"><b>ملاحظة:</b> ' + _xe(dn.note) + '</div>' : ''}
   <div style="display:flex;gap:24px;margin-top:34px"><div style="flex:1;text-align:center"><div style="height:40px;border-bottom:1px solid #999"></div><div style="font-size:11px;margin-top:4px">${ret ? 'أعاده' : 'سلّمه'}: ${_xe(dn.by || '')}</div></div><div style="flex:1;text-align:center"><div style="height:40px;border-bottom:1px solid #999;display:flex;align-items:flex-end;justify-content:center;font-size:11px">${_xe(dn.receiver || '')}</div><div style="font-size:11px;margin-top:4px">${ret ? 'استلمه في المستودع' : 'استلمه (الاسم والتوقيع)'}</div></div></div>
   <p style="font-size:10.5px;color:#666">${ret ? 'إذن إرجاع بضاعة قبل الفوترة — ليس إشعارًا دائنًا ضريبيًا.' : 'إذن تسليم بضاعة — ليس فاتورة ضريبية؛ تصدر الفاتورة بالكمية المسلَّمة.'}</p>`;
