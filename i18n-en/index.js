@@ -163,6 +163,8 @@ import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم 
 parts.push(P110);
 import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع والتسليم (b104/P121)
 parts.push(P121);
+import * as P122 from './b105-so-adv.js';   // v56.326 الدفعات المقدمة على أوامر البيع (b105/P122)
+parts.push(P122);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
