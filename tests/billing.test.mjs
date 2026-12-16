@@ -77,11 +77,11 @@ function harness({ env = ENV, users = {}, gwState = {} } = {}) {
   };
   return { call, store, created, gwState, cfg };
 }
-const U = { a2: { email: 'a@c2.sa', role: 'system_admin', tenant: 'c2' }, cash2: { email: 'k@c2.sa', role: 'cashier', tenant: 'c2' }, a3: { email: 'a@c3.sa', role: 'system_admin', tenant: 'c3' }, taif: { email: 'o@example.sa', role: 'system_admin', tenant: 'default' } };
+const U = { a2: { email: 'a@c2.sa', role: 'system_admin', tenant: 'c2' }, cash2: { email: 'k@c2.sa', role: 'cashier', tenant: 'c2' }, a3: { email: 'a@c3.sa', role: 'system_admin', tenant: 'c3' }, deflt: { email: 'o@example.sa', role: 'system_admin', tenant: 'default' } };
 
 test('الدفع عبر البوابة: فاتورة واحدة للدورة، والإشعار لا يُصدَّق — الحالة والمبلغ من «ميسر» نفسها', async () => {
   const H = harness({ users: U });
-  assert.deepEqual((await H.call('GET /api/billing/summary', { token: 'taif' })).json, { enabled: false }, 'الطيف لا يُفوتَر');
+  assert.deepEqual((await H.call('GET /api/billing/summary', { token: 'deflt' })).json, { enabled: false }, 'النموذج لا يُفوتَر');
   assert.equal((await H.call('GET /api/billing/summary', { token: 'cash2' })).status, 403, 'الكاشير لا يرى الاشتراك');
   const s0 = (await H.call('GET /api/billing/summary', { token: 'a2' })).json;
   assert.equal(s0.enabled, true); assert.deepEqual(s0.prices, { monthly: 19900, yearly: 199000 }); assert.deepEqual(s0.methods, ['mada', 'card', 'applepay', 'stcpay', 'bank']);

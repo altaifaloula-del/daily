@@ -1,7 +1,7 @@
 /**
  * v56.78 — المرحلة 3 الأولوية 4 (docs/architecture/PHASE3_DATA_FOUNDATION_DESIGN.md §2.3–§2.4، §3.4):
  * قواعد ops_rec لأنواع الخزينة والرواتب — قبول ورفض لكل ثابت (ث62–ث70 في tests/security/CONSTITUTION.md)
- * على قواعد الطيف وقواعد المنشآت المولَّدة (RULES_FILE=firestore.tenant.rules).
+ * على قواعد النموذج وقواعد المنشآت المولَّدة (RULES_FILE=firestore.tenant.rules).
  * الشكل هو ما يكتبه opstMirror/opsrSeed في App.jsx حرفيًا. كل البيانات وهمية.
  */
 import { test, before, after } from 'node:test';
@@ -300,7 +300,7 @@ test('ث70 دفعة 50 سجلًا من أنواع الخزينة (إنشاء و�
   await seed('platform', 'release', { minCv: 0, cutover: '2026-01-01', at: 1, by: U.owner, sub: 'suspended' });
   try {
     if (process.env.RULES_FILE) await assertFails(put('fin', 'advances', sid('m')), 'اشتراك موقوف ⇒ لا كتابة (subOk)');
-    else await okS(put('fin', 'advances', sid('m')), 'قواعد الطيف لا تعرف الاشتراك');
+    else await okS(put('fin', 'advances', sid('m')), 'قواعد النموذج لا تعرف الاشتراك');
   } finally { await unseed('platform', 'release'); }
 });
 

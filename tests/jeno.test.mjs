@@ -33,7 +33,7 @@ test('الترقيم الصريح للقديمة بترتيب التاريخ و�
 });
 
 test('القيد في الدفتر يحمل الرقم الثابت للفاتورة ولسدادها', () => {
-  const org = { taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'طيبة' }], suppliers: [{ id: 's1', name: 'م' }], fin: {} };
+  const org = { taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'الشمال' }], suppliers: [{ id: 's1', name: 'م' }], fin: {} };
   const ops = { invoices: [{ id: 'i1', kind: 'svc', supplierId: 's1', supplierName: 'م', invoiceNo: 'E1', amount: 115, vatAmt: 15, taxable: true, date: '2026-02-01', dueDate: '2026-02-01', jeNo: 'PJ-000005',
     paidAmount: 115, payments: [{ id: 'p1', amount: 115, date: '2026-02-01', fund: '1101' }], expLines: [{ desc: 'x', accCode: '5198', net: 100, vat: 15 }] }] };
   const A = E.buildAccounting(org, ops, [], {});

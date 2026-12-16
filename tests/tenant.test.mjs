@@ -1,4 +1,4 @@
-/* v51.0 — المرحلة 07 / S1: طبقة المستأجر في الواجهة والخادم — الافتراضي (الطيف) مطابق للسلوك السابق، والإعداد المحقون يُتحقق منه */
+/* v51.0 — المرحلة 07 / S1: طبقة المستأجر في الواجهة والخادم — الافتراضي (النموذج) مطابق للسلوك السابق، والإعداد المحقون يُتحقق منه */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveTenant, tenantConfigError, DEFAULT_TENANT_ID } from '../tenant.js';
@@ -6,7 +6,7 @@ import { loadTenants } from '../tenants.js';
 const ENV = { VITE_FIREBASE_API_KEY: 'AIzaSyA-default-key-0123456789abcd', VITE_FIREBASE_PROJECT_ID: 'demo-prod', VITE_FIREBASE_AUTH_DOMAIN: 'demo-prod.firebaseapp.com', VITE_FIREBASE_APP_ID: '1:2:web:3' };
 const GOOD = { id: 'client2', name: 'مطعم تجريبي', plan: 'pro', firebase: { apiKey: 'AIzaSyB-client2-key-0123456789abcd', projectId: 'mithqal-client2' } };
 
-test('الافتراضي = متغيرات البناء كما هي (لا تغيير على الطيف)', () => {
+test('الافتراضي = متغيرات البناء كما هي (لا تغيير على النموذج)', () => {
   const t = resolveTenant(ENV, undefined);
   assert.equal(t.id, DEFAULT_TENANT_ID); assert.equal(t.collection, 'platform'); assert.equal(t.plan, 'enterprise'); assert.equal(t.source, 'env');
   assert.equal(t.firebase.projectId, 'demo-prod'); assert.equal(t.firebase.apiKey, ENV.VITE_FIREBASE_API_KEY); assert.equal(t.firebase.appId, '1:2:web:3');

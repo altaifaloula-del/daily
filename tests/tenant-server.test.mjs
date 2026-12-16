@@ -27,7 +27,7 @@ const fakeFetch = async (url, init) => {
   return { ok: !!role, json: async () => ({ fields: { active: { booleanValue: true }, role: { stringValue: role } } }) };
 };
 
-test('السجل على الخادم: الطيف + منشأة إضافية، والأسرار من متغيرات بيئة بأسمائها', () => {
+test('السجل على الخادم: النموذج + منشأة إضافية، والأسرار من متغيرات بيئة بأسمائها', () => {
   const T = loadTenants(ENV);
   assert.deepEqual(T.list.map(t => t.id), ['default', 'client2']); assert.equal(T.errors.length, 0);
   assert.equal(T.byProject('mithqal-client2').apiKey, K('c2'));
@@ -40,20 +40,20 @@ test('الهوية: كل منشأة تتحقق بمفتاحها، ورمز من�
   assert.deepEqual(await v(tok('demo-prod', 'a@example.sa')), { email: 'a@example.sa', role: 'system_admin', tenant: 'default', mfa: false });
   assert.deepEqual(await v(tok('mithqal-client2', 'b@c2.sa')), { email: 'b@c2.sa', role: 'branch_manager', tenant: 'client2', mfa: false });
   calls.length = 0;
-  assert.equal(await v(tok('mithqal-client2', 'a@example.sa')), null, 'مدير الطيف ليس عضوًا في منشأة أخرى');
+  assert.equal(await v(tok('mithqal-client2', 'a@example.sa')), null, 'مدير النموذج ليس عضوًا في منشأة أخرى');
   assert.ok(calls.some(u => u.includes('projects/mithqal-client2/')) && !calls.some(u => u.includes('projects/demo-prod/')), 'العضوية من قاعدة المنشأة نفسها فقط');
   assert.equal(await v(tok('evil-project', 'a@example.sa')), null, 'مشروع غير مسجَّل يُرفض');
   assert.equal(await v('not-a-jwt'), null);
 });
 
-// v56.102 (D2-02): استُبدل اختبار «السلوك القديم» (كان يثبّت رجوعًا صامتًا إلى الطيف لأي مشروع) بتوقع Fail-Closed. التفاصيل الكاملة في tests/auth-failclosed.test.mjs
-test('الطيف بلا FIREBASE_PROJECT_ID وبلا حساب خدمة: لا رجوع صامت — يُرفض رمز الطيف والمجهول، وتبقى المنشأة المسجَّلة تعمل', async () => {
+// v56.102 (D2-02): استُبدل اختبار «السلوك القديم» (كان يثبّت رجوعًا صامتًا إلى النموذج لأي مشروع) بتوقع Fail-Closed. التفاصيل الكاملة في tests/auth-failclosed.test.mjs
+test('النموذج بلا FIREBASE_PROJECT_ID وبلا حساب خدمة: لا رجوع صامت — يُرفض رمز النموذج والمجهول، وتبقى المنشأة المسجَّلة تعمل', async () => {
   const { FIREBASE_PROJECT_ID, ...env } = ENV; const T = loadTenants(env);
   assert.equal(T.def.authProject, '', 'لا مشروع مصادقة موثوق');
-  assert.equal(tenantForToken(T, tok('demo-prod', 'x')), null, 'لا رجوع إلى الطيف');
+  assert.equal(tenantForToken(T, tok('demo-prod', 'x')), null, 'لا رجوع إلى النموذج');
   assert.equal(tenantForToken(T, tok('mithqal-client2', 'x')).id, 'client2');
   const v = createVerifier({ T, fetchImpl: fakeFetch });
-  assert.equal(await v(tok('demo-prod', 'a@example.sa')), null, 'مدير الطيف مرفوض لغياب مشروع المصادقة');
+  assert.equal(await v(tok('demo-prod', 'a@example.sa')), null, 'مدير النموذج مرفوض لغياب مشروع المصادقة');
   assert.equal(await v(tok('evil-project', 'a@example.sa')), null);
   assert.equal((await v(tok('mithqal-client2', 'b@c2.sa'))).tenant, 'client2', 'منشأة مسجَّلة لا تتأثر');
   assert.match(T.errors.join(), /fail-closed/);
@@ -93,11 +93,11 @@ test('server.js يرفض الجلسة المحجوبة بخطوتين في requi
   assert.match(src, /user\.blocked === 'mfa'[^\n]*403[^\n]*mfa-required/);
 });
 
-test('خزنة الفوترة لكل منشأة: الطيف على اشتقاقه القديم، ولا يُفك جهاز منشأة بمفتاح أخرى', () => {
+test('خزنة الفوترة لكل منشأة: النموذج على اشتقاقه القديم، ولا يُفك جهاز منشأة بمفتاح أخرى', () => {
   const sec = crypto.randomBytes(32).toString('base64');
   const k0 = process.env.ZATCA_ENC_KEY; process.env.ZATCA_ENC_KEY = sec;
-  const legacy = seal({ k: 'PEM-ALTAIF' }, 'egs|simulation|b1');   // كما كانت تُشفَّر قبل S3
-  assert.equal(open(legacy, 'egs|simulation|b1', { secret: sec, tenant: 'default' }).k, 'PEM-ALTAIF', 'أجهزة الطيف المسجّلة سابقًا تبقى تُفك');
+  const legacy = seal({ k: 'PEM-MAIN' }, 'egs|simulation|b1');   // كما كانت تُشفَّر قبل S3
+  assert.equal(open(legacy, 'egs|simulation|b1', { secret: sec, tenant: 'default' }).k, 'PEM-MAIN', 'أجهزة النموذج المسجّلة سابقًا تبقى تُفك');
   const c2 = seal({ k: 'PEM-C2' }, 'egs|simulation|b1', { secret: sec, tenant: 'client2' });
   assert.throws(() => open(c2, 'egs|simulation|b1', { secret: sec, tenant: 'default' }), 'حتى بالسر نفسه لا يُفك باسم منشأة أخرى');
   assert.throws(() => open(c2, 'egs|simulation|b1', { secret: sec, tenant: 'client3' }));

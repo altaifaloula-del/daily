@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';
 const E = await buildEngine();
 const J = (id, date, lines, extra = {}) => ({ id, date, title: id, status: 'posted', lines: lines.map(([code, debit, credit]) => ({ code, debit, credit })), ...extra });
-const org = { taxCfg: { enabled: false }, branches: [{ id: 'b1', name: 'طيبة' }, { id: 'b2', name: 'النسيم' }] };
+const org = { taxCfg: { enabled: false }, branches: [{ id: 'b1', name: 'الشمال' }, { id: 'b2', name: 'الجنوب' }] };
 const sales = (ym, v, b) => J('s' + ym + b, ym + '-10', [['1101', v, 0], ['4101', 0, v]], { branchId: b });
 const cost = (ym, v, b) => J('c' + ym + b, ym + '-11', [['5198', v, 0], ['1101', 0, v]], { branchId: b });
 const ops = { journalManual: [J('open', '2025-12-31', [['1101', 50000, 0], ['3101', 0, 50000]], { opening: true }),
@@ -22,8 +22,8 @@ test('الدرجات: لكل درجة معادلة ومدخلات، والصحة
 
 test('الفروع: الشركة ← الفرع بأرقام تطابق المجموع', () => {
   const D = E.cfoDash(org, ops, { from: '2026-01-01', to: '2026-06-30', today: '2026-07-05' });
-  const b = Object.fromEntries(D.branches.map(x => [x.name, x])); assert.equal(b['طيبة'].netSales, 75000); assert.equal(b['النسيم'].netSales, 30000);
-  assert.equal(b['طيبة'].netSales + b['النسيم'].netSales, D.statements.netSales); assert.equal(b['النسيم'].gm, 20);
+  const b = Object.fromEntries(D.branches.map(x => [x.name, x])); assert.equal(b['الشمال'].netSales, 75000); assert.equal(b['الجنوب'].netSales, 30000);
+  assert.equal(b['الشمال'].netSales + b['الجنوب'].netSales, D.statements.netSales); assert.equal(b['الجنوب'].gm, 20);
 });
 
 test('التوقع: متوسط 3 أشهر ± الانحراف، والتوقع مقابل الفعلي للشهر الماضي', () => {

@@ -28,7 +28,7 @@ test('الأتمتة: للقراءة فقط بعد المهلة، ثم موقو�
   const w = []; const run = (d) => runAutomation({ T, store, billing: BILL, auto: { status: true, invoice: false }, now: at(d), writeStatus: async (t, s) => w.push(t.id + ':' + s) });
   let l = await run('2026-11-05'); assert.deepEqual(w, [], 'داخل المهلة');
   l = await run('2026-11-19'); assert.deepEqual(w, ['c2:readonly']); assert.ok(l.some(x => x.tenant === 'c3' && x.action === 'status-skipped'), 'c3 بلا حساب خدمة');
-  assert.ok(!l.some(x => x.tenant === 'default'), 'الطيف لا يُمس أبدًا');
+  assert.ok(!l.some(x => x.tenant === 'default'), 'النموذج لا يُمس أبدًا');
   await run('2026-11-20'); assert.deepEqual(w, ['c2:readonly'], 'لا تكرار للكتابة');
   await run('2026-12-20'); assert.deepEqual(w, ['c2:readonly', 'c2:suspended']);
   await store.putSub('c2', { ...(await store.getSub('c2')), paidThrough: '2027-01-19' });   // دفعة
