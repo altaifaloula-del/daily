@@ -576,6 +576,35 @@ test('الفوترة الإلكترونية: بيانات المنشأة ثم ت
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+/* v56.289 — تسجيل جهاز الفوترة: فشل «شهادة الامتثال» بانتهاء مهلة منصة «فاتورة» (الشكل الفعلي من zatca/onboard.js: { k, ok, detail, msgs })
+   الخطوة الفاشلة تعرض رسالة المهلة، وما بعدها «لم يُنفَّذ»، ولا يُحفظ شيء — بالعربية والإنجليزية على 390 و1440. اللقطات: FATOORA289_SHOTS */
+const fatoora289Shot = async (p, n) => { const d = process.env.FATOORA289_SHOTS ? path.resolve(root, process.env.FATOORA289_SHOTS) : path.join(cache, 'fatoora289'); fs.mkdirSync(d, { recursive: true }); await p.screenshot({ path: path.join(d, n + '.png') }); };
+for (const [lang, w] of [['ar', 390], ['ar', 1440], ['en', 390], ['en', 1440]]) test('v56.289 تسجيل جهاز الفوترة: مهلة «فاتورة» تُظهر خطوة فاشلة وما بعدها لم يُنفَّذ — ' + lang + ' ' + w, async () => {
+  const ctx = await browser.newContext(w === 390 ? devices['iPhone 13'] : { viewport: { width: w, height: 1000 } });
+  if (lang === 'en') await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  let posts = 0;
+  await p.route('http://zatca.test/api/zatca/config', r => r.fulfill({ json: { vault: true, envs: ['sandbox', 'simulation'], canOnboard: true } }));
+  await p.route('http://zatca.test/api/zatca/onboard', r => { posts++; r.fulfill({ json: { ok: false, steps: [
+    { k: 'المفاتيح وطلب الشهادة', ok: true, detail: 'secp256k1 · EGS-1', msgs: [] },
+    { k: 'شهادة الامتثال', ok: false, detail: 'انتهت مهلة الاتصال بمنصة «فاتورة» دون رد', msgs: [] }] } }); });
+  await p.goto(base + 'live/Accounting/admin/einv'); await p.waitForTimeout(400); await settle(p);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, einvCfg: { name: g.company?.name || 'منشأة تجريبية', vat: g.company?.taxNumber, crn: '1010010000', industry: 'Restaurants',
+    address: { building: '1234', street: 'شارع تجريبي', district: 'حي تجريبي', city: 'الرياض', postal: '12345' } } }))); await p.waitForTimeout(200);
+  await p.locator('.einv-dev button').first().click();
+  await p.locator('.einv-otp').focus(); await p.keyboard.type('123456');
+  await p.locator('.modal .btn.pri').click(); await p.locator('.einv-step.bad').waitFor(); await p.waitForTimeout(300);
+  assert.equal(posts, 1);
+  assert.equal(await p.locator('.einv-step.ok').count(), 1); assert.equal(await p.locator('.einv-step.bad').count(), 1); assert.equal(await p.locator('.einv-step.skip').count(), 7);
+  const bad = await p.locator('.einv-step.bad').innerText(), skip = await p.locator('.einv-step.skip').first().innerText();
+  if (lang === 'en') { assert.match(bad, /Connection to the «Fatoora» platform timed out with no response/); /* «— لم يُنفَّذ» نص واحد في العقدة فتطابقه ترجمة b18 «— not done» قبل «لم يُنفَّذ» ← «Not run» في b93 */ assert.match(skip, /— (not done|Not run)/); assert.doesNotMatch(bad + skip, /[؀-ۿ]/, 'لا نص عربي في الخطوتين'); }
+  else { assert.match(bad, /شهادة الامتثال — انتهت مهلة الاتصال بمنصة «فاتورة» دون رد/); assert.match(skip, /لم يُنفَّذ/); }
+  assert.equal(await p.evaluate(() => !!window.curOrg.zatcaEgs?.b1), false, 'لا يُحفظ جهاز عند الفشل');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تمرير أفقي للصفحة');
+  await fatoora289Shot(p, 'onboard-timeout-' + lang + '-' + w);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('صيانة النظام: حالة الخدمات وفحوص السلامة وسجل الأخطاء تظهر بلا أعطال', async () => {
   const ctx = await browser.newContext(devices['iPhone 13']); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(base + 'live/Admin/admin'); await p.waitForTimeout(400); await settle(p);
@@ -11976,5 +12005,60 @@ test('v56.284 لوحة الربحية: موردو المواد بالمنتقي 
   await W.locator('[data-partymulti-chip="s1"] [data-partymulti-rm]').click(); await p.waitForTimeout(80);
   assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-partymulti-q')), true, 'التركيز يعود لخانة البحث بعد الإزالة');
   assert.deepEqual(await W.locator('[data-partymulti-chip]').evaluateAll(es => es.map(e => e.getAttribute('data-partymulti-chip'))), ['rs3']);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.263 تشغيل الحجب (H4): مطفأ ⇒ نسخ مزدوج بخادم مضبوط، والفصل لا يُتاح قبل اكتمال الجاهزية، والتنظيف يُجرّد المطابق فقط', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-pii-h4-263'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 2 }, 'hrmode');
+  let ready = { ok: true, key: false, store: true, migrated: false };
+  await p.route('**/api/hr/sign/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ready) }));
+  await p.waitForSelector('[data-hrp-mode]'); await p.waitForTimeout(500);
+  assert.equal((await p.locator('[data-hrp-mode-now]').innerText()).trim(), 'مطفأ');
+  await p.locator('[data-hrp-dual]').click(); await p.waitForTimeout(200);
+  assert.match(await p.evaluate(() => window.lastSay), /غير مضبوط/, 'لا تشغيل قبل ضبط الخادم');
+  ready = { ok: true, key: true, store: true, migrated: false };
+  await p.locator('button', { hasText: 'إعادة الفحص' }).click(); await p.waitForTimeout(400);
+  await p.locator('[data-hrp-dual]').click(); await p.waitForTimeout(600);
+  const h = await p.evaluate(() => window.__hm.cur.org.hrPii);
+  assert.deepEqual([h.on, h.mode, h.slipSrv, /^\d{4}-\d{2}-\d{2}$/.test(h.dualAt)], [true, 'dual', true, true]);
+  assert.deepEqual(await p.evaluate(() => window.__hm.modeLog), [['off', 'dual']], 'يُكتب مستند الوضع (مرجع القواعد) قبل نسخة المنشأة');
+  await p.waitForTimeout(1800);
+  assert.equal((await p.locator('[data-hrp-mode-now]').innerText()).trim(), 'نسخ مزدوج');
+  assert.equal(await p.locator('[data-hrp-split]').isDisabled(), true, 'الفصل مقفل قبل الجاهزية');
+  await p.screenshot({ path: dir + '/01-dual-checks.png' });
+  // استيفاء البنود: نقل، وإصدار ملزم، ودورة رواتب كاملة، ونسخ مطابقة
+  ready = { ok: true, key: true, store: true, migrated: true };
+  await p.evaluate(() => { const H = window.__hm; H.rel = { minCv: 586200 }; window.__hmSetOrg(g => ({ ...g, hrPii: { ...g.hrPii, dualAt: '2026-11-01' } })); window.__hmSetOps(o => ({ ...o, ledgerEntries: [{ kind: 'salary_payout', month: '2026-11', debit: 1 }] })); });
+  await p.locator('button', { hasText: 'إعادة الفحص' }).click(); await p.waitForTimeout(500);
+  const bad = await p.locator('[data-hrp-check]').evaluateAll(n => n.filter(x => x.querySelector('svg') && x.innerText.includes('—')).map(x => x.getAttribute('data-hrp-check')));
+  assert.equal(await p.locator('[data-hrp-split]').isDisabled(), false, 'كل البنود مستوفاة: ' + bad.join(','));
+  await p.fill('input[aria-label="تأكيد الفصل"]', 'فصل'); await p.locator('[data-hrp-split]').click(); await p.waitForTimeout(600);
+  assert.equal(await p.evaluate(() => window.__hm.cur.org.hrPii.mode), 'split');
+  await p.waitForTimeout(1600);
+  // التنظيف
+  await p.evaluate(() => { window.__hm.slips = { s1: 3000 }; window.__hmSetOps(o => ({ ...o, hrSignDocs: [{ id: 's1', docType: 'payslip', amount: 3000, lines: { net: 3000 }, status: 'signed' }, { id: 's2', docType: 'reward', amount: 99, status: 'pending' }], rewardRequests: [{ id: 'r1', status: 'approved', amount: 450, proposedAmount: 300 }], advances: [{ rewardId: 'r1', amount: 450 }] })); });
+  await p.waitForTimeout(300);
+  await p.locator('[data-hrp-clean]').click(); await p.waitForTimeout(600);
+  const o = await p.evaluate(() => window.__hm.cur.ops);
+  assert.equal(o.hrSignDocs[0].amount, null); assert.equal(o.hrSignDocs[1].amount, 99, 'بلا نسخة محمية ⇒ يبقى'); assert.equal(o.rewardRequests[0].amount, 300);
+  assert.match(await p.evaluate(() => window.lastSay), /بقي 1/);
+  await p.screenshot({ path: dir + '/02-split.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.308 وضع الحجب غير متسق: تنبيه صريح وزر المزامنة، ولا تنظيف ولا رجوع حتى المزامنة', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-mode-doc'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 2 }, 'hrmode');
+  await p.route('**/api/hr/sign/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, key: true, store: true, migrated: true }) }));
+  await p.waitForSelector('[data-hrp-mode]');
+  await p.evaluate(() => { window.__hmSetOrg(g => ({ ...g, hrPii: { on: true, mode: 'split', slipSrv: true, incon: 'dual' } })); });
+  await p.evaluate(() => window.__hrpSet(['id', 'iban', 'sal', 'mob', 'nat']));
+  await p.waitForSelector('[data-hrp-incon]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-hrp-clean]').count(), 0); assert.equal(await p.locator('[data-hrp-back]').count(), 0);
+  await p.screenshot({ path: dir + '/01-incon.png' });
+  await p.locator('[data-hrp-sync]').click(); await p.waitForTimeout(600);
+  const h = await p.evaluate(() => window.__hm.cur.org.hrPii);
+  assert.deepEqual([h.mode, h.on, 'incon' in h], ['dual', true, false], 'المرآة بوضع المرجع');
   assert.deepEqual(errs, []); await ctx.close();
 });
