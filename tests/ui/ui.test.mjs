@@ -4726,7 +4726,7 @@ test('v55.0 الرئيسية «التطبيقات أولًا»: شريط علو�
     await p.waitForSelector('.lh-top'); assert.equal(await p.locator('[data-mywork]').count(), 0, 'لا بطاقة مهام كبيرة على الرئيسية');
     const topY = await p.locator('.lh-top').evaluate(e => e.getBoundingClientRect().bottom); const gridY = await p.locator('.lh-grid').last().evaluate(e => e.getBoundingClientRect().top);
     assert.ok(gridY < (dev === 'لوحي' ? 860 : 844), dev + ': التطبيقات تظهر في أول شاشة (' + Math.round(gridY) + ')'); assert.ok(gridY > topY);
-    const tdy = await p.locator('[data-hometoday]').evaluate(e => e.getBoundingClientRect().top); assert.ok(tdy > gridY, 'ملخص اليوم بعد التطبيقات');
+    const tdy = await p.locator('[data-homehub]').evaluate(e => e.getBoundingClientRect().top); assert.ok(tdy > gridY, 'بطاقة «لوحة البيانات» بعد التطبيقات');   // v56.312: ملخص اليوم انتقل إلى التطبيق
     const n = Number(await p.locator('[data-mywork-n]').innerText());
     await p.click('[data-tasksbtn]'); await p.waitForSelector('.lh-drawer [data-mywork-drawer]');
     assert.match(await p.locator('.lh-drawer').innerText(), /مهامي/);
@@ -11671,6 +11671,58 @@ test('v56.265 دورة التحويل: مطفأة ⇒ كما كانت؛ مفعّ
   await br.p.waitForTimeout(200); await br.p.locator('button', { hasText: 'الوارد' }).first().click(); await br.p.waitForTimeout(200);
   assert.match(await br.p.locator('tr', { hasText: 'TRF-OLD-9' }).innerText(), /متأخر بالاستلام/);
   assert.deepEqual(br.errs, []); await br.ctx.close();
+});
+
+test('v56.312 «لوحة البيانات»: أقسام موحّدة بفلتر فرع وتاريخ، والرئيسية مختصرة تفتحها، وفريق الفرع يرى فرعه فقط', async () => {
+  for (const [dev, opt] of [['حاسوب', { viewport: { width: 1366, height: 900 } }], ['جوال', devices['iPhone 13']]]) {
+    const { p, errs, ctx } = await open(opt, 'live/DataHub/admin');
+    await p.waitForSelector('[data-datahub]'); const snap0 = await p.evaluate(() => JSON.stringify([window.cur, window.curOrg]));
+    for (const s of ['mgmt', 'today', 'branches', 'alerts', 'more']) assert.equal(await p.locator('[data-dh-sec="' + s + '"]').count(), 1, dev + ': قسم ' + s);
+    assert.equal(await p.locator('[data-dh-sec="mgmt"]').getAttribute('data-roledash'), 'exec', 'المالك ⇒ الإدارة العليا');
+    assert.ok(await p.locator('[data-rd-kpi]').count() >= 4); assert.equal(await p.locator('[data-rd-trend] .rd-bar').count(), 6);
+    assert.equal(await p.locator('[data-dh-brtable] tbody tr').count(), 3, 'كل الفروع');
+    assert.equal(await p.locator('[data-dh-brnote]').count(), 0);
+    // فلتر الفرع: كل الأقسام تتبعه
+    await p.selectOption('[data-dh-branch]', 'b2'); await p.waitForTimeout(250);
+    assert.equal(await p.locator('[data-dh-brtable] tbody tr').count(), 1); assert.equal(await p.locator('[data-dh-br="b2"]').count(), 1);
+    assert.equal(await p.locator('[data-dh-dayrows] .tdy-bri').count(), 1, 'ملخص اليوم للفرع وحده');
+    assert.equal(await p.locator('[data-dh-brnote]').count(), 1, 'تنبيه أن الأرصدة على مستوى المنشأة');
+    // التاريخ: أمس ⇒ إغلاق ب2 (8,115.50) يظهر في ملخص اليوم
+    const yd = await p.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+    await p.fill('[data-dh-day]', yd); await p.waitForTimeout(250);
+    assert.match(await p.locator('[data-dh-dayrows]').innerText(), /8,115\.50/);
+    // التقرير الصباحي من داخل التطبيق
+    await p.click('[data-dh-morning]'); await p.waitForSelector('.modal'); assert.match(await p.locator('.modal').innerText(), /التقرير الصباحي/);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    // روابط مفصّلة تفتح شاشاتها
+    await p.click('[data-dh-link="compare"]'); assert.equal(await p.evaluate(() => window.__nav), 'tab:compare');
+    const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(over <= 2, dev + ' تجاوز أفقي ' + over);
+    assert.equal(await p.evaluate(() => JSON.stringify([window.cur, window.curOrg])), snap0, 'لا كتابة: البيانات والإعدادات كما هي حرفيًا');
+    assert.deepEqual(errs, []); await ctx.close();
+  }
+  // مدير الفرع: فرعه وحده، بلا قائمة فروع ولا قسم تنبيهات (لا يملك التحليل)
+  { const { p, errs, ctx } = await open({ viewport: { width: 1366, height: 900 } }, 'live/DataHub/bm');
+    await p.waitForSelector('[data-datahub]');
+    assert.equal(await p.locator('[data-dh-branch]').count(), 0); assert.equal(await p.locator('[data-dh-brtable] tbody tr').count(), 1);
+    assert.equal(await p.locator('[data-dh-sec="alerts"]').count(), 0); assert.equal(await p.locator('[data-dh-link="exec"]').count(), 0);
+    assert.equal(await p.locator('[data-dh-sec="branches"]').count(), 1, 'مدير الفرع يملك الإغلاق');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // المدير الإقليمي يملك التحليل لكن لا يفتح اللوحة التنفيذية ولا لوحة المدير المالي ⇒ لا رابط لهما
+  { const { p, errs, ctx } = await open({ viewport: { width: 1366, height: 900 } }, 'live/DataHub/rm');
+    await p.waitForSelector('[data-datahub]'); assert.equal(await p.locator('[data-dh-link="exec"]').count(), 0); assert.equal(await p.locator('[data-dh-link="cfo"]').count(), 0);
+    assert.ok(await p.locator('[data-dh-link]').count() > 0); assert.deepEqual(errs, []); await ctx.close(); }
+  // الرئيسية: البطاقة تفتح التطبيق، والإطفاء يعيد اللوحتين القديمتين
+  { const { p, errs, ctx } = await open({ viewport: { width: 1366, height: 900 } }, 'live/Launcher/admin');
+    await p.waitForSelector('[data-homehub]'); assert.equal(await p.locator('[data-hometoday]').count(), 0); assert.equal(await p.locator('[data-roledash]').count(), 0);
+    assert.equal(await p.locator('[data-appid="datahub"]').count(), 1, 'بلاطة التطبيق');
+    assert.equal(await p.locator('[data-homehub-pend]').count(), 1, 'إنذار الإغلاقات المنتظرة باقٍ على الرئيسية');
+    await p.click('[data-homehub-open]'); assert.equal(await p.evaluate(() => window.__nav), 'tab:datahub');
+    await p.click('[data-homehub-morning]'); await p.waitForSelector('.modal'); await p.keyboard.press('Escape');
+    await p.evaluate(() => window.setOrg(o => ({ ...o, uiCfg: { ...(o.uiCfg || {}), dataHub: false } }))); await p.waitForTimeout(250);
+    assert.equal(await p.locator('[data-appid="datahub"]').count(), 0, 'الإطفاء يخفي البلاطة');
+    await p.fill('.lh-search input', 'لوحة البيانات'); await p.waitForTimeout(200); assert.equal(await p.locator('.lh-tile', { hasText: 'لوحة البيانات' }).count(), 0, 'ولا يجدها البحث'); await p.fill('.lh-search input', '');
+    assert.equal(await p.locator('[data-homehub]').count(), 0); assert.equal(await p.locator('[data-hometoday]').count(), 1); assert.equal(await p.locator('[data-roledash]').count(), 1);
+    assert.deepEqual(errs, []); await ctx.close(); }
 });
 
 test('v56.271 حدود كل فرع: مطفأة ⇒ الحد العام كما كان؛ مفعّلة ⇒ تعديل الحدود (مدقَّق) وطلب تجديد «مطلوب» بالمقترح، والفرع يقترح إلا في الجرد الأعمى', async () => {
