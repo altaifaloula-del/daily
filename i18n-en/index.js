@@ -161,6 +161,8 @@ import * as P109 from './b102-act-log.js';   // v56.316 سجل النشاط لم
 parts.push(P109);
 import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم v56.302 ثم v56.316) روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)
 parts.push(P110);
+import * as P141 from './b131-po-merge.js';   // v56.328 دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة + تنبيه الفاتورة بلا أمر شراء مستلم
+parts.push(P141);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

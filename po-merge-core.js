@@ -1,0 +1,117 @@
+/* v56.328 (طلب المالك 2026-12-16) — دمج عدة أوامر شراء لنفس المورد في فاتورة مورد واحدة، وتنبيه الفاتورة اليدوية بلا أمر شراء مستلم.
+   منطق نقي بلا React ولا Firebase (يُختبر في tests/po-merge-328.test.mjs)، تستعمله mods/inv/Suppliers.jsx.
+
+   قرارات المالك:
+   • الفاتورة المدمجة تُسجَّل بالكميات المستلمة فقط (بطاقة 2026-12-16 «تُسجَّل المستلمة فقط»): المصدر هو الاستلامات المفحوصة غير المفوترة
+     نفسها التي يحوّلها «تحويل لفاتورة» لأمر واحد (grnsToBill)، فلا يُفوتر ما لم يُستلم، والباقي يبقى مطلوبًا من المورد.
+   • توصية معلنة بانتظار اعتراض المالك: الدمج لأوامر المورد نفسه والفرع نفسه فقط (قيد الفاتورة يُحمَّل على فرع واحد)،
+     وتسامح فرق السعر على إجمالي الفاتورة المدمجة كما هو للفاتورة الواحدة.
+   • معطّل افتراضيًا: org.purchaseCfg.mergeInv === true يفعّل الدمج، وorg.purchaseCfg.noPoWarn === true يفعّل التنبيه.
+
+   المحاسبة لا تتغير: قيد الفاتورة في buildAccounting يقفل 2105 من inv.grnRefs (الاستلامات) لا من poId، فالفاتورة المدمجة
+   تحمل grnRefs من كل الأوامر، وكل سطر grnRef الخاص به. وحذف الفاتورة (invDelUnlink) يمسح الربط من كل أمر يحمل رقمها أصلًا. */
+
+const arr = (x) => (Array.isArray(x) ? x : []);
+
+export const pmOn = (org) => !!(org && org.purchaseCfg && typeof org.purchaseCfg === 'object' && org.purchaseCfg.mergeInv === true);
+export const pmWarnOn = (org) => !!(org && org.purchaseCfg && typeof org.purchaseCfg === 'object' && org.purchaseCfg.noPoWarn === true);
+
+/** الاستلامات القابلة للتحويل لفاتورة — نسخة مطابقة لـ grnsToBill في Suppliers.jsx (فحص نصي في الاختبار يضمن التطابق) */
+export const pmGrnsToBill = (p2) => (p2.grns || []).filter(g => g.status === 'done' && !g.invoiceId && !(p2.pinv && (p2.pinv.grnRefs || []).includes(g.id)) && g.lines.some((l, k) => ((g.qc.lines[k] || {}).acc || 0) > 0));
+
+/** فرع الاستلام (للمطابقة بين الأوامر): فرع مستودع الاستلام، وإلا فرع الأمر، وإلا المركز '' */
+export const pmBranchOf = (p2, g) => String((g && g.branchId) || (p2 && p2.branchId) || '');
+/** فروع الاستلامات القابلة للتحويل في أمر */
+export const pmBranches = (p2) => [...new Set(pmGrnsToBill(p2).map(g => pmBranchOf(p2, g)))];
+
+const LIVE = (p) => p && !['pending', 'rejected'].includes(p.status);
+
+/** أوامر المورد نفسه (غير الأمر الأساسي) التي يمكن ضمّها إلى فاتورته: فيها استلام غير مفوتر، بلا فاتورة فرق معلّقة، وفي فرع الأساسي نفسه.
+ *  تعيد { ok: [أوامر قابلة للضم], other: [{ po, why }] } — other للعرض فقط (لماذا لا يُضم). */
+export function pmCandidates(pos, base) {
+  const out = { ok: [], other: [] };
+  if (!base) return out;
+  const br = pmBranches(base); const br0 = br.length === 1 ? br[0] : null;
+  arr(pos).forEach(p => {
+    if (!p || p.id === base.id || p.supplierId !== base.supplierId || !LIVE(p)) return;
+    if (!pmGrnsToBill(p).length) return;
+    if (p.pinv) { out.other.push({ po: p, why: 'فاتورة فرق سعر بانتظار الاعتماد' }); return; }
+    const b = pmBranches(p);
+    if (br0 === null || b.length !== 1 || b[0] !== br0) { out.other.push({ po: p, why: 'استُلم في فرع آخر' }); return; }
+    out.ok.push(p);
+  });
+  out.ok.sort((a, b) => String(a.poNo || '').localeCompare(String(b.poNo || '')));
+  return out;
+}
+
+/** فحص الاختيار قبل الحفظ (على البيانات الحية): يعيد '' أو سبب الرفض بالعربية */
+export function pmCheck(pos, ids) {
+  const P = arr(ids).map(id => arr(pos).find(p => p && p.id === id));
+  if (P.length < 2) return '';
+  if (P.some(p => !p)) return 'أحد أوامر الشراء لم يعد موجودًا — حدّث الشاشة';
+  if (new Set(P.map(p => p.supplierId)).size > 1) return 'الدمج لأوامر المورد نفسه فقط';
+  if (P.some(p => !LIVE(p))) return 'أحد أوامر الشراء غير معتمد';
+  if (P.some(p => p.pinv)) return 'أحد أوامر الشراء عليه فاتورة فرق سعر بانتظار الاعتماد';
+  if (P.some(p => !pmGrnsToBill(p).length)) return 'أحد أوامر الشراء لم يعد فيه استلام غير مفوتر — حدّث الشاشة';
+  const br = new Set(P.flatMap(pmBranches));
+  if (br.size > 1) return 'الدمج لأوامر الفرع نفسه فقط';
+  return '';
+}
+
+/** حقول الربط على الفاتورة المدمجة: poId الأمر الأساسي (توافق رجعي)، poIds كلها، poNo أرقامها مفصولة */
+export function pmInvLink(base, others) {
+  const P = [base, ...arr(others)].filter(Boolean);
+  return { poId: base.id, poIds: P.map(p => p.id), poNo: P.map(p => p.poNo || p.id).join('، ') };
+}
+
+/** أوامر الفاتورة (poIds، وإلا poId) */
+export const pmPoIds = (inv) => { const a = arr(inv && inv.poIds).filter(Boolean); return a.length ? a : (inv && inv.poId ? [inv.poId] : []); };
+
+/** هل فُوتر أي استلام في الفاتورة من شاشة أخرى؟ (الحارس نفسه في postInv لكن عبر كل الأوامر) */
+export function pmBilledElsewhere(d, inv) {
+  const refs = new Set(arr(inv && inv.grnRefs)); if (!refs.size) return false;
+  const ids = new Set(pmPoIds(inv));
+  if (arr(d && d.purchaseOrders).some(P => P && ids.has(P.id) && arr(P.grns).some(g => g && refs.has(g.id) && g.invoiceId && g.invoiceId !== inv.id))) return true;
+  return arr(d && d.invoices).some(x => x && x.id !== inv.id && arr(x.grnRefs).some(r => refs.has(r)));
+}
+
+/** ترحيل الفاتورة: تُضاف إلى الفواتير، وكل أمر في poIds يأخذ رقمها على استلاماته وفي invoiceIds، وتُزال فاتورة الفرق المعلّقة عنه.
+ *  يعيد { next, billed } — billed=true ⇒ next === d بلا تغيير. */
+export function pmApply(d, inv) {
+  if (pmBilledElsewhere(d, inv)) return { next: d, billed: true };
+  const ids = new Set(pmPoIds(inv)), refs = new Set(arr(inv.grnRefs));
+  const purchaseOrders = arr(d.purchaseOrders).map(x => !x || !ids.has(x.id) ? x : { ...x, pinv: undefined, invoiceId: x.invoiceId || inv.id, invoiceIds: [...new Set([...(x.invoiceIds || []), inv.id])],
+    grns: (x.grns || []).map(g => refs.has(g.id) ? { ...g, invoiceId: inv.id } : g) });
+  return { billed: false, next: { ...d, invoices: arr(d.invoices).some(x => x && x.id === inv.id) ? arr(d.invoices) : [inv, ...arr(d.invoices)], purchaseOrders } };
+}
+
+/** فاتورة بفرق سعر فوق التسامح: تُعلَّق على كل أوامرها (فلا تُحوَّل استلاماتها مرتين) — لا تُعلَّق إن كان على أحدها فاتورة معلّقة أخرى */
+export function pmHold(d, pv) {
+  const ids = new Set(pmPoIds(pv));
+  const P = arr(d.purchaseOrders).filter(x => x && ids.has(x.id));
+  if (P.length !== ids.size || P.some(x => x.pinv)) return { next: d, held: false };
+  return { held: true, next: { ...d, purchaseOrders: arr(d.purchaseOrders).map(x => x && ids.has(x.id) ? { ...x, pinv: pv } : x) } };
+}
+
+/** رفض فاتورة الفرق المعلّقة: تُزال من كل أوامرها ويُسجَّل الرفض على كل منها */
+export function pmReject(d, pv, rec) {
+  const ids = new Set(pmPoIds(pv));
+  return { ...d, purchaseOrders: arr(d.purchaseOrders).map(x => x && ids.has(x.id) && x.pinv && x.pinv.id === pv.id ? { ...x, pinv: undefined, pinvRejected: [...(x.pinvRejected || []), rec] } : x) };
+}
+
+/** تنبيه الفاتورة اليدوية (ليست من أمر شراء): حالة المورد
+ *  • unbilled: أوامر فيها استلام غير مفوتر ⇒ يُحوَّل منها بدل فاتورة جديدة (خطر تكرار الشراء)
+ *  • none: لا أمر شراء مستلم غير مفوتر لهذا المورد ⇒ تأكد أن البضاعة استُلمت فعلًا
+ *  يعيد { kind: 'unbilled'|'none'|'', pos: [أرقام الأوامر] } */
+export function pmNoPoState(pos, supplierId) {
+  if (!supplierId) return { kind: '', pos: [] };
+  const P = arr(pos).filter(p => p && p.supplierId === supplierId && LIVE(p) && pmGrnsToBill(p).length > 0);
+  if (P.length) return { kind: 'unbilled', pos: [...new Set(P.map(p => p.poNo || p.id))] };
+  return { kind: 'none', pos: [] };
+}
+
+export function pmNoPoMsg(st, supplierName) {
+  if (!st || !st.kind) return '';
+  if (st.kind === 'unbilled') return 'للمورد «' + (supplierName || '') + '» استلامات غير مفوترة في أوامر الشراء: ' + st.pos.join('، ') + ' — حوّلها لفاتورة من «مستلم لم يُفوتر» بدل فاتورة جديدة حتى لا يُسجَّل الشراء مرتين.';
+  return 'لا يوجد أمر شراء مستلم لهذا المورد — تأكد أن البضاعة استُلمت فعلًا قبل تسجيل الفاتورة.';
+}
