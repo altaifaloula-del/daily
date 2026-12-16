@@ -112,7 +112,7 @@ test('مراجعة التصميم: التركيز يُبرز المختار أو
   assert.match(c, /data-partypick-list onMouseDown=\{e => e\.preventDefault\(\)\}/, 'النقر على القائمة لا يُفقد التركيز');
   assert.ok(!/var\(--faint\)/.test(c), 'لا --faint للنص'); assert.match(c, /const muted = \{ color: 'var\(--dim\)', fontSize: 12 \}/);
   assert.match(c, /data-partymulti-rm style=\{\{ minHeight: 44, minWidth: 44/); assert.match(c, /<X size=\{16\} aria-hidden="true" \/>/);
-  assert.match(c, /role="group" aria-label=\{listLabel \|\| 'القائمة'\}/);
+  assert.match(c, /role="listbox" aria-multiselectable="true" aria-label=\{listLabel \|\| 'القائمة'\}/);   // v56.284 البحث أساسي: قائمة نتائج بدل مجموعة مربعات
   assert.match(rd('mods/inv/Rfq.jsx'), /listLabel="قائمة الموردين"/); assert.match(rd('mods/acct/ProfitBoard.jsx'), /listLabel="قائمة موردي المواد"/);
   for (const f of ['mods/pos/PosApp.jsx', 'mods/inv/Rfq.jsx', 'mods/inv/Suppliers.jsx', 'mods/acct/Accounting.jsx', 'mods/inv/Partners.jsx'])
     assert.ok(!/partyPick، مطفأ افتراضيًا/.test(rd(f)), f + ': تعليق قديم');
