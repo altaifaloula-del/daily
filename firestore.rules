@@ -250,7 +250,9 @@ service cloud.firestore {
       allow create, update: if isAdmin() && mfaOk()
         && request.resource.data.keys().hasOnly(['minCv', 'cutover', 'at', 'by'])
         && request.resource.data.minCv is int && request.resource.data.minCv >= 0
-        && request.resource.data.cutover is string && request.resource.data.cutover.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+        && request.resource.data.cutover is string && request.resource.data.cutover.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        // v56.308 (مدقق الأمن H4-6): في وضع الفصل لا يُخفض الحد الأدنى دون أول إصدار يجرّد نسخ الفروع (فلا يعود جهاز أقدم للكتابة)
+        && (hrModeOf() != 'split' || request.resource.data.minCv >= 586200);
       allow delete: if false;
     }
 
@@ -750,6 +752,29 @@ service cloud.firestore {
         && hrpL(d.roles, 'general_management') && hrpL(d.roles, 'finance_department') && hrpL(d.roles, 'head_office')
         && hrpL(d.roles, 'accountant') && hrpL(d.roles, 'accountant_view') && hrpL(d.roles, 'cost_controller')
         && d.by == userEmail();
+    }
+    // v56.308 (H4 المرحلة الثانية، قرار المالك 2026-12-16): وضع حجب بيانات الموظفين — مستند بحقول أصلية هو المرجع (لا org.hrPii المخزّن نصًا).
+    //   يقرؤه كل عضو (أجهزة الفروع تحتاجه للكشك)؛ يكتبه مسؤول النظام بجلسة بخطوتين دائمًا (twoFactor: لا إعفاء بالسياسة)، بانتقال
+    //   خطوة واحدة فقط: (غائب|off)⇒dual⇒split، والرجوع split⇒dual⇒off؛ و«الفصل» لا يُسمح والحد الأدنى للإصدار دون أول إصدار يجرّد نسخ الفروع.
+    //   at = وقت الخادم، by = البريد الموثّق؛ dualAt = وقت الخادم عند الدخول في النسخ المزدوج من الإيقاف، ثابت ما بقي فيه. لا حذف.
+    function hrModeOf() { return exists(/databases/$(database)/documents/platform/hrmode) ? get(/databases/$(database)/documents/platform/hrmode).data.mode : 'off'; }
+    function hrModeStep(a, b) {
+      return (a == 'off' && b == 'dual') || (a == 'dual' && (b == 'split' || b == 'off')) || (a == 'split' && b == 'dual');
+    }
+    function hrModeOk(d, prev) {
+      return d.keys().hasOnly(['mode', 'at', 'by', 'dualAt', 'splitAt'])
+        && d.mode in ['off', 'dual', 'split'] && hrModeStep(prev, d.mode)
+        && d.at == request.time && d.by == userEmail()
+        && (d.mode == 'split' || !('splitAt' in d))   // مدقق الأمن 6: splitAt مع الفصل وحده
+        && (d.mode != 'dual' || (prev == 'off' ? d.dualAt == request.time : d.dualAt == resource.data.dualAt))
+        && (d.mode != 'split' || (d.dualAt == resource.data.dualAt && d.splitAt == request.time
+              && exists(releasePath()) && get(releasePath()).data.minCv >= 586200));
+    }
+    match /platform/hrmode {
+      allow read: if isMember() || isAdmin();
+      allow create: if isAdmin() && twoFactor() && hrModeOk(request.resource.data, 'off');
+      allow update: if isAdmin() && twoFactor() && hrModeOk(request.resource.data, resource.data.mode);
+      allow delete: if false;
     }
     match /platform/hrperm {
       allow read: if isMember() || isAdmin();
