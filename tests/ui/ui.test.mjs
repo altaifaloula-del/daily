@@ -12151,6 +12151,66 @@ test('v56.286 خانة واحدة للعميل — فاتورة مبسّطة ب�
   await p.locator('button:has-text("إصدار وطباعة")').last().click(); await p.waitForFunction((n) => (window.cur.salesInvoices || []).length === n + 1, n0);
   const x = await p.evaluate(() => window.cur.salesInvoices.slice(-1)[0]);
   assert.equal(x.type, 'simplified'); assert.equal(x.customerKey, ''); assert.deepEqual(x.buyer, { name: 'زبون تجريبي' }, 'الشكل نفسه قبل التغيير');
+});
+
+/* v56.277 — الإغلاق اليومي: الفترة (يوم/شهر/سنة/من-إلى) وإحصائية المعتمد وغير المعتمد وتصدير Excel وPDF — بيانات اصطناعية، قراءة فقط */
+test('الإغلاق اليومي: الفترة والإحصائية تتبعان الفلاتر، وExcel بورقتين وصيغ SUM، وPDF بالعربية RTL، ولا كتابة', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/closing-report-277'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/closehub:closing');
+  await p.evaluate(() => { const k = (id, b, date, status, rev, exp, expd, act, v) => ({ id, branchId: b, branchName: b === 'b1' ? 'المثال طيبة' : 'المثال النسيم', date, status, totalRevenue: rev, totalExpenses: exp, expectedCashInSafe: expd, actualCashCount: act, variance: v, expenses: [] });
+    window.setOps(o => ({ ...o, closings: [k('r1', 'b1', '2026-11-09', 'approved', 3033, 0, 887, 887, 0), k('r2', 'b2', '2026-11-09', 'draft', 4515, 0, 1279, 0, 0), k('r3', 'b1', '2026-11-08', 'submitted', 2856.5, 100.25, 670, 660, -10),
+      k('r4', 'b2', '2026-11-08', 'approved', 4471, 10.1, 1101.5, 1106.5, 5), k('r5', 'b1', '2026-10-31', 'approved', 1000.1, 0, 500, 500, 0), k('r6', 'b2', '2025-12-31', 'rejected', 99.9, 0, 99.9, 90, -9.9)] }));
+  });
+  await p.waitForTimeout(300); await settle(p); await p.evaluate(() => { window.__wr = JSON.stringify(window.cur.closings); });
+  const box = (k) => p.locator(`[data-cls-box="${k}"]`).innerText();
+  const nOf = (k) => p.locator(`[data-cls-box="${k}"] [data-cls-n]`).innerText();
+  assert.equal((await nOf('approved')).trim(), '3'); assert.equal((await nOf('pending')).trim(), '3'); assert.match(await box('approved'), /8,504\.10/);
+  assert.equal(await p.locator('table.tb.cards tbody tr').count(), 6, 'الافتراضي «كل الفترات» كما كانت الشاشة');
+  assert.match(await box('pending'), /7,471\.40/); assert.match(await box('pending'), /-19\.90/);
+  await p.screenshot({ path: dir + '/01-all.png' });
+  // شهر 2026-11 ⇒ أربعة إغلاقات: معتمد 2 (7,504.00) وغير معتمد 2 (7,371.50)
+  await p.locator('button', { hasText: 'فلترة' }).first().click(); await p.waitForTimeout(150);
+  await p.locator('[data-cls-period]').selectOption('month'); await p.locator('input[type="month"]').fill('2026-11'); await p.waitForTimeout(200);
+  assert.match(await box('approved'), /7,504\.00/); assert.match(await box('pending'), /7,371\.50/);
+  assert.match(await p.locator('[data-cls-stats]').innerText(), /شهر \u20662026-11\u2069/);
+  await p.locator('[data-cls-brtoggle]').click(); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-cls-branches] tbody tr').count(), 2);
+  await p.screenshot({ path: dir + '/02-month-branches.png' });
+  // سنة 2025 ⇒ المرفوض وحده؛ يوم 2026-11-08 ⇒ اثنان؛ من-إلى معكوس يُصحَّح
+  await p.locator('[data-cls-period]').selectOption('year'); await p.locator('select.sel').filter({ has: p.locator('option[value="2025"]') }).selectOption('2025'); await p.waitForTimeout(150);
+  assert.match(await box('pending'), /99\.90/); assert.match(await box('approved'), /0\.00/);
+  await p.locator('[data-cls-period]').selectOption('day'); await p.locator('input[type="date"]').first().fill('2026-11-08'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('table.tb.cards tbody tr').count(), 2);
+  await p.locator('[data-cls-period]').selectOption('range'); const ds = p.locator('input[type="date"]'); await ds.nth(0).fill('2026-11-09'); await ds.nth(1).fill('2026-10-31'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('table.tb.cards tbody tr').count(), 5);
+  // العودة إلى «كل الفترات» تتجاهل قيم من-إلى المخفية
+  await p.locator('[data-cls-period]').selectOption('all'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('table.tb.cards tbody tr').count(), 6);
+  await p.locator('[data-cls-period]').selectOption('range'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('table.tb.cards tbody tr').count(), 5);
+  // Excel: ورقتان «الإحصائية» و«الإغلاقات» وصيغ SUM
+  const [dx] = await Promise.all([p.waitForEvent('download'), p.click('[data-cls-xlsx]')]);
+  // اسم الملف العربي يُفحص في الاختبار النقي (Chromium بلا واجهة يستبدله بـ«download»)
+  const xf = path.join(cache, 'closings-277.xlsx'); await dx.saveAs(xf);
+  const { execFileSync } = await import('node:child_process');
+  const wb = execFileSync('unzip', ['-p', xf, 'xl/workbook.xml']).toString(), s2 = execFileSync('unzip', ['-p', xf, 'xl/worksheets/sheet2.xml']).toString();
+  assert.match(wb, /name="الإحصائية"/); assert.match(wb, /name="الإغلاقات"/); assert.match(s2, /<f>SUM\(/);
+  // PDF: نافذة الطباعة الموحدة بالعربية RTL وفيها الإحصائية والفروع والتفاصيل
+  await p.evaluate(() => { window.print = () => {}; });
+  await p.click('[data-cls-pdf]'); await p.waitForTimeout(900);
+  const html = await p.evaluate(() => (document.querySelector('.mz-docv iframe') || {}).srcdoc || '');
+  await p.screenshot({ path: dir + '/03-viewer.png' });
+  assert.match(html, /<html dir="rtl" lang="ar">/); assert.match(html, /data-cls-stats/); assert.match(html, /data-cls-branches/); assert.match(html, /data-cls-detail/);
+  assert.match(html, /من \u20662026-10-31\u2069 إلى \u20662026-11-09\u2069/); assert.match(html, /\(10\.00\)/);
+  const pv = await ctx.newPage(); await pv.setContent(html); await pv.waitForTimeout(300);
+  await pv.screenshot({ path: dir + '/03-pdf-page.png', fullPage: true }); await pv.pdf({ path: path.join(cache, 'closings-277.pdf'), format: 'A4', landscape: true, printBackground: true }); await pv.close();
+  await p.locator('.mz-docv button', { hasText: 'إغلاق' }).first().click(); await p.waitForTimeout(200);
+  // لا كتابة: الإغلاقات كما هي حرفيًا
+  { const W = await p.evaluate(() => [JSON.stringify(window.cur.closings), window.__wr]); assert.equal(W[0], W[1]); }
+  // الجوال: لا تجاوز أفقي
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تجاوز أفقي على الجوال');
+  await p.screenshot({ path: dir + '/04-mobile.png' });
   assert.deepEqual(errs, []); await ctx.close();
 });
 
