@@ -12007,3 +12007,58 @@ test('v56.284 لوحة الربحية: موردو المواد بالمنتقي 
   assert.deepEqual(await W.locator('[data-partymulti-chip]').evaluateAll(es => es.map(e => e.getAttribute('data-partymulti-chip'))), ['rs3']);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.263 تشغيل الحجب (H4): مطفأ ⇒ نسخ مزدوج بخادم مضبوط، والفصل لا يُتاح قبل اكتمال الجاهزية، والتنظيف يُجرّد المطابق فقط', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-pii-h4-263'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 2 }, 'hrmode');
+  let ready = { ok: true, key: false, store: true, migrated: false };
+  await p.route('**/api/hr/sign/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ready) }));
+  await p.waitForSelector('[data-hrp-mode]'); await p.waitForTimeout(500);
+  assert.equal((await p.locator('[data-hrp-mode-now]').innerText()).trim(), 'مطفأ');
+  await p.locator('[data-hrp-dual]').click(); await p.waitForTimeout(200);
+  assert.match(await p.evaluate(() => window.lastSay), /غير مضبوط/, 'لا تشغيل قبل ضبط الخادم');
+  ready = { ok: true, key: true, store: true, migrated: false };
+  await p.locator('button', { hasText: 'إعادة الفحص' }).click(); await p.waitForTimeout(400);
+  await p.locator('[data-hrp-dual]').click(); await p.waitForTimeout(600);
+  const h = await p.evaluate(() => window.__hm.cur.org.hrPii);
+  assert.deepEqual([h.on, h.mode, h.slipSrv, /^\d{4}-\d{2}-\d{2}$/.test(h.dualAt)], [true, 'dual', true, true]);
+  assert.deepEqual(await p.evaluate(() => window.__hm.modeLog), [['off', 'dual']], 'يُكتب مستند الوضع (مرجع القواعد) قبل نسخة المنشأة');
+  await p.waitForTimeout(1800);
+  assert.equal((await p.locator('[data-hrp-mode-now]').innerText()).trim(), 'نسخ مزدوج');
+  assert.equal(await p.locator('[data-hrp-split]').isDisabled(), true, 'الفصل مقفل قبل الجاهزية');
+  await p.screenshot({ path: dir + '/01-dual-checks.png' });
+  // استيفاء البنود: نقل، وإصدار ملزم، ودورة رواتب كاملة، ونسخ مطابقة
+  ready = { ok: true, key: true, store: true, migrated: true };
+  await p.evaluate(() => { const H = window.__hm; H.rel = { minCv: 586200 }; window.__hmSetOrg(g => ({ ...g, hrPii: { ...g.hrPii, dualAt: '2026-11-01' } })); window.__hmSetOps(o => ({ ...o, ledgerEntries: [{ kind: 'salary_payout', month: '2026-11', debit: 1 }] })); });
+  await p.locator('button', { hasText: 'إعادة الفحص' }).click(); await p.waitForTimeout(500);
+  const bad = await p.locator('[data-hrp-check]').evaluateAll(n => n.filter(x => x.querySelector('svg') && x.innerText.includes('—')).map(x => x.getAttribute('data-hrp-check')));
+  assert.equal(await p.locator('[data-hrp-split]').isDisabled(), false, 'كل البنود مستوفاة: ' + bad.join(','));
+  await p.fill('input[aria-label="تأكيد الفصل"]', 'فصل'); await p.locator('[data-hrp-split]').click(); await p.waitForTimeout(600);
+  assert.equal(await p.evaluate(() => window.__hm.cur.org.hrPii.mode), 'split');
+  await p.waitForTimeout(1600);
+  // التنظيف
+  await p.evaluate(() => { window.__hm.slips = { s1: 3000 }; window.__hmSetOps(o => ({ ...o, hrSignDocs: [{ id: 's1', docType: 'payslip', amount: 3000, lines: { net: 3000 }, status: 'signed' }, { id: 's2', docType: 'reward', amount: 99, status: 'pending' }], rewardRequests: [{ id: 'r1', status: 'approved', amount: 450, proposedAmount: 300 }], advances: [{ rewardId: 'r1', amount: 450 }] })); });
+  await p.waitForTimeout(300);
+  await p.locator('[data-hrp-clean]').click(); await p.waitForTimeout(600);
+  const o = await p.evaluate(() => window.__hm.cur.ops);
+  assert.equal(o.hrSignDocs[0].amount, null); assert.equal(o.hrSignDocs[1].amount, 99, 'بلا نسخة محمية ⇒ يبقى'); assert.equal(o.rewardRequests[0].amount, 300);
+  assert.match(await p.evaluate(() => window.lastSay), /بقي 1/);
+  await p.screenshot({ path: dir + '/02-split.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.308 وضع الحجب غير متسق: تنبيه صريح وزر المزامنة، ولا تنظيف ولا رجوع حتى المزامنة', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-mode-doc'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 2 }, 'hrmode');
+  await p.route('**/api/hr/sign/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, key: true, store: true, migrated: true }) }));
+  await p.waitForSelector('[data-hrp-mode]');
+  await p.evaluate(() => { window.__hmSetOrg(g => ({ ...g, hrPii: { on: true, mode: 'split', slipSrv: true, incon: 'dual' } })); });
+  await p.evaluate(() => window.__hrpSet(['id', 'iban', 'sal', 'mob', 'nat']));
+  await p.waitForSelector('[data-hrp-incon]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-hrp-clean]').count(), 0); assert.equal(await p.locator('[data-hrp-back]').count(), 0);
+  await p.screenshot({ path: dir + '/01-incon.png' });
+  await p.locator('[data-hrp-sync]').click(); await p.waitForTimeout(600);
+  const h = await p.evaluate(() => window.__hm.cur.org.hrPii);
+  assert.deepEqual([h.mode, h.on, 'incon' in h], ['dual', true, false], 'المرآة بوضع المرجع');
+  assert.deepEqual(errs, []); await ctx.close();
+});
