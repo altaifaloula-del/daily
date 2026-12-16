@@ -23,6 +23,10 @@ const EN_ = {
 "بحث عن منتج…": "Search a product…",
 "اكتب اسم الوحدة البديلة": "Enter the alternative unit's name",
 "اختر وحدة البيع الأساسية قبل إضافة وحدة بديلة": "Choose the base sales unit before adding an alternative unit",
+  "الكمية بـ": "Quantity in ",
+  "رفع صورة منتج من نقطة البيع": "Product photo uploaded from POS",
+  "حُفظت صورة «": "Saved the photo of “",
+  "» كما هي (الخلفية مزدحمة) ✓": "” as is (busy background) ✓",
 };
 export default EN_;
 export const RX = [
