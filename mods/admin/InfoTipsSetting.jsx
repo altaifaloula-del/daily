@@ -8,6 +8,7 @@ import { keepTabOn, keepTabSet } from '../../tab-keep.js';   // v56.122
 import { motionOn, motionSet, MOTION_AR, MOTION_HELP } from '../../ui-motion.js';
 import { acctPickOn, acctPickSet, ACCT_PICK_AR, ACCT_PICK_HELP } from '../../acct-pick.js';   // v56.223
 import { partyPickOn, partyPickSet, PARTY_PICK_AR, PARTY_PICK_HELP } from '../../party-pick.js';   // v56.286
+import { actLogOn, actLogSet, ACT_LOG_AR, ACT_LOG_HELP } from '../../act-log.js';   // v56.316
 import { attGeoOn, attGeoSet, ATT_GEO_AR, ATT_GEO_HELP, bdayConsentOn, bdayConsentSet, BDAY_AR, BDAY_HELP } from '../../att-geo-consent.js';   // v56.230   // v56.132
 import { InfoTip } from '../ui/InfoTip.jsx';
 import { brandV2On, uiV3On, UI3_KEY } from '../../brand-v2.js';   // v56.212 + v56.213
@@ -164,6 +165,24 @@ export function PartyPickSwitch({ org, commitOrg, say, isAdm, audit }) {
     <div className="aps-tx"><b id="partypick-t">{PARTY_PICK_AR}</b><small>{PARTY_PICK_HELP}</small>
       <span className="aps-def">الافتراضي: مُفعّل (قرار المالك) · مفتاح واحد لكل قوائم اختيار المورد والعميل والشريك</span></div>
     <label className="aps-sw" title={PARTY_PICK_AR}><input type="checkbox" role="switch" aria-labelledby="partypick-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-partypick-toggle /></label>
+  </div></div>);
+}
+
+/* ——— v56.316: «سجل النشاط لمستندات المبيعات والعملاء» — org.actLog.sales، مطفأ افتراضيًا (قرار التشغيل الافتراضي بانتظار المالك). مطفأ ⇒ لا زر ولا قراءة. */
+export function ActLogSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = actLogOn(org); const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    if (!isAdm || busy) return; setBusy(true);
+    try {
+      const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'actLog.sales', title: ACT_LOG_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+      const ok = await commitOrg(o => actLogSet(o, !on), audit ? audit(log) : log);
+      if (ok && say) say(on ? 'أُطفئ سجل النشاط — الشاشات كما كانت' : 'فُعّل سجل النشاط ✓');
+    } finally { setBusy(false); }
+  };
+  return (<div className="aps-it" data-actlog-item><div className="aps-row" data-actlog-setrow>
+    <div className="aps-tx"><b id="actlog-t">{ACT_LOG_AR}</b><small>{ACT_LOG_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · يحتاج نشر فهرس سجل التدقيق المركّب، وقبل نشره تظهر الأحداث المكتوبة في المستند فقط</span></div>
+    <label className="aps-sw" title={ACT_LOG_AR}><input type="checkbox" role="switch" aria-labelledby="actlog-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-actlog-toggle /></label>
   </div></div>);
 }
 
