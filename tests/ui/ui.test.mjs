@@ -12784,6 +12784,81 @@ test('v56.338 الرموز الموحّدة: مطفأة افتراضيًا، و�
     assert.deepEqual(errs, []); await ctx.close(); }
 });
 
+test('v56.328 دمج أوامر الشراء: أمران للمورد نفسه في فاتورة واحدة (بالمستلم فقط)، والمفتاح مطفأ لا يُظهر الاختيار، وتنبيه الفاتورة اليدوية', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const G = (id, no, qty, price) => ({ id, grn: no, date: '2026-11-12', whId: '', branchId: '', supplierId: 's1', status: 'done', direct: true, by: 'ماهر', at: '2026-11-12T08:00:00Z', supInvNo: '', supInvAmt: 0, whyNot: 'استلام جزئي', taxable: true,
+    lines: [{ li: 0, itemId: 'i1', desc: 'لحم غنم', qty, factor: 1, uomName: '', price }], qc: { by: 'ماهر', at: '2026-11-12T08:00:00Z', date: '2026-11-12', direct: true, lines: [{ acc: qty, rej: 0, why: '' }] } });
+  const PO = (id, no, qty, rec, price, g) => ({ id, poNo: no, supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', status: 'partial', date: '2026-11-10', at: '2026-11-10T08:00:00Z', by: 'ماهر', lines: [{ itemId: 'i1', desc: 'لحم غنم', qty, price, factor: 1, received: rec }], grns: [g] });
+  const seed = (on) => p.evaluate((on) => {
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, purchaseCfg: { ...(g.purchaseCfg || {}), mergeInv: on, noPoWarn: on }, suppliers: (g.suppliers || []).map(x => ({ ...x, vatNo: '300000000000003' })) }));
+    window.setOps(o => ({ ...o, invoices: [], stockMoves: [{ id: 'm1', date: '2026-11-12', itemId: 'i1', kind: 'purchase', qty: 6, unitCost: 40, grnRef: 'R1', at: '2026-11-12T08:00:00Z' }, { id: 'm2', date: '2026-11-12', itemId: 'i1', kind: 'purchase', qty: 4, unitCost: 50, grnRef: 'R2', at: '2026-11-12T08:00:00Z' }],
+      purchaseOrders: window.__pmPOs }));
+  }, on);
+  await p.evaluate((x) => { window.__pmPOs = x; }, [PO('poA', 'PO-0101', 10, 6, 40, G('R1', 'GRN-A', 6, 40)), PO('poB', 'PO-0102', 4, 4, 50, G('R2', 'GRN-B', 4, 50))]);
+  const toPo = async () => { await p.locator('button', { hasText: 'أوامر الشراء' }).first().click(); await p.waitForTimeout(250); };
+  // 1) المفتاح مطفأ: «تحويل لفاتورة» كما كان بلا اختيار أوامر
+  await seed(false); await p.waitForTimeout(300); await toPo();
+  await p.locator('[data-cv]').first().click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-pmerge]').count(), 0, 'لا اختيار والمفتاح مطفأ');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150); if (await p.locator('.modal').count()) await p.locator('.modal button', { hasText: 'إلغاء' }).click();
+  // 2) مفعّل: يظهر الأمر الآخر، فيُضم وتُسجَّل فاتورة واحدة بالمستلم فقط (6 × 40 + 4 × 50 = 440 + ض 66 = 506)
+  await seed(true); await p.waitForTimeout(300); await toPo();
+  await p.locator('[data-cv]').first().click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-pmerge]').count(), 1);
+  const other = await p.locator('[data-pmerge-po]').getAttribute('data-pmerge-po');
+  await p.locator('[data-pmerge-po] input').check(); await p.waitForTimeout(150);
+  assert.equal(await p.locator('.modal tbody tr').count(), 2, 'صف لكل استلام');
+  await p.fill('.modal input.inp >> nth=0', 'F-MRG-1'); await p.locator('.modal [data-pm="credit"]').click();
+  await p.locator('.modal').screenshot({ path: '/tmp/po-merge-328-modal.png' });
+  await p.locator('[data-cvsave]').click(); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => ({ inv: window.cur.invoices.map(i => [i.invoiceNo, i.amount, i.vatAmt, [...(i.grnRefs || [])].sort(), [...(i.poIds || [])].sort(), i.lines.length]),
+    po: window.cur.purchaseOrders.map(x => [x.id, x.grns[0].invoiceId === window.cur.invoices[0].id, (x.invoiceIds || []).length, x.lines[0].qty - x.lines[0].received]) }));
+  assert.deepEqual(r.inv, [['F-MRG-1', 506, 66, ['R1', 'R2'], ['poA', 'poB'], 2]]);
+  assert.deepEqual(r.po.sort(), [['poA', true, 1, 4], ['poB', true, 1, 0]], 'الأمران مربوطان، والمتبقي غير المستلم (4) يبقى مطلوبًا');
+  assert.ok(['PO-0101', 'PO-0102'].includes(other));
+  // 3) تنبيه الفاتورة اليدوية: لا أمر مستلم غير مفوتر بعد الآن ⇒ «تأكد أن البضاعة استُلمت»
+  await p.evaluate(() => window.as('ho')); await p.waitForTimeout(300);
+  const nb = p.locator('button', { hasText: 'فاتورة توريد' }).first();
+  if (await nb.count()) { await nb.click(); await p.waitForTimeout(250);
+    if (await p.locator('[data-nopo]').count()) { assert.equal(await p.getAttribute('[data-nopo]', 'data-nopo'), 'none'); await p.locator('.modal').screenshot({ path: '/tmp/po-merge-328-warn.png' }); } }
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.333 قائمة أوامر الشراء: تحديد متعدد وشريط إجراءات (فاتورة من المحدد، أرشفة تُخفي فقط) مع مفتاح الدمج، ومطفأ بلا تحديد', async () => {
+  const { p, errs, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.po); await b1Po(p);
+  const clr = () => p.evaluate(() => { [...document.querySelectorAll('[data-shv-chip] button')].forEach(x => x.click()); });
+  await clr(); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-shv-sel]').count(), 0, 'المفتاح مطفأ ⇒ لا تحديد');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, purchaseCfg: { ...(o.purchaseCfg || {}), mergeInv: true } }))); await p.waitForTimeout(300); await clr(); await p.waitForTimeout(150);
+  const n0 = await p.locator('[data-shv-row]').count();
+  assert.ok(await p.locator('[data-shv-sel]').count() >= 6, 'خانة لكل أمر');
+  assert.equal(await p.locator('[data-shv-bulk]').count(), 0);
+  await p.locator('[data-shv-sel="bpo4"]').check(); await p.locator('[data-shv-sel="bpo6"]').check(); await p.waitForTimeout(100);
+  assert.equal(await p.getAttribute('[data-shv-bulk]', 'data-shv-bulk'), '2');
+  await p.locator('[data-shv-bulk]').screenshot({ path: '/tmp/po-bulk-333.png' });
+  assert.equal(await p.locator('[data-shv-bulk-act="inv"]').innerText(), 'فاتورة واحدة من المحدد');
+  await p.locator('[data-shv-bulk-act="arch"]').click(); await p.waitForTimeout(350);
+  const A = await p.evaluate(() => window.cur.purchaseOrders.filter(x => x.archived).map(x => x.id).sort());
+  assert.deepEqual(A, ['bpo4', 'bpo6'], 'المنتهيان أُرشفا');
+  assert.equal(await p.locator('[data-shv-row]').count(), n0 - 2, 'اختفيا من القائمة');
+  await p.locator('[data-shv-ftog]').click(); await p.locator('[data-shv-flt="arch"]').check(); await p.waitForTimeout(150); await p.keyboard.press('Escape');
+  assert.equal(await p.locator('[data-shv-row]').count(), 2, 'مرشح «المؤرشفة» يُظهرهما');
+  await p.locator('[data-shv-sel-all]').check(); await p.waitForTimeout(100);
+  assert.equal(await p.locator('[data-shv-bulk-act="inv"]').count(), 0); await p.locator('[data-shv-bulk-act="unarch"]').click(); await p.waitForTimeout(350);
+  assert.equal(await p.evaluate(() => window.cur.purchaseOrders.filter(x => x.archived).length), 0, 'إلغاء الأرشفة');
+  await clr(); await p.waitForTimeout(150);
+  // أمر غير منتهٍ لا يُؤرشف، وأمران لموردين مختلفين لا يُجمعان في فاتورة
+  await p.locator('[data-shv-sel="bpo3"]').check(); await p.locator('[data-shv-sel="bpo5"]').check(); await p.waitForTimeout(100);
+  await p.locator('[data-shv-bulk-act="inv"]').click(); await p.waitForTimeout(250);
+  assert.equal(await p.locator('[data-cvsave]').count(), 0, 'لا فاتورة لموردين مختلفين'); assert.equal(await p.getAttribute('[data-shv-bulk]', 'data-shv-bulk'), '2', 'التحديد باقٍ بعد الرفض');
+  await p.locator('[data-shv-bulk-act="arch"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.cur.purchaseOrders.filter(x => x.archived).length), 0, 'غير المنتهي (جزئي/مقفل بلا فوترة) لا يُؤرشف');
+  await p.locator('[data-shv-bulk-clear]').click().catch(() => {}); await p.waitForTimeout(100);
+  await p.locator('[data-shv-sel="bpo3"]').check(); await p.waitForTimeout(100); await p.locator('[data-shv-bulk-act="inv"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-cvsave]').count(), 1, 'أمر واحد ⇒ نافذة التحويل لفاتورة');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 /* v56.337 — R1 المرحلة 1 (الخيار «ج»، قرارات المالك 2026-12-16): «مؤشرات الحضور قبل اعتماد الرواتب» في مسير الرواتب — كشف فقط، مطفأ افتراضيًا.
    الجولة الثانية (مراجعات الأمن والمحاسبة والتصميم): شبهة / «غير مؤكد» / «حُذف بمسار معتمد» للعلم، «المؤشر» ثاني عمود، خطأ ثابت داخل البطاقة،
    ولقطات AR 390/768/1440 وEN 390/1440 وبطاقة الإعداد بحالتيها. خارج Firestore تُحقن السجلات وسطور التدقيق بخطّاف window.__p3Test (نمط v56.83). كل البيانات وهمية. */

@@ -233,3 +233,6 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.338 | محجوز | claude/doc-codes | رموز ترقيم MISC/BILL/INV |
 | v56.324 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) |
 | v56.337 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) — بدل v56.324 الذي سبقه الدمج |
+| v56.328 | ملغى (أُعيد الترقيم بعد main v56.330) | claude/po-merge-invoice | دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة |
+| v56.333 | ملغى (أُعيد الترقيم بعد main v56.337) | claude/po-merge-invoice | دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة (بدل v56.328 الذي سبقه main v56.330) |
+| v56.339 | محجوز | claude/po-merge-invoice | دمج أوامر الشراء في فاتورة واحدة (إعادة ترقيم 514) |
