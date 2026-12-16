@@ -576,6 +576,35 @@ test('الفوترة الإلكترونية: بيانات المنشأة ثم ت
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+/* v56.289 — تسجيل جهاز الفوترة: فشل «شهادة الامتثال» بانتهاء مهلة منصة «فاتورة» (الشكل الفعلي من zatca/onboard.js: { k, ok, detail, msgs })
+   الخطوة الفاشلة تعرض رسالة المهلة، وما بعدها «لم يُنفَّذ»، ولا يُحفظ شيء — بالعربية والإنجليزية على 390 و1440. اللقطات: FATOORA289_SHOTS */
+const fatoora289Shot = async (p, n) => { const d = process.env.FATOORA289_SHOTS ? path.resolve(root, process.env.FATOORA289_SHOTS) : path.join(cache, 'fatoora289'); fs.mkdirSync(d, { recursive: true }); await p.screenshot({ path: path.join(d, n + '.png') }); };
+for (const [lang, w] of [['ar', 390], ['ar', 1440], ['en', 390], ['en', 1440]]) test('v56.289 تسجيل جهاز الفوترة: مهلة «فاتورة» تُظهر خطوة فاشلة وما بعدها لم يُنفَّذ — ' + lang + ' ' + w, async () => {
+  const ctx = await browser.newContext(w === 390 ? devices['iPhone 13'] : { viewport: { width: w, height: 1000 } });
+  if (lang === 'en') await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  let posts = 0;
+  await p.route('http://zatca.test/api/zatca/config', r => r.fulfill({ json: { vault: true, envs: ['sandbox', 'simulation'], canOnboard: true } }));
+  await p.route('http://zatca.test/api/zatca/onboard', r => { posts++; r.fulfill({ json: { ok: false, steps: [
+    { k: 'المفاتيح وطلب الشهادة', ok: true, detail: 'secp256k1 · EGS-1', msgs: [] },
+    { k: 'شهادة الامتثال', ok: false, detail: 'انتهت مهلة الاتصال بمنصة «فاتورة» دون رد', msgs: [] }] } }); });
+  await p.goto(base + 'live/Accounting/admin/einv'); await p.waitForTimeout(400); await settle(p);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, einvCfg: { name: g.company?.name || 'منشأة تجريبية', vat: g.company?.taxNumber, crn: '1010010000', industry: 'Restaurants',
+    address: { building: '1234', street: 'شارع تجريبي', district: 'حي تجريبي', city: 'الرياض', postal: '12345' } } }))); await p.waitForTimeout(200);
+  await p.locator('.einv-dev button').first().click();
+  await p.locator('.einv-otp').focus(); await p.keyboard.type('123456');
+  await p.locator('.modal .btn.pri').click(); await p.locator('.einv-step.bad').waitFor(); await p.waitForTimeout(300);
+  assert.equal(posts, 1);
+  assert.equal(await p.locator('.einv-step.ok').count(), 1); assert.equal(await p.locator('.einv-step.bad').count(), 1); assert.equal(await p.locator('.einv-step.skip').count(), 7);
+  const bad = await p.locator('.einv-step.bad').innerText(), skip = await p.locator('.einv-step.skip').first().innerText();
+  if (lang === 'en') { assert.match(bad, /Connection to the «Fatoora» platform timed out with no response/); /* «— لم يُنفَّذ» نص واحد في العقدة فتطابقه ترجمة b18 «— not done» قبل «لم يُنفَّذ» ← «Not run» في b93 */ assert.match(skip, /— (not done|Not run)/); assert.doesNotMatch(bad + skip, /[؀-ۿ]/, 'لا نص عربي في الخطوتين'); }
+  else { assert.match(bad, /شهادة الامتثال — انتهت مهلة الاتصال بمنصة «فاتورة» دون رد/); assert.match(skip, /لم يُنفَّذ/); }
+  assert.equal(await p.evaluate(() => !!window.curOrg.zatcaEgs?.b1), false, 'لا يُحفظ جهاز عند الفشل');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تمرير أفقي للصفحة');
+  await fatoora289Shot(p, 'onboard-timeout-' + lang + '-' + w);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('صيانة النظام: حالة الخدمات وفحوص السلامة وسجل الأخطاء تظهر بلا أعطال', async () => {
   const ctx = await browser.newContext(devices['iPhone 13']); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(base + 'live/Admin/admin'); await p.waitForTimeout(400); await settle(p);
