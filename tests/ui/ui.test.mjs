@@ -12038,6 +12038,56 @@ const soSetup = async (p, on) => {
   await p.click('[data-sq-addline]'); await p.locator('[data-sq-desc]').nth(1).fill('تركيب'); await p.locator('[data-sq-qty]').nth(1).fill('1'); await p.locator('[data-sq-price]').nth(1).fill('50');
   await p.click('[data-sq-save]'); await p.waitForSelector('[data-sq-row]');
 };
+/* v56.300 بعد المراجعة المستقلة للتصميم: بيانات اصطناعية محقونة (أمر بتسليم جزئي، وأمر مغلق بباقٍ عليه إرجاع) */
+const soInject = async (p, en) => {
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300);
+  await p.evaluate(() => { window.setOrg(o => ({ ...o, docPlus: { on: true }, siItems: { on: true }, soFlow: { on: true }, taxCfg: { ...(o.taxCfg || {}), enabled: true, rate: 15 } }));
+    const L = [{ i: 0, desc: 'سجادة اختبار', qty: 5, price: 100, vatRate: 15, net: 500, vat: 75, itemId: 'i1' }, { i: 1, desc: 'تركيب', qty: 1, price: 50, vatRate: 15, net: 50, vat: 7.5 }];
+    const so = (id, no, x) => ({ id, no, date: '2026-01-05', quoteId: 'q' + id, quoteNo: 'QT-2026-00' + no.slice(-2), customerKey: '', buyer: { name: 'مؤسسة الاختبار' }, branchId: '', entityId: 'primary', whId: 'wh-main', lines: L, net: 550, vat: 82.5, total: 632.5, status: 'open', approval: { date: '2026-01-04', method: 'email', ref: 'PO-1', by: 'م', at: '2026-01-04T09:00:00Z' }, by: 'م', at: '2026-01-05T09:00:00Z', ...x });
+    window.setOps(o => ({ ...o, salesOrders: [so('s1', 'SO-2026-0001', {}), so('s2', 'SO-2026-0002', { status: 'closed', end: { kind: 'close', reason: 'العميل اكتفى', by: 'م', at: '2026-01-09T09:00:00Z' } })],
+      deliveryNotes: [{ id: 'n1', no: 'DN-2026-0001', kind: 'out', soId: 's1', soNo: 'SO-2026-0001', date: '2026-01-06', whId: 'wh-main', branchId: '', lines: [{ soLine: 0, itemId: 'i1', qty: 3 }], by: 'م', at: '2026-01-06T10:00:00Z' },
+        { id: 'n2', no: 'DN-2026-0002', kind: 'out', soId: 's2', soNo: 'SO-2026-0002', date: '2026-01-06', whId: 'wh-main', branchId: '', lines: [{ soLine: 0, itemId: 'i1', qty: 3 }], by: 'م', at: '2026-01-06T11:00:00Z' },
+        { id: 'n3', no: 'DN-2026-0003', kind: 'return', from: 'n2', fromNo: 'DN-2026-0002', soId: 's2', soNo: 'SO-2026-0002', date: '2026-01-07', whId: 'wh-main', branchId: '', lines: [{ soLine: 0, itemId: 'i1', qty: 1, src: 0 }], by: 'م', at: '2026-01-07T10:00:00Z' }] })); });
+  await p.waitForTimeout(250);
+  await p.locator('button').filter({ hasText: en ? /Sales invoices|فواتير المبيعات/ : 'فواتير المبيعات' }).first().click(); await p.waitForSelector('[data-so]');
+};
+test('v56.300 أمر البيع (المراجعة): الجوال 390 — أزرار تذييل الأمر تلتف بلا تداخل ولا قص، والإجراء في أول عمود، والفارغ خارج الجدول', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/so-flow-300'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'live/SalesHub/bm'); await soInject(p, false);
+  const firstCell = await p.locator('[data-so-row="SO-2026-0001"] td').first().locator('[data-so-open]').count(); assert.equal(firstCell, 1, '«تفاصيل» في أول عمود');
+  assert.equal(await p.locator('[data-so-tab="orders"]').getAttribute('role'), 'tab'); assert.equal(await p.locator('[data-so-tab="orders"]').getAttribute('aria-selected'), 'true');
+  await p.locator('[data-so-row="SO-2026-0001"] [data-so-open]').click(); await p.waitForSelector('[data-so-foot]');
+  const B = await p.locator('[data-so-foot] button').evaluateAll(xs => xs.map(x => { const r = x.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, clip: x.scrollWidth > x.clientWidth + 1 }; }));
+  assert.equal(B.length, 4, 'إذن تسليم + فاتورة من الأمر + إغلاق الباقي + إغلاق');
+  B.forEach((a, i) => { assert.equal(a.clip, false, 'زر مقصوص ' + i); assert.ok(a.l >= -1 && a.r <= 391, 'داخل الشاشة ' + i);
+    B.forEach((b, j) => { if (j > i) assert.ok(a.r <= b.l + 1 || b.r <= a.l + 1 || a.b <= b.t + 1 || b.b <= a.t + 1, 'تداخل ' + i + '/' + j); }); });
+  const al = await p.evaluate(() => { const th = document.querySelector('[data-so-lines] th:nth-child(2)'), td = document.querySelector('[data-so-lines] [data-so-dl]'); return [getComputedStyle(th).direction, getComputedStyle(td).direction]; });
+  assert.deepEqual(al, ['rtl', 'rtl'], 'العنوان والخلية الرقمية باتجاه واحد');
+  assert.equal(await p.locator('[data-so-ret]').count(), 1, 'إرجاع متاح (مسلَّم غير مفوتر)');
+  await p.locator('.modal').last().screenshot({ path: dir + '/07-order-detail-foot-390-ar.png' });
+  await p.locator('[data-so-foot] button').last().click(); await p.waitForTimeout(150);
+  await p.evaluate(() => window.setOps(o => ({ ...o, salesOrders: [], deliveryNotes: [] }))); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-so] [data-so-empty]').count(), 1); assert.equal(await p.locator('[data-so] .tw').count(), 0, 'الفارغ خارج الجدول');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.300 أمر البيع (المراجعة): الواجهة الإنجليزية — شارة العرض ونوع الإرجاع وملاحظة الإغلاق وتلميح الفاتورة مترجمة، والمغلق بباقٍ «Closed»', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1100 } }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + 'live/SalesHub/bm'); await p.waitForTimeout(400); await settle(p); await soInject(p, true);
+  await p.locator('[data-so-row="SO-2026-0002"] [data-so-open]').click(); await p.waitForSelector('[data-so-lines]'); await p.waitForTimeout(300);
+  const dst = await p.locator('[data-so-dst]').innerText(); assert.match(dst, /Closed/);
+  const head = await p.locator('.modal').last().locator('.badge').allInnerTexts(); assert.ok(head.some(t => /^Quotation QT-/.test(t)), 'شارة العرض: ' + head.join('|'));
+  assert.match(await p.locator('[data-so-endnote]').innerText(), /^Remainder closed: /);
+  assert.match(await p.locator('[data-so-dnrow="DN-2026-0003"]').innerText(), /Return for DN-2026-0002/);
+  assert.equal(await p.locator('[data-so-dnrow="DN-2026-0002"] [data-so-ret]').count(), 1, 'المتبقي 2 غير مفوتر ⇒ إرجاع متاح');
+  await p.locator('.modal').last().screenshot({ path: 'PROJECT_AUDIT/V56/design/so-flow-300/08-order-closed-1440-en.png' });
+  await p.locator('[data-so-foot] button').last().click(); await p.waitForTimeout(150);
+  await p.click('[data-so-tab="await"]'); await p.locator('[data-so-await-row="SO-2026-0001"] [data-so-inv]').click(); await p.waitForSelector('[data-si-fromso]'); await p.waitForTimeout(300);
+  const hint = await p.locator('[data-si-fromso]').innerText(); assert.match(hint, /^Invoice from sales order SO-2026-0001: items at/); assert.doesNotMatch(hint, /[؀-ۿ]/, 'التلميح مترجم كله: ' + hint);
+  assert.equal(await p.locator('[data-si-ro]').count() > 0, true); assert.equal(await p.locator('[data-rowgrp="si"] .rowgrip').count(), 0, 'لا مقابض ترتيب لبنود الأمر');
+  assert.deepEqual(errs, []); await ctx.close();
+});
 test('v56.300 أمر البيع: المفتاح مطفأ ⇒ عرض السعر كما هو («قُبل» ثم «فاتورة») ولا أوامر', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1200 } }, 'live/SalesHub/bm'); await soSetup(p, false);
   assert.equal(await p.locator('[data-so]').count(), 0, 'لا بطاقة أوامر');

@@ -81,9 +81,26 @@ const EN_ = {
   "الأمر مغلق": "The order is closed",
   "فرع الفاتورة غير فرع الأمر": "The invoice branch differs from the order branch",
   "لا بنود للفوترة": "Nothing to invoice",
+  // v56.300 بعد المراجعة المستقلة
+  "حُدّث ✓": "Updated ✓",
+  "القابل للإرجاع": "Returnable",
+  "تأكيد الإلغاء": "Confirm cancellation",
+  "تأكيد الإغلاق": "Confirm closing",
+  "إجراء": "Action",
+  "إرجاع": "Return",
+  "لا مسلَّم صافٍ ولا فاتورة على الأمر — يُلغى بلا أثر.": "No net delivered quantity and no invoice on the order — it is cancelled with no effect.",
+  "على الأمر تسليم صافٍ أو فاتورة — استعمل «إغلاق الباقي»": "The order has a net delivery or an invoice — use «Close remainder»",
+  "الإذن محفوظ من قبل (ضغط مكرر على «إصدار»)": "The note is already saved (repeated «Issue» click)",
+  "الأمر محفوظ من قبل": "The order is already saved",
 };
 export default EN_;
 export const RX = [
+  [/^فاتورة من أمر البيع (.+?): الأصناف بالكمية المسلَّمة غير المفوترة والخدمات بالمطلوبة — لا تمس المخزون \(التسليم خصمه وقيّد تكلفته\)\.$/, 'Invoice from sales order $1: items at the delivered-not-invoiced quantity and services at the ordered quantity — no stock effect (the delivery deducted it and posted its cost).'],   // قبل القاعدة العامة «فاتورة من أمر البيع …» (وإلا تُترجم البداية فقط)
+  [/^إرجاع عن (.+)$/, 'Return for $1'],
+  [/^أُلغي: (.+)$/, 'Cancelled: $1'],
+  [/^أُغلق الباقي: (.+)$/, 'Remainder closed: $1'],
+  [/^تاريخ الفاتورة (\S+) يسبق تسليم البند «(.+)»: المسلَّم غير المفوتر حتى هذا التاريخ (\S+) — اجعل تاريخ الفاتورة في يوم التسليم أو بعده$/, 'Invoice date $1 is before the delivery of «$2»: delivered-not-invoiced up to that date is $3 — date the invoice on or after the delivery day'],
+  [/^صدر (DN-\S+) ✓ · (تنبيه: صار الرصيد سالبًا للأصناف|تجاوز الرصيد السالب للأصناف): (\d+)$/, (_, n, k, c) => 'Issued ' + n + ' ✓ · ' + (k.startsWith('تنبيه') ? 'Warning: stock went negative, items: ' : 'Negative-stock override, items: ') + c],
   [/^أمر البيع (.+)$/, 'Sales order $1'],
   [/^إذن إرجاع عن (.+)$/, 'Return note for $1'],
   [/^إذن تسليم — (.+)$/, 'Delivery note — $1'],
@@ -102,7 +119,6 @@ export const RX = [
   [/^البند «(.+)» خدمي — يُفوتر بلا تسليم$/, 'Line «$1» is a service — invoiced without delivery'],
   [/^الإرجاع للبند «(.+)» أكبر من المسلَّم غير المفوتر في هذا الإذن \((.+)\) — المفوتر يُرجع بإشعار دائن$/, 'Return for «$1» exceeds delivered-not-invoiced on this note ($2) — invoiced goods are returned with a credit note'],
   [/^سعر البند «(.+)» أو نسبته غير سعر الأمر$/, 'Price or VAT rate of «$1» differs from the order'],
-  [/^فاتورة من أمر البيع (.+?): الأصناف بالكمية المسلَّمة غير المفوترة والخدمات بالمطلوبة — لا تمس المخزون \(التسليم خصمه وقيّد تكلفته\)\.$/, 'Invoice from sales order $1: items at the delivered-not-invoiced quantity and services at the ordered quantity — no stock effect (the delivery deducted it and posted its cost).'],
   [/^لم تُصدر: (.+) \(تغيّر الأمر من جهاز آخر\)$/, 'Not issued: $1 (the order changed on another device)'],
   [/^كمية (.+)$/, 'Quantity $1'],
 ];
