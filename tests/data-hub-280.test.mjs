@@ -137,11 +137,14 @@ test('الروابط المفصّلة تفتح شاشات قائمة فقط، و
 });
 
 test('الرئيسية مختصرة: بطاقة تفتح التطبيق حين يعمل، واللوحتان القديمتان حين يُطفأ — وعرض فقط', () => {
-  assert.match(app, /\{!qq && dataHubOn\(org\) && appCanSee\(me, LAUNCH_IX\.datahub\) && <HomeHubCard /);
-  assert.match(app, /\{!qq && !\(dataHubOn\(org\) && appCanSee\(me, LAUNCH_IX\.datahub\)\) && <>\n      \{!qq && <RoleDashboard /);
+  // v56.332: الشرط صار متغيّرًا واحدًا hubOk، وفي رأس الرئيسية الجديد (hero) تنتقل البطاقة إلى أعلى الصفحة بدل أسفلها
+  assert.match(app, /const hubOk = dataHubOn\(org\) && appCanSee\(me, LAUNCH_IX\.datahub\);/);
+  assert.match(app, /\{!qq && !hero && hubOk && <HomeHubCard /);
+  assert.match(app, /hub=\{hubOk\}/);
+  assert.match(app, /\{!qq && !hubOk && <>\n      \{!qq && <RoleDashboard /);
   assert.match(app, /\{safeTab === 'datahub' && <DataHub \{\.\.\.shared\} \/>\}/);
   assert.match(app, /n\.id === 'datahub' \? \(dataHubOn\(org\) && appCanSee\(me, LAUNCH_IX\.datahub\)\)/);
-  const a = app.indexOf('function DataHub('), b = app.indexOf('function HomeHubCard(', a); assert.ok(a > 0 && b > a);
+  const a = app.indexOf('function DataHub('), b = app.indexOf('function HomeHubAlarms(', a); assert.ok(a > 0 && b > a);
   const src = app.slice(a, b);
   assert.doesNotMatch(src, /commit\(|commitOrg\(|setOps|writeOps|fetch\(/, 'لا كتابة من لوحة البيانات');
 });

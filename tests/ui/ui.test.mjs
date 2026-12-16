@@ -12616,3 +12616,62 @@ test('v56.325 تقرير التشغيل التجريبي لأداة النقل �
   await p.screenshot({ path: dir + '/01-dryrun-report.png' });
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.332 رأس الرئيسية: لوحة البيانات أعلى الصفحة مع التحية والتاريخ الميلادي والهجري، والبحث زر صغير بجوار «مهامي»، و«/» يبحث في الصفحة', { timeout: 180000 }, async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/home-hero-332'; fs.mkdirSync(dir, { recursive: true });
+  const clk = { at: '2026-12-16T13:00:00Z', tz: 'Asia/Riyadh' };   // 16:00 بالرياض ⇒ «مساء الخير» · 16 ديسمبر 2026 = 7 رجب 1448 (أم القرى)
+  const v3 = async (opt, lang) => { const ctx = await clockCtx({ ...opt, deviceScaleFactor: 1 }, clk);
+    await ctx.addInitScript((lang) => { try { localStorage.setItem('mq:ui3', 'on'); localStorage.setItem('mq:brand', 'v2'); if (lang) localStorage.setItem('rms8:lang', lang); } catch { } }, lang);
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(base + 'live/Launcher/admin'); await p.waitForTimeout(500); await settle(p); return { p, errs, ctx }; };
+  { const { p, errs, ctx } = await v3({ viewport: { width: 1366, height: 900 } });
+    await p.waitForSelector('[data-homehero]');
+    assert.equal(await p.locator('.lh-top').count(), 0, 'الرأس القديم وخانة البحث الكبيرة لا يظهران');
+    assert.equal(await p.locator('.lh-search').count(), 0);
+    const heroTop = await p.locator('[data-homehero]').evaluate(e => e.getBoundingClientRect().top), gridTop = await p.locator('.lh-grid').last().evaluate(e => e.getBoundingClientRect().top);
+    assert.ok(heroTop < gridTop, 'لوحة البيانات فوق التطبيقات');
+    assert.equal(await p.locator('[data-homehero] [data-homekpis]').count(), 1, 'أرقام اليوم داخل الرأس');
+    assert.equal(await p.locator('[data-homehero] [data-homehub-pend]').count(), 1, 'إنذار الإغلاقات المنتظرة باقٍ');
+    assert.equal(await p.locator('[data-homehub]').count(), 1, 'لا تكرار للبطاقة في أسفل الصفحة');
+    assert.match(await p.locator('.hh-hi').innerText(), /^مساء الخير يا/);
+    assert.equal(await p.locator('[data-hh-greg]').innerText(), 'الأربعاء، 16 ديسمبر 2026');
+    assert.equal(await p.locator('[data-hh-hijri]').innerText(), '7 رجب 1448 هـ');
+    await p.screenshot({ path: dir + '/02-after-desktop.png' });
+    // «/» يفتح البحث في الصفحة (لا البحث العام) ويصفّي التطبيقات، وEsc يغلقه ويعيدها
+    const all = await p.locator('.lh-grid').last().locator('.lh-tile').count();
+    await p.keyboard.press('/'); await p.waitForSelector('[data-hh-q] input');
+    assert.equal(await p.locator('.gs-back').count(), 0, '«/» في الرئيسية لا يفتح نافذة البحث العام');
+    assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.closest('[data-hh-q]') ? 1 : 0), 1, 'التركيز في خانة البحث');
+    await p.keyboard.type('رواتب'); await p.waitForTimeout(200);
+    const some = await p.locator('.lh-grid').last().locator('.lh-tile').count(); assert.ok(some > 0 && some < all, 'تصفية في الصفحة ' + some + '/' + all);
+    assert.equal(await p.locator('[data-homehero] [data-homekpis]').count(), 0, 'الأرقام تختفي أثناء البحث');
+    await p.screenshot({ path: dir + '/03-slash-search.png' });
+    await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+    assert.equal(await p.locator('[data-hh-q]').count(), 0); assert.equal(await p.locator('.lh-grid').last().locator('.lh-tile').count(), all);
+    // الزر الصغير يفتح الخانة نفسها، وCtrl+K يبقى للبحث العام
+    await p.click('[data-hh-search]'); await p.waitForSelector('[data-hh-q] input'); await p.click('[data-hh-qclose]'); assert.equal(await p.locator('[data-hh-q]').count(), 0);
+    // «/» لا يعمل والدرج مفتوح
+    await p.click('[data-tasksbtn]'); await p.waitForSelector('.lh-drawer'); await p.keyboard.press('/'); await p.waitForTimeout(100);
+    assert.equal(await p.locator('[data-hh-q]').count(), 0, '«/» لا يفتح البحث خلف نافذة'); await p.click('.lh-drawer button[aria-label="إغلاق"]');
+    const bb = await p.locator('[data-hh-search]').boundingBox(); assert.ok(bb.width >= 44 && bb.height >= 44, 'هدف لمس ' + JSON.stringify(bb));
+    await p.click('[data-homehub-open]'); assert.equal(await p.evaluate(() => window.__nav), 'tab:datahub');
+    await p.click('[data-homehub-morning]'); await p.waitForSelector('.modal'); await p.keyboard.press('Escape');
+    // الإطفاء للمنشأة يعيد الرأس السابق كما كان (لقطة «قبل»)
+    await p.evaluate(() => window.setOrg(o => ({ ...o, uiCfg: { ...(o.uiCfg || {}), homeHero: false } }))); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-homehero]').count(), 0); assert.equal(await p.locator('.lh-top .lh-search input').count(), 1);
+    const hubY = await p.locator('[data-homehub]').evaluate(e => e.getBoundingClientRect().top), gY = await p.locator('.lh-grid').last().evaluate(e => e.getBoundingClientRect().top);
+    assert.ok(hubY > gY, 'مطفأ ⇒ البطاقة أسفل التطبيقات كما كانت');
+    await p.screenshot({ path: dir + '/01-before-desktop-full.png', fullPage: true });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await v3(devices['iPhone 13']);
+    await p.waitForSelector('[data-homehero]');
+    const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(over <= 2, 'تجاوز أفقي ' + over);
+    await p.screenshot({ path: dir + '/04-after-mobile.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await v3({ viewport: { width: 1366, height: 900 } }, 'en');
+    await p.waitForSelector('[data-hh-hijri]'); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-hh-hijri]').innerText(), '7 Rajab 1448 AH');
+    assert.equal(await p.locator('[data-hh-greg]').innerText(), 'Wednesday, 16 December 2026');
+    await p.screenshot({ path: dir + '/05-after-en.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+});

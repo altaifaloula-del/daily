@@ -35,6 +35,7 @@ import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { eosbNote, EOSB_NOTE_DEF } from './eosb-note.js';   // v56.171 حزمة الإيضاحات
 import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { BRAND2, brandV2On, applyBrandV2Head, uiV3On, applyUiV3 } from './brand-v2.js';   // v56.203 هوية مُتوازن (معطّلة افتراضيًا)
+import { homeHeroOn, homeDates, homeSlashKey } from './home-hero.js';   // v56.332 رأس الرئيسية: لوحة البيانات مع التحية والتاريخ الهجري، وبحث «/» في الصفحة
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
 import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';
 import { jeStamp, docStamp, docNoOn, docNoPer, docNoNext } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
@@ -5958,7 +5959,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.327';
+const APP_VER = 'v56.332';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -7978,7 +7979,7 @@ function gsearch(org, ops, allowed, screens, q, max = 30) {
   return out.sort((a, b) => a.score - b.score || (a.kind === 'screen' ? -1 : 0) - (b.kind === 'screen' ? -1 : 0)).slice(0, max);
 }
 /* v56.0 — اختصارات لوحة المفاتيح (لا تعمل أثناء الكتابة في حقل، عدا Ctrl/⌘+K وEscape) */
-const KB_SHORTCUTS = [['Ctrl/⌘ + K', 'البحث العام'], ['/', 'البحث العام'], ['?', 'قائمة الاختصارات'], ['Alt + H', 'الرئيسية'], ['Alt + B', 'رجوع للشاشة السابقة'],
+const KB_SHORTCUTS = [['Ctrl/⌘ + K', 'البحث العام'], ['/', 'البحث (في الرئيسية: داخل الصفحة)'], ['?', 'قائمة الاختصارات'], ['Alt + H', 'الرئيسية'], ['Alt + B', 'رجوع للشاشة السابقة'],
   ['Alt + M', 'طي/توسيع القائمة الجانبية'], ['Alt + D', 'الوضع الفاتح/الداكن'], ['Alt + L', 'العربية/الإنجليزية'], ['Esc', 'إغلاق النافذة']];
 const kbTyping = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''));
 /** يحوّل حدث لوحة المفاتيح إلى أمر (دالة نقية قابلة للاختبار) — '' إن لم يكن اختصارًا */
@@ -19441,8 +19442,8 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
   );
 }
 /** v56.312: بطاقة مختصرة في الرئيسية تفتح «لوحة البيانات» (بدل لوحة الدور وملخص اليوم الكاملين) — أرقام اليوم تبقى في الشريط العلوي */
-function HomeHubCard({ org, ops, me, myBranches, scoped, setTab }) {
-  const [mbOpen, setMbOpen] = useState(false);
+/** v56.332: إنذارا الرقابة (العجز المتكرر والإغلاقات المنتظرة) — يُستعملان في بطاقة الرئيسية وفي رأسها الجديد */
+function HomeHubAlarms({ org, me, myBranches, scoped, setTab }) {
   // إنذارا الرقابة كما كانا في ملخص اليوم (لا يُخفيان خلف التطبيق): العجز المتكرر، والإغلاقات المنتظرة اعتمادك وما فيها من عجز
   const R = ROLES[me.role] || {}; const tabs = R.tabs || [];
   const can = (t) => tabs.includes(t) || (me.appAllow || []).some(id => ((LAUNCH_IX[id] || {}).open || {}).tab === t);
@@ -19453,8 +19454,8 @@ function HomeHubCard({ org, ops, me, myBranches, scoped, setTab }) {
   const pendL = approver ? cls.filter(c => c.status === 'submitted') : [];
   const pendShort = pendL.filter(c => (Number(c.variance) || 0) < 0);
   const goA = () => setTab(can('approve') ? 'approve' : 'closing');
-  return <div className="lh-sec" data-homehub>
-    {(pat.length > 0 || pendL.length > 0) && <div className="tdy" style={{ marginBottom: 10 }}>
+  if (!pat.length && !pendL.length) return null;
+  return <div className="tdy" style={{ marginBottom: 10 }} data-homehub-alarms>
       {pat.length > 0 && <button type="button" className="tdy-act tdy-alarm" onClick={goA} data-homehub-pattern>
         <span className="tdy-act-n num">{pat.length}</span>
         <span className="tdy-act-t"><b>عجز متكرر في {pat.length === 1 ? 'فرع' : brCnt(pat.length)}</b>
@@ -19465,7 +19466,12 @@ function HomeHubCard({ org, ops, me, myBranches, scoped, setTab }) {
         <span className="tdy-act-t"><b>إغلاقات بانتظار اعتمادك</b>
           {pendShort.length > 0 ? <small className="neg">{pendShort.length === 1 ? 'أحدها بعجز' : pendShort.length + ' منها بعجز'} <span className="num">{moneyP(sum(pendShort, c => c.variance))}</span></small> : <small>بلا عجز — راجعها واعتمدها</small>}</span>
         <span className="tdy-act-go" aria-hidden="true">←</span></button>}
-    </div>}
+  </div>;
+}
+function HomeHubCard({ org, ops, me, myBranches, scoped, setTab }) {
+  const [mbOpen, setMbOpen] = useState(false);
+  return <div className="lh-sec" data-homehub>
+    <HomeHubAlarms org={org} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} />
     <div className="dh-home">
       <button type="button" className="tdy-mb" onClick={() => setTab('datahub')} data-homehub-open><LayoutDashboard size={18} /><span><b>{TX('لوحة البيانات')}</b><small>{TX('المؤشرات الإدارية، ملخص اليوم، الفروع والإغلاقات، والتنبيهات — بفلتر فرع وتاريخ')}</small></span><span aria-hidden="true">←</span></button>
       {(myBranches || []).some(b => b.isActive !== false) && <button type="button" className="tdy-q" onClick={() => setMbOpen(true)} data-homehub-morning><ClipboardCheck size={16} />{TX('التقرير الصباحي')}</button>}
@@ -19473,8 +19479,53 @@ function HomeHubCard({ org, ops, me, myBranches, scoped, setTab }) {
     </div>
   </div>;
 }
+/** v56.332 (طلب المالك 2026-12-16): رأس الرئيسية — «لوحة البيانات» مندمجة مع التحية والتاريخ الميلادي والهجري، وأرقام اليوم تحتها مباشرة،
+    والبحث زر صغير بجوار «مهامي» (و«/» يفتحه في الصفحة نفسها). يظهر في واجهة مُتوازن فقط؛ org.uiCfg.homeHero=false يعيد الرأس السابق. */
+function HomeHero({ org, ops, me, myBranches, scoped, setTab, greet, hub, tasksN, onTasks, q, setQ, sOpen, setSOpen, sRef, children }) {
+  const [mbOpen, setMbOpen] = useState(false);
+  const D = homeDates(new Date(), isEn());
+  const searching = sOpen || !!q.trim();
+  const closeS = () => { setQ(''); setSOpen(false); };
+  useEffect(() => { if (sOpen) { try { sRef.current && sRef.current.focus(); } catch { } } }, [sOpen, sRef]);
+  return <div className="hh" data-homehero {...(hub ? { 'data-homehub': '' } : {})}>
+    <div className="hh-band">
+      <div className="hh-greet">
+        <p className="hh-hi">{TX(greet + ' يا')} <b>{(me.name || '').split(' ')[0]}</b></p>
+        <p className="hh-date" data-hh-date><span data-hh-greg>{D.greg}</span>{D.hijri && <><span className="hh-sep" aria-hidden="true">·</span><span data-hh-hijri>{D.hijri}</span></>}</p>
+      </div>
+      {hub && <button type="button" className="hh-open" onClick={() => setTab('datahub')} data-homehub-open><LayoutDashboard size={20} /><span><b>{TX('لوحة البيانات')}</b><small>{TX('المؤشرات، ملخص اليوم، الفروع والتنبيهات')}</small></span><span className="hh-go" aria-hidden="true">←</span></button>}
+      <div className="hh-acts">
+        {searching
+          ? <div className="hh-q" data-hh-q><Search size={15} aria-hidden="true" />
+              <input ref={sRef} value={q} onChange={e => setQ(e.target.value)} placeholder={TX('ابحث في التطبيقات والأقسام…')} aria-label={TX('ابحث في التطبيقات والأقسام')}
+                onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeS(); } }} onBlur={() => { if (!q.trim()) setSOpen(false); }} />
+              <button type="button" aria-label={TX('إغلاق البحث')} onMouseDown={e => e.preventDefault()} onClick={closeS} data-hh-qclose><X size={14} /></button></div>
+          : <button type="button" className="hh-ic" onClick={() => setSOpen(true)} data-hh-search aria-label={TX('ابحث في الصفحة')} title={TX('ابحث في الصفحة') + ' ( / )'} aria-keyshortcuts="/"><Search size={16} /><kbd>/</kbd></button>}
+        {hub && (myBranches || []).some(b => b.isActive !== false) && <button type="button" className="hh-ic" onClick={() => setMbOpen(true)} data-homehub-morning aria-label={TX('التقرير الصباحي')}><ClipboardCheck size={16} aria-hidden="true" /><span className="hh-lbl">{TX('التقرير الصباحي')}</span></button>}
+        <button type="button" className="lh-tasks" data-tasksbtn onClick={onTasks}><ListChecks size={17} />{TX('مهامي')}<span className="n" data-mywork-n>{tasksN}</span></button>
+      </div>
+    </div>
+    {!q.trim() && hub && <HomeHubAlarms org={org} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} />}
+    {!q.trim() && children}
+    {mbOpen && <MorningBrief org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} onClose={() => setMbOpen(false)} />}
+  </div>;
+}
 function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, openInvView }) {
   const [q, setQ] = useState('');
+  // v56.332: رأس الرئيسية الجديد (واجهة مُتوازن) — البحث في الصفحة يُفتح بزر صغير أو بـ «/» (يسبق «/» البحث العام هنا فقط؛ Ctrl+K يبقى للبحث العام)
+  const hero = UI_V3 && homeHeroOn(org);
+  const hubOk = dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub);
+  const [sOpen, setSOpen] = useState(false);
+  const sRef = useRef(null);
+  useEffect(() => {
+    if (!hero) return undefined;
+    const h = (e) => {
+      const blocked = !!document.querySelector('.modal,.gs-back,.lh-drawer,[role="dialog"]');
+      if (!homeSlashKey(e, kbTyping(e.target), blocked)) return;
+      e.preventDefault(); e.stopPropagation(); setSOpen(true); setTimeout(() => { try { sRef.current && sRef.current.focus(); } catch { } }, 0);
+    };
+    window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
+  }, [hero]);
   const [tasksOpen, setTasksOpen] = useState(false);   // v55.0 لوحة «مهامي» الجانبية
   const workEv = useMemo(() => myWorkGroups(org, ops, me, myBranches).flatMap(g => g.items), [org, ops, me, myBranches]);
   const badges = useMemo(() => appTaskBadges(workEv), [workEv]);
@@ -19722,7 +19773,9 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
         ? <img className="lh-wm" src={org.company.logoUrl} alt="" />
         : <div className="lh-wm mark"><MizanMark size={420} /></div>}
     </div>
-    <div className="lh" onKeyDown={(e) => { if (arrange && e.key === 'Escape') { e.preventDefault(); setArr(false); } }}>   {/* v56.80: Esc ينهي وضع الترتيب من أي عنصر */}
+    <div className={'lh' + (hero ? ' lh-hh' : '')} onKeyDown={(e) => { if (arrange && e.key === 'Escape') { e.preventDefault(); setArr(false); } }}>   {/* v56.80: Esc ينهي وضع الترتيب من أي عنصر */}
+      {hero ? <HomeHero org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} greet={greet} hub={hubOk} tasksN={workEv.length} onTasks={() => setTasksOpen(true)}
+        q={q} setQ={setQ} sOpen={sOpen} setSOpen={setSOpen} sRef={sRef}>{kpis.length > 0 && <div className="lh-kpis" data-homekpis>{kpis.map(k => <button key={k.id} type="button" className="lh-kpi" data-homekpi={k.id} style={{ '--k': k.tone }} onClick={() => setTab(k.tab)}><i aria-hidden="true" /><span><small>{k.ar}</small><b className="num">{k.v}</b></span></button>)}</div>}</HomeHero> : <>
       <div className="lh-top">
         <div className="lh-greet">
     <p className="lh-hi">{TX(greet + ' يا')} <b>{(me.name || '').split(' ')[0]}</b> · <span>{new Date().toLocaleDateString(isEn() ? 'en-GB' : 'ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></p>
@@ -19735,6 +19788,7 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
         <button type="button" className="lh-tasks" data-tasksbtn onClick={() => setTasksOpen(true)}><ListChecks size={17} />{TX('مهامي')}<span className="n" data-mywork-n>{workEv.length}</span></button>
       </div>
       {!qq && kpis.length > 0 && <div className="lh-kpis" data-homekpis>{kpis.map(k => <button key={k.id} type="button" className="lh-kpi" data-homekpi={k.id} style={{ '--k': k.tone }} onClick={() => setTab(k.tab)}><i aria-hidden="true" /><span><small>{k.ar}</small><b className="num">{k.v}</b></span></button>)}</div>}
+      </>}
       {/* v56.13: اللوحة تُرسم على مستوى الصفحة — كانت داخل طبقة الرئيسية فيغطّي الشريط العلوي رأسها وأزرار التصفية */}{tasksOpen && createPortal(<><div className="lh-drawer-bg" onClick={() => setTasksOpen(false)} /><aside className="lh-drawer" role="dialog" aria-label="مهامي"><MyWork org={org} ops={ops} me={me} myBranches={myBranches} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} drawer onClose={() => setTasksOpen(false)} /></aside></>, document.body)}
 
       {qq && matchedSecs.length > 0 && (
@@ -19768,8 +19822,8 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
       {UI_V3 && !qq && <div className="lh3-foot" data-lh3-foot><span>{TX('الإصدار')} <b className="num">{APP_VER}</b></span>   {/* v56.226: الإصدار وإعادة التحميل بآخر نسخة أسفل الشبكة */}
         <button type="button" className="btn sm gh" data-lh3-update onClick={async () => { try { if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch { }
           location.href = location.pathname + '?u=' + Date.now() + location.hash; }}><RefreshCw size={14} />{TX('تحميل آخر إصدار')}</button></div>}
-      {!qq && dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub) && <HomeHubCard org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} />}   {/* v56.312 (طلب المالك): لوحة الدور وملخص اليوم انتقلا إلى تطبيق «لوحة البيانات» — الرئيسية مختصرة تفتحه */}
-      {!qq && !(dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub)) && <>
+      {!qq && !hero && hubOk && <HomeHubCard org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} />}   {/* v56.312 (طلب المالك): لوحة الدور وملخص اليوم انتقلا إلى تطبيق «لوحة البيانات» — الرئيسية مختصرة تفتحه */}
+      {!qq && !hubOk && <>
       {!qq && <RoleDashboard org={org} ops={scoped || ops} me={me} myBranches={myBranches} allowed={[...((ROLES[me.role] || {}).tabs || []), ...(me.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean)]} setTab={setTab} />}   {/* v56.0 لوحات الأدوار — بعد التطبيقات (قرار المالك v55: «التطبيقات أولًا») */}
       {!qq && <div className="lh-sec" data-hometoday><div className="lh-sect">{TX('ملخص اليوم والتقرير الصباحي')}</div><TodayPanel org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} /></div>}
       </>}
