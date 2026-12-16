@@ -1,0 +1,39 @@
+name: تشغيل تجريبي لنقل القسائم إلى السجل المحمي (يدوي)
+
+# v56.325 (H4 — دليل التشغيل الخطوة 3، بموافقة المالك): يدويًا فقط من تبويب Actions. **لا يكتب أي قسيمة**:
+# يطابق المستندات القائمة بمصدرها المحاسبي ويكتب تقريرًا (أعداد وفروق بالمعرّفات والسبب، بلا مبالغ ولا أسماء) في
+# hr_slip_log/dryrun_last — مجموعة خادمية يقرؤها مسؤول النظام بالتحقق بخطوتين من بطاقة «تشغيل حجب بيانات الموظفين».
+# السجل هنا (مستودع عام) يطبع الأعداد فقط. النقل الفعلي (--apply) ليس في هذا المسار.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dryrun:
+    name: تشغيل تجريبي (بلا كتابة قسائم)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: تثبيت الحزم
+        run: npm ci
+      - name: تجهيز اعتماد الخدمة
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then echo "::error::لم يُضبط FIREBASE_SERVICE_ACCOUNT"; exit 1; fi
+          umask 077
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> $GITHUB_ENV
+      - name: المطابقة وكتابة التقرير في السجل المحمي
+        env:
+          PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+        run: node scripts/hr-slips-migrate.mjs --report
+      - name: حذف ملف الاعتماد
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

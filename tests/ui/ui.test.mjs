@@ -12601,6 +12601,22 @@ test('v56.316 سجل النشاط (التصميم): 44px، الداكن، مفت
     await p.screenshot({ path: dir + '/06-reader-en-1440.png' }); await ctx.close(); }
 });
 
+test('v56.325 تقرير التشغيل التجريبي لأداة النقل في بطاقة التشغيل: أعداد وفروق بالمعرّف والفرع والسبب', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-slips-dryrun-325'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 2 }, 'hrmode');
+  const dry = { at: Date.parse('2026-12-16T10:00:00Z'), total: 42, existing: 0, toMove: 39, summary: { match: 37, voided: 2, 'no-payout': 2, 'no-branch': 1 },
+    mismatches: [{ id: 'sg-a1', docType: 'payslip', branchId: 'b1', why: 'no-payout' }, { id: 'sg-a2', docType: 'reward', branchId: 'b1', why: 'no-advance' }, { id: 'sg-a3', docType: 'payslip', branchId: '', why: 'no-branch' }], more: 0 };
+  await p.route('**/api/hr/sign/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, key: true, store: true, migrated: false, dry }) }));
+  await p.waitForSelector('[data-hrp-mode]'); await p.locator('button', { hasText: 'إعادة الفحص' }).click();
+  await p.waitForSelector('[data-hrp-dry]');
+  const t = await p.locator('[data-hrp-dry]').innerText();
+  assert.match(t, /42/); assert.match(t, /39/); assert.match(t, /لا قيد صرف للموظف في الشهر/);
+  await p.locator('[data-hrp-dry] summary').click(); await p.waitForTimeout(200);
+  assert.match(await p.locator('[data-hrp-dry]').innerText(), /sg-a2[\s\S]*إشعار مكافأة/);
+  await p.screenshot({ path: dir + '/01-dryrun-report.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 test('v56.328 دمج أوامر الشراء: أمران للمورد نفسه في فاتورة واحدة (بالمستلم فقط)، والمفتاح مطفأ لا يُظهر الاختيار، وتنبيه الفاتورة اليدوية', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
   const G = (id, no, qty, price) => ({ id, grn: no, date: '2026-11-12', whId: '', branchId: '', supplierId: 's1', status: 'done', direct: true, by: 'ماهر', at: '2026-11-12T08:00:00Z', supInvNo: '', supInvAmt: 0, whyNot: 'استلام جزئي', taxable: true,

@@ -5,7 +5,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { authApi, cloud } from '../../storage';
 import { ShieldCheck, Check, X, RefreshCw } from 'lucide-react';
 import { ROLES, hrSignApi, loadRelease, hrsSlipAmounts, hrModeWrite } from '../../App.jsx';
-import { hrsStripLegacy, SLIP_TYPES } from '../../hr-sign.js';
+import { hrsStripLegacy, SLIP_TYPES, RECON_AR } from '../../hr-sign.js';
 import { HRP_ELS, hrpMode, hrpLoadParts, hrpSplitChecks, hrpFullMonth, hrpCanAll } from '../../hr-pii.js';
 
 const MODE_AR = { off: 'مطفأ', dual: 'نسخ مزدوج', split: 'فصل' };
@@ -90,6 +90,21 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
       { actionType: 'update', targetType: 'system_settings', targetId: 'hr-pii-cleanup', title: 'تنظيف نسخ الفروع القديمة من المبالغ', details: pv.n.docs + ' مستند · ' + pv.n.rw + ' طلب · ' + pv.n.cr + ' غرامة · بلا نسخة محمية ' + pv.n.missing });
     setBusy(false); say(ok === false ? 'تعذّر الحفظ' : 'نُظّفت نسخ الفروع ✓' + (pv.n.missing ? ' — بقي ' + pv.n.missing + ' بلا نسخة محمية مطابقة' : ''), ok === false || pv.n.missing ? 'no' : undefined);
   };
+  // v56.325: تقرير آخر تشغيل تجريبي لأداة النقل (يُكتب من GitHub Actions في السجل المحمي) — أعداد وفروق بالمعرّفات والسبب، بلا مبالغ ولا أسماء
+  const dry = st && st.srv && st.srv.dry;
+  const DOC_AR = { payslip: 'قسيمة راتب', reward: 'إشعار مكافأة', penalty: 'إشعار جزاء', corrective: 'محضر تأديبي' };
+  const brName = (id) => ((org.branches || []).find(b => b.id === id) || {}).name || (id ? id : 'بلا فرع');
+  const Dry = () => !dry ? <div className="note" style={{ marginTop: 8 }} data-hrp-dry-none>لم يُشغَّل التشغيل التجريبي لأداة النقل بعد.</div> : (
+    <div style={{ marginTop: 10 }} data-hrp-dry>
+      <b style={{ fontSize: 12.5 }}>آخر تشغيل تجريبي لأداة النقل</b> <span style={{ fontSize: 12, color: 'var(--muted)' }}>{new Date(dry.at).toLocaleString('ar-SA-u-ca-gregory-nu-latn')}</span>
+      <div style={{ fontSize: 12.5, margin: '4px 0' }}>مستندات مالية: <b>{dry.total}</b> · موجود في السجل المحمي: <b>{dry.existing}</b> · جاهز للنقل: <b style={{ color: 'var(--mint)' }}>{dry.toMove}</b> · فروق لا تُنقل: <b style={{ color: dry.mismatches.length ? 'var(--rose)' : 'inherit' }}>{dry.mismatches.length + (dry.more || 0)}</b></div>
+      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{Object.entries(dry.summary || {}).map(([w, n]) => (RECON_AR[w] || w) + ': ' + n).join(' · ')}</div>
+      {dry.mismatches.length > 0 && <details style={{ marginTop: 6 }}><summary style={{ cursor: 'pointer', fontSize: 12.5 }}>الفروق للمراجعة ({dry.mismatches.length})</summary>
+        <div style={{ overflowX: 'auto', maxHeight: 320 }}><table className="tbl" style={{ fontSize: 12, width: '100%' }}>
+          <thead><tr><th>المستند</th><th>النوع</th><th>الفرع</th><th>السبب</th></tr></thead>
+          <tbody>{dry.mismatches.map(m => <tr key={m.id}><td className="num">{m.id}</td><td>{DOC_AR[m.docType] || m.docType}</td><td>{brName(m.branchId)}</td><td>{RECON_AR[m.why] || m.why}</td></tr>)}</tbody>
+        </table></div></details>}
+    </div>);
   const Row = ({ c }) => <div className="row" data-hrp-check={c.k} style={{ gap: 6, alignItems: 'flex-start', fontSize: 12.5, padding: '3px 0' }}>
     {c.ok ? <Check size={14} color="var(--mint)" /> : <X size={14} color="var(--rose)" />}<span>{c.ar}{!c.ok && c.why ? <span style={{ color: 'var(--muted)' }}> — {c.why}</span> : null}</span></div>;
   return (
@@ -103,6 +118,7 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
         {incon && <div className="note" data-hrp-incon style={{ color: 'var(--rose)', margin: '6px 0' }}>حالة غير متسقة: نسخة المنشأة «فصل» ومستند الوضع «{MODE_AR[incon]}» — الحفظ والرواتب موقوفان حتى المزامنة.
           <div style={{ marginTop: 6 }}><button className="btn pri" disabled={busy} onClick={syncMirror} data-hrp-sync>مزامنة نسخة المنشأة</button></div></div>}
         {mode === 'dual' && <div style={{ margin: '6px 0' }}><b style={{ fontSize: 12.5 }}>جاهزية التحويل إلى الفصل</b>{checks.map(c => <Row key={c.k} c={c} />)}</div>}
+        <Dry />
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
           {mode === 'off' && <button className="btn pri" disabled={busy} onClick={toDual} data-hrp-dual>تشغيل النسخ المزدوج</button>}
           {mode === 'dual' && <button className="btn gh" disabled={busy} onClick={writeNow} data-hrp-write>كتابة النسخ المحمية الآن</button>}

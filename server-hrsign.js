@@ -109,7 +109,9 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
       if (!S) return res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' });   // مدقق الأمن H4-7: لا حالة المفتاح لغير المسؤول
       if (!(M && M.admin && req.user && req.user.mfa)) return res.status(403).json({ error: 'لمسؤول النظام بدخول التحقق بخطوتين' });
       const mig = await S.get('hr_slip_log/migrate_last').catch(() => null);
-      return res.json({ ok: true, key: !!keysOf(secretFor(req)), store: true, migrated: !!(mig && mig.n >= 0), migAt: (mig && mig.at) || 0, migN: (mig && mig.n) || 0, migMis: (mig && mig.mismatches) || 0 });
+      const dry = await S.get('hr_slip_log/dryrun_last').catch(() => null);   // v56.325: آخر تشغيل جاف (أعداد وفروق بالمعرّفات والسبب — بلا مبالغ)
+      return res.json({ ok: true, key: !!keysOf(secretFor(req)), store: true, migrated: !!(mig && mig.n >= 0), migAt: (mig && mig.at) || 0, migN: (mig && mig.n) || 0, migMis: (mig && mig.mismatches) || 0,
+        dry: dry && dry.kind === 'dryrun' ? { at: dry.at || 0, total: dry.total || 0, existing: dry.existing || 0, toMove: dry.toMove || 0, summary: dry.summary || {}, mismatches: Array.isArray(dry.mismatches) ? dry.mismatches : [], more: dry.more || 0 } : null });
     } catch (e) { return fail(res, e, 'ready'); }
   });
 
