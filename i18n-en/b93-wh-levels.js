@@ -35,5 +35,10 @@ const EN_ = {
 "لا أصناف عند حدها الأدنى أو دونه — بعد احتساب الوارد والطلبات المفتوحة": "No items at or below their minimum — after counting incoming and open requests",
 "اقتُرحت": "Suggested",
 "أصناف حتى حدها الأعلى — راجعها قبل الإرسال": "items up to their maximum — review before sending",
+// v56.289 — رسالتا مهلة «فاتورة» وخطأ الشبكة (zatca/api.js FAIL_MSG) تظهران في خطوات تسجيل الجهاز
+"انتهت مهلة الاتصال بمنصة «فاتورة» دون رد": "Connection to the «Fatoora» platform timed out with no response",
+"تعذّر الاتصال بمنصة «فاتورة» (خطأ شبكة)": "Could not connect to the «Fatoora» platform (network error)",
+"تعذّر الاتصال بمنصة «فاتورة» — أعد المحاولة بعد قليل": "Could not connect to the «Fatoora» platform — try again shortly",
+"لم يُنفَّذ": "Not run",
 };
 export default EN_;
