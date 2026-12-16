@@ -28,6 +28,19 @@ const EN_ = {
   "المنع دائمًا — لا تجاوز لأحد": "Always block — no override",
   "تسري حين يُفعَّل «ربط بنود المبيعات بالأصناف».": "Applies when «Item-linked sales lines» is on.",
   "سياسة الرصيد السالب": "Negative-stock policy",
+  // v56.306 — مقاطع النصوص المركّبة (لقياس تغطية الترجمة؛ الجمل الكاملة تترجمها قواعد RX أدناه)
+  "سياسة الرصيد السالب في فواتير المبيعات": "Negative-stock policy on sales invoices",
+  "تجاوز الرصيد السالب (مسؤول النظام):": "Negative-stock override (system administrator):",
+  "الكمية أكبر من المتاح في": "Quantity exceeds what is available in",
+  "— أكّد التجاوز في النموذج (مسؤول النظام) أو سجّل التوريد أولًا": "— confirm the override in the form (system administrator) or record the receipt first",
+  "لم تُصدر: الكمية أكبر من المتاح في": "Not issued: quantity exceeds what is available in",
+  "— سجّل التوريد أو الجرد أولًا، أو اطلب من مسؤول النظام": "— record the receipt or stock count first, or ask the system administrator",
+  "لم تُصدر: الرصيد تغيّر من جهاز آخر وصارت الكمية أكبر من المتاح في": "Not issued: stock changed on another device and the quantity now exceeds what is available in",
+  "عدد البنود المخصومة من": "Lines deducted from",
+  "تجاوز الرصيد السالب للأصناف:": "Negative-stock override, items:",
+  "تنبيه: صار الرصيد سالبًا للأصناف:": "Warning: stock went negative, items:",
+  "· بلا إرجاع بضاعة للمستودع": "· without returning goods to the warehouse",
+  "عدد البنود المعادة إلى المخزون:": "Lines returned to stock:",
 };
 export default EN_;
 export const RX = [
