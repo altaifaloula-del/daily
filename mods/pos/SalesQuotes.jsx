@@ -2,7 +2,7 @@
    مستند غير محاسبي: لا قيد ولا أثر ضريبي. يُطبع (بالقالب المختار في الهوية)، ويتحوّل إلى فاتورة مبيعات بالبنود نفسها عبر نموذج الفاتورة المعتاد. */
 import React, { useState } from 'react';
 import { FileSignature, Plus, Printer, Trash2, ArrowLeftRight } from 'lucide-react';
-import { ActLogButton } from '../ui/ActLog.jsx';   // v56.316 سجل النشاط (org.actLog.sales، مطفأ افتراضيًا)
+import { ActLogButton } from '../ui/ActLog.jsx';   // v56.316 سجل النشاط (org.actLog.sales، مُفعّل افتراضيًا منذ v56.322)
 import { money, today, uid, nowISO, printA4, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml } from '../../App.jsx';
 import { siItemsOn, siItemFill, ItemPick, isStocked } from '../../App.jsx';   // v56.269 ربط البنود بالأصناف (org.siItems، مُطفأ افتراضيًا)
 import { PartyPick } from '../ui/PartyPick.jsx';

@@ -18,8 +18,8 @@ const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, 
 const m = iso(new Date()).slice(0, 7);
 const B = [{ id: 'b1', name: 'المثال الشمال', isActive: true, defaultFloat: 300, shiftEndTime: '23:30' }, { id: 'b2', name: 'المثال الجنوب', isActive: true, defaultFloat: 300 }, { id: 'b3', name: 'العليا', isActive: true }];
 const org = { ...M.emptyOrg({ name: 'مطاعم النموذج التجارية', taxNumber: '300000000000003' }), branches: B, taxCfg: { enabled: true, rate: 15 },
-  uiCfg: { partyPick: false },
-  actLog: { sales: false },   // v56.322: سجل النشاط مُفعّل افتراضيًا في المنصة؛ يُطفأ هنا كي تبقى اختبارات الواجهة القديمة كما هي، واختباراته تفعّله صراحةً   // v56.286: البحث بالاسم مُفعّل افتراضيًا في المنصة؛ يُطفأ هنا لاختبارات القوائم القديمة (selectOption)، واختبارات v56.286 تفعّله صراحةً
+  uiCfg: { partyPick: false },   // v56.286: البحث بالاسم مُفعّل افتراضيًا في المنصة؛ يُطفأ هنا لاختبارات القوائم القديمة (selectOption)، واختبارات v56.286 تفعّله صراحةً
+  actLog: { sales: false },   // v56.322: سجل النشاط مُفعّل افتراضيًا في المنصة؛ يُطفأ هنا كي تبقى اختبارات الواجهة القديمة كما هي، واختباراته تفعّله صراحةً
   employees: [{ id: 'e1', name: 'أحمد علي', branchId: 'b1', jobTitle: 'كاشير', baseSalary: 3000, housingAllowance: 750, transportAllowance: 300, hireDate: '2024-03-01', nationality: 'سعودي', iban: 'SA0380000000608010167519', idNumber: '1010101010', status: 'active' },
     { id: 'e2', name: 'سالم محمد الحربي', branchId: 'b2', jobTitle: 'طباخ رئيسي', baseSalary: 4000, housingAllowance: 1000, transportAllowance: 400, hireDate: '2023-01-15', nationality: 'مصري', status: 'active' },
     { id: 'e3', name: 'خالد عمر', branchId: 'b3', jobTitle: 'مدير فرع', baseSalary: 6500, housingAllowance: 1500, transportAllowance: 500, hireDate: '2022-06-10', status: 'active' }],

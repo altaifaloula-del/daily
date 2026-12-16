@@ -168,7 +168,7 @@ export function PartyPickSwitch({ org, commitOrg, say, isAdm, audit }) {
   </div></div>);
 }
 
-/* ——— v56.316: «سجل النشاط لمستندات المبيعات والعملاء» — org.actLog.sales، مطفأ افتراضيًا (قرار التشغيل الافتراضي بانتظار المالك). مطفأ ⇒ لا زر ولا قراءة. */
+/* ——— v56.316: «سجل النشاط لمستندات المبيعات والعملاء» — org.actLog.sales، مُفعّل افتراضيًا منذ v56.322 (قرار التشغيل الافتراضي بانتظار المالك). مطفأ ⇒ لا زر ولا قراءة. */
 export function ActLogSwitch({ org, commitOrg, say, isAdm, audit }) {
   const on = actLogOn(org); const [busy, setBusy] = useState(false);
   const flip = async () => {
