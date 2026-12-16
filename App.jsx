@@ -23074,6 +23074,8 @@ const ATT_WATCH_AR = { deleted: 'حُذف من ملف الفرع', modified: 'ع
   skewPre: 'غير مؤكد — فرق وقت لحدث بتاريخ قبل التفعيل', mirrorFail: 'غير مؤكد — تعذّر النسخ (انقطاع أو خطأ)', premirror: 'غير مؤكد — بتاريخ قبل تفعيل النسخ المحمي',
   offGap: 'غير مؤكد — أثناء إيقاف النسخ المحمي', voided: 'حُذف بمسار معتمد (بسبب مسجّل)' };
 const ATT_WATCH_SEED_MS = 3600e3;   // نافذة إثبات «نسخ القائم»: سجل وقته على الخادم خلال ساعة قبل سطر التدقيق (يُكتب السطر بعد انتهاء النسخ)
+/** N1: «نسخ القائم» الذي يمنح الإعفاء = أول نسخ بعد التفعيل (أو بعد نهاية فترة إيقاف) خلال 48 ساعة — حد تقني محافظ، لا قاعدة عمل: ما بعده يظهر «غير مؤكد» */
+const ATT_WATCH_SEED_GRACE_MS = 48 * 3600 * 1000;
 const attWatchOn = (org) => !!(org && org.attWatch && org.attWatch.on);
 /** عتبة فرق الوقت بالدقائق من إعداد المنشأة — null إن لم تُحدَّد أو لم تكن رقمًا موجبًا (لا قيمة افتراضية — س8) */
 const attWatchSkew = (v) => { if (v == null || v === '' || typeof v === 'boolean') return null; const n = Number(v); return isFinite(n) && n > 0 ? n : null; };
@@ -23118,8 +23120,14 @@ function attWatchScan(events, recs, opt) {
   const before = (ms) => !isNaN(sinceMs) && !isNaN(ms) && ms < sinceMs, inGap = (ms) => !isNaN(ms) && gaps.some(g => ms >= Number(g.from) && ms < Number(g.to));
   const failOk = (x, k) => { const ms = attMs(x.at); if (isNaN(ms)) return false;
     return (fails.get(k) || []).some(f => { const t = attTsMs(f.srvAt); return !isNaN(t) && t >= ms && (!f.branchId || String(f.branchId) === String(x.branchId || '')); }); };
-  const seedOk = (r) => { const t = attTsMs(r.at); if (isNaN(t) || before(t)) return false;
-    return seeds.some(s => String(s.email) === String(r.by || '') && t <= Number(s.srvAt) && t >= Number(s.srvAt) - ATT_WATCH_SEED_MS); };
+  /* N1 (مراجعة أمنية 2): الإعفاء لحدث وقته على الجهاز قبل التفعيل أو داخل فترة إيقاف مثبتة فقط، وبأول «نسخ قائم» بعد التفعيل (أو بعد نهاية تلك الفترة) وحده —
+     إعادة النسخ لاحقًا لا تبيّض حدثًا مدسوسًا (يبقى skewPre «غير مؤكد» أو skew «شبهة») */
+  const firstSeedAfter = (ms) => { if (isNaN(ms)) return null; let b = null; seeds.forEach(s => { const t = Number(s.srvAt); if (t >= ms && (!b || t < Number(b.srvAt))) b = s; });
+    return b && Number(b.srvAt) <= ms + ATT_WATCH_SEED_GRACE_MS ? b : null; };   // أول نسخ بعد التفعيل خلال يومين وإلا فلا إعفاء (الخطأ في جهة «غير مؤكد»)
+  const seedOk = (r, dev) => { const t = attTsMs(r.at); if (isNaN(t) || before(t) || isNaN(dev)) return false;
+    const base = before(dev) ? sinceMs : (gaps.find(g => dev >= Number(g.from) && dev < Number(g.to)) || {}).to;
+    const s = base == null ? null : firstSeedAfter(Number(base));
+    return !!s && String(s.email) === String(r.by || '') && t <= Number(s.srvAt) && t >= Number(s.srvAt) - ATT_WATCH_SEED_MS; };
   const iso = (ms) => isNaN(ms) ? '' : new Date(ms).toISOString();
   const rows = [];
   const push = (ind, x, key, list, more) => rows.push({ ind, key, id: String(x.id == null ? '' : x.id), employeeId: String(x.employeeId || ''), employeeName: String(x.employeeName || ''),
@@ -23133,7 +23141,7 @@ function attWatchScan(events, recs, opt) {
   if (skew != null) {
     const seen = new Set();
     R.forEach(r => { if (r.status === 'void' || seen.has(r.id)) return; seen.add(r.id); const d = evOf(r); if (!d) return;
-      const dev = attMs(d.at), srv = attTsMs(r.at); if (isNaN(dev) || isNaN(srv) || seedOk(r)) return;   // M1: لا إعفاء بوقت الجهاز وحده
+      const dev = attMs(d.at), srv = attTsMs(r.at); if (isNaN(dev) || isNaN(srv) || seedOk(r, dev)) return;   // M1: لا إعفاء بوقت الجهاز وحده
       const diff = (srv - dev) / 60000; if (Math.abs(diff) <= skew) return;
       const g = gone.find(z => z.r.id === r.id), x = byKey.get(r.id) || (g && g.ev) || d;
       push(before(dev) || inGap(dev) ? 'skewPre' : 'skew', x, r.id, all, { srvAt: new Date(srv).toISOString(), diffMin: Math.round(diff), at: String(d.at || '') }); });

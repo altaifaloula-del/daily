@@ -210,3 +210,24 @@ test('M2: منطق الملخص — «clean» فقط والشبهة وغير ا�
   assert.equal(E.attWatchVerdict({ suspicious: 1, uncertain: 2 }), 'sus');
   assert.equal(E.attWatchVerdict(null), 'clean');
 });
+
+test('N1 (مراجعة أمنية 2): «نسخ القائم» المتأخر لا يبيّض حدثًا مدسوسًا — الإعفاء لأول نسخ خلال يومين من التفعيل ولحدث قبله فقط', () => {
+  const seedAt = (iso) => E.attWatchHrHist([{ actionType: 'migrate', targetId: 'opsRecords.hr', email: 'adm@x.test', role: 'system_admin', srvAt: Date.parse(iso) }]);
+  // (أ) حدث بعد التفعيل كتبه الكاشير في الملف، ثم نسخه المسؤول لاحقًا بحسن نية ⇒ يبقى «فرق وقت» شبهة لا نظيف
+  const a = ev('n1a', '2026-11-20T05:00:00.000Z', 'in');
+  const ra = E.attWatchScan([a], [recBy(a, Date.parse('2026-11-28T10:00:00Z'), 'adm@x.test')], { month: '2026-11', skewMin: 10, since, hrHist: seedAt('2026-11-28T10:05:00Z') });
+  assert.equal(ra.counts.skew, 1); assert.equal(E.attWatchVerdict(ra), 'sus');
+  // (ب) حدث قبل التفعيل لكن «النسخ» بعد التفعيل بأكثر من يومين ⇒ «غير مؤكد» لا نظيف
+  const b = ev('n1b', '2026-11-10T05:00:00.000Z', 'in');
+  const rb = E.attWatchScan([b], [recBy(b, Date.parse('2026-11-28T10:00:00Z'), 'adm@x.test')], { month: '2026-11', skewMin: 10, since, hrHist: seedAt('2026-11-28T10:05:00Z') });
+  assert.equal(rb.counts.skewPre, 1); assert.notEqual(E.attWatchVerdict(rb), 'clean');
+  // (ج) البذر الحقيقي: أول نسخ خلال ساعات من التفعيل لحدث قبله ⇒ معفى (نظيف)
+  const sMs = Date.parse(since) + 2 * 3600e3;
+  const rc = E.attWatchScan([b], [recBy(b, sMs - 60000, 'adm@x.test')], { month: '2026-11', skewMin: 10, since, hrHist: E.attWatchHrHist([{ actionType: 'migrate', targetId: 'opsRecords.hr', email: 'adm@x.test', role: 'system_admin', srvAt: sMs }]) });
+  assert.equal(E.attWatchVerdict(rc), 'clean');
+  // (د) إعادة نسخ ثانية لاحقة لا تمنح إعفاءً حتى مع وجود البذر الأول
+  const two = E.attWatchHrHist([{ id: 's1', actionType: 'migrate', targetId: 'opsRecords.hr', email: 'adm@x.test', role: 'system_admin', srvAt: sMs },
+    { id: 's2', actionType: 'migrate', targetId: 'opsRecords.hr', email: 'adm@x.test', role: 'system_admin', srvAt: Date.parse('2026-11-28T10:05:00Z') }]);
+  const rd = E.attWatchScan([b], [recBy(b, Date.parse('2026-11-28T10:00:00Z'), 'adm@x.test')], { month: '2026-11', skewMin: 10, since, hrHist: two });
+  assert.equal(rd.counts.skewPre, 1);
+});
