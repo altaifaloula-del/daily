@@ -28,7 +28,7 @@ const EN_ = {
   "المنع دائمًا — لا تجاوز لأحد": "Always block — no override",
   "تسري حين يُفعَّل «ربط بنود المبيعات بالأصناف».": "Applies when «Item-linked sales lines» is on.",
   "سياسة الرصيد السالب": "Negative-stock policy",
-  // v56.306 — مقاطع النصوص المركّبة (لقياس تغطية الترجمة؛ الجمل الكاملة تترجمها قواعد RX أدناه)
+  // v56.310 — مقاطع النصوص المركّبة (لقياس تغطية الترجمة؛ الجمل الكاملة تترجمها قواعد RX أدناه)
   "سياسة الرصيد السالب في فواتير المبيعات": "Negative-stock policy on sales invoices",
   "تجاوز الرصيد السالب (مسؤول النظام):": "Negative-stock override (system administrator):",
   "الكمية أكبر من المتاح في": "Quantity exceeds what is available in",
