@@ -99,6 +99,16 @@ test('العضو غير الإداري لا يكتب مستندات الإعدا
   await assertFails(setDoc(doc(staff(), 'platform', 'rms8_org__0'), { chunk: 'x' }));
 });
 
+// v56.324 (مراجعة الأمن M5): إعداد «مؤشرات الحضور» org.attWatch (المفتاح والعتبة) داخل مستند rms8_org نفسه — كاشير الفرع والعضو المركزي غير الإداري
+//   لا يطفئانه ولا يغيّران العتبة (بالشكل الكامل الصحيح لمستند التخزين)؛ القاعدة على المستند كله فلا حقل يُستثنى.
+test('v56.324: الكاشير والمركزي غير الإداري لا يكتبان rms8_org (attWatch)', async () => {
+  const v = JSON.stringify({ attWatch: { on: false }, opsRecords: { hr: { on: true } } });
+  for (const c of [brA(), central()]) {
+    await assertFails(setDoc(doc(c, 'platform', 'rms8_org'), { value: v, parts: 1, updatedAt: 1 }));
+    await assertFails(setDoc(doc(c, 'platform', 'rms8_org__0'), { chunk: v }));
+  }
+});
+
 test('المدير يكتب مستندات الإعدادات', async () => {
   await assertSucceeds(setDoc(doc(owner(), 'platform', 'rms8_org'), { value: '{"branches":[]}', parts: 1 }));
 });

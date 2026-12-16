@@ -1728,7 +1728,7 @@ export function AttWatchCard({ org, commitOrg, say, isAdm }) {
   return (
     <div className="card" data-attw-setting>
       <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />مؤشرات الحضور قبل اعتماد الرواتب</div>
-        <span className={'badge ' + (on ? 'b-sky' : 'b-dim')} data-attw-state>{on ? 'مفعّل' : 'غير مفعّل'}</span></div>
+        <span className={'badge ' + (on ? (mirror ? 'b-sky' : 'b-amber') : 'b-dim')} style={{ whiteSpace: 'normal' }} data-attw-state={on ? (mirror ? 'on' : 'held') : 'off'}>{on ? (mirror ? 'مفعّل' : 'مفعّل — متوقف حتى تفعيل السجلات المحمية') : 'غير مفعّل'}</span></div>
       <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
         يظهر في «مسير الرواتب» لأدوار المركز تقرير يقارن أحداث الحضور في ملف الفرع بنسختها المحمية: حذف، تعديل، حدث غير منسوخ، وفرق بين وقت الجهاز ووقت الخادم. تنبيه فقط ولا يمنع اعتماد الرواتب.
       </div>
