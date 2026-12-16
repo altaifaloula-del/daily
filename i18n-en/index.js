@@ -139,8 +139,8 @@ import * as P104 from './b100-rfq-sup-search.js';   // منتقي موردي ط�
 parts.push(P104);
 import * as P103 from './b91-pos-barcode.js';   // v56.293 المعارض م1: الباركود في شاشة البيع
 parts.push(P103);
-import * as P108 from './b103-bank-links.js';   // v56.302 (كان v56.290) روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)
-parts.push(P108);
+import * as P109 from './b103-bank-links.js';   // v56.302 (كان v56.290) روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)
+parts.push(P109);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
