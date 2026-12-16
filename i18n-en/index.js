@@ -129,10 +129,14 @@ import * as P94 from './b90-hr-sign.js';   // v56.258 التوقيع عبر ال
 parts.push(P94);
 import * as P96 from './b92-wh-transfer.js';   // v56.265 دورة التحويل: الطلب المتبقي والتحويلات المتأخرة
 parts.push(P96);
+import * as P99 from './b95-data-hub.js';   // v56.312 تطبيق «لوحة البيانات»
+parts.push(P99);
 import * as P95 from './b91-pin-doc.js';   // v56.274 أرقام PIN في مستند خاص لكل فرع لا يكتبه الكاشير (HR-07)
 parts.push(P95);
 import * as P97 from './b93-wh-levels.js';   // v56.271 حدود كل فرع وتجديد المخزون
 parts.push(P97);
+import * as P98 from './b94-si-items.js';   // v56.269 ربط بنود المبيعات بالأصناف
+parts.push(P98);
 import * as P100 from './b96-i18n-cov.js';   // v56.299 رفع تغطية الترجمة الإنجليزية (الواجهة الناقصة في App وصيانة النظام والمحاسبة وبقية الشاشات)
 parts.push(P100);
 import * as P102 from './b98-party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء والشركاء
@@ -141,8 +145,20 @@ import * as P104 from './b100-rfq-sup-search.js';   // منتقي موردي ط�
 parts.push(P104);
 import * as P103 from './b91-pos-barcode.js';   // v56.293 المعارض م1: الباركود في شاشة البيع
 parts.push(P103);
+import * as P101 from './b97-closing-report.js';   // v56.277 الإغلاق اليومي: الفترة والإحصائية والتصدير
+parts.push(P101);
+import * as P106 from './b99-inv-bin.js';   // v56.313 موقع التخزين بقائمة منسدلة
+parts.push(P106);
+import * as P120 from './b94-neg-transfer.js';   // v56.309 صرف التحويل بالسالب قبل فاتورة المورد
+parts.push(P120);
 import * as P105 from './b101-hr-pii-h4.js';   // v56.303 حجب بيانات الموظفين H4: بطاقة التشغيل
 parts.push(P105);
+import * as P107 from './b93-pos-units.js';   // v56.275 المعارض م2: وحدات القياس ورفع الصور من نقطة البيع
+parts.push(P107);
+import * as P108 from './b97-pos-terminals.js';   // v56.279 المعارض م3: أجهزة الشبكة لكل فرع من أكثر من مزوّد
+parts.push(P108);
+import * as P109 from './b102-act-log.js';   // v56.316 سجل النشاط لمستندات المبيعات والعملاء
+parts.push(P109);
 import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم v56.302 ثم v56.316) روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)
 parts.push(P110);
 const D = {};

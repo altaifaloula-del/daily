@@ -22,16 +22,20 @@ import { roleHasTab } from '../../App.jsx';   // v56.90 «واجهة العمل 
 import { InvTopMenu } from '../shell/ShellHub.jsx';
 import { ItemsApp } from '../shell/ItemsApp.jsx';
 import { NrvCard } from './NrvCard.jsx';   // v56.174 (CS-01)
+import { BranchWarehouse } from './BranchWarehouse.jsx';   // v56.311 مستودع الفرع قسم داخل المخزون
 import { nrvOn, canApproveJe } from '../../App.jsx';
 import { normScan } from '../../App.jsx';
 import { posBarcodeOn, posBarcodeErr } from '../../pos-barcode.js';   // v56.270 المعارض م1: باركود المنتج (معطّل افتراضيًا)
+import { posUnitsOn, posUnitsErr, posLineUnits } from '../../pos-units.js';   // v56.275 المعارض م2: وحدات البيع (معطّل افتراضيًا)
 
-export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView, pulse }) {
+export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView, pulse }) {
   // v56.90: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + الأصناف والسندات بالواجهة الجديدة؛ وإلا كما كان حرفيًا
   const shell = shellApp(org, 'inv');
   const [view, setView] = useState('items');        // items | moves | count | recipes
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [itemF, setItemF] = useState(null);         // نموذج صنف
+  const [binWh, setBinWh] = useState(MAIN_WH);       // v56.313 (طلب المالك): المستودع المختار لموقع التخزين
+  useEffect(() => { if (!itemF) setBinWh(MAIN_WH); }, [!itemF]);   // يبدأ كل نموذج بالمستودع الرئيسي
   const [impF, setImpF] = useState(null);           // v30.3 استيراد أصناف من Excel/CSV: {name, grid, map, start, update, opening}
   const [impConf, setImpConf] = useState(null);     // v56.85 (قرار المالك): تأكيد صريح قبل إضافة رصيد افتتاحي فوق رصيد صنف موجود
   const [moveF, setMoveF] = useState(null);         // نموذج حركة
@@ -39,6 +43,8 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   const [prepF, setPrepF] = useState(null);         // v40.7 نموذج تحضيرة (وصفة فرعية)
   const [menuQty, setMenuQty] = useState({});        // v12.4 مسودة كميات البيع الشهرية لهندسة القائمة
   const [ivD, setIvD] = useState(() => { const v = org.invValuation || {}; return { enabled: !!v.enabled, auto: v.auto !== false, asOf: v.asOf || today(), value: v.value != null ? String(v.value) : '' }; });
+  // v56.311 (قرار المالك «للجميع فورًا»): من يملك فعليًا (الدور ± الإتاحة والحجب الفردي) شاشة مستودع الفرع والمخزون معًا يرى مستودع الفرع قسمًا هنا بدل تطبيق منفصل
+  const brWhOn = (brWhTab != null ? !!brWhTab : roleHasTab(me, 'whbranch')) && whOn(org) && whOf(org).some(w => w.kind === 'branch');
   useEffect(() => { if (invIntent && invIntent.v) setView(invIntent.v); }, [invIntent && invIntent.ts]);
   const shellRec = shell && (view === 'items' || view === 'vouchers');   // الشاشتان بالواجهة الجديدة (بقية الأقسام كما هي تحت الشريط العلوي)
   const impRef = useRef(null);
@@ -359,6 +365,10 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
     // v56.270 (المعارض م1): باركود المنتج — يُحرَّر مع تفعيل الباركود في نقطة البيع، وبلا تفعيل يبقى ما سُجّل سابقًا كما هو
     if (posBarcodeOn(org)) { const bcE = posBarcodeErr(org.products, org.items, f.id, f.barcode, normScan, parts); if (bcE) return say(bcE, 'no'); const bcV = normScan(f.barcode || '').replace(/\s+/g, ''); if (bcV) rec.barcode = bcV; }
     else if (f.barcode) rec.barcode = f.barcode;
+    // v56.275 (المعارض م2): وحدة البيع والوحدات البديلة — تُحرَّر مع التفعيل، وبلا تفعيل يبقى ما سُجّل سابقًا كما هو
+    if (posUnitsOn(org)) { const alts = (f.altUnits || []).filter(a => a && (String(a.n || '').trim() || a.f)); const ue = posUnitsErr(f.sellUnit, alts, uomOf); if (ue) return say(ue, 'no');
+      const su = String(f.sellUnit || '').trim(); if (su) { rec.sellUnit = su; const L = posLineUnits({ sellUnit: su, altUnits: alts }).slice(1); if (L.length) rec.altUnits = L; } }
+    else { if (f.sellUnit) rec.sellUnit = f.sellUnit; if (f.altUnits) rec.altUnits = f.altUnits; }
     if (await commitOrg(d => ({ ...d, products: f.id ? (d.products || []).map(x => x.id === f.id ? rec : x) : [...(d.products || []), rec] }), {
       actionType: f.id ? 'update' : 'create', targetType: 'product', targetId: rec.id,
       title: f.id ? 'عدّل وصفة منتج' : 'أضاف منتجًا بوصفته', details: rec.name + ' · تكلفة ' + money(prodCost(rec))
@@ -382,7 +392,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   ) : null;
   return (
     <div className={shell ? 'grid shv-root' : 'grid'} style={{ gap: 14 }} {...(shell ? { 'data-shv-root': 'inv' } : {})}>
-      {shell && <InvTopMenu cur={view} onPick={setView} onAct={{ printStock, printCount: printCountSheet }} onHome={() => setTab && setTab('home')} mainLabel={whOn(org) ? { ar: ' (الرئيسي)', en: ' (main)' } : null}
+      {shell && <InvTopMenu brWh={brWhOn} cur={view} onPick={setView} onAct={{ printStock, printCount: printCountSheet }} onHome={() => setTab && setTab('home')} mainLabel={whOn(org) ? { ar: ' (الرئيسي)', en: ' (main)' } : null}
         badges={{ waste: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null, prices: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }}
         end={<AppSettingsButton appId="inventory" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} openView={setView} />} />}
       {/* شريط التطبيق — v9.4 */}
@@ -404,7 +414,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
       </div>}
 
       {!shell && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <SectionNav label="أقسام المخزون" app="المخزون" ctl={ctlBarOn(org)} cur={view} onPick={setView} items={[{ id: 'items', ar: 'الأصناف والأرصدة', group: 'المخزون', icon: HardDrive }, { id: 'moves', ar: 'الحركات', group: 'المخزون', icon: ArrowLeftRight }, { id: 'count', ar: 'الجرد' + (whOn(org) ? ' (الرئيسي)' : ''), group: 'المخزون', icon: ClipboardCheck }, { id: 'vouchers', ar: 'السندات المخزنية', group: 'المخزون', icon: FileText }, { id: 'wh', ar: 'المستودعات', group: 'المخزون', icon: Truck }, { id: 'recipes', ar: 'الوصفات والتكلفة', group: 'المطبخ والوصفات', icon: Store }, { id: 'prep', ar: 'قائمة التحضير اليومية', group: 'المطبخ والوصفات', icon: Store }, { id: 'production', ar: 'أوامر الإنتاج', group: 'المطبخ والوصفات', icon: Store }, { id: 'menu', ar: 'هندسة القائمة', group: 'المطبخ والوصفات', icon: BarChart3 }, { id: 'usage', ar: 'الاستهلاك النظري والفعلي', group: 'الرقابة', icon: AlertTriangle }, { id: 'turnover', ar: 'الدوران وفروق أسعار الشراء', group: 'الرقابة', icon: TrendingUp }, { id: 'waste', ar: 'ضبط الهدر', group: 'الرقابة', icon: Trash2, badge: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null }, { id: 'prices', ar: 'تنبيهات الأسعار', group: 'الرقابة', icon: TrendingUp, badge: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }]} />
+        <SectionNav label="أقسام المخزون" app="المخزون" ctl={ctlBarOn(org)} cur={view} onPick={setView} items={[{ id: 'items', ar: 'الأصناف والأرصدة', group: 'المخزون', icon: HardDrive }, { id: 'moves', ar: 'الحركات', group: 'المخزون', icon: ArrowLeftRight }, { id: 'count', ar: 'الجرد' + (whOn(org) ? ' (الرئيسي)' : ''), group: 'المخزون', icon: ClipboardCheck }, { id: 'vouchers', ar: 'السندات المخزنية', group: 'المخزون', icon: FileText }, { id: 'wh', ar: 'المستودعات', group: 'المخزون', icon: Truck }, ...(brWhOn ? [{ id: 'brwh', ar: 'مستودع الفرع', group: 'المخزون', icon: Truck }] : []), { id: 'recipes', ar: 'الوصفات والتكلفة', group: 'المطبخ والوصفات', icon: Store }, { id: 'prep', ar: 'قائمة التحضير اليومية', group: 'المطبخ والوصفات', icon: Store }, { id: 'production', ar: 'أوامر الإنتاج', group: 'المطبخ والوصفات', icon: Store }, { id: 'menu', ar: 'هندسة القائمة', group: 'المطبخ والوصفات', icon: BarChart3 }, { id: 'usage', ar: 'الاستهلاك النظري والفعلي', group: 'الرقابة', icon: AlertTriangle }, { id: 'turnover', ar: 'الدوران وفروق أسعار الشراء', group: 'الرقابة', icon: TrendingUp }, { id: 'waste', ar: 'ضبط الهدر', group: 'الرقابة', icon: Trash2, badge: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null }, { id: 'prices', ar: 'تنبيهات الأسعار', group: 'الرقابة', icon: TrendingUp, badge: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }]} />
       </div>}
 
       {!shellRec && <div className="grid g4">
@@ -484,6 +494,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
         </div>
       )}
 
+      {view === 'brwh' && brWhOn && <BranchWarehouse org={org} ops={ops} me={me} myBranches={myBranches} commit={commit} say={say} />}   {/* v56.311 قرار المالك: مستودع الفرع قسم داخل المخزون والمنتجات */}
       {view === 'wh' && <WarehousesPanel org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
 
       {view === 'moves' && (
@@ -742,10 +753,17 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
             <Field label={'التكلفة المرجعية / ' + (itemF.unit || 'الوحدة')}><input className="inp n" inputMode="decimal" value={itemF.cost} onChange={e => setItemF(f => ({ ...f, cost: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             {isStocked(itemF) && <Field label="حد الطلب الأدنى"><input className="inp n" inputMode="decimal" value={itemF.minQty} onChange={e => setItemF(f => ({ ...f, minQty: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>}
           </div>
-          {isStocked(itemF) && <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }} data-bins>
-            {[{ id: MAIN_WH, name: whOf(org).length ? (whOf(org).find(w => w.id === MAIN_WH) || {}).name || 'المستودع الرئيسي' : 'المخزن' }, ...whOf(org).filter(w => w.id !== MAIN_WH)].map(w =>
-              <Field key={w.id} label={'موقع التخزين — ' + w.name} style={{ minWidth: 150 }}><input className="inp" aria-label={'موقع ' + w.name} placeholder="مثال: A-03-2" value={((itemF.bins || {})[w.id]) ?? itemBin(itemF, w.id)} onChange={e => setItemF(f => ({ ...f, bins: { ...(f.bins || {}), [w.id]: e.target.value } }))} /></Field>)}
-          </div>}
+          {isStocked(itemF) && (() => {   // v56.313 (طلب المالك): قائمة منسدلة للمستودع وخانة واحدة لموقعه بدل حقل لكل مستودع — البيانات كما هي (item.bins)
+            const W = [{ id: MAIN_WH, name: whOf(org).length ? (whOf(org).find(w => w.id === MAIN_WH) || {}).name || 'المستودع الرئيسي' : 'المخزن' }, ...whOf(org).filter(w => w.id !== MAIN_WH)];
+            const cur = W.some(w => w.id === binWh) ? binWh : MAIN_WH; const binOf = (id) => ((itemF.bins || {})[id]) ?? itemBin(itemF, id);
+            const others = W.filter(w => w.id !== cur && String(binOf(w.id) || '').trim());
+            return <div style={{ marginTop: 4 }} data-bins>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                {W.length > 1 && <Field label="المستودع" style={{ minWidth: 200, flex: 1 }}><select className="inp sel" aria-label="مستودع موقع التخزين" value={cur} onChange={e => setBinWh(e.target.value)}>{W.map(w => <option key={w.id} value={w.id}>{w.name}{String(binOf(w.id) || '').trim() ? ' — ' + String(binOf(w.id)).trim() : ''}</option>)}</select></Field>}
+                <Field label={'موقع التخزين' + (W.length > 1 ? '' : ' — ' + W[0].name)} style={{ minWidth: 150, flex: 1 }}><input className="inp" aria-label={'موقع ' + (W.find(w => w.id === cur) || W[0]).name} placeholder="مثال: A-03-2" value={binOf(cur)} onChange={e => setItemF(f => ({ ...f, bins: { ...(f.bins || {}), [cur]: e.target.value } }))} /></Field>
+              </div>
+              {others.length > 0 && <div className="hint" data-bins-others style={{ fontSize: 11.5, marginTop: 4 }}>مواقع مسجّلة في مستودعات أخرى: {others.map(w => w.name + ' ' + String(binOf(w.id)).trim()).join(' · ')}</div>}
+            </div>; })()}
           {isStocked(itemF) && (
             <div className="grid g3">
               <Field label="وحدة الشراء (اختياري)"><input className="inp" value={itemF.purchaseUnit || ''} placeholder="كرتون · كيس · صندوق" onChange={e => setItemF(f => ({ ...f, purchaseUnit: e.target.value }))} /></Field>
@@ -816,6 +834,14 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
             <InfoNote t="صورة المنتج" className="hint">تُصغَّر تلقائيًا لتبقى خفيفة على أجهزة الفروع</InfoNote></Field>
             <Field label={'سعر البيع' + ((org.taxCfg || {}).enabled ? ' (شامل الضريبة)' : '')}>
               <input className="inp n" inputMode="decimal" value={prodF.sellPrice} onChange={e => setProdF(f => ({ ...f, sellPrice: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+            {posUnitsOn(org) && <Field label="وحدة البيع في نقطة البيع (اختياري)"><div data-produnits>
+              <UomSelect value={prodF.sellUnit || ''} label="وحدة البيع" onChange={v => setProdF(f => ({ ...f, sellUnit: v }))} />
+              <div className="hint">الكمية والسعر والمكوّنات لوحدة واحدة منها (سعر المتر للسجاد بالمتر). الوحدة البديلة تُباع بعدد الوحدات الأساسية فيها × سعرها.</div>
+              {(prodF.altUnits || []).map((a, i) => <div key={i} className="row" style={{ gap: 6, marginTop: 4 }}>
+                <input className="inp" style={{ flex: 1 }} aria-label="الوحدة البديلة" placeholder="كرتون، لفة…" value={a.n || ''} onChange={e => setProdF(f => ({ ...f, altUnits: f.altUnits.map((x, k) => k === i ? { ...x, n: e.target.value } : x) }))} />
+                <input className="inp n" style={{ width: 90 }} inputMode="decimal" aria-label="المعامل" placeholder={'كم ' + (prodF.sellUnit || 'وحدة')} value={a.f ?? ''} onChange={e => setProdF(f => ({ ...f, altUnits: f.altUnits.map((x, k) => k === i ? { ...x, f: e.target.value.replace(/[^\d.]/g, '') } : x) }))} />
+                <button className="btn sm gh" aria-label="حذف الوحدة" onClick={() => setProdF(f => ({ ...f, altUnits: f.altUnits.filter((_, k) => k !== i) }))}>×</button></div>)}
+              <button className="btn sm gh" style={{ marginTop: 4 }} onClick={() => setProdF(f => ({ ...f, altUnits: [...(f.altUnits || []), { n: '', f: '' }] }))}>+ وحدة بديلة</button></div></Field>}
             {posBarcodeOn(org) && <Field label="الباركود (اختياري)"><input className="inp num" dir="ltr" aria-label="باركود المنتج" data-prodbc value={prodF.barcode || ''} placeholder="امسحه بالماسح أو اكتبه — فارغ = باركود الصنف إن كان المنتج قطعة واحدة منه" onChange={e => setProdF(f => ({ ...f, barcode: e.target.value }))} /></Field>}
             {(posAppPricesOn(org) || Object.keys(prodF.appPrices || {}).length > 0) && <Field label="أسعار تطبيقات التوصيل (اختياري — فارغ = سعر المطعم)"><div className="row" style={{ gap: 6, flexWrap: 'wrap' }} data-appprices>
               {(org.deliveryApps || APPS).map(a => <label key={a.id} className="row" style={{ gap: 4, fontSize: 12, alignItems: 'center' }}>{a.n}

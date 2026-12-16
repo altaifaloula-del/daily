@@ -1,9 +1,11 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, X, Eye, Trash2 } from 'lucide-react';
+import { Plus, Search, X, Eye, Trash2, Download, Printer, BarChart3 } from 'lucide-react';
 import { Badge, ClosingForm, ClosingView, Field, LOCK_MSG, ROLES, arDate, businessDay, money, periodLocked, today } from '../../App.jsx';
 import { posConflictLate, pcrLoad, pcfLoad } from '../../App.jsx';
-import { trDeleteBlock } from '../../App.jsx';   // v56.78 (إصلاح — قرار المالك): لا حذف لإغلاق استُلم توريده   // v56.56 (F) تعارض وصل بعد ترحيل الإغلاق
+import { trDeleteBlock } from '../../App.jsx';
+import { makeXlsx, rptXlsxRows, rptDownload, printA4 } from '../../App.jsx';
+import { CLS_ST_AR, CLS_PERIOD_AR, CLS_SIGBAD_NOTE, CLS_PENDING_HINT, clsPeriodRange, clsPeriodLabel, clsFilter, clsStats, clsDetailSpec, clsStatsSpec, clsPdfBody, clsFileName } from '../../closing-report-core.js';   // v56.277 الفترة والإحصائية والتصدير (قراءة فقط)   // v56.78 (إصلاح — قرار المالك): لا حذف لإغلاق استُلم توريده   // v56.56 (F) تعارض وصل بعد ترحيل الإغلاق
 
 export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
   const [open, setOpen] = useState(false);
@@ -16,6 +18,12 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
   const [bid, setBid] = useState('all');
   const [fromD, setFromD] = useState('');
   const [toD, setToD] = useState('');
+  // v56.277 (طلب المالك): الفترة = كل الفترات | يوم محدد | شهر | سنة | من-إلى — الافتراضي «كل الفترات» كما كانت الشاشة
+  const [pm, setPm] = useState('all');
+  const [pDay, setPDay] = useState(today());
+  const [pMonth, setPMonth] = useState(today().slice(0, 7));
+  const [pYear, setPYear] = useState(today().slice(0, 4));
+  const [showBr, setShowBr] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [limit, setLimit] = useState(15);
   // v56.56 (قرار المجلس F): تعارض فواتير وصل بعد ترحيل إغلاق يومه يوسم ذلك الإغلاق للمدقق (الحسم من السجل المحمي)
@@ -24,18 +32,26 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
     pcrLoad(ids, cen).then(L => { if (on) setPcr(L); }); pcfLoad(ids, cen).then(L => { if (on) setPcf(L); }); return () => { on = false; }; }, [hasConf]);   // eslint-disable-line react-hooks/exhaustive-deps
   const late = posConflictLate(org, ops, pcr, pcf || []);   // v56.58: السجل المحمي يُحمَّل دائمًا (لا يتوقف على المفتاح أو tab.conflicts)
 
-  const filtered = [...scoped.closings]
+  const period = { mode: pm, day: pDay, month: pMonth, year: pYear, from: fromD, to: toD };
+  const range = clsPeriodRange(period);
+  const filtered = clsFilter(scoped.closings, { ...range, st, bid, q,
     // v15.26/v15.27: قيْد «اليوم فقط» (الكاشير) لا يحجب ما ينتظر عمله — المسودات غير المكتملة
     // والمرفوضات المعادة للتصحيح تظهر دائماً مهما كان تاريخها، بينما السجل المرحّل/المعتمد
     // يبقى لليوم الحالي فقط (منع تصفّح تاريخ المبيعات).
-    .filter(c => !ROLES[me.role]?.todayOnly || c.date === today() || c.date === businessDay() || c.status === 'draft' || c.status === 'rejected')
-    .filter(c => st === 'all' || c.status === st)
-    .filter(c => bid === 'all' || c.branchId === bid)
-    .filter(c => !fromD || c.date >= fromD)
-    .filter(c => !toD || c.date <= toD)
-    .filter(c => !q || (c.branchName + c.date + (c.managerName || '')).includes(q))
-    .sort((a, b) => b.date.localeCompare(a.date));
+    keep: c => !ROLES[me.role]?.todayOnly || c.date === today() || c.date === businessDay() || c.status === 'draft' || c.status === 'rejected' });
   const list = filtered.slice(0, limit);
+  // v56.277: إحصائية المعتمد وغير المعتمد للقائمة المصفّاة نفسها (لا للصفحة المعروضة فقط) — قراءة فقط
+  const stats = clsStats(filtered);
+  const years = [...new Set([today().slice(0, 4), ...(scoped.closings || []).map(c => String(c.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y))])].sort().reverse();
+  const xctx = { period, st, bid, q, branchName: (myBranches.find(b => b.id === bid) || {}).name || '', user: me.name || '', dateFmt: arDate };
+  const periodOn = !!(range.from || range.to) || st !== 'all' || bid !== 'all';
+  const exportXlsx = () => { try {
+    const D = rptXlsxRows(org, clsDetailSpec(filtered, xctx)), S = rptXlsxRows(org, clsStatsSpec(stats, xctx));
+    rptDownload(makeXlsx([{ name: 'الإحصائية', ...S }, { name: 'الإغلاقات', ...D }]), clsFileName(xctx, 'xlsx')); say('نُزّل تقرير الإغلاقات (Excel) ✓');
+  } catch (e) { say('تعذّر توليد Excel', 'no'); } };
+  const exportPdf = () => { const ok = printA4(org, 'تقرير الإغلاقات اليومية', clsPeriodLabel(period), clsPdfBody(filtered, stats, xctx), { orientation: 'landscape' });
+    if (ok === false) say('تعذّر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة ثم اختر «حفظ كـ PDF»', 'no'); };
+  const clearAll = () => { setQ(''); setSt('all'); setBid('all'); setFromD(''); setToD(''); setPm('all'); };
 
   const remove = (c) => {
     if (periodLocked(org, c.date)) return say(LOCK_MSG(c.date), 'no');
@@ -89,10 +105,10 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
               <input className="inp" style={{ flex: 1, minWidth: 0 }} placeholder="بحث سريع..."
                 value={q} onChange={e => setQ(e.target.value)} />
             </div>
-            <button className={'btn sm' + (showFilters || st !== 'all' || bid !== 'all' || fromD || toD ? ' pri' : ' gh')}
+            <button className={'btn sm' + (showFilters || periodOn ? ' pri' : ' gh')}
               onClick={() => setShowFilters(v => !v)} style={{ flexShrink: 0 }}>
               <Search size={13} />فلترة
-              {(st !== 'all' || bid !== 'all' || fromD || toD) && <span className="num" style={{ marginInlineStart: 3 }}>•</span>}
+              {periodOn && <span className="num" style={{ marginInlineStart: 3 }}>•</span>}
             </button>
             <span className="badge b-dim" style={{ flexShrink: 0 }}><span className="num">{filtered.length}</span></span>
           </div>
@@ -116,18 +132,72 @@ export function Closing({ org, ops, me, myBranches, scoped, commit, commitOrg, s
                     </select>
                   </Field>
                 )}
-                <Field label="من تاريخ">
-                  <input type="date" className="inp" value={fromD} onChange={e => setFromD(e.target.value)} />
+                <Field label="الفترة">
+                  <select className="sel" value={pm} onChange={e => setPm(e.target.value)} data-cls-period>
+                    <option value="all">{CLS_PERIOD_AR.all}</option>
+                    <option value="day">{CLS_PERIOD_AR.day}</option>
+                    <option value="month">{CLS_PERIOD_AR.month}</option>
+                    <option value="year">{CLS_PERIOD_AR.year}</option>
+                    <option value="range">{CLS_PERIOD_AR.range}</option>
+                  </select>
                 </Field>
-                <Field label="إلى تاريخ">
-                  <input type="date" className="inp" value={toD} onChange={e => setToD(e.target.value)} />
-                </Field>
+                {pm === 'day' && <Field label="اليوم"><input type="date" className="inp" value={pDay} onChange={e => setPDay(e.target.value)} /></Field>}
+                {pm === 'month' && <Field label="الشهر"><input type="month" className="inp" value={pMonth} onChange={e => setPMonth(e.target.value)} /></Field>}
+                {pm === 'year' && <Field label="السنة"><select className="sel" value={pYear} onChange={e => setPYear(e.target.value)}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></Field>}
+                {pm === 'range' && <>
+                  <Field label="من تاريخ">
+                    <input type="date" className="inp" value={fromD} onChange={e => setFromD(e.target.value)} />
+                  </Field>
+                  <Field label="إلى تاريخ">
+                    <input type="date" className="inp" value={toD} onChange={e => setToD(e.target.value)} />
+                  </Field>
+                </>}
               </div>
-              {(q || st !== 'all' || bid !== 'all' || fromD || toD) && (
-                <button className="btn sm gh" style={{ marginTop: 10 }} onClick={() => { setQ(''); setSt('all'); setBid('all'); setFromD(''); setToD(''); }}>
+              {(q || periodOn) && (
+                <button className="btn sm gh" style={{ marginTop: 10 }} onClick={clearAll}>
                   <X size={13} />مسح كل الفلاتر
                 </button>
               )}
+            </div>
+          )}
+        </div>
+        {/* v56.277 — إحصائية المعتمد وغير المعتمد للفترة والفلاتر الحالية (قراءة فقط) */}
+        <div data-cls-stats style={{ marginBottom: 14 }}>
+          <div className="row" style={{ gap: 6, marginBottom: 8, fontSize: 12, color: 'var(--faint)', flexWrap: 'wrap' }}>
+            <BarChart3 size={14} /><span>الإحصائية</span><span>·</span><span>{clsPeriodLabel(period)}</span>
+            <span style={{ flex: 1 }} />
+            <button className="btn sm gh" onClick={exportXlsx} data-cls-xlsx title="تصدير الإغلاقات المصفّاة والإحصائية إلى Excel" aria-label="تصدير الإغلاقات المصفّاة والإحصائية إلى Excel"><Download size={13} />Excel</button>
+            <button className="btn sm gh" onClick={exportPdf} data-cls-pdf title="طباعة أو حفظ كـ PDF للإغلاقات المصفّاة والإحصائية" aria-label="طباعة أو حفظ كـ PDF للإغلاقات المصفّاة والإحصائية"><Printer size={13} />PDF</button>
+          </div>
+          <div className="grid g2" style={{ gap: 10 }}>
+            {[['approved', 'معتمد', stats.approved, 'var(--mint)'], ['pending', 'غير معتمد', stats.pending, 'var(--brass)']].map(([k, t, b, col]) => (
+              <div key={k} className="card" data-cls-box={k} style={{ padding: 12, borderInlineStart: '3px solid ' + col }}>
+                <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                  <b style={{ fontSize: 13 }}>{t}</b><span className="badge b-dim" title="عدد الإغلاقات" data-cls-n><span className="num">{b.n}</span></span>
+                </div>
+                {k === 'pending' && <div style={{ fontSize: 11, color: 'var(--faint)', marginTop: -2, marginBottom: 6 }}>{CLS_PENDING_HINT}</div>}
+                <div className="grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, fontSize: 12 }}>
+                  <div><div style={{ color: 'var(--faint)' }}>الإيراد</div><div className="num" style={{ color: 'var(--brass)', fontWeight: 700 }}>{money(b.rev)}</div></div>
+                  <div><div style={{ color: 'var(--faint)' }}>المصروف</div><div className="num" style={{ color: 'var(--rose)', fontWeight: 700 }}>{money(b.exp)}</div></div>
+                  <div><div style={{ color: 'var(--faint)' }}>الفرق</div><div className="num" style={{ fontWeight: 700, color: b.var < 0 ? 'var(--rose)' : b.var > 0 ? 'var(--mint)' : 'var(--faint)' }}>{b.var > 0 ? '+' : ''}{money(b.var)}</div></div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', fontSize: 12 }}>
+            {Object.entries(stats.byStatus).map(([s, b]) => <span key={s} className="badge b-dim" data-cls-st={s}>{CLS_ST_AR[s] || 'أخرى'}: <span className="num">{b.n}</span></span>)}
+            {stats.byBranch.length > 1 && <button className="btn sm gh" onClick={() => setShowBr(v => !v)} aria-expanded={showBr} data-cls-brtoggle>{showBr ? 'إخفاء التوزيع حسب الفرع' : 'عرض التوزيع حسب الفرع'}</button>}
+          </div>
+          {stats.sigBad > 0 && <div className="badge b-rose" data-cls-sigbad style={{ marginTop: 8, whiteSpace: 'normal' }}>{CLS_SIGBAD_NOTE(stats.sigBad)}</div>}
+          {showBr && stats.byBranch.length > 1 && (
+            <div className="tw" style={{ marginTop: 8 }}>
+              <table className="tb" data-cls-branches>
+                <thead><tr><th>الفرع</th><th>معتمد</th><th>إيراد المعتمد</th><th>فرق المعتمد</th><th>غير معتمد</th><th>إيراد غير المعتمد</th><th>فرق غير المعتمد</th></tr></thead>
+                <tbody>{stats.byBranch.map(b => (
+                  <tr key={b.id}><td style={{ fontSize: 12 }}>{b.name}</td><td className="num">{b.approved.n}</td><td className="num">{money(b.approved.rev)}</td><td className="num">{money(b.approved.var)}</td>
+                    <td className="num">{b.pending.n}</td><td className="num">{money(b.pending.rev)}</td><td className="num">{money(b.pending.var)}</td></tr>
+                ))}</tbody>
+              </table>
             </div>
           )}
         </div>
