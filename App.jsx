@@ -13231,7 +13231,7 @@ function posReceiptHtml(org, o, br) {
   const m = (n) => money(n);
   const L = (o.lines || []).map(l => `<tr><td>${_xe(l.name)}${l.note ? '<div class="nt">' + _xe(l.note) + '</div>' : ''}${l.disc ? '<div class="nt">' + _xe(l.promoName || 'عرض') + ': −' + m(l.disc) + '</div>' : ''}</td><td class="n">${_xe(posQtyTxt(l))}</td><td class="n">${m(l.qty * l.price - (l.disc || 0))}</td></tr>`).join('');
   const ly = o.loyalty;
-  const P = (o.payments || []).map(p => `<tr><td colspan="2">${p.pmName ? _xe(p.pmName) : p.m === 'cash' ? 'نقدًا' : p.m === 'card' ? 'شبكة' : p.m === 'transfer' ? 'تحويل' : p.m === 'credit' ? 'آجل على الحساب' : _xe(p.appName || 'تطبيق')}</td><td class="n">${m(p.amount)}</td></tr>`).join('');
+  const P = (o.payments || []).map(p => `<tr><td colspan="2">${p.pmName ? _xe(p.pmName) : p.m === 'cash' ? 'نقدًا' : p.m === 'card' ? 'شبكة' : p.m === 'transfer' ? 'تحويل' : p.m === 'credit' ? 'آجل على الحساب' : _xe(p.appName || 'تطبيق')}${p.tid ? ' — ' + _xe(p.provName || '') + ' (' + _xe(String(p.tid).slice(-4)) + ')' : ''}</td><td class="n">${m(p.amount)}</td></tr>`).join('');
   // v56.46: البيع الآجل — اسم العميل والاستحقاق وسطر توقيع المستلم (لا رقم ضريبي للعميل: المسجّل لا يُباع له آجلًا من الكاشير)
   const arc = posCreditAmt(o) > 0 ? posArCust(o) : null;
   const AR = arc ? `<div class="s" style="margin-top:6px;border:1px dashed #999;padding:4px">بيع آجل على حساب: <b>${_xe(arc.name || arc.key)}</b><br>المبلغ الآجل: ${m(posCreditAmt(o))}${o.ar && o.ar.dueDate ? ' · الاستحقاق: ' + _xe(o.ar.dueDate) : ''}<br><br>توقيع المستلم: ..............................</div>` : '';
