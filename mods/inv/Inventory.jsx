@@ -22,11 +22,12 @@ import { roleHasTab } from '../../App.jsx';   // v56.90 «واجهة العمل 
 import { InvTopMenu } from '../shell/ShellHub.jsx';
 import { ItemsApp } from '../shell/ItemsApp.jsx';
 import { NrvCard } from './NrvCard.jsx';   // v56.174 (CS-01)
+import { BranchWarehouse } from './BranchWarehouse.jsx';   // v56.311 مستودع الفرع قسم داخل المخزون
 import { nrvOn, canApproveJe } from '../../App.jsx';
 import { normScan } from '../../App.jsx';
 import { posBarcodeOn, posBarcodeErr } from '../../pos-barcode.js';   // v56.270 المعارض م1: باركود المنتج (معطّل افتراضيًا)
 
-export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView, pulse }) {
+export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView, pulse }) {
   // v56.90: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + الأصناف والسندات بالواجهة الجديدة؛ وإلا كما كان حرفيًا
   const shell = shellApp(org, 'inv');
   const [view, setView] = useState('items');        // items | moves | count | recipes
@@ -39,6 +40,8 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   const [prepF, setPrepF] = useState(null);         // v40.7 نموذج تحضيرة (وصفة فرعية)
   const [menuQty, setMenuQty] = useState({});        // v12.4 مسودة كميات البيع الشهرية لهندسة القائمة
   const [ivD, setIvD] = useState(() => { const v = org.invValuation || {}; return { enabled: !!v.enabled, auto: v.auto !== false, asOf: v.asOf || today(), value: v.value != null ? String(v.value) : '' }; });
+  // v56.311 (قرار المالك «للجميع فورًا»): من يملك فعليًا (الدور ± الإتاحة والحجب الفردي) شاشة مستودع الفرع والمخزون معًا يرى مستودع الفرع قسمًا هنا بدل تطبيق منفصل
+  const brWhOn = (brWhTab != null ? !!brWhTab : roleHasTab(me, 'whbranch')) && whOn(org) && whOf(org).some(w => w.kind === 'branch');
   useEffect(() => { if (invIntent && invIntent.v) setView(invIntent.v); }, [invIntent && invIntent.ts]);
   const shellRec = shell && (view === 'items' || view === 'vouchers');   // الشاشتان بالواجهة الجديدة (بقية الأقسام كما هي تحت الشريط العلوي)
   const impRef = useRef(null);
@@ -382,7 +385,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   ) : null;
   return (
     <div className={shell ? 'grid shv-root' : 'grid'} style={{ gap: 14 }} {...(shell ? { 'data-shv-root': 'inv' } : {})}>
-      {shell && <InvTopMenu cur={view} onPick={setView} onAct={{ printStock, printCount: printCountSheet }} onHome={() => setTab && setTab('home')} mainLabel={whOn(org) ? { ar: ' (الرئيسي)', en: ' (main)' } : null}
+      {shell && <InvTopMenu brWh={brWhOn} cur={view} onPick={setView} onAct={{ printStock, printCount: printCountSheet }} onHome={() => setTab && setTab('home')} mainLabel={whOn(org) ? { ar: ' (الرئيسي)', en: ' (main)' } : null}
         badges={{ waste: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null, prices: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }}
         end={<AppSettingsButton appId="inventory" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} openView={setView} />} />}
       {/* شريط التطبيق — v9.4 */}
@@ -404,7 +407,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
       </div>}
 
       {!shell && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <SectionNav label="أقسام المخزون" app="المخزون" ctl={ctlBarOn(org)} cur={view} onPick={setView} items={[{ id: 'items', ar: 'الأصناف والأرصدة', group: 'المخزون', icon: HardDrive }, { id: 'moves', ar: 'الحركات', group: 'المخزون', icon: ArrowLeftRight }, { id: 'count', ar: 'الجرد' + (whOn(org) ? ' (الرئيسي)' : ''), group: 'المخزون', icon: ClipboardCheck }, { id: 'vouchers', ar: 'السندات المخزنية', group: 'المخزون', icon: FileText }, { id: 'wh', ar: 'المستودعات', group: 'المخزون', icon: Truck }, { id: 'recipes', ar: 'الوصفات والتكلفة', group: 'المطبخ والوصفات', icon: Store }, { id: 'prep', ar: 'قائمة التحضير اليومية', group: 'المطبخ والوصفات', icon: Store }, { id: 'production', ar: 'أوامر الإنتاج', group: 'المطبخ والوصفات', icon: Store }, { id: 'menu', ar: 'هندسة القائمة', group: 'المطبخ والوصفات', icon: BarChart3 }, { id: 'usage', ar: 'الاستهلاك النظري والفعلي', group: 'الرقابة', icon: AlertTriangle }, { id: 'turnover', ar: 'الدوران وفروق أسعار الشراء', group: 'الرقابة', icon: TrendingUp }, { id: 'waste', ar: 'ضبط الهدر', group: 'الرقابة', icon: Trash2, badge: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null }, { id: 'prices', ar: 'تنبيهات الأسعار', group: 'الرقابة', icon: TrendingUp, badge: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }]} />
+        <SectionNav label="أقسام المخزون" app="المخزون" ctl={ctlBarOn(org)} cur={view} onPick={setView} items={[{ id: 'items', ar: 'الأصناف والأرصدة', group: 'المخزون', icon: HardDrive }, { id: 'moves', ar: 'الحركات', group: 'المخزون', icon: ArrowLeftRight }, { id: 'count', ar: 'الجرد' + (whOn(org) ? ' (الرئيسي)' : ''), group: 'المخزون', icon: ClipboardCheck }, { id: 'vouchers', ar: 'السندات المخزنية', group: 'المخزون', icon: FileText }, { id: 'wh', ar: 'المستودعات', group: 'المخزون', icon: Truck }, ...(brWhOn ? [{ id: 'brwh', ar: 'مستودع الفرع', group: 'المخزون', icon: Truck }] : []), { id: 'recipes', ar: 'الوصفات والتكلفة', group: 'المطبخ والوصفات', icon: Store }, { id: 'prep', ar: 'قائمة التحضير اليومية', group: 'المطبخ والوصفات', icon: Store }, { id: 'production', ar: 'أوامر الإنتاج', group: 'المطبخ والوصفات', icon: Store }, { id: 'menu', ar: 'هندسة القائمة', group: 'المطبخ والوصفات', icon: BarChart3 }, { id: 'usage', ar: 'الاستهلاك النظري والفعلي', group: 'الرقابة', icon: AlertTriangle }, { id: 'turnover', ar: 'الدوران وفروق أسعار الشراء', group: 'الرقابة', icon: TrendingUp }, { id: 'waste', ar: 'ضبط الهدر', group: 'الرقابة', icon: Trash2, badge: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null }, { id: 'prices', ar: 'تنبيهات الأسعار', group: 'الرقابة', icon: TrendingUp, badge: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }]} />
       </div>}
 
       {!shellRec && <div className="grid g4">
@@ -484,6 +487,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
         </div>
       )}
 
+      {view === 'brwh' && brWhOn && <BranchWarehouse org={org} ops={ops} me={me} myBranches={myBranches} commit={commit} say={say} />}   {/* v56.311 قرار المالك: مستودع الفرع قسم داخل المخزون والمنتجات */}
       {view === 'wh' && <WarehousesPanel org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
 
       {view === 'moves' && (
