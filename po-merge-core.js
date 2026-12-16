@@ -71,6 +71,10 @@ export const pmPoIds = (inv) => { const a = arr(inv && inv.poIds).filter(Boolean
 export function pmBilledElsewhere(d, inv) {
   const refs = new Set(arr(inv && inv.grnRefs)); if (!refs.size) return false;
   const ids = new Set(pmPoIds(inv));
+  // (مراجعة مستقلة 1) فاتورة فرق معلّقة أخرى على أحد الأوامر لا تُمحى بصمت، واعتماد فاتورة معلّقة يشترط بقاءها على كل أوامرها (لم تُرفض من شاشة أخرى)
+  const P = arr(d && d.purchaseOrders).filter(x => x && ids.has(x.id));
+  if (P.some(x => x.pinv && x.pinv.id !== inv.id)) return true;
+  if (inv.varApprovedBy && (P.length !== ids.size || P.some(x => !x.pinv || x.pinv.id !== inv.id))) return true;
   if (arr(d && d.purchaseOrders).some(P => P && ids.has(P.id) && arr(P.grns).some(g => g && refs.has(g.id) && g.invoiceId && g.invoiceId !== inv.id))) return true;
   return arr(d && d.invoices).some(x => x && x.id !== inv.id && arr(x.grnRefs).some(r => refs.has(r)));
 }
@@ -83,6 +87,16 @@ export function pmApply(d, inv) {
   const purchaseOrders = arr(d.purchaseOrders).map(x => !x || !ids.has(x.id) ? x : { ...x, pinv: undefined, invoiceId: x.invoiceId || inv.id, invoiceIds: [...new Set([...(x.invoiceIds || []), inv.id])],
     grns: (x.grns || []).map(g => refs.has(g.id) ? { ...g, invoiceId: inv.id } : g) });
   return { billed: false, next: { ...d, invoices: arr(d.invoices).some(x => x && x.id === inv.id) ? arr(d.invoices) : [inv, ...arr(d.invoices)], purchaseOrders } };
+}
+
+/** (مراجعة مستقلة 2) فرق السعر لكل أمر على حدة: { [poId]: { poNet, net, pct } } — صفوف الأمر الأساسي بلا r.po تُنسب إليه.
+ *  في الفاتورة المدمجة يُعلَّق الاعتماد إن تجاوز أي أمر التسامح وحده، فلا يُخفي فرقٌ سالب في أمر فرقًا موجبًا في آخر. */
+export function pmPoVar(rows, baseId) {
+  const r2 = (n) => Math.round(n * 100) / 100, out = {};
+  arr(rows).forEach(r => { const k = r.po || baseId; const o = out[k] || (out[k] = { poNet: 0, net: 0, pct: 0 });
+    o.poNet += (Number(r.qty) || 0) * (Number(r.poPrice) || 0); o.net += (Number(r.qty) || 0) * (Number(r.price) || 0); });
+  Object.values(out).forEach(o => { o.poNet = r2(o.poNet); o.net = r2(o.net); o.pct = o.poNet > 0 ? Math.round((o.net - o.poNet) / o.poNet * 10000) / 100 : 0; });
+  return out;
 }
 
 /** فاتورة بفرق سعر فوق التسامح: تُعلَّق على كل أوامرها (فلا تُحوَّل استلاماتها مرتين) — لا تُعلَّق إن كان على أحدها فاتورة معلّقة أخرى */
@@ -107,11 +121,15 @@ export function pmNoPoState(pos, supplierId) {
   if (!supplierId) return { kind: '', pos: [] };
   const P = arr(pos).filter(p => p && p.supplierId === supplierId && LIVE(p) && pmGrnsToBill(p).length > 0);
   if (P.length) return { kind: 'unbilled', pos: [...new Set(P.map(p => p.poNo || p.id))] };
+  // (مراجعة مستقلة 4) استلامات عليها فاتورة فرق سعر بانتظار الاعتماد — ليست «لا أمر مستلم»
+  const H = arr(pos).filter(p => p && p.supplierId === supplierId && LIVE(p) && p.pinv && p.pinv.id);
+  if (H.length) return { kind: 'held', pos: [...new Set(H.map(p => p.poNo || p.id))] };
   return { kind: 'none', pos: [] };
 }
 
 export function pmNoPoMsg(st, supplierName) {
   if (!st || !st.kind) return '';
   if (st.kind === 'unbilled') return 'للمورد «' + (supplierName || '') + '» استلامات غير مفوترة في أوامر الشراء: ' + st.pos.join('، ') + ' — حوّلها لفاتورة من «مستلم لم يُفوتر» بدل فاتورة جديدة حتى لا يُسجَّل الشراء مرتين.';
+  if (st.kind === 'held') return 'استلامات المورد «' + (supplierName || '') + '» في أوامر الشراء: ' + st.pos.join('، ') + ' عليها فاتورة بانتظار اعتماد فرق السعر — اعتمدها أو ارفضها بدل فاتورة جديدة حتى لا يُسجَّل الشراء مرتين.';
   return 'لا يوجد أمر شراء مستلم لهذا المورد — تأكد أن البضاعة استُلمت فعلًا قبل تسجيل الفاتورة.';
 }

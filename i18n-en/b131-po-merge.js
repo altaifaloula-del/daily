@@ -26,9 +26,13 @@ const EN_ = {
 "فاتورة مورد مدمجة بفرق سعر يتجاوز التسامح — بانتظار الاعتماد": "Combined supplier bill with a price variance above tolerance — awaiting approval",
 "رفض فاتورة مورد مدمجة بفرق سعر": "Rejected a combined supplier bill with a price variance",
 "لا يوجد أمر شراء مستلم لهذا المورد — تأكد أن البضاعة استُلمت فعلًا قبل تسجيل الفاتورة.": "There is no received purchase order for this supplier — make sure the goods were actually received before recording the bill.",
+"فرق كل أمر:": "Variance per order:",
+"— يُرسل للاعتماد إن تجاوز أي منها التسامح.": "— sent for approval if any of them exceeds the tolerance.",
+"فاتورة مدمجة:": "Combined bill:",
 };
 export default EN_;
 export const RX = [
+  [/^استلامات المورد «(.*)» في أوامر الشراء: (.+) عليها فاتورة بانتظار اعتماد فرق السعر — اعتمدها أو ارفضها بدل فاتورة جديدة حتى لا يُسجَّل الشراء مرتين\.$/, 'Supplier “$1” receipts on purchase orders $2 have a bill awaiting price-variance approval — approve or reject it instead of entering a new bill so the purchase is not recorded twice.'],
   [/^للمورد «(.*)» استلامات غير مفوترة في أوامر الشراء: (.+) — حوّلها لفاتورة من «مستلم لم يُفوتر» بدل فاتورة جديدة حتى لا يُسجَّل الشراء مرتين\.$/, 'Supplier “$1” has unbilled receipts on purchase orders: $2 — convert them from «Received, not billed» instead of a new bill so the purchase is not recorded twice.'],
   [/^تحويل لفاتورة — (.+) · (.+)$/, 'Convert to bill — $1 · $2'],
 ];

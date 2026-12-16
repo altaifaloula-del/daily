@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildEngine } from './build-engine.mjs';
 import { poRecvNotBilled } from '../ui-shell.js';
-import { pmOn, pmWarnOn, pmGrnsToBill, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmBilledElsewhere, pmHold, pmReject, pmNoPoState, pmNoPoMsg } from '../po-merge-core.js';
+import { pmOn, pmWarnOn, pmGrnsToBill, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmBilledElsewhere, pmHold, pmReject, pmNoPoState, pmNoPoMsg, pmPoVar } from '../po-merge-core.js';
 
 let E;
 before(async () => { E = await buildEngine(); });
@@ -151,4 +151,31 @@ test('الشاشة: الدمج والتنبيه خلف المفتاحين، وا
   const c = rd('mods/inv/PurchaseCfg.jsx');
   assert.match(c, /f\.mergeInv \|\| \(\(org && org\.purchaseCfg\) \|\| \{\}\)\.mergeInv != null \? \{ mergeInv: !!f\.mergeInv \} : \{\}/, 'لا يُكتب المفتاح إلا عند التفعيل');
   assert.match(c, /f\.noPoWarn \|\| \(\(org && org\.purchaseCfg\) \|\| \{\}\)\.noPoWarn != null \? \{ noPoWarn: !!f\.noPoWarn \} : \{\}/);
+});
+
+test('مراجعة مستقلة 1: لا تُمحى فاتورة فرق معلّقة أخرى بصمت، ولا يُرحَّل اعتماد فاتورة رُفضت من شاشة أخرى', () => {
+  const d0 = base(); const inv = mergedInv(d0, 50);
+  // A: شخص آخر علّق فاتورة لـ PO-B وحده قبل حفظ الدمج
+  const dA = { ...d0, purchaseOrders: d0.purchaseOrders.map(p => p.id === 'poB' ? { ...p, pinv: { id: 'invY', grnRefs: ['R2'], invoiceNo: 'Y-1' } } : p) };
+  const rA = pmApply(dA, inv); assert.equal(rA.billed, true); assert.equal(rA.next, dA); assert.equal(dA.purchaseOrders[1].pinv.id, 'invY', 'فاتورة الآخر باقية');
+  // B: فاتورة مدمجة معلّقة رُفضت من PO-B ثم اعتُمدت من PO-A بشاشة قديمة
+  const pv = { ...mergedInv(d0, 60), varHold: true }; const h = pmHold(d0, pv).next;
+  const rej = pmReject(h, pv, { no: 'F-100', note: 'خطأ' }); const { varHold, ...rec } = pv; const appr = { ...rec, varApprovedBy: 'معتمد' };
+  const rB = pmApply(rej, appr); assert.equal(rB.billed, true, 'الاعتماد بعد الرفض لا يُرحَّل'); assert.equal(rB.next.invoices.length, 0);
+  // والاعتماد والفاتورة ما زالت معلّقة على الأمرين ⇒ يُرحَّل
+  const ok = pmApply(h, appr); assert.equal(ok.billed, false); assert.equal(ok.next.invoices.length, 1);
+});
+
+test('مراجعة مستقلة 2: فرق كل أمر على حدة — +10% في أمر و−10% في آخر لا يختفيان في الإجمالي', () => {
+  const rows = [{ qty: 10, poPrice: 40, price: 44 }, { po: 'poB', qty: 8, poPrice: 50, price: 45 }];
+  const v = pmPoVar(rows, 'poA');
+  assert.deepEqual(v, { poA: { poNet: 400, net: 440, pct: 10 }, poB: { poNet: 400, net: 360, pct: -10 } });
+  const s = rd('mods/inv/Suppliers.jsx');
+  assert.match(s, /over: Math\.abs\(pct\) > varTol \+ 1e-9 \|\| poOver/, 'التعليق إن تجاوز أي أمر التسامح');
+});
+
+test('مراجعة مستقلة 4: استلامات عليها فاتورة فرق معلّقة ⇒ تنبيه «بانتظار الاعتماد» لا «لا أمر مستلم»', () => {
+  const d0 = base(); const h = pmHold(d0, { ...mergedInv(d0, 60), varHold: true }).next;
+  const st = pmNoPoState(h.purchaseOrders, 's1'); assert.deepEqual(st, { kind: 'held', pos: ['PO-A', 'PO-B'] });
+  assert.match(pmNoPoMsg(st, 'مورد'), /بانتظار اعتماد فرق السعر/);
 });

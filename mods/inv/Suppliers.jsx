@@ -28,6 +28,7 @@ import { BudAlertBox } from './BudAlertBox.jsx';   // v56.211 BU-05
 import { apNeedsAppr, apDraftDup, apApprOn } from '../../App.jsx';   // v56.173 (SP-02)
 import { apDraftOn, sdList, sdNoTaken, sdMake, sdPosted } from '../../App.jsx';   // v56.232 مسودة فاتورة المورد ثم الترحيل
 import { ApDrafts } from './ApDrafts.jsx';   // v56.173
+import { pmPoVar } from '../../po-merge-core.js';
 import { pmOn, pmWarnOn, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmHold, pmReject, pmNoPoState, pmNoPoMsg } from '../../po-merge-core.js';   // v56.328 دمج أوامر الشراء في فاتورة واحدة (معطّل افتراضيًا)
 import { poGrnsNotBilled, poRecvNotBilled } from '../../ui-shell.js';   // v56.93 قائمة «مستلم لم يُفوتر» بتعريف مؤشر «مستلَم غير مفوتر» نفسه (عرض فقط)
 import { PoApp } from '../shell/PoApp.jsx';   // v56.90 الدفعة 1 — لا يُرسم إلا مع shell
@@ -834,7 +835,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const poNet = r2(sum(c.rows, r => r.qty * r.poPrice)), net = r2(sum(c.rows, r => r.qty * (Number(r.price) || 0)));
     const vat = (org.taxCfg || {}).enabled && c.taxable ? r2(net * ((Number((org.taxCfg || {}).rate) || 15) / 100)) : 0;
     const pct = poNet > 0 ? Math.round((net - poNet) / poNet * 10000) / 100 : 0;
-    return { poNet, net, vat, gross: r2(net + vat), pct, over: Math.abs(pct) > varTol + 1e-9 }; };
+    // v56.328: الفاتورة المدمجة — يُعلَّق الاعتماد أيضًا إن تجاوز فرق أمر واحد التسامح (لا يُخفيه فرق معاكس في أمر آخر)
+    const byPo = (c.more || []).length ? pmPoVar(c.rows, c.po.id) : null; const poOver = !!byPo && Object.values(byPo).some(o => Math.abs(o.pct) > varTol + 1e-9);
+    return { poNet, net, vat, gross: r2(net + vat), pct, over: Math.abs(pct) > varTol + 1e-9 || poOver, ...(byPo ? { byPo } : {}) }; };
   const invFromCv = (c, p2) => { const k = cvCalc(c);
     const lines = c.rows.map(r => { const it = items.find(x => x.id === r.itemId); const fac = r.factor || 1; const pr = Number(r.price) || 0;
       return { itemId: r.itemId || '', desc: r.desc, qty: Math.round(r.qty * fac * 1000) / 1000, unitCost: Math.round(pr / fac * 10000) / 10000, price: pr, poPrice: r.poPrice,
@@ -900,7 +903,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (approve) {
       if (periodLocked(org, pv.date)) return say(LOCK_MSG(pv.date), 'no');
       const { varHold, ...inv } = pv; const rec = { ...inv, varApprovedBy: me.name, varApprovedAt: nowISO(), ...(sg.id ? { sigVar: sg.id } : {}) };
-      const ok = await postInv(p2, rec, { actionType: 'create', targetType: 'expense', targetId: rec.id, need: 'post', title: 'اعتمد فرق سعر فاتورة مورد', details: p2.poNo + ' · ' + rec.invoiceNo + ' · فرق ' + rec.varPct + '%' });
+      const ok = await postInv(p2, rec, { actionType: 'create', targetType: 'expense', targetId: rec.id, need: 'post', title: 'اعتمد فرق سعر فاتورة مورد', details: (rec.poNo || p2.poNo) + ' · ' + rec.invoiceNo + ' · فرق ' + rec.varPct + '%' });
       if (ok !== false) say('اعتُمد الفرق وسُجّلت الفاتورة ' + rec.invoiceNo + ' ✓');
     } else {
       const ok = pmPoIds(pv).length > 1 ? await commit(d => pmReject(d, pv, { no: pv.invoiceNo, note, by: me.name, at: nowISO() }),   // v56.328 فاتورة مدمجة: تُزال من كل أوامرها
@@ -1229,6 +1232,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {VatNoField({ supplierId: cv.po.supplierId, vat: k.vat, value: cv.vatNo, onChange: v => setCv(c => ({ ...c, vatNo: v })) })}
           {PayBox(cv, setCv, k.gross, 'SAR')}
           {cv.docId ? <div className="hint">📎 صورة فاتورة المورد مرفقة من الاستلام</div> : ImgField({ img: cv.img, onImg: (img) => setCv(c => ({ ...c, img })) })}
+          {k.byPo && <div className="hint" data-var-po>فرق كل أمر: {Object.entries(k.byPo).map(([id, o]) => (((ops.purchaseOrders || []).find(x => x.id === id) || {}).poNo || id) + ' ' + o.pct + '%').join(' · ')} — يُرسل للاعتماد إن تجاوز أي منها التسامح.</div>}
           <div className={k.over ? 'note warn' : 'note'} data-var={k.pct}>فرق السعر <b className="num">{k.pct}%</b> — التسامح <span className="num">{varTol}%</span>. {k.over ? 'يتجاوز التسامح: تُرسل الفاتورة لاعتماد شخص آخر ولا تُقيَّد قبله.' : 'ضمن التسامح: تُقيَّد مباشرة.'} {pcfg.perpetualFrom ? 'القيد: من ح/ بضاعة مستلمة لم تُفوتر (بسعر الأمر) ± فروق أسعار الشراء، وضريبة المدخلات، إلى ح/ المورد.' : 'القيد: من ح/ المشتريات وضريبة المدخلات إلى ح/ المورد.'}</div>
         </Modal>); })();
   if (billOnly) {
@@ -1248,7 +1252,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           <thead><tr><th>الأمر</th><th>المورد</th><th>الاستلامات</th><th style={{ textAlign: 'end' }}>القيمة بسعر الأمر</th><th /></tr></thead>
           <tbody>{rowsB.map(p2 => { const gs = grnsToBill(p2); const gd = poGrnsNotBilled(p2); const v = poRecvNotBilled(p2); return (   /* v56.93: gs للتحويل فقط، وgd/v للعرض (= المؤشر) */
             <tr key={p2.id} data-unbilled-row={p2.poNo} data-pinv={p2.pinv ? '1' : undefined}><td className="num" style={{ fontSize: 11.5 }}>{p2.poNo}</td><td style={{ fontSize: 12.5 }}>{p2.supplierName}</td>
-              <td style={{ fontSize: 11 }}>{gd.map(g => g.grn + (g.supInvNo ? ' · ' + g.supInvNo : '')).join('، ')}{p2.pinv && <div><span className="badge b-rose">فاتورة {p2.pinv.invoiceNo} بانتظار اعتماد الفرق ({p2.pinv.varPct}%)</span></div>}</td>
+              <td style={{ fontSize: 11 }}>{gd.map(g => g.grn + (g.supInvNo ? ' · ' + g.supInvNo : '')).join('، ')}{p2.pinv && <div><span className="badge b-rose">فاتورة {p2.pinv.invoiceNo} بانتظار اعتماد الفرق ({p2.pinv.varPct}%)</span>{pmPoIds(p2.pinv).length > 1 && <span className="badge b-dim" data-pinv-multi style={{ marginInlineStart: 4 }}>فاتورة مدمجة: {p2.pinv.poNo}</span>}</div>}</td>
               <td className="num" style={{ textAlign: 'end' }}>{money(v)}</td>
               <td><div className="row" style={{ gap: 5 }}>{canBill && gs.length > 0 && !p2.pinv && <button className="btn sm pri" data-cv onClick={() => openCv(p2)}>تحويل لفاتورة</button>}
                 {canApprovePo && p2.pinv && <><button className="btn sm pri" onClick={() => decidePinv(p2, true)}>اعتماد الفرق</button><button className="btn sm gh" onClick={() => decidePinv(p2, false)}>رفض الفاتورة</button></>}</div></td></tr>); })}
@@ -1552,7 +1556,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
                         : p2.status === 'partial' ? <span className="badge b-amber">جزئي</span>
                         : <span className="badge b-sky">بانتظار التوريد</span>}</td>
                       <td>{(p2.grns || []).filter(g => g.status === 'qc').map(g => <div key={g.id}><span className="badge b-amber" style={{ marginBottom: 3 }} data-qcbadge>بانتظار الفحص · {g.grn}</span></div>)}
-                        {p2.pinv && <div><span className="badge b-rose" style={{ marginBottom: 3 }} title={'فرق ' + p2.pinv.varPct + '% عن سعر الأمر'}>فاتورة {p2.pinv.invoiceNo} بانتظار اعتماد الفرق ({p2.pinv.varPct}%)</span></div>}
+                        {p2.pinv && <div><span className="badge b-rose" style={{ marginBottom: 3 }} title={'فرق ' + p2.pinv.varPct + '% عن سعر الأمر'}>فاتورة {p2.pinv.invoiceNo} بانتظار اعتماد الفرق ({p2.pinv.varPct}%)</span>{pmPoIds(p2.pinv).length > 1 && <span className="badge b-dim" data-pinv-multi style={{ marginInlineStart: 4 }}>فاتورة مدمجة: {p2.pinv.poNo}</span>}</div>}
                         {grnsToBill(p2).length > 0 && <div><span className="badge b-sky" style={{ marginBottom: 3 }}>مفحوص لم يُفوتر · {grnsToBill(p2).length}</span></div>}
                         {(p2.returnIds || []).length > 0 && <div><span className="badge b-amber" style={{ marginBottom: 3 }}>مرتجع · {money(-sum((ops.invoices || []).filter(x => (p2.returnIds || []).includes(x.id)), x => x.amount))}</span></div>}{inv ? <span className="badge b-mint">مفوترة · {invs.filter(x => !x.creditNote).map(x => x.invoiceNo).join('، ')}</span> : <span className="badge b-dim">لم تُفوتر</span>}{p2.priceAlert ? <div><span className="badge b-rose" style={{ marginTop: 3 }}>⚠ سعر مرتفع في {p2.priceAlert} بند</span></div> : null}</td>
                       <td><div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
