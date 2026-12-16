@@ -1,0 +1,249 @@
+/**
+ * v56.300 — أمر البيع والتسليم (org.soFlow.on — مُطفأ افتراضيًا). بيانات اصطناعية فقط. التصميم: docs/design/SALES_ORDER_DELIVERY_SPEC.md
+ * قرارات المالك 2026-12-15: لا أثر قبل موافقة العميل؛ «كل شيء عند التسليم» (المخزون وتكلفة المبيعات بالمحرك القائم)؛
+ * الفاتورة من الأمر بلا حركة مخزون؛ إرجاع التسليم بتكلفته الأصلية؛ الرصيد السالب «يسمح مع تنبيه».
+ * قبل التغيير: الدوال غير موجودة (soProgress/dnPlan/…)، والفاتورة ذات soId تولّد حركات si_ (ازدواج).
+ */
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildEngine } from './build-engine.mjs';
+
+let E;
+before(async () => { E = await buildEngine(); });
+
+const items = [{ id: 'rug', name: 'سجادة 2×3', unit: 'حبة', type: 'stock', cost: 0 }, { id: 'svc', name: 'تركيب', unit: 'خدمة', type: 'service' }];
+const org = (x = {}) => ({ items, branches: [{ id: 'b1', name: 'الفرع 1' }], siItems: { on: true }, soFlow: { on: true }, docPlus: { on: true }, ...x });
+const perp = (x = {}) => org({ purchaseCfg: { perpetualFrom: '2026-01' }, ...x });
+const opening = [
+  { id: 'o1', itemId: 'rug', kind: 'in', qty: 10, unitCost: 50, date: '2026-01-01', at: '2026-01-01T08:00:00.000Z' },
+  { id: 'o2', itemId: 'rug', kind: 'in', qty: 10, unitCost: 70, date: '2026-01-02', at: '2026-01-02T08:00:00.000Z' },
+];
+const quote = (o = {}) => ({ id: 'q1', no: 'QT-2026-0001', date: '2026-01-03', validUntil: '2026-02-28', customerKey: 'c1', buyer: { name: 'شركة العميل' }, status: 'sent',
+  lines: [{ desc: 'سجادة 2×3', qty: 10, price: 100, vatRate: 15, net: 1000, vat: 150, itemId: 'rug' }, { desc: 'تركيب', qty: 1, price: 50, vatRate: 15, net: 50, vat: 7.5 }],
+  net: 1050, vat: 157.5, total: 1207.5, ...o });
+const me = { name: 'المحاسب', id: 'u1', role: 'finance_department' };
+const keeper = { name: 'أمين المستودع', id: 'u2', role: 'cost_controller' };
+const TD = '2026-01-31';
+const approved = () => E.sqApprove(quote(), { date: '2026-01-04', method: 'email', ref: 'رسالة 12' }, me, '2026-01-04T09:00:00.000Z');
+/** عرض معتمد ← أمر بيع (فرع b1) على ops المعطاة */
+const withOrder = (ops = {}, O = org()) => { const r = E.soCreate(O, { stockMoves: opening, ...ops, salesQuotes: [approved()] }, 'q1', { date: '2026-01-05', branchId: 'b1', whId: 'wh-main', id: 'so1', at: '2026-01-05T09:00:00.000Z', td: TD }, me); assert.ok(!r.err, r.err); return r; };
+const deliver = (d, qty, o = {}, O = org(), who = keeper) => E.dnPlan(O, d, 'so1', { date: '2026-01-06', qtys: { 0: qty }, at: '2026-01-06T10:00:00.000Z', td: TD, ...o }, who);
+const invFrom = (O, d, qtys, o = {}) => { const so = d.salesOrders.find(x => x.id === 'so1');
+  const lines = E.soInvoiceDraft(O, d, so).filter(l => qtys[l.soLine] != null).map(l => ({ ...l, qty: qtys[l.soLine], net: Math.round(qtys[l.soLine] * l.price * 100) / 100, vat: Math.round(qtys[l.soLine] * l.price * l.vatRate) / 100 }));
+  return { id: o.id || 'si1', no: o.no || 'فاتورة-2026-00001', kind: 'invoice', type: 'standard', soId: 'so1', branchId: 'b1', date: o.date || '2026-01-07', at: (o.date || '2026-01-07') + 'T11:00:00.000Z', customerKey: 'c1', buyer: { name: 'شركة العميل' },
+    lines: E.soInvLines(O, d, so, lines, o.date || '2026-01-07'), terms: 'credit', by: 'م', ...o }; };
+const stk = (A, id) => A.entries.find(e => e.id === 'stk:sm:' + id);
+const amt = (e, code, side) => Math.round(e.lines.filter(l => l.code === code).reduce((a, l) => a + l[side], 0) * 100) / 100;
+
+test('المفتاح مُطفأ افتراضيًا، ويتطلب ربط البنود بالأصناف وعروض الأسعار', () => {
+  assert.equal(E.soOn({}), false);
+  assert.equal(E.soOn({ soFlow: { on: true } }), false, 'بلا ربط الأصناف وعروض الأسعار');
+  assert.equal(E.soOn(org()), true);
+  assert.equal(E.soOn(org({ soFlow: { on: false } })), false);
+  assert.equal(E.soSodOn(org()), false, 'فصل المهام مُطفأ افتراضيًا');
+});
+
+test('آلة الحالات: لا أمر بيع قبل تسجيل موافقة العميل (تاريخ + طريقة)، والموافقة تُسجَّل بمن سجّلها آليًا', () => {
+  const q = quote();
+  assert.match(E.soCreateCheck(org(), q, { date: '2026-01-05' }, TD), /موافقة العميل/);
+  assert.match(E.soCreateCheck(org(), { ...q, status: 'accepted' }, { date: '2026-01-05' }, TD), /موافقة العميل/, 'زر «قُبل» القديم بلا سجل موافقة لا يكفي');
+  assert.match(E.sqApproveCheck(q, { method: 'email' }, TD), /تاريخ/);
+  assert.match(E.sqApproveCheck(q, { date: '2026-01-04' }, TD), /طريقة/);
+  assert.match(E.sqApproveCheck(q, { date: '2026-01-02', method: 'email' }, TD), /قبل تاريخ العرض/);
+  assert.match(E.sqApproveCheck(q, { date: '2026-02-05', method: 'email' }, TD), /مستقبلي/);
+  assert.match(E.sqApproveCheck({ ...q, status: 'rejected' }, { date: '2026-01-04', method: 'email' }, TD), /مرفوض/);
+  assert.match(E.sqApproveCheck({ ...q, validUntil: '2026-01-10' }, { date: '2026-01-04', method: 'email' }, TD), /منتهي/);
+  assert.equal(E.sqApproveCheck(q, { date: '2026-01-04', method: 'email' }, TD), '');
+  const a = approved();
+  assert.equal(a.status, 'accepted'); assert.deepEqual(a.approval, { date: '2026-01-04', method: 'email', ref: 'رسالة 12', note: '', by: 'المحاسب', byId: 'u1', at: '2026-01-04T09:00:00.000Z' });
+  assert.equal(E.sqStatus(a, TD), 'accepted');
+  assert.match(E.soCreateCheck(org(), a, { date: '2026-01-03' }, TD), /قبل تاريخ موافقة العميل/);
+  assert.match(E.soCreateCheck(org({ soFlow: {} }), a, { date: '2026-01-05' }, TD), /غير مفعّلة/);
+  const { next, so } = withOrder();
+  assert.equal(so.no, 'SO-2026-0001'); assert.equal(so.status, 'open'); assert.equal(so.branchId, 'b1'); assert.deepEqual(so.approval, a.approval);
+  const q2 = next.salesQuotes[0]; assert.equal(q2.soId, 'so1'); assert.equal(E.sqStatus(q2, TD), 'ordered'); assert.equal(E.SQ_ST_AR.ordered, 'حُوّل لأمر بيع');
+  assert.match(E.soCreateCheck(org(), q2, { date: '2026-01-05' }, TD), /حُوّل من قبل/, 'لا أمر ثانٍ من العرض نفسه');
+  assert.match(E.soCreateCheck(org(), { ...a, convertedTo: 'si9' }, { date: '2026-01-05' }, TD), /حُوّل من قبل/);
+  assert.equal(E.soNext([so], '2026-03-01'), 'SO-2026-0002'); assert.equal(E.soNext([so], '2027-01-01'), 'SO-2027-0001');
+});
+
+test('لا حركة مخزون ولا قيد قبل التسليم (العرض والموافقة والأمر بلا أثر)', () => {
+  const { next } = withOrder();
+  assert.deepEqual(next.stockMoves, opening);
+  const A0 = E.buildAccounting(perp(), { stockMoves: opening }), A1 = E.buildAccounting(perp(), next);
+  assert.deepEqual(A1.entries.map(e => e.id).sort(), A0.entries.map(e => e.id).sort());
+  assert.equal(E.stockByWh(perp(), next).byWh['wh-main'].rug, 20);
+});
+
+test('التسليم الجزئي: حركة dn_ ثابتة المعرّف وقيد تكلفة المبيعات بالمحرك القائم — المتوسط المرجّح (رقم معروف)', () => {
+  const { next } = withOrder();
+  const r = deliver(next, 6, { id: 'dn1' });
+  assert.ok(!r.err, r.err);
+  assert.equal(r.dn.no, 'DN-2026-0001'); assert.equal(r.dn.kind, 'out');
+  assert.deepEqual(r.moves.map(m => ({ id: m.id, kind: m.kind, qty: m.qty, whId: m.whId, itemId: m.itemId, branchId: m.branchId, dnId: m.dnId, soId: m.soId })),
+    [{ id: 'dn_dn1_0', kind: 'sale', qty: -6, whId: 'wh-main', itemId: 'rug', branchId: 'b1', dnId: 'dn1', soId: 'so1' }]);
+  assert.equal(E.stockByWh(perp(), r.next).byWh['wh-main'].rug, 14);
+  const A = E.buildAccounting(perp(), r.next); const e = stk(A, 'dn_dn1_0');
+  assert.ok(e && e.balanced);
+  assert.equal(amt(e, '5505', 'debit'), 360, '6 × 60 = (10×50 + 10×70) ÷ 20');
+  assert.equal(amt(e, '1601', 'credit'), 360);
+  assert.equal(e.branchId, 'b1', 'فرع القيد = فرع الأمر لا فرع المستودع');
+  assert.equal(A.entries.filter(x => x.lines.some(l => l.code === '1610')).length, 0, 'لا حساب وسيط');
+  // إعادة المحاولة بالمعرّف نفسه تعطي المعرّفات نفسها (يلتقطها حارس التكرار dedupeSameId)
+  assert.deepEqual(deliver(next, 6, { id: 'dn1' }).moves.map(m => m.id), ['dn_dn1_0']);
+});
+
+test('التسليم بطريقة الوارد أولًا صادر أولًا (FIFO) — رقم معروف', () => {
+  const q15 = E.sqApprove(quote({ lines: [{ desc: 'سجادة', qty: 15, price: 100, vatRate: 15, net: 1500, vat: 225, itemId: 'rug' }] }), { date: '2026-01-04', method: 'signature' }, me, 'x');
+  const next = E.soCreate(org(), { stockMoves: opening, salesQuotes: [q15] }, 'q1', { date: '2026-01-05', branchId: 'b1', id: 'so1', td: TD }, me).next;
+  const r = deliver(next, 12, { id: 'dn1' }); assert.ok(!r.err, r.err);
+  const SC = E.stockCosting(perp(), r.next, null, 'fifo');
+  assert.equal(Math.round(SC.at['sm:dn_dn1_0'] * 12 * 100) / 100, 640, '10×50 + 2×70');
+  const A = E.buildAccounting(perp({ costCfg: { method: 'fifo' } }), r.next); const e = stk(A, 'dn_dn1_0');
+  assert.ok(e); assert.equal(amt(e, '5505', 'debit'), 640);
+});
+
+test('الطريقة الدورية: التسليم حركة كمية فقط بلا قيد', () => {
+  const { next } = withOrder();
+  const r = deliver(next, 6, { id: 'dn1' });
+  assert.equal(E.buildAccounting(org(), r.next).entries.filter(e => String(e.id).startsWith('stk:')).length, 0);
+  assert.equal(E.stockByWh(org(), r.next).byWh['wh-main'].rug, 14);
+});
+
+test('التسليم والفوترة الجزئيان: المتبقي لكل سطر، والفوترة بالمسلَّم فقط للأصناف وبالمطلوب للخدمات', () => {
+  const { next } = withOrder();
+  const d1 = deliver(next, 6, { id: 'dn1' }).next;
+  const so = d1.salesOrders[0];
+  let P = E.soProgress(org(), d1, so);
+  assert.deepEqual(P.lines.map(r => [r.i, r.stock, r.ordered, r.dNet, r.iNet, r.toDeliver, r.toInvoice]), [[0, true, 10, 6, 0, 4, 6], [1, false, 1, 0, 0, 0, 1]]);
+  assert.equal(P.status, 'partial');
+  assert.deepEqual(E.soInvoiceDraft(org(), d1, so).map(l => [l.soLine, l.qty, l.price]), [[0, 6, 100], [1, 1, 50]]);
+  assert.match(deliver(d1, 5).err, /أكبر من المتبقي للتسليم \(4\)/);
+  assert.match(E.dnPlan(org(), d1, 'so1', { date: '2026-01-06', qtys: { 1: 1 }, td: TD }, keeper).err, /خدمي/);
+  // فاتورة 4 من 6 مسلَّمة
+  const I = invFrom(org(), d1, { 0: 4 });
+  assert.equal(E.soInvoiceCheck(org(), d1, I), '');
+  assert.equal(I.lines[0].dnMv, 'dn_dn1_0'); assert.equal(I.lines[0].dnWh, 'wh-main');
+  assert.match(E.soInvoiceCheck(org(), d1, { ...I, lines: [{ ...I.lines[0], qty: 7 }] }), /أكبر من المسلَّم غير المفوتر \(6\)/, 'لا فوترة أكثر من المسلَّم');
+  assert.match(E.soInvoiceCheck(org(), d1, { ...I, lines: [{ ...I.lines[0], price: 90 }] }), /سعر البند/);
+  assert.match(E.soInvoiceCheck(org(), d1, { ...I, branchId: '' }), /فرع الفاتورة/);
+  assert.match(E.soInvoiceCheck(org(), d1, { ...I, lines: [{ ...I.lines[0], soLine: 7 }] }), /ليس من الأمر/);
+  const d2 = { ...d1, salesInvoices: [I] };
+  P = E.soProgress(org(), d2, so);
+  assert.deepEqual(P.lines.map(r => [r.iNet, r.toInvoice]), [[4, 2], [0, 1]]);
+  assert.equal(E.soAwaiting(org(), d2).length, 1); assert.equal(E.soAwaiting(org(), d2)[0].stockQty, 2);
+  assert.equal(E.soAwaiting(org(), d2)[0].net, 250, '2 × 100 + خدمة 50');
+  // تسليم الباقي ثم فوترته ⇒ منجَز
+  const d3 = deliver(d2, 4, { id: 'dn2', date: '2026-01-08', at: '2026-01-08T10:00:00.000Z' }).next;
+  assert.equal(E.soProgress(org(), d3, so).status, 'delivered');
+  const I2 = invFrom(org(), d3, { 0: 6, 1: 1 }, { id: 'si2', no: 'فاتورة-2026-00002', date: '2026-01-09' });
+  assert.equal(E.soInvoiceCheck(org(), d3, I2), '');
+  assert.equal(I2.lines[0].dnMv, 'dn_dn2_0', 'مرجع آخر تسليم حتى تاريخ الفاتورة');
+  const d4 = { ...d3, salesInvoices: [I, I2] };
+  assert.equal(E.soProgress(org(), d4, so).status, 'done');
+  assert.deepEqual(E.soAwaiting(org(), d4), []);
+});
+
+test('حارس الازدواج: الفاتورة من الأمر (soId) لا تولّد حركة si_ حتى لو حملت مستودعًا، والفاتورة العادية كما في المرحلة 1', () => {
+  const { next } = withOrder();
+  const d1 = deliver(next, 6, { id: 'dn1' }).next;
+  const I = { ...invFrom(org(), d1, { 0: 6 }), whId: 'wh-main' };
+  assert.deepEqual(E.siStockMoves(org(), [], I), []);
+  const { soId, ...plain } = I;
+  assert.equal(E.siStockMoves(org(), [], { ...plain, lines: plain.lines.map(({ soLine, dnMv, dnWh, ...l }) => l) }).length, 1, 'بلا soId: حركة si_ كالمرحلة 1');
+  // القيد: تكلفة المبيعات مرة واحدة فقط (من التسليم)
+  const ops = { ...d1, salesInvoices: [I], stockMoves: [...d1.stockMoves, ...E.siStockMoves(org(), [], I)] };
+  const A = E.buildAccounting(perp(), ops);
+  const cogs = A.entries.filter(e => String(e.id).startsWith('stk:')).reduce((a, e) => a + amt(e, '5505', 'debit') - amt(e, '5505', 'credit'), 0);
+  assert.equal(Math.round(cogs * 100) / 100, 360);
+});
+
+test('إرجاع التسليم قبل الفاتورة: بتكلفة التسليم الأصلية (costRef) لا بالمتوسط الجاري، وبحد المسلَّم غير المفوتر', () => {
+  const { next } = withOrder();
+  const d1 = deliver(next, 6, { id: 'dn1' }).next;
+  const buy = { id: 'p1', itemId: 'rug', kind: 'in', qty: 10, unitCost: 120, date: '2026-01-07', at: '2026-01-07T08:00:00.000Z' };
+  const d2 = { ...d1, stockMoves: [...d1.stockMoves, buy], salesInvoices: [invFrom(org(), d1, { 0: 4 })] };
+  assert.match(E.dnPlan(org(), d2, 'so1', { date: '2026-01-08', from: 'dn1', qtys: { 0: 3 }, td: TD }, keeper).err, /أكبر من المسلَّم غير المفوتر في هذا الإذن \(2\)/, 'المفوتر يُرجع بإشعار دائن');
+  assert.match(E.dnPlan(org(), d2, 'so1', { date: '2026-01-05', from: 'dn1', qtys: { 0: 1 }, td: TD }, keeper).err, /قبل/);
+  const r = E.dnPlan(org(), d2, 'so1', { date: '2026-01-08', from: 'dn1', qtys: { 0: 1 }, id: 'dr1', at: '2026-01-08T10:00:00.000Z', td: TD }, keeper);
+  assert.ok(!r.err, r.err);
+  assert.equal(r.dn.kind, 'return'); assert.equal(r.dn.from, 'dn1'); assert.equal(r.dn.whId, 'wh-main');
+  assert.deepEqual(r.moves.map(m => [m.id, m.qty, m.costRef, m.branchId]), [['dn_dr1_0', 1, 'sm:dn_dn1_0', 'b1']]);
+  const A = E.buildAccounting(perp(), r.next); const e = stk(A, 'dn_dr1_0');
+  assert.equal(amt(e, '1601', 'debit'), 60, 'بتكلفة التسليم 60 لا بالمتوسط بعد شراء 120'); assert.equal(amt(e, '5505', 'credit'), 60);
+  const P = E.soProgress(org(), r.next, r.next.salesOrders[0]);
+  assert.deepEqual([P.lines[0].dNet, P.lines[0].toDeliver, P.lines[0].toInvoice], [5, 5, 1]);
+});
+
+test('الإرجاع بعد الفاتورة: الإشعار الدائن على فاتورة من الأمر يُعيد البضاعة بتكلفة حركة التسليم', () => {
+  const { next } = withOrder();
+  const d1 = deliver(next, 6, { id: 'dn1' }).next;
+  const I = invFrom(org(), d1, { 0: 6 });
+  assert.equal(E.siCnHasLinked(org(), [I], I), true);
+  const cn = { id: 'cn1', kind: 'credit', refId: I.id, date: '2026-01-10', at: '2026-01-10T10:00:00.000Z', branchId: 'b1', restock: true, lines: [{ src: 0, desc: 'سجادة', qty: 2, price: 100, vatRate: 15, net: 200, vat: 30 }] };
+  const mv = E.siStockMoves(org(), [I], cn);
+  assert.deepEqual(mv.map(m => [m.id, m.qty, m.whId, m.costRef]), [['si_cn1_0', 2, 'wh-main', 'sm:dn_dn1_0']]);
+  assert.deepEqual(E.siStockMoves(org(), [I], { ...cn, restock: false }), [], 'إشعار مالي فقط');
+  const d2 = { ...d1, salesInvoices: [I, cn], stockMoves: [...d1.stockMoves, ...mv] };
+  const P = E.soProgress(org(), d2, d2.salesOrders[0]).lines[0];
+  assert.deepEqual([P.dNet, P.iNet, P.toInvoice, P.toDeliver], [4, 4, 0, 6], 'المرتجع يُنقص المسلَّم والمفوتر معًا');
+  const e = stk(E.buildAccounting(perp(), d2), 'si_cn1_0'); assert.equal(amt(e, '1601', 'debit'), 120);
+});
+
+test('الرصيد السالب في التسليم: سياسة المرحلة 1 نفسها — تنبيه لا يمنع افتراضيًا، والمنع بالإعداد', () => {
+  const { next } = withOrder();
+  const big = E.soCreate(org(), { stockMoves: opening, salesQuotes: [E.sqApprove(quote({ lines: [{ desc: 'سجادة', qty: 25, price: 100, vatRate: 15, net: 2500, vat: 375, itemId: 'rug' }] }), { date: '2026-01-04', method: 'phone' }, me, 'x')] }, 'q1', { date: '2026-01-05', branchId: 'b1', id: 'so1', td: TD }, me).next;
+  const r = deliver(big, 25, { id: 'dn1' });
+  assert.ok(!r.err, r.err); assert.deepEqual(r.neg, [{ itemId: 'rug', need: 25, avail: 20 }]);
+  assert.deepEqual(E.negStockChanges(org(), big, r.next), [], 'الحارس العام يستثني kind sale');
+  const B = org({ siItems: { on: true, negStock: 'block' } });
+  const rb = deliver(big, 25, {}, B); assert.match(rb.err, /أكبر من المتاح/); assert.equal(rb.block, true);
+  assert.ok(!deliver(next, 6, {}, B).err, 'الكمية المتاحة لا تُمنع');
+});
+
+test('الحراس: الفترة المقفلة، والتاريخ قبل الأمر، وفصل المهام (اختياري)، والإلغاء والإغلاق بسبب', () => {
+  const { next } = withOrder();
+  assert.match(deliver(next, 1, {}, org({ periodLocks: { lockedThrough: '2026-01' } })).err, /مقفل/);
+  assert.match(deliver(next, 1, { date: '2026-01-04' }).err, /قبل تاريخ الأمر/);
+  assert.match(deliver(next, 1, {}, org({ soFlow: { on: true, sod: true } }), me).err, /فصل المهام/, 'من سجّل الموافقة لا يسلّم');
+  assert.ok(!deliver(next, 1, {}, org({ soFlow: { on: true, sod: true } }), keeper).err);
+  assert.ok(!deliver(next, 1, {}, org(), me).err, 'فصل المهام مُطفأ افتراضيًا');
+  assert.match(E.soEnd(org(), next, 'so1', 'cancel', ' ', me).err, /السبب/);
+  assert.match(E.soEnd(org(), next, 'so1', 'close', 'x', me).err, /إلغاء/);
+  const c = E.soEnd(org(), next, 'so1', 'cancel', 'العميل ألغى', me, 'T');
+  assert.equal(c.so.status, 'cancelled'); assert.equal(c.so.end.reason, 'العميل ألغى');
+  assert.match(deliver(c.next, 1).err, /ملغى/);
+  const d1 = deliver(next, 6, { id: 'dn1' }).next;
+  assert.match(E.soEnd(org(), d1, 'so1', 'cancel', 'x', me).err, /إغلاق الباقي/);
+  const cl = E.soEnd(org(), d1, 'so1', 'close', 'الباقي لن يُسلَّم', me);
+  const P = E.soProgress(org(), cl.next, cl.so);
+  assert.equal(P.status, 'closed'); assert.deepEqual(P.lines.map(r => [r.toDeliver, r.toInvoice]), [[0, 6], [0, 0]], 'المسلَّم يبقى بانتظار الفوترة');
+  assert.match(deliver(cl.next, 1).err, /مغلق/);
+});
+
+test('التوافق الرجعي (المفتاح مطفأ/بيانات قديمة): العرض والفاتورة والقيود كما كانت حرفيًا', () => {
+  const q = quote({ status: 'accepted' });
+  assert.equal(E.sqStatus(q, TD), 'accepted'); assert.equal(E.sqStatus({ ...q, convertedTo: 'si1' }, TD), 'converted');
+  const inv = { id: 'si1', no: 'ف-1', kind: 'invoice', date: '2026-01-10', at: '2026-01-10T10:00:00.000Z', branchId: 'b1', whId: 'wh-main', lines: [{ desc: 'سجادة', qty: 3, price: 100, vatRate: 15, net: 300, vat: 45, itemId: 'rug' }], net: 300, vat: 45, total: 345, terms: 'cash' };
+  assert.deepEqual(E.siStockMoves(org({ soFlow: undefined }), [], inv).map(m => m.id), ['si_si1_0']);
+  const s0 = E.siStamp([], inv); assert.ok(E.siVerify([s0]).ok);
+  const ops = { stockMoves: [...opening, ...E.siStockMoves(org(), [], inv)], salesInvoices: [inv] };
+  const A = E.buildAccounting(perp({ soFlow: undefined }), ops), B = E.buildAccounting(perp(), { ...ops, salesOrders: [], deliveryNotes: [] });
+  assert.deepEqual(JSON.stringify(A.entries), JSON.stringify(B.entries));
+  // البصمة: الفاتورة من الأمر تُدخل soId ومراجع السطور، وتعديلها بعد الإصدار يكسر السلسلة
+  const { next } = withOrder(); const d1 = deliver(next, 6, { id: 'dn1' }).next;
+  const I = E.siStamp([], { ...invFrom(org(), d1, { 0: 6 }), net: 600, vat: 90, total: 690 });
+  assert.ok(E.siVerify([I]).ok);
+  assert.equal(E.siVerify([{ ...I, soId: 'so9' }]).ok, false);
+  assert.equal(E.siVerify([{ ...I, lines: I.lines.map(l => ({ ...l, dnMv: 'dn_x_0' })) }]).ok, false);
+  assert.ok(E.CORE_COLS.includes('salesOrders') && E.CORE_COLS.includes('deliveryNotes'), 'مركزية: يرفضها مسار الفرع');
+});
+
+test('طباعة إذن التسليم بلا أسعار وبنصوص مُهرَّبة', () => {
+  const { next } = withOrder();
+  const r = deliver(next, 6, { id: 'dn1', receiver: '<b>سالم</b>' });
+  const h = E.dnHtml(org(), r.next.salesOrders[0], r.dn);
+  assert.match(h, /DN-2026-0001/); assert.match(h, /SO-2026-0001/); assert.match(h, /الكمية المسلَّمة/);
+  assert.doesNotMatch(h, /<b>سالم<\/b>/); assert.match(h, /&lt;b&gt;سالم/);
+  assert.doesNotMatch(h, /100\.00|1,000/, 'بلا أسعار');
+});

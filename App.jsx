@@ -933,7 +933,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['invWd', 'apDrafts', 'reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs', 'salesQuotes'];   // v56.205: salesQuotes عروض الأسعار (مركزية)   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['invWd', 'apDrafts', 'reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs', 'salesQuotes', 'salesOrders', 'deliveryNotes'];   // v56.300: أوامر البيع وأذونات التسليم (مركزية)   // v56.205: salesQuotes عروض الأسعار (مركزية)   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -2022,7 +2022,7 @@ function snapMonths(A, upTo, existing) {
 }
 // المحتوى المُبصَم: كل ما يغيّر أثر الفاتورة (التحصيلات خارجه لأنها تُضاف لاحقًا)
 const siCanon = (x) => JSON.stringify([x.no, x.kind, x.type, x.date, x.time || '', x.entityId || '', x.branchId || '', x.customerKey || '', (x.buyer || {}).name || '', (x.buyer || {}).vat || '',
-  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : []), ...(x.restock != null ? [['rs', !!x.restock]] : [])]);   // v56.269: ربط الصنف والمستودع وخيار إرجاع البضاعة داخل البصمة متى وُجدت (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
+  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : []), ...(x.restock != null ? [['rs', !!x.restock]] : []), ...(x.soId ? [['so', x.soId, (x.lines || []).map(l => [l.soLine ?? null, l.dnMv || ''])]] : [])]);   // v56.269: ربط الصنف والمستودع وخيار إرجاع البضاعة داخل البصمة متى وُجدت (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
 const siSorted = (list) => (list || []).slice().sort((a, b) => (a.icv || 0) - (b.icv || 0));
 // بناء سجل جديد داخل دالة الحفظ (على أحدث نسخة) — الرقم والعداد والبصمة تُحسب هنا فلا يتكرر رقم بين جهازين
 /* v33.2 — منع تكرار الفواتير: يُفحص كل حفظ مركزيًا مهما كانت الشاشة.
@@ -2037,7 +2037,7 @@ const siSig = (x) => [x.kind, x.refId || '', x.date, x.customerKey || invNoNorm(
    (1) نفس المعرّف مرتين: إعادة المحاولة بعد حفظ نجح ولم يصل ردّه تُضيف السجل نفسه ثانية — يُبقى أوله (لا يتكرر).
    (2) نقرتان على «حفظ»: سجل مالي جديد مطابق لآخر أنشأه المستخدم نفسه قبل أقل من دقيقتين يُرفض. */
 // v56.0 (GAP-002): «closings» أُضيفت — إغلاق بالمعرّف نفسه مرتين (مزامنة/إعادة محاولة) كان يُحفظ مرتين فيُضاعف الإيراد في القيود
-const IDEM_COLS = ['cashVouchers', 'journalManual', 'advances', 'disbursements', 'fixedExpenses', 'invoices', 'salesInvoices', 'closingInvPays', 'stockMoves', 'whMoves', 'whTransfers', 'purchaseOrders', 'closings'];
+const IDEM_COLS = ['cashVouchers', 'journalManual', 'advances', 'disbursements', 'fixedExpenses', 'invoices', 'salesInvoices', 'closingInvPays', 'stockMoves', 'whMoves', 'whTransfers', 'purchaseOrders', 'closings', 'salesOrders', 'deliveryNotes'];   // v56.300
 /* v56.0 (GAP-002): الحارس المركزي لتكرار الإغلاق — فرعٌ ويومٌ بإغلاقين غير مرفوضين. كان المنع في نموذج الإغلاق وحده
    وعلى نسخة الشاشة القديمة، فجهازان (أو طابور دون اتصال) يُنشئان إغلاقين لليوم نفسه بمعرّفين مختلفين فيتضاعف الإيراد.
    يُفحص هنا على أحدث نسخة سحابية داخل حلقة الكتابة المشروطة (setIfUnchanged)، فالكاتب الثاني يُرفض بعد إعادة القراءة.
@@ -4694,6 +4694,8 @@ function buildAccounting(org, ops) {
     // v56.269: حركة فاتورة/إشعار مبيعات (siId) ⇒ فرع المستند لا فرع المستودع — الإيراد وتكلفته على الفرع نفسه
     const siBr = {}; (ops.salesInvoices || []).forEach(x => { if (x && x.id) siBr[x.id] = String(x.branchId || ''); });
     const brOfMv = (m, wid) => m && m.siId ? (m.branchId != null ? String(m.branchId) : (siBr[m.siId] != null ? siBr[m.siId] : brOfWh(wid))) : brOfWh(wid);
+    // v56.300: حركة إذن تسليم/إرجاع من أمر بيع (dnId) ⇒ فرع الأمر المخزَّن على الحركة
+    const brOfMv2 = (m, wid) => m && m.dnId && !m.siId ? (m.branchId != null ? String(m.branchId) : brOfWh(wid)) : brOfMv(m, wid);
     const itN = (id) => ((org.items || []).find(x => x.id === id) || {}).name || 'صنف';
     const val = (q, u) => Math.round(Math.abs(q) * (u || 0) * 100) / 100;
     const KIND_AR = { sale: 'تكلفة مبيعات', out: 'صرف للتشغيل', waste: 'هدر/إتلاف', adjust: 'تسوية جرد', in: 'رصيد افتتاحي/توريد يدوي', purchase: 'استلام بلا فاتورة' };
@@ -4712,7 +4714,7 @@ function buildAccounting(org, ops) {
       else if (m.kind === 'in') lines = [L(acc, v, 0), L('3101', 0, v)];
       else if (m.kind === 'purchase') lines = [L(acc, v, 0), L('5198', 0, v)];   // استلام قديم بلا فاتورة: يُعاد تبويب مصروف المشتريات إلى المخزون
       else return;
-      push({ id: 'stk:' + key, date: dd, branchId: brOfMv(m, wid), title: (KIND_AR[m.kind] || m.kind) + ' — ' + itN(m.itemId) + ' (' + whName(org, wid) + ')', src: 'جرد مستمر', ref: m.ref || m.id, lines });
+      push({ id: 'stk:' + key, date: dd, branchId: brOfMv2(m, wid), title: (KIND_AR[m.kind] || m.kind) + ' — ' + itN(m.itemId) + ' (' + whName(org, wid) + ')', src: 'جرد مستمر', ref: m.ref || m.id, lines });
     };
     (ops.stockMoves || []).forEach(m => moveEntry(m, 'sm:' + m.id, m.whId || MAIN_WH));
     (ops.whMoves || []).forEach(m => moveEntry(m, 'wm:' + m.id, m.whId));
@@ -5917,7 +5919,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.296';
+const APP_VER = 'v56.300';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -12605,8 +12607,8 @@ function jvHtml(org, A, e, jm) {
   <p style="font-size:11px">المبلغ كتابةً: ${_xe(tafqeet(dr))}</p>
   <div style="display:flex;gap:24px;margin-top:34px">${sig('أعدّه', jm ? jm.by : (e.manual ? e.ref : 'آلي من النظام'))}${sig('راجعه', '')}${sig('اعتمده', jm ? (jm.approvedBy || '') : '')}</div>`;
 }
-const sqStatus = (q, td) => q.convertedTo ? 'converted' : q.status === 'rejected' ? 'rejected' : q.status === 'accepted' ? 'accepted' : (q.validUntil && q.validUntil < td) ? 'expired' : (q.status || 'draft');
-const SQ_ST_AR = { draft: 'مسودة', sent: 'مُرسَل', accepted: 'مقبول', rejected: 'مرفوض', expired: 'منتهي الصلاحية', converted: 'حُوّل لفاتورة' };
+const sqStatus = (q, td) => q.convertedTo ? 'converted' : q.soId ? 'ordered' : q.status === 'rejected' ? 'rejected' : q.status === 'accepted' ? 'accepted' : (q.validUntil && q.validUntil < td) ? 'expired' : (q.status || 'draft');
+const SQ_ST_AR = { draft: 'مسودة', sent: 'مُرسَل', accepted: 'مقبول', rejected: 'مرفوض', expired: 'منتهي الصلاحية', converted: 'حُوّل لفاتورة', ordered: 'حُوّل لأمر بيع' };   // v56.300 ordered
 function sqNext(list, date) { const y = String(date || '').slice(0, 4); const n = (list || []).filter(x => String(x.no || '').startsWith('QT-' + y + '-')).reduce((m, x) => Math.max(m, Number(String(x.no).slice(8)) || 0), 0); return 'QT-' + y + '-' + String(n + 1).padStart(4, '0'); }
 function sqCalc(lines) {
   const L = (lines || []).map(l => { const qty = Number(l.qty) || 0, price = Number(l.price) || 0, net = impR2(qty * price), vat = impR2(net * (Number(l.vatRate) || 0) / 100); return { desc: String(l.desc || '').trim(), qty, price, vatRate: Number(l.vatRate) || 0, net, vat, ...(l.itemId ? { itemId: String(l.itemId) } : {}) }; }).filter(l => l.desc && l.qty > 0);   // v56.269: ربط الصنف اختياري
@@ -16848,7 +16850,8 @@ function siRootInv(list, x) {
   return cur;
 }
 /** هل في الفاتورة الأصلية (عبر سلسلة التحويل) بنود مربوطة بأصناف مخزنية لها مستودع؟ — لعرض خيار «إرجاع البضاعة للمستودع» وتخزينه */
-const siCnHasLinked = (org, list, o) => { const root = siRootInv(list, o); return !!(root && root.whId && !root.inClosing && (root.lines || []).some(l => l && l.itemId && siStockItem(org, l.itemId))); };
+const siCnHasLinked = (org, list, o) => { const root = siRootInv(list, o); if (root && root.soId) return !root.inClosing && (root.lines || []).some(l => l && l.dnMv && l.itemId && siStockItem(org, l.itemId));   // v56.300 فاتورة من أمر بيع: الإرجاع بتكلفة حركة التسليم
+  return !!(root && root.whId && !root.inClosing && (root.lines || []).some(l => l && l.itemId && siStockItem(org, l.itemId))); };
 /** خطة المخزون لمستند مبيعات واحد قبل حفظه (list = سجل الفواتير على أحدث نسخة) — { moves, err }.
     err: الإشعار الدائن بتاريخ يسبق الفاتورة الأصلية متى كانت مربوطة بأصناف (يُرفض الحفظ كله، لا الحركة فقط؛ الفواتير غير المربوطة كما كانت). */
 function siStockPlan(org, list, doc) {
@@ -16861,13 +16864,18 @@ function siStockPlan(org, list, doc) {
   const r3 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
   const base = (i, itemId, whId, qty) => ({ id: siMoveId(doc.id, i), whId, itemId, kind: 'sale', qty, date: String(doc.date || '').slice(0, 10), at: doc.at || '', ref: doc.no || '', siId: doc.id, branchId: String(doc.branchId || ''), by: doc.by || '', auto: true });
   if (doc.kind === 'invoice') {
+    if (doc.soId) return { moves: [], err: '' };   // v56.300 (قرار المالك): الفاتورة من أمر البيع لا تحرّك المخزون — التسليم وحده (dn_) يحرّكه
     const wh = doc.whId || ''; if (!wh) return { moves: [], err: '' };
     return { moves: (doc.lines || []).map((l, i) => { const q = r3(l && l.qty); return l && l.itemId && q > 0 && siStockItem(org, l.itemId) ? base(i, l.itemId, wh, -q) : null; }).filter(Boolean), err: '' };
   }
   if (doc.kind === 'credit' && doc.refId) {
     if (doc.restock === false) return { moves: [], err: '' };   // «إرجاع البضاعة للمستودع» غير مؤشَّر: الأثر مالي وضريبي فقط
     const o = (list || []).find(y => y && y.id === doc.refId); if (!o) return { moves: [], err: '' };
-    const root = siRootInv(list, o); const wh = (root && root.whId) || ''; if (!wh) return { moves: [], err: '' };
+    const root = siRootInv(list, o);
+    if (root && root.soId) return { moves: (doc.lines || []).map((l, j) => { const src = l && Number.isInteger(l.src) ? l.src : -1; const ol = src >= 0 ? (root.lines || [])[src] : null; const q = r3(l && l.qty);   // v56.300: فاتورة من أمر بيع — مستودع حركة التسليم وتكلفتها
+      if (!ol || !ol.itemId || !ol.dnMv || !ol.dnWh || !(q > 0) || !siStockItem(org, ol.itemId)) return null;
+      return { ...base(j, ol.itemId, ol.dnWh, q), costRef: 'sm:' + ol.dnMv }; }).filter(Boolean), err: '' };
+    const wh = (root && root.whId) || ''; if (!wh) return { moves: [], err: '' };
     return { moves: (doc.lines || []).map((l, j) => { const src = l && Number.isInteger(l.src) ? l.src : -1; const ol = src >= 0 ? (root.lines || [])[src] : null; const q = r3(l && l.qty);
       if (!ol || !ol.itemId || !(q > 0) || !siStockItem(org, ol.itemId)) return null;
       return { ...base(j, ol.itemId, wh, q), costRef: 'sm:' + siMoveId(root.id, src) }; }).filter(Boolean), err: '' };
@@ -16913,6 +16921,208 @@ function siItemFill(org, itemId) {
   const price = gross > 0 ? Math.round(gross * 100 / (100 + rate) * 100) / 100 : null;
   return { price, vatRate: rate, unit: String(it.unit || ''), img: typeof img === 'string' && /^data:image\//.test(img) ? img : '', src };
 }
+
+/* ============================================================
+   v56.300 — أمر البيع والتسليم (المرحلة 2 من وحدة المبيعات؛ org.soFlow.on — مُطفأ افتراضيًا). التصميم: docs/design/SALES_ORDER_DELIVERY_SPEC.md
+   قرارات المالك 2026-12-15: المسار عرض سعر ← موافقة العميل مسجَّلة ← أمر بيع ← تسليم (كلي/جزئي) ← فاتورة؛ لا أثر مخزني ولا محاسبي قبل الموافقة.
+   «كل شيء عند التسليم»: إذن التسليم يُنقص المستودع بحركة «خصم مبيعات» (kind 'sale') ثابتة المعرّف dn_<الإذن>_<السطر>،
+     ومحرك الجرد المستمر القائم (9ج-2) يقيّدها: مدين 5505 / دائن حساب المستودع بتكلفة الحركة (المتوسط أو FIFO)، وفرع القيد = فرع الأمر.
+     الطريقة الدورية: حركة كمية فقط. لا حساب وسيط.
+   • الفاتورة من الأمر (soId) لا تولّد أي حركة مخزون (siStockPlan) — منع الازدواج مع حركات si_ في المرحلة 1؛ وتُفوتر الأصناف المخزنية
+     بالكمية المسلَّمة غير المفوترة فقط والخدمات بالمطلوبة (soInvoiceCheck يُعاد على أحدث نسخة داخل الحفظ).
+   • إرجاع التسليم قبل الفاتورة: إذن kind 'return' يُعيد الكمية لمستودع الإذن الأصلي بتكلفة حركته (costRef كالمرحلة 1).
+     والإرجاع بعد الفاتورة: الإشعار الدائن القائم مع «إرجاع البضاعة للمستودع» بتكلفة حركة التسليم (dnMv على سطر الفاتورة).
+   • الرصيد السالب في التسليم: سياسة المرحلة 1 نفسها org.siItems.negStock (الافتراضي 'warn' تنبيه لا يمنع).
+   • الكميات المسلَّمة والمفوترة لا تُخزَّن على الأمر — تُحسب من الأذونات والفواتير (soProgress): مصدر واحد للحقيقة.
+   • البيانات تحكم لا المفتاح: إطفاء المفتاح لا يُبطل أوامر أو أذونات قائمة ولا قيودها.
+   • الدفعة المقدمة على الأمر خارج هذا الإصدار (المرحلة 2ب) — لا تُسجَّل دفعة مقدمة بلا ضريبة.
+   ============================================================ */
+const soOn = (org) => !!(org && org.soFlow && org.soFlow.on) && siItemsOn(org) && dpOn(org);
+const soSodOn = (org) => !!(org && org.soFlow && org.soFlow.sod);   // فصل المهام (من سجّل الموافقة لا يسلّم) — مُطفأ افتراضيًا
+const DN_MV_PRE = 'dn_';
+const dnMoveId = (dnId, k) => DN_MV_PRE + dnId + '_' + k;
+const SO_R3 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
+const SQ_APPR_METHODS = ['signature', 'phone', 'email', 'attachment', 'other'];
+const SQ_APPR_AR = { signature: 'توقيع على العرض', phone: 'هاتفيًا', email: 'بريد أو رسالة', attachment: 'مستند مرفق (أمر شراء العميل)', other: 'أخرى' };
+const SO_ST_AR = { open: 'مفتوح', partial: 'مسلَّم جزئيًا', delivered: 'مسلَّم بانتظار الفوترة', done: 'منجَز', closed: 'مغلق', cancelled: 'ملغى' };
+/** الرقم التالي في سلسلة سنوية بنمط عروض الأسعار: PRE-YYYY-NNNN */
+function soDocNext(pre, list, date) { const y = String(date || '').slice(0, 4), p = pre + '-' + y + '-'; const n = (list || []).filter(x => String(x && x.no || '').startsWith(p)).reduce((m, x) => Math.max(m, Number(String(x.no).slice(p.length)) || 0), 0); return p + String(n + 1).padStart(4, '0'); }
+const soNext = (list, date) => soDocNext('SO', list, date);
+const dnNext = (list, date) => soDocNext('DN', list, date);
+const soDateOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+/** فحص تسجيل موافقة العميل على عرض السعر — '' إن جاز */
+function sqApproveCheck(q, a, td) {
+  if (!q) return 'العرض غير موجود';
+  const st = sqStatus(q, td);
+  if (st === 'converted' || st === 'ordered') return 'العرض حُوّل من قبل';
+  if (st === 'rejected') return 'العرض مرفوض';
+  if (st === 'expired') return 'العرض منتهي الصلاحية — مدّد الصلاحية أولًا';
+  if (q.approval) return 'الموافقة مسجَّلة من قبل';
+  a = a || {};
+  if (!soDateOk(a.date)) return 'أدخل تاريخ موافقة العميل';
+  if (a.date > td) return 'لا تاريخ مستقبلي للموافقة';
+  if (a.date < String(q.date || '')) return 'تاريخ الموافقة قبل تاريخ العرض';
+  if (!SQ_APPR_METHODS.includes(a.method)) return 'اختر طريقة الموافقة';
+  return '';
+}
+/** الموافقة على العرض: الحالة «مقبول» + سجل الموافقة (من سجّلها ووقتها آليًا من المستخدم الحالي) */
+const sqApprove = (q, a, me, at) => ({ ...q, status: 'accepted', acceptedAt: at, approval: { date: a.date, method: a.method, ref: String(a.ref || '').trim().slice(0, 200), note: String(a.note || '').trim().slice(0, 500), by: (me && me.name) || '', byId: (me && me.id) || '', at } });
+/** فحص إنشاء أمر البيع من عرض مقبول — '' إن جاز */
+function soCreateCheck(org, q, o, td) {
+  if (!soOn(org)) return 'أوامر البيع غير مفعّلة';
+  if (!q) return 'العرض غير موجود';
+  if (q.convertedTo || q.soId) return 'العرض حُوّل من قبل';
+  if (q.status !== 'accepted' || !q.approval || !q.approval.date) return 'سجّل موافقة العميل على العرض أولًا';
+  o = o || {};
+  if (!soDateOk(o.date)) return 'أدخل تاريخ الأمر';
+  if (o.date > (td || today())) return 'لا تاريخ مستقبلي';
+  if (o.date < String(q.approval.date)) return 'تاريخ الأمر قبل تاريخ موافقة العميل';
+  if (periodLocked(org, o.date)) return LOCK_MSG(o.date);
+  if (!(q.lines || []).some(l => l && Number(l.qty) > 0)) return 'العرض بلا بنود';
+  return '';
+}
+/** إنشاء الأمر ذريًا على أحدث نسخة d: { next, so } أو { err } — يُعلَّم العرض soId/soNo في الحفظ نفسه */
+function soCreate(org, d, qId, o, me) {
+  const q = ((d && d.salesQuotes) || []).find(x => x && x.id === qId);
+  const e = soCreateCheck(org, q, o, o && o.td); if (e) return { err: e };
+  const at = (o && o.at) || nowISO(), id = (o && o.id) || uid('so');
+  const bId = String((o && o.branchId) || '');
+  const lines = (q.lines || []).filter(l => l && Number(l.qty) > 0).map((l, i) => ({ i, desc: l.desc, qty: SO_R3(l.qty), price: Number(l.price) || 0, vatRate: Number(l.vatRate) || 0, net: Number(l.net) || 0, vat: Number(l.vat) || 0, ...(l.itemId ? { itemId: l.itemId } : {}) }));
+  const so = { id, no: soNext(d.salesOrders, o.date), date: o.date, quoteId: q.id, quoteNo: q.no || '', customerKey: q.customerKey || '', buyer: q.buyer || {}, branchId: bId, entityId: (o && o.entityId) || 'primary',
+    whId: (o && o.whId) || siDefWh(org, bId), lines, net: q.net, vat: q.vat, total: q.total, terms: q.terms || '', approval: q.approval, status: 'open', by: (me && me.name) || '', byId: (me && me.id) || '', at };
+  return { so, next: { ...d, salesOrders: [...(d.salesOrders || []), so], salesQuotes: (d.salesQuotes || []).map(x => x.id === q.id ? { ...x, soId: so.id, soNo: so.no, orderedAt: at } : x) } };
+}
+const soStockLine = (org, l) => !!(l && l.itemId && siStockItem(org, l.itemId));
+/** تقدّم الأمر محسوبًا من الأذونات والفواتير: لكل سطر المطلوب والمسلَّم (صافي المرتجع) والمفوتر والمتبقي للتسليم وللفوترة */
+function soProgress(org, ops, so) {
+  const O = ops || {}, D = (O.deliveryNotes || []).filter(n => n && n.soId === so.id);
+  const S = O.salesInvoices || [];
+  const inv = S.filter(x => x && x.kind === 'invoice' && x.soId === so.id);
+  const invIds = new Set(inv.map(x => x.id));
+  const L = (so.lines || []).map(l => ({ i: l.i, desc: l.desc, itemId: l.itemId || '', price: l.price, vatRate: l.vatRate, stock: soStockLine(org, l), ordered: SO_R3(l.qty), delivered: 0, returned: 0, invoiced: 0, credited: 0 }));
+  const at = (i) => L.find(x => x.i === i);
+  D.forEach(n => (n.lines || []).forEach(z => { const r = at(z.soLine); if (!r) return; if (n.kind === 'return') r.returned += Number(z.qty) || 0; else r.delivered += Number(z.qty) || 0; }));
+  inv.forEach(x => (x.lines || []).forEach(z => { const r = at(z.soLine); if (r) r.invoiced += Number(z.qty) || 0; }));
+  // الإشعار الدائن بإرجاع البضاعة للمستودع على فاتورة من الأمر (أو على فاتورة حُوّلت منها): يُنقص المفوتر والمسلَّم معًا — والإشعار المالي فقط لا يمس الكميات
+  S.filter(c => c && c.kind === 'credit' && c.refId && !c.convTo && !c.disc && c.restock !== false).forEach(c => {
+    const o = S.find(y => y && y.id === c.refId); const root = o ? siRootInv(S, o) : null; if (!root || !invIds.has(root.id)) return;
+    (c.lines || []).forEach(z => { const ol = Number.isInteger(z && z.src) ? (root.lines || [])[z.src] : null; const r = ol ? at(ol.soLine) : null; if (r && r.stock && ol.dnMv) { r.credited += Number(z.qty) || 0; } }); });
+  const closed = so.status === 'closed' || so.status === 'cancelled';
+  const out = L.map(r => { const dNet = SO_R3(r.delivered - r.returned - r.credited), iNet = SO_R3(r.invoiced - r.credited);
+    const toDeliver = r.stock && !closed ? Math.max(0, SO_R3(r.ordered - dNet)) : 0;
+    const toInvoice = so.status === 'cancelled' ? 0 : Math.max(0, SO_R3((r.stock ? dNet : (so.status === 'closed' ? 0 : r.ordered)) - iNet));
+    return { ...r, delivered: SO_R3(r.delivered), returned: SO_R3(r.returned), invoiced: SO_R3(r.invoiced), credited: SO_R3(r.credited), dNet, iNet, toDeliver, toInvoice }; });
+  const st = out.filter(r => r.stock);
+  const anyD = st.some(r => r.dNet > 0.0005), allD = st.every(r => r.toDeliver <= 0.0005);
+  const allI = out.every(r => r.toInvoice <= 0.0005) && (closed || out.every(r => (r.stock ? r.toDeliver <= 0.0005 : r.iNet >= r.ordered - 0.0005)));
+  const status = so.status === 'cancelled' ? 'cancelled' : (allI && (anyD || out.some(r => r.iNet > 0.0005))) ? 'done' : so.status === 'closed' ? 'closed' : (st.length && allD && anyD) ? 'delivered' : anyD ? 'partial' : 'open';
+  return { lines: out, status, anyDelivered: anyD || out.some(r => r.iNet > 0.0005), dns: D, invs: inv };
+}
+/** إذن التسليم (أو الإرجاع) ذريًا على أحدث نسخة d: { next, dn, moves, neg } أو { err }.
+    o: { date, whId, qtys: { [soLine]: qty }, receiver, negOk, id, at, td } — kind 'out' افتراضيًا؛ للإرجاع o.from = معرّف الإذن الأصلي */
+function dnPlan(org, d, soId, o, me) {
+  o = o || {};
+  const so = ((d && d.salesOrders) || []).find(x => x && x.id === soId);
+  if (!so) return { err: 'الأمر غير موجود' };
+  if (so.status === 'cancelled' || (so.status === 'closed' && !o.from)) return { err: 'الأمر ' + SO_ST_AR[so.status] };
+  if (!soDateOk(o.date)) return { err: 'أدخل تاريخ الإذن' };
+  if (o.date > (o.td || today())) return { err: 'لا تاريخ مستقبلي' };
+  if (o.date < String(so.date || '')) return { err: 'تاريخ الإذن قبل تاريخ الأمر' };
+  if (periodLocked(org, o.date)) return { err: LOCK_MSG(o.date) };
+  if (!o.from && soSodOn(org) && me && so.approval && so.approval.byId && so.approval.byId === me.id) return { err: 'فصل المهام: من سجّل موافقة العميل لا يسلّم' };
+  const P = soProgress(org, d, so), Q = o.qtys || {};
+  const src = o.from ? ((d.deliveryNotes || []).find(n => n && n.id === o.from && n.soId === so.id && n.kind !== 'return')) : null;
+  if (o.from && !src) return { err: 'إذن التسليم الأصلي غير موجود' };
+  if (src && o.date < String(src.date || '')) return { err: 'تاريخ الإرجاع قبل تاريخ التسليم ' + src.date };
+  const whId = src ? src.whId : (o.whId || so.whId || siDefWh(org, so.branchId));
+  if (!whId) return { err: 'اختر المستودع' };
+  const lines = [];
+  for (const r of P.lines) {
+    const q = SO_R3(Q[r.i]); if (!(q > 0)) continue;
+    if (!r.stock) return { err: 'البند «' + r.desc + '» خدمي — يُفوتر بلا تسليم' };
+    if (src) {
+      const k = (src.lines || []).findIndex(z => z && z.soLine === r.i); if (k < 0) return { err: 'البند «' + r.desc + '» ليس في إذن التسليم ' + src.no };
+      const back = ((d.deliveryNotes || []).filter(n => n && n.kind === 'return' && n.from === src.id)).reduce((a, n) => a + (n.lines || []).filter(z => z.soLine === r.i).reduce((b, z) => b + (Number(z.qty) || 0), 0), 0);
+      const can = Math.min(SO_R3((Number(src.lines[k].qty) || 0) - back), SO_R3(r.dNet - r.iNet));
+      if (q > can + 0.0005) return { err: 'الإرجاع للبند «' + r.desc + '» أكبر من المسلَّم غير المفوتر في هذا الإذن (' + Math.max(0, can) + ') — المفوتر يُرجع بإشعار دائن' };
+      lines.push({ soLine: r.i, itemId: r.itemId, qty: q, src: k });
+    } else {
+      if (q > r.toDeliver + 0.0005) return { err: 'الكمية للبند «' + r.desc + '» أكبر من المتبقي للتسليم (' + r.toDeliver + ')' };
+      lines.push({ soLine: r.i, itemId: r.itemId, qty: q });
+    }
+  }
+  if (!lines.length) return { err: 'أدخل كمية لبند واحد على الأقل' };
+  let neg = [];
+  if (!src) { const N = siNegCheck(org, d, whId, lines, me, !!o.negOk); neg = N.neg; if (N.block) return { err: 'الكمية أكبر من المتاح في ' + whName(org, whId) + (N.canOverride ? ' — أكّد التجاوز (مسؤول النظام) أو سجّل التوريد أولًا' : ' — سجّل التوريد أو الجرد أولًا'), neg, block: true, canOverride: N.canOverride }; }
+  const at = o.at || nowISO(), id = o.id || uid('dn');
+  const dn = { id, no: dnNext(d.deliveryNotes, o.date), kind: src ? 'return' : 'out', soId: so.id, soNo: so.no || '', date: o.date, whId, branchId: String(so.branchId || ''), lines,
+    ...(src ? { from: src.id, fromNo: src.no || '' } : {}), ...(o.receiver && String(o.receiver).trim() ? { receiver: String(o.receiver).trim().slice(0, 120) } : {}), ...(o.note && String(o.note).trim() ? { note: String(o.note).trim().slice(0, 300) } : {}), by: (me && me.name) || '', byId: (me && me.id) || '', at };
+  const moves = lines.map((z, k) => ({ id: dnMoveId(id, k), whId, itemId: z.itemId, kind: 'sale', qty: src ? z.qty : -z.qty, date: o.date, at, ref: dn.no, dnId: id, soId: so.id, branchId: String(so.branchId || ''), by: dn.by, auto: true,
+    ...(src ? { costRef: 'sm:' + dnMoveId(src.id, z.src) } : {}) }));
+  return { dn, moves, neg, next: { ...d, deliveryNotes: [...(d.deliveryNotes || []), dn], stockMoves: [...(d.stockMoves || []), ...moves] } };
+}
+/** آخر حركة تسليم للسطر حتى التاريخ — مرجع تكلفة الإرجاع بعد الفاتورة (dnMv) ومستودعه (dnWh) */
+function soDnRef(ops, so, soLine, date) {
+  let best = null;
+  ((ops && ops.deliveryNotes) || []).filter(n => n && n.soId === so.id && n.kind !== 'return' && (!date || String(n.date || '') <= String(date))).forEach(n => (n.lines || []).forEach((z, k) => {
+    if (z.soLine === soLine && (!best || String(n.date) + '|' + n.at >= best.k)) best = { k: String(n.date) + '|' + n.at, dnMv: dnMoveId(n.id, k), dnWh: n.whId }; }));
+  return best ? { dnMv: best.dnMv, dnWh: best.dnWh } : null;
+}
+/** بنود الفاتورة المقترحة من الأمر: المسلَّم غير المفوتر للأصناف، والمطلوب غير المفوتر للخدمات */
+function soInvoiceDraft(org, ops, so) {
+  return soProgress(org, ops, so).lines.filter(r => r.toInvoice > 0.0005).map(r => ({ soLine: r.i, desc: r.desc, qty: r.toInvoice, price: r.price, vatRate: r.vatRate, ...(r.itemId ? { itemId: r.itemId } : {}) }));
+}
+/** حارس الفاتورة من الأمر (يُعاد على أحدث نسخة داخل الحفظ) — '' إن جازت */
+function soInvoiceCheck(org, ops, inv) {
+  if (!inv || !inv.soId) return '';
+  const so = ((ops && ops.salesOrders) || []).find(x => x && x.id === inv.soId); if (!so) return 'أمر البيع غير موجود';
+  if (so.status === 'cancelled') return 'الأمر ملغى';
+  if (inv.date && String(inv.date) < String(so.date || '')) return 'تاريخ الفاتورة قبل تاريخ الأمر';
+  if (String(inv.branchId || '') !== String(so.branchId || '')) return 'فرع الفاتورة غير فرع الأمر';
+  const P = soProgress(org, ops, so); const want = {};
+  for (const l of (inv.lines || [])) {
+    const r = P.lines.find(x => x.i === (l && l.soLine)); if (!r) return 'بند الفاتورة «' + ((l && l.desc) || '') + '» ليس من الأمر';
+    if (Math.abs((Number(l.price) || 0) - (Number(r.price) || 0)) > 0.004 || (Number(l.vatRate) || 0) !== (Number(r.vatRate) || 0)) return 'سعر البند «' + r.desc + '» أو نسبته غير سعر الأمر';
+    want[r.i] = (want[r.i] || 0) + (Number(l.qty) || 0);
+  }
+  for (const r of P.lines) { const q = SO_R3(want[r.i] || 0); if (q > r.toInvoice + 0.0005) return r.stock ? 'الكمية للبند «' + r.desc + '» أكبر من المسلَّم غير المفوتر (' + r.toInvoice + ')' : 'الكمية للبند «' + r.desc + '» أكبر من المتبقي للفوترة (' + r.toInvoice + ')'; }
+  if (!Object.keys(want).length) return 'لا بنود للفوترة';
+  return '';
+}
+/** سطور الفاتورة من الأمر بمرجع التسليم (للإرجاع بعد الفاتورة بتكلفة التسليم) */
+const soInvLines = (org, ops, so, lines, date) => (lines || []).map(l => { const r = soStockLine(org, l) ? soDnRef(ops, so, l.soLine, date) : null; return r ? { ...l, dnMv: r.dnMv, dnWh: r.dnWh } : l; });
+/** إلغاء الأمر (لا تسليم ولا فاتورة) أو إغلاق الباقي (بعد تسليم أو فاتورة) — سبب إلزامي: { next } أو { err } */
+function soEnd(org, d, soId, kind, reason, me, at) {
+  const so = ((d && d.salesOrders) || []).find(x => x && x.id === soId); if (!so) return { err: 'الأمر غير موجود' };
+  if (so.status !== 'open') return { err: 'الأمر ' + (SO_ST_AR[so.status] || so.status) };
+  if (!String(reason || '').trim()) return { err: 'اكتب السبب' };
+  const P = soProgress(org, d, so);
+  if (kind === 'cancel' && (P.dns.length || P.invs.length)) return { err: 'على الأمر تسليم أو فاتورة — استعمل «إغلاق الباقي»' };
+  if (kind === 'close' && !P.anyDelivered) return { err: 'لا تسليم ولا فاتورة على الأمر — استعمل «إلغاء»' };
+  const st = kind === 'cancel' ? 'cancelled' : 'closed';
+  const rec = { ...so, status: st, end: { kind, reason: String(reason).trim().slice(0, 300), by: (me && me.name) || '', byId: (me && me.id) || '', at: at || nowISO() } };
+  return { next: { ...d, salesOrders: (d.salesOrders || []).map(x => x.id === so.id ? rec : x) }, so: rec };
+}
+/** «بانتظار الفوترة»: الأوامر التي فيها مسلَّم غير مفوتر (أو خدمات غير مفوترة بعد تسليم) — { so, lines, net } */
+function soAwaiting(org, ops) {
+  return ((ops && ops.salesOrders) || []).filter(so => so && so.status !== 'cancelled').map(so => { const P = soProgress(org, ops, so);
+    const lines = P.lines.filter(r => r.toInvoice > 0.0005 && (r.stock || P.anyDelivered));
+    return { so, lines, net: impR2(lines.reduce((a, r) => a + r.toInvoice * (Number(r.price) || 0), 0)), stockQty: SO_R3(lines.filter(r => r.stock).reduce((a, r) => a + r.toInvoice, 0)) }; })
+    .filter(x => x.lines.some(r => r.stock) || (x.lines.length && x.so.status !== 'open')).sort((a, b) => String(a.so.date).localeCompare(String(b.so.date)));
+}
+/** طباعة إذن التسليم/الإرجاع (بلا أسعار) */
+function dnHtml(org, so, dn) {
+  const rows = (dn.lines || []).map((z, i) => { const l = (so.lines || []).find(x => x.i === z.soLine) || {}; const it = ((org && org.items) || []).find(x => x.id === z.itemId) || {};
+    return `<tr><td class="n">${i + 1}</td><td>${_xe(l.desc || it.name || '')}</td><td>${_xe(it.unit || '')}</td><td class="n">${_xe(SO_R3(l.qty))}</td><td class="n"><b>${_xe(z.qty)}</b></td></tr>`; }).join('');
+  const b = so.buyer || {}, ret = dn.kind === 'return';
+  return `<div class="sub">${ret ? 'إذن إرجاع' : 'إذن تسليم'}: <b>${_xe(dn.no)}</b> · التاريخ: ${_xe(dn.date)} · أمر البيع: <b>${_xe(so.no)}</b>${so.quoteNo ? ' · عرض السعر: ' + _xe(so.quoteNo) : ''}${ret && dn.fromNo ? ' · عن إذن التسليم: ' + _xe(dn.fromNo) : ''}</div>
+  <div class="box"><b>${ret ? 'من' : 'إلى'}:</b> ${_xe(b.name || '')}${b.vat ? ' · الرقم الضريبي: ' + _xe(b.vat) : ''}${b.phone ? ' · ' + _xe(b.phone) : ''}<br><b>المستودع:</b> ${_xe(whName(org, dn.whId))}</div>
+  <table><thead><tr><th>#</th><th>البيان</th><th>الوحدة</th><th>كمية الأمر</th><th>${ret ? 'الكمية المرتجعة' : 'الكمية المسلَّمة'}</th></tr></thead><tbody>${rows}</tbody></table>
+  ${dn.note ? '<div class="box"><b>ملاحظة:</b> ' + _xe(dn.note) + '</div>' : ''}
+  <div style="display:flex;gap:24px;margin-top:34px"><div style="flex:1;text-align:center"><div style="height:40px;border-bottom:1px solid #999"></div><div style="font-size:11px;margin-top:4px">${ret ? 'أعاده' : 'سلّمه'}: ${_xe(dn.by || '')}</div></div><div style="flex:1;text-align:center"><div style="height:40px;border-bottom:1px solid #999;display:flex;align-items:flex-end;justify-content:center;font-size:11px">${_xe(dn.receiver || '')}</div><div style="font-size:11px;margin-top:4px">${ret ? 'استلمه في المستودع' : 'استلمه (الاسم والتوقيع)'}</div></div></div>
+  <p style="font-size:10.5px;color:#666">${ret ? 'إذن إرجاع بضاعة قبل الفوترة — ليس إشعارًا دائنًا ضريبيًا.' : 'إذن تسليم بضاعة — ليس فاتورة ضريبية؛ تصدر الفاتورة بالكمية المسلَّمة.'}</p>`;
+}
+export { soOn, soSodOn, DN_MV_PRE, dnMoveId, SQ_APPR_METHODS, SQ_APPR_AR, SO_ST_AR, soNext, dnNext, sqApproveCheck, sqApprove, soCreateCheck, soCreate, soProgress, dnPlan, soDnRef, soInvoiceDraft, soInvoiceCheck, soInvLines, soEnd, soAwaiting, dnHtml };   // v56.300 أمر البيع والتسليم
 
 /* (4) تعديل ضريبة المخرجات للدين المعدوم — org.badDebtVat = { on, minMonths, ok } (المدة يُدخلها المالك ويُوسمها «أكّده المختص»؛ لا قيمة افتراضية).
    على مستند الشطب (eclDocs kind 'wo' — فاتورة مبيعات أو مستند ذمة الكاشير pos:) حقلان اختياريان: bdv (ضريبة الجزء المشطوب) وbdvRef (مرجع شهادة المحاسب القانوني/المستند البديل).
@@ -17232,8 +17442,9 @@ function usageReport(org, ops, wid, from, to) {
     Object.entries(recipeRaw(org, pr.parts, q).raw).forEach(([id, v]) => { theo[id] = (theo[id] || 0) + v; }); });   // v37.6 بالناتج · v40.7 التحضيرات تُفكّ لخاماتها
   // v56.269: حركات فواتير المبيعات المربوطة بالأصناف (siId) محفوظة في ops.stockMoves حتى لمستودع الفرع — بيع مباشر للصنف كما هو:
   //   يدخل النظري والفعلي بالكمية نفسها (لا انحراف وهمي ولا يُحسب هدرًا)، والمرتجع (كمية موجبة) يُنقصهما.
-  const siMv = (ops.stockMoves || []).filter(m => m && m.siId && m.kind === 'sale' && (!useWh || (m.whId || MAIN_WH) === wid));
-  const mv = useWh ? (w && w.kind === 'branch' ? (ops.whMoves || []).filter(m => m.whId === wid) : (ops.stockMoves || []).filter(m => (m.whId || MAIN_WH) === wid && !m.siId)) : (ops.stockMoves || []).filter(m => !m.siId);
+  // v56.300: وحركات أذونات التسليم من أوامر البيع (dnId) بالمعاملة نفسها
+  const siMv = (ops.stockMoves || []).filter(m => m && (m.siId || m.dnId) && m.kind === 'sale' && (!useWh || (m.whId || MAIN_WH) === wid));
+  const mv = useWh ? (w && w.kind === 'branch' ? (ops.whMoves || []).filter(m => m.whId === wid) : (ops.stockMoves || []).filter(m => (m.whId || MAIN_WH) === wid && !m.siId && !m.dnId)) : (ops.stockMoves || []).filter(m => !m.siId && !m.dnId);
   const act = {}; const add = (id, k, v) => { const a = act[id] || (act[id] = { out: 0, waste: 0, count: 0 }); a[k] += v; };
   siMv.filter(m => inP(m.date)).forEach(m => { const q = Number(m.qty) || 0; if (!m.itemId) return; theo[m.itemId] = (theo[m.itemId] || 0) - q; add(m.itemId, 'out', -q); });
   mv.filter(m => inP(m.date)).forEach(m => { const q = Number(m.qty) || 0;

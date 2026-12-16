@@ -137,6 +137,8 @@ import * as P98 from './b94-si-items.js';   // v56.269 ربط بنود المب�
 parts.push(P98);
 import * as P102 from './b98-party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء والشركاء
 parts.push(P102);
+import * as P106 from './b102-so-flow.js';   // v56.300 أوامر البيع والتسليم
+parts.push(P106);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

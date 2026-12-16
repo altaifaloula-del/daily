@@ -12,7 +12,7 @@ import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, ap
 import { brOn } from '../../bank-core.js';   // v56.149
 import { vatLockOn } from '../../vat-core.js';   // v56.151
 import { taxPlusOn } from '../../tax-plus.js';   // v56.152
-import { siItemsOn, siNegMode, SI_NEG_MODES, budAlertOn, ndOn, faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, apDraftOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn, mrOn, coOn, faCwipOn, icOn, dpOn, pfOn } from '../../App.jsx';   // v56.162، v56.164
+import { siItemsOn, siNegMode, SI_NEG_MODES, budAlertOn, ndOn, faRevOn, faCatOn, faTradeOn, zkJeOn, ppfOn, rsvSwOn, fsNotesOn, apAdvOn, apApprOn, apDraftOn, nrvOn, tkOn, arAdvOn, lsOn, rpOn, budPlusOn, budFlexOn, budXlOn, hlOn, prOn, hsOn, hhOn, mrOn, coOn, faCwipOn, icOn, dpOn, pfOn, soOn } from '../../App.jsx';   // v56.162، v56.164
 import { loyV2On } from '../../loy-v2.js';   // v56.157
 import { APS_APPS, apsCanEdit, appSettingsOf, apsGroup, apsDefaultAr, apsAudit, apsToggleTitle, registerAppSettings,
   apsCanEditItem, apsIsDelegate, apsEditorsOf, apsSetEditors, apsEditorsAudit, apsEmail, APS_MAX_EDITORS, apsCandidates } from '../../settings-registry.js';
@@ -124,6 +124,7 @@ registerAppSettings('acct', [
   { key: 'siItemsNeg', type: 'card', section: 'general', ar: 'الرصيد السالب في فواتير المبيعات المربوطة بالأصناف', en: 'Negative stock on item-linked sales invoices',
     help: 'حين تكون كمية بند مربوط بصنف أكبر من المتاح في المستودع: تنبيه فقط لا يمنع الإصدار (الافتراضي بقرار المالك)، أو المنع مع تجاوز مسؤول النظام بتأكيد يُسجَّل في سجل التدقيق، أو المنع دائمًا.', defAr: 'تنبيه فقط',
     get: (o) => siItemsOn(o), viewFor: isAdmR, render: (c) => <SiNegCard org={c.org} commitOrg={c.commitOrg} say={c.say} canEdit={c.canEdit} /> },
+  b6('soFlow', 'أوامر البيع والتسليم', 'Sales orders & delivery', 'عرض السعر لا يصير أمر بيع إلا بعد تسجيل موافقة العميل (التاريخ والطريقة والمرجع)، ثم إذن تسليم كلي أو جزئي من مستودع يُنقص المخزون ويقيّد تكلفة المبيعات بتاريخ التسليم (في الجرد المستمر؛ والدوري كمية فقط)، ثم «فاتورة من الأمر» بالكمية المسلَّمة غير المفوترة بلا حركة مخزون ثانية، وقائمة «بانتظار الفوترة». الإرجاع قبل الفاتورة بتكلفة التسليم الأصلية. يتطلب «ربط بنود المبيعات بالأصناف» و«سند القيد وعروض الأسعار». الدفعات المقدمة ليست ضمنه بعد.', (o) => soOn(o)),   // v56.300
   b6('prepaid', 'المصروفات المدفوعة مقدمًا', 'Prepaid expenses', 'الإيجار وما شابهه لعدة أشهر: أصل متداول يُطفأ شهريًا بعد اعتماد غير المنشئ.', ppOn),
   { key: 'ecl', type: 'card', section: 'accounts', ar: 'هبوط قيمة الذمم المدينة (مخصص محدد)', en: 'Impairment of trade receivables (specific allowance)',
     help: 'حسابا المصروف والمخصص من دليل الحسابات، والتفعيل — الشاشة نفسها في «صيانة النظام».', defAr: 'مُطفأ', get: eclOn, viewFor: isAdmR,
