@@ -12600,3 +12600,79 @@ test('v56.316 سجل النشاط (التصميم): 44px، الداكن، مفت
     assert.equal(await ld.evaluate(el => getComputedStyle(el).direction), 'ltr');
     await p.screenshot({ path: dir + '/06-reader-en-1440.png' }); await ctx.close(); }
 });
+
+/* v56.324 — R1 المرحلة 1 (الخيار «ج»، قرارات المالك 2026-12-16): «مؤشرات الحضور قبل اعتماد الرواتب» في مسير الرواتب — كشف فقط، مطفأ افتراضيًا.
+   خارج Firestore تُحقن السجلات المحمية بخطّاف الاختبار window.__p3Test.opsh (نمط v56.83). كل البيانات وهمية. */
+test('v56.324 مؤشرات الحضور: مطفأ ⇒ لا لوحة؛ مفعّل بلا نسخ محمي ⇒ ملاحظة؛ مفعّل مع بيانات ⇒ جدول المؤشرات ونص الحدود (ش7) وExcel، ولا كتابة', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/att-watch-324'; fs.mkdirSync(dir, { recursive: true });
+  const clk = { at: '2026-12-16T09:00:00Z', tz: 'Asia/Riyadh' };
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:muster', clk);
+  await p.evaluate(() => window.setOps(o => ({ ...o, attendanceEvents: [
+    { id: 'w1', branchId: 'b1', employeeId: 'e1', employeeName: 'أحمد علي', type: 'in', at: '2026-12-10T08:00:00+03:00', via: 'pin' },
+    { id: 'w2', branchId: 'b1', employeeId: 'e1', employeeName: 'أحمد علي', type: 'out', at: '2026-12-10T17:00:00+03:00', via: 'pin' },
+    { id: 'w3', branchId: 'b2', employeeId: 'e2', employeeName: 'سالم محمد الحربي', type: 'in', at: '2026-12-11T09:00:00+03:00', via: 'pin' }] }))); await p.waitForTimeout(200);
+  // 1) المفتاح مطفأ (الافتراضي) ⇒ لا لوحة ولا ملاحظة
+  assert.equal(await p.locator('[data-attw-card], [data-attw-needmirror]').count(), 0, 'مطفأ ⇒ لا شيء');
+  // 2) مفعّل والنسخ المحمي مطفأ ⇒ ملاحظة قصيرة فقط
+  await p.evaluate(() => window.setOrg(g => ({ ...g, attWatch: { on: true } }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-attw-needmirror]').count(), 1); assert.equal(await p.locator('[data-attw-card]').count(), 0);
+  // 3) مفعّل + نسخ محمي + سجلات: w1 أُرسل بعد 3 ساعات (فرق وقت)، w2 عُدّل في الملف، w3 بلا سجل، w4 حُذف من الملف
+  await p.evaluate(() => { const M = window.__M, S = M.OPSH_SPECS.attendanceEvents, L = window.cur.attendanceEvents;
+    const src = [{ ...L[0] }, { ...L[1], at: '2026-12-10T16:00:00+03:00' }, { id: 'w4', branchId: 'b1', employeeId: 'e1', employeeName: 'أحمد علي', type: 'in', at: '2026-12-09T08:00:00+03:00', via: 'pin' }];
+    window.__p3Test = { ...(window.__p3Test || {}), opsh: src.map((x, i) => ({ id: S.key(x), ...M.recRecord(S, x), rev: 1, at: Date.parse(x.at) + (i === 0 ? 3 * 3600e3 : 0) })) }; });
+  await p.evaluate(() => window.setOrg(g => ({ ...g, opsRecords: { hr: { on: true, since: '2026-12-01T00:00:00Z' } } }))); await p.waitForTimeout(300);
+  const card = p.locator('[data-attw-card]'); assert.equal(await card.count(), 1);
+  assert.equal(await card.locator('[data-attw-limit]').innerText(), 'هذه مؤشرات وليست إثباتًا. لا تكشف بصمة مزوّرة سُجّلت في وقتها الحقيقي، وتكشف الحذف والتعديل والتأريخ الرجعي فقط. الحدث غير المنسوخ قد يكون بسبب انقطاع الإنترنت.');
+  assert.match(await card.locator('[data-attw-noskew]').innerText(), /لم تُحدَّد عتبة فرق الوقت/);
+  assert.equal(await card.locator('[data-attw-rep]').count(), 0, 'لا قراءة قبل الضغط');
+  const nLog0 = await p.evaluate(() => (window.__orgLog || []).length);
+  await card.locator('[data-attw-run]').click(); await p.waitForTimeout(400);
+  assert.deepEqual(await card.locator('[data-attw-row]').evaluateAll(r => r.map(x => x.getAttribute('data-attw-row'))), ['deleted', 'modified', 'unmirrored'], 'بلا عتبة: لا فرق وقت');
+  assert.equal(await card.locator('[data-attw-count="skew"]').count(), 0);
+  // العتبة 60 دقيقة ⇒ فرق الوقت يظهر لـ w1
+  await p.evaluate(() => window.setOrg(g => ({ ...g, attWatch: { on: true, skewMin: 60 } }))); await p.waitForTimeout(200);
+  assert.equal(await card.locator('[data-attw-noskew]').count(), 0);
+  await card.locator('[data-attw-run]').click(); await p.waitForTimeout(400);
+  assert.deepEqual(await card.locator('[data-attw-row]').evaluateAll(r => r.map(x => x.getAttribute('data-attw-row'))), ['deleted', 'skew', 'modified', 'unmirrored']);
+  const t = await card.locator('[data-attw-table]').innerText();
+  assert.match(t, /أحمد علي\s+المثال الشمال\s+2026-12-09\s+08:00\s+حضور\s+حُذف من ملف الفرع/);
+  assert.match(t, /أحمد علي\s+المثال الشمال\s+2026-12-10\s+08:00\s+حضور\s+فرق بين وقت الجهاز ووقت الخادم\s*180 دقيقة/);
+  assert.match(t, /عُدّل بعد تسجيله/); assert.match(t, /سالم محمد الحربي\s+المثال الجنوب\s+2026-12-11\s+09:00\s+حضور\s+غير منسوخ للسجل المحمي/);
+  assert.match(await card.locator('[data-attw-sum]').innerText(), /مؤشرات تستحق المراجعة: 4/);
+  assert.equal(await p.evaluate(() => (window.__orgLog || []).length), nLog0, 'الفحص لا يكتب');
+  for (const h of await card.locator('[data-attw-run], [data-attw-xls]').evaluateAll(b => b.map(x => x.getBoundingClientRect().height))) assert.ok(h >= 44, 'ارتفاع ' + h);
+  const [dl] = await Promise.all([p.waitForEvent('download'), card.locator('[data-attw-xls]').click()]);
+  // اسم الملف العربي يستبدله Chromium بلا واجهة بـ«download» — يُفحص المحتوى
+  const xf = path.join(cache, 'att-watch-324.xlsx'); await dl.saveAs(xf);
+  const { execFileSync } = await import('node:child_process');
+  const xs = execFileSync('unzip', ['-p', xf]).toString();
+  assert.match(xs, /حُذف من ملف الفرع/); assert.match(xs, /فرق بين وقت الجهاز ووقت الخادم/); assert.match(xs, /هذه مؤشرات وليست إثباتًا/);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, true);
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await card.screenshot({ path: dir + '/01-muster-indicators-ar-1440.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+  // 4) الجوال 390: اللوحة بلا تجاوز أفقي للصفحة
+  { const r = await open({ ...devices['iPhone 13'] }, 'live/Hub/admin/hr:muster', clk);
+    await r.p.evaluate(() => { window.setOps(o => ({ ...o, attendanceEvents: [{ id: 'w3', branchId: 'b2', employeeId: 'e2', type: 'in', at: '2026-12-11T09:00:00+03:00' }] })); window.__p3Test = { ...(window.__p3Test || {}), opsh: [] };
+      window.setOrg(g => ({ ...g, attWatch: { on: true }, opsRecords: { hr: { on: true } } })); }); await r.p.waitForTimeout(300);
+    await r.p.locator('[data-attw-run]').click(); await r.p.waitForTimeout(400);
+    assert.equal(await r.p.locator('[data-attw-row="unmirrored"]').count(), 1);
+    assert.equal(await r.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, true);
+    await r.p.locator('[data-attw-card]').screenshot({ path: dir + '/02-muster-indicators-ar-390.png' });
+    assert.deepEqual(r.errs, []); await r.ctx.close(); }
+  // 5) إعداد المفتاح في صيانة النظام: مطفأ افتراضيًا، والتفعيل والعتبة بتدقيق، والفارغ لا يضع قيمة
+  { const r = await p3Open('admin'); const sc = r.p.locator('[data-attw-setting]'); assert.equal(await sc.count(), 1);
+    assert.equal(await sc.locator('[data-attw-state]').innerText(), 'غير مفعّل');
+    await sc.locator('[data-attw-toggle]').click(); await r.p.waitForTimeout(300);
+    assert.equal(await r.p.evaluate(() => window.curOrg.attWatch.on), true); assert.equal(await r.p.evaluate(() => 'skewMin' in window.curOrg.attWatch), false, 'لا قيمة افتراضية');
+    let lg = await r.p.evaluate(() => window.__orgLog.at(-1)); assert.deepEqual([lg.targetId, lg.details], ['attWatch', 'مُطفأ ← مُفعّل']);
+    await sc.locator('[data-attw-skew]').fill('45'); await sc.locator('[data-attw-skew-save]').click(); await r.p.waitForTimeout(300);
+    assert.equal(await r.p.evaluate(() => window.curOrg.attWatch.skewMin), 45);
+    lg = await r.p.evaluate(() => window.__orgLog.at(-1)); assert.deepEqual([lg.targetId, lg.details], ['attWatch.skewMin', 'غير محددة ← 45']);
+    await sc.scrollIntoViewIfNeeded(); await r.p.waitForTimeout(300); await sc.screenshot({ path: dir + '/03-setting-card-ar-1440.png' });
+    assert.deepEqual(r.errs, []); await r.ctx.close(); }
+  // 6) أدوار الفروع لا ترى اللوحة (لا تقرأ ops_rec لكل الفروع)
+  { const r = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/bm/hr:muster', clk);
+    await r.p.evaluate(() => window.setOrg(g => ({ ...g, attWatch: { on: true }, opsRecords: { hr: { on: true } } }))); await r.p.waitForTimeout(300);
+    assert.equal(await r.p.locator('[data-attw-card], [data-attw-needmirror]').count(), 0, 'مدير الفرع لا يرى اللوحة');
+    assert.deepEqual(r.errs, []); await r.ctx.close(); }
+});
