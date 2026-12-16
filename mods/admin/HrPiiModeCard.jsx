@@ -53,7 +53,7 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
   const toSplit = () => {
     if (!need(st && st.mfa, 'تغيير وضع الحجب يتطلب دخولك بالتحقق بخطوتين')) return;
     if (!need(allOk, 'لا تحويل قبل اكتمال كل بنود الجاهزية')) return;
-    if (!need(word.trim() === 'فصل', 'اكتب «فصل» للتأكيد')) return;
+    if (!need(['فصل', 'split'].includes(word.trim().toLowerCase()), 'اكتب «فصل» للتأكيد')) return;
     setMode({ on: true, mode: 'split', slipSrv: true, splitAt: today() }, 'التحويل إلى وضع الفصل لبيانات الموظفين', 'حُوِّل إلى وضع الفصل ✓');
   };
   const back = () => {
