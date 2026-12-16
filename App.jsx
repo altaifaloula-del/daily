@@ -5446,6 +5446,10 @@ function closeAutoChecks(A, ops, month, org) {
     ...(org && autoRevOn(org) ? (() => { const ar = (ops.journalManual || []).filter(j => j.autoPosted && j.reverses && j.status === 'posted' && inM(j.date)); if (!ar.length) return [];
       const amt = r2(ar.reduce((t, j) => t + (j.lines || []).reduce((a, l) => a + (Number(l.debit) || 0), 0), 0));
       return [{ k: 'revauto', ar: 'تنبيه: عكس مجدول رُحِّل مباشرة بتاريخ ' + month + ' — العدد ' + ar.length + '، المبلغ ' + amt + ' (راجعها قبل القفل)', n: ar.length, amt, soft: true, noDiff: true }]; })() : []),
+    // v56.323 (قرار المالك): تنبيه لا يمنع القفل — بضاعة سُلِّمت حتى نهاية الشهر ولم تُفوتر (تكلفتها في الشهر بلا إيرادها)
+    ...(org && (soOn(org) || ((ops.salesOrders || []).length > 0)) ? (() => { const w = soAwaitingAt(org, ops, end); if (!w.length) return [];
+      const amt = r2(w.reduce((t, x) => t + x.net, 0));
+      return [{ k: 'soawait', soft: true, noDiff: true, n: w.length, amt, ar: 'تنبيه: بضاعة سُلِّمت حتى نهاية ' + month + ' ولم تُفوتر — أوامر البيع ' + w.length + '، بقيمة بيع ' + amt + ' قبل الضريبة (تكلفتها في هذا الشهر بلا إيرادها؛ المبيعات ← أوامر البيع ← بانتظار الفوترة)' }]; })() : []),
     ...(pmis.length ? [{ k: 'posmis', ar: 'كل إغلاق لا يطابق فواتير نقطة البيع مصحَّح أو مشروح بمستند (صيانة النظام ← قيد الإيراد من نقطة البيع)', n: pmis.length }] : []),
     ...(pcv.length || pds.length ? [{ k: 'pdocs', ar: 'لا سندات صرف ولا أوامر صرف بانتظار الاعتماد (المعلّق في شهر مقفل لا يُعتمد)', n: pcv.length + pds.length }] : []),
     ...(dsUnrec.length ? [{ k: 'dsunrec', ar: 'لا نقد سُلِّم على أمر صرف مرفوض أو مسحوب دون استرداده (الحساب 1402)', n: dsUnrec.length }] : []),
@@ -17230,6 +17234,13 @@ function soAwaiting(org, ops) {
     return { so, lines, net: impR2(lines.reduce((a, r) => a + r.toInvoice * (Number(r.price) || 0), 0)), stockQty: SO_R3(lines.filter(r => r.stock).reduce((a, r) => a + r.toInvoice, 0)) }; })
     .filter(x => x.lines.some(r => r.stock) || (x.lines.length && x.so.status !== 'open')).sort((a, b) => String(a.so.date).localeCompare(String(b.so.date)));
 }
+/** v56.323 (قرار المالك 2026-12-16 «نفذ التوصيات»): المسلَّم غير المفوتر كما في نهاية يوم end — للتنبيه في قائمة إقفال الشهر (لا يمنع القفل).
+   يُقرأ بالمستندات والحركات المؤرخة حتى end فقط، فلا تُخفي فاتورة لاحقة تسليمًا عبر نهاية الشهر. */
+function soAwaitingAt(org, ops, end) {
+  const upTo = (a) => (a || []).filter(x => x && String(x.date || '') <= String(end));
+  const O = { ...ops, salesOrders: upTo(ops && ops.salesOrders), deliveryNotes: upTo(ops && ops.deliveryNotes), salesInvoices: upTo(ops && ops.salesInvoices), stockMoves: upTo(ops && ops.stockMoves) };
+  return soAwaiting(org, O).filter(x => x.lines.some(r => r.stock));
+}
 /** طباعة إذن التسليم/الإرجاع (بلا أسعار) */
 function dnHtml(org, so, dn) {
   const rows = (dn.lines || []).map((z, i) => { const l = (so.lines || []).find(x => x.i === z.soLine) || {}; const it = ((org && org.items) || []).find(x => x.id === z.itemId) || {};
@@ -17242,7 +17253,7 @@ function dnHtml(org, so, dn) {
   <div style="display:flex;gap:24px;margin-top:34px"><div style="flex:1;text-align:center"><div style="height:40px;border-bottom:1px solid #999"></div><div style="font-size:11px;margin-top:4px">${ret ? 'أعاده' : 'سلّمه'}: ${_xe(dn.by || '')}</div></div><div style="flex:1;text-align:center"><div style="height:40px;border-bottom:1px solid #999;display:flex;align-items:flex-end;justify-content:center;font-size:11px">${_xe(dn.receiver || '')}</div><div style="font-size:11px;margin-top:4px">${ret ? 'استلمه في المستودع' : 'استلمه (الاسم والتوقيع)'}</div></div></div>
   <p style="font-size:10.5px;color:#666">${ret ? 'إذن إرجاع بضاعة قبل الفوترة — ليس إشعارًا دائنًا ضريبيًا.' : 'إذن تسليم بضاعة — ليس فاتورة ضريبية؛ تصدر الفاتورة بالكمية المسلَّمة.'}</p>`;
 }
-export { soOn, soSodOn, DN_MV_PRE, dnMoveId, SQ_APPR_METHODS, SQ_APPR_AR, SO_ST_AR, soNext, dnNext, sqApproveCheck, sqApprove, soCreateCheck, soCreate, soProgress, dnPlan, soDnRef, soSlices, soLineAlloc, soDeliveredUpTo, dnReturnable, soInvoiceDraft, soInvoiceCheck, soInvLines, soEnd, soAwaiting, dnHtml };   // v56.300 أمر البيع والتسليم
+export { soOn, soSodOn, DN_MV_PRE, dnMoveId, SQ_APPR_METHODS, SQ_APPR_AR, SO_ST_AR, soNext, dnNext, sqApproveCheck, sqApprove, soCreateCheck, soCreate, soProgress, dnPlan, soDnRef, soSlices, soLineAlloc, soDeliveredUpTo, dnReturnable, soInvoiceDraft, soInvoiceCheck, soInvLines, soEnd, soAwaiting, soAwaitingAt, dnHtml };   // v56.300 أمر البيع والتسليم
 
 /* (4) تعديل ضريبة المخرجات للدين المعدوم — org.badDebtVat = { on, minMonths, ok } (المدة يُدخلها المالك ويُوسمها «أكّده المختص»؛ لا قيمة افتراضية).
    على مستند الشطب (eclDocs kind 'wo' — فاتورة مبيعات أو مستند ذمة الكاشير pos:) حقلان اختياريان: bdv (ضريبة الجزء المشطوب) وbdvRef (مرجع شهادة المحاسب القانوني/المستند البديل).

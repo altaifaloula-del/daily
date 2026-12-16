@@ -388,3 +388,28 @@ test('بصمة الفاتورة (المراجعة 2، بند 13): تخصيص ش�
   const bad = { ...I, lines: I.lines.map(l => ({ ...l, alloc: l.alloc.map(z => ({ ...z, wh: 'wh-x' })) })) };
   assert.equal(E.siVerify([bad]).ok, false);
 });
+
+test('قرار المالك 2026-12-16: تنبيه قائمة إقفال الشهر «سُلِّم ولم يُفوتر» كما في نهاية الشهر — لا يمنع القفل، ولا تُخفيه فاتورة الشهر التالي', () => {
+  const { next } = withOrder();
+  const d1 = deliver(next, 6, { id: 'dn1' }).next;   // تسليم 2026-01-06
+  const A = E.buildAccounting(perp(), d1);
+  const chk = (d, m) => E.closeAutoChecks(E.buildAccounting(perp(), d), d, m, perp()).find(x => x.k === 'soawait');
+  const c = chk(d1, '2026-01');
+  assert.ok(c && c.soft && c.n === 1, 'تنبيه لين في يناير'); assert.equal(c.amt, 650, '6×100 سجاد + خدمة التركيب 50 بانتظار الفوترة بعد التسليم');
+  const I = invFrom(org(), d1, { 0: 6 }, { date: '2026-02-02' });
+  const d2 = { ...d1, salesInvoices: [I] };
+  assert.ok(chk(d2, '2026-01'), 'فاتورة فبراير لا تُخفي تنبيه يناير');
+  assert.equal(chk(d2, '2026-02'), undefined, 'فُوتر في فبراير ⇒ لا تنبيه');
+  assert.equal(E.soAwaitingAt(org(), d1, '2026-01-05').length, 0, 'قبل التسليم لا شيء');
+  assert.ok(A);
+});
+
+test('قرار المالك 2026-12-16: بعد إطفاء المفتاح تُكمَل الأوامر القائمة تسليمًا وفوترة، ولا يُنشأ أمر جديد', () => {
+  const { next } = withOrder();
+  const off = org({ soFlow: { on: false } });
+  const r = deliver(next, 4, { id: 'dn1' }, off);
+  assert.ok(!r.err, r.err);
+  const I = invFrom(off, r.next, { 0: 4 });
+  assert.equal(E.soInvoiceCheck(off, r.next, I).err || '', '');
+  assert.match(E.soCreate(off, { ...r.next, salesQuotes: [approved()] }, 'q1', { date: '2026-01-05', branchId: 'b1', whId: 'wh-main', id: 'so2', td: TD }, me).err || '', /مفعّل|مفعل/);
+});
