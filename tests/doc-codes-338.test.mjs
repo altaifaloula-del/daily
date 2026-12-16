@@ -3,7 +3,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildEngine } from './build-engine.mjs';
-import { docCodesOn, jePre, jeAlias, jeNumOn, jeNumPer, jeStamp, docStamp, docNoOn, docNoPer, docNoNext } from '../je-core.js';
+import { codesStamp, CODE_COLS, docCodesOn, jePre, jeAlias, jeNumOn, jeNumPer, jeStamp, docStamp, docNoOn, docNoPer, docNoNext } from '../je-core.js';
 let E; before(async () => { E = await buildEngine(); });
 const CD = { docNo: { codes: true } }, OFF = {}, DN = { docNo: { on: true } };
 
@@ -89,4 +89,26 @@ test('الإعداد في بطاقة ترقيم المستندات ويُسجَ�
   const a = fs.readFileSync('mods/acct/Accounting.jsx', 'utf8');
   assert.match(a, /docStamp\(d\.journalManual, \[\.\.\.P\], jePre\(org\), 'jeNo', jePer, false, jeAlias\(org\)\)/);
   assert.match(a, /jeStamp\(d\.journalManual, rs, jePer, org\)/);
+});
+
+test('كل مستند تسلسلي: الطبقة المركزية ترقّم الجديد فقط (طلبات وتحويلات وطلبات شراء وعروض أسعار ودفعات وتحصيلات) ولا تمس القديم ولا الموقَّع', () => {
+  const prev = { whTransfers: [{ id: 'a', no: 'TRF-20261101-AAA', date: '2026-11-01' }, { id: 'a2', no: 'REQ-2026-12-0004', date: '2026-12-01' }], rfqs: [{ id: 'q0', no: 'RFQ-000007' }],
+    invoices: [{ id: 'i1', date: '2026-12-01', payments: [{ id: 'legacy', amount: 9 }, { id: 'p1', amount: 5, no: 'PAY-2026-12-0001' }, { id: 'p0', amount: 4 }] }],
+    salesInvoices: [{ id: 's1', no: 'INV-2026-00001', receipts: [{ id: 'r0', amount: 10 }] }] };
+  const snap = JSON.stringify(prev);
+  const next = { ...prev, whTransfers: [{ id: 'b', no: 'REQ-20261216-XYZ', date: '2026-12-16' }, { id: 'c', no: 'TRF-20261216-QQQ', date: '2026-12-16', sigSubmit: 'g1' }, ...prev.whTransfers],
+    purchaseReqs: [{ id: 'pr', no: 'PR-20261216-K1', date: '2026-12-16' }], rfqs: [{ id: 'q1', no: 'RFQ-000008', date: '2026-12-16' }, ...prev.rfqs],
+    invoices: [{ ...prev.invoices[0], payments: [...prev.invoices[0].payments, { id: 'p2', amount: 3, date: '2026-12-16' }] }, { id: 'i2', date: '2026-12-16', payments: [{ id: 'p3', amount: 7 }] }],
+    salesInvoices: [{ ...prev.salesInvoices[0], receipts: [...prev.salesInvoices[0].receipts, { id: 'r1', amount: 20, date: '2026-12-16' }] }] };
+  const r = codesStamp(prev, next, CD, '2026-12-16');
+  assert.deepEqual(r.whTransfers.map(x => x.no), ['REQ-2026-12-0005', 'TRF-20261216-QQQ', 'TRF-20261101-AAA', 'REQ-2026-12-0004'], 'الجديد يكمل عدّ رمزه في الشهر، والموقَّع والقديم كما هما');
+  assert.equal(r.purchaseReqs[0].no, 'PR-2026-12-0001'); assert.deepEqual(r.rfqs.map(x => x.no), ['RFQ-2026-12-0001', 'RFQ-000007']);
+  assert.deepEqual(r.invoices[0].payments.map(y => y.no), [undefined, 'PAY-2026-12-0001', undefined, 'PAY-2026-12-0002'], 'الدفعة القديمة بلا رقم تبقى بلا رقم');
+  assert.equal(r.invoices[1].payments[0].no, 'PAY-2026-12-0003');
+  assert.deepEqual(r.salesInvoices[0].receipts.map(y => y.no), [undefined, 'RCPT-2026-000001'], 'تحصيل المبيعات سنوي');
+  assert.equal(JSON.stringify(prev), snap, 'القديم لم يُمس');
+  assert.equal(codesStamp(prev, next, OFF, '2026-12-16'), next, 'بلا الرموز: كما كان حرفيًا');
+  assert.equal(codesStamp(prev, prev, CD, '2026-12-16'), prev, 'بلا تغيير لا شيء يُرقَّم');
+  assert.ok(CODE_COLS.includes('zakatDocs') && CODE_COLS.includes('invWd'));
+  assert.match(fs.readFileSync('App.jsx', 'utf8'), /if \(r\) r = codesStamp\(d, r, orgNow\.current, today\(\)\);/);
 });

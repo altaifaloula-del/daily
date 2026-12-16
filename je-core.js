@@ -117,3 +117,41 @@ export function jeRisk(list) {
     return { j, total: t, flags: f }; }).filter(x => x.flags.length).sort((a, b) => b.flags.length - a.flags.length || b.total - a.total);
 }
 export const jeDraftKey = (me) => 'mizan:jeDraft:' + ((me && (me.id || me.name)) || '');
+/* v56.338 — قرار المالك 2026-12-16: «كل شيء يحتاج ترقيم تسلسلي اقترح له رمز حتى المدفوعات» — يُستدعى مركزيًا عند الحفظ (على أحدث نسخة) مع الرموز الموحّدة.
+   السجل الجديد فقط (معرّف لم يكن في القائمة قبل الحفظ) في المجموعات أدناه يأخذ رمزه الحالي (الحروف قبل أول «-») بصيغة رمز-سنة-شهر-تسلسل
+   إن لم يكن بها، ودفعة المورد الجديدة PAY-سنة-شهر-تسلسل، وتحصيل فاتورة المبيعات الجديد RCPT-سنة-تسلسل (سنوي كالمبيعات).
+   لا يُمس سجل قديم ولا سجل موقَّع (توقيعه على محتواه)، ولا يُعاد استعمال رقم. */
+export const CODE_COLS = ['whTransfers', 'purchaseReqs', 'invWd', 'eclDocs', 'impairDocs', 'prepaids', 'priorFixes', 'reserveDocs', 'zakatDocs', 'rfqs'];
+const codedRe = /^[A-Z]{2,6}-\d{4}(-\d{2})?-\d{4,9}$/;
+const isSigned = (x) => Object.keys(x || {}).some(k => /^sig/.test(k));
+const dateOf = (x, td) => (/^\d{4}-\d{2}-\d{2}/.test(String((x && x.date) || '')) ? String(x.date) : td);
+/** يرقّم الجديد في مجموعة واحدة؛ يرجع القائمة نفسها إن لم يتغير شيء */
+export function codesStampList(prevList, list, per, td) {
+  if (!Array.isArray(list)) return list;
+  const had = new Set((prevList || []).map(x => x && x.id)); let L = list, ch = false;
+  list.forEach((x, i) => { if (!x || had.has(x.id) || isSigned(x) || codedRe.test(String(x.no || ''))) return;
+    const p = (/^([A-Z]{2,6})-/.exec(String(x.no || '')) || [])[1]; if (!p) return;
+    const no = docNoNext(L, 'no', p, dateOf(x, td), per); if (!ch) { L = list.slice(); ch = true; } L[i] = { ...x, no }; });
+  return L;
+}
+/** يرقّم الدفعات/التحصيلات الجديدة داخل المستندات (arr = 'payments' أو 'receipts') */
+export function codesStampSub(prevList, list, arr, p, per, td) {
+  if (!Array.isArray(list)) return list;
+  const old = new Set(); (prevList || []).forEach(d => ((d && d[arr]) || []).forEach(y => y && y.id != null && old.add(d.id + '|' + y.id)));
+  const flat = () => { const a = []; (L || []).forEach(d => ((d && d[arr]) || []).forEach(y => a.push(y))); return a; };
+  let L = list, ch = false;
+  list.forEach((d, i) => { const ys = (d && d[arr]) || []; if (!ys.length) return; let ys2 = ys, c2 = false;
+    ys.forEach((y, j) => { if (!y || y.no || y.id === 'legacy' || old.has(d.id + '|' + y.id) || !(Number(y.amount) || 0)) return;
+      const no = docNoNext(flat(), 'no', p, dateOf(y, dateOf(d, td)), per); if (!c2) { ys2 = ys.slice(); c2 = true; } ys2[j] = { ...y, no };
+      if (!ch) { L = list.slice(); ch = true; } L[i] = { ...d, [arr]: ys2 }; });
+  });
+  return L;
+}
+/** الطبقة المركزية: prev/next = ملف العمليات قبل الحفظ وبعده. بلا الرموز: next نفسه حرفيًا */
+export function codesStamp(prev, next, org, td) {
+  if (!docCodesOn(org) || !next) return next; const per = docNoPer(org); let r = next;
+  CODE_COLS.forEach(k => { if (Array.isArray(r[k]) && r[k] !== (prev || {})[k]) { const s = codesStampList((prev || {})[k], r[k], per, td); if (s !== r[k]) r = { ...r, [k]: s }; } });
+  if (Array.isArray(r.invoices) && r.invoices !== (prev || {}).invoices) { const s = codesStampSub((prev || {}).invoices, r.invoices, 'payments', 'PAY', per, td); if (s !== r.invoices) r = { ...r, invoices: s }; }
+  if (Array.isArray(r.salesInvoices) && r.salesInvoices !== (prev || {}).salesInvoices) { const s = codesStampSub((prev || {}).salesInvoices, r.salesInvoices, 'receipts', 'RCPT', 'y', td); if (s !== r.salesInvoices) r = { ...r, salesInvoices: s }; }
+  return r;
+}
