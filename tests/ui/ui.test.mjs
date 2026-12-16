@@ -12008,7 +12008,7 @@ test('v56.284 لوحة الربحية: موردو المواد بالمنتقي 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.278 دمج مستودع الفرع في المخزون والمنتجات: الإدارة ترى قسمًا داخل المخزون بلا تطبيق منفصل، والفرع كما هو', async () => {
+test('v56.311 دمج مستودع الفرع في المخزون والمنتجات: الإدارة ترى قسمًا داخل المخزون بلا تطبيق منفصل، والفرع كما هو', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/inv-merge-278'; fs.mkdirSync(dir, { recursive: true });
   { const h = await open({ viewport: { width: 1300, height: 900 } }, 'live/Launcher/admin'); await h.p.waitForTimeout(400);
     const t = await h.p.locator('.rms').innerText();

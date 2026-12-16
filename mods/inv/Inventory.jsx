@@ -22,7 +22,7 @@ import { roleHasTab } from '../../App.jsx';   // v56.90 «واجهة العمل 
 import { InvTopMenu } from '../shell/ShellHub.jsx';
 import { ItemsApp } from '../shell/ItemsApp.jsx';
 import { NrvCard } from './NrvCard.jsx';   // v56.174 (CS-01)
-import { BranchWarehouse } from './BranchWarehouse.jsx';   // v56.278 مستودع الفرع قسم داخل المخزون
+import { BranchWarehouse } from './BranchWarehouse.jsx';   // v56.311 مستودع الفرع قسم داخل المخزون
 import { nrvOn, canApproveJe } from '../../App.jsx';
 import { normScan } from '../../App.jsx';
 import { posBarcodeOn, posBarcodeErr } from '../../pos-barcode.js';   // v56.270 المعارض م1: باركود المنتج (معطّل افتراضيًا)
@@ -40,7 +40,7 @@ export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg
   const [prepF, setPrepF] = useState(null);         // v40.7 نموذج تحضيرة (وصفة فرعية)
   const [menuQty, setMenuQty] = useState({});        // v12.4 مسودة كميات البيع الشهرية لهندسة القائمة
   const [ivD, setIvD] = useState(() => { const v = org.invValuation || {}; return { enabled: !!v.enabled, auto: v.auto !== false, asOf: v.asOf || today(), value: v.value != null ? String(v.value) : '' }; });
-  // v56.278 (قرار المالك «للجميع فورًا»): من يملك فعليًا (الدور ± الإتاحة والحجب الفردي) شاشة مستودع الفرع والمخزون معًا يرى مستودع الفرع قسمًا هنا بدل تطبيق منفصل
+  // v56.311 (قرار المالك «للجميع فورًا»): من يملك فعليًا (الدور ± الإتاحة والحجب الفردي) شاشة مستودع الفرع والمخزون معًا يرى مستودع الفرع قسمًا هنا بدل تطبيق منفصل
   const brWhOn = (brWhTab != null ? !!brWhTab : roleHasTab(me, 'whbranch')) && whOn(org) && whOf(org).some(w => w.kind === 'branch');
   useEffect(() => { if (invIntent && invIntent.v) setView(invIntent.v); }, [invIntent && invIntent.ts]);
   const shellRec = shell && (view === 'items' || view === 'vouchers');   // الشاشتان بالواجهة الجديدة (بقية الأقسام كما هي تحت الشريط العلوي)
@@ -487,7 +487,7 @@ export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg
         </div>
       )}
 
-      {view === 'brwh' && brWhOn && <BranchWarehouse org={org} ops={ops} me={me} myBranches={myBranches} commit={commit} say={say} />}   {/* v56.278 قرار المالك: مستودع الفرع قسم داخل المخزون والمنتجات */}
+      {view === 'brwh' && brWhOn && <BranchWarehouse org={org} ops={ops} me={me} myBranches={myBranches} commit={commit} say={say} />}   {/* v56.311 قرار المالك: مستودع الفرع قسم داخل المخزون والمنتجات */}
       {view === 'wh' && <WarehousesPanel org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
 
       {view === 'moves' && (
