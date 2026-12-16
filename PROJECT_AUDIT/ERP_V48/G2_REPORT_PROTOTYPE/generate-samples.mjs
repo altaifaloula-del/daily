@@ -4,7 +4,7 @@ import { buildEngine } from '/home/claude/daily/tests/build-engine.mjs';
 const E = await buildEngine();
 const logo = 'data:image/png;base64,' + fs.readFileSync('/home/claude/daily/public/mithqal-192.png').toString('base64');
 const org = { company: { name: 'مطاعم الواحة', taxNumber: '300123456700003', address: 'الرياض — حي تجريبي', logoUrl: logo } };
-const meta = { user: 'مجاهد', source: 'مِثقال v50.0', at: '2026-11-19T10:30:00Z' };
+const meta = { user: 'ماهر', source: 'مِثقال v50.0', at: '2026-11-19T10:30:00Z' };
 const S = [
   { id: 'list', template: 'list', title: 'سجل فواتير الموردين', sub: 'من 2026-11-01 إلى 2026-11-30', meta, filters: [['الفرع', 'كل الفروع'], ['الحالة', 'الكل']],
     columns: [{ key: 'd', label: 'التاريخ', type: 'date' }, { key: 'no', label: 'رقم الفاتورة' }, { key: 's', label: 'المورد' }, { key: 'net', label: 'الصافي', type: 'money', total: 'sum' }, { key: 'vat', label: 'الضريبة', type: 'money', total: 'sum' }, { key: 't', label: 'الإجمالي', type: 'money', total: 'sum' }],
