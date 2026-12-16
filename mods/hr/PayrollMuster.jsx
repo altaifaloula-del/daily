@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Users, Wallet, TrendingDown, Landmark, FileText, Printer, Download } from 'lucide-react';
 import { Kpi, makeXlsx, money, payrollRowsOf, printA4, sum, attToday } from '../../App.jsx';
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
-import { AttWatchPanel } from './AttWatchPanel.jsx';   // v56.324 R1 المرحلة 1: مؤشرات الحضور (org.attWatch.on، مطفأ افتراضيًا)
+import { AttWatchPanel } from './AttWatchPanel.jsx';   // v56.337 R1 المرحلة 1: مؤشرات الحضور (org.attWatch.on، مطفأ افتراضيًا)
 
 export function PayrollMuster({ org, ops, me, myBranches, scoped, say }) {
   const [month, setMonth] = useState(attToday().slice(0, 7));

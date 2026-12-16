@@ -12745,7 +12745,7 @@ test('v56.325 تقرير التشغيل التجريبي لأداة النقل �
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-/* v56.324 — R1 المرحلة 1 (الخيار «ج»، قرارات المالك 2026-12-16): «مؤشرات الحضور قبل اعتماد الرواتب» في مسير الرواتب — كشف فقط، مطفأ افتراضيًا.
+/* v56.337 — R1 المرحلة 1 (الخيار «ج»، قرارات المالك 2026-12-16): «مؤشرات الحضور قبل اعتماد الرواتب» في مسير الرواتب — كشف فقط، مطفأ افتراضيًا.
    الجولة الثانية (مراجعات الأمن والمحاسبة والتصميم): شبهة / «غير مؤكد» / «حُذف بمسار معتمد» للعلم، «المؤشر» ثاني عمود، خطأ ثابت داخل البطاقة،
    ولقطات AR 390/768/1440 وEN 390/1440 وبطاقة الإعداد بحالتيها. خارج Firestore تُحقن السجلات وسطور التدقيق بخطّاف window.__p3Test (نمط v56.83). كل البيانات وهمية. */
 const AW_DIR = 'PROJECT_AUDIT/V56/design/att-watch-324', AW_CLK = { at: '2026-12-16T09:00:00Z', tz: 'Asia/Riyadh' };
@@ -12777,7 +12777,7 @@ const awOpen = async (lang, w, skewMin) => {
   const card = p.locator('[data-attw-card]'); await card.locator('[data-attw-run]').click(); await p.waitForTimeout(500);
   return { p, ctx, errs, card };
 };
-test('v56.324 مؤشرات الحضور: مطفأ ⇒ لا لوحة؛ بلا نسخ ⇒ ملاحظة؛ شبهة + غير مؤكد + حذف معتمد للعلم، «المؤشر» ثانيًا، والملخص لا يقول «نظيف» مع غير مؤكد، وخطأ ثابت، وExcel، ولا كتابة', async () => {
+test('v56.337 مؤشرات الحضور: مطفأ ⇒ لا لوحة؛ بلا نسخ ⇒ ملاحظة؛ شبهة + غير مؤكد + حذف معتمد للعلم، «المؤشر» ثانيًا، والملخص لا يقول «نظيف» مع غير مؤكد، وخطأ ثابت، وExcel، ولا كتابة', async () => {
   fs.mkdirSync(AW_DIR, { recursive: true });
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/hr:muster', AW_CLK);
   await p.evaluate(() => window.setOps(o => ({ ...o, attendanceEvents: [{ id: 'w1', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-12-10T08:00:00+03:00' }] }))); await p.waitForTimeout(200);

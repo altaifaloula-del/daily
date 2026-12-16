@@ -162,8 +162,9 @@ parts.push(P109);
 import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم v56.302 ثم v56.316) روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)
 parts.push(P110);
 import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع والتسليم (b104/P121)
-import * as P121 from './b104-att-watch.js';   // v56.324 مؤشرات الحضور قبل اعتماد الرواتب (R1 المرحلة 1)
 parts.push(P121);
+import * as P130 from './b105-att-watch.js';   // v56.337 مؤشرات الحضور قبل اعتماد الرواتب (R1 المرحلة 1) (b105/P130)
+parts.push(P130);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

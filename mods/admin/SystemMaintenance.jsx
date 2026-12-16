@@ -36,7 +36,7 @@ import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعد
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
 import { finImmutOn, fiToggleOrg, fiTrsToggleOrg, FI_TRS_NEED_MSG, opstFixPlan, opstFixExec } from '../../App.jsx';   // v56.79 قرار المالك O1: ثبات السجلات المالية
 import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState, opsrLockDay, trFlippedRows } from '../../App.jsx';
-import { attWatchOn, attWatchSkew, attWatchSetOrg } from '../../App.jsx';   // v56.324 R1 المرحلة 1: مؤشرات الحضور (كشف فقط)
+import { attWatchOn, attWatchSkew, attWatchSetOrg } from '../../App.jsx';   // v56.337 R1 المرحلة 1: مؤشرات الحضور (كشف فقط)
 import { OPSH_KINDS, OPSH_AR, OPSH_POLICY, opshOn, opshLoad, opshCompareAll, opshState, opshToggleOrg, hrMarkBackfillPlan, hrMarkBackfillApply, snapPut, nowISO as hrNowISO, Modal as HrModal } from '../../App.jsx';   // v56.83 المرحلة 3 الأولوية 5: سجلات الموارد البشرية المحمية   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
 import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry, opsrBusy } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
@@ -1708,7 +1708,7 @@ export function TrsRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
     </div>);
 }
 
-/* v56.324 — R1 المرحلة 1 (قرارات المالك 2026-12-16): مفتاح «مؤشرات الحضور قبل اعتماد الرواتب» (org.attWatch.on، مطفأ افتراضيًا) وعتبة فرق الوقت
+/* v56.337 — R1 المرحلة 1 (قرارات المالك 2026-12-16): مفتاح «مؤشرات الحضور قبل اعتماد الرواتب» (org.attWatch.on، مطفأ افتراضيًا) وعتبة فرق الوقت
    org.attWatch.skewMin بالدقائق بلا قيمة افتراضية (س8). كشف فقط: لا يمنع الاعتماد ولا يكتب شيئًا غير الإعداد. لمسؤول النظام وحده (نمط HrRecordsCard). */
 export function AttWatchCard({ org, commitOrg, say, isAdm }) {
   const on = attWatchOn(org), cur = attWatchSkew(org && org.attWatch && org.attWatch.skewMin), mirror = opshOn(org);

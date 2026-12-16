@@ -5964,7 +5964,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.335';
+const APP_VER = 'v56.337';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -23329,7 +23329,7 @@ function opshToggleOrg(o, on, at) {
   return { ...o, opsRecords: { ...(o.opsRecords || {}), hr: on ? { ...cur, on: true, since: cur.since || t } : { ...cur, on: false, offAt: t } } };
 }
 export { OPSH_GEO_M, opshAttData, OPSH_KINDS, OPSH_POLICY, OPSH_AR, OPSH_SPECS, OPSH_VOID_ROLES, OPSH_DATE, opshOn, opshHook, opshPlan, opshMirror, opshQueue, opshState, opshCompareAll, opshLoad, opshToggleOrg, attDay, attMonth };
-/* ══════ v56.324 — R1 المرحلة 1 (الخيار «ج»، docs/design/ATT_WRITE_GUARD_DESIGN.md — قرارات المالك 2026-12-16): مؤشرات أحداث الحضور قبل اعتماد الرواتب ══════
+/* ══════ v56.337 — R1 المرحلة 1 (الخيار «ج»، docs/design/ATT_WRITE_GUARD_DESIGN.md — قرارات المالك 2026-12-16): مؤشرات أحداث الحضور قبل اعتماد الرواتب ══════
    كشف فقط: تنبيه لا يمنع شيئًا (س9). المفتاح org.attWatch.on مطفأ افتراضيًا (لا قراءة ولا شاشة)، ولا معنى له دون النسخ الموازي opshOn(org).
    المقارنة بالمكتبة القائمة (opsrCompare) بين ملف الفرع والسجل المحمي ops_rec. ثلاث فئات (الجولة الثانية — مراجعة الأمن والمحاسبة):
    (1) شبهة ATT_WATCH_SUS:
