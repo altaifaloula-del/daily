@@ -148,3 +148,32 @@ export function rwFinalAmt(r, advances) {
   const A = (advances || []).filter(a => a && a.rewardId === r.id && a.status !== 'void' && !a.voidAt && !a.voidedAt && String(a.employeeId || '') === String(r.employeeId || ''));
   return A.length ? Math.round(A.reduce((s, a) => s + (Number(a.amount) || 0), 0) * 100) / 100 : null;
 }
+
+/* ===== v56.263 (H4) — تنظيف نسخ الفروع القديمة بعد التحويل إلى الفصل (قرار المالك: تنظيف بعد الفصل) =====
+   القسيمة/الإشعار الصادر قبل الفصل يُجرَّد فقط إن وُجدت نسخته المحمية بالمبلغ نفسه (slipAmt: Map id⇒amount من hr_slips) — وإلا يبقى ويُعدّ.
+   طلب المكافأة/الجزاء المعتمد يبقى بالمقترح ويُعلَّم «النهائي محجوب»، والغرامة المعتمدة تُحجب. نقية: تعيد الأجزاء الجديدة والأعداد. */
+export function hrsStripLegacy(ops, slipAmt) {
+  const o = ops || {}; const n = { docs: 0, missing: 0, rw: 0, cr: 0 }; const missing = [];
+  const hrSignDocs = (o.hrSignDocs || []).map(d => {
+    if (!d || !SLIP_TYPES.includes(d.docType) || d.amtHidden) return d;
+    if (d.docType === 'corrective' && !(Number(d.amount) > 0)) return d;   // المحضر بلا غرامة على المسار القديم (قرار المالك)
+    const v = slipAmt && slipAmt.get(String(d.id)); const a = v && typeof v === 'object' ? v.amount : v;
+    // مدقق الأمن H4-9: المبلغ والموظف معًا
+    if (a === undefined || a === null || Math.abs((Number(a) || 0) - (Number(d.amount) || 0)) >= 0.005 || (v && typeof v === 'object' && v.employeeId !== String(d.employeeId || ''))) { n.missing++; missing.push(d.id); return d; }
+    n.docs++; return hrsStrip(d);
+  });
+  // مدقق الأمن H4-3: لا يُحجب نهائي مكافأة/غرامة إلا إن وُجدت سلفته المركزية غير الملغاة لنفس الموظف بالمبلغ نفسه (المرجع الباقي)
+  const advSum = (f, id, emp) => { const A = (o.advances || []).filter(a => a && a[f] === id && a.status !== 'void' && !a.voidAt && !a.voidedAt && String(a.employeeId || '') === String(emp || ''));
+    return A.length ? A.reduce((s, a) => s + (Number(a.amount) || 0), 0) : null; };
+  const rewardRequests = (o.rewardRequests || []).map(r => {
+    if (!r || r.status !== 'approved' || r.finalHidden) return r;
+    const s = advSum('rewardId', r.id, r.employeeId); if (s === null || Math.abs(s - (Number(r.amount) || 0)) >= 0.005) { n.missing++; missing.push(r.id); return r; }
+    n.rw++; const { proposedAmount, ...x } = r; return { ...x, amount: proposedAmount !== undefined ? proposedAmount : r.amount, finalHidden: true };
+  });
+  const hrCorrective = (o.hrCorrective || []).map(c => {
+    if (!c || c.status !== 'approved' || c.fineHidden || !(Number(c.fineAmount) > 0)) return c;
+    const s = advSum('correctiveId', c.id, c.employeeId); if (s === null || Math.abs(s - Number(c.fineAmount)) >= 0.005) { n.missing++; missing.push(c.id); return c; }
+    n.cr++; return { ...c, fineAmount: null, fineHidden: true };
+  });
+  return { hrSignDocs, rewardRequests, hrCorrective, n, missing };
+}
