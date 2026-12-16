@@ -32,7 +32,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
   const [view, setView] = useState('items');        // items | moves | count | recipes
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [itemF, setItemF] = useState(null);         // نموذج صنف
-  const [binWh, setBinWh] = useState(MAIN_WH);       // v56.285 (طلب المالك): المستودع المختار لموقع التخزين
+  const [binWh, setBinWh] = useState(MAIN_WH);       // v56.313 (طلب المالك): المستودع المختار لموقع التخزين
   useEffect(() => { if (!itemF) setBinWh(MAIN_WH); }, [!itemF]);   // يبدأ كل نموذج بالمستودع الرئيسي
   const [impF, setImpF] = useState(null);           // v30.3 استيراد أصناف من Excel/CSV: {name, grid, map, start, update, opening}
   const [impConf, setImpConf] = useState(null);     // v56.85 (قرار المالك): تأكيد صريح قبل إضافة رصيد افتتاحي فوق رصيد صنف موجود
@@ -744,7 +744,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
             <Field label={'التكلفة المرجعية / ' + (itemF.unit || 'الوحدة')}><input className="inp n" inputMode="decimal" value={itemF.cost} onChange={e => setItemF(f => ({ ...f, cost: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             {isStocked(itemF) && <Field label="حد الطلب الأدنى"><input className="inp n" inputMode="decimal" value={itemF.minQty} onChange={e => setItemF(f => ({ ...f, minQty: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>}
           </div>
-          {isStocked(itemF) && (() => {   // v56.285 (طلب المالك): قائمة منسدلة للمستودع وخانة واحدة لموقعه بدل حقل لكل مستودع — البيانات كما هي (item.bins)
+          {isStocked(itemF) && (() => {   // v56.313 (طلب المالك): قائمة منسدلة للمستودع وخانة واحدة لموقعه بدل حقل لكل مستودع — البيانات كما هي (item.bins)
             const W = [{ id: MAIN_WH, name: whOf(org).length ? (whOf(org).find(w => w.id === MAIN_WH) || {}).name || 'المستودع الرئيسي' : 'المخزن' }, ...whOf(org).filter(w => w.id !== MAIN_WH)];
             const cur = W.some(w => w.id === binWh) ? binWh : MAIN_WH; const binOf = (id) => ((itemF.bins || {})[id]) ?? itemBin(itemF, id);
             const others = W.filter(w => w.id !== cur && String(binOf(w.id) || '').trim());

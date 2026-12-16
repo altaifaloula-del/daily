@@ -12008,7 +12008,7 @@ test('v56.284 لوحة الربحية: موردو المواد بالمنتقي 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.285 موقع التخزين بقائمة منسدلة: تختار المستودع ثم تكتب موقعه، والمواقع الأخرى سطرًا واحدًا، والحفظ كما كان', async () => {
+test('v56.313 موقع التخزين بقائمة منسدلة: تختار المستودع ثم تكتب موقعه، والمواقع الأخرى سطرًا واحدًا، والحفظ كما كان', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/inv-bin-285'; fs.mkdirSync(dir, { recursive: true });
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 }, 'live/Inventory/admin/items');
   await p.waitForTimeout(300);

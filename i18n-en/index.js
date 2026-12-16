@@ -141,7 +141,7 @@ import * as P104 from './b100-rfq-sup-search.js';   // منتقي موردي ط�
 parts.push(P104);
 import * as P103 from './b91-pos-barcode.js';   // v56.293 المعارض م1: الباركود في شاشة البيع
 parts.push(P103);
-import * as P106 from './b99-inv-bin.js';   // v56.285 موقع التخزين بقائمة منسدلة
+import * as P106 from './b99-inv-bin.js';   // v56.313 موقع التخزين بقائمة منسدلة
 parts.push(P106);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
