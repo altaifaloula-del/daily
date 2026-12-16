@@ -14,7 +14,7 @@ export function purchaseCfgForm(org) {
   const alertPct = pc.priceAlertPct != null ? Number(pc.priceAlertPct) || 0 : 5;
   const varTol = pc.invVarPct != null && pc.invVarPct !== '' ? Math.max(0, Number(pc.invVarPct) || 0) : 2;
   return { approvalLimit: String(Number(pc.approvalLimit) || ''), priceAlertPct: String(alertPct), saleDeduct: !!pc.saleDeductFrom, saleDeductFrom: pc.saleDeductFrom || '',
-    perpetual: !!pc.perpetualFrom, perpetualFrom: pc.perpetualFrom || today().slice(0, 7), inspect: !!pc.inspect, invVarPct: String(varTol), fx: !!pc.fx, aiRead: aiInvOn(org), supBal: supBalOn(org), landed: landedOn(org), landedBy: landedBy(org), costAdj: costAdjOn(org) };
+    perpetual: !!pc.perpetualFrom, perpetualFrom: pc.perpetualFrom || today().slice(0, 7), inspect: !!pc.inspect, invVarPct: String(varTol), fx: !!pc.fx, aiRead: aiInvOn(org), supBal: supBalOn(org), landed: landedOn(org), landedBy: landedBy(org), costAdj: costAdjOn(org), mergeInv: pc.mergeInv === true, noPoWarn: pc.noPoWarn === true };
 }
 
 /** النموذج: نافذة في شاشة المشتريات (inline=false)، أو داخل بطاقة «إعدادات التطبيق» (inline) بزر حفظ تحته */
@@ -25,7 +25,10 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
     const next = { approvalLimit: Math.max(0, Number(f.approvalLimit) || 0), priceAlertPct: Math.max(0, Number(f.priceAlertPct) || 0), perpetualFrom: f.perpetual ? (f.perpetualFrom || today().slice(0, 7)) : '', inspect: !!f.inspect, invVarPct: Math.max(0, Number(f.invVarPct) || 0), fx: !!f.fx, aiRead: !!f.aiRead,   // v56.55 (F)
       saleDeductFrom: f.perpetual && f.saleDeduct ? (f.saleDeductFrom || today()) : '',   // v46.3
       // v56.95: لا يُكتب المفتاح إلا إن فُعّل أو كان مكتوبًا من قبل — حفظ الإعدادات بلا لمسه يبقى كما كان حرفيًا
-      ...(f.supBal || supBalOn(org) || ((org && org.purchaseCfg) || {}).supBal != null ? { supBal: !!f.supBal } : {}) };
+      ...(f.supBal || supBalOn(org) || ((org && org.purchaseCfg) || {}).supBal != null ? { supBal: !!f.supBal } : {}),
+      // v56.328: الدمج والتنبيه — لا يُكتب المفتاح إلا إن فُعّل أو كان مكتوبًا من قبل
+      ...(f.mergeInv || ((org && org.purchaseCfg) || {}).mergeInv != null ? { mergeInv: !!f.mergeInv } : {}),
+      ...(f.noPoWarn || ((org && org.purchaseCfg) || {}).noPoWarn != null ? { noPoWarn: !!f.noPoWarn } : {}) };
     if (next.saleDeductFrom) { const noWh = (org.branches || []).filter(b => b.isActive !== false && !whOf(org).some(w => w.kind === 'branch' && w.branchId === b.id && w.active !== false));
       if (noWh.length && !window.confirm('خصم المبيعات يتم من مستودع الفرع. هذه الفروع بلا مستودع فلن تُخصم مبيعاتها: ' + noWh.map(b => b.name).join('، ') + '\n\nمتابعة؟')) return; }
     // v56.131: لا يُكتب org.landedCfg إلا إن فُعّل أو كان مكتوبًا من قبل — حفظ الإعدادات بلا لمسه يبقى كما كان حرفيًا
@@ -37,6 +40,8 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
     const ok = await commitOrg(d => ({ ...d, purchaseCfg: { ...(d.purchaseCfg || {}), ...next }, ...(lndW ? { landedCfg: { ...(d.landedCfg || {}), ...lndNext } } : {}), ...(caW ? { costAdjCfg: { ...(d.costAdjCfg || {}), on: caNext } } : {}) }), { actionType: 'update', targetType: 'purchase_settings', targetId: 'purchaseCfg', need: 'edit', title: 'إعدادات المشتريات والمخزون',
       details: 'حد الاعتماد ' + money(next.approvalLimit) + ' · تنبيه السعر ' + next.priceAlertPct + '% · الجرد المستمر ' + (next.perpetualFrom || 'موقوف') + ' · مسار الفحص ' + (next.inspect ? 'مفعّل (تسامح ' + next.invVarPct + '%)' : 'موقوف') + ' · خصم المبيعات من المخزون ' + (next.saleDeductFrom ? 'من ' + next.saleDeductFrom : 'موقوف') + ' · قراءة الفواتير بالذكاء الاصطناعي ' + (next.aiRead ? 'مفعّلة (مقترح فقط)' : 'موقوفة')
         + (next.supBal !== undefined && next.supBal !== supBalOn(org) ? ' · بطاقة رصيد المورد: ' + (next.supBal ? 'مُطفأة ← مُفعّلة' : 'مُفعّلة ← مُطفأة') : '')
+        + (next.mergeInv !== undefined && next.mergeInv !== (((org && org.purchaseCfg) || {}).mergeInv === true) ? ' · دمج أوامر الشراء في فاتورة واحدة: ' + (next.mergeInv ? 'مُطفأ ← مُفعّل' : 'مُفعّل ← مُطفأ') : '')
+        + (next.noPoWarn !== undefined && next.noPoWarn !== (((org && org.purchaseCfg) || {}).noPoWarn === true) ? ' · تنبيه الفاتورة بلا أمر شراء مستلم: ' + (next.noPoWarn ? 'مُطفأ ← مُفعّل' : 'مُفعّل ← مُطفأ') : '')
         + (caChg ? ' · مستند تعديل التكلفة: ' + (costAdjOn(org) ? 'مُفعّل' : 'مُطفأ') + ' ← ' + (caNext ? 'مُفعّل' : 'مُطفأ') : '')
         + (lndChg ? ' · التكاليف الإضافية: ' + (landedOn(org) ? 'مُفعّلة' : 'مُطفأة') + ' ← ' + (lndNext.on ? 'مُفعّلة (' + LANDED_BY[lndNext.by] + ')' : 'مُطفأة') : '') });
     if (ok) { say('حُفظت الإعدادات ✓'); onClose && onClose(); }
@@ -65,6 +70,16 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
         <input type="checkbox" aria-label="بطاقة رصيد المورد عند عرض فواتيره" checked={!!F.supBal} onChange={e => setF(f => ({ ...f, supBal: e.target.checked }))} />
         <span>بطاقة رصيد المورد عند عرض فواتيره (رصيده في الدفاتر وتفصيل فواتيره المفتوحة وأزرار السداد)
           <span className="hint" style={{ display: 'block' }}>تظهر عند اختيار مورد واحد في بحث فواتير الموردين. عرض فقط من الكشف والفواتير القائمة — لا قيد ولا بيانات جديدة.</span></span>
+      </label>
+      <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-mergeinvcfg>
+        <input type="checkbox" aria-label="دمج أوامر شراء المورد في فاتورة واحدة" checked={!!F.mergeInv} onChange={e => setF(f => ({ ...f, mergeInv: e.target.checked }))} />
+        <span>دمج عدة أوامر شراء للمورد نفسه في فاتورة واحدة
+          <span className="hint" style={{ display: 'block' }}>عند «تحويل لفاتورة» تظهر أوامر المورد الأخرى التي فيها استلام غير مفوتر في الفرع نفسه، فتختار ما تشمله فاتورته. تُفوتر الكميات المستلمة فقط.</span></span>
+      </label>
+      <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-nopowarncfg>
+        <input type="checkbox" aria-label="تنبيه الفاتورة اليدوية بلا أمر شراء مستلم" checked={!!F.noPoWarn} onChange={e => setF(f => ({ ...f, noPoWarn: e.target.checked }))} />
+        <span>تنبيه عند تسجيل فاتورة مورد يدويًا بلا أمر شراء مستلم
+          <span className="hint" style={{ display: 'block' }}>ينبّه إن لم يوجد أمر شراء مستلم للمورد، أو إن وُجدت له استلامات غير مفوترة يجب تحويلها بدل فاتورة جديدة. تنبيه لا منع.</span></span>
       </label>
       {F.inspect && <Num label="تسامح فرق سعر الفاتورة عن أمر الشراء (% من الإجمالي)" value={F.invVarPct} onChange={v => setF(f => ({ ...f, invVarPct: v }))} hint="فاتورة المورد ضمن هذه النسبة تُقيَّد مباشرة، وفوقها تنتظر اعتماد شخص آخر. الفرق يُقيَّد في «فروق أسعار الشراء»" />}
       {F.perpetual && <Field label="بداية الجرد المستمر (شهر)"><input type="month" className="inp" value={F.perpetualFrom} onChange={e => setF(f => ({ ...f, perpetualFrom: e.target.value }))} /></Field>}

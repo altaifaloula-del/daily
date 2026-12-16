@@ -165,6 +165,8 @@ import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع و
 parts.push(P121);
 import * as P130 from './b105-att-watch.js';   // v56.337 مؤشرات الحضور قبل اعتماد الرواتب (R1 المرحلة 1) (b105/P130)
 parts.push(P130);
+import * as P141 from './b131-po-merge.js';   // v56.328 دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة + تنبيه الفاتورة بلا أمر شراء مستلم
+parts.push(P141);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
