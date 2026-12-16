@@ -173,3 +173,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.307 | محجوز | claude/fatoora-timeout | مهلة اتصال «فاتورة» — بدل v56.289 الذي سبقه v56.299 على main |
 | v56.280 | محجوز | claude/data-dashboard-app | تطبيق لوحة البيانات الموحّد |
 | v56.292 | محجوز | claude/data-dashboard-app | تطبيق لوحة البيانات الموحّد — بدل v56.280 الذي سبقه v56.286 |
+| v56.312 | محجوز | claude/data-dashboard-app | تطبيق لوحة البيانات الموحد — بدل v56.292 الذي سبقه الدمج |
