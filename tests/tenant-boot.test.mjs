@@ -39,13 +39,13 @@ test('الإقلاع: الافتراضي بلا تغيير، والمنشأة ت
   assert.equal((await bootTenant(mkWin('https://x.github.io/?t=Bad_Id!'))).error, 'invalid');
   assert.match(tenantErrorHtml('not-found', 'x<y'), /المنشأة غير موجودة/); assert.doesNotMatch(tenantErrorHtml('not-found', 'x<y'), /x<y/);
 });
-test('عزل التخزين المحلي على الجهاز لغير الطيف', () => {
-  const w = mkWin('https://x/'); w.localStorage.setItem('rms8:org', 'ALTAIF'); w.localStorage.setItem('mizan:posQueue', 'Q-ALTAIF');
+test('عزل التخزين المحلي على الجهاز لغير النموذج', () => {
+  const w = mkWin('https://x/'); w.localStorage.setItem('rms8:org', 'MAINORG'); w.localStorage.setItem('mizan:posQueue', 'Q-MAIN');
   assert.equal(nsStorage(w, 'default'), false);
   assert.equal(nsStorage(w, 'client2'), true);
-  assert.equal(w.localStorage.getItem('rms8:org'), null, 'بيانات الطيف المحلية لا تظهر للمنشأة الأخرى');
+  assert.equal(w.localStorage.getItem('rms8:org'), null, 'بيانات النموذج المحلية لا تظهر للمنشأة الأخرى');
   w.localStorage.setItem('mizan:posQueue', 'Q-C2'); assert.equal(w.localStorage.m.get('mq@client2:mizan:posQueue'), 'Q-C2');
-  assert.equal(w.localStorage.m.get('mizan:posQueue'), 'Q-ALTAIF', 'طابور الطيف لم يُمس');
+  assert.equal(w.localStorage.m.get('mizan:posQueue'), 'Q-MAIN', 'طابور النموذج لم يُمس');
   w.localStorage.setItem('mq:tenant', 'client2'); assert.equal(w.localStorage.m.get('mq:tenant'), 'client2');
   assert.equal(nsStorage(w, 'client2'), false, 'لا يُطبَّق مرتين');
 });
@@ -59,7 +59,7 @@ test('سكربت التهيئة: تحقق المدخلات، الدمام، وت
   assert.match(txt, /--location=me-central2/); assert.equal(REGION, 'me-central2');
   const iAdmin = P.findIndex(s => /تثبيت مالك/.test(s.t)), iReg = P.findIndex(s => /إضافة المنشأة إلى السجل/.test(s.t)), iOpen = P.findIndex(s => /الإعداد الأول/.test(s.t));
   assert.ok(iAdmin > 0 && iAdmin < iReg && iReg < iOpen, 'المالك يُثبَّت قبل نشر الرابط'); assert.match(txt, /owner@c\.sa/);
-  assert.doesNotMatch(txt, /altaif|delete|rm -rf/i, 'لا يمس مشروع الطيف ولا يحذف شيئًا');
+  assert.doesNotMatch(txt, /altaif|delete|rm -rf/i, 'لا يمس مشروع النموذج ولا يحذف شيئًا');
 });
 test('ملف السجل من sdkconfig — والسجل المنشور كله صالح', () => {
   const sdk = 'Firebase config:\n' + JSON.stringify({ projectId: 'mithqal-client2', apiKey: 'AIzaSyB-client2-key-0123456789abcd', authDomain: 'mithqal-client2.firebaseapp.com', appId: '1:2:web:3' });

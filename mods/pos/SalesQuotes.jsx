@@ -2,16 +2,27 @@
    مستند غير محاسبي: لا قيد ولا أثر ضريبي. يُطبع (بالقالب المختار في الهوية)، ويتحوّل إلى فاتورة مبيعات بالبنود نفسها عبر نموذج الفاتورة المعتاد. */
 import React, { useState } from 'react';
 import { FileSignature, Plus, Printer, Trash2, ArrowLeftRight } from 'lucide-react';
+import { ActLogButton } from '../ui/ActLog.jsx';   // v56.316 سجل النشاط (org.actLog.sales، مُفعّل افتراضيًا منذ v56.322)
 import { money, today, uid, nowISO, printA4, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml } from '../../App.jsx';
+import { siItemsOn, siItemFill, ItemPick, isStocked } from '../../App.jsx';   // v56.269 ربط البنود بالأصناف (org.siItems، مُطفأ افتراضيًا)
+import { PartyPick } from '../ui/PartyPick.jsx';
+import { partyPickOn } from '../../party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
 const ST_CLS = { draft: 'b-dim', sent: 'b-sky', accepted: 'b-mint', rejected: 'b-rose', expired: 'b-amber', converted: 'b-mint' };
 
-export function SalesQuotes({ org, ops, me, commit, say, customers, vatRate, canIssue, onConvert }) {
+export function SalesQuotes({ org, ops, me, pulse, commit, say, customers, vatRate, canIssue, onConvert }) {
   const list = (ops.salesQuotes || []).slice().sort((a, b) => String(b.no).localeCompare(String(a.no)));
   const td = today(); const [f, setF] = useState(null); const [open, setOpen] = useState(false);
   const plus = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const blank = () => setF({ date: td, validUntil: plus(td, 14), customerKey: '', buyerName: '', buyerVat: '', phone: '', event: '', terms: '', lines: [{ desc: '', qty: '1', price: '', vatRate: String(vatRate) }] });
   const setL = (i, k, v) => setF(s => ({ ...s, lines: s.lines.map((l, j) => j === i ? { ...l, [k]: v } : l) }));
+  const itOn = siItemsOn(org); const sItems = (org.items || []).filter(it => it && it.isActive !== false && isStocked(it));
+  const itName = (id) => ((org.items || []).find(it => it.id === id) || {}).name || '';
+  // اختيار الصنف يعبّئ البيان والسعر قبل الضريبة والنسبة من بيانات الصنف متى وُجدت (siItemFill) — والمستخدم يعدّل؛ السعر المكتوب يدويًا لا يُستبدل
+  const pickItem = (i, id) => setF(s => ({ ...s, lines: s.lines.map((l, j) => { if (j !== i) return l; const F = id ? siItemFill(org, id) : null;
+    const autoP = !String(l.price || '').trim() || (l._ap != null && String(l.price) === String(l._ap));
+    return { ...l, itemId: id, desc: (!String(l.desc || '').trim() || l.desc === itName(l.itemId)) ? itName(id) : l.desc,
+      ...(F && F.price != null && autoP ? { price: String(F.price), _ap: String(F.price), vatRate: String(F.vatRate) } : {}) }; }) }));
   const save = async () => {
     const c = customers.find(x => x.key === f.customerKey);
     const buyer = c ? { name: c.name, vat: c.tax || '', phone: c.phone || '' } : { name: String(f.buyerName || '').trim(), vat: String(f.buyerVat || '').trim(), phone: String(f.phone || '').trim() };
@@ -26,30 +37,39 @@ export function SalesQuotes({ org, ops, me, commit, say, customers, vatRate, can
   const del = async (q) => { if (!window.confirm('حذف عرض السعر ' + q.no + '؟')) return; if (await commit(d => ({ ...d, salesQuotes: (d.salesQuotes || []).filter(x => x.id !== q.id) }), { actionType: 'delete', targetType: 'sales_quote', targetId: q.id, title: 'حذف عرض سعر ' + q.no })) say('حُذف ✓'); };
   const print = (q) => printA4(org, 'عرض سعر ' + q.no, (q.buyer || {}).name || '', sqHtml(org, q), { proKind: 'quote', proNo: q.no }) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   const T = f ? sqCalc(f.lines) : null;
+  const ppOn = partyPickOn(org); const unreg = ppOn && f && !f.customerKey && !!String(f.buyerName || '').trim();   // v56.286 خانة واحدة للعميل: الضريبي والجوال لغير المسجّل فقط
   return (<div className="card" data-sq style={{ marginBottom: 12 }}>
     <div className="card-h"><div className="card-t" role="button" style={{ cursor: 'pointer' }} onClick={() => setOpen(!open)}><FileSignature size={15} color="var(--brass)" />عروض الأسعار للعملاء <span className="badge b-dim">{list.length}</span></div>
       {canIssue && <button className="btn sm" data-sq-new onClick={() => { setOpen(true); blank(); }}><Plus size={13} />عرض سعر</button>}</div>
     {(open || f) && <>
       {f && <div className="card" data-sq-form style={{ background: 'var(--bg2)', marginBottom: 10 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <select className="sel" aria-label="العميل" value={f.customerKey} onChange={e => setF({ ...f, customerKey: e.target.value })} style={{ maxWidth: 240 }}><option value="">— عميل غير مسجّل —</option>{customers.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}</select>
-          {!f.customerKey && <><input className="inp" data-sq-name aria-label="اسم العميل" placeholder="اسم العميل" value={f.buyerName} onChange={e => setF({ ...f, buyerName: e.target.value })} style={{ maxWidth: 220 }} />
+          <div data-sq-cust style={ppOn ? { display: 'grid', gap: 2, fontSize: 11.5, flex: '1 1 260px', maxWidth: 360 } : { display: 'contents' }}>{ppOn && <span aria-hidden="true">العميل</span>}{/* v56.286 مراجعة التصميم (5): عنوان ظاهر كخانتي الضريبي والجوال (ليس <label> كي لا يعيد النقر على خيار القائمة تركيز الخانة وفتحها) */}
+          <PartyPick org={org} parties={customers} value={f.customerKey} freeText textValue={f.buyerName} onChange={_k => setF(s => ({ ...s, customerKey: _k, buyerName: '', buyerVat: '', phone: '' }))} onText={_t => setF(s => ({ ...s, customerKey: '', buyerName: _t }))} ariaLabel="العميل" placeholder="اسم العميل — ابحث في المسجّلين أو اكتب اسمًا جديدًا" dataTag="sq" style={{ fontSize: 13 }}><select className="sel" aria-label="العميل" value={f.customerKey} onChange={e => setF({ ...f, customerKey: e.target.value })} style={{ maxWidth: 240 }}><option value="">— عميل غير مسجّل —</option>{customers.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}</select></PartyPick></div>
+          {!ppOn && !f.customerKey && <><input className="inp" data-sq-name aria-label="اسم العميل" placeholder="اسم العميل" value={f.buyerName} onChange={e => setF({ ...f, buyerName: e.target.value })} style={{ maxWidth: 220 }} />
             <input className="inp" aria-label="الرقم الضريبي" placeholder="الرقم الضريبي (اختياري)" value={f.buyerVat} onChange={e => setF({ ...f, buyerVat: e.target.value })} style={{ maxWidth: 180 }} />
             <input className="inp" aria-label="الجوال" placeholder="الجوال (اختياري)" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} style={{ maxWidth: 150 }} /></>}
+          {unreg && <div role="group" aria-label="بيانات العميل غير المسجّل" data-sq-unreg className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', flex: '1 1 300px' }}>
+            <span className="badge b-amber" style={{ marginBlockEnd: 12 }}>عميل غير مسجّل</span>
+            <label style={{ fontSize: 11.5, display: 'grid', gap: 2, flex: '1 1 160px', maxWidth: 220 }}>الرقم الضريبي (اختياري)<input className="inp" aria-label="الرقم الضريبي" inputMode="numeric" value={f.buyerVat} onChange={e => setF({ ...f, buyerVat: e.target.value })} style={{ minHeight: 44 }} /></label>
+            <label style={{ fontSize: 11.5, display: 'grid', gap: 2, flex: '1 1 140px', maxWidth: 190 }}>الجوال (اختياري)<input className="inp" aria-label="الجوال" inputMode="tel" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} style={{ minHeight: 44 }} /></label></div>}
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
           <label style={{ fontSize: 11.5 }}>التاريخ <input type="date" className="inp" aria-label="تاريخ العرض" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} style={{ maxWidth: 160 }} /></label>
           <label style={{ fontSize: 11.5 }}>صالح حتى <input type="date" className="inp" aria-label="صالح حتى" value={f.validUntil} onChange={e => setF({ ...f, validUntil: e.target.value })} style={{ maxWidth: 160 }} /></label>
           <input className="inp" aria-label="المناسبة" placeholder="المناسبة أو الطلب (مثل: تموين حفل 200 شخص)" value={f.event} onChange={e => setF({ ...f, event: e.target.value })} style={{ flex: 1, minWidth: 220 }} />
         </div>
-        <table className="tb" style={{ marginTop: 8, fontSize: 12 }}><thead><tr><th>البيان</th><th>الكمية</th><th>سعر الوحدة قبل الضريبة</th><th>النسبة %</th><th style={{ textAlign: 'end' }}>الإجمالي</th><th></th></tr></thead>
+        <div className="tw" data-sq-lines style={{ marginTop: 8 }}><table className="tb" style={{ fontSize: 12, ...(itOn ? { minWidth: 760 } : {}) }}><thead><tr>{itOn && <th>الصنف</th>}<th>البيان</th><th>الكمية</th><th>سعر الوحدة قبل الضريبة</th><th>النسبة %</th><th style={{ textAlign: 'end' }}>الإجمالي</th><th></th></tr></thead>
           <tbody>{f.lines.map((l, i) => { const c = sqCalc([l]).lines[0]; return (<tr key={i}>
-            <td><input className="inp" data-sq-desc aria-label="البيان" value={l.desc} onChange={e => setL(i, 'desc', e.target.value)} /></td>
-            <td><input className="inp" data-sq-qty aria-label="الكمية" value={l.qty} onChange={e => setL(i, 'qty', e.target.value)} style={{ maxWidth: 80 }} /></td>
-            <td><input className="inp" data-sq-price aria-label="السعر" value={l.price} onChange={e => setL(i, 'price', e.target.value)} style={{ maxWidth: 120 }} /></td>
-            <td><input className="inp" aria-label="النسبة" value={l.vatRate} onChange={e => setL(i, 'vatRate', e.target.value)} style={{ maxWidth: 70 }} /></td>
+            {itOn && <td data-sq-item><ItemPick items={sItems} value={l.itemId || ''} label={'صنف البند ' + (i + 1)} onChange={(id) => pickItem(i, id)} style={{ minWidth: 200 }} />
+              {l.itemId && (() => { const F = siItemFill(org, l.itemId) || {}; return (F.unit || F.img) ? <div className="row" data-si-unit style={{ gap: 4, alignItems: 'center', fontSize: 11, color: 'var(--faint)', marginTop: 3 }}>
+                {F.img ? <img src={F.img} alt="" width={24} height={24} data-si-thumb style={{ borderRadius: 6, objectFit: 'cover' }} /> : null}{F.unit ? <span>{F.unit}</span> : null}</div> : null; })()}</td>}
+            <td><input className="inp" data-sq-desc aria-label="البيان" value={l.desc} onChange={e => setL(i, 'desc', e.target.value)} style={{ minWidth: 150 }} /></td>
+            <td><input className="inp" data-sq-qty aria-label="الكمية" value={l.qty} onChange={e => setL(i, 'qty', e.target.value)} style={{ maxWidth: 80, minWidth: 60 }} /></td>
+            <td><input className="inp" data-sq-price aria-label="السعر" value={l.price} onChange={e => setL(i, 'price', e.target.value)} style={{ maxWidth: 120, minWidth: 80 }} /></td>
+            <td><input className="inp" aria-label="النسبة" value={l.vatRate} onChange={e => setL(i, 'vatRate', e.target.value)} style={{ maxWidth: 70, minWidth: 50 }} /></td>
             <td className="num" style={{ textAlign: 'end' }}>{c ? money(c.net + c.vat) : '—'}</td>
-            <td>{f.lines.length > 1 && <button className="btn sm gh" aria-label="حذف البند" onClick={() => setF({ ...f, lines: f.lines.filter((_, j) => j !== i) })}><Trash2 size={12} /></button>}</td></tr>); })}</tbody></table>
+            <td>{f.lines.length > 1 && <button className="btn sm gh" aria-label="حذف البند" onClick={() => setF({ ...f, lines: f.lines.filter((_, j) => j !== i) })}><Trash2 size={12} /></button>}</td></tr>); })}</tbody></table></div>
         <div className="row" style={{ gap: 8, marginTop: 6, alignItems: 'center' }}>
           <button className="btn sm gh" data-sq-addline onClick={() => setF({ ...f, lines: [...f.lines, { desc: '', qty: '1', price: '', vatRate: String(vatRate) }] })}>+ بند</button>
           <span style={{ fontSize: 12, marginInlineStart: 'auto' }} data-sq-total>قبل الضريبة {money(T.net)} · الضريبة {money(T.vat)} · <b>الإجمالي {money(T.total)}</b></span></div>
@@ -63,6 +83,7 @@ export function SalesQuotes({ org, ops, me, commit, say, customers, vatRate, can
           <td><span className={'badge ' + (ST_CLS[st] || 'b-dim')} data-sq-st>{SQ_ST_AR[st]}{st === 'converted' && q.convertedNo ? ' ' + q.convertedNo : ''}</span></td>
           <td><div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
             <button className="btn sm gh" aria-label="طباعة" data-sq-print onClick={() => print(q)}><Printer size={12} /></button>
+            <ActLogButton org={org} me={me} pulse={pulse} kind="sq" rec={q} ctx={{ invoices: ops.salesInvoices || [], quotes: ops.salesQuotes || [] }} title={q.no} />
             {canIssue && st === 'draft' && <button className="btn sm gh" onClick={() => setSt(q, 'sent')}>أُرسل</button>}
             {canIssue && (st === 'draft' || st === 'sent') && <><button className="btn sm gh" data-sq-accept onClick={() => setSt(q, 'accepted')}>قُبل</button><button className="btn sm gh" onClick={() => setSt(q, 'rejected')}>رُفض</button></>}
             {canIssue && st === 'accepted' && <button className="btn sm pri" data-sq-convert onClick={() => onConvert(q)}><ArrowLeftRight size={12} />فاتورة</button>}

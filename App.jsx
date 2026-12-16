@@ -1,4 +1,5 @@
 import { mqSymbolShapes, mqPoints } from './brand-geom.js';   // v56.0 (إعادة التسمية) هندسة رمز مُكتسَب (البوصلة)
+import { alFetchCore, alSetFetcher, alFeedSet, alCacheClear, actLogOn } from './act-log.js';   // v56.316 سجل النشاط لكل مستند (org.actLog.sales، مُفعّل افتراضيًا منذ v56.322)
 import { bdayUsable } from './att-geo-consent.js';   // v56.230 تاريخ الميلاد بموافقة العميل (org.uiCfg.bdayConsent، مطفأ افتراضيًا)
 import React, { useState, useEffect, useMemo, useRef, useCallback, useLayoutEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
@@ -24,7 +25,9 @@ import {
 import { CSS } from './styles';
 import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/LoginFx.jsx';   // v56.5 تجربة الدخول
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
-import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';   // v56.70 إعدادات التطبيق
+import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';
+import { whLevelOf, whLevelsOn } from './wh-levels-core.js';
+import { negTrfOn, negTrfExempt } from './wh-transfer-core.js';   // v56.309 صرف التحويل بالسالب قبل فاتورة المورد (مطفأ افتراضيًا)   // v56.271 حد كل مستودع فرع (org.whCfg.levels، مطفأ افتراضيًا)   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
 import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
@@ -40,11 +43,14 @@ import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } f
 import { shellOn, shellHub, shellApp } from './ui-shell.js';
 import { ui3Nodes } from './ui3-icons.js';   // v56.226: أيقونات تطبيقات مُتوازن الملوّنة (واجهة v3 وحدها)   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
 import { GripVertical } from 'lucide-react';
-import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
+import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, hrPinKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
+import { posDirBcs } from './pos-barcode.js';
+import { posQtyTxt, posDirUnits } from './pos-units.js';   // v56.275 المعارض م2: وحدة السطر في الإيصال (بلا وحدة: الرقم كما كان)   // v56.270 نقطة البيع للمعارض م1: الباركود (org.posCfg.barcode، معطّل افتراضيًا)
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
+import { hrpLeaveSplitBlocked, hrModeApply, hrpSplitAny, hrpAsSplit, hrpViewAny, hrpSetModeUnknown, hrpBodyShort } from './hr-pii.js';   // v56.263 (H4)
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
 /* ===== v38.3 — تحميل التطبيقات عند الطلب =====
@@ -287,7 +293,7 @@ function pinFail(id, now = Date.now()) { try { const r = JSON.parse(localStorage
   localStorage.setItem(pinLockKey(id), JSON.stringify(n >= PIN_MAX_TRIES ? { n: 0, until: now + PIN_LOCK_MS } : { n })); return n >= PIN_MAX_TRIES ? Math.ceil(PIN_LOCK_MS / 60000) : 0; } catch { return 0; } }
 function pinOk(id) { try { localStorage.removeItem(pinLockKey(id)); } catch { } }
 const pinLockMsg = (m) => 'محاولات خاطئة كثيرة — أُوقف الإدخال بالرقم على هذا الجهاز ' + m + ' دقيقة';
-export { hrsOn, hrsNew, hrsGone, hrsRecord, hrsState, HRS_APPROVE_MSG, hrSignApi, hrsQueue, hrsResyncItems, hrsSplitApply };
+export { hrsOn, hrsNew, hrsGone, hrsRecord, hrsState, HRS_APPROVE_MSG, hrSignApi, hrsQueue, hrsResyncItems, hrsSplitApply, hrsSlipAmounts, hrModeWrite, hrModeLoad, hrModeNow };
 export { pinKdf, pinMake, pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg, PIN_KDF_ITER, PIN_MAX_TRIES };
 /* المسافة بالأمتار بين نقطتين (Haversine) — للتحقّق من نطاق جيوفنس الفرع عند تسجيل الحضور (م3) */
 function haversineMeters(lat1, lng1, lat2, lng2) {
@@ -414,7 +420,7 @@ function buildNotifEvents(org, ops, me, myBranches) {
       (countSchedule(org, ops) || []).forEach(x => { if (myWh.includes(x.w.id) && (x.st === 'over' || x.st === 'due')) push('inv:cnt:' + x.w.id + ':' + x.due, 'inv', (x.st === 'over' ? 'جرد دوري متأخر — ' : 'جرد دوري مستحق اليوم — ') + x.w.name, 'آخر جرد: ' + (x.last || 'لا يوجد') + ' · الموعد ' + x.due, 'whbranch'); });
       {
         const SB = stockByWh(org, ops);
-        myWh.forEach(w => (org.items || []).forEach(it => { const mn = Number(it.minQty) || 0; const q = ((SB.byWh[w] || {})[it.id]) || 0;
+        myWh.forEach(w => (org.items || []).forEach(it => { const mn = whLevelOf(org, whOf(org).find(x => x.id === w), it).min; const q = ((SB.byWh[w] || {})[it.id]) || 0;
           if (mn > 0 && q <= mn) push('inv:low:' + w + ':' + it.id + ':' + td, 'inv', 'صنف عند الحد الأدنى في ' + whName(org, w), it.name + (bookHidden(org, me) ? ' — عند حد الطلب' : ' — الرصيد ' + q3(q)), 'whbranch'); }));
       }
     }
@@ -998,14 +1004,27 @@ async function posMonthsRead(b, doc, useCache) {
 }
 /** قراءة مستند الفرع «مجمّعًا» — tryMode كـ cloud.tryGet (يميّز الرفض)، وإلا كـ cloud.get */
 async function brRead(b, tryMode) {
-  const r = tryMode ? await cloud.tryGet(brKey(b)) : { ok: true, value: await cloud.get(brKey(b), null) };
-  if (r.denied || !posSplitOn(r.value)) return r;
-  const M = await posMonthsRead(b, r.value, !tryMode);   // v56.71.1: الذاكرة للعرض فقط؛ مسار الكتابة من الخادم
-  return { ...r, value: posJoin(r.value, M.vals), ...(M.failed ? { failed: true } : {}), ...(M.denied ? { denied: true } : {}) };
+  let r = tryMode ? await cloud.tryGet(brKey(b)) : { ok: true, value: await cloud.get(brKey(b), null) };
+  if (!r.denied && posSplitOn(r.value)) {
+    const M = await posMonthsRead(b, r.value, !tryMode);   // v56.71.1: الذاكرة للعرض فقط؛ مسار الكتابة من الخادم
+    r = { ...r, value: posJoin(r.value, M.vals), ...(M.failed ? { failed: true } : {}), ...(M.denied ? { denied: true } : {}) };
+  }
+  if (r.denied || !PIN_ON.has(b)) return r;   // v56.274: الفرع غير المنقول كما كان حرفيًا (بلا أي قراءة إضافية)
+  const P = await pinRead(b, tryMode);
+  if (P.denied) return { ...r, denied: true };
+  if (!P.failed) PIN_MC.set(b, P.value || null);
+  return { ...r, value: pinJoin(r.value, P.value), ...(P.failed ? { failed: true } : {}) };
 }
 async function brCompose(b, v) { if (!posSplitOn(v)) return v; const M = await posMonthsRead(b, v, true); return posJoin(v, M.vals); }   // v56.71.1: الاستماع يقرأ الأشهر المفتوحة فقط
+/** v56.274: الاستماع للفرع المنقول — تُضم أرقامه من ذاكرة مستندها (بلا قراءة)؛ وغير المنقول كما هو */
+const pinCompose = (b, v) => PIN_ON.has(b) ? pinJoin(v, PIN_MC.has(b) ? PIN_MC.get(b) : undefined) : v;
 /** كتابة مستند الفرع (مجمّعًا) — المفصول: الأشهر المتغيرة فقط ثم المستند الصغير؛ تعيد 'ok' | 'conflict' | 'fail' */
 async function brWrite(b, doc, prev) {
+  if (prev && prev._pinSrc !== undefined) {   // v56.274: الفرع المنقول — الأرقام إلى مستندها، والحقل القديم يمرّ كما هو
+    const P = await pinWritePart(b, doc, prev);
+    if (!P.doc) return P.r;
+    doc = P.doc;
+  }
   if (!posSplitOn(prev) && !posSplitOn(doc)) return cloud.setIfUnchanged(brKey(b), doc);
   const lg = new Set((prev && prev._posLegacy) || []);
   const S = posSplitDoc(doc, (prev && prev.posMonths) || []), P = posSplitDoc({ ...(prev || {}), posOrders: ((prev && prev.posOrders) || []).filter(o => !lg.has(o.id)) });
@@ -1034,18 +1053,237 @@ async function posSplitBranch(b) {
 async function posUnsplitBranch(b) {
   const r = await brRead(b, true); if (r.denied || r.failed) return { ok: false, err: 'تعذّرت قراءة الفرع أو أحد أشهره' };
   const doc = r.value || {}; if (!posSplitOn(doc)) return { ok: true, already: true };
-  const { posMonths, _posLegacy, ...rest } = doc; const w = await cloud.setIfUnchanged(brKey(b), rest);
+  const { posMonths, _posLegacy, ...rest } = doc; const w = await cloud.setIfUnchanged(brKey(b), pinStrip(rest));   // v56.274: لا تُكتب أرقام مستند PIN في الحقل القديم
   return w === 'ok' ? { ok: true, n: (doc.posOrders || []).length } : { ok: false, err: 'تعذّر تحديث مستند الفرع (' + w + ')' };
 }
 
+/* ===== v56.274 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): أرقام PIN وبطاقات QR في مستند خاص لكل فرع rms8_pin_<b> =====
+   يكتبه HR_PIN_WRITERS وحدهم (قواعد Firestore: [ROLES:HRPIN])، ويقرؤه كل عضو في الفرع كما اليوم (الكشك يتحقق في المتصفح).
+   • المفتاح org.hrPinDoc.branches (ومرآته في الدليل) يكتبه المسؤول وحده. غيابه = السلوك القديم حرفيًا بلا أي قراءة إضافية.
+   • الفرع المنقول: الأرقام من مستندها وحده، وما في الحقل القديم بمستند الفرع **يُتجاهل ولا يُدمج** (يكتبه أي عضو والقواعد لا ترى داخله)،
+     والحفظ العادي يمرّره كما هو؛ لا يغيّره إلا النقل والتراجع.
+   • hrPins يبقى في BR_COLS: كل الشاشات تعمل على ops.hrPins المدمجة؛ الفصل عند حواف التخزين فقط (كفصل فواتير نقطة البيع v52.7). */
+const PIN_COLS = ['hrPins'];
+const PIN_MIN_CV = 587400;   // v56.274 — لا نقل قبل رفع الإصدار الإلزامي إليه: الأجهزة الأقدم تقرأ الحقل القديم وحده
+const PIN_ON = new Set(), PIN_MC = new Map();
+const PIN_EMP = new Map();   // F1 (مراجعة الأمن): رقم الموظف ← فرعه من المنشأة/الدليل — لمعرفة من يغطيه فرع منقول عند التجميع
+/** فروع المفتاح من المنشأة أو الدليل — معرّفات فقط */
+function pinBranchesOf(o) { const h = o && o.hrPinDoc; return Array.isArray(h && h.branches) ? [...new Set(h.branches.filter(x => typeof x === 'string' && x))] : []; }
+/** يضبط فروع الوضع الجديد من المنشأة/الدليل المقروء؛ يعيد true إن تغيّرت (لإعادة بناء الاستماع) */
+function pinModeSet(o) {
+  if (!o || typeof o !== 'object') return false;
+  PIN_EMP.clear(); (Array.isArray(o.employees) ? o.employees : []).forEach(e => { if (e && e.id) PIN_EMP.set(e.id, e.branchId || ''); });
+  const nx = pinBranchesOf(o);
+  if (nx.length === PIN_ON.size && nx.every(b => PIN_ON.has(b))) return false;
+  PIN_ON.clear(); nx.forEach(b => PIN_ON.add(b)); return true;
+}
+const pinModeOf = () => [...PIN_ON].sort();
+const pinMcPut = (b, v) => { PIN_MC.set(b, v || null); };
+/** الضم (نقي): الأرقام من مستندها وحده — والحقل القديم يُحفظ في _pinLegacy ليمر كما هو عند الكتابة */
+function pinJoin(brVal, pinVal) {
+  const v = brVal || {};
+  const legacy = Object.prototype.hasOwnProperty.call(v, '_pinLegacy') ? (v._pinLegacy || []) : (Array.isArray(v.hrPins) ? v.hrPins : []);
+  const src = pinVal && Array.isArray(pinVal.hrPins) ? pinVal.hrPins : [];
+  const { _pinMissing, ...rest } = v;
+  return { ...rest, hrPins: src, _pinSrc: src, _pinLegacy: legacy, ...(pinVal ? {} : { _pinMissing: true }) };
+}
+/** عكس الضم (نقي): مستند الفرع كما يُخزَّن — بلا علامات، والحقل القديم كما قُرئ */
+function pinStrip(doc, prev) {
+  const { _pinSrc, _pinLegacy, _pinMissing, ...d } = doc || {};
+  const p = prev || doc || {};
+  return p._pinSrc !== undefined ? { ...d, hrPins: p._pinLegacy || [] } : d;
+}
+async function pinRead(b, tryMode) {
+  const k = hrPinKey(b);
+  if (!tryMode) return { ok: true, value: await cloud.get(k, undefined) };
+  const pk = cloud.peek(k); if (pk) return { ok: true, value: pk };   // v56.69: بلا قراءة متى طابقت البصمة (الكتابة المشروطة تحمي)
+  return cloud.tryGet(k);
+}
+/** كتابة الفرع المنقول: (1) مستند الأرقام إن تغيّرت (2) الحقل القديم يمر كما هو (3) لا يُكتب مستند الفرع إن لم يتغير غيرها */
+/** مراجعة الأمن (الجولة الثانية): سجل مستند أرقام الفرع b مقبول فقط إن كان لفرعه b ولموظف فرعه b (أو لا يُعرف فرعه) */
+const pinOwn = (b, empBr = PIN_EMP) => (p) => !!p && typeof p === 'object' && p.branchId === b && (!empBr.get(p.employeeId) || empBr.get(p.employeeId) === b);
+async function pinWritePart(b, doc, prev) {
+  // ما استبعده pinOwn عند القراءة يبقى في المستند كما هو (مثل الحقل القديم) ولا يُقارن — كي لا يحاول كل حفظ (ولو من الكاشير) إعادة كتابة مستند الأرقام
+  const src = Array.isArray(prev._pinSrc) ? prev._pinSrc : [], own = pinOwn(b);
+  const mine = ((doc && doc.hrPins) || []).filter(own), kept = src.filter(p => !own(p));
+  // رقم جديد أو معدّل لا يقبله pinOwn (فرع الموظف في الذاكرة لم يُحدَّث بعد نقله مثلًا): فشل صريح بدل إسقاطه بصمت
+  const srcJ = new Set(src.map(p => JSON.stringify(p)));
+  if (((doc && doc.hrPins) || []).some(p => !own(p) && !srcJ.has(JSON.stringify(p)))) return { r: 'fail' };
+  if (JSON.stringify(mine) !== JSON.stringify(src.filter(own))) {
+    const want = mine.concat(kept);
+    const pv = { b, hrPins: want, rev: ((PIN_MC.get(b) || {}).rev || 0) + 1, wtag: (doc && doc.wtag) || uid('w') };
+    const r = await cloud.setIfUnchanged(hrPinKey(b), pv);
+    if (r !== 'ok') return { r };
+    PIN_MC.set(b, pv);
+  }
+  const d2 = pinStrip(doc, prev);
+  const other = BR_COLS.some(c => !PIN_COLS.includes(c) && JSON.stringify(d2[c] || []) !== JSON.stringify(prev[c] || []));
+  return other ? { doc: d2 } : { r: 'ok' };
+}
+const pinFmt = (h) => !h ? '' : /^p2\$/.test(String(h)) ? 'p2' : 'sha';
+/** المعاينة (نقية، بلا كتابة): ما يُنقل لفرع. rows بلا أي قيمة تجزئة. _target (فيه التجزئات) للتنفيذ وحده — لا يُعرض.
+ *  • الفرع غير المنقول (on=false): الحقل القديم هو المرجع وحده — مستند أرقام قائم (بقي بعد تراجع) قديم ويُستبدل، كي لا يعود رقم أُلغي أو غُيّر بعد التراجع.
+ *  • الفرع المنقول (on=true): لا يُنقل شيء؛ ما في الحقل القديم مُتجاهَل ويُفرَّغ (ما عدا اليتيم).
+ *  قرار المالك (البندان 3 و4): تبقى التجزئات كما هي، واليتيم (موظف غير نشط في الفرع أو بلا رقم موظف) لا يُنقل ولا يُحذف ويبقى في الحقل القديم */
+function pinPlanOf(org, b, brVal, pinVal, on) {
+  const legacy = (((brVal || {}).hrPins) || []).filter(p => p && typeof p === 'object');
+  const cur = pinVal && Array.isArray(pinVal.hrPins) ? pinVal.hrPins : null;
+  const emps = (org && org.employees) || [];
+  const active = new Set(emps.filter(e => e && e.isActive !== false && e.branchId === b).map(e => e.id));
+  const nameOf = (id) => ((emps.find(e => e && e.id === id) || {}).name) || '';
+  const byEmp = new Map(), dupN = new Map();
+  legacy.forEach(p => { const k = p.employeeId; if (!k) return; dupN.set(k, (dupN.get(k) || 0) + 1); const a = byEmp.get(k); if (!a || String(p.updatedAt || '') >= String(a.updatedAt || '')) byEmp.set(k, p); });
+  const target = on ? [...(cur || [])] : [], rows = [];
+  for (const [k, p] of byEmp) {
+    const act = !active.has(k) ? 'orphan' : on ? 'ignored' : 'move';
+    if (act === 'move') target.push({ ...p, branchId: p.branchId || b });
+    rows.push({ employeeId: k, name: nameOf(k), hasPin: !!p.pinHash, hasBadge: !!p.badgeHash, format: pinFmt(p.pinHash), updatedAt: p.updatedAt || '', dup: dupN.get(k) > 1 ? dupN.get(k) : 0, act });
+  }
+  const noEmp = legacy.filter(p => !p.employeeId).length;
+  const inLegacy = new Set(byEmp.keys()), inCur = new Set((cur || []).map(p => p && p.employeeId));
+  const leftover = emps.filter(e => e && e.branchId === b && e.attendancePinHash && !inLegacy.has(e.id) && !inCur.has(e.id)).map(e => ({ employeeId: e.id, name: e.name || '' }));
+  const n = (a) => rows.filter(r => r.act === a).length;
+  return { b, on: !!on, legacyN: legacy.length, pinExists: pinVal !== undefined && pinVal !== null, pinN: cur ? cur.length : 0, moveN: n('move'), ignoredN: n('ignored'),
+    dupN: rows.filter(r => r.dup).length, orphanN: n('orphan') + noEmp, noEmp, leftover, rows, _target: target };
+}
+/** ما يبقى في الحقل القديم بعد النقل: اليتيم وحده (لا يُحذف شيء لم يُنقل) */
+const pinKeepLegacy = (org, b, legacy) => { const act = new Set(((org && org.employees) || []).filter(e => e && e.isActive !== false && e.branchId === b).map(e => e.id)); return (legacy || []).filter(p => p && (!p.employeeId || !act.has(p.employeeId))); };
+/** تطابق ما قُرئ مع الهدف: العدد و(pinHash، badgeHash) لكل موظف */
+function pinSame(val, target) {
+  const L = (val && Array.isArray(val.hrPins)) ? val.hrPins : null; if (!L || L.length !== (target || []).length) return false;
+  const m = new Map(L.map(p => [p.employeeId, p]));
+  return (target || []).every(t => { const p = m.get(t.employeeId); return !!p && (p.pinHash || '') === (t.pinHash || '') && (p.badgeHash || '') === (t.badgeHash || ''); });
+}
+/** شروط النقل (نقية): مسؤول النظام، والإصدار الإلزامي ≥ PIN_MIN_CV (بلا سحابة: لا حد) */
+function pinMovePre(me, rel, live) {
+  if (!me || !(ROLES[me.role] || {}).admin) return 'نقل أرقام PIN لمسؤول النظام فقط';
+  if (live && !rel) return 'تعذّرت قراءة الإصدار الإلزامي — أعد المحاولة';
+  if (rel && (Number(rel.minCv) || 0) < PIN_MIN_CV) return 'ارفع الإصدار الإلزامي أولًا (افتح المنصة بحساب المدير بهذا الإصدار) — وإلا بقي جهاز قديم يقرأ الأرقام من مستند الفرع';
+  return '';
+}
+const PIN_READ_ERR = 'تعذّرت قراءة مستند الفرع أو مستند الأرقام أو الإعدادات — لم يتغير شيء';
+/** المعاينة لفرع: قراءة فقط، صفر كتابة */
+async function pinSplitPlan(b) {
+  const [rb, rp, ro] = await Promise.all([cloud.tryGet(brKey(b)), cloud.tryGet(hrPinKey(b)), cloud.tryGet(KEYS.org)]);
+  if (rb.denied || rb.failed || rp.denied || rp.failed || ro.denied || ro.failed || !ro.value) return { ok: false, err: PIN_READ_ERR };
+  return { ok: true, ...pinPlanOf(ro.value, b, rb.value, rp.value, pinBranchesOf(ro.value).includes(b)) };
+}
+/** إزالة ما نُقل من الحقل القديم (يبقى اليتيم) — كتابة مشروطة مع إعادة القراءة حتى 5 مرات */
+async function pinStripLegacy(org, b) {
+  for (let i = 0; i < 5; i++) {
+    const r = await cloud.tryGet(brKey(b)); if (r.denied || r.failed) return 'fail';
+    const raw = r.value || {}; const L = raw.hrPins || [], keep = pinKeepLegacy(org, b, L);
+    if (keep.length === L.length) return 'ok';
+    const w = await cloud.setIfUnchanged(brKey(b), { ...raw, hrPins: keep });
+    if (w === 'ok') return 'ok'; if (w !== 'conflict') return w;
+  }
+  return 'conflict';
+}
+/** النقل لفرع (مسؤول النظام، بعد موافقة المالك): نسخة احتياطية ← مستند الأرقام ← تحقق بإعادة القراءة ← المفتاح (المنشأة ثم الدليل) ← تفريغ ما نُقل من الحقل القديم.
+ *  opts: { rel: platform/release، backup: async () => true } — فشل أي خطوة قبل المفتاح لا يغيّر سلوك أي جهاز */
+async function pinSplitBranch(b, me, opts = {}) {
+  const pre = pinMovePre(me, opts.rel, cloud.live); if (pre) return { ok: false, err: pre };
+  const [rb, rp, ro] = await Promise.all([cloud.tryGet(brKey(b)), cloud.tryGet(hrPinKey(b)), cloud.tryGet(KEYS.org)]);
+  if (rb.denied || rb.failed || rp.denied || rp.failed || ro.denied || ro.failed || !ro.value) return { ok: false, err: PIN_READ_ERR };
+  let org = ro.value; const wasOn = pinBranchesOf(org).includes(b) && rp.value !== undefined && rp.value !== null;
+  const P = pinPlanOf(org, b, rb.value, rp.value, wasOn);
+  if (wasOn && pinKeepLegacy(org, b, (rb.value || {}).hrPins).length === P.legacyN) return { ok: true, already: true, n: 0 };
+  if (!wasOn) {
+    try { if (typeof opts.backup !== 'function' || !(await opts.backup())) return { ok: false, err: 'تعذّرت النسخة الاحتياطية قبل النقل — لم يتغير شيء' }; }
+    catch { return { ok: false, err: 'تعذّرت النسخة الاحتياطية قبل النقل — لم يتغير شيء' }; }
+    const by = (me && (me.email || me.name)) || '';
+    const pv = { b, hrPins: P._target, rev: (((rp.value || {}).rev) || 0) + 1, wtag: uid('w'), movedAt: nowISO(), movedBy: by };
+    const w = await cloud.setIfUnchanged(hrPinKey(b), pv); if (w !== 'ok') return { ok: false, err: 'تعذّرت كتابة مستند الأرقام (' + w + ') — لم يتغير سلوك أي جهاز' };
+    const g = await cloud.tryGet(hrPinKey(b));
+    if (g.denied || g.failed || !pinSame(g.value, P._target)) return { ok: false, err: 'فشل التحقق من مستند الأرقام بعد كتابته — لم يُفعَّل النقل ولم يُمس مستند الفرع' };
+    PIN_MC.set(b, g.value);
+    const org2 = { ...org, hrPinDoc: { branches: [...new Set([...pinBranchesOf(org), b])].sort(), at: nowISO(), by } };
+    const wo = await cloud.setIfUnchanged(KEYS.org, org2); if (wo !== 'ok') return { ok: false, err: 'تعذّر حفظ المفتاح في الإعدادات (' + wo + ') — مستند الأرقام محفوظ، أعد المحاولة' };
+    org = org2;
+  }
+  // المرآة في الدليل تسبق التفريغ دائمًا: جهاز فرع بلا المفتاح يقرأ الحقل القديم الذي ما زال يحمل الأرقام
+  if (!(await cloud.set(KEYS.dir, dirOf(org)))) return { ok: false, partial: true, err: 'فُعّل النقل في الإعدادات لكن تعذّر تحديث الدليل — أعد المحاولة (لم يُفرَّغ الحقل القديم)' };
+  pinModeSet(org);
+  const s = await pinStripLegacy(org, b);
+  return { ok: true, n: wasOn ? 0 : P.moveN, orphans: P.orphanN, leftover: P.leftover.length, already: wasOn, stripped: s === 'ok', ...(s === 'ok' ? {} : { stripErr: s }) };
+}
+/** معاينة التراجع (نقية): ما يعود للحقل القديم. «المتأخر» = سجل في الحقل القديم تاريخ تحديثه بعد النقل (movedAt) — كُتب بعد النقل
+ *  والحقل مُتجاهَل، فلا يُعرف كاتبه (قد يكون محقونًا): لا يُعاد افتراضيًا (keepLate=false) ويُحذف من الحقل عند التراجع.
+ *  ملاحظة: updatedAt يكتبه العميل نفسه — العدّ مؤشر لا ضمان (سجل مؤرَّخ بتاريخ أقدم لا يُكشف). */
+function pinUnsplitPlanOf(brVal, pinVal, keepLate) {
+  const pins = ((pinVal || {}).hrPins) || []; const ids = new Set(pins.map(p => p && p.employeeId).filter(Boolean));
+  const movedAt = String((pinVal || {}).movedAt || '');
+  const late = (p) => !!movedAt && typeof p.updatedAt === 'string' && p.updatedAt > movedAt;
+  const L = ((brVal || {}).hrPins || []).filter(p => p && (!p.employeeId || !ids.has(p.employeeId)));
+  const lateL = L.filter(late);
+  return { n: pins.length, movedAt, lateN: lateL.length, late: lateL.map(p => ({ employeeId: p.employeeId || '', updatedAt: p.updatedAt })), _hrPins: [...pins, ...(keepLate ? L : L.filter(p => !late(p)))] };
+}
+/** معاينة التراجع لفرع: قراءة فقط */
+async function pinUnsplitPlan(b) {
+  const [rb, rp] = await Promise.all([cloud.tryGet(brKey(b)), cloud.tryGet(hrPinKey(b))]);
+  if (rb.denied || rb.failed || rp.denied || rp.failed) return { ok: false, err: PIN_READ_ERR };
+  const { _hrPins, ...P } = pinUnsplitPlanOf(rb.value, rp.value, false); return { ok: true, ...P };
+}
+/** التراجع لفرع: أرقام مستندها تعود إلى الحقل القديم (مع اليتيم الباقي فيه) ثم يُزال الفرع من المفتاح. مستند الأرقام يبقى (لا حذف).
+ *  مراجعة الأمن (ب): ما كُتب في الحقل القديم بعد النقل لا يُعاد إلا بـ opts.keepLate */
+async function pinUnsplitBranch(b, me, opts = {}) {
+  if (!me || !(ROLES[me.role] || {}).admin) return { ok: false, err: 'التراجع لمسؤول النظام فقط' };
+  const [rp, ro] = await Promise.all([cloud.tryGet(hrPinKey(b)), cloud.tryGet(KEYS.org)]);
+  if (rp.denied || rp.failed || ro.denied || ro.failed || !ro.value) return { ok: false, err: PIN_READ_ERR };
+  const org = ro.value; if (!pinBranchesOf(org).includes(b)) return { ok: true, already: true, n: 0 };
+  const pins = ((rp.value || {}).hrPins) || [];
+  let w = 'conflict', lateN = 0;
+  for (let i = 0; i < 5 && w === 'conflict'; i++) {
+    const r = await cloud.tryGet(brKey(b)); if (r.denied || r.failed) return { ok: false, err: PIN_READ_ERR };
+    const raw = r.value || {}; const U = pinUnsplitPlanOf(raw, rp.value, !!opts.keepLate); lateN = U.lateN;
+    w = await cloud.setIfUnchanged(brKey(b), { ...raw, hrPins: U._hrPins });
+  }
+  if (w !== 'ok') return { ok: false, err: 'تعذّرت إعادة الأرقام إلى مستند الفرع (' + w + ') — لم يتغير المفتاح' };
+  const left = pinBranchesOf(org).filter(x => x !== b); const { hrPinDoc, ...o0 } = org;
+  const org2 = left.length ? { ...o0, hrPinDoc: { ...hrPinDoc, branches: left, at: nowISO() } } : o0;
+  const wo = await cloud.setIfUnchanged(KEYS.org, org2); if (wo !== 'ok') return { ok: false, err: 'أُعيدت الأرقام لمستند الفرع لكن تعذّر حفظ المفتاح (' + wo + ') — أعد المحاولة' };
+  if (!(await cloud.set(KEYS.dir, dirOf(org2)))) return { ok: false, partial: true, err: 'تعذّر تحديث الدليل — أعد المحاولة' };
+  pinModeSet(org2);
+  return { ok: true, n: pins.length, lateN, lateKept: !!opts.keepLate };
+}
+/** صفوف Excel للمعاينة — بلا أي تجزئة */
+const PIN_PLAN_HEAD = ['رقم الموظف', 'الاسم', 'له رقم PIN', 'له بطاقة QR', 'صيغة التجزئة', 'آخر تحديث', 'مكرر', 'الإجراء'];
+const PIN_ACT_AR = { move: 'يُنقل', ignored: 'مُتجاهَل — الفرع منقول (يُفرَّغ)', orphan: 'يتيم — لا يُنقل' };
+const pinPlanRows = (plan) => ((plan && plan.rows) || []).map(r => [r.employeeId, r.name, r.hasPin ? 'نعم' : 'لا', r.hasBadge ? 'نعم' : 'لا', r.format === 'p2' ? 'p2 (PBKDF2)' : r.format === 'sha' ? 'قديمة (SHA)' : '—', r.updatedAt || '', r.dup ? String(r.dup) : '', PIN_ACT_AR[r.act] || r.act])
+  .concat(((plan && plan.leftover) || []).map(e => [e.employeeId, e.name, 'نعم (قديم في ملف الموظف)', '', '', '', '', 'باقٍ من v24 — لا يُنقل']));
+
+/** F1 (مراجعة الأمن v56.274): ops.hrPins الموثوقة متى نُقل أي فرع — وإلا null (التجميع القديم حرفيًا).
+ *  الشاشات تبحث بـ find(employeeId) فأول سجل يغلب: سجل محقون في المركزي (يكتبه المحاسب ومراقب التكلفة) أو في الحقل القديم لفرع
+ *  غير منقول (يكتبه كاشيره) كان يحجب سجل الفرع المنقول، بل ينتقل إلى مستند أرقامه عند حفظ مدير (splitOps بالفرع). لذا:
+ *  • الفرع المنقول: سجلات مستند أرقامه وحدها (من الضم، أو من ذاكرة مستنده إن غابت العلامات — وإلا لا شيء).
+ *  • الفرع غير المنقول: سجلاته برقم فرعه نفسه فقط، ولموظف لا يغطيه فرع منقول (بفرعه في المنشأة/الدليل أو بوجوده في مستند أرقام منقول).
+ *  • المركزي: لا شيء (لا يكتب فيه أي مسار مشروع إلا موظفًا بلا فرع — ولا كشك بلا فرع).
+ *  pc للاختبار: { on, empBr: Map, mc: Map } */
+function pinScopeOf(core, brMap, pc = {}) {
+  const M = brMap || {}, on = new Set(pc.on || PIN_ON), empBr = pc.empBr || PIN_EMP, mc = pc.mc || PIN_MC;
+  const sw = (b) => on.has(b) || !!(M[b] && M[b]._pinSrc !== undefined);
+  const ks = Object.keys(M);
+  if (!on.size && !ks.some(sw)) return null;
+  // مراجعة الأمن (الجولة الثانية): القواعد تتحقق ممن يكتب مستند الفرع لا من محتواه — فمدير الفرع A قد يضع في pin_A سجلًا لموظف الفرع B.
+  // لذا لا يُقبل من pin_<b> إلا سجل فرعه b، ولموظف فرعه b (أو موظف لا يُعرف فرعه)؛ غير ذلك يُهمل فلا يظلّل سجل فرعه ولا يُنقل إليه عند الحفظ.
+  const own = (b) => pinOwn(b, empBr);
+  const trusted = (b) => { const v = M[b] || {}; const raw = v._pinSrc !== undefined ? (Array.isArray(v.hrPins) ? v.hrPins : []) : (mc.has(b) ? (((mc.get(b) || {}).hrPins) || []) : []);
+    return raw.filter(own(b)); };
+  const covered = new Set(); ks.filter(sw).forEach(b => trusted(b).forEach(p => { if (p && p.employeeId) covered.add(p.employeeId); }));
+  const owned = (id) => !!id && (covered.has(id) || on.has(empBr.get(id)));
+  let out = [];
+  ks.forEach(b => { out = out.concat(sw(b) ? trusted(b) : (((M[b] || {}).hrPins) || []).filter(p => p && typeof p === 'object' && p.branchId === b && !on.has(p.branchId) && !owned(p.employeeId))); });
+  return out;
+}
 // تجميع المستندات المقسّمة إلى ops واحدة كما اعتاد التطبيق
-function composeOps(core, brMap) {
+function composeOps(core, brMap, pc) {
   const out = emptyOps();
   CORE_COLS.forEach(c => { out[c] = (core && core[c]) || []; });
   BR_COLS.forEach(c => {
     out[c] = [...((core && core[c]) || [])];
     Object.keys(brMap || {}).forEach(b => { out[c] = out[c].concat((brMap[b] && brMap[b][c]) || []); });
   });
+  const hp = pinScopeOf(core, brMap, pc); if (hp) out.hrPins = hp;   // F1: متى نُقل أي فرع — وإلا كما كان حرفيًا
   return out;
 }
 
@@ -1060,7 +1298,7 @@ function dirOf(org) {
     company: { name: (org.company || {}).name || '', logoUrl: (org.company || {}).logoUrl || '', activity: (org.company || {}).activity || '', taxNumber: (org.company || {}).taxNumber || '' },
     branding: tbNorm(org.branding),   // v56.0: هوية المنشأة (بلا أسرار) — كي تطبع أجهزة الفروع الإيصالات والتقارير بهوية منشأتها
     // v34.0: ما تحتاجه نقطة البيع على أجهزة الفروع — الأصناف بأسعار البيع فقط (بلا تكلفة ولا وصفات)، الإعدادات، العروض، الولاء، الضريبة
-    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
+    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}), ...posDirBcs(org, p), ...posDirUnits(org, p) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
     posCfg: org.posCfg || {}, posPromos: org.posPromos || [], loyaltyCfg: org.loyaltyCfg || {}, mkt: { loy: ((org.mkt || {}).loy) || {}, seg: ((org.mkt || {}).seg) || {}, approveDiscPct: (org.mkt || {}).approveDiscPct },   // v48.1 إعداد الولاء المتقدم وقواعد الشرائح (بلا أسرار)
     taxCfg: { enabled: !!(org.taxCfg || {}).enabled, rate: (org.taxCfg || {}).rate || 15 },
     branches: (org.branches || []).map(b => ({ id: b.id, name: b.name, defaultFloat: b.defaultFloat || 0, isActive: b.isActive !== false, logoUrl: b.logoUrl || '', brandColor: tbHex(b.brandColor), city: b.city || '', bankName: b.bankName || '', bankAcc: b.bankAcc || '', geofence: b.geofence || null })),   // v24.0: الجيوفنس لازم لكشك الحضور على جهاز الفرع
@@ -1076,7 +1314,8 @@ function dirOf(org) {
     items: (org.items || []).map(it => ({ id: it.id, name: it.name, unit: it.unit || '', minQty: it.minQty || 0, isActive: it.isActive !== false, type: it.type || 'stock', purchaseUnit: it.purchaseUnit || '', purchaseFactor: it.purchaseFactor || 1, ...(it.prepId ? { prepId: it.prepId } : {}) })),
     // v44.5: التحضيرات بالاسم والوحدة ومدة الصلاحية فقط (بلا مكوّنات ولا تكلفة) — لملصقات التحضير اليومي في الفروع
     preps: (org.preps || []).map(p => ({ id: p.id, name: p.name, unit: p.unit || '', shelfH: Number(p.shelfH) || 0, ...(p.stocked ? { stocked: true } : {}) })),
-    warehouses: (org.warehouses || []).map(w => ({ id: w.id, name: w.name, kind: w.kind, branchId: w.branchId || '', parentId: w.parentId || '', active: w.active !== false })),
+    warehouses: (org.warehouses || []).map(w => ({ id: w.id, name: w.name, kind: w.kind, branchId: w.branchId || '', parentId: w.parentId || '', active: w.active !== false, ...(whLevelsOn(org) && w.lv ? { lv: w.lv } : {}) })),   // v56.271: حدود الفرع (كميات فقط) حين تُفعَّل
+    ...(org.whCfg ? { whCfg: { lateDays: Number(org.whCfg.lateDays) || 0, levels: org.whCfg.levels === true } } : {}),   // v56.265/271: وسم التأخر وحدود الفرع لأجهزة الفروع (بلا أسرار)
     suppliers: (org.suppliers || []).map(x => ({ id: x.id, name: x.name, category: x.category || '', code: x.code || '', terms: x.terms || 0 })),
     employees: (org.employees || []).map(e => ({ id: e.id, name: e.name, branchId: e.branchId || '', jobTitle: e.jobTitle || '', code: e.code || '', isActive: e.isActive !== false })),
     users: (org.users || []).map(u => ({ id: u.id, name: u.name, email: u.email || '', role: u.role, branchId: u.branchId || '', allowedBranchIds: u.allowedBranchIds || [], appAllow: u.appAllow || [], appDeny: u.appDeny || [], ...(u.editPerms ? { editPerms: u.editPerms } : {}), isActive: u.isActive !== false })),
@@ -1086,9 +1325,11 @@ function dirOf(org) {
     // v56.77 (خلل قائم منذ v56.4): مفاتيح نسخ السجلات المحمية — منطقية فقط، بلا مفاتيح القراءة — كانت غائبة عن الدليل فلا تنسخ أجهزة الفروع فواتير نقطة البيع ولا سجلات المخزون
     ...dirRecSwitches(org),
     appsCfg: org.appsCfg || {},
+    actLog: { sales: actLogOn(org) },   // v56.316: مفتاح سجل النشاط (منطقي وحده) لأجهزة الفروع — v56.322: يُرسل دائمًا (الافتراضي صار مُفعّلًا فالإطفاء يجب أن يصل صريحًا)
     uiCfg: uiCfgDir(org),   // v56.86: مفتاح «شرح الأقسام خلف i» (منطقي وحده) — كي تتبع أجهزة الفروع إعداد المنشأة
     // v24.0: إعدادات HR غير الحساسة التي تحتاجها شاشات الفروع (سماحية التأخير، أوزان الدرجة، قواعد النقاط، أهداف KPI)
     hrPolicies: org.hrPolicies || {}, pointsRules: org.pointsRules || {}, kpiTargets: org.kpiTargets || {}, rewardTiers: org.rewardTiers || {}, trainingPrograms: org.trainingPrograms || [], roleKpis: org.roleKpis || [],
+    ...(pinBranchesOf(org).length ? { hrPinDoc: { branches: pinBranchesOf(org) } } : {}),   // v56.274 (HR-07): فروع «أرقام PIN في مستندها» — معرّفات فقط، وغيابها = الدليل كما كان حرفيًا
     setupComplete: true, migratedV9: org.migratedV9 || ''
   };
 }
@@ -1787,7 +2028,7 @@ function snapMonths(A, upTo, existing) {
 }
 // المحتوى المُبصَم: كل ما يغيّر أثر الفاتورة (التحصيلات خارجه لأنها تُضاف لاحقًا)
 const siCanon = (x) => JSON.stringify([x.no, x.kind, x.type, x.date, x.time || '', x.entityId || '', x.branchId || '', x.customerKey || '', (x.buyer || {}).name || '', (x.buyer || {}).vat || '',
-  (x.lines || []).map(l => [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : [])]);   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
+  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : []), ...(x.restock != null ? [['rs', !!x.restock]] : [])]);   // v56.269: ربط الصنف والمستودع وخيار إرجاع البضاعة داخل البصمة متى وُجدت (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
 const siSorted = (list) => (list || []).slice().sort((a, b) => (a.icv || 0) - (b.icv || 0));
 // بناء سجل جديد داخل دالة الحفظ (على أحدث نسخة) — الرقم والعداد والبصمة تُحسب هنا فلا يتكرر رقم بين جهازين
 /* v33.2 — منع تكرار الفواتير: يُفحص كل حفظ مركزيًا مهما كانت الشاشة.
@@ -2807,11 +3048,18 @@ function rptXlsxRows(org, spec) {
     if (r._k === 'head') { put([{ v: r._label, s: 1 }]); return; }
     if (r._k === 'sub') { put(C.map((c, i) => i === 0 ? { v: r._label, s: 1 } : c.total === 'sum' ? { v: r[c.key], s: st(c, true) } : '')); return; }
     put(C.map(c => { const v = r[c.key]; return rptIsNum(c) ? (v == null || v === '' ? '' : { v: Number(v), s: st(c, !!r._bold) }) : (v == null ? '' : String(v)); }));
-    const rn = rows.length; C.forEach((c, ci) => { if (c.total === 'sum') (subRefs[ci] = subRefs[ci] || []).push(_colName(ci) + rn); });
+    const rn = rows.length; C.forEach((c, ci) => { if (c.total === 'sum') (subRefs[ci] = subRefs[ci] || []).push(rn); });
   });
   const last = rows.length, T = rptTotals(spec);
-  if (Object.keys(T).length) put(C.map((c, ci) => ci === 0 ? { v: spec.totalLabel || (en ? 'Total' : 'الإجمالي'), s: 1 } : c.total === 'sum' ? { v: T[c.key], f: (spec.groups || []).length ? 'SUM(' + (subRefs[ci] || []).join(',') + ')' : 'SUM(' + _colName(ci) + first + ':' + _colName(ci) + last + ')', s: st(c, true) } : ''));
+  if (Object.keys(T).length) put(C.map((c, ci) => ci === 0 ? { v: spec.totalLabel || (en ? 'Total' : 'الإجمالي'), s: 1 } : c.total === 'sum' ? { v: T[c.key], f: (spec.groups || []).length ? 'SUM(' + rptSumRanges(_colName(ci), subRefs[ci] || []) + ')' : 'SUM(' + _colName(ci) + first + ':' + _colName(ci) + last + ')', s: st(c, true) } : ''));
   return { rows, freeze: head + 1, cols: C.map(c => c.w || (rptIsNum(c) ? 15 : c.type === 'date' ? 12 : 28)) };
+}
+/** v56.277: أرقام صفوف متتالية ⇒ نطاقات (C9:C11,C14:C15) — صيغة الإجمالي لا تتجاوز حد Excel (8192 حرفًا) مع آلاف الصفوف المجمّعة */
+function rptSumRanges(col, nums) {
+  const out = []; let a = null, b = null;
+  nums.forEach(n => { if (a != null && n === b + 1) { b = n; return; } if (a != null) out.push(a === b ? col + a : col + a + ':' + col + b); a = b = n; });
+  if (a != null) out.push(a === b ? col + a : col + a + ':' + col + b);
+  return out.length ? out.join(',') : '0';
 }
 const makeRptXlsx = (org, spec) => { const X = rptXlsxRows(org, spec); return makeXlsx([{ name: String(spec.title || 'تقرير').slice(0, 31), rows: X.rows, freeze: X.freeze, cols: X.cols }]); };
 /** CSV بترميز UTF-8 (مع BOM ليفتح بالعربية في Excel) — قيم خام بلا تنسيق */
@@ -4456,6 +4704,9 @@ function buildAccounting(org, ops) {
   if (perpFrom) {
     const SC = stockCosting(org, ops);
     const brOfWh = (wid) => ((whOf(org).find(w => w.id === wid) || {}).branchId) || '';
+    // v56.269: حركة فاتورة/إشعار مبيعات (siId) ⇒ فرع المستند لا فرع المستودع — الإيراد وتكلفته على الفرع نفسه
+    const siBr = {}; (ops.salesInvoices || []).forEach(x => { if (x && x.id) siBr[x.id] = String(x.branchId || ''); });
+    const brOfMv = (m, wid) => m && m.siId ? (m.branchId != null ? String(m.branchId) : (siBr[m.siId] != null ? siBr[m.siId] : brOfWh(wid))) : brOfWh(wid);
     const itN = (id) => ((org.items || []).find(x => x.id === id) || {}).name || 'صنف';
     const val = (q, u) => Math.round(Math.abs(q) * (u || 0) * 100) / 100;
     const KIND_AR = { sale: 'تكلفة مبيعات', out: 'صرف للتشغيل', waste: 'هدر/إتلاف', adjust: 'تسوية جرد', in: 'رصيد افتتاحي/توريد يدوي', purchase: 'استلام بلا فاتورة' };
@@ -4474,7 +4725,7 @@ function buildAccounting(org, ops) {
       else if (m.kind === 'in') lines = [L(acc, v, 0), L('3101', 0, v)];
       else if (m.kind === 'purchase') lines = [L(acc, v, 0), L('5198', 0, v)];   // استلام قديم بلا فاتورة: يُعاد تبويب مصروف المشتريات إلى المخزون
       else return;
-      push({ id: 'stk:' + key, date: dd, branchId: brOfWh(wid), title: (KIND_AR[m.kind] || m.kind) + ' — ' + itN(m.itemId) + ' (' + whName(org, wid) + ')', src: 'جرد مستمر', ref: m.ref || m.id, lines });
+      push({ id: 'stk:' + key, date: dd, branchId: brOfMv(m, wid), title: (KIND_AR[m.kind] || m.kind) + ' — ' + itN(m.itemId) + ' (' + whName(org, wid) + ')', src: 'جرد مستمر', ref: m.ref || m.id, lines });
     };
     (ops.stockMoves || []).forEach(m => moveEntry(m, 'sm:' + m.id, m.whId || MAIN_WH));
     (ops.whMoves || []).forEach(m => moveEntry(m, 'wm:' + m.id, m.whId));
@@ -5026,10 +5277,19 @@ const REG_IX = {}; REG_APPS.forEach(a => { REG_IX[a.id] = a; });
 
 // v9.3 — تطبيقات الشاشة الرئيسية مُجمّعة (كل تطبيق يضمّ أقسامه المتشابهة، بنمط أودو)
 // المحاسبة تطبيق واحد بثمانية أقسام، الموردون بثلاثة، المخزون بأربعة… (تطابق النموذج المعتمد)
+/* v56.312 — «لوحة البيانات»: التبويبات التي تكفي لظهورها (أي واحد منها) = تبويبات بيانات لوحات الأدوار التسع (RD_DEF.need) */
+const DH_NEED = ['acct', 'analytics', 'reporting', 'sales', 'pos', 'purchasing', 'inv', 'people', 'hrops', 'closing'];
+const dataHubOn = (org) => !(org && org.uiCfg && typeof org.uiCfg === 'object' && org.uiCfg.dataHub === false);
+/* مفتاح الإطفاء على مستوى الوحدة (كـ lypSetOn): يُضبط من المنشأة عند كل رسم فيخفي البلاطة والمفضلة والبحث والقائمة معًا — appCanSee لا يستلم المنشأة */
+let _dhOff = false; const dhSetOn = (org) => { _dhOff = !dataHubOn(org); };
 const LAUNCH_APPS = [
   { id: 'pos', ar: 'نقطة البيع', en: 'Point of Sale', cat: 'pos', icon: Store, open: { tab: 'pos' }, kw: ['نقطة بيع', 'كاشير', 'بيع', 'فاتورة مبسطة', 'طلب', 'وردية'], sections: ['البيع', 'طلبات اليوم', 'الوردية'], d: 'بيع سريع بالأصناف وفاتورة مبسّطة برمز QR وورديات — يعمل دون إنترنت ويملأ الإغلاق اليومي.' },
   { id: 'analytics', tabs: ['analytics', 'alerts'], ar: 'التحليل والتنبيهات', en: 'Analytics & Alerts', cat: 'bi', icon: Compass, open: { tab: 'analytics' },
     sections: ['اللوحة التنفيذية', 'لوحة المؤشرات', 'مقارنة الفروع', 'تحليلات النمو', 'تحليل التعادل', 'لوحة الأهداف', 'ماذا-لو', 'المركز الذكي'], kw: ['تحليل', 'أداء', 'لوحة', 'تنفيذية', 'مؤشرات', 'مقارنة', 'فروع', 'نمو', 'تعادل', 'أهداف', 'سيناريو', 'ماذا لو', 'ذكاء', 'توقع', 'kpi'] },
+  // v56.312 (طلب المالك 2026-12-15: «اجعلها في تطبيق اسمه لوحة البيانات وادمج فيها كل البيانات المرتبطة») — عرض فقط، بلا تبويب دور جديد:
+  // يظهر لمن يملك أي تبويب بيانات تعرضه لوحات الأدوار (need)، وكل قسم داخله مقيّد بصلاحية شاشته كما في الرئيسية. org.uiCfg.dataHub=false يعيد الرئيسية القديمة.
+  { id: 'datahub', need: DH_NEED, ar: 'لوحة البيانات', en: 'Data Dashboard', cat: 'bi', icon: LayoutDashboard, open: { tab: 'datahub' },
+    sections: ['المؤشرات الإدارية', 'اليوم والتقرير الصباحي', 'الفروع والإغلاقات', 'التنبيهات', 'اللوحات والتقارير المفصّلة'], kw: ['لوحة', 'بيانات', 'مؤشرات', 'إدارة عليا', 'ملخص', 'اليوم', 'صباحي', 'إغلاقات', 'فروع', 'تنبيهات', 'dashboard'] },
   { id: 'alerts', hideOnHome: 'analytics', ar: 'مركز التنبيهات', en: 'Alerts', cat: 'bi', icon: Bell, open: { tab: 'alerts' },
     sections: ['موردون', 'موازنة', 'نقد وسيولة', 'مخزون', 'ضريبة', 'تشغيل', 'إعداد'], kw: ['تنبيه', 'تنبيهات', 'إنذار', 'متأخر', 'تجاوز', 'عجز', 'متابعة', 'إجراء'] },
   { id: 'acct', tabs: ['acct', 'treasury', 'entities', 'cardrec', 'ibanctl'], ar: 'المالية والمحاسبة', en: 'Finance & Accounting', cat: 'fin', icon: Scale, open: { tab: 'acct' },
@@ -5053,7 +5313,7 @@ const LAUNCH_APPS = [
     sections: ['لوحة التقييمات', 'الشكاوى', 'رموز QR للفروع'], kw: ['تقييم', 'عميل', 'عملاء', 'رضا', 'شكوى', 'شكاوى', 'QR', 'تعليق', 'نجوم', 'طاولة'] },
   { id: 'mkt', ar: 'التسويق والنمو الذكي', en: 'Smart POS Growth', cat: 'pos', icon: Target, open: { tab: 'mkt' },
     sections: ['لوحة التسويق', 'ملفات العملاء', 'الشرائح', 'الموافقات', 'الإعدادات'], kw: ['تسويق', 'عملاء', 'CRM', 'شرائح', 'ولاء', 'حملات', 'كوبون', 'عروض', 'نمو', 'VIP'] },
-  { id: 'whbranch', ar: 'مستودع الفرع', en: 'Branch Warehouse', cat: 'inv2', icon: Truck, open: { tab: 'whbranch' },
+  { id: 'whbranch', hideOnHome: 'inv', ar: 'مستودع الفرع', en: 'Branch Warehouse', cat: 'inv2', icon: Truck, open: { tab: 'whbranch' },   // v56.311 قرار المالك: لمن يملك «المخزون والمنتجات» يظهر قسمًا داخله
     sections: ['الأرصدة', 'الوارد', 'طلب من الرئيسي', 'صرف وهدر', 'الجرد'], kw: ['مستودع', 'فرع', 'تحويل', 'استلام', 'طلب', 'هدر', 'جرد'] },
   { id: 'sales', ar: 'المبيعات', en: 'Sales', cat: 'pos', icon: CircleDollarSign, open: { tab: 'sales' },
     sections: ['حسب القناة', 'حسب الفرع', 'حسب التطبيق'], kw: ['مبيعات', 'نقاط البيع', 'نقطة بيع', 'قناة', 'نقد', 'شبكة', 'توصيل', 'تحليل'] },
@@ -5237,7 +5497,23 @@ function closeHardBlock(A, ops, m, lockedThrough, org) {
   if (org) { const UC = cogsUnconfirmed(A, org); if (UC.length) { const U = new Map(UC.map(x => [x.code, x])), hit = new Set();
     ((A || {}).entries || []).forEach(e => { if (inOpen(e.date)) (e.lines || []).forEach(l => { const c = String(l.code); if (U.has(c) && ((Number(l.debit) || 0) || (Number(l.credit) || 0))) hit.add(c); }); });
     if (hit.size) out.push(hit.size + ' حساب مصروف حرّك الفترة وموضعه في قائمة الدخل غير مؤكد (' + [...hit].sort().slice(0, 4).map(c => c + ' ' + (U.get(c).name || '')).join('، ') + (hit.size > 4 ? '، +' + (hit.size - 4) : '') + ') — اعتمده من الإدارة ← بنود المصروفات؛ الاعتماد لا يغيّر أي رقم'); } }
+  // v56.309 (قرار المالك 2026-12-15 «يمنع قفل الشهر»): مع الصرف بالسالب مفعّلًا، رصيد سالب في المستودع الرئيسي آخر الشهر ⇒ لا قفل حتى تُدخل فاتورة المورد
+  //   يُفحص آخر كل شهر مفتوح حتى mm (قفل عدة أشهر دفعة لا يتجاوز شهرًا سالبًا غطّته فاتورة لاحقة)
+  if (org && negTrfOn(org, costMethod(org))) for (const ym of openMonthsTo(lt, mm)) { const ng = negTrfLockRows(org, o, ym); if (ng.length) { out.push(ng.length + ' صنف رصيده سالب في المستودع الرئيسي آخر ' + ym + ' بانتظار فاتورة المورد (' + ng.slice(0, 4).map(x => x.name + ' ' + x.q).join('، ') + (ng.length > 4 ? '، +' + (ng.length - 4) : '') + ') — أدخل فاتورة الشراء أو استلام أمر الشراء أولًا'); break; } }
   return out.join(' · ');
+}
+/** v56.309: الأشهر المفتوحة بعد lockedThrough حتى mm (24 شهرًا على الأكثر، كما في closeLockBlock) */
+function openMonthsTo(lt, mm) {
+  if (!/^\d{4}-\d{2}$/.test(String(mm || ''))) return [];
+  const out = []; let y = Number(mm.slice(0, 4)), mo = Number(mm.slice(5, 7));
+  for (let i = 0; i < 24; i++) { const ym = y + '-' + String(mo).padStart(2, '0'); if (lt && ym <= lt) break; out.unshift(ym); mo--; if (!mo) { mo = 12; y--; } }
+  return out;
+}
+/** v56.309: أصناف المستودع الرئيسي السالبة آخر الشهر m — فقط مع تفعيل الصرف بالسالب (org.whCfg.negTransfer) */
+function negTrfLockRows(org, ops, m) {
+  if (!org || !negTrfOn(org, costMethod(org)) || !/^\d{4}-\d{2}$/.test(String(m || ''))) return [];
+  const Q = (stockByWh(org, ops || {}, m + '-31').byWh || {})[MAIN_WH] || {};
+  return Object.keys(Q).filter(id => Q[id] < -NEG_EPS).map(id => ({ itemId: id, q: q3(Q[id]), name: ((org.items || []).find(it => it.id === id) || {}).name || id }));
 }
 /** هل يجوز قفل الأشهر حتى m؟ كل شهر غير مقفل حتى m: الفحوص الآلية ناجحة والمهام اليدوية معتمدة */
 function closeLockBlock(org, A, ops, m, lockedThrough) {
@@ -5266,7 +5542,7 @@ const ACCT_SEC_AR = {}; ACCT_SECTIONS.forEach(s => { ACCT_SEC_AR[s.v] = s.ar; })
 (() => { const ids = ['hrops', 'people', 'hrperf']; const as = ids.map(id => LAUNCH_APPS.find(a => a.id === id)).filter(Boolean);
   const secs = [...new Set(as.flatMap(a => a.sections || []))], kw = [...new Set(as.flatMap(a => a.kw || []))];
   as.forEach(a => { a.sections = secs; a.kw = kw; }); })();
-const LAUNCH_ORDER = ['pos', 'closing', 'sales', 'mkt', 'qrfb', 'whbranch', 'inv', 'purchasing', 'partners', 'acct', 'vat', 'reporting', 'analytics', 'hrops', 'people', 'hrperf', 'docs', 'brmgmt', 'audit', 'approve', 'shifts', 'alerts', 'treasury', 'entities', 'archive', 'backup'];
+const LAUNCH_ORDER = ['datahub', 'pos', 'closing', 'sales', 'mkt', 'qrfb', 'whbranch', 'inv', 'purchasing', 'partners', 'acct', 'vat', 'reporting', 'analytics', 'hrops', 'people', 'hrperf', 'docs', 'brmgmt', 'audit', 'approve', 'shifts', 'alerts', 'treasury', 'entities', 'archive', 'backup'];
 const launchRank = (id) => { const i = LAUNCH_ORDER.indexOf(id); return i < 0 ? 999 : i; };
 /* v8.5 — لقطات احتياطية يومية محلية (IndexedDB) على أجهزة الإدارة:
    حماية إضافية ضد التلف أو الحذف الخاطئ — والنسخة الملفية تبقى الحماية الخارجية */
@@ -5613,11 +5889,14 @@ const isRowsOf = (Y) => {
 const appCanSee = (meOrRole, a) => {
   const role = typeof meOrRole === 'string' ? meOrRole : meOrRole?.role;
   const R = ROLES[role] || {};
+  if (a.id === 'datahub' && _dhOff) return false;   // v56.312: org.uiCfg.dataHub=false يخفيها في كل مكان
   if (a.soon) return R.scope === 'all' && !R.limitedApps;  // خارطة الطريق تظهر لأدوار المركز فقط (لا للأدوار المحدودة)
   if (meOrRole && typeof meOrRole === 'object') {
     if ((meOrRole.appDeny || []).includes(a.id)) return false;   // مُخفى يدويًا لهذا المستخدم
     if ((meOrRole.appAllow || []).includes(a.id)) return true;   // مُضاف يدويًا فوق دوره
   }
+  if (a.need) { const gr = (meOrRole && typeof meOrRole === 'object') ? (meOrRole.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean) : [];   // v56.312 «لوحة البيانات»: تظهر بتبويبات البيانات التي يملكها (دوره أو ما أُضيف له)
+    return a.need.some(t => (R.tabs || []).includes(t) || gr.includes(t)); }
   return (a.tabs || [a.open.tab]).some(t => (R.tabs || []).includes(t));   // الأساس: صلاحيات الدور (v31.5: التطبيق المدمج يظهر إن سُمح بأي من أقسامه)
 };
 const appOpenNow = (a, me, setTab, openAcctView, openInvView) => {
@@ -5679,7 +5958,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.268';
+const APP_VER = 'v56.325';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -5749,7 +6028,7 @@ export { loyMonthAdj, posLoyOpening, posMisLoyRanges, posMisLoyFrom, posMisLoyAt
 export { cvLive, cvApprRanges, cvApprAt, cvApprOpenFrom, cvNeedsAppr, cvApprove };   // v56.32
 export { posAppPricesOn, posAppPrice, posListPrice, posAppHasPrices, posPriceListErr };   // v56.47 (P4)
 export { WHT_ACC, whtOn, whtTypes, whtRateOk, whtTypeOk, whtOkTypes, whtSupOf, whtNonRes, whtPayBlock, whtAmtOf, whtApply, whtShares, whtRows };   // v56.47 (E7) ضريبة الاستقطاع
-export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
+export { rcmOn, rcmRate, rcmSupOf, rcmInvAcc, rcmPrepaidAvail, rcmApply, rcmLines, whtSummary, whtDueDay, whtUnpaidAt, whtDueAlert, whtSettleWarn, siConvOn, SI_CONV_REASON, siConvOf, siConvCheck, siItemsOn, siMoveId, siDefWh, siRootInv, siStockMoves, siStockPlan, siCnHasLinked, siHasStock, siNegWarn, SI_NEG_MODES, siNegMode, siNegAdmin, siNegCheck, siNegAudit, siItemFill, siConvert, bdvOn, bdvMonths, bdvBasis, bdvStartOf, bdvAddMonths, bdvDocOf, bdvAmtOf, bdvCheck, bdvRecOf };   // v56.51 المقترحات الضريبية الأربعة
 /* v56.78 — إصلاح سلوك قائم (قرار المالك الصريح 2026-11-29، بعد المراجعة المحاسبية): التوريد «المستلم» في الخزينة يبقى «مستلمًا» دائمًا.
    كان رفض الإغلاق (Approvals) يقلب كل توريداته «مرفوضة» ولو استُلمت، وإعادة ترحيله (ClosingForm) تحذف المستلم وتنشئ معلّقًا جديدًا —
    فيختفي قيد استلام النقد الفعلي (tr:/trr:) رغم أن النقد دخل الخزينة. الآن: الرفض وإعادة الترحيل لا يمسّان المستلم (لا حالة ولا حذف)،
@@ -5867,7 +6146,7 @@ function PlatformApp() {
   const [org, setOrg] = useState(null);
   // v56.239 (H2a): العناصر الحساسة المحمّلة على هذا الجهاز {els, parts} — لا تُخزَّن محليًا ولا تُحفظ في مستند المنشأة في وضع الفصل
   const hrpRef = useRef({ els: [], parts: {} });
-  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lmSetOn(org); lypSetOn(org); icSetOn(org); pfSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
+  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lmSetOn(org); lypSetOn(org); dhSetOn(org); icSetOn(org); pfSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
   const itipOn = infoTipsOn(org); useLayoutEffect(() => { setInfoTips(itipOn); }, [itipOn]);   // v56.86 شرح الأقسام خلف «i» — مطفأ افتراضيًا
   // v56.54: جهاز موسوم لفتح نقطة البيع دون إنترنت والمفتاح أُطفئ ⇒ يُلغى عامل pos-sw ويُمسح كاشه (متصلًا وبإعدادات منشأة محمّلة فقط)
   const shellOff = posShellOff(org);   // v56.56 (b): غياب posCfg في منشأة محمّلة = مطفأ
@@ -5952,11 +6231,13 @@ function PlatformApp() {
      الآن: جلب كامل مرة عند الدخول، ثم الجديد فقط (بعد آخر وقت خادم معروف بتداخل دقيقة، حتى 50) كل دقيقة والتبويب ظاهر،
      وكل 15 دقيقة والتبويب مخفي إن كانت تنبيهات النشاط مفعّلة على الجهاز، وإلا يتوقف حتى عودته. الرفض بالقواعد يوقف التحديث. */
   const auditGo = useRef(null);
-  useEffect(() => { if (!me || !auditReader) { setAuditFeed(null); auditGo.current = null; return; }
-    const P = auditPoller({ fetch: auditFetch, onFeed: setAuditFeed, quotaUntil: () => cloud.quotaUntil(), hidden: () => typeof document !== 'undefined' && document.hidden,
+  useEffect(() => { alCacheClear(); alFeedSet(null, false, ''); }, [me && (me.id || me.email)]);   // v56.316 (security-auditor 8): ذاكرة سجل النشاط تُمسح عند الخروج أو تبديل الحساب
+  useEffect(() => { if (!me || !auditReader) { setAuditFeed(null); alFeedSet(null, false, ''); auditGo.current = null; return; }
+    const P = auditPoller({ fetch: auditFetch, onFeed: (f, m) => { setAuditFeed(f); alFeedSet(f, !!(m && m.whole), me.id || me.email); }, quotaUntil: () => cloud.quotaUntil(), hidden: () => typeof document !== 'undefined' && document.hidden,
       notify: () => { if (!(ROLES[me.role] || {}).admin) return false; const c = notifyCfg(); return !!c.on && c.cats.act !== false; } });
     auditGo.current = P.go; P.start(); document.addEventListener('visibilitychange', P.onVis);
     return () => { P.stop(); auditGo.current = null; document.removeEventListener('visibilitychange', P.onVis); }; }, [me, auditReader]);
+  useEffect(() => { if (auditTick) alCacheClear(); }, [auditTick]);   // v56.316: حفظ من هذا الجهاز ⇒ ذاكرة سجل النشاط تُبطَل
   useEffect(() => { if (!auditTick) return; const h = setTimeout(() => { if (auditGo.current) auditGo.current(); }, 1500); return () => clearTimeout(h); }, [auditTick]);   // حفظ من هذا الجهاز ⇒ الجديد فقط
   // السجل كما يُعرض: المحصّن (لقرّائه) + ما بقي في النبض قبل الترحيل؛ وفي وضع Firestore لا يُعرض لغير قرّائه
   const pulseA = useMemo(() => {
@@ -5988,6 +6269,7 @@ function PlatformApp() {
   const lastDupMsg = useRef(''); const lastNegMsg = useRef(''); const lastFiMsg = useRef('');
   const lastWriteErr = useRef('');   // 'denied' | 'net' | 'scope' | ''
   const [brSetVer, setBrSetVer] = useState(0);   // v27.3: يتغيّر عند تغيّر مجموعة الفروع المشترَك بها — يُعيد بناء الاشتراكات الحيّة
+  const [pinVer, setPinVer] = useState(0);   // v56.274: يتغيّر عند تغيّر فروع «أرقام PIN في مستندها» — يُعيد بناء الاستماع
   const sid = useRef(uid('s'));
   // v15.29 — جلسة واحدة لكل مستخدم (عدا أدوار الإدارة): هوية ثابتة لهذا المتصفح تبقى
   // عبر إعادة التحميل وتتشاركها تبويبات المتصفح الواحد (فلا يطرد المتصفح نفسه)،
@@ -6043,8 +6325,8 @@ function PlatformApp() {
   };
   const loadAll = useCallback(async (email) => {
     if (email) dataCtx.current.email = (email || '').toLowerCase();
-    const t = await cloud.tryGet(KEYS.org);
-    let o = t.value;
+    const [t] = await Promise.all([cloud.tryGet(KEYS.org), hrModeLoad()]);   // v56.308: وضع الحجب من مستنده (مرجع القواعد)
+    const raw0 = t.value; let o = raw0;   // مدقق الأمن: هجرات الإقلاع تكتب المخزّن كما هو؛ الوضع الفعلي يُطبَّق قبل العرض
 
     if (t.denied || (window.__forceDirOnly && !o?.__ignore)) {
       /* ===== مسار الفرع: الخادم رفض المنشأة الكاملة — نقرأ الدليل العام فقط ===== */
@@ -6053,7 +6335,8 @@ function PlatformApp() {
       const dir = dr.value || null;
       if (dr.denied) setAccessErr({ kind: 'dir' });
       if (!dir) { setBoot('ready'); setNeedAuth(false); setOrg(emptyOrg()); setOps(emptyOps()); return emptyOrg(); }
-      o = { ...emptyOrg(), ...dir };
+      o = hrE({ ...emptyOrg(), ...dir });   // v56.308: جهاز الفرع يعرف وضع الحجب (الكشك عبر الخادم) — الدليل لا يحمله
+      if (pinModeSet(dir)) setPinVer(v => v + 1);   // v56.274: قبل قراءة الفروع — الفرع المنقول تُقرأ أرقامه من مستندها
       const em = dataCtx.current.email || ((await authApi.ready()) || {}).email || '';
       const meU = (o.users || []).find(x => (x.email || '').toLowerCase() === em && x.isActive);
       // v27.1: نطاق الجلسة يطابق myBranches حرفيًا (المدير الإقليمي = فروعه المُسندة وإن كان له branchId)
@@ -6119,6 +6402,7 @@ function PlatformApp() {
     }
     const branchIds = (o.branches || []).map(b => b.id);
     dataCtx.current = { central: true, myBrIds: branchIds, email: dataCtx.current.email };
+    if (pinModeSet(o)) setPinVer(v => v + 1);   // v56.274: قبل قراءة الفروع
     // v29.0: مستند المركز ومستندات الفروع ونبض النظام تُقرأ معًا بالتوازي بدل الطابور
     const [core0, brVals, pulse0] = await Promise.all([
       cloud.get(KEYS.core, null),
@@ -6133,8 +6417,9 @@ function PlatformApp() {
     // من جهاز فرع قد لا يظهر في المركز إلا بعد دقائق أو بعد «مزامنة الآن».
     docsCache.current = { core, br: brMap };
     setOps(composeOps(core, brMap));
-    await hrpLoadFor(o);
-    setOrg(hrpView(o, hrpRef.current.parts));
+    o = hrE(o);
+    await hrpLoadFor(hrpSplitAny(raw0, o) ? hrpAsSplit(o) : o);   // v56.308: المخزّن مختصر (فصل) ⇒ يُدمج ولو صار الوضع الفعلي غير الفصل
+    setOrg(hrpViewAny(raw0, o, hrpRef.current.parts));
     setPulse(pulse0);
     setLastSync(new Date());
     setBoot('ready');
@@ -6347,12 +6632,14 @@ function PlatformApp() {
     if (!silent) setSyncing(true);
     const ctx = dataCtx.current;
     const orgKey = ctx.central ? KEYS.org : KEYS.dir;
-    const [o, core, pu, ...brs] = await Promise.all([
-      cloud.get(orgKey, null),
+    let [o, core, pu, ...brs] = await Promise.all([
+      hrModeLoad().then(() => cloud.get(orgKey, null)),
       ctx.central ? cloud.get(KEYS.core, null) : Promise.resolve(null),
       cloud.get(KEYS.pulse, null),
       ...ctx.myBrIds.map(b => brRead(b, false).then(r => r.value || null))
     ]);
+    // v56.274: تغيّر مفتاح «أرقام PIN في مستندها» ⇒ تُعاد قراءة الفروع بالوضع الجديد (نادر: عند النقل أو التراجع فقط)
+    if (o && pinModeSet(o)) { setPinVer(v => v + 1); brs = await Promise.all(ctx.myBrIds.map(b => brRead(b, false).then(r => r.value || null))); }
     const brMap = {}; ctx.myBrIds.forEach((b, i) => { brMap[b] = brs[i] || {}; });
     docsCache.current = { core: core || null, br: brMap };
     const p = composeOps(core, brMap);
@@ -6362,8 +6649,9 @@ function PlatformApp() {
       if (snap.current[k] === j) return;   // لا تغيير — نتفادى إعادة الرسم
       snap.current[k] = j; setter(v);
     };
-    if (o && ctx.central && hrpMode(o) !== 'off') await hrpLoadFor(o);   // v56.239: العناصر تُحدَّث مع المزامنة
-    put('org', o ? (ctx.central ? o : { ...emptyOrg(), ...o }) : null, v => setOrg(ctx.central ? hrpView(v, hrpRef.current.parts) : v));
+    const rawO = o; o = hrE(o);   // v56.308: وضع الحجب من مستنده
+    if (o && ctx.central && hrpMode(o) !== 'off') await hrpLoadFor(hrpSplitAny(rawO, o) ? hrpAsSplit(o) : o);   // v56.239: العناصر تُحدَّث مع المزامنة
+    put('org', o ? (ctx.central ? o : { ...emptyOrg(), ...o }) : null, v => setOrg(ctx.central ? hrpViewAny(rawO, v, hrpRef.current.parts) : v));
     put('ops', p, setOps); put('pulse', pu, setPulse);
     setLastSync(new Date());
     setTimeout(() => setSyncing(false), 350);
@@ -6390,7 +6678,8 @@ function PlatformApp() {
       if (un) subs.push(un);
     };
     const ctx = dataCtx.current;
-    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v) => setOrg(ctx.central ? hrpView(v, hrpRef.current.parts) : { ...emptyOrg(), ...v }));
+    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v0) => { if (v0 && hrpMode(v0) !== hrpMode(hrE(v0))) { const was = JSON.stringify(_hrMode); hrModeLoad().then(m => { if (JSON.stringify(m) !== was) refresh(true); }); }   // مرآة تختلف عن المرجع ⇒ قراءة طازجة ثم إعادة اشتقاق
+      const v = hrE(v0); if (pinModeSet(v)) { setPinVer(x => x + 1); refresh(true); } setOrg(ctx.central ? hrpViewAny(v0, v, hrpRef.current.parts) : { ...emptyOrg(), ...v }); });   // v56.274: مفتاح مستند الأرقام
     wire('pulse', KEYS.pulse, setPulse);
     // v15.28: المستند الواصل لحظياً يُخزَّن في المخبأ ويُعاد التجميع محلياً — صفر قراءات
     // إضافية (سابقاً كان كل إشعار يستدعي refresh كاملاً يقرأ كل المستندات من جديد).
@@ -6404,10 +6693,12 @@ function PlatformApp() {
       snap.current.ops = j; setOps(composed); setLastSync(new Date());
     };
     if (ctx.central) { const un = cloud.subscribe?.(KEYS.core, (v) => { docsCache.current.core = v || {}; cacheRecompose(); }); if (un) subs.push(un); }
-    ctx.myBrIds.forEach(b => { const un = cloud.subscribe?.(brKey(b), (v) => { brCompose(b, v || {}).then(cv => { docsCache.current.br[b] = cv || {}; cacheRecompose(); }).catch(() => {}); }); if (un) subs.push(un); });   // v52.7: المفصول تُضم أشهره
+    ctx.myBrIds.forEach(b => { const un = cloud.subscribe?.(brKey(b), (v) => { brCompose(b, v || {}).then(cv => { docsCache.current.br[b] = pinCompose(b, cv || {}); cacheRecompose(); }).catch(() => {}); }); if (un) subs.push(un); });   // v52.7: المفصول تُضم أشهره
+    // v56.274 (HR-07): الفرع المنقول — مستند أرقامه يُستمع له وحده ويُضم في المخبأ (بلا قراءة إضافية)
+    ctx.myBrIds.filter(b => pinModeOf().includes(b)).forEach(b => { const un = cloud.subscribe?.(hrPinKey(b), (v) => { pinMcPut(b, v); const cur = docsCache.current.br[b]; if (cur) { docsCache.current.br[b] = pinJoin(cur, v); cacheRecompose(); } }); if (un) subs.push(un); });
     if (subs.length) setLive(true);
     return () => subs.forEach(u => u());
-  }, [boot, needAuth, refresh, brSetVer, bgPause]);   // v27.3: brSetVer يُعيد بناء الاشتراكات عند تغيّر مجموعة الفروع (فرع جديد يظهر حيًّا بلا إعادة تحميل)
+  }, [boot, needAuth, refresh, brSetVer, bgPause, pinVer]);   // v27.3: brSetVer يُعيد بناء الاشتراكات عند تغيّر مجموعة الفروع (فرع جديد يظهر حيًّا بلا إعادة تحميل)
   // v42.2: الاستماع للسجلات المستقلة متى فُعّلت القراءة منها (وإلا يبقى مستند الفرع وحده كما كان)
   useEffect(() => {
     if (boot !== 'ready' || needAuth || !clrOnRead) { setClRecs(null); return; }
@@ -6891,10 +7182,16 @@ function PlatformApp() {
     // v29.5: كتابة مشروطة مع إعادة المحاولة — لا يمحو حفظُ إعدادات تعديلَ مستخدم آخر في اللحظة نفسها
     let next = null, saved = false, failErr = null, stored = null;
     for (let attempt = 0; attempt < 5 && !saved; attempt++) {
-      const latest0 = (await cloud.get(KEYS.org, null)) || org;
+      await hrModeLoad();   // مدقق الأمن (المرحلة الثانية 1): الوضع طازجًا في كل محاولة حفظ — لا قيمة قديمة من الذاكرة
+      const raw0 = (await cloud.get(KEYS.org, null)) || org; const latest0 = hrE(raw0);   // v56.308: الوضع من مستنده
+      // مدقق الأمن (إعادة المراجعة 2): «غير متسق» (مرآة فصل والمرجع غيره) ⇒ لا حفظ إلا المزامنة الصريحة من مسؤول بخطوتين
+      const hrSync = !!(log && log.hrSync);
+      if (latest0 && latest0.hrPii && latest0.hrPii.incon && !hrSync) { say('لم يُحفظ: حالة حجب بيانات الموظفين غير متسقة — على مسؤول النظام «مزامنة نسخة المنشأة» من إدارة النظام', 'no'); return false; }
+      // المزامنة: يُدمج بالعناصر فقط إن كان الجسم المخزّن مختصرًا فعلًا (جسم كامل لا يُكتب فوقه بأجزاء قد تكون قديمة)
+      const wasSplit = hrSync ? hrpBodyShort(raw0) : hrpSplitAny(raw0, latest0);   // المخزّن مختصر ⇒ الدمج والحارس بحسبه (لا بالوضع الفعلي وحده)
       // v56.239 (H2a): وضع الفصل ⇒ التعديل يُطبَّق على المنشأة مدموجةً بالعناصر المحمّلة (بعد إعادة قراءتها إن كانت كلها محمّلة)
-      if (hrpMode(latest0) !== 'off' && hrpRef.current.els.length) { hrpRef.current = await hrpLoadParts(k => cloud.tryGet(k), hrpRef.current.els); hrpSetLoaded(hrpRef.current.els); }
-      const latest = hrpView(latest0, hrpRef.current.parts);
+      if ((wasSplit || hrpMode(latest0) !== 'off') && hrpRef.current.els.length) { hrpRef.current = await hrpLoadParts(k => cloud.tryGet(k), hrpRef.current.els); hrpSetLoaded(hrpRef.current.els); }
+      const latest = wasSplit ? hrpViewAny(hrpAsSplit(raw0), latest0, hrpRef.current.parts) : latest0;
       next = mutator(JSON.parse(JSON.stringify(latest)));
       // v56.73 (قرار المجلس): ربط حسابات الفروع مفعّل ⇒ صف الفرع الجديد/رمز البنك الجديد يُكتب في الحفظ نفسه (لا شيء حين مطفأ)
       //   «مستعمل أبدًا» يشمل قيود التاريخ، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger قبل التخصيص وإلا يُرفض الحفظ (ضمان كامل)
@@ -6909,6 +7206,7 @@ function PlatformApp() {
         if (JSON.stringify(tot) !== JSON.stringify((next.hrPii || {}).tot)) next = { ...next, hrPii: { ...next.hrPii, tot, totAt: nowISO() } }; }
       const hp = hrpPrepareSave(next, hrpRef.current);
       if (hp.err) { say('لم يُحفظ: تعديل بيانات الموظفين الحساسة يتطلب دخول مسؤول النظام بالتحقق بخطوتين', 'no'); return false; }
+      if (hrpLeaveSplitBlocked(wasSplit ? hrpAsSplit(latest0) : latest0, next, hrpRef.current.els)) { say('لم يُحفظ: الخروج من وضع الفصل يتطلب تحميل كل بيانات الموظفين المحمية على هذا الجهاز — أعد فتح الصفحة وأعد المحاولة', 'no'); return false; }   // v56.263 (مدقق الأمن H4-1)
       // كتابة مشروطة (مدقق الأمن): مسؤولان يحفظان معًا ⇒ الثاني «تعارض» فيعيد القراءة والدمج — لا يمحو تعديل الأول
       let hpFail = false, hpConflict = false;
       for (const w of hp.writes) { const wr = await cloud.setIfUnchanged(hrpDocId(w.el), w.value); if (wr === 'ok') hrpRef.current = { ...hrpRef.current, parts: { ...hrpRef.current.parts, [w.el]: w.value.e } }; else if (wr === 'conflict') { hpConflict = true; break; } else hpFail = true; }
@@ -6929,7 +7227,7 @@ function PlatformApp() {
     if (fpOn(next) && (lockedThru(org) !== lockedThru(next) || !fpOn(org))) _fjChain = _fjChain.then(() => fpSync(next)).catch(() => null);
     snap.current.org = JSON.stringify(stored || next);
     setOrg(next);
-    if (log && me) await appendAudit({ id: uid('lg'), timestamp: nowISO(), at: Date.now(), userName: me.name, userRole: me.role, userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...log });
+    if (log && me) await appendAudit({ id: uid('lg'), timestamp: nowISO(), at: Date.now(), userName: me.name, userRole: me.role, userRoleLabel: (ROLES[me.role] || {}).ar || me.role, ...(log.hrSync !== undefined ? (({ hrSync: _hs, ...x }) => x)(log) : log) });
     setLastSync(new Date());
     return true;
   }, [org, me, say, appendAudit]);
@@ -6937,7 +7235,10 @@ function PlatformApp() {
   // v28.1: تفريغ المنصة لمسؤول النظام فقط، بتأكيد مكتوب، ويبقى سجل التدقيق ويُقيَّد فيه الحدث
   const resetAll = useCallback(async () => {
     if (!me || !(ROLES[me.role] || {}).admin) return say('تفريغ المنصة لمسؤول النظام فقط', 'no');
-    const typed = window.prompt('سيُحذف كل ما أُدخل نهائياً (الإغلاقات، الموظفون، الموردون، المستخدمون) وتعود المنصة فارغة.\nنزّل نسخة احتياطية أولًا.\n\nللتأكيد اكتب: تفريغ نهائي');
+    const pinN = pinBranchesOf(org).length;   // مراجعة الأمن (أ): التفريغ يزيل حماية أرقام PIN (HR-07) — يُنبَّه صراحةً
+    const typed = window.prompt('سيُحذف كل ما أُدخل نهائياً (الإغلاقات، الموظفون، الموردون، المستخدمون) وتعود المنصة فارغة.\nنزّل نسخة احتياطية أولًا.'
+      + (pinN ? '\n\nتنبيه أمني: ' + pinN + ' فرعًا أرقام PIN فيه في مستند خاص (HR-07). التفريغ يزيل هذه الحماية — بعده تُكتب الأرقام في مستند الفرع (يكتبه أي عضو فيه)، فانقل الفروع ثانيةً من «صيانة النظام».' : '')
+      + '\n\nللتأكيد اكتب: تفريغ نهائي');
     if ((typed || '').trim() !== 'تفريغ نهائي') return say('أُلغي التفريغ — لم يتغير شيء', 'no');
     const keepCompany = org?.company;
     const o = emptyOrg(keepCompany); const p = emptyOps();
@@ -6947,6 +7248,8 @@ function PlatformApp() {
     if (!(await cloud.set(KEYS.pulse, nx))) return say('تعذّر توثيق التفريغ في السجل — أُلغي ولم يتغير شيء', 'no');
     const results = [await cloud.set(KEYS.org, o), await cloud.set(KEYS.ops, p), await cloud.set(KEYS.core, { rev: 1 })];
     for (const b of (org.branches || [])) results.push(await cloud.set(brKey(b.id), { rev: 1 }));
+    // v56.274: مستند أرقام الفرع المنقول يُفرَّغ أيضًا — كي لا تعود أرقام قديمة إن نُقل الفرع ثانيةً
+    for (const b of pinBranchesOf(org)) results.push(await cloud.set(hrPinKey(b), { b, hrPins: [] }));
     results.push(await cloud.set(KEYS.dir, dirOf(o)));
     // v56.239 (H2a، مدقق الأمن): التفريغ يشمل مستندات بيانات الموظفين المحمية (لا بيانات يتيمة) — متى كان الحجب مفعّلًا
     if (hrpMode(org) !== 'off') for (const el of HRP_ELS) results.push(await cloud.set(hrpDocId(el), { e: {} }));
@@ -7095,6 +7398,7 @@ function PlatformApp() {
   })();
   const NAV = [
     { id: 'home', ar: 'الرئيسية', icon: Home },
+    { id: 'datahub', ar: 'لوحة البيانات', icon: LayoutDashboard },   // v56.312
     { id: 'analytics', ar: 'التحليل والتنبيهات', icon: Compass },
     { id: 'alerts', ar: 'مركز التنبيهات', icon: Bell },
     { id: 'reporting', ar: 'مركز التقارير', icon: FileBarChart },
@@ -7120,11 +7424,11 @@ function PlatformApp() {
     { id: 'entities', ar: 'مركز المنشآت', icon: Building2 },
     { id: 'admin', ar: 'الإعدادات والمستخدمون', icon: UserCog },
     { id: 'audit', ar: 'سجل التدقيق', icon: Eye }
-  ].filter(n => n.id === 'home' || ((roleTabsMe.includes(n.id) || grantTabsMe.includes(n.id)) && !denyDedMe.has(n.id)));
+  ].filter(n => n.id === 'home' || (n.id === 'datahub' ? (dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub)) : ((roleTabsMe.includes(n.id) || grantTabsMe.includes(n.id)) && !denyDedMe.has(n.id))));   // v56.312: «لوحة البيانات» بلا تبويب دور — تظهر بما يظهرها في الرئيسية
   // v31.5: الأقسام المدمجة لا تتكرر في القائمة الجانبية ما دام قسمها الأم ظاهرًا (تبقى مسموحة ويُوصل إليها من داخله)
   const NAV_GROUPS = [{ id: 'main', ar: 'الرئيسية' }, { id: 'ops', ar: 'الإدارة المالية والتشغيلية' }, { id: 'ctl', ar: 'الموارد والرقابة' }];
-  const NAV_GRP_OF = { home: 'main', analytics: 'main', alerts: 'main', reporting: 'main', people: 'ctl', hrops: 'ctl', hrperf: 'ctl', qrfb: 'ctl', apps: 'ctl', admin: 'ctl', audit: 'ctl', docs: 'ctl', archive: 'ctl' };
-  const NAV_PARENT = { alerts: 'analytics', approve: 'closing', shifts: 'closing', treasury: 'acct', entities: 'acct', archive: 'docs' };
+  const NAV_GRP_OF = { home: 'main', datahub: 'main', analytics: 'main', alerts: 'main', reporting: 'main', people: 'ctl', hrops: 'ctl', hrperf: 'ctl', qrfb: 'ctl', apps: 'ctl', admin: 'ctl', audit: 'ctl', docs: 'ctl', archive: 'ctl' };
+  const NAV_PARENT = { alerts: 'analytics', approve: 'closing', shifts: 'closing', treasury: 'acct', entities: 'acct', archive: 'docs', whbranch: 'inv' };   // v56.311 whbranch قسم في المخزون
   // v36.8: تطبيقات الموارد البشرية الثلاثة تظهر عنصرًا واحدًا «الموارد البشرية» (أول ما يتاح للدور منها)
   const HR_IDS = ['people', 'hrops', 'hrperf'];
   const hrRep = NAV.find(n => HR_IDS.includes(n.id));
@@ -7443,6 +7747,7 @@ function PlatformApp() {
           <div className="page">
             <div className="page-inner"><ErrorBoundary key={safeTab} where={(NAV.find(n => n.id === safeTab) || {}).ar || 'هذا القسم'}>
               {safeTab === 'home' && <Launcher {...shared} online={online} />}
+              {safeTab === 'datahub' && <DataHub {...shared} />}
               {hubTabs('analytics').includes(safeTab) && <Hub hubId="analytics" {...shared} online={online} view={safeTab} />}
               {hubTabs('reporting').includes(safeTab) && <Hub hubId="reporting" {...shared} view={safeTab} />}
               {safeTab === 'sales' && <SalesHub {...shared} />}
@@ -7454,7 +7759,7 @@ function PlatformApp() {
               {safeTab === 'apps' && <AppsCenter {...shared} />}
 
               {hubTabs('purchasing').includes(safeTab) && <Hub hubId="purchasing" {...shared} view={safeTab} />}
-              {safeTab === 'inv' && <Inventory {...shared} />}
+              {safeTab === 'inv' && <Inventory {...shared} brWhTab={NAV.some(n => n.id === 'whbranch')} />}   {/* v56.311: التبويب الفعلي للمستخدم (يحترم appAllow/appDeny) */}
               {safeTab === 'whbranch' && <BranchWarehouse {...shared} />}
               {safeTab === 'partners' && <Partners {...shared} />}
               {hubTabs('finhub').includes(safeTab) && <Hub hubId="finhub" {...shared} view={safeTab} />}
@@ -9270,8 +9575,9 @@ function stockShortages(org, ops, whIds) {
   const SB = stockByWh(org, ops); const items = (org.items || []).filter(it => it.isActive !== false && isStocked(it));
   const R = saleDeductOn(org, today()) ? saleRecipeItems(org) : new Set(); const out = []; const q3s = (n) => Math.round(n * 1000) / 1000;
   (whIds || whOf(org).map(w => w.id)).forEach(w => { const m = (SB.byWh || {})[w] || {}; const isBr = (whOf(org).find(x => x.id === w) || {}).kind === 'branch';
-    items.forEach(it => { const q = q3s(m[it.id] || 0), mn = Number(it.minQty) || 0;
-      if (R.has(it.id) && isBr && q <= 0.0005 && (it.id in m || q < 0)) out.push({ wh: w, itemId: it.id, name: it.name, unit: it.unit, qty: q, min: mn, st: q < -0.0005 ? 'neg' : 'zero' });
+    const wo = whOf(org).find(x => x.id === w);   // v56.271: حد المستودع إن فُعّلت حدود الفروع، وإلا الحد العام كما كان
+    items.forEach(it => { const q = q3s(m[it.id] || 0), mn = whLevelOf(org, wo, it).min;
+      if ((R.has(it.id) && isBr && q <= 0.0005 && (it.id in m || q < 0)) || (q < -0.0005 && siItemsOn(org))) out.push({ wh: w, itemId: it.id, name: it.name, unit: it.unit, qty: q, min: mn, st: q < -0.0005 ? 'neg' : 'zero' });
       else if (mn > 0 && q <= mn && (it.id in m)) out.push({ wh: w, itemId: it.id, name: it.name, unit: it.unit, qty: q, min: mn, st: 'low' }); }); });
   return out.sort((a, b) => (a.st === 'low') - (b.st === 'low') || a.qty - b.qty);
 }
@@ -12373,7 +12679,7 @@ const sqStatus = (q, td) => q.convertedTo ? 'converted' : q.status === 'rejected
 const SQ_ST_AR = { draft: 'مسودة', sent: 'مُرسَل', accepted: 'مقبول', rejected: 'مرفوض', expired: 'منتهي الصلاحية', converted: 'حُوّل لفاتورة' };
 function sqNext(list, date) { const y = String(date || '').slice(0, 4); const n = (list || []).filter(x => String(x.no || '').startsWith('QT-' + y + '-')).reduce((m, x) => Math.max(m, Number(String(x.no).slice(8)) || 0), 0); return 'QT-' + y + '-' + String(n + 1).padStart(4, '0'); }
 function sqCalc(lines) {
-  const L = (lines || []).map(l => { const qty = Number(l.qty) || 0, price = Number(l.price) || 0, net = impR2(qty * price), vat = impR2(net * (Number(l.vatRate) || 0) / 100); return { desc: String(l.desc || '').trim(), qty, price, vatRate: Number(l.vatRate) || 0, net, vat }; }).filter(l => l.desc && l.qty > 0);
+  const L = (lines || []).map(l => { const qty = Number(l.qty) || 0, price = Number(l.price) || 0, net = impR2(qty * price), vat = impR2(net * (Number(l.vatRate) || 0) / 100); return { desc: String(l.desc || '').trim(), qty, price, vatRate: Number(l.vatRate) || 0, net, vat, ...(l.itemId ? { itemId: String(l.itemId) } : {}) }; }).filter(l => l.desc && l.qty > 0);   // v56.269: ربط الصنف اختياري
   const net = impR2(L.reduce((t, l) => t + l.net, 0)), vat = impR2(L.reduce((t, l) => t + l.vat, 0)); return { lines: L, net, vat, total: impR2(net + vat) };
 }
 function sqErr(q, td) {
@@ -12847,7 +13153,7 @@ const posLineNet = (l) => posR2((Number(l.qty) || 0) * (Number(l.price) || 0) - 
 // الكمية المتبقية القابلة للإرجاع لكل بند في الفاتورة (المباع − ما أُرجع سابقًا)
 function posReturnable(ops, o) {
   const done = {}; (ops.posOrders || []).forEach(r => { if (r.kind === 'return' && r.refId === o.id && r.status !== 'void') (r.retLines || []).forEach(l => { done[l.i] = (done[l.i] || 0) + (Number(l.qty) || 0); }); });
-  return (o.lines || []).map((l, i) => Math.max(0, (Number(l.qty) || 0) - (done[i] || 0)));
+  return (o.lines || []).map((l, i) => Math.max(0, Math.round(((Number(l.qty) || 0) - (done[i] || 0)) * 1000) / 1000));   // v56.275: تقريب 3 خانات لمرتجع الكسور (نصف متر)
 }
 /** v56.253 (OP-2): إعادة فحص المرتجع على أحدث نسخة داخل الحفظ نفسه — لا مرتجعان بالأصناف نفسها من نقرتين أو جهازين، ولا مرتجع على فاتورة أُلغيت أو يوم رُحّل إغلاقه في هذه الأثناء.
     ops = أحدث حالة (ومعها مرتجعات الجهاز غير المرسلة)، qs = {رقم البند: الكمية} ⇒ '' أو سبب الرفض */
@@ -12938,9 +13244,9 @@ function posReceiptHtml(org, o, br) {
   const ts = (o.at || '').slice(0, 19) + 'Z';
   const qr = svat ? qrSvg(zatcaTLV(co.name || '', svat, ts, o.total, o.vat), { ecl: 1, px: 120 }) : '';
   const m = (n) => money(n);
-  const L = (o.lines || []).map(l => `<tr><td>${_xe(l.name)}${l.note ? '<div class="nt">' + _xe(l.note) + '</div>' : ''}${l.disc ? '<div class="nt">' + _xe(l.promoName || 'عرض') + ': −' + m(l.disc) + '</div>' : ''}</td><td class="n">${_xe(l.qty ?? '')}</td><td class="n">${m(l.qty * l.price - (l.disc || 0))}</td></tr>`).join('');
+  const L = (o.lines || []).map(l => `<tr><td>${_xe(l.name)}${l.note ? '<div class="nt">' + _xe(l.note) + '</div>' : ''}${l.disc ? '<div class="nt">' + _xe(l.promoName || 'عرض') + ': −' + m(l.disc) + '</div>' : ''}</td><td class="n">${_xe(posQtyTxt(l))}</td><td class="n">${m(l.qty * l.price - (l.disc || 0))}</td></tr>`).join('');
   const ly = o.loyalty;
-  const P = (o.payments || []).map(p => `<tr><td colspan="2">${p.pmName ? _xe(p.pmName) : p.m === 'cash' ? 'نقدًا' : p.m === 'card' ? 'شبكة' : p.m === 'transfer' ? 'تحويل' : p.m === 'credit' ? 'آجل على الحساب' : _xe(p.appName || 'تطبيق')}</td><td class="n">${m(p.amount)}</td></tr>`).join('');
+  const P = (o.payments || []).map(p => `<tr><td colspan="2">${p.pmName ? _xe(p.pmName) : p.m === 'cash' ? 'نقدًا' : p.m === 'card' ? 'شبكة' : p.m === 'transfer' ? 'تحويل' : p.m === 'credit' ? 'آجل على الحساب' : _xe(p.appName || 'تطبيق')}${p.tid ? ' — ' + _xe(p.provName || '') + ' (' + _xe(String(p.tid).slice(-4)) + ')' : ''}</td><td class="n">${m(p.amount)}</td></tr>`).join('');
   // v56.46: البيع الآجل — اسم العميل والاستحقاق وسطر توقيع المستلم (لا رقم ضريبي للعميل: المسجّل لا يُباع له آجلًا من الكاشير)
   const arc = posCreditAmt(o) > 0 ? posArCust(o) : null;
   const AR = arc ? `<div class="s" style="margin-top:6px;border:1px dashed #999;padding:4px">بيع آجل على حساب: <b>${_xe(arc.name || arc.key)}</b><br>المبلغ الآجل: ${m(posCreditAmt(o))}${o.ar && o.ar.dueDate ? ' · الاستحقاق: ' + _xe(o.ar.dueDate) : ''}<br><br>توقيع المستلم: ..............................</div>` : '';
@@ -15115,7 +15421,7 @@ function stockCostingAvg(org, ops, asOf) {
   const items = org.items || [], byId = {}; items.forEach(it => { byId[it.id] = it; });
   const okD = (d) => !asOf || !d || String(d).slice(0, 10) <= asOf;
   const ev = [];
-  const add = (key, m) => { if (!m || !m.itemId || !okD(m.date || m.at)) return; ev.push({ key, k: String(m.date || '').slice(0, 10) + '|' + String(m.at || ''), itemId: m.itemId, qty: Number(m.qty) || 0, kind: m.kind, unitCost: m.unitCost }); };
+  const add = (key, m) => { if (!m || !m.itemId || !okD(m.date || m.at)) return; ev.push({ key, k: String(m.date || '').slice(0, 10) + '|' + String(m.at || ''), itemId: m.itemId, qty: Number(m.qty) || 0, kind: m.kind, unitCost: m.unitCost, ...(m.costRef ? { costRef: m.costRef } : {}) }); };   // v56.269: costRef
   (ops.stockMoves || []).forEach(m => add('sm:' + m.id, m)); (ops.whMoves || []).forEach(m => add('wm:' + m.id, m));
   (ops.whTransfers || []).forEach(t => {
     if (t.status !== 'sent' && t.status !== 'received') return;
@@ -15141,6 +15447,7 @@ function stockCostingAvg(org, ops, asOf) {
     }
     let c = e.unitCost != null && e.unitCost !== '' && Number.isFinite(Number(e.unitCost)) ? Number(e.unitCost) : null;
     if (c == null && e.qty > 0 && (e.kind === 'purchase' || e.kind === 'in')) c = ref;   // حركات قديمة بلا تكلفة
+    if (c == null && e.qty > 0 && e.costRef && at[e.costRef] != null) c = at[e.costRef];   // v56.269: مرتجع مبيعات بتكلفة حركة البيع الأصلية
     if (e.qty > 0 && c != null) { s.a = (s.q <= 0 || s.a == null) ? c : (s.q * s.a + e.qty * c) / (s.q + e.qty); s.q += e.qty; if (e.key) at[e.key] = c; }
     else if (e.qty < 0 && e.kind === 'purchase' && c != null) {   // v30.9 مرتجع لمورد: يُخرج بتكلفة شرائه فيعدّل المتوسط
       const nq = s.q + e.qty; if (nq > 0.0005 && s.a != null) s.a = Math.max(0, (s.q * s.a + e.qty * c) / nq); s.q = nq; if (e.key) at[e.key] = c; }
@@ -15164,7 +15471,7 @@ function stockCostingFifo(org, ops, asOf) {
   const items = org.items || [], byId = {}; items.forEach(it => { byId[it.id] = it; });
   const okD = (d) => !asOf || !d || String(d).slice(0, 10) <= asOf;
   const ev = [];
-  const add = (key, m, peekQ) => { if (!m || !m.itemId || !okD(m.date || m.at)) return; ev.push({ key, k: String(m.date || '').slice(0, 10) + '|' + String(m.at || ''), itemId: m.itemId, qty: Number(m.qty) || 0, kind: m.kind, unitCost: m.unitCost, peekQ: peekQ || 0 }); };
+  const add = (key, m, peekQ) => { if (!m || !m.itemId || !okD(m.date || m.at)) return; ev.push({ key, k: String(m.date || '').slice(0, 10) + '|' + String(m.at || ''), itemId: m.itemId, qty: Number(m.qty) || 0, kind: m.kind, unitCost: m.unitCost, peekQ: peekQ || 0, ...(m.costRef ? { costRef: m.costRef } : {}) }); };   // v56.269: costRef
   (ops.stockMoves || []).forEach(m => add('sm:' + m.id, m)); (ops.whMoves || []).forEach(m => add('wm:' + m.id, m));
   (ops.whTransfers || []).forEach(t => {
     if (t.status !== 'sent' && t.status !== 'received') return;
@@ -15199,6 +15506,7 @@ function stockCostingFifo(org, ops, asOf) {
     const ref = Number((byId[e.itemId] || {}).cost) || 0;
     let c = e.unitCost != null && e.unitCost !== '' && Number.isFinite(Number(e.unitCost)) ? Number(e.unitCost) : null;
     if (c == null && e.qty > 0 && (e.kind === 'purchase' || e.kind === 'in')) c = ref;
+    if (c == null && e.qty > 0 && e.costRef && at[e.costRef] != null) c = at[e.costRef];   // v56.269: مرتجع مبيعات بتكلفة حركة البيع الأصلية
     if (e.qty > 0) { const u = c != null ? c : avgOf(e.itemId); layers(e.itemId).push(LE.length ? { q: e.qty, c: u, k: e.key } : { q: e.qty, c: u }); last[e.itemId] = u; if (e.key) at[e.key] = u; }
     else if (e.qty < 0 && e.kind === 'purchase' && c != null) {   // مرتجع لمورد: يُخرج من طبقة شرائه إن وُجدت، وإلا من الأقدم
       const ls = layers(e.itemId); let need = -e.qty; for (let i = ls.length - 1; i >= 0 && need > 0.0005; i--) if (Math.abs(ls[i].c - c) < 0.00005) { const u = Math.min(ls[i].q, need); ls[i].q -= u; need -= u; if (ls[i].q <= 0.0005) ls.splice(i, 1); }
@@ -15524,9 +15832,13 @@ const UOM_LIST = [
   { k: 'bag', ar: 'كيس', g: 'p', al: ['bag'] },
   { k: 'can', ar: 'علبة', g: 'p', al: ['علبه', 'can'] },
   { k: 'pack', ar: 'شدة', g: 'p', al: ['شده', 'pack'] },
-  { k: 'tray', ar: 'صينية', g: 'p', al: ['صينيه', 'tray'] }
+  { k: 'tray', ar: 'صينية', g: 'p', al: ['صينيه', 'tray'] },
+  // v56.275 (المعارض م2): الطول والمساحة للسجاد والأقمشة والمفروشات — إضافة لا تغيّر أي وحدة قائمة
+  { k: 'm', ar: 'متر', g: 'len', f: 100, al: ['م', 'm', 'meter', 'metre', 'متر طولي'] },
+  { k: 'cm', ar: 'سنتيمتر', g: 'len', f: 1, al: ['سم', 'سنتي', 'cm'] },
+  { k: 'm2', ar: 'متر مربع', g: 'area', f: 1, al: ['م2', 'م²', 'متر2', 'م مربع', 'm2', 'm²', 'sqm'] }
 ];
-const UOM_GROUPS = { w: 'الوزن', v: 'الحجم', n: 'العدد', p: 'التغليف' };
+const UOM_GROUPS = { w: 'الوزن', v: 'الحجم', n: 'العدد', p: 'التغليف', len: 'الطول', area: 'المساحة' };   // v56.275 + الطول والمساحة
 const _uomIx = (() => { const m = {}; UOM_LIST.forEach(u => [u.ar, ...u.al].forEach(x => { m[String(x).trim().toLowerCase()] = u; })); return m; })();
 const uomOf = (unit) => _uomIx[String(unit || '').trim().toLowerCase()] || null;
 // كم من الوحدة «to» في واحد من «from» — داخل الوزن أو الحجم فقط، وإلا null
@@ -16178,6 +16490,8 @@ function negStockChanges(org, before, after) {
     const a = A[w][it] || 0, b = (B[w] || {})[it] || 0;
     if (a < -NEG_EPS && a < b - NEG_EPS) out.push({ whId: w, itemId: it, before: q3(b), after: q3(a) });
   }));
+  // v56.309 (قرار المالك «السماح للكمية بالسالب»): يُستثنى نقص الصنف في الرئيسي بقدر ما يصرفه هذا الحفظ بتحويل موسوم بسبب — لا أكثر
+  if (out.length && negTrfOn(org, costMethod(org))) { const ex = negTrfExempt(before.whTransfers, after.whTransfers); if (ex.size) return out.filter(x => { const q = ex.get(x.whId + '|' + x.itemId); return !(q > 0 && x.before - x.after <= q + NEG_EPS); }); }
   return out;
 }
 function negStockMsg(org, list) {
@@ -16570,15 +16884,110 @@ function siConvert(org, d, id, c, me, opts = {}) {
   const date = opts.date || today(), time = opts.time || '';
   const e = siConvCheck(org, d, x, c, date); if (e) return { err: e };
   const at = opts.at || nowISO(), by = (me && me.name) || '';
-  const lines = (x.lines || []).map(l => ({ desc: l.desc, qty: l.qty, price: l.price, vatRate: l.vatRate, net: l.net, vat: l.vat }));
+  const lines = (x.lines || []).map(l => ({ desc: l.desc, qty: l.qty, price: l.price, vatRate: l.vatRate, net: l.net, vat: l.vat, ...(l.itemId ? { itemId: l.itemId } : {}) }));   // v56.269: ربط الصنف ينتقل (بلا حركة مخزون — siStockMoves)
   const invId = opts.invId || uid('si'), cnId = opts.cnId || uid('si');
-  const money3 = { net: x.net, vat: x.vat, total: x.total, terms: x.terms, ...(x.terms === 'credit' ? {} : { fund: x.fund || '1101' }) };
+  const money3 = { net: x.net, vat: x.vat, total: x.total, terms: x.terms, ...(x.terms === 'credit' ? {} : { fund: x.fund || '1101' }), ...(x.whId ? { whId: x.whId } : {}) };
   const cnBase = { id: cnId, kind: 'credit', refId: x.id, type: x.type, entityId: x.entityId || 'primary', branchId: x.branchId || '', date, time, customerKey: x.customerKey || '', buyer: x.buyer || {},
     lines: lines.map((l, i) => ({ src: i, ...l })), ...money3, inClosing: !!x.inClosing, reason: SI_CONV_REASON, convTo: invId, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by, at };
   const invBase = { id: invId, kind: 'invoice', type: 'standard', entityId: x.entityId || 'primary', branchId: x.branchId || '', date, time, customerKey: c.key, buyer: { name: c.name || '', vat: String(c.tax || '').trim(), address: c.address || '', crNo: c.crNo || '' },
     lines, ...money3, ...(x.terms === 'credit' ? { dueDate: x.dueDate || date } : {}), inClosing: !!x.inClosing, convFrom: x.id, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by, at };
   const cn = siStamp(list, cnBase, org); const inv = siStamp([...list, cn], invBase, org);
   return { next: { ...d, salesInvoices: [...list, cn, inv] }, cn, inv };
+}
+
+/* ============================================================
+   v56.269 — ربط بنود فواتير المبيعات وعروض الأسعار بالأصناف (org.siItems.on — مُطفأ افتراضيًا). التصميم: docs/design/SALES_ITEM_LINES_SPEC.md
+   • البند يحمل itemId اختياريًا (البند النصي الحر يبقى كما هو: خدمات وبيانات قديمة)، والفاتورة تحمل whId (المستودع؛ الافتراضي مستودع فرع الفاتورة وإلا الرئيسي).
+   • عند الإصدار: لكل بند مربوط بصنف مخزني حركة «خصم مبيعات» (kind 'sale') في ops.stockMoves (المستند المركزي) بمعرّف ثابت si_<المستند>_<السطر>.
+     محرك الجرد المستمر القائم (buildAccounting 9ج-2) يقيّدها: مدين 5505 / دائن حساب المستودع بتكلفة الحركة (المتوسط المرجّح أو FIFO حسب costCfg).
+     في الطريقة الدورية: حركة كمية فقط — لا قيد تكلفة إضافي؛ التكلفة تبقى من «بضاعة آخر المدة» (أرصدة أقل ⇒ تكلفة أعلى) فلا ازدواج.
+   • الإشعار الدائن (src لكل سطر): يُعيد الكمية المرتجعة إلى مستودع الفاتورة الأصلية **بتكلفة الحركة الأصلية** (costRef ← stockCosting).
+   • زوج التحويل مبسّطة ← ضريبية (convTo/convFrom) بلا حركة: صافيه صفر، وحركة الأصل باقية. البيع ضمن إغلاق الوردية (inClosing) بلا حركة.
+   • الرصيد السالب (قرار المالك 2026-12-15: الافتراضي 'warn' تنبيه لا يمنع): org.siItems.negStock — 'block_admin_override' يمنع الإصدار إلا لمسؤول النظام
+     بتأكيد صريح يُسجَّل في سجل التدقيق، و'warn' تنبيه لا يمنع، و'block' يمنع دائمًا (siNegCheck). kind 'sale' مستثنى من negStockChanges العام كنقطة البيع.
+   • فرع قيد التكلفة = فرع المستند (branchId على الحركة) لا فرع المستودع — الإيراد والتكلفة على الفرع نفسه.
+   • الإشعار الدائن: restock (يُخزَّن متى كانت في الأصل بنود مربوطة) — false ⇒ لا حركة إرجاع (خطأ سعر، تالف لم يُستلم). ولا يسبق تاريخ الفاتورة الأصلية (siStockPlan).
+   • الفترة المقفلة: يُرفض بتاريخ المستند كالمعتاد.
+   • البيانات تحكم لا المفتاح: الفاتورة بلا itemId ⇒ لا حركة (القديم كما هو)، والإشعار على فاتورة مربوطة يُعيد الكمية حتى لو أُطفئ المفتاح لاحقًا.
+   ============================================================ */
+const siItemsOn = (org) => !!(org && org.siItems && org.siItems.on);
+const SI_MV_PRE = 'si_';
+const siMoveId = (docId, i) => SI_MV_PRE + docId + '_' + i;
+/** المستودع الافتراضي للفاتورة: مستودع فرعها إن وُجد، وإلا الرئيسي */
+const siDefWh = (org, bId) => { const w = bId ? whForBranch(org, bId) : null; return w ? w.id : MAIN_WH; };
+/** صنف مخزني نشط أو موجود؟ (الخدمي والاستهلاكي لا رصيد لهما فلا حركة) */
+const siStockItem = (org, id) => { const it = (((org && org.items) || [])).find(x => x && x.id === id); return !!it && isStocked(it); };
+/** أصل الفاتورة عبر سلسلة التحويل (convFrom) — حركات المخزون على الأصل */
+function siRootInv(list, x) {
+  let cur = x, n = 0;
+  while (cur && cur.convFrom && n < 10) { const p = (list || []).find(y => y && y.id === cur.convFrom); if (!p) break; cur = p; n++; }
+  return cur;
+}
+/** هل في الفاتورة الأصلية (عبر سلسلة التحويل) بنود مربوطة بأصناف مخزنية لها مستودع؟ — لعرض خيار «إرجاع البضاعة للمستودع» وتخزينه */
+const siCnHasLinked = (org, list, o) => { const root = siRootInv(list, o); return !!(root && root.whId && !root.inClosing && (root.lines || []).some(l => l && l.itemId && siStockItem(org, l.itemId))); };
+/** خطة المخزون لمستند مبيعات واحد قبل حفظه (list = سجل الفواتير على أحدث نسخة) — { moves, err }.
+    err: الإشعار الدائن بتاريخ يسبق الفاتورة الأصلية متى كانت مربوطة بأصناف (يُرفض الحفظ كله، لا الحركة فقط؛ الفواتير غير المربوطة كما كانت). */
+function siStockPlan(org, list, doc) {
+  if (!doc) return { moves: [], err: '' };
+  if (doc.kind === 'credit' && doc.refId && !doc.convFrom && !doc.convTo) {
+    const o = (list || []).find(y => y && y.id === doc.refId);
+    if (o && siCnHasLinked(org, list, o) && String(doc.date || '').slice(0, 10) < String(o.date || '').slice(0, 10)) return { moves: [], err: 'تاريخ الإشعار قبل تاريخ الفاتورة ' + String(o.date || '').slice(0, 10) };
+  }
+  if (doc.inClosing || doc.convTo || doc.convFrom) return { moves: [], err: '' };
+  const r3 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
+  const base = (i, itemId, whId, qty) => ({ id: siMoveId(doc.id, i), whId, itemId, kind: 'sale', qty, date: String(doc.date || '').slice(0, 10), at: doc.at || '', ref: doc.no || '', siId: doc.id, branchId: String(doc.branchId || ''), by: doc.by || '', auto: true });
+  if (doc.kind === 'invoice') {
+    const wh = doc.whId || ''; if (!wh) return { moves: [], err: '' };
+    return { moves: (doc.lines || []).map((l, i) => { const q = r3(l && l.qty); return l && l.itemId && q > 0 && siStockItem(org, l.itemId) ? base(i, l.itemId, wh, -q) : null; }).filter(Boolean), err: '' };
+  }
+  if (doc.kind === 'credit' && doc.refId) {
+    if (doc.restock === false) return { moves: [], err: '' };   // «إرجاع البضاعة للمستودع» غير مؤشَّر: الأثر مالي وضريبي فقط
+    const o = (list || []).find(y => y && y.id === doc.refId); if (!o) return { moves: [], err: '' };
+    const root = siRootInv(list, o); const wh = (root && root.whId) || ''; if (!wh) return { moves: [], err: '' };
+    return { moves: (doc.lines || []).map((l, j) => { const src = l && Number.isInteger(l.src) ? l.src : -1; const ol = src >= 0 ? (root.lines || [])[src] : null; const q = r3(l && l.qty);
+      if (!ol || !ol.itemId || !(q > 0) || !siStockItem(org, ol.itemId)) return null;
+      return { ...base(j, ol.itemId, wh, q), costRef: 'sm:' + siMoveId(root.id, src) }; }).filter(Boolean), err: '' };
+  }
+  return { moves: [], err: '' };
+}
+/** حركات المخزون لمستند مبيعات واحد ([] لما لا أثر مخزني له أو لمستند مرفوض — siStockPlan يعطي السبب) */
+const siStockMoves = (org, list, doc) => siStockPlan(org, list, doc).moves;
+/** هل للمستند حركات مخزون (للواجهة والفحص) */
+const siHasStock = (org, list, doc) => siStockMoves(org, list, doc).length > 0;
+/** نقص الرصيد: لكل صنف الكمية المطلوبة في المستودع مقابل المتاح — [{ itemId, need, avail }] */
+function siNegWarn(org, ops, whId, lines) {
+  if (!whId) return [];
+  const need = {}; (lines || []).forEach(l => { const q = Number(l && l.qty) || 0; if (l && l.itemId && q > 0 && siStockItem(org, l.itemId)) need[l.itemId] = (need[l.itemId] || 0) + q; });
+  if (!Object.keys(need).length) return [];
+  const bal = (stockByWh(org, ops || {}).byWh || {})[whId] || {};
+  return Object.entries(need).map(([itemId, q]) => ({ itemId, need: Math.round(q * 1000) / 1000, avail: Math.round((Number(bal[itemId]) || 0) * 1000) / 1000 })).filter(x => x.need > x.avail + 0.0005);
+}
+/** سياسة الرصيد السالب: warn افتراضيًا (قرار المالك 2026-12-15)، والبديلان block_admin_override وblock بإعداد بلا برمجة */
+const SI_NEG_MODES = ['block_admin_override', 'warn', 'block'];
+const siNegMode = (org) => { const m = ((org && org.siItems) || {}).negStock; return SI_NEG_MODES.includes(m) ? m : 'warn'; };   // قرار المالك 2026-12-15: «يسمح مع تنبيه» — فاتورة الشراء قد تُدخل لاحقًا
+const siNegAdmin = (me) => !!me && me.role === 'system_admin';
+/** فحص الرصيد قبل الإصدار: { neg, block, canOverride } — block ⇒ لا حفظ؛ canOverride ⇒ مسؤول النظام يستطيع التجاوز بتأكيد صريح (override) */
+function siNegCheck(org, ops, whId, lines, me, override) {
+  const neg = siNegWarn(org, ops, whId, lines); const mode = siNegMode(org);
+  if (!neg.length || mode === 'warn') return { neg, block: false, canOverride: false, mode };
+  const canOverride = mode === 'block_admin_override' && siNegAdmin(me);
+  return { neg, block: !(canOverride && override), canOverride, mode };
+}
+/** نص التجاوز لسجل التدقيق */
+const siNegAudit = (org, neg) => 'تجاوز الرصيد السالب (مسؤول النظام): ' + (neg || []).map(w => ((((org && org.items) || []).find(it => it.id === w.itemId) || {}).name || w.itemId) + ' المطلوب ' + w.need + ' والمتاح ' + w.avail).join('، ');
+/** تعبئة البند من بيانات الصنف (للواجهة؛ المستخدم يعدّل): { price, vatRate, unit, img, src }
+    السعر: sellPrice على الصنف (النوع القديم «بضاعة تُباع كما هي») وإلا منتج نقطة بيع وحيد مكوّن من هذا الصنف وحده بكمية 1.
+    أسعار البيع في المنصة شاملة الضريبة متى كانت الضريبة مفعّلة (كمنتجات نقطة البيع) ⇒ تُحوَّل إلى سعر الوحدة قبل الضريبة. */
+function siItemFill(org, itemId) {
+  const it = (((org && org.items) || [])).find(x => x && x.id === itemId); if (!it) return null;
+  const tx = (org && org.taxCfg) || {}; const rate = tx.enabled ? (Number(tx.rate) || 15) : 0;
+  let gross = Number(it.sellPrice) > 0 ? Number(it.sellPrice) : 0, src = gross > 0 ? 'item' : '', img = '';
+  if (!gross) {
+    const P = (((org && org.products) || [])).filter(p => p && Number(p.sellPrice) > 0 && Array.isArray(p.parts) && p.parts.length === 1 && p.parts[0] && p.parts[0].itemId === itemId && Number(p.parts[0].qty) === 1);
+    if (P.length === 1) { gross = Number(P[0].sellPrice); src = 'product'; img = P[0].img || ''; }
+  }
+  const price = gross > 0 ? Math.round(gross * 100 / (100 + rate) * 100) / 100 : null;
+  return { price, vatRate: rate, unit: String(it.unit || ''), img: typeof img === 'string' && /^data:image\//.test(img) ? img : '', src };
 }
 
 /* (4) تعديل ضريبة المخرجات للدين المعدوم — org.badDebtVat = { on, minMonths, ok } (المدة يُدخلها المالك ويُوسمها «أكّده المختص»؛ لا قيمة افتراضية).
@@ -16897,8 +17306,12 @@ function usageReport(org, ops, wid, from, to) {
   const tax = org.taxCfg || {}; const netOf = (p) => tax.enabled ? p / (1 + (Number(tax.rate) || 15) / 100) : p;
   Object.entries(pQty).forEach(([pid, q]) => { const pr = products.find(x => x.id === pid); if (!pr) return; revenue += q * netOf(Number(pr.sellPrice) || 0);
     Object.entries(recipeRaw(org, pr.parts, q).raw).forEach(([id, v]) => { theo[id] = (theo[id] || 0) + v; }); });   // v37.6 بالناتج · v40.7 التحضيرات تُفكّ لخاماتها
-  const mv = useWh ? (w && w.kind === 'branch' ? (ops.whMoves || []).filter(m => m.whId === wid) : (ops.stockMoves || []).filter(m => (m.whId || MAIN_WH) === wid)) : (ops.stockMoves || []);
+  // v56.269: حركات فواتير المبيعات المربوطة بالأصناف (siId) محفوظة في ops.stockMoves حتى لمستودع الفرع — بيع مباشر للصنف كما هو:
+  //   يدخل النظري والفعلي بالكمية نفسها (لا انحراف وهمي ولا يُحسب هدرًا)، والمرتجع (كمية موجبة) يُنقصهما.
+  const siMv = (ops.stockMoves || []).filter(m => m && m.siId && m.kind === 'sale' && (!useWh || (m.whId || MAIN_WH) === wid));
+  const mv = useWh ? (w && w.kind === 'branch' ? (ops.whMoves || []).filter(m => m.whId === wid) : (ops.stockMoves || []).filter(m => (m.whId || MAIN_WH) === wid && !m.siId)) : (ops.stockMoves || []).filter(m => !m.siId);
   const act = {}; const add = (id, k, v) => { const a = act[id] || (act[id] = { out: 0, waste: 0, count: 0 }); a[k] += v; };
+  siMv.filter(m => inP(m.date)).forEach(m => { const q = Number(m.qty) || 0; if (!m.itemId) return; theo[m.itemId] = (theo[m.itemId] || 0) - q; add(m.itemId, 'out', -q); });
   mv.filter(m => inP(m.date)).forEach(m => { const q = Number(m.qty) || 0;
     if (items.some(x => x.id === m.itemId && x.prepId)) return;   // v42.8: أصناف التحضيرات ليست خامات — النظري يفكّها إلى خاماتها
     if (m.kind === 'out' || m.kind === 'prod_out' || m.kind === 'sale') add(m.itemId, 'out', -q); else if (m.kind === 'waste') add(m.itemId, 'waste', -q); else if (m.kind === 'adjust') add(m.itemId, 'count', -q); });
@@ -18392,8 +18805,8 @@ function morningData(org, ops, me, myBranches, scoped, day) {
     const rc = invRemCtx(ops); const invRem = (i) => invOpenRem(i, rc);   // v56.67 (قرار المجلس 9) المعادلة الموحّدة
     const cPaid = (refId) => sum((fiLive(ops).closingInvPays || []).filter(x => x.refId === refId), x => x.amount);   // v56.95 (قرار المالك): الملغى لا يُخصم (fiLive)
     const all = [
-      ...(ops.invoices || []).filter(i => ids.has(i.branchId) || (!i.branchId && central)).map(i => ({ no: i.invoiceNo || '', sup: i.supplierName || '', due: i.dueDate || '', rem: invRem(i) })),
-      ...closingInvoices(org, ops).filter(v => ids.has(v.branchId)).map(v => ({ no: v.invoiceNo || '', sup: v.supplierName || '', due: v.dueDate || '', rem: Math.max(0, r2(v.amount - cPaid(v.id))) }))
+      ...(ops.invoices || []).filter(i => ids.has(i.branchId) || (!i.branchId && central)).map(i => ({ no: i.invoiceNo || '', sup: i.supplierName || '', due: i.dueDate || '', rem: invRem(i), br: i.branchId || '' })),   // v56.312: br للوحة البيانات (تصفية الفرع)
+      ...closingInvoices(org, ops).filter(v => ids.has(v.branchId)).map(v => ({ no: v.invoiceNo || '', sup: v.supplierName || '', due: v.dueDate || '', rem: Math.max(0, r2(v.amount - cPaid(v.id))), br: v.branchId || '' }))
     ].filter(x => x.rem > 0.004);
     const in7 = (() => { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() + 7); return isoD(d); })();
     const over = all.filter(x => x.due && x.due < day).sort((a, b) => a.due.localeCompare(b.due));
@@ -18412,7 +18825,7 @@ function morningData(org, ops, me, myBranches, scoped, day) {
     const tgt = Number(((org.scorecard || {}).targets || {}).food) || 30;
     const all = fc(es);
     const per = brs.map(b => ({ b, ...fc(es.filter(e => e.branchId === b.id)) })).filter(x => x.pct != null).sort((x, y) => y.pct - x.pct);
-    food = { tgt, all, over: per.filter(x => x.cogs > 0.004 && x.pct > tgt), from };
+    food = { tgt, all, per, over: per.filter(x => x.cogs > 0.004 && x.pct > tgt), from };
     if ((org.taxCfg || {}).enabled) { let d = 0, c = 0; A.entries.forEach(e => e.lines.forEach(l => { if (l.code === '2302') { d += l.debit; c += l.credit; } })); vat2302 = r2(c - d); }
   }
   return { day, wk, rows, revT, prevT, chg, varRows, bigRows, patterns, dcf, notClosed, pendL, ageDays, approver: !!R.approver, pay, food, vat2302, brs };
@@ -18464,9 +18877,9 @@ function morningHtml(org, D) {
     <div class="foot dim" style="margin-top:14px;text-align:center;font-size:9.5px">تقرير آلي من مُكتسَب — الأرقام من الإغلاقات والقيود الفعلية</div>
   </div></body></html>`;
 }
-function MorningBrief({ org, ops, me, myBranches, scoped, setTab, onClose }) {
+function MorningBrief({ org, ops, me, myBranches, scoped, setTab, onClose, day0 }) {
   const yd = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return isoD(d); })();
-  const [day, setDay] = useState(yd);
+  const [day, setDay] = useState(() => (day0 && day0 <= today() ? day0 : yd));   // v56.312: «لوحة البيانات» تفتحه على اليوم السابق لتاريخها
   const D = useMemo(() => morningData(org, ops, me, myBranches, scoped, day), [org, ops, me, myBranches, scoped, day]);
   const print = () => { const w = openDocWin('width=900,height=1000'); if (!w) return; w.document.write(morningHtml(org, D)); w.document.close(); setTimeout(() => { try { w.focus(); w.print(); } catch { } }, 400); };
   const wa = () => { const t = morningText(org, D); try { window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); } catch { } };
@@ -18634,7 +19047,8 @@ function myWorkGroups(org, ops, me, myBranches) {
 const isLateWork = (e) => /متأخر|late|:over/i.test(String(e.id || '') + ' ' + String(e.title || ''));
 /** تبويب المهمة ⇐ معرّف تطبيق الرئيسية (مباشرة، أو ضمن أقسام التطبيق، أو عبر المركز الذي يضم القسم) */
 function appOfTab(tab) {
-  if (!tab) return null; const L = LAUNCH_APPS.filter(a => !a.soon && !a.hideOnHome);
+  if (!tab) return null; if (tab === 'whbranch') return 'whbranch';   // v56.311: بطاقته مخفية لمن يملك المخزون، فالشارة تُنسخ للمخزون في appTaskBadges
+  const L = LAUNCH_APPS.filter(a => !a.soon && !a.hideOnHome);
   let a = L.find(x => x.open && x.open.tab === tab) || L.find(x => (x.tabs || []).includes(tab));
   if (!a) { const h = Object.keys(HUB_BASE).find(k => hubTabs(k).includes(tab)); if (h) a = L.find(x => x.open && x.open.tab === HUB_BASE[h]) || L.find(x => (x.tabs || []).includes(HUB_BASE[h])); }
   if (!a && HR_TABS.includes(tab)) a = L.find(x => ['hrops', 'people', 'hrperf'].includes(x.open && x.open.tab));
@@ -18642,7 +19056,7 @@ function appOfTab(tab) {
 }
 /** عدد المهام لكل تطبيق، و«عاجل» إن كان فيها متأخر */
 function appTaskBadges(events) {
-  const m = {}; (events || []).forEach(e => { const id = appOfTab(e.tab); if (!id) return; const b = m[id] || (m[id] = { n: 0, late: false }); b.n++; if (isLateWork(e)) b.late = true; }); return m;
+  const m = {}; (events || []).forEach(e => { const id = appOfTab(e.tab); if (!id) return; (id === 'whbranch' ? ['whbranch', 'inv'] : [id]).forEach(k => { const b = m[k] || (m[k] = { n: 0, late: false }); b.n++; if (isLateWork(e)) b.late = true; }); }); return m;
 }
 /** شريط أرقام اليوم — كل رقم يفتح شاشته، ويظهر فقط لمن يملك التبويب */
 function homeKpis(org, ops, scoped, myBranches, me, td = today()) {
@@ -18728,39 +19142,46 @@ const rdPct = (v, p) => (p == null || !isFinite(p) || Math.abs(p) < 0.005) ? nul
 /** مؤشرات لوحة (دالة نقية): { kind, kpis: [{ id, ar, v, prev, fmt, good: 'up'|'down', tab }], trend: [{ m, v }], trendAr } */
 function roleDash(org, ops, kind, opt = {}) {
   const td = opt.td || today(), m = td.slice(0, 7), pm = prevMonthOf(td), allowed = opt.allowed || [], brIds = opt.branchIds || null;
+  // v56.312: entBr (من «لوحة البيانات» حين يُختار فرع) يقصر القيود والفواتير والإغلاقات المعلّقة على الفرع. بدونه الأرقام كما هي حرفيًا في الرئيسية
+  const eB = Array.isArray(opt.entBr) && opt.entBr.length ? opt.entBr : null; const eOk = (b) => !eB || eB.includes(b);
   const tabOk = (t) => allowed.includes(t) ? t : '';
   const O = ops || {}, G = org || {};
-  const inM = (d, mm) => String(d || '').slice(0, 7) === mm;
+  // v56.312: upto (من «لوحة البيانات») = الشهر حتى td مقابل نفس الأيام من الشهر السابق، والأرصدة حتى td؛ أعمدة الاتجاه تبقى أشهرًا كاملة عدا الحالي. بدونه كما كان حرفيًا
+  const UP = !!opt.upto, pmCap = (() => { const e = monthEnd(pm), d = pm + td.slice(7); return d < e ? d : e; })(); let TR = false;
+  const capOf = (mm) => !UP ? null : mm === m ? td : (mm === pm && !TR) ? pmCap : null;
+  const inM = (d, mm) => { const x = String(d || ''); if (x.slice(0, 7) !== mm) return false; const c = capOf(mm); return !c || x.slice(0, 10) <= c; };
+  const trendOf = (f) => { TR = true; try { return months.map(f); } finally { TR = false; } };
   const months = Array.from({ length: 6 }, (_, i) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1 - (5 - i), 1)).toISOString().slice(0, 7); });
   let A = null; const acc = () => { if (!A) { try { A = buildAccounting(G, O); } catch { A = { entries: [], accounts: [] }; } } return A; };
   const kindOf = () => { const K = {}; (acc().accounts || []).forEach(a => { K[a.code] = a.kind; }); return K; };
-  const pl = (mm) => { const K = kindOf(); let rev = 0, exp = 0; acc().entries.forEach(e => { if (e.closing || !inM(e.date, mm)) return; e.lines.forEach(l => { if (K[l.code] === 'rev') rev += l.credit - l.debit; else if (K[l.code] === 'exp') exp += l.debit - l.credit; }); });
+  const pl = (mm) => { const K = kindOf(); let rev = 0, exp = 0; acc().entries.forEach(e => { if (e.closing || !inM(e.date, mm)) return; e.lines.forEach(l => { if (eB && !eB.includes(lnCcPL(e, l, K[l.code]))) return;   // v56.312: الفرع بمركز تكلفة السطر كقائمة الدخل بالفروع
+      if (K[l.code] === 'rev') rev += l.credit - l.debit; else if (K[l.code] === 'exp') exp += l.debit - l.credit; }); });
     return { rev: Math.round(rev * 100) / 100, exp: Math.round(exp * 100) / 100, net: Math.round((rev - exp) * 100) / 100 }; };
-  const bal = (pred, upto) => { let b = 0; acc().entries.forEach(e => { if (upto && String(e.date || '') > upto) return; e.lines.forEach(l => { if (pred(l.code)) b += l.debit - l.credit; }); }); return Math.round(b * 100) / 100; };
-  const pmEnd = monthEnd(pm);
+  const bal = (pred, upto = UP ? td : undefined) => { let b = 0; acc().entries.forEach(e => { if (upto && String(e.date || '') > upto) return; e.lines.forEach(l => { if (pred(l.code)) b += l.debit - l.credit; }); }); return Math.round(b * 100) / 100; };
+  const pmEnd = monthEnd(pm), pmB = UP ? pmCap : pmEnd;   // v56.312: مع upto رصيد المقارنة في اليوم نفسه من الشهر السابق
   const brOk = (b) => !brIds || brIds.includes(b);
   const clsRev = (mm, d) => sum((O.closings || []).filter(c => countedClosing(c) && brOk(c.branchId) && (d ? c.date === d : inM(c.date, mm))), c => c.totalRevenue);
-  const siRev = (mm) => sum((O.salesInvoices || []).filter(x => inM(x.date, mm) && x.kind !== 'credit'), x => x.total);
-  const purch = (mm) => sum((O.invoices || []).filter(i => inM(i.date, mm) && (i.amount || 0) > 0), i => i.amount);
+  const siRev = (mm) => sum((O.salesInvoices || []).filter(x => inM(x.date, mm) && x.kind !== 'credit' && eOk(x.branchId)), x => x.total);
+  const purch = (mm) => sum((O.invoices || []).filter(i => inM(i.date, mm) && (i.amount || 0) > 0 && eOk(i.branchId)), i => i.amount);
   const K = [], push = (id, ar, v, prev, fmt, good, tab) => K.push({ id, ar, v: Math.round((Number(v) || 0) * 100) / 100, prev: prev == null ? null : Math.round((Number(prev) || 0) * 100) / 100, fmt, good, tab: tabOk(tab) });
   let trend = [], trendAr = '';
   if (kind === 'exec' || kind === 'cfo') {
     const a = pl(m), b = pl(pm);
     push('rev', 'الإيرادات — الشهر', a.rev, b.rev, 'money', 'up', 'acct'); push('exp', 'المصروفات — الشهر', a.exp, b.exp, 'money', 'down', 'acct'); push('net', 'صافي الربح — الشهر', a.net, b.net, 'money', 'up', 'acct');
-    const cashP = (c) => /^1[12]/.test(c); push('cash', 'النقد والبنوك', bal(cashP), bal(cashP, pmEnd), 'money', 'up', 'treasury');
-    if (kind === 'cfo') { push('ar', 'ذمم العملاء والتطبيقات', bal(c => /^13/.test(c)), bal(c => /^13/.test(c), pmEnd), 'money', 'down', 'acct');
-      push('ap', 'ذمم الموردين', -bal(c => c === '2101'), -bal(c => c === '2101', pmEnd), 'money', 'down', 'purchasing');
+    const cashP = (c) => /^1[12]/.test(c); push('cash', eB ? 'النقد والبنوك — المنشأة كلها' : 'النقد والبنوك', bal(cashP), bal(cashP, pmB), 'money', 'up', 'treasury');
+    if (kind === 'cfo') { push('ar', 'ذمم العملاء والتطبيقات', bal(c => /^13/.test(c)), bal(c => /^13/.test(c), pmB), 'money', 'down', 'acct');
+      push('ap', 'ذمم الموردين', -bal(c => c === '2101'), -bal(c => c === '2101', pmB), 'money', 'down', 'purchasing');
       push('vat', 'ضريبة مخرجات − مدخلات', -bal(c => c === '2301') - bal(c => c === '1501'), null, 'money', 'down', 'acct'); }
-    else { push('pend', 'إغلاقات بانتظار الاعتماد', (O.closings || []).filter(c => c.status === 'submitted').length, null, 'int', 'down', 'approve'); }
-    trend = months.map(mm => ({ m: mm, v: pl(mm).net })); trendAr = 'صافي الربح — آخر 6 أشهر';
+    else { push('pend', 'إغلاقات بانتظار الاعتماد', (O.closings || []).filter(c => c.status === 'submitted' && eOk(c.branchId)).length, null, 'int', 'down', 'approve'); }
+    trend = trendOf(mm => ({ m: mm, v: pl(mm).net })); trendAr = 'صافي الربح — آخر 6 أشهر';
   } else if (kind === 'accountant') {
     const J = O.journalManual || [];
     push('jpend', 'قيود بانتظار الاعتماد', J.filter(j => j.status === 'pending').length, null, 'int', 'down', 'acct');
     push('jm', 'قيود يدوية — الشهر', J.filter(j => inM(j.date, m)).length, J.filter(j => inM(j.date, pm)).length, 'int', '', 'acct');
-    push('pinv', 'فواتير موردين — الشهر', (O.invoices || []).filter(i => inM(i.date, m)).length, (O.invoices || []).filter(i => inM(i.date, pm)).length, 'int', '', 'purchasing');
+    push('pinv', 'فواتير موردين — الشهر', (O.invoices || []).filter(i => inM(i.date, m) && eOk(i.branchId)).length, (O.invoices || []).filter(i => inM(i.date, pm) && eOk(i.branchId)).length, 'int', '', 'purchasing');
     push('cv', 'سندات قبض وصرف — الشهر', (O.cashVouchers || []).filter(v => inM(v.date, m)).length, (O.cashVouchers || []).filter(v => inM(v.date, pm)).length, 'int', '', 'acct');
     const lt = lockedThru(G); K.push({ id: 'lock', ar: 'آخر شهر مقفل', v: lt || '—', prev: null, fmt: 'text', good: '', tab: tabOk('acct') });
-    trend = months.map(mm => ({ m: mm, v: J.filter(j => inM(j.date, mm)).length })); trendAr = 'القيود اليدوية — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: J.filter(j => inM(j.date, mm)).length })); trendAr = 'القيود اليدوية — آخر 6 أشهر';
   } else if (kind === 'sales') {
     const v = (mm) => clsRev(mm) + siRev(mm);
     push('sales', 'المبيعات — الشهر (شامل)', v(m), v(pm), 'money', 'up', 'sales');
@@ -18768,14 +19189,14 @@ function roleDash(org, ops, kind, opt = {}) {
     push('orders', 'فواتير نقطة البيع — الشهر', P(m).length, P(pm).length, 'int', 'up', 'pos');
     const avg = (L) => L.length ? sum(L, o => o.total) / L.length : 0; push('avg', 'متوسط الفاتورة', avg(P(m)), avg(P(pm)), 'money', 'up', 'pos');
     push('si', 'فواتير المبيعات — الشهر', siRev(m), siRev(pm), 'money', 'up', 'sales');
-    trend = months.map(mm => ({ m: mm, v: v(mm) })); trendAr = 'المبيعات — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: v(mm) })); trendAr = 'المبيعات — آخر 6 أشهر';
   } else if (kind === 'purchasing') {
     push('pur', 'المشتريات — الشهر', purch(m), purch(pm), 'money', '', 'purchasing');
     const cnIx = invRemCtx(O);   // v56.67 (قرار المجلس 3 و9) المعادلة الموحّدة
-    const due = (O.invoices || []).filter(i => invOpenRem(i, cnIx) > 0.004 && i.dueDate && i.dueDate <= td);
+    const due = (O.invoices || []).filter(i => invOpenRem(i, cnIx) > 0.004 && i.dueDate && i.dueDate <= td && eOk(i.branchId));
     push('due', 'فواتير مستحقة غير مسددة', due.length, null, 'int', 'down', 'purchasing'); push('dueAmt', 'قيمة المستحق', sum(due, i => invOpenRem(i, cnIx)), null, 'money', 'down', 'purchasing');
     push('po', 'أوامر شراء بانتظار الاستلام', (O.purchaseOrders || []).filter(p => ['open', 'partial'].includes(p.status)).length, null, 'int', '', 'purchasing');
-    trend = months.map(mm => ({ m: mm, v: purch(mm) })); trendAr = 'المشتريات — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: purch(mm) })); trendAr = 'المشتريات — آخر 6 أشهر';
   } else if (kind === 'inventory') {
     let sh = []; try { sh = stockShortages(G, O) || []; } catch { sh = []; }
     push('short', 'أصناف ناقصة أو نافدة', sh.length, null, 'int', 'down', 'inv');
@@ -18783,7 +19204,7 @@ function roleDash(org, ops, kind, opt = {}) {
     push('waste', 'حركات هدر — الشهر', mv(m, 'waste').length, mv(pm, 'waste').length, 'int', 'down', 'inv');
     push('adj', 'تسويات جرد — الشهر', mv(m, 'adjust').length, mv(pm, 'adjust').length, 'int', 'down', 'inv');
     push('items', 'الأصناف المخزنية', (G.items || []).length, null, 'int', '', 'inv');
-    trend = months.map(mm => ({ m: mm, v: mv(mm, 'waste').length })); trendAr = 'حركات الهدر — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: mv(mm, 'waste').length })); trendAr = 'حركات الهدر — آخر 6 أشهر';
   } else if (kind === 'hr') {
     const emps = (G.employees || []).filter(e => brOk(e.branchId));
     const act = emps.filter(e => e.isActive !== false);
@@ -18793,7 +19214,7 @@ function roleDash(org, ops, kind, opt = {}) {
     push('leave', 'طلبات إجازة معلّقة', (O.leaveRequests || []).filter(x => x.status === 'pending' && brOk(x.branchId)).length, null, 'int', 'down', 'hrops');
     const att = new Set((O.attendanceEvents || []).filter(x => attShiftDay(O.attendanceEvents, x) === td && brOk(x.branchId)).map(x => x.employeeId));   // v56.83: يوم الوردية
     push('att', 'حضروا اليوم', att.size, null, 'int', 'up', 'hrops');
-    trend = months.map(mm => ({ m: mm, v: gross(mm) })); trendAr = 'إجمالي الرواتب — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: gross(mm) })); trendAr = 'إجمالي الرواتب — آخر 6 أشهر';
   } else if (kind === 'branch' || kind === 'ops') {
     const C = (O.closings || []).filter(c => brOk(c.branchId));
     push('today', 'مبيعات اليوم', clsRev(null, td) || sum((O.posOrders || []).filter(o => o.status === 'paid' && o.date === td && brOk(o.branchId)), o => o.total), null, 'money', 'up', 'closing');
@@ -18802,9 +19223,9 @@ function roleDash(org, ops, kind, opt = {}) {
     const def = (mm) => sum(C.filter(c => countedClosing(c) && inM(c.date, mm) && (c.variance || 0) < 0), c => -c.variance);
     if (kind === 'branch') push('deficit', 'عجز الصندوق — الشهر', def(m), def(pm), 'money', 'down', 'closing');
     else push('orders', 'فواتير اليوم', (O.posOrders || []).filter(o => o.status === 'paid' && o.date === td && brOk(o.branchId)).length, null, 'int', 'up', 'pos');
-    trend = months.map(mm => ({ m: mm, v: clsRev(mm) })); trendAr = 'مبيعات الفرع — آخر 6 أشهر';
+    trend = trendOf(mm => ({ m: mm, v: clsRev(mm) })); trendAr = 'مبيعات الفرع — آخر 6 أشهر';
   }
-  return { kind, kpis: K.map(k => ({ ...k, pct: typeof k.v === 'number' ? rdPct(k.v, k.prev) : null })), trend, trendAr };
+  return { kind, upto: UP, kpis: K.map(k => ({ ...k, pct: typeof k.v === 'number' ? rdPct(k.v, k.prev) : null })), trend, trendAr };
 }
 function RoleDashboard({ org, ops, me, myBranches, allowed, setTab }) {
   const L = roleDashList(me.role, allowed);
@@ -18824,6 +19245,247 @@ function RoleDashboard({ org, ops, me, myBranches, allowed, setTab }) {
         {k.pct != null ? <span className={'rd-d ' + good}>{k.pct > 0 ? '▲' : '▼'} <span className="num">{Math.abs(k.pct)}%</span> <small>{TX('عن الشهر السابق')}</small></span> : <span className="rd-d" />}</button>; })}</div>
     {D.trend.length > 0 && <div className="rd-t" data-rd-trend><div className="rd-tl">{TX(D.trendAr)}</div><div className="rd-bars">{D.trend.map(t =>
       <div key={t.m} className="rd-bar" title={t.m + ': ' + (D.kpis[0] && D.kpis[0].fmt === 'int' ? t.v : money(t.v))}><i style={{ height: Math.max(2, Math.round(Math.abs(t.v) / mx * 56)) + 'px' }} className={t.v < 0 ? 'neg' : ''} /><span className="num">{t.m.slice(5)}</span></div>)}</div></div>}
+  </div>;
+}
+/* ============================================================
+   v56.312 — تطبيق «لوحة البيانات» (طلب المالك 2026-12-15: «اجعلها في تطبيق اسمه لوحة البيانات وادمج فيها كل البيانات المرتبطة»)
+   يجمع ما كان متفرقًا في الرئيسية وشاشات أخرى: لوحة الإدارة العليا ولوحات الأدوار، ملخص اليوم والتقرير الصباحي، الإغلاقات ومؤشرات الفروع،
+   التنبيهات، وروابط اللوحات والتقارير المفصّلة — بفلتر فرع وتاريخ واحد. عرض فقط: كل رقم من الدالة القائمة نفسها (roleDash، morningData،
+   computeSmartAlerts) أو تجميع مباشر للإغلاقات المرحّلة؛ لا كتابة ولا قيد ولا صلاحية جديدة، وكل قسم يظهر لمن يملك شاشته فقط.
+   ============================================================ */
+/** مؤشرات الفروع والإغلاقات للشهر حتى اليوم المختار (دالة نقية). المقارنة بالأيام نفسها من الشهر السابق (1..يوم اليوم المختار) */
+function dataHubBranches(closings, brs, day, td = today()) {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const m = String(day || '').slice(0, 7), pm = prevMonthOf(day), dn = Number(String(day).slice(8, 10)) || 0;
+  const ids = new Set((brs || []).map(b => b.id));
+  const C = (closings || []).filter(c => c && ids.has(c.branchId));
+  // اليوم الجاري بلا أي إغلاق مرحّل في الفروع المختارة: المقارنة تقف عند أمس في الفترتين (لا يُقارن يوم لم يُغلق بيوم مغلق)
+  const cut = day === td && dn > 1 && !C.some(c => c.date === day && countedClosing(c)) ? 1 : 0, cn = dn - cut;
+  const pEnd = (() => { const e = monthEnd(pm); const d = pm + '-' + String(cn).padStart(2, '0'); return d < e ? d : e; })();
+  const inM = C.filter(c => String(c.date || '').slice(0, 7) === m && String(c.date || '') <= day);
+  const inP = C.filter(c => String(c.date || '').slice(0, 7) === pm && String(c.date || '') <= pEnd);
+  const rows = (brs || []).map(b => {
+    const mine = inM.filter(c => c.branchId === b.id), cnt = mine.filter(countedClosing);
+    const sales = r2(sum(cnt, c => c.totalRevenue)), prev = r2(sum(inP.filter(c => c.branchId === b.id && countedClosing(c)), c => c.totalRevenue));
+    const days = new Set(cnt.map(c => c.date)).size;
+    const exp = dn - (day === td && !cnt.some(c => c.date === day) ? 1 : 0);   // اليوم الجاري لا يُعدّ ناقصًا قبل إغلاقه
+    return { b, sales, prev, pct: rdPct(sales, prev), days, exp, missing: Math.max(0, exp - days),
+      pend: mine.filter(c => c.status === 'submitted').length, draft: mine.filter(c => c.status === 'draft').length,
+      deficit: r2(sum(cnt.filter(c => (Number(c.variance) || 0) < 0), c => -c.variance)), surplus: r2(sum(cnt.filter(c => (Number(c.variance) || 0) > 0), c => c.variance)) };
+  }).sort((x, y) => y.sales - x.sales);
+  const st = {}; inM.forEach(c => { const k = c.status || 'draft'; st[k] = (st[k] || 0) + 1; });
+  const T = { sales: r2(sum(rows, r => r.sales)), prev: r2(sum(rows, r => r.prev)), days: sum(rows, r => r.days), exp: sum(rows, r => r.exp), missing: sum(rows, r => r.missing), pend: sum(rows, r => r.pend), draft: sum(rows, r => r.draft), deficit: r2(sum(rows, r => r.deficit)), surplus: r2(sum(rows, r => r.surplus)) };
+  T.pct = rdPct(T.sales, T.prev);   // مع cut لا إغلاق اليوم في الفترة الحالية أصلًا، فالأيام متقابلة
+  return { m, pm, dn, cn, cut: !!cut, pEnd, rows, T, st, n: inM.length };
+}
+const DH_ST_AR = { approved: 'معتمد', submitted: 'بانتظار الاعتماد', draft: 'مسودة', rejected: 'مرفوض', voided: 'ملغى' };
+/** روابط اللوحات والتقارير المفصّلة — تُعرض لمن يملك تبويب الشاشة الأم فقط (need) */
+const DH_LINKS = [
+  { t: 'exec', need: 'analytics', ar: 'اللوحة التنفيذية' }, { t: 'cfo', need: 'analytics', ar: 'لوحة المدير المالي' }, { t: 'dash', need: 'analytics', ar: 'لوحة المؤشرات' },
+  { t: 'compare', need: 'analytics', ar: 'مقارنة الفروع' }, { t: 'profit', need: 'analytics', ar: 'ربحية الفروع اليومية' }, { t: 'scorecard', need: 'analytics', ar: 'لوحة الأهداف' },
+  { t: 'alerts', need: 'analytics', ar: 'مركز التنبيهات' }, { t: 'boardpack', need: 'reporting', ar: 'تقرير الإدارة الشهري' }, { t: 'reports', need: 'reporting', ar: 'التقارير المالية' },
+  { t: 'cashflow', need: 'reporting', ar: 'التدفق النقدي (13 أسبوعًا)' }, { t: 'approve', need: 'approve', ar: 'التدقيق والاعتماد' }, { t: 'sales', need: 'sales', ar: 'المبيعات' },
+  { t: 'hrdash', need: 'hrperf', ar: 'لوحة الموارد البشرية' }];
+const DH_SECS = [{ id: 'mgmt', ar: 'المؤشرات الإدارية' }, { id: 'today', ar: 'اليوم والتقرير الصباحي' }, { id: 'branches', ar: 'الفروع والإغلاقات' }, { id: 'alerts', ar: 'التنبيهات' }, { id: 'more', ar: 'اللوحات والتقارير المفصّلة' }];
+function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
+  const R = ROLES[me.role] || {};
+  // التبويبات كما في الرئيسية (الدور + المُضاف يدويًا)، ناقص تبويب أُخفيت كل تطبيقاته يدويًا لهذا المستخدم (كـ denyDedMe في القائمة)
+  const deny = new Set(me.appDeny || []);
+  const dead = (t) => { const ids = LAUNCH_APPS.filter(x => x.open && x.open.tab === t).map(x => x.id); return ids.length > 0 && ids.every(id => deny.has(id)); };
+  const allowed = [...(R.tabs || []), ...(me.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean)].filter(t => !dead(t));
+  const can = (t) => allowed.includes(t);
+  // رابط القسم يظهر فقط إن كان القسم نفسه يُفتح لهذا الدور (نفس قاعدة Hub) — لا رابط يحوّل بصمت إلى قسم آخر
+  const fullV = R.scope === 'all' && !R.limitedApps;
+  const viewOk = (x) => { const h = Object.keys(HUBS).find(k => (HUBS[k].views || []).some(v => v.id === x.t)); if (!h) return can(x.t);
+    const v = HUBS[h].views.find(w => w.id === x.t); return can(x.need) && (fullV || allowed.includes(v.id) || (v.like && allowed.includes(v.like))); };
+  const brs = (myBranches || []).filter(b => b.isActive !== false);
+  const [br, setBr] = useState('');
+  const [day, setDay] = useState(today);
+  const [mbOpen, setMbOpen] = useState(false);
+  const L = roleDashList(me.role, allowed);
+  const [kind, setKind] = useState(() => { try { const v = localStorage.getItem('mz-rdash:' + me.id); if (v && L.includes(v)) return v; } catch { } return roleDashDefault(me.role, allowed); });
+  const brOk = br && brs.some(b => b.id === br) ? br : '';
+  const selB = brOk ? brs.filter(b => b.id === brOk) : brs;
+  const brIds = brOk ? [brOk] : (R.scope === 'all' ? null : (myBranches || []).map(b => b.id));   // كما في الرئيسية بلا فلتر
+  const bKey = brs.map(b => b.id).join(',');
+  // المؤشرات الإدارية: اليوم الجاري بلا إغلاق مرحّل في الفروع المختارة ⇒ الفترتان حتى أمس (نفس قاعدة جدول الفروع)
+  const mTd = (() => { if (day !== today() || day.slice(8) === '01') return day; const ids = new Set((brOk ? [brOk] : brs.map(b => b.id)));
+    if (((scoped && scoped.closings) || []).some(c => c.date === day && ids.has(c.branchId) && countedClosing(c))) return day;
+    const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() - 1); return isoD(d); })();
+  const D = useMemo(() => { try { return kind ? roleDash(org, scoped || ops, kind, { allowed, branchIds: brIds, td: mTd, entBr: brOk ? [brOk] : null, upto: true }) : null; } catch { return null; } },   // كما في الرئيسية: بيانات نطاق المستخدم
+    [org, ops, scoped, kind, allowed.join(','), (brIds || []).join(','), mTd, brOk]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const MD = useMemo(() => { try { return morningData(org, ops, me, selB, scoped, day); } catch { return null; } }, [org, ops, me, scoped, day, brOk, bKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const BR = useMemo(() => dataHubBranches((scoped && scoped.closings) || [], selB, day), [scoped, day, brOk, bKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const AL = useMemo(() => { if (!can('analytics')) return null; try { return computeSmartAlerts(org, ops, selB); } catch { return []; } }, [org, ops, brOk, bKey, allowed.join(',')]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (k) => { setKind(k); try { localStorage.setItem('mz-rdash:' + me.id, k); } catch { } };
+  const fmt = (k) => k.fmt === 'money' ? money(k.v) : String(k.v);
+  const go = (t) => t && setTab(t);
+  const jump = (id) => { try { const el = document.getElementById('dh-' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { } };
+  const links = DH_LINKS.filter(viewOk);
+  const showBr = can('closing') || can('approve') || can('analytics') || can('sales');   // جدول الفروع الشهري لمن يملك شاشات الإغلاق أو المبيعات أو التحليل
+  // مع اختيار فرع: المعلّق والموردون وتكلفة الطعام للفرع وحده (morningData يحسبها لنطاق المستخدم كله)
+  const selIds = new Set(selB.map(b => b.id));
+  const approver = !!(MD && MD.approver) && (can('approve') || can('closing'));   // كما في الرئيسية
+  const pendL = MD ? MD.pendL.filter(c => !brOk || c.branchId === brOk) : [];   // بلا فلتر: كل المعلّق في النطاق كما في الرئيسية
+  const pendShort = pendL.filter(c => (Number(c.variance) || 0) < 0);
+  // عجز آخر 7 أيام حتى التاريخ المختار (منطق ملخص اليوم السابق في الرئيسية: varW / bigDef)
+  const def7 = (() => { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() - 6); const w7 = isoD(d);
+    const L = ((scoped && scoped.closings) || []).filter(c => countedClosing(c) && selIds.has(c.branchId) && c.date >= w7 && c.date <= day && (Number(c.variance) || 0) < 0);
+    const mx = MD ? MD.dcf.max : deficitCfg(org).max; return { n: L.length, t: sum(L, c => -c.variance), br: new Set(L.map(c => c.branchId)).size, big: L.filter(c => c.variance < -mx).length }; })();
+  const ageDays = pendL.length ? Math.round((new Date(day + 'T00:00:00') - new Date(pendL.map(c => c.date).sort()[0] + 'T00:00:00')) / 864e5) : 0;
+  const pay = MD && MD.pay ? (brOk ? (() => { const f = (L) => L.filter(x => x.br === brOk); const over = f(MD.pay.over), soon = f(MD.pay.soon); return { over, soon, overT: Math.round(sum(over, x => x.rem) * 100) / 100, soonT: Math.round(sum(soon, x => x.rem) * 100) / 100 }; })() : MD.pay) : null;
+  const food = MD && MD.food ? (brOk ? (() => { const x = (MD.food.per || []).find(y => y.b.id === brOk); return x ? { tgt: MD.food.tgt, pct: x.pct } : null; })() : (MD.food.all.pct != null ? { tgt: MD.food.tgt, pct: MD.food.all.pct } : null)) : null;
+  const yd = (() => { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() - 1); return isoD(d); })();
+  const mx = D ? Math.max(1, ...D.trend.map(t => Math.abs(t.v))) : 1;
+  const hi = (AL || []).filter(a => a.sev === 'high'), mid = (AL || []).filter(a => a.sev !== 'high');
+  const varT = MD ? sum(MD.varRows, r => r.var) : 0;
+  return (
+    <div className="dh" data-datahub>
+      <div className="card dh-bar" data-dh-filter>
+        <div className="dh-ttl"><LayoutDashboard size={18} /><b>{TX('لوحة البيانات')}</b><small>{TX('كل المؤشرات والملخصات في مكان واحد — عرض فقط')}</small></div>
+        <div className="row dh-f">
+          {brs.length > 1 && <label className="dh-fl"><span>{TX('الفرع')}</span><select className="sel" value={brOk} onChange={e => setBr(e.target.value)} data-dh-branch aria-label={TX('الفرع')}>
+            <option value="">{TX('كل الفروع')} ({brs.length})</option>{brs.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+          <label className="dh-fl"><span>{TX('حتى تاريخ')}</span><input type="date" className="inp" value={day} max={today()} onChange={e => e.target.value && setDay(e.target.value)} data-dh-day /></label>
+          {day !== today() && <button type="button" className="btn sm gh" onClick={() => setDay(today())}>{TX('اليوم')}</button>}
+          <span className="dh-per">{TX('الشهر')} <b className="num">{day.slice(0, 7)}</b> {TX('حتى يوم')} <b className="num">{Number(day.slice(8, 10))}</b></span>
+        </div>
+        <div className="dh-nav" role="navigation" aria-label={TX('أقسام لوحة البيانات')}>{DH_SECS.filter(x => x.id !== 'alerts' || AL).filter(x => x.id !== 'mgmt' || D).filter(x => x.id !== 'more' || links.length).filter(x => x.id !== 'branches' || showBr)
+          .map(x => <button key={x.id} type="button" className="btn sm gh" data-dh-jump={x.id} onClick={() => jump(x.id)}>{TX(x.ar)}</button>)}</div>
+      </div>
+
+      {D && <div className="lh-sec rd" id="dh-mgmt" data-dh-sec="mgmt" data-roledash={kind}>
+        <div className="rd-h"><div className="lh-sect">{TX('المؤشرات الإدارية')} — {TX(RD_DEF[kind].ar)}</div>
+          {L.length > 1 && <select className="sel rd-sel" value={kind} onChange={e => pick(e.target.value)} aria-label={TX('اختر اللوحة')} data-roledash-pick>{L.map(k => <option key={k} value={k}>{TX(RD_DEF[k].ar)}</option>)}</select>}</div>
+        <div className="rd-k">{D.kpis.map(k => { const good = k.pct == null || !k.good ? '' : ((k.pct > 0) === (k.good === 'up') ? 'ok' : 'bad');
+          return <button key={k.id} type="button" className="rd-c" data-rd-kpi={k.id} disabled={!k.tab} onClick={() => go(k.tab)} title={k.tab ? TX('فتح التفاصيل') : ''}>
+            <span className="rd-l">{TX(k.ar)}</span><b className="num">{fmt(k)}</b>
+            {k.pct != null ? <span className={'rd-d ' + good}>{k.pct > 0 ? '▲' : '▼'} <span className="num">{Math.abs(k.pct)}%</span> <small>{TX(D.upto ? 'عن نفس الأيام من الشهر السابق' : 'عن الشهر السابق')}</small></span> : <span className="rd-d" />}</button>; })}</div>
+        {D.trend.length > 0 && <div className="rd-t" data-rd-trend><div className="rd-tl">{TX(D.trendAr)}</div><div className="rd-bars">{D.trend.map(t =>
+          <div key={t.m} className="rd-bar" title={t.m + ': ' + (D.kpis[0] && D.kpis[0].fmt === 'int' ? t.v : money(t.v))}><i style={{ height: Math.max(2, Math.round(Math.abs(t.v) / mx * 56)) + 'px' }} className={t.v < 0 ? 'neg' : ''} /><span className="num">{t.m.slice(5)}</span></div>)}</div></div>}
+        <div className="dh-hint" data-dh-pernote>{TX('أرقام الشهر حتى التاريخ المختار، والأرصدة حتى التاريخ نفسه؛ أعمدة الاتجاه أشهر كاملة.')}{mTd !== day ? ' ' + TX('اليوم لم يُغلق بعد، فالمقارنة حتى أمس.') : ''}</div>
+        {brOk && <div className="dh-hint" data-dh-brnote>{TX('مع اختيار فرع: الإيرادات والمصروفات بمركز تكلفة الفرع (قبل توزيع مصروفات المركز الرئيسي)، والمبيعات والمشتريات والإغلاقات للفرع وحده؛ الأرصدة (النقد والبنوك والذمم والضريبة) وعدّادات المخزون والقيود تبقى على مستوى المنشأة.')}</div>}
+      </div>}
+
+      {MD && selB.length > 0 && <div className="lh-sec" id="dh-today" data-dh-sec="today">
+        <div className="lh-sect">{TX('اليوم والتقرير الصباحي')} — <span className="num">{arDate(day)}</span></div>
+        <div className="tdy">
+          <button type="button" className="tdy-mb" onClick={() => setMbOpen(true)} data-dh-morning><ClipboardCheck size={18} /><span><b>{TX('التقرير الصباحي')}</b><small>{TX('ملخص اليوم السابق للفروع المختارة — للطباعة والمشاركة')}</small></span><span aria-hidden="true">←</span></button>
+          {mbOpen && <MorningBrief org={org} ops={ops} me={me} myBranches={selB} scoped={scoped} setTab={setTab} day0={yd} onClose={() => setMbOpen(false)} />}
+          {MD.patterns.length > 0 && <button type="button" className="tdy-act tdy-alarm" disabled={!(can('approve') || can('closing'))} onClick={() => go(can('approve') ? 'approve' : 'closing')} data-dh-pattern>
+            <span className="tdy-act-n num">{MD.patterns.length}</span>
+            <span className="tdy-act-t"><b>{TX('عجز متكرر')} — {MD.patterns.length === 1 ? 'فرع' : brCnt(MD.patterns.length)}</b>
+              <small className="neg">{MD.patterns.map(x => x.branchName + ' (' + x.n + ' حالات · ' + money(Math.abs(x.total)) + ')').join('، ')}</small></span>
+            <span className="tdy-act-go" aria-hidden="true">←</span></button>}
+          {def7.n > 0 && <div className={'vck-i ' + (def7.big ? 'bad' : 'warn')} data-dh-def7><span>{def7.big ? '✗' : '!'}</span>{TX('آخر 7 أيام')}: {TX('عجز')} <span className="num">{money(def7.t)}</span> {TX('في')} {brCnt(def7.br)}{def7.big ? ' · ' + def7.big + ' ' + TX('فوق الحد') : ''}</div>}
+          {MD.bigRows.length > 0 && <div className="vck-i bad" data-dh-bigdef><span>✗</span>{TX('عجز فوق الحد')} ({money(MD.dcf.max)}): {MD.bigRows.map(r => r.b.name + ' ' + money(Math.abs(r.var))).join('، ')}</div>}
+          {approver && pendL.length > 0 && <button type="button" className="tdy-act" onClick={() => go(can('approve') ? 'approve' : 'closing')} data-dh-pend>
+            <span className="tdy-act-n num">{pendL.length}</span>
+            <span className="tdy-act-t"><b>{TX('إغلاقات بانتظار اعتمادك')}</b>
+              {pendShort.length > 0 ? <small className="neg">{pendShort.length === 1 ? 'أحدها بعجز' : pendShort.length + ' منها بعجز'} <span className="num">{moneyP(sum(pendShort, c => c.variance))}</span></small> : <small>{TX('بلا عجز — راجعها واعتمدها')}</small>}</span>
+            <span className="tdy-act-go" aria-hidden="true">←</span></button>}
+          <div className="tdy-kpis">
+            <div className="tdy-k"><span className="tdy-kl">{TX('المبيعات')}</span><span className="tdy-kv num">{money(MD.revT)}</span>
+              <span className={'tdy-ks' + (MD.chg == null ? '' : MD.chg >= 0 ? ' pos' : ' neg')}>{MD.chg == null ? TX('لا مقارنة') : (MD.chg >= 0 ? '▲ ' : '▼ ') + Math.abs(MD.chg) + '% ' + TX('عن الأسبوع السابق')}</span></div>
+            <div className="tdy-k"><span className="tdy-kl">{TX('فروع لم تُغلق')}</span><span className={'tdy-kv num' + (MD.notClosed.length ? ' neg' : '')}>{MD.notClosed.length}/{MD.rows.length}</span>
+              <span className="tdy-ks">{MD.notClosed.length ? MD.notClosed.map(r => r.b.name).slice(0, 3).join('، ') : TX('كل الفروع أُغلقت ✓')}</span></div>
+            <div className="tdy-k"><span className="tdy-kl">{TX('فروقات صناديق اليوم المختار')}</span><span className={'tdy-kv num' + (varT < -0.004 ? ' neg' : '')}>{Math.abs(varT) >= 0.01 ? moneyP(varT) : '0.00'}</span>
+              <span className="tdy-ks">{MD.varRows.length ? brCnt(MD.varRows.length) + ' بفرق' : TX('بلا فروقات')}</span></div>
+            {approver && <div className="tdy-k"><span className="tdy-kl">{TX('بانتظار الاعتماد')}</span><span className="tdy-kv num">{pendL.length}</span>
+              <span className={'tdy-ks' + (ageDays > 2 ? ' neg' : '')}>{pendL.length ? (ageDays > 1 ? 'أقدمها منذ ' + ageDays + ' أيام' : TX('حديثة')) : TX('لا شيء معلّق')}</span></div>}
+          </div>
+          <div className="tdy-br" data-dh-dayrows>
+            <div className="tdy-brh"><b>{TX('الفروع')}</b><small>{TX('الإغلاق المرحّل أولًا، وإلا مبيعات نقطة البيع — مقارنة بنفس اليوم من الأسبوع السابق')}</small></div>
+            {MD.rows.map(r => { const p = r.prev > 0.004 ? Math.round((r.rev - r.prev) / r.prev * 1000) / 10 : null; return (
+              <div key={r.b.id} className="tdy-bri mb-bri">
+                <span className="tdy-brn">{r.b.name}</span>
+                <span className={'tdy-st ' + (r.st === 'closed' ? (r.pend ? 'draft' : 'closed') : r.st === 'pos' ? 'live' : 'draft')}>{r.st === 'closed' ? (r.pend ? TX('بانتظار الاعتماد') : TX('مُغلق')) : r.st === 'pos' ? TX('غير مُغلق') : r.st === 'draft' ? TX('مسودة') : TX('لا إغلاق')}</span>
+                {Math.abs(r.var) >= 0.01 && <span className={'mb-var num' + (r.var < 0 ? ' neg' : '')}>{r.var < 0 ? 'عجز ' : 'زيادة '}{money(Math.abs(r.var))}</span>}
+                <span className={'mb-chg num' + (p == null ? '' : p >= 0 ? ' pos' : ' neg')}>{p == null ? '' : (p >= 0 ? '▲' : '▼') + Math.abs(p) + '%'}</span>
+                <span className="num tdy-brv">{r.st === 'none' ? '—' : money(r.rev)}</span>
+              </div>); })}
+          </div>
+          {pay && (pay.over.length > 0 || pay.soon.length > 0) && <button type="button" className="tdy-act" onClick={() => go('suppliers')} data-dh-pay>
+            <span className="tdy-act-n num">{pay.over.length + pay.soon.length}</span>
+            <span className="tdy-act-t"><b>{TX('فواتير موردين')}</b><small>{TX('متأخر')} <span className="num">{money(pay.overT)}</span> · {TX('خلال 7 أيام')} <span className="num">{money(pay.soonT)}</span></small></span>
+            <span className="tdy-act-go" aria-hidden="true">←</span></button>}
+          {food && <div className={'vck-i ' + (food.pct > food.tgt ? 'bad' : 'ok')} data-dh-food><span>{food.pct > food.tgt ? '✗' : '✓'}</span>
+            {TX('تكلفة الطعام للشهر حتى اليوم')} {food.pct}% {TX('مقابل هدف')} {food.tgt}%</div>}
+        </div>
+      </div>}
+
+      {showBr && selB.length > 0 && <div className="lh-sec" id="dh-branches" data-dh-sec="branches">
+        <div className="lh-sect">{TX('الفروع والإغلاقات')} — {TX('الشهر حتى اليوم المختار، مقارنة بنفس الأيام من الشهر السابق')}</div>
+        <div className="tdy-kpis" data-dh-clsum>
+          <div className="tdy-k"><span className="tdy-kl">{TX('مبيعات الإغلاقات')}</span><span className="tdy-kv num">{money(BR.T.sales)}</span>
+            <span className={'tdy-ks' + (BR.T.pct == null ? '' : BR.T.pct >= 0 ? ' pos' : ' neg')}>{BR.T.pct == null ? TX('لا مقارنة') : (BR.T.pct >= 0 ? '▲ ' : '▼ ') + Math.abs(BR.T.pct) + '%'}</span></div>
+          <div className="tdy-k"><span className="tdy-kl">{TX('أيام مُغلقة')}</span><span className="tdy-kv num">{BR.T.days}/{BR.T.exp}</span>
+            <span className={'tdy-ks' + (BR.T.missing ? ' neg' : ' pos')}>{BR.T.missing ? BR.T.missing + ' ' + TX('يوم بلا إغلاق مرحّل') : TX('لا أيام ناقصة')}</span></div>
+          <div className="tdy-k"><span className="tdy-kl">{TX('عجز الصناديق')}</span><span className={'tdy-kv num' + (BR.T.deficit > 0.004 ? ' neg' : '')}>{money(BR.T.deficit)}</span>
+            <span className="tdy-ks">{TX('زيادة')} <span className="num">{money(BR.T.surplus)}</span></span></div>
+          <div className="tdy-k"><span className="tdy-kl">{TX('حالات الإغلاق')}</span><span className="tdy-kv num">{BR.n}</span>
+            <span className="tdy-ks">{Object.entries(BR.st).map(([k, n]) => (TX(DH_ST_AR[k] || k)) + ' ' + n).join(' · ') || TX('لا إغلاقات')}</span></div>
+        </div>
+        <div className="tbl-wrap" style={{ overflowX: 'auto' }}><table className="tb" data-dh-brtable>
+          <thead><tr><th>{TX('الفرع')}</th><th className="dh-n">{TX('المبيعات')}</th><th className="dh-n">{TX('الشهر السابق')}</th><th className="dh-n">{TX('التغير')}</th><th className="dh-n">{TX('أيام مُغلقة')}</th><th className="dh-n">{TX('بانتظار الاعتماد')}</th><th className="dh-n">{TX('مسودة')}</th><th className="dh-n">{TX('عجز')}</th></tr></thead>
+          <tbody>{BR.rows.map(r => <tr key={r.b.id} data-dh-br={r.b.id}><td>{r.b.name}</td><td className="num dh-n">{money(r.sales)}</td><td className="num dh-n">{money(r.prev)}</td>
+            <td className={'num dh-n' + (r.pct == null ? '' : r.pct >= 0 ? ' pos' : ' neg')}>{r.pct == null ? '—' : (r.pct >= 0 ? '▲' : '▼') + Math.abs(r.pct) + '%'}</td>
+            <td className="num dh-n">{r.days}/{r.exp}</td><td className="num dh-n">{r.pend}</td><td className="num dh-n">{r.draft}</td>
+            <td className={'num dh-n' + (r.deficit > 0.004 ? ' neg' : '')}>{money(r.deficit)}</td></tr>)}</tbody>
+          {BR.rows.length > 1 && <tfoot><tr><th>{TX('الإجمالي')}</th><th className="num dh-n">{money(BR.T.sales)}</th><th className="num dh-n">{money(BR.T.prev)}</th><th className="num dh-n">{BR.T.pct == null ? '—' : (BR.T.pct >= 0 ? '▲' : '▼') + Math.abs(BR.T.pct) + '%'}</th>
+            <th className="num dh-n">{BR.T.days}</th><th className="num dh-n">{BR.T.pend}</th><th className="num dh-n">{BR.T.draft}</th><th className="num dh-n">{money(BR.T.deficit)}</th></tr></tfoot>}
+        </table></div>
+        <div className="dh-hint">{TX('المبيعات من الإغلاقات المرحّلة والمعتمدة فقط (كما في التقرير الصباحي)؛ المسودات لا تُحسب. الأيام الناقصة تُعدّ من أول الشهر (لا من تاريخ افتتاح الفرع)، واليوم الجاري لا يُعدّ ناقصًا قبل إغلاقه.')}</div>
+        {(can('closing') || can('approve')) && <div className="row" style={{ gap: 8, marginTop: 8 }}>
+          {can('closing') && <button type="button" className="btn sm" onClick={() => go('closing')}><ClipboardCheck size={14} />{TX('الإغلاق اليومي')}</button>}
+          {can('approve') && <button type="button" className="btn sm" onClick={() => go('approve')}><ShieldCheck size={14} />{TX('التدقيق والاعتماد')}</button>}</div>}
+      </div>}
+
+      {AL && <div className="lh-sec" id="dh-alerts" data-dh-sec="alerts">
+        <div className="lh-sect">{TX('التنبيهات')} — {TX('الآن')} · <span className="num">{hi.length}</span> {TX('حرجة')} · <span className="num">{mid.length}</span> {TX('أخرى')}</div>
+        {!AL.length && <div className="vck-i ok"><span>✓</span>{TX('لا تنبيهات للفروع المختارة')}</div>}
+        {[...hi, ...mid].slice(0, 8).map(a => <div key={a.id} className={'dh-al ' + (a.sev === 'high' ? 'bad' : 'warn')} data-dh-alert={a.sev}><b>{a.title}</b>{a.msg ? <small>{a.msg}</small> : null}</div>)}
+        {viewOk({ t: 'alerts', need: 'analytics' }) && <button type="button" className="tdy-more" onClick={() => go('alerts')}>{TX('فتح مركز التنبيهات')}{AL.length > 8 ? ' (' + AL.length + ')' : ''}</button>}
+      </div>}
+
+      {links.length > 0 && <div className="lh-sec" id="dh-more" data-dh-sec="more">
+        <div className="lh-sect">{TX('اللوحات والتقارير المفصّلة')} — {TX('تفتح بشاشتها الكاملة وفلاترها')}</div>
+        <div className="dh-links">{links.map(x => <button key={x.t} type="button" className="tdy-q" data-dh-link={x.t} onClick={() => go(x.t)}><FileBarChart size={16} />{TX(x.ar)}</button>)}</div>
+      </div>}
+    </div>
+  );
+}
+/** v56.312: بطاقة مختصرة في الرئيسية تفتح «لوحة البيانات» (بدل لوحة الدور وملخص اليوم الكاملين) — أرقام اليوم تبقى في الشريط العلوي */
+function HomeHubCard({ org, ops, me, myBranches, scoped, setTab }) {
+  const [mbOpen, setMbOpen] = useState(false);
+  // إنذارا الرقابة كما كانا في ملخص اليوم (لا يُخفيان خلف التطبيق): العجز المتكرر، والإغلاقات المنتظرة اعتمادك وما فيها من عجز
+  const R = ROLES[me.role] || {}; const tabs = R.tabs || [];
+  const can = (t) => tabs.includes(t) || (me.appAllow || []).some(id => ((LAUNCH_IX[id] || {}).open || {}).tab === t);
+  const cls = (scoped && scoped.closings) || [];
+  const brIds = (myBranches || []).filter(b => b.isActive !== false).map(b => b.id);
+  const pat = useMemo(() => { try { return deficitPatterns(org, cls, brIds, today()); } catch { return []; } }, [org, cls, brIds.join(',')]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const approver = !!R.approver && (can('approve') || can('closing'));
+  const pendL = approver ? cls.filter(c => c.status === 'submitted') : [];
+  const pendShort = pendL.filter(c => (Number(c.variance) || 0) < 0);
+  const goA = () => setTab(can('approve') ? 'approve' : 'closing');
+  return <div className="lh-sec" data-homehub>
+    {(pat.length > 0 || pendL.length > 0) && <div className="tdy" style={{ marginBottom: 10 }}>
+      {pat.length > 0 && <button type="button" className="tdy-act tdy-alarm" onClick={goA} data-homehub-pattern>
+        <span className="tdy-act-n num">{pat.length}</span>
+        <span className="tdy-act-t"><b>عجز متكرر في {pat.length === 1 ? 'فرع' : brCnt(pat.length)}</b>
+          <small className="neg">{pat.map(x => x.branchName + ' (' + x.n + ' حالات · ' + money(Math.abs(x.total)) + ')').join('، ')}</small></span>
+        <span className="tdy-act-go" aria-hidden="true">←</span></button>}
+      {pendL.length > 0 && <button type="button" className="tdy-act" onClick={goA} data-homehub-pend>
+        <span className="tdy-act-n num">{pendL.length}</span>
+        <span className="tdy-act-t"><b>إغلاقات بانتظار اعتمادك</b>
+          {pendShort.length > 0 ? <small className="neg">{pendShort.length === 1 ? 'أحدها بعجز' : pendShort.length + ' منها بعجز'} <span className="num">{moneyP(sum(pendShort, c => c.variance))}</span></small> : <small>بلا عجز — راجعها واعتمدها</small>}</span>
+        <span className="tdy-act-go" aria-hidden="true">←</span></button>}
+    </div>}
+    <div className="dh-home">
+      <button type="button" className="tdy-mb" onClick={() => setTab('datahub')} data-homehub-open><LayoutDashboard size={18} /><span><b>{TX('لوحة البيانات')}</b><small>{TX('المؤشرات الإدارية، ملخص اليوم، الفروع والإغلاقات، والتنبيهات — بفلتر فرع وتاريخ')}</small></span><span aria-hidden="true">←</span></button>
+      {(myBranches || []).some(b => b.isActive !== false) && <button type="button" className="tdy-q" onClick={() => setMbOpen(true)} data-homehub-morning><ClipboardCheck size={16} />{TX('التقرير الصباحي')}</button>}
+      {mbOpen && <MorningBrief org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} onClose={() => setMbOpen(false)} />}
+    </div>
   </div>;
 }
 function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, openInvView }) {
@@ -19121,8 +19783,11 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
       {UI_V3 && !qq && <div className="lh3-foot" data-lh3-foot><span>{TX('الإصدار')} <b className="num">{APP_VER}</b></span>   {/* v56.226: الإصدار وإعادة التحميل بآخر نسخة أسفل الشبكة */}
         <button type="button" className="btn sm gh" data-lh3-update onClick={async () => { try { if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch { }
           location.href = location.pathname + '?u=' + Date.now() + location.hash; }}><RefreshCw size={14} />{TX('تحميل آخر إصدار')}</button></div>}
+      {!qq && dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub) && <HomeHubCard org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} />}   {/* v56.312 (طلب المالك): لوحة الدور وملخص اليوم انتقلا إلى تطبيق «لوحة البيانات» — الرئيسية مختصرة تفتحه */}
+      {!qq && !(dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub)) && <>
       {!qq && <RoleDashboard org={org} ops={scoped || ops} me={me} myBranches={myBranches} allowed={[...((ROLES[me.role] || {}).tabs || []), ...(me.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean)]} setTab={setTab} />}   {/* v56.0 لوحات الأدوار — بعد التطبيقات (قرار المالك v55: «التطبيقات أولًا») */}
       {!qq && <div className="lh-sec" data-hometoday><div className="lh-sect">{TX('ملخص اليوم والتقرير الصباحي')}</div><TodayPanel org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} /></div>}
+      </>}
     </div>
     </>
   );
@@ -20248,6 +20913,13 @@ function hrsResyncItems(pend, ops) {
   return { items, noSrc };
 }
 const hrsState = () => _hrsState;
+/** v56.263 (H4): مبالغ النسخ المحمية لمعرّفات معيّنة (صاحب صلاحية الرواتب بالخطوتين) ⇒ Map id⇒amount، أو null عند تعذّر الهوية */
+async function hrsSlipAmounts(ids) {
+  const c = await ctlIdentity(); if (!c) return null;
+  const out = new Map();
+  for (const id of ids || []) { try { const s = await ctlTimeout(c.f.getDoc(c.f.doc(c.f.db, 'hr_slips', String(id)))); meterAdd('hr_slips'); if (s.exists()) { const x = s.data() || {}; out.set(String(id), { amount: Number(x.amount), employeeId: String(x.employeeId || '') }); } } catch { return null; } }
+  return out;
+}
 async function hrsMirror(items) {
   const c = await ctlIdentity();
   if (!c) { items.forEach(d => { if (d && !d.amtHidden) _hrsRetry.set(String(d.id), d); });   // مدقق صحة العمليات 6: الكامل يبقى للمزامنة بالبنود
@@ -20308,6 +20980,14 @@ async function auditFetch(max = 300, sinceMs = 0) {
         actionType: d.actionType || '', targetType: d.targetType || '', targetId: d.targetId || '', title: d.title, details: d.details || '', legacy: !!d.legacy, verified: !d.legacy }; });
   } catch (e) { cloud.noteQuota(e); return e && (e.code === 'permission-denied' || e.code === 'PERMISSION_DENIED') ? { denied: true } : null; }   // v56.78.1: الرفض وحده يوقف التحديث؛ المهلة/الشبكة/الحصة ⇒ إعادة في الموعد
 }
+/** v56.316 — سجل النشاط لمستند واحد: where targetId in [...] orderBy at desc limit 50 (فهرس مركّب audit_log: targetId ASC, at DESC).
+ *  نمط أخطاء auditFetch نفسه (في alFetchCore): الحصة تُسجَّل عند resource-exhausted فقط، {denied} عند permission-denied، null لغيرهما (ومنه failed-precondition قبل نشر الفهرس) بلا إعادة تلقائية.
+ *  بلا Firestore ⇒ { local: true } (السجل في النبض). القواعد لم تتغير: لا يقرؤه إلا المدير والأدوار الأربعة. */
+async function auditFetchFor(ids, prev) {
+  const c = await ctlIdentity(); if (!c) return { local: true };
+  return alFetchCore(c.f, ids, prev, { timeout: ctlTimeout, meter: (n) => meterAdd('audit', n), noteQuota: (e) => cloud.noteQuota(e) });
+}
+alSetFetcher(auditFetchFor);
 /** بصمة أرقام السجل لحظة التوقيع — أي تعديل لاحق على الأرقام يغيّرها */
 function sigDigest(kind, x) {
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100, q = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
@@ -20929,7 +21609,7 @@ async function ledgerApi(items) {
 }
 /** v56.258 (H3b) — توقيع القسائم عبر الخادم (/api/hr/sign/*): يعيد الرد { ok, ... } أو { ok:false, why, code }. لا توقيع دون اتصال (قرار المالك). */
 async function hrSignApi(op, body) {
-  if (!['code', 'enroll', 'open', 'commit', 'unlock', 'witness', 'void', 'wlist'].includes(op)) return { ok: false, why: 'عملية غير معروفة' };
+  if (!['code', 'enroll', 'open', 'commit', 'unlock', 'witness', 'void', 'wlist', 'ready'].includes(op)) return { ok: false, why: 'عملية غير معروفة' };
   const b = srvBase(); if (!b) return { ok: false, why: 'التوقيع يتطلب اتصالًا بالخادم' };
   const ac = typeof AbortController === 'function' ? new AbortController() : null; const tm = ac ? setTimeout(() => ac.abort(), 20000) : null;
   try { const r = await fetch(b + '/api/hr/sign/' + op, { method: 'POST', headers: await aiHeaders(), body: JSON.stringify(body || {}), ...(ac ? { signal: ac.signal } : {}) });
@@ -22707,6 +23387,8 @@ async function signDecision(kind, stage, x, extra = {}) {
 // v44.3 (ث34) — طلب شراء الفرع واستلامه لأمر شراء: لمدير الفرع وحده (قرار المالك). مستند الفرع كتلة واحدة لا تفحصها القواعد،
 //   فيُثبت كل سجل بتوقيع تقديم من مدير ذلك الفرع (القواعد ترفضه من غيره)، والمركز لا يحوّل الطلب ولا يرحّل الاستلام إلا بتوقيع موثّق مطابق.
 const BR_PURCHASERS = ['branch_manager'];
+// v56.274 — HR-07 (قرار المالك 2026-12-14): من يضبط أرقام PIN وبطاقات QR للحضور = واجهة اليوم بلا الكاشير (يُفرض في قواعد Firestore: [ROLES:HRPIN])
+const HR_PIN_WRITERS = ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'finance_department', 'system_admin'];
 const canBrPurchase = (me) => BR_PURCHASERS.includes(me && me.role);
 /** 'ok' موثّق (أو خارج Firestore) · 'bad' بلا توقيع مدير الفرع أو لا يطابق · 'wait' تعذّر التحقق الآن */
 async function brSigCheck(kind, x, me, branchIds) {
@@ -22735,6 +23417,32 @@ async function loadSignoffs(me, branchIds, force) {
     const list = snaps.flatMap(s => s.docs.map(x => ({ id: x.id, ...(x.data() || {}), atMs: (x.data() || {}).at && (x.data() || {}).at.toMillis ? x.data().at.toMillis() : 0 })));
     _sigCache = { t: Date.now(), key, list }; return list;
   } catch { return null; }
+}
+/* v56.308 (H4 المرحلة الثانية): وضع الحجب من platform/hrmode (تفرضه القواعد). undefined = لم يُقرأ/تعذّر ⇒ تبقى نسخة المنشأة */
+let _hrMode;
+const hrModeNow = () => _hrMode;
+const hrE = (o) => hrModeApply(o, _hrMode);
+const _tsIso = (t) => (t && typeof t.toDate === 'function' ? t.toDate().toISOString() : '');
+async function hrModeLoad() {
+  const c = await ctlIdentity(); if (!c) { if (_hrMode === undefined) hrpSetModeUnknown(true); return _hrMode; }
+  try { const s = await ctlTimeout(c.f.getDoc(c.f.doc(c.f.db, 'platform', 'hrmode'))); meterAdd('hrmode');
+    hrpSetModeUnknown(false);
+    if (!s.exists()) { _hrMode = null; return null; }
+    const x = s.data() || {}; _hrMode = { mode: x.mode, dualAt: _tsIso(x.dualAt), splitAt: _tsIso(x.splitAt), by: x.by || '' }; return _hrMode;
+  } catch { if (_hrMode === undefined) hrpSetModeUnknown(true); return _hrMode; }
+}
+/** انتقال الوضع خطوة واحدة من الوضع الذي يراه المسؤول (from) — القواعد تتحقق من الخطوتين والانتقال والإصدار. ⇒ {ok} | {ok:false, stale|why} */
+async function hrModeWrite(from, to) {
+  const c = await ctlIdentity(); if (!c) return { ok: false, why: 'تعذّر التحقق من هويتك' };
+  try { const ref = c.f.doc(c.f.db, 'platform', 'hrmode'); const s = await ctlTimeout(c.f.getDoc(ref)); const cur = s.exists() ? (s.data() || {}) : null;
+    const now = (cur && cur.mode) || 'off';
+    if (now === to) { await hrModeLoad(); return { ok: true, already: true }; }   // مدقق الأمن (إعادة المراجعة 1أ): انتقال تمّ سابقًا ⇒ تكمل المرآة
+    if (now !== from) { await hrModeLoad(); return { ok: false, stale: true }; }
+    const d = { mode: to, at: c.f.serverTimestamp(), by: c.email };
+    if (to === 'dual') d.dualAt = from === 'off' ? c.f.serverTimestamp() : cur.dualAt;
+    if (to === 'split') { d.dualAt = cur.dualAt; d.splitAt = c.f.serverTimestamp(); }
+    await ctlTimeout(c.f.setDoc(ref, d)); await hrModeLoad(); return { ok: true };
+  } catch (e) { return { ok: false, why: (e && e.code) === 'permission-denied' ? 'رفضت قواعد الخادم التغيير — يلزم دخول مسؤول النظام بالتحقق بخطوتين، والإصدار الإلزامي v56.262 فأحدث للفصل' : 'تعذّر الحفظ' }; }
 }
 let _release = null;
 async function loadRelease() { const c = await ctlIdentity(); if (!c) return null;
@@ -23034,10 +23742,10 @@ export { peekDoc, DocLink, DocPeekHost, VoiceSearchHost, voiceNorm };
 export { fefoPick, lotsFor, projList, projectPL, projNextCode };
 export { COST_ADJ_ACC, costAdjOn, costAdjLive, costAdjEvents, costAdjPreview };   // v56.134 مستند تعديل التكلفة
 export { LANDED_BY, LANDED_ACC_CONS, landedOn, landedBy, lndDate, landedLive, landedReceipts, landedSrcAccs, landedAlloc, landedEvents };   // v56.131 التكاليف الإضافية
-export { GateCover, finPicture, fxRevalOn, fxRevalRows, CLOSE_TASKS_DEF, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, closeHardBlock, equityStatement, EQS_ROWS, posGlOpen, posGlAt, posGlRanges, posGlFrom, posGlPv, posGlOn, posGlDay, posGlIndex, posGlLines, posGlCheck, lvReturnPlan, lvTrack, leaveSignDoc, appOfTab, appTaskBadges, homeKpis, isLateWork, HUB_BASE, hubTabs, HR_TABS, refsApi, docxPages, textPages, xlsxPages, cfoDash, REC_PRI, REC_DEPT, finRecs, recRealized, CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, FA_RATIOS, faSnap, faQuality, finAnalyze, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, MCP_XI_HEAD, mcpApi, invPayments, INV_CLS, XI_CLS, accClsOf, invCls, PJ_PRE, IMP_PRE, pjNumber, pjStamp, pjBackfill, pjMissing, XI_KW, XI_AR, XI_TEMPLATE, xiDetect, xiPlan, xiRecords, xiNum, CAT_FOR, catListOf, catsFor, catOf, recDomains, DOMAIN_DEF, domCfgOf, domOk, domFilter, userBrIds, DomainChips, usersApi, closingImgs, closingArchiveOne, closingStripImgs, posKey, posYmOf, posSplitOn, posSplitDoc, posJoin, brRead, brWrite, posSplitBranch, posUnsplitBranch, LOY_AUDIT_WHY, loyAudit, AI_GROWTH_PRESETS, growthDigest, aiGrowthClean, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, COMMS_DEF, commsCfgOf, commsRender, smsParts, commsQuiet, commsTplErr, BRR_CH, brReport, dtLocal, REC_DEF, recCfgOf, recIndex, recFor, recStats, CAMP_ST, campNextNo, campStatusOf, campStats, campSpend, AUTO_DEFAULTS, autoCfgOf, payrollAccrualApply, poSuggestions, autoAlerts, prevMonthOf, SecPager, recurApply, EDIT_KINDS, editPermOf, canEditRec, BrandSymbol, BrandLockup, ACCT_GROUPS, MYWORK_CATS, myWorkGroups, MyWork, rptShell, RPT_TEMPLATES, rptFmt, rptFlat, rptTotals, rptHtml, printReport, rptXlsxRows, makeRptXlsx, rptCsv, rptDownload, DEP_METHODS, depMethod, deprSchedule, glLedger, acctActivity, COST_METHODS, costMethod, stockCostingAvg, stockCostingFifo, costCompare, itemBin, binSort, binOrder, pmPeriod, profitMatrix, RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, DLV_ST, DLV_NEXT, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary, posAreas, tableArea, areasErr, salesByArea, computeSmartAlerts, stockShortages, CV_KIND, cvNextNo, partyOpenDocs, applyCashVoucher, cashVoucherHtml, VCH_T, VCH_TRF, vchTypeOf, assignVouchers, voucherList, voucherHtml, saleDeductFrom, saleDeductOn, saleUse, saleRecipeItems, saleDayUse, syncSaleMoves, itemLedger, UOM_LIST, UOM_GROUPS, uomOf, uomConv, uomOk, uomNeeded, lineUnits, lineFac, UomSelect, Notifications, closeAlertsCfg, closeAlertEvents, closeAlertFor, shiftSumText, waShare, CLOSE_ALERT_ROLES, posDocView, printScreen, cutoutPixels, productThumb, prepWasteStats, normDigits, normScan, posPaper, posPaperDev, setPosPaperDev, prepShelfH, prepBatchState, PREP_ST, canBrPurchase, brSigCheck, BR_PURCHASERS, poWhOf, syncPoInbox, INV_BILLERS, ITEM_NEW_TYPES, itemsSeq, nextItemCode, vatNoOk, supVatOf, ItemPick, A4_CSS, posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim, restCfg, coversOf, posWaiters, coversEff, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, tabSplitEqual, tabPartTotals, tabPayWhole, posConflicts, POS_CONFLICT_ROLES, posConflictResolve, posConflictBulkKeep, AI_CENTRAL_ROLES, aiCentralOk, tabConflictMark, posConflictBlock, tabCouponMove, EQ_LINE_NAME, posDiscOf, posItemLines, posRetEqItems, posRetItemLines, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posConflictOn, posConflictLate, pcrWrite, pcrLoad, pcrCached, pcfRec, pcfWrite, pcfPut, pcfLoad, pcfCached, pcfMissing, pcfGate, pcfNeedRes, PCF_READ_MSG, tabPartVoid, tabPaidParts, tabReOpen, tabRemainFree, tabRemainPay, tabCpHeldCarry, tabPartHasCp, kdsStations, kdsStationOf, kdsStationsErr, kdsSplit, kdsPrepReport, kdsPrepSheets, prepItemId, prepItemOf, prodNeeds, prodCheck, prodMoves, clrMerge, clrRead, clrViewStats, ppvReport, invTurnover, dirOf, isMzbk, mzbkDecrypt, clrData, clrRecord, clrSigRef, clrDiff, clrCompare, clrOn, clrState, clrMirror, clrLoad, clrSeed, fjData, fjStatus, fjRecord, fjDiff, fjCompare, fjOn, fjState, fjMirror, fjLoad, fpLockedTo, fpOn, fpLoad, fmLoad, fmSet, fjSeed, fjLegacyRecord, dedupeSameId, findRecentDups, negStockChanges, negStockMsg, FD_KINDS, fdDate, fdData, fdProg, fdPaid, fdRecord, fdDiff, fdCompare, fdLoad, fdSeed, OdooBar, ACCT_SECTIONS, ACCT_SEC_AR, ACC_KIND, ALL_TABS, APPS, AdvanceForm, AppPermsPanel, AppsStrip, BR_COLS, Badge, BalCell, BlindCount, BranchForm, COUNT_FREQ, COUNT_ST, CameraModal, CategoriesPanel, ClosingView, CloudHealth, CountScheduleCard, DAYS_AR, DENOMS, DOC_LABEL, DOC_TYPES, DailyBranchReport, DeliveryAppsPanel, DisbursementForm, DupInvHint, EXP_CATS, FILE_CATS, Field, FinancialReports, GROWTH_MONTHS, HR_WEEK_DAYS, HrSignPad, ITEM_TYPES, Kpi, LAUNCH_APPS, LEAVE_TYPES, LOCK_MSG, MAIN_WH, MFA_DEFAULT_ROLES, MOVE_KINDS, MZ_FIXED, MZ_KIND_AR, MZ_LOGO_HTML, MZ_SUGGEST, MfaPolicyCard, MizanMerge, Modal, MoneyField, NUM_FACE, NUM_LOCALE, NationalAddressFields, Num, OutputDialog, PAY_ADD_TYPES, PAY_GUESS, PEN_TYPES, POS_DEV_KEY, POS_SH_KEY, PROMO_IDEAS, PROMO_T, PT_SRC, PT_TYPE, PartnerChip, PdfTile, PhotoField, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, PriceAlerts, QR_ITEMS, QR_STATUS, QUOTA_MSG, QrBranchesView, QrComplaints, QrDashboard, RB_KIND_AR, RB_PM_AR, RB_SOURCES, REG_APPS, REG_CATS, REG_IX, ROLES, SC_KPIS, SIGN_DOC_AR, SIG_H, SIG_W, SectionNav, SigView, SignDocsModal, SignaturePad, SystemPanel, TAB_AR, TRAIN_STATUS_AR, UsageVariance, UserForm, WASTE_REASONS, WH_KIND, WH_MOVE, WH_ST, WarehousesPanel, WasteControl, WasteFields, WastePending, WhLines, _normName, _xe, aCountDone, aItemsOf, acctSecKey, activePriorCorrectives, activeTrainingRecord, aiHeaders, appCanSee, appOpenNow, appUseGet, appUseSet, arDT, arDate, arTime, bankOfBranch, bioEnroll, bookHidden, branchBanks, branchEntityId, browserName, bsLayout, bsRowsOf, buildAccounting, buildClosingA4, buildPartners, buildPayslipSignDocs, businessDay, canApproveCount, canApproveWaste, capOK, chartTone, closingInvoices, clr, compressImage, computeIncome, contactFields, contactOf, correctiveExpiry, correctiveSignDoc, countCfgOf, countDenoms, countFocus, countSchedule, countedClosing, customerAging, daysBetween, defaultHrPolicies, defaultPenaltySchedule, defaultPointsRules, defaultRewardTiers, defaultRoleKpis, defaultTrainingPrograms, deficitCfg, deficitPatterns, detectStmtMap, deviceType, emptyDenoms, entityById, entityList, eosAccrualLines, eosCumAt, eosState, eosYears, escH, expiringTraining, expiryLots, exportExcel, fineSuggest, fmtBalP, fmtNA, frozenSnapshotFor, gosiRatesFor, haversineMeters, hrAttendanceDetail, hrEmpStats, hrQrWindowCode, hrScoreFor, isCostCtl, isLayout, isPdfData, isRowsOf, isStocked, isoD, itemAvgCosts, itemType, kpiAchievement, leaveBalance, leaveDeductPlan, lockedThru, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, makeXlsx, missingRequiredTraining, mizanPlan, money, moneyP, monthEnd, monthLabel, monthLedger, multiEntityOn, mzNewCode, mzR2, naClean, naErr, naHas, naMissing, newBranchDraft, nextPartnerCode, nextWhAcc, normPhone, normalizeSupPays, nowISO, onLeave, openDocWin, openPdfData, otFromAttendance, otRateOf, overdueSignDocs, pFactor, parseCsvGrid, parseMt940, parseXlsxGrid, partGross, partYield, payCashPart, payLabel, paySplits, payTotal, payrollRowsOf, penTypeAr, pendShiftsGet, pendShiftsSet, periodLocked, piAggregate, piDetect, piNorm, pipTriggered, posCashNet, posClrOf, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posShiftHtml, posTotals, posZHtml, positionJdHtml, printA4, printClosingA4, printIncomeA4, printPartnerStatement, printReceipt, printSalesInvoice, programRequiredFor, promoActive, promoDesc, promoHits, purKey, pwStrength, q3, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrFs, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrPrintReport, qrRateUrl, qrSentBadge, qrStatusOf, qrSvg, rewardSignDoc, roleEdit, roleHasTab, roleKpisFor, rolePost, salesDaySource, sha, sha256Hex, short, siCredited, siRem, siSorted, siStamp, siVerify, sigBlockHtml, sigPoints, sigSvg, signDeclaration, signDocHtml, simplifySig, slimBranchDoc, snapAll, snapMonths, snapPut, stAddDays, stDate, stNum, stockByWh, submitWaste, suggestNextLevel, sum, supplierAging, supplierPrices, today, trainingExpiryOf, trainingStatusNow, uid, usageReport, useSecNav, verifyBackup, waNum, wasteCfg, wasteDaily, wasteReasonAr, wasteRows, webauthnSupported, whForBranch, whName, whOf, whOn, zatcaTLV };
+export { GateCover, finPicture, fxRevalOn, fxRevalRows, CLOSE_TASKS_DEF, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, closeHardBlock, equityStatement, EQS_ROWS, posGlOpen, posGlAt, posGlRanges, posGlFrom, posGlPv, posGlOn, posGlDay, posGlIndex, posGlLines, posGlCheck, lvReturnPlan, lvTrack, leaveSignDoc, appOfTab, appTaskBadges, homeKpis, isLateWork, HUB_BASE, hubTabs, HR_TABS, refsApi, docxPages, textPages, xlsxPages, cfoDash, REC_PRI, REC_DEPT, finRecs, recRealized, CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, FA_RATIOS, faSnap, faQuality, finAnalyze, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, MCP_XI_HEAD, mcpApi, invPayments, INV_CLS, XI_CLS, accClsOf, invCls, PJ_PRE, IMP_PRE, pjNumber, pjStamp, pjBackfill, pjMissing, XI_KW, XI_AR, XI_TEMPLATE, xiDetect, xiPlan, xiRecords, xiNum, CAT_FOR, catListOf, catsFor, catOf, recDomains, DOMAIN_DEF, domCfgOf, domOk, domFilter, userBrIds, DomainChips, usersApi, closingImgs, closingArchiveOne, closingStripImgs, posKey, posYmOf, posSplitOn, posSplitDoc, posJoin, brRead, brCompose, pinCompose, pinScopeOf, brWrite, posSplitBranch, posUnsplitBranch, PIN_COLS, PIN_MIN_CV, PIN_PLAN_HEAD, pinBranchesOf, pinModeSet, pinModeOf, pinJoin, pinStrip, pinPlanOf, pinPlanRows, pinMovePre, pinSame, pinSplitPlan, pinSplitBranch, pinUnsplitBranch, pinUnsplitPlanOf, pinUnsplitPlan, HR_PIN_WRITERS, LOY_AUDIT_WHY, loyAudit, AI_GROWTH_PRESETS, growthDigest, aiGrowthClean, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, COMMS_DEF, commsCfgOf, commsRender, smsParts, commsQuiet, commsTplErr, BRR_CH, brReport, dtLocal, REC_DEF, recCfgOf, recIndex, recFor, recStats, CAMP_ST, campNextNo, campStatusOf, campStats, campSpend, AUTO_DEFAULTS, autoCfgOf, payrollAccrualApply, poSuggestions, autoAlerts, prevMonthOf, SecPager, recurApply, EDIT_KINDS, editPermOf, canEditRec, BrandSymbol, BrandLockup, ACCT_GROUPS, MYWORK_CATS, myWorkGroups, MyWork, rptShell, RPT_TEMPLATES, rptFmt, rptFlat, rptTotals, rptHtml, printReport, rptXlsxRows, rptSumRanges, makeRptXlsx, rptCsv, rptDownload, DEP_METHODS, depMethod, deprSchedule, glLedger, acctActivity, COST_METHODS, costMethod, stockCostingAvg, stockCostingFifo, costCompare, itemBin, binSort, binOrder, pmPeriod, profitMatrix, RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, DLV_ST, DLV_NEXT, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary, posAreas, tableArea, areasErr, salesByArea, computeSmartAlerts, stockShortages, CV_KIND, cvNextNo, partyOpenDocs, applyCashVoucher, cashVoucherHtml, VCH_T, VCH_TRF, vchTypeOf, assignVouchers, voucherList, voucherHtml, saleDeductFrom, saleDeductOn, saleUse, saleRecipeItems, saleDayUse, syncSaleMoves, itemLedger, UOM_LIST, UOM_GROUPS, uomOf, uomConv, uomOk, uomNeeded, lineUnits, lineFac, UomSelect, Notifications, closeAlertsCfg, closeAlertEvents, closeAlertFor, shiftSumText, waShare, CLOSE_ALERT_ROLES, posDocView, printScreen, cutoutPixels, productThumb, prepWasteStats, normDigits, normScan, posPaper, posPaperDev, setPosPaperDev, prepShelfH, prepBatchState, PREP_ST, canBrPurchase, brSigCheck, BR_PURCHASERS, poWhOf, syncPoInbox, INV_BILLERS, ITEM_NEW_TYPES, itemsSeq, nextItemCode, vatNoOk, supVatOf, ItemPick, A4_CSS, posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim, restCfg, coversOf, posWaiters, coversEff, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, tabSplitEqual, tabPartTotals, tabPayWhole, posConflicts, POS_CONFLICT_ROLES, posConflictResolve, posConflictBulkKeep, AI_CENTRAL_ROLES, aiCentralOk, tabConflictMark, posConflictBlock, tabCouponMove, EQ_LINE_NAME, posDiscOf, posItemLines, posRetEqItems, posRetItemLines, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posConflictOn, posConflictLate, pcrWrite, pcrLoad, pcrCached, pcfRec, pcfWrite, pcfPut, pcfLoad, pcfCached, pcfMissing, pcfGate, pcfNeedRes, PCF_READ_MSG, tabPartVoid, tabPaidParts, tabReOpen, tabRemainFree, tabRemainPay, tabCpHeldCarry, tabPartHasCp, kdsStations, kdsStationOf, kdsStationsErr, kdsSplit, kdsPrepReport, kdsPrepSheets, prepItemId, prepItemOf, prodNeeds, prodCheck, prodMoves, clrMerge, clrRead, clrViewStats, ppvReport, invTurnover, dirOf, isMzbk, mzbkDecrypt, clrData, clrRecord, clrSigRef, clrDiff, clrCompare, clrOn, clrState, clrMirror, clrLoad, clrSeed, fjData, fjStatus, fjRecord, fjDiff, fjCompare, fjOn, fjState, fjMirror, fjLoad, fpLockedTo, fpOn, fpLoad, fmLoad, fmSet, fjSeed, fjLegacyRecord, dedupeSameId, findRecentDups, negStockChanges, negStockMsg, FD_KINDS, fdDate, fdData, fdProg, fdPaid, fdRecord, fdDiff, fdCompare, fdLoad, fdSeed, OdooBar, ACCT_SECTIONS, ACCT_SEC_AR, ACC_KIND, ALL_TABS, APPS, AdvanceForm, AppPermsPanel, AppsStrip, BR_COLS, Badge, BalCell, BlindCount, BranchForm, COUNT_FREQ, COUNT_ST, CameraModal, CategoriesPanel, ClosingView, CloudHealth, CountScheduleCard, DAYS_AR, DENOMS, DOC_LABEL, DOC_TYPES, DailyBranchReport, DeliveryAppsPanel, DisbursementForm, DupInvHint, EXP_CATS, FILE_CATS, Field, FinancialReports, GROWTH_MONTHS, HR_WEEK_DAYS, HrSignPad, ITEM_TYPES, Kpi, LAUNCH_APPS, LEAVE_TYPES, LOCK_MSG, MAIN_WH, MFA_DEFAULT_ROLES, MOVE_KINDS, MZ_FIXED, MZ_KIND_AR, MZ_LOGO_HTML, MZ_SUGGEST, MfaPolicyCard, MizanMerge, Modal, MoneyField, NUM_FACE, NUM_LOCALE, NationalAddressFields, Num, OutputDialog, PAY_ADD_TYPES, PAY_GUESS, PEN_TYPES, POS_DEV_KEY, POS_SH_KEY, PROMO_IDEAS, PROMO_T, PT_SRC, PT_TYPE, PartnerChip, PdfTile, PhotoField, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, PriceAlerts, QR_ITEMS, QR_STATUS, QUOTA_MSG, QrBranchesView, QrComplaints, QrDashboard, RB_KIND_AR, RB_PM_AR, RB_SOURCES, REG_APPS, REG_CATS, REG_IX, ROLES, SC_KPIS, SIGN_DOC_AR, SIG_H, SIG_W, SectionNav, SigView, SignDocsModal, SignaturePad, SystemPanel, TAB_AR, TRAIN_STATUS_AR, UsageVariance, UserForm, WASTE_REASONS, WH_KIND, WH_MOVE, WH_ST, WarehousesPanel, WasteControl, WasteFields, WastePending, WhLines, _normName, _xe, aCountDone, aItemsOf, acctSecKey, activePriorCorrectives, activeTrainingRecord, aiHeaders, appCanSee, appOpenNow, appUseGet, appUseSet, arDT, arDate, arTime, bankOfBranch, bioEnroll, bookHidden, branchBanks, branchEntityId, browserName, bsLayout, bsRowsOf, buildAccounting, buildClosingA4, buildPartners, buildPayslipSignDocs, businessDay, canApproveCount, canApproveWaste, capOK, chartTone, closingInvoices, clr, compressImage, computeIncome, contactFields, contactOf, correctiveExpiry, correctiveSignDoc, countCfgOf, countDenoms, countFocus, countSchedule, countedClosing, customerAging, daysBetween, defaultHrPolicies, defaultPenaltySchedule, defaultPointsRules, defaultRewardTiers, defaultRoleKpis, defaultTrainingPrograms, deficitCfg, deficitPatterns, detectStmtMap, deviceType, emptyDenoms, entityById, entityList, eosAccrualLines, eosCumAt, eosState, eosYears, escH, expiringTraining, expiryLots, exportExcel, fineSuggest, fmtBalP, fmtNA, frozenSnapshotFor, gosiRatesFor, haversineMeters, hrAttendanceDetail, hrEmpStats, hrQrWindowCode, hrScoreFor, isCostCtl, isLayout, isPdfData, isRowsOf, isStocked, isoD, itemAvgCosts, itemType, kpiAchievement, leaveBalance, leaveDeductPlan, lockedThru, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, makeXlsx, missingRequiredTraining, mizanPlan, money, moneyP, monthEnd, monthLabel, monthLedger, multiEntityOn, mzNewCode, mzR2, naClean, naErr, naHas, naMissing, newBranchDraft, nextPartnerCode, nextWhAcc, normPhone, normalizeSupPays, nowISO, onLeave, openDocWin, openPdfData, otFromAttendance, otRateOf, overdueSignDocs, pFactor, parseCsvGrid, parseMt940, parseXlsxGrid, partGross, partYield, payCashPart, payLabel, paySplits, payTotal, payrollRowsOf, penTypeAr, pendShiftsGet, pendShiftsSet, periodLocked, piAggregate, piDetect, piNorm, pipTriggered, posCashNet, posClrOf, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posShiftHtml, posTotals, posZHtml, positionJdHtml, printA4, printClosingA4, printIncomeA4, printPartnerStatement, printReceipt, printSalesInvoice, programRequiredFor, promoActive, promoDesc, promoHits, purKey, pwStrength, q3, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrFs, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrPrintReport, qrRateUrl, qrSentBadge, qrStatusOf, qrSvg, rewardSignDoc, roleEdit, roleHasTab, roleKpisFor, rolePost, salesDaySource, sha, sha256Hex, short, siCredited, siRem, siSorted, siStamp, siVerify, sigBlockHtml, sigPoints, sigSvg, signDeclaration, signDocHtml, simplifySig, slimBranchDoc, snapAll, snapMonths, snapPut, stAddDays, stDate, stNum, stockByWh, submitWaste, suggestNextLevel, sum, supplierAging, supplierPrices, today, trainingExpiryOf, trainingStatusNow, uid, usageReport, useSecNav, verifyBackup, waNum, wasteCfg, wasteDaily, wasteReasonAr, wasteRows, webauthnSupported, whForBranch, whName, whOf, whOn, zatcaTLV, negTrfLockRows };
 export { ClosingForm };
 // v38.3 — للاختبارات الآلية (tests/): دوال المحرك والشاشات تُستورد من النواة مباشرة
-export { stockCosting, eosEntitledAmt, eosFullAmt, findDupInvoices, invNoNorm, promoLineDisc, tafqeet, MktGrowth, Hub, Launcher, PosApp, Inventory, Partners, SalesHub, QrFeedback, AppsCenter, BranchWarehouse, Admin, AuditView, Accounting, emptyOrg, emptyOps, HUBS };
+export { DataHub, HomeHubCard, dataHubBranches, dataHubOn, dhSetOn, DH_NEED, DH_LINKS, stockCosting, eosEntitledAmt, eosFullAmt, findDupInvoices, invNoNorm, promoLineDisc, tafqeet, MktGrowth, Hub, Launcher, PosApp, Inventory, Partners, SalesHub, QrFeedback, AppsCenter, BranchWarehouse, Admin, AuditView, Accounting, emptyOrg, emptyOps, HUBS };
 // v38.5 — لصيانة النظام (mods/admin/SystemMaintenance.jsx)
 export { APP_VER, ERRLOG_KEY };
 export { AppSettingsButton };
@@ -23062,5 +23770,5 @@ export { staffingPlan };
 export { piHour, piCutoff, posRecon, salesDays, importDraftClosing };
 // v40.0 — أساس الرقابة
 export { PROFIT_OPTS, profitMissing, profitDays, menuEngineering, MENU_CLS, SAV_KIND, savingsMeasure, savingsOpps, savingsTrack, CR_TYPE, cardStmtLines, cardRecon, cardSettlePlan, CRS_ST, FS_KIND, fsInRange, fsStatus, CC_KIND, CC_SRC, ccOpenShifts, cashCountStatus, MT_TYPE, maintStatus, archKey, archivePlan, recipeRaw, recipeCost, prepUnitCost, dataFootprint, kcalUnitFactor, kcalPerUnit, recipeKcal, productKcal, prepMix, prepPlan, ibanNorm, ibanMask, IBAN_APPROVERS, IBAN_ST, loadIbanSigs, ibanPayees, ibanStatus, requestIban, ibanApply };
-export { UpdateGate, APP_CV, auditWrite, logAudit, auditFetch, sigDigest, signoff, signDecision, sigFailMsg, loadSignoffs, loadRelease, raiseRelease, sigVerify, SIG_BADGE, SIG_NAME };
+export { UpdateGate, APP_CV, auditWrite, logAudit, auditFetch, auditFetchFor, sigDigest, signoff, signDecision, sigFailMsg, loadSignoffs, loadRelease, raiseRelease, sigVerify, SIG_BADGE, SIG_NAME };
 export { ST_DATE_BAD, stMonthOk, stRange, stSuggestMonth, stFileKind, stBinaryText, stDateScan, stDateNotes, stNetMatch, stLinesOf, stBookAt, stFullMatch, stRecMemo, crLineKey, CRS_OVER_TOL, csvDelim, stHdrWords, bpIndex, posArCustMap, cvPosSplit, cvPosAllocOk, eclR2, partnerCode, acctCloseDate, acctSafeOps };   // v56.61 كشوف البنوك (BANK-H) وفهرس كشوف الجهات (PERF-H-02)

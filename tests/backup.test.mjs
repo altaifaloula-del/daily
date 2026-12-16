@@ -107,3 +107,16 @@ test('v56.37 composeLogical: أسماء عملاء الولاء المفصولة
   assert.deepEqual(L.loyNames, { rms8_lyb_b1: { names: { '511': 'سارة' } }, rms8_lyc: { names: { '522': 'منى' } } });
   assert.equal('loyNames' in composeLogical({ rms8_org: org }), false, 'بلا فصل كما كان');
 });
+
+test('v56.274 composeLogical (HR-07): الفرع المنقول أرقامه من rms8_pin_<b> وحده (لا من الحقل القديم)، وغير المنقول كما كان، والمستند الخام محفوظ', () => {
+  const p = (id, emp, b) => ({ id, employeeId: emp, branchId: b, pinHash: 'x' });
+  const L = composeLogical({ rms8_org: { branches: [{ id: 'b1' }, { id: 'b2' }], hrPinDoc: { branches: ['b1', 'b3'] } },
+    rms8_br_b1: { hrPins: [p('legacy', 'e1', 'b1')] }, rms8_pin_b1: { b: 'b1', hrPins: [p('new', 'e1', 'b1')] },
+    rms8_br_b2: { hrPins: [p('keep', 'e2', 'b2')] }, rms8_pin_b2: { b: 'b2', hrPins: [p('inert', 'e2', 'b2')] },
+    rms8_br_b3: { hrPins: [p('nodoc', 'e3', 'b3')] } });
+  assert.deepEqual(L.ops.hrPins.map(x => x.id).sort(), ['keep', 'new'], 'مراجعة الأمن (ج): b3 منقول بلا مستند أرقام في النسخة ⇒ لا أرقام (كالتطبيق) — لا يُعتمد الحقل القديم الذي يكتبه أي عضو');
+  assert.deepEqual(L.meta.pinMissing, ['b3'], 'ويُذكر في بيانات النسخة');
+  assert.equal('pinMissing' in composeLogical({ rms8_org: { branches: [{ id: 'b1' }], hrPinDoc: { branches: ['b1'] } }, rms8_pin_b1: { b: 'b1', hrPins: [] } }).meta, false);
+  assert.deepEqual(Object.keys(L.pin).sort(), ['rms8_pin_b1', 'rms8_pin_b2']);
+  assert.equal('pin' in composeLogical({ rms8_org: org }), false, 'بلا مستندات أرقام كما كان');
+});

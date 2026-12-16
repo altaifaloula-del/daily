@@ -8,7 +8,7 @@ import { loadTenants } from '../tenants.js';
 import { tenantRules } from '../scripts/tenant-rules.mjs';
 const rd = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
-test('الخطط: كل خطة معرّفة، والطيف «المؤسسات» بكل الخصائص، وغير المعروف ⇒ الأضيق', () => {
+test('الخطط: كل خطة معرّفة، والنموذج «المؤسسات» بكل الخصائص، وغير المعروف ⇒ الأضيق', () => {
   assert.deepEqual(Object.keys(PLAN_FEATURES).sort(), [...PLANS].sort());
   for (const p of PLANS) assert.ok(PLAN_AR[p]);
   assert.equal(planAllows('enterprise', 'ai'), true); assert.equal(planAllows('enterprise', 'zatca'), true); assert.equal(branchesOk('enterprise', 500), true);
@@ -19,7 +19,7 @@ test('الخطط: كل خطة معرّفة، والطيف «المؤسسات» �
   assert.deepEqual(Object.keys(STATUS_AR), ['active', 'readonly', 'suspended']);
 });
 
-test('الخادم: الخطة من السجل، والطيف «المؤسسات»، والخطة المجهولة ⇒ الأساسية مع تنبيه', () => {
+test('الخادم: الخطة من السجل، والنموذج «المؤسسات»، والخطة المجهولة ⇒ الأساسية مع تنبيه', () => {
   const env = { FIREBASE_API_KEY: 'AIzaSy' + 'a'.repeat(33), FB_C2: 'AIzaSy' + 'b'.repeat(33), FB_C3: 'AIzaSy' + 'c'.repeat(33),
     MQ_TENANTS_JSON: JSON.stringify([{ id: 'c2', projectId: 'mithqal-c2', apiKeyEnv: 'FB_C2', plan: 'pro' }, { id: 'c3', projectId: 'mithqal-c3', apiKeyEnv: 'FB_C3', plan: 'gold' }]) };
   const T = loadTenants(env);
@@ -42,10 +42,10 @@ test('السجل: حالة الاشتراك مقيّدة القيم، والمن
   assert.equal(resolveTenant({}, { ...base, status: 'readonly' }).status, 'readonly');
 });
 
-test('قواعد المنشآت مولّدة من قواعد الطيف ومحدَّثة — وكل قاعدة كتابة مشروطة بالاشتراك', () => {
+test('قواعد المنشآت مولّدة من قواعد النموذج ومحدَّثة — وكل قاعدة كتابة مشروطة بالاشتراك', () => {
   const src = rd('firestore.rules'), gen = tenantRules(src);
   assert.equal(rd('firestore.tenant.rules'), gen.text, 'شغّل node scripts/tenant-rules.mjs');
-  assert.doesNotMatch(src, /subOk|'sub'/, 'قواعد الطيف لم تُمس');
+  assert.doesNotMatch(src, /subOk|'sub'/, 'قواعد النموذج لم تُمس');
   const allows = [...gen.text.matchAll(/^\s*allow ([a-z, ]+):\s*if\s+([^\n]*)/gm)];
   const writes = allows.filter(m => /create|update|delete|write/.test(m[1]));
   assert.ok(writes.length >= 25);
@@ -60,7 +60,7 @@ test('قواعد المنشآت مولّدة من قواعد الطيف ومحد
   assert.match(t, /allow delete: if subOk\(\) && \(A\(\) \/\/ ملاحظة; لا تقطع\n        \|\| B\('x;y'\)\);/);
 });
 
-test('تغيير حالة الاشتراك: أوامر فقط، على مستند الحالة وحده، ولا يمس الخطة ولا الطيف', async () => {
+test('تغيير حالة الاشتراك: أوامر فقط، على مستند الحالة وحده، ولا يمس الخطة ولا النموذج', async () => {
   const { statusPlan, provisionPlan } = await import('../scripts/tenant-provision.mjs');
   assert.match(statusPlan({ id: 'c2', set: 'paused' }).error, /--set/); assert.ok(statusPlan({ id: 'default', set: 'readonly' }).error);
   const r = JSON.stringify(statusPlan({ id: 'c2', set: 'readonly' }));

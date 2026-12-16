@@ -169,6 +169,8 @@ test('حارس AST — اختبار ذاتي: يكشف الأنماط المعي
 
 test('حارس AST على المنصة: صفر تعبير غير مثبت الأمان في قوالب HTML، والاستثناءات محدودة وموثقة', () => {
   const r = scanRepo(root);
+  // v56.277: بانيات HTML خارج mods/ المسموح ندائها كمنسّق آمن تُفحص هنا بالحارس نفسه
+  for (const f of ['closing-report-core.js']) { const x = scanSource(fs.readFileSync(path.join(root, f), 'utf8'), f); r.hits.push(...x.hits); r.pragmas.push(...x.pragmas); }
   assert.deepEqual(r.hits, [], 'تعبيرات بلا تهريب في قوالب HTML:\n' + r.hits.join('\n'));
   assert.ok(r.pragmas.length <= 12, 'استثناءات html-safe جديدة تحتاج مراجعة:\n' + r.pragmas.join('\n'));
   r.pragmas.forEach(x => assert.match(x, /⟵ html-safe: .{8,}/));
@@ -277,3 +279,11 @@ test('xlsx (inlineStr): النص لا يصير صيغة أبدًا — الصي�
   assert.doesNotMatch(buf, /<f>=?HYPERLINK/, 'لا عنصر صيغة <f> من النص');
   assert.ok(buf.includes('<v>-5</v>'), '-5 رقم');
 });
+
+test('v56.277 تقرير الإغلاقات (PDF): نص خبيث في الفرع والبحث والحالة يظهر نصًا ولا يصير وسمًا', async () => {
+  const { clsPdfBody } = await import('../closing-report-core.js');
+  const html = clsPdfBody([{ id: 'x', date: '2026-11-01', branchId: IMG, branchName: IMG, status: IMG, totalRevenue: 1 }, { id: 'y', date: '2026-11-02', branchId: 'b2', branchName: 'ب', status: 'approved', totalRevenue: 2 }],
+    null, { q: IMG, st: IMG, bid: IMG, branchName: IMG, period: { mode: 'range', from: IMG, to: '2026-11-30' }, dateFmt: (d) => d });
+  assert.ok(!html.includes('<img'), 'لا وسم img'); assert.ok(html.includes('&lt;img src=x'));
+});
+

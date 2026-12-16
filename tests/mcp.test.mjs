@@ -15,11 +15,11 @@ await buildMcpEngine(out); const E = await import(out); fs.unlinkSync(out);
 const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 });
 const SA = JSON.stringify({ client_email: 'ops@demo-prod.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), project_id: 'demo-prod' });
 const ENV = { FIREBASE_API_KEY: 'AIzaSy' + 'a'.repeat(33), FIREBASE_PROJECT_ID: 'demo-prod', FIREBASE_SERVICE_ACCOUNT: SA };
-const ORG = { company: { name: 'شركة الطيف الأولى', taxNumber: '312703692100003' }, taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'طيبة' }, { id: 'b2', name: 'النسيم' }],
-  suppliers: [{ id: 's1', name: 'مكين' }], accCls: { 5198: 'pur' } };
+const ORG = { company: { name: 'منشأة تجريبية', taxNumber: '300000000000003' }, taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'فرع أ' }, { id: 'b2', name: 'فرع ب' }],
+  suppliers: [{ id: 's1', name: 'مورد أ' }], accCls: { 5198: 'pur' } };
 const OPS = { invoices: [
-  { id: 'i1', kind: 'svc', supplierId: 's1', supplierName: 'مكين', invoiceNo: 'F-1', amount: 1150, vatAmt: 150, taxable: true, date: '2026-01-05', dueDate: '2026-01-05', branchId: 'b1', jeNo: 'PJ-000001', importNo: 'IMP-0001', expLines: [{ accCode: '5198', net: 1000, vat: 150 }], cls: 'pur' },
-  { id: 'i2', kind: 'svc', supplierId: 's1', supplierName: 'مكين', invoiceNo: 'F-2', amount: 230, vatAmt: 30, taxable: true, date: '2026-01-06', dueDate: '2026-01-06', branchId: 'b2', jeNo: 'PJ-000002', expLines: [{ accCode: '5199', net: 200, vat: 30 }], cls: 'exp',
+  { id: 'i1', kind: 'svc', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'F-1', amount: 1150, vatAmt: 150, taxable: true, date: '2026-01-05', dueDate: '2026-01-05', branchId: 'b1', jeNo: 'PJ-000001', importNo: 'IMP-0001', expLines: [{ accCode: '5198', net: 1000, vat: 150 }], cls: 'pur' },
+  { id: 'i2', kind: 'svc', supplierId: 's1', supplierName: 'مورد أ', invoiceNo: 'F-2', amount: 230, vatAmt: 30, taxable: true, date: '2026-01-06', dueDate: '2026-01-06', branchId: 'b2', jeNo: 'PJ-000002', expLines: [{ accCode: '5199', net: 200, vat: 30 }], cls: 'exp',
     paidAmount: 230, payments: [{ id: 'p', amount: 230, date: '2026-01-06', fund: '1101' }] }] };
 
 function harness({ env = ENV, role = 'system_admin', memberRole = 'system_admin', memberActive = true, audit = null } = {}) {
@@ -76,8 +76,8 @@ test('البروتوكول: تهيئة، إشعار بلا رد، قائمة أ�
   assert.equal(L.json.result.tools.length, MCP_TOOLS.length + MCP_WRITE_TOOLS.length); assert.ok(L.json.result.tools.filter(t => !/^propose_/.test(t.name)).every(t => t.annotations.readOnlyHint === true && t.inputSchema.type === 'object'));
   assert.ok(L.json.result.tools.filter(t => /^propose_/.test(t.name)).every(t => t.annotations.readOnlyHint === false && t.annotations.destructiveHint === false));
   const o = await rpc(H, tok, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mithqal_overview', arguments: {} } });
-  const ov = o.json.result.structuredContent; assert.equal(ov.company, 'شركة الطيف الأولى'); assert.deepEqual(ov.branches.map(b => b.name), ['طيبة', 'النسيم']); assert.equal(ov.counts.supplier_invoices, 2);
-  assert.equal(JSON.parse(o.json.result.content[0].text).company, 'شركة الطيف الأولى');
+  const ov = o.json.result.structuredContent; assert.equal(ov.company, 'منشأة تجريبية'); assert.deepEqual(ov.branches.map(b => b.name), ['فرع أ', 'فرع ب']); assert.equal(ov.counts.supplier_invoices, 2);
+  assert.equal(JSON.parse(o.json.result.content[0].text).company, 'منشأة تجريبية');
   const u = await rpc(H, tok, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'delete_everything', arguments: {} } }); assert.equal(u.json.error.code, -32602);
   const bad = await rpc(H, tok, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'income_statement', arguments: { from: '2026/01/01', to: '2026-01-31' } } }); assert.equal(bad.json.result.isError, true);
   assert.equal((await rpc(H, tok, { jsonrpc: '2.0', id: 6, method: 'nope' })).json.error.code, -32601);
@@ -89,7 +89,7 @@ test('أدوات القراءة: قائمة الدخل، التصنيف، الب
   const IS = runTool(E, D, 'income_statement', { from: '2026-01-01', to: '2026-01-31' });
   assert.equal(IS.cost_of_sales, 1000, '5198 مصنّف مشتريات ⇒ تكلفة مبيعات'); assert.equal(IS.operating_expenses, 200); assert.equal(IS.net_profit, -1200);
   const P = runTool(E, D, 'purchases_by_class', {}); assert.deepEqual(P.classes.map(c => [c.cls, c.total]).sort(), [['exp', 230], ['pur', 1150]]);
-  assert.equal(runTool(E, D, 'purchases_by_class', { branch: 'النسيم' }).grand_total, 230);
+  assert.equal(runTool(E, D, 'purchases_by_class', { branch: 'فرع ب' }).grand_total, 230);
   const S = runTool(E, D, 'search_invoices', { q: 'pj-000001' }); assert.equal(S.matched, 1); assert.equal(S.invoices[0].import_no, 'IMP-0001'); assert.equal(S.invoices[0].remaining, 1150);
   const B = runTool(E, D, 'supplier_balances', {}, '2026-02-01'); assert.equal(B.rows[0].remaining, 1150); assert.equal(B.rows[0].overdue, 1150);
   const G = runTool(E, D, 'account_ledger', { code: '2101' }); assert.equal(G.closing, 1150); assert.ok(G.rows.some(r => r.fixed_no === 'PJ-000002/س1'));
@@ -128,7 +128,7 @@ test('v53.7 المقترحات: التحقق عند الاقتراح، الحف�
   const call = (name, args) => rpc(H, tok, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } });
   const bad = await call('propose_journal_entry', { date: '2026-02-01', title: 'غير متوازن', lines: [{ code: '5198', debit: 100 }, { code: '1101', credit: 90 }] });
   assert.equal(bad.json.result.isError, true); assert.match(bad.json.result.content[0].text, /غير متوازن/); assert.equal(Object.keys(H.store.mcp_proposals).length, 0);
-  const j = await call('propose_journal_entry', { date: '2026-02-01', title: 'إيجار فبراير', branch: 'طيبة', lines: [{ code: '5198', debit: 100 }, { code: '1101', credit: 100 }], reason: 'عقد الإيجار' });
+  const j = await call('propose_journal_entry', { date: '2026-02-01', title: 'إيجار فبراير', branch: 'فرع أ', lines: [{ code: '5198', debit: 100 }, { code: '1101', credit: 100 }], reason: 'عقد الإيجار' });
   const r = j.json.result.structuredContent; assert.equal(r.status, 'pending'); assert.match(r.next, /بانتظار اعتماد/);
   const doc = H.store.mcp_proposals[r.proposal_id]; assert.equal(doc.kind, 'journal'); assert.equal(doc.status, 'pending'); assert.equal(JSON.parse(doc.payload).branchId, 'b1');
   assert.ok(!H.sent.some(x => x.method === 'PATCH' && x.u.includes('/platform')), 'لا كتابة على بيانات المنشأة');
@@ -145,8 +145,8 @@ test('v53.7 المقترحات: التحقق عند الاقتراح، الحف�
 test('v53.7 دوال المقترحات في المحرك: القيد، إعادة التصنيف، والفواتير بنفس تحقق الاستيراد', () => {
   const D = { org: ORG, ops: OPS };
   const fx = proposeTool(E, D, 'propose_expense_invoices', { invoices: [
-    { date: '2026-01-10', supplier: 'مكين', vat_number: '311135091100003', invoice_no: 'NEW-1', account: '5198', net: 100, vat: 15, payment: 'cash' },
-    { date: '2026-01-05', supplier: 'مكين', invoice_no: 'F-1', account: '5198', net: 1000, vat: 150 },
+    { date: '2026-01-10', supplier: 'مورد أ', vat_number: '311111111100003', invoice_no: 'NEW-1', account: '5198', net: 100, vat: 15, payment: 'cash' },
+    { date: '2026-01-05', supplier: 'مورد أ', invoice_no: 'F-1', account: '5198', net: 1000, vat: 150 },
     { date: '2026-01-11', supplier: 'مورد جديد', invoice_no: 'Z-9', account: '5199', total: 50 }] });
   assert.equal(fx.summary.count, 2); assert.equal(fx.summary.rejected, 1); assert.match(fx.summary.rejected_rows[0].why, /سابق|مسجل/); assert.deepEqual(fx.summary.new_suppliers, ['مورد جديد']);
   assert.throws(() => proposeTool(E, D, 'propose_journal_entry', { date: '2026-02-01', title: 'x', lines: [{ code: '9999', debit: 1 }, { code: '1101', credit: 1 }] }), /حساب غير موجود/);
@@ -187,7 +187,7 @@ test('v54.0 أداة التحليل المالي في الموصل: نفس مح�
   const F = runTool(E, { org: ORG, ops: OPS }, 'financial_analysis', { from: '2026-01-01', to: '2026-01-31' });
   assert.equal(F.ratios.length, 14); assert.equal(F.quality.complete, false);
   const gm = F.ratios.find(r => r.id === 'gm'); assert.equal(gm.value, null); assert.equal(gm.status, 'insufficient');
-  assert.equal(runTool(E, { org: ORG, ops: OPS }, 'financial_analysis', { from: '2026-01-01', to: '2026-01-31', branch: 'طيبة' }).branch, 'طيبة');
+  assert.equal(runTool(E, { org: ORG, ops: OPS }, 'financial_analysis', { from: '2026-01-01', to: '2026-01-31', branch: 'فرع أ' }).branch, 'فرع أ');
 });
 
 
@@ -210,13 +210,13 @@ test('v54.5 قيد تصحيحي من وكيل المراجعة: نفس تحقق 
 test('v54.6 نطاق الفروع للرابط: يرى فروعه فقط، لا قيود على المركز، وكل استدعاء يُسجَّل في سجل الذكاء الاصطناعي', async () => {
   const A = []; const H = harness({ audit: (tid, e) => A.push({ tid, ...e }) });
   assert.equal((await H.call('POST /api/mcp/links', { body: { branches: ['b2', 'x y'] } })).status, 400, 'معرّف غير صالح');
-  const L = await H.call('POST /api/mcp/links', { body: { label: 'النسيم فقط', branches: ['b2'] } }); assert.deepEqual(L.json.branches, ['b2']); const tok = L.json.url.split('/mcp/')[1];
+  const L = await H.call('POST /api/mcp/links', { body: { label: 'فرع ب فقط', branches: ['b2'] } }); assert.deepEqual(L.json.branches, ['b2']); const tok = L.json.url.split('/mcp/')[1];
   assert.deepEqual((await H.call('GET /api/mcp/links')).json.links[0].branches, ['b2']);
   const call = (name, args) => rpc(H, tok, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name, arguments: args } });
   const s1 = (await call('search_invoices', { q: 'pj-000001' })).json.result.structuredContent; assert.equal(s1.matched, 0, 'فاتورة فرع آخر لا تظهر');
   const s2 = (await call('search_invoices', { q: 'pj-000002' })).json.result.structuredContent; assert.equal(s2.matched, 1);
   const c = await call('propose_journal_entry', { date: '2026-02-01', title: 'مركزي', lines: [{ code: '5198', debit: 1 }, { code: '1101', credit: 1 }] }); assert.equal(c.json.result.isError, true); assert.match(c.json.result.content[0].text, /مقيّد بفروع/);
-  const o = await call('propose_journal_entry', { date: '2026-02-01', title: 'طيبة', branch: 'طيبة', lines: [{ code: '5198', debit: 1 }, { code: '1101', credit: 1 }] }); assert.equal(o.json.result.isError, true, 'فرع خارج النطاق'); assert.match(o.json.result.content[0].text, /فرع غير معروف/);
+  const o = await call('propose_journal_entry', { date: '2026-02-01', title: 'فرع أ', branch: 'فرع أ', lines: [{ code: '5198', debit: 1 }, { code: '1101', credit: 1 }] }); assert.equal(o.json.result.isError, true, 'فرع خارج النطاق'); assert.match(o.json.result.content[0].text, /فرع غير معروف/);
   assert.ok(A.some(x => x.kind === 'mcp' && x.name === 'search_invoices' && x.ok && /نطاق: 1 فرع/.test(x.detail)));
   assert.ok(A.some(x => x.kind === 'proposal' && x.ok === false)); assert.ok(A.every(x => x.by === 'o@example.sa' && x.tid === 'default'));
   const D = { org: ORG, ops: OPS }; assert.equal(mcpScope(D, []), D); const S = mcpScope(D, ['b1']); assert.deepEqual(S.org.branches.map(b => b.id), ['b1']); assert.equal(S.ops.invoices.length, 1); assert.equal(mcpScope(D, ['b1']), S, 'مخبأ');
@@ -225,14 +225,14 @@ test('v54.6 نطاق الفروع للرابط: يرى فروعه فقط، لا 
 test('v56.130 (S-04): list_proposals لرابط مقيّد بفروع يعرض مقترحات هذا الرابط وحده؛ الرابط غير المقيّد يرى الكل كما كان', async () => {
   const H = harness();
   const full = (await H.call('POST /api/mcp/links', { body: { label: 'كامل' } })).json.url.split('/mcp/')[1];
-  const sc2 = (await H.call('POST /api/mcp/links', { body: { label: 'النسيم', branches: ['b2'] } })).json.url.split('/mcp/')[1];
-  const sc2b = (await H.call('POST /api/mcp/links', { body: { label: 'النسيم 2', branches: ['b2'] } })).json.url.split('/mcp/')[1];
+  const sc2 = (await H.call('POST /api/mcp/links', { body: { label: 'فرع ب', branches: ['b2'] } })).json.url.split('/mcp/')[1];
+  const sc2b = (await H.call('POST /api/mcp/links', { body: { label: 'فرع ب 2', branches: ['b2'] } })).json.url.split('/mcp/')[1];
   const call = (tok, name, args) => rpc(H, tok, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } });
   const je = (title, branch) => ({ date: '2026-02-01', title, ...(branch ? { branch } : {}), lines: [{ code: '5198', debit: 10 }, { code: '1101', credit: 10 }] });
   const pc = (await call(full, 'propose_journal_entry', je('مركزي سري'))).json.result.structuredContent; assert.equal(pc.status, 'pending');
-  const p1 = (await call(full, 'propose_journal_entry', je('طيبة', 'طيبة'))).json.result.structuredContent; assert.equal(p1.status, 'pending');
-  const p2 = (await call(sc2, 'propose_journal_entry', je('النسيم', 'النسيم'))).json.result.structuredContent; assert.equal(p2.status, 'pending');
-  const p3 = (await call(sc2b, 'propose_journal_entry', je('النسيم من رابط آخر', 'النسيم'))).json.result.structuredContent; assert.equal(p3.status, 'pending');
+  const p1 = (await call(full, 'propose_journal_entry', je('فرع أ', 'فرع أ'))).json.result.structuredContent; assert.equal(p1.status, 'pending');
+  const p2 = (await call(sc2, 'propose_journal_entry', je('فرع ب', 'فرع ب'))).json.result.structuredContent; assert.equal(p2.status, 'pending');
+  const p3 = (await call(sc2b, 'propose_journal_entry', je('فرع ب من رابط آخر', 'فرع ب'))).json.result.structuredContent; assert.equal(p3.status, 'pending');
   const ids = async (tok, args = {}) => (await call(tok, 'list_proposals', args)).json.result.structuredContent.proposals.map(p => p.id).sort();
   assert.deepEqual(await ids(sc2), [p2.proposal_id], 'المقيّد لا يرى مقترحات المركز أو فرع آخر أو رابط آخر');
   assert.deepEqual(await ids(sc2, { status: 'pending' }), [p2.proposal_id]);

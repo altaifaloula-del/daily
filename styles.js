@@ -1050,11 +1050,11 @@ body.lh-dragging *{cursor:grabbing !important}
 .lh-box.live .p-draw{stroke-dasharray:1;animation:ag-draw 2.8s ease infinite}
 .lh-dot{position:absolute;bottom:7px;inset-inline-start:7px;width:11px;height:11px;border-radius:50%;background:var(--mint);border:2px solid #fff;animation:ag-pulse 1.8s ease-out infinite}
 @media (prefers-reduced-motion: reduce){.lh-box *,.lh-dot{animation:none!important}}
-.is-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
-.is-kpis>div{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--ink2);min-width:0}
+.is-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,124px),1fr));gap:8px;margin-top:10px}   /* يلتف بطاقتين في الصف عند الضيق بدل خنق المبلغ */
+.is-kpis>div{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--ink2);min-width:0;container-type:inline-size}
 .is-kpis>div:last-child{background:var(--side-bg,#1F1C18);border-color:transparent;color:#EFEAE1}
 .is-kpis span{font-size:11.5px;color:var(--dim)}.is-kpis>div:last-child span,.is-kpis>div:last-child small{color:#B5AC9F}
-.is-kpis b{font-size:17px;direction:ltr;text-align:right;unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.is-kpis b{font-size:clamp(11px,12cqi,17px);direction:ltr;text-align:right;unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap}   /* المبالغ لا تُقطع بنقاط: يتقلص الخط بدل القطع (مبادرة التصميم) */
 .is-kpis small{font-size:11px;color:var(--faint)}
 .is-kpis .neg,.is-tb .neg{color:var(--rose)}
 .is-tb td{padding-top:8px;padding-bottom:8px}
@@ -2239,6 +2239,16 @@ table.tb.tb-fp{min-width:520px}
 .rd-t{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--ink2)}.rd-tl{font-size:12px;color:var(--dim);margin-bottom:6px}
 .rd-bars{display:flex;align-items:flex-end;gap:10px;height:76px}.rd-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%}
 .rd-bar i{display:block;width:100%;max-width:38px;background:var(--brass);border-radius:4px 4px 0 0;opacity:.85}.rd-bar i.neg{background:var(--rose)}.rd-bar span{font-size:10.5px;color:var(--faint)}
+/* v56.312 — تطبيق «لوحة البيانات»: شريط فلتر موحّد وأقسام بروابط قفز */
+.dh{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}.dh>*{min-width:0}.dh .lh-sec{margin:0;scroll-margin-top:84px}.dh-bar{display:grid;gap:10px;margin:0}
+.dh-ttl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dh-ttl b{font-size:16px}.dh-ttl small{color:var(--faint);font-size:12px}
+.dh-f{gap:10px;flex-wrap:wrap;align-items:flex-end}.dh-fl{display:grid;gap:4px;font-size:12px;color:var(--dim);min-width:0}.dh-fl .sel,.dh-fl .inp{min-width:170px;max-width:100%}
+.dh-per{font-size:12px;color:var(--dim);margin-inline-start:auto}.dh-nav{display:flex;gap:6px;flex-wrap:wrap}
+.dh-links{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.dh-links .tdy-q{min-height:46px;font-size:13px}
+.dh .tb .dh-n{direction:ltr;text-align:left}.lang-en .dh .tb .dh-n{text-align:right}.dh .tdy{max-width:none}.dh-hint{font-size:11.5px;color:var(--faint);line-height:1.7;margin-top:8px}
+.dh-al{display:grid;gap:3px;padding:9px 12px;border-radius:var(--r-sm,10px);border:1px solid var(--line);border-inline-start:3px solid var(--amber);background:var(--ink2);margin-bottom:6px;font-size:13px}.dh-al.bad{border-inline-start-color:var(--rose)}.dh-al small{color:var(--dim);font-size:12px;line-height:1.6}
+.dh .tb .pos{color:var(--mint)}.dh .tb .neg{color:var(--rose)}.dh-home{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch}.dh-home .tdy-mb{flex:1 1 280px;margin:0}.dh-home .tdy-q{flex:0 1 200px}
+@media(max-width:640px){.dh-per{margin-inline-start:0}.dh-fl{flex:1 1 140px}.dh-fl .sel,.dh-fl .inp{min-width:0;width:100%}}
 /* v56.0 (DESIGN-V56-009): ملخص المحاسبة يتكرر أعلى كل أقسامها الـ31 — على الجوال صار شبكة 2×2 مضغوطة بلا أسطر فرعية فيظهر محتوى القسم مبكرًا */
 @media (max-width:640px){.rms .acct-sum{grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:6px !important}.rms .acct-sum .kpi{padding:8px 10px !important;min-height:0 !important}.rms .acct-sum .kpi-s,.rms .acct-sum .kpi::before,.rms .acct-sum .kpi::after,.rms .acct-sum .kpi-l svg{display:none !important}.rms .acct-sum .kpi-l{font-size:11.5px !important;margin:0 0 2px !important}.rms .acct-sum .kpi-v{font-size:17px !important;line-height:1.3 !important}}
 .rms.mode-light{--brass-t:var(--brass-d)}

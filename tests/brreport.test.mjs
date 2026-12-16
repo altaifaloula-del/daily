@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';
 const E = await buildEngine();
-const org = { taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'طيبة' }, { id: 'b2', name: 'النسيم' }],
+const org = { taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'الشمال' }, { id: 'b2', name: 'الجنوب' }],
   items: [{ id: 'm', name: 'لحم', unit: 'كجم', cost: 40 }],
   products: [{ id: 'k', name: 'كبسة', sellPrice: 46, parts: [{ itemId: 'm', qty: 0.5 }] }, { id: 'l', name: 'لبن', sellPrice: 3 }] };
 const o = (id, date, br, lines, x = {}) => { const total = lines.reduce((a, l) => a + l.qty * l.price - (l.disc || 0), 0) - (x.manualDisc || 0) - (x.orderDisc || 0);
@@ -21,7 +21,7 @@ test('تقرير الفروع: المبيعات والنمو والخصومات 
   const R = E.brReport(org, ops, { from: '2026-11-01', to: '2026-11-30' });
   assert.deepEqual(R.rows.map(r => r.branchId), ['b1', 'b2']);
   const b = R.rows[0];
-  assert.equal(b.name, 'طيبة'); assert.equal(b.orders, 2); assert.equal(b.sales, 87.4 + 47); assert.equal(b.prevSales, 46); assert.equal(b.growthPct, Math.round((134.4 - 46) / 46 * 1000) / 10);
+  assert.equal(b.name, 'الشمال'); assert.equal(b.orders, 2); assert.equal(b.sales, 87.4 + 47); assert.equal(b.prevSales, 46); assert.equal(b.growthPct, Math.round((134.4 - 46) / 46 * 1000) / 10);
   assert.equal(b.promoDisc, 4.6); assert.equal(b.manualDisc, 5); assert.equal(b.loyDisc, 2); assert.equal(b.discTotal, 11.6);
   assert.equal(b.couponOrders, 1); assert.equal(b.recSales, 6); assert.equal(b.returns, 46); assert.equal(b.returnsN, 1); assert.equal(b.idPct, 50);
   assert.deepEqual(b.channels.map(c => [c.k, c.n, c.pct]), [['takeaway', 1, 50], ['delivery', 1, 50]]);

@@ -16,7 +16,7 @@ const ENV = { FIREBASE_API_KEY: 'AIzaSy' + 'a'.repeat(33), FIREBASE_PROJECT_ID: 
 
 function harness({ env = { MQ_PROVIDER_ADMINS: 'boss@mithqal.sa' }, controlReady = true } = {}) {
   const routes = {}; const app = { get: (p, ...h) => (routes['GET ' + p] = h), post: (p, ...h) => (routes['POST ' + p] = h) };
-  const users = { boss: { email: 'boss@mithqal.sa', tenant: 'default', role: 'system_admin' }, bossC2: { email: 'boss@mithqal.sa', tenant: 'c2', role: 'system_admin' }, taif: { email: 'o@example.sa', tenant: 'default', role: 'system_admin' } };
+  const users = { boss: { email: 'boss@mithqal.sa', tenant: 'default', role: 'system_admin' }, bossC2: { email: 'boss@mithqal.sa', tenant: 'c2', role: 'system_admin' }, deflt: { email: 'o@example.sa', tenant: 'default', role: 'system_admin' } };
   const requireMember = (req, res, next) => { const u = users[req.who]; if (!u) return res.status(401).json({}); req.user = u; next(); };
   const store = memoryStore(), T = loadTenants(ENV), fetched = [];
   const fetchImpl = async (u, i) => { fetched.push(i.method + ' ' + u);
@@ -37,9 +37,9 @@ test('اللوحة لمزوّد مُكتسَب وحده: بريده، ومن ا�
   assert.equal((await H.call('GET /api/provider/me', { who: 'boss' })).json.provider, true);
   assert.equal((await H.call('GET /api/provider/me', { who: 'boss', mfa: false })).json.provider, false, 'بلا خطوة ثانية');
   assert.equal((await H.call('GET /api/provider/me', { who: 'bossC2' })).json.provider, false, 'نفس البريد من منشأة عميل لا يكفي');
-  assert.equal((await H.call('GET /api/provider/me', { who: 'taif' })).json.provider, false, 'مدير الطيف ليس مزوّدًا');
+  assert.equal((await H.call('GET /api/provider/me', { who: 'deflt' })).json.provider, false, 'مدير النموذج ليس مزوّدًا');
   for (const k of ['GET /api/provider/tenants', 'GET /api/provider/signups', 'POST /api/provider/trial', 'POST /api/provider/status', 'POST /api/provider/invoice/confirm'])
-    assert.equal((await H.call(k, { who: 'taif', body: { tenant: 'c2', status: 'active' } })).status, 403, k);
+    assert.equal((await H.call(k, { who: 'deflt', body: { tenant: 'c2', status: 'active' } })).status, 403, k);
   assert.equal(providerConfig({}).admins.length, 0, 'بلا قائمة ⇒ لا مزوّد');
   assert.equal(providerConfig({ MQ_PROVIDER_ADMINS: 'x, bad , a@b.sa' }).admins.join(), 'a@b.sa');
   assert.equal((await harness({ controlReady: false }).call('GET /api/provider/tenants', { who: 'boss' })).status, 503);
@@ -63,7 +63,7 @@ test('حالة الاشتراك: تُكتب في قاعدة المنشأة بح�
   const w = H.fetched.find(u => u.startsWith('PATCH')); assert.match(w, /projects\/mithqal-c2\/databases\/\(default\)\/documents\/platform\/release\?updateMask\.fieldPaths=sub&currentDocument\.exists=true$/);
   const no = await H.call('POST /api/provider/status', { who: 'boss', body: { tenant: 'c3', status: 'readonly' } });
   assert.equal(no.status, 409); assert.equal(no.json.cmd, 'node scripts/tenant-provision.mjs status --id c3 --set readonly');
-  assert.equal((await H.call('POST /api/provider/status', { who: 'boss', body: { tenant: 'default', status: 'readonly' } })).status, 404, 'لا يمس الطيف');
+  assert.equal((await H.call('POST /api/provider/status', { who: 'boss', body: { tenant: 'default', status: 'readonly' } })).status, 404, 'لا يمس النموذج');
   assert.equal((await H.call('POST /api/provider/status', { who: 'boss', body: { tenant: 'c2', status: 'paused' } })).status, 400);
   await assert.rejects(writeTenantStatus({ tenant: { projectId: 'p' }, status: 'active', tokenFor: async () => 'x', fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }) }), /مستند الإصدار غير موجود/);
 });

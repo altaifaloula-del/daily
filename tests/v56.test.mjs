@@ -12,8 +12,8 @@ before(async () => { E = await buildEngine(); });
 const r2 = (x) => Math.round(x * 100) / 100;
 const tb = (A, pred = () => true) => { const t = {}; A.entries.filter(pred).forEach(e => e.lines.forEach(l => { t[l.code] = r2((t[l.code] || 0) + l.debit - l.credit); })); return t; };
 const near = (a, b, msg) => assert.ok(Math.abs((a || 0) - b) < 0.011, (msg || '') + ` — المتوقع ${b} والفعلي ${a}`);
-const baseOrg = (x = {}) => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'طيبة', isActive: true }, { id: 'b2', name: 'العليا', isActive: true }], taxCfg: { enabled: true, rate: 15 }, ...x });
-const closing = (x = {}) => ({ id: 'c1', branchId: 'b1', branchName: 'طيبة', date: '2026-03-10', status: 'submitted', gmApprovalStatus: 'pending', totalRevenue: 1150, cashSales: 690, cardSales: 460,
+const baseOrg = (x = {}) => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'الشمال', isActive: true }, { id: 'b2', name: 'العليا', isActive: true }], taxCfg: { enabled: true, rate: 15 }, ...x });
+const closing = (x = {}) => ({ id: 'c1', branchId: 'b1', branchName: 'الشمال', date: '2026-03-10', status: 'submitted', gmApprovalStatus: 'pending', totalRevenue: 1150, cashSales: 690, cardSales: 460,
   deliverySales: [], expenses: [], totalExpenses: 0, variance: 0, actualCashCount: 690, expectedCashInSafe: 690, transferredToMainTreasury: 0, supplierPayments: [], ...x });
 const revOf = (A) => -Object.entries(tb(A)).filter(([c]) => c.startsWith('4')).reduce((s, [, v]) => s + v, 0);
 
@@ -185,7 +185,7 @@ test('GAP-007: التعليق لا يقبل سلة فارغة وله حد أقص
 /* ===================== المخزون: تسوية الجرد بالتكلفة ===================== */
 test('تسوية الجرد: عجز 5 وحدات بمتوسط مرجّح 11 → 5503 مدين 55 ومخزون المستودع دائن 55، وفائض يعكسها، والميزان متوازن', () => {
   const org = baseOrg({ taxCfg: { enabled: false }, items: [{ id: 'i1', name: 'زيت', unit: 'لتر', type: 'stock' }], suppliers: [{ id: 's1', name: 'مورد' }], purchaseCfg: { perpetualFrom: '2026-01' },
-    warehouses: [{ id: 'wh-main', name: 'الرئيسي', kind: 'main', accCode: '160101' }, { id: 'wh-b1', name: 'طيبة', kind: 'branch', branchId: 'b1', parentId: 'wh-main', accCode: '160102' }] });
+    warehouses: [{ id: 'wh-main', name: 'الرئيسي', kind: 'main', accCode: '160101' }, { id: 'wh-b1', name: 'الشمال', kind: 'branch', branchId: 'b1', parentId: 'wh-main', accCode: '160102' }] });
   const inv = (id, qty, cost, d) => ({ id, supplierId: 's1', supplierName: 'مورد', amount: qty * cost, taxable: false, date: d, paidAmount: 0, branchId: 'b1', whId: 'wh-b1', lines: [{ itemId: 'i1', qty, unitCost: cost, net: qty * cost, stock: true }] });
   const mv = (id, kind, qty, d, x = {}) => ({ id, whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind, qty, date: d, at: d + 'T08:00:00Z', ...x });
   const ops = { invoices: [inv('p1', 10, 10, '2026-03-01'), inv('p2', 10, 12, '2026-03-02')], stockMoves: [], whTransfers: [],

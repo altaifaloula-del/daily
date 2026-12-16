@@ -22,8 +22,8 @@ before(async () => {
 const r2 = (x) => Math.round(x * 100) / 100;
 const tb = (A, pred = () => true) => { const t = {}; A.entries.filter(pred).forEach(e => e.lines.forEach(l => { t[l.code] = r2((t[l.code] || 0) + l.debit - l.credit); })); return t; };
 const near = (a, b, msg) => assert.ok(Math.abs((a || 0) - b) < 0.011, (msg || '') + ` — المتوقع ${b} والفعلي ${a}`);
-const baseOrg = (x = {}) => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'طيبة', isActive: true }], taxCfg: { enabled: true, rate: 15 }, ...x });
-const closing = (x = {}) => ({ id: 'c1', branchId: 'b1', branchName: 'طيبة', date: '2026-03-10', status: 'approved', totalRevenue: 1150, cashSales: 690, cardSales: 460,
+const baseOrg = (x = {}) => ({ company: { name: 'اختبار' }, branches: [{ id: 'b1', name: 'الشمال', isActive: true }], taxCfg: { enabled: true, rate: 15 }, ...x });
+const closing = (x = {}) => ({ id: 'c1', branchId: 'b1', branchName: 'الشمال', date: '2026-03-10', status: 'approved', totalRevenue: 1150, cashSales: 690, cardSales: 460,
   deliverySales: [], expenses: [], totalExpenses: 0, variance: 0, actualCashCount: 690, expectedCashInSafe: 690, transferredToMainTreasury: 0, supplierPayments: [], ...x });
 
 test('دورة المبيعات عبر الإغلاق: 1150 شاملة (نقد 690 + شبكة 460) ← إيراد 1000 + ضريبة مخرجات 150، والميزان متوازن', () => {

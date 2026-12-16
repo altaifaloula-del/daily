@@ -1,6 +1,6 @@
 /**
  * v56.252 (H3a) — توقيع القسائم والإشعارات المالية عبر الخادم (قرارات المالك 2026-12-14 — DECISION_LOG؛ تصميم database-architect
- * ومراجعتا security-auditor وaccounting-validation-agent). **مطفأ**: كل نقطة ترد 409 ما لم يُفعَّل org.hrPii.slipSrv ويُضبط HR_SIGN_KEY.
+ * ومراجعتا security-auditor وaccounting-validation-agent). **مطفأ**: كل نقطة ترد 409 ما لم يكن platform/hrmode «مزدوج» أو «فصل» (v56.308) ويُضبط HR_SIGN_KEY.
  *
  *   POST /api/hr/sign/code    { employeeId }                       — صاحب صلاحية الرواتب بالخطوتين: رمز مؤقت لمرة واحدة (72 ساعة) يُعرض مرة
  *   POST /api/hr/sign/enroll  { branchId, employeeId, code, pin }   — الكشك: الموظف يضع رقم توقيعه (6 أرقام) بالرمز
@@ -80,8 +80,8 @@ export function kioskMember(m, branchId, admin) {
 /**
  * store: واجهة تخزين قابلة للحقن (Firestore REST في الإنتاج، ذاكرة في الاختبارات):
  *   get(path) ⇒ object|null · tx(async ({get,set,add}) => result) — set(path,obj,{create}) · add(col,obj) (سجل إضافي)
- *   pending(employeeId, branchId) ⇒ [hr_slips معلّقة] · org() ⇒ مستند المنشأة · member(email) ⇒ {m, admin} · perm() ⇒ platform/hrperm
- *   attHashes(branchId, employeeId) ⇒ [بصمات رقم الحضور]
+ *   pending(employeeId, branchId) ⇒ [hr_slips معلّقة] · hrmode() ⇒ platform/hrmode أو null · org() ⇒ مستند المنشأة · member(email) ⇒ {m, admin} · perm() ⇒ platform/hrperm
+ *   attHashes(branchId, employeeId, org) ⇒ [بصمات رقم الحضور] (من مستند الأرقام للفرع المنقول)
  */
 export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, secretFor, now = Date.now, log = console }) {
   const json = express.json({ limit: '64kb' });
@@ -91,13 +91,29 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
     const b = req.body || {}; if (Object.keys(b).some(k => !keys.includes(k))) { res.status(400).json({ error: 'حقول غير متوقعة' }); return null; }
     const K = keysOf(secretFor(req)); if (!K) { res.status(409).json({ error: 'توقيع القسائم عبر الخادم غير مضبوط (HR_SIGN_KEY)' }); return null; }
     const S = storeFor(req); if (!S) { res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' }); return null; }
-    const org = await S.org();
-    if (!(org && org.hrPii && org.hrPii.on === true && org.hrPii.slipSrv === true)) { res.status(409).json({ error: 'توقيع القسائم عبر الخادم غير مفعّل للمنشأة' }); return null; }
+    const [org, hm] = await Promise.all([S.org(), S.hrmode()]);
+    // v56.308 (H4 المرحلة الثانية): التفعيل من مستند الوضع platform/hrmode (تفرضه القواعد) لا من org.hrPii المخزّن نصًا
+    if (!(org && hm && (hm.mode === 'dual' || hm.mode === 'split'))) { res.status(409).json({ error: 'توقيع القسائم عبر الخادم غير مفعّل للمنشأة' }); return null; }
     const email = String((req.user && req.user.email) || '').toLowerCase(); const M = await S.member(email);
     return { b, K, S, org, email, M, mfa: !!(req.user && req.user.mfa) };
   };
   const fail = (res, e, where) => { log.error('hr/sign ' + where, e && e.message); return res.status(502).json({ error: 'تعذّر إكمال العملية' }); };
   const empOf = (org, branchId, employeeId) => (org.employees || []).find(e => e && e.id === employeeId && (e.branchId || '') === branchId && e.isActive !== false);
+
+  // v56.263 (H4): جاهزية الخادم لمسؤول النظام — هل المفتاح وحساب الخدمة مضبوطان، ومتى نُقلت المستندات القائمة (لا يكشف قيمة المفتاح)
+  //   يعمل قبل تفعيل الحجب (لفحص الجاهزية)، فلا يمر بـ pre
+  app.post('/api/hr/sign/ready', requireMember, lim, noStore, json, async (req, res) => {
+    try { if (Object.keys(req.body || {}).length) return res.status(400).json({ error: 'حقول غير متوقعة' });
+      const S = storeFor(req); const email = String((req.user && req.user.email) || '').toLowerCase();
+      const M = S ? await S.member(email) : null;
+      if (!S) return res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' });   // مدقق الأمن H4-7: لا حالة المفتاح لغير المسؤول
+      if (!(M && M.admin && req.user && req.user.mfa)) return res.status(403).json({ error: 'لمسؤول النظام بدخول التحقق بخطوتين' });
+      const mig = await S.get('hr_slip_log/migrate_last').catch(() => null);
+      const dry = await S.get('hr_slip_log/dryrun_last').catch(() => null);   // v56.325: آخر تشغيل جاف (أعداد وفروق بالمعرّفات والسبب — بلا مبالغ)
+      return res.json({ ok: true, key: !!keysOf(secretFor(req)), store: true, migrated: !!(mig && mig.n >= 0), migAt: (mig && mig.at) || 0, migN: (mig && mig.n) || 0, migMis: (mig && mig.mismatches) || 0,
+        dry: dry && dry.kind === 'dryrun' ? { at: dry.at || 0, total: dry.total || 0, existing: dry.existing || 0, toMove: dry.toMove || 0, summary: dry.summary || {}, mismatches: Array.isArray(dry.mismatches) ? dry.mismatches : [], more: dry.more || 0 } : null });
+    } catch (e) { return fail(res, e, 'ready'); }
+  });
 
   // رمز مؤقت — صاحب صلاحية الرواتب بالخطوتين؛ يُلغي أي رمز سابق؛ يُعرض مرة ولا يُخزَّن إلا بصمته
   app.post('/api/hr/sign/code', requireMember, lim, noStore, json, async (req, res) => {
@@ -118,7 +134,7 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
       const { branchId, employeeId, code, pin } = P.b;
       if (!ID.test(String(branchId || '')) || !ID.test(String(employeeId || ''))) return res.status(400).json({ error: 'طلب غير صالح' });
       if (!kioskMember(P.M.m, branchId, P.M.admin)) return res.status(403).json({ error: 'لا صلاحية على هذا الفرع' });
-      const att = await P.S.attHashes(branchId, employeeId); const attMatch = (att || []).some(h => attPinMatch(pin, h));
+      const att = await P.S.attHashes(branchId, employeeId, P.org); const attMatch = (att || []).some(h => attPinMatch(pin, h));
       const pe = signPinErr(pin, { attMatch }); if (pe) return res.status(422).json({ error: pe });
       if (!empOf(P.org, branchId, employeeId)) return res.status(403).json({ error: DENY });
       const k = empKey(branchId, employeeId), t = now(), salt = newSalt(), h = pinHash(pin, salt, P.K);
@@ -259,6 +275,8 @@ export function memoryHrStore(init = {}) {
     D, L,
     org: async () => clone(init.org || {}), perm: async () => clone(init.perm || null),
     member: async (email) => clone((init.members || {})[email] || { m: null, admin: false }),
+    // للاختبارات: init.hrmode صراحةً، وإلا يُشتق من org.hrPii (توافق الاختبارات القائمة)
+    hrmode: async () => init.hrmode !== undefined ? clone(init.hrmode) : (init.org && init.org.hrPii && init.org.hrPii.on === true && init.org.hrPii.slipSrv === true ? { mode: init.org.hrPii.mode === 'split' ? 'split' : 'dual' } : null),
     attHashes: async (b, e) => (init.att || {})[b + '|' + e] || [],
     branchPending: async (b) => new Set(init.branchPending ? (init.branchPending[b] || []) : [...D.values()].filter(v => v && v.branchId === b && v.status === 'pending').map(v => v.id)),
     get: async (p) => clone(D.get(p)),
@@ -291,11 +309,14 @@ export function firestoreHrStore({ api, root, token, fetchImpl = fetch, timeoutM
   return {
     org: () => chunked('rms8_org'),
     perm: async () => { const d = await getRaw('platform/hrperm'); return d ? VF({ mapValue: { fields: d.fields || {} } }) : null; },
+    hrmode: async () => { const d = await getRaw('platform/hrmode'); return d ? VF({ mapValue: { fields: d.fields || {} } }) : null; },
     member: async (email) => { const [md, ad] = await Promise.all([getRaw('members/' + encodeURIComponent(email)), getRaw('platform/admins')]);
       const m = md ? VF({ mapValue: { fields: md.fields || {} } }) : null; const em = ad ? (VF({ mapValue: { fields: ad.fields || {} } }).emails || []) : [];
       return { m, admin: em.some(e => String(e || '').toLowerCase() === email) && (!m || m.active === true) }; },
     branchPending: async (branchId) => { const b = await chunked('rms8_br_' + branchId); return new Set(((b && b.hrSignDocs) || []).filter(x => x && x.status === 'pending').map(x => x.id)); },
-    attHashes: async (branchId, employeeId) => { const b = await chunked('rms8_br_' + branchId); return ((b && b.hrPins) || []).filter(p => p && p.employeeId === employeeId && p.pinHash).map(p => p.pinHash); },
+    // v56.288: الفرع المنقول إلى مستند الأرقام (v56.274 HR-07، org.hrPinDoc.branches) ⇒ الأرقام من rms8_pin_<b> وحده؛ وإلا الحقل القديم بمستند الفرع
+    attHashes: async (branchId, employeeId, org) => { const moved = !!(org && org.hrPinDoc && Array.isArray(org.hrPinDoc.branches) && org.hrPinDoc.branches.includes(branchId));
+      const b = await chunked((moved ? 'rms8_pin_' : 'rms8_br_') + branchId); return ((b && b.hrPins) || []).filter(p => p && p.employeeId === employeeId && p.pinHash).map(p => p.pinHash); },
     get: async (p) => dec(p, await getRaw(p)),
     pending: async (emp, br) => { const eq = (f, v) => ({ fieldFilter: { field: { fieldPath: f }, op: 'EQUAL', value: { stringValue: v } } });
       const r = await call('/documents:runQuery', { structuredQuery: { from: [{ collectionId: 'hr_slips' }], where: { compositeFilter: { op: 'AND', filters: [eq('employeeId', emp), eq('branchId', br), eq('status', 'pending')] } }, limit: 50 } });

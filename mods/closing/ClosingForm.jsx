@@ -10,6 +10,7 @@ import { invRemCtx, invOpenRem, invLegacyBlockMsg } from '../../App.jsx';   // v
 import { posChainGapsDay, posConflictBlock, pcrLoad, pcfLoad, posOffOn, pcfGate, pcfNeedRes, PCF_READ_MSG } from '../../App.jsx';   // v56.56 قرارا المالك: فحص فجوات السلسلة دائمًا (تنبيه)، وتعارضات دون اتصال تمنع الإغلاق حتى يحسمها مدير الفرع
 import { motionOn } from '../../ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { PartyPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say, onClose, onStartNew, existing = [], invoices = [], invPays = [], branchPartners = [], posOrders = [], posImports = [], posTabs = [], transfers: trAll = [] }) {
   // v56.56 (قرار المجلس E): حسم التعارضات من السجل المحمي pos_conflict_res وحده — لا يُحمَّل إلا إن وُجدت تعارضات؛ تعذّر القراءة ⇒ تبقى غير محسومة (فشل مغلق)
   // m1: والتعارضات نفسها من السجل المحمي pos_conflicts (مع العمل دون اتصال أو بوجود تعارضات) — لم يُحمَّل أو تعذّر ⇒ فشل مغلق
@@ -673,6 +674,8 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
                 <Num label="المبلغ" value={e.amount} onChange={v => upExp(e.id, 'amount', v)} sum />
                 <Field label="المستفيد / المورد">
                   <div className="row" style={{ gap: 6, marginBottom: 6 }}>
+                    <PartyPick org={org} parties={partyOptions} value={e.partnerKey || ''} ariaLabel="المستفيد / المورد" emptyLabel="— اربطه بشريك في الرئيسي (اختياري) —" showType dataTag="cl-exp" style={{ flex: 1 }}
+                      onChange={_k => { const o = partyOptions.find(x => x.key === _k); linkExpParty(e.id, _k, o ? o.name : e.beneficiaryName, o && o.key.startsWith('sup:') ? o.id : undefined); }}>
                     <select className="sel" style={{ flex: 1, minWidth: 0 }} value={e.partnerKey || ''}
                       onChange={ev => {
                         const o = partyOptions.find(x => x.key === ev.target.value);
@@ -680,7 +683,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
                       }}>
                       <option value="">— اربطه بشريك في الرئيسي (اختياري) —</option>
                       {partyOptions.map(o => <option key={o.key} value={o.key}>{o.code} · {o.name} · {o.type}</option>)}
-                    </select>
+                    </select></PartyPick>
                     {commitOrg && <button type="button" className="btn sm gh" style={{ flexShrink: 0 }} onClick={() => setNewParty({ target: 'exp', rowId: e.id, type: 'supplier', name: e.beneficiaryName || '', cat: '', phone: '' })}><Plus size={13} />جديد</button>}
                   </div>
                   <input className="inp" value={e.beneficiaryName || ''} placeholder="اسم الجهة"
@@ -770,11 +773,13 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
           {supPays.map((pm) => (
             <div key={pm.id} className="card" style={{ background: 'var(--ink)', padding: 12, marginBottom: 10 }}>
               <div className="row" style={{ gap: 6, marginBottom: 8 }}>
+                <PartyPick org={org} parties={partyOptions} value={pm.partnerKey || ''} ariaLabel="مورد السداد" emptyLabel="— اختر المورد من الرئيسي —" showType dataTag="cl-pay" style={{ flex: 1 }}
+                  onChange={_k => { const o = partyOptions.find(x => x.key === _k); linkPayParty(pm.id, _k, o ? o.name : pm.supplierName, o && o.key.startsWith('sup:') ? o.id : undefined); }}>
                 <select className="sel" style={{ flex: 1, minWidth: 0 }} value={pm.partnerKey || ''}
                   onChange={ev => { const o = partyOptions.find(x => x.key === ev.target.value); linkPayParty(pm.id, ev.target.value, o ? o.name : pm.supplierName, o && o.key.startsWith('sup:') ? o.id : undefined); }}>
                   <option value="">— اختر المورد من الرئيسي —</option>
                   {partyOptions.map(o => <option key={o.key} value={o.key}>{o.code} · {o.name} · {o.type}</option>)}
-                </select>
+                </select></PartyPick>
                 {commitOrg && <button type="button" className="btn sm gh" style={{ flexShrink: 0 }} onClick={() => setNewParty({ target: 'pay', rowId: pm.id, type: 'supplier', name: pm.supplierName || '', cat: '', phone: '' })}><Plus size={13} />جديد</button>}
                 <button type="button" className="btn sm gh" style={{ flexShrink: 0 }} onClick={() => removeSupPay(pm.id)}><Trash2 size={13} color="#D9544D" /></button>
               </div>

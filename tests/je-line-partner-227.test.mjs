@@ -77,7 +77,8 @@ test('(3) تغيير الشريك على سطر في شهر مقفل يغيّر 
 
 test('الواجهة: الحقل خلف المفتاح، وممنوع على الافتتاحي، والحفظ يتحقق بالحارس، وتنبيه الحركة اليدوية', () => {
   const a = rd('mods/acct/Accounting.jsx');
-  assert.match(a, /\{JM\.partnerLine && !jm\.opening && JE_LINE_PARTNER\[l\.code\] && <select className="sel" data-jm-partner/);
+  // v56.286: القائمة نفسها ملفوفة بخانة البحث بالاسم (org.uiCfg.partyPick، مطفأ ⇒ القائمة حرفيًا) — الشرط نفسه
+  assert.match(a, /\{JM\.partnerLine && !jm\.opening && JE_LINE_PARTNER\[l\.code\] && <PartyPick org=\{org\}[^\n]*><select className="sel" data-jm-partner/);
   assert.match(a, /\.\.\.\(JM\.partnerLine && !jm\.opening && jeLinePartnerOk\(l\.code, l\.partnerKey\) \? \{ partnerKey: l\.partnerKey \} : \{\}\)/);
   assert.match(rd('mods/inv/Partners.jsx'), /jeMemoOf\(org\)\.partnerLine && \(cur\.type === 'supplier' \|\| cur\.type === 'customer'\) && <div className="note" data-ledger-jmwarn/);
   assert.match(rd('mods/admin/SystemMaintenance.jsx'), /\['partnerLine', 'الشريك على سطر القيد اليدوي'/);

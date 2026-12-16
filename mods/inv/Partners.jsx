@@ -17,9 +17,12 @@ const whtStrip = (s) => { const { nonResident: _a, country: _b, whtType: _c, ...
 import { ContactsImport } from './ContactsImport.jsx';   // v46.6
 import { BalCell, Field, Kpi, LOCK_MSG, Modal, MoneyField, NationalAddressFields, PT_SRC, PT_TYPE, PartnerChip, ROLES, buildPartners, contactFields, contactOf, money, naErr, naHas, naMissing, nextPartnerCode, nowISO, periodLocked, printPartnerStatement, today, uid, waNum } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
+import { ActLogButton } from '../ui/ActLog.jsx';   // v56.316 سجل النشاط لبطاقة العميل/المورد (org.actLog.sales، مُفعّل افتراضيًا منذ v56.322)
 import { hrpCan } from '../../hr-pii.js';   // v56.241 (H2b) قرار المالك: رواتب الموظفين بالإجمالي فقط لمن لا يملك صلاحيتها   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { PartyPick } from '../ui/PartyPick.jsx';
+import { partyPickOn, partyFieldsMatch } from '../../party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
-export function Partners({ org, ops, me, commit, commitOrg, say }) {
+export function Partners({ org, ops, me, commit, commitOrg, say, pulse }) {
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const [openKey, setOpenKey] = useState(null);
@@ -83,7 +86,8 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
   const net = cr - dr;
   const qq = (q || '').trim();
   const mobHideS = !hrpCan(org, 'mob'), idHideS = !hrpCan(org, 'id');   // v56.241 (H2b، مدقق الأمن): البحث لا يطابق جوالًا أو هوية محجوبين
-  const list = partners.filter(p => (filter === 'all' || p.type === filter) && (!qq || (p.type === 'employee' && (mobHideS || idHideS) ? [p.name, p.code, mobHideS ? '' : p.phone, mobHideS ? '' : p.mobile2, p.contactPerson, p.email, idHideS ? '' : p.tax, p.cat, p.city] : [p.name, p.code, p.phone, p.mobile2, p.contactPerson, p.email, p.tax, p.cat, p.city]).some(v => v && String(v).includes(qq))));
+  const ppOn = partyPickOn(org), qMatch = (_f) => ppOn ? partyFieldsMatch(_f, qq) : _f.some(v => v && String(v).includes(qq));   // v56.286: البحث مُطبَّع (أ/ا، ة/ه، ى/ي، أرقام هندية) وبكل كلمة بأي ترتيب — مطفأ ⇒ المطابقة القديمة حرفيًا
+  const list = partners.filter(p => (filter === 'all' || p.type === filter) && (!qq || qMatch(p.type === 'employee' && (mobHideS || idHideS) ? [p.name, p.code, mobHideS ? '' : p.phone, mobHideS ? '' : p.mobile2, p.contactPerson, p.email, idHideS ? '' : p.tax, p.cat, p.city] : [p.name, p.code, p.phone, p.mobile2, p.contactPerson, p.email, p.tax, p.cat, p.city])));
 
   // اعتماد/رفض طلبات الإضافة الواردة من الفروع
   const approveReq = async (r) => {
@@ -385,10 +389,10 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
                 <span className="badge b-violet">⇄ مرتبط {cur.type === 'supplier' ? 'بالعميل' : 'بالمورد'}: {lk.name}</span>
                 <button className={'btn sm' + (merged ? ' pri' : ' gh')} data-mergedstmt onClick={() => setMerged(m => !m)}>{merged ? 'الكشف الموحّد ✓' : 'كشف موحّد'}</button>
                 {canEdit && <button className="btn sm gh" onClick={() => linkTo(cur, '')}>فك الربط</button>}
-              </> : canEdit && <select className="sel" style={{ maxWidth: 260 }} aria-label="ربط الجهة" value="" onChange={e => e.target.value && linkTo(cur, e.target.value)}>
+              </> : canEdit && <PartyPick org={org} parties={partners.filter(p => p.type === (cur.type === 'supplier' ? 'customer' : 'supplier') && !p.linkKey && p.source !== 'branch')} value="" onChange={_k => _k && linkTo(cur, _k)} ariaLabel="ربط الجهة" placeholder={cur.type === 'supplier' ? '⇄ ربط بعميل (نفس الجهة)… ابحث بالاسم' : '⇄ ربط بمورد (نفس الجهة)… ابحث بالاسم'} dataTag="link" style={{ maxWidth: 300, flex: '1 1 220px' }}><select className="sel" style={{ maxWidth: 260 }} aria-label="ربط الجهة" value="" onChange={e => e.target.value && linkTo(cur, e.target.value)}>
                 <option value="">⇄ ربط {cur.type === 'supplier' ? 'بعميل (نفس الجهة)' : 'بمورد (نفس الجهة)'}…</option>
                 {partners.filter(p => p.type === (cur.type === 'supplier' ? 'customer' : 'supplier') && !p.linkKey && p.source !== 'branch').map(p => <option key={p.key} value={p.key}>{p.name}</option>)}
-              </select>}
+              </select></PartyPick>}
             </div>}
           </div>
           <div style={{ textAlign: 'center', background: 'var(--ink3)', border: '1px solid var(--line)', borderRadius: 14, padding: 14 }}>
@@ -403,6 +407,7 @@ export function Partners({ org, ops, me, commit, commitOrg, say }) {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           {canEdit && <button className="btn pri" onClick={() => setTx({ side: 'debit', date: today(), amount: '', desc: '' })}><Plus size={14} />إضافة حركة يدوية</button>}
           <button className="btn" onClick={() => printPartnerStatement(cur, org)}><Printer size={14} />طباعة كشف الحساب</button>
+          {(cur.type === 'customer' || cur.type === 'supplier') && <ActLogButton org={org} me={me} pulse={pulse} kind="partner" rec={cur} title={cur.name} size="md" />}
           {canEdit && cur.type === 'employee' && (org.employees || []).some(e => e.id === cur.id) && <button className="btn" onClick={() => { const e0 = (org.employees || []).find(e => e.id === cur.id) || {}; setAddP({ edit: true, id: cur.id, type: 'employee', name: e0.name || cur.name, cat: e0.jobTitle || '', phone: e0.phone || '', email: e0.email || '', notes: e0.notes || '', branchId: e0.branchId || '' }); }}><Settings size={14} />تعديل بيانات الموظف</button>}
           {canEdit && (cur.type === 'customer' || cur.type === 'supplier') && <button className="btn" onClick={() => setAddP({ edit: true, id: cur.id, isSup: (org.suppliers || []).some(x => x.id === cur.id), type: cur.type, name: cur.name, cat: (cur.cat === 'مورد' || cur.cat === 'عميل') ? '' : (cur.cat || ''), phone: cur.phone || '', tax: cur.tax || '', address: cur.address || '', taxable: !!cur.taxable, terms: cur.terms || '', ...contactOf(cur), creditLimit: cur.creditLimit || '', posCredit: !!cur.posCredit, ...whtOfSup((org.suppliers || []).find(x => x.id === cur.id)) })}><Settings size={14} />تعديل بيانات الكرت</button>}
           {cur.type === 'employee' && <span className="badge b-dim" style={{ alignSelf: 'center' }}>بيانات الموظف تُعدَّل من «شؤون الموظفين ← البيانات الرئيسية»</span>}

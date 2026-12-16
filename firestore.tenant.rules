@@ -92,6 +92,10 @@ service cloud.firestore {
     function isBranchDoc(id) { return isBrDoc(id) || isBfDoc(id) || isPosDoc(id) || isLybDoc(id); }
     // v41.7: أرشيف فواتير نقطة البيع القديمة لكل فرع وسنة — يقرؤه المركز ويكتبه مسؤول النظام وحده
     function isArchDoc(id)   { return baseId(id).matches('^rms8_arch_[A-Za-z0-9_-]{1,80}_[0-9]{4}$'); }
+    // v56.274 — HR-07 (قرار المالك 2026-12-14): أرقام PIN وبطاقات QR للحضور لكل فرع — ليس من isBranchDoc عمدًا
+    //   (يقرؤه أعضاء الفرع كمستند الفرع، ويكتبه hrPinWriters وحدهم: لا الكاشير)
+    function isPinDoc(id)    { return baseId(id).matches('^rms8_pin_[A-Za-z0-9_-]{1,80}$'); }
+    function pinBranchOf(id) { return baseId(id).split('rms8_pin_')[1]; }
 
     function branchIdOf(id) {
       return isBrDoc(id) ? baseId(id).split('rms8_br_')[1]
@@ -152,7 +156,7 @@ service cloud.firestore {
     function knownDoc(id) {
       // v34.0: rms8_loy — نقاط ولاء العملاء، مشترك بين الفروع (يكتبه أي عضو نشط غير «عرض فقط» كي تُكسب النقاط وتُستبدل في كل فرع)
       return baseId(id) in ['rms8_org', 'rms8_dir', 'rms8_core', 'rms8_pulse', 'rms8_ops', 'rms8_files', 'rms8_hist', 'rms8_loy', 'rms8_lyc']
-        || isBranchDoc(id) || isArchDoc(id) || isHrpDoc(id);
+        || isBranchDoc(id) || isArchDoc(id) || isHrpDoc(id) || isPinDoc(id);
     }
     // v56.236 (قرار المالك 2026-12-13): بيانات الموظفين الحساسة — مستند لكل عنصر (قائمة صريحة لا بادئة: rms8_hrperm ليس منها).
     //   يقرأ العنصرَ مسؤولُ النظام أو دور مركزي مُنح العنصر في platform/hrperm — وبجلسة بخطوتين دائمًا (twoFactor لا mfaOk:
@@ -207,6 +211,17 @@ service cloud.firestore {
     function invBillers()     { return ['accountant', 'system_admin']; }
     // [ROLES:BRPUR] — v44.3: طلب الشراء من الفرع واستلام الفرع لأوامر الشراء (قرار المالك: مدير الفرع وحده)
     function brPurchasers()   { return ['branch_manager']; }
+    // [ROLES:HRPIN] — v56.274 HR-07 (قرار المالك 2026-12-14): من يضبط أرقام PIN وبطاقات QR للحضور = HR_PIN_WRITERS
+    function hrPinWriters()   { return ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'finance_department', 'system_admin']; }
+    // = isAdmin() || (canBranch(فرع المستند) && دوره في hrPinWriters) — بقراءة العضوية مرة واحدة (بند الكتابة قريب من حد 1000 عملية تقييم؛
+    //   isMember() مشروط قبله في البند نفسه فالعضوية قائمة ونشطة)
+    function pinWriteM(m, b) {
+      return m.get('role', '') in hrPinWriters()
+        && (m.get('scope', '') == 'all' || m.get('branchId', '') == b || b in m.get('branchIds', []));
+    }
+    function pinWrite(id) {
+      return (exists(/databases/$(database)/documents/members/$(userEmail())) && pinWriteM(memberData(), pinBranchOf(id))) || isAdmin();
+    }
 
     // نسخ «خفيفة» للقواعد الجديدة: العضوية وقائمة المدراء والسياسة تُقرأ مرة واحدة وتُمرَّر (حد 1000 عملية تقييم)
     function memOf() {
@@ -244,7 +259,9 @@ service cloud.firestore {
         // [TENANT] المدير يرفع الإصدار ولا يغيّر حالة الاشتراك
         && request.resource.data.get('sub', 'active') == (resource == null ? 'active' : resource.data.get('sub', 'active'))
         && request.resource.data.minCv is int && request.resource.data.minCv >= 0
-        && request.resource.data.cutover is string && request.resource.data.cutover.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+        && request.resource.data.cutover is string && request.resource.data.cutover.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        // v56.308 (مدقق الأمن H4-6): في وضع الفصل لا يُخفض الحد الأدنى دون أول إصدار يجرّد نسخ الفروع (فلا يعود جهاز أقدم للكتابة)
+        && (hrModeOf() != 'split' || request.resource.data.minCv >= 586200));
       allow delete: if false;
     }
 
@@ -745,6 +762,29 @@ service cloud.firestore {
         && hrpL(d.roles, 'accountant') && hrpL(d.roles, 'accountant_view') && hrpL(d.roles, 'cost_controller')
         && d.by == userEmail();
     }
+    // v56.308 (H4 المرحلة الثانية، قرار المالك 2026-12-16): وضع حجب بيانات الموظفين — مستند بحقول أصلية هو المرجع (لا org.hrPii المخزّن نصًا).
+    //   يقرؤه كل عضو (أجهزة الفروع تحتاجه للكشك)؛ يكتبه مسؤول النظام بجلسة بخطوتين دائمًا (twoFactor: لا إعفاء بالسياسة)، بانتقال
+    //   خطوة واحدة فقط: (غائب|off)⇒dual⇒split، والرجوع split⇒dual⇒off؛ و«الفصل» لا يُسمح والحد الأدنى للإصدار دون أول إصدار يجرّد نسخ الفروع.
+    //   at = وقت الخادم، by = البريد الموثّق؛ dualAt = وقت الخادم عند الدخول في النسخ المزدوج من الإيقاف، ثابت ما بقي فيه. لا حذف.
+    function hrModeOf() { return exists(/databases/$(database)/documents/platform/hrmode) ? get(/databases/$(database)/documents/platform/hrmode).data.mode : 'off'; }
+    function hrModeStep(a, b) {
+      return (a == 'off' && b == 'dual') || (a == 'dual' && (b == 'split' || b == 'off')) || (a == 'split' && b == 'dual');
+    }
+    function hrModeOk(d, prev) {
+      return d.keys().hasOnly(['mode', 'at', 'by', 'dualAt', 'splitAt'])
+        && d.mode in ['off', 'dual', 'split'] && hrModeStep(prev, d.mode)
+        && d.at == request.time && d.by == userEmail()
+        && (d.mode == 'split' || !('splitAt' in d))   // مدقق الأمن 6: splitAt مع الفصل وحده
+        && (d.mode != 'dual' || (prev == 'off' ? d.dualAt == request.time : d.dualAt == resource.data.dualAt))
+        && (d.mode != 'split' || (d.dualAt == resource.data.dualAt && d.splitAt == request.time
+              && exists(releasePath()) && get(releasePath()).data.minCv >= 586200));
+    }
+    match /platform/hrmode {
+      allow read: if isMember() || isAdmin();
+      allow create: if subOk() && (isAdmin() && twoFactor() && hrModeOk(request.resource.data, 'off'));
+      allow update: if subOk() && (isAdmin() && twoFactor() && hrModeOk(request.resource.data, resource.data.mode));
+      allow delete: if false;
+    }
     match /platform/hrperm {
       allow read: if isMember() || isAdmin();
       allow create, update: if subOk() && (isAdmin() && twoFactor() && hrpPermOk(request.resource.data));
@@ -760,7 +800,8 @@ service cloud.firestore {
         && (!isLegacyDoc(docId) || isCentral() || isAdmin())
         && (!isArchDoc(docId)   || isCentral() || isAdmin())
         && (!isHrpDoc(docId)    || hrpRead(docId))
-        && (!isBranchDoc(docId) || canBranch(branchIdOf(docId)));
+        && (!isBranchDoc(docId) || canBranch(branchIdOf(docId)))
+        && (!isPinDoc(docId)    || canBranch(pinBranchOf(docId)));
 
       allow write: if subOk() && (isMember()
         && mfaOk()
@@ -774,6 +815,7 @@ service cloud.firestore {
         && (!isArchDoc(docId)   || isAdmin())
         && (!isHrpDoc(docId)    || hrpWrite())
         && (!isBranchDoc(docId) || canBranch(branchIdOf(docId)))
+        && (!isPinDoc(docId)    || pinWrite(docId))
         && (baseId(docId) != 'rms8_dir' || isAdmin())
         // مستند النبض (الحضور وسجل التدقيق) يكتبه كل عضو نشط؛ غيره ممنوع على أدوار العرض فقط
         && (baseId(docId) == 'rms8_pulse' || isAdmin() || !readOnlyRole()));

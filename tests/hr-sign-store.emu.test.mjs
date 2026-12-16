@@ -24,6 +24,10 @@ test('المخزن: المنشأة والعضوية والصلاحيات وبص�
   const s = S();
   assert.equal((await s.org()).hrPii.slipSrv, true);
   assert.deepEqual(await s.attHashes('b1', 'e1'), ['abc']);
+  // v56.288: الفرع المنقول (v56.274 HR-07) ⇒ من مستند الأرقام وحده، لا الحقل القديم
+  await put('platform/rms8_pin_b1', { parts: { integerValue: '1' }, updatedAt: { integerValue: '1' }, value: sv(JSON.stringify({ b: 'b1', hrPins: [{ employeeId: 'e1', pinHash: 'new' }] })) });
+  assert.deepEqual(await s.attHashes('b1', 'e1', { hrPinDoc: { branches: ['b1'] } }), ['new']);
+  assert.deepEqual(await s.attHashes('b1', 'e1', { hrPinDoc: { branches: ['b9'] } }), ['abc']);
   const M = await s.member('f@x.sa'); assert.equal(M.m.role, 'finance_department'); assert.equal(M.admin, false);
   assert.equal((await s.member('o@x.sa')).admin, true);
   assert.deepEqual((await s.perm()).roles.finance_department, ['sal']);
