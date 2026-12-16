@@ -105,3 +105,34 @@ export function trfLateSummary(transfers, todayR, days, unitAt) {
   out.recvVal = Math.round(out.recvVal * 100) / 100;
   return out;
 }
+
+/* v56.309 — قرار المالك (2026-12-15): «السماح للكمية بالسالب» — صرف تحويل من المستودع الرئيسي قبل إدخال فاتورة المورد.
+   • مطفأ افتراضيًا: org.whCfg.negTransfer === true، ولا يعمل مع طريقة FIFO (رئيس المحاسبين ومحاسب التكاليف: طبقات FIFO لا تُصحَّح).
+   • من المركز فقط، وبسبب مكتوب إلزامي يُحفظ على التحويل (negOk) ويظهر في سجل التدقيق.
+   • الحارس المركزي للرصيد السالب يبقى كما هو لكل شيء آخر: يُستثنى فقط الصنف الذي يصرفه هذا الحفظ نفسه بتحويل موسوم من مستودعه المصدر.
+   • التكلفة: بالمتوسط المرجّح القائم لحظة الصرف (أو تكلفة الصنف إن لم يوجد)، وحين تُدخل فاتورة الشراء يُعاد حساب المتوسط على مستوى المنشأة
+     فيتطابق إجمالي المخزون في الأستاذ مع تقييمه؛ والرصيد السالب القائم يظهر في التنبيه وفي فحص الإقفال (المخزون مقابل التقييم). */
+export const negTrfOn = (org, method) => !!(org && org.whCfg && org.whCfg.negTransfer === true) && method !== 'fifo';
+
+/** المستثنى من الحارس في هذا الحفظ: Map «مستودع|صنف» ← الكمية المصروفة بتحويلات موسومة negOk صارت «في الطريق» في هذا الحفظ.
+ *  من الرئيسي وحده، ولما ذكره الوسم من أصناف وحده، ومن حالة لم تُصرف قبلها (لا «في الطريق» ولا «مستلم» ولا «ملغى»)؛ والحارس يقارن النقص بهذه الكمية. */
+export function negTrfExempt(beforeT, afterT) {
+  const was = new Map((beforeT || []).map(t => [t && t.id, t && t.status]));
+  const ex = new Map();
+  (afterT || []).forEach(t => {
+    if (!t || !t.negOk || !Array.isArray(t.negOk.items) || t.status !== 'sent' || t.kind) return;
+    const w = was.get(t.id); if (w === 'sent' || w === 'received' || w === 'cancelled' || w === 'rejected') return;
+    if ((t.fromWh || 'wh-main') !== 'wh-main') return;
+    const ids = new Set(t.negOk.items);
+    (t.lines || []).forEach(l => { if (!l || !ids.has(l.itemId)) return; const k = 'wh-main|' + l.itemId; ex.set(k, q3((ex.get(k) || 0) + Math.max(0, Number(l.qtySent) || 0))); });
+  });
+  return ex;
+}
+
+/** الأصناف التي يتجاوز صرفها رصيد المصدر: [{ itemId, have, send, short }] */
+export function negTrfShort(lines, have) {
+  const need = {};
+  (lines || []).forEach(l => { if (l && l.itemId) need[l.itemId] = q3((need[l.itemId] || 0) + Math.max(0, Number(l.qtySent) || 0)); });
+  return Object.entries(need).map(([itemId, send]) => { const h = q3((have || {})[itemId] || 0); return { itemId, have: h, send, short: q3(send - Math.max(0, h)) }; })
+    .filter(x => x.send > x.have + 0.0005);
+}
