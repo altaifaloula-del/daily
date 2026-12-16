@@ -1,4 +1,4 @@
-/** v56.29x (H4 المرحلة الثانية) — وضع الحجب من platform/hrmode: التطبيق على المنشأة، والدمج عند تأخر المرآة، والخادم */
+/** v56.305 (H4 المرحلة الثانية) — وضع الحجب من platform/hrmode: التطبيق على المنشأة، والدمج عند تأخر المرآة، والخادم */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';

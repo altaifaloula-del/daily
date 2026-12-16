@@ -5916,7 +5916,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.303';
+const APP_VER = 'v56.305';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6281,7 +6281,7 @@ function PlatformApp() {
   };
   const loadAll = useCallback(async (email) => {
     if (email) dataCtx.current.email = (email || '').toLowerCase();
-    const [t] = await Promise.all([cloud.tryGet(KEYS.org), hrModeLoad()]);   // v56.29x: وضع الحجب من مستنده (مرجع القواعد)
+    const [t] = await Promise.all([cloud.tryGet(KEYS.org), hrModeLoad()]);   // v56.305: وضع الحجب من مستنده (مرجع القواعد)
     const raw0 = t.value; let o = raw0;   // مدقق الأمن: هجرات الإقلاع تكتب المخزّن كما هو؛ الوضع الفعلي يُطبَّق قبل العرض
 
     if (t.denied || (window.__forceDirOnly && !o?.__ignore)) {
@@ -6291,7 +6291,7 @@ function PlatformApp() {
       const dir = dr.value || null;
       if (dr.denied) setAccessErr({ kind: 'dir' });
       if (!dir) { setBoot('ready'); setNeedAuth(false); setOrg(emptyOrg()); setOps(emptyOps()); return emptyOrg(); }
-      o = hrE({ ...emptyOrg(), ...dir });   // v56.29x: جهاز الفرع يعرف وضع الحجب (الكشك عبر الخادم) — الدليل لا يحمله
+      o = hrE({ ...emptyOrg(), ...dir });   // v56.305: جهاز الفرع يعرف وضع الحجب (الكشك عبر الخادم) — الدليل لا يحمله
       if (pinModeSet(dir)) setPinVer(v => v + 1);   // v56.274: قبل قراءة الفروع — الفرع المنقول تُقرأ أرقامه من مستندها
       const em = dataCtx.current.email || ((await authApi.ready()) || {}).email || '';
       const meU = (o.users || []).find(x => (x.email || '').toLowerCase() === em && x.isActive);
@@ -6374,7 +6374,7 @@ function PlatformApp() {
     docsCache.current = { core, br: brMap };
     setOps(composeOps(core, brMap));
     o = hrE(o);
-    await hrpLoadFor(hrpSplitAny(raw0, o) ? hrpAsSplit(o) : o);   // v56.29x: المخزّن مختصر (فصل) ⇒ يُدمج ولو صار الوضع الفعلي غير الفصل
+    await hrpLoadFor(hrpSplitAny(raw0, o) ? hrpAsSplit(o) : o);   // v56.305: المخزّن مختصر (فصل) ⇒ يُدمج ولو صار الوضع الفعلي غير الفصل
     setOrg(hrpViewAny(raw0, o, hrpRef.current.parts));
     setPulse(pulse0);
     setLastSync(new Date());
@@ -6605,7 +6605,7 @@ function PlatformApp() {
       if (snap.current[k] === j) return;   // لا تغيير — نتفادى إعادة الرسم
       snap.current[k] = j; setter(v);
     };
-    const rawO = o; o = hrE(o);   // v56.29x: وضع الحجب من مستنده
+    const rawO = o; o = hrE(o);   // v56.305: وضع الحجب من مستنده
     if (o && ctx.central && hrpMode(o) !== 'off') await hrpLoadFor(hrpSplitAny(rawO, o) ? hrpAsSplit(o) : o);   // v56.239: العناصر تُحدَّث مع المزامنة
     put('org', o ? (ctx.central ? o : { ...emptyOrg(), ...o }) : null, v => setOrg(ctx.central ? hrpViewAny(rawO, v, hrpRef.current.parts) : v));
     put('ops', p, setOps); put('pulse', pu, setPulse);
@@ -7139,7 +7139,7 @@ function PlatformApp() {
     let next = null, saved = false, failErr = null, stored = null;
     for (let attempt = 0; attempt < 5 && !saved; attempt++) {
       await hrModeLoad();   // مدقق الأمن (المرحلة الثانية 1): الوضع طازجًا في كل محاولة حفظ — لا قيمة قديمة من الذاكرة
-      const raw0 = (await cloud.get(KEYS.org, null)) || org; const latest0 = hrE(raw0);   // v56.29x: الوضع من مستنده
+      const raw0 = (await cloud.get(KEYS.org, null)) || org; const latest0 = hrE(raw0);   // v56.305: الوضع من مستنده
       // مدقق الأمن (إعادة المراجعة 2): «غير متسق» (مرآة فصل والمرجع غيره) ⇒ لا حفظ إلا المزامنة الصريحة من مسؤول بخطوتين
       const hrSync = !!(log && log.hrSync);
       if (latest0 && latest0.hrPii && latest0.hrPii.incon && !hrSync) { say('لم يُحفظ: حالة حجب بيانات الموظفين غير متسقة — على مسؤول النظام «مزامنة نسخة المنشأة» من إدارة النظام', 'no'); return false; }
@@ -22990,7 +22990,7 @@ async function loadSignoffs(me, branchIds, force) {
     _sigCache = { t: Date.now(), key, list }; return list;
   } catch { return null; }
 }
-/* v56.29x (H4 المرحلة الثانية): وضع الحجب من platform/hrmode (تفرضه القواعد). undefined = لم يُقرأ/تعذّر ⇒ تبقى نسخة المنشأة */
+/* v56.305 (H4 المرحلة الثانية): وضع الحجب من platform/hrmode (تفرضه القواعد). undefined = لم يُقرأ/تعذّر ⇒ تبقى نسخة المنشأة */
 let _hrMode;
 const hrModeNow = () => _hrMode;
 const hrE = (o) => hrModeApply(o, _hrMode);

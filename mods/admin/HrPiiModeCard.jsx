@@ -28,7 +28,7 @@ export function HrPiiModeCard({ org, ops, me, commit, commitOrg, say, deps }) {
   const need = (cond, msg) => { if (!cond) { say(msg, 'no'); return false; } return true; };
   const setMode = async (patch, title, done) => {
     setBusy(true); const from = mode;
-    // v56.29x (المرحلة الثانية): المرجع مستند الوضع — تفرض القواعد الخطوتين والانتقال خطوة واحدة والإصدار الإلزامي للفصل
+    // v56.305 (المرحلة الثانية): المرجع مستند الوضع — تفرض القواعد الخطوتين والانتقال خطوة واحدة والإصدار الإلزامي للفصل
     const to = patch.on === false ? 'off' : patch.mode;
     const w = await D.hrModeWrite(from, to);
     if (!w.ok) { setBusy(false); return say(w.stale ? 'تغيّر وضع الحجب من جهاز آخر — أعد الفحص قبل أي تغيير' : (w.why || 'تعذّر الحفظ'), 'no'); }
