@@ -12726,6 +12726,8 @@ test('v56.300 أمر البيع: موافقة العميل ← أمر ← تسل
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'بلا تجاوز أفقي');
   await p.locator('[data-so]').screenshot({ path: dir + '/05-orders-390-ar.png' });
   await p.click('[data-so-open]'); await p.waitForSelector('[data-so-lines]'); await p.locator('.modal').last().screenshot({ path: dir + '/06-order-detail-390-ar.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
 
 test('v56.325 تقرير التشغيل التجريبي لأداة النقل في بطاقة التشغيل: أعداد وفروق بالمعرّف والفرع والسبب', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/hr-slips-dryrun-325'; fs.mkdirSync(dir, { recursive: true });
