@@ -12157,7 +12157,7 @@ test('v56.286 خانة واحدة للعميل — فاتورة مبسّطة ب�
 test('الإغلاق اليومي: الفترة والإحصائية تتبعان الفلاتر، وExcel بورقتين وصيغ SUM، وPDF بالعربية RTL، ولا كتابة', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/closing-report-277'; fs.mkdirSync(dir, { recursive: true });
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1100 } }, 'live/Hub/admin/closehub:closing');
-  await p.evaluate(() => { const k = (id, b, date, status, rev, exp, expd, act, v) => ({ id, branchId: b, branchName: b === 'b1' ? 'المثال طيبة' : 'المثال النسيم', date, status, totalRevenue: rev, totalExpenses: exp, expectedCashInSafe: expd, actualCashCount: act, variance: v, expenses: [] });
+  await p.evaluate(() => { const k = (id, b, date, status, rev, exp, expd, act, v) => ({ id, branchId: b, branchName: b === 'b1' ? 'المثال الشمال' : 'المثال الجنوب', date, status, totalRevenue: rev, totalExpenses: exp, expectedCashInSafe: expd, actualCashCount: act, variance: v, expenses: [] });
     window.setOps(o => ({ ...o, closings: [k('r1', 'b1', '2026-11-09', 'approved', 3033, 0, 887, 887, 0), k('r2', 'b2', '2026-11-09', 'draft', 4515, 0, 1279, 0, 0), k('r3', 'b1', '2026-11-08', 'submitted', 2856.5, 100.25, 670, 660, -10),
       k('r4', 'b2', '2026-11-08', 'approved', 4471, 10.1, 1101.5, 1106.5, 5), k('r5', 'b1', '2026-10-31', 'approved', 1000.1, 0, 500, 500, 0), k('r6', 'b2', '2025-12-31', 'rejected', 99.9, 0, 99.9, 90, -9.9)] }));
   });
@@ -12402,7 +12402,7 @@ test('v56.311 دمج مستودع الفرع في المخزون والمنتج�
   await p.waitForTimeout(300);
   await p.locator('button', { hasText: /^مستودع الفرع$/ }).first().click(); await p.waitForTimeout(400);
   const t = await p.locator('.rms').innerText();
-  assert.match(t, /مستودع طيبة/); assert.match(t, /طلب من الرئيسي/); assert.match(t, /الوارد/);
+  assert.match(t, /مستودع الشمال/); assert.match(t, /طلب من الرئيسي/); assert.match(t, /الوارد/);
   await p.screenshot({ path: dir + '/01-branch-wh-inside-inventory.png' });
   assert.deepEqual(errs, []); await ctx.close();
 });
