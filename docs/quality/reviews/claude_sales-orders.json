@@ -1,0 +1,22 @@
+{
+ "commit": "974b894435fcb6ed66b158bbd8f7074dd7f6bbd7",
+ "by": "design-quality-auditor",
+ "author": "claude-code-main-session",
+ "date": "2026-12-16",
+ "verdict": "PASS",
+ "issues": [
+  "مغلق — D2-1: زر طباعة إذن التسليم/الإرجاع على 390: الزر 44×44 والأيقونة 14×14 داخل الزر في العربية والإنجليزية، فاتح وداكن، الواجهة الافتراضية والقديمة",
+  "مغلق — D2-3: عمود المطبوع موحد «الكمية المطلوبة» (App.jsx:17240)",
+  "منخفضة — مفتوحة لا تمنع — D3-1 (جديد، موجود قبل الجولة): أيقونة Undo2 في زر «إرجاع» المجاور تنهار على 390 (0px إنجليزي، 0.5px عربي افتراضي، 6.1px عربي قديم) لغياب flexShrink:0، وارتفاع الزر 38px أقل من 44؛ النص ظاهر (mods/pos/SalesOrders.jsx:106)",
+  "منخفضة — مفتوحة لا تمنع — D2-2 وD2-4 وD2-5 وD2-6 كما في الجولة 2"
+ ],
+ "evidence": [
+  "probe4-r3 (Playwright، 390، 8 حالات: ar/en × light/dark × default/legacy، الأمران SO-0001 وSO-0002): btn 44×44، svg 14×14 داخل الزر، لا تراكب، pageOver=0، modalOver=0، النافذة [0,390]، pageerror=[]، الجدول يمرَّر داخل حاويته (tw 520–584/352)",
+  "probe5-ret: 1440 الطباعة 44×44/svg 14، الإرجاع svg 12؛ 390 الإرجاع svg 0–6.1px (D3-1)",
+  "لقطات خارج المستودع: /tmp/so-audit/shots/r3-*-notes.png و r3-*-modal.png",
+  "node --test --test-name-pattern=v56.300 tests/ui/ui.test.mjs: 4/4 نجح؛ أعيدت لقطات PROJECT_AUDIT/V56/design/so-flow-300 بـ git checkout والحالة نظيفة",
+  "design-lint نجح (exit 0، SVG 97، ملفات متغيرة 68؛ تحذيرات ألوان في ملفات أخرى ليس بينها SalesOrders.jsx)",
+  "جولات سابقة: 523c63fd FAIL (الجولة 1)، a898f157 FAIL (الجولة 2، D2-1)، 974b8944 PASS (الجولة 3)",
+  "المراجعة المحاسبية المستقلة (accounting-validation-agent): الجولة 2 CONDITIONAL على a898f157 (F4 وalloc والمواصفة)، الجولة 3 PASS على 974b8944 (132/132، البصمة متطابقة للفواتير بلا soId)"
+ ]
+}
