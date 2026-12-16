@@ -168,7 +168,7 @@ export function PartyPickSwitch({ org, commitOrg, say, isAdm, audit }) {
   </div></div>);
 }
 
-/* ——— v56.316: «سجل النشاط لمستندات المبيعات والعملاء» — org.actLog.sales، مطفأ افتراضيًا (قرار التشغيل الافتراضي بانتظار المالك). مطفأ ⇒ لا زر ولا قراءة. */
+/* ——— v56.316: «سجل النشاط لمستندات المبيعات والعملاء» — org.actLog.sales، مُفعّل افتراضيًا منذ v56.322 (قرار التشغيل الافتراضي بانتظار المالك). مطفأ ⇒ لا زر ولا قراءة. */
 export function ActLogSwitch({ org, commitOrg, say, isAdm, audit }) {
   const on = actLogOn(org); const [busy, setBusy] = useState(false);
   const flip = async () => {
@@ -181,7 +181,7 @@ export function ActLogSwitch({ org, commitOrg, say, isAdm, audit }) {
   };
   return (<div className="aps-it" data-actlog-item><div className="aps-row" data-actlog-setrow>
     <div className="aps-tx"><b id="actlog-t">{ACT_LOG_AR}</b><small>{ACT_LOG_HELP}</small>
-      <span className="aps-def">الافتراضي: مُطفأ · يحتاج نشر فهرس سجل التدقيق المركّب، وقبل نشره تظهر الأحداث المكتوبة في المستند فقط</span></div>
+      <span className="aps-def">الافتراضي: مُفعّل (قرار المالك) · أطفئه هنا لإخفاء الزر من كل الشاشات</span></div>
     <label className="aps-sw" title={ACT_LOG_AR}><input type="checkbox" role="switch" aria-labelledby="actlog-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-actlog-toggle /></label>
   </div></div>);
 }

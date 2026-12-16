@@ -12452,8 +12452,11 @@ test('v56.316 سجل النشاط: مطفأ ⇒ لا زر؛ القارئ يرى 
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/SalesHub/admin');
   await alSeed(p); await alOpenInv(p);
   assert.equal(await p.locator('[data-sales-trace="si_a1"]').count(), 1);
-  assert.equal(await p.locator('[data-actlog-open]').count(), 0, 'مطفأ افتراضيًا ⇒ لا زر');
-  assert.equal(await p.evaluate(() => window.curOrg.actLog), undefined);
+  assert.equal(await p.locator('[data-actlog-open]').count(), 0, 'مطفأ صراحةً (sales:false) ⇒ لا زر');
+  assert.deepEqual(await p.evaluate(() => window.curOrg.actLog), { sales: false });
+  // v56.322: الافتراضي مُفعّل بقرار المالك — غياب المفتاح يُظهر الزر
+  await p.evaluate(() => window.setOrg(g => { const o = { ...g }; delete o.actLog; return o; })); await p.waitForTimeout(250);
+  assert.ok(await p.locator('[data-actlog-open="si_a1"]').count() >= 1, 'بلا مفتاح ⇒ مُفعّل افتراضيًا');
   await p.evaluate(() => window.setOrg(g => ({ ...g, actLog: { sales: true } }))); await p.waitForTimeout(250);
   // القارئ (مسؤول النظام): إدخالا التدقيق للفاتورة وإشعارها + المشتق غير المكرر (التحصيل وأصل عرض السعر)
   await p.locator('[data-actlog-open="si_a1"]').first().click(); await p.waitForTimeout(300);
