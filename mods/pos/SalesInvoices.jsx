@@ -20,7 +20,7 @@ import { SalesQuotes } from './SalesQuotes.jsx';   // v56.63 قرار المال
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { PartyPick } from '../ui/PartyPick.jsx';
 import { partyPickOn } from '../../party-pick.js';   // v56.286 خانة واحدة للعميل في المبسّطة (الاسم الحر بدل خانة «اسم العميل» المنفصلة)   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
-import { ActLogButton } from '../ui/ActLog.jsx';   // v56.316 سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا)
+import { ActLogButton } from '../ui/ActLog.jsx';   // v56.316 سجل النشاط لكل مستند (org.actLog.sales، مُفعّل افتراضيًا منذ v56.322)
 
 // v56.63 (قرار المالك): «فواتير المبيعات» للأدوار ذات النطاق الكامل فقط — حساب الفرع (مدير فرع، إقليمي، كاشير، أي نطاق ≠ all)
 // لا يرى الشاشة ولا زر الإنشاء، حتى لو وصلها بأي طريق. حفظه أصلًا مرفوض في مسار الفرع (CORE_COLS) وفي قواعد fin_docs.
