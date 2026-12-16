@@ -163,6 +163,8 @@ import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم 
 parts.push(P110);
 import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع والتسليم (b104/P121)
 parts.push(P121);
+import * as P155 from './b145-doc-codes.js';   // v56.338 الرموز الموحّدة MISC / BILL / INV (b145/P155)
+parts.push(P155);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

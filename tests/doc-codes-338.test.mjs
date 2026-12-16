@@ -1,0 +1,81 @@
+/** v56.338 — الرموز الموحّدة (طلب المالك 2026-12-16): MISC للقيود، BILL للمشتريات، INV للمبيعات. org.docNo.codes معطّل افتراضيًا، وللجديد فقط. */
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { buildEngine } from './build-engine.mjs';
+import { docCodesOn, jePre, jeAlias, jeNumOn, jeNumPer, jeStamp, docStamp } from '../je-core.js';
+let E; before(async () => { E = await buildEngine(); });
+const CD = { docNo: { codes: true } }, OFF = {}, DN = { docNo: { on: true } };
+
+test('المفتاح معطّل افتراضيًا ولا يُفعَّل إلا بـ true صريحة', () => {
+  assert.deepEqual([docCodesOn(OFF), docCodesOn({ docNo: { codes: 1 } }), docCodesOn(CD)], [false, false, true]);
+  assert.deepEqual([jePre(OFF), jePre(CD), jeAlias(OFF), jeAlias(CD)], ['JV', 'MISC', '', 'JV']);
+  assert.deepEqual([jeNumOn(OFF), jeNumOn(CD), jeNumOn(DN), jeNumOn({ jeCtl: { on: true } })], [false, true, true, true]);
+  assert.deepEqual([jeNumPer({ docNo: { codes: true, per: 'm' } }), jeNumPer({ jeCtl: { on: true, per: 'm' } }), jeNumPer(CD)], ['m', 'm', 'y']);
+});
+
+test('القيد اليدوي: MISC يكمل عدّ JV في السنة نفسها، والقديم لا يتغير، ولا تكرار', () => {
+  const old = [{ id: 'a', date: '2026-02-01', status: 'posted', jeNo: 'JV-2026-000123' }, { id: 'b', date: '2025-12-30', status: 'posted', jeNo: 'JV-2025-000400' }];
+  const snap = JSON.stringify(old);
+  const R = jeStamp(old, [{ id: 'n1', date: '2026-12-16', status: 'posted' }, { id: 'n2', date: '2026-12-16', status: 'posted' }], 'y', CD);
+  assert.deepEqual(R.map(r => r.jeNo).sort(), ['MISC-2026-000124', 'MISC-2026-000125']);
+  assert.equal(JSON.stringify(old), snap, 'القائمة القديمة لم تُمس');
+  // بلا المفتاح: كما كان حرفيًا
+  assert.equal(jeStamp(old, [{ id: 'n3', date: '2026-12-16', status: 'posted' }], 'y')[0].jeNo, 'JV-2026-000124');
+  // بعد أول MISC يستمر العدّ من MISC وJV معًا
+  const L2 = [...old, { id: 'm', date: '2026-12-01', status: 'posted', jeNo: 'MISC-2026-000130' }];
+  assert.equal(jeStamp(L2, [{ id: 'n4', date: '2026-12-20', status: 'posted' }], 'y', CD)[0].jeNo, 'MISC-2026-000131');
+  // سنة جديدة تبدأ من 1
+  assert.equal(jeStamp(L2, [{ id: 'n5', date: '2027-01-02', status: 'posted' }], 'y', CD)[0].jeNo, 'MISC-2027-000001');
+  // المعلّق لا يأخذ رقمًا (الرقم عند الترحيل)
+  assert.equal(jeStamp(old, [{ id: 'p', date: '2026-12-16', status: 'pending' }], 'y', CD)[0].jeNo, undefined);
+  // الرقم يطابق شكل القواعد المحمية (fin_journal)
+  assert.match('MISC-2026-000124', /^[A-Z]{1,6}-[0-9]{4}(-[0-9]{2})?-[0-9]{4,8}$/);
+  // docStamp بلا alias يبقى كما كان
+  assert.equal(docStamp(old, ['x'], 'JV', 'jeNo', 'y').length, 2);
+});
+
+test('القيود الدورية: MISC عند المفتاح، وJV بلا تغيير عند سياسة الترقيم وحدها', () => {
+  const src = fs.readFileSync('App.jsx', 'utf8');
+  assert.match(src, /const R = jeNumOn\(org\) \? jeStamp\(d\.journalManual, recs, jeNumPer\(org\), org\) : recs;/);
+});
+
+test('المشتريات: قيد فاتورة المورد BILL حتى لو كانت سياسة الترقيم مطفأة، والقديم PJ يبقى', () => {
+  const prev = [{ id: 'o', date: '2026-01-01', jeNo: 'PJ-000009' }], next = [...prev, { id: 'a', date: '2026-03-02' }, { id: 'c', date: '2026-02-01', importBatch: 'x' }];
+  assert.deepEqual(E.pjStamp(prev, next, CD).map(i => i.jeNo), ['PJ-000009', 'BILL-2026-000001', 'PJ-000010']);
+  assert.deepEqual(E.pjStamp(prev, next, OFF).map(i => i.jeNo), ['PJ-000009', 'PJ-000011', 'PJ-000010'], 'بلا المفتاح كما كان');
+  const src = fs.readFileSync('mods/inv/Suppliers.jsx', 'utf8');
+  assert.match(src, /const pre = \(docCodesOn\(org\) \? 'BILL-' : 'INV-'\) \+ today\(\)/, 'الرقم الآلي لفاتورة المورد بلا رقم: BILL بدل INV');
+});
+
+const si = (o) => ({ id: o.id, kind: o.kind || 'invoice', type: 'simplified', date: o.date || '2026-12-16', lines: [{ desc: 'صنف', qty: 1, price: 100, vatRate: 15, net: 100, vat: 15 }], net: 100, vat: 15, total: 115, terms: 'cash' });
+test('المبيعات: INV يكمل عدّاد الفواتير نفسه، والإشعارات بلا تغيير، والسلسلة سليمة، والقديم لا يتغير', () => {
+  let L = []; L.push(E.siStamp(L, si({ id: 's1' }), OFF)); L.push(E.siStamp(L, si({ id: 's2' }), OFF)); L.push(E.siStamp(L, { ...si({ id: 'c1', kind: 'credit' }), refId: 's1' }, OFF));
+  const snap = JSON.stringify(L);
+  assert.deepEqual(L.map(x => x.no), ['فاتورة-2026-00001', 'فاتورة-2026-00002', 'إشعار-2026-00001']);
+  const n3 = E.siStamp(L, si({ id: 's3' }), CD); L = [...L, n3];
+  assert.equal(n3.no, 'INV-2026-00003', 'يكمل العدّاد ولا يبدأ من 1');
+  assert.equal(n3.icv, 4); assert.equal(n3.pih, JSON.parse(snap)[2].hash, 'ICV/PIH مستمران');
+  const c2 = E.siStamp(L, { ...si({ id: 'c2', kind: 'credit' }), refId: 's3' }, CD); L = [...L, c2];
+  assert.equal(c2.no, 'إشعار-2026-00002', 'الإشعار الدائن بلا تغيير');
+  assert.equal(JSON.stringify(L.slice(0, 3)), snap, 'المستندات القديمة لم تُمس');
+  assert.equal(E.siVerify(L).ok, true, 'سلسلة البصمات سليمة بعد الخلط');
+  const nos = L.map(x => x.no); assert.equal(new Set(nos).size, nos.length, 'لا تكرار');
+  assert.equal(E.siStamp(L, si({ id: 's9', date: '2027-01-01' }), CD).no, 'INV-2027-00001');
+});
+
+test('البحث: يجد القديم والجديد وبلا حساسية لحالة الأحرف، ورقم القيد الثابت في بحث القيود', () => {
+  const s = fs.readFileSync('mods/pos/SalesInvoices.jsx', 'utf8');
+  assert.match(s, /String\(v\)\.toLowerCase\(\)\.includes\(q\.trim\(\)\.toLowerCase\(\)\)/);
+  assert.match(fs.readFileSync('mods/shell/JeApp.jsx', 'utf8'), /no: r => \[r\._no, r\._no0, r\.jeNo \|\| ''\]/);
+  const q = 'inv-2026'; const rows = ['فاتورة-2026-00001', 'INV-2026-00003'].filter(n => n.toLowerCase().includes(q.toLowerCase()));
+  assert.deepEqual(rows, ['INV-2026-00003']);
+});
+
+test('الإعداد في بطاقة ترقيم المستندات ويُسجَّل في سجل التدقيق', () => {
+  const s = fs.readFileSync('mods/admin/DocNoCard.jsx', 'utf8');
+  assert.match(s, /data-doccodes checked=\{cd\}/); assert.match(s, /set\(\{ codes: !cd \}/);
+  const a = fs.readFileSync('mods/acct/Accounting.jsx', 'utf8');
+  assert.match(a, /docStamp\(d\.journalManual, \[\.\.\.P\], jePre\(org\), 'jeNo', jePer, false, jeAlias\(org\)\)/);
+  assert.match(a, /jeStamp\(d\.journalManual, rs, jePer, org\)/);
+});

@@ -37,7 +37,7 @@ import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE
 import { BRAND2, brandV2On, applyBrandV2Head, uiV3On, applyUiV3 } from './brand-v2.js';   // v56.203 هوية مُتوازن (معطّلة افتراضيًا)
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
 import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';
-import { jeStamp, docStamp, docNoOn, docNoPer, docNoNext } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
+import { jeStamp, docStamp, docNoOn, docNoPer, docNoNext, docCodesOn, jeNumOn, jeNumPer } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
 import { appAccCode } from './delivery-core.js';   // v56.120 أكواد ذمم التطبيقات الثابتة (اختياري)
 import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } from './home-order.js';   // v56.80 ترتيب تطبيقات الرئيسية محليًا
 import { shellOn, shellHub, shellApp } from './ui-shell.js';
@@ -2007,6 +2007,10 @@ function sha256Hex(str) {
   return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
 }
 const SI_SERIES = { invoice: 'فاتورة', credit: 'إشعار', debit: 'إشعار مدين' };   // v47.3 debit: الإشعار المدين (زيادة على فاتورة)
+/* v56.338 — الرموز الموحّدة (org.docNo.codes، معطّل افتراضيًا): فاتورة المبيعات الجديدة INV-سنة-تسلسل بالعدّاد نفسه (seq لكل نوع وسنة)، فلا يتكرر رقم ولا يُعاد ترقيم القديم.
+   الإشعاران الدائن والمدين بلا تغيير حتى يقرر المالك. */
+const SI_CODES = { invoice: 'INV' };
+const siPre = (org, kind) => (docCodesOn(org) && SI_CODES[kind]) || SI_SERIES[kind] || 'فاتورة';
 /* v32.1 — الدفتر المُرحَّل المجمَّد: عند إقفال شهر يُحفظ ميزانه (مدين/دائن لكل حساب) وبصمة SHA-256 لقيوده،
    ثم يُقارن الحي بالمجمَّد في أي وقت — أي اختلاف (بعد فتح استثنائي أو خلل) يظهر فورًا */
 function monthLedger(A, m) {
@@ -2129,7 +2133,7 @@ function DupInvHint({ invoices, supplierId, invoiceNo, amount, date }) {
 
 function siStamp(list, rec, org) {
   if (org && coOn(org) && !rec.seller) rec = { ...rec, seller: coSellerFor(org, list, rec) };   // v56.200 (CO-02)
-  const yr = String(rec.date || '').slice(0, 4), pre = SI_SERIES[rec.kind] || 'فاتورة';
+  const yr = String(rec.date || '').slice(0, 4), pre = siPre(org, rec.kind);
   const seq = 1 + (list || []).filter(x => x.kind === rec.kind && String(x.date || '').slice(0, 4) === yr).reduce((mx, x) => Math.max(mx, Number(x.seq) || 0), 0);
   const last = siSorted(list).slice(-1)[0];
   const out = { ...rec, seq, no: pre + '-' + yr + '-' + String(seq).padStart(5, '0'), icv: ((last && last.icv) || 0) + 1, pih: (last && last.hash) || '0' };
@@ -5964,7 +5968,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.335';
+const APP_VER = 'v56.338';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10713,7 +10717,7 @@ const invOrd = (a, b) => String(a.date || '').localeCompare(String(b.date || '')
 /** يرقّم الفواتير المختارة (pick) التي لا تحمل رقمًا ثابتًا — يكمل التسلسل من أكبر رقم موجود. يُرجع القائمة نفسها إن لم يتغير شيء */
 function pjNumber(list, pick, org) {
   if (!Array.isArray(list)) return list;
-  if (docNoOn(org)) { const ids = list.filter(i => i && pick(i) && !i.jeNo && !i.importBatch).map(i => i.id); if (ids.length) list = docStamp(list, ids, 'BILL', 'jeNo', docNoPer(org), true); }   // v56.144: الجديد بلا استيراد ← BILL-سنة-تسلسل
+  if (docNoOn(org) || docCodesOn(org)) { const ids = list.filter(i => i && pick(i) && !i.jeNo && !i.importBatch).map(i => i.id); if (ids.length) list = docStamp(list, ids, 'BILL', 'jeNo', docNoPer(org), true); }   // v56.144: الجديد بلا استيراد ← BILL-سنة-تسلسل   // v56.338: وكذلك عند الرموز الموحّدة
   const need = list.filter(i => i && pick(i) && (!i.jeNo || (i.importBatch && !i.importNo)));
   if (!need.length) return list;
   let n = seqMax(list, 'jeNo', PJ_PRE), b = seqMax(list, 'importNo', IMP_PRE); const bNo = {}, set = {};
@@ -11199,7 +11203,7 @@ function recurApply(d, me, org, td) {
         ...(t.branchId ? { branchId: t.branchId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), lines: (t.lines || []).map(l => ({ ...l })) }); });
     upd[t.id] = { next, ...(late.length || t.missed ? { missed: late } : {}) }; });
   if (!recs.length) return { next: d, recs };   // كل المستحق مقفل: لا يتقدم الموعد
-  const R = docNoOn(org) ? jeStamp(d.journalManual, recs, docNoPer(org)) : org && org.jeCtl && org.jeCtl.on === true ? jeStamp(d.journalManual, recs, org.jeCtl.per === 'm' ? 'm' : 'y') : recs;   // v56.142 (JE-03)
+  const R = jeNumOn(org) ? jeStamp(d.journalManual, recs, jeNumPer(org), org) : recs;   // v56.142 (JE-03)   // v56.338: MISC عند الرموز الموحّدة (نفس النتيجة حرفيًا بدونها)
   return { recs: R, next: { ...d, journalManual: [...R, ...(d.journalManual || [])], jeRecurring: (d.jeRecurring || []).map(t => upd[t.id] ? { ...t, ...upd[t.id], lastRun: td } : t) } };
 }
 function recurDue(tpls, td) {

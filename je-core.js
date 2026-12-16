@@ -29,8 +29,8 @@ export const jeCtlOn = (org) => !!(org && org.jeCtl && org.jeCtl.on === true);
 export const docNoRe = (p) => new RegExp('^' + p + '-(\\d{4})(?:-(\\d{2}))?-(\\d{4,9})$');
 export const docNoFmt = (p, key, n) => p + '-' + key + '-' + String(n).padStart(key.length > 4 ? 4 : 6, '0');
 /** يرقّم ids المرحّلة بلا رقم في list، بترتيب التاريخ، بعد أعلى رقم لدورة كل منها. يُستدعى داخل الحفظ على أحدث نسخة */
-export function docStamp(list, ids, p = 'JV', field = 'jeNo', per = 'y', any = false) {
-  const re = docNoRe(p), top = {}, L = list || [], want = new Set(ids || []), m = per === 'm';
+export function docStamp(list, ids, p = 'JV', field = 'jeNo', per = 'y', any = false, alias = '') {
+  const re = docNoRe(alias ? '(?:' + p + '|' + alias + ')' : p), top = {}, L = list || [], want = new Set(ids || []), m = per === 'm';
   L.forEach(j => { const x = re.exec(String((j && j[field]) || '')); if (x && !!x[2] === m) { const k = x[1] + (x[2] ? '-' + x[2] : ''); top[k] = Math.max(top[k] || 0, +x[3]); } });
   const go = L.filter(j => j && want.has(j.id) && (any || j.status === 'posted') && !j[field] && /^\d{4}-\d{2}-/.test(String(j.date || ''))).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   if (!go.length) return L;
@@ -39,7 +39,7 @@ export function docStamp(list, ids, p = 'JV', field = 'jeNo', per = 'y', any = f
 }
 export const jeNoPer = (org) => org && org.jeCtl && org.jeCtl.per === 'm' ? 'm' : 'y';
 /** يضيف recs إلى أول القائمة ويرقّم المرحّل منها */
-export const jeStamp = (list, recs, per) => docStamp([...recs, ...(list || [])], recs.map(r => r.id), 'JV', 'jeNo', per).slice(0, recs.length);
+export const jeStamp = (list, recs, per, org) => docStamp([...recs, ...(list || [])], recs.map(r => r.id), jePre(org), 'jeNo', per, false, jeAlias(org)).slice(0, recs.length);
 /** JE-04: معرّفات القيود المعلّقة المرتبطة (تصحيح = عكس + مصحّح) تُعتمد أو تُرفض أو تُحذف معًا. يدعم القديم بلا حقل pair */
 export function jePairIds(list, j) {
   const L = (list || []).filter(x => x && x.status === 'pending'), ids = new Set([j.id]);
@@ -65,6 +65,17 @@ export function docNoNext(list, field, p, date, per) {
   (list || []).forEach(x => { const g = re.exec(String((x && x[field]) || '')); if (g && g[1] + (g[2] ? '-' + g[2] : '') === k) top = Math.max(top, +g[3]); });
   return docNoFmt(p, k, top + 1);
 }
+/* v56.338 — رموز موحّدة (طلب المالك 2026-12-16: «MISC للقيود، BILL للمشتريات، INV للمبيعات»)، org.docNo.codes معطّل افتراضيًا.
+   للمستندات الجديدة فقط: القيد اليدوي MISC-سنة-تسلسل (يكمل عدّ JV في الدورة نفسها فلا يبدأ من 1 في منتصف السنة)،
+   وقيد فاتورة المورد BILL-سنة-تسلسل ولو كانت سياسة الترقيم مطفأة، والرقم الآلي لفاتورة المورد بلا رقم BILL-يوم-تسلسل بدل INV-،
+   وفاتورة المبيعات INV-سنة-تسلسل بعدّاد الفواتير نفسه (فيكمل من آخر «فاتورة-سنة-…»). القديم لا يُعاد ترقيمه، وسلسلة فاتورة (ICV/PIH) لا تتغير. */
+export const docCodesOn = (org) => !!(org && org.docNo && org.docNo.codes === true);
+export const jePre = (org) => docCodesOn(org) ? 'MISC' : 'JV';
+export const jeAlias = (org) => docCodesOn(org) ? 'JV' : '';
+/** ترقيم القيد اليدوي مفعّل؟ (سياسة الترقيم أو رقابة القيود أو الرموز الموحّدة) */
+export const jeNumOn = (org) => docNoOn(org) || jeCtlOn(org) || docCodesOn(org);
+/** دورة ترقيم القيد اليدوي */
+export const jeNumPer = (org) => docNoOn(org) || docCodesOn(org) ? docNoPer(org) : jeNoPer(org);
 export const posInvNo = (bi, dev, icv) => 'INV-' + bi + '-' + dev + '-' + String(icv).padStart(8, '0');
 export const posCrnNo = (bi, dev, icv) => 'CRN-' + bi + '-' + dev + '-' + String(icv).padStart(8, '0');
 /* v56.145 — دفعة الاستعمال (ضمن org.jeCtl.on): استيراد سطور من Excel (JE-12)، وفحص القيود عالية المخاطر (JE-13). */

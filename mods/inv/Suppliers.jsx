@@ -5,7 +5,7 @@ import { coaCtlCodes, aiSvcCtl } from '../../App.jsx';   // v56.234 حسابات
 import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { poNeedsAppr, wfOn, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';   // v56.27 E4
-import { docNoOn, docNoPer, docNoNext } from '../../je-core.js';   // v56.144 سياسة الترقيم
+import { docNoOn, docNoPer, docNoNext, docCodesOn } from '../../je-core.js';   // v56.144 سياسة الترقيم
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7) المورد غير المقيم يُسدَّد بسند الصرف فقط
 import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
 import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
@@ -373,7 +373,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const v = Math.round((k.net + k.vat) * 100) / 100;
     const br = org.branches.find(b => b.id === f.branchId);
     // v33.2: الرقم الآلي لا يتكرر حتى بعد حذف فواتير؛ ورقم المورد المكرر يُرفض قبل الحفظ
-    const autoNo = () => { const pre = 'INV-' + today().replace(/-/g, '').slice(2) + '-'; let n = (ops.invoices || []).length + 1;
+    const autoNo = () => { const pre = (docCodesOn(org) ? 'BILL-' : 'INV-') + today().replace(/-/g, '').slice(2) + '-'; let n = (ops.invoices || []).length + 1;
       while ((ops.invoices || []).some(i => i.invoiceNo === pre + String(n).padStart(3, '0')) || sdList(ops).some(x => x.invoiceNo === pre + String(n).padStart(3, '0'))) n++; return pre + String(n).padStart(3, '0'); };   // v56.232: ولا رقم مسودة معادة
     const typedNo = (f.invoiceNo || '').trim();
     const orig = f.replaces ? (ops.invoices || []).find(x => x.id === f.replaces) : null;

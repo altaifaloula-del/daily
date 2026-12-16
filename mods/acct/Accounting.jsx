@@ -36,7 +36,7 @@ import { impOn } from '../../App.jsx';
 import { jeGridLines, jeRisk, JE_RISK, jeDraftKey } from '../../je-core.js';   // v56.145 دفعة الاستعمال
 import { cloud as jeCloud, bfKey as jeBfKey } from '../../storage';
 import { compressImage } from '../../App.jsx';
-import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, docStamp, jeNoPer, docNoOn, docNoPer, jePairIds, jeRevErr } from '../../je-core.js';
+import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, docStamp, jeNoPer, docNoOn, docNoPer, jePairIds, jeRevErr, jeNumOn, jeNumPer, jePre, jeAlias, docCodesOn } from '../../je-core.js';
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
 import { CoaReqs } from './CoaReqs.jsx';
 import { TbPlus } from './TbPlus.jsx';   // v56.147 العرض الموسّع للميزان
@@ -1484,7 +1484,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     { actionType: patch === null ? 'delete' : 'update', targetType: 'journal_entry', targetId: t.id, need: 'post', title: patch === null ? 'حذف قيدًا دوريًا' : 'عدّل قيدًا دوريًا', details: t.title }); };
   const jmSaving = useRef(false);
   const jmPlan = jm?.distribution ? distributeJournal(jm.distribution.from, jm.distribution.to, jm.lines) : null;
-  const jeCtl = jeCtlOn(org), jeNum = jeCtl || docNoOn(org), jePer = docNoOn(org) ? docNoPer(org) : jeNoPer(org), stamp = (d, rs) => jeNum ? jeStamp(d.journalManual, rs, jePer) : rs;   // v56.144   // v56.142
+  const jeCtl = jeCtlOn(org), jeNum = jeNumOn(org), jePer = jeNumPer(org), stamp = (d, rs) => jeNum ? jeStamp(d.journalManual, rs, jePer, org) : rs;   // v56.338: MISC عند الرموز الموحّدة   // v56.144   // v56.142
   const saveJm = async () => {
     if (jmSaving.current) return;
     if (!jm.distribution && periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
@@ -1579,7 +1579,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const canDecideJe = (j) => jeWfOn ? wfCanAct(org, 'je', j, jeApprovalAmount(j), me).ok || (canApproveJe(me, j) && !wfRequired(org, 'je', jeApprovalAmount(j)).length) : canApproveJe(me, j);
   const decideJe = async (j, ok) => {
     const P = jePairIds(ops.journalManual, j), inP = (x) => P.has(x.id) && x.status === 'pending';   // v56.142 (JE-04)
-    const numP = (d) => ok && jeNum ? { ...d, journalManual: docStamp(d.journalManual, [...P], 'JV', 'jeNo', jePer) } : d;   // v56.143: الرقم عند الترحيل
+    const numP = (d) => ok && jeNum ? { ...d, journalManual: docStamp(d.journalManual, [...P], jePre(org), 'jeNo', jePer, false, jeAlias(org)) } : d;   // v56.143: الرقم عند الترحيل
     const W = ok && jeWfOn && wfRequired(org, 'je', jeApprovalAmount(j)).length ? wfCanAct(org, 'je', j, jeApprovalAmount(j), me) : null;
     const checkDeferred = (record, data) => {
       if (record.deferredRevenue && !(org.customAccounts || []).some(account =>
@@ -2054,7 +2054,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <button className="btn sm" style={pendJe.length || recDue.length ? undefined : { marginInlineStart: 'auto' }} onClick={newJm}><Plus size={14} />قيد يدوي / افتتاحي</button>
           {jeCtl && (canAudit || canPost) && <button className="btn sm gh" data-jerisk onClick={() => setRiskOpen(true)}>القيود عالية المخاطر</button>}
           {(ROLES[me?.role] || {}).admin && <button className="btn sm gh" data-jectl onClick={flipJeCtl} title="رقم ثابت للقيد، وبيان إلزامي، وسبب وتاريخ للعكس">ضوابط القيود: {jeCtl ? 'مفعّلة' : 'معطّلة'}</button>}
-          {(ROLES[me?.role] || {}).admin && jeCtl && !docNoOn(org) && <button className="btn sm gh" data-jeper onClick={flipJePer} title="يبدأ التسلسل من 1 كل سنة أو كل شهر">ترقيم القيود: {jeNoPer(org) === 'm' ? 'شهري' : 'سنوي'}</button>}</>;
+          {(ROLES[me?.role] || {}).admin && jeCtl && !docNoOn(org) && !docCodesOn(org) && <button className="btn sm gh" data-jeper onClick={flipJePer} title="يبدأ التسلسل من 1 كل سنة أو كل شهر">ترقيم القيود: {jeNoPer(org) === 'm' ? 'شهري' : 'سنوي'}</button>}</>;
         const modeSw = (
           <div className="acct-mode" role="group" aria-label="طريقة عرض الأقسام">
             <button className={acctNavMode === 'dd' ? 'on' : ''} onClick={() => switchAcctNav('menu')} title="شريط قوائم"><ChevronDown size={14} /><span>قوائم</span></button>
